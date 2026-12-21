@@ -76,7 +76,16 @@ function playGame(id, mod, cfg, run) {
       if (r && r.ok) applyRes(r);
       continue; // un minuteur refusé (état déjà avancé) n'est pas une erreur
     }
-    // 2) l'« humain » de service enchaîne les écrans (fin de manche…)
+    // 1 bis) une tâche du téléphone qui arbitre (l'avis de Claude au Petit
+    // Bac) : ici, sans réseau, elle échoue et le jeu reprend sans elle
+    const tache = typeof mod.tacheHote === 'function' ? mod.tacheHote(state) : null;
+    if (tache) {
+      const r = mod.apply(state, -1, typeof tache.echec === 'function' ? tache.echec(new Error('hors ligne')) : tache.echec, ctx);
+      if (!r || !r.ok) return { fail: 'échec de la tâche de l’hôte refusé : ' + (r && r.error) };
+      applyRes(r);
+      continue;
+    }
+    // 2) l'« humain » de service enchaîne les écrans (fin de manche…)
     const d = cfg.drive ? cfg.drive(state, mod) : null;
     if (d) {
       const r = mod.apply(state, d.player, d.action, ctx);

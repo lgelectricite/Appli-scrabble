@@ -25,15 +25,15 @@
 
   /* ---------------- les catégories ---------------- */
   var CATEGORIES = [
-    { id: 'prenom', nom: 'Prénom', ic: '🧑', src: ['prenom'] },
+    { id: 'prenom', nom: 'Prénom', ic: '🧑', src: ['prenom'], propre: true },
     { id: 'animal', nom: 'Animal', ic: '🐾', src: ['animal'], fem: true },
-    { id: 'ville', nom: 'Ville ou pays', ic: '🌍', src: ['pays', 'capitale', 'villefr', 'villemonde'] },
+    { id: 'ville', nom: 'Ville ou pays', ic: '🌍', src: ['pays', 'capitale', 'villefr', 'villemonde'], propre: true, article: true },
     { id: 'metier', nom: 'Métier', ic: '🛠️', src: ['metier'], fem: true },
     { id: 'fruit', nom: 'Fruit ou légume', ic: '🍎', src: ['fruit'] },
     { id: 'objet', nom: 'Objet', ic: '🧸', src: ['objet', 'vetement', 'instrument'] },
-    { id: 'pays', nom: 'Pays', ic: '🗺️', src: ['pays'] },
-    { id: 'capitale', nom: 'Capitale', ic: '🏛️', src: ['capitale'] },
-    { id: 'villefr', nom: 'Ville de France', ic: '🥖', src: ['villefr'] },
+    { id: 'pays', nom: 'Pays', ic: '🗺️', src: ['pays'], propre: true, article: true },
+    { id: 'capitale', nom: 'Capitale', ic: '🏛️', src: ['capitale'], propre: true, article: true },
+    { id: 'villefr', nom: 'Ville de France', ic: '🥖', src: ['villefr'], propre: true, article: true },
     { id: 'couleur', nom: 'Couleur', ic: '🎨', src: ['couleur'], fem: true },
     { id: 'sport', nom: 'Sport', ic: '⚽', src: ['sport'] },
     { id: 'plat', nom: 'Plat ou aliment', ic: '🍝', src: ['plat', 'fruit'] },
@@ -45,8 +45,8 @@
     { id: 'boisson', nom: 'Boisson', ic: '🥤', src: ['boisson'] },
     { id: 'jeu', nom: 'Jeu ou jouet', ic: '🎲', src: ['jeu'] },
     { id: 'adjectif', nom: 'Qualité ou défaut', ic: '😇', src: ['adjectif'], fem: true },
-    { id: 'celebrite', nom: 'Personnage célèbre', ic: '⭐', src: ['celebrite'], ouverte: true },
-    { id: 'fiction', nom: 'Héros de fiction', ic: '🦸', src: ['fiction'], ouverte: true }
+    { id: 'celebrite', nom: 'Personnage célèbre', ic: '⭐', src: ['celebrite'], ouverte: true, propre: true, article: true },
+    { id: 'fiction', nom: 'Héros de fiction', ic: '🦸', src: ['fiction'], ouverte: true, propre: true, article: true }
   ];
   var PAR_ID = {};
   CATEGORIES.forEach(function (c) { PAR_ID[c.id] = c; });
@@ -83,14 +83,33 @@
   /* ancienne normalisation (conservée pour les tests et l'affichage de la lettre) */
   function normalize(s) { return espace(s).replace(/ /g, ''); }
 
-  /* la réponse commence-t-elle par la lettre ? (article ignoré : « Le Havre » vaut pour H et L) */
-  function bonneLettre(ans, L) {
+  /* la réponse commence-t-elle par la lettre ? L'article est ignoré
+     (« le chien » vaut pour C) ; il ne compte comme lettre que pour un nom
+     propre qui le porte vraiment : « Le Havre » vaut pour H et pour L,
+     « Le chien » ne vaut pas pour L. Sans catégorie (anciens appels) : toléré. */
+  function bonneLettre(ans, L, catId) {
     var e = espace(ans);
     if (!e) return false;
-    return e.charAt(0) === L || sansArticle(e).charAt(0) === L;
+    if (sansArticle(e).charAt(0) === L) return true;
+    return e.charAt(0) === L && (catId === undefined || !!(cat(catId) && cat(catId).article));
   }
-  function autoInvalid(state, answer) {
-    return !bonneLettre(answer, state.letter) || cle(answer).length < 2;
+  /* la lettre n'est trouvée que grâce à l'article (« Le Havre » pour L) :
+     le dictionnaire, qui range les noms sans article, ne peut pas trancher */
+  function lettreParArticle(ans, L) {
+    var e = espace(ans);
+    return !!e && e.charAt(0) === L && sansArticle(e).charAt(0) !== L;
+  }
+  /* un vrai mot : des lettres seulement, et au moins une voyelle (« b1 », « Bzzz » : non) */
+  function pasUnMot(answer) {
+    var k = cle(answer);
+    return !/^[A-Z]+$/.test(k) || !/[AEIOUY]/.test(k);
+  }
+  function autoInvalid(state, answer, catId) {
+    return !bonneLettre(answer, state.letter, catId) || cle(answer).length < 2 || pasUnMot(answer);
+  }
+  /* connu du dictionnaire du jeu pour cette manche (lettre comprise) */
+  function connuPour(state, catId, ans) {
+    return lettreParArticle(ans, state.letter) ? null : connait(catId, ans);
   }
 
   /* formes d'un mot : pluriels, et féminins pour les catégories qui en ont */
@@ -114,14 +133,14 @@
     }
     return f;
   }
-  function variantes(ans, fem) {
+  function variantes(ans, fem, propre) {
     var mots = sansArticle(espace(ans)).split(' ').filter(Boolean);
     if (!mots.length) return [];
     if (mots.length > 5) return [mots.join('')];
     var res = [''];
     mots.forEach(function (w) {
       var n = [];
-      var fo = formesMot(w, fem);
+      var fo = propre ? [w] : formesMot(w, fem);
       res.forEach(function (r) { fo.forEach(function (x) { if (n.length < 256) n.push(r + x); }); });
       res = n;
     });
@@ -188,7 +207,7 @@
     var c = cat(catId);
     if (!c) return null;
     var m = index().cats[catId].mots;
-    var v = variantes(ans, c.fem);
+    var v = variantes(ans, c.fem, c.propre);
     for (var i = 0; i < v.length; i++) {
       if (m.hasOwnProperty(v[i])) return { k: v[i], mot: m[v[i]] };
     }
@@ -217,7 +236,9 @@
     if (connait(id, ans)) return true;
     if (ca.ouverte) {
       var k = cle(ans);
-      return k.length >= 3 && /[AEIOUY]/.test(k) && !/(.)\1\1/.test(k);
+      // « Banane » n'est pas une célébrité : un mot que le lexique range
+      // dans une autre catégorie ne bénéficie pas du doute
+      return k.length >= 3 && /[AEIOUY]/.test(k) && !/(.)\1\1/.test(k) && !autresCategories(ans, id).length;
     }
     return false;
   }
@@ -261,6 +282,55 @@
     });
   }
 
+  /* ---------------- l'arbitre Claude ----------------
+     Quand toutes les feuilles sont là, le téléphone qui arbitre demande à
+     Claude son avis sur les réponses que le dictionnaire ne connaît pas
+     (mot inventé ? hors sujet ?). Ses verdicts pré-remplissent les votes :
+     la table garde le dernier mot, mais n'a plus à tout vérifier elle-même.
+     Sans réseau, on vote comme avant. */
+  function nbRendues(state) {
+    return (state.submitted || []).filter(Boolean).length;
+  }
+  /* les réponses que ni la règle ni le dictionnaire ne tranchent */
+  function aJugerClaude(state) {
+    var ids = catIds(state), out = [];
+    state.players.forEach(function (pl, p) {
+      ids.forEach(function (id, c) {
+        var ans = String((state.answers[p] || [])[c] || '').slice(0, 30);
+        if (!espace(ans) || autoInvalid(state, ans, id) || connuPour(state, id, ans)) return;
+        out.push({ p: p, c: c, cat: id, m: ans });
+      });
+    });
+    return out;
+  }
+  function verdict(state, p, c) {
+    var a = state.arbitre;
+    var v = a && a.v && a.v[p + ':' + c];
+    return v && typeof v.ok === 'boolean' ? v : null;
+  }
+  /* le vote s'ouvre (ou une feuille arrive en retard) : l'arbitre a du travail */
+  function ouvrirArbitre(state) {
+    if (!state.claude || state.phase !== 'vote') return;
+    var n = nbRendues(state);
+    if (state.arbitre && state.arbitre.n === n) return;
+    var v = (state.arbitre && state.arbitre.v) || {};
+    var reste = aJugerClaude(state).filter(function (it) { return !v[it.p + ':' + it.c]; });
+    state.arbitre = { etat: reste.length ? 'attente' : 'fini', v: v, n: n };
+  }
+  function arbitreEnAttente(state) {
+    return !!(state.arbitre && state.arbitre.etat === 'attente');
+  }
+  /* un refus de l'IA peut-il être contesté ? Pas si Claude l'a refusé, pas
+     un mot rangé dans une autre catégorie, et une seule fois par manche */
+  function contestable(state, p, c) {
+    var r = state.results && (state.results[p] || [])[c];
+    if (!r || r.why !== 'vote' || !r.ia) return false;
+    var vc = verdict(state, p, c);
+    if (vc && vc.ok === false) return false;
+    if (autresCategories(r.ans, catIds(state)[c]).length) return false;
+    return !(state.contestes || []).some(function (x) { return x.p === p; });
+  }
+
   /* ---------------- le décompte d'une manche ----------------
      Pour chaque réponse : vide, mauvaise lettre ou trop courte → 0 ; connue
      du lexique de la catégorie → acceptée d'office (même si quelqu'un a
@@ -280,9 +350,11 @@
         var r = { ans: ans, pts: 0 };
         results[p][c] = r;
         if (!espace(ans)) { r.why = 'vide'; continue; }
-        if (!bonneLettre(ans, state.letter)) { r.why = 'lettre'; continue; }
+        if (!bonneLettre(ans, state.letter, ids[c])) { r.why = 'lettre'; continue; }
         if (cle(ans).length < 2) { r.why = 'court'; continue; }
-        var connu = connait(ids[c], ans);
+        if (pasUnMot(ans)) { r.why = 'mot'; continue; }
+        var connu = connuPour(state, ids[c], ans);
+        var vc = connu ? null : verdict(state, p, c);
         var contre = [], pour = 0, ia = true;
         if (state.mode === 'chacun' && state.correction) {
           var g = state.correction[p];
@@ -302,8 +374,11 @@
           r.why = state.mode === 'chacun' ? 'table' : 'vote';
           r.par = contre;
           r.ia = ia;
+          if (vc && vc.ok === false) r.claude = vc.r || 'refusé';
           continue;
         }
+        if (vc && vc.ok && vc.r) r.claudeOk = vc.r;
+        if (vc && vc.ok === false) r.contreClaude = vc.r || 'refusé';
         valides.push({ p: p, k: connu ? connu.k : cle(ans), r: r });
       }
       valides.forEach(function (e) {
@@ -362,6 +437,8 @@
         votes: {},     // voterIdx -> {targetIdx: [bool…]}
         voted: [],
         votesIA: {},
+        claude: true,  // l'arbitre Claude vérifie les mots inconnus
+        arbitre: null,
         results: null,
         gains: null,
         finished: false
@@ -435,6 +512,7 @@
         }
         if (action.duree !== undefined && DUREES.indexOf(+action.duree) !== -1) state.duration = +action.duree;
         if (action.manches !== undefined && MANCHES.indexOf(+action.manches) !== -1) state.maxRounds = +action.manches;
+        if (typeof action.claude === 'boolean') state.claude = action.claude;
         return { ok: true };
       }
 
@@ -462,6 +540,7 @@
         state.voted = state.players.map(function () { return false; });
         state.votesIA = {};
         state.correction = null;
+        state.arbitre = null;
         state.contestes = [];
         state.results = null;
         state.gains = null;
@@ -506,11 +585,13 @@
           state.pretEcrire = false;
           state.echeance = 0;
           if (state.ecrivain === -1) state.phase = 'vote';
+          ouvrirArbitre(state);
           return { ok: true };
         }
         if (state.submitted.every(Boolean)) {
           state.phase = 'vote';
         }
+        ouvrirArbitre(state);
         return { ok: true };
       }
 
@@ -526,9 +607,28 @@
             state.pretEcrire = false;
             if (state.ecrivain === -1) state.phase = 'vote';
           }
+          ouvrirArbitre(state);
           return { ok: true };
         }
         if (state.phase === 'answers') state.phase = 'vote';
+        ouvrirArbitre(state);
+        return { ok: true };
+      }
+
+      if (action.t === 'arbitre') {
+        // les verdicts de Claude, rapportés par le téléphone qui arbitre
+        if (player !== -1) return { ok: false, error: 'Action réservée à l’arbitre.' };
+        var ar = state.arbitre;
+        if (state.phase !== 'vote' || !ar || action.r !== state.round || action.n !== ar.n) return { ok: true }; // périmé
+        if (Array.isArray(action.v)) {
+          action.v.slice(0, 200).forEach(function (x) {
+            if (!x || typeof x !== 'object' || typeof x.ok !== 'boolean') return;
+            var vp = x.p | 0, vc2 = x.c | 0;
+            if (vp < 0 || vp >= state.players.length || vc2 < 0 || vc2 >= ids.length) return;
+            ar.v[vp + ':' + vc2] = { ok: x.ok, r: String(x.r == null ? '' : x.r).slice(0, 60) };
+          });
+        }
+        ar.etat = action.indispo ? 'indispo' : 'fini';
         return { ok: true };
       }
 
@@ -579,6 +679,12 @@
         var ci = action.c | 0;
         var r = (state.results[player] || [])[ci];
         if (!r || r.why !== 'vote' || !r.ia) return { ok: false, error: 'Ce refus ne se conteste pas.' };
+        var vcl = verdict(state, player, ci);
+        if (vcl && vcl.ok === false) return { ok: false, error: 'L’arbitre Claude a tranché : ce refus ne se conteste pas.' };
+        if (autresCategories(r.ans, ids[ci]).length) return { ok: false, error: 'Ce mot appartient à une autre catégorie.' };
+        if ((state.contestes || []).some(function (x) { return x.p === player; })) {
+          return { ok: false, error: 'Une seule contestation par manche.' };
+        }
         if (!state.contestes) state.contestes = [];
         state.contestes.push({ p: player, c: ci });
         scoreRound(state);
@@ -601,7 +707,14 @@
           if (!state.pretEcrire) return { t: 'go' };
           return { t: 'answers', list: botSheet(state.letter, ids, niveau) };
         }
-        if (state.phase === 'vote' && me === 0) return { t: 'corriger', grid: {} };
+        if (state.phase === 'vote' && me === 0) {
+          if (arbitreEnAttente(state)) return null;
+          var gc = {};
+          state.players.forEach(function (pl, pi) {
+            gc[pi] = ids.map(function (id, c) { var vc = verdict(state, pi, c); return !(vc && vc.ok === false); });
+          });
+          return { t: 'corriger', grid: gc };
+        }
         return null;
       }
 
@@ -619,14 +732,16 @@
         var toutRendu = state.submitted.every(Boolean);
         var voteLance = state.voted.some(Boolean);
         if (!toutRendu && !voteLance) return null;
+        if (arbitreEnAttente(state)) return null; // Claude vérifie : on attend son avis
         var grid = {};
         for (var p = 0; p < state.players.length; p++) {
           if (p === me) continue;
           var row = [];
           for (var c = 0; c < ids.length; c++) {
             var ans = (state.answers[p] || [])[c] || '';
-            if (autoInvalid(state, ans)) { row[c] = true; continue; } // refus automatique, pas de vote
-            row[c] = botJuge(ans, ids[c]);
+            if (autoInvalid(state, ans, ids[c])) { row[c] = true; continue; } // refus automatique, pas de vote
+            var vb = verdict(state, p, c);
+            row[c] = vb ? vb.ok : botJuge(ans, ids[c]);
           }
           grid[p] = row;
         }
@@ -634,6 +749,37 @@
       }
 
       return null; // intro, résultats, ou rien à faire : on attend
+    },
+
+    /* le téléphone qui arbitre demande l'avis de Claude (voir app.js) */
+    tacheHote: function (state) {
+      var a = state.arbitre;
+      if (state.finished || state.phase !== 'vote' || !a || a.etat !== 'attente') return null;
+      var r = state.round, n = a.n, L = state.letter;
+      var items = aJugerClaude(state).filter(function (it) { return !a.v[it.p + ':' + it.c]; });
+      // un même mot dans la même catégorie n'est demandé qu'une fois
+      var uniques = [], place = {};
+      items.forEach(function (it) {
+        var k = it.cat + '|' + cle(it.m);
+        if (!place.hasOwnProperty(k)) { place[k] = uniques.length; uniques.push({ c: it.cat, m: it.m }); }
+      });
+      return {
+        cle: 'bac:' + state.id + ':' + r + ':' + n,
+        lancer: function () {
+          if (!items.length) return Promise.resolve({ t: 'arbitre', r: r, n: n, v: [] });
+          if (!GG.claude) return Promise.reject(new Error('arbitre absent'));
+          return GG.claude.arbitrer(L, uniques).then(function (res) {
+            return {
+              t: 'arbitre', r: r, n: n,
+              v: items.map(function (it) {
+                var x = res[place[it.cat + '|' + cle(it.m)]];
+                return x ? { p: it.p, c: it.c, ok: x.ok, r: x.r } : null;
+              }).filter(Boolean)
+            };
+          });
+        },
+        echec: function () { return { t: 'arbitre', r: r, n: n, indispo: true }; }
+      };
     },
 
     render: function (el, ctx) {
@@ -671,7 +817,10 @@
     _PRESETS: PRESETS,
     _LEX_SOURCES: function () { return LEX_SOURCES; },
     _normalize: normalize,
-    _pourquoi: function (s, r, id, me) { return pourquoi(s, r, id, me); }
+    _pourquoi: function (s, r, id, me) { return pourquoi(s, r, id, me); },
+    _aJugerClaude: aJugerClaude,
+    _contestable: contestable,
+    _pasUnMot: pasUnMot
   };
   Object.defineProperty(mod, '_BOT_LEX', { get: botLexCompat, enumerable: false });
 
@@ -743,6 +892,9 @@
       html += '<h3 class="bac-h">Nombre de manches</h3><div class="choix-ligne">' + MANCHES.map(function (m) {
         return '<button class="count-btn' + (s.maxRounds === m ? ' active' : '') + '" data-manches="' + m + '">' + m + '</button>';
       }).join('') + '</div>';
+      html += '<h3 class="bac-h">Arbitrage</h3><button class="bac-claude-opt' + (s.claude ? ' on' : '') + '" data-claude aria-pressed="' + !!s.claude + '">' +
+        '<span class="bac-claude-ic" aria-hidden="true">🤖</span><span><strong>Arbitre Claude</strong><small>Vérifie les mots que le dictionnaire ne connaît pas : mot inventé, hors sujet… (Internet nécessaire)</small></span>' +
+        '<span class="bac-claude-sw" aria-hidden="true"></span></button>';
       html += '<p class="hint bac-bareme">✔️ 10 pts par mot unique · 🤝 5 pts si un autre a le même · ✗ 0 si vide, hors lettre ou refusé.' +
         (o.hotseat ? '<br>📱 Chacun écrit à son tour, lettre révélée pour lui seul, puis on corrige ensemble.' : '') + '</p>';
       html += '<div class="bac-bas"><button class="btn big jeu" data-a="start">🎡 Tirer la lettre de la manche 1</button></div>';
@@ -750,7 +902,8 @@
     } else {
       html += '<div class="bac-cats lecture">' + ids.map(function (id) {
         return '<span class="bac-cat-chip on"><span>' + icCat(id) + '</span>' + esc(nomCat(id)) + '</span>';
-      }).join('') + '</div><p class="waiting">⏳ L’hôte choisit les catégories et va lancer la première manche…</p>';
+      }).join('') + '</div>' + (s.claude ? '<p class="hint bac-claude-note">🤖 Arbitre Claude activé : il vérifie les mots inconnus du dictionnaire.</p>' : '') +
+        '<p class="waiting">⏳ L’hôte choisit les catégories et va lancer la première manche…</p>';
     }
     html += '</div>';
     el.innerHTML = html;
@@ -782,6 +935,8 @@
         envoie({ t: 'config', cats: l });
       });
     });
+    var oc = el.querySelector('[data-claude]');
+    if (oc) oc.addEventListener('click', function () { envoie({ t: 'config', claude: !s.claude }); });
     el.querySelectorAll('[data-duree]').forEach(function (b) {
       b.addEventListener('click', function () { envoie({ t: 'config', duree: +b.getAttribute('data-duree') }); });
     });
@@ -1032,16 +1187,18 @@
       var br = v.brouillon[s.round] || [];
       setTimeout(function () { ctx.act({ t: 'answers', list: ids.map(function (x, c) { return br[c] || ''; }) }); }, 50);
     }
-    var cleEcran = 'v:' + s.round + ':' + me + ':' + (s.voted[me] ? 1 : 0);
+    var attente = arbitreEnAttente(s);
+    var cleEcran = 'v:' + s.round + ':' + me + ':' + (s.voted[me] ? 1 : 0) + ':' + etatArbitre(s);
     if (v.cle === cleEcran && el.querySelector('.bac-vote') && !s.voted[me]) return; // mes choix restent en place
     v.cle = cleEcran;
     var html = '<div class="bac-vote">';
     html += '<div class="bac-vote-tete"><span class="bac-lettre-mini">' + esc(L) + '</span><div><h3>Vérifiez les réponses</h3>' +
       '<p class="hint">Manche ' + s.round + ' / ' + s.maxRounds + '</p></div>' +
-      (s.voted[me] ? '' : '<button class="btn small jeu bac-stop" data-a="vote">Valider</button>') + '</div>';
+      (s.voted[me] ? '' : '<button class="btn small jeu bac-stop" data-a="vote"' + (attente ? ' disabled' : '') + '>Valider</button>') + '</div>';
+    html += bandeauArbitre(s);
     if (s.voted[me]) {
-      var attente = s.players.filter(function (p, i) { return !s.voted[i]; }).map(function (p) { return p.name; });
-      html += '<p class="waiting">⏳ En attente du vote de ' + esc(attente.join(', ') || '…') + '</p>';
+      var enRetard = s.players.filter(function (p, i) { return !s.voted[i]; }).map(function (p) { return p.name; });
+      html += '<p class="waiting">⏳ En attente du vote de ' + esc(enRetard.join(', ') || '…') + '</p>';
       if (me === 0) {
         html += '<button class="btn" data-a="closevote">⏱️ Clore le vote (les votes manquants valent « tout accepté »)</button>';
       }
@@ -1058,30 +1215,31 @@
       html += '<div class="bac-carte"><h4 class="bac-owner">' + esc(p.name) + '</h4>';
       ids.forEach(function (id, c) {
         var ans = (s.answers[pi] || [])[c] || '';
-        var bad = !espace(ans) ? 'vide' : autoInvalid(s, ans) ? 'lettre' : '';
-        var connu = !bad && connait(id, ans);
-        var etat;
+        var bad = !espace(ans) ? 'vide' : autoInvalid(s, ans, id) ? (bonneLettre(ans, s.letter, id) ? 'mot' : 'lettre') : '';
+        var connu = !bad && connuPour(s, id, ans);
+        var etat, vc = !bad && !connu ? verdict(s, pi, c) : null;
         if (bad === 'vide') etat = '<span class="bac-etat gris">—</span>';
-        else if (bad) etat = '<span class="bac-etat rouge" title="Mauvaise lettre">✗ lettre</span>';
+        else if (bad) etat = '<span class="bac-etat rouge" title="Refus automatique">✗ ' + (bad === 'mot' ? 'pas un mot' : 'lettre') + '</span>';
         else if (connu) etat = '<span class="bac-etat vert" title="Connu du dictionnaire : validé d’office">📖 validé</span>';
         else {
           aJuger++;
-          var non = brVote[pi] && brVote[pi][c] === false;
+          var non = !accepteVote(brVote, pi, c, vc);
           etat = '<span class="bac-choix" role="group" aria-label="Votre avis"><button class="bac-oui' + (non ? '' : ' on') +
             '" data-p="' + pi + '" data-c="' + c + '" data-v="1" aria-pressed="' + !non + '">👍</button><button class="bac-non' +
             (non ? ' on' : '') + '" data-p="' + pi + '" data-c="' + c + '" data-v="0" aria-pressed="' + non + '">👎</button></span>';
         }
         html += '<div class="bac-vote-row' + (bad ? ' auto-bad' : '') + (connu ? ' connu' : '') + '"><span class="bac-cat">' + icCat(id) +
-          ' ' + esc(nomCat(id)) + '</span><span class="bac-ans">' + (ans ? esc(ans) : '—') + '</span>' + etat + '</div>';
+          ' ' + esc(nomCat(id)) + '</span><span class="bac-ans">' + (ans ? esc(ans) : '—') + '</span>' + etat + avisClaude(vc) + '</div>';
       });
       html += '</div>';
     });
     if (aJuger) {
-      html += '<p class="hint bac-aide">📖 Les mots du dictionnaire sont validés d’office. Pour les autres, 👍 = j’accepte, 👎 = je refuse (mot inventé, hors sujet…). Un mot n’est refusé que si la majorité est contre.</p>';
+      html += '<p class="hint bac-aide">📖 Les mots du dictionnaire sont validés d’office. Pour les autres, 👍 = j’accepte, 👎 = je refuse (mot inventé, hors sujet…). Un mot n’est refusé que si la majorité est contre.' +
+        (s.claude ? ' 🤖 Les choix sont pré-remplis avec l’avis de Claude : changez-les si vous n’êtes pas d’accord.' : '') + '</p>';
     } else {
       html += '<p class="mini-msg bac-rien">✨ Rien à juger : le dictionnaire a tout vérifié.</p>';
     }
-    html += '<div class="bac-bas"><button class="btn big jeu" data-a="vote">' + (aJuger ? 'Envoyer mes votes' : 'Voir la correction') + '</button></div>';
+    html += '<div class="bac-bas"><button class="btn big jeu" data-a="vote"' + (attente ? ' disabled' : '') + '>' + (aJuger ? 'Envoyer mes votes' : 'Voir la correction') + '</button></div>';
     html += '</div>';
     el.innerHTML = html;
     el.querySelectorAll('.bac-choix button').forEach(function (b) {
@@ -1106,7 +1264,7 @@
       var grid = {};
       s.players.forEach(function (p, pi) {
         if (pi === me) return;
-        grid[pi] = ids.map(function (id, c) { return !(brVote[pi] && brVote[pi][c] === false); });
+        grid[pi] = ids.map(function (id, c) { return accepteVote(brVote, pi, c, verdict(s, pi, c)); });
       });
       son('success', { volume: 0.5 });
       if (!ctx.act({ t: 'vote', grid: grid })) {
@@ -1116,7 +1274,7 @@
     el.querySelectorAll('[data-a="vote"]').forEach(function (x) { x.addEventListener('click', voter); });
     GG.fx.stagger(el.querySelectorAll('.bac-carte'), { gap: 80 });
     // rien à juger : on passe tout seul à la correction
-    if (!aJuger) {
+    if (!aJuger && !attente) {
       var k = 'auto:' + s.round + ':' + me;
       if (!v.vus[k]) { v.vus[k] = true; setTimeout(function () { if (vb.isConnected) voter(); }, 1200); }
     }
@@ -1127,35 +1285,37 @@
     var el = o.el, s = o.s, v = o.v, ctx = o.ctx;
     var ids = catIds(s);
     var L = lettreSure(s.letter);
-    var cleEcran = 'c:' + s.round;
+    var attente = arbitreEnAttente(s);
+    var cleEcran = 'c:' + s.round + ':' + etatArbitre(s);
     if (v.cle === cleEcran && el.querySelector('.bac-vote')) return;
     v.cle = cleEcran;
     var br = v.votes['c' + s.round] || (v.votes['c' + s.round] = {});
     var html = '<div class="bac-vote bac-table">';
     html += '<div class="bac-vote-tete"><span class="bac-lettre-mini">' + esc(L) + '</span><div><h3>On corrige ensemble !</h3>' +
       '<p class="hint">Tout le monde regarde : refusez d’un 👎 les mots inventés ou hors sujet.</p></div>' +
-      '<button class="btn small jeu bac-stop" data-a="corriger">Valider</button></div>';
+      '<button class="btn small jeu bac-stop" data-a="corriger"' + (attente ? ' disabled' : '') + '>Valider</button></div>';
+    html += bandeauArbitre(s);
     ids.forEach(function (id, c) {
       html += '<div class="bac-carte"><h4 class="bac-owner">' + icCat(id) + ' ' + esc(nomCat(id)) + '</h4>';
       s.players.forEach(function (p, pi) {
         var ans = (s.answers[pi] || [])[c] || '';
-        var bad = !espace(ans) ? 'vide' : autoInvalid(s, ans) ? 'lettre' : '';
-        var connu = !bad && connait(id, ans);
-        var etat;
+        var bad = !espace(ans) ? 'vide' : autoInvalid(s, ans, id) ? (bonneLettre(ans, s.letter, id) ? 'mot' : 'lettre') : '';
+        var connu = !bad && connuPour(s, id, ans);
+        var etat, vc = !bad && !connu ? verdict(s, pi, c) : null;
         if (bad === 'vide') etat = '<span class="bac-etat gris">—</span>';
-        else if (bad) etat = '<span class="bac-etat rouge">✗ lettre</span>';
+        else if (bad) etat = '<span class="bac-etat rouge">✗ ' + (bad === 'mot' ? 'pas un mot' : 'lettre') + '</span>';
         else if (connu) etat = '<span class="bac-etat vert">📖 validé</span>';
         else {
-          var non = br[pi] && br[pi][c] === false;
+          var non = !accepteVote(br, pi, c, vc);
           etat = '<span class="bac-choix"><button class="bac-oui' + (non ? '' : ' on') + '" data-p="' + pi + '" data-c="' + c +
             '" data-v="1">👍</button><button class="bac-non' + (non ? ' on' : '') + '" data-p="' + pi + '" data-c="' + c + '" data-v="0">👎</button></span>';
         }
         html += '<div class="bac-vote-row' + (bad ? ' auto-bad' : '') + '"><span class="bac-cat">' + esc(p.name) + '</span>' +
-          '<span class="bac-ans">' + (ans ? esc(ans) : '—') + '</span>' + etat + '</div>';
+          '<span class="bac-ans">' + (ans ? esc(ans) : '—') + '</span>' + etat + avisClaude(vc) + '</div>';
       });
       html += '</div>';
     });
-    html += '<div class="bac-bas"><button class="btn big jeu" data-a="corriger">✔️ Valider la correction</button></div></div>';
+    html += '<div class="bac-bas"><button class="btn big jeu" data-a="corriger"' + (attente ? ' disabled' : '') + '>✔️ Valider la correction</button></div></div>';
     el.innerHTML = html;
     el.querySelectorAll('.bac-choix button').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1174,12 +1334,35 @@
         if (btn.disabled) return;
         boutons.forEach(function (x) { x.disabled = true; });
         var grid = {};
-        s.players.forEach(function (p, pi) { grid[pi] = ids.map(function (id, c) { return !(br[pi] && br[pi][c] === false); }); });
+        s.players.forEach(function (p, pi) { grid[pi] = ids.map(function (id, c) { return accepteVote(br, pi, c, verdict(s, pi, c)); }); });
         son('success', { volume: 0.5 });
         if (!ctx.act({ t: 'corriger', grid: grid })) boutons.forEach(function (x) { x.disabled = false; });
       });
     });
     GG.fx.stagger(el.querySelectorAll('.bac-carte'), { gap: 60 });
+  }
+
+  /* ---------------- l'arbitre Claude à l'écran ---------------- */
+  function etatArbitre(s) { return s.arbitre ? s.arbitre.etat + s.arbitre.n : '-'; }
+  /* mon choix s'il y en a un, sinon l'avis de Claude, sinon « j'accepte » */
+  function accepteVote(br, pi, c, vc) {
+    var mien = br[pi] && br[pi][c];
+    if (typeof mien === 'boolean') return mien;
+    return !(vc && vc.ok === false);
+  }
+  function avisClaude(vc) {
+    if (!vc) return '';
+    return '<small class="bac-claude ' + (vc.ok ? 'oui' : 'non') + '">🤖 ' + (vc.ok ? '✔ ' : '✗ ') + esc(vc.r || (vc.ok ? 'accepté' : 'refusé')) + '</small>';
+  }
+  function bandeauArbitre(s) {
+    if (!s.claude || !s.arbitre) return '';
+    if (s.arbitre.etat === 'attente') {
+      return '<p class="bac-arbitre attente" role="status"><span class="bac-arbitre-pt" aria-hidden="true"></span>🤖 Claude vérifie les mots inconnus du dictionnaire…</p>';
+    }
+    if (s.arbitre.etat === 'indispo') {
+      return '<p class="bac-arbitre indispo" role="status">🤖 Arbitre Claude injoignable (pas de réseau ?) : on vote comme d’habitude.</p>';
+    }
+    return '';
   }
 
   /* ---------------- la correction animée, ligne par ligne ---------------- */
@@ -1189,8 +1372,10 @@
       case 'vide': return 'pas de réponse';
       case 'lettre': return 'ne commence pas par ' + L;
       case 'court': return 'trop court';
-      case 'table': return 'refusé par la table';
+      case 'mot': return 'pas un vrai mot';
+      case 'table': return r.claude ? '🤖 Claude : ' + r.claude : 'refusé par la table';
       case 'vote':
+        if (r.claude) return '🤖 Claude : ' + r.claude + (r.ia ? '' : ' (majorité contre)');
         if (r.ia) {
           var autres = autresCategories(r.ans, id);
           return '🤖 inconnu de l’IA pour « ' + nomCat(id) + ' »' +
@@ -1201,6 +1386,8 @@
       default:
         if (r.conteste) return '✔️ accepté après contestation';
         if (r.dico) return '📖 connu du dictionnaire : validé malgré le refus';
+        if (r.claudeOk) return '🤖 ' + r.claudeOk;
+        if (r.contreClaude) return '👥 accepté par la table (🤖 Claude : ' + r.contreClaude + ')';
         return '';
     }
   }
@@ -1232,7 +1419,7 @@
           var r = (s.results[pi] || [])[c] || { ans: '', pts: 0, why: 'vide' };
           var cls = r.pts === 10 ? 'ok' : r.pts === 5 ? 'demi' : 'non';
           var why = pourquoi(s, r, id, me);
-          var contest = pi === me && r.why === 'vote' && r.ia && ctx.mode !== 'guest';
+          var contest = pi === me && ctx.mode !== 'guest' && contestable(s, pi, c);
           return '<div class="bac-rep ' + cls + '"><span class="bac-qui">' + esc(p.name) + '</span><span class="bac-mot">' +
             (r.ans ? esc(r.ans) : '—') + '</span><span class="bac-pts">' + (r.pts ? '+' + r.pts : '0') + '</span>' +
             (why ? '<small class="bac-why">' + esc(why) + '</small>' : '') +

@@ -48,9 +48,16 @@ export default {
       return new Response(
         'Relais GGgames — en service.\n\n' +
         'Ce serveur ne fait que transmettre les messages des parties en ligne.\n' +
-        'Il ne stocke rien et ne connaît rien des jeux.\n',
+        'Il ne stocke rien et ne connaît rien des jeux.\n\n' +
+        'Arbitre Claude du Petit Bac : ' + (env.ANTHROPIC_API_KEY ? 'prêt' : 'clé non posée') + '.\n',
         { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' } }
       );
+    }
+
+    // l'arbitre Claude du Petit Bac (chargé seulement quand on s'en sert)
+    if (url.pathname === '/arbitre') {
+      const { routeArbitre } = await import('./arbitre.js');
+      return routeArbitre(request, env);
     }
 
     const m = url.pathname.match(/^\/salon\/([^/]+)$/);

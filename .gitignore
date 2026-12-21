@@ -1,2 +1,6 @@
 # copies de travail temporaires des chantiers (jamais publiées)
 .claude/worktrees/
+
+# dépendances du relais (installées par Cloudflare au déploiement)
+node_modules/
+relay/.wrangler/

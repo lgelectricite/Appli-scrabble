@@ -473,8 +473,10 @@ if (!only || only === 'bac') {
     rejets.length + '/' + FAUX.length + (rejets.length < FAUX.length ? ' acceptés à tort : ' + FAUX.filter(x => juge(x[0], x[1])).map(x => x.join('→')).join(', ') : ''));
 
   console.log('--- Petit Bac : un arbitrage équitable ---');
-  function manche(noms, lettre, reponses) {
+  // ces manches-ci se jouent sans l'arbitre Claude (voir plus bas avec lui)
+  function manche(noms, lettre, reponses, avecClaude) {
     const g = bac.create(noms);
+    if (!avecClaude) bac.apply(g, 0, { t: 'config', claude: false });
     bac.apply(g, 0, { t: 'start' });
     g.letter = lettre;
     reponses.forEach((r, i) => bac.apply(g, i, { t: 'answers', list: r }));
@@ -482,7 +484,7 @@ if (!only || only === 'bac') {
   }
   {
     // à deux : l'adversaire ne peut plus refuser un mot du dictionnaire
-    const g = manche(['A', 'B'], 'L', [['Léa', 'lion', 'Lyon', 'libraire', 'litchi', 'lampe'], ['Lucas', 'loup', 'Lille', 'Lzzzz', '', '']]);
+    const g = manche(['A', 'B'], 'L', [['Léa', 'lion', 'Lyon', 'libraire', 'litchi', 'lampe'], ['Lucas', 'loup', 'Lille', 'Lozorbu', '', '']]);
     bac.apply(g, 1, { t: 'vote', grid: { 0: [false, false, false, false, false, false] } });
     bac.apply(g, 0, { t: 'vote', grid: { 1: [true, true, true, false, true, true] } });
     check('à deux : refuser un mot du dictionnaire ne sert à rien (6 × 10 pts)', g.players[0].score === 60, g.players[0].score);
@@ -513,7 +515,7 @@ if (!only || only === 'bac') {
   }
   {
     // bug 7 : chaque refus est expliqué
-    const g = manche(['A', 'B'], 'M', [['', 'Paris', 'M', 'Mzzq', 'melon', 'marteau'], ['', '', '', '', '', '']]);
+    const g = manche(['A', 'B'], 'M', [['', 'Paris', 'M', 'Mazorbi', 'melon', 'marteau'], ['', '', '', '', '', '']]);
     bac.apply(g, 1, { t: 'vote', grid: { 0: [true, true, true, false, true, true] } });
     bac.apply(g, 0, { t: 'vote', grid: {} });
     const w = g.results[0].map(r => r.why || '');
@@ -578,6 +580,127 @@ if (!only || only === 'bac') {
     check('config figée une fois la partie lancée', !bac.apply(g, 0, { t: 'config', duree: 45 }).ok);
   }
 
+  console.log('--- Petit Bac : on ne triche plus (audit du contrôleur qualité) ---');
+  {
+    const g = manche(['A', 'B'], 'L', [['Le Pierre', 'Le chien', 'Le Havre', 'Le boulanger', 'La pomme', 'Le tennis'], ['', '', '', '', '', '']]);
+    bac.apply(g, 1, { t: 'vote', grid: {} });
+    bac.apply(g, 0, { t: 'vote', grid: {} });
+    const w = g.results[0].map(r => r.why || 'ok');
+    check('lettre L : « Le chien », « Le boulanger », « La pomme »… ne valent plus pour L', w[0] === 'lettre' && w[1] === 'lettre' &&
+      w[3] === 'lettre' && w[4] === 'lettre' && w[5] === 'lettre', w);
+    check('… mais « Le Havre » (ville qui porte son article) vaut toujours pour L', g.results[0][2].pts === 10, w);
+    const d = manche(['A', 'B'], 'D', [['D’Antoine', 'Du chien', 'Des France', 'Des boulangers', 'De la pomme', 'dodo'], ['', '', '', '', '', '']]);
+    bac.apply(d, 1, { t: 'vote', grid: {} });
+    bac.apply(d, 0, { t: 'vote', grid: {} });
+    check('lettre D : « Du chien », « De la pomme », « Des boulangers » refusés', ['lettre', 'lettre', 'lettre', 'lettre'].join() ===
+      [1, 3, 4, 0].map(c => d.results[0][c].why).join(), d.results[0].map(r => r.why));
+    check('… « Le chien » reste valable pour C', bac._bonneLettre('Le chien', 'C', 'animal') && !bac._bonneLettre('Le chien', 'L', 'animal'));
+    const j = manche(['A', 'B'], 'B', [['b1', 'Bzzz', 'B  b', 'b!', 'Babouin', 'B-'], ['', '', '', '', '', '']]);
+    bac.apply(j, 1, { t: 'vote', grid: {} });
+    bac.apply(j, 0, { t: 'vote', grid: {} });
+    check('« b1 », « Bzzz », « B b », « b! » : pas un vrai mot, 0 point', [0, 1, 2, 3].every(c => j.results[0][c].pts === 0 &&
+      /mot|court/.test(j.results[0][c].why)), j.results[0].map(r => r.why));
+    check('… et la raison se lit : « pas un vrai mot »', /pas un vrai mot/.test(bac._pourquoi(j, j.results[0][1], 'animal', 0)));
+    check('l’IA ne prend plus « Banane » pour une célébrité', !bac._botJuge('Banane', 'celebrite') && !bac._botJuge('Bureau', 'fiction') &&
+      bac._botJuge('Brassens', 'celebrite') !== undefined);
+    check('noms propres : plus de pluriel fantaisiste (« Pariss », « Frances »)', !bac._connait('ville', 'Pariss') && !bac._connait('pays', 'Frances') &&
+      !!bac._connait('ville', 'Paris') && !!bac._connait('pays', 'France'));
+  }
+  {
+    // sans Claude (hors ligne) : la contestation reste possible, mais une fois par manche, et pas pour un mot d'une autre catégorie
+    const g = manche(['Moi', '🤖 IA'], 'B', [['Bartholoméo', 'Bérézina', 'Brest', 'bijoutier', 'banane', 'bol'], ['', '', '', '', '', '']]);
+    g.catIds = ['prenom', 'animal', 'ville', 'metier', 'fruit', 'objet'];
+    bac.apply(g, 1, bac.bot(clone(g), 1, { niveau: 'moyen' }));
+    bac.apply(g, 0, { t: 'vote', grid: {} });
+    check('hors ligne : deux mots inconnus refusés par l’IA', g.results[0][0].why === 'vote' && g.results[0][1].why === 'vote');
+    check('… le premier se conteste', bac.apply(g, 0, { t: 'contester', c: 0 }).ok && g.results[0][0].pts === 10);
+    const r2 = bac.apply(g, 0, { t: 'contester', c: 1 });
+    check('… le second non : une seule contestation par manche', !r2.ok && /une seule/i.test(r2.error), r2);
+    const h = manche(['Moi', '🤖 IA'], 'B', [['banane', '', '', '', '', ''], ['', '', '', '', '', '']]);
+    bac.apply(h, 1, bac.bot(clone(h), 1, { niveau: 'moyen' }));
+    bac.apply(h, 0, { t: 'vote', grid: {} });
+    const r3 = bac.apply(h, 0, { t: 'contester', c: 0 });
+    check('« banane » en prénom : refusé, et la contestation aussi (c’est un fruit)', h.results[0][0].pts === 0 && !r3.ok, r3);
+  }
+
+  console.log('--- Petit Bac : l’arbitre Claude ---');
+  {
+    const g = manche(['Moi', '🤖 IA'], 'B', [['Bartholoméo', 'Bzorglub', 'Brest', 'Bouffon de cour', 'banane', 'Babouin'],
+      ['Bartholoméo', '', '', '', '', '']], true);
+    check('l’arbitre est activé par défaut', g.claude === true);
+    check('toutes les feuilles rendues : Claude est attendu', g.phase === 'vote' && g.arbitre && g.arbitre.etat === 'attente', g.arbitre);
+    const items = bac._aJugerClaude(g);
+    check('on ne lui demande que les mots inconnus du dictionnaire (« Babouin » n’est pas un objet)',
+      items.map(x => x.m).join('|') === 'Bartholoméo|Bzorglub|Bouffon de cour|Babouin|Bartholoméo', items.map(x => x.m));
+    check('l’IA attend l’avis de Claude avant de voter', bac.bot(clone(g), 1, { niveau: 'moyen' }) === null);
+    const t = bac.tacheHote(g);
+    check('le téléphone qui arbitre a une tâche, avec une clé de manche', t && /^bac:/.test(t.cle) && typeof t.lancer === 'function');
+    check('un joueur ne peut pas se faire passer pour l’arbitre', !bac.apply(g, 0, { t: 'arbitre', r: g.round, n: g.arbitre.n, v: [] }).ok);
+    // un faux Claude : un même mot n'est demandé qu'une fois
+    let demande = null;
+    globalThis.GG.claude = {
+      arbitrer: (L, liste) => {
+        demande = { L, liste };
+        return Promise.resolve(liste.map(it => /Bzorglub/.test(it.m) ? { ok: false, r: 'mot inventé' }
+          : /Babouin/.test(it.m) ? { ok: false, r: 'un singe, pas un objet' }
+          : /Bouffon/.test(it.m) ? { ok: true, r: 'ancien métier de cour' } : { ok: true, r: 'prénom italien' }));
+      }
+    };
+    t.lancer().then(action => {
+      check('Claude reçoit la lettre et 4 mots (le prénom en double une seule fois)', demande.L === 'B' && demande.liste.length === 4, demande);
+      check('… et chaque joueur reçoit son verdict', action.t === 'arbitre' && action.v.length === 5, action);
+      check('un verdict périmé (autre manche) est sans effet', bac.apply(g, -1, Object.assign({}, action, { r: 99 })).ok && g.arbitre.etat === 'attente');
+      check('le vrai verdict est rangé', bac.apply(g, -1, action).ok && g.arbitre.etat === 'fini');
+      const va = bac.bot(clone(g), 1, { niveau: 'moyen' });
+      check('l’IA vote alors comme Claude (inventé : non ; prénom rare : oui)', va && va.grid[0][1] === false && va.grid[0][0] === true &&
+        va.grid[0][3] === true, va);
+      bac.apply(g, 1, va);
+      bac.apply(g, 0, { t: 'vote', grid: { 1: [true] } });
+      const r = g.results[0];
+      check('« Bzorglub » : refusé, « 🤖 Claude : mot inventé »', r[1].pts === 0 && /Claude : mot inventé/.test(bac._pourquoi(g, r[1], 'animal', 0)),
+        bac._pourquoi(g, r[1], 'animal', 0));
+      check('… et cela ne se conteste pas', !bac._contestable(g, 0, 1) && !bac.apply(g, 0, { t: 'contester', c: 1 }).ok);
+      check('« Bouffon de cour » : accepté, avec la raison de Claude', r[3].pts === 10 && /ancien métier/.test(bac._pourquoi(g, r[3], 'metier', 0)));
+      check('« Bartholoméo » des deux côtés : doublon, 5 points chacun', r[0].pts === 5 && g.results[1][0].pts === 5);
+      check('« Babouin » en objet : refusé, « un singe, pas un objet »', r[5].pts === 0 && /singe/.test(bac._pourquoi(g, r[5], 'objet', 0)));
+      delete globalThis.GG.claude;
+    }).catch(e => check('arbitre Claude (promesse)', false, e.message));
+  }
+  {
+    // la table garde le dernier mot : un refus de Claude que l'adversaire accepte passe
+    const g = manche(['A', 'B'], 'B', [['', 'Bzorglub', '', '', '', ''], ['', '', '', '', '', '']], true);
+    bac.apply(g, -1, { t: 'arbitre', r: g.round, n: g.arbitre.n, v: [{ p: 0, c: 1, ok: false, r: 'mot inventé' }] });
+    bac.apply(g, 1, { t: 'vote', grid: { 0: [true, true] } });
+    bac.apply(g, 0, { t: 'vote', grid: {} });
+    check('la table peut passer outre Claude (et on l’écrit)', g.results[0][1].pts === 10 &&
+      /accepté par la table/.test(bac._pourquoi(g, g.results[0][1], 'animal', 0)));
+  }
+  {
+    // pas de réseau : l'arbitre se retire, on vote comme d'habitude
+    const g = manche(['Moi', '🤖 IA'], 'B', [['Bzorglub', '', '', '', '', ''], ['', '', '', '', '', '']], true);
+    const t = bac.tacheHote(g);
+    bac.apply(g, -1, t.echec(new Error('hors ligne')));
+    check('Claude injoignable : l’arbitre se retire', g.arbitre.etat === 'indispo' && bac.tacheHote(g) === null);
+    const va = bac.bot(clone(g), 1, { niveau: 'moyen' });
+    check('… et l’IA vote avec son lexique', va && va.t === 'vote' && va.grid[0][0] === false);
+  }
+  {
+    // une feuille en retard (après le coup de sifflet) relance l'arbitre pour elle
+    const g = bac.create(['A', 'B']);
+    bac.apply(g, 0, { t: 'start' });
+    g.letter = 'B';
+    bac.apply(g, 0, { t: 'answers', list: ['Bzorglub'] });
+    bac.apply(g, -1, { t: 'timeUp' });
+    const k1 = bac.tacheHote(g).cle;
+    bac.apply(g, 1, { t: 'answers', list: ['Bidulon'] });
+    const t2 = bac.tacheHote(g);
+    check('feuille en retard : nouvelle demande à Claude', t2 && t2.cle !== k1 && g.arbitre.etat === 'attente');
+    check('sans arbitre (option coupée) : rien n’est demandé', (() => {
+      const h = manche(['A', 'B'], 'B', [['Bzorglub'], ['']]);
+      return h.arbitre === null && bac.tacheHote(h) === null;
+    })());
+  }
+
   console.log('--- Petit Bac : l’IA mesurée ---');
   {
     const LTR2 = 'ABCDEFGHIJLMNOPRSTV'.split('');
@@ -621,7 +744,7 @@ if (!only || only === 'bac') {
     let refus = 0, total = 0;
     for (let k = 0; k < 40; k++) {
       const g = bac.create(['A', 'B', 'C']);
-      bac.apply(g, 0, { t: 'config', cats: bac._CATEGORIES.slice(k % 12, (k % 12) + 8).map(c => c.id) });
+      bac.apply(g, 0, { t: 'config', cats: bac._CATEGORIES.slice(k % 12, (k % 12) + 8).map(c => c.id), claude: false });
       bac.apply(g, 0, { t: 'start' });
       for (let i = 0; i < 3; i++) bac.apply(g, i, bac.bot(clone(g), i, { niveau: 'moyen' }));
       for (let i = 0; i < 3; i++) bac.apply(g, i, bac.bot(clone(g), i, { niveau: 'moyen' }));

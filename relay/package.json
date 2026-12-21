@@ -3,12 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Relais des parties en ligne de GGgames : il transmet, il ne comprend rien au jeu.",
+  "description": "Relais des parties en ligne de GGgames (il transmet, il ne comprend rien au jeu) et arbitre Claude du Petit Bac.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0"
   }
 }

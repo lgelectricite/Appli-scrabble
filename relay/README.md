@@ -15,6 +15,8 @@ aucun score, ne voit pas vos cartes : c'est toujours le **téléphone qui crée
 la partie** qui arbitre, exactement comme aujourd'hui. Le relais ne fait que
 mettre les téléphones en relation et faire suivre des paquets scellés.
 
+- Seule exception, **facultative** : l'arbitre Claude du Petit Bac (voir
+  plus bas), qui juge les mots que le dictionnaire du jeu ne connaît pas.
 - Il **ne stocke rien** de durable : aucune base de données, aucun
   historique, aucun compte, aucun journal. Quand la partie se termine, il ne
   reste rien.
@@ -62,6 +64,77 @@ retrouve sa place. Pour en profiter, redéployez-le :
 
 L'application reste compatible avec l'ancien relais (les coupures y sont
 seulement moins bien tolérées).
+
+> Le relais a été installé avec le bouton ? Cloudflare a alors créé **un
+> dépôt GitHub à lui** (`gggames-relais`) et redéploie à chaque changement
+> de ce dépôt. Pour mettre à jour, on y recopie le contenu de ce dossier
+> `relay/` (fichiers `src/`, `package.json`, `package-lock.json`,
+> `wrangler.jsonc`) : Cloudflare redéploie tout seul en une minute.
+
+## L'arbitre Claude du Petit Bac (facultatif) 🤖
+
+Au Petit Bac, le dictionnaire du jeu ne connaît pas tous les prénoms rares,
+toutes les races de chiens ni tous les personnages de fiction. Pour ces mots
+inconnus, le téléphone qui arbitre peut **demander l'avis de Claude
+Sonnet**, par ce relais :
+
+- seuls **la lettre, la catégorie et les mots inconnus** partent (jamais
+  les noms des joueurs, jamais les mots que le dictionnaire connaît déjà) ;
+- Claude répond pour chaque mot « valable / pas valable » avec une raison
+  très courte (« singe d'Afrique », « mot inventé », « pas un métier ») ;
+- un mot refusé par Claude **ne se conteste pas** ; un mot accepté par
+  Claude reste soumis au vote de la table ;
+- sans réseau, sans clé ou si Claude est injoignable, **la partie continue
+  comme avant** (vote de la table, une contestation par manche).
+
+La **clé de l'API Claude ne quitte jamais le relais** : elle n'est ni dans
+l'application ni dans ce dépôt. Sans clé, l'arbitre est simplement absent.
+
+### L'activer (5 minutes)
+
+1. **Créer une clé** : sur la Console Claude (`platform.claude.com`),
+   menu **API Keys → Create Key**. Copiez-la (elle ne s'affiche qu'une fois).
+2. **Fixer un plafond de dépense** dans la Console (**Settings → Limits**)
+   et ajouter quelques euros de crédit (**Billing**). Avec 5 € par mois, il
+   est impossible d'avoir une mauvaise surprise.
+3. **Donner la clé au relais** : tableau de bord Cloudflare → **Workers &
+   Pages → gggames-relais → Settings → Variables and Secrets → Add** :
+   type **Secret**, nom `ANTHROPIC_API_KEY`, valeur : la clé. Enregistrez
+   (**Deploy**).
+4. **Vérifier** : ouvrez `https://<votre-relais>/sante` dans un navigateur.
+   La dernière ligne doit dire « Arbitre Claude du Petit Bac : prêt. »
+
+Ne collez jamais la clé ailleurs (ni dans l'application, ni dans un
+message, ni dans un fichier du dépôt).
+
+### Combien ça coûte ?
+
+Une manche envoie en général de 0 à 15 mots : environ **un demi-centime
+par manche**, soit deux centimes pour une partie de quatre manches. Un mot
+déjà jugé pour la même lettre et la même catégorie **ne repart pas** chez
+Claude (il est gardé sur le téléphone, et un moment sur le relais).
+
+### Les garde-fous
+
+- La consigne donnée à Claude est **fixe** : le relais ne peut servir qu'à
+  juger des mots de Petit Bac, au plus 60 mots de 40 caractères, dans les
+  catégories du jeu. Les réponses sont transmises comme des données : un
+  « mot » qui contiendrait des instructions est jugé comme un mot.
+- Seule la page de GGgames peut appeler l'arbitre (origine vérifiée).
+- **Débit limité** : 12 demandes par minute et par adresse, 240 par minute
+  au total (liaisons `LIMITE_ARBITRE_IP` et `LIMITE_ARBITRE_TOTAL` de
+  `wrangler.jsonc`).
+- Rien n'est enregistré ni journalisé par le relais.
+
+Réglages facultatifs (variables du Worker) : `ARBITRE_MODELE` pour changer
+de modèle, `ORIGINES_ARBITRE` pour autoriser une autre adresse de
+l'application (séparées par des virgules).
+
+| Route | Réponse |
+|---|---|
+| `GET /arbitre` | `{"pret":true}` si la clé est posée |
+| `POST /arbitre` `{"lettre":"B","items":[{"c":"animal","m":"Babouin"}]}` | `{"ok":true,"v":[{"ok":true,"r":"singe d’Afrique"}]}` (même ordre) |
+| erreurs | `{"ok":false,"erreur":…}` : 400 demande, 403 origine, 413 trop long, 429 débit, 502 arbitre indisponible, 503 pas de clé |
 
 ## Pour les curieux : le protocole
 

@@ -10,6 +10,11 @@
       { "name": "SALONS", "class_name": "Salon" }
     ]
   },
+  // l'arbitre Claude du Petit Bac : débit limité par adresse et au total
+  "ratelimits": [
+    { "name": "LIMITE_ARBITRE_IP", "namespace_id": "4801", "simple": { "limit": 12, "period": 60 } },
+    { "name": "LIMITE_ARBITRE_TOTAL", "namespace_id": "4802", "simple": { "limit": 240, "period": 60 } }
+  ],
   "migrations": [
     {
       "tag": "v1",

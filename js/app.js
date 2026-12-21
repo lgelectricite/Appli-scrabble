@@ -2893,6 +2893,7 @@
     miniLastViewer = typeof dernierVu === 'number' ? dernierVu : -1;
     miniRender();
     pumpBots();
+    lancerTachesHote();
   }
 
   /* Quel joueur regarde l'écran en ce moment ? */
@@ -3012,6 +3013,36 @@
     miniRender();
     if (miniMod.over(miniState)) showMiniEnd();
     pumpBots();
+    lancerTachesHote();
+  }
+
+  /* Les tâches du téléphone qui arbitre : un jeu peut lui confier un travail
+     en ligne (l'avis de Claude au Petit Bac…) par
+       mod.tacheHote(state) → { cle, lancer() → Promise<action>, echec(e) → action }.
+     Le résultat revient comme une action du « système » (joueur -1). Une
+     tâche ne part qu'une fois par clé et par partie en cours ; un résultat
+     qui arrive après un changement de partie est ignoré. */
+  var tachesLancees = {};
+  function lancerTachesHote() {
+    if (mode === 'guest' || !miniMod || !miniState || typeof miniMod.tacheHote !== 'function') return;
+    var t = null;
+    try { t = miniMod.tacheHote(miniState); } catch (e) { t = null; }
+    if (!t || !t.cle || tachesLancees[t.cle] === miniState) return;
+    tachesLancees[t.cle] = miniState;
+    var etat = miniState, jeu = miniMod;
+    function rendre(action) {
+      if (!action || miniState !== etat || miniMod !== jeu) return;
+      var res = null;
+      try { res = jeu.apply(miniState, -1, action, { dict: dict }); } catch (e) { res = null; }
+      if (res && res.ok) miniAfterChange();
+    }
+    var p;
+    try { p = Promise.resolve(t.lancer()); } catch (e) { p = Promise.reject(e); }
+    p.then(rendre, function (e) {
+      var a = null;
+      try { a = typeof t.echec === 'function' ? t.echec(e) : t.echec; } catch (e2) { a = null; }
+      rendre(a);
+    });
   }
 
   function showMiniEnd() {
