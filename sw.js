@@ -8,7 +8,7 @@
    - Les sons (bruitages et musiques d'ambiance) ont eux aussi leur cache :
      les bruitages sont installés d'office, chaque musique est gardée dès
      qu'elle a été écoutée (ou préchargée), puis sert hors ligne. */
-var CACHE = 'gggames-v55';
+var CACHE = 'gggames-v56';
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
 var DICO_RE = /\/data\/(mots|mots-courants)\.txt$/;
@@ -86,6 +86,7 @@ var ASSETS = [
   'js/games/fleches-data.js',
   'js/games/fleches.js',
   'js/games/imposteur.js',
+  'js/games/quiz-plus.js',
   'js/games/quiz.js',
   'js/games/proche.js',
   'js/games/huit.js',

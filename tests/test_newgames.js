@@ -16,9 +16,10 @@ function check(n, c, e) {
 console.log('--- Quiz ---');
 {
   const B = quiz._BANK;
-  check('banque : au moins 1500 questions', B.length >= 1500, B.length);
-  check('thèmes : 9 thèmes de 130 questions ou plus (et « Depuis 2016 »)',
-    quiz._THEMES.filter(t => t.id !== 'melange' && quiz._themeCount(t.id) >= 130).length >= 9,
+  check('banque : au moins 5 000 questions', B.length >= 5000, B.length);
+  check('thèmes : 21 thèmes de 130 questions ou plus (et « Depuis 2016 »)',
+    quiz._THEMES.filter(t => t.id !== 'melange' && t.id !== 'recent' && quiz._themeCount(t.id) >= 130).length >= 21 &&
+    quiz._themeCount('recent') >= 130,
     quiz._THEMES.map(t => t.id + ':' + quiz._themeCount(t.id)).join(' '));
   check('banque : 7 champs partout (thème connu, niveau 1 à 3)', B.every(e => {
     const p = e.split('|');

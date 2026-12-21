@@ -27,7 +27,16 @@
   margin: 4px 0 -2px; font-size: 12px; font-weight: 800; letter-spacing: .08em;
   text-transform: uppercase; color: var(--txt-3);
 }
-.qz-themes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.qz-themes {
+  /* plus de vingt thèmes : trois rangées qui défilent de côté (la colonne
+     coupée au bord invite à faire glisser) */
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto);
+  grid-auto-columns: calc((100% - 30px) / 5.4); gap: 6px;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+  scrollbar-width: none; padding-bottom: 2px;
+}
+.qz-themes::-webkit-scrollbar { display: none; }
+.qz-themes > .qz-theme { scroll-snap-align: start; }
 .qz-theme {
   position: relative; min-height: 58px; min-width: 0; padding: 6px 2px 5px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;

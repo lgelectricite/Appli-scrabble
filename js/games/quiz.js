@@ -31,8 +31,28 @@
     { id: 'histoiregeo', nom: 'Histoire-Géo', court: 'Histoire', icone: '🏛️' },
     { id: 'sciences', nom: 'Sciences', court: 'Sciences', icone: '🔬' },
     { id: 'france', nom: 'France', court: 'France', icone: '🥖' },
+    { id: 'monde', nom: 'Pays du monde', court: 'Pays', icone: '🗺️' },
+    { id: 'animaux', nom: 'Animaux & nature', court: 'Nature', icone: '🦁' },
+    { id: 'cuisine', nom: 'Cuisine & gastronomie', court: 'Cuisine', icone: '🍳' },
+    { id: 'livres', nom: 'Livres & BD', court: 'Livres', icone: '📚' },
+    { id: 'art', nom: 'Art & monuments', court: 'Art', icone: '🎨' },
+    { id: 'jeuxvideo', nom: 'Jeux vidéo', court: 'Jeux vidéo', icone: '🎮' },
+    { id: 'enfance', nom: 'Dessins animés & enfance', court: 'Enfance', icone: '🧸' },
+    { id: 'nostalgie', nom: 'Années 80-90-2000', court: 'Nostalgie', icone: '📼' },
+    { id: 'langue', nom: 'Langue française', court: 'Langue', icone: '🗣️' },
+    { id: 'tech', nom: 'Tech & Internet', court: 'Tech', icone: '💻' },
+    { id: 'mythes', nom: 'Mythes & légendes', court: 'Mythes', icone: '🐉' },
+    { id: 'corps', nom: 'Corps humain & santé', court: 'Santé', icone: '🫀' },
+    { id: 'espace', nom: 'Espace & astronomie', court: 'Espace', icone: '🚀' },
     { id: 'recent', nom: 'Depuis 2016', court: 'Récent', icone: '🆕' }
   ];
+  /* les vrais thèmes (sans « Tout mélangé » ni le filtre « Depuis 2016 ») */
+  function nbThemes() { return THEMES.filter(function (t) { return t.id !== 'melange' && t.id !== 'recent'; }).length; }
+  /* « plus de 5 000 » : arrondi à la demi-centaine de dessous, espace insécable */
+  function plusDe(n) {
+    var r = n >= 1000 ? Math.floor(n / 500) * 500 : Math.floor(n / 100) * 100;
+    return (r < n ? 'plus de ' : '') + String(r).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  }
   var DIFFS = [
     { id: 'progressif', nom: 'Progressive', icone: '📈' },
     { id: 'facile', nom: 'Facile', icone: '🌱' },
@@ -43,7 +63,7 @@
   var CHRONOS = [10, 20, 30];            // secondes (0 = sans chrono, sur un seul téléphone)
   var MODES = ['chrono', 'animateur', 'secret'];
 
-  /* Banque (1 533 questions) */
+  /* Banque d’origine (1 533 questions) ; le reste arrive par quiz-plus.js */
   var BANK = [
     "Quelle est la capitale de l’Italie ?|Rome|Milan|Naples|Turin|general|1",
     "En quelle année a eu lieu la prise de la Bastille ?|1789|1792|1776|1815|general|1",
@@ -1579,6 +1599,12 @@
     "Quel personnage de jeu vidéo mange des fantômes dans un labyrinthe ?|Pac-Man|Mario|Donkey Kong|Kirby|general|1",
     "Dans quel jeu de société des maîtres-espions font-ils deviner des mots avec un seul indice ?|Codenames|Dixit|Taboo|Time’s Up|general|2"
   ];
+  // les questions de la V2 (js/games/quiz-plus.js, chargé juste avant ce fichier)
+  var PLUS = GG.QUIZ_PLUS;
+  if (!PLUS && typeof module === 'object' && module.exports && typeof require === 'function') {
+    try { PLUS = require('./quiz-plus.js'); } catch (e) { PLUS = null; }
+  }
+  if (PLUS && PLUS.length) BANK = BANK.concat(PLUS);
 
   /* ================================================================
    * 1. La banque
@@ -1798,7 +1824,7 @@
     id: 'quiz',
     nom: 'Quiz',
     icone: '💡',
-    desc: 'Le grand quiz de la soirée : 1 500 questions, 10 thèmes, un chrono et des points pour les plus rapides. Sur un téléphone chacun, ou un seul avec l’animateur !',
+    desc: 'Le grand quiz de la soirée : ' + plusDe(BANK.length) + ' questions, ' + nbThemes() + ' thèmes, un chrono et des points pour les plus rapides. Sur un téléphone chacun, ou un seul avec l’animateur !',
     min: 1, max: 12,
     hotseat: true, hotseatMax: 4, hidden: true, netOnly: false,
     niveaux: ['facile', 'moyen', 'difficile'],
@@ -1806,7 +1832,7 @@
       '<p><strong>Comment jouer :</strong> une question, quatre réponses de couleur (chacune a sa forme : ▲ ◆ ● ■). Touchez la bonne avant la fin du chrono !</p>' +
       '<p><strong>Les points :</strong> une bonne réponse rapporte de <strong>1 000</strong> (réponse immédiate) à <strong>500</strong> points (sur le fil). Chaque bonne réponse d’affilée ajoute un bonus de série 🔥 (+100, +200… jusqu’à +500).</p>' +
       '<p><strong>Sur un seul téléphone :</strong> mode <strong>🎤 Animateur</strong> — chacun annonce sa réponse à voix haute, l’animateur la note, puis révèle ; ou mode <strong>🙈 Chacun son tour</strong> — réponses secrètes, on se passe le téléphone.</p>' +
-      '<p><strong>Thèmes et difficulté :</strong> 10 thèmes (dont « Depuis 2016 »), difficulté facile, moyenne, difficile ou progressive. En solo, visez le record !</p>',
+      '<p><strong>Thèmes et difficulté :</strong> ' + nbThemes() + ' thèmes (dont « Depuis 2016 »), difficulté facile, moyenne, difficile ou progressive. En solo, visez le record !</p>',
 
     create: function (names) {
       return {
@@ -2080,7 +2106,16 @@
   function construire(R, s, ctx) {
     var root = R.root;
     root.className = 'qz qz-' + s.phase;
-    if (s.phase === 'setup') { root.innerHTML = htmlSetup(R, s, ctx); return; }
+    if (s.phase === 'setup') {
+      root.innerHTML = htmlSetup(R, s, ctx);
+      // le thème choisi la dernière fois reste visible dans la bande qui défile
+      var bande = root.querySelector('.qz-themes'), choisi = bande && bande.querySelector('.qz-theme.on');
+      if (bande && choisi) {
+        var rb = bande.getBoundingClientRect(), rc = choisi.getBoundingClientRect();
+        if (rc.right > rb.right) bande.scrollLeft += rc.left - rb.left - (rb.width - rc.width) / 2;
+      }
+      return;
+    }
     var q = s.qs[s.idx] || {};
     if (s.phase === 'question') {
       root.innerHTML = htmlHaut(s, true) + htmlCarte(q) +
@@ -2135,7 +2170,7 @@
     }
     var d = R.draft || (R.draft = draftInit(s, ctx));
     var html = '<div class="qz-hero"><div class="qz-logo">💡</div><div><h2 class="qz-titre">Quiz</h2>' +
-      '<p class="qz-sous">' + BANK.length.toLocaleString('fr-FR') + ' questions · ' + (THEMES.length - 1) + ' thèmes</p></div></div>';
+      '<p class="qz-sous">' + BANK.length.toLocaleString('fr-FR') + ' questions · ' + nbThemes() + ' thèmes</p></div></div>';
     html += '<p class="qz-lbl">Thème</p><div class="qz-themes">' + THEMES.map(function (t) {
       return '<button class="qz-theme' + (t.id === d.th ? ' on' : '') + '" data-th="' + t.id + '" aria-label="' + t.nom + '">' +
         '<span class="qz-th-ic">' + t.icone + '</span><span class="qz-th-nom">' + t.court + '</span></button>';
