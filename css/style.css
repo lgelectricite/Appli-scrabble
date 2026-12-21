@@ -1000,6 +1000,20 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 .reglage.on .interrupteur { background: var(--grad-vert); border-color: transparent; }
 .reglage.on .interrupteur::after { transform: translateX(22px); }
 .licences { font-size: 13px; color: var(--txt-3); line-height: 1.55; }
+.reglage.eteint { opacity: .55; }
+.reglage-volumes {
+  display: flex; flex-direction: column; gap: 4px; padding: 8px 14px; margin: 8px 0;
+  border-radius: 18px; background: var(--glass); border: 1px solid var(--stroke);
+}
+.reglage-volumes.eteint { opacity: .45; }
+.rg-vol { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 800; }
+.rg-vol .rg-vol-ic { font-size: 20px; width: 26px; text-align: center; }
+.rg-vol .rg-vol-tx { width: 72px; font-size: 14.5px; }
+.rg-vol input[type=range] { flex: 1; min-width: 0; height: 32px; accent-color: #2fd882; cursor: pointer; }
+.rg-vol input[type=range]:disabled { cursor: default; }
+.menu-sons { display: flex; gap: 10px; margin: 10px 0; }
+.menu-sons .menu-son { flex: 1; min-height: 48px; }
+.menu-sons .menu-son[aria-pressed=false] { opacity: .55; text-decoration: line-through; }
 
 /* ===== filet de sécurité : mise à jour abîmée ===== */
 .ecran-secours {

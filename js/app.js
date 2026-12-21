@@ -106,6 +106,11 @@
     else if (ECRANS_CONFIG.indexOf(id) !== -1) j = pendingGame;
     if (j) document.body.setAttribute('data-jeu', j);
     else document.body.removeAttribute('data-jeu');
+    // les vrais bruitages et la musique d'ambiance suivent le jeu affiché
+    try {
+      if (window.GG.sfx.contexte) window.GG.sfx.contexte(j || '');
+      if (window.GG.musique) window.GG.musique.ambiance(j || 'accueil');
+    } catch (e) {}
     // en partie, le décor se fige : toute la fluidité va au jeu
     document.body.classList.toggle('en-partie', ECRANS_JEU.indexOf(id) !== -1);
     if (id !== 'screen-home') poseGarde();
@@ -2361,10 +2366,26 @@
     $('rg-son').classList.toggle('on', R.get('son') !== false);
     $('rg-vib').classList.toggle('on', R.get('vibrations') !== false);
     $('rg-anim').classList.toggle('on', R.get('animations') !== 'reduites');
-    ['rg-son', 'rg-vib', 'rg-anim'].forEach(function (id) {
+    $('rg-musique').classList.toggle('on', R.get('musique') !== false);
+    ['rg-son', 'rg-musique', 'rg-vib', 'rg-anim'].forEach(function (id) {
       $(id).setAttribute('aria-checked', $(id).classList.contains('on') ? 'true' : 'false');
     });
+    var sonOn = R.get('son') !== false;
+    $('rg-vol-effets').value = Math.round((R.get('volume') || 0) * 100);
+    $('rg-vol-musique').value = Math.round((R.get('volumeMusique') || 0) * 100);
+    $('rg-vol-effets').disabled = !sonOn;
+    $('rg-vol-musique').disabled = !sonOn || R.get('musique') === false;
+    $('rg-volumes').classList.toggle('eteint', !sonOn);
+    $('rg-musique').classList.toggle('eteint', !sonOn);
+    majMenuSons();
     document.body.classList.toggle('anim-reduites', R.get('animations') === 'reduites');
+  }
+  // les deux raccourcis du menu en jeu : musique et sons
+  function majMenuSons() {
+    var R = window.GG.reglages;
+    var sonOn = R.get('son') !== false;
+    $('btn-menu-sons').setAttribute('aria-pressed', sonOn ? 'true' : 'false');
+    $('btn-menu-musique').setAttribute('aria-pressed', sonOn && R.get('musique') !== false ? 'true' : 'false');
   }
   function openReglages() {
     majReglages();
@@ -4552,6 +4573,8 @@
         var on = $(id).classList.contains('on');
         R.set(cle, on ? valeurOff : valeurOn);
         if (cle === 'son' && window.GG.sfx.setOn) window.GG.sfx.setOn(!on);
+        // la musique demande le son : l'activer rallume le son si besoin
+        if (cle === 'musique' && !on && R.get('son') === false && window.GG.sfx.setOn) window.GG.sfx.setOn(true);
         majReglages();
         if (!on) { window.GG.sfx.play('toggle'); window.GG.haptic('select'); }
       }
@@ -4561,6 +4584,30 @@
       });
     }
     bascule('rg-son', 'son', true, false);
+    bascule('rg-musique', 'musique', true, false);
+    // volumes : on entend le résultat en glissant
+    var essaiVolume = 0;
+    $('rg-vol-effets').addEventListener('input', function () {
+      window.GG.reglages.set('volume', (+this.value || 0) / 100);
+      var t = Date.now();
+      if (t - essaiVolume > 140) { essaiVolume = t; window.GG.sfx.play('tick'); }
+    });
+    $('rg-vol-musique').addEventListener('input', function () {
+      window.GG.reglages.set('volumeMusique', (+this.value || 0) / 100);
+    });
+    $('btn-menu-musique').addEventListener('click', function () {
+      var R = window.GG.reglages;
+      var on = R.get('son') !== false && R.get('musique') !== false;
+      R.set('musique', !on);
+      if (!on && R.get('son') === false && window.GG.sfx.setOn) window.GG.sfx.setOn(true);
+      majReglages();
+    });
+    $('btn-menu-sons').addEventListener('click', function () {
+      var on = window.GG.reglages.get('son') !== false;
+      if (window.GG.sfx.setOn) window.GG.sfx.setOn(!on);
+      else window.GG.reglages.set('son', !on);
+      majReglages();
+    });
     bascule('rg-vib', 'vibrations', true, false);
     bascule('rg-anim', 'animations', 'normales', 'reduites');
     // un prénom tapé quelque part devient celui du profil

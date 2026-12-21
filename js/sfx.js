@@ -2,7 +2,11 @@
  * GGgames V2 — les sens : GG.sfx (sons), GG.haptic (vibrations) et
  * GG.reglages (réglages persistants partagés par toute l'appli).
  *
- * Aucun fichier audio : tout est SYNTHÉTISÉ en direct avec la Web Audio API
+ * Deux sources de sons :
+ *  - de VRAIS BRUITAGES ENREGISTRÉS pour les gestes physiques (cartes qui
+ *    glissent, jetons, dés, pièces de bois…), choisis jeu par jeu
+ *    (GG.sfx.contexte), fichiers audio/sfx — licence CC0 (Kenney) ;
+ *  - tout le reste SYNTHÉTISÉ en direct avec la Web Audio API
  * (oscillateurs, bruits blanc / rose / brun en tampons, filtres, enveloppes,
  * synthèse FM pour les cloches, synthèse modale pour les chocs, petite
  * réverbération par convolution générée). Rien à télécharger : parfait en
@@ -27,6 +31,10 @@
  *   GG.sfx.prepare(noms)     pré-calcule les sons lourds (dés, jetons…)
  *   GG.sfx.etat()            'absent' | 'suspended' | 'running' | 'closed'
  *   GG.sfx.rendre(nom, opts) rendu hors ligne → Promise<AudioBuffer> (tests)
+ *   GG.sfx.contexte(jeu)     le jeu en cours : ses gestes prennent de vrais sons
+ *   GG.musique.ambiance(nom) musique d'ambiance ('accueil', 'casino'… ou un jeu)
+ *   GG.musique.etat()        {ambiance, piste, lecture}
+ *   Réglages : musique (oui/non), volumeMusique (0..1), volume (effets).
  *   GG.haptic(type)          'light' | 'medium' | 'heavy' | 'select' | 'success'
  *                            | 'warning' | 'error' | [motif] → true si vibré
  *
@@ -58,7 +66,7 @@
    * ================================================================ */
 
   var CLE = 'gg-reglages';
-  var DEFAUTS = { son: true, vibrations: true, animations: 'normales', volume: 0.8 };
+  var DEFAUTS = { son: true, vibrations: true, animations: 'normales', volume: 0.8, musique: true, volumeMusique: 0.55 };
   var memoire = null; // copie de travail (la source de vérité pendant la session)
 
   function stockage() {
@@ -69,12 +77,14 @@
     switch (cle) {
       case 'son':
       case 'vibrations':
+      case 'musique':
         return !(v === false || v === 0 || v === 'false' || v === '0' || v === 'non' || v === 'off' || v == null);
       case 'animations':
         return v === 'reduites' || v === 'r\u00e9duites' ? 'reduites' : 'normales';
       case 'volume':
+      case 'volumeMusique':
         v = +v;
-        return isFinite(v) ? borne(v, 0, 1) : DEFAUTS.volume;
+        return isFinite(v) ? borne(v, 0, 1) : DEFAUTS[cle];
     }
     return v;
   }
@@ -983,6 +993,345 @@
   }
 
   /* ================================================================
+   * 4 bis. Vrais bruitages enregistrés (cartes, jetons, dés, bois…)
+   *
+   * Un geste physique sonne plus vrai enregistré que synthétisé. Chaque jeu
+   * dit lesquels de ses sons prennent un vrai bruitage (GESTES) ; les
+   * fichiers (WAV courts, audio/sfx, licence CC0 — Kenney) se chargent au
+   * repos dès que le jeu s'ouvre. Tant qu'un fichier n'est pas prêt, le son
+   * de synthèse prend le relais : jamais de silence, jamais d'attente.
+   * ================================================================ */
+  var DOSSIER_AUDIO = 'audio/';
+  var FICHIERS = {
+    'carte-glisse': 5, 'carte-pose': 4, 'carte-pousse': 3, 'cartes-melange': 1, 'cartes-eventail': 2,
+    'jeton-pose': 3, 'jetons-pile': 4, 'jetons-choc': 3, 'jetons-main': 3,
+    'des-lancer': 3, 'de-lancer': 4, 'des-secouer': 2,
+    'bois-pose': 4, 'plastique-tombe': 4, 'metal-touche': 3
+  };
+  // niveau de chaque famille (fichiers normalisés à -3 dBFS en crête)
+  var NIVEAUX = {
+    'carte-glisse': 0.5, 'carte-pose': 0.55, 'carte-pousse': 0.5, 'cartes-melange': 0.42, 'cartes-eventail': 0.5,
+    'jeton-pose': 0.6, 'jetons-pile': 0.6, 'jetons-choc': 0.55, 'jetons-main': 0.6,
+    'des-lancer': 0.7, 'de-lancer': 0.7, 'des-secouer': 0.6,
+    'bois-pose': 0.55, 'plastique-tombe': 0.55, 'metal-touche': 0.5
+  };
+  function avec(base, plus) {
+    var o = {}, k;
+    for (k in base) if (aCle(base, k)) o[k] = base[k];
+    for (k in plus) if (aCle(plus, k)) o[k] = plus[k];
+    return o;
+  }
+  var CARTES = { deal: 'carte-glisse', flip: 'carte-pose', shuffle: 'cartes-melange', chip: 'jeton-pose',
+    chips: ['jetons-pile', 'jetons-choc'], place: 'carte-pose' };
+  var GESTES = {
+    poker: avec(CARTES, { drop: 'jetons-main' }),   // « tapis » : on pousse toute sa pile
+    blackjack: CARTES, solitaire: CARTES, huit: CARTES, memory: CARTES,
+    imposteur: { deal: 'carte-glisse', flip: 'carte-pose', chip: 'jeton-pose' },
+    manoir: { deal: 'carte-glisse', flip: 'carte-pose' },
+    yams: { dice: 'des-lancer' }, cochon: { dice: 'de-lancer' },
+    p4: { drop: 'plastique-tombe' }, bataille: { hit: 'metal-touche' },
+    mots: { place: 'bois-pose' }
+  };
+  var contexteJeu = '';
+  var dernierSon = null; // (tests) le dernier son parti, et s'il était enregistré
+  var banque = {};     // famille -> [AudioBuffer]
+  var enCharge = {};   // famille -> chargement en cours
+  var derniers = {};   // famille -> variante jouée la dernière fois
+
+  function famille(nom) {
+    var m = GESTES[contexteJeu];
+    var f = m && aCle(m, nom) ? m[nom] : null;
+    if (Array.isArray(f)) f = f[Math.floor(Math.random() * f.length)];
+    return f || null;
+  }
+
+  function decoder(tampon) {
+    return new Promise(function (ok, ko) {
+      try {
+        var p = AC.decodeAudioData(tampon, ok, ko); // forme à rappels : vieux Safari
+        if (p && p.then) p.then(ok, ko);
+      } catch (e) { ko(e); }
+    });
+  }
+
+  function chargerFamille(f) {
+    if (!AC || banque[f] || enCharge[f] || !FICHIERS[f] || typeof fetch !== 'function') return;
+    enCharge[f] = true;
+    var taches = [];
+    for (var i = 1; i <= FICHIERS[f]; i++) {
+      taches.push(fetch(DOSSIER_AUDIO + 'sfx/' + f + '-' + i + '.wav')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+        .then(decoder)
+        .catch(function () { return null; }));
+    }
+    Promise.all(taches).then(function (l) {
+      l = l.filter(Boolean);
+      if (l.length) banque[f] = l;
+      delete enCharge[f];
+    });
+  }
+
+  function prechargerContexte() {
+    var m = GESTES[contexteJeu];
+    if (!m || !AC) return;
+    for (var nom in m) {
+      if (!aCle(m, nom)) continue;
+      [].concat(m[nom]).forEach(chargerFamille);
+    }
+  }
+
+  function contexte(jeu) {
+    contexteJeu = String(jeu || '');
+    prechargerContexte();
+    return contexteJeu;
+  }
+
+  /* joue un vrai bruitage ; false s'il n'est pas (encore) disponible */
+  function jouerEnregistre(f, opts) {
+    var l = banque[f];
+    if (!l || !l.length) { chargerFamille(f); return false; }
+    var i = Math.floor(Math.random() * l.length);
+    if (l.length > 1 && i === derniers[f]) i = (i + 1) % l.length; // jamais deux fois le même
+    derniers[f] = i;
+    var tampon = l[i];
+    while (voix.length >= MAX_VOIX) couper(voix[0]);
+    var v = nouvelleVoix(sortie, opts, AC.currentTime + 0.002);
+    var src = AC.createBufferSource();
+    src.buffer = tampon;
+    var vitesse = v.p * (1 + (Math.random() - 0.5) * 0.06); // chaque carte sonne un peu différemment
+    src.playbackRate.value = vitesse;
+    var niveau = AC.createGain();
+    niveau.gain.value = NIVEAUX[f] || 0.6;
+    src.connect(niveau);
+    niveau.connect(v.out);
+    reverb(v, 0.04);
+    src.start(v.t);
+    v.sources.push(src);
+    v.fin = v.t + tampon.duration / vitesse + 0.05;
+    voix.push(v);
+    v.minuteur = setTimeout(function () { nettoyer(v); }, Math.max(0, (v.fin - AC.currentTime) * 1000) + 150);
+    armerVeille();
+    return true;
+  }
+
+  /* ================================================================
+   * 4 ter. Musique d'ambiance
+   *
+   * Morceaux de Kevin MacLeod (incompetech.com, licence CC BY 4.0), dossier
+   * audio/musique, une ambiance par famille de jeux. Chaque morceau est
+   * téléchargé une fois (puis gardé hors ligne par le service worker) et
+   * joué par deux lecteurs <audio> branchés sur le contexte audio : fondu
+   * enchaîné d'une ambiance à l'autre, volume réglable partout (iOS
+   * compris), pause quand l'appli passe en arrière-plan, et la musique se
+   * fait discrète pendant les fanfares de fin de partie.
+   * ================================================================ */
+  var PISTES = {
+    accueil: ['lobby-time'],
+    casino: ['bossa-antigua', 'airport-lounge'],
+    reflexion: ['dreamer', 'gymnopedie'],
+    plateau: ['carefree', 'easy-lemon'],
+    bonbons: ['fluffing-a-duck', 'easy-lemon'],
+    soiree: ['hackbeat', 'cool-vibes'],
+    discussion: ['cool-vibes'],
+    imposteur: ['sneaky-snitch'],
+    manoir: ['investigations', 'covert-affair']
+  };
+  var AMBIANCE_DU_JEU = {
+    poker: 'casino', blackjack: 'casino', solitaire: 'casino',
+    mots: 'reflexion', motus: 'reflexion', pendu: 'reflexion', meles: 'reflexion',
+    croises: 'reflexion', fleches: 'reflexion', sudoku: 'reflexion',
+    p4: 'plateau', morpion: 'plateau', yams: 'plateau', cochon: 'plateau',
+    memory: 'plateau', huit: 'plateau', bataille: 'plateau',
+    bonbons: 'bonbons', quiz: 'soiree', proche: 'soiree', bac: 'soiree',
+    chat: 'discussion', imposteur: 'imposteur', manoir: 'manoir'
+  };
+  // 0,1 s de silence : un lecteur <audio> ne joue plus tard sur iOS que s'il a
+  // déjà joué pendant un geste de l'utilisateur
+  var SILENCE = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAykAWlpaWlpaWlpaWlpaWlpaWnt7e3t7e3t7e3t7e3t7e3t7nJycnJycnJycnJycnJycnL29vb29vb29vb29vb29vb293t7e3t7e3t7e3t7e3t7e3t7/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCowAAAAAAAAMpso+sIAAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=';
+  var mus = { pret: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
+    urls: {}, ordre: [], suivantes: {}, enPause: false };
+
+  function musiqueVoulue() { return !!reglages.get('son') && !!reglages.get('musique'); }
+  function gainMusique() { var v = reglages.get('volumeMusique'); return 0.9 * v * v; }
+  function lecteurActif() { return mus.lecteurs[mus.actif] || null; }
+  function musiqueEnCours() {
+    var l = lecteurActif();
+    return !!(mus.pret && l && l.piste && !l.el.paused);
+  }
+
+  /* à faire pendant un geste : crée les deux lecteurs et les « déverrouille » */
+  function preparerLecteurs() {
+    if (mus.pret || !AC || !navigateur() || typeof root.Audio !== 'function' || !AC.createMediaElementSource) return;
+    try {
+      mus.maitre = AC.createGain();
+      mus.maitre.gain.value = musiqueVoulue() ? gainMusique() : 0;
+      mus.maitre.connect(AC.destination);
+      for (var i = 0; i < 2; i++) {
+        var el = new root.Audio();
+        el.preload = 'auto';
+        el.setAttribute('playsinline', '');
+        var g = AC.createGain();
+        g.gain.value = 0;
+        AC.createMediaElementSource(el).connect(g);
+        g.connect(mus.maitre);
+        el.addEventListener('ended', finDePiste);
+        mus.lecteurs.push({ el: el, g: g, piste: '' });
+        el.src = SILENCE;
+        var p = el.play();
+        if (p && p.catch) p.catch(rien);
+      }
+      mus.pret = true;
+    } catch (e) {
+      mus.pret = false;
+      mus.lecteurs = [];
+    }
+  }
+
+  function prochainePiste(amb) {
+    var l = PISTES[amb] || [];
+    if (!l.length) return '';
+    var k = mus.suivantes[amb] || 0;
+    mus.suivantes[amb] = (k + 1) % l.length;
+    return l[k % l.length];
+  }
+
+  /* le morceau entier en mémoire (lecture sans à-coup, même hors ligne) */
+  function urlPiste(p) {
+    if (mus.urls[p]) {
+      mus.ordre.splice(mus.ordre.indexOf(p), 1);
+      mus.ordre.push(p); // le plus récemment servi part en dernier
+      return Promise.resolve(mus.urls[p]);
+    }
+    return fetch(DOSSIER_AUDIO + 'musique/' + p + '.m4a')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (b) {
+        var u = root.URL.createObjectURL(b);
+        mus.urls[p] = u;
+        mus.ordre.push(p);
+        // au plus 4 morceaux gardés en mémoire
+        while (mus.ordre.length > 4) {
+          var vieux = mus.ordre.shift();
+          if (vieux === mus.piste || vieux === p) { mus.ordre.push(vieux); break; }
+          try { root.URL.revokeObjectURL(mus.urls[vieux]); } catch (e) {}
+          delete mus.urls[vieux];
+        }
+        return u;
+      });
+  }
+
+  function rampe(param, cible, duree) {
+    try {
+      var t = AC.currentTime;
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+      param.linearRampToValueAtTime(cible, t + Math.max(0.01, duree));
+    } catch (e) {}
+  }
+
+  function jouerPiste(p, fondu) {
+    if (!mus.pret || !p) return;
+    mus.demande = p;
+    urlPiste(p).then(function (u) {
+      if (mus.demande !== p) return;
+      mus.demande = '';
+      if (!musiqueVoulue() || (navigateur() && document.hidden)) return;
+      var ancien = lecteurActif(), nouveau = mus.lecteurs[1 - mus.actif];
+      rampe(ancien.g.gain, 0, fondu);
+      setTimeout(function () {
+        if (lecteurActif() !== ancien) { try { ancien.el.pause(); } catch (e) {} }
+      }, fondu * 1000 + 120);
+      nouveau.piste = p;
+      nouveau.el.src = u;
+      try { nouveau.el.currentTime = 0; } catch (e) {}
+      nouveau.g.gain.value = 0;
+      rampe(nouveau.g.gain, 1, fondu);
+      var pr = nouveau.el.play();
+      if (pr && pr.catch) pr.catch(rien);
+      mus.actif = 1 - mus.actif;
+      mus.piste = p;
+      mus.enPause = false;
+      if (!prechargeLancee) setTimeout(prechargerMusiques, 30000);
+      if (AC.state !== 'running') reveiller();
+      armerVeille();
+    }).catch(function () { if (mus.demande === p) mus.demande = ''; });
+  }
+
+  function finDePiste(ev) {
+    var l = lecteurActif();
+    if (!l || ev.target !== l.el || !l.piste) return; // (le petit silence de déverrouillage)
+    jouerPiste(prochainePiste(mus.ambiance), 0.4);
+  }
+
+  function arreterMusique(fondu) {
+    if (!mus.pret) return;
+    mus.demande = '';
+    mus.lecteurs.forEach(function (l) {
+      rampe(l.g.gain, 0, fondu);
+      setTimeout(function () { try { l.el.pause(); } catch (e) {} }, fondu * 1000 + 120);
+    });
+    mus.piste = '';
+  }
+
+  /* ambiance('casino'), ambiance('poker') ou ambiance('accueil') */
+  function ambiance(nom) {
+    nom = String(nom || '');
+    var amb = aCle(PISTES, nom) ? nom : (AMBIANCE_DU_JEU[nom] || 'accueil');
+    if (amb === mus.ambiance && (musiqueEnCours() || mus.demande)) return amb;
+    mus.ambiance = amb;
+    if (mus.pret && musiqueVoulue() && !(navigateur() && document.hidden)) jouerPiste(prochainePiste(amb), 1.2);
+    return amb;
+  }
+
+  /* une fois la musique lancée, les autres morceaux se téléchargent au calme,
+     un par un : le service worker les garde, toutes les ambiances marchent
+     ensuite hors ligne (sauf en mode « économie de données ») */
+  var prechargeLancee = false;
+  function prechargerMusiques() {
+    if (prechargeLancee || !navigateur() || typeof fetch !== 'function' || !root.caches) return;
+    try {
+      if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+      var c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+    } catch (e) { return; }
+    prechargeLancee = true;
+    var liste = [];
+    for (var a in PISTES) {
+      if (aCle(PISTES, a)) PISTES[a].forEach(function (p) { if (liste.indexOf(p) < 0) liste.push(p); });
+    }
+    (function suivant() {
+      if (!liste.length) return;
+      var u = DOSSIER_AUDIO + 'musique/' + liste.shift() + '.m4a';
+      root.caches.match(u).then(function (deja) {
+        if (deja) return null;
+        return fetch(u).then(function (r) { return r.ok ? r.blob() : null; });
+      }).catch(rien).then(function () { setTimeout(suivant, 5000); });
+    })();
+  }
+
+  /* la musique se fait discrète pendant une fanfare, puis revient */
+  var minuteurDiscret = 0;
+  function discret(duree) {
+    if (!mus.pret || !mus.maitre || !musiqueVoulue()) return;
+    clearTimeout(minuteurDiscret);
+    rampe(mus.maitre.gain, gainMusique() * 0.3, 0.15);
+    minuteurDiscret = setTimeout(function () {
+      if (musiqueVoulue()) rampe(mus.maitre.gain, gainMusique(), 1.5);
+    }, duree || 2600);
+  }
+
+  /* un réglage de musique a changé */
+  function appliquerMusique() {
+    if (!mus.pret || !mus.maitre) return;
+    if (musiqueVoulue()) {
+      rampe(mus.maitre.gain, gainMusique(), 0.3);
+      if (!musiqueEnCours() && mus.ambiance) jouerPiste(prochainePiste(mus.ambiance), 1);
+    } else {
+      rampe(mus.maitre.gain, 0, 0.4);
+      arreterMusique(0.4);
+    }
+  }
+
+  /* ================================================================
    * 5. Cycle de vie du contexte audio
    * ================================================================ */
 
@@ -1010,6 +1359,7 @@
       setTimeout(function () { try { if (AC) bruitTampon(AC, t); } catch (e) {} }, 20 + i * 20);
     });
     setTimeout(preparerEnAttente, 100);
+    setTimeout(prechargerContexte, 250);
     return AC;
   }
 
@@ -1027,7 +1377,7 @@
 
   function mettreEnVeille() {
     if (!AC || AC.state !== 'running') return;
-    if (voix.length) { armerVeille(); return; }
+    if (voix.length || musiqueEnCours()) { armerVeille(); return; }
     veilleAuto = true;
     try {
       var p = AC.suspend();
@@ -1071,6 +1421,7 @@
 
   /* un réglage a changé : on l'applique au moteur */
   function appliquer(cle) {
+    if (cle === 'son' || cle === 'musique' || cle === 'volumeMusique') appliquerMusique();
     if (cle !== 'son' && cle !== 'volume') return;
     if (!AC || !sortie) return;
     var actif = !!reglages.get('son');
@@ -1093,6 +1444,10 @@
           s.connect(AC.destination);
           s.start(0);
         } catch (e) {}
+      }
+      preparerLecteurs();
+      if (mus.pret && musiqueVoulue() && mus.ambiance && !musiqueEnCours() && !mus.demande) {
+        jouerPiste(prochainePiste(mus.ambiance), 1.5);
       }
       armerVeille();
       return AC.state === 'running';
@@ -1120,6 +1475,10 @@
         reveiller();
       }
       opts = opts || {};
+      if (k === 'win' || k === 'lose' || k === 'fanfare' || k === 'draw') discret(2800);
+      var f = opts.synthese ? null : famille(k);
+      if (f && jouerEnregistre(f, opts)) { dernierSon = { nom: k, enregistre: f }; return true; }
+      dernierSon = { nom: k, enregistre: null };
       while (voix.length >= MAX_VOIX) couper(voix[0]);
       v = nouvelleVoix(sortie, opts, AC.currentTime + 0.004);
       RECETTES[k](v, opts);
@@ -1198,9 +1557,25 @@
   }
 
   function surVisibilite() {
-    if (!AC || !document.hidden) return;
-    toutCouper();
-    mettreEnVeille();
+    if (!AC) return;
+    if (document.hidden) {
+      if (musiqueEnCours()) {
+        mus.enPause = true;
+        mus.lecteurs.forEach(function (l) { try { l.el.pause(); } catch (e) {} });
+      }
+      toutCouper();
+      mettreEnVeille();
+      return;
+    }
+    // de retour : la musique reprend là où elle en était
+    if (mus.enPause && musiqueVoulue()) {
+      mus.enPause = false;
+      reveiller();
+      var l = lecteurActif();
+      if (l && l.piste) { var p = l.el.play(); if (p && p.catch) p.catch(rien); }
+    } else if (mus.pret && musiqueVoulue() && mus.ambiance && !musiqueEnCours()) {
+      jouerPiste(prochainePiste(mus.ambiance), 1);
+    }
   }
 
   function installer() {
@@ -1234,16 +1609,32 @@
     prepare: prepare,
     etat: function () { return AC ? AC.state : 'absent'; },
     voix: function () { return voix.length; },
-    rendre: rendre
+    rendre: rendre,
+    contexte: contexte,
+    // (tests) familles de vrais bruitages chargées, dernier son parti
+    enregistres: function () { return Object.keys(banque); },
+    dernier: function () { return dernierSon; }
+  };
+
+  var musique = {
+    ambiance: ambiance,
+    etat: function () {
+      return { ambiance: mus.ambiance, piste: mus.piste, lecture: musiqueEnCours(), prete: mus.pret,
+        volume: mus.maitre ? mus.maitre.gain.value : 0 };
+    },
+    ambiances: function () { return Object.keys(PISTES); },
+    pistes: function () { var o = {}; for (var k in PISTES) if (aCle(PISTES, k)) o[k] = PISTES[k].slice(); return o; },
+    ambianceDuJeu: function (jeu) { return AMBIANCE_DU_JEU[jeu] || 'accueil'; }
   };
 
   GG.sfx = sfx;
+  GG.musique = musique;
   GG.reglages = reglages;
   GG.haptic = haptic;
 
   installer();
 
   if (typeof module === 'object' && module.exports) {
-    module.exports = { sfx: sfx, reglages: reglages, haptic: haptic };
+    module.exports = { sfx: sfx, reglages: reglages, haptic: haptic, musique: musique };
   }
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -19,13 +19,10 @@ function check(n, c, e) {
   await p.evaluate(() => navigator.serviceWorker.ready);
   // attend que le cache contienne le dictionnaire (le plus gros fichier)
   await p.waitForFunction(async () => {
-    const keys = await caches.keys();
-    const k = keys.find(x => x.startsWith('gggames'));
-    if (!k) return false;
-    const c = await caches.open(k);
-    return !!(await c.match('data/mots.txt')) && !!(await c.match('js/games/imposteur.js'));
+    return !!(await caches.match('data/mots.txt')) && !!(await caches.match('js/games/imposteur.js')) &&
+      !!(await caches.match('audio/sfx/carte-glisse-1.wav'));
   }, null, { timeout: 60000 });
-  check('installation : tout est en cache (dictionnaire compris)', true);
+  check('installation : tout est en cache (dictionnaire et bruitages compris)', true);
 
   // 2. MODE AVION : plus aucun réseau
   await ctx.setOffline(true);

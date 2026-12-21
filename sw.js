@@ -4,11 +4,22 @@
      à jour de l'application (seulement quand DICO change).
    - La page (index.html) est prise sur le réseau d'abord quand il y en a,
      pour qu'une nouvelle version s'affiche vite ; le cache prend le relais
-     hors ligne. Tout le reste : cache d'abord. */
-var CACHE = 'gggames-v53';
+     hors ligne. Tout le reste : cache d'abord.
+   - Les sons (bruitages et musiques d'ambiance) ont eux aussi leur cache :
+     les bruitages sont installés d'office, chaque musique est gardée dès
+     qu'elle a été écoutée (ou préchargée), puis sert hors ligne. */
+var CACHE = 'gggames-v54';
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
 var DICO_RE = /\/data\/(mots|mots-courants)\.txt$/;
+var AUDIO = 'gggames-audio-1';
+var AUDIO_RE = /\/audio\/(sfx\/[a-z-]+-\d+\.wav|musique\/[a-z-]+\.m4a)$/;
+// bruitages enregistrés : famille -> nombre de variantes (voir js/sfx.js)
+var BRUITAGES = { 'bois-pose': 4, 'carte-glisse': 5, 'carte-pose': 4, 'carte-pousse': 3, 'cartes-eventail': 2, 'cartes-melange': 1, 'de-lancer': 4, 'des-lancer': 3, 'des-secouer': 2, 'jeton-pose': 3, 'jetons-choc': 3, 'jetons-main': 3, 'jetons-pile': 4, 'metal-touche': 3, 'plastique-tombe': 4 };
+var AUDIO_URLS = [];
+Object.keys(BRUITAGES).forEach(function (f) {
+  for (var i = 1; i <= BRUITAGES[f]; i++) AUDIO_URLS.push('audio/sfx/' + f + '-' + i + '.wav');
+});
 
 var ASSETS = [
   './',
@@ -100,6 +111,14 @@ self.addEventListener('install', function (event) {
           return new Request(u, { cache: 'reload' });
         }));
       }),
+      caches.open(AUDIO).then(function (cache) {
+        return Promise.all(AUDIO_URLS.map(function (u) {
+          return cache.match(u).then(function (deja) {
+            if (deja) return null;
+            return cache.add(new Request(u, { cache: 'reload' }));
+          });
+        }));
+      }),
       caches.open(DICO).then(function (cache) {
         return Promise.all(DICO_URLS.map(function (u) {
           return cache.match(u).then(function (deja) {
@@ -118,7 +137,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -144,6 +163,23 @@ self.addEventListener('fetch', function (event) {
           if (hit) return hit;
           return fetch(event.request).then(function (resp) {
             if (resp.ok) cache.put(cle, resp.clone());
+            return resp;
+          });
+        });
+      })
+    );
+    return;
+  }
+  // bruitages et musiques : leur cache à eux, gardé d'une version à l'autre
+  var a = url.origin === self.location.origin && url.pathname.match(AUDIO_RE);
+  if (a) {
+    var cleAudio = 'audio/' + a[1];
+    event.respondWith(
+      caches.open(AUDIO).then(function (cache) {
+        return cache.match(cleAudio).then(function (hit) {
+          if (hit) return hit;
+          return fetch(cleAudio).then(function (resp) {
+            if (resp.ok && resp.status === 200) cache.put(cleAudio, resp.clone());
             return resp;
           });
         });

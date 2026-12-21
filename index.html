@@ -225,6 +225,13 @@
   <section id="screen-reglages" class="screen">
     <h2>Réglages</h2>
     <div class="reglage" id="rg-son" role="switch" tabindex="0"><span class="rg-ic">🔊</span><span class="rg-tx">Sons<small>bruitages et musiques de victoire</small></span><span class="interrupteur"></span></div>
+    <div class="reglage" id="rg-musique" role="switch" tabindex="0"><span class="rg-ic">🎵</span><span class="rg-tx">Musique d’ambiance<small>une musique douce, choisie pour chaque jeu</small></span><span class="interrupteur"></span></div>
+    <div class="reglage-volumes" id="rg-volumes">
+      <label class="rg-vol"><span class="rg-vol-ic" aria-hidden="true">🔔</span><span class="rg-vol-tx">Effets</span>
+        <input type="range" id="rg-vol-effets" min="0" max="100" step="5" aria-label="Volume des effets"></label>
+      <label class="rg-vol"><span class="rg-vol-ic" aria-hidden="true">🎶</span><span class="rg-vol-tx">Musique</span>
+        <input type="range" id="rg-vol-musique" min="0" max="100" step="5" aria-label="Volume de la musique"></label>
+    </div>
     <div class="reglage" id="rg-vib" role="switch" tabindex="0"><span class="rg-ic">📳</span><span class="rg-tx">Vibrations<small>quand le téléphone le permet</small></span><span class="interrupteur"></span></div>
     <div class="reglage" id="rg-anim" role="switch" tabindex="0"><span class="rg-ic">✨</span><span class="rg-tx">Animations<small>confettis, particules, transitions</small></span><span class="interrupteur"></span></div>
     <button class="btn big" id="btn-rg-profil">🙂 Mon profil et mes statistiques</button>
@@ -240,7 +247,13 @@
         lui-même issu de la liste Letterpress (CC0). Fréquences des mots courants
         (niveaux de l’IA, Mot Mystère, Pendu) : Lexique 3.83 (B. New, C. Pallier et
         al., CC BY-SA 4.0) et wordfreq (R. Speer, CC BY-SA 4.0). QR codes : qrcode-generator (MIT,
-        © Kazuhiko Arase) et jsQR (Apache-2.0, © Cosmo Wolfe). Tout le reste : GGgames.</p>
+        © Kazuhiko Arase) et jsQR (Apache-2.0, © Cosmo Wolfe). Bruitages (cartes, jetons, dés,
+        pièces) : Kenney (kenney.nl, CC0). Musiques d’ambiance : Kevin MacLeod (incompetech.com),
+        « Lobby Time », « Bossa Antigua », « Airport Lounge », « Dreamer », « Gymnopedie No 1 »,
+        « Carefree », « Easy Lemon », « Fluffing a Duck », « Hackbeat », « Cool Vibes »,
+        « Sneaky Snitch », « Investigations », « Covert Affair » — Licensed under Creative
+        Commons: By Attribution 4.0 License (creativecommons.org/licenses/by/4.0/).
+        Tout le reste : GGgames.</p>
     </details>
     <button class="btn link" data-back>← Retour</button>
   </section>
@@ -564,6 +577,10 @@
     <div class="overlay-card">
       <h2>Menu</h2>
       <button class="btn big" id="btn-menu-resume">Reprendre la partie</button>
+      <div class="menu-sons">
+        <button class="btn menu-son" id="btn-menu-musique" aria-pressed="true">🎵 Musique</button>
+        <button class="btn menu-son" id="btn-menu-sons" aria-pressed="true">🔊 Sons</button>
+      </div>
       <button class="btn big hidden" id="btn-menu-invite">Inviter / reconnecter un joueur</button>
       <button class="btn big" id="btn-menu-quit">Quitter la partie</button>
       <button class="btn link" id="btn-menu-close">Fermer</button>
