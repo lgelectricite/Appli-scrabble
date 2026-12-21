@@ -543,10 +543,11 @@ async function testBonbons(browser) {
     /bbs-j1/.test(icones[3]) && /bbs-m1/.test(icones[11]) && /bbs-n/.test(icones[21]) && /bbs-\d-0/.test(icones[25]) && /etoile/.test(icones[26]), icones);
 
   // ---- sucre final à l'écran : objectif rempli avant la fin des coups (ici un niveau à points) ----
-  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
+  // (hasard fixé : le plateau, le choix du coup puis le coup lui-même, pour un film toujours identique)
+  await scenario(p, `bb._setRandom(bb._mulberry(8)); bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
     st.players[0].score = st.goal.n - 10; st.players[0].moves = 9;`);
   await p.evaluate(() => {
-    window.__sf = { coups: [], etincelles: 0, banniere: '', brille: false, scores: [], mille: 0 };
+    window.__sf = { coups: [], etincelles: 0, banniere: '', brille: false, scores: [], parts: [], combos: [], bouquet: '', armes: 0, envel: 0, crisAuTotal: -1, t0: 0, tFin: 0 };
     const ec = document.getElementById('bb-coups'), es = document.getElementById('bb-score');
     new MutationObserver(() => {
       const v = +es.textContent.replace(/\D/g, '');
@@ -560,23 +561,63 @@ async function testBonbons(browser) {
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
       if (!n.classList) return;
       if (n.classList.contains('bb-etincelle')) window.__sf.etincelles++;
-      if (n.classList.contains('bb-points') && /^\+1\s?000$/.test(n.textContent)) window.__sf.mille++;
-      if (n.classList.contains('bb-banniere') && n.classList.contains('final')) window.__sf.banniere = n.textContent;
+      // les parts des coups restants (dorées, posées pendant que le compteur se vide)
+      if (n.classList.contains('bb-points') && n.classList.contains('dore') && ec.parentNode.classList.contains('bonus')) window.__sf.parts.push(+n.textContent.replace(/\D/g, ''));
+      if (n.classList.contains('bb-banniere') && n.classList.contains('final')) { window.__sf.banniere = n.textContent; window.__sf.t0 = performance.now(); }
+      if (n.classList.contains('bb-combo') && /combo/.test(n.textContent)) window.__sf.combos.push(n.textContent);
+      // (au moment où le total s'affiche, plus aucun cri de combo ne doit rester dessous)
+      if (n.classList.contains('bb-bouquet')) { window.__sf.bouquet = n.textContent; window.__sf.crisAuTotal = document.querySelectorAll('.bb-combo').length; }
+      if (n.classList.contains('bb-res') || (n.querySelector && n.querySelector('.bb-res'))) window.__sf.tFin = window.__sf.tFin || performance.now();
     }))).observe(document.body, { childList: true, subtree: true });
+    // les spéciaux posés brillent en attendant leur tour
+    new MutationObserver(() => {
+      window.__sf.armes = Math.max(window.__sf.armes, document.querySelectorAll('.bb-cell.arme').length);
+      window.__sf.envel = Math.max(window.__sf.envel, document.querySelectorAll('.bb-cell.arme .bb-candy.envel').length);
+    }).observe(document.querySelector('.bb-pieces'), { attributes: true, attributeFilter: ['class'], subtree: true });
   });
-  const mvF = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._meilleurCoup(st, st.players[0]); });
+  const mvF = await p.evaluate(() => {
+    const bb = GG.byId.bonbons, st = document.getElementById('mini-area')._bbCtx.state;
+    bb._setRandom(bb._mulberry(5000008));
+    const mv = bb._meilleurCoup(st, st.players[0]); // (le choix du coup consomme du hasard lui aussi)
+    bb._setRandom(bb._mulberry(5000008));
+    // l'indice différé (6 s) consommerait du hasard avant le geste : on l'annule
+    const V = document.getElementById('mini-area')._bb;
+    if (V && V.indiceT) { clearTimeout(V.indiceT); V.indiceT = null; }
+    return mv;
+  });
   await geste(p, mvF[0], mvF[1], false);
   await p.waitForSelector('.bb-res', { timeout: 30000 });
+  await p.evaluate(() => GG.byId.bonbons._setRandom(null));
   const sf = await p.evaluate(() => window.__sf), resF = (await etatJeu(p)).res;
   check('sucre final (niveau à points) : la cible atteinte arrête le niveau, 8 coups en réserve', resF.won && resF.bonusCoups === 8 && resF.bonus > 0, resF);
   check('sucre final : bannière « Sucre final ! » avec les coups en bonus', /Sucre final/.test(sf.banniere) && /8 coups restants en bonus/.test(sf.banniere), sf.banniere);
   check('sucre final : le compteur de coups brille et descend un à un jusqu’à 0', /8,7,6,5,4,3,2,1,0$/.test(sf.coups.join(',')) && sf.brille, sf.coups);
   check('sucre final : une étincelle part vers un bonbon pour chaque coup restant', sf.etincelles === 8, sf.etincelles);
   {
-    // le score monte de 1 000 à chaque coup qui s'envole, et « +1 000 » jaillit sur chaque bonbon touché
+    // chaque coup qui s'envole vaut un peu plus que le précédent : le score monte de 1 000, 1 100… 1 700,
+    // et la part jaillit sur chaque bonbon touché
+    const attendues = [1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700];
     let suite = 0, max = 0;
-    for (let i = 1; i < sf.scores.length; i++) { suite = sf.scores[i] - sf.scores[i - 1] === 1000 ? suite + 1 : 0; max = Math.max(max, suite); }
-    check('sucre final : le score monte de 1 000 par coup restant (8 fois de suite) et « +1 000 » s’affiche 8 fois', max >= 8 && sf.mille === 8, { max, mille: sf.mille });
+    for (let i = 1; i < sf.scores.length; i++) { suite = sf.scores[i] - sf.scores[i - 1] === attendues[suite] ? suite + 1 : (sf.scores[i] - sf.scores[i - 1] === 1000 ? 1 : 0); max = Math.max(max, suite); }
+    check('sucre final : chaque coup restant vaut un peu plus (le score monte de 1 000, 1 100… 1 700) et sa part s’affiche sur le bonbon',
+      max >= 8 && JSON.stringify(sf.parts) === JSON.stringify(attendues), { max, parts: sf.parts });
+  }
+  check('sucre final : les 8 bonbons spéciaux brillent en attendant leur tour, les 2 enveloppés battent comme les autres enveloppés',
+    sf.armes === 8 && sf.envel === 2, { armes: sf.armes, envel: sf.envel });
+  {
+    // la chaîne : un cri par temps, le combo monte d'un cran à chaque fois (« combo ×2 », « combo ×3 »…)
+    const crans = sf.combos.filter(t => !/Bouquet/.test(t)).map(t => +(t.match(/×(\d+)/) || [0, 0])[1]);
+    // (une cascade peut croquer un spécial avant son tour : le combo saute alors un cran)
+    check('sucre final : la chaîne crie son combo, qui monte d’un temps à l’autre (' + crans.join(' ') + ')',
+      crans.length >= 3 && crans[0] >= 2 && crans.every((c, k) => k === 0 || c > crans[k - 1] || c === 8) && Math.max(...crans) >= 6 &&
+      sf.combos.filter(t => /Bouquet final/.test(t)).length <= 1, sf.combos);
+    check('sucre final : le total du bonus s’affiche en grand à la fin (« ' + sf.bouquet.replace(/\s+/g, ' ') + ' »)',
+      /Bonus sucre final/.test(sf.bouquet) && +sf.bouquet.replace(/\D/g, '') === resF.bonus, sf.bouquet);
+    check('sucre final : le total s’affiche seul, le dernier cri de la chaîne s’est effacé', sf.crisAuTotal === 0, sf.crisAuTotal);
+    const duree = Math.round(sf.tFin - sf.t0);
+    // (borne haute large : la machine de test est partagée, chaque étape peut y coûter plus)
+    check('sucre final : le film dure assez pour se savourer, sans traîner (' + (duree / 1000).toFixed(1) + ' s pour 8 coups, entre 7 et 20 s)',
+      duree >= 7000 && duree <= 20000, duree);
   }
   check('sucre final : le film s’arrête exactement sur la grille réelle, score compris',
     await p.evaluate(() => document.getElementById('mini-area')._bb.ecarts || 0) === 0 &&
@@ -594,6 +635,57 @@ async function testBonbons(browser) {
   check('sucre final en animations réduites : compteur à 0 et ligne de bonus', (await p.textContent('#bb-coups')) === '0' &&
     /3 coups en réserve/.test(await p.textContent('.bb-res-bonus').catch(() => '')));
   await p.evaluate(() => GG.reglages.set('animations', 'normales'));
+  // un toucher pendant le sucre final l'abrège nettement (le tempo de la chaîne monte déjà seul) :
+  // le même film que plus haut, touché dès la bannière
+  await scenario(p, `bb._setRandom(bb._mulberry(8)); bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
+    st.players[0].score = st.goal.n - 10; st.players[0].moves = 9;`);
+  const mvT = await p.evaluate(() => {
+    const bb = GG.byId.bonbons, st = document.getElementById('mini-area')._bbCtx.state;
+    bb._setRandom(bb._mulberry(5000008));
+    const mv = bb._meilleurCoup(st, st.players[0]);
+    bb._setRandom(bb._mulberry(5000008));
+    const V = document.getElementById('mini-area')._bb;
+    if (V && V.indiceT) { clearTimeout(V.indiceT); V.indiceT = null; }
+    return mv;
+  });
+  await geste(p, mvT[0], mvT[1], false);
+  await p.waitForSelector('.bb-banniere.final', { timeout: 15000 });
+  const tTouche = Date.now(), cadre = await p.locator('.bb-board').boundingBox();
+  await p.mouse.move(cadre.x + cadre.width / 2, cadre.y + cadre.height / 2);
+  await p.mouse.down();
+  await p.mouse.up();
+  await p.waitForSelector('.bb-res', { timeout: 30000 });
+  const dureeTouche = Date.now() - tTouche, resT = (await etatJeu(p)).res;
+  await p.evaluate(() => GG.byId.bonbons._setRandom(null));
+  check('sucre final : un toucher abrège nettement le film (' + (dureeTouche / 1000).toFixed(1) + ' s au lieu de ' + ((sf.tFin - sf.t0) / 1000).toFixed(1) + ' s), même bonus au bout',
+    dureeTouche <= 0.7 * (sf.tFin - sf.t0) && resT.bonus === resF.bonus &&
+    await p.evaluate(() => document.getElementById('mini-area')._bb.ecarts || 0) === 0, { dureeTouche, bonus: resT.bonus });
+  // ---- barre d'étoiles du bandeau ----
+  // niveau sans cible de points : aucune étoile ne s'allume tant que l'objectif n'est pas rempli
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 58 }); bb.apply(st, 0, { t: 'go' }); st.players[0].score = st.stars[1] + 500;`);
+  const barre58 = await p.evaluate(() => ({ on: document.querySelectorAll('.bb-bst.on').length, large: parseFloat(document.getElementById('bb-barre').style.width) }));
+  check('barre d’étoiles (niveau 58, meringues) : des points mais pas l’objectif → aucune étoile allumée, la barre se remplit quand même',
+    barre58.on === 0 && barre58.large >= 40, barre58);
+  // niveau sans cible de points, objectif rempli avec peu de points : la 1re étoile est acquise (comme au
+  // résultat), elle s'allume et la jauge la rejoint
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 3 }); bb.apply(st, 0, { t: 'go' });
+    st.players[0].jelly = st.players[0].jelly.map(() => 0); st.players[0].score = 1000;`);
+  const barre3 = await p.evaluate(() => {
+    const es = [...document.querySelectorAll('.bb-bst')];
+    return { on: es.map(e => e.classList.contains('on')).join(), jauge: parseFloat(document.getElementById('bb-barre').style.width),
+      place: parseFloat(es[0].style.left) };
+  });
+  check('barre d’étoiles (niveau 3, gelée) : objectif rempli avec 1 000 points → la 1re étoile s’allume, la jauge l’atteint',
+    barre3.on === 'true,false,false' && barre3.jauge >= barre3.place, barre3);
+  // niveau à points généré (63) : ★ et ★★ sont proches, leurs marqueurs ne se chevauchent pas
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 63 }); bb.apply(st, 0, { t: 'go' }); st.players[0].score = Math.round((st.stars[0] + st.stars[1]) / 2);`);
+  const barre63 = await p.evaluate(() => {
+    const es = [...document.querySelectorAll('.bb-bst')], r = es.map(e => e.getBoundingClientRect());
+    return { ecarts: [Math.round(r[1].left - r[0].right), Math.round(r[2].left - r[1].right)], on: es.map(e => e.classList.contains('on')).join(),
+      jauge: parseFloat(document.getElementById('bb-barre').style.width), places: es.map(e => parseFloat(e.style.left)) };
+  });
+  check('barre d’étoiles (niveau 63, à points) : trois marqueurs séparés, la 1re étoile seule allumée entre ★ et ★★, la jauge entre les deux',
+    barre63.ecarts.every(x => x >= 0) && barre63.on === 'true,false,false' && barre63.jauge > barre63.places[0] && barre63.jauge < barre63.places[1], barre63);
   // quitter pendant le sucre final : la réussite est déjà enregistrée, aucune étincelle sur l'accueil
   await p.evaluate(() => localStorage.setItem('gg-bonbons-map', JSON.stringify({ lvl: 1, stars: {}, best: {} })));
   await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });

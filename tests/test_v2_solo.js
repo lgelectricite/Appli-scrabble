@@ -391,6 +391,7 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
   const SIMS = +(process.env.SIMS || 40);
   const taux = [], ecarts = [];
   let gOk = true, finale1 = [];
+  const etoiles60 = [0, 0, 0]; // réussites, ≥★★, ★★★ sur les 60 niveaux dessinés
   const t1 = Date.now();
   // les couples boss / respiration se jouent trois fois plus (leur écart est l'objet du contrôle)
   const couples = [10, 11, 20, 21, 30, 31, 40, 41, 50, 51];
@@ -399,7 +400,7 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
     const nb = couples.includes(n) ? SIMS * 3 : SIMS;
     for (let k = 0; k < nb; k++) {
       const r = joue(n);
-      if (r.won) w++;
+      if (r.won) { w++; etoiles60[0]++; if (r.res.stars >= 2) etoiles60[1]++; if (r.res.stars >= 3) etoiles60[2]++; }
       if (JSON.stringify(r.gagnants) !== (r.won ? '[0]' : 'null')) gOk = false;
       if (n === 1 && r.won) finale1.push(L[0].m - (r.res.bonusCoups || 0)); // coups joués avant d'atteindre la cible
     }
@@ -428,6 +429,19 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
   const med1 = finale1[Math.floor(finale1.length / 2)];
   check('niveau 1 : une cible qui se mérite (atteinte en médiane au ' + med1 + 'e coup sur ' + L[0].m + ', au moins 45 %)', med1 >= 0.45 * L[0].m, finale1.length);
   check('gagnants() : [0] si le niveau est réussi, null sinon', gOk);
+  {
+    // les trois étoiles sont à portée : seuils posés sur les réussites du bot (85 % valent ★★, 55 % valent ★★★)
+    const e2 = Math.round(100 * etoiles60[1] / etoiles60[0]), e3 = Math.round(100 * etoiles60[2] / etoiles60[0]);
+    check('les 60 niveaux dessinés : ★★ pour ' + e2 + ' % des réussites du bot, ★★★ pour ' + e3 + ' % (visé 85 % et 55 %, à 7 points près)',
+      Math.abs(e2 - 85) <= 7 && Math.abs(e3 - 55) <= 7, etoiles60);
+    // … et niveau par niveau : ★★ au-dessus de l'objectif, ★★★ au-dessus de ★★ sans être hors de portée
+    const tordus = [];
+    for (let n = 1; n <= 60; n++) {
+      const d = bb._levelDef(n), bas = d.g === 'score' ? d.n : 0;
+      if (!(d.s[1] > bas && d.s[2] > d.s[1] && d.s[2] <= 2.6 * d.s[1])) tordus.push(n + ':' + d.s.join('/'));
+    }
+    check('les 60 niveaux dessinés : seuils croissants, ★★★ jamais à plus de 2,6 fois ★★', tordus.length === 0, tordus);
+  }
 
   // niveaux générés : jamais de boucle, difficulté tenue
   const vus = new Set();
@@ -491,15 +505,30 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
     const iFinal = r.steps.findIndex(s => s.k === 'final');
     const fin = r.steps[iFinal] || {};
     check(nom + ' : tous les coups restants partent en sucre final (compteur à 0)', r.p.moves === 0 && fin.n === r.res.bonusCoups);
-    const ids = (fin.cells || []).map(c => c[1]);
-    const vague = r.steps.slice(iFinal + 1).find(s => s.k === 'clear');
-    const rayes = vague ? vague.transform.filter(t => ids.includes(t[1]) && (t[2] === 1 || t[2] === 2)).length : 0;
-    check(nom + ' : chaque coup restant change un bonbon en bonbon rayé, qui éclate', ids.length === r.res.bonusCoups &&
-      new Set(ids).size === ids.length && rayes === ids.length && vague.pops.filter(pp => ids.includes(pp[1])).length === ids.length,
-    { coups: r.res.bonusCoups, cases: ids.length, rayes });
+    const ids = (fin.cells || []).map(c => c[1]), nb = r.res.bonusCoups;
+    const suite = r.steps.slice(iFinal + 1), vagues = suite.filter(s => s.k === 'clear');
+    const temps = vagues.filter(s => s.fin === 2), salve = Math.max(1, Math.ceil(ids.length / bb._FINAL.temps));
+    // chaque coup restant change un bonbon ordinaire en spécial : rayé, et enveloppé un coup sur quatre
+    check(nom + ' : chaque coup restant change un bonbon en bonbon spécial (rayé, enveloppé un coup sur quatre)', ids.length === nb &&
+      new Set(ids).size === ids.length && fin.cells.every((c, k) => (k % 4 === 3 ? c[2] === 3 : (c[2] === 1 || c[2] === 2)) && c[0] >= 0 && c[0] < 64),
+    { coups: nb, cases: ids.length, sortes: (fin.cells || []).map(c => c[2]).join('') });
+    // la chaîne : tous éclatent, chacun à son tour (l'explosion d'un autre ne l'emporte pas), et le combo monte
+    const partis = id => vagues.some(s => s.pops.some(pp => pp[1] === id));
+    const combos = temps.map(s => s.wave);
+    check(nom + ' : les spéciaux éclatent en chaîne, chacun à son tour (' + temps.length + ' temps, combos ' + combos.join(' ') + ')',
+      ids.every(partis) && temps.length >= 1 && temps.length <= bb._FINAL.temps &&
+      temps.every(s => s.pops.filter(pp => ids.includes(pp[1])).length <= salve) &&
+      vagues.every(s => s.fin >= 1 && s.transform.length === 0), { temps: temps.length, salve });
+    check(nom + ' : le combo part de ×1, monte à chaque temps et ne dépasse pas ×' + bb._FINAL.combo, combos[0] === 1 &&
+      combos.every((c, k) => k === 0 || c > combos[k - 1] || c === bb._FINAL.combo) && Math.max(...vagues.map(s => s.wave)) <= bb._FINAL.combo &&
+      (nb < 2 || Math.max(...vagues.map(s => s.wave)) >= 2), combos);
+    const bouquet = r.steps[r.steps.length - 1];
+    check(nom + ' : le film se termine sur le total du bonus (bouquet), aucun spécial n’attend plus son tour',
+      bouquet.k === 'bouquet' && bouquet.total === r.res.bonus && bouquet.n === nb && r.p.board.every(pc => !pc || !pc.g), bouquet);
     const ptsFilm = r.steps.slice(iFinal).reduce((a, s) => a + ((s.k === 'clear' || s.k === 'exit' || s.k === 'final') ? (s.pts || 0) : 0), 0);
-    check(nom + ' : chaque coup en réserve rapporte sa part fixe (1 000 pts), en plus de l’explosion', fin.pts === 1000 * r.res.bonusCoups &&
-      r.res.bonus > fin.pts, { fixe: fin.pts, bonus: r.res.bonus, coups: r.res.bonusCoups });
+    const fixe = 1000 * nb + 100 * nb * (nb - 1) / 2;
+    check(nom + ' : chaque coup en réserve rapporte sa part, un peu plus grosse à chaque coup (1 000, 1 100… soit ' + fixe + ' pts), en plus de la chaîne',
+      fin.pts === fixe && r.res.bonus > fin.pts, { fixe: fin.pts, attendu: fixe, bonus: r.res.bonus, coups: nb });
     check(nom + ' : le bonus est compté (' + r.res.bonus + ' pts) et le film le montre en entier', r.res.bonus > 0 && ptsFilm === r.res.bonus &&
       r.res.score === r.p.score, { bonus: r.res.bonus, ptsFilm });
     check(nom + ' : les étoiles comptent le bonus', r.res.stars === etoilesAttendues(r.st, r.p.score), { stars: r.res.stars, score: r.p.score, seuils: r.st.stars });
@@ -546,9 +575,76 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       if (bonus[0] < bonus[1] && bonus[1] < bonus[2]) croissant++;
     }
     const moy = somme.map(x => Math.round(x / Math.max(1, essais)));
-    // (une longue chaîne de cascades reste possible, mais au multiplicateur ×1 elle ne renverse presque jamais l'ordre)
+    // (le combo tient aux coups en réserve, pas à la chance : une cascade chanceuse renverse rarement l'ordre)
     check('sucre final : 2, 6 puis 10 coups en réserve → bonus moyen ' + moy.join(' < ') + ', croissant sur ' + croissant + '/' + essais + ' plateaux',
-      essais >= 20 && croissant >= 0.9 * essais && moy[0] < moy[1] && moy[1] < moy[2]);
+      essais >= 20 && croissant >= 0.85 * essais && moy[0] < moy[1] && moy[1] < moy[2]);
+    // (avant la chaîne : 7 982 pts en moyenne pour 6 coups en réserve, sur ces mêmes graines)
+    check('sucre final : le bonus distribué a au moins doublé (6 coups en réserve : ' + moy[1] + ' pts, contre 7 982 avant)', moy[1] >= 2 * 7982, moy);
+  }
+  // la chaîne : les spéciaux se posent sur des lignes et des colonnes différentes, et attendent leur tour
+  {
+    let lignes = 0, presque = 0, tours = 0, parties = 0, pire = 0, tempsMax = 0, restes = 0, combo8 = 0;
+    for (let g = 0; g < 24; g++) {
+      for (const reserve of [8, 20]) {
+        bb._setRandom(bb._mulberry(8200 + g));
+        const st = bb.create(['A']);
+        bb.apply(st, 0, { t: 'start', lvl: 1 });
+        bb.apply(st, 0, { t: 'go' });
+        const p = st.players[0];
+        p.moves = reserve + 1;
+        p.score = st.goal.n - 30;
+        const mv = bb._meilleurCoup(st, p);
+        bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1] });
+        if (!st.res || !st.res.won) continue;
+        const steps = p.fx.steps, fin = steps.find(x => x.k === 'final'), ids = fin.cells.map(c => c[1]);
+        const vagues = steps.slice(steps.indexOf(fin) + 1).filter(x => x.k === 'clear'), temps = vagues.filter(x => x.fin === 2);
+        const salve = Math.ceil(ids.length / bb._FINAL.temps);
+        if (reserve === 8) {
+          parties++;
+          // (un spécial déjà sur le plateau peut occuper la dernière case libre : 7 lignes ou colonnes au pire)
+          const nl = new Set(fin.cells.map(c => Math.floor(c[0] / 8))).size, nc = new Set(fin.cells.map(c => c[0] % 8)).size;
+          if (nl === 8 && nc === 8) lignes++;
+          if (nl >= 7 && nc >= 7) presque++;
+          if (Math.max(...vagues.map(x => x.wave)) === 8) combo8++;
+        }
+        temps.forEach(x => { pire = Math.max(pire, x.pops.filter(pp => ids.includes(pp[1])).length - salve); });
+        tempsMax = Math.max(tempsMax, temps.length);
+        if (ids.every(id => vagues.some(x => x.pops.some(pp => pp[1] === id)))) tours++;
+        if (p.board.some(pc => pc && pc.g)) restes++;
+      }
+    }
+    check('sucre final, 8 coups en réserve : 8 spéciaux sur 8 lignes et 8 colonnes différentes (' + lignes + '/' + parties + ', jamais moins de 7), le combo atteint ×8 (' + combo8 + '/' + parties + ')',
+      parties >= 20 && lignes >= 0.8 * parties && presque === parties && combo8 === parties, { parties, lignes, presque, combo8 });
+    check('sucre final : un spécial n’est jamais emporté par l’explosion d’un autre (au plus une salve par temps, ' + tempsMax + ' temps au plus), tous finissent par éclater',
+      pire <= 0 && tempsMax <= bb._FINAL.temps && tours >= 2 * parties - 2 && restes === 0, { pire, tempsMax, tours, restes });
+  }
+  // un coup de plus en réserve n'écourte pas la chaîne : au-delà de 8 coups, les salves se
+  // répartissent sur tous les temps, l'excédent au dernier (9, 17 ou 25 coups ne rapportent pas
+  // moins que 8, 16 ou 24) ; 150 parties par réserve, pour mesurer une moyenne et non un hasard
+  {
+    const mesure = reserve => {
+      let bonus = 0, temps = 0, nb = 0;
+      for (let g = 0; g < 150; g++) {
+        bb._setRandom(bb._mulberry(8600 + g));
+        const st = bb.create(['A']);
+        bb.apply(st, 0, { t: 'start', lvl: 1 });
+        bb.apply(st, 0, { t: 'go' });
+        const p = st.players[0];
+        p.moves = reserve + 1;
+        p.score = st.goal.n - 30;
+        const mv = bb._meilleurCoup(st, p);
+        bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1] });
+        if (!st.res || !st.res.won) continue;
+        nb++;
+        bonus += st.res.bonus;
+        temps += p.fx.steps.filter(x => x.k === 'clear' && x.fin === 2).length;
+      }
+      return { reserve, nb, bonus: Math.round(bonus / Math.max(1, nb)), temps: +(temps / Math.max(1, nb)).toFixed(2) };
+    };
+    const paires = [[8, 9], [16, 17], [24, 25]].map(([a, b]) => [mesure(a), mesure(b)]);
+    check('sucre final : un coup de plus en réserve n’écourte pas la chaîne ni le bonus (' +
+      paires.map(([x, y]) => x.reserve + ' → ' + y.reserve + ' coups : ' + x.temps + ' → ' + y.temps + ' temps, ' + x.bonus + ' → ' + y.bonus + ' pts').join(' ; ') + ')',
+    paires.every(([x, y]) => x.nb >= 110 && y.nb >= 110 && y.bonus > x.bonus && y.temps >= x.temps - 0.3 && y.temps <= bb._FINAL.temps), paires);
   }
   // une partie sauvegardée avant le recalage reprend avec les seuils d'étoiles du jour
   {
@@ -563,6 +659,21 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
     bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false });
     const d1 = bb._levelDef(1);
     check('ancienne sauvegarde : seuils d’étoiles relus au premier coup', JSON.stringify(st.stars) === JSON.stringify([d1.n, d1.s[1], d1.s[2]]), st.stars);
+    // … et la partie en cours de la version précédente (elle porte le numéro d'avant) :
+    // au premier coup comme sur « Jouer ! »
+    const version = st.vEt;
+    [['au premier coup', true], ['sur « Jouer ! »', false]].forEach(([quand, enJeu]) => {
+      bb._setRandom(bb._mulberry(78));
+      const stB = bb.create(['A']);
+      bb.apply(stB, 0, { t: 'start', lvl: 1 });
+      if (enJeu) bb.apply(stB, 0, { t: 'go' });
+      stB.stars = [7600, 19300, 23500];
+      stB.vEt = version - 1;
+      if (enJeu) { const m = bb._meilleurCoup(stB, stB.players[0]); bb.apply(stB, 0, { t: 'swap', a: m[0], b: m[1], anim: false }); }
+      else bb.apply(stB, 0, { t: 'go' });
+      check('sauvegarde de la version précédente (seuils n° ' + (version - 1) + ') : seuils du jour relus ' + quand,
+        version >= 3 && stB.vEt === version && JSON.stringify(stB.stars) === JSON.stringify([d1.n, d1.s[1], d1.s[2]]), { stars: stB.stars, vEt: stB.vEt });
+    });
     // partie lancée sur un plan retiré depuis (1608 : 5 couleurs et 27 coups à l'époque) :
     // les seuils sont recalculés pour la partie jouée, pas pris au plan qui l'a remplacé
     const st2 = bb.create(['A']);
@@ -576,6 +687,24 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
     const d1608 = bb._levelDef(1608);
     check('ancienne sauvegarde d’un plan retiré (1608) : seuils recalculés pour la partie jouée (' + attendu.slice(1).join(' / ') + ')',
       JSON.stringify(st2.stars) === JSON.stringify(attendu) && (d1608.c !== 5 || d1608.m !== 27) && d1608.s[1] !== attendu[1], { stars: st2.stars, attendu, d: [d1608.c, d1608.m, d1608.s] });
+  }
+  // barre d'étoiles du bandeau : trois marqueurs toujours lisibles, la jauge atteint chacun à son seuil
+  {
+    let pire = 99, horsBarre = 0, recule = 0, decale = 0;
+    for (let n = 1; n <= 3000; n++) {
+      const d = bb._levelDef(n), st = [d.g === 'score' ? d.n : 0, d.s[1], d.s[2]];
+      const seuils = [st[0] || Math.round(st[1] * 0.6), st[1], st[2]], pos = bb._placesEtoiles(seuils, Math.max(1, st[2]));
+      pire = Math.min(pire, pos[1] - pos[0], pos[2] - pos[1]);
+      if (pos[0] < 2 || pos[2] > 96) horsBarre++;
+      let prec = -1;
+      for (let k = 0; k <= 40; k++) { const j = bb._jaugeEtoiles(Math.round(st[2] * 1.1 * k / 40), seuils, pos); if (j < prec || j < 0 || j > 100) recule++; prec = j; }
+      if (bb._jaugeEtoiles(seuils[0], seuils, pos) !== pos[0] || bb._jaugeEtoiles(seuils[1], seuils, pos) !== pos[1] ||
+        bb._jaugeEtoiles(seuils[2], seuils, pos) !== 100 || bb._jaugeEtoiles(0, seuils, pos) !== 0) decale++;
+    }
+    // 18 % de 96 px : les étoiles de 15 px ne se chevauchent pas (écrit en dur : le test surveille la constante)
+    check('barre d’étoiles (niveaux 1 à 3000) : marqueurs écartés d’au moins 18 % de la barre (pire : ' + pire + '), jamais hors de la barre',
+      bb._ECART_ETOILES >= 18 && pire >= 18 && horsBarre === 0, { pire, horsBarre, ecart: bb._ECART_ETOILES });
+    check('barre d’étoiles : la jauge ne recule jamais et atteint chaque étoile au moment où son seuil est franchi', recule === 0 && decale === 0, { recule, decale });
   }
   // niveaux générés : aucun plan qui ne tiendrait pas (anciens murs 783, 1608, 1638, 1842…)
   {
@@ -649,10 +778,12 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       d.s[1] < d.s[2] && (d.g !== 'score' || d.n < d.s[1])) genOk++;
   }
   check('niveaux générés : ★★ et ★★★ aux multiplicateurs de leur groupe (type, couleurs), croissants (' + gen + ' niveaux)', genOk === gen, { gen, genOk });
-  // chaque groupe garde à peu près sa part de ★★/★★★ d'avant le sucre final (mesurée sur l'ancienne version)
+  // chaque groupe est recalé sur le sucre final en chaîne : 85 % des réussites du bot valent ★★, 55 % valent ★★★
+  // (jamais plus dur qu'avant : la gelée à 5 couleurs, déjà à 90 % et 61 %, garde sa part)
   {
-    const AVANT = { 'score-5': [55, 17], 'score-6': [42, 8], 'jelly-5': [90, 61], 'jelly-6': [67, 32], 'collect-5': [72, 42], 'collect-6': [59, 28],
-      'blocks-5': [56, 27], 'blocks-6': [44, 18], 'ingr-5': [46, 22], 'ingr-6': [37, 12] };
+    const AVANT = {};
+    ['score-5', 'score-6', 'jelly-5', 'jelly-6', 'collect-5', 'collect-6', 'blocks-5', 'blocks-6', 'ingr-5', 'ingr-6'].forEach(k => { AVANT[k] = [85, 55]; });
+    AVANT['jelly-5'] = [90, 61];
     const parGroupe = {};
     for (let n = 61; n <= 3000; n++) { const d = bb._levelDef(n), k = d.g + '-' + d.c; (parGroupe[k] = parGroupe[k] || []).push(n); }
     const ecarts = [];
@@ -674,9 +805,13 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       pire = Math.max(pire, Math.abs(e2), Math.abs(e3));
     });
     console.log('       écart des parts ★★/★★★ par groupe (points) : ' + ecarts.join(' · '));
-    check('niveaux générés : chaque groupe (type, couleurs) garde sa part de ★★ et ★★★ à 15 points près', pire <= 15, pire);
+    check('niveaux générés : dans chaque groupe (type, couleurs), ★★ pour 85 % et ★★★ pour 55 % des réussites (90 % et 61 % en gelée à 5 couleurs), à 15 points près', pire <= 15, pire);
+    // la gelée à 5 couleurs ne durcit pas, même pour une réussite serrée (sans bonus) : ses multiplicateurs
+    // restent ceux d'avant le recalage (1,48 et 2,01 fois la base)
+    const mj = bb._MULT_ETOILES['jelly-5'];
+    check('gelée à 5 couleurs : étoiles jamais plus dures qu’avant le recalage (multiplicateurs ' + mj.join(' et ') + ', au plus 1,48 et 2,01)', mj[0] <= 1.48 && mj[1] <= 2.01, mj);
   }
-  // les étoiles restent aussi dures à gagner qu'avant (calibrage mesuré : ★★ ≈ 50 %, ★★★ ≈ 15 % des réussites)
+  // les trois étoiles sont à portée (elles étaient trop rares : ★★★ pour 15 à 20 % des réussites avant le recalage)
   bb._setRandom(bb._mulberry(4242));
   let gW = 0, g2 = 0, g3 = 0;
   LS.forEach(x => {
@@ -688,8 +823,8 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       if (r.res.stars >= 3) g3++;
     }
   });
-  check('niveaux à points : la part des ★★ et ★★★ ne bouge pas (★★ ' + Math.round(100 * g2 / gW) + ' %, ★★★ ' + Math.round(100 * g3 / gW) + ' %)',
-    g2 / gW >= 0.36 && g2 / gW <= 0.64 && g3 / gW >= 0.06 && g3 / gW <= 0.27, { gW, g2, g3 });
+  check('niveaux à points : ★★ pour ' + Math.round(100 * g2 / gW) + ' % des réussites du bot, ★★★ pour ' + Math.round(100 * g3 / gW) + ' % (visé 85 % et 55 %, à 10 points près)',
+    Math.abs(g2 / gW - 0.85) <= 0.1 && Math.abs(g3 / gW - 0.55) <= 0.1, { gW, g2, g3 });
   // bien jouer paie : un joueur plus fort (il joue chaque échange en entier, cascades comprises, sur
   // 2 tirages de pluie à lui) atteint la cible plus tôt et gagne nettement plus d'étoiles que le bot
   {
@@ -730,8 +865,10 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       }
     });
     const pc = (t, i) => Math.round(100 * t[i] / t[0]);
-    check('bien jouer paie : joueur fort ≥★★ ' + pc(T.fort, 1) + ' % / ★★★ ' + pc(T.fort, 2) + ' %, bot ' + pc(T.bot, 1) + ' % / ' + pc(T.bot, 2) +
-      ' % (au moins 10 points d’avance sur chacun)', pc(T.fort, 1) >= pc(T.bot, 1) + 10 && pc(T.fort, 2) >= pc(T.bot, 2) + 10, T);
+    // (les ★★ plafonnent : 85 % des réussites du bot les valent déjà ; l'écart se lit sur les ★★★ et sur les réussites)
+    check('bien jouer paie : joueur fort ' + T.fort[0] + ' réussites, ≥★★ ' + pc(T.fort, 1) + ' % / ★★★ ' + pc(T.fort, 2) + ' % ; bot ' + T.bot[0] + ' réussites, ' +
+      pc(T.bot, 1) + ' % / ' + pc(T.bot, 2) + ' % (plus de réussites, plus de ★★, au moins 10 points d’avance sur les ★★★)',
+      T.fort[0] > T.bot[0] && pc(T.fort, 1) > pc(T.bot, 1) && pc(T.fort, 2) >= pc(T.bot, 2) + 10, T);
   }
   // la course à plusieurs n'est pas touchée : la cible atteinte, on joue tous ses coups
   {

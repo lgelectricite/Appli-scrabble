@@ -125,6 +125,14 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   box-shadow: 0 0 0 2.5px rgba(255, 255, 255, .85), 0 0 14px rgba(255, 255, 255, .6);
 }
 @keyframes bbSel { from { transform: scale(1.02); } to { transform: scale(1.14); } }
+/* sucre final : un spécial posé par un coup restant brille en attendant son tour */
+.bb-cell.arme::before {
+  content: ''; position: absolute; inset: -4%; border-radius: 34%;
+  background: radial-gradient(circle, rgba(255, 224, 102, .55), rgba(255, 224, 102, 0) 70%);
+  box-shadow: 0 0 0 2px rgba(255, 236, 153, .8), 0 0 14px rgba(255, 200, 60, .85);
+  animation: bbArme .5s ease-in-out infinite alternate;
+}
+@keyframes bbArme { from { opacity: .5; transform: scale(.94); } to { opacity: 1; transform: scale(1.05); } }
 .bb-cell.presse .bb-candy { transform: scale(1.1); transition: transform .12s; }
 .bb-cell.bb-hint .bb-candy { animation: bbHint .5s ease-in-out infinite alternate; }
 @keyframes bbHint { from { transform: rotate(-9deg) scale(1.04); } to { transform: rotate(9deg) scale(1.1); } }
@@ -225,6 +233,28 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 }
 .bb-banniere.final { font-size: 28px; background: linear-gradient(90deg, transparent, rgba(255, 145, 36, .95) 12%, rgba(255, 77, 109, .95) 88%, transparent); }
 .bb-banniere small { display: block; margin-top: 2px; font-family: var(--f-texte); font-size: 14px; font-weight: 800; letter-spacing: .3px; }
+/* sucre final : le total du bonus, en grand, juste avant la fenêtre de résultat */
+.bb-bouquet {
+  position: absolute; left: -6%; right: -6%; top: 33%; text-align: center; pointer-events: none;
+  font-family: var(--f-titre); font-weight: 700; font-size: clamp(40px, 13vw, 60px); line-height: 1;
+  color: #ffe066; -webkit-text-stroke: 2.5px #9a3412; paint-order: stroke fill; will-change: transform, opacity;
+  text-shadow: 0 5px 0 #d9480f, 0 0 30px rgba(255, 200, 60, 1), 0 10px 22px rgba(0, 0, 0, .6);
+  animation: bbBouquet 1.3s cubic-bezier(.2, 1.5, .4, 1) forwards;
+}
+.bb-bouquet::before {
+  content: ''; position: absolute; left: 8%; right: 8%; top: -30%; bottom: -34%; z-index: -1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(20, 8, 40, .62), transparent);
+}
+.bb-bouquet small {
+  display: block; margin-bottom: 8px; font-size: 17px; letter-spacing: 1.5px; -webkit-text-stroke: 0;
+  color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, .6);
+}
+@keyframes bbBouquet {
+  from { transform: scale(.2) rotate(-6deg); opacity: 0; }
+  22% { transform: scale(1.18) rotate(2deg); opacity: 1; }
+  38% { transform: scale(1) rotate(0); }
+  to { transform: scale(1.05); opacity: 1; }
+}
 /* sucre final : le compteur de coups brille pendant qu'il se vide */
 .bb-hud-coups.bonus { background: radial-gradient(circle at 35% 28%, #ffe48a, #ff9124 60%, #ff4d6d); box-shadow: 0 0 0 4px rgba(255, 210, 63, .45), 0 0 22px rgba(255, 170, 40, .8); }
 /* l'étincelle qui part du compteur vers un bonbon */
