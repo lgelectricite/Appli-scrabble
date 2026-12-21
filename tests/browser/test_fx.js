@@ -14,7 +14,8 @@ const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');
-const BASE = 'http://localhost:8642/';
+// (le serveur de tests/tout.js, sinon celui du port 8642)
+const BASE = process.env.GG_URL ? new URL('./', process.env.GG_URL).href : 'http://localhost:8642/';
 let failures = 0;
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);

@@ -386,7 +386,7 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       if (!mv) break;
       bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false });
     }
-    return { won: !!(st.res && st.res.won), score: p.score, gagnants: bb.gagnants(st) };
+    return { won: !!(st.res && st.res.won), score: p.score, gagnants: bb.gagnants(st), res: st.res };
   }
   const SIMS = +(process.env.SIMS || 40);
   const taux = [], ecarts = [];
@@ -401,7 +401,7 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
       const r = joue(n);
       if (r.won) w++;
       if (JSON.stringify(r.gagnants) !== (r.won ? '[0]' : 'null')) gOk = false;
-      if (n === 1) finale1.push(r.score);
+      if (n === 1 && r.won) finale1.push(L[0].m - (r.res.bonusCoups || 0)); // coups joués avant d'atteindre la cible
     }
     taux.push(w / nb);
     ecarts.push(Math.abs(w / nb - bb._tauxVise(n)));
@@ -425,8 +425,8 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
     ecarts.reduce((a, b) => a + b) / 60 <= 0.09 && Math.max(...ecarts) <= 0.3, { moyen: +(ecarts.reduce((a, b) => a + b) / 60).toFixed(3), max: +Math.max(...ecarts).toFixed(2) });
   check('aucun niveau impossible (tous réussis au moins 15 % du temps)', Math.min(...taux) >= 0.15, Math.min(...taux));
   finale1.sort((a, b) => a - b);
-  const med1 = finale1[Math.floor(finale1.length / 2)], cible1 = L[0].n;
-  check('niveau 1 : un objectif qui compte (score médian ' + med1 + ' pour ' + cible1 + ', ≤ 2,2 fois)', med1 / cible1 <= 2.2, med1 / cible1);
+  const med1 = finale1[Math.floor(finale1.length / 2)];
+  check('niveau 1 : une cible qui se mérite (atteinte en médiane au ' + med1 + 'e coup sur ' + L[0].m + ', au moins 45 %)', med1 >= 0.45 * L[0].m, finale1.length);
   check('gagnants() : [0] si le niveau est réussi, null sinon', gOk);
 
   // niveaux générés : jamais de boucle, difficulté tenue
@@ -459,6 +459,290 @@ if (QUOI === 'tout' || QUOI === 'bonbons') {
   const tm = mesureNiveaux(auDela, 30);
   console.log('       au-delà (modèle) ' + auDela.map((n, k) => n + ':' + Math.round(tm[k] * 100) + '%').join(' '));
   check('au-delà de 1060 (modèle ajusté) : aucun niveau impossible ni gratuit (8 à 97 %)', tm.every(x => x >= 0.08 && x <= 0.97), tm);
+
+  // ---------------------------------------------------------------
+  console.log('--- Bonbons : sucre final (objectif rempli avant la fin des coups) ---');
+  // un niveau joué au « meilleur coup », avec le film du dernier coup
+  function joueFilm(n, graine) {
+    bb._setRandom(bb._mulberry(graine));
+    const st = bb.create(['Bot']);
+    bb.apply(st, 0, { t: 'start', lvl: n });
+    bb.apply(st, 0, { t: 'go' });
+    const p = st.players[0];
+    let avant = null;
+    while (st.phase === 'play') {
+      const mv = bb._meilleurCoup(st, p);
+      if (!mv) break;
+      avant = { moves: p.moves, score: p.score };
+      bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1] });
+    }
+    return { st, p, res: st.res, avant, steps: (p.fx && p.fx.steps) || [] };
+  }
+  function partieAvecBonus(n) {
+    for (let g = 1; g < 60; g++) { const r = joueFilm(n, 1000 * n + g); if (r.res && r.res.won && r.res.bonusCoups > 0) return r; }
+    return null;
+  }
+  function etoilesAttendues(st, score) { return score >= st.stars[2] ? 3 : score >= st.stars[1] ? 2 : 1; }
+  [[1, 'niveau à points'], [3, 'niveau de gelée'], [4, 'niveau de récolte'], [11, 'niveau de meringues'], [21, 'niveau de noisettes']].forEach(([n, nom]) => {
+    const r = partieAvecBonus(n);
+    check(nom + ' (' + n + ') : objectif rempli avec des coups en réserve, le niveau s’arrête aussitôt', !!r && r.st.phase === 'result' &&
+      r.res.bonusCoups === r.avant.moves - 1, r && { coups: r.avant.moves, bonusCoups: r.res.bonusCoups });
+    if (!r) return;
+    const iFinal = r.steps.findIndex(s => s.k === 'final');
+    const fin = r.steps[iFinal] || {};
+    check(nom + ' : tous les coups restants partent en sucre final (compteur à 0)', r.p.moves === 0 && fin.n === r.res.bonusCoups);
+    const ids = (fin.cells || []).map(c => c[1]);
+    const vague = r.steps.slice(iFinal + 1).find(s => s.k === 'clear');
+    const rayes = vague ? vague.transform.filter(t => ids.includes(t[1]) && (t[2] === 1 || t[2] === 2)).length : 0;
+    check(nom + ' : chaque coup restant change un bonbon en bonbon rayé, qui éclate', ids.length === r.res.bonusCoups &&
+      new Set(ids).size === ids.length && rayes === ids.length && vague.pops.filter(pp => ids.includes(pp[1])).length === ids.length,
+    { coups: r.res.bonusCoups, cases: ids.length, rayes });
+    const ptsFilm = r.steps.slice(iFinal).reduce((a, s) => a + ((s.k === 'clear' || s.k === 'exit' || s.k === 'final') ? (s.pts || 0) : 0), 0);
+    check(nom + ' : chaque coup en réserve rapporte sa part fixe (1 000 pts), en plus de l’explosion', fin.pts === 1000 * r.res.bonusCoups &&
+      r.res.bonus > fin.pts, { fixe: fin.pts, bonus: r.res.bonus, coups: r.res.bonusCoups });
+    check(nom + ' : le bonus est compté (' + r.res.bonus + ' pts) et le film le montre en entier', r.res.bonus > 0 && ptsFilm === r.res.bonus &&
+      r.res.score === r.p.score, { bonus: r.res.bonus, ptsFilm });
+    check(nom + ' : les étoiles comptent le bonus', r.res.stars === etoilesAttendues(r.st, r.p.score), { stars: r.res.stars, score: r.p.score, seuils: r.st.stars });
+    check(nom + ' : le film montre le sucre final APRÈS le dernier échange', iFinal > r.steps.findIndex(s => s.k === 'swap'));
+  });
+  // niveau raté : pas de sucre final
+  let rate = null;
+  for (let g = 1; g < 200 && !rate; g++) { const r = joueFilm(59, 7000 + g); if (r.res && !r.res.won) rate = r; }
+  check('niveau raté : aucun sucre final', !!rate && rate.res.bonusCoups === 0 && rate.res.bonus === 0 && !rate.steps.some(s => s.k === 'final'));
+  // la cible tombe au tout dernier coup : réussi, sans bonus
+  {
+    bb._setRandom(bb._mulberry(9001));
+    const st = bb.create(['A']);
+    bb.apply(st, 0, { t: 'start', lvl: 1 });
+    bb.apply(st, 0, { t: 'go' });
+    const p = st.players[0];
+    p.moves = 1;
+    p.score = st.goal.n - 30;
+    const mv = bb._meilleurCoup(st, p);
+    bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1] });
+    check('cible atteinte au tout dernier coup : réussi, sans sucre final', st.phase === 'result' && st.res.won && st.res.stars >= 1 &&
+      st.res.bonusCoups === 0 && st.res.bonus === 0 && !p.fx.steps.some(x => x.k === 'final'), st.res);
+  }
+  // plus on finit tôt, plus le bonus est gros : à plateau identique, un coup de plus en réserve rapporte plus
+  {
+    let croissant = 0, essais = 0;
+    const somme = [0, 0, 0];
+    for (let g = 0; g < 30; g++) {
+      const bonus = [2, 6, 10].map(reserve => {
+        bb._setRandom(bb._mulberry(5100 + g));
+        const st = bb.create(['A']);
+        bb.apply(st, 0, { t: 'start', lvl: 1 });
+        bb.apply(st, 0, { t: 'go' });
+        const p = st.players[0];
+        p.moves = reserve + 1;
+        p.score = st.goal.n - 30;
+        const mv = bb._meilleurCoup(st, p);
+        bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false });
+        return st.res && st.res.won ? st.res.bonus : null;
+      });
+      if (bonus.some(x => x === null)) continue;
+      essais++;
+      bonus.forEach((b, i) => { somme[i] += b; });
+      if (bonus[0] < bonus[1] && bonus[1] < bonus[2]) croissant++;
+    }
+    const moy = somme.map(x => Math.round(x / Math.max(1, essais)));
+    // (une longue chaîne de cascades reste possible, mais au multiplicateur ×1 elle ne renverse presque jamais l'ordre)
+    check('sucre final : 2, 6 puis 10 coups en réserve → bonus moyen ' + moy.join(' < ') + ', croissant sur ' + croissant + '/' + essais + ' plateaux',
+      essais >= 20 && croissant >= 0.9 * essais && moy[0] < moy[1] && moy[1] < moy[2]);
+  }
+  // une partie sauvegardée avant le recalage reprend avec les seuils d'étoiles du jour
+  {
+    bb._setRandom(bb._mulberry(77));
+    const st = bb.create(['A']);
+    bb.apply(st, 0, { t: 'start', lvl: 1 });
+    bb.apply(st, 0, { t: 'go' });
+    st.stars = [7600, 14200, 19000];
+    delete st.vEt;
+    const p = st.players[0];
+    const mv = bb._meilleurCoup(st, p);
+    bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false });
+    const d1 = bb._levelDef(1);
+    check('ancienne sauvegarde : seuils d’étoiles relus au premier coup', JSON.stringify(st.stars) === JSON.stringify([d1.n, d1.s[1], d1.s[2]]), st.stars);
+    // partie lancée sur un plan retiré depuis (1608 : 5 couleurs et 27 coups à l'époque) :
+    // les seuils sont recalculés pour la partie jouée, pas pris au plan qui l'a remplacé
+    const st2 = bb.create(['A']);
+    bb.apply(st2, 0, { t: 'start', lvl: 1608 });
+    st2.types = 5; st2.coups = 27; st2.players[0].moves = 27;
+    st2.stars = [0, 1, 2];
+    delete st2.vEt;
+    bb.apply(st2, 0, { t: 'go' });
+    const base = bb._MODELE.score['5-0'][0] * 27, mu = bb._MULT_ETOILES['blocks-5'];
+    const attendu = [0, Math.round(base * mu[0] / 100) * 100, Math.round(base * mu[1] / 100) * 100];
+    const d1608 = bb._levelDef(1608);
+    check('ancienne sauvegarde d’un plan retiré (1608) : seuils recalculés pour la partie jouée (' + attendu.slice(1).join(' / ') + ')',
+      JSON.stringify(st2.stars) === JSON.stringify(attendu) && (d1608.c !== 5 || d1608.m !== 27) && d1608.s[1] !== attendu[1], { stars: st2.stars, attendu, d: [d1608.c, d1608.m, d1608.s] });
+  }
+  // niveaux générés : aucun plan qui ne tiendrait pas (anciens murs 783, 1608, 1638, 1842…)
+  {
+    let rejetes = 0;
+    for (let n = 61; n <= 3000; n++) { const d = bb._levelDef(n); if (!bb._planJouable(d.plan, d.c, d.g)) rejetes++; }
+    check('niveaux générés 61 à 3000 : chaque plan tient (les cases réalimentées portent toujours un échange)', rejetes === 0, rejetes);
+    // noisettes : la noisette peut rester coincée en haut d'une colonne (ancien 4802)
+    const d4802 = bb._levelDef(4802), brut4802 = bb._genLevel(4802, true);
+    check('noisette coincée en haut d’une colonne (ancien 4802) : plan retiré, le nouveau tient',
+      !bb._planJouable(brut4802.plan, brut4802.c, 'ingr') && bb._planJouable(d4802.plan, d4802.c, 'ingr') && d4802.plan.join('/') !== brut4802.plan.join('/'));
+    // de 61 à 1060, la valeur calibrée vaut pour le plan sur lequel elle a été mesurée :
+    // aucun plan de la table n'est remplacé en silence (les plans retirés y sont inscrits)
+    let remplaces = [];
+    for (let n = 61; n <= 1060; n++) if (bb._levelDef(n).plan.join('/') !== bb._genLevel(n, true).plan.join('/')) remplaces.push(n);
+    check('niveaux 61 à 1060 : chaque plan joué est celui de la table de calibrage', remplaces.length === 0, remplaces);
+    const recales = [93, 272, 783, 980];
+    const tr = mesureNiveaux(recales, 60);
+    console.log('       plans retirés puis recalés ' + recales.map((n, k) => n + ':' + Math.round(tr[k] * 100) + '%').join(' '));
+    check('plans retirés de la table (93, 272, 783, 980) : recalés, réussis de 10 à 90 % du temps', tr.every(x => x >= 0.1 && x <= 0.9), tr);
+    const murs = [272, 783, 1355, 1608, 1638, 1686, 1842, 2129, 2186, 2248, 2414, 2420, 2480, 2843, 2907, 4802];
+    let fige = 0, bloques = 0, gagnes = 0, parties = 0;
+    murs.forEach(n => {
+      for (let g = 0; g < 4; g++) {
+        bb._setRandom(bb._mulberry(60 + 7 * g + n));
+        const st2 = bb.create(['A']);
+        bb.apply(st2, 0, { t: 'start', lvl: n });
+        if (st2.phase === 'play') bb.apply(st2, 0, { t: 'go' });
+        const p2 = st2.players[0];
+        let tours = 0;
+        while (st2.phase === 'play' && tours++ < 90) { const mv = bb._meilleurCoup(st2, p2); if (!mv) break; bb.apply(st2, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false }); }
+        parties++;
+        if (st2.phase === 'play') fige++;
+        if (st2.res && st2.res.bloque) bloques++;
+        if (st2.res && st2.res.won) gagnes++;
+      }
+    });
+    check('anciens murs (' + murs.length + ' niveaux qui se bloquaient) : jamais figés ni bloqués, ' + gagnes + '/' + parties + ' réussis', fige === 0 && bloques === 0 && gagnes >= parties * 0.15, { fige, bloques, gagnes });
+  }
+  // filet : un plateau qui ne peut plus bouger ne reste jamais figé
+  {
+    // une partie figée par une ancienne version (plateau sans échange) : « Jouer ! » la mélange
+    bb._setRandom(bb._mulberry(5));
+    const st = bb.create(['A']);
+    bb.apply(st, 0, { t: 'start', lvl: 1 });
+    const p = st.players[0];
+    let motif = null;
+    for (let a = 1; a < 5 && !motif; a++) for (let b = 1; b < 5 && !motif; b++) {
+      p.board.forEach((pc, i) => { pc.t = (Math.floor(i / 8) * a + (i % 8) * b) % 5; pc.s = 0; });
+      if (!bb._findRuns(p.board).length && !bb._hasMoveE(bb._ctxOf(st, p, null))) motif = [a, b];
+    }
+    bb.apply(st, 0, { t: 'go' });
+    check('ancienne partie figée : « Jouer ! » mélange le plateau, qui redevient jouable', !!motif && st.phase === 'play' && bb._hasMoveE(bb._ctxOf(st, p, null)), motif);
+    // un plateau sans échange possible par construction : le niveau se termine, sans compter de défaite
+    const st3 = bb.create(['A']);
+    bb.apply(st3, 0, { t: 'start', lvl: 1 });
+    st3.holes = st3.holes.map((x, i) => (i === 0 || i === 9 || i === 18 || i === 27) ? 0 : 1);
+    st3.players[0].board = st3.players[0].board.map((pc, i) => st3.holes[i] ? null : pc);
+    bb.apply(st3, 0, { t: 'go' });
+    check('plateau sans aucun échange possible : niveau terminé (« bloqué »), pas compté comme une défaite',
+      st3.phase === 'result' && !st3.res.won && st3.res.bloque === true && bb.bilan(st3) === null, { phase: st3.phase, res: st3.res });
+  }
+  const LS = L.map((d, i) => ({ d, n: i + 1 })).filter(x => x.d.g === 'score');
+  check('niveaux à points : étoiles croissantes (cible < ★★ < ★★★)', LS.every(x => x.d.s[0] === x.d.n && x.d.n < x.d.s[1] && x.d.s[1] < x.d.s[2]));
+  // niveaux générés : seuils aux multiplicateurs de leur groupe (type d'objectif, nombre de couleurs)
+  let gen = 0, genOk = 0;
+  for (let n = 61; n <= 1500; n++) {
+    const d = bb._levelDef(n), mu = bb._MULT_ETOILES[d.g + '-' + d.c];
+    const base = d.g === 'score' ? d.n : bb._MODELE.score[d.c + '-0'][0] * d.m + (d.g === 'ingr' ? 1000 * d.n : 0);
+    gen++;
+    if (mu && d.s[0] === (d.g === 'score' ? d.n : 0) && d.s[1] === Math.round(base * mu[0] / 100) * 100 && d.s[2] === Math.round(base * mu[1] / 100) * 100 &&
+      d.s[1] < d.s[2] && (d.g !== 'score' || d.n < d.s[1])) genOk++;
+  }
+  check('niveaux générés : ★★ et ★★★ aux multiplicateurs de leur groupe (type, couleurs), croissants (' + gen + ' niveaux)', genOk === gen, { gen, genOk });
+  // chaque groupe garde à peu près sa part de ★★/★★★ d'avant le sucre final (mesurée sur l'ancienne version)
+  {
+    const AVANT = { 'score-5': [55, 17], 'score-6': [42, 8], 'jelly-5': [90, 61], 'jelly-6': [67, 32], 'collect-5': [72, 42], 'collect-6': [59, 28],
+      'blocks-5': [56, 27], 'blocks-6': [44, 18], 'ingr-5': [46, 22], 'ingr-6': [37, 12] };
+    const parGroupe = {};
+    for (let n = 61; n <= 3000; n++) { const d = bb._levelDef(n), k = d.g + '-' + d.c; (parGroupe[k] = parGroupe[k] || []).push(n); }
+    const ecarts = [];
+    let pire = 0;
+    Object.keys(AVANT).forEach(k => {
+      const liste = parGroupe[k] || [];
+      let w = 0, s2 = 0, s3 = 0;
+      for (let q = 0; q < 16 && liste.length; q++) {
+        const n = liste[Math.floor(q * liste.length / 16)];
+        for (let g = 0; g < 10; g++) {
+          bb._setRandom(bb._mulberry(33000 + 101 * g + n));
+          const r = joue(n);
+          if (!r.won) continue;
+          w++; if (r.res.stars >= 2) s2++; if (r.res.stars >= 3) s3++;
+        }
+      }
+      const e2 = Math.round(100 * s2 / w) - AVANT[k][0], e3 = Math.round(100 * s3 / w) - AVANT[k][1];
+      ecarts.push(k + ' ' + (e2 >= 0 ? '+' : '') + e2 + '/' + (e3 >= 0 ? '+' : '') + e3);
+      pire = Math.max(pire, Math.abs(e2), Math.abs(e3));
+    });
+    console.log('       écart des parts ★★/★★★ par groupe (points) : ' + ecarts.join(' · '));
+    check('niveaux générés : chaque groupe (type, couleurs) garde sa part de ★★ et ★★★ à 15 points près', pire <= 15, pire);
+  }
+  // les étoiles restent aussi dures à gagner qu'avant (calibrage mesuré : ★★ ≈ 50 %, ★★★ ≈ 15 % des réussites)
+  bb._setRandom(bb._mulberry(4242));
+  let gW = 0, g2 = 0, g3 = 0;
+  LS.forEach(x => {
+    for (let k = 0; k < 40; k++) {
+      const r = joue(x.n);
+      if (!r.won) continue;
+      gW++;
+      if (r.res.stars >= 2) g2++;
+      if (r.res.stars >= 3) g3++;
+    }
+  });
+  check('niveaux à points : la part des ★★ et ★★★ ne bouge pas (★★ ' + Math.round(100 * g2 / gW) + ' %, ★★★ ' + Math.round(100 * g3 / gW) + ' %)',
+    g2 / gW >= 0.36 && g2 / gW <= 0.64 && g3 / gW >= 0.06 && g3 / gW <= 0.27, { gW, g2, g3 });
+  // bien jouer paie : un joueur plus fort (il joue chaque échange en entier, cascades comprises, sur
+  // 2 tirages de pluie à lui) atteint la cible plus tôt et gagne nettement plus d'étoiles que le bot
+  {
+    const priv = bb._mulberry(424242);
+    let jeu = null;
+    const fort = (st, p) => {
+      const E = bb._ctxOf(st, p, null);
+      let best = null, bv = -1;
+      for (const mv of bb._allMoves(E)) {
+        let tot = 0;
+        for (let k = 0; k < 2; k++) {
+          const c = GG.clone(st);
+          bb._setRandom(priv);
+          if (!bb.apply(c, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false }).ok) { tot = -1e9; break; }
+          tot += c.players[0].score - p.score;
+        }
+        bb._setRandom(jeu);
+        if (tot > bv) { bv = tot; best = mv; }
+      }
+      return best;
+    };
+    const T = { bot: [0, 0, 0], fort: [0, 0, 0] };
+    LS.forEach(x => {
+      for (let k = 0; k < 30; k++) {
+        for (const qui of ['bot', 'fort']) {
+          jeu = bb._mulberry(61000 + 37 * k + x.n);
+          bb._setRandom(jeu);
+          const st = bb.create(['A']);
+          bb.apply(st, 0, { t: 'start', lvl: x.n });
+          bb.apply(st, 0, { t: 'go' });
+          const p = st.players[0];
+          while (st.phase === 'play') { const mv = qui === 'fort' ? fort(st, p) : bb._meilleurCoup(st, p); if (!mv) break; bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false }); }
+          if (!st.res || !st.res.won) continue;
+          T[qui][0]++;
+          if (st.res.stars >= 2) T[qui][1]++;
+          if (st.res.stars >= 3) T[qui][2]++;
+        }
+      }
+    });
+    const pc = (t, i) => Math.round(100 * t[i] / t[0]);
+    check('bien jouer paie : joueur fort ≥★★ ' + pc(T.fort, 1) + ' % / ★★★ ' + pc(T.fort, 2) + ' %, bot ' + pc(T.bot, 1) + ' % / ' + pc(T.bot, 2) +
+      ' % (au moins 10 points d’avance sur chacun)', pc(T.fort, 1) >= pc(T.bot, 1) + 10 && pc(T.fort, 2) >= pc(T.bot, 2) + 10, T);
+  }
+  // la course à plusieurs n'est pas touchée : la cible atteinte, on joue tous ses coups
+  {
+    bb._setRandom(bb._mulberry(99));
+    const st = bb.create(['A', 'B']);
+    bb.apply(st, 0, { t: 'level', l: 'facile' });
+    const p = st.players[0];
+    while (p.moves > 0 && p.score < st.cible) { const mv = bb._meilleurCoup(st, p); if (!mv) break; bb.apply(st, 0, { t: 'swap', a: mv[0], b: mv[1], anim: false }); }
+    check('course à plusieurs : la cible atteinte ne coupe pas la partie (le meilleur score gagne)', p.score >= st.cible && p.moves > 0 &&
+      st.phase === 'play' && !st.finished && !st.players[0].fx.bonusMoves, { score: p.score, moves: p.moves });
+  }
   bb._setRandom(null);
 }
 

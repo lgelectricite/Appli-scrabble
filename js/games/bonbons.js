@@ -235,7 +235,7 @@
   /* ================================================================
    * Une vague : éclatements, pouvoirs des spéciaux, gelée, meringues
    * ================================================================ */
-  var PTS = { bonbon: 20, gelee: 100, meringue: 60, noisette: 1000, raye: 60, enveloppe: 100, magique: 200 };
+  var PTS = { bonbon: 20, gelee: 100, meringue: 60, noisette: 1000, raye: 60, enveloppe: 100, magique: 200, reserve: 1000 };
 
   /* couleur la plus présente (le sucre magique pris dans une explosion la croque) */
   function couleurMajoritaire(E, sauf) {
@@ -293,7 +293,7 @@
   }
 
   function nouvelleEtape(E) {
-    return { k: 'clear', wave: E.wave, pops: [], born: [], jelly: [], blocks: [], rows: [], cols: [], bombs: [], eats: [], arc: 0, pts: 0, transform: [] };
+    return { k: 'clear', wave: E.plafond ? Math.min(E.wave, E.plafond) : E.wave, pops: [], born: [], jelly: [], blocks: [], rows: [], cols: [], bombs: [], eats: [], arc: 0, pts: 0, transform: [] };
   }
 
   /* Fait éclater ce qui est marqué. matchCells : cases croquées par alignement
@@ -318,7 +318,8 @@
         nb++;
       }
     }
-    pts += nb * PTS.bonbon * E.wave;
+    // (pendant le sucre final, le multiplicateur de cascade est plafonné : voir sucreFinal)
+    pts += nb * PTS.bonbon * (E.plafond ? Math.min(E.wave, E.plafond) : E.wave);
     // 2) la gelée sous les cases croquées ou soufflées
     for (i = 0; i < NN; i++) {
       if ((marks[i] || zone[i]) && E.jelly[i] > 0 && !E.block[i] && !E.holes[i]) {
@@ -766,71 +767,71 @@
      niveaux de respiration (après chaque boss et à mi-monde). */
   LEVELS_DATA.push(
     /* ===== Prairie Guimauve ===== */
-    { g: 'score', c: 5, m: 20, n: 7600, s: [7600, 14200, 19000], plan: null }, // 1 · 96 %
-    { g: 'score', c: 5, m: 18, n: 5400, s: [5400, 10100, 13700], plan: ['xx....xx', 'x......x', '........', '........', '........', '........', 'x......x', 'xx....xx'] }, // 2 · 95 %
-    { g: 'jelly', c: 5, m: 15, s: [0, 14300, 22500], plan: ['........', '.jjjjjj.', '.jjjjjj.', '.jjjjjj.', '.jjjjjj.', '........', '........', '........'] }, // 3 · 97 %
-    { g: 'collect', c: 5, m: 16, want: { 0: 30 }, s: [0, 14500, 29200], plan: ['x......x', '........', '........', '........', '........', '........', '........', 'x......x'] }, // 4 · 93 %
-    { g: 'jelly', c: 5, m: 24, s: [0, 16300, 23400], plan: ['........', '........', '........', 'jjjjjjjj', 'jjjjjjjj', 'xjjjjjjx', 'xxjjjjxx', 'xxxjjxxx'] }, // 5 · 91 %
-    { g: 'score', c: 5, m: 16, n: 3200, s: [3200, 5900, 8200], plan: ['x..xx..x', '........', '........', '........', 'x......x', 'xx....xx', 'xxx..xxx', 'xxxxxxxx'] }, // 6 · 97 %
-    { g: 'collect', c: 5, m: 18, want: { 1: 20, 3: 20 }, s: [0, 9500, 15800], plan: ['........', '........', '..x..x..', '........', '........', '..x..x..', '........', '........'] }, // 7 · 96 %
-    { g: 'jelly', c: 5, m: 24, s: [0, 17000, 25500], plan: ['........', '.jjjjjj.', '.jJJJJj.', '.jJxxJj.', '.jJxxJj.', '.jJJJJj.', '.jjjjjj.', '........'] }, // 8 · 92 %
-    { g: 'jelly', c: 5, m: 27, s: [0, 23200, 33900], plan: ['xjjjjjjx', 'jjjjjjjj', 'jjjjjjjj', 'jjj..jjj', 'jjj..jjj', 'jjjjjjjj', 'jjjjjjjj', 'xjjjjjjx'] }, // 9 · 89 %
-    { g: 'jelly', c: 5, m: 28, s: [0, 32300, 41300], plan: ['jjjjjjjj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jjjjjjjj'] }, // 10 · 87 %
+    { g: 'score', c: 5, m: 20, n: 7600, s: [7600, 19300, 23500], plan: null }, // 1 · 96 %
+    { g: 'score', c: 5, m: 18, n: 5400, s: [5400, 14600, 18600], plan: ['xx....xx', 'x......x', '........', '........', '........', '........', 'x......x', 'xx....xx'] }, // 2 · 95 %
+    { g: 'jelly', c: 5, m: 15, s: [0, 15400, 18700], plan: ['........', '.jjjjjj.', '.jjjjjj.', '.jjjjjj.', '.jjjjjj.', '........', '........', '........'] }, // 3 · 97 %
+    { g: 'collect', c: 5, m: 16, want: { 0: 30 }, s: [0, 15000, 19900], plan: ['x......x', '........', '........', '........', '........', '........', '........', 'x......x'] }, // 4 · 93 %
+    { g: 'jelly', c: 5, m: 24, s: [0, 22700, 27100], plan: ['........', '........', '........', 'jjjjjjjj', 'jjjjjjjj', 'xjjjjjjx', 'xxjjjjxx', 'xxxjjxxx'] }, // 5 · 91 %
+    { g: 'score', c: 5, m: 16, n: 3200, s: [3200, 11300, 14400], plan: ['x..xx..x', '........', '........', '........', 'x......x', 'xx....xx', 'xxx..xxx', 'xxxxxxxx'] }, // 6 · 97 %
+    { g: 'collect', c: 5, m: 18, want: { 1: 20, 3: 20 }, s: [0, 13200, 16700], plan: ['........', '........', '..x..x..', '........', '........', '..x..x..', '........', '........'] }, // 7 · 96 %
+    { g: 'jelly', c: 5, m: 24, s: [0, 21600, 26800], plan: ['........', '.jjjjjj.', '.jJJJJj.', '.jJxxJj.', '.jJxxJj.', '.jJJJJj.', '.jjjjjj.', '........'] }, // 8 · 92 %
+    { g: 'jelly', c: 5, m: 27, s: [0, 27700, 33600], plan: ['xjjjjjjx', 'jjjjjjjj', 'jjjjjjjj', 'jjj..jjj', 'jjj..jjj', 'jjjjjjjj', 'jjjjjjjj', 'xjjjjjjx'] }, // 9 · 89 %
+    { g: 'jelly', c: 5, m: 28, s: [0, 34500, 39100], plan: ['jjjjjjjj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jJJJJJJj', 'jjjjjjjj'] }, // 10 · 87 %
     /* ===== Forêt Chocolat ===== */
-    { g: 'blocks', c: 5, m: 12, s: [0, 11000, 22000], plan: ['........', '........', '........', 'mm.mm.mm', '........', '........', '........', '........'] }, // 11 · 96 %
-    { g: 'blocks', c: 5, m: 13, s: [0, 11800, 25100], plan: ['........', '........', '.MM..MM.', '.MM..MM.', '........', '........', '........', '........'] }, // 12 · 87 %
-    { g: 'jelly', c: 5, m: 12, s: [0, 13500, 23400], plan: ['........', '.m....m.', '..jjjj..', '.jjjjjj.', 'mjjjjjjm', '.jjjjjj.', '..jjjj..', '.m....m.'] }, // 13 · 84 %
-    { g: 'collect', c: 5, m: 18, want: { 2: 45 }, s: [0, 16200, 25200], plan: ['x......x', '........', 'mm....mm', '........', '........', 'mm....mm', '........', 'x......x'] }, // 14 · 80 %
-    { g: 'score', c: 5, m: 18, n: 8200, s: [8200, 13200, 17900], plan: ['........', '........', '..mmmm..', '..m..m..', '..m..m..', '..mmmm..', '........', '........'] }, // 15 · 91 %
-    { g: 'blocks', c: 5, m: 13, s: [0, 12600, 23000], plan: ['........', 'm.m.m.m.', '........', '.m.m.m.m', '........', 'm.m.m.m.', '........', '........'] }, // 16 · 95 %
-    { g: 'jelly', c: 5, m: 20, s: [0, 23500, 39600], plan: ['........', '.JJJJJJ.', '.JkJJkJ.', '.JJJJJJ.', '.JJJJJJ.', '.JkJJkJ.', '.JJJJJJ.', '........'] }, // 17 · 84 %
-    { g: 'blocks', c: 5, m: 24, s: [0, 15900, 26700], plan: ['........', '.MMMMMM.', '.M....M.', '.M....M.', '.M....M.', '.M....M.', '.MMMMMM.', '........'] }, // 18 · 83 %
-    { g: 'collect', c: 6, m: 20, want: { 4: 20, 5: 20 }, s: [0, 7600, 11100], plan: ['xx....xx', 'x......x', '........', '...mm...', '...mm...', '........', 'x......x', 'xx....xx'] }, // 19 · 78 %
-    { g: 'blocks', c: 5, m: 24, s: [0, 19300, 29600], plan: ['........', '.M.MM.M.', '........', 'M.M..M.M', '........', '.M.MM.M.', '........', 'M.M..M.M'] }, // 20 · 83 %
+    { g: 'blocks', c: 5, m: 12, s: [0, 11900, 14900], plan: ['........', '........', '........', 'mm.mm.mm', '........', '........', '........', '........'] }, // 11 · 96 %
+    { g: 'blocks', c: 5, m: 13, s: [0, 11600, 15400], plan: ['........', '........', '.MM..MM.', '.MM..MM.', '........', '........', '........', '........'] }, // 12 · 87 %
+    { g: 'jelly', c: 5, m: 12, s: [0, 13800, 17500], plan: ['........', '.m....m.', '..jjjj..', '.jjjjjj.', 'mjjjjjjm', '.jjjjjj.', '..jjjj..', '.m....m.'] }, // 13 · 84 %
+    { g: 'collect', c: 5, m: 18, want: { 2: 45 }, s: [0, 15900, 19900], plan: ['x......x', '........', 'mm....mm', '........', '........', 'mm....mm', '........', 'x......x'] }, // 14 · 80 %
+    { g: 'score', c: 5, m: 18, n: 8200, s: [8200, 17000, 21100], plan: ['........', '........', '..mmmm..', '..m..m..', '..m..m..', '..mmmm..', '........', '........'] }, // 15 · 91 %
+    { g: 'blocks', c: 5, m: 13, s: [0, 13200, 16200], plan: ['........', 'm.m.m.m.', '........', '.m.m.m.m', '........', 'm.m.m.m.', '........', '........'] }, // 16 · 95 %
+    { g: 'jelly', c: 5, m: 20, s: [0, 23900, 31500], plan: ['........', '.JJJJJJ.', '.JkJJkJ.', '.JJJJJJ.', '.JJJJJJ.', '.JkJJkJ.', '.JJJJJJ.', '........'] }, // 17 · 84 %
+    { g: 'blocks', c: 5, m: 24, s: [0, 16900, 21700], plan: ['........', '.MMMMMM.', '.M....M.', '.M....M.', '.M....M.', '.M....M.', '.MMMMMM.', '........'] }, // 18 · 83 %
+    { g: 'collect', c: 6, m: 20, want: { 4: 20, 5: 20 }, s: [0, 11000, 15900], plan: ['xx....xx', 'x......x', '........', '...mm...', '...mm...', '........', 'x......x', 'xx....xx'] }, // 19 · 78 %
+    { g: 'blocks', c: 5, m: 24, s: [0, 21700, 26900], plan: ['........', '.M.MM.M.', '........', 'M.M..M.M', '........', '.M.MM.M.', '........', 'M.M..M.M'] }, // 20 · 83 %
     /* ===== Lagon Réglisse ===== */
-    { g: 'ingr', c: 5, m: 24, n: 1, max: 1, s: [0, 15900, 25700], plan: null }, // 21 · 98 %
-    { g: 'ingr', c: 5, m: 22, n: 2, max: 1, s: [0, 16300, 22900], plan: ['........', '........', '........', '........', '........', '........', 'x......x', 'xx....xx'] }, // 22 · 78 %
-    { g: 'jelly', c: 5, m: 26, s: [0, 18600, 25500], plan: ['jjjxxjjj', 'jjjjjjjj', 'jjj..jjj', 'jj....jj', 'jj....jj', 'jjj..jjj', 'jjjjjjjj', 'jjjxxjjj'] }, // 23 · 80 %
-    { g: 'ingr', c: 5, m: 23, n: 2, max: 1, s: [0, 19800, 32300], plan: ['........', '........', '..m..m..', '........', '.m....m.', '........', '........', '........'] }, // 24 · 72 %
-    { g: 'collect', c: 5, m: 20, want: { 0: 25, 4: 25 }, s: [0, 8800, 14100], plan: ['........', '.x....x.', '........', '...xx...', '...xx...', '........', '.x....x.', '........'] }, // 25 · 81 %
-    { g: 'score', c: 5, m: 20, n: 3200, s: [3200, 4700, 6600], plan: ['x......x', '........', '...xx...', '..x..x..', '..x..x..', '...xx...', '........', 'x......x'] }, // 26 · 87 %
-    { g: 'ingr', c: 5, m: 22, n: 3, max: 2, s: [0, 15900, 23800], plan: ['xx....xx', 'x......x', '........', '........', '........', '........', '........', '........'] }, // 27 · 77 %
-    { g: 'blocks', c: 5, m: 21, s: [0, 19400, 32200], plan: ['........', '........', 'MM....MM', 'M.mmmm.M', 'M.mmmm.M', 'MM....MM', '........', '........'] }, // 28 · 75 %
-    { g: 'jelly', c: 5, m: 18, s: [0, 20800, 29200], plan: ['........', 'jjjjjjjj', 'jkjjjjkj', 'jjJJJJjj', 'jjJJJJjj', 'jkjjjjkj', 'jjjjjjjj', '........'] }, // 29 · 71 %
-    { g: 'ingr', c: 5, m: 20, n: 3, max: 2, s: [0, 17600, 28600], plan: ['........', '........', '.MM..MM.', '........', '...mm...', '........', '........', 'x......x'] }, // 30 · 70 %
+    { g: 'ingr', c: 5, m: 24, n: 1, max: 1, s: [0, 24000, 26700], plan: null }, // 21 · 98 %
+    { g: 'ingr', c: 5, m: 22, n: 2, max: 1, s: [0, 20200, 23800], plan: ['........', '........', '........', '........', '........', '........', 'x......x', 'xx....xx'] }, // 22 · 78 %
+    { g: 'jelly', c: 5, m: 26, s: [0, 22800, 28200], plan: ['jjjxxjjj', 'jjjjjjjj', 'jjj..jjj', 'jj....jj', 'jj....jj', 'jjj..jjj', 'jjjjjjjj', 'jjjxxjjj'] }, // 23 · 80 %
+    { g: 'ingr', c: 5, m: 23, n: 2, max: 1, s: [0, 22700, 27900], plan: ['........', '........', '..m..m..', '........', '.m....m.', '........', '........', '........'] }, // 24 · 72 %
+    { g: 'collect', c: 5, m: 20, want: { 0: 25, 4: 25 }, s: [0, 11400, 16400], plan: ['........', '.x....x.', '........', '...xx...', '...xx...', '........', '.x....x.', '........'] }, // 25 · 81 %
+    { g: 'score', c: 5, m: 20, n: 3200, s: [3200, 10000, 14500], plan: ['x......x', '........', '...xx...', '..x..x..', '..x..x..', '...xx...', '........', 'x......x'] }, // 26 · 87 %
+    { g: 'ingr', c: 5, m: 22, n: 3, max: 2, s: [0, 20200, 25100], plan: ['xx....xx', 'x......x', '........', '........', '........', '........', '........', '........'] }, // 27 · 77 %
+    { g: 'blocks', c: 5, m: 21, s: [0, 18900, 23200], plan: ['........', '........', 'MM....MM', 'M.mmmm.M', 'M.mmmm.M', 'MM....MM', '........', '........'] }, // 28 · 75 %
+    { g: 'jelly', c: 5, m: 18, s: [0, 21100, 25200], plan: ['........', 'jjjjjjjj', 'jkjjjjkj', 'jjJJJJjj', 'jjJJJJjj', 'jkjjjjkj', 'jjjjjjjj', '........'] }, // 29 · 71 %
+    { g: 'ingr', c: 5, m: 20, n: 3, max: 2, s: [0, 19200, 24300], plan: ['........', '........', '.MM..MM.', '........', '...mm...', '........', '........', 'x......x'] }, // 30 · 70 %
     /* ===== Montagne Meringue ===== */
-    { g: 'jelly', c: 6, m: 28, s: [0, 13500, 17700], plan: ['........', '........', 'jjjjjjjj', 'jjjjjjjj', 'jjjjjjjj', 'jjjjjjjj', '........', '........'] }, // 31 · 83 %
-    { g: 'blocks', c: 6, m: 17, s: [0, 6500, 9000], plan: ['xx....xx', 'x......x', '..m..m..', '.mMmmMm.', '.mMmmMm.', '..m..m..', 'x......x', 'xx....xx'] }, // 32 · 72 %
-    { g: 'collect', c: 6, m: 20, want: { 1: 30 }, s: [0, 9900, 15700], plan: ['........', '..mmmm..', '........', 'm......m', 'm......m', '........', '..mmmm..', '........'] }, // 33 · 63 %
-    { g: 'ingr', c: 5, m: 26, n: 2, max: 1, s: [0, 16000, 23000], plan: ['........', '........', '........', '...xx...', '...xx...', '........', '........', '........'] }, // 34 · 67 %
-    { g: 'jelly', c: 5, m: 27, s: [0, 16300, 20700], plan: ['xxjjjjxx', 'xjjjjjjx', 'jjJJJJjj', 'jjJxxJjj', 'jjJxxJjj', 'jjJJJJjj', 'xjjjjjjx', 'xxjjjjxx'] }, // 35 · 77 %
-    { g: 'score', c: 6, m: 20, n: 5600, s: [5600, 7700, 10300], plan: ['........', '........', '........', '........', '........', '........', '........', '........'] }, // 36 · 75 %
-    { g: 'blocks', c: 6, m: 30, s: [0, 12600, 17400], plan: ['........', 'MMM..MMM', '........', '.m....m.', '.m....m.', '........', 'MMM..MMM', '........'] }, // 37 · 64 %
-    { g: 'collect', c: 6, m: 22, want: { 2: 30, 3: 30 }, s: [0, 9900, 13900], plan: ['x......x', '........', '.m.mm.m.', '........', '........', '.m.mm.m.', '........', 'x......x'] }, // 38 · 60 %
-    { g: 'ingr', c: 5, m: 21, n: 3, max: 2, s: [0, 18500, 28900], plan: ['........', '.m....m.', '........', '..MMMM..', '........', '.m....m.', '........', '........'] }, // 39 · 66 %
-    { g: 'jelly', c: 5, m: 28, s: [0, 34300, 42900], plan: ['JJJJJJJJ', 'JJJJJJJJ', 'JJkJJkJJ', 'JJJJJJJJ', 'JJJJJJJJ', 'JJkJJkJJ', 'JJJJJJJJ', 'JJJJJJJJ'] }, // 40 · 51 %
+    { g: 'jelly', c: 6, m: 28, s: [0, 21500, 26400], plan: ['........', '........', 'jjjjjjjj', 'jjjjjjjj', 'jjjjjjjj', 'jjjjjjjj', '........', '........'] }, // 31 · 83 %
+    { g: 'blocks', c: 6, m: 17, s: [0, 9600, 11800], plan: ['xx....xx', 'x......x', '..m..m..', '.mMmmMm.', '.mMmmMm.', '..m..m..', 'x......x', 'xx....xx'] }, // 32 · 72 %
+    { g: 'collect', c: 6, m: 20, want: { 1: 30 }, s: [0, 11400, 17600], plan: ['........', '..mmmm..', '........', 'm......m', 'm......m', '........', '..mmmm..', '........'] }, // 33 · 63 %
+    { g: 'ingr', c: 5, m: 26, n: 2, max: 1, s: [0, 22600, 26400], plan: ['........', '........', '........', '...xx...', '...xx...', '........', '........', '........'] }, // 34 · 67 %
+    { g: 'jelly', c: 5, m: 27, s: [0, 21400, 26700], plan: ['xxjjjjxx', 'xjjjjjjx', 'jjJJJJjj', 'jjJxxJjj', 'jjJxxJjj', 'jjJJJJjj', 'xjjjjjjx', 'xxjjjjxx'] }, // 35 · 77 %
+    { g: 'score', c: 6, m: 20, n: 5600, s: [5600, 12100, 17700], plan: ['........', '........', '........', '........', '........', '........', '........', '........'] }, // 36 · 75 %
+    { g: 'blocks', c: 6, m: 30, s: [0, 16700, 22400], plan: ['........', 'MMM..MMM', '........', '.m....m.', '.m....m.', '........', 'MMM..MMM', '........'] }, // 37 · 64 %
+    { g: 'collect', c: 6, m: 22, want: { 2: 30, 3: 30 }, s: [0, 11400, 15800], plan: ['x......x', '........', '.m.mm.m.', '........', '........', '.m.mm.m.', '........', 'x......x'] }, // 38 · 60 %
+    { g: 'ingr', c: 5, m: 21, n: 3, max: 2, s: [0, 20400, 24800], plan: ['........', '.m....m.', '........', '..MMMM..', '........', '.m....m.', '........', '........'] }, // 39 · 66 %
+    { g: 'jelly', c: 5, m: 28, s: [0, 35200, 40700], plan: ['JJJJJJJJ', 'JJJJJJJJ', 'JJkJJkJJ', 'JJJJJJJJ', 'JJJJJJJJ', 'JJkJJkJJ', 'JJJJJJJJ', 'JJJJJJJJ'] }, // 40 · 51 %
     /* ===== Désert Caramel ===== */
-    { g: 'collect', c: 5, m: 18, want: { 0: 30, 2: 30, 4: 30 }, s: [0, 9300, 14400], plan: ['xxx..xxx', 'xx....xx', 'x......x', '........', '........', 'x......x', 'xx....xx', 'xxx..xxx'] }, // 41 · 75 %
-    { g: 'jelly', c: 5, m: 30, s: [0, 14500, 18000], plan: ['jjjxxjjj', 'jjjxxjjj', 'jjjxxjjj', 'jjjjjjjj', 'jjjjjjjj', 'jjjxxjjj', 'jjjxxjjj', 'jjjxxjjj'] }, // 42 · 55 %
-    { g: 'ingr', c: 5, m: 19, n: 2, max: 1, s: [0, 13400, 22400], plan: ['xx....xx', 'x......x', '...mm...', '..mMMm..', '........', '........', 'x......x', 'xx....xx'] }, // 43 · 64 %
-    { g: 'blocks', c: 6, m: 21, s: [0, 9200, 13100], plan: ['........', '.MmmmmM.', '.m....m.', '.m.MM.m.', '.m.MM.m.', '.m....m.', '.MmmmmM.', '........'] }, // 44 · 62 %
-    { g: 'score', c: 6, m: 18, n: 4400, s: [4400, 5700, 7400], plan: ['x.x..x.x', '........', 'x......x', '........', '........', 'x......x', '........', 'x.x..x.x'] }, // 45 · 61 %
-    { g: 'jelly', c: 5, m: 19, s: [0, 22400, 32200], plan: ['........', 'jjjjjjjj', 'jJJJJJJj', 'jJ....Jj', 'jJ....Jj', 'jJJJJJJj', 'jjjjjjjj', '........'] }, // 46 · 72 %
-    { g: 'collect', c: 6, m: 22, want: { 1: 30, 5: 30 }, s: [0, 11200, 15700], plan: ['........', '.M....M.', '........', '...MM...', '...MM...', '........', '.M....M.', '........'] }, // 47 · 54 %
-    { g: 'ingr', c: 5, m: 17, n: 3, max: 2, s: [0, 16200, 30000], plan: ['........', '........', 'm.m..m.m', '........', '.m.mm.m.', '........', '........', 'x......x'] }, // 48 · 54 %
-    { g: 'blocks', c: 5, m: 26, s: [0, 20300, 31000], plan: ['MM....MM', 'M......M', '..m..m..', 'x..MM..x', 'x..MM..x', '..m..m..', 'M......M', 'MM....MM'] }, // 49 · 46 %
-    { g: 'jelly', c: 5, m: 28, s: [0, 33900, 41200], plan: ['JJJJJJJJ', 'JMJJJJMJ', 'JJJJJJJJ', 'JJJMMJJJ', 'JJJMMJJJ', 'JJJJJJJJ', 'JMJJJJMJ', 'JJJJJJJJ'] }, // 50 · 45 %
+    { g: 'collect', c: 5, m: 18, want: { 0: 30, 2: 30, 4: 30 }, s: [0, 10900, 15100], plan: ['xxx..xxx', 'xx....xx', 'x......x', '........', '........', 'x......x', 'xx....xx', 'xxx..xxx'] }, // 41 · 75 %
+    { g: 'jelly', c: 5, m: 30, s: [0, 20100, 26100], plan: ['jjjxxjjj', 'jjjxxjjj', 'jjjxxjjj', 'jjjjjjjj', 'jjjjjjjj', 'jjjxxjjj', 'jjjxxjjj', 'jjjxxjjj'] }, // 42 · 55 %
+    { g: 'ingr', c: 5, m: 19, n: 2, max: 1, s: [0, 16600, 21700], plan: ['xx....xx', 'x......x', '...mm...', '..mMMm..', '........', '........', 'x......x', 'xx....xx'] }, // 43 · 64 %
+    { g: 'blocks', c: 6, m: 21, s: [0, 12000, 16000], plan: ['........', '.MmmmmM.', '.m....m.', '.m.MM.m.', '.m.MM.m.', '.m....m.', '.MmmmmM.', '........'] }, // 44 · 62 %
+    { g: 'score', c: 6, m: 18, n: 4400, s: [4400, 9100, 13700], plan: ['x.x..x.x', '........', 'x......x', '........', '........', 'x......x', '........', 'x.x..x.x'] }, // 45 · 61 %
+    { g: 'jelly', c: 5, m: 19, s: [0, 22600, 27200], plan: ['........', 'jjjjjjjj', 'jJJJJJJj', 'jJ....Jj', 'jJ....Jj', 'jJJJJJJj', 'jjjjjjjj', '........'] }, // 46 · 72 %
+    { g: 'collect', c: 6, m: 22, want: { 1: 30, 5: 30 }, s: [0, 12700, 17200], plan: ['........', '.M....M.', '........', '...MM...', '...MM...', '........', '.M....M.', '........'] }, // 47 · 54 %
+    { g: 'ingr', c: 5, m: 17, n: 3, max: 2, s: [0, 16900, 23400], plan: ['........', '........', 'm.m..m.m', '........', '.m.mm.m.', '........', '........', 'x......x'] }, // 48 · 54 %
+    { g: 'blocks', c: 5, m: 26, s: [0, 20900, 27200], plan: ['MM....MM', 'M......M', '..m..m..', 'x..MM..x', 'x..MM..x', '..m..m..', 'M......M', 'MM....MM'] }, // 49 · 46 %
+    { g: 'jelly', c: 5, m: 28, s: [0, 34000, 38600], plan: ['JJJJJJJJ', 'JMJJJJMJ', 'JJJJJJJJ', 'JJJMMJJJ', 'JJJMMJJJ', 'JJJJJJJJ', 'JMJJJJMJ', 'JJJJJJJJ'] }, // 50 · 45 %
     /* ===== Volcan Praline ===== */
-    { g: 'ingr', c: 5, m: 21, n: 2, max: 1, s: [0, 17400, 27300], plan: ['........', '........', '...mm...', '........', '........', '...mm...', '........', '........'] }, // 51 · 73 %
-    { g: 'jelly', c: 5, m: 38, s: [0, 27600, 35300], plan: ['xJJJJJJx', 'JJJJJJJJ', 'JJxJJxJJ', 'JJJJJJJJ', 'JJJJJJJJ', 'JJxJJxJJ', 'JJJJJJJJ', 'xJJJJJJx'] }, // 52 · 51 %
-    { g: 'blocks', c: 6, m: 33, s: [0, 14100, 19200], plan: ['........', 'MMM.MMMM', 'm......m', 'm.MMMM.m', 'm.MMMM.m', 'm......m', 'MMMM.MMM', '........'] }, // 53 · 49 %
-    { g: 'collect', c: 6, m: 20, want: { 0: 25, 3: 25, 5: 25 }, s: [0, 8700, 12300], plan: ['x......x', '.m....m.', '........', '..MMMM..', '........', '.m....m.', '........', 'x......x'] }, // 54 · 46 %
-    { g: 'ingr', c: 5, m: 17, n: 3, max: 2, s: [0, 15400, 23100], plan: ['xx....xx', '........', '.m.MM.m.', '........', '..m..m..', '........', 'M......M', 'xx....xx'] }, // 55 · 55 %
-    { g: 'score', c: 6, m: 16, n: 4300, s: [4300, 5800, 7500], plan: ['xx....xx', 'x......x', '..m..m..', '........', '........', '..m..m..', 'x......x', 'xx....xx'] }, // 56 · 61 %
-    { g: 'jelly', c: 5, m: 27, s: [0, 34300, 44700], plan: ['JkJJJJkJ', 'JJJJJJJJ', 'kJJkkJJk', 'JJJJJJJJ', 'JJJJJJJJ', 'kJJkkJJk', 'JJJJJJJJ', 'JkJJJJkJ'] }, // 57 · 49 %
-    { g: 'blocks', c: 5, m: 23, s: [0, 19600, 28000], plan: ['MM.MM.MM', '........', '.MM.MM.M', '........', '........', 'M.MM.MM.', '........', 'MM.MM.MM'] }, // 58 · 49 %
-    { g: 'collect', c: 6, m: 22, want: { 2: 25, 4: 25 }, s: [0, 8200, 11700], plan: ['xxx..xxx', 'x..mm..x', '........', '.M....M.', '.M....M.', '........', 'x..mm..x', 'xxx..xxx'] }, // 59 · 49 %
-    { g: 'ingr', c: 6, m: 31, n: 3, max: 2, s: [0, 14600, 18000], plan: ['........', '.MM..MM.', '........', '..mmmm..', '........', '.m....m.', '........', 'x..xx..x'] } // 60 · 44 %
+    { g: 'ingr', c: 5, m: 21, n: 2, max: 1, s: [0, 20200, 24100], plan: ['........', '........', '...mm...', '........', '........', '...mm...', '........', '........'] }, // 51 · 73 %
+    { g: 'jelly', c: 5, m: 38, s: [0, 31500, 39300], plan: ['xJJJJJJx', 'JJJJJJJJ', 'JJxJJxJJ', 'JJJJJJJJ', 'JJJJJJJJ', 'JJxJJxJJ', 'JJJJJJJJ', 'xJJJJJJx'] }, // 52 · 51 %
+    { g: 'blocks', c: 6, m: 33, s: [0, 18400, 24300], plan: ['........', 'MMM.MMMM', 'm......m', 'm.MMMM.m', 'm.MMMM.m', 'm......m', 'MMMM.MMM', '........'] }, // 53 · 49 %
+    { g: 'collect', c: 6, m: 20, want: { 0: 25, 3: 25, 5: 25 }, s: [0, 9600, 14000], plan: ['x......x', '.m....m.', '........', '..MMMM..', '........', '.m....m.', '........', 'x......x'] }, // 54 · 46 %
+    { g: 'ingr', c: 5, m: 17, n: 3, max: 2, s: [0, 16800, 21000], plan: ['xx....xx', '........', '.m.MM.m.', '........', '..m..m..', '........', 'M......M', 'xx....xx'] }, // 55 · 55 %
+    { g: 'score', c: 6, m: 16, n: 4300, s: [4300, 9100, 12400], plan: ['xx....xx', 'x......x', '..m..m..', '........', '........', '..m..m..', 'x......x', 'xx....xx'] }, // 56 · 61 %
+    { g: 'jelly', c: 5, m: 27, s: [0, 34900, 39900], plan: ['JkJJJJkJ', 'JJJJJJJJ', 'kJJkkJJk', 'JJJJJJJJ', 'JJJJJJJJ', 'kJJkkJJk', 'JJJJJJJJ', 'JkJJJJkJ'] }, // 57 · 49 %
+    { g: 'blocks', c: 5, m: 23, s: [0, 19300, 24800], plan: ['MM.MM.MM', '........', '.MM.MM.M', '........', '........', 'M.MM.MM.', '........', 'MM.MM.MM'] }, // 58 · 49 %
+    { g: 'collect', c: 6, m: 22, want: { 2: 25, 4: 25 }, s: [0, 10100, 14600], plan: ['xxx..xxx', 'x..mm..x', '........', '.M....M.', '.M....M.', '........', 'x..mm..x', 'xxx..xxx'] }, // 59 · 49 %
+    { g: 'ingr', c: 6, m: 31, n: 3, max: 2, s: [0, 22200, 27900], plan: ['........', '.MM..MM.', '........', '..mmmm..', '........', '.m....m.', '........', 'x..xx..x'] } // 60 · 44 %
   );
   function levelDef(n) {
     n = Math.max(1, n | 0);
@@ -920,13 +921,14 @@
      tenir une partie de 11 à 40 coups (vs 120 parties simulées par niveau) */
   /* niveaux 61 à 1060 : valeur calibrée (base 36) — coups, quantité à récolter ou
      cible/100 — précédée de « variante: » quand le plan a dû être retiré pour
-     tenir une partie de 11 à 40 coups (100 parties simulées par niveau) */
+     tenir une partie de 11 à 40 coups (100 parties simulées par niveau) ; variante 101 et
+     plus : plan retiré parce qu'il ne tenait pas (voir planJouable), valeur recalée */
   var CALIB_GEN =
-    'i,r,37,c,s,1m,3:j,21,19,f,m,n,k,j,1:g,i,e,j,x,1h,1:j,p,2:13,d,1:i,15,p,1g,u,k,p,1o,1:g,n,d,i,d,i,10,11,14,' +
+    'i,r,37,c,s,1m,3:j,21,19,f,m,n,k,j,1:g,i,e,j,x,1h,1:j,p,2:13,d,1:i,15,p,1g,u,k,p,1o,101:10,n,d,i,d,i,10,11,14,' +
     '10,w,i,f,12,2:o,23,1:o,1:l,k,c,k,f,e,r,2:n,z,f,g,f,14,d,j,2n,13,k,r,k,j,10,2:c,14,p,i,p,1:d,u,q,b,4:f,1:b,z,' +
     'f,z,c,g,1:p,k,k,l,g,3e,t,k,j,1k,1:k,1t,w,x,k,2x,g,m,o,u,1:k,h,1j,v,u,n,1o,l,w,p,1j,2:n,k,13,k,e,o,u,f,17,k,' +
     '2:c,1:l,k,1l,b,u,10,k,q,g,12,p,k,k,g,k,d,26,s,f,e,1j,v,p,22,i,i,2:j,1c,u,j,p,u,1:h,c,1g,a,b,t,h,u,2:10,h,g,' +
-    '1d,14,g,f,g,1e,l,1:e,i,1:i,10,h,d,14,38,1:f,u,g,12,1e,w,v,h,k,2e,c,1a,x,g,f,c,c,u,g,o,k,f,r,2q,1:e,p,1:f,x,' +
+    '1d,14,g,f,g,1e,l,1:e,i,1:i,10,h,d,14,38,1:f,u,g,12,1e,w,v,h,k,2e,c,1a,x,g,f,c,c,u,g,o,k,f,r,2q,102:d,p,1:f,x,' +
     'm,p,16,c,p,z,1:o,a,q,13,h,1:e,i,14,p,14,14,1e,w,r,k,u,g,1:10,j,f,h,k,l,e,a,1z,14,k,t,h,f,f,d,p,10,e,29,e,f,' +
     'w,1:d,1q,3:g,d,s,u,14,1:g,o,d,o,i,i,1r,k,18,1c,z,d,u,22,11,k,p,h,1:g,b,h,r,1:u,1r,j,k,p,t,h,1x,j,f,k,g,a,k,' +
     '36,k,h,14,42,p,n,t,g,g,k,t,17,3:i,u,f,u,i,2:j,1b,j,g,k,f,1c,f,l,d,u,14,d,z,d,l,12,g,i,j,c,b,o,w,g,d,z,b,f,z,' +
@@ -938,12 +940,12 @@
     'w,1m,k,f,p,p,g,1o,14,k,h,q,1c,w,14,1:o,m,25,z,19,e,1:14,1:c,1n,g,k,l,f,14,1:l,p,1e,1i,i,u,p,u,k,e,16,h,2:f,' +
     'p,p,a,d,b,m,s,p,f,p,23,q,v,1:o,w,1:e,14,z,1:e,2:f,u,n,u,1:m,1:r,x,d,l,k,p,1o,s,i,d,u,1:g,f,j,1:g,u,27,f,2:g,' +
     'g,2d,u,p,j,f,u,n,1:n,14,r,w,k,1:b,k,e,10,u,e,32,r,z,k,c,1z,f,1:e,e,g,i,1l,u,f,s,s,1g,b,1l,d,k,x,m,n,19,z,u,' +
-    'g,1e,g,d,b,1e,t,1:e,u,2c,1:l,y,1g,g,1:13,h,1:g,h,u,q,u,2s,1:s,k,2:b,v,1d,j,h,f,b,c,v,g,19,s,1r,x,h,1n,p,1j,' +
+    'g,1e,g,d,b,1e,t,1:e,u,2c,1:l,y,1g,g,1:13,h,1:g,h,u,q,u,2s,1:s,k,2:b,101:l,1d,j,h,f,b,c,v,g,19,s,1r,x,h,1n,p,1j,' +
     '1:d,13,l,g,k,2:d,1:m,o,b,m,p,1:g,u,g,r,k,1:c,g,l,q,o,g,k,p,1:e,f,e,u,q,k,y,1:e,h,g,o,1:d,t,x,e,g,1z,l,1o,f,' +
     'i,q,1n,h,e,p,p,a,c,z,1:j,1c,p,1:b,c,19,j,o,u,1:e,w,f,1e,z,19,d,3:u,u,1c,h,z,k,d,12,p,q,h,25,k,14,n,p,1p,13,' +
     '1e,18,d,1:10,j,1d,e,e,i,x,14,k,i,v,f,1:e,k,o,p,q,l,x,1e,13,p,1:d,f,1v,f,19,e,q,1o,a,j,u,1g,1:o,11,11,o,j,q,' +
     'g,p,25,d,f,k,j,g,4:m,p,u,k,e,11,u,14,s,1:w,e,c,f,26,k,1:c,o,i,k,1:i,b,e,j,j,k,m,b,f,z,q,y,m,i,1:j,k,c,1u,n,' +
-    '2:b,14,h,s,1:g,1o,g,1b,z,1a,h,1e,e,j,1e,14,z,f,s,2:m,13,k,k,u,o,b,f,w,u,r,1t,e,d,q,p,3o,1r,o,1t,11,1:h,q,h,' +
+    '2:b,14,h,101:l,1:g,1o,g,1b,z,1a,h,1e,e,j,1e,14,z,f,s,2:m,13,k,k,u,o,b,f,w,u,r,1t,e,d,q,p,3o,1r,o,1t,11,1:h,q,h,' +
     'k,e,p,g,21,1:e,z,c,20,p,k,e,p,14,g,f,u,24,1:i,l,h,u,1:d,10,k,d,l,1e,k,2o,h,i,1u,c,1l,1:l,i,m,v,19,e';
   var CALIB_TAB = null;
   var NB_CALIB = CALIB_GEN.split(',').length; // niveaux 61 à 61 + NB_CALIB - 1
@@ -956,6 +958,46 @@
     if (e === undefined || e === '') return null;
     var i = e.indexOf(':');
     return { variante: i > 0 ? parseInt(e.slice(0, i), 10) : 0, v: parseInt(i > 0 ? e.slice(i + 1) : e, 36) };
+  }
+  /* Un plan tient-il pour de bon ? On le remplit par la pluie seule (sans le remplissage
+     du départ) : les cases que la pluie nourrit, meringues en place, doivent pouvoir porter
+     un échange. Sinon le plateau se vide sous les meringues et se bloque (ancien 1608), ou
+     n'a jamais d'échange (ancien 1638). Niveau à noisettes : la noisette tombe en haut d'une
+     colonne et peut y rester coincée (ancien 4802) ; chaque colonne de départ est essayée.
+     Hasard privé : le hasard du jeu n'est pas touché. */
+  function planJouable(plan, types, g) {
+    var pl = parsePlan(plan), sauve = RND, ok = true;
+    RND = mulberry(hashN('jouable-' + (plan || []).join('/') + '-' + types));
+    function plateau() {
+      var p = { board: new Array(NN), seq: 0, jelly: zeros(), block: pl.block.slice(), got: { collect: {}, ingr: 0, spawned: 0 } };
+      return ctxOf({ holes: pl.holes, types: types }, p, null);
+    }
+    try {
+      var poses = [-1], c;
+      if (g === 'ingr') {
+        var E0 = plateau();
+        poses = [];
+        for (c = 0; c < N; c++) if (lanceur(E0, c) >= 0) poses.push(lanceur(E0, c));
+      }
+      for (var q = 0; q < poses.length && ok; q++) {
+        var E = plateau(), nourries = [], i, k, bon = false;
+        if (poses[q] >= 0) E.b[poses[q]] = piece(E, ING, 0);
+        settle(E);
+        for (i = 0; i < NN; i++) if (E.b[i] && E.b[i].t !== ING) nourries.push(i);
+        // (avec une noisette, un échange peut ne tenir qu'à un tirage sur 36 : plus d'essais)
+        for (var essai = 0, max = poses[q] >= 0 ? 300 : 60; essai < max && !bon; essai++) {
+          for (k = 0; k < nourries.length; k++) E.b[nourries[k]] = null;
+          for (k = 0; k < nourries.length; k++) {
+            var j = nourries[k], t, h = 0;
+            do { t = ri(types); h++; } while (h < 40 && createsRun(E.b, j, t));
+            E.b[j] = piece(E, t, 0);
+          }
+          bon = !findRuns(E.b).length && hasMoveE(E);
+        }
+        ok = bon;
+      }
+    } finally { RND = sauve; }
+    return ok;
   }
   function genLevel(n, brut, variante) {
     var ent = variante === undefined ? entreeCalib(n) : null;
@@ -1040,9 +1082,22 @@
         if (JSON.stringify(genLevel(m2, true, 0)) === sig) return genLevel(n, brut, 97);
       }
     }
+    // un plan qui ne tiendrait pas (cases jamais réalimentées, aucun échange) : une autre variante,
+    // réglée par le modèle (la valeur calibrée de la table ne vaut que pour le plan d'origine ;
+    // de 61 à 1060, la variante retenue est inscrite dans la table avec sa propre valeur)
+    if (!brut && va < 140 && !planJouable(def.plan, def.c, def.g)) return genLevel(n, brut, va >= 101 ? va + 1 : 101);
     if (brut) return def;
     return reglePar(def, tauxVise(n), ent ? ent.v : null);
   }
+  /* ★★ et ★★★ des niveaux générés, en multiples de la base (la cible pour un niveau à
+     points), par type d'objectif et nombre de couleurs : la part fixe du sucre final ne
+     dépend pas des couleurs, la base si. Recalés par simulation (bot, niveaux 61 à 3000) :
+     chaque groupe garde la part de ★★ et ★★★ de ses réussites d'avant le sucre final. */
+  var MULT_ETOILES = {
+    'score-5': [1.66, 2.31], 'score-6': [2.13, 3.18], 'jelly-5': [1.48, 2.01], 'jelly-6': [2.15, 3.04],
+    'collect-5': [1.43, 1.86], 'collect-6': [1.78, 2.44], 'blocks-5': [1.56, 1.93], 'blocks-6': [2.54, 3.11],
+    'ingr-5': [1.54, 1.82], 'ingr-6': [2.24, 2.84]
+  };
   /* Fixe coups / quantités / cible et étoiles d'un niveau généré : la table
      de calibrage si elle couvre ce niveau, sinon le modèle. */
   function reglePar(def, taux, calib) {
@@ -1065,11 +1120,18 @@
       var S = MODELE.score[def.c + '-0'] || [350, 0.35];
       def.n = v !== null ? v * 100 : Math.max(1000, Math.floor(S[0] * def.m * Math.exp(S[1] * zDe(1 - taux)) / 100) * 100);
     }
-    // étoiles 2 et 3 : un score qu'un bon joueur atteint en réussissant
-    var parCoup = (MODELE.score[def.c + '-0'] || [350])[0];
-    var base = def.g === 'score' ? def.n : parCoup * def.m + (def.g === 'ingr' ? 1000 * def.n : 0);
-    def.s = [def.g === 'score' ? def.n : 0, Math.round(base * 1.3 / 100) * 100, Math.round(base * 1.8 / 100) * 100];
+    def.s = seuilsPour(def.g, def.c, def.m, def.n);
     return def;
+  }
+  /* étoiles d'un niveau généré (objectif g, c couleurs, m coups ; n = cible ou noisettes) :
+     ★★ et ★★★, un score qu'un bon joueur atteint en réussissant */
+  function seuilsPour(g, c, m, n) {
+    var parCoup = (MODELE.score[c + '-0'] || [350])[0];
+    var base = g === 'score' ? n : parCoup * m + (g === 'ingr' ? 1000 * n : 0);
+    // (l'objectif rempli arrête le niveau et les coups restants partent en sucre final :
+    // ces multiplicateurs, mesurés par type, gardent la part de ★★ et ★★★ d'avant)
+    var mu = MULT_ETOILES[g + '-' + c] || MULT_ETOILES['collect-' + c] || [1.6, 2.2];
+    return [g === 'score' ? n : 0, Math.round(base * mu[0] / 100) * 100, Math.round(base * mu[1] / 100) * 100];
   }
 
   /* L'objectif du niveau, prêt pour l'état */
@@ -1119,6 +1181,24 @@
   }
   function starsTxt(n) { return n ? '⭐⭐⭐'.slice(0, n * 2) : '—'; }
 
+  /* Seuils d'étoiles du niveau en cours, relus une fois : une partie sauvegardée avant
+     le recalage du sucre final (version 2 des seuils) reprend avec les seuils du jour.
+     Si le niveau a changé depuis (plan retiré : autres coups ou couleurs), les seuils sont
+     recalculés pour la partie telle qu'elle a été lancée. */
+  var VERSION_ETOILES = 2;
+  function seuilsDe(state) {
+    if (!state.solo || !state.soloLvl || state.vEt === VERSION_ETOILES) return state.stars;
+    var d = levelDef(state.soloLvl), g = state.goal || {};
+    var meme = d.g === g.k && d.c === state.types && d.m === state.coups && ((d.g !== 'ingr' && d.g !== 'score') || d.n === g.n);
+    if (meme || state.soloLvl <= LEVELS_DATA.length) return [d.g === 'score' ? d.n : 0, d.s[1], d.s[2]];
+    return seuilsPour(g.k, state.types, state.coups, g.n);
+  }
+  function etoilesAJour(state) {
+    if (!state.solo || !state.soloLvl || state.vEt === VERSION_ETOILES) return;
+    state.stars = seuilsDe(state);
+    state.vEt = VERSION_ETOILES;
+  }
+
   /* Monte un niveau de l'aventure dans l'état */
   function monteNiveau(state, p, n) {
     var def = levelDef(n), plan = parsePlan(def.plan);
@@ -1131,6 +1211,7 @@
     state.coups = def.m;
     state.cible = def.g === 'score' ? def.n : def.s[0];
     state.stars = def.g === 'score' ? [def.n, def.s[1], def.s[2]] : [0, def.s[1], def.s[2]];
+    state.vEt = VERSION_ETOILES;
     p.board = new Array(NN);
     p.jelly = plan.jelly.slice();
     p.block = plan.block.slice();
@@ -1163,32 +1244,54 @@
     state.phase = 'play';
     state.startTs = Date.now();
     state.n = 0;
+    // un tirage malchanceux : on mélange ; filet ultime, un plateau qui reste sans échange
+    // termine le niveau au lieu de rester figé (il ne compte pas comme une défaite : voir bilan)
+    if (!hasMoveE(E)) ensureMoves(E);
+    if (!hasMoveE(E)) { state.intro = false; finNiveau(state, p, false); state.res.bloque = true; }
+  }
+  /* Une partie figée par une ancienne version (aucun échange possible) : on mélange,
+     sinon le niveau se termine. Rend vrai si quelque chose a changé. */
+  function debloque(state, p) {
+    var E = ctxOf(state, p, null);
+    if (hasMoveE(E)) return false;
+    ensureMoves(E);
+    if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
+    return true;
   }
 
   /* ================================================================
    * Fin de niveau
    * ================================================================ */
-  /* « Sucre final » : les coups restants deviennent des bonbons rayés qui éclatent. */
+  /* « Sucre final » : l'objectif est rempli avant la fin des coups. Chaque coup
+     restant change un bonbon ordinaire en bonbon rayé, puis tout éclate (les
+     spéciaux encore sur le plateau compris). Chaque coup en réserve rapporte en
+     plus une part fixe (PTS.reserve) : finir tôt paie toujours. Rend { coups, bonus }. */
   function sucreFinal(E) {
-    var p = E.p, restants = Math.min(p.moves, 15);
-    if (E.rec && E.rec.steps) E.rec.steps.push({ k: 'final', n: p.moves });
+    var p = E.p, coups = p.moves, avant = p.score, i, k;
+    var ordinaires = [], cibles = [], sens = [], fixe = coups * PTS.reserve;
+    // multiplicateur neuf et plafonné à ×1 : le bonus tient aux coups en réserve, pas à la
+    // cascade du dernier coup ni à la chance des cascades du sucre final (mesuré : sans ce
+    // plafond, une chaîne chanceuse pèse plus que 10 coups en réserve et ★★★ devient une loterie)
+    E.wave = 0;
+    E.plafond = 1;
+    for (i = 0; i < NN; i++) if (E.b[i] && E.b[i].t >= 0 && E.b[i].s === 0) ordinaires.push(i);
+    for (k = 0; k < coups && ordinaires.length; k++) cibles.push(ordinaires.splice(ri(ordinaires.length), 1)[0]);
+    for (k = 0; k < cibles.length; k++) sens.push(1 + ri(2));
+    // le film : les coups s'envolent un à un vers ces bonbons
+    if (E.rec && E.rec.steps) {
+      E.rec.steps.push({ k: 'final', n: coups, pts: fixe, cells: cibles.map(function (j, q) { return [j, E.b[j].id, sens[q]]; }) });
+    }
+    p.score += fixe;
+    if (E.rec) E.rec.gain += fixe;
     for (var tour = 0; tour < 6; tour++) {
-      var marks = zeros(), fired = {}, cibles = [], i, st;
-      if (restants > 0) {
-        var ordinaires = [];
-        for (i = 0; i < NN; i++) if (E.b[i] && E.b[i].t >= 0 && E.b[i].s === 0) ordinaires.push(i);
-        for (var k = 0; k < restants && ordinaires.length; k++) {
-          var idx = ordinaires.splice(ri(ordinaires.length), 1)[0];
-          cibles.push(idx);
-        }
-        restants = 0;
-      }
+      var marks = zeros(), fired = {}, aRayer = cibles;
+      cibles = [];
       for (i = 0; i < NN; i++) if (E.b[i] && (E.b[i].s > 0 || E.b[i].t === ARC)) marks[i] = 1;
-      if (!cibles.length && !marks.some(function (x) { return x; })) break;
-      st = joueVague(E, marks, [], [], null, fired, function (st2) {
-        cibles.forEach(function (j) {
+      if (!aRayer.length && !marks.some(function (x) { return x; })) break;
+      joueVague(E, marks, [], [], null, fired, function (st2) {
+        aRayer.forEach(function (j, q) {
           var pc = E.b[j];
-          pc.s = 1 + ri(2);
+          pc.s = sens[q];
           st2.transform.push([j, pc.id, pc.s]);
           marks[j] = 1;
         });
@@ -1197,13 +1300,16 @@
       cascade(E);
     }
     p.moves = 0;
+    return { coups: coups, bonus: p.score - avant };
   }
 
-  function finNiveau(state, p, gagne) {
+  function finNiveau(state, p, gagne, final) {
     state.phase = 'result';
     state.res = {
       won: gagne, stars: gagne ? starsFor(state, p) : 0, score: p.score, lvl: state.soloLvl,
-      left: goalLeft(state, p), ts: Date.now()
+      left: goalLeft(state, p), ts: Date.now(),
+      // le sucre final : coups restants et points qu'ils ont rapportés
+      bonusCoups: final ? final.coups : 0, bonus: final ? final.bonus : 0
     };
   }
 
@@ -1225,7 +1331,7 @@
       '<p><strong>Comment jouer :</strong> glissez un bonbon vers son voisin (ou touchez-les l’un après l’autre) : l’échange doit aligner au moins 3 bonbons identiques, qui sont croqués. Tout retombe, il en pleut de nouveaux, et les cascades rapportent de plus en plus.</p>' +
       '<p><strong>🍭 Les spéciaux :</strong> 4 alignés = un <strong>bonbon rayé</strong> qui balaie une ligne ou une colonne · liaison en <strong>L, en T ou en carré</strong> = un <strong>bonbon enveloppé</strong> qui explose autour de lui · 5 alignés = un <strong>sucre magique</strong> : échangez-le avec un bonbon pour croquer toute sa couleur !</p>' +
       '<p><strong>💥 Les combos :</strong> échangez deux spéciaux entre eux : rayé + rayé = une croix · rayé + enveloppé = trois lignes et trois colonnes · enveloppé + enveloppé = une déflagration géante · sucre magique + rayé = toute la couleur devient rayée · deux sucres magiques = tout le plateau !</p>' +
-      '<p><strong>🍬 Sucre final :</strong> objectif rempli avec des coups en réserve ? Chacun devient un bonbon rayé qui éclate pour des points en plus.</p>',
+      '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte 1 000 points, puis devient un bonbon rayé qui éclate. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>',
     min: 1, max: 1,
     hotseat: true, hotseatMax: 1, hidden: false, netOnly: false,
     noBadges: true,
@@ -1253,6 +1359,8 @@
     // terminé compte dans les statistiques du profil
     aReprendre: function (state) { return state.phase === 'play'; },
     bilan: function (state) {
+      // un plateau bloqué avant le moindre coup n'est pas une partie jouée
+      if (state.res && state.res.bloque && !(state.n | 0)) return null;
       return state.solo && state.phase === 'result' && state.res
         ? { id: String(state.res.ts) + '-' + state.res.lvl, issue: state.res.won ? 'gagne' : 'perdu' } : null;
     },
@@ -1334,6 +1442,8 @@
       }
       if (action.t === 'go') {
         if (state.phase !== 'play') return { ok: false, error: 'Aucun niveau en cours.' };
+        etoilesAJour(state);
+        if (state.solo) debloque(state, p);
         state.intro = false;
         return { ok: true };
       }
@@ -1355,11 +1465,13 @@
         var E = ctxOf(state, p, rec);
         var kind = swapKind(E, a, b2);
         if (!kind) {
+          if (state.solo && debloque(state, p)) { etoilesAJour(state); state.intro = false; return { ok: true }; }
           if (!E.b[a] || !E.b[b2]) return { ok: false, error: 'Échangez deux bonbons voisins.' };
           if (E.b[a].t === ING || E.b[b2].t === ING) return { ok: false, error: 'Une noisette ne s’échange que si elle forme un alignement.' };
           return { ok: false, error: 'Cet échange ne forme aucun alignement.' };
         }
         if (anim) rec.before = snapshot(E);
+        etoilesAJour(state);
         var scoreAvant = p.score;
         state.intro = false;
         state.n = (state.n || 0) + 1;
@@ -1371,14 +1483,19 @@
         p.lastGain = rec.gain;
         p.lastCombo = rec.combo;
         if (state.solo) {
-          var fini = state.goal && state.goal.k !== 'score' && goalLeft(state, p) === 0;
+          // objectif rempli (points compris) : le niveau s'arrête, les coups restants
+          // partent en sucre final
+          var fini = state.goal && goalLeft(state, p) === 0;
           if (fini) {
-            if (p.moves > 0) { rec.bonusMoves = p.moves; sucreFinal(E); }
-            finNiveau(state, p, true);
+            var final = null;
+            if (p.moves > 0) { rec.bonusMoves = p.moves; final = sucreFinal(E); }
+            finNiveau(state, p, true, final);
           } else if (p.moves <= 0) {
             finNiveau(state, p, goalLeft(state, p) === 0);
           } else {
             ensureMoves(E);
+            // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
+            if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
           }
         } else {
           if (p.moves > 0) ensureMoves(E);
@@ -1898,7 +2015,7 @@
     ec.textContent = Math.max(0, coups | 0);
     ec.parentNode.classList.toggle('peu', coups <= 5 && s.phase === 'play');
     root.querySelector('#bb-score').textContent = nf(score);
-    var st = s.stars || [s.cible, s.cible * 1.4, s.cible * 1.9];
+    var st = seuilsDe(s) || [s.cible, s.cible * 1.4, s.cible * 1.9];
     var max = Math.max(1, st[2] || 1);
     var fill = Math.min(100, Math.round(score * 100 / max));
     root.querySelector('#bb-barre').style.width = fill + '%';
@@ -1940,6 +2057,8 @@
     V.ctx = ctx;
     var fx = p.fx;
     var frais = fx && fx.n !== V.fxN && fx.before && fx.steps && fx.ts && Math.abs(Date.now() - fx.ts) < 5000;
+    // la progression s'enregistre tout de suite, même si l'on quitte pendant le film
+    enregistreResultat(V, s);
     if (V.busy) {
       // une animation est en cours : elle se terminera sur l'état le plus récent
       return;
@@ -1957,6 +2076,16 @@
     if (neuf && s.phase === 'play' && s.intro) entreePieces(V);
     modales(el, V, ctx);
     indiceDiffere(el, V);
+    // une partie figée en cours de niveau par une ancienne version (plus aucun échange) :
+    // aucun geste n'y passerait ; on la débloque d'office, une seule fois (mélange, sinon
+    // fin « plateau bloqué »)
+    var fige = cle + ':' + (s.n | 0);
+    if (s.solo && s.phase === 'play' && !s.intro && V.fige !== fige && !hasMoveE(ctxOf(s, p, null))) {
+      V.fige = fige;
+      setTimeout(function () {
+        if (aLEcran(V) && !V.busy && V.ctx.state.phase === 'play') V.ctx.act({ t: 'go' });
+      }, 0);
+    }
   }
 
   /* les bonbons tombent en scène au début d'un niveau */
@@ -1994,7 +2123,7 @@
   }
   function modaleIntro(el, V, ctx) {
     var s = ctx.state, p = s.players[ctx.me], M = monde(mondeDe(s.soloLvl));
-    var restes = restesObjectif(s, p), st = s.stars || [0, 0, 0];
+    var restes = restesObjectif(s, p), st = seuilsDe(s) || [0, 0, 0];
     var html = '<div class="bb-voile"><div class="bb-carte bb-intro" role="dialog" aria-label="Début du niveau">' +
       '<div class="bb-carte-monde">' + M.ic + ' ' + GG.esc(M.nom) + '</div>' +
       '<div class="bb-carte-lvl">Niveau ' + (s.soloLvl | 0) + ((s.soloLvl % 10) === 0 ? ' <span class="bb-boss">👑 boss</span>' : '') + '</div>' +
@@ -2004,6 +2133,7 @@
       '<p class="bb-carte-tx">' + GG.esc(texteObjectif(s)) + '<br>en <b>' + (p.moves | 0) + ' coups</b></p>' +
       '<div class="bb-carte-seuils"><span>★ ' + (s.goal && s.goal.k === 'score' ? nf(st[0]) : 'objectif') + '</span><span>★★ ' + nf(st[1]) +
       '</span><span>★★★ ' + nf(st[2]) + '</span></div>' +
+      '<p class="bb-carte-astuce">🍬 Objectif rempli avant la fin ? Chaque coup restant rapporte 1 000 points et devient un bonbon rayé qui éclate.</p>' +
       '<button class="btn big jeu" data-a="go">Jouer !</button>' +
       '<button class="btn link" data-a="map">🗺️ Carte</button></div></div>';
     V.modal.innerHTML = html;
@@ -2021,20 +2151,26 @@
       if (!ctx.act({ t: 'backmap' })) fait = false;
     });
   }
+  /* la progression s'enregistre une fois par niveau joué, dès que l'état arrive en
+     « result » (avant le film du dernier coup : quitter pendant le sucre final ne perd rien) */
+  function enregistreResultat(V, s) {
+    var r = s.res;
+    if (!s.solo || s.phase !== 'result' || !r || V.enregistre === r.ts) return;
+    V.enregistre = r.ts;
+    var prog = loadProg(), lvl = s.soloLvl | 0;
+    if ((prog.best[lvl] | 0) < r.score) prog.best[lvl] = r.score;
+    if ((prog.stars[lvl] | 0) < r.stars) prog.stars[lvl] = r.stars;
+    if (r.won && lvl === prog.lvl) prog.lvl = lvl + 1;
+    saveProg(prog);
+  }
   function modaleResultat(el, V, ctx) {
     var s = ctx.state, p = s.players[ctx.me], r = s.res;
-    // la progression s'enregistre une fois par niveau joué
+    enregistreResultat(V, s);
     var prog = loadProg(), lvl = s.soloLvl | 0;
-    if (V.enregistre !== r.ts) {
-      V.enregistre = r.ts;
-      if ((prog.best[lvl] | 0) < r.score) prog.best[lvl] = r.score;
-      if ((prog.stars[lvl] | 0) < r.stars) prog.stars[lvl] = r.stars;
-      if (r.won && lvl === prog.lvl) prog.lvl = lvl + 1;
-      saveProg(prog);
-    }
     var gagne = r.won;
     var manque = '';
-    if (!gagne) {
+    if (r.bloque) manque = 'Plus aucun échange possible sur ce plateau.';
+    else if (!gagne) {
       var g = s.goal, n = goalLeft(s, p);
       if (g.k === 'score') manque = 'Il manquait ' + nf(n) + ' points.';
       else if (g.k === 'jelly') manque = 'Il restait ' + n + ' gelée' + (n > 1 ? 's' : '') + ' à dégager.';
@@ -2045,10 +2181,12 @@
     var titres = ['Réussi !', 'Bien joué !', 'Délicieux !', 'Divin !'];
     var html = '<div class="bb-voile' + (gagne ? ' gagne' : ' perdu') + '"><div class="bb-carte bb-res" role="dialog">' +
       '<div class="bb-carte-lvl">Niveau ' + lvl + '</div>' +
-      '<div class="bb-res-titre">' + (gagne ? titres[r.stars] || 'Réussi !' : 'Plus de coups !') + '</div>' +
+      '<div class="bb-res-titre">' + (gagne ? titres[r.stars] || 'Réussi !' : (r.bloque ? 'Plateau bloqué !' : 'Plus de coups !')) + '</div>' +
       (gagne ? etoilesHtml(0) : '<div class="bb-res-triste">🍬💧</div>') +
       '<div class="bb-res-score"><span id="bb-res-pts">0</span> <small>points</small></div>' +
-      (gagne ? '' : '<p class="bb-carte-tx">' + manque + '</p>') +
+      (gagne && r.bonusCoups > 0 ? '<div class="bb-res-bonus">🍬 Sucre final : ' + r.bonusCoups + ' coup' + (r.bonusCoups > 1 ? 's' : '') +
+        ' en réserve <b>+' + nf(r.bonus | 0) + '</b></div>' : '') +
+      (manque ? '<p class="bb-carte-tx">' + manque + '</p>' : '') +
       '<p class="bb-res-best">🏅 Record du niveau : ' + nf(Math.max(prog.best[lvl] | 0, r.score)) + '</p>' +
       (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><button class="btn" data-a="retry">↻ Rejouer</button>'
         : '<button class="btn big jeu" data-a="retry">↻ Réessayer</button>') +
@@ -2141,6 +2279,8 @@
       if (V.busy || s.phase !== 'play' || s.intro || p.moves <= 0) return;
       var E = ctxOf(s, p, null);
       var kind = swapKind(E, a, b2);
+      // (plateau figé : le moteur le débloque)
+      if (!kind && s.solo && !hasMoveE(E)) { ctx.act({ t: 'go' }); return; }
       if (!kind) { refuse(V, a, b2); return; }
       finIndice(V);
       ctx.act({ t: 'swap', a: a, b: b2 });
@@ -2256,7 +2396,7 @@
     var jel = fx.before.jelly.slice(), blo = fx.before.block.slice();
     var etapes = fx.steps.slice(), k = 0;
     function suivante() {
-      if (!V.root.isConnected) { V.busy = false; return; }
+      if (!aLEcran(V)) { V.busy = false; return; }
       if (k >= etapes.length) { termine(); return; }
       var st = etapes[k++], pr;
       if (reduit) pr = etapeReduite(V, st, vals, jel, blo, s);
@@ -2266,7 +2406,7 @@
       else if (st.k === 'exit') pr = animSortie(V, st, vals, s);
       else if (st.k === 'shuffle') pr = animMelange(V, st);
       else if (st.k === 'recolor') pr = animRecolor(V, st);
-      else if (st.k === 'final') pr = animFinal(V, st);
+      else if (st.k === 'final') pr = animFinal(V, st, vals, s, p);
       else pr = Promise.resolve();
       pr.then(function () { peintHud(V, s, p, vals); suivante(); }, function () { suivante(); });
     }
@@ -2611,15 +2751,96 @@
     });
     return attends(V, 40);
   }
-  function animFinal(V, st) {
-    banniere(V, 'Sucre final !', 'final');
-    GG.sfx.play('fanfare');
-    return attends(V, 900);
+  /* le jeu est-il à l'écran ? (on a pu revenir à l'accueil pendant un film) */
+  function aLEcran(V) {
+    return V.root.isConnected && V.root.getClientRects().length > 0;
   }
-  function banniere(V, texte, cls) {
+  /* Sucre final : la bannière, puis chaque coup restant s'envole du compteur vers
+     un bonbon qui devient rayé (le compteur descend un à un, le score monte de sa
+     part fixe) ; les vagues suivantes du film les font éclater. */
+  function animFinal(V, st, vals, s, p) {
+    var n = st.n | 0, cells = st.cells || [], pts = st.pts | 0, base = vals.score;
+    banniere(V, 'Sucre final !', 'final', n + (n > 1 ? ' coups restants' : ' coup restant') + ' en bonus');
+    GG.sfx.play('fanfare');
+    GG.haptic('medium');
+    var ec = V.root.querySelector('#bb-coups'), rond = ec && ec.parentNode;
+    if (rond) rond.classList.add('bonus');
+    V.rect = V.board.getBoundingClientRect();
+    var pas = Math.max(70, Math.min(170, 1800 / Math.max(1, n)));
+    return attends(V, 1000).then(function () {
+      return new Promise(function (fin) {
+        var k = 0;
+        function tic() {
+          if (!aLEcran(V) || k >= n) { vals.score = base + pts; fin(); return; }
+          vals.moves = n - k - 1;
+          vals.score = base + Math.round(pts * (k + 1) / n);
+          peintHud(V, s, p, vals);
+          if (rond) GG.fx.pop(rond, 1.25);
+          GG.sfx.play('coin', { pitch: Math.min(2.1, 1 + 0.07 * k), volume: 0.55 });
+          var c = cells[k], part = Math.round(pts * (k + 1) / n) - Math.round(pts * k / n);
+          if (c && rond) envole(V, rond, c[0], 380 / (V.speed || 1), function () { rayeCase(V, c, part); });
+          k++;
+          setTimeout(tic, pas / (V.speed || 1));
+        }
+        tic();
+      });
+    }).then(function () {
+      return attends(V, 460); // la dernière étincelle arrive, puis tout éclate
+    }).then(function () {
+      if (rond) rond.classList.remove('bonus');
+    });
+  }
+  /* une étincelle part du compteur de coups et file vers la case i */
+  function envole(V, depuis, i, duree, fin) {
+    var r0 = depuis.getBoundingClientRect(), c = centreCase(V, i), R = 11;
+    var x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2, dx = c.x - x0, dy = c.y - y0;
+    var d = document.createElement('div');
+    d.className = 'bb-etincelle';
+    d.style.left = (x0 - R) + 'px';
+    d.style.top = (y0 - R) + 'px';
+    V.root.appendChild(d);
+    var fait = false;
+    function arrive() {
+      if (fait) return;
+      fait = true;
+      if (d.parentNode) d.parentNode.removeChild(d);
+      if (aLEcran(V)) fin();
+    }
+    var a = anime(d, [
+      { transform: 'translate(0, 0) scale(.5)', opacity: 0 },
+      { transform: 'translate(' + (dx * 0.4).toFixed(1) + 'px, ' + (dy * 0.4 - 46).toFixed(1) + 'px) scale(1.3)', opacity: 1, offset: 0.4 },
+      { transform: 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px) scale(.7)', opacity: 1 }
+    ], { duration: duree, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' });
+    if (a) a.onfinish = arrive;
+    setTimeout(arrive, duree + 120); // filet : l'animation ne s'est pas jouée
+  }
+  /* le bonbon touché par l'étincelle devient rayé (et affiche la part fixe du coup) */
+  function rayeCase(V, c, part) {
+    var e = V.map[c[1]];
+    if (!e || !e.isConnected || !aLEcran(V)) return;
+    if (part) {
+      var pt = document.createElement('div');
+      pt.className = 'bb-points dore';
+      pt.style.left = ((COLC[c[0]] + 0.5) * 12.5) + '%';
+      pt.style.top = ((ROWC[c[0]] + 0.5) * 12.5) + '%';
+      pt.textContent = '+' + nf(part);
+      V.fxl.appendChild(pt);
+      setTimeout(function () { if (pt.parentNode) pt.parentNode.removeChild(pt); }, 1000);
+    }
+    e.firstChild.className = 'bb-candy ' + spriteDe(+e.getAttribute('data-t'), c[2]);
+    anime(e.firstChild, [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.4)', filter: 'brightness(2)' },
+      { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 300 });
+    GG.fx.burst(centreCase(V, c[0]), { count: 6, shape: 'star', colors: ['#fff3b0', '#ffd23f'], size: 0.7, spread: 0.6 });
+  }
+  function banniere(V, texte, cls, sous) {
     var d = document.createElement('div');
     d.className = 'bb-banniere ' + (cls || '');
     d.textContent = texte;
+    if (sous) {
+      var sm = document.createElement('small');
+      sm.textContent = sous;
+      d.appendChild(sm);
+    }
     V.fxl.appendChild(d);
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1700);
   }
@@ -2633,6 +2854,7 @@
       st.pops.forEach(function (pp) { if (pp[2] >= 0) avanceObjectif(vals, 'c' + pp[2], 1); });
     }
     if (st.k === 'exit') { avanceObjectif(vals, 'ingr', st.ingr.length); vals.score += st.pts; }
+    if (st.k === 'final') { vals.moves = 0; vals.score += st.pts | 0; }
     return Promise.resolve();
   }
 
@@ -2700,6 +2922,8 @@
   mod._reglePar = reglePar;
   mod._tauxVise = tauxVise;
   mod._MODELE = MODELE;
+  mod._MULT_ETOILES = MULT_ETOILES;
+  mod._planJouable = planJouable;
   mod._LEVELS_DATA = LEVELS_DATA;
   mod._goalLeft = goalLeft;
   mod._starsFor = starsFor;

@@ -499,6 +499,33 @@ async function testBonbons(browser) {
     await p.evaluate(() => GG.byId.bonbons._setRandom(null));
   } else check('bug 2 : scénario de grille morte trouvé', false);
 
+  // ---- partie figée en cours de niveau par une ancienne version : débloquée à la reprise ----
+  const FIGE = `
+    bb.apply(st, 0, { t: 'start', lvl: 1 });
+    bb.apply(st, 0, { t: 'go' });
+    const q = st.players[0];
+    st.n = 3; q.moves = 12; delete st.vEt;
+    for (let a = 1; a < 5; a++) for (let b = 1; b < 5; b++) {
+      q.board.forEach((pc, i) => { if (pc) { pc.t = (Math.floor(i / 8) * a + (i % 8) * b) % 5; pc.s = 0; } });
+      if (!bb._findRuns(q.board).length && !bb._hasMoveE(bb._ctxOf(st, q, null))) return;
+    }
+    throw new Error('aucun motif figé');`;
+  await scenario(p, FIGE);
+  const remis = await p.waitForFunction(() => {
+    const st = document.getElementById('mini-area')._bbCtx.state, q = st.players[0];
+    return st.phase === 'play' && GG.byId.bonbons._hasMoveE(GG.byId.bonbons._ctxOf(st, q, null)) && { n: st.n, moves: q.moves };
+  }, null, { timeout: 8000 }).then(h => h.jsonValue(), () => null);
+  check('ancienne partie figée en cours de niveau : à la reprise, le plateau est mélangé et redevient jouable (sans geste)',
+    !!remis && remis.n === 3 && remis.moves === 12, remis);
+  await scenario(p, `
+    bb.apply(st, 0, { t: 'start', lvl: 1 });
+    bb.apply(st, 0, { t: 'go' });
+    st.n = 2; delete st.vEt;
+    st.holes = st.holes.map((x, i) => (i === 0 || i === 9 || i === 18 || i === 27) ? 0 : 1);
+    st.players[0].board = st.players[0].board.map((pc, i) => st.holes[i] ? null : pc);`);
+  const bloqueTitre = await p.waitForSelector('.bb-res .bb-res-titre', { timeout: 8000 }).then(e => e.textContent(), () => null);
+  check('plateau sans aucun échange possible à la reprise : fenêtre « Plateau bloqué ! »', bloqueTitre === 'Plateau bloqué !', bloqueTitre);
+
   // ---- bug 3 à l'écran : des objectifs variés, des mondes qui ne bouclent pas ----
   await p.evaluate(() => localStorage.setItem('gg-bonbons-map', JSON.stringify({ lvl: 75, stars: { 1: 3, 2: 2 }, best: {} })));
   await p.reload();
@@ -514,6 +541,80 @@ async function testBonbons(browser) {
   }
   check('objectifs variés à l’écran : gelée, meringues, noisettes, récolte, points',
     /bbs-j1/.test(icones[3]) && /bbs-m1/.test(icones[11]) && /bbs-n/.test(icones[21]) && /bbs-\d-0/.test(icones[25]) && /etoile/.test(icones[26]), icones);
+
+  // ---- sucre final à l'écran : objectif rempli avant la fin des coups (ici un niveau à points) ----
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
+    st.players[0].score = st.goal.n - 10; st.players[0].moves = 9;`);
+  await p.evaluate(() => {
+    window.__sf = { coups: [], etincelles: 0, banniere: '', brille: false, scores: [], mille: 0 };
+    const ec = document.getElementById('bb-coups'), es = document.getElementById('bb-score');
+    new MutationObserver(() => {
+      const v = +es.textContent.replace(/\D/g, '');
+      if (window.__sf.scores[window.__sf.scores.length - 1] !== v) window.__sf.scores.push(v);
+    }).observe(es, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => {
+      const v = ec.textContent;
+      if (window.__sf.coups[window.__sf.coups.length - 1] !== v) window.__sf.coups.push(v);
+      if (ec.parentNode.classList.contains('bonus')) window.__sf.brille = true;
+    }).observe(ec, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+      if (!n.classList) return;
+      if (n.classList.contains('bb-etincelle')) window.__sf.etincelles++;
+      if (n.classList.contains('bb-points') && /^\+1\s?000$/.test(n.textContent)) window.__sf.mille++;
+      if (n.classList.contains('bb-banniere') && n.classList.contains('final')) window.__sf.banniere = n.textContent;
+    }))).observe(document.body, { childList: true, subtree: true });
+  });
+  const mvF = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._meilleurCoup(st, st.players[0]); });
+  await geste(p, mvF[0], mvF[1], false);
+  await p.waitForSelector('.bb-res', { timeout: 30000 });
+  const sf = await p.evaluate(() => window.__sf), resF = (await etatJeu(p)).res;
+  check('sucre final (niveau à points) : la cible atteinte arrête le niveau, 8 coups en réserve', resF.won && resF.bonusCoups === 8 && resF.bonus > 0, resF);
+  check('sucre final : bannière « Sucre final ! » avec les coups en bonus', /Sucre final/.test(sf.banniere) && /8 coups restants en bonus/.test(sf.banniere), sf.banniere);
+  check('sucre final : le compteur de coups brille et descend un à un jusqu’à 0', /8,7,6,5,4,3,2,1,0$/.test(sf.coups.join(',')) && sf.brille, sf.coups);
+  check('sucre final : une étincelle part vers un bonbon pour chaque coup restant', sf.etincelles === 8, sf.etincelles);
+  {
+    // le score monte de 1 000 à chaque coup qui s'envole, et « +1 000 » jaillit sur chaque bonbon touché
+    let suite = 0, max = 0;
+    for (let i = 1; i < sf.scores.length; i++) { suite = sf.scores[i] - sf.scores[i - 1] === 1000 ? suite + 1 : 0; max = Math.max(max, suite); }
+    check('sucre final : le score monte de 1 000 par coup restant (8 fois de suite) et « +1 000 » s’affiche 8 fois', max >= 8 && sf.mille === 8, { max, mille: sf.mille });
+  }
+  check('sucre final : le film s’arrête exactement sur la grille réelle, score compris',
+    await p.evaluate(() => document.getElementById('mini-area')._bb.ecarts || 0) === 0 &&
+    +(await p.textContent('#bb-score')).replace(/\D/g, '') === resF.score);
+  const ligneF = await p.textContent('.bb-res-bonus').catch(() => '');
+  check('sucre final : la fenêtre de résultat montre le bonus (« ' + ligneF + ' »)',
+    /8 coups en réserve/.test(ligneF) && ligneF.replace(/\s/g, '').includes('+' + resF.bonus));
+  // en animations réduites : pas de film, mais le bonus est bien là
+  await p.evaluate(() => GG.reglages.set('animations', 'reduites'));
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
+    st.players[0].score = st.goal.n - 10; st.players[0].moves = 4;`);
+  const mvR = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._meilleurCoup(st, st.players[0]); });
+  await geste(p, mvR[0], mvR[1], false);
+  await p.waitForSelector('.bb-res', { timeout: 20000 });
+  check('sucre final en animations réduites : compteur à 0 et ligne de bonus', (await p.textContent('#bb-coups')) === '0' &&
+    /3 coups en réserve/.test(await p.textContent('.bb-res-bonus').catch(() => '')));
+  await p.evaluate(() => GG.reglages.set('animations', 'normales'));
+  // quitter pendant le sucre final : la réussite est déjà enregistrée, aucune étincelle sur l'accueil
+  await p.evaluate(() => localStorage.setItem('gg-bonbons-map', JSON.stringify({ lvl: 1, stars: {}, best: {} })));
+  await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });
+    st.players[0].score = st.goal.n - 10; st.players[0].moves = 12;`);
+  const mvQ = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._meilleurCoup(st, st.players[0]); });
+  await geste(p, mvQ[0], mvQ[1], false);
+  await p.waitForSelector('.bb-banniere.final', { timeout: 15000 });
+  await p.waitForTimeout(1300);
+  await p.evaluate(() => {
+    document.getElementById('btn-mini-menu').click();
+    document.getElementById('btn-menu-quit').click();
+    document.getElementById('btn-confirm-yes').click();
+  });
+  await p.waitForTimeout(800);
+  const apresQ = await p.evaluate(() => ({
+    accueil: document.getElementById('screen-home').classList.contains('active'),
+    etincelles: [...document.querySelectorAll('.bb-etincelle')].filter(e => e.getClientRects().length).length,
+    prog: JSON.parse(localStorage.getItem('gg-bonbons-map') || '{}')
+  }));
+  check('quitter pendant le sucre final : niveau réussi enregistré (niveau 2 ouvert), aucune étincelle sur l’accueil',
+    apresQ.accueil && apresQ.etincelles === 0 && apresQ.prog.lvl === 2 && (apresQ.prog.stars || {})[1] >= 1, apresQ);
 
   // ---- fluidité au processeur ×4 (deux coups mesurés, on garde le meilleur : la machine de test est partagée) ----
   const cdp = await ctx.newCDPSession(p);
