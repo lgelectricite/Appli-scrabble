@@ -487,7 +487,7 @@
       return c;
     },
 
-    apply: function (state, player, action) {
+    apply: function (state, player, action, ctx) {
       action = action || {};
       var t = action.t;
       if (state.finished) return { ok: false, error: 'Partie terminée.' };
@@ -503,6 +503,7 @@
         if (player !== 0) return { ok: false, error: 'L’hôte prépare la partie.' };
         var o = lireOpts(action.opts, state.players.length);
         if (o.error) return { ok: false, error: o.error };
+        modeSelonTable(o, state, ctx);
         state.opts = o;
         state.qs = tirer(o.nb);
         state.idx = 0;
@@ -578,6 +579,14 @@
     return '<span class="qz-av" style="--h:' + TEINTES[i % TEINTES.length] + '">' + (estBot(p) ? '🤖' : GG.esc(init)) + '</span>';
   }
   function humains(s) { return s.players.filter(function (p) { return !estBot(p); }).length; }
+  /* un seul téléphone pour plusieurs humains : chacun son tour (réponse
+     secrète) ; sinon chacun sur son écran, au chrono. Les vieux réglages
+     d'une autre partie ne peuvent plus bloquer le joueur 2. */
+  function modeSelonTable(o, s, ctx) {
+    if (!ctx || !ctx.mode) return;
+    if (ctx.mode === 'local' && humains(s) >= 2) { if (o.mode === 'chrono') o.mode = 'secret'; }
+    else o.mode = 'chrono';
+  }
   function aEstime(p) { return !!(p && (p.hasGuessed || typeof p.guess === 'number')); }
   function son(n, o) { try { GG.sfx.play(n, o); } catch (e) {} }
   function vibre(t) { try { GG.haptic(t); } catch (e) {} }
@@ -588,9 +597,10 @@
     if (s.finished) { el.innerHTML = ''; el._pr = null; return; }
     norme(s);
     var R = el._pr;
-    if (!R || !R.root || !el.contains(R.root)) {
+    // une nouvelle partie repart de zéro (mode choisi pour l'ancienne, saisie…)
+    if (!R || !R.root || !el.contains(R.root) || R.partie !== s.gameTs) {
       el.innerHTML = '<div class="qz pr"></div>';
-      R = el._pr = { root: el.firstChild, cle: '', fx: {}, draft: null, dec: {}, saisie: {} };
+      R = el._pr = { root: el.firstChild, cle: '', fx: {}, draft: null, dec: {}, saisie: {}, partie: s.gameTs };
       brancher(R);
     }
     R.ctx = ctx;

@@ -389,6 +389,19 @@ console.log('--- Le Manoir ---');
   check('« 8 jours » accepté pour 8, « 23 h 30 » pour 23H30', M._accepte('8 jours', ['8']) &&
     M._accepte('à 23 h 30', ['23H30', '2330']));
   check('une autre réponse reste refusée', !M._accepte('une pendule', ['HORLOGE']) && !M._accepte('83', ['8']));
+  // contrôle qualité : les bonnes réponses écrites autrement
+  const H9 = ['9', '9H', 'NEUF', '21H'];
+  check('heures : « 9h00 », « 9 h 00 », « 09:00 », « neuf heures », « 21h00 » acceptés pour 9',
+    ['9h00', '9 h 00', '09:00', 'neuf heures', '21h00'].every(r => M._accepte(r, H9)));
+  check('heures : « 9h30 » et « 10h » restent refusés', !M._accepte('9h30', H9) && !M._accepte('10h', H9));
+  check('heures : « 2h15min », « 2 heures 15 », « deux heures et quart » pour 2H15',
+    ['2h15min', '2 heures 15', 'deux heures et quart'].every(r => M._accepte(r, ['2H15', '0215'])));
+  check('pluriel au milieu : « chaussures de ski », « bottes de ski »',
+    M._accepte('des chaussures de ski', ['CHAUSSURE DE SKI']) && M._accepte('bottes de ski', ['BOTTE']));
+  check('réponse précisée : « globe terrestre », « le trésor caché »',
+    M._accepte('globe terrestre', ['GLOBE']) && M._accepte('le trésor caché', ['TRESOR']));
+  check('mais pas « pomme de terre » pour TERRE, ni une négation',
+    !M._accepte('pomme de terre', ['TERRE']) && !M._accepte('pas une chaussure mais un ski', ['CHAUSSURE']));
   // mauvaise réponse comptée
   M.apply(g, 1, { t: 'answer', piste: 0, text: 'quarante-douze' });
   check('mauvaise réponse comptée', g.wrongAnswers === 1 && !g.pistes[0].solved);

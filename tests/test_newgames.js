@@ -829,5 +829,43 @@ console.log('--- Discussion ---');
     chat.apply({ players: [{ name: 'A' }], messages: [{ p: 0, txt: 'x', h: '10:00' }] }, 0, { t: 'msg', txt: 'y' }).ok);
 }
 
+/* contrôle qualité des jeux de soirée : rien ne bloque la table */
+{
+  console.log('--- Quiz / Plus Proche : le mode suit la table ---');
+  const LOC = { mode: 'local' }, HOTE = { mode: 'host' };
+  let q = quiz.create(['A', 'B']);
+  quiz.apply(q, 0, { t: 'go', opts: { th: 'melange', mode: 'chrono' } }, LOC);
+  check('quiz : deux humains sur un téléphone → réponse secrète (le joueur 2 peut jouer)', q.opts.mode === 'secret', q.opts);
+  q = quiz.create(['A', '🤖 Margot']);
+  quiz.apply(q, 0, { t: 'go', opts: { th: 'melange', mode: 'animateur' } }, LOC);
+  check('quiz : seul contre un robot → chrono (le robot répond)', q.opts.mode === 'chrono', q.opts);
+  q = quiz.create(['A', 'B']);
+  quiz.apply(q, 0, { t: 'go', opts: { th: 'melange', mode: 'animateur' } }, LOC);
+  check('quiz : l’animateur reste possible sur un téléphone', q.opts.mode === 'animateur');
+  let pr = proche.create(['A', 'B']);
+  proche.apply(pr, 0, { t: 'go', opts: { mode: 'chrono' } }, LOC);
+  check('plus proche : deux humains sur un téléphone → chacun son tour', pr.opts.mode === 'secret', pr.opts);
+  pr = proche.create(['A', 'B']);
+  proche.apply(pr, 0, { t: 'go', opts: { mode: 'secret' } }, HOTE);
+  check('plus proche : en ligne → chrono, chacun sur son écran', pr.opts.mode === 'chrono', pr.opts);
+
+  console.log('--- Imposteur : personne ne reste bloqué ---');
+  const I = require(ROOT + '/js/games/imposteur.js');
+  let g = I.create(['A', 'B', 'C', 'D']);
+  I.apply(g, 0, { t: 'deal', opts: { oral: false, chrono: false } });
+  check('donne faite : chacun regarde son mot', g.phase === 'reveal');
+  [0, 1, 2].forEach(i => I.apply(g, i, { t: 'seen' }));
+  check('un joueur ne regarde pas son mot : la partie attend', g.phase === 'reveal');
+  const k = 'reveal:' + g.manche + ':' + g.mancheId;
+  check('seul l’hôte peut passer', !I.apply(g, 1, { t: 'skip', k }).ok && g.phase === 'reveal');
+  check('l’hôte lance la manche sans le retardataire', I.apply(g, 0, { t: 'skip', k }).ok && g.phase === 'clue', g.phase);
+  check('un « passer » en double est sans effet', I.apply(g, 0, { t: 'skip', k }).ok && g.phase === 'clue');
+  g = I.create(['Vous', '🤖 Margot', '🤖 Ernest']);
+  I.apply(g, 0, { t: 'deal', opts: { oral: true } });
+  check('avec des robots, les indices s’écrivent (pas d’oral)', g.opts.oral === false);
+  check('chaque partie a son identité (les réglages d’une autre partie ne la suivent pas)',
+    typeof I.create(['A', 'B', 'C']).partie === 'number' && I.create(['A', 'B', 'C']).partie !== I.create(['A', 'B', 'C']).partie);
+}
+
 console.log(failures ? failures + ' ÉCHEC(S)' : '\nTests nouveaux jeux OK.');
 process.exit(failures ? 1 : 0);

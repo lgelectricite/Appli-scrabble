@@ -159,7 +159,7 @@
         ]),
         P('gardien', 'Le carnet du gardien', '🏮', 'Ses notes de ronde, écrites à sa manière.', [
           E('« Une ronde toutes les 45 minutes, la première à 20 h 30. » À quelle heure commence la 5e ronde ? (par exemple : 21h15)', ['23H30', '2330'], 'Quatre fois 45 minutes après 20 h 30.'),
-          E('Les lettres gravées sur sa lanterne, R-A-N-E-T-L-E-N, forment le nom de l’objet lui-même.', ['LANTERNE'], 'Il l’allume pour sa ronde.', { type: 'anagramme', code: 'RANETLEN' }),
+          E('Sur le manche de son bâton de ronde, huit lettres gravées : R-A-N-E-T-L-E-N. Remises dans l’ordre, elles nomment ce qu’il tient à la main la nuit.', ['LANTERNE'], 'Il l’allume pour sa ronde.', { type: 'anagramme', code: 'RANETLEN' }),
           E('« Je garde la maison sans aboyer : on me tourne dans la serrure. » Qui suis-je ?', ['CLÉ', 'CLEF'], 'Le gardien en porte un trousseau.')
         ]),
         P('malle', 'La malle de l’observatoire', '🧳', 'Une malle sanglée, montée du grenier par le professeur.', [
@@ -228,7 +228,7 @@
         ]),
         P('habilleuse', 'L’habilleuse', '🪡', 'Elle a tout vu, mais parle par énigmes.', [
           E('« J’ai un œil, mais je ne vois rien : le fil y passe. » Qui suis-je ?', ['AIGUILLE'], 'L’habilleuse en a plein sa pelote.'),
-          E('« Long et soyeux, je traîne derrière la robe de la diva. » Qui suis-je ?', ['TRAÎNE'], 'Mon nom dit ce que je fais.'),
+          E('« Long et soyeux, je suis la diva à chacun de ses pas, sur le sol, derrière sa robe. » Qui suis-je ?', ['TRAÎNE', 'TRAINE'], 'Mon nom dit ce que je fais.'),
           E('Le code de la penderie : le double de 18, moins 7.', ['29'], '36 – 7…', { type: 'calc', v: 29 })
         ]),
         P('souffleur', 'Le carnet du souffleur', '📔', 'Il note tout ce qui se dit… en coulisses aussi.', [
@@ -459,7 +459,7 @@
           E('« On me chausse et on me déchausse, dur et serré à la cheville, et je me clipse sur le ski. » Qui suis-je ?', ['CHAUSSURE', 'CHAUSSURE DE SKI', 'BOTTE'], 'Aux pieds du skieur.')
         ]),
         P('photo', 'L’appareil photo', '📷', 'La pellicule n’a pas été développée…', [
-          E('« Plus on me développe, plus on y voit clair. » Qui suis-je ?', ['PELLICULE', 'PHOTO', 'PHOTOGRAPHIE'], 'Elle se roule dans l’appareil.'),
+          E('« Plus on me développe, plus on y voit clair. » Qui suis-je ?', ['PELLICULE', 'PHOTO', 'PHOTOGRAPHIE', 'CLICHÉ', 'NÉGATIF', 'FILM'], 'Elle se roule dans l’appareil.'),
           E('Anagramme au dos d’un cliché : H-S-A-L-F.', ['FLASH'], 'Il éblouit une fraction de seconde.', { type: 'anagramme', code: 'HSALF' }),
           E('Maud a utilisé 3 pellicules de 36 photos et la moitié d’une quatrième. Combien de photos ?', ['126'], '108 + 18…', { type: 'calc', v: 126 })
         ])
@@ -607,14 +607,55 @@
     return mots.join('');
   }
   function sansPluriel(n) { return n.length > 3 ? n.replace(/[SX]$/, '') : n; }
+  function majSansAccents(s) {
+    return String(s == null ? '' : s).toUpperCase()
+      .replace(/Œ/g, 'OE').replace(/Æ/g, 'AE')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  /* les mots qui comptent, sans les petits mots ni le pluriel (« des chaussures de ski » → CHAUSSURE SKI) */
+  function motsPleins(s) {
+    return majSansAccents(s).replace(/[^A-Z0-9]+/g, ' ').trim().split(' ')
+      .filter(function (m) { return m && VIDES.indexOf(m) === -1; }).map(sansPluriel);
+  }
+  /* une heure, quelle que soit l'écriture : 9h, 9 h 00, 09:00, neuf heures, 2 heures 15 → 9H, 2H15 */
+  var HEURES_EN_LETTRES = { UN: 1, UNE: 1, DEUX: 2, TROIS: 3, QUATRE: 4, CINQ: 5, SIX: 6, SEPT: 7, HUIT: 8,
+    NEUF: 9, DIX: 10, ONZE: 11, DOUZE: 12 };
+  function heureDe(s) {
+    var t = majSansAccents(s).replace(/[’']/g, ' ');
+    var h = -1, mn = 0, m = /(^|[^0-9])(\d{1,2})\s*(?:HEURES?|H|:)\s*(\d{2})?/.exec(t);
+    if (m) { h = parseInt(m[2], 10); mn = m[3] ? parseInt(m[3], 10) : 0; }
+    else {
+      m = /(?:^|\s)(UNE?|DEUX|TROIS|QUATRE|CINQ|SIX|SEPT|HUIT|NEUF|DIX|ONZE|DOUZE)\s+HEURES?(?:\s+(ET QUART|ET DEMIE|QUINZE|TRENTE|\d{1,2}))?/.exec(t);
+      if (!m) return null;
+      h = HEURES_EN_LETTRES[m[1]];
+      var q = m[2] || '';
+      mn = q === 'ET QUART' || q === 'QUINZE' ? 15 : q === 'ET DEMIE' || q === 'TRENTE' ? 30 : (parseInt(q, 10) || 0);
+    }
+    if (h > 24 || mn > 59) return null;
+    return h + 'H' + (mn ? (mn < 10 ? '0' : '') + mn : '');
+  }
+  var NEGATIONS = ['PAS', 'NON', 'NI', 'SAUF', 'MAIS', 'OU', 'PLUTOT'];
   function accepte(reponse, answers) {
     var r = normRep(reponse);
     if (!r) return false;
     var num = /^(\d+)/.exec(r);
+    var hr = heureDe(reponse);
+    var pr = motsPleins(reponse);
+    var nie = majSansAccents(reponse).replace(/[^A-Z0-9]+/g, ' ').trim().split(' ')
+      .some(function (m) { return NEGATIONS.indexOf(m) !== -1; });
     return (answers || []).some(function (a) {
       var n = normRep(a);
       if (!n) return false;
       if (n === r || sansPluriel(n) === sansPluriel(r)) return true;
+      // une heure : « 9h00 », « 09:00 », « neuf heures » pour 9H ; « 2h15min » pour 2H15
+      var ha = heureDe(a) || (/^\d{1,2}$/.test(n) ? parseInt(n, 10) + 'H' : null);
+      if (hr && ha && hr === ha) return true;
+      // le pluriel au milieu d'une expression : « chaussures de ski »
+      var pa = motsPleins(a);
+      if (pa.length && pa.join(' ') === pr.join(' ')) return true;
+      // la réponse attendue, précisée de deux mots au plus : « globe terrestre », « bottes de ski »
+      if (pa.length && !nie && pr.length > pa.length && pr.length <= pa.length + 2 &&
+          pa.every(function (m, k) { return pr[k] === m; })) return true;
       // « 8 jours », « 35 ans » : le nombre suffit
       return /^\d+$/.test(n) && num && num[1] === n && !/^\d+H\d/.test(r);
     });
@@ -1189,7 +1230,7 @@
     nom: 'Le Manoir',
     icone: '🕵️',
     desc: 'Enquête coopérative : six affaires, des témoins qui mentent, des indices à recouper et des infos secrètes pour chaque enquêteur. Jusqu’à 12 joueurs !',
-    regles: '<p><strong>🎯 Le but :</strong> découvrir ENSEMBLE qui a tué, avec quelle arme et dans quel lieu, avant l’aube et avant d’épuiser vos accusations.</p>' +
+    regles: '<p><strong>🎯 Le but :</strong> découvrir ENSEMBLE qui a tué, avec quelle arme et dans quel lieu, avant d’épuiser vos accusations. Faites vite : plus l’aube approche, moins l’enquête rapporte d’étoiles.</p>' +
       '<p><strong>🗣️ Les témoignages :</strong> chaque suspect dit où il était à l’heure du crime. Les innocents disent la vérité ; <strong>le coupable ment</strong> sur son alibi. Et à l’heure du crime, seul le coupable se trouvait sur les lieux.</p>' +
       '<p><strong>🔒 Les pistes :</strong> six pistes, chacune verrouillée par une énigme du décor. Élucidez-les pour obtenir des indices matériels (autopsie, traces, signes du coupable).</p>' +
       '<p><strong>🤫 Vos dossiers :</strong> chaque enquêteur a un rôle et des informations confidentielles, sur SON téléphone (ou en se passant le téléphone). Aucune piste ne suffit seule : il faut tout mettre en commun et raisonner.</p>' +
@@ -1577,7 +1618,7 @@
       'Les innocents disent la vérité ; <strong>le coupable ment</strong> sur son alibi.<br>' +
       'À ' + GG.esc(sc.heure) + ', <strong>seul le coupable</strong> se trouvait sur les lieux du crime.</div>' +
       '<p class="mn-warn">Vous n’aurez droit qu’à ' + s.tries + ' accusation' + (s.tries > 1 ? 's' : '') +
-      ', et l’aube arrive vite.</p>' +
+      ', et l’aube arrive vite : plus la nuit avance, moins l’enquête rapporte d’étoiles.</p>' +
       '</div></div>';
   }
 

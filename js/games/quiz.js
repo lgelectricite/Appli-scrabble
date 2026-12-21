@@ -1916,7 +1916,7 @@
       return c;
     },
 
-    apply: function (state, player, action) {
+    apply: function (state, player, action, ctx) {
       action = action || {};
       var t = action.t;
       if (state.finished) return { ok: false, error: 'Partie terminée.' };
@@ -1934,6 +1934,7 @@
         if (player !== 0) return { ok: false, error: 'L’hôte prépare le quiz.' };
         var o = lireOpts(t === 'theme' ? { th: action.th } : action.opts, n);
         if (o.error) return { ok: false, error: o.error };
+        modeSelonTable(o, state, ctx);
         state.opts = o;
         state.theme = o.th;
         state.qs = buildQuestions(o.th, o.diff, o.nb);
@@ -2042,6 +2043,14 @@
   }
   function etoiles(n) { n = Math.max(1, Math.min(3, n | 0)); return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n); }
   function humains(s) { return s.players.filter(function (p) { return !estBot(p); }).length; }
+  /* un seul téléphone pour plusieurs humains : chacun son tour (réponse
+     secrète) ; sinon chacun sur son écran, au chrono. Les vieux réglages
+     d'une autre partie ne peuvent plus bloquer le joueur 2. */
+  function modeSelonTable(o, s, ctx) {
+    if (!ctx || !ctx.mode) return;
+    if (ctx.mode === 'local' && humains(s) >= 2) { if (o.mode === 'chrono') o.mode = 'secret'; }
+    else o.mode = 'chrono';
+  }
   function aRepondu(p) { return !!(p && (p.hasAnswered || (typeof p.answer === 'number' && p.answer >= 0))); }
   function son(nom, o) { try { GG.sfx.play(nom, o); } catch (e) {} }
   function vibre(t) { try { GG.haptic(t); } catch (e) {} }
@@ -2051,9 +2060,10 @@
     if (s.finished) { el.innerHTML = ''; el._qz = null; return; }
     norme(s);
     var R = el._qz;
-    if (!R || !R.root || !el.contains(R.root)) {
+    // une nouvelle partie repart de zéro (réponse verrouillée, réglages en cours…)
+    if (!R || !R.root || !el.contains(R.root) || R.partie !== s.gameTs) {
       el.innerHTML = '<div class="qz"></div>';
-      R = el._qz = { root: el.firstChild, cle: '', fx: {}, draft: null, dec: {} };
+      R = el._qz = { root: el.firstChild, cle: '', fx: {}, draft: null, dec: {}, partie: s.gameTs };
       brancher(R);
     }
     R.ctx = ctx;

@@ -560,6 +560,7 @@
     var base = state.manche + ':' + state.round;
     if (state.phase === 'clue') return 'clue:' + base + ':' + state.orderPos;
     if (state.phase === 'debat' || state.phase === 'vote' || state.phase === 'white') return state.phase + ':' + base;
+    if (state.phase === 'reveal') return 'reveal:' + state.manche + ':' + (state.mancheId || 0);
     return '';
   }
   function armer(state, ms, toujours) {
@@ -707,6 +708,11 @@
     if (state.phase === 'white') {
       state.whiteTry = { p: state.lastResult.out, text: '', ok: false };
       return conclure(state);
+    }
+    if (state.phase === 'reveal') {
+      // l'hôte n'attend plus un joueur qui ne regarde pas son mot
+      alive(state).forEach(function (i) { state.players[i].seen = true; });
+      return newSpeakRound(state);
     }
     return null;
   }
@@ -860,7 +866,8 @@
         pair: null,
         order: [], orderPos: 0, tours: [], round: 0,
         lastResult: null, winner: '', ech: null, peek: -1, vue: 0,
-        mancheId: 0
+        mancheId: 0,
+        partie: Math.floor(Math.random() * 1e9)
       };
     },
 
@@ -954,6 +961,8 @@
         if (typeof o.oral === 'boolean') opts.oral = o.oral;
         if (typeof o.chrono === 'boolean') opts.chrono = o.chrono;
         if ([0, 30, 60, 90, 120].indexOf(o.debat) !== -1) opts.debat = o.debat;
+        // avec des robots, les indices s'écrivent (ils ne lisent pas sur les lèvres)
+        if (state.players.some(estBot)) opts.oral = false;
         state.opts = opts;
         startManche(state);
         return ok();
@@ -1137,6 +1146,8 @@
           '<button class="btn big jeu" data-a="unpeek">🙈 C’est bon, je cache</button>']);
       } else if (s.phase === 'reveal') {
         Z.push(['main', revealHtml(s, ctx)]);
+        var relance = relanceHtml(s, ctx, partage);
+        Z.push(['bas', relance ? '<div class="imp-bas">' + relance + '</div>' : '']);
       } else if (s.phase === 'clue') {
         Z.push(['main', clueHtml(s, ctx, partage)]);
         var sp = s.order[s.orderPos];
@@ -1154,6 +1165,7 @@
         Z.push(['main', whiteHtml(s, ctx)]);
         var w = s.lastResult ? s.lastResult.out : -1;
         Z.push(['saisie', me === w ? saisieHtml('imp-guess', 'Le mot des civils…', 30, 'guess', s.mancheId) : '']);
+        Z.push(['bas', basHtml(s, ctx, partage)]);
       } else if (s.phase === 'end') {
         Z.push(['main', endHtml(s, ctx)]);
       }
@@ -1202,6 +1214,8 @@
     if (ctx.me !== 0) {
       return out + '<p class="waiting">⏳ L’hôte prépare la manche…</p>' + classementHtml(s, true);
     }
+    // une autre partie : on oublie les réglages de la précédente
+    if (view.partie !== s.partie) { view.opts = null; view.pick = -1; view.partie = s.partie; }
     if (!view.opts) {
       view.opts = GG.clone(s.opts);
       if (partage) { view.opts.oral = true; view.opts.chrono = false; }
@@ -1318,7 +1332,20 @@
       out += '<button class="btn link" data-a="skip" data-k="' + GG.esc(cle(s)) + '">⏭️ ' +
         (s.phase === 'clue' ? 'Passer ' + nom(s, s.order[s.orderPos]) + ' (absent ?)' : 'Continuer sans les retardataires') + '</button>';
     }
-    return out + '</div>';
+    return out + relanceHtml(s, ctx, partage) + '</div>';
+  }
+
+  /* personne ne reste bloqué : un joueur qui ne regarde pas son mot, un Mister White muet */
+  function relanceHtml(s, ctx, partage) {
+    var me = ctx.me, my = s.players[me] || {};
+    if (me !== 0 || partage) return '';
+    if (s.phase === 'reveal' && my.seen && alive(s).some(function (i) { return !s.players[i].seen; })) {
+      return '<button class="btn link" data-a="skip" data-k="' + GG.esc(cle(s)) + '">⏭️ Commencer sans attendre les retardataires</button>';
+    }
+    if (s.phase === 'white' && s.lastResult && s.lastResult.out !== 0) {
+      return '<button class="btn link" data-a="skip" data-k="' + GG.esc(cle(s)) + '">⏭️ Mister White ne répond pas : continuer</button>';
+    }
+    return '';
   }
 
   function debatHtml(s, ctx) {
