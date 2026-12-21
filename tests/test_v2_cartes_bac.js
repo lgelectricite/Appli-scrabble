@@ -685,6 +685,20 @@ if (!only || only === 'bac') {
     check('… et l’IA vote avec son lexique', va && va.t === 'vote' && va.grid[0][0] === false);
   }
   {
+    // Claude tarde : l'hôte continue sans lui, et sa réponse tardive ne change plus rien
+    const g = manche(['Hôte', 'Invité'], 'B', [['Bzorglub', '', '', '', '', ''], ['', '', '', '', '', '']], true);
+    const n = g.arbitre.n;
+    const rInv = bac.apply(g, 1, { t: 'sansClaude' }, { mode: 'host' });
+    check('un invité ne peut pas se passer de Claude', !rInv.ok && g.arbitre.etat === 'attente', rInv);
+    check('l’hôte, si', bac.apply(g, 0, { t: 'sansClaude' }, { mode: 'host' }).ok && g.arbitre.etat === 'indispo' && g.arbitre.passe === true);
+    check('… plus de tâche pour Claude', bac.tacheHote(g) === null);
+    bac.apply(g, -1, { t: 'arbitre', r: g.round, n: n, v: [{ p: 0, c: 0, ok: false, r: 'mot inventé' }] });
+    check('… et sa réponse tardive est ignorée', g.arbitre.etat === 'indispo' && !g.arbitre.v['0:0']);
+    const h = manche(['A', 'B'], 'B', [['Bzorglub', '', '', '', '', ''], ['', '', '', '', '', '']], true);
+    check('sur un seul téléphone, n’importe quel joueur peut continuer sans Claude',
+      bac.apply(h, 1, { t: 'sansClaude' }, { mode: 'local' }).ok && h.arbitre.etat === 'indispo');
+  }
+  {
     // une feuille en retard (après le coup de sifflet) relance l'arbitre pour elle
     const g = bac.create(['A', 'B']);
     bac.apply(g, 0, { t: 'start' });

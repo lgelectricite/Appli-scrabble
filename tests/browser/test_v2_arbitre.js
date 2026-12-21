@@ -129,6 +129,28 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     await p.context().close();
   }
 
+  console.log('--- Claude tarde : « Continuer sans Claude » ---');
+  {
+    const { p, demandes } = await page({ delai: 12000, largeur: 360 });
+    await manche(p, ['orbaldo', 'zorgluf']);
+    await p.waitForSelector('.bac-arbitre.attente', { timeout: 8000 });
+    const bouton = p.locator('.bac-sans-claude');
+    check('le bouton n’apparaît pas tout de suite (on laisse sa chance à Claude)', await bouton.count() === 1 && !(await bouton.isVisible()));
+    await bouton.waitFor({ state: 'visible', timeout: 9000 });
+    check('… puis il apparaît, sans débordement à 360 px', !(await deborde(p)));
+    await bouton.click();
+    await p.waitForSelector('.bac-arbitre.indispo', { timeout: 4000 });
+    check('« On continue sans Claude » s’affiche', /continue sans Claude/.test(await p.textContent('.bac-arbitre')));
+    await p.waitForSelector('.bac-res', { timeout: 20000 });
+    await attendre(9000); // la réponse tardive de Claude arrive pendant ce temps
+    check('la demande était bien partie', demandes.length === 1, demandes.length);
+    const l = await lignes(p);
+    const moi = l.filter(x => x.qui === l[0].qui);
+    check('la réponse tardive ne change rien : c’est l’IA qui a jugé', moi.filter(x => /Claude/.test(x.why)).length === 0 &&
+      moi.filter(x => x.pts === '0' && /IA/.test(x.why)).length === 2, moi);
+    await p.context().close();
+  }
+
   console.log('--- Option coupée, et poste local sans relais ---');
   {
     const { p, demandes } = await page({});

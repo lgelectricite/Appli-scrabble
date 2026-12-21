@@ -184,7 +184,15 @@
   animation: bac-arbitre-pulse 1s ease-in-out infinite alternate;
 }
 @keyframes bac-arbitre-pulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.15); } }
-@media (prefers-reduced-motion: reduce) { .bac-arbitre-pt { animation: none; } }
+.bac-arbitre-txt { flex: 1; min-width: 0; }
+.bac-arbitre { flex-wrap: wrap; }
+.bac-sans-claude {
+  flex: none; margin-left: auto; padding: 4px 2px; font-size: 13px; font-weight: 800; color: #d9d4ff;
+  text-decoration: underline; text-underline-offset: 3px;
+  animation: bac-sans-claude-in .35s ease-out 6s both;
+}
+@keyframes bac-sans-claude-in { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .bac-arbitre-pt { animation: none; } .bac-sans-claude { animation-duration: .01s; } }
 .bac-claude-opt {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 10px 12px; text-align: left;
   font-family: var(--f-texte); color: var(--txt); background: var(--glass); border: 1.5px solid var(--stroke);

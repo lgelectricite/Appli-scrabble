@@ -494,7 +494,7 @@
       return copy;
     },
 
-    apply: function (state, player, action) {
+    apply: function (state, player, action, ctx) {
       if (state.finished) return { ok: false, error: 'Partie terminée.' };
       var ids = catIds(state);
 
@@ -619,7 +619,8 @@
         // les verdicts de Claude, rapportés par le téléphone qui arbitre
         if (player !== -1) return { ok: false, error: 'Action réservée à l’arbitre.' };
         var ar = state.arbitre;
-        if (state.phase !== 'vote' || !ar || action.r !== state.round || action.n !== ar.n) return { ok: true }; // périmé
+        // périmé, ou la table a déjà décidé de continuer sans Claude
+        if (state.phase !== 'vote' || !ar || ar.etat !== 'attente' || action.r !== state.round || action.n !== ar.n) return { ok: true };
         if (Array.isArray(action.v)) {
           action.v.slice(0, 200).forEach(function (x) {
             if (!x || typeof x !== 'object' || typeof x.ok !== 'boolean') return;
@@ -629,6 +630,16 @@
           });
         }
         ar.etat = action.indispo ? 'indispo' : 'fini';
+        return { ok: true };
+      }
+
+      if (action.t === 'sansClaude') {
+        // Claude tarde : celui qui arbitre (ou la table, sur un seul téléphone) passe outre
+        if (player !== 0 && !(ctx && ctx.mode === 'local')) return { ok: false, error: 'Seul l’hôte peut se passer de Claude.' };
+        var aq = state.arbitre;
+        if (state.phase !== 'vote' || !aq || aq.etat !== 'attente') return { ok: true };
+        aq.etat = 'indispo';
+        aq.passe = true;
         return { ok: true };
       }
 
@@ -1195,7 +1206,7 @@
     html += '<div class="bac-vote-tete"><span class="bac-lettre-mini">' + esc(L) + '</span><div><h3>Vérifiez les réponses</h3>' +
       '<p class="hint">Manche ' + s.round + ' / ' + s.maxRounds + '</p></div>' +
       (s.voted[me] ? '' : '<button class="btn small jeu bac-stop" data-a="vote"' + (attente ? ' disabled' : '') + '>Valider</button>') + '</div>';
-    html += bandeauArbitre(s);
+    html += bandeauArbitre(s, ctx);
     if (s.voted[me]) {
       var enRetard = s.players.filter(function (p, i) { return !s.voted[i]; }).map(function (p) { return p.name; });
       html += '<p class="waiting">⏳ En attente du vote de ' + esc(enRetard.join(', ') || '…') + '</p>';
@@ -1206,6 +1217,7 @@
       el.innerHTML = html;
       var cv = el.querySelector('[data-a="closevote"]');
       if (cv) cv.addEventListener('click', function () { cv.disabled = true; ctx.act({ t: 'closeVote' }); });
+      brancherSansClaude(el, ctx);
       return;
     }
     var aJuger = 0;
@@ -1272,6 +1284,7 @@
       }
     }
     el.querySelectorAll('[data-a="vote"]').forEach(function (x) { x.addEventListener('click', voter); });
+    brancherSansClaude(el, ctx);
     GG.fx.stagger(el.querySelectorAll('.bac-carte'), { gap: 80 });
     // rien à juger : on passe tout seul à la correction
     if (!aJuger && !attente) {
@@ -1294,7 +1307,7 @@
     html += '<div class="bac-vote-tete"><span class="bac-lettre-mini">' + esc(L) + '</span><div><h3>On corrige ensemble !</h3>' +
       '<p class="hint">Tout le monde regarde : refusez d’un 👎 les mots inventés ou hors sujet.</p></div>' +
       '<button class="btn small jeu bac-stop" data-a="corriger"' + (attente ? ' disabled' : '') + '>Valider</button></div>';
-    html += bandeauArbitre(s);
+    html += bandeauArbitre(s, ctx);
     ids.forEach(function (id, c) {
       html += '<div class="bac-carte"><h4 class="bac-owner">' + icCat(id) + ' ' + esc(nomCat(id)) + '</h4>';
       s.players.forEach(function (p, pi) {
@@ -1328,6 +1341,7 @@
         son(oui ? 'toggle' : 'erase', { volume: 0.6 });
       });
     });
+    brancherSansClaude(el, ctx);
     var boutons = el.querySelectorAll('[data-a="corriger"]');
     boutons.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1354,15 +1368,31 @@
     if (!vc) return '';
     return '<small class="bac-claude ' + (vc.ok ? 'oui' : 'non') + '">🤖 ' + (vc.ok ? '✔ ' : '✗ ') + esc(vc.r || (vc.ok ? 'accepté' : 'refusé')) + '</small>';
   }
-  function bandeauArbitre(s) {
+  function bandeauArbitre(s, ctx) {
     if (!s.claude || !s.arbitre) return '';
     if (s.arbitre.etat === 'attente') {
-      return '<p class="bac-arbitre attente" role="status"><span class="bac-arbitre-pt" aria-hidden="true"></span>🤖 Claude vérifie les mots inconnus du dictionnaire…</p>';
+      // l'hôte peut passer outre si Claude tarde (le bouton apparaît au bout de quelques secondes)
+      var passer = ctx && ctx.mode !== 'guest'
+        ? '<button class="btn link small bac-sans-claude" data-a="sansClaude">Continuer sans Claude</button>' : '';
+      return '<div class="bac-arbitre attente" role="status"><span class="bac-arbitre-pt" aria-hidden="true"></span>' +
+        '<span class="bac-arbitre-txt">🤖 Claude vérifie les mots inconnus du dictionnaire…</span>' + passer + '</div>';
     }
     if (s.arbitre.etat === 'indispo') {
-      return '<p class="bac-arbitre indispo" role="status">🤖 Arbitre Claude injoignable (pas de réseau ?) : on vote comme d’habitude.</p>';
+      return '<p class="bac-arbitre indispo" role="status">' + (s.arbitre.passe
+        ? '🤖 On continue sans Claude : on vote comme d’habitude.'
+        : '🤖 Arbitre Claude injoignable (pas de réseau ?) : on vote comme d’habitude.') + '</p>';
     }
     return '';
+  }
+
+  function brancherSansClaude(el, ctx) {
+    el.querySelectorAll('.bac-sans-claude').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        b.disabled = true;
+        ctx.act({ t: 'sansClaude' });
+      });
+    });
   }
 
   /* ---------------- la correction animée, ligne par ligne ---------------- */
