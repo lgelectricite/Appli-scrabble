@@ -15,8 +15,9 @@ function check(n, c, e) {
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
-// 4 s de la3 très doux en WAV : remplace les .m4a si le navigateur de test
-// ne lit pas l'AAC (Chromium libre), pour vérifier quand même toute la lecture
+// 4 s de la3 très doux en WAV : remplace les .m4a pendant les tests, pour
+// vérifier l'enchaînement des morceaux sans attendre 2 min 30 (et sur un
+// Chromium qui ne lit pas l'AAC)
 function wavTest(secondes) {
   const fe = 22050, n = Math.round(fe * secondes), b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8);
@@ -72,13 +73,10 @@ function familles(src, nomVar) {
     p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
     await p.goto(URL_APP);
     await p.waitForSelector('#catalog .game-tile');
-    const aac = await p.evaluate(() => !!document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"'));
-    if (!aac) {
-      const wav = wavTest(4);
-      await ctx.route(/\/audio\/musique\/[a-z-]+\.m4a$/, r => r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }));
-      await p.reload();
-      await p.waitForSelector('#catalog .game-tile');
-    }
+    const wav = wavTest(4);
+    await ctx.route(/\/audio\/musique\/[a-z-]+\.m4a$/, r => r.fulfill({ status: 200, contentType: 'audio/wav', body: wav }));
+    await p.reload();
+    await p.waitForSelector('#catalog .game-tile');
     return p;
   }
   const etat = p => p.evaluate(() => GG.musique.etat());
@@ -102,6 +100,22 @@ function familles(src, nomVar) {
     check('toutes les musiques d’ambiance existent (' + toutes.length + ')',
       toutes.length >= 10 && Object.values(tailles).every(n => n > 200000), tailles);
     check('et sont servies', Object.values(servies).every(n => n > 0), servies);
+    // les vrais fichiers (sans le WAV de test) : AAC lisible et décodable
+    const decode = await p.evaluate(async l => {
+      if (!document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"')) return 'sans-aac';
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const o = {};
+      for (const t of l) {
+        try {
+          const buf = await ac.decodeAudioData(await (await fetch('audio/musique/' + t + '.m4a?vrai')).arrayBuffer());
+          o[t] = Math.round(buf.duration);
+        } catch (e) { o[t] = 0; }
+      }
+      ac.close();
+      return o;
+    }, toutes);
+    if (decode === 'sans-aac') console.log('  --  (ce Chromium ne lit pas l’AAC : décodage réel non vérifié)');
+    else check('les vraies musiques se décodent (60 à 150 s)', Object.values(decode).every(d => d >= 60 && d <= 151), decode);
 
     console.log('--- L’ambiance suit l’écran ---');
     check('accueil : « accueil »', (await etat(p)).ambiance === 'accueil', await etat(p));
