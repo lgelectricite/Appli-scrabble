@@ -54,7 +54,13 @@ function check(n, c, e) {
   // la carte du croupier est cachée tant que la main se joue (un blackjack
   // d'entrée résout la manche immédiatement : carte déjà révélée, c'est normal)
   // V2 : les boutons d'action arrivent après la distribution animée
-  await p.waitForSelector('#bj-stand, .bj-result', { timeout: 8000 }).catch(() => {});
+  await p.waitForSelector('#bj-stand, .bj-result, #bj-assur-non', { timeout: 8000 }).catch(() => {});
+  // un as chez le croupier (1 fois sur 13) : l'assurance est proposée d'abord
+  if (await p.locator('#bj-assur-non').count()) {
+    check('as du croupier : l’assurance est proposée', /Assurance/.test(await p.textContent('.bj-question')));
+    await p.click('#bj-assur-non');
+    await p.waitForSelector('#bj-stand, .bj-result', { timeout: 8000 }).catch(() => {});
+  }
   if (await p.locator('#bj-stand').count()) {
     check('carte du croupier cachée pendant la main', await p.locator('.bj-dos').count() === 1);
     await p.click('#bj-stand');

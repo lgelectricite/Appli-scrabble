@@ -1286,11 +1286,11 @@
     el.querySelectorAll('[data-a="vote"]').forEach(function (x) { x.addEventListener('click', voter); });
     brancherSansClaude(el, ctx);
     GG.fx.stagger(el.querySelectorAll('.bac-carte'), { gap: 80 });
-    // rien à juger : on passe tout seul à la correction
-    if (!aJuger && !attente) {
-      var k = 'auto:' + s.round + ':' + me;
-      if (!v.vus[k]) { v.vus[k] = true; setTimeout(function () { if (vb.isConnected) voter(); }, 1200); }
-    }
+    // rien à juger : on passe tout seul à la correction. Chaque écran programme
+    // son propre envoi : si une feuille en retard redessine l'écran entre-temps,
+    // l'ancien envoi ne part pas (son bouton n'est plus là) et le nouvel écran
+    // reprend la main — jamais d'envoi sur un écran que l'on n'a pas vu.
+    if (!aJuger && !attente) setTimeout(function () { if (vb.isConnected) voter(); }, 1200);
   }
 
   /* ---------------- la correction collective (sur un seul téléphone) ---------------- */

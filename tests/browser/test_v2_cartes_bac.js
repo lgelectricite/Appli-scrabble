@@ -222,20 +222,21 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     await passerSiBesoin(h);
     await h.waitForSelector('.hu-main .ha-card');
     await attendre(1600);
-    if (await h.locator('.hu-main .ha-card.ok').count()) {
-      await toucher(h, '.hu-main .ha-card.ok', 0);
-      await attendre(150);
+    // le joueur 1 finit son tour : il joue une carte jouable, sinon il pioche
+    // puis passe (ou joue la carte piochée) ; un 8 ouvre la roue des couleurs.
+    // On attend chaque écran : le jeu ignore un second appui dans les 350 ms
+    // (anti double-appui), et une carte jouée gèle la main 400 ms.
+    let passe = false;
+    for (let k = 0; k < 6 && !passe; k++) {
+      await attendre(450);
+      if (await h.locator('#overlay-pass:not(.hidden)').count()) { passe = await passerSiBesoin(h); break; }
       if (await h.locator('.hu-roue').count()) await h.locator('.ha-suit-btn').first().click();
-    } else {
-      await h.click('[data-a="draw"]');
-      await attendre(200);
-      if (await h.locator('[data-a="pass"]').count()) await h.click('[data-a="pass"]');
       else if (await h.locator('.hu-main .ha-card.ok').count()) await toucher(h, '.hu-main .ha-card.ok', 0);
-      await attendre(150);
-      if (await h.locator('.hu-roue').count()) await h.locator('.ha-suit-btn').first().click();
+      else if (await h.locator('[data-a="pass"]').count()) await h.click('[data-a="pass"]');
+      else await h.click('[data-a="draw"]');
+      await h.waitForFunction(() => !document.getElementById('overlay-pass').classList.contains('hidden') ||
+        document.querySelector('.hu-roue, [data-a="pass"]'), null, { timeout: 3000 }).catch(() => {});
     }
-    await attendre(300);
-    const passe = await passerSiBesoin(h);
     check('écran « passez le téléphone » puis la main du joueur 2', passe && /À vous|Joueur 2/.test(await h.textContent('#mini-area')));
     await quitter(h);
     await h.context().close(); await q.context().close(); await p.context().close();
@@ -504,7 +505,14 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       if (await non.count()) await non.first().click();
       await p.locator('.bac-bas [data-a="vote"]').click();
     }
-    for (const p of tel) await p.waitForSelector('.bac-res', { timeout: 15000 });
+    try {
+      for (const p of tel) await p.waitForSelector('.bac-res', { timeout: 15000 });
+    } catch (e) {
+      // diagnostic : ce que montre chaque téléphone quand la correction n'arrive pas
+      for (const p of tel) console.log('  écran : ' + await p.evaluate(() => ((document.querySelector('#mini-area') || {}).innerText || '')
+        .replace(/\s+/g, ' ').slice(0, 400) + ' | boutons vote : ' + [...document.querySelectorAll('[data-a="vote"]')].map(b => b.disabled ? 'grisé' : 'actif').join(',')));
+      throw e;
+    }
     await attendre(4200);
     const txt = await hote.textContent('.bac-res');
     check('mot inventé refusé à la majorité, et on sait par qui', /refusé par Manon et Zoé/.test(txt), txt.slice(0, 200));
@@ -514,6 +522,52 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
     for (const p of tel) await sansDebordement(p, 'correction réseau ' + (await p.evaluate(() => innerWidth)));
     for (const p of tel) await p.context().close();
     await relais.arreter();
+
+    console.log('--- Petit Bac : une feuille en retard (chrono écoulé) ne bloque pas l’hôte ---');
+    {
+      // l'invité n'envoie pas : au coup de sifflet, son brouillon part en retard
+      // et redessine l'écran de l'hôte pendant son envoi automatique (1,2 s)
+      const relais2 = await demarrer(8827);
+      const [h2, g2] = [await page(412, 780, 'hôte retard'), await page(390, 780, 'invité retard')];
+      for (const p of [h2, g2]) {
+        await p.evaluate(u => localStorage.setItem('gg-relais', u), relais2.url);
+        await p.reload();
+        await p.waitForSelector('.game-tile');
+      }
+      await h2.click('.game-tile[data-g="bac"]');
+      await h2.click('#btn-mini-online');
+      await h2.fill('#host-name', 'Loïc');
+      await h2.click('#btn-host-create');
+      await h2.waitForSelector('#host-step-lobby:not(.hidden)', { timeout: 15000 });
+      const code2 = (await h2.textContent('#host-code-big')).trim();
+      await g2.click('#btn-home-online');
+      await g2.fill('#online-name', 'Manon');
+      await g2.fill('#online-code', code2);
+      await g2.click('#btn-online-go');
+      await g2.waitForSelector('#online-lobby:not(.hidden)', { timeout: 15000 });
+      await h2.waitForFunction(() => document.querySelectorAll('.lobby-row').length === 2, null, { timeout: 10000 });
+      await h2.click('#btn-host-start');
+      for (const p of [h2, g2]) await p.waitForSelector('.bac-intro', { timeout: 15000 });
+      await h2.click('[data-duree="45"]');
+      await attendre(300);
+      await h2.locator('[data-a="start"]').first().click();
+      for (const p of [h2, g2]) await p.waitForSelector('.bac-chrono', { timeout: 10000 });
+      await attendre(500);
+      const L2 = (await h2.textContent('.bac-lettre')).trim();
+      const cats2 = ['prenom', 'animal', 'ville', 'metier', 'fruit', 'objet'];
+      await remplir(h2, L2, cats2);
+      await remplir(g2, L2, cats2);          // l'invité écrit… mais n'envoie pas
+      await h2.locator('.bac-bas [data-a="send"]').click();
+      // 45 s de chrono, puis l'hôte n'a rien à juger : il passe seul à la correction
+      await h2.waitForSelector('.bac-res', { timeout: 70000 }).catch(() => {});
+      const ecrans = [];
+      for (const p of [h2, g2]) ecrans.push(await p.evaluate(() => ((document.querySelector('#mini-area') || {}).innerText || '').replace(/\s+/g, ' ').slice(0, 300)));
+      check('feuille en retard : l’hôte arrive tout seul à la correction', await h2.locator('.bac-res').count() > 0, ecrans);
+      const motsInvite = await h2.evaluate(() => (document.querySelector('.bac-res') || {}).textContent || '');
+      check('… et la feuille de l’invité y figure', /Manon/.test(motsInvite));
+      for (const p of [h2, g2]) await p.context().close();
+      await relais2.arreter();
+    }
   }
 
   /* ============================ SÉCURITÉ ============================ */
