@@ -456,6 +456,14 @@ if (partie('pendu')) {
     check('duel : seul celui qui choisit peut écrire le mot', !pendu.apply(g, 1, { t: 'choose', w: 'CHAT' }).ok);
     check('duel : mot trop court ou avec chiffres refusé', !pendu.apply(g, 0, { t: 'choose', w: 'CH' }).ok &&
       !pendu.apply(g, 0, { t: 'choose', w: 'CHAT9' }).ok);
+    // contrôle qualité : le mot secret doit être un vrai mot
+    const dico = { dict: { set: new Set(['ZOZOTER', 'CHAT']) } };
+    check('duel : suite de lettres refusée (sans dictionnaire)', !pendu.apply(GG.clone(g), 0, { t: 'choose', w: 'XKQZB' }).ok &&
+      !pendu.apply(GG.clone(g), 0, { t: 'choose', w: 'BAAAB' }).ok);
+    check('duel : mot inventé refusé quand le dictionnaire est là',
+      /dictionnaire/.test(pendu.apply(GG.clone(g), 0, { t: 'choose', w: 'BALOUTRA' }, dico).error || ''));
+    check('duel : mot rare du dictionnaire accepté', pendu.apply(GG.clone(g), 0, { t: 'choose', w: 'zozoter' }, dico).ok);
+    check('duel : mot courant du jeu accepté même sans dictionnaire', pendu.apply(GG.clone(g), 0, { t: 'choose', w: 'Tomate' }, dico).ok);
     let r = pendu.apply(g, 0, { t: 'choose', w: 'Éléphant', cat: '<img src=x onerror=alert(1)>' });
     check('duel : accents retirés, catégorie inconnue ignorée (liste blanche)', r.ok && g.secret === 'ELEPHANT' && g.cat === '');
     check('duel : c’est à Tom de deviner', pendu.turnOf(g) === 1 && g.current === 1);

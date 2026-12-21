@@ -2199,7 +2199,7 @@
     if (sv.type === 'reseau') { reprendPartieEnLigne(sv); return; }
     if (sv.type === 'mini') {
       var mod = window.GG.byId[sv.jeu];
-      var besoinDico = sv.jeu === 'motus';
+      var besoinDico = sv.jeu === 'motus' || sv.jeu === 'pendu';
       (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
         pendingGame = currentGame = sv.jeu;
         miniMod = mod;
@@ -2231,7 +2231,7 @@
      sa place grâce à son jeton — les autres attendent sur leur écran. */
   function reprendPartieEnLigne(sv) {
     if (!window.GG.Online.disponible()) { showRelaisSettings(); return; }
-    var besoinDico = sv.jeu === 'mots' || sv.jeu === 'motus';
+    var besoinDico = sv.jeu === 'mots' || sv.jeu === 'motus' || sv.jeu === 'pendu';
     (besoinDico ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
       netKind = 'online';
       mode = 'host';
@@ -2743,7 +2743,7 @@
     for (var i = 1; i <= miniCount; i++) {
       names.push(($('mini-name-' + i).value.trim() || 'Joueur ' + i).slice(0, 14));
     }
-    var needDict = pendingGame === 'motus'; // seul Mot Mystère valide au dictionnaire
+    var needDict = pendingGame === 'motus' || pendingGame === 'pendu'; // ces jeux valident au dictionnaire
     (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
       currentGame = pendingGame;
       miniMod = mod;
@@ -2760,7 +2760,7 @@
     var mod = window.GG.byId[pendingGame];
     var names = [($('msolo-name').value.trim() || 'Vous').slice(0, 14)];
     for (var i = 0; i < miniSoloBots; i++) names.push(BOT_NAMES[i]);
-    var needDict = pendingGame === 'motus';
+    var needDict = pendingGame === 'motus' || pendingGame === 'pendu';
     (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
       currentGame = pendingGame;
       miniMod = mod;
@@ -2794,7 +2794,7 @@
         try { a = miniMod.bot(window.GG.clone(miniState), i, { dict: dict, niveau: miniState.niveauIA || 'moyen' }); } catch (e) { a = null; }
         if (!a) continue;
         var res = null;
-        try { res = miniMod.apply(miniState, i, a, { dict: dict }); } catch (e2) { res = null; }
+        try { res = miniMod.apply(miniState, i, a, { dict: dict, mode: mode }); } catch (e2) { res = null; }
         if (res && res.ok) {
           if (res.timer) {
             clearTimeout(miniTimer);
@@ -2990,7 +2990,7 @@
   }
 
   function miniApplyAuthority(player, action, peer) {
-    var res = miniMod.apply(miniState, player, action, { dict: dict });
+    var res = miniMod.apply(miniState, player, action, { dict: dict, mode: mode });
     if (!res.ok) {
       if (peer) peer.net.send({ t: 'err', msg: res.error });
       else toast(res.error);
@@ -3033,7 +3033,7 @@
     function rendre(action) {
       if (!action || miniState !== etat || miniMod !== jeu) return;
       var res = null;
-      try { res = jeu.apply(miniState, -1, action, { dict: dict }); } catch (e) { res = null; }
+      try { res = jeu.apply(miniState, -1, action, { dict: dict, mode: mode }); } catch (e) { res = null; }
       if (res && res.ok) miniAfterChange();
     }
     var p;
@@ -3797,7 +3797,7 @@
       return;
     }
     // Mini-jeu en réseau : l'hôte crée l'état et fait autorité
-    var needDict = pendingGame === 'motus'; // seul Mot Mystère valide au dictionnaire
+    var needDict = pendingGame === 'motus' || pendingGame === 'pendu'; // ces jeux valident au dictionnaire
     (needDict ? loadDict().catch(function () {}) : Promise.resolve()).then(function () {
       currentGame = pendingGame;
       miniMod = window.GG.byId[currentGame];

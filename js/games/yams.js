@@ -44,10 +44,8 @@
       case 'brelan': return has(3) ? sum(dice) : 0;
       case 'carre': return has(4) ? sum(dice) : 0;
       case 'full': {
-        var three = c.indexOf(3) > 0 || c.indexOf(5) > 0;
-        var pair = false;
-        for (var i = 1; i <= 6; i++) if (c[i] === 2) pair = true;
-        return (c.indexOf(5) > 0 || (three && pair)) ? 25 : 0;
+        // trois pareils + deux pareils d'une autre valeur (un Yams n'en est pas un)
+        return (c.indexOf(3) > 0 && c.indexOf(2) > 0) ? 25 : 0;
       }
       case 'psuite': {
         var runs = ['1234', '2345', '3456'];
@@ -397,7 +395,7 @@
       return html;
     },
 
-    apply: function (state, player, action) {
+    apply: function (state, player, action, ctx) {
       action = action || {};
       norm(state);
       if (state.finished) return { ok: false, error: 'Partie terminée.' };
@@ -410,7 +408,8 @@
       if (action.t === 'annule') {
         var an = state.annulable;
         if (!an) return { ok: false, error: 'Plus rien à annuler.' };
-        if (player !== an.player && player !== state.current) return { ok: false, error: 'Ce n’est pas votre choix.' };
+        var memeTel = ctx && ctx.mode === 'local' && player === state.current;
+        if (player !== an.player && !memeTel) return { ok: false, error: 'Ce n’est pas votre choix.' };
         if (state.rolls !== 3) return { ok: false, error: 'Le joueur suivant a déjà lancé.' };
         state.players[an.player].sheet[an.cat] = null;
         state.current = an.player;

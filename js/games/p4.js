@@ -453,7 +453,9 @@
       if (action.t === 'serie') {
         var n = action.n | 0;
         if (SERIES.indexOf(n) === -1) return { ok: false, error: 'Série inconnue.' };
-        if (state.manche !== 1 || state.coups > 0 || state.roundOver) {
+        // toute la 1re manche : aucune manche n’est encore gagnée (et un robot
+        // qui commence ne doit pas empêcher de choisir)
+        if ((state.manche || 1) !== 1 || state.roundOver) {
           return { ok: false, error: 'La série est déjà lancée.' };
         }
         state.opts = { manches: n };
@@ -531,7 +533,7 @@
       var html = '<div class="p4-v2' + (s.roundOver && !s.draw ? ' gagne' : '') + '">';
 
       // ---- série : choix avant le premier jeton, puis le compteur ----
-      if ((s.manche || 1) === 1 && !s.coups && !s.roundOver) {
+      if ((s.manche || 1) === 1 && !s.roundOver) {
         html += '<div class="p4-serie choix"><span>Série en</span>';
         SERIES.forEach(function (n) {
           html += '<button class="p4-serie-btn' + (n === nMan ? ' on' : '') + '" data-serie="' + n + '">' +

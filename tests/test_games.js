@@ -168,6 +168,7 @@ check('brelan : 0 sinon', cs('brelan', [4, 4, 3, 2, 6]) === 0);
 check('carré', cs('carre', [5, 5, 5, 5, 2]) === 22);
 check('full = 25', cs('full', [3, 3, 3, 6, 6]) === 25);
 check('full raté = 0', cs('full', [3, 3, 4, 6, 6]) === 0);
+check('un Yams n’est pas un Full (3 + 2 pareils)', cs('full', [4, 4, 4, 4, 4]) === 0);
 check('petite suite = 30', cs('psuite', [1, 2, 3, 4, 6]) === 30);
 check('grande suite = 40', cs('gsuite', [2, 3, 4, 5, 6]) === 40);
 check('yams = 50', cs('yams', [6, 6, 6, 6, 6]) === 50);

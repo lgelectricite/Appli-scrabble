@@ -30,13 +30,14 @@ if (joue('p4')) {
   check('niveaux déclarés', JSON.stringify(p4.niveaux) === '["facile","moyen","difficile"]');
   check('choix d’une série en 5 avant le 1er jeton', p4.apply(g, 1, { t: 'serie', n: 5 }).ok && g.opts.manches === 5);
   check('série inconnue refusée', !p4.apply(g, 0, { t: 'serie', n: 4 }).ok);
-  p4.apply(g, 0, { t: 'serie', n: 1 });
   p4.apply(g, 0, { t: 'drop', col: 3 });
-  check('série figée après le 1er jeton', !p4.apply(g, 0, { t: 'serie', n: 3 }).ok && g.opts.manches === 1);
+  check('série encore au choix pendant la 1re manche (un robot qui commence ne la bloque plus)',
+    p4.apply(g, 0, { t: 'serie', n: 1 }).ok && g.opts.manches === 1);
   [0, 3, 0, 3, 0].forEach((c, k) => p4.apply(g, k % 2 === 0 ? 1 : 0, { t: 'drop', col: c }));
   // B (jaune) : 3 jetons colonne 0 ; A : 3 jetons colonne 3 → A gagne au prochain
   const fin = p4.apply(g, 0, { t: 'drop', col: 3 });
   check('manche gagnée = série gagnée en 1 manche', g.roundOver && g.winner === 0 && g.serieGagnee);
+  check('série figée une fois la 1re manche jouée', !p4.apply(g, 0, { t: 'serie', n: 3 }).ok && g.opts.manches === 1);
   check('minuteur de fin de série (le temps de voir la ligne)', fin.timer && fin.timer.action.t === 'fin', fin);
   check('pas encore terminé tant que la ligne brille', !p4.over(g));
   check('« manche suivante » refusée : la série est gagnée', !p4.apply(g, 0, { t: 'again' }).ok);
@@ -452,6 +453,10 @@ if (joue('yams')) {
   check('case marquée, main à Marc', pts !== null && g.current === 1);
   check('Marc (pas encore lancé) ou Léa peuvent annuler', g.annulable && g.annulable.player === 0);
   const g3 = GG.clone(g);
+  check('à distance, le joueur suivant ne peut pas annuler le choix de Léa',
+    !ym.apply(GG.clone(g), 1, { t: 'annule' }, { mode: 'host' }).ok);
+  check('sur un seul téléphone, celui qui le tient (le suivant) peut l’annuler',
+    ym.apply(GG.clone(g), 1, { t: 'annule' }, { mode: 'local' }).ok);
   check('annulation : la case redevient libre, Léa rejoue avec SES dés', ym.apply(g, 0, { t: 'annule' }).ok &&
     g.players[0].sheet.chance === null && g.current === 0 && g.rolls === 1 && g.dice.join() === g3.annulable.dice.join());
   ym.apply(g3, 1, { t: 'roll', n: 3 });

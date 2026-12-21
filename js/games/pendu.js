@@ -57,6 +57,24 @@
     for (var i = 0; i < t.length; i++) if (t[i].id === id) return t[i];
     return null;
   }
+  /* le mot secret d'un duel : un vrai mot, pas « XKQZ » */
+  var connus = null;
+  function motConnu(w) {
+    if (!connus) {
+      connus = {};
+      (GG.MOTS_COURANTS || []).forEach(function (m) { connus[sansAccents(m)] = true; });
+      FALLBACK.forEach(function (m) { connus[m] = true; });
+    }
+    return !!connus[w];
+  }
+  function verifierSecret(w, ctx) {
+    if (motConnu(w)) return '';
+    var set = ctx && ctx.dict && ctx.dict.set && ctx.dict.set.size ? ctx.dict.set : null;
+    if (set) return set.has(w) ? '' : '« ' + w + ' » n’est pas dans le dictionnaire.';
+    // dictionnaire indisponible : au moins une voyelle, pas trois fois la même lettre de suite
+    if (!/[AEIOUY]/.test(w) || /(.)\1\1/.test(w)) return '« ' + w + ' » ne ressemble pas à un mot.';
+    return '';
+  }
   function stockage() {
     try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; }
   }
@@ -329,7 +347,7 @@
       return copy;
     },
 
-    apply: function (state, player, action) {
+    apply: function (state, player, action, ctx) {
       if (state.finished) return { ok: false, error: 'Partie terminée.' };
       if (action.t === 'level' || action.t === 'duel') {
         if (state.phase !== 'setup') return { ok: false, error: 'Niveau déjà choisi.' };
@@ -356,6 +374,8 @@
         if (player !== state.chooser) return { ok: false, error: 'Ce n’est pas à vous de choisir le mot.' };
         var w = sansAccents(action.w).replace(/[\s'’-]/g, '');
         if (!/^[A-Z]{3,14}$/.test(w)) return { ok: false, error: 'Un mot de 3 à 14 lettres, sans chiffre ni espace.' };
+        var pasUnMot = verifierSecret(w, ctx);
+        if (pasUnMot) return { ok: false, error: pasUnMot };
         var cat = themeDe(action.cat) ? action.cat : '';
         debutManche(state, w, cat);
         state.current = suivant(state, state.chooser);

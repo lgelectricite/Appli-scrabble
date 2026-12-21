@@ -246,7 +246,9 @@
       if (action.t === 'serie') {
         var n = action.n | 0;
         if (SERIES.indexOf(n) === -1) return { ok: false, error: 'Série inconnue.' };
-        if (state.manche !== 1 || state.coups > 0 || state.roundOver) {
+        // toute la 1re manche : aucune manche n’est encore gagnée (et un robot
+        // qui commence ne doit pas empêcher de choisir)
+        if ((state.manche || 1) !== 1 || state.roundOver) {
           return { ok: false, error: 'La série est déjà lancée.' };
         }
         state.opts = { manches: n };
@@ -318,7 +320,7 @@
       el._v2 = { jeu: 'morpion', cle: cle, coups: s.coups };
 
       var html = '<div class="ttt-v2">';
-      if ((s.manche || 1) === 1 && !s.coups && !s.roundOver) {
+      if ((s.manche || 1) === 1 && !s.roundOver) {
         html += '<div class="ttt-serie choix"><span>Série en</span>';
         SERIES.forEach(function (n) {
           html += '<button class="ttt-serie-btn' + (n === nMan ? ' on' : '') + '" data-serie="' + n + '">' + n + '</button>';
