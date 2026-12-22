@@ -281,6 +281,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   display: inline-block; width: 1.08em; height: 1.08em; margin-right: .22em; vertical-align: -.17em; flex: none;
   background-size: contain; background-repeat: no-repeat; background-position: center;
 }
+.bb-jk-colle { white-space: nowrap; }
 /* la ligne au-dessus du plateau : le niveau, ou la consigne du joker armé ; toujours une seule ligne */
 .bb-jk-ecran .bb-lvl-tag { justify-content: center; height: 20px; margin: -1px 0; transition: color .15s; }
 .bb-jk-ecran .bb-lvl-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -761,3 +762,42 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 }
 .bb-jk-conf .bb-jk-comptoir .btn { flex: 1 1 0; width: auto; margin: 0; min-height: 48px; }
 .bb-jk-conf .btn.link { min-height: 48px; padding: 4px 2px; text-wrap: balance; font-size: 14.5px; line-height: 1.15; color: #ffe9c9; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------------- les fenêtres de résultat : la tirelire et le Rab ---------------- */
+.bb-res { max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); overflow-y: auto; overscroll-behavior: contain; }
+.bb-jk-gain, .bb-jk-plein {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; margin: 8px auto 3px; padding: 3px 15px 3px 7px; border-radius: 999px;
+  font-family: var(--f-titre); font-size: 16px; font-weight: 500; line-height: 1.2; color: #ffe9c9; background: rgba(6, 4, 26, .5); box-shadow: inset 0 0 0 1.5px rgba(255, 209, 99, .6), 0 0 18px rgba(255, 190, 60, .18);
+}
+.bb-jk-gain .bb-jk-pepite, .bb-jk-plein .bb-jk-pepite { flex: none; width: 27px; height: 27px; margin: 0; }
+.bb-jk-gain .bb-jk-n { font-variant-numeric: tabular-nums; }
+.bb-jk-plein { font-weight: 600; color: #ffd75e; }
+.bb-jk-ouvre {
+  margin: 8px 0 3px; padding: 8px 12px; border-radius: 16px; font-family: var(--f-titre); font-size: 16px; font-weight: 600; line-height: 1.22; text-wrap: balance; color: #4a2600;
+  background: linear-gradient(135deg, #ffe98f, #ffc34a); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85), 0 4px 14px rgba(255, 180, 40, .35);
+}
+/* le Rab offert : un lingot doré au-dessus de « Réessayer » ; le payant, dessous, plus sage */
+.bb-jk-rab { touch-action: manipulation; }
+.bb-jk-rab.offert {
+  position: relative; display: block; width: 100%; min-height: 58px; margin: 12px 0 2px; padding: 6px 10px; border: none; border-radius: 20px; overflow: hidden; cursor: pointer;
+  font-family: var(--f-titre); font-size: 20px; font-weight: 700; line-height: 1.15; color: #4a2600; text-shadow: 0 1px 0 rgba(255, 255, 255, .55);
+  background: linear-gradient(180deg, #fff2ad, #ffcf42 46%, #ff9f1c); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .8), 0 5px 0 #a35c00, 0 10px 24px rgba(255, 170, 40, .4); transition: transform .12s var(--doux);
+}
+.bb-jk-rab.offert::after {
+  content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .7), transparent);
+  transform: translateX(-160%) skewX(-18deg); animation: bbJkReflet 3.2s ease-in-out 1.1s infinite;
+}
+@keyframes bbJkReflet { 0% { transform: translateX(-160%) skewX(-18deg); } 32%, 100% { transform: translateX(420%) skewX(-18deg); } }
+.bb-jk-rab.offert:active { transform: translateY(3px); }
+.bb-jk-rab.offert:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.bb-jk-rab.offert:disabled { opacity: 1; }
+.bb-carte .btn.bb-jk-rab { min-height: 50px; padding: 6px 10px; font-size: 17px; border-color: rgba(255, 209, 99, .75); color: #ffe9c9; }
+.bb-jk-rab span { display: inline-flex; align-items: center; justify-content: center; white-space: pre; }
+.bb-jk-rab .bb-jk-pepite { width: 1.45em; height: 1.45em; margin: 0 3px 0 0; }
+.bb-carte .btn.bb-jk-rab.confirme { color: #4a2600; border-color: #fff; background: linear-gradient(180deg, #fff2ad, #ffcf42 46%, #ff9f1c); }
+.bb-jk-rab-non { margin: 10px 0 0; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--txt-2); text-wrap: balance; }
+/* écrans très courts : les fenêtres de résultat se tassent avant de défiler */
+@media (max-height: 640px) {
+  .bb-res { padding-top: 14px; padding-bottom: 8px; }
+  .bb-res .bb-carte-lvl { margin-bottom: 6px; font-size: 27px; }
+}

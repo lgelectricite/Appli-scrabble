@@ -1462,7 +1462,8 @@
       '<p><strong>Comment jouer :</strong> glissez un bonbon vers son voisin (ou touchez-les l’un après l’autre) : l’échange doit aligner au moins 3 bonbons identiques, qui sont croqués. Tout retombe, il en pleut de nouveaux, et les cascades rapportent de plus en plus.</p>' +
       '<p><strong>🍭 Les spéciaux :</strong> 4 alignés = un <strong>bonbon rayé</strong> qui balaie une ligne ou une colonne · liaison en <strong>L, en T ou en carré</strong> = un <strong>bonbon enveloppé</strong> qui explose autour de lui · 5 alignés = un <strong>sucre magique</strong> : échangez-le avec un bonbon pour croquer toute sa couleur !</p>' +
       '<p><strong>💥 Les combos :</strong> échangez deux spéciaux entre eux : rayé + rayé = une croix · rayé + enveloppé = trois lignes et trois colonnes · enveloppé + enveloppé = une déflagration géante · sucre magique + rayé = toute la couleur devient rayée · deux sucres magiques = tout le plateau !</p>' +
-      '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte des points, un peu plus à chaque fois (1 000, 1 100, 1 200…), puis devient un bonbon rayé ou enveloppé. Ils éclatent ensuite en chaîne et le <strong>combo</strong> monte au fil des explosions, jusqu’à ×8. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>',
+      '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte des points, un peu plus à chaque fois (1 000, 1 100, 1 200…), puis devient un bonbon rayé ou enveloppé. Ils éclatent ensuite en chaîne et le <strong>combo</strong> monte au fil des explosions, jusqu’à ×8. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>' +
+      '<p><strong>🥄 Les jokers :</strong> chaque record battu sur un niveau réussi remplit votre tirelire de pépites (1 pépite pour 1 000 points de record). À la Confiserie, échangez-les contre une Petite Cuillère, qui croque la case de votre choix, ou un Éclair, qui vide une ligne et une colonne. Après un échec, quand le but est tout près, le Rab offre 5 coups de plus.</p>',
     min: 1, max: 1,
     hotseat: true, hotseatMax: 1, hidden: false, netOnly: false,
     noBadges: true,
@@ -2324,9 +2325,9 @@
       '<div class="bb-jk-auvent" aria-hidden="true"><i></i></div>' +
       '<div class="bb-jk-etal"><div class="bb-jk-bocaux" aria-hidden="true">' + bocaux + '</div>' +
       '<p class="bb-jk-solde"><span aria-hidden="true">' + PEPITE + '<b></b> <span class="bb-jk-mot"></span></span><span class="bb-jk-lu" role="status"></span></p>' +
-      (accueil ? '<p class="bb-jk-accueil">Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.</p>' : '') +
+      (accueil ? '<p class="bb-jk-accueil">' + colle('Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
       articleHtml('cuillere') + articleHtml('croix') +
-      '<p class="bb-jk-note">Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.</p>' +
+      '<p class="bb-jk-note">' + colle('Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.') + '</p>' +
       '<p class="bb-jk-note">Chaque record battu remplit la tirelire.</p></div>' +
       '<div class="bb-jk-comptoir"><button class="btn" data-a="ferme">Fermer</button></div></div></div>';
     peintConf(C);
@@ -2782,6 +2783,9 @@
       else if (g.k === 'ingr') manque = 'Il manquait ' + n + ' noisette' + (n > 1 ? 's' : '') + '.';
       else manque = 'Il manquait ' + n + ' bonbon' + (n > 1 ? 's' : '') + '.';
     }
+    // la tirelire de cette réussite (sac.der) et le record du niveau, relus dans le sac
+    var sac = JOKERS_ACTIFS ? lisSac() : null, der = null, recN = sac ? sac.rec[lvl] | 0 : Math.max(prog.best[lvl] | 0, r.score);
+    if (gagne && sac && sac.der && sac.der.id === String(r.ts) + '-' + lvl) der = sac.der;
     var titres = ['Réussi !', 'Bien joué !', 'Délicieux !', 'Divin !'];
     var html = '<div class="bb-voile' + (gagne ? ' gagne' : ' perdu') + '"><div class="bb-carte bb-res" role="dialog">' +
       '<div class="bb-carte-lvl">Niveau ' + lvl + '</div>' +
@@ -2790,10 +2794,11 @@
       '<div class="bb-res-score"><span id="bb-res-pts">0</span> <small>points</small></div>' +
       (gagne && r.bonusCoups > 0 ? '<div class="bb-res-bonus">🍬 Sucre final : ' + r.bonusCoups + ' coup' + (r.bonusCoups > 1 ? 's' : '') +
         ' en réserve <b>+' + nf(r.bonus | 0) + '</b></div>' : '') +
+      (der ? gainHtml(der) : '') +
       (manque ? '<p class="bb-carte-tx">' + manque + '</p>' : '') +
-      '<p class="bb-res-best">🏅 Record du niveau : ' + nf(Math.max(prog.best[lvl] | 0, r.score)) + '</p>' +
+      (recN > 0 || !sac ? '<p class="bb-res-best">🏅 Record du niveau : ' + nf(recN) + '</p>' : '') +
       (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><button class="btn" data-a="retry">↻ Rejouer</button>'
-        : '<button class="btn big jeu" data-a="retry">↻ Réessayer</button>') +
+        : '<div class="bb-jk-rab-haut"></div><button class="btn big jeu" data-a="retry">↻ Réessayer</button><div class="bb-jk-rab-bas"></div>') +
       '<button class="btn link" data-a="map">🗺️ Carte</button></div></div>';
     V.modal.innerHTML = html;
     var carte = V.modal.querySelector('.bb-carte');
@@ -2825,12 +2830,16 @@
       GG.sfx.play('lose');
       GG.haptic('warning');
     }
+    if (der && frais && !GG.fx.reduced()) feteGain(V, der, 520 * r.stars + 400);
     var fait = false;
     function go(a) {
       if (fait) return; fait = true;
       GG.sfx.play('tap');
+      // un Rab offert qu'on laisse est perdu : il ne se propose qu'une fois
+      if (V.modal.querySelector('.bb-jk-rab.offert')) changeSac(function (x) { if (x.rabOffert) return false; x.rabOffert = 1; });
       if (!ctx.act(a)) fait = false;
     }
+    if (!gagne && sac) poseRab(V, sac);
     var bn = V.modal.querySelector('[data-a="next"]');
     // anti double-appui : les boutons ne s'arment qu'après l'apparition de la fenêtre
     V.modal.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
@@ -2838,6 +2847,130 @@
     if (bn) bn.addEventListener('click', function () { go({ t: 'start', lvl: lvl + 1 }); });
     V.modal.querySelector('[data-a="retry"]').addEventListener('click', function () { go({ t: 'start', lvl: lvl }); });
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () { go({ t: 'backmap' }); });
+  }
+
+  /* ce que la réussite a versé dans la tirelire (rien si aucun millier nouveau), et l'ouverture */
+  function gainHtml(der) {
+    return (der.plein ? '<p class="bb-jk-plein">' + PEPITE + 'Tirelire pleine</p>'
+      : der.gain > 0 ? '<p class="bb-jk-gain">' + PEPITE + '<span>+<span class="bb-jk-n">' + nf(der.gain) + '</span> pépite' + (der.gain > 1 ? 's' : '') + ' dans votre tirelire</span></p>' : '') +
+      (der.kit ? '<p class="bb-jk-ouvre">' + colle('🎁 La Confiserie ouvre : un cadeau vous attend !') + '</p>' : '');
+  }
+  /* après la dernière étoile : la pépite vole du score à la tirelire, puis la Confiserie s'annonce */
+  function feteGain(V, der, t0) {
+    var g = V.modal.querySelector('.bb-jk-gain'), plein = V.modal.querySelector('.bb-jk-plein'), o = V.modal.querySelector('.bb-jk-ouvre');
+    var ligne = g || plein, T = t0;
+    function a(e, t, f) { setTimeout(function () { if (e.isConnected) f(); }, t); }
+    [ligne, o].forEach(function (e) { if (e) e.style.visibility = 'hidden'; });
+    function arrive() {
+      GG.sfx.play('coin', { pitch: 1.6 });
+      GG.haptic('light');
+      GG.fx.pop(ligne, 1.08);
+      GG.fx.burst(ligne.querySelector('.bb-jk-pepite'), { count: 12, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff9124'], size: 0.8 });
+    }
+    if (plein) {
+      a(plein, T, function () { plein.style.visibility = ''; arrive(); });
+      T += 700;
+    } else if (g) {
+      var n = g.querySelector('.bb-jk-n'), score = V.modal.querySelector('#bb-res-pts');
+      n.textContent = '1';
+      a(g, T, function () {
+        g.style.visibility = '';
+        GG.fx.flyTo(score, g.querySelector('.bb-jk-pepite'), { html: '<span style="font-size:32px;line-height:1">' + PEPITE + '</span>', duration: 500, arc: 0.5, rotate: 220, scaleTo: 0.8 });
+      });
+      a(g, T + 500, function () {
+        arrive();
+        GG.fx.countUp(n, 1, der.gain, 600, nf);
+      });
+      T += 1400;
+    }
+    if (o) a(o, T, function () {
+      o.style.visibility = '';
+      GG.sfx.play('bell');
+      GG.haptic('success');
+      GG.fx.bounceIn(o);
+    });
+  }
+
+  /* ---------- le Rab : 5 coups de plus après un échec tout près du but ---------- */
+  /* un seul cas s'affiche, dans cet ordre : la raison du refus, l'offert, le payant, ce qui manque */
+  function poseRab(V, sac) {
+    var ctx = V.ctx, s = ctx.state, p = s.players[ctx.me], prix = JOKERS.rab.prix, plus = 'Le Rab : +' + JOKERS.rab.coups + ' coups · ';
+    var haut = V.modal.querySelector('.bb-jk-rab-haut'), bas = V.modal.querySelector('.bb-jk-rab-bas');
+    haut.innerHTML = bas.innerHTML = '';
+    if (!sac.kit || !s.res || s.res.bloque) return;
+    var non = refusRab(s, p);
+    if (!non && !sac.rabOffert) haut.innerHTML = '<button class="bb-jk-rab offert" data-a="rab" aria-label="Le Rab offert : ' + JOKERS.rab.coups + ' coups de plus">' + plus + 'Offert</button>';
+    else if (!non && sac.pts >= prix) bas.innerHTML = '<button class="btn bb-jk-rab" data-a="rab"></button>';
+    else {
+      if (!non) non = 'Le Rab coûte ' + pepites(prix) + ' : il vous en manque ' + nf(prix - sac.pts) + '.';
+      if (non !== 'Rien à reprendre.') bas.innerHTML = '<p class="bb-jk-rab-non">' + colle(GG.esc(non)) + '</p>';
+      return;
+    }
+    var bouton = V.modal.querySelector('[data-a="rab"]'), offert = bouton.classList.contains('offert'), confT = 0, retour = 0, fait = false;
+    function repos() { // le Rab payant, avant son premier appui
+      confT = 0;
+      bouton.classList.remove('confirme');
+      bouton.innerHTML = '<span>' + plus + PEPITE + nf(prix) + '</span>';
+      bouton.setAttribute('aria-label', 'Le Rab : ' + JOKERS.rab.coups + ' coups de plus pour ' + pepites(prix));
+    }
+    if (!offert) repos();
+    bouton.addEventListener('click', function () {
+      if (fait) return;
+      if (!offert) {
+        var t = Date.now();
+        if (!confT) { // premier appui : on demande confirmation, 4 secondes
+          confT = t;
+          bouton.classList.add('confirme');
+          bouton.innerHTML = '<span>Confirmer · ' + PEPITE + nf(prix) + '</span>';
+          bouton.setAttribute('aria-label', 'Confirmer le Rab : ' + pepites(prix));
+          GG.sfx.play('tap');
+          retour = setTimeout(function () { if (bouton.isConnected) repos(); }, 4000);
+          return;
+        }
+        if (t - confT < 500) return; // le texte doit avoir été vu : un double appui ne paie pas
+        clearTimeout(retour);
+      }
+      if (refusRab(s, p)) return;
+      var pris = changeSac(function (x) { return payerRab(x, offert); });
+      if (!pris) { // pris ou dépensé dans un autre onglet : la fenêtre redit ce qu'il en est
+        GG.sfx.play('wrong');
+        poseRab(V, lisSac());
+        return;
+      }
+      fait = true;
+      var avant = {}, id;
+      for (id in V.pos) avant[id] = V.pos[id];
+      if (ctx.act({ t: 'rab' }) === false) {
+        // plateau sans échange, même mélangé : la coque l'a dit, on rend exactement ce qui a été pris
+        changeSac(function (x) { rembourserRab(x, offert); });
+        if (bouton.isConnected) poseRab(V, lisSac());
+        return;
+      }
+      V.sac = lisSac();
+      peintRangee(V);
+      feteRab(V, avant);
+    });
+  }
+  /* la partie repart : le compteur remonte de 0 à 5 (et, si le plateau a dû être mélangé, il le montre) */
+  function feteRab(V, avant) {
+    var ec = V.root.querySelector('#bb-coups'), rond = ec.parentNode, n = JOKERS.rab.coups, bouge = 0, id;
+    GG.sfx.play('reveal');
+    GG.haptic('success');
+    if (GG.fx.reduced() || !aLEcran(V)) return;
+    GG.fx.countUp(ec, 0, n, 600, function (v) { // (un coup joué aussitôt garde le dernier mot)
+      var q = V.ctx.state.players[V.me];
+      return q.moves === n ? v : q.moves;
+    });
+    GG.fx.pop(rond, 1.35);
+    GG.fx.burst(rond, { count: 18, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff7ac3'] });
+    GG.fx.floatText(rond, '+' + n, { color: '#ffe27a', size: 40, dy: -34, duration: 1300 });
+    for (id in V.pos) {
+      if (avant[id] === undefined || avant[id] === V.pos[id] || !V.map[id]) continue;
+      bouge++;
+      anime(V.map[id], [{ transform: posCss(avant[id]) }, { transform: 'translate(350%,350%) scale(.6)', offset: 0.5 }, { transform: posCss(V.pos[id]) }],
+        { duration: 620, easing: 'cubic-bezier(.5,0,.3,1)' });
+    }
+    if (bouge) banniere(V, 'Plus de coup possible : on mélange !', 'melange');
   }
 
   /* quitter le niveau en cours pour la carte (après confirmation) */
@@ -2851,7 +2984,8 @@
     V.modalCle = 'quitte';
     V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte" role="dialog" aria-label="Quitter le niveau">' +
       '<div class="bb-carte-lvl">Quitter le niveau ?</div>' +
-      '<p class="bb-carte-tx">Le niveau en cours sera perdu. Vous pourrez le recommencer depuis la carte.</p>' +
+      '<p class="bb-carte-tx">Le niveau en cours sera perdu. Vous pourrez le recommencer depuis la carte.' +
+      (nbJoue(s, 'cuillere') || nbJoue(s, 'croix') ? ' Les jokers déjà joués ne sont pas rendus.' : '') + '</p>' +
       '<button class="btn big jeu" data-a="reste">Continuer à jouer</button>' +
       '<button class="btn" data-a="part">🗺️ Retour à la carte</button></div></div>';
     GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
@@ -3005,6 +3139,8 @@
   };
   /* la pépite dessinée (toujours muette : le nom accessible du bouton dit l'unité) */
   var PEPITE = '<i class="bb-jk-pepite" aria-hidden="true"></i>';
+  /* la ponctuation double reste collée à son mot en fin de ligne (le texte, lui, ne change pas) */
+  function colle(h) { return h.replace(/([^\s>]+) ([:!?])/g, '<span class="bb-jk-colle">$1 $2</span>'); }
   function pepites(n) { return nf(n) + ' pépite' + (n > 1 ? 's' : ''); }
   function dessinJoker(k, cls) { return '<i class="bb-jk-ic bb-jk-i-' + k + (cls ? ' ' + cls : '') + '" aria-hidden="true"></i>'; }
 

@@ -1202,12 +1202,224 @@ async function testConfiserie(browser) {
   await ctx.close();
 }
 
+/* ================================================================
+ * La fin d'un niveau : le Rab, la tirelire (consigne « jokers », tests N6 à N9, N12, N13)
+ * ================================================================ */
+/* niveau à un coup de la fin : après le meilleur coup (même tirage), il manquera `manque` points */
+const dernierCoup = (lvl, manque, plus) => enJeu(lvl) + ` st.goal = { k: 'score', n: 9e6 }; st.players[0].moves = 1; ${plus || ''}
+  const mv = bb._meilleurCoup(st, st.players[0]), q = JSON.parse(JSON.stringify(st));
+  bb._setRandom(bb._mulberry(77)); bb.apply(q, 0, { t: 'swap', a: mv[0], b: mv[1] }); bb._setRandom(null);
+  st.goal.n = q.players[0].score + ${manque};`;
+/* le vrai dernier coup, joué au doigt, jusqu'à la fenêtre de résultat */
+async function finitNiveau(p) {
+  const mv = await p.evaluate(() => {
+    const bb = GG.byId.bonbons, st = document.getElementById('mini-area')._bbCtx.state, mv = bb._meilleurCoup(st, st.players[0]);
+    bb._setRandom(bb._mulberry(77));
+    return mv;
+  });
+  await geste(p, mv[0], mv[1], true);
+  await p.waitForSelector('.bb-res', { timeout: 30000 });
+  await p.evaluate(() => GG.byId.bonbons._setRandom(null));
+}
+/* les sons avec leur hauteur : « coin@1.6 » */
+const ecouteHauteurs = p => p.evaluate(() => { window.__sons = []; const o = GG.sfx.play; GG.sfx.play = function (n, q) { window.__sons.push(n + (q && q.pitch && q.pitch !== 1 ? '@' + +q.pitch.toFixed(2) : '')); return o.apply(this, arguments); }; });
+const armeFenetre = p => p.waitForFunction(() => { const b = document.querySelector('.bb-res [data-a="retry"]'); return b && !b.disabled; });
+const fenetre = p => p.evaluate(() => {
+  const c = document.querySelector('.bb-res');
+  if (!c) return null;
+  const b = c.querySelector('[data-a="rab"]'), non = c.querySelector('.bb-jk-rab-non'), re = c.querySelector('[data-a="retry"]');
+  return { rab: b && b.textContent, label: b && b.getAttribute('aria-label'), offert: !!b && b.classList.contains('offert'), confirme: !!b && b.classList.contains('confirme'), n: c.querySelectorAll('[data-a="rab"]').length,
+    dessous: !!b && b.getBoundingClientRect().top >= re.getBoundingClientRect().bottom, gros: !!b && b.matches('.btn.big'), non: non && non.textContent };
+});
+const coupsAffiches = p => p.textContent('#bb-coups');
+
+async function testFinNiveau(browser) {
+  console.log('--- Bonbons : le Rab et la tirelire ---');
+  const { ctx, p } = await nouvellePage(browser, 360, 640);
+  const J = await p.evaluate(() => { const j = GG.byId.bonbons._JOKERS; return { prix: j.rab.prix, coups: j.rab.coups, portee: j.rab.portee.score }; });
+  const nf = n => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
+  let f, st, sac;
+  await poseCarte(p, 9);
+
+  // ---- N6 : le Rab payant ----
+  await poseSac(p, { pts: J.prix + 50, rabOffert: 1 });
+  await scenario(p, dernierCoup(1, 500));
+  await ecouteSons(p);
+  await finitNiveau(p);
+  f = await fenetre(p);
+  const repos = 'Le Rab : +' + J.coups + ' coups · ' + J.prix;
+  check('N6 échec à portée : le Rab payant sous « Réessayer », un seul bouton', f.rab === repos && f.dessous && f.n === 1 && !f.offert && !f.gros && f.non === null && f.label === 'Le Rab : ' + J.coups + ' coups de plus pour ' + J.prix + ' pépites', f);
+  await armeFenetre(p);
+  await sons(p);
+  await p.dblclick('[data-a="rab"]');
+  f = await fenetre(p);
+  check('N6 double appui : « Confirmer » seulement, pépites inchangées, un seul son', f && f.rab === 'Confirmer · ' + J.prix && f.confirme && f.label === 'Confirmer le Rab : ' + J.prix + ' pépites' && (await lisSac(p)).pts === J.prix + 50 && await sons(p) === 'tap', f);
+  await p.waitForTimeout(4200);
+  f = await fenetre(p);
+  check('N6 sans second appui, le texte revient seul', f.rab === repos && !f.confirme && f.label === 'Le Rab : ' + J.coups + ' coups de plus pour ' + J.prix + ' pépites', f);
+  const score = (await etatJeu(p)).players[0].score;
+  await p.click('[data-a="rab"]');
+  await p.waitForTimeout(600);
+  await sons(p);
+  await p.click('[data-a="rab"]');
+  st = await etatJeu(p); sac = await lisSac(p);
+  check('N6 second appui 600 ms après : 5 coups, 50 pépites, fenêtre fermée, un seul son (reveal)', st.phase === 'play' && st.players[0].moves === J.coups && st.players[0].score === score && st.jk.rab === 1 && sac.pts === 50 && sac.rabOffert === 1 &&
+    await p.locator('.bb-voile').count() === 0 && await sons(p) === 'reveal', [st.phase, st.players[0].moves, sac]);
+  await p.waitForTimeout(800);
+  check('N6 le compteur est remonté à ' + J.coups + ', et le plateau se joue', await coupsAffiches(p) === String(J.coups) && await p.evaluate(() => !document.getElementById('mini-area')._bb.ecarts));
+  const mvR = await p.evaluate(() => { const s = document.getElementById('mini-area')._bbCtx.state; s.goal.n = 9e6; return GG.byId.bonbons._meilleurCoup(s, s.players[0]); });
+  await geste(p, mvR[0], mvR[1], true);
+  await p.waitForTimeout(40);
+  await finAnimation(p);
+  check('N6 après le Rab, un coup se joue normalement', (await etatJeu(p)).players[0].moves === J.coups - 1 && await coupsAffiches(p) === String(J.coups - 1));
+  // un seul Rab par partie, et les raisons des refus
+  await poseSac(p, { pts: 500, rabOffert: 1 });
+  const refus = {};
+  for (const [nom, code] of [['servi', dernierCoup(1, 500, 'st.jk = { rab: 1 };')], ['loin', dernierCoup(1, J.portee + 500)]]) {
+    await scenario(p, code);
+    await finitNiveau(p);
+    f = await fenetre(p);
+    refus[nom] = [f.n, f.non];
+  }
+  const echec = goal => enJeu(41) + ` st.phase = 'result'; st.goal = ${goal}; st.players[0].ingr = 0; st.players[0].moves = 0; st.res = { won: false, stars: 0, score: 0, lvl: 41, left: 1, ts: Date.now() - 20000, bonusCoups: 0, bonus: 0 };`;
+  await scenario(p, echec("{ k: 'ingr', n: 1 }"));
+  f = await fenetre(p);
+  refus.noisettes = [f.n, f.non];
+  await scenario(p, echec("{ k: 'score', n: 100 }") + ' st.res.bloque = true;');
+  f = await fenetre(p);
+  refus.bloque = [f.n, f.non];
+  check('N6 pas de Rab : déjà servi, but trop loin, noisettes (une ligne grise), plateau bloqué (rien)', JSON.stringify(refus) === JSON.stringify({ servi: [0, 'Rab déjà servi pour cette partie.'], loin: [0, 'Le Rab se propose quand le but est tout près.'],
+    noisettes: [0, 'Pas de Rab sur les niveaux à noisettes.'], bloque: [0, null] }), refus);
+
+  // ---- N7 : le Rab offert, une seule fois ----
+  await poseSac(p, { pts: 0, rabOffert: 0 });
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  f = await fenetre(p);
+  check('N7 premier échec à portée : le Rab offert, doré, seul, au-dessus de « Réessayer »', f.offert && f.rab === 'Le Rab : +' + J.coups + ' coups · Offert' && f.label === 'Le Rab offert : ' + J.coups + ' coups de plus' && f.n === 1 && !f.dessous && !f.gros && f.non === null, f);
+  await armeFenetre(p);
+  await p.click('[data-a="rab"]');
+  st = await etatJeu(p); sac = await lisSac(p);
+  check('N7 un appui : 5 coups, pépites inchangées, l’offre est prise', st.phase === 'play' && st.players[0].moves === J.coups && sac.pts === 0 && sac.rabOffert === 1, [st.phase, sac]);
+  const manque = n => 'Le Rab coûte ' + J.prix + ' pépites : il vous en manque ' + n + '.';
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  f = await fenetre(p);
+  check('N7 échec suivant : plus d’offre, ce qu’il manque', f.n === 0 && f.non === manque(J.prix), f);
+  await poseSac(p, { pts: 1, rabOffert: 0 });
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  await armeFenetre(p);
+  await p.click('[data-a="retry"]');
+  await p.waitForSelector('.bb-intro');
+  check('N7 offre laissée (« Réessayer ») : elle est perdue', (await lisSac(p)).rabOffert === 1);
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  f = await fenetre(p);
+  check('N7 échec à portée suivant : la ligne de prix, plus l’offre', f.n === 0 && f.non === manque(J.prix - 1), f);
+  // offre prise dans un autre onglet, puis refus du moteur : jamais de pépites perdues ni créées
+  await poseSac(p, { pts: J.prix, rabOffert: 0 });
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  await armeFenetre(p);
+  await poseSac(p, { pts: J.prix, rabOffert: 1 });
+  await p.click('[data-a="rab"]');
+  f = await fenetre(p);
+  check('N7 offre déjà prise dans un autre onglet : rien n’est payé, la fenêtre propose le Rab payant', f && f.rab === repos && !f.offert && (await lisSac(p)).pts === J.prix, f);
+  await p.evaluate(() => { const c = document.getElementById('mini-area')._bb.ctx; c.__act = c.act; c.act = a => a.t === 'rab' ? false : c.__act(a); });
+  await p.click('[data-a="rab"]');
+  await p.waitForTimeout(550);
+  await p.click('[data-a="rab"]');
+  f = await fenetre(p); sac = await lisSac(p);
+  check('N7 Rab refusé par le moteur : remboursé exactement, la fenêtre reste', f && f.rab === repos && !f.confirme && sac.pts === J.prix && sac.rabOffert === 1, [f, sac]);
+
+  // ---- N8, N13 : la réussite remplit la tirelire ----
+  const gagnant = (lvl, score) => enJeu(lvl) + ` st.goal = { k: 'score', n: 100 }; st.stars = [100, 5000, 9000]; st.players[0].moves = 1; st.players[0].score = ${score};`;
+  await poseSac(p, { pts: 7 });
+  await scenario(p, gagnant(9, 12000));
+  await ecouteHauteurs(p);
+  await finitNiveau(p);
+  const cache = await p.evaluate(() => { const g = document.querySelector('.bb-jk-gain'); return !!g && getComputedStyle(g).visibility; });
+  await p.waitForTimeout(3600);
+  sac = await lisSac(p); st = await etatJeu(p);
+  const ligne = () => p.evaluate(() => { const g = document.querySelector('.bb-jk-gain'), c = document.querySelector('.bb-res'); return { tx: g && g.textContent, vue: !!g && getComputedStyle(g).visibility === 'visible', plein: (document.querySelector('.bb-jk-plein') || {}).textContent || null,
+    ouvre: (document.querySelector('.bb-jk-ouvre') || {}).textContent || null, best: (c.querySelector('.bb-res-best') || {}).textContent || null, tient: c.scrollHeight <= c.clientHeight }; });
+  let l = await ligne();
+  const attendu = '+' + sac.der.gain + ' pépites dans votre tirelire';
+  check('N8 réussite : « ' + attendu + ' », cachée jusqu’après les étoiles', cache === 'hidden' && sac.der.gain === Math.floor(st.res.score / 1000) && sac.pts === 7 + sac.der.gain && l.tx === attendu && l.vue && l.best === '🏅 Record du niveau : ' + nf(st.res.score) && l.tient, [cache, sac, l]);
+  const suite = await sons(p), pieces = suite.split(' ').filter(x => /^coin/.test(x));
+  check('N13 réussite : la pépite sonne à part, après la dernière étoile', st.res.stars === 3 && pieces.join() === 'coin,coin@1.12,coin@1.24,coin@1.6', suite);
+  const avantR = await p.evaluate(() => localStorage.getItem('gg-bonbons-sac'));
+  await scenario(p, `Object.assign(st, ${JSON.stringify(Object.assign({}, st, { res: Object.assign({}, st.res) }))});`);
+  l = await ligne();
+  check('N8 rechargement : la même ligne, aucun crédit en plus', l.tx === attendu && l.vue && await p.evaluate(() => localStorage.getItem('gg-bonbons-sac')) === avantR, l);
+  await scenario(p, gagnant(9, 3000));
+  await finitNiveau(p);
+  await p.waitForTimeout(300);
+  l = await ligne();
+  check('N8 réussite sans record battu : aucune ligne de pépites, le record reste le bon', l.tx === null && l.plein === null && l.best === '🏅 Record du niveau : ' + nf(st.res.score) && (await lisSac(p)).pts === 7 + sac.der.gain, l);
+  await poseSac(p, { pts: 9999 });
+  await scenario(p, gagnant(9, 12000));
+  await ecouteHauteurs(p);
+  await finitNiveau(p);
+  await p.waitForTimeout(2900);
+  l = await ligne();
+  check('N8 tirelire au plafond : « Tirelire pleine »', l.plein === 'Tirelire pleine' && l.tx === null && (await lisSac(p)).pts === 9999 && / coin@1\.6$/.test(await sons(p)), l);
+
+  // ---- N12 : la réussite qui ouvre la Confiserie ----
+  await poseCarte(p, 2);
+  await poseSac(p, { kit: 0 });
+  await scenario(p, gagnant(2, 12000));
+  await ecouteHauteurs(p);
+  await finitNiveau(p);
+  await p.waitForTimeout(4600);
+  l = await ligne(); sac = await lisSac(p);
+  const ordre = await p.evaluate(() => { const g = document.querySelector('.bb-jk-gain'), o = document.querySelector('.bb-jk-ouvre'); return !!g && !!o && g.getBoundingClientRect().bottom <= o.getBoundingClientRect().top && getComputedStyle(o).visibility; });
+  check('N12 réussite du niveau 2 : « La Confiserie ouvre », après la ligne de gain, avec la clochette', l.ouvre === '🎁 La Confiserie ouvre : un cadeau vous attend !' && ordre === 'visible' && l.tient && / coin@1\.6 bell$/.test(await sons(p)) &&
+    sac.kit === 1 && sac.stock.cuillere === 1 && sac.stock.croix === 1 && await debord(p) <= 0, [l, ordre, sac]);
+  await scenario(p, gagnant(3, 12000));
+  await finitNiveau(p);
+  l = await ligne();
+  check('N12 réussite suivante : plus de ligne', l.ouvre === null && l.tx !== null && (await lisSac(p)).kit === 1, l);
+
+  // ---- N9 : animations réduites ----
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await poseCarte(p, 9);
+  await poseSac(p, { pts: J.prix, rabOffert: 1 });
+  await scenario(p, dernierCoup(1, 500));
+  await finitNiveau(p);
+  await armeFenetre(p);
+  await p.click('[data-a="rab"]');
+  await p.waitForTimeout(600);
+  await p.click('[data-a="rab"]');
+  st = await etatJeu(p);
+  check('N9 animations réduites : le Rab se paie et se joue, le compteur tout de suite à ' + J.coups, st.phase === 'play' && st.players[0].moves === J.coups && (await lisSac(p)).pts === 0 && await coupsAffiches(p) === String(J.coups) && await p.locator('.bb-voile').count() === 0, st.phase);
+  await scenario(p, gagnant(9, 12000));
+  await finitNiveau(p);
+  l = await ligne();
+  check('N9 animations réduites : la ligne de pépites est là tout de suite, à sa valeur finale', l.vue && l.tx === '+' + (await lisSac(p)).der.gain + ' pépites dans votre tirelire', l);
+  await p.emulateMedia({ reducedMotion: null });
+
+  // ---- les mots : règles du jeu et « Quitter le niveau ? » ----
+  check('règles : le paragraphe des jokers, « 1 000 » insécable', await p.evaluate(() => /<strong>🥄 Les jokers :<\/strong> chaque record battu .*1\u202f000 points de record.*Petite Cuillère.*Éclair.*le Rab offre 5 coups de plus\.<\/p>$/.test(GG.byId.bonbons.regles)));
+  const mots = [];
+  for (const jk of ['{}', '{ rab: 1 }', '{ croix: 1 }']) {
+    await scenario(p, enJeu(9) + ` st.jk = ${jk};`);
+    await p.click('.bb-carte-btn');
+    mots.push(/ depuis la carte\. Les jokers déjà joués ne sont pas rendus\.$/.test(await p.textContent('.bb-voile .bb-carte-tx')));
+  }
+  check('« Quitter le niveau ? » : le rappel des jokers seulement si une Cuillère ou un Éclair a été joué', mots.join() === 'false,false,true', mots);
+  check('fin de niveau : aucune erreur JavaScript', p.erreurs.length === 0, p.erreurs);
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
   if (QUOI === 'tout' || QUOI === 'sudoku') await testSudoku(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons') await testBonbons(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'jokers') await testJokersEcran(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'confiserie') await testConfiserie(browser);
+  if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'fin') await testFinNiveau(browser);
   await browser.close();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nTests V2 solo (navigateur) OK.');
   process.exit(failures ? 1 : 0);
