@@ -1929,9 +1929,155 @@
   function loadProg() {
     try {
       var d = JSON.parse(localStorage.getItem('gg-bonbons-map') || 'null');
-      if (d && d.lvl >= 1) { d.stars = d.stars || {}; d.best = d.best || {}; return d; }
+      // durci : "7" devient 7, rien n'est écrit en lisant, les clés inconnues restent
+      if (d && typeof d === 'object') {
+        var lvl = entierBorne(d.lvl, 0, 100001);
+        if (lvl >= 1) {
+          d.lvl = lvl;
+          d.stars = d.stars && typeof d.stars === 'object' ? d.stars : {};
+          d.best = d.best && typeof d.best === 'object' ? d.best : {};
+          return d;
+        }
+      }
     } catch (e) {}
     return { lvl: 1, stars: {}, best: {} };
+  }
+  /* ================================================================
+   * La tirelire : localStorage 'gg-bonbons-sac' (sur le modèle de js/wallet.js)
+   * Fonctions pures d'abord (testées en CI par mod._sac), lecture et écriture ensuite.
+   * ================================================================ */
+  var SAC_CLE = 'gg-bonbons-sac', SAC_PLAFOND = 9999, STOCK_MAX = 3, DOTATION_MAX = 300, REC_MAX = 99999999;
+  var CLE_NIVEAU = /^[1-9]\d{0,5}$/;
+  function aCle(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /* entier fini borné ; "7" devient 7 ; tout le reste vaut min */
+  function entierBorne(x, min, max) {
+    if (typeof x === 'string' && /^-?\d{1,12}$/.test(x)) x = +x;
+    if (typeof x !== 'number' || !isFinite(x)) return min;
+    x = Math.floor(x);
+    return x < min ? min : x > max ? max : x;
+  }
+  function sacVide() {
+    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null };
+  }
+  /* lecture validée champ par champ ; les champs inconnus tombent */
+  function normaliserSac(d) {
+    var s = sacVide(), k;
+    if (!d || typeof d !== 'object') return s;
+    s.pts = entierBorne(d.pts, 0, SAC_PLAFOND);
+    if (d.rec && typeof d.rec === 'object') {
+      for (k in d.rec) {
+        if (!aCle(d.rec, k) || !CLE_NIVEAU.test(k)) continue;
+        var v = entierBorne(d.rec[k], 0, REC_MAX);
+        if (v > 0) s.rec[k] = v;
+      }
+    }
+    if (d.stock && typeof d.stock === 'object') {
+      ['cuillere', 'croix'].forEach(function (j) {
+        if (aCle(d.stock, j)) s.stock[j] = entierBorne(d.stock[j], 0, STOCK_MAX);
+      });
+    }
+    s.kit = entierBorne(d.kit, 0, 2);            // 0 : rien · 1 : cadeau pas encore vu · 2 : vu
+    s.rabOffert = entierBorne(d.rabOffert, 0, 1);
+    s.demo = entierBorne(d.demo, 0, 3);          // 1 : geste de la cuillère montré · 2 : celui de l'Éclair
+    if (d.der && typeof d.der === 'object' && typeof d.der.id === 'string' && d.der.id.length <= 40) {
+      s.der = { id: d.der.id, gain: entierBorne(d.der.gain, 0, SAC_PLAFOND), plein: d.der.plein ? 1 : 0, kit: d.der.kit ? 1 : 0 };
+    }
+    return s;
+  }
+  /* crédit d'une réussite (idempotent) : seuls les milliers NOUVEAUX du record comptent */
+  function crediter(sac, res) {
+    if (!res || !res.won || !(res.lvl >= 1)) return 0;
+    var L = String(res.lvl | 0), id = String(res.ts) + '-' + L;
+    if (sac.der && sac.der.id === id) return 0;
+    var avant = sac.rec[L] | 0, apres = Math.max(avant, entierBorne(res.score, 0, REC_MAX));
+    var gain = Math.floor(apres / 1000) - Math.floor(avant / 1000);
+    if (apres > 0) sac.rec[L] = apres;
+    var verse = Math.min(gain, SAC_PLAFOND - sac.pts);
+    sac.pts += verse;
+    sac.der = { id: id, gain: verse, plein: verse < gain ? 1 : 0, kit: 0 }; // kit : posé par enregistreResultat
+    return verse;
+  }
+  function prendre(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] <= 0) return false;
+    sac.stock[k]--;
+    return true;
+  }
+  function rendre(sac, k) {
+    if (!aCle(sac.stock, k)) return false;
+    sac.stock[k] = Math.min(STOCK_MAX, sac.stock[k] + 1);
+    return true;
+  }
+  /* la Confiserie ne vend que ce qui se stocke : la cuillère et l'Éclair */
+  function acheter(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] >= STOCK_MAX || sac.pts < JOKERS[k].prix) return false;
+    sac.pts -= JOKERS[k].prix;
+    sac.stock[k]++;
+    return true;
+  }
+  function annulerAchat(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] <= 0) return false;
+    sac.stock[k]--;
+    sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS[k].prix);
+    return true;
+  }
+  /* le Rab se paie au moment de le servir ; offert : une seule fois dans la vie du sac */
+  function payerRab(sac, offert) {
+    if (offert) { if (sac.rabOffert) return false; sac.rabOffert = 1; return true; }
+    if (sac.pts < JOKERS.rab.prix) return false;
+    sac.pts -= JOKERS.rab.prix;
+    return true;
+  }
+  function rembourserRab(sac, offert) {
+    if (offert) sac.rabOffert = 0;
+    else sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.rab.prix);
+  }
+  /* la Confiserie ouvre au niveau 3 : le kit (1 cuillère + 1 Éclair) une seule fois */
+  function ouvrir(sac, lvl) {
+    if ((lvl | 0) < 3 || sac.kit) return false;
+    sac.stock.cuillere = Math.min(STOCK_MAX, sac.stock.cuillere + 1);
+    sac.stock.croix = Math.min(STOCK_MAX, sac.stock.croix + 1);
+    sac.kit = 1;
+    return true;
+  }
+  /* joueur existant (clé absente) : records des niveaux à au moins une étoile, dotation plafonnée */
+  function migrer(prog) {
+    var s = sacVide(), tot = 0, best = (prog && prog.best) || {}, et = (prog && prog.stars) || {};
+    for (var k in best) {
+      if (!aCle(best, k) || !CLE_NIVEAU.test(k)) continue;
+      if (entierBorne(et[k], 0, 3) < 1) continue;
+      var v = entierBorne(best[k], 0, REC_MAX);
+      if (v > 0) { s.rec[k] = v; tot += Math.floor(v / 1000); }
+    }
+    s.pts = Math.min(DOTATION_MAX, tot);
+    return s;
+  }
+
+  /* --- lecture et écriture (jamais depuis une copie gardée dans la vue) --- */
+  function lisSac() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(SAC_CLE) || 'null'); } catch (e) { d = null; }
+    var prog = loadProg(), s;
+    if (d && typeof d === 'object' && d.v === 1) {
+      s = normaliserSac(d);
+      // un seul critère d'ouverture, prog.lvl >= 3 : un sac resté à kit 0 reçoit le kit ici
+      if (ouvrir(s, prog.lvl)) ecrisSac(s);
+      return s;
+    }
+    // clé absente ou illisible : on migre et la clé est créée aussitôt
+    s = migrer(prog);
+    ouvrir(s, prog.lvl);
+    ecrisSac(s);
+    return s;
+  }
+  function ecrisSac(s) {
+    try { localStorage.setItem(SAC_CLE, JSON.stringify(s)); return true; } catch (e) { return false; }
+  }
+  /* relire, modifier, écrire dans le même tour (deux onglets) ; f rend false pour renoncer.
+     Rend le sac écrit, ou null (renoncé ou écriture impossible : l'action n'est pas envoyée). */
+  function changeSac(f) {
+    var s = lisSac();
+    if (f(s) === false) return null;
+    return ecrisSac(s) ? s : null;
   }
   function saveProg(d) {
     try { localStorage.setItem('gg-bonbons-map', JSON.stringify(d)); } catch (e) {}
@@ -2366,6 +2512,12 @@
     if ((prog.best[lvl] | 0) < r.score) prog.best[lvl] = r.score;
     if ((prog.stars[lvl] | 0) < r.stars) prog.stars[lvl] = r.stars;
     if (r.won && lvl === prog.lvl) prog.lvl = lvl + 1;
+    // la tirelire d'abord (relue juste avant d'écrire), la carte ensuite
+    if (JOKERS_ACTIFS) changeSac(function (sac) {
+      crediter(sac, r);
+      // la réussite qui ouvre la Confiserie le dit dans sa fenêtre (der.kit, section 6.7)
+      if (ouvrir(sac, prog.lvl) && sac.der && sac.der.id === String(r.ts) + '-' + lvl) sac.der.kit = 1;
+    });
     saveProg(prog);
   }
   function modaleResultat(el, V, ctx) {
@@ -3222,6 +3374,13 @@
   mod._copiePlateau = copiePlateau;
   mod._valeursAvant = valeursAvant;
   mod._jokersActifs = function (v) { JOKERS_ACTIFS = !!v; }; // tests de l'interrupteur
+  mod._sac = {
+    vide: sacVide, normaliser: normaliserSac, crediter: crediter, prendre: prendre, rendre: rendre,
+    acheter: acheter, annuler: annulerAchat, payerRab: payerRab, rembourserRab: rembourserRab,
+    ouvrir: ouvrir, migrer: migrer, PLAFOND: SAC_PLAFOND, STOCK_MAX: STOCK_MAX, DOTATION_MAX: DOTATION_MAX
+  };
+  mod._lisSac = lisSac;                         // tests : avec un localStorage factice
+  mod._enregistreResultat = enregistreResultat; // tests : (V, state) avec V = {}
 
   GG.register(mod);
   if (typeof module === 'object' && module.exports) module.exports = mod;

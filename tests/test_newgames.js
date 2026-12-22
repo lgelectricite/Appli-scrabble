@@ -1133,6 +1133,199 @@ function filmJuste(p) {
     !faux.length && nb.jokers > 300 && nb.rab > 20 && nb.finals > 50 && nb.refus > 300, { nb, faux });
 }
 
+// ----- la tirelire : fonctions pures (mod._sac) -----
+const SAC = bonbons._sac, JK = bonbons._JOKERS;
+const gagne = (lvl, score, ts) => ({ won: true, stars: 1, score, lvl, ts });
+const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
+{
+  // T1 : crédit idempotent
+  const s = SAC.vide(), un = SAC.crediter(s, gagne(4, 12345, 1000)), apres = JSON.stringify(s);
+  check('T1 crédit : 12 345 points de record neuf = 12 pépites', un === 12 && s.pts === 12 && s.rec[4] === 12345 && s.der.id === '1000-4' && s.der.gain === 12 && s.der.plein === 0, s);
+  check('T1 crédit idempotent : le même résultat une seconde fois ne donne rien', SAC.crediter(s, gagne(4, 12345, 1000)) === 0 && JSON.stringify(s) === apres);
+  check('T1 : le même score, un autre résultat, ne donne rien non plus', SAC.crediter(s, gagne(4, 12345, 2000)) === 0 && s.pts === 12 && s.der.gain === 0);
+  check('T1 : seuls les milliers nouveaux du record comptent (12 345 puis 13 001 : 1 pépite)', SAC.crediter(s, gagne(4, 13001, 3000)) === 1 && s.pts === 13 && s.rec[4] === 13001);
+
+  // T2 : un échec ne verse rien, même avec un score plus haut que le record
+  const avant = JSON.stringify(s);
+  check('T2 : un échec verse 0 et ne touche pas au record', SAC.crediter(s, perdu(4, 99000, 4000)) === 0 && SAC.crediter(s, perdu(5, 99000, 4001)) === 0 && JSON.stringify(s) === avant);
+
+  // T3 : dix réussites du même niveau
+  const d = SAC.vide(), scores = [8200, 7999, 15400, 15399, 9000, 22999, 23000, 4000, 31750, 30000];
+  const somme = scores.reduce((t, x, k) => t + SAC.crediter(d, gagne(9, x, 5000 + k)), 0);
+  check('T3 : dix réussites du même niveau rapportent en tout les milliers du meilleur score', somme === 31 && d.pts === 31 && d.rec[9] === 31750, [somme, d.pts]);
+
+  // T4 : chaque opération et son contraire
+  const paires = [
+    ['prendre puis rendre', x => SAC.prendre(x, 'cuillere'), x => SAC.rendre(x, 'cuillere')],
+    ['prendre puis rendre un Éclair', x => SAC.prendre(x, 'croix'), x => SAC.rendre(x, 'croix')],
+    ['acheter puis annuler', x => SAC.acheter(x, 'cuillere'), x => SAC.annuler(x, 'cuillere')],
+    ['acheter puis annuler un Éclair', x => SAC.acheter(x, 'croix'), x => SAC.annuler(x, 'croix')],
+    ['Rab payé puis remboursé', x => SAC.payerRab(x, false), x => SAC.rembourserRab(x, false)],
+    ['Rab offert puis rendu', x => SAC.payerRab(x, true), x => SAC.rembourserRab(x, true)]
+  ];
+  paires.forEach(([nom, faire, defaire]) => {
+    const x = SAC.normaliser({ v: 1, pts: 200, stock: { cuillere: 1, croix: 1 }, rabOffert: 0 }), a = JSON.stringify(x);
+    const fait = faire(x) === true, change = JSON.stringify(x) !== a;
+    defaire(x);
+    check('T4 aller-retour : ' + nom + ' = même tirelire', fait && change && JSON.stringify(x) === a, x);
+  });
+
+  // T5 : plafonds et refus
+  const p = SAC.normaliser({ v: 1, pts: 9990 });
+  check('T5 : la tirelire s’arrête à 9 999 pépites et le dit (der.plein)', SAC.crediter(p, gagne(1, 25000, 1)) === 9 && p.pts === 9999 && p.der.gain === 9 && p.der.plein === 1 && p.rec[1] === 25000, p);
+  const juste = SAC.normaliser({ v: 1, pts: 9990 });
+  check('T5 : pleine tout juste, rien n’est rogné', SAC.crediter(juste, gagne(1, 9000, 1)) === 9 && juste.pts === 9999 && juste.der.plein === 0, juste);
+  const riche = SAC.normaliser({ v: 1, pts: 9999, stock: { cuillere: 2, croix: 3 } });
+  check('T5 : trois au plus en stock', SAC.acheter(riche, 'cuillere') === true && SAC.acheter(riche, 'cuillere') === false && SAC.acheter(riche, 'croix') === false &&
+    riche.stock.cuillere === 3 && riche.stock.croix === 3 && riche.pts === 9999 - JK.cuillere.prix && SAC.rendre(riche, 'cuillere') && riche.stock.cuillere === 3, riche);
+  const r2 = SAC.normaliser({ v: 1, pts: 9999 }), a2 = JSON.stringify(r2);
+  check('T5 : le Rab et un joker inconnu ne s’achètent pas au stock', ['rab', 'marteau', '__proto__', 'constructor', undefined].every(k =>
+    SAC.acheter(r2, k) === false && SAC.prendre(r2, k) === false && SAC.rendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
+  check('T5 : il manque une pépite, pas d’achat ; le compte exact suffit', ['cuillere', 'croix'].every(k => {
+    const x = SAC.normaliser({ v: 1, pts: JK[k].prix - 1 }), a = JSON.stringify(x), y = SAC.normaliser({ v: 1, pts: JK[k].prix });
+    return SAC.acheter(x, k) === false && JSON.stringify(x) === a && SAC.acheter(y, k) === true && y.pts === 0 && y.stock[k] === 1;
+  }));
+  check('T5 : stock vide, rien à prendre ni à annuler', ['cuillere', 'croix'].every(k => SAC.prendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
+  const o = SAC.normaliser({ v: 1, pts: 50 }), pris = SAC.payerRab(o, true), apresO = JSON.stringify(o);
+  check('T5 : le Rab offert ne se prend qu’une fois et ne touche jamais aux pépites', pris === true && o.rabOffert === 1 && o.pts === 50 && SAC.payerRab(o, true) === false && JSON.stringify(o) === apresO, o);
+  const pauvre = SAC.normaliser({ v: 1, pts: JK.rab.prix - 1 }), aP = JSON.stringify(pauvre);
+  check('T5 : il manque une pépite, pas de Rab payant', SAC.payerRab(pauvre, false) === false && JSON.stringify(pauvre) === aP);
+  check('T5 : table des jokers et tirelire d’accord sur le stock', JK.cuillere.stock === SAC.STOCK_MAX && JK.croix.stock === SAC.STOCK_MAX && SAC.PLAFOND === 9999 && SAC.DOTATION_MAX === 300);
+
+  // T6 : migration d'un joueur existant, puis kit
+  const m1 = SAC.migrer({ lvl: 5, stars: { 1: 3, 2: 1, 3: 0, 4: 2 }, best: { 1: 12900, 2: 4999, 3: 50000, 4: 7000, 5: 80000, x: 9000, 0: 9000 } });
+  check('T6 migration : seuls les niveaux réussis (une étoile au moins) comptent, somme exacte des milliers',
+    JSON.stringify(m1.rec) === '{"1":12900,"2":4999,"4":7000}' && m1.pts === 12 + 4 + 7 && m1.kit === 0 && m1.rabOffert === 0 && m1.der === null, m1);
+  const gros = { lvl: 41, stars: {}, best: {} };
+  for (let L = 1; L <= 40; L++) { gros.stars[L] = 2; gros.best[L] = 20000; }
+  const m2 = SAC.migrer(gros);
+  check('T6 migration : dotation plafonnée à 300 pépites, records gardés', m2.pts === 300 && Object.keys(m2.rec).length === 40, m2.pts);
+  check('T6 migration : rien, ou une carte abîmée, donne une tirelire vide', [undefined, null, {}, { best: null, stars: 3 }, { best: { 1: 'abc', 2: -5000 }, stars: { 1: 3, 2: 3 } }]
+    .every(x => JSON.stringify(SAC.migrer(x)) === JSON.stringify(SAC.vide())));
+  const k = SAC.vide();
+  check('T6 kit : rien aux niveaux 1 et 2, une cuillère et un Éclair au niveau 3, une seule fois',
+    SAC.ouvrir(k, 1) === false && SAC.ouvrir(k, 2) === false && k.kit === 0 && SAC.ouvrir(k, 3) === true && k.kit === 1 && k.stock.cuillere === 1 && k.stock.croix === 1 &&
+    SAC.ouvrir(k, 4) === false && k.stock.cuillere === 1 && k.stock.croix === 1 && k.pts === 0, k);
+
+  // T7 : données abîmées
+  const sale = JSON.parse('{"v":1,"pts":"250","rec":{"0":5000,"x":5000,"1234567":5000,"__proto__":9000,"7":"8000","8":-3,"9":1e30,"10":12.7,"11":null,"12":{"a":1},"13":[5]},' +
+    '"stock":{"cuillere":99,"croix":"2","rab":3,"marteau":5,"__proto__":{"x":1}},"kit":7,"rabOffert":-2,"demo":"3","der":{"id":"12-7","gain":1e9,"plein":"oui","kit":0,"z":1},"pirate":true}');
+  sale.rec['15'] = NaN;
+  const n = SAC.normaliser(sale);
+  check('T7 lecture : valeurs bornées, clés de niveau et stock filtrés, champs inconnus retirés',
+    JSON.stringify(n) === JSON.stringify({ v: 1, pts: 250, rec: { 7: 8000, 9: 99999999, 10: 12 }, stock: { cuillere: 3, croix: 2 }, kit: 2, rabOffert: 0, demo: 3, der: { id: '12-7', gain: 9999, plein: 1, kit: 0 } }), n);
+  check('T7 lecture : rien n’a fui dans les prototypes', ({}).x === undefined && Object.getPrototypeOf(n.rec) === Object.prototype && Object.getPrototypeOf(n.stock) === Object.prototype);
+  const nan = JSON.parse('{"v":1,"stock":{}}');
+  nan.pts = NaN; nan.stock.cuillere = Infinity; nan.kit = -Infinity;
+  check('T7 lecture : NaN et l’infini valent zéro', JSON.stringify(SAC.normaliser(nan)) === JSON.stringify(SAC.vide()), SAC.normaliser(nan));
+  check('T7 lecture : der sans id, ou id trop long, tombe', [{ id: 'a'.repeat(41), gain: 3 }, { gain: 3 }, { id: 7 }, 'x', [1], 5].every(der => SAC.normaliser({ v: 1, der }).der === null));
+  check('T7 lecture : n’importe quoi donne une tirelire vide, sans exception',
+    [null, undefined, 0, 'sac', true, [], [1, 2], { rec: 5, stock: 'non', pts: {} }, { rec: [], stock: [3, 3] }].every(x => JSON.stringify(SAC.normaliser(x)) === JSON.stringify(SAC.vide())));
+  const propre = JSON.stringify(n);
+  check('T7 lecture : relire une tirelire propre ne la change pas', JSON.stringify(SAC.normaliser(JSON.parse(propre))) === propre);
+}
+
+// ----- T12 : lecture et écriture, avec un localStorage factice -----
+{
+  const CLE = 'gg-bonbons-sac', CARTE = 'gg-bonbons-map';
+  let boite = {}, bloque = false;
+  global.localStorage = {
+    getItem: k => Object.prototype.hasOwnProperty.call(boite, k) ? boite[k] : null,
+    setItem: (k, v) => { if (bloque) throw new Error('plein'); boite[k] = String(v); },
+    removeItem: k => { delete boite[k]; }
+  };
+  try {
+    const sac = () => JSON.parse(boite[CLE]), carte = () => JSON.parse(boite[CARTE]);
+    const pose = (c, s) => { boite = {}; if (c) boite[CARTE] = JSON.stringify(c); if (s) boite[CLE] = typeof s === 'string' ? s : JSON.stringify(s); };
+    const fini = (lvl, score, ts, plus) => ({ solo: true, phase: 'result', soloLvl: lvl, res: Object.assign({ won: true, stars: 2, score, lvl, ts }, plus) });
+    const plein = plus => Object.assign({ v: 1, pts: 40, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 2, rabOffert: 1, demo: 3, der: null }, plus);
+
+    pose({ lvl: 5, stars: { 1: 3, 2: 2, 3: 1, 4: 1 }, best: { 1: 20500, 2: 9000, 3: 8000, 4: 7000, 5: 30000 } });
+    let s = bonbons._lisSac();
+    check('T12 première lecture : migration, kit, et la clé est écrite aussitôt', s.pts === 44 && s.kit === 1 && s.stock.cuillere === 1 && s.stock.croix === 1 && !s.rec[5] &&
+      JSON.stringify(sac()) === JSON.stringify(s), s);
+    s = bonbons._lisSac();
+    check('T12 deuxième lecture : ni seconde dotation, ni second kit', s.pts === 44 && s.stock.cuillere === 1 && s.stock.croix === 1);
+
+    // crédit d'une vraie réussite, par la fonction même de l'écran
+    pose({ lvl: 5, stars: { 1: 3 }, best: { 1: 20500 }, theme: 'nuit', autre: [1, 2] }, plein());
+    const st5 = fini(5, 17800, 9001);
+    bonbons._enregistreResultat({}, st5);
+    check('T12 réussite : la tirelire est créditée, la carte avance et garde ses clés inconnues',
+      sac().pts === 57 && sac().rec[5] === 17800 && sac().der.id === '9001-5' && sac().der.gain === 17 && sac().der.kit === 0 &&
+      carte().lvl === 6 && carte().best[5] === 17800 && carte().stars[5] === 2 && carte().theme === 'nuit' && carte().autre.length === 2, [sac(), carte()]);
+    const fige = JSON.stringify(boite);
+    bonbons._enregistreResultat({}, st5);
+    check('T12 réussite : un second appel (reprise, nouveau rendu) ne crédite rien', JSON.stringify(boite) === fige);
+    bonbons._enregistreResultat({}, fini(6, 50000, 9002, { won: false, stars: 0 }));
+    check('T12 échec : aucune pépite, aucun record de réussite ; la carte n’avance pas', sac().pts === 57 && !sac().rec[6] && sac().der.id === '9001-5' && carte().lvl === 6 && carte().best[6] === 50000, sac());
+
+    pose({ lvl: 5, stars: { 1: 3 }, best: { 1: 10000 } });
+    bonbons._enregistreResultat({}, fini(1, 25300, 9012));
+    check('T12 joueur existant, premier résultat sur un ancien niveau : migration d’abord, puis le seul progrès',
+      sac().pts === 10 + 15 && sac().der.gain === 15 && sac().rec[1] === 25300 && sac().kit === 1 && sac().der.kit === 0 && sac().stock.croix === 1, sac());
+
+    // un sac relu juste avant d'écrire : l'achat et le gain d'un autre onglet ne sont pas perdus
+    pose({ lvl: 9, stars: {}, best: {} }, plein());
+    const lu = bonbons._lisSac();
+    lu.pts += 50; lu.stock.croix = 3;
+    boite[CLE] = JSON.stringify(lu);
+    bonbons._enregistreResultat({}, fini(8, 21000, 9003));
+    check('T12 deux onglets : ce que l’autre a écrit reste', sac().pts === 40 + 50 + 21 && sac().stock.croix === 3, sac());
+
+    // la carte : "7" devient 7
+    pose({ lvl: '7', stars: {}, best: {} }, plein());
+    bonbons._enregistreResultat({}, fini(7, 15000, 9004));
+    check('T12 carte abîmée : un niveau écrit en texte ne bloque plus la progression', carte().lvl === 8, carte());
+    pose({ lvl: 4, stars: 'x', best: 3 }, plein());
+    bonbons._enregistreResultat({}, fini(4, 15000, 9005));
+    check('T12 carte abîmée : étoiles et records illisibles repartent de zéro', carte().lvl === 5 && carte().best[4] === 15000 && carte().stars[4] === 2, carte());
+    const carteLue = JSON.stringify({ lvl: '7', stars: {}, best: {} });
+    boite = {}; boite[CARTE] = carteLue;
+    bonbons._lisSac();
+    check('T12 : lire la carte ne la réécrit jamais', boite[CARTE] === carteLue);
+
+    // le kit
+    pose({ lvl: 5, stars: {}, best: {} }, plein({ kit: 0, stock: { cuillere: 1, croix: 0 } }));
+    s = bonbons._lisSac();
+    check('T12 kit : une tirelire restée à kit 0 le reçoit à la lecture, et c’est écrit', s.kit === 1 && s.stock.cuillere === 2 && s.stock.croix === 1 && s.pts === 40 && JSON.stringify(sac()) === JSON.stringify(s), s);
+    pose({ lvl: 2, stars: { 1: 2 }, best: { 1: 9000 } }, plein({ kit: 0 }));
+    bonbons._enregistreResultat({}, fini(2, 12000, 9006));
+    const ouvre = sac();
+    bonbons._enregistreResultat({}, fini(3, 12000, 9007));
+    check('T12 kit : la réussite du niveau 2 ouvre la Confiserie et le dit (der.kit), la suivante non',
+      ouvre.der.kit === 1 && ouvre.der.id === '9006-2' && ouvre.kit === 1 && ouvre.stock.cuillere === 1 && ouvre.stock.croix === 1 && sac().der.kit === 0 && sac().kit === 1 && sac().stock.croix === 1, [ouvre, sac()]);
+    boite = {};
+    bonbons._enregistreResultat({}, fini(1, 12000, 9008));
+    check('T12 tout premier niveau, sans aucune donnée : crédité, pas encore de kit', sac().pts === 12 && sac().kit === 0 && sac().stock.cuillere === 0 && carte().lvl === 2, sac());
+
+    // clé illisible : comme une clé absente, on migre depuis la carte
+    const carteM = { lvl: 4, stars: { 1: 2, 2: 1, 3: 3 }, best: { 1: 10000, 2: 11000, 3: 12000 } };
+    check('T12 clé illisible, d’une autre version ou d’un autre type : migrée depuis la carte, puis réécrite',
+      ['{"v":1,"pts":', 'null', '"sac"', '[1,2]', '{"v":2,"pts":9999}', '{"pts":9999}'].every(x => {
+        pose(carteM, x);
+        const y = bonbons._lisSac();
+        return y.v === 1 && y.pts === 33 && y.kit === 1 && y.stock.cuillere === 1 && y.stock.croix === 1 && JSON.stringify(y.rec) === '{"1":10000,"2":11000,"3":12000}' && JSON.stringify(sac()) === JSON.stringify(y);
+      }));
+    pose({ lvl: 41, stars: {}, best: {} });
+    s = bonbons._lisSac();
+    check('T12 carte à 41 sans tirelire : un seul kit, pas de pépites', s.kit === 1 && s.stock.cuillere === 1 && s.stock.croix === 1 && s.pts === 0, s);
+
+    // stockage plein ou interdit : rien ne casse
+    bloque = true; boite = {};
+    let casse = null;
+    try { s = bonbons._lisSac(); bonbons._enregistreResultat({}, fini(1, 5000, 9009)); } catch (e) { casse = String(e); }
+    bloque = false;
+    check('T12 stockage refusé par le navigateur : aucune exception, une tirelire vide à l’écran', casse === null && s.v === 1 && s.pts === 0 && !boite[CLE], casse);
+
+    // interrupteur éteint : la tirelire n'est ni lue ni écrite, la carte s'enregistre comme avant
+    pose({ lvl: 5, stars: {}, best: {} });
+    bonbons._jokersActifs(false);
+    try { bonbons._enregistreResultat({}, fini(5, 17800, 9010)); } finally { bonbons._jokersActifs(true); }
+    check('T12 interrupteur éteint : aucune tirelire, la carte avance quand même', !boite[CLE] && carte().lvl === 6 && carte().best[5] === 17800);
+  } finally { delete global.localStorage; }
+}
+
 bonbons._setRandom(null);
 // (fin des jokers)
 
