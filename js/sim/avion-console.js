@@ -11,6 +11,7 @@
  *   k.hauteur            pixels couverts en bas de l’image, 0 replié (et en CSS : var(--sk-h) et .console-ouverte sur ecran.el)
  *   k.manettes           [0..1 ou négatif = inversion] position des manettes, une par moteur
  *   k.montrer(cle)       ouvre le panneau où se trouve cette commande et l’éclaire
+ *   k.brancher({ systemes, pilote, meteo })     la partie recommence : le même tableau, sur des systèmes, un pilote et un ciel neufs
  *   k.stats()            { ms (moyenne de maj), max, peints } pour les bancs d’essai
  *
  * surCommande(cle, valeur, accepte) : prévient le jeu de tout ce que touche le joueur. Les commandes des systèmes ont déjà été passées à
@@ -977,7 +978,7 @@
         ['PILOTE', 'Pilote automatique', function () { Q.t = P.etat.engage ? 'ENGAGÉ' : 'ARRÊT'; Q.c = P.etat.engage ? 1 : 0; }, function () { var v = !P.etat.engage, ok = P.engager(v, A); if (ok === false || (v && !P.etat.engage)) { dit(P.refus || P.debraye || 'Le pilote automatique refuse de s’engager.'); vibre('warning'); } else vibre('medium'); previens('pilote', v, ok !== false); }],
         ['ROUTE', 'Suivre la route', function () { var r = P.modes ? P.modes.route : P.etat.lateral === 'ROUTE'; Q.t = r && P.etat.engage ? 'SUIVIE' : r ? 'ARMÉE' : 'ARRÊT'; Q.c = r ? (P.etat.engage ? 1 : 5) : 0; }, function () { if (P.modes && P.modes.route) { modePA({ route: null }); return; } var n = o.navigation, pl = n && n.plan ? n.plan() : null; if (pl) modePA({ route: pl }); else if (!n || !n.plan) previens('route', true, false); else dit('Aucune route n’est prévue pour ce vol.'); }],
         ['APPROCHE', 'Approche automatique', function () { var m = P.modes ? P.modes.approche : null, e = P.etat; Q.t = !m ? 'ARRÊT' : e.lateral === 'AXE' ? 'CAPTÉE' : 'ARMÉE'; Q.c = !m ? 0 : e.lateral === 'AXE' ? 1 : 5; Q.v = !!m && e.lateral !== 'AXE'; }, function () { if (P.modes && P.modes.approche) { modePA({ approche: null }); return; } var n = o.navigation, pi = n && n.piste ? n.piste() : null; if (pi) modePA({ approche: pi, vitesse: 'auto' }); else previens('approche', true, false); }],
-        ['REMISE', 'Remise de gaz', function () { var r = P.etat.vertical === 'REMISE'; Q.t = r ? 'EN COURS' : 'DE GAZ'; Q.c = r ? 1 : P.etat.piste || P.etat.lateral === 'AXE' ? 3 : 0; }, function () { var ok = P.remise ? P.remise() : false; if (ok === false) dit('La remise de gaz demande le pilote automatique engagé.'); vibre(ok === false ? 'warning' : 'heavy'); previens('remise', true, ok !== false); }]
+        ['REMISE', 'Remise de gaz', function () { var r = P.etat.vertical === 'REMISE'; Q.t = r ? 'EN COURS' : 'DE GAZ'; Q.c = r ? 1 : P.etat.piste || P.etat.lateral === 'AXE' ? 3 : 0; }, function () { var ok = P.remise ? P.remise() : false; if (ok === false) dit(P.refus || 'La remise de gaz demande le pilote automatique engagé.'); vibre(ok === false ? 'warning' : 'heavy'); previens('remise', true, ok !== false); }]
       ], lt = 200, xt = R.gaucher ? x0 + l - lt - 4 : x0 + 4;
       bas.forEach(function (b, i) { var x = xt + 27 + i * 50; C['_' + b[0]] = { cle: '_' + b[0], nom: b[1], type: 'bascule' }; touche('_' + b[0], x, 129, { garde: false, titre: b[0], lire: function () { Q.v = false; b[2](); return Q; }, action: function () { b[3](); tLent = 9; } }); });
       /* l’annonciateur de modes */
@@ -1254,6 +1255,13 @@
       nu = round(borne(nb(R.nuit, 0), 0, 1) * 4) / 4; R.nuit = nu; el.classList.toggle('nuit', nu > 0.35);
       if (R.nuit + '|' + R.gaucher + '|' + R.unites !== avant || !cx) { preparerNuit(nu); if (ec.l && cx) { el.classList.toggle('gaucher', !!R.gaucher); ec.el.classList.toggle('console-gaucher', !!R.gaucher); placerOnglets(); if (k.ouvert) monter(k.ouvert); } }
       cleProc = ''; motVu = ''; tLent = 9;
+    };
+    k.brancher = function (q) {
+      if (!vivant) return;
+      prises.forEach(function (p) { p.lache(); });
+      S = q.systemes || null; P = q.pilote || null; T = q.meteo || null; if (q.consignes) o.consignes = q.consignes;
+      relever(); voirDispo(); aEnvoyer = null; guide = null; guidePanneau = ''; eclaire = ''; idProc = ''; iProc = 0; cleProc = ''; attend = ''; motVu = vuV = ''; k.alarme = null; tLent = 9;
+      if (k.ouvert) { if (dispo[k.ouvert]) monter(k.ouvert); else k.ouvrir(null); }
     };
     k.visible = function (v) { el.classList.toggle('cache', !v); if (!v) prises.forEach(function (p) { p.lache(); }); };
     k.el = el;

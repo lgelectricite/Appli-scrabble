@@ -37,6 +37,7 @@ var LEGERS = [
   'js/sim/avion-urgences.js',
   'js/sim/avion-modeles.js',
   'js/sim/cockpit-cadrans.js',
+  'js/sim/cockpit-amphibie.js',
   'js/sim/cockpit.js',
   'js/sim/avion-console.js',
   'js/sim/avion-ralenti.js',

@@ -963,10 +963,10 @@
       dt = borne(nb(dt, 0), 0, 0.25);
       if (dt <= 0) return s;
       if (!p.engage) {
-        /* passage de témoin en une seconde, quand ce n’est pas le joueur qui a repris */
+        /* passage de témoin sans à-coup : une seconde s’il rend la main de lui-même, un quart de seconde quand le joueur la prend */
         if (J.fondu > 0) {
-          J.fondu -= dt / 1.0;
-          if (J.fondu > 0 && !a.auSol && !/^Vous/.test(p.debraye || '')) { s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
+          J.fondu -= dt / (/^Vous/.test(p.debraye || '') ? 0.28 : 1.0);
+          if (J.fondu > 0 && !a.auSol) { s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
         }
         return s;
       }

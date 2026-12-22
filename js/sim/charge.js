@@ -50,7 +50,7 @@
   var SCRIPTS = {
     // « outils » d'abord, « avion-jeu » en dernier ; un nom ajouté ici va aussi dans GLOBAL (plus bas) et dans LEGERS (sw.js)
     avion: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote',
-      'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
+      'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit-amphibie', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
     voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
   };
 
@@ -348,7 +348,7 @@
     return p;
   }
   var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
-    inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
+    inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
     'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */

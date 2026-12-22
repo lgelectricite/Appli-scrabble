@@ -243,6 +243,9 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .voiture .sim-manche::before { height: calc(var(--u) * 70px); top: calc(var(--u) * -35px); border-radius: 40px; }
 .sim-gaz { position: absolute; right: calc(var(--sa-d) + var(--u) * 12px); bottom: calc(var(--sa-b) + var(--u) * 18px); width: calc(var(--u) * 62px); pointer-events: auto; touch-action: none; }
 .gaucher .sim-gaz { right: auto; left: calc(var(--sa-g) + var(--u) * 12px); }
+/* manette à gauche : elle passe sous le carton d’étape, son mot et les pastilles se rangent à côté */
+#sim-plein .avion.gaucher .sim-gaz-dit { top: auto; bottom: 2px; left: calc(100% + 6px); right: auto; margin: 0; width: auto; transform: none; text-align: left; white-space: nowrap; }
+.av-hud.gaucher .av-puces { margin-left: calc(var(--u, 1) * 68px); max-width: 190px; }
 .sim-gaz-rail { position: absolute; left: 50%; top: 0; bottom: 0; width: calc(var(--u) * 24px); margin-left: calc(var(--u) * -12px); border-radius: 14px; background: rgba(8, 20, 48, .5); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .34); overflow: hidden; }
 .sim-gaz-plein { position: absolute; inset: 0; transform-origin: 50% 100%; background: linear-gradient(0deg, rgba(76, 195, 255, .5), rgba(76, 195, 255, .95)); }
 .sim-gaz.max .sim-gaz-plein { background: linear-gradient(0deg, rgba(255, 178, 46, .6), #ffb52e); }
@@ -376,7 +379,14 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 #sim-plein .sim-rond.pret { animation: avPret .6s ease-in-out infinite alternate; } @keyframes avPret { to { box-shadow: 0 0 0 9px rgba(255, 181, 46, .55); transform: scale(1.06); } }
 
 /* au poste de pilotage, les vrais instruments font le travail */
-.av-hud.dedans .av-barre, .av-hud.dedans .av-cap, .av-hud.dedans .av-puces { display: none; } .av-hud.dedans .av-bas { bottom: auto; top: 28%; }
+.av-hud.dedans .av-barre, .av-hud.dedans .av-cap, .av-hud.dedans .av-puces { display: none; } .av-hud.dedans .av-bas { bottom: auto; top: 26%; }
+.av-hud.dedans.titree .av-conseil { opacity: 0; } .console-ouverte .av-hud .av-titre.on { opacity: 0; } #sim-plein .av-hud.dedans.titree .av-conseil-b { pointer-events: none; }
+/* … et rien ne les recouvre : les boutons s’alignent sur la vitre, au-dessus du tableau de bord ; le manche et la manette s’effacent un peu */
+#sim-plein .sim-cmd.au-poste .sim-rond:not([data-id="pause"]):not([data-id="camera"]):not([data-id="centrer"]) { top: auto !important; bottom: 41% !important; right: calc(var(--sa-d) + var(--p, 88) * var(--u) * 1px) !important; left: auto !important; }
+#sim-plein .sim-cmd.au-poste.gaucher .sim-rond:not([data-id="pause"]):not([data-id="camera"]):not([data-id="centrer"]) { left: calc(var(--sa-g) + var(--p, 88) * var(--u) * 1px) !important; right: auto !important; }
+#sim-plein .sim-cmd.au-poste.penche:not(.realiste) .sim-rond[data-id="freins"] { bottom: calc(var(--sa-b) + var(--u) * 176px) !important; left: calc(var(--sa-g) + var(--u) * 16px) !important; right: auto !important; }
+#sim-plein .sim-cmd.au-poste.penche.gaucher:not(.realiste) .sim-rond[data-id="freins"] { right: calc(var(--sa-d) + var(--u) * 16px) !important; left: auto !important; }
+.au-poste .sim-manche:not(.actif) { opacity: .16; } .au-poste .sim-gaz { opacity: .72; } .au-poste .sim-gaz.actif { opacity: 1; }
 
 /* ---------------- pause, accident, résultat ---------------- */
 .av-large { background: rgba(4, 12, 32, .46); } .av-bas-p { background: linear-gradient(180deg, transparent 20%, rgba(4, 12, 32, .72)); align-items: end; }
@@ -407,5 +417,64 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-pose h3 { margin: 0 0 5px; font: 600 17px/1.2 var(--f-titre); color: #a9ebc0; } .av-pose dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 18px; margin: 0; font-size: 14.5px; } .av-pose dl div { display: flex; justify-content: space-between; gap: 8px; } .av-pose dt { color: #c3d8f1; } .av-pose dd { margin: 0; font-weight: 800; white-space: nowrap; }
 .av-fin-b { grid-column: 1 / 3; display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
 .petit .av-pause, .petit .av-fin { padding-top: 11px; padding-bottom: 11px; } .petit .av-etoiles { font-size: 50px; } .petit #sim-plein .sim-btn { min-height: 48px; }
+
+/* ================================================================
+ * Le bord vivant : conseil qui agit, directeur de vol, ellipse, note de l’instructeur, film (js/sim/avion-jeu.js §7 et 8)
+ * ================================================================ */
+.av-radio p { margin: 0; min-width: 0; } .av-hud .av-radio small { display: block; font-size: 14px; line-height: 1.15; color: var(--a); } .av-hud .av-radio small:empty { display: none; }
+/* le bandeau de conseil et son bouton : « Montrer », « Faire », « Reprendre » */
+#sim-plein .av-conseil-b { display: none; flex: none; pointer-events: auto; touch-action: manipulation; cursor: pointer; min-height: 44px; min-width: 92px; margin: -2px -12px -3px 0; padding: 0 16px; border: 0; border-radius: 99px; background: linear-gradient(180deg, #fff, #cfe8fb); color: #0b3266; font: 600 17px/1 var(--f-titre); box-shadow: 0 2px 6px rgba(4, 20, 60, .35); }
+.av-conseil.avec { display: flex; align-items: center; gap: 14px; padding-top: 4px; padding-bottom: 5px; } .gaucher .av-conseil.avec { flex-direction: row-reverse; padding-left: 6px; } .gaucher .av-conseil.avec .av-conseil-b { margin: -2px 0 -3px 0; }
+#sim-plein .av-conseil.avec.on .av-conseil-b { display: block; } #sim-plein .av-conseil-b:active { transform: scale(.95); }
+/* au tableau de bord : jamais deux fois le même bouton */
+#sim-plein .console-ouverte .av-conseil.avec .av-conseil-b { display: none; } .console-ouverte .av-conseil.avec { display: block; padding: 8px 18px 9px; }
+.av-barre.faux .av-vit b, .av-barre.faux .av-alt b { color: #ffc35c; text-decoration: line-through; text-decoration-thickness: 2px; }
+
+/* directeur de vol : deux fines barres roses autour du vecteur vitesse ; croisées sur lui, l’avion suit la bonne route */
+.av-fd { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; will-change: transform; filter: drop-shadow(0 0 1.5px rgba(30, 0, 40, .9)); opacity: .95; transition: opacity .3s; }
+.av-fd i, .av-fd s { position: absolute; background: #ff7be0; border-radius: 2px; will-change: transform; } .av-fd i { left: -1.5px; top: -42px; width: 3px; height: 84px; } .av-fd s { left: -42px; top: -1.5px; width: 84px; height: 3px; }
+.av-fd.juste { opacity: .5; }
+
+/* un saut dans le temps */
+.av-ellipse { position: absolute; inset: 0; z-index: 19; display: grid; place-items: center; padding: 0 12%; box-sizing: border-box; background: #050b18; color: #eaf3ff; font: 600 25px/1.3 var(--f-titre); text-align: center; text-wrap: balance; opacity: 0; visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
+.av-ellipse.on { opacity: 1; visibility: visible; transition: opacity .12s; }
+
+/* les petits plus de la pause */
+.av-outils { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+#sim-plein .av-outil { min-height: 44px; padding: 4px 13px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 99px; background: rgba(255, 255, 255, .08); color: #dcebfb; font: 800 14px/1.1 var(--f-texte); touch-action: manipulation; cursor: pointer; }
+#sim-plein .av-outil.on { color: #06203f; border-color: transparent; background: linear-gradient(180deg, #cdeeff, #79d2ff); } #sim-plein .av-outil:active { transform: scale(.96); }
+
+/* la note de l’instructeur */
+.av-note-at { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; align-items: center; margin-top: 6px; padding: 7px 12px 9px; border-radius: 15px; background: rgba(0, 0, 0, .24); }
+.av-na-t { text-align: center; } .av-na-t b { display: block; font: 600 36px/1 var(--f-titre); font-variant-numeric: tabular-nums; } .av-fin .av-na-t small { display: block; font-size: 14px; line-height: 1.05; color: #c3d8f1; white-space: nowrap; }
+.av-na-m h3 { margin: 0; font: 600 18px/1.15 var(--f-titre); color: #a9ebc0; } .sim-panneau .av-na-m p, .sim-panneau .av-na-c { margin: 1px 0 0; font-size: 14px; line-height: 1.25; color: #dcebfb; }
+.av-note-at ul { grid-column: 1 / 3; list-style: none; margin: 1px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 16px; }
+.av-note-at li { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; font-size: 14px; line-height: 1.2; } .av-note-at li span { color: #c3d8f1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .av-note-at li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.av-note-at li i { grid-column: 1 / 3; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .16); } .av-note-at li u { display: block; height: 100%; border-radius: inherit; background: #ffc35c; } .av-note-at li .bien u { background: #7fe3a4; } .av-note-at li .mal u { background: #ff8a93; }
+.sim-panneau .av-na-c { grid-column: 1 / 3; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, .14); }
+.av-fin.notee { width: min(840px, calc(100% - var(--sa-g) - var(--sa-d) - 20px)); padding-top: 10px; grid-template-columns: .7fr 1.3fr; row-gap: 4px; } .av-fin.notee .av-fin-b { position: sticky; bottom: -16px; z-index: 1; margin: 0 -22px -16px; padding: 7px 22px 12px; background: linear-gradient(180deg, rgba(9, 24, 60, 0), rgba(9, 24, 60, .96) 22%); } #sim-plein .av-fin.notee .sim-btn { min-height: 46px; padding-top: 6px; padding-bottom: 6px; }
+.av-fin.notee .av-etoiles { font-size: 46px; } @media (max-height: 350px) { .av-fin.notee .av-etoiles { font-size: 38px; } .av-fin.notee h2 { font-size: 21px; } } .av-fin.notee .av-obj { gap: 3px; margin-bottom: 0; } .av-fin.notee .av-obj li { min-height: 25px; padding-top: 0; padding-bottom: 0; }
+
+/* ---------------- le film ---------------- */
+.av-film { position: absolute; inset: 0; z-index: 25; pointer-events: none; color: #fff; font-family: var(--f-texte); font-weight: 700; }
+.av-film::before, .av-film::after { content: ''; position: absolute; left: 0; right: 0; height: 9%; background: #000; transition: height .5s var(--doux); } .av-film::before { top: 0; } .av-film::after { bottom: 0; } .av-film.calme::before, .av-film.calme::after { height: 6.5%; }
+.av-film-h, .av-film-b { position: absolute; z-index: 1; left: calc(var(--sa-g) + 12px); right: calc(var(--sa-d) + 12px); transition: opacity .35s, transform .4s var(--doux); }
+.av-film-h { top: calc(var(--sa-h) + 8px); display: flex; align-items: center; gap: 14px; } .av-film-b { bottom: calc(var(--sa-b) + 8px); }
+.av-film-t { font: 600 18px/1 var(--f-titre); text-shadow: 0 1px 5px rgba(0, 0, 0, .9); }
+#sim-plein .av-film button { pointer-events: auto; touch-action: manipulation; cursor: pointer; border: 1px solid rgba(255, 255, 255, .22); background: rgba(8, 14, 28, .66); color: #fff; font: 800 15px/1 var(--f-texte); }
+#sim-plein .av-film button:active { transform: scale(.95); }
+#sim-plein .av-film-x { display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 17px 0 12px; border-radius: 99px; } .av-film-x svg { width: 22px; height: 22px; }
+.av-film-plans { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; pointer-events: auto; touch-action: pan-x pan-y; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent); padding: 0 10px; } .av-film-plans::-webkit-scrollbar { display: none; }
+#sim-plein .av-film-plans button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; white-space: nowrap; } #sim-plein .av-film-plans button[aria-pressed="true"] { color: #06203f; border-color: transparent; background: linear-gradient(180deg, #cdeeff, #79d2ff); }
+.av-film-l { display: flex; align-items: center; gap: 12px; }
+#sim-plein .av-film-j { flex: none; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 50%; background: linear-gradient(180deg, #fff, #cfe8fb); color: #0b3266; } .av-film-j svg { width: 26px; height: 26px; }
+#sim-plein .av-film-v { flex: none; min-width: 86px; min-height: 46px; padding: 0 12px; border-radius: 14px; }
+.av-film-s { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); }
+.av-film-c { position: relative; flex: 1; min-width: 60px; height: 46px; pointer-events: auto; touch-action: none; cursor: pointer; border-radius: 10px; outline-offset: -2px; }
+.av-film-c::before { content: ''; position: absolute; left: 0; right: 0; top: 20px; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, .34); box-shadow: 0 0 4px rgba(0, 0, 0, .5); }
+.av-film-c i { position: absolute; left: 0; right: 0; top: 20px; height: 6px; border-radius: 6px; background: #6fd2ff; transform: scaleX(0); transform-origin: 0 50%; } .av-film-c em { position: absolute; top: 12px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
+.av-film-c s { position: absolute; top: 14px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; background: #ffc93d; }
+.av-film-n { position: absolute; z-index: 1; right: calc(var(--sa-d) + 16px); top: calc(var(--sa-h) + 20px); font: 600 16px/1 var(--f-titre); text-shadow: 0 1px 5px rgba(0, 0, 0, .9); opacity: .9; }
+.av-film.calme .av-film-h { opacity: 0; transform: translateY(-14px); } .av-film.calme .av-film-b { opacity: 0; transform: translateY(18px); } #sim-plein .av-film.calme button, .av-film.calme .av-film-c, .av-film.calme .av-film-plans { pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { .azur *, .azur *::before, .sim-voile *, .av-alarme.on, .av-etoiles i, .av-fin, .av-carte-fin, .av-fin li { animation: none !important; } }

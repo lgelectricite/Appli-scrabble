@@ -2,7 +2,10 @@
  * « Ciel d’Azur » dans un vrai navigateur : de la tuile de l’accueil au bilan,
  * en passant par le doigt sur les commandes, la pause, le bouton retour
  * d’Android, l’accident et la reprise, puis un vol libre avec chaque avion.
- * (Le pilotage en inclinant a son propre essai : test_avion_inclinaison.js.)
+ * Ensuite les pièces du bord : une panne moteur traitée de bout en bout au
+ * tableau de commandes, une approche automatique et la reprise en main en
+ * penchant le téléphone, le film au ralenti, la note d’atterrissage, le Zénith.
+ * (Le réglage fin de l’inclinaison a son propre essai : test_avion_inclinaison.js.)
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion.js
  *
@@ -168,6 +171,132 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   check('« Mission suivante » ouvre la fiche de la mission 2', /Retour au bercail/.test(await p.locator('.azur').textContent()));
   let f = await fuites();
   check('l’écran 3D est rangé : ni toile, ni panneau oublié', f.toiles === toilesAvant && f.sim === 0 && !f.actuel, f);
+
+  /* ---------- les pièces du bord : lancées sans passer par le menu ---------- */
+  const lance = (mission, reglages, plus) => p.evaluate(async ([mission, reglages, plus]) => {
+    window.FIN = window.NOTE = null;
+    const donnees = await GG.sim.charge.jeu('avion', {}), m = typeof mission === 'number' ? GG.sim.urgences.MISSIONS.find(q => q.n === mission) : mission;
+    await GG.sim.avionJeu.lancer(Object.assign({ mission: m, donnees, accord: 'ok', reglages: Object.assign({ qualite: 'eco', assistance: 'assiste', unites: 'metrique', inclinaison: false, sensibilite: 1, essaiFait: true, vibrations: false }, reglages),
+      noter: r => { window.NOTE = r; return { etoiles: 3, gagnees: 3 }; }, regler: () => {}, surFin: r => { window.FIN = r; } }, plus));
+  }, [mission, reglages || {}, plus || {}]);
+  const quitte = async () => { await p.evaluate(() => GG.sim.test.jeu().finir(null)); await ferme(); };
+  const touche = (sel, n) => p.locator(sel).nth(n || 0).click();
+  const libre = (avion, plus) => Object.assign({ libre: true, id: 'libre', nom: 'Vol libre', lieu: 'Nice', avion, heure: 11, meteo: { nuages: 0.2, vent: { de: 60, force: 3, rafales: 0 } } }, plus);
+
+  console.log('--- Une panne de bout en bout, au tableau ---');
+  await lance(22);
+  await auto();
+  s = await p.evaluate(() => { const T = GG.sim.test; let s = T.etat(); for (let i = 0; i < 400 && s.type !== 'procedure'; i++) s = T.avancer(0.25, true); T.commander(() => ({ tangage: 0.1, roulis: 0, lacet: 0, gaz: 0.9, freins: 0, actions: [] })); for (let i = 0; i < 40 && s.systemes.alarme !== 'alarme'; i++) s = T.avancer(0.25, true); return s; });
+  check('le moteur 2 prend feu : alarme, étape de procédure', s.type === 'procedure' && s.systemes.moteurs[1].feu && s.systemes.alarme === 'alarme', { type: s.type, sys: s.systemes });
+  await p.waitForFunction(() => /Montrer/.test(document.querySelector('.av-conseil-b').textContent) && document.querySelector('.av-conseil').classList.contains('on'));
+  check('le bandeau dit quoi faire', /^À faire/.test(await p.locator('.av-conseil span').textContent()), await p.locator('.av-conseil span').textContent());
+  await touche('.av-conseil-b');
+  await p.waitForFunction(() => document.querySelector('.sk').classList.contains('ouverte'));
+  check('« Montrer » ouvre le tableau sur la bonne commande', (await etat()).console.ouvert !== null, (await etat()).console);
+  const gestes = [];
+  for (let i = 0; i < 8; i++) {
+    const q = await p.evaluate(() => { const T = GG.sim.test, s = T.etat(); return s.type === 'procedure' && s.systemes.suivante ? s.systemes.suivante.cle : null; });
+    if (!q) break;
+    gestes.push(q);
+    await p.evaluate(cle => GG.sim.test.console().montrer(cle), q); await attends(500);
+    const z = await p.locator('.sk-halo').boundingBox();       /* la commande cerclée de bleu : on la touche du doigt */
+    await doigts('touchStart', [{ x: z.x + z.width / 2, y: z.y + z.height / 2 }]); await attends(90);
+    for (let k = 1; k <= 4; k++) { await doigts('touchMove', [{ x: z.x + z.width / 2, y: z.y + z.height / 2 + k * 9 }]); await attends(30); }
+    await doigts('touchEnd', []); await attends(200);
+    await avance(0.5);
+    if ((await p.evaluate(() => { const s = GG.sim.test.etat(); return s.type === 'procedure' && s.systemes.suivante ? s.systemes.suivante.cle : null; })) === q) { await doigts('touchStart', [{ x: z.x + z.width / 2, y: z.y + z.height / 2 }]); await attends(90); await doigts('touchEnd', []); await attends(200); await avance(0.5); }
+  }
+  s = await etat();
+  check('robinet, poignée, extincteur : trois gestes au doigt, la procédure est finie', s.etape >= 3 && !s.systemes.moteurs[1].marche && gestes.length >= 1 && gestes.length <= 6, { etape: s.etape, type: s.type, gestes, moteurs: s.systemes.moteurs });
+  await p.evaluate(() => GG.sim.test.console(null));
+  await auto();
+  s = await p.evaluate(() => { const T = GG.sim.test; for (let i = 0; i < 120 && T.etat().phase === 'vol'; i++) T.avancer(5, true); return T.etat(); });
+  check('l’avion rentre sur un moteur et se pose', s.issue === 'gagne' && !s.systemes.moteurs[1].feu, { phase: s.phase, cause: s.cause, issue: s.issue });
+  await p.waitForSelector('.av-fin');
+  check('le bilan donne la note de l’instructeur, ligne par ligne', await p.locator('.av-note-at li').count() >= 6 && +(await p.locator('.av-na-t b').textContent()) > 40, await p.locator('.av-na-t b').textContent());
+
+  console.log('--- Le film ---');
+  await touche('.av-fin [data-a="film"]');
+  await p.waitForSelector('.av-film');
+  await p.waitForFunction(() => GG.sim.test.etat().film.temps > 0);
+  const f1 = (await etat()).film; await p.waitForFunction(t => GG.sim.test.etat().film.temps > t + 0.05, f1.temps);
+  n = await p.evaluate(() => { const j = GG.sim.test.jeu(), g = j.e.renderer.getContext(); j.film.image(0); const l = g.drawingBufferWidth, h = g.drawingBufferHeight, t = new Uint8Array(l * h * 4), vus = new Set(); g.readPixels(0, 0, l, h, g.RGBA, g.UNSIGNED_BYTE, t); for (let i = 0; i < t.length; i += 148) vus.add((t[i] >> 3) << 10 | (t[i + 1] >> 3) << 5 | t[i + 2] >> 3); return vus.size; });
+  check('« Revoir » rejoue le toucher, en images (' + n + ' teintes)', f1.actif && n > 60 && await p.locator('.av-fin').isHidden(), f1);
+  const montre = () => p.evaluate(() => GG.sim.test.jeu().film.montrer(true));    /* les commandes du film s’effacent seules */
+  await montre();
+  const plan = p.locator('.av-film-plans button').nth(2); await plan.click();
+  check('on change de caméra', await plan.getAttribute('aria-pressed') === 'true' && (await etat()).film.plan !== 'auto');
+  const avantV = await p.locator('.av-film-v').textContent(); await montre(); await touche('.av-film-v');
+  check('et de vitesse', await p.locator('.av-film-v').textContent() !== avantV);
+  await montre(); await touche('.av-film-j');
+  const arret = (await etat()).film.temps; await attends(500);
+  check('pause sur image', Math.abs((await etat()).film.temps - arret) < 0.35 && !(await etat()).film.marche, { arret, apres: (await etat()).film });
+  const frise = await p.locator('.av-film-c').boundingBox();
+  await doigts('touchStart', [{ x: frise.x + frise.width * 0.25, y: frise.y + frise.height / 2 }]); await attends(60); await doigts('touchEnd', []);
+  s = await etat();
+  check('la frise mène où l’on veut', Math.abs(await p.evaluate(() => GG.sim.test.jeu().film.r.lecteur.part()) - 0.25) < 0.06, s.film);
+  await touche('.av-film-x');
+  await p.waitForSelector('.av-film', { state: 'detached' });
+  check('« Quitter » ramène au bilan', await p.locator('.av-fin').isVisible());
+  await touche('.av-fin [data-a="quitter"]');
+  await ferme();
+  check('la partie rend sa note au menu', await p.evaluate(() => !!window.FIN && window.FIN.issue === 'gagne' && window.FIN.atterrissage.total > 40));
+
+  console.log('--- Approche automatique, puis on penche le téléphone ---');
+  await p.evaluate(() => {
+    window.MAIN = { R: 0, A: 0, T: 42 }; const E = window.DeviceOrientationEvent; E.requestPermission = () => Promise.resolve('granted');
+    window.TIC = setInterval(() => {                             /* un téléphone tenu en paysage, incliné de T ; R : volant à droite, A : haut ramené vers soi */
+      const m = window.MAIN, r = Math.PI / 180, T = (m.T - m.A) * r, R = m.R * r, d = -Math.sin(R) * Math.cos(T), h = Math.cos(R) * Math.cos(T), z = Math.sin(T);
+      let beta = Math.asin(Math.max(-1, Math.min(1, -d))) / r, gamma = Math.atan2(-h, z) / r;
+      if (Math.abs(gamma) > 90) { beta = beta >= 0 ? 180 - beta : -180 - beta; gamma += gamma > 0 ? -180 : 180; }
+      window.dispatchEvent(new E('deviceorientation', { alpha: 0, beta, gamma }));
+    }, 16);
+  });
+  const ecran = angle => cdp.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 331, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle } });
+  await ecran(90);
+  await lance(libre('comete', { demo: 'finale' }), { inclinaison: true });
+  /* le dessin logiciel prend une seconde par image, et le capteur a besoin d’images régulières : on suspend le dessin, pas la partie */
+  await p.evaluate(() => { const R = GG.sim.test.jeu().e.renderer; R.vrai = R.render; R.render = () => {}; });
+  s = await avance(20);
+  const quand = (f, max) => p.waitForFunction(new Function('const s = GG.sim.test.etat(); return ' + f), null, { timeout: max || 30000 }).then(() => true, () => false);
+  const neutre = () => p.waitForFunction(() => GG.sim.test.jeu().cmd.inclinaison.lire(null, {}).centre);
+  await neutre();
+  s = await etat();
+  check('le pilote automatique a l’avion en main', s.pilote.engage && !!s.pilote.demo && s.gaz > 0, s.pilote);
+  check('la manette de l’écran suit l’automanette', Math.abs(await p.evaluate(() => { const j = GG.sim.test.jeu(); return j.cmd.gaz() - j.P.c.gaz; })) < 0.05);
+  check('l’écran dit qui pilote, et comment reprendre', /Pilote auto/.test(await p.locator('.av-puces').textContent()) && await p.waitForFunction(() => /Reprendre/.test(document.querySelector('.av-conseil-b').textContent)).then(() => true, () => false));
+  await p.evaluate(() => { window.MAIN.R = 24; });
+  check('pencher le téléphone à droite rend la main', await quand('!s.pilote.engage && /^Vous/.test(s.pilote.debraye)'), (await etat()).pilote);
+  check('… et l’avion s’incline à droite', await quand('s.roulis > 12'), (await etat()).roulis);
+  await p.evaluate(() => { window.MAIN.R = 0; });
+  check('téléphone redressé, l’avion se remet à plat', await quand('Math.abs(s.roulis) < 6'), (await etat()).roulis);
+  await p.evaluate(() => { window.MAIN.A = 14; });
+  check('le haut du téléphone vers soi fait monter', await quand('s.vz > 2'), (await etat()).vz);
+  await p.evaluate(() => { window.MAIN.A = 0; }); await attends(300);
+  await p.evaluate(() => GG.sim.test.jeu().e.pause(true)); await p.waitForSelector('.av-pause');
+  await touche('.av-pause [data-a="montrer"]'); await p.waitForSelector('.av-pause', { state: 'detached' });
+  s = await p.evaluate(() => { const T = GG.sim.test; for (let i = 0; i < 140; i++) { const s = T.avancer(3, true); if (s.phase !== 'vol' || s.auSol && s.vi < 2) break; } return T.etat(); });
+  check('« Atterrissage automatique » : il se pose et s’arrête seul', s.phase === 'vol' && s.auSol && s.vi < 3 && s.atterrissage && s.atterrissage.total > 70, { phase: s.phase, cause: s.cause, h: s.hauteur, vi: s.vi, note: s.atterrissage && s.atterrissage.total });
+  await p.evaluate(() => { const R = GG.sim.test.jeu().e.renderer; R.render = R.vrai; });
+  check('l’image est bien là', await couleurs() > 60);
+  await quitte();
+  await p.evaluate(() => clearInterval(window.TIC));
+  await ecran(0);
+
+  console.log('--- Le Zénith ---');
+  await lance(libre('zenith', { depart: { x: -4000, y: 700, z: 14000, cap: 60, vitesse: 130, pente: 0, gaz: 0.55, volets: 0, train: false } }));
+  await p.evaluate(() => GG.sim.test.camera('pilote'));
+  s = await avance(6);
+  const zp = await couleurs();
+  check('quatre moteurs, en vol, au poste (' + zp + ' teintes)', s.avion === 'zenith' && s.systemes.moteurs.length === 4 && s.systemes.moteurs.every(q => q.marche) && s.camera === 'pilote' && zp > 60 && !s.auSol, { avion: s.avion, moteurs: s.systemes.moteurs, zp });
+  check('aérofreins, train et volets sous le doigt', await p.locator('.sim-cmd [data-id="aerofreins"]').count() === 1 && await p.locator('.sim-cmd [data-id="train"]').count() === 1);
+  await p.evaluate(() => { GG.sim.test.panne('dommage', { moteur: 3 }); GG.sim.test.camera('poursuite'); });
+  s = await avance(8);
+  check('une panne sur l’un des quatre : il vole encore, l’alerte est là', s.phase === 'vol' && s.systemes.alertes.length > 0, { phase: s.phase, sys: s.systemes });
+  const zd = await couleurs(); check('dehors (' + zd + ' teintes)', zd > 60, zd);
+  await quitte();
+  f = await fuites();
+  check('l’écran est rangé après chacun de ces vols', f.toiles === toilesAvant && f.sim === 0 && !f.actuel && await p.locator('.sk, .av-film, .av-ellipse').count() === 0, f);
 
   /* ---------- vol libre, chaque avion ---------- */
   console.log('--- Vol libre ---');

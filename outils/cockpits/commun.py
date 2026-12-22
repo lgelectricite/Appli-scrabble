@@ -516,13 +516,14 @@ class Photos:
 
 PH = Photos()
 """matière : coul (sRGB 0-255), photo, taille (m) de la photo, force du motif, rugosité (moyenne, contraste), relief (m), metal, usure : couleur mise à nu,
-force ; sale : salissure des creux et grandes nuances"""
+force ; sale : salissure des creux et grandes nuances ;
+eclats : (photo, taille, couleur, force) peinture écaillée ; taches : (couleur, force) crasse des peintures anciennes"""
 MAT = {}
 
 
-def matiere(nom, coul, photo=None, taille=0.3, force=0.6, rug=(0.6, 0.3), relief=0.0002, metal=0.0, usure=None, sale=0.25, alea=0.04, eclats=None):
+def matiere(nom, coul, photo=None, taille=0.3, force=0.6, rug=(0.6, 0.3), relief=0.0002, metal=0.0, usure=None, sale=0.25, alea=0.04, eclats=None, taches=None):
     """eclats : (photo, taille, couleur mise à nu, force) — peinture écaillée d’après l’opacité d’une photo CC0, plus dense sur les arêtes marquées « use »"""
-    MAT[nom] = dict(coul=lin(np.array(coul) / 255.0), photo=photo, taille=taille, force=force, rug=rug, relief=relief, metal=metal, usure=usure, sale=sale, alea=alea, eclats=eclats)
+    MAT[nom] = dict(coul=lin(np.array(coul) / 255.0), photo=photo, taille=taille, force=force, rug=rug, relief=relief, metal=metal, usure=usure, sale=sale, alea=alea, eclats=eclats, taches=taches)
 
 
 def bruit(h, w, pas, g, graine):
@@ -651,6 +652,10 @@ def peindre(P):
             # grandes nuances : la main, le soleil, le chiffon
             g = bruit(ch_, cw, max(3, 0.055 * k), 1, gr) * 0.6 + bruit(ch_, cw, max(2, 0.013 * k), 1, gr + 9999) * 0.4
             col = col * (1 + g[..., None] * m['alea'] * 1.6); ru = ru + g * 0.05
+            # taches : (couleur, force), crasse en nappes et mouchetures, pour les peintures anciennes
+            if m.get('taches'):
+                cl, fo = m['taches']; b = bruit(ch_, cw, max(3, 0.140 * k), 1, gr + 31) * 0.55 + bruit(ch_, cw, max(2, 0.030 * k), 1, gr + 32) * 0.22 + bruit(ch_, cw, max(1.5, 0.004 * k), 1, gr + 33) * 0.34
+                ma = np.clip(b * 1.1 + 0.12, 0, 1) * fo; col = col * (1 - ma[..., None]) + lin(np.array(cl) / 255.0) * ma[..., None]; ru = ru + ma * 0.16
             e = 0
             # usure des arêtes : là où la matière est marquée « use »
             if m['usure'] is not None and f['use'].any():
@@ -959,7 +964,8 @@ def etiquettes(P, W=1024, H=1024, cap=17):
     pos, e, plein = ranger_boites([(1, 1)] + [q[:2] for q in bo], W, H, 2, tour=False)
     if e < 1:          # tout doit tenir : on réduit la police plutôt que l’image
         return etiquettes(P, W, H, cap * e * 0.985)
-    pos, e, plein = _ranger_fixe([(8, 8)] + [q[:2] for q in bo], W, H)
+    try: pos, e, plein = _ranger_fixe([(8, 8)] + [q[:2] for q in bo], W, H)
+    except RuntimeError: return etiquettes(P, W, H, cap * 0.985)              # les grands symboles gênent le rangement : un cran plus petit
     im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im); x, y = pos[0][:2]; d.rectangle((x, y, x + 12, y + 12), fill=255); blanc = ((x + 6) / W, (y + 6) / H); ou = {}
     for k, (l, h, ox, oy), (px, py, *_) in zip(cles, bo, pos[1:]): im.paste(SYMBOLES[k[0]] if k[0] in SYMBOLES else symbole(k[0], int(cap_[k])), (px + 2, py + 2)) if k[0][0] == '§' else d.text((px + 2 - ox, py + 2 - oy), k[0], font=police(k[1], cap_[k] / 0.727), fill=255, anchor='ls'); ou[k] = (px + 1, py + 1, px + l + 3, py + h + 3, ox - 1, oy - 1)
     print('étiquettes : %d libellés, capitales de %.0f points, plein à %.0f %%' % (len(cles), cap, plein * 100)); Q, U, C, I = [], [], [], []
@@ -1004,6 +1010,22 @@ def octa(n):
 Q_POS, Q_MAT = 18000.0, 8192.0
 
 
+def combler(P, J, N):
+    """P.combler = {motif de moule: (portée en points, seuil)} : sous une pièce rapportée, les points de carte sont noirs et ce noir déborde tout autour ;
+    ils prennent la clarté du bord le plus proche. seuil : part de la clarté courante de la carte posée. Rien ne change pour un poste qui ne le demande pas."""
+    from fnmatch import fnmatch
+    from scipy import ndimage
+    J, N = ({'carte': z['carte'].astype(np.float32), 'sommets': z['sommets']} for z in (J, N)); k = J['carte'].shape[1] / P.ll; n = 0
+    for it in P.inst:
+        g = next((v for m, v in P.combler.items() if fnmatch(it['moule'], m)), None)
+        for pl in (it.get('pl', {}).values() if g else ()):
+            x, y, w, h = (np.array(pl[:4]) * k).astype(int); a = (slice(y, y + h), slice(x, x + w)); c = J['carte'][a].sum(-1); q = c < g[1] * np.percentile(c, 70)
+            if not q.any() or q.all(): continue
+            d, i = ndimage.distance_transform_edt(q, return_indices=True); c = q & (d <= g[0]); f = (1 - 0.5 * d[c] / g[0])[:, None]; n += int(c.sum())
+            for z in (J, N): m = z['carte'][a]; m[c] = np.maximum(m[c], m[tuple(v[c] for v in i)] * f)
+    print('carte de lumière : %d points enfermés comblés' % n); return J, N
+
+
 def paquet(P, meta=None, qualite=None):
     """écrit data/cockpits/<nom>.bin et ses images ; rend le poids total"""
     from PIL import Image
@@ -1015,6 +1037,7 @@ def paquet(P, meta=None, qualite=None):
             if p: k = f['c'] == c; a[k] = P.vers(p, p['A'], f['uv'][k]) / (P.larg, P.haut); la[k] = M.cartes[c]['lampe'] or classe_grain(M.cartes[c]['mat'])
         V['mp'].append(np.round(f['p'] * Q_POS)); V['mn'].append(octa(f['n'])); V['ma'].append(np.round(np.clip(a, 0, 1) * 65535)); V['ml'].append(la[:, None]); V['mi'].append(f['ix']); mo.append([n, len(f['p']), len(f['ix'])])
     J, N = (np.load(os.path.join(TRAVAIL, '%s-%s.npz' % (P.nom, l))) for l in ('jour', 'nuit')); ech = {}
+    if getattr(P, 'combler', None): J, N = combler(P, J, N)
     for l, z in (('jour', J), ('nuit', N)): t = np.concatenate([z['carte'].reshape(-1, 3)[::7], z['sommets']]).astype(float); ech[l] = [round(float(max(1e-4, np.percentile(t[:, c], 99.85))), 5) for c in range(3)]
     im, ii, lu, lj, ln = [], [], [], [], []; b = 0; code = lambda v, l: np.round(np.sqrt(np.clip(v.astype(float) / ech[l], 0, 1)) * 255).astype(np.uint8)
     for it in P.inst:

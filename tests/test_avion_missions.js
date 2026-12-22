@@ -1,20 +1,26 @@
 /*
- * Ciel d’Azur : les quinze missions volées de bout en bout, sur le vrai relief, par un pilote automatique qui n’a que les commandes
- * du joueur (tests/outils/pilote-avion.js). Rien n’est dessiné : une mission se joue en une demi-seconde.
+ * Ciel d’Azur : les trente-trois missions volées de bout en bout, sur le vrai relief, avec les pièces du bord (systèmes, météo
+ * vivante, pilote automatique de l’avion, urgences), par un pilote d’essai qui n’a que les commandes du joueur
+ * (tests/outils/pilote-avion.js). Rien n’est dessiné : une mission se joue en une seconde.
  *
- * Puis la vie d’une partie : l’accident et sa reprise au dernier passage, la sortie de la région, et des mains au hasard sur les
- * commandes, qui ne doivent jamais faire dérailler le calcul.
+ * Puis la vie d’une partie : l’accident et sa reprise au dernier passage (pannes comprises), la sortie de la région, l’atterrissage
+ * de démonstration avec chaque avion, la reprise en main, la mise en route moteurs éteints, les leviers du tableau, et des mains au
+ * hasard sur les commandes, qui ne doivent jamais faire dérailler le calcul.
  *
- *   node tests/test_avion_missions.js [identifiant…] [--detail]
+ *   node tests/test_avion_missions.js [identifiant ou numéro…] [--detail] [--vie : sans les missions]
  */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), D = path.join(ROOT, 'data', 'cote-azur');
 global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 require(ROOT + '/js/games/registry.js');
 const O = require(ROOT + '/js/sim/outils.js');
-require(ROOT + '/js/sim/avion-vol.js');
+['vol', 'systemes', 'meteo', 'pilote', 'urgences'].forEach(n => require(ROOT + '/js/sim/avion-' + n + '.js'));
 const W = require(ROOT + '/js/sim/monde.js'), J = require(ROOT + '/js/sim/avion-jeu.js'), Pilote = require('./outils/pilote-avion.js');
-const mod = require(ROOT + '/js/games/avion.js');
+const mod = require(ROOT + '/js/games/avion.js'), UR = GG.sim.urgences;
+/* les missions 16 à 33 vivent dans js/sim/avion-urgences.js ; le menu peut déjà les avoir jointes aux siennes */
+const TOUTES = mod.MISSIONS.concat(UR.MISSIONS.filter(m => !mod.MISSIONS.some(q => q.id === m.id)));
+/* ce que le pilote d’essai doit savoir d’une mission particulière : la jambe manquante, le but du planeur */
+const CONSIGNES = { jambe: { jambe: 0.6 }, fuite: { but: { x: -5000, z: 7330, y: 400, d: 1500 } } };
 
 let failures = 0;
 function check(n, c, e) { if (c) console.log('  OK  ' + n + (e ? '  [' + e + ']' : '')); else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + e : '')); } }
@@ -26,33 +32,34 @@ const monde = { hauteur: ph.hauteur, sol: ph.sol, vent: ph.vent, distRivage: ph.
 
 function vole(m, o) {
   o = o || {};
+  o = Object.assign({}, CONSIGNES[m.id], o);
   ph.reglerVent(m.meteo.vent);
   const P = J.partie({ mission: m, reglages: { assistance: o.assistance || 'assiste' }, monde });
   const pil = Pilote(P, monde, o), dt = 1 / 60, journal = [];
   let t = 0, reprises = 0;
   while (P.phase !== 'fini' && t < (o.max || 900)) {
     P.pas(dt, pil(dt)); t += dt;
-    while (P.evenements.length) { const e = P.evenements.shift(); journal.push([+t.toFixed(1), e]); if (o.detail) console.log('   ', t.toFixed(1), JSON.stringify(e, (k, v) => k === 'q' ? undefined : v)); }
+    while (P.evenements.length) { const e = P.evenements.shift(); journal.push([+t.toFixed(1), e]); if (e.t === 'ciel') ph.reglerVent(e.meteo.vent); if (o.detail) console.log('   ', t.toFixed(1), JSON.stringify(e, (k, v) => k === 'q' ? undefined : v)); }
     if (o.trace && Math.floor(t / o.trace) !== Math.floor((t - dt) / o.trace)) { const a = P.a; console.log('      ' + t.toFixed(0), P.etape && P.etape.type, 'x', a.x.toFixed(0), 'z', a.z.toFixed(0), 'h', a.hauteur.toFixed(0), 'y', a.y.toFixed(0), 'vi', a.vi.toFixed(0), 'cap', a.cap.toFixed(0), 'pente', a.pente.toFixed(1), 'roul', a.roulis.toFixed(0), 'gaz', a.gaz.toFixed(2), 'eau', a.eau.toFixed(0), P.cible.on ? P.cible.type + ' ' + P.cible.dist.toFixed(0) : '-', P.piste ? 'd ' + P.piste.d.toFixed(0) + ' c ' + P.piste.cote.toFixed(0) + ' H ' + P.piste.haut.toFixed(0) : '', P.conseil ? P.conseil.txt : '', P.alarme || ''); }
     if (P.phase === 'accident') { if (++reprises > (o.reprises || 0)) break; P.reprendre(); }
   }
   return { P, t, journal, r: P.resultat(), reprises };
 }
-module.exports = { vole, monde, ph, donnees, J, Pilote, mod };
+module.exports = { vole, monde, ph, donnees, J, Pilote, mod, TOUTES };
 if (require.main !== module) return;
 
 const args = process.argv.slice(2), detail = args.includes('--detail'), trace = (args.find(a => a.startsWith('--trace=')) || '').split('=')[1], ids = args.filter(a => !a.startsWith('--'));
 const T0 = Date.now();
-console.log('--- Les quinze missions, pilote automatique, mode assisté ---');
-mod.MISSIONS.filter(m => !ids.length || ids.includes(m.id)).forEach(m => {
+if (!args.includes('--vie')) console.log('--- Les trente-trois missions, pilote d’essai, mode assisté ---');
+if (!args.includes('--vie')) TOUTES.filter(m => !ids.length || ids.includes(m.id) || ids.includes(String(m.n))).forEach(m => {
   const v = vole(m, { detail, trace: +trace || 0 }), r = v.r;
   check(m.n + '. ' + m.nom + ' : finie, trois étoiles', r.issue === 'gagne' && r.etoiles.every(Boolean),
     (v.P.cause ? v.P.cause + ' (étape ' + (v.P.i + 1) + ') ; ' : '') + r.issue + ', ' + Math.round(r.temps) + ' s, ' + r.score + ' points ; ' + r.details.slice(1).map(d => d.txt + ' : ' + d.valeur + (d.ok ? '' : ' (NON)')).join(' ; '));
 });
 
 if (!ids.length) {
-  const mission = id => mod.MISSIONS.find(m => m.id === id), partie = (m, assistance) => { ph.reglerVent(m.meteo.vent); return J.partie({ mission: m, reglages: { assistance }, monde }); };
-  const vide = P => { const l = P.evenements.map(e => e.t + (e.ou ? ':' + e.ou : '')); P.evenements.length = 0; return l; };
+  const mission = id => TOUTES.find(m => m.id === id), partie = (m, assistance) => { ph.reglerVent(m.meteo.vent); return J.partie({ mission: m, reglages: { assistance }, monde }); };
+  const vide = P => { const l = P.evenements.map(e => { if (e.t === 'ciel') ph.reglerVent(e.meteo.vent); return e.t + (e.ou ? ':' + e.ou : e.quoi ? ':' + e.quoi : ''); }); P.evenements.length = 0; return l; };
 
   console.log('--- Accident et reprise ---');
   {
@@ -83,21 +90,87 @@ if (!ids.length) {
     check(avion + ' : prévenu, puis ramené par le copilote', vus.includes('zone:bord') && vus.includes('demi-tour') && dedans > 0 && dep < 8000 && P.phase === 'vol', 'sorti de ' + Math.round(dep) + ' m, rentré en ' + Math.round(dedans) + ' s');
   });
 
+  console.log('--- Accident pendant une panne, et reprise ---');
+  {
+    const m = mission('feu-moteur'), P = partie(m, 'assiste'), pil = Pilote(P, monde, {});
+    let t = 0;
+    while (P.i < 3 && t < 300 && P.phase === 'vol') { P.pas(1 / 60, pil(1 / 60)); t += 1 / 60; vide(P); }
+    for (let i = 0; i < 1500; i++) { P.pas(1 / 60, pil(1 / 60)); vide(P); }
+    const eteint = !P.systemes.etat.moteurs[1].marche, i0 = P.i;
+    P.assister(false);
+    for (t = 0; t < 90 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { tangage: -1, roulis: 0, lacet: 0, gaz: 1, freins: 0, actions: [] }); vide(P); }
+    P.assister(true);
+    const ok = P.phase === 'accident' && P.reprendre(), M2 = P.systemes.etat.moteurs;
+    check('la reprise rend l’avion dans l’état où il était à ce passage : moteur 2 coupé, l’autre en marche', eteint && ok && !M2[1].marche && M2[0].marche && P.i <= i0 && P.i >= 2, 'étape ' + (P.i + 1));
+    const pil2 = Pilote(P, monde, {});
+    for (t = 0; t < 12; t += 1 / 60) { P.pas(1 / 60, pil2(1 / 60)); vide(P); }
+    check('l’extincteur déjà percuté finit d’étouffer le feu', !M2[1].feu && P.phase === 'vol');
+    for (t = 0; t < 700 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, pil2(1 / 60)); vide(P); }
+    check('et la mission se finit', P.resultat().issue === 'gagne', P.resultat().details.map(d => d.valeur).join(', '));
+  }
+
+  console.log('--- « Regardez : il se pose tout seul » ---');
+  const libre = (avion, plus) => Object.assign({ libre: true, id: 'libre', nom: 'Vol libre', avion, heure: 11, meteo: { vent: { de: 60, force: 4, rafales: 1 } }, etapes: [], etoiles: [] }, plus);
+  const neutre = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.5, freins: 0, actions: [] };
+  ['cigale', 'mistral', 'pelican', 'comete', 'zenith'].forEach(avion => {
+    const P = partie(libre(avion, { demo: 'finale' }), 'assiste'); let t = 0, fini = false, touche = 0;
+    for (; t < 420 && !fini && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign(neutre, { gaz: P.gazPilote ? P.c.gaz : 0.5, gazTenus: true, actions: [] })); const l = vide(P); if (l.includes('touche') && !touche) touche = t; fini = l.includes('demo-finie') || P.enVol > 0 && P.a.auSol && P.a.vsol < 1; }
+    const n = P.noteAtterrissage();
+    check(avion + ' : approche, arrondi, roulage, arrêt, sans personne aux commandes', fini && P.phase === 'vol' && !P.a.casse && n && n.total >= 80 && !!P.a._ && P.a.vsol < 2, 'posé en ' + Math.round(touche) + ' s, note ' + (n && n.total));
+  });
+
+  console.log('--- Reprendre la main ---');
+  {
+    const P = partie(libre('comete', { demo: 'finale' }), 'assiste'); let t = 0, pire = 0, avant = null, coupe = -1;
+    const k = { tangage: 0.05, roulis: -0.04, lacet: 0, gaz: 0.5, freins: 0, actions: [], gazTenus: true };
+    for (; t < 30; t += 1 / 60) { P.pas(1 / 60, k); vide(P); }
+    const engage = P.pilote.etat.engage, r0 = P.a.roulis;
+    k.gazTenus = false; k.gaz = P.c.gaz;
+    for (t = 0; t < 6; t += 1 / 60) { k.roulis = Math.min(0.8, k.roulis + 1.6 / 60); k.gaz = P.c.gaz; P.pas(1 / 60, k); vide(P); if (coupe < 0 && !P.pilote.etat.engage) coupe = t; if (coupe < 0 || t < coupe + 0.5) { if (avant !== null) pire = Math.max(pire, Math.abs(P.c.roulis - avant)); avant = P.c.roulis; } }
+    check('pencher franchement débraye le pilote automatique', engage && coupe > 0 && coupe < 1.5 && !P.pilote.etat.engage, 'en ' + coupe.toFixed(1) + ' s');
+    check('sans à-coup : l’ordre passe d’une main à l’autre en continu', pire < 0.12 && P.a.roulis > r0 + 8, 'plus grand saut ' + pire.toFixed(3));
+  }
+
+  console.log('--- Moteurs éteints : la mise en route ---');
+  ['cigale', 'comete'].forEach(avion => {
+    const P = partie(libre(avion, { froid: true, depart: { piste: 'nice-04r', sens: '04R' } }), 'assiste'); let t = 0, gestes = 0, dit = 0, bouge = 0;
+    const froid = P.moteursEteints(), x = P.a.x, z = P.a.z;
+    for (; t < 90 && P.moteursEteints(); t += 1 / 30) {
+      P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] }); vide(P);
+      if (P.conseil && P.conseil.id === 'froid') dit++;
+      const q = P.systemes.suivante(); if (q && Math.floor(t) % 2 === 0 && P.systemes.commande(q.cle, q.valeur) !== false) gestes++;
+      bouge = Math.max(bouge, Math.hypot(P.a.x - x, P.a.z - z));
+    }
+    check(avion + ' : le bandeau dicte chaque geste, les moteurs tournent', froid && !P.moteursEteints() && dit > 0 && gestes >= 1 && gestes <= 12 && bouge < 3, gestes + ' gestes, ' + t.toFixed(0) + ' s');
+    for (let i = 0; i < 25 * 30; i++) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, actions: [] }); vide(P); }
+    check(avion + ' : puis il roule et accélère', P.a.vsol > 20, Math.round(P.a.vsol * 3.6) + ' km/h');
+  });
+
+  console.log('--- Les leviers du tableau ---');
+  {
+    const P = partie(libre('comete', { depart: { piste: 'nice-04r', sens: '04R' } }), 'assiste'), k = { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, actions: [] }; let t = 0;
+    for (; t < 18; t += 1 / 30) { P.pas(1 / 30, k); vide(P); }
+    const v0 = P.a.vsol; k.gaz = 0; P.pas(1 / 30, k); P.poseInverseurs(true); k.gaz = 0.8;
+    for (t = 0; t < 8; t += 1 / 30) { P.pas(1 / 30, k); vide(P); }
+    check('inverseurs tirés au tableau, manette avancée : l’assistance ne les rentre pas, l’avion freine', P.c.inverseurs && P.a.vsol < v0 - 5, Math.round(v0 * 3.6) + ' puis ' + Math.round(P.a.vsol * 3.6) + ' km/h');
+    P.poseInverseurs(false); P.pas(1 / 30, k); check('et ils se rentrent', !P.c.inverseurs);
+  }
+
   console.log('--- Des mains au hasard ---');
   ['assiste', 'realiste'].forEach(mode => {
     let mal = 0, accidents = 0;
-    mod.MISSIONS.forEach(m => {
+    TOUTES.forEach(m => {
       let s = m.n * 77; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       const P = partie(m, mode), k = { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, actions: [] };
       for (let t = 0, suite = 0; t < 180 && P.phase !== 'fini'; t += 1 / 30) {
-        if ((suite -= 1 / 30) < 0) { suite = 0.3 + r() * 3; k.tangage = r() < 0.3 ? 0 : r() * 2 - 1; k.roulis = r() < 0.3 ? 0 : r() * 2 - 1; k.lacet = r() < 0.8 ? 0 : r() * 2 - 1; k.gaz = r() < 0.7 ? 1 : r(); if (r() < 0.25) k.actions.push(['volets+', 'volets-', 'train', 'action', 'aerofreins', 'inverseurs'][Math.floor(r() * 6)]); }
+        if ((suite -= 1 / 30) < 0) { suite = 0.3 + r() * 3; k.tangage = r() < 0.3 ? 0 : r() * 2 - 1; k.roulis = r() < 0.3 ? 0 : r() * 2 - 1; k.lacet = r() < 0.8 ? 0 : r() * 2 - 1; k.gaz = r() < 0.7 ? 1 : r(); if (P.systemes && r() < 0.35) { const l = P.systemes.cles(), c = l[Math.floor(r() * l.length)]; P.systemes.commande(c.cle, r() < 0.5 ? undefined : r()); } if (P.pilote && r() < 0.12) { P.montrer(); } if (r() < 0.25) k.actions.push(['volets+', 'volets-', 'train', 'action', 'aerofreins', 'inverseurs'][Math.floor(r() * 6)]); }
         P.pas(1 / 30, k); k.actions.length = 0; vide(P);
         if (![P.a.x, P.a.y, P.a.z, P.a.vi, P.a.cap, P.a.roulis, P.score].every(isFinite)) { mal++; break; }
         if (P.phase === 'accident') { accidents++; P.reprendre(); }
       }
       P.resultat();
     });
-    check('quinze missions, commandes au hasard, mode ' + mode + ' : le calcul tient', mal === 0, accidents + ' accidents en 45 minutes');
+    check(TOUTES.length + ' missions, commandes et tableau de bord au hasard, mode ' + mode + ' : le calcul tient', mal === 0, accidents + ' accidents en ' + TOUTES.length * 3 + ' minutes');
   });
 }
 console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nToutes les missions se finissent. (' + ((Date.now() - T0) / 1000).toFixed(0) + ' s)');

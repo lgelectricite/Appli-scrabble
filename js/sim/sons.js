@@ -15,7 +15,7 @@
  *   var s = GG.sim.sons.creer()              branché sur les réglages Sons / volume ;
  *                                            muet (et sans erreur) si coupé, absent, ou dans Node
  *   s.moteur(type, options)                  'piston' | 'turboprop' | 'jet' | 'auto4' | 'auto6' | 'electrique'
- *                                            ou un avion : 'cigale' | 'mistral' | 'pelican' | 'comete' ; null = aucun
+ *                                            ou un avion : 'cigale' | 'mistral' | 'pelican' | 'comete' | 'zenith' ; null = aucun
  *   s.maj(etat)                              à chaque image, voir ETAT ci-dessous
  *   s.jouer(nom, {volume, hauteur, pan, delai})   → true si le son part ; noms : GG.sim.sons.noms
  *                                            ('train' et 'volets' : sans effet si maj() reçoit leur position, le
@@ -586,7 +586,17 @@
       t = 0.95;
       for (k = 0; k < 19 && t < 2.1; k++) { a = Math.min(0.8, 0.3 + k * 0.05); mode(d, FE, t, 84, 0.018, a, false); mode(d, FE, t, 162, 0.012, a * 0.8, false); mode(d, FE, t, 410, 0.007, a * 0.6, false); mode(d, FE, t, 980, 0.003, a * 0.3, false); bouffee(d, FE, t, a * 0.7, 0.001, 0.009, rose, k * 0.13, false); t += 0.16 / (1 + k * 0.32) + 0.02; }
     }],
-    'rapport': [0.3, function (d) { toc(d, 0.003, 0.4, 150); toc(d, 0.045, 0.28, 300); }]
+    'rapport': [0.3, function (d) { toc(d, 0.003, 0.4, 150); toc(d, 0.045, 0.28, 300); }],
+    'tonnerre': [5.2, function (d) { // le claquement, puis l'éclair tout entier qui arrive, morceau par morceau, de plus en plus loin
+      var r = hasard(467), i, t;
+      balayage(d, FE, 0, 0.22, 0.8, chute, 2600, 700, 0.7, 0.3);
+      for (i = 0; i < 13; i++) { t = 0.05 + 3.4 * r() * r(); mode(d, FE, t, 34 + 38 * r(), 0.16 + 0.16 * r(), 0.75 * (1 - t / 4.4), false); balayage(d, FE, t, 0.9, 1.3 * (1 - t / 4.6), chute, 420 - 60 * t, 90, 0.6, 0.6 * r()); }
+      balayage(d, FE, 0.2, 4.8, 1.2, chute, 190, 60, 0.5, 0.5);
+    }],
+    'sonnerie': [1.5, function (d) { // le feu : une vraie cloche, battue douze fois par seconde
+      for (var i = 0; i < 16; i++) { cloche(d, FE, 0.004 + i * 0.084, 1318, 0.055, 0.36, 0.9); cloche(d, FE, 0.004 + i * 0.084, 2093, 0.03, 0.26, 0.8); }
+    }],
+    'gong': [1.4, function (d) { cloche(d, FE, 0, 587.33, 0.34, 0.5, 0.45); cloche(d, FE, 0, 880, 0.2, 0.22, 0.4); }]
   };
   var SYNONYMES = { 'decrochage': 'alarme-decrochage', 'splash': 'eclabousse', 'verrouillage': 'verrou', 'gagne': 'reussite', 'perdu': 'echec', 'crash': 'choc', 'decompte': 'bip', 'touché': 'touche' };
   /* alarmes jouées une fois : on prend quelques tours de la boucle */
@@ -635,7 +645,7 @@
     jet: { genre: 'jet', ralenti: 0.22, maxi: 1, boucles: ['jet-grondement', 'jet-souffle', 'jet-soufflante', 'jet-scie', 'jet-coeur'], niveau: 1 },
     electrique: { vent: 50, genre: 'electrique', ralenti: 0, maxi: 15000, boucles: ['elec', 'elec-souffle'], niveau: 0.8 }
   };
-  var AVIONS = { cigale: 'piston', mistral: 'voltige', pelican: 'turboprop', comete: 'jet', piston6: 'voltige', helice: 'piston', reacteur: 'jet', turbopropulseur: 'turboprop' };
+  var AVIONS = { cigale: 'piston', mistral: 'voltige', pelican: 'turboprop', comete: 'jet', zenith: 'jet', piston6: 'voltige', helice: 'piston', reacteur: 'jet', turbopropulseur: 'turboprop' };
   function fiche(type, options) {
     if (type === null || type === undefined || type === false) return null;
     type = String(type);

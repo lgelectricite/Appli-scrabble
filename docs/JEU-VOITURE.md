@@ -18,7 +18,7 @@ ce cahier. Les chiffres marqués **[mesuré]** viennent des vraies données (22/
 4. **Physique vraie, aides par-dessus.** `voiture-conduite.js` ne triche pas ; les aides transforment les ordres du joueur avant la physique.
 5. **Incliner = tourner, et rien d’autre.** Pouce droit : accélérateur ; pouce gauche : frein. Un enfant peut n’avoir que le volant.
 6. **On ne peut blesser personne**, par construction : piétons sur les trottoirs, cyclistes intouchables, freinage de secours. Les chronos se courent sur route fermée.
-7. **23,9 Mo prévus pour `data/corniche/`** (plafond 25), par secteurs : une première partie tient dans 7 Mo de plus que le décor commun.
+7. **21,9 Mo prévus pour `data/corniche/`** (plafond 25), par secteurs : une première partie tient dans 7 Mo de plus que le décor commun.
 
 ---
 
@@ -107,9 +107,15 @@ python3 -I outils/corniche/telecharger.py <travail>            D1  sources manqu
 python3 outils/corniche/routes.py <travail> [controle]         D2  reseau.bin, itinéraires et lieux
 python3 outils/corniche/sol.py <travail> [relief|photo]        D3  s/c_r.bin, sol/i_j.webp, relief32.bin          (lit reseau.bin)
 python3 outils/corniche/habillage.py <travail>                 D4  b/c_r.bin : bâtiments, arbres, objets           (lit reseau.bin)
-python3 outils/corniche/matieres.py <matieres>                 D5  mat/*.webp
-python3 outils/corniche/index.py                               D6  corniche.json, contrôles, poids
+python3 outils/corniche/lieux.py <travail> [chercher]          D4b lieux.json : lieux des missions, belvédères     (lit reseau.bin, s/)
+python3 outils/corniche/matieres.py <matieres>                 D5  mat/<matière>.webp, <matière>-r.webp
+<python de Blender> outils/corniche/arbres.py <rendus>         D5  vues des arbres ; idem facades.py : éléments de façade
+python3 outils/corniche/atlas.py <rendus>                      D5  mat/arbres, facades, objets (.webp), mat.json
+python3 outils/corniche/index.py <travail>                     D6  corniche.json, poids (plafond 25 Mo)
+python3 outils/corniche/planches.py <travail> <dossier> …      planches de contrôle (itineraire <id>, profils)
+node tests/test_voiture_route.js                               contrôles bloquants du §2.4 sur les vraies données
 ```
+**Ordre après une retouche des routes** (`outils/corniche/retouches.json` ou `choix.py`) : routes, sol, habillage, lieux, index. Les autres étapes n’en dépendent pas.
 `<travail>` = `…/scratchpad/azur` : les fichiers déjà là se réutilisent. `paquet()` se recopie de `outils/cote-azur/fabriquer.py` (même format GGP1).
 
 **D2, dans l’ordre** : 1. graphe à nœuds 3D, sens et niveaux. 2. **Recalage** : tous les 4 m, profil transversal de la photo sur ±8 m ; coût = écart à un gris neutre d’asphalte + bords ; chemin de coût
@@ -151,13 +157,24 @@ Le sens du tronçon est celui de ses points. **`d` = distance à l’axe, positi
 |---|---|---|
 | `nxm`, `nzm`, `nxf`, `nzf`, `ny` | | position, comme les points |
 | `ng` | u8 | 0 raccord · 1 priorité (le tronçon de plus petit `im` passe) · 2 giratoire · 3 feux · 4 stop · 5 fin fermée |
-| `np` | u8 | nombre de sommets du polygone de carrefour (0 : les tronçons se touchent) |
-| `px`, `pz`, `py` | i16 | sommets, relatifs au nœud : ×0,05 m en plan, ×0,01 m en altitude ; dans le sens horaire vu du ciel |
+| `np` | u8 | nombre de sommets du maillage de carrefour (0 : les tronçons se touchent, rien à dessiner) |
+| `px`, `pz`, `py` | i16 | sommets, relatifs au nœud : ×0,05 m en plan, ×0,01 m en altitude ; contours dans le sens horaire vu du ciel |
+| `pb` | u8 | bord de l’arête qui part de ce sommet (mêmes codes que `bg`, `bd` ; 0 = collée à une chaussée) ; + 128 sur le dernier sommet d’un contour |
+| `nt` ; `pi` | u8 | par nœud : nombre de triangles ; puis les triplets de sommets (numérotés depuis 0 dans le nœud) |
 
-Un tronçon s’arrête au bord du polygone. Un giratoire = un anneau de tronçons à sens unique ; son îlot est un objet (§2.6).
+**Règle des carrefours (précisée par D2 et J1, livrée).** À chaque nœud, **une route passe** : ses deux tronçons vont jusqu’au nœud et s’y prolongent sans cassure (position, direction, altitude, dévers, largeur). Une route
+n’est donc jamais coupée par une rue de côté, ni son marquage. **Toutes les autres s’arrêtent au bord** de la chaussée qu’elles rejoignent ; l’espace entre les deux, avec ses coins arrondis, est le maillage du nœud : une embouchure par rue, plusieurs contours possibles.
+Il se dessine tel quel (`pi`), dans la même matière que la chaussée, avec un léger décalage de profondeur : ses bords passent 5 cm sous les rubans. `r.carrefour(n)` le rend décodé.
+Un giratoire = un anneau de tronçons à sens unique ; son îlot est un objet (§2.6). Le type de bord du point `i` vaut pour l’intervalle `i` → `i + 1`.
+**Trottoir ou accotement ?** `GG.sim.route.trottoir(bord, dr)` : trottoir surélevé de 12 cm si le bord est 2 ou 11, ou s’il vaut 3, 4, 6 à 10 en ville (`dr & 4`) ; accotement de terre sinon.
 
 **Contrôles bloquants de D2** : pente ≤ 20 % ; rayon vertical ≥ 120 m ; rayon horizontal de l’axe ≥ 7 m ; aucune marche > 2 cm entre tronçons ou avec un carrefour ; chaque itinéraire continu dans ses deux sens s’il y a lieu ;
 largeur de bitume ≥ 3 m ; un tunnel n’est jamais ouvert sur le vide.
+Exemptions livrées : rayon de 6 m admis dans les petits giratoires et les boucles de retournement ; rayon vertical libre dans les amorces de classe C (fermées, on n’y roule pas vraiment).
+Deux petites ouvertures de terre-plein (au Pont Saint-Jean, et sur l’avenue Prince Rainier III à l’entrée de Cap-d’Ail) gardent un ressaut de 6 à 18 cm à leur bord extrême : deux chaussées de pentes croisées s’y touchent.
+Souterrains de Monaco dont le levé n’a pas l’altitude : rampe régulière entre les points connus, ou 6 m sous le sol ; 14 % au plus. Tracé exact, altitude supposée.
+Passages couverts : là où le relevé laser passe nettement au-dessus de la route (ponts du chemin de fer à Beaulieu, dalles de Monaco), le bit tunnel est mis aussi ; `tunnels[].nom` = « Passage couvert » sous 45 m, sans panneau ni annonce.
+Tout le réseau A et B est d’un seul tenant : de n’importe quel lieu on rejoint n’importe quel autre en respectant les sens uniques (contrôlé).
 
 ### 2.5 `corniche.json`
 
@@ -166,18 +183,23 @@ largeur de bitume ≥ 3 m ; un tunnel n’est jamais ouvert sur le vide.
   secteurs:{ 'c_r':[ 'i_j', … ] },                       tuiles présentes, i 0..23, j 0..19
   rues:[…], numeros:['M6098', …], tunnels:[{nom, long, lampes:'sodium'|'led', gabarit}],
   itineraires:[{ id:'basse', nom, sens:1|0, troncons:[code…], long }],       code = rang du tronçon × 2 + (1 si parcouru à l’envers)
-  lieux:[{ id, nom, genre:'depart'|'belvedere'|'parking'|'gare'|'port'|'place'|'village'|'garage'|'quai', x, y, z, cap, t, u, l?, h? }],
+  lieux:[{ id, nom, genre:'depart'|'belvedere'|'parking'|'gare'|'port'|'place'|'village'|'garage'|'quai', x, y, z, cap, t, u, vue?, l?, h? }],
   fichiers:{ chemin: octets } }
 ```
 Lieux obligatoires (missions, §7) : `port-nice`, `riquier`, `observatoire`, `quatre-chemins`, `col-eze`, `eze-village`, `eze-gare`, `turbie`, `col-villefranche`, `villefranche-darse`, `marinieres`, `beaulieu-gare`,
 `beaulieu-fourmis`, `saint-jean-port`, `phare-ferrat`, `capdail-gare`, `mala`, `fontvieille`, `port-hercule`, `place-casino`, `jardin-exotique`, `quai-nice` (terre-plein du bassin de commerce, vers (6 960, −4 230)), et ≥ 12 belvédères.
+Livrés : 46 lieux dont 25 belvédères (`bv-…` et `phare-ferrat`). Un lieu est au milieu de la voie de droite, `cap` = sens de marche ; un belvédère s’arrête du côté de la mer, `vue` = cap à regarder (là où le relevé laser laisse voir le plus d’eau).
+`quai-nice` est hors de la route : un rectangle plat de `l` = 32 m sur `h` = 108 m, centré en x, z, le long du cap 103° (`t`, `u` : la route la plus proche).
 
 ### 2.6 Secteurs et tuiles
 
 **`s/c_r.bin`** (relief, ≈ 215 Ko l’un) — méta `{tuiles:['i_j', …]}` ; `h` u16, `n × 257 × 257`, `pas` 257, altitude `h × 0,05 − 20` m, première ligne au nord, les bords de deux tuiles voisines portent les mêmes valeurs ;
+l’arrondi grossit loin de la route (0,05 m dessus, 0,1 m au-delà de 18 m, 0,2 m au-delà de 50 m, 0,4 m au-delà de 115 m) ;
 `m` u8, `n × 64 × 64` : nature (4 bits bas : 0 roche · 1 garrigue · 2 herbe ou jardin · 3 terre, gravier · 4 béton, cour · 5 sable · 6 eau) et densité de petite végétation (4 bits hauts).
 **Relief recousu à la route** : sous la chaussée, les accotements et 3 m au-delà, le sol est ramené à `route − 0,35 m` ; il rejoint le terrain naturel entre 3 et 9 m, sauf derrière un mur ou un rocher amont (bord 7, 8), où il
 remonte tout de suite au niveau `h` et où la géométrie du mur ferme l’écart. Sous un pont, rien n’est touché ; au-dessus d’un tunnel non plus.
+Le relief est une maille de 2 m : derrière un mur amont il ne remonte qu’entre 2,35 et 4,4 m du bord, à dessiner avec un couronnement qui va jusque-là ; à la bouche d’un tunnel, la dernière maille monte devant l’ouverture :
+**J2 et J4 sautent les triangles dont le centre tombe dans le ruban d’un tunnel et dont le sommet le plus bas est sous la route + 5 m** (le tympan cache le bord).
 
 **`sol/i_j.webp`** (photo, 1 m par pixel, 520 × 520, marge 4 : UV utile de 4/520 à 516/520, qualité 55) — mêmes couleurs que le socle (`etalonner`, `noyer`), puis **bitume, voitures et marquages effacés** : la bande
 `chaussée + 1,5 m` est remplie par ce qui l’entoure. 42 Ko par tuile **[mesuré]**.
@@ -191,22 +213,34 @@ remonte tout de suite au niveau `h` et où la géométrie du mur ferme l’écar
 - arbres : `ax`, `az` u16, `ae` u8 essence (0 pin parasol · 1 pin d’Alep · 2 cyprès · 3 palmier · 4 olivier · 5 platane · 6 laurier-rose · 7 bougainvillier · 8 agave, figuier de Barbarie · 9 agrume · 10 buisson), `ah` u8 ×0,1 m, `ar` u8 rotation ;
 - objets : `ox`, `oz` u16, `oy` u16 (×0,05 − 20), `oc` u8 cap (256 = 360°), `ot` u8 type, `op` u8 variante — lampadaire, panneau (limite, virage, stop, cédez, entrée de village), feu, banc, poubelle, abribus, borne, plot, barrière,
   portail, horodateur, boîte aux lettres, table de café et parasol, jardinière, fontaine, armoire, voiture garée, scooter garé, îlot de giratoire, bouée, chaise longue, bitte d’amarrage.
+  **Numéros `ot`** : dans cet ordre, de 0 (lampadaire) à 21 (bitte) : 1 panneau · 2 feu · 3 banc · 4 poubelle · 5 abribus · 6 borne · 7 plot · 8 barrière · 9 portail · 10 horodateur · 11 boîte aux lettres · 12 table et parasol · 13 jardinière ·
+  14 fontaine · 15 armoire · 16 voiture garée · 17 scooter · 18 îlot · 19 bouée · 20 chaise longue. `oc` : cap vers lequel l’objet regarde (un panneau et un feu regardent le conducteur qui arrive, un lampadaire la chaussée, une voiture son avant).
+  **Variantes `op`** : panneau 0 limite 30 · 1 limite 50 · 2 limite 70 · 3 virage à gauche · 4 à droite · 5 lacets · 6 stop · 7 cédez le passage · 8 entrée de village · 9 sortie · 10 giratoire · 11 descente · 12 sens interdit · 13 point de vue · 14 tunnel · 15 chevron
+  (même ordre que `mat.json.objets.panneaux`) ; portail et barrière : largeur à fermer en dm, l’objet est au milieu ; îlot : rayon en dm ; lampadaire 0 mât de route, 1 lanterne de village ; feu : nombre de voies ; voiture garée 0 à 23 : forme et couleur au choix du jeu ; ailleurs : hasard.
+  Le nom d’une entrée ou d’une sortie de village est dans la méta du paquet : `meta.villages = { rang de l’objet : nom }`.
 Sont retenus : bâtiments à moins de 150 m d’une route en vue directe, 60 m sinon. Les autres restent les boîtes du socle.
+
+**`mat/`** — `mat.json` dit tout, en pixels depuis le coin haut gauche :
+- `matieres.<nom>` = `{cote (m couverts par l’image), teinte (moyenne linéaire)}` pour `enrobe`, `enrobe-use`, `gravier`, `pierre`, `moellon`, `roche`, `crepi`, `terre`, `garrigue`, `beton`, `tuile`, `pave` : `<nom>.webp` (couleur, 512², raccord sans couture),
+  `<nom>-r.webp` (R, V normale, V vers le haut de l’image ; B rugosité). `crepi` est presque blanc : il se multiplie par `cf` ;
+- `arbres.cases.<essence>` = `{vues:[[x,y,l,h]…] (4 ou 8 angles, tour complet), demi, haut, pied}` : demi-largeur, hauteur et pied de la vue pour un arbre de 1 m ; `rameaux` : la branche à répéter de près. `arbres.webp` couleur + alpha, `arbres-n.webp` normales, moitié de la taille ;
+- `facades.cases.<élément>` = `{case, metres:[l, h]}`, 22 éléments : `facades.webp` (alpha 0 = mur, l’enduit du jeu passe derrière), `facades-n.webp` (R, V normale ; B 0 plein, 128 à teinter, 255 vitre) ;
+- `objets.cases.<nom>` : les 16 panneaux, `egout`, `trappe`, `avaloir`, `affiche-0` à `-2`.
 
 ### 2.7 Budgets de poids
 
 | Contenu | Mo | |
 |---|---|---|
-| `corniche.json`, `reseau.bin`, `relief32.bin` | 0,8 | au premier lancement |
-| `mat/*.webp` : matières, atlas des façades, des arbres, des objets | 2,9 | au premier lancement |
-| `s/` relief fin, 19 secteurs | 4,1 | à la demande **[mesuré à 0,1 m : 3,4]** |
-| `sol/` photos, 156 tuiles | 6,4 | à la demande **[mesuré]** |
-| `b/` habillage | 1,3 | à la demande (contours seuls : 0,14 **[mesuré]**) |
+| `corniche.json`, `reseau.bin`, `relief32.bin` | 0,5 **[livré]** | au premier lancement |
+| `mat/*.webp` : matières, atlas des façades, des arbres, des objets | 1,8 **[livré]** | au premier lancement |
+| `s/` relief fin, 19 secteurs | 4,1 **[livré]** | à la demande |
+| `sol/` photos, 157 tuiles | 6,4 **[livré]** | à la demande |
+| `b/` habillage | 0,75 **[livré]** | à la demande |
 | `voitures/` : 5 extérieurs (0,55), 5 intérieurs (1,05) | 8,0 | la voiture choisie d’abord |
 | `voitures/circulation.bin` + atlas | 0,4 | au premier lancement |
-| **Total** | **23,9** | plafond **25,0**, test bloquant |
+| **Total** | **21,9** (13,5 livrés + voitures) | plafond **25,0**, test bloquant |
 
-**Première partie** : décor commun obligatoire (9,4 Mo **[mesuré]**, déjà là si l’on a volé) + 4,1 + la voiture (1,6) + les 2 ou 3 secteurs de la mission (≈ 1,9) = **7 à 8 Mo de plus**. Annoncer le poids avant de télécharger.
+**Première partie** : décor commun obligatoire (9,4 Mo **[mesuré]**, déjà là si l’on a volé) + 2,3 + la circulation (0,4) + la voiture (1,6) + les 2 ou 3 secteurs de la mission (≈ 1,9) = **6 à 7 Mo de plus**. Annoncer le poids avant de télécharger.
 **Hors ligne** : dès la première partie lancée, le reste arrive seul, au calme (connexion non limitée, un fichier à la fois), sinon à la partie suivante. Tant qu’il en manque, le menu l’écrit : « Hors ligne : 14 secteurs sur 19 », et
 chaque mission dit si elle est prête sans réseau. Un secteur absent en roulant : on garde le relief à 32 m et la route (toujours en mémoire), jamais d’écran noir ni de chute.
 
@@ -245,7 +279,7 @@ r.sol(x, z, y, s, k) → s                 le sol sous une roue :
 r.contacts(x, z, y, rayon, liste) → n    segments d’obstacles proches, écrits dans liste[0..n−1] : { ax, az, bx, bz, bas, haut, nx, nz (vers la route), type, mou 0..1 }
      bords de route, façades, objets solides ; tout bord 3 à 11 arrête une voiture jusqu’à 3 m de haut : on ne tombe pas dans le vide
 r.troncon(t) → { t, long, nb, na, nz, classe, vd, vi, limite (km/h), rue, numero, tunnel, revetement, marquage }
-r.voie(t, sens, rang) → { d, largeur }          centre de la voie ; sens ±1 ; on roule à droite
+r.voie(t, sens, rang[, u]) → { d, largeur }     centre de la voie, d compté dans le sens du tronçon ; sens ±1 ; rang 0 = la plus à droite ; u = à cet endroit
 r.sorties(noeud, code) → [{ code, angle (deg, > 0 = à droite), rue, classe }]          triées de gauche à droite, objets réutilisés
 r.itineraire(id[, uDebut, uFin, sens]) → P ;  r.chemin({t,u}|lieu, {t,u}|lieu, {classes, eviter}) → P | null       sens uniques respectés
 P = { long, codes, lire(q, s), proche(x, z, y, s, k) → s + {q, d}, limite(q) → m/s,
@@ -253,9 +287,17 @@ P = { long, codes, lire(q, s), proche(x, z, y, s, k) → s + {q, d}, limite(q) �
       annonce(q) → { distance, genre:'gauche'|'droite'|'epingle-g'|'epingle-d'|'giratoire'|'tunnel'|'tout-droit'|'arrivee', sortie, rue } }
 r.lieu(id) → { …, t, u, q? } ; r.secteurs(x, z, rayon, liste) → n     clés « c_r » à avoir en mémoire
 r.stats() → { points, troncons, secteurs, octets }
+     — ajouts livrés avec J1 —
+r.brut = { debut, pas, x, y, z, tx, tz, pente, courbure, suite }     tableaux décodés par point (suite : par bout, 2t ou 2t + 1 → bout qui le prolonge, ou −1), pour dessiner
+r.carrefour(n) → { x, y, z, genre, sommets:[x,y,z…], bords, contours:[[…]], triangles:[…] } ; r.noeud(n) → { x, y, z, genre, codes au départ }
+r.terrain(x, z) → altitude du sol naturel ; r.permis(code) ; r.fin(code) → nœud d’arrivée ; r.nouveau() → objet « s » vide ; r.parcours(codes, uDebut, uFin) → P
+P.voie(q, rang) → { d, largeur }   P.evenements (toutes les annonces)   s.sens = ±1 : sens de marche par rapport au tronçon ; s.noeud ≥ 0 dans un carrefour
+GG.sim.route.trottoir(bord, dr), .BORDS (noms), .HAUTEURS, .SOLS
 ```
 - `k` = petite mémoire de l’appelant (`{}` au départ, une par roue ou par voiture) : la recherche repart du dernier point trouvé. Coût visé : `sol` ≤ 1,5 µs avec mémoire, 6 µs sans.
 - Aucune allocation : `s` et `liste` appartiennent à l’appelant ; `s` omis → objet interne réutilisé.
+- `r.itineraire(id, uDebut, uFin, −1)` : les abscisses se comptent toujours sur l’aller ; le retour part donc de `uFin` et finit à `uDebut` (l’ordre des deux nombres est sans importance).
+- Dans un virage de carrefour, `P` suit une courbe de liaison : c’est le seul endroit où son axe n’est pas celui d’un tronçon.
 - Bords : hors chaussée, `y` passe en 0,12 m de haut sur un trottoir (bordure biseautée sur 8 cm, franchissable) ; les pentes s’enchaînent sans marche.
 - Le lecteur interpole ; il ne corrige pas : une donnée fausse se répare dans D2.
 - **Jeu d’essai commun** : `tests/outils/corniche-essai.js` → `{ reseau, index, secteurs }`, un petit réseau fabriqué dans ce même format (ligne droite de 1 km, courbe de 60 m, épingle de 9 m à 12 %, tunnel de 200 m, pont croisant une
@@ -440,7 +482,22 @@ route { t, u, d, noeud, tunnel } ; surRoute:bool ; distance (m) ; carburant 0..1
 aides { abs, asr, esp, urgence, conseil (m/s) }   ce qui agit en ce moment, pour l’affichage et le son
 effets { moteur 0..1, freins 0..1, freinMain 0..1, direction 0..1, pneus:[4 × 0..1], charge (kg) }   pannes, posées par les missions
 evenements [] vidée par le jeu : { t:'choc', force (m/s), type, x, y, z } { t:'bordure', roue } { t:'rapport', de, a } { t:'cale' } { t:'saut', duree } { t:'crissement', roue, force } { t:'surchauffe' } { t:'secours' } { t:'replace', cause }
+     — ajouts livrés avec J2 —
+VOITURES[id] a aussi : type, genre 'essence'|'diesel'|'electrique', rendement, pneu.av (adhérence du train avant), pneu.ar:[adhérence, dérive] (train arrière), pneu.raideur, frein.disques:[av, ar] (kg), boite.vmax (km/h, bridage), moteur.reponse (s), gabarit.garde, chargeMax, chargeEn
+creer : options.dommages:true = un gros choc fausse un peu la direction (sinon, tout reste cosmétique)      replacer : { …, vitesse, rapport, cause } acceptés
+GG.sim.conduite.demarrer(v, bool) ; .braquageMax(v, niveau) → rad ; .coupleMax(id, tr/min) → N·m ; .preparer(id) → constantes ; .EAU (adhérence mouillée par revêtement)
+reglages : aides:{ abs, asr, esp : false pour débrayer } ; embrayage:true (pédale au joueur : elle peut caler) ; vitesse (m/s, plafond d’autoGaz) ; decale (m, à droite de la voie) ; arriereAuto:false ; guideFort:true (essais et démonstrations)
+reglages.devant : { distance, vitesse, genre:'pieton'|'cycliste'|'auto' } ou personne:true — c’est ce qui déclenche le freinage d’urgence du réaliste
+ordres rendus par aider : les sept du joueur, plus boite, abs, asr, esp, calage (à passer tels quels à pas)
+milieu.mobiles(x, z, y, rayon, liste) → n     facultatif : les voitures proches { x, z, y, cap, long, large, haut, vx, vz, masse } ; un choc y AJOUTE dvx, dvz (m/s) et dlacet (rad/s) : J3 applique la secousse, puis remet à zéro
+milieu.sol peut rendre flaque 0..1 (aquaplanage) en plus des champs de r.sol
+v.moteur (tourne ou non) ; v.effort −1..1 (ce que le volant renvoie, faiblit quand l’avant décroche) ; v.frotte 0..1 (raclement, pour le son) ; v.enLair (s) ; v.dommages { av, ar, g, d, total 0..1, chocs, direction }
+v.aides : aussi ralentit (freine pour le virage), guide −1..1, marche ±1        événement de plus : { t:'panne-seche' } ; surchauffe et bordure portent roue ; un choc ne donne qu’UN événement, dont force grandit pendant 0,35 s
 ```
+- **`v.effets` : 1 = tout va bien, 0 = en panne** (moteur, freins, freinMain, direction, pneus) ; `charge` en kg, 0 au départ.
+- **Marche arrière.** Garder le frein à l’arrêt ne recule jamais : il faut **le relâcher, puis le reprendre** 0,5 s (sinon chaque feu rouge finirait en marche arrière). `joueur.arriere` la demande aussi, directement ; l’accélérateur repasse en avant.
+- Deux valeurs de la fiche du code s’écartent du §4 pour tenir les chiffres annoncés : couple de la Farandole + 6 %, frein du Bastidon plus doux. **La fiche du code fait foi.**
+- **Pilote d’essai** : `tests/outils/pilote-voiture.js` (débutant, enfant, moyen, bon ; retard, tremblement et erreur de main, à travers le vrai `GG.sim.inclinaison`). `PiloteVoiture.rouler({ conduite, id, route, pilote, graine, reglages, inclinaison, replacer })` → bilan ; J7 et J8 s’en servent pour caler les missions.
 
 ### 5.3 Le modèle
 
@@ -451,17 +508,20 @@ evenements [] vidée par le jeu : { t:'choc', force (m/s), type, x, y, z } { t:'
 - **Transmission** : moteur à inertie, embrayage qui patine au démarrage, boîte (0,35 s ; 0,12 s Girelle), différentiel, frein moteur (la clé des descentes), récupération électrique ≤ 70 kW. Boîte auto : montée selon le gaz, rétrogradage au freinage et au plancher, tient le rapport dans les virages.
 - **Freins** : température par roue (chauffe `½ m v²`, refroidit avec la vitesse) ; au-delà de 420 °C l’efficacité tombe jusqu’à 45 % : descendre 400 m pied sur le frein se paie, en réaliste.
 - **Air** : traînée, portance, vent latéral. **Chocs** : boîte orientée contre segments ; restitution 0,12, frottement 0,35, jamais d’accrochage ; ni tonneau spectaculaire ni destruction : peinture rayée, note de soin.
+  Passé 10° de gîte, un couple redresse la caisse : aucune voiture ne se couche, même la fourgonnette retenue par un muret.
+- **Organes et aides.** Antiblocage, antipatinage, antidérapage, répartiteur de freinage et boîte automatique vivent dans `pas` (240 mesures par seconde) ; `aider` dit seulement s’ils sont armés. Un moteur ne cale jamais, sauf si le joueur tient la pédale d’embrayage.
 
 ### 5.4 Le volant dépend de la vitesse
 
 `braquage = direction × min(braquage mécanique, empattement · a / v² + 0,3° · a/g)` avec `a = 0,85 μg` (assisté), `1,1 μg` (normal), `1,4 μg` (réaliste : on peut trop demander). À 90 km/h, téléphone à fond ≈ 0,9 g demandé ; à 10 km/h, il braque en butée. Vitesse du volant ≤ 540°/s, retour naturel. L’œil lit le virage : le volant 3D tourne de l’angle vrai.
+Quand l’arrière part, la course s’ouvre de quelques degrés et les roues avant suivent d’elles-mêmes la trajectoire (85 % en assisté, 70 % en normal, 55 % en réaliste) : c’est ce qui rend un dérapage rattrapable au téléphone.
 
 ### 5.5 Les aides (dans `aider`, jamais dans la physique)
 
 | | Assisté (défaut) | Normal | Réaliste |
 |---|---|---|---|
-| Guide de voie | corrige jusqu’à 35 % du braquage vers le milieu de la voie, regard à 0,9 s ; s’efface dès que `|direction|` > 0,5 | non | non |
-| Vitesse de virage | si la décélération utile pour `P.conseil` dépasse 3 m/s² : gaz coupés, puis freinage jusqu’à 5 m/s² | fléchage coloré au sol, en option | rien |
+| Guide de voie | corrige jusqu’à 35 % du braquage vers le milieu de la voie, en lisant la courbe juste devant ; s’efface quand le joueur braque **à l’opposé de la route** (de 0,25 à 0,5) ; s’il tourne dans le bon sens, trop ou pas assez, il dose | non | non |
+| Vitesse de virage | suit `P.conseil(q, adhérence, 0,60)` : gaz coupés, puis freinage jusqu’à 5,5 m/s² | fléchage coloré au sol, en option | rien |
 | ABS, antipatinage, stabilité | toujours | selon la voiture | selon la voiture, débrayables |
 | Obstacle devant | freine seul jusqu’à l’arrêt | freine si le choc est sûr | freinage d’urgence **seulement pour les personnes** |
 | Boîte | auto | au choix | au choix, calage possible |

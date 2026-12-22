@@ -973,7 +973,7 @@
     roues: [{ x: 0, y: -1.28, z: -1.28, rayon: 0.18 }, { x: -1.27, y: -1.28, z: 0.36, rayon: 0.21 }, { x: 1.27, y: -1.28, z: 0.36, rayon: 0.21 }],
     ombre: [1.0, -2.1, 3.4],
     camera: { pilote: { x: -0.28, y: 0.47, z: 0.10, fov: 62, tangage: -1.2 }, poursuite: { recul: 15, haut: 3.6 }, aile: { x: -4.3, y: 1.35, z: 3.6, vers: { x: 0.6, y: 0.1, z: -3 } }, tour: { x: 20, y: 3, z: -42, fov: 28 } },
-    cache: function (x, y, z) { return y > 0.45 && abs(x) < 0.92; },
+    cache: function (x, y, z) { return y > 0.45 && abs(x) < 0.56; },
     construire: function (K) {
       var M = K.M, A = K.A, P = K.P, S = K.S, eco = K.eco, R = K.roues, L;
       var F = new Fuseau([

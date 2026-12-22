@@ -639,7 +639,20 @@
     };
     /* un geste compte quand la commande a la valeur voulue, ou quand son effet se voit (vu : le moteur tourne) */
     function gesteFait(q) { return q.vu && systeme('lire') ? U.systemes.lire(q.vu.cle) === q.vu.valeur : vaut(q.cle, q.valeur); }
-    function pret(q) { var v; if (!q.pret || !systeme('lire')) return true; v = U.systemes.lire(q.pret.cle); return typeof v !== 'number' || v >= q.pret.min; }
+    /* assez de tours pour ouvrir le robinet : ceux du démarreur, ou, quand il n’a plus d’air, ceux que le vent donne (plus lents, il faut de la vitesse) */
+    var VENT = 15.3;
+    function pret(q) { var v; if (!q.pret || !systeme('lire')) return true; v = U.systemes.lire(q.pret.cle); return typeof v !== 'number' || v >= q.pret.min || (v >= VENT && E.tCo > 4); }
+    /* un démarreur qui s’est désengagé (plus d’air, vitesse trop faible) se réenclenche ; un robinet ouvert laisse au moteur le temps de s’allumer */
+    var encore = { cle: '', valeur: true, txt: '' };
+    function relance(q) {
+      var m = q.vu && systeme('lire') ? /^moteur(\d)/.exec(q.cle) : null, n;
+      if (!m) return null;
+      U.attente = 'Patientez\u00a0: le moteur prend ses tours';
+      if (U.systemes.lire('moteur' + m[1] + '.demarrage') !== false || U.systemes.lire('moteur' + m[1] + '.phase') === 'allumage') return null;
+      n = U.systemes.lire('moteur' + m[1] + '.n2');
+      if (typeof n === 'number' && n < VENT && P.a.vi < 0.85 * nb(P.fiche && P.fiche.vitesses && P.fiche.vitesses.vne, 999)) { U.attente = 'Baissez le nez\u00a0: le vent doit faire tourner le moteur'; return null; }
+      encore.cle = 'moteur' + m[1] + '.demarrage'; encore.txt = 'Démarreur du moteur ' + m[1]; return encore;
+    }
     function gestesFaits(d) {
       var n = 0, k;
       if (d.suite) { while (E.g < d.gestes.length && gesteFait(d.gestes[E.g])) { E.g++; if (!d.gestes[E.g] || d.gestes[E.g].cle === d.gestes[E.g - 1].cle) { E.fait.length = 0; break; } } return E.g; }
@@ -663,7 +676,10 @@
       var e = P.etape, d, k, q = null, s;
       if (e && e.type === 'procedure') {
         d = e.d;
-        for (k = d.suite ? E.g : 0; k < d.gestes.length && !q; k++) if (!gesteFait(d.gestes[k])) { if (pret(d.gestes[k])) q = d.gestes[k]; else { U.attente = 'Patientez\u00a0: le moteur prend ses tours'; return null; } }
+        for (k = d.suite ? E.g : 0; k < d.gestes.length && !q; k++) if (!gesteFait(d.gestes[k])) {
+          q = d.gestes[k]; s = q.vu && vaut(q.cle, q.valeur);          /* robinet déjà ouvert : on attend la flamme */
+          if (s || !pret(q)) { q = relance(q); if (!q) return null; }
+        }
         U.attente = null;
       }
       if (!q) { s = systeme('suivante'); q = s ? s.suivante() : null; }
@@ -687,7 +703,7 @@
       var a = P.a, q, v;
       switch (e.type) {
         case 'attendre': return a.auSol ? null : 'Gardez les ailes à plat et montez';
-        case 'procedure': q = U.suivant(); return q ? q.txt : U.attente;
+        case 'procedure': q = U.suivant(); return q ? 'À faire\u00a0: ' + q.txt.charAt(0).toLowerCase() + q.txt.slice(1) : U.attente;
         case 'tenir': return U.defaut || 'Très bien, tenez encore';
         case 'descendre': return a.survitesse > 0.02 ? 'Trop vite\u00a0: relevez le nez' : P.c.gaz > 0.1 ? 'Gaz au ralenti' : !(a.aerofreins > 0.3) && a.pente > -9 ? 'Aérofreins sortis, et poussez' : a.pente > -4 ? 'Poussez, le nez vers le bas' : 'Parfait, laissez descendre';
         case 'dos': return a.vz < -3 ? 'Poussez un peu\u00a0: sur le dos, cela fait monter' : a.vz > 4 ? 'Relâchez, vous montez' : 'Restez la tête en bas';
@@ -769,13 +785,13 @@
       lignes.push({ id: cle, txt: txt, valeur: valeur, points: q, sur: points, aide: aide }); total += q; sur += points;
     }
     v = nb(t.vz, NaN); v = abs(v); y = v / tol;
-    ligne('douceur', 'Douceur du toucher', virgule(nb(v, 0), 1) + ESP + 'm/s', v === v ? (y <= 0.7 ? 1 : y <= 1.6 ? 1 - 0.32 * (y - 0.7) / 0.9 : 0.68 * chute(y, 1.6, 3.4)) : NaN, 25, 'Moins de 0,7\u00a0m/s\u00a0: tous les points. Au-delà de 3,4, plus aucun.');
+    ligne('douceur', 'Douceur', virgule(nb(v, 0), 1) + ESP + 'm/s', v === v ? (y <= 0.7 ? 1 : y <= 1.6 ? 1 - 0.32 * (y - 0.7) / 0.9 : 0.68 * chute(y, 1.6, 3.4)) : NaN, 25, 'Moins de 0,7\u00a0m/s\u00a0: tous les points. Au-delà de 3,4, plus aucun.');
     x = abs(nb(t.axe, NaN));
     ligne('axe', 'Milieu de la piste', x < 1 ? 'pile dessus' : Math.round(nb(x, 0)) + ESP + 'm', chute(x, 0.035 * larg, 0.42 * larg), 15, 'Les roues de part et d’autre de la ligne blanche.');
     x = nb(t.zone, NaN); y = min(vise + 260, 0.36 * L); k = 0.4 * vise;
-    ligne('point', 'Point de toucher', x < 0 ? 'avant la piste' : Math.round(nb(x, 0)) + ESP + 'm après le seuil', x !== x ? NaN : x < 0 ? 0 : x < k ? 0.45 + 0.55 * x / k : chute(x, y, y + 0.3 * L), 15, 'La zone idéale\u00a0: de ' + Math.round(k) + ' à ' + Math.round(y) + ' m après le seuil.');
+    ligne('point', 'Point visé', x < 0 ? 'avant la piste' : Math.round(nb(x, 0)) + ESP + 'm du seuil', x !== x ? NaN : x < 0 ? 0 : x < k ? 0.45 + 0.55 * x / k : chute(x, y, y + 0.3 * L), 15, 'La zone idéale\u00a0: de ' + Math.round(k) + ' à ' + Math.round(y) + ' m après le seuil.');
     x = nb(t.vitesse, NaN) / nb(t.vs, NaN);
-    ligne('vitesse', 'Vitesse au toucher', Math.round(nb(t.vitesse, 0) * 3.6) + ESP + 'km/h', x !== x ? NaN : x < 1.05 ? chute(-x, -1.05, -0.88) : chute(x, 1.34, 1.75), 10, 'Juste au-dessus du décrochage\u00a0: ni trop vite, ni à bout de souffle.');
+    ligne('vitesse', 'Vitesse', Math.round(nb(t.vitesse, 0) * 3.6) + ESP + 'km/h', x !== x ? NaN : x < 1.05 ? chute(-x, -1.05, -0.88) : chute(x, 1.34, 1.75), 10, 'Juste au-dessus du décrochage\u00a0: ni trop vite, ni à bout de souffle.');
     x = abs(nb(t.roulis, NaN));
     ligne('inclinaison', 'Ailes à plat', virgule(nb(x, 0), 1) + '°', chute(x, 1.8, 9), 5, 'Moins de deux degrés d’inclinaison.');
     x = nb(t.tangage, NaN); y = QUEUE[id] || 11;
@@ -786,7 +802,7 @@
     x = nb(r.reste, NaN);
     if (x === x) {
       y = nb(r.decel, 2.2); v = nb(t.vitesse, 50); k = v * v / (2 * max(80, 0.88 * L - max(0, nb(t.zone, vise))));
-      ligne('freinage', 'Freinage', milliers(max(0, x)) + ESP + 'm de reste', 0.5 * borne(x / min(0.16 * L, 260), 0, 1) + 0.5 * chute(y, max(3.1, 1.25 * k), max(6, 2.2 * k)), 10, 'S’arrêter avec de la marge, sans coller tout le monde à la ceinture.');
+      ligne('freinage', 'Freinage', 'reste ' + milliers(max(0, x)) + ESP + 'm', 0.5 * borne(x / min(0.16 * L, 260), 0, 1) + 0.5 * chute(y, max(3.1, 1.25 * k), max(6, 2.2 * k)), 10, 'S’arrêter avec de la marge, sans coller tout le monde à la ceinture.');
     }
     if (s && nb(s.total, 0) > 0) {
       k = max(0, nb(s.erreurs, 0));
@@ -1439,7 +1455,7 @@
     if (a && a.decrochage > 0.3 && C.decrochage) return C.decrochage;
     for (i = 0; i < ECHECS.length && !k; i++) if (ECHECS[i][1].test(t)) k = ECHECS[i][0];
     /* tombé avant la piste, ou sorti au bout : le même accident ne se corrige pas pareil */
-    if (R && k !== 'dur' && k !== 'train' && k !== 'aile') { if (R.d > 60 && C.court) return C.court; if (R.d < 0 && (C.dehors || C.long)) return C.dehors || C.long; }
+    if (R && abs(nb(R.cote, 0)) < 500 && k !== 'dur' && k !== 'train' && k !== 'aile') { if (R.d > 60 && R.d < 6000 && C.court) return C.court; if (R.d < 0 && R.d > -(R.s && R.s.longueur || 3000) - 900 && (C.dehors || C.long)) return C.dehors || C.long; }
     if (k && C[k]) return C[k];
     if (a && a.auSol && C.hors) return C.hors;
     return C.defaut || 'Tout le monde est sain et sauf. Reprenez depuis le début, calmement\u00a0: la deuxième fois, on sait ce qui arrive.';

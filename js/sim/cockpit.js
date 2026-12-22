@@ -118,10 +118,13 @@
       return { nom: v.nom, groupe: v.groupe, p: p, N: N, n: n, c: c, d: n[0] * c[0] + n[1] * c[1] + n[2] * c[2], aire: l / 2 };
     });
   }
+  var POIDS_V = new Float32Array(16);      // poste de plus de six vitres : on garde les six qui laissent entrer le plus de soleil
   function eclairer(V, sx, sy, sz, plans, faces) {
-    var nbv = 0, i, j, e, k;
+    var nbv = 0, i, j, e, k, trop = V.length > 6;
+    if (trop) for (i = 0; i < V.length; i++) { k = V[i].n[0] * sx + V[i].n[1] * sy + V[i].n[2] * sz; POIDS_V[i] = k < 0.03 ? 0 : k * V[i].aire + i * 1e-6; }
     for (i = 0; i < V.length && nbv < 6; i++) {
       var v = V[i], ns = v.n[0] * sx + v.n[1] * sy + v.n[2] * sz; if (ns < 0.03) continue;
+      if (trop) { for (j = k = 0; j < V.length; j++) if (POIDS_V[j] > POIDS_V[i]) k++; if (k > 5) continue; }
       for (e = 0; e < 4; e++) {
         var a = min(e, v.N - 1) * 3, b = ((min(e, v.N - 1) + 1) % v.N) * 3, x = v.p[b] - v.p[a], y = v.p[b + 1] - v.p[a + 1], z = v.p[b + 2] - v.p[a + 2];
         var px = y * sz - z * sy, py = z * sx - x * sz, pz = x * sy - y * sx, l = Math.sqrt(px * px + py * py + pz * pz) || 1, d = -(px * v.p[a] + py * v.p[a + 1] + pz * v.p[a + 2]);
@@ -196,7 +199,7 @@
     '  float u = atan( d.x, - d.z ) * 0.15915494 + 0.5, v = acos( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989, l = rug * 6.0;',
     '  float m = 0.5 * exp2( l ) / 256.0; v = clamp( v, m, 1.0 - m ); u = clamp( u, 0.5 * m, 1.0 - 0.5 * m );',
     '  vec3 j = textureLod( tReflets, vec2( u * 0.5, v * 0.5 ), l ).rgb, n = textureLod( tReflets, vec2( u * 0.5, 0.5 + v * 0.5 ), l ).rgb;',
-    '  j *= j; j *= mix( vec3( 1.0 ), vec3( uFenetre ), smoothstep( 0.30, 0.95, j ) ); return uJour * j * gPart + uNuit * ( n * n ) * gNoir;',
+    '  j *= j; j = uFenetre < 1.0 ? min( j, vec3( uFenetre ) ) : j * mix( vec3( 1.0 ), vec3( uFenetre ), smoothstep( 0.30, 0.95, j ) ); /* plafonné : pas de liseré clair autour des vitres reflétées */ return uJour * j * gPart + uNuit * ( n * n ) * gNoir;',
     '}',
     'vec3 traces( const in vec2 p ) { vec2 k = vec2( 0.5, 1.0 ); return textureGrad( tReflets, vec2( 0.5, 0.0 ) + clamp( fract( p ), 0.004, 0.996 ) * k, dFdx( p ) * k, dFdy( p ) * k ).rgb; }',
     'vec3 fresnelLarge( const in vec3 f0, const in float rug, const in float nv ) {',
@@ -225,8 +228,9 @@
     'uniform sampler2D tGrain;',
     'vec3 grain( const in vec3 n, out float creux ) {',
     '  vec3 a = abs( n ); vec2 p, o = vLampe == 4 ? vec2( 0.5, 0.0 ) : vLampe == 5 ? vec2( 0.0, 0.5 ) : vLampe == 7 ? vec2( 0.5 ) : vec2( 0.0 ); bool x = a.x > a.y && a.x > a.z, y = ! x && a.y > a.z;',
-    '  p = ( x ? vQ.zy : y ? vQ.xz : vQ.xy ) * ( vLampe == 4 ? 15.0 : vLampe == 5 ? 13.0 : vLampe == 7 ? 6.0 : 14.0 );',
-    '  vec3 s = textureGrad( tGrain, o + clamp( fract( p ), 0.004, 0.996 ) * 0.5, dFdx( p ) * 0.5, dFdy( p ) * 0.5 ).rgb; creux = s.b * 2.0; s.xy = ( s.xy * 2.0 - 1.004 ) * ( vLampe == 0 ? 0.55 : vLampe == 4 ? 0.42 : 1.0 );',
+    '  float ech = vLampe == 4 ? 15.0 : vLampe == 5 ? 13.0 : vLampe == 7 ? 6.0 : 14.0; p = ( x ? vQ.zy : y ? vQ.xz : vQ.xy ) * ech;',
+    '  vec3 gx = dFdx( vQ ) * ech * 0.5, gy = dFdy( vQ ) * ech * 0.5;', /* pentes prises avant le choix du plan : pas de couture là où il change */
+    '  vec3 s = textureGrad( tGrain, o + clamp( fract( p ), 0.004, 0.996 ) * 0.5, x ? gx.zy : y ? gx.xz : gx.xy, x ? gy.zy : y ? gy.xz : gy.xy ).rgb; creux = s.b * 2.0; s.xy = ( s.xy * 2.0 - 1.004 ) * ( vLampe == 0 ? 0.55 : vLampe == 4 ? 0.42 : 1.0 );',
     '  return x ? vec3( 0.0, s.y, s.x ) : y ? vec3( s.x, 0.0, s.y ) : vec3( s.x, s.y, 0.0 );',
     '}',
     '#endif',
@@ -305,15 +309,16 @@
     '  float F = 0.045 + 0.955 * pow( 1.0 - nv, 5.0 ); col += miroir( vP, reflect( v, - n ), 0.42 ) * F * 0.45; a += F * 0.30;',
     '  float vs = max( dot( v, uS ), 0.0 ); if ( uSC.r > 0.01 ) col += uSC * sale * ( 0.0010 + 0.05 * pow( vs, 24.0 ) + 0.010 * pow( vs, 5.0 ) ) * step( 0.03, dot( n, uS ) );',
     /* bulle : le poste s’y mire nettement en lumière rasante, le soleil y pose un éclat et ses rayures une auréole */
-    '  if ( uBulle > 0.5 ) { vec3 ni = dot( n, v ) > 0.0 ? - n : n, rf = reflect( v, ni ); col += miroir( vP, rf, 0.42 ) * ( 0.022 + 0.978 * pow( 1.0 - nv, 4.0 ) ) * 0.6; if ( uSC.r > 0.01 ) { float e = max( dot( rf, uS ), 0.0 ); col += uSC * ( pow( e, 900.0 ) * 1.6 + pow( e, 60.0 ) * 0.010 + pow( vs, 220.0 ) * 0.020 + pow( vs, 9.0 ) * 0.0022 ) * ( 0.6 + 1.4 * tr.b ); } }',
+    '  if ( uBulle > 0.5 ) { vec3 ni = dot( n, v ) > 0.0 ? - n : n, rf = reflect( v, ni ); float fb = 0.045 + 0.955 * pow( 1.0 - nv, 4.0 ); col += miroir( vP, rf, 0.16 ) * fb * 1.25 + cielDe( normalize( uMonde * rf ) ) * fb * 0.85 * smoothstep( -0.22, 0.10, rf.y ); if ( uSC.r > 0.01 ) { float e = max( dot( rf, uS ), 0.0 ); col += uSC * ( pow( e, 900.0 ) * 1.6 + pow( e, 60.0 ) * 0.010 + pow( vs, 220.0 ) * 0.020 + pow( vs, 9.0 ) * 0.0022 ) * ( 0.6 + 1.4 * tr.b ); } }',
     '  a += sale * 0.05 + 0.012; col += cielDe( normalize( uMonde * v ) ) * vec3( 0.55, 0.62, 0.60 ) * 0.012;',
     /* sel et eau séchée (avion de mer) : voile piqué, filets verticaux, plus épais au bas des vitres et hors du passage des balais ; s’embrase à contre-jour */
     '  if ( uSel > 0.0 ) {',
-    '    vec3 t0 = traces( q * vec2( 5.2, 0.42 ) + 0.13 ), t1 = traces( q * 0.83 + 0.41 ), t2 = traces( q * 3.7 ); float bas = smoothstep( 0.22, -0.40, vUv.y ), e0 = essuye();',
-    '    float d = uSel * ( 0.10 + 0.55 * smoothstep( 0.18, 0.75, t0.g + 0.45 * t0.b ) * ( 0.35 + bas ) + 0.55 * smoothstep( 0.30, 0.95, t1.g + t1.b * 0.6 ) * t2.g + 0.30 * bas * bas ) * ( 1.0 - 0.80 * e0 );',
-    '    d += uSel * 0.16 * e0 * smoothstep( 0.35, 0.9, traces( vec2( length( vUv.xy - uBalai.xy ) * 5.0, 0.37 ) ).g );',
+    '    vec3 t0 = traces( q * vec2( 4.3, 0.36 ) + 0.13 ), t1 = traces( q * 0.83 + 0.41 ), t2 = traces( q * 4.6 ); float bas = 1.0 - smoothstep( -0.40, 0.22, vUv.y ), e0 = essuye();',
+    '    float fil = smoothstep( 0.16, 0.62, t0.g + 0.45 * t0.b ), pique = smoothstep( 0.22, 0.80, t2.g + 0.35 * t2.b ), nappe = smoothstep( 0.25, 0.90, t1.g + t1.b * 0.6 );',
+    '    float d = uSel * ( 0.05 + 0.55 * fil * ( 0.25 + bas ) + 0.85 * pique * ( 0.20 + nappe ) + 0.22 * bas * bas ) * ( 1.0 - 0.85 * e0 );',
+    '    d += uSel * 0.20 * e0 * smoothstep( 0.35, 0.9, traces( vec2( length( vUv.xy - uBalai.xy ) * 5.0, 0.37 ) ).g );',
     '    d *= 1.0 - 0.75 * smoothstep( 0.05, 0.4, gEau ); vec3 cs = cielDe( normalize( uMonde * v ) );',
-    '    col += cs * d * 0.085; a += d * 0.075; if ( uSC.r > 0.01 ) col += uSC * d * ( 0.0016 + 0.012 * pow( vs, 6.0 ) + 0.07 * pow( vs, 40.0 ) ) * step( 0.03, dot( n, uS ) );',
+    '    col += cs * d * 0.085; a += d * 0.075; if ( uSC.r > 0.01 ) col += uSC * d * ( 0.0014 + 0.009 * pow( vs, 6.0 ) + 0.034 * pow( vs, 40.0 ) ) * step( 0.03, dot( n, uS ) );',
     '  }',
     '  if ( gEau > 0.02 ) {',
     '    float sec = 1.0; if ( uBalai.w > 0.0 ) sec = 1.0 - 0.88 * uBalai.w * essuye();',
@@ -557,7 +562,7 @@
       tPieces: { value: tPieces }, uOeil: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3(0, 1, 0) }, uSC: { value: new THREE.Vector3() }, uRebond: { value: new THREE.Vector3() }, uAlarme: { value: new THREE.Vector3() }, uNb: { value: 0 }, uV: { value: mV }, uF: { value: vF },
       uJour: { value: new THREE.Matrix3() }, uNuit: { value: new THREE.Matrix3() }, tReflets: { value: tRefl }, uSonde: { value: new THREE.Vector3(meta.sonde[0], meta.sonde[1], meta.sonde[2]) }, uBrille: { value: 1 }, uFenetre: { value: 0.25 },
       tOmbre: { value: null }, uOmbre: { value: new THREE.Matrix4() }, uPasO: { value: 1 / 1024 }, tCouleur: { value: tCoul }, tMatiere: { value: tMat }, tJour: { value: tJour }, tNuit: { value: tNuit }, uLampes: { value: new THREE.Vector3() }, uRelief: { value: 1.5 },
-      tTexte: { value: tTexte }, tGrain: { value: tGrain }, uRetro: { value: new THREE.Vector3() }, tVif: { value: null }, tLent: { value: null }, uDalle: { value: 1 }, uMonde: { value: new THREE.Matrix3() }, uBalai: { value: new THREE.Vector4(0, 0, 0, 0) }, uSel: { value: nb(meta.verre && meta.verre.sel, 0) }, uEmbrun: { value: 0 }, uVent: { value: 0 }, uVif: { value: 0.8 }, uVoile: { value: 1 }, uBulle: { value: 0 },
+      tTexte: { value: tTexte }, tGrain: { value: tGrain }, uRetro: { value: new THREE.Vector3() }, tVif: { value: null }, tLent: { value: null }, uDalle: { value: 1 }, uMonde: { value: new THREE.Matrix3() }, uBalai: { value: new THREE.Vector4(0, 0, 0, 0) }, uSel: { value: nb(meta.sel, 0) }, uEmbrun: { value: 0 }, uVent: { value: 0 }, uVif: { value: 0.8 }, uVoile: { value: 1 }, uBulle: { value: 0 },
       mCielLut: UM.mCielLut || { value: lutSecours }, mAzSoleil: UM.mAzSoleil || { value: new THREE.Vector2(0, 1) }, uPluie: UM.uPluie || { value: 0 }, uTemps: UM.uTemps || { value: 0 }
     };
     var defs = {}; if (!eco) { defs.OMBRE = 1; defs.RELIEF = 1; }
@@ -800,7 +805,7 @@
     function ecrans(dt) {
       var i, t, n; cumulV += dt; cumulL += dt;
       if (premier) { for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; t.cle = t.d.cle(X); peindre(t); t.t.needsUpdate = true; } premier = false; return; }
-      if (cumulV > (eco ? 0.07 : 0.045)) { n = 0; for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; if (!t.vive) continue; var a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; } } if (n) U.tVif.value.needsUpdate = true; cumulV = 0; return; }
+      if (cumulV > (eco ? 0.07 : 0.045) && cumulL < 0.5) {      /* sous vingt images par seconde, la toile lente garde quand même son tour */ n = 0; for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; if (!t.vive) continue; var a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; } } if (n) U.tVif.value.needsUpdate = true; cumulV = 0; return; }
       if (cumulL > 0.22) { for (n = 0, i = 0; i < tuiles.length && !n; i++) { t = tuiles[(tour + i) % tuiles.length]; if (t.vive) continue; a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; tour = (tour + i + 1) % tuiles.length; } } if (n) { U.tLent.value.needsUpdate = true; cumulL = 0.12; } else cumulL = 0; }
     }
 
