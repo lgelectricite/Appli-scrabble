@@ -1369,7 +1369,10 @@
    * ================================================================ */
   /* interrupteur : à false, aucune interface de joker et apply refuse tout joker */
   var JOKERS_ACTIFS = true;
-  /* la SEULE table des prix et des limites (l'écran et les tests la lisent : mod._JOKERS) */
+  /* la SEULE table des prix et des limites (l'écran et les tests la lisent : mod._JOKERS).
+     Prix mesurés par tests/sim_bonbons_jokers.js (joueur moyen, pépites dépensées par niveau
+     sauvé) : Cuillère 212, Éclair 216, Rab 193. À relancer après tout changement de prix ou de
+     barème ; l'Éclair ne descend jamais sous le maximum de T13 (tests/test_newgames.js : 54). */
   var JOKERS = {
     cuillere: { nom: 'Petite Cuillère', prix: 30, parTentative: 3, stock: 3 },
     croix: { nom: 'Éclair', prix: 60, parTentative: 1, stock: 3 },

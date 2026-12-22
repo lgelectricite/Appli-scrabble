@@ -1326,6 +1326,68 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
   } finally { delete global.localStorage; }
 }
 
+// ----- les prix tiennent : mesures à graines fixes (re-mesure complète : tests/sim_bonbons_jokers.js) -----
+{
+  // T14 : sentinelle de revenu. Huit campagnes ; chaque niveau de 1 à 60 joué sans joker jusqu'à la
+  // première réussite ; chaque résultat, échec compris, passe par la vraie règle de la tirelire.
+  const BASE = 14732; // relevé sur la v57, avant les jokers (± 25 % : casse si le barème des points bouge)
+  const campagnes = [], faux = [];
+  let parties = 0;
+  for (let c = 0; c < 8; c++) {
+    const sac = SAC.vide();
+    for (let L = 1; L <= 60; L++) {
+      let reussi = false;
+      for (let a = 0; a < 200 && !reussi; a++) {
+        const r = jkFinit(jkNiveau(L, 9000000 + 100000 * c + 1000 * L + a));
+        r.ts = ++parties;
+        const verse = SAC.crediter(sac, r);
+        if (verse !== (r.won ? Math.floor(r.score / 1000) : 0)) faux.push([c, L, a, r.score, verse]);
+        reussi = r.won;
+      }
+      if (!reussi) faux.push([c, L, 'jamais réussi']);
+    }
+    campagnes.push(sac.pts);
+  }
+  const total = campagnes.reduce((s, x) => s + x, 0);
+  check('T14 revenu : ' + total + ' pépites pour 480 niveaux neufs (' + (total / 480).toFixed(1) + ' par niveau, ' + parties + ' parties) ; un échec ne verse rien',
+    !faux.length && total >= BASE * 0.75 && total <= BASE * 1.25, { campagnes, faux: faux.slice(0, 5) });
+}
+{
+  // T13 : un Éclair joué d'entrée sur un niveau déjà réussi ne rapporte jamais plus que son prix,
+  // face au meilleur score obtenu sans joker (quatre graines par niveau)
+  const graine = (L, k) => 500000 + 1000 * L + k, prix = JK.croix.prix;
+  let sansJoker = 0, reussites = 0, parties = 0, pire = { gain: -1 };
+  const exclus = [], trop = [];
+  for (let L = 1; L <= 60; L++) {
+    let R = 0;
+    for (let k = 0; k < 4; k++) { const r = jkFinit(jkNiveau(L, graine(L, k))); if (r.won) { sansJoker++; R = Math.max(R, r.score); } }
+    if (!R) { exclus.push(L); continue; }
+    for (let k = 0; k < 4; k++) {
+      const st = jkNiveau(L, graine(L, k));
+      let mieux = null;
+      for (let i = 0; i < 64; i++) {
+        if (st.holes[i]) continue;
+        const e = GG.clone(st);
+        bonbons._setRandom(bonbons._mulberry(graine(L, k) * 7 + i));
+        bonbons.apply(e, 0, jkEclair(i, { anim: false }));
+        const v = (e.res && e.res.won ? 1e9 : 0) - bonbons._goalLeft(e, e.players[0]) * 1000 + e.players[0].score;
+        if (!mieux || v > mieux.v) mieux = { i, v };
+      }
+      bonbons._setRandom(bonbons._mulberry(graine(L, k)));
+      bonbons.apply(st, 0, jkEclair(mieux.i, { anim: false }));
+      const r = jkFinit(st);
+      parties++;
+      if (!r.won) continue;
+      reussites++;
+      const gain = Math.floor(Math.max(R, r.score) / 1000) - Math.floor(R / 1000);
+      if (gain > pire.gain) pire = { gain, L, k };
+      if (gain > prix) trop.push([L, k, gain]);
+    }
+  }
+  check('T13 Éclair au coup 0 : ' + pire.gain + ' pépites au plus (niveau ' + pire.L + ') pour un prix de ' + prix + ' ; ' + reussites + ' réussites sur ' + parties + ' (sans joker : ' + sansJoker + ' sur 240)' +
+    ' ; niveaux écartés, faute de réussite sans joker : ' + exclus.join(', '), !trop.length && reussites > 150, trop);
+}
+
 bonbons._setRandom(null);
 // (fin des jokers)
 
