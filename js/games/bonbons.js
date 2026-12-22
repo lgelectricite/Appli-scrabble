@@ -1361,6 +1361,25 @@
     };
   }
 
+  /* Fin d'un coup en solo (échange OU joker) : sucre final, fin des coups, ou mélange.
+     Extraite telle quelle du bloc solo de l'action swap. */
+  function finDuCoup(state, p, E, rec) {
+    // objectif rempli (points compris) : le niveau s'arrête, les coups restants
+    // partent en sucre final
+    var fini = state.goal && goalLeft(state, p) === 0;
+    if (fini) {
+      var final = null;
+      if (p.moves > 0) { rec.bonusMoves = p.moves; final = sucreFinal(E); }
+      finNiveau(state, p, true, final);
+    } else if (p.moves <= 0) {
+      finNiveau(state, p, goalLeft(state, p) === 0);
+    } else {
+      ensureMoves(E);
+      // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
+      if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
+    }
+  }
+
   /* ================================================================
    * Le module
    * ================================================================ */
@@ -1531,20 +1550,7 @@
         p.lastGain = rec.gain;
         p.lastCombo = rec.combo;
         if (state.solo) {
-          // objectif rempli (points compris) : le niveau s'arrête, les coups restants
-          // partent en sucre final
-          var fini = state.goal && goalLeft(state, p) === 0;
-          if (fini) {
-            var final = null;
-            if (p.moves > 0) { rec.bonusMoves = p.moves; final = sucreFinal(E); }
-            finNiveau(state, p, true, final);
-          } else if (p.moves <= 0) {
-            finNiveau(state, p, goalLeft(state, p) === 0);
-          } else {
-            ensureMoves(E);
-            // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
-            if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
-          }
+          finDuCoup(state, p, E, rec);
         } else {
           if (p.moves > 0) ensureMoves(E);
           if (state.players.every(function (q) { return q.moves <= 0; })) state.finished = true;
