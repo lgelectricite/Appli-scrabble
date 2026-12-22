@@ -1,0 +1,526 @@
+/*
+ * GGgames — jeux 3D : le chargeur (docs/JEUX-3D.md, § 4.1).
+ *
+ *   GG.sim.charge.jeu('avion', {progres, signal}) → Promise<donnees>
+ *       progres(part 0..1, texte, {octets, total})   octets : téléchargés / à télécharger
+ *       donnees = { monde, relief, rivage, vegetation, batiments, routes, loin,
+ *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants] }
+ *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, hd, hdManquants}>
+ *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
+ *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
+ *   GG.sim.charge.hdAuto(ms)     garde les tuiles fines, au calme, si la connexion s'y prête
+ *   GG.sim.charge.script(url), .oublier(), .base (préfixe des adresses, pour les bancs d'essai)
+ *   GG.sim.retour(), GG.sim.surRetour(fn) → fonction qui retire l'écouteur (bouton retour d'Android)
+ *
+ * LE CACHE. Le décor (data/cote-azur/) et Three.js vivent dans leur propre cache,
+ * « gggames-3d-1 », rempli ici et jamais effacé par une mise à jour de l'appli.
+ * Chaque fichier y est rangé sous une adresse qui porte sa version :
+ *     data/cote-azur/sol/0_0.webp?v=<monde.version>-<taille en octets>
+ *
+ * METTRE LE DÉCOR À JOUR — la règle, simple :
+ *   1. refabriquer les fichiers (outils/cote-azur/) : monde.json note leur taille ;
+ *   2. un fichier dont la taille a changé est retéléchargé tout seul (et lui seul) ;
+ *   3. si un fichier change SANS changer de taille, ou pour tout forcer :
+ *      augmenter « version » dans monde.json ;
+ *   4. nouvelle version de Three.js : changer TROIS.v ci-dessous ;
+ *   5. ne changer le nom du cache (ici et dans sw.js) que si sa FORME change.
+ * L'ancien décor reste en place (et jouable hors ligne) tant que le nouveau
+ * n'est pas entièrement arrivé.
+ */
+(function (root) {
+  'use strict';
+  var GG = root.GG = root.GG || {};
+  GG.sim = GG.sim || {};
+
+  var CACHE = 'gggames-3d-1';
+  var DECOR = 'data/cote-azur/';
+  var TROIS = { url: 'vendor/three.min.js', v: 'r159', octets: 668024 };
+  var MARQUE = 'x-gg-charge'; // le service worker laisse passer ces demandes : le rangement se fait ici
+  var PAQUETS = ['relief', 'rivage', 'vegetation', 'batiments', 'routes', 'loin'];
+  var NOMS = { relief: 'le relief', rivage: 'le rivage', vegetation: 'les forêts', batiments: 'les villes',
+    routes: 'les routes', loin: 'l’horizon' };
+  var SCRIPTS = {
+    avion: ['outils', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-modeles', 'avion-jeu'],
+    voiture: ['outils', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
+  };
+
+  var memoire = { monde: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
+
+  /* ---------- erreurs lisibles ---------- */
+  function erreur(code, texte) {
+    var e = new Error(texte);
+    e.code = code;
+    return e;
+  }
+  function mo(octets) {
+    var v = octets / 1048576;
+    return (v < 10 ? v.toFixed(1) : String(Math.round(v))).replace('.', ',') + '\u00a0Mo';
+  }
+  function horsLigne() {
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+  }
+  function erreurReseau(octets) {
+    var poids = octets ? ' (' + mo(octets) + ')' : '';
+    if (horsLigne()) {
+      return erreur('hors-ligne', 'Vous êtes hors ligne, et le décor' + poids + ' n’est pas encore sur ce téléphone. ' +
+        'Il se télécharge une seule fois\u00a0: reconnectez-vous un instant, et vous pourrez ensuite voler partout, même sans réseau.');
+    }
+    return erreur('reseau', 'Le téléchargement du décor s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ' +
+      'ce qui est déjà arrivé est gardé.');
+  }
+  function verifieArret(signal) {
+    if (signal && signal.aborted) throw erreur('annule', 'Téléchargement annulé.');
+  }
+
+  /* ---------- adresses ---------- */
+  function adresse(u) {
+    u = charge.base + u;
+    try { return new URL(u, document.baseURI).href; } catch (e) { return u; }
+  }
+  function versionne(monde, chemin) {
+    return adresse(DECOR + chemin + '?v=' + (monde.version || 1) + '-' + monde.fichiers[chemin]);
+  }
+  function estHd(chemin) { return chemin.indexOf('sol/hd/') === 0; }
+  /* la liste des fichiers : obligatoires (hd = false) ou tuiles fines (hd = true) */
+  function liste(monde, hd) {
+    var l = [];
+    if (!hd) l.push({ chemin: '', url: adresse(TROIS.url + '?v=' + TROIS.v), octets: TROIS.octets });
+    Object.keys(monde.fichiers).forEach(function (c) {
+      if (estHd(c) === !!hd) l.push({ chemin: c, url: versionne(monde, c), octets: monde.fichiers[c] });
+    });
+    return l;
+  }
+  function total(l) { return l.reduce(function (s, f) { return s + f.octets; }, 0); }
+
+  /* ---------- cache ---------- */
+  function avecCache() { return typeof caches !== 'undefined' && !!caches.open; }
+  function ouvreCache() {
+    if (!avecCache()) return Promise.resolve(null);
+    return caches.open(CACHE).catch(function () { return null; });
+  }
+  function rayon() { // adresses déjà rangées
+    return ouvreCache().then(function (c) { return c ? c.keys() : []; }).then(function (ks) {
+      var o = {};
+      ks.forEach(function (k) { o[k.url] = true; });
+      return o;
+    }).catch(function () { return {}; });
+  }
+  function ranger(url, blob) {
+    return ouvreCache().then(function (c) {
+      if (!c) return false;
+      return c.put(url, new Response(blob, { headers: {
+        'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size)
+      } })).then(function () { return true; });
+    }).catch(function () { memoire.plein = true; return false; }); // plus de place : on joue quand même
+  }
+  /* une fois le nouveau décor complet : on oublie les fichiers des versions d'avant */
+  function menage(monde) {
+    var bons = {};
+    liste(monde, false).concat(liste(monde, true)).forEach(function (f) { bons[f.url] = true; });
+    bons[adresse(DECOR + 'monde.json')] = true;
+    return ouvreCache().then(function (c) {
+      if (!c) return null;
+      return c.keys().then(function (ks) {
+        return Promise.all(ks.map(function (k) { return bons[k.url] ? null : c.delete(k); }));
+      });
+    }).catch(function () {});
+  }
+
+  /* ---------- téléchargement d'un fichier, octet par octet ---------- */
+  function type(u) {
+    return /\.webp/.test(u) ? 'image/webp' : /\.js(\?|$)/.test(u) ? 'text/javascript' : /\.json/.test(u) ? 'application/json' : 'application/octet-stream';
+  }
+  function telecharge(f, signal, surOctets, douce) {
+    return new Promise(function (oui, non) {
+      var stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var recu = 0, morceaux = [], veille = null, fini = false;
+      function finir(e, v) {
+        if (fini) return;
+        fini = true;
+        clearTimeout(veille);
+        if (signal) signal.removeEventListener('abort', arret);
+        if (e) { surOctets(-recu); non(e); } else oui(v);
+      }
+      function arret() { if (stop) stop.abort(); finir(erreur('annule', 'Téléchargement annulé.')); }
+      function repousse() { // plus rien depuis 25 s : la connexion est morte
+        clearTimeout(veille);
+        veille = setTimeout(function () { if (stop) stop.abort(); finir(new Error('délai')); }, 25000);
+      }
+      if (signal) {
+        if (signal.aborted) { arret(); return; }
+        signal.addEventListener('abort', arret);
+      }
+      repousse();
+      var o = { headers: {}, credentials: 'same-origin' };
+      o.headers[MARQUE] = '1';
+      if (stop) o.signal = stop.signal;
+      if (douce) o.priority = 'low';
+      fetch(f.url, o).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var annonce = r.headers.get('content-encoding') ? 0 : (+r.headers.get('content-length') || 0);
+        function complet(blob) {
+          if (blob.size !== f.octets && blob.size !== annonce) throw new Error('fichier incomplet');
+          finir(null, blob);
+        }
+        if (!r.body || !r.body.getReader) {
+          return r.blob().then(function (b) { recu = b.size; surOctets(recu); complet(b); });
+        }
+        var lecteur = r.body.getReader();
+        function suite() {
+          return lecteur.read().then(function (m) {
+            if (fini) return null;
+            if (m.done) { complet(new Blob(morceaux, { type: type(f.url) })); return null; }
+            morceaux.push(m.value);
+            recu += m.value.length;
+            surOctets(m.value.length);
+            repousse();
+            return suite();
+          });
+        }
+        return suite();
+      }).catch(function (e) { finir(e); });
+    });
+  }
+  /* trois essais, de plus en plus espacés */
+  function insiste(f, signal, surOctets, douce) {
+    var essai = 0;
+    function tente() {
+      return telecharge(f, signal, surOctets, douce).catch(function (e) {
+        if (e && e.code === 'annule') throw e;
+        essai++;
+        if (essai >= 3 || horsLigne()) throw e;
+        return new Promise(function (r) { setTimeout(r, 700 * essai * essai); }).then(function () {
+          verifieArret(signal);
+          return tente();
+        });
+      });
+    }
+    return tente();
+  }
+  /* le contenu d'un fichier : téléphone d'abord, réseau sinon (et on le garde) */
+  function contenu(f, signal, surOctets, douce) {
+    surOctets = surOctets || function () {};
+    if (memoire.enCours[f.url]) return memoire.enCours[f.url];
+    var p = ouvreCache().then(function (c) { return c ? c.match(f.url) : null; }).then(function (r) {
+      if (r) return r.blob();
+      return insiste(f, signal, surOctets, douce).then(function (b) {
+        return ranger(f.url, b).then(function () { return b; });
+      });
+    });
+    memoire.enCours[f.url] = p;
+    function oublie() { delete memoire.enCours[f.url]; }
+    p.then(oublie, oublie);
+    return p;
+  }
+  /* plusieurs fichiers à la fois, `n` de front */
+  function lot(fichiers, n, signal, surOctets, douce, garde) {
+    var i = 0, res = {};
+    function un() {
+      if (i >= fichiers.length) return Promise.resolve();
+      var f = fichiers[i++];
+      try { verifieArret(signal); } catch (e) { return Promise.reject(e); }
+      return contenu(f, signal, surOctets, douce).then(function (b) {
+        if (garde && garde(f)) res[f.chemin] = b;
+        return un();
+      });
+    }
+    var files = [];
+    for (var k = 0; k < n; k++) files.push(un());
+    return Promise.all(files).then(function () { return res; });
+  }
+
+  /* ---------- monde.json : la table des matières du décor ---------- */
+  function lisMonde(r) {
+    return r.json().then(function (m) {
+      if (!m || !m.fichiers) throw new Error('monde.json illisible');
+      return m;
+    });
+  }
+  function mondeGarde() {
+    return ouvreCache().then(function (c) { return c ? c.match(adresse(DECOR + 'monde.json')) : null; })
+      .then(function (r) { return r ? lisMonde(r) : null; }).catch(function () { return null; });
+  }
+  /* réseau d'abord (délai court si l'on a déjà de quoi voler), téléphone sinon */
+  function obtientMonde() {
+    if (memoire.monde) return Promise.resolve(memoire.monde);
+    return mondeGarde().then(function (garde) {
+      if (horsLigne()) {
+        if (garde) return garde;
+        throw erreurReseau(0);
+      }
+      var o = { cache: 'no-cache', headers: {} };
+      o.headers[MARQUE] = '1';
+      var reseau = fetch(adresse(DECOR + 'monde.json'), o).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return lisMonde(r);
+      });
+      var delai = new Promise(function (oui, non) { setTimeout(function () { non(new Error('délai')); }, garde ? 2500 : 15000); });
+      return Promise.race([reseau, delai]).then(function (m) { memoire.monde = m; return m; }, function () {
+        if (garde) return garde;
+        throw erreurReseau(0);
+      });
+    });
+  }
+  function manque(l, deja) { return l.filter(function (f) { return !deja[f.url]; }); }
+
+  function poids() {
+    return obtientMonde().then(function (m) {
+      return rayon().then(function (deja) {
+        var l = liste(m, false), h = liste(m, true);
+        return { octets: total(l), manquants: total(manque(l, deja)), hd: total(h), hdManquants: total(manque(h, deja)) };
+      });
+    });
+  }
+  function pret() {
+    return mondeGarde().then(function (m) {
+      if (!m) return false;
+      return rayon().then(function (deja) { return manque(liste(m, false), deja).length === 0; });
+    }).catch(function () { return false; });
+  }
+
+  /* ---------- scripts : chacun une seule fois ---------- */
+  function script(url) {
+    var u = adresse(url);
+    if (memoire.scripts[u]) return memoire.scripts[u];
+    var p = new Promise(function (oui, non) {
+      var s = document.createElement('script');
+      s.src = u;
+      s.async = false; // l'ordre d'exécution est celui de la demande
+      s.onload = function () { oui(); };
+      s.onerror = function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        delete memoire.scripts[u];
+        non(erreur('script', 'Un morceau du jeu manque\u00a0: ' + url));
+      };
+      document.head.appendChild(s);
+    });
+    memoire.scripts[u] = p;
+    return p;
+  }
+  var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
+    'avion-vol': 'vol', 'avion-modeles': 'modeles', 'avion-jeu': 'avionJeu' };
+  function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
+  /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */
+  function scripts(noms) {
+    var absents = [];
+    return Promise.all(noms.map(function (n) {
+      if (dejaLa(n)) return null;
+      return script('js/sim/' + n + '.js').catch(function () { absents.push(n); });
+    })).then(function () { return absents; });
+  }
+
+  /* ---------- décompression, hors du fil principal quand c'est possible ---------- */
+  function tampon(blob) { return blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer(); }
+  function ouvriers() {
+    if (typeof Worker === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return Promise.resolve(null);
+    return fetch(adresse('js/sim/outils.js')).then(function (r) {
+      if (!r.ok) throw new Error('outils');
+      return r.text();
+    }).then(function (src) {
+      var suite = '\nself.onmessage=function(e){try{var p=self.GG.sim.outils.lirePaquet(e.data.t),b=[];' +
+        'for(var k in p)if(p[k]&&p[k].buffer)b.push(p[k].buffer);self.postMessage({n:e.data.n,p:p},b);}' +
+        'catch(x){self.postMessage({n:e.data.n,e:String(x&&x.message||x)});}};';
+      return URL.createObjectURL(new Blob([src, suite], { type: 'text/javascript' }));
+    }).catch(function () { return null; });
+  }
+  function depaquete(blobs, surUn) {
+    var noms = PAQUETS.filter(function (n) { return blobs[n + '.bin']; }), res = {};
+    PAQUETS.forEach(function (n) { res[n] = null; });
+    function ici(n) { // repli : sur le fil principal, en laissant respirer l'écran entre deux
+      return tampon(blobs[n + '.bin']).then(function (t) {
+        return new Promise(function (oui, non) {
+          setTimeout(function () { try { oui(GG.sim.outils.lirePaquet(t)); } catch (e) { non(e); } }, 16);
+        });
+      });
+    }
+    return ouvriers().then(function (url) {
+      var i = 0;
+      function range(n, p) { res[n] = p; surUn(n); }
+      function fil() {
+        var w = null;
+        if (url) { try { w = new Worker(url); } catch (e) { w = null; } }
+        function un() {
+          if (i >= noms.length) { if (w) w.terminate(); return Promise.resolve(); }
+          var n = noms[i++];
+          var p = !w ? ici(n) : tampon(blobs[n + '.bin']).then(function (t) {
+            return new Promise(function (oui, non) {
+              w.onmessage = function (e) { if (e.data.e) non(new Error(e.data.e)); else oui(e.data.p); };
+              w.onerror = function (e) { if (e.preventDefault) e.preventDefault(); non(new Error('ouvrier')); };
+              w.postMessage({ n: n, t: t }, [t]);
+            });
+          }).catch(function () { w = null; return ici(n); });
+          return p.then(function (paquet) { range(n, paquet); return un(); });
+        }
+        return un();
+      }
+      // les plus gros d'abord, sur deux fils
+      noms.sort(function (a, b) { return blobs[b + '.bin'].size - blobs[a + '.bin'].size; });
+      return Promise.all([fil(), fil()]).then(function () {
+        if (url) URL.revokeObjectURL(url);
+        return res;
+      });
+    }).catch(function () {
+      throw erreur('abime', 'Un fichier du décor est abîmé. Réessayez\u00a0: il sera retéléchargé.');
+    });
+  }
+
+  /* ---------- images ---------- */
+  function image(monde, chemin) {
+    if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
+    return contenu({ chemin: chemin, url: versionne(monde, chemin), octets: monde.fichiers[chemin] }, null, null, estHd(chemin))
+      .then(function (b) {
+        // telle quelle (première ligne = nord, pas de retournement, couleurs intactes)
+        if (typeof createImageBitmap === 'function') {
+          return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+            .catch(function () { return createImageBitmap(b); })
+            .catch(function () { return parBalise(b); });
+        }
+        return parBalise(b);
+      }, function (e) { throw e && e.code ? e : erreurReseau(0); });
+  }
+  function parBalise(b) {
+    return new Promise(function (oui, non) {
+      var i = new Image(), u = URL.createObjectURL(b);
+      i.onload = function () { URL.revokeObjectURL(u); oui(i); };
+      i.onerror = function () { URL.revokeObjectURL(u); non(erreur('abime', 'Image du décor illisible.')); };
+      i.src = u;
+    });
+  }
+
+  /* ---------- le chargement complet d'un jeu ---------- */
+  function jeu(id, o) {
+    o = o || {};
+    var progres = o.progres || function () {}, signal = o.signal;
+    if (!SCRIPTS[id]) return Promise.reject(erreur('inconnu', 'Jeu inconnu.'));
+    if (memoire.donnees[id]) { progres(1, 'Prêt'); return Promise.resolve(memoire.donnees[id]); }
+    function donc(part, texte, d) { try { progres(Math.max(0, Math.min(1, part)), texte, d); } catch (e) {} }
+    donc(0, 'Ouverture du hangar…');
+
+    function avec(monde, secours) {
+      var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0;
+      return rayon().then(function (deja) {
+        verifieArret(signal);
+        poidsManquant = total(manque(l, deja));
+        coupe = poidsManquant ? 0.86 : 0.25;
+        var fini = 0;
+        // l'ordre : ce qui manque d'abord, pour une barre qui avance franchement
+        l.sort(function (a, b) { return (deja[a.url] ? 1 : 0) - (deja[b.url] ? 1 : 0) || b.octets - a.octets; });
+        if (poidsManquant) donc(0, 'Téléchargement du décor…', { octets: 0, total: poidsManquant });
+        return lot(l, poidsManquant ? 4 : 6, signal, function (n) {
+          recu += n;
+          donc(coupe * Math.min(1, recu / Math.max(1, poidsManquant)), 'Téléchargement du décor…',
+            { octets: Math.min(recu, poidsManquant), total: poidsManquant });
+        }, false, function (f) {
+          if (!poidsManquant) donc(coupe * (++fini) / l.length, 'Lecture du décor…');
+          return /\.bin$/.test(f.chemin);
+        });
+      }).then(function (blobs) {
+        verifieArret(signal);
+        // tout est là : cette version devient celle qui sert hors ligne
+        if (avecCache() && !memoire.plein) {
+          ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' }))
+            .then(function () { return menage(monde); });
+        }
+        donc(coupe, 'Mise en route du simulateur…');
+        return scripts(['outils']).then(function (abs) {
+          if (abs.length) throw erreur('script', 'Le simulateur n’a pas pu démarrer. Rechargez l’application avec Internet, puis réessayez.');
+          return Promise.all([
+            root.THREE ? null : script(TROIS.url + '?v=' + TROIS.v),
+            scripts(SCRIPTS[id].slice(1)),
+            depaquete(blobs, function (n) {
+              lus++;
+              donc(coupe + (1 - coupe) * lus / PAQUETS.length, 'On déplie ' + NOMS[n] + '…');
+            })
+          ]);
+        }).then(function (r) {
+          verifieArret(signal);
+          absents = r[1];
+          var d = r[2];
+          d.monde = monde;
+          d.absents = absents;
+          d.image = function (chemin) { return image(monde, chemin); };
+          memoire.donnees[id] = d;
+          donc(1, 'Prêt');
+          return d;
+        });
+      }).catch(function (e) {
+        if (e && e.code === 'annule') throw e;
+        // un décor plus récent n'a pas pu arriver, mais l'ancien est complet : on vole avec
+        if (secours) return avec(secours, null);
+        if (e && e.code === 'abime') {
+          return ouvreCache().then(function (c) {
+            return c ? Promise.all(l.map(function (f) { return /\.bin$/.test(f.chemin) ? c.delete(f.url) : null; })) : null;
+          }).then(function () { throw e; });
+        }
+        throw e && e.code ? e : erreurReseau(poidsManquant - recu);
+      });
+    }
+
+    return obtientMonde().then(function (monde) {
+      verifieArret(signal);
+      return Promise.all([mondeGarde(), rayon()]).then(function (x) {
+        var vieux = x[0], secours = null;
+        if (vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(liste(vieux, false), x[1]).length) secours = vieux;
+        return avec(monde, secours);
+      });
+    });
+  }
+
+  /* ---------- les tuiles fines, en tâche de fond ---------- */
+  function connexionLente() {
+    var c = typeof navigator !== 'undefined' && navigator.connection;
+    return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || '') || (c.downlink && c.downlink < 0.7)));
+  }
+  var hdEnCours = null;
+  function hd(o) {
+    o = o || {};
+    if (!o.force && connexionLente()) return Promise.resolve({ octets: 0, total: 0, complet: false, attend: true });
+    if (!avecCache()) return Promise.reject(erreur('cache', 'Ce navigateur ne sait pas garder le décor hors ligne.'));
+    return obtientMonde().then(function (monde) {
+      return rayon().then(function (deja) {
+        var l = manque(liste(monde, true), deja), t = total(liste(monde, true)), recu = t - total(l);
+        if (o.progres) o.progres(t ? recu / t : 1, 'Décor en haute définition…', { octets: recu, total: t });
+        return lot(l, o.force ? 3 : 1, o.signal, function (n) {
+          recu += n;
+          if (o.progres) o.progres(t ? Math.min(1, recu / t) : 1, 'Décor en haute définition…', { octets: recu, total: t });
+        }, true).then(function () {
+          if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.');
+          return { octets: recu, total: t, complet: true };
+        });
+      });
+    }).catch(function (e) { throw e && e.code ? e : erreurReseau(0); });
+  }
+  function hdAuto(ms) {
+    if (hdEnCours || connexionLente() || horsLigne() || !avecCache()) return;
+    hdEnCours = setTimeout(function () {
+      hd({}).then(function () { hdEnCours = null; }, function () { hdEnCours = null; });
+    }, ms == null ? 20000 : ms);
+  }
+
+  /* ---------- le bouton retour d'Android ----------
+     Les écrans 3D (et les sous-écrans du menu) s'empilent ici ; le dernier
+     arrivé répond le premier. js/app.js appelle GG.sim.retour() d'abord. */
+  var pile = [];
+  GG.sim.surRetour = function (fn) {
+    pile.push(fn);
+    return function () { var i = pile.indexOf(fn); if (i !== -1) pile.splice(i, 1); };
+  };
+  GG.sim.retour = function () {
+    for (var i = pile.length - 1; i >= 0; i--) {
+      var ok = false;
+      try { ok = pile[i](); } catch (e) { ok = false; }
+      if (ok) return true;
+    }
+    return false;
+  };
+
+  var charge = {
+    base: '',
+    jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
+    script: script, scripts: scripts, mo: mo, connexionLente: connexionLente,
+    oublier: function () { memoire.monde = null; memoire.donnees = {}; memoire.plein = false; },
+    _liste: liste, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
+  };
+  GG.sim.charge = charge;
+  if (typeof module !== 'undefined' && module.exports) module.exports = charge;
+})(typeof self !== 'undefined' ? self : globalThis);

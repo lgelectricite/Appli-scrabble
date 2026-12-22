@@ -7,8 +7,36 @@
      hors ligne. Tout le reste : cache d'abord.
    - Les sons (bruitages et musiques d'ambiance) ont eux aussi leur cache :
      les bruitages sont installés d'office, chaque musique est gardée dès
-     qu'elle a été écoutée (ou préchargée), puis sert hors ligne. */
-var CACHE = 'gggames-v57';
+     qu'elle a été écoutée (ou préchargée), puis sert hors ligne.
+   - Les jeux 3D : le décor (data/cote-azur/) et la bibliothèque 3D ont leur
+     cache, TROISD, rempli au premier vol par js/sim/charge.js (avec une vraie
+     progression) et conservé d'une version de l'appli à l'autre. Chaque
+     fichier y porte sa version dans son adresse (?v=version-octets, d'après
+     monde.json) : pour mettre le décor à jour, il suffit de publier les
+     nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
+     taille sont repris (augmenter « version » dans monde.json pour tout
+     reprendre). Ne changer le nom du cache que si sa forme change. */
+var CACHE = 'gggames-v58';
+var TROISD = 'gggames-3d-1';
+var TROISD_RE = /\/(data\/cote-azur\/.+|vendor\/three\.min\.js)$/;
+// fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
+// publié (404) n'empêche pas l'installation
+var LEGERS = [
+  'js/sim/outils.js',
+  'js/sim/monde.js',
+  'js/sim/decor.js',
+  'js/sim/ecran.js',
+  'js/sim/commandes.js',
+  'js/sim/sons.js',
+  'js/sim/avion-vol.js',
+  'js/sim/avion-modeles.js',
+  'js/sim/avion-jeu.js',
+  'img/avion-titre.webp',
+  'img/avion-cigale.webp',
+  'img/avion-mistral.webp',
+  'img/avion-pelican.webp',
+  'img/avion-comete.webp'
+];
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
 var DICO_RE = /\/data\/(mots|mots-courants)\.txt$/;
@@ -51,6 +79,7 @@ var ASSETS = [
   'css/games/bonbons.css',
   'css/games/manoir.css',
   'css/games/chat.css',
+  'css/games/avion.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',
@@ -96,6 +125,8 @@ var ASSETS = [
   'js/games/bonbons.js',
   'js/games/manoir.js',
   'js/games/chat.js',
+  'js/sim/charge.js',
+  'js/games/avion.js',
   'js/app.js',
   'icons/favicon.png',
   'icons/icon-192.png',
@@ -111,6 +142,11 @@ self.addEventListener('install', function (event) {
         // version embarque toujours des fichiers frais, jamais d'anciens
         return cache.addAll(ASSETS.map(function (u) {
           return new Request(u, { cache: 'reload' });
+        }));
+      }),
+      caches.open(CACHE).then(function (cache) {
+        return Promise.all(LEGERS.map(function (u) {
+          return fetch(new Request(u, { cache: 'reload' })).then(function (r) { return r.ok ? cache.put(u, r) : null; });
         }));
       }),
       caches.open(AUDIO).then(function (cache) {
@@ -139,7 +175,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -187,6 +223,28 @@ self.addEventListener('fetch', function (event) {
         });
       })
     );
+    return;
+  }
+  // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
+  // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
+  if (url.origin === self.location.origin && TROISD_RE.test(url.pathname)) {
+    if (event.request.headers.get('x-gg-charge')) return;
+    event.respondWith(caches.open(TROISD).then(function (cache) {
+      var table = /\/monde\.json$/.test(url.pathname);
+      return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
+        if (hit && !table) return hit;
+        return fetch(event.request).then(function (resp) {
+          // seules les adresses qui portent une version se gardent
+          if (resp.ok && resp.status === 200 && url.searchParams.has('v')) cache.put(event.request, resp.clone());
+          return resp;
+        }, function (e) {
+          return hit || cache.match(event.request, { ignoreSearch: true }).then(function (vieux) {
+            if (vieux) return vieux;
+            throw e;
+          });
+        });
+      });
+    }));
     return;
   }
   // la page : réseau d'abord (délai court), cache sinon

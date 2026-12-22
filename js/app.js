@@ -127,6 +127,8 @@
     'overlay-chat', 'overlay-switch', 'overlay-menu'];
   function onRetour() {
     garde = false;
+    // l'écran 3D (pause) et les sous-écrans de son menu répondent d'abord
+    if (window.GG.sim && window.GG.sim.retour && window.GG.sim.retour()) { poseGarde(); return; }
     if ($('screen-home').classList.contains('active')) return; // on laisse sortir
     for (var k = 0; k < FENETRES.length; k++) {
       if (!$(FENETRES[k]).classList.contains('hidden')) {
@@ -2469,7 +2471,8 @@
     { id: 'cartes', titre: 'Cartes et casino', ic: '🃏', jeux: ['poker', 'blackjack', 'huit', 'solitaire'] },
     { id: 'classiques', titre: 'Grands classiques', ic: '🎲', jeux: ['p4', 'morpion', 'bataille', 'yams', 'cochon', 'memory'] },
     { id: 'reflexion', titre: 'Réflexion', ic: '🧩', jeux: ['sudoku', 'bonbons'] },
-    { id: 'soiree', titre: 'Soirée entre amis', ic: '🎉', jeux: ['imposteur', 'manoir', 'quiz', 'proche', 'chat'] }
+    { id: 'soiree', titre: 'Soirée entre amis', ic: '🎉', jeux: ['imposteur', 'manoir', 'quiz', 'proche', 'chat'] },
+    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion'] }
   ];
   var FILTRES = [
     { id: 'tous', t: '✨ Tous' },
@@ -2479,7 +2482,8 @@
     { id: 'cartes', t: '🃏 Cartes' },
     { id: 'classiques', t: '🎲 Classiques' },
     { id: 'reflexion', t: '🧩 Réflexion' },
-    { id: 'soiree', t: '🎉 Soirée' }
+    { id: 'soiree', t: '🎉 Soirée' },
+    { id: 'simulation', t: '🏁 Simulation' }
   ];
   var filtreActif = 'tous';
 

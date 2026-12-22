@@ -26,6 +26,10 @@ jobs:
         run: node tests/test_newgames.js
       - name: Casino et cagnotte (Blackjack, Solitaire, jetons)
         run: node tests/test_casino.js
+      - name: Ciel d’Azur (modèle de vol)
+        run: node tests/test_avion_vol.js
+      - name: Ciel d’Azur (missions, progression, décor, chargeur)
+        run: node tests/test_avion.js
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

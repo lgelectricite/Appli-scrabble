@@ -32,6 +32,7 @@
  *   GG.sfx.etat()            'absent' | 'suspended' | 'running' | 'closed'
  *   GG.sfx.rendre(nom, opts) rendu hors ligne → Promise<AudioBuffer> (tests)
  *   GG.sfx.contexte(jeu)     le jeu en cours : ses gestes prennent de vrais sons
+ *   GG.sfx.partager(oui, actif)  prête le contexte audio à un jeu 3D (musique coupée pendant ce temps)
  *   GG.musique.ambiance(nom) musique d'ambiance ('accueil', 'casino'… ou un jeu)
  *   GG.musique.etat()        {ambiance, piste, lecture}
  *   Réglages : musique (oui/non), volumeMusique (0..1), volume (effets).
@@ -1134,7 +1135,8 @@
     soiree: ['hackbeat', 'cool-vibes'],
     discussion: ['cool-vibes'],
     imposteur: ['sneaky-snitch'],
-    manoir: ['investigations', 'covert-affair']
+    manoir: ['investigations', 'covert-affair'],
+    azur: ['airport-lounge', 'bossa-antigua']
   };
   var AMBIANCE_DU_JEU = {
     poker: 'casino', blackjack: 'casino', solitaire: 'casino',
@@ -1143,7 +1145,7 @@
     p4: 'plateau', morpion: 'plateau', yams: 'plateau', cochon: 'plateau',
     memory: 'plateau', huit: 'plateau', bataille: 'plateau',
     bonbons: 'bonbons', quiz: 'soiree', proche: 'soiree', bac: 'soiree',
-    chat: 'discussion', imposteur: 'imposteur', manoir: 'manoir'
+    chat: 'discussion', imposteur: 'imposteur', manoir: 'manoir', avion: 'azur'
   };
   // 0,1 s de silence : un lecteur <audio> ne joue plus tard sur iOS que s'il a
   // déjà joué pendant un geste de l'utilisateur
@@ -1151,7 +1153,7 @@
   var mus = { pret: false, lecteurs: [], actif: 0, maitre: null, ambiance: 'accueil', piste: '', demande: '',
     urls: {}, ordre: [], suivantes: {}, enPause: false };
 
-  function musiqueVoulue() { return !!reglages.get('son') && !!reglages.get('musique'); }
+  function musiqueVoulue() { return !partage && mus.ambiance !== 'silence' && !!reglages.get('son') && !!reglages.get('musique'); }
   function gainMusique() { var v = reglages.get('volumeMusique'); return 0.9 * v * v; }
   function lecteurActif() { return mus.lecteurs[mus.actif] || null; }
   function musiqueEnCours() {
@@ -1272,13 +1274,20 @@
     mus.piste = '';
   }
 
-  /* ambiance('casino'), ambiance('poker') ou ambiance('accueil') */
+  /* ambiance('casino'), ambiance('poker') ou ambiance('accueil') ; ambiance('silence')
+     arrête la musique (écran de jeu 3D) jusqu'à la prochaine ambiance */
   function ambiance(nom) {
     nom = String(nom || '');
+    if (nom === 'silence') {
+      if (mus.ambiance !== 'silence') { mus.ambiance = 'silence'; arreterMusique(0.8); }
+      return nom;
+    }
     var amb = aCle(PISTES, nom) ? nom : (AMBIANCE_DU_JEU[nom] || 'accueil');
     if (amb === mus.ambiance && (musiqueEnCours() || mus.demande)) return amb;
+    var muette = mus.ambiance === 'silence';
     mus.ambiance = amb;
-    if (mus.pret && musiqueVoulue() && !(navigateur() && document.hidden)) jouerPiste(prochainePiste(amb), 1.2);
+    if (muette) appliquerMusique(); // rend son niveau à la musique, et la relance
+    else if (mus.pret && musiqueVoulue() && !(navigateur() && document.hidden)) jouerPiste(prochainePiste(amb), 1.2);
     return amb;
   }
 
@@ -1377,12 +1386,30 @@
 
   function mettreEnVeille() {
     if (!AC || AC.state !== 'running') return;
-    if (voix.length || musiqueEnCours()) { armerVeille(); return; }
+    if (voix.length || musiqueEnCours() || (partageActif && reglages.get('son') && !document.hidden)) { armerVeille(); return; }
     veilleAuto = true;
     try {
       var p = AC.suspend();
       if (p && p.catch) p.catch(rien);
     } catch (e) {}
+  }
+
+  /* Partage du contexte audio avec les jeux 3D (js/sim/sons.js), qui y branchent
+     leur propre mélange. partager(true) → le contexte, ou null s'il n'a pas encore
+     le droit d'exister (son coupé, aucun geste) : la musique d'ambiance se tait et le
+     contexte ne s'endort plus par inactivité (sauf partager(true, false) : jeu en
+     pause). partager(false) rend la main et la musique revient. */
+  var partage = false, partageActif = false;
+  function partager(oui, actif) {
+    var avant = partage;
+    partage = !!oui;
+    partageActif = partage && actif !== false;
+    if (partage !== avant) appliquerMusique();
+    if (!partage) { armerVeille(); return null; }
+    if (!reglages.get('son') || !navigateur() || (!AC && !activation()) || !creer()) return null;
+    if (partageActif && AC.state !== 'running' && !document.hidden && activation()) reveiller();
+    armerVeille();
+    return AC;
   }
 
   function deconnecter(v) {
@@ -1611,6 +1638,7 @@
     voix: function () { return voix.length; },
     rendre: rendre,
     contexte: contexte,
+    partager: partager,
     // (tests) familles de vrais bruitages chargées, dernier son parti
     enregistres: function () { return Object.keys(banque); },
     dernier: function () { return dernierSon; }

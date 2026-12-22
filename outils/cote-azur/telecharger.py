@@ -2,7 +2,7 @@
 """
 GGgames - decor 3D « Côte d’Azur » : telechargement des donnees ouvertes.
 
-    python3 -I outils/cote-azur/telecharger.py <dossier_de_travail> [photos traces routes batiments lointain]
+    python3 -I outils/cote-azur/telecharger.py <dossier_de_travail> [photos traces routes batiments corniche lointain]
 
 Sources (toutes ouvertes, voir CREDITS.md dans data/cote-azur) :
   - IGN BD ORTHO, RGE ALTI, BD TOPO (Licence Ouverte / Etalab 2.0)
@@ -130,7 +130,7 @@ def lointain():
 
 if __name__ == '__main__':
     os.makedirs(DST, exist_ok=True)
-    lots = sys.argv[2:] or ['photos', 'traces', 'routes', 'batiments', 'lointain']
+    lots = sys.argv[2:] or ['photos', 'traces', 'routes', 'batiments', 'corniche', 'lointain']
     O, E = 'HR.ORTHOIMAGERY.ORTHOPHOTOS', 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES'
     if 'photos' in lots:
         carreaux('alti', E, X0, Y0, X1, Y1, 8192, 1024, 'image/x-bil;bits=32', 'bil', 'normal')
@@ -149,6 +149,11 @@ if __name__ == '__main__':
                 'position_par_rapport_au_sol', 'sens_de_circulation', 'urbain', 'fictif', 'nom_collaboratif_gauche'])
     if 'batiments' in lots:
         entites('batiments', 'batiment', ['nature', 'usage_1', 'hauteur', 'altitude_minimale_sol', 'construction_legere'])
+    if 'corniche' in lots:
+        # zone du jeu de voitures, de Nice a Monaco : photo a 1 m, relief a 2 m (6 x 5 carres de 2 048 m)
+        a = (X0 + 17 * 2048, Y1 - 10 * 2048, X0 + 23 * 2048, Y1 - 5 * 2048)
+        carreaux('ortho1', O, a[0], a[1], a[2], a[3], 2048, 2048, 'image/jpeg', 'jpg')
+        carreaux('alti2', E, a[0], a[1], a[2], a[3], 2048, 1024, 'image/x-bil;bits=32', 'bil', 'normal')
     if 'lointain' in lots:
         lointain()
     print('FINI', flush=True)

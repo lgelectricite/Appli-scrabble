@@ -157,6 +157,7 @@
 [data-jeu="manoir"]    { --jeu-a: #9b6cff; --jeu-b: #3d1670; }
 [data-jeu="imposteur"] { --jeu-a: #b14dff; --jeu-b: #5a1fd6; }
 [data-jeu="chat"]      { --jeu-a: #6be38a; --jeu-b: #1fa37a; }
+[data-jeu="avion"]     { --jeu-a: #4cc3ff; --jeu-b: #1657c9; }
 /* le dégradé se recalcule là où les couleurs changent (sinon il hérite de :root) */
 [data-jeu] { --jeu-grad: linear-gradient(135deg, var(--jeu-a), var(--jeu-b)); }
 

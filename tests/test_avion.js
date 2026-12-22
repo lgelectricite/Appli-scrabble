@@ -1,0 +1,227 @@
+/*
+ * Ciel d’Azur, hors du simulateur lui-même (qui a tests/test_avion_vol.js) :
+ * module du registre, progression, table des missions confrontée au vrai
+ * relief, lecture des paquets du décor, chargeur, écran, commandes et règles
+ * du service worker.
+ */
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const DECOR = path.join(ROOT, 'data', 'cote-azur');
+
+let failures = 0;
+function check(nom, ok, extra) {
+  if (ok) console.log('  OK  ' + nom);
+  else { failures++; console.log('  FAIL ' + nom + (extra !== undefined ? ' -> ' + JSON.stringify(extra).slice(0, 600) : '')); }
+}
+
+const boite = {};
+global.localStorage = {
+  getItem: k => (k in boite ? boite[k] : null),
+  setItem: (k, v) => { boite[k] = String(v); },
+  removeItem: k => { delete boite[k]; }
+};
+require(path.join(ROOT, 'js/games/registry.js'));
+const GG = global.GG || globalThis.GG;
+const outils = require(path.join(ROOT, 'js/sim/outils.js'));
+const charge = require(path.join(ROOT, 'js/sim/charge.js'));
+const ecran = require(path.join(ROOT, 'js/sim/ecran.js'));
+const commandes = require(path.join(ROOT, 'js/sim/commandes.js'));
+const mod = require(path.join(ROOT, 'js/games/avion.js'));
+
+/* ============ module du registre ============ */
+console.log('--- Module du registre ---');
+check('inscrit au registre', GG.byId.avion === mod && mod.id === 'avion' && mod.nom === 'Ciel d’Azur' && mod.max === 1);
+let st = mod.create(['Camille']);
+check('une partie neuve : ni finie, ni à reprendre, ni bilan', !mod.over(st) && !mod.aReprendre(st) && mod.bilan(st) === null && mod.scoreOf(st, 0) === 0);
+check('action inconnue refusée', !mod.apply(st, 0, { type: 'tricher' }).ok && !mod.apply(st, 0, null).ok);
+check('résultat absurde refusé', !mod.apply(st, 0, { type: 'fin', issue: 'champion', mission: 'envol' }).ok &&
+  !mod.apply(st, 0, { type: 'fin', issue: 'gagne', mission: 'lune' }).ok);
+check('vol gagné accepté', mod.apply(st, 0, { type: 'fin', issue: 'gagne', mission: 'envol', etoiles: [true, false, true], score: 1234.6, temps: 201.27, realiste: false, details: [{ txt: '<b>', valeur: 12, ok: 1 }] }).ok);
+let d = st.dernier;
+check('résultat nettoyé', d.score === 1235 && d.temps === 201.3 && d.etoiles.join() === 'true,false,true' && d.details[0].valeur === '12' && d.gagnees === 2, d);
+check('bilan pour les statistiques', mod.bilan(st).issue === 'gagne' && /\S/.test(mod.bilan(st).id));
+const id1 = mod.bilan(st).id;
+mod.apply(st, 0, { type: 'fin', issue: 'gagne', mission: 'envol', etoiles: [true, true, false], score: 900, temps: 250, realiste: true });
+let p = JSON.parse(boite['gg-avion']);
+check('étoiles cumulées d’un essai à l’autre, meilleur score et meilleur temps gardés', p.m.envol.e.join() === '1,1,1' && p.m.envol.s === 1235 && p.m.envol.t === 201.3 && p.m.envol.r === 1 && p.m.envol.n === 2, p.m.envol);
+check('chaque vol a son propre bilan', mod.bilan(st).id !== id1);
+mod.apply(st, 0, { type: 'fin', issue: 'perdu', mission: 'colis', etoiles: [true, true, true], temps: 90 });
+p = JSON.parse(boite['gg-avion']);
+check('une mission perdue ne donne pas d’étoile', p.m.colis.e.join() === '0,0,0' && mod.bilan(st).issue === 'perdu');
+mod.apply(st, 0, { type: 'fin', issue: 'quitte', mission: 'colis' });
+check('un vol quitté ne compte pas dans les statistiques', mod.bilan(st) === null);
+check('vol libre accepté, sans étoile', mod.apply(st, 0, { type: 'fin', issue: 'quitte', libre: true, mission: null, temps: 60 }).ok && mod.scoreOf(st, 0) === 3);
+check('état copiable (JSON) et résumé lisible', JSON.stringify(mod.redact(st)).length < 4000 && /étoiles sur 45/.test(mod.summary(st)));
+const sale = mod._assainit({ m: { envol: { e: [5, null, 'x'], s: -4, t: 'zz', n: 1e99 }, lune: { e: [1, 1, 1] } }, reglages: { qualite: 'ultra', inverse: 'oui', sensibilite: 1.35 }, libre: { avion: 'fusee' } });
+check('progression abîmée remise d’aplomb', sale.m.envol.e.join() === '1,0,1' && sale.m.envol.s === 0 && sale.m.envol.t === 0 && !sale.m.lune && sale.reglages.qualite === 'auto' && sale.reglages.inverse === false && sale.reglages.sensibilite === 1.35 && sale.libre.avion === 'cigale', sale);
+
+/* ============ missions : la table ============ */
+console.log('--- Missions ---');
+const M = mod.MISSIONS;
+const ETAPES = ['decoller', 'altitude', 'vitesse', 'anneaux', 'pylones', 'cap', 'larguer', 'ecoper', 'feux', 'radeaux', 'figure', 'panne', 'atterrir', 'arreter'];
+const TESTS = ['fini', 'temps', 'touche', 'axe', 'zone', 'score', 'precision', 'sans-choc', 'anneaux', 'altmax', 'altmin', 'pylones', 'largages'];
+const FIGURES = ['boucle', 'tonneau', 'dos', 'vol-tranche', 'renversement'];
+check('quinze missions, numérotées, identifiants uniques', M.length === 15 && new Set(M.map(m => m.id)).size === 15 && M.every((m, i) => m.n === i + 1));
+const mal = [];
+M.forEach(m => {
+  const dit = (c, t) => { if (!c) mal.push(m.id + ' : ' + t); };
+  dit(mod.AVIONS[m.avion], 'avion');
+  dit(mod.CHAPITRES.some(c => c.id === m.chapitre), 'chapitre');
+  dit(m.heure >= 0 && m.heure < 24 && m.duree >= 2 && m.duree <= 8, 'heure ou durée');
+  const t = m.meteo;
+  dit(t && t.nuages >= 0 && t.nuages <= 1 && t.base > 0 && t.visibilite >= 500 && t.pluie >= 0 && t.pluie <= 1 && t.houle >= 0 && t.houle <= 1 && t.vent.de >= 0 && t.vent.de < 360 && t.vent.force >= 0 && t.vent.rafales >= 0, 'météo');
+  dit(m.brief.length > 80 && m.brief.length < 260, 'briefing ' + m.brief.length);
+  dit(m.etapes.length && m.etapes.every(e => ETAPES.indexOf(e.type) !== -1 && e.txt && e.txt.length <= 60), 'étapes');
+  m.etapes.forEach(e => { if (e.type === 'figure') dit(FIGURES.indexOf(e.nom) !== -1, 'figure ' + e.nom); });
+  dit(m.objectifs.length === 3 && m.objectifs[0].test.type === 'fini' && m.objectifs[0].txt === 'Mission accomplie', 'objectifs');
+  m.objectifs.forEach(o => dit(TESTS.indexOf(o.test.type) !== -1 && (o.test.type === 'fini' || o.test.type === 'sans-choc' || o.test.valeur > 0), 'objectif ' + o.txt));
+  const na = m.etapes.filter(e => e.type === 'anneaux').reduce((s, e) => s + e.liste.length, 0), oa = m.objectifs.find(o => o.test.type === 'anneaux');
+  if (oa) dit(oa.test.valeur === na && oa.txt.indexOf(String(na)) !== -1, 'nombre d’anneaux ' + na);
+  const np = m.etapes.filter(e => e.type === 'pylones').reduce((s, e) => s + e.liste.length, 0), op = m.objectifs.find(o => o.test.type === 'pylones');
+  if (op) dit(op.test.valeur === np, 'nombre de pylônes ' + np);
+  if (m.objectifs.some(o => ['touche', 'axe', 'zone'].indexOf(o.test.type) !== -1)) dit(m.etapes.some(e => e.type === 'atterrir'), 'objectif d’atterrissage sans atterrissage');
+});
+check('table complète et cohérente', !mal.length, mal);
+const textes = [];
+(function ramasse(o) { if (typeof o === 'string') textes.push(o); else if (o && typeof o === 'object') Object.keys(o).forEach(k => ramasse(o[k])); })([M, mod.CHAPITRES, mod.AVIONS, mod.DEPARTS, mod.regles, mod.desc]);
+const moches = textes.filter(t => /'/.test(t) || /[^\u00a0\u202f\s\d]? [;:!?»]/.test(t.replace(/<[^>]*>/g, '')) || /« /.test(t));
+check('textes : apostrophes typographiques, espaces insécables', !moches.length, moches.slice(0, 5));
+
+/* ============ chapitres ============ */
+console.log('--- Chapitres et étoiles ---');
+const ouvertes = q => { const o = mod._chapitresOuverts(q); return M.filter(m => o[m.chapitre]); };
+let vide = mod._vide();
+check('au départ : le premier chapitre, trois missions', ouvertes(vide).length === 3 && mod._suggestion(vide).id === 'envol');
+let coince = 0, hasard = outils.hasard ? outils.hasard(7) : Math.random, parties = 0;
+for (let k = 0; k < 400; k++) { // des pilotes au hasard : une étoile ou plus, dans le désordre
+  const q = mod._vide();
+  for (let n = 0; n < 15; n++) {
+    const reste = ouvertes(q).filter(m => !(q.m[m.id] && q.m[m.id].e[0])), total = 15 - n;
+    if (reste.length < Math.min(2, total)) coince++;
+    const m = reste[Math.floor(hasard() * reste.length)];
+    if (!m) break;
+    q.m[m.id] = { e: [1, hasard() < 0.3 ? 1 : 0, hasard() < 0.2 ? 1 : 0], s: 0, t: 0, r: 0, n: 1 };
+    parties++;
+  }
+}
+check('jamais coincé : toujours deux missions ouvertes à réussir (' + parties + ' missions simulées)', coince === 0, coince);
+const parfait = mod._vide(); M.forEach(m => { parfait.m[m.id] = { e: [1, 1, 1], s: 0, t: 0, r: 0, n: 1 }; });
+check('quarante-cinq étoiles, tout est ouvert', ouvertes(parfait).length === 15 && !!mod._suggestion(parfait));
+
+/* ============ décor ============ */
+console.log('--- Décor : paquets et table des matières ---');
+const monde = JSON.parse(fs.readFileSync(path.join(DECOR, 'monde.json'), 'utf8'));
+const tailles = Object.keys(monde.fichiers).filter(f => { try { return fs.statSync(path.join(DECOR, f)).size !== monde.fichiers[f]; } catch (e) { return true; } });
+check('monde.json annonce les vraies tailles (' + Object.keys(monde.fichiers).length + ' fichiers)', !tailles.length, tailles);
+const lis = n => { const b = fs.readFileSync(path.join(DECOR, n + '.bin')); return outils.lirePaquet(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+const relief = lis('relief'), rivage = lis('rivage'), vege = lis('vegetation'), loin = lis('loin'), bat = lis('batiments'), routes = lis('routes');
+check('relief, rivage, végétation, horizon : bonnes dimensions', relief.y.length === 1793 * 1281 && rivage.d.length === 3584 * 2560 && vege.v.length === 1792 * 1280 && loin.y.length === 513 * 513);
+check('bâtiments et routes lisibles', !!bat && !!routes && Object.keys(bat).length > 1 && Object.keys(routes).length > 1);
+function sol(x, z) {
+  if (Math.abs(x) > 28672 || Math.abs(z) > 20480) { // hors de la zone détaillée : le relief lointain, au pas de 400 m
+    const u = (x + 102400) / 400, v = (z + 102400) / 400, i = u | 0, j = v | 0, a = u - i, b = v - j, y = loin.y, k = j * 513 + i;
+    return (y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + 513] * (1 - a) + y[k + 514] * a) * b;
+  }
+  const u = Math.max(0, Math.min(1791.999, (x + 28672) / 32)), v = Math.max(0, Math.min(1279.999, (z + 20480) / 32)), i = u | 0, j = v | 0, a = u - i, b = v - j, y = relief.y, k = j * 1793 + i;
+  return ((y[k] * (1 - a) + y[k + 1] * a) * (1 - b) + (y[k + 1793] * (1 - a) + y[k + 1794] * a) * b) * 0.25;
+}
+const cote = (x, z) => (rivage.d[Math.max(0, Math.min(2559, Math.floor((z + 20480) / 16))) * 3584 + Math.max(0, Math.min(3583, Math.floor((x + 28672) / 16)))] - 128) * 2;
+const arbres = (x, z) => vege.v[Math.floor((z + 20480) / 32) * 1792 + Math.floor((x + 28672) / 32)] & 63;
+
+/* ============ missions : le terrain ============ */
+console.log('--- Missions sur le vrai terrain ---');
+const V = { cigale: [50, 45], mistral: [80, 65], pelican: [65, 45], comete: [90, 31] }; // vitesse (m/s) et inclinaison tenables
+const piste = id => monde.pistes.find(q => q.id === id);
+const soucis = []; let garde = 1e9, nAnneaux = 0;
+M.concat(mod.DEPARTS.map(q => ({ id: 'libre-' + q.id, avion: 'comete', depart: q.depart, etapes: [], libre: true }))).forEach(m => {
+  const dit = (c, t) => { if (!c) soucis.push(m.id + ' : ' + t); };
+  const dep = m.depart; let pos;
+  if (dep.piste) {
+    const q = piste(dep.piste);
+    dit(q && q.noms.indexOf(dep.sens) !== -1, 'piste de départ ' + dep.piste + ' ' + dep.sens);
+    const fin = q.noms.indexOf(dep.sens) === 0 ? q.b : q.a;
+    pos = { x: fin.x, z: fin.z, cap: q.noms.indexOf(dep.sens) === 0 ? q.cap : (q.cap + 180) % 360 };
+  } else {
+    dit(dep.y - sol(dep.x, dep.z) > 60, 'départ trop bas');
+    dit(m.libre || dep.vitesse > 40, 'vitesse de départ');
+    pos = { x: dep.x, z: dep.z, cap: dep.cap };
+  }
+  m.etapes.forEach(e => {
+    if (e.type === 'anneaux') e.liste.forEach((a, i) => {
+      nAnneaux++;
+      let haut = 0;
+      for (let k = -4; k <= 4; k++) { const c = a.cap * Math.PI / 180; haut = Math.max(haut, sol(a.x + Math.cos(c) * a.r * k / 4, a.z + Math.sin(c) * a.r * k / 4)); }
+      const g = a.y - a.r - haut; garde = Math.min(garde, g);
+      dit(g > 5, 'anneau ' + (i + 1) + ' trop près du sol : ' + g.toFixed(0));
+      const dist = Math.hypot(a.x - pos.x, a.z - pos.z);
+      dit(dist > 500 && dist < 5200, 'anneau ' + (i + 1) + ' à ' + dist.toFixed(0) + ' m du précédent');
+      const da = Math.abs(((a.cap - pos.cap + 540) % 360) - 180), R = da < 4 ? 1e9 : dist / (2 * Math.sin(da * Math.PI / 360)), v = V[m.avion];
+      dit(R > v[0] * v[0] / 9.81 / Math.tan(v[1] * Math.PI / 180), 'anneau ' + (i + 1) + ' : virage trop serré, ' + R.toFixed(0) + ' m');
+      for (let k = 1; k < 12 && i; k++) { const w = e.liste[i - 1], t = k / 12; dit(w.y + (a.y - w.y) * t - sol(w.x + (a.x - w.x) * t, w.z + (a.z - w.z) * t) > 15, 'relief entre les anneaux ' + i + ' et ' + (i + 1)); }
+      pos = a;
+    });
+    if (e.type === 'pylones') e.liste.forEach((a, i) => { dit(cote(a.x, a.z) < -60, 'pylône ' + (i + 1) + ' trop près du rivage : ' + cote(a.x, a.z)); dit(['gauche', 'droite', 'porte'].indexOf(a.cote) !== -1 && a.cap >= 0, 'côté du pylône'); });
+    if (e.type === 'larguer') e.cibles.forEach(c => dit(cote(c.x, c.z) > 20 && c.r >= 30, 'cible à l’eau'));
+    if (e.type === 'feux') e.liste.forEach((c, i) => dit(arbres(c.x, c.z) >= 40 && cote(c.x, c.z) > 200, 'foyer ' + (i + 1) + ' hors de la forêt'));
+    if (e.type === 'radeaux') e.liste.forEach(c => dit(cote(c.x, c.z) < -200, 'radeau trop près du rivage'));
+    if (e.type === 'atterrir') e.pistes.forEach(q => dit(piste(q) && (!e.sens || piste(q).noms.indexOf(e.sens) !== -1), 'piste ' + q + ' ' + e.sens));
+  });
+});
+check('départs, anneaux, pylônes, cibles, foyers et pistes bien placés (' + nAnneaux + ' anneaux, garde mini ' + garde.toFixed(0) + ' m)', !soucis.length, soucis);
+
+/* ============ chargeur ============ */
+console.log('--- Chargeur et service worker ---');
+charge.base = 'http://x/';
+const oblig = charge._liste(monde, false), hd = charge._liste(monde, true);
+check('chaque fichier du décor est soit obligatoire, soit haute définition', oblig.length + hd.length === Object.keys(monde.fichiers).length + 1);
+check('premier téléchargement raisonnable (' + (charge._total(oblig) / 1048576).toFixed(1) + ' Mo, puis ' + (charge._total(hd) / 1048576).toFixed(1) + ' Mo en fond)', charge._total(oblig) < 14 * 1048576 && charge._total(hd) < 24 * 1048576);
+check('taille annoncée de Three.js exacte', fs.statSync(path.join(ROOT, charge.TROIS.url)).size === charge.TROIS.octets);
+check('adresses versionnées', oblig.every(f => /\?v=(r\d+|\d+-\d+)$/.test(f.url)));
+const neuf = JSON.parse(JSON.stringify(monde)); neuf.fichiers['routes.bin']++;
+const deja = {}; oblig.forEach(f => { deja[f.url] = true; });
+check('une mise à jour ne reprend que ce qui change', charge._manque(charge._liste(neuf, false), deja).map(f => f.chemin).join() === 'routes.bin');
+check('tailles en français', charge.mo(10530922) === '10\u00a0Mo' && charge.mo(1572864) === '1,5\u00a0Mo');
+const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const assets = sw.slice(sw.indexOf('var ASSETS'), sw.indexOf('];', sw.indexOf('var ASSETS')));
+check('le décor et Three.js ne sont pas installés d’office', !/cote-azur|three\.min/.test(assets) && /js\/sim\/charge\.js/.test(assets) && /js\/games\/avion\.js/.test(assets) && /css\/games\/avion\.css/.test(assets));
+check('leur cache est le même des deux côtés, et conservé', sw.indexOf("var TROISD = '" + charge.CACHE + "'") !== -1 && /key !== TROISD/.test(sw));
+const src = fs.readFileSync(path.join(ROOT, 'js/sim/charge.js'), 'utf8');
+const besoin = src.match(/avion: \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => 'js/sim/' + s.slice(1, -1) + '.js');
+check('tous les scripts du simulateur sont gardés avec l’appli', besoin.every(f => sw.indexOf("'" + f + "'") !== -1), besoin.filter(f => sw.indexOf("'" + f + "'") === -1));
+
+/* ============ écran ============ */
+console.log('--- Écran : qualité et résolution ---');
+const q = (gpu, mem, coeurs) => ecran.choisirQualite(gpu, { deviceMemory: mem, hardwareConcurrency: coeurs });
+check('choix initial de la qualité', q('Adreno (TM) 740', 8, 8) === 'haute' && q('Adreno (TM) 619', 6, 8) === 'normale' && q('Adreno (TM) 610', 4, 8) === 'eco' && q('Mali-G57 MC2', 4, 8) === 'normale' && q('Mali-G52', 4, 8) === 'eco' &&
+  q('Mali-G715', 8, 8) === 'haute' && q('Apple GPU', undefined, 6) === 'haute' && q('Adreno (TM) 740', 2, 8) === 'eco' && q('ANGLE (Google, SwiftShader)', 8, 8) === 'eco');
+function simule(cout, plancher, secondes) { // cout : ms par image à l'échelle 1 (∝ surface) ; plancher : processeur
+  const r = new ecran._Regulateur(0.75, 1.6); let t = 0, changes = 0, tard = 0;
+  while (t < secondes * 1000) { const ms = Math.max(16.7, plancher, cout * r.v * r.v); if (r.image(ms)) { changes++; if (t > secondes * 500) tard++; } t += ms; }
+  return { v: r.v, changes, tard };
+}
+const vite = simule(4, 0, 60), moyen = simule(14, 0, 120), lent = simule(60, 0, 60), bride = simule(4, 33.3, 60);
+check('carte rapide : pleine finesse', vite.v > 1.55, vite);
+check('carte moyenne : se stabilise près de 60 images par seconde, sans yoyo', 14 * moyen.v * moyen.v < 21 && moyen.v > 0.9 && moyen.tard <= 6, moyen);
+check('carte lente : descend au plancher lisible', Math.abs(lent.v - 0.75) < 1e-6, lent);
+check('téléphone bridé à 30 images par seconde : garde sa finesse', bride.v > 1.3, bride);
+
+/* ============ commandes ============ */
+console.log('--- Commandes ---');
+const c = commandes._courbe;
+check('manche : mort au centre, doux puis franc, symétrique', c(0.05, 0.07) === 0 && c(0.3, 0.07) < 0.2 && Math.abs(c(1, 0.07) - 1) < 1e-9 && Math.abs(c(-0.5, 0.07) + c(0.5, 0.07)) < 1e-12);
+const s = {}, inc = (b, g, a) => { const r = commandes._inclinaison(b, g, a, s); return [Math.round(r.roulis), Math.round(r.assiette)]; };
+// téléphone tenu en paysage, haut de l'image à droite du téléphone (angle 90), penché de 40° vers l'arrière
+check('inclinaison en paysage : neutre, puis volant à droite et à gauche', JSON.stringify([inc(0, -50, 90), inc(20, -50, 90)[0] > 5, inc(-20, -50, 90)[0] < -5]) === JSON.stringify([[0, 40], true, true]), [inc(0, -50, 90), inc(20, -50, 90), inc(-20, -50, 90)]);
+check('inclinaison : l’autre paysage est symétrique', inc(0, 50, 270)[0] === 0 && inc(0, 50, 270)[1] === 40 && inc(-20, 50, 270)[0] > 5, inc(-20, 50, 270));
+const ids = commandes.BOUTONS_AVION.map(b => b.id);
+check('boutons de l’avion', ['train', 'volets+', 'volets-', 'freins', 'camera', 'pause'].every(i => ids.indexOf(i) !== -1) && commandes.BOUTONS_AVION.every(b => commandes.ICONES[b.icone]));
+
+/* ============ bouton retour ============ */
+let suite = '';
+const a = GG.sim.surRetour(() => { suite += 'a'; return true; }), b = GG.sim.surRetour(() => { suite += 'b'; return suite.length > 1; });
+GG.sim.retour(); b(); GG.sim.retour(); a();
+check('bouton retour : le dernier écran ouvert répond d’abord', suite === 'baa' && GG.sim.retour() === false, suite);
+
+console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nCiel d’Azur : tout est bon.');
+process.exit(failures ? 1 : 0);
