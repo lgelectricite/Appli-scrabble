@@ -780,6 +780,39 @@ check('échange non voisin refusé', bonbons.apply(bg, 0, { t: 'swap', a: 0, b: 
   check('deux spéciaux voisins : un coup existe', bonbons._hasMove(dead) === true);
 }
 
+/* ===== les jokers de l'aventure, la tirelire et la Confiserie (docs/consigne-jokers-bonbons.md) =====
+ * Joueur simulé et graines fixes : les mesures sont les mêmes partout. */
+// un niveau de l'aventure lancé (fenêtre de début fermée), hasard à graine fixe
+function jkNiveau(lvl, graine) {
+  const st = bonbons.create(['Solo']);
+  bonbons._setRandom(bonbons._mulberry(graine));
+  bonbons.apply(st, 0, { t: 'start', lvl });
+  bonbons.apply(st, 0, { t: 'go' });
+  return st;
+}
+// le joueur simulé joue jusqu'au résultat (sans film : c'est bien plus rapide)
+function jkFinit(st) {
+  for (let n = 0; n < 400 && st.phase === 'play'; n++) {
+    const m = bonbons._meilleurCoup(st, st.players[0]);
+    if (!m || !bonbons.apply(st, 0, { t: 'swap', a: m[0], b: m[1], anim: false }).ok) break;
+  }
+  return st.res;
+}
+
+// T15 : la garde du hasard. Sans joker, une partie à graine fixe donne exactement le score relevé
+// AVANT le chantier (v57) : aucun tirage de hasard en plus, aucun changement de barème.
+{
+  const T15_V57 = ['1:28360G', '8:29700G', '15:25120G', '22:39260G', '29:14060G', '36:14580G', '43:21680G', '50:25080P', '57:23420G', '4:46720G', '11:30920G', '18:11160G', '25:5420P', '32:12040G', '39:9020P', '46:15780G', '53:6900P', '60:9280P', '7:23880G', '14:25740G'];
+  const vus = T15_V57.map((_, k) => {
+    const L = 1 + (7 * k) % 60, r = jkFinit(jkNiveau(L, 910000 + k));
+    return L + ':' + r.score + (r.won ? 'G' : 'P');
+  });
+  check('T15 garde du hasard : vingt parties sans joker donnent les scores de la v57',
+    JSON.stringify(vus) === JSON.stringify(T15_V57), vus);
+}
+bonbons._setRandom(null);
+// (fin des jokers)
+
 /* ================= DISCUSSION ================= */
 console.log('--- Discussion ---');
 {
