@@ -1871,6 +1871,49 @@
       (rose ? '<path d="M44 26 C48 20 56 22 56 28" stroke="#ff5fa2" stroke-width="3" fill="none" stroke-linecap="round"/>' : '') +
       '</svg>';
   }
+  /* les jokers : la petite cuillère (cuilleron au point CUIL_X, CUIL_Y du dessin), l'éclair, et la
+     pépite de la tirelire */
+  var CUIL_X = 0.36, CUIL_Y = 0.67;
+  function svgCuillere() {
+    return svgOuvre() + '<defs>' +
+      '<linearGradient id="m" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#e3e9ff"/>' +
+      '<stop offset=".74" stop-color="#98a5dd"/><stop offset="1" stop-color="#6673b6"/></linearGradient>' +
+      '<radialGradient id="c" cx="60%" cy="78%" r="82%"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#d3dbfc"/>' +
+      '<stop offset="1" stop-color="#6f7cc4"/></radialGradient>' +
+      '<radialGradient id="o" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffc93a"/>' +
+      '<stop offset="1" stop-color="#b56a00"/></radialGradient></defs><g transform="rotate(40 50 50)">' +
+      // le manche : fin au col, évasé en spatule, un cœur doré gravé au bout
+      '<path d="M47.6 46 C47.4 34 45.6 24 42.4 12 C39.4 -1 43 -9 50 -9 C57 -9 60.6 -1 57.6 12 C54.4 24 52.6 34 52.4 46 Z" fill="url(#m)" stroke="#333c78" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M45.4 6 C44.2 0 46 -4.6 49.4 -5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+      '<path d="M50 11.5 C44.4 7.2 43.6 1.2 47.2 .6 C48.8 .4 49.7 1.4 50 2.4 C50.3 1.4 51.2 .4 52.8 .6 C56.4 1.2 55.6 7.2 50 11.5 Z" fill="url(#o)" stroke="#9a5600" stroke-width="1.3" stroke-linejoin="round"/>' +
+      // le cuilleron creux, en amande
+      '<path d="M50 41 C60 41 71.5 53 71.5 70 C71.5 89 62 102 50 102 C38 102 28.5 89 28.5 70 C28.5 53 40 41 50 41 Z" fill="url(#m)" stroke="#333c78" stroke-width="3"/>' +
+      '<path d="M50 48 C57.6 48 65.6 58 65.6 71 C65.6 85.6 58.8 95.6 50 95.6 C41.2 95.6 34.4 85.6 34.4 71 C34.4 58 42.4 48 50 48 Z" fill="url(#c)" stroke="#515da3" stroke-width="1.5"/>' +
+      '<path d="M39.4 76 C38.6 64 43 56.4 48.4 53.6" stroke="#fff" stroke-width="4.4" fill="none" stroke-linecap="round" opacity=".96"/>' +
+      '<path d="M60.6 80 C59.4 85.6 56.6 89.6 53 91" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/></g></svg>';
+  }
+  function svgEclair() {
+    var z = 'M57 5 L20 55 L44 55 L33 95 L82 38 L55 38 L72 5 Z';
+    return svgOuvre() + '<defs><linearGradient id="e" x1=".2" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fffbd0"/>' +
+      '<stop offset=".42" stop-color="#ffd42e"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs>' +
+      '<path d="' + z + '" fill="url(#e)" stroke="#7a3200" stroke-width="5" stroke-linejoin="round"/>' +
+      '<path d="' + z + '" fill="none" stroke="#ffb300" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M58.5 11 L28.5 50.5" stroke="#fff" stroke-width="4.6" stroke-linecap="round" opacity=".95"/>' +
+      '<path d="M52.5 52 L44 79" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' +
+      '<path d="M86 60 l2.6 -7 l2.6 7 l7 2.6 l-7 2.6 l-2.6 7 l-2.6 -7 l-7 -2.6 z M13 22 l2 -5.4 l2 5.4 l5.4 2 l-5.4 2 l-2 5.4 l-2 -5.4 l-5.4 -2 z" fill="#fff"/></svg>';
+  }
+  function svgPepite() {
+    var bord = 'M27 17 C35 6 51 12 59 9 C71 5 83 13 86 25 C89 36 97 44 93 57 C90 67 92 78 81 85 C71 92 62 86 51 91 C39 96 25 95 18 85 C12 76 14 68 9 59 C3 47 9 38 15 32 C20 27 22 23 27 17 Z';
+    return svgOuvre() + '<defs><linearGradient id="p" x1=".15" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff3a0"/>' +
+      '<stop offset=".45" stop-color="#ffc926"/><stop offset="1" stop-color="#e88a00"/></linearGradient><clipPath id="k"><path d="' + bord + '"/></clipPath></defs>' +
+      '<path d="' + bord + '" fill="url(#p)"/><g clip-path="url(#k)">' +
+      // les facettes : deux claires, deux dans l'ombre
+      '<path d="M0 0 L62 0 L48 30 L24 48 L0 52 Z" fill="#fff" opacity=".42"/><path d="M48 30 L78 34 L70 62 L38 66 L24 48 Z" fill="#fff" opacity=".2"/>' +
+      '<path d="M78 34 L100 26 L100 100 L62 100 L70 62 Z" fill="#a34d00" opacity=".34"/><path d="M24 48 L38 66 L34 100 L0 100 L0 52 Z" fill="#c86c00" opacity=".3"/>' +
+      '</g><path d="' + bord + '" fill="none" stroke="#7d3f00" stroke-width="7" stroke-linejoin="round"/>' +
+      '<path d="M25 38 C28 28 35 23 45 22" stroke="#fff" stroke-width="7.5" stroke-linecap="round" fill="none"/>' +
+      '<circle cx="66" cy="48" r="4.4" fill="#fff" opacity=".9"/></svg>';
+  }
   function url(svg) { return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'; }
   var spritesPrets = false;
   function sprites() {
@@ -1886,6 +1929,8 @@
     css += '.bbs-j1{background-image:' + j1 + '}.bbs-j2{background-image:' + j2 + '}';
     css += '.bbs-m1{background-image:' + m1 + '}.bbs-m2{background-image:' + m2 + '}';
     css += '.bb-tiles{--bb-j1:' + j1 + ';--bb-j2:' + j2 + ';--bb-m1:' + m1 + ';--bb-m2:' + m2 + '}';
+    css += '.bb-jk-i-cuillere{background-image:' + url(svgCuillere()) + '}.bb-jk-i-croix{background-image:' + url(svgEclair()) + '}';
+    css += '.bb-jk-pepite{background-image:' + url(svgPepite()) + '}';
     var st = document.createElement('style');
     st.id = 'gg-bonbons-sprites';
     st.textContent = css;
@@ -2230,7 +2275,9 @@
     var s = ctx.state, me = ctx.me, p = s.players[me];
     var solo = !!s.solo;
     var w = solo ? mondeDe(s.soloLvl) : 0, M = monde(w);
-    var html = '<div class="bb-jeu' + (solo ? '' : ' course') + '" style="--ma:' + M.a + ';--mb:' + M.b + '">';
+    // la rangée sous le plateau : la carte, puis les jokers une fois la Confiserie ouverte
+    var rangee = solo && JOKERS_ACTIFS, sac = rangee ? lisSac() : null;
+    var html = '<div class="bb-jeu' + (solo ? '' : ' course') + (rangee ? ' bb-jk-ecran' : '') + '" style="--ma:' + M.a + ';--mb:' + M.b + '">';
     // bandeau : coups, objectif, score et étoiles
     html += '<div class="bb-hud">' +
       '<div class="bb-hud-coups"><b id="bb-coups">' + (p.moves | 0) + '</b><small>coups</small></div>' +
@@ -2239,9 +2286,10 @@
       '<div class="bb-barre"><div class="bb-barre-fill" id="bb-barre"></div>' +
       '<i class="bb-bst" data-k="1">★</i><i class="bb-bst" data-k="2">★</i><i class="bb-bst" data-k="3">★</i></div></div>' +
       '</div>';
+    var repos = M.ic + ' Niveau ' + (s.soloLvl | 0) + ' · ' + M.nom;
     if (solo) {
-      html += '<div class="bb-lvl-tag"><span>' + M.ic + ' Niveau ' + (s.soloLvl | 0) + ' · ' + GG.esc(M.nom) + '</span>' +
-        '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte">🗺️ Carte</button></div>';
+      html += '<div class="bb-lvl-tag"><span' + (rangee ? ' aria-live="polite"' : '') + '>' + GG.esc(repos) + '</span>' +
+        (rangee ? '' : '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte">🗺️ Carte</button>') + '</div>';
     }
     // le plateau : les cases, les pièces, les effets
     html += '<div class="bb-stage"><div class="bb-board bb-grid">' +
@@ -2249,6 +2297,7 @@
       '<div class="bb-pieces" id="bb-pieces"></div>' +
       '<div class="bb-fxl" id="bb-fxl"></div>' +
       '</div></div>';
+    if (rangee) html += rangeeHtml(sac);
     if (!solo && s.players.length > 1) html += '<div class="mem-stats" id="bb-autres"></div>';
     html += '<div class="bb-modal-zone" id="bb-modal"></div></div>';
     el.innerHTML = html;
@@ -2260,11 +2309,16 @@
       pieces: el.querySelector('#bb-pieces'),
       fxl: el.querySelector('#bb-fxl'),
       modal: el.querySelector('#bb-modal'),
-      map: {}, pos: {}, busy: false, speed: 1, sel: -1, fxN: -1, hud: null, modalCle: ''
+      map: {}, pos: {}, busy: false, speed: 1, sel: -1, fxN: -1, hud: null, modalCle: '',
+      // les jokers : copie du sac pour l'affichage (relue à chaque écran et après chaque
+      // changeSac), joker armé, case de l'aperçu et heure de sa dernière apparition
+      sac: sac, tag: el.querySelector('.bb-lvl-tag span'), repos: repos, jk: null, vise: -1, viseT: 0,
+      msg: '', msgT: null, demo: null, nouveau: ''
     };
     el._bb = V;
     var bq = el.querySelector('[data-a="quitte"]');
     if (bq) bq.addEventListener('click', function () { confirmeCarte(V); });
+    brancheRangee(V);
     // les cases (trous, gelée, meringues)
     var th = '';
     for (var i = 0; i < NN; i++) th += '<div class="bb-tile" data-c="' + i + '"></div>';
@@ -2417,6 +2471,7 @@
       // une animation est en cours : elle se terminera sur l'état le plus récent
       return;
     }
+    if (s.phase !== 'play' || s.intro) desarme(V);
     if (frais && !neuf) {
       V.fxN = fx.n;
       V.vivant = fx.n; // ce coup a été vu en direct (sa fin de niveau sera fêtée)
@@ -2427,6 +2482,7 @@
     peintCases(V, s, p.jelly || ZEROS, p.block || ZEROS);
     placePieces(V, p.board);
     peintHud(V, s, p, null);
+    peintRangee(V);
     if (neuf && s.phase === 'play' && s.intro) entreePieces(V);
     modales(el, V, ctx);
     indiceDiffere(el, V);
@@ -2467,6 +2523,7 @@
     if (cle === V.modalCle) return;
     V.modalCle = cle;
     if (!cle) { V.modal.innerHTML = ''; return; }
+    desarme(V); // aucune fenêtre ne s'ouvre sur un joker armé
     if (cle.indexOf('intro') === 0) modaleIntro(el, V, ctx);
     else modaleResultat(el, V, ctx);
   }
@@ -2498,6 +2555,7 @@
       if (fait) return; fait = true;
       GG.sfx.play('pop');
       if (!ctx.act({ t: 'go' })) fait = false;
+      else lanceDemo(V); // le geste d'un joker tout neuf, montré une fois
     });
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () {
       if (fait) return; fait = true;
@@ -2601,6 +2659,8 @@
     var ctx = V.ctx, s = ctx.state;
     if (V.busy || s.phase !== 'play') return;
     if (s.intro) { ctx.act({ t: 'backmap' }); return; }
+    finDemo(V);
+    desarme(V);
     GG.sfx.play('open');
     V.modalCle = 'quitte';
     V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte" role="dialog" aria-label="Quitter le niveau">' +
@@ -2652,7 +2712,7 @@
       var i = caseDe(e);
       if (i < 0) return;
       finIndice(V);
-      touche = { i: i, x: e.clientX, y: e.clientY, id: e.pointerId, bouge: false };
+      touche = { i: i, x: e.clientX, y: e.clientY, id: e.pointerId, bouge: false, t: Date.now() };
       var pe = pieceEn(V, i);
       if (pe) pe.classList.add('presse');
       try { board.setPointerCapture(e.pointerId); } catch (err) {}
@@ -2668,6 +2728,7 @@
         return;
       }
       touche.bouge = true;
+      desarme(V); // glisser un bonbon, c'est jouer un coup : le joker armé se range
       if (pe) { pe.firstChild.style.translate = ''; pe.classList.remove('presse'); }
       var a = touche.i, c = COLC[a], cible;
       if (Math.abs(dx) > Math.abs(dy)) cible = dx > 0 ? (c < N - 1 ? a + 1 : -1) : (c > 0 ? a - 1 : -1);
@@ -2682,6 +2743,7 @@
       var pe = pieceEn(V, t0.i);
       if (pe) { pe.firstChild.style.translate = ''; pe.classList.remove('presse'); }
       if (t0.bouge || e.type === 'pointercancel') return;
+      if (V.jk) { viseCase(V, t0.i, t0.t); return; }
       var cur = V.sel;
       if (cur === -1 || cur === t0.i) {
         V.sel = cur === t0.i ? -1 : t0.i;
@@ -2733,7 +2795,452 @@
   }
 
   /* ================================================================
-   * RENDU — 7. le film d'un coup : échange, éclatements, chutes…
+   * RENDU — 7. les jokers en jeu : la rangée sous le plateau, la visée en deux temps,
+   * l'achat sur place, la démonstration du geste. Le joker armé vit dans la vue (V.jk,
+   * V.vise), jamais dans l'état. Prix, limites et stock se lisent dans JOKERS et le sac.
+   * (aucun rnd ni ri ici : le hasard du jeu n'est tiré que par un coup joué)
+   * ================================================================ */
+  var DELAI_TIR = 350; // ms entre l'apparition de l'aperçu et le toucher qui déclenche
+  var JK_ECRAN = {
+    cuillere: {
+      court: 'Cuillère', bit: 1, limite: 'plus de cuillère dans cette partie',
+      vise: 'Touchez la case à croquer', tire: 'Touchez-la encore pour croquer',
+      vide: 'Plus de cuillère en stock.', achat: 'En acheter une pour ',
+      neuf: 'Nouveau : touchez Cuillère, puis deux fois une case'
+    },
+    croix: {
+      court: 'Éclair', bit: 2, limite: 'plus d’Éclair dans cette partie',
+      vise: 'Visez une case : ligne et colonne', tire: 'Touchez-la encore pour lancer l’Éclair',
+      vide: 'Plus d’Éclair en stock.', achat: 'En acheter un pour ',
+      neuf: 'Nouveau : touchez Éclair, puis deux fois une case'
+    }
+  };
+  /* la pépite dessinée (toujours muette : le nom accessible du bouton dit l'unité) */
+  var PEPITE = '<i class="bb-jk-pepite" aria-hidden="true"></i>';
+  function pepites(n) { return nf(n) + ' pépite' + (n > 1 ? 's' : ''); }
+  function dessinJoker(k, cls) { return '<i class="bb-jk-ic bb-jk-i-' + k + (cls ? ' ' + cls : '') + '" aria-hidden="true"></i>'; }
+
+  /* ---------- la rangée ---------- */
+  function rangeeHtml(sac) {
+    var ouverte = sac.kit >= 1, h = '<div class="bb-jk-rangee' + (ouverte ? '' : ' bb-jk-seule') + '">' +
+      '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte"><span aria-hidden="true">🗺️</span> Carte</button>';
+    if (ouverte) {
+      ['cuillere', 'croix'].forEach(function (k) {
+        h += '<button class="bb-jk-btn bb-jk-b-' + k + '" data-jk="' + k + '" aria-pressed="false">' + dessinJoker(k) +
+          '<span class="bb-jk-tx"><b>' + JK_ECRAN[k].court + '</b><span class="bb-jk-pastille"></span></span></button>';
+      });
+    }
+    return h + '</div>';
+  }
+  function brancheRangee(V) {
+    Array.prototype.forEach.call(V.root.querySelectorAll('.bb-jk-btn'), function (b) {
+      b.addEventListener('click', function () { appuieJoker(V, b.getAttribute('data-jk')); });
+    });
+  }
+  /* stock, prix, limite, joker armé : les boutons collent à la vue (jamais de lecture du
+     stockage ici : V.sac est relu à chaque écran et après chaque changement) */
+  function peintRangee(V) {
+    if (!V.sac || !V.ctx) return;
+    var s = V.ctx.state;
+    Array.prototype.forEach.call(V.root.querySelectorAll('.bb-jk-btn'), function (b) {
+      var k = b.getAttribute('data-jk'), J = JOKERS[k], n = V.sac.stock[k] | 0, fini = nbJoue(s, k) >= J.parTentative;
+      var p = b.querySelector('.bb-jk-pastille');
+      var h = (fini ? 'max' : n > 0 ? '×' + n : PEPITE + nf(J.prix));
+      if (p.getAttribute('data-h') !== h) {
+        p.innerHTML = h;
+        p.setAttribute('data-h', h);
+        p.classList.toggle('bb-jk-prix-la', !fini && n <= 0);
+      }
+      b.setAttribute('aria-label', J.nom + ' : ' + (fini ? JK_ECRAN[k].limite : n > 0 ? n + ' en stock' : pepites(J.prix)));
+      b.setAttribute('aria-pressed', V.jk === k ? 'true' : 'false');
+      b.classList.toggle('max', fini);
+      b.classList.toggle('bb-jk-nouveau', V.nouveau === k);
+      // sans effet pendant un film, l'intro et hors du jeu, mais sans changer d'aspect (CSS)
+      b.disabled = fini || V.busy || s.phase !== 'play' || !!s.intro;
+    });
+  }
+  /* la ligne au-dessus du plateau : le niveau, ou la consigne du joker armé */
+  function peintTag(V) {
+    if (!V.tag) return;
+    var J = V.jk && JK_ECRAN[V.jk];
+    var tx = V.msg || (V.demo && V.demo.tx) || (J ? (V.vise >= 0 ? J.tire : J.vise) : '');
+    if (V.tag.textContent !== (tx || V.repos)) V.tag.textContent = tx || V.repos;
+    V.tag.parentNode.classList.toggle('bb-jk-consigne', !!tx);
+  }
+  function message(V, tx, ms) {
+    clearTimeout(V.msgT);
+    V.msg = tx || '';
+    if (tx) V.msgT = setTimeout(function () { V.msg = ''; peintTag(V); }, ms);
+    peintTag(V);
+  }
+
+  /* ---------- armer, viser, tirer ---------- */
+  var vueJk = null;       // la vue dont un joker est armé ou montré
+  var ecouteJk = false;
+  /* un seul écouteur pour tout le module : toucher hors du plateau range le joker armé,
+     et le premier toucher arrête la démonstration (il compte ensuite normalement) */
+  function surveille(V) {
+    vueJk = V;
+    if (ecouteJk) return;
+    ecouteJk = true;
+    document.addEventListener('pointerdown', function (e) {
+      var W = vueJk, c = e.target;
+      if (!W || !W.root.isConnected) return;
+      finDemo(W);
+      if (!W.jk || !c || !c.closest || c.closest('.bb-board') || c.closest('.bb-jk-btn')) return;
+      // (un autre bouton a déjà son propre son)
+      desarme(W, !c.closest('button'));
+    }, true);
+  }
+  function appuieJoker(V, k) {
+    var s = V.ctx.state;
+    if (V.busy || s.phase !== 'play' || s.intro || nbJoue(s, k) >= JOKERS[k].parTentative) return;
+    if (V.jk === k) { desarme(V, true); return; }
+    V.sac = lisSac(); // (l'autre onglet a pu jouer ou acheter)
+    if (V.sac.stock[k] <= 0) { feuilleAchat(V, k); return; }
+    arme(V, k);
+    GG.sfx.play('toggle');
+    GG.haptic('select');
+  }
+  function arme(V, k) {
+    finDemo(V);
+    effaceApercu(V);
+    V.jk = k;
+    V.sel = -1;
+    marqueSel(V);
+    finIndice(V);
+    V.board.classList.add('bb-jk-vise');
+    V.board.setAttribute('data-vise', k);
+    if (V.nouveau === k) V.nouveau = '';
+    if (GG.fx.reduced()) apprend(V, k);
+    surveille(V);
+    peintRangee(V);
+    message(V, '');
+  }
+  function desarme(V, son) {
+    if (!V.jk) return;
+    V.jk = null;
+    effaceApercu(V);
+    V.board.classList.remove('bb-jk-vise');
+    V.board.removeAttribute('data-vise');
+    peintRangee(V);
+    message(V, '');
+    if (son) GG.sfx.play('back');
+  }
+  function effaceApercu(V) {
+    V.vise = -1;
+    var a = V.fxl.querySelector('.bb-jk-apercu');
+    if (a) a.parentNode.removeChild(a);
+  }
+  /* un toucher du plateau, joker armé (t : l'heure où le doigt s'est posé) */
+  function viseCase(V, i, t) {
+    var s = V.ctx.state, p = s.players[V.me], k = V.jk;
+    if (V.busy || s.phase !== 'play' || s.intro) { desarme(V); return; }
+    var non = refusJoker(s, p, k, i);
+    if (non) {
+      effaceApercu(V);
+      GG.fx.shake(pieceEn(V, i) || V.tiles.children[i], 0.6);
+      GG.sfx.play('wrong');
+      GG.haptic('light');
+      message(V, non, 1500);
+      return;
+    }
+    if (i !== V.vise) {
+      effaceApercu(V);
+      V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-apercu" data-c="' + i + '">' + apercuHtml(V, k, i) + '</div>');
+      V.vise = i;
+      V.viseT = Date.now(); // (à chaque apparition, y compris déplacé : le délai repart de là)
+      message(V, '');
+      GG.sfx.play('tick');
+      return;
+    }
+    // le second toucher ne compte que bien séparé du premier : un double appui ne tire pas
+    var ecart = t - V.viseT;
+    if (ecart >= 0 && ecart < DELAI_TIR) { GG.sfx.play('tick'); return; }
+    tireJoker(V, k, i);
+  }
+  /* le débit d'abord (dans le stockage), l'action ensuite, remboursée si elle ne part pas */
+  function tireJoker(V, k, i) {
+    var ctx = V.ctx;
+    var sac = changeSac(function (x) {
+      if (!prendre(x, k)) return false;
+      x.demo |= JK_ECRAN[k].bit; // qui l'a joué n'a plus besoin de la démonstration
+    });
+    V.sac = sac || lisSac();
+    desarme(V);
+    if (!sac) { // stock vidé dans un autre onglet, ou mémoire du téléphone refusée : rien ne part
+      peintRangee(V);
+      GG.sfx.play('wrong');
+      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
+      return;
+    }
+    if (ctx.act({ t: 'joker', k: k, i: i }) === false) {
+      changeSac(function (x) { rendre(x, k); });
+      V.sac = lisSac();
+      peintRangee(V);
+    }
+  }
+
+  /* ---------- l'aperçu : la cuillère posée sur la case, ou la ligne et la colonne allumées ---------- */
+  function surCase(i) { return 'left:' + (COLC[i] * 12.5) + '%;top:' + (ROWC[i] * 12.5) + '%'; }
+  var CUIL_T = 2.2; // taille de la cuillère, en cases
+  function cuilHtml(i) {
+    // le cuilleron couvre la case ; le manche reste sur le plateau : vers la gauche près du bord
+    // droit, vers le bas sur la première ligne (il ne cache jamais la consigne)
+    var g = COLC[i] >= 6, b = ROWC[i] === 0;
+    return '<div class="bb-jk-cuil' + (g ? ' bb-jk-gauche' : '') + (b ? ' bb-jk-bas' : '') +
+      '" style="left:' + ((COLC[i] + 0.5 - (g ? 1 - CUIL_X : CUIL_X) * CUIL_T) * 12.5).toFixed(2) +
+      '%;top:' + ((ROWC[i] + 0.5 - (b ? 1 - CUIL_Y : CUIL_Y) * CUIL_T) * 12.5).toFixed(2) + '%">' + dessinJoker('cuillere') + '</div>';
+  }
+  function croixHtml(V, i) {
+    var holes = V.ctx.state.holes || ZEROS, h = '';
+    for (var j = 0; j < NN; j++) {
+      if (holes[j] || (ROWC[j] !== ROWC[i] && COLC[j] !== COLC[i])) continue;
+      h += '<b class="bb-jk-lueur' + (j === i ? ' bb-jk-coeur' : '') + '" style="' + surCase(j) + '"></b>';
+    }
+    return h;
+  }
+  function apercuHtml(V, k, i) {
+    if (k === 'cuillere') return '<b class="bb-jk-cible" style="' + surCase(i) + '"></b>' + cuilHtml(i);
+    return croixHtml(V, i) + '<span class="bb-jk-viseur" style="' + surCase(i) + '">' + dessinJoker('croix') + '</span>';
+  }
+
+  /* ---------- acheter sans quitter le niveau (stock vide) ---------- */
+  function feuilleAchat(V, k) {
+    desarme(V);
+    V.modalCle = 'achat';
+    GG.sfx.play('open');
+    dessineAchat(V, k);
+    GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
+  }
+  function dessineAchat(V, k) {
+    var J = JOKERS[k], T = JK_ECRAN[k], reste = V.sac.pts - J.prix;
+    V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte bb-jk-feuille" role="dialog" aria-label="' + GG.esc(J.nom) + '">' +
+      '<div class="bb-jk-vitrine bb-jk-v-' + k + '">' + dessinJoker(k) + '</div><div class="bb-carte-lvl">' + GG.esc(J.nom) + '</div>' +
+      (reste >= 0
+        ? '<p class="bb-carte-tx">' + T.vide + ' ' + T.achat + pepites(J.prix) + ' ?</p>' +
+          '<p class="bb-carte-tx">Il vous restera ' + pepites(reste) + '.</p>' +
+          '<button class="btn big jeu" data-a="achete" aria-label="Acheter pour ' + pepites(J.prix) + '">Acheter · ' + PEPITE + nf(J.prix) + '</button>' +
+          '<button class="btn" data-a="garde">Garder mes pépites</button>'
+        : '<p class="bb-carte-tx">Il vous manque ' + pepites(-reste) + '. Chaque record battu remplit la tirelire.</p>' +
+          '<button class="btn" data-a="garde">Fermer</button>') + '</div></div>';
+    var bs = V.modal.querySelectorAll('button'), fait = false;
+    // anti double-appui, comme la fenêtre de résultat
+    Array.prototype.forEach.call(bs, function (b) { b.disabled = true; });
+    setTimeout(function () { Array.prototype.forEach.call(bs, function (b) { b.disabled = false; }); }, 350);
+    function ferme() {
+      if (fait) return false;
+      fait = true;
+      V.modalCle = '';
+      V.modal.innerHTML = '';
+      return true;
+    }
+    V.modal.querySelector('[data-a="garde"]').addEventListener('click', function () {
+      if (ferme()) GG.sfx.play('close');
+    });
+    var ba = V.modal.querySelector('[data-a="achete"]');
+    if (ba) ba.addEventListener('click', function () {
+      if (fait) return;
+      var sac = changeSac(function (x) { return acheter(x, k); });
+      V.sac = sac || lisSac();
+      // (rien d'écrit et rien au stock : la feuille se redessine et redit ce qui manque)
+      if (!sac && V.sac.stock[k] <= 0) { GG.sfx.play('wrong'); dessineAchat(V, k); peintRangee(V); return; }
+      ferme();
+      arme(V, k);
+      GG.sfx.play('correct');
+      GG.haptic('success');
+    });
+  }
+
+  /* ---------- la découverte : le vrai geste, montré une fois par joker ---------- */
+  function apprend(V, k) {
+    var bit = JK_ECRAN[k].bit;
+    if (V.sac && (V.sac.demo & bit)) return;
+    var sac = changeSac(function (x) { x.demo |= bit; });
+    if (sac) V.sac = sac;
+  }
+  /* la case montrée : le bonbon ordinaire le plus proche du centre (toujours la même) */
+  function caseDemo(V) {
+    var p = V.ctx.state.players[V.me], best = -1, bd = 1e9;
+    [27, 28, 35, 36].concat(TOUTES).forEach(function (i) {
+      var pc = p.board[i], d = Math.abs(ROWC[i] - 3.5) + Math.abs(COLC[i] - 3.5);
+      if (pc && pc.t >= 0 && !pc.s && !(p.block && p.block[i]) && d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  var TOUTES = [];
+  for (var qd = 0; qd < NN; qd++) TOUTES.push(qd);
+  /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
+     suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
+  function lanceDemo(V) {
+    if (!V.sac || !JOKERS_ACTIFS || V.busy || !aLEcran(V) || V.ctx.state.phase !== 'play') return;
+    var sac = V.sac = lisSac(), k = '';
+    ['croix', 'cuillere'].forEach(function (j) { if (sac.stock[j] > 0 && !(sac.demo & JK_ECRAN[j].bit)) k = j; });
+    if (!k) return;
+    if (GG.fx.reduced()) { // sans animation : le bouton est cerclé d'or, une phrase dit le geste
+      V.nouveau = k;
+      peintRangee(V);
+      message(V, JK_ECRAN[k].neuf, 3000);
+      return;
+    }
+    var i = caseDemo(V), b = V.root.querySelector('.bb-jk-btn[data-jk="' + k + '"]');
+    if (i < 0 || !b) return;
+    var D = V.demo = { k: k, tx: '', vu: false, el: null, b: b, t: [] };
+    surveille(V);
+    function plusTard(ms, f) {
+      D.t.push(setTimeout(function () {
+        if (V.demo !== D) return;
+        if (!aLEcran(V)) { finDemo(V); return; }
+        f();
+      }, ms));
+    }
+    plusTard(250, function () { // 1. le bouton s'arme
+      b.classList.add('bb-jk-montre');
+      D.tx = JK_ECRAN[k].vise;
+      peintTag(V);
+    });
+    plusTard(800, function () { // 2. un premier toucher pose l'aperçu
+      V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-fantome">' + apercuHtml(V, k, i) +
+        '<b class="bb-jk-touche" style="' + surCase(i) + '"></b></div>');
+      D.el = V.fxl.lastChild;
+      D.vu = true;
+      D.tx = JK_ECRAN[k].tire;
+      peintTag(V);
+      GG.sfx.play('tick');
+    });
+    plusTard(1300, function () { // 3. … le second le déclenche : la case (ou la croix) brille
+      D.el.insertAdjacentHTML('beforeend', '<b class="bb-jk-touche" style="' + surCase(i) + '"></b>');
+      D.el.classList.add('bb-jk-brille');
+    });
+    plusTard(2450, function () { finDemo(V); });
+  }
+  function finDemo(V) {
+    var D = V.demo;
+    if (!D) return;
+    V.demo = null;
+    D.t.forEach(function (x) { clearTimeout(x); });
+    if (D.el && D.el.parentNode) D.el.parentNode.removeChild(D.el);
+    D.b.classList.remove('bb-jk-montre');
+    if (D.vu) apprend(V, D.k);
+    peintTag(V);
+  }
+
+  /* ---------- le film d'un joker : l'élan (avant la vague), puis l'impact (avec elle) ---------- */
+  function elanJoker(V, st) {
+    return st.joker === 'croix' ? elanEclair(V, st.at) : elanCuillere(V, st.at);
+  }
+  /* un mot qui jaillit sur le plateau (x, y en cases) */
+  function cri(V, texte, x, y, cls) {
+    var d = document.createElement('div');
+    d.className = 'bb-jk-cri ' + cls;
+    d.style.left = (x * 12.5) + '%';
+    d.style.top = (y * 12.5) + '%';
+    d.textContent = texte;
+    V.fxl.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1100);
+  }
+  /* l'impact pousse les bonbons d'à côté, qui reviennent : dir(ligne, colonne) → [dx, dy, délai] ou rien */
+  function souffle(V, force, dir) {
+    for (var id in V.pos) {
+      var i = V.pos[id], q = dir(ROWC[i], COLC[i]);
+      if (!q || !V.map[id]) continue;
+      anime(V.map[id].firstChild, [{ transform: 'translate(0,0) scale(1)' },
+        { transform: 'translate(' + (q[0] * force) + '%,' + (q[1] * force) + '%) scale(.92)', offset: 0.35 }, { transform: 'translate(0,0) scale(1)' }],
+      { duration: 340 / V.speed, delay: q[2] / V.speed, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+    }
+  }
+  /* la Petite Cuillère : elle s'élève, plonge, écrase le bonbon et repart avec sa bouchée */
+  function elanCuillere(V, i) {
+    var v = V.speed, r0 = ROWC[i], c0 = COLC[i], pc = pieceEn(V, i);
+    var bouchee = pc && !/ b[12]/.test(V.tiles.children[i].className) ? (/bbs-[\w-]+/.exec(pc.firstChild.className) || ['bbs-m1'])[0] : 'bbs-m1';
+    var teinte = pc && TINTS[+pc.getAttribute('data-t')] || '#fff3e0';
+    V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-film">' + cuilHtml(i) + '</div>');
+    var cuil = V.fxl.lastChild.querySelector('.bb-jk-ic');
+    GG.sfx.play('whoosh', { pitch: 1.5, volume: 0.45 });
+    anime(cuil, [{ transform: 'translate(3%,-5%) rotate(2deg) scale(1)', easing: 'ease-out' },
+      { transform: 'translate(12%,-34%) rotate(20deg) scale(1.18)', offset: 0.52, easing: 'cubic-bezier(.6,0,1,.6)' },
+      { transform: 'translate(0,0) rotate(-12deg) scale(.98)' }], { duration: 330 / v, fill: 'forwards' });
+    return {
+      pause: 330,
+      impact: function () {
+        cuil.innerHTML = '<span class="bb-jk-bouchee ' + bouchee + '"></span>';
+        anime(cuil, [{ transform: 'translate(0,0) rotate(-12deg) scale(.98)', opacity: 1 },
+          { transform: 'translate(-5%,5%) rotate(-30deg) scale(1.02)', opacity: 1, offset: 0.24, easing: 'cubic-bezier(.3,0,.3,1)' },
+          { transform: 'translate(8%,-42%) rotate(4deg) scale(1.22)', opacity: 1, offset: 0.7 },
+          { transform: 'translate(14%,-70%) rotate(10deg) scale(1.1)', opacity: 0 }], { duration: 640 / v, fill: 'forwards' });
+        GG.fx.burst(centreCase(V, i), { count: 18, colors: [teinte, '#ffffff', '#ffd9ec'], shape: 'circle', size: 0.75, spread: 1.1 });
+        GG.fx.burst(centreCase(V, i), { count: 6, colors: ['#fff3b0', '#ffffff'], shape: 'star', size: 0.8, spread: 0.7 });
+        GG.haptic('medium');
+        souffle(V, 9, function (r, c) {
+          var dr = r - r0, dc = c - c0;
+          return Math.abs(dr) <= 1 && Math.abs(dc) <= 1 ? [dc, dr, 0] : null;
+        });
+        // « Miam ! » là où le manche ne passe pas
+        var bord = c0 < 2 ? 1 : c0 > 5 ? -1 : 0;
+        cri(V, 'Miam !', bord ? c0 + 0.5 + 2.3 * bord : Math.max(1, c0 - 1.25), r0 + (bord && r0 ? 0.9 : 0.2), 'bb-jk-miam');
+      }
+    };
+  }
+  /* un trait de foudre en zigzag de (x0, y0) à (x1, y1), plateau de 800 × 800 */
+  function zigzag(x0, y0, x1, y1, amp) {
+    var dx = x1 - x0, dy = y1 - y0, L = Math.sqrt(dx * dx + dy * dy) || 1, n = Math.max(3, Math.round(L / 64));
+    var d = 'M' + x0.toFixed(0) + ' ' + y0.toFixed(0);
+    for (var k = 1; k < n; k++) {
+      var t = (k + (Math.random() - 0.5) * 0.5) / n, e = (k % 2 ? 1 : -1) * amp * (0.45 + Math.random() * 0.75);
+      d += ' L' + (x0 + dx * t - dy / L * e).toFixed(0) + ' ' + (y0 + dy * t + dx / L * e).toFixed(0);
+    }
+    return d + ' L' + x1.toFixed(0) + ' ' + y1.toFixed(0);
+  }
+  function trait(d) { return '<path class="bb-jk-halo" d="' + d + '"/><path class="bb-jk-arc" d="' + d + '"/><path class="bb-jk-ame" d="' + d + '"/>'; }
+  /* l'Éclair : le plateau s'assombrit, la foudre tombe sur la case, puis la ligne et la colonne
+     s'embrasent depuis elle. Tout est posé une fois et ne bouge que par transform et opacity ;
+     la foudre crépite en alternant deux dessins, sans rien recalculer. */
+  function elanEclair(V, i) {
+    var v = V.speed, r0 = ROWC[i], c0 = COLC[i], x = c0 * 100 + 50, y = r0 * 100 + 50;
+    var ciel = x < 400 ? x + 210 : x - 210;
+    function coup() {
+      // un tronc venu de plus haut que le plateau, et deux branches
+      var xm = ciel + (x - ciel) * 0.45, ym = -190 + (y + 190) * 0.45, s = x < 400 ? 1 : -1;
+      return zigzag(ciel, -190, x, y, 34) + ' ' + zigzag(xm, ym, xm + 150 * s, ym + 110, 20) + ' ' + zigzag(xm - 30 * s, ym + 40, xm - 170 * s, ym + 130, 18);
+    }
+    V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-film bb-jk-nuit"></div><div class="bb-jk-film bb-jk-charge">' + croixHtml(V, i) + '</div>' +
+      '<svg class="bb-jk-film bb-jk-foudre" viewBox="0 0 800 800" aria-hidden="true" style="animation-delay:' + Math.round(210 / v) + 'ms"><g>' +
+      trait(coup()) + '</g><g>' + trait(coup()) + '</g></svg>');
+    GG.sfx.play('whoosh', { pitch: 1.7, volume: 0.7 });
+    return {
+      pause: 340,
+      impact: function () {
+        var gx = (c0 + 0.5) * 12.5, gy = (r0 + 0.5) * 12.5, centre = 'left:' + gx + '%;top:' + gy + '%';
+        V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-flash fort bb-jk-eclat" style="--x:' + gx + '%;--y:' + gy + '%"></div>' +
+          '<svg class="bb-jk-film bb-jk-arcs" viewBox="0 0 800 800" aria-hidden="true"><g>' +
+          trait(zigzag(x, y, -20, y, 26) + ' ' + zigzag(x, y, 820, y, 26) + ' ' + zigzag(x, y, x, -20, 26) + ' ' + zigzag(x, y, x, 820, 26)) + '</g><g>' +
+          trait(zigzag(x, y, -20, y, 34) + ' ' + zigzag(x, y, 820, y, 34) + ' ' + zigzag(x, y, x, -20, 34) + ' ' + zigzag(x, y, x, 820, 34)) + '</g></svg>' +
+          '<div class="bb-onde bb-jk-onde" style="' + centre + '"></div><div class="bb-onde bb-jk-onde bb-jk-onde2" style="' + centre + '"></div>');
+        var ELEC = ['#ffffff', '#ffe066', '#8fe9ff', '#c9a2ff'];
+        GG.fx.burst(centreCase(V, i), { count: 34, shape: 'spark', colors: ELEC, spread: 1.9, size: 1.3 });
+        GG.fx.burst(centreCase(V, i), { count: 14, shape: 'star', colors: ['#fff3b0', '#ffd23f', '#ffffff'], spread: 1.3 });
+        // les étincelles courent jusqu'aux bouts de la ligne et de la colonne
+        [[r0, 0], [r0, N - 1], [0, c0], [N - 1, c0]].forEach(function (q) {
+          var loin = Math.max(Math.abs(q[0] - r0), Math.abs(q[1] - c0));
+          if (loin < 2) return;
+          setTimeout(function () {
+            if (aLEcran(V)) GG.fx.burst(centreCase(V, q[0] * N + q[1]), { count: 11, shape: 'spark', colors: ELEC, spread: 1.1, size: 1.1 });
+          }, 26 * loin / V.speed);
+        });
+        secoue(V);
+        GG.haptic([35, 25, 14, 20, 50]);
+        souffle(V, 13, function (r, c) {
+          var dr = r - r0, dc = c - c0, ar = Math.abs(dr), ac = Math.abs(dc);
+          if (ar !== 1 && ac !== 1) return null;
+          return [ac === 1 ? dc : 0, ar === 1 ? dr : 0, 24 * Math.max(ar, ac)];
+        });
+        cri(V, 'Fulgurant !', 4, r0 <= 3 ? 6 : 1.7, 'bb-jk-fulgurant');
+      }
+    };
+  }
+
+  /* ================================================================
+   * RENDU — 8. le film d'un coup : échange, éclatements, chutes…
    * ================================================================ */
   function attends(V, ms) {
     return new Promise(function (res) { setTimeout(res, Math.max(0, ms / (V.speed || 1))); });
@@ -2762,6 +3269,9 @@
     V.speed = 1;
     V.fin = null;
     finIndice(V);
+    finDemo(V);
+    desarme(V);
+    peintRangee(V); // boutons sans effet pendant le film
     var s = ctx.state, p = s.players[V.me];
     var reduit = GG.fx.reduced();
     // on repart de l'instantané d'avant le coup
@@ -2820,6 +3330,7 @@
       peintCases(V, s2, p2.jelly, p2.block);
       placePieces(V, p2.board);
       peintHud(V, s2, p2, null);
+      peintRangee(V);
       modales(el, V, ctx2);
       indiceDiffere(el, V);
     }
@@ -2902,8 +3413,13 @@
       anime(c, [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.3)', filter: 'brightness(1.8)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 260 });
     });
     var pause = st.transform.length ? 240 : 0;
+    // un joker : la cuillère plonge, ou la foudre tombe, AVANT que la vague n'éclate
+    var croix = st.joker === 'croix', cuil = st.joker === 'cuillere', film = null;
+    if (st.joker) { film = elanJoker(V, st); pause = film.pause; }
     return attends(V, pause).then(function () {
       var sons = [];
+      if (croix) { sons.push('explosion'); dur = 540; }
+      if (cuil) dur = 440;
       // éclairs du sucre magique vers chaque bonbon de la couleur
       if (st.eats.length) {
         var svg = '<svg class="bb-eclairs" viewBox="0 0 800 800" preserveAspectRatio="none">';
@@ -2926,8 +3442,13 @@
         dur = 460;
       }
       // rayons des bonbons rayés
-      st.rows.forEach(function (r) { fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam h" style="top:' + (r * 12.5) + '%"></div>'); });
-      st.cols.forEach(function (c) { fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam v" style="left:' + (c * 12.5) + '%"></div>'); });
+      // (les deux premiers d'un Éclair partent de la case visée, plus larges et électriques)
+      st.rows.forEach(function (r, q) {
+        fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam h' + (croix && !q ? ' bb-jk-rayon" style="transform-origin:' + ((COLC[st.at] + 0.5) * 12.5) + '% 50%;' : '" style="') + 'top:' + (r * 12.5) + '%"></div>');
+      });
+      st.cols.forEach(function (c, q) {
+        fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam v' + (croix && !q ? ' bb-jk-rayon" style="transform-origin:50% ' + ((ROWC[st.at] + 0.5) * 12.5) + '%;' : '" style="') + 'left:' + (c * 12.5) + '%"></div>');
+      });
       if (st.rows.length || st.cols.length) { sons.push('whoosh'); dur = Math.max(dur, 300); }
       // déflagrations des enveloppés
       st.bombs.forEach(function (b) {
@@ -2948,8 +3469,10 @@
         if (!e) return;
         delete V.map[pp[1]]; delete V.pos[pp[1]];
         e.classList.add('part'); // il s'en va : plus une pièce du plateau
-        var d = Math.random() * 50;
-        var a = anime(e.firstChild, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.28)', opacity: 1, offset: 0.35 }, { transform: 'scale(.1)', opacity: 0 }],
+        // l'Éclair fait éclater les bonbons de proche en proche, depuis la case visée
+        var d = croix ? 24 * Math.max(Math.abs(ROWC[pp[0]] - ROWC[st.at]), Math.abs(COLC[pp[0]] - COLC[st.at])) : Math.random() * 50;
+        var ecrase = cuil && pp[0] === st.at; // … et la cuillère écrase le sien
+        var a = anime(e.firstChild, [{ transform: 'scale(1)', opacity: 1 }, { transform: ecrase ? 'scale(1.35,.55)' : 'scale(1.28)', opacity: 1, offset: 0.35 }, { transform: 'scale(.1)', opacity: 0 }],
           { duration: 230 / V.speed, delay: d / V.speed, easing: 'ease-in', fill: 'forwards' });
         var retire = function () { if (e.parentNode) e.parentNode.removeChild(e); };
         if (a) a.onfinish = retire; else retire();
@@ -2994,6 +3517,8 @@
         if (eclats++ < 3) GG.fx.burst(centreCase(V, bb2[0]), { count: 7, colors: ['#ffffff', '#f4ecdf', '#ffd6ea'], shape: 'circle', size: 0.9 });
       });
       if (st.blocks.length) { avanceObjectif(vals, 'blocks', st.blocks.length); sons.push('hit'); }
+      if (film) film.impact();
+      if (cuil) sons.push('tock');
       // récolte
       pops.forEach(function (pp) { if (pp[2] >= 0) avanceObjectif(vals, 'c' + pp[2], 1); });
       vals.score += st.pts;
@@ -3004,10 +3529,10 @@
       // points qui jaillissent (un élément CSS : aucune mesure de mise en page)
       if (nPop && st.pts) {
         var pt = document.createElement('div');
-        pt.className = 'bb-points' + (wave >= 3 ? ' dore' : '');
+        pt.className = 'bb-points' + (wave >= 3 || croix ? ' dore' : '');
         pt.style.left = ((sx / nPop + 0.5) * 12.5) + '%';
         pt.style.top = ((sy / nPop + 0.5) * 12.5) + '%';
-        pt.style.fontSize = (18 + Math.min(12, wave * 2)) + 'px';
+        pt.style.fontSize = (croix ? 34 : 18 + Math.min(12, wave * 2)) + 'px';
         pt.textContent = '+' + nf(st.pts);
         fxl.appendChild(pt);
         setTimeout(function () { if (pt.parentNode) pt.parentNode.removeChild(pt); }, 1000);
@@ -3024,7 +3549,7 @@
       } else if (wave >= 3) annonce(V, CRIS[Math.min(8, wave)], wave);
       if (wave === 2) GG.haptic('light');
       return attends(V, dur).then(function () {
-        var vieux = fxl.querySelectorAll('.bb-beam, .bb-blast, .bb-flash, .bb-eclairs, .bb-onde');
+        var vieux = fxl.querySelectorAll('.bb-beam, .bb-blast, .bb-flash, .bb-eclairs, .bb-onde, .bb-jk-film');
         setTimeout(function () { for (var q = 0; q < vieux.length; q++) if (vieux[q].parentNode) vieux[q].parentNode.removeChild(vieux[q]); }, 500);
       });
     });
@@ -3272,6 +3797,8 @@
   function etapeReduite(V, st, vals, jel, blo, s) {
     if (st.k === 'swap') vals.moves = Math.max(0, vals.moves - 1);
     if (st.k === 'clear') {
+      // (pas de mouvement, mais un joker s'entend et se sent)
+      if (st.joker) { GG.sfx.play(st.joker === 'croix' ? 'explosion' : 'pop'); GG.haptic(st.joker === 'croix' ? 'heavy' : 'medium'); }
       vals.score += st.pts;
       st.jelly.forEach(function () { avanceObjectif(vals, 'jelly', 1); });
       st.blocks.forEach(function () { avanceObjectif(vals, 'blocks', 1); });

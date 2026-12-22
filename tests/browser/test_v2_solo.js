@@ -3,7 +3,7 @@
  * contrôle par bug corrigé, aucune erreur JS, aucun débordement à 412 et
  * 360 px, fluidité mesurée au processeur ralenti ×4.
  *
- *   GG_URL=http://localhost:8707/index.html node tests/browser/test_v2_solo.js [sudoku|bonbons]
+ *   GG_URL=http://localhost:8707/index.html node tests/browser/test_v2_solo.js [sudoku|bonbons|jokers]
  */
 const { chromium } = require('playwright');
 const URL = process.env.GG_URL || 'http://localhost:8642/index.html';
@@ -13,6 +13,10 @@ function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
   else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
 }
+
+/* le travail de la page se compte en temps de calcul de SON fil (ralentissement ×4 compris), pas à
+   l'horloge : sinon les autres programmes de la machine de test s'y ajoutent */
+const TEMPS_PAGE = { timeDomain: 'threadTicks' };
 
 async function nouvellePage(browser, w, h) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
@@ -303,7 +307,7 @@ async function joueNiveau(p, suivi) {
 async function testBonbons(browser) {
   console.log('--- Bonbons ---');
   const { ctx, p } = await nouvellePage(browser, 412, 780);
-  await p.evaluate(() => { localStorage.removeItem('gg-bonbons-map'); localStorage.removeItem('gg-partie'); });
+  await p.evaluate(() => { localStorage.removeItem('gg-bonbons-map'); localStorage.removeItem('gg-bonbons-sac'); localStorage.removeItem('gg-partie'); });
   await p.reload();
   await p.click('.game-tile[data-g="bonbons"]');
   await p.waitForSelector('.bb-map');
@@ -710,7 +714,7 @@ async function testBonbons(browser) {
 
   // ---- fluidité au processeur ×4 (deux coups mesurés, on garde le meilleur : la machine de test est partagée) ----
   const cdp = await ctx.newCDPSession(p);
-  await cdp.send('Performance.enable');
+  await cdp.send('Performance.enable', TEMPS_PAGE);
   const mesures = [];
   for (let essai = 0; essai < 2; essai++) {
     await scenario(p, `bb.apply(st, 0, { t: 'start', lvl: 1 }); bb.apply(st, 0, { t: 'go' });`);
@@ -758,10 +762,325 @@ async function testBonbons(browser) {
   await pt.ctx.close();
 }
 
+/* ================================================================
+ * Les jokers en jeu (consigne « jokers », tests N1 à N4, N9 à N11, N13)
+ * ================================================================ */
+/* le sac de test est toujours complet : sans v ni kit, lisSac migrerait ou offrirait le kit */
+function sacType(o) {
+  return Object.assign({ v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 2, rabOffert: 0, demo: 3, der: null }, o);
+}
+const poseSac = (p, o) => p.evaluate(s => localStorage.setItem('gg-bonbons-sac', JSON.stringify(s)), sacType(o));
+const lisSac = p => p.evaluate(() => JSON.parse(localStorage.getItem('gg-bonbons-sac') || 'null'));
+const poseCarte = (p, lvl) => p.evaluate(l => localStorage.setItem('gg-bonbons-map', JSON.stringify({ lvl: l, stars: {}, best: {} })), lvl);
+const enJeu = lvl => `bb.apply(st, 0, { t: 'start', lvl: ${lvl} }); bb.apply(st, 0, { t: 'go' });`;
+const centreCase = (p, i) => p.evaluate(i => { const r = document.querySelector('.bb-tile[data-c="' + i + '"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, i);
+async function toucheCase(p, i, double) {
+  const [x, y] = await centreCase(p, i);
+  if (double) await p.mouse.dblclick(x, y); else await p.mouse.click(x, y);
+}
+const presse = (p, k) => p.getAttribute('[data-jk="' + k + '"]', 'aria-pressed');
+const apercu = p => p.evaluate(() => { const a = document.querySelectorAll('.bb-jk-apercu'); return a.length === 1 ? +a[0].dataset.c : a.length ? -2 : -1; });
+const consigne = p => p.evaluate(() => { const t = document.querySelector('.bb-lvl-tag span'); return { tx: t.textContent, ligne: t.scrollWidth <= t.clientWidth + 1 && t.getClientRects().length === 1 && t.parentNode.offsetHeight <= 24 }; });
+const defile = p => p.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+/* les sons demandés depuis le dernier relevé */
+const ecouteSons = p => p.evaluate(() => { window.__sons = []; const o = GG.sfx.play; GG.sfx.play = function (n) { window.__sons.push(n); return o.apply(this, arguments); }; });
+const sons = p => p.evaluate(() => window.__sons.splice(0).join(' '));
+
+async function testJokersEcran(browser) {
+  console.log('--- Bonbons : les jokers en jeu ---');
+  const { ctx, p } = await nouvellePage(browser, 360, 640);
+  const prix = await p.evaluate(() => ({ cuillere: GG.byId.bonbons._JOKERS.cuillere.prix, croix: GG.byId.bonbons._JOKERS.croix.prix }));
+  await poseCarte(p, 70);
+
+  // ---- N1, N2 : la rangée et la réserve de hauteur (niveaux à un, deux et trois objectifs) ----
+  await poseSac(p, { pts: 42, stock: { cuillere: 2, croix: 0 } });
+  for (const lvl of [1, 7, 41]) {
+    await p.setViewportSize({ width: 360, height: 640 });
+    await scenario(p, enJeu(lvl));
+    const g = await p.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect(), j = r('.bb-jk-rangee');
+      return { sous: j.top >= r('.bb-board').bottom, carte: !!document.querySelector('.bb-jk-rangee .bb-carte-btn'), tag: !!document.querySelector('.bb-lvl-tag .bb-carte-btn'),
+        cell: r('.bb-cell').width, hauts: [...document.querySelectorAll('.bb-jk-rangee button')].map(b => Math.min(b.offsetWidth, b.offsetHeight)) };
+    });
+    const d1 = await defile(p), lat = await debord(p);
+    check('N1 niveau ' + lvl + ', 360×640 : rangée sous le plateau (Carte dedans), aucun défilement, bonbons ≥ 40 px, boutons ≥ 44 px',
+      g.sous && g.carte && !g.tag && g.hauts.length === 3 && g.hauts.every(x => x >= 44) && g.cell >= 40 && d1 <= 0 && lat <= 0, [g, d1, lat]);
+    await p.setViewportSize({ width: 360, height: 616 });
+    const d2 = await defile(p);
+    await p.setViewportSize({ width: 360, height: 600 });
+    const d3 = await defile(p);
+    check('N2 niveau ' + lvl + ' : aucun défilement à 360×616, 24 px au plus à 360×600', d2 <= 0 && d3 <= 24, [d2, d3]);
+  }
+  await p.setViewportSize({ width: 360, height: 640 });
+  const noms = await p.evaluate(() => [...document.querySelectorAll('.bb-jk-btn')].map(b => b.getAttribute('aria-label') + '|' + b.querySelector('.bb-jk-pastille').textContent));
+  check('rangée : stock, prix et noms accessibles', noms[0] === 'Petite Cuillère : 2 en stock|×2' && noms[1] === 'Éclair : ' + prix.croix + ' pépites|' + prix.croix, noms);
+
+  // ---- N3 (et N13) : la visée en deux temps ----
+  await poseSac(p, { stock: { cuillere: 3, croix: 3 } });
+  await scenario(p, enJeu(1) + ' st.goal.n = 900000;'); // (un but hors d’atteinte : la partie dure)
+  await ecouteSons(p);
+  const etat0 = JSON.stringify(await etatJeu(p));
+  await p.click('[data-jk="cuillere"]');
+  let c = await consigne(p);
+  check('N3 armer : bouton enfoncé, consigne sur une ligne', await presse(p, 'cuillere') === 'true' && c.tx === 'Touchez la case à croquer' && c.ligne, c);
+  let so = await sons(p);
+  check('N13 armer : le son « toggle », seul', so === 'toggle', so);
+  await toucheCase(p, 27);
+  c = await consigne(p);
+  check('N3 premier toucher : un aperçu, rien de joué, rien de débité', await apercu(p) === 27 && c.tx === 'Touchez-la encore pour croquer' && c.ligne &&
+    JSON.stringify(await etatJeu(p)) === etat0 && (await lisSac(p)).stock.cuillere === 3 && await p.locator('.bb-cell.sel').count() === 0, c);
+  so = await sons(p);
+  check('N13 aperçu : le son « tick », seul', so === 'tick', so);
+  await p.waitForTimeout(500);
+  await toucheCase(p, 28);
+  check('N3 autre case : l’aperçu se déplace, rien de joué', await apercu(p) === 28 && JSON.stringify(await etatJeu(p)) === etat0);
+  await p.waitForTimeout(500);
+  await toucheCase(p, 28);
+  await p.waitForTimeout(40);
+  const enFilm = await p.evaluate(() => { const V = document.getElementById('mini-area')._bb; return V.busy && [...document.querySelectorAll('.bb-jk-btn')].every(b => b.disabled); });
+  await finAnimation(p);
+  let st = await etatJeu(p), a0 = JSON.parse(etat0), sac = await lisSac(p);
+  check('N3 second toucher sur la même case : la Cuillère part (stock −1, coups intacts, boutons sans effet pendant le film)',
+    enFilm && sac.stock.cuillere === 2 && st.jk && st.jk.cuillere === 1 && st.players[0].moves === a0.players[0].moves && await presse(p, 'cuillere') === 'false',
+    [enFilm, sac.stock, st.jk, st.players[0].moves]);
+
+  const joue = async () => (await lisSac(p)).stock.cuillere + ':' + JSON.stringify((await etatJeu(p)).jk || {});
+  let ref = await joue();
+  await p.waitForTimeout(150);
+  await p.click('[data-jk="cuillere"]');
+  await toucheCase(p, 35, true);
+  check('N3 double appui sur une case : un aperçu seulement', await apercu(p) === 35 && await joue() === ref, [await apercu(p), await joue()]);
+  await p.waitForTimeout(500);
+  await toucheCase(p, 36, true);
+  check('N3 aperçu posé, puis double appui sur une AUTRE case : un aperçu seulement', await apercu(p) === 36 && await joue() === ref, [await apercu(p), await joue()]);
+  await sons(p);
+  await p.click('[data-jk="cuillere"]');
+  so = await sons(p);
+  c = await consigne(p);
+  check('N3 retoucher le bouton : désarmé, aperçu effacé, le niveau revient', await presse(p, 'cuillere') === 'false' && await apercu(p) === -1 && /Niveau 1/.test(c.tx) && so === 'back', [c, so]);
+  await p.click('[data-jk="croix"]');
+  c = await consigne(p);
+  await toucheCase(p, 20);
+  const c2 = await consigne(p);
+  check('N3 consignes de l’Éclair, sur une ligne', c.tx === 'Visez une case : ligne et colonne' && c.ligne && c2.tx === 'Touchez-la encore pour lancer l’Éclair' && c2.ligne, [c, c2]);
+  const bas = await p.evaluate(() => document.querySelector('.bb-jk-rangee').getBoundingClientRect().bottom);
+  await p.mouse.click(180, Math.min(636, bas + 20));
+  check('N3 toucher sous la rangée : désarmé, aperçu effacé', await presse(p, 'croix') === 'false' && await apercu(p) === -1 && await joue() === ref);
+  await p.click('[data-jk="croix"]');
+  const mv = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._meilleurCoup(st, st.players[0]); });
+  const coups = (await etatJeu(p)).players[0].moves;
+  await geste(p, mv[0], mv[1], true);
+  await finAnimation(p);
+  st = await etatJeu(p); sac = await lisSac(p);
+  check('N3 glisser un bonbon, joker armé : un coup normal, le joker reste au stock', st.players[0].moves === coups - 1 && sac.stock.croix === 3 && !(st.jk || {}).croix &&
+    await presse(p, 'croix') === 'false', [coups, st.players[0].moves, sac.stock]);
+  // l'Éclair jusqu'au bout
+  await p.click('[data-jk="croix"]');
+  await toucheCase(p, 36);
+  await p.waitForTimeout(500);
+  await toucheCase(p, 36);
+  await p.waitForTimeout(40);
+  await finAnimation(p);
+  st = await etatJeu(p); sac = await lisSac(p);
+  const lim = await p.evaluate(() => { const b = document.querySelector('[data-jk="croix"]'); return [b.disabled, b.classList.contains('max'), b.getAttribute('aria-label'), b.querySelector('.bb-jk-pastille').textContent]; });
+  check('N3 l’Éclair part au second toucher (stock −1, coups intacts), puis limite de la partie atteinte',
+    sac.stock.croix === 2 && st.jk.croix === 1 && st.players[0].moves === coups - 1 && JSON.stringify(lim) === '[true,true,"Éclair : plus d’Éclair dans cette partie","max"]', [sac.stock, st.jk, lim]);
+  check('N3 les films des jokers s’arrêtent exactement sur la grille réelle', await p.evaluate(() => (document.getElementById('mini-area')._bb.ecarts || 0)) === 0);
+
+  // la noisette se refuse, avec sa raison
+  await scenario(p, enJeu(21));
+  await ecouteSons(p);
+  const noix = await p.evaluate(() => { const st = document.getElementById('mini-area')._bbCtx.state, q = st.players[0], bb = GG.byId.bonbons; return q.board.findIndex((x, i) => x && bb._refusJoker(st, q, 'cuillere', i) && !st.holes[i]); });
+  ref = await joue();
+  await p.click('[data-jk="cuillere"]');
+  await sons(p);
+  await toucheCase(p, noix);
+  c = await consigne(p);
+  so = await sons(p);
+  const raison = await p.evaluate(i => { const st = document.getElementById('mini-area')._bbCtx.state; return GG.byId.bonbons._refusJoker(st, st.players[0], 'cuillere', i); }, noix);
+  check('N3 noisette : refusée dès le premier toucher, sa raison sur une ligne, toujours armé, rien au stock de moins',
+    noix >= 0 && c.tx === raison && c.ligne && await apercu(p) === -1 && await joue() === ref && await presse(p, 'cuillere') === 'true', [noix, c, raison]);
+  check('N13 refus : le son « wrong », seul', so === 'wrong', so);
+  await p.waitForFunction(() => document.querySelector('.bb-lvl-tag span').textContent === 'Touchez la case à croquer', null, { timeout: 4000 }).then(
+    () => check('N3 après un refus, la consigne revient', true), () => check('N3 après un refus, la consigne revient', false));
+
+  // ---- N4 (et N13) : acheter sans quitter le niveau ----
+  await poseSac(p, { pts: prix.croix + 40 });
+  await scenario(p, enJeu(1));
+  await ecouteSons(p);
+  await p.click('[data-jk="croix"]');
+  await p.waitForSelector('.bb-jk-feuille');
+  let f = await p.textContent('.bb-jk-feuille');
+  check('N4 stock vide : la feuille d’achat dit le prix et ce qu’il restera', f.includes('Plus d’Éclair en stock. En acheter un pour ' + prix.croix + ' pépites ?') && f.includes('Il vous restera 40 pépites.') &&
+    await p.getAttribute('[data-a="achete"]', 'aria-label') === 'Acheter pour ' + prix.croix + ' pépites' && await debord(p) <= 0, f);
+  await p.click('[data-a="garde"]');
+  sac = await lisSac(p);
+  check('N4 « Garder mes pépites » ne coûte rien', await p.locator('.bb-voile').count() === 0 && sac.pts === prix.croix + 40 && sac.stock.croix === 0 && await presse(p, 'croix') === 'false', sac);
+  await p.click('[data-jk="croix"]');
+  await p.waitForSelector('[data-a="achete"]:not(:disabled)');
+  await sons(p);
+  await p.click('[data-a="achete"]');
+  so = await sons(p);
+  sac = await lisSac(p);
+  check('N4 « Acheter » : le prix est débité, le joker au stock et armé', sac.pts === 40 && sac.stock.croix === 1 && await presse(p, 'croix') === 'true' && await p.locator('.bb-voile').count() === 0, sac);
+  check('N13 achat : le son « correct », seul', so === 'correct', so);
+  await poseSac(p, { pts: 0 });
+  await p.click('[data-jk="cuillere"]');
+  await p.waitForSelector('.bb-jk-feuille');
+  f = await p.textContent('.bb-jk-feuille');
+  check('N4 sans pépites : « Il vous manque… » et un seul bouton, « Fermer »', f.includes('Il vous manque ' + prix.cuillere + ' pépites. Chaque record battu remplit la tirelire.') &&
+    await p.locator('[data-a="achete"]').count() === 0 && (await p.textContent('[data-a="garde"]')) === 'Fermer', f);
+  await p.click('[data-a="garde"]');
+
+  // ---- N10 : aucune fenêtre d'elle-même, un seul kit ----
+  await p.addInitScript(() => {
+    window.__sacs = [];
+    const o = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'gg-bonbons-sac') window.__sacs.push(JSON.parse(v)); return o.call(this, k, v); };
+  });
+  for (const lvl of [3, 41]) {
+    await p.evaluate(() => { localStorage.removeItem('gg-bonbons-sac'); localStorage.removeItem('gg-partie'); });
+    await poseCarte(p, lvl);
+    await p.reload();
+    await p.click('.game-tile[data-g="bonbons"]');
+    await p.waitForSelector('.bb-map');
+    await p.waitForTimeout(700);
+    const surCarte = await p.locator('.bb-voile').count();
+    await p.click('.bb-map-bas .btn');
+    await p.click('.bb-intro [data-a="go"]');
+    await p.waitForSelector('.bb-intro', { state: 'detached' });
+    await p.waitForTimeout(600);
+    const enPartie = await p.locator('.bb-voile').count();
+    sac = await lisSac(p);
+    const kits = await p.evaluate(() => window.__sacs.filter(s => !s.demo).length);
+    check('N10 carte au niveau ' + lvl + ', sac absent : aucune fenêtre sur la carte ni en jeu, un seul kit (1 Cuillère, 1 Éclair)',
+      surCarte === 0 && enPartie === 0 && sac && sac.kit === 1 && sac.stock.cuillere === 1 && sac.stock.croix === 1 && kits === 1, [surCarte, enPartie, sac, kits]);
+  }
+
+  // ---- N11 : la démonstration ----
+  const avantGo = lvl => `bb.apply(st, 0, { t: 'start', lvl: ${lvl} });`;
+  const fantome = () => p.locator('.bb-jk-fantome').count();
+  await poseSac(p, { demo: 0, stock: { cuillere: 1, croix: 1 } });
+  await scenario(p, avantGo(1));
+  await p.click('.bb-intro [data-a="go"]');
+  const demo1 = await p.evaluate(() => new Promise(res => {
+    const t0 = performance.now(); let vu = 0, quoi = '';
+    (function r() {
+      const f = document.querySelector('.bb-jk-fantome'), t = performance.now() - t0;
+      if (f && !vu) { vu = t; quoi = (f.querySelector('.bb-jk-cuil') ? 'cuillere' : 'croix') + ' ' + document.querySelectorAll('.bb-jk-montre').length + ' ' + getComputedStyle(f).pointerEvents; }
+      if (vu && !f) return res({ vu, dure: t - vu, quoi });
+      if (t > 8000) return res({ vu, dure: 1e9, quoi });
+      requestAnimationFrame(r);
+    })();
+  }));
+  st = await etatJeu(p); sac = await lisSac(p);
+  check('N11 première partie : la Cuillère se montre, puis s’efface en moins de 2,5 s ; rien de joué, rien de débité',
+    demo1.vu > 0 && demo1.dure < 2500 && demo1.quoi === 'cuillere 1 none' && !((st.jk || {}).cuillere) && st.n === a0.n && sac.demo === 1 && sac.stock.cuillere === 1, [demo1, st.n, a0.n, sac]);
+  await p.waitForTimeout(1300);
+  check('N11 l’Éclair n’est pas montré dans la même partie', await fantome() === 0 && (await lisSac(p)).demo === 1);
+  await poseSac(p, { demo: 0, stock: { cuillere: 1, croix: 1 } });
+  await scenario(p, avantGo(1));
+  await p.click('.bb-intro [data-a="go"]');
+  await p.waitForSelector('.bb-jk-fantome');
+  await toucheCase(p, 11);
+  sac = await lisSac(p);
+  const choisi = await p.evaluate(() => [...document.querySelectorAll('.bb-cell.sel')].map(e => +e.dataset.i));
+  check('N11 un toucher pendant la démonstration l’arrête ET choisit ce bonbon', await fantome() === 0 && JSON.stringify(choisi) === '[11]' && (sac.demo & 1) === 1, [choisi, sac.demo]);
+  await p.reload();
+  await p.click('#btn-reprise');
+  await p.waitForSelector('.bb-board');
+  await p.waitForTimeout(1300);
+  check('N11 après rechargement, plus de démonstration', await fantome() === 0);
+  await scenario(p, avantGo(1));
+  await p.click('.bb-intro [data-a="go"]');
+  const demo2 = await p.waitForSelector('.bb-jk-fantome', { timeout: 6000 }).then(() => p.locator('.bb-jk-fantome .bb-jk-lueur').count(), () => 0);
+  await p.waitForSelector('.bb-jk-fantome', { state: 'detached' });
+  await scenario(p, avantGo(1));
+  await p.click('.bb-intro [data-a="go"]');
+  await p.waitForTimeout(1300);
+  check('N11 l’Éclair est montré à la partie suivante (15 cases allumées), puis plus rien', demo2 === 15 && await fantome() === 0 && (await lisSac(p)).demo === 3, demo2);
+
+  // ---- N9 (partie écran de jeu) : animations réduites ----
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await poseSac(p, { demo: 0, stock: { cuillere: 1, croix: 1 } });
+  await scenario(p, avantGo(1) + ' st.goal.n = 900000;');
+  await p.click('.bb-intro [data-a="go"]');
+  await p.waitForTimeout(1200);
+  const neuf = await p.evaluate(() => [...document.querySelectorAll('.bb-jk-nouveau')].map(b => b.dataset.jk).join());
+  c = await consigne(p);
+  check('N9 animations réduites : pastille « nouveau » sur la Cuillère et une phrase, aucun fantôme', neuf === 'cuillere' && await fantome() === 0 && c.ligne && c.tx === 'Nouveau : touchez Cuillère, puis deux fois une case', [neuf, c]);
+  await p.click('[data-jk="cuillere"]');
+  check('N9 la pastille part au premier armement', await p.locator('.bb-jk-nouveau').count() === 0 && (await lisSac(p)).demo === 1);
+  for (const k of ['cuillere', 'croix']) {
+    if (await presse(p, k) !== 'true') await p.click('[data-jk="' + k + '"]');
+    await toucheCase(p, 27);
+    await p.waitForTimeout(500);
+    await toucheCase(p, 27);
+    await p.waitForTimeout(40);
+    await finAnimation(p);
+  }
+  st = await etatJeu(p); sac = await lisSac(p);
+  check('N9 animations réduites : la Cuillère et l’Éclair se jouent', st.jk.cuillere === 1 && st.jk.croix === 1 && sac.stock.cuillere === 0 && sac.stock.croix === 0, [st.jk, sac.stock]);
+  await p.emulateMedia({ reducedMotion: null });
+  check('jokers : aucune erreur JavaScript', p.erreurs.length === 0, p.erreurs);
+
+  // ---- le film de l'Éclair, le plus chargé du jeu, au processeur ×4 ----
+  await poseSac(p, { stock: { cuillere: 1, croix: 1 } });
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('Performance.enable', TEMPS_PAGE);
+  const mesures = [];
+  for (let essai = 0; essai < 2; essai++) {
+    await scenario(p, enJeu(1));
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const m0 = (await cdp.send('Performance.getMetrics')).metrics;
+    const n = await p.evaluate(() => new Promise(res => {
+      const V = document.getElementById('mini-area')._bb; let n = 0;
+      function b() { n++; if (V.busy) requestAnimationFrame(b); else res(n); }
+      requestAnimationFrame(() => { V.ctx.act({ t: 'joker', k: 'croix', i: 27 }); requestAnimationFrame(b); });
+    }));
+    const m1 = (await cdp.send('Performance.getMetrics')).metrics;
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    const met = k => ((m1.find(x => x.name === k) || {}).value || 0) - ((m0.find(x => x.name === k) || {}).value || 0);
+    mesures.push({ n, parImage: (met('ScriptDuration') + met('RecalcStyleDuration') + met('LayoutDuration')) * 1000 / n });
+  }
+  mesures.sort((a, b) => a.parImage - b.parImage);
+  console.log('       film de l’Éclair au processeur ×4 : ' + mesures[0].n + ' images, script + styles + mise en page : ' + mesures[0].parImage.toFixed(1) + ' ms par image');
+  check('processeur ×4 : le film de l’Éclair tient dans 16 ms par image', mesures[0].parImage < 16, mesures[0].parImage.toFixed(1));
+  await ctx.close();
+
+  // ---- avant l'ouverture de la Confiserie : la rangée n'a que la carte ----
+  const av = await nouvellePage(browser, 360, 640);
+  await poseCarte(av.p, 2);
+  await scenario(av.p, enJeu(2));
+  check('avant l’ouverture de la Confiserie : la rangée ne porte que le bouton Carte', await av.p.locator('.bb-jk-rangee .bb-carte-btn').count() === 1 && await av.p.locator('.bb-jk-btn').count() === 0);
+  await av.ctx.close();
+
+  // ---- l'interrupteur : jokers éteints, l'écran d'avant revient à l'identique ----
+  const co = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: 'block' });
+  const pe = await co.newPage();
+  let coupe = false;
+  await pe.route('**/js/games/bonbons.js*', async r => {
+    const rep = await r.fetch(), src = await rep.text(), off = src.replace(/var JOKERS_ACTIFS = true;/, 'var JOKERS_ACTIFS = false;');
+    coupe = off !== src;
+    await r.fulfill({ response: rep, body: off });
+  });
+  pe.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
+  await pe.goto(URL);
+  await pe.waitForSelector('.game-tile[data-g="bonbons"]');
+  await poseCarte(pe, 41);
+  await scenario(pe, avantGo(41));
+  await pe.click('.bb-intro [data-a="go"]');
+  await pe.waitForTimeout(1200);
+  check('interrupteur éteint : la Carte revient au-dessus du plateau, ni rangée, ni démonstration, ni sac', coupe && await pe.locator('.bb-lvl-tag .bb-carte-btn').count() === 1 &&
+    await pe.locator('.bb-jk-rangee, .bb-jk-btn, .bb-jk-ecran, .bb-jk-fantome').count() === 0 && await pe.evaluate(() => localStorage.getItem('gg-bonbons-sac')) === null, coupe);
+  await co.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
   if (QUOI === 'tout' || QUOI === 'sudoku') await testSudoku(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons') await testBonbons(browser);
+  if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'jokers') await testJokersEcran(browser);
   await browser.close();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nTests V2 solo (navigateur) OK.');
   process.exit(failures ? 1 : 0);

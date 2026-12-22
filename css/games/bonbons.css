@@ -15,6 +15,12 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
   user-select: none; -webkit-user-select: none; padding-top: 2px;
 }
+/* aventure : la rangée de jokers prend 56 px sous le plateau. La réserve est fixée par le test
+   navigateur : aucun défilement à 360×640 ni à 360×616 (appli installée, sous la barre d'état) */
+.bb-jeu.bb-jk-ecran {
+  --bb-w: min(100%, calc(100vh - 280px), 560px);
+  --bb-w: min(100%, calc(100dvh - 280px), 560px);
+}
 /* le bandeau : coups · objectif · score et étoiles */
 .bb-hud {
   width: var(--bb-w); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
@@ -39,7 +45,10 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   background: rgba(0, 0, 0, .22); border: 1px solid var(--stroke);
 }
 .bb-goal b { font-family: var(--f-titre); font-size: 18px; font-weight: 600; min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-.bb-obj.trois .bb-goal { padding: 2px 6px 2px 2px; gap: 2px; }
+/* (deux objectifs tiennent sur une ligne à 360 px : un bandeau replié ferait défiler la page) */
+.bb-jk-ecran .bb-obj { gap: 4px; }
+.bb-jk-ecran .bb-goal { padding: 3px 7px 3px 2px; gap: 3px; }
+.bb-obj.trois .bb-goal, .bb-jk-ecran .bb-obj.trois .bb-goal { padding: 2px 6px 2px 2px; gap: 2px; }
 .bb-obj.trois .bb-ic { width: 24px; height: 24px; }
 .bb-obj.trois .bb-goal b { font-size: 15.5px; }
 .bb-goal.fait { border-color: rgba(47, 214, 123, .6); background: rgba(47, 214, 123, .18); }
@@ -191,6 +200,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 @keyframes bbEclair { to { stroke-dashoffset: 0; } }
 .bb-flash {
   position: absolute; inset: -4%; border-radius: 20px; pointer-events: none;
+  transform: none; /* (sans quoi le décalage des points l'envoie dans le coin du plateau) */
   background: radial-gradient(circle, rgba(255, 250, 225, .75), transparent 70%);
   animation: bbFlash .45s ease-out forwards;
 }
@@ -264,6 +274,187 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   box-shadow: 0 0 14px 5px rgba(255, 210, 63, .7);
 }
 @keyframes bbBanniere { from { transform: scaleX(0); opacity: 0; } 18% { transform: scaleX(1); opacity: 1; } 80% { opacity: 1; } to { opacity: 0; transform: translateY(-14px); } }
+
+/* ---------------- les jokers en jeu (préfixe .bb-jk-) ---------------- */
+.bb-jk-ic { display: block; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.bb-jk-pepite {
+  display: inline-block; width: 1.08em; height: 1.08em; margin-right: .22em; vertical-align: -.17em; flex: none;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+}
+/* la ligne au-dessus du plateau : le niveau, ou la consigne du joker armé ; toujours une seule ligne */
+.bb-jk-ecran .bb-lvl-tag { justify-content: center; height: 20px; margin: -1px 0; transition: color .15s; }
+.bb-jk-ecran .bb-lvl-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bb-lvl-tag.bb-jk-consigne { color: #ffe48a; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+
+/* la rangée : la carte, la cuillère, l'éclair, comme trois gros bonbons */
+.bb-jk-rangee { width: var(--bb-w); display: flex; align-items: stretch; gap: 8px; }
+.bb-jk-rangee .bb-carte-btn, .bb-jk-btn {
+  position: relative; height: 56px; min-height: 56px; border-radius: 18px; cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform .14s var(--doux), box-shadow .14s var(--doux);
+}
+.bb-jk-rangee .bb-carte-btn {
+  flex: none; width: 62px; padding: 4px 2px 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font-size: 13px; line-height: 1.15; border: 1px solid var(--stroke-2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 3px 0 rgba(0, 0, 0, .3);
+}
+.bb-jk-rangee .bb-carte-btn span { font-size: 21px; line-height: 1.1; }
+.bb-jk-rangee .bb-carte-btn::after { content: none; }
+.bb-jk-seule { justify-content: center; }
+.bb-jk-seule .bb-carte-btn { flex-direction: row; gap: 7px; width: 150px; font-size: 16px; }
+.bb-jk-btn {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px 2px 5px;
+  font-family: var(--f-titre); color: #fff; border: 1.5px solid rgba(255, 255, 255, .42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+.bb-jk-b-cuillere {
+  background: linear-gradient(180deg, #e8558f 0%, #c02c6b 46%, #8f1650 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .38), inset 0 -6px 10px rgba(70, 0, 40, .3), 0 3px 0 #5c0a32;
+}
+.bb-jk-b-croix {
+  background: linear-gradient(180deg, #8d6bff 0%, #6038d6 46%, #40209c 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .38), inset 0 -6px 10px rgba(20, 0, 80, .34), 0 3px 0 #28106b;
+}
+.bb-jk-btn .bb-jk-ic { flex: none; width: 42px; height: 42px; margin: -2px 0; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.bb-jk-tx { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.bb-jk-tx b { font-size: 15.5px; font-weight: 600; line-height: 1; letter-spacing: .1px; }
+.bb-jk-pastille {
+  display: inline-flex; align-items: center; min-width: 30px; height: 20px; padding: 0 8px; justify-content: center; border-radius: 999px;
+  font-size: 14px; font-weight: 700; line-height: 1; color: #4a1030; background: #fff; text-shadow: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.bb-jk-b-croix .bb-jk-pastille { color: #35158f; }
+/* rien au stock : le prix, sur fond sombre */
+.bb-jk-btn .bb-jk-prix-la { color: #ffe48a; background: rgba(0, 0, 0, .36); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .4); padding: 0 8px 0 5px; }
+.bb-jk-btn:active:not(:disabled), .bb-jk-rangee .bb-carte-btn:active { transform: translateY(2px) scale(.97); }
+.bb-jk-btn:focus-visible, .bb-jk-rangee .bb-carte-btn:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+/* désactivé pendant un film ou l'intro : même aspect. Seule la limite de la partie éteint le bouton */
+.bb-jk-btn:disabled { cursor: default; color: #fff; opacity: 1; }
+.bb-jk-btn.max { opacity: .45; }
+/* armé (ou montré armé par la démonstration) : un contour épais, et le bouton se soulève */
+.bb-jk-btn[aria-pressed="true"], .bb-jk-btn.bb-jk-montre {
+  transform: translateY(-2px); border-color: #fff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .45), 0 0 0 3px #fff, 0 0 0 6px #ffc93a, 0 6px 18px 5px rgba(255, 201, 58, .5);
+}
+.bb-jk-btn[aria-pressed="true"] .bb-jk-ic, .bb-jk-btn.bb-jk-montre .bb-jk-ic { animation: bbJkPret .6s ease-in-out infinite alternate; }
+@keyframes bbJkPret { from { transform: rotate(-7deg) scale(1.02); } to { transform: rotate(7deg) scale(1.14); } }
+/* animations réduites : un joker tout neuf est cerclé d'or, avec sa pastille, sans rien qui bouge */
+.bb-jk-btn.bb-jk-nouveau { border-color: #ffd23f; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .4), 0 0 0 3px #ffd23f; }
+.bb-jk-btn.bb-jk-nouveau::after {
+  content: 'nouveau'; position: absolute; right: 6px; top: -11px; padding: 2px 8px 3px; border-radius: 999px; pointer-events: none;
+  font-size: 12.5px; font-weight: 700; line-height: 1.1; color: #3a2200; background: var(--grad-or); text-shadow: none; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+
+/* joker armé : tout le plateau change de teinte et s'entoure d'un halo de la couleur du joker */
+.bb-board.bb-jk-vise { cursor: crosshair; }
+.bb-jk-vise .bb-tile { background: rgba(120, 22, 84, .86); }
+.bb-jk-vise .bb-tile.alt { background: rgba(150, 34, 104, .86); }
+.bb-jk-vise .bb-tiles { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 10px rgba(255, 110, 170, .95)); }
+.bb-jk-vise[data-vise="croix"] .bb-tile { background: rgba(58, 30, 156, .9); }
+.bb-jk-vise[data-vise="croix"] .bb-tile.alt { background: rgba(78, 46, 190, .9); }
+.bb-jk-vise[data-vise="croix"] .bb-tiles { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 10px rgba(150, 120, 255, 1)); }
+.bb-jk-vise .bb-tile.trou { background: none; }
+
+/* l'aperçu (et le fantôme de la démonstration) : la cuillère couvre la case, ou la croix s'allume */
+.bb-jk-apercu, .bb-jk-fantome, .bb-jk-charge { position: absolute; inset: 0; pointer-events: none; }
+.bb-jk-cible, .bb-jk-lueur, .bb-jk-viseur, .bb-jk-touche { position: absolute; width: 12.5%; height: 12.5%; display: block; }
+.bb-jk-cible {
+  border-radius: 30%; background: rgba(255, 255, 255, .5); box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px #ff4f9a, 0 0 18px 6px rgba(255, 110, 170, .85);
+  animation: bbJkCible .6s ease-in-out infinite alternate;
+}
+@keyframes bbJkCible { from { transform: scale(.94); } to { transform: scale(1.07); } }
+.bb-jk-cuil { position: absolute; width: 27.5%; height: 27.5%; }
+/* (le manche part à droite et vers le haut ; retourné au bord droit et sur la première ligne) */
+.bb-jk-gauche { transform: scaleX(-1); }
+.bb-jk-bas { transform: scaleY(-1); }
+.bb-jk-gauche.bb-jk-bas { transform: scale(-1, -1); }
+.bb-jk-cuil .bb-jk-ic { position: absolute; inset: 0; transform-origin: 36% 67%; transform: translate(1%, -2%); will-change: transform; }
+.bb-jk-apercu .bb-jk-cuil .bb-jk-ic, .bb-jk-fantome .bb-jk-cuil .bb-jk-ic {
+  filter: drop-shadow(0 5px 4px rgba(0, 0, 0, .5)); animation: bbJkPose .26s var(--ressort) both, bbJkPlane .7s ease-in-out .26s infinite alternate;
+}
+@keyframes bbJkPose { from { transform: translate(16%, -46%) rotate(22deg) scale(1.25); opacity: 0; } to { transform: translate(1%, -2%); opacity: 1; } }
+@keyframes bbJkPlane { from { transform: translate(1%, -2%); } to { transform: translate(5%, -9%) rotate(5deg); } }
+.bb-jk-lueur {
+  /* (le bonbon reste lisible dessous : la lumière est au bord) */
+  background: radial-gradient(circle, rgba(255, 246, 180, 0) 42%, rgba(255, 226, 110, .5) 100%);
+  box-shadow: inset 0 0 0 2.5px #fff3a0, inset 0 0 9px rgba(255, 201, 58, .9); border-radius: 24%;
+}
+.bb-jk-coeur { background: rgba(255, 255, 255, .72); box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px #ffb300, 0 0 20px 7px rgba(255, 214, 60, .9); z-index: 1; }
+.bb-jk-apercu .bb-jk-lueur, .bb-jk-fantome .bb-jk-lueur { animation: bbJkLueur .55s ease-in-out infinite alternate; }
+.bb-jk-apercu .bb-jk-coeur, .bb-jk-fantome .bb-jk-coeur { animation: bbJkCible .55s ease-in-out infinite alternate; }
+@keyframes bbJkLueur { from { opacity: .62; } to { opacity: 1; } }
+.bb-jk-viseur { z-index: 2; }
+.bb-jk-viseur .bb-jk-ic { position: absolute; inset: -16%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .5)); animation: bbJkPret .5s ease-in-out infinite alternate; }
+/* la démonstration : un doigt invisible touche (un rond qui s'ouvre), puis la case brille */
+.bb-jk-fantome { animation: bbJkFantome 1.62s ease both; }
+@keyframes bbJkFantome { from { opacity: 0; } 9% { opacity: .92; } 84% { opacity: .92; } to { opacity: 0; } }
+.bb-jk-touche { z-index: 3; border-radius: 50%; border: 4px solid #fff; animation: bbJkTouche .5s ease-out both; }
+@keyframes bbJkTouche { from { transform: scale(.35); opacity: 1; } to { transform: scale(1.75); opacity: 0; } }
+.bb-jk-brille::after { content: ''; position: absolute; inset: 0; border-radius: 16px; background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 236, 150, .28) 45%, transparent 72%); animation: bbFlash .8s ease-out both; }
+.bb-jk-brille .bb-jk-cible, .bb-jk-brille .bb-jk-coeur { background: #fff; }
+.bb-jk-brille .bb-jk-lueur { animation: none; opacity: 1; background: rgba(255, 246, 180, .85); }
+
+/* le film de la cuillère */
+.bb-jk-film { pointer-events: none; }
+.bb-jk-film .bb-jk-cuil { z-index: 3; }
+.bb-jk-bouchee {
+  position: absolute; left: 36%; top: 67%; width: 30%; height: 30%; margin: -16% 0 0 -15%;
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+}
+.bb-jk-cri {
+  position: absolute; z-index: 5; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; will-change: transform, opacity;
+  font-family: var(--f-titre); font-weight: 700; line-height: 1; color: #fff; -webkit-text-stroke: 5px #a3104f; paint-order: stroke fill;
+  text-shadow: 0 4px 0 #7a0a3a, 0 6px 14px rgba(0, 0, 0, .55); animation: bbJkCri 1.05s var(--doux) both;
+}
+.bb-jk-miam { font-size: 25px; }
+.bb-jk-fulgurant { font-size: clamp(34px, 11vw, 52px); color: #fff3a0; -webkit-text-stroke-color: #4a1fb8; text-shadow: 0 5px 0 #2a0c80, 0 0 26px rgba(160, 130, 255, .95), 0 8px 18px rgba(0, 0, 0, .6); }
+@keyframes bbJkCri {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-10deg); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.18) rotate(-4deg); }
+  38% { transform: translate(-50%, -50%) scale(1) rotate(-4deg); }
+  74% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -95%) scale(1) rotate(-4deg); }
+}
+/* le film de l'Éclair : la nuit, la foudre, puis la croix qui s'embrase */
+.bb-jk-nuit { position: absolute; inset: -2%; border-radius: 18px; background: rgba(9, 4, 36, .74); animation: bbJkNuit .62s ease both; }
+@keyframes bbJkNuit { from { opacity: 0; } 30%, 62% { opacity: 1; } to { opacity: 0; } }
+.bb-jk-charge { animation: bbJkCharge .5s ease both; }
+@keyframes bbJkCharge { from { opacity: .5; } 55% { opacity: 1; } 80% { opacity: 1; } to { opacity: 0; } }
+.bb-jk-foudre, .bb-jk-arcs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; will-change: opacity; }
+.bb-jk-foudre { z-index: 3; animation: bbJkFoudre .42s linear both; }
+.bb-jk-arcs { z-index: 2; animation: bbJkFoudre .56s linear both; }
+@keyframes bbJkFoudre { from { opacity: 0; } 8% { opacity: 1; } 66% { opacity: 1; } to { opacity: 0; } }
+.bb-jk-foudre path, .bb-jk-arcs path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.bb-jk-halo { stroke: #7a4dff; stroke-width: 46; opacity: .42; }
+.bb-jk-arc { stroke: #8fe9ff; stroke-width: 22; opacity: .9; }
+.bb-jk-ame { stroke: #fff; stroke-width: 9; }
+.bb-jk-arcs .bb-jk-halo { stroke-width: 34; }
+.bb-jk-arcs .bb-jk-arc { stroke-width: 13; }
+.bb-jk-arcs .bb-jk-ame { stroke-width: 5; }
+/* la foudre crépite : deux dessins qui se relaient (deux ou trois battements, pas un stroboscope) */
+.bb-jk-foudre g, .bb-jk-arcs g { animation: bbJkRelais .28s step-end infinite; }
+.bb-jk-foudre g + g, .bb-jk-arcs g + g { animation-name: bbJkRelais2; }
+@keyframes bbJkRelais { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes bbJkRelais2 { 0% { opacity: 0; } 50% { opacity: 1; } }
+/* l'éclat et les deux rayons partent de la case visée (--x, --y) */
+.bb-flash.bb-jk-eclat { background: radial-gradient(circle at var(--x) var(--y), #fff 0 14%, rgba(255, 244, 190, .82) 38%, rgba(190, 160, 255, .45) 70%, transparent 100%); animation-duration: .4s; }
+.bb-beam.bb-jk-rayon { box-shadow: 0 0 26px 9px rgba(150, 120, 255, .85); animation: bbJkRayonH .62s ease-out both; background: linear-gradient(180deg, transparent, rgba(143, 233, 255, .85) 20%, #fff 42%, #fff 58%, rgba(143, 233, 255, .85) 80%, transparent); }
+.bb-beam.v.bb-jk-rayon { animation-name: bbJkRayonV; background: linear-gradient(90deg, transparent, rgba(143, 233, 255, .85) 20%, #fff 42%, #fff 58%, rgba(143, 233, 255, .85) 80%, transparent); }
+@keyframes bbJkRayonH { from { transform: scale(.06, 1.15); opacity: 1; } 34% { transform: scale(1.02, 1.12); opacity: 1; } 55% { opacity: .95; } to { transform: scale(1.02, .12); opacity: 0; } }
+@keyframes bbJkRayonV { from { transform: scale(1.15, .06); opacity: 1; } 34% { transform: scale(1.12, 1.02); opacity: 1; } 55% { opacity: .95; } to { transform: scale(.12, 1.02); opacity: 0; } }
+.bb-onde.bb-jk-onde { border-color: #b69bff; border-width: 2px; z-index: 2; animation: bbJkOnde .6s ease-out both; }
+.bb-onde.bb-jk-onde2 { border-color: #fff; border-width: 1.5px; animation-delay: .13s; }
+@keyframes bbJkOnde { from { transform: scale(.3); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+
+/* la feuille d'achat, en jeu */
+.bb-jk-vitrine {
+  width: 104px; height: 104px; margin: 0 auto 8px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 36% 26%, #ff9cc6, #d8437f 45%, #8f1650); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .4), 0 8px 20px rgba(0, 0, 0, .4);
+}
+.bb-jk-vitrine.bb-jk-v-croix { background: radial-gradient(circle at 36% 26%, #b9a2ff, #6b43e0 45%, #35158f); }
+.bb-jk-vitrine .bb-jk-ic { width: 80px; height: 80px; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, .4)); }
+.bb-jk-feuille .bb-carte-tx + .bb-carte-tx { margin-top: -4px; color: var(--txt); }
+.bb-jk-feuille .btn .bb-jk-pepite { width: 1.3em; height: 1.3em; margin: 0 -3px 0 0; }
 
 /* ---------------- les fenêtres : début de niveau, résultat ---------------- */
 .bb-modal-zone:empty { display: none; }
