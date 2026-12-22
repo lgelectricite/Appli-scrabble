@@ -810,6 +810,329 @@ function jkFinit(st) {
   check('T15 garde du hasard : vingt parties sans joker donnent les scores de la v57',
     JSON.stringify(vus) === JSON.stringify(T15_V57), vus);
 }
+// ----- moteur des jokers : la Petite Cuillère, l'Éclair, le Rab -----
+const JK_ING = bonbons._ING, JK_ARC = bonbons._ARC;
+const jkCuillere = (i, plus) => Object.assign({ t: 'joker', k: 'cuillere', i }, plus);
+const jkEclair = (i, plus) => Object.assign({ t: 'joker', k: 'croix', i }, plus);
+// une action refusée, avec le message attendu, ne change rien à l'état (JSON identique)
+function jkRefusIntact(st, action, message, joueur) {
+  const avant = JSON.stringify(st), r = bonbons.apply(st, joueur || 0, action);
+  return r.ok === false && r.error === message && JSON.stringify(st) === avant;
+}
+// un vrai dernier coup perdu, à « manque » points du but (objectif « points »)
+function jkEchec(st, manque) {
+  const p = st.players[0];
+  st.goal = { k: 'score', n: 1e9 };
+  p.moves = 1;
+  const m = bonbons._meilleurCoup(st, p);
+  bonbons.apply(st, 0, { t: 'swap', a: m[0], b: m[1] });
+  st.goal.n = p.score + manque;
+  st.res.left = manque;
+}
+// un plateau choisi (grille témoin), un objectif gelée jamais fini par hasard
+function jkPlateau(prepare) {
+  const st = jkNiveau(1, 77), p = st.players[0];
+  p.board = safeBoard();
+  st.goal = { k: 'jelly' };
+  p.jelly[63] = 9;
+  prepare(p, st);
+  return st;
+}
+// rejoue un film (p.fx) depuis fx.before ; vrai s'il retombe exactement sur p.board
+function filmJuste(p) {
+  const fx = p.fx, pos = {};
+  fx.before.b.forEach((x, i) => { if (x) pos[x[0]] = i; });
+  const ou = i => Object.keys(pos).find(id => pos[id] === i);
+  fx.steps.forEach(st => {
+    if (st.k === 'swap' && st.kind === 'match') { const a = ou(st.a), b = ou(st.b); pos[a] = st.b; pos[b] = st.a; }
+    else if (st.k === 'clear') { st.pops.forEach(pp => { delete pos[pp[1]]; }); st.born.forEach(bn => { pos[bn[1]] = bn[0]; }); }
+    else if (st.k === 'fall') st.ticks.forEach((mv, t) => {
+      mv.forEach(m => { pos[m[0]] = m[2]; });
+      st.spawns.forEach(sp => { if (sp[3] === t) pos[sp[0]] = sp[4]; });
+    });
+    else if (st.k === 'exit') st.ingr.forEach(x => { delete pos[x[1]]; });
+    else if (st.k === 'shuffle') st.to.forEach(x => { pos[x[0]] = x[1]; });
+  });
+  const g = new Array(64).fill(null);
+  for (const id in pos) { if (g[pos[id]] !== null) return false; g[pos[id]] = +id; }
+  return g.every((id, i) => id === (p.board[i] ? p.board[i].id : null));
+}
+
+// T8 : un refus ne change rien
+{
+  const PAS_LA = 'Les jokers ne sont pas disponibles.', CASE = 'Choisissez une case du plateau.', RIEN = 'Rien à reprendre.';
+  // niveau 22 : des noisettes et des trous
+  const n22 = jkNiveau(22, 4101), noisette = n22.players[0].board.findIndex(pc => pc && pc.t === JK_ING), trou = n22.holes.indexOf(1);
+  check('T8 refus : la cuillère ne croque pas une noisette', noisette >= 0 &&
+    jkRefusIntact(n22, jkCuillere(noisette), 'La cuillère ne croque pas une noisette.'), noisette);
+  check('T8 refus : un trou ne se vise ni à la cuillère ni à l’Éclair', trou >= 0 &&
+    jkRefusIntact(n22, jkCuillere(trou), CASE) && jkRefusIntact(n22, jkEclair(trou), CASE), trou);
+  check('T8 refus : case hors du plateau, ou qui n’est pas un entier',
+    [-1, 64, 1.5, NaN, Infinity, '3', null, undefined, [3]].every(i => jkRefusIntact(n22, jkCuillere(i), CASE) && jkRefusIntact(n22, jkEclair(i), CASE)));
+  check('T8 refus : joker inconnu',
+    ['rab', 'marteau', '', undefined, '__proto__', 'constructor'].every(k => jkRefusIntact(n22, { t: 'joker', k, i: 27 }, 'Joker inconnu.')));
+  const vide = jkPlateau(p => { p.board[27] = null; });
+  check('T8 refus : rien à croquer sur une case vide', jkRefusIntact(vide, jkCuillere(27), 'Rien à croquer ici.'));
+  const sec = jkNiveau(1, 4102);
+  sec.players[0].moves = 0;
+  check('T8 refus : plus de coups', jkRefusIntact(sec, jkCuillere(27), 'Plus de coups.') && jkRefusIntact(sec, jkEclair(27), 'Plus de coups.'));
+
+  const intro = bonbons.create(['Solo']);
+  bonbons.apply(intro, 0, { t: 'start', lvl: 1 });
+  check('T8 refus : pas de joker tant que la fenêtre de début est ouverte',
+    jkRefusIntact(intro, jkCuillere(27), 'Le niveau n’a pas commencé.') && jkRefusIntact(intro, jkEclair(27), 'Le niveau n’a pas commencé.'));
+  const course = bonbons.create(['Ana', 'Bob']);
+  bonbons.apply(course, 0, { t: 'level', l: 'facile' });
+  check('T8 refus : rien pendant une course à plusieurs, ni joker ni Rab',
+    [0, 1].every(j => jkRefusIntact(course, jkCuillere(27), 'Les jokers ne servent que dans l’aventure.', j) &&
+      jkRefusIntact(course, jkEclair(27), 'Les jokers ne servent que dans l’aventure.', j) && jkRefusIntact(course, { t: 'rab' }, RIEN, j)));
+
+  const jeu = jkNiveau(1, 4103);
+  check('T8 refus : pas de Rab pendant le niveau', jkRefusIntact(jeu, { t: 'rab' }, RIEN));
+  jkEchec(jeu, 3500);
+  check('T8 refus : pas de Rab à 3 500 points du but', jkRefusIntact(jeu, { t: 'rab' }, 'Le Rab se propose quand le but est tout près.') &&
+    bonbons._refusRab(jeu, jeu.players[0]) !== null);
+  check('T8 refus : pas de joker une fois le niveau terminé', jkRefusIntact(jeu, jkCuillere(27), 'La partie n’a pas commencé.') &&
+    bonbons._refusJoker(jeu, jeu.players[0], 'croix', 27) === 'Le niveau n’a pas commencé.');
+  jeu.goal.n = jeu.players[0].score + 3000;
+  check('T8 : à 3 000 points du but, le Rab est à portée', bonbons._refusRab(jeu, jeu.players[0]) === null);
+  // la portée de chaque objectif : à la limite oui, un de plus non
+  const p0 = jeu.players[0], limites = [];
+  [['jelly', n => { p0.jelly = new Array(64).fill(0); p0.jelly[5] = n; }, 3],
+    ['blocks', n => { p0.block = new Array(64).fill(0); p0.block[5] = n; }, 3],
+    ['collect', n => { jeu.goal = { k: 'collect', c: { 0: n - 2 + (p0.got.collect[0] || 0), 1: 2 + (p0.got.collect[1] || 0) } }; }, 15]
+  ].forEach(([k, pose, max]) => {
+    jeu.goal = { k };
+    pose(max); limites.push(bonbons._refusRab(jeu, p0) === null);
+    pose(max + 1); limites.push(jkRefusIntact(jeu, { t: 'rab' }, 'Le Rab se propose quand le but est tout près.'));
+  });
+  p0.block = new Array(64).fill(0);
+  check('T8 : portée du Rab, 3 gelées, 3 couches de meringue, 15 bonbons en tout ; au-delà, refus', limites.every(Boolean), limites);
+
+  const noix = jkNiveau(22, 4104);
+  jkEchec(noix, 10);
+  noix.goal = { k: 'ingr', n: 1, max: 1 };
+  noix.players[0].got.ingr = 0;
+  check('T8 refus : pas de Rab sur un niveau à noisettes', jkRefusIntact(noix, { t: 'rab' }, 'Pas de Rab sur les niveaux à noisettes.'));
+  const gagne = jkNiveau(11, 511000);
+  bonbons.apply(gagne, 0, jkEclair(24, { anim: false }));
+  check('T8 refus : pas de Rab après une réussite', gagne.res && gagne.res.won === true && jkRefusIntact(gagne, { t: 'rab' }, RIEN), gagne.res);
+
+  // Rab à portée, mais deux cases ouvertes seulement : même mélangé, aucun échange n'existe
+  const mur = jkNiveau(1, 4105), pm = mur.players[0];
+  mur.goal = { k: 'score', n: pm.score + 2000 };
+  mur.phase = 'result';
+  mur.res = { won: false, stars: 0, score: pm.score, lvl: 1, left: 2000, ts: 1, bonusCoups: 0, bonus: 0 };
+  for (let i = 1; i < 63; i++) { pm.block[i] = 1; pm.board[i] = null; }
+  check('T8 refus : Rab impossible quand même le mélange échoue (plateau intact)',
+    bonbons._refusRab(mur, pm) === null && jkRefusIntact(mur, { t: 'rab' }, 'Plateau bloqué : pas de Rab possible.'));
+  mur.res.bloque = true;
+  check('T8 refus : jamais de Rab sur « Plateau bloqué ! »', jkRefusIntact(mur, { t: 'rab' }, 'Plateau bloqué : pas de Rab possible.') &&
+    bonbons._refusRab(mur, pm) === 'Plateau bloqué : pas de Rab possible.');
+
+  // l'interrupteur : tout s'éteint
+  const eteint = jkNiveau(1, 4106), echec = jkNiveau(1, 4107);
+  jkEchec(echec, 1000);
+  bonbons._jokersActifs(false);
+  const refusEteint = jkRefusIntact(eteint, jkCuillere(27), PAS_LA) && jkRefusIntact(eteint, jkEclair(27), PAS_LA) && jkRefusIntact(echec, { t: 'rab' }, PAS_LA);
+  bonbons._jokersActifs(true);
+  check('T8 refus : interrupteur éteint, ni joker ni Rab ; rallumé, tout revient', refusEteint &&
+    bonbons._refusJoker(eteint, eteint.players[0], 'cuillere', 27) === null && bonbons._refusRab(echec, echec.players[0]) === null);
+}
+
+// T9 : les limites d'une tentative
+{
+  const st = jkNiveau(1, 4201), p = st.players[0], coups = p.moves;
+  st.goal = { k: 'score', n: 1e9 };
+  const joues = [9, 27, 45].map(i => bonbons.apply(st, 0, jkCuillere(i)).ok);
+  check('T9 limites : trois cuillères jouées, la quatrième refusée',
+    joues.every(Boolean) && st.jk.cuillere === 3 && jkRefusIntact(st, jkCuillere(18), 'Trois cuillères au plus par partie.'), st.jk);
+  check('T9 limites : un Éclair joué, le second refusé',
+    bonbons.apply(st, 0, jkEclair(36)).ok && st.jk.croix === 1 && jkRefusIntact(st, jkEclair(18), 'Un seul Éclair par partie.'), st.jk);
+  check('T9 : quatre jokers, quatre films numérotés, aucun coup dépensé', st.nf === 4 && p.fx.n === 'j4' && st.n === 0 && p.moves === coups, [st.nf, p.moves]);
+  jkEchec(st, 1500);
+  const premier = bonbons.apply(st, 0, { t: 'rab' }).ok;
+  jkEchec(st, 1500);
+  check('T9 limites : un Rab servi, le second refusé', premier && st.jk.rab === 1 && jkRefusIntact(st, { t: 'rab' }, 'Rab déjà servi pour cette partie.'), st.jk);
+  check('T9 : les jokers joués ne se remettent pas à zéro pendant la tentative', st.jk.cuillere === 3 && st.jk.croix === 1 && st.rabTs > 0);
+  bonbons.apply(st, 0, { t: 'start', lvl: 1 });
+  check('T9 : une nouvelle tentative remet les compteurs à zéro', JSON.stringify(st.jk) === '{}' && st.nf === 0 && st.rabTs === 0, [st.jk, st.nf, st.rabTs]);
+  // une partie sauvegardée avant les jokers n'a aucun de ces champs
+  bonbons.apply(st, 0, { t: 'go' });
+  delete st.jk; delete st.nf; delete st.rabTs;
+  check('T9 : une ancienne sauvegarde (sans ces champs) accepte les jokers', bonbons.apply(st, 0, jkCuillere(27)).ok && st.jk.cuillere === 1 && st.players[0].fx.n === 'j1');
+}
+
+// T10 : les effets
+{
+  const PT = bonbons._PTS;
+  // joue le joker ; première vague, et les contrôles communs à tous les jokers
+  function joue(st, action) {
+    const p = st.players[0], coups = p.moves, n = st.n, r = bonbons.apply(st, 0, action), fx = p.fx;
+    const v = r.ok ? fx.steps[0] : {};
+    return { v, p, commun: r.ok === true && fx.n === 'j1' && fx.cout === 0 && fx.kind === 'joker' && fx.joker === action.k && fx.at === action.i &&
+      v.k === 'clear' && v.wave === 1 && v.joker === action.k && v.at === action.i && fx.steps.filter(e => e.joker).length === 1 &&
+      st.n === n && p.moves === coups && st.phase === 'play' && fx.gain === p.score && p.lastGain === fx.gain &&
+      bonbons._valeursAvant(st, p, fx).moves === p.moves && filmJuste(p) && bonbons._findRuns(p.board).length === 0 };
+  }
+  let r = joue(jkPlateau(p => { p.jelly[27] = 2; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon : croqué, une couche de gelée en moins, aucun coup dépensé, film exact',
+    r.commun && r.v.pops.length === 1 && r.v.pops[0][0] === 27 && JSON.stringify(r.v.jelly) === '[[27,1]]' && r.v.pts === PT.bonbon + PT.gelee, r.v);
+  r = joue(jkPlateau(p => { p.block[27] = 2; p.board[27] = null; p.jelly[27] = 1; }), jkCuillere(27));
+  check('T10 cuillère sur une meringue : une couche de moins, la gelée dessous ne bouge pas',
+    r.commun && JSON.stringify(r.v.blocks) === '[[27,1]]' && r.p.block[27] === 1 && r.p.jelly[27] === 1 && !r.v.pops.length && !r.v.jelly.length && r.p.score === PT.meringue, r.v);
+  r = joue(jkPlateau(p => { p.board[27] = { t: 1, s: 1 }; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon rayé : il se déclenche (toute la ligne)',
+    r.commun && JSON.stringify(r.v.rows) === '[3]' && !r.v.cols.length && r.v.pops.map(x => x[0]).join() === '24,25,26,27,28,29,30,31', r.v.pops);
+  r = joue(jkPlateau(p => { p.board[27] = { t: 1, s: 3 }; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon enveloppé : il explose (le carré 3×3)',
+    r.commun && JSON.stringify(r.v.bombs) === '[27]' && r.v.pops.map(x => x[0]).join() === '18,19,20,26,27,28,34,35,36', r.v.pops);
+  const compte = {};
+  const magique = jkPlateau(p => {
+    p.board[27] = { t: JK_ARC, s: 0 };
+    p.board[0].t = 2; // la couleur 2 devient la plus présente
+    p.board.forEach(pc => { compte[pc.t] = (compte[pc.t] || 0) + 1; });
+  });
+  const cible = [0, 1, 2, 3, 4].sort((a, b) => compte[b] - compte[a] || a - b)[0];
+  r = joue(magique, jkCuillere(27));
+  check('T10 cuillère sur un sucre magique : il croque la couleur la plus présente',
+    r.commun && r.v.eats.length === 1 && r.v.eats[0].from === 27 && r.v.eats[0].color === cible && r.v.eats[0].cells.length === compte[cible], [r.v.eats, compte]);
+  r = joue(jkPlateau(p => { p.board[51] = { t: JK_ING, s: 0 }; }), jkCuillere(59));
+  check('T10 cuillère : une noisette qui atteint la sortie en tombant est comptée', r.commun && r.p.got.ingr === 1 && r.p.fx.steps.some(e => e.k === 'exit'), r.p.got);
+
+  // l'Éclair : un trou (31), une noisette (25), une meringue (43) sur sa croix, de la gelée partout
+  const noisette = { t: JK_ING, s: 0 }, croix = [3, 11, 19, 24, 26, 27, 28, 29, 30, 35, 51, 59];
+  const st = jkPlateau((p, s) => {
+    s.holes = s.holes.slice(); s.holes[31] = 1; p.board[31] = null;
+    p.board[25] = noisette;
+    p.block[43] = 2; p.board[43] = null;
+    for (let i = 0; i < 63; i++) if (i !== 31) p.jelly[i] = 2;
+  });
+  r = joue(st, jkEclair(27));
+  check('T10 Éclair : la ligne et la colonne éclatent en une seule vague, à ×1',
+    r.commun && JSON.stringify([r.v.rows, r.v.cols]) === '[[3],[3]]' && r.v.pops.map(x => x[0]).join() === croix.join(), r.v.pops);
+  check('T10 Éclair : gelée de la croix −1 (sous la noisette aussi), une seule fois au centre ; meringue −1, sa gelée intacte',
+    r.v.jelly.map(x => x.join(':')).join() === croix.concat(25).sort((a, b) => a - b).map(i => i + ':1').join() &&
+    JSON.stringify(r.v.blocks) === '[[43,1]]' && r.p.jelly[43] === 2 && r.v.pts === 12 * PT.bonbon + 13 * PT.gelee + PT.meringue, [r.v.jelly, r.v.blocks, r.v.pts]);
+  check('T10 Éclair : la noisette reste en jeu', r.p.board.indexOf(noisette) >= 0 || r.p.got.ingr === 1);
+  const centre = jkPlateau(p => { p.board[25] = { t: JK_ING, s: 0 }; p.block[43] = 1; p.board[43] = null; });
+  check('T10 Éclair : une noisette ou une meringue peuvent en être le centre',
+    [25, 43].every(i => bonbons._refusJoker(centre, centre.players[0], 'croix', i) === null) && joue(centre, jkEclair(43)).commun);
+  r = joue(jkPlateau(p => { p.board[29] = { t: 1, s: 2 }; }), jkEclair(27));
+  check('T10 Éclair : un spécial touché se déclenche en chaîne', r.commun && r.v.cols.slice().sort().join() === '3,5' && r.v.pops.some(x => x[0] === 61), r.v.cols);
+
+  // objectif rempli par le joker : réussite, sucre final avec TOUS les coups restants
+  const fin = jkPlateau(p => { p.jelly[63] = 0; p.jelly[27] = 1; }), pf = fin.players[0], reste = pf.moves;
+  bonbons.apply(fin, 0, jkCuillere(27));
+  check('T10 : objectif rempli à la cuillère, sucre final avec tous les coups restants', fin.phase === 'result' && fin.res.won && fin.res.stars >= 1 &&
+    fin.res.bonusCoups === reste && pf.fx.bonusMoves === reste && pf.moves === 0 && filmJuste(pf), fin.res);
+  const onze = jkNiveau(11, 511000), po = onze.players[0], coupsOnze = po.moves;
+  bonbons.apply(onze, 0, jkEclair(24));
+  check('T10 : un Éclair au coup 0 finit le niveau 11 ; le compteur du film part de tous les coups', onze.res && onze.res.won && po.moves === 0 &&
+    po.fx.bonusMoves === coupsOnze && bonbons._valeursAvant(onze, po, po.fx).moves === coupsOnze && po.fx.gain === po.score && filmJuste(po), onze.res);
+  // contre-épreuve de filmJuste : ce film privé de sa dernière chute ne retombe plus sur le plateau
+  const chute = po.fx.steps.map((e, i) => e.k === 'fall' && e.ticks.some(mv => mv.length) ? i : -1).filter(i => i >= 0).pop();
+  const ampute = { board: po.board, fx: { before: po.fx.before, steps: po.fx.steps.filter((e, i) => i !== chute) } };
+  check('T10 contre-épreuve : un film privé de sa dernière chute est rejeté', chute > 0 && filmJuste(ampute) === false);
+
+  // plus aucun échange après le joker, même mélangé : « Plateau bloqué ! », le joker est consommé
+  const mur = jkPlateau((p, s) => {
+    for (let i = 1; i < 63; i++) { p.block[i] = 1; p.board[i] = null; }
+    p.block[27] = 2; s.goal = { k: 'blocks' };
+  });
+  const okMur = bonbons.apply(mur, 0, jkCuillere(27)).ok;
+  check('T10 : plus aucun échange possible après le joker, « Plateau bloqué ! »', okMur && mur.phase === 'result' && mur.res.bloque === true && mur.jk.cuillere === 1 &&
+    bonbons.bilan(mur) === null && bonbons._refusRab(mur, mur.players[0]) === 'Plateau bloqué : pas de Rab possible.', mur.res);
+}
+
+// T11 : le Rab
+{
+  const st = jkNiveau(1, 4301), p = st.players[0];
+  jkEchec(st, 2000);
+  const plateau = JSON.stringify(p.board), score = p.score, fx = p.fx, ts = st.res.ts, n = st.n;
+  const ok = bonbons.apply(st, 0, { t: 'rab' }).ok;
+  check('T11 Rab : +5 coups, le niveau reprend sur le même plateau, même score, sans film', ok && p.moves === 5 && p.moves === bonbons._JOKERS.rab.coups &&
+    st.phase === 'play' && st.res === null && !st.intro && JSON.stringify(p.board) === plateau && p.score === score && p.fx === fx && st.n === n && st.rabTs === ts && st.jk.rab === 1);
+
+  // plateau sans échange : mélangé, puis servi (les mêmes bonbons, pas un de plus)
+  const mort = jkNiveau(1, 4302), pm = mort.players[0];
+  jkEchec(mort, 2000);
+  for (let i = 0; i < 64; i++) { pm.board[i].t = (Math.floor(i / 8) % 2) * 2 + (i % 2); pm.board[i].s = 0; }
+  pm.board[0].s = 1;
+  const sansCoup = !bonbons._hasMoveE(bonbons._ctxOf(mort, pm, null)), ids = pm.board.map(pc => pc.id).sort((a, b) => a - b).join();
+  const servi = bonbons.apply(mort, 0, { t: 'rab' }).ok;
+  check('T11 Rab : un plateau sans échange est mélangé, puis servi', sansCoup && servi && pm.moves === 5 &&
+    bonbons._hasMoveE(bonbons._ctxOf(mort, pm, null)) && bonbons._findRuns(pm.board).length === 0 &&
+    pm.board.map(pc => pc.id).sort((a, b) => a - b).join() === ids && pm.board.filter(pc => pc.s === 1).length === 1);
+
+  // statistiques : de vraies parties, l'horloge ARRÊTÉE (tous les résultats tombent dans la même
+  // milliseconde, le pire cas) ; sans la dernière ligne de finDuCoup, la réussite reprend l'id de l'échec
+  const horloge = Date.now;
+  let servis = 0, reussites = 0, echecs = 0;
+  const faux = [];
+  try {
+    Date.now = () => 1700000000000;
+    for (let c = 0; c < 4; c++) for (let L = 1; L <= 60; L++) {
+      const s = jkNiveau(L, 9000000 + 100000 * c + 1000 * L);
+      jkFinit(s);
+      if (bonbons._refusRab(s, s.players[0]) !== null) continue;
+      const b1 = bonbons.bilan(s), t1 = s.res.ts;
+      if (!bonbons.apply(s, 0, { t: 'rab' }).ok) continue;
+      servis++;
+      const enCours = bonbons.bilan(s);
+      jkFinit(s);
+      const b2 = bonbons.bilan(s);
+      const juste = b1.issue === 'perdu' && enCours === null && s.res.ts > t1 && s.res.ts > s.rabTs &&
+        (s.res.won ? b2.issue === 'gagne' && b2.id !== b1.id : (s.res.bloque || s.n > 0) && b2.issue === 'perdu' && b2.id === b1.id);
+      if (s.res.won) reussites++; else echecs++;
+      if (!juste) faux.push([c, L, b1, b2]);
+    }
+  } finally { Date.now = horloge; }
+  check('T11 bilan (' + servis + ' Rab servis) : échec, Rab, échec = une seule défaite ; échec, Rab, réussite = une défaite et une victoire',
+    reussites >= 5 && echecs >= 5 && !faux.length, { reussites, echecs, faux });
+}
+
+// T16 : une marche au hasard dans le moteur
+{
+  const h = bonbons._mulberry(20260722), tire = n => Math.floor(h() * n); // hasard de la marche, distinct de celui du jeu
+  const niveaux = [1, 2, 3, 5, 8, 11, 13, 14, 17, 18, 21, 22, 24, 28, 30, 33, 40, 47, 56, 60, 300, 3002];
+  const nb = { actions: 0, films: 0, jokers: 0, rab: 0, refus: 0, finals: 0 }, faux = [];
+  for (let tour = 0; nb.actions < 5000; tour++) {
+    const lvl = niveaux[tour % niveaux.length], st = jkNiveau(lvl, 770000 + tour), p = st.players[0];
+    if (tour % 3) p.moves = 2 + tire(10); // des échecs (donc des Rab) plus souvent
+    for (let k = 0; k < 40 && nb.actions < 5000; k++) {
+      const x = h(), fini = st.phase === 'result';
+      let action;
+      if (fini ? x < 0.55 : x < 0.03) action = { t: 'rab' };
+      else if (fini ? x < 0.6 : x < 0.25) action = { t: 'joker', k: h() < 0.7 ? 'cuillere' : 'croix', i: tire(68) - 2 };
+      else if (fini ? x < 0.65 : x < 0.32) { const a = tire(64); action = { t: 'swap', a, b: a + [1, -1, 8, -8, 9][tire(5)] }; }
+      else if (fini) break;
+      else { // un coup valable : une fois sur deux le meilleur, sinon au hasard
+        const m = bonbons._allMoves(bonbons._ctxOf(st, p, null)), c = h() < 0.5 ? bonbons._meilleurCoup(st, p) : m[tire(m.length)];
+        action = { t: 'swap', a: c[0], b: c[1] };
+      }
+      const avant = JSON.stringify(st), film = p.fx, coups = p.moves;
+      const r = bonbons.apply(st, 0, action);
+      nb.actions++;
+      const note = quoi => { if (faux.length < 5) faux.push([quoi, lvl, 770000 + tour, k, action]); };
+      if (!r.ok) { nb.refus++; if (JSON.stringify(st) !== avant) note('un refus a changé l’état'); continue; }
+      if (action.t === 'rab') nb.rab++;
+      if (action.t === 'joker') { nb.jokers++; if (st.phase === 'play' && p.moves !== coups) note('un joker a coûté un coup'); }
+      if (p.moves < 0) note('coups négatifs');
+      if (st.phase === 'play' && bonbons._findRuns(p.board).length) note('alignement en attente');
+      const ids = p.board.filter(Boolean).map(pc => pc.id);
+      if (new Set(ids).size !== ids.length || ids.some(id => !id)) note('identifiants en double');
+      if (p.fx !== film) {
+        nb.films++;
+        if (st.res && st.res.bonusCoups) nb.finals++;
+        if (!filmJuste(p)) note('film faux');
+      } else if (action.t === 'joker') note('joker sans film');
+    }
+  }
+  check('T16 marche au hasard : ' + nb.actions + ' actions, ' + nb.films + ' films justes, ' + nb.jokers + ' jokers, ' + nb.rab + ' Rab, ' + nb.finals + ' sucres finaux, ' + nb.refus + ' refus sans trace',
+    !faux.length && nb.jokers > 300 && nb.rab > 20 && nb.finals > 50 && nb.refus > 300, { nb, faux });
+}
+
 bonbons._setRandom(null);
 // (fin des jokers)
 

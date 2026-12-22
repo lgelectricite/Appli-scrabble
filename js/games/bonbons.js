@@ -1255,6 +1255,9 @@
     state.phase = 'play';
     state.startTs = Date.now();
     state.n = 0;
+    state.jk = {};    // jokers joués dans cette tentative
+    state.nf = 0;     // numéro des films de joker
+    state.rabTs = 0;  // ts du résultat repris par le Rab
     // un tirage malchanceux : on mélange ; filet ultime, un plateau qui reste sans échange
     // termine le niveau au lieu de rester figé (il ne compte pas comme une défaite : voir bilan)
     if (!hasMoveE(E)) ensureMoves(E);
@@ -1361,6 +1364,61 @@
     };
   }
 
+  /* ================================================================
+   * Les jokers de l'aventure (lot 1) : la table, les refus, la fin de coup
+   * ================================================================ */
+  /* interrupteur : à false, aucune interface de joker et apply refuse tout joker */
+  var JOKERS_ACTIFS = true;
+  /* la SEULE table des prix et des limites (l'écran et les tests la lisent : mod._JOKERS) */
+  var JOKERS = {
+    cuillere: { nom: 'Petite Cuillère', prix: 30, parTentative: 3, stock: 3 },
+    croix: { nom: 'Éclair', prix: 60, parTentative: 1, stock: 3 },
+    rab: { nom: 'Rab', prix: 100, parTentative: 1, coups: 5,
+      // « à portée » : le Rab n'est proposé que si le but est tout près
+      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } }
+  };
+  function nbJoue(state, k) { return (state.jk && state.jk[k]) | 0; }
+
+  /* Rend null si le joker k peut viser la case i, sinon le message du refus.
+     Fonction pure : apply ET l'écran (avant de débiter quoi que ce soit) l'appellent. */
+  function refusJoker(state, p, k, i) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    if (k !== 'cuillere' && k !== 'croix') return 'Joker inconnu.';
+    if (!state.solo) return 'Les jokers ne servent que dans l’aventure.';
+    if (state.phase !== 'play' || state.intro) return 'Le niveau n’a pas commencé.';
+    if ((p.moves | 0) <= 0) return 'Plus de coups.';
+    if (nbJoue(state, k) >= JOKERS[k].parTentative) {
+      return k === 'croix' ? 'Un seul Éclair par partie.' : 'Trois cuillères au plus par partie.';
+    }
+    if (typeof i !== 'number' || i !== Math.floor(i) || i < 0 || i >= NN || (state.holes && state.holes[i])) {
+      return 'Choisissez une case du plateau.';
+    }
+    if (k === 'cuillere' && !(p.block && p.block[i] > 0)) {
+      var pc = p.board[i];
+      if (pc && pc.t === ING) return 'La cuillère ne croque pas une noisette.';
+      if (!pc) return 'Rien à croquer ici.';
+    }
+    return null;
+  }
+
+  /* Rab : null si le but est « à portée », sinon la ligne grise qui dit pourquoi */
+  function horsPortee(state, p) {
+    var g = state.goal, P = JOKERS.rab.portee;
+    if (!g) return 'Rien à reprendre.';
+    if (g.k === 'ingr') return 'Pas de Rab sur les niveaux à noisettes.';
+    var limite = g.k === 'jelly' ? P.jelly : g.k === 'blocks' ? P.blocks : g.k === 'collect' ? P.collect : P.score;
+    return goalLeft(state, p) > limite ? 'Le Rab se propose quand le but est tout près.' : null;
+  }
+  /* Rend null si le Rab peut être servi, sinon le message (fonction pure) */
+  function refusRab(state, p) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    var r = state.res;
+    if (!state.solo || state.phase !== 'result' || !r || r.won) return 'Rien à reprendre.';
+    if (r.bloque) return 'Plateau bloqué : pas de Rab possible.';
+    if (nbJoue(state, 'rab') >= JOKERS.rab.parTentative) return 'Rab déjà servi pour cette partie.';
+    return horsPortee(state, p);
+  }
+
   /* Fin d'un coup en solo (échange OU joker) : sucre final, fin des coups, ou mélange.
      Extraite telle quelle du bloc solo de l'action swap. */
   function finDuCoup(state, p, E, rec) {
@@ -1378,6 +1436,9 @@
       // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
       if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
     }
+    // après un Rab, le résultat suivant a toujours un autre ts que celui repris (bilan,
+    // tirelire, enregistreResultat) : deux résultats peuvent tomber dans la même milliseconde
+    if (state.res && state.rabTs && state.res.ts <= state.rabTs) state.res.ts = state.rabTs + 1;
   }
 
   /* ================================================================
@@ -1428,8 +1489,10 @@
     bilan: function (state) {
       // un plateau bloqué avant le moindre coup n'est pas une partie jouée
       if (state.res && state.res.bloque && !(state.n | 0)) return null;
-      return state.solo && state.phase === 'result' && state.res
-        ? { id: String(state.res.ts) + '-' + state.res.lvl, issue: state.res.won ? 'gagne' : 'perdu' } : null;
+      if (!state.solo || state.phase !== 'result' || !state.res) return null;
+      // échec, Rab, échec = UNE défaite : le second résultat reprend l'id du premier
+      var ts = !state.res.won && state.rabTs ? state.rabTs : state.res.ts;
+      return { id: String(ts) + '-' + state.res.lvl, issue: state.res.won ? 'gagne' : 'perdu' };
     },
     scoreOf: function (state, i) { return state.players[i].score; },
     gagnants: function (state) {
@@ -1520,6 +1583,25 @@
         state.intro = false;
         return { ok: true };
       }
+      if (action.t === 'rab') {
+        // +5 coups après un échec « à portée » : le niveau reprend où il s'était arrêté
+        var refusR = refusRab(state, p);
+        if (refusR) return { ok: false, error: refusR };
+        if (!hasMoveE(ctxOf(state, p, null))) {
+          // ctxOf partage p.board : on mélange une COPIE, un refus ne change rien
+          var copieR = copiePlateau(p), ER = ctxOf(state, copieR, null);
+          shuffleBoard(ER);
+          if (!hasMoveE(ER)) return { ok: false, error: 'Plateau bloqué : pas de Rab possible.' };
+          p.board = copieR.board;
+        }
+        state.jk = state.jk || {};
+        state.jk.rab = nbJoue(state, 'rab') + 1;
+        state.rabTs = state.res.ts; // bilan : échec, Rab, échec = UNE défaite
+        state.phase = 'play';
+        state.res = null;
+        p.moves = JOKERS.rab.coups;
+        return { ok: true }; // pas de film : p.fx ne change pas
+      }
       if (state.phase !== 'play') return { ok: false, error: 'La partie n’a pas commencé.' };
       if (action.t === 'swap') {
         if (p.moves <= 0) return { ok: false, error: 'Plus de coups — on attend les autres.' };
@@ -1560,6 +1642,48 @@
         rec.n = state.n;
         rec.ts = Date.now();
         p.fx = rec;
+        return { ok: true };
+      }
+      if (action.t === 'joker') {
+        // un joker de plateau : une seule vague, puis la cascade ; aucun coup dépensé
+        var jk = action.k, ji = action.i;
+        var refusJ = refusJoker(state, p, jk, ji);
+        if (refusJ) return { ok: false, error: refusJ };
+        var animJ = action.anim !== false;
+        var recJ = { steps: animJ ? [] : null, rows: [], cols: [], bombs: [], pops: [], arc: 0, wipe: false, combo: 0, gain: 0, shuffled: false };
+        var EJ = ctxOf(state, p, recJ);
+        assureIds(EJ);
+        if (animJ) recJ.before = snapshot(EJ);
+        etoilesAJour(state);
+        var scoreAvJ = p.score, marksJ = zeros(), zoneJ = zeros();
+        joueVague(EJ, marksJ, [], [], zoneJ, {}, function (st) {
+          st.joker = jk;
+          st.at = ji;
+          if (jk === 'cuillere') frappe(EJ, marksJ, zoneJ, ji);
+          else {
+            frappeLigne(EJ, marksJ, zoneJ, ROWC[ji]);
+            frappeColonne(EJ, marksJ, zoneJ, COLC[ji]);
+            st.rows.push(ROWC[ji]);
+            st.cols.push(COLC[ji]);
+          }
+        });
+        settleAll(EJ);
+        cascade(EJ);
+        state.jk = state.jk || {};
+        state.jk[jk] = nbJoue(state, jk) + 1;
+        recJ.combo = Math.max(1, recJ.combo);
+        recJ.kind = 'joker';
+        recJ.at = ji;
+        finDuCoup(state, p, EJ, recJ);
+        recJ.gain = p.score - scoreAvJ;
+        p.lastGain = recJ.gain;
+        p.lastCombo = recJ.combo;
+        state.nf = (state.nf | 0) + 1;
+        recJ.n = 'j' + state.nf; // numéro de film distinct de state.n (les coups joués)
+        recJ.ts = Date.now();
+        recJ.cout = 0;           // valeursAvant : aucun coup à rembobiner
+        recJ.joker = jk;
+        p.fx = recJ;
         return { ok: true };
       }
       return { ok: false, error: 'Action inconnue.' };
@@ -2548,8 +2672,9 @@
   }
 
   function valeursAvant(s, p, fx) {
-    var vals = { moves: p.moves + 1, score: p.score - (fx.gain | 0), restes: [], goalDone: false };
-    if (s.phase === 'result' && fx.bonusMoves) vals.moves = fx.bonusMoves + 1;
+    var cout = fx.cout === undefined ? 1 : fx.cout;
+    var vals = { moves: p.moves + cout, score: p.score - (fx.gain | 0), restes: [], goalDone: false };
+    if (s.phase === 'result' && fx.bonusMoves) vals.moves = fx.bonusMoves + cout;
     var restes = restesObjectif(s, p);
     // on « rembobine » l'objectif
     var parCle = {};
@@ -3091,6 +3216,12 @@
   mod._mulberry = mulberry;
   mod._ARC = ARC;
   mod._ING = ING;
+  mod._JOKERS = JOKERS;
+  mod._refusJoker = refusJoker;
+  mod._refusRab = refusRab;
+  mod._copiePlateau = copiePlateau;
+  mod._valeursAvant = valeursAvant;
+  mod._jokersActifs = function (v) { JOKERS_ACTIFS = !!v; }; // tests de l'interrupteur
 
   GG.register(mod);
   if (typeof module === 'object' && module.exports) module.exports = mod;
