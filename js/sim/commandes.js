@@ -13,9 +13,18 @@
  * et à la manette : 'train', 'volets+', 'volets-', 'freins' (maintien), 'camera', 'action', 'aerofreins',
  * 'inverseurs'. 'pause' ne passe pas par `actions` : il appelle ecran.pause() directement.
  *
+ * INCLINAISON (js/sim/inclinaison.js, commande principale sur téléphone) : reglages.inclinaison vrai → le téléphone est le manche, les
+ * pouces sont libres. Le manche tactile et sa zone disparaissent : glisser sur l'image fait regarder autour de soi. Un bouton « Centrer »
+ * s'ajoute tout seul du côté de la main libre, avec le petit point qui montre l'ordre donné ; il rend aussi l'action 'centrer'.
+ *   c.inclinaison   l'instance (n) : essai(ecran, n), n.muet()…   null si le module n'est pas chargé
+ *   c.penche()      le téléphone est-il la commande en ce moment ?
+ *   Passer reglages.avion ('cigale'…) et assistance : ils choisissent la course et la courbe (PROFILS).
+ *
  * Place occupée (pour poser le HUD) : manche dans le coin bas gauche (≈ 190 px), manette des gaz et
  * boutons dans le coin bas droit (≈ 220 × 240 px), caméra et pause en haut à droite (≈ 130 × 66 px) ;
  * main gauche : les deux coins du bas sont échangés. Mode réaliste : palonnier en bas, au centre (190 × 44 px).
+ * En inclinaison, coin de la main libre : « Centrer », et dessous les freins (assisté) ou le palonnier (réaliste ; les freins restent
+ * alors sous le pouce des gaz, pour freiner et tenir l'axe en même temps) : ≈ 210 × 160 px. Le bas de l'image, au centre, est libre.
  *
  * Clavier : flèches ou ZQSD (manche), A et E (palonnier), Page haut / Page bas (gaz), V et Maj+V (volets),
  * G (train), C (caméra), B (freins), Espace (action), Échap ou P (pause).
@@ -69,6 +78,9 @@
     'volets-': [150, 82, 60], 'volets+': [150, 148, 60], aerofreins: [88, 168, 56], inverseurs: [228, 20, 56],
     freinmain: [212, 22, 56]
   };
+  /* en inclinaison, côté main libre : [distance au bord, distance au bas, diamètre] ; assisté, puis réaliste (palonnier dessous) */
+  var LIBRE_MAIN = [{ centrer: [16, 98, 66], freins: [16, 18, 66] }, { centrer: [16, 84, 66] }];
+  var CENTRER = { id: 'centrer', icone: '', texte: 'Centrer' };
   var LIBRES = [[88, 168, 56], [216, 84, 56], [228, 20, 56], [216, 148, 56], [152, 212, 56]];
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -122,6 +134,7 @@
     function agit(id) {
       if (id === 'pause') { ecran.pause(!ecran.enPause, 'bouton'); return; }
       if (ecran.enPause) return;
+      if (id === 'centrer') calibrer();
       if (files[file].length < 12) files[file].push(id);
     }
 
@@ -175,7 +188,7 @@
       var v = d > M.rayon ? M.rayon / d : 1;
       rond.style.transform = 'translate(' + (dx * v).toFixed(1) + 'px,' + (type === 'voiture' ? '0' : (dy * v).toFixed(1)) + 'px)';
     }
-    suivi(zone, function (p) {
+    var zoneM = suivi(zone, function (p) {
       M.actif = true; M.x0 = p.x; M.y0 = p.y; M.dx = M.dy = 0;
       base.classList.add('actif');
       poseManche(p.x, p.y);
@@ -254,7 +267,8 @@
 
     /* ---------- les boutons ronds ---------- */
     function poseBoutons() {
-      var cote = R.gaucher ? 'left' : 'right', autre = R.gaucher ? 'right' : 'left', mg = R.gaucher ? 'var(--sa-g)' : 'var(--sa-d)';
+      var cote = R.gaucher ? 'left' : 'right', autre = R.gaucher ? 'right' : 'left', mg = R.gaucher ? 'var(--sa-g)' : 'var(--sa-d)', mlibre = R.gaucher ? 'var(--sa-d)' : 'var(--sa-g)';
+      var MAIN = penche() ? LIBRE_MAIN[R.realiste ? 1 : 0] : null;
       var libres = LIBRES.slice(), pris2 = {};
       Object.keys(boutons).forEach(function (id) { if (PLACES[id]) pris2[PLACES[id].join()] = 1; });
       libres = libres.filter(function (p) { return !pris2[p.join()]; });
@@ -267,6 +281,10 @@
           s.top = 'calc(var(--sa-h) + ' + (10 * u) + 'px)';
           s.right = 'calc(var(--sa-d) + ' + ((14 + rang * 62) * u).toFixed(1) + 'px)';
           p = [0, 0, 54];
+        } else if (MAIN && MAIN[id]) { // sous le pouce de la main libre
+          p = MAIN[id];
+          s[autre] = 'calc(' + mlibre + ' + ' + (p[0] * u).toFixed(1) + 'px)';
+          s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';
         } else {
           p = (b.d.place && b.d.place.length === 3 && b.d.place) || PLACES[id] || libres.shift() || [280, 20, 56];
           s[cote] = 'calc(' + mg + ' + ' + (p[0] * u).toFixed(1) + 'px)';
@@ -276,7 +294,9 @@
         s.width = s.height = Math.max(52, p[2] * u).toFixed(1) + 'px';
       });
     }
-    (o.boutons || (type === 'avion' ? BOUTONS_AVION : BOUTONS_VOITURE)).forEach(function (d) {
+    var listeB = (o.boutons || (type === 'avion' ? BOUTONS_AVION : BOUTONS_VOITURE)).filter(function (d) { return d.id !== 'centrer'; });
+    if (GG.sim.inclinaison) listeB.push(CENTRER);
+    listeB.forEach(function (d) {
       var b = document.createElement('button');
       b.type = 'button';
       b.tabIndex = -1;
@@ -284,7 +304,7 @@
       b.setAttribute('data-id', d.id);
       b.setAttribute('aria-label', d.texte || (d.id === 'pause' ? 'Pause' : d.id));
       b.innerHTML = '<span class="sim-rond-ic"></span><span class="sim-rond-tx"></span>';
-      if (ICONES[d.icone]) b.firstChild.innerHTML = ICONES[d.icone]; else b.firstChild.textContent = d.icone || '•';
+      if (ICONES[d.icone]) b.firstChild.innerHTML = ICONES[d.icone]; else b.firstChild.textContent = d.id === 'centrer' ? '' : d.icone || '•';
       b.lastChild.textContent = d.texte || '';
       if (!d.texte) b.classList.add('muet');
       el.appendChild(b);
@@ -315,7 +335,7 @@
       }
       poseBoutons();
       if (!M.actif) repos();
-      base.classList.toggle('cache', !!R.inclinaison);
+      el.classList.toggle('penche', penche());
     }
 
     /* ---------- clavier ---------- */
@@ -372,25 +392,16 @@
     }, 160);
 
     /* ---------- inclinaison du téléphone ---------- */
-    var I = { vu: false, roulis: 0, assiette: 0, r0: 0, a0: 0, cumul: 0, sr: 0, sa: 0, o: { roulis: 0, assiette: 0 }, ecoute: false };
-    function surInclinaison(e) {
-      if (e.beta == null || e.gamma == null) return;
-      var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (root.orientation || 0);
-      inclinaisonDe(e.beta, e.gamma, a + (ecran.tourne ? 90 : 0), I.o);
-      if (!I.vu) { I.roulis = I.o.roulis; I.assiette = I.o.assiette; I.vu = true; }
-      I.roulis += (I.o.roulis - I.roulis) * 0.35;
-      I.assiette += (I.o.assiette - I.assiette) * 0.35;
-      if (I.cumul >= 0 && I.cumul < 14) { // prise en main : la moyenne des premières mesures devient le neutre
-        I.sr += I.o.roulis; I.sa += I.o.assiette; I.cumul++;
-        if (I.cumul === 14) { I.r0 = borne(I.sr / 14, -35, 35); I.a0 = I.sa / 14; I.cumul = -1; }
-      }
-    }
-    function calibrer() { I.cumul = 0; I.sr = I.sa = 0; }
+    var n = GG.sim.inclinaison ? GG.sim.inclinaison.creer({ type: type, reglages: R }) : null, point = n ? GG.sim.inclinaison.repere(ecran, boutons.centrer.el.firstChild) : null;
+    var SN = { roulis: 0, tangage: 0, direction: 0, vivant: false, centre: false, brut: { roulis: 0, assiette: 0, tenue: 0 } };
+    function calibrer() { if (n) n.centrer(); }
+    function penche() { return !!n && !!R.inclinaison; }
     function brancheInclinaison(oui) {
-      if (oui === I.ecoute) return;
-      I.ecoute = oui;
-      if (oui) { I.vu = false; calibrer(); root.addEventListener('deviceorientation', surInclinaison); }
-      else root.removeEventListener('deviceorientation', surInclinaison);
+      if (!n) return;
+      if (oui !== n.branche()) { if (oui) n.brancher(ecran); else n.debrancher(); }
+      point.visible(oui);
+      boutons.centrer.el.classList.toggle('cache', !oui);
+      if (oui) zoneM.lache(); // un doigt resté sur le manche ne le garde pas
     }
 
     /* ---------- lecture, une fois par image ---------- */
@@ -398,28 +409,23 @@
       var p = (cible === 0 || (cible > 0) !== (v > 0) ? lent : vite) * dt;
       return v < cible ? Math.min(cible, v + p) : Math.max(cible, v - p);
     }
-    var lissT = 0, lissR = 0, derniereLecture = 0;
+    var lissT = 0, lissR = 0;
     function lire(dt) {
       dt = dt > 0 ? Math.min(dt, 0.1) : 0;
-      var maintenant = Date.now();
-      if (I.ecoute && maintenant - derniereLecture > 900) calibrer(); // premier instant ou retour de pause : prise en main
-      derniereLecture = maintenant;
       lireManette();
+      if (n && n.branche()) { n.lire(null, SN); point.maj(SN); }
       var bas = (touches.bas ? 1 : 0) - (touches.haut ? 1 : 0), dr = (touches.droite ? 1 : 0) - (touches.gauche ? 1 : 0);
       K.t = vers(K.t, bas, 2.2, 5, dt); K.r = vers(K.r, dr, 2.6, 5.5, dt);
       K.l = vers(K.l, (touches.palD ? 1 : 0) - (touches.palG ? 1 : 0), 2.2, 5, dt);
-      var t, r; // t > 0 : on tire (vers le bas de l'écran)
+      var filtre = false, t, r; // t > 0 : on tire (vers le bas de l'écran)
       if (M.actif) { t = M.dy; r = M.dx; }
       else if (axes.x || axes.y) { t = axes.y; r = axes.x; }
       else if (K.t || K.r) { t = K.t; r = K.r; }
-      else if (I.ecoute && I.vu && I.cumul < 0) {
-        var s = borne(R.sensibilite || 1, 0.4, 2);
-        t = courbe(borne((I.a0 - I.assiette) * s / 24, -1, 1), 0.07);
-        r = courbe(borne((I.roulis - I.r0) * s / 30, -1, 1), 0.06);
-      } else { t = 0; r = 0; }
+      else if (n && n.branche()) { filtre = true; t = R.inverse ? -SN.tangage : SN.tangage; r = SN.roulis; } else { t = 0; r = 0; }
       // un soupçon de lissage : ni tremblement du doigt, ni retard sensible
       var k = 1 - Math.exp(-dt / 0.045);
-      lissT += (t - lissT) * k; lissR += (r - lissR) * k;
+      if (filtre) { lissT = t; lissR = r; } // déjà filtré, et prédit : un lissage de plus ne ferait que du retard
+      else { lissT += (t - lissT) * k; lissR += (r - lissR) * k; }
       if (Math.abs(lissT) < 0.002 && !t) lissT = 0;
       if (Math.abs(lissR) < 0.002 && !r) lissR = 0;
       if (type === 'avion') {
@@ -454,6 +460,7 @@
         for (var k in r) if (r[k] !== undefined) R[k] = r[k];
         if (r && r.assistance) R.realiste = r.assistance === 'realiste';
         if (P && !R.realiste) P.v = 0;
+        if (n) n.regler(R);
         brancheInclinaison(!!R.inclinaison);
         if (ecran.l) place();
       },
@@ -472,6 +479,8 @@
       },
       gaz: function (v) { if (v === undefined) return G.v; G.cible = -1; changeGaz(v, false); return G.v; },
       calibrer: calibrer,
+      inclinaison: n, // pour essai(ecran, cmd.inclinaison), muet()…
+      penche: penche,
       detruire: function () {
         if (!vivant) return;
         vivant = false;
@@ -480,6 +489,7 @@
         retire.forEach(function (f) { f(); });
         retire = [];
         if (finTaille) finTaille();
+        if (point) point.detruire();
         if (el.parentNode) el.parentNode.removeChild(el);
       }
     };

@@ -293,9 +293,11 @@
    * 2. La progression (localStorage) et le module du registre
    * ================================================================ */
   var CLE = 'gg-avion';
-  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, inclinaison: false, gaucher: false, qualite: 'auto', compteur: false };
+  /* commande : 'auto' = en inclinant dès que l'appareil a un capteur (le cas normal sur téléphone), 'incliner' et 'doigt' = le choix du joueur.
+     Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé. */
+  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, qualite: 'auto', compteur: false };
   var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise' };
-  var PERMIS = { assistance: ['assiste', 'realiste'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
+  var PERMIS = { assistance: ['assiste', 'realiste'], commande: ['auto', 'incliner', 'doigt'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
 
   function laMission(id) {
     for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i];
@@ -320,6 +322,7 @@
       var v = p.reglages ? p.reglages[k] : undefined;
       r.reglages[k] = PERMIS[k] ? (PERMIS[k].indexOf(v) !== -1 ? v : REGLAGES[k]) : (typeof v === 'boolean' ? v : REGLAGES[k]);
     }
+    if (p.reglages && p.reglages.inclinaison === true && !p.reglages.commande) r.reglages.commande = 'incliner';      // l'ancien réglage, choisi exprès
     for (k in LIBRE) r.libre[k] = p.libre && p.libre[k] != null ? p.libre[k] : LIBRE[k];
     if (!AVIONS[r.libre.avion]) r.libre.avion = LIBRE.avion;
     r.vols = Math.round(nombre(p.vols, 0, 1e6));
@@ -393,8 +396,10 @@
     id: 'avion', nom: 'Ciel d’Azur', icone: '✈️', min: 1, max: 1, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
     desc: 'Simulateur de vol au-dessus de la vraie Côte d’Azur\u00a0: quinze missions, quatre avions, et tout le ciel en vol libre.',
     regles:
-      '<h4>Voler en une minute</h4><p>Pouce gauche n’importe où à gauche\u00a0: le <strong>manche</strong>. Tirez vers le bas pour monter, poussez pour descendre, ' +
-      'sur les côtés pour virer. Pouce droit\u00a0: la <strong>manette des gaz</strong>. En pilotage assisté, lâchez tout\u00a0: l’avion se remet à plat.</p>' +
+      '<h4>Voler en une minute</h4><p>Le téléphone est votre <strong>manche</strong>\u00a0: penchez-le comme un volant pour virer, ramenez-le vers vous pour monter, ' +
+      'repoussez-le pour descendre. Pouce droit\u00a0: la <strong>manette des gaz</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi. ' +
+      'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat.</p>' +
+      '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un manche naît sous votre pouce gauche, tirez vers le bas pour monter.</p>' +
       '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et tirez doucement quand on vous l’annonce.</p>' +
       '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, tirez un tout petit peu\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
@@ -808,11 +813,10 @@
     var r = V.prog.reglages;
     var voix = true;
     try { voix = GG.reglages.get('voixTour') !== false; } catch (e) {}
-    return '<h3>Pilotage</h3>' + aide() +
+    return '<h3>Pilotage</h3>' + commande() + aide() +
       '<div class="az-regle"><b>Sens du manche</b>' + segments('inverse', [['non', 'Tirer fait monter'], ['oui', 'Pousser fait monter']], r.inverse ? 'oui' : 'non') + '</div>' +
       '<div class="az-regle"><b>Sensibilité</b>' + segments('sensibilite', [[0.7, 'Douce'], [1, 'Normale'], [1.35, 'Vive']], r.sensibilite) + '</div>' +
-      '<div class="az-regle"><b>Manche sous le pouce</b>' + segments('gaucher', [['non', 'Gauche'], ['oui', 'Droit']], r.gaucher ? 'oui' : 'non') + '</div>' +
-      bascule('inclinaison', 'Piloter en inclinant le téléphone', 'La position au départ devient le neutre. Le manche tactile reste disponible.', r.inclinaison) +
+      '<div class="az-regle"><b>Manette des gaz</b>' + segments('gaucher', [['non', 'À droite'], ['oui', 'À gauche']], r.gaucher ? 'oui' : 'non') + '<p>Le reste des commandes se place sous l’autre pouce.</p></div>' +
       '<h3>Affichage</h3><div class="az-regle"><b>Unités</b>' + segments('unites', [['metrique', 'km/h et mètres'], ['aviation', 'Nœuds et pieds']], r.unites) + '</div>' +
       '<div class="az-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>Auto choisit selon le téléphone, puis ajuste la finesse pour rester fluide.</p></div>' +
       bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde pendant le vol.', r.compteur) +
@@ -822,6 +826,16 @@
       '<p>Relief lointain\u00a0: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA).</p>' +
       '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.</p>' +
       '<p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p><p>Avions, missions et sons sont des créations originales. Ce jeu n’est pas un outil de formation ni de navigation.</p></div>';
+  }
+
+  /* incliner ou glisser le doigt : le premier des réglages */
+  function commande() {
+    var peut = capteur(), oui = penche();
+    return '<div class="az-regle"><b>Commande</b>' + segments('commande', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], oui ? 'incliner' : 'doigt') + '<p>' +
+      (!peut ? 'Cet appareil n’a pas de capteur d’inclinaison\u00a0: le manche se pilote au doigt.' :
+        oui ? 'Le téléphone est votre manche\u00a0: penchez-le comme un volant, ramenez-le vers vous pour monter. Un doigt qui glisse sur l’image fait regarder autour de soi.' :
+          'Un manche naît sous votre pouce, dans la moitié de l’écran opposée aux gaz.') + '</p>' +
+      (oui && V.prog.reglages.essaiFait ? '<button type="button" class="btn" data-a="regle" data-c="essaiFait" data-v="non">Refaire la prise en main au prochain vol</button>' : '') + '</div>';
   }
 
   /* ---------- premier téléchargement ---------- */
@@ -927,7 +941,7 @@
   /* --- décoller --- */
   function decoller() {
     if (D.lance) return;
-    if (V.prog.reglages.inclinaison) permission();      // sur iPhone, l’accord se redemande à chaque ouverture, pendant un geste
+    D.accord = penche() ? GG.sim.inclinaison.demander() : null;      // en tout premier : l’iPhone n’accepte la question que pendant le geste, à chaque ouverture
     var cible = V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : volLibre();
     V.cible = cible;
     V.erreur = '';
@@ -982,7 +996,8 @@
   /* Ouvre l'écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à
        GG.sim.avionJeu.lancer({ mission, reglages, donnees, surFin, noter, regler })
      mission  : un objet de MISSIONS, ou { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo }
-     reglages : { assistance, realiste, unites, inverse, sensibilite, inclinaison, gaucher, qualite, compteur }
+     reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, qualite, compteur }
+     accord   : la promesse de GG.sim.inclinaison.demander(), faite dans le geste « Décoller » ('ok' | 'refuse' | 'absent') ; null au doigt
      surFin(res) : une fois, quand on quitte l'écran 3D. res : voir le cahier § 4.9, plus, au choix :
                    cause (phrase), affiche:true (bilan déjà montré en 3D), suite:'suivante' (ouvrir la mission suivante)
      noter(res)  : au choix, à chaque essai terminé sans quitter (« Recommencer ») : les étoiles sont gardées tout
@@ -992,6 +1007,7 @@
     var o = {}, r = V.prog.reglages;
     for (var k in r) o[k] = r[k];
     o.realiste = r.assistance === 'realiste';
+    o.inclinaison = penche();
     return o;
   }
   function lance(cible) {
@@ -1025,7 +1041,7 @@
         GG.sim.charge.hdAuto();
         if (!GG.sim.avionJeu || !GG.sim.avionJeu.lancer) { echec('Le simulateur n’a pas pu démarrer\u00a0: il manque un morceau du jeu. Rechargez l’application avec Internet, puis réessayez.'); return; }
         e.chargement(0.6, 'Installation du décor…');
-        var p = GG.sim.avionJeu.lancer({ mission: cible, reglages: r, donnees: donnees, noter: noter, regler: function (cle, v) { V.prog.reglages[cle] = v; enregistre(); }, surFin: function (res) {
+        var p = GG.sim.avionJeu.lancer({ mission: cible, reglages: r, donnees: donnees, accord: D.accord, noter: noter, regler: retient, surFin: function (res) {
           if (fini) return;
           fini = true; D.lance = false;
           termine(cible, res || {});
@@ -1082,25 +1098,29 @@
     var r = V.prog.reglages;
     if (cle === 'inverse' || cle === 'gaucher') r[cle] = v === 'oui';
     else if (cle === 'sensibilite') r[cle] = +v;
+    else if (cle === 'essaiFait') r[cle] = false;
+    else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     else r[cle] = v;
     enregistre();
   }
-  function permission() { // iOS : la demande doit partir du geste
-    var E = root.DeviceOrientationEvent;
-    if (!E) return Promise.resolve(false);
-    if (!E.requestPermission) return Promise.resolve(true);
-    return E.requestPermission().then(function (x) { return x === 'granted'; }, function () { return false; });
+  /* un réglage changé dans le jeu 3D. « inclinaison » (booléen) devient le choix du joueur */
+  function retient(cle, v) {
+    if (cle === 'inclinaison') { cle = 'commande'; v = v ? 'incliner' : 'doigt'; }
+    V.prog.reglages[cle] = v;
+    enregistre();
+  }
+  function capteur() { return !!GG.sim.inclinaison && GG.sim.inclinaison.possible(); }
+  function penche() { return V.prog.reglages.commande !== 'doigt' && capteur(); }
+  function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, on reste au doigt et on dit comment faire
+    if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
+    GG.sim.inclinaison.demander().then(function (x) {
+      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement GGgames, rouvrez-le, puis touchez «\u00a0Autoriser\u00a0».');
+      if (V.vue === 'accueil') montre(true);
+    });
   }
   function basculeReglage(cle) {
     var r = V.prog.reglages;
     if (cle === 'voix') { try { GG.reglages.set('voixTour', GG.reglages.get('voixTour') === false); } catch (e) {} montre(true); return; }
-    if (cle === 'inclinaison' && !r.inclinaison) {
-      permission().then(function (ok) {
-        if (ok) { r.inclinaison = true; enregistre(); } else info('Ce téléphone n’a pas donné accès à son capteur d’inclinaison.');
-        montre(true);
-      });
-      return;
-    }
     r[cle] = !r[cle];
     enregistre();
     montre(true);
@@ -1212,7 +1232,7 @@
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil') return false; revient(); return true; });
       root.addEventListener('resize', function () { if (visible()) cadreCarte(false); });
       // l'écran 3D et ses commandes sont légers : prêts d'avance, le geste « Décoller » ouvre aussitôt le plein écran
-      setTimeout(function () { if (GG.sim.charge) GG.sim.charge.scripts(['ecran', 'commandes']); }, 400);
+      setTimeout(function () { if (GG.sim.charge) GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); }, 400);
     }
     montre(false);
     if (!D.su) poids().then(function (p) { D.pret = false; if (p.manquants === 0) GG.sim.charge.hdAuto(30000); }, function () {});

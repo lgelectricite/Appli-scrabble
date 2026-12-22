@@ -16,6 +16,7 @@
  *   n.mesure(beta, gamma, angleImage, t) → bool      une mesure à la main (bancs d'essai, autre capteur)
  *   n.muet(delai) → bool                             branché, mais aucune mesure valable depuis « delai » secondes (1,2)
  *   GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'|'ferme'>    « Prenez votre avion en main »
+ *        ('doigt' avec raison vide : le joueur a choisi ; raison 'refus', 'geste', 'absent' ou 'muet' : le capteur manquait)
  *        ('ferme' : l'écran 3D a été refermé entre-temps, il n'y a plus rien à lancer)
  *   GG.sim.inclinaison.repere(ecran, parent) → { el, maj(sortie), visible(bool), detruire() }     le petit point du § 11.8
  *   GG.sim.inclinaison.orienteur() → o               contre-rotation de l'image, pur calcul (voir plus bas)
@@ -735,6 +736,7 @@
     /* le capteur ne dit rien : pourquoi, et comment faire */
     function panne() {
       if (souci) return;
+      if (!MOD.raison) MOD.raison = possible() ? 'muet' : 'absent';                      /* l'appelant distingue ainsi un choix d'une panne */
       souci = boite('sim-incl-souci', el);
       var c = boite('', souci), refus = MOD.raison === 'refus', absent = MOD.raison === 'absent' || !possible(), h = boite('', c, 'h2'), p = boite('', c, 'p'), o, rang;
       h.textContent = refus ? 'L’inclinaison est bloquée' : absent ? 'Pas de capteur d’inclinaison ici' : 'Le téléphone ne dit pas comment vous le tenez';
@@ -807,7 +809,7 @@
           if (S.vivant && S.centre && t - tPret > 1.5) vise(0);
           else if (n.muet && n.muet() && t - tPret > 1.2) panne();
         } else if (etape >= 0 && etape < 4 && !souci && n.muet && n.muet(2)) panne();
-        else if (souci && S.vivant) { ote(); if (etape < 0) tPret = t; }                                                                   /* le capteur s'est réveillé */
+        else if (souci && S.vivant) { ote(); MOD.raison = ''; if (etape < 0) tPret = t; }                                                                   /* le capteur s'est réveillé */
       }
       /* l'avion glisse vers où il penche ; près de l'anneau, un petit coup de pouce */
       i = etape >= 0 && etape < 4 && !pris; dist = sqrt((bx - px) * (bx - px) + (by - py) * (by - py));

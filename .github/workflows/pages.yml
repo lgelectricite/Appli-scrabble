@@ -39,6 +39,16 @@ jobs:
         run: node tests/test_avion_vol.js
       - name: Ciel d’Azur (missions, progression, décor, chargeur)
         run: node tests/test_avion.js
+      - name: Ciel d’Azur (les quinze missions, jouées jusqu’au bout)
+        run: node tests/test_avion_missions.js
+      - name: Ciel d’Azur (pilotage en inclinant le téléphone)
+        run: node tests/test_inclinaison.js
+      - name: Ciel d’Azur (systèmes et pannes)
+        run: node tests/test_avion_systemes.js
+      - name: Ciel d’Azur (pilote automatique)
+        run: node tests/test_avion_pilote.js
+      - name: Ciel d’Azur (météo, urgences, ralenti, postes de pilotage)
+        run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js
       - name: Adversaires IA
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

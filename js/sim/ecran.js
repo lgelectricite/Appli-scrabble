@@ -183,18 +183,27 @@
     }
 
     /* ---- taille et rotation ---- */
+    var ori = GG.sim.inclinaison ? GG.sim.inclinaison.orienteur() : null, relire = 0;
+    e.orienteur = ori; e.angleImage = 0; e.angleCss = 0;
+    function horloge() { return (root.performance ? performance.now() : Date.now()) / 1000; }
     var sonde = div('sim-sonde', cadre); // mesure les encoches (padding = env(...))
     function mesure() {
       if (!ouvert) return;
       var W = el.clientWidth || root.innerWidth, H = el.clientHeight || root.innerHeight;
       if (!W || !H) return;
-      var tourne = H > W, l = tourne ? H : W, h = tourne ? W : H;
-      var change = l !== e.l || h !== e.h || tourne !== e.tourne;
-      e.l = l; e.h = h; e.tourne = tourne;
+      var css = H > W ? 90 : 0, l = css ? H : W, h = css ? W : H, tr = css ? 'translate(' + W + 'px, 0) rotate(90deg)' : 'none';
+      if (ori) { // l'image reste fixe par rapport au téléphone, même si le système tourne la page
+        ori.page(W, H, GG.sim.inclinaison.angleEcran(), horloge());
+        css = ori.css; l = ori.l; h = ori.h; tr = ori.transform;
+        clearTimeout(relire);
+        if (ori.enAttente) relire = setTimeout(mesure, 60);
+      }
+      var change = l !== e.l || h !== e.h || css !== e.angleCss;
+      e.l = l; e.h = h; e.tourne = css % 180 !== 0; e.angleCss = css; e.angleImage = ori ? ori.image : css;
       cadre.style.width = l + 'px';
       cadre.style.height = h + 'px';
-      cadre.style.transform = tourne ? 'translate(' + W + 'px, 0) rotate(90deg)' : 'none';
-      el.classList.toggle('tourne', tourne);
+      cadre.style.transform = tr;
+      el.classList.toggle('tourne', css === 90); el.classList.toggle('tourne-180', css === 180); el.classList.toggle('tourne-270', css === 270);
       el.classList.toggle('petit', h < 380);
       try {
         var cs = getComputedStyle(sonde);
@@ -223,7 +232,7 @@
     var pt = { x: 0, y: 0 };
     e.point = function (evt, sortie) {
       var s = sortie || pt, r = el.getBoundingClientRect(), cx = evt.clientX - r.left, cy = evt.clientY - r.top;
-      if (e.tourne) { s.x = cy; s.y = r.width - cx; } else { s.x = cx; s.y = cy; }
+      if (ori) ori.point(cx, cy, s); else if (e.tourne) { s.x = cy; s.y = r.width - cx; } else { s.x = cx; s.y = cy; }
       return s;
     };
     e.surTaille = function (f) {
@@ -441,6 +450,9 @@
     }
     function arrete() { if (image) cancelAnimationFrame(image); image = 0; }
     function relance() { if (!image && fn && ouvert && !e.enPause && !mort) { dernier = 0; image = requestAnimationFrame(tic); } }
+    /* appelés par n.lire() (js/sim/inclinaison.js) à chaque image */
+    e.tenir = function (oui) { if (ori && ori.tenu !== !!oui) { ori.tenir(oui); mesurePlusTard(); } };
+    e.gravite = function (x, y) { if (ori && ori.gravite(x, y, horloge())) mesure(); };
     e.boucle = function (f) {
       fn = f;
       attente = false;
@@ -453,6 +465,7 @@
       oui = !!oui;
       if (!ouvert || mort || oui === e.enPause) return;
       e.enPause = oui;
+      if (oui) e.tenir(false); // en pause, l'image suit de nouveau la page
       el.classList.toggle('en-pause', oui);
       if (oui) { arrete(); if (cause !== 'cache') redessine(); }
       else { if (voulu && !enPlein()) e.plein(); veille(); }

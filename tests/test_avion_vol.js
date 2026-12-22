@@ -1,17 +1,18 @@
 const ROOT = require('path').join(__dirname, '..');
 /*
- * Tests du modèle de vol de Ciel d’Azur (js/sim/avion-vol.js), sans écran : des pilotes d’essai font voler les quatre avions
+ * Tests du modèle de vol de Ciel d’Azur (js/sim/avion-vol.js), sans écran : des pilotes d’essai font voler les cinq avions
  * et l’on compare les chiffres aux fiches. Chaque ligne affiche la mesure, pour relire le comportement d’un coup d’œil.
  */
 const V = require(ROOT + '/js/sim/avion-vol.js');
 const KT = V.KT, DEG = 180 / Math.PI, DT = 1 / 60, FTMIN = 196.85;
-const IDS = ['cigale', 'mistral', 'pelican', 'comete'], MODES = ['assiste', 'realiste'];
+const IDS = ['cigale', 'mistral', 'pelican', 'comete', 'zenith'], MODES = ['assiste', 'realiste'];
 
 let failures = 0;
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n + (e !== undefined ? '  [' + e + ']' : ''));
   else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + e : '')); }
 }
+const LIGNE = { comete: 1, zenith: 1 };                                   /* les avions de ligne */
 const borne = (v, a, b) => v < a ? a : v > b ? b : v;
 const ecart = d => ((d % 360) + 540) % 360 - 180;                       /* angle ramené entre −180 et 180 */
 const f = (x, d) => x === null || x === undefined ? '—' : x.toFixed(d === undefined ? 1 : d);
@@ -80,8 +81,8 @@ function manchePente(P, g) {
 function pilote(id, mode, o) {
   o = o || {};
   const P = V.AVIONS[id], K = P.masse > 50000 ? 2.2 : P.masse > 10000 ? 1.6 : 1, pente = o.pente || 0, y0 = o.y || 0;
-  const vise = o.vise || (id === 'comete' ? -300 : id === 'pelican' ? -150 : -90), hRep = V.preparer(id).hRepos, vref = P.vitesses.vref;
-  const hf = (id === 'comete' ? 14 : id === 'pelican' ? 8 : id === 'mistral' ? 5.5 : 4.5) * (pente > 0.01 ? 1.6 : 1) * (mode === 'assiste' ? 0.85 : 1);
+  const vise = o.vise || (id === 'zenith' ? -380 : id === 'comete' ? -300 : id === 'pelican' ? -150 : -90), hRep = V.preparer(id).hRepos, vref = P.vitesses.vref;
+  const hf = (id === 'zenith' ? 30 : id === 'comete' ? 14 : id === 'pelican' ? 8 : id === 'mistral' ? 5.5 : 4.5) * (pente > 0.01 ? 1.6 : 1) * (mode === 'assiste' ? 0.85 : 1);
   let ig = null, it = 0;
   return (a, c) => {
     const vs = Math.max(20, a.vsol), h = a.hauteur, q = a.w.x * DEG;
@@ -94,7 +95,7 @@ function pilote(id, mode, o) {
       if (mode === 'assiste') { c.lacet = c.roulis = c.tangage = 0; return; }
       c.lacet = borne(-(ecart(a.cap) + borne(a.x * 1.2, -5, 5)) * 0.05 + a.w.y * 0.5, -1, 1);
       c.roulis = borne(-a.roulis * 0.06 + a.w.z * 0.3, -1, 1);
-      const th = pente * DEG + (id === 'mistral' ? 7 : id === 'comete' ? borne((a.vsol - 45) * 0.3, 0, 6) : borne((a.vi / P.vitesses.vr - 0.8) * 20, 0, 5));
+      const th = pente * DEG + (id === 'mistral' ? 7 : LIGNE[id] ? borne((a.vsol - 45) * 0.3, 0, 6) : borne((a.vi / P.vitesses.vr - 0.8) * 20, 0, 5));
       c.tangage = id === 'mistral' && a.vsol < 27 ? 0.6 : borne(it + (borne((th - a.tangage) * 1.2, -4, 4) - q) * 0.05 * K, -0.8, 1);
       return;
     }
@@ -115,12 +116,12 @@ function pilote(id, mode, o) {
       return;
     }
     let vz = vs * Math.tan(gC / DEG);
-    if (h < hf) vz = Math.max(vz, -(0.45 + h * (id === 'comete' ? 0.24 : 0.36)) + pente * vs);
+    if (h < hf) vz = Math.max(vz, -(0.45 + h * (id === 'zenith' ? 0.16 : id === 'comete' ? 0.24 : 0.36)) + pente * vs);
     const qC = borne((vz - a.vz) / vs * DEG * 1.1 * (h < hf && K > 1 ? 1.5 : 1.6 / K), -4, 4);
     it = borne(it + (qC - q) * 0.06 * DT, -0.5, 0.6); c.tangage = borne(it + (qC - q) * 0.07 * K * (id === 'mistral' ? 0.5 : 1), -1, 1);
     if (h < hf * 0.55) phi = borne(versAxe, -4, 4);
     c.roulis = borne((phi - a.roulis) * 0.05 * Math.sqrt(K) + a.w.z * 0.35, -1, 1);
-    c.lacet = h < (id === 'comete' ? 6 : 2.2) ? borne(-ecart(a.cap) * 0.12 + a.w.y * 1.2, -1, 1) : borne(a.beta * 0.05, -1, 1);
+    c.lacet = h < (LIGNE[id] ? 6 : 2.2) ? borne(-ecart(a.cap) * 0.12 + a.w.y * 1.2, -1, 1) : borne(a.beta * 0.05, -1, 1);
   };
 }
 /* un atterrissage complet : rend de quoi juger */
@@ -129,7 +130,7 @@ function atterrir(id, mode, o) {
   const P = V.AVIONS[id], m = o.montagne ? montagne() : plat(o), y0 = o.montagne ? 1111 : 0;
   m.vent = vent(o.vent || 0, o.rafales, y0);
   const a = V.creer(id, {
-    x: o.x === undefined ? (o.vent ? 0 : 40) : o.x, y: y0 + V.preparer(id).hRepos + 1400 * Math.tan(3 / DEG), z: o.montagne ? 1340 : 1400 + (id === 'comete' ? -300 : -90),
+    x: o.x === undefined ? (o.vent ? 0 : 40) : o.x, y: y0 + V.preparer(id).hRepos + 1400 * Math.tan(3 / DEG), z: o.montagne ? 1340 : 1400 + (id === 'zenith' ? -380 : id === 'comete' ? -300 : -90),
     cap: 0, vitesse: P.vitesses.vref * (o.montagne ? 1.08 : 1.02), pente: -3, volets: 1, train: true, assistance: mode, graine: 3
   });
   const p = pilote(id, mode, { enfant: o.enfant, pente: o.montagne ? 0.046 : 0, y: y0, vise: o.montagne ? -60 : undefined });
@@ -142,7 +143,7 @@ const dire = r => (r.a.casse ? 'CASSÉ : ' + r.a.casse + ' ; ' : '') + 'toucher 
   ' m, arrêt à ' + f(r.arret, 0) + ' m du seuil, écart maximal ' + f(r.xm) + ' m';
 
 /* décollage : gaz à fond, et en réaliste on tire à Vr */
-const CRAN = { cigale: 1 / 3, mistral: 0, pelican: 0.4, comete: 0.5 };
+const CRAN = { cigale: 1 / 3, mistral: 0, pelican: 0.4, comete: 0.5, zenith: 0.5 };
 function decoller(id, mode, o) {
   o = o || {};
   const P = V.AVIONS[id], m = o.m || plat(o), a = V.creer(id, Object.assign({ auSol: true, volets: CRAN[id], assistance: mode, graine: 3 }, o.depart)), z0 = a.z, cap0 = a.cap;
@@ -167,14 +168,14 @@ function decoller(id, mode, o) {
  * Tour de piste complet à droite : décollage, montée, virage, vent arrière, base, finale, arrêt. note(a, c, t, phase) sert au
  * banc d’essai pour tracer les courbes.
  */
-const TOUR = { cigale: [250, 1500, 1900, 90], mistral: [250, 1700, 2300, 120], pelican: [300, 2200, 3000, 115], comete: [460, 4600, 6500, 215] };
+const TOUR = { cigale: [250, 1500, 1900, 90], mistral: [250, 1700, 2300, 120], pelican: [300, 2200, 3000, 115], comete: [460, 4600, 6500, 215], zenith: [460, 6000, 8500, 235] };
 function circuit(id, mode, o) {
   o = o || {};
   const P = V.AVIONS[id], [H, X, Z, KTS] = TOUR[id], K = P.masse > 50000 ? 2.2 : P.masse > 10000 ? 1.6 : 1, m = plat(); m.vent = vent(o.vent || 0, o.rafales);
   const a = V.creer(id, { auSol: true, volets: CRAN[id], assistance: mode, graine: 3 }), app = pilote(id, mode, {}), r = { a: a, g: 1, phi: 0, beta: 0, creux: 0, haut: 0 };
   let ph = 'roulage', ig = 1, it = 0, hmax = 0;
   const croisiere = (c, cap, vC) => {
-    const phi = borne(ecart(cap - a.route) * 1.2, -25, 25), ev = vC - a.vi; let vz = borne((H - a.y) * 0.12, -4, id === 'comete' ? 11 : id === 'mistral' ? 9 : 4.2);
+    const phi = borne(ecart(cap - a.route) * 1.2, -25, 25), ev = vC - a.vi; let vz = borne((H - a.y) * 0.12, -4, LIGNE[id] ? 11 : id === 'mistral' ? 9 : 4.2);
     ig = borne(ig + ev * 0.02 * DT, 0, 1); c.gaz = borne(ig + ev * 0.06 / K, 0, 1);
     if (vz > 3 && a.vi < vC) { vz = Math.min(vz, Math.max(1.5, a.vz)); c.gaz = 1; }
     if (mode === 'assiste') { c.lacet = 0; c.roulis = borne(phi / P.assiste.inclinaison, -1, 1); c.tangage = Math.abs(H - a.y) < 4 && Math.abs(a.vz) < 1 ? 0 : manchePente(P, borne(Math.atan2(vz, a.vsol) * DEG, -6, 10)); return; }
@@ -193,9 +194,9 @@ function circuit(id, mode, o) {
       }
       if (a.hauteur > 40) ph = 'montée';
     } else if (ph === 'montée') { c.volets = a.vi > P.vitesses.vs1 * 1.35 ? 0 : CRAN[id]; croisiere(c, 0, KTS * KT); if (a.y > H * 0.6) ph = 'traversier'; }
-    else if (ph === 'traversier') { c.volets = 0; croisiere(c, 90, KTS * KT); if (a.x > X - a.vsol * (id === 'comete' ? 18 : 14)) ph = 'vent arrière'; }
+    else if (ph === 'traversier') { c.volets = 0; croisiere(c, 90, KTS * KT); if (a.x > X - a.vsol * (LIGNE[id] ? 18 : 14)) ph = 'vent arrière'; }
     else if (ph === 'vent arrière') { c.volets = 0; croisiere(c, 180 + borne((a.x - X) * 0.03, -20, 20), KTS * KT); if (a.z > Z) ph = 'base'; }
-    else if (ph === 'base') { c.volets = borne(c.volets + DT / 12, 0, 0.7); croisiere(c, 270, P.vitesses.vref * 1.25); if (a.x < a.vsol * (id === 'comete' ? 22 : 13)) ph = 'finale'; }
+    else if (ph === 'base') { c.volets = borne(c.volets + DT / 12, 0, 0.7); croisiere(c, 270, P.vitesses.vref * 1.25); if (a.x < a.vsol * (id === 'zenith' ? 26 : id === 'comete' ? 22 : 13)) ph = 'finale'; }
     else fin = app(a, c, t);
     if (!a.auSol) { r.g = Math.max(r.g, a.g); r.phi = Math.max(r.phi, Math.abs(a.roulis)); if (a.hauteur > 5) r.beta = Math.max(r.beta, Math.abs(a.beta)); }
     if (ph === 'montée' || ph === 'traversier') { hmax = Math.max(hmax, a.hauteur); r.creux = Math.max(r.creux, hmax - a.hauteur); }
@@ -233,7 +234,7 @@ console.log('--- Interface du cahier ---');
 /* ================= SIGNES ================= */
 console.log('--- Sens des commandes ---');
 MODES.forEach(mode => {
-  const essai = (id, k, v) => { const a = V.creer(id, { y: 1500, cap: 0, assistance: mode }), t0 = a.tangage; voler(a, {}, id === 'mistral' && k === 'roulis' ? 0.5 : 1.6, (b, c) => { c[k] = v; }); return { a: a, t0: t0 }; };
+  const essai = (id, k, v) => { const a = V.creer(id, { y: 1500, cap: 0, assistance: mode }), t0 = a.tangage; voler(a, {}, id === 'mistral' && k === 'roulis' ? 0.5 : id === 'zenith' ? 3 : 1.6, (b, c) => { c[k] = v; }); return { a: a, t0: t0 }; };
   const non = [];
   IDS.forEach(id => {
     let r = essai(id, 'tangage', 0.35); if (!(r.a.vz > 0.5 && r.a.tangage > r.t0)) non.push(id + ' tirer');
@@ -259,7 +260,7 @@ function mesurerVs(id, vol) {
   });
   return { v: v / KT, fiche: V.decrochageA(a) / KT, ev: l.some(e => e.t === 'decroche') };
 }
-[['cigale', 0, 53], ['cigale', 0.5, null], ['cigale', 1, 48], ['mistral', 0, 58], ['pelican', 0, 70], ['pelican', 0.4, null], ['pelican', 1, 57], ['comete', 0, 150], ['comete', 0.5, null], ['comete', 1, 109]].forEach(k => {
+[['cigale', 0, 53], ['cigale', 0.5, null], ['cigale', 1, 48], ['mistral', 0, 58], ['pelican', 0, 70], ['pelican', 0.4, null], ['pelican', 1, 57], ['comete', 0, 150], ['comete', 0.5, null], ['comete', 1, 109], ['zenith', 0, 160], ['zenith', 0.5, null], ['zenith', 1, 118]].forEach(k => {
   const r = mesurerVs(k[0], k[1]), but = k[2] || r.fiche;
   check(V.AVIONS[k[0]].nom + ', volets ' + Math.round(k[1] * 100) + ' % : décroche vers ' + f(but, 0) + ' kt', Math.abs(r.v / but - 1) < 0.045 && r.ev, 'mesuré ' + f(r.v) + ' kt');
 });
@@ -278,7 +279,7 @@ function mesurerVs(id, vol) {
 console.log('--- Montée, finesse, vitesse ---');
 {
   /* meilleure montée stabilisée, en balayant les vitesses */
-  const bornes = { cigale: [650, 950], mistral: [2800, 3800], pelican: [1300, 2300], comete: [2300, 3300] };
+  const bornes = { cigale: [650, 950], mistral: [2800, 3800], pelican: [1300, 2300], comete: [2300, 3300], zenith: [2600, 3900] };
   IDS.forEach(id => {
     const P = V.AVIONS[id], masse = id === 'pelican' ? 19000 : P.masse; let best = -1e9, vb = 0;
     for (let v = P.vitesses.vs1 * 1.1; v < P.vitesses.vne * 0.8; v += 2) {
@@ -288,7 +289,7 @@ console.log('--- Montée, finesse, vitesse ---');
     best *= FTMIN;
     check(P.nom + ' : meilleure montée' + (id === 'pelican' ? ' (à 19 t)' : ''), entre(best, bornes[id][0], bornes[id][1]), f(best, 0) + ' ft/min à ' + f(vb / KT, 0) + ' kt');
   });
-  const fin = { cigale: [8.5, 9.8], mistral: [6.8, 9], pelican: [8.5, 11], comete: [15.5, 19] };
+  const fin = { cigale: [8.5, 9.8], mistral: [6.8, 9], pelican: [8.5, 11], comete: [15.5, 19], zenith: [15.5, 19] };
   IDS.forEach(id => {
     /* vrai plané, moteur coupé, à la vitesse de meilleure finesse */
     const P = V.AVIONS[id], a = V.creer(id, { y: 2500, vitesse: P.vitesses.vplane * 1.13, moteur: false, pente: -5, assistance: 'realiste' }); let y0, d = 0, it = 0;
@@ -300,9 +301,9 @@ console.log('--- Montée, finesse, vitesse ---');
     const r = d / (y0 - a.y);
     check(P.nom + ' : finesse moteur coupé', entre(r, fin[id][0], fin[id][1]) && !a.casse, f(r) + ' à ' + f(a.vi / KT, 0) + ' kt');
   });
-  const vm = { cigale: [115, 140], mistral: [170, 205], pelican: [170, 210], comete: [300, 420] };
+  const vm = { cigale: [115, 140], mistral: [170, 205], pelican: [170, 210], comete: [300, 420], zenith: [330, 460] };
   IDS.forEach(id => {
-    let v = 60; const P = V.AVIONS[id]; while (v < 260 && V.trimer(id, { altitude: 300, vitesse: v, pente: 0 }).possible) v += 0.5;
+    const P = V.AVIONS[id]; let v = Math.max(60, P.vitesses.vs1 * 1.2); while (v < 260 && V.trimer(id, { altitude: 300, vitesse: v, pente: 0 }).possible) v += 0.5;
     check(P.nom + ' : vitesse maximale en palier', entre(v / KT, vm[id][0], vm[id][1]), f(v / KT, 0) + ' kt');
   });
   const e = V.trimer('cigale', { altitude: 500, vitesse: 60 }), g = V.trimer('cigale', { altitude: 3000, vitesse: 60 });
@@ -326,7 +327,7 @@ MODES.forEach(mode => IDS.forEach(id => {
 console.log('--- Roulis et virage ---');
 {
   const taux = (id, mode, v) => { const a = V.creer(id, { y: 1500, vitesse: v, assistance: mode }); let p = 0; voler(a, {}, 1.6, (b, c) => { c.roulis = 1; p = Math.max(p, -b.w.z * DEG); }); return p; };
-  const r = { cigale: [50, 80], mistral: [330, 400], pelican: [25, 45], comete: [18, 36] };
+  const r = { cigale: [50, 80], mistral: [330, 400], pelican: [25, 45], comete: [18, 36], zenith: [13, 28] };
   IDS.forEach(id => {
     const P = V.AVIONS[id], p = taux(id, 'realiste', P.vitesses.croisiere), q = taux(id, 'assiste', P.vitesses.croisiere), s = taux(id, 'realiste', P.vitesses.vref);
     check(P.nom + ' : taux de roulis', entre(p, r[id][0], r[id][1]) && q < p && s < p && s > 8, 'croisière ' + f(p, 0) + '°/s (assisté ' + f(q, 0) + '), approche ' + f(s, 0) + '°/s');
@@ -346,7 +347,7 @@ console.log('--- Roulis et virage ---');
 /* ================= DOUCEUR ================= */
 console.log('--- Assisté : douceur du manche ---');
 {
-  const lim = { cigale: [0.4, 1.7], mistral: [-0.5, 3.3], pelican: [0.5, 1.6], comete: [0.6, 1.4] };
+  const lim = { cigale: [0.4, 1.7], mistral: [-0.5, 3.3], pelican: [0.5, 1.6], comete: [0.6, 1.4], zenith: [0.6, 1.4] };
   IDS.forEach(id => {
     let g0 = 1, g1 = 1, dep = 0, fin = 0, g3 = 1;
     [0.3, -0.3, 0.6, -0.6, 0.85, -0.85].forEach(s => {
@@ -359,18 +360,18 @@ console.log('--- Assisté : douceur du manche ---');
     });
     check(V.AVIONS[id].nom + ' : échelons de manche', g0 > lim[id][0] && g1 < lim[id][1] && dep < 0.14 && fin < 1, 'de ' + f(g0) + ' à ' + f(g1) + ' g (' + f(g3) + ' g au tiers du manche), dépassement ' + f(dep * 100, 0) + ' %, pente au lâcher ' + f(fin, 2) + '°');
   });
-  /* volets rentrés bien trop tôt, juste après l’envol : l’avion ne doit pas s’enfoncer */
-  ['cigale', 'pelican', 'comete'].forEach(id => {
+  /* volets rentrés bien trop tôt, juste après l’envol : l’avion ne doit pas s’enfoncer (le Zénith, 270 t, garde son palier à 5 m près) */
+  ['cigale', 'pelican', 'comete', 'zenith'].forEach(id => {
     const a = V.creer(id, { auSol: true, volets: CRAN[id], assistance: 'assiste' }); let h = 0, creux = 0;
     voler(a, calme, 100, (b, c) => { c.gaz = 1; if (b.hauteur > 20 || h > 20) { c.volets = 0; c.train = false; } h = Math.max(h, b.hauteur); creux = Math.max(creux, h - b.hauteur); });
-    check(V.AVIONS[id].nom + ' : volets rentrés à 20 m du sol', !a.casse && creux < 2 && a.volets < 0.01 && a.hauteur > 100, 'creux ' + f(creux) + ' m, ' + f(a.hauteur, 0) + ' m et ' + f(a.vi / KT, 0) + ' kt après 100 s');
+    check(V.AVIONS[id].nom + ' : volets rentrés à 20 m du sol', !a.casse && creux < (id === 'zenith' ? 5 : 2) && a.volets < 0.01 && a.hauteur > 100, 'creux ' + f(creux) + ' m, ' + f(a.hauteur, 0) + ' m et ' + f(a.vi / KT, 0) + ' kt après 100 s');
   });
 }
 
 /* ================= DÉCOLLAGE ================= */
 console.log('--- Décollage (piste en dur, niveau de la mer) ---');
 {
-  const l = { cigale: [220, 380], mistral: [130, 330], pelican: [150, 420], comete: [1100, 1750] };
+  const l = { cigale: [220, 380], mistral: [130, 330], pelican: [150, 420], comete: [1100, 1750], zenith: [1300, 2100] };
   MODES.forEach(mode => IDS.forEach(id => {
     const r = decoller(id, mode);
     check(V.AVIONS[id].nom + ' ' + mode, !r.a.casse && !r.alerte && entre(r.roulage, l[id][0], l[id][1]) && r.xm < 4 && r.creux > -0.01 && r.a.hauteur > 40,
@@ -387,14 +388,14 @@ console.log('--- Décollage (piste en dur, niveau de la mer) ---');
 /* ================= ATTERRISSAGE ================= */
 console.log('--- Atterrissage par un petit pilote d’essai ---');
 {
-  const l = { cigale: 520, mistral: 1050, pelican: 700, comete: 1350 };
+  const l = { cigale: 520, mistral: 1050, pelican: 700, comete: 1350, zenith: 1650 };
   MODES.forEach(mode => IDS.forEach(id => {
     const r = atterrir(id, mode);
     check(V.AVIONS[id].nom + ' ' + mode, r.ok && r.vz < (mode === 'assiste' ? 1.2 : 2.3) && r.arret < l[id] && r.xm < 12, dire(r));
   }));
   IDS.forEach(id => { const r = atterrir(id, 'assiste', { enfant: true }); check(V.AVIONS[id].nom + ' : un enfant qui vise à peu près', r.ok && r.vz < 1.8 && r.xm < 10, dire(r)); });
   IDS.forEach(id => MODES.forEach(mode => {
-    const k = id === 'comete' ? 25 : id === 'pelican' ? 18 : 12, r = atterrir(id, mode, { vent: k });
+    const k = LIGNE[id] ? 25 : id === 'pelican' ? 18 : 12, r = atterrir(id, mode, { vent: k });
     check(V.AVIONS[id].nom + ' ' + mode + ' : ' + k + ' kt de travers', r.ok && r.vz < 3 && r.xm < 21, dire(r));
   }));
   IDS.forEach(id => { const r = atterrir(id, 'assiste', { vent: 8, rafales: 1.5 }); check(V.AVIONS[id].nom + ' assisté dans les rafales', r.ok && r.xm < 10, dire(r)); });
@@ -594,7 +595,63 @@ console.log('--- Moteurs, freinage, pannes ---');
   check('panne moteur assistée : il plane tout seul à bonne vitesse, puis repart', !p.casse && entre(vi / KT, 62, 78) && entre(vz, -5, -2.5) && n < 1500 && p.vz > 1.5, f(vi / KT, 0) + ' kt, ' + f(vz) + ' m/s, hélice ' + f(n, 0) + ' tr/min');
   const u = V.creer('pelican', { y: 600, gaz: 0.8 }); V.panne(u, true, 0); voler(u, {}, 30, (b, c) => { c.gaz = 1; });
   check('Pélican assisté sur un seul moteur : il vole droit et tient l’altitude', !u.casse && Math.abs(ecart(u.cap)) < 8 && u.y > 590 && Math.abs(u.roulis) < 6, 'cap ' + f(ecart(u.cap)) + '°, ' + f(u.y - 600, 0) + ' m');
+  /* quatre moteurs : chacun le sien, puis tous */
+  const z = V.creer('zenith', { y: 900, gaz: 0.5 }), un = i => { V.replacer(z, { y: 900, gaz: 0.5 }); V.panne(z, true, i); voler(z, {}, 20, (b, c) => { c.gaz = 0.8; }); return z.regimes.map(r => r > 0.3 ? 1 : 0).join('') + (z.panne ? ' tout' : ''); };
+  const l4 = [un(0), un(1), un(2), un(3), un(undefined)];
+  check('Zénith : quatre régimes, quatre pannes distinctes', l4.join() === '0111,1011,1101,1110,0000 tout', l4.join(' '));
+  MODES.forEach(mode => {
+    V.replacer(z, { y: 900, gaz: 0.4, vitesse: V.AVIONS.zenith.vitesses.vplane, masse: undefined, assistance: mode }); V.panne(z, true, 0); V.panne(z, true, 1); let phi = 0, it = 0;
+    voler(z, {}, 45, (b, c, t) => {
+      c.gaz = 0.75; phi = Math.max(phi, Math.abs(b.roulis)); if (mode === 'assiste') return;
+      /* un pilote correct : ailes à plat au manche, bille au centre au pied, assiette tenue */
+      c.roulis = borne(-b.roulis * 0.06 + b.w.z * 0.6, -1, 1); it = borne(it + b.beta * 0.02 * DT * 3, -0.8, 0.8); c.lacet = borne(it + b.beta * 0.12, -1, 1); c.tangage = borne((borne(5 - b.vz * 0.8, -2, 10) - b.tangage) * 0.06 - b.w.x * 1.2, -0.5, 0.5);
+    });
+    check('Zénith ' + mode + ' sur les deux réacteurs de droite : il reste pilotable', !z.casse && phi < 20 && z.y > 850 && z.vi > V.AVIONS.zenith.vitesses.vs1 * 1.1, 'inclinaison ' + f(phi) + '° au plus, ' + f(z.y - 900, 0) + ' m, ' + f(z.vi / KT, 0) + ' kt');
+  });
   const k = V.creer('mistral', { y: 500, carburant: 0.5 }); voler(k, {}, 90, (b, c) => { c.gaz = 1; }); check('réservoir vide : le moteur s’arrête', k.carburant === 0 && k.poussee < 50);
+}
+
+/* ================= PANNES, AMERRISSAGE D’URGENCE, CAS LIMITES ================= */
+console.log('--- Pannes venues des systèmes, amerrissage, cas limites ---');
+{
+  const Y = require(ROOT + '/js/sim/avion-systemes.js'), non = [];
+  const neutre = n => ({
+    moteurs: Array.from({ length: n }, () => ({ marche: true, gaz: 1, poussee: 1, trainee: 0 })), volets: { max: 1, fige: false, asymetrie: 0, vitesse: 1 },
+    train: { jambes: [1, 1, 1], bloque: false, secours: false, roule: [0, 0, 0], freins: [1, 1, 1] }, freins: 1, freinAuto: 0, gouvernes: { tangage: 1, roulis: 1, lacet: 1, lenteur: 0 },
+    aerofreins: 1, inverseurs: Array.from({ length: n }, () => true), portance: 1, trainee: 0, masse: 0, carburant: 0, balourd: 0
+  });
+  /* effets neutres : le même vol, au bit près (consommation nulle des deux côtés : avec les systèmes, ce sont eux qui la comptent) */
+  IDS.forEach(id => MODES.forEach(mode => {
+    const vole = E => {
+      const M = V.AVIONS[id].moteur, conso = M.conso, a = V.creer(id, { y: 700, z: 0, cap: 20, assistance: mode, graine: 3 }); M.conso = 0; if (E) { a.effets = neutre(M.x.length); a.effets.carburant = a.carburant; }
+      voler(a, calme, 25, (b, c, t) => { const k = Math.floor(t); c.gaz = 0.6; c.tangage = 0.3 * Math.sin(k); c.roulis = 0.5 * Math.sin(k * 0.7); c.volets = k > 8 ? 0.5 : 0; c.train = k > 12; c.aerofreins = k > 18 ? 1 : 0; });
+      M.conso = conso; return [a.x, a.y, a.z, a.vi, a.roulis, a.tangage].join();
+    };
+    if (vole(false) !== vole(true)) non.push(id + ' ' + mode);
+  }));
+  check('effets neutres : trajectoire identique au bit près', !non.length, non.join(', ') || undefined);
+  /* un feu de réacteur mené par les vrais systèmes : le moteur s’arrête aussi dans le vol */
+  ['comete', 'zenith'].forEach(id => {
+    const a = V.creer(id, { y: 900, gaz: 0.5 }), s = Y.creer(id, { depart: 'vol', graine: 4 }); s.panne('feu', { moteur: 1 }); let ok = s.pannes.length > 0, n = 0;
+    voler(a, {}, 90, (b, c, t) => { s.pas(b, null, DT); if (t > 4 && (n++ % 120) === 0) { const e = s.suivante(); if (e) s.commande(e.cle, e.valeur); } s.evenements.length = 0; c.gaz = 0.6; });
+    check(V.AVIONS[id].nom + ' : feu au réacteur 1, procédure suivie, il vole sur les autres', ok && !a.casse && a.regimes[0] < 0.2 && a.regimes[a.regimes.length - 1] > 0.4 && Math.abs(a.roulis) < 8, 'régimes ' + a.regimes.map(r => f(r, 2)).join(' '));
+  });
+  /* amerrissage d’un avion sans coque : seulement si la mission le demande, à plat et lentement */
+  const mer = plat({ mer: true }), eau = (id, ok) => {
+    const P = V.AVIONS[id], a = V.creer(id, { y: 30, vitesse: P.vitesses.vref, pente: -3, volets: 1, train: false, assistance: 'assiste' });
+    const ev = voler(a, mer, 60, (b, c) => { c.volets = 1; c.train = false; c.amerrir = ok; c.gaz = 0; return !(b.casse || b.flotte && b.vsol < 5); }); return { a: a, ev: ev.filter(e => e.t === 'touche') };
+  };
+  ['comete', 'zenith'].forEach(id => {
+    const r = eau(id, true), n = eau(id, false);
+    check(V.AVIONS[id].nom + ' : amerrissage d’urgence, il flotte ; sans la mission, il se brise', !r.a.casse && r.a.flotte && r.ev.length > 0 && r.ev[0].eau && !!n.a.casse, r.a.casse || 'toucher ' + (r.ev.length ? f(r.ev[0].vz, 2) : '—') + ' m/s ; sinon « ' + n.a.casse + ' »');
+  });
+  /* au sol, les volets rentrent quand on le demande, même arrêté */
+  const g = V.creer('comete', { auSol: true, volets: 1, assistance: 'assiste' }); voler(g, calme, 20, (b, c) => { c.volets = 0; c.freins = 1; });
+  check('assisté : au sol, les volets rentrent', g.volets < 0.01, f(g.volets, 2));
+  /* Comète trop lourde (71 t), volets rentrés, gaz réduits : la vitesse plancher reste sous vfe, les volets peuvent donc sortir */
+  const c = V.creer('comete', { y: 900, carburant: 15000, vitesse: 115, assistance: 'assiste' }), P = V.AVIONS.comete; let v1 = 0;
+  voler(c, {}, 80, (b, k, t) => { k.gaz = 0; k.train = false; k.volets = 0; if (t > 60) v1 = Math.max(v1, b.vi); });
+  check('Comète de 71 t, volets rentrés, gaz réduits : sa vitesse plancher permet de sortir les volets', c.masse > 70000 && !c.casse && v1 < P.vitesses.vfe && v1 > V.decrochageA(c) * 1.08, f(v1 / KT, 0) + ' kt, limite volets ' + f(P.vitesses.vfe / KT, 0) + ' kt, décrochage ' + f(V.decrochageA(c) / KT, 0) + ' kt');
 }
 
 /* ================= ACCIDENTS ================= */
@@ -666,7 +723,7 @@ console.log('--- Calcul ---');
   check('10 minutes de commandes folles et de tempête par avion : que des nombres, jamais sous terre', !faux && !dessous && vmax < 260, img + ' images, ' + remises + ' accidents, pointe ' + f(vmax, 0) + ' m/s');
 
   let pire = 0;
-  IDS.forEach(id => { const a = V.creer(id, { auSol: true }), c = { gaz: 0.3 }; for (let i = 0; i < 2000; i++) V.pas(a, c, calme, DT); const t = process.hrtime.bigint(); for (let i = 0; i < 6000; i++) V.pas(a, c, calme, DT); pire = Math.max(pire, Number(process.hrtime.bigint() - t) / 6e6); });
+  IDS.forEach(id => { const a = V.creer(id, { auSol: true }), c = { gaz: 0.3 }; for (let i = 0; i < 2000; i++) V.pas(a, c, calme, DT); /* temps de processeur consommé, pas l’heure : les autres programmes de la machine ne comptent pas */ const t = process.cpuUsage(); for (let i = 0; i < 6000; i++) V.pas(a, c, calme, DT); const d = process.cpuUsage(t), us = (d.user + d.system) / 6000; pire = Math.max(pire, us); });
   check('coût d’une image de calcul', pire < 100, f(pire, 1) + ' µs');
 }
 

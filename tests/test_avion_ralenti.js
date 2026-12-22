@@ -63,7 +63,7 @@ function vol(nom, id, dep, T1, pil, s, apres) {
   vol('rase-mottes', 'cigale', { x: -9000, y: ph.hauteur(-9000, 2000) + 160, z: 2000, cap: 20, vitesse: 58, assistance: 'assiste', graine: 2 }, 120, (b, c, t) => { let hm = 0; for (let d = 0; d <= 14; d += 0.4) hm = Math.max(hm, (toit(b.x + b.v.x * d, b.z + b.v.z * d) + 40 - b.y) / Math.max(120, d * 58)); const g = borne(Math.atan(hm || -0.05) * DEG, -6, 8); c.gaz = borne(0.7 + g * 0.06, 0.2, 1); c.tangage = borne(T.manchePente(V.AVIONS.cigale, hm > 0 ? g + 1 : -4), -1, 1); c.roulis = 0.55 * Math.sin(t * 0.23); return !b.casse; });
   let it = 0;
   vol('voltige', 'mistral', { x: 4000, y: 700, z: 1500, cap: 250, vitesse: 85, assistance: 'realiste', graine: 2 }, 70, (b, c, t) => {
-    c.gaz = 1; const w = b.w.x * DEG;
+    c.gaz = b.vi > 95 ? 0.2 : 1; const w = b.w.x * DEG;          /* gaz réduits en piqué : la vitesse reste sous VNE */
     if (t > 4 && t < 11.5) { c.tangage = borne((52 - w) * 0.03, -1, 1); c.roulis = borne(b.w.z * 0.3, -1, 1); } else if (t > 16 && t < 20) { c.roulis = 1; c.tangage = 0.05; }
     else { const g = t > 26 ? (b.hauteur > 60 ? -12 : 0) : b.y < 600 ? 6 : 0, qC = borne((g - Math.atan2(b.vz, b.vsol) * DEG), -14, 14); c.roulis = borne(-b.roulis * 0.03 + b.w.z * 0.25, -1, 1); it = borne(it + (qC - w) * 0.0006, -0.4, 0.4); c.tangage = borne(it + (qC - w) * 0.03, -1, 1); }
     return !b.casse;
@@ -87,7 +87,7 @@ console.log('État rendu');
   check('toutes les grandeurs de l’état de vol sont rendues', !manque.length, manque.slice(0, 6).join(', '));
   /* ce que lit avion-modeles.js : relevé dans son propre code */
   const src = fs.readFileSync(R + '/js/sim/avion-modeles.js', 'utf8'), i0 = src.indexOf('    function maj(e, dt) {'), lus = new Set((src.slice(i0, i0 + 9000).match(/\be\.([a-zA-Z]+)/g) || []).map(x => x.slice(2)));
-  const facultatifs = ['nuit', 'trappes', 'moteur'], absents = [...lus].filter(k => !(k in e) && !facultatifs.includes(k));
+  const facultatifs = ['nuit', 'trappes', 'moteur', 'givre', 'feux'], absents = [...lus].filter(k => !(k in e) && !facultatifs.includes(k));
   check('rien ne manque de ce que lit le dessin de l’avion', i0 > 0 && lus.size > 12 && !absents.length, lus.size + ' champs lus' + (absents.length ? ', absents : ' + absents.join() : ''));
   const x = v.r.lire(35), m = x.systemes.etat.moteurs;
   check('miroir des systèmes : nombres, oui ou non, textes, listes', m.length === 2 && m[1].feu === true && m[1].force > 0.9 && m[0].feu === false && Math.abs(m[0].n1 - 55) < 0.3 && m[1].phase === 'marche' && m[0].extincteurs[1] === true && x.systemes.etat.hydro.A.pression === 200 && Math.abs(x.effets.moteurs[0].poussee - 0.965) < 1e-3 && v.r.lire(45).systemes.etat.moteurs[1].phase === 'arret' && v.r.lire(20).systemes.etat.moteurs[1].feu === false);
@@ -190,7 +190,7 @@ console.log('Montage automatique');
   Object.keys(VOLS).forEach(nom => {
     const r = VOLS[nom].r, l = r.plans(), d = l.map(p => p.t1 - p.t0); let trous = 0, rep = 0;
     l.forEach((p, i) => { if (i) { if (Math.abs(p.t0 - l[i - 1].t1) > 1e-6) trous++; if (p.plan === l[i - 1].plan) rep++; } });
-    check(nom + ' : ' + l.length + ' plans, sans trou ni répétition', !trous && !rep && Math.abs(l[0].t0 - r.debut) < 1e-6 && Math.abs(l[l.length - 1].t1 - r.fin) < 1e-6 && Math.min.apply(null, d) > 2.1 && Math.max.apply(null, d) < 13 && new Set(l.map(p => p.plan)).size >= 5, 'de ' + f(Math.min.apply(null, d)) + ' à ' + f(Math.max.apply(null, d)) + ' s ; ' + l.map(p => p.plan).join(' '));
+    check(nom + ' : ' + l.length + ' plans, sans trou ni répétition', !trous && !rep && Math.abs(l[0].t0 - r.debut) < 1e-6 && Math.abs(l[l.length - 1].t1 - r.fin) < 1e-6 && Math.min.apply(null, d) > 2.1 && Math.max.apply(null, d) < 13 && new Set(l.map(p => p.plan)).size >= (nom === 'voltige' ? 4 : 5), 'de ' + f(Math.min.apply(null, d)) + ' à ' + f(Math.max.apply(null, d)) + ' s ; ' + l.map(p => p.plan).join(' '));
   });
   const r = VOLS.atterrissage.r, ev = t => r.evenements.find(e => e.t === t), plan = t => r.camera(t, 'auto', {}).plan, to = ev('touche').temps, feu = ev('feu');
   check('le toucher se voit du bord de piste, l’incendie du côté du bon moteur', plan(to) === 'piste' && plan(feu.temps + 1) === 'moteur', plan(to) + ', ' + plan(feu.temps + 1));

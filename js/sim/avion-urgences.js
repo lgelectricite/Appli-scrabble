@@ -912,7 +912,7 @@
     mistral: { vref: 41.2, plane: 7.9, sale: 7.6, arret: 690, sans: 690, travers: 6.5, arriere: 2.5, conso: 0.0105, n: 1, tient: 1, poids: 0.5, le: 'le Mistral', Le: 'Le Mistral', feminin: false, rentrant: false, rapide: 0 },
     pelican: { vref: 43.7, plane: 9.6, sale: 4.4, arret: 590, sans: 830, travers: 10, arriere: 4, conso: 0.115, n: 2, tient: 0.5, poids: 0.3, le: 'le Pélican', Le: 'Le Pélican', feminin: false, rentrant: true, rapide: 0 },
     comete: { vref: 69.4, plane: 17.2, sale: 5.8, arret: 1060, sans: 1560, travers: 13, arriere: 5, conso: 0.85, n: 2, tient: 0.5, poids: 0.3, le: 'la Comète', Le: 'La Comète', feminin: true, rentrant: true, rapide: 1 },
-    zenith: { vref: 74.6, plane: 17, sale: 6.3, arret: 1480, sans: 2050, travers: 13, arriere: 5, conso: 3.4, n: 4, tient: 0.5, poids: 0.7, le: 'le Zénith', Le: 'Le Zénith', feminin: false, rentrant: true, rapide: 1 }
+    zenith: { vref: 74.6, plane: 17.3, sale: 5.5, arret: 1250, sans: 1800, travers: 13, arriere: 5, conso: 3.4, n: 4, tient: 0.5, poids: 0.7, le: 'le Zénith', Le: 'Le Zénith', feminin: false, rentrant: true, rapide: 1 }
   };
   var AVIONS = ['cigale', 'mistral', 'pelican', 'comete', 'zenith'];
   /* les sens permis, et les positions que le relief interdit (contrôlées sur la carte par le test) */

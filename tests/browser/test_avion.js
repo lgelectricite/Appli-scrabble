@@ -2,6 +2,7 @@
  * « Ciel d’Azur » dans un vrai navigateur : de la tuile de l’accueil au bilan,
  * en passant par le doigt sur les commandes, la pause, le bouton retour
  * d’Android, l’accident et la reprise, puis un vol libre avec chaque avion.
+ * (Le pilotage en inclinant a son propre essai : test_avion_inclinaison.js.)
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion.js
  *
@@ -64,7 +65,7 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   console.log('--- Accueil et menu ---');
   await p.goto(URL);
   await p.waitForSelector('.game-tile[data-g="avion"]');
-  await p.evaluate(() => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, reglages: { qualite: 'eco' }, libre: {}, vus: {} })));
+  await p.evaluate(() => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, reglages: { qualite: 'eco', commande: 'doigt' }, libre: {}, vus: {} })));
   await p.click('.game-tile[data-g="avion"]');
   await p.waitForSelector('[data-a="fiche"][data-v="envol"]');
   const toilesAvant = (await p.evaluate(() => document.querySelectorAll('canvas').length));

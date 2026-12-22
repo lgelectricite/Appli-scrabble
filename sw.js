@@ -8,7 +8,8 @@
    - Les sons (bruitages et musiques d'ambiance) ont eux aussi leur cache :
      les bruitages sont installés d'office, chaque musique est gardée dès
      qu'elle a été écoutée (ou préchargée), puis sert hors ligne.
-   - Les jeux 3D : le décor (data/cote-azur/) et la bibliothèque 3D ont leur
+   - Les jeux 3D : le décor (data/cote-azur/), les postes de pilotage
+     (data/cockpits/, table poids.json) et la bibliothèque 3D ont leur
      cache, TROISD, rempli au premier vol par js/sim/charge.js (avec une vraie
      progression) et conservé d'une version de l'appli à l'autre. Chaque
      fichier y porte sa version dans son adresse (?v=version-octets, d'après
@@ -16,20 +17,29 @@
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
      reprendre). Ne changer le nom du cache que si sa forme change. */
-var CACHE = 'gggames-v58';
+var CACHE = 'gggames-v59';
 var TROISD = 'gggames-3d-1';
-var TROISD_RE = /\/(data\/cote-azur\/.+|vendor\/three\.min\.js)$/;
+var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
 // publié (404) n'empêche pas l'installation
 var LEGERS = [
   'js/sim/outils.js',
+  'js/sim/inclinaison.js',
   'js/sim/monde.js',
   'js/sim/decor.js',
   'js/sim/ecran.js',
   'js/sim/commandes.js',
   'js/sim/sons.js',
   'js/sim/avion-vol.js',
+  'js/sim/avion-systemes.js',
+  'js/sim/avion-meteo.js',
+  'js/sim/avion-pilote.js',
+  'js/sim/avion-urgences.js',
   'js/sim/avion-modeles.js',
+  'js/sim/cockpit-cadrans.js',
+  'js/sim/cockpit.js',
+  'js/sim/avion-console.js',
+  'js/sim/avion-ralenti.js',
   'js/sim/avion-jeu.js',
   'img/avion-titre.webp',
   'img/avion-cigale.webp',
@@ -80,6 +90,7 @@ var ASSETS = [
   'css/games/manoir.css',
   'css/games/chat.css',
   'css/games/avion.css',
+  'css/games/avion-console.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',
@@ -230,7 +241,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin === self.location.origin && TROISD_RE.test(url.pathname)) {
     if (event.request.headers.get('x-gg-charge')) return;
     event.respondWith(caches.open(TROISD).then(function (cache) {
-      var table = /\/monde\.json$/.test(url.pathname);
+      var table = /\/(monde|poids)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {

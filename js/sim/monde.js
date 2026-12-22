@@ -17,6 +17,13 @@
  *     très lointain prend exactement la couleur du ciel derrière lui.
  *   - Unités de lumière : éclairement du soleil hors atmosphère ≈ 4 ; toutes les couleurs sont linéaires. Au
  *     crépuscule l'éclairage est relevé (gain) plutôt que l'exposition : une lampe d'émission 1 garde le même éclat.
+ *   - Reflets (scene.environment) : ciel, nuages, mer, terre, villes et pistes tels qu'on les voit d'ici, à travers la brume. Refaits
+ *     par petits morceaux quand la lumière ou l'altitude change, et tous les kilomètres environ, au plus une fois toutes les huit secondes.
+ *
+ * En plus de docs/JEUX-3D.md, 4.2 :
+ *   m.gabarit(d)      demi-taille (m) de l'avion suivi, pour que la carte d'ombres le contienne (les modèles l'appellent) ; m.grainOmbre : m par point
+ *   m.lueur(k)        0..1 : un éclair illumine tout le paysage ; à redonner à chaque image (decor.eclair s'en charge)
+ *   m.meteoActuelle, m.uniformes   lecture seule : météo du moment, lumière et brume partagées avec le décor et les modèles
  */
 (function (root) {
   'use strict';
@@ -598,7 +605,9 @@
     '  float a = clamp( rel.y * mBrumeA.y, -70.0, 70.0 );',
     '  float f = abs( a ) < 0.001 ? 1.0 - 0.5 * a : ( 1.0 - exp( - a ) ) / a;',
     '  float t = mBrumeA.x * exp( - max( camY, 0.0 ) * mBrumeA.y ) * f * dist;',
-    '  return exp( - mBrumeR * dist * exp( - max( camY + 0.5 * rel.y, 0.0 ) * mBrumeA.z ) - t );',
+    /* vu de haut, le voile de l'air s'amincit plus vite que le calcul ne le dit : les reliefs gardent leurs couleurs */
+    '  float net = smoothstep( 700.0, 5200.0, camY );',
+    '  return exp( - mBrumeR * dist * ( 1.0 - 0.42 * net ) * exp( - max( camY + 0.5 * rel.y, 0.0 ) * mBrumeA.z ) - t * ( 1.0 - 0.55 * net ) );',
     '}',
     'vec3 mBrume( const in vec3 c, const in vec3 rel, const in float camY ) {',
     '  vec3 t = mTraverse( rel, camY );',
@@ -791,7 +800,7 @@
 
     /* ---- grain du sol : la photo reste nette de près ; choisi d'après sa couleur, la pente et la carte ---- */
     'vec3 graine( const in vec3 a, const in vec2 xz, const in float dist, const in float ny, const in float boise, const in float bati, const in vec4 g1, const in vec4 g2, const in vec4 g3, const in float pres ) {',
-    '  float so = a.r + a.g + a.b + 1e-4;',
+    '  vec3 a2 = a; float so = a.r + a.g + a.b + 1e-4;',
     '  float vert = smoothstep( 0.00, 0.12, ( 2.0 * a.g - a.r - a.b ) / so );',
     '  float veg = clamp( max( vert * 0.9, boise ) * ( 1.0 - 0.75 * smoothstep( 0.33, 0.75, so ) ), 0.0, 1.0 );',
     '  float gris = ( 1.0 - smoothstep( 0.04, 0.16, ( max( a.r, max( a.g, a.b ) ) - min( a.r, min( a.g, a.b ) ) ) / so ) ) * smoothstep( 0.995, 0.9995, ny );',
@@ -809,11 +818,17 @@
     '    mo += f1 * ( veg * ( g1.r - 0.46 ) * 0.75 + roche * ( g1.g - 0.5 ) * 1.0 + urb * ( g1.b - 0.5 ) * 0.50 + ( 1.0 - veg ) * ( g1.g - 0.5 ) * 0.28 * ( 1.0 - 0.6 * gris ) );',
     '    if ( dist < 320.0 ) {',
     '      vec4 g0 = texture2D( mGrain, mat2( 0.616, -0.788, 0.788, 0.616 ) * xz / 8.3 );',
-    '      mo += ( 1.0 - smoothstep( 60.0, 320.0, dist ) ) * ( veg * ( g0.r - 0.46 ) * 0.70 + ( 1.0 - veg ) * ( ( g0.g - 0.5 ) * 0.62 + ( g0.a - 0.5 ) * 0.36 ) * ( 1.0 - 0.7 * gris ) );',
+    '      mo += ( 1.0 - smoothstep( 60.0, 320.0, dist ) ) * ( veg * ( g0.r - 0.46 ) * 0.70 + ( 1.0 - veg ) * ( ( g0.g - 0.5 ) * 0.62 + ( g0.a - 0.5 ) * 0.36 ) * ( 1.0 - 0.45 * gris ) );',
     '    }',
+    /* à hauteur d'homme : cailloux, touffes, taches ; les sols blanchis par la photo d'été reprennent du corps */
+    '    if ( dist < 110.0 ) {',
+    '      vec4 gp = texture2D( mGrain, mat2( 0.31, 0.95, -0.95, 0.31 ) * xz / 1.93 );',
+    '      mo += ( 1.0 - smoothstep( 18.0, 110.0, dist ) ) * ( ( gp.g - 0.5 ) * 0.55 + ( gp.a - 0.5 ) * 0.40 ) * ( 1.0 - 0.35 * gris );',
+    '    }',
+    '    a2 *= mix( vec3( 1.0 ), vec3( 0.62, 0.585, 0.52 ), smoothstep( 0.55, 1.45, so ) * ( 0.70 + 0.6 * g2.a ) );',
     '  }',
     /* verts méditerranéens : plus chauds que sur la photo d'avion, voilée de bleu */
-    '  return a * mix( vec3( 1.0 ), vec3( 1.10, 1.08, 0.66 ), veg ) * max( 0.18, 1.0 + mo );',
+    '  return a2 * mix( vec3( 1.0 ), vec3( 1.10, 1.08, 0.66 ), veg ) * max( 0.18, 1.0 + mo );',
     '}',
 
     /* un pixel de la photo lointaine (100 m) mêle bois, cultures et maisons : on le redécoupe en taches de même moyenne */
@@ -1129,7 +1144,7 @@
        dhd, dpres : distances d'emploi ; ombre : côté de la carte d'ombre ; env : largeur de l'environnement ;
        mo : mémoire de textures à ne pas dépasser, même pendant les fondus (Mo) */
     eco: { portee: 1500, hd: 0, pres: 4, dhd: 0, dpres: 6500, aniso: 4, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 110 },
-    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 128, loin: 1536, mo: 166 },
+    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 166 },
     haute: { portee: 3800, hd: 3, pres: 6, dhd: 4600, dpres: 13000, aniso: 16, ombre: 2048, grain: 512, env: 256, loin: 2048, mo: 245 }
   };
 
@@ -1565,9 +1580,8 @@
       U.mBrumeA.value.set(r.bA, 1 / r.hA, 1 / HR);
       if (sol3.y > -0.055) c.set(r.soleil[0], r.soleil[1], r.soleil[2]).multiplyScalar(lisse(-0.055, 0.0, sol3.y));
       else c.set(0.20, 0.25, 0.34).multiplyScalar(m.nuit * borne(lune3.y * 2, 0, 1) * (1 - 0.9 * r.voile) * (1 - 0.8 * r.brouillard));
-      U.uCielE.value.set(r.ciel[0], r.ciel[1], r.ciel[2]); U.uSolE.value.set(r.sol[0], r.sol[1], r.sol[2]);
+      poserCiel(); U.uSolE.value.set(r.sol[0], r.sol[1], r.sol[2]);
       soleil.color.setRGB(c.x, c.y, c.z); soleil.intensity = 1;
-      hemi.color.setRGB(r.ciel[0], r.ciel[1], r.ciel[2]); hemi.groundColor.setRGB(r.sol[0], r.sol[1], r.sol[2]); hemi.intensity = 1;
       var so = r.soleil, vis = v * v;
       U.uDisque.value.set(so[0] * 34 * vis, so[1] * 34 * vis, so[2] * 34 * vis, (1 - r.brouillard) * vis);
       U.uHaloS.value.set(so[0] * 0.25 * vis, so[1] * 0.23 * vis, so[2] * 0.20 * vis);
@@ -1619,12 +1633,32 @@
     var pmrem = null, cibleEnv = null, EL = Q.env, EH = EL / 2, envD = new Uint16Array(EL * EH * 4), envT = texDonnees(envD, EL, EH, THREE.RGBAFormat, THREE.HalfFloatType, true);
     envT.mapping = THREE.EquirectangularReflectionMapping; envT.wrapS = THREE.RepeatWrapping;
     var c3 = [0, 0, 0];
+    /*
+     * Au-dessus de l'horizon : le ciel et ses nuages (les mêmes que leurs ombres au sol). Au-dessous : ce que le regard touche vraiment
+     * — mer, terre, ville, bitume — à la distance où il le touche, à travers la brume. D'où, sur la tôle, une ligne de côte à sa place.
+     */
+    var SE = { y: 0, nx: 0, ny: 1, nz: 0, type: 'terre', piste: null }, ENV = { mer: [0.012, 0.040, 0.062], terre: [0.17, 0.145, 0.10], herbe: [0.085, 0.095, 0.045], foret: [0.040, 0.055, 0.028], ville: [0.20, 0.175, 0.15], piste: [0.13, 0.13, 0.13] };
+    var grainEnv = null;
+    function nuageEnv(x, z) {
+      var nu = U.mNuages.value, g = grainEnv, n = g.width, a = x * nu.z + nu.x, b = z * nu.z + nu.y; a = Math.floor((a - Math.floor(a)) * n); b = Math.floor((b - Math.floor(b)) * n);
+      return g.data[(b * n + a) * 4 + 3] / 255;
+    }
     function ligneEnv(j) {
-      var el = ((j + 0.5) / EH - 0.5) * Math.PI, y = Math.sin(el), ce = Math.cos(el), s = U.mAzSoleil.value, r = atm.res, k, f = 1 - Math.exp(-Math.abs(y) * 5);
+      var el = ((j + 0.5) / EH - 0.5) * Math.PI, y = Math.sin(el), ce = Math.cos(el), s = U.mAzSoleil.value, r = atm.res, k, L = U.uLumDir.value, LC = U.uLumCoul.value, H = Math.max(cam.y - Math.max(ph.hauteur(cam.x, cam.z), 0), 2.5), seuil = U.mNuagesB.value.x;
+      if (!grainEnv && U.mGrain.value && U.mGrain.value.image && U.mGrain.value.image.data) grainEnv = U.mGrain.value.image;
+      var fait = y < 0 ? Math.min(H / Math.max(-y, 1e-3), 90000) : 0, bas = cam.y, tr = [0, 0, 0], di = bas / r.hA, moy = y < 0 ? Math.exp(-di) * Math.min((Math.exp(Math.min(di, 60) * Math.min(1, fait * -y / Math.max(bas, 1))) - 1) / Math.max(di * Math.min(1, fait * -y / Math.max(bas, 1)), 1e-3), 60) : 0;
+      if (y < 0) for (k = 0; k < 3; k++) tr[k] = Math.exp(-fait * (r.bA * Math.min(moy, 1) + BR[k] * 0.62));
+      var dn = met.base - cam.y, voit = grainEnv && y > 0.03 && dn > 60 && met.nuages > 0.03 && met.nuages < 0.8, dnu = voit ? dn / y : 0;
       for (var i = 0; i < EL; i++) {
-        var a = ((i + 0.5) / EL - 0.5) * 2 * Math.PI, o = (j * EL + i) * 4;
-        atm.lire(ce * Math.cos(a), y, ce * Math.sin(a), s.x, s.y, c3);
-        for (k = 0; k < 3; k++) envD[o + k] = demi(Math.min(40, y >= 0 ? c3[k] : mel(c3[k], r.sol[k] / Math.PI * 0.8, f)));
+        var a = ((i + 0.5) / EL - 0.5) * 2 * Math.PI, o = (j * EL + i) * 4, cx = ce * Math.cos(a), cz = ce * Math.sin(a), v = 0, alb = null, lum = 0;
+        atm.lire(cx, y, cz, s.x, s.y, c3);
+        if (y < 0) {
+          var px = cam.x + cx * fait, pz = cam.z + cz * fait; alb = ENV[ph.sol(px, pz, SE).type] || ENV.terre; lum = alb === ENV.ville ? m.nuit * 0.05 : alb === ENV.piste ? m.nuit * 0.03 : 0;
+          for (k = 0; k < 3; k++) { v = alb[k] * (LC.getComponent(k) * Math.max(L.y, 0) * 0.9 + r.ciel[k]) / Math.PI + (alb === ENV.mer ? r.moyenne[k] * (0.04 + 0.35 * Math.pow(1 + y, 5)) : 0) + lum * [1, 0.72, 0.42][k]; envD[o + k] = demi(Math.min(40, v * tr[k] + c3[k] * (1 - tr[k]))); }
+        } else {
+          if (voit) v = lisse(seuil, seuil + 0.10, nuageEnv(cam.x + cx * dnu, cam.z + cz * dnu)) * lisse(0.03, 0.16, y) * 0.85;
+          for (k = 0; k < 3; k++) envD[o + k] = demi(Math.min(40, v ? mel(c3[k], (LC.getComponent(k) * 0.42 + r.ciel[k] * 0.55) / Math.PI, v) : c3[k]));
+        }
         envD[o + 3] = 15360;
       }
     }
@@ -1632,13 +1666,11 @@
       envT.needsUpdate = true;
       try {
         if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
-        var n = pmrem.fromEquirectangular(envT); scene.environment = n.texture;
-        if (cibleEnv) cibleEnv.dispose();
-        cibleEnv = n;
+        cibleEnv = pmrem.fromEquirectangular(envT, cibleEnv); scene.environment = cibleEnv.texture;       // toujours la même cible : rien à recréer
       } catch (e) { if (root.console) root.console.warn('monde : environnement', e); }
     }
     function lancerEnv() {
-      saleEnv = false; calcule.env = maintenant(); calcule.envY = cam.y;
+      saleEnv = false; calcule.env = maintenant(); calcule.envY = cam.y; calcule.envX = cam.x; calcule.envZ = cam.z;
       file.push({ n: EH, f: ligneEnv, i: 0 }, { n: 1, f: finirEnv, i: 0 });
     }
 
@@ -1651,7 +1683,7 @@
         return;
       }
       var L = U.uLumDir.value, sol = ph.hauteur(s.x, s.z), h = Math.max(0, s.y - sol), fort = U.uLumCoul.value.y > 0.02;
-      var r = h < 40 ? 68 : h < 150 ? 50 : 36; if (r !== rayonOmbre) { rayonOmbre = r; var c = soleil.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.far = 3000; c.updateProjectionMatrix(); }
+      var r = Math.max(h < 40 ? 68 : h < 150 ? 50 : 36, gabarit); if (h < 40 && gabarit > 30) r = 78; if (r !== rayonOmbre) { rayonOmbre = r; m.grainOmbre = 2 * r / Q.ombre; var c = soleil.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.far = 3000; c.updateProjectionMatrix(); }
       /* le centre avance par pas d'un texel dans le plan de la carte : les ombres ne grésillent pas */
       haut3.set(0, 1, 0); droite.crossVectors(haut3, L).normalize(); haut3.crossVectors(L, droite);
       var px = 2 * r / Q.ombre, a = s.x * droite.x + s.y * droite.y + s.z * droite.z, b = s.x * haut3.x + s.y * haut3.y + s.z * haut3.z;
@@ -1659,6 +1691,18 @@
       tmp3.set(s.x + droite.x * a + haut3.x * b, s.y + droite.y * a + haut3.y * b, s.z + droite.z * a + haut3.z * b);
       soleil.target.position.copy(tmp3); soleil.position.copy(tmp3).addScaledVector(L, 260); soleil.target.updateMatrixWorld(); soleil.updateMatrixWorld();
       renderer.shadowMap.autoUpdate = fort;
+    }
+    /* demi-taille (m) de l'avion suivi : la carte d'ombres le contient toujours ; m.grainOmbre : mètres par point de cette carte */
+    var gabarit = 0; m.grainOmbre = 0.1;
+    m.gabarit = function (d) { gabarit = +d || 0; };
+    /* éclair : le ciel entier éclaire le paysage, 0..1 ; à redonner à chaque image tant qu'il dure (js/sim/decor.js s'en charge) */
+    var lueur = 0, lueurMise = 0;
+    m.lueur = function (k) { lueur = borne(+k || 0, 0, 1); };
+    function poserLueur() { if (lueur || lueurMise) { lueurMise = lueur; poserCiel(); } }
+    /* éclairement du ciel : l'atmosphère, plus les lampadaires de la côte renvoyés par un plafond de nuages, plus l'éclair du moment */
+    function poserCiel() {
+      var r = atm.res, k = lueur * 1.5, v = m.nuit * lisse(0.3, 0.9, met.nuages) * (1 - 0.4 * r.brouillard), a = r.ciel[0] + 0.62 * k + 0.052 * v, b = r.ciel[1] + 0.72 * k + 0.040 * v, c = r.ciel[2] + k + 0.030 * v;
+      U.uCielE.value.set(a, b, c); hemi.color.setRGB(a, b, c); hemi.groundColor.setRGB(r.sol[0] + 0.2 * k + 0.020 * v, r.sol[1] + 0.2 * k + 0.014 * v, r.sol[2] + 0.2 * k + 0.009 * v); hemi.intensity = 1;
     }
     var precision_ = { proche: 1, loin: 330000 };
     /*
@@ -1681,7 +1725,7 @@
       var e = camera.matrixWorld.elements, S = U.uSoleil.value, f = -(e[8] * S.x + e[9] * S.y + e[10] * S.z), eb = lisse(0.55, 1, f) * lisse(-0.05, 0.08, sol3.y) * (1 - atm.res.voile);
       var vise = m.exposition * (1 - 0.40 * eb);
       oeil = oeil && Math.abs(dt) < 0.2 ? oeil + (vise - oeil) * Math.min(1, dt * 2.2) : vise;
-      renderer.toneMappingExposure = oeil;
+      renderer.toneMappingExposure = oeil * (1 + 0.35 * lueur);
     }
     m.tranche = 3;                                     // millisecondes par image pour les calculs de fond
     m.maj = function (dt, camera, sujet) {
@@ -1700,7 +1744,7 @@
       nu.x = (nu.x - ph.meteoVent.dx * vf * dt * nu.z) % 1; nu.y = (nu.y - ph.meteoVent.dz * vf * dt * nu.z) % 1;
       U.uHautsD.value.x -= dt * 0.00065; U.uHautsD.value.y -= dt * 0.0002;
       U.uPhare.value.set(phare.x - cam.x, phare.y - cam.y, phare.z - cam.z, phare.f);
-      ombrePortee(sj); adapter(dt, camera);
+      ombrePortee(sj); poserLueur(); adapter(dt, camera);
       gererPhotos(dt, sj);
       /* le ciel dépend un peu de l'altitude : on refait la table par petits morceaux quand elle change */
       if (!file.length) {
@@ -1711,17 +1755,21 @@
           if (!memeLumiere()) lancerOmbres();
           if (Math.abs(sol3.y - calcule.envSel) > 0.012 || Math.abs(y0 - calcule.envY) > 900 || Math.abs(atm.res.voile - calcule.envVoile) > 0.1) { saleEnv = true; calcule.envSel = sol3.y; calcule.envVoile = atm.res.voile; }
         } else if (saleEnv && maintenant() - calcule.env > 1500) lancerEnv();
+        /* la côte, la ville ou la mer défilent sous l'avion : les reflets suivent, au plus une fois toutes les huit secondes */
+        else if (maintenant() - calcule.env > 8000 && Math.abs(cam.x - calcule.envX) + Math.abs(cam.z - calcule.envZ) + 3 * Math.abs(cam.y - calcule.envY) > 500 + cam.y * 0.8) lancerEnv();
       }
       if (file.length) { var d = maintenant(); do { var w = file[0]; w.f(w.i++); if (w.i >= w.n) file.shift(); } while (file.length && maintenant() - d < m.tranche); }
       if (m.decor && m.decor.maj) m.decor.maj(dt, camera, sujet || cam);
     };
     /* attend que tout soit net autour d'un point (avant le fondu d'ouverture) : Promise */
     m.preparer = function (x, y, z, camera) {
-      var s = { x: x, y: y, z: z }, fin = maintenant() + 12000;
+      var s = { x: x, y: y, z: z }, fin = maintenant() + 12000, neuf = true;
       return new Promise(function (ok) {
         (function suite() {
           if (mort) { ok(); return; }
           if (camera) { camera.updateMatrixWorld(); choisirCarreaux(camera); } else { cam.x = x; cam.y = y; cam.z = z; }
+          /* on arrive d'une autre altitude : le ciel, la brume et les reflets d'ici, tout de suite */
+          if (neuf) { neuf = false; if (Math.abs(Math.max(cam.y, 4) - calcule.y0) > Math.max(25, 0.1 * calcule.y0)) toutRefaire(false); }
           var vide = !envois.length && !file.length; fois = 0; gererPhotos(1, s);
           while (file.length) { var w = file[0]; w.f(w.i++); if (w.i >= w.n) { file.shift(); if (file.length % 2 === 0) break; } }
           if (saleEnv && !file.length) { lancerEnv(); vide = false; }

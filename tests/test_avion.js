@@ -56,6 +56,10 @@ check('état copiable (JSON) et résumé lisible', JSON.stringify(mod.redact(st)
 const sale = mod._assainit({ m: { envol: { e: [5, null, 'x'], s: -4, t: 'zz', n: 1e99 }, lune: { e: [1, 1, 1] } }, reglages: { qualite: 'ultra', inverse: 'oui', sensibilite: 1.35 }, libre: { avion: 'fusee' } });
 check('progression abîmée remise d’aplomb', sale.m.envol.e.join() === '1,0,1' && sale.m.envol.s === 0 && sale.m.envol.t === 0 && !sale.m.lune && sale.reglages.qualite === 'auto' && sale.reglages.inverse === false && sale.reglages.sensibilite === 1.35 && sale.libre.avion === 'cigale', sale);
 
+const regl = x => mod._assainit({ reglages: x }).reglages;
+check('commande : incliner d’office, le choix du joueur gardé, l’ancien réglage repris', regl({}).commande === 'auto' && regl({ inclinaison: false }).commande === 'auto' && regl({ inclinaison: true }).commande === 'incliner' &&
+  regl({ inclinaison: true, commande: 'doigt' }).commande === 'doigt' && regl({ commande: 'pieds' }).commande === 'auto' && regl({ essaiFait: true }).essaiFait === true && regl({}).essaiFait === false);
+
 /* ============ missions : la table ============ */
 console.log('--- Missions ---');
 const M = mod.MISSIONS;
@@ -187,8 +191,16 @@ const assets = sw.slice(sw.indexOf('var ASSETS'), sw.indexOf('];', sw.indexOf('v
 check('le décor et Three.js ne sont pas installés d’office', !/cote-azur|three\.min/.test(assets) && /js\/sim\/charge\.js/.test(assets) && /js\/games\/avion\.js/.test(assets) && /css\/games\/avion\.css/.test(assets));
 check('leur cache est le même des deux côtés, et conservé', sw.indexOf("var TROISD = '" + charge.CACHE + "'") !== -1 && /key !== TROISD/.test(sw));
 const src = fs.readFileSync(path.join(ROOT, 'js/sim/charge.js'), 'utf8');
-const besoin = src.match(/avion: \[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s => 'js/sim/' + s.slice(1, -1) + '.js');
+const besoin = charge._SCRIPTS.avion.map(n => 'js/sim/' + n + '.js');
 check('tous les scripts du simulateur sont gardés avec l’appli', besoin.every(f => sw.indexOf("'" + f + "'") !== -1), besoin.filter(f => sw.indexOf("'" + f + "'") === -1));
+const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), rang = f => page.indexOf('src="' + f + '"');
+check('ils existent tous, « outils » d’abord et « avion-jeu » en dernier, chacun reconnu s’il est déjà là', besoin.every(f => fs.existsSync(path.join(ROOT, f))) && charge._SCRIPTS.avion[0] === 'outils' && charge._SCRIPTS.voiture[0] === 'outils' &&
+  charge._SCRIPTS.avion[besoin.length - 1] === 'avion-jeu' && new Set(charge._SCRIPTS.avion).size === besoin.length && charge._SCRIPTS.avion.every(n => charge._GLOBAL[n]));
+check('au démarrage : inclinaison et missions d’urgence avant le menu du jeu, chacune une seule fois', ['js/sim/inclinaison.js', 'js/sim/avion-urgences.js'].every(f => rang(f) > 0 && rang(f) < rang('js/games/avion.js') && page.split('src="' + f + '"').length === 2));
+check('feuilles de style du simulateur : liées dans l’ordre et gardées', page.indexOf('css/games/avion.css') > 0 && page.indexOf('css/games/avion.css') < page.indexOf('css/games/avion-console.css') && /css\/games\/avion-console\.css/.test(assets));
+const postes = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/cockpits/poids.json'), 'utf8')), lp = charge._postes(postes);
+check('postes de pilotage : la table dit vrai, adresses versionnées, jamais bloquants (' + (charge._total(lp) / 1048576).toFixed(1) + ' Mo)', lp.length > 0 && lp.every(f => f.facultatif && /\/data\/cockpits\/[^?]+\?v=\d+$/.test(f.url)) &&
+  Object.keys(postes).every(f => fs.statSync(path.join(ROOT, 'data/cockpits', f)).size === postes[f]) && /cote-azur\|cockpits/.test(sw), lp.map(f => f.chemin));
 
 /* ============ écran ============ */
 console.log('--- Écran : qualité et résolution ---');
@@ -215,6 +227,8 @@ const s = {}, inc = (b, g, a) => { const r = commandes._inclinaison(b, g, a, s);
 check('inclinaison en paysage : neutre, puis volant à droite et à gauche', JSON.stringify([inc(0, -50, 90), inc(20, -50, 90)[0] > 5, inc(-20, -50, 90)[0] < -5]) === JSON.stringify([[0, 40], true, true]), [inc(0, -50, 90), inc(20, -50, 90), inc(-20, -50, 90)]);
 check('inclinaison : l’autre paysage est symétrique', inc(0, 50, 270)[0] === 0 && inc(0, 50, 270)[1] === 40 && inc(-20, 50, 270)[0] > 5, inc(-20, 50, 270));
 const ids = commandes.BOUTONS_AVION.map(b => b.id);
+const libres = fs.readFileSync(path.join(ROOT, 'js/sim/commandes.js'), 'utf8');
+check('« Centrer » s’ajoute tout seul, et le doigt au centre reste libre', /listeB\.push\(CENTRER\)/.test(libres) && /\.penche \.sim-zone, \.penche \.sim-manche \{ display: none; \}/.test(fs.readFileSync(path.join(ROOT, 'css/games/avion.css'), 'utf8')));
 check('boutons de l’avion', ['train', 'volets+', 'volets-', 'freins', 'camera', 'pause'].every(i => ids.indexOf(i) !== -1) && commandes.BOUTONS_AVION.every(b => commandes.ICONES[b.icone]));
 
 /* ============ bouton retour ============ */

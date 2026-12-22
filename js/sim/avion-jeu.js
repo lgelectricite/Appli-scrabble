@@ -1175,8 +1175,23 @@
     train: ['Train rentré', 'Sortez le train'], zone: ['Vous quittez la région', 'Faites demi-tour'], volets: ['Volets', 'Trop vite pour les volets']
   };
 
+  /* en inclinaison, il n’y a plus de manche à l’écran : le moniteur dit le geste du téléphone. Phrase d’origine → phrase dite */
+  function motsTel(inverse) {
+    var v = inverse ? 'vers l’avant' : 'vers vous', a = inverse ? 'vers vous' : 'vers l’avant', D = ESP + ': ', m = {};
+    m['Tirez doucement le manche'] = 'Téléphone ' + v + ', doucement'; m['Tirez doucement pour monter'] = 'Téléphone ' + v + ' pour monter';
+    m['Un peu bas' + D + 'tirez doucement'] = 'Un peu bas' + D + 'téléphone ' + v; m['Un peu haut' + D + 'poussez doucement'] = 'Un peu haut' + D + 'téléphone ' + a;
+    m['Poussez un peu' + D + 'gardez de la vitesse'] = 'Téléphone ' + a + D + 'gardez de la vitesse'; m['Visez le repère, sans tirer sur le manche'] = 'Visez le repère, sans relever le nez';
+    m['Poussez très doucement jusqu’à toucher l’eau'] = 'Très doucement ' + a + ', jusqu’à toucher l’eau'; m['Soutes pleines' + D + 'tirez le manche, on remonte'] = 'Soutes pleines' + D + 'téléphone ' + v + ', on remonte';
+    m['Poussez le manche à droite' + D + 'elle pivote sur l’aile'] = 'Penchez à droite' + D + 'elle pivote sur l’aile'; m['Lâchez le manche, elle tient sur le dos'] = 'Revenez au neutre, elle tient sur le dos';
+    m['Pleins gaz, puis tirez doucement le manche'] = 'Pleins gaz, puis téléphone ' + v + ', doucement'; m['Un tonneau' + D + 'le manche à fond d’un côté'] = 'Un tonneau' + D + 'penchez à fond d’un côté';
+    m['Tenez le manche de ce côté'] = 'Restez penché de ce côté'; m['Manche à fond à droite, et tenez'] = 'Penchez à fond à droite, et tenez'; m['Tirez le manche à fond, et tenez'] = 'Téléphone ' + v + ', à fond, et tenez';
+    m['Manche à fond à droite, jusque sur le dos'] = 'Penchez à fond à droite, jusque sur le dos'; m['Manche à droite, et tenez trois secondes'] = 'Penchez à droite, et tenez trois secondes';
+    m['Tirez à fond jusqu’à la verticale'] = 'Téléphone ' + v + ', à fond, jusqu’à la verticale'; m['Poussez le manche, pleins gaz'] = 'Téléphone ' + a + ', pleins gaz';
+    return m;
+  }
+
   function creerHud(ecran, P, K, R) {
-    var H = { mode: 'plein' }, racine = document.createElement('div'), mission = P.mission, avia = R.unites === 'aviation', cache = {};
+    var H = { mode: 'plein' }, racine = document.createElement('div'), mots = motsTel(R.inverse), mission = P.mission, avia = R.unites === 'aviation', cache = {};
     racine.className = 'av-hud';
     racine.innerHTML =
       '<div class="av-gauche"><div class="av-etape"><div class="av-et-1"><span class="av-pas"></span><b class="av-chrono"></b></div><div class="av-et-txt"></div><div class="av-et-j"><i></i></div><div class="av-et-3"></div></div><div class="av-puces"></div><div class="av-lunette"><u></u><i></i><s></s><b></b></div></div>' +
@@ -1308,7 +1323,7 @@
       voir('et', E.etape, !!e || mission.libre);
       if (e) {
         var n = P.etapes.length; txt('pas', E.pas, 'Étape ' + (P.i + 1) + ' sur ' + n);
-        txt('txt', E.txt, e.d.txt);
+        txt('txt', E.txt, R.inclinaison && mots[e.d.txt] || e.d.txt);
         t = e.type === 'anneaux' || e.type === 'pylones' ? (e.type === 'anneaux' ? 'Anneau ' : 'Pylône ') + min(e.i + 1, e.d.liste.length) + ' sur ' + e.d.liste.length : e.type === 'feux' ? e.n + ' éteint' + (e.n > 1 ? 's' : '') + ' sur ' + P.feux.length : e.type === 'radeaux' ? (e.n || 0) + ' secouru' + (e.n > 1 ? 's' : '') + ' sur ' + P.radeaux.length : e.type === 'ecoper' ? milliers(a.eau) + ESP + 'L' : e.type === 'altitude' ? altitude(max(0, a.hauteur)) + ' / ' + altitude(e.d.min) + (avia ? ESP + 'ft' : ESP + 'm') : '';
         txt('l3', E.l3, t);
         var j = P.progres.toFixed(2); if (cache.j !== j) { cache.j = j; E.jauge.style.transform = 'scaleX(' + j + ')'; }
@@ -1319,6 +1334,7 @@
       if (g.on && vol) { t = distance(g.dist); txt('cd', E.cibleT, g.dist < 60 || cache.lu ? '' : (g.txt && g.type !== 'anneau' ? g.txt + ' · ' : '') + t); txt('fd', E.flecheD, t); }
       /* conseil : tenu une demi-seconde au moins, il ne clignote pas */
       var co = P.conseil && vol && K.intro < 0.35 ? P.conseil.txt : '';
+      if (R.inclinaison) co = mots[co] || co;
       /* « amenez le viseur… » : cinq secondes suffisent, ensuite la lunette et le rond disent tout, et ils ont besoin de la place */
       if (!P.conseil || P.conseil.id !== 'vise') tVise = 0; else if ((tVise += 0.1) > 5 && cache.lu || cache.gene) co = '';
       if (P.zone === 'dehors' && P.demiTour) co = 'Le copilote fait demi-tour';
@@ -1327,7 +1343,7 @@
       classe('cof', E.conseil, 'fort', P.conseil && (P.conseil.id === 'largue' || P.conseil.id === 'arrondi'));
       /* alarme */
       var al = vol && P.alarme && ALARMES[P.alarme];
-      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, al[1]); }
+      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, R.inclinaison && mots[al[1]] || al[1]); }
       classe('ala', E.alarme, 'on', !!al);
       /* voyants */
       var dedans = K.nom === 'pilote';
@@ -1370,7 +1386,7 @@
       place(E.geste, g.x, g.y);
       E.geste.style.setProperty('--c', (g.course || 46) + 'px');
     };
-    H.place = function () { racine.classList.toggle('realiste', !P.assiste); racine.classList.toggle('gaucher', !!R.gaucher); racine.classList.toggle('etroit', ecran.l < 740); gA = undefined; H.geste(null); };
+    H.place = function () { racine.classList.toggle('realiste', !P.assiste); racine.classList.toggle('gaucher', !!R.gaucher); racine.classList.toggle('penche', !!R.inclinaison); racine.classList.toggle('etroit', ecran.l < 740); gA = undefined; H.geste(null); };
     H.detruire = function () { if (racine.parentNode) racine.parentNode.removeChild(racine); };
     H.place();
     return H;
@@ -1469,6 +1485,7 @@
    * 7. La partie : chargement, boucle, événements, fin
    * ================================================================ */
   var jeu = null;                                     /* la partie en cours, pour GG.sim.test */
+  var refusDit = false;                               /* l’écran « L’inclinaison est bloquée » n’est montré qu’une fois par ouverture de l’appli */
 
   function depart(mission, donnees) {
     var d = mission.depart, l = donnees.monde.pistes, i, s;
@@ -1490,7 +1507,7 @@
   MOD.lancer = function (o) {
     THREE = root.THREE;
     var mission = o.mission, R = o.reglages || {}, vivant = true, e, m = null, v = null, P = null, K = null, H = null, OB = null, cmd = null, son = null, scene = null;
-    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0 };
+    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0, muet: 0, perdu: false, mot: '', tMot: 0 };
     if (jeu) jeu.finir(null);
 
     function finir(res) {
@@ -1541,6 +1558,7 @@
       v.unites(R.unites === 'aviation' ? 'aviation' : 'metrique');
       K = creerCamera(P, m, v, e); OB = creerObjets(P, m, scene);
       cmd = GG.sim.commandes.creer({ ecran: e, type: 'avion', reglages: R, boutons: boutonsDe(P), crans: mission.avion === 'comete' ? { haut: 'TO/GA', bas: 'Ralenti' } : { haut: 'Plein gaz', bas: 'Ralenti' } });
+      cmd.regler({ avion: mission.avion });           /* la course et la courbe d’inclinaison sont propres à chaque avion */
       H = creerHud(e, P, K, R);
       if (GG.sim.sons) { son = GG.sim.sons.creer(); son.moteur(mission.avion); }
       regardLibre();
@@ -1560,16 +1578,49 @@
       if (!P || !vivant || !e.ouvert()) { finir(null); return; }
       dessiner(0);
       jeu = { P: P, m: m, v: v, K: K, H: H, e: e, cmd: cmd, son: son, etat: etat, image: image, finir: finir, pas: pas, R: R, anime: anime, dessiner: dessiner };
+      return priseEnMain();
+    }).then(function () {
+      if (!P || !vivant || !e.ouvert()) { finir(null); return; }
       e.chargement(1, 'Prêt au décollage');
       e.boucle(image);
     }).then(null, function (x) { finir(null); throw x; });
+
+    /* ---------- l’inclinaison : autorisation, prise en main du premier vol, capteur perdu ---------- */
+    /* o.accord : la réponse du téléphone, demandée dans le geste « Décoller ». Un refus ou un capteur absent ne changent pas le choix
+       gardé du joueur : ce vol-ci se fait au doigt, et la question revient à la prochaine ouverture. */
+    function priseEnMain() {
+      if (!R.inclinaison) return null;
+      if (!cmd.inclinaison) { auDoigt(''); return null; }
+      return Promise.resolve(o.accord || 'ok').then(function (r) {
+        var I = GG.sim.inclinaison, non = r !== 'ok';
+        if (!vivant || !e.ouvert()) return null;
+        if (non && refusDit) { auDoigt('Inclinaison refusée' + ESP + ': vous pilotez au doigt'); return null; }
+        if (!non && R.essaiFait) return null;
+        refusDit = non;
+        return I.essai(e, cmd.inclinaison).then(function (m) {
+          if (!vivant || m === 'ferme' || !e.ouvert()) return;
+          if (m === 'incliner') { garder('essaiFait', true); return; }
+          /* au doigt : par choix (gardé), ou faute de capteur. Un téléphone qui ne demande rien et reste muet n’en a pas : on le retient aussi */
+          if (!I.raison || (I.raison === 'muet' && !(root.DeviceOrientationEvent && root.DeviceOrientationEvent.requestPermission))) { garder('essaiFait', true); garder('inclinaison', false); }
+          auDoigt('');
+        });
+      });
+    }
+    function auDoigt(texte) {
+      R.inclinaison = false; cmd.regler({ inclinaison: false }); H.place();
+      if (texte) { etat.mot = texte; etat.tMot = K.intro > 0.3 ? 3.4 : 0; }
+    }
+    function veilleCapteur(dt) {                      /* le temps ne compte qu’en vol : au retour de pause, le capteur a le droit de se réveiller */
+      etat.muet = R.inclinaison && cmd.inclinaison.muet() ? etat.muet + dt : 0;
+      if (etat.muet > 1.4) { etat.muet = 0; etat.perdu = true; vibre('medium'); auDoigt('Capteur muet' + ESP + ': vous pilotez au doigt'); }
+    }
 
     /* ---------- départ, reprise ---------- */
     function neuf(debut) {
       ferme(); etat.ralenti = 1; etat.tAccident = etat.tFin = 0; etat.bilan = null; etat.guide = -1; etat.attente = 0;
       K.orbite = K.relever = false; K.neuf = true; K.regard.x = K.regard.y = 0; K.intro = debut ? 1 : 0;
       if (K.nom === 'tour') K.choisir('poursuite'); else K.choisir(K.nom);
-      cmd.visible(true); cmd.gaz(P.a.auSol ? 0 : P.c.gaz); H.visible(true); H.neuf();
+      cmd.visible(true); cmd.calibrer(); cmd.gaz(P.a.auSol ? 0 : P.c.gaz); H.visible(true); H.neuf();
       OB.refaire(); v.fumeeVoltige(false);
       if (debut) H.titre(mission.libre ? 'Vol libre' : 'Mission ' + mission.n, mission.libre ? mission.lieu || 'Côte d’Azur' : mission.nom, 3.6);
     }
@@ -1680,14 +1731,15 @@
       var k, i, q;
       if (dt > 0) {
         k = cmd.lire(dt);
-        for (i = 0; i < k.actions.length; i++) if (k.actions[i] === 'camera' && P.phase !== 'accident') { q = K.suivante(); H.toast(NOMS_VUES[q]); joue('declic', { volume: 0.5 }); }
+        if (etat.mot && (etat.tMot -= dt) <= 0) { H.toast(etat.mot, 'long'); etat.mot = ''; }
+        for (i = 0; i < k.actions.length; i++) if (k.actions[i] === 'centrer') { H.toast('Neutre repris'); joue('declic', { volume: 0.5 }); } else if (k.actions[i] === 'camera' && P.phase !== 'accident') { q = K.suivante(); H.toast(NOMS_VUES[q]); joue('declic', { volume: 0.5 }); }
         if (etat.forcer) k = etat.forcer(dt, P, k) || k;
         if (etat.tAccident) { etat.tAccident += dt; if (etat.tAccident > 1.7) etat.ralenti = min(1, etat.ralenti + dt * 1.2); if (etat.tAccident > 2.6 && !etat.panneau) finAccident(); }
         pas(dt * etat.ralenti, k);
         moniteur(dt);
         if (etat.tFin) { etat.tFin += dt; if (etat.tFin > 1.4 && !etat.bilan) finMission(); }
         phaseBoutons -= dt;
-        if (phaseBoutons < 0) { phaseBoutons = 0.15; boutons(); }
+        if (phaseBoutons < 0) { phaseBoutons = 0.15; boutons(); veilleCapteur(0.15); }
       }
       dessiner(dt * (etat.tAccident ? etat.ralenti : 1));
       if (dt > 0) sons(dt);
@@ -1732,6 +1784,7 @@
         try { GG.sim.sons.taire(); } catch (x) { /* rien */ }
         if (etat.panneau) { if (etat.bilan && cause === 'retour') setTimeout(quitter, 0); return; }     /* un panneau est déjà là : il sert de pause ; sur le bilan, « retour » ramène à la carte */
         etat.pause = panneau(e, 'av-large', htmlPause(P, K, R, mission.libre), agir);
+        if (!R.inclinaison && (etat.perdu || refusDit)) note(pourquoiDoigt());
       } else if (etat.pause) { etat.pause.fermer(); etat.pause = null; }
     }
     function garder(cle, val) { R[cle] = val; if (o.regler) o.regler(cle, val); }
@@ -1755,16 +1808,24 @@
         case 'qualite': garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain décollage.'); break;
         case 'son': try { GG.reglages.set('son', val === 'oui'); } catch (x) { /* rien */ } choisi(b, val); break;
         case 'main':
-          if (val === 'doigt') { garder('inclinaison', false); cmd.regler({ inclinaison: false }); choisi(b, val); break; }
-          incliner().then(function (ok) { if (!vivant) return; if (ok) { garder('inclinaison', true); cmd.regler({ inclinaison: true }); cmd.calibrer(); choisi(b, val); note('Tenez le téléphone comme un volant. La position de reprise devient le neutre.'); } else note('Ce téléphone n’a pas donné accès à son capteur d’inclinaison.'); });
+          if (val === 'doigt') { garder('inclinaison', false); auDoigt(''); choisi(b, val); note(''); break; }
+          incliner().then(function (x) {
+            if (!vivant) return;
+            if (x !== 'ok') { note(pourquoiDoigt()); return; }
+            etat.perdu = refusDit = false; garder('inclinaison', true); cmd.regler({ inclinaison: true }); cmd.calibrer(); H.place(); choisi(b, val);
+            note('Tenez le téléphone comme il vous plaît\u00a0: la position de reprise devient le neutre.');
+          });
           break;
       }
     }
     function incliner() {
-      var E = root.DeviceOrientationEvent;
-      if (!E) return Promise.resolve(false);
-      if (!E.requestPermission) return Promise.resolve(true);
-      return E.requestPermission().then(function (x) { return x === 'granted'; }, function () { return false; });
+      return cmd.inclinaison ? GG.sim.inclinaison.demander() : Promise.resolve('absent');      /* dans le geste : l’iPhone l’exige */
+    }
+    function pourquoiDoigt() {
+      var r = GG.sim.inclinaison ? GG.sim.inclinaison.raison : 'absent';
+      if (r === 'absent') return 'Cet appareil n’a pas de capteur d’inclinaison.';
+      if (r === 'refus') return 'Inclinaison refusée. Fermez complètement GGgames, rouvrez-le, touchez «\u00a0Décoller\u00a0» puis «\u00a0Autoriser\u00a0».';
+      return 'Le capteur ne répondait plus. Touchez «\u00a0En inclinant\u00a0» pour réessayer.';
     }
   };
 

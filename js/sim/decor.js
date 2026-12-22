@@ -14,6 +14,17 @@
  *  - aucune allocation régulière : tampons fixes, réemployés.
  *
  * Repère : x vers l’est, y vers le haut, z vers le sud ; caps en degrés (0 = nord).
+ *
+ * Spectacle (détail devant chaque fonction, partie « spectacle ») — tout est facultatif, rien ne coûte tant qu’on ne l’appelle pas :
+ *   d.secours(piste, oui, {suivre}) → s   camions et ambulances, gyrophares, au bord de la piste ('04R', 'nice-04r' ou {x, z, cap, longueur, largeur}) ;
+ *                                    ils rattrapent et entourent l’avion (le « sujet » de m.maj) ; s.arroser(bool) ; d.secours(null) les renvoie
+ *   d.eclair({x, y, z, sol, energie})     un éclair : trait ramifié, nuages et paysage illuminés. Accepte tel quel l’événement de GG.sim.meteo
+ *   d.rideaux([{x, z, rayon, force, base, rafale}])   colonnes de pluie sous les orages ; rafale 0..1 : descendante, bourrelet au sol. À rappeler
+ *                                    quand les cellules bougent (quelques fois par seconde suffit) ; [] pour tout effacer
+ *   d.pluieVitre({force, vitesse, givre, q, essuie})  gouttes, ruissellement, givre sur le pare-brise ; les modèles l’appellent seuls en vue du poste
+ *   d.traces(roue, x, z, demiLargeur, force)          gomme laissée au sol ; les modèles l’appellent seuls ; d.effacerTraces()
+ *   d.particules.naitre(…)           bouffées, flammes, étincelles : un seul appel de dessin pour toutes (partie « particules »)
+ * La piste se mouille avec met.pluie (reflets du ciel, des feux et des phares) et sèche ensuite ; navettes et avions circulent à Nice.
  */
 (function (root) {
   'use strict';
@@ -43,13 +54,13 @@
   /* ------------------------------------------------------------------ qualité */
   var QUALITES = {
     eco: { bati: 230, batiMax: 5500, arbres: 1000, densite: 8, atlas: 128, nuage: 128, nuages: 34, bouffees: 9, bateaux: 180, autos: 700, lampes: .55, pluie: 500, ombres: 0, ombresRes: 0 },
-    normale: { bati: 330, batiMax: 8600, arbres: 1700, densite: 11, atlas: 192, nuage: 192, nuages: 56, bouffees: 13, bateaux: 300, autos: 1300, lampes: 1, pluie: 1000, ombres: 1408, ombresRes: 1536 },
+    normale: { bati: 330, batiMax: 7600, arbres: 1700, densite: 11, atlas: 192, nuage: 192, nuages: 56, bouffees: 13, bateaux: 300, autos: 1300, lampes: 1, pluie: 1000, ombres: 1408, ombresRes: 1536 },
     haute: { bati: 460, batiMax: 17000, arbres: 2500, densite: 12, atlas: 256, nuage: 256, nuages: 72, bouffees: 16, bateaux: 600, autos: 2200, lampes: 1, pluie: 1500, ombres: 1920, ombresRes: 2048 }
   };
 
   /* ------------------------------------------------------------------ GLSL commun */
   var GL_COMMUN = [
-    'uniform vec3 dCam; uniform float dTemps; uniform float dNuit; uniform float dPx;',
+    'uniform vec3 dCam; uniform float dTemps; uniform float dNuit; uniform float dPx; uniform vec4 dEclair;',
     /* part d’un intervalle de largeur f centré en x qui tombe dans des créneaux [0, w] de période 1 :',
        motif exact de près, moyenne juste de loin : ni crénelage ni scintillement */
     'float creneau(float x, float w, float f) {',
@@ -77,7 +88,7 @@
     A.t = 0; A.nuit = 0; A.vent = { x: 0, y: 0, z: 0 }; A.met = { nuages: .2, base: 1300, visibilite: 40000, pluie: 0, houle: .2, vent: { de: 230, force: 3 } };
     A.cam = new THREE.Vector3(); A.poubelle = [];
     A.u = {                                    // uniformes partagés par tous les nuanceurs du décor
-      dCam: { value: A.cam }, dTemps: { value: 0 }, dNuit: { value: 0 }, dPx: { value: 700 },
+      dEclair: { value: new THREE.Vector4() }, dCam: { value: A.cam }, dTemps: { value: 0 }, dNuit: { value: 0 }, dPx: { value: 700 },
       dSolDir: { value: new THREE.Vector3(.4, .7, .5) }, dSolC: { value: new THREE.Color(1.3, 1.2, 1.05) },
       dCiel: { value: new THREE.Color(.3, .4, .55) }, dTerre: { value: new THREE.Color(.2, .18, .15) },
       dBrumeC: { value: new THREE.Color(.6, .7, .8) }, dExt: { value: .00004 }, dFen: { value: .35 }, dVent: { value: new THREE.Vector2() }
@@ -1151,23 +1162,28 @@
   var DERIVES = ['#1f7a8c', '#d1495b', '#edae49', '#2e4057', '#3a7d44', '#7b4b94', '#e4572e', '#1657c9', '#0f9d8a', '#b23a48'];
 
   /* ---------- pistes en dur : bitume et marquages calculés en mètres, nets à toute distance */
-  var PISTE_VS = 'attribute vec2 aST; attribute vec4 aDim; attribute vec4 aNum; varying vec2 vST; flat varying vec4 vDim; flat varying vec4 vNum;';
+  var PISTE_VS = 'attribute vec2 aST; attribute vec4 aDim; attribute vec4 aNum; attribute vec2 aDir; varying vec2 vST; varying vec3 vCamS; flat varying vec4 vDim; flat varying vec4 vNum;';
   var PISTE_FS = [
-    'varying vec2 vST; flat varying vec4 vDim; flat varying vec4 vNum; uniform sampler2D uChif; float pEcl;',
+    'varying vec2 vST; varying vec3 vCamS; flat varying vec4 vDim; flat varying vec4 vNum; uniform sampler2D uChif; uniform float uMouille; uniform vec4 uPhare; uniform vec3 uPhareDir; float pEcl;',
     'float glyphe(float q, vec2 p, vec2 t, vec2 dx, vec2 dy) {',                       // caractère q dans la boîte p ∈ [0, t]
     '  vec2 u = p / t; if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) return 0.;',
     '  return textureGrad(uChif, vec2((q + .12 + u.x * .76) / 12., .06 + u.y * .88), dx / t * vec2(.76 / 12., .88), dy / t * vec2(.76 / 12., .88)).r; }'
   ].join('\n');
   var PISTE_FC = [
-    '{ float L = vDim.x, W = vDim.y, s = vST.x, t = vST.y; vec2 f = fwidth(vST); float cote = step(L * .5, s), s1 = mix(s, L - s, cote), t1 = mix(t, -t, cote), av = mix(vDim.z, vDim.w, cote), at = abs(t);',
-    '  vec2 dx = dFdx(vec2(t1, s1)), dy = dFdy(vec2(t1, s1)); float fs = f.x, ft = f.y;',
-    /* bitume : bandes de pose, reprises, gravillon, traces de gomme */
-    '  vec3 c = vec3(.215, .210, .200); float b1 = dBruit(vec2(s / 210., t / 9.)), b2 = dBruit(vec2(s / 31., t / 2.4));',
-    '  c *= .86 + .20 * b1 + .10 * b2; c *= 1. - .10 * creneau(t / 7.5 + .5, .03, ft / 7.5) - .05 * creneau(s / 60., .008, fs / 60.);',
-    '  float pres = 1. - smoothstep(.02, .12, max(fs, ft)); if (pres > 0.) c *= 1. + pres * .35 * (dBruit(vST * 14.) - .5) + pres * .25 * (dBruit(vST * 3.1) - .5);',
+    'float mouil = uMouille, flaque = 0.; { float L = vDim.x, W = vDim.y, s = vST.x, t = vST.y; vec2 f = fwidth(vST); float cote = step(L * .5, s), s1 = mix(s, L - s, cote), t1 = mix(t, -t, cote), av = mix(vDim.z, vDim.w, cote), at = abs(t);',
+    '  vec2 dx = dFdx(vec2(t1, s1)), dy = dFdy(vec2(t1, s1)); float fs = f.x, ft = f.y, fm = max(fs, ft);',
+    /* bitume : bandes de pose de teintes différentes, joints, reprises, fissures colmatées ; de tout près, le gravillon */
+    '  float voie = floor(t / 7.5 + .5); vec3 c = vec3(.168, .164, .158) * (.90 + .20 * dH(vec2(voie, 3.) + vDim.xy)); float b1 = dBruit(vec2(s / 210., t / 9.)), b2 = dBruit(vec2(s / 31., t / 2.4)), b3 = dBruit(vec2(s / 5.5, t / 3.1) + 11.);',
+    '  c *= .80 + .24 * b1 + .16 * b2 + .10 * b3; c *= 1. - .26 * creneau(t / 7.5 + .5, .016, ft / 7.5) - .10 * creneau(s / 60., .006, fs / 60.);',
+    '  float n60 = floor(s / 60.), q0 = dH(vec2(n60, voie)); if (q0 > .80) { vec2 r = vec2(mod(s, 60.) - 14. - 20. * dH(vec2(voie, n60)), mod(t + 3.75, 7.5) - 3.75); float k = bande(r.x, 0., 7. + 9. * q0, fs) * bande(r.y, -3.4, 3.4, ft); c *= 1. - .30 * k * (.75 + .5 * b3); }',
+    '  float pres = 1. - smoothstep(.02, .16, fm); if (pres > 0.) {',
+    '    float fi = abs(dBruit(vec2(s / 13., t / 4.2) + 31.) - .5), fj = abs(dBruit(vec2(s / 3.6, t / 9.) + 71.) - .5); c = mix(c, vec3(.045, .043, .042), pres * .75 * max(smoothstep(.0042 + fm * .06, .0012, fi), .6 * smoothstep(.0050 + fm * .06, .0015, fj)) * smoothstep(.35, .6, b2));',
+    '    float g1 = dBruit(vST * 13.), g2 = dBruit(vST * 4.1 + 5.); c *= 1. + pres * (.42 * (g1 - .5) + .30 * (g2 - .5));',
+    '    float tp = 1. - smoothstep(.004, .022, fm); if (tp > 0.) { vec2 pg = mat2(.8, .6, -.6, .8) * vST; float gr = dBruit(pg * 41.), gs = dBruit(pg * 97. + 3.), gt = dBruit(vST * 23. + 9.); c *= 1. + tp * (.60 * (gs - .5) + .85 * smoothstep(.68, .90, gr) - .55 * smoothstep(.34, .12, gt)); } }',
     '  float cible = L >= 2400. ? 400. : L >= 1200. ? 300. : L >= 800. ? 250. : 150.;',
+    /* gomme : des milliers de touchers superposés, chacun une trace fine et longue */
     '  float go = exp(-pow((s1 - cible * .95) / (cible * .62), 2.)) + .35 * exp(-pow((s1 - cible * 1.8) / (cible * 1.1), 2.));',
-    '  float raie = .55 + .45 * dBruit(vec2(t * 3.1, s / 190.)) ; go *= (exp(-pow((at - W * .075) / (W * .05), 2.)) + .55 * exp(-pow(at / (W * .13), 2.))) * raie * step(0., s1);',
+    '  float fil = .5 * dBruit(vec2(t * 5.3, s / 85.)) + .5 * dBruit(vec2(t * 12.7 + 9., s / 47.)), raie = mix(.55 + .45 * dBruit(vec2(t * 3.1, s / 190.)), .20 + 1.15 * fil, 1. - smoothstep(.04, .5, ft)); go *= (exp(-pow((at - W * .075) / (W * .05), 2.)) + .55 * exp(-pow(at / (W * .13), 2.))) * raie * step(0., s1);',
     '  float p = 0.;',
     /* bords, seuil, axe */
     '  p = max(p, bande(at, W * .5 - (W > 30. ? 1.5 : .9), W * .5 - .6, ft) * step(0., s1));',
@@ -1187,13 +1203,29 @@
     '    float n = L < 2400. ? (i == 1 ? 2. : 1.) : i < 3 ? 3. : i < 6 ? 2. : 1.; p = max(p, bande(s1, d, d + 22.5, fs) * creneau((at - 9.) / 3.3, .545, ft / 3.3) * step(8.4, at) * step(at, 9. + 3.3 * n - .7)); }',
     /* avant le seuil décalé : flèches */
     '  if (s1 < 0. && av > 40.) { float q = mod(-s1, 45.); p = max(p, bande(t, -.45, .45, ft) * bande(q, 10., 40., fs)); p = max(p, bande(q - 8. - at * 1.5, -1., 1., fs) * step(at, 4.)); p = max(p, bande(at, W * .5 - 1.5, W * .5 - .6, ft)); }',
-    '  float use = .80 + .20 * dBruit(vec2(s / 2.6, t * 1.7)); c = mix(c, vec3(.74, .73, .70), p * use * (1. - .45 * clamp(go, 0., 1.)));',
-    '  c = mix(c, vec3(.030, .029, .031), clamp(go * .80, 0., .82) * (1. - .35 * p));',
-    '  c = mix(c, c * .82 + vec3(.012, .012, .008), smoothstep(W * .5 - .3, W * .5 + .5, at));',
-    '  diffuseColor.rgb = c; float bout = min(s + vDim.z, L + vDim.w - s);',
-    '  diffuseColor.a = (1. - smoothstep(W * .5 + 1.6, W * .5 + 3.6 + ft, at + 1.2 * dBruit(vec2(s / 7., 0.)))) * smoothstep(-6., -4., bout);',
+    /* peinture : usée par les pneus, écaillée de près, salie de gomme */
+    '  float use = .78 + .22 * dBruit(vec2(s / 2.6, t * 1.7)), ec = mix(1., smoothstep(.16, .42, dBruit(vST * 6.3) * .6 + dBruit(vST * 19.) * .4 + .12), pres * .85); c = mix(c, vec3(.70, .69, .66), p * use * ec * (1. - .50 * clamp(go, 0., 1.)));',
+    '  c = mix(c, vec3(.026, .025, .027), clamp(go * .92, 0., .88) * (1. - .35 * p));',
+    /* accotement stabilisé, plus sombre et plus rêche ; puis l’herbe rase et la terre du bord de piste */
+    '  float acc = W > 30. ? 7.5 : 1.8, bor = at - W * .5, ond = dBruit(vec2(s / 6., .5)) * 1.5 + dBruit(vec2(s / 1.3, t)) * .6; c = mix(c, vec3(.118, .115, .109) * (.72 + .38 * b2 + .22 * b3), smoothstep(-.15, .15, bor));',
+    '  c = mix(c, vec3(.66, .52, .10), W > 30. ? bande(mod(s + bor * 1. + 8., 30.), 0., .9, fs) * bande(bor, .5, 6.6, ft) * .55 * use : 0.);',
+    '  float he = smoothstep(acc - .5, acc + .7, bor + ond - 1.); vec3 vh = mix(vec3(.105, .120, .048), vec3(.225, .195, .110), clamp(b2 * .8 + b3 * .5 - .25, 0., 1.)) * (.62 + .75 * mix(.5, dBruit(vST * 2.9), 1. - smoothstep(.1, 1., fm))); c = mix(c, vh, he);',
+    '  if (mouil > .004) { flaque = smoothstep(.50, .70, dBruit(vST / vec2(13., 4.1)) * .62 + dBruit(vST / vec2(3.1, 1.4) + 3.) * .38) * (1. - he); c *= mix(1., mix(.62, .42, flaque), mouil); }',
+    '  mouil *= 1. - he; float bout = min(s + vDim.z, L + vDim.w - s); diffuseColor.rgb = c;',
+    '  diffuseColor.a = (1. - smoothstep(acc + 1.4, acc + 4.3, bor + ond * .9)) * smoothstep(-6., -4., bout);',
     /* de nuit : flaques claires au pied des feux de bord et d’axe */
     '  float m = mod(s + 30., 60.) - 30., e = at - W * .5; pEcl = exp(-(m * m) / 60. - e * e / 34.) * .9 + .16 * exp(-pow(mod(s + 7.5, 15.) - 7.5, 2.) / 7. - t * t / 6.) * step(2000., L); }'
+  ].join('\n');
+  /* lumière que la piste renvoie : phares de l’avion, ciel dans les flaques, traînées des feux dans l’asphalte mouillé (un peu aussi à sec) */
+  var PISTE_FE = [
+    '{ vec3 vd = normalize(vBrumeRel); vec3 refl = vec3(0.); float dfe = max(dNuit, .0);',
+    '  if (mouil > .004) { float fr = .022 + .978 * pow(1. - clamp(-vd.y, 0., 1.), 5.); refl += mCielDe(normalize(vec3(vd.x, abs(vd.y) + .02, vd.z))) * fr * mouil * mix(.45, .95, flaque); }',
+    '  if (uPhare.w > 0.) { vec3 q = vBrumeRel - uPhare.xyz; float l = length(q), c = dot(q / l, uPhareDir), k = uPhare.w * smoothstep(.955, .995, c) / (1. + l * l * .0011); refl += diffuseColor.rgb * RECIPROCAL_PI * vec3(1., .95, .85) * k * max(-q.y / l, 0.) * (1. - .5 * mouil) + vec3(1., .95, .85) * k * .10 * mouil * pow(max(dot(reflect(vd, vec3(0., 1., 0.)), -q / l), 0.), 40.); }',
+    '  if (dNuit > .03 && vCamS.z > .3) { float L = vDim.x, W = vDim.y; vec2 F = vST - vCamS.xy; float D = max(length(F), .5); vec2 u = F / D; float lm = .45 * D / vCamS.z, sg = mix(.55, 1.45, mouil);',
+    '    for (int i = -1; i <= 1; i ++) { if (i == 0 && L < 1000.) continue; float tk = float(i) * (W * .5 + 1.2), pas = i == 0 ? 30. : 60., of = i == 0 ? 15. : 30., sens = u.x < 0. ? -1. : 1., k0 = (vST.x - of) / pas; k0 = sens > 0. ? ceil(k0) : floor(k0);',
+    '      for (int j = 0; j < 3; j ++) { float sk = (k0 + sens * float(j)) * pas + of; if (sk < 0. || sk > L) continue; vec2 Q = vec2(sk, tk) - vST; float l = dot(Q, u); if (l < .02) continue;',
+    '        float lat = Q.x * u.y - Q.y * u.x, w = .22 + .022 * l + D * .0014, a = log(l / lm) / sg; refl += vec3(1., .88, .66) * dNuit * exp(-lat * lat / (w * w)) * exp(-a * a) * mix(.05, 1.0, mouil) * (i == 0 ? .6 : 1.) * (.7 + .6 * flaque) / (1. + D * .0016); } } }',
+    '  totalEmissiveRadiance += refl; }'
   ].join('\n');
 
   /* piste en herbe : bandes de tonte, passage des roues, bords fondus dans la prairie */
@@ -1230,7 +1262,7 @@
   }
 
   function Aeroports(A, d) {
-    var THREE = A.THREE, M = A.monde, api = {}, dur = { p: [], st: [], di: [], nu: [], ix: [], n: 0 }, herbe = { p: [], st: [], di: [], nu: [], ix: [], n: 0 };
+    var THREE = A.THREE, M = A.monde, api = {}, dur = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 }, herbe = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 };
     var feux = { p: [], c: [], d: [] }, statique = new Maq(), manches = [], obst = [], AVANT = { 'cannes-17': [123, 350] };
     var BLANC = [1, .90, .72], VERT = [.25, 1, .45], ROUGE = [1, .16, .10], BLEU = [.20, .38, 1];
     /* genres : 0 fixe visible de partout ; 1 dirigé (dx, dz : vers où il éclaire) ; 2 PAPI (phase = angle en degrés) ; 3 éclat (phase) ; 4 obstacle clignotant */
@@ -1240,11 +1272,11 @@
     A.pistes.forEach(function (p) {
       var dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, L = Math.sqrt(dx * dx + dz * dz), W = p.largeur, av = p.avant || AVANT[p.id] || [0, 0], h = p.surface === 'herbe', G = h ? herbe : dur, i, j, s, t, n, k, y;
       dx /= L; dz /= L;
-      var rx = -dz, rz = dx, demi = W / 2 + (h ? 9 : 4.5), s0 = -av[0] - (h ? 25 : 6), s1 = L + av[1] + (h ? 25 : 6);
+      var rx = -dz, rz = dx, demi = W / 2 + (h ? 9 : W > 30 ? 13.5 : 7), s0 = -av[0] - (h ? 25 : 6), s1 = L + av[1] + (h ? 25 : 6);
       function Y(s) { return p.a.y + (p.b.y - p.a.y) * borne(s / L, 0, 1); }
       function P(s, t) { return [p.a.x + dx * s + rx * t, Y(s), p.a.z + dz * s + rz * t]; }
       n = Math.ceil((s1 - s0) / 60); var na = codeNum(p.noms[0]), nb = codeNum(p.noms[1]);
-      for (i = 0; i <= n; i++) for (j = -1; j <= 1; j += 2) { s = s0 + (s1 - s0) * i / n; t = j * demi; k = P(s, t); G.p.push(k[0], (h ? Math.max(k[1], M.hauteur(k[0], k[2])) : k[1]) + .05, k[2]); G.st.push(s, t); G.di.push(L, W, av[0], av[1]); G.nu.push(na[0], na[1], nb[0], nb[1]); }
+      for (i = 0; i <= n; i++) for (j = -1; j <= 1; j += 2) { s = s0 + (s1 - s0) * i / n; t = j * demi; k = P(s, t); G.p.push(k[0], (h ? Math.max(k[1], M.hauteur(k[0], k[2])) : k[1]) + .05, k[2]); G.st.push(s, t); G.di.push(L, W, av[0], av[1]); G.nu.push(na[0], na[1], nb[0], nb[1]); G.dr.push(dx, dz); }
       for (i = 0; i < n; i++) { k = G.n + i * 2; G.ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
       G.n += (n + 1) * 2;
       if (h) {                                   // altisurface : balises blanches, manche à air, hangar de bois
@@ -1309,11 +1341,11 @@
       statique.poser(MATS[im], ym, MATS[im + 1], hache(im, 1) * 90); statique.boite(0, 0, 0, .42, hm, .42, '#a9afb4'); statique.boite(0, hm - .3, 0, 3.6, .5, .5, '#8d9398');
       feu(MATS[im] - 1.4, ym + hm + .1, MATS[im + 1], [1, .93, .78], 1.2, 0); feu(MATS[im] + 1.4, ym + hm + .1, MATS[im + 1], [1, .93, .78], 1.2, 0); nappes.push([MATS[im], ym, MATS[im + 1], MATS[im + 2] * 1.5]);
     }
-    function lien(G) { var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(G.p), 3], ['normal', new Float32Array(G.p.map(function (v, i) { return i % 3 === 1 ? 1 : 0; })), 3], ['aST', new Float32Array(G.st), 2], ['aDim', new Float32Array(G.di), 4], ['aNum', new Float32Array(G.nu), 4]]); g.setIndex(G.ix); g.computeBoundingSphere(); return g; }
-    var chif = textureChiffres(A);
+    function lien(G) { var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(G.p), 3], ['normal', new Float32Array(G.p.map(function (v, i) { return i % 3 === 1 ? 1 : 0; })), 3], ['aST', new Float32Array(G.st), 2], ['aDim', new Float32Array(G.di), 4], ['aNum', new Float32Array(G.nu), 4], ['aDir', new Float32Array(G.dr), 2]]); g.setIndex(G.ix); g.computeBoundingSphere(); return g; }
+    var chif = textureChiffres(A), uMouille = { value: 0 }, UM = M.uniformes || {};
     function matP(fc, cle) {
-      return A.materiau(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), { cle: cle, vs: PISTE_VS, vn: 'vST = aST; vDim = aDim; vNum = aNum;', opt: { colle: .002 }, vz: M.faux ? 'gl_Position = projectionMatrix * vec4(mvPosition.xyz * .998, 1.);' : '', fs: PISTE_FS, fc: fc,
-        fe: 'totalEmissiveRadiance += vec3(1., .82, .58) * diffuseColor.rgb * pEcl * dNuit * .9;', u: { uChif: { value: chif } } });
+      return A.materiau(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), { cle: cle, vs: PISTE_VS, vn: 'vST = aST; vDim = aDim; vNum = aNum; { vec3 e = dCam - position; vCamS = vec3(aST.x + dot(e.xz, aDir), aST.y + dot(e.xz, vec2(-aDir.y, aDir.x)), e.y); }', opt: { colle: .002 }, vz: M.faux ? 'gl_Position = projectionMatrix * vec4(mvPosition.xyz * .998, 1.);' : '', fs: PISTE_FS, fc: fc,
+        fe: 'totalEmissiveRadiance += vec3(1., .82, .58) * diffuseColor.rgb * pEcl * dNuit * .9;' + (cle === 'piste' ? '\n' + PISTE_FE : ''), u: { uChif: { value: chif }, uMouille: uMouille, uPhare: UM.uPhare || { value: new THREE.Vector4() }, uPhareDir: UM.uPhareDir || { value: new THREE.Vector3(0, 0, -1) } } });
     }
     if (dur.n) { var m1 = new THREE.Mesh(lien(dur), matP(PISTE_FC, 'piste')); m1.receiveShadow = true; m1.renderOrder = -5; m1.name = 'pistes'; A.ajouter(m1); }
     if (herbe.n) { var m2 = new THREE.Mesh(lien(herbe), matP(HERBE_FC, 'piste-herbe')); m2.receiveShadow = true; m2.renderOrder = -5; A.ajouter(m2); }
@@ -1360,11 +1392,15 @@
       '  else if (aD.z > .5) { e *= smoothstep(.02, .35, or) * 1.25; } }'].join('\n'), uFeu);
     var mf = new THREE.Points(gf, matF); mf.frustumCulled = false; mf.renderOrder = 6; A.ajouter(mf); api.nFeux = feux.p.length / 3;
 
-    api.maj = function () {
+    api.maj = function (dt, camera, premier) {
       var v = A.vent, f = Math.sqrt(v.x * v.x + v.z * v.z);
       if (f > .05) uV.value.set(v.x / f, v.z / f, f);
       uFeu.uBalise.value = lisse(6000, 1500, A.met.visibilite) + lisse(.6, 1, A.met.pluie || 0) * .5;
       if (api.nappes) api.nappes.visible = A.nuit > .02;
+      /* la carte d’ombres fine ne couvre que les abords de l’avion : ne pas y dessiner tout l’aéroport quand il est loin */
+      if (api.avions && A.sujet) { v = false; for (f = 0; f < obst.length && !v; f++) v = Math.abs(obst[f][0] - A.sujet.x) < 130 && Math.abs(obst[f][2] - A.sujet.z) < 130; for (f = 0; f < api.avions.length; f++) api.avions[f].castShadow = v; }
+      /* la piste met une demi-minute à se mouiller, quelques minutes à sécher */
+      var mo = lisse(.02, .45, A.met.pluie || 0); uMouille.value = premier || A.rapide ? mo : uMouille.value + borne(mo - uMouille.value, -dt / 180, dt / 30);
     };
     var resT = { type: 'tour', haut: 0 };
     api.obstacle = function (x, y, z, r) {
@@ -2345,6 +2381,228 @@
     return api;
   }
 
+  /* ================================================================== spectacle : traces, secours, trafic, éclairs, rideaux de pluie, pare-brise */
+
+  function Spectacle(A, d) {
+    var THREE = A.THREE, M = A.monde, P = A.particules, al = suite(1789), api = {}, sg = solGL(A);
+
+    /* ---- traces de pneus : un ruban d’asphalte noirci par roue, écrit au fur et à mesure dans un tampon tournant */
+    var NT = A.qualite === 'eco' ? 500 : 1100, tp = new Float32Array(NT * 12), ta = new Float32Array(NT * 8), tn = 0, tmax = 0, roues = [], gt = new THREE.BufferGeometry(), ti = [], i;
+    for (i = 0; i < NT; i++) ti.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+    A.attributs(gt, [['position', tp, 3], ['aT', ta, 2]]); gt.setIndex(ti); gt.setDrawRange(0, 0); [gt.attributes.position, gt.attributes.aT].forEach(function (a) { a.setUsage(THREE.DynamicDrawUsage); });
+    var mt = new THREE.Mesh(gt, A.nuanceur({ side: THREE.DoubleSide, vs: 'attribute vec2 aT; varying vec2 vT; varying vec3 vR; void main() { vT = aT; vR = position - dCam; vec4 m = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * m; vec4 c = projectionMatrix * vec4(m.xyz * .9965, 1.); gl_Position.z = c.z / c.w * gl_Position.w; }',
+      fs: ['varying vec2 vT; varying vec3 vR;', 'void main() { float y = abs(vT.y), g = .72 + .28 * creneau(vT.y * 2.6, .72, fwidth(vT.y) * 2.6) ; float a = vT.x * smoothstep(1., .72, y) * g * (.80 + .35 * dBruit((vR.xz + dCam.xz) * vec2(3.1, 2.7))); gl_FragColor = vec4(mBrume(vec3(.017, .016, .017) * (dSolC * .8 + dCiel), vR, dCam.y), clamp(a, 0., .88));', FIN_OPACITE, '}'].join('\n') }));
+    mt.frustumCulled = false; mt.renderOrder = -3; mt.visible = false; mt.name = 'traces'; A.ajouter(mt);
+    /* cle : numéro de roue ; demi : demi-largeur (m) ; force 0..1, 0 = la roue ne marque plus */
+    d.traces = function (cle, x, z, demi, force) {
+      var r = roues[cle] || (roues[cle] = { on: false, x: 0, z: 0, f: 0, ax: 0, az: 0, bx: 0, bz: 0 }), dx, dz, l, nx, nz, o, k, y;
+      if (!(force > .01)) { r.on = false; return; }
+      if (!r.on) { r.on = true; r.x = x; r.z = z; r.f = 0; r.neuf = true; return; }
+      dx = x - r.x; dz = z - r.z; l = Math.sqrt(dx * dx + dz * dz); if (l < 1.1) return; if (l > 60) { r.x = x; r.z = z; r.neuf = true; return; }
+      nx = -dz / l * demi; nz = dx / l * demi; if (r.neuf) { r.ax = r.x + nx; r.az = r.z + nz; r.bx = r.x - nx; r.bz = r.z - nz; r.neuf = false; }
+      o = tn * 12; y = M.hauteur(r.x, r.z) + .06; tp[o] = r.ax; tp[o + 1] = y; tp[o + 2] = r.az; tp[o + 3] = r.bx; tp[o + 4] = y; tp[o + 5] = r.bz;
+      r.ax = x + nx; r.az = z + nz; r.bx = x - nx; r.bz = z - nz; y = M.hauteur(x, z) + .06; tp[o + 6] = r.ax; tp[o + 7] = y; tp[o + 8] = r.az; tp[o + 9] = r.bx; tp[o + 10] = y; tp[o + 11] = r.bz;
+      k = tn * 8; ta[k] = ta[k + 2] = r.f; ta[k + 4] = ta[k + 6] = force; ta[k + 1] = ta[k + 5] = 1; ta[k + 3] = ta[k + 7] = -1;
+      r.f = force; r.x = x; r.z = z; tn = (tn + 1) % NT; tmax = Math.min(NT, tmax + 1); api.sale = true;
+    };
+    d.effacerTraces = function () { tn = tmax = 0; roues.length = 0; gt.setDrawRange(0, 0); mt.visible = false; };
+
+    /* ---- véhicules : silhouettes extrudées (secours, navettes) ; l’avant regarde −z */
+    /* pts : contour convexe [z, y] dans le sens des aiguilles d’une montre vu de la droite ; cols : couleur de chaque tranche (défaut col), lum : sa lumière */
+    function profil(m, pts, L, col, cols, lum, rentre) {
+      var n = pts.length, k, a, b, x = L / 2, s; for (k = 0; k < n; k++) { a = pts[k]; b = pts[(k + 1) % n]; var xa = x - (rentre && a[1] > rentre ? .16 : 0), xb = x - (rentre && b[1] > rentre ? .16 : 0); m.face([-xb, b[1], b[0]], [xb, b[1], b[0]], [xa, a[1], a[0]], [-xa, a[1], a[0]], cols && cols[k] || col, lum && lum[k] || 0); }
+      for (s = -1; s <= 1; s += 2) for (k = 1; k < n - 1; k++) { a = pts[0]; b = pts[k]; var c = pts[k + 1], q = function (p) { return [s * (x - (rentre && p[1] > rentre ? .16 : 0)), p[1], p[0]]; }; if (s < 0) m.face(q(a), q(c), q(b), null, col); else m.face(q(a), q(b), q(c), null, col); }
+    }
+    function flanc(m, x, z0, z1, y0, y1, col, lum, x1) { x1 = x1 === undefined ? x : x1; m.face([x, y0, z1], [x, y0, z0], [x1, y1, z0], [x1, y1, z1], col, lum); m.face([-x, y0, z0], [-x, y0, z1], [-x1, y1, z1], [-x1, y1, z0], col, lum); }
+    function roue(m, x, z, R, l) {
+      [-1, 1].forEach(function (s) { var k, n = 12, a, b, e = s * x, i = s * (x - l); for (k = 0; k < n; k++) { a = k / n * 6.2832; b = (k + 1) / n * 6.2832; var A1 = [Math.cos(a) * R, Math.sin(a) * R], B1 = [Math.cos(b) * R, Math.sin(b) * R], f = .56;
+        if (s < 0) { m.face([i, R + A1[1], z + A1[0]], [i, R + B1[1], z + B1[0]], [e, R + B1[1], z + B1[0]], [e, R + A1[1], z + A1[0]], '#17181a'); m.face([e, R + A1[1], z + A1[0]], [e, R + B1[1], z + B1[0]], [e, R + B1[1] * f, z + B1[0] * f], [e, R + A1[1] * f, z + A1[0] * f], '#1c1d1f'); m.face([e + .05, R + A1[1] * f, z + A1[0] * f], [e + .05, R + B1[1] * f, z + B1[0] * f], [e + .01, R, z], null, '#a7adb2'); }
+        else { m.face([e, R + A1[1], z + A1[0]], [e, R + B1[1], z + B1[0]], [i, R + B1[1], z + B1[0]], [i, R + A1[1], z + A1[0]], '#17181a'); m.face([e, R + A1[1] * f, z + A1[0] * f], [e, R + B1[1] * f, z + B1[0] * f], [e, R + B1[1], z + B1[0]], [e, R + A1[1], z + A1[0]], '#1c1d1f'); m.face([e - .01, R, z], [e - .05, R + B1[1] * f, z + B1[0] * f], [e - .05, R + A1[1] * f, z + A1[0] * f], null, '#a7adb2'); } } });
+    }
+    function face4(m, L, y0, y1, z, col, lum) { [-1, 1].forEach(function (s) { var a = s * L - .2, b = s * L + .2; if (z < 0) m.face([b, y0, z], [a, y0, z], [a, y1, z], [b, y1, z], col, lum); else m.face([a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z], col, lum); }); }
+    function vehicule(f) { var m = new Maq(); f(m); return m.geometrie(A); }
+    var gPompe = vehicule(function (m) {                 // camion incendie d’aéroport : trois essieux, cabine avancée, canon sur le toit
+      var R = '#c8141b', V = '#121c25', J = '#f2d21b', G = '#b4b9bd', x = 1.5;
+      profil(m, [[5.55, .62], [-5.35, .62], [-5.6, .78], [-5.62, 1.15], [5.6, 1.15]], 2.96, '#24262a', { 2: '#f1f1ed' });
+      profil(m, [[-2.35, 1.12], [-5.6, 1.12], [-5.66, 1.78], [-4.98, 3.22], [-4.6, 3.34], [-2.35, 3.34]], 2.96, R, { 2: V, 4: '#e2e2de' }, { 2: .22 });
+      profil(m, [[5.6, 1.12], [-2.28, 1.12], [-2.28, 3.30], [-2.0, 3.46], [5.3, 3.46], [5.6, 3.25]], 3.0, R, { 3: G });
+      flanc(m, x - .012, -5.3, -4.0, 1.95, 2.95, V, .22); flanc(m, x - .012, -3.8, -2.6, 1.95, 2.95, V, .22); flanc(m, x - .010, -5.6, -2.36, 1.42, 1.70, J);
+      [[-1.9, -.2], [0, 1.7], [1.9, 3.6]].forEach(function (q) { flanc(m, x + .012, q[0], q[1], 1.78, 3.06, G); flanc(m, x + .016, q[0], q[1], 2.40, 2.44, '#7d8388'); }); flanc(m, x + .012, 3.85, 5.4, 1.78, 3.06, '#a01016');
+      flanc(m, x + .010, -2.2, 5.55, 1.36, 1.64, J); m.boite(0, 1.30, 5.62, 2.7, 1.6, .05, J, 0); m.boite(0, 1.5, 5.66, 1.7, 1.5, .05, '#9da3a8'); face4(m, 1.25, 1.18, 1.32, 5.70, '#ff2a18', .8);
+      face4(m, 1.12, .84, 1.06, -5.66, '#fff6dc', 1); m.boite(0, 1.34, -5.66, 1.3, .26, .05, '#1b1d20');
+      m.boite(0, 3.46, 2.4, 2.4, .22, 4.6, '#8c9297'); m.boite(.9, 3.68, 2.2, .5, .10, 5.4, '#d8dbdd'); m.tour(0, 3.34, -3.5, [[0, .42], [.35, .34], [.55, .18]], 10, 'y', '#d9d9d4'); m.tour(0, 3.98, -4.4, [[-1.35, .10, '#8b1015'], [-1.0, .07], [1.0, .12]], 8, 'z', '#e6e6e2');
+      m.boite(0, 3.34, -4.55, 2.5, .20, .34, '#2a55ff', 1); m.boite(0, 3.46, 5.1, 2.5, .18, .30, '#2a55ff', 1); m.boite(1.62, 2.1, -5.35, .10, .62, .26, '#17181a'); m.boite(-1.62, 2.1, -5.35, .10, .62, .26, '#17181a');
+      roue(m, 1.48, -3.55, .70, .48); roue(m, 1.48, 1.95, .70, .48); roue(m, 1.48, 3.55, .70, .48);
+    }), gAmbu = vehicule(function (m) {
+      var B = '#f4f4f1', V = '#121c25', x = 1.02;
+      profil(m, [[2.95, .42], [-2.86, .42], [-2.98, .72], [-2.92, 1.08], [-2.05, 1.36], [-1.22, 2.24], [-.95, 2.42], [2.86, 2.42], [2.98, 2.2]], 2.04, B, { 1: '#3a3d41', 4: V, 0: '#24262a' }, { 4: .22 }, 1.5);
+      flanc(m, x + .006, -1.72, -.72, 1.42, 1.98, V, .2, x - .10); flanc(m, x + .006, -.45, .75, 1.46, 1.98, V, .3, x - .10); flanc(m, x + .010, -2.7, 2.93, .82, 1.14, '#e01b26'); flanc(m, x + .010, -2.7, 2.93, 1.18, 1.30, '#f4d01c');
+      m.boite(0, .95, 2.97, 1.8, 1.25, .04, '#e01b26'); m.boite(0, 1.55, 3.0, 1.5, .55, .04, V, .3); m.boite(0, .45, 2.98, 1.9, .18, .12, '#2a2c30'); face4(m, .92, 1.0, 1.35, 3.02, '#ff2a18', .8); face4(m, .74, .80, .98, -2.98, '#fff6dc', 1); m.boite(0, .82, -2.96, .8, .14, .05, '#1b1d20');
+      m.boite(0, 2.42, -.75, 1.5, .16, .30, '#2a55ff', 1); m.boite(0, 2.42, 2.6, 1.5, .14, .24, '#2a55ff', 1); m.boite(1.13, 1.35, -1.75, .12, .30, .16, '#17181a'); m.boite(-1.13, 1.35, -1.75, .12, .30, .16, '#17181a');
+      roue(m, 1.0, -1.95, .36, .24); roue(m, 1.0, 1.75, .36, .24);
+    }), gNavette = vehicule(function (m) {
+      var x = 1.4, k; profil(m, [[5.7, .36], [-5.6, .36], [-5.78, .7], [-5.74, 1.15], [-5.45, 2.75], [-5.2, 2.95], [5.5, 2.95], [5.72, 2.7]], 2.8, [1, 1, 1]); for (k = 3; k < m.k * 4; k += 4) m.c[k] = -1;
+      m.face([1.25, 1.22, -5.745], [-1.25, 1.22, -5.745], [-1.25, 2.55, -5.50], [1.25, 2.55, -5.50], '#121c25', .35); m.boite(0, 1.35, 5.71, 2.4, 1.1, .04, '#121c25', .4); flanc(m, x + .012, -5.2, 5.4, 1.22, 2.42, '#121c25', .5); for (k = 0; k < 6; k++) flanc(m, x + .018, -3.7 + k * 1.55, -3.62 + k * 1.55, 1.2, 2.44, '#dfe3e6'); flanc(m, x + .012, -5.6, 5.6, .40, .58, '#3a3f45');
+      face4(m, 1.05, .74, .94, -5.80, '#fff6dc', 1); face4(m, 1.1, .8, 1.1, 5.76, '#ff2a18', .6); m.boite(0, 2.95, 1, 1.8, .22, 3, '#c9ced2'); roue(m, 1.36, -3.7, .48, .30); roue(m, 1.36, 3.5, .48, .30);
+    });
+    var gVeh = matMaq(A, true, {}, {}), pompes = Famille(A, gPompe, ['iP', 'iE'], 8, gVeh), ambus = Famille(A, gAmbu, ['iP', 'iE'], 6, gVeh), navettes = Famille(A, gNavette, ['iP', 'iE'], 10, gVeh), ligneT = Famille(A, maqLigne(A), ['iP', 'iE'], 2, gVeh);
+    [pompes, ambus, navettes, ligneT].forEach(function (f) { f.m.castShadow = f.m.receiveShadow = true; });
+
+    /* gyrophares : deux éclats décalés par véhicule, bleus ; plus les feux de l’avion qui roule */
+    var NG = 34, gp = new Float32Array(NG * 3), ga = new Float32Array(NG * 4), gg = new THREE.BufferGeometry(), ng = 0; A.attributs(gg, [['position', gp, 3], ['aL', ga, 4]]);
+    var ptG = new THREE.Points(gg, A.points('gyro', 'attribute vec4 aL; void feu(out vec3 p, out vec3 c, out float t, out float e) { p = position; c = aL.rgb; t = .75; float f = fract(dTemps * 1.9 + aL.a); e = aL.a < -.5 ? .8 * mix(.5, 1., dNuit) : (smoothstep(.10, .02, abs(f - .12)) + smoothstep(.10, .02, abs(f - .34))) * mix(1.6, 3.2, dNuit); }', {})); ptG.frustumCulled = false; ptG.renderOrder = 73; ptG.visible = false; A.ajouter(ptG);
+    /* lueur bleue qui balaie le sol autour des véhicules, de nuit */
+    var gHalo = (function () { var g = new THREE.CircleGeometry(1, 20); g.rotateX(-Math.PI / 2); return A.garder(g); })();
+    var halos = Famille(A, gHalo, ['iP'], 14, A.nuanceur({ additif: true, u: sg.u, vs: [sg.src, 'attribute vec4 iP; varying vec2 vQ; varying float vP;', 'void main() { vec3 p = vec3(iP.x + position.x * 17., 0., iP.z + position.z * 17.); p.y = altSol(p.xz, iP.y); vQ = position.xz; vP = iP.w; vec4 m = viewMatrix * vec4(p, 1.); gl_Position = dNuit < .05 ? vec4(2., 2., 2., 1.) : projectionMatrix * m; vec4 c = projectionMatrix * vec4(m.xyz * .996, 1.); gl_Position.z = c.z / c.w * gl_Position.w; }'].join('\n'),
+      fs: 'varying vec2 vQ; varying float vP; void main() { float r = length(vQ), f = fract(dTemps * 1.9 + vP), e = smoothstep(.10, .02, abs(f - .12)) + smoothstep(.10, .02, abs(f - .34)), b = .45 + .55 * cos(atan(vQ.y, vQ.x) - dTemps * 9. - vP * 6.); gl_FragColor = vec4(vec3(.05, .16, 1.) * pow(max(0., 1. - r), 2.) * (e * .55 + b * b * .30) * dNuit, 1.); }' }), -2);
+
+    /*
+     * Secours : d.secours(piste, oui, { suivre:true }) → objet, ou null. piste : '04R', 'nice-04r' ou { x, z, cap (degrés), largeur, longueur } (seuil).
+     * Quatre camions et deux ambulances attendent le long de la piste, gyrophares allumés ; quand l’avion passe devant eux, ils
+     * démarrent, le rattrapent et l’entourent une fois arrêté. s.arroser(oui) : les canons déversent leur mousse. d.secours(null) les renvoie.
+     */
+    var S = null;
+    function trouver(p) {
+      if (p && typeof p === 'object' && p.a === undefined) { var c = nombre(p.cap, 0) * RAD; return { x: p.x, z: p.z, dx: Math.sin(c), dz: -Math.cos(c), L: p.longueur || 2500, W: p.largeur || 45 }; }
+      var k, q, i, dx, dz, L; for (k = 0; k < A.pistes.length; k++) { q = A.pistes[k]; i = p === q ? 0 : q.id === p ? 0 : q.noms.indexOf(p); if (i < 0) continue; var a = i ? q.b : q.a, b = i ? q.a : q.b; dx = b.x - a.x; dz = b.z - a.z; L = Math.sqrt(dx * dx + dz * dz); return { x: a.x, z: a.z, dx: dx / L, dz: dz / L, L: L, W: q.largeur }; }
+      return null;
+    }
+    function nombre(v, d0) { return typeof v === 'number' && v - v === 0 ? v : d0; }
+    d.secours = function (piste, oui, o) {
+      var k, v, r; if (S) { for (k = 0; k < S.v.length; k++) { v = S.v[k]; v.f.retirer(v.r); halos.retirer(v.h); } S = null; }
+      if (!piste || oui === false) return null; r = trouver(piste); if (!r) return null; o = o || {};
+      S = { r: r, v: [], suivre: o.suivre !== false, jet: false, sp: 0, tp: 0, vp: 0, x: 0, z: 0, neuf: true };
+      for (k = 0; k < 6; k++) {
+        var pompe = k !== 2 && k !== 5, s = Math.min(r.L * .75, [430, 640, 700, 980, 1330, 1390][k] * (r.L < 1500 ? .5 : 1)), c = k % 2 ? 1 : -1, t = c * (r.W / 2 + 21);
+        for (var e = 0; e < 7 && (M.distRivage(r.x + r.dx * s - r.dz * t, r.z + r.dz * s + r.dx * t) < 7 || pisteSous(r.x + r.dx * s - r.dz * t, r.z + r.dz * s + r.dx * t)); e++) { if (e === 0) { c = -c; t = c * (r.W / 2 + 21); } else t = c * (r.W / 2 + 21 - e * 2); }
+        v = { f: pompe ? pompes : ambus, s: s, t: t, c: c, vit: 0, cap: 0, k: k, pompe: pompe, ph: al(), y: 0, x: 0, z: 0, reste: 0, attend: 1.2 + k * .5 }; v.r = v.f.ajouter({}); v.h = halos.ajouter({}); v.cap = Math.atan2(r.dx, -r.dz) + c * -.5; S.v.push(v);
+      }
+      S.arroser = function (b) { S.jet = b !== false; return S; }; S.vehicules = S.v; return S;
+    };
+    function pisteSous(x, z) { return A.piste ? !!A.piste(x, z, 4, 0) : false; }
+    function majSecours(dt) {
+      var r = S.r, a = A.sujet, rx = a.x - r.x, rz = a.z - r.z, sa = rx * r.dx + rz * r.dz, ta = -rx * r.dz + rz * r.dx, k, v, but, bt, dv, e, au = a.y - M.hauteur(a.x, a.z) < 9 && Math.abs(ta) < 160 && sa > -300 && sa < r.L + 500, capB = Math.atan2(r.dx, -r.dz), n;
+      if (S.neuf) { S.sp = sa; S.neuf = false; } else if (dt > 0) S.vp += (borne((sa - S.sp) / dt, -120, 120) - S.vp) * Math.min(1, dt * 3); S.sp = sa;
+      for (k = 0; k < S.v.length; k++) {
+        v = S.v[k]; but = v.s; bt = v.c * (r.W / 2 + 21); e = 0;
+        if (S.suivre && au && (sa > v.s - 60 || Math.abs(S.vp) < 25)) { if (v.attend > 0) v.attend -= dt; else { but = sa + [-38, 30, -52, -20, 44, -62][k]; bt = Math.abs(but - v.s) > 90 ? v.c * (r.W / 2 + 9) : v.c * (r.W * .18 + 21 + (k % 3) * 3) + (Math.abs(ta) > 12 ? ta * .85 : 0); e = 1; } }
+        n = but - v.s; dv = e ? borne(n * .45, -14, 27) : 0; if (e && Math.abs(S.vp) > 8 && n > 0) dv = Math.min(27, dv + S.vp * .5); v.vit += borne(dv - v.vit, -5 * dt, 3.2 * dt); v.s += v.vit * dt; dv = borne((bt - v.t) * .5, -4, 4) * Math.min(1, Math.abs(v.vit) / 6); v.t += dv * dt;
+        e = Math.abs(v.vit) > .8 ? capB + Math.atan2(dv, Math.abs(v.vit)) * (v.vit < 0 ? -1 : 1) + (v.vit < 0 ? Math.PI : 0) : v.attend > 0 ? capB - v.c * .5 : Math.atan2(rx - (v.s * r.dx - v.t * r.dz), -(rz - (v.s * r.dz + v.t * r.dx)));
+        n = ((e - v.cap + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI; v.cap += borne(n, -1.1 * dt, 1.1 * dt);
+        v.x = r.x + v.s * r.dx - v.t * r.dz; v.z = r.z + v.s * r.dz + v.t * r.dx; v.y = Math.max(M.hauteur(v.x, v.z), 0) + .03; v.f.poser(v.r, 0, v.x, v.y, v.z, v.cap); v.f.poser(v.r, 1, 1, 1, 1, 1); halos.poser(v.h, 0, v.x, v.y, v.z, v.ph);
+        n = v.pompe ? 3.62 : 2.62; dv = v.pompe ? 4.75 : .75; var sx = Math.sin(v.cap), cz = Math.cos(v.cap);
+        for (e = -1; e <= 1; e += 2) if (ng < NG) { gp[ng * 3] = v.x + sx * dv + cz * e * (v.pompe ? 1.05 : .62); gp[ng * 3 + 1] = v.y + n; gp[ng * 3 + 2] = v.z - cz * dv + sx * e * (v.pompe ? 1.05 : .62); ga[ng * 4] = .10; ga[ng * 4 + 1] = .26; ga[ng * 4 + 2] = 1; ga[ng * 4 + 3] = v.ph + (e > 0 ? .5 : 0) - Math.floor(v.ph + (e > 0 ? .5 : 0)); ng++; }
+        if (S.jet && v.pompe && Math.abs(v.vit) < 1.5) {           // lance à mousse : arc blanc de la tourelle vers l’avion
+          var ux = a.x - v.x, uz = a.z - v.z, dd = Math.sqrt(ux * ux + uz * uz); if (dd > 95 || dd < 6) continue; ux /= dd; uz /= dd; v.reste += 42 * dt; var h0 = Math.sqrt(dd * 9.8 / .9), vh = h0 * .86, vv = h0 * .56;
+          for (; v.reste > 1; v.reste--) { var g = .92 + .16 * al(); P.naitre(v.x + ux * 5, v.y + 3.7, v.z + uz * 5, ux * vh * g + (al() - .5) * 1.6, vv * g, uz * vh * g + (al() - .5) * 1.6, 2 * vv / 9.8 + .25 + .3 * al(), .30, 1.5 + 1.0 * al(), .93, .95, .97, .62, 0, 0, .05, -9.8, .12); }
+        }
+      }
+    }
+
+    /* ---- vie de l’aéroport : navettes et tracteurs qui font la noria sur l’aire de trafic, un avion de ligne qui rejoint la piste */
+    var ronde = A.pistes.some(function (p) { return p.aero === 'nice'; }) ? [700, -395, 1010, -505, 1130, -560, 1300, -668, 1410, -742, 1500, -830, 1488, -846, 1392, -764, 1290, -690, 1118, -580, 1000, -526, 700, -415] : null, lr = 0, lrs = [], nav = [];
+    if (ronde) {
+      for (i = 0; i < ronde.length; i += 2) { var j = (i + 2) % ronde.length, l0 = Math.sqrt(Math.pow(ronde[j] - ronde[i], 2) + Math.pow(ronde[j + 1] - ronde[i + 1], 2)); lrs.push(l0); lr += l0; }
+      for (i = 0; i < (A.qualite === 'eco' ? 4 : 9); i++) { var cn = coul(['#e9ecef', '#f0c419', '#e9ecef', '#2b7bd1', '#e4602a', '#e9ecef', '#f0c419', '#dfe3e6', '#2b7bd1'][i]), nv = navettes.ajouter({}); nav.push({ r: nv, s: i / 9 * lr + 40 * al(), v: 5.5 + 3.5 * al(), c: cn, e: [1, .55, .62, 1, .55, .62, .5, 1, .6][i] }); }
+    }
+    var taxi = null, p4 = null; A.pistes.forEach(function (p) { if (p.id === 'nice-04l') p4 = p; });
+    if (p4) { var tl = Math.sqrt(Math.pow(p4.b.x - p4.a.x, 2) + Math.pow(p4.b.z - p4.a.z, 2)), tx = (p4.b.x - p4.a.x) / tl, tz = (p4.b.z - p4.a.z) / tl; taxi = [0, 1].map(function (k) { var c = coul(DERIVES[k ? 4 : 0]), r = ligneT.ajouter({}); ligneT.poser(r, 1, k ? .92 : 1, c[0], c[1], c[2]); return { r: r, s: k ? tl * .62 : tl * .22 }; }); }
+    function majTrafic(dt) {
+      var k, n, s, i0, f, x, z, c; if (Math.abs(A.cam.x - 1100) + Math.abs(A.cam.z + 200) > 9000) return false;
+      for (k = 0; k < nav.length; k++) { n = nav[k]; n.s = (n.s + n.v * dt) % lr; s = n.s; for (i0 = 0; s > lrs[i0] && i0 < lrs.length - 1; i0++) s -= lrs[i0]; f = s / lrs[i0]; i = i0 * 2; var i1 = (i + 2) % ronde.length; x = melange(ronde[i], ronde[i1], f); z = melange(ronde[i + 1], ronde[i1 + 1], f); c = Math.atan2(ronde[i1] - ronde[i], -(ronde[i1 + 1] - ronde[i + 1])); if (n.cap === undefined) n.cap = c; c = ((c - n.cap + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI; n.cap += borne(c, -1.2 * dt, 1.2 * dt); navettes.poser(n.r, 0, x, M.hauteur(x, z) + .03, z, n.cap); navettes.poser(n.r, 1, n.e, n.c[0], n.c[1], n.c[2]); }
+      if (taxi) for (k = 0; k < taxi.length; k++) { n = taxi[k]; n.s -= 7.5 * dt; if (n.s < tl * .06) n.s = tl * .92; x = p4.a.x + tx * n.s - tz * 182; z = p4.a.z + tz * n.s + tx * 182; if (!p4.cote) { p4.cote = M.distRivage(x, z) > 40 ? 1 : -1; } if (p4.cote < 0) { x = p4.a.x + tx * n.s + tz * 182; z = p4.a.z + tz * n.s - tx * 182; } f = M.hauteur(x, z); ligneT.poser(n.r, 0, x, f + .02, z, Math.atan2(-tx, tz)); if (ng < NG) { gp[ng * 3] = x; gp[ng * 3 + 1] = f + 6.2; gp[ng * 3 + 2] = z; ga[ng * 4] = 1; ga[ng * 4 + 1] = .08; ga[ng * 4 + 2] = .05; ga[ng * 4 + 3] = .37 * k; ng++; } }
+      return true;
+    }
+
+    /*
+     * Éclair : d.eclair({ x, y, z, sol, energie }) (l’événement de GG.sim.meteo convient tel quel) ; sol : altitude du point touché ou
+     * null (éclair qui reste dans le nuage). Trait ramifié, nuages éclairés de l’intérieur, paysage entier illuminé une fraction de seconde.
+     */
+    var NE = 260, ep = new Float32Array(NE * 12), eq = new Float32Array(NE * 12), ec = new Float32Array(NE * 16), ge = new THREE.BufferGeometry(), ei = []; for (i = 0; i < NE; i++) ei.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+    A.attributs(ge, [['position', ep, 3], ['aB', eq, 3], ['aC', ec, 4]]); ge.setIndex(ei); var uE = { uF: { value: 0 } }, E = { t: 9, ns: 0, e: 1, x: 0, y: 0, z: 0 };
+    var me = new THREE.Mesh(ge, A.nuanceur({ additif: true, side: THREE.DoubleSide, u: uE, vs: ['uniform float uF; attribute vec3 aB; attribute vec4 aC; varying vec2 vQ; varying vec3 vT; varying float vI;', 'void main() { vec4 a = viewMatrix * vec4(position, 1.), b = viewMatrix * vec4(aB, 1.), p = aC.x > .5 ? b : a; vec3 d = b.xyz - a.xyz, w = cross(d, p.xyz); float l = length(w), D = length(p.xyz), r = max(aC.w * 3.2, D / dPx * mix(4., 9., clamp(aC.z * uF, 0., 1.))); p.xyz += l > 1e-4 ? w / l * aC.y * r : vec3(0.); vQ = vec2(aC.y, r / max(D / dPx, .001)); vI = aC.z; vT = mTraverse((aC.x > .5 ? aB : position) - dCam, dCam.y); gl_Position = projectionMatrix * p; }'].join('\n'),
+      fs: 'varying vec2 vQ; varying vec3 vT; varying float vI; uniform float uF; void main() { float r = abs(vQ.x), n = exp(-r * r * mix(14., 150., clamp(vI, 0., 1.))), h = pow(1. - r, 3.) * .14; gl_FragColor = vec4((vec3(1., .97, 1.) * n * 5. + vec3(.45, .55, 1.) * h * mix(.5, 3., dNuit)) * vI * uF * mix(vec3(1.), vT, .75), 1.); }' })); me.frustumCulled = false; me.visible = false; me.renderOrder = 60; me.name = 'eclair'; A.ajouter(me);
+    function segment(a, b, c, x, y, z, i0, l) { var o = E.ns, k; if (o >= NE) return; for (k = 0; k < 4; k++) { ep[o * 12 + k * 3] = a; ep[o * 12 + k * 3 + 1] = b; ep[o * 12 + k * 3 + 2] = c; eq[o * 12 + k * 3] = x; eq[o * 12 + k * 3 + 1] = y; eq[o * 12 + k * 3 + 2] = z; ec[o * 16 + k * 4] = k > 1 ? 1 : 0; ec[o * 16 + k * 4 + 1] = k & 1 ? 1 : -1; ec[o * 16 + k * 4 + 2] = i0; ec[o * 16 + k * 4 + 3] = l; } E.ns++; }
+    function branche(x, y, z, ux, uy, uz, l, i0, gros, prof, y1) {
+      var n = Math.max(5, Math.round(l / 34)), k, p = l / n, a, b, c, bx = 0, bz = 0; for (k = 0; k < n && y > y1; k++) { bx = bx * .55 + (al() - .5) * 1.5; bz = bz * .55 + (al() - .5) * 1.5; a = x + (ux + bx) * p; b = Math.max(y1, y + uy * p * (.7 + .6 * al())); c = z + (uz + bz) * p; segment(x, y, z, a, b, c, i0 * (prof ? 1 - k / n : 1), gros); x = a; y = b; z = c; if (prof < 2 && al() < (prof ? .10 : .20)) branche(x, y, z, (al() - .5) * 2.2, -.55 - .4 * al(), (al() - .5) * 2.2, l * (.18 + .25 * al()), i0 * .42, gros * .55, prof + 1, y1); }
+      return [x, z];
+    }
+    d.eclair = function (o) {
+      o = o || {}; var y1 = o.sol === null || o.sol === false ? null : nombre(o.sol, Math.max(0, M.hauteur(o.x, o.z))); E.x = o.x; E.z = o.z; E.y = nombre(o.y, A.met.base + 250); E.e = nombre(o.energie, 1); if (E.e > 3) E.e = 1; E.t = 0; E.ns = 0; E.g = al();
+      if (y1 !== null) branche(E.x, E.y, E.z, 0, -1, 0, Math.max(60, E.y - y1) * 1.05, 1, .55, 0, y1); else { branche(E.x, E.y, E.z, 1.2, -.15, .4, 1400, .7, .5, 1, E.y - 260); branche(E.x, E.y, E.z, -1.1, .05, -.5, 1200, .7, .5, 1, E.y - 260); }
+      ge.setDrawRange(0, E.ns * 6); ge.attributes.position.needsUpdate = ge.attributes.aB.needsUpdate = ge.attributes.aC.needsUpdate = true;
+    };
+    function eclat(t, g) { return Math.max(0, t < .05 ? t / .05 : Math.exp(-(t - .05) * 11)) + (g > .3 && t > .13 ? .8 * Math.exp(-(t - .13) * 15) : 0) + (g > .6 && t > .26 ? .6 * Math.exp(-(t - .26) * 9) : 0); }
+    function majEclair(dt) {
+      var v = 0, D, a = A.cam; if (E.t < 1.1) { E.t += dt; v = Math.min(1.25, eclat(E.t, E.g)) * E.e; }
+      A.u.dEclair.value.set(E.x, E.y, E.z, v > .01 ? v : 0); me.visible = v > .012 && E.ns > 0; uE.uF.value = v; D = Math.sqrt((a.x - E.x) * (a.x - E.x) + (a.z - E.z) * (a.z - E.z));
+      api.lueur = Math.min(1, v * (.35 + .65 * lisse(15000, 1500, D))) * (d.dansNuage ? 1 : .9); if (M.lueur) M.lueur(api.lueur);
+    }
+
+    /*
+     * Rideaux de pluie : d.rideaux([{ x, z, rayon, force, base, rafale }]) — colonnes d’averse sous les cellules d’orage, visibles de loin.
+     * rafale 0..1 : descendante. La colonne s’épaissit, tombe plus vite, et l’air qui s’étale au sol soulève un bourrelet de poussière ou d’embruns.
+     */
+    var gc = (function () { var p = [], ix = [], n = 28, m = 7, k, q; for (q = 0; q <= m; q++) for (k = 0; k <= n; k++) p.push(k / n, q / m, 0); for (q = 0; q < m; q++) for (k = 0; k < n; k++) { var a = q * (n + 1) + k; ix.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } for (k = 0; k <= n; k++) for (q = 0; q < 4; q++) p.push(k / n, q / 3, 1); var o = (m + 1) * (n + 1); for (k = 0; k < n; k++) for (q = 0; q < 3; q++) { a = o + k * 4 + q; ix.push(a, a + 4, a + 1, a + 4, a + 5, a + 1); } var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(p), 3]]); g.setIndex(ix); return A.garder(g); })();
+    var rideaux = Famille(A, gc, ['iP', 'iE'], 10, A.nuanceur({ side: THREE.DoubleSide, u: sg.u, vs: [sg.src, 'uniform vec2 dVent; attribute vec4 iP; attribute vec4 iE; varying vec3 vK; varying vec3 vR; flat varying vec4 vE; varying float vF;',
+      'void main() { float a = position.x * 6.2832, y = position.y; vec2 u = vec2(cos(a), sin(a)); vec3 p; vE = iE; vK = position; if (position.z < .5) { float r = iP.w * (1. + .45 * iE.y * pow(1. - y, 6.) + .10 * sin(a * 3. + iP.x)); p = vec3(iP.x + u.x * r, 0., iP.z + u.y * r); float so = altSol(p.xz, 0.); p.y = mix(so - 5., iE.z, y); p.xz += dVent * (1. - y) * 9.; }',
+      '  else { float r = iP.w * (1.15 + .55 * fract(dTemps * .045)), g = sin(y * 3.1416); r += (y - .5) * 380. * (1. - .4 * y); p = vec3(iP.x + u.x * r, 0., iP.z + u.y * r); p.y = altSol(p.xz, 0.) + 4. + g * (70. + 90. * dBruit(vec2(a * 2., iP.z))) ; }',
+      '  vR = p - dCam; vec2 v = normalize(vR.xz); vF = position.z < .5 ? abs(dot(v, u)) : 1.; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }'].join('\n'),
+      fs: ['varying vec3 vK; varying vec3 vR; flat varying vec4 vE; varying float vF;', 'void main() { float al; vec3 c; float dp = smoothstep(30., 420., length(vR)); if (vK.z < .5) { float ch = .35 + .5 * vE.y, a = vK.x * 60.; float n = .5 * dBruit(vec2(a, vK.y * 5. + dTemps * ch)) + .3 * dBruit(vec2(a * 2.9 + vK.y * 2., vK.y * 9. + dTemps * ch * 1.7)) + .2 * dBruit(vec2(a * .31, 3.));',
+        '    al = vE.x * (.25 + .85 * n) * pow(vF, 1.3) * smoothstep(1., .82, vK.y) * (.70 + .30 * smoothstep(0., .25, vK.y)) * .95; c = dCiel * mix(.20, .13, vE.y) + dTerre * .06 + dSolC * .02; c *= mix(vec3(1.), vec3(.82, .92, 1.02), .6); }',
+        '  else { float n = dBruit(vec2(vK.x * 46. + dTemps * .15, vK.y * 3. - dTemps * .5)) * .6 + dBruit(vec2(vK.x * 120., vK.y * 7. - dTemps * .9)) * .4; if (vE.y < .05) discard; al = vE.y * smoothstep(0., .25, vK.y) * smoothstep(1., .55, vK.y) * smoothstep(.25, .75, n) * .62; c = mix(vec3(.46, .40, .32), vec3(.80, .85, .88), vE.w) * (dSolC * .22 + dCiel * .32); }',
+        '  c += vec3(.55, .65, .95) * dEclair.w * .06; al *= dp; if (al < .004) discard; gl_FragColor = vec4(mBrume(c, vR, dCam.y), min(al, .92));', FIN_OPACITE, '}'].join('\n') }), 39.5), listeR = [];
+    d.rideaux = function (l) {
+      var k, q, o; l = l || []; while (listeR.length > l.length) rideaux.retirer(listeR.pop()); while (listeR.length < l.length) { o = rideaux.ajouter({}); if (!o) break; listeR.push(o); }
+      for (k = 0; k < listeR.length; k++) { q = l[k]; rideaux.poser(listeR[k], 0, q.x, 0, q.z, q.rayon || 900); rideaux.poser(listeR[k], 1, borne(nombre(q.force, .7), 0, 1), borne(nombre(q.rafale, 0), 0, 1), nombre(q.base, A.met.base) + 60, M.distRivage(q.x, q.z) < 0 ? 1 : 0); }
+      return listeR.length;
+    };
+
+    /*
+     * Pare-brise : d.pluieVitre({ force 0..1, vitesse m/s, givre 0..1, q (attitude de l’avion, un quaternion), essuie:bool }) à chaque image en vue
+     * du poste ; d.pluieVitre(null) pour l’arrêter. Gouttes posées sur la vitre (elles tournent avec l’avion, pas avec la tête) ; au-delà
+     * de 25 m/s elles filent en ruisseaux vers le haut et les côtés. Dans le paysage seulement : le poste, dessiné ensuite, reste sec.
+     */
+    var uG = { uF: { value: new THREE.Vector4() }, uAv: { value: new THREE.Matrix3() }, uEch: { value: 1 }, uCoule: { value: 0 }, uEss: { value: 0 } }, gq = new THREE.BufferGeometry(); A.attributs(gq, [['position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3]]);
+    var vitre = new THREE.Mesh(gq, A.nuanceur({ depthTest: false, u: uG, vs: 'varying vec3 vD; varying vec3 vM; uniform mat3 uAv; void main() { vec4 q = inverse(projectionMatrix) * vec4(position.xy, 1., 1.); vec3 v = q.xyz / q.w; vM = mat3(inverse(viewMatrix)) * v; vD = uAv * vM; gl_Position = vec4(position.xy, 0., 1.); }',
+      fs: ['varying vec3 vD; varying vec3 vM; uniform vec4 uF; uniform float uCoule; uniform float uEss;',
+        /* une goutte = une lentille : on y voit le paysage à l’envers, le ciel en bas, le sol en haut, et un point de lumière */
+        'vec4 goutte(vec2 p, float r, vec2 all) { vec2 q = p / r; q.y *= all.y; q.x *= all.x; float d = dot(q, q); if (d > 1.) return vec4(0.); return vec4(q, sqrt(1. - d), smoothstep(1., .72, d)); }',
+        'void main() { vec3 d = normalize(vD), m = normalize(vM); if (d.z > .25) discard; vec2 g = vec2(d.x, d.y) / max(.35, -d.z + .25) * 1.25; float vit = uF.y, fo = uF.x; vec4 best = vec4(0.); float ruis = 0.;',
+        '  vec2 fuite = normalize(vec2(g.x * .55, .55 + g.y * .3) + 1e-4);',
+        '  for (int k = 0; k < 3; k ++) { float e = k == 0 ? 9. : k == 1 ? 17. : 31.; vec2 q = g * e + float(k) * 7.3; vec2 c = floor(q); for (int i = 0; i < 1; i ++) { float h = dH(c + 3.1), h2 = dH(c * 1.7 + 9.), t = fract(dTemps * (.10 + .16 * h2) + h * 9.), pl = step(h, fo * (k == 0 ? .42 : .62));',
+        '      vec2 ce = c + .5 + (vec2(dH(c + 17.), dH(c + 29.)) - .5) * .45; float r = (.10 + .24 * h2) * (1. - .55 * vit) * smoothstep(0., .12, t) * smoothstep(1., .75, t) * pl; if (r > .01) { vec4 G = goutte(q - ce, r, vec2(1. + .12 * h, .84 + .16 * h2)); if (G.w > best.w) best = G; } } }',
+        /* ruisseaux poussés par le vent relatif : colonnes étirées le long de la fuite, têtes arrondies qui avancent */
+        '  if (vit > .05) for (int k = 0; k < 2; k ++) { float e = k == 0 ? 15. : 26.; vec2 ax = vec2(fuite.y, -fuite.x); float u = dot(g, ax) * e, v = dot(g, fuite) * (k == 0 ? 2.4 : 3.8); u += .22 * sin(v * 3. + float(k)) ; float co = floor(u), h = dH(vec2(co, float(k) + 2.)); v -= uCoule * (.75 + .6 * h); float ce = floor(v), h2 = dH(vec2(co, ce + 5.)); if (h2 > fo * .75) continue; float x = fract(u) - .5, y = fract(v), l = .20 * (1. - .4 * h2), tete = .80; float w = l * (y < tete ? pow(y / tete, .7) : sqrt(max(0., 1. - pow((y - tete) / .12, 2.)))); if (w > .02 && abs(x) < w) { float n = x / w; vec4 G = vec4(ax * n + fuite * (y > tete ? .5 : 0.), sqrt(1. - n * n), smoothstep(1., .55, abs(n)) * smoothstep(0., .25, y) * smoothstep(.05, .4, vit)); if (G.w * .85 > best.w) { best = G; best.w *= .85; } } }',
+        '  float es = uEss > .5 ? smoothstep(.10, 0., abs(d.y) - .55) * smoothstep(1.1, .9, abs(g.x)) : 0.; float ph = fract(dTemps * .85), bal = abs(ph * 2. - 1.), ap = atan(g.x + (g.x > 0. ? -.55 : .55), g.y + 1.1); best.w *= 1. - es * .82 * smoothstep(-.02, .10, abs(ap - mix(-.9, .9, bal)) );',
+        '  vec4 s = vec4(0.); if (best.w > .01) { vec3 n = vec3(best.xy, best.z), r = normalize(m + vec3(0., -best.y * 1.7, 0.) + (abs(m.z) > abs(m.x) ? vec3(-best.x, 0., 0.) * sign(-m.z) : vec3(0., 0., -best.x) * sign(m.x)) * 1.2); vec3 c = r.y > 0. ? mCielDe(r) : mix(dTerre * .32 + dSolC * .02, mCielDe(vec3(r.x, -r.y, r.z)) * .35, .35); float b = pow(max(0., 1. - length(best.xy - vec2(-.35, .45))), 5.);',
+        '    c += (dSolC * .5 + dCiel * .35) * b * .8 + vec3(1., .80, .52) * dNuit * (.030 + .16 * b); float bo = smoothstep(.45, .02, best.z); c *= 1. - .55 * bo; s = vec4(c, best.w * (.50 + .38 * bo + .25 * b)); }',
+        /* voile d’eau et givre : cristaux qui gagnent depuis les bords */
+        '  float gi = uF.z; if (gi > .01) { float r = length(g * vec2(.62, .95)), a = atan(g.y, g.x), n = dBruit(g * 3.1) * .6 + dBruit(g * 8.) * .4, gr = dBruit(g * 64.) * .55 + dBruit(g * 131. + 7.) * .45, ai = dBruit(vec2(a * 34., r * 5.)) * .6 + dBruit(vec2(a * 71. + 3., r * 9.)) * .4;',
+        '    float av = r + (n - .5) * .26 + (ai - .5) * .22 - (.66 - .50 * gi), k = smoothstep(-.09, .17, av + (gr - .5) * .20), al = k * (.46 + .34 * smoothstep(0., .35, av) + .20 * gr); al = clamp(al, 0., .94); vec3 c = (dCiel * .74 + dSolC * .20) * (.76 + .30 * gr + .18 * ai) + dNuit * vec3(.010, .011, .013); s.rgb = mix(s.a > .01 ? s.rgb : c, c, al); s.a = al + s.a * (1. - al); }',
+        '  if (fo > 0.) { float v2 = fo * .10 * (1. + .5 * dBruit(g * 3. + dTemps * .4)); s.rgb = mix(dCiel * .30, s.rgb, s.a / max(s.a + v2, .001)); s.a = s.a + v2 * (1. - s.a); }',
+        '  if (s.a < .004) discard; gl_FragColor = s;', FIN_OPACITE, '}'].join('\n') })); vitre.frustumCulled = false; vitre.visible = false; vitre.renderOrder = 950; vitre.name = 'pare-brise'; A.ajouter(vitre);
+    var V = { force: 0, givre: 0, vu: 0, quat: new THREE.Quaternion(), m4: new THREE.Matrix4() };
+    d.pluieVitre = function (o) {
+      if (!o) { V.vu = 0; vitre.visible = false; return; }
+      V.vu = 5; V.force = borne(nombre(o.force, 0), 0, 1); V.givre = borne(nombre(o.givre, 0), 0, 1); uG.uF.value.set(V.force, lisse(12, 55, nombre(o.vitesse, 0)), V.givre, 0); V.vit = nombre(o.vitesse, 0); uG.uEss.value = o.essuie ? 1 : 0;
+      if (o.q) { V.quat.set(o.q.x, o.q.y, o.q.z, o.q.w).invert(); V.m4.makeRotationFromQuaternion(V.quat); uG.uAv.value.setFromMatrix4(V.m4); }
+    };
+
+    api.maj = function (dt) {
+      ng = 0; if (api.sale) { api.sale = false; gt.setDrawRange(0, tmax * 6); gt.attributes.position.needsUpdate = gt.attributes.aT.needsUpdate = true; mt.visible = tmax > 0; }
+      if (S) majSecours(dt); var vie = majTrafic(dt); navettes.m.visible = vie && navettes.n > 0; ligneT.m.visible = vie && ligneT.n > 0;
+      var vg = navettes.m.visible, vl = ligneT.m.visible; pompes.maj(); ambus.maj(); navettes.maj(); ligneT.maj(); halos.maj(); rideaux.maj(); navettes.m.visible = vg; ligneT.m.visible = vl; halos.m.visible = halos.n > 0 && A.nuit > .05;
+      ptG.visible = ng > 0; if (ng) { gg.setDrawRange(0, ng); A.envoi(gg.attributes.position, ng * 3); A.envoi(gg.attributes.aL, ng * 4); }
+      majEclair(dt); vitre.visible = V.vu > 0 && (V.force > .01 || V.givre > .01); if (V.vu > 0) V.vu--; uG.uCoule.value = (uG.uCoule.value + dt * (.15 + V.vit * .022 || .15)) % 4096;
+    };
+    api.obstacle = function (x, y, z, r) { var k, v; if (S) for (k = 0; k < S.v.length; k++) { v = S.v[k]; if (y - r < v.y + 3.4 && (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < (4 + r) * (4 + r)) { resS.haut = v.y + 3.4; return resS; } } return null; };
+    var resS = { type: 'vehicule', haut: 0 };
+    api.octets = function () { return NT * 80 + NE * 160; };
+    api.detruire = function () { [pompes, ambus, navettes, ligneT, halos, rideaux].forEach(function (f) { f.detruire(); }); [gt, ge, gg, gq, gPompe, gAmbu, gNavette].forEach(function (g) { g.dispose(); }); };
+    return api;
+  }
+
   /* ================================================================== assemblage */
   function creer(o) {
     var A = new Atelier(o), THREE = A.THREE, d = { groupe: A.groupe, dansNuage: 0 }, sans = String(o.sans || '').split(','), parties = [], bati;
@@ -2354,7 +2612,7 @@
     var ETAPES = [
       function () { A.bati = bati = part('batiments', Batiments); }, function () { A.routes = new Routes(A); A.arbres = part('arbres', Arbres); },
       function () { A.aero = part('aeroports', Aeroports); }, function () { part('ombres', Ombres); part('lumieres', Lumieres); }, function () { part('circulation', Circulation); part('bateaux', Bateaux); },
-      function () { part('nuages', Nuages); }, function () { part('pluie', Pluie); part('effets', Effets); }
+      function () { part('nuages', Nuages); }, function () { part('pluie', Pluie); part('effets', Effets); part('spectacle', Spectacle); }
     ], mort = false, collisions = [];
     var premier = true, fov = new THREE.Vector2();
     d.maj = function (dt, camera, sujet) {
@@ -2397,7 +2655,7 @@
         try { ETAPES[i++](); } catch (e) { non(e); return; }
         if (o.progres) o.progres(i / ETAPES.length);
         if (i < ETAPES.length) { setTimeout(etape, 0); return; }
-        [A.aero, A.effets, bati, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
+        [A.aero, A.effets, A.spectacle, bati, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
         ok(d);
       })();
     });

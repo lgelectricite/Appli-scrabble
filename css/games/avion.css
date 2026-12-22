@@ -191,6 +191,8 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 }
 /* image tournée d’un quart de tour : son haut est le bord droit du téléphone */
 #sim-plein.tourne { --sa-h: env(safe-area-inset-right, 0px); --sa-d: env(safe-area-inset-bottom, 0px); --sa-b: env(safe-area-inset-left, 0px); --sa-g: env(safe-area-inset-top, 0px); }
+#sim-plein.tourne-180 { --sa-h: env(safe-area-inset-bottom, 0px); --sa-d: env(safe-area-inset-left, 0px); --sa-b: env(safe-area-inset-top, 0px); --sa-g: env(safe-area-inset-right, 0px); }
+#sim-plein.tourne-270 { --sa-h: env(safe-area-inset-left, 0px); --sa-d: env(safe-area-inset-top, 0px); --sa-b: env(safe-area-inset-right, 0px); --sa-g: env(safe-area-inset-bottom, 0px); }
 .sim-cadre { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
 .sim-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .sim-hud { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
@@ -232,7 +234,9 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .sim-zone { position: absolute; left: 0; top: 24%; bottom: 0; width: 46%; pointer-events: auto; touch-action: none; }
 .gaucher .sim-zone { left: auto; right: 0; }
 .sim-manche { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: .5; transition: opacity .2s; }
-.sim-manche.actif { opacity: 1; } .sim-manche.cache:not(.actif) { opacity: 0; }
+.sim-manche.actif { opacity: 1; }
+/* en inclinaison : plus de manche ni de zone, le doigt au centre fait regarder autour de soi (js/sim/commandes.js) */
+.penche .sim-zone, .penche .sim-manche { display: none; }
 .sim-manche::before { content: ''; position: absolute; left: calc(var(--u) * -62px); top: calc(var(--u) * -62px); width: calc(var(--u) * 124px); height: calc(var(--u) * 124px); box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); background: radial-gradient(circle, rgba(8, 20, 48, .1) 0, rgba(8, 20, 48, .34) 100%); }
 .sim-manche::after { content: ''; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .5); }
 .sim-manche-point { position: absolute; left: calc(var(--u) * -25px); top: calc(var(--u) * -25px); width: calc(var(--u) * 50px); height: calc(var(--u) * 50px); border-radius: 50%; background: radial-gradient(circle at 38% 30%, #fff, #b9dcf5 58%, #7fb4dd); box-shadow: 0 4px 12px rgba(0, 10, 40, .5); opacity: .92; }
@@ -260,6 +264,14 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .realiste .sim-palonnier { display: block; }
 .sim-palonnier span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 0; font-size: 0; } .sim-palonnier span::before, .sim-palonnier span::after { content: '‹'; font: 700 24px/1 var(--f-titre); padding: 0 14px 4px; opacity: .6; } .sim-palonnier span::after { content: '›'; }
 .sim-palonnier i { position: absolute; left: 50%; top: 5px; width: 48px; height: 33px; margin-left: -24px; border-radius: 17px; background: linear-gradient(180deg, #fff, #a9cbe6); opacity: .85; }
+/* « Centrer » : toujours visible en inclinaison, sous le pouce libre ; le petit point y montre l’ordre donné */
+#sim-plein .sim-rond[data-id="centrer"] { background: rgba(8, 24, 58, .5); }
+.sim-rond[data-id="centrer"] .sim-rond-ic { position: relative; width: 48px; height: 32px; margin-top: -3px; }
+.sim-rond[data-id="centrer"] .sim-incl-rep { left: 0; top: 0; bottom: auto; width: 100%; height: 100%; margin: 0; border: 0; background: none; opacity: .85; }
+.sim-rond[data-id="centrer"] .sim-incl-rep.vif { opacity: 1; }
+#sim-plein .console-ouverte .sim-cmd .sim-rond.sim-rond[data-id="centrer"]:not(.cache) { visibility: visible; pointer-events: auto; bottom: calc(var(--sk-h, 0px) + 8px) !important; }
+/* réaliste et incliné : le palonnier passe sous le pouce libre, le bas de l’image se dégage */
+.avion.realiste.penche .sim-palonnier { left: calc(var(--sa-g) + 14px); bottom: calc(var(--sa-b) + 18px); margin-left: 0; } .avion.realiste.penche.gaucher .sim-palonnier { left: auto; right: calc(var(--sa-d) + 14px); }
 .sim-pedale { position: absolute; bottom: calc(var(--sa-b) + 20px); width: calc(var(--u) * 84px); height: calc(var(--u) * 128px); border-radius: 18px; pointer-events: auto; touch-action: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; box-sizing: border-box; font: 600 16px/1 var(--f-titre); background: rgba(8, 20, 48, .5); border: 1.5px solid rgba(255, 255, 255, .32); }
 .sim-pedale.gaz { right: calc(var(--sa-d) + 16px); } .sim-pedale.frein { right: calc(var(--sa-d) + 16px + var(--u) * 94px); height: calc(var(--u) * 100px); }
 .gaucher .sim-pedale.gaz { right: auto; left: calc(var(--sa-g) + 16px); } .gaucher .sim-pedale.frein { right: auto; left: calc(var(--sa-g) + 16px + var(--u) * 94px); }
@@ -311,7 +323,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 
 /* vitesse, altitude, montée : en bas au centre */
 .av-bas { position: absolute; left: 50%; bottom: calc(var(--sa-b) + 12px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 7px; }
-.realiste .av-bas { bottom: calc(var(--sa-b) + 58px); } .avion.realiste .sim-palonnier { bottom: calc(var(--sa-b) + 7px); height: 44px; } .avion.realiste .sim-palonnier i { top: 5px; height: 34px; box-sizing: border-box; }
+.realiste .av-bas { bottom: calc(var(--sa-b) + 58px); } .realiste.penche .av-bas { bottom: calc(var(--sa-b) + 12px); } .avion.realiste .sim-palonnier { bottom: calc(var(--sa-b) + 7px); height: 44px; } .avion.realiste .sim-palonnier i { top: 5px; height: 34px; box-sizing: border-box; }
 .av-barre { display: flex; border-radius: 15px; background: var(--verre); box-shadow: inset 0 0 0 1px var(--bord); }
 .av-barre > div { position: relative; width: 92px; padding: 6px 4px 7px; text-align: center; white-space: nowrap; } .av-barre > div + div::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: var(--bord); }
 .av-barre small { display: block; line-height: 1.1; } .av-barre b { font: 600 25px/1.05 var(--f-titre); font-variant-numeric: tabular-nums; } .av-barre em { margin-left: 3px; font-size: 14px; }

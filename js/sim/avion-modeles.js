@@ -8,7 +8,21 @@
  *     camera      { pilote, poursuite, aile, tour… } en repère avion
  *     vue(nom)               'pilote' montre le poste et cache l’extérieur ; tout autre nom fait l’inverse
  *     rendre(renderer, scene, camera, proche, loin)   vue du poste en deux passes : paysage, puis habitacle (facultatif)
- *     lumieres(bool), phares(bool|null = automatique), livree(n), unites('metrique'|'aviation'), fumeeVoltige(bool), detruire() }
+ *     lumieres(bool), phares(bool|null = automatique), livree(n), unites('metrique'|'aviation'), fumeeVoltige(bool), detruire(),
+ *     moteurs                nombre de moteurs. Partout ci-dessous, moteur = 0 tout à gauche, puis de gauche à droite (comme GG.sim.vol)
+ *     feu(moteur, force)     moteur en feu, force 0..1 (0 : éteint, la fumée grise retombe en 5 s ; sans argument moteur : tous ;
+ *                            feu(null) éteint tout). Flammes, fumée noire, lueur sur la tôle. S’appelle une fois, l’état est gardé.
+ *     fumeeMoteur(moteur, force)   fumée grise sans flamme (panne, oiseaux) ; sans argument : plus de fumée
+ *     etincelles(x, y, z, force)   point du repère avion qui racle ; à rappeler À CHAQUE IMAGE tant que ça frotte
+ *     trainees({hautes, saumons})  0..1, force les traînées ; null = automatique (altitude ; air humide et facteur de charge)
+ *     givre(k)               0..1 sur les bords d’attaque et le pare-brise ; null = automatique (etat.givre ou etat.systemes.etat.givre.ailes)
+ *     effetsAuto(bool) }     vrai par défaut : tout ce qui suit part tout seul de l’état passé à maj()
+ *                            pneus qui fument au toucher, gomme sur la piste (décor.traces), eau levée par les roues et les inverseurs
+ *                            s’il pleut, étincelles train rentré, moustaches d’écume (etat.flotte), traînées, ailes qui plient (etat.g),
+ *                            pluie et givre sur le pare-brise en vue du poste (decor.pluieVitre), feu et fumée des pannes (etat.systemes)
+ *   maj lit aussi : etat.regimes[i] (un régime par moteur, quatre au plus ; sinon etat.regime pour tous), etat.effets.moteurs[i].marche,
+ *   etat.feux[i] (0..1, facultatif), etat.systemes = s de GG.sim.systemes ou son miroir du ralenti ({etat, effets} : moteurs en feu, givre), etat.v {x, y, z} (vitesse, m/s), etat.g, etat.roues[i].contact.
+ *   Particules : celles de monde.decor. Sans décor chargé, flammes, fumées, étincelles et embruns ne se voient pas.
  *   GG.sim.modeles.vignette(id, livree, l, h, {THREE, renderer}) → Promise<dataURL>
  *   GG.sim.modeles.CATALOGUE[id] = { nom, immat, livrees:[noms] }
  *
@@ -463,7 +477,7 @@
     tr.forEach(function (t, idx) {
       var fin = idx === tr.length - 1 && o.bout, G = t.G, B = t.B, s0 = 0, jeu = 0.004;
       var hB = 1, hH = 1, eM = t.es[t.es.length >> 1], ep = G ? epais(G.s, self.section(eM).ep) : 0;
-      if (G) { hH = G.s - jeu * 0.5; hB = G.s - ep - jeu; }
+      if (G) { hH = G.s - jeu * 0.5; hB = G.sym ? hH : G.s - ep - jeu; }          // empennages : la même ligne fine des deux côtés
       if (B) s0 = B.s;
       if (!B) bande(t.es, ligneS(0, hB), ligneS(0, hH), fin);
       else {
@@ -955,6 +969,7 @@
       { nom: 'Garrigue', fond: '#f6efe0', a: '#2f6b4f', b: '#6fa36a', c: '#e2622b', immat: '#1f4a37' },
       { nom: 'Grand large', fond: '#f2f5f7', a: '#0f3f6e', b: '#2f8fc4', c: '#e0382f', immat: '#0f3f6e' }
     ],
+    racle: [[0, -0.62, -0.6]],
     roues: [{ x: 0, y: -1.28, z: -1.28, rayon: 0.18 }, { x: -1.27, y: -1.28, z: 0.36, rayon: 0.21 }, { x: 1.27, y: -1.28, z: 0.36, rayon: 0.21 }],
     ombre: [1.0, -2.1, 3.4],
     camera: { pilote: { x: -0.28, y: 0.47, z: 0.10, fov: 62, tangage: -1.2 }, poursuite: { recul: 15, haut: 3.6 }, aile: { x: -4.3, y: 1.35, z: 3.6, vers: { x: 0.6, y: 0.1, z: -3 } }, tour: { x: 20, y: 3, z: -42, fov: 28 } },
@@ -1015,7 +1030,7 @@
       M.liste = 1;
 
       /* --- empennage --- */
-      var pro = { de: 0.12, a: 1.62, s: 0.56, os: OS('profondeur') }, dir = { de: 0.02, a: 1.34, s: 0.62, os: S.ajoute('direction') };
+      var pro = { sym: 1, de: 0.12, a: 1.62, s: 0.56, os: OS('profondeur') }, dir = { sym: 1, de: 0.02, a: 1.34, s: 0.62, os: S.ajoute('direction') };
       paire(M, [{ x: 0, y: 0.15, z: 4.62, c: 1.02, ep: 0.1, cb: -0.005 }, { x: 0.12 }, { x: 1.62, z: 4.92, c: 0.66 }, { x: 1.74, z: 5.0, c: 0.54 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, sombre: P.sombre, bout: 0.05 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
@@ -1136,6 +1151,7 @@
       { nom: 'Nuit d’été', fond: '#eef3f8', a: '#132a63', b: '#1f7fd1', c: '#ffd34d', d: '#0d1530' },
       { nom: 'Carnaval', fond: '#fbf6ee', a: '#7a1fa0', b: '#ff4f7b', c: '#2fd0b5', d: '#241034' }
     ],
+    racle: [[0, -0.72, -0.8]],
     roues: [{ x: -0.95, y: -1.2, z: -0.52, rayon: 0.19 }, { x: 0.95, y: -1.2, z: -0.52, rayon: 0.19 }, { x: 0, y: -0.42, z: 3.95, rayon: 0.08 }],
     ombre: [0.8, -2.0, 3.0],
     camera: { pilote: { x: 0, y: 0.65, z: 0.12, fov: 62, tangage: -2 }, poursuite: { recul: 13, haut: 2.9 }, aile: { x: -3.1, y: 0.75, z: 3.0, vers: { x: 0.5, y: 0.2, z: -3 } }, tour: { x: 19, y: 3, z: -44, fov: 28 } },
@@ -1188,7 +1204,7 @@
       M.liste = 1;
 
       /* empennage */
-      var pro = { de: 0.08, a: 1.42, s: 0.5, os: OS('profondeur') }, dir = { de: 0.02, a: 1.33, s: 0.42, os: S.ajoute('direction') };
+      var pro = { sym: 1, de: 0.08, a: 1.42, s: 0.5, os: OS('profondeur') }, dir = { sym: 1, de: 0.02, a: 1.33, s: 0.42, os: S.ajoute('direction') };
       paire(M, [{ x: 0, y: 0.17, z: 3.5, c: 0.98, ep: 0.1 }, { x: 0.08 }, { x: 1.42, z: 3.72, c: 0.68 }, { x: 1.5, z: 3.75, c: 0.63 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, sombre: P.sombre, bout: 0.05 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
@@ -1307,6 +1323,7 @@
       { nom: 'Sauveteur', fond: '#f4f2ec', a: '#f05a1a', b: '#ffc233', c: '#14325c', ventre: '#14325c', encre: '#14325c' },
       { nom: 'Pinède', fond: '#f0ead8', a: '#1f5c46', b: '#e6a21c', c: '#122d25', ventre: '#1f5c46', encre: '#122d25' }
     ],
+    racle: [[0, -1.62, 0]], moustache: [1.25, -1.3, -2.6],
     roues: [{ x: 0, y: -2.95, z: -6.3, rayon: 0.37 }, { x: -2.65, y: -2.95, z: 0.95, rayon: 0.5 }, { x: 2.65, y: -2.95, z: 0.95, rayon: 0.5 }],
     ombre: [2.0, -8, 6.5],
     camera: { pilote: { x: -0.5, y: 0.62, z: -5.55, fov: 62, tangage: -2 }, poursuite: { recul: 34, haut: 8.5 }, aile: { x: -11.5, y: 3.4, z: 9, vers: { x: 1.5, y: 0.2, z: -6 } }, tour: { x: 46, y: 5, z: -90, fov: 28 } },
@@ -1369,7 +1386,7 @@
       M.liste = 1;
 
       /* empennage en T */
-      var dir = { de: 0.35, a: 4.15, s: 0.66, os: S.ajoute('direction') }, pro = { de: 0.18, a: 4.9, s: 0.64, os: OS('profondeur') };
+      var dir = { sym: 1, de: 0.35, a: 4.15, s: 0.66, os: S.ajoute('direction') }, pro = { sym: 1, de: 0.18, a: 4.9, s: 0.64, os: OS('profondeur') };
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
       L = new Aile([{ y: 0.75, z: 6.7, c: 4.25, ep: 0.11, r: 90 }, { y: 1.1, z: 6.9, c: 4.05 }, { y: 4.9, z: 8.9, c: 2.45, ep: 0.11 }, { y: 5.3, z: 9.1, c: 2.3 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: uvV, sombre: P.sombre, bout: 0.02 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
@@ -1487,6 +1504,7 @@
     ],
     roues: [{ x: 0, y: -3.72, z: -11.4, rayon: 0.38 }, { x: -3.8, y: -3.8, z: 1.25, rayon: 0.58 }, { x: 3.8, y: -3.8, z: 1.25, rayon: 0.58 }],
     ombre: [2.6, -16.5, 13],
+    derive: [1.9, 7.6, 12, 19.6], plie: [0.62, 2.35, 13.4, 13.5], racle: [[-5.75, -2.58, -3.2], [5.75, -2.58, -3.2], [0, -2.38, 1]],
     camera: { pilote: { x: -0.53, y: 0.9, z: -14.9, fov: 62, tangage: -2 }, poursuite: { recul: 52, haut: 11.5 }, aile: { x: -3.3, y: 1.7, z: 11.5, vers: { x: -9.5, y: -0.9, z: -1.5 } }, tour: { x: 66, y: 7, z: -130, fov: 28 } },
     construire: function (K) {
       var M = K.M, A = K.A, P = K.P, S = K.S, eco = K.eco, R = K.roues, L, n = eco ? 9 : 13;
@@ -1555,7 +1573,7 @@
 
       /* empennage */
       M.liste = 1;
-      var dir = { de: 0.75, a: 5.6, s: 0.68, os: S.ajoute('direction') }, pro = { de: 0.95, a: 6.05, s: 0.7, os: OS('profondeur') };
+      var dir = { sym: 1, de: 0.75, a: 5.6, s: 0.68, os: S.ajoute('direction') }, pro = { sym: 1, de: 0.95, a: 6.05, s: 0.7, os: OS('profondeur') };
       L = new Aile([{ y: 1.55, z: 11.3, c: 6.9, ep: 0.07, r: 90 }, { y: 2.3, z: 12.45, c: 5.75, ep: 0.1 }, { y: 7.2, z: 16.75, c: 2.45, ep: 0.1 }, { y: 7.55, z: 17.1, c: 2.15 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, sombre: P.sombre, bout: 0.16 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
       paire(M, [{ x: 0, y: 0.98, z: 14.5, c: 4.0, ep: 0.1 }, { x: 0.95, y: 1.04, z: 15.0, c: 3.45 }, { x: 6.05, y: 1.45, z: 18.0, c: 1.4, ep: 0.095 }, { x: 6.2, y: 1.462, z: 18.1, c: 1.3 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.09 },
@@ -1653,6 +1671,207 @@
         zF1.forme(rect(pn[0], 0, pn[1], tN), { trou: true }); zF1.forme(rect(pn[0], 2 - tN, pn[1], 2), { trou: true });
         zF1.forme(rect(0.4, 0, 1.3, 0.28), { trou: true }); zF1.forme(rect(0.4, 1.72, 1.3, 2), { trou: true }); zF2.forme(rect(1.1, 0, 2.1, 0.28), { trou: true }); zF2.forme(rect(1.1, 1.72, 2.1, 2), { trou: true });
         zK.forme(rect(pb[0], 0, pb[1], tB1), { trou: true }); zK.forme(rect(pb[0], 2 - tB1, pb[1], 2), { trou: true });
+      };
+    }
+  };
+
+  /* ============================================================ ZÉNITH — quadriréacteur long-courrier */
+
+  /*
+   * Silhouette à nous : fuselage ovale à deux ponts, « galerie » vitrée continue au milieu du pont supérieur, longue arête dorsale
+   * qui devient la dérive, voilure à saumons effilés sans ailette, seize roues principales sur quatre bogies.
+   */
+  FICHES.zenith = {
+    nom: 'Zénith', immat: 'GG-ZEN',
+    livrees: [
+      { nom: 'Aurore', fond: '#f7f7f5', a: '#1b1f4e', b: '#e2574c', c: '#ffb648', encre: '#1b1f4e', aile: '#c4c9cf' },
+      { nom: 'Grand Large', fond: '#f4f8f8', a: '#0b4f6c', b: '#1fa6a0', c: '#f2e6c4', encre: '#0b4158', aile: '#c3cbd0' },
+      { nom: 'Garrigue', fond: '#faf6ec', a: '#3b2a5c', b: '#8a6bb8', c: '#e8c547', encre: '#34244f', aile: '#c9c9cc' }
+    ],
+    roues: [{ x: 0, y: -5.7, z: -22, rayon: 0.6 }, { x: -5.5, y: -5.8, z: 2.2, rayon: 0.62 }, { x: 5.5, y: -5.8, z: 2.2, rayon: 0.62 }],
+    ombre: [4.4, -30, 24],
+    derive: [3.7, 12.0, 21, 33.4], plie: [2.1, 3.3, 28.7, 24.5], racle: [[-11.7, -4.42, -5.2], [11.7, -4.42, -5.2], [0, -3.98, 2]],
+    camera: { pilote: { x: -0.53, y: 2.0, z: -28.55, fov: 62, tangage: -2 }, poursuite: { recul: 92, haut: 20 }, aile: { x: -4.4, y: 2.7, z: 15.5, vers: { x: -17.5, y: 0.1, z: -1.5 } }, tour: { x: 112, y: 10, z: -215, fov: 28 } },
+    construire: function (K) {
+      var M = K.M, A = K.A, P = K.P, S = K.S, eco = K.eco, R = K.roues, L, n = eco ? 9 : 14;
+      var F = new Fuseau([
+        { z: -32, b: -1.62, h: -1.32, l: 0.14, m: -1.46, eb: 2, eh: 2 }, { z: -31.8, b: -2.0, h: -0.86, l: 0.62, m: -1.42 }, { z: -31.3, b: -2.38, h: -0.36, l: 1.16, m: -1.32 }, { z: -30.4, b: -2.76, h: 0.3, l: 1.78, m: -1.1 }, { z: -29.7, b: -2.94, h: 0.86, l: 2.12, m: -0.95, eh: 2.12 },
+        { z: -28.7, b: -3.1, h: 1.98, l: 2.5, m: -0.74, eh: 2.2 }, { z: -27.5, b: -3.22, h: 2.86, l: 2.78, m: -0.5, eh: 2.14 }, { z: -25.8, b: -3.33, h: 3.5, l: 3.02, m: -0.24, eh: 2.06 }, { z: -23.4, b: -3.4, h: 3.8, l: 3.17, m: -0.06, eh: 2.04 }, { z: -20, b: -3.4, h: 3.86, l: 3.2, m: 0 }, { z: 12.5, b: -3.4, h: 3.86, l: 3.2, m: 0 },
+        { z: 16.5, b: -2.98, h: 3.86, l: 3.13, m: 0.12 }, { z: 21, b: -1.82, h: 3.82, l: 2.78, m: 0.62 }, { z: 25.5, b: -0.22, h: 3.66, l: 2.06, m: 1.36 }, { z: 29.5, b: 1.06, h: 3.4, l: 1.24, m: 1.96 }, { z: 32.6, b: 1.92, h: 3.1, l: 0.56, m: 2.34 }, { z: 34, b: 2.26, h: 2.86, l: 0.28, m: 2.5 }
+      ], n);
+      var zF1 = A.zone(8, 8, 2032, 660, -32.1, 1.1, 0, 2), zF2 = A.zone(8, 676, 2032, 660, 1.1, 34.3, 0, 2), peau = new Peau(F, [zF1, zF2]);
+      var zD = A.zone(8, 1344, 900, 330, 0, 32.4, -10.8, 14.2), zB = A.zone(916, 1344, 668, 330, 0, 32.4, -10.8, 14.2);
+      var zV = A.zone(8, 1682, 520, 358, 18.6, 34.0, 12.4, 2.9), zH = A.zone(536, 1682, 440, 300, 0, 11.7, 25.0, 35.0);
+      var zN = A.zone(984, 1682, 560, 180, -0.1, 5.4, 0, 2), zS = A.zone(984, 1870, 120, 60, 0, 1, 0, 1), zT = A.zone(1112, 1870, 120, 60, 0, 1, 0, 1), zK = A.zone(984, 1936, 560, 106, -10, 10.4, 0, 2);
+      var OS = function (nn, par) { return [S.ajoute(nn + 'D', par), S.ajoute(nn + 'G', par)]; };
+
+      /* fuselage */
+      M.liste = 1;
+      F.peau(M, eco ? [-32, -31.8, -31.3, -30.4, -29.7, -28.7, -27.5, -25.8, -23.4, -20, -8, 1.1] : [-32, -31.97, -31.9, -31.8, -31.6, -31.3, -30.9, -30.4, -30.05, -29.7, -29.2, -28.7, -28.1, -27.5, -26.7, -25.8, -24.6, -23.4, -20, -12, -4, 1.1], peau.uv());
+      F.peau(M, eco ? [1.1, 12.5, 16.5, 21, 25.5, 29.5, 32.6, 34] : [1.1, 7, 12.5, 14.5, 16.5, 18.8, 21, 23.3, 25.5, 27.5, 29.5, 31.2, 32.6, 33.5, 34], function (z, t, c, s) { zF2.uv(z, c > 0 ? t : 2 - t, s); });
+      tour(M, [[0, 0.29], [-0.3, 0.22], [-0.3, 0.001]], [0, 2.56, 34.01], [0, 0, 1], 12, P.sombre);
+      /* carénage ventral : loge les quatre jambes principales */
+      var Kv = new Fuseau([{ z: -9.8, b: -3.36, h: -2.2, l: 0.9, m: -2.8, eb: 2.4, eh: 2.4 }, { z: -8.3, b: -3.62, h: -1.6, l: 2.4, m: -2.4, eb: 2.8 }, { z: -5.5, b: -3.9, h: -1.0, l: 3.36, m: -2.1, eb: 3.1 }, { z: 1, b: -3.96, h: -0.9, l: 3.5, m: -2.05 }, { z: 6.4, b: -3.9, h: -1.0, l: 3.4, m: -2.05 }, { z: 8.7, b: -3.62, h: -1.7, l: 2.5, m: -2.4 }, { z: 10.2, b: -3.36, h: -2.4, l: 0.8, m: -2.9 }], eco ? 7 : 11);
+      Kv.peau(M, eco ? [-9.8, -8.3, -5.5, 1, 6.4, 8.7, 10.2] : [-9.8, -9.3, -8.3, -7, -5.5, -2.5, 1, 4, 6.4, 7.7, 8.7, 9.6, 10.2], function (z, t, c, u) { zK.uv(z, c > 0 ? t : 2 - t, u); });
+
+      /* voilure */
+      M.liste = 0;
+      var v1 = { de: 3.75, a: 10.4, s: 0.745, os: OS('voletI') }, v2 = { de: 11.9, a: 20.3, s: 0.75, os: OS('voletE') }, ail = { de: 20.9, a: 28.7, s: 0.745, os: OS('aileron') };
+      var b1 = { de: 4.2, a: 10.4, s: 0.11, os: OS('becI') }, b2 = { de: 13.0, a: 19.5, s: 0.125, os: OS('becM') }, b3 = { de: 22.1, a: 29.2, s: 0.14, os: OS('becE') };
+      var ae1 = OS('aeroI'), ae2 = OS('aeroE');
+      paire(M, [{ x: 0, y: -2.05, z: -10.6, c: 15.9, ep: 0.14, cb: 0.012, v: 3 }, { x: 3.15, y: -1.86, z: -8.5, c: 13.6, ep: 0.138, v: 3 }, { x: 3.75, y: -1.8, z: -8.08, c: 13.2, ep: 0.136, v: 2.7 }, { x: 11.5, y: -1.02, z: -2.72, c: 8.2, ep: 0.116, v: 1.2 }, { x: 29.4, y: 0.95, z: 9.62, c: 3.15, ep: 0.102, v: -1.4 }, { x: 31.0, y: 1.16, z: 11.0, c: 2.2, ep: 0.095, v: -1.6 }, { x: 31.75, y: 1.28, z: 12.2, c: 1.25 }, { x: 32.0, y: 1.33, z: 12.95, c: 0.6 }],
+        { nc: eco ? 6 : 10, gouvernes: [v1, v2, ail], becs: [b1, b2, b3], sup: eco ? [] : [8, 16, 25], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.06 }, function (a, c) {
+          var s = c > 0 ? 0 : 1;
+          function ch(g, dh) { var h = a.charniere(g, dh); S.charniere(g.os[s], c > 0 ? h : h.reverse()); }
+          ch(v1, -0.06); ch(v2, -0.05); ch(ail); ch(b1, -0.05); ch(b2, -0.04); ch(b3, -0.03);
+          var uvD = function (f, x, y, z, u) { zD.uv(abs(x), z, u); }, h;
+          M.os = ae1[s]; h = a.plaque(M, 4.6, 10.2, 0.6, 0.735, 1, 0.022, uvD); S.charniere(M.os, c > 0 ? h : h.reverse());
+          M.os = ae2[s]; h = a.plaque(M, 12.3, 20.1, 0.58, 0.742, 1, 0.018, uvD); S.charniere(M.os, c > 0 ? h : h.reverse()); M.os = 0;
+          /* sabots de volets */
+          [[6.6, 2.35, 1.7], [9.9, 3.1, 1.55], [14.4, 4.3, 1.35], [18.6, 6.0, 1.15], [22.6, 8.0, 0.95]].forEach(function (q) { var y = a.peauPt(q[0], 0.72, -1, [0, 0, 0], 0)[1], g = q[2]; new Fuseau([{ z: -1.1 * g, b: 0.02, h: 0.12, l: 0.02, m: 0.05 }, { z: -0.7 * g, b: -0.16 * g, h: 0.14, l: 0.12 * g, m: 0 }, { z: 0.3 * g, b: -0.28 * g, h: 0.14, l: 0.17 * g }, { z: 1.0 * g, b: -0.19 * g, h: 0.1, l: 0.12 * g }, { z: 1.8 * g, b: 0.0, h: 0.06, l: 0.01, m: 0.02 }], 4).peau(M, eco ? [-1.1 * g, -0.7 * g, 0.3 * g, g, 1.8 * g] : [-1.1 * g, -1.0 * g, -0.7 * g, -0.2 * g, 0.3 * g, 0.7 * g, 1.0 * g, 1.4 * g, 1.8 * g], function (z, t, k, u) { zK.uv(7.5, 1, u); }, { x: q[0] * 0.995 * c, y: y + 0.03, dz: q[1] + 0.3 }); });
+        });
+
+      /* quatre nacelles : lèvre polie, capot, inverseur coulissant, soufflante, tuyère à chevrons */
+      var sg = eco ? 14 : 22, G = 1.37; K.helices = []; K.jet = true;
+      [[-20.8, -2.02, -2.55, 3.72, 0.02], [-11.7, -2.86, -8.55, -2.58, -1.0], [11.7, -2.86, -8.55, -2.58, -1.0], [20.8, -2.02, -2.55, 3.72, 0.02]].forEach(function (E, i) {
+        var x = E[0], ny = E[1], lz = E[2], zl = E[3], yl = E[4], C = [x, ny, lz], ZZ = [0, 0, 1];
+        function pf(t) { return t.map(function (q) { return [q[0] * G, q[1] * G]; }); }
+        function uvN(Q, u, j, c) { zN.uv(Q[2] - lz, c * 2, u); }
+        M.liste = abs(x) > 15 ? 0 : 0;
+        tour(M, pf([[0.35, 0.80], [0.12, 0.815], [0.03, 0.86], [0, 0.92], [0.035, 0.985], [0.14, 1.045]]), C, ZZ, sg, P.alu);
+        tour(M, pf([[1.1, 0.80], [0.35, 0.80]]), C, ZZ, sg, P.gris);
+        tour(M, pf([[0.14, 1.045], [0.45, 1.105], [1.0, 1.135], [1.7, 1.13], [2.25, 1.085]]), C, ZZ, sg, uvN);
+        tour(M, pf([[2.2, 1.0], [3.3, 0.86]]), C, ZZ, eco ? 12 : 16, P.noir);
+        M.os = S.ajoute('inv' + i, 0); K.gouvernes.push({ os: M.os, de: 'inverseurs', k: 0, tz: 0.92, m: i });
+        tour(M, pf([[2.25, 1.02], [2.255, 1.085], [2.9, 1.01], [3.5, 0.9], [3.86, 0.815], [3.86, 0.785], [3.3, 0.8]]), C, ZZ, sg, function (Q, u, j, c) { if (j > 4.5) P.noir(Q, u); else uvN(Q, u, j, c); }, { dur: [1, 4, 5] }); M.os = 0;
+        tour(M, pf([[2.8, 0.62], [3.6, 0.6], [4.35, 0.44], [4.36, 0.41], [4.1, 0.4]]), C, ZZ, eco ? 12 : 16, P.acier, { dur: [2, 3] });
+        tour(M, pf([[4.0, 0.3], [4.5, 0.22], [5.0, 0.02]]), C, ZZ, 10, P.brule);
+        tour(M, pf([[3.2, 0.001], [3.2, 0.84]]).map(function (q) { return [-q[0], q[1]]; }), C, [0, 0, -1], 14, P.sombre);
+        tour(M, pf([[1.12, 0.001], [1.12, 0.805]]), C, ZZ, 16, P.sombre);
+        var zf = lz + 0.9 * G, h = S.ajoute('soufflante' + i, 0, [x, ny, zf], ZZ), nb1 = eco ? 14 : 20, k; M.os = h;
+        tour(M, pf([[-0.46, 0.001], [-0.42, 0.075], [-0.28, 0.175], [-0.1, 0.24], [0.04, 0.26]]), [x, ny, zf], ZZ, 12, function (Q, u, j, c) { zS.uv(c, 1 - j / 4, u); });
+        for (k = 0; k < nb1; k++) (function (a0) { grille(M, 4, 2, function (r, c, s) { var t = r / 3, q = mel(0.24, 0.79, t) * G, w = mel(0.075, 0.15, t) * G, v_ = mel(0.5, 1.05, t), a = a0 + t * 0.16, d = (c - 0.5) * 2 * w; s[0] = x + cos(a) * q - sin(a) * d * sin(v_); s[1] = ny + sin(a) * q + cos(a) * d * sin(v_); s[2] = zf + d * cos(v_); }, function (r, c, p, u, Q) { P.lame(Q, u); }, { teinte: function (r, c) { return 0.75 + 0.25 * c; } }); })(k / nb1 * 2 * PI);
+        M.os = 0; K.helices.push({ os: h, x: x, y: ny, z: lz + 0.72 * G, R: 0.79 * G, r0: 0.26 * G, n: nb1, sens: 1, corde: 0.12, fixe: true });
+        /* mât réacteur */
+        var ht = ny + 1.09 * G, pz = [lz + 1.2, lz + 1.9, zl - 0.9, zl + 0.5, zl + 2.3, zl + 4.6];
+        new Fuseau([{ z: pz[0], b: ht - 0.3, h: ht + 0.02, l: 0.04, m: ht - 0.1, eb: 3, eh: 2.2 }, { z: pz[1], b: ht - 0.42, h: ht + 0.16, l: 0.18 }, { z: pz[2], b: ht - 0.7, h: yl + 0.02, l: 0.28, m: ht - 0.2 }, { z: pz[3], b: ny + 0.62, h: yl - 0.1, l: 0.29, m: yl - 0.5 }, { z: pz[4], b: yl - 1.05, h: yl - 0.42, l: 0.24, m: yl - 0.75 }, { z: pz[5], b: yl - 0.5, h: yl - 0.36, l: 0.04, m: yl - 0.42 }], 5).peau(M, eco ? pz : [pz[0], pz[0] + 0.2, pz[1], (pz[1] + pz[2]) / 2, pz[2], (pz[2] + pz[3]) / 2, pz[3], (pz[3] + pz[4]) / 2, pz[4], (pz[4] + pz[5]) / 2, pz[5]], function (z, t, k, u) { zK.uv(7.5, 1, u); }, { x: x });
+        lame(M, x - (x > 0 ? 1.06 : -1.06), ny + 0.98, lz + 1.5, 0.33, 1.1, function (Q, u) { zK.uv(7.5, 1, u); }, { fleche: 1.6, bout: 0.3 });
+      });
+
+      /* empennage */
+      M.liste = 1;
+      var dirB = { sym: 1, de: 1.7, a: 5.0, s: 0.7, os: S.ajoute('directionB') }, dir = { sym: 1, de: 5.05, a: 8.35, s: 0.7, os: S.ajoute('direction') }, pro = { sym: 1, de: 1.75, a: 11.0, s: 0.7, os: OS('profondeur') };
+      L = new Aile([{ y: 3.05, z: 18.9, c: 13.9, ep: 0.055, r: 90 }, { y: 4.35, z: 22.2, c: 10.7, ep: 0.09 }, { y: 11.5, z: 28.85, c: 4.45, ep: 0.095 }, { y: 11.95, z: 29.4, c: 3.85 }], { nc: eco ? 6 : 9, gouvernes: [dirB, dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, sombre: P.sombre, bout: 0.22 });
+      L.construire(M); S.charniere(dirB.os, L.charniere(dirB)); S.charniere(dir.os, L.charniere(dir));
+      paire(M, [{ x: 0, y: 1.95, z: 25.4, c: 7.3, ep: 0.1 }, { x: 1.7, y: 2.06, z: 26.45, c: 6.35 }, { x: 11.0, y: 3.05, z: 32.15, c: 2.35, ep: 0.095 }, { x: 11.4, y: 3.1, z: 32.5, c: 1.95 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.13 },
+        function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
+      /* antennes, sondes, dôme de liaison */
+      lame(M, 0, 3.8, -16, 0.4, 0.42, P.blanc); lame(M, 0, 3.8, 9, 0.4, 0.42, P.blanc); lame(M, 0, -3.36, -15, -0.36, 0.4, P.blanc);
+      new Fuseau([{ z: -1.5, b: -0.1, h: 0.0, l: 0.1, m: -0.02 }, { z: -0.8, b: -0.1, h: 0.28, l: 0.55, m: 0 }, { z: 0.7, b: -0.1, h: 0.3, l: 0.6 }, { z: 2.1, b: -0.1, h: 0.0, l: 0.08 }], 5).peau(M, [-1.5, -1.3, -0.8, 0, 0.7, 1.4, 2.1], function (z, t, k, u) { P.blanc(null, u); }, { y: 3.83, dz: 3.2 });
+      [1, -1].forEach(function (c) { tube(M, [[1.72 * c, -1.7, -30.5], [1.86 * c, -1.72, -30.6], [1.87 * c, -1.72, -30.95]], 0.018, 0.035, 5, P.alu); });
+      boule(M, [0, 3.9, -4], [0.11, 0.11, 0.17], P.rouge, 8, 5); boule(M, [0, -4.0, -4], [0.11, 0.1, 0.17], P.rouge, 8, 5);
+
+      /* train avant */
+      K.train = [];
+      var w0 = R[0], y0 = w0.y + w0.rayon, piv = [0, -2.5, w0.z + 0.05], r0 = S.ajoute('retrait0', 0, piv, [1, 0, 0]), j0 = S.ajoute('jambe0', 'retrait0', [0, y0, w0.z], [0, 1, 0]), JB = 0.62;
+      M.os = r0; tube(M, [[0, -2.5, w0.z + 0.05], [0, y0 + 1.0, w0.z + 0.02]], 0.15, 0.15, 10, P.blanc); tube(M, [[0, y0 + 1.25, w0.z], [0, -2.7, w0.z - 1.25]], 0.06, 0.06, 6, P.blanc); [1, -1].forEach(function (c) { boule(M, [0.26 * c, y0 + 1.35, w0.z - 0.17], [0.15, 0.15, 0.08], P.optique, 10, 6); boule(M, [0.24 * c, y0 + 1.0, w0.z - 0.17], [0.11, 0.11, 0.07], P.optique, 10, 6); });
+      M.os = j0; tube(M, [[0, y0 + 1.3, w0.z + 0.02], [0, y0, w0.z]], 0.1, 0.1, 9, P.chrome); tube(M, [[-0.36, y0, w0.z], [0.36, y0, w0.z]], 0.07, 0.07, 7, P.acier); tube(M, [[0, y0 + 1.0, w0.z + 0.14], [0, y0 + 0.6, w0.z + 0.42], [0, y0 + 0.1, w0.z + 0.12]], 0.07, 0.04, 5, P.acier);
+      M.os = S.ajoute('roue0', 'jambe0', [0, y0, w0.z], [1, 0, 0]); [1, -1].forEach(function (c) { roue(M, P, [0.34 * c, y0, w0.z], w0.rayon, 0.2, eco ? 10 : 14); });
+      K.train.push({ jambe: j0, roue: M.os, rayon: w0.rayon, orientable: true, braque: 1.0, course: 0.5, de: 0 }); M.os = 0;
+      boite(M, [0, -2.6, -23.7], [1.1, 1.1, 4.0], P.sombre, { sansDessous: true });
+      var pn = [-25.6, -21.5], tN = 0.058;
+      [1, -1].forEach(function (c) { M.os = S.ajoute('porteN' + c, 0); S.charniere(M.os, F.porte(M, pn[0], pn[1], 0.002, tN, c, function (z, t, cc, u) { zT.uv((z - pn[0]) / (pn[1] - pn[0]), t / tN, u); }, { r: 5, c: 3 })[1]); K.portes.push({ os: M.os, k: c * 96 * RAD }); M.os = 0; });
+
+      /* quatre bogies : deux sous l'aile (rentrent vers le fuselage), deux sous le ventre (rentrent vers l'avant) */
+      boite(M, [0, -2.65, 3.7], [5.6, 1.5, 6.4], P.sombre, { sansDessous: true });
+      var bras = [], pV = [[0.9, 3.5], [4.0, 7.4]], tV = [[0.008, 0.25], [0.008, 0.17]];
+      [[1, 0], [2, 0], [1, 1], [2, 1]].forEach(function (Q, k) {
+        var w = R[Q[0]], c = w.x < 0 ? -1 : 1, corps_ = Q[1], X = corps_ ? 1.95 * c : w.x, Z = corps_ ? w.z + 3.35 : w.z, y = w.y + w.rayon, ph = corps_ ? -2.35 : -1.75, p = [X, ph, Z], nn = 'P' + k, e = 0.74, dx = 0.5;
+        var b = S.ajoute('bras' + nn, 0, p, corps_ ? [1, 0, 0] : [0, 0, 1]), j = S.ajoute('jambe' + nn, 'bras' + nn, [X, y, Z], [0, 1, 0]), bg = S.ajoute('bogie' + nn, 'jambe' + nn, [X, y, Z], [1, 0, 0]);
+        M.os = b; tube(M, [p, [X, y + 1.0, Z]], 0.21, 0.21, 10, P.blanc); tube(M, corps_ ? [[X, y + 1.35, Z], [X, ph + 0.1, Z - 1.6]] : [[X, y + 1.35, Z], [X - 1.7 * c, ph - 0.15, Z + 0.02]], 0.09, 0.09, 7, P.blanc); tube(M, corps_ ? [[X, y + 1.3, Z], [X - 0.75 * c, ph + 0.1, Z + 0.1]] : [[X, y + 1.3, Z + 0.06], [X, ph + 0.05, Z + 1.1]], 0.075, 0.075, 7, P.blanc);
+        boite(M, corps_ ? [X, y + 2.05, Z + 0.34] : [X + 0.36 * c, y + 2.0, Z], corps_ ? [0.95, 1.7, 0.05] : [0.05, 2.1, 1.3], P.blanc);
+        M.os = j; tube(M, [[X, y + 1.35, Z], [X, y, Z]], 0.145, 0.145, 10, P.chrome); tube(M, [[X, y + 1.1, Z + 0.18], [X, y + 0.6, Z + 0.5], [X, y + 0.12, Z + 0.15]], 0.08, 0.045, 5, P.acier);
+        M.os = bg; tube(M, [[X, y, Z - e - 0.1], [X, y, Z + e + 0.1]], 0.12, 0.13, 8, P.acier, { ref: [0, 1, 0], bouts: true });
+        [-1, 1].forEach(function (av) {
+          M.os = bg; tube(M, [[X - dx, y, Z + av * e], [X + dx, y, Z + av * e]], 0.09, 0.09, 7, P.acier);
+          M.os = S.ajoute('roue' + nn + av, 'bogie' + nn, [X, y, Z + av * e], [1, 0, 0]); [1, -1].forEach(function (s) { roue(M, P, [X + dx * s, y, Z + av * e], w.rayon, 0.24, eco ? 8 : 12); });
+          K.train.push({ jambe: j, roue: M.os, rayon: w.rayon, course: JB, de: Q[0], bogie: av < 0 ? bg : 0, x: X, z: Z + av * e, demi: dx + 0.14 });
+        });
+        M.os = 0; bras.push({ b: b, k: corps_ ? 98 * RAD : -c * 86 * RAD });
+        M.os = S.ajoute('porteV' + k, 0); S.charniere(M.os, Kv.porte(M, pV[corps_][0], pV[corps_][1], tV[corps_][0], tV[corps_][1], c, function (z, t, cc, u) { zT.uv((z - pV[corps_][0]) / (pV[corps_][1] - pV[corps_][0]), t / tV[corps_][1], u); }, { r: 3, c: 5, dec: 0.02 })[corps_ ? 1 : 0]); K.portes.push({ os: M.os, k: (corps_ ? 1 : -1) * c * 80 * RAD, ventre: true }); M.os = 0;
+      });
+      K.rentrer = function (t, os) {
+        var i, w, pt = lisse(0, 0.2, t), jt = lisse(0.18, 0.86, t), pv = pt * (1 - lisse(0.88, 1, t) * 0.97);
+        for (i = 0; i < K.portes.length; i++) os[K.portes[i].os].angle = K.portes[i].k * (K.portes[i].ventre ? pv : pt);
+        os[r0].angle = (1 - jt) * 97 * RAD;
+        for (i = 0; i < 4; i++) os[bras[i].b].angle = (1 - jt) * bras[i].k;
+        for (i = 1; i < K.train.length; i++) { w = K.train[i]; if (w.bogie) os[w.bogie].angle = 0.21 * (1 - lisse(0.004, 0.09, w.tasse || 0)) * jt; }
+      };
+
+      K.gouvernes.push({ os: ail.os[0], de: 'aileron', k: -20 * RAD, tombe: 5 * RAD }, { os: ail.os[1], de: 'aileron', k: 20 * RAD, tombe: 5 * RAD });
+      [[v1, 33, 1.05, -0.3], [v2, 33, 0.72, -0.2]].forEach(function (g) { [0, 1].forEach(function (s) { K.gouvernes.push({ os: g[0].os[s], de: 'volets', k: g[1] * RAD, tz: g[2], ty: g[3] }); }); });
+      [[b1, -0.32, -0.17], [b2, -0.24, -0.12], [b3, -0.17, -0.08]].forEach(function (g) { [0, 1].forEach(function (s) { K.gouvernes.push({ os: g[0].os[s], de: 'volets', k: -22 * RAD, tz: g[1], ty: g[2], vite: true }); }); });
+      K.gouvernes.push({ os: ae1[0], de: 'aerofreins', k: -46 * RAD }, { os: ae1[1], de: 'aerofreins', k: -46 * RAD }, { os: ae2[0], de: 'aerofreins', k: -48 * RAD, roulis: 1 }, { os: ae2[1], de: 'aerofreins', k: -48 * RAD, roulis: -1 },
+        { os: pro.os[0], de: 'profondeur', k: -23 * RAD }, { os: pro.os[1], de: 'profondeur', k: -23 * RAD }, { os: dir.os, de: 'direction', k: 23 * RAD }, { os: dirB.os, de: 'direction', k: 23 * RAD });
+      K.coulDisque = '#5d6670'; K.echFeux = 3.6; K.hublots = 1.9; K.traine = [{ x: 0, y: 2.4, z: 34 }];
+      K.feux = [{ x: -30.6, y: 1.12, z: 10.9, t: 'rouge' }, { x: 30.6, y: 1.12, z: 10.9, t: 'vert' }, { x: 0, y: 2.56, z: 34.3, t: 'blanc' }, { x: 0, y: 4.1, z: -4, t: 'balise' }, { x: 0, y: -4.15, z: -4, t: 'balise' }, { x: -31.6, y: 1.28, z: 12.6, t: 'eclat' }, { x: 31.6, y: 1.28, z: 12.6, t: 'eclat' }, { x: -3.7, y: -1.75, z: -8.4, t: 'phare' }, { x: 3.7, y: -1.75, z: -8.4, t: 'phare' }, { x: 0, y: -3.75, z: -22.3, t: 'phare' }];
+      K.phare = { x: 0, y: -2.9, z: -22.4, pente: -4, long: 120 };
+
+      return function (L) {
+        peau.fond(L.fond, 0.24, 0); zD.fond(L.aile, 0.36, 0.15); zB.fond(L.aile, 0.4, 0.1); zH.fond(L.aile, 0.36, 0.1); zV.fond(L.a, 0.24, 0); zN.fond(L.fond, 0.22, 0); zK.fond('#d9dee3', 0.35, 0); zT.fond('#d9dee3', 0.35, 0);
+        var i, z, x, alea = hasard(23);
+        /* ventre gris perle ; trois rubans partent sous le nez, longent les flancs et s'épanouissent sur la dérive */
+        peau.forme([[-33, -2.35], [35, -2.35], [35, -6], [-33, -6]], { c: '#d9dee3' });
+        function ruban(h0, h1, c0) {
+          var bas = doux([[-30.5, -2.3], [-18, -2.25 + h0 * 0.2], [-2, -1.75 + h0 * 0.5], [10, -0.7 + h0 * 0.8], [18, 1.0 + h0], [24, 2.7 + h0], [29, 4.4 + h0]], 8), haut = doux([[-30.5, -2.28], [-18, -2.15 + h1 * 0.2], [-2, -1.55 + h1 * 0.5], [10, -0.3 + h1 * 0.8], [18, 1.6 + h1], [24, 3.6 + h1], [29, 5.6 + h1]], 8);
+          peau.forme(bas.concat(haut.reverse()), { c: c0 });
+        }
+        peau.forme(doux([[6, -3.6], [11, -1.5], [16, 0.1], [21, 2.2], [24.5, 4.2]], 8).concat([[36, 4.4], [36, -4], [6, -4]]), { c: L.a });
+        ruban(-0.7, -0.25, L.a); ruban(-0.1, 0.2, L.b); ruban(0.35, 0.42, L.c);
+        /* dérive : aplat sombre, ondes, soleil au zénith */
+        zV.sur('c', function (c) { var g = c.createLinearGradient(22, 3, 31, 12); g.addColorStop(0, L.a); g.addColorStop(0.55, L.a); g.addColorStop(1, L.b); c.fillStyle = g; c.rect(18, 2, 17, 11); c.fill(); });
+        zV.forme(ligne(doux([[18.5, 3.2], [23, 5.0], [27.5, 6.1], [34.2, 6.6]], 8).concat([[34.2, 7.25], [27.5, 6.95], [23, 5.9], [18.5, 3.9]]), true), { c: L.b }); zV.forme(ligne(doux([[18.5, 3.0], [23, 4.4], [27.5, 5.35], [34.2, 5.7]], 8).concat([[34.2, 5.95], [27.5, 5.75], [23, 4.85], [18.5, 3.3]]), true), { c: L.c });
+        zV.sur('c', function (c) { var k; c.translate(29.7, 9.0); c.fillStyle = L.c; c.beginPath(); c.arc(0, 0, 0.8, 0, 7); c.fill(); for (k = 0; k < 24; k++) { c.save(); c.rotate(k / 24 * 2 * PI); c.beginPath(); c.moveTo(-0.055, 0.98); c.lineTo(0.055, 0.98); c.lineTo(0, k & 1 ? 1.3 : 1.62); c.closePath(); c.fill(); c.restore(); } });
+        /* bout d'aile et nacelles */
+        zN.forme(rect(-1, 0, 6, 0.5), { c: L.a }); zN.forme(rect(-1, 1.5, 6, 2), { c: L.a }); zN.forme(rect(-1, 0.5, 6, 0.56), { c: L.c }); zN.forme(rect(-1, 1.44, 6, 1.5), { c: L.c });
+        zN.texte('GGgames', 1.6, 0.35, 0.16, { sens: [-1, 0], haut: [0, 1], c: '#fff', police: POLICE_I, large: 2.6 }); zN.texte('GGgames', 1.6, 1.65, 0.16, { sens: [1, 0], haut: [0, -1], c: '#fff', police: POLICE_I, large: 2.6 });
+        zS.fond('#17191d', 0.4, 0); zS.forme(ligne([[0.2, 0], [0.3, 0], [0.75, 1], [0.55, 1]], true), { c: '#f4f4f4' });
+        [2.98, 1.3].forEach(function (q) { zN.trait(ligne([[q, 0], [q, 2]]), TOLE); }); zN.trait(ligne([[0.2, 0], [5.2, 0]]), TOLE);
+
+        /* bords d'attaque polis, tôles, peinture de saumon, repères */
+        var ba = [[3.15, -8.7], [3.75, -8.25], [11.5, -2.88], [29.4, 9.5], [31.0, 10.9], [32.2, 13.0]];
+        zD.forme(ligne(ba.concat([[32.2, 13.2], [31.0, 11.25], [29.4, 9.95], [11.5, -1.85], [3.75, -6.75], [3.15, -7.2]]), true), { c: '#dfe3e7', r: 0.2, m: 0.85 });
+        zB.forme(ligne(ba.concat([[32.2, 13.1], [31.0, 11.15], [29.4, 9.8], [11.5, -2.1], [3.75, -7.2], [3.15, -7.6]]), true), { c: '#dfe3e7', r: 0.2, m: 0.85 });
+        [zD, zB].forEach(function (q) {
+          for (x = 4.6; x < 31; x += 1.9) { var a = x < 11.5 ? mel(-8.6, -2.8, (x - 3.15) / 8.35) : mel(-2.8, 9.6, (x - 11.5) / 17.9), b = x < 11.5 ? mel(5.1, 5.45, (x - 3.15) / 8.35) : mel(5.45, 12.75, (x - 11.5) / 17.9); q.tole([[x, a + 0.2], [x, b]], 0.1); }
+          q.tole([[3, -5.6], [11.5, -0.9], [31, 11.6]]); q.tole([[3, 1.3], [11.5, 3.2], [31, 12.5]], 0, 0.14);
+          q.forme(rect(30.4, -11, 33, 15), { c: L.a });
+        });
+        zD.trait(ligne([[3.4, -5.0], [11.5, -0.4], [20.5, 5.7], [20.5, 7.4], [11.5, 3.0], [3.4, 1.7]], true), { c: 'rgba(196,44,40,.75)', l: 2 });
+        zB.forme(ligne([[2.6, 0.9], [6.2, 0.9], [6.2, 3.5], [2.6, 3.6]], true), { c: '#17191c', r: 0.9, m: 0 });
+        for (i = 2; i < 11; i += 1.25) zH.tole([[i, 25], [i, 35]], 0.08); [4.6, 6.1, 7.6, 9.1, 10.6].forEach(function (y) { zV.tole([[19 + (y - 3) * 1.1, y], [33.6, y]], 0, 0.1); });
+        for (i = -8.5; i < 9.5; i += 2.1) zK.trait(ligne([[i, 0], [i, 2]]), TOLE);
+
+        /* fuselage : cadres, lisses, portes des deux ponts, hublots, galerie vitrée */
+        for (i = -25.5; i < 32; i += 3.2) { peau.cercle(i, { c: 'rgba(20,26,36,.2)', l: 1.4, h: 84 }); peau.cercle(i + 0.12, { c: 'rgba(20,26,36,.08)', l: 1.4, points: 6, h: 156 }); }
+        [0.2, 0.38, 0.66, 0.86].forEach(function (t) { peau.trait([{ z: -28, t: t }, { z: 28, t: t }], { c: 'rgba(20,26,36,.15)', l: 1.2, h: 92 }); });
+        var porte = function (zz, l, a0, a1, k) { var r = 0.2; peau.trait(doux([[zz - l, a0 + r], [zz - l + r, a0], [zz + l - r, a0], [zz + l, a0 + r], [zz + l, a1 - r], [zz + l - r, a1], [zz - l + r, a1], [zz - l, a1 - r]], 2, true), { c: k || 'rgba(30,38,52,.62)', l: 2.4, h: 90 }, 0, true); };
+        var portes = [-26.6, -14.2, 0.6, 12.4, 21.6], hautes = [-22.6, -10.4, 7.6]; portes.forEach(function (q) { porte(q, 0.54, q > 20 ? -0.5 : -1.12, q > 20 ? 1.35 : 0.98, q > 14 ? 'rgba(235,240,250,.7)' : 0); }); hautes.forEach(function (q) { porte(q, 0.46, 1.3, 3.05); });
+        function hublot(zz, h0, e) { peau.forme(doux([[zz - 0.13 * e, h0 + 0.06], [zz, h0], [zz + 0.13 * e, h0 + 0.06], [zz + 0.145 * e, h0 + 0.22], [zz + 0.13 * e, h0 + 0.38], [zz, h0 + 0.44], [zz - 0.13 * e, h0 + 0.38], [zz - 0.145 * e, h0 + 0.22]], 2, true), { c: '#10161d', r: 0.06, l: alea() < 0.85 ? 1 : 0.1, h: 112 }); }
+        function libre(l, zz, d) { return l.every(function (q) { return abs(q - zz) > d; }); }
+        for (i = 0; i < 94; i++) { z = -25.4 + i * 0.533; if (libre(portes, z, 0.75) && z < 23.6) hublot(z, z > 17 ? mel(-0.12, 0.42, (z - 17) / 7) : -0.12, 1); if (z > -24.4 && z < 15.5 && libre(hautes, z, 0.7) && (z < -7.6 || z > 5.2)) hublot(z, 1.98, 1); }
+        /* la galerie : une seule bande de glace sombre, montants fins, plafonnier chaud la nuit */
+        peau.forme(doux([[-7.0, 2.02], [-6.6, 1.86], [4.2, 1.86], [4.6, 2.02], [4.6, 2.62], [4.2, 2.8], [-6.6, 2.8], [-7.0, 2.62]], 3, true), { c: '#0c1219', r: 0.05, l: 0.55 });
+        for (i = -6; i < 4.4; i += 0.96) peau.trait([[i, 1.86], [i, 2.8]], { c: '#39414c', l: 2.2, h: 100 });
+        /* poste : masque sombre et six glaces */
+        peau.forme([{ z: -29.86, t: 1 }, { z: -29.8, t: 0.93 }, [-29.35, 0.62], [-28.3, 0.62], [-27.45, 0.74], [-27.25, 1.0], [-27.75, 1.62], { z: -28.35, t: 0.86 }, { z: -28.75, t: 0.94 }, { z: -28.82, t: 1 }], { c: '#1a1e25', r: 0.4 });
+        [[{ z: -29.76, t: 0.99 }, { z: -29.7, t: 0.935 }, { z: -29.42, t: 0.83 }, { z: -28.72, t: 0.86 }, { z: -28.88, t: 0.94 }, { z: -28.92, t: 0.99 }], [{ z: -29.3, t: 0.805 }, [-29.2, 0.76], [-28.55, 0.74], [-28.45, 1.42], { z: -28.62, t: 0.835 }], [[-28.42, 0.74], [-27.6, 0.82], [-27.45, 1.0], [-27.8, 1.46], [-28.34, 1.44]]].forEach(function (g) { peau.forme(g, { c: '#0a1118', r: 0.04, l: 0.25 }); peau.trait(g, { c: '#3a414b', l: 2, h: 100 }, 0, true); });
+        /* lettrages */
+        peau.texte('ZÉNITH', -17.4, 0.86, 1.02, { c: L.encre, police: POLICE_I, espace: 0.12 }); peau.texte('GG-ZEN', 26.4, 1.86, 0.62, { c: '#ffffff', police: POLICE }); peau.texte('GGgames', -23.7, -1.0, 0.34, { c: L.encre, police: POLICE_I });
+        /* découpes du train */
+        zF1.forme(rect(pn[0], 0, pn[1], tN), { trou: true }); zF1.forme(rect(pn[0], 2 - tN, pn[1], 2), { trou: true });
+        zF1.forme(rect(0.9, 0, 1.2, 0.3), { trou: true }); zF1.forme(rect(0.9, 1.7, 1.2, 2), { trou: true }); zF2.forme(rect(1.0, 0, 7.4, 0.24), { trou: true }); zF2.forme(rect(1.0, 1.76, 7.4, 2), { trou: true });
+        [0, 1].forEach(function (k) { zK.forme(rect(pV[k][0], 0, pV[k][1], tV[k][1]), { trou: true }); zK.forme(rect(pV[k][0], 2 - tV[k][1], pV[k][1], 2), { trou: true }); });
       };
     }
   };
@@ -2153,9 +2372,9 @@
     });
     H.teinte = 1; return r;
   };
-  COCKPITS.comete = function (B) {
+  function posteLigne(B, immat, nomP) {
     var m = 0.53, w = 1.16, H = B.H, P = B.P, mt = B.A.pastille('montant', '#98a4b0', 0.6);
-    var r = posteEcrans(B, { milieu: m, demi: w, haut: -0.124, appui: -0.185, mur: '#8290a0', planche: '#586676', immat: 'GG-CMT', nomP: 'COMÈTE', accent: '#f6c445', levier: 'AÉROFR.', bandeau: true, siege: B.A.pastille('siegeC', '#24344f', 0.9), tx: 0.2 });
+    var r = posteEcrans(B, { milieu: m, demi: w, haut: -0.124, appui: -0.185, mur: '#8290a0', planche: '#586676', immat: immat, nomP: nomP, accent: '#f6c445', levier: 'AÉROFR.', bandeau: true, siege: B.A.pastille('siegeC', '#24344f', 0.9), tx: 0.2 });
     /* bandeau de commande sur la casquette */
     boite(H, [m, -0.13, -0.575], [0.46, 0.036, 0.12], P.noir, { e: 0.96 }); var z0 = B.pl.z, t0 = B.pl.t, y0 = B.pl.y; B.pl = { z: -0.514, y: -0.13, t: 0 }; B.ecran(B.bandeau, m, -0.13, 0.31, 0.031, { bord: 0.004 }); [-0.2, 0.2].forEach(function (x) { B.mollette(m + x, -0.13, 0.011, P.gris); }); B.pl = { z: z0, y: y0, t: t0 };
     H.teinte = 0.85;
@@ -2166,7 +2385,10 @@
       B.montant([[X(1.03), -0.205, -0.98], [X(1.17), -0.19, -0.5], [X(1.17), -0.18, 0.6]], 0.034, 0.024, P.noir, 8); B.montant([[X(0), 0.47, -0.74], [X(0.5), 0.465, -0.71], [X(0.9), 0.45, -0.62], [X(1.05), 0.45, -0.3], [X(1.05), 0.45, 0.6]], 0.034, 0.03, mt, 8);
     });
     H.teinte = 1; return r;
-  };
+  }
+  COCKPITS.comete = function (B) { return posteLigne(B, 'GG-CMT', 'COMÈTE'); };
+  /* poste de secours : le vrai poste du Zénith est celui de js/sim/cockpit.js (quatre manettes) */
+  COCKPITS.zenith = function (B) { return posteLigne(B, 'GG-ZEN', 'ZÉNITH'); };
 
   /* ------------------------------------------------------------ mise en service */
 
@@ -2211,7 +2433,7 @@
       if (!metrique && id !== 'cigale' && id !== 'mistral') { X.vz *= 1; }
       X.cap = nb(e.cap, 0); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol;
       if (dt > 0) { if (X.capAvant === null) X.capAvant = X.cap; var d = X.cap - X.capAvant; if (d > 180) d -= 360; if (d < -180) d += 360; X.taux += (borne(d / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = X.cap; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
-      X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.jet = id === 'comete';
+      X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.jet = id === 'comete' || id === 'zenith';
       X.n1 = nb(e.regime, 0); X.tours = nb(e.tours, X.n1 * 2700); var cm = fiche.carburant && fiche.carburant.max || 150; X.carb = nb(e.carburant, cm * 0.5); X.essence = borne(X.carb / cm, 0, 1); X.chaleur = X.tours > 200 ? 0.62 : 0.1; X.moteurOk = X.tours > 200 || X.jet;
       X.eauMax = fiche.eauMax || 0; X.eau = nb(e.eau, 0); X.aero = tm.aero; X.inv = tm.inv; X.trappe = tm.trappe; X.decro = !!e.avertisseur || nb(e.decrochage, 0) > 0.3;
       X.vdec = (e.vs ? nb(e.vs, 0) * kv : mel(X.vit.vs1, X.vit.vs0, X.volets));
@@ -2264,17 +2486,50 @@
     return m;
   }
 
+  /*
+   * Flexion de la voilure : uPlie = (flèche en bout d'aile en mètres, abscisse de l'emplanture, longueur qui plie, z de l'empennage).
+   * La même loi sert au corps, à son ombre, aux feux et aux soufflantes : tout ce qui tient à l'aile la suit.
+   */
+  var PLIE = 'uniform vec4 uPlie;\nvec2 plie(vec3 p) { float a = p.z < uPlie.w ? max(abs(p.x) - uPlie.y, 0.0) / uPlie.z : 0.0; return vec2(uPlie.x * a * a, uPlie.x * 2.0 * a / uPlie.z * sign(p.x)); }\n';
+
   function matiereCorps(THREE, monde, q, tex, uni) {
-    var o = { map: tex.c, normalMap: tex.n, roughnessMap: tex.m, metalnessMap: tex.m, roughness: 1, metalness: 1, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide };
+    var o = { map: tex.c, normalMap: tex.n, roughnessMap: tex.m, metalnessMap: tex.m, roughness: 1, metalness: 1, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.15 };
     var m = q === 'haute' ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o);
     if (q === 'haute') { m.clearcoat = 0.6; m.clearcoatRoughness = 0.08; }
     m.normalScale.set(0.7, 0.7);
     return completer(m, monde, function (s) {
-      s.uniforms.uHublots = uni.uHublots;
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHublots;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.035, 0.037, 0.04);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uHublots * texture2D(roughnessMap, vRoughnessMapUv).r * vec3(1.0, 0.78, 0.48);');
-    }, 'corps');
+      var C = THREE.ShaderChunk, k;
+      for (k in uni.corps) s.uniforms[k] = uni.corps[k];
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PLIE + 'varying vec3 vCorps; varying vec3 vNob;')
+        .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n { vec2 pn = plie(position); objectNormal = normalize(vec3(objectNormal.x - pn.y * objectNormal.y, objectNormal.y + pn.y * objectNormal.x, objectNormal.z)); } vNob = objectNormal;')
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed.y += plie(transformed).x; vCorps = transformed;')
+        /* décalage le long de la normale : ce qu'il faut au grain de la carte d'ombres pour un gros avion */
+        .replace('#include <shadowmap_vertex>', C.shadowmap_vertex.replace(/directionalLightShadows\[ i \]\.shadowNormalBias/g, 'uBiais'))
+        .replace('varying vec3 vCorps;', 'uniform float uBiais; varying vec3 vCorps;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHublots, uGivre, uEclaire; uniform vec2 uVeille; uniform vec4 uDerive; uniform vec4 uFoyer[4]; varying vec3 vCorps; varying vec3 vNob;\nfloat grainG(vec3 p) { return fract(sin(dot(floor(p), vec3(12.7, 78.2, 37.7))) * 43758.5); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.035, 0.037, 0.04);\n' +
+          /* givre : il prend sur tout ce qui fend l'air (bords d'attaque, nez, lèvres), en croûte irrégulière */
+          ' float givre = 0.0; if (uGivre > 0.0) { float gr = 0.5 * grainG(vCorps * 9.0) + 0.5 * grainG(vCorps * 23.0); givre = clamp(smoothstep(1.05 - 0.75 * uGivre, 1.25 - 0.55 * uGivre, -vNob.z + 0.25 * abs(vNob.y) + 0.35 * gr) * 1.2, 0.0, 0.94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.92) * (0.85 + 0.25 * gr), givre); }')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.55, givre);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - givre;')
+        .replace('#include <lights_physical_fragment>', C.lights_physical_fragment.replace('mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor )', 'mix( vec3( 0.062 ), diffuseColor.rgb, metalnessFactor )'))
+        /* ombre portée effacée quand la lumière rase la tôle : c'est là que la carte d'ombres faisait des dents */
+        .replace('#include <lights_fragment_begin>', C.lights_fragment_begin)
+        .replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap\[ i \][^;]*?) : 1\.0;/g, '{ float rase = smoothstep(0.03, 0.34, dot(normalize(vNormal), directLight.direction)); if (rase > 0.0 && directLight.visible && receiveShadow) directLight.color *= mix(1.0, $1, rase); }')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += uHublots * texture2D(roughnessMap, vRoughnessMapUv).r * vec3(1.0, 0.78, 0.48);\n' +
+          /* de nuit, la tôle n'est jamais noire : ciel étoilé et lune par-dessus ; près du sol, balisage et projecteurs renvoyés par le bitume, plus forts aux flancs bas */
+          ' if (uVeille.x > 0.0) { float hv = vNob.y * 0.5 + 0.5; totalEmissiveRadiance += diffuseColor.rgb * (vec3(0.036, 0.047, 0.070) * uVeille.x * (0.35 + 0.65 * hv * hv) + vec3(0.074, 0.061, 0.043) * uVeille.y * (0.30 + 0.70 * (1.0 - hv)) * (0.55 + 0.45 * abs(vNob.x))); }\n' +
+          /* projecteurs de dérive : ils partent du plan fixe et lèchent la livrée */
+          ' if (uEclaire > 0.0) { float hy = (vCorps.y - uDerive.x) / (uDerive.y - uDerive.x), hz = (vCorps.z - uDerive.z) / (uDerive.w - uDerive.z); if (abs(vCorps.x) < 0.7 && hy > -0.1) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.93, 0.80) * uEclaire * smoothstep(-0.1, 0.10, hy) * exp(-1.5 * max(hy, 0.0)) * smoothstep(-0.35, 0.25, hz) * abs(vNob.x); }\n' +
+          /* lueur d'un moteur en feu sur la tôle */
+          ' for (int i = 0; i < 4; i ++) if (uFoyer[i].w > 0.0) { vec3 df = uFoyer[i].xyz - vCorps; float d2 = dot(df, df); totalEmissiveRadiance += (diffuseColor.rgb * 0.9 + 0.03) * vec3(1.0, 0.36, 0.08) * uFoyer[i].w * (0.25 + 0.75 * max(dot(vNob, df / sqrt(d2 + 0.01)), 0.0)) * 9.0 / (4.0 + d2); }');
+    }, 'corps2');
+  }
+  /* ombre portée : la même flexion, sinon l'aile se ferait de l'ombre à elle-même */
+  function matiereOmbre(THREE, uni) {
+    var m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    m.onBeforeCompile = function (s) { s.uniforms.uPlie = uni.corps.uPlie; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PLIE).replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed.y += plie(transformed).x;'); };
+    m.customProgramCacheKey = function () { return 'ga-ombre'; }; return m;
   }
   /* verre teinté : la transparence diminue là où il y a un reflet (sans passe de réfraction, trop chère sur un téléphone) */
   function matiereVerre(THREE, monde, teinte, op) {
@@ -2290,20 +2545,20 @@
 
   /* disques d'hélice : flou de rotation calculé (pas de texture), un seul maillage pour toutes les hélices */
   function disques(THREE, helices, uni, coul) {
-    var p = [], l = [], d = [], idx = [];
+    var p = [], l = [], d = [], mo = [], idx = [];
     helices.forEach(function (h) {
       var i = p.length / 3;
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) { p.push(h.x + c[0] * h.R * 1.03, h.y + c[1] * h.R * 1.03, h.z); l.push(c[0] * 1.03, c[1] * 1.03); d.push(h.r0 / h.R, h.n, h.sens, h.corde || 0.18); });
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) { p.push(h.x + c[0] * h.R * 1.03, h.y + c[1] * h.R * 1.03, h.z); l.push(c[0] * 1.03, c[1] * 1.03); d.push(h.r0 / h.R, h.n, h.sens, h.corde || 0.18); mo.push(h.m || 0); });
       idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
     });
     var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('loc', new THREE.Float32BufferAttribute(l, 2)); g.setAttribute('det', new THREE.Float32BufferAttribute(d, 4)); g.setIndex(idx);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('loc', new THREE.Float32BufferAttribute(l, 2)); g.setAttribute('det', new THREE.Float32BufferAttribute(d, 4)); g.setAttribute('mot', new THREE.Float32BufferAttribute(mo, 1)); g.setIndex(idx);
     var m = new THREE.ShaderMaterial({
-      uniforms: { uAngle: uni.uAngle, uFlou: uni.uFlou, uLum: uni.uLum, uCoul: { value: new THREE.Color(coul || '#2a2d31') }, uBout: { value: new THREE.Color('#e9e4d8') } },
-      vertexShader: 'attribute vec2 loc; attribute vec4 det; varying vec2 vL; varying vec4 vD; void main(){ vL = loc; vD = det; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      uniforms: { uPlie: uni.corps.uPlie, uAngle: uni.uAngle, uFlou: uni.uFlou, uLum: uni.uLum, uCoul: { value: new THREE.Color(coul || '#2a2d31') }, uBout: { value: new THREE.Color('#e9e4d8') } },
+      vertexShader: PLIE + 'uniform float uAngle[4]; uniform float uFlou[4]; attribute vec2 loc; attribute vec4 det; attribute float mot; varying vec2 vL; varying vec4 vD; varying vec2 vM; void main(){ vL = loc; vD = det; int k = int(mot + 0.5); vM = vec2(uAngle[k], uFlou[k]); vec3 q = position; q.y += plie(q).x; gl_Position = vM.y > 0.1 ? projectionMatrix * modelViewMatrix * vec4(q, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }',
       fragmentShader: [
-        'uniform float uAngle, uFlou, uLum; uniform vec3 uCoul, uBout; varying vec2 vL; varying vec4 vD;',
-        'void main(){ float r = length(vL); if (r > 1.0 || r < vD.x) discard;',
+        'uniform float uLum; uniform vec3 uCoul, uBout; varying vec2 vL; varying vec4 vD; varying vec2 vM;',
+        'void main(){ float uAngle = vM.x, uFlou = vM.y; float r = length(vL); if (r > 1.0 || r < vD.x) discard;',
         ' float sec = 6.2831853 / vD.y, a = atan(vL.y, vL.x) - uAngle * vD.z - 1.5707963;',
         ' float w = 0.5 * vD.w / max(r, 0.2) * mix(0.7, 1.0, smoothstep(vD.x, 0.45, r)) * sqrt(clamp(1.0 - pow(max(0.0, r - 0.72) / 0.29, 2.0), 0.0, 1.0));',
         ' float B = clamp(uFlou, 0.02, sec), d = abs(mod(a + sec * 0.5, sec) - sec * 0.5);',
@@ -2320,20 +2575,20 @@
   }
 
   /* feux : petits halos tournés vers l'œil ; une intensité par feu */
-  var FEUX = { rouge: [[1, 0.06, 0.04], 0.55], vert: [[0.05, 1, 0.35], 0.55], blanc: [[1, 0.95, 0.85], 0.45], balise: [[1, 0.05, 0.03], 1.0], eclat: [[1, 1, 1], 0.5], phare: [[1, 0.96, 0.86], 1.0] };
-  function halos(THREE, feux, ech) {
+  var FEUX = { rouge: [[1, 0.06, 0.04], 0.55], vert: [[0.05, 1, 0.35], 0.55], blanc: [[1, 0.95, 0.85], 0.45], balise: [[1, 0.05, 0.03], 1.0], eclat: [[1, 1, 1], 0.5], phare: [[1, 0.96, 0.86], 1.0], incendie: [[1, 0.30, 0.06], 5.0] };
+  function halos(THREE, feux, ech, uni) {
     var p = [], c = [], k = [], pr = [], idx = [], val = new Float32Array(16);
     feux.forEach(function (f, n) {
       var i = p.length / 3, d = FEUX[f.t];
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { p.push(f.x, f.y, f.z); c.push(q[0], q[1]); k.push(d[0][0], d[0][1], d[0][2]); pr.push(n, d[1] * (ech || 1), f.t === 'phare' ? 1 : 0, f.t === 'eclat' || f.t === 'balise' ? 0.012 : 0.006); });
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { p.push(f.x, f.y, f.z); c.push(q[0], q[1]); k.push(d[0][0], d[0][1], d[0][2]); pr.push(n, f.t === 'incendie' ? d[1] : d[1] * (ech || 1), f.t === 'phare' ? 1 : 0, f.t === 'eclat' || f.t === 'balise' ? 0.012 : 0.006); });
       idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
     });
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('coin', new THREE.Float32BufferAttribute(c, 2)); g.setAttribute('teinte', new THREE.Float32BufferAttribute(k, 3)); g.setAttribute('par', new THREE.Float32BufferAttribute(pr, 4)); g.setIndex(idx);
     var m = new THREE.ShaderMaterial({
-      uniforms: { uI: { value: val } },
-      vertexShader: ['uniform float uI[16]; attribute vec2 coin; attribute vec3 teinte; attribute vec4 par; varying vec2 vC; varying vec3 vT; varying float vI;',
-        'void main(){ vC = coin; vT = teinte; vI = uI[int(par.x + 0.5)]; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = max(-mv.z, 0.1);',
+      uniforms: { uI: { value: val }, uPlie: uni.corps.uPlie },
+      vertexShader: [PLIE, 'uniform float uI[16]; attribute vec2 coin; attribute vec3 teinte; attribute vec4 par; varying vec2 vC; varying vec3 vT; varying float vI;',
+        'void main(){ vC = coin; vT = teinte; vI = uI[int(par.x + 0.5)]; vec3 pp = position; pp.y += plie(pp).x; vec4 mv = modelViewMatrix * vec4(pp, 1.0); float d = max(-mv.z, 0.1);',
         ' vec3 av = normalize((modelViewMatrix * vec4(0.0, -0.1, -1.0, 0.0)).xyz); float face = dot(av, normalize(-mv.xyz));',
         ' if (par.z > 0.5) vI *= 0.04 + 1.4 * pow(clamp(face, 0.0, 1.0), 6.0);',
         ' float t = max(par.y * (0.35 + 0.65 * min(vI, 1.5)), d * par.w * (0.4 + 0.6 * min(vI, 1.5))); mv.xyz *= 1.0 - min(0.35, 0.02 * d) / d; mv.xy += coin * t;',
@@ -2370,8 +2625,8 @@
    * Ombre de contact : la carte d'ombres du monde est trop grossière pour asseoir les pneus sur le sol. Une tache douce par roue et
    * une sous le ventre, posées à la hauteur du sol, qui s'effacent dès que l'avion monte.
    */
-  function contact(THREE, roues, ventre) {
-    var p = [], q = [], f = [], idx = [], t = roues.map(function (w) { var r = w.rayon || 0.25; return [w.x, w.z, r * 1.5, r * 2.1, 0.85, 0]; }); t.push([0, (ventre[1] + ventre[2]) / 2, ventre[0], (ventre[2] - ventre[1]) / 2, 0.5, 1]);
+  function contact(THREE, roues, ventre) {          /* roues : { x, z, rayon, demi (demi-voie du jumelage) } */
+    var p = [], q = [], f = [], idx = [], t = roues.map(function (w) { var r = w.rayon || 0.25; return [w.x, w.z, w.demi ? w.demi * 1.25 : r * 1.5, r * (w.demi ? 1.5 : 2.1), 0.85, 0]; }); t.push([0, (ventre[1] + ventre[2]) / 2, ventre[0], (ventre[2] - ventre[1]) / 2, 0.5, 1]);
     t.forEach(function (k) { var i = p.length / 3; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) { p.push(k[0] + c[0] * k[2], 0, k[1] + c[1] * k[3]); q.push(c[0], c[1]); f.push(k[4], k[5]); }); idx.push(i, i + 2, i + 1, i, i + 3, i + 2); });
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('loc', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('force', new THREE.Float32BufferAttribute(f, 2)); g.setIndex(idx);
     var m = new THREE.ShaderMaterial({ uniforms: { uK: { value: new THREE.Vector2(1, 1) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -2425,6 +2680,133 @@
     } else this.px = undefined;
   };
 
+  /*
+   * Traînées : rubans tournés vers l'œil, posés dans le monde (condensation des réacteurs, tourbillons de saumon). Un seul maillage :
+   * chaque ligne écrit ses tronçons dans son morceau d'anneau, un tronçon = deux points datés. genre 0 : condensation (large, tient
+   * longtemps) ; 1 : tourbillon (fin, bref).
+   */
+  function Trainees(THREE, lignes, n) {
+    this.n = n; this.t = 0; this.L = lignes; this.dernier = -99;
+    var N = n * lignes.length, g = new THREE.InstancedBufferGeometry(), i;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.a = new Float32Array(N * 4); this.b = new Float32Array(N * 4); this.f = new Float32Array(N * 4);
+    for (i = 0; i < N; i++) { this.a[i * 4 + 3] = this.b[i * 4 + 3] = -1e3; }
+    this.at = [this.a, this.b, this.f].map(function (d, k) { var q = new THREE.InstancedBufferAttribute(d, 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(['ta', 'tb', 'tf'][k], q); return q; });
+    g.instanceCount = N; this.uni = { uT: { value: 0 }, uLum: { value: new THREE.Color(1, 1, 1) } };
+    this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.uni, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: ['uniform float uT; attribute vec4 ta, tb, tf; varying vec2 vC; varying float vA; varying float vG; varying vec3 vP;',
+        'void main(){ float s = position.x, age = uT - mix(ta.w, tb.w, s), vie = tf.z > 0.5 ? 1.5 : 16.0, k = clamp(age / vie, 0.0, 1.0), fo = mix(tf.x, tf.y, s);',
+        ' vec3 p = mix(ta.xyz, tb.xyz, s); float l = tf.z > 0.5 ? 0.10 + 0.42 * sqrt(k) : (0.55 + 6.2 * sqrt(k)) * tf.w;',
+        ' if (tf.z < 0.5) p.y -= 7.0 * k; vec4 A = modelViewMatrix * vec4(ta.xyz, 1.0), B = modelViewMatrix * vec4(tb.xyz, 1.0), P = modelViewMatrix * vec4(p, 1.0);',
+        ' vec3 d = B.xyz - A.xyz, w = cross(d, P.xyz); float lw = length(w); l = max(l, -P.z * 0.0011); P.xyz += lw > 1e-5 ? w / lw * position.y * l : vec3(0.0); vC = vec2(age, position.y); vG = tf.z; vP = p;',
+        ' vA = age < 0.0 || age > vie || ta.w < -99.0 ? 0.0 : fo * (tf.z > 0.5 ? pow(1.0 - k, 1.6) * 0.55 : smoothstep(0.10, 0.45, age) * pow(1.0 - k, 0.8) * 0.85); gl_Position = max(tf.x, tf.y) <= 0.001 || uT - ta.w > vie + 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * P; }'].join('\n'),
+      fragmentShader: ['uniform vec3 uLum; varying vec2 vC; varying float vA; varying float vG; varying vec3 vP;',
+        'float h1(float x) { return fract(sin(x * 127.1) * 43758.5); } float br(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }',
+        'void main(){ float y = vC.y, d = 1.0 - y * y, n = vG > 0.5 ? 1.0 : 0.55 + 0.9 * br(dot(vP, vec3(0.11, 0.13, 0.12)) + y * 1.4) * br(dot(vP, vec3(0.031, 0.02, 0.027)) - y); gl_FragColor = vec4(uLum * (0.86 + 0.14 * y), d * d * vA * n);\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n}'].join('\n') }));
+    this.o.frustumCulled = false; this.o.renderOrder = 6; this.o.visible = false; this.p = lignes.map(function () { return { on: false, i: 0, x: 0, y: 0, z: 0 }; });
+  }
+  /* force : 0..1 par ligne ; q, pos : attitude et place de l'avion */
+  Trainees.prototype.maj = function (dt, forces, pos, quat, V, vit) {
+    var k, l, p, o, f, base = this.o.position, N = this.n, a = this.a, b = this.b, F = this.f, d, pas, neuf = false, q;
+    this.t += dt; this.uni.uT.value = this.t;
+    if (abs(pos.x - base.x) > 4000 || abs(pos.y - base.y) > 4000 || abs(pos.z - base.z) > 4000) {
+      var ox = base.x - pos.x, oy = base.y - pos.y, oz = base.z - pos.z; for (k = 0; k < a.length; k += 4) { a[k] += ox; b[k] += ox; a[k + 1] += oy; b[k + 1] += oy; a[k + 2] += oz; b[k + 2] += oz; } base.copy(pos); neuf = true;
+      for (k = 0; k < this.p.length; k++) this.p[k].on = false;
+    }
+    for (k = 0; k < this.L.length; k++) {
+      l = this.L[k]; p = this.p[k]; f = forces[k]; V.set(l.x, l.y, l.z).applyQuaternion(quat).add(pos).sub(base);
+      if (f > 0.01) this.dernier = this.t;
+      if (f <= 0.01 && !p.on) continue;
+      o = (k * N + p.i) * 4;
+      if (!p.on) { p.on = true; a[o] = V.x; a[o + 1] = V.y; a[o + 2] = V.z; a[o + 3] = this.t; F[o] = 0; F[o + 2] = l.genre; F[o + 3] = l.large || 1; }
+      b[o] = V.x; b[o + 1] = V.y; b[o + 2] = V.z; b[o + 3] = this.t; F[o + 1] = f; neuf = true;
+      d = sqrt((b[o] - a[o]) * (b[o] - a[o]) + (b[o + 1] - a[o + 1]) * (b[o + 1] - a[o + 1]) + (b[o + 2] - a[o + 2]) * (b[o + 2] - a[o + 2])); pas = l.genre ? 1.7 * vit / N : 17 * vit / N;
+      if (d > 900) { p.on = false; F[o + 1] = 0; continue; }
+      if (d >= max(pas, 0.5) || f <= 0.01) {
+        p.i = (p.i + 1) % N; q = (k * N + p.i) * 4;
+        a[q] = b[o]; a[q + 1] = b[o + 1]; a[q + 2] = b[o + 2]; a[q + 3] = b[o + 3]; b[q] = a[q]; b[q + 1] = a[q + 1]; b[q + 2] = a[q + 2]; b[q + 3] = a[q + 3]; F[q] = F[q + 1] = f; F[q + 2] = l.genre; F[q + 3] = l.large || 1;
+        if (f <= 0.01) { p.on = false; F[q] = F[q + 1] = 0; }
+      }
+    }
+    if (neuf) for (k = 0; k < 3; k++) this.at[k].needsUpdate = true;
+    this.o.visible = this.t - this.dernier < 17;
+  };
+
+  /*
+   * Souffle des réacteurs : l'air brûlant derrière la tuyère. Sans copie de l'image (trop chère sur téléphone), donc pas de vraie
+   * réfraction : des filets d'air clairs et sombres qui filent et tremblent, juste assez pour qu'on « voie » la chaleur.
+   */
+  function souffles(THREE, mot, uni) {
+    var p = [], u = [], m = [], idx = [];
+    mot.forEach(function (h, k) {
+      var z0 = h.z + h.R * 3.4, L = h.R * 17, i, j;
+      for (j = 0; j < 2; j++) { i = p.length / 3; [[0, -1], [1, -1], [1, 1], [0, 1]].forEach(function (c) { var r = h.R * (c[0] ? 2.1 : 0.55) * c[1]; p.push(h.x + (j ? 0 : r), h.y + (j ? r : 0) + c[0] * h.R * 0.3, z0 + c[0] * L); u.push(c[0], c[1]); m.push(k); }); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+    });
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('loc', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('mot', new THREE.Float32BufferAttribute(m, 1)); g.setIndex(idx);
+    var o = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uS: uni.uSouffle, uT: uni.uT, uPlie: uni.corps.uPlie, uLum: uni.uLum }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: PLIE + 'uniform float uS[4]; attribute vec2 loc; attribute float mot; varying vec2 vL; varying float vS; varying float vK; varying float vF; void main(){ vL = loc; vK = mot; vS = uS[int(mot + 0.5)]; vec3 q = position; q.y += plie(q).x; vec4 mv = modelViewMatrix * vec4(q, 1.0); vec3 n = normalize(cross(dFdxFaux(mv), vec3(0.0, 0.0, 1.0))); vF = smoothstep(4.0, 14.0, length(mv.xyz)); gl_Position = vS > 0.02 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0); }'.replace(' vec3 n = normalize(cross(dFdxFaux(mv), vec3(0.0, 0.0, 1.0)));', ''),
+      fragmentShader: ['uniform float uT, uLum; varying vec2 vL; varying float vS; varying float vK; varying float vF;',
+        'float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float bb(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }',
+        'void main(){ float a = 1.0 - vL.y * vL.y; a *= a * smoothstep(0.0, 0.06, vL.x) * pow(1.0 - vL.x, 1.3); vec2 q = vec2(vL.x * 9.0 - uT * 7.0, vL.y * 4.0 + vK * 7.0); q.y += 0.6 * bb(q * 0.7 + uT); float n = bb(q) * 0.6 + bb(q * 2.7) * 0.4;',
+        ' float c = smoothstep(0.35, 0.75, n); gl_FragColor = vec4(mix(vec3(0.10, 0.085, 0.07), vec3(0.95, 0.92, 0.86), c) * uLum, a * vS * vF * (0.05 + 0.13 * abs(n - 0.5) * 2.0));\n #include <tonemapping_fragment>\n #include <colorspace_fragment>\n}'].join('\n') }));
+    o.frustumCulled = false; o.renderOrder = 6; o.visible = false; return o;
+  }
+
+  /*
+   * Effets projetés par l'avion (flammes, fumées, étincelles, embruns) : ils naissent dans les particules du décor, qui les éclaire
+   * comme ses nuages et ne fait qu'un seul appel de dessin pour tout. Sans décor, il ne se passe rien.
+   */
+  function Pyro(THREE, monde, K) {
+    var n = K.moteurs.length, i, moi = this, W = new THREE.Vector3(), Q = null, G = null, vx = 0, vy = 0, vz = 0, reste = {};
+    this.feux = []; this.fumees = []; this.fin = []; this.lueur = []; for (i = 0; i < 4; i++) { this.feux.push(0); this.fumees.push(0); this.fin.push(0); this.lueur.push(0); }
+    function part() { var d = monde && monde.decor; return d && d.particules && d.particules.naitre ? d.particules : null; }
+    function debit(cle, parS, dt) { var r = (reste[cle] || 0) + parS * dt, k = Math.floor(r); reste[cle] = r - k; return k > 12 ? 12 : k; }
+    /* repère de l'avion et vitesse, une fois par image */
+    this.caler = function (g, x, y, z) { G = g; Q = g.quaternion; vx = x; vy = y; vz = z; };
+    /* point du monde pour un point de l'avion, la flexion comprise */
+    function ici(x, y, z) { var u = K.uni.corps.uPlie.value, a = max(abs(x) - u.y, 0) / u.z; return W.set(x, y + u.x * a * a, z).applyQuaternion(Q).add(G.position); }
+    this.ici = ici;
+    this.moteurs = function (dt, nuit, vit) {
+      var P = part(), k, m, f, fu, j, h, r, a, R, s; if (!P) return; h = P.hasard;
+      for (k = 0; k < n; k++) {
+        m = K.moteurs[k]; f = moi.feux[k]; fu = moi.fumees[k]; R = m.R;
+        moi.lueur[k] += ((f > 0 ? f * (0.72 + 0.28 * Math.sin(moi.t * 23 + k * 2.1) * Math.sin(moi.t * 9.1 + k)) : 0) - moi.lueur[k]) * min(1, dt * 14);
+        if (f > 0) moi.fin[k] = 5; else if (moi.fin[k] > 0) moi.fin[k] -= dt;
+        if (f <= 0 && fu <= 0 && moi.fin[k] <= 0) continue;
+        s = K.jet ? 1 : 0.62; var za = m.z + (K.jet ? R * 2.0 : R * 0.5), zb = m.z + (K.jet ? R * 5.2 : R * 1.6);
+        if (f > 0) {
+          for (j = debit('f' + k, 46 * (0.45 + 0.55 * f), dt); j > 0; j--) {          /* langues de feu : naissent sous le capot, filent derrière */
+            a = h() * 6.2832; r = mel(za, zb, h()); ici(m.x + cos(a) * R * 0.75, m.y + sin(a) * R * 0.75 + (h() < 0.5 ? 0.15 : 0), r); a = h() * dt;
+            P.naitre(W.x - vx * a, W.y - vy * a, W.z - vz * a, vx * 0.80 + (h() - 0.5) * 3, vy * 0.8 + (h() - 0.3) * 3, vz * 0.80 + (h() - 0.5) * 3, 0.26 + 0.30 * h() * (0.6 + f), R * (0.55 + 0.35 * f) * s, R * (1.0 + 0.9 * f) * s, 0.08, 0.06, 0.05, 0.95, 2.3 + 1.3 * h(), 0, 0.9, 5, 0.6);
+          }
+          for (j = debit('e' + k, 9 * f, dt); j > 0; j--) { ici(m.x, m.y, zb); P.naitre(W.x, W.y, W.z, vx * 0.7 + (h() - 0.5) * 9, vy * 0.7 + (h() - 0.4) * 7, vz * 0.7 + (h() - 0.5) * 9, 0.5 + 0.7 * h(), 0.10, 0.03, 1, 0.45, 0.10, 1, 6, 1, 0.8, -6, 0.6); }
+        }
+        a = f > 0 ? 0.35 + 0.65 * f : fu > 0 ? fu * 0.7 : 0.35 * moi.fin[k] / 5; R *= K.jet ? 1 : 0.8;
+        for (j = debit('s' + k, (18 + min(vit, 130) * 0.36) * (0.5 + 0.5 * a), dt); j > 0; j--) {      /* fumée : noire tant que ça brûle, grise ensuite */
+          ici(m.x + (h() - 0.5) * R, m.y + (h() - 0.2) * R * 0.8, zb + R * 1.2 * h()); r = h() * dt; s = f > 0 ? 0.035 + 0.03 * h() : 0.24 + 0.12 * h();
+          P.naitre(W.x - vx * r, W.y - vy * r, W.z - vz * r, vx * 0.42 + (h() - 0.5) * 2, vy * 0.42 + h(), vz * 0.42 + (h() - 0.5) * 2, (2.8 + 3.0 * h()) * (0.6 + 0.4 * a), R * 1.0, R * (3.6 + 4.6 * h()) * (0.65 + 0.35 * a), s, s * 0.95, s * 0.9, (f > 0 ? 0.74 : 0.42) * (0.5 + 0.5 * a), 0, 0, 0.85, 1.1, 1);
+        }
+      }
+    };
+    /* étincelles : gerbe arrière d'un point qui racle. force 0..1, à appeler à chaque image */
+    this.etincelles = function (dt, x, y, z, force, vit) {
+      var P = part(), j, h, a, f = borne(force, 0, 1) * lisse(2, 25, vit); if (!P || f <= 0) return; h = P.hasard; ici(x, y, z); var X = W.x, Y = W.y, Z = W.z;
+      for (j = debit('x' + Math.round(x) + '|' + Math.round(z), 340 * f, dt); j > 0; j--) { a = h() * dt; P.naitre(X - vx * a + (h() - 0.5) * 0.5, Y + 0.08, Z - vz * a + (h() - 0.5) * 0.5, vx * (0.45 + 0.45 * h()) + (h() - 0.5) * 7, 1.5 + 6 * h() * h(), vz * (0.45 + 0.45 * h()) + (h() - 0.5) * 7, 0.35 + 0.85 * h(), 0.13 + 0.26 * h() * h(), 0.04, 1, 0.34, 0.05, 1, 5.5, 1, 0.7, -9.8, 0.1); }
+      for (j = debit('y' + Math.round(x) + '|' + Math.round(z), 14 * f, dt); j > 0; j--) P.naitre(X, Y + 0.3, Z, vx * 0.3 + (h() - 0.5) * 2, 0.6 + h(), vz * 0.3 + (h() - 0.5) * 2, 1.4 + 1.4 * h(), 0.5, 2.6 + 2.6 * h(), 0.20, 0.195, 0.19, 0.5, 0, 0, 1.1, 0.5, 0.9);
+    };
+    /* un pneu qui prend sa vitesse d'un coup */
+    this.pneu = function (x, y, z, force, R) {
+      var P = part(), j, h, f = borne(force, 0.15, 1.6), n = Math.round(6 + 7 * f), a; if (!P) return; h = P.hasard; ici(x, y, z); var X = W.x, Y = W.y, Z = W.z;
+      for (j = 0; j < n; j++) { a = h(); P.naitre(X - vx * 0.02 * j + (h() - 0.5) * R, Y + 0.12, Z - vz * 0.02 * j + (h() - 0.5) * R, vx * (0.10 + 0.32 * a) + (h() - 0.5) * 2.4, 0.5 + 1.5 * h(), vz * (0.10 + 0.32 * a) + (h() - 0.5) * 2.4, 0.9 + 1.3 * h(), R * 0.55, R * (3.2 + 3.4 * h()) * (0.6 + 0.4 * f), 0.72, 0.73, 0.76, 0.5 * min(1, 0.55 + 0.45 * f), 0, 0, 1.5, 0.35, 0.8); }
+    };
+    /* embruns levés par une roue ou un inverseur sur piste mouillée, ou par une coque sur l'eau */
+    this.embruns = function (dt, cle, x, y, z, force, lat, haut, taille, avance, op) {
+      var P = part(), j, h, a; if (!P || force <= 0.02) return; h = P.hasard; ici(x, y, z); var X = W.x, Y = W.y, Z = W.z, v = sqrt(vx * vx + vz * vz) || 1, tx = -vz / v, tz = vx / v;
+      for (j = debit(cle, 34 * force, dt); j > 0; j--) { a = h() * dt; var l = lat * (0.5 + 0.8 * h()); P.naitre(X - vx * a, max(Y, 0.1) + 0.1, Z - vz * a, vx * avance + tx * l, haut * (0.4 + 0.8 * h()), vz * avance + tz * l, 0.7 + 0.8 * h(), taille * 0.35, taille * (1.1 + 1.2 * h()), 0.82, 0.87, 0.92, (op || 0.32) * min(1, 0.4 + force), 0, 0, 1.3, -5.5, 0.4); }
+    };
+    this.t = 0;
+  }
+
   /* ============================================================ création */
 
   function definition(q) { return q === 'eco' ? 1024 : 2048; }
@@ -2439,8 +2821,13 @@
   function assembler(id, THREE, monde, q, livree) {
     var f = FICHES[id], K = { THREE: THREE, M: new Maille(), V: new Maille(), S: new Squelette(THREE), A: new Atlas(definition(q)), eco: q === 'eco', q: q, roues: rouesDe(id, f), gouvernes: [], helices: [], feux: [], train: [], portes: [] };
     K.P = palette(K.A);
-    K.uni = { uHublots: { value: 0 }, uAngle: { value: 0 }, uFlou: { value: 1 }, uLum: { value: 1 }, uFaisceau: { value: 0 } };
+    var V4 = THREE.Vector4, dv = f.derive || [1, 0, 0, 1], pl = f.plie || [0, 0, 1, 1];
+    K.uni = { uAngle: { value: [0, 0, 0, 0] }, uFlou: { value: [1, 1, 1, 1] }, uSouffle: { value: [0, 0, 0, 0] }, uT: { value: 0 }, uLum: { value: 1 }, uFaisceau: { value: 0 },
+      corps: { uHublots: { value: 0 }, uGivre: { value: 0 }, uEclaire: { value: 0 }, uVeille: { value: new THREE.Vector2() }, uBiais: { value: 0.09 }, uDerive: { value: new V4(dv[0], dv[1], dv[2], dv[3]) }, uPlie: { value: new V4(0, pl[1], pl[2], pl[3]) }, uFoyer: { value: [new V4(0, 0, 0, 0), new V4(0, 0, 0, 0), new V4(0, 0, 0, 0), new V4(0, 0, 0, 0)] } } };
     K.peindre = f.construire(K);
+    /* moteurs numérotés de gauche à droite (0 = tout à gauche), comme dans GG.sim.vol et GG.sim.systemes */
+    K.moteurs = K.helices.slice().sort(function (a, b) { return a.x - b.x; }); K.moteurs.forEach(function (h, i) { h.m = i; K.feux.push({ x: h.x, y: h.y, z: h.z + h.R * (K.jet ? 5.5 : 1.4), t: 'incendie', m: i }); });
+    K.moteurs.forEach(function (h, i) { K.uni.corps.uFoyer.value[i].set(h.x, h.y, h.z + h.R * (K.jet ? 4 : 1.2), 0); });
     K.S.finir();
     K.tex = {
       c: new THREE.CanvasTexture(K.A.c), m: new THREE.CanvasTexture(K.A.m), n: null
@@ -2479,30 +2866,34 @@
     var K = assembler(id, THREE, monde, q, o.livree), S = K.S, uni = K.uni;
     var groupe = new THREE.Group(), ext = new THREE.Group(); groupe.name = 'avion-' + id; groupe.add(ext);
 
-    var geo = geometrie(THREE, K.M, true), mat = matiereCorps(THREE, monde, q, K.tex, uni);
-    var corps = articuler(THREE, geo, mat, S.sk); corps.castShadow = true; corps.receiveShadow = true; ext.add(corps);
-    var jeter = [geo, mat, K.tex.c, K.tex.m, K.tex.n];
+    var geo = geometrie(THREE, K.M, true), mat = matiereCorps(THREE, monde, q, K.tex, uni), mombre = matiereOmbre(THREE, uni);
+    var corps = articuler(THREE, geo, mat, S.sk); corps.castShadow = true; corps.receiveShadow = true; corps.customDepthMaterial = mombre; ext.add(corps);
+    var jeter = [geo, mat, mombre, K.tex.c, K.tex.m, K.tex.n];
     if (K.V.nbTri()) {
       var gv = geometrie(THREE, K.V, false), mv = matiereVerre(THREE, monde, K.verre, K.verreOp), verre = new THREE.Mesh(gv, mv);
       verre.renderOrder = 3; ext.add(verre); jeter.push(gv, mv);
     }
     var disq = null, disqP = null;
     if (K.helices.length) { disq = disques(THREE, K.helices, uni, K.coulDisque); ext.add(disq); jeter.push(disq.geometry, disq.material); }
-    var halo = halos(THREE, K.feux, K.echFeux); ext.add(halo); jeter.push(halo.geometry, halo.material);
+    var halo = halos(THREE, K.feux, K.echFeux, uni); ext.add(halo); jeter.push(halo.geometry, halo.material);
     var cone = K.phare ? faisceau(THREE, K.phare, K.phare.long || 28, uni) : null; if (cone) { ext.add(cone); jeter.push(cone.geometry, cone.material); }
 
-    var pied = contact(THREE, K.roues, f.ombre), fv = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id], garde = 0; ext.add(pied); jeter.push(pied.geometry, pied.material);
+    var pied = contact(THREE, K.train.some(function (w) { return w.demi; }) ? K.roues.slice(0, 1).concat(K.train.filter(function (w) { return w.demi; })) : K.roues, f.ombre), fv = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id], garde = 0; ext.add(pied); jeter.push(pied.geometry, pied.material);
     K.roues.forEach(function (w) { garde = max(garde, -w.y); }); if (fv && fv._ && fv._.hRepos) garde = fv._.hRepos;
+    var chaud = null; if (K.jet) { chaud = souffles(THREE, K.moteurs, uni); ext.add(chaud); jeter.push(chaud.geometry, chaud.material); }
+    var pyro = new Pyro(THREE, monde, K), lignes = [], forces = [], sillages = null, sail = K.feux.filter(function (h) { return h.t === 'rouge' || h.t === 'vert'; });
+    if (K.jet) K.moteurs.forEach(function (h) { lignes.push({ x: h.x, y: h.y, z: h.z + h.R * 9, genre: 0, large: h.R / 0.9 }); });
+    sail.forEach(function (h) { lignes.push({ x: h.x, y: h.y, z: h.z + (K.jet ? 1.6 : 0.6), genre: 1 }); }); lignes.forEach(function () { forces.push(0); });
     trier(geo, f.cache);
     /* cockpit : habitacle + ce que le pilote voit de son avion (ailes, capot), même géométrie, moins de triangles */
     var cock = new THREE.Group(); cock.name = 'cockpit-' + id; cock.visible = false; groupe.add(cock);
     var gp = new THREE.BufferGeometry(), nom; for (nom in geo.attributes) gp.setAttribute(nom, geo.attributes[nom]);
     gp.setIndex(geo.index); gp.setDrawRange(0, geo.userData.vuPilote);
-    var dehors = articuler(THREE, gp, mat, S.sk); dehors.castShadow = true; dehors.receiveShadow = true; cock.add(dehors);
+    var dehors = articuler(THREE, gp, mat, S.sk); dehors.castShadow = true; dehors.receiveShadow = true; dehors.customDepthMaterial = mombre; cock.add(dehors);
     if (disq) { disqP = new THREE.Mesh(disq.geometry, disq.material); disqP.renderOrder = 5; disqP.frustumCulled = false; cock.add(disqP); }
     var hab = o.sansCockpit ? null : creerHabitacle(id, { THREE: THREE, monde: monde, qualite: q, groupe: cock, jeter: jeter, unites: o.unites, soleil: o.soleil });
 
-    var allume = null, phares = null, fumee = null, veutFumee = false, t = 0, v = null, eau0 = 0, ecoule = 0, dernierEau = 0;
+    var allume = null, phares = null, fumee = null, veutFumee = false, givre = null, traineesVoulues = null, etin = [], reglEffets = true, flexe = 0, flexV = 0, avantX = null, Vx = 0, Vy = 0, Vz = 0, t = 0, v = null, eau0 = 0, ecoule = 0, dernierEau = 0;
     var tm = { train: null, volets: 0, aero: 0, inv: 0, trappe: 0, regime: 0 };
     function suit(c, cible, taux, dt) { return c < cible ? min(cible, c + taux * dt) : max(cible, c - taux * dt); }
 
@@ -2522,19 +2913,20 @@
       var eau = nb(e.eau, 0), larg = e.largage || cmd.largage || (dt > 0 && dernierEau - eau > dt * 40); dernierEau = eau;
       if (typeof e.trappes === 'number') tm.trappe = e.trappes; else tm.trappe = suit(tm.trappe, larg ? 1 : 0, 2.2, dt || 0);
 
+      var nm = K.moteurs.length, reg = e.regimes && e.regimes.length >= nm ? e.regimes : null, ef = e.effets && e.effets.moteurs || null;
       for (i = 0; i < K.gouvernes.length; i++) {
         g = K.gouvernes[i]; var a = 0, b = os[g.os];
         switch (g.de) {
           case 'aileron': a = ail; break; case 'profondeur': a = pro; break; case 'direction': a = dir; break;
           case 'volets': a = volets; break; case 'aerofreins': a = max(tm.aero, g.roulis ? borne(g.roulis * ail, 0, 1) * 0.35 : 0); break;
-          case 'inverseurs': a = tm.inv; break; case 'trappes': a = tm.trappe; break;
+          case 'inverseurs': a = tm.inv * (nb(reg && reg[g.m], 1) < 0.02 && inv ? 0 : 1); break; case 'trappes': a = tm.trappe; break;
         }
         b.angle = a * g.k + (g.de === 'aileron' && g.tombe ? g.tombe * volets : 0);
         if (g.tx) b.tx = g.tx * a; if (g.ty) b.ty = g.ty * a; if (g.tz) b.tz = g.tz * a;
       }
       /* train : jambes, trappes, amortisseurs, roues */
       for (i = 0; i < K.train.length; i++) {
-        var w = K.train[i], r = e.roues && e.roues[i], ta = r ? borne(nb(r.tasse, 0), 0, w.course || 0.5) : 0;
+        var w = K.train[i], r = e.roues && e.roues[w.de === undefined ? i : w.de], ta = r ? borne(nb(r.tasse, 0), 0, w.course || 0.5) : 0;
         if (r && r.contact === false) ta = 0;
         w.tasse = (w.tasse || 0) + (ta - (w.tasse || 0)) * (dt ? min(1, dt * 25) : 1);
         os[w.jambe].ty = w.tasse;
@@ -2544,12 +2936,21 @@
       }
       if (K.rentrer) K.rentrer(train, os, dt);
       /* hélices et soufflantes */
-      var tours = nb(e.tours, regime * 2400), om = K.jet ? (e.moteur === false ? 0.6 : mel(6, 42, borne(regime, 0, 1))) : tours * PI / 30;
-      if (K.helices.length) {
-        uni.uAngle.value = (uni.uAngle.value + om * dt) % (2 * PI * 60);
-        var fl = om * 0.009; uni.uFlou.value = fl;
-        for (i = 0; i < K.helices.length; i++) { g = K.helices[i]; b = os[g.os]; b.angle = g.sens * uni.uAngle.value; if (g.pales !== undefined) os[g.pales].e = fl > 0.22 ? 0.0001 : 1; }
-        disq.visible = fl > 0.1; if (disqP) disqP.visible = disq.visible;
+      var tours = nb(e.tours, regime * 2400), om, fl, tourne = false, ang = uni.uAngle.value;
+      for (i = 0; i < K.helices.length; i++) {
+        g = K.helices[i]; b = os[g.os]; var rg = borne(nb(reg ? reg[g.m] : regime, regime), 0, 1.1); if (ef && ef[g.m] && ef[g.m].marche === false) rg = 0;
+        if (K.jet) om = e.moteur === false || rg < 0.03 ? mel(0.4, 9, lisse(20, 120, vit)) : mel(8, 42, rg);
+        else om = tours * PI / 30 * (reg ? borne(rg / max(regime, 0.05), 0, 1.15) : 1);
+        ang[g.m] = (ang[g.m] + om * dt) % (2 * PI * 60); fl = om * 0.009; uni.uFlou.value[g.m] = fl; b.angle = g.sens * ang[g.m]; if (g.pales !== undefined) os[g.pales].e = fl > 0.22 ? 0.0001 : 1; if (fl > 0.1) tourne = true;
+        uni.uSouffle.value[g.m] = K.jet ? lisse(0.25, 0.95, rg) * (1 - lisse(90, 160, vit) * 0.75) * (1 - tm.inv) : 0;
+      }
+      if (disq) { disq.visible = tourne; if (disqP) disqP.visible = tourne; }
+      if (chaud) { chaud.visible = uni.uSouffle.value[0] + uni.uSouffle.value[nm - 1] > 0.05; uni.uT.value = t; }
+      /* l'aile plie : portance sur le ressort de la voilure, avec un rien de rebond dans les remous */
+      if (f.plie) {
+        var auSol = e.auSol === true || (e.auSol === undefined && nb(e.hauteur, 99) < 0.5), por = auSol ? borne(vit * vit / 6400, 0, 0.8) * (1 - tm.aero) : borne(nb(e.g, 1), -0.8, 3.2) * (1 - 0.18 * tm.aero), vise = f.plie[0] * (por - 0.32);
+        if (!dt) { flexe = vise; flexV = 0; } else { flexV += ((vise - flexe) * 46 - flexV * 4.2) * dt; flexe = borne(flexe + flexV * dt, -1.2 * f.plie[0], 3.4 * f.plie[0]); }
+        uni.corps.uPlie.value.x = flexe;
       }
       S.poser();
 
@@ -2563,6 +2964,7 @@
           case 'eclat': I = (tt < 0.05 || (tt > 0.14 && tt < 0.19)) ? 0.55 + 1.0 * nuit : 0; break;
           case 'phare': I = ph ? 0.8 + 0.7 * nuit : 0; break;
         }
+        if (fe.t === 'incendie') I = pyro.lueur[fe.m] * (0.30 + 0.75 * nuit);
         halo.valeurs[i] = I;
       }
       /* ombre de contact : à plat sur le sol, sous l'avion, quelle que soit son assiette */
@@ -2579,7 +2981,11 @@
         else if (phareMis) monde.phare(0, 0, 0, 0, -1, 0, 0);
         phareMis = fp > 0;
       }
-      uni.uHublots.value = on ? nuit * (K.hublots || 0) : 0;
+      var co = uni.corps; co.uHublots.value = on ? nuit * (K.hublots || 0) * 1.5 : 0; co.uEclaire.value = on && f.derive ? nuit * 0.75 : 0; co.uVeille.value.set(nuit, nuit * (1 - lisse(12, 90, nb(e.hauteur, 999))));
+      co.uGivre.value = givre !== null ? givre : borne(nb(e.givre, e.systemes && e.systemes.etat && e.systemes.etat.givre ? nb(e.systemes.etat.givre.ailes, 0) : 0), 0, 1); co.uBiais.value = 0.03 + 1.25 * nb(monde && monde.grainOmbre, 0.07);
+      for (i = 0; i < nm; i++) co.uFoyer.value[i].w = pyro.lueur[i] * (0.5 + 1.1 * nuit);
+      if (dt > 0 && !o.fixe) effets(e, dt, vit, nuit, regime, reg, volets, train, tm.inv);
+      if (!o.fixe && reglEffets) vitre(e, vit, regime);
       uni.uLum.value = mel(1, 0.05, nuit);
       if (fumee || veutFumee) {
         if (!fumee) { fumee = new Fumee(THREE, q === 'eco' ? 220 : 420, f.fumee); jeter.push(fumee.o.geometry, fumee.o.material); }
@@ -2589,6 +2995,51 @@
         fumee.maj(dt, V1.x, V1.y, V1.z, vit, mel(1, 0.08, nuit));
       }
       if (hab && cock.visible) hab.maj(e, dt, nuit, tm, t);
+    }
+    /* vue du poste : gouttes, ruissellement et givre sur le pare-brise (dessinés par le décor, derrière la cabine) */
+    var surVitre = { force: 0, vitesse: 0, givre: 0, q: null, essuie: false }, vitreMise = false;
+    function vitre(e, vit, regime) {
+      var D = monde && monde.decor, met = monde && monde.meteoActuelle, sy = e.systemes && e.systemes.etat; if (!D || !D.pluieVitre) return;
+      if (!cock.visible) { if (vitreMise) { vitreMise = false; D.pluieVitre(null); } return; }
+      var alt = groupe.position.y, plafond = met ? nb(met.base, 1300) : 1300, sous = 1 - lisse(plafond + 900, plafond + 2600, alt);
+      vitreMise = true; surVitre.force = max(met ? nb(met.pluie, 0) * sous : 0, 0.35 * nb(D.dansNuage, 0)); surVitre.vitesse = vit + (K.jet ? 0 : 14 * regime); surVitre.q = groupe.quaternion;
+      surVitre.givre = max(givre !== null ? givre : 0, 0.75 * nb(e.givre, 0), sy && sy.givre ? 0.75 * nb(sy.givre.ailes, 0) : 0); surVitre.essuie = K.jet && surVitre.force > 0.3; D.pluieVitre(surVitre);
+    }
+    /* ce que l'avion laisse derrière lui : feu, fumées, traînées, embruns, gomme */
+    function effets(e, dt, vit, nuit, regime, reg, volets, train, inv) {
+      var p = groupe.position, vs = e.v, k, w, r, f_, met = monde && monde.meteoActuelle || null, D = monde && monde.decor;
+      if (vs && typeof vs.x === 'number') { Vx = vs.x; Vy = nb(vs.y, 0); Vz = vs.z; }
+      else if (avantX) { Vx = borne((p.x - avantX.x) / dt, -400, 400); Vy = borne((p.y - avantX.y) / dt, -400, 400); Vz = borne((p.z - avantX.z) / dt, -400, 400); }
+      if (!avantX) avantX = new THREE.Vector3(); avantX.copy(p);
+      pyro.t = t; pyro.caler(groupe, Vx, Vy, Vz); if (e.feux) for (k = 0; k < K.moteurs.length; k++) pyro.feux[k] = nb(+e.feux[k], 0);
+      /* pannes de GG.sim.systemes : un moteur en feu flambe, un moteur détruit fume, sans que le jeu ait à le dire */
+      if (reglEffets && e.systemes && e.systemes.etat && e.systemes.etat.moteurs) for (k = 0; k < K.moteurs.length; k++) { w = e.systemes.etat.moteurs[k]; if (w) { pyro.feux[k] = w.feu ? max(0.2, borne(nb(w.force, 1), 0, 1)) : 0; if (w.hs && !w.feu) pyro.fumees[k] = 0.35 * (w.isole ? 0.4 : 1) * lisse(20, 60, vit); else if (!w.hs) pyro.fumees[k] = 0; } }
+      pyro.moteurs(dt, nuit, vit);
+      for (k = 0; k < etin.length; k++) pyro.etincelles(dt, etin[k].x, etin[k].y, etin[k].z, etin[k].f, vit); etin.length = 0;
+      if (!reglEffets) return;
+      var pluie = met ? nb(met.pluie, 0) : 0, vsol = nb(e.vsol, vit), freins = e.commandes ? nb(+e.commandes.freins, 0) : 0, mouille = lisse(0.05, 0.3, pluie);
+      /* roues : fumée au toucher, gomme sur la piste, eau levée */
+      if (train > 0.5) for (k = 0; k < K.train.length; k++) {
+        w = K.train[k]; r = e.roues && e.roues[w.de === undefined ? k : w.de]; var c = !!(r && r.contact && e.auSol !== false), wx = w.x === undefined ? K.roues[k].x : w.x, wz = w.z === undefined ? K.roues[k].z : w.z, wy = (w.x === undefined ? K.roues[k] : K.roues[w.de]).y + nb(w.tasse, 0);
+        if (c && !w.avant && w.vu && vsol > 14) { pyro.pneu(wx, wy, wz, (0.45 + borne(-Vy, 0, 3) * 0.35) * (1 - 0.7 * mouille), max(0.35, w.rayon)); w.gomme = 0.45; }
+        w.gomme = max(0, (w.gomme || 0) - dt); w.avant = c; w.vu = true;
+        f_ = c && vsol > 3 ? max(lisse(0, 0.15, w.gomme) * lisse(14, 30, vsol), k && freins > 0.75 ? 0.30 * lisse(4, 20, vsol) : 0) * (1 - 0.75 * mouille) : 0;
+        if (D && D.traces) { pyro.ici(wx, wy, wz); if (f_ > 0.02 || w.trace) { var W_ = pyro.ici(wx, wy, wz); D.traces(k, W_.x, W_.z, w.demi || w.rayon * 0.45, f_); w.trace = f_ > 0.02; } }
+        if (c && mouille > 0 && vsol > 9 && (k < 3 || k % 2)) { f_ = mouille * lisse(9, 45, vsol); pyro.embruns(dt, 'r' + k, wx, wy, wz + 0.4, f_ * 0.8, (k & 1 ? 1 : -1) * 3.2, 2.6 + 2.4 * f_, 1.1 + 1.5 * w.rayon, 0.52); }
+      }
+      if (inv > 0.4 && e.auSol && vsol > 8 && K.jet) for (k = 0; k < K.moteurs.length; k++) { w = K.moteurs[k]; if (nb(reg ? reg[k] : regime, 0) < 0.03) continue; f_ = max(mouille, 0.10) * lisse(8, 40, vsol); pyro.embruns(dt, 'i' + k, w.x, -K.garde + 0.6, w.z - 1, f_, (k * 2 < K.moteurs.length ? -1 : 1) * 7, 3.2, w.R * 2.6, 0.96); }
+      /* ventre ou nacelles sur le dur, train rentré */
+      if (e.auSol && train < 0.4 && !e.flotte && vsol > 3 && f.racle) for (k = 0; k < f.racle.length; k++) pyro.etincelles(dt, f.racle[k][0], f.racle[k][1], f.racle[k][2], 0.7, vsol);
+      if (e.flotte && vsol > 5) { f_ = lisse(5, 32, vsol); var mv = f.moustache || [1.2, -K.garde, -1.5]; pyro.embruns(dt, 'mD', mv[0], mv[1], mv[2], f_ * 1.5, 7 + 6 * f_, 2 + 3.4 * f_, 1.5 + 1.4 * f_, 0.45); pyro.embruns(dt, 'mG', -mv[0], mv[1], mv[2], f_ * 1.5, -7 - 6 * f_, 2 + 3.4 * f_, 1.5 + 1.4 * f_, 0.45); pyro.embruns(dt, 'mQ', 0, mv[1], mv[2] + 6, f_, 0.8, 1.6 + 1.5 * f_, 2.4, 0.25);
+        /* sans coque marine, les nacelles labourent l'eau : deux murs d'écume de chaque côté, et le ventre qui racle */
+        if (K.jet && !f.moustache) for (k = 0; k < K.moteurs.length; k++) { w = K.moteurs[k]; pyro.embruns(dt, 'n' + k, w.x, -K.garde, w.z - 1, f_ * 1.6, 3, 3.5 + 5 * f_, w.R * (1.6 + f_), 0.55, 0.55); pyro.embruns(dt, 'o' + k, w.x, -K.garde, w.z - 1, f_ * 1.6, -3, 3 + 4 * f_, w.R * (1.6 + f_), 0.45, 0.5); }
+      }
+      /* condensation : réacteurs dans l'air très froid, saumons quand l'air est humide et l'aile chargée */
+      var alt = nb(e.altitude, p.y), tv = traineesVoulues, froid = tv && tv.hautes !== undefined ? tv.hautes : lisse(7600, 8800, alt), humide = tv && tv.saumons !== undefined ? tv.saumons : borne(max(pluie * 1.6, met ? lisse(0.55, 0.95, nb(met.nuages, 0)) * lisse(nb(met.base, 1300) * 0.25, nb(met.base, 1300) * 0.9, p.y) : 0) + (D ? nb(D.dansNuage, 0) : 0), 0, 1) * lisse(1.15, 1.9, nb(e.g, 1) + 0.75 * volets), oui = false;
+      if (tv && tv.saumons === undefined && nb(e.g, 1) > 3.2) humide = 1; if (!tv && nb(e.g, 1) > 3.2) humide = max(humide, lisse(3.2, 5, e.g) * 0.8);
+      for (k = 0; k < lignes.length; k++) { forces[k] = lignes[k].genre ? (e.auSol || vit < 28 ? 0 : humide) : froid * lisse(0.12, 0.35, nb(reg ? reg[k] : regime, 0)); if (forces[k] > 0.02) oui = true; }
+      if (oui && !sillages) { sillages = new Trainees(THREE, lignes, q === 'eco' ? 40 : 72); jeter.push(sillages.o.geometry, sillages.o.material); }
+      if (sillages) { if (!sillages.o.parent && groupe.parent) { groupe.parent.add(sillages.o); sillages.o.position.copy(p); } if (oui || sillages.o.visible) { var ls = monde && monde.uniformes, lu = sillages.uni.uLum.value; if (ls && ls.uLumCoul && ls.uCielE) { var so_ = ls.uLumCoul.value, ci_ = ls.uCielE.value; lu.setRGB((so_.x * 0.85 + ci_.x) / PI, (so_.y * 0.85 + ci_.y) / PI, (so_.z * 0.85 + ci_.z) / PI); } else lu.setScalar(mel(1.05, 0.05, nuit)); sillages.maj(dt, forces, p, groupe.quaternion, V1, max(vit, 30)); } }
     }
     var V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), phareMis = false, vus = [], vusP = [], Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), HAUT = new THREE.Vector3(0, 1, 0);
 
@@ -2614,14 +3065,21 @@
       unites: function (n) { if (hab) hab.unites(n); },
       livree: function (n) { K.livrer(n); return f.livrees[(n | 0) % f.livrees.length].nom; },
       fumeeVoltige: function (b) { veutFumee = !!b; },
+      feu: function (m, force) { var k, tous = m === undefined || m === null || m === false || m === 'tous'; for (k = 0; k < K.moteurs.length; k++) if (tous || k === m) pyro.feux[k] = m === false || m === null ? 0 : force === undefined || force === true ? 1 : borne(nb(+force, 0), 0, 1); return pyro.feux; },
+      fumeeMoteur: function (m, force) { if (m === false || m === null || m === undefined) { for (var k = 0; k < 4; k++) pyro.fumees[k] = 0; } else pyro.fumees[m] = force === undefined ? 1 : borne(nb(+force, 0), 0, 1); },
+      etincelles: function (x, y, z, force) { if (etin.length < 8) etin.push({ x: x, y: y, z: z, f: force === undefined ? 1 : force }); },
+      trainees: function (b) { traineesVoulues = b === undefined || b === null ? null : b === false ? { hautes: 0, saumons: 0 } : b === true ? { hautes: 1, saumons: 1 } : b; },
+      givre: function (k) { givre = k === undefined || k === null ? null : borne(+k, 0, 1); },
+      effetsAuto: function (b) { reglEffets = !!b; },
+      moteurs: K.moteurs.length,
       stats: function () { var a = geo.index.count / 3 + K.V.nbTri(); return { triangles: a, pilote: geo.userData.vuPilote / 3, sommets: geo.attributes.position.count, os: S.os.length, habitacle: hab ? hab.triangles : 0, appels: ext.children.length }; },
       detruire: function () {
-        if (groupe.parent) groupe.parent.remove(groupe); if (cock.parent) cock.parent.remove(cock); if (fumee && fumee.o.parent) fumee.o.parent.remove(fumee.o);
+        if (groupe.parent) groupe.parent.remove(groupe); if (cock.parent) cock.parent.remove(cock); if (fumee && fumee.o.parent) fumee.o.parent.remove(fumee.o); if (sillages && sillages.o.parent) sillages.o.parent.remove(sillages.o); if (monde && monde.gabarit) monde.gabarit(0);
         jeter.forEach(function (j) { if (j && j.dispose) j.dispose(); }); S.sk.dispose(); gp.dispose();
         ['c', 'h', 'm'].forEach(function (k) { K.A[k].width = K.A[k].height = 1; }); K.tex.n.image.width = 1;
       }
     };
-    v.habitacle = hab; v.K = K;
+    v.habitacle = hab; v.K = K; K.garde = garde; if (monde && monde.gabarit) monde.gabarit(max(abs(f.ombre[1]), abs(f.ombre[2]), sail.length ? abs(sail[0].x) : 0) * 1.12);
     maj({ regime: 0, train: 1, hauteur: 0 }, 0);
     return v;
   }
@@ -2647,7 +3105,7 @@
     var avant = { cible: r.getRenderTarget(), auto: r.autoClear, ton: r.toneMapping, omb: r.shadowMap.enabled, ct: r.getContextAttributes ? 0 : 0, alpha: r.getClearAlpha(), coul: r.getClearColor(new THREE.Color()) };
     var pm = new THREE.PMREMGenerator(r), env = pm.fromScene(ciel, 0, 0.1, 100), v = creer(id, { THREE: THREE, livree: livree, qualite: 'normale', sansCockpit: true });
     sc.environment = env.texture; sc.add(v.groupe, new THREE.HemisphereLight(0xcfe2ff, 0x6d7a78, 0.35)); var s = new THREE.DirectionalLight(0xfff0d8, 3.4); s.position.set(-5.5, 7.2, -4.2); sc.add(s);
-    var e = { regime: 0.75, tours: 2300, train: v.id === 'pelican' || v.id === 'comete' ? 0 : 1, hauteur: 900, vi: 70, vsol: 70, gouvernes: { aileron: 0.18, profondeur: 0.1, direction: 0 } }, i, k;
+    var e = { regime: 0.75, tours: 2300, train: v.id === 'pelican' || v.id === 'comete' || v.id === 'zenith' ? 0 : 1, hauteur: 900, vi: 70, vsol: 70, gouvernes: { aileron: 0.18, profondeur: 0.1, direction: 0 } }, i, k;
     v.lumieres(false); for (i = 0; i < 40; i++) v.maj(e, 0.3); v.lumieres(true);
     v.groupe.rotation.set(4 * RAD, 0, 15 * RAD, 'YXZ'); v.groupe.updateMatrixWorld(true);
     /* cadrage : on projette tous les sommets et on resserre */

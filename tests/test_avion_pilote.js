@@ -251,6 +251,16 @@ SCENARIOS.reprise = function ({ id, mode }) {
   return L;
 };
 
+/* des effets complets, comme ceux que tient avion-systemes.js : tout va bien, sauf la moitié de l’efficacité des gouvernes */
+function affaibli(P) {
+  const n = P.moteur.x.length;
+  return {
+    moteurs: Array.from({ length: n }, () => ({ marche: true, gaz: 1, poussee: 1, trainee: 0 })), volets: { max: 1, fige: false, asymetrie: 0, vitesse: 1 },
+    train: { jambes: [1, 1, 1], bloque: false, secours: false, roule: [0, 0, 0], freins: [1, 1, 1] }, freins: 1, freinAuto: 0, gouvernes: { tangage: 0.5, roulis: 0.5, lacet: 0.5, lenteur: 0 },
+    aerofreins: 1, inverseurs: Array.from({ length: n }, () => true), portance: 1, trainee: 0, masse: 0, carburant: P.carburant.max * 0.4, balourd: 0
+  };
+}
+
 /* refus motivés, gouvernes amoindries, images par seconde, pilote sans atterrissage automatique */
 SCENARIOS.divers = function (quoi) {
   const L = [];
@@ -265,9 +275,8 @@ SCENARIOS.divers = function (quoi) {
     L.push(['débrayé, il ne touche pas au manche', s.c.tangage === 0.05 && s.c.roulis === 0 && !s.p.engage]);
   }
   if (quoi === 'gouvernes') ['comete', GROS, 'pelican'].forEach(id => MODES.forEach(mode => {
-    /* la moitié de l’efficacité des gouvernes en moins, annoncée dans a.effets comme le fera le modèle de vol */
-    const F = COPIE(id), n = id + 'F'; F.tangage.profondeur *= 0.5; F.roulis.ailerons *= 0.5; F.lacet.direction *= 0.5; V.AVIONS[n] = F;
-    const r = approche({ id: n, mode, sens: gros(id) ? 'nice-04r/04R' : 'cannes-17/35', d: gros(id) ? 12500 : 7500, kt: 12, de: 90, raf: 5, opt: { fiche: V.AVIONS[id] }, effets: { gouvernes: { tangage: 0.5, roulis: 0.5, lacet: 0.5 }, portance: 1 } });
+    /* la moitié de l’efficacité des gouvernes en moins : le modèle de vol et le pilote la lisent tous deux dans a.effets */
+    const r = approche({ id, mode, sens: gros(id) ? 'nice-04r/04R' : 'cannes-17/35', d: gros(id) ? 12500 : 7500, kt: 12, de: 90, raf: 5, effets: affaibli(V.AVIONS[id]) });
     L.push(['gouvernes à moitié, ' + resume(r), r.pose && r.vz < 2.6]);
   }));
   if (quoi === 'courte') MODES.forEach(mode => {

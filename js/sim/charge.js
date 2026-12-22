@@ -4,7 +4,8 @@
  *   GG.sim.charge.jeu('avion', {progres, signal}) → Promise<donnees>
  *       progres(part 0..1, texte, {octets, total})   octets : téléchargés / à télécharger
  *       donnees = { monde, relief, rivage, vegetation, batiments, routes, loin,
- *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants] }
+ *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants],
+ *                   cockpit(fichier, 'bin'|'image') → Promise   à passer tel quel à GG.sim.cockpit.creer (option donnees) }
  *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, hd, hdManquants}>
  *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
@@ -24,6 +25,12 @@
  *      augmenter « version » dans monde.json ;
  *   4. nouvelle version de Three.js : changer TROIS.v ci-dessous ;
  *   5. ne changer le nom du cache (ici et dans sw.js) que si sa FORME change.
+ *
+ * LES POSTES DE PILOTAGE (data/cockpits/) vivent dans le même cache, sous
+ *     data/cockpits/ligne.bin?v=<taille en octets>
+ * d'après data/cockpits/poids.json, écrit par outils/cockpits. Ils arrivent avec le
+ * premier téléchargement, mais ne bloquent jamais un vol : un fichier qui manque est
+ * redemandé la fois d'après, et l'avion garde son poste dessiné par programme.
  * L'ancien décor reste en place (et jouable hors ligne) tant que le nouveau
  * n'est pas entièrement arrivé.
  */
@@ -34,17 +41,20 @@
 
   var CACHE = 'gggames-3d-1';
   var DECOR = 'data/cote-azur/';
+  var POSTES = 'data/cockpits/';
   var TROIS = { url: 'vendor/three.min.js', v: 'r159', octets: 668024 };
   var MARQUE = 'x-gg-charge'; // le service worker laisse passer ces demandes : le rangement se fait ici
   var PAQUETS = ['relief', 'rivage', 'vegetation', 'batiments', 'routes', 'loin'];
   var NOMS = { relief: 'le relief', rivage: 'le rivage', vegetation: 'les forêts', batiments: 'les villes',
     routes: 'les routes', loin: 'l’horizon' };
   var SCRIPTS = {
-    avion: ['outils', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-modeles', 'avion-jeu'],
-    voiture: ['outils', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
+    // « outils » d'abord, « avion-jeu » en dernier ; un nom ajouté ici va aussi dans GLOBAL (plus bas) et dans LEGERS (sw.js)
+    avion: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote',
+      'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
+    voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
   };
 
-  var memoire = { monde: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
+  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
 
   /* ---------- erreurs lisibles ---------- */
   function erreur(code, texte) {
@@ -118,10 +128,12 @@
     var bons = {};
     liste(monde, false).concat(liste(monde, true)).forEach(function (f) { bons[f.url] = true; });
     bons[adresse(DECOR + 'monde.json')] = true;
+    listePostes(memoire.postes || {}).forEach(function (f) { bons[f.url] = true; });
+    var postes = adresse(POSTES), table = adresse(POSTES + 'poids.json');
     return ouvreCache().then(function (c) {
       if (!c) return null;
       return c.keys().then(function (ks) {
-        return Promise.all(ks.map(function (k) { return bons[k.url] ? null : c.delete(k); }));
+        return Promise.all(ks.map(function (k) { return bons[k.url] || k.url === table || (!memoire.postes && k.url.indexOf(postes) === 0) ? null : c.delete(k); }));
       });
     }).catch(function () {});
   }
@@ -219,8 +231,11 @@
       if (i >= fichiers.length) return Promise.resolve();
       var f = fichiers[i++];
       try { verifieArret(signal); } catch (e) { return Promise.reject(e); }
-      return contenu(f, signal, surOctets, douce).then(function (b) {
-        if (garde && garde(f)) res[f.chemin] = b;
+      return contenu(f, signal, surOctets, douce).then(null, function (e) {
+        if (f.facultatif && !(e && e.code === 'annule')) return null; // un poste de pilotage : on volera sans
+        throw e;
+      }).then(function (b) {
+        if (b && garde && garde(f)) res[f.chemin] = b;
         return un();
       });
     }
@@ -261,12 +276,47 @@
       });
     });
   }
+  /* poids.json : la table des postes de pilotage. Jamais bloquante : sans elle, une table vide */
+  function obtientPostes() {
+    if (memoire.postes) return Promise.resolve(memoire.postes);
+    var url = adresse(POSTES + 'poids.json');
+    function lis(r) { return r.json().then(function (t) { return t && typeof t === 'object' ? t : {}; }); }
+    var garde = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) { return r ? lis(r) : null; }).catch(function () { return null; });
+    return garde.then(function (vieux) {
+      if (horsLigne()) return vieux || {};
+      var o = { cache: 'no-cache', headers: {} };
+      o.headers[MARQUE] = '1';
+      var reseau = fetch(url, o).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return lis(r); });
+      var delai = new Promise(function (oui, non) { setTimeout(function () { non(new Error('délai')); }, vieux ? 2500 : 8000); });
+      return Promise.race([reseau, delai]).then(function (t) {
+        memoire.postes = t;
+        ranger(url, new Blob([JSON.stringify(t)], { type: 'application/json' }));
+        return t;
+      }, function () { return vieux || {}; });
+    });
+  }
+  function listePostes(table) {
+    return Object.keys(table).filter(function (f) { return table[f] > 0; }).map(function (f) {
+      return { chemin: 'cockpits/' + f, url: adresse(POSTES + f + '?v=' + table[f]), octets: table[f], facultatif: true };
+    });
+  }
+  /* un fichier de poste, pour GG.sim.cockpit */
+  function cockpit(fichier, genre) {
+    return obtientPostes().then(function (t) {
+      var f = listePostes(t).filter(function (x) { return x.chemin === 'cockpits/' + fichier; })[0];
+      if (!f) throw erreur('absent', 'Poste de pilotage absent\u00a0: ' + fichier);
+      return contenu(f, null, null, false);
+    }).then(function (b) { return genre === 'bin' ? tampon(b) : bitmap(b); });
+  }
+
   function manque(l, deja) { return l.filter(function (f) { return !deja[f.url]; }); }
 
-  function poids() {
-    return obtientMonde().then(function (m) {
+  function poids(id) {
+    return Promise.all([obtientMonde(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+      var m = x[0];
       return rayon().then(function (deja) {
         var l = liste(m, false), h = liste(m, true);
+        if (!horsLigne()) l = l.concat(listePostes(x[1])); // sans réseau, un poste manquant n'empêche pas de voler
         return { octets: total(l), manquants: total(manque(l, deja)), hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
@@ -298,7 +348,8 @@
     return p;
   }
   var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
-    'avion-vol': 'vol', 'avion-modeles': 'modeles', 'avion-jeu': 'avionJeu' };
+    inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
+    'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */
   function scripts(noms) {
@@ -368,15 +419,14 @@
   function image(monde, chemin) {
     if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
     return contenu({ chemin: chemin, url: versionne(monde, chemin), octets: monde.fichiers[chemin] }, null, null, estHd(chemin))
-      .then(function (b) {
-        // telle quelle (première ligne = nord, pas de retournement, couleurs intactes)
-        if (typeof createImageBitmap === 'function') {
-          return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-            .catch(function () { return createImageBitmap(b); })
-            .catch(function () { return parBalise(b); });
-        }
-        return parBalise(b);
-      }, function (e) { throw e && e.code ? e : erreurReseau(0); });
+      .then(bitmap, function (e) { throw e && e.code ? e : erreurReseau(0); });
+  }
+  /* telle quelle (première ligne = nord, pas de retournement, couleurs intactes) */
+  function bitmap(b) {
+    if (typeof createImageBitmap !== 'function') return parBalise(b);
+    return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+      .catch(function () { return createImageBitmap(b); })
+      .catch(function () { return parBalise(b); });
   }
   function parBalise(b) {
     return new Promise(function (oui, non) {
@@ -398,8 +448,10 @@
 
     function avec(monde, secours) {
       var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0;
-      return rayon().then(function (deja) {
+      return Promise.all([rayon(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+        var deja = x[0];
         verifieArret(signal);
+        if (!horsLigne()) l = l.concat(manque(listePostes(x[1]), deja));
         poidsManquant = total(manque(l, deja));
         coupe = poidsManquant ? 0.86 : 0.25;
         var fini = 0;
@@ -412,7 +464,7 @@
             { octets: Math.min(recu, poidsManquant), total: poidsManquant });
         }, false, function (f) {
           if (!poidsManquant) donc(coupe * (++fini) / l.length, 'Lecture du décor…');
-          return /\.bin$/.test(f.chemin);
+          return /\.bin$/.test(f.chemin) && !f.facultatif;
         });
       }).then(function (blobs) {
         verifieArret(signal);
@@ -439,6 +491,7 @@
           d.monde = monde;
           d.absents = absents;
           d.image = function (chemin) { return image(monde, chemin); };
+          d.cockpit = cockpit;
           memoire.donnees[id] = d;
           donc(1, 'Prêt');
           return d;
@@ -518,8 +571,9 @@
     base: '',
     jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente,
-    oublier: function () { memoire.monde = null; memoire.donnees = {}; memoire.plein = false; },
-    _liste: liste, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
+    cockpit: cockpit,
+    oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
+    _liste: liste, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
   GG.sim.charge = charge;
   if (typeof module !== 'undefined' && module.exports) module.exports = charge;

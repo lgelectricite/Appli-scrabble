@@ -91,7 +91,7 @@
     },
     mistral: {
       n: 1, genre: 'piston', masse: 800, masseAtt: 860, envergure: 7.8, poussee0: 5000, puissance: 224000, conso: 0.30, diametre: 2, freinage: 0.30, tempsTrain: 0, tempsVolets: 1,
-      vitesses: { vref: 41, vs1: 29.8, vplane: 43.7, vne: 113, vfe: 103 }, reservoirs: { gauche: 0, droite: 0, centre: 120 }, depart: 60, bras: 0, seuil: 1e9,
+      vitesses: { vref: 41.2, vs1: 29.8, vplane: 43.7, vne: 113, vfe: 103 }, reservoirs: { gauche: 0, droite: 0, centre: 120 }, depart: 60, bras: 0, seuil: 1e9,
       disque: 1900, jante: 5200, fusible: 9999, volets: false, rentrant: false, aileDegivree: false, givre: 0.05, cote: [0]
     },
     pelican: {
@@ -107,8 +107,8 @@
       hydro: 'ABC', ligne: true, transfert: 6, vidange: 15, mini: 2500, extincteurs: true, inverseurs: true, apuConso: 0.031
     },
     zenith: {
-      n: 4, genre: 'jet', masse: 270000, masseAtt: 285000, envergure: 64, poussee0: 270000, conso: 0.0000098, diametre: 2.7, freinage: 0.36, tempsTrain: 13, tempsVolets: 20,
-      vitesses: { vref: 74.6, vs1: 82, vplane: 118, vne: 185, vfe: 108 }, reservoirs: { gauche: 42000, droite: 42000, centre: 36000 }, depart: 40000, bras: 11, seuil: 2500,
+      n: 4, genre: 'jet', masse: 270000, masseAtt: 285000, envergure: 64, poussee0: 240000, conso: 0.0000098, diametre: 2.7, freinage: 0.36, tempsTrain: 13, tempsVolets: 20,
+      vitesses: { vref: 74.6, vs1: 82.3, vplane: 117.3, vne: 185.2, vfe: 110.6 }, reservoirs: { gauche: 42000, droite: 42000, centre: 36000 }, depart: 40000, bras: 11, seuil: 2500,
       disque: 700000, jante: 830000, fusible: 158, volets: true, rentrant: true, aileDegivree: true, givre: 0.010, cote: [0, 0, 1, 1],
       hydro: 'ABC', ligne: true, transfert: 22, vidange: 45, mini: 12000, extincteurs: true, inverseurs: true, apuConso: 0.085
     }

@@ -258,10 +258,10 @@ function monde() {
 function approche(id, mode, chaine, graine, trace) {
   const P = V.AVIONS[id], M = monde(), gros = P.masse > 10000, p = M.pistes.find(q => q.id === (gros ? 'nice-04r' : 'cannes-17')), D = gros ? p.a : p.b, F = gros ? p.b : p.a;
   const lg = Math.hypot(F.x - D.x, F.z - D.z), ux = (F.x - D.x) / lg, uz = (F.z - D.z) / lg, cap = Math.atan2(ux, -uz) * DEG, loin = gros ? 4200 : 2300;
-  const vise = id === 'comete' ? 300 : id === 'pelican' ? 180 : 110, hRep = V.preparer(id).hRepos, j = joueur(chaine, graine), cote0 = (j.H() - 0.5) * 160, vref = P.vitesses.vref;
+  const vise = id === 'zenith' ? 380 : id === 'comete' ? 300 : id === 'pelican' ? 180 : 110, hRep = V.preparer(id).hRepos, j = joueur(chaine, graine), cote0 = (j.H() - 0.5) * 160, vref = P.vitesses.vref;
   const a = V.creer(id, { x: D.x - ux * loin - uz * cote0, z: D.z - uz * loin + ux * cote0, y: D.y + hRep + (loin + vise) * Math.tan(3 * RAD), cap: cap + (j.H() - 0.5) * 8, vitesse: vref * 1.05, pente: -3, volets: 1, train: true, assistance: mode, graine });
   const m = { sol: M.ph.sol, vent: M.ph.vent, pistes: M.pistes }, c = { tangage: 0, roulis: 0, lacet: 0, gaz: a.gaz, freins: 0, volets: 1, train: true }, oeil = regard(), vol = pilotage(id, mode, j, 1), s = neuve();
-  const hf = (id === 'comete' ? 14 : id === 'pelican' ? 8 : id === 'mistral' ? 5.5 : 4.5) * (mode === 'assiste' ? 0.85 : 1), lourd = P.masse > 50000 ? 2.2 : P.masse > 10000 ? 1.6 : 1;
+  const hf = (id === 'zenith' ? 24 : id === 'comete' ? 14 : id === 'pelican' ? 8 : id === 'mistral' ? 5.5 : 4.5) * (mode === 'assiste' ? 0.85 : 1), lourd = P.masse > 50000 ? 2.2 : P.masse > 10000 ? 1.6 : 1;
   const r = { a, plan: [], axe: [], touche: null, t: 0 };
   let ig = a.gaz;
   for (let t = 0; t < 150; t += DT) {
@@ -283,9 +283,9 @@ function approche(id, mode, chaine, graine, trace) {
       else {
         /* l'arrondi : il sait qu'il voit en retard et s'y prend un peu plus tôt */
         const hv = Math.max(0, vu.hauteur + vu.vz * 0.35), arrondi = vu.hauteur < hf * 1.4;
-        let g = gC; if (arrondi) g = Math.max(gC, Math.atan2(-(0.45 + hv * (id === 'comete' ? 0.24 : 0.36)), vu.vsol) * DEG);
+        let g = gC; if (arrondi) g = Math.max(gC, Math.atan2(-(0.45 + hv * (id === 'zenith' ? 0.18 : id === 'comete' ? 0.24 : 0.36)), vu.vsol) * DEG);
         vol(vu, vu.hauteur < hf ? borne(versAxe, -4, 4) : phi, g, DT, arrondi);
-        c.lacet = vu.hauteur < (id === 'comete' ? 6 : 2.2) ? borne(-ecart(vu.cap - cap) * 0.08, -1, 1) : 0;
+        c.lacet = vu.hauteur < (id === 'comete' || id === 'zenith' ? 6 : 2.2) ? borne(-ecart(vu.cap - cap) * 0.08, -1, 1) : 0;
       }
     }
     j.image(DT, s); c.roulis = s.roulis; c.tangage = s.tangage;
@@ -502,16 +502,17 @@ function source() {
 }
 
 /* combien de vols simulés par avion et par aide : assez pour que le verdict ne tienne pas à la chance */
-const ESSAIS = 5;
-/* id, aide, virages réussis, atterrissages réussis : le minimum exigé sur ESSAIS ; le Mistral en réaliste (voltige, roulette de queue) est le plus dur du jeu */
-const EXIGE = [['cigale', 'assiste', 5, 5], ['mistral', 'assiste', 5, 5], ['pelican', 'assiste', 4, 5], ['comete', 'assiste', 4, 5], ['cigale', 'realiste', 5, 4], ['pelican', 'realiste', 5, 4], ['comete', 'realiste', 5, 4], ['mistral', 'realiste', 4, 1]];
+const ESSAIS = 5, POSES = { assiste: 5, realiste: 20 };
+/* id, aide, virages réussis sur ESSAIS, atterrissages réussis sur POSES : le minimum exigé. En réaliste, un joueur moyen doit pouvoir poser
+   chaque avion au moins 17 fois sur 20, le Mistral (voltige, roulette de queue) compris. */
+const EXIGE = [['cigale', 'assiste', 5, 5], ['mistral', 'assiste', 5, 5], ['pelican', 'assiste', 4, 5], ['comete', 'assiste', 4, 5], ['zenith', 'assiste', 4, 5], ['cigale', 'realiste', 5, 17], ['pelican', 'realiste', 5, 17], ['comete', 'realiste', 5, 17], ['zenith', 'realiste', 4, 17], ['mistral', 'realiste', 4, 17]];
 function joueurs() {
   console.log('--- Des mains simulées pilotent le vrai modèle de vol (retard 200 ms, tremblement, dérive, demi-course) ---');
   for (const [id, mode, vm, am] of EXIGE) {
-    const g = [...Array(ESSAIS).keys()].map(i => i + 1), p = g.map(q => palier(id, mode, chainePiece(id, mode), q)), v = g.map(q => virage(id, mode, chainePiece(id, mode), q)), a = g.map(q => approche(id, mode, chainePiece(id, mode), q)), ok = a.filter(q => q.ok), t = id + (mode === 'assiste' ? ', assisté' : ', réaliste');
+    const g = [...Array(ESSAIS).keys()].map(i => i + 1), p = g.map(q => palier(id, mode, chainePiece(id, mode), q)), v = g.map(q => virage(id, mode, chainePiece(id, mode), q)), a = [...Array(POSES[mode]).keys()].map(i => approche(id, mode, chainePiece(id, mode), i + 1)), ok = a.filter(q => q.ok), t = id + (mode === 'assiste' ? ', assisté' : ', réaliste');
     check(t + ' : palier tenu', p.every(q => !q.casse && q.altMoy < (mode === 'assiste' ? 5 : 9) && q.cap < 5), 'altitude à ± ' + f(moy(p.map(q => q.altMoy))) + ' m, cap à ' + f(moy(p.map(q => q.cap))) + '°, ailes à ' + f(moy(p.map(q => q.aile))) + '°');
     check(t + ' : virage de 90° arrêté au cap à ± 3°', v.filter(q => q.ok).length >= vm, v.filter(q => q.ok).length + '/' + ESSAIS + ', dépasse de ' + f(moy(v.map(q => q.depasse))) + '°, altitude à ' + f(moy(v.map(q => q.alt)), 0) + ' m');
-    check(t + ' : descente à 3° et atterrissage à ' + (id === 'comete' || id === 'pelican' ? 'Nice' : 'Cannes'), ok.length >= am, ok.length + '/' + ESSAIS + (ok.length ? ', toucher à ' + f(moy(ok.map(q => q.touche.vz)), 2) + ' m/s et ' + f(moy(ok.map(q => Math.abs(q.touche.cote)))) + ' m de l’axe' : '') + ', plan à ± ' + f(moy(a.map(q => q.ePlan))) + ' m' + (ok.length < ESSAIS ? ' ; ' + [...new Set(a.filter(q => !q.ok).map(q => q.cause || 'hors piste'))].join(', ') : ''));
+    check(t + ' : descente à 3° et atterrissage à ' + (V.AVIONS[id].masse > 10000 ? 'Nice' : 'Cannes'), ok.length >= am, ok.length + '/' + POSES[mode] + (ok.length ? ', toucher à ' + f(moy(ok.map(q => q.touche.vz)), 2) + ' m/s et ' + f(moy(ok.map(q => Math.abs(q.touche.cote)))) + ' m de l’axe' : '') + ', plan à ± ' + f(moy(a.map(q => q.ePlan))) + ' m' + (ok.length < ESSAIS ? ' ; ' + [...new Set(a.filter(q => !q.ok).map(q => q.cause || 'hors piste'))].join(', ') : ''));
   }
   /* téléphone dressé à hauteur des yeux : beta et gamma soustraits deviennent fous dès qu'on cabre, le vecteur non. À plat, une limite que
      rien ne lève : la gravité ne voit pas un téléphone qu'on fait pivoter à plat comme une assiette, il faut le pencher (axe imposé ici). */
