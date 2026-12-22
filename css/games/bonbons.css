@@ -650,9 +650,11 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-jk-pastille-sac { font-variant-numeric: tabular-nums; }
 
 /* la devanture : l'enseigne, l'auvent aux couleurs du monde, l'étal éclairé, le comptoir */
-.bb-jk-rue { background: radial-gradient(70% 55% at 50% 45%, rgba(255, 190, 110, .28), transparent), rgba(8, 6, 26, .66); }
+.bb-jk-garde { position: fixed; inset: 0; z-index: 40; }
+.bb-jk-rue { padding-top: max(18px, env(safe-area-inset-top, 0px)); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); background: radial-gradient(70% 55% at 50% 45%, rgba(255, 190, 110, .28), transparent), rgba(8, 6, 26, .66); }
 .bb-carte.bb-jk-conf {
-  display: flex; flex-direction: column; max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); padding: 0; overflow: visible;
+  display: flex; flex-direction: column; max-height: calc(100vh - 36px); padding: 0; overflow: visible;
+  max-height: calc(100dvh - max(18px, env(safe-area-inset-top, 0px)) - max(18px, env(safe-area-inset-bottom, 0px)));
   border: none; border-radius: 0; background: none; box-shadow: none; isolation: isolate;
 }
 /* (l'ombre et la lueur de la devanture, sous l'auvent seulement) */

@@ -2340,7 +2340,10 @@
       else if (a === 'annule') annuleConf(C);
       else if (a === 'ferme') {
         C.achats = [];
-        C.zone.innerHTML = '';
+        // « Fermer » est juste au-dessus de « Jouer » : un double appui ne doit pas lancer le niveau
+        C.zone.innerHTML = '<div class="bb-jk-garde"></div>';
+        var garde = C.zone.firstChild;
+        setTimeout(function () { if (garde.parentNode) garde.parentNode.removeChild(garde); }, DELAI_APPUI);
         GG.sfx.play('close');
         try { C.btn.focus({ preventScroll: true }); } catch (err) {}
       }
