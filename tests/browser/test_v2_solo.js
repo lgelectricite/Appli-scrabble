@@ -1068,6 +1068,10 @@ async function testJokersEcran(browser) {
   await pe.goto(URL);
   await pe.waitForSelector('.game-tile[data-g="bonbons"]');
   await poseCarte(pe, 41);
+  await poseSac(pe, { pts: 500, kit: 1 });
+  await ouvreCarte(pe);
+  check('interrupteur éteint : la carte d’avant, sans Confiserie ni pépites', await pe.locator('.bb-jk-conf-btn, .bb-jk-pastille-sac, .bb-jk-pepite').count() === 0 && (await lisSac(pe)).kit === 1);
+  await pe.evaluate(() => localStorage.removeItem('gg-bonbons-sac'));
   await scenario(pe, avantGo(41));
   await pe.click('.bb-intro [data-a="go"]');
   await pe.waitForTimeout(1200);
@@ -1076,11 +1080,134 @@ async function testJokersEcran(browser) {
   await co.close();
 }
 
+/* ================================================================
+ * La Confiserie, la boutique de la carte (consigne « jokers », test N5)
+ * ================================================================ */
+/* l'accueil rechargé, puis la carte : c'est là que le sac se lit */
+async function ouvreCarte(p) {
+  await p.reload();
+  await p.click('.game-tile[data-g="bonbons"]');
+  await p.waitForSelector('.bb-map');
+}
+const prixDe = (p, k) => p.locator('.bb-jk-a-' + k + ' .bb-jk-prix');
+async function ouvreConfiserie(p) {
+  await p.click('.bb-jk-conf-btn');
+  await p.waitForSelector('.bb-jk-conf');
+  await p.waitForTimeout(420); // (la fenêtre ignore les appuis de ses 350 premières ms)
+}
+const etalage = p => p.evaluate(() => {
+  const tx = s => { const e = document.querySelector(s); return e ? e.textContent : null; };
+  const art = k => { const a = document.querySelector('.bb-jk-a-' + k), b = a.querySelector('.bb-jk-prix');
+    return [a.querySelectorAll('.bb-jk-point.bb-jk-la').length, a.querySelector('.bb-jk-stock').getAttribute('aria-label'), b.disabled, a.querySelector('.bb-jk-manque').textContent].join(' | '); };
+  return { solde: tx('.bb-jk-lu'), bouton: document.querySelector('.bb-jk-conf-btn').getAttribute('aria-label'), carte: tx('.bb-jk-conf-btn .bb-jk-n'),
+    cuillere: art('cuillere'), croix: art('croix'), annule: document.querySelectorAll('.bb-jk-conf [data-a="annule"]').length, accueil: tx('.bb-jk-accueil') };
+});
+
+async function testConfiserie(browser) {
+  console.log('--- Bonbons : la Confiserie ---');
+  const { ctx, p } = await nouvellePage(browser, 360, 640);
+  const prix = await p.evaluate(() => ({ cuillere: GG.byId.bonbons._JOKERS.cuillere.prix, croix: GG.byId.bonbons._JOKERS.croix.prix }));
+  // ---- le bouton de la carte ----
+  await poseCarte(p, 2);
+  await ouvreCarte(p);
+  check('N5 niveau 2 : pas encore de Confiserie, la carte est celle d’avant', await p.locator('.bb-jk-conf-btn, .bb-jk-pastille-sac').count() === 0 && await p.locator('.bb-map-bas button').count() === 1);
+  await p.evaluate(() => localStorage.removeItem('gg-bonbons-sac'));
+  await poseCarte(p, 3);
+  await ouvreCarte(p);
+  await ecouteSons(p);
+  let g = await p.evaluate(() => {
+    const j = document.querySelector('.bb-map-bas .btn'), c = document.querySelector('.bb-jk-conf-btn'), rj = j.getBoundingClientRect(), rc = c.getBoundingClientRect();
+    return { jouer: j.textContent + '|' + j.dataset.lvl, premier: j === document.querySelector('.bb-map-bas button'), btn: c.classList.contains('btn'), lvl: c.hasAttribute('data-lvl'), cadeau: (c.querySelector('.bb-jk-cadeau') || {}).textContent,
+      palpite: c.classList.contains('palpite'), label: c.getAttribute('aria-label'), aGauche: rc.right <= rj.left, large: rc.width, haut: rc.height, pastille: document.querySelector('.bb-jk-cadeau').getBoundingClientRect().height };
+  });
+  check('N5 niveau 3, sac absent : la Confiserie s’ouvre sur la carte, à gauche de « Jouer », avec la pastille « cadeau »',
+    g.jouer === '🍬 Jouer le niveau 3|3' && g.premier && !g.btn && !g.lvl && g.aGauche && g.cadeau === 'cadeau' && g.palpite && g.label === 'Confiserie : 0 pépite, un cadeau vous attend' && Math.abs(g.large - 78) < 7 && g.haut >= 56, g);
+  check('N5 aucune fenêtre d’elle-même sur la carte', await p.locator('.bb-voile').count() === 0);
+
+  // ---- le premier passage : le bandeau, une seule fois ----
+  await p.click('.bb-jk-conf-btn');
+  await p.waitForSelector('.bb-jk-conf');
+  check('N5 ouverture : la clochette, un seul son', await sons(p) === 'bell');
+  let e = await etalage(p), sac = await lisSac(p);
+  check('N5 premier passage : bandeau de bienvenue, un joker de chaque au stock, plus de pastille, pas d’« Annuler »',
+    e.accueil === 'Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.' && e.solde === '0 pépite dans votre tirelire' && sac.kit === 2 && e.annule === 0 &&
+    e.cuillere === '1 | 1 sur 3 en stock | true | Il manque ' + prix.cuillere + ' pépites' && e.croix === '1 | 1 sur 3 en stock | true | Il manque ' + prix.croix + ' pépites' &&
+    e.bouton === 'Confiserie : 0 pépite' && await p.locator('.bb-jk-cadeau, .bb-jk-conf-btn.palpite').count() === 0, [e, sac]);
+  const w = await p.evaluate(() => { const c = document.querySelector('.bb-jk-conf'), f = c.querySelector('[data-a="ferme"]'), r = c.getBoundingClientRect(), t = document.querySelector('.bb-jk-etal');
+    return { role: c.getAttribute('role') + ' ' + c.getAttribute('aria-label'), titre: c.querySelector('.bb-carte-lvl').textContent, haut: r.top, bas: r.bottom, ferme: f.getBoundingClientRect().bottom <= r.bottom, large: t.scrollWidth - t.clientWidth,
+      prixDecrit: c.querySelector('.bb-jk-a-cuillere .bb-jk-prix').getAttribute('aria-describedby') === c.querySelector('.bb-jk-a-cuillere .bb-jk-manque').id }; });
+  check('N5 fenêtre : « La Confiserie », entière à l’écran, « Fermer » visible sans défiler, rien ne déborde',
+    w.role === 'dialog La Confiserie' && w.titre === 'La Confiserie' && w.haut >= 0 && w.bas <= 640 && w.ferme && w.large <= 0 && w.prixDecrit && await debord(p) <= 0, w);
+  await p.waitForTimeout(420);
+  await p.click('.bb-jk-conf [data-a="ferme"]');
+  check('N5 « Fermer » : retour à la carte', await p.locator('.bb-voile').count() === 0 && await p.locator('.bb-map').count() === 1);
+  await ouvreConfiserie(p);
+  check('N5 deuxième passage : plus de bandeau, et le kit ne se rembourse pas', await p.locator('.bb-jk-accueil').count() === 0 && await p.locator('[data-a="annule"]').count() === 0);
+
+  // ---- l'achat, en place ----
+  await poseSac(p, { pts: prix.croix + prix.cuillere - 5, stock: { cuillere: 1, croix: 2 } });
+  await ouvreCarte(p);
+  await ecouteSons(p);
+  await p.evaluate(() => { document.querySelector('.bb-map').dataset.temoin = '1'; window.scrollTo(0, 0); });
+  await ouvreConfiserie(p);
+  await sons(p);
+  await prixDe(p, 'croix').click();
+  e = await etalage(p); sac = await lisSac(p);
+  check('N5 achat d’un Éclair : le prix en moins, un au stock en plus, tout mis à jour en place, un seul son',
+    sac.pts === prix.cuillere - 5 && sac.stock.croix === 3 && e.croix === '3 | 3 sur 3 en stock | true | Stock plein' && e.cuillere === '1 | 1 sur 3 en stock | true | Il manque 5 pépites' && e.annule === 1 &&
+    e.carte === String(sac.pts) && e.bouton === 'Confiserie : ' + sac.pts + ' pépites' && await p.evaluate(() => document.querySelector('.bb-map').dataset.temoin === '1' && window.scrollY === 0) && await sons(p) === 'correct', [e, sac]);
+  await p.waitForTimeout(600);
+  check('N5 le solde affiché finit au bon nombre', await p.textContent('.bb-jk-solde b') === String(sac.pts), await p.textContent('.bb-jk-solde b'));
+  await p.click('[data-a="annule"]');
+  e = await etalage(p); sac = await lisSac(p);
+  check('N5 « Annuler le dernier achat » : remboursement exact, le bouton s’en va', sac.pts === prix.croix + prix.cuillere - 5 && sac.stock.croix === 2 && e.annule === 0 && await sons(p) === 'back', [e, sac]);
+
+  // ---- trois achats, trois annulations ----
+  await poseSac(p, { pts: 200 });
+  await ouvreCarte(p);
+  await ouvreConfiserie(p);
+  const avant = await p.evaluate(() => localStorage.getItem('gg-bonbons-sac'));
+  for (let i = 0; i < 3; i++) { await prixDe(p, 'cuillere').click(); await p.waitForTimeout(400); }
+  sac = await lisSac(p); e = await etalage(p);
+  check('N5 trois appuis sur le prix de la Cuillère : trois achats, puis « Stock plein »', sac.pts === 200 - 3 * prix.cuillere && sac.stock.cuillere === 3 && e.cuillere === '3 | 3 sur 3 en stock | true | Stock plein', [sac, e]);
+  const restes = [];
+  for (let i = 0; i < 3; i++) { await p.click('[data-a="annule"]'); restes.push(await p.locator('[data-a="annule"]').count()); }
+  check('N5 trois annulations : le sac redevient celui de l’ouverture, le bouton part après la troisième', await p.evaluate(() => localStorage.getItem('gg-bonbons-sac')) === avant && restes.join() === '1,1,0', [avant, await lisSac(p), restes]);
+  await p.waitForTimeout(400);
+  const b = await prixDe(p, 'cuillere').boundingBox();
+  await p.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  check('N5 double appui sur le prix : un seul achat', (await lisSac(p)).stock.cuillere === 1);
+  // le joker acheté a été joué dans un autre onglet : rien à rembourser, et l'étal dit vrai
+  await poseSac(p, { pts: 7 });
+  await p.click('[data-a="annule"]');
+  sac = await lisSac(p); e = await etalage(p);
+  check('N5 « Annuler » sans joker à rendre (autre onglet) : aucune pépite créée, l’étal est relu', sac.pts === 7 && sac.stock.cuillere === 0 && e.solde === '7 pépites dans votre tirelire' && e.annule === 0, [sac, e]);
+  await p.waitForTimeout(400);
+  await p.click('.bb-jk-conf [data-a="ferme"]');
+  await ouvreConfiserie(p);
+  check('N5 fermer oublie les achats : plus rien à annuler', await p.locator('[data-a="annule"]').count() === 0);
+
+  // ---- les grands nombres ----
+  await poseSac(p, { pts: 9999 });
+  await poseCarte(p, 9999);
+  await ouvreCarte(p);
+  g = await p.evaluate(() => ({ jouer: document.querySelector('.bb-map-bas .btn').offsetHeight, tx: document.querySelector('.bb-map-bas .btn').textContent }));
+  await ouvreConfiserie(p);
+  check('N5 360×640, niveau 9 999 : « Jouer » tient sur une ligne, rien ne déborde', g.jouer <= 58 && g.tx === '🍬 Jouer le niveau 9999' && await debord(p) <= 0, g);
+  await poseCarte(p, 12345);
+  await ouvreCarte(p);
+  g = await p.evaluate(() => ({ jouer: document.querySelector('.bb-map-bas .btn').offsetHeight, tx: document.querySelector('.bb-map-bas .btn').textContent }));
+  check('N5 au-delà de 9 999 : « Niveau N », toujours sur une ligne', g.jouer <= 58 && g.tx === '🍬 Niveau 12345' && await debord(p) <= 0, g);
+  check('Confiserie : aucune erreur JavaScript', p.erreurs.length === 0, p.erreurs);
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
   if (QUOI === 'tout' || QUOI === 'sudoku') await testSudoku(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons') await testBonbons(browser);
   if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'jokers') await testJokersEcran(browser);
+  if (QUOI === 'tout' || QUOI === 'bonbons' || QUOI === 'confiserie') await testConfiserie(browser);
   await browser.close();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nTests V2 solo (navigateur) OK.');
   process.exit(failures ? 1 : 0);

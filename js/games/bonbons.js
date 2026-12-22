@@ -1914,6 +1914,29 @@
       '<path d="M25 38 C28 28 35 23 45 22" stroke="#fff" stroke-width="7.5" stroke-linecap="round" fill="none"/>' +
       '<circle cx="66" cy="48" r="4.4" fill="#fff" opacity=".9"/></svg>';
   }
+  /* un bocal de la Confiserie, rempli des vrais bonbons de couleur t (large : ventru, sinon droit) */
+  function svgBocal(t, large) {
+    var c = PAL[t], k, q, r = 100, out;
+    var verre = large ? 'M27 33 C13 40 6 52 6 68 C6 88 12 112 28 116 L72 116 C88 112 94 88 94 68 C94 52 87 40 73 33 Z'
+      : 'M23 33 C15 37 13 42 13 50 L13 104 C13 112 18 116 26 116 L74 116 C82 116 87 112 87 104 L87 50 C87 42 85 37 77 33 Z';
+    out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + r + ' 122"><defs>' + degrade('r' + t, c) + BRILLANT +
+      '<linearGradient id="v" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity=".35"/>' +
+      '<stop offset="1" stop-color="' + c[0] + '" stop-opacity=".6"/></linearGradient>' +
+      '<linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe89a"/><stop offset=".5" stop-color="#f5b52e"/><stop offset="1" stop-color="#b87405"/></linearGradient>' +
+      '<clipPath id="b"><path d="' + verre + '"/></clipPath></defs>' +
+      '<ellipse cx="50" cy="117" rx="42" ry="4.5" fill="#3a1030" opacity=".28"/><path d="' + verre + '" fill="url(#v)"/><g clip-path="url(#b)">';
+    // du fond vers le haut, une rangée sur deux décalée, chaque bonbon un peu tourné
+    for (q = 0; q < 3; q++) {
+      for (k = 0; k < 4; k++) {
+        out += '<g transform="translate(' + (q % 2 ? k * 29 - 11 : k * 29 - 25) + ' ' + (82 - q * 20.5) + ') rotate(' + ((k * 47 + q * 31) % 50 - 25) + ' 17 17) scale(.34)">' + corps(t) + '</g>';
+      }
+    }
+    return out + '</g><path d="' + verre + '" fill="none" stroke="#7b3b66" stroke-opacity=".62" stroke-width="3.4"/>' +
+      '<path d="M' + (large ? '17 60 C16 74 18 90 23 101' : '22 48 L22 98') + '" stroke="#fff" stroke-width="5.5" stroke-linecap="round" fill="none" opacity=".88"/>' +
+      '<path d="M' + (large ? '84 64 C85 76 84 86 81 94' : '79 54 L79 80') + '" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".6"/>' +
+      '<rect x="20" y="19" width="60" height="16" rx="6.5" fill="url(#o)" stroke="#7d4a00" stroke-width="2.6"/><path d="M27 24.5 L60 24.5" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/>' +
+      '<circle cx="50" cy="12" r="8" fill="url(#o)" stroke="#7d4a00" stroke-width="2.6"/><circle cx="47.4" cy="9.4" r="2.4" fill="#fff" opacity=".85"/></svg>';
+  }
   function url(svg) { return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'; }
   var spritesPrets = false;
   function sprites() {
@@ -1931,6 +1954,7 @@
     css += '.bb-tiles{--bb-j1:' + j1 + ';--bb-j2:' + j2 + ';--bb-m1:' + m1 + ';--bb-m2:' + m2 + '}';
     css += '.bb-jk-i-cuillere{background-image:' + url(svgCuillere()) + '}.bb-jk-i-croix{background-image:' + url(svgEclair()) + '}';
     css += '.bb-jk-pepite{background-image:' + url(svgPepite()) + '}';
+    for (t = 0; t < 6; t++) css += '.bb-jk-bocal-' + t + '{background-image:' + url(svgBocal(t, t % 2 === 1)) + '}';
     var st = document.createElement('style');
     st.id = 'gg-bonbons-sprites';
     st.textContent = css;
@@ -2180,14 +2204,17 @@
     return '🙂';
   }
   function rendCarte(el, ctx) {
-    var prog = loadProg();
+    var prog = loadProg(), sac = JOKERS_ACTIFS ? lisSac() : null;
     var tot = 0, k;
     for (k in prog.stars) tot += prog.stars[k] | 0;
     var cur = prog.lvl, wCur = mondeDe(cur);
     var w0 = Math.max(0, wCur - 2), w1 = wCur + 1;
-    var html = '<div class="bb-map">' +
+    var html = '<div class="bb-map" style="--ma:' + monde(wCur).a + ';--mb:' + monde(wCur).b + '">' +
       '<div class="bb-map-tete"><div class="bb-map-titre">L’Aventure Sucrée</div>' +
-      '<div class="bb-map-stats"><span class="bb-pastille">⭐ ' + tot + '</span><span class="bb-pastille">🍬 Niveau ' + cur + '</span></div></div>';
+      '<div class="bb-map-stats"><span class="bb-pastille">⭐ ' + tot + '</span><span class="bb-pastille">🍬 Niveau ' + cur + '</span>' +
+      // (la tirelire se montre dès les premières pépites, avant même l'ouverture de la Confiserie)
+      (sac && (sac.pts > 0 || sac.kit) ? '<span class="bb-pastille bb-jk-pastille-sac" aria-label="' + pepites(sac.pts) + '">' + PEPITE + '<span class="bb-jk-n">' + nf(sac.pts) + '</span></span>' : '') +
+      '</div></div>';
     if (w0 > 0) html += '<div class="bb-earlier">✓ ' + w0 + ' monde' + (w0 > 1 ? 's' : '') + ' déjà traversé' + (w0 > 1 ? 's' : '') + ' · niveaux 1 à ' + (w0 * 10) + '</div>';
     for (var w = w0; w <= w1; w++) {
       var M = monde(w), etoilesM = 0;
@@ -2214,8 +2241,12 @@
       }
       html += '</div></section>';
     }
-    html += '<div class="bb-map-bas"><button class="btn big jeu" data-lvl="' + cur + '">🍬 Jouer le niveau ' + cur + '</button></div></div>';
+    // « Jouer » reste le premier bouton du DOM ; la Confiserie passe à sa gauche par le CSS
+    html += '<div class="bb-map-bas"><button class="btn big jeu" data-lvl="' + cur + '">🍬 ' + (cur > 9999 ? 'Niveau ' : 'Jouer le niveau ') + cur + '</button>' +
+      (sac && sac.kit ? '<button class="bb-jk-conf-btn"><b>Confiserie</b><span>' + PEPITE + '<span class="bb-jk-n"></span></span></button>' : '') +
+      '</div><div class="bb-modal-zone"></div></div>';
     el.innerHTML = html;
+    brancheConf(el, sac);
     var parti = false;
     el.querySelectorAll('[data-lvl]:not([disabled])').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -2231,6 +2262,161 @@
       try { nc.scrollIntoView({ block: 'center' }); } catch (e) { nc.scrollIntoView(); }
     }
     GG.fx.stagger(el.querySelectorAll('.bb-node:not(.lock)'), { gap: 22 });
+  }
+
+  /* ================================================================
+   * RENDU — 3 bis. la Confiserie, la petite boutique de la carte
+   * La vue C vit le temps d'un rendu de la carte : C.sac est une copie du sac pour l'affichage
+   * (relue à l'ouverture et après chaque achat), C.achats la pile des achats de cette ouverture.
+   * ================================================================ */
+  var DELAI_APPUI = 350; // ms : anti double-appui des fenêtres et des achats
+  function brancheConf(el, sac) {
+    var btn = el.querySelector('.bb-jk-conf-btn');
+    if (!btn) return;
+    var C = { sac: sac, btn: btn, stat: el.querySelector('.bb-jk-pastille-sac'), zone: el.querySelector('.bb-modal-zone'), achats: [], achatT: {}, ouvertT: 0, msg: '' };
+    peintConfBtn(C);
+    btn.addEventListener('click', function () { ouvreConf(C); });
+  }
+  /* le bouton de la carte et la pastille du haut, mis à jour en place (rendCarte ferait défiler) */
+  function peintConfBtn(C) {
+    var n = C.sac.pts, cadeau = C.sac.kit === 1, b = C.btn, c = b.querySelector('.bb-jk-cadeau');
+    b.querySelector('.bb-jk-n').textContent = nf(n);
+    b.setAttribute('aria-label', 'Confiserie : ' + pepites(n) + (cadeau ? ', un cadeau vous attend' : ''));
+    b.classList.toggle('palpite', cadeau);
+    if (cadeau && !c) b.insertAdjacentHTML('beforeend', '<span class="bb-jk-cadeau">cadeau</span>');
+    else if (!cadeau && c) b.removeChild(c);
+    if (C.stat) {
+      C.stat.querySelector('.bb-jk-n').textContent = nf(n);
+      C.stat.setAttribute('aria-label', pepites(n));
+    }
+  }
+  /* le mini-plateau 3 × 3 d'un article : la case croquée, ou la ligne et la colonne qui s'allument */
+  function schemaHtml(k) {
+    var h = '<div class="bb-jk-schema bb-jk-s-' + k + '" aria-hidden="true">', cases = [3, 0, 2, 4, k === 'croix' ? 5 : 1, 3, 0, 5, 4];
+    cases.forEach(function (t, i) {
+      var vise = k === 'croix' ? (i % 3 === 1 || (i > 2 && i < 6)) : i === 4;
+      h += '<i class="' + (vise ? 'bb-jk-vu' : '') + '"><b class="' + spriteDe(t, 0) + '"></b></i>';
+    });
+    return h + dessinJoker(k) + '</div>';
+  }
+  function articleHtml(k) {
+    var J = JOKERS[k], T = JK_ECRAN[k], points = '';
+    for (var i = 0; i < STOCK_MAX; i++) points += '<i class="bb-jk-point">' + dessinJoker(k) + '</i>';
+    return '<div class="bb-jk-article bb-jk-a-' + k + '" data-k="' + k + '">' + schemaHtml(k) +
+      '<div class="bb-jk-art-tx"><h3>' + GG.esc(J.nom) + '</h3><p>' + T.effet + '</p></div>' +
+      '<span class="bb-jk-stock" role="img">' + points + '</span>' +
+      '<button class="bb-jk-prix" data-a="prix" aria-label="Acheter ' + T.un + ' : ' + pepites(J.prix) + '"><span class="bb-jk-jauge"></span>' +
+      '<span class="bb-jk-prix-tx">' + PEPITE + nf(J.prix) + '</span></button>' +
+      '<p class="bb-jk-manque" id="bb-jk-mq-' + k + '"></p></div>';
+  }
+  function ouvreConf(C) {
+    if (C.zone.firstChild) return;
+    C.sac = lisSac(); // (l'autre onglet a pu jouer ou acheter)
+    C.achats = [];
+    C.achatT = {};
+    C.msg = '';
+    C.ouvertT = Date.now();
+    var accueil = C.sac.kit === 1, bocaux = '';
+    if (accueil) C.sac = changeSac(function (x) { x.kit = 2; }) || C.sac;
+    [1, 2, 5, 0, 3, 4].forEach(function (t) { bocaux += '<i class="bb-jk-bocal-' + t + '"></i>'; });
+    C.zone.innerHTML = '<div class="bb-voile bb-jk-rue"><div class="bb-carte bb-jk-conf" role="dialog" aria-label="La Confiserie">' +
+      '<div class="bb-jk-enseigne"><i class="bbs-1-0" aria-hidden="true"></i><div class="bb-carte-lvl">La Confiserie</div><i class="bbs-1-0" aria-hidden="true"></i></div>' +
+      '<div class="bb-jk-auvent" aria-hidden="true"><i></i></div>' +
+      '<div class="bb-jk-etal"><div class="bb-jk-bocaux" aria-hidden="true">' + bocaux + '</div>' +
+      '<p class="bb-jk-solde"><span aria-hidden="true">' + PEPITE + '<b></b> <span class="bb-jk-mot"></span></span><span class="bb-jk-lu" role="status"></span></p>' +
+      (accueil ? '<p class="bb-jk-accueil">Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.</p>' : '') +
+      articleHtml('cuillere') + articleHtml('croix') +
+      '<p class="bb-jk-note">Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.</p>' +
+      '<p class="bb-jk-note">Chaque record battu remplit la tirelire.</p></div>' +
+      '<div class="bb-jk-comptoir"><button class="btn" data-a="ferme">Fermer</button></div></div></div>';
+    peintConf(C);
+    peintConfBtn(C);
+    C.zone.querySelector('.bb-jk-conf').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-a]'), t = Date.now();
+      if (!b || b.disabled || t - C.ouvertT < DELAI_APPUI) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'prix') acheteConf(C, b.parentNode.getAttribute('data-k'), t);
+      else if (a === 'annule') annuleConf(C);
+      else if (a === 'ferme') {
+        C.achats = [];
+        C.zone.innerHTML = '';
+        GG.sfx.play('close');
+        try { C.btn.focus({ preventScroll: true }); } catch (err) {}
+      }
+    });
+    GG.sfx.play('bell'); // la clochette de la porte
+    GG.haptic('light');
+    var carte = C.zone.querySelector('.bb-jk-conf');
+    GG.fx.bounceIn(carte);
+    GG.fx.stagger(carte.querySelectorAll('.bb-jk-bocaux i'), { gap: 55, from: 'down' });
+    GG.fx.stagger(carte.querySelectorAll('.bb-jk-article'), { gap: 90 });
+  }
+  /* tout ce qui dépend du sac, en place : solde, points de stock, jauges, ce qui manque, « Annuler » */
+  function peintConf(C, avant) {
+    var pts = C.sac.pts, r = C.zone.querySelector('.bb-jk-conf');
+    var mot = 'pépite' + (pts > 1 ? 's' : '') + ' dans votre tirelire';
+    GG.fx.countUp(r.querySelector('.bb-jk-solde b'), avant === undefined ? pts : avant, pts, 450, nf);
+    r.querySelector('.bb-jk-mot').textContent = mot;
+    r.querySelector('.bb-jk-lu').textContent = nf(pts) + ' ' + mot;
+    Array.prototype.forEach.call(r.querySelectorAll('.bb-jk-article'), function (a) {
+      var k = a.getAttribute('data-k'), prix = JOKERS[k].prix, n = C.sac.stock[k] | 0, plein = n >= STOCK_MAX;
+      var points = a.querySelectorAll('.bb-jk-point'), b = a.querySelector('.bb-jk-prix'), m = a.querySelector('.bb-jk-manque');
+      for (var i = 0; i < points.length; i++) {
+        points[i].classList.toggle('bb-jk-la', i < n);
+        points[i].classList.remove('bb-jk-arrive');
+      }
+      a.querySelector('.bb-jk-stock').setAttribute('aria-label', n + ' sur ' + STOCK_MAX + ' en stock');
+      b.disabled = plein || pts < prix;
+      b.classList.toggle('bb-jk-complet', plein);
+      b.querySelector('.bb-jk-jauge').style.width = Math.min(100, Math.floor(pts * 100 / prix)) + '%';
+      if (b.disabled) b.setAttribute('aria-describedby', m.id); else b.removeAttribute('aria-describedby');
+      m.textContent = C.msg === k ? 'Achat impossible : mémoire du téléphone pleine.' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
+    });
+    var pied = r.querySelector('.bb-jk-comptoir'), an = pied.querySelector('[data-a="annule"]');
+    if (C.achats.length && !an) pied.insertAdjacentHTML('afterbegin', '<button class="btn link" data-a="annule">Annuler le dernier achat</button>');
+    else if (!C.achats.length && an) pied.removeChild(an);
+  }
+  function acheteConf(C, k, t) {
+    if (t - (C.achatT[k] || 0) < DELAI_APPUI) return; // un doigt qui tapote n'achète pas deux fois
+    var avant = C.sac.pts, sac = changeSac(function (x) { return acheter(x, k); });
+    C.sac = sac || lisSac();
+    if (!sac) { // tirelire vidée dans un autre onglet, ou écriture refusée : on redit ce qu'il en est
+      C.msg = C.sac.pts >= JOKERS[k].prix && C.sac.stock[k] < STOCK_MAX ? k : '';
+      peintConf(C);
+      peintConfBtn(C);
+      GG.sfx.play('wrong');
+      return;
+    }
+    C.msg = '';
+    C.achatT[k] = t;
+    C.achats.push(k);
+    peintConf(C, avant);
+    peintConfBtn(C);
+    GG.sfx.play('correct');
+    GG.haptic('success');
+    if (GG.fx.reduced()) return;
+    // la pépite s'envole du prix vers sa place au stock, où le joker apparaît
+    var a = C.zone.querySelector('.bb-jk-a-' + k), pt = a.querySelectorAll('.bb-jk-point')[sac.stock[k] - 1];
+    pt.classList.add('bb-jk-arrive');
+    GG.fx.flyTo(a.querySelector('.bb-jk-prix .bb-jk-pepite'), pt, { html: '<span style="font-size:24px;line-height:1">' + PEPITE + '</span>', duration: 430, arc: 0.45, rotate: -200, scaleTo: 0.7 });
+    setTimeout(function () {
+      if (pt.isConnected) GG.fx.burst(pt, { count: 10, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff7ac3'], size: 0.7, spread: 0.55 });
+    }, 420);
+  }
+  /* rend exactement le dernier achat de cette ouverture (jamais un joker offert) */
+  function annuleConf(C) {
+    var k = C.achats[C.achats.length - 1], avant = C.sac.pts;
+    if (!k) return;
+    var sac = changeSac(function (x) { return annulerAchat(x, k); });
+    if (sac) C.achats.pop();
+    else C.achats = []; // le joker a été joué dans un autre onglet
+    C.sac = sac || lisSac();
+    C.msg = '';
+    C.achatT = {};
+    if (!C.achats.length) C.ouvertT = Date.now(); // « Fermer » s'étale sous le doigt : il attend un peu
+    peintConf(C, avant);
+    peintConfBtn(C);
+    GG.sfx.play('back');
   }
 
   /* ================================================================
@@ -2806,13 +2992,15 @@
       court: 'Cuillère', bit: 1, limite: 'plus de cuillère dans cette partie',
       vise: 'Touchez la case à croquer', tire: 'Touchez-la encore pour croquer',
       vide: 'Plus de cuillère en stock.', achat: 'En acheter une pour ',
-      neuf: 'Nouveau : touchez Cuillère, puis deux fois une case'
+      neuf: 'Nouveau : touchez Cuillère, puis deux fois une case',
+      un: 'une Petite Cuillère', effet: 'Croque la case de votre choix.'
     },
     croix: {
       court: 'Éclair', bit: 2, limite: 'plus d’Éclair dans cette partie',
       vise: 'Visez une case : ligne et colonne', tire: 'Touchez-la encore pour lancer l’Éclair',
       vide: 'Plus d’Éclair en stock.', achat: 'En acheter un pour ',
-      neuf: 'Nouveau : touchez Éclair, puis deux fois une case'
+      neuf: 'Nouveau : touchez Éclair, puis deux fois une case',
+      un: 'un Éclair', effet: 'Vide toute une ligne et toute une colonne.'
     }
   };
   /* la pépite dessinée (toujours muette : le nom accessible du bouton dit l'unité) */
