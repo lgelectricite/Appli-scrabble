@@ -475,7 +475,9 @@ function singe(id, g, minutes, coupe) {
     pas(4000); s.panne('feu', { moteur: 1 }); s.panne('gouverne'); pas(8000); s.evenements.length = 0;
     for (let j = 0; j < 15; j++) { gc(); const h = process.memoryUsage().heapUsed, t0 = process.hrtime.bigint(); pas(1000); d.push(Number(process.hrtime.bigint() - t0) / 1e6); w.push((process.memoryUsage().heapUsed - h) / 1000); s.evenements.length = 0; }
     w.sort((x, y) => x - y); d.sort((x, y) => x - y); if (etalon) { cout[cout.length - 1].etalon = w[0]; continue; }
-    gc(); const h1 = process.memoryUsage().heapUsed; for (let i = 0; i < 36; i++) { pas(1000); s.evenements.length = 0; } gc(); cout.push({ id, us: d[0], o: w[0], reste: process.memoryUsage().heapUsed - h1 });
+    /* trois fois dix minutes : une vraie fuite grossit à chaque fois, une recompilation du moteur JavaScript ne laisse un reste qu’une fois */
+    let reste = Infinity; for (let j = 0; j < 3; j++) { gc(); const h1 = process.memoryUsage().heapUsed; for (let i = 0; i < 36; i++) { pas(1000); s.evenements.length = 0; } gc(); reste = Math.min(reste, process.memoryUsage().heapUsed - h1); }
+    cout.push({ id, us: d[0], o: w[0], reste });
   }
   check('temps de calcul : moins de 0,05 ms par image', cout.every(x => x.us < 50), cout.map(x => x.id + ' ' + f(x.us, 1) + ' µs').join(', '));
   check('mémoire : moins de 600 octets de nombres de passage par image, aucun objet, rien qui s’accumule en dix minutes', cout.every(x => x.o < 600 && x.reste < 60000), cout.map(x => x.id + ' ' + f(x.o, 0) + ' o, reste ' + f(x.reste / 1024, 0) + ' ko').join(' ; '));
