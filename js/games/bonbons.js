@@ -1547,6 +1547,9 @@
     // la coque : rien à reprendre sur la carte des mondes, et chaque niveau
     // terminé compte dans les statistiques du profil
     aReprendre: function (state) { return state.phase === 'play'; },
+    // un niveau commencé : la tuile de l’accueil le reprend. Sur la fenêtre de
+    // début, rien n’est joué, la tuile ouvre la carte.
+    enPlan: function (state) { return state.phase === 'play' && !state.intro; },
     bilan: function (state) {
       // un plateau bloqué avant le moindre coup n'est pas une partie jouée
       if (state.res && state.res.bloque && !(state.n | 0)) return null;

@@ -17,7 +17,7 @@
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
      reprendre). Ne changer le nom du cache que si sa forme change. */
-var CACHE = 'gggames-v60';
+var CACHE = 'gggames-v61';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore

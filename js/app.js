@@ -2616,6 +2616,15 @@
     });
   }
 
+  // seuls les jeux qui le disent eux-mêmes (enPlan : Bonbons au milieu d’un
+  // niveau) sont concernés
+  function niveauEnPlan(id) {
+    var sv = lisSauvegarde();
+    var mod = window.GG.byId[id];
+    if (!sv || sv.type !== 'mini' || sv.jeu !== id || !mod || !mod.enPlan) return false;
+    try { return mod.enPlan(sv.state) === true && !mod.over(sv.state); } catch (e) { return false; }
+  }
+
   function ouvreJeu(id) {
     if (!chipGate(id)) return;
     window.GG.sfx.play('select');
@@ -2628,6 +2637,9 @@
     // jeu de pur solitaire : on entre directement, sans écran de config
     var mInfo = catInfo(id);
     if (mInfo && mInfo.max === 1) {
+      // un niveau laissé en plan se retrouve : sa tuile mène au même endroit
+      // que « Reprendre » au lieu d’effacer la partie (et les jokers joués)
+      if (niveauEnPlan(id)) { reprendPartie(); return; }
       pendingGame = id;
       currentGame = id;
       miniMod = window.GG.byId[id];

@@ -380,6 +380,14 @@ async function testBonbons(browser) {
   await p.waitForTimeout(500);
   const apres = { b: await plateauAffiche(p), coups: await p.textContent('#bb-coups') };
   check('reprise : même plateau et mêmes coups restants', JSON.stringify(avant) === JSON.stringify(apres));
+  // la tuile « Bonbons » reprend elle aussi le niveau, au lieu de l'effacer
+  await p.waitForTimeout(400);
+  await p.reload();
+  await p.click('.game-tile[data-g="bonbons"]');
+  await p.waitForSelector('.bb-board, .bb-map');
+  await p.waitForTimeout(500);
+  const parTuile = await p.locator('.bb-map').count() ? null : { b: await plateauAffiche(p), coups: await p.textContent('#bb-coups') };
+  check('la tuile Bonbons reprend le niveau en cours, sans rien effacer', JSON.stringify(avant) === JSON.stringify(parTuile));
 
   // ---- quitter un niveau pour la carte, avec confirmation ----
   await p.click('.bb-carte-btn');
@@ -1130,6 +1138,8 @@ async function testJokersEcran(browser) {
 /* l'accueil rechargé, puis la carte : c'est là que le sac se lit */
 async function ouvreCarte(p) {
   await p.reload();
+  // (un niveau en plan se reprendrait par la tuile)
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('gg-partie') || 'null'); if (v && v.state && v.state.phase === 'play' && !v.state.intro) localStorage.removeItem('gg-partie'); });
   await p.click('.game-tile[data-g="bonbons"]');
   await p.waitForSelector('.bb-map');
 }
