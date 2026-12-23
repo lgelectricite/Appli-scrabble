@@ -668,7 +668,7 @@
       if (!d) return;
       for (k = 0; k < d.gestes.length; k++) if (d.gestes[k].cle === cle && d.gestes[k].valeur === valeur) bon = true;
       /* le mauvais moteur : la faute que l’on n’oublie pas */
-      if (!bon && m1) for (k = 0; k < d.gestes.length; k++) if (d.gestes[k].cle.replace(/^moteur\d/, 'moteur') === cle.replace(/^moteur\d/, 'moteur') && d.gestes[k].valeur === valeur) { U.mesures.erreurs++; dit('refus', { txt: 'Attention, ce n’est pas le bon moteur\u00a0!' }); break; }
+      if (!bon && m1) for (k = 0; k < d.gestes.length; k++) if (d.gestes[k].cle.replace(/^moteur\d/, 'moteur') === cle.replace(/^moteur\d/, 'moteur') && d.gestes[k].valeur === valeur) { U.mesures.erreurs++; dit('refus', { grave: true, txt: 'Attention, ce n’est pas le bon moteur\u00a0!' }); break; }
       if (bon) dit(copilote ? 'copilote' : 'geste', { txt: nomGeste(d, cle, valeur) });
     };
     function nomGeste(d, cle, valeur) { for (var k = 0; k < d.gestes.length; k++) if (d.gestes[k].cle === cle && d.gestes[k].valeur === valeur) return d.gestes[k].txt; return ''; }

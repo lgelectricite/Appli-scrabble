@@ -419,6 +419,21 @@ function robustesse() {
     for (const d = u; u < d + 1.2; u += 1 / 60) { capteur(T2(0, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); saut = Math.max(saut, Math.abs(s.roulis - p)); p = s.roulis; if (tC === null && s.centre) tC = u - d; }
     check('reprise après une pause dans une autre position : nouveau neutre, sans à-coup', Math.abs(s.roulis) < 1e-6 && Math.abs(s.tangage) < 1e-6 && saut < 0.08 && tC < 0.4, 'neutre repris en ' + f(tC, 2) + ' s, plus grand pas ' + f(saut, 3)); }
 
+  /* une image en retard (chargement, accroc) n'est pas une pause : en virage, le neutre ne doit pas bouger */
+  for (const [trou, livrees] of [[0.6, true], [1.2, true], [2.2, true], [1.2, false], [2.2, false]]) {
+    const m = I.creer({}); let u = pose(m, T, 90, 0, 0.6); u = pose(m, T, 90, u, 0.8, 20, 0); m.lire(u, s); const avant = s.roulis; let creux = avant, tenu = true;
+    if (livrees) { for (const d = u + trou; u < d;) { u += 1 / 60; capteur(T(20, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); } } else u += trou;      /* les mesures du trou : arrivées avant l'image, ou perdues */
+    m.lire(u, s); for (const d = u; u < d + 0.6; u += 1 / 60) { creux = Math.min(creux, s.roulis); tenu = tenu && s.centre; capteur(T(20, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); }
+    const apres = s.roulis; u = pose(m, T, 90, u, 0.8); m.lire(u, s);
+    check('image en retard de ' + f(trou, 1) + ' s en plein virage' + (livrees ? '' : ', mesures perdues') + ' : même ordre après, zéro une fois redressé', tenu && avant > 0.3 && Math.abs(apres - avant) < 0.01 && creux > 0.8 * avant && Math.abs(s.roulis) < 0.01, { avant: f(avant, 2), creux: f(creux, 2), apres: f(apres, 2), droit: f(s.roulis, 2) });
+  }
+  { /* un téléphone qui rame : une mesure par image, deux à huit images par seconde */
+    const r = [2, 3, 5, 8].map(ips => { const m = I.creer({}); let u = 0, tC = null; for (; u < 8 && tC === null; u += 1 / ips) { capteur(T(0, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); if (s.centre) tC = u; } for (const d = u; u < d + 3; u += 1 / ips) { capteur(T(20, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); } return { ips, tC, ordre: +f(s.roulis, 2) }; });
+    check('un téléphone qui rame : le neutre se prend quand même, en moins de 2,6 s, et l’ordre suit la main', r.every(q => q.tC !== null && q.tC < 2.6 && q.ordre > 0.3), r.map(q => q.ips + ' images par seconde : ' + f(q.tC, 1) + ' s, ordre ' + q.ordre).join(' ; ')); }
+  { /* une vraie pause, même courte : le jeu le dit, et la nouvelle tenue devient le neutre */
+    const m = I.creer({}); let u = pose(m, T, 90, 0, 0.6); u = pose(m, T, 90, u, 0.5, 14, 6); m.lire(u, s); const avant = s.roulis; m.reprendre(); u = pose(m, T, 90, u + 0.3, 0.6, 14, 6); m.lire(u, s);
+    check('reprendre() : la tenue du retour devient le neutre, même après une pause très courte', avant > 0.15 && s.centre && Math.abs(s.roulis) < 0.01 && Math.abs(s.tangage) < 0.01, f(s.roulis, 2)); }
+
   /* l'image tourne d'un quart de tour en plein virage, puis revient (contre-rotation en retard d'un instant) */
   { const m = I.creer({}); let u = pose(m, T, 90, 0, 0.6); u = pose(m, T, 90, u, 0.6, 16, 5); m.lire(u, s); const v = s.roulis; r = film(m, u, 0.3, () => [16, 5], 90, { angle: 0 }); const a = s.roulis; u = r.t; const r2 = film(m, u, 0.6, () => [16, 5], 90);
     check('le système tourne la page en plein virage : l’ordre ne bronche pas le temps que l’image soit redressée', Math.abs(a - v) < 0.01 && Math.max(r.saut, r2.saut) < 0.01, 'plus grand pas ' + f(Math.max(r.saut, r2.saut), 4)); }

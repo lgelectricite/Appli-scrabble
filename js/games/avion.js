@@ -1569,10 +1569,18 @@
 
   /* ---------- branchement sur la coque ---------- */
   var branche = false;
+  /* l’appli se recharge pour changer de version (js/app.js) : on note où l’on en est, et on y revient */
+  mod.avantRecharge = function () { var c = V.cible && V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : null; sessionStorage.setItem('gg-avion-ou', JSON.stringify({ m: c && !c.libre && !c.tirage ? c.id : '', o: V.onglet })); };
+  function retrouve() {
+    var q = null, m; try { q = JSON.parse(sessionStorage.getItem('gg-avion-ou')); sessionStorage.removeItem('gg-avion-ou'); } catch (x) { /* rien */ }
+    if (!q) return;
+    if (/^(missions|urgences|libre|carnet|reglages)$/.test(q.o)) V.onglet = q.o;
+    m = q.m && laMission(q.m); if (m) { V.mission = m; V.chapitre = m.chapitre; V.vue = 'fiche'; }
+  }
   mod.render = function (el, ctx) {
     var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
     V.el = el; V.ctx = ctx; V.prog = lisProgres();
-    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; } // on revient d'ailleurs : le menu repart de la carte
+    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; retrouve(); } // on revient d'ailleurs : le menu repart de la carte
     if (d && d.id !== V.bilan) {
       if (V.sauteBilan) { V.bilan = d.id; } else {
         V.vue = 'bilan';

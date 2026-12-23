@@ -17,7 +17,9 @@
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
      reprendre). Ne changer le nom du cache que si sa forme change. */
-var CACHE = 'gggames-v63';
+// un numéro plus grand à chaque publication, même pour revenir en arrière :
+// une version plus ancienne est refusée (voir pasEnArriere)
+var CACHE = 'gggames-v64';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
@@ -158,9 +160,21 @@ var ASSETS = [
   'icons/icon-maskable-512.png'
 ];
 
+// quelques minutes après une publication, un serveur en retard peut encore
+// rendre l'ancienne version : on n'y redescend jamais (l'appli irait et
+// viendrait de l'une à l'autre, en se rechargeant à chaque fois)
+function pasEnArriere() {
+  return caches.keys().then(function (keys) {
+    keys.forEach(function (key) {
+      var m = /^gggames-v(\d+)$/.exec(key);
+      if (m && +m[1] > +CACHE.replace(/\D/g, '')) throw new Error('une version plus récente est déjà là : ' + key);
+    });
+  });
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    Promise.all([
+    pasEnArriere().then(function () { return Promise.all([
       caches.open(CACHE).then(function (cache) {
         // cache:'reload' contourne le cache HTTP du navigateur : la nouvelle
         // version embarque toujours des fichiers frais, jamais d'anciens
@@ -192,7 +206,7 @@ self.addEventListener('install', function (event) {
           });
         }));
       })
-    ]).then(function () {
+    ]); }).then(function () {
       return self.skipWaiting();
     })
   );

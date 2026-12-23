@@ -102,7 +102,7 @@
 .avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 96px); right: calc(var(--sa-d) + 143px); }
 .avec-console.console-ouverte .av-hud .av-alarme { left: 0; right: 0; }
 .console-ouverte .av-hud .av-alarme.on ~ .av-bas .av-conseil { opacity: 0; }
-.console-ouverte .av-hud .av-toasts { top: 24%; } .console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 37%; }
+.console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 37%; }
 
 @media (prefers-reduced-motion: reduce) {
   .sk-panneau, .sk.ouverte .sk-panneau, .sk-dock, .sk-mot, .sk-bulle { transition-duration: .01s; }

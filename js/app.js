@@ -93,6 +93,9 @@
   var ECRANS_JEU = ['screen-mini', 'screen-game'];
   var ECRANS_CONFIG = ['screen-mini-setup', 'screen-host', 'screen-mots-home',
     'screen-solo-setup', 'screen-local-setup'];
+  /* une nouvelle version attend peut-être l'accueil pour se poser (voir init) */
+  var majAuRepos = function () {};
+
   function showScreen(id, opts) {
     opts = opts || {};
     document.querySelectorAll('.screen').forEach(function (s) {
@@ -114,7 +117,7 @@
     // en partie, le décor se fige : toute la fluidité va au jeu
     document.body.classList.toggle('en-partie', ECRANS_JEU.indexOf(id) !== -1);
     if (id !== 'screen-home') poseGarde();
-    if (id === 'screen-home') renderAccueil();
+    if (id === 'screen-home') { renderAccueil(); majAuRepos(); }
   }
 
   /* ---------- bouton retour d'Android ---------- */
@@ -5101,10 +5104,41 @@
     handleInviteHash();
     window.addEventListener('hashchange', handleInviteHash);
 
+    // L'appli s'est rechargée pour changer de version alors qu'on était dans le
+    // menu d'un jeu (GG.recharger, plus bas) : on y revient.
+    var reprise = '';
+    try { reprise = sessionStorage.getItem('gg-reprise') || ''; sessionStorage.removeItem('gg-reprise'); } catch (e) {}
+    if (reprise && window.GG.byId[reprise] && !gameStarted()) {
+      ouvreJeu(reprise);
+      toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
+    }
+
     // Service worker (fonctionnement hors ligne + mise à jour automatique)
     if ('serviceWorker' in navigator) {
+      // L'appli posée sur l'écran d'accueil peut rester ouverte des jours sans
+      // jamais se recharger : on cherche la nouvelle version au lancement, puis
+      // chaque fois qu'on revient dedans, au plus une fois par demi-heure.
+      var cherchee = Date.now();
+      var chercheMaj = function (reg) {
+        cherchee = Date.now();
+        // sans réseau, ce n'est que partie remise : on redemandera au prochain retour
+        try { if (reg && reg.update) reg.update().catch(function () { cherchee = 0; }); } catch (e) {}
+      };
+      var rechercheMaj = function () {
+        if (Date.now() - cherchee < 30 * 60000) return;
+        cherchee = Date.now();
+        navigator.serviceWorker.getRegistration().then(chercheMaj).catch(function () {});
+      };
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') rechercheMaj();
+      });
       navigator.serviceWorker.register('sw.js').then(function (reg) {
-        if (reg && reg.update) { try { reg.update().catch(function () {}); } catch (e) {} }
+        chercheMaj(reg);
+        // une installation cassée en route (réseau coupé) : on la reprendra au prochain retour, sans attendre
+        reg.addEventListener('updatefound', function () {
+          var w = reg.installing;
+          if (w) w.addEventListener('statechange', function () { if (w.state === 'redundant') cherchee = 0; });
+        });
         // badge « prête pour le mode avion » quand tout est en cache
         var showReady = function () {
           var b = document.getElementById('offline-badge');
@@ -5116,19 +5150,61 @@
         }).catch(function () {});
       }).catch(function () {});
       // Quand une NOUVELLE version prend la main (pas la toute première
-      // installation), on recharge la page pour l'afficher tout de suite —
-      // sauf en pleine partie, pour ne rien couper.
+      // installation), on recharge la page pour l'afficher. Jamais en pleine
+      // partie, ni salon, ni appairage (un reload fermerait les connexions
+      // WebRTC), ni pendant qu'on choisit un jeu : la mise à jour attend, et
+      // se pose toute seule au prochain passage à l'accueil.
       var hadController = !!navigator.serviceWorker.controller;
-      var reloaded = false;
+      var enAttente = false, rechargee = false, delaiMaj = 0;
+      // recharger prend un instant : un jeu touché entre-temps s'ouvrirait pour
+      // disparaître aussitôt. On ne touche plus à rien ; si la page est encore là
+      // dix secondes plus tard, on lui rend la main.
+      var recharge = function () {
+        rechargee = true;
+        document.body.style.pointerEvents = 'none';
+        setTimeout(function () { rechargee = false; document.body.style.pointerEvents = ''; }, 10000);
+        location.reload();
+      };
+      var auRepos = function () {
+        var a = document.activeElement;
+        var charge = window.GG.sim && window.GG.sim.charge;
+        return !gameStarted() && mode === null && $('screen-home').classList.contains('active') &&
+          !(charge && charge.occupe && charge.occupe()) && // le décor d'un jeu 3D finit d'arriver
+          !document.querySelector('.overlay:not(.hidden)') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+      };
+      majAuRepos = function (delai) {
+        clearTimeout(delaiMaj);
+        if (rechargee) return;
+        if (!enAttente) { rechercheMaj(); return; }
+        // le temps de lire « La partie est terminée » avant de recharger
+        delaiMaj = setTimeout(function () {
+          if (rechargee) return;
+          // à l'accueil mais occupé (une fenêtre ouverte, un prénom qu'on tape) : un peu plus tard
+          if (!auRepos()) { if ($('screen-home').classList.contains('active')) majAuRepos(4000); return; }
+          recharge();
+        }, delai === undefined ? 3000 : delai);
+      };
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!hadController) { hadController = true; return; }
-        if (reloaded) return;
-        // on ne recharge qu'au repos complet : ni partie, ni salon, ni
-        // appairage en cours (un reload fermerait les connexions WebRTC)
-        if (gameStarted() || mode !== null) return;
-        reloaded = true;
-        location.reload();
+        enAttente = true;
+        window.GG.versionNeuve = true;
+        majAuRepos(0);
       });
+      // Un jeu qui charge ses morceaux au dernier moment (les jeux 3D, voir
+      // js/sim/charge.js) ne doit pas marier ceux d'avant, déjà en mémoire, à
+      // ceux de la nouvelle version : il demande ici à recharger la page. Refusé
+      // (faux) si le joueur n'est plus devant le menu de ce jeu-là : il a pu en
+      // ouvrir un autre pendant le téléchargement.
+      window.GG.recharger = function (id) {
+        if (rechargee) return true;
+        if (!miniState || !miniMod || !miniMod.avantRecharge || id && id !== currentGame || !$('screen-mini').classList.contains('active')) return false;
+        try {
+          miniMod.avantRecharge();
+          sessionStorage.setItem('gg-reprise', currentGame);
+        } catch (e) {}
+        recharge();
+        return true;
+      };
     }
   }
 

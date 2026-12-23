@@ -11,6 +11,7 @@
  *        brut.assiette > 0 : haut du téléphone ramené vers soi ; brut.tenue : 0 = écran dressé, 90 = à plat
  *        vivant : le capteur parle ; centre : le neutre est pris (sinon les ordres restent à zéro)
  *   n.centrer() → bool                               la tenue actuelle devient le neutre
+ *   n.reprendre()                                    après une pause : le neutre est repris dès que la main est calme
  *   n.regler({ sensibilite, roulisMax, tangageMax, inverse, douceur, avion, assistance|realiste, gaucher })
  *        avion + assistance choisissent la course et la courbe de PROFILS ; roulisMax et tangageMax (degrés) priment
  *   n.mesure(beta, gamma, angleImage, t) → bool      une mesure à la main (bancs d'essai, autre capteur)
@@ -115,6 +116,7 @@
   var AVANCE = 0.003;       /* s, compense une part du trajet capteur → page */
   var PRED = 0.034;         /* s, prédiction maximale au-delà de la dernière mesure */
   var TROU = 0.30;          /* s sans mesure : le filtre repart de zéro */
+  var LONG = 2.5;           /* s entre deux images : au-delà, ce n'est plus un accroc, le jeu était arrêté */
   var MORT = 0.50;          /* s sans mesure : le capteur ne répond plus, l'ordre revient au neutre */
   var ANNEAU = 24;          /* mesures gardées pour prendre le neutre */
   var ATTEND_ANGLE = 0.35;  /* s, une rotation de l'image doit durer pour être crue */
@@ -240,8 +242,9 @@
       if (tAttente < 0) { tAttente = t; if (!centre) nA = min(nA, 1); }
       var long = moyenne(0.2), attendu = t - tAttente;
       /* téléphone en paysage, main calme un cinquième de seconde, avant que le joueur n'ait eu le temps de réagir à l'image (0,3 s) : plus
-         tard, il aurait déjà commencé à braquer, et le neutre serait faux. Au bout d'une seconde et demie, on fait avec ce qu'on a. */
-      if (long < 0.15 || abs(m[0]) > (attendu > 1.5 ? 0.8 : 0.6) || (m[3] > 4 && attendu < 1.5)) return;
+         tard, il aurait déjà commencé à braquer, et le neutre serait faux. Au bout d'une seconde et demie, on fait avec ce qu'on a : une seule
+         mesure récente suffit, sinon un téléphone qui rame (moins de dix images par seconde) n'aurait jamais de neutre. */
+      if (long < (attendu > 1.5 ? 0 : 0.15) || abs(m[0]) > (attendu > 1.5 ? 0.8 : 0.6) || (m[3] > 4 && attendu < 1.5)) return;
       if (m[1] < -0.35 && attendu < 1.5) return;                          /* image à l'envers : l'écran va la retourner, on l'attend */
       if (pose()) { attente = false; centre = true; sens = 0; raccorde(0.3); }
     }
@@ -285,11 +288,15 @@
       if (t && typeof t === 'object') { sortie = t; t = null; }
       if (branche || !fini(t)) t = horloge();
       var S = sortie || S0, dt = tLu < 0 ? 0 : t - tLu, r = 0, g = 0, age = t - s, vivant = vu && age < MORT && age > -1, k;
-      if (tLu < 0 || dt > 0.9 || dt < -0.5) {                             /* départ, retour de pause : la main a pu bouger, on reprend le neutre */
+      /* départ, retour de pause : la main a pu bouger, on reprend le neutre. Une image en retard d'une ou deux secondes (chargement, accroc) n'est
+         pas une pause : en plein virage, elle ferait passer la main penchée pour « tout droit » ; après une vraie pause, le jeu appelle reprendre() */
+      if (tLu < 0 || dt > LONG || dt < -0.5) {
         prendreNeutre();
         if (centre) { centre = false; raccorde(0.3); }
         dt = 0;
       }
+      var ecoule = dt;
+      if (dt > 0.1) dt = 0.1;                                             /* l'accroc fini, l'ordre revient sans avoir eu le temps de s'effacer */
       tLu = t;
       if (vu) {
         calcule((borne(age, 0, PRED) + AVANCE) * lisse(4, 22, vit));
@@ -304,7 +311,7 @@
       veillePose(t, vivant);
       if (poids < 1) { k = poids * poids * (3 - 2 * poids); r *= k; g *= k; }
       if (saut) {
-        if (saut === 1) { dr = cr - r; dt0 = ct - g; tSaut = t; saut = 2; }
+        if (saut === 1) { dr = cr - r; dt0 = ct - g; tSaut = t - ecoule; saut = 2; }      /* le raccord part de l'image d'avant : images rares, il avance quand même */
         k = 1 - lisse(0, dSaut, t - tSaut);
         if (k <= 0) saut = 0;
         r += dr * k; g += dt0 * k;
@@ -362,6 +369,7 @@
       for (i = 0; i < 40; i++) { var q = 0.5 * (a + b); if (reponse(q, z, k) < v) a = q; else b = q; }
       return (ordre < 0 ? -b : b) * c;
     };
+    n.reprendre = function () { tLu = -1; };                              /* après une pause : la prochaine lecture reprend le neutre, main calme */
     n.mesure = mesure; n.lire = lire; n.centrer = centrer; n.type = type; n.reglages = R;
     n.regler(o.reglages || {});
     return n;

@@ -354,9 +354,20 @@
     inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
     'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
+  function absentsDe(noms) { return noms.filter(function (n) { return !dejaLa(n); }); }
+  /* L'appli a changé de version pendant qu'on était dans un menu : ce qui est en mémoire est l'ancien, ce qui manque viendrait du nouveau.
+     On ne les marie pas : la page se recharge, et l'appli revient au même endroit (GG.recharger, js/app.js). Si le joueur est parti jouer à
+     autre chose pendant que ce jeu-ci se téléchargeait, rien ne se recharge sous ses doigts : on s'arrête là, le décor, lui, est rangé.
+     Rend null quand tout va bien, sinon la promesse à rendre à la place. */
+  function melange(noms, id) {
+    if (!GG.versionNeuve || !GG.recharger || noms.every(dejaLa)) return null;
+    if (GG.recharger(id)) return new Promise(function () {}); // la page s'en va : plus rien ne suit
+    return id ? Promise.reject(erreur('annule', 'Téléchargement annulé.')) : Promise.resolve(absentsDe(noms));
+  }
   /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */
-  function scripts(noms) {
-    var absents = [];
+  function scripts(noms, id) {
+    var ailleurs = melange(noms, id), absents = [];
+    if (ailleurs) return ailleurs;
     return Promise.all(noms.map(function (n) {
       if (dejaLa(n)) return null;
       return script('js/sim/' + n + '.js').catch(function () { absents.push(n); });
@@ -441,10 +452,20 @@
   }
 
   /* ---------- le chargement complet d'un jeu ---------- */
+  var enCharge = 0; // un décor en cours de téléchargement : l'appli attend qu'il finisse avant de se recharger (js/app.js, auRepos)
   function jeu(id, o) {
+    function fin() { enCharge--; }
+    enCharge++;
+    var p = chargeJeu(id, o);
+    p.then(fin, fin);
+    return p;
+  }
+  function chargeJeu(id, o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal;
     if (!SCRIPTS[id]) return Promise.reject(erreur('inconnu', 'Jeu inconnu.'));
+    var ailleurs = melange(SCRIPTS[id], id);
+    if (ailleurs) return ailleurs;
     if (memoire.donnees[id]) { progres(1, 'Prêt'); return Promise.resolve(memoire.donnees[id]); }
     function donc(part, texte, d) { try { progres(Math.max(0, Math.min(1, part)), texte, d); } catch (e) {} }
     donc(0, 'Ouverture du hangar…');
@@ -478,11 +499,11 @@
             .then(function () { return menage(monde); });
         }
         donc(coupe, 'Mise en route du simulateur…');
-        return scripts(['outils']).then(function (abs) {
+        return melange(SCRIPTS[id], id) || scripts(['outils'], id).then(function (abs) {
           if (abs.length) throw erreur('script', 'Le simulateur n’a pas pu démarrer. Rechargez l’application avec Internet, puis réessayez.');
           return Promise.all([
             root.THREE ? null : script(TROIS.url + '?v=' + TROIS.v),
-            scripts(SCRIPTS[id].slice(1)),
+            scripts(SCRIPTS[id].slice(1), id),
             depaquete(blobs, function (n) {
               lus++;
               donc(coupe + (1 - coupe) * lus / PAQUETS.length, 'On déplie ' + NOMS[n] + '…');
@@ -577,8 +598,9 @@
   };
 
   var charge = {
+    coherent: true, // ce chargeur ne marie pas deux versions de l'appli (avion-jeu.js le demande)
     base: '',
-    jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
+    jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },

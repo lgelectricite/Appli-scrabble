@@ -18,11 +18,14 @@ function check(n, c, e) {
     .then(() => true) && !!navigator.serviceWorker, null, { timeout: 15000 });
   await p.evaluate(() => navigator.serviceWorker.ready);
   // attend que le cache contienne le dictionnaire (le plus gros fichier)
-  await p.waitForFunction(async () => {
-    return !!(await caches.match('data/mots.txt')) && !!(await caches.match('js/games/imposteur.js')) &&
-      !!(await caches.match('audio/sfx/carte-glisse-1.wav'));
-  }, null, { timeout: 60000 });
-  check('installation : tout est en cache (dictionnaire et bruitages compris)', true);
+  // (waitForFunction n'attend pas une fonction asynchrone : on interroge la page d'ici)
+  let range = false;
+  for (let i = 0; i < 240 && !range; i++) {
+    range = await p.evaluate(async () => !!(await caches.match('data/mots.txt')) && !!(await caches.match('js/games/imposteur.js')) &&
+      !!(await caches.match('audio/sfx/carte-glisse-1.wav')));
+    if (!range) await p.waitForTimeout(250);
+  }
+  check('installation : tout est en cache (dictionnaire et bruitages compris)', range);
 
   // 2. MODE AVION : plus aucun réseau
   await ctx.setOffline(true);

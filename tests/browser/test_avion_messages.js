@@ -1,0 +1,224 @@
+/*
+ * « Ciel d’Azur » : les messages courts, dans un vrai navigateur. Une seule ligne, en haut de l’image : rien ne s’empile, rien ne se répète tant que l’on
+ * insiste, le milieu de l’image reste au paysage. On martèle chaque bouton dans chaque vue, on vérifie qui passe avant qui, puis la place exacte à trois tailles.
+ *
+ *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion_messages.js
+ *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court)
+ */
+const path = require('path');
+const { chromium } = require('playwright');
+const URL = process.env.GG_URL || 'http://localhost:8642/index.html';
+let failures = 0;
+function check(n, c, e) {
+  if (c) console.log('  OK  ' + n);
+  else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e) : '')); }
+}
+const attends = ms => new Promise(ok => setTimeout(ok, ms));
+
+/* dans la page : à chaque image, la ligne telle qu’on la voit. Une entrée par texte apparu */
+function guetteur() {
+  const G = window.GUET = { vus: [], bas: 0, lignes: 0, tremble: 0, bulle: 0, t: null };
+  document.addEventListener('animationstart', e => { if (e.animationName === 'avNon') G.tremble++; }, true);
+  (function lit() {
+    const h = document.querySelector('.av-hud'), l = document.querySelector('.av-toasts'), on = h && l && h.classList.contains('message'), t = on ? l.textContent : '';
+    if (on) { const r = l.getBoundingClientRect(); G.bas = Math.max(G.bas, r.bottom / innerHeight); G.lignes = Math.max(G.lignes, l.children.length); }
+    if (t !== G.t) { G.t = t; if (t) G.vus.push(t); }
+    if (document.querySelector('.sk-bulle.on')) G.bulle++;
+    requestAnimationFrame(lit);
+  })();
+}
+
+/* dans la page, boucle arrêtée et horloge à la main : qui passe avant qui. Rend les textes vus, seconde par seconde */
+function regles() {
+  const j = GG.sim.test.jeu(), H = j.H, vraie = performance.now.bind(performance); let T = 1000, R = {};
+  performance.now = () => T * 1000;
+  const ligne = () => H.el.classList.contains('message') ? H.el.querySelector('.av-toasts').textContent : '';
+  /* suite : [seconde, texte, genre]… ; on regarde dix fois par seconde pendant « duree » */
+  const joue = (suite, duree) => {
+    H.neuf(); const t0 = T, vus = []; let i = 0;
+    for (let k = 0; k <= duree * 10; k++) { T = t0 + k / 10; while (i < suite.length && suite[i][0] <= k / 10 + 1e-6) { H.toast(suite[i][1], suite[i][2]); i++; } H.texteImage(0); const l = ligne(); if (!vus.length || vus[vus.length - 1].t !== l) vus.push({ t: l, s: k / 10 }); }
+    T += 60; return vus.filter(v => v.t || v.s > 0).map(v => v.s + ' ' + (v.t || '—'));
+  };
+  try {
+    R.insiste = joue(Array.from({ length: 60 }, (v, i) => [i * 0.2, 'Volets sortis à fond', 'refus']).concat([[19.5, 'Volets sortis à fond', 'refus']]), 20);
+    R.deux = joue([[0, 'Chrono lancé'], [0.3, '+100', 'or']], 5);
+    R.grave = joue([[0, 'Moteur 2 en marche'], [0.2, 'Pneu éclaté', 'mal'], [0.5, 'Volets déjà rentrés', 'refus'], [0.8, 'Remise des gaz'], [3.5, 'Volets déjà rentrés', 'refus']], 8);
+    R.attente = joue([[0, 'Choc d’oiseaux', 'mal'], [0.3, 'Les gouvernes ne suffisent plus', 'mal'], [0.6, 'Chrono lancé']], 8);
+    R.vues = joue(['Poste de pilotage', 'Sur l’aile', 'Passage', 'Poursuite', 'Poste de pilotage', 'Sur l’aile'].map((t, i) => [i * 0.25, t, 'etat']), 5);
+    R.obei = (() => { H.neuf(); H.toast('Volets sortis à fond', 'refus'); const a = ligne(); H.obei(); const b = ligne(); H.toast('Pneu éclaté', 'mal'); H.obei(); return [a, b, ligne()]; })();
+    R.chasse = joue([[0, 'Soutes vides', 'refus'], [0.3, 'Touché', ''], [1.8, 'Soutes vides', 'refus'], [3.3, 'Soutes vides', 'refus'], [4.8, 'Soutes vides', 'refus']], 9);
+    R.vue = joue([[0, 'Trop vite pour les volets', 'refus'], [0.4, 'Poste de pilotage', 'etat'], [2, 'Trop vite pour les volets', 'refus'], [4, 'Trop vite pour les volets', 'refus']], 9);
+    R.alterne = joue(Array.from({ length: 40 }, (v, i) => [i * 0.3, i % 2 ? 'Au sol, le train reste sorti' : 'Volets sortis à fond', 'refus']), 12);
+    R.aide = joue([[0, 'Plein centre +199', 'or'], [0.1, 'Le copilote sort les volets', 'aide'], [6, 'Le copilote sort les volets', 'aide']], 12);
+    R.confirme = (() => { H.neuf(); H.toast('Robinet du moteur 2 : touchez encore', 'long'); H.confirme(); H.toast('Robinet du moteur 2 fermé', 'geste'); return ligne(); })();
+    /* la question attendait derrière une mauvaise nouvelle : une fois confirmée, elle n’arrive plus */
+    R.file = (() => { H.neuf(); H.toast('Choc d’oiseaux', 'mal'); T += 0.2; H.toast('Robinet du moteur 2 : touchez encore', 'long'); T += 0.4; H.confirme(); const l = [ligne()]; for (let k = 0; k < 40; k++) { T += 0.1; H.texteImage(0); l.push(ligne()); } T += 60; return l.filter((t, i) => t !== l[i - 1]); })();
+    /* la pause : la page ne dessine plus, l’horloge continue */
+    R.pause = (() => { H.neuf(); H.toast('Choc d’oiseaux', 'mal'); T += 0.2; H.toast('Pneu éclaté', 'mal'); H.texteImage(0); T += 30; const l = []; for (let k = 0; k < 60; k++) { T += 0.1; H.texteImage(0); l.push(ligne()); } T += 60; return l.filter((t, i) => t !== l[i - 1]); })();
+    R.autre = (() => { H.neuf(); H.toast('Au sol, le train reste sorti', 'refus'); H.obei(/volets/i); const a = ligne(); H.obei(/train/i); return [a, ligne()]; })();
+    R.faux = (() => { H.neuf(); H.toast('Vous avez repris les commandes', 'long'); T += 0.2; H.toast('Chrono lancé'); H.tait(/repris les commandes/); const l = ligne(); T += 60; return l; })();
+    R.main = joue([[0, 'Vous avez repris les commandes', 'long'], [5, 'Vous avez repris les commandes', 'long']], 9);
+    R.vide = (() => { H.neuf(); H.toast('', 'refus'); H.toast(null, 'mal'); H.toast(undefined); return ligne(); })();
+  } finally { performance.now = vraie; H.neuf(); }
+  return R;
+}
+
+/* dans la page, boucle arrêtée : la ligne, dans chaque situation ; rend ce qu’elle touche, ce qui dépasse, ce qui descend trop bas */
+async function place([textes, penche, gaucher]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], cases = [];
+  j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
+  const voit = e => { let o = 1; for (let q = e; q && q !== document.body; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden') return 0; o *= +s.opacity; } return o; };
+  /* sans fondu ni glissement : on mesure ce qui est décidé, pas l’instant où la machine en est */
+  const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  for (const vue of ['poursuite', 'pilote']) for (const sol of [true, false]) for (const cas of ['rien', 'conseil', 'pressant', 'radio', 'radio et pressant', 'alarme', 'radio et alarme', 'tableau', 'tableau et radio', 'tableau et pressant']) for (const t of textes) {
+    GG.sim.test.camera(vue); P.a.auSol = sol; tab.ouvrir(/tableau/.test(cas) ? 'pilote' : null); H.neuf(); H.el.classList.remove('titree');
+    if (/radio/.test(cas)) H.radio('Comète 512, on voit votre fumée. Toutes les pistes sont à vous, virez à droite au-dessus de la mer, les secours vous attendent.', true, 'Tour de contrôle');      /* la plus longue */
+    const presse = /pressant/.test(cas);
+    for (let i = 0; i < 16; i++) { P.alarme = /alarme/.test(cas) ? 'decrochage' : null; P.conseil = cas === 'rien' || /alarme/.test(cas) ? null : presse ? { id: 'relief', txt: 'Relief devant\u00a0: pleins gaz, et tirez' } : { id: 'essai', txt: 'Poussez très doucement jusqu’à toucher l’eau' }; j.bord.maj(0.1); H.image(0.1); H.textes(); }
+    H.toast(t[0], t[1]); for (let i = 0; i < 2; i++) H.texteImage(0);
+    await new Promise(f => setTimeout(f, 0));
+    const nom = (vue === 'pilote' ? 'au poste' : 'dehors') + (sol ? ', au sol, ' : ', en vol, ') + cas + ' « ' + t[0].slice(0, 22) + '… »', l = H.el.querySelector('.av-toasts'), m = l.getBoundingClientRect(), vu = voit(l) > 0.6;
+    if (!vu) { mal.push(nom + ' : le message ne se voit pas'); continue; }
+    cases.push(Math.round(100 * m.bottom / innerHeight));
+    if (m.left < 0 || m.top < 0 || m.right > innerWidth) mal.push(nom + ' : sort de l’écran');
+    if (m.bottom > innerHeight * 0.41) mal.push(nom + ' : trop bas, ' + Math.round(100 * m.bottom / innerHeight) + ' %');
+    if (l.scrollWidth > l.clientWidth + 1) mal.push(nom + ' : texte coupé');
+    if (presse && voit(H.el.querySelector('.av-conseil')) < 0.6 && !H.el.querySelector('.av-conseil').classList.contains('tait')) mal.push(nom + ' : le conseil pressant est caché');
+    document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .av-etape, #sim-plein .av-cap, #sim-plein .av-radio, #sim-plein .av-conseil, #sim-plein .av-alarme, #sim-plein .av-barre, #sim-plein .sk-tirette, #sim-plein .sk-voyant, #sim-plein .sk-mot').forEach(e => {
+      const r = e.getBoundingClientRect(), w = Math.min(m.right, r.right) - Math.max(m.left, r.left), h = Math.min(m.bottom, r.bottom) - Math.max(m.top, r.top);
+      if (r.width < 4 || w <= 2 || h <= 2 || voit(e) < 0.35) return;
+      const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;      /* un bouton rond n’a pas de coins */
+      if (e.classList.contains('sim-rond') && Math.hypot(Math.max(m.left - x, 0, x - m.right), Math.max(m.top - y, 0, y - m.bottom)) >= r.width / 2 - 1) return;
+      mal.push(nom + ' : couvre ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
+    });
+  }
+  fige.remove(); P.alarme = null; return { mal, bas: Math.max(...cases), n: cases.length };
+}
+
+(async () => {
+  const debut = Date.now();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
+  p.setDefaultTimeout(120000);
+  p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
+  p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
+  await p.route(/open-meteo\.com/, r => r.abort());
+  const doigt = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(q => ({ x: q.x, y: q.y, id: 0, radiusX: 8, radiusY: 8, force: 1 })) });
+  const tape = async (sel, n, pause) => { const b = await p.locator(sel).first().boundingBox(), q = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; for (let i = 0; i < n; i++) { await doigt('touchStart', [q]); await attends(35); await doigt('touchEnd', []); await attends(pause || 70); } };
+  const bouton = id => '.sim-cmd [data-id="' + id + '"]';
+  const remet = () => p.evaluate(() => { GG.sim.test.jeu().H.neuf(); Object.assign(window.GUET, { vus: [], bas: 0, tremble: 0, bulle: 0 }); });
+  const guet = () => p.evaluate(() => Object.assign({}, window.GUET));
+  const image = async nom => { if (process.env.GG_CAPTURES) await p.screenshot({ path: path.join(process.env.GG_CAPTURES, 'msg-' + nom + '.png') }); };
+
+  await p.goto(URL);
+  await p.evaluate(() => localStorage.setItem('gg-avion', JSON.stringify({ m: { envol: { e: 3 }, tour: { e: 3 } }, reglages: { qualite: 'eco', commande: 'doigt', unites: 'aviation' }, libre: {}, vus: {} })));
+  await p.click('.game-tile[data-g="avion"]'); await p.click('[data-a="onglet"][data-v="libre"]');
+  await p.click('[data-a="libre"][data-c="avion"][data-v="comete"]'); await p.click('[data-a="libre"][data-c="depart"][data-v="promenade"]'); await p.click('[data-a="decoller"]');
+  await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
+  if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.click('[data-a="decoller"]'); }
+  await p.waitForFunction(() => window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat());
+  /* une image dessinée, puis plus de 3D : seuls les boutons et les textes nous intéressent */
+  await p.evaluate(() => { GG.sim.test.avancer(3, true); const j = GG.sim.test.jeu(); j.dessiner(1 / 30); j.e.renderer.render = function () {}; });
+  await p.evaluate(guetteur);
+
+  let g, q;
+  if (process.env.GG_SEUL !== 'place') {
+  console.log('--- Marteler chaque bouton ---');
+  await remet(); await tape(bouton('volets+'), 9); g = await guet(); await image('volets');
+  check('neuf appuis sur Volets, trop vite : un seul message, une seule fois', g.vus.length === 1 && /Trop vite/.test(g.vus[0]) && g.lignes === 1, g);
+  check('… tout en haut : jamais au milieu de l’image', g.bas > 0 && g.bas < 0.26, g.bas);
+  check('… et c’est le bouton qui dit non, à chaque fois', g.tremble >= 8, g.tremble);
+  q = await p.evaluate(() => ({ cran: GG.sim.test.jeu().P.cran, pale: document.querySelector('.sim-cmd [data-id="volets+"]').classList.contains('bute'), dit: document.querySelector('.sim-cmd [data-id="volets+"]').getAttribute('aria-disabled') }));
+  check('… le bouton est pâle, et les volets n’ont pas bougé', q.cran === 0 && q.pale && q.dit === 'true', q);
+  for (const vue of ['poursuite', 'pilote', 'aile', 'tour']) {
+    await p.evaluate(v => GG.sim.test.camera(v), vue); await attends(250);
+    const l = await p.evaluate(() => [...document.querySelectorAll('.sim-cmd .sim-rond')].filter(b => b.getBoundingClientRect().width && getComputedStyle(b).visibility !== 'hidden' && !/pause|camera/.test(b.dataset.id)).map(b => b.dataset.id));
+    for (const id of l) {
+      await remet(); await tape(bouton(id), 7, 45); g = await guet();
+      const pire = Math.max(0, ...Object.values(g.vus.reduce((o, t) => { o[t] = (o[t] || 0) + 1; return o; }, {})));
+      if (pire > 1 || g.lignes > 1 || g.bas > 0.36) check(vue + ', ' + id + ' martelé', false, g);
+    }
+    check('vue « ' + vue + ' » : ' + l.length + ' boutons martelés, jamais deux fois le même message, jamais deux lignes, rien au milieu', l.length > 3, l);
+  }
+  await p.evaluate(() => GG.sim.test.camera('poursuite')); await attends(250); await remet(); await tape(bouton('camera'), 7, 45); g = await guet();
+  q = await p.evaluate(() => ({ vue: GG.sim.test.camera(), dit: document.querySelector('.av-toasts').textContent }));
+  check('changer de vue sept fois : à la fin, le nom est celui de la vue', { poursuite: 'Poursuite', pilote: 'Poste de pilotage', aile: 'Sur l’aile', tour: 'Passage' }[q.vue] === q.dit && g.vus.length === 7, Object.assign(q, g));
+
+  console.log('--- Les volets, au bout de leur course ---');
+  await p.evaluate(() => { GG.sim.test.camera('poursuite'); const P = GG.sim.test.jeu().P; P.a.v.x *= 0.68; P.a.v.y *= 0.68; P.a.v.z *= 0.68; GG.sim.test.commander((dt, P2, k) => { k.gaz = 0.55; return k; }); });
+  await p.waitForFunction(() => !GG.sim.test.jeu().P.tropVite()); await attends(300); await remet();
+  for (let i = 0; i < 7 && await p.evaluate(() => GG.sim.test.jeu().P.cran < GG.sim.test.jeu().P.nCrans); i++) await tape(bouton('volets+'), 1, 160);
+  g = await guet(); check('à la bonne vitesse, les volets sortent cran par cran, sans un mot', !g.vus.some(t => /Trop vite|fond/.test(t)), g);
+  await remet(); await tape(bouton('volets+'), 8); g = await guet();
+  check('volets au maximum : le message vient une fois, pas huit', g.vus.filter(t => /à fond/.test(t)).length === 1 && g.lignes === 1 && g.bas < 0.26, g);
+  await tape(bouton('volets-'), 1, 200);
+  check('un cran rentré : le refus s’efface aussitôt', !(await p.evaluate(() => /à fond/.test(GUET.t || ''))), await guet());
+
+  console.log('--- Le tableau de commandes parle au même endroit ---');
+  await p.evaluate(() => { GG.sim.test.commander(null); GG.sim.test.console('pilote'); }); await attends(700); await remet();
+  await tape('.sk-corps button[aria-label^="Altitude"]', 7); g = await guet(); await image('tableau');
+  check('pilote automatique arrêté : « Engagez d’abord… » une fois, en haut, sans bulle au milieu', g.vus.filter(t => /Engagez/.test(t)).length === 1 && g.lignes === 1 && g.bulle === 0 && g.bas < 0.2, g);
+  await p.evaluate(() => GG.sim.test.console(null)); await attends(400);
+
+  console.log('--- Le pilote automatique a les commandes ---');
+  const engage = v => p.evaluate(v => { const P = GG.sim.test.jeu().P; P.pilote.engager(v, P.a); return P.pilote.etat.engage; }, v), repris = [];
+  await engage(true); await attends(600); await remet();
+  q = await p.evaluate(() => ({ train: GG.sim.test.jeu().P.c.train, cran: GG.sim.test.jeu().P.cran, pales: ['train', 'volets+', 'volets-', 'aerofreins'].filter(i => document.querySelector('.sim-cmd [data-id="' + i + '"]').classList.contains('bute')).length }));
+  await tape(bouton('train'), 5); await tape(bouton('volets+'), 5); g = await guet();
+  check('train et volets martelés pendant qu’il vole : « Le pilote automatique s’en charge », une fois, et les boutons sont pâles', g.vus.length === 1 && /s’en charge/.test(g.vus[0]) && g.lignes === 1 && q.pales === 4 && g.tremble >= 9 && await p.evaluate(q => GG.sim.test.jeu().P.c.train === q.train, q), Object.assign(q, g));
+  await remet();
+  for (let i = 0; i < 2; i++) {
+    if (i) { await engage(true); await attends(1500); }
+    const avant = await p.evaluate(() => GG.sim.test.jeu().P.pilote.etat.engage);
+    await p.evaluate(() => GG.sim.test.commander((dt, P, k) => Object.assign({}, k, { tangage: 0.8 }))); await attends(900); await p.evaluate(() => GG.sim.test.commander(null)); await attends(400);
+    repris.push([avant, await p.evaluate(() => GG.sim.test.jeu().P.pilote.etat.engage)]); await attends(1500);
+  }
+  g = await guet(); check('reprendre la main deux fois en quelques secondes : c’est dit les deux fois', g.vus.filter(t => /repris les commandes/.test(t)).length === 2 && repris.every(r => r[0] && !r[1]), { repris, g });
+
+  console.log('--- Au sol ---');
+  await p.evaluate(() => { const P = GG.sim.test.jeu().P; P.c.train = true; window.__pas = P.pas; const pas = P.pas; P.pas = function () { P.a.auSol = true; const r = pas.apply(P, arguments); P.a.auSol = true; return r; }; }); await attends(500); await remet();
+  await tape(bouton('train'), 8); g = await guet(); q = await p.evaluate(() => document.querySelector('.sim-cmd [data-id="train"]').classList.contains('bute'));
+  check('au sol, le train refuse : une fois, le bouton est pâle et dit non à chaque appui', g.vus.filter(t => /reste sorti/.test(t)).length === 1 && g.lignes === 1 && q && g.tremble >= 7, Object.assign({ pale: q }, g));
+  await attends(700); await remet(); for (const v of ['pilote', 'poursuite', 'pilote', 'poursuite']) { await p.evaluate(v => GG.sim.test.camera(v), v); await attends(400); }
+  g = await guet(); check('le bouton revient à l’écran : il ne redit pas non tout seul', g.tremble === 0, g.tremble);
+  await p.evaluate(() => document.querySelector('.sim-cmd [data-id="train"]').classList.add('pret')); await attends(500); await p.evaluate(() => document.querySelector('.sim-cmd [data-id="train"]').classList.remove('pret')); await attends(500);
+  g = await guet(); check('le bouton a brillé (à point) : il ne dit pas non ensuite', g.tremble === 0, g.tremble);
+  await p.evaluate(() => { GG.sim.test.jeu().P.pas = window.__pas; });
+
+  }
+  console.log('--- Qui passe avant qui ---');
+  await p.evaluate(() => { const j = GG.sim.test.jeu(); j.e.boucle(() => {}); j.P.pas = function () {}; }); await attends(200);
+  const r = await p.evaluate(regles);
+  check('douze secondes à insister : un message, puis plus rien ; il revient quand on a laissé passer du temps', r.insiste.length === 3 && /^0 Volets/.test(r.insiste[0]) && /—/.test(r.insiste[1]) && parseFloat(r.insiste[1]) < 3.5 && /^19.5 Volets/.test(r.insiste[2]), r.insiste);
+  check('deux nouvelles de suite : chacune a le temps d’être lue', /^0 Chrono/.test(r.deux[0]) && /^1\.[1-3] \+100/.test(r.deux[1]) && /—/.test(r.deux[2]), r.deux);
+  check('une mauvaise nouvelle passe tout de suite, un refus ne la chasse pas, la suivante attend son tour', /^0\.2 Pneu/.test(r.grave[1]) && /^2\.[2-4] Remise/.test(r.grave[2]) && r.grave.some(t => /^3\.5 Volets/.test(t)) && r.grave.filter(t => /Volets/.test(t)).length === 1, r.grave);
+  check('dans la file, la mauvaise nouvelle garde sa place', /Choc/.test(r.attente[0]) && /gouvernes/.test(r.attente[1]) && !r.attente.some(t => /Chrono/.test(t)), r.attente);
+  check('les vues : le dernier nom, toujours', r.vues.filter(t => !/—/.test(t)).length === 6 && /Sur l’aile/.test(r.vues[5]), r.vues);
+  check('la commande obéit : son refus s’efface, une mauvaise nouvelle reste', r.obei[0] && !r.obei[1] && /Pneu/.test(r.obei[2]), r.obei);
+  check('une réponse chassée avant d’avoir été lue revient au prochain appui, une fois', r.chasse.filter(t => /Soutes/.test(t)).length === 2 && /^1\.8 Soutes/.test(r.chasse[2]) && /—/.test(r.chasse[3]), r.chasse);
+  check('… chassée par le nom d’une vue : pareil', r.vue.filter(t => /volets/.test(t)).length === 2 && /^2 Trop/.test(r.vue[2]) && /—/.test(r.vue[3]) && r.vue.length === 4, r.vue);
+  check('deux boutons refusés, martelés l’un après l’autre : chaque raison se lit, puis plus rien', r.alterne.length === 4 && r.alterne.filter(t => /Volets/.test(t)).length === 2 && r.alterne.filter(t => /train/.test(t)).length === 1 && /—/.test(r.alterne[3]), r.alterne);
+  check('ce que fait le copilote attend son tour, et n’est pas dit deux fois de suite', /Plein/.test(r.aide[0]) && /^1\.[1-3] Le copilote/.test(r.aide[1]) && r.aide.filter(t => /copilote/.test(t)).length === 1, r.aide);
+  check('le geste confirmé remplace la question', /fermé$/.test(r.confirme), r.confirme);
+  check('… même quand elle attendait dans la file', r.file.length === 2 && /Choc/.test(r.file[0]) && !r.file[1], r.file);
+  check('une pause ne mange pas la mauvaise nouvelle qui attendait', /Choc/.test(r.pause[0]) && /Pneu/.test(r.pause[1]) && r.pause.length === 3, r.pause);
+  check('une autre commande obéit : ce refus-là reste ; un texte devenu faux s’en va, le suivant passe', /train/.test(r.autre[0]) && !r.autre[1] && r.faux === 'Chrono lancé', { a: r.autre, f: r.faux });
+  await p.evaluate(() => { const H = GG.sim.test.jeu().H; H.neuf(); H.toast('Plus aucun moteur', 'mal'); H.tait(/moteur/); }); await attends(600);
+  check('un message parti ne reste pas dans la page : VoiceOver ne le lit plus', await p.evaluate(() => document.querySelector('.av-toasts').textContent) === '', await p.evaluate(() => document.querySelector('.av-toasts').textContent));
+  check('reprendre la main se dit à chaque fois', r.main.filter(t => /repris/.test(t)).length === 2, r.main);
+  check('un texte vide n’affiche rien', r.vide === '', r.vide);
+
+  console.log('--- Sa place, à trois tailles ---');
+  for (const [l, h] of [[844, 390], [667, 331], [568, 320]]) {
+    await p.setViewportSize({ width: l, height: h }); await p.waitForFunction(x => GG.sim.test.jeu().e.l === x, l); await attends(300);
+    q = { mal: [], bas: 0 };
+    for (const [penche, gaucher] of [[false, false], [true, false], [false, true], [true, true]]) {
+      const r = await p.evaluate(place, [[['Trop vite pour les volets\u00a0: ralentissez', 'refus'], ['Les gouvernes ne suffisent plus\u00a0: à vous', 'mal'], ['Robinet de carburant du moteur 2\u00a0: touchez encore', 'long']].concat(penche || gaucher ? [] : [['Pneu éclaté', 'mal']]), penche, gaucher]);
+      q.bas = Math.max(q.bas, r.bas); q.mal.push(...r.mal.map(x => (penche ? 'en inclinant' : 'au doigt') + (gaucher ? ', gaucher : ' : ' : ') + x));
+    }
+    check(l + ' × ' + h + ' : au doigt et en inclinant, droitier et gaucher, dehors et au poste, au sol et en vol, avec conseil, radio, alarme, tableau : il ne couvre rien, ne sort pas, reste en haut (au plus bas ' + q.bas + ' %)', !q.mal.length, q.mal.slice(0, 8));
+  }
+  await browser.close();
+  console.log(failures ? failures + ' ÉCHEC(S)' : '\nMessages de l’avion OK en ' + Math.round((Date.now() - debut) / 1000) + ' s.');
+  process.exit(failures ? 1 : 0);
+})().catch(e => { console.error('FATAL', e); process.exit(1); });

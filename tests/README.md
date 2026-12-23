@@ -92,6 +92,7 @@ npm i playwright                       # une fois
 python3 -m http.server 8642 &          # sert l'appli à la racine du dépôt
 node tests/browser/test_platform.js    # catalogue + parcours de chaque écran
 node tests/browser/test_offline.js     # mode avion de bout en bout, simulateur de vol compris
+node tests/browser/test_maj.js         # mise à jour automatique : au retour dans l’appli, jamais en pleine partie, jamais deux versions mêlées (sert lui-même les versions ; GG_SEUL=avion : le menu de l’avion seulement)
 node tests/browser/test_resilience.js  # un fichier de jeu abîmé ne vide jamais l'étagère
 node tests/browser/test_fx.js          # animations, sons, vibrations, réglages communs
 
@@ -125,6 +126,7 @@ node tests/browser/test_avion.js       # au doigt : menu (premier vol, mise à j
                                        # vol libre avec les cinq avions, panne traitée à la console, leviers du poste, film, pilote automatique
 node tests/browser/test_avion_inclinaison.js  # en inclinant : faux capteur et question d’iOS (GG_CAPTURES=dossier garde les images)
 node tests/browser/test_avion_console.js      # le tableau de commandes tactile
+node tests/browser/test_avion_messages.js     # les messages courts : chaque bouton martelé, une seule ligne, en haut, jamais répétée
 node tests/browser/test_sim_sons.js           # les sons des jeux 3D
 ```
 

@@ -874,7 +874,7 @@
       if (p.engage) return true;
       if (a) {
         if (a.casse) p.refus = 'L’avion est perdu';
-        else if (a.auSol || a.flotte || a.hauteur < 25) p.refus = 'Trop bas\u00a0: décollez d’abord, puis engagez au-dessus de 25 mètres';
+        else if (a.auSol || a.flotte || a.hauteur < 25) p.refus = 'Trop bas\u00a0: engagez-le au-dessus de 25 mètres';
         else if (abs(a.roulis) > 45 || abs(a.tangage) > 25) p.refus = 'Remettez d’abord les ailes à plat';
         else if (a.vi < 1.1 * a.vs) p.refus = 'Trop lent\u00a0: prenez de la vitesse d’abord';
         if (p.refus) return false;

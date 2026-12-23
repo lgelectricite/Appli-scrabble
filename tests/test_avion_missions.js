@@ -201,16 +201,19 @@ if (!ids.length) {
   {
     check('jamais de « Mission 0 » pour une urgence', J._numero({ n: 0, tirage: true }) === 'Urgence surprise' && J._numero({ n: 0, jour: '2026-12-23', tirage: true }) === 'Urgence du jour' && J._numero({ n: 0 }) === 'Urgence surprise' && J._numero({ n: 12 }) === 'Mission 12');
     /* en inclinant, il n’y a pas de manche : chaque consigne du bord se dit avec le téléphone. Une poignée, une manette, elles, se tirent et se poussent */
-    const restent = [], ordre = /\b(tirez|poussez|relâchez|lâchez)\b(?! (la manette|le réchauffage|la sortie|la poignée|les gaz|rien))|\bmanche (à (droite|gauche|fond)|de ce côté)|sur le manche/i;
+    const restent = [], ordre = /\b(tirez|poussez|relâchez|lâchez)\b(?! (d’abord )?(la manette|le réchauffage|la sortie|la poignée|les gaz|rien))|\bmanche (à (droite|gauche|fond)|de ce côté)|sur le manche/i;
     let n = 0, droits = 0;
-    ['js/sim/avion-jeu.js', 'js/sim/avion-urgences.js', 'js/sim/avion-pilote.js'].forEach(f => {
+    ['js/sim/avion-jeu.js', 'js/sim/avion-urgences.js', 'js/sim/avion-pilote.js', 'js/sim/avion-systemes.js'].forEach(f => {
       let s = fs.readFileSync(path.join(ROOT, f), 'utf8'); const a = s.indexOf('function motsTel'); if (a > 0) s = s.slice(0, a) + s.slice(s.indexOf('function creerHud'));
       for (const q of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) {
         const t = q[1].replace(/\\u00a0/g, '\u00a0').replace(/\\u202f/g, '\u202f'); if (!/ /.test(t) || /[<>{}=]/.test(t) && !/\{[lLiI][el]\}/.test(t)) continue;
-        n++; if (ordre.test(t)) droits++; [false, true].forEach(inv => { const d = J._motsTel(inv)(t); if (ordre.test(d)) restent.push(d); });
+        n++; if (ordre.test(t)) droits++; [false, true].forEach(inv => { const d = J._motsTel(inv)(t); if (ordre.test(d) || /téléphone vers (vous|l’avant) d’abord l/i.test(d)) restent.push(d); });
       }
     });
     check('en inclinant, plus aucun « tirez », « poussez » ou « manche à fond » dans les consignes', n > 900 && droits > 20 && !restent.length, n + ' phrases, ' + droits + ' traduites' + (restent.length ? ' ; restent : ' + restent.slice(0, 4).join(' | ') : ''));
+    const faux = []; let poignees = 0;
+    for (const q of fs.readFileSync(path.join(ROOT, 'js/sim/avion-systemes.js'), 'utf8').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) { const p = q[1]; if (!/\b(tirez|poussez)\b.*(poignée|manette|sortie de secours|réchauffage|robinet|levier)/i.test(p)) continue; poignees++; const d = J._motsTel(false)(p); if (/téléphone/i.test(d)) faux.push(d); }
+    check('… mais une poignée se tire toujours à la main', poignees > 2 && !faux.length, poignees + ' consignes' + (faux.length ? ' ; ' + faux.join(' | ') : ''));
   }
 
   console.log('--- Une colline devant ---');
