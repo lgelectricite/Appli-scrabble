@@ -1440,6 +1440,21 @@ async function testPochette(browser) {
   await jouer();
   b = await bascule(p); so = await sons(p);
   check('vidée dans un autre onglet : « Jouer ! » ne part pas avec, et le bouton dit pourquoi', !b.on && b.off && b.mot === 'Il vous manque ' + (PRIX - 3) + ' pépites' && so === 'wrong' && (await etatJeu(p)).intro && (await lisSac(p)).pts === 3, [b, so]);
+  // … et avec de quoi la payer en pépites : le bouton annonçait le stock, « Jouer ! » ne prend rien en douce
+  await poseSac(p, { pts: PRIX + 10, stock: { cuillere: 0, croix: 0, pochette: 1 } });
+  await scenario(p, avantJouer(9));
+  await p.click('.bb-jk-poch');
+  await poseSac(p, { pts: PRIX + 10 });
+  await ecouteSons(p);
+  await jouer();
+  b = await bascule(p); so = await sons(p); sac = await lisSac(p);
+  check('stock vidé ailleurs, tirelire pleine : pas une pépite prise sans l’avoir annoncé, le bouton passe au prix', !b.on && !b.off && b.mot === 'Plus de pochette en stock' && b.pastille === String(PRIX) && so === 'wrong' && (await etatJeu(p)).intro && sac.pts === PRIX + 10 && !sac.poch, [b, so, sac]);
+  await p.waitForTimeout(400);
+  await p.click('.bb-jk-poch');
+  await jouer();
+  await finAnimation(p);
+  sac = await lisSac(p);
+  check('… puis la pochette se choisit à son prix', sac.pts === 10 && (await etatJeu(p)).jk.pochette === 1, sac);
   await poseSac(p, { stock: { cuillere: 0, croix: 0, pochette: 1 } });
   await scenario(p, avantJouer(9));
   await p.click('.bb-jk-poch');
@@ -1482,6 +1497,36 @@ async function testPochette(browser) {
   await finAnimation(p);
   sac = await lisSac(p);
   check('… « Jouer ! » la débite une seule fois', sac.stock.pochette === 0 && (await etatJeu(p)).jk.pochette === 1, sac);
+  // … ou revenue par la tuile du jeu, sans « Reprendre » : rendue dès la carte
+  await p.reload();
+  await p.evaluate(v => localStorage.setItem('gg-partie', v), vieille);
+  await ouvreCarte(p);
+  sac = await lisSac(p);
+  check('appli tuée, puis retour par la tuile du jeu : la pochette payée est rendue aussi', sac.stock.pochette === 1 && !sac.poch, sac);
+  await p.waitForTimeout(500);
+  await ouvreCarte(p);
+  check('… une seule fois', (await lisSac(p)).stock.pochette === 1);
+
+  // ---- le même début de niveau dans deux onglets : chaque pochette posée se paie ----
+  await poseSac(p, { pts: 2 * PRIX });
+  await scenario(p, avantJouer(41));
+  const q = await ctx.newPage();
+  q.on('pageerror', e => p.erreurs.push(e.message));
+  await q.goto(URL);
+  await q.click('#btn-reprise');
+  await q.waitForSelector('.bb-jk-poch');
+  await q.waitForTimeout(700);
+  const deux = [];
+  for (const o of [p, q]) {
+    await o.bringToFront();
+    await o.click('.bb-jk-poch');
+    await o.click('.bb-intro [data-a="go"]');
+    await finAnimation(o);
+    deux.push([speciaux(await etatJeu(o)).length, (await lisSac(o)).pts]);
+  }
+  check('deux onglets sur la même fenêtre de début : deux pochettes posées, deux payées', JSON.stringify(deux) === JSON.stringify([[2, PRIX], [2, 0]]), deux);
+  await q.close();
+  await p.bringToFront();
 
   // ---- animations réduites ----
   await p.emulateMedia({ reducedMotion: 'reduce' });

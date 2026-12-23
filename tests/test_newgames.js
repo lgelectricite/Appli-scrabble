@@ -1340,16 +1340,16 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
   check('T7 lecture : relire une tirelire propre ne la change pas', JSON.stringify(SAC.normaliser(JSON.parse(propre))) === propre);
 }
 
-// ----- T18 : la Pochette-surprise se paie une seule fois par tentative -----
+// ----- T18 : chaque Pochette-surprise posée se paie, et se rend là où elle a été prise -----
 {
   const P = JK.pochette.prix, neuf = plus => SAC.normaliser(Object.assign({ v: 1 }, plus));
   let x = neuf({ pts: 500, stock: { cuillere: 1, croix: 2, pochette: 2 } });
   const un = SAC.payerPochette(x, '100-8');
   check('T18 : le stock d’abord, les pépites et les autres jokers ne bougent pas', un === true && x.stock.pochette === 1 && x.pts === 500 && x.stock.cuillere === 1 && x.stock.croix === 2 && JSON.stringify(x.poch) === '{"id":"100-8","pep":0}', x);
   const apres = JSON.stringify(x);
-  check('T18 : la même tentative ne se débite pas deux fois', SAC.payerPochette(x, '100-8') === true && JSON.stringify(x) === apres);
   check('T18 : une autre tentative ne peut pas se faire rembourser celle-ci', SAC.rendrePochette(x, '101-8') === false && SAC.rendrePochette(x, '') === false && JSON.stringify(x) === apres);
-  SAC.payerPochette(x, '200-8');
+  // (le même début de niveau ouvert dans deux onglets : deux pochettes posées, deux débitées)
+  check('T18 : la même tentative dans un second onglet se paie aussi', SAC.payerPochette(x, '100-8') === true && x.stock.pochette === 0 && x.pts === 500 && JSON.stringify(x.poch) === '{"id":"100-8","pep":0}', x);
   SAC.payerPochette(x, '300-9');
   check('T18 : stock vide, elle se paie en pépites', x.stock.pochette === 0 && x.pts === 500 - P && JSON.stringify(x.poch) === '{"id":"300-9","pep":1}', x);
   check('T18 : rendue là où elle a été prise, une seule fois', SAC.rendrePochette(x, '300-9') === true && x.pts === 500 && x.stock.pochette === 0 && x.poch === null && SAC.rendrePochette(x, '300-9') === false && x.pts === 500, x);
@@ -1452,6 +1452,20 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
     bonbons._enregistreResultat({}, fini(40, 33100, 9020));
     check('T12 sac d’avant la Pochette-surprise : le gain suivant s’ajoute au reste', sac().pts === 139 && sac().rec[4] === 18200 && sac().rec[40] === 33100 && sac().stock.cuillere === 2 && sac().stock.croix === 3 &&
       sac().stock.pochette === 0 && sac().kit === 2 && sac().rabOffert === 1 && sac().demo === 3, sac());
+
+    // l'appli tuée juste après « Jouer ! » : la partie enregistrée attend encore sur sa fenêtre de début
+    const partieDe = (st, jeu) => { boite['gg-partie'] = JSON.stringify({ v: 2, type: 'mini', jeu: jeu || 'bonbons', bots: 0, state: st, me: 0, ts: 1 }); };
+    const debut = jkIntro(8, 1800002), servie = SAC.normaliser({ v: 1, poch: { id: SAC.idPochette(debut), pep: 1 } });
+    partieDe(debut);
+    const perdueLa = bonbons._pochettePerdue(servie), autre = bonbons._pochettePerdue(SAC.normaliser({ v: 1, poch: { id: '5-8', pep: 1 } })), rien = bonbons._pochettePerdue(SAC.vide());
+    partieDe(debut, 'sudoku');
+    const autreJeu = bonbons._pochettePerdue(servie);
+    bonbons.apply(debut, 0, jkGo());
+    partieDe(debut);
+    const jouee = bonbons._pochettePerdue(servie);
+    const abimees = ['{pas du json', '5', '{"jeu":"bonbons"}', '{"jeu":"bonbons","state":7}', null].map(v => { if (v === null) delete boite['gg-partie']; else boite['gg-partie'] = v; return bonbons._pochettePerdue(servie); });
+    check('T12 pochette perdue : seulement si la partie enregistrée est cette tentative, encore sur sa fenêtre de début', perdueLa === true && autre === false && rien === false && autreJeu === false && jouee === false && abimees.every(v => v === false),
+      { perdueLa, autre, rien, autreJeu, jouee, abimees });
 
     // clé illisible : comme une clé absente, on migre depuis la carte
     const carteM = { lvl: 4, stars: { 1: 2, 2: 1, 3: 3 }, best: { 1: 10000, 2: 11000, 3: 12000 } };

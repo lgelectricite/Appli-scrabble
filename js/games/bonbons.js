@@ -2211,12 +2211,12 @@
     if (offert) sac.rabOffert = 0;
     else sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.rab.prix);
   }
-  /* la Pochette-surprise se paie à l'appui sur « Jouer ! » : au stock, sinon en pépites. sac.poch
-     retient la tentative servie : une seule pochette payée par tentative, et une appli fermée avant
-     que la partie ne soit enregistrée (250 ms) la retrouve là où elle a été prise. */
+  /* la Pochette-surprise se paie à l'appui sur « Jouer ! » : au stock, sinon en pépites. Chaque
+     pochette posée se paie, même quand deux onglets ouvrent la même tentative (le moteur n'en pose
+     qu'une par onglet). sac.poch retient la dernière servie : une appli tuée avant que la partie ne
+     soit enregistrée (250 ms) la retrouve là où elle a été prise (pochettePerdue). */
   function idPochette(state) { return String(state.startTs) + '-' + (state.soloLvl | 0); }
   function payerPochette(sac, id) {
-    if (sac.poch && sac.poch.id === id) return true; // déjà payée pour cette tentative
     var pep = 0;
     if (!prendre(sac, 'pochette')) {
       if (sac.pts < JOKERS.pochette.prix) return false;
@@ -2232,6 +2232,10 @@
     else rendre(sac, 'pochette');
     sac.poch = null;
     return true;
+  }
+  /* ce que coûtera la prochaine pochette : 0 (au stock), son prix en pépites, ou −1 (pas les moyens) */
+  function prixPochette(sac) {
+    return sac.stock.pochette > 0 ? 0 : sac.pts >= JOKERS.pochette.prix ? JOKERS.pochette.prix : -1;
   }
   /* la Confiserie ouvre au niveau 3 : le kit (1 cuillère + 1 Éclair) une seule fois */
   function ouvrir(sac, lvl) {
@@ -2280,6 +2284,17 @@
     var s = lisSac();
     if (f(s) === false) return null;
     return ecrisSac(s) ? s : null;
+  }
+  /* La dernière pochette payée a-t-elle été perdue ? Oui quand la partie enregistrée par la coque
+     attend encore sur sa fenêtre de début : l'appli a été tuée juste après « Jouer ! ». (posee : la
+     dernière posée ici, au cas où une mémoire pleine empêcherait la coque d'enregistrer la suite.) */
+  var posee = '';
+  function pochettePerdue(sac) {
+    if (!sac.poch || sac.poch.id === posee) return false;
+    try {
+      var sv = JSON.parse(localStorage.getItem('gg-partie') || 'null'), s = sv && sv.jeu === 'bonbons' ? sv.state : null;
+      return !!s && !!s.solo && !!s.intro && idPochette(s) === sac.poch.id;
+    } catch (e) { return false; }
   }
   function saveProg(d) {
     try { localStorage.setItem('gg-bonbons-map', JSON.stringify(d)); } catch (e) {}
@@ -2335,6 +2350,9 @@
   }
   function rendCarte(el, ctx) {
     var prog = loadProg(), sac = JOKERS_ACTIFS ? lisSac() : null;
+    // revenu par la tuile du jeu plutôt que par « Reprendre » : la pochette perdue est rendue aussi
+    // (la coque n'oublie l'ancienne partie que 250 ms après ce rendu)
+    if (sac && pochettePerdue(sac)) sac = changeSac(function (x) { return rendrePochette(x, x.poch && x.poch.id); }) || sac;
     var tot = 0, k;
     for (k in prog.stars) tot += prog.stars[k] | 0;
     var cur = prog.lvl, wCur = mondeDe(cur);
@@ -2877,10 +2895,15 @@
     V.modal.querySelector('[data-a="go"]').addEventListener('click', function () {
       if (fait) return;
       var P = V.poch, oui = !!(P && P.oui);
+      if (P && P.due) V.sac = sacPochette(P);
       if (oui && !paiePochette(V)) return; // plus rien pour la payer : le bouton le dit, « Jouer ! » reste
       fait = true;
       GG.sfx.play('pop');
-      if (ctx.act(oui ? { t: 'go', pochette: true } : { t: 'go' })) { lanceDemo(V); return; } // (le geste d'un joker tout neuf, montré une fois)
+      if (ctx.act(oui ? { t: 'go', pochette: true } : { t: 'go' })) {
+        if (oui) posee = P.id;
+        lanceDemo(V); // (le geste d'un joker tout neuf, montré une fois)
+        return;
+      }
       fait = false;
       if (oui) rendPochette(V); // refusée par le moteur : elle revient où elle a été prise
     });
@@ -2896,16 +2919,24 @@
   function pochetteHtml(V, s, p) {
     V.poch = null;
     if (!JOKERS_ACTIFS) return '';
-    var id = idPochette(s), sac = lisSac(), reprise = !!sac.poch && sac.poch.id === id;
-    // appli fermée juste après « Jouer ! », avant l'enregistrement de la partie : la pochette
+    // oui : choisie · prix : ce que le bouton annonce · due : payée, jamais posée, pas encore rendue
+    var P = { id: idPochette(s), oui: false, due: false, prix: 0, non: '', t: Date.now() }, sac = lisSac();
+    // appli tuée juste après « Jouer ! », avant l'enregistrement de la partie : la pochette
     // payée revient au sac, et le bouton se retrouve enfoncé
-    if (reprise) sac = changeSac(function (x) { return rendrePochette(x, id); }) || sac;
-    V.sac = sac;
-    if (sac.kit < 1 || refusPochette(s, p)) return '';
-    V.poch = { id: id, oui: reprise, non: '', t: Date.now() };
+    P.oui = P.due = pochettePerdue(sac) && sac.poch.id === P.id;
+    V.sac = sacPochette(P);
+    if (V.sac.kit < 1 || refusPochette(s, p)) return '';
+    V.poch = P;
     return '<button class="bb-jk-poch" data-a="poch"><span class="bb-jk-poch-g">' + dessinJoker('pochette') + '<span class="bb-jk-pastille"></span></span>' +
       '<span class="bb-jk-poch-tx"><b>' + JOKERS.pochette.nom + '</b><span class="bb-jk-poch-mot"></span></span>' +
       '<i class="bb-jk-coche" aria-hidden="true"></i></button>';
+  }
+  /* le sac relu, la pochette due rendue (mémoire pleine : le compte est juste à l'écran, et on
+     réessaiera d'écrire à « Jouer ! ») */
+  function sacPochette(P) {
+    var sac = lisSac();
+    if (P.due && (!rendrePochette(sac, P.id) || ecrisSac(sac))) P.due = false;
+    return sac;
   }
   function branchePochette(V) {
     var P = V.poch, b = V.modal.querySelector('.bb-jk-poch');
@@ -2914,7 +2945,7 @@
     b.addEventListener('click', function () {
       // (un double appui sur « Rejouer » ne choisit pas la pochette)
       if (Date.now() - P.t < DELAI_APPUI) return;
-      V.sac = lisSac(); // (l'autre onglet a pu jouer ou acheter)
+      V.sac = sacPochette(P); // (l'autre onglet a pu jouer ou acheter)
       P.non = '';
       P.oui = !P.oui && prixPochette(V.sac) >= 0;
       peintPochette(V);
@@ -2922,10 +2953,6 @@
       GG.sfx.play(P.oui ? 'toggle' : 'back');
       GG.haptic('select');
     });
-  }
-  /* ce que coûtera la prochaine pochette : 0 (au stock), son prix en pépites, ou −1 (pas les moyens) */
-  function prixPochette(sac) {
-    return sac.stock.pochette > 0 ? 0 : sac.pts >= JOKERS.pochette.prix ? JOKERS.pochette.prix : -1;
   }
   function peintPochette(V) {
     var P = V.poch, J = JOKERS.pochette, b = V.modal.querySelector('.bb-jk-poch'), n = V.sac.stock.pochette | 0, prix = prixPochette(V.sac);
@@ -2937,21 +2964,33 @@
     b.setAttribute('aria-pressed', P.oui ? 'true' : 'false');
     b.setAttribute('aria-label', J.nom + ' : ' + (n > 0 ? n + ' en stock' : pepites(J.prix)) + '. ' + mot);
     b.disabled = prix < 0;
+    P.prix = prix;
   }
   function paiePochette(V) {
-    var P = V.poch, sac = changeSac(function (x) { return payerPochette(x, P.id); });
-    V.sac = sac || lisSac();
+    var P = V.poch, plusCher = false;
+    if (P.due) { // (mémoire pleine : elle est débitée depuis la fois d'avant, elle n'a plus qu'à partir)
+      P.due = false;
+      V.sac = lisSac();
+      return true;
+    }
+    var sac = changeSac(function (x) {
+      // le bouton annonçait le stock, et le stock est parti ailleurs : pas de pépites prises en douce
+      plusCher = prixPochette(x) > P.prix;
+      return !plusCher && payerPochette(x, P.id);
+    });
+    V.sac = sac || sacPochette(P);
     if (sac) return true;
     // stock vidé dans un autre onglet, ou écriture refusée : rien ne part, rien n'est débité
     P.oui = false;
-    P.non = prixPochette(V.sac) >= 0 ? 'Mémoire du téléphone pleine' : '';
+    P.non = prixPochette(V.sac) < 0 ? '' : plusCher ? 'Plus de pochette en stock' : 'Mémoire du téléphone pleine';
     peintPochette(V);
     GG.sfx.play('wrong');
     return false;
   }
   function rendPochette(V) {
     var P = V.poch;
-    V.sac = changeSac(function (x) { return rendrePochette(x, P.id); }) || lisSac();
+    P.due = true;
+    V.sac = sacPochette(P);
     P.oui = false;
     if (V.modal.querySelector('.bb-jk-poch')) peintPochette(V);
   }
@@ -4516,6 +4555,7 @@
     ouvrir: ouvrir, migrer: migrer, PLAFOND: SAC_PLAFOND, STOCK_MAX: STOCK_MAX, DOTATION_MAX: DOTATION_MAX
   };
   mod._lisSac = lisSac;                         // tests : avec un localStorage factice
+  mod._pochettePerdue = pochettePerdue;
   mod._enregistreResultat = enregistreResultat; // tests : (V, state) avec V = {}
 
   GG.register(mod);
