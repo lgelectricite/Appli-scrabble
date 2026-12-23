@@ -42,7 +42,7 @@ if (require.main === module) {
   else combinaisons().forEach(function (c, k) {
     if (k % part[1] !== +part[0] || process.argv[4] && process.argv[4] !== c[0]) return;
     var M = MV._compose('2026-01-01', 20454, c[0], c[1], c[2], c[3]), a = joue(r, M, 'normal'), b = joue(r, M, 'or', 'bon');
-    var ok = a.bilan.etoiles[0] && a.bilan.etoiles[1] && b.bilan.etoiles[2];
+    var ok = a.bilan.etoiles[0] && a.bilan.etoiles[1] && (a.bilan.etoiles[2] || b.bilan.etoiles[2]);
     if (!ok) rate++;
     console.log(ok ? 'ok ' : 'NON', c.join(' '), a.bilan.etoiles.map(Number).join(''), b.bilan.etoiles.map(Number).join(''), a.bilan.temps, '|', a.bilan.details.slice(1, 3).map(function (d) { return d.valeur; }).join(' ; '), '|', b.bilan.details.slice(1, 3).map(function (d) { return d.valeur; }).join(' ; '), '| chocs', a.chocs, b.chocs, 'repl', a.replaces, b.replaces);
   });

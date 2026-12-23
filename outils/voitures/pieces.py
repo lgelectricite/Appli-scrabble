@@ -211,13 +211,13 @@ def conducteur(cible=620, volant=(0, 0.33, -0.42), r_volant=0.18, habit='tissu',
     vx, vy, vz = volant; ep = np.array([0.19, 0.44, 0.10]); 
     def F(P):
         x = np.abs(P[:, 0]); S = np.stack([x, P[:, 1], P[:, 2]], 1); Q = tourner(S, (0, 0, 0), (1, 0, 0), incl)
-        tr = smin(boule(Q, (0, 0.30, 0.0), (0.165, 0.25, 0.105)), boule(Q, (0, 0.06, -0.01), (0.165, 0.13, 0.12)), 0.10); tr = smin(tr, boule(S, (0.155, 0.475, 0.165), (0.07, 0.065, 0.065)), 0.06)
+        tr = smin(boule(Q, (0, 0.30, 0.0), (0.165, 0.25, 0.105)), boule(Q, (0, 0.06, -0.01), (0.165, 0.13, 0.12)), 0.10); tr = smin(tr, capsule(S, (0.03, 0.500, 0.165), (0.160, 0.470, 0.160), 0.056, 0.052), 0.07)
         cou = capsule(S, (0, 0.50, 0.165), (0, 0.61, 0.135), 0.052); t = smin(boule(S, (0, 0.715, 0.115), (0.074, 0.102, 0.092)), boule(S, (0, 0.660, 0.085), (0.050, 0.055, 0.062)), 0.03); nez = capsule(S, (0, 0.705, 0.028), (0, 0.680, 0.008), 0.010, 0.013); t = smin(t, nez, 0.02); che = np.maximum(boule(S, (0, 0.732, 0.128), (0.083, 0.106, 0.098)), -(S[:, 2] - 0.055 + 0.6 * (0.76 - S[:, 1])) * 0.8); t = smin(t, che, 0.008); ore = boule(S, (0.078, 0.705, 0.125), (0.010, 0.028, 0.017)); t = smin(t, ore, 0.006)
-        ma = np.array([vx * 0 + r_volant * 0.95, vy + 0.05, vz + 0.02]); co = np.array([0.235, 0.24, -0.09]); br = smin(capsule(S, (0.185, 0.455, 0.155), co, 0.050, 0.042), capsule(S, co, ma, 0.040, 0.027), 0.02); mn = boule(S, ma + np.array([0, 0.005, -0.015]), (0.042, 0.045, 0.045)); ja = capsule(S, (0.10, 0.03, -0.02), (0.13, 0.13, -0.42), 0.085, 0.062)
+        ma = np.array([vx * 0 + r_volant * 0.95, vy + 0.05, vz + 0.02]); co = np.array([0.235, 0.24, -0.09]); br = smin(capsule(S, (0.185, 0.455, 0.155), co, 0.050, 0.042), capsule(S, co, ma, 0.040, 0.027), 0.02); br = smin(br, capsule(S, (0.150, 0.470, 0.160), (0.190, 0.440, 0.150), 0.052, 0.050), 0.03); mn = boule(S, ma + np.array([0, 0.005, -0.015]), (0.042, 0.045, 0.045)); ja = capsule(S, (0.10, 0.03, -0.02), (0.13, 0.13, -0.42), 0.085, 0.062)
         return smin(smin(smin(smin(tr, cou, 0.05), t, 0.03), smin(br, mn, 0.012), 0.035), ja, 0.05)
     peau = lambda P: np.minimum(np.maximum(0.545 - P[:, 1] + 0.10 * (P[:, 2] - 0.15), np.abs(P[:, 0]) - 0.11), np.linalg.norm((P - np.array([0, vy + 0.05, vz + 0.02])) * np.array([0, 1, 1]), axis=1) - 0.085)
     chev = lambda P: np.maximum(np.maximum(0.030 + 0.85 * np.maximum(0.795 - P[:, 1], 0) - P[:, 2], 0.630 - P[:, 1]), np.where((np.abs(P[:, 0]) > 0.079) & (P[:, 1] < 0.735), 1.0, -1.0) * 0.02)
-    return plein(F, (-0.34, -0.12, -0.56), (0.34, 0.88, 0.30), 0.011, cible, habit, 'conducteur', zones=[('peau', peau), (tete, chev)], poids_n=0.06, miroir=False)
+    return plein(F, (-0.34, -0.12, -0.56), (0.34, 0.88, 0.30), 0.011, cible, habit, 'conducteur', zones=[('peau', peau), (tete, chev), ('laque', lambda P: np.maximum(np.maximum(np.abs(P[:, 1] - 0.722 + 0.05 * (P[:, 2] - 0.03)) - np.where(P[:, 2] < 0.062, 0.0165 - 0.10 * np.maximum(0.012 - np.abs(P[:, 0]), 0), 0.0045), P[:, 2] - 0.125), 0.60 - P[:, 1]))], poids_n=0.06, miroir=False)
 
 
 def volant(r=0.18, branches=3, mat='cabine', n=26, fin=0.013):
@@ -240,11 +240,11 @@ def retro(cible=230, dim=(0.105, 0.070, 0.050), bras=(-0.075, -0.045, -0.01), ma
 
 def phare_rond(r, prof=0.055, cercle=0.012, bombe=0.020, n=26, retrait=0.0):
     """optique ronde regardant vers −z, centre de la glace à l'origine : cercle chromé, parabole, ampoule, glace bombée"""
-    q = [tour([(r * 1.0, -retrait - 0.002), (r + cercle * 0.25, 0.007), (r + cercle * 0.65, 0.008), (r + cercle, 0.0), (r + cercle * 1.05, -0.020)], n, 'chrome', nom='phare.cercle'), tour([(r * 0.05, -prof), (r * 0.35, -prof * 0.90), (r * 0.70, -prof * 0.58), (r * 0.92, -prof * 0.20), (r * 1.0, -retrait - 0.002)], n, 'reflecteur', nom='phare.parabole'),
-         tour([(0.0008, -prof + 0.036), (0.010, -prof + 0.032), (0.013, -prof + 0.018), (0.012, -prof)], 10, 'projecteur', nom='phare.ampoule'), tour([(0.0008, bombe - retrait), (r * 0.35, bombe * 0.88 - retrait), (r * 0.70, bombe * 0.50 - retrait), (r * 1.0, -retrait)], n, 'glace', nom='phare.glace')]
+    q = [tour([(r * 1.0, -retrait - 0.002), (r + cercle * 0.25, 0.007), (r + cercle * 0.65, 0.008), (r + cercle, 0.0), (r + cercle * 1.05, -0.020)], n, 'chrome', nom='phare.cercle', inverse=True), tour([(r * 0.05, -prof), (r * 0.35, -prof * 0.90), (r * 0.70, -prof * 0.58), (r * 0.92, -prof * 0.20), (r * 1.0, -retrait - 0.002)], n, 'reflecteur', nom='phare.parabole', inverse=True),
+         tour([(0.0008, -prof + 0.036), (0.010, -prof + 0.032), (0.013, -prof + 0.018), (0.012, -prof)], 10, 'projecteur', nom='phare.ampoule', inverse=True), tour([(0.0008, bombe - retrait), (r * 0.35, bombe * 0.88 - retrait), (r * 0.70, bombe * 0.50 - retrait), (r * 1.0, -retrait)], n, 'glace', nom='phare.glace', inverse=True)]
     m = R3((0, 1, 0), 90); return [k.bouge(m) for k in q]
 
 
 def feu_rond(r, cercle=0.007, bombe=0.012, n=18, mat='feu'):
     """feu arrière rond regardant vers +z"""
-    q = [tour([(r, 0.002), (r + cercle * 0.5, 0.006), (r + cercle, 0.0), (r + cercle, -0.012)], n, 'chrome', nom='feu.cercle'), tour([(0.0008, bombe), (r * 0.45, bombe * 0.85), (r * 0.8, bombe * 0.45), (r, 0.001)], n, mat, nom='feu.rond')]; m = R3((0, 1, 0), -90); return [k.bouge(m) for k in q]
+    q = [tour([(r, 0.002), (r + cercle * 0.5, 0.006), (r + cercle, 0.0), (r + cercle, -0.012)], n, 'chrome', nom='feu.cercle', inverse=True), tour([(0.0008, bombe), (r * 0.45, bombe * 0.85), (r * 0.8, bombe * 0.45), (r, 0.001)], n, mat, nom='feu.rond', inverse=True)]; m = R3((0, 1, 0), -90); return [k.bouge(m) for k in q]

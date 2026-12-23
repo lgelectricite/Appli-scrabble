@@ -1060,7 +1060,10 @@ def paquet(P, meta=None, qualite=None):
     sec = [('mp', c(V['mp'], np.int16), 3), ('mn', c(V['mn'], np.int16), 2), ('ma', c(V['ma'], np.uint16), 2), ('ml', c(V['ml'], np.uint8), 1), ('mi', c(V['mi'], np.uint16), 3), ('im', np.array(im).astype(np.int16), 12), ('ii', np.array(ii).astype(np.int16), 4), ('lu', c(lu, np.uint16), 2), ('lj', c(lj, np.uint8), 3), ('ln', c(ln, np.uint8), 3),
            ('tq', np.round(tq * Q_POS).astype(np.int16), 12), ('tu', np.round(tu * 65535).astype(np.uint16), 8), ('tc', tc.astype(np.uint8), 4), ('tj', tj, 3), ('tn', tn, 3), ('tp', tp.astype(np.int16), 2)]
     po = {'.bin': ecrire_paquet(S('.bin'), me, sec)}
-    for n in ('couleur', 'matiere'): Image.open(os.path.join(TRAVAIL, '%s-%s.png' % (P.nom, n))).convert('RGB').save(S('-%s.webp' % n), quality=q[n], method=6)
+    for n in ('couleur', 'matiere'):
+        i_ = Image.open(os.path.join(TRAVAIL, '%s-%s.png' % (P.nom, n))).convert('RGB')
+        if n == 'matiere' and getattr(P, 'matiere_moitie', False): i_ = i_.resize((i_.width // 2, i_.height // 2), Image.BOX)          # voitures : 6 Mo de moins en mémoire graphique, le grain fin vient de grain.webp
+        i_.save(S('-%s.webp' % n), quality=q[n], method=6)
     for l, z in (('jour', J), ('nuit', N)): Image.fromarray(code(z['carte'], l)).save(S('-%s.webp' % l), quality=q[l], method=6)
     ti.save(S('-etiquettes.webp'), quality=60, method=6, lossless=False)
     # reflets : deux panoramas à gauche (jour, nuit), traces de doigts, poussière et rayures à droite (tuiles de 512)

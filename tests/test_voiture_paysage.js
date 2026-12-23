@@ -135,6 +135,19 @@ var surRoute = {}, nSur = 0, SOL_MAX = 0;
   verifie(!mal.length && b.length > 40 && nt > 0, b.length + ' bouches de tunnel, ' + nt + ' ouvrages', mal.slice(0, 3).join(' ; ') || undefined);
   M.barrage(E, 100, 20); verifie(!sain(E), 'barrage de déviation');
 })();
+/* petits giratoires : l’îlot bombé est dessiné à la hauteur où la voiture le franchit */
+(function () {
+  var c, b, q, i, k, x, z, y, n = 0, pire2 = 0, mal = [], S = r.nouveau(), e, d;
+  for (c in r.index.secteurs) {
+    b = bin('b/' + c + '.bin'); q = c.split('_');
+    for (i = 0; i < b.ot.length; i++) if (b.ot[i] === 18 && b.op[i] <= 26) {
+      x = 6144 + q[0] * 2048 + b.ox[i] / 32; z = -12288 + q[1] * 2048 + b.oz[i] / 32; y = b.oy[i] * 0.05 - 20; n++;
+      M.ilot(E, x, z, y, b.op[i] * 0.1); e = sain(E); if (e) mal.push(c + ':' + i + ' ' + e);
+      for (k = 0; k < E.n; k++) { if (E.N[k * 4 + 3] === 1) continue; r.sol(xm(E, k), zm(E, k), y + 0.8, S, {}); d = Math.abs(S.y - E.P[k * 4 + 1]); if (d > pire2) pire2 = d; }
+    }
+  }
+  verifie(n >= 8 && !mal.length && pire2 < 0.04, n + ' petits îlots bombés, dessinés là où on les franchit', 'à ' + rond(pire2 * 100, 1) + ' cm près');
+})();
 
 /* ================================================================== le sol fin */
 console.log('--- Sol');
@@ -167,6 +180,18 @@ console.log('--- Sol');
   }
   verifie(!mal && n > 3000, 'hauteurs lisibles partout', n + ' points');
   verifie(perce === 0, 'le sol fin ne perce jamais la chaussée', perce + ' points ' + ou2.slice(0, 6).join(', '));
+  /* … ni les embouchures : douze points par triangle de chaque carrefour ; et le plafond des carrefours souterrains */
+  var c0, F, K, q, u, v, g, nc = 0, pc = 0, oc = [], sou = P.souterrains(r);
+  for (t = 0; t < R.nxm.length; t++) {
+    if (!R.np[t] || sou[t]) continue; c0 = r.carrefour(t); F = c0.triangles; K = c0.sommets;
+    for (q = 0; q < F.length; q += 3) for (g = 0; g < 12; g++) {
+      u = ((g * 0.618) % 1); v = ((g * 0.414) % 1); if (u + v > 1) { u = 1 - u; v = 1 - v; } w = 1 - u - v;
+      x = K[F[q] * 3] * u + K[F[q + 1] * 3] * v + K[F[q + 2] * 3] * w; y = K[F[q] * 3 + 1] * u + K[F[q + 1] * 3 + 1] * v + K[F[q + 2] * 3 + 1] * w; z = K[F[q] * 3 + 2] * u + K[F[q + 1] * 3 + 2] * v + K[F[q + 2] * 3 + 2] * w;
+      ij = [Math.floor((x - zone.x0) / T), Math.floor((z - zone.z0) / T)]; tu = faites[ij[0] + '_' + ij[1]]; if (!tu) continue;
+      nc++; h = haut(tu, ij[0], ij[1], x, z); if (h > y - 0.01) { pc++; if (oc.indexOf(t) < 0) oc.push(t); }
+    }
+  }
+  verifie(nc > 1000 && pc < nc * 0.002, 'ni les embouchures des carrefours', pc + ' points sur ' + nc + ' ' + oc.slice(0, 6).join(', '));
   verifie(!decouvert, 'les tunnels sont recouverts, ou leur sol percé', couvert + ' points');
   /* deux tuiles voisines ont le même bord */
   var ecart = 0, nb = 0, nom, v, q, rab = 0; for (nom in faites) rab += faites[nom].rabattus || 0;

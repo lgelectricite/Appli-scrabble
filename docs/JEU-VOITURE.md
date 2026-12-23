@@ -261,6 +261,8 @@ Safari ferme sans prévenir une page trop lourde : viser **350 Mo en tout, 170 M
 | Cibles de rendu, ombres, rétroviseur | 30 |
 
 On jette une tuile à plus de 1 600 m, on la reprend à moins de 1 300 m. Une seule image envoyée à la carte graphique par image affichée.
+**Mesuré pour le paysage (J4, `normale`)** : photos 21,6 Mo, relief et cartes de sol 13,2, géométrie 21,6, matières 33,5, soit 90 Mo comme prévu au total (le relief et les matières dépassent un peu leur ligne, la géométrie et les photos restent dessous). En `eco` : 65 Mo en tout.
+**Mesuré pour la rue (J5)** : 43 Mo en `normale` (géométrie 10,3, façades, feuillages, silhouettes et panneaux 27,9, tables 5), 27 en `eco`, 48 en `haute`.
 
 ### 2.9 Le lecteur JS — `GG.sim.route` (js/sim/voiture-route.js), pur calcul, testable dans Node
 
@@ -319,25 +321,41 @@ r.renverser(id) ; r.relever([id]) ; r.renverse(id) → bool      objets légers 
 
 ### 3.1 Vivre avec le socle sans le modifier
 
-`voiture-jeu.js` copie superficiellement `donnees` puis remplace trois morceaux avant d’appeler `GG.sim.monde.creer({…, sansDecor: true})` :
-1. `relief.y` : les nœuds de `relief32.bin` recopiés à leur place (le terrain du socle passe **sous** le nôtre) ;
+**Livré : `GG.sim.paysage.retailler(donnees, { relief32, index, route, secteurs })` → une copie des données du décor** (l’original n’est jamais modifié sur place ; `secteurs` = `{ 'c_r': paquet de b/ }`), à donner à `GG.sim.monde.creer({…, sansDecor: true})` :
+1. `relief.y` : les nœuds de `relief32.bin` recopiés à leur place (le terrain du socle passe **sous** le nôtre) ; ceux qui traverseraient un tunnel sont enfoncés du strict nécessaire ;
 2. `batiments` : sans les boîtes dont le centre tombe dans un contour de `b/` (le reste des sections est recopié tel quel, `nb` recompté) ;
 3. `routes` : sans les tronçons à moins de 30 m du réseau (leurs lampadaires et leur trafic feraient double emploi) ; `vegetation` : cellules à zéro dans la bande de 40 m.
 
-Puis : `m.hauteur` est remplacé par `function (x, z)` qui rend le relief fin là où il est posé (les objets du décor l’appellent à chaque fois, ils se posent donc juste) ; enfin
+Puis `m.hauteur = p.hauteur` (relief fin là où il est posé, socle ailleurs : les objets du décor l’appellent à chaque fois, ils se posent donc juste) ; enfin
 `GG.sim.decor.creer({ monde: m, donnees: retaillees, renderer, scene, qualite, sans: 'aeroports,circulation' })` et `m.decor = d`. Ces accroches existent déjà (`sansDecor`, `sans`).
 Au retour au menu : `detruire()` partout, et `GG.sim.charge.oublier()` si l’on change de jeu.
 
 ### 3.2 `GG.sim.paysage` (js/sim/voiture-paysage.js) — sol fin, chaussée, bords, tunnels
 
 ```
-GG.sim.paysage.creer({ THREE, renderer, scene, monde, route:r, matieres, image(chemin) → Promise, qualite }) → Promise<p>
-p.maj(dt, camera, sujet, vitesse) ; p.preparer(x, z) → Promise (tout est net autour) ; p.poser('c_r') ; p.retirer('c_r')
+GG.sim.matieres.creer({ THREE, renderer, monde, image(chemin) → Promise, mat?, images?, qualite }) → Promise<mx>      js/sim/voiture-matieres.js, chargé AVANT voiture-paysage.js
+mx.nuanceur({ sommets, fragments, uniformes, defines }) → ShaderMaterial complet ; mx.habiller(materiau, options)      matériau Three d’un autre lot : ombres, brume, PLUS phares et lampes de tunnel
+mx.phares([…]) ; mx.meteo({…}) ; mx.octets() ; mx.detruire() ; mx.couches, .cotes, .teintes, .glsl, .uniformes      la rue et les voitures reprennent les mêmes matières, dans deux textures seulement
+
+GG.sim.paysage.creer({ THREE, renderer, scene, monde, route:r, matieres?, image(chemin) → Promise, qualite }) → Promise<p>      sans `matieres`, p crée les siennes (p.matieres)
+p.poser('c_r', paquetS, paquetB) ; p.retirer('c_r')      toujours APRÈS r.poser : p lit le relief, les îlots et les lampadaires
+p.maj(dt, camera, sujet, vitesse)      après m.maj ; p.preparer(x, z, y) → Promise (tout est net autour : rideau de chargement)
 p.meteo({ pluie 0..1, mouille 0..1, flaques 0..1 }) ; p.phares([{x,y,z, dx,dy,dz, force, codes:bool}])   2 au plus, calculés dans nos nuanceurs
-p.tunnel(x, y, z) → 0..1 ; p.exposition(dt) → facteur d’œil (0,8 à 2,4), appliqué APRÈS m.maj ; p.trace(x, y, z, dx, dz, largeur, force) ; p.effacerTraces()
-p.fermeture([{t, u}…] | null)   barrières et rubans d’une route fermée ; p.stats() → { appels, triangles, octets } ; p.detruire()
+p.brouillard({ visibilite (m), dessus (altitude), epaisseur } | null)      nappe de la Grande Corniche : on en sort en descendant ; le socle seul ne descend pas sous 500 m de visibilité
+p.tunnel(x, y, z) → 0..1 ; p.exposition(dt) → facteur d’œil (0,8 à 2,4), à MULTIPLIER à renderer.toneMappingExposure APRÈS m.maj
+p.trace(x, y, z, dx, dz, largeur, force)      un bout de gomme par roue et par image, dx, dz = chemin parcouru ; les bouts qui se suivent se raccordent ; p.effacerTraces()
+p.fermeture([{t, u}…] | null)   barrières d’une route fermée, 24 au plus ; p.hauteur(x, z) ; p.voir(camera, sujet) ; p.passages (passages piétons { t, u })
+p.stats() → { appels, triangles, route, sol, touffes, ombre, tuiles, octets, octetsMatieres… } ; p.detruire()
+GG.sim.paysage.mailleur, .relever, .passages, .bouches, .ouvrages, .routesParTuile      le calcul pur, essayé dans Node (tests/test_voiture_paysage.js)
 ```
-**Sol fin.** Triangulation adaptative (moitiés de triangles rectangles, grille 257²) faite au chargement d’une tuile, par tranches de 3 ms. Seuil d’erreur 0,35 m au bord de la route, relâché jusqu’à 2,9 m au-delà de 100 m (relief lissé σ = 3 m au-delà de 15 m) :
+**Comment c’est fait (écart avec le projet ci-dessous).** Le sol n’est pas triangulé à l’avance : la maille de 2 m reste dans des textures de hauteur, et la carte graphique y choisit elle-même ses niveaux de détail (carreaux de 32 à 512 m, passage continu, donc sans saut).
+Routes, murs, talus, voûtes : une seule réserve de sommets, bâtie par morceaux de 32 m près de la voiture et de 128 m au loin, dessinée en **un appel par matière**. Les murs sont dressés au pied même de `r.murs`. Les petits îlots de giratoire (2,6 m et moins) sont dessinés ici ; les plus grands reviennent à la rue.
+**Souterrains** : là où deux galeries se rejoignent, la paroi s’ouvre (bord 0), et un carrefour entièrement couvert (`GG.sim.paysage.souterrains(r)`) reçoit ses parois et sa dalle : le giratoire enterré de Fontvieille se traverse sans voir le ciel.
+**Mesuré** : 5 à 7 appels de dessin ; route et bords de 7 000 à 40 000 triangles (au-delà, les détails se simplifient d’eux-mêmes un peu plus tôt) ; sol 44 000 à 58 000 ; touffes 12 000 à 15 400 ; ombres 400 à 6 300.
+JavaScript de `p.maj` en roulant à 50 km/h dans Monaco, machine d’essai très chargée : 0,66 ms en moyenne, 7,8 ms au 99e centile, 22 ms au pire ; à 90 km/h sur la Moyenne Corniche, au rythme réel : 0,27 ms, 4,2 ms et 20,6 ms ; aucun trou à moins de 150 m. **Pas encore mesuré sur un iPhone.**
+**Rien d’autre ne se découpe tout seul** : le lot « rue » doit sauter les arbres et les bâtiments dont le pied tombe au-dessus ou devant un tunnel (`p.tunnel`, `r.brut`, bit tunnel).
+
+**Sol fin (premier projet, remplacé).** Triangulation adaptative (moitiés de triangles rectangles, grille 257²) faite au chargement d’une tuile, par tranches de 3 ms. Seuil d’erreur 0,35 m au bord de la route, relâché jusqu’à 2,9 m au-delà de 100 m (relief lissé σ = 3 m au-delà de 15 m) :
 **10 400 triangles par tuile en moyenne, 25 700 au pire** ; tuile lointaine (> 500 m), seuil 3 m : 800 **[mesuré]**. Un seuil uniforme de 0,3 m en coûterait 72 000 : à ne pas faire. Jupes de 6 m entre tuiles. Les triangles entièrement sous l’eau sont retirés
 (la mer du socle se voit).
 **Matière du sol.** La photo donne la teinte (fréquences basses) ; le grain vient de quatre matières CC0 mêlées selon la pente, la nature `m` et la distance : au-delà de 60 m, photo pure ; à 3 m de la voiture, matière pure teintée par la photo.
@@ -355,15 +373,25 @@ soutènement avec barbacanes et coulures, rocher (bande déplacée par un bruit,
 ### 3.3 `GG.sim.rue` (js/sim/voiture-rue.js) — bâtiments, végétation, mobilier
 
 ```
-GG.sim.rue.creer({ THREE, renderer, scene, monde, route:r, matieres, qualite }) → Promise<b>
-b.poser('c_r', paquetB) ; b.retirer('c_r') ; b.maj(dt, camera, sujet) ; b.heure(h) ; b.meteo(o)
-b.objet({ type, x, z, cap, variante }) → { x, z, pose({…}), renverser(vx, vz), retirer() }     cônes, portes, bottes de paille, colis, rampes des missions
-b.feu(noeud) → 'vert'|'orange'|'rouge' ; b.stats() ; b.detruire()
+GG.sim.rue.completer('c_r', paquetB, r)      À APPELER AVANT r.poser, p.poser et b.poser, avec le MÊME paquet : y ajoute les lampadaires qui manquent aux rues (1 104 en tout) ; deux fois ne change rien
+GG.sim.rue.creer({ THREE, renderer, scene, monde, route:r, matieres:mx, image(chemin) → Promise, mat (mat.json lu), qualite, autosAilleurs? }) → Promise<b>
+b.poser('c_r', paquetB) ; b.retirer('c_r')      après p.poser (il faut le relief)
+b.maj(dt, camera, sujet)      après m.maj et p.maj ; b.voir(camera, sujet) seul après un saut de caméra ; b.preparer(x, z) → Promise (rideau de chargement, avec p.preparer)
+b.objet({ type, x, z, y?, cap (degrés : là où regarde le devant), variante, etat, nom, large, long, haut }) → { x, z, pose({…}), renverser(vx, vz), retirer() }
+b.mission(g.objets)      à chaque image, le tableau des missions tel quel ; [] ou null à la fin : tout s’enlève
+b.renverser('c_r:rang', vx, vz) ; b.relever()      sur l’événement `renverse` de la conduite, en plus de r.renverser(id) ; au redémarrage, en plus de r.relever()
+b.feuEn = c.feuEn      à brancher sur la circulation ; sans elle, un cycle de secours de 40 s. b.feuDe = c.feu ; b.feu(noeud)
+b.autosAilleurs = true      si la circulation dessine elle-même les voitures garées ; b.garees(x, z, rayon, liste) → [{x, y, z, cap, variante}]
+b.train({ s?, sens?, vit? }) ; b.etatTrain() → { actif, x, y, z, vit… } (pour le son) ; b.voie.lire(abscisse, o)
+b.heure(h), b.meteo(o)      ne font rien : tout se lit dans le socle ; b.stats() ; b.detruire()
+GG.sim.rue.SORTES, .MISSIONS (genres d’objets) ; GG.sim.rue.calcul      le calcul pur, essayé dans Node (tests/test_voiture_rue.js)
 ```
-**Façades.** Vrais contours extrudés (de 8 sommets en moyenne), toits de tuiles à débord, génoises, bandeaux d’étage. Le nuanceur dessine fenêtres, volets, balcons, enduits (ocre, rose, crème, tirés de `cf`), coulures ; à moins de 40 m : volets et balcons en vrai relief,
-profondeur des tableaux de fenêtre par décalage. Rez-de-chaussée : portes, garages, vitrines aux **enseignes inventées** (« Boulangerie », « Glaces », « Presse », prénoms ; jamais une marque). La nuit, une partie des pièces s’allume, chacune à son heure.
-**Arbres.** De près (< 45 m) : troncs en vrai volume et branches en cartes ; plus loin : silhouettes d’un atlas photographié dans Blender sous 8 angles, avec normales. Le vent les remue. Les pins parasols du cap Ferrat et les palmiers de Beaulieu font le paysage : les soigner d’abord.
-**Voie ferrée** : ballast, caténaires et un train de temps en temps entre Villefranche et Cap-d’Ail.
+**Maisons.** Vrais contours extrudés ; pied descendu jusqu’au sol fin ; toits de tuiles à débord et génoise, noues dans les plans en L, toits plats à acrotère, cheminées, édicules. `programme` range chaque façade en travées et en étages selon le quartier (vieille maison, villa, immeuble, tour, chapelle, garage) ;
+murs, fenêtres et enduits sont dessinés par le nuanceur ; à moins de 70 m s’y ajoutent en vrai relief volets, appuis, stores, enseignes inventées, descentes d’eau, climatiseurs, et les balcons à moins de 140 m. Au-delà de 330 m (620 m pour les hautes) : une boîte de 10 triangles, même façade. La nuit, une partie des pièces s’allume, chacune à son heure, avec rideaux et meubles.
+Une maison qui mord dans un tunnel est poussée de quatre mètres au plus ; bâtie dessus, son plancher monte ; devant une bouche, elle n’est pas dessinée.
+**Arbres.** Onze essences, seize modèles bâtis au chargement (pas d’atlas de Blender, écart avec le projet) : à moins de 44 m, tronc, branches et rameaux en volume ; plus loin, silhouettes photographiées par la carte graphique au chargement, sous 8 angles, avec leurs normales. Le vent les remue.
+**Mobilier.** 22 sortes d’objets, 13 objets de mission ; halos des lampes ; les 16 lampes les plus proches éclairent façades et arbres, 28 éclairent la route (p). **Voie ferrée** : 11,7 km, ballast, caténaires, et un train de temps en temps.
+**Un seul tampon** de sommets pour tout ce qui est proche, bâti petit à petit (2 ms par image) : 3 à 5 appels de dessin, ombres comprises dans deux de plus.
 
 ### 3.4 Direction artistique
 
@@ -399,6 +427,7 @@ Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite larg
 | **Total** | **337 000** (≤ 350 000) | **160** (≤ 180) |
 
 JavaScript ≤ 6 ms : physique 0,6 · circulation 0,8 · missions et HUD 0,5 · paysage et rue 1,5 · socle 2,0. Rien n’est alloué dans la boucle. `eco` : pas d’ombres portées, touffes coupées, 9 tuiles. `haute` : rétroviseur vivant, reflets de proximité, ombres 2 048².
+**Mesuré pour la rue (J5, `normale`)** : 12 000 à 66 000 triangles en 3 à 5 appels, dont 7 000 à 38 000 pour les maisons proches, 3 000 à 37 000 pour les boîtes lointaines, 10 000 au plus de mobilier, 3 000 à 7 000 d’arbres ; ombres 8 000 à 19 000 (23 000 en `haute`). JavaScript de `b.maj` en roulant : 0,2 à 0,5 ms en moyenne, 4 ms au 99ᵉ centile sur la machine d’essai.
 Ordre de dégradation quand l’image ralentit : résolution, touffes, rétroviseur, distance des arbres ; **jamais la physique ni les commandes**.
 
 ---
@@ -424,34 +453,50 @@ Cinq créations, silhouettes à nous. Noms provençaux ou méditerranéens ; une
 | 100–0 km/h (39,3 / adhérence) | 41 m | 48 m (roues bloquées : 63) | 36 m | 39 m | 44 m |
 | Teintes | jaune mimosa, menthe, corail | rouge cerise, crème, bleu Riviera | bleu nuit, orange, vert | nacré, gris perle, prune | blanc, ocre, vert olive |
 
-### 4.1 Extérieurs — `outils/voitures/exterieur.py` (Blender, mêmes principes que `outils/cockpits/commun.py`)
+### 4.1 Extérieurs — `outils/voitures/exterieur.py` (fait)
 
-`data/corniche/voitures/<id>.bin` (GGP1, géométrie quantifiée : `pos` i16, `nor` octaèdre i16, `uv` u16, `mat` u8, `ao` u8, `idx` u16 ; pièces : caisse, 4 roues, volant vu du dehors, capote, essuie-glaces, portes fixes) + `<id>-peau.webp` (1 024², détails, salissures, feux).
-Trois niveaux : 25 000 triangles (la sienne), 6 000, 1 200 (garée, au loin). Matières : peinture (deux couches, paillettes discrètes, vernis), verre teinté, chrome, plastique noir, pneu, optiques avec profondeur. Une couleur se choisit au jeu, elle n’est pas cuite.
-Voitures de la circulation : 6 formes anonymes (petite, compacte, break, camionnette, vieille, bus) en 900 triangles, `circulation.bin`.
+La forme est une fonction de distance (caisse × pavillon, passages de roue et prises creusés, joints tracés) évaluée par un petit programme C++ (`geo.cpp`, compilé au premier lancement), tirée en maillage, allégée puis habillée par `caisse.py`, `forme.py` et `pieces.py` : Blender ne sert plus, un essai prend une à deux minutes.
+`VOITURES=<dossier de travail> python3 outils/voitures/exterieur.py <id> [apercu] ecrire` ; `circulation.py ecrire` pour les six formes, le vélo et la personne.
+`data/corniche/voitures/<id>.bin` (GGP1 : `pos` i16, `nor` octaèdre i16, `uv` u16, `mat` u8, `ao` u8, `pie` u8, `idx` u16 ; seule une moitié est stockée, le jeu la retourne) + `<id>-peau.webp` (1 024² : relief des joints, occlusion, poussière et projections). Environ 0,20 Mo par voiture.
+Pièces mobiles : quatre roues (moyeu et étrier à part), volant, deux essuie-glaces. Méta : `roues`, `feux`, `volant`, `essuies`, `boite`. **Les dimensions de `GG.sim.conduite.VOITURES` font foi** (longueur, largeur, hauteur, voies, empattement, pneu).
+Trois niveaux : ≤ 25 000 triangles (la sienne), ≤ 6 000 (dès 30 m, et pour l’ombre portée), ≤ 1 200 (dès 90 m). Matières, toutes dans un seul nuanceur : peinture en deux couches (fond, nacre rasante, paillettes, vernis), second ton, verre teinté, chrome, plastique grainé, pneu, jante à rayons, optiques creuses à projecteur, sellerie, conducteur.
+Une teinte se choisit au jeu (trois par voiture), elle n’est pas cuite.
+Circulation : 6 formes anonymes (petite, compacte, break, camionnette, vieille, bus) de 942 à 1 068 triangles, un vélo (940) et une personne (678) : `circulation.bin` + `circulation-peau.webp`, 0,10 Mo.
 
-### 4.2 Intérieurs — chaîne `outils/cockpits/commun.py` (JEUX-3D §11.9)
+### 4.2 Intérieurs — chaîne `outils/cockpits/commun.py` (JEUX-3D §11.9) (fait ; test : `tests/test_voiture_habitacles.js`)
 
-Un poste par voiture : `outils/voitures/interieur_<id>.py` → `data/corniche/voitures/<id>-poste.bin` et ses cartes (couleur, matière, jour, nuit, étiquettes, reflets), ≤ 1,05 Mo, ≤ 32 000 triangles, ≤ 14 appels. `GG.sim.cockpit.creer('<id>-poste', { lire, ecrans, … })` les affiche tel quel.
-Contenu : planche, casquette, aérateurs, commodos, volant cousu, combiné, levier et grille, frein à main, pédalier, sièges avant et haut des sièges arrière, contre-portes, montants, ciel de toit, rétroviseur, pare-soleil, ceintures ; usure légère, objets de vie (parapluie, sachet de croissants, plan de la côte).
-- `pitchoun` : planche claire, un gros compteur rond et un écran de 7 pouces ; `farandole` : tôle peinte, bois, volant fin à trois branches, cinq cadrans à aiguille, capote ouverte (le ciel est la vitre du dessus) ; `girelle` : cuir et maille technique, compte-tours central, palettes ;
-  `nacre` : planche en vague, deux grands écrans, bois clair ; `bastidon` : plastique solide, porte-gobelets, bordereaux, cloison et colis derrière.
-- Conduite à gauche. Œil du conducteur : cap 0, tangage −5°, champ 62° ; on voit 35 à 40 % de route au-dessus du volant.
-- **Clés des pièces mobiles** (posées par `c.regler(cle, v)`, `v` de 0 à 1) : `volant` (0,5 = droit ; 0 à 1 = −450° à +450°), `compteur`, `compte-tours`, `carburant`, `temperature`, `levier` (position du rapport), `frein-main`, `pedale.gaz`, `pedale.frein`, `pedale.embrayage`, `clignotant.g`, `clignotant.d`,
-  `essuie-glace`, `phares`, `palette.g`, `palette.d`. Écrans (`ecrans:{combine, central}`) : dessins vivants fournis par `voiture-modeles.js`, qui lisent l’état du §5.
-- Nuit : rhéostat, halo du tableau sur le pare-brise ; lampes de tunnel qui défilent dans l’habitacle (`c.lumieres` modulé par `p.tunnel`).
+Un poste par voiture : `outils/voitures/interieur_<id>.py` → `data/corniche/voitures/<id>-poste.bin` et ses six cartes (couleur, matière, jour, nuit, étiquettes, reflets) ; `grain.webp` est commun aux cinq. Plafonds : 1,05 Mo, 32 000 triangles, 14 appels.
+Pièces partagées : `habitacle.py` (volant, coussin, commodos, sièges, contre-portes, montants, rétroviseur, objets), `coque.py` (lit la carrosserie `<id>.bin` : pare-brise, montants, glaces de porte et essuie-glaces du poste sont **relevés sur elle**, donc alignés). Étapes : `apercu` (géométrie), `cuire jour nuit sonde`, `paquet`.
+Toute retouche de forme ou de matière demande de recuire (deux à trois minutes par voiture) ; un réglage de `meta` seul, `paquet`.
+- `pitchoun` : planche claire, un gros compteur rond et un écran de 7 pouces ; `farandole` : tôle peinte, noyer, volant fin à trois branches, cinq cadrans à aiguille, capote ouverte ; `girelle` : cuir corail et maille technique, compte-tours central, palettes ;
+  `nacre` : planche en vague, deux grands écrans, frêne clair ; `bastidon` : plastique solide, deux cadrans, porte-gobelet, « Tournée du jour », cloison et colis derrière.
+- Conduite à gauche. Champ 62° ; œil et tangage par voiture dans `FICHES[id].oeil` (tangage de −0,4° à −7°), **égaux à `OEIL` et `K['tangage']` du script** : le test le vérifie, un écart décale la planche de la carrosserie. Paysage : 60 % (pitchoun, girelle), 61 % (nacre), 64 % (bastidon), 65 % (farandole) de l’image, carrosserie et rétroviseurs déduits ; la route se lit dès 6,5 m environ au-dessus du volant.
+- **Clés des pièces mobiles** (posées par `a.maj` avec `c.regler(cle, v)`, `v` de 0 à 1) : `volant` (0,5 = droit ; 0 à 1 = −450° à +450°), `compteur`, `compte-tours`, `carburant`, `temperature`, `huile`, `levier.x` et `levier.y` (la grille, à la place de `levier`), `frein-main`, `pedale.gaz`, `pedale.frein`, `pedale.embrayage`,
+  `clignotant.g` et `clignotant.d` (voyants verts), `commodo.g` (la tige), `essuie-glace`, `phares`, `palette.g`, `palette.d`. Volant et pédales suivent dans l’image même, sans amorti. Une voiture n’a que les pièces qu’elle montre. Écrans `combine` et `central` : `GG.sim.voitures.ecrans(id)`.
+- **`meta` propre aux voitures** : `gain` et `soleil` (exposition du poste), `oeil.place` (l’œil dans le repère de la voiture), `verre` (`pare` : pare-brise courbe ; `balais`, `course` : secteurs essuyés, un par balai ; `ouvert` : sans toit), `miroir` (`m`, `l`, `h`, `r` : la glace du milieu ; `lunette`, `cotes`, `tetes`, `ouvert` : ce que voit le reflet calculé ; `portes` : glaces des rétroviseurs extérieurs).
+- **Rétroviseurs** : un seul maillage pour les trois glaces. `a.miroir(texture)` y met l’image vraie de `retro(…)` (qualité `haute`) ; `a.miroir(null)`, un reflet calculé : route, murs et ciel de l’endroit, lunette, montants et appuie-tête.
+- **Vu du dedans**, la carrosserie cache son propre habitacle, ses vitres, ses glaces de rétroviseur et, par les boîtes `FICHES[id].efface`, ce qui passerait devant la planche ; capot, ailes, essuie-glaces et coques de rétroviseur restent les siens. Le poste y ajoute ses vitres : pluie, balayage, traces en contre-jour, reflet de la planche.
+- Nuit : rhéostat, cadrans et écrans allumés, plafonnier ; en tunnel, chaque lampe qui passe éclaire l’habitacle (`ctx.tunnel` et les lampes de `matieres`).
+- **Départ au crépuscule** : la carte d’ombre du poste est rendue une première fois même si aucun rayon n’entre ; sinon WebGL refuse de dessiner tout le poste (défaut d’origine de `cockpit.js`, il touche aussi les avions).
+- **Mesuré** (décembre 2026) : 0,54 à 0,60 Mo par voiture (le `grain` commun de 140 ko compris), 20 300 à 23 100 triangles, 8 appels de dessin (poste, glaces et carrosserie vue du dedans), 14 dans le banc d’essai entier (sol, ciel et ombres compris), 12 en `eco` ; 22 à 24,5 Mo de textures en mémoire graphique, auxquels s’ajoute la carrosserie (6 à 7 Mo), qui reste affichée pour le capot : la ligne « voiture » du § 2.8 est dépassée d’environ 5 Mo vue du dedans. `a.maj` : moins de 0,01 ms de processeur, hors dessin des écrans. Dossier `voitures/` entier : 3,3 Mo.
 
-### 4.3 `GG.sim.voitures` (js/sim/voiture-modeles.js)
+### 4.3 `GG.sim.voitures` (js/sim/voiture-modeles.js) (fait ; test : `tests/test_voiture_modeles.js`)
 
 ```
-GG.sim.voitures.creer(id, { THREE, monde, renderer, lire(fichier, 'bin'|'image'), qualite, teinte, poste:bool }) → Promise<a>
-a.groupe (origine : milieu des essieux, au sol ; nez vers −z) ; a.poste (objet de GG.sim.cockpit, ou null) ; a.oeil {x,y,z,fov,tangage} ; a.cameras {capot, poursuite, large}
-a.maj(v, dt, { nuit, pluie, tunnel, camera }) ; a.teinte(n) ; a.vue('dedans'|'dehors') ; a.feux({ phares:0|1|2, stop, recul, g, d, detresse }) ; a.salir(0..1) ; a.detruire()
-GG.sim.voitures.circulation({ THREE, monde, lire, qualite }) → Promise<c> ; c.maj(trafic, camera, dt) ; c.detruire()          instances : voitures, cyclistes, piétons
-GG.sim.voitures.retro({ renderer, scene, qualite }) → { texture, rendre(camera, v), detruire() }        256 × 96, une image sur trois, `haute` seulement ; sinon ciel + phares suiveurs
+GG.sim.voitures.creer(id, { THREE, monde, renderer, lire(fichier, 'bin'|'image'), qualite, teinte, poste:bool, matieres }) → Promise<a>      matieres : GG.sim.matieres, pour la lumière des tunnels
+a.groupe (à ajouter à la scène ; origine : milieu des essieux, au sol ; nez vers −z) ; a.poste (objet de GG.sim.cockpit, ou null si l’habitacle manque) ; a.oeil {x,y,z,fov,tangage} ; a.cameras {capot {x,y,z,fov,tangage}, poursuite et large {distance, hauteur, vise, fov}}
+a.maj(v, dt, { nuit, pluie, camera, tunnel, route:{ hg, hd, dg, dd }, bati (0 à 1 : murs clairs ou verdure), croises, carte:{ points:[x, z…], n, distance, sens, texte } })      v : état du § 5 ; ctx réutilisé d’une image à l’autre ; tout est facultatif sauf camera
+a.lumieres [2] { x, y, z, dx, dy, dz, force, codes } : à donner tels quels à mx.phares(a.lumieres) ; a.feux({ phares:0|1|2, stop, recul, g, d, detresse }) ; a.feux(null) : feux déduits de v
+a.teinte(n) ; a.teintes [{ nom }] ; a.vue('dedans'|'dehors') ; a.niveau(0|1|2|'auto') ; a.salir(0..1) ; a.poser(x, y, z, cap) puis a.maj(null, dt, …) (garage) ; a.mesures() → { triangles, appels, octets } ; a.detruire()
+GG.sim.voitures.circulation({ THREE, monde, lire, qualite, matieres }) → Promise<c> ; c.groupe ; c.maj(trafic, camera, dt, { nuit, pluie, lumieres:a.lumieres }) ; c.croises (à rendre à a.maj) ; c.mesures() ; c.detruire()
+GG.sim.voitures.retro({ renderer, scene, qualite, cacher:[objets], portee:260 }) → { texture, actif, rendre(camera, v, a.groupe, force) → bool, detruire() }      256 × 96, une image sur trois, `haute` seulement ; l’appelant garde ses phares suiveurs ailleurs
+GG.sim.voitures.ecrans(id) → { combine, central } ; GG.sim.voitures.FICHES[id].cadrans { vitesse, tours, rapports } : la pleine échelle des aiguilles (`compteur`, `compte-tours` et `levier` vont de 0 à 1 sur elle), à graver telle quelle dans l’habitacle
 ```
-**Reflets.** `scene.environment` du socle donne ciel, soleil et horizon. On y ajoute, dans le nuanceur de peinture, le proche : ligne d’horizon locale par côté (hauteur du mur ou du rocher, `hg`/`hd`), teinte du sol, lampes de tunnel et phares croisés. En `haute` : petit cube de 96 px autour de la
-voiture, une face par image. L’ombre sous la voiture est une tache douce cuite, plus l’ombre portée du socle. Vitres : reflet léger de la planche, gouttes, poussière à contre-jour.
+**Dessin.** Une voiture : 4 appels (opaque, vitres, tache de contact, éclats). La circulation : un appel par forme présente, un pour les vélos, un pour les gens, un pour les ombres de contact et les halos : 9 au plus ; la portée (420 m voitures, 250 m vélos, 150 m piétons) se resserre seule, en fondu, pour rester sous 20 000 triangles
+(12 000 en `eco`). Une voiture qui engloberait la caméra s’efface. La circulation ne projette pas d’ombre : une tache de contact la pose au sol. Les gens : un seul maillage plié dans le nuanceur, neuf poses, toutes paisibles (§ 6.2).
+**Reflets.** Le nuanceur de peinture lit le ciel du monde (`mCielLut`) et y ajoute le proche : horizon local par côté (hauteur du mur ou du rocher, `hg`/`hd`, à la distance `dg`/`dd`), chaussée, mer, lampes de tunnel et phares croisés, qui défilent avec la route. Le petit cube de 96 px prévu en `haute` n’est pas fait : six
+rendus de scène en plus pour un gain que l’horizon local donne déjà presque. `creer` ramène aussi le biais de la carte d’ombres à −0,00008 : à −0,0004 (réglage de l’avion), l’ombre se décollait des roues de plus d’un mètre.
+
 
 ---
 
@@ -610,6 +655,7 @@ Calés sur les routes et la conduite **corrigées par le contrôle commun** (lim
 
 **Données définitives (version 261223, posées dans cette copie le 23 décembre à 3 h 45 UTC)** : routes, murs, sol et conduite ont été corrigés après 1 000 km d’essais (coins de rue reculés, pointes de murs émoussées, tunnels, giratoires, objets légers renversables, remise sur la route avec `q`). Rapport : contrôle « voiture-controle.md ».
 Tout ce qui a été mesuré avant (temps, seuils, relevés à corriger, protections d’obstacles) est à relancer sur ces données : `node tests/outils/joue-missions.js tout`. Énergie de la mission 11 : une batterie pleine ne récupère rien, la faire partir à 60 %. Un objet léger renversé est une petite faute de soin, pas un choc.
+Relancé sur ces données pour les missions et le défi du jour : les 26 missions donnent trois étoiles au conducteur « moyen » (graine 8), les seuils et `RELEVES` ci-dessus en viennent. Mission 11 : `g.preparer` fait partir la Nacre à 80 %, et cela suffit (0,95 à 1,14 kWh rendus, seuils 0,6 et 0,9).
 
 ### 7.2 Les chapitres
 
@@ -730,7 +776,7 @@ GG.sim.test { etat(), avancer(s, muet), commander(fn), camera(nom), jeu() }
 | **S5** | `inclinaison.js` | textes et cibles de `essai()` pour `type:'voiture'` (« Prenez le volant ») | essai propre dans `voiture-jeu.js` |
 | **S6** | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie | sons existants |
 | **S7** | `monde.js` | `creer({ limites:{hd, pres, dpres, mo} })` pour borner les photos lointaines | qualité `eco` pour les photos : ombres perdues ; **à demander tôt** |
-| **S8** | `cockpit.js` | option `vif:[clés]` : ces pièces suivent sans amorti (aujourd’hui ≈ 70 ms de retard, visible sur un volant) ; ignorer les calculs d’avion si `vehicule:'voiture'` | retard léger du volant 3D |
+| **S8** (fait) | `cockpit.js` | option `vif:[clés]` : ces pièces suivent sans amorti ; option `vehicule:'voiture'` : pas de calcul d’avion, `c.maj(v, null, dt, bord)` remplit `X` pour les écrans (`v`, `bord`, `vi`, `tours`, `essence`, `cap`, `alertes`, `heure`), l’essuie-glace et les feux suivent `c.regler` | retard léger du volant 3D |
 
 ### 8.4 Ordre de construction
 

@@ -80,12 +80,24 @@ class Voiture:
         N = unitaire(gradient(F, V)); N[V[:, 0] == 0, 0] = 0; N = unitaire(N); dit('zones', len(T)); s.brut = (V, T, L, N, code)
         with open(f, 'wb') as q: pickle.dump(s.brut, q)
 
+    @staticmethod
+    def ebarber(T, L, tours=8):
+        """efface les miettes et les dentelures d'une zone (un triangle cerné par une autre zone la rejoint) : sans quoi un maillage léger reste accroché à leurs coins"""
+        a = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); c = a[:, 0].astype(np.int64) * (T.max() + 1) + a[:, 1]; o = np.argsort(c, kind='stable'); m = np.nonzero(c[o][1:] == c[o][:-1])[0]; n = len(T); v = -np.ones(3 * n, int); v[o[m]] = o[m + 1] % n; v[o[m + 1]] = o[m] % n; v = v.reshape(3, n); L = L.copy()
+        for _ in range(tours):
+            q = np.where(v >= 0, L[v], -1); d = [(q[i] == q[j]) & (q[i] >= 0) & (q[i] != L) for i, j in ((0, 1), (1, 2), (0, 2))]; L = np.where(d[0], q[0], np.where(d[1], q[1], np.where(d[2], q[2], L)))
+        return L
+
     def reduire(s, cible, poids_n=0.10, garder=None, poids=None, fusion=None, accord=0.0):
         V, T, L, N, code = s.brut
         if fusion: inv = {v[0]: c for c, v in code.items()}; L = L.copy(); [L.__setitem__(L == inv[a], inv[b]) for a, b in fusion.items() if a in inv]
         if garder is not None: k = np.isin(L, [c for c in code if code[c][0] in garder]); T, L = T[k], L[k]
+        if cible < 2000: L = s.ebarber(T, L)
         w = np.ones(len(V)) if poids is None else poids(V); fa = np.array([{'liner': 0.02, 'dessous': 0.02, 'arches': 0.10, 'prise': 0.10, 'bas': 0.3}.get(code[int(c)][0], 1.0) for c in L]); m = np.zeros(len(V)); [np.maximum.at(m, T[:, k], fa) for k in range(3)]
         T, L = simplifier(V, T, L, N, cible, poids_n, bord=12, poids=w * m, accord=accord)
+        for _ in range(3 if cible < 2000 else 0):                       # les coins disparus libèrent d'autres arêtes
+            if len(T) <= cible: break
+            L = s.ebarber(T, L, 2); T, L = simplifier(V, T, L, N, cible, poids_n, bord=12, poids=w * m, accord=accord)
         # normale par (sommet, zone), prise 2 mm à l'intérieur de la zone : l'arête d'un passage de roue reste vive
         c = V[T].mean(1); cle = np.stack([T.ravel(), np.repeat(L, 3)], 1); u, i = np.unique(cle, axis=0, return_inverse=True); i = i.reshape(-1); P = V[u[:, 0]]; d = np.zeros_like(P); np.add.at(d, i, unitaire(np.repeat(c, 3, 0) - V[T.ravel()])); l = np.linalg.norm(d, axis=1)
         nz = np.bincount(u[:, 0], minlength=len(V))[u[:, 0]] > 1; Q = P + np.where(nz & (l > 1e-6), 0.002 / np.maximum(l, 1e-6), 0)[:, None] * d; n = unitaire(gradient(s.F, Q)); m = P[:, 0] == 0; n[m, 0] = 0; n = unitaire(n); T = i.reshape(-1, 3); q = {}
@@ -104,7 +116,13 @@ class Voiture:
         zp = np.array([z_av, z_av + 0.25 * (z_planche - z_av), z_planche - 0.10, z_planche - 0.02, z_planche, z_planche - 0.01, z_planche - 0.10]); yp = np.array([0.0, 0.012, 0.045, 0.040, 0.012, -0.12, -0.42]); wp = np.interp(zp, zs, w); xs = np.linspace(0, 1, 6); yb = ceinture(np.full(len(zp), z_planche)); yb[:3] = ceinture(zp[:3])
         lots.append(nappe(np.stack([np.stack([wp * x, yb + yp - 0.02 * x ** 4, zp], 1) for x in xs], 1), mat, 'planche', inverse=True))
         zt = np.array([z_tablette - 0.34, z_tablette - 0.33, z_tablette]); wt = np.interp(zt, zs, w); yt = ceinture(zt) + np.array([-0.30, -0.015, -0.005]); lots.append(nappe(np.stack([np.stack([wt * x, yt, zt], 1) for x in (0, 0.5, 1)], 1), mat, 'tablette', inverse=True))
-        for q in lots: q.sombre = True
+        for q in lots:
+            q.sombre = True
+            for _ in range(40):                                                    # rien ne dépasse de la carrosserie
+                m = s.F(q.V) > -0.012
+                if not m.any(): break
+                h = m & (q.V[:, 1] > plancher + 0.12); b = m & ~h; q.V[m, 0] *= 0.985; q.V[h, 1] -= 0.010; q.V[b, 2] += ((z_av + z_tablette) / 2 - q.V[b, 2]) * 0.03; q.V[b, 1] += (plancher + 0.05 - q.V[b, 1]) * 0.05
+            q.N = normales(q.V, q.T)
         for (x, yy, z, banc) in sieges:
             if banc: a = siege(150, sell, l=min(0.30, x + 0.02), dossier=0.56); a.miroir = True; lots.append(a.bouge(T3(x, yy, z)))
             else: a = siege(170, sell); a.miroir = True; lots.append(a.bouge(T3(x, yy, z)))

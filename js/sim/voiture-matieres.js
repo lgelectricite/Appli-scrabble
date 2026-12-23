@@ -7,6 +7,8 @@
  *   mx.cotes[rang], mx.teintes[rang]   mètres couverts par l’image ; couleur moyenne linéaire
  *   mx.uniformes                uniformes communs : à fusionner PAR RÉFÉRENCE dans tout nuanceur qui emploie mx.glsl
  *   mx.glsl.declarations, .outils, .matieres, .lumiere, .fin      morceaux de nuanceur (dans cet ordre)
+ *       fonctions : vMatiere, vMatiere1 (coordonnées de l’objet, en mètres), vMatiereP, vFin, vTriple (coordonnées du monde : poser d’abord
+ *       mxDx = dFdx( vRel ), mxDy = dFdy( vRel ) dans main), vGrain, vNormale, vCreneau, vBande, vH, vBruit ; lumière : vEclaire, vLampes, vSoleil
  *   mx.nuanceur({ sommets, fragments, uniformes, defines, … }) → ShaderMaterial complet (ombre portée, brume, phares, lampes de tunnel)
  *   mx.habiller(materiau, options)     matériau Three standard : ce que fait m.habiller du monde, PLUS les phares et les lampes de tunnel.
  *                               options : celles de m.habiller, et sansPhares, tunnel:false (l’objet n’est jamais sous terre)
@@ -140,6 +142,20 @@
     '  }',
     '  E /= 1.0 + 0.085 * E.g;',                                                                  // l’œil se ferme un peu devant un mur tout proche
     '}'
+  ].join('\n');
+
+  /* Ombre portée : seize lectures pondérées (filtre en toit), au lieu des dix-sept lectures dures de three.js — même prix, plus de marches d’escalier ;
+     elle s’efface au bord de la carte au lieu de s’arrêter net */
+  var OMBRE_DOUCE = [
+    'float getShadowMask() {',
+    '#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0',
+    '  if ( ! receiveShadow ) return 1.0;',
+    '  vec3 c = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w; c.z += directionalLightShadows[ 0 ].shadowBias; vec2 b = abs( c.xy - 0.5 ); float bord = max( b.x, b.y );',
+    '  if ( ! ( bord < 0.495 && c.z < 1.0 ) ) return 1.0;',                                       // écrit ainsi pour qu’une normale nulle rende « au soleil »
+    '  vec2 t = directionalLightShadows[ 0 ].shadowMapSize, p = c.xy * t - 0.5, i = floor( p ), f = p - i; vec4 wx = vec4( 1.0 - f.x, 1.0, 1.0, f.x ), wy = vec4( 1.0 - f.y, 1.0, 1.0, f.y ); float s = 0.0;',
+    '  for ( int y = 0; y < 4; y ++ ) for ( int x = 0; x < 4; x ++ ) s += wx[ x ] * wy[ y ] * step( c.z, unpackRGBAToDepth( texture2D( directionalShadowMap[ 0 ], ( i + vec2( float( x ), float( y ) ) - 0.5 ) / t ) ) );',
+    '  return mix( s / 9.0, 1.0, smoothstep( 0.44, 0.495, bord ) );',
+    '#else', '  return 1.0;', '#endif', '}'
   ].join('\n');
 
   var LUMIERE = [
@@ -285,7 +301,7 @@
         uniforms: u, defines: p.defines || {}, lights: !!lum, side: p.cote === undefined ? THREE.FrontSide : p.cote, transparent: !!p.transparent, depthWrite: p.profondeur !== false,
         vertexShader: 'precision highp sampler2DArray;\nprecision highp usampler2DArray;\nprecision highp usampler2D;\n#include <common>\n' + (lum ? '#include <shadowmap_pars_vertex>\n' : '') + OUTILS + '\nuniform vec4 vEau;\nuniform float uTemps;\nuniform float uNuit;\nuniform sampler2D mGrain;\n' + p.sommets,
         fragmentShader: ['precision highp sampler2DArray;', 'precision highp usampler2DArray;', 'precision highp usampler2D;', '#include <common>', '#include <packing>',
-          lum ? '#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>' : 'float getShadowMask() { return 1.0; }',
+          lum ? '#include <lights_pars_begin>\n#include <shadowmap_pars_fragment>\n' + OMBRE_DOUCE : 'float getShadowMask() { return 1.0; }',
           g.uniformes, g.ombreUniformes, DECL_MONDE, DECLARATIONS, g.brume, g.ombre, OUTILS, MATIERES, PHARES, LUMIERE, p.fragments].join('\n')
       });
       if (p.melange) m.blending = p.melange;
