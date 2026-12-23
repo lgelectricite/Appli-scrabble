@@ -34,6 +34,7 @@ nécessaire pendant les parties.
 | 🎴 **8 américain** | 2–5 | Le jeu de cartes façon Uno : même couleur ou même valeur, le **8 est joker**, le Valet saute, l'As change de sens, les **2 se cumulent**. Mains adverses **jamais transmises**. Points de manche en manche. |
 | ♠️ **Blackjack** | 1–4 | Face au croupier, sur la table en demi-lune : **composez votre mise en empilant les jetons** (1, 5, 25, 100, 500 — n'importe quel montant, 50 comme 137), effacez-la si besoin, puis validez, tirez, restez, doublez ou **séparez les paires** (deux mains jouées l'une après l'autre). À plusieurs, chacun a **sa place à la table** (plaque et cartes). Blackjack payé **3 pour 2**, le croupier tire jusqu'à 17. Chacun mise la cagnotte de **son** téléphone. |
 | ♦️ **Solitaire** | 1 | Le Klondike classique, tirage 1 ou 3 cartes, dans la **salle de casino**. Records par niveau. |
+| ✈️ **Ciel d'Azur** | 1 | **Simulateur de vol au-dessus de la vraie Côte d'Azur**, de l'Estérel à Menton (photos aériennes, relief, bâtiments et routes de l'IGN). **Quinze missions** en cinq chapitres (premier envol, tour des îles, feu dans l'Estérel, slalom au ras de l'eau, voltige, gorges du Loup, panne moteur, mistral de travers, nuit, brouillard…), trois objectifs et trois étoiles chacune, cumulés d'un essai à l'autre. **Vol libre** : quatre avions originaux (école, voltige, bombardier d'eau, ligne), huit départs, heure, ciel et vent au choix. Pilotage **assisté** ou **réaliste**, manche tactile, inclinaison du téléphone, clavier ou manette, toujours en paysage. Le décor (une dizaine de Mo) se télécharge **au premier vol, une seule fois**, puis tout marche hors ligne ; les photos en haute définition suivent en tâche de fond. |
 | 💬 **Discussion** | 2–12 | La **messagerie du salon** : discutez entre téléphones sur le réseau local, **sans Internet** — dans l'avion, le train, au fond des bois. Bulles par participant, heure d'envoi, emojis à envoi rapide, vibration à la réception, le clavier reste ouvert pour enchaîner. Les messages passent de téléphone à téléphone via l'hôte et **ne sont enregistrés nulle part** : le salon fermé, la conversation disparaît. |
 
 ## La cagnotte de jetons 🪙
@@ -145,7 +146,7 @@ tour, écran masqué entre les tours quand il y a des infos cachées).
 Presque tous les jeux se jouent **en solo** : les jeux de réflexion le sont
 par nature (Sudoku, Mots mêlés/croisés/fléchés, Solitaire, Blackjack,
 l'aventure Bonbons, la série Mot Mystère…). Les jeux de **pur solitaire**
-— Sudoku, Mots croisés, Mots fléchés, Solitaire et Bonbons — s'ouvrent
+— Sudoku, Mots croisés, Mots fléchés, Solitaire, Bonbons et Ciel d'Azur — s'ouvrent
 d'ailleurs **directement** au toucher de leur boîte, sans écran de
 configuration. Et **13 jeux embarquent des
 adversaires IA** — bouton « 🤖 Jouer seul contre l'ordinateur » sur l'écran
@@ -187,8 +188,16 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
   est compressée et transportée dans une **URL encodée en QR code**, la
   réponse par QR ou copier/coller.
 - `sw.js` — service worker : application 100 % hors ligne après la première visite.
+- `js/sim/` et `docs/JEUX-3D.md` — le socle des jeux 3D (chargeur, écran paysage,
+  commandes, monde, décor, sons, modèle de vol). Le menu est là dès le
+  démarrage ; bibliothèque 3D et décor ne se chargent qu'au premier vol, dans un
+  cache à part (`gggames-3d-1`) qui survit aux mises à jour de l'application.
+  **Mettre le décor à jour** : publier les nouveaux fichiers de
+  `data/cote-azur/` avec leur `monde.json` ; chaque téléphone reprend seulement
+  ceux dont la taille a changé (augmenter `version` dans `monde.json` pour tout
+  reprendre), et garde l'ancien décor tant que le nouveau n'est pas complet.
 - `relay/` — le petit serveur de rendez-vous des parties en ligne (facultatif)
-- `tests/` — suites de tests automatisés (logique des 24 jeux, moteur de Mots,
+- `tests/` — suites de tests automatisés (logique des 25 jeux, moteur de Mots,
   IA, cagnotte, interface via Playwright) ; GitHub Actions les rejoue à chaque
   push (`.github/workflows/tests.yml`). Les adversaires IA sont éprouvés par
   des **parties entièrement jouées par les robots** (`tests/test_bots.js` +
@@ -201,6 +210,13 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
   [an-array-of-french-words](https://www.npmjs.com/package/an-array-of-french-words) (MIT).
 - QR codes : [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)
   (MIT) et [jsQR](https://github.com/cozmo/jsQR) (Apache-2.0).
+- Affichage 3D : [Three.js](https://threejs.org) r159 (MIT, © 2010-2023 Three.js Authors).
+- Décor de Ciel d'Azur (`data/cote-azur/`, détails dans son `CREDITS.md`) :
+  - © IGN — BD ORTHO, RGE ALTI, BD TOPO (Géoplateforme), Licence Ouverte Etalab 2.0 ;
+  - relief lointain Copernicus DEM GLO-90, © DLR e.V. 2010-2014 et © Airbus Defence
+    and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA) ;
+  - [Sentinel-2 cloudless 2016](https://s2maps.eu) par EOX IT Services GmbH (contient des
+    données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.
 
 ## Limites connues
 

@@ -1,0 +1,384 @@
+# Les jeux 3D de GGgames — cahier de conception
+
+Deux jeux, un même monde : la **vraie Côte d’Azur** (Cannes, Antibes, Nice, Monaco, Menton et
+l’arrière-pays), fabriquée à partir des données ouvertes de l’IGN.
+
+- **Ciel d’Azur** (`avion`) : simulation de vol. Vol libre et missions à trois étoiles.
+- **Corniche** (`voiture`) : simulation de conduite, dans un second temps, sur le même socle.
+
+Objectif : ce qu’un téléphone peut faire de plus réaliste dans un navigateur — une physique juste, un
+paysage reconnaissable, une belle lumière — en restant **ludique dès la première minute**.
+
+Règles de code (rappel de `docs/V2-GUIDE.md`) : ES5 (`var`, `function`), aucun module ES, aucune
+étape de construction, commentaires en français, apostrophes typographiques « ’ » dans les textes affichés
+(jamais d’apostrophe droite dans une chaîne `'…'`), `GG.esc` pour tout texte variable mis dans du HTML,
+espaces insécables dans « … » et devant ; : ! ?, rien ne doit planter hors ligne. Créations originales
+uniquement : aucun nom, logo ou modèle d’avion/voiture réel ; les lieux, eux, sont réels.
+
+---
+
+## 1. Fichiers
+
+| Fichier | Rôle | Chargé |
+|---|---|---|
+| `js/games/avion.js` | module du registre : menu, carte des missions, progression, table `MISSIONS` | au démarrage |
+| `css/games/avion.css` | menu et HUD | au démarrage |
+| `js/sim/charge.js` | chargeur : bibliothèque, scripts, données, progression, cache hors ligne | au démarrage |
+| `vendor/three.min.js` | Three.js r159 (MIT), global `THREE` | à la demande |
+| `js/sim/outils.js` | décompression des paquets, hasard reproductible, petits calculs | à la demande |
+| `js/sim/monde.js` | terrain, mer, ciel, lumière, brume, météo, sol physique | à la demande |
+| `js/sim/decor.js` | bâtiments, arbres, aéroports, nuages, lumières de nuit, bateaux, effets | à la demande |
+| `js/sim/ecran.js` | plein écran paysage, rendu, boucle, qualité adaptative | à la demande |
+| `js/sim/commandes.js` | manche tactile, gaz, boutons, inclinaison, clavier, manette | à la demande |
+| `js/sim/sons.js` | moteurs, vent, roulement, alarmes (synthèse Web Audio) | à la demande |
+| `js/sim/avion-vol.js` | modèle de vol (pur calcul, testé dans Node) | à la demande |
+| `js/sim/avion-modeles.js` | avions et cockpits en 3D, instruments | à la demande |
+| `js/sim/avion-jeu.js` | partie en cours : caméras, HUD, missions, notation | à la demande |
+| `data/cote-azur/*` | décor fabriqué par `outils/cote-azur/` | à la demande |
+
+Tous les fichiers `js/sim/*.js` sont des IIFE qui complètent `GG.sim` (créé s’il n’existe pas) et
+exportent aussi par `module.exports` quand `module` existe ; ils ne touchent ni au DOM ni à `THREE` au
+chargement (seulement dans leurs fonctions).
+
+## 2. Repère et unités
+
+Mètres, secondes, radians à l’intérieur ; degrés dans les données et l’affichage.
+`x` vers l’**est**, `y` vers le haut (altitude en m, mer = 0), `z` vers le **sud**. Origine au centre de la
+zone (Lambert 93 : est 1 038 672, nord 6 293 480). Zone détaillée : x de −28 672 à 28 672, z de −20 480 à
+20 480. Cap 0 = nord = −z, 90 = est = +x. Avion : nez vers −z, aile droite vers +x, haut vers +y
+(repère Three.js). Quaternions `{x,y,z,w}` corps → monde.
+
+Repères utiles (x, z en m) : aéroport de Nice (800, 0) ; seuil 04R (326, 1379) ; seuil 22L (2302, −825) ;
+Promenade des Anglais (3500, −3800) ; vieux Nice et château (6100, −3800) ; cap Ferrat (9800, −2300) ;
+Èze village (11700, −6900) ; Monaco (17300, −8600) ; Menton (25000, −15000) ; cap d’Antibes (−4200, 12200) ;
+fort Carré d’Antibes (−5200, 7700) ; île Sainte-Marguerite (−11000, 16100) ; île Saint-Honorat (−11200, 17600) ;
+Cannes, la Croisette (−13300, 13700) ; aéroport de Cannes (−19400, 13300) ; Estérel (−27000, 18500) ; altisurface de
+montagne « Cipières » (−27700, −12000, altitude 1 111 à 1 139 m, en pente). Vérifier sur les données.
+
+## 3. Données `data/cote-azur/`
+
+`monde.json` : `{zone, tuile:8192, colonnes:7, rangees:5, margeTuile, solMer, tuiles:['c_r'…], aero, loin,
+pistes, fichiers:{chemin: octets}}`. Rangée 0 = nord, colonne 0 = ouest. Une tuile absente de `tuiles` est
+de la mer. Piste : `{id, aero, noms:['04R','22L'], a:{x,y,z}, b:{x,y,z}, largeur, longueur, cap, surface:'dur'|'herbe',
+avant:[m,m]}` (`a` = seuil du premier nom, on y atterrit au cap `cap` ; `avant` = bitume avant chaque seuil).
+
+- `sol/c_r.webp` (1024², ≈ 8 m/pixel, obligatoire) et `sol/hd/c_r.webp` (2048², ≈ 4 m/pixel, téléchargé
+  ensuite, affiché près de l’avion). Chaque image déborde de 4 pixels sur 2048 de chaque côté
+  (`margeTuile` = 4/2048) : l’UV utile va de `m` à `1−m`.
+- `aero/nice.webp`, `aero/cannes.webp` (2048²) : 2 et 1,5 m/pixel, emprise dans `monde.aero`.
+- `relief.bin` (`y` : u16, 1793 × 1281, pas 32 m, unité 0,25 m), première ligne au nord. Les plates-formes des
+  pistes sont déjà nivelées, la mer est à 0.
+- `rivage.bin` (`d` : u8, 3584 × 2560, pas 16 m) : distance signée au rivage, 2 m par cran, 128 = rivage,
+  < 128 = eau (à filtrer en bilinéaire : le trait de côte est net bien au-delà du pas de la grille).
+- `vegetation.bin` (`v` : u8, 1792 × 1280, pas 32 m) : `v & 63` = couverture 0–63, `v >> 6` = type (0 feuillus et
+  mixte, 1 conifères, 2 oliviers et vergers, 3 maquis bas).
+- `batiments.bin` : 230 000 boîtes rangées par carré de 2 048 m et, dans chaque carré, **du plus gros au
+  plus petit** (dessiner les N premières = niveau de détail). Champs décrits dans `meta.doc`. L’altitude du
+  pied se lit sur le relief. Couleur du toit prise sur la photo.
+- `routes.bin` : grands axes (importance 1 à 4), pour l’éclairage de nuit et la circulation.
+- `loin.webp` (2048², 204,8 km de côté) et `loin.bin` (513², pas 400 m, unité 1 m) : l’horizon, des Alpes à la mer.
+
+Lecture : `GG.sim.outils.lirePaquet(ArrayBuffer)`.
+
+## 4. Interfaces
+
+### 4.1 `GG.sim.charge` (js/sim/charge.js)
+```
+GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}}) → Promise<donnees>
+   donnees = { monde: monde.json, relief, rivage, vegetation, batiments, routes, loin   (paquets lus),
+               image: function (chemin) → Promise<ImageBitmap | HTMLImageElement> }
+GG.sim.charge.poids('avion') → Promise<{octets, manquants}>      (pour annoncer le téléchargement)
+GG.sim.charge.hd({progres}) → Promise                            (garde les tuiles HD hors ligne, au calme)
+GG.sim.charge.pret() → Promise<bool>                             (tout l’obligatoire est déjà en cache ?)
+```
+Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
+Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
+survit aux mises à jour de l’appli.
+
+### 4.2 `GG.sim.monde` (js/sim/monde.js)
+```
+var m = GG.sim.monde.creer({ donnees, renderer, scene, qualite })   → Promise<m>
+m.hauteur(x, z)            altitude du sol (0 en mer), exactement la surface dessinée
+m.normale(x, z)            → {x,y,z}
+m.sol(x, z)                → {y, nx, ny, nz, type:'mer'|'piste'|'herbe'|'terre'|'ville'|'foret', piste: id|null}
+m.distRivage(x, z)         mètres, négatif en mer
+m.heure(h)                 0–24 : soleil, lumières, couleurs du ciel, nuit ; m.nuit 0..1 ; m.soleil {x,y,z} (direction)
+m.meteo({nuages 0..1, base (m), visibilite (m), vent:{de (deg), force (m/s), rafales}, pluie 0..1, houle 0..1})
+m.vent(x, y, z, t, sortie) → {x,y,z}  vent + gradient de sol + turbulences + ascendances de relief
+m.maj(dt, camera, sujet)   à chaque image ; sujet = {x,y,z} suivi (ombres, tuiles HD, arbres)
+m.habiller(materiau)       ajoute la brume commune et l’éclairage à un matériau Three standard
+m.uniformes                uniformes partagés (soleil, brume, temps, nuit)
+m.obstacle(x, y, z, rayon) → null | {type:'immeuble'|'arbre'|'pylone', haut}
+m.pistes, m.zone, m.decor (objet de decor.js), m.stats() → {appels, triangles, textures}
+m.detruire()
+```
+Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur.
+
+### 4.3 `GG.sim.decor` (js/sim/decor.js)
+```
+var d = GG.sim.decor.creer({ monde, donnees, renderer, scene, qualite })   → Promise<d>
+d.maj(dt, camera, sujet) ; d.heure(h) ; d.meteo(o) ; d.obstacle(x,y,z,r) ; d.detruire()
+d.fumee({x,y,z,force,couleur}) → {arreter()}      d.feu({x,z,rayon}) → {x,z,rayon,intensite,eteindre(q),arreter()}
+d.eclabousse(x, z, force)      d.poussiere(x,y,z,force)     d.explosion(x,y,z)  (stylisée, sans violence)
+d.parachute({x,y,z,vx,vy,vz}) → {maj(dt), pos, pose}         d.largageEau({x,y,z,vx,vy,vz,litres}) → {fini, impact}
+d.anneau({x,y,z,cap,pente,rayon,etat}) → {etat(s), retirer()}  s : 'prochain' | 'suivant' | 'passe'
+d.pylone({x,z,hauteur,couleur}) → {retirer()}  d.bateau({x,z,cap,type}) → {pos, retirer()}  d.radeau({x,z}) → {…, fusee()}
+d.balise({x,z,rayon,couleur}) → {retirer()}    colonne lumineuse / cercle au sol visible de loin
+```
+
+### 4.4 `GG.sim.ecran` (js/sim/ecran.js)
+```
+var e = GG.sim.ecran.ouvrir({ titre, surQuitter, surPause }) → e        plein écran #sim-plein par-dessus l’appli
+e.el, e.canvas, e.hud (div en repère paysage), e.l, e.h (taille logique, toujours l ≥ h), e.renderer
+e.boucle(function (dt, t) {})   dt borné ; e.pause(bool) ; e.enPause ; e.point(evt) → {x,y} dans le repère paysage
+e.qualite  'eco' | 'normale' | 'haute' (+ résolution dynamique, ne descend jamais sous une image lisible)
+e.capture() → dataURL ; e.fermer()
+GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
+```
+Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.
+Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe en arrière-plan, encoches
+(`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
+
+### 4.5 `GG.sim.commandes` (js/sim/commandes.js)
+```
+var c = GG.sim.commandes.creer({ ecran, type:'avion'|'voiture', reglages, boutons:[{id, icone, texte, bascule, maintien}] }) → c
+c.lire(dt) → avion : {tangage, roulis, lacet (−1..1), gaz 0..1, freins 0..1, actions:[ids…]}   (tangage > 0 = nez vers le haut)
+c.regler({inclinaison, inverse, sensibilite, gaucher}) ; c.etat(id, bool|texte) ; c.visible(bool) ; c.gaz(v) ; c.detruire()
+```
+Avion : manche tactile à gauche (apparaît sous le pouce), manette des gaz verticale à droite, boutons ronds. Par défaut
+« tirer vers soi (vers le bas) = monter », réglage pour inverser. Clavier : flèches/ZQSD, Page haut/bas pour les gaz, V volets,
+G train, C caméra, B freins, Espace action, Échap pause. Manette de jeu : API Gamepad. Inclinaison du téléphone en option
+(permission demandée sur iOS au moment du réglage).
+
+### 4.6 `GG.sim.sons` (js/sim/sons.js)
+```
+var s = GG.sim.sons.creer() → s     (branché sur les réglages Sons / volume de l’appli, muet si coupé)
+s.moteur(type:'piston'|'turboprop'|'jet'|'auto4'|'auto6'|'electrique') ; s.maj({regime, charge, vitesse, interieur, volets, train, sol, pluie, decrochage…})
+s.jouer('train'|'volets'|'touche'|'crissement'|'alarme'|'decrochage'|'largage'|'eau'|'anneau'|'radio'|'choc'|'reussite'…)
+s.pause(bool) ; s.detruire()
+```
+
+### 4.7 `GG.sim.vol` (js/sim/avion-vol.js) — pur calcul
+```
+GG.sim.vol.AVIONS[id] = { nom, type, masse, envergure, surface, … , vitesses:{vs0, vs1, vr, vref, vne, croisiere} (m/s) , … }
+var a = GG.sim.vol.creer(id, {x,y,z,cap,vitesse,pente,auSol,moteur:true,gaz,volets,train, assistance:'assiste'|'realiste', graine})
+GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), stable de 5 à 120 images/s
+   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs}
+   milieu = { sol(x,z) → comme monde.sol, vent(x,y,z,t,sortie) }
+```
+État lisible `a` : `x,y,z`, `q`, `v:{x,y,z}`, `w:{x,y,z}` (rad/s, repère corps), `vi` (vitesse indiquée m/s), `vv` (vraie), `vz`,
+`cap, tangage, roulis` (deg), `alpha, beta` (deg), `g`, `altitude`, `hauteur` (au-dessus du sol), `regime` 0..1, `tours`,
+`volets, train` (position réelle 0..1, mouvement progressif), `decrochage` 0..1, `auSol`, `roues:[{contact, tasse, x,y,z}]`, `gouvernes:{aileron,
+profondeur, direction}`, `carburant`, `eau` (kg, bombardier), `flotte` (sur l’eau), `casse` (null ou cause en français), `evenements` (file vidée
+par le jeu : `{t:'touche', vz, piste, roulis}`, `{t:'decolle'}`, `{t:'casse', cause}`, `{t:'decroche'}`, `{t:'ecope'}`…).
+Aussi : `GG.sim.vol.trimer(id, {altitude, vitesse, pente})` → état équilibré (départs en vol sans à-coup).
+
+### 4.8 `GG.sim.modeles` (js/sim/avion-modeles.js)
+```
+var v = GG.sim.modeles.creer(id, { THREE, monde, qualite }) → { groupe, cockpit, maj(etat, dt), camera:{pilote:{x,y,z}, poursuite:{recul, haut}, aile:{…}},
+        lumieres(bool), livree(n), fumeeVoltige(bool), detruire() }
+```
+Modèle extérieur : gouvernes, hélice (disque flou), train qui rentre, amortisseurs, volets, feux, ombre. Cockpit : tableau de bord
+complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, cap, régime, volets, ILS), casquette, montants, manche animé.
+
+### 4.9 `GG.sim.avionJeu` (js/sim/avion-jeu.js)
+```
+GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo}), reglages, donnees, surFin }) 
+   surFin({ issue:'gagne'|'perdu'|'quitte', etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] })
+```
+
+## 5. Les avions (originaux)
+
+| id | Nom | Genre | Repères de vol réalistes |
+|---|---|---|---|
+| `cigale` | Cigale | monomoteur à hélice, aile haute, 4 places | 1 100 kg, 180 ch, Vs0 48 kt, Vref 65 kt, croisière 120 kt, finesse 9 |
+| `mistral` | Mistral | voltige, aile basse, biplace | 800 kg, 300 ch, ±8 g, roulis 360°/s, Vs 58 kt, 180 kt |
+| `pelican` | Pélican | bombardier d’eau amphibie, 2 turbopropulseurs | 19 t, 6 000 l d’eau, écope à 80 kt, Vref 85 kt |
+| `comete` | Comète | biréacteur moyen-courrier, 150 places | 62 t, Vref 135 kt, montée 2 500 ft/min, inverseurs, aérofreins |
+
+## 6. Aides au pilotage
+
+- **Assisté** (par défaut) : le manche commande une inclinaison (jusqu’à 55°) et une pente ; à plat quand on lâche ; palonnier
+  automatique ; protection de décrochage et de vitesse ; volets/train rappelés. Un enfant de 8 ans doit réussir le premier vol.
+- **Réaliste** : commandes directes, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
+
+## 7. Les missions de Ciel d’Azur
+
+Chaque mission : un briefing court (2–3 phrases), des étapes annoncées une par une (bandeau en haut + flèche de guidage + distance), **trois
+étoiles = trois objectifs affichés avant de partir** (le premier est toujours « Mission accomplie » ; les étoiles gagnées s’additionnent d’un
+essai à l’autre). Échec doux : « Recommencer » immédiat, et reprise au dernier point de passage quand la mission est longue.
+
+1. **Premier envol** (École, Cigale, Cannes) : décoller, monter, suivre des anneaux au-dessus de la baie.
+2. **Retour au bercail** (École, Cigale) : approche guidée et atterrissage à Cannes.
+3. **Le tour des îles** (École, Cigale) : décollage, tour des îles de Lérins, atterrissage.
+4. **Colis pour les îles** (Utile, Cigale) : trois largages en parachute sur des cibles.
+5. **Feu dans l’Estérel** (Utile, Pélican) : écoper en mer, larguer sur les foyers, plusieurs rotations.
+6. **Naufragés** (Utile, Pélican) : trouver les radeaux grâce aux fusées, larguer le matériel de survie tout près.
+7. **Panne au-dessus de la baie** (Sang-froid, Cigale) : moteur coupé, planer jusqu’à une piste.
+8. **Slalom des Anges** (Sensations, Mistral) : course de pylônes au ras de l’eau.
+9. **Voltige** (Sensations, Mistral) : boucle, tonneau, vol dos… reconnus et notés.
+10. **Les gorges du Loup** (Sensations, Mistral) : anneaux au fond des vallées.
+11. **L’altisurface** (Sang-froid, Cigale) : se poser en montée à 1 100 m d’altitude, en montagne.
+12. **Coup de mistral** (Sang-froid, Comète) : atterrissage à Nice par fort vent de travers.
+13. **Nuit sur la baie** (Ligne, Comète) : arrivée de nuit, ville illuminée.
+14. **Dans le brouillard** (Ligne, Comète) : approche aux instruments (ILS), piste visible au dernier moment.
+15. **Le grand vol** (Ligne, Comète) : vol complet, décollage, tour par Monaco, retour.
+
+Vol libre ouvert dès le début : avion, lieu de départ, heure, météo.
+
+## 8. Direction artistique
+
+Photo-réalisme méditerranéen : lumière chaude, mer profonde qui scintille vers le soleil, lointains bleutés par la brume, ombres douces, villes aux
+toits de tuiles. Exposition filmique (ACES), jamais laiteux ni délavé. Le HUD est de verre sombre translucide, chiffres nets, une seule couleur
+d’accent (celle du jeu : `--jeu-a:#4cc3ff`, `--jeu-b:#1657c9`), rien d’inutile au centre de l’image. Textes ≥ 14 px, boutons ≥ 48 px, lisibles en plein soleil.
+
+## 9. Budget (téléphone Android milieu de gamme, 2022)
+
+Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles, ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
+aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
+pixel CSS). Premier lancement : ≈ 10 à 14 Mo obligatoires, HD ensuite en tâche de fond.
+
+## 10. Tests
+
+- Node : `tests/test_avion.js` (modèle de vol : décrochage, montée, finesse, distances ; missions valides ; module du registre ; lecture des données).
+- Navigateur : `tests/browser/test_avion.js` (chargement, 3D affichée, vol piloté, mission jouée par un pilote automatique, pause, retour, hors ligne).
+  Chromium sans écran sait faire du WebGL logiciel :
+  `args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']` (lent : petites tailles).
+- `GG.sim.test` (posé par avion-jeu.js) : accroches de test (`etat()`, `avancer(secondes)`, `commander(fn)`, `camera(nom)`), sans effet sur le jeu.
+
+## 11. Niveau minimal : « au moins aussi réaliste qu’Extreme Landings »
+
+Exigence reçue le 22/12/2026. C’est un **plancher de réalisme**, pas un modèle à copier : ni nom, ni image, ni texte, ni mission, ni avion repris.
+Tout reste original (avions inventés, lieux réels, urgences écrites par nous). Ce que ce niveau impose :
+
+| Attendu | Chez nous |
+|---|---|
+| Moteurs commandés un par un : démarrage, incendie, extincteurs | `avion-systemes.js` + `avion-console.js` |
+| Carburant : consommation réelle, réservoirs, équilibrage, vidange en vol | idem |
+| APU, électricité, hydraulique, pressurisation, dégivrage | idem |
+| Train : sortie de secours, roue bloquée, pneu éclaté, freins chauds | idem |
+| Volets, aérofreins, inverseurs, palonnier complets | `avion-vol.js` (fait), pannes par `a.effets` |
+| Pilote automatique : vitesse, cap/route, altitude, vitesse verticale, ILS | `avion-pilote.js` |
+| Écran de vol, écran de navigation, radar météo | `avion-modeles.js` (écrans du poste) + `avion-console.js` |
+| Rafale descendante, givre, vent, orage, météo réelle du moment | `avion-meteo.js` |
+| Pannes combinées, niveaux de difficulté, défis comparables entre joueurs | `avion-urgences.js` |
+| Ralenti de cinéma | `avion-ralenti.js` |
+| Poste de pilotage 3D complet et gros-porteur | `avion-modeles.js` (Comète enrichie, nouveau Zénith) |
+
+Au-delà du plancher : vraie photo aérienne et vrais immeubles, physique à 120 Hz vérifiée par des tests, tout est ouvert et sans publicité.
+**Limite assumée** : une seule région (Cannes–Nice–Menton, 5 pistes), pas 500 aéroports dans le monde.
+
+Cinquième avion : `zenith` — Zénith, quadriréacteur long-courrier original (silhouette à nous), 285 t au plus à l’atterrissage, 64 m d’envergure,
+Vref 145 kt, inverseurs, aérofreins, train principal à quatre bogies ; Nice seulement.
+
+### 11.1 `GG.sim.systemes` (js/sim/avion-systemes.js) — pur calcul, testable dans Node
+```
+var s = GG.sim.systemes.creer(id, {depart:'vol'|'froid'|'pret', carburant (kg), graine})
+s.pas(a, milieu, dt)         a = état de vol (lu, jamais modifié sauf a.effets) ; milieu = {exterieur °C, givrage 0..1, pluie 0..1}
+s.commande(cle, valeur)      → true si acceptée. Clés : 'moteur1.demarrage', 'moteur1.robinet' (carburant), 'moteur1.feu' (poignée),
+                             'moteur1.extincteur1', 'moteur1.extincteur2', 'apu', 'generatrice1', 'batterie', 'eolienne', 'pompeA'…,
+                             'transfert', 'vidange', 'pompe.gauche'…, 'train.secours', 'degivrage.ailes', 'degivrage.moteurs', 'pressurisation',
+                             'masques', 'autofrein' (0..3), 'alarme.acquit'
+s.lire(cle)                  → valeur affichable ; s.cles() → [{cle, type:'bascule'|'poussoir'|'garde'|'rotatif', nom, etats}]
+s.effets                     lu par le vol :  { moteurs:[{poussee 0..1.05, trainee 0..1}], volets:{max 0..1, fige:bool, asymetrie −1..1},
+                               train:{jambes:[0..1 × 3], bloque:bool}, freins 0..1, gouvernes:{tangage 0..1, roulis 0..1, lacet 0..1, lenteur 0..1},
+                               aerofreins 0..1, inverseurs:[bool…], portance 0.5..1, trainee 0..1, masse (kg, givre), carburant (kg), balourd −1..1 }
+s.etat                       n1, n2, egt, huile, vibration, feu par moteur ; réservoirs ; tensions ; pressions hydrauliques ; altitude cabine ;
+                             température des freins ; givre — tout ce qu’affichent les écrans
+s.panne(id, {moteur, cote, gravite}) ; s.pannes ; GG.sim.systemes.CATALOGUE = {id: {nom, systeme, avions, gravite 1..5, …}}
+s.alertes                    [{id, niveau:'alarme'|'alerte'|'info', texte, depuis}]  triées, texte court en français
+s.procedures                 [{id, titre, urgence, etapes:[{txt, cle, valeur, faite, aide}]}]  cochées toutes seules quand l’action est faite
+s.evenements                 file vidée par le jeu : {t:'feu', moteur}, {t:'eteint'}, {t:'pompage'}, {t:'pneu'}, {t:'masques'}, {t:'voix', texte}…
+```
+Les petits avions ont une version réduite (moteur, essence, batterie, volets, train s’il rentre).
+
+### 11.2 `GG.sim.pilote` (js/sim/avion-pilote.js) — pilote automatique, pur calcul
+```
+var p = GG.sim.pilote.creer(id)
+p.engager(bool) ; p.mode({vitesse: m/s|null, cap: deg|null, route: plan|null, altitude: m|null, vz: m/s|null, approche: idPiste|null})
+p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
+p.debraye                     raison, s’il a rendu la main (panne, manche tenu, hors domaine) — jamais en silence
+p.guide(a, milieu) → {ecartLateral, ecartVertical, distance, tangageVise, roulisVise}   directeur de vol, même débrayé
+GG.sim.pilote.plan({de, vers, par}) → {points:[{nom, x, z, alt, vitesse}]}
+```
+
+### 11.3 `GG.sim.meteo` (js/sim/avion-meteo.js) — pur calcul + une lecture réseau facultative
+```
+var t = GG.sim.meteo.creer({graine, type:'beau'|'voile'|'couvert'|'brouillard'|'pluie'|'orage'|'mistral'|'givre'|'reelle', options})
+t.vent(x, y, z, temps, sortie)   s’AJOUTE à m.vent : rafales descendantes (anneau tourbillonnaire), cisaillement, orage
+t.maj(dt) ; t.monde → objet pour m.meteo({…}) ; t.givrage(x,y,z) 0..1 ; t.pluie(x,z) 0..1 ; t.temperature(y) ; t.eclairs (file)
+t.radar(x, z, cap, portee, taille) → Uint8Array taille×taille (0 rien, 1 vert, 2 jaune, 3 rouge, 4 magenta = cisaillement)
+t.cisaillement(a) → {alerte:bool, force}         « Cisaillement devant »
+GG.sim.meteo.reelle() → Promise<options>          temps qu’il fait vraiment à Nice (Open-Meteo, sans clé, coordonnées fixes de l’aéroport :
+                                                  aucune donnée du joueur) ; mise en cache 30 min ; hors ligne → dernière météo connue
+```
+
+### 11.4 `GG.sim.urgences` (js/sim/avion-urgences.js) — scénarios et notes, pur calcul
+```
+GG.sim.urgences.MISSIONS        missions 16 à 33, même forme que celles du §7 (+ pannes programmées : {quand, id, options})
+GG.sim.urgences.tirage({niveau 1..5, graine, avion}) → mission « Atterrissage d’urgence » jouable et toujours possible
+GG.sim.urgences.duJour(date) → mission du jour, la même pour tout le monde
+GG.sim.urgences.note({touche, arret, piste, a, s, temps}) → {total 0..100, lettre, lignes:[{txt, valeur, points, sur}]}
+GG.sim.urgences.GRADES          progression de carrière d’élève pilote à commandant d’essais, d’après les étoiles et les notes
+```
+
+### 11.5 `GG.sim.console` (js/sim/avion-console.js) — tableau de commandes tactile
+```
+var k = GG.sim.console.creer({ecran, avion:id, systemes:s, pilote:p, meteo:t, unites, surCommande}) → k
+k.ouvrir('moteurs'|'carburant'|'feu'|'systemes'|'pilote'|'meteo'|'procedures'|null) ; k.ouvert ; k.maj(a, dt) ; k.alarme ; k.detruire()
+```
+Panneau bas en paysage (≤ 45 % de la hauteur, le ciel reste visible, le pilotage continue), onglets ≥ 48 px, vrais leviers, poignées feu sous cache,
+cadrans animés, voyant ALARME / ALERTE qui ouvre la bonne procédure. En mode assisté, la prochaine étape est surlignée et une touche suffit.
+
+### 11.6 `GG.sim.ralenti` (js/sim/avion-ralenti.js)
+```
+var r = GG.sim.ralenti.creer({secondes: 180}) ; r.noter(a, s, temps)   (mémoire fixe, aucune allocation par image)
+r.duree ; r.lire(temps, sortie) → état de vol interpolé, dessinable par modeles.maj ; r.evenements
+r.camera(temps, plan, sortie) → {x,y,z, cible, fov}   plans : 'poursuite','aile','tour','piste','passage','poste','drone','auto' (montage automatique)
+```
+
+### 11.7 Images : ce qui doit égaler ou dépasser
+Reflets sur le métal et les vitres, hublots et dérive éclairés la nuit, moteur en feu (flammes, fumée noire, lueur), traces de pneus et fumée au
+toucher, ailes qui fléchissent, jets de pluie sur le pare-brise, éclairs, traînées, véhicules de secours au bord de la piste, trafic au sol, pistes nettes de
+près (texture de détail), aucune dent d’ombre sur le fuselage, poste de ligne complet : plafonnier, pylône central, deux places, six écrans.
+
+### 11.8 L’iPhone incliné : la commande principale — `GG.sim.inclinaison` (js/sim/inclinaison.js)
+Demande explicite : la jouabilité à l’inclinaison compte **autant que l’image**. Sur un téléphone, on pilote en inclinant ; le doigt est l’autre choix.
+```
+GG.sim.inclinaison.possible() → bool ; .demander() → Promise<'ok'|'refuse'|'absent'>   à appeler DANS le geste (iOS), à chaque lancement
+var n = GG.sim.inclinaison.creer({type:'avion'|'voiture', reglages, horloge})
+n.mesure(beta, gamma, angleImage, t)   une mesure du capteur (branchée par n.brancher(ecran))
+n.lire(t, sortie) → {roulis −1..1, tangage −1..1, vivant:bool, brut:{roulis°, assiette°}}   prêt pour le modèle de vol
+n.centrer()   la tenue actuelle devient le neutre ; n.regler({sensibilite, roulisMax, tangageMax, inverse, douceur}) ; n.debrancher()
+GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « Prenez votre avion en main » du premier vol
+```
+- **Toutes les tenues marchent** : assis, debout, allongé, téléphone presque à plat ou dressé. Le neutre est la tenue au moment de « Centrer »
+  (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
+- **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course par défaut ±32° et ±18°.
+- **Vif et calme à la fois** : moins de 50 ms entre la main et l’avion, aucun tremblement au repos (filtre à vitesse variable), petite zone morte sans
+  marche, réponse douce au centre et franche au bout, valeur lissée entre deux mesures (capteur à 60 Hz, écran à 60 ou 120 Hz).
+- **L’image ne bascule jamais en plein virage** : iOS ne laisse pas verrouiller l’orientation. Si le système tourne la page pendant un vol, l’image
+  est aussitôt recontre-tournée pour rester fixe par rapport au téléphone, et les axes suivent sans à-coup.
+- iOS redemande l’autorisation à chaque ouverture : c’est la touche « Décoller » qui la demande. Refus ou capteur muet → manche tactile tout de
+  suite, message clair, et comment réautoriser.
+- En inclinaison, les deux pouces sont libres : gaz à droite, freins et palonnier à gauche ; **glisser au centre de l’image = regarder autour de soi**.
+- Repère discret à l’écran : un petit point montre l’ordre donné par rapport au neutre.
+
+### 11.9 Cockpits réalistes : fabriqués dans Blender, lumière « cuite » — `GG.sim.cockpit` (js/sim/cockpit.js)
+Les cockpits 3D gratuits du web reproduisent des appareils de marque et demandent un compte : on fabrique les nôtres, avec l’outil des studios.
+`outils/cockpits/*.py` (Blender en module Python, Cycles) construit chaque poste, l’habille de matières photographiées CC0 (ambientCG, Poly Haven), calcule
+la lumière au lancer de rayons et la cuit dans les textures. L’iPhone n’affiche que le résultat : très beau et léger.
+```
+data/cockpits/<id>.bin (paquet GGP1 : géométrie quantifiée, pièces mobiles, écrans, fenêtres) + <id>-jour.webp + <id>-nuit.webp + <id>-matiere.webp ;
+   ≤ 2,2 Mo par poste ; ≤ 45 000 triangles, ≤ 14 appels de dessin ; gardé hors ligne
+GG.sim.cockpit.creer(id, {THREE, monde, donnees, qualite, ecrans}) → Promise<c>
+c.groupe, c.oeil {x,y,z, fov, tangage}, c.maj(etat, systemes, dt), c.lumieres({plafond, tableau, ecrans}), c.toucher(rayon) → cle|null, c.detruire()
+```
+- Contenu d’un poste de ligne : casquette, montants, joints et vis, pare-brise avec essuie-glaces, plafonnier garni, pylône central (manettes par moteur,
+  volets, aérofreins, inverseurs, radio), deux volants, six écrans, panneau de pilote automatique, sièges, palonniers, compas, étiquettes gravées lisibles, usure légère.
+- **Le soleil entre pour de vrai** : dans le nuanceur, chaque point teste si le rayon vers le soleil passe par une vitre ; les taches de lumière tournent avec l’avion.
+- Nuit : éclairage des étiquettes et des écrans, lumière cuite à part, mélangée selon l’heure et les rhéostats. Alarme : lueur rouge.
+- Pièces qui bougent vraiment : volants, manettes, leviers, interrupteurs, aiguilles ; écrans = dessins vivants du jeu. Reflets légers des vitres et des écrans.
+- Postes : `ligne` (Comète et Zénith, manettes selon le nombre de moteurs), `amphibie` (Pélican), `leger` (Cigale), `voltige` (Mistral).
+- Photos réelles = références de proportions et de matières seulement, jamais copiées ni livrées. Matières : sources dans `data/cockpits/CREDITS.md`.

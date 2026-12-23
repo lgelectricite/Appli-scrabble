@@ -1,0 +1,677 @@
+# Corniche — cahier de conception du jeu de voiture
+
+Second jeu 3D de GGgames (id `voiture`), sur le socle de `docs/JEUX-3D.md` (repère, unités, règles de code : §1 à 4, 8, 9, 11.8, 11.9).
+On conduit sur les **vraies routes entre Nice et Monaco**, en tenant l’iPhone comme un volant.
+
+Demande du propriétaire : « Puis un jeu de voitures ? Avec des missions, truc ludique quoi », « surtout la jouabilité avec les inclinaisons
+de l’iPhone », « des rendus de cockpit réalistes ». Il joue sur iPhone ; l’appli sert en famille.
+
+**Comment lire ce cahier.** Chaque pièce (§8) se construit seule, à partir des interfaces écrites ici. Une interface ne se change pas sans modifier
+ce cahier. Les chiffres marqués **[mesuré]** viennent des vraies données (22/12/2026) ; **[calculé]** : d’un petit modèle ; les autres sont des objectifs.
+
+## 0. Décisions, en bref
+
+1. **Trois corniches, sept liaisons, le cap Ferrat, le port de Nice et le bas de Monaco** : environ 95 km de chaussée jouable, de 0 à 530 m d’altitude.
+2. **Le socle dessine le lointain, Corniche dessine tout ce qui est près** (moins de 1,5 km). Rien n’est modifié dans `monde.js` ni `decor.js` pour
+   la première version : on leur passe des données retaillées (§3.1).
+3. **La photo ne sert jamais de route.** Chaussée, marquages, trottoirs, murs, glissières, façades et arbres proches sont de la géométrie et des matières nettes.
+4. **Physique vraie, aides par-dessus.** `voiture-conduite.js` ne triche pas ; les aides transforment les ordres du joueur avant la physique.
+5. **Incliner = tourner, et rien d’autre.** Pouce droit : accélérateur ; pouce gauche : frein. Un enfant peut n’avoir que le volant.
+6. **On ne peut blesser personne**, par construction : piétons sur les trottoirs, cyclistes intouchables, freinage de secours. Les chronos se courent sur route fermée.
+7. **23,9 Mo prévus pour `data/corniche/`** (plafond 25), par secteurs : une première partie tient dans 7 Mo de plus que le décor commun.
+
+---
+
+## 1. La zone et les parcours
+
+### 1.1 La zone
+
+`x` de 6 144 à 18 432, `z` de −12 288 à −2 048 (12 288 × 10 240 m), soit 6 × 5 **secteurs** de 2 048 m et 24 × 20 **tuiles** de 512 m.
+Colonne 0 = ouest, rangée 0 = nord. 19 secteurs portent des routes, 156 tuiles sont à moins de 110 m d’une route jouable **[mesuré]**.
+
+**À télécharger en plus** (pièce D1) : `ortho1` et `alti2` ne couvrent que `z` ≥ −10 240. Or La Turbie est à (15 640, −10 445) et la descente de Beausoleil
+commence encore plus au nord. Il faut la rangée Lambert N 6 303 720 → 6 305 768, colonnes E 1 044 816 → 1 057 104 (6 carrés de plus). La rangée de mer N 6 293 480 ne sert pas.
+
+### 1.2 Les itinéraires **[mesuré sur le graphe BD TOPO, tunnels et ponts compris]**
+
+| id | Route | Longueur | Altitudes | Dénivelé + | Virage moyen | Épingles | Ce qu’on y voit |
+|---|---|---|---|---|---|---|---|
+| `basse` | Basse Corniche (M6098), port de Nice → port Hercule | 17,9 km | 1–100 m | 320 m | 345°/km | 1 | cap de Nice, rade de Villefranche, Beaulieu, tunnel du cap Estel (617 m), Cap-d’Ail |
+| `moyenne` | Moyenne Corniche (M6007 puis D6007), Riquier → Jardin exotique | 16,6 km | 9–368 m | 435 m | 349°/km | 6 | col de Villefranche, viaduc et rocher d’Èze (150 m), vue plongeante sur la mer |
+| `grande` | Grande Corniche (M2564 puis D2564), Saint-Roch → La Turbie | 15,4 km | 17–530 m | 568 m | 315°/km | 0 | observatoire, col des Quatre Chemins, col d’Èze, trophée romain |
+| `m33` | Beaulieu → col des Quatre Chemins (M33) | 4,6 km | 16–330 m | 320 m | **1 017°/km** | 16 | montée très serrée au-dessus de la rade, 4,8 m de large |
+| `m46` | col d’Èze ↔ Èze village (M46) | 1,7 km | 352–507 m | 155 m | 738°/km | 2 | courte, raide (18 %), parfaite pour un premier chrono |
+| `m45` | Èze-bord-de-mer ↔ Èze (M45, avec le tunnel du cap Estel en bas et un bout de Moyenne en haut) | 8,2 km | 19–368 m | 366 m | 624°/km | 9 | lacets dans la garrigue |
+| `m37` | La Turbie ↔ Cap-d’Ail (D37, M37) | 7,4 km | 75–480 m | 405 m | 455°/km | 8 | la Tête de Chien, Monaco vu d’en haut |
+| `d53` | La Turbie ↔ Monaco par Beausoleil (D53) | 7,9 km | 42–480 m | 438 m | 769°/km | **17** | la plus longue suite d’épingles : le grand chrono |
+| `ferrat` | Beaulieu → Saint-Jean → tour du cap → Beaulieu (M25, M125) | 9,1 km | 7–78 m | 144 m | 397°/km | 2 | villas, pins, port de pêche, phare |
+| `boron` | port de Nice ↔ col de Villefranche ↔ Mont Boron | 3,9 km | 7–188 m | 187 m | 470°/km | 4 | baie des Anges d’un côté, rade de l’autre |
+| `rade` | col de Villefranche ↔ citadelle ↔ quais | 1,9 km | ≈ 5–150 m | — | — | — | vieille ville, darse |
+| `monaco` | Fontvieille, port Hercule, place du Casino, Larvotto, Jardin exotique | ≈ 6 km | 4–168 m | — | 1 000°/km | 6 | ports, tours, rampes |
+
+Traverser `basse` en entier prend 18 à 25 minutes : les missions utilisent des **morceaux de 2 à 8 minutes** ; seul le Grand Tour (§7) enchaîne tout.
+Deux boucles naturelles pour la conduite libre : *Quatre Chemins–col d’Èze–Èze–Villefranche* et *Èze–La Turbie–Cap-d’Ail–Èze-bord-de-mer*.
+
+### 1.3 Le réseau retenu
+
+- **Classe A** (57 km de tronçons) : les trois corniches, dans les deux sens. Habillage complet.
+- **Classe B** (≈ 38 km) : les autres lignes du tableau, plus les raccords port–Riquier–Saint-Roch. Habillage complet, moins d’objets.
+- **Classe C** (amorces) : à chacun des ≈ 700 croisements avec une rue non retenue **[mesuré : 719 nœuds sur 1 040]**, les **25 premiers mètres** de la rue sont construits, puis fermés
+  par un vrai obstacle : portail, bornes, barrière de résidence, plots de chantier, voitures en stationnement. Jamais de mur invisible au milieu d’une rue.
+- Largeurs utiles : 5,5 m (31 km), 7 m (20 km), 6 m (17 km), 5 m (13 km), 4 m (12 km), 3–3,5 m (8 km) **[mesuré]**. En dessous de 4,5 m : on roule au pas, un seul à la fois.
+
+### 1.4 Ce qui est exclu, et pourquoi
+
+- **L’autoroute A8, la voie Mathis, la pénétrante du Paillon** : sans charme, et elles imposeraient un autre habillage. Visibles, jamais jouables.
+- **Le sous-sol de Monaco** (giratoires et tunnels de Fontvieille, « −2 » et « −3 ») : altitudes inconnues dans la BD TOPO et plans superposés. On garde le tunnel du front de mer (383 m)
+  et l’on ferme les autres accès par une grille.
+- **La boucle de course de Monaco** : ses rues sont publiques et la conduite libre peut les emprunter, mais **aucune mission, aucun chrono, aucun nom, aucun vibreur ni tribune** ne l’évoque.
+- Au-delà de La Turbie (D2564 vers Roquebrune, 4,1 km, superbe) : seconde version. Il faudrait une colonne de tuiles à l’est.
+- Sentiers, escaliers, voies privées (`acces_vehicule_leger` ≠ « Libre »).
+
+---
+
+## 2. Les données `data/corniche/`
+
+### 2.1 Sources vérifiées
+
+| Source | État | Ce qu’on y prend |
+|---|---|---|
+| BD ORTHO 1 m (`azur/ortho1`, 2 048² par carré de 2 048 m, `<est>_<nord>.jpg`) | là, sauf la rangée nord | sol, axes, couleurs des toits et des façades |
+| RGE ALTI 2 m (`azur/alti2`, 1 024² flottants, nord en haut, −99999 = mer) | là, sauf la rangée nord ; **Monaco est couvert** | relief fin |
+| BD TOPO `troncon_de_route` (3D, Lambert 93) | là, mais champs trop pauvres : **à reprendre** | voir ci-dessous |
+| BD TOPO `batiment` (contours 3D, hauteur, usage) | là : 32 849 dans la zone, 9 315 à moins de 60 m d’une route | façades |
+| BD TOPO `construction_lineaire` | **à prendre** (2 132) | murs de soutènement (10,9 km au bord des routes), tunnels, ponts, quais |
+| BD TOPO `troncon_de_voie_ferree` (175), `equipement_de_transport` (307), `construction_ponctuelle` (228), `detail_orographique` (89), `terrain_de_sport`, `cimetiere` | **à prendre** | train du littoral, parkings, ports, clochers, phares, noms de lieux |
+| BD TOPO `zone_de_vegetation` | là | essences |
+| Matières CC0 (ambientCG, Poly Haven) | à prendre | asphalte, pierre, roche, crépi, terre |
+
+Service : `https://data.geopf.fr/wfs/ows`, WFS 2.0.0, `BBOX=1044816,6293480,1057104,6305768,EPSG:2154`, pages de 5 000, `SORTBY=cleabs` **[vérifié : répond sans clé]**.
+Champs de route : `nature, nom_collaboratif_gauche, importance, fictif, position_par_rapport_au_sol, etat_de_l_objet, nombre_de_voies, largeur_de_chaussee, prive, sens_de_circulation,
+urbain, vitesse_moyenne_vl, acces_vehicule_leger, cpx_numero` (le numéro « M6098 » sort de là). Licence Ouverte 2.0 : citer l’IGN dans `data/corniche/CREDITS.md`.
+
+### 2.2 Les pièges des données **[tous constatés, à traiter dans D2 et D3]**
+
+1. **L’axe BD TOPO n’est pas au milieu de la chaussée** : 1 à 3 m d’écart avec la photo par endroits (cap de Nice, Èze). Il faut le recaler (étape 2).
+2. **La largeur annoncée est celle des voies**, pas du bitume : 7 m annoncés font 9 m de bitume sur la Moyenne Corniche.
+3. **Des tronçons superposés partagent le même (x, y)** : à (16 777, −8 779), la surface et le souterrain ont 47 m d’écart. Un nœud = (x, y, **z à 1,5 m près**), jamais (x, y) seul.
+4. **Altitude −1000 = inconnue** (24 tronçons, 2,9 km : tunnels et Monaco). Interpoler entre les deux bouts connus.
+5. **Le relief ment au bord des falaises** : un axe décalé de 2 m tombe dans le vide. Le profil tiré du seul RGE ALTI donne des pentes de 46 % sur la Moyenne Corniche ; celui de
+   l’axe BD TOPO reste sous 14,4 %. L’axe BD TOPO commande ; RGE ALTI ne corrige que s’il est à moins de 1 m (écart médian 0,39 m, 90 % sous 1,12 m).
+6. **Petites marches entre tronçons** (0,3 à 1,3 m, et jusqu’à 6 m aux bouches de tunnel) : à lisser, et contrôler ensuite que plus rien ne dépasse le tableau du §2.4.
+
+### 2.3 La chaîne `outils/corniche/` (Python, `-I`, scripts hors du dossier de données)
+
+```
+python3 -I outils/corniche/telecharger.py <travail>            D1  sources manquantes, reprise automatique
+python3 outils/corniche/routes.py <travail> [controle]         D2  reseau.bin, itinéraires et lieux
+python3 outils/corniche/sol.py <travail> [relief|photo]        D3  s/c_r.bin, sol/i_j.webp, relief32.bin          (lit reseau.bin)
+python3 outils/corniche/habillage.py <travail>                 D4  b/c_r.bin : bâtiments, arbres, objets           (lit reseau.bin)
+python3 outils/corniche/matieres.py <matieres>                 D5  mat/*.webp
+python3 outils/corniche/index.py                               D6  corniche.json, contrôles, poids
+```
+`<travail>` = `…/scratchpad/azur` : les fichiers déjà là se réutilisent. `paquet()` se recopie de `outils/cote-azur/fabriquer.py` (même format GGP1).
+
+**D2, dans l’ordre** : 1. graphe à nœuds 3D, sens et niveaux. 2. **Recalage** : tous les 4 m, profil transversal de la photo sur ±8 m ; coût = écart à un gris neutre d’asphalte + bords ; chemin de coût
+minimal par programmation dynamique le long du tronçon, décalage limité à ±3,5 m et lissé sur 20 m ; sous les arbres et en tunnel : axe d’origine. Il en sort aussi la largeur de bitume. 3. Rééchantillonnage à 2 m, lissage
+gaussien σ = 6 m sur les corniches (écart au tracé ≤ 1 m à 99 %, 3,5 m au pire **[mesuré]**), réduit à σ = 3 m quand le rayon passe sous 15 m : à 6 m, les épingles de `m33`, `m46` et `d53` s’écartent de 2 à 4 m du vrai tracé. 4. Profil en long (§2.2-5), lissage σ = 10 m. 5. Dévers : `v²/(g·R)` à
+la vitesse limite, borné à ±6 % (±3 % en ville), nul en ligne droite, transition sur 25 m. 6. Bords : tableau du §2.4. 7. Carrefours : tronçons rognés, polygone, altitudes raccordées. 8. **Planche de contrôle** : photo + tracé + bords,
+une image par kilomètre, à regarder vraiment.
+
+### 2.4 `reseau.bin` — paquet GGP1, chargé en entier (≈ 0,6 Mo, ≈ 56 000 points)
+
+`x0 = 6144`, `z0 = −12288` (`corniche.json.zone`). Un tronçon est une suite de points à pas constant : `pas = lo / (nb − 1)`, compris entre 1,6 et 2,4 m.
+Le sens du tronçon est celui de ses points. **`d` = distance à l’axe, positive à droite dans ce sens** ; `g` = côté gauche (d < 0), `d` = côté droit.
+
+| Section (par point) | Type | Sens |
+|---|---|---|
+| `xm`, `zm` / `xf`, `zf` | u16 / u8 | `x = x0 + xm + xf/256`, `z = z0 + zm + zf/256` (4 mm) |
+| `y` | u16 | altitude de l’axe : `y/100 − 10` m |
+| `dv` | u8 | dévers `(dv − 128)/1000` ; altitude à `d` : `y + d · dévers` |
+| `lg`, `ld` | u8 | demi-chaussée gauche, droite (jusqu’au bord du bitume), ×0,05 m |
+| `ag`, `ad` | u8 | largeur de l’accotement ou du trottoir, ×0,05 m |
+| `bg`, `bd` | u8 | bord : 0 rien (carrefour, entrée) · 1 accotement de terre · 2 trottoir seul · 3 muret de pierre 0,6 m · 4 parapet maçonné 0,9 m · 5 glissière métallique · 6 garde-corps · 7 mur de soutènement amont · 8 rocher amont · 9 façade ou clôture · 10 quai ouvert (chaîne) · 11 paroi de tunnel |
+| `hg`, `hd` | u8 | sol naturel 6 m derrière le bord, relatif à la chaussée : `(h − 128) × 0,25` m (négatif = vide, positif = talus) |
+| `dr` | u8 | bits : 1 tunnel · 2 pont · 4 ville · 8 éclairage public · 16 dépassement interdit · 32 passage piéton (centre) · 64 arrêt de bus · 128 stationnement le long du bord droit |
+
+| Section (par tronçon) | Type | Sens |
+|---|---|---|
+| `nb`, `na`, `nz` | u16 | nombre de points ; nœud de départ, d’arrivée |
+| `lo` | u16 | longueur de l’axe, ×0,05 m |
+| `im` | u8 | importance BD TOPO, 1 (grand axe) à 6 : règle les priorités |
+| `cl` | u8 | 0 A · 1 B · 2 C (amorce) |
+| `vd`, `vi` | u8 | voies dans le sens, en sens inverse (0 = sens unique) |
+| `vm` | u8 | vitesse limite en km/h |
+| `mq` | u8 | marquage : 0 aucun · 1 axe discontinu · 2 axe continu · 3 mixte à gauche · 4 mixte à droite · 5 voies séparées |
+| `rv` | u8 | revêtement : 0 enrobé récent · 1 enrobé ancien · 2 béton · 3 pavés |
+| `ru`, `nu` | u16, u8 | rang du nom dans `corniche.json.rues`, du numéro dans `.numeros` |
+| `tu` | u8 | rang du tunnel + 1, ou 0 |
+
+| Section (par nœud) | Type | Sens |
+|---|---|---|
+| `nxm`, `nzm`, `nxf`, `nzf`, `ny` | | position, comme les points |
+| `ng` | u8 | 0 raccord · 1 priorité (le tronçon de plus petit `im` passe) · 2 giratoire · 3 feux · 4 stop · 5 fin fermée |
+| `np` | u8 | nombre de sommets du polygone de carrefour (0 : les tronçons se touchent) |
+| `px`, `pz`, `py` | i16 | sommets, relatifs au nœud : ×0,05 m en plan, ×0,01 m en altitude ; dans le sens horaire vu du ciel |
+
+Un tronçon s’arrête au bord du polygone. Un giratoire = un anneau de tronçons à sens unique ; son îlot est un objet (§2.6).
+
+**Contrôles bloquants de D2** : pente ≤ 20 % ; rayon vertical ≥ 120 m ; rayon horizontal de l’axe ≥ 7 m ; aucune marche > 2 cm entre tronçons ou avec un carrefour ; chaque itinéraire continu dans ses deux sens s’il y a lieu ;
+largeur de bitume ≥ 3 m ; un tunnel n’est jamais ouvert sur le vide.
+
+### 2.5 `corniche.json`
+
+```
+{ version, zone:{x0:6144, z0:-12288, l:12288, h:10240}, secteur:2048, tuile:512, marge:4,
+  secteurs:{ 'c_r':[ 'i_j', … ] },                       tuiles présentes, i 0..23, j 0..19
+  rues:[…], numeros:['M6098', …], tunnels:[{nom, long, lampes:'sodium'|'led', gabarit}],
+  itineraires:[{ id:'basse', nom, sens:1|0, troncons:[code…], long }],       code = rang du tronçon × 2 + (1 si parcouru à l’envers)
+  lieux:[{ id, nom, genre:'depart'|'belvedere'|'parking'|'gare'|'port'|'place'|'village'|'garage'|'quai', x, y, z, cap, t, u, l?, h? }],
+  fichiers:{ chemin: octets } }
+```
+Lieux obligatoires (missions, §7) : `port-nice`, `riquier`, `observatoire`, `quatre-chemins`, `col-eze`, `eze-village`, `eze-gare`, `turbie`, `col-villefranche`, `villefranche-darse`, `marinieres`, `beaulieu-gare`,
+`beaulieu-fourmis`, `saint-jean-port`, `phare-ferrat`, `capdail-gare`, `mala`, `fontvieille`, `port-hercule`, `place-casino`, `jardin-exotique`, `quai-nice` (terre-plein du bassin de commerce, vers (6 960, −4 230)), et ≥ 12 belvédères.
+
+### 2.6 Secteurs et tuiles
+
+**`s/c_r.bin`** (relief, ≈ 215 Ko l’un) — méta `{tuiles:['i_j', …]}` ; `h` u16, `n × 257 × 257`, `pas` 257, altitude `h × 0,05 − 20` m, première ligne au nord, les bords de deux tuiles voisines portent les mêmes valeurs ;
+`m` u8, `n × 64 × 64` : nature (4 bits bas : 0 roche · 1 garrigue · 2 herbe ou jardin · 3 terre, gravier · 4 béton, cour · 5 sable · 6 eau) et densité de petite végétation (4 bits hauts).
+**Relief recousu à la route** : sous la chaussée, les accotements et 3 m au-delà, le sol est ramené à `route − 0,35 m` ; il rejoint le terrain naturel entre 3 et 9 m, sauf derrière un mur ou un rocher amont (bord 7, 8), où il
+remonte tout de suite au niveau `h` et où la géométrie du mur ferme l’écart. Sous un pont, rien n’est touché ; au-dessus d’un tunnel non plus.
+
+**`sol/i_j.webp`** (photo, 1 m par pixel, 520 × 520, marge 4 : UV utile de 4/520 à 516/520, qualité 55) — mêmes couleurs que le socle (`etalonner`, `noyer`), puis **bitume, voitures et marquages effacés** : la bande
+`chaussée + 1,5 m` est remplie par ce qui l’entoure. 42 Ko par tuile **[mesuré]**.
+
+**`relief32.bin`** — `y` u16, 385 × 321 nœuds à 32 m, unité 0,25 m : ce que le socle doit dessiner dans la zone (§3.1). Inchangé hors des 156 tuiles, en mer et sur leur pourtour ; à l’intérieur :
+`max(0,4 ; plus bas point fin dans un rayon de 64 m − 2 m)`.
+
+**`b/c_r.bin`** (habillage) — position dans le secteur en 1/32 m (u16) :
+- bâtiments : `ns` u8 sommets, `bx`, `bz` u16 premier sommet, `dx`, `dz` i16 sommets suivants par différence (1/32 m), `bp` u16 pied (×0,05 − 20), `bh` u16 (×0,1 m), `ct`, `cf` u16 toit et façade RVB565,
+  `st` u8 (0 villa · 1 immeuble ancien · 2 moderne · 3 commerce · 4 annexe · 5 église · 6 ouvrage), `tt` u8 (0 plat · 1 deux pans · 2 quatre pans), `rz` u8 rez-de-chaussée (bits : vitrine, garage, porte, terrasse, store), `gr` u8 hasard ;
+- arbres : `ax`, `az` u16, `ae` u8 essence (0 pin parasol · 1 pin d’Alep · 2 cyprès · 3 palmier · 4 olivier · 5 platane · 6 laurier-rose · 7 bougainvillier · 8 agave, figuier de Barbarie · 9 agrume · 10 buisson), `ah` u8 ×0,1 m, `ar` u8 rotation ;
+- objets : `ox`, `oz` u16, `oy` u16 (×0,05 − 20), `oc` u8 cap (256 = 360°), `ot` u8 type, `op` u8 variante — lampadaire, panneau (limite, virage, stop, cédez, entrée de village), feu, banc, poubelle, abribus, borne, plot, barrière,
+  portail, horodateur, boîte aux lettres, table de café et parasol, jardinière, fontaine, armoire, voiture garée, scooter garé, îlot de giratoire, bouée, chaise longue, bitte d’amarrage.
+Sont retenus : bâtiments à moins de 150 m d’une route en vue directe, 60 m sinon. Les autres restent les boîtes du socle.
+
+### 2.7 Budgets de poids
+
+| Contenu | Mo | |
+|---|---|---|
+| `corniche.json`, `reseau.bin`, `relief32.bin` | 0,8 | au premier lancement |
+| `mat/*.webp` : matières, atlas des façades, des arbres, des objets | 2,9 | au premier lancement |
+| `s/` relief fin, 19 secteurs | 4,1 | à la demande **[mesuré à 0,1 m : 3,4]** |
+| `sol/` photos, 156 tuiles | 6,4 | à la demande **[mesuré]** |
+| `b/` habillage | 1,3 | à la demande (contours seuls : 0,14 **[mesuré]**) |
+| `voitures/` : 5 extérieurs (0,55), 5 intérieurs (1,05) | 8,0 | la voiture choisie d’abord |
+| `voitures/circulation.bin` + atlas | 0,4 | au premier lancement |
+| **Total** | **23,9** | plafond **25,0**, test bloquant |
+
+**Première partie** : décor commun obligatoire (9,4 Mo **[mesuré]**, déjà là si l’on a volé) + 4,1 + la voiture (1,6) + les 2 ou 3 secteurs de la mission (≈ 1,9) = **7 à 8 Mo de plus**. Annoncer le poids avant de télécharger.
+**Hors ligne** : dès la première partie lancée, le reste arrive seul, au calme (connexion non limitée, un fichier à la fois), sinon à la partie suivante. Tant qu’il en manque, le menu l’écrit : « Hors ligne : 14 secteurs sur 19 », et
+chaque mission dit si elle est prête sans réseau. Un secteur absent en roulant : on garde le relief à 32 m et la route (toujours en mémoire), jamais d’écran noir ni de chute.
+
+### 2.8 Budgets de mémoire sur iPhone (qualité `normale`)
+
+Safari ferme sans prévenir une page trop lourde : viser **350 Mo en tout, 170 Mo de textures**, mesurés par `stats()` de chaque pièce.
+
+| Poste | Mo |
+|---|---|
+| Socle (relief, rivage, bâtiments, tables) | 45 |
+| Socle, photos : `limites` demandées `{hd:0, pres:3, mo:70}` (§8.3-S7) | 70 |
+| Photos à 1 m : 16 tuiles × 1,44 | 23 |
+| Matières (12 × 512² × 2, compressées à la source, mipmaps) | 32 |
+| Atlas façades, arbres, objets | 24 |
+| Voiture (extérieur **ou** intérieur en mémoire graphique, jamais les deux au complet) | 25 |
+| Géométrie proche | 25 |
+| Relief fin en mémoire : 6 secteurs au plus | 10 |
+| Cibles de rendu, ombres, rétroviseur | 30 |
+
+On jette une tuile à plus de 1 600 m, on la reprend à moins de 1 300 m. Une seule image envoyée à la carte graphique par image affichée.
+
+### 2.9 Le lecteur JS — `GG.sim.route` (js/sim/voiture-route.js), pur calcul, testable dans Node
+
+```
+var r = GG.sim.route.creer(reseau, index)        reseau = lirePaquet(reseau.bin), index = corniche.json ; aucun accès réseau, ni THREE, ni DOM
+r.poser('c_r', paquetS, paquetB) ; r.retirer('c_r') ; r.pose('c_r') → bool          relief fin et obstacles d’un secteur
+r.repli = function (x, z) {…}                     altitude quand le secteur manque (la voiture-jeu y met celle du socle)
+
+r.lire(t, u, s) → s        point de l’axe à u mètres du début du tronçon t (interpolation lisse, dérivée continue) :
+     s = { x, y, z, tx, ty, tz (tangente unitaire dans le sens du tronçon), cap (deg), courbure (1/m, > 0 = tourne à droite), pente, devers,
+           lg, ld, ag, ad (m), bg, bd, hg, hd, dr, t, u }
+r.proche(x, z, y, s, k) → s | null       même objet + d (m, > 0 à droite), dist ; cherche à 40 m ; `y` départage les niveaux (le plus haut sous y + 1,5 m)
+r.sol(x, z, y, s, k) → s                 le sol sous une roue :
+     s = { y, nx, ny, nz, type, adherence (sec, 0..1,1), roulement (frottement), grain (m, relief fin du revêtement), t, u, d, noeud, tunnel, pont }
+     type : 'chaussee' | 'marquage' | 'paves' | 'trottoir' | 'accotement' | 'terre' | 'herbe' | 'gravier' | 'sable' | 'roche' | 'beton' | 'eau'
+r.contacts(x, z, y, rayon, liste) → n    segments d’obstacles proches, écrits dans liste[0..n−1] : { ax, az, bx, bz, bas, haut, nx, nz (vers la route), type, mou 0..1 }
+     bords de route, façades, objets solides ; tout bord 3 à 11 arrête une voiture jusqu’à 3 m de haut : on ne tombe pas dans le vide
+r.troncon(t) → { t, long, nb, na, nz, classe, vd, vi, limite (km/h), rue, numero, tunnel, revetement, marquage }
+r.voie(t, sens, rang) → { d, largeur }          centre de la voie ; sens ±1 ; on roule à droite
+r.sorties(noeud, code) → [{ code, angle (deg, > 0 = à droite), rue, classe }]          triées de gauche à droite, objets réutilisés
+r.itineraire(id[, uDebut, uFin, sens]) → P ;  r.chemin({t,u}|lieu, {t,u}|lieu, {classes, eviter}) → P | null       sens uniques respectés
+P = { long, codes, lire(q, s), proche(x, z, y, s, k) → s + {q, d}, limite(q) → m/s,
+      conseil(q, adherence, confort) → m/s      vitesse de passage : min sur les 200 m devant de √(v² admis au virage + 2·3,5·distance)
+      annonce(q) → { distance, genre:'gauche'|'droite'|'epingle-g'|'epingle-d'|'giratoire'|'tunnel'|'tout-droit'|'arrivee', sortie, rue } }
+r.lieu(id) → { …, t, u, q? } ; r.secteurs(x, z, rayon, liste) → n     clés « c_r » à avoir en mémoire
+r.stats() → { points, troncons, secteurs, octets }
+```
+- `k` = petite mémoire de l’appelant (`{}` au départ, une par roue ou par voiture) : la recherche repart du dernier point trouvé. Coût visé : `sol` ≤ 1,5 µs avec mémoire, 6 µs sans.
+- Aucune allocation : `s` et `liste` appartiennent à l’appelant ; `s` omis → objet interne réutilisé.
+- Bords : hors chaussée, `y` passe en 0,12 m de haut sur un trottoir (bordure biseautée sur 8 cm, franchissable) ; les pentes s’enchaînent sans marche.
+- Le lecteur interpole ; il ne corrige pas : une donnée fausse se répare dans D2.
+- **Jeu d’essai commun** : `tests/outils/corniche-essai.js` → `{ reseau, index, secteurs }`, un petit réseau fabriqué dans ce même format (ligne droite de 1 km, courbe de 60 m, épingle de 9 m à 12 %, tunnel de 200 m, pont croisant une
+  route dessous, carrefour en T, giratoire, montée de 15 %). **C’est la première chose que livre la pièce J1** : toutes les autres s’en servent sans attendre les vraies données.
+
+---
+
+## 3. La route vue du volant
+
+### 3.1 Vivre avec le socle sans le modifier
+
+`voiture-jeu.js` copie superficiellement `donnees` puis remplace trois morceaux avant d’appeler `GG.sim.monde.creer({…, sansDecor: true})` :
+1. `relief.y` : les nœuds de `relief32.bin` recopiés à leur place (le terrain du socle passe **sous** le nôtre) ;
+2. `batiments` : sans les boîtes dont le centre tombe dans un contour de `b/` (le reste des sections est recopié tel quel, `nb` recompté) ;
+3. `routes` : sans les tronçons à moins de 30 m du réseau (leurs lampadaires et leur trafic feraient double emploi) ; `vegetation` : cellules à zéro dans la bande de 40 m.
+
+Puis : `m.hauteur` est remplacé par `function (x, z)` qui rend le relief fin là où il est posé (les objets du décor l’appellent à chaque fois, ils se posent donc juste) ; enfin
+`GG.sim.decor.creer({ monde: m, donnees: retaillees, renderer, scene, qualite, sans: 'aeroports,circulation' })` et `m.decor = d`. Ces accroches existent déjà (`sansDecor`, `sans`).
+Au retour au menu : `detruire()` partout, et `GG.sim.charge.oublier()` si l’on change de jeu.
+
+### 3.2 `GG.sim.paysage` (js/sim/voiture-paysage.js) — sol fin, chaussée, bords, tunnels
+
+```
+GG.sim.paysage.creer({ THREE, renderer, scene, monde, route:r, matieres, image(chemin) → Promise, qualite }) → Promise<p>
+p.maj(dt, camera, sujet, vitesse) ; p.preparer(x, z) → Promise (tout est net autour) ; p.poser('c_r') ; p.retirer('c_r')
+p.meteo({ pluie 0..1, mouille 0..1, flaques 0..1 }) ; p.phares([{x,y,z, dx,dy,dz, force, codes:bool}])   2 au plus, calculés dans nos nuanceurs
+p.tunnel(x, y, z) → 0..1 ; p.exposition(dt) → facteur d’œil (0,8 à 2,4), appliqué APRÈS m.maj ; p.trace(x, y, z, dx, dz, largeur, force) ; p.effacerTraces()
+p.fermeture([{t, u}…] | null)   barrières et rubans d’une route fermée ; p.stats() → { appels, triangles, octets } ; p.detruire()
+```
+**Sol fin.** Triangulation adaptative (moitiés de triangles rectangles, grille 257²) faite au chargement d’une tuile, par tranches de 3 ms. Seuil d’erreur 0,35 m au bord de la route, relâché jusqu’à 2,9 m au-delà de 100 m (relief lissé σ = 3 m au-delà de 15 m) :
+**10 400 triangles par tuile en moyenne, 25 700 au pire** ; tuile lointaine (> 500 m), seuil 3 m : 800 **[mesuré]**. Un seuil uniforme de 0,3 m en coûterait 72 000 : à ne pas faire. Jupes de 6 m entre tuiles. Les triangles entièrement sous l’eau sont retirés
+(la mer du socle se voit).
+**Matière du sol.** La photo donne la teinte (fréquences basses) ; le grain vient de quatre matières CC0 mêlées selon la pente, la nature `m` et la distance : au-delà de 60 m, photo pure ; à 3 m de la voiture, matière pure teintée par la photo.
+Falaises : projection sur trois axes. Petite végétation : touffes en instances, de 2 à 35 m, denses au bord de la route, couchées par le passage des voitures.
+**Chaussée.** Ruban de 3 à 7 points de large suivant dévers et bombement ; pas de 2 m à moins de 300 m, 6 m au-delà, 16 m au-delà de 900 m. Dans le nuanceur : enrobé (couleur, relief, rugosité), raccords et rustines, bandes de roulement plus lisses et plus
+sombres, bord gravillonné, taches près des arrêts, plaques d’égout. Une variation à grande échelle (40 à 90 m) empêche tout motif répété.
+**Marquages**, calculés dans le nuanceur à partir de `(u, d)`, avec anticrénelage exact (fonction `bande` du décor) : axe 3 m peints, 10 m vides (1,33 m vides à l’approche d’une ligne continue) ; ligne continue ; rive 3 m / 3,5 m hors agglomération ; largeur 12 cm (axe) et 18 cm (rive) ;
+passages piétons à bandes de 50 cm ; flèches de rabattement, stop, cédez-le-passage, zones 30. Peinture usée par endroits, et plus claire sous les phares.
+**Bords.** Bibliothèque de profils extrudés le long de `lg + ag` : bordure de granit et caniveau, muret de pierre sèche (dessus irrégulier), parapet maçonné à couvertine, glissière métallique (lisse ondulée, supports tous les 4 m, embouts), garde-corps, mur de
+soutènement avec barbacanes et coulures, rocher (bande déplacée par un bruit, 3 matières), clôtures et haies, chaîne de quai. À chaque bord côté vide : la jupe descend jusqu’au sol naturel (`hg`, `hd`).
+**Tunnels.** Profil en voûte ou en cadre, béton noirci, trottoirs techniques, chemins de câbles, portails en pierre. Lampes tous les 10 m : la lumière est une fonction périodique de `u` calculée dans les nuanceurs (route, parois, voitures), donc gratuite. L’œil met
+0,8 s à s’habituer, et la sortie éblouit un instant.
+**Ponts.** Tablier, corniche, piles jusqu’au sol ; le viaduc d’Èze est modelé à part.
+
+### 3.3 `GG.sim.rue` (js/sim/voiture-rue.js) — bâtiments, végétation, mobilier
+
+```
+GG.sim.rue.creer({ THREE, renderer, scene, monde, route:r, matieres, qualite }) → Promise<b>
+b.poser('c_r', paquetB) ; b.retirer('c_r') ; b.maj(dt, camera, sujet) ; b.heure(h) ; b.meteo(o)
+b.objet({ type, x, z, cap, variante }) → { x, z, pose({…}), renverser(vx, vz), retirer() }     cônes, portes, bottes de paille, colis, rampes des missions
+b.feu(noeud) → 'vert'|'orange'|'rouge' ; b.stats() ; b.detruire()
+```
+**Façades.** Vrais contours extrudés (de 8 sommets en moyenne), toits de tuiles à débord, génoises, bandeaux d’étage. Le nuanceur dessine fenêtres, volets, balcons, enduits (ocre, rose, crème, tirés de `cf`), coulures ; à moins de 40 m : volets et balcons en vrai relief,
+profondeur des tableaux de fenêtre par décalage. Rez-de-chaussée : portes, garages, vitrines aux **enseignes inventées** (« Boulangerie », « Glaces », « Presse », prénoms ; jamais une marque). La nuit, une partie des pièces s’allume, chacune à son heure.
+**Arbres.** De près (< 45 m) : troncs en vrai volume et branches en cartes ; plus loin : silhouettes d’un atlas photographié dans Blender sous 8 angles, avec normales. Le vent les remue. Les pins parasols du cap Ferrat et les palmiers de Beaulieu font le paysage : les soigner d’abord.
+**Voie ferrée** : ballast, caténaires et un train de temps en temps entre Villefranche et Cap-d’Ail.
+
+### 3.4 Direction artistique
+
+Référence : une fin d’après-midi de septembre sur la Moyenne Corniche. Contraste franc, blancs jamais brûlés, asphalte jamais noir ni bleu, mer profonde. La vitesse se lit au sol (gravillons, bandes, ombres d’arbres), pas à un flou plaqué sur l’image.
+
+| Ambiance | Réglage | Ce qui doit frapper |
+|---|---|---|
+| Matin (8 h) | soleil rasant de l’est, brume légère sur la mer | longues ombres de parapet, façades roses |
+| Plein jour (15 h) | ciel net, quelques cumulus | murs blancs, taches de lumière sous les platanes |
+| **Crépuscule** (heure du soleil à +3°, par défaut des missions de charme) | contre-jour doré vers Nice, fenêtres qui s’allument | reflets sur le capot, mer cuivrée, phares utiles mais pas indispensables |
+| Nuit | `m.nuit` = 1, lune | pinceau des phares sur les murets, chapelet de lumières de la côte, tableau de bord doux ; **jamais trop sombre** : la route reste lisible à 60 m en codes, 140 m en phares |
+| Pluie | `pluie` 0,3 à 1, `mouille` monte en 40 s, redescend en 4 min | asphalte sombre et luisant, traînées de feux dans l’eau, flaques dans les creux du profil, gerbes, gouttes sur le pare-brise et balais |
+| Orage | nuages bas, éclairs de `GG.sim.meteo` | une image blanche de 80 ms, tonnerre selon la distance |
+| Brouillard (Grande Corniche) | visibilité 60 à 120 m au-dessus de 400 m d’altitude | on descend, on sort de la nappe, et la mer apparaît |
+
+Affichage : verre sombre translucide, une seule couleur d’accent (`--jeu-a:#ff8a3d`, `--jeu-b:#c2361b`), vitesse en gros, prochaine manœuvre, rien au centre. Textes ≥ 14 px, touches ≥ 48 px. Petite carte tracée depuis les axes, désactivable.
+Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite large ; glisser au centre = regarder autour ; double toucher = regarder derrière. Champ 62° (vertical, en paysage), +7° au plus avec la vitesse. Option « Caméra calme » : horizon amorti, aucune secousse.
+
+### 3.5 Budget par image (qualité `normale`, 60 images/s visées, 30 au pire)
+
+| Poste | Triangles | Appels |
+|---|---|---|
+| Sol fin | 60 000 | 14 |
+| Chaussée, bords, tunnels | 40 000 | 16 |
+| Bâtiments proches | 45 000 | 10 |
+| Végétation et touffes | 40 000 | 10 |
+| Mobilier | 10 000 | 10 |
+| Socle : terrain, mer, ciel, horizon | 35 000 | 30 |
+| Décor lointain du socle | 25 000 | 25 |
+| Circulation, piétons, vélos | 20 000 | 9 |
+| Habitacle (ou carrosserie : 25 000 / 8) | 32 000 | 14 |
+| Ombres portées | 30 000 | 22 |
+| **Total** | **337 000** (≤ 350 000) | **160** (≤ 180) |
+
+JavaScript ≤ 6 ms : physique 0,6 · circulation 0,8 · missions et HUD 0,5 · paysage et rue 1,5 · socle 2,0. Rien n’est alloué dans la boucle. `eco` : pas d’ombres portées, touffes coupées, 9 tuiles. `haute` : rétroviseur vivant, reflets de proximité, ombres 2 048².
+Ordre de dégradation quand l’image ralentit : résolution, touffes, rétroviseur, distance des arbres ; **jamais la physique ni les commandes**.
+
+---
+
+## 4. Les voitures
+
+Cinq créations, silhouettes à nous. Noms provençaux ou méditerranéens ; une recherche rapide n’a trouvé aucun modèle automobile de ces noms, **mais aucune base de marques n’a été consultée**. Aucun logo ; sur la calandre et le volant, un petit « G ». Plaques « GG-001-GG ».
+
+| id | **`pitchoun`** Pitchoun | **`farandole`** Farandole | **`girelle`** Girelle | **`nacre`** Nacre | **`bastidon`** Bastidon |
+|---|---|---|---|---|---|
+| Genre | petite citadine | cabriolet, dessin années 60 | coupé sportif | berline électrique | fourgonnette de livraison |
+| Caractère | vive, facile, amusante | légère, survireuse, il faut l’écouter | précise, rapide, exigeante | silencieuse, lourde, bondit | haute, chargée, freine tard |
+| L × l × h (m), empattement | 3,55 × 1,62 × 1,50 ; 2,42 | 3,95 × 1,55 × 1,25 ; 2,25 | 4,25 × 1,83 × 1,29 ; 2,55 | 4,55 × 1,86 × 1,46 ; 2,80 | 4,15 × 1,75 × 1,85 ; 2,70 |
+| Masse avec conducteur (kg), hauteur du centre de gravité (m) | 965 ; 0,54 | 935 ; 0,47 | 1 395 ; 0,44 | 1 965 ; 0,46 | 1 405 (+ 0 à 400 de charge) ; 0,68 |
+| Part du poids à l’avant | 0,62 | 0,50 | 0,42 | 0,49 | 0,58 |
+| Moteur | 3 cyl. 1,0 l, 69 ch | 4 cyl. 1,3 l, 76 ch | 6 cyl. 3,0 l central, 320 ch | 2 moteurs, 350 ch, 72 kWh | 4 cyl. diesel 1,5 l, 90 ch |
+| Couple (tr/min : N·m) | 800:62 1500:80 2500:91 3600:95 4800:92 5800:84 6400:68 | 800:78 1500:96 2500:106 3500:108 4500:104 5600:95 6200:78 | 1000:215 2000:265 3500:305 5200:330 6500:322 7200:312 7800:280 | 0–5000:480 7000:341 9000:265 11000:217 13000:184 15000:159 | 900:110 1500:200 1750:220 2600:216 3800:166 4400:130 4700:90 |
+| Roues motrices | avant | arrière | arrière | quatre (45/55) | avant |
+| Rapports ; pont | 3,73 2,05 1,32 0,97 0,76 ; 4,06 | 3,75 2,30 1,49 1,00 ; 4,10 | 3,40 2,20 1,60 1,25 1,02 0,84 ; 3,55 | unique 9,6 | 3,45 1,87 1,16 0,82 0,62 ; 4,05 |
+| Rayon de roue (m), SCx (m²), adhérence sur sec | 0,286 ; 0,66 ; 0,95 | 0,313 ; 0,72 ; 0,82 | 0,340 ; 0,64 ; 1,10 | 0,338 ; 0,56 ; 1,00 | 0,308 ; 0,86 ; 0,90 |
+| Aides d’origine | ABS | aucune | ABS, antipatinage, stabilité débrayable | tout, récupération au lever de pied | ABS |
+| 0–100 km/h ; vitesse de pointe **[calculé]** | 13,2 s ; ≈ 165 | 11,5 s ; ≈ 165 | 5,2 s ; ≈ 285 | 5,1 s ; 200 bridée | 13,7 s ; ≈ 165 |
+| 100–0 km/h (39,3 / adhérence) | 41 m | 48 m (roues bloquées : 63) | 36 m | 39 m | 44 m |
+| Teintes | jaune mimosa, menthe, corail | rouge cerise, crème, bleu Riviera | bleu nuit, orange, vert | nacré, gris perle, prune | blanc, ocre, vert olive |
+
+### 4.1 Extérieurs — `outils/voitures/exterieur.py` (Blender, mêmes principes que `outils/cockpits/commun.py`)
+
+`data/corniche/voitures/<id>.bin` (GGP1, géométrie quantifiée : `pos` i16, `nor` octaèdre i16, `uv` u16, `mat` u8, `ao` u8, `idx` u16 ; pièces : caisse, 4 roues, volant vu du dehors, capote, essuie-glaces, portes fixes) + `<id>-peau.webp` (1 024², détails, salissures, feux).
+Trois niveaux : 25 000 triangles (la sienne), 6 000, 1 200 (garée, au loin). Matières : peinture (deux couches, paillettes discrètes, vernis), verre teinté, chrome, plastique noir, pneu, optiques avec profondeur. Une couleur se choisit au jeu, elle n’est pas cuite.
+Voitures de la circulation : 6 formes anonymes (petite, compacte, break, camionnette, vieille, bus) en 900 triangles, `circulation.bin`.
+
+### 4.2 Intérieurs — chaîne `outils/cockpits/commun.py` (JEUX-3D §11.9)
+
+Un poste par voiture : `outils/voitures/interieur_<id>.py` → `data/corniche/voitures/<id>-poste.bin` et ses cartes (couleur, matière, jour, nuit, étiquettes, reflets), ≤ 1,05 Mo, ≤ 32 000 triangles, ≤ 14 appels. `GG.sim.cockpit.creer('<id>-poste', { lire, ecrans, … })` les affiche tel quel.
+Contenu : planche, casquette, aérateurs, commodos, volant cousu, combiné, levier et grille, frein à main, pédalier, sièges avant et haut des sièges arrière, contre-portes, montants, ciel de toit, rétroviseur, pare-soleil, ceintures ; usure légère, objets de vie (parapluie, sachet de croissants, plan de la côte).
+- `pitchoun` : planche claire, un gros compteur rond et un écran de 7 pouces ; `farandole` : tôle peinte, bois, volant fin à trois branches, cinq cadrans à aiguille, capote ouverte (le ciel est la vitre du dessus) ; `girelle` : cuir et maille technique, compte-tours central, palettes ;
+  `nacre` : planche en vague, deux grands écrans, bois clair ; `bastidon` : plastique solide, porte-gobelets, bordereaux, cloison et colis derrière.
+- Conduite à gauche. Œil du conducteur : cap 0, tangage −5°, champ 62° ; on voit 35 à 40 % de route au-dessus du volant.
+- **Clés des pièces mobiles** (posées par `c.regler(cle, v)`, `v` de 0 à 1) : `volant` (0,5 = droit ; 0 à 1 = −450° à +450°), `compteur`, `compte-tours`, `carburant`, `temperature`, `levier` (position du rapport), `frein-main`, `pedale.gaz`, `pedale.frein`, `pedale.embrayage`, `clignotant.g`, `clignotant.d`,
+  `essuie-glace`, `phares`, `palette.g`, `palette.d`. Écrans (`ecrans:{combine, central}`) : dessins vivants fournis par `voiture-modeles.js`, qui lisent l’état du §5.
+- Nuit : rhéostat, halo du tableau sur le pare-brise ; lampes de tunnel qui défilent dans l’habitacle (`c.lumieres` modulé par `p.tunnel`).
+
+### 4.3 `GG.sim.voitures` (js/sim/voiture-modeles.js)
+
+```
+GG.sim.voitures.creer(id, { THREE, monde, renderer, lire(fichier, 'bin'|'image'), qualite, teinte, poste:bool }) → Promise<a>
+a.groupe (origine : milieu des essieux, au sol ; nez vers −z) ; a.poste (objet de GG.sim.cockpit, ou null) ; a.oeil {x,y,z,fov,tangage} ; a.cameras {capot, poursuite, large}
+a.maj(v, dt, { nuit, pluie, tunnel, camera }) ; a.teinte(n) ; a.vue('dedans'|'dehors') ; a.feux({ phares:0|1|2, stop, recul, g, d, detresse }) ; a.salir(0..1) ; a.detruire()
+GG.sim.voitures.circulation({ THREE, monde, lire, qualite }) → Promise<c> ; c.maj(trafic, camera, dt) ; c.detruire()          instances : voitures, cyclistes, piétons
+GG.sim.voitures.retro({ renderer, scene, qualite }) → { texture, rendre(camera, v), detruire() }        256 × 96, une image sur trois, `haute` seulement ; sinon ciel + phares suiveurs
+```
+**Reflets.** `scene.environment` du socle donne ciel, soleil et horizon. On y ajoute, dans le nuanceur de peinture, le proche : ligne d’horizon locale par côté (hauteur du mur ou du rocher, `hg`/`hd`), teinte du sol, lampes de tunnel et phares croisés. En `haute` : petit cube de 96 px autour de la
+voiture, une face par image. L’ombre sous la voiture est une tache douce cuite, plus l’ombre portée du socle. Vitres : reflet léger de la planche, gouttes, poussière à contre-jour.
+
+---
+
+## 5. La conduite
+
+### 5.1 Le pilotage
+
+- **Volant = le téléphone.** `GG.sim.inclinaison.creer({ type:'voiture' })`, champ `direction` (course 38° assisté, 45° réaliste, douce au centre). Le tangage ne sert à rien : on peut se tenir comme on veut. Autorisation demandée par la touche « Démarrer » (geste iOS) ; refus → volant tactile
+  aussitôt. « Centrer » toujours visible ; recentrage automatique au départ et à la reprise.
+- **Pouce droit** : accélérateur, bande verticale de 84 × 150 px dans le coin bas droit ; appuyer = tout de suite 60 %, glisser vers le haut = plein gaz, vers le bas = filet. **Pouce gauche** : frein, même geste. Au-dessus du frein : **frein à main** ; au-dessus de l’accélérateur en boîte manuelle : palettes **+** et **−**.
+- À l’arrêt, frein tenu 0,5 s → marche arrière (le frein recule, l’accélérateur freine) ; un bip et la caméra arrière le confirment.
+- **Accélération automatique** (« Je ne fais que tourner », proposée d’emblée au profil enfant) : la voiture tient toute seule la vitesse conseillée, ralentit aux virages et derrière les autres, s’arrête au but. Le frein reste disponible.
+- Autres : volant tactile (glisser à gauche), clavier (flèches ou ZQSD, Espace frein à main, A/E rapports, C vue, Échap), manette. Main gauche : tout s’inverse. Vibrations légères : bordure, ABS, changement de rapport.
+- **Prise en main** : au premier lancement, écran « Prenez le volant » (trois cônes à toucher en inclinant, 15 s), puis la mission 1 où il suffit de suivre la route.
+
+### 5.2 `GG.sim.conduite` (js/sim/voiture-conduite.js) — pur calcul, testable dans Node
+
+```
+GG.sim.conduite.VOITURES[id] = { nom, masse, inertie:[Ix,Iy,Iz], empattement, voies:[av,ar], cg:{h, avant 0..1}, pneu:{rayon, mu, alpha0 (deg), kappa0}, suspension:{f:[av,ar] (Hz), zeta, debattement, antiroulis:[av,ar]},
+     moteur:{couple:[[tr/min, N·m]…], ralenti, maxi, inertie, frein (N·m)}, boite:{rapports, arriere, pont, duree (s)}, motrices:'av'|'ar'|'4', repartition, differentiel 0..1, frein:{couple, avant 0..1, main}, scx, portance,
+     braquage (deg), demultiplication, abs, asr, esp, recuperation (kW), reservoir (l ou kWh), conso, gabarit:{l, L, h, porteAv, porteAr} }
+
+var v = GG.sim.conduite.creer(id, { x, y, z, cap, vitesse (m/s), rapport, moteur:true, charge (kg), carburant 0..1, graine })
+GG.sim.conduite.pas(v, ordres, milieu, dt)              sous-pas fixes de 1/240 s, accumulateur interne ; dt réel de 0 à 0,1 s
+GG.sim.conduite.aider(v, joueur, milieu, reglages, sortie) → ordres        transforme les ordres du joueur ; à appeler UNE fois par image, avant pas()
+GG.sim.conduite.replacer(v, { x, y, z, cap })           remet la voiture droite, à l’arrêt, sans à-coup
+
+joueur, ordres = { direction −1..1 (+ = droite), gaz 0..1, freins 0..1, freinMain 0..1, monter:bool, descendre:bool, arriere:bool, embrayage 0..1 }
+reglages = { niveau:'assiste'|'normal'|'realiste', autoGaz:bool, boite:'auto'|'manuelle', guide 0..1, parcours:P|null, limite:bool, devant:{distance, vitesse}|null }
+milieu = { sol(x, z, y, s, k) → comme r.sol ; contacts(x, z, y, rayon, liste) → n ; mouille 0..1 ; vent(x, y, z, t, s) facultatif ; t (s) }
+```
+État lisible `v` (aucun champ n’est à écrire de dehors, sauf `v.effets`) :
+```
+x, y, z (milieu des essieux, au sol) ; q {x,y,z,w} ; v {x,y,z} (m/s) ; w {x,y,z} (rad/s, caisse) ; vitesse (m/s, signée, dans l’axe) ; cap, tangage, roulis (deg)
+regime (tr/min) ; rapport (−1, 0, 1…) ; embraye 0..1 ; gaz, freins, freinMain (réellement appliqués) ; volant (deg, + = droite) ; alat, along (g) ; derive (deg, angle entre nez et trajectoire)
+roues[4] (AvG, AvD, ArG, ArD) : { contact, charge (N), tasse (m), rot (rad), vrot (rad/s), braquage (rad), kappa, alpha, glisse 0..1, type, temp (°C), x, y, z }
+route { t, u, d, noeud, tunnel } ; surRoute:bool ; distance (m) ; carburant 0..1 ; energie (kWh consommés, négatif = récupérés) ; conso (l/100 ou kWh/100, moyenne) ; frein.usure 0..1
+aides { abs, asr, esp, urgence, conseil (m/s) }   ce qui agit en ce moment, pour l’affichage et le son
+effets { moteur 0..1, freins 0..1, freinMain 0..1, direction 0..1, pneus:[4 × 0..1], charge (kg) }   pannes, posées par les missions
+evenements [] vidée par le jeu : { t:'choc', force (m/s), type, x, y, z } { t:'bordure', roue } { t:'rapport', de, a } { t:'cale' } { t:'saut', duree } { t:'crissement', roue, force } { t:'surchauffe' } { t:'secours' } { t:'replace', cause }
+```
+
+### 5.3 Le modèle
+
+- **Caisse** : solide à six degrés de liberté, intégration semi-implicite, quaternion renormalisé. Quatre rayons verticaux dans le repère de la caisse, ressort (raideur = `(2πf)² · masse portée`), amortisseur (`ζ` 0,30 en compression, 0,38 en détente), butée progressive, barre antiroulis. Fréquences : 1,3 Hz (Bastidon) à 1,9 Hz (Girelle).
+- **Pneus** : glissements normalisés `σx = κ/κ0`, `σy = tan α / tan α0`, `σ = √(σx² + σy²)` ; force totale `μ · Fz · sin(1,45 · atan(1,885 σ))` (maximum à σ = 1, 76 % en glisse complète), répartie selon `σx/σ` et `σy/σ`. `α0` = 8° (10° Farandole et Bastidon, 7° Girelle), `κ0` = 0,11.
+  Sensibilité à la charge `μ = μ0 (1 − 0,08 (Fz/Fz0 − 1))`. Longueur de relaxation 0,35 m. Sous 1,5 m/s : ressort d’ancrage au sol, plafonné à `μ Fz` — à l’arrêt en pente de 18 %, la voiture ne glisse pas d’un millimètre.
+- **Adhérence** = pneu × sol × eau : chaussée 1,0 · pavés 0,85 · marquage 0,95 (0,60 mouillé) · trottoir 0,9 · terre 0,65 · herbe 0,45 · gravier 0,55 · sable 0,4. Eau : ×0,72 ; au-dessus de 80 km/h avec flaque, aquaplanage progressif.
+- **Transmission** : moteur à inertie, embrayage qui patine au démarrage, boîte (0,35 s ; 0,12 s Girelle), différentiel, frein moteur (la clé des descentes), récupération électrique ≤ 70 kW. Boîte auto : montée selon le gaz, rétrogradage au freinage et au plancher, tient le rapport dans les virages.
+- **Freins** : température par roue (chauffe `½ m v²`, refroidit avec la vitesse) ; au-delà de 420 °C l’efficacité tombe jusqu’à 45 % : descendre 400 m pied sur le frein se paie, en réaliste.
+- **Air** : traînée, portance, vent latéral. **Chocs** : boîte orientée contre segments ; restitution 0,12, frottement 0,35, jamais d’accrochage ; ni tonneau spectaculaire ni destruction : peinture rayée, note de soin.
+
+### 5.4 Le volant dépend de la vitesse
+
+`braquage = direction × min(braquage mécanique, empattement · a / v² + 0,3° · a/g)` avec `a = 0,85 μg` (assisté), `1,1 μg` (normal), `1,4 μg` (réaliste : on peut trop demander). À 90 km/h, téléphone à fond ≈ 0,9 g demandé ; à 10 km/h, il braque en butée. Vitesse du volant ≤ 540°/s, retour naturel. L’œil lit le virage : le volant 3D tourne de l’angle vrai.
+
+### 5.5 Les aides (dans `aider`, jamais dans la physique)
+
+| | Assisté (défaut) | Normal | Réaliste |
+|---|---|---|---|
+| Guide de voie | corrige jusqu’à 35 % du braquage vers le milieu de la voie, regard à 0,9 s ; s’efface dès que `|direction|` > 0,5 | non | non |
+| Vitesse de virage | si la décélération utile pour `P.conseil` dépasse 3 m/s² : gaz coupés, puis freinage jusqu’à 5 m/s² | fléchage coloré au sol, en option | rien |
+| ABS, antipatinage, stabilité | toujours | selon la voiture | selon la voiture, débrayables |
+| Obstacle devant | freine seul jusqu’à l’arrêt | freine si le choc est sûr | freinage d’urgence **seulement pour les personnes** |
+| Boîte | auto | au choix | au choix, calage possible |
+| Frein à main | aide à pivoter doucement | direct | direct |
+
+Un enfant de 7 ans doit finir la mission 1 sans rien lire. En réaliste, la mission porte le badge « conduite réaliste » (aucune étoile en plus : fierté seulement).
+
+### 5.6 Retour sur la route
+
+`GG.sim.conduite` ne décide rien ; `voiture-jeu.js` garde le dernier bon point toutes les 0,5 s. Replacement après : plus de 12 m hors chaussée et accotement pendant 2 s, sur le flanc ou le toit 1,5 s, roues dans l’eau, immobile et coincé 4 s gaz ouverts, ou touche « Remettre sur la route » (dans la pause et en geste long sur « Centrer »).
+Fondu de 0,35 s, voiture à droite, arrêtée, dans le bon sens, 15 m avant l’incident. En chrono : +5 s. Jamais de message de reproche.
+
+---
+
+## 6. La circulation et la vie
+
+### 6.1 `GG.sim.trafic` (js/sim/voiture-trafic.js) — pur calcul
+
+```
+var c = GG.sim.trafic.creer({ route:r, graine, densite 0..1, pietons 0..1, cyclistes 0..1 })
+c.maj(dt, v, { nuit, pluie, camera:{x,z,dx,dz} })     v = voiture du joueur
+c.autos [{ actif, id, genre, teinte, x, y, z, cap, tangage, roulis, v, stop, g, d, codes, role }] ; c.cyclistes ; c.pietons [{ actif, x, y, z, cap, allure, pose, habits }]      tableaux de taille fixe
+c.devant(v, portee) → { distance, vitesse, genre } | null ; c.libre(x, z, y, rayon) → bool ; c.feu(noeud) ; c.klaxon(x, z)
+c.fermer(bool)  route fermée : tout le monde s’écarte puis disparaît hors de vue ; c.densite(d)
+c.ajouter({ genre, teinte, parcours:P, q, vitesse, role:'convoi'|'ami'|'ouvreur'|'gene' }) → véhicule { q, vise(vitesse), garer(), retirer() }
+c.evenements : { t:'depasse', propre, ecart } { t:'gene', id } { t:'frole', id } { t:'accrochage', force } { t:'merci' }
+```
+- **24 voitures au plus** à moins de 450 m, nées et retirées hors de vue ; 6 cyclistes, 24 piétons ; densité selon l’heure (Monaco le soir, corniches vides à l’aube).
+- **Suivre et freiner** : modèle de conducteur intelligent (accélération 1,4, confort 2,0 m/s², écart 1,6 s) ; vitesse = limite × (0,85 à 1,02), réduite par `P.conseil`. Ils ne dépassent pas, clignotent, s’arrêtent aux stops et aux feux, laissent sortir.
+- **Carrefours** : réservation de la surface pour un seul mouvement à la fois ; priorité au tronçon le plus important, puis à droite ; giratoire : à l’anneau. En cas de doute, l’autre attend. Le joueur a tort ou raison, **les autres l’évitent toujours**.
+- **Devant le joueur** : ils ralentissent s’il arrive de travers, serrent à droite s’il colle, klaxonnent une fois, remercient d’un appel de phares s’il laisse passer. Un accrochage : tôle froissée, warnings, chacun repart.
+
+### 6.2 Les personnes : règles absolues
+
+1. Piétons **sur les trottoirs, quais et terrasses seulement**, jamais sur la chaussée, même aux passages piétons (ils attendent et saluent).
+2. **Aucune collision possible** avec un piéton ou un cycliste : à moins de 6 m d’une trajectoire qui les menace, ils reculent d’un pas vers la façade ; la voiture est freinée d’office (`aides.urgence`, dans tous les niveaux) ; en dernier recours ils s’effacent en 0,15 s. Il n’existe ni son, ni pose, ni événement de choc avec une personne.
+3. Rouler sur un trottoir occupé arrête la voiture et affiche « Laissez le trottoir aux piétons ». Toute note de « style » en cours est perdue.
+4. Cyclistes : à droite, 18 à 25 km/h. Un dépassement est « propre » à plus de 1 m en ville, 1,5 m ailleurs, sans gêner en face ; sinon il ne rapporte rien. Rien ne récompense de frôler, d’effrayer ni de klaxonner.
+5. Aucune étoile de vitesse sur route ouverte : les chronos ont lieu **route fermée** (barrières, gilets jaunes, panneau « Route réservée »), et le menu le dit : « Sur la vraie route, on respecte les limites. »
+   Quelques missions ouvertes ont un horaire (5, 6, 9, 21, 24) : il se tient **sous les limites**, et l’étoile de temps est refusée si `respect` < 85 %.
+
+### 6.3 Le reste
+
+Bateaux du décor (rade, ports), train du littoral toutes les 6 à 9 minutes, mouettes, drapeaux, linge aux fenêtres, terrasses à midi, fontaines, cloches à l’heure juste, cigales l’après-midi au-dessus de 15 h en été. Aucun commerce réel.
+
+---
+
+## 7. Les missions
+
+### 7.1 Forme commune
+
+Table `MISSIONS` dans `js/games/voiture.js`, même esprit que celle d’`avion.js` :
+```
+{ id, n, nom, chapitre, voiture, lieu, duree (min), niveau 1..5, heure, meteo:{nom, nuages, base, visibilite, vent, pluie, houle}, ferme:bool (route fermée), trafic 0..1,
+  depart:{ lieu | itineraire, q, sens }, brief (2 ou 3 phrases), fin (1 phrase), etapes:[…], objectifs:[3 × {txt, test:{type, valeur}}], carte:{x, z, r} }
+etapes : { type, txt, passage?:true (point de reprise), radio?, … }
+  {type:'rouler', a:'lieu' | itineraire+q, limite?:s}      {type:'arreter', lieu, long, large, frein:true}       {type:'garer', place:{genre:'creneau'|'bataille'|'epi', x, z, cap, long, large}}
+  {type:'portes', liste:[{q, d, large}]}  {type:'livrer', lieux:[…], objet, fragile 0..1}  {type:'embarquer', lieu, qui, humeur}   {type:'photo', sujets:[{lieu, cible, cadre}]}
+  {type:'suivre', role, min, max}         {type:'convoi', nombre, ecartMax}                {type:'tenir', quoi:'vitesse'|'position'|'cap', valeur, tol, duree}
+  {type:'derapage', zone, points}         {type:'chrono', de, a}                           {type:'panne', quoi, a:q}       {type:'attendre', s}
+objectifs, test.type : 'fini' · 'temps' ≤ s · 'intact' ≥ % (objet fragile) · 'confort' ≥ % · 'soin' (0 choc) · 'respect' ≥ % du trajet sous la limite et dans sa voie · 'precision' ≤ m · 'manoeuvres' ≤ n · 'conso' ≤ · 'energie' ≤ kWh ·
+  'photos' ≥ note moyenne · 'regularite' ≤ s d’écart cumulé · 'derive' ≥ points · 'ecart' ≥ % du temps à la bonne distance · 'propres' ≥ n dépassements · 'portes' ≥ n
+```
+Les trois étoiles sont montrées **avant** de partir ; la première est toujours « Mission accomplie » ; elles s’additionnent d’un essai à l’autre. Échec doux : « Recommencer » immédiat, reprise au dernier passage. Une aide discrète après deux échecs : « Voulez-vous rouler en assisté ? »
+
+**Jauges** (`GG.sim.missionsVoiture`, §8) : *confort* = 100 − pénalité au-delà de 0,30 g latéral ou longitudinal et de 1,2 g/s de variation ; *fragile* : mêmes seuils à 0,22 g, plus les bosses ; *respect* = part du temps ≤ limite + 5 km/h et dans sa voie.
+**Seuils de temps** : ceux du tableau sont des estimations. Ils sont **recalés par le pilote automatique** (tests, §8.5) : ★ = 1,30 × son temps « normal », ★ or = 1,08 ×. Un seuil que le pilote ne tient pas fait échouer le test.
+
+### 7.2 Les chapitres
+
+| Chapitre | S’ouvre à | Esprit |
+|---|---|---|
+| `volant` En main 🔑 | 0 ★ | tourner, freiner, se garer |
+| `services` Petits services 📦 | 2 ★ | livrer, transporter, rendre heureux |
+| `carte` Carte postale 📸 | 5 ★ | prendre son temps, regarder |
+| `sensations` Sensations 🏁 | 9 ★ | route fermée, chronos, glisse |
+| `sangfroid` Sang-froid 🧊 | 14 ★ | orage, panne, nuit |
+| `voyage` Grand voyage 🗺️ | 20 ★ | les belles et longues |
+
+Voitures : Pitchoun et Bastidon au départ, Farandole à 5 ★, Nacre à 9 ★, Girelle à 14 ★. **Une mission prête toujours sa voiture**, même non débloquée. Réglage familial « Toutes les clés » : tout ouvert (le propriétaire décide). Teintes et autocollants à 100 % d’un chapitre.
+
+### 7.3 Les 26 missions (longueurs **[mesurées]** sur le graphe)
+
+| n | id — Nom | Voiture, heure, ciel | Parcours | Accueil (texte affiché) | Déroulé | ★ 2 | ★ 3 |
+|---|---|---|---|---|---|---|---|
+| 1 | `cles` **Les clés** | Pitchoun, 17 h, beau | `grande`, 2,4 km avant le col d’Èze, sans trafic | « Voici les clés. La route est à vous, la mer est à droite. Inclinez, elle tourne. » | rouler, trois portes larges, s’arrêter au belvédère | sans choc | arrêt à moins d’un mètre de la ligne |
+| 2 | `marche` **Le petit marché** | Pitchoun, 9 h, beau | Beaulieu → port de Saint-Jean, 2,4 km, trafic léger | « Tante Lise attend ses citrons. En ville, on roule doucement et on laisse passer. » | embarquer, rouler, s’arrêter devant l’étal | respect ≥ 95 % | un cycliste dépassé proprement |
+| 3 | `creneau` **Une place au soleil** | Pitchoun, 11 h, beau | port de Saint-Jean, trois places de plus en plus courtes | « Trois places, trois tailles. La dernière impressionne toujours les terrasses. » | bataille, créneau 6,0 m, créneau 4,9 m | ≤ 3 manœuvres chacune | rien touché |
+| 4 | `oeufs` **Douze douzaines d’œufs** | Bastidon, 7 h, brume | col d’Èze → Èze village (`m46`), 1,7 km, −155 m | « Cent quarante-quatre œufs et pas une boîte fermée. La route descend. Bonne chance. » | charger, descendre les lacets, livrer | 80 % intacts | 97 % intacts |
+| 5 | `boulanger` **Avant que ça refroidisse** | Bastidon, 6 h, aube | Villefranche → Beaulieu, 3,3 km, 5 arrêts | « Cinq portes, cinq baguettes tièdes. Le quartier se réveille à l’odeur. » | cinq livraisons à la fenêtre, ordre libre | ≤ 8 min 30 | aucun arrêt à plus de 2 m de la porte |
+| 6 | `taxi` **Taxi pressé, client douillet** | Nacre, 18 h, beau | gare de Cap-d’Ail → place du Casino, 3,5 km | « Il a sept minutes, un smoking et l’estomac fragile. » | embarquer, conduire vite sans secouer, déposer | confort ≥ 85 % | ≤ 6 min 30 |
+| 7 | `glaces` **Quarante parfums** | Bastidon, 15 h, canicule | port de Nice → plage des Marinières, 6,0 km | « La glacière est en panne. Le citron tiendra, la pistache, rien n’est moins sûr. » | la glace fond avec le temps et les secousses ; ombre et tunnels la sauvent | ≥ 60 % | ≥ 80 % |
+| 8 | `noces` **Le convoi des mariés** | Farandole, 16 h, beau | Èze village → plage d’Èze-bord-de-mer par `m45`, 8,2 km | « Vous ouvrez la marche. Derrière, quatre voitures, un accordéon et la grand-mère. » | mener quatre voitures sans en semer une | convoi groupé 90 % du temps | confort ≥ 90 % |
+| 9 | `album` **L’album photo** | Farandole, 18 h 30, crépuscule | port de Nice → rade de Villefranche, 4,7 km, 5 belvédères | « Une pellicule, cinq vues. Garez-vous, visez, respirez. » | s’arrêter, cadrer en inclinant, déclencher | note ≥ 3,5/5 | les cinq avant le coucher |
+| 10 | `cap` **Le tour du cap** | Farandole, 10 h, beau | `ferrat`, 6,7 km depuis Saint-Jean | « Trente-cinq à l’heure de moyenne, ni plus, ni moins. C’est une balade, pas une course. » | rallye de régularité, 5 contrôles | écart cumulé ≤ 30 s | ≤ 10 s |
+| 11 | `goutte` **La montagne rend le courant** | Nacre, 12 h, beau | La Turbie → Cap-d’Ail (`m37`), 7,4 km, −405 m | « Arrivez avec plus d’énergie qu’au départ. La pente fait le plein, si vous l’écoutez. » | éco-conduite, frein moteur électrique | ≥ 0,6 kWh rendus | ≥ 0,9 kWh rendus |
+| 12 | `cinema` **Moteur… Action !** | Girelle, 19 h, crépuscule | `moyenne` autour d’Èze, 3 km, **fermée** | « Vous doublez la vedette. Restez à côté de la voiture-caméra, au centimètre. » | tenir position et vitesse à côté d’elle, trois plans | bonne place 80 % du temps | 95 % |
+| 13 | `guide` **La visite de Mamie Rose** | Pitchoun, 14 h, beau | Èze gare → port Hercule, 7 km | « Elle connaît chaque virage et vous le dira. Ne la contrariez pas : ralentissez pour la vue. » | arrêts, anecdotes vraies sur les lieux, questions à la fin | respect ≥ 95 % | 3 bonnes réponses |
+| 14 | `sprint` **Le col en apnée** | Girelle, 8 h, beau | `m46` montée, 1,7 km, **fermée** | « Cent cinquante-cinq mètres à grimper. Les commissaires ont fermé la route, elle est à vous. » | chrono | ≤ 1 min 55 | ≤ 1 min 40 |
+| 15 | `dixsept` **Dix-sept épingles** | Pitchoun, 9 h, beau | `d53` montée, 8,0 km, **fermée** | « Une petite voiture, dix-sept épingles. Ici, on gagne au freinage. » | chrono, 4 passages intermédiaires | ≤ 11 min | ≤ 9 min 45 |
+| 16 | `gomme` **De travers** | Farandole, 16 h, sol mouillé | `quai-nice`, terre-plein **fermé** | « Un quai vide, de l’eau, une propulsion. Enfin. » | dérapages : angle, durée, enchaînement ; murs de pneus | 3 000 points | un huit complet |
+| 17 | `cones` **Le slalom du dimanche** | Pitchoun, 11 h, beau | `quai-nice`, 40 portes, **fermé** | « Les cônes ont été comptés. Ils le seront aussi après. » | deux manches | ≤ 1 min 20 | aucun cône couché |
+| 18 | `cousin` **Le cousin devant** | Girelle, 17 h, beau | `grande`, Quatre Chemins → col d’Èze, 4,6 km, **fermée** | « Il dit qu’il connaît un raccourci. Il n’y en a pas. Gardez-le en vue. » | rester entre 15 et 60 m derrière lui | bonne distance 75 % du temps | jamais touché, jamais perdu |
+| 19 | `orage` **L’orage du col** | Nacre, 21 h, orage | `grande`, col d’Èze → La Turbie, 5,4 km | « Le ciel est tombé sur la Grande Corniche. On vous attend à La Turbie, entier. » | pluie forte, flaques, branches, brèves nappes de brouillard | sans choc | confort ≥ 80 % |
+| 20 | `freins` **Plus de freins** | Bastidon, 15 h, beau | `m37` descente, 4,7 km, **vidée par les gendarmes** | « La pédale est molle ? Rétrogradez. Le lit de gravier est au bout. » | panne progressive ; frein moteur, frein à main par touches, lit d’arrêt | jamais au-dessus de 70 km/h | arrêt au centre du gravier |
+| 21 | `lune` **Sans lune** | Farandole, 23 h, nuit | `moyenne`, Èze → Jardin exotique, 6,4 km | « Phares pour voir, codes pour croiser. La politesse, la nuit, c’est de la lumière. » | passer en codes à chaque croisement | aucun ébloui | sans choc, ≤ 10 min |
+| 22 | `reserve` **Le voyant est allumé** | Pitchoun, 13 h, beau | La Turbie → Cap-d’Ail, 7,4 km | « Il reste un verre d’essence et sept kilomètres. Heureusement, ça descend. » | rouler en roue libre, sans gêner derrière | arriver à la pompe | en rapporter un fond (≥ 0,1 l) |
+| 23 | `rochers` **La route a bougé** | Bastidon, 7 h, après la pluie | `basse`, tunnel du cap Estel → Cap-d’Ail, 3 km | « Un éboulis cette nuit. Ouvrez la voie aux agents, au pas, et posez les plots. » | chicanes étroites, plots à poser, marche arrière sur 40 m | rien touché | plots à moins de 0,5 m |
+| 24 | `bateau` **Le dernier bateau** | Nacre, 19 h 40, crépuscule | Èze village → port Hercule, 9,4 km | « La navette part à 19 h 56. Elle n’attend personne, mais vous connaissez la route. » | temps large si l’on roule bien, trois itinéraires possibles | respect ≥ 90 % | embarquer avec 60 s d’avance |
+| 25 | `regularite` **La boucle d’argent** | Farandole, 10 h, beau | Quatre Chemins → Èze → Villefranche → Beaulieu → Quatre Chemins, 22,7 km | « Une carte, un chronomètre, une moyenne : 42. L’élégance fera le reste. » | régularité, 8 contrôles, navigation sans flèches (option) | ≤ 60 s cumulées | ≤ 20 s |
+| 26 | `tour` **Le grand tour des corniches** | au choix, de l’aube au soir | port de Nice → Monaco par `basse`, La Turbie par `d53`, Nice par `grande`, 44 km | « Trois routes, une journée, toute la côte. Prenez de l’eau. » | 9 passages, le soleil suit, reprise un autre jour | respect ≥ 90 % | sans choc du début à la fin |
+
+Anecdotes (n° 13) : faits exacts et vérifiables, relus avant livraison (dates, hauteurs, noms). Un texte n’affirme rien qui ne soit sourcé dans le code.
+
+### 7.4 Conduite libre, défi du jour, à plusieurs
+
+- **Conduite libre**, ouverte dès le début : voiture, lieu, heure (ou « maintenant »), ciel (ou « le vrai temps », `GG.sim.meteo.reelle()`), circulation. Vingt **cartes postales** cachées aux belvédères, compteur de rues parcourues (« 38 km sur 95 »), photo à tout moment.
+- **Défi du jour** : `GG.sim.missionsVoiture.duJour('AAAA-MM-JJ')`, tiré d’une graine, le même pour toute la famille. Un modèle (livraison, régularité, éco, créneau, chrono fermé, photo) × un morceau d’itinéraire de 1,5 à 4 km × voiture × ciel, avec des seuils calculés par la formule du §7.1. Toujours faisable : vérifié sur 400 jours dans Node.
+- **Chacun son tour** : 2 à 6 prénoms, même mission, on passe le téléphone, tableau final. **Fantôme** : son meilleur passage rejoué en transparence (5 points par seconde, 12 Ko au plus) ; il ne se touche pas.
+- Progression : `localStorage` « gg-voiture » `{ m:{id:{e:[0|1,0|1,0|1], s, t, r, n}}, reglages, libre, vus, cartes, km }`, toujours relue avec méfiance. Prénoms affichés par `GG.esc`.
+
+---
+
+## 8. Les pièces
+
+### 8.1 Tableau
+
+| | Fichier | Rôle, interface | Dépend de | Vérification |
+|---|---|---|---|---|
+| **D1** | `outils/corniche/telecharger.py` | sources du §2.1 | réseau | nombres d’entités attendus (13 268 tronçons, 2 132 ouvrages), 6 carrés nord sans trou |
+| **D2** | `outils/corniche/routes.py` → `reseau.bin`, `itineraires.json`, `lieux.json` | §2.3, 2.4 | D1 | contrôles bloquants du §2.4 ; planches regardées kilomètre par kilomètre |
+| **D3** | `outils/corniche/sol.py` → `s/`, `sol/`, `relief32.bin` | §2.6 | D2 | sol sous route partout ; bords de tuiles identiques ; poids |
+| **D4** | `outils/corniche/habillage.py` → `b/` | §2.6 | D2 | aucun mur ni arbre sur la chaussée ; 25 tirages regardés |
+| **D5** | `outils/corniche/matieres.py`, `arbres.py` → `mat/` | matières, atlas | — | planche ; raccords invisibles ; `CREDITS.md` |
+| **D6** | `outils/corniche/index.py` → `corniche.json` | §2.5 | D2–D5, V | total ≤ 25 Mo, sinon erreur |
+| **V1** | `outils/voitures/exterieur.py` + 5 formes, `circulation.py` | §4.1 | — | rendus Cycles, puis dans le jeu |
+| **V2** | `outils/voitures/interieur_<id>.py` (5 lots indépendants) | §4.2 | `outils/cockpits/commun.py` | `sens` après chaque moule ; jour, contre-jour, nuit |
+| **J0** | `js/sim/voiture-charge.js` — `GG.sim.chargeVoiture` | ci-dessous | `charge.js` | `tests/test_voiture_charge.js` |
+| **J1** | `js/sim/voiture-route.js` — `GG.sim.route` | §2.9 | `outils.js` | `tests/test_voiture_route.js` + `tests/outils/corniche-essai.js` |
+| **J2** | `js/sim/voiture-conduite.js` — `GG.sim.conduite` | §5.2 | rien | `tests/test_voiture_conduite.js` |
+| **J3** | `js/sim/voiture-trafic.js` — `GG.sim.trafic` | §6.1 | J1 | `tests/test_voiture_trafic.js` |
+| **J4** | `js/sim/voiture-paysage.js` — `GG.sim.paysage` | §3.2 | J1, D5 | harnais navigateur + captures |
+| **J5** | `js/sim/voiture-rue.js` — `GG.sim.rue` | §3.3 | J1, D5 | idem |
+| **J6** | `js/sim/voiture-modeles.js` — `GG.sim.voitures` | §4.3 | `cockpit.js`, V1, V2 | idem |
+| **J7** | `js/sim/voiture-missions.js` — `GG.sim.missionsVoiture` | ci-dessous | J1 | `tests/test_voiture_missions.js` |
+| **J8** | `js/sim/voiture-jeu.js` — `GG.sim.voitureJeu` | ci-dessous | tout | `tests/browser/test_voiture.js` |
+| **J9** | `js/games/voiture.js`, `css/games/voiture.css` | menu, carte des missions, garage, `MISSIONS`, progression | `GG.sim.charge` | `tests/test_voiture.js`, navigateur à 360 et 412 px |
+
+```
+GG.sim.chargeVoiture.index() → Promise<corniche.json> ; .poids({ mission|libre, voiture }) → Promise<{ octets, manquants }> ; .pret(o) → Promise<bool>
+   .ouvrir({ mission|libre, voiture, progres, signal }) → Promise<d>     d = { index, reseau, relief32, matieres:{nom: image}, lire(chemin, 'bin'|'image') → Promise, secteur('c_r') → Promise<{ s, b }> }
+   .toutGarder({ progres, signal, force }) → Promise<{ faits, total }>       cache « gggames-corniche-1 », adresses versionnées `?v=<version>-<octets>` comme dans charge.js
+
+var g = GG.sim.missionsVoiture.creer({ mission, route:r, parcours, graine })        les règles, sans image
+g.maj(v, trafic, dt) → g ; g.etape, g.consigne, g.cible {x,y,z,q,distance}, g.jauges {confort, fragile, respect, energie, temps}, g.points, g.fini (null | 'gagne' | 'perdu'), g.evenements, g.passage()/g.reprendre()
+g.bilan() → { issue, etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] }
+GG.sim.missionsVoiture.duJour(date), .valider(mission, r) → [erreurs]
+
+GG.sim.voitureJeu.lancer({ mission | {libre:true, voiture, depart, heure, meteo, trafic}, reglages, donnees (socle), corniche (d), surFin }) ; GG.sim.test { etat(), avancer(s, muet), commander(fn), camera(nom), jeu() }
+```
+
+### 8.2 Ce qui est réutilisé tel quel du socle
+
+`outils.js` (paquets, hasard), `ecran.js` (plein écran, boucle, qualité, pause, panneaux), `inclinaison.js` (type `voiture`, contre-rotation, repère), `monde.js` (ciel, mer, lumière, brume, `habiller`, `glsl`, ombres), `decor.js` (lointain, nuages, bateaux, pluie, fumées, `balise`), `sons.js`
+(moteurs `auto4`, `auto6`, `electrique`, crissement, choc, voix), `cockpit.js`, `avion-meteo.js` (orage, météo réelle), `charge.js` (`jeu('voiture')` charge le décor commun ; les scripts absents de sa liste sont signalés, pas bloquants).
+
+### 8.3 Ce qu’il faudra ajouter au socle (petit, par leur auteur, chacun avec son repli)
+
+| | Où | Ajout | Sans lui |
+|---|---|---|---|
+| **S1** | `sw.js` | garder le cache `gggames-corniche-1` à l’activation ; laisser passer `data/corniche/` marqué `x-gg-charge` ; ajouter `js/sim/voiture-*.js` aux fichiers légers | **bloquant** : chaque mise à jour effacerait 24 Mo |
+| **S2** | `index.html`, `js/app.js` (rayon Simulation), `pages.yml`, `tests.yml` | déclarer jeu, feuille de style, tests | bloquant pour publier |
+| **S3** | `charge.js` | `SCRIPTS.voiture` : remplacer `voiture-physique, voiture-modeles, voiture-jeu` par la liste du §8.1 ; `GLOBAL` assorti | `voiture.js` charge lui-même par `GG.sim.charge.script` |
+| **S4** | `commandes.js` | pédales **progressives** (`S.gaz`, `S.freins` selon la hauteur du pouce), palettes, touches A/E, bouton `klaxon` | pédales tout ou rien, à rampe (existe) |
+| **S5** | `inclinaison.js` | textes et cibles de `essai()` pour `type:'voiture'` (« Prenez le volant ») | essai propre dans `voiture-jeu.js` |
+| **S6** | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie | sons existants |
+| **S7** | `monde.js` | `creer({ limites:{hd, pres, dpres, mo} })` pour borner les photos lointaines | qualité `eco` pour les photos : ombres perdues ; **à demander tôt** |
+| **S8** | `cockpit.js` | option `vif:[clés]` : ces pièces suivent sans amorti (aujourd’hui ≈ 70 ms de retard, visible sur un volant) ; ignorer les calculs d’avion si `vehicule:'voiture'` | retard léger du volant 3D |
+
+### 8.4 Ordre de construction
+
+1. **Vague 1, en parallèle, sans se parler** : D1 → D2 ; J1 (le jeu d’essai d’abord) ; J2 ; J7 (règles, sur le jeu d’essai) ; D5 ; V1 et V2 Pitchoun ; J0. Demander S1 et S7.
+2. **Vague 2** : D3, D4 (dès `reseau.bin`) ; J3 ; J4 ; J5 ; J6 ; J9 ; V2 des quatre autres.
+3. **Vague 3** : J8 et une **tranche verticale** : mission 1 complète, Pitchoun, secteurs du col d’Èze, sur un vrai iPhone. **On n’ouvre rien d’autre avant que cette minute-là soit belle, fluide et amusante.**
+4. **Vague 4** : missions 2 à 26, défi du jour, S2 à S8, hors ligne, calage des seuils par le pilote automatique.
+5. **Vague 5** : relecture adverse (sécurité, textes, faits, originalité), mémoire, longue partie de 30 minutes, publication.
+
+### 8.5 Les tests
+
+**Node** (rapides, dans `pages.yml`) :
+- `test_voiture_route.js` : lecture du format ; `lire` continu (saut < 1 mm, tangente < 0,5°) ; `proche` et `sol` d’accord ; deux niveaux séparés sur le pont ; `chemin` respecte les sens uniques ; 1 million d’appels à `sol` en moins de 3 s. Puis, si `data/corniche/` est là : tous les contrôles du §2.4 sur les vraies données, secteur par secteur.
+- `test_voiture_conduite.js`, pour chaque voiture : 0–100 à ±8 % du tableau ; 100–0 à ±6 % ; accélération latérale tenue sur un cercle de 40 m = μ à ±8 % ; sous-virage (Pitchoun, Bastidon) ou survirage au lever de pied (Farandole) comme annoncé ; arrêt en pente de 18 % : glissement < 1 mm en 60 s ;
+  même trajectoire à 30, 60, 120 images/s et avec des dt de 0,1 s (écart < 0,3 m après 60 s) ; deux exécutions identiques au bit près dans le même moteur ; aucun NaN sur 10 minutes d’ordres au hasard ; ni tonneau ni envol à 130 km/h sur `corniche-essai` ; mur frappé à 90 km/h : vitesse finale < 12 km/h, jamais traversé ;
+  assisté, gaz à fond et direction pilotée par un suiveur naïf : l’épingle de 9 m passe sans choc ; `autoGaz` : le parcours d’essai entier sans toucher aux pédales ; coût ≤ 0,6 ms pour 16,7 ms de jeu.
+- `test_voiture_trafic.js` : 30 minutes simulées, 24 voitures : aucune superposition, aucun blocage > 25 s, limites respectées ; un joueur qui fonce de travers n’obtient jamais de contact avec une personne (**10 000 tirages**) ; aucun piéton sur la chaussée, jamais.
+- `test_voiture_missions.js` : `valider` sur les 26 ; un pilote automatique (`tests/outils/pilote-voiture.js`) finit chacune, obtient deux étoiles en « normal », et la troisième est atteignable ; 400 défis du jour ; aucune mission chronométrée sans `ferme:true` (sauf 5, 6, 9, 21 et 24 : le pilote y tient l’horaire avec `respect` = 100 %, sinon le test échoue).
+- `test_voiture.js` : registre, progression abîmée, textes (apostrophes, insécables), poids total ≤ 25 Mo.
+
+**Navigateur** (`tests/browser/test_voiture.js`, WebGL logiciel, petite image) : menu à 360 et 412 px, premier téléchargement interrompu puis repris, « Démarrer » dans le geste, mission 1 jouée par le pilote, pause, retour d’Android, replacement, bilan, **hors ligne** après la première partie, changement de jeu avion ↔ voiture sans fuite (`stats()` revient à ±5 %).
+Captures à regarder à chaque lot : 12 vues fixes (Èze jour et crépuscule, tunnel, nuit, pluie, port, cap Ferrat, épingle `d53`, Monaco, habitacle ×3).
+
+---
+
+## 9. Risques, et ce que ce cahier n’a pas vérifié
+
+1. **Le recalage des axes** (D2) est la pièce la plus incertaine : arbres et ombres cachent la route. Prévoir un fichier de corrections à la main (`outils/corniche/retouches.json` : décalages, bords, largeurs), et regarder les planches.
+2. **Mémoire d’iPhone** : le socle seul vise 166 Mo de textures en `normale`. Sans S7, risque de fermeture par Safari.
+3. **La route étroite en photo-réalisme** : les premiers mètres au-delà du bitume font tout. Commencer par les bords, pas par les bâtiments.
+4. **Mal des transports** : horizon calme, 60 images/s, retard volant–image < 50 ms ; à éprouver avec les enfants.
+5. **Monaco** : tours très hautes, chaussées superposées, altitudes manquantes : dernier secteur à construire.
+6. Longueurs, écarts d’altitude, poids des photos et du relief, nombre de triangles, décompte des bâtiments : **mesurés** sur les données. Accélérations : **calculées** par un modèle simplifié. Poids des matières, des voitures et des habitacles, mémoire, images par seconde, budgets d’appels : **objectifs**, à mesurer.
+7. **Aucun vrai iPhone n’a servi.** Rien n’a été essayé en roulant : la sensation de volant (§5.4) et les seuils de confort se régleront en main.
+8. Noms des voitures : simple recherche sur le web, pas de recherche d’antériorité.

@@ -4,3 +4,6 @@
 # dépendances du relais (installées par Cloudflare au déploiement)
 node_modules/
 relay/.wrangler/
+
+# fichiers calculés par Python
+__pycache__/
