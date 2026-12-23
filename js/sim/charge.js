@@ -51,8 +51,11 @@
     // « outils » d'abord, « avion-jeu » en dernier ; un nom ajouté ici va aussi dans GLOBAL (plus bas) et dans LEGERS (sw.js)
     avion: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote',
       'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit-amphibie', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
-    voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
+    voiture: ['outils', 'voiture-charge', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'cockpit-cadrans', 'cockpit', 'avion-meteo', 'voiture-route', 'voiture-conduite',
+      'voiture-trafic', 'voiture-matieres', 'voiture-paysage', 'voiture-rue', 'voiture-modeles', 'voiture-missions', 'voiture-jeu']
   };
+  // ce qu'un jeu n'attend pas : photos à plus de 18 km de sa zone. Elles arrivent plus tard, avec les tuiles fines ou au premier vol
+  var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/ };
 
   var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
 
@@ -99,6 +102,12 @@
       if (estHd(c) === !!hd) l.push({ chemin: c, url: versionne(monde, c), octets: monde.fichiers[c] });
     });
     return l;
+  }
+  /* l'obligatoire d'un jeu ; si l'avion a déjà volé ici, tout reste obligatoire (sinon une mise à jour lui prendrait ses photos) */
+  function requis(monde, id, deja) {
+    var l = liste(monde, false), re = PLUS_TARD[id];
+    if (!re || Object.keys(deja || {}).some(function (u) { return u.indexOf(DECOR + 'aero/') !== -1; })) return l;
+    return l.filter(function (f) { return !re.test(f.chemin); });
   }
   function total(l) { return l.reduce(function (s, f) { return s + f.octets; }, 0); }
 
@@ -315,16 +324,16 @@
     return Promise.all([obtientMonde(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
       var m = x[0];
       return rayon().then(function (deja) {
-        var l = liste(m, false), h = liste(m, true);
+        var l = requis(m, id, deja), h = liste(m, true);
         if (!horsLigne()) l = l.concat(listePostes(x[1])); // sans réseau, un poste manquant n'empêche pas de voler
         return { octets: total(l), manquants: total(manque(l, deja)), hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
   }
-  function pret() {
+  function pret(id) {
     return mondeGarde().then(function (m) {
       if (!m) return false;
-      return rayon().then(function (deja) { return manque(liste(m, false), deja).length === 0; });
+      return rayon().then(function (deja) { return manque(requis(m, id, deja), deja).length === 0; });
     }).catch(function () { return false; });
   }
 
@@ -349,7 +358,9 @@
   }
   var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
     inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
-    'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu' };
+    'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu',
+    'voiture-charge': 'chargeVoiture', 'voiture-route': 'route', 'voiture-conduite': 'conduite', 'voiture-trafic': 'trafic', 'voiture-matieres': 'matieres', 'voiture-paysage': 'paysage', 'voiture-rue': 'rue',
+    'voiture-modeles': 'voitures', 'voiture-missions': 'missionsVoiture', 'voiture-jeu': 'voitureJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */
   function scripts(noms) {
@@ -447,10 +458,11 @@
     donc(0, 'Ouverture du hangar…');
 
     function avec(monde, secours) {
-      var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0;
+      var l = [], poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0;
       return Promise.all([rayon(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
         var deja = x[0];
         verifieArret(signal);
+        l = requis(monde, id, deja);
         if (!horsLigne()) l = l.concat(manque(listePostes(x[1]), deja));
         poidsManquant = total(manque(l, deja));
         coupe = poidsManquant ? 0.86 : 0.25;
@@ -490,7 +502,12 @@
           var d = r[2];
           d.monde = monde;
           d.absents = absents;
-          d.image = function (chemin) { return image(monde, chemin); };
+          d.image = function (chemin) {
+            if (!PLUS_TARD[id] || !PLUS_TARD[id].test(chemin) || chemin.indexOf('sol/') !== 0) return image(monde, chemin);
+            return rayon().then(function (la) { // une photo lointaine remise à plus tard : le monde se contente de l'horizon
+              return la[versionne(monde, chemin)] ? image(monde, chemin) : Promise.reject(erreur('absent', 'Photo lointaine remise à plus tard\u00a0: ' + chemin));
+            });
+          };
           d.cockpit = cockpit;
           memoire.donnees[id] = d;
           donc(1, 'Prêt');
@@ -513,7 +530,7 @@
       verifieArret(signal);
       return Promise.all([mondeGarde(), rayon()]).then(function (x) {
         var vieux = x[0], secours = null;
-        if (vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(liste(vieux, false), x[1]).length) secours = vieux;
+        if (vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(requis(vieux, id, x[1]), x[1]).length) secours = vieux;
         return avec(monde, secours);
       });
     });
@@ -531,7 +548,7 @@
     if (!avecCache()) return Promise.reject(erreur('cache', 'Ce navigateur ne sait pas garder le décor hors ligne.'));
     return obtientMonde().then(function (monde) {
       return rayon().then(function (deja) {
-        var l = manque(liste(monde, true), deja), t = total(liste(monde, true)), recu = t - total(l);
+        var tard = manque(liste(monde, false), deja), l = tard.concat(manque(liste(monde, true), deja)), t = total(tard) + total(liste(monde, true)), recu = t - total(l);
         if (o.progres) o.progres(t ? recu / t : 1, 'Décor en haute définition…', { octets: recu, total: t });
         return lot(l, o.force ? 3 : 1, o.signal, function (n) {
           recu += n;
@@ -573,7 +590,8 @@
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente,
     cockpit: cockpit,
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
-    _liste: liste, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
+    _telecharge: insiste, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour GG.sim.chargeVoiture, qui range ailleurs mais télécharge pareil
+    _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
   GG.sim.charge = charge;
   if (typeof module !== 'undefined' && module.exports) module.exports = charge;

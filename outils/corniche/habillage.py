@@ -75,6 +75,18 @@ class Route:
         self.tri = np.array(l, object)
         self.ouverts = np.concatenate([self.quads[(self.dr[self.qi] & 1) == 0], self.tri])      # a l'air libre
         self.arb = STRtree(self.ouverts)
+        # couloir : du mur gauche au mur droit (0,3 m de plus), ou 0,7 m au-dela du bitume s'il n'y a pas de mur : aucune maison n'y entre.
+        # un coin qui depasserait d'un doigt du mur de la rue arreterait net une voiture qui le frotte
+        a = {}
+        for c in 'gd':
+            a[c] = N.R['l' + c] * .05 + np.where(N.R['b' + c].astype(int) > 2, np.maximum(N.R['a' + c] * .05 + .3, .7), .7)
+        g, d = a['g'], a['d']
+        i = self.qi[(self.dr[self.qi] & 1) == 0]
+        m = lambda v: np.maximum(v[i], v[i + 1])[:, None]                                                  # le plus large des deux bouts
+        A, B = N.p[i] - N.n[i] * m(g), N.p[i] + N.n[i] * m(d)
+        C, D = N.p[i + 1] - N.n[i + 1] * m(g), N.p[i + 1] + N.n[i + 1] * m(d)
+        self.couloir = shapely.buffer(shapely.polygons(np.stack([A, C, D, B, A], 1)), 0)
+        self.carb = STRtree(self.couloir)
 
     def pres(self, p, k=6, r=60):
         return self.arbre.query(p, k=k, distance_upper_bound=r)
@@ -157,20 +169,40 @@ def batiments(travail, R, src, S):
     dire(len(G), 'batiments,', len(ids), 'retenus')
     dens = cKDTree(cen)
     out = []
-    for i in ids:
-        o, p = G[i], P[i]
-        x, z = cen[i]
-        # une maison ne mord pas sur la route : on retire ce qui depasse (les passages sous immeuble sont des tunnels)
+    # passages sous immeuble : l'immeuble pose plus bas que la voute y est coupe en deux, ce qui touche le sol de part et d'autre,
+    # et ce qui enjambe la rue, dont le pied est a 4,9 m au-dessus d'elle
+    tun = np.where(R.dr[R.qi] & 1)[0]
+    pq, py = R.quads[tun], R.N.y[R.qi[tun]]
+    parb = STRtree(pq)
+    polys = lambda g, m: [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > m]
+
+    def morceaux(o):
+        # une maison ne mord pas sur la route : on retire ce qui depasse
         c = R.arb.query(o, predicate='intersects')
         if len(c):
-            u = shapely.union_all(R.ouverts[c]).buffer(.35)
-            o = o.difference(u)
-            if o.geom_type != 'Polygon':
-                q = [g for g in getattr(o, 'geoms', []) if g.geom_type == 'Polygon' and g.area > 9]
-                if not q:
-                    continue
-                o = max(q, key=lambda g: g.area)
-        if o.is_empty or o.area < 7:
+            q = polys(o.difference(shapely.union_all(R.ouverts[c]).buffer(.7)), 9)      # 70 cm : le contour est ensuite simplifie a 35 cm pres
+            if not q:
+                return []
+            o = max(q, key=lambda g: g.area)
+        c = R.carb.query(o, predicate='intersects')
+        if len(c):
+            q = polys(o.difference(shapely.union_all(R.couloir[c])), 9)
+            if not q:
+                return []
+            o = max(q, key=lambda g: g.area)
+        c = parb.query(o, predicate='intersects')
+        if len(c):
+            c = c[py[c] + 7.5 > np.nanmin([S.en(*q) for q in o.exterior.coords])]      # les vrais tunnels passent bien plus bas que les caves
+        if not len(c):
+            return [(o, None)]
+        u = shapely.union_all(pq[c]).buffer(.5)
+        return [(g, None) for g in polys(o.difference(u), 9)] + [(g, float(py[c].max()) + 4.9) for g in polys(o.intersection(u), 5)]
+    lot = [(i, o, pl) for i in ids for o, pl in morceaux(G[i])]
+    dire(sum(pl is not None for _, _, pl in lot), 'morceaux au-dessus d’une rue')
+    for i, o, plancher in lot:
+        p = P[i]
+        x, z = cen[i]
+        if o.is_empty or o.area < (5 if plancher else 7):
             continue
         o = o.simplify(.35)
         if o.geom_type != 'Polygon' or len(o.exterior.coords) < 4:
@@ -223,6 +255,11 @@ def batiments(travail, R, src, S):
             sect = np.sort(sect)[::-1]
             tt = 1 if sect.sum() and sect[:2].sum() > .74 * sect.sum() else 2
         hh = float(goutt if tt else moy) - pied
+        if plancher is not None:                        # l'etage qui enjambe la rue
+            hh -= plancher - pied
+            pied, tt = plancher, 0
+            if hh < 2:
+                continue
         hh = max(2.4, hh)
         nat, us = p['nature'], p['usage_1']
         vois = len(dens.query_ball_point((x, z), 40))
@@ -260,6 +297,8 @@ def batiments(travail, R, src, S):
             rz |= 2
         if st in (0, 1) and h1 > .5:
             rz |= 8
+        if plancher is not None:
+            rz = 0
         out.append({'c': c, 'pied': pied, 'h': hh, 'ct': rvb565(ct), 'cf': rvb565(cf), 'st': st, 'tt': tt, 'rz': rz, 'gr': int(h2 * 255), 'x': x, 'z': z, 'o': o})
     dire(len(out), 'batiments ecrits', dict(collections.Counter(b['st'] for b in out)), 'toits', dict(collections.Counter(b['tt'] for b in out)))
     return out, G
@@ -385,10 +424,10 @@ def objets(R, S, photo, bat):
                         return False
         return True
 
-    def poser(x, z, y, cap, typ, op=0, r=.4, marge=.25, force=False):
+    def poser(x, z, y, cap, typ, op=0, r=.4, marge=.5, force=False):
         """jamais sur le bitume, jamais dans un mur, jamais l'un sur l'autre"""
         if not force:
-            if marge is not None and R.ecart(x, z)[0] < marge:
+            if marge is not None and (R.ecart(x, z)[0] < marge or len(R.arb.query(shapely.Point(x, z), predicate='dwithin', distance=marge))):      # la chaussee, et le bitume des carrefours
                 return False
             if not libre(x, z, r) or len(tb.query(shapely.Point(x, z), predicate='dwithin', distance=min(.3, r))):
                 return False
@@ -516,11 +555,13 @@ def objets(R, S, photo, bat):
         for fin, voies, sens in ((int(R0['nz'][t]), int(R0['vd'][t]), 1), (int(R0['na'][t]), int(R0['vi'][t]), -1)):
             if ng[fin] != 3 or not voies:
                 continue
-            k = max(1, int(round(2.5 / (N.lo[t] / max(1, z - a - 1)))))
-            i = min(max(z - 1 - k if sens > 0 else a + k, a), z - 1)
-            for e in (.45, .9, 1.4):
+            for rec, e in ((r_, e_) for r_ in (2.5, 4.5, 7, 10) for e_ in (.9, .6, .45, 1.4)):       # au plus pres de la ligne, mais jamais sur le bitume ; un peu en retrait : c'est un coin de rue, on y coupe
+                k = max(1, int(round(rec / (N.lo[t] / max(1, z - a - 1)))))
+                i = min(max(z - 1 - k if sens > 0 else a + k, a), z - 1)
                 p, y, acc, b = bord(i, sens, e)
-                if poser(p[0], p[1], y, cap(i, sens) + 180, FEU, min(255, int(voies)), .2, .1):
+                if b > 2 and .45 < e > acc - .1:            # derriere un mur
+                    continue
+                if poser(p[0], p[1], y, cap(i, sens) + 180, FEU, min(255, int(voies)), .2, .25):
                     break
     dire('mobilier', len(out))
     panneaux(R, S, bord, cap, poser, deg, noms)
@@ -641,6 +682,8 @@ def panneaux(R, S, bord, cap, poser, deg, noms):
                                 j = int(idx[q + w])
                                 c = -1 if k[j] > 0 else 1
                                 p, y, acc, b = bord(j, c, .3)
+                                if b < 3 or acc > .5:       # en retrait du bitume s'il y a la place
+                                    p, y, acc, b = bord(j, c, .7 if b < 3 else min(.7, acc - .15))
                                 if b and poser(p[0], p[1], y, cap(j) + (90 if c < 0 else 270) + 180, PANNEAU, P_CHEVRON, .2, .1):
                                     nv[P_CHEVRON] += 1
                 if q and dr[idx[q]] & 1 and not dr[idx[q - 1]] & 1 and q * pas > 30 and (dr[idx[q:q + int(45 / pas)]] & 1).all():

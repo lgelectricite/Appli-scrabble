@@ -2472,7 +2472,7 @@
     { id: 'classiques', titre: 'Grands classiques', ic: '🎲', jeux: ['p4', 'morpion', 'bataille', 'yams', 'cochon', 'memory'] },
     { id: 'reflexion', titre: 'Réflexion', ic: '🧩', jeux: ['sudoku', 'bonbons'] },
     { id: 'soiree', titre: 'Soirée entre amis', ic: '🎉', jeux: ['imposteur', 'manoir', 'quiz', 'proche', 'chat'] },
-    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion'] }
+    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion', 'voiture'] }
   ];
   var FILTRES = [
     { id: 'tous', t: '✨ Tous' },

@@ -252,8 +252,33 @@ partie('chocs', function () {
   v = C.creer('nacre', { vitesse: 12 }); var p0 = 1965 * 12, vz;
   rouler(v, ordres(), m, 4, DT, function () { autre.vx += autre.dvx || 0; autre.vz += autre.dvz || 0; autre.dvx = autre.dvz = autre.dlacet = 0; autre.x += autre.vx * DT; autre.z += autre.vz * DT; if (autre.vz < -1 && vz === undefined) vz = -v.v.z; });
   check('pousser une voiture à l’arrêt : elle part, on ralentit, personne ne traverse', autre.vz < -4 && vz < 10.5 && vz > 3 && Math.abs(v.z - autre.z) > 3.9, 'elle prend ' + f(-autre.vz * 3.6, 0) + ' km/h, il en reste ' + f((vz || 0) * 3.6, 0) + ' (élan ' + f((1965 * vz + 1200 * -autre.vz) / p0 * 100, 0) + ' %)');
+  /* un panneau, une poubelle, un scooter garé cèdent ; un lampadaire, non */
+  function poteau(kg, kmh, duree, gaz) {
+    var v = C.creer('pitchoun', { vitesse: kmh / 3.6 }), e = [], m = sol(), c = [[0.05, 0.05], [-0.05, 0.05], [-0.05, -0.05], [0.05, -0.05]];
+    m.contacts = function (x, z, y, r, l) {
+      if (Math.hypot(x - 0.4, z + 12) > r + 0.1) return 0;
+      for (var i = 0; i < 4; i++) l[i] = { ax: 0.4 + c[i][0], az: -12 + c[i][1], bx: 0.4 + c[(i + 1) & 3][0], bz: -12 + c[(i + 1) & 3][1], bas: -1, haut: 3, nx: x - 0.4, nz: z + 12, type: 'objet', mou: 0.3, objet: kg ? 'essai:1' : '', leger: kg, sorte: 1 };
+      return 4;
+    };
+    rouler(v, ordres({ gaz: gaz || 0 }), m, duree, DT, function () { e = e.concat(v.evenements.filter(function (q) { return q.t === 'renverse' || q.t === 'choc'; })); v.evenements.length = 0; });
+    return { v: v, e: e, t: e.map(function (q) { return q.t; }).join() };
+  }
+  var p1 = poteau(22, 60, 2), p2 = poteau(110, 60, 2), p3 = poteau(0, 60, 2), p4 = poteau(22, 2, 16, 0.2);
+  check('panneau heurté à 60 km/h : couché une seule fois, la voiture passe', p1.t === 'renverse' && p1.e[0].objet === 'essai:1' && p1.e[0].sorte === 1 && p1.v.z < -25 && p1.e[0].force > 0.1 && p1.e[0].force < 1.2 && fini(p1.v), 'perd ' + f(p1.e[0] ? p1.e[0].force * 3.6 : 0) + ' km/h');
+  check('scooter garé heurté à 60 km/h : il part, elle ralentit davantage', p2.t === 'renverse' && p2.e[0].force > 2 * p1.e[0].force && p2.v.vitesse > 9, 'perd ' + f(p2.e[0] ? p2.e[0].force * 3.6 : 0) + ' km/h');
+  check('un lampadaire, lui, arrête', p3.t.indexOf('choc') === 0 && p3.t.indexOf('renverse') < 0 && p3.v.z > -12, p3.t);
+  check('panneau touché au pas : il plie, on ne reste pas coincé derrière', p4.t.indexOf('renverse') >= 0 && p4.v.z < -14, p4.t + ', ' + f(-12 - p4.v.z) + ' m plus loin');
   /* trottoir */
   IDS.forEach(function (id) { var v = C.creer(id, { vitesse: 8 }), b = 0, h = 0; rouler(v, ordres({ gaz: 0.2 }), sol({ marche: [-10, -30] }), 7, DT, function () { h = Math.max(h, Math.abs(v.tangage)); }); b = v.evenements.filter(function (e) { return e.t === 'bordure'; }).length; check(id + ' monte un trottoir de 12 cm à 29 km/h et en redescend', b >= 2 && h < 9 && v.z < -34 && Math.abs(v.y) < 0.02, b + ' bordures, tangage ' + f(h) + '°'); });
+  /* un sol qui monte d’un coup de 70 cm (talus, route en contre-haut) : elle grimpe ou elle racle, elle ne s’envole ni ne se retourne */
+  var plat = sol(), haut7 = {}, c7, pire7 = 0, vol7 = 0, qui7 = '';
+  for (c7 in plat) haut7[c7] = plat[c7];
+  haut7.sol = function (x, z, y, s7, k7) { s7 = plat.sol(x, z, y, s7, k7); if (Math.abs(z) > 10) s7.y += 0.7; return s7; };
+  IDS.forEach(function (id) { [-4.5, 5, 14, 22].forEach(function (V7) {
+    var v = C.creer(id, { vitesse: V7, rapport: V7 < 0 ? -1 : undefined });
+    rouler(v, ordres({ gaz: 0.3 }), haut7, 6, DT, function () { var g7 = Math.max(Math.abs(v.tangage), Math.abs(v.roulis)); if (g7 > pire7) { pire7 = g7; qui7 = id + ' à ' + f(V7 * 3.6, 0) + ' km/h'; } vol7 = Math.max(vol7, v.y - 0.7); });
+  }); });
+  check('un ressaut de 70 cm ne la catapulte pas', pire7 < 45 && vol7 < 1.2, 'au pire ' + f(pire7, 0) + '° (' + qui7 + '), ' + f(vol7, 2) + ' m au-dessus');
   /* dommages légers */
   v = C.creer('pitchoun', { vitesse: 14, dommages: true }); rouler(v, ordres(), sol({ murs: [[-20, -20, 20, -20]] }), 3);
   check('dommages légers : abîmée devant, elle roule encore', v.dommages.av > 0.05 && v.dommages.ar === 0 && v.dommages.total < 1 && v.moteur, 'avant ' + f(v.dommages.av, 2));
@@ -278,6 +303,14 @@ partie('aides', function () {
   j.freins = 0; j.gaz = 1; jouer(v, j, m, r, 3); check('l’accélérateur l’arrête puis la fait repartir', v.vitesse > 2 && v.rapport >= 1, f(v.vitesse * 3.6) + ' km/h');
   /* arrêt en côte sans pédale : elle attend */
   v = C.creer('bastidon', { charge: 400 }); w = sol({ pente: 0.15 }); jouer(v, {}, w, { niveau: 'assiste' }, 8); check('en côte, sans pédale, elle ne recule pas', Math.abs(v.z) < 0.02, f(Math.abs(v.z) * 1000) + ' mm');
+  /* un parcours qui repasse au même endroit : après une remise sur la route, l’aide garde le bon passage */
+  var bou = PV.route([{ l: 800 }], {}), P1 = bou.parcours, P2 = {}, vus = [], c;
+  for (c in P1) P2[c] = P1[c];
+  P2.proche = function (x, z, y, s2, k) { vus.push(k.j === undefined ? k.vers : 'suivi'); k.j = 5; s2 = P1.proche(x, z, y, s2, {}); s2.q = 640; s2.d = 0; return s2; };
+  v = C.creer('pitchoun', { vitesse: 5 }); r = { niveau: 'assiste', parcours: P2 }; jouer(v, {}, m, r, 0.1);
+  C.replacer(v, { cause: 'jeu' }); jouer(v, {}, m, r, 1 / 60); i = vus[vus.length - 1];
+  C.replacer(v, { q: 70 }); jouer(v, {}, m, r, 1 / 60); j = vus[vus.length - 1];
+  check('remise sur la route : l’aide cherche autour du dernier point, ou de celui qu’on lui donne', vus[0] === undefined && i === 640 && j === 70, vus[0] + ', ' + i + ', ' + j);
   /* quelqu’un devant : jamais, à aucun niveau */
   ['assiste', 'normal', 'realiste'].forEach(function (niv) {
     var pire = 1e9, qui = '';
