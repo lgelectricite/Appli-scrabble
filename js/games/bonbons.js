@@ -3213,7 +3213,10 @@
     document.addEventListener('pointerdown', function (e) {
       var W = vueJk, c = e.target;
       if (!W || !W.root.isConnected) return;
+      var D = W.demo;
       finDemo(W);
+      // montrée mais interrompue : la phrase qui dit le geste reste un peu (armer l'efface)
+      if (D && D.vu) message(W, JK_ECRAN[D.k].neuf, 3000);
       if (!W.jk || !c || !c.closest || c.closest('.bb-board') || c.closest('.bb-jk-btn')) return;
       // (un autre bouton a déjà son propre son)
       desarme(W, !c.closest('button'));
@@ -3423,7 +3426,7 @@
     }
     plusTard(250, function () { // 1. le bouton s'arme
       b.classList.add('bb-jk-montre');
-      D.tx = JK_ECRAN[k].vise;
+      D.tx = JK_ECRAN[k].neuf; // (jamais « touchez-la encore » : rien n'est armé, l'enfant serait déçu)
       peintTag(V);
     });
     plusTard(800, function () { // 2. un premier toucher pose l'aperçu
@@ -3431,8 +3434,6 @@
         '<b class="bb-jk-touche" style="' + surCase(i) + '"></b></div>');
       D.el = V.fxl.lastChild;
       D.vu = true;
-      D.tx = JK_ECRAN[k].tire;
-      peintTag(V);
       GG.sfx.play('tick');
     });
     plusTard(1300, function () { // 3. … le second le déclenche : la case (ou la croix) brille

@@ -987,7 +987,7 @@ async function testJokersEcran(browser) {
     const t0 = performance.now(); let vu = 0, quoi = '';
     (function r() {
       const f = document.querySelector('.bb-jk-fantome'), t = performance.now() - t0;
-      if (f && !vu) { vu = t; quoi = (f.querySelector('.bb-jk-cuil') ? 'cuillere' : 'croix') + ' ' + document.querySelectorAll('.bb-jk-montre').length + ' ' + getComputedStyle(f).pointerEvents; }
+      if (f && !vu) { vu = t; quoi = (f.querySelector('.bb-jk-cuil') ? 'cuillere' : 'croix') + ' ' + document.querySelectorAll('.bb-jk-montre').length + ' ' + getComputedStyle(f).pointerEvents + ' ' + document.querySelector('.bb-lvl-tag').textContent; }
       if (vu && !f) return res({ vu, dure: t - vu, quoi });
       if (t > 8000) return res({ vu, dure: 1e9, quoi });
       requestAnimationFrame(r);
@@ -995,9 +995,10 @@ async function testJokersEcran(browser) {
   }));
   st = await etatJeu(p); sac = await lisSac(p);
   check('N11 première partie : la Cuillère se montre, puis s’efface en moins de 2,5 s ; rien de joué, rien de débité',
-    demo1.vu > 0 && demo1.dure < 2500 && demo1.quoi === 'cuillere 1 none' && !((st.jk || {}).cuillere) && st.n === a0.n && sac.demo === 1 && sac.stock.cuillere === 1, [demo1, st.n, a0.n, sac]);
+    demo1.vu > 0 && demo1.dure < 2500 && demo1.quoi === 'cuillere 1 none ' + geste1 && !((st.jk || {}).cuillere) && st.n === a0.n && sac.demo === 1 && sac.stock.cuillere === 1, [demo1, st.n, a0.n, sac]);
+  c = await consigne(p);
   await p.waitForTimeout(1300);
-  check('N11 l’Éclair n’est pas montré dans la même partie', await fantome() === 0 && (await lisSac(p)).demo === 1);
+  check('N11 l’Éclair n’est pas montré dans la même partie, et le niveau revient au-dessus du plateau', await fantome() === 0 && (await lisSac(p)).demo === 1 && /Niveau 1/.test(c.tx), c);
   await poseSac(p, { demo: 0, stock: { cuillere: 1, croix: 1 } });
   await scenario(p, avantGo(1));
   await p.click('.bb-intro [data-a="go"]');
@@ -1005,7 +1006,10 @@ async function testJokersEcran(browser) {
   await toucheCase(p, 11);
   sac = await lisSac(p);
   const choisi = await p.evaluate(() => [...document.querySelectorAll('.bb-cell.sel')].map(e => +e.dataset.i));
-  check('N11 un toucher pendant la démonstration l’arrête ET choisit ce bonbon', await fantome() === 0 && JSON.stringify(choisi) === '[11]' && (sac.demo & 1) === 1, [choisi, sac.demo]);
+  c = await consigne(p);
+  check('N11 un toucher pendant la démonstration l’arrête ET choisit ce bonbon ; la phrase qui dit le geste reste', await fantome() === 0 && JSON.stringify(choisi) === '[11]' && (sac.demo & 1) === 1 && c.tx === geste1 && c.ligne, [choisi, sac.demo, c]);
+  await p.click('[data-jk="cuillere"]');
+  check('N11 suivre la phrase arme vraiment la Cuillère', await presse(p, 'cuillere') === 'true' && (await consigne(p)).tx === 'Touchez la case à croquer');
   await p.reload();
   await p.click('#btn-reprise');
   await p.waitForSelector('.bb-board');
