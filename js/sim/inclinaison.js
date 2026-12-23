@@ -268,7 +268,9 @@
       if (t && typeof t === 'object') { sortie = t; t = null; }
       if (branche || !fini(t)) t = horloge();
       var S = sortie || S0, dt = tLu < 0 ? 0 : t - tLu, r = 0, g = 0, age = t - s, vivant = vu && age < MORT && age > -1, k;
-      if (tLu < 0 || dt > 0.9 || dt < -0.5) {                             /* départ, retour de pause : la main a pu bouger, on reprend le neutre */
+      /* départ, retour de pause : la main a pu bouger, on reprend le neutre. En voiture on braque presque toujours : une image longue d'une
+         seconde (chargement) ne doit pas prendre le virage pour « tout droit » ; après une vraie pause, le jeu appelle reprendre() */
+      if (tLu < 0 || dt > (type === 'voiture' ? 2.5 : 0.9) || dt < -0.5) {
         prendreNeutre();
         if (centre) { centre = false; raccorde(0.3); }
         dt = 0;
@@ -341,6 +343,7 @@
       for (i = 0; i < 40; i++) { var q = 0.5 * (a + b); if (reponse(q, z, k) < v) a = q; else b = q; }
       return (ordre < 0 ? -b : b) * c;
     };
+    n.reprendre = function () { tLu = -1; };                              /* après une pause : la prochaine lecture reprend le neutre, main calme */
     n.mesure = mesure; n.lire = lire; n.centrer = centrer; n.type = type; n.reglages = R;
     n.regler(o.reglages || {});
     return n;

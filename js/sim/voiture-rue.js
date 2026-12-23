@@ -826,6 +826,12 @@
       l = o.large || 2.2; h = o.long || 5.4; a = 0.10; c = o.etat ? [70, 190, 110] : [60, 150, 230]; teinte(E, c[0], c[1], c[2]); E.m = RETRO;
       if (o.forme !== 'libre') { rect(E, -l / 2, 0.021, h / 2, a, 0, 0, 0, 0, -h, 0, 1, 0, Z_UNI, 0, 0, a, h, 0, 0, 0); rect(E, l / 2 - a, 0.021, h / 2, a, 0, 0, 0, 0, -h, 0, 1, 0, Z_UNI, 0, 0, a, h, 0, 0, 0); rect(E, -l / 2, 0.021, h / 2, l, 0, 0, 0, 0, -a, 0, 1, 0, Z_UNI, 0, 0, l, a, 0, 0, 0); rect(E, -l / 2, 0.021, -h / 2 + a, l, 0, 0, 0, 0, -a, 0, 1, 0, Z_UNI, 0, 0, l, a, 0, 0, 0); }
       E.m = 10; rect(E, -l / 2 + a, 0.019, h / 2 - a, l - 2 * a, 0, 0, 0, 0, -h + 2 * a, 0, 1, 0, Z_UNI, 0, 0, l, h, 0, 0, 0); E.m = 0;
+    } else if (t === MISSIONS.porte && o.large && o.large < 2) { // livraison : une enseigne de bois entre deux poteaux, deux pots fleuris ; verte une fois servie
+      l = 1.06; h = 2.35; c = o.etat ? [70, 122, 84] : [232, 218, 186];
+      for (i = -1; i < 2; i += 2) { teinte(E, 122, 84, 52); bloc(E, i * l, 0, 0, 0.085, h + 0.10, 0.085, BOIS, 31); teinte(E, 186, 106, 70); E.m = PIERRE; tour(E, i * (l + 0.02), 0, 0.02, [0.17, 0, 0.23, 0.30, 0.25, 0.30, 0.25, 0.36, 0.20, 0.36], 10, Z_UNI, 0, 0); buissonnet(E, i * (l + 0.02), 0.32, 0.02, 0.58, 0.40, 0.58, i + 2); }
+      teinte(E, 122, 84, 52); bloc(E, 0, h - 0.50, 0, l * 2 - 0.05, 0.05, 0.07, BOIS, 63); bloc(E, 0, h + 0.01, 0, l * 2 - 0.05, 0.05, 0.07, BOIS, 63);
+      teinte(E, c[0], c[1], c[2]); bloc(E, 0, h - 0.45, 0, l * 2 - 0.07, 0.46, 0.04, BOIS, 63); teinte(E, 176, 74, 44); bloc(E, 0, h - 0.43, 0, l * 2 - 0.13, 0.018, 0.046, MAT, 3); bloc(E, 0, h - 0.028, 0, l * 2 - 0.13, 0.018, 0.046, MAT, 3);
+      if (o.nom) { E.m = 0; if (o.etat) teinte(E, 250, 246, 232); else teinte(E, 74, 44, 30); rect(E, -0.98, h - 0.39, 0.027, 1.96, 0, 0, 0, 0.342, 0, 0, 0, 1, Z_ENSEIGNE, 0, 0, 1, 1, 3, 3, 32 + o.nom - 1); rect(E, 0.98, h - 0.39, -0.027, -1.96, 0, 0, 0, 0.342, 0, 0, 0, -1, Z_ENSEIGNE, 0, 0, 1, 1, 3, 3, 32 + o.nom - 1); }
     } else if (t === MISSIONS.porte) {                          // portique de livraison ou d’arrivée : deux mâts, une toile à nom
       l = (o.large || 4.5) / 2 + 0.25; h = o.haut && o.haut > 2 ? o.haut : 3.4; c = o.etat ? [58, 150, 92] : [214, 92, 40];
       for (i = -1; i < 2; i += 2) { teinte(E, 62, 66, 70); bloc(E, i * l, 0, 0, 0.62, 0.10, 0.62, FONTE, 31); teinte(E, 236, 234, 226); baton(E, i * l, 0.1, 0, i * l, h + 0.05, 0, 0.045, LAQUE, 9, 1); teinte(E, c[0], c[1], c[2]); E.m = MAT; rect(E, i * l - (i > 0 ? 0.62 : 0), 0.45, 0.02, 0.62, 0, 0, 0, h - 1.15, 0, 0, 0, 1, Z_STORE, 0, 0, 0.62, h - 1.15, 0.5, h, 3); rect(E, i * l + (i > 0 ? 0 : 0.62), 0.45, -0.02, -0.62, 0, 0, 0, h - 1.15, 0, 0, 0, -1, Z_STORE, 0, 0, 0.62, h - 1.15, 0.5, h, 3); }
@@ -885,11 +891,27 @@
     teinte(E, 34, 32, 32); bloc(E, 0, 0.66, -0.46, 0.27, 0.10, 0.72, GOMME, 63); teinte(E, 40, 42, 44); baton(E, 0, 0.8, 0.31, 0, 1.02, 0.22, 0.03, ACIER, 6); baton(E, -0.33, 1.02, 0.18, 0.33, 1.02, 0.18, 0.018, GOMME, 6, 3); teinte(E, 230, 232, 228); baton(E, 0, 0.93, 0.32, 0, 0.93, 0.38, 0.07, LAQUE, 10, 1); teinte(E, 190, 30, 24); bloc(E, 0, 0.60, -0.87, 0.14, 0.05, 0.03, RETRO, 63);
     teinte(E, 60, 62, 64); baton(E, -0.12, 0.02, -0.12, -0.05, 0.25, -0.05, 0.012, ACIER, 4);
   }
-  function rocher(E, a, h, b, graine) {                          // bloc de calcaire : boule taillée au hasard, faces nettes
-    var g = tirage(graine * 17 + 3), i, j, V = [], n = 8, m = 5, r, t, p, q, k, A2, B2, C2, D2; teinte(E, 190, 180, 162); E.m = 0;
-    for (j = 0; j <= m; j++) for (i = 0; i < n; i++) { t = i / n * 6.2832 + g() * 0.3; p = j / m * Math.PI; r = 0.82 + 0.34 * g(); V.push([Math.sin(p) * Math.cos(t) * a * r, h * (0.45 - 0.55 * Math.cos(p) * r), Math.sin(p) * Math.sin(t) * b * r]); }
-    function face(P1, P2, P3) { var ux = P2[0] - P1[0], uy = P2[1] - P1[1], uz = P2[2] - P1[2], vx = P3[0] - P1[0], vy = P3[1] - P1[1], vz = P3[2] - P1[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz); if (l < 1e-6) return; nx /= l; ny /= l; nz /= l; k = som(E, P1[0], P1[1], P1[2], nx, ny, nz, Z_PIERRE, P1[0] + P1[2], P1[1], P1[1], 3); som(E, P2[0], P2[1], P2[2], nx, ny, nz, Z_PIERRE, P2[0] + P2[2], P2[1], P2[1], 3); som(E, P3[0], P3[1], P3[2], nx, ny, nz, Z_PIERRE, P3[0] + P3[2], P3[1], P3[1], 3); tri(E, k, k + 1, k + 2); }
-    for (j = 0; j < m; j++) for (i = 0; i < n; i++) { q = (i + 1) % n; A2 = V[j * n + i]; B2 = V[j * n + q]; C2 = V[(j + 1) * n + q]; D2 = V[(j + 1) * n + i]; face(A2, D2, C2); face(A2, C2, B2); }
+  function rocher(E, a, h, b, graine) {                          // bloc de calcaire : boule entamée par des plans au hasard, comme une pierre éclatée ; ses éclats autour
+    var g = tirage(graine * 17 + 3), i; E.m = 0;
+    function pierre(ox, oz, a2, h2, b2, n, m, nc) {
+      var PL = [], V = [], T = [], i2, j2, k, t, p, r, x, y, z, d, q, gris = 0.90 + 0.12 * g();
+      for (k = 0; k < nc; k++) { t = (k + 0.7 * g()) / nc * 6.2832 * 3; y = k < 2 ? 0.80 + 0.2 * g() : -0.35 + 1.15 * g(); r = Math.sqrt(Math.max(0, 1 - y * y)); PL.push([r * Math.cos(t), y, r * Math.sin(t), 0.66 + 0.24 * g(), 0.84 + 0.26 * g()]); }
+      for (j2 = 0; j2 <= m; j2++) for (i2 = 0; i2 < n; i2++) {
+        t = (i2 + (j2 & 1) * 0.5) / n * 6.2832; p = j2 / m * Math.PI; x = Math.sin(p) * Math.cos(t); y = -Math.cos(p); z = Math.sin(p) * Math.sin(t); r = 1; q = 1;
+        for (k = 0; k < nc; k++) { d = x * PL[k][0] + y * PL[k][1] + z * PL[k][2]; if (d > 0.05 && PL[k][3] / d < r) { r = PL[k][3] / d; q = PL[k][4]; } }
+        if (j2 && j2 < m) r *= 0.975 + 0.05 * g();
+        V.push([ox + x * r * a2 * 1.12, Math.max(-0.12, h2 * (0.40 + 0.68 * y * r)), oz + z * r * b2 * 1.12]); T.push(q);
+      }
+      function face(A, B, C) {
+        var P1 = V[A], P2 = V[B], P3 = V[C], ux = P2[0] - P1[0], uy = P2[1] - P1[1], uz = P2[2] - P1[2], vx = P3[0] - P1[0], vy = P3[1] - P1[1], vz = P3[2] - P1[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz), e, c, k2, Q; if (l < 1e-6) return; nx /= l; ny /= l; nz /= l;
+        c = (T[A] + T[B] + T[C]) / 3 * gris;                    // cassure fraîche plus claire, vieille face plus grise ; le pied reste sale
+        for (e = 0; e < 3; e++) { Q = e === 0 ? P1 : e === 1 ? P2 : P3; l = c * (0.52 + 0.48 * Math.min(1, Math.max(0, Q[1] / (h2 * 0.55)))); teinte(E, Math.min(255, 186 * l), Math.min(255, 178 * l), Math.min(255, 163 * l)); k2 = Math.abs(ny) > 0.62 ? som(E, Q[0], Q[1], Q[2], nx, ny, nz, Z_PIERRE, Q[0], Q[2], Q[1], 3) : Math.abs(nx) > Math.abs(nz) ? som(E, Q[0], Q[1], Q[2], nx, ny, nz, Z_PIERRE, Q[2], Q[1], Q[1], 3) : som(E, Q[0], Q[1], Q[2], nx, ny, nz, Z_PIERRE, Q[0], Q[1], Q[1], 3); }
+        tri(E, k2 - 2, k2 - 1, k2);
+      }
+      for (j2 = 0; j2 < m; j2++) for (i2 = 0; i2 < n; i2++) { q = (i2 + 1) % n; k = j2 * n; if (j2 & 1) { face(k + i2, k + n + i2, k + n + q); face(k + i2, k + n + q, k + q); } else { face(k + i2, k + n + i2, k + q); face(k + q, k + n + i2, k + n + q); } }
+    }
+    pierre(0, 0, a, h, b, 14, 7, 11);
+    for (i = 0; i < 5; i++) { var t = i * 1.257 + g(), u = 0.07 + 0.09 * g(); pierre(Math.cos(t) * a * (1.08 + 0.22 * g()), Math.sin(t) * b * (1.08 + 0.22 * g()), u * 1.3, u * 1.4, u, 5, 3, 4); }
   }
   /* voiture sous housse : sert quand le module des voitures n’est pas branché */
   function bacheAuto(E, v, o) {
@@ -915,28 +937,45 @@
   }
 
   /* ================================================================== 7. la voie ferrée du littoral, de Riquier à Monaco (BD TOPO, IGN) */
-  /* décimètres depuis le coin de la zone, en écarts : x, z, altitude du rail, nature du tronçon qui y arrive (−1 souterrain, 0 au sol, 1 pont) */
+  /* en écarts : x, z (décimètres depuis le coin de la zone), altitude du rail (centimètres, recalée sur le sol à 2 m), nature du tronçon qui y arrive (−1 souterrain, 0 au sol, 1 pont) */
   var RAIL = [
-    1265,62882,228,1,72,15,0,1,288,41,1,0,718,113,8,0,1890,298,1,1,131,28,-6,0,349,85,-1,0,277,93,0,0,196,79,-5,0,72,33,-2,1,136,67,-1,0,166,88,0,0,377,242,0,0,164,132,-4,0,198,173,1,0,136,135,-5,0,334,354,-2,1,401,412,-3,0,715,738,
-    -7,0,198,205,-1,1,413,430,-5,0,596,613,-6,0,494,398,-3,0,230,158,-2,1,152,82,4,0,254,137,-1,0,260,118,-7,0,237,97,1,0,207,70,-5,0,99,38,0,1,192,63,2,0,736,124,54,0,462,21,33,0,32,1,7,-1,811,-123,-12,-1,2767,-615,-24,-1,5801,
-    -1341,-66,-1,5448,-1267,-84,-1,962,-227,46,0,461,-91,0,0,255,-31,3,0,312,-17,0,0,389,3,-2,0,125,15,52,0,207,27,-7,-1,245,49,-5,-1,205,52,-5,-1,230,84,-10,-1,274,118,-38,0,209,91,5,0,391,205,2,0,315,176,3,0,379,288,8,0,284,242,1,
-    0,966,940,3,0,282,357,2,0,99,156,0,0,128,223,1,0,380,727,6,0,61,104,2,0,211,337,-1,0,181,237,-4,0,377,352,2,0,422,325,4,0,271,154,-2,0,371,158,5,0,405,125,1,0,521,83,5,0,245,10,-16,0,254,-4,12,0,230,-25,6,0,404,-70,2,0,132,-27,
-    -3,0,296,-113,-4,0,244,-110,1,0,199,-104,-1,0,334,-192,3,0,253,-192,3,0,220,-207,0,0,166,-191,-2,0,220,-293,1,0,209,-353,10,0,27,-58,0,0,51,-105,0,1,270,-563,3,0,450,-952,0,0,35,-72,0,1,7,-14,0,0,175,-361,8,0,30,-80,-1,1,156,
-    -363,4,0,217,-584,6,0,110,-364,4,0,41,-138,-6,1,55,-187,-3,0,622,-2167,2,0,31,-110,-5,1,227,-792,-6,0,164,-486,0,0,116,-289,0,0,150,-329,-1,0,30,-55,0,1,100,-210,1,0,173,-289,-4,0,208,-311,-1,0,424,-513,-3,0,41,-55,2,1,420,-403,
-    -10,0,52,-51,-2,1,8,-8,0,0,1598,-1385,12,0,518,-379,-5,0,366,-202,-1,0,274,-130,-3,0,83,-36,0,1,578,-197,-2,0,472,-143,1,0,1409,-385,-7,0,345,-65,-3,0,949,-121,7,0,528,-100,4,0,490,-137,1,0,244,-94,3,0,189,-108,11,-1,884,-556,10,
-    -1,462,-324,10,-1,406,-340,10,-1,721,-798,10,-1,458,-581,10,-1,76,-172,-53,0,57,-81,-5,0,602,-1263,1,0,137,-227,-2,0,38,-62,0,1,53,-82,0,1,230,-332,-1,0,278,-348,0,0,228,-251,0,0,918,-894,-1,0,338,-307,7,0,792,-751,3,0,1048,
-    -1031,4,0,194,-173,0,0,185,-144,-6,0,165,-120,2,0,284,-183,0,0,588,-325,-1,0,400,-202,-1,0,413,-186,-2,0,130,-44,-2,0,428,-105,-3,0,281,-42,0,0,253,-20,1,0,319,-2,1,0,1642,52,10,0,54,-3,-1,0,381,11,-1,0,427,25,9,0,508,91,-6,0,
-    217,64,0,0,442,171,-3,0,280,153,1,0,220,146,-4,0,271,215,3,0,383,344,-6,0,350,325,0,0,333,263,2,0,282,193,0,0,383,208,7,0,362,148,1,0,326,100,0,0,574,130,-3,0,322,83,-16,0,141,37,1,-1,167,43,1,-1,733,112,3,-1,583,14,1,-1,950,-38,
-    1,-1,929,-59,3,-1,889,-135,1,-1,337,-80,1,-1,377,-128,1,-1,234,-114,1,-1,273,-171,2,0,352,-260,0,0,762,-620,0,0,356,-304,4,0,745,-739,3,0,441,-461,10,-1,252,-229,-11,0,346,-278,8,0,275,-189,0,0,151,-81,-2,0,15,-6,-6,1,112,-51,2,
-    1,167,-90,2,0,182,-74,119,-1,2368,-976,0,-1,864,-205,0,-1,390,-67,0,-1,425,-4,0,-1,647,45,0,-1,534,80,0,-1,459,149,0,-1,309,156,0,-1,345,187,-70,0,305,219,-2,0,94,83,-1,0,317,309,5,0,419,460,1,0,219,262,-16,0,175,213,5,-1,109,
-    129,3,-1,394,371,9,-1,590,451,9,-1,126,77,-9,0,337,162,1,0,129,56,-9,1,216,81,7,0,283,82,-1,0,214,52,18,0,218,35,-14,0,321,34,0,0,310,12,1,0,282,-18,-1,0,237,-32,-1,0,383,-79,0,0,272,-81,-1,-1,512,-198,-5,-1,1206,-623,-12,-1,9,
-    -5,0,0,551,-246,-4,0,285,-99,-1,0,279,-77,1,0,551,-119,1,0];
+    1265,62882,2335,1,72,15,7,1,144,21,7,0,144,20,7,0,144,23,8,0,143,22,9,0,144,23,10,0,143,22,10,0,144,23,8,0,158,25,7,0,157,25,5,0,158,25,3,0,157,24,2,0,158,25,1,0,157,25,1,1,158,25,0,1,157,25,-1,1,158,25,-2,1,157,24,-5,1,158,25,-7,1,157,
+    25,-11,1,131,28,-12,0,175,43,-15,0,174,42,-17,0,138,47,-20,0,139,46,-21,0,196,79,-22,0,72,33,-21,1,136,67,-19,0,166,88,-15,0,126,81,-13,0,125,80,-13,0,126,81,-16,0,164,132,-21,0,99,87,-28,0,99,86,-33,0,136,135,-34,0,111,118,-28,0,112,
+    118,-18,1,111,118,-7,1,100,103,4,1,100,103,8,0,101,103,10,0,100,103,6,0,119,123,1,0,119,123,-4,0,120,123,-8,0,119,123,-9,0,119,123,-9,0,119,123,-9,0,99,103,-7,1,99,102,-5,1,103,108,-5,1,104,107,-5,0,103,108,-5,0,103,107,-6,0,119,123,-7,
+    0,119,122,-8,0,120,123,-9,0,119,122,-9,0,119,123,-8,0,123,101,-9,0,122,100,-8,0,122,101,-9,0,123,102,-8,0,114,80,-8,1,115,80,-7,1,152,83,-6,0,127,68,-7,0,128,69,-7,0,130,59,-9,0,130,59,-12,0,119,49,-14,0,118,49,-17,0,207,71,-16,0,99,40,
+    -13,1,192,65,-10,0,148,29,-6,0,147,27,-3,0,147,27,-1,0,147,26,1,0,148,27,1,0,156,8,0,0,154,7,1,0,154,5,0,0,36,-2,970,-1,812,-127,-120,-1,2766,-619,-240,-1,5800,-1346,-660,-1,5447,-1272,-840,-1,159,-42,77,-1,160,-42,76,-1,159,-41,77,-1,
+    160,-40,77,-1,160,-40,76,-1,160,-41,116,0,153,-34,1,0,153,-35,1,0,154,-35,1,0,128,-19,1,0,128,-17,0,0,157,-7,1,0,157,-6,0,0,196,6,0,0,195,7,0,0,126,19,0,0,207,29,416,-1,245,51,-50,-1,206,52,-50,-1,231,85,-100,-1,137,60,-190,-1,136,60,
+    -19,0,209,91,1,0,131,69,2,0,130,69,3,0,130,68,4,0,158,88,5,0,157,89,5,0,126,97,6,0,126,97,6,0,125,97,7,0,142,122,6,0,142,121,7,0,122,116,7,0,123,116,7,0,123,115,6,0,122,116,6,0,122,116,5,0,121,117,6,0,120,118,4,0,120,120,5,0,93,120,4,0,
+    93,120,5,0,93,121,4,0,99,156,4,0,63,112,4,0,64,112,3,0,75,146,4,0,75,146,4,0,75,146,5,0,75,145,7,0,76,146,8,0,61,104,11,0,105,169,12,0,106,168,12,0,90,119,11,0,90,119,8,0,125,119,6,0,125,118,3,0,125,117,2,0,141,108,0,0,141,108,0,0,142,
+    108,0,0,136,76,0,0,136,76,0,0,124,53,0,0,123,52,1,0,124,53,2,0,135,42,3,0,135,41,4,0,135,42,4,0,174,28,6,0,173,27,6,0,174,28,6,0,122,5,6,0,123,6,6,0,127,-1,5,0,127,-1,6,0,231,-24,5,0,134,-23,4,0,135,-23,5,0,135,-25,4,0,131,-29,4,0,147,
+    -60,4,0,147,-59,4,0,121,-57,4,0,121,-55,5,0,200,-103,5,0,168,-94,6,0,167,-94,5,0,128,-95,5,0,127,-95,6,0,110,-104,5,0,110,-103,5,0,83,-96,5,0,83,-95,6,0,110,-146,6,0,110,-147,7,0,70,-118,6,0,69,-117,7,0,70,-118,7,0,27,-58,7,0,51,-105,8,
+    1,68,-141,7,1,67,-140,9,0,68,-141,8,0,67,-141,8,0,64,-136,8,0,65,-136,7,0,64,-136,6,0,64,-136,5,0,64,-136,4,0,64,-136,3,0,65,-136,3,0,36,-72,3,1,8,-13,5,0,59,-120,6,0,58,-121,9,0,58,-120,11,0,29,-81,13,1,77,-181,14,0,78,-182,15,0,54,
+    -146,14,0,54,-146,12,0,53,-147,11,0,53,-146,8,0,54,-182,7,0,55,-182,6,0,40,-138,5,1,55,-187,4,0,45,-155,4,0,44,-155,3,0,44,-155,2,0,45,-155,1,0,44,-154,1,0,45,-155,0,0,44,-155,0,0,45,-155,-2,0,44,-154,-3,0,44,-155,-5,0,45,-155,-5,0,43,
+    -155,-6,0,44,-155,-6,0,43,-155,-6,0,30,-110,-6,1,45,-159,-6,1,45,-159,-7,1,46,-158,-8,0,45,-158,-9,0,45,-159,-11,0,55,-162,-10,0,55,-162,-9,0,55,-162,-7,0,58,-145,-5,0,58,-145,-3,0,75,-165,-2,0,75,-164,0,0,30,-55,0,1,100,-211,0,0,87,
+    -145,1,0,87,-144,1,0,104,-156,0,0,104,-156,1,0,106,-129,0,0,106,-128,0,0,106,-128,-1,0,107,-128,-2,0,42,-55,-2,1,106,-100,-2,1,107,-98,-2,0,107,-99,-2,0,107,-99,-1,0,54,-49,-1,1,8,-8,0,0,123,-106,0,0,124,-106,0,0,123,-105,0,0,124,-106,
+    0,0,124,-106,1,0,123,-106,0,0,123,-106,0,0,123,-107,0,0,123,-106,0,0,123,-107,0,0,123,-106,0,0,122,-107,-1,0,123,-107,0,0,128,-95,-1,0,129,-96,-1,0,128,-96,-1,0,129,-96,-2,0,121,-69,-2,0,121,-68,-2,0,122,-68,-2,0,137,-65,-3,0,137,-65,
+    -4,0,83,-36,-4,1,145,-48,-5,1,145,-47,-6,0,146,-47,-6,0,145,-45,-7,0,159,-44,-7,0,158,-44,-7,0,158,-44,-6,0,157,-42,-5,0,156,-42,-5,0,156,-45,-4,0,156,-45,-4,0,156,-47,-4,0,155,-47,-3,0,155,-48,-3,0,155,-48,-2,0,156,-47,-2,0,172,-35,-2,
+    0,173,-34,-1,0,158,-21,0,0,158,-20,0,0,158,-20,0,0,159,-19,2,0,158,-19,2,0,158,-17,4,0,177,-30,4,0,176,-31,5,0,177,-31,5,0,164,-45,5,0,163,-44,5,0,164,-45,3,0,123,-46,2,0,123,-47,1,0,189,-109,1,-1,883,-558,100,-1,461,-326,100,-1,405,
+    -342,100,-1,720,-799,100,-1,458,-581,100,-1,76,-172,-389,0,57,-81,0,0,66,-141,-1,0,65,-141,0,0,65,-141,-1,0,65,-142,-1,0,64,-141,-1,0,65,-141,-1,0,65,-142,-1,0,65,-141,0,0,66,-142,-1,0,68,-115,0,0,68,-113,-1,0,38,-63,-2,1,53,-82,-2,1,
+    77,-111,-3,1,77,-111,-4,0,77,-111,-4,0,93,-116,-5,0,93,-116,-3,0,93,-117,-4,0,115,-125,-2,0,115,-126,-3,0,116,-111,-2,0,115,-111,-3,0,116,-111,-2,0,114,-112,-3,0,115,-112,-3,0,115,-111,-2,0,115,-112,-2,0,116,-110,-2,0,115,-100,-1,0,116,
+    -100,-1,0,116,-98,0,0,116,-105,-1,0,115,-105,0,0,114,-106,-1,0,114,-106,0,0,114,-107,0,0,113,-107,0,0,113,-108,0,0,116,-114,0,0,117,-115,-1,0,116,-115,0,0,116,-115,0,0,115,-116,0,0,115,-116,-1,0,115,-116,-1,0,115,-115,-2,0,116,-116,-2,
+    0,97,-86,-2,0,97,-87,-2,0,185,-144,-2,0,165,-120,-2,0,142,-91,-2,0,142,-92,0,0,147,-81,-1,0,147,-81,0,0,147,-82,0,0,147,-81,1,0,134,-66,1,0,134,-66,0,0,135,-64,1,0,139,-58,-1,0,140,-57,-2,0,139,-57,-3,0,130,-37,-4,0,143,-29,-4,0,143,
+    -31,-3,0,142,-31,-3,0,139,-19,-1,0,139,-20,1,0,125,-9,5,0,125,-11,8,0,158,-1,13,0,158,-3,17,0,164,2,18,0,164,1,17,0,165,2,14,0,164,1,10,0,164,2,6,0,164,4,4,0,165,4,1,0,164,4,1,0,164,6,-1,0,165,6,-3,0,54,-1,-5,0,190,7,-8,0,190,9,-13,0,
+    141,12,-17,0,142,14,-20,0,140,12,-22,0,166,34,-20,0,169,31,-16,0,167,30,-13,0,213,62,-9,0,146,56,-5,0,147,57,-4,0,145,56,-2,0,137,76,-1,0,138,76,-1,0,108,72,0,0,109,70,0,0,135,105,0,0,136,105,0,0,128,113,1,0,127,115,1,0,126,116,1,0,114,
+    110,2,0,115,110,2,0,118,110,2,0,112,89,2,0,112,87,2,0,114,88,1,0,144,94,0,0,145,93,1,0,132,65,0,0,131,64,1,0,132,64,0,0,184,69,0,0,183,70,0,0,164,47,0,0,164,48,0,0,144,30,0,0,144,30,0,0,144,31,0,0,144,32,0,0,161,41,0,0,161,41,0,0,141,
+    37,-123,-1,167,43,10,-1,732,112,30,-1,583,14,10,-1,950,-38,10,-1,928,-59,30,-1,889,-135,10,-1,337,-80,10,-1,376,-127,10,-1,234,-114,10,-1,137,-84,10,-1,137,-85,45,0,117,-86,0,0,118,-87,-1,0,117,-87,0,0,127,-103,-1,0,127,-103,-1,0,128,
+    -102,-2,0,128,-103,-1,0,128,-101,-1,0,128,-102,-1,0,120,-100,-1,0,120,-100,0,0,119,-101,0,0,107,-106,0,0,107,-105,1,0,106,-106,0,0,107,-105,1,0,106,-106,0,0,107,-105,0,0,106,-106,1,0,110,-115,66,-1,111,-116,25,-1,110,-115,25,-1,110,
+    -115,25,-1,126,-114,-55,-1,126,-114,-40,0,115,-93,0,0,115,-92,-1,0,115,-93,-1,0,138,-93,-2,0,137,-94,-2,0,151,-79,-2,0,15,-5,-1,1,113,-51,0,1,166,-90,-1,0,182,-73,1225,-1,2367,-976,0,-1,862,-204,0,-1,388,-67,0,-1,423,-4,0,-1,646,45,0,
+    -1,532,81,0,-1,456,150,0,-1,307,157,0,-1,171,95,-350,-1,171,94,-393,0,152,107,2,0,154,106,3,0,96,79,7,0,107,101,13,0,106,102,19,0,104,104,26,0,103,117,30,0,102,118,30,0,103,116,28,0,103,116,21,0,109,130,14,0,110,131,6,0,88,106,-261,-1,
+    88,106,25,-1,111,130,30,-1,395,372,90,-1,592,451,90,-1,129,77,-40,0,171,78,0,0,170,78,1,0,131,53,1,1,217,78,1,0,142,39,2,0,142,40,2,0,214,52,2,0,218,35,3,0,160,17,1,0,161,17,1,0,155,6,1,0,155,6,0,0,141,-9,0,0,141,-9,0,0,237,-32,0,0,192,
+    -39,0,0,191,-40,0,0,136,-40,-60,-1,136,-40,-5,-1,513,-196,-50,-1,1207,-622,-120,-1,9,-4,-2,0,138,-63,0,0,136,-64,1,0,136,-65,0,0,136,-66,1,0,142,-53,2,0,142,-50,2,0,141,-38,3,0,140,-36,3,0,139,-27,2,0,138,-26,2,0,139,-26,1,0,138,-27,1,0
+  ];
   function voieFerree(X0, Z0) {
     var n = RAIL.length / 4, X = new Float64Array(n), Z = new Float64Array(n), Y = new Float64Array(n), S = new Float64Array(n), F = new Int8Array(n), i, j, k, a = 0, b = 0, c = 0, t;
-    for (i = 0; i < n; i++) { a += RAIL[i * 4]; b += RAIL[i * 4 + 1]; c += RAIL[i * 4 + 2]; X[i] = X0 + a / 10; Z[i] = Z0 + b / 10; Y[i] = c / 10; F[i] = RAIL[i * 4 + 3]; if (i) S[i] = S[i - 1] + Math.sqrt((X[i] - X[i - 1]) * (X[i] - X[i - 1]) + (Z[i] - Z[i - 1]) * (Z[i] - Z[i - 1])); }
+    for (i = 0; i < n; i++) { a += RAIL[i * 4]; b += RAIL[i * 4 + 1]; c += RAIL[i * 4 + 2]; X[i] = X0 + a / 10; Z[i] = Z0 + b / 10; Y[i] = c / 100; F[i] = RAIL[i * 4 + 3]; if (i) S[i] = S[i - 1] + Math.sqrt((X[i] - X[i - 1]) * (X[i] - X[i - 1]) + (Z[i] - Z[i - 1]) * (Z[i] - Z[i - 1])); }
     /* sous terre, l’altitude relevée est celle du sol : on relie les deux têtes ; ailleurs on adoucit, un train ne monte pas à plus de 2 % */
     for (i = 1; i < n; i++) if (F[i] < 0) { j = i; while (j < n - 1 && F[j + 1] < 0) j++; for (k = i; k < j; k++) { t = (S[k] - S[i - 1]) / (S[j] - S[i - 1]); Y[k] = Y[i - 1] + (Y[j] - Y[i - 1]) * t; } i = j; }
-    for (k = 0; k < 40; k++) for (i = 1; i < n - 1; i++) { t = (S[i] - S[i - 1]) / Math.max(0.1, S[i + 1] - S[i - 1]); Y[i] += (Y[i - 1] + (Y[i + 1] - Y[i - 1]) * t - Y[i]) * 0.4; }
+    for (k = 0; k < 6; k++) for (i = 1; i < n - 1; i++) { t = (S[i] - S[i - 1]) / Math.max(0.1, S[i + 1] - S[i - 1]); Y[i] += (Y[i - 1] + (Y[i + 1] - Y[i - 1]) * t - Y[i]) * 0.4; }
     var v = { n: n, X: X, Y: Y, Z: Z, S: S, F: F, long: S[n - 1] };
     v.lire = function (s, o) {
       var g = 0, d = n - 1, m; s = borne(s, 0, v.long); while (d - g > 1) { m = (g + d) >> 1; if (S[m] <= s) g = m; else d = m; }
@@ -1248,10 +1287,12 @@
     '}'
   ].join('\n');
   var ARBRE_F = [
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;', ARBRE_C, FEUILLAGE,
+    'uniform vec4 uDegage;', 'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;', ARBRE_C, FEUILLAGE,
     'void main() {',
     '  float rug, dist = length( vRel ); vec3 FN = cross( dFdx( vRel ), dFdy( vRel ) ); vec4 t = matiereArbre( vF.x, vF.y, vUV.xy, vF.z, vC.rgb, rug ); float a = t.a;',
     '  if ( vF.x > 0.5 && vF.x < 2.5 ) { float n = max( fwidth( a ), 1e-3 ); a = clamp( ( a - 0.44 ) / n + 0.5, 0.0, 1.0 ); if ( vF.x < 1.5 ) { a *= smoothstep( 0.10, 0.34, abs( dot( normalize( FN + 1e-9 ), vRel ) ) / dist );','    vec4 g = texture2D( mGrain, ( cameraPosition.xz + vRel.xz ) * 0.21 + ( cameraPosition.y + vRel.y ) * vec2( 0.17, - 0.13 ) ); t.rgb *= 0.62 + 0.76 * smoothstep( 0.22, 0.78, g.a ) + 0.2 * ( g.g - 0.5 ); } }',
+    /* vue de l’extérieur : le feuillage s’efface autour de l’œil et entre l’œil et la voiture, au lieu de boucher l’image */
+    '  if ( uDegage.w > 0.0 ) { float lo = dot( vRel, uDegage.xyz ), ec = length( vRel - uDegage.xyz * lo ); a *= min( smoothstep( 2.5, 6.5, dist ), max( smoothstep( 1.5, 2.9, ec ), step( uDegage.w, lo ) ) ); }',
     '  if ( a < 0.06 ) discard;',
     '#ifdef ECO', '  if ( a < 0.5 ) discard; a = 1.0;', '#endif',
     '  vec3 P = cameraPosition + vRel, N = normalize( vNor ), lam = vec3( 1.0, 0.72, 0.42 ) * ( vUV.w * uNuit * 5.5 ), col; float so = vSoleil( P ) * mix( vF.x > 0.5 ? 0.22 : 0.0, 1.0, getShadowMask() ), ao = vJ.y; vec3 alb = t.rgb * ( 1.0 - 0.25 * vEau.y );',
@@ -1652,6 +1693,17 @@
       ce = Math.min(NC - 1, Math.floor((H.bz[q] / 32) / CEL)) * NC + Math.min(NC - 1, Math.floor((H.bx[q] / 32) / CEL)); s.y0[ce] = Math.min(s.y0[ce], pied); s.y1[ce] = Math.max(s.y1[ce], pied + haut + 3);
     }
     var BASSES = { 6: 1, 7: 1, 8: 1, 10: 1 };
+    var railsPres = null;
+    function surVoie(x, z) {                                      // à moins de cinq mètres de l’axe de la voie ferrée, à ciel ouvert
+      var i, t, n, X = VF.X, Z = VF.Z, c, l, k; if (!railsPres) { railsPres = {}; for (i = 1; i < VF.n; i++) { if (VF.F[i] < 0) continue; n = Math.max(1, Math.ceil((VF.S[i] - VF.S[i - 1]) / 4)); for (t = 0; t < n; t++) { k = X[i - 1] + (X[i] - X[i - 1]) * t / n; l = Z[i - 1] + (Z[i] - Z[i - 1]) * t / n; c = Math.floor(k / 32) * 4096 + Math.floor(l / 32); (railsPres[c] = railsPres[c] || []).push(k, l); } } }
+      for (i = -1; i < 2; i++) for (n = -1; n < 2; n++) { l = railsPres[(Math.floor(x / 32) + i) * 4096 + Math.floor(z / 32) + n]; if (l) for (t = 0; t < l.length; t += 2) if ((l[t] - x) * (l[t] - x) + (l[t + 1] - z) * (l[t + 1] - z) < 27) return true; }
+      return false;
+    }
+    function surAire(x, z, m) {                                   // b.libre : le parking, le quai ou le plateau d’une mission, où rien ne pousse
+      var L = b.libre, cx, cz, u, w; if (!L) return false;
+      cx = x + X0 - L.x; cz = z + Z0 - L.z; u = Math.sin(L.cap * Math.PI / 180); w = -Math.cos(L.cap * Math.PI / 180);
+      return Math.abs(cx * u + cz * w) < L.long / 2 + m && Math.abs(cz * u - cx * w) < L.large / 2 + m;
+    }
     function lireArbre(s, j) {
       var id = s.a0 + j, q = s.ca.l[j], H = s.H, x = s.ox + H.ax[q] / 32, z = s.oz + H.az[q] / 32, y = sol(x, z), h = H.ah[q] * 0.1, es = H.ae[q], o2 = id * 8, garde = true, d, ce, hz;
       if (es > 10) es = 10; d = PLAFOND[es]; if (h > d) h = d + (h - d) * 0.4;
@@ -1663,7 +1715,7 @@
         else if (d < 0.35 && Math.abs(y - s1.y) < 5) garde = false; else if (BASSES[es] && d < 1.0 && Math.abs(y - s1.y) < 3) garde = false;
         else { ce = s1.d > 0 ? s1.bd : s1.bg; if ((ce === 7 || ce === 8) && d > 0 && d < 2.6 + (s1.d > 0 ? s1.ad : s1.ag)) garde = false; }
       }
-      if (garde && devantBouche(x, z, y, BASSES[es] ? 0.6 : 1.6)) garde = false;
+      if (garde && (devantBouche(x, z, y, BASSES[es] ? 0.6 : 1.6) || surVoie(x, z) || surAire(x, z, BASSES[es] ? 0.8 : 2.5))) garde = false;
       if (garde) {                                              // une falaise ne porte que des touffes basses, et quelques pins accrochés
         d = Math.max(Math.abs(sol(x + 1.6, z) - sol(x - 1.6, z)), Math.abs(sol(x, z + 1.6) - sol(x, z - 1.6))) / 3.2;
         if (d > 1.15) { if (es === ALEP || BASSES[es]) { if (hz > (d > 1.8 ? 0.12 : 0.45)) garde = false; else h *= 0.55; } else garde = false; }
@@ -1789,13 +1841,13 @@
     /* ---------------------------------------------------------------- matériaux et dessins */
     txt = enseignes(THREE, villages);
     var U = { uOrigine: { value: new V4() }, uCamY: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBouge: { value: new V4() }, uMurs: { value: pM.tex }, uCases: { value: pC.tex }, uBoites: { value: pB.tex }, uArbres: { value: pA.tex }, uFacC: { value: fac.c.tex }, uFacN: { value: fac.n.tex }, uEl: { value: tableElements(V4) }, uHeure: { value: 12 }, uObjets: { value: tObjets }, uTextes: { value: txt.tex }, uPan: { value: pan },
-      uVolets: { value: VOLETS.map(function (c) { return new THREE.Vector3(Math.pow(c[0] / 255, 2.2), Math.pow(c[1] / 255, 2.2), Math.pow(c[2] / 255, 2.2)); }) }, uGrappes: { value: grappes.tex }, uEcorce: { value: ecorces }, uVent: { value: new V4() }, uFondu: { value: new V4(Q.pres - 6, Q.pres, 0, 0) }, uSilC: { value: sil.c.tex }, uSilN: { value: sil.n.tex }, uEss: { value: [] }, uTemps: MU.uTemps };
+      uVolets: { value: VOLETS.map(function (c) { return new THREE.Vector3(Math.pow(c[0] / 255, 2.2), Math.pow(c[1] / 255, 2.2), Math.pow(c[2] / 255, 2.2)); }) }, uGrappes: { value: grappes.tex }, uEcorce: { value: ecorces }, uVent: { value: new V4() }, uFondu: { value: new V4(Q.pres - 6, Q.pres, 0, 0) }, uSilC: { value: sil.c.tex }, uSilN: { value: sil.n.tex }, uEss: { value: [] }, uTemps: MU.uTemps, uDegage: { value: new V4() } };
     for (i = 0; i < 22; i++) { k = sil.ess[i % 11]; U.uEss.value.push(i < 11 ? new V4(k[0], k[1], k[2], 0) : new V4(k[3], k[4], 0, 0)); }
     function pris() { var u = {}, j; for (j = 0; j < arguments.length; j++) u[arguments[j]] = U[arguments[j]]; return u; }
     var DEF = nomQ === 'eco' ? { ECO: 1 } : {}, eco = nomQ === 'eco';
     var mBati = mx.nuanceur({ sommets: BATI_V, fragments: BATI_F, uniformes: pris('uOrigine', 'uCamY', 'uBouge', 'uMurs', 'uCases', 'uFacC', 'uFacN', 'uEl', 'uVolets', 'uHeure', 'uObjets', 'uTextes', 'uPan'), defines: DEF, couverture: !eco });
     var mLoin = mx.nuanceur({ sommets: LOIN_V, fragments: BATI_F, uniformes: pris('uOrigine', 'uCamY', 'uBoites', 'uFacC', 'uFacN', 'uEl', 'uVolets', 'uHeure'), defines: Object.assign({ LOIN: 1 }, DEF) });
-    var mArbre = mx.nuanceur({ sommets: ARBRE_V, fragments: ARBRE_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uGrappes', 'uEcorce'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
+    var mArbre = mx.nuanceur({ sommets: ARBRE_V, fragments: ARBRE_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uGrappes', 'uEcorce', 'uDegage'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
     var mSilh = mx.nuanceur({ sommets: SILH_V, fragments: SILH_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uArbres', 'uEss', 'uFondu', 'uSilC', 'uSilN'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
     var mHalo = mx.nuanceur({ sommets: HALO_V, fragments: HALO_F, uniformes: pris('uOrigine', 'uCamY'), transparent: true, profondeur: false, melange: THREE.AdditiveBlending, lumieres: false });
     var oBati = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam'), vertexShader: OMBRE_B_V, fragmentShader: OMBRE_B_F })), oArbre = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam', 'uVent', 'uTemps', 'uGrappes'), vertexShader: OMBRE_A_V, fragmentShader: OMBRE_A_F, side: THREE.DoubleSide }));
@@ -1837,6 +1889,7 @@
       var m = camera.matrixWorld.elements, s, c, j, k2, d, dx, dz, id, o2, a, fin, y0, y1, ray, ax, az, sx, sz, seuil, ln = lampesAllumees(), gr = Q.grand * serre, ba = Q.base * serre * aiseB, det = Q.details * Math.max(0.6, aiseB), bal = Q.balcons * aiseB, dessus;
       cx = m[12] - X0; cy = m[13]; cz = m[14] - Z0; lirePlans(camera); ax = Math.floor(cx / 16) * 16; az = Math.floor(cz / 16) * 16;
       U.uOrigine.value.set(ax, az, cx - ax, cz - az); U.uCamY.value = cy; U.uCam.value.set(m[12], cy, m[14]); sx = sujet ? sujet.x - X0 : cx; sz = sujet ? sujet.z - Z0 : cz;
+      dx = sx - cx; dz = sz - cz; d = sujet ? sujet.y + 0.8 - cy : 0; s = Math.sqrt(dx * dx + d * d + dz * dz); if (s > 2.6 && s < 30) U.uDegage.value.set(dx / s, d / s, dz / s, s); else U.uDegage.value.w = 0;
       nV = 0; iB.n = iA.n = iH.n = 0; nB.no = nA.no = nA.n = 0; triB = triO = triA = triL = 0;
       seuil = 0.0032 / Math.max(0.35, aiseB) * (eco ? 1.6 : 1);
       for (s = 0; s < S.length; s++) {
@@ -1936,7 +1989,7 @@
       return new Promise(function (ok) { choisir(x - X0, z - Z0); (function suite() { if (mort) { ok(); return; } if (!nF && choixT > 1e8) choisir(x - X0, z - Z0); if (travailler(24, x - X0, z - Z0)) { if (!nF && !reste) choisir(x - X0, z - Z0); setTimeout(suite, 0); } else { choisir(x - X0, z - Z0); if (nF && !b._tour) { b._tour = 1; setTimeout(suite, 0); } else { b._tour = 0; ok(); } } })(); });
     };
     b.heure = b.meteo = function () {};                          // tout est lu dans le socle à chaque image
-    b.feuEn = null; b.autosAilleurs = !!o.autosAilleurs;
+    b.feuEn = null; b.autosAilleurs = !!o.autosAilleurs; b.libre = null;
     b.feu = function (n) { return b.feuDe ? b.feuDe(n) : 'vert'; };
     /* voitures en stationnement du relevé, à passer au module qui dessine la circulation */
     b.garees = function (x, z, rayon, liste) { var s, j, k2, n = 0, d; liste = liste || []; for (s = 0; s < S.length; s++) { k2 = S[s]; if (k2) for (j = k2.o0; j < k2.o0 + k2.no; j++) if (oT[j] === O_AUTO) { d = Math.pow(oX[j] + X0 - x, 2) + Math.pow(oZ[j] + Z0 - z, 2); if (d < rayon * rayon) { liste[n] = liste[n] || {}; liste[n].x = oX[j] + X0; liste[n].y = oY[j]; liste[n].z = oZ[j] + Z0; liste[n].cap = oC[j] * 180 / Math.PI; liste[n].variante = oP[j]; liste[n].d2 = d; n++; } } } liste.length = n; return liste; };

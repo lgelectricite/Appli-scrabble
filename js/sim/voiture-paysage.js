@@ -10,6 +10,8 @@
  *   p.meteo({ pluie, mouille, flaques }) ; p.phares([…])          voir GG.sim.matieres
  *   p.tunnel(x, y, z) → 0..1 ; p.exposition(dt) → facteur d’œil ; p.trace(x, y, z, dx, dz, largeur, force) ; p.effacerTraces()
  *   p.brouillard({ visibilite, dessus, epaisseur } | null)          nappe de la Grande Corniche : visibilité en m au-dessus de l’altitude « dessus »
+ *   p.aire({ x, z, y, cap, long, large, sol: 'enrobe'|'beton', places: [{ x, z, cap, long, large }], hauteur(x, z)? })   place ou quai revêtu, avec ses places peintes ;
+ *                                                                   à appeler AVANT p.preparer : rien n’y pousse
  *   p.fermeture([{ t, u }] | null) ; p.hauteur(x, z) → altitude (à donner à m.hauteur) ; p.stats() ; p.detruire()
  *
  *   GG.sim.paysage.retailler(donnees, { relief32, index, route, secteurs }) → copie des données du décor, prête pour GG.sim.monde (cahier §3.1)
@@ -1316,6 +1318,19 @@
 
   /* ================================================================== 5. les données du décor, retaillées pour la route (cahier §3.1) */
   /*
+   * Les réglages du socle, vu d’une voiture : on ne voit jamais la côte d’en haut, et la rue dessine tout ce qui est près.
+   * L’avion garde les siens : deux réglages de plus, à côté des autres. Rend { monde, decor } : le nom à passer comme « qualite » à chacun.
+   * Mesuré : 75 000 à 140 000 triangles de moins par image, sans différence visible depuis la route.
+   */
+  function qualitesSocle(nom) {
+    var D = GG.sim.decor && GG.sim.decor.QUALITES, M = GG.sim.monde && GG.sim.monde.qualites, rend = { monde: nom, decor: nom },
+      L = { eco: [0, 100, 800, 80], normale: [1700, 130, 1100, 120], haute: [2600, 240, 3000, 250] }[nom], c = 'corniche-' + nom, k;
+    if (!L) return rend;
+    if (D && D[nom]) { if (!D[c]) { D[c] = {}; for (k in D[nom]) D[c][k] = D[nom][k]; D[c].bati = L[1]; D[c].batiMax = L[2]; D[c].bateaux = L[3]; D[c].ombres = 0; } rend.decor = c; }
+    if (M && M[nom] && L[0]) { if (!M[c]) { M[c] = {}; for (k in M[nom]) M[c][k] = M[nom][k]; M[c].portee = L[0]; } rend.monde = c; }      // « eco » garde son nom : le socle y tient pour ses nuanceurs
+    return rend;
+  }
+  /*
    * o : { relief32: paquet, index: corniche.json, route: r, secteurs: { 'c_r': paquetB } (facultatif) }
    * Rend une copie superficielle de donnees : relief.y, batiments, routes, vegetation sont neufs, le reste est partagé.
    */
@@ -1565,6 +1580,41 @@
     '  }',
     '}'
   ].join('\n');
+
+  /* place ou quai revêtu d’une mission */
+  var AIRE_V = [
+    'attribute vec3 aNorm; attribute vec2 aUW; uniform vec3 uDepuis; varying vec3 vRel; varying vec3 vNor; varying vec2 vUW;',
+    'void main() {',
+    '  vRel = position - uDepuis; vNor = aNorm; vUW = aUW; vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * aNorm;',
+    '  #include <shadowmap_vertex>',
+    '  vec3 r = mat3( viewMatrix ) * vRel; gl_Position = projectionMatrix * vec4( r, 1.0 ); vec4 q = projectionMatrix * vec4( r * 0.996, 1.0 ); gl_Position.z = q.z / q.w * gl_Position.w;',
+    '}'
+  ].join('\n');
+  var AIRE_F = [
+    'varying vec3 vRel; varying vec3 vNor; varying vec2 vUW; uniform vec4 uAire; uniform vec4 uPlaces[ 8 ]; uniform vec4 uTailles[ 8 ];',
+    'bool bit( const in float v, const in float b ) { return mod( floor( v / b ), 2.0 ) > 0.5; }',
+    ENROBE, EAU,
+    'void main() {',
+    '  mxDx = dFdx( vRel ); mxDy = dFdy( vRel ); float dist = length( vRel ), px = dist * uPixel; vec3 P = cameraPosition + vRel, N = normalize( vNor ); vec2 fw = fwidth( vUW ) + 1e-4;',
+    '  vec4 gm = texture2D( mGrain, P.xz / 7.7 ), gg = texture2D( mGrain, P.xz / 29.0 ); vec2 bo = uAire.xy - abs( vUW ); float bord = min( bo.x, bo.y ), ro = bord - 0.5 * gm.a - 0.25 * gg.g; if ( ro < 0.0 ) discard;',
+    '  Sol s; float so = vSoleil( P ) * getShadowMask();',
+    '  if ( uAire.z < 0.5 ) enrobe( P.xz, vUW.x + 40.0, vUW.y * 0.31, vec4( 50.0, 50.0, 1.0, 1.0 ), 0.55, 0.0, 0.0, 9.0, px, s );',
+    '  else {',
+    /* béton de quai : grandes dalles coulées, joints au goudron, taches, coulures de rouille */
+    '    vec3 c, r; vMatiereP( 9, P.xz, 1.0, c, r ); vec2 da = vUW / 5.0, id = floor( da ), f = fract( da ); float t = vH( id + 3.0 ), jx = min( f.x, 1.0 - f.x ) * 5.0, jy = min( f.y, 1.0 - f.y ) * 5.0;',
+    '    s.alb = mix( vec3( 0.30, 0.285, 0.255 ), vec3( 0.40, 0.385, 0.35 ), t ) * mix( vec3( 1.0 ), vGrain( 9, c ), 1.1 ) * ( 0.68 + 0.40 * gm.a + 0.30 * gg.g ); s.n = vec3( r.xy, 1.0 ); s.rug = 0.86; s.f0 = 0.04; s.retro = 0.0; s.ao = 1.0;',
+    '    float jo = max( ( 1.0 - smoothstep( 0.010, 0.022 + fw.x, jx ) ) * min( 1.0, 0.03 / fw.x ), ( 1.0 - smoothstep( 0.010, 0.022 + fw.y, jy ) ) * min( 1.0, 0.03 / fw.y ) ); s.alb *= 1.0 - 0.72 * jo; s.alb *= 1.0 - 0.20 * ( 1.0 - smoothstep( 0.0, 0.35, min( jx, jy ) ) ) * gm.g;',
+    '    float ta = smoothstep( 0.62, 0.80, texture2D( mGrain, P.xz / 3.9 + 0.3 ).a * 0.6 + gg.a * 0.5 ); s.alb *= 1.0 - 0.45 * ta; s.alb = mix( s.alb, s.alb * vec3( 1.12, 0.92, 0.74 ), smoothstep( 0.5, 0.8, gg.r ) * 0.6 ); s.creux = gg.g * 0.5 + gm.a * 0.45;',
+    '  }',
+    /* sable et poussière ramenés au bord */
+    '  { vec3 c, r; vMatiereP( 7, P.xz, 1.0, c, r ); float sa = ( 1.0 - smoothstep( 0.0, 2.6, ro ) ) * smoothstep( 0.25, 0.65, gm.g + 0.3 * gg.a ); s.alb = mix( s.alb, c * vec3( 1.15, 1.02, 0.82 ), sa * 0.75 ); s.rug = mix( s.rug, 0.95, sa ); }',
+    /* places : un cadre peint, plus usé là où passent les roues */
+    '  float pe = 0.0; for ( int i = 0; i < 8; i ++ ) { if ( float( i ) >= uAire.w ) break; vec4 a = uPlaces[ i ]; vec2 q = vUW - a.xy, h = uTailles[ i ].xy; q = abs( vec2( q.x * a.z + q.y * a.w, q.y * a.z - q.x * a.w ) ) - h; float e = max( q.x, q.y ), w = fw.x + fw.y; pe = max( pe, ( 1.0 - smoothstep( 0.05, 0.05 + w, abs( e ) ) ) * min( 1.0, 0.1 / w ) ); }',
+    '  peindre( s, pe, P.xz, 0.6 );',
+    '  N = normalize( N + vec3( s.n.x, 0.0, - s.n.y ) * 0.6 ); mouiller( s, N, P.xz, 1.0, 1.0 );',
+    '  vec3 col = vEclaire( s.alb, N, s.rug, s.f0, s.ao, s.retro, vRel, so, 1.0, vec3( 0.0 ), 0.1, vec3( 0.26, 0.24, 0.19 ) );',
+    '  gl_FragColor = vec4( mBrume( col, vRel, cameraPosition.y ), 1.0 );'
+  ].join('\n') + '\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}';
 
   var ROUTE_F = [
     RESERVE_F, ENROBE, EAU,
@@ -2209,11 +2259,40 @@
       envois.shift();
       if (src.close) src.close();
     }
+    /* rien ne pousse entre les rails : la voie ferrée de la rue marque la carte du sol, que lisent les touffes */
+    var rails = null;
+    function degagerVoie(tu, C) {
+      if (!rails) rails = GG.sim.rue && GG.sim.rue.calcul ? GG.sim.rue.calcul.voieFerree(0, 0) : { n: 0 };
+      var i2, x, z, x1 = tu.i * 512, z1 = tu.j * 512, l, t, n2, a, c, a2, c2, dx, dz;
+      for (i2 = 1; i2 < rails.n; i2++) {
+        if (rails.F[i2] < 0) continue; x = rails.X[i2 - 1] - x1; z = rails.Z[i2 - 1] - z1; dx = rails.X[i2] - x1 - x; dz = rails.Z[i2] - z1 - z;
+        if (Math.max(x, x + dx) < -6 || Math.max(z, z + dz) < -6 || Math.min(x, x + dx) > 518 || Math.min(z, z + dz) > 518) continue;
+        l = Math.sqrt(dx * dx + dz * dz); n2 = Math.max(1, Math.ceil(l / 2));
+        for (t = 0; t <= n2; t++) { a = Math.floor((x + dx * t / n2) / 2); c = Math.floor((z + dz * t / n2) / 2); for (c2 = Math.max(0, c - 2); c2 <= Math.min(255, c + 2); c2++) for (a2 = Math.max(0, a - 2); a2 <= Math.min(255, a + 2); a2++) if (C[(c2 * 256 + a2) * 4 + 3] < 40) C[(c2 * 256 + a2) * 4 + 3] = 40; }
+      }
+    }
+    var aire = null;
+    function degagerAire(tu, C, h2) {
+      var a, c, dx, dz, x1 = tu.i * 512 + X0 + 1, z1 = tu.j * 512 + Z0 + 1, q;
+      if (Math.abs(aire.x - x1 - 255) > 256 + aire.long || Math.abs(aire.z - z1 - 255) > 256 + aire.long) return;
+      for (c = 0; c < 256; c++) for (a = 0; a < 256; a++) {
+        dx = x1 + a * 2 - aire.x; dz = z1 + c * 2 - aire.z;
+        if (Math.abs(dx * aire.sx + dz * aire.sz) > aire.long / 2 + 1.2 || Math.abs(dz * aire.sx - dx * aire.sz) > aire.large / 2 + 1.2) continue;
+        q = (c * 256 + a) * 4 + 3; if (C[q] < 40) C[q] = 40;
+      }
+      /* sous la nappe, la terre s’enfonce de trente centimètres, à tous les niveaux de détail : jamais une motte ne la perce */
+      var l, m, pas2;
+      for (l = 0; l < 5; l++) for (pas2 = 2 << l, m = (256 >> l) + 1, c = 0; c < m; c++) for (a = 0; a < m; a++) {
+        dx = x1 - 1 + a * pas2 - aire.x; dz = z1 - 1 + c * pas2 - aire.z;
+        if (Math.abs(dx * aire.sx + dz * aire.sz) > aire.long / 2 - 1.5 || Math.abs(dz * aire.sx - dx * aire.sz) > aire.large / 2 - 1.5) continue;
+        q = (NIVY[l] + c) * NT1 + NIVX[l] + a; h2[q] = Math.max(0, h2[q] - 15);
+      }
+    }
     function avancerTuile(tu) {                                   // une étape de calcul ; vrai quand la tuile est posée
       var w = tu.travail;
       if (!w) { w = tu.travail = relever(r, parTuile, tu.i, tu.j, tu.S, tu.k, tu.voisines, socle ? socleSous : null); tu.etape = 0; return false; }
       if (tu.etape < w.etapes.length) { w.etapes[tu.etape++](); return false; }
-      tabH.envoyer(tu.couche, w.h, 0); tabC.envoyer(tu.couche, w.carte, 0);
+      degagerVoie(tu, w.carte); if (aire) degagerAire(tu, w.carte, w.h); tabH.envoyer(tu.couche, w.h, 0); tabC.envoyer(tu.couche, w.carte, 0);
       for (var l = 0; l < w.reductions.length && l < 5; l++) tabC.envoyer(tu.couche, w.reductions[l], l + 1, 128 >> l, 128 >> l);
       tabN.envoyer(tu.couche, tu.S.m.subarray(tu.k * 4096, tu.k * 4096 + 4096), 0);
       tu.mi = w.mi; tu.ma = w.ma; tu.trous = w.trous; tu.travail = null; tu.releve = true; if (tu.photo || !o.image || tu.essais > 3) { tu.pret = true; noter(tu); }
@@ -2439,6 +2518,27 @@
       choixX = 1e9;
     };
 
+    /* ---- aire revêtue d’une mission : une nappe posée sur le sol, à bord franc rongé par le sable ; ses places sont peintes dans la même matière */
+    p.aire = function (o2) {
+      var c2 = o2.cap * Math.PI / 180, L = o2.long, l2 = o2.large, pas = L > 60 ? 2 : 1, na = Math.ceil(L / pas), nb = Math.ceil(l2 / pas), pl = (o2.places || []).slice(0, 8), n = (na + 1) * (nb + 1), P = new Float32Array(n * 3), N = new Float32Array(n * 3), D2 = new Float32Array(n * 2), I = new Uint16Array(na * nb * 6), a, b, k2, x, z, u, w, y, ha = o2.hauteur || p.hauteur;
+      aire = { x: o2.x, z: o2.z, sx: Math.sin(c2), sz: -Math.cos(c2), long: L, large: l2 };
+      for (b = 0, k2 = 0; b <= nb; b++) for (a = 0; a <= na; a++, k2++) {
+        u = (a / na - 0.5) * L; w = (b / nb - 0.5) * l2; x = o2.x + aire.sx * u - aire.sz * w; z = o2.z + aire.sz * u + aire.sx * w; y = ha(x, z);
+        P[k2 * 3] = x - X0; P[k2 * 3 + 1] = y; P[k2 * 3 + 2] = z - Z0; D2[k2 * 2] = u; D2[k2 * 2 + 1] = w;
+        x = ha(x - 1, z) - ha(x + 1, z); z = ha(P[k2 * 3] + X0, z - 1) - ha(P[k2 * 3] + X0, z + 1); y = Math.sqrt(x * x + z * z + 4); N[k2 * 3] = x / y; N[k2 * 3 + 1] = 2 / y; N[k2 * 3 + 2] = z / y;
+      }
+      for (b = 0, k2 = 0; b < nb; b++) for (a = 0; a < na; a++) { x = b * (na + 1) + a; I[k2++] = x; I[k2++] = x + na + 1; I[k2++] = x + 1; I[k2++] = x + 1; I[k2++] = x + na + 1; I[k2++] = x + na + 2; }
+      var g = garder(new THREE.BufferGeometry()), uA = { value: new THREE.Vector4(L / 2, l2 / 2, o2.sol === 'beton' ? 1 : 0, pl.length) }, uP = { value: [] }, uT = { value: [] }, uC = { value: new THREE.Vector3() }, mat, m;
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aNorm', new THREE.BufferAttribute(N, 3)); g.setAttribute('aUW', new THREE.BufferAttribute(D2, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+      for (k2 = 0; k2 < 8; k2++) {
+        a = pl[k2]; if (!a) { uP.value.push(new THREE.Vector4()); uT.value.push(new THREE.Vector4()); continue; }
+        x = a.x - o2.x; z = a.z - o2.z; b = (a.cap - o2.cap) * Math.PI / 180;
+        uP.value.push(new THREE.Vector4(x * aire.sx + z * aire.sz, z * aire.sx - x * aire.sz, Math.cos(b), Math.sin(b))); uT.value.push(new THREE.Vector4(a.long / 2, a.large / 2, 0, 0));
+      }
+      mat = garder(mx.nuanceur({ sommets: AIRE_V, fragments: AIRE_F, uniformes: { uAire: uA, uPlaces: uP, uTailles: uT, uDepuis: uC }, defines: DEF }));
+      m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = nomQ !== 'eco'; m.onBeforeRender = function (r2, s2, cam) { var e = cam.matrixWorld.elements; uC.value.set(e[12] - X0, e[13], e[14] - Z0); }; groupe.add(m);
+    };
+
     var traces = null, touffes = null;
     /* ---- traces de pneus : un anneau de quadrilatères, envoyés un à un */
     (function () {
@@ -2531,6 +2631,6 @@
     return p;
   }
 
-  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, retailler: retailler, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
+  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, retailler: retailler, qualitesSocle: qualitesSocle, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.paysage;
 })(typeof self !== 'undefined' ? self : globalThis);

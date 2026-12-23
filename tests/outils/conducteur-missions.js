@@ -8,6 +8,9 @@
  *                     inclinaison, graine, autoGaz, duree (s, plafond), respect (bool : jamais plus que la limite), journal (fonction) })
  *   b = { bilan, g, v, temps, replaces, chocs, images, evenements }
  *
+ *   var f = CM.conduis({ partie: P, mission: M, profil, style, inclinaison, graine })     le même, au volant d’une partie du jeu (GG.sim.voitureJeu.partie) :
+ *   f(dt) → les commandes de cette image { direction, gaz, freins, freinMain, monter, descendre, arriere }   (tests/test_voiture_jeu.js, tests/browser/test_voiture.js)
+ *
  * style 'or' : il vise la troisième étoile (le temps, la douceur ou la précision, selon la mission).
  */
 'use strict';
@@ -50,10 +53,10 @@ function sentier(pts, o) {
 
 function joue(o) {
   var r = o.route, M = o.mission, niveau = M.niveauMin && (o.niveau || 'normal') === 'assiste' ? M.niveauMin : o.niveau || 'normal', profil = o.profil || 'moyen', or = o.style === 'or', dt = o.dt || 1 / 60;
-  var g = MV.creer({ mission: M, route: r, graine: o.graine || 1, realiste: niveau === 'realiste' });
-  var D = g.depart, v = C.creer(M.voiture, { x: D.x, y: D.y, z: D.z, cap: D.cap, q: D.q, vitesse: D.vitesse, charge: M.charge, graine: o.graine || 1 }); g.preparer(v);
+  var jeu = o.partie, g = jeu ? jeu.g : MV.creer({ mission: M, route: r, graine: o.graine || 1, realiste: niveau === 'realiste' });
+  var D = g.depart, v = jeu ? jeu.v : C.creer(M.voiture, { x: D.x, y: D.y, z: D.z, cap: D.cap, q: D.q, vitesse: D.vitesse, charge: M.charge, graine: o.graine || 1 }); if (!jeu) g.preparer(v);
   var m = { sol: g.sol, contacts: g.contacts, mobiles: g.mobiles, mouille: M.mouille || 0, t: 0 };
-  var reg = { niveau: niveau, autoGaz: !!o.autoGaz, boite: 'auto', parcours: g.parcours }, rep = { replaces: 0, chocs: 0, images: 0, evenements: {}, temps: 0, coince: [] };
+  var reg = jeu ? jeu.regl : { niveau: niveau, autoGaz: !!o.autoGaz, boite: 'auto', parcours: g.parcours }, rep = { replaces: 0, chocs: 0, images: 0, evenements: {}, temps: 0, coince: [] };
   var MT = {}, k; M.etapes.forEach(function (e) { MT[e.type] = 1; });
   var tests = {}; M.objectifs.forEach(function (x) { (x.test.liste || [x.test]).forEach(function (t) { tests[t.type] = t.valeur || 1; }); });
   /* un style par mission : pressé si l’on chronomètre route fermée, doux si l’on transporte, sage sinon */
@@ -81,7 +84,7 @@ function joue(o) {
 
   /* ---- les étapes sur la route */
   function surRoute(dt2) {
-    var c = g.cible, lim = 1e3, dev = g.devant(v, 90), a, k2, d, base;
+    var c = g.cible, lim = 1e3, dev = jeu ? reg.devant : g.devant(v, 90), a, k2, d, base;
     if (P !== g.parcours) neufPilote();
     op.arret = undefined; op.decale = 0;
     /* il voit la voie se resserrer ou se décaler devant lui ; il ne rase ni la corde d’une épingle à droite, ni un mur trop proche */
@@ -116,12 +119,14 @@ function joue(o) {
       a = g.objets[k2]; if (a.genre !== 'rocher') continue; d = a.q - g.q; if (d > 0 && d < 90) lim = Math.min(lim, Math.sqrt((M.id === 'orage' ? 30 : 7) + 2 * 1.6 * Math.max(0, d - 14)));
       if (d < (M.id === 'orage' ? 45 : 16) && d > -5) { P.lire(a.q, S1); var da = -(a.x - S1.x) * S1.tz + (a.z - S1.z) * S1.tx, demi = Math.max(a.long, a.large) / 2 + 0.15, but = da > 0 ? (da - demi - S1.lg) / 2 : (da + demi + S1.ld) / 2; if (M.id === 'orage') but = Math.min(P.voie(g.q, 0).d, da - demi - GB.L / 2 - 0.7); op.decale = but - P.voie(g.q, 0).d; lim = Math.min(lim, M.id === 'orage' ? (d < 26 ? 5.5 : 7.5) : 2.6); if (M.id !== 'orage' && d > 9) lim = 3.2; }
     }
+    if (jeu && jeu.ecarte) op.decale = reg.decale;                                // la vraie circulation : on serre à droite pour croiser
     op.vitesse = ST ? Math.max(lim, lim > 0.3 ? 2.3 : 0) : lim;
     reg.devant = dev; reg.parcours = g.guide ? P : null;
     var jj = pil.maj(v, dt2, dev);
     jj.freinMain = 0; jj.descendre = false;
     if (M.id === 'freins') sansFreins(jj); else if (ST && !jj.arriere) pied(jj, lim, dev, dt2);
     if (jj.arriere && v.vitesse < -2) jj.gaz = 0;
+    if (jeu && dev && dev.genre === 'auto' && dev.distance < 8) { jj.arriere = false; if (dev.distance < 3) { jj.gaz = 0; jj.freins = Math.max(jj.freins, 0.4); } }       // face à quelqu’un, on attend
     /* les gestes en plus du volant */
     if (g.viseur) { attente += dt2; if (attente > 1.2) { attente = -3; k2 = or ? 2 : profil === 'moyen' ? 4 : 7; g.agir('photo', { cap: g.viseur.cap + (vise.n++ % 2 ? k2 : -k2) * 0.8, tangage: g.viseur.tangage + k2 * 0.6, fov: g.viseur.fov }); } } else attente = 0;
     if (e.type === 'plots') { if (vise.av !== undefined && g.ecart > vise.av && vise.av < 0.8) { g.agir('plot'); vise.av = undefined; } else vise.av = g.ecart; }
@@ -241,8 +246,9 @@ function joue(o) {
     var z = g.zone, V = Math.hypot(v.v.x, v.v.z), D2, b, d, q, R = { moyen: 0.16, bon: 0.10, debutant: 0.26, enfant: 0.32 }[profil] || 0.16;
     if (!vise.G) vise.G = { s: 1, ph: 0, tour: 0, cap: v.cap, bf: 0, db: 0, f: [], n: 0 };
     D2 = vise.G; D2.f.push(v.derive); b = D2.f.length > Math.round(R / dt) ? D2.f.shift() : D2.f[0]; b = -b * D2.s;
-    D2.db += ((b - D2.bf) / dt * 0.3 - D2.db) * 0.2; D2.bf += (b - D2.bf) * 0.3;
-    D2.tour += angle(v.cap - D2.cap); D2.cap = v.cap; D2.n += (Math.sin(t * 7.3) * 0.5 - D2.n) * 0.1;
+    var c3 = 1 - Math.pow(0.7, dt * 60);                                                            // mêmes filtres à 30 et à 60 images par seconde
+    D2.db += ((b - D2.bf) / dt * c3 - D2.db) * (1 - Math.pow(0.8, dt * 60)); D2.bf += (b - D2.bf) * c3;
+    D2.tour += angle(v.cap - D2.cap); D2.cap = v.cap; D2.n += (Math.sin(t * 7.3) * 0.5 - D2.n) * (1 - Math.pow(0.9, dt * 60));
     commandes.freinMain = 0; commandes.arriere = false; commandes.freins = 0;
     if (D2.ph === 0) {                                                                             // de l’élan, vers le milieu du quai
       var ex = v.x - z.x, ez = v.z - z.z, u = ex * z.sx + ez * z.sz, w = -ex * z.sz + ez * z.sx, sensU = D2.su || (u < 0 ? 1 : -1), capU, but;
@@ -260,14 +266,32 @@ function joue(o) {
       if (b > 4 && b < 100 && V > 1) D2.t = t; else if (t - D2.t > 0.5) D2.ph = 0;
       if (Math.abs(D2.tour) > 372) { D2.ph = 0; D2.s = -D2.s; D2.f.length = 0; }
     }
+    /* le nez dans les pneus : on recule trois mètres, roues tournées, et on repart */
+    if (D2.dos > 0) { D2.dos -= dt; commandes.arriere = true; commandes.direction = 0.6; commandes.gaz = 0.6; commandes.freins = commandes.freinMain = 0; D2.colle = 0; D2.ph = 0; }
+    else { D2.colle = V < 0.6 && commandes.gaz > 0.1 ? (D2.colle || 0) + dt : 0; if (D2.colle > 1.2) D2.dos = 1.8; }
     return commandes;
   }
 
-  for (t = 0; t < (o.duree || M.duree * 60 * 3 + 120); t += dt) {
-    m.t = t; e = M.etapes[Math.min(g.etape, M.etapes.length - 1)];
+  /* ce que font les mains et les pieds à cet instant */
+  function decide() {
+    e = M.etapes[Math.min(g.etape, M.etapes.length - 1)];
     if (g.etape !== etape) { if (etape >= 0 && M.etapes[etape].type === 'garer') { v._sortie = M.etapes[etape].place; g.objets.forEach(function (x) { if (x.genre === 'place' && x.etat) g.cible0 = x; }); } etape = g.etape; W = null; vise.av = undefined; commandes.freinMain = 0; reg.devant = null; if (e.type !== 'garer' && e.type !== 'derapage' && !(e.type === 'portes' && !g.parcours)) neufPilote(); }
     if (g.question) { if (!vise.q) vise.q = t; if (t - vise.q > 2) { g.agir('reponse', profil === 'debutant' ? 0 : g.question.bonne); vise.q = 0; } }
     if (e.type === 'garer') j = manoeuvre(); else if (e.type === 'reculer') j = recule(); else if (e.type === 'derapage') j = glisse(); else if (e.type === 'portes' && !g.parcours) j = slalom(dt); else if (e.type === 'questions') { j = commandes; j.gaz = 0; j.freins = 0.5; j.direction = 0; } else if (g.parcours) j = surRoute(dt); else { j = commandes; j.gaz = 0; j.freins = 0.4; j.direction = 0; }
+    return j;
+  }
+  if (jeu) {
+    t = 0; var remises = jeu.remises;
+    return function (dt2) {
+      dt = dt2; t += dt;
+      if (g.fini) { commandes.gaz = 0; commandes.freins = 0.6; commandes.direction = 0; return commandes; }
+      if (jeu.remises !== remises) { remises = jeu.remises; W = null; PI2.u = 0; if (pil && pil.oublier) pil.oublier(jeu.q); }
+      return decide();
+    };
+  }
+
+  for (t = 0; t < (o.duree || M.duree * 60 * 3 + 120); t += dt) {
+    m.t = t; decide();
     if (!g.guide) reg.parcours = null;
     var ordres = C.aider(v, j, m, reg);
     C.pas(v, ordres, m, dt);
@@ -299,4 +323,4 @@ function joue(o) {
   return rep;
 }
 
-module.exports = { joue: joue, allure: allure, sentier: sentier };
+module.exports = { joue: joue, conduis: joue, allure: allure, sentier: sentier };

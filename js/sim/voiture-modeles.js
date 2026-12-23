@@ -809,7 +809,7 @@
     var S = {}, F = {}, SIX = ['iA', 'iB', 'iC', 'iD', 'iE', 'iF'], SEPT = SIX.concat('iG'), RAYONS = { petite: 5, compacte: 7, break: 5, camionnette: 0, vieille: 0, bus: 0 }, PROJ = { petite: 0.046, compacte: 0.042, break: 0.044, camionnette: 0.062, vieille: 0.080, bus: 0.075 }, formes = []; for (i = 0; i < meta.formes.length; i++) { var f0 = meta.formes[i]; F[f0.nom] = f0; if (f0.nom === 'personne') S.personne = maille(serie(f0, NG, SIX), mGens, 'gens'); else { S[f0.nom] = maille(serie(f0, f0.nom === 'velo' ? 6 : NA, SEPT), mAuto, f0.nom); } formes.push(S[f0.nom]); }
     var gN = new THREE.InstancedBufferGeometry(), N = { t: [], attr: [], g: gN, n: 0 }; gN.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); gN.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]); attributs(gN, N, NN, ['iA', 'iB', 'iC']); maille(N, mNappe, 'nappe'); N.maille.renderOrder = 3; formes.push(N);
 
-    var cone = new THREE.Frustum(), mat4 = new THREE.Matrix4(), sph = new THREE.Sphere(), triangles = 0, temps = 0, croises = [{ x: 0, y: 0, z: 0, force: 0 }, { x: 0, y: 0, z: 0, force: 0 }], cd0 = 0, cd1 = 0, cx = 0, cy = 0, cz = 0, LIM = o.qualite === 'eco' ? 12000 : 19600, PORTEE = o.qualite === 'eco' ? 260 : 420, aise = 1;
+    var cone = new THREE.Frustum(), mat4 = new THREE.Matrix4(), sph = new THREE.Sphere(), triangles = 0, temps = 0, croises = [{ x: 0, y: 0, z: 0, force: 0 }, { x: 0, y: 0, z: 0, force: 0 }], cd0 = 0, cd1 = 0, cx = 0, cy = 0, cz = 0, LIM = o.qualite === 'eco' ? 12000 : 19600, PORTEE = o.qualite === 'eco' ? 260 : 420, aise = 1, auPoste = false;              /* auPoste : l’œil est dans la voiture du joueur, aucune autre ne peut l’englober */
     function vu(x, y, z, r) { sph.center.set(x, y, z); sph.radius = r; return cone.intersectsSphere(sph); }
     /* au-delà du budget de triangles, tout le monde se voit d’un peu moins loin ; on s’efface en fondu au bord de la portée */
     function voile(d2, portee) { var d = Math.sqrt(d2) / portee; return d < 0.86 ? 1 : borne((1 - d) / 0.14, 0, 1); }
@@ -821,12 +821,12 @@
       var cap = V.cap * 0.0174533, sc = Math.sin(cap), cc = Math.cos(cap), ph = V.phares === undefined ? (V.codes ? 1 : 0) : V.phares, ta = (V.tangage || 0) * 0.0174533, ro = (V.roulis || 0) * 0.0174533;
       if (V.appel) ph = 2; if (!ph && nuit > 0.35) ph = 1;
       /* la caméra entre dans cette voiture (vue de derrière, voiture qui suit) : elle s’efface */
-      if (d2 < 81) { var bx = Math.abs(dx * cc + dz * sc) - f.large / 2, bz = Math.abs(dx * sc - dz * cc) - f.long / 2, bh = cy - V.y - f.haut; fon *= borne(Math.max(bx * 1.6, bz * 0.7, bh * 0.9) - 0.15, 0, 1); if (fon <= 0.01) return; }
+      if (d2 < 81 && !auPoste) { var bx = Math.abs(dx * cc + dz * sc) - f.large / 2, bz = Math.abs(dx * sc - dz * cc) - f.long / 2, bh = cy - V.y - f.haut; fon *= borne(Math.max(bx * 1.6, bz * 0.7, bh * 0.9) - 0.15, 0, 1); if (fon <= 0.01) return; }
       var fx = sc, fz = -cc, av = dx * fx + dz * fz, d = Math.sqrt(d2) || 1;                    /* avant de la voiture ; av < 0 : elle vient vers nous */
       if (ph && av < 0 && !V.velo) { var fo = (0.4 + 0.6 * (ph - 1)) * nuit; if (fo > 0 && (cd0 === 0 || d < cd0)) { copie(croises[1], croises[0]); cd1 = cd0; cd0 = d; croises[0].x = V.x + fx * f.long / 2; croises[0].y = V.y + 0.7; croises[0].z = V.z + fz * f.long / 2; croises[0].force = fo * 3; } else if (fo > 0 && (cd1 === 0 || d < cd1)) { cd1 = d; croises[1].x = V.x + fx * f.long / 2; croises[1].y = V.y + 0.7; croises[1].z = V.z + fz * f.long / 2; croises[1].force = fo * 3; } }
       if (!vu(V.x, V.y + 1, V.z, f.long ? f.long * 0.62 : 1.5) || triangles + f.ni / 3 > LIM || s.n >= NA) return;
       var bat = temps % 0.74 < 0.4, g = (V.g || V.warnings) && bat ? 1 : 0, dr = (V.d || V.warnings) && bat ? 1 : 0, T = V.genre === 'vieille' ? TEINTES_VIEILLE : V.genre === 'camionnette' ? TEINTES_FOURGON : V.genre === 'bus' ? TEINTES_BUS : TEINTES_AUTO, c = T[(V.teinte | 0) % T.length];
-      met(s, 0, V.x, V.y, V.z, cap); met(s, 1, ta, ro, (V.roue || 0) % 6.283185, (V.braquage || 0) * 0.0174533); met(s, 2, c[0], c[1], c[2], fon); met(s, 3, V.stop ? 1 : 0, g + 2 * dr, ph * (0.35 + 0.35 * nuit), ((V.id | 0) * 0.37) % 1); met(s, 4, f.ceinture, f.toit, f.vitre, f.conduc); met(s, 5, f.rayon, f.zAv, f.zAr, f.voie / 2); met(s, 6, f.phare[0], f.phare[1], RAYONS[f.nom], PROJ[f.nom]); s.n++; triangles += f.ni / 3;
+      met(s, 0, V.x, V.y, V.z, cap); met(s, 1, ta, ro, (V.roue || 0) % 6.283185, (V.braquage || 0) * 0.0174533); met(s, 2, c[0], c[1], c[2], fon); met(s, 3, V.stop ? 1 : 0, g + 2 * dr, ph * (0.35 + 0.35 * nuit), ((V.id | 0) * 0.37) % 1); met(s, 4, f.ceinture, f.toit, f.vitre, V.vide ? 99 : f.conduc); met(s, 5, f.rayon, f.zAv, f.zAr, f.voie / 2); met(s, 6, f.phare[0], f.phare[1], RAYONS[f.nom], PROJ[f.nom]); s.n++; triangles += f.ni / 3;
       ombre(V.x, V.y, V.z, cap, f.large / 2 - 0.05, f.long / 2 - 0.10, Math.tan(ta), Math.tan(-ro), 0.80 * fon);
       if (d > 5) {
         var face = -av / d, x, y, z, e, lx, k2; for (k2 = -1; k2 < 2; k2 += 2) {
@@ -842,7 +842,7 @@
     }
     var c = { groupe: groupe, croises: croises, formes: F };
     c.maj = function (tr, camera, dt, ctx) {
-      if (mort) return; ctx = ctx || VIDE; var n, v, a, s, nuit = ctx.nuit === undefined ? U.uNuit.value : +ctx.nuit, e = camera.matrixWorld.elements; temps += dt || 0; cx = e[12]; cy = e[13]; cz = e[14]; cd0 = cd1 = 0; croises[0].force = croises[1].force = 0;
+      if (mort) return; ctx = ctx || VIDE; auPoste = !!ctx.poste; var n, v, a, s, nuit = ctx.nuit === undefined ? U.uNuit.value : +ctx.nuit, e = camera.matrixWorld.elements; temps += dt || 0; cx = e[12]; cy = e[13]; cz = e[14]; cd0 = cd1 = 0; croises[0].force = croises[1].force = 0;
       mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); cone.setFromProjectionMatrix(mat4); triangles = 0; for (n = 0; n < formes.length; n++) formes[n].n = 0;
       P.uMouille.value = +ctx.pluie || 0; var L = ctx.lumieres; if (L && L[0] && L[0].force > 0) { var w = L[1] || L[0]; P.uPhare.value.set((L[0].x + w.x) / 2 - cx, (L[0].y + w.y) / 2 - cy, (L[0].z + w.z) / 2 - cz, L[0].force / 14 * (L[0].codes ? 0.45 : 1)); P.uPhareD.value.set(L[0].dx, L[0].dy, L[0].dz, 0); } else P.uPhare.value.w = 0;
       if (tr) {

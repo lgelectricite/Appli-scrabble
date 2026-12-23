@@ -43,9 +43,11 @@ jobs:
       - name: Corniche (routes et conduite)
         run: node tests/test_voiture_route.js && node tests/test_voiture_conduite.js
       - name: Corniche (circulation, paysage, chargeur)
-        run: node tests/test_voiture_trafic.js && node tests/test_voiture_paysage.js && node tests/test_voiture_charge.js
+        run: node tests/test_voiture_trafic.js && node tests/test_voiture_paysage.js && node tests/test_voiture_rue.js && node tests/test_voiture_charge.js
       - name: Corniche (missions, défi du jour, menu, progression)
         run: node tests/test_voiture_missions.js && node tests/test_voiture.js
+      - name: Corniche (la partie assemblée, voitures et habitacles)
+        run: node tests/test_voiture_jeu.js && node tests/test_voiture_modeles.js && node tests/test_voiture_habitacles.js
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

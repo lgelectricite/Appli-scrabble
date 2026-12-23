@@ -1151,6 +1151,7 @@
   function creer(o) {
     var THREE = root.THREE, donnees = o.donnees, renderer = o.renderer, scene = o.scene, M = donnees.monde, Z = M.zone;
     var nomQ = QUALITES[o.qualite] ? o.qualite : 'normale', Q = QUALITES[nomQ], progres = o.progres || function () {};
+    if (o.limites) { var QL = {}, kq; for (kq in Q) QL[kq] = Q[kq]; for (kq in o.limites) QL[kq] = o.limites[kq]; Q = QL; }      /* un jeu au ras du sol borne les photos lointaines : { hd, pres, dpres, mo } */
     var ph = physique(donnees, true), G = ph.grille, atm = atmosphere(), mort = false;
     var demi = THREE.DataUtils.toHalfFloat, aniso = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
     var m = { qualite: nomQ, pistes: M.pistes, zone: Z, decor: null, nuit: 0, exposition: 1.3, soleil: { x: 0, y: 1, z: 0 }, heureActuelle: 12 };

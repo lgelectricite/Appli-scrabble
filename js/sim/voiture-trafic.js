@@ -2,7 +2,7 @@
  * GGgames — Corniche : la circulation et les passants (pur calcul, ni image ni son, testé dans Node). Cahier : docs/JEU-VOITURE.md, § 6.1 et 6.2.
  * Tests : tests/test_voiture_trafic.js, sur les vraies routes.
  *
- *   var c = GG.sim.trafic.creer({ route: r, graine, densite 0..1, pietons 0..1, cyclistes 0..1, heure 0..24, conduite: GG.sim.conduite (facultatif) })
+ *   var c = GG.sim.trafic.creer({ route: r, graine, densite 0..1, plafond (24 voitures au plus), pietons 0..1, cyclistes 0..1, heure 0..24, conduite: GG.sim.conduite (facultatif) })
  *   c.maj(dt, v, { nuit, pluie, camera: {x, y, z, dx, dz}, phares: 0|1|2, autres: g.acteurs, parcours: P })
  *         à appeler une fois par image, APRÈS GG.sim.conduite.pas(v, …). v : la voiture du joueur, ou null. autres : véhicules des missions, à respecter aussi.
  *
@@ -417,7 +417,7 @@
     if (memoireVoies.r !== r) { memoireVoies.v = voies(r); memoireVoies.r = r; }
     remetAZero(memoireVoies.v);
     var G = memoireVoies.v, arcs = G.arcs, suites = G.suites, C = o.conduite || GG.sim.conduite || null;
-    var dens = nb(o.densite, 0.7), densP = nb(o.pietons, 0.7), densV = nb(o.cyclistes, 0.7), heure = nb(o.heure, 11), ferme = false, nuit = 0, pluie = 0, premier = true, autres = null, pJoueur = null;
+    var dens = nb(o.densite, 0.7), densP = nb(o.pietons, 0.7), densV = nb(o.cyclistes, 0.7), heure = nb(o.heure, 11), plafond = Math.min(NA, nb(o.plafond, NA)), ferme = false, nuit = 0, pluie = 0, premier = true, autres = null, pJoueur = null;
     var st = { autos: 0, cyclistes: 0, pietons: 0, crees: 0, retires: 0, forces: 0, us: 0 }, ids = 1, i;
     var c = { autos: [], cyclistes: [], pietons: [], evenements: [], temps: 0 };
 
@@ -1116,7 +1116,7 @@
       var cx = Math.floor(centre.x / 200), cz = Math.floor(centre.z / 200), a, b, l, n = 0, k, p;
       for (a = -2; a <= 2; a++) for (b = -2; b <= 2; b++) { l = carre(G.carres, cx + a, cz + b); if (l) for (k = 0; k < l.length; k += 2) { p = l[k]; if (Math.pow(G.points.x[p] - centre.x, 2) + Math.pow(G.points.z[p] - centre.z, 2) < 440 * 440) n++; } }
       n = n * 2 * 24 / 1000;                                        // km de voies, à moins de 440 m
-      voulus = ferme ? 0 : Math.round(borne(n * 15 * dens * selonHeure(FA, heure) + (dens > 0 && n > 0.3 ? 0.6 : 0), 0, NA));
+      voulus = ferme ? 0 : Math.round(borne(n * 15 * dens * selonHeure(FA, heure) + (dens > 0 && n > 0.3 ? 0.6 : 0), 0, plafond));
       vVoulus = ferme || nuit > 0.6 ? 0 : Math.round(borne(NV * densV * selonHeure(FV, heure) * (1 - 0.8 * pluie), 0, NV));
     }
     function peuple(dt) {

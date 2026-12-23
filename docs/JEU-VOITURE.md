@@ -263,6 +263,7 @@ Safari ferme sans prévenir une page trop lourde : viser **350 Mo en tout, 170 M
 On jette une tuile à plus de 1 600 m, on la reprend à moins de 1 300 m. Une seule image envoyée à la carte graphique par image affichée.
 **Mesuré pour le paysage (J4, `normale`)** : photos 21,6 Mo, relief et cartes de sol 13,2, géométrie 21,6, matières 33,5, soit 90 Mo comme prévu au total (le relief et les matières dépassent un peu leur ligne, la géométrie et les photos restent dessous). En `eco` : 65 Mo en tout.
 **Mesuré pour la rue (J5)** : 43 Mo en `normale` (géométrie 10,3, façades, feuillages, silhouettes et panneaux 27,9, tables 5), 27 en `eco`, 48 en `haute`.
+**Mesuré pour la partie assemblée (J8, `normale`, mission 1, après ramassage)** : textures **163 Mo** (budget tenu), géométrie 39 Mo sur la carte graphique, 35 Mo d’objets JavaScript et 171 Mo de tableaux (relief, rues, copies de la géométrie). Soit environ 400 Mo additionnés : **le total de 350 Mo est dépassé** ; à réduire du côté des tableaux gardés en double si un vrai iPhone ferme la page. Aucune fuite d’une partie à l’autre.
 
 ### 2.9 Le lecteur JS — `GG.sim.route` (js/sim/voiture-route.js), pur calcul, testable dans Node
 
@@ -323,11 +324,13 @@ r.renverser(id) ; r.relever([id]) ; r.renverse(id) → bool      objets légers 
 
 **Livré : `GG.sim.paysage.retailler(donnees, { relief32, index, route, secteurs })` → une copie des données du décor** (l’original n’est jamais modifié sur place ; `secteurs` = `{ 'c_r': paquet de b/ }`), à donner à `GG.sim.monde.creer({…, sansDecor: true})` :
 1. `relief.y` : les nœuds de `relief32.bin` recopiés à leur place (le terrain du socle passe **sous** le nôtre) ; ceux qui traverseraient un tunnel sont enfoncés du strict nécessaire ;
-2. `batiments` : sans les boîtes dont le centre tombe dans un contour de `b/` (le reste des sections est recopié tel quel, `nb` recompté) ;
+   à plus de 80 m des routes, ils remontent près de leur vraie hauteur (sinon, vues de loin, les maisons des pentes flottaient de 20 à 40 m) ;
+2. `batiments` : sans les boîtes dont le centre tombe dans un contour de `b/` ni ceux à moins de 40 m d’une route, ni ceux qui flotteraient au bord d’une falaise une fois le relief simplifié (le reste des sections est recopié tel quel, `nb` recompté) ;
 3. `routes` : sans les tronçons à moins de 30 m du réseau (leurs lampadaires et leur trafic feraient double emploi) ; `vegetation` : cellules à zéro dans la bande de 40 m.
 
 Puis `m.hauteur = p.hauteur` (relief fin là où il est posé, socle ailleurs : les objets du décor l’appellent à chaque fois, ils se posent donc juste) ; enfin
-`GG.sim.decor.creer({ monde: m, donnees: retaillees, renderer, scene, qualite, sans: 'aeroports,circulation' })` et `m.decor = d`. Ces accroches existent déjà (`sansDecor`, `sans`).
+`GG.sim.decor.creer({ monde: m, donnees: retaillees, renderer, scene, qualite: k.decor, sans: 'aeroports,circulation' })` et `m.decor = d`, avec `var k = GG.sim.paysage.qualitesSocle(qualite)` et `qualite: k.monde` pour `GG.sim.monde.creer` :
+75 000 à 140 000 triangles de moins par image, sans différence visible de la route ; l’avion garde ses propres réglages. Ces accroches existent déjà (`sansDecor`, `sans`).
 Au retour au menu : `detruire()` partout, et `GG.sim.charge.oublier()` si l’on change de jeu.
 
 ### 3.2 `GG.sim.paysage` (js/sim/voiture-paysage.js) — sol fin, chaussée, bords, tunnels
@@ -344,6 +347,7 @@ p.meteo({ pluie 0..1, mouille 0..1, flaques 0..1 }) ; p.phares([{x,y,z, dx,dy,dz
 p.brouillard({ visibilite (m), dessus (altitude), epaisseur } | null)      nappe de la Grande Corniche : on en sort en descendant ; le socle seul ne descend pas sous 500 m de visibilité
 p.tunnel(x, y, z) → 0..1 ; p.exposition(dt) → facteur d’œil (0,8 à 2,4), à MULTIPLIER à renderer.toneMappingExposure APRÈS m.maj
 p.trace(x, y, z, dx, dz, largeur, force)      un bout de gomme par roue et par image, dx, dz = chemin parcouru ; les bouts qui se suivent se raccordent ; p.effacerTraces()
+p.aire({ x, z, y, cap, long, large, sol:'enrobe'|'beton', places, hauteur? })      AVANT p.preparer : un vrai parking drapé sur le terrain (places peintes, bord ensablé, plus une herbe) ; sert au créneau
 p.fermeture([{t, u}…] | null)   barrières d’une route fermée, 24 au plus ; p.hauteur(x, z) ; p.voir(camera, sujet) ; p.passages (passages piétons { t, u })
 p.stats() → { appels, triangles, route, sol, touffes, ombre, tuiles, octets, octetsMatieres… } ; p.detruire()
 GG.sim.paysage.mailleur, .relever, .passages, .bouches, .ouvrages, .routesParTuile      le calcul pur, essayé dans Node (tests/test_voiture_paysage.js)
@@ -382,6 +386,7 @@ b.mission(g.objets)      à chaque image, le tableau des missions tel quel ; [] 
 b.renverser('c_r:rang', vx, vz) ; b.relever()      sur l’événement `renverse` de la conduite, en plus de r.renverser(id) ; au redémarrage, en plus de r.relever()
 b.feuEn = c.feuEn      à brancher sur la circulation ; sans elle, un cycle de secours de 40 s. b.feuDe = c.feu ; b.feu(noeud)
 b.autosAilleurs = true      si la circulation dessine elle-même les voitures garées ; b.garees(x, z, rayon, liste) → [{x, y, z, cap, variante}]
+b.libre = { x, z, cap, long, large } | null      AVANT b.preparer : l’aire d’une mission (parking, quai), où aucun arbre ne pousse
 b.train({ s?, sens?, vit? }) ; b.etatTrain() → { actif, x, y, z, vit… } (pour le son) ; b.voie.lire(abscisse, o)
 b.heure(h), b.meteo(o)      ne font rien : tout se lit dans le socle ; b.stats() ; b.detruire()
 GG.sim.rue.SORTES, .MISSIONS (genres d’objets) ; GG.sim.rue.calcul      le calcul pur, essayé dans Node (tests/test_voiture_rue.js)
@@ -390,7 +395,7 @@ GG.sim.rue.SORTES, .MISSIONS (genres d’objets) ; GG.sim.rue.calcul      le cal
 murs, fenêtres et enduits sont dessinés par le nuanceur ; à moins de 70 m s’y ajoutent en vrai relief volets, appuis, stores, enseignes inventées, descentes d’eau, climatiseurs, et les balcons à moins de 140 m. Au-delà de 330 m (620 m pour les hautes) : une boîte de 10 triangles, même façade. La nuit, une partie des pièces s’allume, chacune à son heure, avec rideaux et meubles.
 Une maison qui mord dans un tunnel est poussée de quatre mètres au plus ; bâtie dessus, son plancher monte ; devant une bouche, elle n’est pas dessinée.
 **Arbres.** Onze essences, seize modèles bâtis au chargement (pas d’atlas de Blender, écart avec le projet) : à moins de 44 m, tronc, branches et rameaux en volume ; plus loin, silhouettes photographiées par la carte graphique au chargement, sous 8 angles, avec leurs normales. Le vent les remue.
-**Mobilier.** 22 sortes d’objets, 13 objets de mission ; halos des lampes ; les 16 lampes les plus proches éclairent façades et arbres, 28 éclairent la route (p). **Voie ferrée** : 11,7 km, ballast, caténaires, et un train de temps en temps.
+**Mobilier.** 22 sortes d’objets, 13 objets de mission (l’arrêt d’une livraison est un panneau de bois entre deux pots de fleurs, vert une fois servi) ; halos des lampes ; les 16 lampes les plus proches éclairent façades et arbres, 28 éclairent la route (p). **Voie ferrée** : 11,7 km recalés sur le sol à 2 m, ballast, caténaires, et un train de temps en temps ; rien ne pousse entre les rails (le paysage lit le tracé dans `GG.sim.rue`, à charger avant `p.poser`).
 **Un seul tampon** de sommets pour tout ce qui est proche, bâti petit à petit (2 ms par image) : 3 à 5 appels de dessin, ombres comprises dans deux de plus.
 
 ### 3.4 Direction artistique
@@ -408,6 +413,7 @@ Référence : une fin d’après-midi de septembre sur la Moyenne Corniche. Cont
 | Brouillard (Grande Corniche) | visibilité 60 à 120 m au-dessus de 400 m d’altitude | on descend, on sort de la nappe, et la mer apparaît |
 
 Affichage : verre sombre translucide, une seule couleur d’accent (`--jeu-a:#ff8a3d`, `--jeu-b:#c2361b`), vitesse en gros, prochaine manœuvre, rien au centre. Textes ≥ 14 px, touches ≥ 48 px. Petite carte tracée depuis les axes, désactivable.
+**Livré (J8)** : bandeau de route en haut à gauche (flèche, distance, rue ou détail, consigne), jauges de la mission dessous, mot du personnage à sa droite (4 à 9 s, le temps de le lire), vitesse, rapport et limite à gauche des pédales, petite carte seulement en vue extérieure (au poste, l’écran de bord la porte déjà). Un nom de rue trop long s’abrège comme sur les plaques (« Av. du Mal de Lattre… ») puis passe à la ligne ; rien n’est coupé. Nuit d’averse : exposition relevée de moitié.
 Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite large ; glisser au centre = regarder autour ; double toucher = regarder derrière. Champ 62° (vertical, en paysage), +7° au plus avec la vitesse. Option « Caméra calme » : horizon amorti, aucune secousse.
 
 ### 3.5 Budget par image (qualité `normale`, 60 images/s visées, 30 au pire)
@@ -428,6 +434,7 @@ Caméras : **conducteur** (par défaut), capot, poursuite proche, poursuite larg
 
 JavaScript ≤ 6 ms : physique 0,6 · circulation 0,8 · missions et HUD 0,5 · paysage et rue 1,5 · socle 2,0. Rien n’est alloué dans la boucle. `eco` : pas d’ombres portées, touffes coupées, 9 tuiles. `haute` : rétroviseur vivant, reflets de proximité, ombres 2 048².
 **Mesuré pour la rue (J5, `normale`)** : 12 000 à 66 000 triangles en 3 à 5 appels, dont 7 000 à 38 000 pour les maisons proches, 3 000 à 37 000 pour les boîtes lointaines, 10 000 au plus de mobilier, 3 000 à 7 000 d’arbres ; ombres 8 000 à 19 000 (23 000 en `haute`). JavaScript de `b.maj` en roulant : 0,2 à 0,5 ms en moyenne, 4 ms au 99ᵉ centile sur la machine d’essai.
+Image entière sans voiture ni circulation, réglages du socle ci-dessus : 143 000 à 342 000 triangles et 35 à 51 appels en `normale`, 96 000 à 256 000 en `eco`, 183 000 à 444 000 en `haute`. Le vieux Villefranche dépasse donc les 350 000 une fois la voiture et la circulation ajoutées.
 Ordre de dégradation quand l’image ralentit : résolution, touffes, rétroviseur, distance des arbres ; **jamais la physique ni les commandes**.
 
 ---
@@ -504,11 +511,12 @@ rendus de scène en plus pour un gain que l’horizon local donne déjà presque
 
 ### 5.1 Le pilotage
 
-- **Volant = le téléphone.** `GG.sim.inclinaison.creer({ type:'voiture' })`, champ `direction` (course 38° assisté, 45° réaliste, douce au centre). Le tangage ne sert à rien : on peut se tenir comme on veut. Autorisation demandée par la touche « Démarrer » (geste iOS) ; refus → volant tactile
-  aussitôt. « Centrer » toujours visible ; recentrage automatique au départ et à la reprise.
+- **Volant = le téléphone.** `GG.sim.inclinaison.creer({ type:'voiture' })`, champ `direction` (course 38° assisté, 45° réaliste, douce au centre). L’image tourne à l’inverse du téléphone, de 55 % de son inclinaison et 24° au plus : l’horizon reste presque droit sans que le poste semble décroché. Le tangage ne sert à rien : on peut se tenir comme on veut. Autorisation demandée par la touche « Démarrer » (geste iOS) ; refus → volant tactile
+  aussitôt. « Centrer » toujours visible ; recentrage automatique au départ et à la reprise (`inclinaison.reprendre()`, ajouté). Une image longue de moins de 2,5 s, pendant un chargement, ne recentre pas : en virage, elle aurait pris le braquage pour « tout droit » (l’avion garde 0,9 s).
 - **Pouce droit** : accélérateur, bande verticale de 84 × 150 px dans le coin bas droit ; appuyer = tout de suite 60 %, glisser vers le haut = plein gaz, vers le bas = filet. **Pouce gauche** : frein, même geste. Au-dessus du frein : **frein à main** ; au-dessus de l’accélérateur en boîte manuelle : palettes **+** et **−**.
+- **Livré** : la pédale prend sa valeur sous le doigt dès l’appui (S4) ; au clavier et à la manette, avancer ne coupe plus le volant incliné. La prise en main (trois cônes à toucher) est une vraie scène du jeu, dans `voiture-jeu.js` (`creerEssai`), avec la voiture et la vue de la mission : S5 n’a pas servi.
 - À l’arrêt, **relâcher le frein puis le reprendre 0,5 s** → marche arrière (le frein recule, l’accélérateur freine) ; un bip et la caméra arrière le confirment. Garder le frein à un feu ne recule jamais.
-- **Accélération automatique** (« Je ne fais que tourner », proposée d’emblée au profil enfant) : la voiture tient toute seule la vitesse conseillée, ralentit aux virages et derrière les autres, s’arrête au but. Le frein reste disponible.
+- **Accélération automatique** (« Je ne fais que tourner », proposée d’emblée au profil enfant) : la voiture tient toute seule la vitesse conseillée, ralentit aux virages et derrière les autres, s’arrête au but. Le frein reste disponible. Dans les missions, elle fait aussi ce que les pédales auraient fait : tenir la distance (`suivre`), la moyenne (`chrono`), ralentir devant une vue (`voir`), laisser filer quand on compte l’essence ou l’énergie (`eco` ; 12 % d’essence en plus dans « Le voyant est allumé »).
 - Autres : volant tactile (glisser à gauche), clavier (flèches ou ZQSD, Espace frein à main, A/E rapports, C vue, Échap), manette. Main gauche : tout s’inverse. Vibrations légères : bordure, ABS, changement de rapport.
 - **Prise en main** : au premier lancement, écran « Prenez le volant » (trois cônes à toucher en inclinant, 15 s), puis la mission 1 où il suffit de suivre la route.
 
@@ -576,7 +584,7 @@ Quand l’arrière part, la course s’ouvre de quelques degrés et les roues av
 
 | | Assisté (défaut) | Normal | Réaliste |
 |---|---|---|---|
-| Guide de voie | corrige jusqu’à 35 % du braquage vers le milieu de la voie, en lisant la courbe juste devant ; s’efface quand le joueur braque **à l’opposé de la route** (de 0,25 à 0,5) ; s’il tourne dans le bon sens, trop ou pas assez, il dose | non | non |
+| Guide de voie | corrige jusqu’à 35 % du braquage vers le milieu de la voie, en lisant la courbe juste devant ; s’efface quand le joueur braque **à l’opposé de la route** (de 0,3 à 0,6). **Près du milieu, il ne retient que 40 %** : sans cela, un petit coup de volant ne faisait rien (mesuré : rien jusqu’à 30 % de volant ; aujourd’hui 0,4 m en 2 s à 35 km/h). Il se raffermit vers le bord de la voie, et tout entier près d’un rocher (`guideFort`) | non | non |
 | Vitesse de virage | suit `P.conseil(q, adhérence, 0,60)` : gaz coupés, puis freinage jusqu’à 5,5 m/s² | fléchage coloré au sol, en option | rien |
 | ABS, antipatinage, stabilité | toujours | selon la voiture | selon la voiture, débrayables |
 | Obstacle devant | freine seul jusqu’à l’arrêt | freine si le choc est sûr | freinage d’urgence **seulement pour les personnes** |
@@ -589,6 +597,7 @@ Un enfant de 7 ans doit finir la mission 1 sans rien lire. En réaliste, la miss
 
 `GG.sim.conduite` ne décide rien ; `voiture-jeu.js` garde le dernier bon point toutes les 0,5 s. Replacement après : plus de 12 m hors chaussée et accotement pendant 2 s, sur le flanc ou le toit 1,5 s, roues dans l’eau, immobile et coincé 4 s gaz ouverts, ou touche « Remettre sur la route » (dans la pause et en geste long sur « Centrer »).
 **Aussi : 15 s sans gagner 4 m alors que le joueur insiste** (il avance, recule, tape encore) → bouton « Remettre sur la route » proposé en grand, et remise 12 m **plus loin** : 15 m avant, il retomberait dans le même piège. Le conducteur simulé en a eu besoin une fois tous les 250 km environ.
+**Et : elle bute, repart, bute encore au même endroit** : au bout de 8 s et deux heurts, on propose ; au bout de 15 s et quatre heurts, on remet au-delà de l’obstacle. En gaz automatique, « coincé » se juge aux gaz que donne la voiture, pas au pied du joueur. Au slalom, on revient face à la porte suivante, à 4 m au moins du bord du quai.
 Fondu de 0,35 s, voiture à droite, arrêtée, dans le bon sens, 15 m avant l’incident. En chrono : +5 s. Jamais de message de reproche.
 
 ---
@@ -707,8 +716,9 @@ Anecdotes (n° 13) : faits exacts et vérifiables, relus avant livraison (dates,
 
 - **Conduite libre**, ouverte dès le début : voiture, lieu, heure (ou « maintenant »), ciel (ou « le vrai temps », `GG.sim.meteo.reelle()`), circulation. Vingt-quatre **cartes postales** cachées aux belvédères, compteur de rues parcourues (« 38 km sur 95 »), photo à tout moment.
 - **Défi du jour** : `GG.sim.missionsVoiture.duJour('AAAA-MM-JJ')`, tiré d’une graine, le même pour toute la famille. Un modèle (livraison, régularité, éco, créneau, chrono fermé, photo) × un morceau d’itinéraire de 1,5 à 4 km × voiture × ciel, avec des seuils calculés par la formule du §7.1. Toujours faisable : 400 jours vérifiés dans Node, et toutes les combinaisons jouées par le conducteur automatique (`tests/outils/defis.js verifie`). La régularité évite les coins `phare` et `fleuri`, la livraison évite `phare`. Changer les routes ou la conduite oblige à refaire `RELEVES` : `node tests/outils/defis.js releves`.
-- **Chacun son tour** : 2 à 6 prénoms, même mission, on passe le téléphone, tableau final. **Fantôme** (son meilleur passage rejoué en transparence) : **pas construit**.
+- **Chacun son tour** : 2 à 6 prénoms, même mission, on passe le téléphone, tableau final. **Fantôme** (son meilleur passage rejoué, sans collision) : construit (`GG.sim.voitureJeu.fantome`), seulement sur route fermée et chronométrée ; un passage pèse 4 à 30 Ko dans « gg-voiture-fantomes », relu à 60 cm près ; l’écart en secondes s’affiche avec les jauges.
 - Progression : `localStorage` « gg-voiture » `{ m:{id:{e:[0|1,0|1,0|1], s, t, r, n, f (échecs de suite)}}, reglages, libre, garage:{voiture:{teinte, collant}}, vus:{v, l, km}, cartes, km, jour:{date, e, s, serie, dernier}, reprise, tour }`, toujours relue avec méfiance. Prénoms affichés par `GG.esc`.
+- Classement de « Chacun son tour » : étoiles, puis points. Sur route fermée seulement, les points comptent aussi la seconde gagnée ou les points de glisse, et le temps départage ; sur route ouverte, jamais.
 
 ---
 
@@ -757,7 +767,9 @@ GG.sim.voitureJeu.lancer({ mission | {libre:true, id:'libre', nom, lieu, voiture
    reglages:{niveau, commande, inclinaison, sensibilite, autoGaz, boite, gaucher, vue, calme, carte, fleches, qualite, compteur, essaiFait, realiste}, donnees (socle), corniche (d), accord (promesse du capteur, demandée dans le geste | null),
    reprise, tour:{nom, rang, sur} | null, carnet:{cartes, vus}, noter(res) → {etoiles, gagnees, record, suivante}, garder(o) (reprise, à chaque passage), regler(cle, valeur), surFin(res) })
    res = g.bilan() + { km, cartes:[ids de belvédères], vus:{v, l, km}, cause?, affiche? (le jeu a déjà montré le bilan), suite? ('suivante'), note? (déjà passé à noter) }        vraiTemps : le jeu appelle GG.sim.meteo.reelle()
-GG.sim.test { etat(), avancer(s, muet), commander(fn), camera(nom), jeu() }
+GG.sim.voitureJeu.partie({ route, mission, voiture, reglages, graine, trafic, lieux }) → P        la partie sans image, celle que lancer() fait tourner : tests/test_voiture_jeu.js, tests/outils/joue-partie.js
+GG.sim.voitureJeu.fantome { vaut(mission), traceur(), lecteur(f), garde(id, f), lit(id) } ; .plafond(mission)        voitures en circulation permises
+GG.sim.test { etat(), avancer(s, muet), preparer(), commander(fn), camera(nom), jeu() }        preparer() : après un grand saut, attend que le décor d’ici soit bâti
 ```
 
 ### 8.2 Ce qui est réutilisé tel quel du socle
@@ -772,10 +784,10 @@ GG.sim.test { etat(), avancer(s, muet), commander(fn), camera(nom), jeu() }
 | **S1** (fait) | `sw.js` | garder le cache `gggames-corniche-1` à l’activation ; laisser passer `data/corniche/` marqué `x-gg-charge` ; ajouter `js/sim/voiture-*.js` aux fichiers légers | **bloquant** : chaque mise à jour effacerait 24 Mo |
 | **S2** | `index.html`, `js/app.js` (rayon Simulation), `pages.yml`, `tests.yml` | déclarer jeu, feuille de style, tests | bloquant pour publier |
 | **S3** (fait) | `charge.js` | `SCRIPTS.voiture` : remplacer `voiture-physique, voiture-modeles, voiture-jeu` par la liste du §8.1 ; `GLOBAL` assorti | `voiture.js` charge lui-même par `GG.sim.charge.script` |
-| **S4** | `commandes.js` | pédales **progressives** (`S.gaz`, `S.freins` selon la hauteur du pouce), palettes, touches A/E, bouton `klaxon` | pédales tout ou rien, à rampe (existe) |
-| **S5** | `inclinaison.js` | textes et cibles de `essai()` pour `type:'voiture'` (« Prenez le volant ») | essai propre dans `voiture-jeu.js` |
-| **S6** | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie | sons existants |
-| **S7** | `monde.js` | `creer({ limites:{hd, pres, dpres, mo} })` pour borner les photos lointaines | qualité `eco` pour les photos : ombres perdues ; **à demander tôt** |
+| **S4** (fait) | `commandes.js` | pédales **progressives** (`S.gaz`, `S.freins` selon la hauteur du pouce), palettes, touches A/E, bouton `klaxon` | pédales tout ou rien, à rampe (existe) |
+| **S5** (inutile) | `inclinaison.js` | textes et cibles de `essai()` pour `type:'voiture'` (« Prenez le volant ») | essai propre dans `voiture-jeu.js` |
+| **S6** (fait) | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie | sons existants |
+| **S7** (fait) | `monde.js` | `creer({ limites:{hd, pres, dpres, mo} })` pour borner les photos lointaines | qualité `eco` pour les photos : ombres perdues ; **à demander tôt** |
 | **S8** (fait) | `cockpit.js` | option `vif:[clés]` : ces pièces suivent sans amorti ; option `vehicule:'voiture'` : pas de calcul d’avion, `c.maj(v, null, dt, bord)` remplit `X` pour les écrans (`v`, `bord`, `vi`, `tours`, `essence`, `cap`, `alertes`, `heure`), l’essuie-glace et les feux suivent `c.regler` | retard léger du volant 3D |
 
 ### 8.4 Ordre de construction
@@ -794,6 +806,7 @@ GG.sim.test { etat(), avancer(s, muet), commander(fn), camera(nom), jeu() }
   même trajectoire à 30, 60, 120 images/s et avec des dt de 0,1 s (écart < 0,3 m après 60 s) ; deux exécutions identiques au bit près dans le même moteur ; aucun NaN sur 10 minutes d’ordres au hasard ; ni tonneau ni envol à 130 km/h sur `corniche-essai` ; mur frappé à 90 km/h : vitesse finale < 12 km/h, jamais traversé ;
   assisté, gaz à fond et direction pilotée par un suiveur naïf : l’épingle de 9 m passe sans choc ; `autoGaz` : le parcours d’essai entier sans toucher aux pédales ; coût ≤ 0,6 ms pour 16,7 ms de jeu.
 - `test_voiture_trafic.js [partie]` (une demi-minute) : 30 minutes simulées dans dix lieux, 24 voitures : aucune superposition, aucun blocage > 31 s, au plus 14 effacements de secours, limites et feux respectés ; dépassements, passages étroits, chocs, cortège ; un joueur qui fonce de travers n’obtient jamais de contact avec une personne (**10 000 tirages**) ; aucun piéton sur la chaussée, jamais.
+- `test_voiture_jeu.js` (une demi-minute) : la partie complète sans image (`GG.sim.voitureJeu.partie`), sur les vraies données : la première mission par un pilote, un débutant et un enfant qui ne fait que tourner ; piéton, mur, eau, vide, gaz automatiques contre un mur, porte de slalom ; fantôme ; reprise ; coût par image. Les 26 au complet : `node tests/outils/joue-partie.js tout [enfant|debutant|moyen|bon] [assiste|normal|realiste] [auto|non] [graine] [images par seconde]` (trois à quatre minutes).
 - `test_voiture_missions.js` : `valider` sur les 26 ; huit parties jouées pour de bon, dont un enfant et un débutant (les 26 au complet, trop longues pour chaque publication : `node tests/outils/joue-missions.js tout [profil] [niveau] [style] [graine]`) ; 400 défis du jour ; aucune mission chronométrée sans `ferme:true` (sauf 5, 6, 9, 21 et 24 : le pilote y tient l’horaire avec `respect` = 100 %, sinon le test échoue).
 - `test_voiture.js` : registre, progression abîmée, chapitres jamais bloqués, toutes les pages du menu (trous, apostrophes, insécables, vouvoiement, marques), raccordements, poids total ≤ 25 Mo. Les tracés de la carte du menu se refont par `node tests/outils/carte-voiture.js` quand les routes changent.
 
@@ -810,5 +823,5 @@ Captures à regarder à chaque lot : 12 vues fixes (Èze jour et crépuscule, tu
 4. **Mal des transports** : horizon calme, 60 images/s, retard volant–image < 50 ms ; à éprouver avec les enfants.
 5. **Monaco** : tours très hautes, chaussées superposées, altitudes manquantes : dernier secteur à construire.
 6. Longueurs, écarts d’altitude, poids des photos et du relief, nombre de triangles, décompte des bâtiments : **mesurés** sur les données. Accélérations : **calculées** par un modèle simplifié. Poids des matières, des voitures et des habitacles, mémoire, images par seconde, budgets d’appels : **objectifs**, à mesurer.
-7. **Aucun vrai iPhone n’a servi.** Rien n’a été essayé en roulant : la sensation de volant (§5.4) et les seuils de confort se régleront en main.
+7. **Aucun vrai iPhone n’a servi**, ni pour l’inclinaison, ni pour la cadence d’images, ni pour les sons et les vibrations : tout vient de Chromium sans carte graphique et de conducteurs simulés. Rien n’a été essayé en roulant : la sensation de volant (§5.4) et les seuils de confort se régleront en main.
 8. Noms des voitures : simple recherche sur le web, pas de recherche d’antériorité.

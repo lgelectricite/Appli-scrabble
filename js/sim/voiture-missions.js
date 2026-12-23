@@ -776,7 +776,7 @@
       var gagne = g.fini === 'gagne', et = [false, false, false], d = [], k, m, s, q, R = 100 * A.respOk / A.respTot;
       for (k = 0; k < 3; k++) { m = mesureDe(M.objectifs[k].test); et[k] = gagne && m.ok; d.push({ txt: M.objectifs[k].txt, valeur: m.v, ok: et[k] }); }
       /* le reste, pour le plaisir de savoir */
-      s = {}; for (k = 0; k < 3; k++) { s[M.objectifs[k].test.type] = 1; (M.objectifs[k].test.liste || []).forEach(function (x) { s[x.type] = 1; }); }
+      s = {}; for (k = 0; k < 3; k++) { s[M.objectifs[k].test.type] = M.objectifs[k].test.valeur || 1; (M.objectifs[k].test.liste || []).forEach(function (x) { s[x.type] = 1; }); }
       if (!s.temps && !s.chrono && !s.avance) d.push({ txt: 'Temps', valeur: duree(A.temps + A.penal), ok: null });
       if (!s.soin) d.push({ txt: 'Carrosserie', valeur: A.chocs ? A.chocs + (A.chocs > 1 ? '\u00a0chocs' : '\u00a0choc') : 'Intacte', ok: null });
       if (!s.respect && !M.ferme && !Z) d.push({ txt: 'Respect de la route', valeur: Math.floor(R) + '\u00a0%', ok: null });
@@ -784,7 +784,9 @@
       if (A.penal) d.push({ txt: 'Pénalités', valeur: '+\u00a0' + Math.round(A.penal) + '\u00a0s', ok: null });
       /* mille points par étoile, et le soin pour départager : jamais la vitesse sur route ouverte */
       q = A.confort * 3 + (M.ferme ? 100 : R) * 3 + Math.max(0, 100 - A.chocs * 15) * 2;
-      m = seuil(M); if (m && M.ferme) q += 199 * borne(2 - (A.chrono + A.penal) / m, 0, 1); else q += 1.99 * Math.min(100, A.bonTot ? 100 * A.bon / A.bonTot : A.photos ? A.noteTotale / A.photos * 20 : M.fragile ? A.fragile : 100);
+      m = seuil(M);
+      /* route fermée : au-delà des étoiles, chaque seconde ou chaque point de glisse départage encore les joueurs de « Chacun son tour » */
+      if (s.derive) q += 199 * borne(A.points / (4 * s.derive), 0, 1); else if (m && M.ferme) q += 199 * borne(1.6 - (A.chrono + A.penal) / m, 0, 1); else q += 1.99 * Math.min(100, A.bonTot ? 100 * A.bon / A.bonTot : A.photos ? A.noteTotale / A.photos * 20 : M.fragile ? A.fragile : 100);
       s = (et[0] ? 1000 : 0) + (et[1] ? 1000 : 0) + (et[2] ? 1000 : 0) + Math.round(borne(q, 0, 999)) * (gagne ? 1 : 0.3);
       return { issue: g.fini || 'encours', etoiles: et, score: Math.round(s), temps: Math.round((A.temps + A.penal) * 10) / 10, chrono: Math.round((A.chrono + A.penal) * 10) / 10, realiste: !!o.realiste, km: Math.round(A.dist / 10) / 100, details: d, raison: g.raison };
     }
@@ -921,7 +923,7 @@
     } else {
       t = GABARITS[au][0]; m = t + 2.2;
       M.nom = 'Un créneau, un seul'; M.lieu = 'Port de Saint-Jean'; M.brief = virgule(m, 2) + '\u00a0m de place, ' + virgule(t, 2) + '\u00a0m de voiture. La terrasse regarde déjà.'; M.fin = 'La terrasse a hoché la tête. C’est beaucoup, pour une terrasse.'; M.trafic = 0; M.qui = 'Le garçon de café';
-      delete M.trajet; delete M.coin; M.zone = { x: 10713, y: 1.4, z: -3881, cap: 0, long: 40, large: 34, type: 'chaussee', adherence: 1 }; M.depart = { u: 14, w: -7.6, cap: 180 };
+      delete M.trajet; delete M.coin; M.zone = { x: 10656.5, y: 1.1, z: -4143, cap: 150, long: 40, large: 34, type: 'chaussee', adherence: 1 }; M.depart = { u: 14, w: -7.6, cap: 180 };
       M.etapes = [{ type: 'garer', txt: 'Dépassez la place, puis reculez dedans.', place: { u: 1, w: -10.5, cap: 180, long: m, large: 2.35, forme: 'creneau' },
         voisines: [{ u: 1 + m / 2 + 2, w: -10.5, cap: 180, genre: 'citadine', teinte: n % 5 }, { u: 1 - m / 2 - 2, w: -10.5, cap: 180, genre: 'citadine', teinte: (n + 2) % 5 }] }];
       M.objectifs = [fini, { txt: 'Quatre manœuvres au plus', test: { type: 'manoeuvres', valeur: 4 } }, { txt: (au === 'nacre' ? 'Trois' : 'Deux') + ' manœuvres, sans rien toucher', test: { type: 'tous', liste: [{ type: 'manoeuvres', valeur: au === 'nacre' ? 3 : 2 }, { type: 'soin' }] } }]; M.montre = [];

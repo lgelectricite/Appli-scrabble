@@ -184,6 +184,10 @@ console.log('--- Voie ferrée');
   verifie(pente < 0.045, 'une pente de chemin de fer', rond(pente * 100, 1) + ' %');
   for (a = 100; a < V.long - 100; a += 400) { V.lire(a, o); if (o.f) continue; C.vider(E); C.batirVoie(E, V, a, a + 42, function () { return o.y - 1; }); if (E.n) { b = sain(E); if (b) mal = b; } }
   verifie(!mal, 'ballast, rails, poteaux et fils sains', mal || undefined);
+  var vus = 0, sous = 0, route = 0;
+  for (a = 10; a < V.long - 10; a += 6) { V.lire(a, o); if (o.f) continue; b = r.terrain(o.x, o.z); if (b !== b) continue; vus++; if (b - o.y > 0.3) sous++; if (r.proche(o.x, o.z, o.y, s) && Math.abs(s.y - o.y) < 2 && !(s.dr & 3) && Math.abs(s.d) < (s.d > 0 ? s.ld : s.lg) + 1) route++; }
+  verifie(vus > 800 && sous < vus * 0.12, 'la voie est posée sur le sol, pas dessous', sous + ' points enterrés sur ' + vus);
+  verifie(route < vus * 0.01, 'elle ne passe sur aucune chaussée de plain-pied', route);
   mal = ''; for (a = 200; a < V.long - 200; a += 700) { C.vider(E); C.batirTrain(E, V, a, 1, 1.95, 1, function () { return 10; }); b = sain(E); if (b) mal = b; else { b = bornes(E); V.lire(a, o); lon = Math.sqrt(Math.pow(b.x1 - b.x0, 2) + Math.pow(b.z1 - b.z0, 2)); if (lon > 34 || b.y1 - o.y > 5.6 || Math.abs((b.x0 + b.x1) / 2 - o.x) > 8) mal = 'taille ' + rond(lon) + ' m'; } }
   verifie(!mal, 'le train tient sur sa voie, à sa taille', mal || undefined);
 })();

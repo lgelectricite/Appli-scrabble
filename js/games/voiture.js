@@ -105,14 +105,14 @@
       decor: { velos: [{ a: { f: 0.27 }, jusque: { f: 0.62 }, vitesse: 17, attend: 120 }] },
       etapes: [
         { type: 'embarquer', a: { q: 70 }, long: 16, txt: 'Chargez les cageots devant le primeur.', qui: 'Le primeur', dit: 'Six kilos de citrons, tous de Menton. Serrez à droite, laissez passer, et pas de coup de frein\u00a0: ça roule, un citron.', passage: true },
-        { type: 'rouler', a: { f: 0.65 }, txt: 'Un cycliste devant\u00a0: doublez-le à plus d’un mètre, ou restez derrière.', passage: true },
+        { type: 'rouler', a: { f: 0.65 }, txt: 'Un cycliste se double à plus d’un mètre. Sinon, on reste derrière.', passage: true },
         { type: 'arreter', a: 'saint-jean-port', long: 22, txt: 'Tante Lise vous attend devant l’étal, au port.', dit: 'L’étal, au bout du port\u00a0? Je suis celle qui fait de grands signes.' }],
       objectifs: [fini(), { txt: 'Rouler comme il faut, 95\u00a0% du trajet', test: T('respect', 95) }, { txt: 'Dépasser le cycliste avec un mètre d’écart', test: T('propres', 1) }], montre: ['respect'] },
 
     { id: 'creneau', n: 3, nom: 'Une place au soleil', chapitre: 'volant', voiture: 'pitchoun', lieu: 'Port de Saint-Jean', duree: 4, niveau: 2,
       heure: 11, meteo: ciel('Grand beau', 0.1, 2000, 40000, vent(120, 2, 0), 0, 0.1), ferme: false, trafic: 0, qui: 'Le garçon de café',
       brief: 'Trois places, trois tailles. La dernière impressionne toujours les terrasses.', fin: 'La terrasse a applaudi. Quelqu’un a offert une orangeade.',
-      zone: { x: 10713, y: 1.4, z: -3881, cap: 0, long: 40, large: 34, type: 'chaussee', adherence: 1 }, depart: { u: -16, w: 0, cap: 0 },
+      zone: { x: 10656.5, y: 1.1, z: -4143, cap: 150, long: 40, large: 34, type: 'chaussee', adherence: 1 }, depart: { u: -11, w: 0, cap: 0 },
       etapes: [
         { type: 'garer', txt: 'D’abord en bataille, entre les deux voitures\u00a0: le nez devant.', place: { u: 11, w: 9, cap: 90, long: 5.4, large: 2.9, forme: 'bataille' }, voisines: [voisine(8, 9, 90, 1), voisine(14, 9, 90, 2)], passage: true, apres: 'Propre. Le monsieur d’à côté peut même ouvrir sa portière.' },
         { type: 'garer', txt: 'Créneau tranquille\u00a0: dépassez la place, puis reculez dedans.', place: { u: 1, w: -10.5, cap: 180, long: 6.4, large: 2.3, forme: 'creneau' }, voisines: [voisine(6.15, -10.5, 180, 3), voisine(-4.15, -10.5, 180, 4)], passage: true, apres: 'Joli. La suivante est plus courte. Beaucoup plus courte.' },
@@ -348,16 +348,16 @@
       objectifs: [fini(), { txt: 'Ne rien toucher', test: T('soin') }, { txt: 'Plots posés à moins de 50 cm', test: T('plots', 0.5) }], montre: [] },
 
     /* ---------------------------------------------------------------- Grand voyage */
-    { id: 'bateau', n: 24, nom: 'Le dernier bateau', chapitre: 'voyage', voiture: 'nacre', lieu: 'D’Èze village au port Hercule', duree: 13, niveau: 4,
-      heure: 19.67, meteo: ciel('Crépuscule', 0.35, 1700, 30000, vent(120, 3, 1), 0, 0.2), ferme: false, trafic: 0.4, qui: 'Le capitaine',
+    { id: 'bateau', n: 24, nom: 'Le dernier bateau', chapitre: 'voyage', voiture: 'nacre', lieu: 'D’Èze village au port Hercule', duree: 15, niveau: 4,
+      heure: 19.6, meteo: ciel('Crépuscule', 0.35, 1700, 30000, vent(120, 3, 1), 0, 0.2), ferme: false, trafic: 0.4, qui: 'Le capitaine',
       brief: 'La navette part à 19\u00a0h\u00a056. Elle n’attend personne, mais vous connaissez la route.', fin: 'La passerelle s’est levée juste derrière vous. Le capitaine a fait semblant de ne pas sourire.',
       trajet: { par: ['eze-village', 'port-hercule'], apres: 30 },
       etapes: [
         { type: 'rouler', a: { f: 0.6 }, txt: 'Le port Hercule avant le départ. La route est à votre choix.', dit: 'Ici la navette. Dix-neuf heures cinquante-six, c’est dix-neuf heures cinquante-six.', passage: true },
         { type: 'rouler', a: { fin: 140 }, txt: 'Monaco. Laissez passer, le temps est de votre côté.', dit: 'Je vois des phares sur la corniche. Si c’est vous, continuez comme ça.', passage: true },
         { type: 'arreter', a: 'port-hercule', long: 30, txt: 'L’embarcadère est au bord de l’eau.' }],
-      objectifs: [fini(), { txt: 'Rouler comme il faut, 90\u00a0% du trajet', test: T('respect', 90) }, { txt: 'Embarquer avec 2\u00a0min d’avance', test: T('avance', 120, 960) }],
-      limites: [{ type: 'temps', valeur: 960, txt: 'La navette s’éloigne, tous feux allumés. Il y en a une autre dans une minute, si vous repartez d’Èze.' }], montre: ['temps', 'respect'] },
+      objectifs: [fini(), { txt: 'Rouler comme il faut, 90\u00a0% du trajet', test: T('respect', 90) }, { txt: 'Embarquer avec 2\u00a0min d’avance', test: T('avance', 120, 1200) }],
+      limites: [{ type: 'temps', valeur: 1200, txt: 'La navette s’éloigne, tous feux allumés. Il y en a une autre dans une minute, si vous repartez d’Èze.' }], montre: ['temps', 'respect'] },
 
     { id: 'regularite', n: 25, nom: 'La boucle d’argent', chapitre: 'voyage', voiture: 'farandole', lieu: 'La grande boucle, par Èze et Villefranche', duree: 45, niveau: 4,
       heure: 10, meteo: ciel('Grand beau', 0.2, 1900, 42000, vent(150, 2, 0), 0, 0.15), ferme: false, trafic: 0.2, qui: 'Le chronométreur',
@@ -1083,7 +1083,7 @@
         return '<label><span>' + (k + 1) + '</span><input type="text" maxlength="16" autocomplete="off" enterkeyhint="done" data-nom="' + k + '" value="' + esc(n) + '" aria-label="Prénom ' + (k + 1) + '">' + (t.n.length > 2 ? '<button type="button" data-a="tour-moins" data-v="' + k + '" aria-label="Retirer">✕</button>' : '') + '</label>';
       }).join('') + '</div>' + (t.n.length < 6 ? '<button type="button" class="btn" data-a="tour-plus">Ajouter quelqu’un</button>' : '');
     } else {
-      rang = t.n.map(function (n, k) { return { n: n, r: t.r[k], k: k }; }).sort(function (a, b) { return !a.r || !b.r ? (a.r ? 0 : 1) - (b.r ? 0 : 1) || a.k - b.k : somme(b.r.e) - somme(a.r.e) || b.r.s - a.r.s || a.r.t - b.r.t; });
+      rang = t.n.map(function (n, k) { return { n: n, r: t.r[k], k: k }; }).sort(function (a, b) { return !a.r || !b.r ? (a.r ? 0 : 1) - (b.r ? 0 : 1) || a.k - b.k : somme(b.r.e) - somme(a.r.e) || b.r.s - a.r.s || (m.ferme ? a.r.t - b.r.t : 0) || a.k - b.k; }); // le temps ne départage que sur route fermée
       h += '<ol class="co-rang">' + rang.map(function (x, k) {
         return '<li class="' + (x.r && k === 0 ? 'un' : '') + (x.k === i && fait < t.n.length ? ' ici' : '') + '"><em>' + (x.r ? k + 1 : '…') + '</em><b>' + esc(x.n) + '</b>' + (x.r ? eto(somme(x.r.e), 3) + '<small>' + (x.r.ok ? points(x.r.s) + '\u00a0points' : 'pas arrivé') + '</small>' : '<small>va conduire</small>') + '</li>';
       }).join('') + '</ol>';

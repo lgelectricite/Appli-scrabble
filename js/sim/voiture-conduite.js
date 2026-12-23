@@ -17,9 +17,10 @@
  *             et, posés par aider() : boite 'auto'|'manuelle', abs, asr, esp (bool ; absents = ceux de la voiture), calage (bool)
  *   joueur  = les mêmes ordres, tels que la main les donne (abs, asr, esp, boite et calage n'y sont pas lus)
  *   reglages = {niveau 'assiste'|'normal'|'realiste', autoGaz, boite 'auto'|'manuelle', guide 0..1, parcours P|null, limite (respecter la vitesse permise),
+ *              eco (autoGaz économe : on laisse filer, un filet de gaz seulement quand la voiture s'essouffle),
  *              devant {distance, vitesse, genre 'pieton'|'cycliste'|'auto' ou personne:true}|null, vitesse (m/s, plafond d'autoGaz), decale (m, à droite de la
  *              voie), aides {abs, asr, esp : false pour débrayer}, embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche
- *              arrière au frein), guideFort (le guide a toute autorité : réservé aux essais et aux démonstrations)}
+ *              arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle)}
  *   milieu  = {sol(x, z, y, s, k) → s, contacts(x, z, y, rayon, liste) → n, mouille 0..1, vent(x, y, z, t, s), t,
  *              Un segment de contacts() qui porte leger > 0 (kg), objet (nom) et sorte cède au choc : événement {t:'renverse', objet, sorte, x, y, z, vx, vz,
  *              force} ; au jeu de le coucher à l'écran et d'appeler GG.sim.route : r.renverser(objet).
@@ -1190,9 +1191,14 @@
     if (e > 0 && s && A.marche > 0 && V > 1.5 && jm < 0.1) {
       a = regard(P, q, v, S, A, K, r, A.d);
       c = a - delta; d = (r.guideFort ? 1 : 0.35) * max(lim, 3 * RAD) * e * (1 - glis);
-      /* le joueur garde la main : dès qu'il braque franchement à l'opposé de la route, le guide se tait ; s'il tourne dans le bon sens, un peu trop ou pas assez, il dose */
-      b = a * dir < 0 ? 1 - lisse(0.25, 0.5, abs(dir)) : 1;
-      c = borne(c, -d, d) * b;
+      /* le joueur garde la main. Pas assez braqué pour la courbe : le guide complète. Trop : au milieu de la voie il adoucit seulement, sinon un petit coup de volant en
+         ligne droite ne ferait rien et l'on se croirait sur des rails ; près du bord de la voie, il retient tout à fait. À l'opposé de la route : pareil, puis il se tait
+         dès que le geste est franc. A.ecart : écart à l'axe de la voie dans une demi-seconde, en mètres. */
+      b = borne(delta, -d, d);
+      i = r.guideFort ? 1 : lisse(0.2, 0.6, delta > 0 ? A.ecart : -A.ecart); i = 0.4 + 0.6 * max(i, lisse(0.12, 0.45, abs(a) / (lim || 1)));
+      if (a * delta < 0) c = (borne(a, -d, d) - i * b) * (1 - lisse(0.3, 0.6, abs(dir)));
+      else if (abs(delta) > abs(a)) c = borne(c, -d, d) * i;
+      else c = borne(c, -d, d);
       delta += c; info.guide = c / (lim || 1);
       if (abs(delta) > lim && glis < 0.01 && abs(delta) > abs(dir) * lim) delta = delta > 0 ? max(lim, dir * lim) : min(-lim, dir * lim);
     }
@@ -1230,7 +1236,7 @@
       if (r.vitesse) a = min(a, r.vitesse);
       if (s && P.long && !P.boucle) a = min(a, sqrt(2 * 1.8 * max(0, P.long - 3 - q)));
       allure(v, S, K, F, a, 2.4, 5);
-      if (jf > 0.05) { gaz = 0; freins = jf; } else { gaz = max(PED.gaz, 0); freins = PED.freins; }
+      if (jf > 0.05) { gaz = 0; freins = jf; } else { gaz = max(PED.gaz, 0); freins = PED.freins; if (r.eco && a > 4) gaz = min(gaz, borne((0.85 * a - V) / 3, 0, 0.35)); }
       info.ralentit = PED.freins > 0.02;
     } else if (assiste && A.marche > 0) {
       a = min(vc, but);
@@ -1278,6 +1284,7 @@
     if (kv - kv === 0) x = kv; else { x = nb(p.courbure, 0); x /= max(0.3, 1 - x * (d - e)); }
     l = sqrt(p.tx * p.tx + p.tz * p.tz) || 1;
     l = asin(borne((sin(c) * -p.tz - cos(c) * p.tx) / l, -1, 1)) - atan(biais) + x * (V * 0.22 + 0.6);    /* travers par rapport à la voie, ici */
+    A.ecart = e + 0.5 * V * sin(l);
     x -= (om * om * e + 1.8 * om * V * sin(l)) / (V * V);
     x = borne(x, -0.3, 0.3);
     return atan(K.L * x) + borne(x * V * V / G, -1, 1) * (0.3 * RAD + sousvirage(S, 0.6 * S.adh * G));

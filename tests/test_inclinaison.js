@@ -386,6 +386,9 @@ function courbes() {
   check('« inverse » ne retourne que le tangage', s.tangage < -0.2 && s.roulis > 0.2);
   const v = I.creer({ type: 'voiture' }); t = pose(v, T, 90, 0, 0.6); t = pose(v, T, 90, t, 1, 20, 10); v.lire(t, s);
   check('voiture : le téléphone est un volant, le tangage reste à zéro', s.direction > 0.3 && s.direction === s.roulis && s.tangage === 0, 'direction ' + f(s.direction, 2));
+  { // une image longue (chargement, ramasse-miettes) pendant qu’on braque, puis une vraie pause
+    const d0 = s.direction; for (const u = t; t < u + 1.4; t += 1 / 60) { capteur(T(20, 10), 90, E); v.mesure(E.beta, E.gamma, 90, t); } v.lire(t, s); check('voiture : une image d’une seconde et demie ne prend pas le braquage pour « tout droit »', Math.abs(s.direction - d0) < 0.05, f(s.direction, 2) + ' au lieu de ' + f(d0, 2));
+    v.reprendre(); t = pose(v, T, 90, t, 1.2, 20, 10); v.lire(t, s); check('voiture : après une pause, le neutre se reprend là où sont les mains', Math.abs(s.direction) < 0.05, f(s.direction, 2)); }
 }
 
 function robustesse() {
