@@ -263,13 +263,55 @@
     };
   }
 
+  /* ================================================================== réserve de sommets */
+  /*
+   * Une grande réserve de sommets et d’indices qui ne vit que dans la mémoire graphique : gardée aussi en JavaScript, comme Three le fait, elle
+   * pèserait deux fois (30 Mo pour le paysage et la rue). On écrit chaque morceau à sa place, une fois ; rien n’est relu.
+   * p : { sommets, indices, attributs: { nom: 'f32' | 'i16' | 'i8' | 'u8' } }, quatre composantes chacun ; i8 et u8 sont ramenés à −1..1 et 0..1.
+   * Rend { attributs: { nom: attribut }, indices, ecrire(nom, sommet, tableau, n), indicer(place, tableau, n, base), octets }. Le « dispose » de la géométrie libère les tampons.
+   */
+  var TAMPON = null;
+  function reserve(renderer, THREE, p) {
+    var gl = renderer.getContext(), T = { f32: [gl.FLOAT, 4, false], i16: [gl.SHORT, 2, false], i8: [gl.BYTE, 1, true], u8: [gl.UNSIGNED_BYTE, 1, true] }, R = { attributs: {}, indices: null, octets: 0 }, k;
+    function attribut(nom) {
+      var t = T[p.attributs[nom]], id = gl.createBuffer(), a = new THREE.GLBufferAttribute(id, t[0], 4, t[1], p.sommets), o = p.sommets * 4 * t[1];
+      a.normalized = t[2]; gl.bindBuffer(gl.ARRAY_BUFFER, id); gl.bufferData(gl.ARRAY_BUFFER, o, gl.DYNAMIC_DRAW); R.octets += o;
+      return a;
+    }
+    for (k in p.attributs) R.attributs[k] = attribut(k);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    /* un tampon d’indices se déclare tel à sa première attache : hors de tout tableau de sommets, pour ne rien déranger */
+    var vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), ib = gl.createBuffer();
+    gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, p.indices * 4, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(vao);
+    R.octets += p.indices * 4; R.indices = new THREE.GLBufferAttribute(ib, gl.UNSIGNED_INT, 1, 4, p.indices);
+    if (!TAMPON) TAMPON = new Uint32Array(16384);
+    R.ecrire = function (nom, sommet, tab, n) {
+      if (!n) return;
+      var a = R.attributs[nom]; gl.bindBuffer(gl.ARRAY_BUFFER, a.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, sommet * 4 * a.elementSize, tab, 0, n * 4);
+    };
+    R.indicer = function (place, tab, n, base) {
+      var i = 0, j, m;
+      if (!n) return;
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, ib);
+      while (i < n) { m = Math.min(16384, n - i); for (j = 0; j < m; j++) TAMPON[j] = tab[i + j] + base; gl.bufferSubData(gl.COPY_WRITE_BUFFER, (place + i) * 4, TAMPON, 0, m); i += m; }
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    };
+    return R;
+  }
+
   /* ================================================================== création */
+  /*
+   * o.images (facultatif) : images déjà décodées, par nom, { 'enrobe': ImageBitmap… }. Elles deviennent les nôtres : chacune est envoyée puis fermée,
+   * et retirée de la liste (décodées, les 27 du jeu pèsent 60 Mo). Ce qui ne nous sert pas reste dans mx.images, pour la rue.
+   */
   function creer(o) {
-    var THREE = o.THREE || root.THREE, renderer = o.renderer, monde = o.monde, gl = renderer.getContext(), jetables = [], mort = false, n = NOMS.length, cote = 512;
+    var THREE = o.THREE || root.THREE, renderer = o.renderer, monde = o.monde, gl = renderer.getContext(), jetables = [], mort = false, n = NOMS.length, cote = o.qualite === 'eco' ? 256 : 512, coteR = o.qualite === 'haute' ? 512 : 256;
+    /* relief et rugosité : la moitié suffit hors « haute » (12 Mo de moins, la couleur garde tout son grain) ; en « eco », la couleur aussi (12 Mo de plus) */
+    function niv(c) { return c === 512 ? 10 : 9; }
     var aniso = o.qualite === 'haute' ? 8 : o.qualite === 'eco' ? 2 : 4;
     function V4(a, b, c, d) { return new THREE.Vector4(a, b, c, d); }
-    var coul = tableau(renderer, THREE, { l: cote, h: cote, n: n, niveaux: 10, interne: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, octets: 4, lisse: true, repete: true, aniso: aniso });
-    var reli = tableau(renderer, THREE, { l: cote, h: cote, n: n, niveaux: 10, interne: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, octets: 4, lisse: true, repete: true, aniso: aniso });
+    var coul = tableau(renderer, THREE, { l: cote, h: cote, n: n, niveaux: niv(cote), interne: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, octets: 4, lisse: true, repete: true, aniso: aniso });
+    var reli = tableau(renderer, THREE, { l: coteR, h: coteR, n: n, niveaux: niv(coteR), interne: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, octets: 4, lisse: true, repete: true, aniso: aniso });
     var teintes = [], i;
     for (i = 0; i < n; i++) teintes.push(V4(TEINTE[i][0], TEINTE[i][1], TEINTE[i][2], 1 / COTE[i]));
     var U = {
@@ -284,8 +326,12 @@
       noms: NOMS, couches: couches, cotes: COTE.slice(), teintes: TEINTE, uniformes: U, monde: monde,
       glsl: { declarations: DECLARATIONS, outils: OUTILS, matieres: MATIERES, lumiere: PHARES + '\n' + LUMIERE, fin: FIN },
       eau: { pluie: 0, mouille: 0, flaques: 0 },
-      tableau: function (p) { return tableau(renderer, THREE, p); }
+      tableau: function (p) { return tableau(renderer, THREE, p); },
+      reserve: function (p) { return reserve(renderer, THREE, p); },
+      images: o.images || {}
     };
+    /* une image déjà décodée : elle quitte la liste, à qui la prend de la fermer ; null si elle n’y est pas */
+    mx.prendre = function (nom) { var img = mx.images[nom] || null; if (img) delete mx.images[nom]; return img; };
 
     /* nuanceur entier : on n’écrit que ses varyings, son main() et ses uniformes propres */
     var MU = monde.uniformes, COMMUNS = ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uNuit', 'uTemps', 'uPixel'];
@@ -364,21 +410,26 @@
     mx.octets = function () { return coul.octets + reli.octets; };
     mx.detruire = function () {
       if (mort) return;
-      mort = true; coul.detruire(); reli.detruire();
+      mort = true; coul.detruire(); reli.detruire(); fermerImages();
       jetables.forEach(function (x) { x.dispose(); }); jetables.length = 0;
     };
 
     /* images : une à la fois, puis les mipmaps ; une matière absente laisse un gris moyen */
+    function fermerImages() { for (var k in mx.images) { if (mx.images[k] && mx.images[k].close) mx.images[k].close(); delete mx.images[k]; } }
+    mx.fermerImages = fermerImages;
     function prendre(nom) {
-      if (o.images && o.images[nom]) return Promise.resolve(o.images[nom]);
+      var img = mx.prendre(nom);
+      if (img) return Promise.resolve(img);
       return Promise.resolve().then(function () { return o.image('mat/' + nom + '.webp'); });
     }
-    function poser(T, rang, nom, defaut) {
+    function poser(T, rang, nom, defaut, cote) {
       return prendre(nom).then(function (img) {
-        if (mort) return;
-        if (img.width !== cote || img.height !== cote) { var c = document.createElement('canvas'); c.width = c.height = cote; c.getContext('2d').drawImage(img, 0, 0, cote, cote); img = c; }
-        T.envoyer(rang, img);
-        if (img.close && !(o.images && o.images[nom])) img.close();
+        if (mort) { if (img.close) img.close(); return; }
+        var src = img;
+        if (img.width !== cote || img.height !== cote) { var c = document.createElement('canvas'); c.width = c.height = cote; c.getContext('2d').drawImage(img, 0, 0, cote, cote); src = c; }
+        T.envoyer(rang, src);
+        if (img.close) img.close();
+        if (src !== img) src.width = src.height = 0;
       }, function (e) {
         var d = new Uint8Array(cote * cote * 4), k; for (k = 0; k < d.length; k += 4) { d[k] = defaut[0]; d[k + 1] = defaut[1]; d[k + 2] = defaut[2]; d[k + 3] = 255; }
         if (!mort) T.envoyer(rang, d);
@@ -387,8 +438,8 @@
     }
     function srvb(v) { return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); }
     var suite = [];
-    NOMS.forEach(function (nom, r) { var t = TEINTE[r]; suite.push([coul, r, nom, [srvb(t[0]), srvb(t[1]), srvb(t[2])]], [reli, r, nom + '-r', [128, 128, 215]]); });
-    function ouvrier() { var s = suite.shift(); if (!s || mort) return Promise.resolve(); return poser(s[0], s[1], s[2], s[3]).then(ouvrier); }
+    NOMS.forEach(function (nom, r) { var t = TEINTE[r]; suite.push([coul, r, nom, [srvb(t[0]), srvb(t[1]), srvb(t[2])], cote], [reli, r, nom + '-r', [128, 128, 215], coteR]); });
+    function ouvrier() { var s = suite.shift(); if (!s || mort) return Promise.resolve(); return poser(s[0], s[1], s[2], s[3], s[4]).then(ouvrier); }
     return Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]).then(function () {
       if (mort) throw new Error('matières fermées');
       coul.mipmaps(); reli.mipmaps();
@@ -396,6 +447,6 @@
     });
   }
 
-  GG.sim.matieres = { creer: creer, tableau: tableau, NOMS: NOMS, COTES: COTE, TEINTES: TEINTE };
+  GG.sim.matieres = { creer: creer, tableau: tableau, reserve: reserve, NOMS: NOMS, COTES: COTE, TEINTES: TEINTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.matieres;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -6,7 +6,7 @@
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_voiture.js        (GG_CAPTURES=dossier pour garder des images)
  *
  * Le WebGL est logiciel (SwiftShader) : l’image est petite, en « Éco », et le temps de la route est avancé par GG.sim.test, sans dessiner.
- * La partie jouée est bien la vraie. Tant que data/corniche/corniche.json ne connaît pas voitures/, le test complète l’index à la volée.
+ * La partie jouée est bien la vraie, avec les vrais fichiers de data/ et leur vrai index. Rien ne sort de la machine : la météo est jouée par le test.
  */
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -19,8 +19,9 @@ function check(n, c, e) {
 }
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 
-/* dans la page : le téléphone tenu en paysage, haut à gauche, couché de T degrés ; R : volant tourné à droite */
+/* dans la page : le téléphone tenu en paysage, haut à gauche, couché de T degrés ; R : volant tourné à droite. Comme Safari, il ne dit rien de sa connexion */
 function telephone() {
+  Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true });
   window.MAIN = { R: 0, T: 42, parle: true };
   const E = window.DeviceOrientationEvent; if (!E) return;
   let donne = null; E.requestPermission = () => { donne = 'granted'; return Promise.resolve(donne); };
@@ -50,7 +51,7 @@ function installe(source) {
   });
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
-  p.setDefaultTimeout(90000);
+  p.setDefaultTimeout(180000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
   await p.addInitScript(telephone);
@@ -61,12 +62,15 @@ function installe(source) {
   await ctx.route('**/data/corniche/**', async route => {
     const u = route.request().url().split('?')[0], nom = u.split('/data/corniche/')[1];
     if (net.coupe || net.n >= net.apres) { await route.abort('internetdisconnected'); return; }
-    if (nom === 'corniche.json') {
-      const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/corniche/corniche.json'), 'utf8')), d = path.join(ROOT, 'data/corniche/voitures');
-      fs.readdirSync(d).forEach(f => { if (/\.(bin|webp|png|json)$/.test(f)) j.fichiers['voitures/' + f] = fs.statSync(path.join(d, f)).size; });
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) }); return;
-    }
-    net.n++; net.vus[nom] = (net.vus[nom] || 0) + 1; await route.continue();
+    if (nom !== 'corniche.json') { net.n++; net.vus[nom] = (net.vus[nom] || 0) + 1; }
+    await route.continue();
+  });
+  /* aucun service extérieur : le relevé de Nice est inventé ici, tout le reste est refusé */
+  const dehors = [];
+  await ctx.route(u => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), async route => {
+    const u = route.request().url(); dehors.push(u.split('?')[0]);
+    if (!/^https:\/\/api\.open-meteo\.com\//.test(u)) { await route.abort(); return; }
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current: { time: '2026-12-23T09:15', interval: 900, temperature_2m: 11.4, relative_humidity_2m: 88, precipitation: 0.6, weather_code: 63, cloud_cover: 96, wind_speed_10m: 5, wind_direction_10m: 90, wind_gusts_10m: 7 }, hourly: { visibility: [9000], cloud_cover_low: [90], cloud_cover_mid: [80], cloud_cover_high: [20], freezing_level_height: [1900] } }) });
   });
 
   /* ---------- outils ---------- */
@@ -76,6 +80,11 @@ function installe(source) {
   const milieu = async sel => { const b = await p.locator(sel).first().boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, l: b.width, h: b.height }; };
   const doigts = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: q.id === undefined ? i : q.id, radiusX: 8, radiusY: 8, force: 1 })) });
   const tape = async sel => { const q = await milieu(sel); await doigts('touchStart', [q]); await attends(70); await doigts('touchEnd', []); };
+  /* Une machine chargée met parfois plusieurs secondes à dessiner une image, et le jeu reprend alors le « tout droit », comme après un chargement. Pendant que la
+     main bouge, on ne dessine donc pas ; capteur, neutre, filtre et direction restent les vrais */
+  const dessine = oui => p.evaluate(v => { const j = GG.sim.test.jeu(), r = j.e.renderer; r.vrai = r.vrai || r.render; r.render = v ? r.vrai : () => {}; if (v) j.dessiner(0); }, oui);
+  const main = R => p.evaluate(x => { window.MAIN.R = x; }, R);
+  const droit = async () => { await main(0); await attends(300); await p.waitForFunction(() => GG.sim.test.jeu().cmd.inclinaison.centrer(), null, { polling: 100 }); };
   const image = async nom => { if (process.env.GG_CAPTURES) await p.screenshot({ path: path.join(process.env.GG_CAPTURES, 'voiture-' + nom + '.png') }); };
   const couleurs = () => p.evaluate(() => {
     const j = GG.sim.test.jeu(); j.dessiner(0);
@@ -100,6 +109,22 @@ function installe(source) {
       if (x.tagName === 'BUTTON' && (b.height < 47.5 || b.width < 47.5)) R.push('touche ' + Math.round(b.width) + '×' + Math.round(b.height) + ' ' + x.textContent.slice(0, 20));
     });
     return R;
+  });
+  /* incliné ou au doigt, gaucher ou droitier, avec ou sans pédale de gaz, au volant ou de près : panneaux, boutons et pédales ne se recouvrent jamais */
+  const tenues = () => p.evaluate(async () => {
+    const j = GG.sim.test.jeu(), R = [];
+    const met = (i, g, a, v) => { j.R.inclinaison = i; j.R.gaucher = g; j.P.regl.autoGaz = a; j.cmd.regler({ inclinaison: i, gaucher: g }); j.cmd.pedale('gaz', !a); j.K.choisir(v); j.H.place(); j.dessiner(0); };
+    const voit = x => { for (let y = x; y && y.id !== 'sim-plein'; y = y.parentElement) { const s = getComputedStyle(y); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false; } return true; };
+    await window.DeviceOrientationEvent.requestPermission();
+    for (const i of [true, false]) for (const g of [false, true]) for (const a of [false, true]) for (const v of ['conducteur', 'proche']) {
+      met(i, g, a, v); await new Promise(ok => setTimeout(ok, 420)); document.querySelector('.vj-vite b').textContent = '108';
+      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-vite, .vj-jauges > div, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || 'jauge', b: x.getBoundingClientRect() })).filter(x => x.b.width);
+      L.forEach((c, n) => L.slice(n + 1).forEach(d => {
+        const l = Math.min(c.b.right, d.b.right) - Math.max(c.b.left, d.b.left), h = Math.min(c.b.bottom, d.b.bottom) - Math.max(c.b.top, d.b.top);
+        if (l > 2 && h > 2) R.push([i ? 'incliné' : 'au doigt', g ? 'gaucher' : 'droitier', a ? 'sans gaz' : 'gaz', v, ':', c.n, '/', d.n, Math.round(l) + '×' + Math.round(h)].join(' '));
+      }));
+    }
+    met(false, false, false, 'conducteur'); return R;
   });
   const VOITURE = async (reglages) => {
     await p.evaluate(r => { const m = {}; 'cles marche creneau oeufs boulanger taxi glaces noces album cap goutte cinema guide sprint dixsept gomme cones cousin orage freins lune reserve rochers bateau regularite tour'.split(' ').forEach(x => { m[x] = { e: [1, 0, 0], s: 100, t: 100, n: 1 }; }); localStorage.setItem('gg-voiture', JSON.stringify({ m: r.neuf ? {} : m, reglages: Object.assign({ qualite: 'eco', commande: 'doigt', essaiFait: true }, r.reglages || {}), libre: {} })); }, reglages);
@@ -132,10 +157,26 @@ function installe(source) {
   check('la tuile ouvre la carte ; « Les clés » est proposée', await p.locator('.co-mission[data-v="cles"]').count() === 1);
   await p.click('.co-mission[data-v="cles"]'); await p.waitForSelector('[data-a="demarrer"]');
 
+  /* « Démarrer » puis « Retour » aussitôt : le calcul du poids finit après, et n’ouvre plus rien */
+  await p.evaluate(() => { document.querySelector('[data-a="demarrer"]').click(); document.querySelector('[data-a="retour"]').click(); });
+  await attends(1500); check('revenir en arrière annule un départ pas encore ouvert', await p.locator('.co-carte').count() === 1 && await p.locator('.co-prep, #sim-plein').count() === 0);
+  await p.click('.co-mission[data-v="cles"]'); await p.waitForSelector('[data-a="demarrer"]');
+
+  /* une nouvelle version de l’appli s’est installée pendant qu’on lisait la fiche (GG.recharger, js/app.js ; tout le chemin, service worker compris, est dans test_maj.js) */
+  if (await p.evaluate(() => { window.marque = 1; GG.versionNeuve = true; return !!GG.recharger; })) {
+    await p.locator('[data-a="demarrer"]').last().click();
+    await p.waitForFunction(() => !window.marque && document.querySelector('#screen-mini.active [data-a="demarrer"]')); await attends(1200);
+    const ici = await p.evaluate(() => { const v = GG.byId.voiture._vue(); return { vue: v.vue, mission: v.mission && v.mission.id, dit: /Nouvelle version installée/.test(document.body.innerText), reste: sessionStorage.getItem('gg-reprise') || sessionStorage.getItem('gg-voiture-ou') || 0, neuve: !!GG.versionNeuve }; });
+    check('une nouvelle version attendait : « Démarrer » la prend d’abord, et l’on revient sur la même fiche', ici.vue === 'fiche' && ici.mission === 'cles' && ici.dit && ici.reste === 0 && !ici.neuve && net.n === 0, [ici, net.n]);
+  } else { console.log('  --  (GG.recharger absent de js/app.js : arbre d’avant la version 64)'); await p.evaluate(() => { delete GG.versionNeuve; }); }
+
   /* ---------- le téléchargement, coupé puis repris ---------- */
   console.log('--- Le téléchargement ---');
   net.apres = 9;
-  await p.locator('[data-a="demarrer"]').last().click(); await p.waitForSelector('[data-a="telecharger"]'); await p.click('[data-a="telecharger"]');
+  await p.locator('[data-a="demarrer"]').last().click(); await p.waitForSelector('[data-a="telecharger"]');
+  const prep = await p.locator('.co-prep').textContent();
+  check('le poids est dit avant de télécharger, et rien n’est encore pris', /Télécharger \(1[0-4]\u00a0Mo\)/.test(prep) && /jamais en conduisant/.test(prep) && net.n === 0, [prep, net.n]);
+  await image('avant'); await p.click('[data-a="telecharger"]');
   await p.waitForSelector('.co-erreur');
   const recus = Object.keys(net.vus), msg = await p.locator('.co-erreur').first().textContent();
   check('coupé en route : le message le dit, sans jargon (« ' + msg.slice(0, 60) + '… »)', recus.length >= 5 && /interrompu|hors ligne/.test(msg) && !/undefined|TypeError|fetch/.test(msg), [recus.length, msg]);
@@ -151,13 +192,14 @@ function installe(source) {
   if (!await p.evaluate(() => !!document.getElementById('sim-plein'))) await demarre();
   await p.waitForFunction(() => GG.sim.test && GG.sim.test.etat && GG.sim.test.etat(), null, { timeout: 180000 });
   await phase('essai'); await attends(900); await image('essai');
-  const main = R => p.evaluate(x => { window.MAIN.R = x; }, R), pas = () => p.locator('.vj-essai-pas .ok').count();
-  const suit = async (R, n) => { await main(R); try { await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 15000 }); } catch (e) { /* le contrôle le dira */ } return pas(); };
+  await dessine(false); await droit();
+  const pas = () => p.locator('.vj-essai-pas .ok').count();
+  const suit = async (R, n) => { await main(R); try { await p.waitForFunction(k => document.querySelectorAll('.vj-essai-pas .ok').length >= k, n, { timeout: 30000, polling: 100 }); } catch (e) { /* le contrôle le dira */ } return pas(); };
   check('pencher à droite touche le premier cône', await suit(32, 1) === 1);
   check('à gauche, le deuxième', await suit(-34, 2) === 2);
   check('à droite, plus loin, le troisième', await suit(46, 3) === 3);
-  await main(0); await attends(900);
-  await p.locator('.vj-essai .sim-btn').click(); await phase('route');
+  await droit();
+  await p.locator('.vj-essai .sim-btn').click(); await phase('route'); await dessine(true);
   let s = await etat();
   check('la voiture attend au départ, dans sa voie, en inclinant', s.mission === 'cles' && s.voiture === 'pitchoun' && s.inclinaison && s.surRoute && s.etape === 0, s);
   check('la prise en main ne revient pas', await p.evaluate(() => JSON.parse(localStorage.getItem('gg-voiture')).reglages.essaiFait === true));
@@ -169,9 +211,11 @@ function installe(source) {
   const gaz = await milieu('.sim-pedale.gaz');
   await doigts('touchStart', [{ x: gaz.x, y: gaz.y + 20 }]); await attends(250); await doigts('touchMove', [{ x: gaz.x, y: gaz.y - 50 }]); await attends(250); s = await avance(3);
   check('le pouce sur les gaz : elle part', s.vitesse > 3, s.vitesse);
-  await main(20); await attends(900); const d0 = s.d; s = await avance(1.2);
-  check('le téléphone penché à droite : elle va à droite, et l’image reste droite', s.d - d0 > 0.35 && Math.abs(s.horizon) > 3, { avant: d0, apres: s.d, horizon: s.horizon });
-  await doigts('touchEnd', []); await main(0); await attends(300); await image('route');
+  await dessine(false); await droit(); const d0 = (await etat()).d; await main(20);
+  /* l’image se redresse à la première vraie image qui suit le geste, pas dans le temps avancé par le test : on l’attend, si lente que soit la machine */
+  await p.waitForFunction(() => GG.sim.test.jeu().cmd.inclinaison.lire(0).roulis > 0.2 && Math.abs(GG.sim.test.etat().horizon) > 3, null, { polling: 50, timeout: 60000 }).catch(() => { /* le contrôle le dira */ }); s = await avance(1.2);
+  check('le téléphone penché à droite : elle va à droite (' + (s.d - d0).toFixed(2) + ' m), et l’image reste droite', s.d - d0 > 0.35 && Math.abs(s.horizon) > 3, { avant: d0, apres: s.d, horizon: s.horizon });
+  await doigts('touchEnd', []); await main(0); await attends(300); await dessine(true); await image('route');
   let l = await lisible(); check('textes ≥ 14 px, entiers ; touches ≥ 48 px', l.length === 0, l);
 
   /* ---------- la pause ---------- */
@@ -214,20 +258,30 @@ function installe(source) {
   check('le passage est gardé', await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-voiture-fantomes') || '{}').cones; return !!g && g.t > 20 && g.s.length > 500; }));
   await p.waitForSelector('.vj-fin'); await p.locator('.vj-fin [data-a="recommencer"]').click(); await attends(400); await phase('route'); await avance(18);
   check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
+  await dessine(false); l = await tenues(); await dessine(true); check('dans les seize tenues, vitesse, jauges, boutons et pédales ne se recouvrent pas', l.length === 0, l);
   await quitte();
 
   /* ---------- la balade ---------- */
   console.log('--- La balade ---');
-  await VOITURE({}); await p.locator('[data-a="onglet"][data-v="libre"]').click(); await p.waitForSelector('[data-a="demarrer"]'); await demarre(); await phase('route');
-  s = await etat(); check('la route est à vous : aucune consigne, on compte les rues', s.libre && s.surRoute && /rues/.test(await p.locator('.vj-ou').textContent()), s); await image('balade');
+  await VOITURE({}); await p.locator('[data-a="onglet"][data-v="libre"]').click(); await p.waitForSelector('[data-a="demarrer"]');
+  check('personne n’a été appelé dehors jusqu’ici', dehors.length === 0, dehors);
+  await p.locator('[data-a="libre"][data-c="ciel"][data-v="vrai"]').click(); await p.waitForFunction(() => /À Nice/.test((document.querySelector('.co-vrai') || {}).textContent || ''));
+  check('« Le vrai » ciel : le menu dit le temps relevé et sa source', /11\u00a0°C, relevé de 9\u00a0h\u00a015\..*Open-Meteo\.com/.test(await p.locator('.co-vrai').textContent()), await p.locator('.co-vrai').textContent());
+  await demarre(); await phase('route');
+  s = await etat(); check('la route est à vous : aucune consigne, on compte les rues', s.libre && s.surRoute && /rues?/.test(await p.locator('.vj-ou').textContent()), s); await image('balade');
+  s = await p.evaluate(() => { const M = GG.sim.test.jeu().P.mission; return M && M.meteo; }); check('« Le vrai » ciel : la partie a reçu le relevé (joué par le test)', s && s.pluie >= 0.4 && s.visibilite < 10000 && dehors.length === 1 && /open-meteo/.test(dehors[0]), [s, dehors]);
   await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); await p.locator('.vj-pause [data-a="quitter"]').click(); await ferme();
   f = await fuites(); check('retour à la carte, rien ne reste', propre(f, toiles), f);
+  await p.locator('[data-a="libre"][data-c="lieu"][data-v="turbie"]').click(); await p.locator('[data-a="demarrer"]').last().click(); await p.waitForSelector('[data-a="telecharger"]');
+  check('partir d’ailleurs : ce qui manque s’annonce avant de se télécharger', /Télécharger \([\d,]+\u00a0Mo\)/.test(await p.locator('[data-a="telecharger"]').textContent()) && await p.locator('#sim-plein').count() === 0, await p.locator('.co-prep').textContent());
+  await p.locator('[data-a="retour"]').click(); await p.waitForSelector('[data-a="onglet"]');
 
   /* ---------- l’avion, la voiture, l’avion ---------- */
   console.log('--- De l’un à l’autre ---');
   const memoire = async () => { await cdp.send('HeapProfiler.collectGarbage'); await attends(300); return p.evaluate(() => performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : 0); };
   /* par le vrai chemin : le menu ☰ de la page du jeu, « Quitter la partie » */
-  const accueil = async () => { await p.click('#btn-mini-menu'); await p.click('#btn-menu-quit'); await attends(300); if (await p.locator('#overlay-confirm:not(.hidden)').count()) await p.locator('#overlay-confirm button').first().click(); await p.waitForSelector('.game-tile[data-g="voiture"]:visible'); };
+  let demandes = 0;
+  const accueil = async () => { await p.click('#btn-mini-menu'); await p.click('#btn-menu-quit'); await attends(300); if (await p.locator('#overlay-confirm:not(.hidden)').count()) { demandes++; await p.locator('#overlay-confirm button').first().click(); } await p.waitForSelector('.game-tile[data-g="voiture"]:visible'); };
   await accueil(); const mem = [];
   await p.evaluate(() => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, reglages: { qualite: 'eco', commande: 'doigt' }, libre: {}, vus: {} })));
   for (let tour = 0; tour < 2; tour++) {
@@ -239,6 +293,15 @@ function installe(source) {
     await p.waitForFunction(() => GG.sim.test && GG.sim.test.etat && GG.sim.test.etat() && GG.sim.test.etat().avion, null, { timeout: 180000 }); await avance(3); s = await etat();
     check('avion, tour ' + (tour + 1), s.mission === 'envol', s.mission); await quitte(); await accueil(); f = await fuites(); check('rien ne reste', propre(f, toiles), f); mem.push(await memoire());
   }
+  /* ---------- rendre la place ---------- */
+  console.log('--- La place ---');
+  const caches3d = () => p.evaluate(async () => { const n = async k => await caches.has(k) ? (await (await caches.open(k)).keys()).length : 0; return { corniche: await n('gggames-corniche-1'), commun: await n('gggames-3d-1'), etoile: JSON.parse(localStorage.getItem('gg-voiture')).m.cles.e[0] }; });
+  await p.click('.game-tile[data-g="voiture"]:visible'); await p.locator('[data-a="onglet"][data-v="reglages"]').click(); const plein = await caches3d();
+  await p.locator('[data-a="liberer"]').click(); await p.waitForSelector('[data-a="liberer-oui"]'); check('libérer la place se confirme', plein.corniche > 60 && (await caches3d()).corniche === plein.corniche, plein);
+  await p.locator('[data-a="liberer-oui"]').click(); await p.waitForFunction(() => /Aucune route sur ce téléphone/.test(document.querySelector('.corniche').textContent));
+  s = await caches3d(); check('la route s’en va ; le décor commun avec l’avion et les étoiles restent', s.corniche === 0 && s.commun === plein.commun && s.commun > 20 && s.etoile === 1, [plein, s]); await accueil();
+
+  check('quitter le menu ne demande rien : il n’y a pas de partie à perdre', demandes === 0, demandes);
   check('la mémoire ne monte pas d’un tour à l’autre (' + mem.join(' puis ') + ' Mo)', mem[1] - mem[0] < 25, mem);
 
   await browser.close();

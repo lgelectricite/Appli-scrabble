@@ -9,6 +9,8 @@
  *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes (part des postes de pilotage dans « manquants »),
  *                                           vide (rien du décor n'est là), hd, hdManquants}>
  *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
+ *   GG.sim.charge.garder('voiture', {progres(octets), signal}) → Promise   range tout l'obligatoire sur le téléphone, sans rien ouvrir
+ *   GG.sim.charge.tenir(promesse) → promesse   un téléchargement mené ailleurs (Corniche) : occupe() le compte jusqu'à sa fin
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
  *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
  *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
@@ -451,12 +453,28 @@
     });
   }
 
+  var tenus = 0;
+  function tenir(p) { function fin() { tenus--; } tenus++; p.then(fin, fin); return p; }
+  /* tout l'obligatoire d'un jeu, rangé pour jouer sans réseau, sans rien déplier */
+  function garder(id, o) {
+    o = o || {};
+    return obtientMonde().then(function (monde) {
+      return rayon().then(function (deja) {
+        return lot(manque(requis(monde, id, deja), deja), 3, o.signal, o.progres, true).then(function () {
+          if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.');
+          return ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' }));
+        }).then(function () { return menage(monde); });
+      });
+    }).catch(function (e) { throw e && e.code ? e : erreurReseau(0); });
+  }
+
   /* ---------- le chargement complet d'un jeu ---------- */
   function jeu(id, o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal;
     if (!SCRIPTS[id]) return Promise.reject(erreur('inconnu', 'Jeu inconnu.'));
     if (memoire.donnees[id]) { progres(1, 'Prêt'); return Promise.resolve(memoire.donnees[id]); }
+    memoire.donnees = {}; // un seul jeu déplié à la fois : 20 Mo, qu'un téléphone n'a pas en double
     function donc(part, texte, d) { try { progres(Math.max(0, Math.min(1, part)), texte, d); } catch (e) {} }
     donc(0, 'Ouverture du hangar…');
 
@@ -598,10 +616,14 @@
     jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
+    garder: garder, tenir: tenir,
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
     _telecharge: insiste, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour GG.sim.chargeVoiture, qui range ailleurs mais télécharge pareil
     _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS
   };
+  /* occupe() : un décor se télécharge, l'appli attend sa fin avant de se recharger pour une nouvelle version (js/app.js) ; ce que tenir() suit compte aussi */
+  var occupe = charge.occupe;
+  charge.occupe = function () { return tenus > 0 || !!(occupe && occupe()); };
   GG.sim.charge = charge;
   if (typeof module !== 'undefined' && module.exports) module.exports = charge;
 })(typeof self !== 'undefined' ? self : globalThis);

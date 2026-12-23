@@ -36,6 +36,7 @@ nécessaire pendant les parties.
 | ♦️ **Solitaire** | 1 | Le Klondike classique, tirage 1 ou 3 cartes, dans la **salle de casino**. Records par niveau. |
 | ✈️ **Ciel d'Azur** | 1 | **Simulateur de vol au-dessus de la vraie Côte d'Azur**, de l'Estérel à Menton (photos aériennes, relief, bâtiments et routes de l'IGN). **Quinze missions** en cinq chapitres (premier envol, tour des îles, feu dans l'Estérel, slalom au ras de l'eau, voltige, gorges du Loup, panne moteur, mistral de travers, nuit, brouillard…), trois objectifs et trois étoiles chacune, cumulés d'un essai à l'autre. **Vol libre** : quatre avions originaux (école, voltige, bombardier d'eau, ligne), huit départs, heure, ciel et vent au choix. Pilotage **assisté** ou **réaliste**, manche tactile, inclinaison du téléphone, clavier ou manette, toujours en paysage. Le décor (une dizaine de Mo) se télécharge **au premier vol, une seule fois**, puis tout marche hors ligne ; les photos en haute définition suivent en tâche de fond. |
 | 💬 **Discussion** | 2–12 | La **messagerie du salon** : discutez entre téléphones sur le réseau local, **sans Internet** — dans l'avion, le train, au fond des bois. Bulles par participant, heure d'envoi, emojis à envoi rapide, vibration à la réception, le clavier reste ouvert pour enchaîner. Les messages passent de téléphone à téléphone via l'hôte et **ne sont enregistrés nulle part** : le salon fermé, la conversation disparaît. |
+| 🚗 **Corniche** | 1 | **Simulateur de conduite sur les vraies routes de la Côte d'Azur**, de Nice à Monaco par les trois Corniches (tracés, relief, bâtiments et photos aériennes de l'IGN) : 95 km de routes, tunnels, épingles et villages. **Vingt-six missions** en six chapitres (se garer au marché, livrer le pain chaud, balader Mamie Rose, tourner un film, sauver les freins, attraper le dernier bateau…), trois objectifs et trois étoiles chacune, cumulés d'un essai à l'autre, et **un défi nouveau chaque jour**. **Chacun son tour** : la même route pour toute la famille sur un seul téléphone. **Balade** libre : dix départs, heure, ciel (ou le vrai temps de Nice) et circulation au choix, vingt-quatre cartes postales à trouver. **Cinq voitures** originales, **poste de conduite en 3D** aux cadrans vivants, vraie circulation, rétroviseurs. On conduit **en inclinant le téléphone**, comme un volant, ou au doigt ; **assisté** (les plus jeunes ne font que tourner), **normal** ou **réaliste**, toujours en paysage. De 11 à 14 Mo se téléchargent **avant la première route, une seule fois** (4 à 6 si Ciel d'Azur est déjà là) ; toute la côte tient en 24 Mo, puis tout marche hors ligne. |
 
 ## La cagnotte de jetons 🪙
 
@@ -146,8 +147,8 @@ tour, écran masqué entre les tours quand il y a des infos cachées).
 Presque tous les jeux se jouent **en solo** : les jeux de réflexion le sont
 par nature (Sudoku, Mots mêlés/croisés/fléchés, Solitaire, Blackjack,
 l'aventure Bonbons, la série Mot Mystère…). Les jeux de **pur solitaire**
-— Sudoku, Mots croisés, Mots fléchés, Solitaire, Bonbons et Ciel d'Azur — s'ouvrent
-d'ailleurs **directement** au toucher de leur boîte, sans écran de
+— Sudoku, Mots croisés, Mots fléchés, Solitaire, Bonbons, Ciel d'Azur et
+Corniche — s'ouvrent d'ailleurs **directement** au toucher de leur boîte, sans écran de
 configuration. Et **13 jeux embarquent des
 adversaires IA** — bouton « 🤖 Jouer seul contre l'ordinateur » sur l'écran
 du jeu, pastille 🤖 sur la boîte : Words, Puissance 4, Morpion, Bataille
@@ -196,8 +197,13 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
   `data/cote-azur/` avec leur `monde.json` ; chaque téléphone reprend seulement
   ceux dont la taille a changé (augmenter `version` dans `monde.json` pour tout
   reprendre), et garde l'ancien décor tant que le nouveau n'est pas complet.
+- `js/sim/voiture-*.js` et `docs/JEU-VOITURE.md` — le jeu de voitures : routes, conduite,
+  circulation, paysage, missions, posés sur le même socle. Ses données
+  (`data/corniche/`, fabriquées par `outils/corniche/` et `outils/voitures/`) ont leur
+  cache, `gggames-corniche-1` : chaque téléphone ne prend que les abords de la mission
+  choisie, après avoir vu le poids, et toute la côte seulement si le joueur le veut.
 - `relay/` — le petit serveur de rendez-vous des parties en ligne (facultatif)
-- `tests/` — suites de tests automatisés (logique des 25 jeux, moteur de Mots,
+- `tests/` — suites de tests automatisés (logique des 26 jeux, moteur de Mots,
   IA, cagnotte, interface via Playwright) ; GitHub Actions les rejoue à chaque
   push (`.github/workflows/tests.yml`). Les adversaires IA sont éprouvés par
   des **parties entièrement jouées par les robots** (`tests/test_bots.js` +
@@ -217,6 +223,11 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
     and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA) ;
   - [Sentinel-2 cloudless 2016](https://s2maps.eu) par EOX IT Services GmbH (contient des
     données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.
+- Routes, décor et voitures de Corniche (`data/corniche/`, détails dans son `CREDITS.md`) :
+  © IGN — BD TOPO, RGE ALTI, LiDAR HD, BD ORTHO (Géoplateforme), données téléchargées en
+  décembre 2026, Licence Ouverte Etalab 2.0 ; matières [Poly Haven](https://polyhaven.com) et
+  [ambientCG](https://ambientcg.com), CC0. Les voitures sont inventées.
+- « Le vrai temps » des deux simulateurs : [Open-Meteo.com](https://open-meteo.com), CC BY 4.0.
 
 ## Limites connues
 

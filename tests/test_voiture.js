@@ -51,10 +51,10 @@ check('état copiable (JSON) et résumé lisible', JSON.stringify(mod.redact(st)
 console.log('--- Progression ---');
 const sale = mod._assainit({
   m: { cles: { e: [5, null, 'x'], s: -4, t: 'zz', n: 1e99 }, circuit: { e: [1, 1, 1] } }, reglages: { qualite: 'ultra', calme: 'oui', sensibilite: 9, niveau: 'champion', autoGaz: true }, libre: { voiture: 'fusee', lieu: 'paris', ciel: 'grele' },
-  garage: { nacre: { teinte: 99, collant: 'flammes' } }, cartes: 'toutes', km: 'loin', vus: { v: 1, l: [1, -3, 2.5, 'a', 7], km: 3 }, jour: { date: 'hier', e: 3 }, reprise: { mission: 'circuit' }, tour: { m: 'cles', n: ['seul'] }
+  garage: { nacre: { teinte: 99, collant: 'flammes' } }, cartes: 'toutes', km: 'loin', vus: { v: 1, l: [1, -3, 2.5, 'a', 7], km: 3 }, jour: { date: 'hier', e: 3 }, reprise: { mission: 'circuit' }, reprises: { circuit: { mission: 'circuit' }, marche: 'x', tour: { mission: 'cles', voiture: 'fusee', etape: 2 } }, tour: { m: 'cles', n: ['seul'] }
 });
 check('progression abîmée remise d’aplomb', sale.m.cles.e.join() === '1,0,1' && sale.m.cles.s === 0 && !sale.m.circuit && sale.reglages.qualite === 'auto' && sale.reglages.calme === false && sale.reglages.niveau === 'assiste' && sale.reglages.autoGaz === true &&
-  sale.libre.voiture === 'pitchoun' && sale.libre.lieu === 'eze-village' && sale.garage.nacre.teinte === 4 && sale.garage.nacre.collant === '' && sale.cartes.length === 0 && sale.km === 0 && sale.vus.l.join() === '1,7' && sale.jour.date === '' && sale.reprise === null && sale.tour === null, sale);
+  sale.libre.voiture === 'pitchoun' && sale.libre.lieu === 'eze-village' && sale.garage.nacre.teinte === 4 && sale.garage.nacre.collant === '' && sale.cartes.length === 0 && sale.km === 0 && sale.vus.l.join() === '1,7' && sale.jour.date === '' && JSON.stringify(sale.reprises) === '{"tour":{"mission":"tour","etape":2}}' && sale.tour === null, sale);
 [null, 0, 'x', [], { m: [] }, { m: { cles: 4 }, reglages: 3, garage: null, vus: { l: 5 } }].forEach((x, i) => { let ok = true; try { mod._html({ progres: x }); } catch (e) { ok = e.message; } check('le menu s’affiche avec une progression illisible (' + i + ')', ok === true, ok); });
 check('une progression relue ne change plus', JSON.stringify(mod._assainit(JSON.parse(JSON.stringify(sale)))) === JSON.stringify(sale));
 const J = (q, jour, e, issue) => mod._fusionne(q, mod._resultat({ issue: issue || 'gagne', jour: jour, etoiles: e, score: 100 }));
@@ -65,8 +65,36 @@ J(q, '2026-12-24', [1, 0, 0]); J(q, '2026-12-25', [1, 0, 0]);
 check('trois jours de suite', q.jour.serie === 3 && q.jour.e.join() === '1,0,0');
 J(q, '2026-12-26', [0, 0, 0], 'perdu'); check('un échec ne casse pas la série du jour même', q.jour.serie === 3 && q.jour.dernier === '2026-12-25');
 J(q, '2026-12-28', [1, 0, 0]); check('un jour manqué : on repart à un', q.jour.serie === 1);
-q = mod._vide(); q.reprise = { mission: 'tour', etape: 2 }; mod._fusionne(q, mod._resultat({ issue: 'gagne', mission: 'cles', etoiles: [1, 0, 0] }));
-check('la reprise d’une autre mission est gardée', q.reprise && q.reprise.mission === 'tour'); mod._fusionne(q, mod._resultat({ issue: 'gagne', mission: 'tour', etoiles: [1, 0, 0] })); check('la reprise s’efface quand la mission est finie', q.reprise === null);
+{ const vraie = global.Date; global.Date = class extends vraie { constructor(...a) { if (a.length) super(...a); else super(2026, 11, 24, 0, 20); } };   /* vingt minutes après minuit */
+  try { q = mod._vide(); J(q, '2026-12-23', [1, 0, 0]); J(q, '2026-12-24', [1, 1, 0]); J(q, '2026-12-23', [1, 1, 1]); } finally { global.Date = vraie; }
+  check('le défi d’hier, fini après celui d’aujourd’hui, n’efface ni ses étoiles ni la série', q.jour.date === '2026-12-24' && q.jour.e.join() === '1,1,0' && q.jour.serie === 2, q.jour); }
+q = mod._assainit({ reprise: { mission: 'tour', etape: 2 }, reprises: { taxi: { mission: 'taxi', etape: 1, voiture: 'nacre' } } });
+check('deux missions laissées en route : chacune garde sa place, et sa voiture', q.reprises.tour.etape === 2 && q.reprises.taxi.voiture === 'nacre' && !('reprise' in q), q.reprises);
+mod._fusionne(q, mod._resultat({ issue: 'gagne', mission: 'cles', etoiles: [1, 0, 0] })); mod._fusionne(q, mod._resultat({ issue: 'perdu', mission: 'taxi' })); mod._fusionne(q, mod._resultat({ issue: 'quitte', mission: 'taxi' }));
+check('ni une autre mission gagnée, ni un essai perdu ou quitté n’y touchent', !!q.reprises.tour && !!q.reprises.taxi);
+mod._fusionne(q, mod._resultat({ issue: 'gagne', mission: 'tour', etoiles: [1, 0, 0] })); check('la place s’efface quand la mission est finie, et elle seule', !q.reprises.tour && !!q.reprises.taxi);
+check('la fiche propose de reprendre ; repartir du début demande confirmation', /Reprendre là où vous étiez/.test(mod._html({ progres: q, vue: 'fiche', mission: M[5] })) && !/tout début/.test(mod._html({ progres: q, vue: 'fiche', mission: M[5] })) &&
+  /Oui, du tout début/.test(mod._html({ progres: q, vue: 'fiche', mission: M[5], repart: true })) && !/Reprendre là/.test(mod._html({ progres: q, vue: 'fiche', mission: M[0] })));
+
+/* le téléphone refuse d’écrire : on joue quand même, et on le dit */
+{
+  const ecrit = localStorage.setItem, s = mod.create(['a']); boite['gg-voiture'] = JSON.stringify({ m: { cles: { e: [1, 0, 0], s: 10, t: 9, r: 0, n: 1 } } });
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  mod.apply(s, 0, { type: 'fin', issue: 'gagne', mission: 'cles', etoiles: [1, 1, 0], score: 50, temps: 80 }); mod.apply(s, 0, { type: 'fin', issue: 'gagne', mission: 'marche', etoiles: [1, 0, 0], score: 50, temps: 80 });
+  check('mémoire pleine : les étoiles de la séance se cumulent quand même', s.dernier.gagnees === 1 && mod.scoreOf(s, 0) === 3 && JSON.parse(boite['gg-voiture']).m.cles.s === 10, mod.scoreOf(s, 0));
+  check('et le menu prévient', /role="alert">Ce téléphone refuse d’enregistrer/.test(mod._html({ progres: {} })));
+  localStorage.setItem = ecrit; mod.apply(s, 0, { type: 'fin', issue: 'gagne', mission: 'creneau', etoiles: [1, 0, 0], score: 50, temps: 80 });
+  p = JSON.parse(boite['gg-voiture']); check('dès que la place revient, tout est écrit et l’avis s’en va', p.m.cles.e.join() === '1,1,0' && !!p.m.marche && !!p.m.creneau && !/refuse d’enregistrer/.test(mod._html({ progres: {} })), p.m);
+}
+
+/* « Le vrai » ciel : ce que la partie reçoit est bien le relevé */
+{
+  const l = { libre: { ciel: 'vrai', heure: '9.5', lieu: 'monaco' } }, sans = mod._balade(l), avec = mod._balade(l, { nom: 'Pluie', nuages: 0.95, base: 600, visibilite: 7000, vent: { de: 90, force: 6, rafales: 0 }, pluie: 0.4, houle: 0.4, temperature: 11.4, orage: 0, releve: '9\u00a0h\u00a015', source: 'Météo\u00a0: Open-Meteo.com (CC BY 4.0)', etat: 'direct' });
+  check('balade sous « Le vrai » ciel : la partie reçoit le temps relevé', sans.vraiTemps && sans.meteo.pluie === 0 && avec.vraiTemps && avec.meteo.pluie === 0.4 && avec.meteo.visibilite === 7000 && avec.mouille === 1, avec.meteo);
+  check('et le menu l’affiche avec sa source', /À Nice\u00a0: pluie, 11\u00a0°C, relevé de 9\u00a0h\u00a015\. Météo\u00a0: Open-Meteo\.com \(CC BY 4\.0\)/.test(mod._html({ progres: l, onglet: 'libre' })));
+  const orage = mod._balade(l, { nom: 'Orage', nuages: 0.8, base: 900, visibilite: 9000, vent: { de: 90, force: 6, rafales: 5 }, pluie: 0.1, houle: 0.4, temperature: 11, orage: 0.7 }); check('un orage relevé tonne pour de bon', orage.meteo.type === 'orage' && orage.meteo.pluie >= 0.6);
+  mod._balade({});
+}
 
 /* ============ chapitres ============ */
 console.log('--- Chapitres, voitures et étoiles ---');
@@ -98,16 +126,26 @@ const textes = [];
 (function ramasse(o, c) { if (typeof o === 'string') { if (!/^(img|carte|d|c)$/.test(c)) textes.push(o); } else if (o && typeof o === 'object') Object.keys(o).forEach(k => ramasse(o[k], k)); })([M, mod.CHAPITRES, mod.VOITURES, mod.LIEUX, mod.CIELS, mod.BELVEDERES.map(b => b.filter(x => typeof x === 'string')), mod.regles, mod.desc]);
 for (let k = 0, t = Date.UTC(2026, 11, 1); k < 60; k++) { const j = MV.duJour(new Date(t + k * 864e5).toISOString().slice(0, 10)); textes.push(j.nom, j.brief, j.fin, ...j.etapes.map(e => e.txt), ...j.objectifs.map(o => o.txt)); }
 const pages = [];
+const nu = h => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, '\n').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
 [vide, plein, cles, mod._vide()].forEach((r, i) => {
-  if (i === 3) { r.m.cles = { e: [1, 0, 0], s: 1, t: 1, r: 0, n: 1, f: 0 }; r.m.marche = { e: [0, 0, 0], s: 0, t: 0, r: 0, n: 2, f: 2 }; r.reglages.niveau = 'normal'; r.reprise = { mission: 'marche' }; }
+  if (i === 3) { r.m.cles = { e: [1, 0, 0], s: 1, t: 1, r: 0, n: 1, f: 0 }; r.m.marche = { e: [0, 0, 0], s: 0, t: 0, r: 0, n: 2, f: 2 }; r.reglages.niveau = 'normal'; r.reprises = { marche: { mission: 'marche' } }; }
   ['missions', 'libre', 'garage', 'reglages'].forEach(o => pages.push(['onglet ' + o + ' ' + i, mod._html({ progres: r, onglet: o })]));
   M.forEach(m => pages.push(['fiche ' + m.id + ' ' + i, mod._html({ progres: r, vue: 'fiche', mission: m })]));
   mod.CHAPITRES.forEach(c => pages.push(['chapitre ' + c.id, mod._html({ progres: r, chapitre: c.id })]));
 });
 [['gagne', [1, 1, 1]], ['gagne', [1, 0, 0]], ['perdu', [0, 0, 0]]].forEach(x => { const s = mod.create(['a']); boite['gg-voiture'] = '{}'; mod.apply(s, 0, { type: 'fin', issue: x[0], mission: 'cles', etoiles: x[1], score: 1234, temps: 98, km: 2.1, cause: x[0] === 'perdu' ? 'La batterie est à plat.' : '', details: M[0].objectifs.map((o, i) => ({ txt: o.txt, valeur: '0,8\u00a0m', ok: !!x[1][i] })) }); pages.push(['bilan ' + x, mod._html({ vue: 'bilan', mission: M[0], dernier: s.dernier })]); });
+require(path.join(ROOT, 'js/sim/charge.js'));
+{ const etat = (f, m, s) => ({ secteurs: { faits: f, total: 19 }, octets: 16.2e6, manquants: m, socle: { octets: 7.6e6, manquants: s }, complet: !m && !s, texte: m || s ? 'Hors ligne\u00a0: ' + f + ' secteurs sur 19' : 'Toute la côte est sur ce téléphone.' });
+  [[0, 16.2e6, 7.6e6], [4, 9e6, 0], [19, 0, 0]].forEach((e, i) => [false, true].forEach(l => { const r = mod._vide(); r.reglages.qualite = 'haute'; r.reglages.cote = l; pages.push(['hors ligne ' + i + l, mod._html({ progres: r, onglet: 'reglages', etat: etat(...e), libere: l })]); }));
+  [[{ manquants: 12.3e6, suite: 13e6, enRoute: 1.6e6 }], [{ manquants: 1.2e6, suite: 0, enRoute: 0 }], [null, 'tour', { tour: 8.4e6 }], [null, 'cles']].forEach((x, i) => pages.push(['avant de partir ' + i, mod._html({ vue: 'prep', mission: M[25], poids: x[0], pret: x[1], loin: x[2] })]));
+  pages.push(['repartir', mod._html({ vue: 'fiche', mission: M[25], progres: { reprises: { tour: { mission: 'tour' } } }, repart: true, prets: { 'tour-pitchoun': 0 }, loin: { 'tour-pitchoun': 8.4e6 } })]);
+  const h = n => nu(pages.find(x => x[0] === n)[1]);
+  check('« Tout garder » annonce aussi le socle commun', /Tout garder hors ligne \(24\u00a0Mo\)/.test(h('hors ligne 0false')) && !/Libérer/.test(h('hors ligne 0false')) && /Libérer la place \(7,2\u00a0Mo\)/.test(h('hors ligne 1false')) && !/Tout garder/.test(h('hors ligne 2false')), h('hors ligne 0false').slice(-900));
+  check('« Avant de partir » : le poids, les alentours, le forfait, et le reste de la côte seulement si on le veut', /12\u00a0Mo/.test(h('avant de partir 0')) && /alentours \(1,6\u00a0Mo\)/.test(h('avant de partir 0')) && /forfait/.test(h('avant de partir 0')) && /11\u00a0Mo de plus/.test(h('avant de partir 0')) && !/de plus/.test(h('avant de partir 1')));
+  check('un long trajet ne se dit pas prêt sans réseau tant que la fin manque', /gardez du réseau/.test(h('avant de partir 2')) && /même sans Internet/.test(h('avant de partir 3')) && /La suite \(8,4\u00a0Mo\) arrive en roulant/.test(h('repartir')));
+}
 check('toutes les pages du menu se construisent (' + pages.length + ')', pages.every(x => x[1].length > 200), pages.filter(x => x[1].length <= 200).map(x => x[0]));
 const trous = pages.filter(x => /undefined|NaN|\[object|null</.test(x[1].replace(/<path[^>]*>/g, ''))); check('aucun trou dans les pages', !trous.length, trous.map(x => x[0]).slice(0, 5));
-const nu = h => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, '\n').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
 const lignes = textes.concat(...pages.map(x => nu(x[1]).split('\n'))).map(t => t.trim()).filter(t => /[a-zà-ü]/i.test(t));
 const moches = lignes.filter(t => /'/.test(t) || /[^\u00a0\u202f\s\d]? [;:!?»%€]/.test(t) || /[a-zé)][;:!?»]/.test(t.replace(/\d+:\d+/g, '')) || /« /.test(t) || /\d (km|m|s|min|kWh|kg|ch|h|Mo)(?![a-zà-ü])/.test(t) || / {2}|\.\.\./.test(t));
 check('apostrophes typographiques, espaces insécables (' + lignes.length + ' lignes)', !moches.length, Array.from(new Set(moches)).slice(0, 12));
@@ -118,10 +156,24 @@ const code = lit('js/games/voiture.js') + lit('js/sim/voiture-missions.js') + li
 check('ES5, pas de nom d’outil', !/=>|`|\blet\s|\bconst\s/.test(code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')) && !/claude|opus|sonnet|gpt|gemini/i.test(code));
 check('prénoms échappés', !/<img/.test(mod._html({ vue: 'tour', mission: M[0], progres: { tour: { m: 'cles', n: ['<img src=x>', 'Zoé'], r: [null, null] } } })));
 
+/* ============ une nouvelle version de l’appli, pendant que l’on est dans le menu (GG.recharger, js/app.js) ============ */
+{ const s = {}, v = mod._vue(), tour = { m: 'taxi', n: ['Camille', 'Zoé'], r: [null, null] }; global.sessionStorage = { getItem: k => (k in s ? s[k] : null), setItem: (k, x) => { s[k] = String(x); }, removeItem: k => { delete s[k]; } };
+  const passe = (o, progres) => { mod._html(Object.assign({ progres: progres || {} }, o)); mod.avantRecharge(); mod._html({ progres: progres || {} }); mod._retrouve(); return [v.vue, v.onglet, v.mission ? v.mission.id + '/' + v.chapitre : ''].join(); };
+  const taxi = M.find(m => m.id === 'taxi'), vus = [passe({ vue: 'fiche', mission: taxi }), passe({ vue: 'prep', mission: taxi }), passe({ vue: 'tour', mission: taxi }, { tour: tour }), passe({ onglet: 'libre' }), passe({ vue: 'prep', onglet: 'libre', mission: { libre: true, depart: {} } }), passe({ onglet: 'reglages' })];
+  check('rechargée pour changer de version, l’appli revient au même endroit', vus.join(' ') === 'fiche,missions,taxi/services fiche,missions,taxi/services tour,missions, accueil,libre, accueil,libre, accueil,reglages,' && !Object.keys(s).length, vus);
+  s['gg-voiture-ou'] = '{abîmé'; mod._html({ progres: {} }); mod._retrouve(); const a = v.vue; s['gg-voiture-ou'] = JSON.stringify({ m: 'circuit', t: 1, o: 'casino' }); mod._retrouve(); check('un repère illisible : la carte', a === 'accueil' && v.vue === 'accueil' && v.onglet === 'missions');
+  delete global.sessionStorage; mod._retrouve(); check('sans mémoire de séance, rien ne casse', v.vue === 'accueil');
+  const appels = (lit('js/games/voiture.js') + lit('js/sim/voiture-charge.js')).match(/\.scripts\(.*/g); check('les morceaux du jeu sont demandés au nom de ce menu : jamais de rechargement sous les doigts d’un joueur parti ailleurs', appels.length === 2 && appels.every(x => /, 'voiture'\)/.test(x)), appels); }
+
 /* ============ raccordements et fichiers ============ */
 console.log('--- Raccordements ---');
 const page = lit('index.html'), app = lit('js/app.js');
 check('index.html : feuille et module', page.includes('css/games/voiture.css') && page.includes('js/games/voiture.js') && page.indexOf('js/games/avion.js') < page.indexOf('js/games/voiture.js'));
+{ const css = lit('css/games/voiture.css').replace(/\/\*[\s\S]*?\*\//g, ''), regles = css.replace(/@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '').match(/[^{}]+\{[^{}]*\}/g).map(x => x.trim()), vus = {}, doubles = [];
+  regles.forEach(x => { if (vus[x]) doubles.push(x.slice(0, 80)); vus[x] = 1; });
+  check('voiture.css : accolades fermées, aucune règle recopiée deux fois', css.split('{').length === css.split('}').length && !doubles.length, doubles.slice(0, 4)); }
+check('quitter le menu ne parle pas de partie perdue quand rien n’est à reprendre', /if \(rienAReprendre\(\)\) \{ quitToHome\(\); return; \}\s*askConfirm\('Quitter la partie'/.test(app));
+check('crédits de l’appli : l’IGN pour les deux simulateurs', /Ciel d’Azur, en avion, et Corniche, en voiture\u00a0: photos aériennes, relief, bâtiments et routes de l’IGN/.test(page) && /données téléchargées en décembre 2026/.test(nu(mod._html({ onglet: 'reglages' }))) && /Open-Meteo\.com/.test(mod._html({ onglet: 'reglages' })));
 check('rayon Simulation : l’avion, puis la voiture', /'avion', 'voiture'/.test(app));
 const idx = JSON.parse(lit('data/corniche/corniche.json')); let poids = 0;
 (function pese(dir) { fs.readdirSync(dir, { withFileTypes: true }).forEach(f => { const c = path.join(dir, f.name); if (f.isDirectory()) pese(c); else poids += fs.statSync(c).size; }); })(path.join(ROOT, 'data/corniche'));

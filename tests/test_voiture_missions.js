@@ -68,6 +68,16 @@ const re = MV.creer({ mission: par.tour, route: r, graine: 1, reprise: JSON.pars
 check('reprise : même étape, même endroit, à l’arrêt', re.etape === pa.etape && Math.hypot(re.depart.x - pa.x, re.depart.z - pa.z) < 12 && re.depart.vitesse === 0, [re.etape, pa.etape, re.depart]);
 let ko = 0; [{}, { mission: 'cles' }, { mission: 'tour', etape: 99, q: 'x', a: null }, 4].forEach(x => { try { const g = MV.creer({ mission: par.tour, route: r, reprise: x }); if (!isFinite(g.depart.x + g.depart.z)) ko++; } catch (e) { ko++; } });
 check('reprise abîmée : on repart sans tomber', ko === 0, ko);
+/* l’image s’est coupée : on reprend là où l’on était, sans toucher à la place gardée */
+const enRoute = glisse(par.tour, { duree: 90, image: avance(12) }), em = enRoute.g.emporter(enRoute.v), garde0 = JSON.stringify(enRoute.g.passage());
+const re2 = MV.creer({ mission: par.tour, route: r, graine: 1, reprise: JSON.parse(JSON.stringify(em)) });
+check('image coupée en route : on repart sur place, au même temps', em && Math.hypot(re2.depart.x - enRoute.v.x, re2.depart.z - enRoute.v.z) < 12 && re2.etape === enRoute.g.etape && Math.abs(em.a.temps - enRoute.g.compteurs.temps) < 1 && JSON.stringify(enRoute.g.passage()) === garde0, [em && em.q, enRoute.g.q, re2.etape]);
+const course = glisse(par.dixsept, { duree: 20, image: avance(12) }); check('route fermée : le chrono ne se reprend pas en plein milieu', JSON.stringify(course.g.emporter(course.v)) === JSON.stringify(course.g.passage()));
+/* le bilan n’arrondit jamais du côté flatteur : « 1,0 m au plus » avec l’étoile perdue, cela ne se comprend pas */
+function relu(m, champs) { const x = glisse(m, { duree: 8, image: avance(6) }), p = x.g.emporter(x.v) || x.g.passage(); Object.assign(p.a, champs); return MV.creer({ mission: m, route: r, graine: 1, reprise: p }).bilan(); }
+const vaut = (m, type, champs) => { const i = m.objectifs.findIndex(o => o.test.type === type); return i < 0 ? 'absent' : relu(m, champs).details[i].valeur; };
+const lus = [['confort', { confort: 79.96 }, '79\u00a0%'], ['intact', { fragile: 89.99 }, '89\u00a0%'], ['plots', { plots: 3, pirePlot: 0.7004 }, '71\u00a0cm au plus']].map(x => { let m = M.find(q => q.objectifs.some(o => o.test.type === x[0])); m = m && Object.assign({}, m, { ferme: false }); return [m && m.id, x[0], m ? vaut(m, x[0], x[1]) : '', x[2]]; });
+check('le bilan arrondit du côté qui ne ment pas', lus.every(x => x[2] === x[3]), lus);
 /* l’étoile de temps est refusée à qui roule trop vite sur route ouverte */
 const lent = glisse(par.boulanger, { duree: 40, image: avance(8, 1) }), vite = glisse(par.boulanger, { duree: 40, image: avance(24, 1) });
 check('« respect » : ' + Math.round(lent.g.jauges.respect) + ' % en roulant sagement, ' + Math.round(vite.g.jauges.respect) + ' % à 86 km/h', lent.g.jauges.respect > 90 && vite.g.jauges.respect < 50);

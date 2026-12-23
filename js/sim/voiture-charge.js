@@ -1,11 +1,13 @@
 /*
  * GGgames — Corniche : le chargeur (docs/JEU-VOITURE.md, § 2.7 et 8.1). Tests : tests/test_voiture_charge.js.
  *
- *   var C = GG.sim.chargeVoiture;            o = { mission | libre:{lieu | x, z}, voiture:'pitchoun' }
+ *   var C = GG.sim.chargeVoiture;            o = { mission | libre:{lieu | x, z}, voiture:'pitchoun', trace:[{x, z, q}] (au choix : par où passe la mission, pour un poids juste avant d’avoir le réseau routier),
+ *                                                  toute: vrai si le joueur accepte que le reste de la côte arrive tout seul (sinon : seulement sur une connexion que le téléphone dit sans compteur) }
  *   C.jeu(o + {progres, signal}) → Promise<{ donnees, corniche }>        tout, avec une seule barre : le socle (GG.sim.charge.jeu('voiture')) puis d
  *        progres(part 0..1, texte, {octets, total})
- *   C.poids(o) → Promise<{ octets, manquants, socle:{octets, manquants}, corniche:{octets, manquants}, suite, estime }>
- *        octets : de quoi jouer (socle compris) ; manquants : ce qu’il reste à télécharger ; suite : ce qui viendra ensuite, tout seul ; estime : vrai avant le premier téléchargement
+ *   C.poids(o) → Promise<{ octets, manquants, socle:{octets, manquants}, corniche:{octets, manquants}, chemin, enRoute, suite, estime }>
+ *        octets : de quoi partir (socle compris) ; manquants : ce qu’il reste à télécharger ; chemin : ce qui manque ensuite pour aller au bout ; enRoute : chemin + alentours, qui arrivent en roulant ;
+ *        suite : tout ce qui manque de la côte, en plus de manquants ; estime : vrai avant le premier téléchargement
  *   C.pret(o) → Promise<bool>                 jouable de bout en bout sans réseau ? (sans o : au moins le socle, le réseau et les matières)
  *   C.ouvrir(o + {progres, signal}) → Promise<d>          le nécessaire de Corniche seul ; ce qui est loin sur le trajet arrive pendant que l’on roule
  *        d = { index, reseau, relief32, mat (mat.json), matieres:{nom: image} (« enrobe », « enrobe-r », « facades »…),
@@ -13,9 +15,11 @@
  *              lire(chemin, 'bin'|'image'|'json') → Promise     « sol/7_5.webp », ou un nom de voitures/ : « pitchoun-poste.bin »
  *              image(chemin) → Promise        raccourci de lire(chemin, 'image')
  *              secteur('c_r') → Promise<{ s, b }>       paquets dépliés, hors du fil principal si possible (b : null s’il n’y a rien à poser) }
- *   C.auCalme(ms)                 à appeler une fois la partie lancée : un fichier à la fois, le trajet d’abord, puis toute la côte ; C.auCalme(-1) l’arrête
- *   C.toutGarder({progres, signal, force}) → Promise<{ faits, total }>        en secteurs ; force : même si la connexion est lente
- *   C.etat() → Promise<{ secteurs:{faits, total}, voitures:{id: bool}, octets, manquants, complet, texte }>        texte : « Hors ligne : 14 secteurs sur 19 »
+ *   C.auCalme(ms)                 à appeler une fois la partie lancée : un fichier à la fois, le trajet et ses alentours, puis toute la côte si le joueur l’a permis (o.toute) ; C.auCalme(-1) l’arrête
+ *   C.toutGarder({progres, signal, force}) → Promise<{ faits, total }>        en secteurs, socle compris ; force : même si la connexion est lente
+ *   C.etat() → Promise<{ secteurs:{faits, total}, voitures:{id: bool}, octets, manquants, socle:{octets, manquants}, complet, texte }>        texte : « Hors ligne : 14 secteurs sur 19 »
+ *        octets, manquants : Corniche seule ; complet : le socle aussi est là, on roule partout sans réseau
+ *   C.liberer() → Promise<bool>             retire Corniche du téléphone ; le socle, partagé avec l’avion, reste
  *   C.index() → Promise<corniche.json> ; C.oublier()
  *
  * LE CACHE « gggames-corniche-1 » n’est rempli qu’ici, et sw.js le garde d’une version de l’appli à l’autre. Chaque fichier y est rangé dès qu’il est
@@ -35,10 +39,11 @@
   var AVANCE = 5000;                      // m de trajet qu’il faut avoir avant de partir ; la suite arrive en roulant
   var LARGES = { secteur: 260, tuile: 420, secteurSuite: 900, tuileSuite: 1300 };        // m autour du trajet
   var INDEX = 'corniche.json';
+  var INUTILES = ['mat/arbres-n.webp'];   // livré avec les données, lu par aucune pièce : ni téléchargé, ni compté
 
   var M = null, calme = null, urgents = 0, ouvrierP = null, attentes = {}, numero = 0;
   function oublier() {
-    M = { garde: undefined, neuf: null, rate: 0, enCours: {}, secteurs: {}, plein: false, ouvert: null, moteur: {} };
+    M = { garde: undefined, neuf: null, rate: 0, enCours: {}, secteurs: {}, plein: false, ouvert: null, toute: false, moteur: {} };
     arreteCalme();
     if (ouvrierP) ouvrierP.then(function (w) { if (w) w.terminate(); }, function () {});
     ouvrierP = null;
@@ -97,7 +102,7 @@
   }
 
   /* ---------- corniche.json : réseau d’abord (délai court si l’on a déjà de quoi rouler), téléphone sinon ---------- */
-  function lisIndex(r) { return r.json().then(function (i) { if (!i || !i.fichiers || !i.secteurs || !i.zone) throw new Error('corniche.json illisible'); return i; }); }
+  function lisIndex(r) { return r.json().then(function (i) { if (!i || !i.fichiers || !i.secteurs || !i.zone) throw new Error('corniche.json illisible'); INUTILES.forEach(function (c) { delete i.fichiers[c]; }); return i; }); }
   function indexGarde() {
     if (M.garde !== undefined) return Promise.resolve(M.garde);
     return ouvreCache().then(function (c) { return c ? c.match(ch()._adresse(DOSSIER + INDEX)) : null; }).then(function (r) { return r ? lisIndex(r) : null; })
@@ -276,11 +281,12 @@
     return { depart: tri('a', function (e) { return e.a < AVANCE; }), chemin: tri('a', function (e) { return e.a >= AVANCE && e.a < 1e9; }), suite: tri('b', function (e) { return e.a === 1e9; }) };
   }
   /* la pièce des routes, et celle des missions qui sait lire un trajet ; toutes deux gardées avec l’appli */
-  function pieces() { return ch().scripts(['outils', 'voiture-route', 'voiture-missions']).catch(rien); }
+  function pieces() { return ch().scripts(['outils', 'voiture-route', 'voiture-missions'], 'voiture').catch(rien); }
   function moteur(idx) {
     var cle = idx.version + '';
     if (M.moteur[cle]) return M.moteur[cle];
     var p = Promise.all([pieces(), lu(idx, 'reseau.bin', 'paquet')]).then(function (x) {
+      if (!GG.sim.route) delete M.moteur[cle];                  // la pièce n’est pas arrivée : on la redemandera
       return { reseau: x[1], route: GG.sim.route ? GG.sim.route.creer(x[1], idx) : null };
     });
     M.moteur = {}; M.moteur[cle] = p;
@@ -299,6 +305,7 @@
       P.lire(P.long, s); pts.push({ x: s.x, z: s.z, q: P.long });
       return { points: pts, parcours: P };
     }
+    if (m && m.trajet && o.trace && o.trace.length) return { points: o.trace, parcours: null };
     if (m && m.trajet) {                                        // en attendant : les lieux nommés, en ligne droite
       l = (m.trajet.par || [m.trajet.de, m.trajet.a]).map(function (r) { return lieu(idx, r && r.lieu || r) || (r && isFinite(r.x) ? r : null); }).filter(Boolean);
       l.forEach(function (p, i) {
@@ -316,19 +323,20 @@
     }
     return { points: pts, parcours: null };
   }
-  /* le lecteur de routes, seulement s’il ne coûte aucun téléchargement */
-  function moteurSiLa(idx, deja) { return deja[adresse(idx, 'reseau.bin')] ? moteur(idx).catch(function () { return null; }) : Promise.resolve(null); }
+  /* le lecteur de routes, seulement s’il ne coûte aucun téléchargement ; ni un rechargement de la page, quand l’appli vient de changer de version :
+     cela attend « Démarrer » (scripts(), dans charge.js) */
+  function moteurSiLa(idx, deja) { return deja[adresse(idx, 'reseau.bin')] && (GG.sim.route || !GG.versionNeuve) ? moteur(idx).catch(function () { return null; }) : Promise.resolve(null); }
 
   function poids(o) {
     o = o || {};
-    return Promise.all([index(), ch().poids('voiture')]).then(function (x) {
+    return Promise.all([index(), ch().poids('voiture')]).catch(function (e) { throw e && e.code === 'hors-ligne' ? manqueReseau(0) : e; }).then(function (x) {
       var idx = x[0], socle = x[1];
       return rayon().then(function (deja) {
         return moteurSiLa(idx, deja).then(function (mt) {
           var b = besoins(idx, trace(idx, o, mt && mt.route).points), l = commun(idx, o.voiture || (o.mission && o.mission.voiture) || AUTOS[0]).concat(b.depart);
-          var c = { octets: total(idx, l), manquants: total(idx, manque(idx, l, deja)) };
+          var c = { octets: total(idx, l), manquants: total(idx, manque(idx, l, deja)) }, loin = total(idx, manque(idx, b.chemin, deja));
           return { octets: socle.octets + c.octets, manquants: socle.manquants + c.manquants, socle: { octets: socle.octets, manquants: socle.manquants }, corniche: c,
-            suite: total(idx, manque(idx, Object.keys(idx.fichiers), deja)) - c.manquants, estime: !mt };
+            chemin: loin, enRoute: loin + total(idx, manque(idx, b.suite, deja)), suite: total(idx, manque(idx, Object.keys(idx.fichiers), deja)) - c.manquants, estime: !(mt && mt.route) };
         });
       });
     });
@@ -351,6 +359,7 @@
   function ouvrir(o) {
     o = o || {};
     var voiture = o.voiture || (o.mission && o.mission.voiture) || AUTOS[0], signal = o.signal;
+    M.toute = !!o.toute;
     var donc = barreDe(o.progres);
 
     function avec(idx, tel) {
@@ -444,27 +453,31 @@
   }
   function courant() { return M.ouvert ? Promise.resolve(M.ouvert.idx) : index(); }
   function etat() {
-    return Promise.all([courant(), rayon()]).then(function (x) {
-      var idx = x[0], deja = x[1], tous = Object.keys(idx.fichiers), m = manque(idx, tous, deja), n = Object.keys(idx.secteurs).length, f = secteursFaits(idx, deja), v = {};
+    return Promise.all([courant(), rayon(), ch().poids('voiture')]).then(function (x) {
+      var idx = x[0], deja = x[1], socle = { octets: x[2].octets, manquants: x[2].manquants }, tous = Object.keys(idx.fichiers), m = manque(idx, tous, deja), n = Object.keys(idx.secteurs).length, f = secteursFaits(idx, deja), v = {};
       AUTOS.forEach(function (a) { var l = tous.filter(function (c) { return auto(c) === a; }); v[a] = l.length > 0 && !manque(idx, l, deja).length; });
-      return { secteurs: { faits: f, total: n }, voitures: v, octets: total(idx, tous), manquants: total(idx, m), complet: !m.length,
-        texte: m.length ? 'Hors ligne\u00a0: ' + f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'Toute la côte est sur ce téléphone.' };
+      return { secteurs: { faits: f, total: n }, voitures: v, octets: total(idx, tous), manquants: total(idx, m), socle: socle, complet: !m.length && !socle.manquants,
+        texte: m.length || socle.manquants ? 'Hors ligne\u00a0: ' + f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'Toute la côte est sur ce téléphone.' };
     });
   }
   function toutGarder(o) {
     o = o || {};
     if (!o.force && ch().connexionLente()) return etat().then(function (e) { return { faits: e.secteurs.faits, total: e.secteurs.total, attend: true }; });
-    return Promise.all([courant(), rayon()]).then(function (x) {
-      var idx = x[0], deja = x[1], l = toute(idx), t = total(idx, l), reste = manque(idx, l, deja), avant = t - total(idx, reste), n = Object.keys(idx.secteurs).length;
+    return Promise.all([courant(), rayon(), ch().poids('voiture')]).then(function (x) {
+      var idx = x[0], deja = x[1], socle = x[2].manquants, l = toute(idx), t = total(idx, l) + socle, reste = manque(idx, l, deja), avant = t - socle - total(idx, reste), n = Object.keys(idx.secteurs).length, s = 0;
       function dit(recu) { if (o.progres) o.progres(t ? Math.min(1, (avant + recu) / t) : 1, 'Toute la côte se télécharge…', { octets: avant + recu, total: t }); }
       dit(0);
-      return lot(idx, reste, o.force ? 3 : 1, { signal: o.signal, surOctets: dit, douce: true }).then(function () {
+      // le socle d’abord : sans lui, aucune route ne s’ouvre
+      return (socle ? ch().garder('voiture', { signal: o.signal, progres: function (k) { s += k; dit(Math.min(s, socle)); } }) : Promise.resolve()).then(function () {
+        return lot(idx, reste, o.force ? 3 : 1, { signal: o.signal, surOctets: function (recu) { dit(socle + recu); }, douce: true });
+      }).then(function () {
         if (M.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour garder toute la côte.');
         return adopte(idx);
       }).then(function () { return { faits: n, total: n }; });
     }).catch(function (e) { throw e && e.code ? e : manqueReseau(0); });
   }
-  /* pendant que l’on roule : un fichier à la fois, et seulement quand rien d’urgent n’est demandé */
+  /* pendant que l’on roule : un fichier à la fois, et seulement quand rien d’urgent n’est demandé. Safari ne dit pas si l’on est en Wi-Fi :
+     sans l’accord du joueur, on s’en tient alors au trajet et à ses alentours */
   function arreteCalme() { if (calme) { calme.mort = true; clearTimeout(calme.h); calme = null; } }
   function auCalme(ms) {
     arreteCalme();
@@ -476,7 +489,7 @@
       if (urgents > 0) { dans(400); return; }
       if (horsLigne()) { l = null; dans(20000); return; }
       if (!l) {
-        Promise.all([courant(), rayon()]).then(function (x) { idx = x[0]; l = manque(idx, toute(idx), x[1]); if (l.length) dans(0); else moi.mort = true; }, function () { dans(20000); });
+        Promise.all([courant(), rayon()]).then(function (x) { idx = x[0]; l = manque(idx, M.toute || ch().connexionLibre() ? toute(idx) : M.ouvert ? M.ouvert.ordre : [], x[1]); if (l.length) dans(0); else moi.mort = true; }, function () { dans(20000); });
         return;
       }
       if (!l.length || M.plein) { moi.mort = true; return; }
@@ -488,6 +501,11 @@
     dans(ms == null ? 8000 : ms);
   }
 
+  function liberer() {
+    oublier();
+    return typeof caches === 'undefined' ? Promise.resolve(false) : caches.delete(CACHE).catch(function () { return false; });
+  }
+
   /* ---------- le socle et Corniche, une seule barre ---------- */
   function jeu(o) {
     o = o || {};
@@ -496,8 +514,8 @@
     return poids(o).catch(function () { return null; }).then(function (p) {
       verifieArret(o.signal);
       var ms = p ? p.socle.manquants : 0, mc = p ? p.corniche.manquants : 0, k = ms + mc ? Math.max(0.15, Math.min(0.85, ms / (ms + mc))) : 0.55, tout = ms + mc;
-      return ch().jeu('voiture', { signal: o.signal, progres: function (part, texte, d) { donc(k * part, part >= 1 ? 'On cherche les clés…' : texte, d && tout ? { octets: Math.min(d.octets, tout), total: tout } : d); } }).then(function (socle) {
-        return ouvrir({ mission: o.mission, libre: o.libre, voiture: o.voiture, parcours: o.parcours, signal: o.signal, progres: function (part, texte, d) {
+      return ch().jeu('voiture', { signal: o.signal, progres: function (part, texte, d) { donc(k * part, part >= 1 || /hangar/.test(texte) ? 'On cherche les clés…' : texte, d && tout ? { octets: Math.min(d.octets, tout), total: tout } : d); } }).catch(function (e) { throw e && e.code === 'hors-ligne' ? manqueReseau(tout) : e; }).then(function (socle) {
+        return ouvrir({ mission: o.mission, libre: o.libre, voiture: o.voiture, parcours: o.parcours, trace: o.trace, toute: o.toute, signal: o.signal, progres: function (part, texte, d) {
           donc(k + (1 - k) * part, texte, d ? { octets: ms + d.octets, total: ms + d.total } : d);
         } }).then(function (d) { return { donnees: socle, corniche: d }; });
       });
@@ -505,7 +523,9 @@
   }
 
   var chargeVoiture = {
-    index: index, poids: poids, pret: pret, ouvrir: ouvrir, jeu: jeu, toutGarder: toutGarder, auCalme: auCalme, etat: etat, oublier: oublier, CACHE: CACHE, AUTOS: AUTOS,
+    // tant que l’un des deux dure, l’appli ne se recharge pas pour changer de version
+    jeu: function (o) { return ch().tenir(jeu(o)); }, toutGarder: function (o) { return ch().tenir(toutGarder(o)); },
+    index: index, poids: poids, pret: pret, ouvrir: ouvrir, auCalme: auCalme, etat: etat, liberer: liberer, oublier: oublier, CACHE: CACHE, AUTOS: AUTOS,
     _besoins: besoins, _commun: commun, _trace: trace, _toute: toute, _total: total, _adresse: adresse
   };
   oublier();

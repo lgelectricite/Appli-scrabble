@@ -24,7 +24,7 @@
  *   s.pause(bool) ; s.detruire()
  *   s.stats()                                {actif, sources, noeuds, contexte}
  *
- *   GG.sim.sons.preparer(type) → Promise     calcule les boucles à l'avance, par petites tranches
+ *   GG.sim.sons.preparer(type[, sec]) → Promise     calcule les boucles à l'avance, par petites tranches ; sec (voitures) : sans la pluie ni le tonnerre
  *   GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>   rendu hors ligne (analyse, tests)
  *   GG.sim.sons.table(nom) → {fe, canaux}    une boucle ou un bruitage brut (marche dans Node)
  *   GG.sim.sons.dire(texte), GG.sim.sons.voix(bool)
@@ -1078,9 +1078,11 @@
       for (var i = 0; i < l.length; i++) l[i]();
     }
   }
-  function preparer(type) {
+  var auSec = false;      // voiture : une mission sans pluie ne prépare ni l'averse ni le tonnerre (3 Mo de boucles)
+  function preparer(type, sec) {
+    if (sec !== undefined) auSec = !!sec;
     var f = fiche(type || null);
-    if (/^auto|^electrique$/.test(String(type))) { demander(bouclesDe(f).concat(COMMUNES, VOITURE, ['rapport', 'herbe', 'pluie', 'crisse', 'crissement', 'choc', 'declic', 'bip', 'etape', 'anneau', 'reussite', 'echec', 'radio', 'radio-fin', 'tonnerre', 'demarrage'])); return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); }); }
+    if (/^auto|^electrique$/.test(String(type))) { demander(bouclesDe(f).concat(COMMUNES, VOITURE, ['rapport', 'herbe', 'pluie', 'crisse', 'crissement', 'choc', 'declic', 'bip', 'etape', 'anneau', 'reussite', 'echec', 'radio', 'radio-fin', 'tonnerre', 'demarrage']).filter(function (n) { return !auSec || !/^(pluie|toit|gerbe|balai|tonnerre)$/.test(n); })); return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); }); }
     demander(bouclesDe(f).concat(COMMUNES, RARES));
     return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); });
   }

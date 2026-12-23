@@ -29,7 +29,7 @@
  * Aucune étoile de vitesse sur route ouverte : les chronomètres ont lieu route fermée (ferme: true). Les seuils de temps sortent du conducteur
  * automatique (tests/test_voiture_missions.js) : son temps × 1,30 pour la deuxième étoile, × 1,08 pour la troisième.
  *
- * Progression : localStorage « gg-voiture » { m:{id:{e:[0|1 × 3], s, t, r, n}}, reglages, libre, vus, cartes, km, jour, reprise }.
+ * Progression : localStorage « gg-voiture » { m:{id:{e:[0|1 × 3], s, t, r, n}}, reglages, libre, vus, cartes, km, jour, reprises:{id: passage + voiture} }.
  */
 (function (root) {
   'use strict';
@@ -91,7 +91,7 @@
     /* ---------------------------------------------------------------- En main */
     { id: 'cles', n: 1, nom: 'Les clés', chapitre: 'volant', voiture: 'pitchoun', lieu: 'Grande Corniche', duree: 3, niveau: 1,
       heure: 17, meteo: ciel('Grand beau', 0.15, 1900, 40000, vent(180, 2, 0), 0, 0.15), ferme: false, trafic: 0, qui: 'Marcel',
-      brief: 'Voici les clés. La route est à vous, la mer est à droite. Inclinez, elle tourne.', fin: 'Elle est rentrée entière, et vous aussi. Gardez les clés.',
+      brief: 'Voici les clés. La route est à vous, la mer est à droite. Un rien de volant, et elle tourne.', fin: 'Elle est rentrée entière, et vous aussi. Gardez les clés.',
       trajet: { it: 'grande', de: { lieu: 'bv-fourche', plus: -2350 }, a: 'bv-fourche', apres: 90 },
       etapes: [
         { type: 'portes', txt: 'Passez entre les cônes, sans vous presser.', liste: [{ a: { q: 420 }, large: 3.9 }, { a: { q: 980 }, large: 3.9 }, { a: { q: 1560 }, large: 3.9 }], dit: 'Doucement sur la pédale, elle a du caractère pour sa taille.', apres: 'Trois sur trois, ou presque. Vous avez déjà conduit, vous.', passage: true },
@@ -105,9 +105,9 @@
       decor: { velos: [{ a: { f: 0.27 }, jusque: { f: 0.62 }, vitesse: 17, attend: 120 }] },
       etapes: [
         { type: 'embarquer', a: { q: 70 }, long: 16, txt: 'Chargez les cageots devant le primeur.', qui: 'Le primeur', dit: 'Six kilos de citrons, tous de Menton. Serrez à droite, laissez passer, et pas de coup de frein\u00a0: ça roule, un citron.', passage: true },
-        { type: 'rouler', a: { f: 0.65 }, txt: 'Un cycliste se double à plus d’un mètre. Sinon, on reste derrière.', passage: true },
+        { type: 'rouler', a: { f: 0.65 }, txt: 'En ville, un cycliste se double à un mètre au moins. Sinon, on reste derrière.', passage: true },
         { type: 'arreter', a: 'saint-jean-port', long: 22, txt: 'Tante Lise vous attend devant l’étal, au port.', dit: 'L’étal, au bout du port\u00a0? Je suis celle qui fait de grands signes.' }],
-      objectifs: [fini(), { txt: 'Rouler comme il faut, 95\u00a0% du trajet', test: T('respect', 95) }, { txt: 'Dépasser le cycliste avec un mètre d’écart', test: T('propres', 1) }], montre: ['respect'] },
+      objectifs: [fini(), { txt: 'Rouler comme il faut, 95\u00a0% du trajet', test: T('respect', 95) }, { txt: 'Dépasser le cycliste à un mètre au moins', test: T('propres', 1) }], montre: ['respect'] },
 
     { id: 'creneau', n: 3, nom: 'Une place au soleil', chapitre: 'volant', voiture: 'pitchoun', lieu: 'Port de Saint-Jean', duree: 4, niveau: 2,
       heure: 11, meteo: ciel('Grand beau', 0.1, 2000, 40000, vent(120, 2, 0), 0, 0.1), ferme: false, trafic: 0, qui: 'Le garçon de café',
@@ -116,7 +116,7 @@
       etapes: [
         { type: 'garer', txt: 'D’abord en bataille, entre les deux voitures\u00a0: le nez devant.', place: { u: 11, w: 9, cap: 90, long: 5.4, large: 2.9, forme: 'bataille' }, voisines: [voisine(8, 9, 90, 1), voisine(14, 9, 90, 2)], passage: true, apres: 'Propre. Le monsieur d’à côté peut même ouvrir sa portière.' },
         { type: 'garer', txt: 'Créneau tranquille\u00a0: dépassez la place, puis reculez dedans.', place: { u: 1, w: -10.5, cap: 180, long: 6.4, large: 2.3, forme: 'creneau' }, voisines: [voisine(6.15, -10.5, 180, 3), voisine(-4.15, -10.5, 180, 4)], passage: true, apres: 'Joli. La suivante est plus courte. Beaucoup plus courte.' },
-        { type: 'garer', txt: 'Cinq mètres vingt, pas un de plus. Doucement, braquez tôt.', place: { u: -8.95, w: -10.5, cap: 180, long: 5.7, large: 2.2, forme: 'creneau' }, voisines: [voisine(-4.15, -10.5, 180, 4), voisine(-13.75, -10.5, 180, 0)] }],
+        { type: 'garer', txt: 'Cinq mètres soixante-dix, pas un centimètre de plus. Doucement, braquez tôt.', place: { u: -8.95, w: -10.5, cap: 180, long: 5.7, large: 2.2, forme: 'creneau' }, voisines: [voisine(-4.15, -10.5, 180, 4), voisine(-13.75, -10.5, 180, 0)] }],
       objectifs: [fini(), { txt: 'Trois manœuvres au plus par place', test: T('manoeuvres', 3) }, { txt: 'Ne rien toucher du tout', test: T('soin') }], montre: [] },
 
     /* ---------------------------------------------------------------- Petits services */
@@ -139,7 +139,7 @@
       etapes: [
         { type: 'livrer', txt: 'Cinq portes sur votre route\u00a0: arrêtez-vous juste devant.', dit: 'Elles sortent du four. Dans dix minutes, ce ne sera plus que du pain.', passage: true, tol: 9,
           lieux: [
-            { a: { f: 0.17 }, nom: 'Madame Orsini', dit: 'Sept heures moins le quart et encore chaude\u00a0! Vous volez, ma parole.' },
+            { a: { f: 0.17 }, nom: 'Madame Orsini', dit: 'Six heures et quart, et encore chaude\u00a0! Vous volez, ma parole.' },
             { a: { f: 0.36 }, nom: 'Le pêcheur', dit: 'Jetez-la, je rattrape. Bien visé.' },
             { a: { f: 0.55 }, nom: 'Les jumeaux', dit: 'C’est moi qui la prends\u00a0! Non, c’est moi\u00a0!' },
             { a: { f: 0.74 }, nom: 'La pianiste', dit: 'Je vous ai entendu arriver en si bémol.' },
@@ -154,7 +154,7 @@
         { type: 'embarquer', a: { q: 55 }, long: 18, txt: 'Votre client vous attend à la gare.', qui: 'Le client', dit: 'Place du Casino, je vous prie. Vite, mais que je ne m’en aperçoive pas.', passage: true },
         { type: 'rouler', a: { f: 0.55 }, txt: 'Lisez loin, freinez tôt\u00a0: il ne doit rien sentir.', passage: true },
         { type: 'arreter', a: 'place-casino', long: 24, txt: 'Déposez-le sur la place, tout en douceur.', dit: 'Nous y sommes presque. Mon nœud papillon tient, le reste aussi.' }],
-      objectifs: [fini(), { txt: 'Confort d’au moins 80\u00a0%', test: T('confort', 80) }, { txt: 'Arriver en moins de 9\u00a0min', test: T('temps', 540) }], montre: ['confort', 'temps'] },
+      objectifs: [fini(), { txt: 'Confort d’au moins 80\u00a0%', test: T('confort', 80) }, { txt: 'Arriver en moins de 10\u00a0min', test: T('temps', 600) }], montre: ['confort', 'temps'] },
 
     { id: 'glaces', n: 7, nom: 'Quarante parfums', chapitre: 'services', voiture: 'bastidon', lieu: 'Du port de Nice aux Marinières', duree: 9, niveau: 3,
       heure: 15, meteo: ciel('Canicule', 0.05, 2500, 22000, vent(300, 2, 0), 0, 0.1), ferme: false, trafic: 0.4, qui: 'Le glacier', charge: 120,
@@ -288,7 +288,7 @@
       brief: 'Il dit qu’il connaît un raccourci. Il n’y en a pas. Gardez-le en vue.', fin: 'Il prétend qu’il vous attendait. Laissez-le dire, il a payé le café.',
       trajet: { it: 'grande', de: 'quatre-chemins', a: 'col-eze', apres: 80 },
       etapes: [
-        { type: 'suivre', a: 'col-eze', role: 'cousin', genre: 'coupe', teinte: 3, avance: 30, min: 15, max: 60, perdu: 130, allure: 0.42, vmax: 24, txt: 'Restez entre 15 et 60 mètres derrière lui.', dit: 'On me suit, hein\u00a0? Je passe par le raccourci\u00a0!', seme: 'Ça dort, derrière\u00a0? Je lève le pied, allez.', passage: true }],
+        { type: 'suivre', a: 'col-eze', role: 'cousin', genre: 'coupe', teinte: 3, avance: 30, min: 15, max: 60, perdu: 130, allure: 0.42, vmax: 24, txt: 'Restez entre 15 et 60\u00a0mètres derrière lui.', dit: 'On me suit, hein\u00a0? Je passe par le raccourci\u00a0!', seme: 'Ça dort, derrière\u00a0? Je lève le pied, allez.', passage: true }],
       objectifs: [fini(), { txt: 'À bonne distance 75\u00a0% du temps', test: T('ecart', 75) }, { txt: 'Jamais touché, jamais perdu de vue', test: T('jamais') }], montre: ['ecart'] },
 
     /* ---------------------------------------------------------------- Sang-froid */
@@ -345,7 +345,7 @@
         { type: 'reculer', m: 40, txt: 'Le camion doit passer\u00a0: reculez de quarante mètres.', dit: 'Halte\u00a0! Le camion-benne arrive. Reculez de quarante mètres, bien droit.', passage: true },
         { type: 'rouler', a: { q: 1100 }, txt: 'La voie est libre\u00a0: ouvrez la route jusqu’aux agents.', dit: 'C’est bon, il est passé. Terminez, on vous suit.' },
         { type: 'arreter', a: { fin: 45 }, long: 40, txt: 'Arrêtez-vous près des agents.' }],
-      objectifs: [fini(), { txt: 'Ne rien toucher', test: T('soin') }, { txt: 'Plots posés à moins de 50 cm', test: T('plots', 0.5) }], montre: [] },
+      objectifs: [fini(), { txt: 'Ne rien toucher', test: T('soin') }, { txt: 'Plots posés à moins de 70\u00a0cm', test: T('plots', 0.7) }], montre: [] },
 
     /* ---------------------------------------------------------------- Grand voyage */
     { id: 'bateau', n: 24, nom: 'Le dernier bateau', chapitre: 'voyage', voiture: 'nacre', lieu: 'D’Èze village au port Hercule', duree: 15, niveau: 4,
@@ -366,7 +366,7 @@
       etapes: [
         { type: 'attendre', s: 3, compte: true, txt: 'Prêt\u00a0? On part au signal.' },
         { type: 'chrono', a: { fin: 12 }, moyenne: 32, controles: [{ f: 0.12 }, { f: 0.25 }, { f: 0.38 }, { f: 0.5 }, { f: 0.62 }, { f: 0.75 }, { f: 0.88 }], passages: true, txt: 'Huit contrôles à 32\u00a0km/h de moyenne.', dit: 'Huit contrôles, une moyenne. Le premier qui accélère a perdu, le premier qui flâne aussi.' }],
-      objectifs: [fini(), { txt: 'Moins de 60\u00a0s d’écart cumulé', test: T('regularite', 60) }, { txt: 'Moins de 25\u00a0s d’écart cumulé', test: T('regularite', 25) }], montre: ['ecart'] },
+      objectifs: [fini(), { txt: 'Moins de 120\u00a0s d’écart cumulé', test: T('regularite', 120) }, { txt: 'Moins de 60\u00a0s d’écart cumulé', test: T('regularite', 60) }], montre: ['ecart'] },
 
     { id: 'tour', n: 26, nom: 'Le grand tour des corniches', chapitre: 'voyage', voiture: 'farandole', auChoix: true, lieu: 'Nice, Monaco, La Turbie, Nice', duree: 57, niveau: 5,
       heure: 7, soleil: true, meteo: ciel('Grand beau', 0.2, 1900, 42000, vent(150, 2, 0), 0, 0.15), ferme: false, trafic: 0.25, qui: 'Marcel',
@@ -598,16 +598,16 @@
    * 3. La progression : gardée sur le téléphone, relue avec méfiance
    * ================================================================ */
   var CLE = 'gg-voiture';
-  var REGLAGES = { niveau: 'assiste', commande: 'incliner', sensibilite: 1, autoGaz: false, boite: 'auto', gaucher: false, vue: 'conducteur', calme: false, carte: true, fleches: true, qualite: 'auto', compteur: false, cles: false, essaiFait: false };
+  var REGLAGES = { niveau: 'assiste', commande: 'incliner', sensibilite: 1, autoGaz: false, boite: 'auto', gaucher: false, vue: 'conducteur', calme: false, carte: true, fleches: true, qualite: 'auto', compteur: false, cles: false, essaiFait: false, cote: false };
   var CHOIX = { niveau: ['assiste', 'normal', 'realiste'], commande: ['incliner', 'doigt'], sensibilite: [0.7, 1, 1.35], boite: ['auto', 'manuelle'], vue: ['conducteur', 'capot', 'proche', 'large'], qualite: ['auto', 'eco', 'normale', 'haute'] };
   var LIEUX = [
     { id: 'port-nice', nom: 'Port de Nice', sous: 'les barques, les quais' }, { id: 'villefranche-darse', nom: 'La Darse', sous: 'Villefranche, au ras de l’eau' },
     { id: 'saint-jean-port', nom: 'Saint-Jean', sous: 'le port, puis le cap Ferrat' }, { id: 'quatre-chemins', nom: 'Quatre Chemins', sous: 'Grande Corniche, côté Nice' },
-    { id: 'eze-village', nom: 'Èze village', sous: 'Moyenne Corniche' }, { id: 'col-eze', nom: 'Col d’Èze', sous: 'à 507 mètres, tout en haut' },
+    { id: 'eze-village', nom: 'Èze village', sous: 'Moyenne Corniche' }, { id: 'col-eze', nom: 'Col d’Èze', sous: 'à 507\u00a0mètres, tout en haut' },
     { id: 'eze-gare', nom: 'Èze, au bord de l’eau', sous: 'Basse Corniche' }, { id: 'turbie', nom: 'La Turbie', sous: 'le départ des épingles' },
     { id: 'mala', nom: 'Cap-d’Ail', sous: 'au-dessus de la plage Mala' }, { id: 'place-casino', nom: 'Monaco', sous: 'les jardins, puis les rampes' }
   ];
-  var HEURES = [{ id: 'maintenant', t: 'Maintenant', ic: '⌚' }, { id: '7.5', t: 'Matin', ic: '🌅' }, { id: '14', t: 'Après-midi', ic: '☀️' }, { id: '18.6', t: 'Couchant', ic: '🌇' }, { id: '22', t: 'Nuit', ic: '🌙' }];
+  var HEURES = [{ id: 'maintenant', t: 'Maintenant', ic: '⌚' }, { id: '7.5', t: 'Matin', ic: '🌅' }, { id: '14', t: 'Après-midi', ic: '☀️' }, { id: '17.8', t: 'Couchant', ic: '🌇' }, { id: '22', t: 'Nuit', ic: '🌙' }];
   var CIELS = [
     { id: 'beau', t: 'Grand beau', ic: '☀️', m: ciel('Grand beau', 0.12, 2000, 45000, vent(140, 2, 0), 0, 0.12) },
     { id: 'nuages', t: 'Nuages', ic: '⛅', m: ciel('Quelques nuages', 0.5, 1400, 35000, vent(180, 4, 1), 0, 0.25) },
@@ -628,7 +628,7 @@
   function numero(date) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date || ''); return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5) : 0; }
 
   function assainit(p) {
-    var o = { m: {}, reglages: {}, libre: {}, garage: {}, cartes: [], km: 0, vus: { v: 0, l: [], km: 0 }, jour: { date: '', e: [0, 0, 0], s: 0, serie: 0, dernier: '' }, reprise: null, tour: null }, k, x, r, l, c;
+    var o = { m: {}, reglages: {}, libre: {}, garage: {}, cartes: [], km: 0, vus: { v: 0, l: [], km: 0 }, jour: { date: '', e: [0, 0, 0], s: 0, serie: 0, dernier: '' }, reprises: {}, tour: null }, k, x, r, l, c;
     p = objet(p);
     MISSIONS.forEach(function (m) {
       x = objet(p.m)[m.id];
@@ -641,7 +641,7 @@
       else o.reglages[k] = typeof r[k] === 'boolean' ? r[k] : REGLAGES[k];
     }
     l = objet(p.libre);
-    o.libre = { voiture: VOITURES[l.voiture] ? l.voiture : 'pitchoun', lieu: existe(LIEUX, l.lieu) ? l.lieu : 'eze-village', heure: existe(HEURES, l.heure) ? l.heure : '18.6', ciel: existe(CIELS, l.ciel) ? l.ciel : 'beau', trafic: existe(TRAFICS, l.trafic) ? l.trafic : '0.2' };
+    o.libre = { voiture: VOITURES[l.voiture] ? l.voiture : 'pitchoun', lieu: existe(LIEUX, l.lieu) ? l.lieu : 'eze-village', heure: existe(HEURES, l.heure) ? l.heure : '17.8', ciel: existe(CIELS, l.ciel) ? l.ciel : 'beau', trafic: existe(TRAFICS, l.trafic) ? l.trafic : '0.2' };
     ORDRE.forEach(function (id) {
       x = objet(objet(p.garage)[id]);
       o.garage[id] = { teinte: Math.floor(nombre(x.teinte, 0, VOITURES[id].teintes.length - 1)), collant: AUTOCOLLANTS[x.collant] ? x.collant : '' };
@@ -653,20 +653,33 @@
     if (Array.isArray(x.l)) o.vus = { v: nombre(x.v, 0, 1e6), l: x.l.filter(function (t) { return typeof t === 'number' && t >= 0 && t < 5000 && t === Math.floor(t); }).slice(0, 3000), km: Math.round(nombre(x.km, 0, 200) * 100) / 100 };
     x = objet(p.jour);
     if (numero(x.date)) o.jour = { date: x.date, e: troisEtoiles(x.e), s: Math.round(nombre(x.s, 0, 99999)), serie: Math.round(nombre(x.serie, 0, 9999)), dernier: numero(x.dernier) ? x.dernier : '' };
-    x = p.reprise;
-    if (x && typeof x === 'object' && laMission(x.mission)) { try { if (JSON.stringify(x).length < 6000) o.reprise = x; } catch (e) {} }
+    r = objet(p.reprises);
+    if (p.reprise && typeof p.reprise === 'object' && !r[p.reprise.mission]) r[p.reprise.mission] = p.reprise;        // les premières versions n’en gardaient qu’une
+    MISSIONS.forEach(function (m) {
+      x = r[m.id];
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return;
+      try { x = JSON.parse(JSON.stringify(x)); if (JSON.stringify(x).length > 6000) return; } catch (e) { return; }
+      x.mission = m.id;
+      if (!VOITURES[x.voiture]) delete x.voiture;
+      o.reprises[m.id] = x;
+    });
     x = objet(p.tour);
     if (laMission(x.m) && Array.isArray(x.n) && x.n.length > 1 && x.n.length < 7) {
       o.tour = { m: x.m, n: x.n.map(function (n) { return String(n == null ? '' : n).slice(0, 16) || 'Quelqu’un'; }), r: x.n.map(function (n, i) { var y = Array.isArray(x.r) ? x.r[i] : null; return y && typeof y === 'object' ? { e: troisEtoiles(y.e), s: Math.round(nombre(y.s, 0, 99999)), t: nombre(y.t, 0, 36000), ok: !!y.ok } : null; }) };
     }
     return o;
   }
+  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). La progression vit alors en mémoire, et le menu le dit */
+  var SEANCE = '';
   function lisProgres() {
     var p = null;
-    try { p = JSON.parse(root.localStorage.getItem(CLE)); } catch (e) {}
+    try { p = JSON.parse(SEANCE || root.localStorage.getItem(CLE)); } catch (e) {}
     return assainit(p);
   }
-  function ecrisProgres(p) { try { root.localStorage.setItem(CLE, JSON.stringify(p)); } catch (e) {} }
+  function ecrisProgres(p) {
+    var t = JSON.stringify(p);
+    try { root.localStorage.setItem(CLE, t); SEANCE = ''; } catch (e) { SEANCE = t; }
+  }
 
   function etoilesDe(p, id) { var x = p.m[id]; return x ? x.e[0] + x.e[1] + x.e[2] : 0; }
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
@@ -725,9 +738,9 @@
         if (r.score > x.s) { record = x.s > 0; x.s = r.score; }
         if (r.temps && (!x.t || r.temps < x.t)) x.t = r.temps;
         if (r.realiste) x.r = 1;
-        if (p.reprise && p.reprise.mission === r.mission) p.reprise = null;
+        delete p.reprises[r.mission];
       }
-    } else if (r.jour) {
+    } else if (r.jour && !(p.jour.date === laDate() && numero(r.jour) < numero(p.jour.date))) {  /* le défi d’hier, fini après celui d’aujourd’hui, n’efface rien */
       x = p.jour;
       if (x.date !== r.jour) { x.date = r.jour; x.e = [0, 0, 0]; x.s = 0; }
       for (i = 0; i < 3; i++) if (r.etoiles[i] && !x.e[i]) { x.e[i] = 1; n++; }
@@ -744,6 +757,7 @@
     id: 'voiture', nom: 'Corniche', icone: '🚗', min: 1, max: 1, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
     desc: 'Simulateur de conduite sur les vraies routes de Nice à Monaco\u00a0: vingt-six missions, cinq voitures, et toutes les corniches en balade.',
     regles:
+      '<p>On joue à l’arrêt, à la maison ou côté passager. <strong>Jamais en conduisant une vraie voiture.</strong></p>' +
       '<h4>Conduire en une minute</h4><p>Le téléphone est votre <strong>volant</strong>\u00a0: inclinez-le, la voiture tourne. Pouce droit\u00a0: l’<strong>accélérateur</strong>, plus haut, plus fort. ' +
       'Pouce gauche\u00a0: le <strong>frein</strong>. À l’arrêt, gardez le frein appuyé\u00a0: la voiture recule. Un doigt qui glisse sur l’image fait regarder autour de soi.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un volant naît sous votre pouce. Pour les plus jeunes\u00a0: «\u00a0Je ne fais que tourner\u00a0», la voiture s’occupe des pédales.</p>' +
@@ -804,9 +818,9 @@
     'En descente, un rapport plus bas retient la voiture mieux que la pédale.',
     'Une épingle se prend large, presque au pas, et se referme toujours un peu plus.',
     'Sur la vraie route, on respecte les limites. Les chronos, c’est route fermée.',
-    'Un cycliste se double avec un mètre et demi, ou un peu de patience.',
-    'Le tunnel du cap Estel fait 617 mètres\u00a0: pensez aux feux.',
-    'La Grande Corniche culmine à 530 mètres. La mer est tout en bas.',
+    'Un cycliste se double à un mètre en ville, à un mètre et demi ailleurs. Ou avec un peu de patience.',
+    'Le tunnel du cap Estel fait 617\u00a0mètres\u00a0: pensez aux feux.',
+    'La Grande Corniche culmine à 530\u00a0mètres. La mer est tout en bas.',
     'Bouton Vue\u00a0: dans l’habitacle, les aiguilles sont de vraies aiguilles.',
     'Sous la pluie, tout prend plus de place\u00a0: le freinage d’abord.',
     'Le trophée d’Auguste veille sur La Turbie depuis plus de deux mille ans.'
@@ -814,8 +828,8 @@
   var GRADES = [[0, 'Permis tout neuf'], [4, 'Conducteur du dimanche'], [10, 'Habitué des lacets'], [20, 'Chauffeur de confiance'], [32, 'Fin conducteur'], [48, 'Maître des corniches'], [64, 'Légende de la Riviera'], [78, 'La route, c’est vous']];
   var NIVEAUX = { assiste: 'Assisté', normal: 'Normal', realiste: 'Réaliste' };
 
-  var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, auto: '', erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, defi: null };
-  var D = { etat: null, poids: null, cle: '', occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, tout: false, toutPart: 0, toutStop: null, prets: {}, lance: false, accord: null };
+  var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, auto: '', erreur: '', y: 0, bilan: '', repart: false, libere: false, racine: null, el: null, ctx: null, prog: null, defi: null };
+  var D = { etat: null, poids: null, cle: '', demande: 0, loin: {}, occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, tout: false, toutPart: 0, toutStop: null, prets: {}, lance: false, accord: null };
   var esc = function (s) { return GG.esc(s); };
 
   function son(n, o) { try { GG.sfx.play(n, o); } catch (e) {} }
@@ -902,7 +916,7 @@
   }
   /* le cadrage suit le chapitre ; les repères qui se marchent dessus s’écartent */
   function cadreCarte(anime) {
-    var c = V.racine && V.racine.querySelector('.co-carte'), W, H, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, k, ox, oy, pris = [], noms, cache, i, j, n, d, dx, dy;
+    var c = V.racine && V.racine.querySelector('.co-carte'), W, H, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, k, ox, oy, pris = [], noms, cache, i, j, n, dx, dy, px, py;
     if (!c) return;
     W = c.clientWidth; H = c.clientHeight;
     if (!W) return;
@@ -919,10 +933,12 @@
     c.style.setProperty('--u', (1 / k).toFixed(3));
     c.firstChild.style.transform = 'translate(' + (-ox * k).toFixed(1) + 'px,' + (-oy * k).toFixed(1) + 'px) scale(' + k.toFixed(4) + ')';
     pris.forEach(function (q) { q.x = (q.x - ox) * k; q.y = (q.y - oy) * k; });
-    for (n = 0; n < 60; n++) {
+    // un repère et ses étoiles tiennent dans 52 × 66 : deux voisins s’écartent du côté où il y a le moins à faire, sinon l’un cache les étoiles de l’autre
+    for (n = 0; n < 90; n++) {
       for (i = 0; i < pris.length; i++) for (j = i + 1; j < pris.length; j++) {
-        dx = pris[j].x - pris[i].x || 0.1; dy = (pris[j].y - pris[i].y) * 0.86; d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 54) { d = (54 - d) / d / 2; pris[i].x -= dx * d; pris[j].x += dx * d; pris[i].y -= dy * d; pris[j].y += dy * d; }
+        dx = pris[j].x - pris[i].x || 0.1; dy = pris[j].y - pris[i].y || 0.1; px = 52 - Math.abs(dx); py = 66 - Math.abs(dy);
+        if (px <= 0 || py <= 0) continue;
+        if (px < py) { px *= dx < 0 ? -0.5 : 0.5; pris[i].x -= px; pris[j].x += px; } else { py *= dy < 0 ? -0.5 : 0.5; pris[i].y -= py; pris[j].y += py; }
       }
       pris.forEach(function (q) { q.x = Math.max(30, Math.min(W - 30, q.x)); q.y = Math.max(30, Math.min(H - 42, q.y)); });
     }
@@ -972,8 +988,9 @@
   }
   function niveauDe(m) { var n = V.prog.reglages.niveau; return m && m.niveauMin === 'normal' && n === 'assiste' ? 'normal' : n; }
   function etatReseau(cle) {
-    var p = D.prets[cle];
-    return '<p class="co-reseau' + (p === 0 ? ' ok' : '') + '">' + (p === undefined ? '' : p === 0 ? 'Prête à rouler sans réseau' : mo(p) + ' à télécharger, une seule fois') + '</p>';
+    var p = D.prets[cle], loin = D.loin[cle];                    // loin : ce qui manque encore pour aller au bout d’un long trajet
+    return '<p class="co-reseau' + (p === 0 ? ' ok' : '') + '">' + (p === undefined ? '' : p > 0 ? mo(p) + ' à télécharger, une seule fois' :
+      loin ? 'Prête à partir. La suite (' + mo(loin) + ') arrive en roulant.' : cle.indexOf('libre') === 0 ? 'Ce départ est prêt, même sans réseau' : 'Prête à rouler sans réseau') + '</p>';
   }
   function demarrage(txt, cle, plus, v) {
     return '<div class="co-bas">' + (V.erreur ? '<p class="error co-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') + etatReseau(cle) +
@@ -983,17 +1000,18 @@
     return '<div class="co-puces"><span>📍 ' + m.lieu + '</span><span>' + cielIc(m.meteo, m.heure) + ' ' + m.meteo.nom + ', ' + heureTxt(m.heure) + '</span><span>🚗 ' + VOITURES[id].nom + '</span><span>⏱️ ≈ ' + m.duree + '\u00a0min</span>' + (m.ferme ? '<span class="vif">🚧 Route fermée pour vous</span>' : '') + '</div>';
   }
   function vueFiche() {
-    var m = V.mission, x = V.prog.m[m.id], jour = m.quotidien, j = jour && V.prog.jour.date === m.date ? V.prog.jour : null, id = voitureDe(m), rep = V.prog.reprise, aRep = rep && rep.mission === m.id, plus = '';
+    var m = V.mission, x = V.prog.m[m.id], jour = m.quotidien, j = jour && V.prog.jour.date === m.date ? V.prog.jour : null, id = voitureDe(m), aRep = !jour && !!V.prog.reprises[m.id], plus = '';
     if (!jour) plus = '<button type="button" class="btn big co-tour-b" data-a="tour-ouvrir" aria-label="Chacun son tour">👥</button>';
     return '<button type="button" class="co-retour" data-a="retour">Carte</button>' +
-      '<div class="co-tete">' + maScene(id, m.heure, m.meteo) + '<div class="co-tete-tx"><small>' + (jour ? 'Défi du jour' : parId(CHAPITRES, m.chapitre).nom + ' · mission ' + m.n) + '</small><h2>' + m.nom + '</h2></div></div>' + puces(m, id) +
-      '<p class="co-brief">' + m.brief + '</p>' +
+      '<div class="co-fiche"><div><div class="co-tete">' + maScene(id, m.heure, m.meteo) + '<div class="co-tete-tx"><small>' + (jour ? 'Défi du jour' : parId(CHAPITRES, m.chapitre).nom + ' · mission ' + m.n) + '</small><h2>' + m.nom + '</h2></div></div>' + puces(m, id) +
+      '</div><div><p class="co-brief">' + m.brief + '</p>' +
       (x && x.f >= 2 && V.prog.reglages.niveau !== 'assiste' && !m.niveauMin ? '<div class="co-conseil"><p>Voulez-vous rouler en assisté\u00a0? La voiture vous aidera à tenir la route.</p><button type="button" class="btn" data-a="regle" data-c="niveau" data-v="assiste">Oui, volontiers</button></div>' : '') +
-      '<h3>Vos trois étoiles</h3>' + objectifs(m.objectifs, jour ? j && j.e : x && x.e) + miniCarte(jour ? COINTRACES[m.coin] : TRAJETS[m.id], jour && m.carte ? [m.carte.x, m.carte.z] : REPERES[m.id] || [10713, -3881], m.id) +
+      '<h3>Vos trois étoiles</h3>' + objectifs(m.objectifs, jour ? j && j.e : x && x.e) + '</div></div>' + miniCarte(jour ? COINTRACES[m.coin] : TRAJETS[m.id], jour && m.carte ? [m.carte.x, m.carte.z] : REPERES[m.id] || [10713, -3881], m.id) +
       (m.ferme || m.zone ? '' : '<p class="co-limites">Sur la vraie route, on respecte les limites. La vitesse ne rapporte rien ici.</p>') +
       (x && (x.s || x.t) ? '<p class="co-record">' + (x.s ? 'Meilleur score\u00a0: <b>' + points(x.s) + '</b>' : '') + (x.s && x.t ? ' · ' : '') + (x.t ? 'temps\u00a0: <b>' + duree(x.t) + '</b>' : '') + (x.r ? ' · <span class="co-insigne">Réaliste</span>' : '') + '</p>' : '') +
       (m.auChoix ? '<h3>Votre voiture</h3>' + choixVoitures(id, 'auto') : '') + '<h3>Conduite</h3>' + conduite(m) +
-      (aRep ? '<button type="button" class="btn big co-reprise" data-a="demarrer">Repartir du début</button>' : '') + demarrage(aRep ? 'Reprendre là où vous étiez' : 'Démarrer', m.id, plus, aRep ? 'reprise' : '');
+      (!aRep ? '' : !V.repart ? '<button type="button" class="btn big co-reprise" data-a="repart">Repartir du début</button>' :
+        '<div class="co-conseil"><p>Repartir du tout début\u00a0? L’endroit où vous étiez reste gardé jusqu’au premier point de passage de ce nouveau départ.</p><button type="button" class="btn" data-a="demarrer">Oui, du tout début</button><button type="button" class="btn link" data-a="repart-non">Non, je garde ma place</button></div>') + demarrage(aRep ? 'Reprendre là où vous étiez' : 'Démarrer', cleDe(m), plus, aRep ? 'reprise' : '');
   }
   function choixVoitures(id, quoi) {
     var p = V.prog;
@@ -1005,25 +1023,51 @@
 
   /* ---------- la balade ---------- */
   function vueLibre() {
-    var p = V.prog, l = p.libre, c = parId(CIELS, l.ciel), h = heureDe(l.heure);
+    var p = V.prog, l = p.libre, h = heureDe(l.heure);
+    if (l.ciel === 'vrai' && !TEMPS.o && !TEMPS.etat && GG.sim.charge) chercheTemps();
     if (!voitureOuverte(p, l.voiture)) l.voiture = 'pitchoun';
     function choix(cle, liste, v) {
       return '<div class="co-choix">' + liste.map(function (x) {
         return '<button type="button" class="' + (x.id === v ? 'on' : '') + '" aria-pressed="' + (x.id === v) + '" data-a="libre" data-c="' + cle + '" data-v="' + x.id + '"><span>' + x.ic + '</span>' + x.t + '</button>';
       }).join('') + '</div>';
     }
-    return '<div class="co-tete">' + maScene(l.voiture, h, c.m) + '<div class="co-tete-tx"><small>' + parId(LIEUX, l.lieu).nom + ', ' + heureTxt(h) + '</small><h2>Toute la côte, sans but</h2></div></div>' +
+    return '<div class="co-tete">' + maScene(l.voiture, h, cielDe(l)) + '<div class="co-tete-tx"><small>' + parId(LIEUX, l.lieu).nom + ', ' + heureTxt(h) + '</small><h2>Toute la côte, sans but</h2></div></div>' +
       choixVoitures(l.voiture, 'libre') +
       '<div class="co-carnet"><div><b>' + p.cartes.length + '<small> / ' + BELVEDERES.length + '</small></b><span>cartes postales</span></div><div><b>' + Math.floor(p.vus.km) + '<small> / 95</small></b><span>km de routes vues</span></div><div><b>' + points(Math.round(p.km)) + '</b><span>km au volant</span></div></div>' +
-      '<p class="co-chap-tx">' + (p.cartes.length ? 'Encore des belvédères à trouver\u00a0: arrêtez-vous là où la vue s’ouvre.' : 'Une carte postale est cachée à chaque belvédère. Arrêtez-vous là où la vue s’ouvre.') + '</p>' +
+      '<p class="co-chap-tx">' + (p.cartes.length >= BELVEDERES.length ? 'Toutes les cartes postales sont dans votre carnet. Bravo\u00a0!' : p.cartes.length ? 'Encore des belvédères à trouver\u00a0: arrêtez-vous là où la vue s’ouvre.' : 'Une carte postale est cachée à chaque belvédère. Arrêtez-vous là où la vue s’ouvre.') + '</p>' +
       '<h3>Départ</h3><div class="co-departs">' + LIEUX.map(function (d) { return '<button type="button" class="' + (d.id === l.lieu ? 'on' : '') + '" aria-pressed="' + (d.id === l.lieu) + '" data-a="libre" data-c="lieu" data-v="' + d.id + '"><b>' + d.nom + '</b><small>' + d.sous + '</small></button>'; }).join('') + '</div>' +
-      '<h3>Heure</h3>' + choix('heure', HEURES, l.heure) + '<h3>Ciel</h3>' + choix('ciel', CIELS, l.ciel) + (l.ciel === 'vrai' ? '<p class="co-petit">Le ciel qu’il fait en ce moment sur la côte, s’il y a du réseau.</p>' : '') + '<h3>Circulation</h3>' + choix('trafic', TRAFICS, l.trafic) +
-      '<h3>Conduite</h3>' + conduite(null) + demarrage('Démarrer', 'libre');
+      '<h3>Heure</h3>' + choix('heure', HEURES, l.heure) + '<h3>Ciel</h3>' + choix('ciel', CIELS, l.ciel) + (l.ciel === 'vrai' ? '<p class="co-petit co-vrai" aria-live="polite">' + vraiTemps() + '</p>' : '') + '<h3>Circulation</h3>' + choix('trafic', TRAFICS, l.trafic) +
+      '<h3>Conduite</h3>' + conduite(null) + demarrage('Démarrer', cleDe(balade()));
+  }
+  /* le vrai temps de Nice (Open-Meteo, par js/sim/avion-meteo.js) : demandé seulement quand on choisit ce ciel, pour les coordonnées fixes de l’aéroport */
+  var TEMPS = { o: null, etat: '', promesse: null };
+  function chercheTemps() {
+    if (TEMPS.promesse) return TEMPS.promesse;
+    TEMPS.etat = 'cherche';
+    TEMPS.promesse = morceaux(['avion-meteo']).then(function (absents) {
+      if (absents.length || !GG.sim.meteo) throw new Error('absent');
+      return GG.sim.meteo.reelle();
+    }).then(function (o) { TEMPS.o = o; TEMPS.etat = 'la'; }, function () { TEMPS.o = null; TEMPS.etat = 'non'; TEMPS.promesse = null; }).then(function () {
+      if (V.racine && V.vue === 'accueil' && V.onglet === 'libre' && V.prog.libre.ciel === 'vrai' && visible()) montre(true);
+      return TEMPS.o;
+    });
+    setTimeout(function () { TEMPS.promesse = null; }, 18e5);                                // une demi-heure plus tard, le ciel a changé
+    return TEMPS.promesse;
+  }
+  function vraiTemps() {
+    var o = TEMPS.o;
+    if (!o) return TEMPS.etat === 'non' ? 'Impossible de lire le temps qu’il fait. Vous roulerez par beau temps.' : 'On regarde par la fenêtre…';
+    return 'À Nice\u00a0: ' + esc(String(o.nom).toLowerCase()) + ', ' + Math.round(o.temperature) + '\u00a0°C' + (o.releve ? ', relevé de ' + esc(o.releve) : o.etat === 'defaut' ? '. Pas de réseau\u00a0: c’est un temps de saison' : '') + '.' + (o.source ? ' ' + esc(o.source) + '.' : '');
+  }
+  /* ce que la partie attend, d’après ce relevé */
+  function cielDe(l) {
+    var o = l.ciel === 'vrai' && TEMPS.o;
+    return o ? { nom: o.nom, nuages: o.nuages, base: o.base, visibilite: o.visibilite, vent: o.vent, pluie: o.orage ? Math.max(0.6, o.pluie) : o.pluie, houle: o.houle, type: o.orage ? 'orage' : '' } : parId(CIELS, l.ciel).m;
   }
   function heureDe(id) { var d; if (id !== 'maintenant') return +id; d = new Date(); return Math.round((d.getHours() + d.getMinutes() / 60) * 100) / 100; }
   function balade() {
-    var l = V.prog.libre, d = parId(LIEUX, l.lieu), c = parId(CIELS, l.ciel);
-    return { libre: true, id: 'libre', nom: 'Balade', lieu: d.nom, voiture: l.voiture, depart: { lieu: d.id }, heure: heureDe(l.heure), maintenant: l.heure === 'maintenant', meteo: c.m, vraiTemps: l.ciel === 'vrai', trafic: +l.trafic, mouille: c.m.pluie ? 1 : 0, duree: 0 };
+    var l = V.prog.libre, d = parId(LIEUX, l.lieu), m = cielDe(l);
+    return { libre: true, id: 'libre', nom: 'Balade', lieu: d.nom, voiture: l.voiture, depart: { lieu: d.id }, heure: heureDe(l.heure), maintenant: l.heure === 'maintenant', meteo: m, vraiTemps: l.ciel === 'vrai', trafic: +l.trafic, mouille: m.pluie ? 1 : 0, duree: 0 };
   }
 
   /* ---------- le garage ---------- */
@@ -1040,12 +1084,21 @@
   }
 
   /* ---------- les réglages ---------- */
+  /* le téléphone dit-il lui-même qu’il est sur une connexion sans compteur ? Safari ne le dit jamais : il faut alors l’accord du joueur */
+  function libreAcces() { return !!(GG.sim.charge && GG.sim.charge.connexionLibre && GG.sim.charge.connexionLibre()); }
+  function seul() { return libreAcces() || V.prog.reglages.cote; }
   function blocDecor() {
-    var e = D.etat, h;
+    var e = D.etat, h, la;
     if (D.tout) h = '<p>Toute la côte se télécharge…</p><div class="co-jauge"><i style="transform:scaleX(' + D.toutPart.toFixed(3) + ')"></i></div><button type="button" class="btn small" data-a="tout-stop">Interrompre</button>';
     else if (!e) h = '<p>Calcul de la place…</p>';
     else if (e.absent) h = '<p>Le décor se télécharge au premier départ, une seule fois. Ensuite, tout marche sans Internet.</p>';
-    else h = '<p class="' + (e.complet ? 'co-ok' : '') + '">' + e.texte.replace(/([^.!])$/, '$1.') + (e.complet ? ' Vous pouvez rouler partout, même sans réseau.' : ' Le reste s’ajoute petit à petit, quand vous roulez.') + '</p>' + (e.complet ? '' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(e.manquants) + ')</button>');
+    else {
+      la = e.octets - e.manquants;
+      h = '<p class="' + (e.complet ? 'co-ok' : '') + '">' + (la ? e.texte.replace(/([^.!])$/, '$1.') + (e.complet ? ' Vous pouvez rouler partout, même sans réseau.' : ' Le reste s’ajoute quand vous roulez' + (seul() ? ', petit à petit.' : ', là où vous passez.')) : 'Aucune route sur ce téléphone pour l’instant\u00a0: elle se télécharge au premier départ, une seule fois.') + '</p>' +
+        (e.complet ? '' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(e.manquants + e.socle.manquants) + ')</button>' + (libreAcces() ? '' : bascule('cote', 'Compléter la côte en roulant', 'Le reste arrive tout seul pendant vos trajets, et compte dans votre forfait hors Wi-Fi.', V.prog.reglages.cote)));
+      if (la) h += V.libere ? '<div class="co-conseil"><p>Retirer les routes de ce téléphone\u00a0? Vos étoiles restent, Ciel d’Azur aussi. Il faudra Internet pour repartir.</p><button type="button" class="btn" data-a="liberer-oui">Oui, libérer la place</button><button type="button" class="btn link" data-a="liberer-non">Non, je les garde</button></div>' :
+        '<button type="button" class="btn" data-a="liberer">Libérer la place (' + mo(la) + ')</button>';
+    }
     return h + (V.erreurTout ? '<p class="error">' + esc(V.erreurTout) + '</p>' : '');
   }
   function commande() {
@@ -1063,15 +1116,16 @@
       '<div class="co-regle"><b>Accélérateur</b>' + segments('gaucher', [['non', 'À droite'], ['oui', 'À gauche']], r.gaucher ? 'oui' : 'non') + '<p>Le frein passe sous l’autre pouce.</p></div>' +
       '<h3>Affichage</h3><div class="co-regle"><b>Vue au départ</b>' + segments('vue', [['conducteur', 'Volant'], ['capot', 'Capot'], ['proche', 'Derrière'], ['large', 'De loin']], r.vue) + '</div>' +
       bascule('calme', 'Caméra calme', 'L’horizon reste posé, sans secousse. Pour ceux que la route rend malades.', r.calme) + bascule('carte', 'Petite carte', 'La route qui vient, dans un coin de l’écran.', r.carte) + bascule('fleches', 'Flèches et conseils', 'Prochain virage, direction à prendre, limite de vitesse.', r.fleches) +
-      '<div class="co-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>Auto choisit selon le téléphone, puis ajuste la finesse pour rester fluide.</p></div>' +
+      '<div class="co-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'haute' ? 'Haute demande un téléphone récent et beaucoup de mémoire. Si le jeu se ferme tout seul, revenez sur Auto.' : 'Auto choisit selon le téléphone, puis ajuste la finesse pour rester fluide.') + '</p></div>' +
       bascule('voix', 'Voix', 'Marcel et les autres vous parlent à voix haute, en plus du texte.', voix) + bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde.', r.compteur) +
       '<h3>En famille</h3>' + bascule('cles', 'Toutes les clés', 'Ouvre d’un coup tous les chapitres et toutes les voitures. À vous de voir.', r.cles) +
       '<h3>Hors ligne</h3><div class="co-decor-b">' + blocDecor() + '</div>' +
-      '<h3>Sources et crédits</h3><div class="co-credits"><p>Routes, relief, bâtiments et photographies aériennes\u00a0: <b>IGN</b>, BD TOPO, RGE ALTI, LiDAR HD et BD ORTHO (Géoplateforme), Licence Ouverte Etalab 2.0.</p>' +
+      '<h3>Sources et crédits</h3><div class="co-credits"><p>Routes, relief, bâtiments et photographies aériennes\u00a0: <b>IGN</b>, BD TOPO, RGE ALTI, LiDAR HD et BD ORTHO (Géoplateforme), données téléchargées en décembre 2026, Licence Ouverte Etalab 2.0.</p>' +
       '<p>Relief lointain\u00a0: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA).</p>' +
       '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.</p>' +
+      '<p>Ciel «\u00a0Le vrai\u00a0»\u00a0: données Open-Meteo.com, CC BY 4.0, demandées seulement quand vous choisissez ce ciel.</p>' +
       '<p>Matières\u00a0: ambientCG et Poly Haven, CC0. Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p>' +
-      '<p>Voitures, missions, personnages et sons sont des créations originales. Ce jeu n’apprend pas le code de la route\u00a0: sur la vraie, les panneaux ont toujours raison.</p></div>';
+      '<p>Voitures, missions, personnages et sons sont des créations originales. Ce jeu n’apprend pas le code de la route\u00a0: sur la vraie, les panneaux ont toujours raison. Et l’on n’y joue jamais en conduisant.</p></div>';
   }
 
   /* ---------- chacun son tour ---------- */
@@ -1090,20 +1144,27 @@
       if (fait === t.n.length) h += '<p class="co-gain">' + (rang[0].r.ok ? esc(rang[0].n) + ' garde les clés.' : 'La route a gagné cette fois.') + '</p>';
     }
     return h + '</div>' + (fait === t.n.length ? '<div class="co-bilan-b"><button type="button" class="btn big jeu" data-a="tour-encore">On refait un tour</button><button type="button" class="btn big" data-a="tour-fin">C’est fini pour aujourd’hui</button></div>' :
-      conduite(m) + demarrage(fait ? 'Au tour de ' + esc(t.n[i]) : 'Au premier\u00a0: ' + esc(t.n[0]), m.id) + (fait ? '<button type="button" class="btn link" data-a="tour-fin">Arrêter là</button>' : ''));
+      conduite(m) + demarrage(fait ? 'Au tour de ' + esc(t.n[i]) : 'Au premier\u00a0: ' + esc(t.n[0]), cleDe(m)) + (fait ? '<button type="button" class="btn link" data-a="tour-fin">Arrêter là</button>' : ''));
   }
   function somme(e) { return e[0] + e[1] + e[2]; }
   function prochainTour(t) { for (var i = 0; i < t.r.length; i++) if (!t.r[i]) return i; return 0; }
 
   /* ---------- premier téléchargement ---------- */
+  /* ce qui viendra après le départ : les alentours, toujours ; le reste de la côte, seul ou avec l’accord du joueur */
+  function suiteTxt(p) {
+    if (!p || !p.suite) return ' Ensuite, tout marche sans Internet.';
+    if (libreAcces()) return ' Le reste de la côte (' + mo(p.suite) + ') arrivera tout seul, plus tard.';
+    return p.enRoute ? ' Les alentours (' + mo(p.enRoute) + ') suivent pendant que vous roulez.' : '';
+  }
   function vuePrep() {
-    var c = V.cible || {}, p = D.poids, oct = p ? p.manquants : 0, h;
+    var c = V.cible || {}, p = D.poids, oct = p ? p.manquants : 0, reste = p ? Math.max(0, p.suite - p.enRoute) : 0, loin = D.pret && D.loin[D.pret], h;
     h = '<button type="button" class="co-retour" data-a="retour">Retour</button><div class="co-prep"><div class="co-prep-im' + (D.occupe ? ' roule' : '') + '">' + maScene(c.voiture || 'pitchoun', 10, { nuages: 0.3, visibilite: 3e4, pluie: 0 }) + '</div>';
-    if (D.pret) h += '<h2>La route est prête</h2><p>Elle est sur votre téléphone\u00a0: vous roulerez désormais ici sans attendre, même sans Internet.</p><button type="button" class="btn big jeu co-go" data-a="demarrer">Démarrer</button>';
+    if (D.pret) h += '<h2>La route est prête</h2><p>' + (loin ? 'Le départ est sur votre téléphone. La suite du trajet (' + mo(loin) + ') arrive pendant que vous roulez\u00a0: gardez du réseau cette fois-ci.' : 'Elle est sur votre téléphone\u00a0: vous roulerez désormais ici sans attendre, même sans Internet.') + '</p><button type="button" class="btn big jeu co-go" data-a="demarrer">Démarrer</button>';
     else if (D.occupe) h += '<h2>On cherche les clés</h2><p class="co-etat" aria-live="polite">' + esc(D.txt) + '</p><div class="co-jauge grande" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i></div><p class="co-octets"></p><p class="co-astuce"></p><button type="button" class="btn" data-a="annuler">Annuler</button>';
-    else h += '<h2>Avant de partir</h2><p>' + (p && p.suite ? 'La mission et ses environs' : 'La route') + '\u00a0: <b>' + mo(oct) + '</b> à télécharger, une seule fois.' + (p && p.suite ? ' Le reste de la côte (' + mo(p.suite) + ') arrivera tout seul, plus tard.' : ' Ensuite, tout marche sans Internet.') + '</p>' +
-      (GG.sim.charge.connexionLente && GG.sim.charge.connexionLente() ? '<p class="hint">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>' : '') + (V.erreur ? '<p class="error co-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
-      '<button type="button" class="btn big jeu" data-a="telecharger">' + (V.erreur ? 'Réessayer' : 'Télécharger') + ' (' + mo(oct) + ')</button>';
+    else h += '<h2>Avant de partir</h2><p>La route\u00a0: <b>' + mo(oct) + '</b> à télécharger, une seule fois.' + suiteTxt(p) + '</p>' +
+      (libreAcces() ? '' : '<p class="co-forfait">' + (GG.sim.charge.connexionLente && GG.sim.charge.connexionLente() ? 'Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable. ' : '') + 'Hors Wi-Fi, cela compte dans votre forfait.</p>' + (reste ? bascule('cote', 'Garder aussi toute la côte', mo(reste) + ' de plus, qui arrivent tout seuls pendant que vous roulez. Ensuite, tout marche sans réseau.', V.prog.reglages.cote) : '')) +
+      (V.erreur ? '<p class="error co-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
+      '<button type="button" class="btn big jeu" data-a="telecharger">' + (V.erreur ? 'Réessayer' : 'Télécharger') + ' (' + mo(oct) + ')</button><p class="co-petit">On joue à l’arrêt ou côté passager, jamais en conduisant.</p>';
     return h + '</div>';
   }
 
@@ -1131,11 +1192,11 @@
     if (!V.el) return;
     var h, r = V.racine, y = root.pageYOffset, rails = ['.co-chaps', '.co-autos'], pos = [], on, z;
     if (r) rails.forEach(function (s, i) { var e = r.querySelector(s); pos[i] = e ? e.scrollLeft : 0; });
-    if (V.vue === 'fiche') h = vueFiche();
+    if (V.vue === 'fiche') h = refus() + vueFiche();
     else if (V.vue === 'prep') h = vuePrep();
-    else if (V.vue === 'bilan') h = vueBilan();
-    else if (V.vue === 'tour') h = vueTour();
-    else h = onglets() + (V.onglet === 'libre' ? vueLibre() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions());
+    else if (V.vue === 'bilan') h = refus() + vueBilan();
+    else if (V.vue === 'tour') h = refus() + vueTour();
+    else h = onglets() + refus() + (V.onglet === 'libre' ? vueLibre() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions());
     if (!r || r.parentNode !== V.el) {
       V.el.innerHTML = '';
       r = V.racine = document.createElement('div');
@@ -1156,12 +1217,21 @@
     if (V.vue === 'prep' && D.occupe) { majPrep(); astuce(); }
     prets();
   }
+  /* ce qui vient d’apparaître se lit en entier, au-dessus de la barre du bas */
+  function voir(sel) {
+    var e = V.racine && V.racine.querySelector(sel), b = V.racine && V.racine.querySelector('.co-bas'), bas;
+    if (!e) return;
+    bas = e.getBoundingClientRect().bottom - (root.innerHeight - (b ? b.offsetHeight : 0) - 14);
+    if (bas > 0) root.scrollBy(0, bas);
+  }
   function visible() {
     var s = document.getElementById('screen-mini');
     return !!(V.racine && document.body.contains(V.racine) && s && s.classList.contains('active') && document.body.getAttribute('data-jeu') === 'voiture' &&
       !document.querySelector('.overlay:not(.hidden)') && !document.getElementById('sim-plein'));
   }
   function aller(vue, garde) {
+    D.demande++;
+    V.repart = V.libere = false;
     if (V.vue === 'accueil' && vue !== 'accueil') V.y = root.pageYOffset;
     V.vue = vue;
     if (vue !== 'prep') V.erreur = '';
@@ -1177,17 +1247,34 @@
   function enregistre() { ecrisProgres(V.prog); }
 
   /* --- ce qui est déjà sur le téléphone --- */
-  function demande(cible) { return cible.libre ? { libre: cible.depart, voiture: cible.voiture } : { mission: cible, voiture: voitureDe(cible) }; }
-  function cleDe(cible) { return cible.libre ? 'libre' : cible.id; }
+  function demande(cible) {
+    var o = cible.libre ? { libre: cible.depart, voiture: cible.voiture } : { mission: cible, voiture: voitureDe(cible), trace: chemin(cible) };
+    o.toute = V.prog.reglages.cote;
+    return o;
+  }
+  /* par où passe une mission, d’après le trait de la carte : de quoi annoncer le bon poids avant d’avoir les vraies routes. Un point tous les 60 m au plus */
+  function chemin(cible) {
+    var d = cible.quotidien ? COINTRACES[cible.coin] : TRAJETS[cible.id], l = [], a = null, q = 0;
+    if (!d) return null;
+    pointsDe(d).forEach(function (p) {
+      var x = 5200 + p[0] * 8, z = p[1] * 8 - 12200, L = a ? Math.sqrt((x - a.x) * (x - a.x) + (z - a.z) * (z - a.z)) : 0, n = Math.max(1, Math.ceil(L / 60)), k;
+      for (k = a ? 1 : n; k <= n; k++) l.push({ x: a ? a.x + (x - a.x) * k / n : x, z: a ? a.z + (z - a.z) * k / n : z, q: q + L * k / n });
+      q += L; a = { x: x, z: z };
+    });
+    return l;
+  }
+  function cleDe(cible) { return cible.libre ? 'libre-' + cible.depart.lieu + '-' + cible.voiture : cible.auChoix ? cible.id + '-' + voitureDe(cible) : cible.id; }
+  /* des morceaux du jeu, pour ce menu-ci : si l’appli vient de changer de version, la page se recharge d’abord et y revient ; si le joueur est déjà parti ailleurs, rien ne bouge sous ses doigts */
+  function morceaux(noms) { return GG.sim.charge.scripts(noms, 'voiture'); }
   function chargeur() {
     if (!GG.sim.charge) return Promise.reject(new Error('Le simulateur n’est pas encore sur ce téléphone.'));
-    return GG.sim.charge.scripts(['voiture-charge', 'voiture-missions']).then(function (absents) {
+    return morceaux(['voiture-charge', 'voiture-missions']).then(function (absents) {
       if (absents.indexOf('voiture-charge') !== -1 || !GG.sim.chargeVoiture) throw new Error('Le simulateur n’est pas encore sur ce téléphone. Ouvrez-le une première fois avec Internet.');
       return GG.sim.chargeVoiture;
     });
   }
   function poids(cible) {
-    return chargeur().then(function (C) { return C.poids(demande(cible)); }).then(function (p) { D.prets[cleDe(cible)] = p.manquants; D.poids = p; return p; });
+    return chargeur().then(function (C) { return C.poids(demande(cible)); }).then(function (p) { D.prets[cleDe(cible)] = p.manquants; D.loin[cleDe(cible)] = p.chemin; D.poids = p; return p; });
   }
   function prets() { // la ligne « prête sans réseau » se remplit après coup, sans redessiner
     var c = V.vue === 'fiche' ? V.mission : V.vue === 'tour' ? laMission(V.prog.tour.m) : V.vue === 'accueil' && V.onglet === 'libre' ? balade() : null, e = V.racine.querySelector('.co-reseau');
@@ -1206,20 +1293,29 @@
   }
 
   /* --- démarrer --- */
+  /* le téléphone n’enregistre plus rien : le joueur doit le savoir avant de fermer */
+  function refus() {
+    return SEANCE ? '<p class="co-conseil co-refus" role="alert">Ce téléphone refuse d’enregistrer\u00a0: vos étoiles seront perdues à la fermeture. Faites un peu de place dans sa mémoire, ou quittez la navigation privée.</p>' : '';
+  }
   function penche() { return V.prog.reglages.commande !== 'doigt' && capteur(); }
   function demarrer(reprise) {
     if (D.lance) return;
+    // une nouvelle version de l’appli attend, et le jeu n’est pas encore chargé : on la prend tout de suite, avant la question de l’iPhone, le plein écran et le téléchargement
+    if (GG.versionNeuve && GG.recharger && !GG.sim.voitureJeu && GG.recharger('voiture')) return;
     D.accord = penche() ? GG.sim.inclinaison.demander() : null;      // en tout premier : l’iPhone n’accepte la question que pendant le geste, à chaque ouverture
     var cible = V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : V.vue === 'tour' ? laMission(V.prog.tour.m) : balade(), b;
-    if (V.vue !== 'prep') { V.enTour = V.vue === 'tour'; V.reprise = reprise ? V.prog.reprise : null; }
+    var tour = ++D.demande, vue = V.vue;
+    if (V.vue !== 'prep') { V.enTour = V.vue === 'tour'; V.reprise = reprise && !cible.libre && V.prog.reprises[cible.id] || null; }
     V.cible = cible;
     V.erreur = '';
     if (D.pret === cleDe(cible) || D.prets[cleDe(cible)] === 0) { lance(cible); return; }
     b = V.racine.querySelector('.co-go');
     if (b) b.disabled = true;
+    function encore() { return tour === D.demande && V.vue === vue; }                              // le joueur est resté là : sinon, on n’ouvre plus rien
     poids(cible).then(function (p) {
+      if (!encore()) return;
       if (p.manquants > 0) { D.pret = false; aller('prep'); } else lance(cible);
-    }, function (e) { V.erreur = messageDe(e); montre(true); });
+    }, function (e) { if (encore()) { V.erreur = messageDe(e); montre(true); } });
   }
   function telecharger() {
     if (D.occupe) return;
@@ -1266,7 +1362,7 @@
 
   /* Ouvre l’écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à
        GG.sim.voitureJeu.lancer({ mission, voiture, garage, reglages, donnees, corniche, accord, reprise, tour, carnet, noter, garder, regler, surFin })
-     mission   : un objet de MISSIONS, le défi du jour, ou { libre:true, id:'libre', nom, lieu, voiture, depart:{lieu}, heure, maintenant, meteo, vraiTemps, trafic, mouille }
+     mission   : un objet de MISSIONS, le défi du jour, ou { libre:true, id:'libre', nom, lieu, voiture, depart:{lieu}, heure, maintenant, meteo (le relevé de Nice si vraiTemps), vraiTemps, trafic, mouille }
      voiture   : l’identifiant de la voiture à conduire (celle de la mission, ou celle que l’on a choisie quand mission.auChoix)
      garage    : { teinte:'#rrggbb', collant:'' | id de chapitre }
      reglages  : { niveau, commande, inclinaison (booléen : la commande de ce départ), sensibilite, autoGaz, boite, gaucher, vue, calme, carte, fleches, qualite, compteur, essaiFait } ;
@@ -1277,8 +1373,8 @@
      tour      : null, ou { nom, rang, sur } en « Chacun son tour » : un seul essai, sans bouton « Recommencer »
      carnet    : { cartes:[belvédères déjà trouvés], vus:{ v, l:[tronçons], km } }
      surFin(res)   : une fois, quand on quitte l’écran 3D. res = g.bilan() + { km, cartes:[ids], vus, cause?, affiche? (bilan déjà montré en 3D), suite? ('suivante'), note? }
-     noter(res)    : au choix, à chaque essai terminé sans quitter : les étoiles sont gardées tout de suite ; rend { etoiles:[cumulées], gagnees, record, suivante }. Passer ensuite res.note = true à surFin
-     garder(o)     : à chaque point de passage d’une mission longue ; o = { mission:id, … } de g.passage(), ou null pour oublier
+     noter(res)    : au choix, à chaque essai terminé sans quitter : les étoiles sont gardées tout de suite (et la ligne du tableau, en « Chacun son tour ») ; rend { etoiles:[cumulées], gagnees, record, suivante }. Passer ensuite res.note = true à surFin
+     garder(o)     : à chaque point de passage d’une mission longue ; o = { mission:id, … } de g.passage() ; null est sans effet : la place gardée ne s’en va qu’au passage suivant, ou quand la mission est réussie
      regler(cle, v) : un réglage changé depuis la pause est gardé */
   function reglagesDuJeu(cible) {
     var o = {}, r = V.prog.reglages, k;
@@ -1303,7 +1399,7 @@
       montre(true);
       son('error');
     }
-    GG.sim.charge.scripts(['ecran']).then(function (absents) {
+    morceaux(['ecran']).then(function (absents) {
       if (absents.length) { echec('Le simulateur n’est pas encore sur ce téléphone. Ouvrez-le une première fois avec Internet.'); return null; }
       var d = GG.sim.ecran.disponible(), r;
       if (!d.ok) { echec(d.texte); return null; }
@@ -1319,6 +1415,10 @@
       o.signal = stop && stop.signal;
       o.progres = function (p, x) { if (!fini) e.chargement(p * 0.6, x); };
       return chargeur().then(function (C) { return C.jeu(o); }).then(function (x) {
+        if (fini || !cible.vraiTemps || TEMPS.o && TEMPS.promesse) return x;
+        e.chargement(0.6, 'On regarde par la fenêtre…');
+        return chercheTemps().then(function () { var b = balade(); cible.meteo = b.meteo; cible.mouille = b.mouille; return x; });
+      }).then(function (x) {
         var p;
         if (fini) return;
         D.pret = cleDe(cible); D.prets[D.pret] = 0;
@@ -1342,14 +1442,16 @@
       var rr = resultat(copieRes(cible, res)), f;
       if (!rr) return null;
       f = fusionne(lisProgres(), rr);
+      if (t) noteTour(f.p, i, rr);
       ecrisProgres(f.p);
       V.prog = f.p;
       return { etoiles: rr.mission ? f.p.m[rr.mission].e.map(Boolean) : rr.jour ? f.p.jour.e.map(Boolean) : [], gagnees: f.gagnees, record: f.record, suivante: rr.mission ? suggestion(f.p, rr.mission) : null };
     }
     function garder(o) {
       if (cible.libre || cible.quotidien || t) return;
-      V.prog.reprise = o && typeof o === 'object' ? o : null;
-      if (V.prog.reprise) V.prog.reprise.mission = cible.id;
+      if (!o || typeof o !== 'object') return;                                                     // « Recommencer » ne jette rien : la place gardée tient jusqu’au passage suivant, ou jusqu’à la réussite
+      o.mission = cible.id; o.voiture = id;
+      V.prog.reprises[cible.id] = o;
       enregistre();
     }
   }
@@ -1365,8 +1467,9 @@
     o.libre = !!cible.libre;
     return o;
   }
+  function noteTour(p, i, rr) { if (p.tour && i < p.tour.r.length && rr.issue !== 'quitte') p.tour.r[i] = { e: rr.etoiles.map(Number), s: rr.score, t: rr.temps, ok: rr.issue === 'gagne' }; }
   function termine(cible, res) {
-    var e = GG.sim.ecran && GG.sim.ecran.actuel(), o = copieRes(cible, res), quitte = res.issue === 'quitte' || !res.issue, rr, p, i;
+    var e = GG.sim.ecran && GG.sim.ecran.actuel(), o = copieRes(cible, res), quitte = res.issue === 'quitte' || !res.issue, rr, p;
     if (e) e.fermer();
     o.type = 'fin';
     o.issue = res.issue || 'quitte';
@@ -1374,15 +1477,14 @@
     if (V.enTour) {                                                                               // le tableau de famille passe avant le bilan
       p = lisProgres(); rr = resultat(o);
       if (p.tour && rr && !quitte) {
-        i = prochainTour(p.tour);
-        p.tour.r[i] = { e: rr.etoiles.map(Number), s: rr.score, t: rr.temps, ok: rr.issue === 'gagne' };
-        ecrisProgres(p);
+        if (!res.note) { noteTour(p, prochainTour(p.tour), rr); ecrisProgres(p); }                       // res.note : noter() l’a déjà écrit, dès la fin de l’essai
         if (p.tour.r.every(Boolean)) setTimeout(function () { son('win'); try { GG.fx.confetti({ count: 90 }); } catch (x) {} }, 250);
       }
       V.sauteBilan = true;
       V.vue = p.tour ? 'tour' : 'accueil';
     } else {
       if (quitte || res.note || res.affiche) V.sauteBilan = true;
+      V.repart = false;
       if (!cible.libre) { V.onglet = 'missions'; if (cible.chapitre) V.chapitre = cible.chapitre; }
       if (res.suite === 'suivante' && cible.chapitre) { V.mission = suggestion(lisProgres(), cible.id); V.vue = 'fiche'; } else if (quitte && !cible.libre) { V.mission = cible; V.vue = 'fiche'; }
     }
@@ -1417,7 +1519,7 @@
   function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, on reste au doigt et on dit comment faire
     if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
     GG.sim.inclinaison.demander().then(function (x) {
-      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement GGgames, rouvrez-le, puis touchez «\u00a0Autoriser\u00a0».');
+      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement ' + (root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0».');
       if (V.vue === 'accueil') montre(true);
     });
   }
@@ -1439,12 +1541,24 @@
     }).then(function () { son('notify'); D.prets = {}; }, function (e) { if (e.code !== 'annule') V.erreurTout = messageDe(e); }).then(function () { D.tout = false; return etatDecor(); });
   }
 
+  function libereTout() {
+    V.libere = false;
+    chargeur().then(function (C) { return C.liberer(); }).then(function () { D.prets = {}; D.loin = {}; D.pret = false; info('La place est libérée. Vos étoiles sont toujours là.'); }, function () { info('Le téléphone n’a pas voulu. Réessayez dans un instant.'); }).then(etatDecor);
+  }
+
   /* --- chacun son tour --- */
   function ouvreTour(m) {
     var t = V.prog.tour, moi = V.ctx.state.players && V.ctx.state.players[0] && V.ctx.state.players[0].name;
     if (!t || t.m !== m.id) V.prog.tour = { m: m.id, n: t ? t.n : [moi || 'Joueur 1', 'Joueur 2'], r: (t ? t.n : [0, 0]).map(function () { return null; }) };
     enregistre();
     aller('tour');
+  }
+  /* la fiche d’une mission : la voiture laissée au dernier passage est déjà choisie */
+  function ouvreFiche(m) {
+    var x = !m.quotidien && V.prog.reprises[m.id];
+    if (x && x.voiture && m.auChoix && voitureOuverte(V.prog, x.voiture)) V.auto = x.voiture;
+    V.mission = m; V.enTour = false;
+    aller('fiche');
   }
   function surSaisie(ev) {
     var k = ev.target.getAttribute && ev.target.getAttribute('data-nom'), t = V.prog.tour, b;
@@ -1463,8 +1577,9 @@
     var b = ev.target.closest && ev.target.closest('[data-a]'), a, v, c, m, p = V.prog, t = p.tour, il;
     if (!b || b.disabled) return;
     a = b.getAttribute('data-a'); v = b.getAttribute('data-v'); c = b.getAttribute('data-c');
-    if (a === 'demarrer') { if (penche() && !D.lance) { demarrer(v === 'reprise'); son('whoosh'); } else { son('whoosh'); demarrer(v === 'reprise'); } vibre('medium'); }
-    else if (a === 'onglet') { if (v === V.onglet) return; son('tap'); V.onglet = v; V.erreur = ''; montre(true); if (v === 'reglages') etatDecor(); }
+    if (a === 'repart' || a === 'repart-non') { son('tap'); V.repart = a === 'repart'; montre(true); voir('[data-a="repart-non"]'); }
+    else if (a === 'demarrer') { if (penche() && !D.lance) { demarrer(v === 'reprise'); son('whoosh'); } else { son('whoosh'); demarrer(v === 'reprise'); } vibre('medium'); }
+    else if (a === 'onglet') { if (v === V.onglet) return; son('tap'); D.demande++; V.libere = false; V.onglet = v; V.erreur = ''; montre(true); if (v === 'reglages') etatDecor(); }
     else if (a === 'chapitre') {
       if (!chapitresOuverts(p)[v]) { c = parId(CHAPITRES, v); il = c.seuil - totalEtoiles(p); secoue(b, 'Encore ' + pluriel(il, 'étoile') + ' pour ouvrir «\u00a0' + c.nom + '\u00a0».'); return; }
       if (v === V.chapitre) return;
@@ -1474,16 +1589,16 @@
       if (!chapitresOuverts(p)[m.chapitre]) { secoue(b, 'Le chapitre «\u00a0' + parId(CHAPITRES, m.chapitre).nom + '\u00a0» n’est pas encore ouvert.'); return; }
       son('open');
       if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier.id; V.y = 0; V.vue = 'accueil'; }
-      V.mission = m; V.chapitre = m.chapitre; V.enTour = false;
-      aller('fiche');
-    } else if (a === 'defi') { if (!V.defi) return; son('open'); V.mission = V.defi; V.enTour = false; aller('fiche'); }
+      V.chapitre = m.chapitre;
+      ouvreFiche(m);
+    } else if (a === 'defi') { if (!V.defi) return; son('open'); ouvreFiche(V.defi); }
     else if (a === 'retour' || a === 'accueil') { son('back'); revient(); }
     else if (a === 'rejouer') { m = V.ctx.state.dernier; V.bilan = m.id; if (m.libre) { V.vue = 'accueil'; V.onglet = 'libre'; } else { V.mission = m.jour ? defiDu(m.jour) : laMission(m.mission); V.vue = 'fiche'; } demarrer(false); son('whoosh'); vibre('medium'); }
     else if (a === 'telecharger') { son('tap'); telecharger(); }
     else if (a === 'annuler') { son('back'); if (D.stop) D.stop.abort(); }
     else if (a === 'regle') { son('select'); regle(c, v); montre(true); }
     else if (a === 'bascule') { son('toggle'); basculeReglage(c); }
-    else if (a === 'libre') { son('select'); p.libre[c] = v; enregistre(); montre(true); }
+    else if (a === 'libre') { son('select'); p.libre[c] = v; enregistre(); if (c === 'ciel' && v === 'vrai') chercheTemps(); montre(true); }
     else if (a === 'voiture') {
       il = VOITURES[v].seuil - totalEtoiles(p);
       if (c !== 'garage' && !voitureOuverte(p, v)) { secoue(b, 'La ' + VOITURES[v].nom + ' attend encore ' + pluriel(il, 'étoile') + '.'); return; }
@@ -1503,6 +1618,8 @@
     else if (a === 'tour-fin') { son('back'); t.r = t.n.map(function () { return null; }); enregistre(); V.enTour = false; aller('accueil'); }
     else if (a === 'tout') { son('tap'); toutGarder(); }
     else if (a === 'tout-stop') { if (D.toutStop) D.toutStop.abort(); }
+    else if (a === 'liberer' || a === 'liberer-non') { son('tap'); V.libere = a === 'liberer'; majDecor(); voir('[data-a="liberer-non"]'); }
+    else if (a === 'liberer-oui') { son('tap'); libereTout(); }
   }
   var minuteurInfo = 0;
   function info(t) { // la petite bulle de la coque
@@ -1538,19 +1655,32 @@
   function poseDefi() {
     var b;
     if (V.defi && V.defi.date === laDate()) return;
-    GG.sim.charge.scripts(['voiture-missions']).then(function () {
+    morceaux(['voiture-missions']).then(function () {
       V.defi = defiDu(laDate());
       b = V.racine && V.racine.querySelector('.co-boite-defi');
       if (b) { b.innerHTML = carteDefi(); if (!V.defi) b.classList.add('vide'); }
-    });
+    }, function () { /* parti ailleurs */ });
   }
 
   /* ---------- branchement sur la coque ---------- */
   var branche = false;
+  /* l’appli se recharge pour changer de version (GG.recharger, js/app.js) : on note où l’on en est, et le premier affichage y revient */
+  mod.avantRecharge = function () {
+    var c = V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : null, t = V.vue === 'tour' || V.vue === 'prep' && V.enTour;
+    sessionStorage.setItem('gg-voiture-ou', JSON.stringify({ m: c && !c.libre && !c.quotidien ? c.id : '', t: t ? 1 : 0, o: V.onglet }));
+  };
+  function retrouve() {
+    var q = null, m;
+    try { q = JSON.parse(sessionStorage.getItem('gg-voiture-ou')); sessionStorage.removeItem('gg-voiture-ou'); } catch (x) { /* rien à retrouver */ }
+    if (!q) return;
+    if (/^(missions|libre|garage|reglages)$/.test(q.o)) V.onglet = q.o;
+    m = laMission(q.m);
+    if (q.t && V.prog.tour) V.vue = 'tour'; else if (m) { V.mission = m; V.chapitre = m.chapitre; V.vue = 'fiche'; }
+  }
   mod.render = function (el, ctx) {
     var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
     V.el = el; V.ctx = ctx; V.prog = lisProgres();
-    if (autre && !D.occupe) { V.vue = 'accueil'; V.y = 0; V.erreur = ''; } // on revient d’ailleurs : le menu repart de la carte
+    if (autre && !D.occupe) { V.vue = 'accueil'; V.y = 0; V.erreur = ''; retrouve(); } // on revient d’ailleurs : le menu repart de la carte
     if (V.vue === 'tour' && !V.prog.tour) V.vue = 'accueil';
     if (d && d.id !== V.bilan) {
       if (V.sauteBilan) V.bilan = d.id; else {
@@ -1565,17 +1695,21 @@
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil') return false; revient(); return true; });
       root.addEventListener('resize', function () { if (visible()) cadreCarte(false); });
       // l’écran 3D et ses commandes sont légers : prêts d’avance, le geste « Démarrer » ouvre aussitôt le plein écran
-      setTimeout(function () { if (GG.sim.charge) GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes', 'voiture-charge']); }, 400);
+      setTimeout(function () { if (GG.sim.charge) morceaux(['inclinaison', 'ecran', 'commandes', 'voiture-charge']).catch(function () { /* parti ailleurs */ }); }, 400);
     }
     if (GG.sim.missionsVoiture && (!V.defi || V.defi.date !== laDate())) V.defi = defiDu(laDate());
     montre(false);
     if (GG.sim.charge) poseDefi();
   };
   mod._vue = function () { return V; };
+  mod._retrouve = retrouve;
+  mod._chemin = chemin;
+  mod._balade = function (p, releve) { V.prog = assainit(p); TEMPS.o = releve || null; TEMPS.etat = releve ? 'la' : ''; return balade(); };
   /* le HTML d’un écran, sans rien afficher : pour les essais */
   mod._html = function (o) {
     V.prog = assainit(o.progres); V.vue = o.vue || 'accueil'; V.onglet = o.onglet || 'missions'; V.mission = o.mission || null; V.chapitre = o.chapitre || ''; V.auto = o.auto || ''; V.defi = o.defi || null; V.ctx = { state: { dernier: o.dernier || null, players: [] } };
-    return V.vue === 'fiche' ? vueFiche() : V.vue === 'tour' ? vueTour() : V.vue === 'bilan' ? vueBilan() : V.onglet === 'libre' ? vueLibre() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions();
+    V.repart = !!o.repart; V.libere = !!o.libere; V.cible = o.mission || null; D.etat = o.etat || null; D.poids = o.poids || null; D.pret = o.pret || false; D.prets = o.prets || {}; D.loin = o.loin || {};
+    return refus() + (V.vue === 'prep' ? vuePrep() : V.vue === 'fiche' ? vueFiche() : V.vue === 'tour' ? vueTour() : V.vue === 'bilan' ? vueBilan() : V.onglet === 'libre' ? vueLibre() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions());
   };
 
   /* le terrain d’une mission, pour savoir quoi télécharger (js/sim/voiture-charge.js) */

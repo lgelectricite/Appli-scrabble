@@ -467,6 +467,7 @@
     function suiteBord(q0, q1, c, st) {
       if (c < 0) return;
       var b = c & 15, q, p = IP[q0], dr = R.dr[p], ville = (c & 64) !== 0, pont = (c & 32) !== 0, seche = false;
+      if (b === 5 && ville) b = 6;                                // en ville, un garde-corps : la glissière est une affaire de route
       E.b2 = drapeaux(p) | ((c & 16) ? 16 : 0) | (b >= 3 && b !== 5 && b !== 6 && b !== 10 ? 64 : 0); E.b3 = 0; E.a0 = 255; E.a1 = Math.floor(255 * hache(tro, Math.floor(UL[q0] / FENCE + 0.01), 3));
       /* hauteur du pied, refaite pour CETTE suite : à la jonction de deux bords, chacun garde la sienne */
       for (q = q0 - 1; q <= q1 + 1; q++) { YA[q] = yr(q, LA[q]) + ((c & 16) ? BORDURE * Math.min(1, LA[q] / 0.08) * Math.min(1, LA[q] * 2) : -0.04 * LA[q]); LI[q] = enCoin ? LC[q] : 1e9; }
@@ -1123,6 +1124,29 @@
   var NT1 = 257, HTEX = 386, UNITE = 0.02, BASE = -20;
   var NIVX = [0, 0, 129, 194, 227], NIVY = [0, 257, 257, 257, 257];     // place des cinq niveaux dans la couche 257 × 386
 
+  /*
+   * Nature du sol telle que la carte graphique la reçoit (4 bits de classe, 4 bits de densité des touffes). En ville, à une quinzaine de mètres d’une façade et à 36 m d’une rue, la terre et
+   * l’herbe du relevé deviennent du sol urbain (classe 7 : béton et vieil enrobé, herbe seulement là où la photo est verte) : les immeubles ne sortent plus d’un terrain vague.
+   * L’adhérence, elle, se lit toujours dans le relevé (r.terrain).
+   */
+  var N_SORTIE = null, N_BATI = null, N_VILLE = null;
+  function natures(r, parTuile, i, j, m) {
+    if (!r.bati) return m;
+    if (!N_SORTIE) { N_SORTIE = new Uint8Array(4096); N_BATI = new Uint8Array(4096); N_VILLE = new Uint8Array(4096); }
+    var zone = r.index.zone, T = r.index.tuile || 512, x0 = zone.x0 + i * T, z0 = zone.z0 + j * T, B = r.brut, R = r.reseau, a, c, k, l, q, u, w, n = 0;
+    N_BATI.fill(0); N_VILLE.fill(0); r.bati(i, j, N_BATI);
+    for (c = Math.max(0, j - 1); c <= Math.min(parTuile.nz - 1, j + 1); c++) for (a = Math.max(0, i - 1); a <= Math.min(parTuile.nx - 1, i + 1); a++) {
+      l = parTuile.l[c * parTuile.nx + a]; if (!l) continue;
+      for (k = 0; k < l.length; k++) {
+        q = l[k]; if (!(R.dr[q] & VILLE)) continue; u = Math.floor((B.x[q] - x0) / 8); w = Math.floor((B.z[q] - z0) / 8);
+        for (var g = Math.max(0, w - 4); g <= Math.min(63, w + 4); g++) for (var h = Math.max(0, u - 4); h <= Math.min(63, u + 4); h++) N_VILLE[g * 64 + h] = 1;
+      }
+    }
+    for (k = 0; k < 4096; k++) { c = m[k] & 15; if (c > 0 && c < 4 && N_VILLE[k] && (N_BATI[k] || ((k & 63) > 0 && N_BATI[k - 1]) || ((k & 63) < 63 && N_BATI[k + 1]) || (k > 63 && N_BATI[k - 64]) || (k < 4032 && N_BATI[k + 64]))) { N_SORTIE[k] = 7; n++; } else N_SORTIE[k] = m[k]; }
+    natures.ville = n;
+    return N_SORTIE;
+  }
+
   /* intervalles de route qui touchent chaque tuile (à 14 m près) */
   function routesParTuile(r) {
     var B = r.brut, R = r.reseau, zone = r.index.zone, T = r.index.tuile || 512, nx = Math.round(zone.l / T), nz = Math.round(zone.h / T), l = [], i, t, a, c, M = 14;
@@ -1145,14 +1169,17 @@
    * relever(r, parTuile, i, j, S, k, voisines, socle) → { etapes: [fonctions], h, carte, mi, ma, trous }
    *   h : hauteurs en 2 cm, cinq niveaux (2, 4, 8, 16, 32 m) dans une couche 257 × 386 ; aux niveaux grossiers le sol est abaissé partout où il passerait devant la route
    *   carte : 256² × 4 (+ réductions) : normale x, normale z, distance à la plate-forme, trou de tunnel
+   *   etabli (facultatif) : objet gardé d’une tuile à l’autre pour y reprendre les tableaux de travail (2,5 Mo par tuile, sinon laissés au ramasseur) ;
+   *            h, carte, reductions et niv ne valent alors que jusqu’au relevé suivant ; mi et ma restent à la tuile
    *   voisines : bits 1 ouest, 2 est, 4 nord, 8 sud : la tuile voisine existe ; sinon le bord rejoint le sol du décor, socle(x, z)
    */
-  function relever(r, parTuile, i, j, S, k, voisines, socle) {
+  function relever(r, parTuile, i, j, S, k, voisines, socle, etabli) {
     var zone = r.index.zone, T = r.index.tuile || 512, x0 = zone.x0 + i * T, z0 = zone.z0 + j * T, R = r.reseau, B = r.brut, liste = parTuile.l[j * parTuile.nx + i] || [];
-    var src = S.h, o0 = k * NT1 * NT1, n = NT1, H = new Float32Array(n * n), D = new Float32Array(n * n), Y = new Float32Array(n * n), G = new Uint8Array(n * n), N2 = new Float32Array(n * n);
-    var o = { h: new Uint16Array(n * HTEX), carte: null, reductions: [], mi: [], ma: [], trous: false, etapes: [], sous: null };
-    D.fill(99); Y.fill(1e4);
-    var Q = new Uint8Array(n * n), rang = 0;
+    function tab(nom, C, taille) { var x = etabli && etabli[nom]; if (!x) { x = new C(taille); if (etabli) etabli[nom] = x; } return x; }
+    var src = S.h, o0 = k * NT1 * NT1, n = NT1, H = tab('H', Float32Array, n * n), D = tab('D', Float32Array, n * n), Y = tab('Y', Float32Array, n * n), G = tab('G', Uint8Array, n * n), N2 = tab('N2', Float32Array, n * n);
+    var o = { h: tab('h', Uint16Array, n * HTEX), carte: null, reductions: [], mi: [], ma: [], trous: false, etapes: [], sous: null };
+    D.fill(99); Y.fill(1e4); G.fill(0);
+    var Q = tab('Q', Uint8Array, n * n), rang = 0; Q.fill(0);
 
     function lireHauteurs(c0, c1) {
       var a, c, p, q, ou;
@@ -1229,8 +1256,8 @@
     /* les pas de 10 à 40 cm du fichier, loin de la route, font des marches d’escalier : on les adoucit sans sortir de l’arrondi */
     var W = null;
     function adoucir(c0, c1, tour) {
-      var a, c, p, v, q;
-      if (!tour && !c0) W = new Float32Array(H); else if (!c0) W.set(H);
+      var a, c, p, v, q, ou0;
+      if (!c0) { W = W || tab('W', Float32Array, n * n); W.set(H); }
       for (c = Math.max(1, c0); c < Math.min(n - 1, c1); c++) for (a = 1, p = c * n + 1; a < n - 1; a++, p++) {
         if (!Q[p] || D[p] < 4) continue;
         q = 0.025 * (1 << Q[p]) * 1.05;
@@ -1238,7 +1265,6 @@
         H[p] = v;
       }
     }
-    var ou0 = 0;
     function rejoindre() {
       var a, c, p, v, q;
       /* bord sans voisine : on rejoint le sol du décor en 40 m */
@@ -1249,7 +1275,7 @@
     }
     var niv = [];
     function niveau(l) {
-      var m = (256 >> l) + 1, P = new Float32Array(m * m), c = 1 << l, a, b, p, tour, W0, W1, W2, i0, i1, i2, fx, fz, ci, cj, e, s2;
+      var m = (256 >> l) + 1, P = tab('niv' + l, Float32Array, m * m), c = 1 << l, a, b, p, tour, W0, W1, W2, i0, i1, i2, fx, fz, ci, cj, e, s2;
       for (b = 0; b < m; b++) for (a = 0; a < m; a++) P[b * m + a] = H[b * c * n + a * c];
       if (l && nR) for (tour = 0; tour < 5; tour++) {
         var touche = 0;
@@ -1267,7 +1293,7 @@
       for (b = 0; b < m; b++) for (a = 0; a < m; a++) o.h[(NIVY[l] + b) * n + NIVX[l] + a] = borne(Math.round((P[b * m + a] - BASE) / UNITE), 0, 65535);
     }
     var LR = null, nR = 0;
-    function noeudsDeRoute() { var p; LR = new Int32Array(n * n); for (p = 0; p < n * n; p++) if ((G[p] & 1) && H[p] < Y[p] + 2.5) LR[nR++] = p; }
+    function noeudsDeRoute() { var p; LR = tab('LR', Int32Array, n * n); for (p = 0; p < n * n; p++) if ((G[p] & 1) && H[p] < Y[p] + 2.5) LR[nR++] = p; }
     /* hauteurs extrêmes des carreaux : 16 mailles de côté à chaque niveau, tous niveaux confondus */
     function bornes(l) {
       var a, b, c, m = 16 >> l, p, q, v, P, e, y0, y1, y; var mi = new Float32Array(m * m).fill(1e9), ma = new Float32Array(m * m).fill(-1e9), f;
@@ -1281,7 +1307,7 @@
       o.mi.push(mi); o.ma.push(ma);
     }
     function dessinerCarte(b0, b1) {
-      var C = o.carte || (o.carte = new Uint8Array(256 * 256 * 4)), a, b, p, q, gx, gz, d, h, m, trous = o.sous;
+      var C = o.carte || (o.carte = tab('carte', Uint8Array, 256 * 256 * 4)), a, b, p, q, gx, gz, d, h, m, trous = o.sous;
       for (b = b0; b < b1; b++) for (a = 0; a < 256; a++) {
         p = b * n + a; q = (b * 256 + a) * 4;
         gx = (H[p + 1] - H[p] + H[p + n + 1] - H[p + n]) / 4; gz = (H[p + n] - H[p] + H[p + n + 1] - H[p + 1]) / 4; h = 1 / Math.sqrt(1 + gx * gx + gz * gz);
@@ -1300,7 +1326,7 @@
     function reduireCarte() {
       var l, P, m, a, b, q;
       for (l = 1, P = o.carte, m = 256; l < 6; l++) {
-        var N2 = new Uint8Array((m >> 1) * (m >> 1) * 4), M = m >> 1, e;
+        var N2 = tab('r' + l, Uint8Array, (m >> 1) * (m >> 1) * 4), M = m >> 1, e;
         for (b = 0; b < M; b++) for (a = 0; a < M; a++) for (e = 0; e < 4; e++) { q = (b * 2 * m + a * 2) * 4 + e; N2[(b * M + a) * 4 + e] = (P[q] + P[q + 4] + P[q + m * 4] + P[q + m * 4 + 4] + 2) >> 2; }
         o.reductions.push(N2); P = N2; m = M;
       }
@@ -1320,22 +1346,40 @@
   /*
    * Les réglages du socle, vu d’une voiture : on ne voit jamais la côte d’en haut, et la rue dessine tout ce qui est près.
    * L’avion garde les siens : deux réglages de plus, à côté des autres. Rend { monde, decor } : le nom à passer comme « qualite » à chacun.
-   * Mesuré : 75 000 à 140 000 triangles de moins par image, sans différence visible depuis la route.
+   * Mesuré : 75 000 à 140 000 triangles de moins par image, sans différence visible depuis la route. Et 25 Mo d’images : maisons et nuages du lointain
+   * en cases de 128 points, montagnes à 1 024, photos des tuiles où l’on ne va jamais (voir « pays » dans retailler) à 256. dpres = 0 : ces photos restent
+   * à 512, comme avant ; la place gagnée ne doit pas servir au socle à en reprendre deux de 1 024 (10,7 Mo) pour des collines à trois kilomètres.
    */
   function qualitesSocle(nom) {
     var D = GG.sim.decor && GG.sim.decor.QUALITES, M = GG.sim.monde && GG.sim.monde.qualites, rend = { monde: nom, decor: nom },
-      L = { eco: [0, 100, 800, 80], normale: [1700, 130, 1100, 120], haute: [2600, 240, 3000, 250] }[nom], c = 'corniche-' + nom, k;
+      L = { eco: [0, 100, 800, 80], normale: [1300, 130, 1100, 120], haute: [2600, 240, 3000, 250] }[nom], c = 'corniche-' + nom, k;
     if (!L) return rend;
-    if (D && D[nom]) { if (!D[c]) { D[c] = {}; for (k in D[nom]) D[c][k] = D[nom][k]; D[c].bati = L[1]; D[c].batiMax = L[2]; D[c].bateaux = L[3]; D[c].ombres = 0; } rend.decor = c; }
-    if (M && M[nom] && L[0]) { if (!M[c]) { M[c] = {}; for (k in M[nom]) M[c][k] = M[nom][k]; M[c].portee = L[0]; } rend.monde = c; }      // « eco » garde son nom : le socle y tient pour ses nuanceurs
+    if (D && D[nom]) { if (!D[c]) { D[c] = {}; for (k in D[nom]) D[c][k] = D[nom][k]; D[c].bati = L[1]; D[c].batiMax = L[2]; D[c].bateaux = L[3]; D[c].ombres = 0; if (nom !== 'haute') { D[c].atlas = Math.min(D[c].atlas, 128); D[c].nuage = Math.min(D[c].nuage, 128); } } rend.decor = c; }
+    if (M && M[nom] && L[0]) { if (!M[c]) { M[c] = {}; for (k in M[nom]) M[c][k] = M[nom][k]; M[c].portee = L[0]; if (nom !== 'haute') { M[c].loin = Math.min(M[c].loin, 1024); M[c].dpres = 0; } } rend.monde = c; }      // « eco » garde son nom : le socle y tient pour ses nuanceurs
     return rend;
   }
   /*
    * o : { relief32: paquet, index: corniche.json, route: r, secteurs: { 'c_r': paquetB } (facultatif) }
    * Rend une copie superficielle de donnees : relief.y, batiments, routes, vegetation sont neufs, le reste est partagé.
+   * Seul le rivage est aussi remplacé dans donnees même : un point tous les 32 m au lieu de 16 (l’avion, qui écope au ras de l’eau, garde les siens). 8,8 Mo deviennent 2,2, et autant sur la carte graphique.
    */
+  function rivageMoitie(R) {
+    var l = R.meta.l, h = R.meta.h, D = R.d, m = copie(R.meta), L = l >> 1, H = h >> 1, T = new Uint8Array(L * H), O = R.meta.zero, i, j, q, p = 0, v, u, SENS = [1, l, l + 1, l - 1];
+    /* de la terre mince : de l’eau des deux côtés à moins de 32 m */
+    function mince(k) { for (var s = 0, e; s < 4; s++) { e = SENS[s]; if ((D[k - e] < O || D[k - 2 * e] < O) && (D[k + e] < O || D[k + 2 * e] < O)) return true; } return false; }
+    for (j = 0; j < H; j++) for (i = 0, q = 2 * j * l; i < L; i++, q += 2, p++) {
+      v = (D[q] + D[q + 1] + D[q + l] + D[q + l + 1] + 2) >> 2;
+      if (v < O + 4 && i > 1 && j > 1 && i < L - 2 && j < H - 2) {      // une digue de vingt mètres se perdrait dans la moyenne : elle reste de la terre
+        u = Math.max(D[q], D[q + 1], D[q + l], D[q + l + 1]);
+        if (u > O && (D[q] > O && mince(q) || D[q + 1] > O && mince(q + 1) || D[q + l] > O && mince(q + l) || D[q + l + 1] > O && mince(q + l + 1))) v = Math.max(u, O + 4);
+      }
+      T[p] = v;
+    }
+    m.l = L; m.h = H; m.pas = R.meta.pas * 2; return { meta: m, d: T };
+  }
   function retailler(donnees, o) {
     var d = {}, k, M = donnees.monde || {}, Z = M.zone || { x0: donnees.x0 || 0, z0: donnees.z0 || 0 }, r = o.route, B = r && r.brut, i, j, a, c;
+    if (donnees.rivage && donnees.rivage.meta.pas < 32) donnees.rivage = rivageMoitie(donnees.rivage);
     for (k in donnees) d[k] = donnees[k];
     /* 1. le terrain du décor passe sous le nôtre */
     if (donnees.relief && o.relief32) {
@@ -1361,7 +1405,7 @@
           if (!touche) break;
         }
       }
-      d.relief = copie(donnees.relief); d.relief.y = Y;
+      d.relief = copie(donnees.relief); d.relief.y = Y; d.relief.jetable = true;      // le socle en tire ses propres hauteurs, puis rend ces 4 Mo
     }
     /* relief32 passe sous le relief fin partout, donc jusqu’à quarante mètres trop bas sur les pentes raides : vues de loin, les maisons y flotteraient.
        À plus de 80 m des routes, on le remonte près de sa vraie hauteur (les deux sols portent la même photo : qu’ils se touchent là-bas ne se voit pas). */
@@ -1378,6 +1422,7 @@
       }
     }
     /* carte des mailles de 8 m proches d’une route : 30 m et 40 m */
+    d.pays = { x0: o.index.zone.x0, z0: o.index.zone.z0, x1: o.index.zone.x0 + o.index.zone.l, z1: o.index.zone.z0 + o.index.zone.h };
     var P = 8, zc = o.index.zone, nl = Math.ceil(zc.l / P), nh = Math.ceil(zc.h / P), pres = new Uint8Array(nl * nh);
     if (B) for (i = 0; i < B.x.length; i += 3) {
       var x = Math.floor((B.x[i] - zc.x0) / P), z = Math.floor((B.z[i] - zc.z0) / P);
@@ -1452,6 +1497,7 @@
         if (dx * dx + dz * dz < 40 * 40 * 0.5) T2[vz * mv.l + vx] = 0;
       }
       d.vegetation = copie(V); d.vegetation.v = T2;
+      donnees.vegetation = d.vegetation;                       // le même résultat à chaque partie : inutile de garder les deux (2 Mo)
     }
     return d;
   }
@@ -1654,7 +1700,7 @@
     '      if ( ville > 0.5 && zone == 0.0 && px < 0.1 ) {',
     '        float cu = floor( u / 41.0 ), h = vH( vec2( cu, 320.0 + rue ) ); vec2 q = vec2( u - ( cu + 0.2 + 0.6 * h ) * 41.0, d - ( fract( h * 9.7 ) - 0.5 ) * ( larg.x + larg.y - 1.8 ) ); float ra = length( q );',
     '        if ( ra < 0.5 && h > 0.25 ) { float f = 1.0 - smoothstep( 0.325, 0.325 + 1.5 * px, ra ), an = ( smoothstep( 0.29 - px, 0.29, ra ) - smoothstep( 0.30, 0.30 + px, ra ) ); vec2 da = abs( fract( q / 0.075 ) - 0.5 );',
-    '          float mo = 1.0 - smoothstep( 0.2, 0.32, max( da.x, da.y ) ); s.alb = mix( s.alb, vec3( 0.075, 0.068, 0.060 ) * ( 0.75 + 0.6 * mo ), f ); s.alb *= 1.0 - 0.8 * an; s.rug = mix( s.rug, 0.45, f ); s.f0 = mix( s.f0, 0.25, f ); s.n.xy *= 1.0 - f; }',
+    '          float mo = 1.0 - smoothstep( 0.2, 0.32, max( da.x, da.y ) ); s.alb = mix( s.alb, vec3( 0.075, 0.068, 0.060 ) * ( 0.75 + 0.6 * mo ), f ); s.alb *= 1.0 - 0.8 * an; s.rug = mix( s.rug, 0.72, f ); s.f0 = mix( s.f0, 0.05, f ); s.n.xy *= 1.0 - f; }',
     '      }',
     '      if ( zone == 0.0 ) peindre( s, marquage( u, d, larg, mq, dr, fu, fd ), P.xz, vieux );',
     '      else { float g = mod( dr, 8.0 ), p = g < 1.5 ? 1.0 - vCreneau( ( d + 0.25 ) / 1.0, 0.5, fd ) : g < 2.5 ? 1.0 : vCreneau( d / 1.0, 0.5, fd ); peindre( s, p, P.xz, vieux ); }',
@@ -1847,12 +1893,14 @@
     '    vec3 c1 = vec3( 0.2 ), r1 = vec3( 0.0, 0.0, 0.9 ), c2, r2, teinte = clamp( al / max( dot( al, vec3( 0.333 ) ), 0.02 ), 0.5, 1.7 ); float cl = dot( al, vec3( 0.333 ) );',
     '    if ( kp > 0.0 ) {',
     /* deux matières mêlées par taches ; l’herbe sèche gagne en s’éloignant de la route */
-    '      int m1 = na == 2u || na == 1u ? 8 : na == 4u ? 9 : na == 5u ? 2 : na == 6u ? 9 : 7, m2 = na == 4u ? 2 : na == 5u || na == 2u || na == 1u ? 7 : 8;',
-    '      float me = smoothstep( 0.44, 0.60, g0.a * 0.62 + g1.a * 0.42 + veg * 0.16 - 0.06 ); if ( na == 4u || na == 6u ) me *= 0.35;',
+    '      int m1 = na == 2u || na == 1u ? 8 : na == 4u || na == 7u ? 9 : na == 5u ? 2 : na == 6u ? 9 : 7, m2 = na == 4u ? 2 : na == 5u || na == 2u || na == 1u ? 7 : 8;',
+    '      float me = smoothstep( 0.44, 0.60, g0.a * 0.62 + g1.a * 0.42 + veg * 0.16 - 0.06 ); if ( na == 4u || na == 6u ) me *= 0.35; if ( na == 7u ) { me = smoothstep( 0.42, 0.62, veg * 1.1 + ( g0.a - 0.5 ) * 0.5 ); teinte = mix( vec3( 1.0 ), teinte, max( 0.35, me ) ); }',
     '      float gv = ( 1.0 - smoothstep( 0.1, 2.6, plate + ( g0.a - 0.5 ) * 2.4 ) ) * 0.85; if ( m1 == 7 && vH( floor( xz * 0.0 ) ) < 2.0 && gv > 0.5 ) m1 = 2;',
     '      vMatiereP( m1, xz, 1.0, c1, r1 ); vMatiereP( m2, xz, 0.93, c2, r2 ); if ( m2 == 8 ) c2 = c2 * mix( vec3( 1.42, 1.16, 0.72 ), vec3( 1.02, 1.05, 0.80 ), smoothstep( 0.35, 0.65, veg + ( g1.r - 0.4 ) * 0.6 ) );',
     '      me *= 1.0 - gv; me = smoothstep( 0.25, 0.75, me + ( dot( vGrain( m2, c2 ), vec3( 0.333 ) ) - 1.0 ) * 0.22 );',
     '      c1 = mix( c1, c2, me ); r1 = mix( r1, r2, me ); c1 *= mix( vec3( 1.0 ), teinte, 0.45 ) * mix( 1.0, clamp( cl / 0.16, 0.6, 1.35 ), 0.55 );',
+    /* cour de ville : dalles grises de 80 cm, un joint creux, un peu de terre dans les taches */
+    '      if ( na == 7u ) { vec2 dl = abs( fract( xz / 0.8 ) - 0.5 ); float lj = 0.012 + 0.8 * px, jo = smoothstep( 0.5 - lj, 0.5 - lj * 0.3, max( dl.x, dl.y ) ) * clamp( 0.03 / ( px + 0.03 ), 0.0, 1.0 ), du = 1.0 - me; c1 = mix( c1, dot( c1, vec3( 0.333 ) ) * vec3( 0.90, 0.885, 0.855 ) * ( 0.94 + 0.12 * vH( floor( xz / 0.8 ) ) ), 0.8 * du ); c1 *= 1.0 - 0.45 * jo * du; }',
     '      vec3 g5 = vFin( xz, 1.93 ).rga; c1 *= 0.86 + 0.30 * g5.y;',
     '      al = mix( al, c1, kp ); N = normalize( N + vec3( r1.x, 0.0, r1.y ) * 1.0 * kp ); rug = mix( rug, r1.z, kp * 0.5 );',
     '    }',
@@ -1952,7 +2000,7 @@
     '  float t = na == 1u ? 1.0 : na == 2u ? 0.9 : na == 3u ? 0.6 : na == 0u ? 0.42 : na == 5u ? 0.05 : 0.0; t *= 0.55 + 0.6 * den;',
     '  vec2 n = ct.xy * 2.0 - 1.0; n *= abs( n ); float ny = sqrt( max( 0.02, 1.0 - dot( n, n ) ) );',
     '  float amas = texture2D( mGrain, xz / 23.0 ).a; t *= smoothstep( 0.30, 0.62, amas + 0.22 * h2.x ) * smoothstep( 0.45, 0.75, ny );',
-    '  float bord = smoothstep( 0.02, 0.35, dr ) * ( 1.0 - smoothstep( 0.9, 2.6, dr ) ); if ( na != 4u && na != 6u ) t = max( t, bord * 0.95 ); t *= smoothstep( 0.02, 0.40, dr + ( h.x - 0.5 ) * 0.2 );',
+    '  float bord = smoothstep( 0.02, 0.35, dr ) * ( 1.0 - smoothstep( 0.9, 2.6, dr ) ); if ( na < 4u || na == 5u ) t = max( t, bord * 0.95 ); t *= smoothstep( 0.02, 0.40, dr + ( h.x - 0.5 ) * 0.2 );',
     '  if ( h2.y > t ) return;',
     '  vec2 q = f * 256.0, i = floor( q ), r = q - i; ivec2 p = ivec2( i ); float a = lireH( p, L ), b = lireH( p + ivec2( 1, 0 ), L ), d = lireH( p + ivec2( 0, 1 ), L ), e = lireH( p + ivec2( 1, 1 ), L );',
     '  float y = r.x > r.y ? a + ( b - a ) * r.x + ( e - b ) * r.y : a + ( e - d ) * r.x + ( d - a ) * r.y; if ( y < 0.4 ) return;',
@@ -1992,8 +2040,8 @@
   ].join('\n');
 
   /* six touffes peintes brin à brin : graminée sèche, herbe verte, folle avoine, rosette, thym, ciste */
-  function atlasTouffes(THREE) {
-    var C = document.createElement('canvas'), c, k, i, g = 1; C.width = 2048; C.height = 512; c = C.getContext('2d');
+  function atlasTouffes(THREE, e) {                             // e : 2 en « haute » (2048 × 512), 1 ailleurs, quatre fois moins lourd : 2 mm par point sur une touffe de 60 cm
+    var C = document.createElement('canvas'), c, k, i, g = 1; C.width = 1024 * e; C.height = 256 * e; c = C.getContext('2d');
     function h() { g = (g * 16807) % 2147483647; return g / 2147483647; }
     function rvb(r, v, b, k2) { return 'rgb(' + Math.round(borne(r * k2, 0, 255)) + ',' + Math.round(borne(v * k2, 0, 255)) + ',' + Math.round(borne(b * k2, 0, 255)) + ')'; }
     var L = 1024 / 6;
@@ -2004,7 +2052,7 @@
     }
     for (k = 0; k < 6; k++) {
       var ox = L * (k + 0.5), n = [190, 200, 120, 90, 0, 0][k];
-      c.save(); c.scale(2, 2); c.beginPath(); c.rect(L * k + 2, 0, L - 4, 256); c.clip();
+      c.save(); c.scale(e, e); c.beginPath(); c.rect(L * k + 2, 0, L - 4, 256); c.clip();
       for (i = 0; i < n; i++) {
         var p = i / n, an = (h() - 0.5) * (k === 3 ? 2.6 : 1.5), l = (k === 3 ? 90 : 150) * (0.45 + 0.65 * h()) * (1 - 0.25 * Math.abs(an)), cl = 0.55 + 0.75 * p * (0.6 + 0.6 * h()), x = ox + (h() - 0.5) * (k === 3 ? 26 : 50), b;
         if (k === 0) brin(x, 254, l, an, an * 0.5 + (h() - 0.5) * 0.5, 1.6 + 1.7 * h(), rvb(140, 116, 70, cl), rvb(212, 186, 128, cl));
@@ -2032,13 +2080,14 @@
       c.restore();
     }
     var t = new THREE.CanvasTexture(C); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 2; t.needsUpdate = true;
+    t.onUpdate = function () { t.onUpdate = null; C.width = C.height = 0; };      // la carte graphique a sa copie : la toile (4 Mo) est rendue
     return t;
   }
 
   /* ================================================================== 7. la pièce */
   var QUALITES = {
     eco: { proche: 200, loin: 1100, sommets: 210000, indices: 1000000, couches: 16, fines: 4, demis: 16, portee: 92, touffes: 0, budget: 2 },
-    normale: { proche: 330, loin: 1500, sommets: 390000, indices: 1900000, couches: 24, fines: 9, demis: 24, portee: 118, touffes: 1, budget: 2.5 },
+    normale: { proche: 330, loin: 1500, sommets: 390000, indices: 1900000, couches: 24, fines: 6, demis: 24, portee: 96, touffes: 1, budget: 2.5 },
     haute: { proche: 430, loin: 1500, sommets: 420000, indices: 2100000, couches: 32, fines: 12, demis: 32, portee: 150, touffes: 1.6, budget: 3 }
   };
 
@@ -2049,7 +2098,7 @@
   }
 
   function construire(o, THREE, mx, aMoi) {
-    var r = o.route, monde = o.monde, renderer = o.renderer, scene = o.scene, gl = renderer.getContext(), Q = QUALITES[o.qualite] || QUALITES.normale, nomQ = QUALITES[o.qualite] ? o.qualite : 'normale';
+    var r = o.route, monde = o.monde, renderer = o.renderer, scene = o.scene, gl = renderer.getContext(), Q = copie(QUALITES[o.qualite] || QUALITES.normale), nomQ = QUALITES[o.qualite] ? o.qualite : 'normale';
     var R = r.reseau, B = r.brut, index = r.index, zone = index.zone, X0 = zone.x0, Z0 = zone.z0, T = index.tuile || 512, SEC = index.secteur || 2048;
     var mort = false, jetables = [], groupe = new THREE.Group(), socle = monde.hauteur ? monde.hauteur.bind(monde) : null, p = { matieres: mx, qualite: nomQ };
     groupe.name = 'paysage'; scene.add(groupe);
@@ -2110,9 +2159,8 @@
 
     /* ---------------------------------------------------------------- la réserve */
     var maille = mailleur(r, { lampes: lampesPres, portails: portailIci, ilot: ilotIci }), E = Brouillon(16000), CV = Q.sommets, CI = Q.indices, tasV = Tas(CV), tasI = Tas(CI);
-    var aP = new THREE.BufferAttribute(new Float32Array(CV * 4), 4), aQ = new THREE.BufferAttribute(new Int16Array(CV * 4), 4), aN = new THREE.BufferAttribute(new Int8Array(CV * 4), 4, true), aA = new THREE.BufferAttribute(new Uint8Array(CV * 4), 4, true), aB = new THREE.BufferAttribute(new Uint8Array(CV * 4), 4, true), aI = new THREE.BufferAttribute(new Uint32Array(CI), 1);
-    var geo = garder(new THREE.BufferGeometry());
-    geo.setAttribute('position', aP); geo.setAttribute('aP', aP); geo.setAttribute('aQ', aQ); geo.setAttribute('aN', aN); geo.setAttribute('aA', aA); geo.setAttribute('aB', aB); geo.setIndex(aI);
+    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: { aP: 'f32', aQ: 'i16', aN: 'i8', aA: 'u8', aB: 'u8' } }), geo = garder(new THREE.BufferGeometry());
+    geo.setAttribute('position', res0.attributs.aP); ['aP', 'aQ', 'aN', 'aA', 'aB'].forEach(function (n) { geo.setAttribute(n, res0.attributs[n]); }); geo.setIndex(res0.indices);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
 
     /* ---------- morceaux : tout le réseau est découpé d’avance ; ne sont bâtis que ceux qui servent */
@@ -2151,7 +2199,7 @@
     }
     var nbBatis = 0, pleine = false;
     function batir(id) {
-      var g = mG[id], res, l, q, n, a, b, j, I, tot = 0;
+      var g = mG[id], res, l, q, n, a, b, tot = 0;
       if (g === 0) res = maille.proche(E, mT[id], mA[id], mZ[id]); else if (g === 1) res = maille.loin(E, mT[id], mA[id], mZ[id]); else if (g === 2) res = maille.carrefour(E, mT[id]);
       else if (g === 3) res = maille.bouche(E, lB[mT[id]]); else if (g === 4) res = maille.ouvrage(E, lO[mT[id]]); else if (g === 6) res = mX[id] < 1e8 ? maille.ilot(E, mX[id], mZz[id], mY[id], mZ[id] * 0.1) : null; else res = barrages[mT[id]] ? maille.barrage(E, barrages[mT[id]].t, barrages[mT[id]].u) : null;
       liberer(id);
@@ -2160,10 +2208,8 @@
       a = tasV.prendre(E.n); b = a < 0 ? -1 : tasI.prendre(tot);
       if (b < 0) { if (a >= 0) tasV.rendre(a, E.n); pleine = true; return false; }
       n = E.n; mV[id] = a; mNv[id] = n; mI[id] = b; mNi[id] = tot; mE[id] = 1; nbBatis++;
-      aP.array.set(E.P.subarray(0, n * 4), a * 4); aQ.array.set(E.Q.subarray(0, n * 4), a * 4); aN.array.set(E.N.subarray(0, n * 4), a * 4); aA.array.set(E.A.subarray(0, n * 4), a * 4); aB.array.set(E.B.subarray(0, n * 4), a * 4);
-      [aP, aQ, aN, aA, aB].forEach(function (x) { x.addUpdateRange(a * 4, n * 4); x.needsUpdate = true; });
-      for (q = 0, l = b; q < 9; q++) { I = E.I[q]; mDeb[id * 9 + q] = l * 4; mNb[id * 9 + q] = E.nI[q]; for (j = 0; j < E.nI[q]; j++) aI.array[l++] = I[j] + a; }
-      aI.addUpdateRange(b, tot); aI.needsUpdate = true;
+      res0.ecrire('aP', a, E.P, n); res0.ecrire('aQ', a, E.Q, n); res0.ecrire('aN', a, E.N, n); res0.ecrire('aA', a, E.A, n); res0.ecrire('aB', a, E.B, n);
+      for (q = 0, l = b; q < 9; q++) { mDeb[id * 9 + q] = l * 4; mNb[id * 9 + q] = E.nI[q]; res0.indicer(l, E.I[q], E.nI[q], a); l += E.nI[q]; }
       return true;
     }
 
@@ -2241,7 +2287,7 @@
       var e = envois[0], tu = e.tu, l = e.etage || 0, c = 520, m, d, src = e.img, bon = tu.couche >= 0 && (tu.generation || 0) === e.gen;
       if (bon && !l && tu.fine < 0) l = 1;
       if (bon) {
-        if (!toile) { toile = document.createElement('canvas'); toile.width = 520; toile.height = 800; ctx = toile.getContext('2d', { willReadFrequently: true }); }
+        if (!toile) { toile = document.createElement('canvas'); toile.width = toile.height = 260; ctx = toile.getContext('2d', { willReadFrequently: true }); }
         if (!l) { tabF.envoyer(tu.fine, src, 0); e.pleine = true; e.fine = tu.fine; }
         else {
           if (l === 1) { if (!e.pleine) e.fine = -1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'medium'; }
@@ -2288,13 +2334,15 @@
         q = (NIVY[l] + c) * NT1 + NIVX[l] + a; h2[q] = Math.max(0, h2[q] - 15);
       }
     }
+    var etabli = { tuile: null };                                 // les tableaux de travail du relevé, à la tuile qui y travaille
+    function etabliPour(tu) { if (etabli.tuile && etabli.tuile !== tu && etabli.tuile.travail) return null; etabli.tuile = tu; return etabli; }
     function avancerTuile(tu) {                                   // une étape de calcul ; vrai quand la tuile est posée
       var w = tu.travail;
-      if (!w) { w = tu.travail = relever(r, parTuile, tu.i, tu.j, tu.S, tu.k, tu.voisines, socle ? socleSous : null); tu.etape = 0; return false; }
+      if (!w) { w = tu.travail = relever(r, parTuile, tu.i, tu.j, tu.S, tu.k, tu.voisines, socle ? socleSous : null, etabliPour(tu)); tu.etape = 0; return false; }
       if (tu.etape < w.etapes.length) { w.etapes[tu.etape++](); return false; }
       degagerVoie(tu, w.carte); if (aire) degagerAire(tu, w.carte, w.h); tabH.envoyer(tu.couche, w.h, 0); tabC.envoyer(tu.couche, w.carte, 0);
       for (var l = 0; l < w.reductions.length && l < 5; l++) tabC.envoyer(tu.couche, w.reductions[l], l + 1, 128 >> l, 128 >> l);
-      tabN.envoyer(tu.couche, tu.S.m.subarray(tu.k * 4096, tu.k * 4096 + 4096), 0);
+      tabN.envoyer(tu.couche, natures(r, parTuile, tu.i, tu.j, tu.S.m.subarray(tu.k * 4096, tu.k * 4096 + 4096)), 0);
       tu.mi = w.mi; tu.ma = w.ma; tu.trous = w.trous; tu.travail = null; tu.releve = true; if (tu.photo || !o.image || tu.essais > 3) { tu.pret = true; noter(tu); }
       return true;
     }
@@ -2374,19 +2422,19 @@
       for (a = nFile; a > 0 && dFile[a - 1] > d; a--) { dFile[a] = dFile[a - 1]; file[a] = file[a - 1]; }
       dFile[a] = d; file[a] = id; nFile++;
     }
+    function auBord(id, x, z) { var dx = mX[id] - x, dz = mZz[id] - z, d = Math.sqrt(dx * dx + dz * dz) - mR[id]; return d > 0 ? d : 0; }
     function choisirTout(x, z) {
-      var i2, j, d, f, tu, n, dx, dz, besoin;
+      var i2, j, d, tu, n, dx, dz, besoin;
       choixX = x; choixZ = z; choixT = 0; nFile = 0;
-      function dd(id) { dx = mX[id] - x; dz = mZz[id] - z; f = Math.sqrt(dx * dx + dz * dz) - mR[id]; return f > 0 ? f : 0; }
       for (i2 = L0; i2 < C0; i2++) {
-        d = dd(i2);
+        d = auBord(i2, x, z);
         if (d > Q.loin + 260) { if (mV[i2] >= 0) liberer(i2); }
         else if (d < Q.loin + 60 && (mE[i2] === 0 || mE[i2] === 2)) demander(i2, d < Q.proche ? 200 + d * 0.5 : 300 + d);
         if (d > Q.proche + 150) { if (mV[mF0[i2]] >= 0 || mV[mF1[i2] - 1] >= 0) for (j = mF0[i2]; j < mF1[i2]; j++) if (mV[j] >= 0) liberer(j); }
-        else if (d < Q.proche + 40) for (j = mF0[i2]; j < mF1[i2]; j++) if (mE[j] === 0 || mE[j] === 2) demander(j, dd(j));
+        else if (d < Q.proche + 40) for (j = mF0[i2]; j < mF1[i2]; j++) if (mE[j] === 0 || mE[j] === 2) demander(j, auBord(j, x, z));
       }
-      for (i2 = C0; i2 < N; i2++) { d = dd(i2); n = mG[i2] === 4 ? Q.loin : 640; if (d > n + 200) { if (mV[i2] >= 0) liberer(i2); else if (mE[i2] === 3 && mG[i2] < 5) mE[i2] = 0; } else if (d < n && (mE[i2] === 0 || mE[i2] === 2)) demander(i2, mG[i2] === 4 ? d * 0.5 : d + 10); }
-      if (pleine) { pleine = false; for (i2 = L0; i2 < C0; i2++) if (mV[i2] >= 0 && dd(i2) > Q.loin * 0.8) liberer(i2); }
+      for (i2 = C0; i2 < N; i2++) { d = auBord(i2, x, z); n = mG[i2] === 4 ? Q.loin : 640; if (d > n + 200) { if (mV[i2] >= 0) liberer(i2); else if (mE[i2] === 3 && mG[i2] < 5) mE[i2] = 0; } else if (d < n && (mE[i2] === 0 || mE[i2] === 2)) demander(i2, mG[i2] === 4 ? d * 0.5 : d + 10); }
+      if (pleine) { pleine = false; for (i2 = L0; i2 < C0; i2++) if (mV[i2] >= 0 && auBord(i2, x, z) > Q.loin * 0.8) liberer(i2); }
       /* tuiles : les plus proches d’abord, dans la limite des couches */
       for (i2 = 0; i2 < tuiles.length; i2++) { tu = tuiles[i2]; dx = Math.max(tu.x0 - x, 0, x - tu.x0 - T); dz = Math.max(tu.z0 - z, 0, z - tu.z0 - T); tu.d = Math.sqrt(dx * dx + dz * dz); }
       tuiles.sort(parDistance);
@@ -2573,28 +2621,40 @@
     })();
     /* ---- touffes : le nuanceur les pose lui-même sur le relief ; on ne choisit que les carrés de 4 et 8 m qui se voient */
     if (Q.touffes) (function () {
-      var NB = 64, CMAX = 220, ROND = nomQ === 'haute' ? 46 : 38, PRES = 13, g = garder(new THREE.InstancedBufferGeometry()), P = [], W = [], I = [], k2, q, a, tex = garder(atlasTouffes(THREE)), car = new THREE.Vector4(0, 0, 0, 0);
+      var NB = 64, CMAX = 220, ROND = nomQ === 'haute' ? 46 : 38, PRES = 13, g = garder(new THREE.InstancedBufferGeometry()), P = [], W = [], I = [], k2, q, a, tex = garder(atlasTouffes(THREE, nomQ === 'haute' ? 2 : 1)), car = new THREE.Vector4(0, 0, 0, 0);
       for (k2 = 0; k2 < NB; k2++) for (q = 0; q < 2; q++) { a = P.length / 3; P.push(-1, 0, q, 1, 0, q, 1, 1, q, -1, 1, q); W.push(k2, k2, k2, k2); I.push(a, a + 1, a + 2, a, a + 2, a + 3); }
       var A = new THREE.InstancedBufferAttribute(new Float32Array(CMAX * 4), 4); A.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aRang', new THREE.BufferAttribute(new Float32Array(W), 1)); g.setAttribute('aCarre', A); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
       var uCar = { value: car }, mat = mx.nuanceur({ sommets: TOUFFE_V, fragments: TOUFFE_F, uniformes: Object.assign({ uTouffes: { value: tex }, uSuivi: uCar, uRond: { value: new THREE.Vector4(PRES, ROND, X0, Z0) } }, pris(['uSolH', 'uCarteF', 'uNature', 'uIndex', 'uPhotoD', 'uZoneC'])), cote: THREE.DoubleSide, couverture: true });
-      var m = new THREE.Mesh(g, mat), n = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.renderOrder = 4; groupe.add(m);
+      var m = new THREE.Mesh(g, mat), n = 0, coupees = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.renderOrder = 4; groupe.add(m);
       function carre(x, z, c, y0, y1) {
         var dx = Math.max(x, 0, -x - c), dz = Math.max(z, 0, -z - c), d = Math.sqrt(dx * dx + dz * dz);
         if (n >= CMAX || !boiteVue(x - 0.6, y0, z - 0.6, x + c + 0.6, y1, z + c + 0.6)) return;
         if (c === 4 ? d > PRES : d > ROND) return;
         A.array[n * 4] = x + cx - X0; A.array[n * 4 + 1] = z + cz - Z0; A.array[n * 4 + 2] = c; A.array[n * 4 + 3] = 0; n++;
       }
+      /* « mesh.visible = false » les coupe pour de bon (téléphone trop lent), jusqu’à « = true » ; le reste du temps, elles se montrent s’il y en a */
+      Object.defineProperty(m, 'visible', { configurable: true, enumerable: true, get: function () { return n > 0 && !coupees; }, set: function (v) { coupees = !v; } });
       touffes = {
         mesh: m, voir: function () {
           var i2, j2, c, x, z; n = 0;
+          if (coupees) return;
           if (hSol < 16) for (c = 4; c <= 8; c += 4) { var ray = c === 4 ? PRES : ROND, i0 = Math.floor((cx - ray) / c), i1 = Math.floor((cx + ray) / c), j0 = Math.floor((cz - ray) / c), j1 = Math.floor((cz + ray) / c); for (j2 = j0; j2 <= j1; j2++) for (i2 = i0; i2 <= i1; i2++) carre(i2 * c - cx, j2 * c - cz, c, -hSol - 14, 16); }
-          g.instanceCount = n; m.visible = n > 0; if (n) { A._updateRange.count = n * 4; A.needsUpdate = true; }
+          g.instanceCount = n; if (n) { A._updateRange.count = n * 4; A.needsUpdate = true; }
         },
         suivi: function (x, y, z, v) { car.set(x, y, z, Math.min(1, (v || 0) / 14)); },
-        stats: function () { return { triangles: n * NB * 4, appels: n ? 1 : 0, octets: 1024 * 256 * 4 * 1.333 }; }, detruire: function () {}
+        stats: function () { return { triangles: n * NB * 4, appels: n ? 1 : 0, octets: 1024 * 256 * 4 * 1.333 * (nomQ === 'haute' ? 4 : 1) }; }, detruire: function () {}
       };
     })();
+
+    /* ---------------------------------------------------------------- téléphone à la peine : on dessine moins loin. Rend faux quand il n’y a plus rien à ôter. */
+    var allege = 0;
+    p.alleger = function () {
+      if (allege >= 2) return false;
+      allege++; if (touffes) touffes.mesh.visible = false;
+      Q.proche *= 0.72; Q.loin *= 0.78; Q.portee *= 0.85; RMAX *= 0.72; aise = Math.min(aise, 0.8); choixX = 1e9;
+      return true;
+    };
 
     /* ---------------------------------------------------------------- bilan */
     p.stats = function () {
@@ -2631,6 +2691,6 @@
     return p;
   }
 
-  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, retailler: retailler, qualitesSocle: qualitesSocle, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
+  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, natures: natures, retailler: retailler, qualitesSocle: qualitesSocle, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.paysage;
 })(typeof self !== 'undefined' ? self : globalThis);

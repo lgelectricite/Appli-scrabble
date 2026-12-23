@@ -213,7 +213,7 @@ console.log('--- Raccord avec le décor');
   var don = { monde: JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'cote-azur', 'monde.json'))), relief: av('relief.bin') }, avant = new Uint16Array(don.relief.y), d = P.retailler(don, { route: r, index: index, relief32: bin('relief32.bin') });
   var m = don.relief.meta, i, haut2 = 0, bas = 0, unite = m.unite || 0.25;
   for (i = 0; i < avant.length; i++) { if (avant[i] !== don.relief.y[i]) haut2++; if (d.relief.y[i] !== avant[i]) bas++; }
-  verifie(!haut2, 'les données du socle ne sont pas modifiées sur place'); verifie(bas > 100 && bas < avant.length * 0.25, 'nœuds du terrain lointain repris', bas + ' sur ' + avant.length);
+  verifie(!haut2, 'les données du socle ne sont pas modifiées sur place'); verifie(d.relief.jetable === true && d.pays && d.pays.x0 <= index.zone.x0 && d.pays.x1 >= index.zone.x0 + index.zone.l && !don.relief.jetable && !don.pays, 'le relief repris est jetable et la zone du jeu connue du socle ; les données de l’avion restent telles quelles'); verifie(bas > 100 && bas < avant.length * 0.25, 'nœuds du terrain lointain repris', bas + ' sur ' + avant.length);
   var perce = 0, n = 0, Z = don.monde.zone, a, x, z, gx, gz, c, e, h, L = m.l;
   for (i = 0; i < B.x.length; i += 2) {
     if (!(R.dr[i] & TUNNEL)) continue;
@@ -222,7 +222,64 @@ console.log('--- Raccord avec le décor');
     n++; if (h > B.y[i] - 0.15 && h < B.y[i] + 6) perce++;
   }
   verifie(perce === 0, 'le terrain lointain ne traverse aucun tunnel', perce + ' sur ' + n);
+  /* le rivage à 32 m au lieu de 16 : quatre fois moins lourd, sans perdre les digues */
+  var fin = av('rivage.bin'), D16 = fin.d, l6 = fin.meta.l, d2 = { monde: don.monde, rivage: fin }, d3 = P.retailler(d2, { route: r, index: index }), V = d3.rivage, l3 = V.meta.l, zx = index.zone, mince = 0, tenu = 0, terre = 0, perdue = 0, mer = 0, noyee = 0, s1, e1, b1, b2, j;
+  function lu32(X, Y) { var g = X / 2 - 0.25, f = Y / 2 - 0.25, a = Math.floor(g), b = Math.floor(f), q = b * l3 + a; g -= a; f -= b; return (V.d[q] * (1 - g) + V.d[q + 1] * g) * (1 - f) + (V.d[q + l3] * (1 - g) + V.d[q + l3 + 1] * g) * f - 128; }
+  for (j = Math.round((zx.z0 - Z.z0) / 16); j < (zx.z0 + zx.h - Z.z0) / 16; j++) for (i = Math.round((zx.x0 - Z.x0) / 16); i < (zx.x0 + zx.l - Z.x0) / 16; i++) {
+    a = j * l6 + i; if (D16[a] > 128) { terre++; if (lu32(i, j) <= 0) perdue++; } else if (D16[a] < 128) { mer++; if (lu32(i, j) >= 0) noyee++; continue; } else continue;
+    for (s1 = 0, b1 = false; s1 < 4 && !b1; s1++) { e1 = [1, l6, l6 + 1, l6 - 1][s1]; b1 = (D16[a - e1] < 128 || D16[a - 2 * e1] < 128) && (D16[a + e1] < 128 || D16[a + 2 * e1] < 128); }
+    if (b1) { mince++; if (lu32(i, j) > 0) tenu++; }
+  }
+  verifie(V.meta.pas === 32 && V.d.length === D16.length / 4 && d2.rivage === V && P.retailler(d2, { route: r, index: index }).rivage === V, 'rivage : un point sur 32 m, rangé à la place du premier, une seule fois', rond(D16.length / 1048576, 1) + ' → ' + rond(V.d.length / 1048576, 1) + ' Mo');
+  verifie(mince > 200 && tenu > mince * 0.95 && perdue < terre * 0.002 && noyee < mer * 0.01, 'rivage : digues et jetées restent de la terre, le trait de côte ne bouge pas', tenu + ' points de digue sur ' + mince + ', terre perdue ' + perdue + ' sur ' + terre + ', mer perdue ' + noyee + ' sur ' + mer);
 })();
 
-console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
-if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
+/* ================================================================== les réglages du socle, vus d’une voiture */
+(function () {
+  var M = require('../js/sim/monde.js').qualites, avant = JSON.stringify(M.normale), n = P.qualitesSocle('normale'), h = P.qualitesSocle('haute'), a = M[n.monde], b = M[h.monde];
+  verifie(a && b && n.monde !== 'normale' && JSON.stringify(M.normale) === avant && a.portee < M.normale.portee, 'réglages du décor lointain : la voiture a les siens, ceux de l’avion ne bougent pas', n.monde + ', ' + h.monde);
+  verifie(a.loin === 1024 && a.dpres === 0 && b.loin === M.haute.loin && b.dpres === M.haute.dpres && P.qualitesSocle('eco').monde === 'eco', 'hors haute, les photos du lointain restent petites : 10,7 Mo que le socle ne reprend pas');
+})();
+
+/* ================================================================== le sol de ville */
+console.log('--- Sol de ville');
+(function () {
+  var parTuile = P.routesParTuile(r), c, nT = 0, n7 = 0, tv = 0, faux = 0, garde = 0, loin = 0, avant, m, w, ij, k, i, t = process.cpuUsage().user, pire = 0, tt, NT2 = 4096, E1 = {}, a1, a2, dif = 0, q;
+  for (c in index.secteurs) for (k = 0; k < index.secteurs[c].length; k++) {
+    ij = index.secteurs[c][k].split('_').map(Number); m = S[c].m.subarray(k * NT2, k * NT2 + NT2); avant = m.slice(); tt = process.cpuUsage().user; w = P.natures(r, parTuile, ij[0], ij[1], m); pire = Math.max(pire, process.cpuUsage().user - tt); nT++;
+    if (P.natures.ville) tv++; n7 += P.natures.ville || 0;
+    for (i = 0; i < NT2; i++) { if (m[i] !== avant[i]) garde++; if (w[i] !== m[i] && (w[i] !== 7 || (m[i] & 15) < 1 || (m[i] & 15) > 3)) faux++; }
+  }
+  t = (process.cpuUsage().user - t) / 1000;
+  verifie(!garde && !faux, 'seules la terre et l’herbe deviennent du sol urbain ; le relevé, où se lit l’adhérence, ne bouge pas', garde + ' et ' + faux);
+  verifie(tv > 20 && tv < nT * 0.8 && n7 * 64 / 1e6 > 0.2 && n7 * 64 / 1e6 < 6, 'du sol urbain au pied des façades, pas dans la campagne', rond(n7 * 64 / 1e6, 2) + ' km² sur ' + tv + ' tuiles de ' + nT + ', ' + rond(t / nT, 1) + ' ms par tuile');
+  /* le tablier de travail réutilisé d’une tuile à l’autre rend le même relief */
+  for (c in index.secteurs) { for (k = 0; k < Math.min(3, index.secteurs[c].length); k++) { ij = index.secteurs[c][k].split('_').map(Number); a1 = P.relever(r, parTuile, ij[0], ij[1], S[c], k, 15, null); a2 = P.relever(r, parTuile, ij[0], ij[1], S[c], k, 15, null, E1); for (q in a1) if (a1[q] && a1[q].length && a1[q].BYTES_PER_ELEMENT) for (i = 0; i < a1[q].length; i++) if (a1[q][i] !== a2[q][i]) dif++; } }
+  verifie(!dif && Object.keys(E1).length > 3, 'relief d’une tuile : mêmes nombres avec les tableaux réutilisés', Object.keys(E1).length + ' tableaux gardés');
+})();
+
+/* ================================================================== les matières : leur poids en texture, et ce qu’on rend en route */
+console.log('--- Matières');
+var MX = require('../js/sim/voiture-matieres.js'), THREE = require('../vendor/three.min.js');
+function matieres(qualite) {
+  var envois = {}, fermees = 0, toiles = [], etats = {}, num = 1, ici = 0;
+  var gl = new Proxy({}, { get: function (o, k) {
+    if (typeof k !== 'string') return undefined; if (k === k.toUpperCase()) return k;
+    return function () { var a = arguments; if (k === 'createTexture') return num++; if (k === 'texStorage3D') etats[ici] = [a[3], a[5], a[1]]; if (k === 'texSubImage3D') { envois[ici] = (envois[ici] || 0) + 1; if (a[5] !== etats[ici][0] || a[10].width !== etats[ici][0]) throw new Error('image de travers : ' + a[10].width); } return null; };
+  } });
+  var renderer = { getContext: function () { return gl; }, capabilities: { getMaxAnisotropy: function () { return 4; } }, properties: { get: function () { return {}; }, remove: function () {} }, state: { activeTexture: function () {}, bindTexture: function (T, id) { ici = id; }, unbindTexture: function () {} } };
+  globalThis.document = { createElement: function () { var c = { width: 0, height: 0, getContext: function () { return { drawImage: function () {} }; } }; toiles.push(c); return c; } };
+  return MX.creer({ THREE: THREE, renderer: renderer, monde: { uniformes: {}, glsl: {} }, qualite: qualite, image: function () { return Promise.resolve({ width: 512, height: 512, close: function () { fermees++; } }); } }).then(function (mx) {
+    delete globalThis.document;
+    return { mo: mx.octets() / 1e6, fermees: fermees, images: MX.NOMS.length * 2, envois: envois, toiles: toiles.filter(function (c) { return c.width || c.height; }).length, niveaux: Object.keys(etats).every(function (k) { return etats[k][2] === Math.log(etats[k][0]) / Math.LN2 + 1; }) };
+  });
+}
+Promise.all([]).then(function () { return matieres('normale'); }).then(function (n) {
+  return matieres('eco').then(function (e) { return matieres('haute').then(function (h) {
+    verifie(n.mo < 21.5 && e.mo < 9 && h.mo < 34, 'poids des matières tenu', [e.mo, n.mo, h.mo].map(function (x) { return rond(x, 1); }).join(' / ') + ' Mo en eco, normale, haute');
+    verifie([n, e, h].every(function (q) { return q.fermees === q.images && !q.toiles && q.niveaux; }), 'chaque image est refermée, chaque toile rendue, jusqu’au dernier niveau de réduction', n.fermees + ' images sur ' + n.images);
+  }); });
+}).catch(function (e) { verifie(false, 'matières', e && e.stack); }).then(function () {
+  console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
+  if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
+});

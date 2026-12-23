@@ -22,6 +22,7 @@
  *     g.viseur null | {cap, tangage, tol, nom}      à l’arrêt devant une vue : on peut photographier ; g.question null | {txt, choix}
  *   Ce que le jeu dit
  *     g.agir(quoi, valeur)                  'photo' {cap, tangage, fov} ; 'phares' 0 éteints, 1 codes, 2 phares ; 'plot' ; 'reponse' numéro ; 'partir' (ne plus attendre)
+ *     g.emporter(v) → de quoi reprendre à l’endroit même, sinon le dernier passage, sinon null (image coupée en route)
  *     g.passage() → copie JSON du dernier passage, ou null ; g.reprendre(v) → {x, y, z, cap, q, vitesse} où reposer la voiture
  *     g.bilan() → {issue, etoiles: [bool × 3], score, temps, realiste, details: [{txt, valeur, ok}]}
  *
@@ -56,7 +57,10 @@
     return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
   function virgule(v, n) { return (Math.round(v * Math.pow(10, n)) / Math.pow(10, n)).toFixed(n).replace('.', ','); }
-  function duree(s) { s = Math.max(0, Math.round(s)); var m = Math.floor(s / 60); return m ? m + '\u00a0min\u00a0' + (s % 60 < 10 ? '0' : '') + s % 60 : s + '\u00a0s'; }
+  /* un résultat s’arrondit du côté qui ne ment pas : « 0,5 m au plus » avec une étoile perdue, c’était 0,52 m */
+  function plein(v, n) { var k = Math.pow(10, n || 0); return Math.floor(v * k + 1e-6) / k; }
+  function comble(v, n) { var k = Math.pow(10, n || 0); return Math.ceil(v * k - 1e-6) / k; }
+  function duree(s) { s = Math.max(0, Math.floor(s)); var m = Math.floor(s / 60); return m ? m + '\u00a0min\u00a0' + (s % 60 < 10 ? '0' : '') + s % 60 : s + '\u00a0s'; }
   function seuils(t) { return { bien: Math.ceil(t * 1.30 / 5) * 5, or: Math.ceil(t * 1.08 / 5) * 5 }; }
 
   /* ================================================================== le trajet */
@@ -155,7 +159,7 @@
       mission: M, etape: 0, etapes: E.length, consigne: '', detail: '', cible: null, points: 0, ecart: 0, fini: null, raison: '', chrono: false, guide: true, parcours: P, q: 0, d: 0,
       jauges: { confort: 100, fragile: 100, respect: 100, energie: 0, temps: 0, carburant: 1, freins: 1, limite: 0 }, montre: M.montre || [], evenements: [], acteurs: [], objets: [], viseur: null, question: null,
       phares: M.phares === undefined ? 1 : M.phares, compteurs: A, depart: null, zone: Z,
-      maj: maj, agir: agir, passage: function () { return der ? JSON.parse(JSON.stringify(der)) : null; }, reprendre: reprendre, preparer: preparer, bilan: bilan, sol: sol, contacts: contacts, mobiles: mobiles, devant: devant, replanifier: replanifier
+      maj: maj, agir: agir, passage: function () { return der ? JSON.parse(JSON.stringify(der)) : null; }, emporter: emporter, reprendre: reprendre, preparer: preparer, bilan: bilan, sol: sol, contacts: contacts, mobiles: mobiles, devant: devant, replanifier: replanifier
     };
     var cible = { x: 0, y: 0, z: 0, q: -1, distance: 0, genre: 'ligne', cap: 0, long: 0, large: 0, derriere: false };
 
@@ -586,10 +590,18 @@
     function suivante(v) { var p = E[g.etape].passage; if (E[g.etape].apres) radio(E[g.etape].qui, E[g.etape].apres); commence(g.etape + 1); if (p && !g.fini) garde(v); }
     function finit(issue, raison) { if (g.fini) return; g.fini = issue; g.raison = raison || (issue === 'gagne' ? M.fin || '' : ''); g.cible = null; g.consigne = ''; dis(issue, { raison: g.raison }); }
     /* un passage : de quoi reprendre ici */
-    function garde(v) {
+    function garde(v, muet) {
       var k, c = {}; for (k in A) c[k] = A[k];
       der = { mission: M.id, etape: g.etape, i: e ? nb(e.i, 0) : 0, q: g.q, x: v.x, y: v.y, z: v.z, cap: v.cap, carburant: v.carburant, a: c, phares: g.phares };
-      dis('passage', { n: g.etape });
+      if (!muet) dis('passage', { n: g.etape });
+    }
+    /* de quoi reprendre à l’endroit même (l’image s’est coupée) : là où l’étape se refait sans rien perdre ; ailleurs, le dernier passage. Ne touche pas à la place gardée */
+    function emporter(v) {
+      var avant = der, x, t = E[g.etape] && E[g.etape].type;
+      if (g.fini || !v || !demarre && !(A.temps > 0)) return g.fini ? null : g.passage();
+      if (!P || Z || M.ferme || t !== 'rouler' && t !== 'arreter' && t !== 'embarquer') return g.passage();
+      garde(v, true); x = g.passage(); der = avant;
+      return x;
     }
     /* une reprise relue du téléphone : complète, ou l’on repart du début */
     function lisible(x) { return !!x && typeof x === 'object' && x.mission === M.id && [x.q, x.x, x.y, x.z, x.cap, x.etape].every(function (n) { return typeof n === 'number' && n - n === 0; }) && x.etape >= 0 && x.etape < E.length && !!x.a && typeof x.a === 'object'; }
@@ -744,17 +756,17 @@
         case 'temps': return { ok: A.temps + A.penal <= t.valeur && (M.ferme || 100 * A.respOk / A.respTot >= RESPECT_MINI), v: duree(A.temps + A.penal) };
         case 'chrono': return { ok: A.chrono + A.penal <= t.valeur, v: duree(A.chrono + A.penal) };
         case 'avance': return { ok: t.limite - A.temps - A.penal >= t.valeur && 100 * A.respOk / A.respTot >= RESPECT_MINI, v: duree(Math.max(0, t.limite - A.temps - A.penal)) + ' d’avance' };
-        case 'intact': return { ok: A.fragile >= t.valeur, v: Math.round(A.fragile) + '\u00a0%' };
-        case 'confort': return { ok: A.confort >= t.valeur, v: Math.round(A.confort) + '\u00a0%' };
+        case 'intact': return { ok: A.fragile >= t.valeur, v: Math.floor(A.fragile) + '\u00a0%' };
+        case 'confort': return { ok: A.confort >= t.valeur, v: Math.floor(A.confort) + '\u00a0%' };
         case 'soin': return { ok: A.chocs === 0, v: A.chocs ? A.chocs + (A.chocs > 1 ? '\u00a0chocs' : '\u00a0choc') : 'Aucun choc' };
         case 'respect': return { ok: 100 * A.respOk / A.respTot >= t.valeur, v: Math.floor(100 * A.respOk / A.respTot) + '\u00a0%' };
-        case 'precision': return { ok: A.precision >= 0 && A.precision <= t.valeur, v: A.precision < 0 ? '—' : virgule(A.precision, 1) + '\u00a0m' };
+        case 'precision': return { ok: A.precision >= 0 && A.precision <= t.valeur, v: A.precision < 0 ? '—' : virgule(comble(A.precision, 1), 1) + '\u00a0m' };
         case 'manoeuvres': return { ok: A.pireManoeuvres > 0 && A.pireManoeuvres <= t.valeur, v: A.pireManoeuvres + '\u00a0manœuvre' + (A.pireManoeuvres > 1 ? 's' : '') };
-        case 'conso': return { ok: A.carburant * nb(M.litres, 35) >= t.valeur, v: virgule(A.carburant * nb(M.litres, 35), 2) + '\u00a0l' };
-        case 'energie': return { ok: -A.energie >= t.valeur, v: virgule(-A.energie, 2) + '\u00a0kWh' };
-        case 'photos': return { ok: moy >= t.valeur, v: virgule(moy, 1) + '\u00a0/\u00a05' };
-        case 'regularite': return { ok: A.controles > 0 && A.reguler <= t.valeur, v: Math.round(A.reguler) + '\u00a0s d’écart' };
-        case 'derive': return { ok: A.points >= t.valeur, v: Math.round(A.points) + '\u00a0points' };
+        case 'conso': return { ok: A.carburant * nb(M.litres, 35) >= t.valeur, v: virgule(plein(A.carburant * nb(M.litres, 35), 2), 2) + '\u00a0l' };
+        case 'energie': return { ok: -A.energie >= t.valeur, v: virgule(plein(-A.energie, 2), 2) + '\u00a0kWh' };
+        case 'photos': return { ok: moy >= t.valeur, v: virgule(plein(moy, 1), 1) + '\u00a0/\u00a05' };
+        case 'regularite': return { ok: A.controles > 0 && A.reguler <= t.valeur, v: Math.ceil(A.reguler - 1e-6) + '\u00a0s d’écart' };
+        case 'derive': return { ok: A.points >= t.valeur, v: Math.floor(A.points) + '\u00a0points' };
         case 'huit': return { ok: A.huit > 0, v: A.huit ? 'Réussi' : 'Pas encore' };
         case 'ecart': return { ok: A.bonTot > 0 && 100 * A.bon / A.bonTot >= t.valeur, v: Math.floor(100 * A.bon / Math.max(1, A.bonTot)) + '\u00a0%' };
         case 'jamais': return { ok: !A.touche && !A.perdu, v: A.touche ? 'Touché' : A.perdu ? 'Perdu de vue' : 'Jamais' };
@@ -762,12 +774,12 @@
         case 'portes': return { ok: A.portes >= t.valeur, v: String(A.portes) };
         case 'cones': return { ok: A.cones <= t.valeur && A.ratees === 0, v: A.cones ? A.cones + '\u00a0couché' + (A.cones > 1 ? 's' : '') : A.ratees ? A.ratees + '\u00a0porte' + (A.ratees > 1 ? 's manquées' : ' manquée') : 'Aucun couché' };
         case 'vitesse': return { ok: A.vmax * 3.6 <= t.valeur + 0.5, v: Math.round(A.vmax * 3.6) + '\u00a0km/h au plus' };
-        case 'gravier': return { ok: A.gravier <= t.valeur, v: A.gravier > 90 ? 'À côté' : virgule(A.gravier, 1) + '\u00a0m du centre' };
+        case 'gravier': return { ok: A.gravier <= t.valeur, v: A.gravier > 90 ? 'À côté' : virgule(comble(A.gravier, 1), 1) + '\u00a0m du centre' };
         case 'eblouis': return { ok: A.eblouis === 0 && A.feuxOk >= A.feuxTot * 0.5, v: A.eblouis ? A.eblouis + '\u00a0ébloui' + (A.eblouis > 1 ? 's' : '') : A.feuxOk >= A.feuxTot * 0.5 ? 'Personne' : 'Phares trop rares' };
         case 'reponses': return { ok: A.reponses >= t.valeur, v: A.reponses + ' sur 3' };
         case 'vus': return { ok: A.vus >= t.valeur, v: String(A.vus) };
-        case 'porte': return { ok: A.ecartPorte <= t.valeur, v: virgule(A.ecartPorte, 1) + '\u00a0m au plus' };
-        case 'plots': return { ok: A.plots > 0 && A.pirePlot <= t.valeur, v: virgule(A.pirePlot, 1) + '\u00a0m au plus' };
+        case 'porte': return { ok: A.ecartPorte <= t.valeur, v: virgule(comble(A.ecartPorte, 1), 1) + '\u00a0m au plus' };
+        case 'plots': return { ok: A.plots > 0 && A.pirePlot <= t.valeur, v: Math.ceil(A.pirePlot * 100 - 1e-6) + '\u00a0cm au plus' };
         case 'tous': return { ok: t.liste.every(function (x) { return mesureDe(x).ok; }), v: t.liste.map(function (x) { return mesureDe(x).v; }).join(', ') };
       }
       return { ok: false, v: '—' };
@@ -780,7 +792,7 @@
       if (!s.temps && !s.chrono && !s.avance) d.push({ txt: 'Temps', valeur: duree(A.temps + A.penal), ok: null });
       if (!s.soin) d.push({ txt: 'Carrosserie', valeur: A.chocs ? A.chocs + (A.chocs > 1 ? '\u00a0chocs' : '\u00a0choc') : 'Intacte', ok: null });
       if (!s.respect && !M.ferme && !Z) d.push({ txt: 'Respect de la route', valeur: Math.floor(R) + '\u00a0%', ok: null });
-      if (!s.confort && !M.ferme) d.push({ txt: 'Confort', valeur: Math.round(A.confort) + '\u00a0%', ok: null });
+      if (!s.confort && !M.ferme) d.push({ txt: 'Confort', valeur: Math.floor(A.confort) + '\u00a0%', ok: null });
       if (A.penal) d.push({ txt: 'Pénalités', valeur: '+\u00a0' + Math.round(A.penal) + '\u00a0s', ok: null });
       /* mille points par étoile, et le soin pour départager : jamais la vitesse sur route ouverte */
       q = A.confort * 3 + (M.ferme ? 100 : R) * 3 + Math.max(0, 100 - A.chocs * 15) * 2;
@@ -788,7 +800,7 @@
       /* route fermée : au-delà des étoiles, chaque seconde ou chaque point de glisse départage encore les joueurs de « Chacun son tour » */
       if (s.derive) q += 199 * borne(A.points / (4 * s.derive), 0, 1); else if (m && M.ferme) q += 199 * borne(1.6 - (A.chrono + A.penal) / m, 0, 1); else q += 1.99 * Math.min(100, A.bonTot ? 100 * A.bon / A.bonTot : A.photos ? A.noteTotale / A.photos * 20 : M.fragile ? A.fragile : 100);
       s = (et[0] ? 1000 : 0) + (et[1] ? 1000 : 0) + (et[2] ? 1000 : 0) + Math.round(borne(q, 0, 999)) * (gagne ? 1 : 0.3);
-      return { issue: g.fini || 'encours', etoiles: et, score: Math.round(s), temps: Math.round((A.temps + A.penal) * 10) / 10, chrono: Math.round((A.chrono + A.penal) * 10) / 10, realiste: !!o.realiste, km: Math.round(A.dist / 10) / 100, details: d, raison: g.raison };
+      return { issue: g.fini || 'encours', etoiles: et, score: Math.round(s), temps: plein(A.temps + A.penal, 1), chrono: Math.round((A.chrono + A.penal) * 10) / 10, realiste: !!o.realiste, km: Math.round(A.dist / 10) / 100, details: d, raison: g.raison };
     }
 
     /* ---------- départ */

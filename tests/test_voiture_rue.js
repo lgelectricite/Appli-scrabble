@@ -86,6 +86,20 @@ var index = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'corniche', 'co
 var r = Route.creer(bin('reseau.bin'), index), S = {}, H = {}, c0, X0 = index.zone.x0, Z0 = index.zone.z0, SEC = index.secteur || 2048, s = r.nouveau();
 for (c0 in index.secteurs) { S[c0] = bin('s/' + c0 + '.bin'); H[c0] = bin('b/' + c0 + '.bin'); }
 
+/* ================================================================== les tours aveugles du relevé */
+console.log('--- Tours');
+(function () {
+  /* une maison de 10 × 10 m et 8 m de haut, une cage de 4 × 4 m et 18 m collée à elle, la même isolée, un clocher */
+  function carre(c) { return [c * 32, 0, 0, c * 32, -c * 32, 0]; }
+  var q = [[0, 0, 10, 80, 0], [320, 0, 4, 185, 4], [1600, 0, 4, 185, 4], [3200, 0, 4, 185, 5], [4800, 0, 9, 200, 2]], F = { ns: [], bx: [], bz: [], bh: [], bp: [], st: [], dx: [], dz: [] }, c, n, i, a, h, o, x, z, u, w, forts = 0, t;
+  q.forEach(function (b) { var l = carre(b[2]); F.ns.push(4); F.bx.push(b[0]); F.bz.push(b[1]); F.bh.push(b[3]); F.bp.push(400); F.st.push(b[4]); for (i = 0; i < 6; i += 2) { F.dx.push(l[i]); F.dz.push(l[i + 1]); } });
+  n = C.raccourcir(F); verifie(n === 2 && F.bh[0] === 80 && F.bh[1] === 83 && F.bh[2] === 52 && F.bh[3] === 185 && F.bh[4] === 200, 'une tour de 16 m² redescend au toit voisin, ou à sa taille si elle est seule ; clocher et immeuble restent', F.bh.join(' '));
+  verifie(C.raccourcir(F) === 0, 'une seconde passe ne change rien');
+  function hautes() { var forts = 0; for (c in H) for (i = 0, o = 0; i < H[c].ns.length; i++) { a = x = z = 0; for (w = 1; w < H[c].ns[i]; w++, o++) { u = x + H[c].dx[o]; h = z + H[c].dz[o]; a += x * h - u * z; x = u; z = h; } a = Math.abs(a) / 2048; if (a < 20 && H[c].bh[i] > 120 && H[c].st[i] < 5) forts++; } return forts; }
+  var avant = hautes(); n = 0; t = process.cpuUsage().user; for (c in H) n += C.raccourcir(H[c]); t = (process.cpuUsage().user - t) / 1000; forts = hautes();
+  verifie(n > 300 && n < 1500 && forts < avant * 0.65, 'vraies données : il ne reste de tours fines que contre un voisin aussi haut', n + ' raccourcies ; de moins de 20 m² et plus de 12 m : ' + avant + ' avant, ' + forts + ' après, ' + rond(t, 0) + ' ms');
+})();
+
 /* ================================================================== les lampadaires ajoutés */
 console.log('--- Éclairage public');
 (function () {

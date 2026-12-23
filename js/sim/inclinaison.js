@@ -11,6 +11,7 @@
  *        brut.assiette > 0 : haut du téléphone ramené vers soi ; brut.tenue : 0 = écran dressé, 90 = à plat
  *        vivant : le capteur parle ; centre : le neutre est pris (sinon les ordres restent à zéro)
  *   n.centrer() → bool                               la tenue actuelle devient le neutre
+ *   n.garder(ecart) (voiture)                        après une pause : le neutre d'avant, sauf si la tenue s'en écarte de plus de 35°
  *   n.regler({ sensibilite, roulisMax, tangageMax, inverse, douceur, avion, assistance|realiste, gaucher })
  *        avion + assistance choisissent la course et la courbe de PROFILS ; roulisMax et tangageMax (degrés) priment
  *   n.mesure(beta, gamma, angleImage, t) → bool      une mesure à la main (bancs d'essai, autre capteur)
@@ -135,7 +136,7 @@
     var angle = 0, candidat = 0, tCandidat = 0;
     /* le neutre, en repère image : axe droit, axe « haut » du volant, axe du volant */
     var N = { r: new Float64Array([1, 0, 0]), b: new Float64Array([0, 1, 0]), a: new Float64Array([0, 0, 1]), lat: 0 };
-    var centre = false, attente = true, tAttente = -1, m = new Float64Array(4);
+    var gardeA = 0, centre = false, attente = true, tAttente = -1, m = new Float64Array(4);
     /* posé sur une table : depuis quand il n'a plus bougé, et dans quelle position */
     var tPose = -1, qx = 0, qy = 0, qz = 0, hx = 0, hy = 1, hz = 0;
     /* la sortie */
@@ -253,6 +254,8 @@
     }
     function horloge2() { return branche ? horloge() : s; }
 
+    function ecartNeutre() { var ca = cos(angle * RAD), sa = sin(angle * RAD); return Math.acos(borne((fx * ca - fy * sa) * hx + (fx * sa + fy * ca) * hy + fz * hz, -1, 1)) * DEG; }
+
     /* immobile (à 0,8° près) et à plat, à plus de 35° du neutre : une main ne tient pas un téléphone ainsi. Le neutre pris à plat reste permis */
     function veillePose(t, vivant) {
       var ca = cos(angle * RAD), sa = sin(angle * RAD), d = fx * ca - fy * sa, h = fx * sa + fy * ca;
@@ -288,11 +291,12 @@
       /* départ, retour de pause : la main a pu bouger, on reprend le neutre. En voiture on braque presque toujours : une image longue d'une
          seconde (chargement) ne doit pas prendre le virage pour « tout droit » ; après une vraie pause, le jeu appelle reprendre() */
       if (tLu < 0 || dt > (type === 'voiture' ? 2.5 : 0.9) || dt < -0.5) {
-        prendreNeutre();
-        if (centre) { centre = false; raccorde(0.3); }
+        if (gardeA && centre) raccorde(0.3);
+        else { prendreNeutre(); if (centre) { centre = false; raccorde(0.3); } }
         dt = 0;
       }
       tLu = t;
+      if (gardeA && vivant) { if (centre && ecartNeutre() > gardeA) { centre = false; raccorde(0.3); prendreNeutre(); } gardeA = 0; }
       if (vu) {
         calcule((borne(age, 0, PRED) + AVANCE) * lisse(4, 22, vit));
         if (centre) {
@@ -364,7 +368,10 @@
       for (i = 0; i < 40; i++) { var q = 0.5 * (a + b); if (reponse(q, z, k) < v) a = q; else b = q; }
       return (ordre < 0 ? -b : b) * c;
     };
-    n.reprendre = function () { tLu = -1; };                              /* après une pause : la prochaine lecture reprend le neutre, main calme */
+    /* la voiture, après une pause ou une remise sur la route : une main qui tient un virage est calme, elle aussi. Le neutre d'avant reste bon, sauf
+       si le téléphone est maintenant tenu à plus de « ecart » degrés de lui : alors seulement, la prochaine main calme le redonne */
+    n.garder = function (ecart) { gardeA = centre ? ecart || 35 : 0; if (!gardeA) tLu = -1; };
+    n.reprendre = function () { gardeA = 0; tLu = -1; };                              /* après une pause : la prochaine lecture reprend le neutre, main calme */
     n.mesure = mesure; n.lire = lire; n.centrer = centrer; n.type = type; n.reglages = R;
     n.regler(o.reglages || {});
     return n;

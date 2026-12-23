@@ -380,6 +380,37 @@ partie('pilotes', function () {
   check('sur aucune de ces routes, aucune voiture ne se couche, même la fourgonnette contre un muret', gite.max < 20, 'gîte la plus forte ' + f(gite.max, 0) + '° (' + gite.ou + ')');
 });
 
+partie('Le guide de voie laisse la main', function () {
+  /* un geste tenu trois secondes, au volant d'une petite voiture en « Assistée » : le déport par rapport au milieu de la voie, image par image */
+  function tient(dir, rayon, kmh) {
+    var R = PV.route(rayon ? [{ l: 60 }, { l: 200, r: rayon }] : [{ l: 900 }], { demi: 3, bord: 0.8, murs: false, limite: 130 }), P = R.parcours, q = rayon ? 75 : 30, d = P.lire(q, {}), w = P.voie(q).d, L = [], S = {}, k = {}, t,
+      v = C.creer('pitchoun', { x: d.x - d.tz * w, y: d.y, z: d.z + d.tx * w, cap: d.cap, vitesse: kmh / 3.6, graine: 1 }), r = { niveau: 'assiste', parcours: P, autoGaz: true, vitesse: kmh / 3.6, limite: false, boite: 'auto' }, j = { direction: 0, gaz: 0, freins: 0 };
+    for (t = 0; t < 3; t += DT) { j.direction = dir * Math.min(1, t / 0.25); C.pas(v, C.aider(v, j, R.milieu, r), R.milieu, DT); P.proche(v.x, v.z, v.y, S, k); L.push(S.d - w); }
+    return L;
+  }
+  var A = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5].map(function (d) { return tient(d, 0, 50); }), F = A.map(function (l) { return l[l.length - 1]; }), petit = 9, grand = 0, i;
+  for (i = 1; i < F.length; i++) { petit = Math.min(petit, F[i] - F[i - 1]); grand = Math.max(grand, F[i] - F[i - 1]); }
+  check('chaque degré de plus compte : ni palier, ni marche', petit > 0.08 && grand < 1.5, F.map(function (x) { return f(x, 2); }).join(' '));
+  check('un geste discret décale la voiture d’un demi-mètre, et elle y reste', F[2] > 0.25 && F[4] > 0.45 && F[4] < 1, f(F[2], 2) + ' et ' + f(F[4], 2) + ' m');
+  check('la voiture part tout de suite du côté où l’on penche, et n’en revient pas', A.slice(1).every(function (l) { return l.slice(24).every(function (x) { return x > 0; }); }));
+  F = [-0.7, -0.5, -0.3, -0.15, 0, 0.15, 0.3, 0.5, 0.7].map(function (d) { var l = tient(d, 60, 40); return l[l.length - 1]; });
+  check('en virage aussi, d’un côté comme de l’autre', F.every(function (x, i) { return !i || x - F[i - 1] > 0.1; }) && Math.abs(F[4]) < 0.3 && F[1] < -1.5 && F[7] > 1.5, F.map(function (x) { return f(x, 2); }).join(' '));
+});
+
+partie('Le neutre du téléphone après une pause', function () {
+  /* la main tourne le volant de a degrés pendant s secondes */
+  function main(n, t0, s, a) { var E = {}, L = {}, t; for (t = t0; t < t0 + s; t += DT) { PV.capteur(a, E); n.mesure(E.beta, E.gamma, 90, t); n.lire(t, L); } return { t: t, d: L.direction }; }
+  function neuf() { return I.creer({ type: 'voiture', reglages: { avion: 'voiture', assistance: 'assiste', sensibilite: 1 } }); }
+  var n = neuf(), x = main(n, 0, 2, 0), y;
+  x = main(n, x.t, 2, 24); n.garder(35); y = main(n, x.t + 5, 2, 24);
+  check('pause en plein virage : la main n’a pas bougé, l’ordre non plus', x.d > 0.3 && Math.abs(y.d - x.d) < 0.03, f(x.d, 2) + ' puis ' + f(y.d, 2));
+  y = main(n, y.t, 2, 0); check('et la main droite redonne tout droit', Math.abs(y.d) < 0.03, f(y.d, 2));
+  n = neuf(); x = main(n, 0, 2, 0); x = main(n, x.t, 2, 24); n.reprendre(); y = main(n, x.t + 5, 2, 24);
+  check('sans cela, le virage deviendrait le tout droit', Math.abs(y.d) < 0.05, f(y.d, 2));
+  n = neuf(); x = main(n, 0, 2, 0); n.garder(35); y = main(n, x.t + 5, 3, 50);
+  check('téléphone repris d’une tout autre façon : nouveau neutre', Math.abs(y.d) < 0.05, f(y.d, 2));
+});
+
 /* ================================================================== le secteur d’essai, sur les vraies routes de GG.sim.route */
 partie('corniche', function () {
   var E, Rt, r, P, m, R;

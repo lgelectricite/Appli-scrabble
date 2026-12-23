@@ -63,6 +63,8 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-decor-b p { margin: 0 3px 10px; }
 .co-decor-b p:only-child { margin-bottom: 0; }
 .co-regle .btn, .co-decor-b .btn { width: 100%; margin-top: 10px; }
+.co-decor-b .co-bascule { margin: 12px 0 0; }
+.co-decor-b .co-conseil p { color: inherit; }
 .co-bascule { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; margin: 0 0 10px; padding: 11px 13px; border-radius: 18px; background: var(--co-verre); border: 1px solid var(--co-trait); text-align: left; }
 .co-aide .co-bascule { margin: 11px 0 0; padding: 10px 11px; border-radius: 14px; background: var(--co-verre2); border: 0; }
 .co-bascule span { flex: 1; }
@@ -99,16 +101,7 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-trajets .o { stroke: #1c1218; stroke-opacity: .55; stroke-width: calc(var(--u, 1) * 5.6px); }
 .co-trajets .suite { stroke: #ff7a2c; stroke-opacity: 1; stroke-width: calc(var(--u, 1) * 4.2px); }
 .co-pins > * { position: absolute; left: 0; top: 0; transition: transform .7s cubic-bezier(.3, .7, .2, 1), opacity .3s; }
-.co-carte.fixe .co-carte-svg, .co-carte.fixe /* --u : une unité du dessin par pixel d’écran, les traits gardent leur épaisseur à toutes les échelles */
-.co-carte-svg .terre, .co-mini-svg .terre { fill: #3a4a42; stroke: #e2d3ae; stroke-opacity: .55; stroke-width: calc(var(--u, 1) * 1.1px); stroke-linejoin: round; }
-.corniche .ra { stroke: #fff2d6; stroke-width: calc(var(--u, 1) * 2.5px); }
-.corniche .rb { stroke: #cdc4ad; stroke-width: calc(var(--u, 1) * 1.3px); stroke-opacity: .8; }
-.corniche .ra.o { stroke: #16232a; stroke-opacity: .6; stroke-width: calc(var(--u, 1) * 4.6px); }
-.corniche .rb.o { stroke: #16232a; stroke-opacity: .45; stroke-width: calc(var(--u, 1) * 3px); }
-.co-trajets path { fill: none; stroke: #ff8a3d; stroke-opacity: .85; stroke-width: calc(var(--u, 1) * 3px); stroke-linecap: round; stroke-linejoin: round; }
-.co-trajets .o { stroke: #1c1218; stroke-opacity: .55; stroke-width: calc(var(--u, 1) * 5.6px); }
-.co-trajets .suite { stroke: #ff7a2c; stroke-opacity: 1; stroke-width: calc(var(--u, 1) * 4.2px); }
-.co-pins > * { transition: none; }
+.co-carte.fixe .co-carte-svg, .co-carte.fixe .co-pins > * { transition: none; }
 .co-ville { font-size: 14px; font-weight: 800; color: #fff3df; text-shadow: 0 0 4px #14222c, 0 0 4px #14222c, 0 1px 3px #14222c; white-space: nowrap; pointer-events: none; }
 .co-ville.menue { font-weight: 600; opacity: .84; }
 .co-pin { width: 0; height: 0; padding: 0; border: 0; background: none; opacity: 0; pointer-events: none; }
@@ -119,7 +112,7 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-pin.plein b { background: linear-gradient(180deg, #ffc23d 0 36%, #fff3e0 36%); }
 .co-pin.suite { z-index: 3; }
 .co-pin.suite b { transform: scale(1.18); transform-origin: 50% 100%; box-shadow: 0 0 0 3px rgba(255, 255, 255, .9), 0 0 22px 5px rgba(255, 138, 61, .75); }
-.co-pin .co-eto { position: absolute; left: 0; top: 17px; transform: translateX(-50%); font-size: 13px; padding: 2px 5px; border-radius: 8px; background: rgba(18, 12, 26, .78); }
+.co-pin .co-eto { position: absolute; left: 0; top: 17px; transform: translateX(-50%); font-size: 14px; line-height: 17px; padding: 1px 4px; border-radius: 8px; background: rgba(18, 12, 26, .78); }
 .co-chaps { position: relative; display: flex; gap: 8px; overflow-x: auto; margin: 0 -4px; padding: 2px 4px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .co-chaps::-webkit-scrollbar, .co-autos::-webkit-scrollbar { display: none; }
 .co-chaps button { flex: 0 0 auto; min-width: 98px; min-height: 78px; padding: 8px 10px; border-radius: 17px; border: 1px solid var(--co-trait); background: var(--co-verre); text-align: center; }
@@ -177,6 +170,8 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-conseil { margin: 14px 0 0; padding: 13px 14px; border-radius: 18px; background: rgba(255, 200, 97, .17); border: 1px solid rgba(255, 200, 97, .45); }
 .co-conseil p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
 .co-conseil .btn { width: 100%; }
+.co-conseil .btn + .btn { margin-top: 4px; }
+.co-refus { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
 .co-reprise { width: 100%; margin-top: 16px; }
 .co-bas { position: sticky; bottom: 0; z-index: 4; margin: 10px -4px 0; padding: 24px 4px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(0deg, rgba(13, 12, 28, .98) 78%, rgba(13, 12, 28, 0)); }
 .co-bas-b { display: flex; gap: 10px; }
@@ -253,6 +248,7 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-prep h2 { font-size: 25px; }
 .co-prep p { margin: 9px 6px 0; font-size: 16px; line-height: 1.45; }
 .co-prep .btn { width: 100%; margin-top: 18px; }
+.co-prep .co-bascule { margin: 14px 0 0; }
 .co-etat { min-height: 24px; }
 .co-octets { color: var(--txt-2); font-variant-numeric: tabular-nums; }
 .co-astuce { min-height: 48px; color: var(--txt-2); }
@@ -303,6 +299,37 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-voile .co-scene-auto { left: 47%; width: 41%; bottom: 5%; }
 .co-voile-obj { list-style: none; position: absolute; right: max(20px, env(safe-area-inset-right)); top: 16px; margin: 0; padding: 9px 15px; border-radius: 15px; background: rgba(20, 12, 30, .62); font-size: 15px; font-weight: 700; line-height: 1.55; max-width: 44%; text-align: left; }
 
+/* petit écran : le bouton « Télécharger » se voit sans défiler, l’option passe dessous */
+@media (max-height: 700px) {
+  .co-prep { display: flex; flex-direction: column; }
+  .co-prep-im { flex: none; height: 146px; }
+  .co-prep .co-petit { order: 1; }
+  .co-prep .co-bascule { order: 2; }
+}
+/* téléphone couché : la consigne et les étoiles se lisent à côté de la voiture, sans défiler */
+@media (orientation: landscape) and (max-height: 480px) {
+  .co-fiche { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 16px; align-items: start; }
+  .co-fiche .co-tete { height: 128px; }
+  .co-fiche .co-tete-tx { left: 14px; right: 14px; top: 10px; }
+  .co-fiche .co-tete-tx small { font-size: 14px; }
+  .co-fiche .co-tete-tx h2 { font-size: 22px; }
+  .co-fiche .co-brief { margin-top: 0; font-size: 16px; line-height: 1.4; }
+  .co-fiche h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .co-fiche .co-obj { margin-top: 9px; }
+  .co-fiche .co-obj li { min-height: 34px; padding: 4px 12px; line-height: 1.25; }
+  .co-bas { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; padding-top: 14px; background: linear-gradient(0deg, rgba(13, 12, 28, .98) 82%, rgba(13, 12, 28, 0)); }
+  .co-bas .co-erreur { flex: 1 0 100%; }
+  .co-bas .co-reseau { flex: 0 1 31%; min-height: 0; margin: 0; line-height: 1.25; text-align: left; }
+  .co-bas .co-reseau:empty { display: none; }
+  .co-bas-b { flex: 1; }
+  .co-bas .btn { min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
+  .co-prep { position: relative; min-height: 180px; padding-left: 40%; text-align: left; }
+  .co-prep-im { position: absolute; left: 0; top: 0; width: 37%; height: 180px; margin: 0; }
+  .co-prep h2 { font-size: 23px; }
+  .co-prep p { margin: 5px 0 0; line-height: 1.35; }
+  .co-prep .co-bascule { margin: 9px 0 0; }
+  .co-prep .btn { margin-top: 10px; }
+}
 @media (max-width: 374px) {
   .co-onglets button { font-size: 14px; }
   .co-m-et .co-eto { font-size: 14px; }
@@ -333,14 +360,25 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .vj-jauges i { grid-column: 1 / 3; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .2); overflow: hidden; margin-top: 2px; } .vj-jauges u { display: block; height: 100%; background: #8fe0a4; border-radius: 4px; } .vj-jauges .mal b { color: #ffb39a; } .vj-jauges .or b { color: var(--vj-or); } .vj-jauges .mal u { background: #ff7a4d; }
 /* la vitesse : en gros, au ras de la pédale ; dessous, le rapport et la limite */
 .vj-vite { position: absolute; right: calc(var(--sa-d) + 16px + 84px * var(--vu, 1) + 14px); bottom: calc(var(--sa-b) + 14px); display: grid; grid-template-columns: auto auto; gap: 0 7px; align-items: center; justify-items: end; padding: 7px 11px 8px 9px; border-radius: 18px; background: var(--vj-verre); border: 1px solid var(--vj-trait); transition: opacity .25s, transform .25s; }
-.vj-hud:not(.penche):not(.sansgaz) .vj-vite { right: calc(var(--sa-d) + 16px + 178px * var(--vu, 1) + 12px); }
-.sansgaz .vj-vite { right: calc(var(--sa-d) + 18px); }
+.vj-hud:not(.penche) .vj-vite { right: calc(var(--sa-d) + 16px + 178px * var(--vu, 1) + 12px); }
+.sansgaz.penche .vj-vite { right: calc(var(--sa-d) + 18px); }
 .vj-vite b { grid-column: 1 / 3; font: 600 54px/.92 var(--f-titre); font-variant-numeric: tabular-nums; min-width: 88px; text-align: right; letter-spacing: -1px; } .vj-vite small { font-size: 14px; font-weight: 700; grid-column: 1 / 3; margin-top: 1px; }
 .vj-vite i { font-style: normal; box-sizing: border-box; display: grid; place-items: center; height: 30px; font: 600 16px/1 var(--f-titre); text-shadow: none; } .vj-rapport { min-width: 30px; border-radius: 9px; background: var(--vj-verre); border: 1px solid var(--vj-trait); } .vj-limite { width: 34px; height: 34px !important; border-radius: 50%; background: #fff; color: #1b1a20; border: 4.5px solid #d6202b; letter-spacing: -.5px; } .vj-limite.cache { visibility: hidden; }
 .vj-vite.trop b { color: #ffb08a; } .vj-vite.trop .vj-limite { animation: vjBat .7s ease-in-out infinite alternate; } @keyframes vjBat { to { transform: scale(1.16); } }
 .vj-plan { position: absolute; left: calc(var(--sa-g) + 190px); bottom: calc(var(--sa-b) + 12px); width: 112px; height: 112px; opacity: 0; transition: opacity .25s; } .vj-plan.on { opacity: 1; } .sobre .vj-plan.on { opacity: 0; }
-.demande .vj-plan.on, .demande .vj-vite, .cadre .vj-vite { opacity: 0; }
-.gaucher.vj-hud .vj-vite { right: auto; left: calc(var(--sa-g) + 16px + 84px * var(--vu, 1) + 14px); } .gaucher.vj-hud:not(.penche):not(.sansgaz) .vj-vite { right: auto; left: calc(var(--sa-g) + 16px + 178px * var(--vu, 1) + 12px); } .gaucher.vj-hud.sansgaz .vj-vite { left: calc(var(--sa-g) + 18px); }
+.demande .vj-plan.on, .demande .vj-vite, .cadre .vj-vite, .cadre .vj-carte, .cadre .vj-jauges { opacity: 0; }
+/* en inclinant, le frein à main est sous la carte, au bord : les jauges lui laissent sa place */
+.petit .vj-hud.penche:not(.gaucher) .vj-jauges { position: absolute; top: 113px; left: calc(66px * var(--vu, 1)); width: max-content; max-width: 250px; } .trapu .vj-hud .vj-carte { grid-template-columns: 44px 1fr; padding: 5px 12px 5px 7px; } .trapu .vj-hud .vj-fleche { width: 44px; height: 44px; } .trapu .vj-hud .vj-consigne { margin: 2px 2px 0 4px; padding-bottom: 2px; line-height: 1.17; } .trapu .vj-hud .vj-gauche { gap: 4px; }
+/* au volant, le tableau de bord dit déjà tout : la vitesse tient en une ligne, au-dessus de la pédale, et laisse voir l’écran central ; les boutons du haut laissent voir le rétroviseur */
+.vj-hud.poste .vj-vite, .vj-hud.poste:not(.penche) .vj-vite { right: calc(var(--sa-d) + 16px); bottom: calc(var(--sa-b) + 22px + 150px * var(--vu, 1)); grid-template-columns: auto auto auto; gap: 0 5px; align-items: center; padding: 4px 9px 5px; border-radius: 14px; } .vj-hud.poste.sansgaz.penche .vj-vite { bottom: calc(var(--sa-b) + 14px); }
+.poste .vj-vite b { grid-column: auto; font-size: 27px; line-height: 1; min-width: 35px; letter-spacing: 0; } .poste .vj-vite small { grid-column: auto; margin: 5px 0 0; } .poste .vj-rapport { display: none; } .poste .vj-limite { width: 30px; height: 30px !important; border-width: 4px; font-size: 14px; }
+.poste .vj-limite.cache { display: none; }
+/* là où « À main » est du même côté (au doigt, ou gaucher en inclinant), la vitesse passe au-dessus de lui ; gaucher, elle reste à droite : à gauche, ce sont les jauges */
+.vj-hud.poste:not(.penche):not(.gaucher) .vj-vite { bottom: calc(var(--sa-b) + 22px + 193px * var(--vu, 1)); } .gaucher.vj-hud.poste.penche:not(.sansgaz) .vj-vite { bottom: calc(var(--sa-b) + 22px + 220px * var(--vu, 1)); }
+.gaucher.vj-hud.poste:not(.sansgaz) .vj-vite, .gaucher.vj-hud.poste:not(.penche) .vj-vite { left: auto; right: calc(var(--sa-d) + 16px); }
+.vj-hud.poste.penche:not(.sansgaz) .vj-geste:not(.frein), .vj-hud.poste:not(.penche) .vj-geste { bottom: calc(var(--sa-b) + 66px + 150px * var(--vu, 1)); }
+#sim-plein .voiture.poste .sim-rond[data-id="centrer"], #sim-plein .voiture.poste .sim-rond[data-id="camera"], #sim-plein .voiture.poste .sim-rond[data-id="pause"] { background: rgba(20, 18, 28, .2); }
+.gaucher.vj-hud .vj-vite { right: auto; left: calc(var(--sa-g) + 16px + 84px * var(--vu, 1) + 14px); } .gaucher.vj-hud:not(.penche) .vj-vite { right: auto; left: calc(var(--sa-g) + 16px + 178px * var(--vu, 1) + 12px); } .gaucher.vj-hud.sansgaz.penche .vj-vite { left: calc(var(--sa-g) + 18px); }
 .gaucher .vj-plan, .gaucher.vj-hud:not(.penche) .vj-plan { left: auto; right: calc(var(--sa-d) + 190px); }
 .vj-toasts { position: absolute; left: 50%; top: calc(var(--sa-h) + 74px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .vj-toast { font: 600 18px/1.2 var(--f-titre); white-space: nowrap; padding: 5px 15px 6px; border-radius: 99px; background: rgba(20, 18, 28, .62); animation: vjToast 2.1s var(--doux) both; } .vj-toast.or { color: var(--vj-or); } .vj-toast.mal { color: #ffc0aa; } .vj-toast.long { animation-duration: 3.4s; font-size: 16.5px; }
@@ -371,7 +409,7 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .vj-essai { position: absolute; inset: 0; z-index: 7; pointer-events: none; transition: opacity .3s; } .vj-essai.parti { opacity: 0; }
 .vj-essai-haut { position: absolute; left: 50%; top: calc(var(--sa-h) + 8px); transform: translateX(-50%); width: min(420px, 62%); padding: 9px 18px 6px; box-sizing: border-box; border-radius: 22px; text-align: center; background: rgba(20, 18, 28, .72); border: 1px solid rgba(255, 236, 214, .16); } .vj-essai h2 { margin: 0; font: 600 22px/1.15 var(--f-titre); color: #ffcf7a; } .vj-essai p { margin: 2px 0 0; min-height: 38px; font-size: 15px; font-weight: 600; line-height: 1.26; display: grid; place-items: center; text-wrap: balance; } .vj-arc svg { display: block; width: 100%; max-height: 84px; overflow: visible; }
 .vj-arc .cone { transition: opacity .2s; } .vj-arc .cone.pris { opacity: 0; }
-.vj-essai-bas { position: absolute; left: 0; right: 0; bottom: calc(var(--sa-b) + 12px); display: flex; justify-content: center; align-items: center; gap: 12px; } .vj-essai-bas > * { pointer-events: auto; } .vj-essai .av-seg { background: rgba(20, 18, 28, .72); } .vj-essai .av-seg button { min-height: 48px; padding: 0 14px; }
+.vj-essai-bas { position: absolute; left: 0; right: 0; bottom: calc(var(--sa-b) + 12px); display: flex; justify-content: center; align-items: center; gap: 12px; } .vj-essai-bas > * { pointer-events: auto; } .vj-essai-bas { flex-wrap: wrap; row-gap: 4px; } .vj-essai-bas small { flex: 1 0 100%; text-align: center; font-size: 14px; font-weight: 700; text-shadow: 0 1px 4px #000, 0 0 2px #000; pointer-events: none; } .vj-essai .av-seg { background: rgba(20, 18, 28, .72); } .vj-essai .av-seg button { min-height: 48px; padding: 0 14px; }
 .vj-essai-pas { display: flex; gap: 6px; } .vj-essai-pas i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); background: rgba(20, 18, 28, .5); } .vj-essai-pas .ok { background: #8fe0a4; border-color: #8fe0a4; } .vj-essai-pas .ici { border-color: #ff9a4d; }
 .sim-cmd.essai .sim-rond:not([data-id="pause"]), .sim-cmd.essai .sim-pedale { opacity: 0; pointer-events: none !important; }
 
@@ -387,7 +425,10 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .vj-large .av-pause, .vj-large .av-fin { background: rgba(28, 22, 36, .93); border-color: rgba(255, 226, 196, .2); } .vj-large .av-fin.gagne { background: linear-gradient(160deg, rgba(150, 62, 26, .95), rgba(34, 22, 42, .95) 62%); }
 .vj-large .av-pause small, .vj-large .av-fin small { color: #ffb67a; } .vj-large .av-regle { color: #ecd9c3; } .vj-large .av-obj li, .vj-large .av-points { color: #fbeedd; } .av-pause-b .large { grid-column: 1 / 3; }
 .vj-autres { display: flex; flex-wrap: wrap; gap: 5px 14px; padding: 0 3px; font-size: 14.5px; font-weight: 700; color: #ecd9c3; } .vj-autres b { color: #fff; white-space: nowrap; }
-.vj-fin .av-fin-b { position: sticky; bottom: 0; }
-.vj-pause .av-pause-b { gap: 6px; } #sim-plein .vj-pause .av-seg button { min-height: 48px; } .vj-pause { overflow: hidden; } .vj-pause .av-pause-d { max-height: calc(100vh - 56px); overflow-y: auto; touch-action: pan-y; scrollbar-width: none; padding-bottom: 14px; -webkit-mask: linear-gradient(180deg, #000 calc(100% - 26px), transparent); mask: linear-gradient(180deg, #000 calc(100% - 26px), transparent); } .sim-panneau .vj-libre { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: #fbeedd; }
+.vj-fin { --vj-bas: 16px; overflow-x: hidden; } .petit .vj-fin { --vj-bas: 11px; } .vj-fin .av-fin-b { position: sticky; bottom: calc(-1 * var(--vj-bas)); margin: 0 -22px calc(-1 * var(--vj-bas)); padding: 8px 22px var(--vj-bas); background: linear-gradient(0deg, rgba(31, 22, 40, .98) 78%, rgba(31, 22, 40, 0)); }
+.vj-pause .av-pause-b { gap: 6px; } #sim-plein .sim-panneau.vj-large .sim-btn, #sim-plein.trapu .sim-panneau.vj-large .sim-btn { min-height: 48px; }
+/* téléphone couché : les quatre boutons sur une rangée, de même largeur */
+.trapu .vj-pause .av-pause-b { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; } .trapu .vj-pause .av-pause-b .large { grid-column: auto; } #sim-plein.trapu .vj-pause .av-pause-b .sim-btn { padding: 4px 6px; font-size: 16px; line-height: 1.1; white-space: normal; }
+.sim-panneau .vj-pause .vj-sur { grid-column: 1 / 3; margin: 0; align-self: center; font: 600 17px/1.2 var(--f-titre); color: #ffcf7a; } .trapu .sim-panneau .vj-pause .vj-sur { grid-column: auto; } #sim-plein .vj-pause .av-seg button { min-height: 48px; } .vj-pause { overflow: hidden; } .vj-pause .av-pause-d { max-height: calc(100vh - 56px); overflow-y: auto; touch-action: pan-y; scrollbar-width: none; padding-bottom: 14px; -webkit-mask: linear-gradient(180deg, #000 calc(100% - 26px), transparent); mask: linear-gradient(180deg, #000 calc(100% - 26px), transparent); } .sim-panneau .vj-libre { margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: #fbeedd; }
 .sim-panneau .vj-mot { margin: 8px 0 0; padding: 7px 12px 8px; border-radius: 12px; background: rgba(0, 0, 0, .24); font-size: 15px; line-height: 1.3; color: #fbeedd; } .vj-mot b { color: #ffcf7a; }
 #sim-plein .vj-large .av-seg button, #sim-plein .vj-essai .av-seg button { color: #f3dfc7; } #sim-plein .vj-large .av-seg button.on, #sim-plein .vj-essai .av-seg button.on { color: #2a1408; background: linear-gradient(180deg, #ffe2b0, #ffb45a); }

@@ -123,7 +123,7 @@
         if (creux > 0) H[k] = -borne(creux, 0.3, 45);
       }
     } });
-    travaux.push({ n: 1, f: function () { dv = null; } });      // 8,8 Mo qui ne servaient qu'à ces deux passes
+    travaux.push({ n: 1, f: function () { dv = brut = null; if (R.jetable) R.y = null; } });      // 8,8 Mo qui ne servaient qu'à ces deux passes ; et les hauteurs d'origine, si celui qui les donne n'en a plus besoin (la voiture)
 
     /* --- relief lointain, retouché plus bas pour se raccorder au bord de la zone --- */
     var ll = L.meta.l, lp = L.meta.pas, lx0 = M.loin.x0, lz0 = M.loin.z0, HL = new Float32Array(ll * ll);
@@ -1834,7 +1834,7 @@
         }
       } }, { n: 1, f: function () {
         var t = texDonnees(d, G.nx, G.nz, THREE.RGBAFormat, THREE.UnsignedByteType, true); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; U.uCarte.value = t; renderer.initTexture(t); t.image = { data: null, width: G.nx, height: G.nz }; d = null;      // 8,8 Mo : la carte graphique a sa copie, personne ne les relit
-        U.uHaut.value = texDonnees(G.H, G.nx, G.nz, THREE.RedFormat, THREE.FloatType, false); renderer.initTexture(U.uHaut.value);
+        U.uHaut.value = texDonnees(G.H, G.nx, G.nz, THREE.RedFormat, THREE.FloatType, false); if (donnees.pays) U.uHaut.value.internalFormat = 'R16F'; /* la voiture ne voit ces hauteurs que de loin : un demi-mètre près au-dessus de 512 m suffit, 4,4 Mo de moins */ renderer.initTexture(U.uHaut.value);
         var D = donnees.rivage; U.uRivage.value = texDonnees(D.d, D.meta.l, D.meta.h, THREE.RedFormat, THREE.UnsignedByteType, true); renderer.initTexture(U.uRivage.value);
       } }];
     }
@@ -1887,7 +1887,9 @@
     }).then(function () {
       var l = tuiles.filter(function (t) { return t.photo; }), fait = 0, total = l.length, dx = debut.x || 0, dz = debut.z || 0;
       l.sort(function (a, b) { return Math.pow(a.x0 + 4096 - dx, 2) + Math.pow(a.z0 + 4096 - dz, 2) - Math.pow(b.x0 + 4096 - dx, 2) - Math.pow(b.z0 + 4096 - dz, 2); });
-      function ouvrier() { var t = l.shift(); if (!t || mort) return Promise.resolve(); return chargerTuile(t, 512).then(function () { progres(0.55 + 0.33 * ++fait / total, 'Les photos aériennes arrivent…'); return ouvrier(); }); }
+      /* donnees.pays (facultatif, la voiture) : { x0, z0, x1, z1 }, d'où l'on ne sort jamais ; la photo d'une tuile qui en est à plus de 5 km n'a pas besoin d'être nette */
+      function modeste(t) { var p = donnees.pays; return !!p && Math.max(p.x0 - t.x0 - M.tuile, t.x0 - p.x1, p.z0 - t.z0 - M.tuile, t.z0 - p.z1) > 5000; }
+      function ouvrier() { var t = l.shift(); if (!t || mort) return Promise.resolve(); return chargerTuile(t, modeste(t) ? 256 : 512).then(function () { progres(0.55 + 0.33 * ++fait / total, 'Les photos aériennes arrivent…'); return ouvrier(); }); }
       return Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
     }).then(function () {
       cam.x = debut.x || 0; cam.y = debut.y || 300; cam.z = debut.z || 0;

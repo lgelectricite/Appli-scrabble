@@ -31,6 +31,11 @@ console.log('--- Avec du monde ---');
 let m2 = JP.joue(par.marche, { profil: 'moyen', graine: 1 });
 check('« Jour de marché » dans la circulation : menée au bout', m2.P.fini === 'gagne' && m2.P.remises === 0, [m2.P.fini, m2.P.remises, Math.round(m2.t)]);
 check('jamais une personne parmi les obstacles', m2.personnes === 0 && m2.pris > 500, [m2.personnes, m2.pris]);
+/* le cycliste de la mission compte comme les autres : le guide laisse la place, l’étoile du mètre se gagne en conduisant bien */
+[['enfant', true], ['debutant', false], ['moyen', false]].forEach(([profil, auto]) => {
+  const x = JP.joue(par.marche, { profil, autoGaz: auto, graine: 2 }), a = x.P.g.acteurs.find(q => q.role === 'cycliste');
+  check('le cycliste du marché, ' + profil + ' en « Assistée » : à ' + (a.passe ? a.ecart.toFixed(2) + ' m' : 'rester derrière'), x.P.fini === 'gagne' && a.passe && a.ecart >= 0.95 && x.b.details[1].ok, [x.P.fini, a.passe, a.ecart, x.b.details[1]]);
+});
 let m3 = JP.joue(par.orage, { profil: 'enfant', autoGaz: true, graine: 5 });
 check('« Orage » : les rochers se contournent, même en ne faisant que tourner', m3.P.fini === 'gagne' && m3.P.chocs === 0, [m3.P.fini, m3.P.chocs, Math.round(m3.t)]);
 check('en ville, moins de voitures quand on court contre la montre', VJ.plafond(par.bateau) < VJ.plafond(par.marche) && VJ.plafond(par.regularite) < 12);
@@ -57,8 +62,10 @@ check('gaz automatique, bloquée contre un mur : on la remet au bout de quelques
 /* ============ le volant se sent, même « Assisté » ============ */
 console.log('--- Le volant ---');
 function deporte(dir) { const Q = partie(par.cles), e = { direction: 0, gaz: 0.7, freins: 0 }; tourne(Q, 3, e); e.direction = dir; const d0 = Q.g.d; tourne(Q, 2, e); return Q.g.d - d0; }
-const e0 = deporte(0), e3 = deporte(0.3) - e0, e5 = deporte(0.5) - e0, em = deporte(-0.3) - e0;
-check('un petit coup de volant déplace la voiture dans sa voie, sans l’en sortir', e3 > 0.2 && e3 < 1.2 && em < -0.2 && em > -1.2 && e5 > e3, [e0, e3, e5, em]);
+/* 0,2 : quatorze degrés de main ; 0,3 : dix-huit ; 0,5 : vingt-six. Avant le guide « à la main légère », 0,3 ne donnait que trente centimètres, et 0,5 presque cinq mètres d’un coup */
+const e0 = deporte(0), e2 = deporte(0.2) - e0, e3 = deporte(0.3) - e0, e5 = deporte(0.5) - e0, eg = deporte(-0.2) - e0, em = deporte(-0.3) - e0;
+check('un petit coup de volant déplace la voiture dans sa voie, sans l’en sortir', e2 > 0.4 && e2 < 1.2 && eg < -0.4 && eg > -1.2, [e0, e2, eg]);
+check('un geste plus franc la déplace davantage, sans la jeter hors de la route', e3 > e2 + 0.2 && e3 < 2 && em < eg - 0.2 && em > -2 && e5 > e3, [e2, e3, e5, eg, em]);
 
 /* ============ « Je ne fais que tourner » ne fait pas perdre la mission à elle seule ============ */
 console.log('--- Pédales automatiques ---');

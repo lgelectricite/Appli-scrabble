@@ -2064,14 +2064,15 @@
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
   }
+  /* un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte, les simulateurs, qui gardent tout eux-mêmes) :
+     ni sauvegarde, ni « la partie en cours sera perdue » en quittant */
+  function rienAReprendre() {
+    if (!miniState || !miniMod || mode !== 'local' || !miniMod.aReprendre) return false;
+    try { return miniMod.aReprendre(miniState) === false; } catch (e) { return false; }
+  }
   function sauveMaintenant() {
     var sv = null;
-    // un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte)
-    if (miniState && miniMod && mode === 'local' && miniMod.aReprendre) {
-      var aReprendre = true;
-      try { aReprendre = miniMod.aReprendre(miniState) !== false; } catch (e) {}
-      if (!aReprendre) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
-    }
+    if (rienAReprendre()) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
     if (miniState && miniMod && mode === 'local' && !miniMod.over(miniState)) {
       sv = { v: 2, type: 'mini', jeu: currentGame, bots: miniBots, state: miniState, me: miniMe, ts: Date.now() };
     } else if (state && (mode === 'solo' || mode === 'local') && currentGame === 'mots' && !state.over) {
@@ -5046,6 +5047,7 @@
     });
     $('btn-menu-quit').addEventListener('click', function () {
       showOverlay('overlay-menu', false);
+      if (rienAReprendre()) { quitToHome(); return; }
       askConfirm('Quitter la partie', 'La partie en cours sera perdue. Continuer ?', quitToHome);
     });
 

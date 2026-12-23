@@ -18,12 +18,13 @@ function verifie(cond, nom, detail) {
 function mo(o) { return (o / MO).toFixed(2).replace('.', ',') + ' Mo'; }
 
 /* ================================================================== un navigateur de poche */
-var net = { enLigne: true, recu: 0, demandes: [], coupeApres: Infinity, change: {}, alteres: {} };          // change : contenu servi à la place du vrai fichier
+var net = { enLigne: true, connexion: undefined, recu: 0, demandes: [], coupeApres: Infinity, change: {}, alteres: {} };          // change : contenu servi à la place du vrai fichier
 var magasin = {}, plein = false;
 function pose(nom, v) { Object.defineProperty(globalThis, nom, { value: v, configurable: true, writable: true }); }
 function url(u) { return typeof u === 'string' ? new URL(u, SITE).href : u.url; }
-pose('navigator', { get onLine() { return net.enLigne; } });
+pose('navigator', { get onLine() { return net.enLigne; }, get connection() { return net.connexion; } });       // connexion : ce que le téléphone dit de son réseau (Safari : rien)
 pose('caches', {
+  delete: function (nom) { var la = !!magasin[nom]; delete magasin[nom]; return Promise.resolve(la); },
   open: function (nom) {
     var c = magasin[nom] = magasin[nom] || new Map();
     return Promise.resolve({
@@ -60,14 +61,18 @@ pose('document', { baseURI: SITE + 'index.html', createElement: function () { re
   }, 0);
 } } });
 
+require('../js/games/registry.js');
 var charge = require('../js/sim/charge.js'), C = require('../js/sim/voiture-charge.js');
 var IDX = JSON.parse(fs.readFileSync(path.join(RACINE, 'data/corniche/corniche.json'), 'utf8'));
 var NS = Object.keys(IDX.secteurs).length;
 var CLES = { id: 'cles', voiture: 'pitchoun', trajet: { it: 'grande', de: { lieu: 'col-eze', plus: -2400 }, a: 'col-eze', apres: 200 } };
 var TOUR = { id: 'tour', voiture: 'farandole', trajet: { it: 'basse' } };
-function neuf() { magasin = {}; plein = false; net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; net.change = {}; charge.oublier(); C.oublier(); }
+function neuf() { magasin = {}; plein = false; net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; net.change = {}; net.connexion = undefined; charge.oublier(); C.oublier(); }
 function relance() { net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; charge.oublier(); C.oublier(); }        // l’appli fermée puis rouverte
 function noms() { return Array.from((magasin[C.CACHE] || new Map()).keys()).map(function (u) { return u.replace(SITE + 'data/corniche/', ''); }); }
+/* on attend ce que l’on veut voir, jamais une durée : une machine lente finit aussi */
+function pause(ms) { return new Promise(function (oui) { setTimeout(oui, ms); }); }
+async function jusqua(cond) { var t = Date.now(); while (!cond() && Date.now() - t < 120000) await pause(15); return !!cond(); }
 function erreurDe(p) { return p.then(function () { return null; }, function (e) { return e; }); }
 
 (async function () {
@@ -120,6 +125,17 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   p2 = await C.poids({ mission: TOUR }); verifie(p2.socle.manquants === 0 && p2.manquants > 0 && p2.manquants < 4 * MO, 'mission suivante : seulement ce qui lui manque', mo(p2.manquants));
   x = await C.etat(); verifie(!x.complet && /^Hors ligne\u00a0: \d+ secteurs? sur \d+$/.test(x.texte), 'état', x.texte);
 
+  /* le poids annoncé avant d’avoir les vraies routes, pour chaque mission et chaque terrain du défi du jour : d’après le trait de la carte */
+  var MENU = require('../js/games/voiture.js'), RT = d.route, pire = 0, ou = '', faux = [], coins = {};
+  function pese(m, points) { return C._total(IDX, C._commun(IDX, m.voiture).concat(C._besoins(IDX, points).depart)); }
+  x = MENU.MISSIONS.slice(); for (i = 0; i < 120; i++) { e = GG.sim.missionsVoiture.duJour(new Date(Date.UTC(2026, 11, 24 + i)).toISOString().slice(0, 10)); if (e.coin && !coins[e.coin]) { coins[e.coin] = 1; x.push(e); } }
+  x.forEach(function (m) {
+    var juste = pese(m, C._trace(IDX, { mission: m }, RT).points), dit = pese(m, C._trace(IDX, { mission: m, trace: MENU._chemin(m) }, null).points), k = Math.abs(dit - juste);
+    if (k > pire) { pire = k; ou = m.id + (m.coin || ''); } if (k > 0.5e6) faux.push(m.id + (m.coin || ''));
+  });
+  verifie(!faux.length && x.length > 30, 'le poids annoncé avant de partir est juste à un demi-Mo près, sur ' + x.length + ' départs', 'au pire ' + mo(pire) + ' (' + ou + ')' + faux.join());
+  verifie(!noms().some(function (c) { return /arbres-n/.test(c); }) && IDX.fichiers['mat/arbres-n.webp'] === undefined || C._commun(d.index, 'pitchoun').indexOf('mat/arbres-n.webp') === -1, 'une image dont aucune pièce ne se sert n’est ni demandée, ni comptée');
+
   /* tout ce que la route longe est là */
   n = Array.from(noms()).map(function (c) { return c.split('?')[0]; });
   var manqueSol = 0, s = {}, Z = IDX.zone;
@@ -144,6 +160,9 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(await C.pret({ mission: CLES }), 'prête sans réseau');
   x = await C.jeu({ mission: CLES }); verifie(x.corniche.parcours.long > 2590 && net.recu === 0, 'elle se lance sans un octet de réseau');
   e = await erreurDe(C.jeu({ mission: TOUR })); verifie(e && e.code === 'hors-ligne', 'une mission trop lointaine : refus poli', e && e.message);
+  neuf(); net.enLigne = false; vus = []; for (x of [C.jeu({ mission: CLES }), C.poids({ mission: CLES }), C.etat(), C.toutGarder({ force: true })]) { e = await erreurDe(x); vus.push(e && e.code + ' ' + e.message); }
+  verifie(vus.every(function (m) { return /^hors-ligne /.test(m) && !/voler|hangar|avion/.test(m); }), 'téléphone neuf et pas de réseau : on parle de route, pas de vol', vus[0]);
+  neuf(); vus = {}; await C.jeu({ mission: CLES, progres: function (part, texte) { vus[texte] = 1; } }); verifie(!Object.keys(vus).some(function (m) { return /hangar|vol/.test(m); }), 'les mots de la barre aussi', Object.keys(vus).join(' '));
 
   console.log('--- Coupure, reprise, annulation ---');
   neuf(); await charge.jeu('voiture'); avant = net.recu; net.coupeApres = avant + 1.6 * MO;
@@ -168,10 +187,28 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(x.faits === NS && x.total === NS && Math.abs(n - 1) < 1e-6, 'toutGarder : ' + NS + ' secteurs sur ' + NS, mo(total(noms())));
   x = await C.etat(); verifie(x.complet && x.manquants === 0, 'état', x.texte);
   net.enLigne = false; verifie(await C.pret({ mission: TOUR }), 'toutes les missions sont prêtes sans réseau');
-  neuf(); await C.jeu({ mission: CLES }); n = noms().length; C.auCalme(0); await new Promise(function (r) { setTimeout(r, 1500); }); C.auCalme(-1);
-  vus = noms().slice(n).map(function (c) { return c.split('?')[0]; }); n = noms().length; await new Promise(function (r) { setTimeout(r, 300); });
-  verifie(vus.length >= 5 && noms().length - n <= 1, 'au calme : un fichier après l’autre, et l’arrêt est immédiat', vus.slice(0, 4).join(', ') + '…');
-  verifie(vus.every(function (c) { return C._besoins(IDX, C._trace(IDX, { mission: CLES }, d.route).points).suite.indexOf(c) !== -1; }), 'en commençant par les abords du trajet');
+  /* « Tout garder » d’abord, sur un téléphone neuf : le socle doit venir avec, sinon rien ne s’ouvre sans réseau */
+  neuf(); x = await C.etat(); verifie(!x.complet && x.manquants > 15 * MO && x.socle.manquants > 6 * MO, 'téléphone neuf : ce qui manque, socle compté à part', mo(x.manquants) + ' et ' + mo(x.socle.manquants));
+  avant = x.manquants + x.socle.manquants; n = 0; barre = null; await C.toutGarder({ force: true, progres: function (part, texte, o) { n = Math.max(n, part); barre = o; } });
+  verifie(Math.abs(n - 1) < 1e-6 && barre.octets === barre.total && Math.abs(net.recu - avant) < 0.02 * avant, 'tout garder sans avoir jamais roulé : le compte annoncé est bon', mo(avant) + ' annoncés, ' + mo(net.recu) + ' reçus');
+  relance(); net.enLigne = false; x = await C.etat(); verifie(x.complet && await C.pret({ mission: TOUR }) && !!(await C.jeu({ mission: TOUR })).corniche.route, 'puis l’on roule partout sans réseau, dès la première fois');
+  /* rendre la place : Corniche s’en va, le socle partagé avec l’avion reste */
+  n = magasin['gggames-3d-1'].size; net.enLigne = true; await C.liberer(); x = await C.etat();
+  verifie(!noms().length && magasin['gggames-3d-1'].size === n && x.secteurs.faits === 0 && x.socle.manquants === 0 && !(await C.pret({ mission: CLES })), 'libérer la place : la route s’en va, le décor commun reste', x.texte);
+  x = await C.jeu({ mission: CLES }); verifie(!!x.corniche.route && await C.pret({ mission: CLES }), 'et l’on peut repartir ensuite');
+/* au calme : un iPhone ne dit pas s’il est en Wi-Fi. Sans l’accord du joueur, on s’en tient au trajet et à ses alentours */
+  neuf(); d = (await C.jeu({ mission: CLES })).corniche; x = C._besoins(d.index, C._trace(d.index, { mission: CLES }, d.route).points); n = noms().length;
+  function nouveaux() { return noms().slice(n).map(function (c) { return c.split('?')[0]; }); }
+  p = await C.poids({ mission: CLES }); C.auCalme(0); await jusqua(function () { return nouveaux().length >= 4; }); C.auCalme(-1);
+  vus = nouveaux(); await pause(300); verifie(vus.length >= 4 && nouveaux().length - vus.length <= 1, 'au calme : un fichier après l’autre, et l’arrêt est immédiat', vus.slice(0, 4).join(', ') + '…');
+  verifie(nouveaux().every(function (c) { return x.suite.indexOf(c) !== -1; }), 'en commençant par les abords du trajet');
+  C.auCalme(0); await jusqua(function () { return x.suite.every(function (c) { return nouveaux().indexOf(c) !== -1; }); }); await pause(400); C.auCalme(-1);
+  verifie(nouveaux().length === x.suite.length && total(nouveaux()) === p.enRoute, 'sans accord, rien d’autre que les alentours : ce que le menu avait dit', mo(p.enRoute));
+  function hors() { return nouveaux().some(function (c) { return x.suite.indexOf(c) === -1; }); }
+  C.auCalme(0); await pause(400); verifie(!hors(), 'même en insistant'); C.auCalme(-1);
+  net.connexion = { effectiveType: '4g', downlink: 10, type: 'cellular' }; C.auCalme(0); await pause(400); C.auCalme(-1); verifie(!hors(), 'ni quand le téléphone dit qu’il est sur le réseau mobile');
+  net.connexion = { effectiveType: '4g', downlink: 10, type: 'wifi' }; C.auCalme(0); verifie(await jusqua(hors), 'en Wi-Fi déclaré, le reste de la côte arrive tout seul'); C.auCalme(-1);
+  neuf(); d = (await C.jeu({ mission: CLES, toute: true })).corniche; n = noms().length; C.auCalme(0); verifie(await jusqua(hors), 'et sur un iPhone, avec l’accord du joueur'); C.auCalme(-1);
 
   console.log('--- Une nouvelle version de la route ---');
   neuf(); await C.jeu({ mission: CLES });
@@ -181,8 +218,7 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(x && x.index && x.index.version === IDX.version, 'la nouvelle n’arrive pas entière : on roule avec l’ancienne, entière', x && x.message);
   relance(); x = await C.ouvrir({ mission: CLES });
   verifie(x.index.version === v2.version, 'elle arrive : on roule avec elle');
-  await new Promise(function (r) { setTimeout(r, 50); });
-  verifie(noms().every(function (c) { return c === 'corniche.json' || c.indexOf('?v=' + v2.version + '-') > 0; }), 'et l’ancienne s’en va');
+  verifie(await jusqua(function () { return noms().every(function (c) { return c === 'corniche.json' || c.indexOf('?v=' + v2.version + '-') > 0; }); }), 'et l’ancienne s’en va');
   /* le site change pendant la partie : jamais deux versions mêlées */
   var v3 = JSON.parse(JSON.stringify(v2)), gros = Buffer.concat([fs.readFileSync(path.join(RACINE, 'data/corniche/relief32.bin')), Buffer.from([0])]);
   relance(); await charge.jeu('voiture'); await (await caches.open(C.CACHE)).delete(SITE + 'data/corniche/relief32.bin?v=' + v2.version + '-' + IDX.fichiers['relief32.bin']);
@@ -201,6 +237,22 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   x = (await C.jeu({ mission: CLES })).corniche; n = noms().filter(function (c) { return /^voitures/.test(c); }).map(function (c) { return c.replace(/\?.*/, ''); }).sort().join();
   verifie(n === 'voitures/circulation-peau.webp,voitures/circulation.bin,voitures/pitchoun.bin' && x.absents.join() === 'voitures/pitchoun-poste.bin', 'voitures : la sienne et la circulation d’abord ; un poste qui manque est signalé, pas bloquant');
   verifie((await x.lire('pitchoun.bin', 'bin')).byteLength === 4 && (await C.etat()).voitures.nacre === false, 'lire(« pitchoun.bin ») la trouve dans voitures/');
+
+  /* l’avion et la voiture se partagent le décor, sur le téléphone comme en mémoire */
+  neuf(); await charge.garder('avion'); x = await C.poids({ mission: CLES }); verifie(x.socle.manquants === 0 && x.manquants < 6 * MO, 'qui a déjà volé ne reprend que Corniche', mo(x.manquants));
+  x = await charge.jeu('voiture'); verifie(await charge.jeu('voiture') === x, 'une seconde partie ne redéplie rien'); await charge.jeu('avion'); verifie(await charge.jeu('voiture') !== x, 'l’autre jeu a pris la place : un seul décor déplié en mémoire');
+
+  console.log('--- Une nouvelle version de l’appli, pendant que l’on est dans le menu ---');
+  var R = GG.sim.route, pas = [];
+  function voit() { pas.push(charge.occupe()); }                                                          // le tout premier pas part dans le geste, avant la promesse
+  neuf(); verifie(charge.occupe() === false, 'rien ne se télécharge : l’appli peut se recharger');
+  await C.jeu({ mission: CLES, progres: voit }); n = pas.length; await C.toutGarder({ force: true, progres: voit });
+  verifie(n > 20 && pas.length > n + 20 && pas.slice(1).every(Boolean), 'une mission ou toute la côte se télécharge : elle attend', pas.length + ' pas');
+  verifie(charge.occupe() === false, 'puis elle n’attend plus');
+  neuf(); net.coupeApres = MO; await erreurDe(C.jeu({ mission: CLES })); verifie(charge.occupe() === false, 'ni quand le téléchargement est coupé en route');
+  neuf(); await C.jeu({ mission: CLES }); relance(); delete GG.sim.route; GG.versionNeuve = true; n = scripts.length; p = await C.poids({ mission: CLES }); delete GG.versionNeuve;
+  verifie(p.manquants === 0 && p.estime && scripts.length === n, 'peser une mission ne va pas chercher un morceau de la nouvelle : cela attend « Démarrer »');
+  p = await C.poids({ mission: CLES }); GG.sim.route = R; x = await C.poids({ mission: CLES }); verifie(p.estime && !x.estime, 'un morceau qui n’est pas arrivé est redemandé, au lieu de rouler sans carte');
 
   console.log('--- Poids total ---');
   n = Object.keys(IDX.fichiers).reduce(function (a, c) { return a + IDX.fichiers[c]; }, 0);

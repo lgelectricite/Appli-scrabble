@@ -1527,14 +1527,50 @@
     }
     r._lampesVille = l; return l;
   }
+  /*
+   * Le relevé donne parfois à une cage d’escalier ou à un appentis la hauteur de la falaise ou de l’arbre d’à côté : une tour aveugle de 18 m sur 14 m². Un bâtiment plus élancé que
+   * nature (moins de 70 m², plus haut que 1,8 fois son côté) redescend à 1,3 fois son côté, ou au faîte du plus haut voisin qu’il touche. Églises, clochers et tours restent.
+   */
+  function raccourcir(H) {
+    var n = H.ns.length, P = new Float32Array(n * 4), i, j, k, a, o = 0, d0, x, z, u, w, ha, c, h, m, b, touche, nb = 0;
+    if (!H.st) return 0;
+    for (i = 0; i < n; i++) {
+      x = H.bx[i]; z = H.bz[i]; b = i * 4; P[b] = P[b + 1] = x; P[b + 2] = P[b + 3] = z;
+      for (j = 1; j < H.ns[i]; j++, o++) { x += H.dx[o]; z += H.dz[o]; if (x < P[b]) P[b] = x; else if (x > P[b + 1]) P[b + 1] = x; if (z < P[b + 2]) P[b + 2] = z; else if (z > P[b + 3]) P[b + 3] = z; }
+    }
+    for (i = 0, o = 0; i < n; i++) {
+      d0 = o; o += H.ns[i] - 1; h = H.bh[i] * 0.1; if (h <= 6 || H.st[i] === 5 || H.st[i] === 6) continue;
+      b = i * 4; if ((P[b + 1] - P[b]) * (P[b + 3] - P[b + 2]) > 200 * 1024) continue;
+      for (a = 0, x = z = 0, j = d0; j < o; j++) { u = x + H.dx[j]; w = z + H.dz[j]; a += x * w - u * z; x = u; z = w; }
+      a = Math.abs(a) / 2048; c = Math.sqrt(a); if (a >= 70 || h <= 1.8 * c) continue;
+      for (ha = 0, touche = false, k = 0; k < n; k++) if (k !== i && P[k * 4] < P[b + 1] + 32 && P[k * 4 + 1] > P[b] - 32 && P[k * 4 + 2] < P[b + 3] + 32 && P[k * 4 + 3] > P[b + 2] - 32) { if (H.st[k] === 5 || H.st[k] === 6) touche = true; m = H.bh[k] * 0.1 + (H.bp[k] - H.bp[i]) * 0.05 + 0.3; if (m > ha && (H.ns[k] > 0)) ha = m; }
+      if (touche) continue;
+      m = Math.max(3.2, 1.3 * c, ha); if (m < h) { H.bh[i] = Math.round(m * 10); nb++; }
+    }
+    return nb;
+  }
   function completer(cle, H, r) {
-    if (!H || !H.ox || H.completee) return H; H.completee = true;
+    if (!H || !H.ox || H.completee) return H; H.completee = true; if (H.ns && H.bh) raccourcir(H);
     var l = rangeeLampes(r)[cle], q = cle.split('_'), idx = r.index, SEC = idx.secteur || 2048, ox = idx.zone.x0 + q[0] * SEC, oz = idx.zone.z0 + q[1] * SEC, A = [], i, j, k, n, a, X, Z, x, z, d, w, ok, N, ex, ez, nx, px = 0, pz = 0, cp = 0, M = H.ox.length, PO = [];
     if (!l) return H;
-    for (i = 0, a = 0; i < H.ns.length; i++) { X = [H.bx[i] / 32]; Z = [H.bz[i] / 32]; for (j = 1, n = 1e9, k = -1e9; j < H.ns[i]; j++) { X.push(X[j - 1] + H.dx[a + j - 1] / 32); Z.push(Z[j - 1] + H.dz[a + j - 1] / 32); } a += H.ns[i] - 1; PO.push(X, Z, Math.min.apply(null, X) - 0.6, Math.max.apply(null, X) + 0.6, Math.min.apply(null, Z) - 0.6, Math.max.apply(null, Z) + 0.6); }
+    /* on ne déplie que les maisons (boîte élargie d’un mètre et demi) et les objets (à vingt mètres) qui touchent une lampe à poser : une grille de 32 m les désigne */
+    var G = 32, NG = Math.ceil(SEC / G), pres = new Uint8Array(NG * NG), objets = [], x0, x1, z0, z1, c;
+    function case_(v) { return Math.max(0, Math.min(NG - 1, Math.floor(v / G))); }
+    function touche(xa, xb, za, zb) { var p, g, e = case_(xb), f = case_(zb); for (p = case_(za); p <= f; p++) for (g = case_(xa); g <= e; g++) if (pres[p * NG + g]) return true; return false; }
+    for (i = 0; i < l.length; i += 5) { x = l[i] - ox; z = l[i + 2] - oz; pres[case_(z) * NG + case_(x)] = 1; }
+    for (i = 0, a = 0; i < H.ns.length; i++) {
+      x = x0 = x1 = H.bx[i]; z = z0 = z1 = H.bz[i]; n = H.ns[i];
+      for (j = 1; j < n; j++) { x += H.dx[a + j - 1]; z += H.dz[a + j - 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      if (touche(x0 / 32 - 2.1, x1 / 32 + 2.1, z0 / 32 - 2.1, z1 / 32 + 2.1)) {
+        X = [H.bx[i] / 32]; Z = [H.bz[i] / 32]; for (j = 1; j < n; j++) { X.push(X[j - 1] + H.dx[a + j - 1] / 32); Z.push(Z[j - 1] + H.dz[a + j - 1] / 32); }
+        PO.push(X, Z, x0 / 32 - 0.6, x1 / 32 + 0.6, z0 / 32 - 0.6, z1 / 32 + 0.6);
+      }
+      a += n - 1;
+    }
+    for (j = 0; j < M; j++) { x = H.ox[j] / 32; z = H.oz[j] / 32; if (touche(x - 20, x + 20, z - 20, z + 20)) objets.push(j); }
     for (i = 0; i < l.length; i += 5) {
       x = l[i] - ox; z = l[i + 2] - oz; ok = x > 0 && z > 0 && x < SEC - 0.1 && z < SEC - 0.1;
-      for (j = 0; j < M && ok; j++) { d = (H.ox[j] / 32 - x) * (H.ox[j] / 32 - x) + (H.oz[j] / 32 - z) * (H.oz[j] / 32 - z); if (d < (H.ot[j] === O_LAMPE ? 400 : H.ot[j] === O_PORTAIL || H.ot[j] === O_AUTO ? 9 : 0.8)) ok = false; }
+      for (c = 0; c < objets.length && ok; c++) { j = objets[c]; ex = H.ox[j] / 32 - x; ez = H.oz[j] / 32 - z; d = ex * ex + ez * ez; if (d < 400 && d < (H.ot[j] === O_LAMPE ? 400 : H.ot[j] === O_PORTAIL || H.ot[j] === O_AUTO ? 9 : 0.8)) ok = false; }
       if (ok && l[i + 4] === 2) {                               // applique : plaquée sur la façade la plus proche
         for (j = 0, k = 1.6; j < PO.length; j += 6) if (x > PO[j + 2] - 1.5 && x < PO[j + 3] + 1.5 && z > PO[j + 4] - 1.5 && z < PO[j + 5] + 1.5) for (a = 0, X = PO[j], Z = PO[j + 1]; a < X.length; a++) {
           n = (a + 1) % X.length; ex = X[n] - X[a]; ez = Z[n] - Z[a]; w = ex * ex + ez * ez; if (w < 1.2) continue; w = borne(((x - X[a]) * ex + (z - Z[a]) * ez) / w, 0.15, 0.85); d = Math.sqrt(Math.pow(X[a] + ex * w - x, 2) + Math.pow(Z[a] + ez * w - z, 2));
@@ -1553,11 +1589,15 @@
   function creer(o) {
     var lire = o.image; if (!lire) return Promise.reject(new Error('GG.sim.rue.creer : il manque image(chemin)'));
     var json = o.mat ? Promise.resolve(o.mat) : fetch((o.base || 'data/corniche/') + 'mat/mat.json').then(function (r) { return r.json(); });
-    return Promise.all([json, lire('mat/facades.webp'), lire('mat/facades-n.webp'), lire('mat/arbres.webp'), lire('mat/objets.webp')]).then(function (a) { return construire(o, o.THREE || root.THREE, a); });
+    /* les images déjà décodées pour les matières ne le sont pas une seconde fois ; dans les deux cas elles sont à nous, et fermées dès qu’elles sont envoyées */
+    function image(nom) { var img = o.matieres && o.matieres.prendre ? o.matieres.prendre(nom) : null; return img ? Promise.resolve(img) : lire('mat/' + nom + '.webp'); }
+    return Promise.all([json, image('facades'), image('facades-n'), image('arbres'), image('objets')]).then(function (a) {
+      try { return construire(o, o.THREE || root.THREE, a); } finally { a.forEach(function (x) { if (x && x.close) x.close(); }); if (o.matieres && o.matieres.fermerImages) o.matieres.fermerImages(); }
+    });
   }
 
   function construire(o, THREE, A) {
-    var r = o.route, monde = o.monde, renderer = o.renderer, scene = o.scene, mx = o.matieres, gl = renderer.getContext(), nomQ = QUALITES[o.qualite] ? o.qualite : 'normale', Q = QUALITES[nomQ], V4 = THREE.Vector4;
+    var r = o.route, monde = o.monde, renderer = o.renderer, scene = o.scene, mx = o.matieres, gl = renderer.getContext(), nomQ = QUALITES[o.qualite] ? o.qualite : 'normale', Q = {}, V4 = THREE.Vector4, kq; for (kq in QUALITES[nomQ]) Q[kq] = QUALITES[nomQ][kq];      // copie : alleger() la réduit
     var index = r.index, zone = index.zone, X0 = zone.x0, Z0 = zone.z0, SEC = index.secteur || 2048, NC = SEC / CEL, NC2 = NC * NC, R = r.reseau, B0 = r.brut, MU = monde.uniformes, mort = false, jetables = [], groupe = new THREE.Group(), b = { qualite: nomQ };
     groupe.name = 'rue'; scene.add(groupe);
     function garder(x) { jetables.push(x); return x; }
@@ -1569,13 +1609,13 @@
     for (e = 0; e < ESSENCES.length; e++) { modeles[e] = []; for (i = 0; i < VARIANTES[e]; i++) modeles[e].push(modeleArbre(e, i + 1)); }
     var sil = cuire({ THREE: THREE, renderer: renderer, mx: mx, Q: Q, grain: MU.mGrain, grappes: grappes, ecorces: ecorces, modeles: modeles });
     var villages = [], vi; for (vi in (o.villages || {})) villages[+vi - 1] = o.villages[vi];
-    var tObjets = garder(new THREE.Texture(A[4])), txt = null, tailleO = A[0].objets.taille, pan = [], nomsP = A[0].objets.panneaux; tObjets.flipY = false; tObjets.premultiplyAlpha = false; tObjets.colorSpace = THREE.SRGBColorSpace; tObjets.minFilter = THREE.LinearMipmapLinearFilter; tObjets.anisotropy = 4; tObjets.needsUpdate = true;
+    var tObjets = garder(new THREE.Texture(A[4])), txt = null, tailleO = A[0].objets.taille, pan = [], nomsP = A[0].objets.panneaux; tObjets.flipY = false; tObjets.premultiplyAlpha = false; tObjets.colorSpace = THREE.SRGBColorSpace; tObjets.minFilter = THREE.LinearMipmapLinearFilter; tObjets.anisotropy = 4; tObjets.needsUpdate = true; renderer.initTexture(tObjets);
     for (i = 0; i < 24; i++) { k = i < 16 ? A[0].objets.cases[nomsP[i]] : i >= 20 && i < 23 ? A[0].objets.cases['affiche-' + (i - 20)] : [0, 0, 1, 1]; pan.push(new V4(k[0] / tailleO[0], k[1] / tailleO[1], (k[0] + k[2]) / tailleO[0], (k[1] + k[3]) / tailleO[1])); }
 
     /* ---------------------------------------------------------------- la réserve et les tables */
     var E = Brouillon(26000), CV = Q.sommets, CI = Q.indices, tasV = Tas(CV), tasI = Tas(CI), tasM = Tas(NMUR), tasC = Tas(NCASE), tasB = Tas(NBAT), tasA = Tas(NARB), tasO = Tas(NOBJ);
-    var aP = new THREE.BufferAttribute(new Float32Array(CV * 4), 4), aV = new THREE.BufferAttribute(new Int16Array(CV * 4), 4), aN = new THREE.BufferAttribute(new Int8Array(CV * 4), 4, true), aC = new THREE.BufferAttribute(new Uint8Array(CV * 4), 4, true), aD = new THREE.BufferAttribute(new Uint8Array(CV * 4), 4, true), aI = new THREE.BufferAttribute(new Uint32Array(CI), 1), ATTR = [aP, aV, aN, aC, aD], geo = garder(new THREE.BufferGeometry());
-    geo.setAttribute('position', aP); geo.setAttribute('aP', aP); geo.setAttribute('aV', aV); geo.setAttribute('aN', aN); geo.setAttribute('aC', aC); geo.setAttribute('aD', aD); geo.setIndex(aI); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: { aP: 'f32', aV: 'i16', aN: 'i8', aC: 'u8', aD: 'u8' } }), geo = garder(new THREE.BufferGeometry());
+    geo.setAttribute('position', res0.attributs.aP); ['aP', 'aV', 'aN', 'aC', 'aD'].forEach(function (n) { geo.setAttribute(n, res0.attributs[n]); }); geo.setIndex(res0.indices); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     var pM = plan(renderer, THREE, { l: 1024, h: NMUR / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NMUR * 16) }), pC = plan(renderer, THREE, { l: 1024, h: NCASE / 1024, interne: gl.R8UI, format: gl.RED_INTEGER, type: gl.UNSIGNED_BYTE, comp: 1, octets: 1, tab: new Uint8Array(NCASE) });
     var pB = plan(renderer, THREE, { l: 768, h: NBAT / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NBAT * 12) }), pA = plan(renderer, THREE, { l: 1024, h: NARB / 512, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NARB * 8) });
     var TB = pB.tab, TA = pA.tab;
@@ -1589,9 +1629,8 @@
     var S = [], secs = {}, pleine = false, serre = 1;
 
     function ecrireReserve(E2, v, i0) {
-      var n = E2.n, q, j; aP.array.set(E2.P.subarray(0, n * 4), v * 4); aV.array.set(E2.V.subarray(0, n * 4), v * 4); aN.array.set(E2.N.subarray(0, n * 4), v * 4); aC.array.set(E2.C.subarray(0, n * 4), v * 4); aD.array.set(E2.D.subarray(0, n * 4), v * 4);
-      for (q = 0; q < 5; q++) { ATTR[q].addUpdateRange(v * 4, n * 4); ATTR[q].needsUpdate = true; }
-      if (i0 >= 0) { for (j = 0; j < E2.ni; j++) aI.array[i0 + j] = E2.I[j] + v; aI.addUpdateRange(i0, E2.ni); aI.needsUpdate = true; }
+      var n = E2.n; res0.ecrire('aP', v, E2.P, n); res0.ecrire('aV', v, E2.V, n); res0.ecrire('aN', v, E2.N, n); res0.ecrire('aC', v, E2.C, n); res0.ecrire('aD', v, E2.D, n);
+      if (i0 >= 0) res0.indicer(i0, E2.I, E2.ni, v);
     }
     var posV = -1, posI = -1;
     function ranger(E2) { posV = tasV.prendre(E2.n); posI = posV < 0 ? -1 : tasI.prendre(E2.ni); if (posI < 0) { if (posV >= 0) tasV.rendre(posV, E2.n); pleine = true; return false; } ecrireReserve(E2, posV, posI); return true; }
@@ -1862,7 +1901,7 @@
     var nB = nappe(mBati, oBati, 0, 'rue.volumes'), nA = nappe(mArbre, oArbre, 2, 'rue.arbres');
     function instances(coins, ind, max, mat, ordre, nom, taille, attr) {
       var g = garder(new THREE.InstancedBufferGeometry()), a = new THREE.InstancedBufferAttribute(new Float32Array(max * (attr || 1)), attr || 1), m; a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(coins.length / taille * 3), 3)); g.setAttribute('aCoin', new THREE.BufferAttribute(new Float32Array(coins), taille)); g.setAttribute(attr ? 'aLampe' : 'aNum', a); g.setIndex(ind); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
-      m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.renderOrder = ordre; m.visible = false; m.name = nom; groupe.add(m); return { mesh: m, g: g, a: a, t: a.array, n: 0, max: max, tri: ind.length / 3, fermer: function () { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.a.clearUpdateRanges(); this.a.addUpdateRange(0, this.n * (attr || 1)); this.a.needsUpdate = true; } } };
+      m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.renderOrder = ordre; m.visible = false; m.name = nom; groupe.add(m); return { mesh: m, g: g, a: a, t: a.array, n: 0, max: max, tri: ind.length / 3, fermer: function () { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.a._updateRange.count = this.n * (attr || 1); this.a.needsUpdate = true; } } };
     }
     /* boîte : deux murs (genre 0, 1), deux longs pans (2, s = ±1), deux bouts (3) */
     var COI = [], IND = [];
@@ -1953,8 +1992,11 @@
         for (j = k2.o0; j < k2.o0 + k2.no; j++) { d = Math.sqrt((oX[j] - x) * (oX[j] - x) + (oZ[j] - z) * (oZ[j] - z)); L = PORTEE[oT[j]] * Q.objets; if (oV[j] >= 0) { if (d > L + 40) libererO(j); } else if (oE[j] === 1 && d < L + 12 && !(oT[j] === O_AUTO && b.autosAilleurs)) demander(3, j, d); }
       }
       for (j = 0; j < RA.length; j++) { k2 = RA[j]; d = Math.sqrt((k2.x - x) * (k2.x - x) + (k2.z - z) * (k2.z - z)); if (k2.v >= 0) { if (d > 640) libererR(k2); } else if (d < 540) demander(4, j, d + 20); }
-      /* trop d’arbres en volume pour les places : les plus lointains cèdent la leur */
-      if (n >= Q.arbres) { var pire = -1, pd = 0; for (j = 0; j < AMAX; j++) if (sId[j] >= 0) { o2 = sId[j] * 8; d = Math.sqrt((TA[o2] - x) * (TA[o2] - x) + (TA[o2 + 2] - z) * (TA[o2 + 2] - z)); if (d > pd) { pd = d; pire = j; } } for (j = 0; j < nF; j++) if (fG[j] === 2) { if (fD[j] / 0.7 < pd - 6) libererA(pire); break; } }
+      /* trop d’arbres en volume pour les places : les plus lointains cèdent la leur aux plus proches, jusqu’à huit d’un coup (un seul, et les arbres du bord restaient plats dès 30 km/h) */
+      if (n >= Q.arbres) for (s = 0, c = 0; c < nF && s < 8; c++) if (fG[c] === 2) {
+        var pire = -1, pd = 0; for (j = 0; j < AMAX; j++) if (sId[j] >= 0) { o2 = sId[j] * 8; d = Math.sqrt((TA[o2] - x) * (TA[o2] - x) + (TA[o2 + 2] - z) * (TA[o2 + 2] - z)); if (d > pd) { pd = d; pire = j; } }
+        if (pire < 0 || fD[c] / 0.7 >= pd - 5) break; libererA(pire); s++;
+      }
     }
     function distB(id, x, z) { var o2 = id * 12; return Math.sqrt((TB[o2] - x) * (TB[o2] - x) + (TB[o2 + 2] - z) * (TB[o2 + 2] - z)) - TB[o2 + 11]; }
     /* un peu de travail ; vrai s’il en reste */
@@ -1986,7 +2028,7 @@
       b.voir(camera, sujet);
     };
     b.preparer = function (x, z) {
-      return new Promise(function (ok) { choisir(x - X0, z - Z0); (function suite() { if (mort) { ok(); return; } if (!nF && choixT > 1e8) choisir(x - X0, z - Z0); if (travailler(24, x - X0, z - Z0)) { if (!nF && !reste) choisir(x - X0, z - Z0); setTimeout(suite, 0); } else { choisir(x - X0, z - Z0); if (nF && !b._tour) { b._tour = 1; setTimeout(suite, 0); } else { b._tour = 0; ok(); } } })(); });
+      return new Promise(function (ok) { choisir(x - X0, z - Z0); (function suite() { if (mort) { ok(); return; } if (!nF && choixT > 1e8) choisir(x - X0, z - Z0); if (travailler(24, x - X0, z - Z0)) { if (!nF && !reste) choisir(x - X0, z - Z0); setTimeout(suite, 0); } else { choisir(x - X0, z - Z0); if (nF && (b._tour | 0) < 6) { b._tour = (b._tour | 0) + 1; setTimeout(suite, 0); } else { b._tour = 0; ok(); } } })(); });
     };
     b.heure = b.meteo = function () {};                          // tout est lu dans le socle à chaque image
     b.feuEn = null; b.autosAilleurs = !!o.autosAilleurs; b.libre = null;
@@ -1995,6 +2037,13 @@
     b.garees = function (x, z, rayon, liste) { var s, j, k2, n = 0, d; liste = liste || []; for (s = 0; s < S.length; s++) { k2 = S[s]; if (k2) for (j = k2.o0; j < k2.o0 + k2.no; j++) if (oT[j] === O_AUTO) { d = Math.pow(oX[j] + X0 - x, 2) + Math.pow(oZ[j] + Z0 - z, 2); if (d < rayon * rayon) { liste[n] = liste[n] || {}; liste[n].x = oX[j] + X0; liste[n].y = oY[j]; liste[n].z = oZ[j] + Z0; liste[n].cap = oC[j] * 180 / Math.PI; liste[n].variante = oP[j]; liste[n].d2 = d; n++; } } } liste.length = n; return liste; };
 
     /* ---------------------------------------------------------------- bilan */
+    /* téléphone à la peine : maisons, détails, objets et arbres s’arrêtent plus tôt. Rend faux quand il n’y a plus rien à ôter. */
+    var allege = 0;
+    b.alleger = function () {
+      if (allege >= 2) return false;
+      allege++; Q.grand *= 0.72; Q.base *= 0.75; Q.balcons *= 0.7; Q.details *= 0.7; Q.objets *= 0.75; Q.foret *= 0.72; Q.plein *= 0.7; Q.arbres = Math.round(Q.arbres * 0.5); Q.tri *= 0.7; Q.triA *= 0.7; choixX = 1e9;
+      return true;
+    };
     b.stats = function () {
       return { appels: (nB.n ? 1 : 0) + (nA.n ? 1 : 0) + (iB.n ? 1 : 0) + (iA.n ? 1 : 0) + (iH.n ? 1 : 0), triangles: Math.round(triB + iB.n * 10 + triL + triA + iA.n * 2 + iH.n * 2), batiments: Math.round(triB), loin: iB.n * 10, boites: iB.n, mobilier: Math.round(triL), arbres: Math.round(triA), silhouettes: iA.n, ombre: Math.round(triO), morceaux: nB.n, batis: nBatis, aFaire: nF, reste: reste, serre: +serre.toFixed(2), aise: [+aiseB.toFixed(2), +aiseA.toFixed(2)], sommets: tasV.pris(), indices: tasI.pris(), murs: tasM.pris(), cases: tasC.pris(), reserve: [CV, CI],
         octets: CV * 36 + CI * 4 + fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + pM.octets + pC.octets + pB.octets + pA.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333), octetsGeometrie: CV * 36 + CI * 4, octetsImages: fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333) };
@@ -2004,6 +2053,6 @@
     return b;
   }
 
-  GG.sim.rue = { creer: creer, completer: completer, SORTES: SORTES, MISSIONS: MISSIONS, calcul: { grappe: grappe, GRAPPES: GRAPPES, Brouillon: Brouillon, vider: vider, programme: programme, batirBase: batirBase, batirDetails: batirDetails, redresser: redresser, decrire: decrire, hauteurEtage: hauteurEtage, modeleArbre: modeleArbre, planter: planter, objet: objet, poserObjet: poserObjet, voieFerree: voieFerree, batirVoie: batirVoie, batirTrain: batirTrain, oreilles: oreilles, convexes: convexes, convexe: convexe, aire: aire, dedans: dedans, simplifier: simplifier, boiteOrientee: boiteOrientee, ELEMENTS: ELEMENTS, ESSENCES: ESSENCES, VARIANTES: VARIANTES, VUES: VUES, HTYPE: HTYPE, IMAGES: IMAGES, ENSEIGNES: ENSEIGNES } };
+  GG.sim.rue = { creer: creer, completer: completer, SORTES: SORTES, MISSIONS: MISSIONS, calcul: { grappe: grappe, GRAPPES: GRAPPES, Brouillon: Brouillon, vider: vider, programme: programme, batirBase: batirBase, raccourcir: raccourcir, batirDetails: batirDetails, redresser: redresser, decrire: decrire, hauteurEtage: hauteurEtage, modeleArbre: modeleArbre, planter: planter, objet: objet, poserObjet: poserObjet, voieFerree: voieFerree, batirVoie: batirVoie, batirTrain: batirTrain, oreilles: oreilles, convexes: convexes, convexe: convexe, aire: aire, dedans: dedans, simplifier: simplifier, boiteOrientee: boiteOrientee, ELEMENTS: ELEMENTS, ESSENCES: ESSENCES, VARIANTES: VARIANTES, VUES: VUES, HTYPE: HTYPE, IMAGES: IMAGES, ENSEIGNES: ENSEIGNES } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.rue;
 })(typeof self !== 'undefined' ? self : globalThis);

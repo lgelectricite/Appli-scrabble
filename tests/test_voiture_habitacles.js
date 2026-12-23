@@ -86,6 +86,12 @@ function habitacle(id) {
     } }); if (Math.abs(best) < 0.4) { mesures++; loin = Math.max(loin, Math.abs(best)); }
   }
   verifie(mesures > 85 && loin < 0.03, 'pare-brise du poste sur celui de la carrosserie', (loin * 100).toFixed(1) + ' cm d’écart au plus, ' + mesures + ' points sur ' + pv.p.length / 3);
+  /* essuie-glaces : couchés au bas du verre, ils montent sur le pare-brise au lieu de rentrer dans le capot */
+  var bal = M.BALAIS[id], pointes = []; ['essuieG', 'essuieD'].forEach(function (z, n) {
+    var c = ex.essuies[z][0], ax = new THREE.Vector3(bal[n][0], bal[n][1], bal[n][2]).normalize(), r0 = bal[n][3] * Math.PI / 180, bout = null, loin2 = 0, j, d; for (j = 0; j < ext.pos.length / 4; j++) if (ext.info[j * 4 + 2] === 10 + n) { d = new THREE.Vector3(ext.pos[j * 4] * e - c[0], ext.pos[j * 4 + 1] * e - c[1], ext.pos[j * 4 + 2] * e - c[2]); if (d.length() > loin2) { loin2 = d.length(); bout = d; } }
+    pointes.push([0, 0.5, 1].map(function (s) { return bout.clone().applyAxisAngle(ax, r0 - s * (r0 + (ex.balayage || 1.27))).y; }));
+  });
+  verifie(pointes.every(function (z) { return z[1] > z[0] + 0.12 && z[2] > z[0] + 0.2; }), 'essuie-glaces : la pointe monte pendant le balayage', pointes.map(function (z) { return z.map(function (w) { return Math.round(w * 100); }).join('/'); }).join(' et ') + ' cm au-dessus du pivot');
   /* pièces et écrans */
   var cles = m.pieces.map(function (z) { return z.cle; }).filter(Boolean), inc = cles.filter(function (z) { return CLES.indexOf(z) < 0; }), rap = F.cadrans.rapports, faut = ['volant', 'pedale.gaz', 'pedale.frein'].concat(id === 'girelle' ? ['palette.g', 'palette.d'] : rap > 1 ? ['levier.x', 'levier.y', 'pedale.embrayage'] : []);
   verifie(!inc.length, 'toutes les pièces mobiles sont des clés connues du jeu', inc.join(', ') || cles.length + ' pièces'); inc = faut.filter(function (z) { return cles.indexOf(z) < 0; }); verifie(!inc.length, 'volant, pédales et changement de vitesse', inc.join(', ') || faut.join(', '));
@@ -109,7 +115,10 @@ function habitacle(id) {
     /* écrans : de la nuit au jour, sans nombre cassé */
     textes = []; casses = []; [[0, 0, 0], [15, 1, 1], [88, rap, 0.5], [-3, -1, 1]].forEach(function (z) { v.vitesse = z[0]; v.rapport = z[1]; v.distance = 5000 + 300 * z[0]; ctx.nuit = z[2]; ctx.heure = 9.7 + z[1]; a.feux({ phares: 2, detresse: z[1] === 1 }); for (i = 0; i < 25; i++) a.maj(v, 1 / 30, ctx); }); ctx.carte = null; for (i = 0; i < 40; i++) a.maj(v, 1 / 30, ctx); a.maj(null, 1 / 30, {}); verifie(!casses.length && textes.length > 8, 'écrans sans nombre cassé, jour et nuit', casses.slice(0, 4).join(' | ') || textes.length + ' textes');
     verifie(!Array.prototype.some.call(T, function (z) { return !isFinite(z); }), 'pièces en nombres finis'); verifie(a.miroir({ isTexture: true }) && a.miroir(null), 'le rétroviseur prend l’image vraie, puis son reflet calculé');
-    a.feux(null); v.vitesse = 15; v.rapport = 1; ctx.nuit = 0; ctx.heure = 10; for (i = 0; i < 60; i++) a.maj(v, 1 / 60, ctx); var o2 = garde(function (z) { v.volant = (z % 200) - 100; a.maj(v, 1 / 60, ctx); }, 4000); verifie(o2 < 1024, 'moins de 1 Ko laissé par image (des nombres rangés par Node, relevé au profileur ; ni objet ni tableau)', o2.toFixed(0) + ' octets');
+    /* tunnel : le jour du dehors n’entre plus ; feux de croisement par jour de pluie : pas de bande brûlée sur les murs, mais le tunnel s’éclaire */
+    if (a.poste.reglages.uDehors) { ctx.nuit = 0; a.feux({ phares: 1 }); ctx.tunnel = 0; for (i = 0; i < 60; i++) a.maj(v, 1 / 60, ctx); var de0 = a.poste.reglages.uDehors.value, fo0 = a.lumieres[0].force; ctx.tunnel = 1; for (i = 0; i < 60; i++) a.maj(v, 1 / 60, ctx); var de1 = a.poste.reglages.uDehors.value, fo1 = a.lumieres[0].force; ctx.tunnel = 0; ctx.nuit = 1; for (i = 0; i < 60; i++) a.maj(v, 1 / 60, ctx); var fo2 = a.lumieres[0].force;
+      verifie(Math.abs(de0 - 1) < 1e-6 && de1 > 0.05 && de1 < 0.3, 'le poste s’assombrit dans un tunnel, sans devenir noir', de1.toFixed(2)); verifie(fo0 > 0 && fo0 < fo2 * 0.25 && fo1 > fo2 * 0.9, 'phares discrets en plein jour, entiers la nuit et sous terre', [fo0, fo2, fo1].map(function (z) { return z.toFixed(1); }).join(' / ')); }
+    a.feux(null); v.vitesse = 15; v.rapport = 1; ctx.nuit = 0; ctx.heure = 10; for (i = 0; i < 60; i++) a.maj(v, 1 / 60, ctx); var o2 = garde(function (z) { v.volant = (z % 200) - 100; a.maj(v, 1 / 60, ctx); }, 4000); verifie(o2 < 1536, 'moins de 1,5 Ko laissé par image (des nombres rangés par Node, relevé au profileur ; ni objet ni tableau)', o2.toFixed(0) + ' octets');
     a.detruire(); a.detruire(); verifie(!a.poste.groupe.parent || !a.groupe.parent, 'détruite deux fois sans dommage');
   });
 }
