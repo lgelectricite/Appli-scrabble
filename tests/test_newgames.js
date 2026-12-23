@@ -1097,13 +1097,118 @@ function filmJuste(p) {
     reussites >= 5 && echecs >= 5 && !faux.length, { reussites, echecs, faux });
 }
 
+// T17 : la Pochette-surprise, le joker d'avant-niveau (un rayé et un enveloppé posés par « Jouer ! »)
+const jkGo = plus => Object.assign({ t: 'go', pochette: true }, plus);
+/* un niveau resté sur sa fenêtre de début */
+function jkIntro(lvl, graine) {
+  const st = bonbons.create(['Solo']);
+  bonbons._setRandom(bonbons._mulberry(graine));
+  bonbons.apply(st, 0, { t: 'start', lvl });
+  return st;
+}
+const jkEcart = (a, b) => Math.max(Math.abs((a >> 3) - (b >> 3)), Math.abs(a % 8 - b % 8));
+{
+  const PLACE = 'Pas de place pour la Pochette-surprise sur ce plateau.', AVANT = 'La Pochette-surprise s’ouvre avant le premier coup.', SEULE = 'Une seule Pochette-surprise par partie.';
+  // tous les niveaux dessinés, des niveaux générés : trois plateaux chacun
+  const niveaux = [];
+  for (let L = 1; L <= 60; L++) niveaux.push(L);
+  [61, 77, 104, 300, 1234, 3002].forEach(L => niveaux.push(L));
+  const faux = [], sens = { 1: 0, 2: 0 }, cases = new Set();
+  let plateaux = 0, gardes = 0;
+  niveaux.forEach(L => {
+    for (let k = 0; k < 3; k++) {
+      const st = jkIntro(L, 1700000 + 100 * L + k), p = st.players[0], E = () => bonbons._ctxOf(st, p, null);
+      const avant = GG.clone(p), coups = bonbons._allMoves(E()).length, trous = st.holes.slice();
+      const oui = bonbons._refusPochette(st, p) === null, r = bonbons.apply(st, 0, jkGo());
+      const poses = [], b = p.board;
+      let ailleurs = true;
+      for (let i = 0; i < 64; i++) {
+        const x = avant.board[i], y = b[i];
+        if (!x !== !y || (x && (x.t !== y.t || x.id !== y.id))) ailleurs = false; // couleur ou place changée
+        else if (x && x.s !== y.s) poses.push(i);
+      }
+      const rayes = poses.filter(i => b[i].s === 1 || b[i].s === 2), enveloppes = poses.filter(i => b[i].s === 3), apres = bonbons._allMoves(E()).length;
+      const bon = poses.length === 2 && rayes.length === 1 && enveloppes.length === 1 && jkEcart(poses[0], poses[1]) >= 2 &&
+        poses.every(i => avant.board[i].t >= 0 && avant.board[i].s === 0 && !trous[i] && !avant.block[i]);
+      const film = p.fx && p.fx.n === 'j1' && p.fx.cout === 0 && p.fx.gain === 0 && p.fx.kind === 'joker' && p.fx.joker === 'pochette' && p.fx.steps.length === 1 &&
+        p.fx.steps[0].k === 'pochette' && JSON.stringify(p.fx.steps[0].cells) === JSON.stringify([rayes[0], enveloppes[0]].map(i => [i, b[i].id, b[i].s])) &&
+        p.fx.before.b.every((x, i) => (x ? x[2] : 0) === (avant.board[i] ? avant.board[i].s : 0)) && filmJuste(p) && bonbons._valeursAvant(st, p, p.fx).moves === p.moves;
+      const reste = st.phase === 'play' && st.intro === false && st.jk.pochette === 1 && st.nf === 1 && st.n === 0 && p.score === 0 && p.lastGain === 0 && p.moves === avant.moves &&
+        JSON.stringify([p.jelly, p.block, p.got]) === JSON.stringify([avant.jelly, avant.block, avant.got]);
+      plateaux++;
+      if (bonbons._findRuns(b).length === 0 && apres >= coups && apres > 0 && bonbons._hasMoveE(E())) gardes++;
+      if (!(oui && r.ok && ailleurs && bon && film && reste)) { if (faux.length < 5) faux.push([L, k, r, { oui, ailleurs, bon, film, reste }, poses]); }
+      else { sens[b[rayes[0]].s]++; poses.forEach(i => cases.add(i)); }
+    }
+  });
+  check('T17 pochette, ' + plateaux + ' plateaux : un rayé et un enveloppé sur deux bonbons ordinaires jamais voisins, couleurs intactes, ni coup ni point, film exact', !faux.length, faux);
+  check('T17 pochette : aucun alignement créé, aucun échange possible perdu', gardes === plateaux, [gardes, plateaux]);
+  check('T17 pochette : rayures dans les deux sens, partout sur le plateau', sens[1] > 60 && sens[2] > 60 && cases.size === 64, [sens, cases.size]);
+
+  // les refus : l'état ne change pas d'un octet
+  const st = jkIntro(8, 1790001), p = st.players[0];
+  const pose = bonbons.apply(st, 0, jkGo()).ok;
+  check('T17 refus : une seule pochette par partie', pose && jkRefusIntact(st, jkGo(), SEULE) && bonbons._refusPochette(st, p) === SEULE);
+  const jeu = jkNiveau(8, 1790002);
+  check('T17 refus : le niveau a commencé', jkRefusIntact(jeu, jkGo(), AVANT));
+  jkEchec(jeu, 100);
+  check('T17 refus : niveau terminé, ou carte ouverte', jkRefusIntact(jeu, jkGo(), 'Aucun niveau en cours.') && bonbons._refusPochette(jeu, jeu.players[0]) === AVANT &&
+    jkRefusIntact(bonbons.create(['Solo']), jkGo(), 'Aucun niveau en cours.'));
+  const course = bonbons.create(['Ana', 'Bob']);
+  bonbons.apply(course, 0, { t: 'level', l: 'facile' });
+  check('T17 refus : jamais dans une course à plusieurs', [0, 1].every(j => jkRefusIntact(course, jkGo(), 'Les jokers ne servent que dans l’aventure.', j)));
+  check('T17 refus : la pochette n’est pas un joker de plateau', jkRefusIntact(jkNiveau(8, 1790003), { t: 'joker', k: 'pochette', i: 27 }, 'Joker inconnu.'));
+  const eteint = jkIntro(8, 1790004);
+  bonbons._jokersActifs(false);
+  const refusEteint = jkRefusIntact(eteint, jkGo(), 'Les jokers ne sont pas disponibles.');
+  const sans = bonbons.apply(eteint, 0, { t: 'go' }).ok;
+  bonbons._jokersActifs(true);
+  check('T17 interrupteur éteint : la pochette se refuse, « Jouer ! » marche toujours', refusEteint && sans && eteint.intro === false && !eteint.jk.pochette && eteint.players[0].fx === null);
+
+  // les plateaux serrés : que des voisins, un seul bonbon ordinaire, aucun échange possible
+  const serre = (garde, prepare) => { const x = jkIntro(1, 1790005), q = x.players[0]; q.board = safeBoard(); for (let i = 0; i < 64; i++) if (garde.indexOf(i) < 0) prepare(q, i, x); return x; };
+  const mur = (q, i) => { q.block[i] = 1; q.board[i] = null; };
+  check('T17 refus : pas la place de deux cases séparées', [[27, 28, 35, 36], [27], [], [9, 10, 11].slice(0, 2)].every(g => jkRefusIntact(serre(g, mur), jkGo(), PLACE)));
+  const speciaux = serre([0, 9], (q, i) => { q.board[i].s = 1 + i % 3; });
+  check('T17 refus : jamais sur un spécial (restent deux cases voisines en diagonale)', jkRefusIntact(speciaux, jkGo(), PLACE));
+  const fige = jkIntro(1, 1790006), pf = fige.players[0];
+  for (let i = 0; i < 64; i++) { pf.board[i].t = (Math.floor(i / 8) % 2) * 2 + (i % 2); pf.board[i].s = 0; }
+  check('T17 refus : plateau sans aucun échange (ancienne sauvegarde) ; sans pochette, « Jouer ! » le mélange',
+    jkRefusIntact(fige, jkGo(), PLACE) && bonbons.apply(fige, 0, { t: 'go' }).ok && bonbons._hasMoveE(bonbons._ctxOf(fige, pf, null)));
+  // une seule paire possible : 0 et 63 (tout le reste est spécial, sucre magique, noisette ou meringue)
+  const paire = serre([0, 63], (q, i) => { if (i % 4 === 1) q.board[i] = { t: JK_ING, s: 0 }; else if (i % 4 === 2) q.board[i] = { t: JK_ARC, s: 0 }; else if (i % 8 === 3) mur(q, i); else q.board[i].s = 1 + i % 3; });
+  const avantP = JSON.stringify(paire.players[0].board.map((c, i) => i === 0 || i === 63 ? 0 : c && [c.t, c.s])), okP = bonbons.apply(paire, 0, jkGo()).ok, bp = paire.players[0].board;
+  check('T17 : une seule paire possible, c’est elle ; rien d’autre ne bouge', okP && [bp[0].s, bp[63].s].sort().join().replace('2', '1') === '1,3' &&
+    JSON.stringify(bp.map((c, i) => i === 0 || i === 63 ? 0 : c && [c.t, c.s])) === avantP, [bp[0], bp[63]]);
+
+  // d'une tentative à l'autre, et les anciennes sauvegardes
+  jkFinit(st);
+  bonbons.apply(st, 0, { t: 'start', lvl: 8 });
+  check('T17 : « Rejouer » repart sans pochette, et on peut en reprendre une', st.intro === true && !st.jk.pochette && st.nf === 0 && st.players[0].fx === null &&
+    st.players[0].board.every(c => !c || c.s === 0) && bonbons._refusPochette(st, st.players[0]) === null);
+  bonbons.apply(st, 0, { t: 'backmap' });
+  check('T17 : quitter la fenêtre de début ne pose rien', st.phase === 'setup' && !st.jk.pochette);
+  const vieux = jkIntro(8, 1790007);
+  delete vieux.jk; delete vieux.nf; delete vieux.rabTs;
+  check('T17 : une ancienne sauvegarde arrêtée sur la fenêtre de début accepte la pochette', bonbons.apply(vieux, 0, jkGo()).ok && vieux.jk.pochette === 1 && vieux.players[0].fx.n === 'j1');
+  // sans film (parties simulées) : le même plateau ; et les autres jokers gardent leurs limites
+  const a1 = jkIntro(8, 1790008), a2 = jkIntro(8, 1790008);
+  bonbons._setRandom(bonbons._mulberry(5)); bonbons.apply(a1, 0, jkGo());
+  bonbons._setRandom(bonbons._mulberry(5)); bonbons.apply(a2, 0, jkGo({ anim: false }));
+  check('T17 : sans film, exactement le même plateau', JSON.stringify(a1.players[0].board) === JSON.stringify(a2.players[0].board) && a2.players[0].fx.steps === null);
+  check('T17 : les jokers de plateau se jouent ensuite comme avant', bonbons.apply(a1, 0, jkCuillere(a1.players[0].board.findIndex(c => c && c.t >= 0))).ok && a1.players[0].fx.n === 'j2' && JSON.stringify(a1.jk) === '{"pochette":1,"cuillere":1}', a1.jk);
+}
+
 // T16 : une marche au hasard dans le moteur
 {
   const h = bonbons._mulberry(20260722), tire = n => Math.floor(h() * n); // hasard de la marche, distinct de celui du jeu
   const niveaux = [1, 2, 3, 5, 8, 11, 13, 14, 17, 18, 21, 22, 24, 28, 30, 33, 40, 47, 56, 60, 300, 3002];
-  const nb = { actions: 0, films: 0, jokers: 0, rab: 0, refus: 0, finals: 0 }, faux = [];
+  const nb = { actions: 0, films: 0, jokers: 0, rab: 0, refus: 0, finals: 0, pochettes: 0 }, faux = [];
   for (let tour = 0; nb.actions < 5000; tour++) {
-    const lvl = niveaux[tour % niveaux.length], st = jkNiveau(lvl, 770000 + tour), p = st.players[0];
+    const lvl = niveaux[tour % niveaux.length], st = tour % 4 === 1 ? jkIntro(lvl, 770000 + tour) : jkNiveau(lvl, 770000 + tour), p = st.players[0];
+    if (st.intro) { // une partie sur quatre s'ouvre avec la Pochette-surprise
+      if (bonbons.apply(st, 0, jkGo()).ok && filmJuste(p)) nb.pochettes++; else faux.push(['pochette', lvl, 770000 + tour]);
+    }
     if (tour % 3) p.moves = 2 + tire(10); // des échecs (donc des Rab) plus souvent
     for (let k = 0; k < 40 && nb.actions < 5000; k++) {
       const x = h(), fini = st.phase === 'result';
@@ -1134,8 +1239,8 @@ function filmJuste(p) {
       } else if (action.t === 'joker') note('joker sans film');
     }
   }
-  check('T16 marche au hasard : ' + nb.actions + ' actions, ' + nb.films + ' films justes, ' + nb.jokers + ' jokers, ' + nb.rab + ' Rab, ' + nb.finals + ' sucres finaux, ' + nb.refus + ' refus sans trace',
-    !faux.length && nb.jokers > 300 && nb.rab > 20 && nb.finals > 50 && nb.refus > 300, { nb, faux });
+  check('T16 marche au hasard : ' + nb.actions + ' actions, ' + nb.films + ' films justes, ' + nb.jokers + ' jokers, ' + nb.rab + ' Rab, ' + nb.finals + ' sucres finaux, ' + nb.pochettes + ' pochettes, ' + nb.refus + ' refus sans trace',
+    !faux.length && nb.jokers > 300 && nb.pochettes > 30 && nb.rab > 20 && nb.finals > 50 && nb.refus > 300, { nb, faux });
 }
 
 // ----- la tirelire : fonctions pures (mod._sac) -----

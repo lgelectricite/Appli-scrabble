@@ -1365,7 +1365,7 @@
   }
 
   /* ================================================================
-   * Les jokers de l'aventure (lot 1) : la table, les refus, la fin de coup
+   * Les jokers de l'aventure : la table, les refus, la pochette, la fin de coup
    * ================================================================ */
   /* interrupteur : à false, aucune interface de joker et apply refuse tout joker */
   var JOKERS_ACTIFS = true;
@@ -1378,7 +1378,9 @@
     croix: { nom: 'Éclair', prix: 60, parTentative: 1, stock: 3 },
     rab: { nom: 'Rab', prix: 100, parTentative: 1, coups: 5,
       // « à portée » : le Rab n'est proposé que si le but est tout près
-      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } }
+      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } },
+    // le joker d'avant-niveau : choisi sur la fenêtre de début, posé par « Jouer ! »
+    pochette: { nom: 'Pochette-surprise', prix: 20, parTentative: 1, stock: 3 }
   };
   function nbJoue(state, k) { return (state.jk && state.jk[k]) | 0; }
 
@@ -1420,6 +1422,60 @@
     if (r.bloque) return 'Plateau bloqué : pas de Rab possible.';
     if (nbJoue(state, 'rab') >= JOKERS.rab.parTentative) return 'Rab déjà servi pour cette partie.';
     return horsPortee(state, p);
+  }
+
+  /* ---- la Pochette-surprise : un bonbon rayé et un bonbon enveloppé, avant le premier coup ---- */
+  /* les cases qui peuvent recevoir un spécial : un bonbon ordinaire (ni trou, ni meringue,
+     ni noisette, ni spécial, ni sucre magique) */
+  function casesOrdinaires(state, p) {
+    var out = [];
+    for (var i = 0; i < NN; i++) {
+      var pc = p.board[i];
+      if (pc && pc.t >= 0 && !pc.s && !(state.holes && state.holes[i]) && !(p.block && p.block[i] > 0)) out.push(i);
+    }
+    return out;
+  }
+  /* celles des cases qui ne touchent pas la case i, diagonales comprises */
+  function pasVoisines(cases, i) {
+    return cases.filter(function (j) { return Math.max(Math.abs(ROWC[i] - ROWC[j]), Math.abs(COLC[i] - COLC[j])) > 1; });
+  }
+  /* Rend null si la pochette peut s'ouvrir sur ce plateau, sinon le message (fonction pure :
+     apply ET la fenêtre de début, avant de débiter quoi que ce soit, l'appellent) */
+  function refusPochette(state, p) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    if (!state.solo) return 'Les jokers ne servent que dans l’aventure.';
+    if (nbJoue(state, 'pochette') >= JOKERS.pochette.parTentative) return 'Une seule Pochette-surprise par partie.';
+    if (state.phase !== 'play' || !state.intro) return 'La Pochette-surprise s’ouvre avant le premier coup.';
+    var cases = casesOrdinaires(state, p);
+    // (un plateau figé par une ancienne version sera mélangé par « go » : il n'en reçoit pas)
+    if (!cases.some(function (i) { return pasVoisines(cases, i).length; }) || !hasMoveE(ctxOf(state, p, null))) {
+      return 'Pas de place pour la Pochette-surprise sur ce plateau.';
+    }
+    return null;
+  }
+  /* Pose les deux spéciaux (refusPochette a dit oui). Les couleurs ne changent pas : aucun
+     alignement ne peut naître, aucun échange possible ne disparaît. Le hasard n'est tiré
+     qu'ici, donc jamais dans une partie sans pochette. */
+  function posePochette(state, p, anim) {
+    var rec = { steps: anim ? [] : null, rows: [], cols: [], bombs: [], pops: [], arc: 0, wipe: false, combo: 1, gain: 0, shuffled: false };
+    var E = ctxOf(state, p, rec), cases = casesOrdinaires(state, p);
+    assureIds(E);
+    if (anim) rec.before = snapshot(E);
+    var bonnes = cases.filter(function (i) { return pasVoisines(cases, i).length; });
+    var a = bonnes[ri(bonnes.length)], libres = pasVoisines(cases, a), b2 = libres[ri(libres.length)];
+    E.b[a].s = 1 + ri(2);
+    E.b[b2].s = 3;
+    if (anim) rec.steps.push({ k: 'pochette', cells: [[a, E.b[a].id, E.b[a].s], [b2, E.b[b2].id, 3]] });
+    state.jk = state.jk || {};
+    state.jk.pochette = nbJoue(state, 'pochette') + 1;
+    state.nf = (state.nf | 0) + 1;
+    rec.n = 'j' + state.nf; // un film de joker comme les autres : ni coup, ni point
+    rec.ts = Date.now();
+    rec.cout = 0;
+    rec.kind = 'joker';
+    rec.joker = 'pochette';
+    rec.at = a;
+    p.fx = rec;
   }
 
   /* Fin d'un coup en solo (échange OU joker) : sucre final, fin des coups, ou mélange.
@@ -1576,9 +1632,13 @@
       }
       if (action.t === 'go') {
         if (state.phase !== 'play') return { ok: false, error: 'Aucun niveau en cours.' };
+        // la Pochette-surprise se refuse avant tout changement (la vue la rend alors au sac)
+        var refusP = action.pochette ? refusPochette(state, p) : null;
+        if (refusP) return { ok: false, error: refusP };
         etoilesAJour(state);
         if (state.solo) debloque(state, p);
         state.intro = false;
+        if (action.pochette) posePochette(state, p, action.anim !== false);
         return { ok: true };
       }
       if (action.t === 'backmap') {
@@ -4229,6 +4289,7 @@
   mod._JOKERS = JOKERS;
   mod._refusJoker = refusJoker;
   mod._refusRab = refusRab;
+  mod._refusPochette = refusPochette;
   mod._copiePlateau = copiePlateau;
   mod._valeursAvant = valeursAvant;
   mod._jokersActifs = function (v) { JOKERS_ACTIFS = !!v; }; // tests de l'interrupteur
