@@ -287,7 +287,9 @@ mot.obei(quoi)           la commande refusée obéit : son refus s’efface     
 mot.confirme()           le bouton pressé pour rien a répondu lui-même             mot.neuf()       nouvelle partie, ligne vide
 ```
 
-Dans l’avion, la porte d’entrée s’appelle `H.toast(texte, genre)` ; le tableau de commandes passe par elle aussi (`surMot`).
+Dans l’avion, la porte d’entrée s’appelle `H.toast(texte, genre)` ; le tableau de commandes passe par elle aussi (`surMot`). Dans la voiture,
+`H.toast(texte, genre, silence)` : la ligne se pose sous la voix tant qu’elle parle ; sur un écran étroit, la carte de mission se réduit à la flèche et à la
+distance pour lui laisser la place, et sur le plus étroit la voix s’efface le temps du message, puis finit sa phrase.
 `tests/test_sim_messages.js` vérifie la règle sans écran ; `tests/browser/test_avion_messages.js` martèle chaque bouton dans chaque vue et mesure la place
 de la ligne à trois tailles d’écran.
 

@@ -97,7 +97,8 @@ function installe(source) {
   const propre = (f, t) => f.toiles === t && f.sim === 0 && !f.actuel;
   const ferme = () => p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()));
   /* comme un joueur : la pause, puis « Quitter » (l’avion et la voiture ont le même bouton) */
-  const quitte = async () => { await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('[data-a="quitter"]'); await p.locator('[data-a="quitter"]').click(); await ferme(); };
+  /* (la page appuie elle-même : une poignée de Playwright sur ce bouton garderait toute la partie en mémoire, et la mesure plus bas serait fausse) */
+  const quitte = async () => { await tape('.sim-cmd [data-id="pause"]'); await p.locator('[data-a="quitter"]').waitFor(); await p.evaluate(() => { document.querySelector('[data-a="quitter"]').click(); }); await ferme(); };
   /* textes trop petits ou coupés, touches trop petites (cahier, § 3.4) */
   const lisible = () => p.evaluate(() => {
     const R = [];
@@ -111,21 +112,24 @@ function installe(source) {
     return R;
   });
   /* incliné ou au doigt, gaucher ou droitier, avec ou sans pédale de gaz, au volant ou de près : panneaux, boutons et pédales ne se recouvrent jamais */
-  const tenues = () => p.evaluate(async () => {
-    const j = GG.sim.test.jeu(), R = [];
+  /* cas : 'voix', 'message' ou les deux, avec les phrases les plus longues ; sur un écran étroit, l’une s’efface devant l’autre */
+  const tenues = cas => p.evaluate(async cas => {
+    const j = GG.sim.test.jeu(), R = [], mot = j.H.toast; j.H.toast = () => false;      /* pendant la mesure, le jeu ne glisse pas un message à lui */
     const met = (i, g, a, v) => { j.R.inclinaison = i; j.R.gaucher = g; j.P.regl.autoGaz = a; j.cmd.regler({ inclinaison: i, gaucher: g }); j.cmd.pedale('gaz', !a); j.K.choisir(v); j.H.place(); j.dessiner(0); };
     const voit = x => { for (let y = x; y && y.id !== 'sim-plein'; y = y.parentElement) { const s = getComputedStyle(y); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false; } return true; };
     await window.DeviceOrientationEvent.requestPermission();
     for (const i of [true, false]) for (const g of [false, true]) for (const a of [false, true]) for (const v of ['conducteur', 'proche']) {
-      met(i, g, a, v); await new Promise(ok => setTimeout(ok, 420)); document.querySelector('.vj-vite b').textContent = '108';
-      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-vite, .vj-jauges > div, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || 'jauge', b: x.getBoundingClientRect() })).filter(x => x.b.width);
+      met(i, g, a, v); j.H.vider(); if (/voix/.test(cas)) j.H.voix('Marcel', 'De la gare, un sentier grimpe jusqu’au village. Nietzsche y montait à pied, et il dit y avoir composé un morceau de son Zarathoustra. Moi, j’y perdais surtout mon souffle.');
+      j.H.maj(0.11); if (/message/.test(cas)) mot('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal');
+      await new Promise(ok => setTimeout(ok, 420)); document.querySelector('.vj-vite b').textContent = '108';
+      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-toast, .vj-vite, .vj-plan.on, .vj-jauges > div, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || 'jauge', b: x.getBoundingClientRect() })).filter(x => x.b.width);
       L.forEach((c, n) => L.slice(n + 1).forEach(d => {
         const l = Math.min(c.b.right, d.b.right) - Math.max(c.b.left, d.b.left), h = Math.min(c.b.bottom, d.b.bottom) - Math.max(c.b.top, d.b.top);
-        if (l > 2 && h > 2) R.push([i ? 'incliné' : 'au doigt', g ? 'gaucher' : 'droitier', a ? 'sans gaz' : 'gaz', v, ':', c.n, '/', d.n, Math.round(l) + '×' + Math.round(h)].join(' '));
+        if (l > 2 && h > 2) R.push([innerWidth, cas, i ? 'incliné' : 'au doigt', g ? 'gaucher' : 'droitier', a ? 'sans gaz' : 'gaz', v, ':', c.n, '/', d.n, Math.round(l) + '×' + Math.round(h)].join(' '));
       }));
     }
-    met(false, false, false, 'conducteur'); return R;
-  });
+    j.H.toast = mot; j.H.vider(); met(false, false, false, 'conducteur'); return R;
+  }, cas);
   const VOITURE = async (reglages) => {
     await p.evaluate(r => { const m = {}; 'cles marche creneau oeufs boulanger taxi glaces noces album cap goutte cinema guide sprint dixsept gomme cones cousin orage freins lune reserve rochers bateau regularite tour'.split(' ').forEach(x => { m[x] = { e: [1, 0, 0], s: 100, t: 100, n: 1 }; }); localStorage.setItem('gg-voiture', JSON.stringify({ m: r.neuf ? {} : m, reglages: Object.assign({ qualite: 'eco', commande: 'doigt', essaiFait: true }, r.reglages || {}), libre: {} })); }, reglages);
     await p.goto(URL); await p.waitForSelector('.game-tile[data-g="voiture"]:visible'); await p.click('.game-tile[data-g="voiture"]:visible');
@@ -229,6 +233,14 @@ function installe(source) {
   await p.locator('.vj-pause [data-a="auto:non"]').click();
   await p.locator('.vj-pause [data-a="reprendre"]').click(); await p.waitForSelector('.vj-pause', { state: 'detached' });
   await p.waitForFunction(t => GG.sim.test.etat().temps > t, t1); s = await etat(); check('on reprend, vue de près', s.camera === 'proche' && !s.pause, s.camera);
+  /* les messages courts (js/sim/messages.js) : une seule ligne, en haut, jamais empilée ni répétée */
+  await p.evaluate(() => { window.DITS = []; const t = document.querySelector('.vj-toast'), h = document.querySelector('.vj-hud'); new MutationObserver(() => { if (h.classList.contains('message')) DITS.push(t.textContent); }).observe(t, { childList: true }); });
+  const ligne = () => p.evaluate(() => { const l = document.querySelector('.vj-toasts'), b = l.firstElementChild.getBoundingClientRect(); return { dits: DITS.slice(), n: l.children.length, bas: b.bottom / innerHeight, vue: GG.sim.test.etat().camera }; });
+  for (let i = 0; i < 4; i++) { await tape('.sim-cmd [data-id="camera"]'); await attends(150); }
+  await p.waitForFunction(() => GG.sim.test.etat().camera === 'proche'); let mots = await ligne();
+  check('quatre touches sur « Vue » : une seule ligne, en haut, et c’est la dernière vue (' + mots.dits.join(', ') + ')', mots.n === 1 && mots.bas < 0.5 && mots.dits.length <= 4 && mots.dits[mots.dits.length - 1] === 'De près', mots);
+  for (let i = 0; i < 6; i++) { await p.evaluate(() => { GG.sim.test.jeu().P.evenements.push({ t: 'trottoir' }); }); await avance(0.1); await attends(600); }
+  mots = await ligne(); check('six fois le même conseil : on ne le lit qu’une', mots.dits.filter(t => /trottoir/.test(t)).length === 1, mots.dits);
   await seul('moyen'); await avance(20); const qa = (await etat()).q;
   await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); await p.locator('.vj-pause [data-a="recommencer"]').click(); await attends(500);
   s = await etat(); check('recommencer : au départ, compteur à zéro', qa > 60 && s.q < 15 && s.temps < 5 && s.phase === 'route' && !s.pause, [qa, s.q, s.temps]);
@@ -258,7 +270,10 @@ function installe(source) {
   check('le passage est gardé', await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-voiture-fantomes') || '{}').cones; return !!g && g.t > 20 && g.s.length > 500; }));
   await p.waitForSelector('.vj-fin'); await p.locator('.vj-fin [data-a="recommencer"]').click(); await attends(400); await phase('route'); await avance(18);
   check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
-  await dessine(false); l = await tenues(); await dessine(true); check('dans les seize tenues, vitesse, jauges, boutons et pédales ne se recouvrent pas', l.length === 0, l);
+  await dessine(false); l = (await tenues('voix')).concat(await tenues('message'));
+  const taille = (l, h) => cdp.send('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+  await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('voix et message')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
+  await dessine(true); check('dans les seize tenues, petit et grand iPhone : voix, message, vitesse, jauges, plan, boutons et pédales ne se recouvrent pas', l.length === 0, l);
   await quitte();
 
   /* ---------- la balade ---------- */

@@ -677,23 +677,40 @@
     var h = document.createElement('div'), g = P.g, M = P.mission;
     h.className = 'vj-hud';
     h.innerHTML = '<div class="vj-gauche"><div class="vj-carte" aria-live="off"><div class="vj-fleche"></div><div class="vj-ou"><b></b><span></span></div><p class="vj-consigne"></p></div><div class="vj-jauges"></div></div>' +
-      '<div class="vj-vite"><b>0</b><small>km/h</small><i class="vj-rapport"></i><i class="vj-limite"></i></div><canvas class="vj-plan" width="232" height="232"></canvas><div class="vj-toasts" aria-live="polite"></div>' +
+      '<div class="vj-vite"><b>0</b><small>km/h</small><i class="vj-rapport"></i><i class="vj-limite"></i></div><canvas class="vj-plan" width="232" height="232"></canvas><div class="vj-toasts" role="status"><p class="vj-toast"></p></div>' +
       '<div class="vj-voix"><small></small><p></p></div><div class="vj-titre"><small></small><b></b><span></span></div><div class="vj-geste"><span></span></div>' +
       '<div class="vj-viseur"><i></i><i></i><i></i><i></i><b></b></div><div class="vj-recul"><i></i><i></i><i></i><small>Marche arrière</small></div><div class="vj-compte"></div><div class="vj-actes"></div><div class="vj-question"></div><div class="vj-carte-postale"></div>';
     e.el.appendChild(h);                                                               /* au-dessus des commandes : ses boutons doivent passer devant la zone du volant au doigt */
     function q(s) { return h.querySelector(s); }
-    var EL = { carte: q('.vj-carte'), fl: q('.vj-fleche'), dist: q('.vj-ou b'), rue: q('.vj-ou span'), cons: q('.vj-consigne'), jau: q('.vj-jauges'), vite: q('.vj-vite b'), boiteV: q('.vj-vite'), rap: q('.vj-rapport'), lim: q('.vj-limite'), plan: q('.vj-plan'), toasts: q('.vj-toasts'), voix: q('.vj-voix'), titre: q('.vj-titre'), geste: q('.vj-geste'), viseur: q('.vj-viseur'), recul: q('.vj-recul'), compte: q('.vj-compte'), actes: q('.vj-actes'), quest: q('.vj-question'), cp: q('.vj-carte-postale') };
-    var H = { el: h }, vu = {}, tVoix = 0, tTitre = 0, tLent = 0, tPlan = 0, ctx = EL.plan.getContext('2d'), dessine = creerPlan(P.route), file = [], tCarte = 0, tRep = 0, jaugesVues = '';
+    var EL = { carte: q('.vj-carte'), fl: q('.vj-fleche'), dist: q('.vj-ou b'), rue: q('.vj-ou span'), cons: q('.vj-consigne'), jau: q('.vj-jauges'), vite: q('.vj-vite b'), boiteV: q('.vj-vite'), rap: q('.vj-rapport'), lim: q('.vj-limite'), plan: q('.vj-plan'), toasts: q('.vj-toasts'), toast: q('.vj-toast'), voix: q('.vj-voix'), titre: q('.vj-titre'), geste: q('.vj-geste'), viseur: q('.vj-viseur'), recul: q('.vj-recul'), compte: q('.vj-compte'), actes: q('.vj-actes'), quest: q('.vj-question'), cp: q('.vj-carte-postale') };
+    var H = { el: h }, vu = {}, tVoix = 0, tTitre = 0, tLent = 0, tPlan = 0, ctx = EL.plan.getContext('2d'), dessine = creerPlan(P.route), file = [], tCarte = 0, tRep = 0, jaugesVues = '', suite = [];
     function texte(cle, el, t) { if (vu[cle] !== t) { vu[cle] = t; el.textContent = t; } }
     function classe(cle, el, c, on) { on = !!on; if (vu[cle] !== on) { vu[cle] = on; el.classList.toggle(c, on); } }
     H.classe = function (c, on) { classe('.' + c, h, c, on); };
     H.place = function () { var c = cmd(); if (c) h.style.setProperty('--vu', c.el.style.getPropertyValue('--u') || '1'); h.classList.toggle('penche', !!R.inclinaison); h.classList.toggle('gaucher', !!R.gaucher); h.classList.toggle('sansgaz', !!P.regl.autoGaz); };
     H.visible = function (oui) { h.classList.toggle('cache', !oui); };
-    H.toast = function (t, genre) {
-      var d = document.createElement('div'); d.className = 'vj-toast ' + (genre || ''); d.textContent = t;
-      while (EL.toasts.children.length > 1) EL.toasts.removeChild(EL.toasts.firstChild);
-      EL.toasts.appendChild(d); setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, genre && genre.indexOf('long') >= 0 ? 3400 : 2100);
-    };
+    /*
+     * LES MESSAGES COURTS (js/sim/messages.js) : une ligne, une seule, en haut, jamais empilée ni répétée. H.toast(texte, genre [, silence]) : '' | 'long' | 'or' | 'mal'
+     * pour ce qui arrive, 'geste' | 'etat' pour la réponse à un bouton ; silence : secondes avant de redonner le même conseil. Sous la voix tant qu’elle parle,
+     * sous la leçon tant qu’elle dure ; sur un écran étroit (.etroit), la voix s’efface le temps du message, puis finit sa phrase.
+     */
+    function poseMot() {
+      var l = h.classList.contains('muette') ? e.el.querySelector('.vj-essai-haut') : EL.voix.classList.contains('on') && !vu.etroit ? EL.voix : null, y = l ? l.offsetTop + l.offsetHeight + 6 : 0;
+      if (vu.yMot !== y) { vu.yMot = y; EL.toasts.style.top = y ? y + 'px' : ''; }
+    }
+    var mot = GG.sim.messages.creer({
+      montre: function (t, g) { EL.toast.textContent = t; EL.toast.className = 'vj-toast ' + g; void EL.toast.offsetWidth; EL.toast.classList.add('neuf'); h.classList.add('message'); poseMot(); },
+      cache: function () { h.classList.remove('message'); }
+    });
+    H.toast = mot.dit;
+    function parle(oui) { EL.voix.classList.toggle('on', oui); h.classList.toggle('parle', oui); }      /* .parle : sur un écran étroit, la carte se réduit pour lui laisser la place */
+    function dit(t) { EL.voix.lastChild.textContent = t; tVoix = 2.4 + t.length * 0.052; }
+    /* un long texte, sur un écran étroit : phrase après phrase, pour qu’il reste de la route à voir */
+    function phrases(t) {
+      var n = vu.mince ? 66 : 110, L = [], m = vu.etroit && t.length > n ? t.match(/[^.!?…]+[.!?…]*\s*/g) || [t] : [t];
+      m.forEach(function (x) { var d = L.length - 1; if (d >= 0 && (L[d] + x.trim()).length <= n) L[d] += x; else L.push(x); });
+      return L.map(function (x) { return x.trim(); });
+    }
     H.voix = function (qui, t) { if (!t) return; file.push([qui || '', t]); if (file.length > 2) file.shift(); };
     H.titre = function (a, b, c, s) { EL.titre.children[0].textContent = a || ''; EL.titre.children[1].textContent = b || ''; EL.titre.children[2].textContent = c || ''; EL.titre.classList.toggle('on', !!b); tTitre = b ? s || 3 : 0; };
     H.compte = function (t) { EL.compte.textContent = t; EL.compte.classList.remove('on'); void EL.compte.offsetWidth; if (t !== '') EL.compte.classList.add('on'); };
@@ -737,6 +754,7 @@
     }
     /* dix fois par seconde : tout ce qui se lit */
     function lent() {
+      classe('etroit', h, 'etroit', e.l < 700); classe('mince', h, 'mince', e.l < 620);      /* les textes se partagent la largeur */
       var v = P.v, a = P.annonce(), c = g && g.cible, ic = '', d = '', t = '', w, dA = a ? a.distance : 1e9, dC = c && c.distance >= 0 ? c.distance : 1e9, cons = g ? g.consigne : '', L = '', i, x;
       if (R.fleches === false) a = null;
       if (g) {
@@ -759,18 +777,21 @@
     }
     H.maj = function (dt) {
       var v = P.v;
+      if (mot.texte) { mot.maj(); if (mot.texte) poseMot(); }
       texte('v', EL.vite, String(Math.round(abs(v.vitesse) * 3.6)));
       tLent -= dt; if (tLent <= 0) { tLent = 0.1; lent(); }
       if (tTitre > 0) { tTitre -= dt; if (tTitre <= 0) EL.titre.classList.remove('on'); }
       if (tRep > 0) tRep -= dt;
       if (tCarte > 0) { tCarte -= dt; if (tCarte <= 0) EL.cp.classList.remove('on'); }
-      if (tVoix > 0) { tVoix -= dt; if (tVoix <= 0) EL.voix.classList.remove('on'); } else if (file.length && !H.silence) { var x = file.shift(); EL.voix.firstChild.textContent = x[0]; EL.voix.lastChild.textContent = x[1]; EL.voix.classList.add('on'); tVoix = 2.4 + x[1].length * 0.052; if (H.surVoix) H.surVoix(x[1]); }
+      if (tVoix > 0) { if (!(vu.etroit && mot.texte)) tVoix -= dt; if (tVoix <= 0 && !suite.length) parle(false); }
+      else if (suite.length) dit(suite.shift());
+      else if (file.length && !H.silence) { var x = file.shift(); EL.voix.firstChild.textContent = x[0]; suite = phrases(x[1]); dit(suite.shift()); parle(true); if (H.surVoix) H.surVoix(x[1]); }
       if (vu.poste !== K.dedans) { vu.poste = K.dedans; h.classList.toggle('poste', K.dedans); x = cmd(); if (x) x.el.classList.toggle('poste', K.dedans); }
       var plan = R.carte !== false && !K.dedans && !K.recul && !K.photo && K.intro <= 0;
       classe('plan', EL.plan, 'on', plan);
       if (plan) { tPlan -= dt; if (tPlan <= 0) { tPlan = 0.1; dessine(ctx, 232, v.x, v.z, v.cap, 130 + 150 * lisse(4, 22, v.vitesse), g ? (g.guide === false ? null : g.parcours) : null, g && g.cible, null, null); } }
     };
-    H.vider = function () { file.length = 0; tRep = 0; tVoix = 0; EL.voix.classList.remove('on'); EL.titre.classList.remove('on'); tTitre = 0; H.geste('', ''); H.question(null); H.actes([]); H.viseur(null); H.compte(''); };
+    H.vider = function () { mot.neuf(); file.length = suite.length = 0; tRep = 0; tVoix = 0; parle(false); EL.titre.classList.remove('on'); tTitre = 0; H.geste('', ''); H.question(null); H.actes([]); H.viseur(null); H.compte(''); };
     H.changer = function (n) { P = n; g = n.g; jaugesVues = ''; EL.jau.innerHTML = ''; H.place(); };
     H.detruire = function () { if (h.parentNode) h.parentNode.removeChild(h); };
     H.place();
@@ -1160,8 +1181,8 @@
         case 'rapport': if (id !== 'nacre') joue('rapport', { volume: K.dedans ? 0.32 : 0.16 }); break;
         case 'cale': H.toast('Calé. Elle redémarre toute seule.', 'long'); joue('demarrage', { volume: 0.6, delai: 0.7 }); break;
         case 'saut': if (q.h > 0.12 || q.duree > 0.25) { joue('bordure', { volume: 0.7 }); K.choc(0.4); } break;
-        case 'surchauffe': H.toast('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'long mal'); joue('bip', { volume: 0.5 }); break;
-        case 'panne-seche': H.toast('Panne sèche', 'long mal'); break;
+        case 'surchauffe': if (H.toast('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal', 25)) joue('bip', { volume: 0.5 }); break;
+        case 'panne-seche': H.toast('Panne sèche', 'mal'); break;
         case 'secours': break;
         case 'renverse': if (T.b.renverser) T.b.renverser(q.objet, q.vx, q.vz); joue('plastique', { volume: 0.8 }); vibre('medium'); break;
         case 'propose': H.toast('Coincé\u00a0? Touchez «\u00a0Remettre sur la route\u00a0»', 'long'); break;
@@ -1170,12 +1191,12 @@
         /* la circulation */
         case 'depasse': if (q.propre) { H.toast('Dépassement propre', 'or'); vibre('light'); } break;
         case 'gene': break;
-        case 'frole': H.toast('C’était juste'); vibre('light'); break;
-        case 'accrochage': H.toast('Un constat à l’amiable, et on repart', 'long'); break;
+        case 'frole': H.toast('C’était juste', '', 8); vibre('light'); break;
+        case 'accrochage': H.toast('Un constat à l’amiable, et on repart', 'long', 10); break;
         case 'merci': H.toast('On vous remercie d’un signe', 'or'); break;
-        case 'rouge': H.toast('Le feu était rouge', 'long mal'); joue('bip', { hauteur: 0.7, volume: 0.6 }); break;
-        case 'trottoir': H.toast('Laissez le trottoir aux piétons', 'long'); break;
-        case 'ebloui': H.toast('Passez en codes quand on vous croise', 'long mal'); break;
+        case 'rouge': if (H.toast('Le feu était rouge', 'mal', 10)) joue('bip', { hauteur: 0.7, volume: 0.6 }); break;
+        case 'trottoir': H.toast('Laissez le trottoir aux piétons', 'long', 30); break;
+        case 'ebloui': H.toast('Passez en codes quand on vous croise', 'mal', 25); break;
         /* la mission */
         case 'etape': joue('etape', { volume: 0.6 }); vibre('success'); break;
         case 'passage': if (o.garder && P.g && !etat.tour) o.garder(P.g.passage()); break;
@@ -1186,21 +1207,21 @@
         case 'cone': joue('plastique', { volume: 0.8 }); vibre('medium'); H.toast('Un cône de moins'); break;
         case 'livre': joue('portiere', { volume: 0.7 }); joue('etape', { volume: 0.7, delai: 0.3 }); H.toast(q.reste > 0 ? 'Livré\u00a0: encore ' + q.reste : 'Livré', 'or'); vibre('success'); break;
         case 'embarque': joue('portiere', { volume: 0.8 }); H.toast('Installé, ceinture bouclée', 'or'); break;
-        case 'photo': l = q.note; declenche(q.nom || 'La vue'); H.toast(virgule(l, 1) + ' sur 5' + (l >= 4.5 ? '\u00a0: magnifique' : l >= 3.5 ? '\u00a0: belle photo' : ''), l >= 3.5 ? 'or long' : 'long'); break;
+        case 'photo': l = q.note; declenche(q.nom || 'La vue'); H.toast(virgule(l, 1) + ' sur 5' + (l >= 4.5 ? '\u00a0: magnifique' : l >= 3.5 ? '\u00a0: belle photo' : ''), l >= 3.5 ? 'or' : 'long'); break;
         case 'viseur': break;
         case 'propre': H.toast('Propre', 'or'); break;
-        case 'serre': H.toast('Un mètre pour les cyclistes', 'mal'); break;
+        case 'serre': H.toast('Un mètre pour les cyclistes', 'mal', 10); break;
         case 'plot': joue('declic'); vibre('light'); H.toast('Plot posé à ' + virgule(q.ecart, 1) + ESP + 'm', 'or'); break;
         case 'reponse': H.repondu(etat.choix, q.bonne); if (q.ok) { joue('anneau'); vibre('success'); H.toast('Exact', 'or'); } else { joue('declic'); H.toast('Pas tout à fait', 'long'); } break;
         case 'points': if (q.n) H.toast('+' + milliers(q.n), 'or'); break;
         case 'enchaine': H.toast('Enchaîné ×' + virgule(q.x || 1.5, 1), 'or'); joue('anneau', { hauteur: 1.2 }); break;
-        case 'huit': H.toast('Un huit complet', 'or long'); joue('reussite', { volume: 0.5 }); break;
+        case 'huit': H.toast('Un huit complet', 'or'); joue('reussite', { volume: 0.5 }); break;
         case 'casse': H.toast(q.n > 1 ? milliers(q.n) + ' points perdus' : 'Série perdue', 'mal'); joue('declic'); break;
         case 'bravo': H.toast('Bravo', 'or'); break;
         case 'gare': H.toast(q.n > 1 ? 'Garé en ' + q.n + ' manœuvres' : 'Garé d’un seul geste', 'or'); joue('etape', { volume: 0.7 }); vibre('success'); break;
         case 'vu': H.toast('Vous l’avez vu', 'or'); break;
         case 'controle': H.toast(q.ecart === undefined ? 'Contrôle' : 'Contrôle\u00a0: ' + (q.ecart > 0 ? '+' : q.ecart < 0 ? '−' : '') + virgule(abs(q.ecart), 1) + ESP + 's', abs(q.ecart) < 1 ? 'or' : ''); joue('bip'); break;
-        case 'limite': if (P.t - (etat.tLimite || -99) > 9 && v.vitesse > P.limite + 1.4) { etat.tLimite = P.t; H.toast('Un peu moins vite', 'mal'); } break;
+        case 'limite': if (P.t - (etat.tLimite || -99) > 9 && v.vitesse > P.limite + 1.4) { etat.tLimite = P.t; H.toast('Un peu moins vite', 'mal', 25); } break;
         case 'penalite': H.toast('+' + Math.round(q.s) + ESP + 's', 'mal'); break;
         case 'replanifie': H.toast('Nouvel itinéraire'); break;
         case 'fin': fantome('fin'); fin(q); break;
@@ -1300,7 +1321,7 @@
       ren.render(scene, K.cam);
       f = P.voile > 0 ? P.voile : 0; if (etat.voileVu !== f) { etat.voileVu = f; etat.noir.style.opacity = f.toFixed(2); }
       if (etat.photoPrise) { H.postale(e.canvas, etat.photoPrise); etat.photoPrise = null; }
-      if (etat.photoLibre) { carteVue(ren); ren.render(scene, K.cam); joue('declencheur'); vibre('success'); H.toast('Carte postale trouvée', 'or long'); etat.photoLibre = null; }
+      if (etat.photoLibre) { carteVue(ren); ren.render(scene, K.cam); joue('declencheur'); vibre('success'); H.toast('Carte postale trouvée', 'or'); etat.photoLibre = null; }
     }
     function image(dt) {
       if (!vivant) return;
@@ -1333,7 +1354,7 @@
       if (n !== etat.nReprend) { etat.nReprend = n; H.compte(n ? String(n) : ''); if (n) joue('bip', { volume: 0.4 }); }
     }
     function action(n) {
-      if (n === 'centrer') { H.toast('Tout droit repris ici'); joue('declic', { volume: 0.5 }); } else if (n === 'camera' && !K.fin && !K.photo) { n = K.suivante(); H.toast(NOMS_VUES[n]); joue('declic', { volume: 0.5 }); garder('vue', n); } else if (n === 'klaxon') { joue('klaxon', { volume: 0.7, hauteur: { pitchoun: 1.12, farandole: 1, girelle: 1.06, nacre: 0.94, bastidon: 0.86 }[id] || 1 }); if (P.c && P.c.klaxon) P.c.klaxon(P.v.x, P.v.z); if (P.g) P.g.agir('klaxon'); } else if (n === 'phares') { etat.veut = etat.feux === 2 ? 1 : 2; joue('declic'); if (P.g) P.g.agir('phares', etat.veut); } else if (n === 'monter') etat.monter = true; else if (n === 'descendre') etat.descendre = true;
+      if (n === 'centrer') { H.toast('Tout droit repris ici', 'geste'); joue('declic', { volume: 0.5 }); } else if (n === 'camera' && !K.fin && !K.photo) { n = K.suivante(); H.toast(NOMS_VUES[n], 'etat'); joue('declic', { volume: 0.5 }); garder('vue', n); } else if (n === 'klaxon') { joue('klaxon', { volume: 0.7, hauteur: { pitchoun: 1.12, farandole: 1, girelle: 1.06, nacre: 0.94, bastidon: 0.86 }[id] || 1 }); if (P.c && P.c.klaxon) P.c.klaxon(P.v.x, P.v.z); if (P.g) P.g.agir('klaxon'); } else if (n === 'phares') { etat.veut = etat.feux === 2 ? 1 : 2; joue('declic'); if (P.g) P.g.agir('phares', etat.veut); } else if (n === 'monter') etat.monter = true; else if (n === 'descendre') etat.descendre = true;
     }
     /* la chaussée sèche ou se mouille, le soleil se lève pour la dernière mission */
     function ciel(dt) {
