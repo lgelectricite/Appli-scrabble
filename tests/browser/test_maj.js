@@ -90,7 +90,10 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   await p.evaluate(() => { document.querySelector('.screen.active [data-back]').click(); document.querySelector('#overlay-rules').classList.remove('hidden'); });
   await p.waitForSelector('#screen-home.active', { state: 'attached' }); await attends(4500);
   check('une fenêtre ouverte à l’accueil : on attend qu’elle se ferme', await memePage());
-  await p.evaluate(() => { document.querySelector('#overlay-rules').classList.add('hidden'); });
+  await p.evaluate(() => { document.querySelector('#overlay-rules').classList.add('hidden'); document.querySelector('#toast').classList.remove('hidden'); });
+  await attends(6000);
+  check('un message à l’écran : on le laisse se lire jusqu’au bout', await memePage());
+  await p.evaluate(() => { document.querySelector('#toast').classList.add('hidden'); });
   check('… puis on recharge', await rechargee());
 
   /* sans réseau */

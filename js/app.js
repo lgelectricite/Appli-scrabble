@@ -5184,6 +5184,8 @@
           if (rechargee) return;
           // à l'accueil mais occupé (une fenêtre ouverte, un prénom qu'on tape) : un peu plus tard
           if (!auRepos()) { if ($('screen-home').classList.contains('active')) majAuRepos(4000); return; }
+          // un message à l'écran (« L'hôte a arrêté la partie ») se lit jusqu'au bout
+          if (!$('toast').classList.contains('hidden')) { majAuRepos(500); return; }
           recharge();
         }, delai === undefined ? 3000 : delai);
       };
