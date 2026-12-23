@@ -1318,6 +1318,7 @@ async function testPochette(browser) {
   const PRIX = await p.evaluate(() => GG.byId.bonbons._JOKERS.pochette.prix), AU_REPOS = 'Deux bonbons spéciaux au départ', AU_DEPART = 'Elle s’ouvrira au départ\u00a0!';
   const jouer = () => p.click('.bb-intro [data-a="go"]');
   const ecarts = () => p.evaluate(() => document.getElementById('mini-area')._bb.ecarts || 0);
+  const unTemps = () => p.waitForTimeout(700); // (plus près, un nouvel appui passe pour le même)
   await poseCarte(p, 70);
 
   // ---- la fenêtre de début ----
@@ -1348,11 +1349,12 @@ async function testPochette(browser) {
   // ---- la bascule ----
   await ecouteSons(p);
   const etat0 = JSON.stringify(await etatJeu(p)), sac0 = await p.evaluate(() => localStorage.getItem('gg-bonbons-sac'));
-  await p.click('.bb-jk-poch');
+  await p.dblclick('.bb-jk-poch');
   b = await bascule(p);
   let so = await sons(p);
-  check('un toucher la choisit : enfoncée, elle le dit, un seul son ; rien n’est joué ni débité', b.on && b.mot === AU_DEPART && so === 'toggle' &&
+  check('un toucher (même tapé deux fois) la choisit : enfoncée, elle le dit, un seul son ; rien n’est joué ni débité', b.on && b.mot === AU_DEPART && so === 'toggle' &&
     JSON.stringify(await etatJeu(p)) === etat0 && await p.evaluate(() => localStorage.getItem('gg-bonbons-sac')) === sac0, [b, so]);
+  await unTemps();
   await p.click('.bb-jk-poch');
   b = await bascule(p);
   so = await sons(p);
@@ -1390,22 +1392,52 @@ async function testPochette(browser) {
   st = await etatJeu(p);
   check('puis la partie se joue comme d’habitude', st.players[0].moves === avant.players[0].moves - 1 && await ecarts() === 0, st.players[0].moves);
 
+  // ---- « Jouer ! » tapé deux fois : le second appui ne traverse pas la fenêtre qui se ferme ----
+  const jouerDeuxFois = async (w, h, sac) => {
+    await p.setViewportSize({ width: w, height: h });
+    await poseSac(p, sac);
+    await scenario(p, avantJouer(41));
+    if (sac.stock.pochette) await p.click('.bb-jk-poch');
+    const r = await p.locator('.bb-intro [data-a="go"]').boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    await p.mouse.click(x, y);
+    await p.waitForTimeout(200);
+    const dessous = await p.evaluate(([x, y]) => (document.elementFromPoint(x, y) || {}).className || '', [x, y]);
+    await p.mouse.click(x, y);
+    await p.waitForTimeout(150);
+    return p.evaluate(d => { const V = document.getElementById('mini-area')._bb; return { dessous: d, film: V.busy, vitesse: V.speed, arme: V.jk || '', choisi: V.sel, feuille: document.querySelectorAll('.bb-jk-feuille').length }; }, dessous);
+  };
+  const traverse = [];
+  for (const [w, h] of [[360, 640], [390, 844]]) for (const stock of [{ cuillere: 1, croix: 1, pochette: 1 }, { cuillere: 1, croix: 1, pochette: 0 }, { cuillere: 0, croix: 0, pochette: 0 }]) {
+    const m = await jouerDeuxFois(w, h, { pts: 0, stock });
+    if (m.film !== !!stock.pochette || m.vitesse !== 1 || m.arme || m.choisi !== -1 || m.feuille) traverse.push([w + 'x' + h, stock, m]);
+  }
+  check('« Jouer ! » tapé deux fois ne presse pas le film, ne choisit pas de bonbon, n’arme pas de joker et n’ouvre pas la feuille d’achat', traverse.length === 0, traverse);
+  await p.waitForTimeout(600);
+  check('… et le voile qui reçoit ce second appui s’en va', await p.locator('.bb-jk-garde').count() === 0);
+  await p.setViewportSize({ width: 390, height: 844 });
+
   // ---- « Rejouer » : une nouvelle tentative, un nouveau choix ----
   await poseSac(p, { stock: { cuillere: 0, croix: 0, pochette: 2 } });
   await scenario(p, `bb._setRandom(bb._mulberry(4)); bb.apply(st, 0, { t: 'start', lvl: 5 }); bb.apply(st, 0, { t: 'go', pochette: true }); st.goal = { k: 'score', n: 9e6 }; st.players[0].moves = 1; bb._setRandom(null);`);
   await finitNiveau(p);
   await armeFenetre(p);
-  // (le second appui d'un double toucher sur « Rejouer » ne choisit rien : tout se passe dans la page,
-  // une machine chargée ne le retarde pas)
-  await p.evaluate(async () => {
-    document.querySelector('.bb-res [data-a="retry"]').click();
-    while (!document.querySelector('.bb-jk-poch')) await new Promise(f => setTimeout(f, 10));
-    document.querySelector('.bb-jk-poch').click();
+  // (la pochette arrive juste sous le doigt : un enfant qui tape quatre fois de suite au même endroit ne
+  // la choisit pas ; tout se passe dans la page, une machine chargée ne retarde pas les appuis)
+  const martele = await p.evaluate(async () => {
+    const r = document.querySelector('.bb-res [data-a="retry"]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, vu = [];
+    for (let k = 0; k < 4; k++) {
+      const e = document.elementFromPoint(x, y);
+      e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      e.click();
+      await new Promise(f => setTimeout(f, 450));
+      const b = document.querySelector('.bb-jk-poch'), q = b && b.getBoundingClientRect();
+      vu.push(!!b && q.top < y && q.bottom > y && b.getAttribute('aria-pressed') === 'false');
+    }
+    document.querySelector('.bb-jk-poch').click(); // (au clavier, sans passer par le doigt)
+    return vu;
   });
-  const vite = await bascule(p);
-  await p.waitForTimeout(500);
   b = await bascule(p); sac = await lisSac(p);
-  check('« Rejouer » : la pochette se repropose, non choisie, rien de débité', !vite.on && !b.on && b.pastille === '×2' && sac.stock.pochette === 2, [vite, b, sac]);
+  check('« Réessayer » tapé quatre fois de suite : la pochette se repropose sous le doigt, non choisie, rien de débité', martele.every(v => v) && !b.on && b.pastille === '×2' && sac.stock.pochette === 2, [martele, b, sac]);
   await p.click('.bb-jk-poch');
   await jouer();
   await finAnimation(p);
@@ -1418,6 +1450,8 @@ async function testPochette(browser) {
   b = await bascule(p);
   check('stock vide : son prix en pépites', b.pastille === String(PRIX) && !b.off && b.label === 'Pochette-surprise : ' + PRIX + ' pépites. ' + AU_REPOS, b);
   await p.click('.bb-jk-poch');
+  b = await bascule(p);
+  check('choisie en pépites : elle dit ce qu’il en restera', b.on && b.mot === 'Il vous restera 4 pépites' && b.label.endsWith(b.mot), b);
   await jouer();
   await finAnimation(p);
   sac = await lisSac(p); st = await etatJeu(p);
@@ -1446,10 +1480,10 @@ async function testPochette(browser) {
   await p.click('.bb-jk-poch');
   await poseSac(p, { pts: PRIX + 10 });
   await ecouteSons(p);
-  await jouer();
+  await p.dblclick('.bb-intro [data-a="go"]');
   b = await bascule(p); so = await sons(p); sac = await lisSac(p);
-  check('stock vidé ailleurs, tirelire pleine : pas une pépite prise sans l’avoir annoncé, le bouton passe au prix', !b.on && !b.off && b.mot === 'Plus de pochette en stock' && b.pastille === String(PRIX) && so === 'wrong' && (await etatJeu(p)).intro && sac.pts === PRIX + 10 && !sac.poch, [b, so, sac]);
-  await p.waitForTimeout(400);
+  check('stock vidé ailleurs, tirelire pleine : pas une pépite prise sans l’avoir annoncé, le bouton passe au prix (et « Jouer ! » tapé deux fois laisse le lire)', !b.on && !b.off && b.mot === 'Plus de pochette en stock' && b.pastille === String(PRIX) && so === 'wrong' && (await etatJeu(p)).intro && sac.pts === PRIX + 10 && !sac.poch, [b, so, sac]);
+  await unTemps();
   await p.click('.bb-jk-poch');
   await jouer();
   await finAnimation(p);
@@ -1463,10 +1497,12 @@ async function testPochette(browser) {
   b = await bascule(p);
   check('mémoire du téléphone pleine : rien ne part, le bouton le dit', !b.on && b.mot === 'Mémoire du téléphone pleine' && (await etatJeu(p)).intro && (await lisSac(p)).stock.pochette === 1, b);
   await p.evaluate(() => { Storage.prototype.setItem = window.__poser; const c = document.getElementById('mini-area')._bb.ctx; c.__act = c.act; c.act = a => a.pochette ? false : c.__act(a); });
+  await unTemps();
   await p.click('.bb-jk-poch');
   await jouer();
   b = await bascule(p); sac = await lisSac(p);
   check('refusée par le moteur : rendue aussitôt, la fenêtre reste', b && !b.on && b.pastille === '×1' && sac.stock.pochette === 1 && !sac.poch && (await etatJeu(p)).intro, [b, sac]);
+  await unTemps();
   await jouer();
   await p.waitForTimeout(300);
   check('… et la partie démarre sans elle', !(await etatJeu(p)).intro && (await lisSac(p)).stock.pochette === 1);
@@ -1539,7 +1575,35 @@ async function testPochette(browser) {
   st = await etatJeu(p); vu = await plateauAffiche(p); sp = speciaux(st); c = await consigne(p); so = await sons(p);
   check('animations réduites : pas de mise en scène, les deux bonbons sont posés tout de suite et la phrase le dit', sp.length === 2 && sp.every(x => vu[x[0]].s === x[1]) && await ecarts() === 0 &&
     await p.locator('.bb-jk-deballe, .bb-voile').count() === 0 && c.tx === 'Deux bonbons spéciaux vous attendent\u00a0!' && so === 'pop reveal', [sp, c, so]);
+  const cernes = () => p.evaluate(() => [...document.querySelectorAll('.bb-jk-repere')].map(e => +e.getAttribute('data-i')).sort((a, b) => a - b).join());
+  const cerne = await cernes();
+  await p.waitForTimeout(3000);
+  check('… et un cerne montre lesquels, le temps de la phrase', cerne === sp.map(x => x[0]).join() && await cernes() === '', [cerne, sp]);
+  // ---- la partie du cadeau, commencée avec une pochette : la démonstration du joker vient après elle ----
+  const cadeau = { pts: PRIX, kit: 1, demo: 0, stock: { cuillere: 1, croix: 1, pochette: 0 } };
+  const neuve = async () => {
+    await poseSac(p, cadeau);
+    await scenario(p, avantJouer(41));
+    await p.click('.bb-jk-poch');
+    await jouer();
+    await p.waitForTimeout(100);
+    await finAnimation(p);
+  };
+  const suite = tx => p.waitForFunction(tx => document.querySelector('.bb-lvl-tag span').textContent === tx, tx, { timeout: 6000 }).then(() => true, () => false);
+  const geste1 = 'Nouveau : touchez Cuillère, puis deux fois une case';
+  await neuve();
+  let dit = (await consigne(p)).tx, puis = await suite(geste1);
+  check('cadeau et pochette, animations réduites : la phrase de la pochette, puis le joker « nouveau »', dit === c.tx && puis && await p.locator('.bb-jk-nouveau[data-jk="cuillere"]').count() === 1, [dit, puis]);
   await p.emulateMedia({ reducedMotion: null });
+  await neuve();
+  dit = (await consigne(p)).tx; puis = await suite(geste1);
+  const fantome = await p.waitForSelector('.bb-jk-fantome', { timeout: 3000 }).then(() => true, () => false);
+  await p.waitForFunction(() => !document.getElementById('mini-area')._bb.demo);
+  check('cadeau et pochette : le geste de la Cuillère est montré après l’ouverture', dit === c.tx && puis && fantome && (await lisSac(p)).demo === 1, [dit, puis, fantome]);
+  await neuve();
+  await p.click('[data-jk="croix"]');
+  await p.waitForTimeout(2200);
+  check('… mais jamais par-dessus une partie déjà commencée', await presse(p, 'croix') === 'true' && await p.locator('.bb-jk-fantome').count() === 0 && !((await lisSac(p)).demo & 1));
 
   // ---- pas encore de Confiserie : la fenêtre d'avant ----
   await poseCarte(p, 1);

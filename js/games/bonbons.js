@@ -2418,6 +2418,13 @@
    * (relue à l'ouverture et après chaque achat), C.achats la pile des achats de cette ouverture.
    * ================================================================ */
   var DELAI_APPUI = 350; // ms : anti double-appui des fenêtres et des achats
+  /* un doigt qui insiste (un second appui part jusqu'à 450 ms après le premier) : un voile
+     transparent le reçoit à la place de ce que la fenêtre fermée découvre */
+  function poseGarde(zone, ms) {
+    zone.innerHTML = '<div class="bb-jk-garde"></div>';
+    var g = zone.firstChild;
+    setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, ms);
+  }
   function brancheConf(el, sac) {
     var btn = el.querySelector('.bb-jk-conf-btn');
     if (!btn) return;
@@ -2489,9 +2496,7 @@
       else if (a === 'ferme') {
         C.achats = [];
         // « Fermer » est juste au-dessus de « Jouer » : un double appui ne doit pas lancer le niveau
-        C.zone.innerHTML = '<div class="bb-jk-garde"></div>';
-        var garde = C.zone.firstChild;
-        setTimeout(function () { if (garde.parentNode) garde.parentNode.removeChild(garde); }, DELAI_APPUI);
+        poseGarde(C.zone, DELAI_APPUI);
         GG.sfx.play('close');
         try { C.btn.focus({ preventScroll: true }); } catch (err) {}
       }
@@ -2522,7 +2527,7 @@
       b.classList.toggle('bb-jk-complet', plein);
       b.querySelector('.bb-jk-jauge').style.width = Math.min(100, Math.floor(pts * 100 / prix)) + '%';
       if (b.disabled) b.setAttribute('aria-describedby', m.id); else b.removeAttribute('aria-describedby');
-      m.textContent = C.msg === k ? 'Achat impossible : mémoire du téléphone pleine.' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
+      m.textContent = C.msg === k ? 'Mémoire du téléphone pleine' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
     });
     var pied = r.querySelector('.bb-jk-comptoir'), an = pied.querySelector('[data-a="annule"]');
     if (C.achats.length && !an) pied.insertAdjacentHTML('afterbegin', '<button class="btn link" data-a="annule">Annuler le dernier achat</button>');
@@ -2890,21 +2895,27 @@
     V.modal.innerHTML = html;
     GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
     GG.fx.stagger(V.modal.querySelectorAll('.bb-carte-obj'), { gap: 90 });
-    var fait = false;
+    var fait = false, refusT = 0;
     branchePochette(V);
     V.modal.querySelector('[data-a="go"]').addEventListener('click', function () {
-      if (fait) return;
+      // (tapé deux fois alors qu'elle vient d'être refusée : on laisse lire pourquoi)
+      if (fait || Date.now() - refusT < DELAI_INSISTE) return;
       var P = V.poch, oui = !!(P && P.oui);
       if (P && P.due) V.sac = sacPochette(P);
-      if (oui && !paiePochette(V)) return; // plus rien pour la payer : le bouton le dit, « Jouer ! » reste
+      if (oui && !paiePochette(V)) { refusT = Date.now(); return; } // plus rien pour la payer : le bouton le dit, « Jouer ! » reste
       fait = true;
       GG.sfx.play('pop');
       if (ctx.act(oui ? { t: 'go', pochette: true } : { t: 'go' })) {
         if (oui) posee = P.id;
-        lanceDemo(V); // (le geste d'un joker tout neuf, montré une fois)
+        // « Jouer ! » est au-dessus du plateau et des jokers : tapé deux fois, il ne presse pas le
+        // film, n'arme pas la cuillère et n'ouvre pas la feuille d'achat
+        poseGarde(V.modal, DELAI_INSISTE);
+        // le geste d'un joker tout neuf, montré une fois : tout de suite, ou après la pochette
+        if (oui) V.demoDue = true; else lanceDemo(V);
         return;
       }
       fait = false;
+      refusT = Date.now();
       if (oui) rendPochette(V); // refusée par le moteur : elle revient où elle a été prise
     });
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () {
@@ -2913,6 +2924,8 @@
       if (!ctx.act({ t: 'backmap' })) fait = false;
     });
   }
+  var DELAI_INSISTE = 600; // ms : au-delà, un nouvel appui est voulu
+  var POCH_ATTENTE = 800;  // ms : la fenêtre vient de s'ouvrir, la pochette n'est pas encore à prendre
   /* ---------- la Pochette-surprise : un seul gros bouton à bascule, au-dessus de « Jouer ! »
      Le choix vit dans la vue (V.poch) et repart de zéro à chaque tentative. Rien n'est débité
      avant « Jouer ! » : le débit d'abord (dans le stockage), l'action ensuite, comme un joker. */
@@ -2920,7 +2933,7 @@
     V.poch = null;
     if (!JOKERS_ACTIFS) return '';
     // oui : choisie · prix : ce que le bouton annonce · due : payée, jamais posée, pas encore rendue
-    var P = { id: idPochette(s), oui: false, due: false, prix: 0, non: '', t: Date.now() }, sac = lisSac();
+    var P = { id: idPochette(s), oui: false, due: false, prix: 0, non: '', pret: 0, att: 0 }, sac = lisSac();
     // appli tuée juste après « Jouer ! », avant l'enregistrement de la partie : la pochette
     // payée revient au sac, et le bouton se retrouve enfoncé
     P.oui = P.due = pochettePerdue(sac) && sac.poch.id === P.id;
@@ -2942,9 +2955,22 @@
     var P = V.poch, b = V.modal.querySelector('.bb-jk-poch');
     if (!P || !b) return;
     peintPochette(V);
+    /* « Réessayer » et « Niveau suivant » sont juste à sa place : tapés deux fois, ils la
+       choisiraient sans qu'on l'ait vue. Elle se laisse toucher un peu après l'ouverture
+       (elle s'éclaire alors), et attend que l'enfant qui martèle ait fini. */
+    function patiente() {
+      P.pret = Date.now() + POCH_ATTENTE;
+      b.classList.add('bb-jk-attend');
+      clearTimeout(P.att);
+      P.att = setTimeout(function () { b.classList.remove('bb-jk-attend'); }, POCH_ATTENTE);
+    }
+    patiente();
+    V.modal.firstChild.addEventListener('pointerdown', function () {
+      if (b.classList.contains('bb-jk-attend')) patiente();
+    });
     b.addEventListener('click', function () {
-      // (un double appui sur « Rejouer » ne choisit pas la pochette)
-      if (Date.now() - P.t < DELAI_APPUI) return;
+      if (Date.now() < P.pret) return;
+      P.pret = Date.now() + DELAI_INSISTE; // (tapée deux fois : choisie, pas choisie puis annulée)
       V.sac = sacPochette(P); // (l'autre onglet a pu jouer ou acheter)
       P.non = '';
       P.oui = !P.oui && prixPochette(V.sac) >= 0;
@@ -2956,7 +2982,7 @@
   }
   function peintPochette(V) {
     var P = V.poch, J = JOKERS.pochette, b = V.modal.querySelector('.bb-jk-poch'), n = V.sac.stock.pochette | 0, prix = prixPochette(V.sac);
-    var mot = P.non || (prix < 0 ? 'Il vous manque ' + pepites(J.prix - V.sac.pts) : P.oui ? 'Elle s’ouvrira au départ !' : 'Deux bonbons spéciaux au départ');
+    var mot = P.non || (prix < 0 ? 'Il vous manque ' + pepites(J.prix - V.sac.pts) : P.oui ? (prix ? 'Il vous restera ' + pepites(V.sac.pts - prix) : 'Elle s’ouvrira au départ !') : 'Deux bonbons spéciaux au départ');
     b.querySelector('.bb-jk-poch-mot').textContent = mot;
     var pa = b.querySelector('.bb-jk-pastille');
     pa.innerHTML = n > 0 ? '×' + n : PEPITE + nf(J.prix);
@@ -3455,7 +3481,7 @@
     ecouteJk = true;
     document.addEventListener('pointerdown', function (e) {
       var W = vueJk, c = e.target;
-      if (!W || !W.root.isConnected) return;
+      if (!W || !W.root.isConnected || (c && c.className === 'bb-jk-garde')) return;
       var D = W.demo;
       finDemo(W);
       // montrée mais interrompue : la phrase qui dit le geste reste un peu (armer l'efface)
@@ -3544,7 +3570,7 @@
     if (!sac) { // stock vidé dans un autre onglet, ou mémoire du téléphone refusée : rien ne part
       peintRangee(V);
       GG.sfx.play('wrong');
-      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
+      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
       return;
     }
     if (ctx.act({ t: 'joker', k: k, i: i }) === false) {
@@ -3645,11 +3671,21 @@
   for (var qd = 0; qd < NN; qd++) TOUTES.push(qd);
   /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
      suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
+  /* la pochette vient de s'ouvrir : sa phrase se lit d'abord, la démonstration vient ensuite, sauf
+     si la partie a déjà commencé (ce sera alors pour le niveau suivant) */
+  function demoApres(V, ms) {
+    var n = V.ctx.state.n;
+    V.demoDue = false;
+    setTimeout(function () {
+      if (V.ctx.state.n === n && V.sel < 0 && !V.jk && !V.modalCle) lanceDemo(V);
+    }, ms);
+  }
   function lanceDemo(V) {
     if (!V.sac || !JOKERS_ACTIFS || V.busy || !aLEcran(V) || V.ctx.state.phase !== 'play') return;
     var sac = V.sac = lisSac(), k = '';
     ['croix', 'cuillere'].forEach(function (j) { if (sac.stock[j] > 0 && !(sac.demo & JK_ECRAN[j].bit)) k = j; });
     if (!k) return;
+    message(V, ''); // (la phrase de la pochette lui laisse la place)
     if (GG.fx.reduced()) { // sans animation : le bouton est cerclé d'or, une phrase dit le geste
       V.nouveau = k;
       peintRangee(V);
@@ -3905,6 +3941,7 @@
       peintRangee(V);
       modales(el, V, ctx2);
       indiceDiffere(el, V);
+      if (V.demoDue) demoApres(V, reduit ? 3000 : 1500);
     }
     suivante();
   }
@@ -4437,7 +4474,16 @@
   }
   /* animations réduites : on passe d'état en état sans mouvement */
   function etapeReduite(V, st, vals, jel, blo, s) {
-    if (st.k === 'pochette') { GG.sfx.play('reveal'); GG.haptic('medium'); message(V, POCH_MOT, 3000); }
+    if (st.k === 'pochette') {
+      GG.sfx.play('reveal'); GG.haptic('medium'); message(V, POCH_MOT, 3000);
+      // rien n'a volé jusqu'à eux : un cerne d'or montre les deux bonbons le temps de la phrase
+      st.cells.forEach(function (x) {
+        var e = V.map[x[1]];
+        if (!e) return;
+        e.classList.add('bb-jk-repere');
+        setTimeout(function () { e.classList.remove('bb-jk-repere'); }, 3000);
+      });
+    }
     if (st.k === 'swap') vals.moves = Math.max(0, vals.moves - 1);
     if (st.k === 'clear') {
       // (pas de mouvement, mais un joker s'entend et se sent)

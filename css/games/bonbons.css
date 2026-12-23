@@ -501,6 +501,8 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 }
 .bb-jk-atterri { position: absolute; width: 12.5%; height: 12.5%; border-radius: 34%; border: 4px solid #fff3a0; box-shadow: 0 0 14px 3px rgba(143, 245, 226, .9), inset 0 0 10px rgba(143, 245, 226, .8); animation: bbJkAtterri .62s ease-out both; }
 @keyframes bbJkAtterri { from { transform: scale(.7); opacity: 1; } 55% { transform: scale(1.3); opacity: 1; } to { transform: scale(1.75); opacity: 0; } }
+/* animations réduites : les deux bonbons posés restent cernés d'or le temps de lire la phrase */
+.bb-cell.bb-jk-repere::before { content: ''; position: absolute; inset: 0; border-radius: 34%; border: 4px solid #fff3a0; box-shadow: 0 0 14px 3px rgba(143, 245, 226, .9), inset 0 0 10px rgba(143, 245, 226, .8); }
 .bb-jk-surprise { font-size: clamp(32px, 10.5vw, 50px); color: #fff; -webkit-text-stroke-color: #067268; text-shadow: 0 5px 0 #034f49, 0 0 24px rgba(143, 245, 226, .9), 0 8px 18px rgba(0, 0, 0, .6); }
 
 /* la feuille d'achat, en jeu */
@@ -555,7 +557,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 64px; margin: 11px 0 1px; padding: 5px 11px 6px 8px; border-radius: 20px;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; text-align: left; cursor: pointer; font-family: var(--f-titre); color: #fff;
   border: 2px solid rgba(143, 245, 226, .5); background: linear-gradient(180deg, rgba(57, 205, 185, .24), rgba(6, 114, 104, .3));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 3px 0 rgba(0, 0, 0, .3); transition: transform .14s var(--doux), box-shadow .14s var(--doux);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 3px 0 rgba(0, 0, 0, .3); transition: transform .14s var(--doux), box-shadow .14s var(--doux), opacity .25s ease-out;
 }
 /* (à gauche, le sachet et, à son pied, le stock ou le prix) */
 .bb-jk-poch-g { flex: none; width: 58px; display: flex; flex-direction: column; align-items: center; }
@@ -567,6 +569,8 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-jk-poch .bb-jk-prix-la { padding: 0 9px 0 5px; color: #ffe48a; background: #15304a; box-shadow: 0 1px 2px rgba(0, 0, 0, .4), inset 0 0 0 1px rgba(255, 228, 138, .6); }
 .bb-jk-coche { flex: none; position: relative; width: 28px; height: 28px; border-radius: 10px; border: 2.5px solid rgba(255, 255, 255, .6); background: rgba(0, 0, 0, .22); }
 .bb-jk-coche::after { content: ''; position: absolute; left: 7.5px; top: 1px; width: 7px; height: 14px; border: solid #4a2600; border-width: 0 4px 4px 0; border-radius: 1px; transform: rotate(42deg) scale(0); transition: transform .2s var(--ressort); }
+/* la fenêtre vient de s'ouvrir : elle ne se laisse pas toucher tout de suite, puis s'éclaire */
+.bb-jk-poch.bb-jk-attend { opacity: .55; pointer-events: none; }
 .bb-jk-poch:active:not(:disabled) { transform: translateY(2px) scale(.98); }
 .bb-jk-poch:focus-visible { outline: 3px solid var(--cyan); outline-offset: 5px; }
 .bb-jk-poch[aria-pressed="true"] {
