@@ -175,7 +175,7 @@
       depart: { x: 21500, y: 1150, z: -3400, cap: 262, vitesse: 122, pente: -1, gaz: 0.35, train: false, volets: 0 }, carte: { x: 14600, z: -3300 },
       brief: 'Un passager a fait un malaise, un médecin le veille, une ambulance attend à Nice. Droit sur la piste 22 gauche, vite, mais en douceur\u00a0: votre malade dort. Et gardez une idée de rechange, le ciel aime les surprises.',
       etapes: [
-        { type: 'atterrir', pistes: ['nice-04r'], sens: '22L', jusqua: { distance: 4200 }, txt: 'Droit sur la piste 22 gauche', voix: 'medecin', radio: 'Je suis médecin, place 12C. Son cœur tient bon, mais il lui faut l’hôpital. Vite, commandant. Et sans secousses, s’il vous plaît.' },
+        { type: 'atterrir', pistes: ['nice-04r'], sens: '22L', jusqua: { distance: 6600 }, txt: 'Droit sur la piste 22 gauche', voix: 'medecin', radio: 'Je suis médecin, place 12C. Son cœur tient bon, mais il lui faut l’hôpital. Vite, commandant. Et sans secousses, s’il vous plaît.' },
         { type: 'atterrir', pistes: ['nice-04l'], sens: '22R', txt: 'Camion en piste\u00a0: passez sur la 22 droite\u00a0!', radio: 'Comète 512, un camion est en panne au milieu de la 22 gauche\u00a0! Glissez à droite, la 22 droite est libre, elle est à vous\u00a0!' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'medecin', radio: 'L’ambulance est déjà là. Il a ouvert un œil, il demande qui pilotait.' }],
       repliques: [{ quand: { distance: 11000 }, txt: 'Comète 512, tous les autres avions s’écartent. Vous êtes numéro un.' }],
