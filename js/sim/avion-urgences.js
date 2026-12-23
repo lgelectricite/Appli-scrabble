@@ -238,7 +238,7 @@
         { type: 'dos', sens: '35', distance: 2700, plancher: true, txt: 'Restez sur le dos jusqu’à l’entrée de la baie', voix: 'mecano', radio: 'Il repart\u00a0! Ha\u00a0! Gardez la tête en bas et poussez un peu pour tenir l’altitude. Vous vous retournerez au dernier moment.' },
         { type: 'atterrir', pistes: ['cannes-17'], sens: '35', txt: 'À l’endroit\u00a0! Planez jusqu’à la piste', radio: 'Mistral, euh… vous êtes à l’envers. Enfin, autorisé à l’atterrissage, dans le sens que vous voudrez.' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'mecano', radio: 'Celle-là, je l’encadre au-dessus de l’établi. Dans le bon sens, promis.' }],
-      objectifs: [FINI, but('Sur le dos, rester au-dessus de 250\u00a0m', 'plancher', 250), but('Se poser à moins de 500\u00a0m du seuil', 'zone', 500)],
+      objectifs: [FINI, but('Sur le dos, rester au-dessus de 250\u00a0m', 'plancher', 250), but('Se poser à moins de 600\u00a0m du seuil', 'zone', 600)],
       conseils: { defaut: 'Sur le dos, tout est à l’envers\u00a0: le geste qui baisse le nez fait monter. Ne touchez à rien, l’avion tient tout seul.', court: 'Montez un peu pendant que le moteur tourne\u00a0: 350\u00a0m à l’entrée de la baie suffisent pour planer jusqu’aux chiffres.', eau: 'Retournez-vous plus tôt\u00a0: chaque seconde à l’endroit, sans moteur, coûte huit mètres.' } },
 
     { id: 'fuite', n: 24, nom: 'Trois minutes de kérosène', chapitre: 'urgences', avion: 'comete', lieu: 'Au large de Théoule', duree: 5, niveau: 4,
