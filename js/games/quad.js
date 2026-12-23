@@ -29,16 +29,19 @@
    * 1. Les terrains, les machines, les ciels, les missions
    * ================================================================ */
   var CARTES = {
-    barnabe: { nom: 'Plateau de Saint-Barnabé', court: 'Saint-Barnabé', alt: '800 à 1\u202f200 m', txt: 'Calcaire blanc, terre rouge, herbe rase et silence. Le terrain du franchissement.' },
-    esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '0 à 410 m', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
-    esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 740 m', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
+    barnabe: { nom: 'Plateau de Saint-Barnabé', court: 'Saint-Barnabé', alt: '870 à 1\u202f210 m', depart: 'hameau', txt: 'Calcaire blanc, terre rouge, herbe rase et silence. Le terrain du franchissement.' },
+    esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '10 à 410 m', depart: 'monges', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
+    esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 730 m', depart: 'iscles', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
   };
-  /* id, nom, x et z en mètres depuis le coin nord-ouest (les mêmes que meta.departs : docs/JEU-QUAD.md, § 8.2), et le côté où s’écrit le nom sur la petite carte :
-     g à gauche, d à droite, h dessus, b dessous */
+  /* id, nom, x et z en mètres depuis le coin nord-ouest, altitude : les mêmes que meta.departs (docs/JEU-QUAD.md, § 8.2 ; tests/test_quad.js compare).
+     D’ouest en est : les deux flèches de la page vont d’un côté ou de l’autre. */
   var DEPARTS = {
-    barnabe: [['hameau', 'Saint-Barnabé', 1345, 1103, 'd'], ['lune', 'Serre de la Lune', 702, 1208, 'b'], ['martine', 'Colle Martine', 1774, 572, 'g'], ['eynesi', 'L’Adrech d’Eynesi', 571, 782, 'd']],
-    esterel: [['monges', 'Col des Monges', 1579, 2142, 'h'], ['trayas', 'Col du Trayas', 1184, 2344, 'g'], ['californie', 'La Californie', 1523, 1047, 'd'], ['maure-vieil', 'Maure Vieil', 514, 769, 'd']],
-    esteron: [['iscles', 'Les Iscles', 1761, 1003, 'g'], ['gravieres', 'Les gravières', 1983, 1887, 'g'], ['plan', 'Le Plan', 767, 629, 'd'], ['germaine', 'La Germaine', 878, 1325, 'd']]
+    barnabe: [['pousseires', 'Pousseires', 324, 1931, 962], ['eynesi', 'L’Adrech d’Eynesi', 524, 621, 1024], ['lune', 'Vers le Serre de la Lune', 704, 1201, 1016], ['hameau', 'Saint-Barnabé', 1762, 1259, 967],
+      ['martine', 'Chemin de Colle Martine', 1774, 573, 1140], ['ibaud', 'Clos Ibaud', 1806, 1972, 962], ['paoulo', 'Pra de Paoulo', 2317, 409, 1069], ['nougueiret', 'Nougueiret', 2433, 1153, 988]],
+    esterel: [['maure-vieil', 'Maure Vieil', 414, 633, 49], ['sarrazin', 'Pont Sarrazin', 609, 1062, 62], ['roc-rouge', 'Chemin du Roc Rouge', 716, 171, 151], ['rague', 'Piste de la Rague', 879, 1272, 107],
+      ['trayas', 'Col du Trayas', 1183, 2344, 248], ['californie', 'Piste de la Californie', 1524, 1051, 194], ['monges', 'Col des Monges', 1579, 2142, 234], ['cadiere', 'Piste de la Cadière', 1750, 1456, 193]],
+    esteron: [['petit-plan', 'Le Petit Plan', 363, 139, 347], ['plan', 'Le Plan', 740, 519, 380], ['germaine', 'Chemin de la Germaine', 864, 1320, 371], ['iscles', 'Berges de l’Estéron', 1760, 1001, 118],
+      ['boucle', 'Boucle des Iscles', 1934, 1560, 115], ['gravieres', 'Les gravières', 1982, 1886, 107], ['lac', 'Lac du Broc', 2256, 1970, 105], ['confluent', 'Le confluent', 2480, 1905, 103]]
   };
 
   /* chiffres : docs/JEU-QUAD.md § 5.2, la source unique. deb : débattement de roue (cm), garde (cm), v (km/h), kw */
@@ -198,7 +201,7 @@
   function laMission(id) { for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i]; return null; }
   function leParcours(id) { var m = laMission(id); return m && m.chrono ? m : null; }
   function leChapitre(id) { for (var i = 0; i < CHAPITRES.length; i++) if (CHAPITRES[i].id === id) return CHAPITRES[i]; return CHAPITRES[0]; }
-  function leDepart(carte, id) { for (var i = 0, l = DEPARTS[carte]; i < l.length; i++) if (l[i][0] === id) return l[i]; return DEPARTS[carte][0]; }
+  function leDepart(carte, id) { for (var i = 0, p, l = DEPARTS[carte]; i < l.length; i++) { if (l[i][0] === id) return l[i]; if (l[i][0] === CARTES[carte].depart) p = l[i]; } return p; }
   function nombre(v, a, b) { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : a; }
   function centieme(v) { return Math.round(v * 100) / 100; }
   function objet(o) { return o && typeof o === 'object' ? o : {}; }
@@ -809,7 +812,13 @@
     function teinte(c, q) { return mele(c, L[5], Math.min(0.9, L[4] * (q || 1))); }
     if (o.carte === 'esteron') P = [[-420, y0 + 8], [-300, y0 + 3], [-200, y0 - 3], [x0 - 34, y0 - 1], [x0, y0], [x0 + 30, y0 + 1], [x0 + 52, y0 + 7], [x1 - 40, y1 - 12], [x1 - 20, y1 - 3], [x1, y1], [x1 + 24, y1 + 1], [x1 + 62, y1 + 8], [x1 + 120, y1 + 5], [x1 + 210, y1 + 14], [440, y1 + 10]];
     else P = [[-420, y0 + 20], [-330, y0 + 17], [-322, y0 + 3], [-214, y0 - 2], [-206, y0 - 12], [x0 - 44, y0 - 9], [x0 - 34, y0], [x0 + 27, y0 + 1], [x0 + 36, y0 - 7], [x0 + 47, y0 - 5], [x0 + 54, y0 + 9], [x1 - 40, y1 - 23], [x1 - 27, y1 - 3], [x1 - 14, y1], [x1 + 30, y1 + 1], [x1 + 41, y1 + 13], [x1 + 104, y1 + 16], [x1 + 112, y1 + 30], [x1 + 196, y1 + 33], [x1 + 203, y1 + 24], [440, y1 + 27]];
+    /* le sol continue loin derrière et devant : un cadre large et bas (téléphone couché, tablette) n’en montre jamais le bout */
+    var G = o.carte === 'esteron' ? [[-1100, y0 + 3], [-930, y0 + 9], [-760, y0 + 1], [-610, y0 + 10], [-500, y0 + 4]] :
+      [[-1100, y0 + 4], [-905, y0 + 1], [-896, y0 + 14], [-742, y0 + 10], [-734, y0 - 2], [-588, y0 - 5], [-580, y0 + 9], [-470, y0 + 13]], loin = hasard(23), n = G.length, m1 = n + P.length;
+    P = G.concat(P, o.carte === 'esteron' ? [[560, y1 + 15], [710, y1 + 8], [900, y1 + 14]] : [[526, y1 + 30], [534, y1 + 43], [688, y1 + 46], [900, y1 + 42]]);
     function haut(x) { for (var j = 1; j < P.length; j++) if (x <= P[j][0]) return P[j - 1][1] + (P[j][1] - P[j - 1][1]) * (x - P[j - 1][0]) / (P[j][0] - P[j - 1][0]); return P[P.length - 1][1]; }
+    function fente(x, r) { var y = haut(x) * (1 - 0.13 * k) - [0, 15][k]; if (Math.abs(x - x0) < 24 || Math.abs(x - x1) < 24) return ''; return '<path d="M' + x.toFixed(0) + ' ' + (y + 0.5).toFixed(1) + 'l' + (r() * 5 - 1).toFixed(1) + ' ' + (-7 - r() * 7).toFixed(1) + 'l' + (r() * 7 - 4).toFixed(1) + ' ' + (-5 - r() * 6).toFixed(1) + '" stroke="' + teinte(t.fente) + '" stroke-width="' + (1.4 + r() * 1.6).toFixed(1) + '" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; }
+    function galet(x, r) { var a = 5 + r() * 9, b = a * (0.55 + r() * 0.2), y = haut(x) * (1 - 0.13 * k) - [0, 15][k] - b * (0.5 + r()); return '<ellipse cx="' + x.toFixed(0) + '" cy="' + y.toFixed(1) + '" rx="' + a.toFixed(1) + '" ry="' + b.toFixed(1) + '" fill="' + teinte(['#f1ecdd', '#cfc8b4', '#aeb0a4', '#d9c9a9', '#9c9a8c'][i * 7 % 5]) + '"/>'; }
     function touffe(x, y, e) { // une plante basse : quelques brins, deux tons
       var q = '', j, b; for (j = 0; j < 7; j++) { b = (j - 3) * 0.3 + (r() - 0.5) * 0.2; q += '<path d="M' + x + ' ' + y + 'q' + (b * e * 0.4).toFixed(1) + ' ' + (e * 0.7).toFixed(1) + ' ' + (b * e).toFixed(1) + ' ' + (e * (1 - Math.abs(b) * 0.35)).toFixed(1) + '" stroke="' + teinte(t.plante[j % 3]) + '" stroke-width="' + (e * 0.16).toFixed(1) + '" fill="none" stroke-linecap="round"/>'; } return q;
     }
@@ -817,11 +826,11 @@
     s += touffe(-196, haut(-196) - 2, 26) + touffe(-176, haut(-176) - 2, 17) + touffe(x1 + 128, haut(x1 + 128) - 2, 30) + touffe(x1 + 152, haut(x1 + 152) - 2, 19) + touffe(-300, haut(-300) - 2, 22) + touffe(258, haut(258) - 2, 24);
     s += '<g transform="rotate(' + (a * 180 / Math.PI) + ')">@</g>';
     for (k = 0; k < t.sol.length; k++) {
-      d = P.map(function (p, j) { return [p[0] + (k ? (r() - 0.5) * 26 : 0), p[1] * (1 - 0.13 * k) - [0, 15, 38, 68, 104, 146][k] + (k ? (r() - 0.5) * 9 : 0)]; });
+      d = P.map(function (p, j) { var q = j < n || j >= m1 ? loin : r; return [p[0] + (k ? (q() - 0.5) * 26 : 0), p[1] * (1 - 0.13 * k) - [0, 15, 38, 68, 104, 146][k] + (k ? (q() - 0.5) * 9 : 0)]; });
       var c = 'M' + d.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
-      s += '<path d="' + c + 'L440 -400L-420 -400z" fill="' + teinte(t.sol[k], 1 + k * 0.06) + '"/><path d="' + c + '" fill="none" stroke="#fff" stroke-opacity="' + (nuit ? 0.1 : 0.42 - k * 0.05) + '" stroke-width="1.6"/>';
-      if (k < 2 && o.carte !== 'esteron') for (i = 0; i < 9; i++) { var fx = -300 + i * 72 + r() * 30, fy = haut(fx) * (1 - 0.13 * k) - [0, 15][k]; if (Math.abs(fx - x0) < 24 || Math.abs(fx - x1) < 24) continue; s += '<path d="M' + fx.toFixed(0) + ' ' + (fy + 0.5).toFixed(1) + 'l' + (r() * 5 - 1).toFixed(1) + ' ' + (-7 - r() * 7).toFixed(1) + 'l' + (r() * 7 - 4).toFixed(1) + ' ' + (-5 - r() * 6).toFixed(1) + '" stroke="' + teinte(t.fente) + '" stroke-width="' + (1.4 + r() * 1.6).toFixed(1) + '" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; }
-      if (k < 2 && o.carte === 'esteron') for (i = 0; i < 34; i++) { var gx = -330 + i * 21 + r() * 14, ga = 5 + r() * 9, gb = ga * (0.55 + r() * 0.2), gy = haut(gx) * (1 - 0.13 * k) - [0, 15][k] - gb * (0.5 + r()); s += '<ellipse cx="' + gx.toFixed(0) + '" cy="' + gy.toFixed(1) + '" rx="' + ga.toFixed(1) + '" ry="' + gb.toFixed(1) + '" fill="' + teinte(['#f1ecdd', '#cfc8b4', '#aeb0a4', '#d9c9a9', '#9c9a8c'][i * 7 % 5]) + '"/>'; }
+      s += '<path' + (k ? '' : ' class="qd-terre"') + ' d="' + c + 'L900 -400L-1100 -400z" fill="' + teinte(t.sol[k], 1 + k * 0.06) + '"/><path d="' + c + '" fill="none" stroke="#fff" stroke-opacity="' + (nuit ? 0.1 : 0.42 - k * 0.05) + '" stroke-width="1.6"/>';
+      if (k < 2 && o.carte !== 'esteron') { for (i = 0; i < 9; i++) s += fente(-300 + i * 72 + r() * 30, r); for (i = 0; i < 9; i++) s += fente((i < 6 ? -385 - i * 78 : 375 + (i - 6) * 74) - loin() * 30, loin); }
+      if (k < 2 && o.carte === 'esteron') { for (i = 0; i < 34; i++) s += galet(-330 + i * 21 + r() * 14, r); for (i = 0; i < 25; i++) s += galet((i < 18 ? -350 - i * 27 : 410 + (i - 18) * 25) - loin() * 14, loin); }
     }
     s += touffe(-118, haut(-118) - 9, 15) + touffe(x1 + 70, haut(x1 + 70) - 7, 17) + touffe(x1 + 78, haut(x1 + 78) - 9, 11);
     var cadre = o.cadre || [-150, -115, 330, 330];
@@ -940,7 +949,7 @@
     'En descente raide, la gamme courte freine mieux que les freins.',
     'Posez les roues sur le haut des pierres, jamais entre.',
     'Dans un gué, une allure régulière garde l’eau devant la machine.',
-    'Le relief est le vrai, mesuré au laser, à un point par mètre.',
+    'Le relief est le vrai, mesuré au laser depuis un avion.',
     'Le câble du treuil travaille mieux avec un filet de gaz.',
     'Penchez-vous toujours vers le haut de la pente.',
     'Sur la piste, deux roues motrices suffisent, et la direction est plus légère.'
@@ -975,6 +984,7 @@
   function chrono(t) { var c = Math.round(t * 100), m = Math.floor(c / 6000); c -= m * 6000; return (m ? m + '\u00a0min\u00a0' + deuxChiffres(Math.floor(c / 100)) : String(Math.floor(c / 100))) + ',' + deuxChiffres(c % 100) + (m ? '' : '\u00a0s'); }
   function secondes(t) { return t === Math.floor(t) && t < 60 ? t + '\u00a0s' : chrono(t); }
   function distance(m) { return m < 1000 ? Math.round(m) + '\u00a0m' : String((m / 1000).toFixed(m < 99500 ? 1 : 0)).replace('.', ',') + '\u00a0km'; }
+  function metres(n) { return (n < 1000 ? String(n) : Math.floor(n / 1000) + '\u202f' + ('00' + n % 1000).slice(-3)) + '\u00a0m'; }
   function heureTxt(h) { var m = Math.round(h % 1 * 60); return Math.floor(h) + '\u00a0h' + (m ? '\u00a0' + deuxChiffres(m) : ''); }
   function de(nom) { return (/^[aeiouyhâàéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de ') + nom; }
   function teinteDe(v) { return V.prog.couleurs[v]; }
@@ -1020,6 +1030,9 @@
   function manquePour(carte, machines) { return reste(carte, machines).n; }
   function horsLigne() { return root.navigator.onLine === false; }
   function sansPlace() { return GG.sim.charge.plein() || GG.sim.quadCharge.plein(); } // ce téléphone ne garde rien : on roule, mais il faudra tout reprendre la prochaine fois
+  /* un téléphone qui garde les terrains ne les télécharge qu’une fois. Plein, il ne le promet nulle part */
+  function uneFois() { return sansPlace() ? '' : ', une seule fois'; }
+  function ensuite() { return sansPlace() ? 'Ce téléphone n’a plus la place de garder les terrains.' : 'Ensuite, tout marche sans Internet.'; }
   /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
   function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
   function enjeu() { // la carte et les machines du départ que propose la page où l’on est
@@ -1033,7 +1046,7 @@
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
     if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent une seule fois, avec Internet.' : '';
-    if (q.n) return horsLigne() ? 'Le terrain se télécharge une seule fois, avec Internet.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : 'Ensuite, tout marche sans Internet.';
+    if (q.n) return horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : ensuite();
     return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone n’a plus la place de garder le terrain.' : 'Tout est sur ce téléphone\u00a0: jouable sans Internet.';
   }
 
@@ -1052,11 +1065,12 @@
       (p.sorties ? '<p class="qd-compteur">' + pluriel(p.sorties, 'sortie', 'sorties') + ' · ' + distance(p.km * 1000) + ' parcourus</p>' : '') + '</div>';
   }
   /* Après la première sortie, et une seule fois : garder le reste du jeu, son poids dit d’avance. Safari ne dit jamais si la connexion est comptée :
-     sans un oui, rien ne part tout seul (docs/JEUX-3D.md, § 4.1). Le refus est retenu ; les réglages le proposent toujours. */
+     sans un oui, rien ne part tout seul (docs/JEUX-3D.md, § 4.1). Le refus est retenu ; les réglages le proposent toujours. Tant que le jeu lui-même
+     n’est pas là (un iPhone a fait le ménage), une seule demande à la fois : celle de la grande touche. */
   function carteSuite() {
     var p = V.prog, w = D.w, n = w ? w.base + w.reste : 0, l;
     if (D.tout) return '<div class="qd-mot">' + jaugeTout() + '</div>';
-    if (n < 5e5 || !p.sorties || p.vus['suite-non'] || p.vus['suite-oui'] && !D.erreurTout || horsLigne() || sansPlace() || GG.sim.charge.connexionLibre()) return '';
+    if (n < 5e5 || w.base || !p.sorties || p.vus['suite-non'] || p.vus['suite-oui'] && !D.erreurTout || horsLigne() || sansPlace() || GG.sim.charge.connexionLibre()) return '';
     l = Object.keys(CARTES).filter(function (c) { return w.cartes[c] && w.cartes[c].manquants; }).map(leTerrain);
     return '<div class="qd-mot"><p><b>Garder aussi ' + (l.length ? enumere(l) : 'les autres machines') + '\u00a0?</b><br>' + mo(n) + ' à télécharger, une seule fois' + (l.length ? ', machines comprises' : '') + '. Ensuite, tout se joue sans Internet.</p>' + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '') +
       '<div><button type="button" class="btn" data-a="garder">' + (D.erreurTout ? 'Réessayer' : 'Oui, garder') + '</button><button type="button" class="btn link" data-a="garder-non">Non merci</button></div></div>';
@@ -1091,7 +1105,7 @@
   function poidsGo() {
     var e = enjeu(), q = reste(e[0], e[1]);
     if (q.n <= 0 || q.avant && D.avant) return V.sinon;
-    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger, une seule fois';
+    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger' + uneFois();
   }
   function sousGo(sinon) { V.sinon = sinon || ''; return '<span class="qd-poids-go">' + poidsGo() + '</span>'; }
   function blocAide() {
@@ -1101,7 +1115,15 @@
   }
 
   /* ---------- la sortie libre ---------- */
-  var CADRES = { barnabe: [40, 60, 470, 330], esterel: [60, 165, 500, 450], esteron: [100, 110, 500, 400] };
+  var ENTIER = [0, 0, 640, 640];                                /* tout le terrain, 2 560 m de côté */
+  /* le départ : on touche la carte, le lieu le plus proche est choisi ; ou les flèches, d’ouest en est */
+  function choixDepart(carte, d) {
+    var l = DEPARTS[carte], i = l.indexOf(d);
+    function fleche(pas, vers, icone) { return '<button type="button" data-a="pas" data-v="' + pas + '" aria-label="Départ\u00a0: ' + d[1] + '. Plus à l’' + vers + '\u00a0: ' + l[(i + pas + l.length) % l.length][1] + '">' + icone + '</button>'; }
+    // le nom au-dessus de la carte : le pouce qui la touche ne le cache pas
+    return '<div class="qd-ou"><div class="qd-pas">' + fleche(-1, 'ouest', ICONES.retour) + '<p><b>' + d[1] + '</b><small>' + metres(d[4]) + ' d’altitude</small></p>' + fleche(1, 'est', ICONES.fleche) + '</div>' +
+      '<div class="qd-carte" data-a="lieu" aria-hidden="true">' + morceau(carte, ENTIER) + l.map(function (x) { return punaise(ENTIER, x[2], x[3], x === d ? 'ici' : 'la'); }).join('') + '</div></div>';
+  }
   function choixMachine(v, permis, geste) {
     return '<div class="qd-machines n' + permis.length + '" role="group">' + permis.map(function (k) {
       return '<button type="button" class="' + (k === v ? 'on' : '') + '" aria-pressed="' + (k === v) + '" data-a="' + geste + '" data-c="vehicule" data-v="' + k + '">' + profil(k, teinteDe(k), true) + '<span>' + MACHINES[k].court + '</span></button>';
@@ -1114,15 +1136,13 @@
     }).join('') + '</div>';
   }
   function vueLibre() {
-    var l = V.prog.libre, c = CARTES[l.carte], v = CADRES[l.carte], d = leDepart(l.carte, l.depart), me = meteoDe(l.ciel);
+    var l = V.prog.libre, c = CARTES[l.carte], d = leDepart(l.carte, l.depart), me = meteoDe(l.ciel);
     return '<div class="qd-page"><div class="qd-tete"><h2>Sortie libre</h2><button type="button" class="btn small" data-a="hasard">' + ICONES.des + 'Au hasard</button></div><div class="qd-deux"><div>' +
       '<div class="qd-carton">' + affiche({ carte: l.carte, heure: l.heure, meteo: me, vehicule: l.vehicule }) + '<i class="qd-voile"></i><span class="qd-lieu">' + d[1] + '</span></div>' +
       '<h3>Terrain</h3><div class="qd-terrains" role="group">' + Object.keys(CARTES).map(function (k) {
         return '<button type="button" class="' + (k === l.carte ? 'on' : '') + '" aria-pressed="' + (k === l.carte) + '" data-a="libre" data-c="carte" data-v="' + k + '">' + imageOu(k, morceau(k, [90, 90, 460, 330])) + '<span>' + CARTES[k].court + '</span></button>';
       }).join('') + '</div><p class="qd-note">' + c.txt + '</p>' +
-      '<h3>Départ</h3><div class="qd-carte qd-departs" role="group" style="aspect-ratio:' + v[2] + '/' + v[3] + '">' + morceau(l.carte, v) + DEPARTS[l.carte].map(function (x) {
-        return '<button type="button" class="qd-depart vers-' + x[4] + (x[0] === d[0] ? ' on' : '') + '" aria-pressed="' + (x[0] === d[0]) + '" style="' + dansCadre(v, x[2], x[3]) + '" data-a="libre" data-c="depart" data-v="' + x[0] + '"><i></i><span>' + x[1] + '</span></button>';
-      }).join('') + '</div></div><div>' +
+      '<h3>Départ</h3>' + choixDepart(l.carte, d) + '</div><div>' +
       '<h3>Véhicule</h3>' + choixMachine(l.vehicule, QUATRE, 'libre') + '<h3>Couleur</h3>' + choixCouleur(l.vehicule) +
       '<h3>Heure</h3>' + segments('heure', HEURES, l.heure, 'libre', HEURES.map(function (h) { return ICONES[h[1].toLowerCase()]; })) +
       '<h3>Temps</h3>' + segments('ciel', Object.keys(CIELS).map(function (k) { return [k, CIELS[k].court]; }), l.ciel, 'libre', Object.keys(CIELS).map(function (k) { return ICONES[k]; })) + '</div></div></div>' +
@@ -1277,10 +1297,10 @@
   /* Une seule mise en page pour tous les moments : la carte prend la hauteur libre, le texte est dessous, et la touche reste au même endroit, sous le pouce. */
   function vuePrep() {
     var c = V.cible, k = CARTES[c.carte], n = PLANS[c.carte].niveaux.length, w = D.manque, i = c.ici || [1280, 1280], v = cadreSur(i[0], i[1], 470, 470), px = (i[0] / 4 - v[0]) / 470, pz = (i[1] / 4 - v[1]) / 470;
-    var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger, une seule fois. ', b;
+    var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger' + uneFois() + '. ', b;
     if (D.pret) {
       t = 'Le terrain est là';
-      p = sansPlace() ? 'Il est prêt pour aujourd’hui. Votre téléphone n’a plus assez de place pour le garder\u00a0: la prochaine fois, il faudra le télécharger de nouveau.' : 'Il est rangé sur votre téléphone\u00a0: vous y roulerez désormais sans attendre, même sans Internet.';
+      p = sansPlace() ? 'Il est prêt pour aujourd’hui. Votre téléphone n’a plus assez de place pour le garder\u00a0: la prochaine fois, il faudra le télécharger de nouveau.' : 'Il est rangé sur votre téléphone, prêt à rouler même sans Internet.';
       if (penche() && aDemander()) plus = '<p class="qd-note">Au départ, touchez «\u00a0Autoriser\u00a0»\u00a0: le téléphone sera votre guidon.</p>';
       b = go('En route', 'partir-pret', '', c.nom);
     } else if (D.occupe) {
@@ -1289,9 +1309,9 @@
       plus = '<p class="qd-astuce"></p>';
       b = '<button type="button" class="btn big qd-annule" data-a="annuler">Annuler</button>';
     } else {
-      t = V.erreur ? 'Le téléchargement s’est arrêté' : w.avant ? 'Le terrain a été amélioré' : w.commence ? 'On reprend où l’on en était' : w.vide ? 'Avant le premier départ' : machine ? 'Une nouvelle machine' : 'Un nouveau terrain';
-      p = V.erreur ? '<span class="qd-non" role="alert">' + esc(V.erreur) + '</span>' : w.avant ? 'La mise à jour pèse <b>' + mo(w.manquants) + '</b>. Vos étoiles et vos chronos ne bougent pas.' :
-        w.commence ? 'Une partie est déjà sur ce téléphone. Encore ' + poids + 'Ensuite, tout marche sans Internet.' : w.vide ? 'Le relief mesuré au laser, les pierres, les arbres, la machine et tout l’horizon\u00a0: ' + poids + 'Ensuite, tout marche sans Internet.' :
+      t = V.erreur ? 'Téléchargement arrêté' : w.avant ? 'Le terrain a été amélioré' : w.commence ? 'On reprend où l’on en était' : w.vide ? 'Avant le premier départ' : machine ? 'Une nouvelle machine' : 'Un nouveau terrain';
+      p = V.erreur ? '<span class="qd-non">' + esc(V.erreur.replace(/^Le téléchargement s’est interrompu\. (?=.)/, '')) + '</span>' : w.avant ? 'La mise à jour pèse <b>' + mo(w.manquants) + '</b>. Vos étoiles et vos chronos ne bougent pas.' :
+        w.commence ? 'Une partie est déjà sur ce téléphone. Encore ' + poids + ensuite() : w.vide ? 'Le relief mesuré au laser, les pierres, les arbres, la machine et tout l’horizon\u00a0: ' + poids + ensuite() :
           (machine ? MACHINES[c.vehicule].nom + '\u00a0: ' : k.txt.split('. ')[0] + '. ') + poids + 'Vos étoiles et vos chronos ne bougent pas.';
       if (lente && !V.erreur) plus = '<p class="qd-note">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>';
       b = go(V.erreur ? 'Réessayer' : 'Télécharger', 'telecharger', '', (V.erreur || D.part ? 'Il reste ' : '') + mo(w.manquants)) + (w.avant ? liens(lien('Rouler avec la version d’avant', 'partir-avant')) : '');
@@ -1301,7 +1321,7 @@
       '<svg class="qd-plan" viewBox="' + v.map(Math.round).join(' ') + '" preserveAspectRatio="' + (px < 0.34 ? 'xMin' : px > 0.66 ? 'xMax' : 'xMid') + (pz < 0.34 ? 'YMin' : pz > 0.66 ? 'YMax' : 'YMid') + ' slice" aria-hidden="true">' + plan(c.carte) +
       '<g class="qd-but" transform="translate(' + (i[0] / 4).toFixed(1) + ' ' + (i[1] / 4).toFixed(1) + ')"><circle r="17"/><circle r="8.5"/></g></svg><span class="qd-lieu">' + k.nom + '<small>' + k.alt + '</small></span></div>' +
       '<div class="qd-piste"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i><span style="left:' + (D.part * 100).toFixed(2) + '%"><svg class="qd-profil" viewBox="-118 -132 238 134" style="color:' + teinteDe(c.vehicule) + '" aria-hidden="true"><g transform="scale(1 -1)">' + corps(c.vehicule, {}) + '</g></svg></span></div>';
-    return h + '<div class="qd-prep-tx"><h2>' + t + '</h2><p>' + p + '</p>' + plus + '</div></div><div class="qd-bas">' + b + '</div>';
+    return h + '<div class="qd-prep-tx"' + (V.erreur && !D.pret && !D.occupe ? ' role="alert"' : '') + '><h2>' + t + '</h2><p>' + p + '</p>' + plus + '</div></div><div class="qd-bas">' + b + '</div>';
   }
 
   /* ---------- le bilan, quand le jeu ne l’a pas déjà montré ---------- */
@@ -1670,7 +1690,7 @@
     var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && !x.manquants; }),
       la = !!c && terrains.indexOf(c.carte) !== -1, h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
       noms = enumere(machines.map(function (v) { return (garcon(v) ? 'le ' : 'la ') + MACHINES[v].court; }));
-    if (!terrains.length || !machines.length) return h + 'Tout se télécharge une seule fois\u00a0: reconnectez-vous un instant.';
+    if (!terrains.length || !machines.length) return h + (sansPlace() ? 'Reconnectez-vous un instant.' : 'Tout se télécharge une seule fois\u00a0: reconnectez-vous un instant.');
     if (la) return h + 'En attendant, ' + noms + (machines.length < 2 ? ' est là.' : machines.some(garcon) ? ' sont prêts.' : ' sont prêtes.');
     return h + 'En attendant, ' + enumere(terrains.map(leTerrain)) + (terrains.length > 1 ? ' sont prêts' : ' est prêt') + (machines.length < 4 ? ', avec ' + noms : '') + '.';
   }
@@ -1726,6 +1746,7 @@
     for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; }
     return l;
   }
+  function partDe(d) { if (d[0] === V.prog.libre.depart) return; son('select'); V.prog.libre.depart = d[0]; enregistre(); montre(true); }
   function auHasard(l) { return l[Math.floor(Math.random() * l.length)]; }
 
   /* ---------- réglages ---------- */
@@ -1827,7 +1848,13 @@
     annuler: function () { son('back'); abandonne(); repese(V.cible); },
     retour: function () { son('back'); revient(); },
     rejouer: function () { V.bilan = V.ctx.state.dernier.id; V.vue = V.cible && V.cible.mission ? 'fiche' : 'accueil'; if (V.cible && V.cible.mission) V.mission = V.cible.mission; partir(V.cible && V.cible.genre === 'mission' ? cibleMission(V.cible.mission) : V.cible && V.cible.genre === 'chrono' ? cibleChrono() : cibleLibre()); },
-    libre: function (v, c) { var l = V.prog.libre; son('select'); l[c] = c === 'heure' ? +v : v; if (c === 'carte') l.depart = DEPARTS[v][0][0]; enregistre(); montre(true); },
+    libre: function (v, c) { var l = V.prog.libre; son('select'); l[c] = c === 'heure' ? +v : v; if (c === 'carte') l.depart = CARTES[v].depart; enregistre(); montre(true); },
+    lieu: function (v, c, b, ev) {
+      var r = b.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2560, z = (ev.clientY - r.top) / r.height * 2560;
+      function loin(d) { return (d[2] - x) * (d[2] - x) + (d[3] - z) * (d[3] - z); }
+      partDe(DEPARTS[V.prog.libre.carte].slice().sort(function (p, q) { return loin(p) - loin(q); })[0]);
+    },
+    pas: function (v) { var l = V.prog.libre, t = DEPARTS[l.carte]; partDe(t[(t.indexOf(leDepart(l.carte, l.depart)) + +v + t.length) % t.length]); },
     hasard: function () {
       var l = V.prog.libre, avant = l.carte + l.vehicule;
       son('dice'); vibre('medium');
@@ -1886,7 +1913,7 @@
     a = b.getAttribute('data-a');
     if (!possede(GESTES, a) || PRUDENTS.indexOf(a) !== -1 && (Date.now() - V.quand < 320 || rebond(ev, a))) return;
     if (!b.classList.contains('qd-go')) renonce();
-    GESTES[a](b.getAttribute('data-v'), b.getAttribute('data-c'));
+    GESTES[a](b.getAttribute('data-v'), b.getAttribute('data-c'), b, ev);
   }
   function surSaisie(ev) {
     var e = ev.target, c = e.getAttribute && e.getAttribute('data-c'), i;
@@ -1952,7 +1979,7 @@
   };
 
   /* accroches des essais Node et navigateur */
-  mod.MISSIONS = MISSIONS; mod.CHAPITRES = CHAPITRES; mod.MACHINES = MACHINES; mod.CARTES = CARTES; mod.DEPARTS = DEPARTS; mod.CIELS = CIELS; mod.HEURES = HEURES; mod.PARCOURS = PARCOURS; mod.COULEURS = COULEURS;
+  mod.MISSIONS = MISSIONS; mod.CHAPITRES = CHAPITRES; mod._ASTUCES = ASTUCES; mod.MACHINES = MACHINES; mod.CARTES = CARTES; mod.DEPARTS = DEPARTS; mod.CIELS = CIELS; mod.HEURES = HEURES; mod.PARCOURS = PARCOURS; mod.COULEURS = COULEURS;
   mod._V = V; mod._D = D; mod._PEU = PEU; mod._horsLigne = messageHorsLigne; mod._messageDe = messageDe;
   mod._assainit = assainit; mod._chapitresOuverts = chapitresOuverts; mod._suggestion = suggestion; mod._resultat = resultat; mod._fusionne = fusionne; mod._reglages = reglagesSains;
   mod._tour = { nomsSains: nomsSains, nouvelleManche: nouvelleManche, passage: passage, classement: classement, suivant: suivant };

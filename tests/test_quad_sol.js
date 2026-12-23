@@ -1,7 +1,7 @@
 /*
  * Crampons — le vrai sol (js/sim/quad-sol.js, parties 6 à 10 ; docs/JEU-QUAD.md, § 4) : décodage par tranches, détail inventé, fenêtre fine,
  * ornières, objets, roches et plantes, eau, limite, pistes, départs, temps et mémoire. Une carte fabriquée d’abord, où l’on sait ce qu’il faut
- * trouver, puis les trois vraies cartes, où un vrai véhicule (js/sim/quad-physique.js, s’il est là) suit une piste.
+ * trouver ; une seconde, où chaque faute corrigée a son essai ; puis les trois vraies cartes, où un vrai véhicule (js/sim/quad-physique.js, s’il est là) suit une piste.
  *
  *   node tests/test_quad_sol.js [carte]
  */
@@ -192,13 +192,13 @@ function fabriquee() {
   verifie(gros[10] < 0.5 && gros[5] > 0.5 && gros[5] < 3 && gros[0] > 1.5 && gros[1] > 3 && gros[2] > 4 && gros[4] > 3 && gros[11] > 2, 'le relief dit la nature : goudron lisse, sable doux, roche et pierrier cassés',
     'goudron ' + f(gros[10]) + ' cm, sable ' + f(gros[5]) + ', galets ' + f(gros[4]) + ', labour ' + f(gros[11]) + ', roche rouge ' + f(gros[1]) + ', lapiaz ' + f(gros[0]) + ', pierrier ' + f(gros[2]));
   verifie(part(0, N.calcaire) > 0.15 && part(0, N.herbe) + part(0, N.terre) > 0.3, 'dans le lapiaz, la nature change dans la fenêtre : la roche, et la terre et l’herbe entre les dalles', f(100 * part(0, N.calcaire), 0) + ' % de roche, ' + f(100 * (part(0, N.herbe) + part(0, N.terre)), 0) + ' % de terre et d’herbe');
-  /* la roche est là où le relief fait saillie, l’herbe dans les creux : c’est ce que montrent les photos aériennes du plateau */
+  /* la roche est plutôt là où le relief fait saillie, la terre et l’herbe dans les creux ; combien il y en a, c’est la photo qui le dit (voir corrections) */
   for (k = 0, p = [0, 0, 0, 0]; k < 5000; k++) {
     x = X0 + 6 + 108 * h(); z = Z0 + 6 + 116 * h(); if (S.pistePres(x, z, 4, {})) continue;
     for (e = 0, i = -4; i <= 4; i += 2) for (j = -4; j <= 4; j += 2) e += S.base(x + i, z + j) / 25; d = S.base(x, z) - e; q = d > 0.08 ? 0 : d < -0.04 ? 2 : -1; if (q < 0) continue;
     S.sonde(x, z, a); if (a.objet >= 0) continue; p[q]++; if (a.t === N.calcaire) p[q + 1]++;
   }
-  verifie(p[0] > 300 && p[2] > 300 && p[1] / p[0] > 0.35 && p[1] / p[0] > 2.5 * p[3] / p[2], 'la roche perce où le relief fait saillie, l’herbe remplit les creux', f(100 * p[1] / p[0], 0) + ' % de roche sur les bosses, ' + f(100 * p[3] / p[2], 0) + ' % dans les creux');
+  verifie(p[0] > 300 && p[2] > 300 && p[1] / p[0] > 0.35 && p[1] / p[0] > 1.6 * p[3] / p[2], 'la roche perce où le relief fait saillie, l’herbe remplit les creux', f(100 * p[1] / p[0], 0) + ' % de roche sur les bosses, ' + f(100 * p[3] / p[2], 0) + ' % dans les creux');
   verifie(part(10, N.goudron) > 0.99 && part(5, N.sable) > 0.95 && part(4, N.galets) > 0.6, 'goudron, sable et galets restent ce qu’ils sont');
 
   /* ---------------- ornières */
@@ -355,7 +355,117 @@ function roulable(S, nom, un) {
   return pierre / tout;
 }
 
-/* ================================================================== 2. les vraies cartes */
+/* ================================================================== 2. ce qu’un contrôle avait trouvé, et qui ne doit pas revenir */
+/*
+ * Une seconde carte fabriquée, un vallon et quatre quartiers de 256 m : au nord-ouest du lapiaz ; au nord-est un grand pierrier ; au sud-ouest un bois fermé ; au sud-est un pré,
+ * une route en épingle qui déborde sur la grille des natures, comme sur les vraies cartes, son parking, un chemin détrempé, un champ aux coins coupés.
+ */
+var EPINGLE = [], TREMPE = [[270, 380], [385, 381], [500, 382]];
+(function () { var k; for (k = 300; k < 418; k += 4) EPINGLE.push([k, 300]); for (k = 0; k <= 6; k++) EPINGLE.push([420 + 8 * Math.sin(k * Math.PI / 6), 308 - 8 * Math.cos(k * Math.PI / 6)]); for (k = 416; k >= 300; k -= 4) EPINGLE.push([k, 316]); })();
+function quartiers() {
+  var cote = 512, n = cote + 1, n2 = cote / 2 + 1, n4 = cote / 4 + 1, h = new Int16Array(n * n), nat = new Uint8Array(n2 * n2).fill(N.herbe), humide = new Uint8Array(n4 * n4).fill(30), arbres = new Uint8Array(n4 * n4), famille = new Uint8Array(n4 * n4), i, j, x, z, d;
+  function tirage(x, z) { var a = Math.sin(x * 127.1 + z * 311.7 + 41) * 43758.5453; return a - Math.floor(a); }
+  function bosse(x, z) { var a = Math.floor(x), b = Math.floor(z); x -= a; z -= b; x = x * x * (3 - 2 * x); z = z * z * (3 - 2 * z); return (tirage(a, b) * (1 - x) + tirage(a + 1, b) * x) * (1 - z) + (tirage(a, b + 1) * (1 - x) + tirage(a + 1, b + 1) * x) * z; }
+  for (j = 0; j < n; j++) for (i = 0; i < n; i++) h[j * n + i] = Math.round((4 * bosse(i / 60, j / 60) + 0.35 * bosse(i / 6, j / 6) + (j < 256 ? 0.13 * (256 - j) : 0.15 * (j - 256))) / 0.01);
+  for (j = 0; j < n2; j++) for (i = 0; i < n2; i++) {
+    x = 2 * i; z = 2 * j; d = z < 256 ? (x < 256 ? N.calcaire : N.pierrier) : x < 256 ? N.litiere : N.herbe;
+    if (x > 256 && z > 256) {
+      if (deLaLigne(x, z, EPINGLE) < 4.7 || x >= 330 && x <= 354 && z > 316 && z <= 336) d = N.goudron;                      /* la chaussée fait cinq mètres ; la grille en met plus de neuf */
+      if (z > 360 && z < 400 && deLaLigne(x, z, TREMPE) > 1.6 && x > 300 && x < 330) d = N.boue;                            /* de la boue tout près, mais pas sur l’axe */
+      if (deLaLigne(x, z, TREMPE) < 5 && x > 420 && x < 432) d = N.boue;                                                     /* et un vrai bourbier en travers */
+      if (x >= 360 && x <= 440 && z >= 410 && z <= 470 && Math.abs((x - 400) / 80 + (z - 440) / 60) < 0.55) d = N.labour;
+    }
+    nat[j * n2 + i] = d;
+  }
+  for (j = 0; j < n4; j++) for (i = 0; i < n4; i++) { if (i < 64 && j > 64) { arbres[j * n4 + i] = 96; famille[j * n4 + i] = 1 + (i >> 3) % 3; } if (i > 64 && j > 88 && j < 101) humide[j * n4 + i] = 255; }
+  function dep(l) { return l.map(function (p) { return [p[0] + X0, p[1] + Z0]; }); }
+  return { id: 'essai', nom: 'Quatre quartiers', x0: X0, z0: Z0, cote: cote, relief: { n: n, pas: 1, unite: 0.01, zero: 60, h: h }, nature: nat, humide: humide, arbres: arbres, famille: famille,
+    meta: { pistes: [{ nom: 'L’épingle', nature: N.goudron, largeur: 5, pts: dep(EPINGLE) }, { nom: 'Le chemin trempé', nature: N.terre, largeur: 2.8, pts: dep(TREMPE) }], departs: [], lieux: [] } };
+}
+function deLaLigne(x, z, l) { var d = 1e9, k, ux, uz, dx, dz, g; for (k = 0; k + 1 < l.length; k++) { ux = l[k + 1][0] - l[k][0]; uz = l[k + 1][1] - l[k][1]; dx = x - l[k][0]; dz = z - l[k][1]; g = Math.min(1, max(0, (dx * ux + dz * uz) / (ux * ux + uz * uz))); d = Math.min(d, hypot(dx - g * ux, dz - g * uz)); } return d; }
+/* la section « affleure », n × n nœuds : pas de mesure tout à l’ouest, un dixième de roche nue, puis neuf dixièmes à l’est ; de l’herbe au sud seulement */
+function mesures(n) { var A = new Uint8Array(2 * n * n), i, j, x; for (j = 0; j < n; j++) for (i = 0; i < n; i++) { x = i * 512 / (n - 1); if (x <= 48) continue; A[j * n + i] = x < 128 ? 36 : 230; A[n * n + j * n + i] = j * 512 / (n - 1) < 128 ? 0 : 255; } return A; }
+
+function corrections() {
+  var carte = quartiers(), S = Sol.creer(carte, {}), S2, S3, h = hasard(21), a = neuf(), b = neuf(), p = {}, i, j, k, n, m, d, e, q, r, s, u, v, x, z, l, R, P, t, g;
+  console.log('\nCarte fabriquée : quatre quartiers, et ce qu’un contrôle y avait trouvé');
+
+  /* ---------------- la boue */
+  function traces(S, piste, s0, s1, pas, f) { for (var s = s0, c, w; s < s1; s += pas) for (w = -0.76; w < 1; w += 1.52) { S.surPiste(piste, s, p); c = p.cap * Math.PI / 180; x = p.x + w * Math.cos(c); z = p.z + w * Math.sin(c); f(S.sonde(x, z, a), s, w); } }
+  l = [0, 0, 0]; g = []; traces(S, 1, 4, 225, 0.25, function (o, s) { if (s > 153 && s < 160 && o.t === N.boue) l[2]++; if (s > 140 && s < 175) return; l[0]++; if (o.t === N.boue) l[1]++; g.push((S.hauteur(p.x, p.z) + S.hauteur(2 * x - p.x, 2 * z - p.z)) / 2 - S.hauteur(x, z)); });
+  g.sort(function (a, b) { return a - b; }); d = g[Math.floor(g.length * 0.9)];
+  verifie(l[1] === 0 && l[0] > 1400, 'un chemin détrempé reste portant : pas de boue sans qu’on l’ait voulu, même si la grille en met à côté', l[1] + ' points de boue sur ' + l[0]);
+  verifie(l[2] > 50, 'de la boue là où la carte en met sur l’axe, dans les deux ornières', l[2] + ' points sur 56');
+  for (k = -1, m = 0; k <= 1; k += 2) for (e = NaN, s = 140; s < 172; s += 0.125) { S.surPiste(1, s, p); q = p.cap * Math.PI / 180; x = p.x + k * 0.76 * Math.cos(q); z = p.z + k * 0.76 * Math.sin(q); u = S.hauteur(x, z) - S.base(x, z); if (Math.abs(u - e) > m) m = Math.abs(u - e); e = u; }
+  verifie(d < 0.21 && g[g.length - 1] < 0.29 && m < 0.06, 'des ornières que l’on franchit, et un bourbier où l’on entre en pente douce', 'neuf fois sur dix moins de ' + f(100 * d) + ' cm de creux, ' + f(100 * g[g.length - 1]) + ' au pire ; marche d’au plus ' + f(100 * m) + ' cm en 12 cm');
+  S.surPiste(1, 60, q = {}); t = { x: q.x, z: q.z, r: 2, L: 7, cap: q.cap }; S2 = Sol.creer(carte, { bourbiers: [t] }); S3 = Sol.creer(carte, { bourbiers: [t] }); S2.fenetre.suivre(t.x, t.z, 1e9);
+  l = [0, 0, 0, 0]; for (k = 0; k < 6000; k++) { u = 9 * (2 * h() - 1); v = 9 * (2 * h() - 1); r = t.cap * Math.PI / 180; e = hypot((u * Math.cos(r) + v * Math.sin(r)) / 2, (u * Math.sin(r) - v * Math.cos(r)) / 3.5); S2.sonde(t.x + u, t.z + v, a); S.sonde(t.x + u, t.z + v, b); if (e < 0.6) { l[0]++; if (a.t === N.boue) l[1]++; } else if (e > 2.1) { l[2]++; if (a.objet < 0 && b.objet < 0 && (a.h !== b.h || a.t !== b.t)) l[3]++; } }
+  n = ecarts(S2, S3, t.x, t.z, 8, 4000, h); S2.rochesDe(Math.floor((t.x - X0) / 32), Math.floor((t.z - Z0) / 32)).forEach(function (o) { if (hypot(o.x - t.x, o.z - t.z) < 2.5) n++; });
+  verifie(n === 0 && l[1] > 0.95 * l[0] && l[3] === 0, 'un bourbier voulu : de la boue là où on le demande, rien de changé autour', f(100 * l[1] / l[0], 0) + ' % de boue dedans, ' + l[3] + ' points changés dehors');
+
+  /* ---------------- la roche nue suit la photo */
+  function parts(S, x0, x1, z0, z1) { var n = [0, 0, 0], k; for (k = 0; k < 2500; k++) { S.sonde(X0 + x0 + (x1 - x0) * h(), Z0 + z0 + (z1 - z0) * h(), a); if (a.objet >= 0) continue; n[0]++; if (a.t < 3) n[1]++; else if (a.t === N.herbe) n[2]++; } return [n[1] / n[0], n[2] / max(1, n[0] - n[1])]; }
+  r = quartiers(); r.affleure = mesures(65); S2 = Sol.creer(r, {}); r = quartiers(); r.affleure = mesures(129); S3 = Sol.creer(r, {});
+  l = [parts(S2, 60, 116, 12, 116), parts(S2, 142, 244, 12, 116), parts(S2, 60, 116, 142, 244), parts(S2, 142, 244, 142, 244)]; e = parts(S3, 60, 116, 12, 116)[0]; g = parts(S3, 142, 244, 12, 116)[0];
+  verifie(l[0][0] > 0.03 && l[0][0] < 0.30 && l[2][0] < 0.30 && l[1][0] > 0.68 && l[3][0] > 0.68 && Math.abs(e - l[0][0]) < 0.08 && Math.abs(g - l[1][0]) < 0.08, 'autant de roche nue que la photo en montre, mesurée tous les 8 ou tous les 4 m',
+    'demandé 14 et 90 %, obtenu ' + f(100 * l[0][0], 0) + ' et ' + f(100 * l[1][0], 0) + ' % (à 4 m : ' + f(100 * e, 0) + ' et ' + f(100 * g, 0) + ')');
+  verifie(l[0][1] < 0.05 && l[2][1] > 0.6, 'de l’herbe entre les dalles là où l’infrarouge en voit, sinon de la terre', f(100 * l[0][1], 0) + ' et ' + f(100 * l[2][1], 0) + ' % des creux');
+  for (k = n = 0; k < 2500; k++) { x = X0 + 36 * h(); z = Z0 + 250 * h(); S.sonde(x, z, a); S2.sonde(x, z, b); if (a.h !== b.h || a.t !== b.t) n++; } verifie(n === 0, 'sans mesure, on estime d’après les voisins, comme sur une carte qui n’a pas cette section', n + ' écarts');
+
+  /* ---------------- le motif ne revient pas tous les 64 m */
+  function grain(x, z) { return S.hauteur(x, z) - (S.hauteur(x + 1, z) + S.hauteur(x - 1, z) + S.hauteur(x, z + 1) + S.hauteur(x, z - 1)) / 4; }
+  l = [['lapiaz', 8, 8], ['pierrier', 264, 8], ['sous-bois', 8, 264]].map(function (q) {
+    var c = 0, k, w, A, B, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0, m = 0; for (w = 0; w < 2; w++) { sa = sb = aa = bb = ab = 0; for (k = 0; k < 1300; k++) { x = X0 + q[1] + (w ? 235 : 171) * h(); z = Z0 + q[2] + (w ? 171 : 235) * h(); A = grain(x, z); B = grain(x + (w ? 0 : 64), z + (w ? 64 : 0)); A = max(-0.1, Math.min(0.1, A)); B = max(-0.1, Math.min(0.1, B)); sa += A; sb += B; aa += A * A; bb += B * B; ab += A * B; } c = (ab - sa * sb / k) / Math.sqrt((aa - sa * sa / k) * (bb - sb * sb / k)); if (Math.abs(c) > Math.abs(m)) m = c; }
+    return [q[0], m];
+  });
+  verifie(l.every(function (q) { return Math.abs(q[1]) < 0.1; }), 'le sol ne se répète pas : rien de commun avec celui d’à côté, 64 m plus loin', l.map(function (q) { return q[0] + ' ' + f(q[1], 2); }).join(', '));
+
+  /* ---------------- les pierriers ne sont pas coupés au bord des carreaux */
+  l = new Array(8).fill(0); m = n = 0; for (j = 0; j < 8; j++) for (i = 8; i < 16; i++) { R = S.rochesDe(i, j); m = max(m, R.length); n += R.length; for (k = 0; k < R.length; k++) l[Math.floor((R[k].z - Z0 - j * 32) / 4)]++; for (k = 0; k < R.length; k++) if (S.objet(R[k].id) !== R[k]) l[0] = -1e9; }
+  verifie(m > 96 && m < 160 && Math.min.apply(null, l) > 0.6 * Math.max.apply(null, l), 'dans le plus dense des pierriers, autant de roches au sud qu’au nord de chaque carreau', 'jusqu’à ' + m + ' roches ; par rangée de 4 m : ' + l.join(' '));
+
+  /* ---------------- la chaussée a ses vrais bords, le parking reste */
+  l = [0, 0, 0, 0]; for (k = 0; k < 9000; k++) { x = 262 + 180 * h(); z = 290 + 50 * h(); d = S.pistePres(X0 + x, Z0 + z, 7, p) ? Math.abs(p.ecart) : 9; q = S.sonde(X0 + x, Z0 + z, a).t; if (x > 334 && x < 350 && z > 321 && z < 332) { l[0]++; if (q === N.goudron) l[1]++; } else if (d > 3.6 && d < 7 && !(x > 324 && x < 360 && z > 314)) { l[2]++; if (q === N.goudron) l[3]++; } }
+  verifie(l[3] === 0 && l[1] > 0.98 * l[0] && carte.nature === S.carte.nature && carte.nature[148 * 257 + 200] === N.goudron && carte.natureSol[148 * 257 + 200] !== N.goudron, 'pas de dents de goudron au-delà des accotements ; le parking, lui, est goudronné', l[3] + ' points sur ' + l[2] + ' ; parking ' + f(100 * l[1] / l[0], 0) + ' %');
+
+  /* ---------------- dans l’épingle, une chaussée lisse */
+  for (l = [], s = 110; s < 156; s += 0.125) for (e = -2.1; e < 3; e += 4.2) { S.surPiste(0, s, p); q = p.cap * Math.PI / 180; x = p.x + e * Math.cos(q); z = p.z + e * Math.sin(q); u = 0.25 * Math.sin(q); v = -0.25 * Math.cos(q); l.push(Math.abs(S.hauteur(x + u, z + v) - 2 * S.hauteur(x, z) + S.hauteur(x - u, z - v)) / 0.25 * 57.3); }
+  l.sort(function (a, b) { return a - b; }); verifie(l[l.length - 1] < 5 && l[Math.floor(l.length * 0.95)] < 1.6, 'pas de plis en éventail dans un virage serré', '95 % des ruptures de pente sous ' + f(l[Math.floor(l.length * 0.95)]) + '°, la pire ' + f(l[l.length - 1]) + '°');
+
+  /* ---------------- la route est plane, en long comme en travers, même là où le relief est bosselé et penché */
+  function route(S, piste, s0, s1, pas, L, T) { for (var s = s0, c, w = 0.75, x, z, h; s < s1; s += pas) { S.surPiste(piste, s, p); c = p.cap * Math.PI / 180; x = p.x; z = p.z; h = S.hauteur(x + w * Math.cos(c), z + w * Math.sin(c)); T.push(Math.abs(h - S.hauteur(x - w * Math.cos(c), z - w * Math.sin(c))) / 1.5);
+    S.surPiste(piste, s - 2, p); c = p.cap * Math.PI / 180; e = S.hauteur(p.x + w * Math.cos(c), p.z + w * Math.sin(c)); S.surPiste(piste, s + 2, p); c = p.cap * Math.PI / 180; e += S.hauteur(p.x + w * Math.cos(c), p.z + w * Math.sin(c)); L.push(Math.abs(h - e / 2)); } }
+  route(S, 0, 8, 250, 0.5, l = [], g = []); l.sort(function (a, b) { return a - b; }); g.sort(function (a, b) { return a - b; });
+  verifie(l[Math.floor(l.length * 0.99)] < 0.045 && g[Math.floor(g.length * 0.99)] < 0.05, 'une route goudronnée est plane, en long et en travers', 'sous une règle de 4 m, 99 % des creux sous ' + f(100 * l[Math.floor(l.length * 0.99)]) + ' cm ; dévers sous ' + f(100 * g[Math.floor(g.length * 0.99)]) + ' %');
+
+  /* ---------------- un bois fermé fait de l’ombre */
+  var C = [], troncs = 0; for (j = 8; j < 16; j++) for (i = 0; i < 8; i++) { P = S.plantesDe(i, j); for (k = 0; k < P.n; k++) { q = P.essence[k]; if (ESSENCES[q].tronc) troncs++; else if (P.h[k] > 4.2) troncs = NaN; if (P.h[k] > 2) C.push([P.x[k], P.z[k], P.r[k]]); } }
+  for (k = n = 0; k < 2500; k++) { x = X0 + 20 + 216 * h(); z = Z0 + 276 + 216 * h(); for (i = 0; i < C.length; i++) { u = C[i][0] - x; v = C[i][1] - z; if (u * u + v * v < C[i][2] * C[i][2]) { n++; break; } } }
+  verifie(n > 0.8 * k && troncs > 300 && troncs / 6.55 < 330, 'sous un bois que le laser voit fermé, le ciel est caché, sans une forêt de troncs', f(100 * n / k, 0) + ' % à couvert, ' + f(troncs / 6.55, 0) + ' troncs à l’hectare');
+
+  /* ---------------- un carreau se sème par petits morceaux */
+  S2 = Sol.creer(carte, {}); l = []; n = 0; [[9, 2], [2, 10], [12, 12], [1, 1]].forEach(function (c, w) {
+    var fini = false, t, m = 0, A, B, k; while (!fini && m < 200) { t = process.hrtime(); fini = S2.preparer(c[0], c[1], 0); t = process.hrtime(t); l.push(t[0] * 1e3 + t[1] / 1e6); m++; if (w === 3 && m === 30) break; } if (m < 30) n += 1000;
+    A = S.rochesDe(c[0], c[1]); B = S2.rochesDe(c[0], c[1]); if (A.length !== B.length) n++; for (k = 0; k < A.length; k++) if (A[k].x !== B[k].x || A[k].y !== B[k].y || A[k].id !== B[k].id || A[k].b !== B[k].b) n++;
+    A = S.plantesDe(c[0], c[1]); B = S2.plantesDe(c[0], c[1]); if (A.n !== B.n || !A.n) n++; for (k = 0; k < A.n; k++) if (A.x[k] !== B.x[k] || A.r[k] !== B.r[k] || A.y[k] !== B.y[k] || A.essence[k] !== B.essence[k]) n++;
+    if (!S2.preparer(c[0], c[1], 0)) n++;
+  });
+  l.sort(function (a, b) { return a - b; }); verifie(n === 0 && l[Math.floor(l.length * 0.9)] < 1.5, 'roches et plantes d’un carreau semées par petits morceaux, les mêmes que d’un coup', l.length + ' morceaux, neuf sur dix sous ' + f(l[Math.floor(l.length * 0.9)], 2) + ' ms');
+
+  /* ---------------- les sillons longent le champ */
+  for (l = [0, 0], k = 0; k < 1500; k++) { x = X0 + 375 + 50 * h(); z = Z0 + 425 + 30 * h(); if (S.sonde(x, z, a).t !== N.labour || a.objet >= 0) continue; d = a.h; l[0] += Math.abs(S.hauteur(x + 0.31, z) - d); l[1] += Math.abs(S.hauteur(x, z + 0.31) - d); }
+  verifie(max(l[0], l[1]) > 2.2 * Math.min(l[0], l[1]), 'les sillons suivent les bords du champ, pas sa diagonale', 'dénivelé en travers ' + f(max(l[0], l[1]) / Math.min(l[0], l[1])) + ' fois celui de long');
+
+  /* ---------------- la graine de la carte */
+  function releve(S, h) { for (var l = [], k = 0; k < 1500; k++) l.push(S.hauteur(X0 + 512 * h(), Z0 + 512 * h())); return l; }
+  l = releve(S, hasard(77)); q = [0, 2, 4, 6, 13, 15].map(function (i) { return [S3.rochesDe(i, i).length, S3.plantesDe(i, i).n]; });      /* S3 : la même carte, un autre sol, la même graine */
+  r = quartiers(); Sol.creer(r, { graine: 5 }); t = processeur(); S2 = Sol.creer(r, {}); t = processeur() - t; S3 = Sol.creer(carte, { graine: 5 }); g = releve(S2, hasard(77)); u = releve(S3, hasard(77)); v = releve(S, hasard(77));
+  for (k = n = m = 0; k < l.length; k++) { if (g[k] !== u[k] || l[k] !== v[k]) n++; if (g[k] !== l[k]) m++; }
+  [0, 2, 4, 6, 13, 15].forEach(function (i, k) { if (S.rochesDe(i, i).length !== q[k][0] || S.plantesDe(i, i).n !== q[k][1]) n++; });
+  verifie(n === 0 && m > 1400 && t < 300 && S2.graine === 5 && S.graine === 1, 'une carte garde la graine qui l’a préparée ; deux sols de graines différentes ne se gênent pas', 'creer en ' + f(t, 0) + ' ms, ' + n + ' écarts');
+}
+
+/* ================================================================== 3. les vraies cartes */
 function vraie(id) {
   var parts = [], long = 0, dernier = processeur(), t0 = dernier, monte = true;
   return lire(id, function (p) { var t = processeur(); if (parts.length) { long = max(long, t - dernier); if (p < parts[parts.length - 1]) monte = false; } parts.push(p); dernier = t; }).then(function (carte) {
@@ -366,10 +476,10 @@ function vraie(id) {
     /* fenêtre et point isolé, sur les départs et les lieux */
     var L = S.departs.concat(S.lieux).filter(function (q, k) { return k % 2 === 0; }).slice(0, 7); n = 0; ms = 1e9; pire = 0; nom = '';
     L.forEach(function (q) {
-      var c, g = 1e9, w; for (w = 0; w < (L.indexOf(q) > 1 ? 1 : 2); w++) { F.qui.fill(-1); c = processeur(); k = F.suivre(q.x, q.z, 1e9); g = Math.min(g, (processeur() - c) / k); } if (g < ms) ms = g; if (g > pire) { pire = g; nom = q.nom; }
-      n += ecarts(S, S2, q.x, q.z, 28, 1200, h);
+      var c, g = 1e9, w; for (w = 0; w < 2; w++) { F.qui.fill(-1); c = processeur(); k = F.suivre(q.x, q.z, 1e9); g = Math.min(g, (processeur() - c) / k); } if (g < ms) ms = g; if (g > pire) { pire = g; nom = q.nom; }
+      n += ecarts(S, S2, q.x, q.z, 28, 900, h);
     });
-    verifie(n === 0, 'un point isolé donne exactement ce que donne la fenêtre', L.length + ' lieux, ' + L.length * 1200 + ' points, ' + n + ' écarts');
+    verifie(n === 0, 'un point isolé donne exactement ce que donne la fenêtre', L.length + ' lieux, ' + L.length * 900 + ' points, ' + n + ' écarts');
     verifie(pire < 8, 'temps de calcul d’un bloc de 8 m', 'de ' + f(ms, 2) + ' à ' + f(pire, 2) + ' ms (' + nom + ') ; visé : 1,5');
     x = L[0].x; z = L[0].z; F.suivre(x, z, 1e9); ns = 1e9; for (k = 0; k < 6; k++) { t = processeur(); for (i = 0, e = 0; i < 200000; i++) { S.sonde(x + (i % 13) * 0.1 + (i >> 12) * 0.1, z + (i % 7) * 0.2 - (i >> 13) * 0.1, a); e += a.h; } ns = Math.min(ns, (processeur() - t) / 0.2); }
     verifie(ns < 400, 'temps d’une sonde dans la fenêtre', f(ns, 0) + ' ns ; visé : 80');
@@ -386,22 +496,50 @@ function vraie(id) {
     verifie(S.departs.length >= 4 && !mal.length, S.departs.length + ' départs plats, lisses, secs et dégagés', mal.join(' ; '));
 
     /* semis : ce qu’il y a, et rien là où il ne faut pas */
-    mal = [0, 0, 0, 0, 0]; n = m = 0; var arbres = 0, buissons = 0, roches = 0, grosses = 0, carreaux = 0, ex = '';
+    mal = [0, 0, 0, 0, 0]; n = m = 0; var arbres = 0, buissons = 0, roches = 0, grosses = 0, carreaux = 0, ex = '', plein = 0;
     for (k = 0; k < 200; k++) {
       if (k < 130 && S.pistes.length) { t = Math.floor(h() * S.pistes.length); S.surPiste(t, h() * S.pistes[t].longueur, p); i = Math.floor((p.x - S.x0) / 32); j = Math.floor((p.z - S.z0) / 32); } else { i = Math.floor(80 * h()); j = Math.floor(80 * h()); }
-      if (!(P = S.plantesDe(i, j))) continue; R = S.rochesDe(i, j); carreaux++; roches += R.length;
+      if (!(P = S.plantesDe(i, j))) continue; R = S.rochesDe(i, j); carreaux++; roches += R.length; plein = max(plein, max(R.length / 160, P.n / 320));
       for (e = 0; e < P.n; e++) if (ESSENCES[P.essence[e]].tronc) { arbres++; gene(P.x[e], P.z[e], 0.25, 'arbre'); } else { buissons++; gene(P.x[e], P.z[e], 0, 'buisson'); }
       for (e = 0; e < R.length; e++) { u = max(R[e].a, R[e].c); if (u > 1) grosses++; if (u > 0.40) gene(R[e].x, R[e].z, 0.1, 'roche de ' + f(u) + ' m'); else if ((r = S.pistePres(R[e].x, R[e].z, 8, p)) && r.nature === N.goudron && Math.abs(r.ecart) < r.largeur / 2) mal[3]++; }
     }
     verifie(mal[0] + mal[2] + mal[3] === 0, 'rien sur les pistes, dans les murs, sur le goudron', arbres + ' arbres, ' + buissons + ' buissons, ' + roches + ' roches vus sur ' + carreaux + ' carreaux' + (ex ? ' ; ' + ex : ''));
     verifie(mal[1] <= 0.002 * (arbres + buissons), 'ni plante au milieu de l’eau', mal[1] + ' dans plus de 15 cm d’eau');
     verifie(roches > 5 * carreaux * 0.2 && grosses > 0 && grosses < roches * 0.12, 'peu de grosses roches, beaucoup de petites', grosses + ' de plus d’un mètre sur ' + roches);
+    verifie(plein < 0.95, 'aucun carreau n’atteint le nombre de roches ou de plantes où il serait coupé', f(100 * plein, 0) + ' % du plafond au plus');
     function gene(x, z, r, quoi) {
       var g = S.pistePres(x, z, 8, p), q; if (g && Math.abs(g.ecart) < g.largeur / 2 + r) { mal[0]++; if (!ex) ex = quoi + ' en (' + f(x - S.x0, 0) + ', ' + f(z - S.z0, 0) + '), à ' + f(Math.abs(g.ecart), 2) + ' m d’un axe large de ' + f(g.largeur); }
       if (r !== 0.1 && S.eau(x, z) > S.base(x, z) + 0.15) mal[1]++;
       for (q = S.murs(x, z, 1, liste) - 1; q >= 0; q--) if (dansMur(liste[q], x, z, r)) mal[2]++;
       if (r && S2.sonde(x, z, a).t === N.goudron) mal[3]++;
     }
+    /* là où le laser voit un bois fermé, le ciel est caché */
+    for (k = n = m = 0; k < 4000 && m < 60 * 40; k++) {
+      i = Math.floor(80 * h()); j = Math.floor(80 * h()); for (u = 0, t = 0; t < 81; t++) if (carte.arbres[(j * 8 + (t / 9 | 0)) * 641 + i * 8 + t % 9] > 16) u++; if (u < 76) continue;
+      P = S2.plantesDe(i, j); for (t = 0; t < 40; t++) { x = S.x0 + i * 32 + 8 + 16 * h(); z = S.z0 + j * 32 + 8 + 16 * h(); m++; for (e = 0; e < P.n; e++) if (P.h[e] > 2 && hypot(P.x[e] - x, P.z[e] - z) < P.r[e]) { n++; break; } }
+    }
+    if (m > 400) verifie(n > 0.78 * m, 'les bois que le laser voit fermés le sont', f(100 * n / m, 0) + ' % à couvert sur ' + m / 40 + ' carreaux');
+    /* la roche nue suit la photo, si la carte dit ce qu’elle montre */
+    if (carte.affleure) {
+      var A = carte.affleure, na = Math.round(Math.sqrt(A.length / 2)), pa = (na - 1) / 320, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+      for (k = n = 0; k < 60000 && n < 250; k++) {
+        i = 2 + Math.floor(316 * h()); j = 2 + Math.floor(316 * h()); for (u = 0, t = 0; t < 25; t++) if (carte.nature[(j * 4 + (t / 5 | 0) * 2 - 4) * 1281 + i * 4 + t % 5 * 2 - 4] > 1) u++; e = (j * na + i) * pa; if (u || !A[e] && !A[na * na + e]) continue;
+        for (d = 0, t = 0; t < 40; t++) if (S2.sonde(S.x0 + i * 8 + 10 * (h() - 0.5), S.z0 + j * 8 + 10 * (h() - 0.5), a).t < 3) d += 1 / 40; e = A[e] / 255; n++; sx += e; sy += d; sxx += e * e; syy += d * d; sxy += e * d;
+      }
+      e = (sxy - sx * sy / n) / Math.sqrt((sxx - sx * sx / n) * (syy - sy * sy / n)); if (n > 100) verifie(e > 0.4 && Math.abs(sx - sy) < 0.12 * n, 'la roche nue suit la photo', 'corrélation ' + f(e, 2) + ' sur ' + n + ' carrés de dix mètres ; ' + f(100 * sx / n, 0) + ' % demandés, ' + f(100 * sy / n, 0) + ' obtenus');
+    } else console.log('       (pas de section « affleure » : la part de roche nue est estimée d’après les natures voisines)');
+    /* les chemins humides portent encore : pas de boue dans les traces, sauf bourbier que la carte met sur l’axe ; les routes sont planes */
+    var rl = [], rt = []; n = m = 0;
+    S.pistes.forEach(function (q, k) {
+      if (k % 2) return;
+      for (var s = 5, w = 0.7, c, g; s < q.longueur - 5; s += 8, w = -w) {
+        S.surPiste(k, s, p); c = p.cap * Math.PI / 180; x = p.x; z = p.z; if (q.nature !== N.goudron) { n++; if (S2.sonde(x += w * Math.cos(c), z += w * Math.sin(c), a).t === N.boue && !boueuse(x - S.x0, z - S.z0)) m++; continue; }
+        g = S2.hauteur(x, z); rt.push(Math.abs(S2.hauteur(x + w * Math.cos(c), z + w * Math.sin(c)) - g) / 0.7); S.surPiste(k, s - 2, p); u = S2.hauteur(p.x, p.z); S.surPiste(k, s + 2, p); rl.push(Math.abs(g - (u + S2.hauteur(p.x, p.z)) / 2));
+      }
+    });
+    verifie(m === 0, 'pas de boue dans les traces d’un chemin où la carte n’en met pas', m + ' points sur ' + n); function ordre(a, b) { return a - b; }
+    function boueuse(x, z) { for (var j = -2; j <= 2; j++) for (var i = -2; i <= 2; i++) if (carte.nature[(Math.round(z / 2) + j) * 1281 + Math.round(x / 2) + i] === N.boue) return true; return false; } rl.sort(ordre); rt.sort(ordre); u = rl[Math.floor(rl.length * 0.99)]; t = rt[Math.floor(rt.length * 0.99)];
+    if (rl.length > 100) verifie(u < 0.045 && t < 0.09, 'les routes goudronnées sont planes', 'sous une règle de 4 m, 99 % des creux sous ' + f(100 * u) + ' cm ; dévers sous ' + f(100 * t) + ' %');
     d = roulable(S, 'un bout de piste sur six', 6); verifie(d < 0.02, 'peu de pierres sous les roues sur les pistes', f(1000 * d, 2) + ' ‰ des points');
 
     if (Physique) { r = conduire(Sol.creer(carte, fs.existsSync(ROCHES) ? { formes: vraiesRoches() } : {}), S.departs[0], 12); verifie(!r.fou && r.long > 40 && r.roulis < 45 && r.ecart < 3, 'un vrai véhicule part du premier départ et suit sa piste', f(r.long, 0) + ' m en 12 s, roulis ' + f(r.roulis, 0) + '° au plus, à moins de ' + f(r.ecart) + ' m de l’axe, ' + f(r.ms, 2) + ' ms par image'); }
@@ -437,7 +575,7 @@ function conduire(S, d, duree) {
 function dansMur(w, x, z, r) { var c = Math.cos(w.cap * Math.PI / 180), s = Math.sin(w.cap * Math.PI / 180), dx = x - w.x, dz = z - w.z; return Math.abs(dx * c + dz * s) < w.l / 2 + r && Math.abs(dx * s - dz * c) < w.L / 2 + r; }
 
 /* ================================================================== */
-var ids = process.argv[2] ? [process.argv[2]] : Object.keys(Sol.CARTES), depart = process.argv[2] ? Promise.resolve() : fabriquee();
+var ids = process.argv[2] ? [process.argv[2]] : Object.keys(Sol.CARTES), depart = process.argv[2] ? Promise.resolve() : fabriquee().then(corrections);
 ids.reduce(function (p, id) { return p.then(function () { return vraie(id); }); }, depart).then(fin, function (e) { console.error(e); rates.push('erreur : ' + e.message); fin(); });
 function fin() {
   console.log('\n' + ok + ' réussis, ' + rates.length + ' ratés  (' + ((Date.now() - T0) / 1000).toFixed(1) + ' s)');

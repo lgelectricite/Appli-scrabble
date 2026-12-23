@@ -32,8 +32,9 @@ retenir : Blender ne sert qu’à cuire et à rendre, la conversion est faite ic
 Moules et atlas
 ---------------
 Un moule (Maille) a sa place unique dans l’atlas ; posé dix fois, il ne la paie qu’une fois. Tout ce qui se répète (moitié gauche, quatre roues,
-crampons, branches de jante, spires) doit donc être posé, ou répété par M.repete(…) et M.symetrie(), jamais redessiné. La PREMIÈRE pose est celle
-dont on cuit l’occlusion. « dens » règle la finesse : 1 = moyenne, 2 = deux fois plus de points par mètre (tableau de bord), 0,4 = dessous.
+crampons, branches de jante, spires) doit donc être posé, ou répété par M.repete(…) et M.symetrie(), jamais redessiné ; M.calque(N) met M à la place
+de N quand les faces se correspondent (pneu arrière, plus large, sur pneu avant). La PREMIÈRE pose est celle dont on cuit l’occlusion.
+« dens » règle la finesse : 1 = moyenne, 2 = deux fois plus de points par mètre (tableau de bord), 0,4 = dessous.
 Les coordonnées de texture sont calculées : mise à plat presque sans étirement (ARAP) des morceaux libres, déroulés exacts des tubes et des tours.
 
 Formes
@@ -1464,12 +1465,12 @@ def atlas(E, G):
 
 # ===================================================================== cuisson (Cycles) : occlusion, arêtes arrondies
 def cuire(E, G, ech=64, res=W, force=False):
-    """occlusion (caisse sans les roues, trains avec tout, roue seule) et normales aux arêtes arrondies, en repère du véhicule → cuisson.npz"""
+    """occlusion (caisse sans les roues, trains avec tout, chaque modèle de roue seul) et normales aux arêtes arrondies, en repère du véhicule → cuisson.npz"""
     f = os.path.join(E.dossier, 'cuisson.npz')
     if os.path.exists(f) and not force:
         z = np.load(f)
         if str(z['sig']) == G['sig']: return {k: z[k] for k in z.files}
-    noms = np.array([q['nom'] for q in E.pieces])[G['os']]; roue = np.char.startswith(noms, 'roue_'); fixe = np.isin(noms, ['caisse', 'guidon', 'volant', 'treuil']); ve = np.array([MAT[k]['verre'] for k in G['mat']]); col = G['mat'] == 'etiquette'; une = noms == noms[np.where(roue)[0][0]]; uv = G['px'] / W; uv = np.where(G['cuit'][:, None, None], uv, uv + 3.0)
+    noms = np.array([q['nom'] for q in E.pieces])[G['os']]; roue = np.char.startswith(noms, 'roue_'); fixe = np.isin(noms, ['caisse', 'guidon', 'volant', 'treuil']); ve = np.array([MAT[k]['verre'] for k in G['mat']]); col = G['mat'] == 'etiquette'; roues = [q for q in dict.fromkeys(noms[roue]) if (G['cuit'] & (noms == q)).any()]; une = np.isin(noms, roues); uv = G['px'] / W; uv = np.where(G['cuit'][:, None, None], uv, uv + 3.0)
     ray = np.array([getattr(m, 'biseau', None) or (0.0030 if m.nom.startswith('pneu') else 0.0022) for m in E.moules()])[G['moule']]; ao, bi, t0 = np.zeros((res, res), np.float32), np.zeros((res, res, 3), np.float32), time.time()
     def un(lot, cible, dist, genre, n):
         bpy = blender(n); lot = lot & ~ve & ~col; u = np.where((cible & G['cuit'])[lot][:, None, None], uv[lot], uv[lot] % 1 + 3.0); m, N, L = noeuds(bpy, 'c'); out, b = N.new('ShaderNodeOutputMaterial'), N.new('ShaderNodeBsdfDiffuse'); L.new(b.outputs[0], out.inputs[0])
@@ -1478,8 +1479,8 @@ def cuire(E, G, ech=64, res=W, force=False):
         bpy.context.view_layer.objects.active = o; o.select_set(True); s = bpy.context.scene; s.cycles.samples = n; s.cycles.use_adaptive_sampling = False; s.render.bake.margin = 0; s.render.bake.use_clear = True; k = dict(normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') if genre == 'NORMAL' else {}
         bpy.ops.object.bake(type=genre, margin=0, use_clear=True, **k); r = np.empty(res * res * 4, np.float32); im.pixels.foreach_get(r); return r.reshape(res, res, 4)[::-1, :, :3]
     T_, _, _ = _tampon(G['px'][np.where(G['cuit'])[0]] * (res / W), np.ones((int(G['cuit'].sum()), 3)), res, res, False); qui = np.where(T_ >= 0, np.where(G['cuit'])[0][T_], -1).reshape(res, res)
-    for nom, lot, cible, dist in (('caisse', ~roue, fixe, 0.45), ('trains', np.ones(len(roue), bool), ~fixe & ~roue, 0.22), ('roue', une, une, 0.13)):
-        r = un(lot, cible, dist, 'AO', ech)[..., 0]; m = (qui >= 0) & cible[qui]; ao[m] = r[m]; print('   occlusion %-7s %.0f s, moyenne %.2f' % (nom, time.time() - t0, r[m].mean()), flush=True)
+    for nom, lot, cible, dist in [('caisse', ~roue, fixe, 0.45), ('trains', np.ones(len(roue), bool), ~fixe & ~roue, 0.22)] + [(q, noms == q, noms == q, 0.13) for q in roues]:      # une roue par modèle de pneu ou de jante
+        r = un(lot, cible, dist, 'AO', ech)[..., 0]; m = (qui >= 0) & cible[qui]; ao[m] = r[m]; print('   occlusion %-8s %.0f s, moyenne %.2f' % (nom, time.time() - t0, r[m].mean()), flush=True)
     r = un(~roue | une, np.ones(len(roue), bool), 1.0, 'NORMAL', max(12, ech // 4)) * 2 - 1; bi = np.stack([r[..., 0], r[..., 2], -r[..., 1]], -1); print('   arêtes %.0f s' % (time.time() - t0), flush=True); m = (qui >= 0) & col[qui]; ao[m] = 0.94; bi[m] = _nn(G['n'][qui[m]].mean(1))       # étiquettes : ni ombre portée, ni ombre reçue
     z = dict(ao=ao, biseau=bi.astype(np.float16), sig=G['sig']); np.savez_compressed(f, **z); return z
 

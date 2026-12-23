@@ -12,7 +12,8 @@ Idées directrices
   Les plis sont ceux d’une vraie étoffe épaisse tassée aux coudes, aux genoux, à la taille ; ceux que les mailles de 6 mm ne savent pas former se déduisent de
   l’endroit et du sens où l’étoffe s’est tassée (« plis_fins »).
 - Casque, masque, bottes, gants, sac : formes pleines décrites par des champs de distance (raccords fondus, arêtes adoucies, jeux), maillées par « surface nets ».
-- Le maillage de jeu est tiré du modèle fin par réduction d’erreur quadrique qui respecte les coutures ; normales, occlusion, rugosité et couleur sont cuites dessus.
+- Le maillage de jeu est tiré du modèle fin par réduction d’erreur quadrique qui respecte les coutures ; normales, rugosité et couleur sont cuites dessus, et l’occlusion
+  dans deux postures, assis et debout, pour que les plis qui s’ouvrent ne restent pas noirs. « hd » (facultatif) : les mêmes cartes en 2 048 points, paquet GGT1.
 
 Il faut Python 3 avec numpy, scipy, pillow et bpy (Blender, qui lit le corps de départ et dégrossit les réductions). Tout refaire prend une heure sur deux cœurs ;
 une étape se refait seule, et SEULES=a,b ne refait que ces pièces (étapes casque et maquette). Le corps de départ se télécharge à part (adresse dans data/quad/CREDITS.md)
@@ -1738,7 +1739,7 @@ def ranger(M, n=512, marge=1.6, tours=7):
 
 
 SOURCES = {'coque': ('coque', 'vis'), 'casquette': ('casquette', 'vis'), 'sac': ('sac', 'corde')}                                # pièces fines qui se projettent sur chaque pièce du jeu
-LOT = {'coque': 1, 'casquette': 1, 'sangle': 1, 'masque': 1, 'ecran': 1, 'doublure': 1, 'sac': 2, 'matelasD': 2, 'matelasG': 2, 'sanglonD': 2, 'sanglonG': 2, 'poitrine': 2, 'tuyau': 2}   # 0 corps, 1 casque, 2 sac
+LOT = {'cou': 1, 'coque': 1, 'casquette': 1, 'sangle': 1, 'masque': 1, 'ecran': 1, 'doublure': 1, 'sac': 2, 'matelasD': 2, 'matelasG': 2, 'sanglonD': 2, 'sanglonG': 2, 'poitrine': 2, 'tuyau': 2}   # 0 corps, 1 casque (et le tour de cou : à 7 cm de l’œil, il barrerait la vue du pilote), 2 sac
 
 
 class Jeu:
@@ -2216,10 +2217,10 @@ def etape_peindre():
     for r in (1, 2, 4): cv += (np.where(ok(0, r) & ok(0, -r), vx(gx, 0, r) - vx(gx, 0, -r), 0) + np.where(ok(r, 0) & ok(-r, 0), vx(gy, r, 0) - vx(gy, -r, 0), 0)) / 3
     col, rug, plat = np.zeros((m, 3), np.float32), np.zeros(m, np.float32), np.zeros(m, np.float32); H[:] = 0; Po = json.load(open(tra('reference.json')))['pose']
     for i, p in enumerate(PP):
-        k = np.flatnonzero(qui[ti] == i); nom = p['nom']; nd = hn[k]; os_ = 'tete' if LOT.get(nom) == 1 else 'mainD' if nom == 'gantD' else None; n0 = nd
+        k = np.flatnonzero(qui[ti] == i); nom = p['nom']; nd = hn[k]; dur = LOT.get(nom) == 1 and nom != 'cou'; os_ = 'tete' if dur else 'mainD' if nom == 'gantD' else None; n0 = nd
         if os_: n0 = vers_atelier(vers_jeu(nd) @ qmat(np.array(Po['q'][RANG[os_]])))                                                                           # normale dans le repère debout
         W, ax, dos, lat = repere_main(); nl = n0 @ np.stack([lat, ax, dos]).T if nom == 'gantD' else n0
-        Q = Peau(vide=C['vide'][k], l0=np.einsum('nk,nkc->nc', C['ba'][k], lo[ti[k]]).astype(np.float32), l=C['hl'][k], p=C['hp'][k], n=nd, n0=n0, nl=nl, q=noms[C['hq'][k]], z=zz[ti[k]].astype(np.float32), oc=oc[k], cv=cv[k]); PEINTRES[nom](Q); et = LOT.get(nom) != 1 and nom[:5] not in ('botte', 'boucl', 'tuyau')
+        Q = Peau(vide=C['vide'][k], l0=np.einsum('nk,nkc->nc', C['ba'][k], lo[ti[k]]).astype(np.float32), l=C['hl'][k], p=C['hp'][k], n=nd, n0=n0, nl=nl, q=noms[C['hq'][k]], z=zz[ti[k]].astype(np.float32), oc=oc[k], cv=cv[k]); PEINTRES[nom](Q); et = not dur and nom[:5] not in ('botte', 'boucl', 'tuyau')
         if et: Q.col *= (1 + np.where(Q.cv > 0, 0.16, 0.42) * np.clip(Q.cv, -0.40, 0.40))[:, None]                                                              # étoffe : un peu plus claire sur les plis, plus sombre au creux
         # poussière : creux, dessus, nappes irrégulières
         f = fbm(Q.p, 7, 4, 201); g = fbm(Q.p, 45, 3, 202); su = np.clip(Q.n[:, 2], 0, 1); cr = pentes(Q.oc, 0.75, 0.25) * 0.7 + pentes(-Q.cv, 0.02, 0.25) * 0.6; d = Q.sale * (0.09 + 0.30 * pentes(f, 0.42, 0.72) * (0.5 + 0.5 * g) + 0.10 * su + 0.22 * cr * g); d = np.clip(d, 0, 0.75) * (1 - 0.6 * Q.z); Q.col += d[:, None] * (SALETE * (0.80 + 0.35 * g[:, None]) - Q.col); Q.rug += d * (0.95 - Q.rug) * 0.9
@@ -2227,6 +2228,9 @@ def etape_peindre():
     # reliefs peints : pente dans l’image
     mn *= (1 - plat)[:, None]; mn[:, 2] += plat; mn /= np.linalg.norm(mn, axis=1)[:, None]; pencher(H)
     k = pentes(oc, 0.05, 0.20)[:, None]; mn *= k; mn[:, 2:] += 1 - k; mn /= np.linalg.norm(mn, axis=1)[:, None]                       # ce que rien n’éclaire n’a pas besoin de relief : l’image se compresse mieux
+    # les mêmes cartes sans réduction, pour la haute finesse
+    J = combler(np.concatenate([G(np.concatenate([np.clip(col, 0, 1), np.clip(rug, 0.04, 1)[:, None], mn], 1).astype(np.float32)), np.repeat(np.repeat(o, 2, 0), 2, 1)[:, :, None]], 2), gm >= 0); J[:, :, 7] = uniform_filter(J[:, :, 7], 3); J[:, :, 4:7] /= np.maximum(np.linalg.norm(J[:, :, 4:7], axis=2), 1e-6)[:, :, None]
+    u8 = lambda a: np.clip(np.round(a), 0, 255).astype(np.uint8); np.savez(tra('cartes_hd.npz'), couleur=u8(J[:, :, :3] * 255), relief=np.dstack([u8(J[:, :, 4] * 127 + 128), u8(J[:, :, 5] * 127 + 128), u8(J[:, :, 7] * 255), u8(J[:, :, 3] * 255)])); del J
     # réduction de moitié, comblement
     cle = (ys // 2) * TAILLE + xs // 2; nb_ = np.bincount(cle, minlength=TAILLE * TAILLE); moy = lambda x: np.stack([np.bincount(cle, x[:, j], TAILLE * TAILLE) for j in range(x.shape[1])], 1) / np.maximum(nb_, 1)[:, None]; E = np.concatenate([np.clip(col, 0, 1) ** 2.2, rug[:, None], mn], 1); I = moy(E).reshape(TAILLE, TAILLE, 7).astype(np.float32); plein = (nb_ >= 1).reshape(TAILLE, TAILLE); I = combler(np.concatenate([I, o[:, :, None]], 2), plein); N = I[:, :, 4:7]; N /= np.maximum(np.linalg.norm(N, axis=2), 1e-6)[:, :, None]
     np.savez(tra('cartes.npz'), couleur=np.clip(I[:, :, :3], 0, 1) ** (1 / 2.2), rug=np.clip(I[:, :, 3], 0.04, 1), nx=N[:, :, 0], ny=N[:, :, 1], occ=np.clip(I[:, :, 7], 0, 1), plein=plein); dire('  cartes peintes, %.0f %% de points utiles' % (100 * plein.mean()))
@@ -2341,20 +2345,29 @@ def etape_paquet():
         v, ix, lots = sommets(q, bo); assert len(v) < 65536; meta['lots' + suf] = lots; meta['triangles' + suf] = len(ix); meta['sommets' + suf] = len(v)
         for nom, a, b, ty in (('pos', 0, 3, np.uint16), ('nor', 3, 5, np.uint8), ('uv', 5, 7, np.uint16), ('os', 7, 11, np.uint8), ('poids', 11, 15, np.uint8), ('liv', 15, 16, np.uint8), ('met', 16, 17, np.uint8), ('lum', 17, 18, np.uint8)): se.append((nom + suf, v[:, a:b].T.astype(ty), len(v) if b - a > 1 else 1))      # par plans
         se.append(('ix' + suf, ix.reshape(-1).astype(np.uint16), 1))
-    f = os.path.join(SORTIE, 'pilote.bin'); t = ecrire_paquet(f, meta, se); dire('  %d triangles, %d sommets ; de loin %d, %d ; %.1f Ko (220)' % (meta['triangles'], meta['sommets'], meta['trianglesL'], meta['sommetsL'], os.path.getsize(f) / 1024)); dire('  ', {k: round(v / 1024, 1) for k, v in t.items()})
+    f = os.path.join(SORTIE, 'pilote.bin'); t = ecrire_paquet(f, meta, se); dire('  %d triangles, %d sommets ; de loin %d, %d ; %.1f Ko (220)' % (meta['triangles'], meta['sommets'], meta['trianglesL'], meta['sommetsL'], os.path.getsize(f) / 1000)); dire('  ', {k: round(v / 1000, 1) for k, v in t.items()})
     C = np.load(tra('cartes.npz')); o = lambda a: np.clip(np.round(a * 127 + 128), 1, 255).astype(np.uint8); u = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); R = np.block([[o(C['nx']), o(C['ny'])], [u(C['occ']), u(C['rug'])]])
     for nom, im, bu, mode in (('couleur', u(C['couleur']), 119, 'RGB'), ('relief', R, 169, 'L')):
         g = os.path.join(SORTIE, 'pilote-%s.webp' % nom); lo, hi, bon = 20, 96, 20
         while lo <= hi:
             q = (lo + hi) // 2; Image.fromarray(im, mode).save(g, 'WEBP', quality=q, method=6)
-            if os.path.getsize(g) <= bu * 1024: bon = q; lo = q + 1
+            if os.path.getsize(g) <= bu * 1000: bon = q; lo = q + 1
             else: hi = q - 1
-        Image.fromarray(im, mode).save(g, 'WEBP', quality=bon, method=6); d = np.asarray(Image.open(g).convert(mode)).astype(int); dire('  pilote-%s.webp : qualité %d, %.1f Ko (%d), écart moyen %.2f niveaux' % (nom, bon, os.path.getsize(g) / 1024, bu + 1, np.abs(d - im).mean()))
+        Image.fromarray(im, mode).save(g, 'WEBP', quality=bon, method=6); d = np.asarray(Image.open(g).convert(mode)).astype(int); dire('  pilote-%s.webp : qualité %d, %.1f Ko (%d), écart moyen %.2f niveaux' % (nom, bon, os.path.getsize(g) / 1000, bu + 1, np.abs(d - im).mean()))
+
+
+def etape_hd():
+    """facultatif, hors de « tout » : les cartes de 2 048 points en paquet GGT1 (haute finesse, § 3.4 du cahier) → pilote-hd.bin dans le dossier de travail, ou à l’adresse donnée par la variable HD"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from images import Paquet, relire
+    C = np.load(tra('cartes_hd.npz')); q = float(os.environ.get('QUALITE', 60)); p = Paquet(id='pilote'); co = np.dstack([C['couleur'], np.full(C['couleur'].shape[:2], 255, np.uint8)]); re = C['relief']; p.image('couleur', co, bloc=8, genre='couleur', qualite=q); p.image('relief', re, bloc=6, genre='normale', qualite=q); f = os.environ.get('HD') or tra('pilote-hd.bin'); o = p.ecrire(f)
+    for nom, im in (('couleur', co), ('relief', re)): d = np.abs(relire(f, nom).astype(int) - im); dire('  %s : écart moyen %s niveaux' % (nom, np.round(d.mean((0, 1)), 2).tolist()))
+    dire('  pilote-hd.bin : %.2f Mo (4,5)' % (o / 1e6))
 
 
 # ============================================================================================================ étapes
-ETAPES = {'corps': etape_corps, 'mains': etape_mains, 'pose': etape_pose, 'equipe': etape_equipe, 'patrons': etape_patrons, 'veste': etape_veste, 'pantalon': etape_pantalon, 'casque': etape_casque, 'bottes': etape_bottes, 'gants': etape_gants, 'sac': etape_sac, 'assembler': etape_assembler, 'maquette': etape_maquette, 'atlas': etape_atlas, 'cuire': etape_cuire, 'peindre': etape_peindre, 'loin': etape_loin, 'paquet': etape_paquet}
+ETAPES = {'corps': etape_corps, 'mains': etape_mains, 'pose': etape_pose, 'equipe': etape_equipe, 'patrons': etape_patrons, 'veste': etape_veste, 'pantalon': etape_pantalon, 'casque': etape_casque, 'bottes': etape_bottes, 'gants': etape_gants, 'sac': etape_sac, 'assembler': etape_assembler, 'maquette': etape_maquette, 'atlas': etape_atlas, 'cuire': etape_cuire, 'peindre': etape_peindre, 'loin': etape_loin, 'paquet': etape_paquet, 'hd': etape_hd}
 if __name__ == '__main__':
     os.makedirs(TRAVAIL, exist_ok=True); os.makedirs(RENDUS, exist_ok=True)
     for a in sys.argv[1:]:
-        for n in (ETAPES if a == 'tout' else [a]): t0 = time.time(); ETAPES[n](); dire('— %s : %.0f s' % (n, time.time() - t0))
+        for n in ([e for e in ETAPES if e != 'hd'] if a == 'tout' else [a]): t0 = time.time(); ETAPES[n](); dire('— %s : %.0f s' % (n, time.time() - t0))

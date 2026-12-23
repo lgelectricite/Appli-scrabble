@@ -4,7 +4,7 @@ Crampons : fabrication des trois cartes de data/quad/cartes/ (docs/JEU-QUAD.md, 
 
     ATELIER=/chemin/de/travail python3 outils/quad/terrain.py <carte|toutes> <etape> [...]
 
-Etapes, dans l'ordre : telecharger, pistes, eau, lieux, natures, vegetation, relief, photo, murs, ecrire (ou « tout »).
+Etapes, dans l'ordre : telecharger, pistes, eau, lieux, natures, vegetation, relief, affleure, photo, murs, ecrire (ou « tout »).
 Sources : IGN (LiDAR HD, BD ORTHO, BD ORTHO IRC, BD TOPO), Licence Ouverte 2.0. Tout le telecharge et les resultats intermediaires vivent dans
 ATELIER/terrain (hors du depot). Repere du jeu : x vers l'est, z vers le SUD, metres, origine Lambert 93 (1 038 672 ; 6 293 480).
 
@@ -1063,6 +1063,36 @@ def ecarter(I, q, w, bouts):
     return q, w
 
 
+def caler(I, q, w, libre):
+    """derniere retouche : la ou les roues seraient nettement plus a plat juste a cote (un trace qui coupe un virage dans le talus), l'axe glisse d'au plus 2,5 m en travers. « libre »
+    vaut 0 aux bouts tenus ; un sol deja plat, une route large ne bougent pas"""
+    if len(q) < 6:
+        return q
+    s = abscisses(q)
+    a = reechantillonner(q, 1.0)
+    sa = np.linspace(0, s[-1], len(a))
+    n, u, m = normales(a, 3.0), np.clip(np.interp(sa, s, w) / 2 - .3, .8, 2.2), 2.5 * np.interp(sa, s, libre)
+    D = np.arange(-10, 11) * .25
+    C = np.empty((len(D), len(a)))
+    for i, d in enumerate(D):
+        z = np.stack([I.sur(I.zn, a + n * (d + u * k)[:, None]) for k in (-1, -.5, 0, .5, 1)])
+        serre = np.maximum(0, np.interp(sa, s, w) / 2 + .2 - I.sur(I.b, a + n * d))                         # ni vers une maison
+        C[i] = np.minimum(np.abs(z - z.mean(0)).max(0), 1.2) + .10 * abs(d) + 3 * serre + 9 * np.maximum(0, abs(d) - m)
+    C = ndimage.uniform_filter1d(C, 5, axis=1, mode='nearest')
+    ou, t = np.zeros(C.shape, np.int8), C[:, 0].copy()
+    for j in range(1, C.shape[1]):                                              # un quart de metre de cote par metre de long, au plus
+        v = np.stack([np.concatenate([[1e9], t[:-1]]) + .10, t, np.concatenate([t[1:], [1e9]]) + .10])
+        ou[:, j] = v.argmin(0) - 1
+        t = v.min(0) + C[:, j]
+    k = int(t.argmin())
+    d = np.zeros(len(a))
+    for j in range(len(a) - 1, -1, -1):
+        d[j] = D[k]
+        k += ou[k, j]
+    d = ndimage.gaussian_filter1d(d, 2.0, mode='nearest')
+    return q + normales(q, 3.0) * np.interp(s, sa, d)[:, None]
+
+
 def abscisses(p):
     return np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
 
@@ -1218,6 +1248,8 @@ def pistes(c):
         s = abscisses(q)
         q, w = ecarter(I, q, w, np.minimum(1, tenir(s) * 1.5) if any(tenus) else np.ones(len(q)))
         q = adoucir(q, 1.5, 2.0)
+        if not releve:
+            q = caler(I, q, w, np.minimum(1, tenir(s) * 1.5) if any(tenus) else np.ones(len(q)))
         for e, i in zip(ends, (0, -1)):
             if e is not None:
                 q[i] = e
@@ -1418,7 +1450,7 @@ def aval(m, h):
 
 
 # bras etroits de la riviere, trop maigres pour le seuil de l'infrarouge : leur fil, releve sur la photo (on y accepte un indice plus faible)
-BRAS = {'esteron': [[(2230, 1557), (2237, 1572), (2244, 1586), (2250, 1601), (2258, 1615), (2268, 1627), (2280, 1637), (2292, 1648), (2305, 1657), (2319, 1666), (2333, 1675), (2345, 1678), (2360, 1676)]]}
+BRAS = {'esteron': [[(2230, 1557), (2237, 1572), (2244, 1586), (2250, 1601), (2258, 1615), (2268, 1627), (2280, 1637), (2292, 1648), (2305, 1657), (2320, 1667), (2335, 1677), (2350, 1684.5), (2365, 1692), (2372, 1699)]]}
 # mares absentes de la base, noires dans l'infrarouge et parfaitement planes dans le laser : centre, demi-axes de la zone ou chercher, altitude ; le contour vient de l'infrarouge
 MARES = {'esterel': [(135.5, 739, 19, 14, 59.1)]}
 # surfaces d'eau de la base a laisser a sec : la piscine d'un particulier, et le bassin maconne traite a part
@@ -1556,7 +1588,7 @@ def eau(c):
         di = ndimage.distance_transform_edt(np.pad(w, 1, mode='edge'))[1:-1, 1:-1] - .5
         grand = aire > 20000
         if grand:
-            cible = np.clip(7.5 * (flou_dans(rouge[z], w, 4) - .03), .5, 4.8)
+            cible = np.clip(7.5 * (flou_dans(rouge[z], w, 4) - .03), .5 - .28 * lisse(.44, .28, flou_dans(ind[z], w, 3)), 4.8)       # l'infrarouge, que trente centimetres d'eau eteignent, voit encore la vase du fond
             pr = cible * (1 - np.exp(-np.maximum(di, .3) * .22 / cible))
         else:
             t = min(2.2, .5 + math.sqrt(aire) * .035)
@@ -1807,16 +1839,16 @@ def natures(c):
         nat[m2] = GALETS
         lac = ndimage.binary_opening(m2, iterations=12)
         nat[lac & (prof[::2, ::2] > 1.0)] = SABLE
-        # la graviere : dans son bassin, ce qui est sombre a sec, ou noye sous peu d'eau loin du bord franc, c'est de la vase
+        # la graviere decante ses eaux de lavage dans un coin du lac : une vase grise, ni blanche comme les galets, ni ocre comme la terre, que l'infrarouge voit mouillee
         bassin = masque(c, ['surface_hydrographique'], lambda p: p['nature'] == 'Lac', pas=2.0, n=n2)
-        niv = float(np.nanmedian(lire(c, 'eau')[::2, ::2][lac & bassin]))
-        sombre = bassin & ~m2 & np.isin(nat, (TERRE, HERBE)) & (fond[::2, ::2] < niv + .9)
-        plate = bassin & m2 & (prof[::2, ::2] < .40) & (ndimage.distance_transform_edt(prof[::2, ::2] < .9) > 4)
-        nat[(flou(sombre, 1.6) > .36) & bassin & ~m2 | (flou(plate, 1.6) > .5) & m2] = BOUE
-    else:                                                                 # une mare : deux metres de vase a la rive, de la terre au fond
+        vase = bassin & ((flou(rb, 2) > .045) & (flou(l, 2) < .67) & (flou(t['eau'], 2) > .15) & (flou(prof, 2) < .62))[::2, ::2]
+        vase = sans_miettes(flou(vase, 1.2) > .5, 30, 30)
+        haut_fond = bassin & m2 & ((flou(prof, 1.5) < .62) & (flou(l, 2) > .46))[::2, ::2]                 # et le reste de la meme eau trouble, tant que l'on devine le fond
+        nat[sans_miettes(flou(ndimage.binary_dilation(vase, iterations=11, mask=haut_fond | vase), 1.2) > .5, 30, 30)] = BOUE
+    else:                                                                 # une mare : deux metres de vase autour, de la terre au fond (pas de vase sous l'eau : le sol y mettrait des ornieres)
         mare = m2 & ~lire(c, 'bassin')[::2, ::2]
-        nat[ndimage.binary_dilation(mare, np.ones((3, 3))) & (prof[::2, ::2] < .40)] = BOUE
-        nat[mare & (prof[::2, ::2] >= .40)] = TERRE
+        nat[ndimage.binary_dilation(mare, np.ones((3, 3))) & ~m2] = BOUE
+        nat[mare] = TERRE
     # ------------------------------------------------ creux fermes ou l'eau stagne : de la boue la ou la photo est sombre et l'infrarouge eteint ; sinon l'herbe y pousse, et le sol reste mouille
     cu = cuvettes(flou(fond, 1.0)[::2, ::2])
     e, nb = ndimage.label(cu > .05)
@@ -1827,17 +1859,27 @@ def natures(c):
     tendre = np.isin(nat, (HERBE, TERRE, LITIERE, LABOUR))
     pl2 = pente[::2, ::2] < .22
     morte = (flou(vie, 2)[::2, ::2] < .07) & (flou(l, 2)[::2, ::2] < .45) & (flou(veg, 2)[::2, ::2] < 1.0)
-    boue = bas & tendre & pl2 & morte & ((aire[e] < 1500) | (haut[e] > .5))
+    morte &= (flou(t['eau'], 2)[::2, ::2] > .05) & (flou(rb, 2)[::2, ::2] > -.10)      # l'infrarouge la voit mouillee (la terre des cours, non), et ce n'est pas l'ombre bleue d'un arbre
+    boue = bas & tendre & ((nat != LABOUR) | (haut[e] > .5)) & ~m2 & pl2 & morte & ((aire[e] < 1500) | (haut[e] > .5))      # un creux de dix centimetres dans un champ reste du labour
     boue = flou(boue, .9) > .5
     e2, nb = ndimage.label(boue)
     q = np.bincount(e2.ravel(), minlength=nb + 1) * 4
     q[0] = 0
     boue = (q >= 24)[e2]
     nat[boue & tendre] = BOUE
+    e2, nb = ndimage.label(nat == BOUE)                                   # pas de confettis de boue
+    q = np.bincount(e2.ravel(), minlength=nb + 1) * 4
+    q[0] = 1 << 30
+    nat[q[e2] < 30] = TERRE
+    if c == 'esteron':
+        nat[(q[e2] < 30) & riv[::2, ::2]] = GALETS
     if c == 'barnabe':                                                    # au bord d'une mare a sec, l'ombre grise des arbres sur un sol plat et lisse n'est pas du rocher
         ombree = np.isin(nat, (CALC, PIERRIER)) & (flou(rude, 2)[::2, ::2] < .075) & pl2 & (haut[e] > .08) & (cu > 0)
         nat[ombree & (ndimage.distance_transform_edt(nat != BOUE) < 6)] = BOUE
         nat = miettes(nat, 8)
+    e2, nb = ndimage.label(ndimage.binary_dilation(nat == LABOUR, iterations=2))      # une cour de ferme, le fond d'une mare : de la terre nue, pas des sillons
+    q = np.bincount(e2.ravel(), weights=(nat == LABOUR).ravel(), minlength=nb + 1) * 4
+    nat[(nat == LABOUR) & (q[e2] < 600)] = TERRE
     # ------------------------------------------------ ce que l'on connait exactement
     d, quel = bande_pistes(c, .35, forme=n2, pas=2.0)
     P = lire_pistes(c)
@@ -2017,8 +2059,9 @@ def sur_noeuds(h, p):
     return cv2.remap(h, q[..., 0], q[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).reshape(np.shape(p)[:-1])
 
 
-def verser(h, q, n, w, F, e, plus, talus):
-    """ajoute au relief la surface F (une ligne tous les 50 cm le long de la voie, une colonne par ecart e) : entiere jusqu'a « plus » metres du bord, puis fondue sur « talus » metres"""
+def verser(h, q, n, w, F, e, plus, talus, pris):
+    """ajoute au relief la surface F (une ligne tous les 50 cm le long de la voie, une colonne par ecart e) : entiere jusqu'a « plus » metres du bord, puis fondue sur « talus » metres ;
+    jamais sur une voie plus importante, deja reglee (« pris »)"""
     g, _ = ndimage.label(ndimage.binary_dilation(np.abs(F).max(1) > .003, iterations=6))
     for z, in ndimage.find_objects(g):
         z = slice(max(0, z.start - 2), min(len(q), z.stop + 2))
@@ -2033,6 +2076,7 @@ def verser(h, q, n, w, F, e, plus, talus):
         t, s = (d * M[i]).sum(1), d[:, 0] * M[i, 1] - d[:, 1] * M[i, 0]
         f = ndimage.map_coordinates(G, [i + s / .5, (np.clip(t, -L[i], L[i]) - e[0]) / .5], order=1, mode='nearest')
         f = np.where(np.abs(s) < .8, f * (1 - lisse(0, talus, np.abs(t) - L[i])), 0)
+        f *= 1 - np.clip(1.6 * flou(pris[a[1]:b[1], a[0]:b[0]].astype(np.float32), .8), 0, 1).ravel()[k]
         h[Z.ravel()[k], X.ravel()[k]] += f.astype(np.float32)
 
 
@@ -2051,9 +2095,17 @@ def borner_pente(z, pas, tenu):
     return r
 
 
+def trou(z, a, b, n=6):
+    """de combien une roue doit remonter, entre les points a et b du profil z, pour ressortir du creux (au plus facile des deux cotes) : une marche, un talus que l'on descend, le bas
+    d'une cote donnent zero ; seul un vrai trou, avec deux bords, compte"""
+    m = a + int(z[a:b].argmin())
+    return float(min(z[max(0, a - n):m + 1].max(), z[m:b + n].max()) - z[m])
+
+
 def passages(c, h):
     """ponceaux combles et marches adoucies le long des voies (voir plus haut)"""
     h, mou, pris = h.copy(), lire(c, 'mouille').astype(np.float32), np.zeros((N, N), np.uint8)
+    dans = dessiner((N, N), [contour(c)], 1.0, plein=True) > 0
     total = np.zeros(3)
     for num, p in enumerate(lire_pistes(c)):
         P, W = np.array(p['pts']), np.array(p['larg'])
@@ -2077,28 +2129,31 @@ def passages(c, h):
             for b in range(1, K - a + 1):
                 np.maximum(corde, (bord[K - a:K - a + len(z)] * b + bord[K + b:K + b + len(z)] * a) / (a + b), out=corde)
         creux = corde - z
-        prof = np.where(roue, creux, 0).max(1)
-        raide = np.where(roue, np.pad(np.abs(z[4:] - z[:-4]) / 2, ((2, 2), (0, 0))) if len(z) > 4 else 0, 0).max(1)
+        coeur = np.abs(e)[None] <= w[:, None] / 2 - .4
+        prof = np.where(coeur, creux, 0).max(1)
+        raide = np.where(coeur, np.pad(np.abs(creux[4:] - creux[:-4]) / 2, ((2, 2), (0, 0))) if len(z) > 4 else 0, 0).max(1)      # par rapport a la corde : le creux d'une cote reguliere n'en est pas un
         F = np.zeros_like(z)
         for o, in ndimage.find_objects(ndimage.label(prof > .12)[0]):
-            if prof[o].max() > .30 and raide[o].max() > (.17 if p['nature'] == GOUDRON else .34) and sec[o].all():
+            if prof[o].max() > .30 and raide[o].max() > (.17 if p['nature'] == GOUDRON else .28) and sec[o].all() \
+                    and max(trou(z[:, k], o.start, o.stop) for k in np.where(np.abs(e) <= w[o].min() / 2 - .4)[0]) > max(.25, .3 * prof[o].max()):
                 s = np.arange(max(0, o.start - 6), min(len(z), o.stop + 6))
                 f = np.clip(1 - np.maximum(o.start - s, s - o.stop + 1) / 6, 0, 1)                      # et trois metres de raccord a chaque bout
                 F[s] = np.maximum(F[s], creux[s] * f[:, None])
                 i = o.start + int(prof[o].argmax())
-                print(c, '   ponceau comble : %s (%d, %d), %.1f m sur %d m' % (p['nom'] or '#%d' % num, *q[i], prof[o].max(), (o.stop - o.start) / 2), flush=True)
+                if dans[int(q[i, 1]), int(q[i, 0])]:
+                    print(c, '   ponceau comble : %s (%d, %d), %.1f m sur %d m' % (p['nom'] or '#%d' % num, *q[i], prof[o].max(), (o.stop - o.start) / 2), flush=True)
                 total[0] += 1
         if F.any():
-            verser(h, q, n, w, F, e, 1.0, 3.0)
-        # marches : pente en long, puis devers
+            verser(h, q, n, w, F, e, 1.0, 3.0, pris)
+        # marches : pente en long, puis devers ; deux fois, car l'un derange un peu l'autre
         tenu = (sur_noeuds(pris.astype(np.float32), q) > .5) | ~sec
-        for tour in (0, 1):
+        for tour in (0, 1, 2, 3):
             z = sur_noeuds(h, grille)
-            if tour == 0:
-                m = np.abs(e) <= .80
-                axe = z[:, m].mean(1)
-                D = ndimage.gaussian_filter1d(borner_pente(axe, along * .5, tenu) - axe, 1.0) * ~tenu
-                F = np.repeat(D[:, None], len(e), 1)
+            if tour % 2 == 0:
+                F = np.stack([borner_pente(v, along * .5, tenu) - v for v in z.T], 1)                     # chaque ligne de roue pour elle-meme
+                k = np.clip(np.arange(len(e))[None], *(np.round(x[:, None]).astype(int) for x in (E - np.maximum(w - .8, .6), E + np.maximum(w - .8, .6))))
+                F = ndimage.gaussian_filter(np.take_along_axis(F, k, 1), (1.0, .7), mode='nearest') * ~tenu[:, None]
+                D = F[np.arange(len(F)), np.abs(np.where(roue, F, 0)).argmax(1)]
             else:
                 R = np.where(roue, e[None] ** 2, 0).sum(1)
                 k = ndimage.gaussian_filter1d(np.where(roue, z * e[None], 0).sum(1) / np.maximum(R, .5), 1.5)
@@ -2108,12 +2163,12 @@ def passages(c, h):
             F = np.where(np.abs(F) > .01, F, 0)
             g, nb = ndimage.label(np.abs(D) > .05)
             for o, in ndimage.find_objects(g):
-                if np.abs(D[o]).max() > .25:
-                    i = o.start + int(np.abs(D[o]).argmax())
-                    print(c, '   %s : %s (%d, %d), %+.2f m sur %d m' % (('marche adoucie', 'devers redresse')[tour], p['nom'] or '#%d' % num, *q[i], D[i], (o.stop - o.start) / 2), flush=True)
-            total[1 + tour] += (np.abs(D) > .05).sum() / 2
+                i = o.start + int(np.abs(D[o]).argmax())
+                if np.abs(D[o]).max() > .25 and dans[int(q[i, 1]), int(q[i, 0])]:
+                    print(c, '   %s : %s (%d, %d), %+.2f m sur %d m' % (('marche adoucie', 'devers redresse')[tour % 2], p['nom'] or '#%d' % num, *q[i], D[i], (o.stop - o.start) / 2), flush=True)
+            total[1 + tour % 2] += (np.abs(D) > .05).sum() / 2 * (tour < 2)
             if F.any():
-                verser(h, q, n, w, F, e, .5, 2.5)
+                verser(h, q, n, w, F, e, .5, 2.5, pris)
         for a, b, u in zip(P[:-1], P[1:], W):
             dessiner(None, [np.array([a, b])], 1.0, 0.0, 1, epais=u + 1, fond=pris)
     # la rive reste au-dessus de l'eau
@@ -2240,6 +2295,31 @@ def photo(c):
     garder(c, 'photo', (np.clip(f, 0, 1) * 255 + .5).astype(np.uint8))
 
 
+# ================================================================== roche a nu
+ROCHE = {'barnabe': (72, 128), 'esterel': (48, 84), 'esteron': (80, 140)}      # clarte de la photo ou la roche commence et finit de se voir : calcaire blanc, rhyolite sombre
+
+
+def affleure(c):
+    """autour des natures 0, 1 et 2, un noeud tous les 8 m : part de roche nue (photo claire la ou l'infrarouge ne montre pas de vert) et part de verdure (infrarouge), en neuf paliers ;
+    zero et zero a l'ombre et ailleurs : pas de mesure. Le sol du jeu en tire la densite des dalles et ce qui pousse entre elles"""
+    lum = np.asarray(image(c, 'ortho'))[..., :3].astype(np.float32).mean(2)
+    q = cv2.GaussianBlur(np.asarray(image(c, 'irc')).astype(np.float32), (0, 0), 1.0)
+    vie = (q[..., 0] - q[..., 1]) / (q[..., 0] + q[..., 1] + 8)
+    a, b = ROCHE[c]
+    if c == 'esterel':                                                          # la rhyolite est sombre : son ombre compte pour un quart
+        nue = (1 - lisse(.02, .16, vie)) * np.clip((lum - a) / (b - a), .25, 1)
+    else:
+        nue = np.clip((lum - a) / (b - a), 0, 1) * (1 - lisse(.08, .22, vie))
+    utile = cv2.dilate(np.isin(lire(c, 'nature'), (CALC, RHYO, PIERRIER)).astype(np.uint8), np.ones((5, 5), np.uint8))[::2, ::2] > 0
+    o, P = 2 * MARGE, []
+    for x in (nue, lisse(.06, .24, vie)):
+        x = cv2.GaussianBlur(cv2.boxFilter(x.astype(np.float32), -1, (9, 9)), (0, 0), 2.0)[o:o + 2 * COTE + 1:8, o:o + 2 * COTE + 1:8]
+        P.append(np.where(utile, cv2.GaussianBlur(x, (0, 0), 1.0), 0)[::2, ::2])
+    P = np.round(np.round(np.stack(P) * 8) / 8 * 255).astype(np.uint8)
+    garder(c, 'affleure', P)
+    print(c, 'roche a nu', '%.0f %% du carre mesure, roche %.0f %%, verdure %.0f %% en moyenne' % (100 * P.any(0).mean(), *(100 * p[P.any(0)].mean() / 255 for p in P)), flush=True)
+
+
 # ================================================================== murs
 def murs(c):
     """les boites, posees sur le relief : d'abord celles que le decor commun dessine, avec sa propre assise (« pose » de js/sim/decor.js), puis les autres"""
@@ -2313,10 +2393,16 @@ def lieux(c):
     lim = contour(c)
     dans = dessiner((N, N), [lim], 1.0, plein=True) > 0
     bord = ndimage.distance_transform_edt(dans)
-    h = flou(lire(c, 'fond'), 2.0)
-    gz, gx = np.gradient(h)
+    h = lire(c, 'fond')
     P = [q for q in lire_pistes(c) if len(q['pts']) > 3]
-    pente = np.degrees(np.arctan(np.hypot(gx, gz)))
+
+    def assiette(a, t):
+        """pente (degres) du plan qui passe sous une machine posee en a, dans la direction t"""
+        t = t / max(np.hypot(*t), 1e-6)
+        g = np.stack(np.meshgrid(np.linspace(-1.5, 1.5, 7), np.linspace(-.8, .8, 5)), -1).reshape(-1, 2)
+        z = sur_noeuds(h, a + g[:, :1] * t + g[:, 1:] * [-t[1], t[0]])
+        k = np.linalg.lstsq(np.c_[g, np.ones(len(g))], z, rcond=None)[0]
+        return math.degrees(math.atan(math.hypot(k[0], k[1])))
     couvert = cv2.blur((noeuds(np.clip(np.asarray(lire(c, 'MNH', 'r')), 0, 30)) > 1).astype(np.float32), (11, 11))
     D = []
     for i, nom, x, z, cap in DEPARTS[c]:         # sur l'axe de la piste, a trente metres au plus du point voulu : la ou c'est le plus plat et le plus degage
@@ -2331,14 +2417,15 @@ def lieux(c):
                 if e > 90:
                     g, e = (g + 180) % 360, 180 - e
                 u, w = np.clip(a[k].round().astype(int), 0, COTE)
-                note = d[k] * .06 + max(0, e - 15) * .1 + 4 * (q['genre'] == 'Sentier') + .5 * pente[w, u] + 5 * couvert[w, u] + 3 * (min(k, len(a) - 1 - k) < 12)
+                p = assiette(a[k], t)
+                note = d[k] * .08 + max(0, e - 15) * .1 + 4 * (q['genre'] == 'Sentier') + .5 * p + 5 * couvert[w, u] + 3 * (min(k, len(a) - 1 - k) < 6)
                 if mieux is None or note < mieux[0]:
-                    mieux = (note, a[k], g, q, d[k])
-        _, (x, z), g, q, dist = mieux
+                    mieux = (note, a[k], g, q, d[k], p)
+        _, (x, z), g, q, dist, p = mieux
         j, k = int(round(z)), int(round(x))
         D.append({'id': i, 'nom': nom, 'x': round(float(x) + x0, 1), 'z': round(float(z) + z0, 1), 'cap': round(g) % 360})
         print(c, 'depart %-12s (%4d, %4d) a %.1f m du point voulu, cap %d (voulu %d), pente %.1f deg, couvert %.2f, limite a %d m, %s %s' % (
-            i, k, j, dist, g, cap, pente[j, k], couvert[j, k], bord[j, k], q['genre'], q['nom']), flush=True)
+            i, k, j, dist, g, cap, p, couvert[j, k], bord[j, k], q['genre'], q['nom']), flush=True)
     L = [{'nom': n, 'x': round(x + x0, 1), 'z': round(z + z0, 1)} for n, x, z in LIEUX[c]]
     for n, x, z in LIEUX[c]:
         if not dans[int(z), int(x)]:
@@ -2378,7 +2465,7 @@ def difficulte(p, h):
 
 
 FINESSE = {'barnabe': [.08, .12, .2, .24], 'esterel': [.07, .1, .2, .24], 'esteron': [.07, .1, .2, .26]}
-POIDS_PHOTO = 450000
+POIDS_PHOTO = 425000
 
 
 def ecrire(c):
@@ -2420,22 +2507,24 @@ def ecrire(c):
                [('nature', lire(c, 'nature'), n2), ('humide', lire(c, 'humide'), n4), ('arbres', lire(c, 'arbres'), n4), ('famille', lire(c, 'famille'), n4),
                 ('eau', eau4, n4), ('courant', np.moveaxis(co4, -1, 0), n4),
                 ('pistes', P.T.ravel(), len(P)), ('murs', Mu.T.ravel(), max(1, len(Mu))),
-                ('toits', B[B[:, 7] > 0, 6].astype(np.uint16), 0)])
+                ('toits', B[B[:, 7] > 0, 6].astype(np.uint16), 0), ('affleure', lire(c, 'affleure'), COTE // 8 + 1)])
     print(c, 'sol', os.path.getsize(os.path.join(DST, c + '-sol.bin')), t, flush=True)
-    q = 90
-    while True:
+    bas, haut, photo_ = 15, 90, None
+    while bas <= haut or photo_ is None:                                                                    # la meilleure qualite qui tient dans le poids
+        q = max(1, (bas + haut) // 2)
         b = io.BytesIO()
         Image.fromarray(lire(c, 'photo')).save(b, 'WEBP', quality=q, method=6)
-        if len(b.getvalue()) <= POIDS_PHOTO or q < 20:
-            break
-        q -= 3
+        if len(b.getvalue()) <= POIDS_PHOTO or q == 1:
+            photo_, bas = (q, b.getvalue()), q + 1
+        else:
+            haut = q - 1
     with open(os.path.join(DST, c + '-photo.webp'), 'wb') as f:
-        f.write(b.getvalue())
-    print(c, 'photo', len(b.getvalue()), 'qualite', q, flush=True)
+        f.write(photo_[1])
+    print(c, 'photo', len(photo_[1]), 'qualite', photo_[0], flush=True)
     table()
 
 
-ETAPES = [telecharger, pistes, eau, lieux, natures, vegetation, relief, photo, murs, ecrire]
+ETAPES = [telecharger, pistes, eau, lieux, natures, vegetation, relief, affleure, photo, murs, ecrire]
 if __name__ == '__main__':
     if len(sys.argv) < 3:
         sys.exit(__doc__)

@@ -65,14 +65,17 @@ var LEGERS = [
   'img/avion-ch-urgences.webp',
   'img/avion-ch-maitrise.webp',
   // Crampons : n'inscrire ici que des fichiers présents (tests/test_quad.js le vérifie dans les deux sens).
-  // Attendus, à ajouter dès qu'ils existent : js/sim/quad-fenetre, quad-nature, quad-modeles, quad-missions, quad-carte, quad-sons,
+  // Attendus, à ajouter dès qu'ils existent : js/sim/quad-modeles, quad-missions, quad-carte, quad-sons,
   // quad-jeu (.js) ; img/quad-affiche, quad-barnabe, quad-esterel, quad-esteron, quad-sanglier, quad-grillon, quad-sauterelle,
   // quad-tarasque (.webp, aussi dans IMAGES de js/games/quad.js)
   'js/sim/quad-relief.js',
+  'js/sim/quad-images.js',
   'js/sim/quad-sol.js',
   'js/sim/quad-physique.js',
+  'js/sim/quad-fenetre.js',
   'js/sim/quad-decor.js',
-  'js/sim/quad-effets.js'
+  'js/sim/quad-effets.js',
+  'js/sim/quad-nature.js'
 ];
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];

@@ -52,7 +52,7 @@
   var VEHICULES = ['sanglier', 'grillon', 'sauterelle', 'tarasque'];
   var DELAIS = { silence: 25000, pause: 700, table: 15000, tableGardee: 2500, suite: 20000 };                    /* millisecondes */
   /* l’ordre d’arrivée, et ce que l’on en dit au joueur */
-  var ETAPES = [[/^cartes\//, 'Le relief, au mètre près…'], [/^matieres\//, 'La roche, la terre et la boue…'], [/^nature\//, 'Les pierres et les arbres…'], [/^vehicules\//, 'Les machines…'], [/./, 'Les derniers détails…'], [null, 'La haute finesse…']];
+  var ETAPES = [[/^cartes\//, 'Le relief, mesuré au laser…'], [/^matieres\//, 'La roche, la terre et la boue…'], [/^nature\//, 'Les pierres et les arbres…'], [/^vehicules\//, 'Les machines…'], [/./, 'Les derniers détails…'], [null, 'La haute finesse…']];
 
   var memoire;
   function vierge() { memoire = { table: null, fraiche: false, lecture: null, blobs: {}, enCours: {}, plein: false, suite: null, stop: null, minuteur: 0 }; }
@@ -67,7 +67,7 @@
   function horsLigne() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
   function erreurReseau(octets) {
     var poids = octets > 0 ? ' (' + mo(octets) + ')' : '';
-    if (horsLigne()) return erreur('hors-ligne', 'Vous êtes hors ligne, et ce terrain' + poids + ' n’est pas encore sur ce téléphone. Il se télécharge une seule fois\u00a0: reconnectez-vous un instant.');
+    if (horsLigne()) return erreur('hors-ligne', 'Vous êtes hors ligne, et ce terrain' + poids + ' n’est pas encore sur ce téléphone. ' + (plein() ? 'Reconnectez-vous un instant.' : 'Il se télécharge une seule fois\u00a0: reconnectez-vous un instant.'));
     return erreur('reseau', 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.');
   }
   function annule() { return erreur('annule', 'Téléchargement annulé.'); }
@@ -76,7 +76,7 @@
   function autreChose(f, n) {
     memoire.table = null;
     if (typeof console !== 'undefined' && console.warn) console.warn('Crampons\u00a0: ' + f.chemin + ' pèse ' + n + ' octets, la table en annonce ' + f.octets + ' (outils/quad/table.py)');
-    return erreur('autre', 'Ce qui est arrivé n’est pas le terrain attendu\u00a0: une mise à jour est peut-être en cours, ou ce réseau demande de s’identifier. Réessayez dans quelques minutes.');
+    return erreur('autre', 'Ce n’est pas le terrain attendu\u00a0: le jeu se met peut-être à jour, ou ce réseau demande de s’identifier. Réessayez dans un moment.');
   }
   function verifieArret(signal) { if (signal && signal.aborted) throw annule(); }
 
@@ -162,7 +162,7 @@
         signal.addEventListener('abort', arret);
       }
       repousse();
-      var o = { headers: {}, credentials: 'same-origin' };
+      var o = { cache: 'no-cache', headers: {}, credentials: 'same-origin' };                 /* le site confirme : une copie d’avant, gardée par le navigateur pendant une mise à jour, ne revient pas sans fin */
       o.headers[MARQUE] = '1';
       if (stop) o.signal = stop.signal;
       if (douce) o.priority = 'low';
@@ -343,8 +343,7 @@
       return lot(m.slice(0, m.length - h.length), 4, signal, c).then(function () {
         verifieArret(signal);
         if (!h.length) return null;
-        /* la base est là : la haute finesse peut venir, ou manquer. Seul le joueur peut encore tout arrêter */
-        return lot(h, 2, signal, c).catch(function (e) { if (e && e.code === 'annule') throw e; });
+        return lot(h, 2, signal, c).catch(function () {});     /* la base est là : la haute finesse peut venir, ou manquer. Seul le joueur peut encore tout arrêter, juste après */
       }).then(function () {
         verifieArret(signal);
         dit(T, T, 'On range…');
@@ -385,7 +384,8 @@
     if (memoire.suite && !o.force) return memoire.suite;
     if (o.force) arreteSuite();
     if (!o.force && (horsLigne() || plein() || !c || !(o.accord ? !c.connexionLente() : c.connexionLibre()))) return Promise.resolve({ complet: false });
-    var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, signal = o.signal || (stop && stop.signal);
+    var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, signal = stop ? stop.signal : o.signal;
+    if (stop && o.signal) { if (o.signal.aborted) stop.abort(); else o.signal.addEventListener('abort', function () { stop.abort(); }); }      /* arreteSuite() arrête aussi un « Tout garder » : le joueur passe devant */
     var p = obtientTable().then(function (t) {
       return rayon().then(function (deja) {
         var tout = liste(t, null, null, o.hd), l = manque(tout, deja), T = total(tout), n = compteur(function () { if (o.progres) o.progres(Math.min(n.recu, T), T); });

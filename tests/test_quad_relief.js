@@ -20,14 +20,14 @@ function rond(v, n) { var p = Math.pow(10, n === undefined ? 2 : n); return Math
 function calcul() { var u = process.cpuUsage(); return (u.user + u.system) / 1000; }
 function tampon(f) { var b = fs.readFileSync(path.join(DATA, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
 
-/* altitudes du relevé laser de l’IGN : [x, z] en mètres depuis le coin nord-ouest, altitude en mètres */
+/* altitudes du relevé laser de l’IGN : [x, z] en mètres depuis le coin nord-ouest, altitude en mètres (loin des petits ponts et des buses, que le jeu remblaie) */
 var RELEVE = {
   barnabe: {
     pistes: [[2430, 2090, 971.02], [1032, 2012, 938.30], [1427, 1766, 939.66], [1045, 2423, 948.31], [1848, 1280, 969.31], [212, 2493, 947.03], [2119, 1726, 966.94], [1078, 590, 1094.47]],
     terrain: [[1938, 762, 1139.32], [942, 1355, 1002.06], [106, 2107, 957.94], [685, 486, 1044.06], [952, 826, 1031.29], [149, 880, 980.55]]
   },
   esterel: {
-    pistes: [[1529, 1160, 197.20], [919, 586, 73.82], [2362, 2251, 70.89], [315, 550, 40.11], [909, 1780, 163.42], [2373, 1599, 133.55], [1736, 173, 34.13], [519, 2204, 191.53]],
+    pistes: [[1529, 1160, 197.20], [919, 586, 73.82], [2362, 2251, 70.89], [542, 176, 114.56], [909, 1780, 163.42], [2373, 1599, 133.55], [1736, 173, 34.13], [519, 2204, 191.53]],
     terrain: [[1731, 838, 247.74], [771, 1276, 102.78], [1725, 1964, 283.60], [1810, 590, 217.23], [1896, 1503, 114.34], [1134, 990, 136.79]]
   },
   esteron: {
@@ -109,6 +109,16 @@ function sol(id, D, T) {
   for (i = 0; i < P.famille.length; i++) if (P.famille[i] > 13 || (P.famille[i] > 0) !== (P.arbres[i] > 0)) bon2 = false;
   verifie(bon, 'natures de 0 à 13', Array.prototype.map.call(NAT, function (q, i) { return q ? i + ' : ' + rond(100 * q / P.nature.length, 1) + ' %' : ''; }).filter(Boolean).join(', '));
   verifie(bon2, 'une essence partout où il y a une plante, et nulle part ailleurs');
+  if (P.affleure) {                                                        /* section facultative : part de roche nue, puis de verdure, un nœud tous les 8 m */
+    var rocher = 0, mesure = 0, ailleurs = 0, np8 = 321 * 321;
+    for (j = 0; j < 321; j++) for (i = 0; i < 321; i++) {
+      bon2 = false;
+      for (k = 0; k < 81 && !bon2; k++) bon2 = P.nature[Math.max(0, Math.min(1280, j * 4 + (k % 9) - 4)) * n2 + Math.max(0, Math.min(1280, i * 4 + Math.floor(k / 9) - 4))] < 3;
+      v = P.affleure[j * 321 + i] || P.affleure[np8 + j * 321 + i];
+      if (bon2) { rocher++; if (v) mesure++; } else if (v) ailleurs++;
+    }
+    verifie(P.affleure.length === 2 * np8 && mesure > 0.5 * rocher && !ailleurs, 'roche à nu mesurée autour des rochers et des pierriers', rond(100 * mesure / rocher, 0) + ' % des nœuds, aucun ailleurs');
+  }
   /* pistes */
   var somme = 0, saut = 0, etroit = 9, large = 0, haies = 0, tot = 0, sec = 0, km = 0;
   m.pistes.forEach(function (p) {
@@ -124,27 +134,29 @@ function sol(id, D, T) {
     }
   });
   verifie(bon && somme === np, 'les pistes se suivent dans la section', m.pistes.length + ' bouts, ' + rond(km, 1) + ' km');
-  verifie(saut < 12 && etroit >= 0.85 && large < 14, 'points serrés, largeurs plausibles', 'pas ≤ ' + rond(saut, 1) + ' m, de ' + rond(etroit, 1) + ' à ' + rond(large, 1) + ' m de large');
+  verifie(saut < 12 && etroit >= 0.85 && large <= 18.6, 'points serrés, largeurs plausibles (18,5 m : la culée du pont Louis Nucéra)', 'pas ≤ ' + rond(saut, 1) + ' m, de ' + rond(etroit, 1) + ' à ' + rond(large, 1) + ' m de large');
   verifie(haies / tot < 0.02, 'pas d’arbre au milieu des pistes', rond(100 * haies / tot, 2) + ' %');
   verifie(sec / tot > 0.85, 'la carte des natures connaît les pistes', rond(100 * sec / tot, 1) + ' %');
   /* classes : une route, une piste ou un chemin se montent partout où l’on a le droit d’aller ; les ravins et les marches sont l’affaire des sentiers */
-  var AXES = m.pistes.map(function (p) { return axe(P.pistes, np, p); }), nb = {}, pire = 0, ou = '', serre = 0, coin = '', loin, nm = m.nMurs, M = P.murs;
+  var AXES = m.pistes.map(function (p) { return axe(P.pistes, np, p); }), nb = {}, pire = 0, ou = '', penche = 0, lieu = '', serre = 0, coin = '', loin, nm = m.nMurs, M = P.murs;
   bon = true;
   m.pistes.forEach(function (p) { nb[p.classe] = (nb[p.classe] || 0) + 1; if (CLASSES.indexOf(p.classe) < 0 || !(p.difficulte >= (p.classe === 'sentier' ? 3 : 1) && p.difficulte <= 5)) bon = false; });
   verifie(bon && nb.piste > 3 && nb.chemin > 3 && nb.sentier > 3, 'chaque piste a sa classe et sa difficulté', CLASSES.map(function (q) { return q + ' ' + (nb[q] || 0); }).join(', '));
   var L = m.limite.map(function (q) { return [q[0] - c.x0, q[1] - c.z0]; });
   m.pistes.forEach(function (p, r) {
     if (p.classe === 'sentier') return;
-    var A = AXES[r], y = [], dd = [], q, w, a, b, e;
+    var A = AXES[r], y = [], tv = [], dd = [], q, w, a, b, e;
     for (k = 0; k < A.length; k++) {
       a = A[Math.max(0, k - 1)]; b = A[Math.min(A.length - 1, k + 1)]; e = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; x = -(b[1] - a[1]) / e * 0.55; z = (b[0] - a[0]) / e * 0.55;
-      y.push((h(A[k][0] + x, A[k][1] + z) + h(A[k][0] - x, A[k][1] - z)) / 2);
+      w = h(A[k][0] + x, A[k][1] + z); q = h(A[k][0] - x, A[k][1] - z); y.push((w + q) / 2); tv.push((w - q) / 1.1);
       dd.push(dansPolygone(L, A[k][0], A[k][1]));
     }
     for (k = 1; k < A.length - 1; k++) {
       if (!dd[k]) continue;
       q = Math.abs(y[k + 1] - y[k - 1]) / Math.hypot(A[k + 1][0] - A[k - 1][0], A[k + 1][1] - A[k - 1][1]);
       if (q > pire) { pire = q; ou = (p.nom || 'piste ' + r) + ' en ' + Math.round(A[k][0]) + ', ' + Math.round(A[k][1]); }
+      q = Math.abs(tv[k - 1] + tv[k] + tv[k + 1]) / 3;                     /* le dévers sous les roues, sur trois mètres */
+      if (q > penche) { penche = q; lieu = (p.nom || 'piste ' + r) + ' en ' + Math.round(A[k][0]) + ', ' + Math.round(A[k][1]); }
       for (i = 0; i < nm; i++) {                                           /* de combien (m) une boîte mord sur la voie */
         x = A[k][0] - M[i] / 20; z = A[k][1] - M[nm + i] / 20;
         if (x * x + z * z > 2500) continue;
@@ -154,6 +166,7 @@ function sol(id, D, T) {
     }
   });
   verifie(pire < 0.45, 'routes, pistes et chemins : moins de 45 % sur deux mètres', rond(100 * pire, 0) + ' % au pire, ' + ou);
+  verifie(penche < 0.45, 'et moins de 45 % de dévers', rond(100 * penche, 0) + ' % au pire, ' + lieu);
   verifie(serre < 0.35, 'aucune maison ne mord sur une voie', serre > 0 ? rond(serre) + ' m, ' + coin : 'toutes au large');
   /* ponts : le sol arrive à hauteur du tablier, à chaque culée */
   pire = 0;

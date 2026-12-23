@@ -87,8 +87,9 @@ M.forEach(m => {
   (m.avec || []).forEach(v => dit(mod.MACHINES[v] && v !== m.vehicule, m.id + ' : autre véhicule'));
 });
 Object.keys(mod.DEPARTS).forEach(k => {
-  dit(mod.CARTES[k] && mod.DEPARTS[k].length === 4 && new Set(mod.DEPARTS[k].map(x => x[0])).size === 4, k + ' : départs');
-  mod.DEPARTS[k].forEach(x => dit(x[2] > 100 && x[2] < 2460 && x[3] > 100 && x[3] < 2460 && /^[gdhb]$/.test(x[4]), k + ' ' + x[0]));
+  const d = mod.DEPARTS[k]; // d’ouest en est : c’est le sens des deux flèches
+  dit(mod.CARTES[k] && d.length === 8 && new Set(d.map(x => x[0])).size === 8 && d.some(x => x[0] === mod.CARTES[k].depart) && d.every((x, i) => !i || d[i - 1][2] < x[2]), k + ' : départs');
+  d.forEach(x => dit(x[1] && x[2] > 100 && x[2] < 2500 && x[3] > 100 && x[3] < 2500 && x[4] > 0 && x[4] < 1300, k + ' ' + x[0]));
 });
 check('missions, départs et météo complets et cohérents', !mal.length, mal);
 check('chaque mission a sa propre météo, et chaque machine son rôle', new Set(M.map(m => m.meteo)).size === 27 && Object.keys(mod.MACHINES).every(v => M.some(m => m.vehicule === v)) && Object.keys(mod.CARTES).every(k => M.some(m => m.carte === k)));
@@ -239,10 +240,12 @@ page('prep suite', riche, 'prep', { manque: manque(1e6, { manquants: 1500000, co
 page('prep nouveau', riche, 'prep', { manque: manque(3e6, { manquants: 3500000 }) });
 page('prep machine', riche, 'prep', { manque: manque(0, { manquants: 2600000 }) });
 page('prep avant', riche, 'prep', { manque: manque(3e6, { manquants: 3200000, avant: true }) });
-page('prep coupé', riche, 'prep', { manque: manque(2e6, { manquants: 2100000 }), part: 0.4, erreur: 'Le téléchargement s’est interrompu.' });
+page('prep coupé', riche, 'prep', { manque: manque(2e6, { manquants: 2100000 }), part: 0.4, erreur: 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.' });
 page('prep en cours', riche, 'prep', { occupe: true, part: 0.4, txt: 'Le relief…', erreur: '' });
 page('prep prêt', riche, 'prep', { occupe: false, pret: true, part: 1 });
-{ const oui = QC.plein; QC.plein = () => true; page('prep prêt, téléphone plein', riche, 'prep', { occupe: false, pret: true }); page('réglages, téléphone plein', riche, 'reglages', { w: Object.assign({}, w, { base: 0, reste: 0, communs: { octets: 4e6, manquants: 0 }, cartes: { barnabe: { octets: 3e6, manquants: 0 }, esterel: { octets: 3e6, manquants: 0 }, esteron: { octets: 3e6, manquants: 0 } }, machines: { sanglier: { octets: 7e5, manquants: 0 }, grillon: { octets: 5e5, manquants: 0 }, sauterelle: { octets: 5e5, manquants: 0 }, tarasque: { octets: 8e5, manquants: 0 } } }) }); QC.plein = oui; }
+{ const oui = QC.plein; QC.plein = () => true; ['missions', 'libre', 'chronos'].forEach(o => page('plein ' + o, riche, o, { w: w, qui: 'seul' })); page('plein passe', riche, 'passe', { w: w });
+  [['neuf', { base: 9960000, manquants: 13500000, vide: true }], ['suite', { manquants: 1500000, commence: true }], ['machine', { manquants: 2600000 }]].forEach(x => page('plein prep ' + x[0], riche, 'prep', { cible: { carte: 'esterel', vehicule: 'tarasque', nom: 'Sortie libre' }, manque: Object.assign({ base: 0, vide: false, commence: false, avant: false, communs: { manquants: 0 }, cartes: { esterel: { manquants: 1e6 } }, machines: {} }, x[1]), occupe: false, pret: false, part: 0, erreur: '' }));
+  page('prep prêt, téléphone plein', riche, 'prep', { occupe: false, pret: true }); page('réglages, téléphone plein', riche, 'reglages', { w: Object.assign({}, w, { base: 0, reste: 0, communs: { octets: 4e6, manquants: 0 }, cartes: { barnabe: { octets: 3e6, manquants: 0 }, esterel: { octets: 3e6, manquants: 0 }, esteron: { octets: 3e6, manquants: 0 } }, machines: { sanglier: { octets: 7e5, manquants: 0 }, grillon: { octets: 5e5, manquants: 0 }, sauterelle: { octets: 5e5, manquants: 0 }, tarasque: { octets: 8e5, manquants: 0 } } }) }); QC.plein = oui; }
 const bilan = o => ({ occupe: false, pret: false, ctx: { state: { dernier: Object.assign({ id: 'x', mission: null, parcours: null, vehicule: 'sauterelle', reussi: true, etoiles: [0, 0, 0], gagnees: 0, record: false, avant: 0, temps: 185.42, penalites: 0, distance: 1840, cause: '', stats: { vmax: 54, air: 0, tonneaux: 1, treuil: 0, patine: 0 } }, o) } } });
 page('bilan réussi', riche, 'bilan', bilan({ mission: 'gue', etoiles: [1, 1, 0], gagnees: 2, record: true, avant: 200 }));
 page('bilan manqué', riche, 'bilan', bilan({ mission: 'gue', reussi: false, cause: 'Le moteur s’est noyé.' }));
@@ -264,15 +267,22 @@ const touche = n => mots(n).replace(/.*?(En route|C’est parti|C’est moi, en 
 check('le poids est sur la grande touche, terrain par terrain', /^14 Mo à télécharger, une seule fois/.test(touche('neuf missions pesé')) && /Ensuite, tout marche sans Internet/.test(mots('neuf missions pesé')) && !/Mo/.test(mots('neuf missions')) && /^13 Mo à télécharger, une seule fois/.test(touche('riche libre pesé')) && /^14 Mo à télécharger, une seule fois/.test(touche('riche chronos pesé')) && /À battre : 3 min 05,42/.test(mots('riche chronos')), ['neuf missions pesé', 'riche libre pesé', 'riche chronos pesé'].map(touche));
 check('la page du téléchargement dit pourquoi, et combien', /Avant le premier départ .* 14 Mo à télécharger, une seule fois/.test(mots('prep neuf')) && /On reprend où l’on en était Une partie est déjà sur ce téléphone\. Encore 1,5 Mo/.test(mots('prep suite')) && /Un nouveau terrain .* 3,5 Mo/.test(mots('prep nouveau')) && /Une nouvelle machine Tarasque 1000 : 2,6 Mo/.test(mots('prep machine')) && /Le terrain est là/.test(mots('prep prêt')) && /data-a="partir-pret"/.test(de('prep prêt')), ['prep neuf', 'prep suite', 'prep machine'].map(mots));
 check('une mise à jour se propose, la version d’avant aussi', /Le terrain a été amélioré La mise à jour pèse 3,2 Mo/.test(mots('prep avant')) && /data-a="partir-avant"/.test(de('prep avant')) && !/partir-avant/.test(de('prep nouveau')), mots('prep avant'));
-check('après une coupure : la raison, puis la même grande touche', /interrompu\. Réessayer Il reste 2,1 Mo/.test(mots('prep coupé')), mots('prep coupé'));
+check('après une coupure : dite une seule fois, puis quoi faire, puis la même grande touche', /Téléchargement arrêté Vérifiez votre connexion .* est gardé\. Réessayer Il reste 2,1 Mo/.test(mots('prep coupé')), mots('prep coupé'));
+{ const p = pages.filter(x => /^plein /.test(x[0])).map(x => [x[0], mots(x[0])]), ment = p.filter(x => /une seule fois|(marche|joue) sans Internet|même sans Internet/.test(x[1]));
+  check('un téléphone plein : nulle part « une seule fois » ni « sans Internet », sur ' + p.length + ' pages', p.length === 7 && !ment.length && p.slice(0, 3).every(x => /1\d Mo à télécharger/.test(x[1])) && /plus la place de garder les terrains/.test(p[0][1]), ment.length ? ment : p.slice(0, 1)); }
+{ // le départ d’une sortie libre : huit lieux sur la carte entière, un nom et deux flèches qui disent où elles mènent
+  const h = de('neuf libre'), m = mots('neuf libre');
+  check('sortie libre : les huit lieux, celui d’où l’on part et son altitude, et deux flèches qui disent où elles mènent', h.split('class="qd-punaise la"').length === 8 && h.split('class="qd-punaise ici"').length === 2 && /Saint-Barnabé 967 m d’altitude/.test(m) && /data-v="-1" aria-label="Départ\u00a0: Saint-Barnabé\. Plus à l’ouest\u00a0: Vers le Serre de la Lune"/.test(h) && /data-v="1" aria-label="Départ\u00a0: Saint-Barnabé\. Plus à l’est\u00a0: Chemin de Colle Martine"/.test(h), m.slice(0, 500));
+}
 check('un téléphone plein roule quand même, et le menu ne promet rien de faux', /data-a="partir-pret"/.test(de('prep prêt, téléphone plein')) && /pour aujourd’hui\..* la prochaine fois/.test(mots('prep prêt, téléphone plein')) && /Tout est prêt pour aujourd’hui/.test(mots('réglages, téléphone plein')) && !/même sans réseau/.test(mots('réglages, téléphone plein')), [mots('prep prêt, téléphone plein'), mots('réglages, téléphone plein').slice(-500)]);
 { // la place : une ligne par morceau, et leur somme est celle de « Tout garder »
   const l = mots('riche reglages pesé'), dq = /Horizon et nature 11 Mo Saint-Barnabé 3,0 Mo Estérel sur ce téléphone Estéron 1,2 Mo Machines 2 sur 4, 1,3 Mo/.test(l), t = /Tout garder hors ligne \(17 Mo\)/.test(l);
   check('la place, morceau par morceau : rien n’est compté deux fois', dq && t, l.slice(-700));
   const g = (f, etat) => { const x = mod._assainit(copie(riche)); f(x); return mod._html(x, 'missions', Object.assign({ w: w }, etat)); }, oui = QC.plein, avecPlein = f => { QC.plein = () => true; const h = f(); QC.plein = oui; return h; };
-  const propose = h => /data-a="garder"/.test(h);
-  check('garder le reste du jeu : proposé après la première sortie, son poids dit, un refus retenu', propose(g(() => {})) && /Garder aussi Saint-Barnabé et l’Estéron \? 17 Mo à télécharger, une seule fois, machines comprises/.test(mots('riche missions pesé')) && !propose(g(x => { x.sorties = 0; })) && !propose(g(x => { x.vus['suite-non'] = 1; })) && !propose(g(x => { x.vus['suite-oui'] = 1; })) && !propose(avecPlein(() => g(() => {}))), mots('riche missions pesé').slice(0, 900));
-  reseau(false); const horsL = g(() => {}); reseau(true, { type: 'wifi', effectiveType: '4g' }); const libreL = g(() => {}); reseau(true);
+  const propose = h => /data-a="garder"/.test(h), la = Object.assign({}, w, { base: 0 }), gl = f => g(f, { w: la }), clair = h => nu(h).replace(/[\u00a0\s]+/g, ' ');       // la : l’horizon et le moteur sont là, il manque des terrains
+  check('garder le reste du jeu : proposé après la première sortie, son poids dit, un refus retenu', propose(gl(() => {})) && /Garder aussi Saint-Barnabé et l’Estéron \? 7,0 Mo à télécharger, une seule fois, machines comprises/.test(clair(gl(() => {}))) && !propose(gl(x => { x.sorties = 0; })) && !propose(gl(x => { x.vus['suite-non'] = 1; })) && !propose(gl(x => { x.vus['suite-oui'] = 1; })) && !propose(avecPlein(() => gl(() => {}))), clair(gl(() => {})).slice(0, 900));
+  check('… et jamais à côté d’un premier téléchargement : une seule demande à la fois', !propose(g(() => {})) && /En route 1\d Mo à télécharger/.test(mots('riche missions pesé')), mots('riche missions pesé').slice(0, 400));
+  reseau(false); const horsL = gl(() => {}); reseau(true, { type: 'wifi', effectiveType: '4g' }); const libreL = gl(() => {}); reseau(true);
   check('… jamais hors ligne, ni quand le téléphone se dit sur une connexion sans compteur : là, il se sert seul', !propose(horsL) && !propose(libreL) && /Hors ligne : il manque/.test(nu(horsL).replace(/[\u00a0\s]+/g, ' ')));
   mod._D.w = null;
 }
@@ -336,14 +346,24 @@ if (TABLE) {
   const t = QC._saine(TABLE), tailles = Object.keys(t.fichiers).filter(f => !existe('data/quad/' + f) || fs.statSync(path.join(ROOT, 'data/quad', f)).size !== t.fichiers[f]), lourd = Object.keys(t.cartes).map(k => QC._total(QC._liste(t, k, ['sanglier'])));
   check('quad.json annonce les vraies tailles, sinon relancer outils/quad/table.py (' + Object.keys(t.fichiers).length + ' fichiers, ' + QC.mo(QC._total(QC._liste(t))) + ' en tout, ' + QC.mo(Math.max.apply(null, lourd)) + ' au plus pour rouler)', !tailles.length && Object.keys(t.fichiers).length === Object.keys(TABLE.fichiers).length, tailles);
   check('les trois terrains du menu y sont', Object.keys(mod.CARTES).every(k => t.cartes[k] && Object.keys(t.fichiers).some(f => f.indexOf('cartes/' + k + '-') === 0)));
-  check('dix millions d’octets au plus pour tout le jeu', QC._total(QC._liste(t)) <= 10e6, QC._total(QC._liste(t)));
+  const tout = QC._liste(t, null, null, true), base = QC._liste(t).filter(f => !/-fin\.bin$/.test(f.chemin)); // les budgets du cahier (§ 3.3 et 3.4)
+  check('9 Mo au plus pour la base, 19 avec le sol fin, 100 en tout', QC._total(base) <= 9e6 && QC._total(QC._liste(t)) <= 19.5e6 && QC._total(tout) <= 100e6, [QC._total(base), QC._total(QC._liste(t)), QC._total(tout)]);
   const loin = []; // les départs du menu sont ceux des terrains, au même endroit : quad-jeu les cherche par leur identifiant
   Object.keys(mod.DEPARTS).forEach(k => {
     const f = 'data/quad/cartes/' + k + '-sol.bin'; if (!existe(f)) return;
     const b = fs.readFileSync(path.join(ROOT, f)), meta = JSON.parse(b.subarray(8, 8 + b.readUInt32LE(4)).toString('utf8')).meta;
     mod.DEPARTS[k].forEach(x => { const v = (meta.departs || []).find(q => q.id === x[0]), e = v ? Math.hypot(v.x - TABLE.cartes[k].x0 - x[2], v.z - TABLE.cartes[k].z0 - x[3]) : -1; if (e < 0 || e > 25 || v.nom !== x[1]) loin.push([k, x[0], v ? v.nom : 'introuvable', Math.round(e)]); });
+    if ((meta.departs || []).length !== mod.DEPARTS[k].length || meta.departs[0].id !== mod.CARTES[k].depart) loin.push([k, 'le terrain en a ' + (meta.departs || []).length + ', le premier est ' + ((meta.departs || [])[0] || {}).id]);
+    // les altitudes, lues dans le relief : celles des départs à 4 m près, celles du terrain à 10 m près
+    if (!existe(f.replace('-sol.bin', '-relief.bin')) || !existe('js/sim/quad-relief.js')) return;
+    require(path.join(ROOT, 'js/sim/quad-relief.js'));
+    const o = fs.readFileSync(path.join(ROOT, f.replace('-sol.bin', '-relief.bin'))), r = GG.sim.quadRelief.toutDeSuite(o.buffer.slice(o.byteOffset, o.byteOffset + o.length)); let bas = 32767, haut = -32768;
+    for (let i = 0; i < r.h.length; i++) { if (r.h[i] < bas) bas = r.h[i]; if (r.h[i] > haut) haut = r.h[i]; }
+    (meta.departs || []).forEach(q => { const x = mod.DEPARTS[k].find(y => y[0] === q.id), a = r.zero + r.h[Math.round(q.z - TABLE.cartes[k].z0) * r.n + Math.round(q.x - TABLE.cartes[k].x0)] * r.unite; if (x && Math.abs(a - x[4]) > 4) loin.push([k, q.id, 'est à ' + Math.round(a) + ' m']); });
+    const dit = mod.CARTES[k].alt.replace(/\u202f/g, '').match(/\d+/g).map(Number), vrai = [r.zero + bas * r.unite, r.zero + haut * r.unite];
+    if (Math.abs(dit[0] - vrai[0]) > 10 || Math.abs(dit[1] - vrai[1]) > 10) loin.push([k, 'va de ' + vrai.map(Math.round).join(' à ') + ' m']);
   });
-  check('les départs de la sortie libre existent dans les terrains, au même nom et au même endroit', !loin.length, loin);
+  check('les départs de la sortie libre sont ceux des terrains : même nom, même endroit, même altitude', !loin.length, loin);
 } else console.log('  --  data/quad/quad.json pas encore publié');
 
 /* ============ chargeur : un faux réseau et un faux cache, réglables ============ */
@@ -354,7 +374,7 @@ function octets(nom, n) { const b = new Uint8Array(n); for (let i = 0, k = nom.l
 global.fetch = function (url, o) {
   o = o || {};
   const u = new URL(url), chemin = u.pathname.replace(/^\/(data\/quad\/)?/, ''), n = S.journal.filter(j => j.chemin === chemin).length, x = S.regle && S.regle(chemin, n) || {};
-  S.journal.push({ chemin: chemin, v: u.search, marque: (o.headers || {})['x-gg-charge'], douce: o.priority === 'low' });
+  S.journal.push({ chemin: chemin, v: u.search, marque: (o.headers || {})['x-gg-charge'], sur: o.cache === 'no-cache', douce: o.priority === 'low' });
   return new Promise((oui, non) => {
     const arret = () => non(Object.assign(new Error('annulé'), { name: 'AbortError' }));
     if (o.signal) { if (o.signal.aborted) return arret(); o.signal.addEventListener('abort', arret); }
@@ -382,7 +402,7 @@ global.fetch = function (url, o) {
 function Boite() { this.m = new Map(); }
 Boite.prototype.keys = function () { return Promise.resolve(Array.from(this.m.keys()).map(url => ({ url: url }))); };
 Boite.prototype.match = function (k) { const e = this.m.get(k.url || k); return Promise.resolve(e ? new Response(e) : undefined); };
-Boite.prototype.put = function (k, rep) { return B.plein ? Promise.reject(new Error('QuotaExceededError')) : rep.blob().then(b => { this.m.set(k.url || k, b); }); };
+Boite.prototype.put = function (k, rep) { return (typeof B.plein === 'function' ? B.plein(k.url || k) : B.plein) ? Promise.reject(new Error('QuotaExceededError')) : rep.blob().then(b => { this.m.set(k.url || k, b); }); };
 Boite.prototype.delete = function (k) { return Promise.resolve(this.m.delete(k.url || k)); };
 const faux = { open: n => Promise.resolve(B.boites[n] || (B.boites[n] = new Boite())), delete: n => { const y = n in B.boites; delete B.boites[n]; return Promise.resolve(y); }, keys: () => Promise.resolve(Object.keys(B.boites)) };
 global.caches = faux;
@@ -417,6 +437,7 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   check('table douteuse refusée, chemins suspects écartés', [null, {}, { fichiers: {} }, { cartes: {} }, 'x'].every(x => { try { QC._saine(x); return false; } catch (e) { return true; } }) && Object.keys(QC._saine({ cartes: {}, fichiers: { 'a/b.bin': 3, '../x': 4, '/etc': 5, 'a/../b': 6, 'c.bin': -1, 'd.bin': 'x' } }).fichiers).join() === 'a/b.bin');
   const noms = l => l.map(f => f.chemin), l1 = QC._liste(QC._saine(t1), 'barnabe', ['grillon']);
   check('une carte et une machine : rien de plus, le relief d’abord', noms(l1).slice().sort().join() === CARTE('barnabe').concat(COMMUNS, 'vehicules/grillon.bin').sort().join() && l1[0].chemin === 'cartes/barnabe-relief.bin', noms(l1));
+  check('le sol fin (« -fin.bin ») vient toujours avec sa carte, la haute finesse seulement si on la demande', QC._liste({ version: 1, fichiers: { 'cartes/barnabe-fin.bin': 9, 'cartes/barnabe-photo-hd.bin': 9, 'cartes/esterel-fin.bin': 9 } }, 'barnabe', ['grillon']).map(f => f.chemin).join() === 'cartes/barnabe-fin.bin');
   check('les pièces d’une machine viennent avec elle', noms(QC._liste(QC._saine(t1), 'esterel', ['tarasque'])).filter(x => /vehicules/.test(x)).sort().join() === 'vehicules/pilote.bin,vehicules/tarasque-vitre.webp,vehicules/tarasque.bin');
   check('adresses versionnées par la taille, et par la version de la table', l1[0].url === 'http://x/data/quad/cartes/barnabe-relief.bin?v=9200' && /\?v=9200-3$/.test(QC._liste(QC._saine(publie({}, 3)), 'barnabe', [])[0].url));
 
@@ -427,7 +448,7 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   check('… et le détail ne compte rien deux fois', [po.cartes, po.machines].reduce((s, o) => s + Object.keys(o).reduce((q, k) => q + o[k].octets, 0), po.communs.octets) === po.octets && po.communs.octets === somme(COMMUNS), po);
   const vus = []; let pq = await part('barnabe', { progres: (f, t, x) => vus.push([f, t, x]) });
   const der = vus[vus.length - 1];
-  check('premier départ : chaque fichier demandé une fois, marqué pour le service worker', demandes().slice().sort().join() === besoin1.slice().sort().join() && S.journal.every(j => j.marque === '1') && S.deFront <= 4, S.journal);
+  check('premier départ : chaque fichier demandé une fois, au site lui-même, marqué pour le service worker', demandes().slice().sort().join() === besoin1.slice().sort().join() && S.journal.every(j => j.marque === '1' && j.sur) && S.deFront <= 4, S.journal);
   check('la progression monte sans dépasser, et dit ce qui arrive', der[0] === der[1] && der[1] === somme(besoin1) && vus.every((x, i) => x[0] <= x[1] && (!i || !vus[i - 1][1] || x[0] >= vus[i - 1][0])) && vus.some(x => /relief/.test(x[2])) && vus.length > 20, der);
   check('tout est rangé, avec sa table', range().length === besoin1.length + 1 && range().indexOf('quad.json') !== -1);
   const b1 = await pq.tampon('cartes/barnabe-relief.bin'), b2 = await pq.tampon('cartes/barnabe-relief.bin');
@@ -545,6 +566,9 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   check('… jamais sur une connexion lente ou économe, même avec un oui', demandes().length === besoin1.length);
   await neuf(); S.regle = f => (/esterel|esteron/.test(f) ? { lent: 8 } : null); await part('barnabe', { suite: true, accord: true }); await jusqua(async () => S.journal.some(j => j.douce)); const avantLui = S.journal.length; await part('esteron', { vehicules: ['sanglier'] });
   check('… et laisse passer le joueur s’il choisit une autre carte', S.journal.slice(0, avantLui).some(j => j.douce) && S.journal.slice(avantLui).some(j => /esteron-relief/.test(j.chemin)) && !S.journal.slice(avantLui).some(j => j.douce), S.journal.slice(avantLui));
+  await neuf(); S.regle = f => (/tarasque\.bin/.test(f) ? { gele: 1000 } : null);
+  { const moi = new AbortController(), tout = rate(QC.suite({ force: true, signal: moi.signal })); await jusqua(async () => S.journal.some(j => /tarasque\.bin/.test(j.chemin))); await part('barnabe');
+    check('« Tout garder » aussi laisse passer le joueur', (await tout).code === 'annule' && !moi.signal.aborted && (await QC.poids('barnabe', ['grillon'])).manquants === 0 && (await QC.poids()).manquants > 0, (await tout).message); }
   await neuf(); let dernier = null; const fait = await QC.suite({ force: true, progres: (f, t) => { dernier = [f, t]; } });
   check('« Tout garder hors ligne » va au bout et le dit', fait.complet && dernier[0] === dernier[1] && dernier[1] === somme(Object.keys(TAILLES)) + 11 && (await QC.poids()).manquants === 0, dernier);
   check('un téléphone qui garde tout le dit', !QC.plein());
@@ -558,6 +582,31 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   await neuf(); S.fichiers['matieres/matieres.json'] = new TextEncoder().encode('{"roche":12'.slice(0, 11)); pq = await part('barnabe'); e = await rate(pq.json('matieres/matieres.json')); S.fichiers['matieres/matieres.json'] = new TextEncoder().encode('{"roche":1}');
   check('un fichier abîmé sur le téléphone est jeté, puis repris', e.code === 'abime' && e.chemin === 'matieres/matieres.json' && !range().some(x => /matieres\.json/.test(x)) && (await pq.json('matieres/matieres.json')).roche === 1, e.message);
   QC.oublier();
+
+  console.log('--- Chargeur : la haute finesse, seulement pour qui la demande (docs/JEU-QUAD.md, § 3.4) ---');
+  const FINES = { 'cartes/barnabe-photo-hd.bin': 13100, 'cartes/esterel-photo-hd.bin': 12900, 'matieres/matieres-hd.bin': 9700, 'vehicules/grillon-hd.bin': 4400, 'vehicules/tarasque-hd.bin': 4500, 'vehicules/pilote-hd.bin': 3900 };
+  const LES = ['cartes/barnabe-photo-hd.bin', 'matieres/matieres-hd.bin', 'vehicules/grillon-hd.bin', 'vehicules/pilote-hd.bin'], fines = () => demandes().filter(x => /-hd\.bin$/.test(x)), pesees = LES.reduce((s, k) => s + FINES[k], 0);
+  publie(FINES); await neuf(); po = await QC.poids(); po1 = await QC.poids('barnabe', ['grillon']); pq = await part('barnabe', { suite: true, accord: true }); await jusqua(async () => (await QC.poids()).manquants === 0);
+  check('sans la demander : ni dans les poids, ni au départ, ni dans la suite, ni en route', po.octets === somme(Object.keys(TAILLES)) + 11 && po1.manquants === somme(besoin1) && po1.communs.octets === somme(COMMUNS) && !pq.a(LES[0]) && (await rate(pq.blob(LES[0]))).code === 'absent' && (await rate(pq.tampon(LES[1]))).code === 'absent' && !fines().length, [po.octets, po1.manquants, fines()]);
+  await neuf(); po1 = await QC.poids('barnabe', ['grillon'], { hd: true });
+  check('la demander : son poids est dit, au bon endroit', po1.manquants === somme(besoin1) + pesees && po1.cartes.barnabe.octets === somme(CARTE('barnabe')) + 13100 && po1.machines.grillon.octets === 2500 + 4400 && po1.communs.octets === somme(COMMUNS) + 9700 + 3900, po1);
+  const phrases = []; let bout = null; pq = await part('barnabe', { hd: true, progres: (f, t, x) => { bout = [f, t]; if (phrases[phrases.length - 1] !== x) phrases.push(x); } });
+  check('… elle vient après la base, et le jeu sait qu’elle est là', demandes().findIndex(x => /-hd/.test(x)) === besoin1.length && fines().slice().sort().join() === LES.slice().sort().join() && bout[0] === bout[1] && bout[1] === somme(besoin1) + pesees && /finesse/.test(phrases[phrases.length - 2]) && LES.every(pq.a) && !pq.a('cartes/esterel-photo-hd.bin') && (await pq.blob(LES[0])).size === 13100, [phrases, demandes()]);
+  await rouvre(); reseau(false); pq = await part('barnabe'); check('… et reste sur le téléphone, même hors ligne', LES.every(pq.a) && (await pq.tampon(LES[0])).byteLength === 13100 && !S.journal.length);
+  await rouvre(); publie(Object.assign({}, FINES, { 'cartes/barnabe-photo-hd.bin': 12800 })); pq = await part('barnabe');
+  check('… une photo plus récente : rien ne part sans un oui, la périmée rend sa place, le reste ne bouge pas', !demandes().length && !pq.a(LES[0]) && pq.a(LES[1]) && !range().some(x => /photo-hd/.test(x)) && range().some(x => /matieres-hd/.test(x)), [demandes(), range()]);
+  publie(FINES); await neuf(); S.regle = f => (/photo-hd/.test(f) ? { coupe: 3000 } : null); pq = await part('barnabe', { hd: true }); await calme();
+  check('si elle ne peut pas venir, on roule sans', !pq.a(LES[0]) && pq.a('cartes/barnabe-relief.bin') && range().indexOf('quad.json') !== -1 && (await QC.poids('barnabe', ['grillon'])).manquants === 0 && (await rate(pq.blob(LES[0]))).code === 'absent', range());
+  await neuf(); S.regle = f => (/-hd/.test(f) ? { lent: 5 } : null);
+  { const arret = new AbortController(), d = rate(part('barnabe', { hd: true, signal: arret.signal })); await jusqua(async () => fines().length > 0); arret.abort(); check('le joueur peut l’arrêter : la base, elle, est déjà gardée', (await d).code === 'annule' && (await QC.poids('barnabe', ['grillon'])).manquants === 0); }
+  await neuf(); B.plein = true; pq = await part('barnabe', { hd: true });
+  check('téléphone plein : elle ne vient pas prendre la mémoire', !fines().length && !LES.some(pq.a) && (await pq.tampon('cartes/barnabe-relief.bin')).byteLength === 9200, fines());
+  await neuf(); B.plein = u => /-hd\.bin/.test(u); await part('barnabe', { hd: true }); pq = await part('barnabe', { hd: true });
+  check('… et si la place manque pendant qu’elle arrive : on s’arrête là, sans la garder en mémoire', fines().length <= 2 && !LES.some(pq.a) && QC.plein() && (await QC.poids('barnabe', ['grillon'])).manquants === 0, fines());
+  await neuf(); await part('barnabe'); await rouvre(); reseau(false); { const totaux = []; pq = await part('barnabe', { hd: true, progres: (f, t) => totaux.push(t) }); check('hors ligne : on ne l’attend pas, et la jauge ne la compte pas', !Math.max.apply(null, totaux) && pq.a('cartes/barnabe-relief.bin') && !S.journal.length, [totaux, S.journal]); }
+  await neuf(); { const r = await QC.suite({ force: true, hd: true }), p = await QC.poids(null, null, { hd: true }); check('tout garder, haute finesse comprise : tout y est, et plus rien ne manque', r.complet && !p.manquants && p.octets === somme(Object.keys(TAILLES)) + 11 + Object.keys(FINES).reduce((s, k) => s + FINES[k], 0) && Object.keys(FINES).every(k => range().some(x => x.indexOf(k + '?') === 0)), [p, range()]); }
+  await neuf(); await part('barnabe', { hd: true }); await QC.jeter({ carte: 'barnabe', vehicules: ['grillon'] }); check('« jeter » un départ la jette aussi : un fichier illisible ne revient pas à chaque fois', range().join() === 'quad.json', range());
+  publie(); QC.oublier();
 
   console.log('--- Le décor commun, sans ce qui ne sert qu’à l’avion ---');
   /* un petit décor : le relief, un carreau de sol, les pistes d’aérodrome, un poste de pilotage */
