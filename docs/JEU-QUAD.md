@@ -67,7 +67,7 @@ d’enfoncement), `n`, `roulement`, `creuse` 0..1 (facilité à creuser une orni
   `humide` u8 641² (4 m), `arbres` u8 641² (hauteur de la végétation, 0,125 m par pas), `famille` u8 641² (essence, § 3.3), `eau` i16 641² (altitude de l’eau en
   5 cm, −32 768 : à sec), `courant` u8 641² × 2 (0,1 m/s par pas, 128 = nul), `pistes` u16 × 3 (x et z depuis le coin, largeur ; 5 cm par pas) avec
   `meta.pistes [{nom, nature, classe, difficulte, debut, n}]` (en points ; `classe` : `route`, `piste` empierrée, `chemin` ou `sentier` ; `difficulte` de 1, tout le
-  monde y passe, à 5, franchissement, d’après les pentes, le dévers, la largeur et la rudesse, 3 au moins pour un sentier : ne pas y faire passer un trajet facile ni un départ), `murs` u16 × 7 (x, z, cap en 0,01°, l, L, y0, y1 en 5 cm), `meta.lieux [{nom, x, z}]`,
+  monde y passe, à 5, franchissement, d’après les pentes, le dévers, la largeur et la rudesse, 3 au moins pour un sentier, 4 dès qu’un endroit dépasse 50 % : ne pas y faire passer un trajet facile ni un départ), `murs` u16 × 7 (x, z, cap en 0,01°, l, L, y0, y1 en 5 cm), `meta.lieux [{nom, x, z}]`,
   `meta.departs [{id, nom, x, z, cap}]`, `meta.limite [[x, z], …]` (contour roulable). Une section à plusieurs valeurs est rangée **par plans** (tous les x, puis
   tous les z, puis toutes les largeurs…) : avec np points, x = `pistes[k]`, z = `pistes[np + k]`, largeur = `pistes[2·np + k]` ; courant : 641² valeurs vers l’est,
   puis 641² vers le sud. x et z des pistes et des murs se comptent depuis le coin (x0, z0) ; ceux de `lieux`, `departs` et `limite` sont ceux du monde.
@@ -513,7 +513,7 @@ Réglages : `commande 'incliner'|'doigt'`, `sensibilite` 0,5..1,6, `aide 'assist
 - En « Chacun son tour », **un seul passage par joueur** : pas de « Recommencer », et `surFin` dès que l’arrivée a été montrée.
 - `lancer` peut rendre une promesse. Refusée : l’écran 3D se ferme et le menu revient avec le message de l’erreur **seulement si elle porte un `code` à nous** (une chaîne),
   une phrase générale sinon (la console garde le vrai message : ceux des navigateurs sont en anglais) ; `code:'annule'` : sans un mot ; `code:'abime'` : un fichier entier
-  mais illisible, nommé si possible par `chemin` : il est jeté, et repris au départ suivant. L’écran 3D est déjà ouvert (`GG.sim.ecran.actuel()`), sa barre à 55 % ; après `surFin`, le menu le ferme lui-même.
+  mais illisible, à nommer par `chemin` (relatif à `data/quad/`) : il est jeté, et repris au départ suivant ; sans son nom, rien n’est jeté et le message est montré tel quel. L’écran 3D est déjà ouvert (`GG.sim.ecran.actuel()`), sa barre à 55 % ; après `surFin`, le menu le ferme lui-même.
 
 ### 8.2 Départs des sorties libres (`meta.departs` de chaque carte ; posés sur les vraies pistes, pente de moins de 9°)
 

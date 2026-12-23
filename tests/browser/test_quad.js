@@ -642,9 +642,10 @@ async function versions(browser) {
   await T.partout('la plus longue des phrases', ['[data-a="telecharger"]', '.qd-prep-tx']);
   faux = {}; la = (await rangees()).map(court); T.demandes.length = 0; await T.touche('[data-a="telecharger"]'); await pret();
   check('… une fois identifié, on finit, sans reprendre ce qui était venu', la.length > 2 && !T.terrains().some(x => la.indexOf(x) !== -1), [T.demandes, la]);
-  await presse(); await p.evaluate(() => { const vrai = GG.sim.quadJeu.lancer; GG.sim.quadJeu.lancer = () => { GG.sim.quadJeu.lancer = vrai; const e = new Error('illisible'); e.code = 'abime'; e.chemin = 'matieres/matieres.json'; return Promise.reject(e); }; });
-  T.demandes.length = 0; await T.touche('[data-a="partir-pret"]'); await p.waitForSelector('.qd-erreur');
-  check('un fichier que le jeu ne sait pas lire : une phrase, et la grande touche prête', /Un fichier du terrain est abîmé/.test(await T.texte('.qd-erreur')) && await p.locator('.qd-affiche .qd-go').isEnabled(), await T.texte('.qd-erreur'));
+  const rate = (chemin, texte) => p.evaluate(([c, t]) => { const vrai = GG.sim.quadJeu.lancer; GG.sim.quadJeu.lancer = () => { GG.sim.quadJeu.lancer = vrai; const e = new Error(t); e.code = 'abime'; if (c) e.chemin = c; return Promise.reject(e); }; }, [chemin, texte]), rouge = t => p.waitForFunction(x => { const e = document.querySelector('.qd-affiche .qd-erreur'); return e && e.textContent.indexOf(x) !== -1; }, t);
+  await presse(); await rate('', 'Un fichier du décor est abîmé.'); T.demandes.length = 0; await T.touche('[data-a="partir-pret"]'); await rouge('Un fichier du décor est abîmé'); await T.calme();
+  await rate('matieres/matieres.json', 'illisible'); await T.touche('.qd-affiche .qd-go'); await rouge('Un fichier du terrain est abîmé');
+  check('un fichier que le jeu ne sait pas lire : une phrase, et la grande touche prête ; si la faute est au décor commun, le terrain n’est pas repris pour rien', !T.terrains().length && await p.locator('.qd-affiche .qd-go').isEnabled(), [await T.texte('.qd-erreur'), T.demandes]);
   r = await T.roule('.qd-affiche .qd-go'); check('… il est repris au départ suivant, lui seul', r.mission === 'premiers-tours' && T.terrains().join() === 'matieres/matieres.json', T.demandes);
 
   console.log('--- Le reste du jeu, seulement sur un oui ---');
@@ -685,14 +686,17 @@ async function versions(browser) {
   console.log('--- Un téléphone plein ---');
   const F = await telephone(browser), q = F.p; await q.addInitScript(() => { Cache.prototype.put = () => Promise.reject(new DOMException('plus de place', 'QuotaExceededError')); });
   await F.ouvre(DOIGT); await F.pese(); await F.temoin(); await F.touche('.qd-affiche [data-a="partir"]'); await q.waitForSelector('[data-a="partir-pret"]', { timeout: 60000 });
-  check('plus de place : le terrain est venu, en mémoire, et la page dit pour combien de temps', /prêt pour aujourd’hui\. Votre téléphone n’a plus assez de place pour le garder/.test(await F.texte('.qd-prep')), await F.texte('.qd-prep'));
+  check('plus de place : le terrain est venu, en mémoire, et la page dit pour combien de temps', /prêt pour aujourd’hui\. Ce téléphone ne peut pas le garder/.test(await F.texte('.qd-prep')), await F.texte('.qd-prep'));
   await F.partout('cette page', ['[data-a="partir-pret"]', '.qd-prep-tx']);
   const lourds = []; q.on('request', x => { if (/\/data\/(quad|cote-azur)\/.*\.(bin|webp)|three\.min/.test(x.url())) lourds.push(x.url()); });
   await F.roule('[data-a="partir-pret"]', REUSSI); await F.touche('.qd-bas [data-a="retour"]'); await F.texte('.qd-affiche');
   const bas = await F.texte('.qd-poids'), garde = await F.texte('.qd-garder'); await F.touche('.qd-chap [data-a="fiche"][data-v="premiers-tours"]'); await F.roule('.o-fiche .qd-go', { quitte: true }); await F.touche('.qd [data-a="retour"]');
-  check('… on part, on revient, on repart : rien n’est retéléchargé, et le menu ne promet pas le mode avion', !lourds.length && /Ce téléphone n’a plus la place de garder les? terrains?/.test(bas) && !/sans Internet|une seule fois/.test(await F.texte('.qd-vue')) && !garde, [lourds, bas, garde]);
-  await F.onglet('reglages'); check('… les réglages expliquent quoi faire, sans proposer de tout garder', /libérez un peu de mémoire/.test(await F.texte('.qd-stock')) && await q.locator('[data-a="tout"]').count() === 0, await F.texte('.qd-stock')); await F.partout('… et cette explication');
+  check('… on part, on revient, on repart : rien n’est retéléchargé, et le menu ne promet pas le mode avion', !lourds.length && /Ce téléphone ne peut pas garder les? terrains?/.test(bas) && !/sans Internet|une seule fois/.test(await F.texte('.qd-vue')) && !garde, [lourds, bas, garde]);
+  await F.onglet('reglages'); check('… les réglages expliquent quoi faire, sans proposer de tout garder', /plus assez de place, ou navigation privée.* Libérez un peu de place/.test(await F.texte('.qd-stock')) && await q.locator('[data-a="tout"]').count() === 0, await F.texte('.qd-stock')); await F.partout('… et cette explication');
   await F.ctx.close();
+  const N = await telephone(browser); await N.p.addInitScript(() => { CacheStorage.prototype.open = () => Promise.reject(new DOMException('The operation is insecure.', 'SecurityError')); }); await N.ouvre(DOIGT); await N.pese(); await N.temoin();
+  check('un navigateur qui refuse son cache : la grande touche ne promet rien, dès l’ouverture', /^\d+(,\d)? Mo à télécharger$/.test(await N.texte('.qd-affiche .qd-poids-go')) && /ne peut pas garder les terrains/.test(await N.texte('.qd-affiche .qd-poids')), await N.texte('.qd-affiche'));
+  await N.roule('.qd-affiche .qd-go', { quitte: true }); check('… et l’on roule quand même', await N.lances() === 1 && /Prêt pour aujourd’hui/.test(await N.texte('.qd-affiche .qd-poids')), await N.texte('.qd-affiche')); await N.ctx.close();
 }
 
 /* ================================================================ 6. le mode avion, pour de vrai : service worker et caches */

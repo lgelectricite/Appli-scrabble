@@ -1032,7 +1032,7 @@
   function sansPlace() { return GG.sim.charge.plein() || GG.sim.quadCharge.plein(); } // ce téléphone ne garde rien : on roule, mais il faudra tout reprendre la prochaine fois
   /* un téléphone qui garde les terrains ne les télécharge qu’une fois. Plein, il ne le promet nulle part */
   function uneFois() { return sansPlace() ? '' : ', une seule fois'; }
-  function ensuite() { return sansPlace() ? 'Ce téléphone n’a plus la place de garder les terrains.' : 'Ensuite, tout marche sans Internet.'; }
+  function ensuite() { return sansPlace() ? 'Ce téléphone ne peut pas garder les terrains.' : 'Ensuite, tout marche sans Internet.'; }
   /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
   function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
   function enjeu() { // la carte et les machines du départ que propose la page où l’on est
@@ -1045,9 +1045,9 @@
   }
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
-    if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent une seule fois, avec Internet.' : '';
+    if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent avec Internet' + uneFois() + '.' : '';
     if (q.n) return horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : ensuite();
-    return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone n’a plus la place de garder le terrain.' : 'Tout est sur ce téléphone\u00a0: jouable sans Internet.';
+    return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone\u00a0: jouable sans Internet.';
   }
 
   /* ---------- l’accueil : l’affiche, puis le carnet de route ---------- */
@@ -1287,8 +1287,8 @@
     }).join('') + ligne(profil('sanglier', teinteDe('sanglier')), 'Machines', (la ? la + ' sur 4' : '') + (poids ? (la ? ', ' : '') + mo(poids) : la ? ', les autres arrivent' : 'pas encore en ligne'), la === 4) + '</ul>';
     manque = w.base + w.reste;
     if (D.tout) h += jaugeTout();
-    else h += (!manque ? '<p class="qd-ok">' + (sansPlace() ? 'Tout est prêt pour aujourd’hui. Ce téléphone n’a plus la place de le garder\u00a0: il faudra le reprendre la prochaine fois.' : 'Tout le jeu est là. Vous pouvez rouler partout, même sans réseau.') + '</p>' :
-      sansPlace() ? '<p>Ce téléphone n’a plus la place de garder les terrains. On roule quand même, mais il faut les reprendre à chaque fois\u00a0: libérez un peu de mémoire, puis rouvrez l’appli.</p>' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(manque) + ')</button>') +
+    else h += (!manque ? '<p class="qd-ok">' + (sansPlace() ? 'Tout est prêt pour aujourd’hui. Ce téléphone ne peut pas le garder\u00a0: il faudra le reprendre la prochaine fois.' : 'Tout le jeu est là. Vous pouvez rouler partout, même sans réseau.') + '</p>' :
+      sansPlace() ? '<p>Ce téléphone ne peut pas garder les terrains\u00a0: plus assez de place, ou navigation privée. On roule quand même, mais il faut les reprendre à chaque fois. Libérez un peu de place, puis rouvrez l’appli.</p>' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(manque) + ')</button>') +
       (w.vide ? '' : V.efface ? '<div class="qd-sur"><p>Effacer les terrains de ce téléphone\u00a0? Vos étoiles et vos chronos restent.</p><div><button type="button" class="btn danger" data-a="effacer-oui">Effacer</button><button type="button" class="btn" data-a="effacer-non">Garder</button></div></div>' : '<button type="button" class="btn link" data-a="effacer">Rendre la place prise par les terrains</button>');
     return h + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '');
   }
@@ -1300,7 +1300,7 @@
     var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger' + uneFois() + '. ', b;
     if (D.pret) {
       t = 'Le terrain est là';
-      p = sansPlace() ? 'Il est prêt pour aujourd’hui. Votre téléphone n’a plus assez de place pour le garder\u00a0: la prochaine fois, il faudra le télécharger de nouveau.' : 'Il est rangé sur votre téléphone, prêt à rouler même sans Internet.';
+      p = sansPlace() ? 'Il est prêt pour aujourd’hui. Ce téléphone ne peut pas le garder\u00a0: la prochaine fois, il faudra le télécharger de nouveau.' : 'Il est rangé sur votre téléphone, prêt à rouler même sans Internet.';
       if (penche() && aDemander()) plus = '<p class="qd-note">Au départ, touchez «\u00a0Autoriser\u00a0»\u00a0: le téléphone sera votre guidon.</p>';
       b = go('En route', 'partir-pret', '', c.nom);
     } else if (D.occupe) {
@@ -1643,8 +1643,8 @@
     function rate(x) {
       if (fini) return;
       if (!x || typeof x.code !== 'string') console.error(x);
-      // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai
-      if (x && x.code === 'abime') GG.sim.quadCharge.jeter({ carte: c.carte, vehicules: c.vehicules, chemin: x.chemin });
+      // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai. Sans son nom, on ne jette rien : la faute est peut-être au décor commun, que charge.js garde
+      if (x && x.code === 'abime' && x.chemin) GG.sim.quadCharge.jeter({ chemin: x.chemin });
       echec(x && x.code === 'annule' ? '' : messageDe(x));
     }
     GG.sim.charge.scripts(['ecran']).then(function (absents) {
@@ -1701,7 +1701,7 @@
     if (k === 'hors-ligne') return messageHorsLigne(V.cible);
     if (k === 'reseau') return avant ? 'Internet ne répond pas. Vérifiez votre connexion, puis réessayez.' : 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.';
     if (k === 'script') { if (x.quoi) console.warn('Crampons, scripts absents\u00a0: ' + x.quoi.join(', ')); return 'Il manque un morceau du jeu sur ce téléphone. Ouvrez l’appli avec Internet, puis réessayez.'; }
-    if (k === 'abime') return 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
+    if (k === 'abime' && x.chemin) return 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
     if (k && typeof k === 'string' && x.message) return x.message;         // nos erreurs portent un mot et une phrase ; celles du navigateur un nombre ou rien, et un texte en anglais qui n’aide personne
     return 'Le jeu n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }

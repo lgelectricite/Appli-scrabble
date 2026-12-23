@@ -55,7 +55,7 @@
   var ETAPES = [[/^cartes\//, 'Le relief, mesuré au laser…'], [/^matieres\//, 'La roche, la terre et la boue…'], [/^nature\//, 'Les pierres et les arbres…'], [/^vehicules\//, 'Les machines…'], [/./, 'Les derniers détails…'], [null, 'La haute finesse…']];
 
   var memoire;
-  function vierge() { memoire = { table: null, fraiche: false, lecture: null, blobs: {}, enCours: {}, plein: false, suite: null, stop: null, minuteur: 0 }; }
+  function vierge() { memoire = { table: null, fraiche: false, lecture: null, blobs: {}, enCours: {}, plein: false, ferme: false, suite: null, stop: null, minuteur: 0 }; }
   vierge();
 
   /* ---------- erreurs lisibles ---------- */
@@ -122,7 +122,10 @@
 
   /* ---------- le cache ---------- */
   function avecCache() { return typeof caches !== 'undefined' && !!caches.open; }
-  function ouvre() { return avecCache() ? caches.open(CACHE).catch(function () { return null; }) : Promise.resolve(null); }
+  function ouvre() {                                           /* un cache qui refuse de s’ouvrir (navigation privée, réglages du navigateur) ne garde rien non plus : cela se dit, et se retente à chaque fois */
+    if (!avecCache()) return Promise.resolve(null);
+    return caches.open(CACHE).then(function (c) { memoire.ferme = false; return c; }, function () { memoire.ferme = true; return null; });
+  }
   function rayon() {                                           /* les adresses déjà sur le téléphone, ou en mémoire */
     return ouvre().then(function (c) { return c ? c.keys() : []; }).catch(function () { return []; }).then(function (ks) {
       var o = {}, k;
@@ -222,12 +225,13 @@
     return moi.p;
   }
   /* plusieurs fichiers, n de front, dans l’ordre de la liste. Au premier qui échoue pour de bon, on n’en commence plus d’autre et la jauge ne
-     bouge plus ; ceux qui étaient en route finissent sans bruit, et seront là à la prochaine demande */
-  function lot(l, n, signal, jauge, douce) {
+     bouge plus ; ceux qui étaient en route finissent sans bruit, et seront là à la prochaine demande. garde : on ne les prend que pour les garder,
+     inutile de continuer sur un téléphone qui ne garde plus rien */
+  function lot(l, n, signal, jauge, douce, garde) {
     var i = 0, files = [], k, rate = false;
     function octets(o, f) { if (!rate && !(signal && signal.aborted)) jauge.octets(o, f); }
     function un() {
-      if (rate || i >= l.length || memoire.plein && fine(l[i].chemin)) return Promise.resolve();      /* plus de place : la haute finesse ne serait pas gardée */
+      if (rate || i >= l.length || plein() && (garde || fine(l[i].chemin))) return Promise.resolve();      /* plus de place : la haute finesse ne serait pas gardée */
       try { verifieArret(signal); } catch (e) { return Promise.reject(e); }
       var f = l[i++];
       return contenu(f, signal, octets, douce).then(function () { if (!rate) jauge.fichier(f); return un(); }, function (e) { rate = true; throw e; });
@@ -278,7 +282,7 @@
   /* La table neuve ne sert hors ligne que si l’on n’y perd rien : ce qui se jouait avec l’ancienne (une carte, un véhicule) se joue avec elle.
      Quand on roule avec la table gardée, on ne touche à rien : une mise à jour à moitié venue doit pouvoir se finir. */
   function adopte(t) {
-    if (!memoire.fraiche || !avecCache() || memoire.plein) return Promise.resolve(false);
+    if (!memoire.fraiche || plein()) return Promise.resolve(false);
     return Promise.all([tableGardee(), rayon()]).then(function (x) {
       var v = x[0], deja = x[1], perd = false;
       if (v) Object.keys(v.cartes).forEach(function (c) {
@@ -392,8 +396,8 @@
         if (l.length && horsLigne()) throw erreurReseau(total(l));
         n.recu = T - total(l);
         if (o.progres) o.progres(n.recu, T);
-        return lot(l, o.force ? 3 : 1, signal, n, !o.force).then(function () { return adopte(t); }).then(function () {
-          if (memoire.plein) throw erreur('place', 'Il n’y a plus assez de place sur ce téléphone pour tout garder.');
+        return lot(l, o.force ? 3 : 1, signal, n, !o.force, true).then(function () { return adopte(t); }).then(function () {
+          if (plein()) throw erreur('place', 'Ce téléphone ne peut pas tout garder\u00a0: plus assez de place, ou navigation privée.');
           return { complet: true };
         });
       });
@@ -409,7 +413,7 @@
     memoire.suite = memoire.stop = null;
   }
 
-  function plein() { return memoire.plein || !avecCache(); }
+  function plein() { return memoire.plein || memoire.ferme || !avecCache(); }
   function jeter(o) {
     o = o || {};
     return Promise.all([obtientTable(), tableGardee()]).then(function (x) {
