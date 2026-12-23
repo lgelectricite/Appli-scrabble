@@ -961,6 +961,11 @@ function filmJuste(p) {
   bonbons.apply(st, 0, { t: 'go' });
   delete st.jk; delete st.nf; delete st.rabTs;
   check('T9 : une ancienne sauvegarde (sans ces champs) accepte les jokers', bonbons.apply(st, 0, jkCuillere(27)).ok && st.jk.cuillere === 1 && st.players[0].fx.n === 'j1');
+  // … et ses vieux seuils d'étoiles se remettent à jour au premier joker, comme au premier échange
+  const vieux = jkNiveau(1, 4242), justes = JSON.stringify(vieux.stars);
+  vieux.stars = [7600, 14200, 19000];
+  delete vieux.vEt;
+  check('T9 : ancienne sauvegarde, un joker relit les seuils d’étoiles', bonbons.apply(vieux, 0, jkCuillere(27)).ok && JSON.stringify(vieux.stars) === justes && justes !== '[7600,14200,19000]', [justes, vieux.stars]);
 }
 
 // T10 : les effets

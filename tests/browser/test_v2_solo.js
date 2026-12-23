@@ -905,6 +905,16 @@ async function testJokersEcran(browser) {
     sac.stock.croix === 2 && st.jk.croix === 1 && st.players[0].moves === coups - 1 && JSON.stringify(lim) === '[true,true,"Éclair : plus d’Éclair dans cette partie","max"]', [sac.stock, st.jk, lim]);
   check('N3 les films des jokers s’arrêtent exactement sur la grille réelle', await p.evaluate(() => (document.getElementById('mini-area')._bb.ecarts || 0)) === 0);
 
+  // le moteur refuse un joker déjà débité (cas de secours) : il revient au stock
+  await scenario(p, enJeu(1) + ' st.goal.n = 900000;');
+  await p.evaluate(() => { const c = document.getElementById('mini-area')._bb.ctx; c.__act = c.act; c.act = a => a.t === 'joker' ? false : c.__act(a); });
+  ref = await joue();
+  await p.click('[data-jk="cuillere"]');
+  await toucheCase(p, 27);
+  await p.waitForTimeout(500);
+  await toucheCase(p, 27);
+  check('N3 joker refusé par le moteur : rendu au stock, rien de joué', await joue() === ref && await p.textContent('[data-jk="cuillere"] .bb-jk-pastille') === '×' + (await lisSac(p)).stock.cuillere, [ref, await joue()]);
+
   // la noisette se refuse, avec sa raison
   await scenario(p, enJeu(21));
   await ecouteSons(p);
@@ -1164,6 +1174,7 @@ async function testConfiserie(browser) {
     e.accueil === 'Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.' && e.solde === '0 pépite dans votre tirelire' && sac.kit === 2 && e.annule === 0 &&
     e.cuillere === '1 | 1 sur 3 en stock | true | Il manque ' + prix.cuillere + ' pépites' && e.croix === '1 | 1 sur 3 en stock | true | Il manque ' + prix.croix + ' pépites' &&
     e.bouton === 'Confiserie : 0 pépite' && await p.locator('.bb-jk-cadeau, .bb-jk-conf-btn.palpite').count() === 0, [e, sac]);
+  await posee(p, '.bb-voile');
   const w = await p.evaluate(() => { const c = document.querySelector('.bb-jk-conf'), f = c.querySelector('[data-a="ferme"]'), r = c.getBoundingClientRect(), t = document.querySelector('.bb-jk-etal');
     return { role: c.getAttribute('role') + ' ' + c.getAttribute('aria-label'), titre: c.querySelector('.bb-carte-lvl').textContent, haut: r.top, bas: r.bottom, ferme: f.getBoundingClientRect().bottom <= r.bottom, large: t.scrollWidth - t.clientWidth,
       prixDecrit: c.querySelector('.bb-jk-a-cuillere .bb-jk-prix').getAttribute('aria-describedby') === c.querySelector('.bb-jk-a-cuillere .bb-jk-manque').id }; });
