@@ -1046,6 +1046,7 @@ async function testJokersEcran(browser) {
   const phrase = [];
   for (const [w, h] of [[375, 548], [320, 568]]) {
     await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(300); // (la page prend la taille de lettre du petit écran un instant après avoir changé de taille)
     phrase.push((await p.evaluate(tx => { const t = document.querySelector('.bb-lvl-tag span'), d = t.parentNode, avant = t.textContent; t.textContent = tx; d.classList.add('bb-jk-consigne'); const e = t.scrollWidth - t.clientWidth; t.textContent = avant; return e; }, geste1)));
   }
   await p.setViewportSize({ width: 360, height: 640 });
@@ -1495,7 +1496,7 @@ async function testPochette(browser) {
   await ecouteSons(p);
   await p.dblclick('.bb-intro [data-a="go"]');
   b = await bascule(p); so = await sons(p); sac = await lisSac(p);
-  check('stock vidé ailleurs, tirelire pleine : pas une pépite prise sans l’avoir annoncé, le bouton passe au prix (et « Jouer ! » tapé deux fois laisse le lire)', !b.on && !b.off && b.mot === 'Plus de pochette en stock' && b.pastille === String(PRIX) && so === 'wrong' && (await etatJeu(p)).intro && sac.pts === PRIX + 10 && !sac.poch, [b, so, sac]);
+  check('stock vidé ailleurs, tirelire pleine : pas une pépite prise sans l’avoir annoncé, le bouton passe au prix (et « Jouer ! » tapé deux fois laisse le lire)', b && !b.on && !b.off && b.mot === 'Plus de pochette en stock' && b.pastille === String(PRIX) && so === 'wrong' && (await etatJeu(p)).intro && sac.pts === PRIX + 10 && !sac.poch, [b, so, sac]);
   await unTemps();
   await p.click('.bb-jk-poch');
   await jouer();

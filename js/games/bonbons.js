@@ -3669,8 +3669,6 @@
   }
   var TOUTES = [];
   for (var qd = 0; qd < NN; qd++) TOUTES.push(qd);
-  /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
-     suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
   /* la pochette vient de s'ouvrir : sa phrase se lit d'abord, la démonstration vient ensuite, sauf
      si la partie a déjà commencé (ce sera alors pour le niveau suivant) */
   function demoApres(V, ms) {
@@ -3680,6 +3678,8 @@
       if (V.ctx.state.n === n && V.sel < 0 && !V.jk && !V.modalCle) lanceDemo(V);
     }, ms);
   }
+  /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
+     suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
   function lanceDemo(V) {
     if (!V.sac || !JOKERS_ACTIFS || V.busy || !aLEcran(V) || V.ctx.state.phase !== 'play') return;
     var sac = V.sac = lisSac(), k = '';
