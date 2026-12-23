@@ -77,12 +77,12 @@
    * Réglages trouvés par les pilotes simulés de tests/test_inclinaison.js (retard humain, tremblement, demi-course).
    */
   var PROFILS = {
-    avion: { assiste: { roulis: 28, tangage: 16, kr: 0.20, kt: 0.10 }, realiste: { roulis: 30, tangage: 16, kr: 0.30, kt: 0.20 } },
-    cigale: { assiste: { roulis: 28, tangage: 16, kr: 0.20, kt: 0.10 }, realiste: { roulis: 30, tangage: 16, kr: 0.30, kt: 0.20 } },
-    mistral: { assiste: { roulis: 28, tangage: 16, kr: 0.30, kt: 0.10 }, realiste: { roulis: 34, tangage: 22, kr: 0.55, kt: 0.60 } },
-    pelican: { assiste: { roulis: 26, tangage: 16, kr: 0.10, kt: 0.05 }, realiste: { roulis: 30, tangage: 16, kr: 0.10, kt: 0.30 } },
-    comete: { assiste: { roulis: 26, tangage: 16, kr: 0.10, kt: -0.10 }, realiste: { roulis: 30, tangage: 18, kr: 0.05, kt: 0.40 } },
-    zenith: { assiste: { roulis: 26, tangage: 16, kr: 0.10, kt: -0.10 }, realiste: { roulis: 30, tangage: 18, kr: 0.05, kt: 0.40 } },
+    avion: { assiste: { roulis: 32, tangage: 20, kr: 0.20, kt: 0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.30, kt: 0.20 } },
+    cigale: { assiste: { roulis: 32, tangage: 20, kr: 0.20, kt: 0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.30, kt: 0.20 } },
+    mistral: { assiste: { roulis: 32, tangage: 20, kr: 0.30, kt: 0.10 }, realiste: { roulis: 40, tangage: 26, kr: 0.55, kt: 0.60 } },
+    pelican: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: 0.05 }, realiste: { roulis: 38, tangage: 22, kr: 0.10, kt: 0.30 } },
+    comete: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.05, kt: 0.40 } },
+    zenith: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.05, kt: 0.40 } },
     voiture: { assiste: { roulis: 38, tangage: 18, kr: 0.45, kt: 0.40 }, realiste: { roulis: 45, tangage: 18, kr: 0.40, kt: 0.40 } }
   };
   var ZONE_R = 1.5, ZONE_T = 1.2;                /* zone morte, en degrés de téléphone (indépendante de la sensibilité) */

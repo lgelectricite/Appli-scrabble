@@ -232,7 +232,7 @@ function virage(id, mode, chaine, graine) {
     const ey = 900 - vu.y, reste = ecart(but - vu.route), tourne = 9.81 * Math.tan(vu.roulis * RAD) / Math.max(20, vu.vsol) * DEG;
     const gam = mode === 'assiste' && Math.abs(ey) < 6 ? 0 : borne(ey * 0.12 - vu.vz * 0.05, -4, 4);
     if (t < 3) { vol(vu, 0, gam, DT); return; }
-    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.6 : 22) + 0.75))) { phase = 1; t1 = t; }
+    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.1 : 14) + 0.75))) { phase = 1; t1 = t; }
     vol(vu, phase === 0 ? phi : Math.abs(reste) < 1.2 ? 0 : borne(reste * 1.3, -10, 10), gam, DT);
   });
   const l = r.trace;

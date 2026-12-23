@@ -234,7 +234,7 @@ console.log('--- Interface du cahier ---');
 /* ================= SIGNES ================= */
 console.log('--- Sens des commandes ---');
 MODES.forEach(mode => {
-  const essai = (id, k, v) => { const a = V.creer(id, { y: 1500, cap: 0, assistance: mode }), t0 = a.tangage; voler(a, {}, id === 'mistral' && k === 'roulis' ? 0.5 : id === 'zenith' ? 3 : 1.6, (b, c) => { c[k] = v; }); return { a: a, t0: t0 }; };
+  const essai = (id, k, v) => { const a = V.creer(id, { y: 1500, cap: 0, assistance: mode }), t0 = a.tangage; voler(a, {}, id === 'mistral' && k === 'roulis' ? 0.5 : id === 'zenith' ? 3.4 : id === 'comete' ? 2.6 : 1.6, (b, c) => { c[k] = v; }); return { a: a, t0: t0 }; };
   const non = [];
   IDS.forEach(id => {
     let r = essai(id, 'tangage', 0.35); if (!(r.a.vz > 0.5 && r.a.tangage > r.t0)) non.push(id + ' tirer');
@@ -427,7 +427,7 @@ console.log('--- Atterrissage par un petit pilote d’essai ---');
   const ev = voler(a, calme, 16, (b, c) => {
     const e = -2.8 - b.vz; if (b.auSol) touche = true;
     c.volets = 1; c.gaz = b.hauteur < 4 || touche ? 0 : 0.15; c.roulis = borne(-b.roulis * 0.05, -1, 1); it = borne(it + e * 0.0015, -0.3, 0.5);
-    c.tangage = touche ? 0.15 : b.hauteur < 0.8 ? 0.6 : borne(it + e * 0.12 - b.w.x * 0.6, -1, 1); c.freins = touche && b.roues[0].contact ? 0.3 : 0;
+    c.tangage = touche ? 0.15 : b.hauteur < 0.8 ? 0.8 : borne(it + e * 0.25 - b.w.x * 0.6, -1, 1); c.freins = touche && b.roues[0].contact ? 0.3 : 0;
     if (touche) haut = Math.max(haut, b.hauteur);
   }), to = ev.filter(e => e.t === 'touche');
   check('réaliste : arrondi trop tardif, l’avion rebondit sans casser', !a.casse && to.length > 1 && to[0].vz > 2.2 && entre(haut, 0.4, 2.5), 'toucher ' + to.map(e => f(e.vz, 2)).join(' puis ') + ' m/s, rebond ' + f(haut, 2) + ' m' + (a.casse ? ', ' + a.casse : ''));
@@ -664,7 +664,7 @@ console.log('--- Accidents ---');
     ['train oublié', /train rentré/, calme, 'comete', { y: 5, vitesse: 70, volets: 1, train: false }, { gaz: 0, train: false, volets: 1 }],
     ['aile dans le sol', /aile/, calme, 'cigale', { y: 6, vitesse: 34, volets: 1, assistance: 'realiste' }, { gaz: 0, roulis: 1 }],
     ['avion terrestre dans l’eau', /eau|mer/, mer, 'cigale', { y: 4, vitesse: 33, volets: 1 }, { gaz: 0 }],
-    ['survitesse', /Survitesse/, calme, 'cigale', { y: 3000, vitesse: 70, pente: -30, assistance: 'realiste' }, { gaz: 1, tangage: -0.15 }],
+    ['survitesse', /Survitesse/, calme, 'cigale', { y: 3000, vitesse: 70, pente: -30, assistance: 'realiste' }, { gaz: 1, tangage: -0.22 }],
     ['manche poussé à fond à grande vitesse', /g\u00a0:/, calme, 'comete', { y: 3000, vitesse: 160, assistance: 'realiste' }, { gaz: 0.6, tangage: -1, train: false }],
     ['forêt', /arbres/, bois, 'cigale', { y: 4, vitesse: 33, volets: 1 }, { gaz: 0, volets: 1 }]
   ];
