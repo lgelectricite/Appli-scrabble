@@ -91,8 +91,11 @@ check('mise minimale de 1 jeton acceptée', blackjack.apply(b, 0, { t: 'bet', v:
 check('double mise refusée', blackjack.apply(b, 0, { t: 'bet', v: 100 }).ok === false);
 check('jouer avant la donne refusé', blackjack.apply(b, 0, { t: 'hit' }).ok === false);
 check('mise de 25 valide', blackjack.apply(b, 1, { t: 'bet', v: 25 }).ok === true);
+// la suite dépend des cartes : jeu normal, manche déjà réglée, ou assurance proposée (as du croupier)
 check('donne : 2 cartes par joueur + 2 au croupier',
-  b.phase === 'play' || b.phase === 'result');
+  b.players.every(p => p.hand.length === 2) && b.dealer.length >= 2 &&
+  (b.phase === 'play' || b.phase === 'result' || (b.phase === 'assurance' && b.dealer[0] % 13 === 0)),
+  [b.phase, b.dealer, b.players.map(p => p.hand)]);
 if (b.phase === 'play') {
   check('hors tour refusé', blackjack.apply(b, 1 - b.turn, { t: 'hit' }).ok === false);
 }

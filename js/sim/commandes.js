@@ -8,7 +8,7 @@
  *   c.regler({inclinaison, inverse, sensibilite, gaucher, realiste | assistance})   c.etat(id, bool | 'texte')
  *   c.visible(bool)   c.gaz(v)   c.calibrer()   c.montrer(id, bool)   c.detruire()
  *
- * boutons : [{ id, icone, texte, bascule, maintien, place }] — icone : un nom de ICONES, ou un emoji.
+ * boutons : [{ id, icone, texte, nom, bascule, maintien, place }] — icone : un nom de ICONES, ou un emoji ; nom : ce que dit le lecteur d'écran.
  * Sans `boutons`, un avion reçoit BOUTONS_AVION. Identifiants d'actions, communs aux boutons, au clavier
  * et à la manette : 'train', 'volets+', 'volets-', 'freins' (maintien), 'camera', 'action', 'aerofreins',
  * 'inverseurs'. 'pause' ne passe pas par `actions` : il appelle ecran.pause() directement.
@@ -67,8 +67,8 @@
 
   var BOUTONS_AVION = [
     { id: 'train', icone: 'train', texte: 'Train' },
-    { id: 'volets+', icone: 'volets+', texte: 'Volets +' },
-    { id: 'volets-', icone: 'volets-', texte: 'Volets −' },
+    { id: 'volets+', icone: 'volets+', texte: 'Volets', nom: 'Sortir les volets' },
+    { id: 'volets-', icone: 'volets-', texte: 'Volets', nom: 'Rentrer les volets' },
     { id: 'freins', icone: 'freins', texte: 'Freins', maintien: true },
     { id: 'camera', icone: 'camera', texte: 'Vue' },
     { id: 'pause', icone: 'pause', texte: '' }
@@ -227,7 +227,7 @@
       poseGaz();
     }
     if (type === 'avion') {
-      G.max = (o.crans && o.crans.haut) || 'TO/GA';
+      G.max = (o.crans && o.crans.haut) || 'Plein gaz';
       G.min = (o.crans && o.crans.bas) || 'Ralenti';
       G.el = cree('sim-gaz');
       G.el.innerHTML = '<div class="sim-gaz-rail"><i class="sim-gaz-plein"></i><b></b><b></b><b></b></div><div class="sim-gaz-main"><i></i></div><div class="sim-gaz-dit"></div>';
@@ -316,7 +316,7 @@
       b.tabIndex = -1;
       b.className = 'sim-rond' + (d.id === 'action' ? ' grand' : '');
       b.setAttribute('data-id', d.id);
-      b.setAttribute('aria-label', d.texte || (d.id === 'pause' ? 'Pause' : d.id));
+      b.setAttribute('aria-label', d.nom || d.texte || (d.id === 'pause' ? 'Pause' : d.id));
       b.innerHTML = '<span class="sim-rond-ic"></span><span class="sim-rond-tx"></span>';
       if (ICONES[d.icone]) b.firstChild.innerHTML = ICONES[d.icone]; else b.firstChild.textContent = d.id === 'centrer' ? '' : d.icone || '•';
       b.lastChild.textContent = d.texte || '';
@@ -343,6 +343,7 @@
       if (G.el) {
         G.bas = 18 * u;
         var hauteur = borne(ecran.h - ecran.marges.h - ecran.marges.b - 100 * u, 150, 250 * u);
+        if (R.gaucher) hauteur = Math.max(150, Math.min(hauteur, ecran.h - ecran.marges.h - ecran.marges.b - G.bas - 98));      /* le carton d’étape est de ce côté-là, juste au-dessus */
         G.el.style.height = hauteur.toFixed(1) + 'px';
         G.course = hauteur - 28 * u;
         poseGaz();

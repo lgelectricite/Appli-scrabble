@@ -2,7 +2,8 @@
  * « Ciel d’Azur » piloté en inclinant le téléphone, dans un vrai navigateur, avec un faux iPhone :
  * un capteur simulé à 60 mesures par seconde et la question d’autorisation d’iOS.
  *   autorisation dans le geste « Décoller », prise en main du premier vol, les ordres dans le bon sens, pouces libres,
- *   regard au doigt, « Centrer », page qui tourne en plein virage, capteur qui se tait, refus, choix du joueur gardé.
+ *   regard au doigt, « Centrer », page qui tourne en plein virage, capteur qui se tait, téléphone posé sur la table, refus,
+ *   choix du joueur gardé. Et la mise en page du vol à 667 × 331 : rien ne se touche, ni ne sort de l’écran.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion_inclinaison.js
  *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder
@@ -37,6 +38,41 @@ function telephone(accord) {
     if (Math.abs(gamma) > 90) { beta = beta >= 0 ? 180 - beta : -180 - beta; gamma += gamma > 0 ? -180 : 180; }
     window.dispatchEvent(new E('deviceorientation', { alpha: 0, beta, gamma }));
   }, 1000 / 60);
+}
+
+/*
+ * Dans la page, boucle arrêtée : chaque vue, au sol puis en vol, avec le conseil le plus long, la radio la plus bavarde, puis le tableau ouvert.
+ * Rend tout ce qui se touche ou sort de l’écran. Les boutons ronds comptent pour des ronds.
+ */
+async function miseEnPage([main, gaucher]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, plein = document.getElementById('sim-plein'), mal = new Set();
+  j.R.inclinaison = main === 'incline'; j.R.gaucher = !!gaucher; j.cmd.regler({ inclinaison: j.R.inclinaison, gaucher: !!gaucher }); tab.regler({ gaucher: !!gaucher }); H.place();
+  const voit = e => { let o = 1; for (let q = e; q && q !== document.body; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden') return 0; o *= +s.opacity; } return o; };
+  const lis = cas => {
+    const c = plein.getBoundingClientRect(), l = [...plein.querySelectorAll('.sim-rond,.sim-gaz-rail,.sim-gaz-dit,.av-etape,.av-cap,.av-radio,.av-conseil,.av-barre,.sk-tirette,.sk-voyant,.sk-mot,.av-puces span')].filter(e => e.getBoundingClientRect().width > 3 && voit(e) > 0.25).map(e => { const r = e.getBoundingClientRect(); return { e, n: e.className.split(' ')[0] + '«' + e.textContent.trim().slice(0, 16) + '»', x: r.left, y: r.top, X: r.right, Y: r.bottom, rond: /sim-rond/.test(e.className) }; });
+    l.forEach(a => { if (a.x < c.left - 1 || a.y < c.top - 1 || a.X > c.right + 1 || a.Y > c.bottom + 1) mal.add(cas + ' : ' + a.n + ' sort de l’écran'); });
+    l.forEach((a, i) => l.slice(i + 1).forEach(b => {
+      if (a.e.contains(b.e) || b.e.contains(a.e)) return;
+      const w = Math.min(a.X, b.X) - Math.max(a.x, b.x), h = Math.min(a.Y, b.Y) - Math.max(a.y, b.y);
+      if (w <= 2 || h <= 2) return;
+      const R = q => (q.X - q.x) / 2, o = a.rond ? a : b, r = a.rond ? b : a, cx = (o.x + o.X) / 2, cy = (o.y + o.Y) / 2;
+      if (a.rond && b.rond && Math.hypot(cx - (r.x + r.X) / 2, cy - (r.y + r.Y) / 2) >= R(a) + R(b) - 1) return;
+      if (a.rond !== b.rond && Math.hypot(Math.max(r.x - cx, 0, cx - r.X), Math.max(r.y - cy, 0, cy - r.Y)) >= R(o) - 1) return;
+      mal.add(cas + ' : ' + a.n + ' et ' + b.n + ', ' + Math.round(w) + ' × ' + Math.round(h) + ' (' + [a.x, a.y, a.X, a.Y].map(Math.round) + ' et ' + [b.x, b.y, b.X, b.Y].map(Math.round) + ')');
+    }));
+  };
+  for (const vue of ['poursuite', 'pilote']) for (const sol of [true, false]) for (const cas of ['conseil', 'radio', 'tableau', 'panne', 'panne et radio']) {
+    if (cas === 'panne' && !P.systemes.pannes.length) { P.a.auSol = false; GG.sim.test.panne('feu', { moteur: 1 }); GG.sim.test.avancer(5, true); }      /* le bandeau rouge et son bouton « Faire », de vrais mots sur deux lignes */
+    if (cas === 'panne' && !tab.annonce) mal.add('la panne n’a pas de bandeau');
+    GG.sim.test.camera(vue); P.a.auSol = sol; P.alarme = null; tab.ouvrir(cas === 'tableau' ? 'moteurs' : null);
+    j.cmd.montrer('freins', sol); j.cmd.montrer('train', !(sol && vue === 'pilote' && main === 'doigt')); j.cmd.montrer('inverseurs', sol); j.cmd.montrer('aerofreins', !sol);
+    H.neuf(); H.el.classList.remove('titree');
+    if (/radio/.test(cas)) H.radio('Trop vite\u00a0! Non, trop lent\u00a0! Les deux à la fois\u00a0? C’est impossible\u00a0: les sondes mentent. On revient aux bases, assiette et poussée.', true, 'Tour de contrôle');
+    for (let i = 0; i < 16; i++) { P.conseil = { id: 'essai', txt: 'Poussez très doucement jusqu’à toucher l’eau' }; j.bord.maj(0.1); H.image(0.1); H.textes(); }
+    await new Promise(f => setTimeout(f, 500));
+    lis((vue === 'pilote' ? 'au poste' : 'dehors') + (sol ? ', au sol, ' : ', en vol, ') + cas);
+  }
+  return [...mal];
 }
 
 (async () => {
@@ -113,9 +149,9 @@ function telephone(accord) {
   await enVol(o);
   await neutre(o);
   check('les pouces sont libres : plus de manche ni de zone, « Centrer » en place', !(await o.vu('.sim-manche-point')) && !(await o.vu('.sim-zone')) && await o.vu('[data-id="centrer"]'));
-  await o.main({ R: 20 });
+  await o.main({ R: 26 });
   check('téléphone penché à droite : ordre à droite', await attendOrdre(o, 'c.roulis > 0.3'), await o.ordre());
-  await o.main({ R: -20 });
+  await o.main({ R: -26 });
   check('… à gauche : ordre à gauche', await attendOrdre(o, 'c.roulis < -0.3'), await o.ordre());
   await o.main({ R: 0 });
   check('… revenu au neutre : plus d’ordre', await attendOrdre(o, 'Math.abs(c.roulis) < 0.02 && Math.abs(c.tangage) < 0.02'), await o.ordre());
@@ -135,6 +171,7 @@ function telephone(accord) {
   check('… et là où naissait le manche aussi', Math.abs(q.regard) > 0.15 && !q.manche, q);
   await o.main({ R: 22 });
   await attendOrdre(o, 'c.roulis > 0.3');
+  await attends(800);     // 22 degrés d’un coup : la prévision du capteur dépasse un instant (0,5), puis l’ordre se pose (0,437)
   const avant = await p.evaluate(() => { const e = GG.sim.test.jeu().e; return { image: e.angleImage, l: e.l, h: e.h }; }), r0 = await o.ordre();
   await o.tourne(341, 740, 'portraitPrimary', 0);     // iOS croit que le téléphone est debout, en plein virage
   await p.waitForFunction(() => GG.sim.test.jeu().e.angleCss === 90);
@@ -179,10 +216,36 @@ function telephone(accord) {
   await p.click('.av-pause [data-a="reprendre"]');
   await attends(900);
   await neutre(o);
-  await o.main({ R: 20 });
+  await o.main({ R: 26 });
   check('« En inclinant » depuis la pause : on repart en inclinant', await attendOrdre(o, 'c.roulis > 0.3') && (await o.garde()).commande === 'incliner', await o.garde());
-  await o.tape('.sim-cmd [data-id="pause"]');
+  /* 88° : l’écran face au plafond, et plus rien ne bouge */
+  await p.evaluate(() => { GG.sim.test.commander(null); GG.sim.test.jeu().P.a.y += 900; });
+  await o.main({ R: 0, A: -46 });
+  await p.waitForSelector('.av-pause', { timeout: 40000 }).catch(() => {});
+  q = await p.evaluate(() => { const e = document.querySelector('.av-pause'); return e ? [e.querySelector('small').textContent, e.querySelector('.av-note').textContent] : null; });
+  check('téléphone posé sur la table en plein vol : le jeu se met en pause et le dit', !!q && q[0] === 'Téléphone posé' && /neutre/.test(q[1]), q);
+  await o.image('5b-telephone-pose');
+  await o.main({ A: 0 });
+  await attends(400);
+  if (q) await p.click('.av-pause [data-a="reprendre"]');
+  await p.waitForSelector('.av-pause', { state: 'detached' });
+  await neutre(o);
+  check('… repris en main : le vol repart droit', await attendOrdre(o, 'Math.abs(c.roulis) < 0.03 && Math.abs(c.tangage) < 0.03'), await o.ordre());
+
+  console.log('--- La mise en page, petit téléphone (667 × 331) ---');
+  await o.tourne(667, 331, 'landscapePrimary', 90);
+  await p.waitForFunction(() => GG.sim.test.jeu().e.l === 667);
+  await p.evaluate(() => { const j = GG.sim.test.jeu(); j.e.boucle(() => {}); });
+  for (const main of [['incline'], ['incline', 'gaucher'], ['doigt']]) {
+    const mal = await p.evaluate(miseEnPage, main);
+    check((main[0] === 'doigt' ? 'au doigt' : 'en inclinant') + (main[1] ? ', gaucher' : '') + ' : conseil long, radio, tableau ouvert, panne, dehors et au poste, au sol et en vol, rien ne se couvre', !mal.length, mal.slice(0, 8));
+  }
+  await p.evaluate(() => { const j = GG.sim.test.jeu(); j.bord.tableau.ouvrir(null); GG.sim.test.camera('poursuite'); j.cmd.regler({ inclinaison: true }); j.e.pause(true); });
   await p.waitForSelector('.av-pause');
+  await attends(400);
+  q = await p.evaluate(() => { const E = document.getElementById('sim-plein').getBoundingClientRect(); return [...document.querySelectorAll('.av-pause-b button')].map(b => { const r = b.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { h: Math.round(r.height), dedans: r.top >= E.top && r.bottom <= E.bottom, libre: b.contains(x) }; }); });
+  check('pause : Reprendre, Recommencer et Quitter entiers, sans faire défiler', q.length === 3 && q.every(b => b.h >= 44 && b.dedans && b.libre), q);
+  await o.image('5c-pause-petite');
   await p.click('.av-pause [data-a="main:doigt"]');
   check('« Au doigt » depuis la pause : choix gardé', (await o.garde()).commande === 'doigt' && await p.evaluate(() => !GG.sim.test.jeu().cmd.inclinaison.branche()), await o.garde());
   await p.click('.av-pause [data-a="quitter"]');

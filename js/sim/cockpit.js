@@ -517,7 +517,7 @@
     }
   };
   /* petit afficheur à segments : une valeur, un titre facultatif */
-  function afficheur(l, h, f, titre, k) { return { l: l, h: h, fond: function (c) { c.fillStyle = '#060504'; c.fillRect(0, 0, l, h); if (titre) txt(c, titre, 8, h * 0.24, h * 0.24, P.gris, 'left', 500); }, cle: f, dessin: function (c, X) { var s = f(X), t = min(h * (titre ? 0.58 : 0.72), l * 1.75 / max(4, s.length)); txt(c, s, l - 10, titre ? h * 0.62 : h * 0.54, t, k || '#ffa53d', 'right', 700); } }; }
+  function afficheur(l, h, f, titre, k) { return { l: l, h: h, fond: function (c) { c.fillStyle = '#060504'; c.fillRect(0, 0, l, h); if (titre) txt(c, titre, 8, h * 0.24, h * 0.24, P.gris, 'left', 500); }, cle: f, dessin: function (c, X) { var s = f(X), t = min(h * (titre ? 0.5 : 0.72), l * 1.75 / max(4, s.length)); txt(c, s, l - 10, titre ? h * 0.65 : h * 0.54, t, k || '#ffa53d', 'right', 700); } }; }
   function radio(i) { return { l: 408, h: 75, fond: function (c) { c.fillStyle = '#060504'; c.fillRect(0, 0, 408, 75); trait(c, 204, 8, 204, 67, 2, '#3a2c18'); }, cle: function (X) { return X.radio[i * 2] + X.radio[i * 2 + 1]; }, dessin: function (c, X) { txt(c, X.radio[i * 2], 192, 40, 46, '#ffa53d', 'right', 700); txt(c, X.radio[i * 2 + 1], 396, 40, 46, '#ffd9a0', 'right', 700); } }; }
   /* pages du calculateur de vol */
   function page(i) {
@@ -533,40 +533,68 @@
 
   /* ============================================================ montage */
 
+  /*
+   * Côté des images selon la qualité, dans l’ordre de FICHIERS (couleur, matière, jour, nuit, étiquettes, reflets, grain ; 0 : pas chargée).
+   * Au-delà, l’image à l’écran ne change plus : comparée point par point, de jour et de nuit, sur les quatre postes.
+   */
+  var COTES = { haute: [2048, 2048, 1024, 1024, 1024, 1024, 512], normale: [1536, 1024, 768, 768, 1024, 1024, 512], eco: [1024, 1024, 768, 768, 512, 1024, 0] };
+
+  /* les fichiers, tels quels : 1,2 Mo compressés. Décodées toutes d’avance, les images pèseraient cinquante fois plus */
   function charger(o, base) {
-    var don = o.donnees || {}, lire = o.lire || don.cockpit, dossier = o.racine || 'data/cockpits/';
-    function image(b) { return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(function () { return createImageBitmap(b); }); }
-    function un(f, genre) {
-      if (lire) return Promise.resolve(lire(f, genre));
-      return fetch(dossier + f).then(function (r) { if (!r.ok) throw new Error('cockpit : ' + f + ' (' + r.status + ')'); return genre === 'bin' ? r.arrayBuffer() : r.blob().then(image); });
-    }
-    return Promise.all(FICHIERS.map(function (s, i) { return un(s.charAt(0) === 'g' ? s : base + s, i ? 'image' : 'bin'); }));
+    var don = o.donnees || {}, lire = o.lire || don.cockpit, dossier = o.racine || 'data/cockpits/', eco = o.qualite === 'eco';
+    return Promise.all(FICHIERS.map(function (s, i) {
+      var f = s.charAt(0) === 'g' ? s : base + s; if (i === 7 && eco) return null;
+      if (lire) return lire(f, 'bin');
+      return fetch(dossier + f).then(function (r) { if (!r.ok) throw new Error('cockpit : ' + f + ' (' + r.status + ')'); return r.arrayBuffer(); });
+    }));
+  }
+  /* une image prête à envoyer, ramenée à l = cote points de large si elle est plus grande */
+  function decoder(b, cote) {
+    if (!(b instanceof ArrayBuffer)) return Promise.resolve(b);
+    var l = tailleWebp(b), op = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; b = new Blob([b], { type: 'image/webp' });
+    if (l && cote && l[0] > cote) { op.resizeWidth = cote; op.resizeHeight = rond(l[1] * cote / l[0]); op.resizeQuality = 'high'; }
+    return createImageBitmap(b, op).then(null, function () { return createImageBitmap(b); });
+  }
+  /* largeur et hauteur lues dans l’en-tête du fichier webp (formes simple, sans perte et étendue) */
+  function tailleWebp(b) {
+    var d = new DataView(b), k, g; if (b.byteLength < 30 || d.getUint32(0) !== 0x52494646) return null; g = d.getUint32(12);
+    if (g === 0x56503820) return [d.getUint16(26, true) & 16383, d.getUint16(28, true) & 16383]; if (g === 0x5650384C) { k = d.getUint32(21, true); return [(k & 16383) + 1, (k >>> 14 & 16383) + 1]; }
+    return g === 0x56503858 ? [(d.getUint32(24, true) & 0xffffff) + 1, (d.getUint32(26, true) >>> 8) + 1] : null;
   }
 
+  /* une image après l’autre, un souffle entre deux : pas d’à-coup, et jamais plus d’une image décodée à la fois */
   function creer(id, o) {
     var a = AVIONS[id] || [id, o.moteurs || 2];
-    return charger(o, a[0]).then(function (f) { return monter(f, id, o.moteurs || a[1], o); });
+    return charger(o, a[0]).then(function (f) {
+      var c = monter(f[0], id, o.moteurs || a[1], o); f[0] = null;
+      return c.installer(f).then(function () { return c; }, function (x) { c.detruire(); throw x; });
+    });
   }
+  function souffle() { return new Promise(function (ok) { setTimeout(ok, 12); }); }
 
   /* demi-flottant → nombre (table du ciel) */
   function deDemi(h) { var e = (h >> 10) & 31, m = h & 1023; return (h & 32768 ? -1 : 1) * (e === 0 ? m * 5.960464477539063e-8 : e === 31 ? 0 : Math.pow(2, e - 25) * (1024 + m)); }
 
-  function monter(fic, id, moteurs, o) {
+  function monter(bin, id, moteurs, o) {
     var THREE = o.THREE || racine.THREE, monde = o.monde || null, q = o.qualite || 'normale', eco = q === 'eco', haute = q === 'haute';
-    var paq = fic[0] instanceof ArrayBuffer ? O.lirePaquet(fic[0]) : fic[0], meta = paq.meta, D = deployer(paq, moteurs), V = preparerVitres(meta.vitres), np = meta.pieces.length, jeter = [], i, j, k;
+    var paq = bin instanceof ArrayBuffer ? O.lirePaquet(bin) : bin, meta = paq.meta, D = deployer(paq, moteurs), V = preparerVitres(meta.vitres), np = meta.pieces.length, jeter = [], i, j, k;
     var c = { meta: meta, id: id, poste: meta.nom, moteurs: moteurs, oeil: meta.oeil || { x: -0.53, y: 0, z: 0, fov: 47, tangage: -8.5 } };
     var fiche = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id] || { vitesses: {} };
     function jette(x) { jeter.push(x); return x; }
     var propre = GG.sim.postes && GG.sim.postes[meta.nom] || null;      // ce qu’un poste a de particulier (écrans, valeurs, pièces, voyants) : voir cockpit-amphibie.js
 
     /* ---------- textures ---------- */
-    var octets = 0;
-    function image(im, srgb, mip, aniso) {
-      var t = jette(new THREE.Texture(im)); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso || 1; t.needsUpdate = true;
-      octets += im.width * im.height * 4 * (mip ? 1.333 : 1); t.onUpdate = function () { t.onUpdate = null; if (im.close) im.close(); }; return t;   /* envoyée à la carte graphique : l’image décodée ne sert plus */
+    var octets = 0, jete = false, cotes = COTES[q] || COTES.normale;
+    function image(srgb, mip, aniso, rouge) {
+      var t = jette(new THREE.Texture(null)); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (rouge) { t.format = THREE.RedFormat; t.unpackAlignment = 1; }
+      t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso || 1; return t;
     }
-    var tCoul = image(fic[1], true, true, eco ? 2 : 4), tMat = image(fic[2], false, true, 1), tJour = image(fic[3], false, false), tNuit = image(fic[4], false, false), tTexte = image(fic[5], false, true, eco ? 2 : 8), tRefl = image(fic[6], false, true, 1), tGrain = eco || !fic[7] ? null : image(fic[7], false, true, 4);
+    /* l’image arrive : envoyée à la carte graphique, sa version décodée ne sert plus */
+    function remplir(t, im) {
+      t.image = im; t.needsUpdate = true; octets += im.width * im.height * (t.format === THREE.RedFormat ? 1 : 4) * (t.generateMipmaps || t === tMat ? 1.333 : 1);
+      t.onUpdate = function () { t.onUpdate = null; if (im.close) im.close(); };
+    }
+    var tCoul = image(true, true, eco ? 2 : 4), tMat = image(false, eco, 1), tJour = image(false, false), tNuit = image(false, false), tTexte = image(false, true, eco ? 2 : 8, true), tRefl = image(false, true, 1), tGrain = eco ? null : image(false, true, 4), images = [tCoul, tMat, tJour, tNuit, tTexte, tRefl, tGrain], coteMat = 0;
     /* pièces : quatre points de texture chacune (matrice 3 × 4, puis lueur) */
     var dp = new Float32Array(max(1, np) * 16), tPieces = jette(new THREE.DataTexture(dp, 4, max(1, np), THREE.RGBAFormat, THREE.FloatType)); tPieces.minFilter = tPieces.magFilter = THREE.NearestFilter; tPieces.generateMipmaps = false;
 
@@ -608,13 +636,25 @@
     for (k in (o.ecrans || {})) DES[k] = o.ecrans[k];
     var TO = meta.toiles || { vive: { l: 1536, h: 512, zones: VIVE }, lente: { l: 1412, h: 1024, zones: LENTE } }, ech = eco ? 0.62 : 1, tuiles = [];
     function toile(l, h) { var t = document.createElement('canvas'); t.width = l; t.height = h; t.ctx = t.getContext('2d', { alpha: false }); return t; }
+    /*
+     * L’image vive est une toile entière, renvoyée d’un bloc : ses grands écrans bougent ensemble. Sur l’image lente, un seul petit écran change
+     * à la fois : chacun a sa toile, et seule sa zone part vers la carte graphique (3 à 40 fois moins d’octets que l’image entière).
+     */
     function plan(P0, vive) {
-      var L = P0.l, H = P0.h, T = toile(rond(L * ech), rond(H * ech)), t = jette(new THREE.CanvasTexture(T)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = !eco; t.minFilter = eco ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = eco ? 1 : 4; T.ctx.fillStyle = '#000'; T.ctx.fillRect(0, 0, T.width, T.height);
-      jeter.push({ dispose: function () { T.width = T.height = 1; } });
-      for (var n in P0.zones) if (DES[n]) tuiles.push({ nom: n, d: DES[n], z: P0.zones[n], T: T, t: t, L: L, H: H, cle: null, vive: vive });
+      var L = P0.l, H = P0.h, l = rond(L * ech), h = rond(H * ech), T = vive ? toile(l, h) : null, t = jette(vive ? new THREE.CanvasTexture(T) : new THREE.DataTexture(new Uint8Array(l * h * 4), l, h)), n, z, x0, y0;
+      t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = !eco; t.magFilter = THREE.LinearFilter; t.minFilter = eco ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = eco ? 1 : 4; t.needsUpdate = true;
+      if (vive) { T.ctx.fillStyle = '#000'; T.ctx.fillRect(0, 0, l, h); jeter.push({ dispose: function () { T.width = T.height = 1; } }); } else t.onUpdate = function () { t.onUpdate = null; t.image.data = null; };
+      for (n in P0.zones) if (DES[n]) { z = P0.zones[n]; x0 = rond(z[0] * ech); y0 = rond(z[1] * ech); tuiles.push({ nom: n, d: DES[n], z: z, T: T || petite(rond((z[0] + z[2]) * ech) - x0, rond((z[1] + z[3]) * ech) - y0), t: t, L: L, H: H, cle: null, vive: vive, ou: vive ? null : new THREE.Vector2(x0, y0), src: null, envoi: false }); }
       return t;
     }
+    function petite(l, h) { var T = toile(l, h); jeter.push({ dispose: function () { T.width = T.height = 1; } }); return T; }
     U.tVif.value = plan(TO.vive, true); U.tLent.value = plan(TO.lente, false);
+    tuiles.forEach(function (t) { if (!t.vive) t.src = new THREE.Texture(t.T); });      // jamais envoyée elle-même : elle tient la toile pour copyTextureToTexture
+    var aEnvoyer = 0;
+    function envoyer(r) {      // les petites toiles repeintes, juste avant l’image
+      for (var i = 0, t; i < tuiles.length && aEnvoyer > 0; i++) { t = tuiles[i]; if (!t.envoi) continue; t.envoi = false; aEnvoyer--; t.t.generateMipmaps = !eco && !aEnvoyer; r.copyTextureToTexture(t.ou, t.src, t.t); }
+      U.tLent.value.generateMipmaps = !eco;
+    }
     var ge = jette(new THREE.BufferGeometry()), ep = [], en = [], eu = [], ei = [], ej = [], eN = [];
     meta.ecrans.forEach(function (e) {
       var t = null, m = e.m, b, b0 = ep.length / 3, N = e.rond ? 28 : 4, x, y; tuiles.forEach(function (x) { if (x.nom === e.nom) t = x; });
@@ -671,25 +711,32 @@
       var mo = jette(new THREE.ShaderMaterial({ uniforms: { tPieces: U.tPieces }, vertexShader: OMBRE_V, fragmentShader: 'void main() { gl_FragColor = vec4( 1.0 ); }', side: THREE.DoubleSide, colorWrite: false, toneMapped: false })), xo = new THREE.Mesh(g1, mo); xo.frustumCulled = false; xo.matrixAutoUpdate = false; so.add(xo);
     }
     function relief(r) {      // hauteur de la matière → pentes, une fois pour toutes
-      var im = tMat.image, l = im.width, h = im.height, s = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), ca = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt = jette(new THREE.WebGLRenderTarget(l, h, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 2 }));
+      var l = coteMat, h = coteMat, s = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), ca = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt = jette(new THREE.WebGLRenderTarget(l, h, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 2 }));
       var m = new THREE.ShaderMaterial({ uniforms: { t: { value: tMat } }, vertexShader: 'out vec2 vU; void main() { vU = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: RELIEF_F, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }), x = new THREE.Mesh(g, m); x.frustumCulled = false; s.add(x);
-      tMat.generateMipmaps = false; tMat.minFilter = THREE.LinearFilter; r.setRenderTarget(rt); r.render(s, ca); U.tMatiere.value = rt.texture; g.dispose(); m.dispose(); tMat.dispose(); reliefFait = true;
+      r.setRenderTarget(rt); r.render(s, ca); U.tMatiere.value = rt.texture; g.dispose(); m.dispose(); tMat.dispose(); reliefFait = true;
+    }
+    /* La carte d’ombre part vide, donc « tout au soleil » : sous un ciel sans soleil elle n’est jamais dessinée, et une carte absente éteindrait le tableau de bord. */
+    function ombreVide(r) { r.setRenderTarget(cible); r.state.buffers.depth.setMask(true); r.clear(true, true, false); ombrePrete = true; }
+    function ombre(r) {
+      var S = U.uS.value; sOmbre.copy(S); ombreSale = false; v1.set(CO[0] + S.x * 2.5, CO[1] + S.y * 2.5, CO[2] + S.z * 2.5); co.position.copy(v1); co.up.set(abs(S.y) > 0.95 ? 1 : 0, abs(S.y) > 0.95 ? 0 : 1, 0); co.lookAt(CO[0], CO[1], CO[2]); co.updateMatrix(); co.matrixWorld.copy(co.matrix); co.matrixWorldInverse.copy(co.matrixWorld).invert();
+      U.uOmbre.value.multiplyMatrices(co.projectionMatrix, co.matrixWorldInverse); r.setRenderTarget(cible); r.state.buffers.depth.setMask(true); r.render(so, co); ombrePrete = true;
+    }
+    /* un rendu à part, sans rien changer aux réglages du moteur de rendu */
+    function aPart(r, f) {
+      occupe = true; var rt = r.getRenderTarget(), auto = r.autoClear, omb = r.shadowMap.autoUpdate, xr = r.xr.enabled; r.xr.enabled = false; r.shadowMap.autoUpdate = false; r.autoClear = true;
+      f(r); r.setRenderTarget(rt); r.autoClear = auto; r.shadowMap.autoUpdate = omb; r.xr.enabled = xr; occupe = false;
     }
     if (eco) { /* sans relief : la matière brute sert telle quelle, on remet ses canaux dans l’ordre attendu */ poste.material.fragmentShader = POSTE_F.replace('vec4 ma = texture( tMatiere, vUv.xy );', 'vec4 mb = texture( tMatiere, vUv.xy ), ma = vec4( 0.5, 0.5, mb.r, mb.b );'); }
-    var occupe = false, inverse = new THREE.Matrix4(), v1 = new THREE.Vector3(), sOmbre = new THREE.Vector3(9, 9, 9), mBiais = new THREE.Matrix4();
+    var occupe = false, ombrePrete = eco, inverse = new THREE.Matrix4(), v1 = new THREE.Vector3(), sOmbre = new THREE.Vector3(9, 9, 9), mBiais = new THREE.Matrix4();
     function avant(r, scene, camera) {
       if (occupe) return;
       inverse.copy(grp.matrixWorld).invert(); U.uOeil.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse);
+      if (aEnvoyer) envoyer(r);
       if (eco) return;
-      /* la première fois, même sans soleil (départ au crépuscule) : une carte d’ombre jamais rendue n’a pas de contenu, et WebGL refuserait de dessiner tout le poste */
-      var S = U.uS.value, faire = !reliefFait || U.uNb.value > 0 && (ombreSale || S.distanceToSquared(sOmbre) > 1.2e-6); if (!faire && reliefFait) return;
-      occupe = true; var rt = r.getRenderTarget(), auto = r.autoClear, omb = r.shadowMap.autoUpdate, xr = r.xr.enabled; r.xr.enabled = false; r.shadowMap.autoUpdate = false; r.autoClear = true;
-      if (!reliefFait) relief(r);
-      if (faire) {
-        sOmbre.copy(S); ombreSale = false; v1.set(CO[0] + S.x * 2.5, CO[1] + S.y * 2.5, CO[2] + S.z * 2.5); co.position.copy(v1); co.up.set(abs(S.y) > 0.95 ? 1 : 0, abs(S.y) > 0.95 ? 0 : 1, 0); co.lookAt(CO[0], CO[1], CO[2]); co.updateMatrix(); co.matrixWorld.copy(co.matrix); co.matrixWorldInverse.copy(co.matrixWorld).invert();
-        U.uOmbre.value.multiplyMatrices(co.projectionMatrix, co.matrixWorldInverse); r.setRenderTarget(cible); r.state.buffers.depth.setMask(true); r.render(so, co);
-      }
-      r.setRenderTarget(rt); r.autoClear = auto; r.shadowMap.autoUpdate = omb; r.xr.enabled = xr; if (camera.viewport !== undefined) r.state.viewport(camera.viewport); occupe = false;
+      var faire = U.uNb.value > 0 && (ombreSale || U.uS.value.distanceToSquared(sOmbre) > 1.2e-6); if (!faire && reliefFait && ombrePrete) return;
+      if (!reliefFait && coteMat) aPart(r, relief);
+      if (faire) aPart(r, ombre); else if (!ombrePrete) aPart(r, ombreVide);
+      if (camera.viewport !== undefined) r.state.viewport(camera.viewport);
     }
     poste.onBeforeRender = avant;
 
@@ -717,13 +764,26 @@
       if (metrique === met) return; metrique = X.metrique = met; var kv = met ? 3.6 : 1.943844, v = X.vit; v.vs0 = nb(ve.vs0, 56) * kv; v.vs1 = nb(ve.vs1, 77) * kv; v.vr = nb(ve.vr, 71) * kv; v.vref = nb(ve.vref, 69) * kv; v.vmax = v.vne = nb(ve.vne, 180) * kv; v.vfe = nb(ve.vfe, 100) * kv; v.vno = v.vne * 0.8; v.pas = v.vne * 1.1 > 330 ? 100 : v.vne * 1.1 > 210 ? 50 : 20; v.max = Math.ceil(v.vne * 1.08 / v.pas) * v.pas;
       X.uv = met ? 'km/h' : 'kt'; X.ua = met ? 'm' : 'ft'; X.ud = met ? 'km' : 'NM'; X.kd = met ? 1000 : 1852; X.portee = met ? 20000 : 18520; X.pxV = met ? 1.7 : 2.6; X.vzMax = (id === 'mistral' ? 30 : id === 'cigale' ? 10 : 20) * (met ? 1 : 2); X.vzPas = met ? (X.vzMax > 25 ? 10 : X.vzMax > 15 ? 5 : 2) : (X.vzMax > 50 ? 20 : X.vzMax > 30 ? 10 : 5); X.uz = met ? 'm/s' : '× 100'; tuiles.forEach(function (t) { t.cle = null; });
     }
+    /*
+     * Vent affiché : ce que calcule une centrale, vitesse sur le sol moins vitesse dans l’air, lissé sur quelques secondes. Il comprend donc
+     * tout ce qui pousse l’avion (vent du jour, orages, reliefs). À l’arrêt, on lit celui du décor.
+     */
+    var air = new THREE.Vector3(), vq = new THREE.Quaternion(), ventLu = { x: 0, y: 0, z: 0 }, ventX = 0, ventZ = 0, ventVu = false;
+    function mesureVent(e, dt, kv) {
+      var V0 = nb(e.vv, 0), a = nb(e.alpha, 0) * RAD, b = nb(e.beta, 0) * RAD, w = null, t = ventVu ? min(1, dt / 4) : 1;
+      if (V0 > 15 && e.v && e.q && typeof e.v.x === 'number') { air.set(sin(b), -sin(a) * cos(b), -cos(a) * cos(b)).multiplyScalar(V0).applyQuaternion(vq.set(e.q.x, e.q.y, e.q.z, e.q.w)); ventLu.x = e.v.x - air.x; ventLu.z = e.v.z - air.z; w = ventLu; }
+      else if (monde && monde.vent) w = monde.vent(nb(e.x, 0), nb(e.y, 0) + 10, nb(e.z, 0), nb(e.temps, 0), ventLu) || ventLu;
+      if (!w || w.x - w.x !== 0 || w.z - w.z !== 0) return;
+      ventX += (w.x - ventX) * t; ventZ += (w.z - ventZ) * t; ventVu = true; X.ventF = Math.sqrt(ventX * ventX + ventZ * ventZ) * kv;
+      if (X.ventF > 0.5) { a = Math.atan2(-ventX, ventZ) / RAD; X.ventDe = a < 0 ? a + 360 : a; }
+    }
     function choisi(v, k) { return typeof v === 'number' ? v * k : null; }
     function mode(m, rien) { return m && m !== rien ? ('' + m).toUpperCase() : ''; }
     var voiture = o.vehicule === 'voiture', vifs = {}; (o.vif || []).forEach(function (n) { vifs[n] = 1; });
     function releverVoiture(v, dt, bord) { X.temps += dt; X.v = v; X.bord = bord || Z0; X.vi = abs(nb(v.vitesse, 0)) * (metrique ? 3.6 : 1.943844); X.tours = nb(v.regime, 0); X.essence = borne(nb(v.carburant, 1), 0, 1); X.cap = nb(v.cap, 0); X.sol = true; X.courant = 1; X.alertes = AUCUNE; if (monde && typeof monde.heureActuelle === 'number') X.heure = monde.heureActuelle; }
     function relever(e, s, dt, pil, gd) {
       if (voiture) { releverVoiture(e, dt, pil); return; }
-      var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils, i, se = s && s.etat, m, r, t; X.temps += dt;
+      var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils, i, se = s && s.etat, m, r, t; if (typeof e.temps === 'number') X.temps = e.temps; else X.temps += dt;
       X.vi = nb(e.vi, 0) * kv; X.vsol = nb(e.vsol, nb(e.vv, nb(e.vi, 0))) * kv; X.alt = nb(e.altitude, nb(e.y, 0)) * ka; X.haut = max(0, nb(e.hauteur, 9999)) * ka; X.vz = nb(e.vz, 0) * (metrique ? 1 : 1.9685); X.cap = nb(e.cap, 0); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol; X.mach = nb(e.vv, nb(e.vi, 0)) / 336; X.x = nb(e.x, 0); X.z = nb(e.z, 0);
       X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.aero = borne(nb(e.aerofreins, e.commandes ? nb(+e.commandes.aerofreins, 0) : 0), 0, 1); X.inv = borne(+(e.inverseurs !== undefined && typeof e.inverseurs !== 'object' ? e.inverseurs : e.commandes ? e.commandes.inverseurs : 0) || 0, 0, 1); X.n1 = nb(e.regime, 0); X.jet = X.nm > 1 && !(fiche.moteur && fiche.moteur.helice); X.tours = nb(e.tours, X.n1 * 2700); X.chaleur = X.tours > 200 ? 0.62 : 0.1; X.moteurOk = X.tours > 200 || X.jet; X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.eau = nb(e.eau, 0); X.eauMax = fiche.eauMax || 0;
       if (dt > 0) { if (X.capAvant === null) X.capAvant = X.cap; r = X.cap - X.capAvant; if (r > 180) r -= 360; if (r < -180) r += 360; X.taux += (borne(r / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = X.cap; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
@@ -733,11 +793,10 @@
       t = se && se.hydro; if (t) { X.hyd[0] = t.A ? nb(t.A.pression, 0) : 0; X.hyd[1] = t.B ? nb(t.B.pression, 0) : 0; X.hyd[2] = t.C ? nb(t.C.pression, 0) : 0; if (X.hyd[0] <= 1.5 && X.hyd[1] <= 1.5 && X.hyd[2] <= 1.5) { X.hyd[0] *= 207; X.hyd[1] *= 207; X.hyd[2] *= 207; } X.hydQ[0] = t.A ? borne(nb(t.A.quantite, 1), 0, 1) : 0; X.hydQ[1] = t.B ? borne(nb(t.B.quantite, 1), 0, 1) : 0; X.hydQ[2] = t.C ? borne(nb(t.C.quantite, 1), 0, 1) : 0; }
       t = se && se.elec; X.volts = t ? (nb(t.alternatif, 1) <= 1.5 ? nb(t.alternatif, 1) * 115 : t.alternatif) : 115; X.bat = t ? (nb(t.batterie, 1) <= 1.5 ? 21 + 7 * nb(t.batterie, 1) : t.batterie) : 27.8; X.courant = t && t.ecrans !== undefined ? borne(nb(+t.ecrans, 1), 0, 1) : 1; X.cab = se && se.cabine ? nb(se.cabine.altitude, 0) * ka : min(X.alt, 2000 * ka) * 0.3; X.apuN = se && se.apu ? nb(se.apu.n, 0) * (nb(se.apu.n, 0) <= 1.5 ? 100 : 1) : 0;
       if (s && s.lire) { X.pompes[0] = s.lire('pompe.gauche') !== false; X.pompes[1] = s.lire('pompe.centre') !== false; X.pompes[2] = s.lire('pompe.droite') !== false; }
-      X.alertes = s && s.alertes || AUCUNE; t = ''; for (i = 0; i < min(4, X.alertes.length); i++) t += X.alertes[i].id + X.alertes[i].niveau; X.cleAl = t;
-      X.cleSys = rond(X.hyd[0] / 4) + ',' + rond(X.hyd[1] / 4) + ',' + rond(X.hyd[2] / 4) + ',' + rond(X.volts) + ',' + rond(X.bat * 2) + ',' + rond(X.cab / 20) + X.pompes + X.gen;
-      X.ils = !!(il && il.actif); if (X.ils) { X.ilsLoc = borne(nb(il.loc, 0), -1.1, 1.1); X.ilsPente = borne(nb(il.pente, 0), -1.1, 1.1); X.ilsDist = nb(il.distance, 0) / X.kd; X.cleIls = '/' + rond(X.ilsLoc * 30) + '/' + rond(X.ilsPente * 30) + '/' + rond(X.ilsDist * 10); } else X.cleIls = '';
+      X.alertes = s && s.alertes || AUCUNE;
+      X.ils = !!(il && il.actif); if (X.ils) { X.ilsLoc = borne(nb(il.loc, 0), -1.1, 1.1); X.ilsPente = borne(nb(il.pente, 0), -1.1, 1.1); X.ilsDist = nb(il.distance, 0) / X.kd; }
       if (monde && typeof monde.heureActuelle === 'number') X.heure = monde.heureActuelle; X.capRes = cm * 0.5;
-      if (e.vent) { X.ventDe = nb(e.vent.de, X.ventDe); X.ventF = nb(e.vent.force, 5) * kv; }
+      if (e.vent) { X.ventDe = nb(e.vent.de, X.ventDe); X.ventF = nb(e.vent.force, 5) * kv; } else mesureVent(e, dt, kv);
       /* pilote automatique : valeurs choisies et modes */
       var pa = X.pa, pe = pil && pil.etat;
       if (pe) {
@@ -746,6 +805,12 @@
       }
       if (propre && propre.relever) propre.relever(X, e, s, dt, fiche, locales);
       if (gd && gd.actif) { pa.fdOn = true; pa.fdT = nb(gd.tangageVise, X.tang); pa.fdR = nb(gd.roulisVise, 0); } else pa.fdOn = false;
+    }
+    /* ce qui a changé à l’écran, en quelques textes : refaits quand un écran va les lire, pas à chaque image */
+    function cles() {
+      var i, t = '', pa = X.pa; for (i = 0; i < min(4, X.alertes.length); i++) t += X.alertes[i].id + X.alertes[i].niveau; X.cleAl = t;
+      X.cleSys = rond(X.hyd[0] / 4) + ',' + rond(X.hyd[1] / 4) + ',' + rond(X.hyd[2] / 4) + ',' + rond(X.volts) + ',' + rond(X.bat * 2) + ',' + rond(X.cab / 20) + X.pompes + X.gen;
+      X.cleIls = X.ils ? '/' + rond(X.ilsLoc * 30) + '/' + rond(X.ilsPente * 30) + '/' + rond(X.ilsDist * 10) : '';
       X.clePa = (pa.engage ? 'E' : '') + pa.lateral + pa.vertical + pa.manette + (pa.vitesse === null ? '' : rond(pa.vitesse)) + ',' + (pa.cap === null ? '' : rond(pa.cap)) + ',' + (pa.altitude === null ? '' : rond(pa.altitude)) + (pa.engage || pa.fdOn ? rond(pa.fdT * 6) + '.' + rond(pa.fdR * 4) : '');
     }
 
@@ -833,20 +898,22 @@
     /* ---------- écrans : on ne redessine que ce qui a changé, un grand écran au plus par image ---------- */
     var cumulV = 1, cumulL = 1, premier = true, tour = 0;
     function peindre(t) {
-      var c2 = t.T.ctx, z = t.z, d = t.d, kx = z[2] / (d.l || z[2]) * ech, ky = z[3] / (d.h || z[3]) * ech; c2.setTransform(1, 0, 0, 1, 0, 0); c2.save(); c2.beginPath(); c2.rect(rond(z[0] * ech), rond(z[1] * ech), rond(z[2] * ech), rond(z[3] * ech)); c2.clip(); c2.setTransform(kx, 0, 0, ky, z[0] * ech, z[1] * ech);
+      var c2 = t.T.ctx, z = t.z, d = t.d, kx = z[2] / (d.l || z[2]) * ech, ky = z[3] / (d.h || z[3]) * ech, ox = t.vive ? 0 : t.ou.x, oy = t.vive ? 0 : t.ou.y; c2.setTransform(1, 0, 0, 1, 0, 0); c2.save(); c2.beginPath(); c2.rect(rond(z[0] * ech) - ox, rond(z[1] * ech) - oy, rond(z[2] * ech), rond(z[3] * ech)); c2.clip(); c2.setTransform(kx, 0, 0, ky, z[0] * ech - ox, z[1] * ech - oy);
       if (d.centre) c2.translate((d.l || z[2]) / 2, (d.h || z[3]) / 2); if (d.fond) d.fond(c2, X); d.dessin(c2, X); c2.restore();
+      if (t.vive) t.t.needsUpdate = true; else if (!t.envoi) { t.envoi = true; aEnvoyer++; }
     }
     function ecrans(dt) {
       var i, t, n; cumulV += dt; cumulL += dt;
-      if (premier) { for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; t.cle = t.d.cle(X); peindre(t); t.t.needsUpdate = true; } premier = false; return; }
-      if (cumulV > (eco ? 0.07 : 0.045) && cumulL < 0.5) {      /* sous vingt images par seconde, la toile lente garde quand même son tour */ n = 0; for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; if (!t.vive) continue; var a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; } } if (n) U.tVif.value.needsUpdate = true; cumulV = 0; return; }
-      if (cumulL > 0.22) { for (n = 0, i = 0; i < tuiles.length && !n; i++) { t = tuiles[(tour + i) % tuiles.length]; if (t.vive) continue; a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; tour = (tour + i + 1) % tuiles.length; } } if (n) { U.tLent.value.needsUpdate = true; cumulL = 0.12; } else cumulL = 0; }
+      if (premier) { cles(); for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; t.cle = t.d.cle(X); peindre(t); } premier = false; return; }
+      if (cumulV > (eco ? 0.07 : 0.045) && cumulL < 0.5) {      /* sous vingt images par seconde, la toile lente garde quand même son tour */ cles(); for (i = 0; i < tuiles.length; i++) { t = tuiles[i]; if (!t.vive) continue; var a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); } } cumulV = 0; return; }
+      if (cumulL > 0.22) { cles(); for (n = 0, i = 0; i < tuiles.length && !n; i++) { t = tuiles[(tour + i) % tuiles.length]; if (t.vive) continue; a = t.d.cle(X); if (a !== t.cle) { t.cle = a; peindre(t); n = 1; tour = (tour + i + 1) % tuiles.length; } } cumulL = n ? 0.12 : 0; }
     }
 
     /* ---------- vie du poste ---------- */
-    var phase = 0, clig = 0, Z0 = { gouvernes: {} };
+    var vu = 0, phase = 0, clig = 0, Z0 = { gouvernes: {} };
     c.maj = function (e, s, dt, pil, gd) {
-      e = e || Z0; dt = borne(nb(dt, 0), 0, 0.1); var g = e.gouvernes || Z0.gouvernes, i, v, n = 0, t = premier ? 1 : min(1, dt * 14), bouge = false; if (s !== sysVu) { sysVu = s; connues = {}; } com.sys = s || null; com.e = e;
+      if (monde && monde.vuDuPoste) monde.vuDuPoste();
+      e = e || Z0; dt = borne(nb(dt, 0), 0, 0.1); if (abs(U.uTemps.value - vu) > 1) premier = true; vu = U.uTemps.value;      /* de retour au poste : tout se remet à l’heure d’un coup */ var g = e.gouvernes || Z0.gouvernes, i, v, n = 0, t = premier ? 1 : min(1, dt * 14), bouge = false; if (s !== sysVu) { sysVu = s; connues = {}; } com.sys = s || null; com.e = e;
       com.ail = borne(nb(g.aileron, 0), -1, 1); com.pro = borne(nb(g.profondeur, 0), -1, 1); com.dir = borne(nb(g.direction, 0), -1, 1); clig += dt; com.clig = clig % 0.9 < 0.5 ? 1 : 0.04;
       relever(e, s, dt, pil, gd); var avant = com.alarme; com.alarme = com.alerte = false; for (i = 0; i < X.alertes.length; i++) { if (X.alertes[i].niveau === 'alarme' && !X.alertes[i].acquit) com.alarme = true; if (X.alertes[i].niveau === 'alerte') com.alerte = true; } if (e.alarme !== undefined) com.alarme = !!e.alarme; if (com.alarme && !avant) { clig = 0; com.clig = 1; }
       U.uEmbrun.value = nb(X.embrun, 0); var pl = max(U.uPluie.value, U.uEmbrun.value), mode = locales['essuie-glace']; if (mode === undefined) mode = pl > 0.12 ? (pl > 0.55 ? 1 : 0.5) : 0; if (parNom.essuieG === undefined && !U.uBalai2.value.z) mode = 0; if (mode > 0 || phase > 0) { phase += dt * (mode > 0.7 ? 1.9 : 1.15); if (phase >= 1) phase = mode > 0 ? phase - 1 : 0; } com.essuie = 0.5 - 0.5 * cos(phase * 2 * PI); U.uBalai.value.w += ((mode > 0 ? 1 : 0) - U.uBalai.value.w) * min(1, dt * (mode > 0 ? 2.5 : 0.25)); U.uVent.value = borne(X.vi / (metrique ? 3.6 : 1.94) * 0.012, 0, 1.4);
@@ -872,9 +939,32 @@
     c.cles = function () { return Object.keys(parCle); };
     c.unites = function (n) { unites(n !== 'aviation'); };
     c.carte = function (l) { X.carte = l; }; c.plan = function (dep, arr) { X.depart = dep; X.but = arr; tuiles.forEach(function (t) { t.cle = null; }); };
+    /*
+     * Pose les images une à une. Avec un moteur de rendu (o.renderer), tout est déjà sur la carte graphique quand le joueur s’assied : relief et carte
+     * d’ombre faits, écrans peints une première fois. Sinon, le premier rendu s’en charge.
+     */
+    c.installer = function (fic) {
+      var r = o.renderer && o.renderer.initTexture ? o.renderer : null, i = 0;
+      function suivante() {
+        if (jete) return null; if (i >= images.length) return r ? finitions() : null;
+        var n = i++, t = images[n]; if (!t || !fic[n + 1]) return suivante();
+        return decoder(fic[n + 1], cotes[n]).then(function (im) {
+          fic[n + 1] = null; if (jete) { if (im.close) im.close(); return null; }
+          if (t === tMat) coteMat = im.width; remplir(t, im); if (r) r.initTexture(t); return souffle();
+        }).then(suivante);
+      }
+      function finitions() {
+        if (!eco) { aPart(r, relief); aPart(r, ombreVide); }
+        return souffle().then(function () {
+          if (jete) return null; c.maj(null, null, 0); premier = true; clarteVue = ventVu = false; X.capAvant = null; X.temps = X.taux = 0;
+          r.initTexture(U.tVif.value); envoyer(r); return souffle();
+        });
+      }
+      return Promise.resolve().then(suivante).then(function (x) { if (!jete && monde && monde.charge) monde.charge('poste', c.stats().texturesMo * 1048576); return x; });
+    };
     c.stats = function () { var oct = octets; oct += (TO.vive.l * TO.vive.h + TO.lente.l * TO.lente.h) * 4 * ech * ech * (eco ? 1 : 1.333) + (cible ? nO * nO * 3 : 0); return { triangles: D.triangles, etiquettes: E.nombre * 2, sommets: D.sommets, appels: eco ? 4 : 5, pieces: np, texturesMo: Math.round(oct / 104857.6) / 10 }; };
     c.reglages = U; c.gain = function (g) { GAIN = g; };
-    c.detruire = function () { if (grp.parent) grp.parent.remove(grp); jeter.forEach(function (j) { if (j && j.dispose) j.dispose(); }); if (cible && cible.depthTexture) cible.depthTexture.dispose(); fic.forEach(function (f) { if (f && typeof f.close === 'function') f.close(); }); jeter.length = 0; };
+    c.detruire = function () { if (!jete && monde && monde.charge) monde.charge('poste', 0); jete = true; if (grp.parent) grp.parent.remove(grp); images.forEach(function (t) { var im = t && t.image; if (im && im.close) im.close(); }); jeter.forEach(function (j) { if (j && j.dispose) j.dispose(); }); if (cible && cible.depthTexture) cible.depthTexture.dispose(); jeter.length = 0; };
     unites(o.unites !== 'aviation'); grp.updateMatrixWorld(true);
     return c;
   }
@@ -891,6 +981,6 @@
     return h = { groupe: c.groupe, camera: cam, poste: c, triangles: st.triangles + st.etiquettes, unites: c.unites, systemes: null, pilote: null, guide: null, maj: function (e, dt) { c.maj(e, h.systemes, dt, h.pilote, h.guide); } };
   }
 
-  GG.sim.cockpit = { creer: creer, habitacle: habitacle, AVIONS: AVIONS, FICHIERS: FICHIERS, ECRANS: ECRANS, deployer: deployer, preparerVitres: preparerVitres, eclairer: eclairer, auSoleil: auSoleil };
+  GG.sim.cockpit = { creer: creer, habitacle: habitacle, AVIONS: AVIONS, FICHIERS: FICHIERS, COTES: COTES, ECRANS: ECRANS, deployer: deployer, preparerVitres: preparerVitres, eclairer: eclairer, auSoleil: auSoleil };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.cockpit;
 })(typeof self !== 'undefined' ? self : globalThis);

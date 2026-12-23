@@ -25,7 +25,20 @@ function toile() {
 }
 global.document = { createElement: toile };
 const binaire = (f) => { const b = fs.readFileSync(path.join(DOSSIER, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const lire = (f, genre) => { if (!fs.existsSync(path.join(DOSSIER, f))) throw new Error('absent : ' + f); return genre === 'bin' ? binaire(f) : { width: 8, height: 8, close() { this.fermee = true; } }; };
+const lire = (f) => { if (!fs.existsSync(path.join(DOSSIER, f))) throw new Error('absent : ' + f); return binaire(f); };
+/* le décodeur du navigateur : des images à la taille demandée, et le compte de celles qui restent ouvertes */
+const decodees = { ouvertes: 0, plus: 0, total: 0, tailles: [] };
+global.createImageBitmap = async (b, op) => {
+  const d = new DataView(await b.arrayBuffer()), l = op.resizeWidth || (d.getUint16(26, true) & 16383), h = op.resizeHeight || (d.getUint16(28, true) & 16383);
+  decodees.ouvertes++; decodees.total++; decodees.plus = Math.max(decodees.plus, decodees.ouvertes); decodees.tailles.push(l + '×' + h);
+  return { width: l, height: h, close() { if (this.width) { this.width = this.height = 0; decodees.ouvertes--; } } };
+};
+/* un moteur de rendu qui ne fait que compter ce qu’on lui envoie */
+function moteurDeRendu() {
+  const j = { octets: 0, images: 0, zones: 0, rendus: 0, cibles: new Set() }; let cible = null;
+  return { j, autoClear: true, shadowMap: { autoUpdate: true }, xr: { enabled: false }, state: { buffers: { depth: { setMask() {} } }, viewport() {} }, getRenderTarget: () => cible, setRenderTarget(c) { cible = c; if (c) j.cibles.add(c); }, clear() { j.vides = (j.vides || 0) + 1; }, render() { j.rendus++; },
+    initTexture(t) { const v = t.version; if (t.vu === v) return; t.vu = v; j.images++; j.octets += t.image.width * t.image.height * 4; if (t.onUpdate) t.onUpdate(t); }, copyTextureToTexture(p, s, d) { this.initTexture(d); j.zones++; j.octets += s.image.width * s.image.height * 4; } };
+}
 const etatVol = () => ({ x: 0, y: 600, z: 0, vi: 75, vv: 77, vsol: 76, vz: -2, cap: 40, tangage: 2, roulis: 5, altitude: 600, hauteur: 580, regime: 0.5, gaz: 0.5, volets: 0, train: 0, auSol: false, carburant: 5000, vs: 52, g: 1, gouvernes: { aileron: 0, profondeur: 0, direction: 0 }, commandes: { train: false, volets: 0, aerofreins: 0, inverseurs: false }, ils: { actif: true, loc: 0.3, pente: -0.2, distance: 9000 } });
 
 (async () => {
@@ -99,10 +112,33 @@ const etatVol = () => ({ x: 0, y: 600, z: 0, vi: 75, vv: 77, vsol: 76, vz: -2, c
     const fc = { pilote: { x: -0.53, y: 0.9, z: -14.9, fov: 62, tangage: -2 }, poursuite: { recul: 52 } }, h = C.habitacle(c, fc);
     check(id + ' : prêt à remplacer l’habitacle dessiné', h.groupe === c.groupe && h.camera.poursuite === fc.poursuite && fc.pilote.fov === 62 && h.camera.pilote.fov === c.oeil.fov + 8 && Math.abs(c.groupe.position.y + c.oeil.y - 0.9) < 1e-6);
     h.maj({ regime: 0.5 }, 0.016);
-    const st = c.stats(); check(id + ' : textures sous 96 Mo', true, st.texturesMo + ' Mo annoncés avec des images factices'); c.detruire(); c.detruire(); check(id + ' : se détruit proprement, deux fois sans mal', !c.groupe.parent);
+    const st = c.stats(); check(id + ' : textures sous 42 Mo en qualité « normale »', st.texturesMo > 20 && st.texturesMo <= 42, st.texturesMo + ' Mo'); c.detruire(); c.detruire(); check(id + ' : se détruit proprement, deux fois sans mal', !c.groupe.parent);
     if (process.memoryUsage && id === 'comete') {
       const c2 = await C.creer(id, { THREE, monde, lire, qualite: 'eco' }); check(id + ' : la qualité « eco » se monte aussi', c2.stats().appels <= 5); c2.detruire();
     }
+  }
+  console.log('— Mémoire et à-coups');
+  check('aucune image décodée ne reste ouverte derrière un poste détruit', decodees.ouvertes === 0, decodees.ouvertes + ' sur ' + decodees.total);
+  for (const [q, maxi] of [['haute', 76], ['normale', 42], ['eco', 26]]) {
+    const r = moteurDeRendu(), poids = {}, monde = { nuit: 0, uniformes: { uPluie: { value: 0 }, uTemps: { value: 0 } }, charge: (n, o) => { poids[n] = o; }, vuDuPoste: () => { poids.vu = (poids.vu || 0) + 1; } }; Object.assign(decodees, { ouvertes: 0, plus: 0, total: 0, tailles: [] });
+    const c = await C.creer('comete', { THREE, monde, lire, qualite: q, renderer: r }), st = c.stats(), avant = r.j.octets;
+    check(q + ' : ' + maxi + ' Mo de textures au plus', st.texturesMo <= maxi, st.texturesMo + ' Mo, images ' + decodees.tailles.join(' '));
+    check(q + ' : une seule image décodée à la fois, toutes refermées', decodees.plus === 1 && decodees.ouvertes === 0, decodees.plus + ' au plus, ' + decodees.ouvertes + ' ouverte(s)');
+    const ombre = c.reglages.tOmbre.value; check(q + ' : la carte d’ombre existe avant le premier soleil', q === 'eco' ? !ombre : r.j.vides === 1 && [...r.j.cibles].some((k) => k.depthTexture === ombre), r.j.vides || 0);
+    const e = etatVol(); let poste = null; c.groupe.traverse((o) => { if (o.isMesh && o.onBeforeRender.length === 3) poste = o; }); c.groupe.updateMatrixWorld(true); const cam = new THREE.PerspectiveCamera();
+    c.maj(e, null, 0.016); poste.onBeforeRender(r, null, cam); r.initTexture(c.reglages.tVif.value); check(q + ' : en s’asseyant, moins de 12 Mo partent vers la carte graphique', r.j.octets - avant < 12 * 1048576, ((r.j.octets - avant) / 1048576).toFixed(1) + ' Mo');
+    r.j.octets = 0; r.j.zones = 0; for (let i = 0; i < 300; i++) { e.carburant -= 3; e.altitude += 0.4; e.cap += 0.05; c.maj(e, null, 1 / 60); poste.onBeforeRender(r, null, cam); r.initTexture(c.reglages.tVif.value); }
+    const mo = r.j.octets / 1048576 / 5; check(q + ' : écrans lents envoyés par zones', r.j.zones > 5 && mo < 75, mo.toFixed(0) + ' Mo par seconde, ' + r.j.zones + ' zones');
+    const pese = poids.poste / 1048576; c.detruire(); check(q + ' : le poste déclare son poids au monde, et le retire en partant', Math.abs(pese - st.texturesMo) < 0.1 && poids.poste === 0 && poids.vu > 300, pese.toFixed(1) + ' Mo, vu ' + poids.vu + ' fois');
+  }
+
+  console.log('— Vent et temps affichés');
+  {
+    const V3 = V.creer('comete', { y: 900, vitesse: 115, cap: 40 }), milieu = { vent: (x, y, z, t, s) => { s = s || {}; s.x = -9; s.y = 0; s.z = 0; return s; } }, com = { roulis: 0, tangage: 0, lacet: 0, gaz: 0.6, volets: 0, train: false }, c = await C.creer('comete', { THREE, lire, qualite: 'normale', monde: { nuit: 0, vent: milieu.vent, uniformes: { uPluie: { value: 0 }, uTemps: { value: 0 } } } });
+    for (let i = 0; i < 1200; i++) { V.pas(V3, com, milieu, 1 / 60); if (i % 2) c.maj(V3, null, 1 / 30); }
+    check('le vent affiché est celui qui pousse l’avion (est, 9 m/s)', Math.abs(c.X.ventDe - 90) < 6 && Math.abs(c.X.ventF / 3.6 - 9) < 1, c.X.ventDe.toFixed(0) + '° / ' + c.X.ventF.toFixed(0) + ' km/h');
+    check('la montre du poste donne le temps de vol, même regardé en route', Math.abs(c.X.temps - V3.temps) < 0.04 && V3.temps > 19, c.X.temps.toFixed(1) + ' s');
+    const sol = etatVol(); Object.assign(sol, { vv: 0, vi: 0, vsol: 0, auSol: true }); for (let i = 0; i < 1500; i++) c.maj(sol, null, 1 / 30); check('à l’arrêt, il lit celui du décor', Math.abs(c.X.ventDe - 90) < 1, c.X.ventDe.toFixed(0) + '°'); c.detruire();
   }
   let refus = null; try { await C.creer('ligne', { THREE, lire: () => Promise.reject(new Error('coupé')) }); } catch (x) { refus = x; } check('fichier absent : la promesse est refusée, le jeu peut garder l’ancien poste', !!refus);
 

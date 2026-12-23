@@ -780,6 +780,811 @@ check('échange non voisin refusé', bonbons.apply(bg, 0, { t: 'swap', a: 0, b: 
   check('deux spéciaux voisins : un coup existe', bonbons._hasMove(dead) === true);
 }
 
+/* ===== les jokers de l'aventure, la tirelire et la Confiserie (docs/consigne-jokers-bonbons.md) =====
+ * Joueur simulé et graines fixes : les mesures sont les mêmes partout. */
+// un niveau de l'aventure lancé (fenêtre de début fermée), hasard à graine fixe
+function jkNiveau(lvl, graine) {
+  const st = bonbons.create(['Solo']);
+  bonbons._setRandom(bonbons._mulberry(graine));
+  bonbons.apply(st, 0, { t: 'start', lvl });
+  bonbons.apply(st, 0, { t: 'go' });
+  return st;
+}
+// le joueur simulé joue jusqu'au résultat (sans film : c'est bien plus rapide)
+function jkFinit(st) {
+  for (let n = 0; n < 400 && st.phase === 'play'; n++) {
+    const m = bonbons._meilleurCoup(st, st.players[0]);
+    if (!m || !bonbons.apply(st, 0, { t: 'swap', a: m[0], b: m[1], anim: false }).ok) break;
+  }
+  return st.res;
+}
+
+// T15 : la garde du hasard. Sans joker, une partie à graine fixe donne exactement le score relevé
+// AVANT le chantier (v57) : aucun tirage de hasard en plus, aucun changement de barème.
+{
+  const T15_V57 = ['1:28360G', '8:29700G', '15:25120G', '22:39260G', '29:14060G', '36:14580G', '43:21680G', '50:25080P', '57:23420G', '4:46720G', '11:30920G', '18:11160G', '25:5420P', '32:12040G', '39:9020P', '46:15780G', '53:6900P', '60:9280P', '7:23880G', '14:25740G'];
+  const vus = T15_V57.map((_, k) => {
+    const L = 1 + (7 * k) % 60, r = jkFinit(jkNiveau(L, 910000 + k));
+    return L + ':' + r.score + (r.won ? 'G' : 'P');
+  });
+  check('T15 garde du hasard : vingt parties sans joker donnent les scores de la v57',
+    JSON.stringify(vus) === JSON.stringify(T15_V57), vus);
+}
+// ----- moteur des jokers : la Petite Cuillère, l'Éclair, le Rab -----
+const JK_ING = bonbons._ING, JK_ARC = bonbons._ARC;
+const jkCuillere = (i, plus) => Object.assign({ t: 'joker', k: 'cuillere', i }, plus);
+const jkEclair = (i, plus) => Object.assign({ t: 'joker', k: 'croix', i }, plus);
+// une action refusée, avec le message attendu, ne change rien à l'état (JSON identique)
+function jkRefusIntact(st, action, message, joueur) {
+  const avant = JSON.stringify(st), r = bonbons.apply(st, joueur || 0, action);
+  return r.ok === false && r.error === message && JSON.stringify(st) === avant;
+}
+// un vrai dernier coup perdu, à « manque » points du but (objectif « points »)
+function jkEchec(st, manque) {
+  const p = st.players[0];
+  st.goal = { k: 'score', n: 1e9 };
+  p.moves = 1;
+  const m = bonbons._meilleurCoup(st, p);
+  bonbons.apply(st, 0, { t: 'swap', a: m[0], b: m[1] });
+  st.goal.n = p.score + manque;
+  st.res.left = manque;
+}
+// un plateau choisi (grille témoin), un objectif gelée jamais fini par hasard
+function jkPlateau(prepare) {
+  const st = jkNiveau(1, 77), p = st.players[0];
+  p.board = safeBoard();
+  st.goal = { k: 'jelly' };
+  p.jelly[63] = 9;
+  prepare(p, st);
+  return st;
+}
+// rejoue un film (p.fx) depuis fx.before ; vrai s'il retombe exactement sur p.board
+function filmJuste(p) {
+  const fx = p.fx, pos = {};
+  fx.before.b.forEach((x, i) => { if (x) pos[x[0]] = i; });
+  const ou = i => Object.keys(pos).find(id => pos[id] === i);
+  fx.steps.forEach(st => {
+    if (st.k === 'swap' && st.kind === 'match') { const a = ou(st.a), b = ou(st.b); pos[a] = st.b; pos[b] = st.a; }
+    else if (st.k === 'clear') { st.pops.forEach(pp => { delete pos[pp[1]]; }); st.born.forEach(bn => { pos[bn[1]] = bn[0]; }); }
+    else if (st.k === 'fall') st.ticks.forEach((mv, t) => {
+      mv.forEach(m => { pos[m[0]] = m[2]; });
+      st.spawns.forEach(sp => { if (sp[3] === t) pos[sp[0]] = sp[4]; });
+    });
+    else if (st.k === 'exit') st.ingr.forEach(x => { delete pos[x[1]]; });
+    else if (st.k === 'shuffle') st.to.forEach(x => { pos[x[0]] = x[1]; });
+  });
+  const g = new Array(64).fill(null);
+  for (const id in pos) { if (g[pos[id]] !== null) return false; g[pos[id]] = +id; }
+  return g.every((id, i) => id === (p.board[i] ? p.board[i].id : null));
+}
+
+// T8 : un refus ne change rien
+{
+  const PAS_LA = 'Les jokers ne sont pas disponibles.', CASE = 'Choisissez une case du plateau.', RIEN = 'Rien à reprendre.';
+  // niveau 22 : des noisettes et des trous
+  const n22 = jkNiveau(22, 4101), noisette = n22.players[0].board.findIndex(pc => pc && pc.t === JK_ING), trou = n22.holes.indexOf(1);
+  check('T8 refus : la cuillère ne croque pas une noisette', noisette >= 0 &&
+    jkRefusIntact(n22, jkCuillere(noisette), 'La cuillère ne croque pas une noisette.'), noisette);
+  check('T8 refus : un trou ne se vise ni à la cuillère ni à l’Éclair', trou >= 0 &&
+    jkRefusIntact(n22, jkCuillere(trou), CASE) && jkRefusIntact(n22, jkEclair(trou), CASE), trou);
+  check('T8 refus : case hors du plateau, ou qui n’est pas un entier',
+    [-1, 64, 1.5, NaN, Infinity, '3', null, undefined, [3]].every(i => jkRefusIntact(n22, jkCuillere(i), CASE) && jkRefusIntact(n22, jkEclair(i), CASE)));
+  check('T8 refus : joker inconnu',
+    ['rab', 'marteau', '', undefined, '__proto__', 'constructor'].every(k => jkRefusIntact(n22, { t: 'joker', k, i: 27 }, 'Joker inconnu.')));
+  const vide = jkPlateau(p => { p.board[27] = null; });
+  check('T8 refus : rien à croquer sur une case vide', jkRefusIntact(vide, jkCuillere(27), 'Rien à croquer ici.'));
+  const sec = jkNiveau(1, 4102);
+  sec.players[0].moves = 0;
+  check('T8 refus : plus de coups', jkRefusIntact(sec, jkCuillere(27), 'Plus de coups.') && jkRefusIntact(sec, jkEclair(27), 'Plus de coups.'));
+
+  const intro = bonbons.create(['Solo']);
+  bonbons.apply(intro, 0, { t: 'start', lvl: 1 });
+  check('T8 refus : pas de joker tant que la fenêtre de début est ouverte',
+    jkRefusIntact(intro, jkCuillere(27), 'Le niveau n’a pas commencé.') && jkRefusIntact(intro, jkEclair(27), 'Le niveau n’a pas commencé.'));
+  const course = bonbons.create(['Ana', 'Bob']);
+  bonbons.apply(course, 0, { t: 'level', l: 'facile' });
+  check('T8 refus : rien pendant une course à plusieurs, ni joker ni Rab',
+    [0, 1].every(j => jkRefusIntact(course, jkCuillere(27), 'Les jokers ne servent que dans l’aventure.', j) &&
+      jkRefusIntact(course, jkEclair(27), 'Les jokers ne servent que dans l’aventure.', j) && jkRefusIntact(course, { t: 'rab' }, RIEN, j)));
+
+  const jeu = jkNiveau(1, 4103);
+  check('T8 refus : pas de Rab pendant le niveau', jkRefusIntact(jeu, { t: 'rab' }, RIEN));
+  jkEchec(jeu, 3500);
+  check('T8 refus : pas de Rab à 3 500 points du but', jkRefusIntact(jeu, { t: 'rab' }, 'Le Rab se propose quand le but est tout près.') &&
+    bonbons._refusRab(jeu, jeu.players[0]) !== null);
+  check('T8 refus : pas de joker une fois le niveau terminé', jkRefusIntact(jeu, jkCuillere(27), 'La partie n’a pas commencé.') &&
+    bonbons._refusJoker(jeu, jeu.players[0], 'croix', 27) === 'Le niveau n’a pas commencé.');
+  jeu.goal.n = jeu.players[0].score + 3000;
+  check('T8 : à 3 000 points du but, le Rab est à portée', bonbons._refusRab(jeu, jeu.players[0]) === null);
+  // la portée de chaque objectif : à la limite oui, un de plus non
+  const p0 = jeu.players[0], limites = [];
+  [['jelly', n => { p0.jelly = new Array(64).fill(0); p0.jelly[5] = n; }, 3],
+    ['blocks', n => { p0.block = new Array(64).fill(0); p0.block[5] = n; }, 3],
+    ['collect', n => { jeu.goal = { k: 'collect', c: { 0: n - 2 + (p0.got.collect[0] || 0), 1: 2 + (p0.got.collect[1] || 0) } }; }, 15]
+  ].forEach(([k, pose, max]) => {
+    jeu.goal = { k };
+    pose(max); limites.push(bonbons._refusRab(jeu, p0) === null);
+    pose(max + 1); limites.push(jkRefusIntact(jeu, { t: 'rab' }, 'Le Rab se propose quand le but est tout près.'));
+  });
+  p0.block = new Array(64).fill(0);
+  check('T8 : portée du Rab, 3 gelées, 3 couches de meringue, 15 bonbons en tout ; au-delà, refus', limites.every(Boolean), limites);
+
+  const noix = jkNiveau(22, 4104);
+  jkEchec(noix, 10);
+  noix.goal = { k: 'ingr', n: 1, max: 1 };
+  noix.players[0].got.ingr = 0;
+  check('T8 refus : pas de Rab sur un niveau à noisettes', jkRefusIntact(noix, { t: 'rab' }, 'Pas de Rab sur les niveaux à noisettes.'));
+  const gagne = jkNiveau(11, 511000);
+  bonbons.apply(gagne, 0, jkEclair(24, { anim: false }));
+  check('T8 refus : pas de Rab après une réussite', gagne.res && gagne.res.won === true && jkRefusIntact(gagne, { t: 'rab' }, RIEN), gagne.res);
+
+  // Rab à portée, mais deux cases ouvertes seulement : même mélangé, aucun échange n'existe
+  const mur = jkNiveau(1, 4105), pm = mur.players[0];
+  mur.goal = { k: 'score', n: pm.score + 2000 };
+  mur.phase = 'result';
+  mur.res = { won: false, stars: 0, score: pm.score, lvl: 1, left: 2000, ts: 1, bonusCoups: 0, bonus: 0 };
+  for (let i = 1; i < 63; i++) { pm.block[i] = 1; pm.board[i] = null; }
+  check('T8 refus : Rab impossible quand même le mélange échoue (plateau intact)',
+    bonbons._refusRab(mur, pm) === null && jkRefusIntact(mur, { t: 'rab' }, 'Plateau bloqué : pas de Rab possible.'));
+  mur.res.bloque = true;
+  check('T8 refus : jamais de Rab sur « Plateau bloqué ! »', jkRefusIntact(mur, { t: 'rab' }, 'Plateau bloqué : pas de Rab possible.') &&
+    bonbons._refusRab(mur, pm) === 'Plateau bloqué : pas de Rab possible.');
+
+  // l'interrupteur : tout s'éteint
+  const eteint = jkNiveau(1, 4106), echec = jkNiveau(1, 4107);
+  jkEchec(echec, 1000);
+  bonbons._jokersActifs(false);
+  const refusEteint = jkRefusIntact(eteint, jkCuillere(27), PAS_LA) && jkRefusIntact(eteint, jkEclair(27), PAS_LA) && jkRefusIntact(echec, { t: 'rab' }, PAS_LA);
+  bonbons._jokersActifs(true);
+  check('T8 refus : interrupteur éteint, ni joker ni Rab ; rallumé, tout revient', refusEteint &&
+    bonbons._refusJoker(eteint, eteint.players[0], 'cuillere', 27) === null && bonbons._refusRab(echec, echec.players[0]) === null);
+}
+
+// T9 : les limites d'une tentative
+{
+  const st = jkNiveau(1, 4201), p = st.players[0], coups = p.moves;
+  st.goal = { k: 'score', n: 1e9 };
+  const joues = [9, 27, 45].map(i => bonbons.apply(st, 0, jkCuillere(i)).ok);
+  check('T9 limites : trois cuillères jouées, la quatrième refusée',
+    joues.every(Boolean) && st.jk.cuillere === 3 && jkRefusIntact(st, jkCuillere(18), 'Trois cuillères au plus par partie.'), st.jk);
+  check('T9 limites : un Éclair joué, le second refusé',
+    bonbons.apply(st, 0, jkEclair(36)).ok && st.jk.croix === 1 && jkRefusIntact(st, jkEclair(18), 'Un seul Éclair par partie.'), st.jk);
+  check('T9 : quatre jokers, quatre films numérotés, aucun coup dépensé', st.nf === 4 && p.fx.n === 'j4' && st.n === 0 && p.moves === coups, [st.nf, p.moves]);
+  jkEchec(st, 1500);
+  const premier = bonbons.apply(st, 0, { t: 'rab' }).ok;
+  jkEchec(st, 1500);
+  check('T9 limites : un Rab servi, le second refusé', premier && st.jk.rab === 1 && jkRefusIntact(st, { t: 'rab' }, 'Rab déjà servi pour cette partie.'), st.jk);
+  check('T9 : les jokers joués ne se remettent pas à zéro pendant la tentative', st.jk.cuillere === 3 && st.jk.croix === 1 && st.rabTs > 0);
+  bonbons.apply(st, 0, { t: 'start', lvl: 1 });
+  check('T9 : une nouvelle tentative remet les compteurs à zéro', JSON.stringify(st.jk) === '{}' && st.nf === 0 && st.rabTs === 0, [st.jk, st.nf, st.rabTs]);
+  // une partie sauvegardée avant les jokers n'a aucun de ces champs
+  bonbons.apply(st, 0, { t: 'go' });
+  delete st.jk; delete st.nf; delete st.rabTs;
+  check('T9 : une ancienne sauvegarde (sans ces champs) accepte les jokers', bonbons.apply(st, 0, jkCuillere(27)).ok && st.jk.cuillere === 1 && st.players[0].fx.n === 'j1');
+  // … et ses vieux seuils d'étoiles se remettent à jour au premier joker, comme au premier échange
+  const vieux = jkNiveau(1, 4242), justes = JSON.stringify(vieux.stars);
+  vieux.stars = [7600, 14200, 19000];
+  delete vieux.vEt;
+  check('T9 : ancienne sauvegarde, un joker relit les seuils d’étoiles', bonbons.apply(vieux, 0, jkCuillere(27)).ok && JSON.stringify(vieux.stars) === justes && justes !== '[7600,14200,19000]', [justes, vieux.stars]);
+}
+
+// T10 : les effets
+{
+  const PT = bonbons._PTS;
+  // joue le joker ; première vague, et les contrôles communs à tous les jokers
+  function joue(st, action) {
+    const p = st.players[0], coups = p.moves, n = st.n, r = bonbons.apply(st, 0, action), fx = p.fx;
+    const v = r.ok ? fx.steps[0] : {};
+    return { v, p, commun: r.ok === true && fx.n === 'j1' && fx.cout === 0 && fx.kind === 'joker' && fx.joker === action.k && fx.at === action.i &&
+      v.k === 'clear' && v.wave === 1 && v.joker === action.k && v.at === action.i && fx.steps.filter(e => e.joker).length === 1 &&
+      st.n === n && p.moves === coups && st.phase === 'play' && fx.gain === p.score && p.lastGain === fx.gain &&
+      bonbons._valeursAvant(st, p, fx).moves === p.moves && filmJuste(p) && bonbons._findRuns(p.board).length === 0 };
+  }
+  let r = joue(jkPlateau(p => { p.jelly[27] = 2; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon : croqué, une couche de gelée en moins, aucun coup dépensé, film exact',
+    r.commun && r.v.pops.length === 1 && r.v.pops[0][0] === 27 && JSON.stringify(r.v.jelly) === '[[27,1]]' && r.v.pts === PT.bonbon + PT.gelee, r.v);
+  r = joue(jkPlateau(p => { p.block[27] = 2; p.board[27] = null; p.jelly[27] = 1; }), jkCuillere(27));
+  check('T10 cuillère sur une meringue : une couche de moins, la gelée dessous ne bouge pas',
+    r.commun && JSON.stringify(r.v.blocks) === '[[27,1]]' && r.p.block[27] === 1 && r.p.jelly[27] === 1 && !r.v.pops.length && !r.v.jelly.length && r.p.score === PT.meringue, r.v);
+  r = joue(jkPlateau(p => { p.board[27] = { t: 1, s: 1 }; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon rayé : il se déclenche (toute la ligne)',
+    r.commun && JSON.stringify(r.v.rows) === '[3]' && !r.v.cols.length && r.v.pops.map(x => x[0]).join() === '24,25,26,27,28,29,30,31', r.v.pops);
+  r = joue(jkPlateau(p => { p.board[27] = { t: 1, s: 3 }; }), jkCuillere(27));
+  check('T10 cuillère sur un bonbon enveloppé : il explose (le carré 3×3)',
+    r.commun && JSON.stringify(r.v.bombs) === '[27]' && r.v.pops.map(x => x[0]).join() === '18,19,20,26,27,28,34,35,36', r.v.pops);
+  const compte = {};
+  const magique = jkPlateau(p => {
+    p.board[27] = { t: JK_ARC, s: 0 };
+    p.board[0].t = 2; // la couleur 2 devient la plus présente
+    p.board.forEach(pc => { compte[pc.t] = (compte[pc.t] || 0) + 1; });
+  });
+  const cible = [0, 1, 2, 3, 4].sort((a, b) => compte[b] - compte[a] || a - b)[0];
+  r = joue(magique, jkCuillere(27));
+  check('T10 cuillère sur un sucre magique : il croque la couleur la plus présente',
+    r.commun && r.v.eats.length === 1 && r.v.eats[0].from === 27 && r.v.eats[0].color === cible && r.v.eats[0].cells.length === compte[cible], [r.v.eats, compte]);
+  r = joue(jkPlateau(p => { p.board[51] = { t: JK_ING, s: 0 }; }), jkCuillere(59));
+  check('T10 cuillère : une noisette qui atteint la sortie en tombant est comptée', r.commun && r.p.got.ingr === 1 && r.p.fx.steps.some(e => e.k === 'exit'), r.p.got);
+
+  // l'Éclair : un trou (31), une noisette (25), une meringue (43) sur sa croix, de la gelée partout
+  const noisette = { t: JK_ING, s: 0 }, croix = [3, 11, 19, 24, 26, 27, 28, 29, 30, 35, 51, 59];
+  const st = jkPlateau((p, s) => {
+    s.holes = s.holes.slice(); s.holes[31] = 1; p.board[31] = null;
+    p.board[25] = noisette;
+    p.block[43] = 2; p.board[43] = null;
+    for (let i = 0; i < 63; i++) if (i !== 31) p.jelly[i] = 2;
+  });
+  r = joue(st, jkEclair(27));
+  check('T10 Éclair : la ligne et la colonne éclatent en une seule vague, à ×1',
+    r.commun && JSON.stringify([r.v.rows, r.v.cols]) === '[[3],[3]]' && r.v.pops.map(x => x[0]).join() === croix.join(), r.v.pops);
+  check('T10 Éclair : gelée de la croix −1 (sous la noisette aussi), une seule fois au centre ; meringue −1, sa gelée intacte',
+    r.v.jelly.map(x => x.join(':')).join() === croix.concat(25).sort((a, b) => a - b).map(i => i + ':1').join() &&
+    JSON.stringify(r.v.blocks) === '[[43,1]]' && r.p.jelly[43] === 2 && r.v.pts === 12 * PT.bonbon + 13 * PT.gelee + PT.meringue, [r.v.jelly, r.v.blocks, r.v.pts]);
+  check('T10 Éclair : la noisette reste en jeu', r.p.board.indexOf(noisette) >= 0 || r.p.got.ingr === 1);
+  const centre = jkPlateau(p => { p.board[25] = { t: JK_ING, s: 0 }; p.block[43] = 1; p.board[43] = null; });
+  check('T10 Éclair : une noisette ou une meringue peuvent en être le centre',
+    [25, 43].every(i => bonbons._refusJoker(centre, centre.players[0], 'croix', i) === null) && joue(centre, jkEclair(43)).commun);
+  r = joue(jkPlateau(p => { p.board[29] = { t: 1, s: 2 }; }), jkEclair(27));
+  check('T10 Éclair : un spécial touché se déclenche en chaîne', r.commun && r.v.cols.slice().sort().join() === '3,5' && r.v.pops.some(x => x[0] === 61), r.v.cols);
+
+  // objectif rempli par le joker : réussite, sucre final avec TOUS les coups restants
+  const fin = jkPlateau(p => { p.jelly[63] = 0; p.jelly[27] = 1; }), pf = fin.players[0], reste = pf.moves;
+  bonbons.apply(fin, 0, jkCuillere(27));
+  check('T10 : objectif rempli à la cuillère, sucre final avec tous les coups restants', fin.phase === 'result' && fin.res.won && fin.res.stars >= 1 &&
+    fin.res.bonusCoups === reste && pf.fx.bonusMoves === reste && pf.moves === 0 && filmJuste(pf), fin.res);
+  const onze = jkNiveau(11, 511000), po = onze.players[0], coupsOnze = po.moves;
+  bonbons.apply(onze, 0, jkEclair(24));
+  check('T10 : un Éclair au coup 0 finit le niveau 11 ; le compteur du film part de tous les coups', onze.res && onze.res.won && po.moves === 0 &&
+    po.fx.bonusMoves === coupsOnze && bonbons._valeursAvant(onze, po, po.fx).moves === coupsOnze && po.fx.gain === po.score && filmJuste(po), onze.res);
+  // contre-épreuve de filmJuste : ce film privé de sa dernière chute ne retombe plus sur le plateau
+  const chute = po.fx.steps.map((e, i) => e.k === 'fall' && e.ticks.some(mv => mv.length) ? i : -1).filter(i => i >= 0).pop();
+  const ampute = { board: po.board, fx: { before: po.fx.before, steps: po.fx.steps.filter((e, i) => i !== chute) } };
+  check('T10 contre-épreuve : un film privé de sa dernière chute est rejeté', chute > 0 && filmJuste(ampute) === false);
+
+  // plus aucun échange après le joker, même mélangé : « Plateau bloqué ! », le joker est consommé
+  const mur = jkPlateau((p, s) => {
+    for (let i = 1; i < 63; i++) { p.block[i] = 1; p.board[i] = null; }
+    p.block[27] = 2; s.goal = { k: 'blocks' };
+  });
+  const okMur = bonbons.apply(mur, 0, jkCuillere(27)).ok;
+  check('T10 : plus aucun échange possible après le joker, « Plateau bloqué ! »', okMur && mur.phase === 'result' && mur.res.bloque === true && mur.jk.cuillere === 1 &&
+    bonbons.bilan(mur) === null && bonbons._refusRab(mur, mur.players[0]) === 'Plateau bloqué : pas de Rab possible.', mur.res);
+}
+
+// T11 : le Rab
+{
+  const st = jkNiveau(1, 4301), p = st.players[0];
+  jkEchec(st, 2000);
+  const plateau = JSON.stringify(p.board), score = p.score, fx = p.fx, ts = st.res.ts, n = st.n;
+  const ok = bonbons.apply(st, 0, { t: 'rab' }).ok;
+  check('T11 Rab : +5 coups, le niveau reprend sur le même plateau, même score, sans film', ok && p.moves === 5 && p.moves === bonbons._JOKERS.rab.coups &&
+    st.phase === 'play' && st.res === null && !st.intro && JSON.stringify(p.board) === plateau && p.score === score && p.fx === fx && st.n === n && st.rabTs === ts && st.jk.rab === 1);
+
+  // plateau sans échange : mélangé, puis servi (les mêmes bonbons, pas un de plus)
+  const mort = jkNiveau(1, 4302), pm = mort.players[0];
+  jkEchec(mort, 2000);
+  for (let i = 0; i < 64; i++) { pm.board[i].t = (Math.floor(i / 8) % 2) * 2 + (i % 2); pm.board[i].s = 0; }
+  pm.board[0].s = 1;
+  const sansCoup = !bonbons._hasMoveE(bonbons._ctxOf(mort, pm, null)), ids = pm.board.map(pc => pc.id).sort((a, b) => a - b).join();
+  const servi = bonbons.apply(mort, 0, { t: 'rab' }).ok;
+  check('T11 Rab : un plateau sans échange est mélangé, puis servi', sansCoup && servi && pm.moves === 5 &&
+    bonbons._hasMoveE(bonbons._ctxOf(mort, pm, null)) && bonbons._findRuns(pm.board).length === 0 &&
+    pm.board.map(pc => pc.id).sort((a, b) => a - b).join() === ids && pm.board.filter(pc => pc.s === 1).length === 1);
+
+  // statistiques : de vraies parties, l'horloge ARRÊTÉE (tous les résultats tombent dans la même
+  // milliseconde, le pire cas) ; sans la dernière ligne de finDuCoup, la réussite reprend l'id de l'échec
+  const horloge = Date.now;
+  let servis = 0, reussites = 0, echecs = 0;
+  const faux = [];
+  try {
+    Date.now = () => 1700000000000;
+    for (let c = 0; c < 4; c++) for (let L = 1; L <= 60; L++) {
+      const s = jkNiveau(L, 9000000 + 100000 * c + 1000 * L);
+      jkFinit(s);
+      if (bonbons._refusRab(s, s.players[0]) !== null) continue;
+      const b1 = bonbons.bilan(s), t1 = s.res.ts;
+      if (!bonbons.apply(s, 0, { t: 'rab' }).ok) continue;
+      servis++;
+      const enCours = bonbons.bilan(s);
+      jkFinit(s);
+      const b2 = bonbons.bilan(s);
+      const juste = b1.issue === 'perdu' && enCours === null && s.res.ts > t1 && s.res.ts > s.rabTs &&
+        (s.res.won ? b2.issue === 'gagne' && b2.id !== b1.id : (s.res.bloque || s.n > 0) && b2.issue === 'perdu' && b2.id === b1.id);
+      if (s.res.won) reussites++; else echecs++;
+      if (!juste) faux.push([c, L, b1, b2]);
+    }
+  } finally { Date.now = horloge; }
+  check('T11 bilan (' + servis + ' Rab servis) : échec, Rab, échec = une seule défaite ; échec, Rab, réussite = une défaite et une victoire',
+    reussites >= 5 && echecs >= 5 && !faux.length, { reussites, echecs, faux });
+}
+
+// T17 : la Pochette-surprise, le joker d'avant-niveau (un rayé et un enveloppé posés par « Jouer ! »)
+const jkGo = plus => Object.assign({ t: 'go', pochette: true }, plus);
+/* un niveau resté sur sa fenêtre de début */
+function jkIntro(lvl, graine) {
+  const st = bonbons.create(['Solo']);
+  bonbons._setRandom(bonbons._mulberry(graine));
+  bonbons.apply(st, 0, { t: 'start', lvl });
+  return st;
+}
+const jkEcart = (a, b) => Math.max(Math.abs((a >> 3) - (b >> 3)), Math.abs(a % 8 - b % 8));
+{
+  const PLACE = 'Pas de place pour la Pochette-surprise sur ce plateau.', AVANT = 'La Pochette-surprise s’ouvre avant le premier coup.', SEULE = 'Une seule Pochette-surprise par partie.';
+  // tous les niveaux dessinés, des niveaux générés : trois plateaux chacun
+  const niveaux = [];
+  for (let L = 1; L <= 60; L++) niveaux.push(L);
+  [61, 77, 104, 300, 1234, 3002].forEach(L => niveaux.push(L));
+  const faux = [], sens = { 1: 0, 2: 0 }, cases = new Set();
+  let plateaux = 0, gardes = 0;
+  niveaux.forEach(L => {
+    for (let k = 0; k < 3; k++) {
+      const st = jkIntro(L, 1700000 + 100 * L + k), p = st.players[0], E = () => bonbons._ctxOf(st, p, null);
+      const avant = GG.clone(p), coups = bonbons._allMoves(E()).length, trous = st.holes.slice();
+      const oui = bonbons._refusPochette(st, p) === null, r = bonbons.apply(st, 0, jkGo());
+      const poses = [], b = p.board;
+      let ailleurs = true;
+      for (let i = 0; i < 64; i++) {
+        const x = avant.board[i], y = b[i];
+        if (!x !== !y || (x && (x.t !== y.t || x.id !== y.id))) ailleurs = false; // couleur ou place changée
+        else if (x && x.s !== y.s) poses.push(i);
+      }
+      const rayes = poses.filter(i => b[i].s === 1 || b[i].s === 2), enveloppes = poses.filter(i => b[i].s === 3), apres = bonbons._allMoves(E()).length;
+      const bon = poses.length === 2 && rayes.length === 1 && enveloppes.length === 1 && jkEcart(poses[0], poses[1]) >= 2 &&
+        poses.every(i => avant.board[i].t >= 0 && avant.board[i].s === 0 && !trous[i] && !avant.block[i]);
+      const film = p.fx && p.fx.n === 'j1' && p.fx.cout === 0 && p.fx.gain === 0 && p.fx.kind === 'joker' && p.fx.joker === 'pochette' && p.fx.steps.length === 1 &&
+        p.fx.steps[0].k === 'pochette' && JSON.stringify(p.fx.steps[0].cells) === JSON.stringify([rayes[0], enveloppes[0]].map(i => [i, b[i].id, b[i].s])) &&
+        p.fx.before.b.every((x, i) => (x ? x[2] : 0) === (avant.board[i] ? avant.board[i].s : 0)) && filmJuste(p) && bonbons._valeursAvant(st, p, p.fx).moves === p.moves;
+      const reste = st.phase === 'play' && st.intro === false && st.jk.pochette === 1 && st.nf === 1 && st.n === 0 && p.score === 0 && p.lastGain === 0 && p.moves === avant.moves &&
+        JSON.stringify([p.jelly, p.block, p.got]) === JSON.stringify([avant.jelly, avant.block, avant.got]);
+      plateaux++;
+      if (bonbons._findRuns(b).length === 0 && apres >= coups && apres > 0 && bonbons._hasMoveE(E())) gardes++;
+      if (!(oui && r.ok && ailleurs && bon && film && reste)) { if (faux.length < 5) faux.push([L, k, r, { oui, ailleurs, bon, film, reste }, poses]); }
+      else { sens[b[rayes[0]].s]++; poses.forEach(i => cases.add(i)); }
+    }
+  });
+  check('T17 pochette, ' + plateaux + ' plateaux : un rayé et un enveloppé sur deux bonbons ordinaires jamais voisins, couleurs intactes, ni coup ni point, film exact', !faux.length, faux);
+  check('T17 pochette : aucun alignement créé, aucun échange possible perdu', gardes === plateaux, [gardes, plateaux]);
+  check('T17 pochette : rayures dans les deux sens, partout sur le plateau', sens[1] > 60 && sens[2] > 60 && cases.size === 64, [sens, cases.size]);
+
+  // les refus : l'état ne change pas d'un octet
+  const st = jkIntro(8, 1790001), p = st.players[0];
+  const pose = bonbons.apply(st, 0, jkGo()).ok;
+  check('T17 refus : une seule pochette par partie', pose && jkRefusIntact(st, jkGo(), SEULE) && bonbons._refusPochette(st, p) === SEULE);
+  const jeu = jkNiveau(8, 1790002);
+  check('T17 refus : le niveau a commencé', jkRefusIntact(jeu, jkGo(), AVANT));
+  jkEchec(jeu, 100);
+  check('T17 refus : niveau terminé, ou carte ouverte', jkRefusIntact(jeu, jkGo(), 'Aucun niveau en cours.') && bonbons._refusPochette(jeu, jeu.players[0]) === AVANT &&
+    jkRefusIntact(bonbons.create(['Solo']), jkGo(), 'Aucun niveau en cours.'));
+  const course = bonbons.create(['Ana', 'Bob']);
+  bonbons.apply(course, 0, { t: 'level', l: 'facile' });
+  check('T17 refus : jamais dans une course à plusieurs', [0, 1].every(j => jkRefusIntact(course, jkGo(), 'Les jokers ne servent que dans l’aventure.', j)));
+  check('T17 refus : la pochette n’est pas un joker de plateau', jkRefusIntact(jkNiveau(8, 1790003), { t: 'joker', k: 'pochette', i: 27 }, 'Joker inconnu.'));
+  const eteint = jkIntro(8, 1790004);
+  bonbons._jokersActifs(false);
+  const refusEteint = jkRefusIntact(eteint, jkGo(), 'Les jokers ne sont pas disponibles.');
+  const sans = bonbons.apply(eteint, 0, { t: 'go' }).ok;
+  bonbons._jokersActifs(true);
+  check('T17 interrupteur éteint : la pochette se refuse, « Jouer ! » marche toujours', refusEteint && sans && eteint.intro === false && !eteint.jk.pochette && eteint.players[0].fx === null);
+
+  // les plateaux serrés : que des voisins, un seul bonbon ordinaire, aucun échange possible
+  const serre = (garde, prepare) => { const x = jkIntro(1, 1790005), q = x.players[0]; q.board = safeBoard(); for (let i = 0; i < 64; i++) if (garde.indexOf(i) < 0) prepare(q, i, x); return x; };
+  const mur = (q, i) => { q.block[i] = 1; q.board[i] = null; };
+  check('T17 refus : pas la place de deux cases séparées', [[27, 28, 35, 36], [27], [], [9, 10, 11].slice(0, 2)].every(g => jkRefusIntact(serre(g, mur), jkGo(), PLACE)));
+  const speciaux = serre([0, 9], (q, i) => { q.board[i].s = 1 + i % 3; });
+  check('T17 refus : jamais sur un spécial (restent deux cases voisines en diagonale)', jkRefusIntact(speciaux, jkGo(), PLACE));
+  const fige = jkIntro(1, 1790006), pf = fige.players[0];
+  for (let i = 0; i < 64; i++) { pf.board[i].t = (Math.floor(i / 8) % 2) * 2 + (i % 2); pf.board[i].s = 0; }
+  check('T17 refus : plateau sans aucun échange (ancienne sauvegarde) ; sans pochette, « Jouer ! » le mélange',
+    jkRefusIntact(fige, jkGo(), PLACE) && bonbons.apply(fige, 0, { t: 'go' }).ok && bonbons._hasMoveE(bonbons._ctxOf(fige, pf, null)));
+  // une seule paire possible : 0 et 63 (tout le reste est spécial, sucre magique, noisette ou meringue)
+  const paire = serre([0, 63], (q, i) => { if (i % 4 === 1) q.board[i] = { t: JK_ING, s: 0 }; else if (i % 4 === 2) q.board[i] = { t: JK_ARC, s: 0 }; else if (i % 8 === 3) mur(q, i); else q.board[i].s = 1 + i % 3; });
+  const avantP = JSON.stringify(paire.players[0].board.map((c, i) => i === 0 || i === 63 ? 0 : c && [c.t, c.s])), okP = bonbons.apply(paire, 0, jkGo()).ok, bp = paire.players[0].board;
+  check('T17 : une seule paire possible, c’est elle ; rien d’autre ne bouge', okP && [bp[0].s, bp[63].s].sort().join().replace('2', '1') === '1,3' &&
+    JSON.stringify(bp.map((c, i) => i === 0 || i === 63 ? 0 : c && [c.t, c.s])) === avantP, [bp[0], bp[63]]);
+
+  // d'une tentative à l'autre, et les anciennes sauvegardes
+  jkFinit(st);
+  bonbons.apply(st, 0, { t: 'start', lvl: 8 });
+  check('T17 : « Rejouer » repart sans pochette, et on peut en reprendre une', st.intro === true && !st.jk.pochette && st.nf === 0 && st.players[0].fx === null &&
+    st.players[0].board.every(c => !c || c.s === 0) && bonbons._refusPochette(st, st.players[0]) === null);
+  bonbons.apply(st, 0, { t: 'backmap' });
+  check('T17 : quitter la fenêtre de début ne pose rien', st.phase === 'setup' && !st.jk.pochette);
+  const vieux = jkIntro(8, 1790007);
+  delete vieux.jk; delete vieux.nf; delete vieux.rabTs;
+  check('T17 : une ancienne sauvegarde arrêtée sur la fenêtre de début accepte la pochette', bonbons.apply(vieux, 0, jkGo()).ok && vieux.jk.pochette === 1 && vieux.players[0].fx.n === 'j1');
+  // sans film (parties simulées) : le même plateau ; et les autres jokers gardent leurs limites
+  const a1 = jkIntro(8, 1790008), a2 = jkIntro(8, 1790008);
+  bonbons._setRandom(bonbons._mulberry(5)); bonbons.apply(a1, 0, jkGo());
+  bonbons._setRandom(bonbons._mulberry(5)); bonbons.apply(a2, 0, jkGo({ anim: false }));
+  check('T17 : sans film, exactement le même plateau', JSON.stringify(a1.players[0].board) === JSON.stringify(a2.players[0].board) && a2.players[0].fx.steps === null);
+  check('T17 : les jokers de plateau se jouent ensuite comme avant', bonbons.apply(a1, 0, jkCuillere(a1.players[0].board.findIndex(c => c && c.t >= 0))).ok && a1.players[0].fx.n === 'j2' && JSON.stringify(a1.jk) === '{"pochette":1,"cuillere":1}', a1.jk);
+}
+
+// T16 : une marche au hasard dans le moteur
+{
+  const h = bonbons._mulberry(20260722), tire = n => Math.floor(h() * n); // hasard de la marche, distinct de celui du jeu
+  const niveaux = [1, 2, 3, 5, 8, 11, 13, 14, 17, 18, 21, 22, 24, 28, 30, 33, 40, 47, 56, 60, 300, 3002];
+  const nb = { actions: 0, films: 0, jokers: 0, rab: 0, refus: 0, finals: 0, pochettes: 0 }, faux = [];
+  for (let tour = 0; nb.actions < 5000; tour++) {
+    const lvl = niveaux[tour % niveaux.length], st = tour % 4 === 1 ? jkIntro(lvl, 770000 + tour) : jkNiveau(lvl, 770000 + tour), p = st.players[0];
+    if (st.intro) { // une partie sur quatre s'ouvre avec la Pochette-surprise
+      if (bonbons.apply(st, 0, jkGo()).ok && filmJuste(p)) nb.pochettes++; else faux.push(['pochette', lvl, 770000 + tour]);
+    }
+    if (tour % 3) p.moves = 2 + tire(10); // des échecs (donc des Rab) plus souvent
+    for (let k = 0; k < 40 && nb.actions < 5000; k++) {
+      const x = h(), fini = st.phase === 'result';
+      let action;
+      if (fini ? x < 0.55 : x < 0.03) action = { t: 'rab' };
+      else if (fini ? x < 0.6 : x < 0.25) action = { t: 'joker', k: h() < 0.7 ? 'cuillere' : 'croix', i: tire(68) - 2 };
+      else if (fini ? x < 0.65 : x < 0.32) { const a = tire(64); action = { t: 'swap', a, b: a + [1, -1, 8, -8, 9][tire(5)] }; }
+      else if (fini) break;
+      else { // un coup valable : une fois sur deux le meilleur, sinon au hasard
+        const m = bonbons._allMoves(bonbons._ctxOf(st, p, null)), c = h() < 0.5 ? bonbons._meilleurCoup(st, p) : m[tire(m.length)];
+        action = { t: 'swap', a: c[0], b: c[1] };
+      }
+      const avant = JSON.stringify(st), film = p.fx, coups = p.moves;
+      const r = bonbons.apply(st, 0, action);
+      nb.actions++;
+      const note = quoi => { if (faux.length < 5) faux.push([quoi, lvl, 770000 + tour, k, action]); };
+      if (!r.ok) { nb.refus++; if (JSON.stringify(st) !== avant) note('un refus a changé l’état'); continue; }
+      if (action.t === 'rab') nb.rab++;
+      if (action.t === 'joker') { nb.jokers++; if (st.phase === 'play' && p.moves !== coups) note('un joker a coûté un coup'); }
+      if (p.moves < 0) note('coups négatifs');
+      if (st.phase === 'play' && bonbons._findRuns(p.board).length) note('alignement en attente');
+      const ids = p.board.filter(Boolean).map(pc => pc.id);
+      if (new Set(ids).size !== ids.length || ids.some(id => !id)) note('identifiants en double');
+      if (p.fx !== film) {
+        nb.films++;
+        if (st.res && st.res.bonusCoups) nb.finals++;
+        if (!filmJuste(p)) note('film faux');
+      } else if (action.t === 'joker') note('joker sans film');
+    }
+  }
+  check('T16 marche au hasard : ' + nb.actions + ' actions, ' + nb.films + ' films justes, ' + nb.jokers + ' jokers, ' + nb.rab + ' Rab, ' + nb.finals + ' sucres finaux, ' + nb.pochettes + ' pochettes, ' + nb.refus + ' refus sans trace',
+    !faux.length && nb.jokers > 300 && nb.pochettes > 30 && nb.rab > 20 && nb.finals > 50 && nb.refus > 300, { nb, faux });
+}
+
+// ----- la tirelire : fonctions pures (mod._sac) -----
+const SAC = bonbons._sac, JK = bonbons._JOKERS;
+const gagne = (lvl, score, ts) => ({ won: true, stars: 1, score, lvl, ts });
+const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
+{
+  // T1 : crédit idempotent
+  const s = SAC.vide(), un = SAC.crediter(s, gagne(4, 12345, 1000)), apres = JSON.stringify(s);
+  check('T1 crédit : 12 345 points de record neuf = 12 pépites', un === 12 && s.pts === 12 && s.rec[4] === 12345 && s.der.id === '1000-4' && s.der.gain === 12 && s.der.plein === 0, s);
+  check('T1 crédit idempotent : le même résultat une seconde fois ne donne rien', SAC.crediter(s, gagne(4, 12345, 1000)) === 0 && JSON.stringify(s) === apres);
+  check('T1 : le même score, un autre résultat, ne donne rien non plus', SAC.crediter(s, gagne(4, 12345, 2000)) === 0 && s.pts === 12 && s.der.gain === 0);
+  check('T1 : seuls les milliers nouveaux du record comptent (12 345 puis 13 001 : 1 pépite)', SAC.crediter(s, gagne(4, 13001, 3000)) === 1 && s.pts === 13 && s.rec[4] === 13001);
+
+  // T2 : un échec ne verse rien, même avec un score plus haut que le record
+  const avant = JSON.stringify(s);
+  check('T2 : un échec verse 0 et ne touche pas au record', SAC.crediter(s, perdu(4, 99000, 4000)) === 0 && SAC.crediter(s, perdu(5, 99000, 4001)) === 0 && JSON.stringify(s) === avant);
+
+  // T3 : dix réussites du même niveau
+  const d = SAC.vide(), scores = [8200, 7999, 15400, 15399, 9000, 22999, 23000, 4000, 31750, 30000];
+  const somme = scores.reduce((t, x, k) => t + SAC.crediter(d, gagne(9, x, 5000 + k)), 0);
+  check('T3 : dix réussites du même niveau rapportent en tout les milliers du meilleur score', somme === 31 && d.pts === 31 && d.rec[9] === 31750, [somme, d.pts]);
+
+  // T4 : chaque opération et son contraire
+  const paires = [
+    ['prendre puis rendre', x => SAC.prendre(x, 'cuillere'), x => SAC.rendre(x, 'cuillere')],
+    ['prendre puis rendre un Éclair', x => SAC.prendre(x, 'croix'), x => SAC.rendre(x, 'croix')],
+    ['acheter puis annuler', x => SAC.acheter(x, 'cuillere'), x => SAC.annuler(x, 'cuillere')],
+    ['acheter puis annuler un Éclair', x => SAC.acheter(x, 'croix'), x => SAC.annuler(x, 'croix')],
+    ['prendre puis rendre une pochette', x => SAC.prendre(x, 'pochette'), x => SAC.rendre(x, 'pochette')],
+    ['acheter puis annuler une pochette', x => SAC.acheter(x, 'pochette'), x => SAC.annuler(x, 'pochette')],
+    ['pochette du stock servie puis rendue', x => SAC.payerPochette(x, '5-8'), x => SAC.rendrePochette(x, '5-8')],
+    ['pochette payée en pépites puis rendue', x => { x.stock.pochette = 0; return SAC.payerPochette(x, '5-8'); }, x => { SAC.rendrePochette(x, '5-8'); x.stock.pochette = 1; }],
+    ['Rab payé puis remboursé', x => SAC.payerRab(x, false), x => SAC.rembourserRab(x, false)],
+    ['Rab offert puis rendu', x => SAC.payerRab(x, true), x => SAC.rembourserRab(x, true)]
+  ];
+  paires.forEach(([nom, faire, defaire]) => {
+    const x = SAC.normaliser({ v: 1, pts: 200, stock: { cuillere: 1, croix: 1, pochette: 1 }, rabOffert: 0 }), a = JSON.stringify(x);
+    const fait = faire(x) === true, change = JSON.stringify(x) !== a;
+    defaire(x);
+    check('T4 aller-retour : ' + nom + ' = même tirelire', fait && change && JSON.stringify(x) === a, x);
+  });
+
+  // T5 : plafonds et refus
+  const p = SAC.normaliser({ v: 1, pts: 9990 });
+  check('T5 : la tirelire s’arrête à 9 999 pépites et le dit (der.plein)', SAC.crediter(p, gagne(1, 25000, 1)) === 9 && p.pts === 9999 && p.der.gain === 9 && p.der.plein === 1 && p.rec[1] === 25000, p);
+  const juste = SAC.normaliser({ v: 1, pts: 9990 });
+  check('T5 : pleine tout juste, rien n’est rogné', SAC.crediter(juste, gagne(1, 9000, 1)) === 9 && juste.pts === 9999 && juste.der.plein === 0, juste);
+  const riche = SAC.normaliser({ v: 1, pts: 9999, stock: { cuillere: 2, croix: 3 } });
+  check('T5 : trois au plus en stock', SAC.acheter(riche, 'cuillere') === true && SAC.acheter(riche, 'cuillere') === false && SAC.acheter(riche, 'croix') === false &&
+    riche.stock.cuillere === 3 && riche.stock.croix === 3 && riche.pts === 9999 - JK.cuillere.prix && SAC.rendre(riche, 'cuillere') && riche.stock.cuillere === 3, riche);
+  const r2 = SAC.normaliser({ v: 1, pts: 9999 }), a2 = JSON.stringify(r2);
+  check('T5 : le Rab et un joker inconnu ne s’achètent pas au stock', ['rab', 'marteau', '__proto__', 'constructor', undefined].every(k =>
+    SAC.acheter(r2, k) === false && SAC.prendre(r2, k) === false && SAC.rendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
+  check('T5 : il manque une pépite, pas d’achat ; le compte exact suffit', ['cuillere', 'croix', 'pochette'].every(k => {
+    const x = SAC.normaliser({ v: 1, pts: JK[k].prix - 1 }), a = JSON.stringify(x), y = SAC.normaliser({ v: 1, pts: JK[k].prix });
+    return SAC.acheter(x, k) === false && JSON.stringify(x) === a && SAC.acheter(y, k) === true && y.pts === 0 && y.stock[k] === 1;
+  }));
+  check('T5 : stock vide, rien à prendre ni à annuler', ['cuillere', 'croix', 'pochette'].every(k => SAC.prendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
+  const o = SAC.normaliser({ v: 1, pts: 50 }), pris = SAC.payerRab(o, true), apresO = JSON.stringify(o);
+  check('T5 : le Rab offert ne se prend qu’une fois et ne touche jamais aux pépites', pris === true && o.rabOffert === 1 && o.pts === 50 && SAC.payerRab(o, true) === false && JSON.stringify(o) === apresO, o);
+  const pauvre = SAC.normaliser({ v: 1, pts: JK.rab.prix - 1 }), aP = JSON.stringify(pauvre);
+  check('T5 : il manque une pépite, pas de Rab payant', SAC.payerRab(pauvre, false) === false && JSON.stringify(pauvre) === aP);
+  check('T5 : table des jokers et tirelire d’accord sur le stock', JK.cuillere.stock === SAC.STOCK_MAX && JK.croix.stock === SAC.STOCK_MAX && JK.pochette.stock === SAC.STOCK_MAX && SAC.PLAFOND === 9999 && SAC.DOTATION_MAX === 300);
+
+  // T6 : migration d'un joueur existant, puis kit
+  const m1 = SAC.migrer({ lvl: 5, stars: { 1: 3, 2: 1, 3: 0, 4: 2 }, best: { 1: 12900, 2: 4999, 3: 50000, 4: 7000, 5: 80000, x: 9000, 0: 9000 } });
+  check('T6 migration : seuls les niveaux réussis (une étoile au moins) comptent, somme exacte des milliers',
+    JSON.stringify(m1.rec) === '{"1":12900,"2":4999,"4":7000}' && m1.pts === 12 + 4 + 7 && m1.kit === 0 && m1.rabOffert === 0 && m1.der === null, m1);
+  const gros = { lvl: 41, stars: {}, best: {} };
+  for (let L = 1; L <= 40; L++) { gros.stars[L] = 2; gros.best[L] = 20000; }
+  const m2 = SAC.migrer(gros);
+  check('T6 migration : dotation plafonnée à 300 pépites, records gardés', m2.pts === 300 && Object.keys(m2.rec).length === 40, m2.pts);
+  check('T6 migration : rien, ou une carte abîmée, donne une tirelire vide', [undefined, null, {}, { best: null, stars: 3 }, { best: { 1: 'abc', 2: -5000 }, stars: { 1: 3, 2: 3 } }]
+    .every(x => JSON.stringify(SAC.migrer(x)) === JSON.stringify(SAC.vide())));
+  const k = SAC.vide();
+  check('T6 kit : rien aux niveaux 1 et 2, une cuillère et un Éclair au niveau 3, une seule fois',
+    SAC.ouvrir(k, 1) === false && SAC.ouvrir(k, 2) === false && k.kit === 0 && SAC.ouvrir(k, 3) === true && k.kit === 1 && k.stock.cuillere === 1 && k.stock.croix === 1 &&
+    SAC.ouvrir(k, 4) === false && k.stock.cuillere === 1 && k.stock.croix === 1 && k.pts === 0, k);
+
+  // T7 : données abîmées
+  const sale = JSON.parse('{"v":1,"pts":"250","rec":{"0":5000,"x":5000,"1234567":5000,"__proto__":9000,"7":"8000","8":-3,"9":1e30,"10":12.7,"11":null,"12":{"a":1},"13":[5]},' +
+    '"stock":{"cuillere":99,"croix":"2","pochette":2.9,"rab":3,"marteau":5,"__proto__":{"x":1}},"kit":7,"rabOffert":-2,"demo":"3","der":{"id":"12-7","gain":1e9,"plein":"oui","kit":0,"z":1},"poch":{"id":"12-7","pep":"oui","z":1},"pirate":true}');
+  sale.rec['15'] = NaN;
+  const n = SAC.normaliser(sale);
+  check('T7 lecture : valeurs bornées, clés de niveau et stock filtrés, champs inconnus retirés',
+    JSON.stringify(n) === JSON.stringify({ v: 1, pts: 250, rec: { 7: 8000, 9: 99999999, 10: 12 }, stock: { cuillere: 3, croix: 2, pochette: 2 }, kit: 2, rabOffert: 0, demo: 3, der: { id: '12-7', gain: 9999, plein: 1, kit: 0 }, poch: { id: '12-7', pep: 1 } }), n);
+  check('T7 lecture : rien n’a fui dans les prototypes', ({}).x === undefined && Object.getPrototypeOf(n.rec) === Object.prototype && Object.getPrototypeOf(n.stock) === Object.prototype);
+  const nan = JSON.parse('{"v":1,"stock":{}}');
+  nan.pts = NaN; nan.stock.cuillere = Infinity; nan.kit = -Infinity;
+  check('T7 lecture : NaN et l’infini valent zéro', JSON.stringify(SAC.normaliser(nan)) === JSON.stringify(SAC.vide()), SAC.normaliser(nan));
+  check('T7 lecture : der sans id, ou id trop long, tombe', [{ id: 'a'.repeat(41), gain: 3 }, { gain: 3 }, { id: 7 }, 'x', [1], 5].every(der => SAC.normaliser({ v: 1, der }).der === null));
+  check('T7 lecture : poch sans id, ou id trop long, tombe', [{ id: 'a'.repeat(41), pep: 1 }, { pep: 1 }, { id: '' }, { id: 7 }, 'x', [1], 5].every(poch => SAC.normaliser({ v: 1, poch }).poch === null));
+  check('T7 lecture : n’importe quoi donne une tirelire vide, sans exception',
+    [null, undefined, 0, 'sac', true, [], [1, 2], { rec: 5, stock: 'non', pts: {} }, { rec: [], stock: [3, 3] }].every(x => JSON.stringify(SAC.normaliser(x)) === JSON.stringify(SAC.vide())));
+  const propre = JSON.stringify(n);
+  check('T7 lecture : relire une tirelire propre ne la change pas', JSON.stringify(SAC.normaliser(JSON.parse(propre))) === propre);
+}
+
+// ----- T18 : chaque Pochette-surprise posée se paie, et se rend là où elle a été prise -----
+{
+  const P = JK.pochette.prix, neuf = plus => SAC.normaliser(Object.assign({ v: 1 }, plus));
+  let x = neuf({ pts: 500, stock: { cuillere: 1, croix: 2, pochette: 2 } });
+  const un = SAC.payerPochette(x, '100-8');
+  check('T18 : le stock d’abord, les pépites et les autres jokers ne bougent pas', un === true && x.stock.pochette === 1 && x.pts === 500 && x.stock.cuillere === 1 && x.stock.croix === 2 && JSON.stringify(x.poch) === '{"id":"100-8","pep":0}', x);
+  const apres = JSON.stringify(x);
+  check('T18 : une autre tentative ne peut pas se faire rembourser celle-ci', SAC.rendrePochette(x, '101-8') === false && SAC.rendrePochette(x, '') === false && JSON.stringify(x) === apres);
+  // (le même début de niveau ouvert dans deux onglets : deux pochettes posées, deux débitées)
+  check('T18 : la même tentative dans un second onglet se paie aussi', SAC.payerPochette(x, '100-8') === true && x.stock.pochette === 0 && x.pts === 500 && JSON.stringify(x.poch) === '{"id":"100-8","pep":0}', x);
+  SAC.payerPochette(x, '300-9');
+  check('T18 : stock vide, elle se paie en pépites', x.stock.pochette === 0 && x.pts === 500 - P && JSON.stringify(x.poch) === '{"id":"300-9","pep":1}', x);
+  check('T18 : rendue là où elle a été prise, une seule fois', SAC.rendrePochette(x, '300-9') === true && x.pts === 500 && x.stock.pochette === 0 && x.poch === null && SAC.rendrePochette(x, '300-9') === false && x.pts === 500, x);
+  x = neuf({ pts: P - 1 });
+  const pauvre = JSON.stringify(x);
+  check('T18 : il manque une pépite, rien ne se passe ; le compte exact suffit', SAC.payerPochette(x, '1-8') === false && JSON.stringify(x) === pauvre && (() => { const y = neuf({ pts: P }); return SAC.payerPochette(y, '1-8') && y.pts === 0; })());
+  x = neuf({ pts: 9999, stock: { pochette: 3 }, poch: { id: '1-8', pep: 0 } });
+  const y = neuf({ pts: 9999, poch: { id: '1-8', pep: 1 } });
+  check('T18 : un remboursement ne dépasse jamais les plafonds', SAC.rendrePochette(x, '1-8') && x.stock.pochette === 3 && SAC.rendrePochette(y, '1-8') && y.pts === 9999);
+  const st = jkIntro(8, 1800001), id = SAC.idPochette(st);
+  bonbons.apply(st, 0, { t: 'go' });
+  jkFinit(st);
+  st.startTs -= 5; // (la tentative suivante commence plus tard, même sur une machine très rapide)
+  const idAvant = SAC.idPochette(st);
+  bonbons.apply(st, 0, { t: 'start', lvl: 8 });
+  check('T18 : l’identité de la tentative suit la partie, et change avec « Rejouer »', /^\d+-8$/.test(id) && SAC.idPochette(JSON.parse(JSON.stringify(st))) === SAC.idPochette(st) && SAC.idPochette(st) !== idAvant, [id, idAvant]);
+}
+
+// ----- T12 : lecture et écriture, avec un localStorage factice -----
+{
+  const CLE = 'gg-bonbons-sac', CARTE = 'gg-bonbons-map';
+  let boite = {}, bloque = false;
+  global.localStorage = {
+    getItem: k => Object.prototype.hasOwnProperty.call(boite, k) ? boite[k] : null,
+    setItem: (k, v) => { if (bloque) throw new Error('plein'); boite[k] = String(v); },
+    removeItem: k => { delete boite[k]; }
+  };
+  try {
+    const sac = () => JSON.parse(boite[CLE]), carte = () => JSON.parse(boite[CARTE]);
+    const pose = (c, s) => { boite = {}; if (c) boite[CARTE] = JSON.stringify(c); if (s) boite[CLE] = typeof s === 'string' ? s : JSON.stringify(s); };
+    const fini = (lvl, score, ts, plus) => ({ solo: true, phase: 'result', soloLvl: lvl, res: Object.assign({ won: true, stars: 2, score, lvl, ts }, plus) });
+    const plein = plus => Object.assign({ v: 1, pts: 40, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 2, rabOffert: 1, demo: 3, der: null }, plus);
+
+    pose({ lvl: 5, stars: { 1: 3, 2: 2, 3: 1, 4: 1 }, best: { 1: 20500, 2: 9000, 3: 8000, 4: 7000, 5: 30000 } });
+    let s = bonbons._lisSac();
+    check('T12 première lecture : migration, kit, et la clé est écrite aussitôt', s.pts === 44 && s.kit === 1 && s.stock.cuillere === 1 && s.stock.croix === 1 && !s.rec[5] &&
+      JSON.stringify(sac()) === JSON.stringify(s), s);
+    s = bonbons._lisSac();
+    check('T12 deuxième lecture : ni seconde dotation, ni second kit', s.pts === 44 && s.stock.cuillere === 1 && s.stock.croix === 1);
+
+    // crédit d'une vraie réussite, par la fonction même de l'écran
+    pose({ lvl: 5, stars: { 1: 3 }, best: { 1: 20500 }, theme: 'nuit', autre: [1, 2] }, plein());
+    const st5 = fini(5, 17800, 9001);
+    bonbons._enregistreResultat({}, st5);
+    check('T12 réussite : la tirelire est créditée, la carte avance et garde ses clés inconnues',
+      sac().pts === 57 && sac().rec[5] === 17800 && sac().der.id === '9001-5' && sac().der.gain === 17 && sac().der.kit === 0 &&
+      carte().lvl === 6 && carte().best[5] === 17800 && carte().stars[5] === 2 && carte().theme === 'nuit' && carte().autre.length === 2, [sac(), carte()]);
+    const fige = JSON.stringify(boite);
+    bonbons._enregistreResultat({}, st5);
+    check('T12 réussite : un second appel (reprise, nouveau rendu) ne crédite rien', JSON.stringify(boite) === fige);
+    bonbons._enregistreResultat({}, fini(6, 50000, 9002, { won: false, stars: 0 }));
+    check('T12 échec : aucune pépite, aucun record de réussite ; la carte n’avance pas', sac().pts === 57 && !sac().rec[6] && sac().der.id === '9001-5' && carte().lvl === 6 && carte().best[6] === 50000, sac());
+
+    pose({ lvl: 5, stars: { 1: 3 }, best: { 1: 10000 } });
+    bonbons._enregistreResultat({}, fini(1, 25300, 9012));
+    check('T12 joueur existant, premier résultat sur un ancien niveau : migration d’abord, puis le seul progrès',
+      sac().pts === 10 + 15 && sac().der.gain === 15 && sac().rec[1] === 25300 && sac().kit === 1 && sac().der.kit === 0 && sac().stock.croix === 1, sac());
+
+    // un sac relu juste avant d'écrire : l'achat et le gain d'un autre onglet ne sont pas perdus
+    pose({ lvl: 9, stars: {}, best: {} }, plein());
+    const lu = bonbons._lisSac();
+    lu.pts += 50; lu.stock.croix = 3;
+    boite[CLE] = JSON.stringify(lu);
+    bonbons._enregistreResultat({}, fini(8, 21000, 9003));
+    check('T12 deux onglets : ce que l’autre a écrit reste', sac().pts === 40 + 50 + 21 && sac().stock.croix === 3, sac());
+
+    // la carte : "7" devient 7
+    pose({ lvl: '7', stars: {}, best: {} }, plein());
+    bonbons._enregistreResultat({}, fini(7, 15000, 9004));
+    check('T12 carte abîmée : un niveau écrit en texte ne bloque plus la progression', carte().lvl === 8, carte());
+    pose({ lvl: 4, stars: 'x', best: 3 }, plein());
+    bonbons._enregistreResultat({}, fini(4, 15000, 9005));
+    check('T12 carte abîmée : étoiles et records illisibles repartent de zéro', carte().lvl === 5 && carte().best[4] === 15000 && carte().stars[4] === 2, carte());
+    const carteLue = JSON.stringify({ lvl: '7', stars: {}, best: {} });
+    boite = {}; boite[CARTE] = carteLue;
+    bonbons._lisSac();
+    check('T12 : lire la carte ne la réécrit jamais', boite[CARTE] === carteLue);
+
+    // le kit
+    pose({ lvl: 5, stars: {}, best: {} }, plein({ kit: 0, stock: { cuillere: 1, croix: 0 } }));
+    s = bonbons._lisSac();
+    check('T12 kit : une tirelire restée à kit 0 le reçoit à la lecture, et c’est écrit', s.kit === 1 && s.stock.cuillere === 2 && s.stock.croix === 1 && s.pts === 40 && JSON.stringify(sac()) === JSON.stringify(s), s);
+    pose({ lvl: 2, stars: { 1: 2 }, best: { 1: 9000 } }, plein({ kit: 0 }));
+    bonbons._enregistreResultat({}, fini(2, 12000, 9006));
+    const ouvre = sac();
+    bonbons._enregistreResultat({}, fini(3, 12000, 9007));
+    check('T12 kit : la réussite du niveau 2 ouvre la Confiserie et le dit (der.kit), la suivante non',
+      ouvre.der.kit === 1 && ouvre.der.id === '9006-2' && ouvre.kit === 1 && ouvre.stock.cuillere === 1 && ouvre.stock.croix === 1 && sac().der.kit === 0 && sac().kit === 1 && sac().stock.croix === 1, [ouvre, sac()]);
+    boite = {};
+    bonbons._enregistreResultat({}, fini(1, 12000, 9008));
+    check('T12 tout premier niveau, sans aucune donnée : crédité, pas encore de kit', sac().pts === 12 && sac().kit === 0 && sac().stock.cuillere === 0 && carte().lvl === 2, sac());
+
+    // le sac d'un joueur du lot 1, avant la Pochette-surprise : lu tel quel, rien de perdu, rien d'offert
+    const lot1 = { v: 1, pts: 137, rec: { 4: 18200, 40: 31999 }, stock: { cuillere: 2, croix: 3 }, kit: 2, rabOffert: 1, demo: 3, der: { id: '9001-40', gain: 5, plein: 0, kit: 0 } };
+    pose({ lvl: 41, stars: { 4: 3, 40: 1 }, best: { 4: 18200, 40: 31999 } }, lot1);
+    const brut = boite[CLE];
+    s = bonbons._lisSac();
+    check('T12 sac d’avant la Pochette-surprise : lu sans rien perdre ni offrir, et sans être réécrit', boite[CLE] === brut &&
+      JSON.stringify(s) === JSON.stringify(Object.assign({}, lot1, { stock: { cuillere: 2, croix: 3, pochette: 0 }, poch: null })), s);
+    bonbons._enregistreResultat({}, fini(40, 33100, 9020));
+    check('T12 sac d’avant la Pochette-surprise : le gain suivant s’ajoute au reste', sac().pts === 139 && sac().rec[4] === 18200 && sac().rec[40] === 33100 && sac().stock.cuillere === 2 && sac().stock.croix === 3 &&
+      sac().stock.pochette === 0 && sac().kit === 2 && sac().rabOffert === 1 && sac().demo === 3, sac());
+
+    // l'appli tuée juste après « Jouer ! » : la partie enregistrée attend encore sur sa fenêtre de début
+    const partieDe = (st, jeu) => { boite['gg-partie'] = JSON.stringify({ v: 2, type: 'mini', jeu: jeu || 'bonbons', bots: 0, state: st, me: 0, ts: 1 }); };
+    const debut = jkIntro(8, 1800002), servie = SAC.normaliser({ v: 1, poch: { id: SAC.idPochette(debut), pep: 1 } });
+    partieDe(debut);
+    const perdueLa = bonbons._pochettePerdue(servie), autre = bonbons._pochettePerdue(SAC.normaliser({ v: 1, poch: { id: '5-8', pep: 1 } })), rien = bonbons._pochettePerdue(SAC.vide());
+    partieDe(debut, 'sudoku');
+    const autreJeu = bonbons._pochettePerdue(servie);
+    bonbons.apply(debut, 0, jkGo());
+    partieDe(debut);
+    const jouee = bonbons._pochettePerdue(servie);
+    const abimees = ['{pas du json', '5', '{"jeu":"bonbons"}', '{"jeu":"bonbons","state":7}', null].map(v => { if (v === null) delete boite['gg-partie']; else boite['gg-partie'] = v; return bonbons._pochettePerdue(servie); });
+    check('T12 pochette perdue : seulement si la partie enregistrée est cette tentative, encore sur sa fenêtre de début', perdueLa === true && autre === false && rien === false && autreJeu === false && jouee === false && abimees.every(v => v === false),
+      { perdueLa, autre, rien, autreJeu, jouee, abimees });
+
+    // clé illisible : comme une clé absente, on migre depuis la carte
+    const carteM = { lvl: 4, stars: { 1: 2, 2: 1, 3: 3 }, best: { 1: 10000, 2: 11000, 3: 12000 } };
+    check('T12 clé illisible, d’une autre version ou d’un autre type : migrée depuis la carte, puis réécrite',
+      ['{"v":1,"pts":', 'null', '"sac"', '[1,2]', '{"v":2,"pts":9999}', '{"pts":9999}'].every(x => {
+        pose(carteM, x);
+        const y = bonbons._lisSac();
+        return y.v === 1 && y.pts === 33 && y.kit === 1 && y.stock.cuillere === 1 && y.stock.croix === 1 && JSON.stringify(y.rec) === '{"1":10000,"2":11000,"3":12000}' && JSON.stringify(sac()) === JSON.stringify(y);
+      }));
+    pose({ lvl: 41, stars: {}, best: {} });
+    s = bonbons._lisSac();
+    check('T12 carte à 41 sans tirelire : un seul kit, pas de pépites', s.kit === 1 && s.stock.cuillere === 1 && s.stock.croix === 1 && s.pts === 0, s);
+
+    // stockage plein ou interdit : rien ne casse
+    bloque = true; boite = {};
+    let casse = null;
+    try { s = bonbons._lisSac(); bonbons._enregistreResultat({}, fini(1, 5000, 9009)); } catch (e) { casse = String(e); }
+    bloque = false;
+    check('T12 stockage refusé par le navigateur : aucune exception, une tirelire vide à l’écran', casse === null && s.v === 1 && s.pts === 0 && !boite[CLE], casse);
+
+    // interrupteur éteint : la tirelire n'est ni lue ni écrite, la carte s'enregistre comme avant
+    pose({ lvl: 5, stars: {}, best: {} });
+    bonbons._jokersActifs(false);
+    try { bonbons._enregistreResultat({}, fini(5, 17800, 9010)); } finally { bonbons._jokersActifs(true); }
+    check('T12 interrupteur éteint : aucune tirelire, la carte avance quand même', !boite[CLE] && carte().lvl === 6 && carte().best[5] === 17800);
+  } finally { delete global.localStorage; }
+}
+
+// ----- les prix tiennent : mesures à graines fixes (re-mesure complète : tests/sim_bonbons_jokers.js) -----
+{
+  // T14 : sentinelle de revenu. Huit campagnes ; chaque niveau de 1 à 60 joué sans joker jusqu'à la
+  // première réussite ; chaque résultat, échec compris, passe par la vraie règle de la tirelire.
+  const BASE = 14732; // relevé sur la v57, avant les jokers (± 25 % : casse si le barème des points bouge)
+  const campagnes = [], faux = [];
+  let parties = 0;
+  for (let c = 0; c < 8; c++) {
+    const sac = SAC.vide();
+    for (let L = 1; L <= 60; L++) {
+      let reussi = false;
+      for (let a = 0; a < 200 && !reussi; a++) {
+        const r = jkFinit(jkNiveau(L, 9000000 + 100000 * c + 1000 * L + a));
+        r.ts = ++parties;
+        const verse = SAC.crediter(sac, r);
+        if (verse !== (r.won ? Math.floor(r.score / 1000) : 0)) faux.push([c, L, a, r.score, verse]);
+        reussi = r.won;
+      }
+      if (!reussi) faux.push([c, L, 'jamais réussi']);
+    }
+    campagnes.push(sac.pts);
+  }
+  const total = campagnes.reduce((s, x) => s + x, 0);
+  check('T14 revenu : ' + total + ' pépites pour 480 niveaux neufs (' + (total / 480).toFixed(1) + ' par niveau, ' + parties + ' parties) ; un échec ne verse rien',
+    !faux.length && total >= BASE * 0.75 && total <= BASE * 1.25, { campagnes, faux: faux.slice(0, 5) });
+}
+{
+  // T13 : un Éclair joué d'entrée sur un niveau déjà réussi ne rapporte jamais plus que son prix,
+  // face au meilleur score obtenu sans joker (quatre graines par niveau)
+  const graine = (L, k) => 500000 + 1000 * L + k, prix = JK.croix.prix;
+  let sansJoker = 0, reussites = 0, parties = 0, pire = { gain: -1 };
+  const exclus = [], trop = [];
+  for (let L = 1; L <= 60; L++) {
+    let R = 0;
+    for (let k = 0; k < 4; k++) { const r = jkFinit(jkNiveau(L, graine(L, k))); if (r.won) { sansJoker++; R = Math.max(R, r.score); } }
+    if (!R) { exclus.push(L); continue; }
+    for (let k = 0; k < 4; k++) {
+      const st = jkNiveau(L, graine(L, k));
+      let mieux = null;
+      for (let i = 0; i < 64; i++) {
+        if (st.holes[i]) continue;
+        const e = GG.clone(st);
+        bonbons._setRandom(bonbons._mulberry(graine(L, k) * 7 + i));
+        bonbons.apply(e, 0, jkEclair(i, { anim: false }));
+        const v = (e.res && e.res.won ? 1e9 : 0) - bonbons._goalLeft(e, e.players[0]) * 1000 + e.players[0].score;
+        if (!mieux || v > mieux.v) mieux = { i, v };
+      }
+      bonbons._setRandom(bonbons._mulberry(graine(L, k)));
+      bonbons.apply(st, 0, jkEclair(mieux.i, { anim: false }));
+      const r = jkFinit(st);
+      parties++;
+      if (!r.won) continue;
+      reussites++;
+      const gain = Math.floor(Math.max(R, r.score) / 1000) - Math.floor(R / 1000);
+      if (gain > pire.gain) pire = { gain, L, k };
+      if (gain > prix) trop.push([L, k, gain]);
+    }
+  }
+  check('T13 Éclair au coup 0 : ' + pire.gain + ' pépites au plus (niveau ' + pire.L + ') pour un prix de ' + prix + ' ; ' + reussites + ' réussites sur ' + parties + ' (sans joker : ' + sansJoker + ' sur 240)' +
+    ' ; niveaux écartés, faute de réussite sans joker : ' + exclus.join(', '), !trop.length && reussites > 150, trop);
+}
+{
+  // T19 : une Pochette-surprise ouverte sur un niveau déjà réussi rapporte en moyenne bien moins que
+  // son prix, face au meilleur score obtenu sans joker (quatre graines par niveau, deux poses chacune)
+  const graine = (L, k) => 500000 + 1000 * L + k, prix = JK.pochette.prix, pose = bonbons._mulberry(20261223), faux = [];
+  let sans = 0, avec = 0, parties = 0, somme = 0, pire = 0;
+  for (let L = 1; L <= 60; L++) {
+    let R = 0;
+    for (let k = 0; k < 4; k++) { const r = jkFinit(jkNiveau(L, graine(L, k))); if (r.won) { sans += 2; R = Math.max(R, r.score); } }
+    for (let q = 0; q < 8; q++) {
+      const st = jkIntro(L, graine(L, q >> 1));
+      const g = bonbons._mulberry(graine(L, q >> 1) * 7 + q);
+      bonbons._setRandom(pose);
+      if (!bonbons.apply(st, 0, jkGo({ anim: false })).ok) { faux.push([L, q]); continue; }
+      bonbons._setRandom(g);
+      const r = jkFinit(st);
+      if (r.won) avec++;
+      if (!R) continue;
+      parties++;
+      const gain = r.won ? Math.max(0, Math.floor(r.score / 1000) - Math.floor(R / 1000)) : 0;
+      somme += gain;
+      pire = Math.max(pire, gain);
+    }
+  }
+  check('T19 Pochette-surprise : ' + (somme / parties).toFixed(1) + ' pépites en moyenne pour un prix de ' + prix + ' (' + pire + ' au plus sur une partie) ; ' + avec + ' réussites sur 480 (sans joker : ' + sans + ')',
+    !faux.length && parties > 400 && somme / parties < prix / 3 && avec > sans, { faux, somme, parties });
+}
+
+bonbons._setRandom(null);
+// (fin des jokers)
+
 /* ================= DISCUSSION ================= */
 console.log('--- Discussion ---');
 {

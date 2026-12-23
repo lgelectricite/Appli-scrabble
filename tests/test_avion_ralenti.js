@@ -121,10 +121,12 @@ console.log('Mémoire');
   check('les vieux moments sont oubliés', r.evenements.every(e => e.temps >= r.debut) && r.evenements.length >= 1 && r.evenements.length < 4, r.evenements.length + ' gardé(s)');
   const g = Q.creer({ secondes: 180 }); g.noter(a, s, 1); check('trois minutes : la taille annoncée', g.octets < 3.2e6, f(g.octets / 1048576, 2) + ' Mo');
   const lot = (n) => { for (let i = 0; i < n; i++) { a.temps += 1 / 60; a.x += a.v.x / 60; a.z += a.v.z / 60; r.noter(a, s, a.temps); } };
-  lot(8000); gc(); let m0 = process.memoryUsage().heapUsed, h = process.hrtime.bigint(); lot(8000); const us = Number(process.hrtime.bigint() - h) / 8e6, oc = (process.memoryUsage().heapUsed - m0) / 8000;
+  /* la meilleure de cinq mesures : une machine occupée ne fait que ralentir */
+  const mesure = (fn, n) => { let us = 1e9, o = 1e9; for (let k = 0; k < 5; k++) { gc(); const m0 = process.memoryUsage().heapUsed, h = process.hrtime.bigint(); fn(n); us = Math.min(us, Number(process.hrtime.bigint() - h) / 1e3 / n); o = Math.min(o, (process.memoryUsage().heapUsed - m0) / n); } return [us, o]; };
+  lot(8000); const [us, oc] = mesure(lot, 2000);
   check('noter une image : rapide, et à peine quelques nombres passagers', us < 60 && oc < 2000, f(us) + ' µs, ' + f(oc, 0) + ' octets de nombres passagers');
   const cam = (n) => { for (let i = 0; i < n; i++) { r.lire(r.debut + (i % 3000) / 60, e); r.camera(r.debut + (i % 3000) / 60, 'auto', vue); } }, e = r.lire(r.fin, {}), vue = {};
-  r.preparer(); cam(6000); gc(); m0 = process.memoryUsage().heapUsed; h = process.hrtime.bigint(); cam(6000); const uc = Number(process.hrtime.bigint() - h) / 6e6, occ = (process.memoryUsage().heapUsed - m0) / 6000;
+  r.preparer(); cam(6000); const [uc, occ] = mesure(cam, 2000);
   check('relire et filmer une image : rapide, et à peine quelques nombres passagers', uc < 120 && occ < 5000, f(uc) + ' µs, ' + f(occ, 0) + ' octets de nombres passagers');
 }
 {
@@ -201,7 +203,7 @@ console.log('Montage automatique');
   /* accès dans n’importe quel ordre : même image */
   const ref = [], h = O.hasard(9); for (let i = 0; i < 400; i++) ref.push([r.debut + h() * r.duree, Q.PLANS[i % 9].id]); const lu = ref.map(x => JSON.stringify(r.camera(x[0], x[1], {}))); let diff = 0; for (let i = 399; i >= 0; i--) if (JSON.stringify(r.camera(ref[i][0], ref[i][1], {})) !== lu[i]) diff++;
   check('marche arrière, sauts : la même image au même instant', diff === 0, '400 instants tirés au sort');
-  const h0 = process.hrtime.bigint(); const z = VOLS['décollage'].r; z.evenement('bidon', {}, 5); z.preparer(); const ms = Number(process.hrtime.bigint() - h0) / 1e6; check('préparer le montage : un clin d’œil', ms < 400, f(ms, 0) + ' ms pour ' + f(z.duree, 0) + ' s de vol');
+  const z = VOLS['décollage'].r; let ms = 1e9; for (let k = 0; k < 3; k++) { const h0 = process.hrtime.bigint(); z.evenement('bidon', {}, 5); z.preparer(); ms = Math.min(ms, Number(process.hrtime.bigint() - h0) / 1e6); } check('préparer le montage : un clin d’œil', ms < 400, f(ms, 0) + ' ms pour ' + f(z.duree, 0) + ' s de vol');
   /* accident : on garde ses distances */
   const c = Q.creer({ secondes: 60, monde: monde }), a = V.creer('cigale', { x: 1500, y: 260, z: -4000, vitesse: 55, assistance: 'realiste' }); for (let t = 0; t < 34; t += 1 / 60) { V.pas(a, { gaz: 0.5, tangage: t > 8 ? -0.5 : 0.05 }, ph, 1 / 60); c.noter(a, null, t); }
   const ca = c.evenements.find(q => q.t === 'casse'); let min = 1e9; if (ca) for (let t = ca.temps; t < c.fin; t += 0.1) { const k = c.camera(t, 'auto', {}), q = c.lire(t); min = Math.min(min, Math.hypot(k.x - q.x, k.y - q.y, k.z - q.z)); }

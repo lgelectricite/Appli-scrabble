@@ -94,7 +94,7 @@ Ce qu’il faut savoir de lui et de l’appli :
 Périmètre :
 - Bonbons seulement, aventure solo seulement (`state.solo`). Rien en course à plusieurs.
 - Lot 1, à livrer : la Petite Cuillère, l’Éclair, le Rab, la tirelire, la Confiserie.
-- Lot 2, à NE PAS faire : le joker d’avant-niveau (section 12).
+- Lot 2, fait ensuite : le joker d’avant-niveau, la Pochette-surprise (section 12).
 - Exclus, avec la vraie raison (ne les proposez pas) :
   - le Tourbillon (mélange payant) : environ 5 fois plus cher par niveau sauvé ;
   - le Passe-passe (échange libre) : même geste qu’un coup normal, armé par mégarde ;
@@ -1064,15 +1064,81 @@ Un commit par étape, en français. Tests verts à chaque étape.
 
 ---
 
-## 12. Plus tard (lot 2, à NE PAS faire sans nouvel accord)
-Un joker d’avant-niveau, « Mise en bouche » ou « Pochette-surprise » (nom à choisir avec le
-propriétaire) :
-- choisi sur la fenêtre de début de niveau ; posé à « Jouer ! » ;
-- il pose un bonbon rayé et un bonbon enveloppé sur deux bonbons ordinaires, sans changer les
-  couleurs ;
-- règle : jamais deux cases voisines ;
-- mesuré à la conception : environ +8 points de réussite, peu de points en plus.
-Il reprendra la table `JOKERS`, le sac et les tests de ce lot.
+## 12. Lot 2 : la Pochette-surprise (FAIT)
+Le joker d’avant-niveau, commandé par le propriétaire après le lot 1 ; nom retenu :
+« Pochette-surprise ». Il reprend la table `JOKERS`, le sac, les fonctions pures et les tests du
+lot 1.
+
+### 12.1 Les règles
+- Choisie sur la fenêtre de début de niveau, posée par « Jouer ! » : `{ t: 'go', pochette: true }`
+  (`{ t: 'go' }` reste l’action d’avant, à l’identique).
+- Elle pose un bonbon rayé (sens au hasard) et un bonbon enveloppé sur deux bonbons ordinaires, sans
+  changer les couleurs, sans coup ni point. Jamais deux cases voisines (diagonales comprises), jamais
+  un trou, une noisette, une meringue ou un spécial. Aucun alignement créé, et le plateau garde au
+  moins un échange possible. Sans place, elle se refuse et « Jouer ! » marche toujours.
+- Une par tentative, 20 pépites, trois au stock au plus. « Rejouer » repart sans pochette, le bouton
+  n’est jamais enfoncé d’avance ; « Quitter le niveau ? » rappelle qu’elle n’est pas rendue.
+- Jamais prise par surprise. Le bouton ne se laisse toucher que 0,8 s après l’ouverture de la
+  fenêtre, et chaque appui sur la fenêtre pendant ce temps relance l’attente : « Réessayer » et
+  « Niveau suivant » sont juste à sa place, tapés deux fois ils la choisissaient. Tapée deux fois,
+  elle reste choisie. Payée en pépites, elle dit combien il en restera. « Jouer ! » ne débite jamais
+  plus que ce que le bouton annonce : stock vidé dans un autre onglet, le bouton passe au prix et
+  rien ne part.
+- « Jouer ! » tapé deux fois ne traverse pas la fenêtre : un voile transparent (`poseGarde`, 0,6 s)
+  reçoit le second appui.
+- Jamais en course à plusieurs. `JOKERS_ACTIFS` à `false` : elle disparaît partout.
+- Avant l’ouverture de la Confiserie (kit absent), la fenêtre de début reste celle d’avant. Le cadeau
+  de bienvenue n’a pas changé : une Cuillère et un Éclair, pas de pochette.
+
+### 12.2 Le code
+- Moteur : `casesOrdinaires`, `pasVoisines`, `refusPochette` (exportée, `mod._refusPochette`),
+  `posePochette` ; film `{ k: 'pochette', cells: [[case, id, spécial], …] }`.
+- Sac : `stock.pochette` et `poch` (`{ id, pep }`, la dernière pochette servie). La version du sac
+  reste 1 : un sac du lot 1 se lit sans perte. `payerPochette(sac, id)` prend au stock d’abord,
+  sinon en pépites. Chaque pochette posée se paie : le même début de niveau ouvert dans deux onglets
+  en pose deux, et en paie deux. `rendrePochette(sac, id)` la rend exactement où elle a été prise,
+  une seule fois (`idPochette` : la tentative).
+- Fermeture brutale : la coque enregistre la partie quand l’appli passe en arrière-plan. Si elle est
+  tuée avant, `pochettePerdue(sac)` le voit (`gg-partie` attend encore sur la fenêtre de début de la
+  tentative payée) et la pochette est rendue : par « Reprendre », où le bouton se retrouve enfoncé, ou
+  dès la carte des mondes si l’on revient par la tuile du jeu.
+- Mémoire pleine : une pochette perdue qu’on ne peut pas rendre part sans être payée une seconde fois
+  (`P.due`).
+- Un joker encore neuf : sa démonstration (6.7) attend la fin de la phrase de la pochette
+  (`demoApres`), et passe son tour si la partie a déjà commencé. Animations réduites : un cerne d’or
+  (`.bb-jk-repere`) montre les deux bonbons posés pendant 3 s.
+- Écran : `pochetteHtml`, `branchePochette`, `peintPochette`, `paiePochette`, `rendPochette`,
+  `animPochette`, `volBonbon` ; styles `.bb-jk-poch*`, `.bb-jk-deballe`, `.bb-jk-a-pochette`.
+- Confiserie : trois articles. Sous 900 px de haut, ils se tassent (le stock à côté du nom) pour se
+  lire en entier sans défiler, de 320×548 à 430×932, premier passage compris (sous 700 px de haut, le
+  bandeau perd sa première phrase et les notes attendent la visite suivante). Prix de 44 px de haut au
+  moins, effet à 14 px sur deux lignes au plus, à toutes les tailles.
+- Téléphone couché (moins de 450 px de haut) : le niveau à gauche, la pochette et « Jouer ! » à droite.
+
+### 12.3 Les mesures (`tests/sim_bonbons_jokers.js`, graines fixes)
+- `prix`, joueur moyen, 12 niveaux × 300 parties, la pochette ouverte 4 fois par partie (`POSES`) :
+  38,2 % de réussite sans joker, 46,4 % avec une pochette, soit + 8,1 points (conception : environ
+  + 8). Joueur simulé : 64,1 % puis 72,0 %, soit + 8,0 points.
+- Pépites dépensées par niveau sauvé, joueur moyen : Pochette-surprise 246, Éclair 216, Cuillère 212,
+  Rab 193 ; rapport 1,27, sous la limite de 1,5. Le joueur simulé, pour information : 250, 257, 208
+  et 161, rapport 1,59 (Éclair contre Rab, déjà ainsi avant la pochette).
+- `record`, niveaux 1 à 60 : une pochette rapporte 0,7 pépite en moyenne au-delà du record pour le
+  joueur moyen, 0,9 pour le joueur simulé (record : le meilleur de 16 parties sans joker). Une partie
+  seule peut rapporter plus que son prix (jusqu’à 30 et 52 pépites), jamais la moyenne d’un niveau.
+  Les niveaux les plus généreux, rejoués 192 fois sur des graines neuves, donnent au plus 2,3 pépites
+  au-delà du record et 6,7 de plus sur un niveau neuf. (Le premier passage, 16 parties par niveau,
+  est bruité : il donnait 21,5 au niveau 60, qui tombe à 6,2 une fois rejoué.)
+- Points par réussite : 24 984 sans, 26 855 avec (joueur moyen) ; 29 414 et 33 222 (joueur simulé).
+- Après tout changement de prix ou de barème, relancez `node tests/sim_bonbons_jokers.js prix`, puis
+  `record`.
+
+### 12.4 Les tests
+- Node (`tests/test_newgames.js`) : T17 (pose, refus, course, interrupteur, anciennes sauvegardes),
+  T18 (chaque pochette posée se paie, remboursement unique), T19 (sentinelle : 3,7 pépites en moyenne pour un prix de
+  20) ; T4, T5, T7, T12 (`pochettePerdue`) et T16 étendus.
+- Navigateur : `node tests/browser/test_v2_solo.js pochette` (fenêtre de début, bascule, ouverture,
+  appuis répétés, « Réessayer », paiements, refus, fermeture brutale, deux onglets, animations
+  réduites, partie du cadeau) et `confiserie` (onze tailles, premier passage compris).
 
 ---
 

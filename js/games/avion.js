@@ -5,6 +5,10 @@
  * progression et la table des missions. Le simulateur lui-même (js/sim/*, décor,
  * Three.js) se charge au premier « Décoller » : voir docs/JEUX-3D.md.
  *
+ * Les missions 1 à 15 sont ici ; les 16 à 33, les chapitres « Imprévus », « Urgences » et « Maîtrise », les grades, le carnet de vol
+ * et les urgences tirées au sort viennent de js/sim/avion-urgences.js (GG.sim.urgences), chargé juste avant dans index.html.
+ * Une urgence tirée au sort (tirage:true) se vole comme une mission mais n’a pas d’étoiles : elle compte dans le carnet.
+ *
  * UNE MISSION (GG.byId.avion.MISSIONS) :
  *   { id, n, nom, chapitre, avion, lieu, duree (min), niveau 1..5, heure 0..24, meteo, depart, brief, etapes, objectifs, carte }
  *   depart : { piste:'cannes-17', sens:'17' }                      au seuil de ce côté-là, moteur tournant, prêt à décoller
@@ -34,11 +38,14 @@
  * Coordonnées : mètres, repère du § 2 du cahier (x est, z sud). Elles ont été posées puis vérifiées sur
  * relief.bin, rivage.bin et vegetation.bin ; tests/test_avion.js les recontrôle.
  *
- * Progression : localStorage « gg-avion » { m:{id:{e:[0|1,0|1,0|1], s, t, r, n}}, reglages, libre, vus }.
+ * Progression : localStorage « gg-avion » { v, m:{id:{e:[0|1,0|1,0|1], s, t, r, n}}, reglages, libre, tirage:{niveau, avion}, carnet, vols,
+ *   honneur (grade de l’avant-première), salue (le mot qui l’explique a été lu) }.
+ * Images : img/avion-*.webp, photos prises dans le jeu lui-même (voir IMAGES).
  */
 (function (root) {
   'use strict';
   var GG = root.GG;
+  var UR = GG.sim && GG.sim.urgences || null;
 
   /* ================================================================
    * 1. Les avions, les ciels, les missions
@@ -59,7 +66,11 @@
     comete: { nom: 'Comète', genre: 'Biréacteur de ligne, 150 places', a: '#5ec8ff', b: '#2447c9',
       txt: 'Soixante tonnes qui se pilotent loin devant\u00a0: anticipez, soyez doux, et la Riviera défile en silence.',
       fiche: [['Croisière', 519, 'v'], ['Approche', 250, 'v'], ['Décrochage', 202, 'v'], ['Masse', '62 t'], ['Moteurs', '2 réacteurs'], ['Montée', '760 m/min']],
-      notes: { 'Facilité': 2, 'Vitesse': 5, 'Agilité': 1 } }
+      notes: { 'Facilité': 2, 'Vitesse': 5, 'Agilité': 1 } },
+    zenith: { nom: 'Zénith', genre: 'Quadriréacteur, 380 places', a: '#e2574c', b: '#1b1f4e',
+      txt: 'Quatre réacteurs et 64 mètres d’envergure. Il ne fait rien vite, sauf avancer\u00a0: décidez tôt, touchez à peine, et laissez-le venir.',
+      fiche: [['Croisière', 555, 'v'], ['Approche', 269, 'v'], ['Décrochage', 219, 'v'], ['Masse', '270 t'], ['Moteurs', '4 réacteurs'], ['Envergure', '64 m']],
+      notes: { 'Facilité': 1, 'Vitesse': 5, 'Agilité': 1 } }
   };
 
   var CHAPITRES = [
@@ -68,7 +79,7 @@
     { id: 'sensations', nom: 'Sensations', ic: '🎢', seuil: 4, txt: 'Au ras de l’eau, la tête en bas, au fond des gorges.' },
     { id: 'sangfroid', nom: 'Sang-froid', ic: '🧊', seuil: 7, txt: 'Panne, montagne, vent de travers\u00a0: gardez la main légère.' },
     { id: 'ligne', nom: 'Ligne', ic: '👨‍✈️', seuil: 10, txt: 'Soixante tonnes, cent cinquante passagers, et la nuit qui tombe.' }
-  ];
+  ].concat(UR ? UR.CHAPITRES : []);
 
   function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales || 0 }; }
   function A(l) { return l.map(function (p) { return { x: p[0], y: p[1], z: p[2], cap: p[3], r: p[4] }; }); }
@@ -80,7 +91,7 @@
     { id: 'envol', n: 1, nom: 'Premier envol', chapitre: 'ecole', avion: 'cigale', lieu: 'Cannes et sa baie', duree: 3, niveau: 1,
       heure: 10, meteo: { nom: 'Grand beau', nuages: 0.15, base: 1800, visibilite: 40000, vent: vent(170, 2, 0), pluie: 0, houle: 0.15 },
       depart: { piste: 'cannes-17', sens: '17' }, carte: { x: -17700, z: 17100 },
-      brief: 'Votre moniteur est assis à côté de vous, la piste est à vous. Pleins gaz, tirez doucement quand il vous le dit, puis suivez les anneaux au-dessus de la baie de Cannes, jusqu’à la Croisette.',
+      brief: 'Votre moniteur est assis à côté de vous, la piste est à vous. Pleins gaz, levez le nez quand il vous le dit, puis suivez les anneaux au-dessus de la baie de Cannes, jusqu’à la Croisette.',
       etapes: [
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement le manche', radio: 'Cannes tour à Cigale, vent calme, autorisée au décollage piste 17. Bon premier vol\u00a0!' },
         { type: 'altitude', min: 60, txt: 'Montez à 60 m', radio: 'Parfait. Gardez le nez juste au-dessus de l’horizon, on grimpe tranquillement.' },
@@ -102,7 +113,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher en douceur (moins de 2 m/s)', test: { type: 'touche', valeur: 2 } },
         { txt: 'Se poser à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } }] },
 
-    { id: 'iles', n: 3, nom: 'Le tour des îles', chapitre: 'ecole', avion: 'cigale', lieu: 'Îles de Lérins', duree: 7, niveau: 2,
+    { id: 'iles', n: 3, nom: 'Le tour des îles', chapitre: 'ecole', avion: 'cigale', lieu: 'Îles de Lérins', duree: 10, niveau: 2,
       heure: 17.5, meteo: { nom: 'Lumière du soir', nuages: 0.2, base: 1600, visibilite: 35000, vent: vent(330, 3, 1), pluie: 0, houle: 0.2 },
       depart: { piste: 'cannes-17', sens: '17' }, carte: { x: -9900, z: 17900 },
       brief: 'Votre premier vol tout seul\u00a0! Longez la Croisette, contournez Sainte-Marguerite et Saint-Honorat, puis rentrez vous poser à Cannes. La lumière du soir est pour vous.',
@@ -128,7 +139,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Précision moyenne de 25 m', test: { type: 'precision', valeur: 25 } },
         { txt: 'Terminer en moins de 5 minutes', test: { type: 'temps', valeur: 300 } }] },
 
-    { id: 'feu', n: 5, nom: 'Feu dans l’Estérel', chapitre: 'utile', avion: 'pelican', lieu: 'Massif de l’Estérel', duree: 8, niveau: 3,
+    { id: 'feu', n: 5, nom: 'Feu dans l’Estérel', chapitre: 'utile', avion: 'pelican', lieu: 'Massif de l’Estérel', duree: 10, niveau: 3,
       heure: 16, meteo: { nom: 'Chaud et sec', nuages: 0.1, base: 2500, visibilite: 25000, vent: vent(300, 5, 2), pluie: 0, houle: 0.2 },
       depart: { x: -14000, y: 220, z: 18480, cap: 285, vitesse: 65, pente: 0, gaz: 0.55, train: false, volets: 0 }, carte: { x: -23200, z: 17500 },
       brief: 'Trois départs de feu au-dessus de Théoule. Effleurez la mer pour remplir les soutes, montez dans la fumée, larguez juste avant les flammes, et recommencez jusqu’à la dernière braise.',
@@ -137,7 +148,7 @@
         { type: 'feux', txt: 'Éteignez les trois foyers', radio: 'Pélican 21, trois foyers en vue, le vent pousse vers le sud-est. Attention au relief à la ressource.', passage: true,
           liste: [{ x: -21350, z: 17650, r: 70, force: 1 }, { x: -22350, z: 18450, r: 80, force: 1 }, { x: -22950, z: 17500, r: 85, force: 1 }] }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Tout éteindre en 4 largages au plus', test: { type: 'largages', valeur: 4 } },
-        { txt: 'Terminer en moins de 10 minutes', test: { type: 'temps', valeur: 600 } }] },
+        { txt: 'Terminer en moins de 12 minutes', test: { type: 'temps', valeur: 720 } }] },
 
     { id: 'naufrages', n: 6, nom: 'Naufragés', chapitre: 'utile', avion: 'pelican', lieu: 'Au large du cap d’Antibes', duree: 5, niveau: 3,
       heure: 18.1, meteo: { nom: 'Coup de vent', nuages: 0.75, base: 600, visibilite: 9000, vent: vent(110, 9, 4), pluie: 0.15, houle: 0.65 },
@@ -181,7 +192,7 @@
       etapes: [
         { type: 'figure', nom: 'tonneau', txt: 'Un tonneau\u00a0: le manche à fond d’un côté', radio: 'Zone de voltige active pour vous. Commencez en douceur, un tonneau.' },
         { type: 'figure', nom: 'boucle', txt: 'Une boucle\u00a0: pleins gaz et tirez jusqu’au bout', radio: 'Prenez de la vitesse, puis tirez franchement. Regardez l’horizon revenir.' },
-        { type: 'figure', nom: 'dos', duree: 5, txt: 'Vol dos, 5 secondes', radio: 'Sur le dos\u00a0! Poussez un peu pour tenir l’altitude.' },
+        { type: 'figure', nom: 'dos', duree: 5, txt: 'Vol dos, 5 secondes', radio: 'Sur le dos\u00a0! La mer est au-dessus de votre tête, et tout va bien. Tenez cinq secondes.' },
         { type: 'figure', nom: 'vol-tranche', duree: 3, txt: 'Vol tranche, 3 secondes\u00a0: ailes à la verticale', radio: 'Une aile vers la mer, l’autre vers le ciel. Tenez.' },
         { type: 'figure', nom: 'renversement', txt: 'Un renversement\u00a0: montée verticale, pivotez, plongez', radio: 'Cabrez à la verticale, attendez que l’avion s’essouffle, et basculez.' },
         { type: 'figure', nom: 'boucle', txt: 'Une dernière boucle pour les juges', radio: 'Et pour finir, votre plus belle boucle\u00a0!' }],
@@ -249,7 +260,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } },
         { txt: 'Se poser à moins de 600 m du seuil', test: { type: 'zone', valeur: 600 } }] },
 
-    { id: 'grandvol', n: 15, nom: 'Le grand vol', chapitre: 'ligne', avion: 'comete', lieu: 'Nice, Monaco et retour', duree: 8, niveau: 4,
+    { id: 'grandvol', n: 15, nom: 'Le grand vol', chapitre: 'ligne', avion: 'comete', lieu: 'Nice, Monaco et retour', duree: 11, niveau: 4,
       heure: 18.25, meteo: { nom: 'Soir doré', nuages: 0.4, base: 1900, visibilite: 35000, vent: vent(40, 4, 1), pluie: 0, houle: 0.2 },
       depart: { piste: 'nice-04r', sens: '04R' }, carte: { x: 17900, z: -4800 },
       brief: 'Cent cinquante passagers, un coucher de soleil, et vous aux commandes du début à la fin. Décollez de Nice, saluez Monaco, et ramenez tout le monde avec le sourire.',
@@ -264,39 +275,65 @@
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Quel vol\u00a0! La compagnie vous offre le champagne.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Franchir les 17 anneaux', test: { type: 'anneaux', valeur: 17 } },
         { txt: 'Toucher à moins de 1,8 m/s', test: { type: 'touche', valeur: 1.8 } }] }
-  ];
+  ].concat(UR ? UR.MISSIONS : []);
+  /* un nombre ne quitte jamais son unité en fin de ligne. Consignes et messages radio exceptés : js/sim/avion-jeu.js les reconnaît mot pour mot */
+  function insec(t) {
+    return t.replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u202f').replace(/(\d) (?=(?:m|km|kg|g|t|l|s|min|ch|kt|km\/h|m\/s|m\/min|litres|minutes|secondes|mètres|kilomètres|nœuds|points|chevaux|places|tonnes|anneaux|pylônes|largages)(?![a-zà-ÿœ]))/g, '$1\u00a0').replace(/(\d\u00a0min) (?=\d)/g, '$1\u00a0');
+  }
+  MISSIONS.forEach(function (m) { m.brief = insec(m.brief); m.objectifs.forEach(function (o) { o.txt = insec(o.txt); }); });
+  Object.keys(AVIONS).forEach(function (k) {
+    var a = AVIONS[k];
+    a.txt = insec(a.txt); a.genre = insec(a.genre);
+    a.fiche.forEach(function (f) { if (typeof f[1] === 'string') f[1] = insec(f[1]); });
+  });
 
   /* ---------- vol libre ---------- */
-  var TOUS = ['cigale', 'mistral', 'pelican', 'comete'], PETITS = ['cigale', 'mistral', 'pelican'];
+  var TOUS = ['cigale', 'mistral', 'pelican', 'comete', 'zenith'], PETITS = ['cigale', 'mistral', 'pelican'];
   var DEPARTS = [
     { id: 'cannes', nom: 'Cannes, piste 17', sous: 'face à la mer', avions: PETITS, depart: { piste: 'cannes-17', sens: '17' } },
+    { id: 'cannes35', nom: 'Cannes, piste 35', sous: 'vers les collines', avions: PETITS, depart: { piste: 'cannes-17', sens: '35' } },
+    { id: 'cannes04', nom: 'Cannes, petite piste', sous: '650 m, pour les petits', avions: ['cigale', 'mistral'], depart: { piste: 'cannes-04', sens: '04' } },
     { id: 'nice', nom: 'Nice, piste 04 droite', sous: 'vers la Promenade', avions: TOUS, depart: { piste: 'nice-04r', sens: '04R' } },
     { id: 'nice22', nom: 'Nice, piste 22 gauche', sous: 'vers Antibes', avions: TOUS, depart: { piste: 'nice-04r', sens: '22L' } },
+    { id: 'nice04g', nom: 'Nice, piste 04 gauche', sous: 'côté ville', avions: TOUS, depart: { piste: 'nice-04l', sens: '04L' } },
     { id: 'cipieres', nom: 'Altisurface de Cipières', sous: '1 139 m, dans la pente', avions: ['cigale', 'mistral'], depart: { piste: 'cipieres-07', sens: '25' } },
     { id: 'promenade', nom: 'En vol, baie des Anges', sous: 'devant la Promenade', avions: TOUS, depart: { x: 3600, y: 450, z: 600, cap: 35 } },
     { id: 'monaco', nom: 'En vol, Monaco', sous: 'au large du rocher', avions: TOUS, depart: { x: 19300, y: 600, z: -5600, cap: 285 } },
     { id: 'esterel', nom: 'En vol, Estérel', sous: 'face aux roches rouges', avions: TOUS, depart: { x: -16200, y: 550, z: 19300, cap: 280 } },
     { id: 'montagne', nom: 'En vol, arrière-pays', sous: 'au-dessus de Gréolières', avions: TOUS, depart: { x: -14500, y: 1900, z: -16300, cap: 235 } }
   ];
-  var VITESSE_VOL = { cigale: 55, mistral: 80, pelican: 68, comete: 110 };
-  var HEURES = [{ id: 7.25, ic: '🌅', t: 'Aube' }, { id: 10, ic: '🌤️', t: 'Matin' }, { id: 14, ic: '☀️', t: 'Après-midi' }, { id: 18.75, ic: '🌇', t: 'Soir' }, { id: 22.5, ic: '🌙', t: 'Nuit' }];
+  DEPARTS.forEach(function (d) { d.sous = insec(d.sous); });
+  var VITESSE_VOL = { cigale: 55, mistral: 80, pelican: 68, comete: 110, zenith: 126 };
+  /* MAINTENANT : l’heure du téléphone, lue au décollage */
+  var MAINTENANT = -1;
+  var HEURES = [{ id: MAINTENANT, ic: '🕐', t: 'Maintenant' }, { id: 7.25, ic: '🌅', t: 'Aube' }, { id: 10, ic: '🌤️', t: 'Matin' }, { id: 14, ic: '☀️', t: 'Après-midi' }, { id: 18.75, ic: '🌇', t: 'Soir' }, { id: 22.5, ic: '🌙', t: 'Nuit' }];
   var CIELS = [
     { id: 'beau', ic: '☀️', t: 'Grand beau', m: { nuages: 0.12, base: 2000, visibilite: 45000, pluie: 0, houle: 0.15 } },
     { id: 'nuages', ic: '⛅', t: 'Nuageux', m: { nuages: 0.5, base: 1300, visibilite: 28000, pluie: 0, houle: 0.25 } },
     { id: 'couvert', ic: '☁️', t: 'Couvert', m: { nuages: 0.9, base: 700, visibilite: 14000, pluie: 0, houle: 0.35 } },
     { id: 'pluie', ic: '🌧️', t: 'Pluie', m: { nuages: 1, base: 500, visibilite: 7000, pluie: 0.7, houle: 0.5 } },
-    { id: 'brume', ic: '🌫️', t: 'Brouillard', m: { nuages: 1, base: 90, visibilite: 1200, pluie: 0, houle: 0.1 } }
+    { id: 'orage', ic: '⛈️', t: 'Orage', m: { type: 'orage', nuages: 0.76, base: 1000, visibilite: 13000, pluie: 0, houle: 0.45 } },
+    { id: 'givre', ic: '❄️', t: 'Neige et givre', m: { type: 'givre', nuages: 0.95, base: 900, visibilite: 8000, pluie: 0.2, houle: 0.35 } },
+    { id: 'brume', ic: '🌫️', t: 'Brouillard', m: { nuages: 1, base: 90, visibilite: 1200, pluie: 0, houle: 0.1 } },
+    { id: 'reelle', ic: '🛰️', t: 'Le vrai temps', m: { nuages: 0.3, base: 1500, visibilite: 30000, pluie: 0, houle: 0.2 } }
   ];
   var VENTS = [{ id: 'calme', t: 'Calme', v: vent(120, 1, 0) }, { id: 'brise', t: 'Brise', v: vent(110, 4, 1) }, { id: 'soutenu', t: 'Soutenu', v: vent(300, 8, 3) }, { id: 'mistral', t: 'Mistral', v: vent(315, 13, 5) }];
+  /* les pannes au choix du vol libre : une par sensation du générateur (GG.sim.urgences.SENSATIONS), dites simplement */
+  var PANNES = [['toux', '💨', 'Moteur qui tousse'], ['planeur', '🔇', 'Plus de moteur'], ['dissymetrie', '⚙️', 'Un moteur en panne'], ['feu', '🔥', 'Feu au moteur'], ['surprise', '🕊️', 'Des oiseaux'],
+    ['vitesse', '🪶', 'Volets bloqués'], ['bascule', '🎭', 'Un volet sur deux'], ['train', '🛞', 'Train coincé'], ['funambule', '🦩', 'Une roue manque'], ['derapage', '💥', 'Pneu éclaté'], ['glissade', '🧊', 'Presque plus de freins'],
+    ['noir', '🔦', 'Plus de courant'], ['aveugle', '🧭', 'Vitesse inconnue'], ['chrono', '⛽', 'Réservoir vide'], ['course', '🚑', 'Un malade à bord'], ['lourdeur', '🏋️', 'Commandes lourdes'], ['mains', '🙌', 'Plus de commandes'],
+    ['fumee', '💭', 'Fumée à bord'], ['vitre', '🪟', 'Pare-brise fêlé'], ['givre', '❄️', 'Ailes givrées'], ['mer', '🌊', 'Se poser sur l’eau'], ['ciel', '⛈️', 'Très mauvais temps']];
 
   /* ================================================================
    * 2. La progression (localStorage) et le module du registre
    * ================================================================ */
   var CLE = 'gg-avion';
   /* commande : 'auto' = en inclinant dès que l'appareil a un capteur (le cas normal sur téléphone), 'incliner' et 'doigt' = le choix du joueur.
-     Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé. */
-  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, qualite: 'auto', compteur: false };
-  var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise' };
+     Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé.
+     fines : le joueur a demandé les photos fines, elles peuvent finir d'arriver toutes seules. */
+  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, qualite: 'auto', compteur: false, fines: false };
+  /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints */
+  var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise', panne: '', froid: false };
   var PERMIS = { assistance: ['assiste', 'realiste'], commande: ['auto', 'incliner', 'doigt'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
 
   function laMission(id) {
@@ -307,17 +344,29 @@
     for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
     return l[0];
   }
+  function panneDe(cle) { for (var i = 0; i < PANNES.length; i++) if (PANNES[i][0] === cle) return PANNES[i]; return null; }
   function nombre(v, a, b) { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : 0; }
+
+  /* les grades de l’avant-première, quand le jeu avait quarante-cinq étoiles : qui les avait gagnés les garde en titre d’honneur */
+  var ANCIENS = [[45, 'Légende d’Azur'], [38, 'As de la Riviera'], [28, 'Commandant de bord']];
+  function honneurDe(p) {
+    var t = totalEtoiles(p), i;
+    for (i = 0; i < ANCIENS.length; i++) if (t >= ANCIENS[i][0]) return ANCIENS[i][1];
+    return '';
+  }
 
   /* remet d'aplomb ce qui vient du téléphone : rien d'inconnu, rien d'absurde */
   function assainit(p) {
-    var r = { v: 1, m: {}, reglages: {}, libre: {}, vols: 0 }, k;
+    var r = { v: 1, m: {}, reglages: {}, libre: {}, tirage: { niveau: 2, avion: '' }, carnet: null, vols: 0, honneur: '', salue: false }, k;
     p = p && typeof p === 'object' ? p : {};
-    MISSIONS.forEach(function (m) {
-      var x = p.m && p.m[m.id];
+    function garde(id) {
+      var x = p.m && p.m[id];
       if (!x || !Array.isArray(x.e)) return;
-      r.m[m.id] = { e: [x.e[0] ? 1 : 0, x.e[1] ? 1 : 0, x.e[2] ? 1 : 0], s: Math.round(nombre(x.s, 0, 1e6)), t: nombre(x.t, 0, 7200), r: x.r ? 1 : 0, n: Math.round(nombre(x.n, 0, 1e6)) };
-    });
+      r.m[id] = { e: [x.e[0] ? 1 : 0, x.e[1] ? 1 : 0, x.e[2] ? 1 : 0], s: Math.round(nombre(x.s, 0, 1e6)), t: nombre(x.t, 0, 7200), r: x.r ? 1 : 0, n: Math.round(nombre(x.n, 0, 1e6)) };
+    }
+    MISSIONS.forEach(function (m) { garde(m.id); });
+    // le fichier des missions 16 à 33 manque à l’appel (mise à jour à moitié arrivée) : leurs étoiles attendent, on ne les efface pas
+    if (!UR && p.m && typeof p.m === 'object') Object.keys(p.m).slice(0, 60).forEach(function (id) { if (/^[a-z-]{2,20}$/.test(id) && !r.m[id]) garde(id); });
     for (k in REGLAGES) {
       var v = p.reglages ? p.reglages[k] : undefined;
       r.reglages[k] = PERMIS[k] ? (PERMIS[k].indexOf(v) !== -1 ? v : REGLAGES[k]) : (typeof v === 'boolean' ? v : REGLAGES[k]);
@@ -325,15 +374,31 @@
     if (p.reglages && p.reglages.inclinaison === true && !p.reglages.commande) r.reglages.commande = 'incliner';      // l'ancien réglage, choisi exprès
     for (k in LIBRE) r.libre[k] = p.libre && p.libre[k] != null ? p.libre[k] : LIBRE[k];
     if (!AVIONS[r.libre.avion]) r.libre.avion = LIBRE.avion;
+    if (r.libre.panne !== 'surprise' && !panneDe(r.libre.panne)) r.libre.panne = '';
+    r.libre.froid = r.libre.froid === true;
+    if (p.tirage) { r.tirage.niveau = Math.max(1, Math.round(nombre(p.tirage.niveau, 0, 5))) || 2; if (AVIONS[p.tirage.avion]) r.tirage.avion = p.tirage.avion; }
+    r.carnet = UR ? UR.carnet.lire(p.carnet) : p.carnet && typeof p.carnet === 'object' ? p.carnet : null;
     r.vols = Math.round(nombre(p.vols, 0, 1e6));
+    r.salue = p.salue === true;
+    ANCIENS.forEach(function (a) { if (a[1] === p.honneur) r.honneur = a[1]; });
+    if (UR && !p.carnet && r.vols) { // première ouverture après l’avant-première : ses vols entrent au carnet, son grade reste à l’honneur
+      r.carnet.vols = r.vols;
+      r.honneur = honneurDe(r);
+    }
     return r;
   }
+  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). La progression vit alors en mémoire,
+     jusqu’à la prochaine écriture réussie, et le menu prévient (voir refus). */
+  var SEANCE = '';
   function lisProgres() {
     var d = null;
-    try { d = JSON.parse(root.localStorage.getItem(CLE) || 'null'); } catch (e) {}
+    try { d = JSON.parse(SEANCE || root.localStorage.getItem(CLE) || 'null'); } catch (e) {}
     return assainit(d);
   }
-  function ecrisProgres(p) { try { root.localStorage.setItem(CLE, JSON.stringify(p)); } catch (e) {} }
+  function ecrisProgres(p) {
+    var t = JSON.stringify(p);
+    try { root.localStorage.setItem(CLE, t); SEANCE = ''; } catch (e) { SEANCE = t; }
+  }
 
   function etoilesDe(p, id) { var x = p.m[id]; return x ? x.e[0] + x.e[1] + x.e[2] : 0; }
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
@@ -357,7 +422,18 @@
     return MISSIONS[0];
   }
 
-  /* Le résultat d'un vol, tel que le simulateur le donne → objet sûr, ou null */
+  function cleJour() { return UR ? UR.cleDuJour(new Date()) : ''; }
+  /* les jours d’affilée, si la série tient encore. « Hier » se lit au calendrier : au changement d’heure, un jour n’a pas vingt-quatre heures */
+  function serieDe(p) {
+    var j = p.carnet && p.carnet.jour, h = new Date();
+    if (!UR || !j || !j.cle) return 0;
+    h.setDate(h.getDate() - 1);
+    return j.cle === cleJour() || j.cle === UR.cleDuJour(h) ? j.serie : 0;
+  }
+  function deNuit(h) { return h >= 20.5 || h < 6; }
+
+  /* Le résultat d'un vol, tel que le simulateur le donne → objet sûr, ou null.
+     a.vol (posé par copieRes) dit de quel vol il s’agit : { avion, nom, nuit, urgence, jour } → le carnet */
   function resultat(a) {
     if (!a || ['gagne', 'perdu', 'quitte'].indexOf(a.issue) === -1) return null;
     var m = a.mission ? laMission(String(a.mission.id || a.mission)) : null;
@@ -372,8 +448,17 @@
         d = d || {};
         return { txt: String(d.txt || '').slice(0, 90), valeur: String(d.valeur == null ? '' : d.valeur).slice(0, 40), ok: !!d.ok };
       }),
-      cause: String(a.cause || '').slice(0, 160)
+      cause: String(a.cause || '').slice(0, 160),
+      vol: volDe(a.vol, m), atterrissage: noteDe(a.atterrissage), auto: !!a.auto
     };
+  }
+  function volDe(v, m) {
+    if (!v || !AVIONS[v.avion]) return m ? { avion: m.avion, nom: m.nom, nuit: deNuit(m.heure), urgence: false, jour: '' } : null;
+    return { avion: v.avion, nom: String(v.nom || '').slice(0, 40), nuit: !!v.nuit, urgence: !!v.urgence, jour: /^\d{4}-\d\d-\d\d$/.test(v.jour) ? v.jour : '' };
+  }
+  function noteDe(q) { // la note de l’instructeur ; rien pour un avion qui s’est posé tout seul
+    if (!q || typeof q !== 'object' || !isFinite(+q.total)) return null;
+    return { total: Math.round(nombre(q.total, 0, 100)), lettre: String(q.lettre || '').slice(0, 3), mention: String(q.mention || '').slice(0, 40), beurre: !!q.beurre };
   }
   /* étoiles cumulées d'un essai à l'autre ; rend { p, gagnees, record } */
   function fusionne(p, r) {
@@ -389,20 +474,28 @@
         if (r.realiste) x.r = 1;
       }
     }
+    if (UR && r.vol) { // un vol de plus au carnet ; posé par le pilote automatique, il donne des heures, pas de note
+      var j = r.vol.jour, avant = p.carnet && p.carnet.jour || {}, deja = j && avant.cle === j ? avant.note : 0;
+      p.carnet = UR.carnet.ajoute(p.carnet, { avion: r.vol.avion, nom: r.vol.nom, secondes: r.temps, nuit: r.vol.nuit, notes: r.atterrissage && !r.auto ? [r.atterrissage] : [],
+        gagne: r.issue === 'gagne', urgence: r.vol.urgence, jour: j, date: cleJour() });
+      if (deja && p.carnet.jour.note > deja) record = true;
+    }
     return { p: p, gagnees: n, record: record };
   }
 
   var mod = {
     id: 'avion', nom: 'Ciel d’Azur', icone: '✈️', min: 1, max: 1, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
-    desc: 'Simulateur de vol au-dessus de la vraie Côte d’Azur\u00a0: quinze missions, quatre avions, et tout le ciel en vol libre.',
+    desc: 'Simulateur de vol au-dessus de la vraie Côte d’Azur\u00a0: trente-trois missions, cinq avions, une urgence nouvelle chaque jour, et tout le ciel en vol libre.',
     regles:
       '<h4>Voler en une minute</h4><p>Le téléphone est votre <strong>manche</strong>\u00a0: penchez-le comme un volant pour virer, ramenez-le vers vous pour monter, ' +
       'repoussez-le pour descendre. Pouce droit\u00a0: la <strong>manette des gaz</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi. ' +
       'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un manche naît sous votre pouce gauche, tirez vers le bas pour monter.</p>' +
-      '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et tirez doucement quand on vous l’annonce.</p>' +
-      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, tirez un tout petit peu\u00a0: c’est l’arrondi. ' +
+      '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et levez doucement le nez quand on vous l’annonce.</p>' +
+      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, relevez le nez d’un rien\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
+      '<h4>Quand ça se gâte</h4><p>D’abord voler droit, ensuite chercher. Une liste s’affiche, et la touche «\u00a0Montrer\u00a0» désigne le bon bouton du tableau. ' +
+      'Chaque jour, une nouvelle <strong>urgence du jour</strong> attend dans l’onglet Urgences.</p>' +
       '<h4>Les étoiles</h4><p>Chaque mission a trois objectifs, et une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. ' +
       'Réussir en pilotage réaliste donne en plus l’insigne du pilote.</p>' +
       '<h4>Clavier et manette</h4><p>Flèches ou ZQSD, Page haut et Page bas pour les gaz, V volets, G train, B freins, C caméra, Espace pour l’action, Échap pour la pause. ' +
@@ -461,7 +554,7 @@
   /* La carte : 1 unité = 25 m, x_carte = (x + 28672) / 25, y_carte = (z + 20480) / 25.
      Traits calculés sur le vrai rivage (rivage.bin) et le vrai relief (relief.bin),
      puis simplifiés (sources : IGN et Copernicus, voir les crédits). */
-  var CW = 2294, CH = 1638;
+  var CW = 2294, CH = 1638, LARGE = 420;      // LARGE : au sud, la mer continue sous la carte
   var CHEMINS = {
     terre: 'M1 -1l-2 2 0 1637 2 1 370 0 0-3 3-1 0-2 3 1 1-3-3-5 0-2-1-4-7-5 4-2-4-3 0-4 2-2 4 2 0-3 5-1 1-5-3-5 5-5 1-4 6-1 2-2 4 2 6-2-3-1 1-1-3-8 1-3 4-1 1-2-8-8-1-12-4-5-8 2-4-1-11 2-7-2-5-3-4-8-3 2-4-4-3 2-3-4 1-9-2-2 1-3-2-5 2-3 1-7-4-3 2-1 4 2 6-2 1 4 2-4-3-1-1-2 1-2 1 1 1-1-2-3 3-2-2-3 0-6 3 0 0-4 5-5-1-3 2-1 1-5 4-4 4 0-6-1 9-3 6-4-1-6-3 0 0-1 1-3-7-1-8-11-6 1-9-6-5 5-8 3-1-3 2-4 13-5-7 0-7 4 0-9 6-2 4 5 7-3-2 8 6 6 5-1 0-5 7 8 1 4 3 2 7 0-1-2 2-6 4-2 0-4 2-3 3 1 1-2-2-2 15-17 17-14 14-7 2-3 4-1 4-4 24-9 24-5 2-2 7-2 15-2 21-1 3 2 2-2 6 2 2-1 12 1 9 3 2-1 3 3 7 4 1-1-1-2 1-3-6-5-2-8 1-1 9-2 4 0 2 12 4-3 3-3 2 0 2-2 7 0 12 3 19 10 1 2-1 2 1 11 2-5 5 1-2 4 0 2 2 1 0 6-3 4-1 1 0 2 5 3 0 1 2-1 6 5-3 6-3-3-1 1 2 4 3 0 4 3 4-1 1-2 0-8 3-8-1-6 2-4 5-1-1-5 1 0 3 5 4-10 7-6 5-8 6-1 6 0 9-3 15-24-1-2 11-13-1-4 5-6 1-5 8-9 3-7 10-8 3 0 1 1 5 0-3-5 7-5 6 0 1 3-1 3 2 0 1-8 10-7 6 8 2 0 2-2-2-1-2-9 4-4 35-7 14-1 5 1 1 3 2-2 4 2 2-1 5 2 1 3 4 0 2 2 3 0 12 5 5 4 5 13 5 7 0 2 3 3 0 2 4 0-3-2 1-4 4 2 2 3 2 0 3 4 0 9-1 7 4 6-2 3 1 4-4 6-3 0-3 2-3 7-2 2 11 14-3 4 1 8 3 1 3 3 4-1 0-2 2-3-8-5 5-6 4-2 6 0 6-3 6 1 0 10 2 1 7-3 3 2 11-4 5-5 2-5-4-5 1-3 5-3 3-1 4-3 0-4 4-3 5 0 2-2-3-4-4-1-1-3 1-3-8-1-2-3-9 7-5-1-4-5 2-3 0-8 11-21-2-6 3-3-4-1-2-3 0-5 3-6 5-3 0-3-3-3-11 1-5 1-5-2-4 3-2-1-4 2-6-6-2-8 1-1-1-2-4 3-3-2-2-4 3-3-4 0-1-2 5-3 2-13 4-3 3-8-1-5 2-2 1 2 1-3-2-4-2 4-4-1-2-6 1-3-2-1-2 8-13-4-3-8 3-6 2-2 4 0 5 3 5-4 4 2 3-5-3-14-7 1-4-5-1-46 1-15 3-3-2-2 2-19 9-43 13-42 3-2 0-4 7-5-2-2-5 0-4-9 1-1 6 1 1 3 4 1 1-1 0-4 6-15 7-10-1-4-6-4 8 2 14-24 15-16 5 0-1-4 2-3 14-10 20-10 8 0 6 2-1 2-3-1 2 3 1-1 5-1 9 2 6-2 9 4 0-5 7-3 2 1 0 2 0-3 5-2 2 7 3 0-1-7 3-2 4 0 2 3 2-3 6-1 2 1 3-1 13 5 4 3 4-3 5 1-1 11 10 9 0 3-12 14 0 4 5 5 18-3 5-7 4-3 10 1 6-12 15-17 2-5 3-3-2-5 4-2-5-4 1-1 8-10 1 4-6 7 3 3 1-1 8-9 1-12 14-16 1-2-7-13 3-9-2-10 5-8 0-4-3-9 8-17 21-25 25-19 30-12 13-4 46-4 7 2 2 3 6 2 4-1 10 2-6-9 0-2 2-2-1-2 2-3-2-2 1-5 6 1 0 8-3 3 2 7 9 1 2 6 0-3 2-1 3 4 11 6 0 2 2 3-1 9 0 4 6 3 6-3 9 0 10 1 4 3 5-3 5-8 2-10-1-5 2-4 0-4-5-8-3-16 15-14 2-7-1-2 2-13 5-3 10 1 9 7 0 3-2 2 2 2 0 2 2 1 2 10 3 0 2-3 4-1 4 3-1 5 6 9 0 6-1 1-6 1 2 8-13 9-2 5 2 10 3 4 4 0 1 2 3 7-2 4 5 4 2 6-3 6 2 2 1 14 6 10 1 1 9-3 5 1 4-2 5-3 4-13-3-21 1-5-2-8 1-1 3-1 5 1 1 8 2 2 1-9 3-1 3 3 3 9 3 2 7-7 8-3 9-8-1-1-8-2-6 2-6 5-2 1-4-3-3-4-10-5-1-4-3 7-5 0 1-2-4-6 1-6-2-6 1-6-5-7 1-4-5-1-5-9-1-4 2-4-4-6 5-6 9 2 3-7 4-4-1-2 3-5-4-5-1 5-2-2 3-14 10 2-1-4-4-2 2-4 2-1 1 2 10-9 6 1 5-3 7-1 9-5 2-7-2-1 0-4 14-14 13-8 7 2 7-1 5 4 4 6 0-2 4 0 16 9 6 1-1-4 2-3 9-7 8-4 2-4 8-3 6 1 11-3 4 6-5 10 1 1 14-5 7 4 8-2 3 3 3-8 3-2 5 1 10 9 3-1 1-2-3-2 5-5 9-4 4-6-2-4 4-4 1-1 7 1-3-3 4-3 10 6 13-13-4-5-6 0-3-2-1-4-3-2 3-2 4 1 2 2 4-1 4 4 3 0 11-8 7-15-6-1-1 4-11 4-4-3 0-5-3-4 0-4 24-5 3-10 4-2 6-11-5-8 1-6 6-6 2 0 1 1 2-2-2-1 2-2 5 6 5-1-2-13 8-6 3-2 4 0 2 3 0 2 2 0 5-12 11-13 4-12 4-4 9-2 5-1 2-3 11-3 14 12 6 1 5 8 5 4 7 8 5 3 2 3 13 5 12 2 10-2 5 1 3-4-1-10-3-3-8-6-9-11 4-12 2-2 0-3 3-5 0-3 4-4 4 2 2-5-1-4 2-5 5-7 9-10 3 0 7-8 18-12 9-2 1 0 0 3 3 1 5-6 10-5-1-1-6 2-2-6 1-2-3-6 1-4 4-3 2-5 3-2 2 4 10-5-3-6 1-1 15-5 3 2 5-5 13-2 5 1 5 2 9-1 11 4 3 1 1-2 3-1 6 4 0-6 5-2 4 0 10 4 3 4 13 4 6-3 4 0 8 7 6-7-2-8 6-9-2-6 2-7 10-7 10-3 0-171-1-2zM1047 93l3 0 2 6 7 30-1 1 0 5-6 2-7-13-3-8 2-1-4-7 3-6-2-2zM103 1101l9 0 3 3 6-1 7 2-2 2-11-1-8-3-3 0-16 15-2 5 0-5zM684 1444l-14 4-8 7-6 2-4 0 0 8-1 3-2 0-1-4-5-5 4-4-8-5-2 9 11 11-2 5 1 2 8-3 20 7 16 1 6-2 14-1 14 2 7-1 3-3 4 2 5-1 3 3 6 2 2-6 6 0 3-6 0-1-16-4-8-7-8 1-2-1-10-1-4 1-2 0-17-7-4-6zM689 1510l-2 2-14 0-13 2-3 7 7 3 2-1 3 2 20 1 4 3 8-6 11-3 5-3-1-2-11-4zM771 1474l-1 4 3 2 0 3 2 0 1-1-1-4zM941 1157l-1 2-2-1-1 1 3 6 4-3zM312 975l-2 1-2 8 5-5zM728 1519l-5 4-1 1 3 0 3-1zM948 1139l0 6-3 1 2 2-1 2 1 1 1-3z',
     n200: 'M0 -5l-5 5 0 1055 20 4 21-20 5 30 26-3 20 22 21-16 35-5 16-17 15-6 2-10-28-33-39-3-19-10-12-15 2-10 22-5 26-21 11 0 20 14 36-19 6 15 0 41 16 16 13 3 7-9-1-25 15-31 10-11 48-20 3-11-15-14 0-10 41-26 20 8 23 28 12 41 27 28 25 40 21 55 36 29 45 1 11-21 29-9 5-31 22-10 9-11-3-10-31 8-8-8 6-15 21-10-27-26 10-26-13-20 26-61 46-34 57 53 11-35-5-26 6-40-7-12-21-7 0-33-10-9-46-9-20-12 86 0 21 18 20-11 21 27 41-6 41-47 36-2 4-15-4-32 20-3 26 13 10-5 3-14-17-26 14-15 21 15 15 40 20-10 16-28 15 24 5 3 5-6-3-28 16-46-3-26-15-25 0-41 30-36 0-46 21-62 21-4 5-11-5-31-17-35-34-30-15-27-24-107-43-36-26 1-26 19-10-18-20-2zM1106 -5l-17 82 13 15 0 21 14 30 16 1 25-11 4 5-1 46 12 25 23 11 15 92-2 13-20 6-12 12-23 61-33 52 6 19 21-8 6 4-5 41 10 41 14-2 16 16 5-4 4-118 6-6 6 6-3 21 15 56 8 14 15 10 21-19-2-41 7-15 20 5 46-4 16-13 30 0 3-8-8-26 11-15-12-16 3-10 10 0 45 37 15-2 36-20 10-25-4-36 49-46 7-31-39-87-27-31 4-9 33 25 23 47 10 5 16-3 25 12-1 31-11 25-21 21 3 10 71 1 36-11-11 10-86 37-31-8-13 7 3 19 33 37-79 101-10 0-21-14-16 11 19 41 4 30 14 10 76-18 35-22 31-31 21-10 26 1 26 10 14-22 16-9 31 13 41-6 17-28 6-41 23-12 19-29 20-16 37-15 26-40 31 1 21-14-5-24-37-30-4-11 37-5-7-21 20-20 15-36 14-10 8-40 10 9 25 54 69 23 65 10 41-3 13-7 7-15-24-46 10-21 0-25-21-52 4-20-5-5zM164 1131l-16 16-25-15-46 17-16-13-14 1-5 5 14 52-25-25-26-2-10 5 0 297 5 8 22-18 3-36 31-27 21 0 46-17 41-7 15-21 57 15 20-13 15-2 10-10 2-15 15-26-6-51-10-5-16 3-38-34-13-42-20-10-16 1-5-5 1-25zM26 1494l-31 11 0 133 5 5 41 0 0-20 31-3 15-8 12 6 14 25 10 0 41-50 7 4 3 46 15 0 21-28 20 3 11 25 35-3 1-27 10-29 13-12-2-5-16 10-45 5-16-31-26-14-21 3-10-26-56-3-21 10-30-21zM584 1116l-27 21 5 30 37 19 25 33 12 30 19 5-4-30 28-72-8-2-41 20-16 0-21-13 7-31-6-11zM988 -3l0 8 51 45 11 4 12-8 8-51z',
@@ -490,7 +583,7 @@
       '<g stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity=".95"><path d="M1160 874L1239 786"/><path d="M366 1331L374 1376"/></g>' + (dedans || '') + '</svg>';
   }
 
-  /* les quatre avions, vus de côté, nez à droite (dessins originaux) */
+  /* les avions, vus de côté, nez à droite (dessins originaux) : le repli quand une photo manque */
   function silhouette(id, cls) {
     var a = AVIONS[id], A1 = a.a, B1 = a.b, d = '';
     if (id === 'cigale') {
@@ -519,6 +612,13 @@
         '<path d="M74 21l70-1c4 1 4 5 0 5l-70 2c-6-1-6-5 0-6z" fill="#fdf6e8"/><path d="M74 24l72-1c0 1-1 2-2 2l-70 2c-3 0-4-2 0-3z" fill="' + B1 + '"/>' +
         '<path d="M92 14c18-4 40-3 52 2 3 4-2 8-12 9l-38 0c-6-2-7-8-2-11z" fill="' + A1 + '"/><path d="M92 20l52 0c-2 3-6 5-12 5l-38 0c-2-1-3-3-2-5z" fill="' + B1 + '"/>' +
         '<path d="M144 15l7 4-7 4z" fill="#3b4256"/><ellipse cx="148" cy="19" rx="2.800" ry="18" fill="#fff" opacity=".55"/><path d="M96 27l0 18" stroke="#c9c2b2" stroke-width="3"/><path d="M80 46c10-3 28-3 36 0l-5 6-26 0z" fill="#fdf6e8"/>';
+    } else if (id === 'zenith') {
+      d = '<path d="M7 5l19 0 25 31-33 4z" fill="' + B1 + '"/><path d="M7 5l19 0 7 9-22 0z" fill="' + A1 + '"/>' +
+        '<path d="M4 34c12-4 26-5 38-5l84 0c10-5 22-6 34-5 20 2 32 9 35 17 0 7-14 13-36 14l-102 0c-24-1-43-10-53-21z" fill="#ffffff"/>' +
+        '<path d="M10 43c44 8 128 10 184 1-2 6-16 11-35 11l-102 0c-20-1-36-6-47-12z" fill="#dde4ee"/><path d="M4 35c52 9 130 13 190 6l0 3c-64 6-140 2-186-5z" fill="' + A1 + '"/>' +
+        '<path d="M172 29c8 2 14 5 18 8l-20-2z" fill="#17384f"/><path d="M42 36l124 0M128 29l34 0" stroke="#2d5f82" stroke-width="2.600" stroke-dasharray="2.200 3.200"/>' +
+        '<path d="M0 33l32-3 7 4-35 4z" fill="' + B1 + '"/><path d="M66 47l52 0c5 2 5 4 1 5l-82 9c-5 0-6-2-3-3z" fill="#b8c6da"/>' +
+        '<path d="M100 54c10-2 23-2 29 1 2 4 2 8 0 11-8 2-19 2-29-1-2-3-2-8 0-11zM66 57c9-2 20-2 26 1 2 3 2 7 0 10-8 2-17 2-26-1-2-3-2-7 0-10z" fill="' + B1 + '"/><path d="M123 54c3 0 5 0 6 1 2 4 2 8 0 11l-6 0c2-4 2-8 0-12zM87 57c2 0 4 0 5 1 2 3 2 7 0 10l-5 0c2-4 2-7 0-11z" fill="#dfe8f5"/>';
     } else {
       d = '<path d="M9 11l16 0 24 27-30 3z" fill="' + B1 + '"/><path d="M9 11l16 0 6 7-19 0z" fill="' + A1 + '"/>' +
         '<path d="M6 36c10-3 24-4 34-4l118 0c18 1 30 6 34 12 0 6-12 10-32 11l-104 0c-22-1-40-8-50-15z" fill="#ffffff"/>' +
@@ -571,20 +671,28 @@
     return s + '</span>';
   }
   /* la route d'une mission, en unités de carte : départ, puis tout ce que ses étapes placent */
+  var SEUILS = { 'cannes-17': [[-19515.5, 12798.9], [-19313.9, 13917.8]], 'cannes-04': [[-19118.6, 13820], [-18682.6, 13340]], 'nice-04r': [[326, 1379], [2302.5, -825]], 'nice-04l': [[479.8, 743.8], [2137.5, -1102.8]], 'cipieres-07': [[-27958, -11838], [-27368, -12014]] };
   function trajet(m) {
-    var P = [], B = [], pistes = { 'cannes-17': [[-19515.5, 12798.9], [-19313.9, 13917.8]], 'nice-04r': [[326, 1379], [2302.5, -825]], 'cipieres-07': [[-27958, -11838], [-27368, -12014]] };
+    var P = [], B = [], d = m.depart, q;
     function p(x, z) { P.push([cx(x), cy(z)]); }
-    function seuil(id, sens, fin) { var s = pistes[id], i = /^(17|04R|07)$/.test(sens) ? 0 : 1; return fin ? s[1 - i] : s[i]; }
-    var d = m.depart, q;
-    if (d.piste) { q = seuil(d.piste, d.sens); p(q[0], q[1]); q = seuil(d.piste, d.sens, true); p(q[0], q[1]); } else p(d.x, d.z);
+    function piste(id, sens) { // d’un bout à l’autre, dans le sens de l’avion ; sans sens donné, il arrive par le bout le plus proche
+      var s = SEUILS[id], u = P[P.length - 1], i;
+      if (!s) return;
+      if (sens) i = /^(17|04R|04L|04|07)$/.test(sens) ? 0 : 1;
+      else i = u && Math.pow(cx(s[1][0]) - u[0], 2) + Math.pow(cy(s[1][1]) - u[1], 2) < Math.pow(cx(s[0][0]) - u[0], 2) + Math.pow(cy(s[0][1]) - u[1], 2) ? 1 : 0;
+      p(s[i][0], s[i][1]); p(s[1 - i][0], s[1 - i][1]);
+    }
+    if (d.piste) piste(d.piste, d.sens); else p(d.x, d.z);
     m.etapes.forEach(function (e) {
       if (e.type === 'anneaux' || e.type === 'pylones') e.liste.forEach(function (a) { p(a.x, a.z); });
       else if (e.type === 'larguer') { p(e.cibles[0].x, e.cibles[0].z); B.push(P[P.length - 1]); }
       else if (e.type === 'ecoper') { p(-15600, 16700); p(-17500, 16000); }
       else if (e.type === 'feux' || e.type === 'radeaux') e.liste.forEach(function (a) { p(a.x, a.z); B.push(P[P.length - 1]); });
       else if (e.type === 'figure' && P.length < 2) { p(d.x + 5500, d.z - 2600); p(d.x + 7600, d.z + 300); p(d.x + 3200, d.z + 1400); }
-      else if (e.type === 'atterrir') { q = seuil(e.pistes[0], e.sens || '35'); p(q[0], q[1]); q = seuil(e.pistes[0], e.sens || '35', true); p(q[0], q[1]); B.push(P[P.length - 1]); }
+      else if (e.type === 'amerrir' && e.zone) { p(e.zone.x, e.zone.z); B.push(P[P.length - 1]); }
+      else if (e.type === 'atterrir' && e.pistes) { piste(e.pistes[0], e.sens); B.push(P[P.length - 1]); }
     });
+    if (P.length < 2 && !d.piste) { q = (d.cap || 0) * Math.PI / 180; p(d.x + Math.sin(q) * 6000, d.z - Math.cos(q) * 6000); }
     return { points: P, buts: B };
   }
   function courbeDe(P) { // Catmull-Rom → Bézier
@@ -600,10 +708,10 @@
   /* ================================================================
    * 4. Le menu
    * ================================================================ */
-  /* Images facultatives, dans img/ : 'titre' → img/avion-titre.webp (1200 × 675, bandeau),
-     'cigale', 'mistral', 'pelican', 'comete' → img/avion-<id>.webp (800 × 340, avion en vol).
-     Sans elles, un dessin prend la place. N'inscrire ici que les fichiers qui existent. */
-  var IMAGES = [];
+  /* Photos du menu, toutes prises dans le jeu : img/avion-<nom>.webp (60 Ko au plus chacune, 1 Mo en tout, listées dans sw.js).
+     'haut' (accueil debout), 'titre' (accueil couché), un par avion, 'ch-<chapitre>' ; 'tuile' ne sert qu’à avion.css.
+     Un nom absent d’ici est remplacé par un dessin. N’inscrire que les fichiers qui existent. */
+  var IMAGES = ['tuile', 'haut', 'titre', 'cigale', 'mistral', 'pelican', 'comete', 'zenith', 'ch-ecole', 'ch-utile', 'ch-sensations', 'ch-sangfroid', 'ch-ligne', 'ch-imprevus', 'ch-urgences', 'ch-maitrise'];
   mod.IMAGES = IMAGES;
 
   var ASTUCES = [
@@ -611,16 +719,19 @@
     'Regardez loin devant\u00a0: les mains suivent les yeux.',
     'En approche, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.',
     'Les volets font voler plus lentement. Sortez-les avant de vous poser.',
-    'Le relief est le vrai\u00a0: la plus haute crête au nord dépasse 1 700 mètres.',
+    'Le relief est le vrai\u00a0: la plus haute crête au nord dépasse 1\u202f700 mètres.',
     'Au ras de l’eau, l’avion flotte un peu\u00a0: c’est l’effet de sol.',
     'Un virage serré coûte de la vitesse. Ajoutez des gaz.',
     'Le mistral souffle du nord-ouest\u00a0: à Nice, il prend la piste de travers.',
-    'Bouton Vue\u00a0: le cockpit a de vrais instruments, qui fonctionnent.'
+    'Touche Vue\u00a0: au poste de pilotage, les instruments fonctionnent vraiment.',
+    'Une alarme sonne\u00a0? Volez droit d’abord. La liste attendra trois secondes.',
+    'Moteur arrêté, l’avion plane\u00a0: votre hauteur est votre carburant.'
   ];
-  var GRADES = [[0, 'Élève pilote'], [4, 'Pilote lâché'], [10, 'Pilote privé'], [18, 'Pilote professionnel'], [28, 'Commandant de bord'], [38, 'As de la Riviera'], [45, 'Légende d’Azur']];
 
-  var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null };
-  var D = { su: false, octets: 0, manquants: -1, hd: 0, hdManquants: 0, occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, pret: false, hdOccupe: false, hdPart: 0, hdStop: null };
+  var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, pannes: false };
+  var D = { su: false, octets: 0, manquants: -1, postes: 0, vide: true, muet: false, hd: 0, hdManquants: 0, occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, pret: false, hdOccupe: false, hdPart: 0, hdStop: null };
+  var T = { etat: '', o: null, promesse: null };          // le vrai temps de Nice, demandé seulement quand le joueur le choisit
+  var J = { cle: '', m: null };                           // l’urgence du jour, tirée une fois par jour
   var esc = function (s) { return GG.esc(s); };
 
   function son(n, o) { try { GG.sfx.play(n, o); } catch (e) {} }
@@ -630,61 +741,143 @@
   function duree(s) { s = Math.round(s); var m = Math.floor(s / 60); return m ? m + '\u00a0min\u00a0' + (s % 60 < 10 ? '0' : '') + s % 60 : s + '\u00a0s'; }
   function points(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); }
   function vitesse(kmh) { return V.prog.reglages.unites === 'aviation' ? Math.round(kmh / 1.852) + '\u00a0kt' : kmh + '\u00a0km/h'; }
+  function pluriel(n, un, des) { return n + '\u00a0' + (n > 1 ? des : un); }
   var ROSE = ['du nord', 'du nord-est', 'de l’est', 'du sud-est', 'du sud', 'du sud-ouest', 'de l’ouest', 'du nord-ouest'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var FORCES = ['', 'Douce', 'Normale', 'Corsée', 'Rude', 'Extrême'];
+  function dateTxt(cle, court) { // '2026-12-22' → mardi 22 décembre
+    var t = String(cle).split('-'), d = new Date(+t[0], t[1] - 1, +t[2]);
+    return isNaN(d) ? '' : (court ? '' : JOURS[d.getDay()] + ' ') + (d.getDate() === 1 ? '1er' : d.getDate()) + '\u00a0' + MOIS[d.getMonth()];
+  }
   function ventTxt(v) { return v.force < 1.5 ? 'Vent calme' : 'Vent ' + ROSE[Math.round(v.de / 45) % 8] + ', ' + vitesse(Math.round(v.force * 3.6)); }
-  function cielIc(m, h) { return m.visibilite < 3000 ? '🌫️' : m.pluie > 0.3 ? '🌧️' : h >= 21 || h < 5.5 ? '🌙' : m.nuages > 0.6 ? '☁️' : m.nuages > 0.32 ? '⛅' : h >= 17 ? '🌇' : '☀️'; }
-  function imageOu(nom, repli) { // l'image si elle existe, le dessin sinon
-    return IMAGES.indexOf(nom) === -1 ? repli : '<img class="az-photo" src="img/avion-' + nom + '.webp" alt="" decoding="async">';
+  function cielIc(m, h) { return m.type === 'orage' ? '⛈️' : m.type === 'givre' ? '❄️' : m.visibilite < 3000 ? '🌫️' : m.pluie > 0.3 ? '🌧️' : deNuit(h) ? '🌙' : m.nuages > 0.6 ? '☁️' : m.nuages > 0.32 ? '⛅' : h >= 17 ? '🌇' : '☀️'; }
+  function imageOu(nom, repli, cls) { // la photo si elle existe, le dessin sinon
+    return IMAGES.indexOf(nom) === -1 ? repli : '<img class="az-photo ' + (cls || '') + '" src="img/avion-' + nom + '.webp" alt="" decoding="async">';
+  }
+  /* l’avion d’une mission, à la lumière de son heure */
+  var PORTRAITS = { envol: 'ch-ecole', feu: 'ch-utile', voltige: 'ch-sensations', altisurface: 'ch-sangfroid', nuit: 'ch-ligne', noir: 'ch-imprevus', 'feu-moteur': 'ch-urgences', envers: 'ch-sensations', orage: 'ch-maitrise', grandvol: 'titre' }; // photographiées pendant ces missions-là
+  function vueAvion(m, dessin) { var q = PORTRAITS[m.id]; return q ? imageOu(q, dessin, 'vraie') : imageOu(m.avion, dessin, lumiere(m.heure, m.meteo)); }
+  function lumiere(h, me) { return deNuit(h) ? 'nuit' : me && (me.visibilite < 9000 || me.pluie > 0.3 || me.nuages > 0.85) ? 'gris' : h >= 17.3 ? 'soir' : ''; }
+  function premierePhrase(t) { var x = /^[\s\S]*?[.!?…](?=\s|$)/.exec(t); x = x ? x[0] : t; return x.length < 30 && x.length < t.length ? x + (premierePhrase(t.slice(x.length + 1)) ? ' ' + premierePhrase(t.slice(x.length + 1)) : '') : x; }
+  function gradeDe(p) { return UR ? UR.grade(totalEtoiles(p), p.carnet) : { rang: 0, nom: 'Pilote', txt: '', suivant: null }; }
+  function laDuJour() {
+    if (!UR) return null;
+    var c = cleJour();
+    if (J.cle !== c) { J.cle = c; J.m = UR.duJour(c); }
+    return J.m;
   }
 
   /* ---------- morceaux ---------- */
-  function bandeau() {
-    var p = V.prog, t = totalEtoiles(p), g = GRADES[0][1];
-    GRADES.forEach(function (x) { if (t >= x[0]) g = x[1]; });
-    return '<header class="az-hero">' + imageOu('titre', '<div class="az-hero-ciel" style="background:' + ciel(18.5) + '">' + decorCiel(18.5, { nuages: 0.45, visibilite: 3e4 }, true) +
-      '<div class="az-hero-avion">' + silhouette('cigale') + '</div></div>') +
-      '<div class="az-hero-tx"><h2>Ciel d’Azur</h2><p>La vraie Côte d’Azur, vue d’en haut</p></div>' +
-      '<div class="az-hero-et" aria-label="' + t + ' étoiles sur ' + MISSIONS.length * 3 + '"><b>★ ' + t + '</b><small>\u00a0/\u00a0' + MISSIONS.length * 3 + '</small></div>' +
-      '<div class="az-grade">' + g + '</div></header>';
-  }
   function onglets() {
-    return '<div class="az-onglets" role="tablist">' + [['missions', 'Missions'], ['libre', 'Vol libre'], ['reglages', 'Réglages']].map(function (o) {
-      return '<button type="button" role="tab" aria-selected="' + (V.onglet === o[0]) + '" class="' + (V.onglet === o[0] ? 'on' : '') + '" data-a="onglet" data-v="' + o[0] + '">' + o[1] + '</button>';
-    }).join('') + '</div>';
+    return '<nav class="az-onglets" role="tablist">' + [['missions', '🗺️', 'Missions'], ['urgences', '🚨', 'Urgences'], ['libre', '🌤️', 'Vol libre'], ['carnet', '📖', 'Carnet'], ['reglages', '⚙️', 'Réglages']].map(function (o) {
+      return UR || o[0] !== 'urgences' && o[0] !== 'carnet' ? '<button type="button" role="tab" aria-selected="' + (V.onglet === o[0]) + '" class="' + (V.onglet === o[0] ? 'on' : '') + '" data-a="onglet" data-v="' + o[0] + '"><i aria-hidden="true">' + o[1] + '</i>' + o[2] + '</button>' : '';
+    }).join('') + '</nav>';
   }
-  function segments(cle, choix, valeur) {
+  function segments(cle, choix, valeur, action) {
     return '<div class="az-seg" role="radiogroup">' + choix.map(function (c) {
-      return '<button type="button" role="radio" aria-checked="' + (c[0] === valeur) + '" class="' + (c[0] === valeur ? 'on' : '') + '" data-a="regle" data-c="' + cle + '" data-v="' + c[0] + '">' + c[1] + '</button>';
+      return '<button type="button" role="radio" aria-checked="' + (c[0] === valeur) + '" class="' + (c[0] === valeur ? 'on' : '') + '" data-a="' + (action || 'regle') + '" data-c="' + cle + '" data-v="' + c[0] + '">' + c[1] + '</button>';
     }).join('') + '</div>';
   }
-  function bascule(cle, titre, texte, v) {
-    return '<button type="button" class="az-ligne az-bascule" role="switch" aria-checked="' + !!v + '" data-a="bascule" data-c="' + cle + '"><span><b>' + titre + '</b><small>' + texte + '</small></span><i></i></button>';
+  function bascule(cle, titre, texte, v, action) {
+    return '<button type="button" class="az-ligne az-bascule" role="switch" aria-checked="' + !!v + '" data-a="' + (action || 'bascule') + '" data-c="' + cle + '" data-v="' + (v ? 'non' : 'oui') + '"><span><b>' + titre + '</b><small>' + texte + '</small></span><i></i></button>';
+  }
+  function choix(cle, liste, v, cls) {
+    return '<div class="az-choix ' + (cls || '') + '">' + liste.map(function (x) {
+      return '<button type="button" class="' + (x.id === v ? 'on' : '') + '" aria-pressed="' + (x.id === v) + '" data-a="libre" data-c="' + cle + '" data-v="' + x.id + '">' + (x.ic ? '<span>' + x.ic + '</span>' : '') + x.t + '</button>';
+    }).join('') + '</div>';
   }
 
-  /* ---------- la carte des missions ---------- */
-  function vueCarte() {
-    var p = V.prog, o = chapitresOuverts(p), prochaine = suggestion(p);
+  /* ---------- l’accueil : une photo, la prochaine mission, une seule grande touche ---------- */
+  /* ce qui manque pour voler, vu de ce joueur-là : 'premier' (tout neuf), 'postes' (mise à jour : les postes de pilotage),
+     'efface' (il a déjà volé, mais le téléphone a fait de la place), 'suite' (une partie est là) */
+  function manque() {
+    if (!D.su || D.manquants <= 0) return '';
+    return D.manquants === D.postes ? 'postes' : !D.vide ? 'suite' : V.prog.vols ? 'efface' : 'premier';
+  }
+  function poidsTxt() {
+    var q = manque(), n = q && '<b>' + mo(D.manquants) + '</b>';
+    return !q ? '' : '📶 ' + (q === 'postes' ? 'Nouveaux postes de pilotage\u00a0: ' + n + ' à télécharger, une seule fois.' : q === 'suite' ? 'Encore ' + n + ' à télécharger, une seule fois.' :
+      q === 'efface' ? 'Le téléphone a effacé le décor pour gagner de la place\u00a0: ' + n + ' à reprendre.' :
+        'Premier vol\u00a0: ' + n + ' à télécharger, une seule fois.' + (D.hdManquants ? ' Puis ' + mo(D.hdManquants) + ' de photos plus fines, au fil des vols.' : ''));
+  }
+  /* le téléphone n’enregistre plus rien : on le dit tant que cela dure */
+  function refus() {
+    return SEANCE ? '<p class="az-conseil az-refus" role="alert">⚠️ Ce téléphone refuse d’enregistrer\u00a0: vos étoiles seront perdues à la fermeture. Faites un peu de place dans sa mémoire, ou quittez la navigation privée.</p>' : '';
+  }
+  /* les photos fines d’avance, pour les téléphones qui ne disent pas s’ils sont en Wi-Fi (tous les iPhone) : jamais sans demander */
+  function fines() {
+    var p = V.prog;
+    if (D.hdOccupe) return '<div class="az-ligne az-fines"><span><b>Photos fines\u00a0: ' + mo(D.recuHd || 0) + ' sur ' + mo(D.hd) + '</b><i class="az-jauge"><i style="transform:scaleX(' + D.hdPart.toFixed(3) + ')"></i></i></span></div>';
+    if (!D.su || D.manquants !== 0 || !D.hdManquants || !p.vols || p.vols > 12 || p.reglages.fines || GG.sim.charge.connexionLibre()) return '';
+    return '<button type="button" class="az-ligne az-fines" data-a="tout"><i aria-hidden="true">🛰️</i><span><b>Ajouter les photos fines (' + mo(D.hdManquants) + ')</b><small>Un sol plus net au ras des toits, tout de suite et sans réseau. Sinon, elles arrivent au fil des vols.</small></span></button>';
+  }
+  function bandeau(m) {
+    var p = V.prog, t = totalEtoiles(p), x = p.m[m.id], a = AVIONS[m.avion], neuf = !t && !p.vols;
+    return '<header class="az-hero">' + (IMAGES.indexOf('haut') === -1 ? '<div class="az-hero-ciel" style="background:' + ciel(18.5) + '">' + decorCiel(18.5, { nuages: 0.45, visibilite: 3e4 }, true) + '<div class="az-hero-avion">' + silhouette('comete') + '</div></div>' :
+      '<picture><source media="(orientation: landscape)" srcset="img/avion-titre.webp"><img class="az-photo" src="img/avion-haut.webp" alt="" decoding="async"></picture>') +
+      '<div class="az-hero-tx"><h2>Ciel d’Azur</h2><p>La vraie Côte d’Azur, vue d’en haut</p></div>' +
+      '<div class="az-hero-et" aria-label="' + t + ' étoiles sur ' + MISSIONS.length * 3 + '"><b>★ ' + t + '</b><small>\u00a0/\u00a0' + MISSIONS.length * 3 + '</small></div>' +
+      '<div class="az-hero-bas"><small>' + (neuf ? 'Votre premier vol' : x && x.e[0] ? 'Encore une étoile à prendre' : 'Votre prochaine mission') + '</small><b>' + m.nom + '</b><p>' + premierePhrase(m.brief) + '</p>' +
+      '<button type="button" class="btn big jeu az-go" data-a="partir" data-v="' + m.id + '">Décoller</button>' +
+      (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
+      '<div class="az-hero-pied"><span>' + a.nom + ' · ≈\u00a0' + m.duree + '\u00a0min</span><button type="button" data-a="fiche" data-v="' + m.id + '">Lire la mission</button></div>' +
+      '<p class="az-poids">' + poidsTxt() + '</p></div></header>';
+  }
+  function ligneGrade() {
+    var g = gradeDe(V.prog), s = g.suivant;
+    return '<button type="button" class="az-grade" data-a="onglet" data-v="carnet"><span><b>' + g.nom + '</b><small>' + (s ? s.txt.replace(/(\d) /g, '$1\u00a0') + ' pour devenir ' + s.nom.charAt(0).toLowerCase() + s.nom.slice(1) : 'Vous avez tout réussi. Chapeau.') + '</small></span>' +
+      '<i class="az-jauge"><i style="transform:scaleX(' + (s ? Math.max(0.03, s.part) : 1).toFixed(3) + ')"></i></i></button>';
+  }
+  /* l’urgence du jour ; à l’accueil, elle attend que l’on ait déjà posé un avion */
+  function carteJour(court) {
+    var m = laDuJour(), j = V.prog.carnet && V.prog.carnet.jour || { cle: '', serie: 0 };
+    if (!m) return '';
+    var fait = j.cle === m.jour, suite = serieDe(V.prog);
+    return '<button type="button" class="az-jour' + (court ? ' court' : '') + '" data-a="jour">' + imageOu(m.avion, '', lumiere(m.heure, m.meteo)) + '<span class="az-jour-tx"><small>Urgence du jour · ' + dateTxt(m.jour) + '</small><b>' + esc(m.nom) + '</b>' +
+      (court ? '' : '<span>' + esc(premierePhrase(m.brief)) + '</span>') +
+      '<em>' + (fait ? '✓ Réussie' + (j.note ? ', ' + j.note + '\u00a0sur\u00a0100' : '') + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite' : '') : AVIONS[m.avion].nom + ' · ' + FORCES[m.niveau].toLowerCase() + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite, continuez' : suite ? ' · hier réussie, continuez' : '')) + '</em></span></button>';
+  }
+  function vueMissions() {
+    var p = V.prog, m = suggestion(p), pose = p.m.bercail && p.m.bercail.e[0] || p.vols >= 4;
+    return bandeau(m) + refus() + salut() + ligneGrade() + (pose ? carteJour(true) : '') + '<div class="az-fines-z">' + fines() + '</div>' + vueCarte(m);
+  }
+  /* le titre gagné à l’avant-première, tant que le grade du jour ne l’a pas rattrapé */
+  function honneur() {
+    var p = V.prog, i;
+    if (UR && p.honneur) for (i = gradeDe(p).rang + 1; i < UR.GRADES.length; i++) if (UR.GRADES[i][1] === p.honneur) return p.honneur;
+    return '';
+  }
+  function salut() { // une seule fois : l’échelle des grades a grandi, rien n’est perdu
+    var h = honneur();
+    return !h || V.prog.salue ? '' : '<section class="az-conseil az-salut"><b>Dix-huit nouvelles missions vous attendent</b><p>Avec elles, l’échelle des grades s’allonge\u00a0: ' + MISSIONS.length * 3 + '\u00a0étoiles au lieu de 45. Les vôtres sont toutes là, et votre titre «\u00a0' + h +
+      '\u00a0» reste écrit en or dans votre carnet.</p><button type="button" class="btn small" data-a="salue">C’est compris</button></section>';
+  }
+
+  /* ---------- les chapitres, leurs missions, la carte ---------- */
+  function vueCarte(prochaine) {
+    var p = V.prog, o = chapitresOuverts(p);
+    prochaine = prochaine || suggestion(p);
     if (!V.chapitre || !o[V.chapitre]) V.chapitre = prochaine.chapitre;
-    var ch = parId(CHAPITRES, V.chapitre), h = '';
-    h += '<div class="az-carte" role="group" aria-label="Carte des missions">' + carteSvg() + '<div class="az-pins">' +
+    var ch = parId(CHAPITRES, V.chapitre), h = '<h3>Les missions</h3>';
+    h += '<div class="az-chaps">' + CHAPITRES.map(function (c) {
+      var ms = MISSIONS.filter(function (m) { return m.chapitre === c.id; }), n = ms.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0);
+      return '<button type="button" class="' + (c.id === ch.id ? 'on' : '') + (o[c.id] ? '' : ' clos') + '" data-a="chapitre" data-v="' + c.id + '">' + imageOu('ch-' + c.id, '<span class="az-chap-ic">' + c.ic + '</span>') + '<span class="az-chap-n"><b>' + c.nom + '</b><small>' +
+        (o[c.id] ? n + '/' + ms.length * 3 + '\u00a0★' : '🔒 à ' + c.seuil + '\u00a0★') + '</small></span></button>';
+    }).join('') + '</div>';
+    h += '<p class="az-chap-tx">' + ch.txt + '</p><div class="az-liste">' + MISSIONS.filter(function (m) { return m.chapitre === ch.id; }).map(function (m) {
+      var x = p.m[m.id];
+      return '<button type="button" class="az-mission' + (m === prochaine ? ' suite' : '') + '" data-a="fiche" data-v="' + m.id + '">' +
+        '<span class="az-vignette" style="background:' + ciel(m.heure, m.meteo) + '">' + vueAvion(m, decorCiel(m.heure, m.meteo) + silhouette(m.avion)) + '<em>' + m.n + '</em></span>' +
+        '<span class="az-m-tx"><b>' + m.nom + '</b><small>' + m.lieu + '</small><small>' + AVIONS[m.avion].nom + ' · ≈\u00a0' + m.duree + '\u00a0min</small></span>' +
+        '<span class="az-m-et">' + eto(etoilesDe(p, m.id), 3) + (x && x.r ? '<span class="az-insigne" title="Réussie en pilotage réaliste">Réaliste</span>' : m === prochaine ? '<span class="az-suite">À suivre</span>' : '') + '</span></button>';
+    }).join('') + '</div>';
+    h += '<h3 class="az-ou">Où ça se passe</h3><div class="az-carte" role="group" aria-label="Carte des missions">' + carteSvg() + '<div class="az-pins">' +
       VILLES.map(function (v) { return '<span class="az-ville' + (v[3] ? '' : ' menue') + '" data-x="' + cx(v[1]) + '" data-y="' + cy(v[2]) + '">' + v[0] + '</span>'; }).join('') +
       MISSIONS.map(function (m) {
         var ici = m.chapitre === ch.id, n = etoilesDe(p, m.id), ouvert = o[m.chapitre];
         return '<button type="button" class="az-pin' + (ici ? ' ici' : '') + (ouvert ? '' : ' clos') + (n === 3 ? ' plein' : '') + (m === prochaine ? ' suite' : '') + '"' + (ici ? '' : ' tabindex="-1"') +
           ' data-a="fiche" data-v="' + m.id + '" data-x="' + cx(m.carte.x) + '" data-y="' + cy(m.carte.z) + '" aria-label="Mission ' + m.n + '\u00a0: ' + esc(m.nom) + '"><b>' + m.n + '</b>' + (ici ? eto(n, 3) : '') + '</button>';
       }).join('') + '</div></div>';
-    h += '<div class="az-chaps">' + CHAPITRES.map(function (c) {
-      var ms = MISSIONS.filter(function (m) { return m.chapitre === c.id; }), n = ms.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0);
-      return '<button type="button" class="' + (c.id === ch.id ? 'on' : '') + (o[c.id] ? '' : ' clos') + '" data-a="chapitre" data-v="' + c.id + '"><span>' + (o[c.id] ? c.ic : '🔒') + '</span><b>' + c.nom + '</b><small>' +
-        (o[c.id] ? n + '/' + ms.length * 3 + ' ★' : 'à ' + c.seuil + ' ★') + '</small></button>';
-    }).join('') + '</div>';
-    h += '<p class="az-chap-tx">' + ch.txt + '</p><div class="az-liste">' + MISSIONS.filter(function (m) { return m.chapitre === ch.id; }).map(function (m) {
-      var x = p.m[m.id];
-      return '<button type="button" class="az-mission' + (m === prochaine ? ' suite' : '') + '" data-a="fiche" data-v="' + m.id + '">' +
-        '<span class="az-vignette" style="background:' + ciel(m.heure, m.meteo) + '">' + decorCiel(m.heure, m.meteo) + silhouette(m.avion) + '<em>' + m.n + '</em></span>' +
-        '<span class="az-m-tx"><b>' + m.nom + '</b><small>' + m.lieu + '</small><small>' + AVIONS[m.avion].nom + ' · ≈ ' + m.duree + '\u00a0min</small></span>' +
-        '<span class="az-m-et">' + eto(etoilesDe(p, m.id), 3) + (x && x.r ? '<span class="az-insigne" title="Réussie en pilotage réaliste">Réaliste</span>' : m === prochaine ? '<span class="az-suite">À suivre</span>' : '') + '</span></button>';
-    }).join('') + '</div>';
     return h;
   }
   /* pose les repères et le cadrage (le zoom suit le chapitre) */
@@ -701,7 +894,7 @@
     });
     var k = Math.min((W - 84) / Math.max(520, x1 - x0), (H - 108) / Math.max(250, y1 - y0));
     k = Math.max(k, W / CW, H / CH);
-    var ox = Math.max(0, Math.min(CW - W / k, (x0 + x1) / 2 - W / k / 2)), oy = Math.max(0, Math.min(CH - H / k, (y0 + y1) / 2 - H / k / 2 + 6 / k));
+    var ox = Math.max(0, Math.min(CW - W / k, (x0 + x1) / 2 - W / k / 2)), oy = Math.max(0, Math.min(CH + LARGE - H / k, (y0 + y1) / 2 - H / k / 2 + 6 / k));
     c.classList.toggle('fixe', !anime);
     c.firstChild.style.transform = 'translate(' + (-ox * k).toFixed(1) + 'px,' + (-oy * k).toFixed(1) + 'px) scale(' + k.toFixed(4) + ')';
     var pris = [];
@@ -722,7 +915,7 @@
     var t = trajet(m), x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     t.points.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
     var l = Math.max(300, x1 - x0 + 130, (y1 - y0 + 130) * 2), h = l / 2, ox = (x0 + x1) / 2 - l / 2, oy = (y0 + y1) / 2 - h / 2, u = l / 340;
-    ox = Math.max(0, Math.min(CW - l, ox)); oy = Math.max(0, Math.min(CH - h, oy));
+    ox = Math.max(0, Math.min(CW - l, ox)); oy = Math.max(0, Math.min(CH + LARGE - h, oy));
     var d = courbeDe(t.points), a = t.points[0];
     var s = '<path d="' + d + '" fill="none" stroke="#06223a" stroke-opacity=".45" stroke-width="' + 5.5 * u + '" stroke-linecap="round"/><path class="az-route" d="' + d + '" fill="none" stroke="#fff" stroke-width="' + 2.6 * u + '" stroke-linecap="round" stroke-dasharray="' + 7 * u + ' ' + 6 * u + '" style="--pas:' + (-13 * u) + '"/>' +
       '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="' + 5 * u + '" fill="#ffd23f" stroke="#06223a" stroke-width="' + 1.6 * u + '"/>' +
@@ -734,55 +927,78 @@
   function aide() {
     var r = V.prog.reglages.assistance === 'realiste';
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
-      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous lâchez le manche. Idéal pour commencer.') + '</p></div>';
+      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>';
   }
-  function decollage(txt) {
+  function decollage(txt, action) {
     return '<div class="az-bas">' + (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
-      '<button type="button" class="btn big jeu az-go" data-a="decoller">' + txt + '</button></div>';
+      '<button type="button" class="btn big jeu az-go" data-a="' + (action || 'decoller') + '">' + txt + '</button></div>';
   }
   function vueFiche() {
     var m = V.mission, x = V.prog.m[m.id], c = parId(CHAPITRES, m.chapitre), a = AVIONS[m.avion];
-    return '<button type="button" class="az-retour" data-a="retour">Carte</button>' +
-      '<div class="az-tete" style="background:' + ciel(m.heure, m.meteo) + '">' + imageOu(m.avion, decorCiel(m.heure, m.meteo) + '<div class="az-tete-avion">' + silhouette(m.avion) + '</div>') +
-      '<div class="az-tete-tx"><small>' + c.nom + ' · mission ' + m.n + '</small><h2>' + m.nom + '</h2></div></div>' +
-      '<div class="az-puces"><span>📍 ' + m.lieu + '</span><span>' + cielIc(m.meteo, m.heure) + ' ' + m.meteo.nom + ', ' + heureTxt(m.heure) + '</span><span>💨 ' + ventTxt(m.meteo.vent) + '</span>' +
-      '<span>✈️ ' + a.nom + '</span><span>⏱️ ≈ ' + m.duree + '\u00a0min</span></div>' +
-      '<p class="az-brief">' + m.brief + '</p>' + miniCarte(m) +
+    return '<button type="button" class="az-retour" data-a="retour">Retour</button><div class="az-deux"><div>' +
+      '<div class="az-tete" style="background:' + ciel(m.heure, m.meteo) + '">' + vueAvion(m, decorCiel(m.heure, m.meteo) + '<div class="az-tete-avion">' + silhouette(m.avion) + '</div>') +
+      '<div class="az-tete-tx"><small>' + (m.jour ? 'Urgence du jour · ' + dateTxt(m.jour) : m.tirage ? 'Urgence surprise · ' + FORCES[m.niveau].toLowerCase() : c.nom + ' · mission\u00a0' + m.n) + '</small><h2>' + esc(m.nom) + '</h2></div></div>' +
+      '<p class="az-brief">' + (m.tirage ? esc(m.brief) : m.brief) + '</p>' +
+      '<div class="az-puces"><span>📍 ' + esc(m.lieu) + '</span><span>' + cielIc(m.meteo, m.heure) + ' ' + esc(m.meteo.nom) + ', ' + heureTxt(m.heure) + '</span><span>💨 ' + ventTxt(m.meteo.vent) + '</span>' +
+      '<span>✈️ ' + a.nom + '</span><span>⏱️ ≈\u00a0' + m.duree + '\u00a0min</span></div></div><div>' +
       '<h3>Vos trois objectifs</h3><ul class="az-obj">' + m.objectifs.map(function (o, i) {
         var ok = x && x.e[i];
         return '<li class="' + (ok ? 'ok' : '') + '"><i>★</i><span>' + o.txt + '</span>' + (ok ? '<small>gagnée</small>' : '') + '</li>';
       }).join('') + '</ul>' +
       (x && (x.s || x.t) ? '<p class="az-record">' + (x.s ? 'Meilleur score\u00a0: <b>' + points(x.s) + '</b>' : '') + (x.s && x.t ? ' · ' : '') + (x.t ? 'meilleur temps\u00a0: <b>' + duree(x.t) + '</b>' : '') + (x.r ? ' · <span class="az-insigne">Réaliste</span>' : '') + '</p>' : '') +
-      '<h3>Pilotage</h3>' + aide() + decollage(m.depart.piste ? 'Décoller' : 'Prendre les commandes');
+      '<h3>Le trajet</h3>' + miniCarte(m) + '<h3>Pilotage</h3>' + aide() +
+      (m.tirage && !m.jour ? '<button type="button" class="btn big az-autre" data-a="tirer">Une autre urgence</button>' : '') + '</div></div>' +
+      decollage(m.depart.piste ? 'Décoller' : 'Prendre les commandes');
+  }
+
+  /* ---------- les urgences : celle du jour, et le tirage ---------- */
+  function vueUrgences() {
+    var t = V.prog.tirage, p = V.prog, pose = p.m.bercail && p.m.bercail.e[0] || p.vols >= 4, n = p.carnet ? p.carnet.urgences : 0;
+    return '<div class="az-titre"><h2>Urgences</h2><p>Un souci en plein vol, et c’est à vous de jouer. Jamais deux fois le même.' + (n ? ' Déjà <b>' + pluriel(n, 'réussie', 'réussies') + '</b>.' : '') + '</p></div>' +
+      (pose ? '' : '<p class="az-conseil">💡 Apprenez d’abord à vous poser\u00a0: la mission\u00a02, «\u00a0Retour au bercail\u00a0», est faite pour ça.</p>') +
+      '<div class="az-deux"><div>' + carteJour(false) + '</div><div class="az-tirage"><h3>Urgence surprise</h3><p>Choisissez la difficulté et l’avion. Le reste, vous le découvrirez là-haut.</p>' +
+      segments('niveau', [1, 2, 3, 4, 5].map(function (k) { return [k, FORCES[k]]; }), t.niveau, 'tirage') +
+      '<div class="az-avions six">' + [''].concat(TOUS).map(function (k) {
+        return '<button type="button" class="' + (k === t.avion ? 'on' : '') + '" aria-pressed="' + (k === t.avion) + '" data-a="tirage" data-c="avion" data-v="' + k + '">' + (k ? '<span class="az-av">' + imageOu(k, silhouette(k)) + '</span><b>' + AVIONS[k].nom + '</b>' : '<span class="az-av de">🎲</span><b>Au hasard</b>') + '</button>';
+      }).join('') + '</div><button type="button" class="btn big jeu az-go" data-a="tirer">Tirer une urgence</button></div></div>';
+  }
+  function tireUrgence() {
+    var t = V.prog.tirage;
+    return UR.tirage({ niveau: t.niveau, avion: t.avion || null, graine: 1 + Math.floor(Math.random() * 2e9) });
   }
 
   /* ---------- le vol libre ---------- */
+  function heureLibre(h) { var d; if (h !== MAINTENANT) return h; d = new Date(); return d.getHours() + d.getMinutes() / 60; }
   function vueLibre() {
-    var l = V.prog.libre, a = AVIONS[l.avion], c = parId(CIELS, l.ciel);
+    var l = V.prog.libre, a = AVIONS[l.avion], c = parId(CIELS, l.ciel), me = l.ciel === 'reelle' && T.o ? T.o : c.m, h = heureLibre(l.heure), pan = l.panne, dispo = UR ? pannesDe(l.avion) : [];
     var pos = parId(DEPARTS, l.depart);
     if (pos.avions.indexOf(l.avion) === -1) { pos = parId(DEPARTS, 'nice'); l.depart = pos.id; }
-    function choix(cle, liste, v) {
-      return '<div class="az-choix">' + liste.map(function (x) {
-        return '<button type="button" class="' + (x.id === v ? 'on' : '') + '" aria-pressed="' + (x.id === v) + '" data-a="libre" data-c="' + cle + '" data-v="' + x.id + '">' + (x.ic ? '<span>' + x.ic + '</span>' : '') + x.t + '</button>';
-      }).join('') + '</div>';
-    }
-    return '<div class="az-tete az-apercu" style="background:' + ciel(l.heure, c.m) + '">' + decorCiel(l.heure, c.m) + (c.id === 'pluie' ? '<div class="az-pluie"></div>' : '') +
-      '<div class="az-tete-avion">' + silhouette(l.avion) + '</div><div class="az-tete-tx"><small>' + a.genre + '</small><h2>' + a.nom + '</h2></div></div>' +
-      '<div class="az-avions">' + Object.keys(AVIONS).map(function (k) {
-        return '<button type="button" class="' + (k === l.avion ? 'on' : '') + '" aria-pressed="' + (k === l.avion) + '" data-a="libre" data-c="avion" data-v="' + k + '">' + silhouette(k) + '<b>' + AVIONS[k].nom + '</b></button>';
+    if (pan && pan !== 'surprise' && dispo.indexOf(pan) === -1) pan = l.panne = '';
+    var ouvert = V.pannes || pan && pan !== 'surprise';
+    return '<div class="az-deux"><div><div class="az-tete az-apercu" style="background:' + ciel(h, me) + '">' + imageOu(l.avion, decorCiel(h, me) + '<div class="az-tete-avion">' + silhouette(l.avion) + '</div>', lumiere(h, me)) + (l.ciel === 'pluie' ? '<div class="az-pluie"></div>' : '') +
+      '<div class="az-tete-tx"><small>' + a.genre + '</small><h2>' + a.nom + '</h2></div></div>' +
+      '<div class="az-avions">' + TOUS.map(function (k) {
+        return '<button type="button" class="' + (k === l.avion ? 'on' : '') + '" aria-pressed="' + (k === l.avion) + '" data-a="libre" data-c="avion" data-v="' + k + '"><span class="az-av">' + imageOu(k, silhouette(k)) + '</span><b>' + AVIONS[k].nom + '</b></button>';
       }).join('') + '</div>' +
-      '<p class="az-brief">' + a.txt + '</p><div class="az-fiche-t">' + a.fiche.map(function (f) {
-        return '<div><small>' + f[0] + '</small><b>' + (f[2] ? vitesse(f[1]) : f[1]) + '</b></div>';
-      }).join('') + '</div><div class="az-notes">' + Object.keys(a.notes).map(function (k) {
+      '<p class="az-brief">' + a.txt + '</p><div class="az-notes">' + Object.keys(a.notes).map(function (k) {
         var s = ''; for (var i = 0; i < 5; i++) s += '<i class="' + (i < a.notes[k] ? 'ok' : '') + '"></i>';
-        return '<div><small>' + k + '</small><span aria-label="' + a.notes[k] + ' sur 5">' + s + '</span></div>';
-      }).join('') + '</div>' +
-      '<h3>Départ</h3><div class="az-departs">' + DEPARTS.map(function (d) {
-        var ok = d.avions.indexOf(l.avion) !== -1;
-        return '<button type="button" class="' + (d.id === l.depart ? 'on' : '') + '" aria-pressed="' + (d.id === l.depart) + '"' + (ok ? '' : ' disabled') + ' data-a="libre" data-c="depart" data-v="' + d.id + '"><b>' + d.nom + '</b><small>' + (ok ? d.sous : 'piste trop courte') + '</small></button>';
-      }).join('') + '</div>' +
-      '<h3>Heure</h3>' + choix('heure', HEURES, l.heure) + '<h3>Ciel</h3>' + choix('ciel', CIELS, l.ciel) + '<h3>Vent</h3>' + choix('vent', VENTS, l.vent) +
-      '<h3>Pilotage</h3>' + aide() + decollage('Décoller');
+        return '<div><small>' + k + '</small><span role="img" aria-label="' + a.notes[k] + ' sur 5">' + s + '</span></div>';
+      }).join('') + '</div><details class="az-plus"><summary>Sa fiche technique</summary><div class="az-fiche-t">' + a.fiche.map(function (f) {
+        return '<div><small>' + f[0] + '</small><b>' + (f[2] ? vitesse(f[1]) : f[1]) + '</b></div>';
+      }).join('') + '</div></details>' +
+      '<button type="button" class="az-ligne az-demo" data-a="demo"><i aria-hidden="true">🍿</i><span><b>Regardez, il se pose tout seul</b><small>' + (l.avion === 'zenith' ? 'Le Zénith' : 'La Comète') + ' arrive à Nice sans vous. Deux minutes, les mains sur les genoux.</small></span></button></div><div>' +
+      '<h3>Départ</h3>' + (pan ? '<p class="az-conseil">Avec une panne, c’est elle qui choisit l’endroit\u00a0: vous serez toujours à portée d’une piste.</p>' : '<div class="az-departs">' + DEPARTS.filter(function (d) { return d.avions.indexOf(l.avion) !== -1; }).map(function (d) {
+        return '<button type="button" class="' + (d.id === l.depart ? 'on' : '') + '" aria-pressed="' + (d.id === l.depart) + '" data-a="libre" data-c="depart" data-v="' + d.id + '"><b>' + d.nom + '</b><small>' + d.sous + '</small></button>';
+      }).join('') + '</div>' + (pos.depart.piste ? bascule('froid', 'Moteurs éteints', 'Vous mettez tout en route vous-même, touche après touche.', l.froid, 'libre') : '')) +
+      '<h3>Heure</h3>' + choix('heure', HEURES, l.heure) + '<h3>Temps</h3>' + choix('ciel', CIELS, l.ciel, 'quatre') +
+      (l.ciel === 'reelle' ? '<div class="az-vrai" aria-live="polite">' + vraiTemps() + '</div>' : pan ? '' : '<h3>Vent</h3>' + choix('vent', VENTS, l.vent, 'quatre')) +
+      (UR ? '<h3>Une panne\u00a0?</h3><div class="az-seg" role="radiogroup">' + [['', 'Aucune'], ['surprise', 'Surprise'], ['?', 'Je choisis']].map(function (q) {
+        var on = q[0] === '?' ? !!ouvert : q[0] === pan && !ouvert;
+        return '<button type="button" role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-a="libre" data-c="panne" data-v="' + q[0] + '">' + q[1] + '</button>';
+      }).join('') + '</div>' + (ouvert ? '<div class="az-choix pannes">' + PANNES.filter(function (q) { return dispo.indexOf(q[0]) !== -1; }).map(function (q) {
+        return '<button type="button" class="' + (q[0] === pan ? 'on' : '') + '" aria-pressed="' + (q[0] === pan) + '" data-a="libre" data-c="panne" data-v="' + q[0] + '"><span>' + q[1] + '</span>' + q[2] + '</button>';
+      }).join('') + '</div>' : '') : '') +
+      '<h3>Pilotage</h3>' + aide() + '</div></div>' + (pan ? decollage('Voir cette urgence', 'panne') : decollage('Décoller'));
   }
   function volLibre() {
     var l = V.prog.libre, d = parId(DEPARTS, l.depart), m = parId(CIELS, l.ciel).m, dep = {}, k, me = {};
@@ -791,19 +1007,99 @@
     for (k in m) me[k] = m[k];
     me.vent = parId(VENTS, l.vent).v;
     me.nom = parId(CIELS, l.ciel).t;
-    return { libre: true, id: 'libre', nom: 'Vol libre', lieu: d.nom, avion: l.avion, depart: dep, heure: l.heure, meteo: me };
+    var r = { libre: true, id: 'libre', nom: 'Vol libre', lieu: d.nom, avion: l.avion, depart: dep, heure: heureLibre(l.heure), meteo: me };
+    if (l.ciel === 'reelle') { r.vrai = true; if (T.o) r.meteo = T.o; }      // sinon lance() attend la réponse, ou s’en passe
+    if (l.froid && dep.piste) r.froid = true;
+    return r;
+  }
+  function demo() {
+    var id = V.prog.libre.avion === 'zenith' ? 'zenith' : 'comete';
+    return { libre: true, id: 'libre', nom: 'Il se pose tout seul', lieu: 'Arrivée à Nice', avion: id, heure: 18.2, demo: 'finale', meteo: { nom: 'Grand beau', nuages: 0.25, base: 1800, visibilite: 40000, vent: vent(60, 3, 0), pluie: 0, houle: 0.15 } };
+  }
+  /* les pannes possibles pour cet avion, tous niveaux confondus */
+  function pannesDe(avion) {
+    var o = {};
+    [2, 3, 1, 4, 5].forEach(function (n) { UR.sensationsDe(n, avion).forEach(function (s) { o[s] = 1; }); });
+    return PANNES.map(function (q) { return q[0]; }).filter(function (s) { return o[s]; });
+  }
+  /* une panne choisie en vol libre : le générateur garantit que l’on peut s’en sortir ; parmi cent tirages, le plus proche de l’heure et du temps voulus */
+  var PROCHES = { beau: ['beau', 'voile'], nuages: ['voile', 'averses', 'beau'], couvert: ['couvert'], pluie: ['pluie', 'averses', 'levante'], orage: ['orage'], givre: ['givre'], brume: ['brouillard'] };
+  function volEnPanne() {
+    var l = V.prog.libre, s = l.panne === 'surprise' ? null : l.panne, n = 2, h = heureLibre(l.heure), g = Math.floor(Math.random() * 1e9), veut = l.ciel === 'reelle' ? [T.o ? T.o.fond : 'beau'] : PROCHES[l.ciel] || [], mieux = null, note = -1, i, m, k;
+    if (s) [5, 4, 1, 3, 2].forEach(function (x) { if (UR.sensationsDe(x, l.avion).indexOf(s) !== -1) n = x; });
+    for (i = 0; i < 100 && note < 9; i++) {
+      m = UR.tirage({ niveau: n, avion: l.avion, sensation: s, graine: g + i * 7 });
+      if (s && m.sensation !== s) { mieux = mieux || m; continue; }
+      k = (deNuit(m.heure) === deNuit(h) ? 4 : 0) + (veut.indexOf(m.meteo.type) !== -1 ? 5 - 0.1 * veut.indexOf(m.meteo.type) : 0);
+      if (veut.indexOf(m.meteo.type) > 0 && i > 40) k += 0.5;
+      if (k > note) { note = k; mieux = m; }
+    }
+    if (deNuit(mieux.heure) === deNuit(h) && !(mieux.heure >= 20 && !deNuit(mieux.heure))) mieux.heure = Math.round(h * 100) / 100;
+    return mieux;
+  }
+
+  /* ---------- le vrai temps de Nice (Open-Meteo), seulement si on le demande ---------- */
+  function chercheTemps() {
+    if (T.promesse) return T.promesse;
+    T.etat = 'cherche';
+    T.promesse = GG.sim.charge.scripts(['avion-meteo']).then(function (absents) {
+      if (absents.length || !GG.sim.meteo) throw new Error('absent');
+      return GG.sim.meteo.reelle();
+    }).then(function (o) { T.o = o; T.etat = 'la'; }, function () { T.o = null; T.etat = 'non'; }).then(function () {
+      var b = V.racine && V.racine.querySelector('.az-vrai');
+      if (T.etat === 'non') T.promesse = null;
+      if (b) b.innerHTML = vraiTemps();
+      return T.o;
+    });
+    setTimeout(function () { T.promesse = null; }, 18e5); // une demi-heure plus tard, le ciel a changé
+    return T.promesse;
+  }
+  function vraiTemps() {
+    var o = T.o;
+    if (T.etat === 'la' && o) {
+      return '<p><b>' + cielIc(o, heureLibre(V.prog.libre.heure)) + ' À Nice\u00a0: ' + esc(String(o.nom).toLowerCase()) + ', ' + Math.round(o.temperature) + '\u00a0°C</b><br>' + ventTxt(o.vent) + (o.releve ? ' · relevé de ' + esc(o.releve) : o.etat === 'defaut' ? ' · pas de réseau\u00a0: un temps de saison' : '') + '</p>' +
+        (o.source ? '<small>' + esc(o.source) + '</small>' : '');
+    }
+    return T.etat === 'non' ? '<p>Impossible de lire le temps qu’il fait. Vous volerez par beau temps.</p>' : '<p>On regarde par la fenêtre…</p>';
+  }
+
+  /* ---------- le carnet de vol ---------- */
+  function vueCarnet() {
+    var p = V.prog, c = p.carnet, g = gradeDe(p), s = g.suivant, l = UR.carnet.resume(aJour(p)), t = totalEtoiles(p), rang = 1, h = honneur(); // cases par deux ; une case seule sur sa ligne prend toute la largeur
+    l.forEach(function (q, i) { q.large = q.valeur.length > 14 || rang % 2 === 0 && (!l[i + 1] || l[i + 1].valeur.length > 14); rang += q.large ? 2 : 1; if (q.large && rang % 2) rang++; });
+    return '<div class="az-titre"><h2>Carnet de vol</h2></div><div class="az-deux"><div><section class="az-rang"><span class="az-galons" aria-hidden="true">' + galons(g.rang) + '</span><b>' + g.nom + '</b><p>' + g.txt + '</p>' +
+      (s ? '<i class="az-jauge"><i style="transform:scaleX(' + Math.max(0.03, s.part).toFixed(3) + ')"></i></i><small>' + s.txt.replace(/(\d) /g, '$1\u00a0') + ' pour devenir <b>' + s.nom.charAt(0).toLowerCase() + s.nom.slice(1) + '</b></small>' : '') +
+      (h ? '<small class="az-honneur">★ ' + h + ', titre d’honneur des quinze premières missions</small>' : '') + '</section>' +
+      '<div class="az-cases"><div><small>Étoiles</small><b>' + t + '\u00a0sur\u00a0' + MISSIONS.length * 3 + '</b></div>' + l.map(function (q) { return '<div' + (q.large ? ' class="large"' : '') + '><small>' + q.txt + '</small><b>' + q.valeur.replace(/(\d) /g, '$1\u00a0') + '</b></div>'; }).join('') + '</div></div><div>' +
+      '<h3>Vos derniers vols</h3>' + (c.derniers.length ? '<ul class="az-vols">' + c.derniers.map(function (d) {
+        return '<li><span class="az-av">' + imageOu(d.a, silhouette(d.a)) + '</span><span><b>' + esc(d.nom || 'Vol libre') + '</b><small>' + (d.j ? dateTxt(d.j, true) + ' · ' : '') + duree(d.s) + '</small></span>' + (d.n === null ? '' : '<em class="' + (d.n >= 80 ? 'ok' : '') + '">' + d.n + '<small>/100</small></em>') + '</li>';
+      }).join('') + '</ul>' : '<p class="az-conseil">' + (p.vols ? 'Vos prochains vols s’écriront ici, avec leur durée et la note de l’atterrissage. Les heures se comptent à partir d’aujourd’hui.' : 'Votre premier vol s’écrira ici, avec la note de votre atterrissage.') + '</p>') +
+      '<details class="az-plus"><summary>Tous les grades</summary><ol class="az-grades">' + UR.GRADES.map(function (q, i) {
+        return '<li class="' + (i <= g.rang ? 'ok' : '') + '"><b>' + q[1] + '</b><small>' + (i <= g.rang ? 'obtenu' : q[0] + '\u00a0★' + (q[2].notes ? ' et ' + q[2].notes[0] + '\u00a0atterrissages à ' + q[2].notes[1] : '')) + '</small></li>';
+      }).join('') + '</ol></details></div></div>';
+  }
+  function aJour(p) { // le carnet à montrer : une série interrompue vaut zéro
+    var o = {}, j = p.carnet.jour, k;
+    for (k in p.carnet) o[k] = p.carnet[k];
+    o.jour = { cle: j.cle, serie: serieDe(p), record: j.record, note: j.note };
+    return o;
+  }
+  function galons(n) { // un trait d’or par grade, jusqu’à quatre, puis des étoiles
+    var s = '', i;
+    for (i = 0; i < Math.min(4, Math.max(1, Math.ceil(n * 0.8))); i++) s += '<i></i>';
+    return s + (n > 5 ? '<u>' + '★★★★★'.slice(0, n - 5) + '</u>' : '');
   }
 
   /* ---------- les réglages ---------- */
   function blocDecor() {
     var h;
-    if (!D.su) h = '<p>Calcul de la place…</p>';
+    if (!D.su) h = D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn small" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>';
     else if (D.hdOccupe) {
       h = '<p>Décor en haute définition\u00a0: <b>' + mo(D.recuHd || 0) + '</b> sur ' + mo(D.hd) + '</p><div class="az-jauge"><i style="transform:scaleX(' + D.hdPart.toFixed(3) + ')"></i></div>' +
         '<button type="button" class="btn small" data-a="hd-stop">Interrompre</button>';
     } else {
       var reste = Math.max(0, D.manquants) + D.hdManquants;
-      h = reste ? '<p>' + (D.manquants ? 'Le décor se télécharge au premier vol, une seule fois.' : 'Le décor de base est là\u00a0: vous pouvez voler sans Internet. Les photos fines s’ajoutent petit à petit.') + '</p>' +
+      h = reste ? '<p>' + (D.manquants ? manque() === 'postes' ? 'Le décor est là. Il manque les nouveaux postes de pilotage.' : 'Le décor se télécharge avant le vol, une seule fois.' : 'Le décor de base est là\u00a0: vous pouvez voler sans Internet. Les photos fines s’ajoutent petit à petit.') + '</p>' +
         '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(reste) + ')</button>'
         : '<p class="az-ok">Tout est sur ce téléphone\u00a0: vous pouvez voler partout, même sans réseau.</p>';
     }
@@ -813,19 +1109,22 @@
     var r = V.prog.reglages;
     var voix = true;
     try { voix = GG.reglages.get('voixTour') !== false; } catch (e) {}
-    return '<h3>Pilotage</h3>' + commande() + aide() +
-      '<div class="az-regle"><b>Sens du manche</b>' + segments('inverse', [['non', 'Tirer fait monter'], ['oui', 'Pousser fait monter']], r.inverse ? 'oui' : 'non') + '</div>' +
+    return '<div class="az-titre"><h2>Réglages</h2></div><div class="az-deux"><div><h3>Pilotage</h3>' + commande() +
       '<div class="az-regle"><b>Sensibilité</b>' + segments('sensibilite', [[0.7, 'Douce'], [1, 'Normale'], [1.35, 'Vive']], r.sensibilite) + '</div>' +
+      '<div class="az-regle"><b>Sens du manche</b>' + segments('inverse', [['non', 'Tirer fait monter'], ['oui', 'Pousser fait monter']], r.inverse ? 'oui' : 'non') + '</div>' +
+      '<div class="az-regle"><b>Aide au pilotage</b>' + aide() + '</div>' +
       '<div class="az-regle"><b>Manette des gaz</b>' + segments('gaucher', [['non', 'À droite'], ['oui', 'À gauche']], r.gaucher ? 'oui' : 'non') + '<p>Le reste des commandes se place sous l’autre pouce.</p></div>' +
-      '<h3>Affichage</h3><div class="az-regle"><b>Unités</b>' + segments('unites', [['metrique', 'km/h et mètres'], ['aviation', 'Nœuds et pieds']], r.unites) + '</div>' +
+      bascule('directeur', 'Barres de guidage', 'Une croix sur l’horizon montre où mettre le nez de l’avion.', r.directeur) + '</div><div>' +
+      '<h3>Affichage et son</h3><div class="az-regle"><b>Unités</b>' + segments('unites', [['metrique', 'km/h et mètres'], ['aviation', 'Nœuds et pieds']], r.unites) + '</div>' +
       '<div class="az-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>Auto choisit selon le téléphone, puis ajuste la finesse pour rester fluide.</p></div>' +
-      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde pendant le vol.', r.compteur) +
       bascule('voix', 'Voix de la tour', 'Les messages radio sont dits à voix haute, en plus du texte.', voix) +
+      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde pendant le vol.', r.compteur) +
       '<h3>Hors ligne</h3><div class="az-decor">' + blocDecor() + '</div>' +
-      '<h3>Sources et crédits</h3><div class="az-credits"><p>Photographies aériennes, relief, bâtiments et routes\u00a0: <b>IGN</b>, BD ORTHO, RGE ALTI et BD TOPO (Géoplateforme), Licence Ouverte Etalab 2.0.</p>' +
+      '<details class="az-plus"><summary>Sources et crédits</summary><div class="az-credits"><p>Photographies aériennes, relief, bâtiments et routes\u00a0: <b>IGN</b>, BD ORTHO, RGE ALTI et BD TOPO (Géoplateforme), Licence Ouverte Etalab 2.0. Données téléchargées en décembre 2026, puis assemblées, réduites et retouchées.</p>' +
       '<p>Relief lointain\u00a0: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA).</p>' +
-      '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.</p>' +
-      '<p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p><p>Avions, missions et sons sont des créations originales. Ce jeu n’est pas un outil de formation ni de navigation.</p></div>';
+      '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0. Couleurs et taille modifiées.</p>' +
+      '<p>«\u00a0Le vrai temps\u00a0»\u00a0: données Open-Meteo.com, CC BY 4.0, demandées seulement quand vous choisissez ce ciel.</p>' +
+      '<p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p><p>Avions, missions, photos du menu et sons sont des créations originales. Ce jeu n’est pas un outil de formation ni de navigation.</p></div></details></div></div>';
   }
 
   /* incliner ou glisser le doigt : le premier des réglages */
@@ -840,8 +1139,8 @@
 
   /* ---------- premier téléchargement ---------- */
   function vuePrep() {
-    var h = '<button type="button" class="az-retour" data-a="retour">Retour</button><div class="az-prep"><div class="az-prep-im" style="background:' + ciel(10) + '">' + decorCiel(10, { nuages: 0.4, visibilite: 3e4 }) +
-      '<div class="az-prep-avion' + (D.occupe ? ' roule' : '') + '">' + silhouette((V.cible || {}).avion || 'cigale') + '</div></div>';
+    var h = '<button type="button" class="az-retour" data-a="retour">Retour</button><div class="az-prep"><div class="az-prep-im' + (D.occupe ? ' roule' : '') + '" style="background:' + ciel(10) + '">' +
+      imageOu((V.cible || {}).avion || 'cigale', decorCiel(10, { nuages: 0.4, visibilite: 3e4 }) + '<div class="az-prep-avion">' + silhouette((V.cible || {}).avion || 'cigale') + '</div>') + '</div>';
     if (D.pret) {
       h += '<h2>L’avion est prêt</h2><p>La Côte d’Azur est sur votre téléphone\u00a0: vous volerez désormais sans attendre, même sans Internet.</p>' +
         '<button type="button" class="btn big jeu az-go" data-a="decoller">Décoller</button>';
@@ -849,10 +1148,15 @@
       h += '<h2>On prépare l’avion</h2><p class="az-etat" aria-live="polite">' + esc(D.txt) + '</p><div class="az-jauge grande" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i></div>' +
         '<p class="az-octets"></p><p class="az-astuce"></p><button type="button" class="btn" data-a="annuler">Annuler</button>';
     } else {
-      h += '<h2>Avant le premier vol</h2><p>Relief, villes, forêts et photos aériennes\u00a0: toute la Côte d’Azur, de l’Estérel à Menton. <b>' + mo(D.manquants > 0 ? D.manquants : D.octets) + '</b> à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>' +
+      var q = manque(), n = '<b>' + mo(D.manquants > 0 ? D.manquants : D.octets) + '</b>';
+      h += (q === 'postes' ? '<h2>Du nouveau dans le hangar</h2><p>De vrais postes de pilotage, avec leurs cadrans, leurs écrans et leurs leviers\u00a0: ' + n + ' à télécharger, une seule fois. Vos étoiles et vos réglages ne bougent pas.</p>' :
+        q === 'efface' ? '<h2>Le décor est à reprendre</h2><p>Votre téléphone l’a effacé pour gagner de la place. Vos étoiles, elles, sont toujours là. ' + n + ' à télécharger, et tout remarche sans Internet.</p>' :
+          q === 'suite' ? '<h2>Encore un petit effort</h2><p>Une partie du décor est déjà sur ce téléphone. Il reste ' + n + ' à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>' :
+            '<h2>Avant le premier vol</h2><p>Relief, villes, forêts et photos aériennes\u00a0: toute la Côte d’Azur, de l’Estérel à Menton. ' + n + ' à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>') +
+        (D.hdManquants && q !== 'postes' ? '<p class="hint">Des photos plus fines s’ajoutent ensuite, au fil des vols et quand il y a du réseau\u00a0: ' + mo(D.hdManquants) + ' au plus.</p>' : '') +
         (GG.sim.charge.connexionLente() ? '<p class="hint">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>' : '') +
         (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
-        '<button type="button" class="btn big jeu" data-a="telecharger">' + (V.erreur ? 'Réessayer' : 'Télécharger') + ' (' + mo(D.manquants > 0 ? D.manquants : D.octets) + ')</button>';
+        '<button type="button" class="btn big jeu az-go" data-a="telecharger">' + (V.erreur ? 'Réessayer' : 'Télécharger') + ' (' + mo(D.manquants > 0 ? D.manquants : D.octets) + ')</button>';
     }
     return h + '</div>';
   }
@@ -860,8 +1164,8 @@
   /* ---------- le bilan d'un vol ---------- */
   function vueBilan() {
     var r = V.ctx.state.dernier, m = laMission(r.mission), ok = r.issue === 'gagne', s = suggestion(V.prog, r.mission);
-    var titre = !m ? 'Beau vol\u00a0!' : ok ? (r.etoiles[1] && r.etoiles[2] ? 'Vol parfait\u00a0!' : 'Mission accomplie\u00a0!') : r.issue === 'perdu' ? 'Ce n’est que partie remise' : 'Vol interrompu';
-    var h = '<div class="az-bilan' + (ok ? ' ok' : '') + '"><small>' + (m ? m.nom : 'Vol libre') + '</small><h2>' + titre + '</h2>';
+    var vol = r.vol || {}, titre = !m ? 'Beau vol\u00a0!' : ok ? (r.etoiles[1] && r.etoiles[2] ? 'Vol parfait\u00a0!' : 'Mission accomplie\u00a0!') : r.issue === 'perdu' ? 'Ce n’est que partie remise' : 'Vol interrompu';
+    var h = '<div class="az-bilan' + (ok ? ' ok' : '') + '"><small>' + (m ? m.nom : esc(vol.nom || 'Vol libre')) + '</small><h2>' + titre + '</h2>';
     if (m) {
       h += '<div class="az-grandes">' + r.etoiles.map(function (e, i) { return '<i class="' + (e ? 'ok' : '') + '" style="--i:' + i + '">★</i>'; }).join('') + '</div>';
       if (r.cause) h += '<p>' + esc(r.cause) + '</p>';
@@ -871,6 +1175,7 @@
         return '<li class="' + (r.etoiles[i] ? 'ok' : '') + '"><i>★</i><span>' + o.txt + '</span>' + (d && d.valeur ? '<small>' + esc(d.valeur) + '</small>' : '') + '</li>';
       }).join('') + '</ul>';
     }
+    if (r.atterrissage) h += '<p class="az-gain">Atterrissage\u00a0: ' + r.atterrissage.total + '\u00a0sur\u00a0100' + (r.atterrissage.mention ? ', ' + esc(r.atterrissage.mention) : '') + '</p>';
     h += '<p class="az-record">' + (r.score ? 'Score\u00a0: <b>' + points(r.score) + '</b>' + (r.record ? ', votre record' : '') + ' · ' : '') + 'durée\u00a0: <b>' + duree(r.temps) + '</b>' + (r.realiste && ok ? ' · <span class="az-insigne">Réaliste</span>' : '') + '</p>';
     h += '<div class="az-bilan-b">' + (m && ok ? '<button type="button" class="btn big jeu" data-a="fiche" data-v="' + s.id + '">Mission suivante\u00a0: ' + s.nom + '</button>' : '') +
       '<button type="button" class="btn big' + (m && ok ? '' : ' jeu') + '" data-a="rejouer">' + (m ? ok ? 'Refaire ce vol' : 'Recommencer' : 'Revoler') + '</button><button type="button" class="btn link" data-a="accueil">Retour à la carte</button></div></div>';
@@ -882,21 +1187,28 @@
    * ================================================================ */
   function montre(garde) {
     if (!V.el) return;
-    var h, r = V.racine, neuf = !garde, y = root.pageYOffset, s = r && r.querySelector('.az-avions'), sx = s ? s.scrollLeft : 0, sc = r && r.querySelector('.az-chaps'), scx = sc ? sc.scrollLeft : 0;
-    if (V.vue === 'fiche') h = vueFiche();
+    var h, nav = '', r = V.racine, neuf = !garde, y = root.pageYOffset, dt = r && [].map.call(r.querySelectorAll('.az-plus'), function (e) { return e.open; }), sc = r && r.querySelector('.az-chaps'), scx = sc ? sc.scrollLeft : 0;
+    if (V.vue === 'fiche') h = refus() + vueFiche();
     else if (V.vue === 'prep') h = vuePrep();
-    else if (V.vue === 'bilan') h = vueBilan();
-    else h = bandeau() + onglets() + (V.onglet === 'libre' ? vueLibre() : V.onglet === 'reglages' ? vueReglages() : vueCarte());
+    else if (V.vue === 'bilan') h = refus() + vueBilan();
+    else {
+      if (!UR && (V.onglet === 'urgences' || V.onglet === 'carnet')) V.onglet = 'missions';
+      h = V.onglet === 'libre' ? vueLibre() : V.onglet === 'urgences' ? vueUrgences() : V.onglet === 'carnet' ? vueCarnet() : V.onglet === 'reglages' ? vueReglages() : vueMissions();
+      nav = onglets();
+      if (V.onglet !== 'missions') h = '<div class="az-page">' + refus() + h + '</div>';
+    }
     if (!r || r.parentNode !== V.el) {
       V.el.innerHTML = '';
       r = V.racine = document.createElement('div');
       r.className = 'azur';
       r.addEventListener('click', surClic);
+      r.addEventListener('error', function (e) { if (e.target.className) e.target.style.visibility = 'hidden'; }, true); // une photo qui manque laisse la couleur du ciel
       V.el.appendChild(r);
     }
-    r.innerHTML = '<div class="az-vue' + (neuf ? ' entre' : '') + '">' + h + '</div>';
+    r.innerHTML = '<div class="az-vue' + (neuf ? ' entre' : '') + '">' + h + '</div>' + nav;
+    r.className = 'azur' + (nav ? ' a-nav' : '');
     if (garde) {
-      if ((s = r.querySelector('.az-avions'))) s.scrollLeft = sx;
+      if (dt) [].forEach.call(r.querySelectorAll('.az-plus'), function (e, i) { e.open = !!dt[i]; });
       if ((sc = r.querySelector('.az-chaps'))) sc.scrollLeft = scx;
       root.scrollTo(0, y);
     }
@@ -920,29 +1232,41 @@
     root.scrollTo(0, vue === 'accueil' ? V.y : 0);
   }
   function revient() {
-    if (V.vue === 'prep') { if (D.stop) D.stop.abort(); V.erreur = ''; aller(V.cible && V.cible.libre ? 'accueil' : 'fiche'); return; }
+    if (V.vue === 'prep') { if (D.stop) D.stop.abort(); V.erreur = ''; aller(V.cible && (V.cible.libre || V.partir) ? 'accueil' : 'fiche'); return; }
     if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier ? V.ctx.state.dernier.id : ''; }
     aller('accueil');
+  }
+  function change(onglet) { // d’un onglet à l’autre : on repart du haut
+    if (V.vue === 'accueil' && onglet === V.onglet) { try { root.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { root.scrollTo(0, 0); } return; }
+    V.onglet = onglet; V.erreur = ''; V.vue = 'accueil'; V.y = 0; V.pannes = false;
+    montre(false);
+    root.scrollTo(0, 0);
+    if (onglet === 'reglages') poids().catch(function () {});
+    if (onglet === 'libre' && V.prog.libre.ciel === 'reelle') chercheTemps();
   }
 
   function enregistre() { ecrisProgres(V.prog); }
   function poids() {
     return GG.sim.charge.poids('avion').then(function (p) {
-      D.su = true; D.octets = p.octets; D.manquants = p.manquants; D.hd = p.hd; D.hdManquants = p.hdManquants;
-      if (V.vue === 'accueil' && V.onglet === 'reglages') majDecor();
+      D.su = true; D.muet = false; D.octets = p.octets; D.manquants = p.manquants; D.postes = p.postes; D.vide = p.vide; D.hd = p.hd; D.hdManquants = p.hdManquants;
+      majDecor();
+      var b = V.racine && V.racine.querySelector('.az-poids');
+      if (b) b.innerHTML = poidsTxt();
       return p;
-    });
+    }, function (e) { D.muet = true; majDecor(); throw e; });
   }
   function majDecor() {
-    var b = V.racine && V.racine.querySelector('.az-decor');
+    var b = V.racine && V.racine.querySelector('.az-decor'), f = V.racine && V.racine.querySelector('.az-fines-z');
     if (b) b.innerHTML = blocDecor();
+    if (f) f.innerHTML = fines();
   }
 
   /* --- décoller --- */
-  function decoller() {
+  function decoller(direct) { // direct : la mission de l’accueil ou la démonstration, sans passer par une fiche
     if (D.lance) return;
     D.accord = penche() ? GG.sim.inclinaison.demander() : null;      // en tout premier : l’iPhone n’accepte la question que pendant le geste, à chaque ouverture
-    var cible = V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : volLibre();
+    var cible = direct || (V.vue === 'prep' ? V.cible : V.vue === 'fiche' ? V.mission : volLibre());
+    if (V.vue !== 'prep') V.partir = !!direct;
     V.cible = cible;
     V.erreur = '';
     if (D.pret) { lance(cible); return; }
@@ -950,7 +1274,10 @@
     if (b) b.disabled = true;
     poids().then(function (p) {
       if (p.manquants > 0) { D.pret = false; aller('prep'); } else lance(cible);
-    }, function (e) { V.erreur = e.message; montre(true); });
+    }, function (e) { // rien n’a encore été téléchargé : ne pas parler d’un téléchargement interrompu
+      V.erreur = e.code === 'reseau' ? 'Internet ne répond pas. Vérifiez votre connexion, puis touchez de nouveau «\u00a0Décoller\u00a0».' : e.message;
+      montre(true);
+    });
   }
   function telecharger() {
     if (D.occupe) return;
@@ -964,8 +1291,8 @@
       if (o) { D.recu = o.octets; D.total = o.total; }
       majPrep();
     } }).then(function () {
-      D.occupe = false; D.pret = true; D.manquants = 0;
-      GG.sim.charge.hdAuto();
+      D.occupe = false; D.pret = true; D.manquants = D.postes = 0;
+      GG.sim.charge.hdAuto(20000, V.prog.reglages.fines);
       if (V.vue === 'prep') { son('notify'); vibre('success'); montre(true); }
     }, function (e) {
       D.occupe = false;
@@ -993,10 +1320,16 @@
     minuteurAstuce = setTimeout(astuce, 5000);
   }
 
+  /* le fond de l’écran de chargement : la photo de l’avion, et ce qu’il faudra réussir */
+  function fondVoile(cible) {
+    return '<div style="position:absolute;inset:0;background:' + ciel(cible.heure, cible.meteo) + '">' + vueAvion(cible, decorCiel(cible.heure, cible.meteo, true) + '<div class="az-voile-avion">' + silhouette(cible.avion) + '</div>') +
+      '<i class="az-voile-ombre"></i>' + (cible.objectifs ? '<ul class="az-voile-obj">' + cible.objectifs.map(function (o) { return '<li>★ ' + GG.esc(o.txt) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+  }
+
   /* Ouvre l'écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à
        GG.sim.avionJeu.lancer({ mission, reglages, donnees, surFin, noter, regler })
-     mission  : un objet de MISSIONS, ou { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo }
-     reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, qualite, compteur }
+     mission  : un objet de MISSIONS, une urgence de GG.sim.urgences.tirage() ou duJour(), ou { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo, froid?, demo? }
+     reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, directeur, qualite, compteur }
      accord   : la promesse de GG.sim.inclinaison.demander(), faite dans le geste « Décoller » ('ok' | 'refuse' | 'absent') ; null au doigt
      surFin(res) : une fois, quand on quitte l'écran 3D. res : voir le cahier § 4.9, plus, au choix :
                    cause (phrase), affiche:true (bilan déjà montré en 3D), suite:'suivante' (ouvrir la mission suivante)
@@ -1013,6 +1346,7 @@
   function lance(cible) {
     if (D.lance) return;
     D.lance = true;
+    if (D.hdOccupe && D.hdStop) D.hdStop.abort();      // pendant le vol, les photos fines finissent d’arriver une par une (hdAuto)
     var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, e = null, fini = false;
     function echec(txt) {
       D.lance = false;
@@ -1020,7 +1354,7 @@
       fini = true;
       if (e) e.fermer();
       V.erreur = txt;
-      if (V.vue === 'prep') V.vue = cible.libre ? 'accueil' : 'fiche';
+      if (V.vue === 'prep') V.vue = cible.libre || V.partir ? 'accueil' : 'fiche';
       montre(true);
       try { GG.sfx.play('error'); } catch (x) {}
     }
@@ -1030,15 +1364,18 @@
       if (!d.ok) { echec(d.texte); return null; }
       var r = GG.sim.reglages = reglagesDuJeu();
       e = GG.sim.ecran.preparer({ titre: cible.nom, sousTitre: AVIONS[cible.avion].nom + ' · ' + cible.lieu, astuces: melange(ASTUCES),
-        fond: '<div style="position:absolute;inset:0;background:' + ciel(cible.heure, cible.meteo) + '">' + decorCiel(cible.heure, cible.meteo, true) + '<div class="az-voile-avion">' + silhouette(cible.avion) + '</div>' + (cible.objectifs ? '<ul class="az-voile-obj">' + cible.objectifs.map(function (o) { return '<li>★ ' + GG.esc(o.txt) + '</li>'; }).join('') + '</ul>' : '') + '</div>', surAnnuler: function () {
+        fond: fondVoile(cible), surAnnuler: function () {
         fini = true; D.lance = false;
         if (stop) stop.abort();
         montre(true);
       } });
       return GG.sim.charge.jeu('avion', { signal: stop && stop.signal, progres: function (p, t) { if (!fini) e.chargement(p * 0.6, t); } }).then(function (donnees) {
         if (fini) return;
-        D.pret = true; D.manquants = 0;
-        GG.sim.charge.hdAuto();
+        D.pret = true; D.manquants = D.postes = 0;
+        GG.sim.charge.hdAuto(20000, r.fines);
+        return cible.vrai && !T.o ? chercheTemps().then(function (o) { if (o) cible.meteo = o; return donnees; }) : donnees;
+      }).then(function (donnees) {
+        if (fini || !donnees) return;
         if (!GG.sim.avionJeu || !GG.sim.avionJeu.lancer) { echec('Le simulateur n’a pas pu démarrer\u00a0: il manque un morceau du jeu. Rechargez l’application avec Internet, puis réessayez.'); return; }
         e.chargement(0.6, 'Installation du décor…');
         var p = GG.sim.avionJeu.lancer({ mission: cible, reglages: r, donnees: donnees, accord: D.accord, noter: noter, regler: retient, surFin: function (res) {
@@ -1070,8 +1407,10 @@
   function copieRes(cible, res) {
     var o = {};
     for (var k in res) o[k] = res[k];
-    o.mission = cible.libre ? null : cible.id;
-    o.libre = !!cible.libre;
+    o.libre = !!(cible.libre || cible.tirage);
+    o.mission = o.libre ? null : cible.id;
+    if (cible.demo) o.auto = true;
+    o.vol = { avion: cible.avion, nom: cible.nom, nuit: deNuit(cible.heure), urgence: !!cible.tirage, jour: cible.jour || '' };
     return o;
   }
   function termine(cible, res) {
@@ -1082,8 +1421,8 @@
     o.issue = res.issue || 'quitte';
     if (quitte || res.note || res.affiche) V.sauteBilan = true;
     V.vue = 'accueil';
-    if (!cible.libre) { V.chapitre = cible.chapitre; V.onglet = 'missions'; }
-    if (res.suite === 'suivante' && !cible.libre) { V.mission = suggestion(lisProgres(), cible.id); V.vue = 'fiche'; } else if (quitte && !cible.libre) { V.mission = cible; V.vue = 'fiche'; }
+    if (cible.tirage) { V.onglet = V.onglet === 'libre' ? 'libre' : 'urgences'; } else if (!cible.libre) { V.chapitre = cible.chapitre; V.onglet = 'missions'; } else V.onglet = 'libre';
+    if (res.suite === 'suivante' && !o.libre) { V.mission = suggestion(lisProgres(), cible.id); V.vue = 'fiche'; } else if (quitte && !cible.libre && !V.partir) { V.mission = cible; V.vue = 'fiche'; }
     if (res.note) { V.ctx.act({ type: 'vu' }); return; }
     V.ctx.act(o); // la coque redessine : render() montre le bilan
   }
@@ -1096,9 +1435,13 @@
   /* --- réglages --- */
   function regle(cle, v) {
     var r = V.prog.reglages;
-    if (cle === 'inverse' || cle === 'gaucher') r[cle] = v === 'oui';
+    if (cle === 'inverse' || cle === 'gaucher' || cle === 'directeur') r[cle] = v === 'oui';
     else if (cle === 'sensibilite') r[cle] = +v;
     else if (cle === 'essaiFait') r[cle] = false;
+    else if (cle === 'qualite') { // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu de ce téléphone
+      r[cle] = v;
+      try { root.localStorage.removeItem('gg-sim-mesure'); } catch (e) {}
+    }
     else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     else r[cle] = v;
     enregistre();
@@ -1114,7 +1457,7 @@
   function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, on reste au doigt et on dit comment faire
     if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
     GG.sim.inclinaison.demander().then(function (x) {
-      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement GGgames, rouvrez-le, puis touchez «\u00a0Autoriser\u00a0».');
+      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement ' + (root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0».');
       if (V.vue === 'accueil') montre(true);
     });
   }
@@ -1127,13 +1470,14 @@
   }
   function toutGarder() {
     if (D.hdOccupe) return;
+    if (!V.prog.reglages.fines) { V.prog.reglages.fines = true; enregistre(); }
     D.hdOccupe = true; D.hdPart = 0; V.erreurHd = '';
     D.hdStop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     D.recuHd = D.hd - D.hdManquants;
     majDecor();
     var s = D.hdStop && D.hdStop.signal;
     (D.manquants > 0 ? GG.sim.charge.jeu('avion', { signal: s }) : Promise.resolve()).then(function () {
-      if (D.manquants > 0) { D.pret = true; D.manquants = 0; }
+      if (D.manquants > 0) { D.pret = true; D.manquants = D.postes = 0; }
       var vu = 0;
       return GG.sim.charge.hd({ force: true, signal: s, progres: function (p, t, o) {
         D.hdPart = p; D.recuHd = o.octets;
@@ -1149,7 +1493,7 @@
     var b = ev.target.closest && ev.target.closest('[data-a]');
     if (!b || b.disabled) return;
     var a = b.getAttribute('data-a'), v = b.getAttribute('data-v'), c = b.getAttribute('data-c'), m;
-    if (a === 'onglet') { if (v === V.onglet) return; son('tap'); V.onglet = v; V.erreur = ''; montre(true); if (v === 'reglages') poids().catch(function () {}); }
+    if (a === 'onglet') { son('tap'); change(v); }
     else if (a === 'chapitre') {
       if (!chapitresOuverts(V.prog)[v]) {
         var ch = parId(CHAPITRES, v), il = ch.seuil - totalEtoiles(V.prog);
@@ -1166,12 +1510,18 @@
       m = laMission(v);
       if (!chapitresOuverts(V.prog)[m.chapitre]) return;
       son('open');
-      if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier.id; V.y = 0; V.vue = 'accueil'; }
+      if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier.id; V.y = 0; V.vue = 'accueil'; V.onglet = 'missions'; }
       V.mission = m; V.chapitre = m.chapitre;
       aller('fiche');
-    } else if (a === 'retour') { son('back'); revient(); }
+    } else if (a === 'partir') { son('whoosh'); vibre('medium'); decoller(laMission(v)); }
+    else if (a === 'demo') { son('whoosh'); vibre('medium'); decoller(demo()); }
+    else if (a === 'jour') { son('open'); V.mission = laDuJour(); aller('fiche'); }
+    else if (a === 'tirer') { son('dice'); vibre('medium'); V.mission = tireUrgence(); aller('fiche'); }
+    else if (a === 'panne') { son('open'); V.mission = volEnPanne(); aller('fiche'); }
+    else if (a === 'tirage') { son('select'); V.prog.tirage[c] = c === 'niveau' ? +v : v; enregistre(); montre(true); }
+    else if (a === 'retour') { son('back'); revient(); }
     else if (a === 'accueil') { son('back'); revient(); }
-    else if (a === 'rejouer') { m = V.ctx.state.dernier; V.bilan = m.id; if (m.mission) { V.mission = laMission(m.mission); V.vue = 'fiche'; } else { V.vue = 'accueil'; V.onglet = 'libre'; } vibre('medium'); decoller(); }
+    else if (a === 'rejouer') { m = V.ctx.state.dernier; V.bilan = m.id; if (m.mission) { V.mission = laMission(m.mission); V.vue = 'fiche'; } else if (V.cible && V.cible.tirage) { V.mission = V.cible; V.vue = 'fiche'; } else { V.vue = 'accueil'; V.onglet = 'libre'; } vibre('medium'); decoller(); } // la même urgence, au même endroit
     else if (a === 'decoller') { son('whoosh'); vibre('medium'); decoller(); }
     else if (a === 'telecharger') { son('tap'); telecharger(); }
     else if (a === 'annuler') { son('back'); if (D.stop) D.stop.abort(); }
@@ -1180,11 +1530,15 @@
     else if (a === 'libre') {
       var l = V.prog.libre;
       son('select');
-      l[c] = c === 'heure' ? +v : v;
+      if (c === 'panne') { V.pannes = v === '?'; if (v !== '?') l.panne = v; else if (l.panne === 'surprise') l.panne = ''; }
+      else l[c] = c === 'heure' ? +v : c === 'froid' ? v === 'oui' : v;
       if (parId(DEPARTS, l.depart).avions.indexOf(l.avion) === -1) l.depart = 'nice';
+      if (l.ciel === 'reelle') chercheTemps();
       enregistre();
       montre(true);
     } else if (a === 'tout') { son('tap'); toutGarder(); }
+    else if (a === 'salue') { son('tap'); V.prog.salue = true; enregistre(); montre(true); }
+    else if (a === 'peser') { son('tap'); D.muet = false; majDecor(); poids().catch(function () {}); }
     else if (a === 'hd-stop') { if (D.hdStop) D.hdStop.abort(); }
   }
   var minuteurInfo = 0;
@@ -1218,7 +1572,7 @@
   mod.render = function (el, ctx) {
     var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
     V.el = el; V.ctx = ctx; V.prog = lisProgres();
-    if (autre && !D.occupe) { V.vue = 'accueil'; V.y = 0; V.erreur = ''; } // on revient d'ailleurs : le menu repart de la carte
+    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; } // on revient d'ailleurs : le menu repart de la carte
     if (d && d.id !== V.bilan) {
       if (V.sauteBilan) { V.bilan = d.id; } else {
         V.vue = 'bilan';
@@ -1229,15 +1583,27 @@
     V.sauteBilan = false;
     if (!branche) {
       branche = true;
-      GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil') return false; revient(); return true; });
+      GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil') change('missions'); else revient(); return true; });
       root.addEventListener('resize', function () { if (visible()) cadreCarte(false); });
+      root.addEventListener('online', function () { if (visible() && !D.pret && !D.occupe) poids().catch(function () {}); });
       // l'écran 3D et ses commandes sont légers : prêts d'avance, le geste « Décoller » ouvre aussitôt le plein écran
       setTimeout(function () { if (GG.sim.charge) GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); }, 400);
     }
     montre(false);
-    if (!D.su) poids().then(function (p) { D.pret = false; if (p.manquants === 0) GG.sim.charge.hdAuto(30000); }, function () {});
+    if (!D.su) poids().then(function (p) { D.pret = false; if (p.manquants === 0) GG.sim.charge.hdAuto(30000, V.prog.reglages.fines); }, function () {});
   };
   mod._vue = function () { return V; };
+  /* accroches des tests Node : les pages en texte, et ce que le menu remet au simulateur */
+  mod._html = function (prog, onglet, mission, etat) { // etat : ce que le téléphone a déjà (D), ou un morceau du menu (V)
+    V.prog = prog; V.onglet = onglet; V.mission = mission || null; V.chapitre = ''; V.erreur = '';
+    if (etat) for (var k in etat) if (k in D) D[k] = etat[k]; else V[k] = etat[k];
+    return mission ? vueFiche() : onglet === 'prep' ? vuePrep() : onglet === 'libre' ? vueLibre() : onglet === 'urgences' ? vueUrgences() : onglet === 'carnet' ? vueCarnet() : onglet === 'reglages' ? vueReglages() : vueMissions();
+  };
+  mod._libre = function (prog) { V.prog = prog; return prog.libre.panne ? volEnPanne() : volLibre(); };
+  mod._demo = function (prog) { V.prog = prog; return demo(); };
+  mod._copieRes = copieRes;
+  mod._trajet = trajet;
+  mod._pannesDe = pannesDe;
 
   GG.register(mod);
   if (typeof module === 'object' && module.exports) module.exports = mod;

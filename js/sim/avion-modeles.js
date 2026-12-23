@@ -188,13 +188,13 @@
   }
 
   /* éventail plat : pts = [[x, y, z]…] dans le sens direct vu de l'extérieur ; pas = uv constante ou fonction */
-  function plaque(M, pts, n, uv) {
+  function plaque(M, pts, n, uv, teinte) {
     var i, ids = [], cx = 0, cy = 0, cz = 0;
     for (i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; cz += pts[i][2]; }
     cx /= pts.length; cy /= pts.length; cz /= pts.length;
     uv([cx, cy, cz], _u);
-    var k = M.som(cx, cy, cz, n[0], n[1], n[2], _u[0], _u[1]);
-    for (i = 0; i < pts.length; i++) { uv(pts[i], _u); ids.push(M.som(pts[i][0], pts[i][1], pts[i][2], n[0], n[1], n[2], _u[0], _u[1])); }
+    var k = M.som(cx, cy, cz, n[0], n[1], n[2], _u[0], _u[1], teinte);
+    for (i = 0; i < pts.length; i++) { uv(pts[i], _u); ids.push(M.som(pts[i][0], pts[i][1], pts[i][2], n[0], n[1], n[2], _u[0], _u[1], teinte)); }
     for (i = 0; i < pts.length; i++) M.tri(k, ids[i], ids[(i + 1) % pts.length]);
   }
   /* quadrilatère a b c d (sens direct vu de l'extérieur), uv donnée par coin */
@@ -403,7 +403,7 @@
   /*
    * st : sections de l'emplanture au saumon { x, y, z (bord d'attaque), c (corde), v (vrillage °), ep, cb (cambrure), r (dièdre local ° ; 90 = dérive) }
    * o : { cote (1 droite, −1 gauche), nc (points par face), gouvernes:[{ de, a (m depuis l'emplanture), s (charnière), os, os2 }],
-   *       becs:[{ de, a, s, os }], uv(face, x, y, z, u), bout (arrondi en m), sombre (uv des creux) }
+   *       becs:[{ de, a, s, os }], uv(face, x, y, z, u), bout (arrondi en m) }
    */
   function Aile(st, o) {
     var i, e = 0, self = this;
@@ -465,15 +465,16 @@
         self.peauPt(es[min(r, es.length - 1)], cols[c][0], cols[c][1], s, b);
       }, function (r, c, part, u, P) { o.uv(part ? 1 : -1, P[0], P[1], P[2], u); }, { couture: [sBas.length - 1], inverse: inv });
     }
-    function nervure(e, s0, s1, sens, uv) {
+    function nervure(e, s0, s1, sens, uv, teinte) {
       /* flanc plat entre dessous et dessus, à la section e */
       var q, n = 5, a = [], b = [], p = [0, 0, 0];
       for (q = 0; q <= n; q++) { var s = mel(s0, s1, q / n); a.push(self.peauPt(e, s, -1, p).slice()); b.push(self.peauPt(e, s, 1, p).slice()); }
       var poly = a.concat(b.reverse()), kk = self.section(e), r = kk.r * RAD, nn = [self.cote * sens * cos(r), sens * sin(r), 0];
       if ((sens > 0) === !inv) poly.reverse();
-      plaque(M, poly, nn, uv);
+      plaque(M, poly, nn, uv, teinte);
     }
-    var sombre = o.sombre;
+    /* Fond des fentes : la peinture de l'aile, assombrie. Noire, une fente de quelques millimètres se cassait de loin en tirets, comme une couture. */
+    var fente = function (P, u) { o.uv(1, P[0], P[1], P[2], u); }, OMBRE = 0.65;
     tr.forEach(function (t, idx) {
       var fin = idx === tr.length - 1 && o.bout, G = t.G, B = t.B, s0 = 0, jeu = 0.004;
       var hB = 1, hH = 1, eM = t.es[t.es.length >> 1], ep = G ? epais(G.s, self.section(eM).ep) : 0;
@@ -494,8 +495,8 @@
       }
       if (G) {
         /* fond de la fente, puis la gouverne et ses flancs */
-        grille(M, t.es.length, 2, function (r, c, s) { self.peauPt(t.es[r], c ? hB : hH, c ? -1 : 1, s, 0); }, function (r, c, part, u, P) { sombre(P, u); }, { inverse: inv });
-        nervure(t.es[0], hB, 1, 1, sombre); nervure(t.es[t.es.length - 1], hB, 1, -1, sombre);
+        grille(M, t.es.length, 2, function (r, c, s) { self.peauPt(t.es[r], c ? hB : hH, c ? -1 : 1, s, 0); }, function (r, c, part, u, P) { fente(P, u); }, { inverse: inv, teinte: function () { return OMBRE; } });
+        nervure(t.es[0], hB, 1, 1, fente, OMBRE); nervure(t.es[t.es.length - 1], hB, 1, -1, fente, OMBRE);
         M.os = G.os;
         var es = t.es.slice(), dem = G.fente === undefined ? 0.012 : G.fente, p, ns = max(3, nc >> 1), cols = [], q;
         es[0] += dem; es[es.length - 1] -= dem;
@@ -633,11 +634,17 @@
   }
   function Atlas(T) {
     this.T = T; this.zones = []; this.past = {}; this.np = 0; this.px = 1600; this.py = 1444; this.pn = 13;
-    this.c = toile(T, T); this.h = toile(T / 2, T / 2, true); this.m = toile(T / 2, T / 2);
+    this.c = toile(1, 1); this.h = toile(1, 1, true); this.m = toile(1, 1);
     this.vider();
   }
+  /*
+   * Les toiles ne servent qu'à peindre : la carte graphique garde sa copie. rendre('h') remet une toile à un point ; vider() leur rend leur taille.
+   * Avec la carte des normales, c'est 28 Mo de moins pendant tout le vol pour l'avion.
+   */
+  Atlas.prototype.rendre = function (k) { this[k].width = this[k].height = 1; };
+  function apresEnvoi(tex, f) { tex.onUpdate = function () { tex.onUpdate = null; f(); }; tex.needsUpdate = true; }
   Atlas.prototype.vider = function () {
-    var self = this;
+    var self = this, T = this.T; [['c', T], ['h', T / 2], ['m', T / 2]].forEach(function (k) { var t = self[k[0]]; if (t.width !== k[1]) t.width = t.height = k[1]; });
     [['c', '#8a8f96'], ['h', '#808080'], ['m', 'rgb(0,90,0)']].forEach(function (k) {
       var t = self[k[0]]; t.ctx.setTransform(1, 0, 0, 1, 0, 0); t.ctx.globalCompositeOperation = 'source-over'; t.ctx.fillStyle = k[1]; t.ctx.fillRect(0, 0, t.width, t.height);
     });
@@ -983,7 +990,7 @@
         { z: 0.1, b: -0.615, h: 0.69, l: 0.575, m: 0, eh: 3 }, { z: 0.8, b: -0.6, h: 0.685, l: 0.565, eh: 2.9 }, { z: 1.2, b: -0.575, h: 0.635, l: 0.53, m: 0.01, eb: 2.8, eh: 2.7 },
         { z: 1.8, b: -0.51, h: 0.475, l: 0.44, m: 0.02, eb: 2.5, eh: 2.4 }, { z: 2.6, b: -0.395, h: 0.365, l: 0.325, m: 0.04, eb: 2.3, eh: 2.2 }, { z: 3.6, b: -0.23, h: 0.30, l: 0.215, m: 0.07 },
         { z: 4.6, b: -0.06, h: 0.245, l: 0.125, m: 0.1 }, { z: 5.35, b: 0.06, h: 0.2, l: 0.06, m: 0.13 }, { z: 5.62, b: 0.115, h: 0.165, l: 0.018, m: 0.14 }
-      ], eco ? 9 : 13);
+      ], eco ? 18 : 26);      // capot sous les yeux du pilote ; multiples de 9 et 13 : la découpe des vitres (t < 0,46) ne bouge pas
       var zF = A.zone(8, 8, 2032, 800, -2.14, 5.86, 0, 2), peau = new Peau(F, [zF]);
       var zD = A.zone(8, 824, 2032, 296, -5.72, 5.72, -0.62, 1.05), zB = A.zone(8, 1132, 2032, 296, -5.72, 5.72, -0.62, 1.05);
       var zH = A.zone(8, 1440, 660, 300, -1.85, 1.85, 4.45, 6.0), zV = A.zone(680, 1440, 560, 330, 2.85, 6.0, 1.68, 0.0);
@@ -1017,7 +1024,7 @@
       var ail = { de: 3.02, a: 5.0, s: 0.75, os: OS('aileron') }, vol = { de: 0.62, a: 2.98, s: 0.71, os: OS('volet') };
       paire(M, [{ x: 0, y: 0.668, z: -0.43, c: 1.5, v: 1.6, ep: 0.135, cb: 0.024 }, { x: 0.56, y: 0.67 }, { x: 0.62, y: 0.672 }, { x: 0.92, y: 0.681 }, { x: 2.98, y: 0.742, z: -0.42, c: 1.47 }, { x: 5.02, y: 0.802, z: -0.24, c: 1.13, v: 0.2, ep: 0.12, r: 1.5 },
         { x: 5.2, y: 0.82, z: -0.19, c: 1.05, r: 12, ep: 0.115 }, { x: 5.36, y: 0.878, z: -0.1, c: 0.9, r: 30, ep: 0.105 }, { x: 5.47, y: 0.975, z: 0.04, c: 0.7, r: 52, ep: 0.1 }],
-      { nc: eco ? 7 : 12, gouvernes: [vol, ail], uv: uvA, sombre: P.sombre, bout: 0.05 }, function (a, c) {
+      { nc: eco ? 7 : 12, gouvernes: [vol, ail], uv: uvA, bout: 0.05 }, function (a, c) {
         S.charniere(ail.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(ail) : a.charniere(ail).reverse());
         S.charniere(vol.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(vol, -0.03) : a.charniere(vol, -0.03).reverse());
         /* mât de voilure, compas d'attache */
@@ -1031,10 +1038,10 @@
 
       /* --- empennage --- */
       var pro = { sym: 1, de: 0.12, a: 1.62, s: 0.56, os: OS('profondeur') }, dir = { sym: 1, de: 0.02, a: 1.34, s: 0.62, os: S.ajoute('direction') };
-      paire(M, [{ x: 0, y: 0.15, z: 4.62, c: 1.02, ep: 0.1, cb: -0.005 }, { x: 0.12 }, { x: 1.62, z: 4.92, c: 0.66 }, { x: 1.74, z: 5.0, c: 0.54 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, sombre: P.sombre, bout: 0.05 },
+      paire(M, [{ x: 0, y: 0.15, z: 4.62, c: 1.02, ep: 0.1, cb: -0.005 }, { x: 0.12 }, { x: 1.62, z: 4.92, c: 0.66 }, { x: 1.74, z: 5.0, c: 0.54 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, bout: 0.05 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
-      L = new Aile([{ y: 0.12, z: 4.12, c: 1.5, ep: 0.1, r: 90 }, { y: 0.14 }, { y: 1.46, z: 4.96, c: 0.8 }, { y: 1.55, z: 5.05, c: 0.68 }], { nc: eco ? 5 : 8, gouvernes: [dir], uv: uvV, sombre: P.sombre, bout: 0.06 });
+      L = new Aile([{ y: 0.12, z: 4.12, c: 1.5, ep: 0.1, r: 90 }, { y: 0.14 }, { y: 1.46, z: 4.96, c: 0.8 }, { y: 1.55, z: 5.05, c: 0.68 }], { nc: eco ? 5 : 8, gouvernes: [dir], uv: uvV, bout: 0.06 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
       new Aile([{ y: 0.2, z: 2.95, c: 1.9, ep: 0.05, r: 90 }, { y: 0.33, z: 3.5, c: 1.35, ep: 0.055 }, { y: 0.45, z: 3.92, c: 0.95, ep: 0.06 }, { y: 0.6, z: 4.28, c: 0.6, ep: 0.08 }, { y: 0.78, z: 4.52, c: 0.35, ep: 0.1 }], { nc: 6, uv: uvV }).construire(M);
       /* antennes, sonde, plots de feux */
@@ -1163,7 +1170,7 @@
         { z: -1.96, b: -0.465, h: 0.32, l: 0.395 }, { z: -1.6, b: -0.515, h: 0.362, l: 0.42, m: -0.02 }, { z: -1.1, b: -0.555, h: 0.40, l: 0.43, m: -0.04, eb: 2.7, eh: 2.4 }, { z: -0.6, b: -0.585, h: 0.42, l: 0.432, m: -0.04 },
         { z: 0.1, b: -0.60, h: 0.42, l: 0.425, m: -0.03 }, { z: 0.8, b: -0.575, h: 0.42, l: 0.395, m: -0.01 }, { z: 1.5, b: -0.49, h: 0.44, l: 0.34, m: 0.02, eb: 2.5, eh: 2.2 }, { z: 2.3, b: -0.36, h: 0.4, l: 0.25, m: 0.05 },
         { z: 3.2, b: -0.215, h: 0.33, l: 0.155, m: 0.08 }, { z: 4.0, b: -0.09, h: 0.27, l: 0.075, m: 0.1 }, { z: 4.32, b: -0.02, h: 0.23, l: 0.03, m: 0.11 }
-      ], eco ? 9 : 12);
+      ], eco ? 18 : 24);      // le pilote a le capot sous les yeux, douze pans se voyaient
       var zF = A.zone(8, 8, 2032, 560, -2.15, 4.42, 0, 2), peau = new Peau(F, [zF]);
       var zD = A.zone(8, 576, 2032, 424, -4.02, 4.02, -0.72, 1.12), zB = A.zone(8, 1008, 2032, 424, -4.02, 4.02, -0.72, 1.12);
       var zH = A.zone(8, 1440, 620, 280, -1.62, 1.62, 3.42, 4.75), zV = A.zone(640, 1440, 560, 440, 2.9, 4.95, 1.55, -0.15);
@@ -1192,7 +1199,7 @@
       var OS = function (n, par) { return [S.ajoute(n + 'D', par), S.ajoute(n + 'G', par)]; };
       var ail = { de: 0.92, a: 3.62, s: 0.72, os: OS('aileron') };
       paire(M, [{ x: 0, y: -0.285, z: -0.66, c: 1.78, ep: 0.17, v: 0 }, { x: 0.4, y: -0.275, z: -0.65, c: 1.74, ep: 0.175 }, { x: 0.52, y: -0.272, z: -0.57, c: 1.58, ep: 0.155 }, { x: 0.92, y: -0.26, z: -0.55, c: 1.52, ep: 0.15 }, { x: 3.62, y: -0.165, z: -0.36, c: 1.0, ep: 0.135 }, { x: 3.82, y: -0.158, z: -0.33, c: 0.93, ep: 0.125 }],
-        { nc: eco ? 7 : 12, gouvernes: [ail], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(x, z, u); }, sombre: P.sombre, bout: 0.055 }, function (a, c) {
+        { nc: eco ? 7 : 12, gouvernes: [ail], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(x, z, u); }, bout: 0.055 }, function (a, c) {
           S.charniere(ail.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(ail) : a.charniere(ail).reverse());
           /* compensateur en pelle sous l'aileron */
           M.os = ail.os[c > 0 ? 0 : 1];
@@ -1205,10 +1212,10 @@
 
       /* empennage */
       var pro = { sym: 1, de: 0.08, a: 1.42, s: 0.5, os: OS('profondeur') }, dir = { sym: 1, de: 0.02, a: 1.33, s: 0.42, os: S.ajoute('direction') };
-      paire(M, [{ x: 0, y: 0.17, z: 3.5, c: 0.98, ep: 0.1 }, { x: 0.08 }, { x: 1.42, z: 3.72, c: 0.68 }, { x: 1.5, z: 3.75, c: 0.63 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, sombre: P.sombre, bout: 0.05 },
+      paire(M, [{ x: 0, y: 0.17, z: 3.5, c: 0.98, ep: 0.1 }, { x: 0.08 }, { x: 1.42, z: 3.72, c: 0.68 }, { x: 1.5, z: 3.75, c: 0.63 }], { nc: eco ? 5 : 8, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, bout: 0.05 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
-      L = new Aile([{ y: -0.02, z: 3.62, c: 1.28, ep: 0.09, r: 90 }, { y: 0.0 }, { y: 0.35, z: 3.68, c: 1.2 }, { y: 1.31, z: 4.06, c: 0.72 }, { y: 1.38, z: 4.1, c: 0.66 }], { nc: eco ? 5 : 8, gouvernes: [dir], uv: uvV, sombre: P.sombre, bout: 0.05 });
+      L = new Aile([{ y: -0.02, z: 3.62, c: 1.28, ep: 0.09, r: 90 }, { y: 0.0 }, { y: 0.35, z: 3.68, c: 1.2 }, { y: 1.31, z: 4.06, c: 0.72 }, { y: 1.38, z: 4.1, c: 0.66 }], { nc: eco ? 5 : 8, gouvernes: [dir], uv: uvV, bout: 0.05 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
       new Aile([{ y: 0.3, z: 3.05, c: 1.0, ep: 0.05, r: 90 }, { y: 0.4, z: 3.38, c: 0.7, ep: 0.06 }, { y: 0.58, z: 3.62, c: 0.45, ep: 0.08 }, { y: 0.75, z: 3.76, c: 0.3, ep: 0.1 }], { nc: 6, uv: uvV }).construire(M);
       [1, -1].forEach(function (c) { tube(M, [[0.85 * c, 0.17, 3.95], [0.05 * c, 0.78, 4.02]], 0.006, 0.02, 4, P.alu); tube(M, [[0.85 * c, 0.17, 3.95], [0.06 * c, -0.06, 3.95]], 0.006, 0.02, 4, P.alu); });
@@ -1279,7 +1286,7 @@
         var ray = [[0.36, 0.30, 0.30, 0.215], [0.23, 0.12, 0.17, 0.075], [0.07, -0.05, 0.045, -0.02], [-0.12, -0.24, -0.05, -0.1], [-0.33, -0.46, -0.13, -0.19]];
         ray.forEach(function (r, j) { peau.forme([[-1.25, r[0]], [4.5, r[2]], [4.5, r[3]], [-1.25, r[1]]], { c: j % 2 ? L.b : L.a }); });
         peau.forme(doux([[-1.32, 0.42], [-1.08, 0.2], [-1.2, 0], [-1.08, -0.25], [-1.32, -0.62]], 6).concat(doux([[-1.44, -0.62], [-1.2, -0.25], [-1.32, 0], [-1.2, 0.2], [-1.44, 0.42]], 6)), { c: L.c });
-        peau.forme([{ z: -1.02, t: 1 }, { z: -1.02, t: 0.86 }, { z: -0.6, t: 0.84 }, { z: -0.5, t: 1 }], { c: '#22252b', r: 0.85, m: 0 });
+        peau.forme([{ z: -1.02, t: 1 }, { z: -1.02, t: 0.86 }, { z: -0.6, t: 0.84 }, { z: -0.5, t: 1 }], { c: '#3a3d42', r: 1, m: 0 });
         zV.forme(rayons(3.2, -0.1, 17, -0.1, PI / 2 + 0.2, 5), { c: L.a }); zV.forme(ligne([[2, 1.12], [6, 1.12], [6, 2], [2, 2]], true), { c: L.d }); zV.trait(ligne([[2, 1.1], [6, 1.1]]), { c: L.c, l: 7 });
         zG.forme(rect(-1, 0.6, 1, 1.4), { c: L.a }); zG.forme(rect(-1, 0.6, 1, 0.66), { c: L.c }); zG.forme(rect(-1, 1.34, 1, 1.4), { c: L.c });
         zC.fond(L.a, 0.14, 0); zC.forme(rect(0, 0, 0.36, 1), { c: L.c }); zC.forme(rect(0.36, 0, 0.45, 1), { c: L.fond });
@@ -1359,7 +1366,7 @@
       var OS = function (nn, par) { return [S.ajoute(nn + 'D', par), S.ajoute(nn + 'G', par)]; };
       var vol = { de: 1.45, a: 8.5, s: 0.71, os: OS('volet') }, ail = { de: 8.62, a: 13.5, s: 0.74, os: OS('aileron') };
       paire(M, [{ x: 0, y: 1.2, z: -1.75, c: 4.0, ep: 0.17, cb: 0.03, v: 2 }, { x: 1.45, y: 1.21 }, { x: 5.0, y: 1.24 }, { x: 8.55, y: 1.27, c: 3.9, z: -1.72 }, { x: 13.5, y: 1.33, z: -1.35, c: 2.75, ep: 0.14, v: 0.6 }, { x: 13.9, y: 1.34, z: -1.28, c: 2.5, ep: 0.135 }],
-        { nc: eco ? 7 : 11, gouvernes: [vol, ail], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(x, z, u); }, sombre: P.sombre, bout: 0.3 }, function (a, c) {
+        { nc: eco ? 7 : 11, gouvernes: [vol, ail], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(x, z, u); }, bout: 0.3 }, function (a, c) {
           S.charniere(ail.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(ail) : a.charniere(ail).reverse());
           S.charniere(vol.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(vol, -0.05) : a.charniere(vol, -0.05).reverse());
           /* ferrures de volets */
@@ -1388,10 +1395,10 @@
       /* empennage en T */
       var dir = { sym: 1, de: 0.35, a: 4.15, s: 0.66, os: S.ajoute('direction') }, pro = { sym: 1, de: 0.18, a: 4.9, s: 0.64, os: OS('profondeur') };
       var uvV = function (f, x, y, z, u) { zV.uv(z, y, u); };
-      L = new Aile([{ y: 0.75, z: 6.7, c: 4.25, ep: 0.11, r: 90 }, { y: 1.1, z: 6.9, c: 4.05 }, { y: 4.9, z: 8.9, c: 2.45, ep: 0.11 }, { y: 5.3, z: 9.1, c: 2.3 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: uvV, sombre: P.sombre, bout: 0.02 });
+      L = new Aile([{ y: 0.75, z: 6.7, c: 4.25, ep: 0.11, r: 90 }, { y: 1.1, z: 6.9, c: 4.05 }, { y: 4.9, z: 8.9, c: 2.45, ep: 0.11 }, { y: 5.3, z: 9.1, c: 2.3 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: uvV, bout: 0.02 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
       new Aile([{ y: 0.95, z: 4.3, c: 3.6, ep: 0.05, r: 90 }, { y: 1.3, z: 5.5, c: 2.4, ep: 0.055 }, { y: 1.75, z: 6.6, c: 1.4, ep: 0.07 }, { y: 2.4, z: 7.45, c: 0.7, ep: 0.09 }], { nc: 6, uv: uvV }).construire(M);
-      paire(M, [{ x: 0, y: 5.38, z: 9.0, c: 2.3, ep: 0.11 }, { x: 0.18 }, { x: 4.9, y: 5.38, z: 9.65, c: 1.45 }, { x: 5.1, z: 9.7, c: 1.35 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, sombre: P.sombre, bout: 0.12 },
+      paire(M, [{ x: 0, y: 5.38, z: 9.0, c: 2.3, ep: 0.11 }, { x: 0.18 }, { x: 4.9, y: 5.38, z: 9.65, c: 1.45 }, { x: 5.1, z: 9.7, c: 1.35 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(x, z, u); }, bout: 0.12 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       new Fuseau([{ z: 0, b: -0.03, h: 0.03, l: 0.03, m: 0 }, { z: 0.3, b: -0.17, h: 0.17, l: 0.15 }, { z: 1.4, b: -0.2, h: 0.2, l: 0.17 }, { z: 2.9, b: -0.02, h: 0.02, l: 0.02 }], 6).peau(M, [0, 0.08, 0.3, 0.8, 1.4, 2.2, 2.9], function (z, t, s, u) { P.blanc(null, u); }, { y: 5.36, dz: 8.6 });
       lame(M, 0, 1.18, -4.4, 0.45, 0.3, P.blanc); lame(M, 0, 1.12, 3.2, 0.5, 0.34, P.blanc); tube(M, [[0, 1.6, 3.4], [0, 5.35, 8.7]], 0.008, 0.008, 4, P.noir);
@@ -1534,7 +1541,7 @@
       var b1 = { de: 2.6, a: 4.95, s: 0.12, os: OS('becI') }, b2 = { de: 6.75, a: 15.5, s: 0.14, os: OS('becE') };
       var ae1 = OS('aeroI'), ae2 = OS('aeroE');
       paire(M, [{ x: 0, y: -1.2, z: -5.7, c: 7.7, ep: 0.15, cb: 0.012, v: 3 }, { x: 1.9, y: -1.12, z: -4.65, c: 6.65, ep: 0.145, v: 3 }, { x: 2.35, y: -1.09, z: -4.36, c: 6.33, ep: 0.14, v: 2.6 }, { x: 5.9, y: -0.86, z: -2.5, c: 4.25, ep: 0.118, v: 1.2 }, { x: 15.7, y: -0.1, z: 2.55, c: 1.66, ep: 0.105, v: -1.2 }],
-        { nc: eco ? 6 : 10, gouvernes: [v1, v2, ail], becs: [b1, b2], sup: eco ? [] : [9, 12.1], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(abs(x), z, u); }, sombre: P.sombre }, function (a, c) {
+        { nc: eco ? 6 : 10, gouvernes: [v1, v2, ail], becs: [b1, b2], sup: eco ? [] : [9, 12.1], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(abs(x), z, u); } }, function (a, c) {
           var s = c > 0 ? 0 : 1;
           function ch(g, dh) { var h = a.charniere(g, dh); S.charniere(g.os[s], c > 0 ? h : h.reverse()); }
           ch(v1, -0.04); ch(v2, -0.04); ch(ail); ch(b1, -0.03); ch(b2, -0.03);
@@ -1574,9 +1581,9 @@
       /* empennage */
       M.liste = 1;
       var dir = { sym: 1, de: 0.75, a: 5.6, s: 0.68, os: S.ajoute('direction') }, pro = { sym: 1, de: 0.95, a: 6.05, s: 0.7, os: OS('profondeur') };
-      L = new Aile([{ y: 1.55, z: 11.3, c: 6.9, ep: 0.07, r: 90 }, { y: 2.3, z: 12.45, c: 5.75, ep: 0.1 }, { y: 7.2, z: 16.75, c: 2.45, ep: 0.1 }, { y: 7.55, z: 17.1, c: 2.15 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, sombre: P.sombre, bout: 0.16 });
+      L = new Aile([{ y: 1.55, z: 11.3, c: 6.9, ep: 0.07, r: 90 }, { y: 2.3, z: 12.45, c: 5.75, ep: 0.1 }, { y: 7.2, z: 16.75, c: 2.45, ep: 0.1 }, { y: 7.55, z: 17.1, c: 2.15 }], { nc: eco ? 6 : 9, gouvernes: [dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, bout: 0.16 });
       L.construire(M); S.charniere(dir.os, L.charniere(dir));
-      paire(M, [{ x: 0, y: 0.98, z: 14.5, c: 4.0, ep: 0.1 }, { x: 0.95, y: 1.04, z: 15.0, c: 3.45 }, { x: 6.05, y: 1.45, z: 18.0, c: 1.4, ep: 0.095 }, { x: 6.2, y: 1.462, z: 18.1, c: 1.3 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.09 },
+      paire(M, [{ x: 0, y: 0.98, z: 14.5, c: 4.0, ep: 0.1 }, { x: 0.95, y: 1.04, z: 15.0, c: 3.45 }, { x: 6.05, y: 1.45, z: 18.0, c: 1.4, ep: 0.095 }, { x: 6.2, y: 1.462, z: 18.1, c: 1.3 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, bout: 0.09 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       /* antennes, sondes, dôme de liaison */
       lame(M, 0, 2.0, -8.5, 0.34, 0.34, P.blanc); lame(M, 0, 2.0, 3.5, 0.34, 0.34, P.blanc); lame(M, 0, -2.0, -8.8, -0.3, 0.32, P.blanc);
@@ -1720,7 +1727,7 @@
       var b1 = { de: 4.2, a: 10.4, s: 0.11, os: OS('becI') }, b2 = { de: 13.0, a: 19.5, s: 0.125, os: OS('becM') }, b3 = { de: 22.1, a: 29.2, s: 0.14, os: OS('becE') };
       var ae1 = OS('aeroI'), ae2 = OS('aeroE');
       paire(M, [{ x: 0, y: -2.05, z: -10.6, c: 15.9, ep: 0.14, cb: 0.012, v: 3 }, { x: 3.15, y: -1.86, z: -8.5, c: 13.6, ep: 0.138, v: 3 }, { x: 3.75, y: -1.8, z: -8.08, c: 13.2, ep: 0.136, v: 2.7 }, { x: 11.5, y: -1.02, z: -2.72, c: 8.2, ep: 0.116, v: 1.2 }, { x: 29.4, y: 0.95, z: 9.62, c: 3.15, ep: 0.102, v: -1.4 }, { x: 31.0, y: 1.16, z: 11.0, c: 2.2, ep: 0.095, v: -1.6 }, { x: 31.75, y: 1.28, z: 12.2, c: 1.25 }, { x: 32.0, y: 1.33, z: 12.95, c: 0.6 }],
-        { nc: eco ? 6 : 10, gouvernes: [v1, v2, ail], becs: [b1, b2, b3], sup: eco ? [] : [8, 16, 25], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.06 }, function (a, c) {
+        { nc: eco ? 6 : 10, gouvernes: [v1, v2, ail], becs: [b1, b2, b3], sup: eco ? [] : [8, 16, 25], uv: function (f, x, y, z, u) { (f > 0 ? zD : zB).uv(abs(x), z, u); }, bout: 0.06 }, function (a, c) {
           var s = c > 0 ? 0 : 1;
           function ch(g, dh) { var h = a.charniere(g, dh); S.charniere(g.os[s], c > 0 ? h : h.reverse()); }
           ch(v1, -0.06); ch(v2, -0.05); ch(ail); ch(b1, -0.05); ch(b2, -0.04); ch(b3, -0.03);
@@ -1761,9 +1768,9 @@
       /* empennage */
       M.liste = 1;
       var dirB = { sym: 1, de: 1.7, a: 5.0, s: 0.7, os: S.ajoute('directionB') }, dir = { sym: 1, de: 5.05, a: 8.35, s: 0.7, os: S.ajoute('direction') }, pro = { sym: 1, de: 1.75, a: 11.0, s: 0.7, os: OS('profondeur') };
-      L = new Aile([{ y: 3.05, z: 18.9, c: 13.9, ep: 0.055, r: 90 }, { y: 4.35, z: 22.2, c: 10.7, ep: 0.09 }, { y: 11.5, z: 28.85, c: 4.45, ep: 0.095 }, { y: 11.95, z: 29.4, c: 3.85 }], { nc: eco ? 6 : 9, gouvernes: [dirB, dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, sombre: P.sombre, bout: 0.22 });
+      L = new Aile([{ y: 3.05, z: 18.9, c: 13.9, ep: 0.055, r: 90 }, { y: 4.35, z: 22.2, c: 10.7, ep: 0.09 }, { y: 11.5, z: 28.85, c: 4.45, ep: 0.095 }, { y: 11.95, z: 29.4, c: 3.85 }], { nc: eco ? 6 : 9, gouvernes: [dirB, dir], uv: function (f, x, y, z, u) { zV.uv(z, y, u); }, bout: 0.22 });
       L.construire(M); S.charniere(dirB.os, L.charniere(dirB)); S.charniere(dir.os, L.charniere(dir));
-      paire(M, [{ x: 0, y: 1.95, z: 25.4, c: 7.3, ep: 0.1 }, { x: 1.7, y: 2.06, z: 26.45, c: 6.35 }, { x: 11.0, y: 3.05, z: 32.15, c: 2.35, ep: 0.095 }, { x: 11.4, y: 3.1, z: 32.5, c: 1.95 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, sombre: P.sombre, bout: 0.13 },
+      paire(M, [{ x: 0, y: 1.95, z: 25.4, c: 7.3, ep: 0.1 }, { x: 1.7, y: 2.06, z: 26.45, c: 6.35 }, { x: 11.0, y: 3.05, z: 32.15, c: 2.35, ep: 0.095 }, { x: 11.4, y: 3.1, z: 32.5, c: 1.95 }], { nc: eco ? 6 : 9, gouvernes: [pro], uv: function (f, x, y, z, u) { zH.uv(abs(x), z, u); }, bout: 0.13 },
         function (a, c) { S.charniere(pro.os[c > 0 ? 0 : 1], c > 0 ? a.charniere(pro) : a.charniere(pro).reverse()); });
       /* antennes, sondes, dôme de liaison */
       lame(M, 0, 3.8, -16, 0.4, 0.42, P.blanc); lame(M, 0, 3.8, 9, 0.4, 0.42, P.blanc); lame(M, 0, -3.36, -15, -0.36, 0.4, P.blanc);
@@ -2405,18 +2412,39 @@
     }, 'habitacle');
   }
 
+  /*
+   * L'habitacle dessiné par le code ne sert que si le poste réaliste (cockpit.js) manque ou tarde. Il n'est donc fabriqué que la première fois qu'on
+   * s'assied, et tout ce qu'il occupe est rendu dès que son groupe quitte la scène (le jeu met alors le poste réaliste à sa place).
+   */
   function creerHabitacle(id, o) {
-    var THREE = o.THREE, monde = o.monde, q = o.qualite, f = FICHES[id], oeil = f.camera.pilote, B = new Poste(THREE, id, q), D = COCKPITS[id](B), v, i;
+    var oeil = FICHES[id].camera.pilote, grp = new o.THREE.Group(), vrai = null, unites = o.unites, jeter = [], h;
+    grp.name = 'habitacle'; grp.position.set(oeil.x, oeil.y, oeil.z); o.groupe.add(grp);
+    function rendre() { vrai = null; h.X = h.toile = null; while (grp.children.length) grp.remove(grp.children[0]); jeter.splice(0).forEach(function (j) { j.dispose(); }); }
+    grp.addEventListener('removed', rendre); o.jeter.push({ dispose: rendre });
+    return h = {
+      groupe: grp, triangles: 0, X: null, toile: null,
+      unites: function (n) { unites = n; if (vrai) vrai.unites(n); },
+      maj: function (e, dt, nuit, tm, t) {
+        if (!vrai) { if (!grp.parent) return; vrai = monterHabitacle(id, { THREE: o.THREE, monde: o.monde, qualite: o.qualite, groupe: o.groupe, grp: grp, jeter: jeter, unites: unites, soleil: o.soleil }); h.triangles = vrai.triangles; h.X = vrai.X; h.toile = vrai.toile; }
+        vrai.maj(e, dt, nuit, tm, t);
+      }
+    };
+  }
+
+  function monterHabitacle(id, o) {
+    var THREE = o.THREE, monde = o.monde, q = o.qualite, f = FICHES[id], grp = o.grp, B = new Poste(THREE, id, q), D = COCKPITS[id](B), v, i;
     B.S.finir(); D.peindre(); B.A.peindrePastilles(); B.A.grain(0.03);
-    var tex = { c: new THREE.CanvasTexture(B.A.c), m: new THREE.CanvasTexture(B.A.m), n: new THREE.CanvasTexture(B.A.normales(1.6)) }, uni = { uJour: { value: new THREE.Vector2(0.6, 0.6) }, uVeilleuse: { value: 0 } };
+    var nm = B.A.normales(1.6), tex = { c: new THREE.CanvasTexture(B.A.c), m: new THREE.CanvasTexture(B.A.m), n: new THREE.CanvasTexture(nm) }, uni = { uJour: { value: new THREE.Vector2(0.6, 0.6) }, uVeilleuse: { value: 0 } };
     tex.c.colorSpace = THREE.SRGBColorSpace; tex.c.anisotropy = 4;
-    var g = geometrie(THREE, B.H, true), mat = matiereHabitacle(THREE, monde, tex, uni), hab = articuler(THREE, g, mat, B.S.sk), grp = new THREE.Group();
-    hab.receiveShadow = false; hab.castShadow = false; grp.position.set(oeil.x, oeil.y, oeil.z); grp.add(hab);
+    function rendreToiles() { ['c', 'h', 'm'].forEach(function (k) { B.A.rendre(k); }); nm.width = nm.height = 1; }
+    B.A.rendre('h'); apresEnvoi(tex.c, function () { B.A.rendre('c'); }); apresEnvoi(tex.m, function () { B.A.rendre('m'); }); apresEnvoi(tex.n, function () { nm.width = nm.height = 1; });
+    var g = geometrie(THREE, B.H, true), mat = matiereHabitacle(THREE, monde, tex, uni), hab = articuler(THREE, g, mat, B.S.sk);
+    hab.receiveShadow = false; hab.castShadow = false; grp.add(hab);
     /* toile des instruments : gardée en mémoire centrale (lecture rapide), une seule texture, sans mipmaps */
     var ech = q === 'eco' ? 0.625 : 1, T = toile(Math.round(B.tl * ech), Math.round(B.th * ech), true), ctx = T.ctx, ti = new THREE.CanvasTexture(T);
     ti.colorSpace = THREE.SRGBColorSpace; ti.generateMipmaps = false; ti.minFilter = THREE.LinearFilter;
     var gi = geometrie(THREE, B.I, false), mi = new THREE.MeshBasicMaterial({ map: ti, toneMapped: false, fog: false }), ins = new THREE.Mesh(gi, mi); ins.frustumCulled = false; grp.add(ins); gi.deleteAttribute('color');
-    o.groupe.add(grp); [g, mat, tex.c, tex.m, tex.n, gi, mi, ti].forEach(function (j) { o.jeter.push(j); }); o.jeter.push({ dispose: function () { B.S.sk.dispose(); T.width = 1; ['c', 'h', 'm'].forEach(function (k) { B.A[k].width = 1; }); } });
+    [g, mat, tex.c, tex.m, tex.n, gi, mi, ti].forEach(function (j) { o.jeter.push(j); }); o.jeter.push({ dispose: function () { B.S.sk.dispose(); rendreToiles(); T.width = T.height = 1; B.tuiles.forEach(function (t) { if (t.fond) t.fond.width = t.fond.height = 1; t.fond = null; }); } });
 
     /* valeurs affichées, dans les unités choisies */
     var X = { vit: {}, gMax: 1, gMin: 1, taux: 0, capAvant: null }, fiche = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id] || { vitesses: f.vitesses || {} }, ve = fiche.vitesses, metrique = null, cumul = 1, reste = 0, premier = true;
@@ -2512,7 +2540,7 @@
           ' float givre = 0.0; if (uGivre > 0.0) { float gr = 0.5 * grainG(vCorps * 9.0) + 0.5 * grainG(vCorps * 23.0); givre = clamp(smoothstep(1.05 - 0.75 * uGivre, 1.25 - 0.55 * uGivre, -vNob.z + 0.25 * abs(vNob.y) + 0.35 * gr) * 1.2, 0.0, 0.94); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.92) * (0.85 + 0.25 * gr), givre); }')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.55, givre);')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - givre;')
-        .replace('#include <lights_physical_fragment>', C.lights_physical_fragment.replace('mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor )', 'mix( vec3( 0.062 ), diffuseColor.rgb, metalnessFactor )'))
+        .replace('#include <lights_physical_fragment>', C.lights_physical_fragment.replace('mix( vec3( 0.04 ), diffuseColor.rgb, metalnessFactor )', 'mix( vec3( 0.062 ), diffuseColor.rgb, metalnessFactor )') + '\n#ifdef USE_CLEARCOAT\n material.clearcoat *= 1.0 - smoothstep(0.5, 0.8, roughnessFactor);\n#endif')
         /* ombre portée effacée quand la lumière rase la tôle : c'est là que la carte d'ombres faisait des dents */
         .replace('#include <lights_fragment_begin>', C.lights_fragment_begin)
         .replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap\[ i \][^;]*?) : 1\.0;/g, '{ float rase = smoothstep(0.03, 0.34, dot(normalize(vNormal), directLight.direction)); if (rase > 0.0 && directLight.visible && receiveShadow) directLight.color *= mix(1.0, $1, rase); }')
@@ -2553,25 +2581,26 @@
     });
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('loc', new THREE.Float32BufferAttribute(l, 2)); g.setAttribute('det', new THREE.Float32BufferAttribute(d, 4)); g.setAttribute('mot', new THREE.Float32BufferAttribute(mo, 1)); g.setIndex(idx);
-    var m = new THREE.ShaderMaterial({
-      uniforms: { uPlie: uni.corps.uPlie, uAngle: uni.uAngle, uFlou: uni.uFlou, uLum: uni.uLum, uCoul: { value: new THREE.Color(coul || '#2a2d31') }, uBout: { value: new THREE.Color('#e9e4d8') } },
+    /* poste : vu du siège, le disque n'a ni bord franc ni éclat en bout de pale (il ferait une bulle posée sur le paysage) */
+    function matiere(poste) { return new THREE.ShaderMaterial({
+      uniforms: { uPoste: { value: poste }, uPlie: uni.corps.uPlie, uAngle: uni.uAngle, uFlou: uni.uFlou, uLum: uni.uLum, uCoul: { value: new THREE.Color(coul || '#2a2d31') }, uBout: { value: new THREE.Color('#e9e4d8') } },
       vertexShader: PLIE + 'uniform float uAngle[4]; uniform float uFlou[4]; attribute vec2 loc; attribute vec4 det; attribute float mot; varying vec2 vL; varying vec4 vD; varying vec2 vM; void main(){ vL = loc; vD = det; int k = int(mot + 0.5); vM = vec2(uAngle[k], uFlou[k]); vec3 q = position; q.y += plie(q).x; gl_Position = vM.y > 0.1 ? projectionMatrix * modelViewMatrix * vec4(q, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }',
       fragmentShader: [
-        'uniform float uLum; uniform vec3 uCoul, uBout; varying vec2 vL; varying vec4 vD; varying vec2 vM;',
+        'uniform float uLum, uPoste; uniform vec3 uCoul, uBout; varying vec2 vL; varying vec4 vD; varying vec2 vM;',
         'void main(){ float uAngle = vM.x, uFlou = vM.y; float r = length(vL); if (r > 1.0 || r < vD.x) discard;',
         ' float sec = 6.2831853 / vD.y, a = atan(vL.y, vL.x) - uAngle * vD.z - 1.5707963;',
         ' float w = 0.5 * vD.w / max(r, 0.2) * mix(0.7, 1.0, smoothstep(vD.x, 0.45, r)) * sqrt(clamp(1.0 - pow(max(0.0, r - 0.72) / 0.29, 2.0), 0.0, 1.0));',
         ' float B = clamp(uFlou, 0.02, sec), d = abs(mod(a + sec * 0.5, sec) - sec * 0.5);',
         ' float c = clamp(min(d + B * 0.5, w) - max(d - B * 0.5, -w), 0.0, 2.0 * w) / B;',
         ' c = mix(c, 2.0 * w / sec, smoothstep(0.8, 1.0, B / sec) * 0.85);',
-        ' float bord = 1.0 - smoothstep(0.985, 1.0, r), bt = smoothstep(0.925, 0.945, r) * (1.0 - smoothstep(0.985, 0.995, r));',
+        ' float bord = 1.0 - smoothstep(mix(0.985, 0.80, uPoste), 1.0, r), bt = (1.0 - uPoste) * smoothstep(0.925, 0.945, r) * (1.0 - smoothstep(0.985, 0.995, r));',
         ' float refl = pow(abs(cos(atan(vL.y, vL.x) - 0.9)), 14.0) * 0.10 * smoothstep(0.15, 0.5, r);',
         ' vec3 k = mix(uCoul, uBout, bt * 0.55) + refl * 2.0; float al = clamp(c * 0.8 + refl * 0.35 + bt * 0.012, 0.0, 1.0) * bord;',
         ' gl_FragColor = vec4(k * uLum, al);',
         ' #include <tonemapping_fragment>\n #include <colorspace_fragment>\n}'].join('\n'),
       transparent: true, depthWrite: false, side: THREE.DoubleSide
-    });
-    var o = new THREE.Mesh(g, m); o.renderOrder = 5; o.frustumCulled = false; return o;
+    }); }
+    var o = new THREE.Mesh(g, matiere(0)); o.poste = matiere(1); o.renderOrder = 5; o.frustumCulled = false; return o;
   }
 
   /* feux : petits halos tournés vers l'œil ; une intensité par feu */
@@ -2836,9 +2865,9 @@
     K.livrer = function (n) {
       var L = f.livrees[((n | 0) % f.livrees.length + f.livrees.length) % f.livrees.length];
       K.A.vider(); K.A.peindrePastilles(); K.peindre(L); K.A.grain(0.035);
-      var nm = K.A.normales(q === 'eco' ? 1.6 : 1.3);
+      var nm = K.A.normales(q === 'eco' ? 1.6 : 1.3); K.A.rendre('h');
       if (K.tex.n) { K.tex.n.image = nm; } else K.tex.n = new THREE.CanvasTexture(nm);
-      K.tex.c.needsUpdate = true; K.tex.m.needsUpdate = true; K.tex.n.needsUpdate = true;
+      apresEnvoi(K.tex.c, function () { K.A.rendre('c'); }); apresEnvoi(K.tex.m, function () { K.A.rendre('m'); }); apresEnvoi(K.tex.n, function () { nm.width = nm.height = 1; });
     };
     K.livrer(livree || 0);
     return K;
@@ -2874,7 +2903,7 @@
       verre.renderOrder = 3; ext.add(verre); jeter.push(gv, mv);
     }
     var disq = null, disqP = null;
-    if (K.helices.length) { disq = disques(THREE, K.helices, uni, K.coulDisque); ext.add(disq); jeter.push(disq.geometry, disq.material); }
+    if (K.helices.length) { disq = disques(THREE, K.helices, uni, K.coulDisque); ext.add(disq); jeter.push(disq.geometry, disq.material, disq.poste); }
     var halo = halos(THREE, K.feux, K.echFeux, uni); ext.add(halo); jeter.push(halo.geometry, halo.material);
     var cone = K.phare ? faisceau(THREE, K.phare, K.phare.long || 28, uni) : null; if (cone) { ext.add(cone); jeter.push(cone.geometry, cone.material); }
 
@@ -2890,7 +2919,7 @@
     var gp = new THREE.BufferGeometry(), nom; for (nom in geo.attributes) gp.setAttribute(nom, geo.attributes[nom]);
     gp.setIndex(geo.index); gp.setDrawRange(0, geo.userData.vuPilote);
     var dehors = articuler(THREE, gp, mat, S.sk); dehors.castShadow = true; dehors.receiveShadow = true; dehors.customDepthMaterial = mombre; cock.add(dehors);
-    if (disq) { disqP = new THREE.Mesh(disq.geometry, disq.material); disqP.renderOrder = 5; disqP.frustumCulled = false; cock.add(disqP); }
+    if (disq) { disqP = new THREE.Mesh(disq.geometry, disq.poste); disqP.renderOrder = 5; disqP.frustumCulled = false; cock.add(disqP); }
     var hab = o.sansCockpit ? null : creerHabitacle(id, { THREE: THREE, monde: monde, qualite: q, groupe: cock, jeter: jeter, unites: o.unites, soleil: o.soleil });
 
     var allume = null, phares = null, fumee = null, veutFumee = false, givre = null, traineesVoulues = null, etin = [], reglEffets = true, flexe = 0, flexV = 0, avantX = null, Vx = 0, Vy = 0, Vz = 0, t = 0, v = null, eau0 = 0, ecoule = 0, dernierEau = 0;
@@ -2981,7 +3010,7 @@
         else if (phareMis) monde.phare(0, 0, 0, 0, -1, 0, 0);
         phareMis = fp > 0;
       }
-      var co = uni.corps; co.uHublots.value = on ? nuit * (K.hublots || 0) * 1.5 : 0; co.uEclaire.value = on && f.derive ? nuit * 0.75 : 0; co.uVeille.value.set(nuit, nuit * (1 - lisse(12, 90, nb(e.hauteur, 999))));
+      var co = uni.corps; co.uHublots.value = on ? nuit * (K.hublots || 0) * 0.16 : 0; co.uEclaire.value = on && f.derive ? nuit * 0.75 : 0; co.uVeille.value.set(nuit, nuit * (1 - lisse(12, 90, nb(e.hauteur, 999))));
       co.uGivre.value = givre !== null ? givre : borne(nb(e.givre, e.systemes && e.systemes.etat && e.systemes.etat.givre ? nb(e.systemes.etat.givre.ailes, 0) : 0), 0, 1); co.uBiais.value = 0.03 + 1.25 * nb(monde && monde.grainOmbre, 0.07);
       for (i = 0; i < nm; i++) co.uFoyer.value[i].w = pyro.lueur[i] * (0.5 + 1.1 * nuit);
       if (dt > 0 && !o.fixe) effets(e, dt, vit, nuit, regime, reg, volets, train, tm.inv);
@@ -3076,9 +3105,10 @@
       detruire: function () {
         if (groupe.parent) groupe.parent.remove(groupe); if (cock.parent) cock.parent.remove(cock); if (fumee && fumee.o.parent) fumee.o.parent.remove(fumee.o); if (sillages && sillages.o.parent) sillages.o.parent.remove(sillages.o); if (monde && monde.gabarit) monde.gabarit(0);
         jeter.forEach(function (j) { if (j && j.dispose) j.dispose(); }); S.sk.dispose(); gp.dispose();
-        ['c', 'h', 'm'].forEach(function (k) { K.A[k].width = K.A[k].height = 1; }); K.tex.n.image.width = 1;
+        ['c', 'h', 'm'].forEach(function (k) { K.A.rendre(k); }); K.tex.n.image.width = K.tex.n.image.height = 1;
       }
     };
+    if (monde && monde.charge) monde.charge('avion', K.A.T * K.A.T * (q === 'eco' ? 6 : 8));      // couleur, puis relief et matière deux fois plus petits, avec leurs réductions
     v.habitacle = hab; v.K = K; K.garde = garde; if (monde && monde.gabarit) monde.gabarit(max(abs(f.ombre[1]), abs(f.ombre[2]), sail.length ? abs(sail[0].x) : 0) * 1.12);
     maj({ regime: 0, train: 1, hauteur: 0 }, 0);
     return v;

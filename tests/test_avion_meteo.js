@@ -16,6 +16,22 @@ const RAFALE = (x) => M.creer({ type: 'beau', graine: 2, options: Object.assign(
 const D = R + '/data/cote-azur/', donnees = { monde: JSON.parse(fs.readFileSync(D + 'monde.json')) };
 ['relief', 'rivage', 'vegetation', 'batiments', 'routes', 'loin'].forEach(n => { const b = fs.readFileSync(D + n + '.bin'); donnees[n] = O.lirePaquet(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); });
 const monde = W.physique(donnees);
+/* un type de temps, seul dans un Node tout neuf : voir cout() */
+if (process.argv[2] === '--objets') { console.log(octets(ventDe(process.argv[3]))); process.exit(0); }
+
+/* ================================================================== 0. le ciel de l’orage, au crépuscule */
+console.log('Ciel');
+{
+  /* luminance du ciel juste au-dessus et juste au-dessous de l’horizon, dos au soleil : c’est leur écart qui dessine l’horizon */
+  const ciel = (h, nuages, visibilite, base) => {
+    const so = { x: 0, y: 0, z: 0 }, lu = { x: 0, y: 0, z: 0 }, a = W.atmosphere(), c = [0, 0, 0]; W.astre(h, 12.5, 0, so); W.astre(h, 24.5, 7 / DEG, lu); const l = Math.hypot(so.x, so.z), k = borne((so.y + 0.15) / 0.16, 0, 1);
+    a.preparer({ y0: 300, sel: so.y, visibilite: visibilite, nuages: nuages, base: base, nuit: 1 - k * k * (3 - 2 * k), lune: borne(lu.y * 1.6, 0, 1) }); for (let j = 0; j < a.lignes; j++) a.ligne(j); a.finir();
+    return [0.03, -0.05].map((y) => { a.lire(-so.x / l * Math.sqrt(1 - y * y), y, -so.z / l * Math.sqrt(1 - y * y), so.x / l, so.z / l, c); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; });
+  };
+  const o = ciel(19, 1, 9000, 750), n = ciel(23, 0.2, 40000, 1300);
+  check('orage au crépuscule : une trouée claire dessine l’horizon', o[0] > 2 * o[1] && o[0] > 0.02, f(o[0], 3) + ' au-dessus, ' + f(o[1], 3) + ' au-dessous');
+  check('nuit claire : inchangée', n[0] > 0.015 && n[0] < 0.045 && n[1] < n[0], f(n[0], 3) + ' et ' + f(n[1], 3));
+}
 
 /* ================================================================== 1. les champs */
 console.log('Champs de vent');
@@ -291,7 +307,8 @@ async function reel() {
   for (const c of fous) { r = await lire(c[1], c[2]); check(c[0] + ' : absorbé', r.o.etat === 'defaut' && r.o.fond === 'beau' && isFinite(M.creer({ type: 'reelle', options: r.o }).monde.nuages) && !r.o.source); }
   r = await lire(null, 0, null, 0, () => Promise.reject(new TypeError('Failed to fetch'))); check('réseau coupé : temps de saison', r.o.etat === 'defaut', r.o.nom);
   r = await lire(null, 0, null, 0, () => { throw new Error('interdit'); }); check('fetch qui lève aussitôt', r.o.etat === 'defaut');
-  let coupe = false; const t0 = Date.now(); r = await lire(null, 0, null, 0, (x, p) => new Promise(() => { p.signal.addEventListener('abort', () => { coupe = true; }); })); check('serveur muet : on n’attend pas', r.o.etat === 'defaut' && Date.now() - t0 < 400 && coupe, (Date.now() - t0) + ' ms pour un délai de 80 ms');
+  /* un délai de 80 ms contre une attente de 2 s : l’ordre des deux ne dépend pas de la machine, une durée si */
+  let coupe = false, tard = false; const trop = setTimeout(() => { tard = true; }, 2000); r = await lire(null, 0, null, 0, (x, p) => new Promise(() => { p.signal.addEventListener('abort', () => { coupe = true; }); })); clearTimeout(trop); check('serveur muet : on n’attend pas', r.o.etat === 'defaut' && !tard && coupe);
 
   const bt = boite(); await lire(rep(), 200, bt);
   r = await lire(rep({ temperature_2m: 1 }), 200, bt, heure + 29 * 60000); check('avant 30 minutes : le cache, sans requête', r.o.etat === 'cache' && r.q.n === 0 && r.o.temperature === 24.3);
@@ -302,22 +319,27 @@ async function reel() {
 }
 
 /* ================================================================== 7. coût, mémoire */
+function ventDe(type) { const t = M.creer({ type: type, graine: 7, monde: monde }); t.maj(5, { x: 0, y: 300, z: 3000, temps: 300 }); return t.vent; }
+function tour(fn, n) { for (let i = 0; i < n; i++) fn(-3000 + i * 0.05, 200 + i * 0.002, 4000 - i * 0.05, 300 + i * 1e-3, s); }
+/* octets laissés par appel, une fois la fonction compilée : cinq cents appels à la fois, trop peu pour que le ramasse-miettes passe au milieu */
+function octets(fn) { let o = 0; tour(fn, 60000); for (let k = 0; k < 9; k++) { gc(); const m0 = process.memoryUsage().heapUsed; tour(fn, 500); o = (process.memoryUsage().heapUsed - m0) / 500; } return o; }
 function cout() {
   console.log('Coût');
-  const lignes = []; let pire = 0, pireO = 0, cre = 0;
-  /* les nombres à virgule passés en paramètres se rangent dans le tas de V8 (pas dans celui de Safari) : on compare au vent du monde */
-  const mesure = (fn, n) => { const tour = k => { for (let i = 0; i < k; i++) fn(-3000 + i * 0.05, 200 + i * 0.002, 4000 - i * 0.05, 300 + i * 1e-3, s); }; let ns = 1e9, oc = 1e9; for (let k = 0; k < 5; k++) { tour(n); gc(); const m0 = process.memoryUsage().heapUsed, h = process.hrtime.bigint(); tour(n); ns = Math.min(ns, Number(process.hrtime.bigint() - h) / n); oc = Math.min(oc, (process.memoryUsage().heapUsed - m0) / n); } return [ns, oc]; };
-  const ref = mesure(monde.vent, 50000);
+  const lignes = [], gros = []; let pire = 0, pireO = 0, cre = 0;
   ['beau', 'rafale', 'inversion', 'mistral', 'orage', 'averses'].forEach(ty => {
-    let h = process.hrtime.bigint(); const t = M.creer({ type: ty, graine: 7, monde: monde }); cre = Math.max(cre, Number(process.hrtime.bigint() - h) / 1e6); t.maj(5, { x: 0, y: 300, z: 3000, temps: 300 });
-    const [ns, oc] = mesure(t.vent, 50000);
+    let h = process.hrtime.bigint(), ns = 1e9, oc; const vent = ventDe(ty); cre = Math.max(cre, Number(process.hrtime.bigint() - h) / 1e6);
+    tour(vent, 50000); for (let k = 0; k < 5; k++) { h = process.hrtime.bigint(); tour(vent, 20000); ns = Math.min(ns, Number(process.hrtime.bigint() - h) / 20000); }
+    /* quatre nombres à virgule rangés dans le tas de V8 (pas dans celui de Safari) font 63 octets ; le plus petit objet {x, y, z} en ajoute 96. Dans ce
+       Node qui a déjà tout joué, la compilation laisse parfois traîner d’autres nombres : au-delà de 120, on recompte dans un Node tout neuf, où le compte est toujours le même */
+    oc = octets(vent); if (oc > 120) { const r = require('child_process').spawnSync(process.execPath, [__filename, '--objets', ty], { encoding: 'utf8' }); gros.push(ty + ' ' + f(oc, 0)); oc = r.status === 0 ? parseFloat(r.stdout) : 1e9; }
     pire = Math.max(pire, ns); pireO = Math.max(pireO, oc); lignes.push(ty + ' ' + f(ns / 1000, 2) + ' µs');
   });
   check('vent : une fraction de microseconde à quelques-unes par appel', pire < 8000, lignes.join(', '));
-  check('vent : aucun objet créé', pireO < Math.max(160, 1.5 * ref[1]), f(pireO, 0) + ' octets de nombres par appel au plus, ' + f(ref[1], 0) + ' pour monde.vent dans les mêmes conditions (' + f(ref[0] / 1000, 2) + ' µs)');
+  check('vent : aucun objet créé', pireO < 120, f(pireO, 0) + ' octets de nombres par appel au plus' + (gros.length ? ' (recompté à part : ' + gros.join(', ') + ')' : ''));
   const t = M.creer({ type: 'orage', graine: 7, monde: monde }), a = { x: -2000, y: 250, z: 4000, v: { x: 46, y: -3.6, z: -51 }, vsol: 69, vv: 69, hauteur: 250, temps: 300 };
   const image = (n) => { for (let i = 0; i < n; i++) { a.temps += 1 / 60; t.maj(1 / 60, a); t.cisaillement(a); t.givrage(a.x, a.y, a.z); t.pluie(a.x, a.z); if (i % 6 === 0) t.radar(a.x, a.z, 40, 30000, 96); t.eclairs.length = 0; } };
-  image(3000); gc(); const m0 = process.memoryUsage().heapUsed; const h = process.hrtime.bigint(); image(3000); const us = Number(process.hrtime.bigint() - h) / 3e6, o = (process.memoryUsage().heapUsed - m0) / 3000;
+  let us = 1e9, o = 1e9; image(3000); /* la meilleure de cinq mesures : une machine occupée ne fait que ralentir */
+  for (let k = 0; k < 5; k++) { gc(); const m0 = process.memoryUsage().heapUsed, h = process.hrtime.bigint(); image(1000); us = Math.min(us, Number(process.hrtime.bigint() - h) / 1e6); o = Math.min(o, (process.memoryUsage().heapUsed - m0) / 1000); }
   check('une image complète (météo, alerte, givre, radar à 10 Hz) pendant un orage', us < 1500 && o < 12000, f(us, 0) + ' µs, ' + f(o / 1024, 1) + ' Ko de nombres passagers ; création au plus ' + f(cre, 0) + ' ms');
 }
 

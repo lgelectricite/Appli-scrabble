@@ -232,7 +232,7 @@ function virage(id, mode, chaine, graine) {
     const ey = 900 - vu.y, reste = ecart(but - vu.route), tourne = 9.81 * Math.tan(vu.roulis * RAD) / Math.max(20, vu.vsol) * DEG;
     const gam = mode === 'assiste' && Math.abs(ey) < 6 ? 0 : borne(ey * 0.12 - vu.vz * 0.05, -4, 4);
     if (t < 3) { vol(vu, 0, gam, DT); return; }
-    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.6 : 22) + 0.75))) { phase = 1; t1 = t; }
+    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.1 : 14) + 0.75))) { phase = 1; t1 = t; }
     vol(vu, phase === 0 ? phi : Math.abs(reste) < 1.2 ? 0 : borne(reste * 1.3, -10, 10), gam, DT);
   });
   const l = r.trace;
@@ -441,6 +441,35 @@ function robustesse() {
     check('quarante mille mesures au hasard : toujours un ordre fini, entre −1 et 1', fini && !hors); }
 }
 
+/* ce que fait vraiment une main : poser le téléphone, ou le retourner pour le donner à quelqu'un */
+function poseEtRetour() {
+  console.log('--- Téléphone posé, téléphone retourné ---');
+  const s = neuve(), H = hasard(5);
+  /* joue une main de t à t + duree : l'écran couché de A degrés (90 : à plat sur la table), roulis r ; rend l'instant où il est dit posé */
+  const joue = (n, t, duree, tenue_, image, bruit) => {
+    let pose_ = null, pire = 0; const d = t;
+    for (; t < d + duree; t += 1 / 60) { const q = tenue_(t - d), T = tenue(q[0], 0, 0.5); capteur(T(q[1] + bruit * H.g(), bruit * H.g()), typeof image === 'function' ? image(t - d) : image, E); n.mesure(E.beta, E.gamma, typeof image === 'function' ? image(t - d) : image, t); n.lire(t, s); if (pose_ === null && n.pose()) pose_ = t - d; pire = Math.max(pire, Math.abs(s.roulis), Math.abs(s.tangage)); }
+    return { t, pose: pose_, pire };
+  };
+  const main = u => [45 + 1.1 * Math.sin(2.1 * u), 1.4 * Math.sin(1.3 * u)];
+  let n = I.creer({}), r = joue(n, 0, 3, main, 90, 0.1); const enMain = r.pose;
+  r = joue(n, r.t, 4, u => [45 + 45 * jerk(u / 0.6), 0], 90, 0.05);
+  check('téléphone posé à plat en plein vol : reconnu une à trois secondes plus tard', enMain === null && r.pose > 1 && r.pose < 3, r.pose === null ? 'jamais' : f(r.pose, 1) + ' s');
+  r = joue(n, r.t, 1, u => [90 - 45 * jerk(u / 0.4), 0], 90, 0.05); check('… et oublié dès qu’on le reprend', !n.pose());
+  /* ce qui n'est pas « posé » : pousser à fond en tremblant un peu, jouer couché, jouer sur une table dès le départ */
+  n = I.creer({}); r = joue(n, 0, 2, main, 90, 0.1); r = joue(n, r.t, 6, u => [45 + 40 * jerk(u / 0.5) + 1.3 * Math.sin(2.6 * u), 1.2 * Math.sin(3.1 * u)], 90, 0.1); const pousse = r.pose;
+  n = I.creer({}); r = joue(n, 0, 5, () => [90, 0], 90, 0.02); const table = r.pose;
+  n = I.creer({}); r = joue(n, 0, 5, u => [105 + Math.sin(u), 0], 90, 0.1);
+  check('jamais pour une main qui pousse à fond, ni pour qui joue couché ou sur une table', pousse === null && table === null && r.pose === null, [pousse, table, r.pose].join(' '));
+  /* le demi-tour, en une seconde ; la page suit 0,6 s plus tard. Capteur qui tremble de 0,5° */
+  n = I.creer({}); r = joue(n, 0, 2, main, 90, 0.2); let fini = 0, duree = 0;
+  const T0 = r.t;
+  { const V = i => { capteur(tenue(45, 0, 0.5)(0, 0), i, E); return I._haut(E.beta, E.gamma, {}); }, a = V(90), b = V(270); let t = T0;
+    for (; t < T0 + 4; t += 1 / 60) { const u = t - T0, k = jerk(u / 0.5) * Math.PI, c = (a.x + b.x) / 2, e = (a.y + b.y) / 2, x = c + (a.x - c) * Math.cos(k) + 0.004 * H.g(), y = e + a.x * Math.sin(k) + 0.004 * H.g(), z = a.z + 0.004 * H.g(), l = Math.hypot(x, y, z);
+      capteur([x / l, y / l, z / l], 0, E); n.mesure(E.beta, E.gamma, u < 1.1 ? 90 : 270, t); n.lire(t, s); const o = Math.max(Math.abs(s.roulis), Math.abs(s.tangage)); if (o > 0.25) { duree += 1 / 60; fini = u; } } }
+  check('demi-tour du téléphone en vol : les ordres lus à l’envers s’effacent, au lieu de piquer plus d’une seconde', duree < 0.62 && fini < 0.7 && s.centre && Math.abs(s.roulis) < 0.05 && Math.abs(s.tangage) < 0.05, 'ordre franc pendant ' + f(duree, 2) + ' s, fini à ' + f(fini, 2) + ' s');
+}
+
 function rotation() {
   console.log('--- L’image reste fixe par rapport au téléphone ---');
   const P = { portrait: [390, 844, 0], gauche: [844, 390, 90], droite: [844, 390, 270] };
@@ -530,11 +559,34 @@ function comparaison() {
   }
 }
 
+/* js/sim/ecran.js : ce que l'écran décide tout seul, sur ce même téléphone tenu à la main */
+function ecran() {
+  console.log('--- L’écran : netteté, mémoire, veille ---');
+  const garde = global.localStorage, boite = {}; global.localStorage = { getItem: k => k in boite ? boite[k] : null, setItem: (k, v) => { boite[k] = String(v); }, removeItem: k => { delete boite[k]; } };
+  const E = require('../js/sim/ecran.js');
+  /* un téléphone dont chaque image prend fn(netteté) millisecondes */
+  const joue = (fn, sec) => { const g = new E._Regulateur(1, 2); let t = 0, chg = 0, flou = 0, lent = 0; while (t < sec * 1000) { const ms = fn(g.v); if (g.image(ms)) chg++; if (g.v < 1.7) flou += ms; if (!lent && g.lent >= 8) lent = t / 1000; t += ms; } return { v: g.v, chg, flou: flou / 1000, lent }; };
+  let r = joue(() => 33.35, 1200); check('économie d’énergie (30 images par seconde, vingt minutes) : l’image reste nette, elle ne respire pas', r.chg <= 14 && r.flou < 15 && !r.lent, r.chg + ' changements, ' + f(r.flou, 0) + ' s floues');
+  r = joue(() => 45, 600); check('processeur à la peine (45 ms) : dit en moins d’une minute, sans flouter pour rien', r.lent > 0 && r.lent < 60 && r.flou < 15, 'dit à ' + f(r.lent, 0) + ' s, ' + f(r.flou, 0) + ' s floues');
+  r = joue(v => Math.max(16.7, 16 * v * v), 600); check('puce graphique modeste : la netteté descend jusqu’à la fluidité, et s’y tient', 16 * r.v * r.v < 20 && r.chg < 10, 'netteté ' + f(r.v, 2) + ', ' + r.chg + ' changements');
+  const pomme = 'Apple GPU', nav = { deviceMemory: undefined, hardwareConcurrency: 6 }; let i = E.choisirImage('auto', pomme, nav, true);
+  check('iPhone en « Auto » : toute la finesse, avec les textures du budget « normale »', i.qualite === 'normale' && i.finesse === 'haute' && E.choisirImage('haute', pomme, nav, true).qualite === 'haute' && E.choisirImage('eco', pomme, nav, true).qualite === 'eco', JSON.stringify(i));
+  E._apprend(pomme, 'memoire', 'normale'); i = E.choisirImage('haute', pomme, nav, true); const j = E.choisirImage('haute', 'Adreno (TM) 740', nav, false);
+  check('l’image a été coupée une fois : ce téléphone repart plus léger, même sur « Max » ; un autre, non', i.qualite === 'normale' && j.qualite === 'haute', i.qualite + ', ' + j.qualite);
+  E.oublie(); check('le joueur rechoisit sa qualité : l’appli oublie', E.choisirImage('haute', pomme, nav, true).qualite === 'haute');
+  boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4 }); const tombe = E._temoinTrouve(pomme), deux = E._temoinTrouve(pomme);
+  boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4, fond: true }); const parti = E._temoinTrouve(pomme);
+  check('la page est tombée en plein vol : on le sait au lancement suivant, une seule fois ; une appli quittée ne compte pas', tombe && !deux && !parti && E.choisirImage('haute', pomme, nav, true).qualite === 'normale');
+  const ua = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X)', verrou = {};
+  check('garder l’écran allumé : la vidéo muette ne sert qu’aux iPhone dont le verrou manque ou ment', E._sansVerrou({ userAgent: ua('15_4') }) && E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('18_4'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou }));
+  if (garde) global.localStorage = garde; else delete global.localStorage;
+}
+
 module.exports = { hasard, tenue, capteur, pose, neuve, chainePiece, chaineEbauche, chaineNaive, joueur, palier, virage, approche, monde, moy, quantile, f, I, V };
 
 if (require.main === module) (async () => {
   const t0 = Date.now();
-  geometrie(); filtre(); courbes(); robustesse(); rotation(); await telephone(); source(); joueurs();
+  geometrie(); filtre(); courbes(); robustesse(); poseEtRetour(); rotation(); await telephone(); source(); ecran(); joueurs();
   if (process.argv.includes('--compare')) comparaison();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nInclinaison OK (' + Math.round((Date.now() - t0) / 1000) + ' s).');
   process.exit(failures ? 1 : 0);

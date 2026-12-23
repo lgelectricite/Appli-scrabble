@@ -23,6 +23,161 @@ function check(n, c, e) {
 }
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 
+/* Le menu entier sur un téléphone tenu droit. Le simulateur est remplacé par un témoin qui note la mission reçue et rend
+   le résultat demandé ; Open-Meteo n’est jamais appelé : la réponse est fabriquée ici. */
+async function menu(browser) {
+  console.log('--- Le menu, téléphone tenu droit ---');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage();
+  let meteo = 0, fines = 0;
+  p.setDefaultTimeout(60000);
+  /* comme Safari : le téléphone ne dit rien de sa connexion */
+  await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true }));
+  await p.route(/\/sol\/hd\//, async r => { fines++; await attends(120); return r.continue().catch(() => 0); });
+  p.on('pageerror', e => { failures++; console.log('  FAIL JS (menu): ' + e.message); });
+  await p.route(/open-meteo\.com/, r => { meteo++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current: { time: '2026-06-22T18:45', temperature_2m: 24.3, relative_humidity_2m: 58, precipitation: 0, weather_code: 2, cloud_cover: 40, wind_speed_10m: 6, wind_direction_10m: 110, wind_gusts_10m: 9 }, hourly: { visibility: [30000], cloud_cover_low: [30], cloud_cover_mid: [10], cloud_cover_high: [0], freezing_level_height: [3600] } }) }); });
+  const lis = () => p.evaluate(() => JSON.parse(localStorage.getItem('gg-avion') || '{}'));
+  const onglet = v => p.locator('.az-onglets [data-v="' + v + '"]').click();
+  const texte = sel => p.locator(sel || '.azur').innerText();
+  const entre = async prog => {
+    await p.goto(URL); await p.waitForSelector('.game-tile[data-g="avion"]');
+    await p.evaluate(q => { if (q) localStorage.setItem('gg-avion', JSON.stringify(q)); else localStorage.removeItem('gg-avion'); }, prog || null);
+    await p.click('.game-tile[data-g="avion"]'); await p.waitForSelector('.az-hero');
+  };
+  /* tout tient en largeur, se touche du pouce et se lit : jamais plus petit que 44 points ni que 14 pixels */
+  const mesure = () => p.evaluate(() => {
+    const mal = [], W = document.documentElement.clientWidth; if (document.documentElement.scrollWidth > W) mal.push('déborde de ' + (document.documentElement.scrollWidth - W));
+    document.querySelectorAll('.azur *').forEach(e => {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e); if (!r.width || e.closest('svg, .az-carte')) return;
+      if (e.matches('button, summary') && r.height < 43.5) mal.push('petite touche ' + e.textContent.slice(0, 20) + ' ' + Math.round(r.height));
+      if (e.matches('button, b, small, span') && s.display !== 'inline' && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('.az-av, .az-vignette')) mal.push('mot coupé ' + e.textContent.slice(0, 20));
+      if ([...e.childNodes].some(q => q.nodeType === 3 && q.textContent.trim()) && parseFloat(s.fontSize) < 14 && !e.closest('[aria-hidden]')) mal.push('texte minuscule ' + e.textContent.slice(0, 20));
+    });
+    return [...new Set(mal)].slice(0, 8);
+  });
+
+  /* le tout premier « Décoller », réseau coupé : le bouton répond, là où l’on a touché */
+  await p.route(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/, r => r.abort());
+  await entre(null);
+  await p.click('.az-hero [data-a="partir"]'); await p.waitForSelector('.az-hero .az-erreur');
+  const er = await p.locator('.az-hero .az-erreur').boundingBox(), eg = await p.locator('.az-hero .az-go').boundingBox();
+  check('sans réseau, « Décoller » à l’accueil répond, sous le bouton', /réseau|Internet|connexion/i.test(await texte('.az-hero .az-erreur')) && er.y >= eg.y && er.y < 760 && await p.locator('.az-hero .az-go').isEnabled(), [await texte('.az-hero .az-erreur'), er, eg]);
+  await p.setViewportSize({ width: 360, height: 640 }); check('… même sur un petit écran', await p.locator('.az-hero .az-erreur').isVisible()); await p.setViewportSize({ width: 390, height: 844 });
+  await onglet('reglages');
+  check('… et les réglages ne restent pas sur « Calcul de la place »', /Il faut Internet/.test(await texte('.az-decor')) && await p.locator('[data-a="peser"]').count() === 1, await texte('.az-decor'));
+  await p.unroute(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/);
+  await p.click('[data-a="peser"]'); await p.waitForSelector('.az-decor [data-a="tout"]');
+  check('réseau revenu : « Réessayer » donne la place', /\d+\s*Mo/.test(await texte('.az-decor')));
+
+  /* le téléphone n’enregistre plus : c’est dit, et rien ne se perd avant la fermeture */
+  await entre({ m: {}, vols: 1 });
+  await p.evaluate(() => { Storage.prototype.setItem = function () { throw new DOMException('plein', 'QuotaExceededError'); }; });
+  await onglet('reglages'); await p.click('[data-a="regle"][data-c="unites"][data-v="aviation"]');
+  await onglet('missions'); check('téléphone plein : le menu prévient', await p.locator('.az-refus').isVisible());
+  await onglet('reglages'); check('… et la séance garde les réglages', await p.locator('[data-a="regle"][data-c="unites"][data-v="aviation"]').getAttribute('aria-checked') === 'true');
+
+  /* l’avant-première est finie : une Légende d’Azur à quarante-cinq étoiles rouvre le jeu */
+  const ids = await p.evaluate(() => GG.byId.avion.MISSIONS.slice(0, 15).map(m => m.id)), prog45 = { m: {}, vols: 60, reglages: { commande: 'doigt', qualite: 'eco' } }; ids.forEach(q => { prog45.m[q] = { e: [1, 1, 1], s: 1000, t: 100, r: 0, n: 1 }; });
+  await entre(prog45);
+  check('joueur de l’avant-première : ses 45 étoiles, et le mot qui explique la nouvelle échelle', /45\s*\/\s*99/.test(await texte('.az-hero-et')) && /45/.test(await texte('.az-salut')) && /Légende d’Azur/.test(await texte('.az-salut')), await texte('.azur').then(t => t.slice(0, 500)));
+  for (const l of [[360, 640], [844, 390], [390, 844]]) { await p.setViewportSize({ width: l[0], height: l[1] }); const mal = await mesure(); check('… le mot tient à ' + l.join(' × '), !mal.length, mal); }
+  await p.click('[data-a="salue"]'); await p.waitForSelector('.az-salut', { state: 'detached' });
+  await entre(await lis()); check('lu une fois, il ne revient pas', await p.locator('.az-salut').count() === 0);
+  await onglet('carnet'); check('le titre reste au carnet', /Légende d’Azur, titre d’honneur/.test(await texte('.az-rang')) && /60/.test(await texte('.az-cases')), await texte('.az-rang'));
+
+  await entre(null);
+  await p.waitForFunction(() => /\d.*Mo/.test((document.querySelector('.az-poids') || {}).textContent || ''));
+  const go = await p.locator('.az-hero .az-go').boundingBox();
+  check('premier lancement : une seule grande touche, visible sans défiler, et le poids à télécharger est dit', await p.locator('.az-go:visible').count() === 1 && go.y + go.height < 780 && go.height >= 54 && /une seule fois/.test(await texte('.az-poids')), [go, await texte('.az-poids')]);
+  const photos = await p.evaluate(async () => { const l = GG.byId.avion.IMAGES, t = await Promise.all(l.map(n => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = 'img/avion-' + n + '.webp'; }))); return l.filter((n, i) => t[i] < 200); });
+  check('toutes les photos s’affichent', !photos.length, photos);
+  for (const l of [[360, 640], [390, 844], [430, 932], [844, 390]]) {
+    await p.setViewportSize({ width: l[0], height: l[1] }); const mal = [];
+    for (const v of ['missions', 'urgences', 'libre', 'carnet', 'reglages']) { await onglet(v); (await mesure()).forEach(q => mal.push(v + ' : ' + q)); }
+    check('à ' + l.join(' × ') + ', les cinq pages tiennent, se lisent et se touchent', !mal.length, mal);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+
+  /* une ancienne progression, et le premier vol depuis l’accueil */
+  await entre({ m: { envol: { e: [1, 1, 0], s: 900, t: 140, r: 0, n: 2 } }, reglages: { qualite: 'eco', commande: 'doigt' }, libre: {}, vus: {}, vols: 3 });
+  check('une progression d’avant est reprise, la suite est proposée', /2\s*\/\s*99/.test(await texte('.az-hero-et')) && /Retour au bercail/.test(await texte('.az-hero')), await texte('.az-hero'));
+  await p.click('.az-hero [data-a="partir"]');
+  await p.waitForSelector('[data-a="telecharger"]');
+  check('avant le premier vol, l’écran prévient du téléchargement', /Mo/.test(await texte('[data-a="telecharger"]')) && /Vos étoiles, elles, sont toujours là/.test(await texte()), await texte());
+  await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]');
+  await p.evaluate(() => { // le témoin
+    window.LANCES = []; window.RES = { issue: 'quitte', temps: 40 };
+    GG.sim.avionJeu.lancer = o => { window.VOILE = !!document.querySelector('.sim-voile .az-photo') || !!document.querySelector('#sim-plein .az-photo'); window.LANCES.push(o); setTimeout(() => o.surFin(window.RES), 60); };
+  });
+  const vole = async (sel, res) => {
+    const n = await p.evaluate(r => { window.RES = r || { issue: 'quitte', temps: 40 }; return window.LANCES.length; }, res);
+    await p.click(sel); await p.waitForFunction(n => window.LANCES.length > n, n); await p.waitForFunction(() => !document.getElementById('sim-plein')); await attends(120);
+    return p.evaluate(() => { const o = window.LANCES[window.LANCES.length - 1]; return { m: o.mission, r: o.reglages, voile: window.VOILE }; });
+  };
+  let o = await vole('[data-a="decoller"]');
+  check('la mission proposée part, l’avion en photo pendant l’attente', o.m.id === 'bercail' && o.voile && o.r.inclinaison === false && o.r.directeur === true, [o.m.id, o.voile, o.r]);
+
+  /* les photos fines : proposées, jamais prises d’office ; un vol lancé pendant qu’elles arrivent n’attend pas */
+  await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
+  await onglet('missions'); await p.waitForSelector('button.az-fines');
+  check('photos fines : proposées avec leur poids, aucune prise sans demander', /Ajouter les photos fines \(16\s*Mo\)/.test(await texte('.az-fines')) && fines === 0, [fines, await texte('.az-fines')]);
+  await p.click('button.az-fines'); await p.waitForFunction(() => /[1-9]\d?\s*sur|[1-9],\d\s*Mo sur/.test((document.querySelector('.az-fines b') || {}).textContent || ''));
+  check('… touchées, elles arrivent et l’accueil dit où elles en sont', /Mo sur 16\s*Mo/.test(await texte('.az-fines')) && fines > 0, await texte('.az-fines'));
+  o = await vole('.az-hero [data-a="partir"]'); await onglet('missions'); await attends(300);
+  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]);
+
+  /* les urgences */
+  await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
+  await onglet('urgences');
+  await p.click('[data-a="jour"]'); await p.waitForSelector('[data-a="decoller"]');
+  o = await vole('[data-a="decoller"]', { issue: 'gagne', etoiles: [true, true, false], score: 900, temps: 170, atterrissage: { total: 86, lettre: 'A', mention: 'Très beau', beurre: false } });
+  let g = await lis();
+  check('l’urgence du jour part, sa note va au carnet, pas aux étoiles', !!o.m.tirage && !!o.m.jour && g.carnet.jour.note === 86 && g.carnet.urgences === 1 && Object.keys(g.m).reduce((n, k) => n + g.m[k].e.filter(Boolean).length, 0) === 2, [o.m.id, g.m, g.carnet]);
+  check('elle est la même pour tout le monde', await p.evaluate(id => GG.sim.urgences.duJour(GG.sim.urgences.cleDuJour()).id === id, o.m.id));
+  await p.click('[data-a="rejouer"]'); await p.waitForFunction(n => window.LANCES.length === n, 4); await p.waitForFunction(() => !document.getElementById('sim-plein')); await attends(120);
+  check('« Rejouer » relance la même urgence', await p.evaluate(() => window.LANCES[3].mission.id === window.LANCES[2].mission.id));
+  await p.locator('[data-a="accueil"], [data-a="retour"]').first().click();
+  await onglet('urgences');
+  await p.click('[data-a="tirage"][data-v="4"]'); await p.click('[data-a="tirage"][data-v="zenith"]');
+  await p.click('[data-a="tirer"]'); await p.waitForSelector('[data-a="decoller"]');
+  const t1 = await texte(); await p.locator('.az-page [data-a="tirer"], .azur [data-a="tirer"]').last().click(); await attends(80); const t2 = await texte();
+  o = await vole('[data-a="decoller"]');
+  check('urgence surprise : la difficulté et l’avion choisis, une autre à chaque tirage', o.m.tirage && o.m.niveau === 4 && o.m.avion === 'zenith' && t1 !== t2, [o.m.niveau, o.m.avion]);
+  await p.click('[data-a="retour"]');
+
+  /* le vol libre */
+  await onglet('libre');
+  const met = (c, v) => p.click('[data-a="libre"][data-c="' + c + '"][data-v="' + v + '"]');
+  await met('avion', 'zenith'); await met('depart', 'nice'); await met('heure', '22.5'); await met('ciel', 'orage'); await met('vent', 'mistral');
+  await p.click('[data-a="bascule"][data-c="froid"], [data-a="libre"][data-c="froid"]');
+  o = await vole('.az-bas [data-a="decoller"]');
+  check('vol libre : Zénith, piste, nuit, orage, mistral, moteurs éteints', o.m.libre && o.m.avion === 'zenith' && !!o.m.depart.piste && o.m.heure === 22.5 && o.m.meteo.type === 'orage' && o.m.meteo.vent.force >= 10 && o.m.froid === true, o.m);
+  check('aucun temps réel demandé sans qu’on le veuille', meteo === 0, meteo);
+  await met('ciel', 'reelle'); await p.waitForFunction(() => /24/.test((document.querySelector('.az-vrai') || {}).textContent || ''));
+  o = await vole('.az-bas [data-a="decoller"]');
+  check('« Le vrai temps » : lu une fois, affiché avec sa source, et donné au vol', meteo === 1 && /Open-Meteo/.test(await texte('.az-vrai')) && Math.abs(o.m.meteo.vent.force - 6) < 0.6 && o.m.meteo.temperature > 20, [meteo, o.m.meteo]);
+  await met('ciel', 'beau'); await met('avion', 'comete'); await met('panne', '?'); await met('panne', 'feu');
+  await p.click('[data-a="panne"]'); await p.waitForSelector('[data-a="decoller"]');
+  o = await vole('[data-a="decoller"]');
+  check('une panne au choix : la bonne, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
+  await p.click('[data-a="retour"]');
+  check('le retour ramène au vol libre', await p.locator('.az-onglets .on').getAttribute('data-v') === 'libre');
+  o = await vole('[data-a="demo"]');
+  check('« Il se pose tout seul » : la démonstration', o.m.demo === 'finale' && o.m.avion === 'comete');
+
+  /* les réglages et le carnet */
+  await onglet('reglages');
+  const regle = (c, v) => p.click('[data-a="regle"][data-c="' + c + '"][data-v="' + v + '"]');
+  await regle('sensibilite', '1.35').catch(() => 0); await regle('inverse', 'oui'); await regle('unites', 'aviation'); await regle('assistance', 'realiste'); await regle('qualite', 'haute'); await p.click('[data-a="bascule"][data-c="directeur"]');
+  g = (await lis()).reglages;
+  check('les réglages sont gardés', g.sensibilite > 1 && g.inverse === true && g.unites === 'aviation' && g.assistance === 'realiste' && g.qualite === 'haute' && g.directeur === false, g);
+  await onglet('carnet');
+  const cn = await texte();
+  check('le carnet a tout noté : grade, heures, meilleure note, derniers vols', /86\s*sur\s*100/.test(cn) && /Élève pilote/.test(cn) && await p.locator('.az-vols li').count() >= 6, cn.slice(0, 400));
+  await p.reload(); await p.waitForSelector('.game-tile[data-g="avion"]');
+  check('et il s’en souvient après rechargement', (await lis()).carnet.vols >= 6);
+  await ctx.close();
+}
+
 (async () => {
   const debut = Date.now();
   const browser = await chromium.launch({
@@ -63,6 +218,9 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   }
   const ferme = () => p.waitForFunction(() => !document.getElementById('sim-plein') && !GG.sim.test.etat());
   const fuites = () => p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('#sim-plein, .sim-voile, .sim-panneau, .av-hud').length, actuel: !!(GG.sim.ecran.actuel && GG.sim.ecran.actuel()), styles: document.body.style.overflow }));
+
+  /* ---------- le menu, téléphone tenu droit : ce que chaque touche remet au simulateur ---------- */
+  await menu(browser);
 
   /* ---------- le menu ---------- */
   console.log('--- Accueil et menu ---');
@@ -302,7 +460,7 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   console.log('--- Vol libre ---');
   await p.click('[data-a="retour"]');
   await p.click('[data-a="onglet"][data-v="libre"]');
-  for (const id of ['cigale', 'mistral', 'pelican', 'comete']) {
+  for (const id of ['cigale', 'mistral', 'pelican', 'comete', 'zenith']) {
     await p.click('[data-a="libre"][data-c="avion"][data-v="' + id + '"]');
     await p.click('[data-a="libre"][data-c="depart"][data-v="promenade"]');
     await decolle();
@@ -312,6 +470,18 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
     const poste = await couleurs(), s2 = await etat();
     check(id + ' : en vol au large de Nice, dehors (' + dehors + ' teintes) puis au poste (' + poste + ')',
       s.avion === id && !s.auSol && dehors > 60 && poste > 60 && s2.phase === 'vol' && s2.camera === 'pilote', { avion: s.avion, dehors, poste, phase: s2.phase });
+    if (id === 'pelican') {
+      /* le levier jaune du poste, là où il se voit à l’écran ; le dessin, trop lent ici, est suspendu le temps du geste */
+      const lv = await p.evaluate(() => {
+        const j = GG.sim.test.jeu(), T = window.THREE, e = j.e, R = e.renderer, v = { origin: new T.Vector3(), direction: new T.Vector3() }; R.vrai = R.render; R.render = () => {};
+        GG.sim.test.commander(() => ({ tangage: 0.05, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] })); for (let i = 0; i < 20; i++) j.dessiner(0.1); j.K.cam.updateMatrixWorld(true); let n = 0, x = 0, y = 0;
+        for (let b = 180; b < e.h - 6; b += 6) for (let a = 120; a < e.l - 100; a += 6) { if (document.elementFromPoint(a, b) !== e.canvas) continue; v.direction.set(a / e.l * 2 - 1, 1 - b / e.h * 2, 0.5).unproject(j.K.cam); v.origin.setFromMatrixPosition(j.K.cam.matrixWorld); v.direction.sub(v.origin).normalize(); if (j.bord.poste && j.bord.poste.toucher(v) === 'ecope') { n++; x += a; y += b; } }
+        return { n, x: x / n, y: y / n, avant: j.P.ecopeMain };
+      });
+      if (lv.n) { await p.waitForTimeout(150); await p.touchscreen.tap(lv.x, lv.y); await p.waitForTimeout(400); }
+      const ec = await p.evaluate(() => { const j = GG.sim.test.jeu(), R = j.e.renderer; R.render = R.vrai; return { main: j.P.ecopeMain, commande: j.P.c.ecope, levier: j.bord.poste && j.bord.poste.valeur('ecope') }; });
+      check('un doigt sur le levier jaune descend l’écope', lv.n > 3 && lv.avant === null && ec.main === true && ec.commande === true, { lv, ec });
+    }
     await tape('.sim-cmd [data-id="pause"]');
     await p.locator('.av-pause [data-a="quitter"]').click();
     await ferme();
@@ -319,7 +489,7 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
     if (!await p.locator('[data-a="libre"]').count()) await p.click('[data-a="onglet"][data-v="libre"]');
   }
   f = await fuites();
-  check('après cinq vols, aucun écran ni toile ne reste', f.toiles === toilesAvant && f.sim === 0 && !f.actuel, f);
+  check('après tous ces vols, aucun écran ni toile ne reste', f.toiles === toilesAvant && f.sim === 0 && !f.actuel, f);
   await browser.close();
   console.log('(' + Math.round((Date.now() - debut) / 1000) + ' s)');
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nCiel d’Azur (navigateur) OK.');

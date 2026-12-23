@@ -67,6 +67,10 @@
    *               contact du pneu. ecrase = enfoncement à l’arrêt, course = enfoncement maximal normal. tient = part de « touche »
    *               qu’elle supporte (1 ; roulette de nez 0,85). La roulette de queue, au bout d’une longue lame souple, n’a derrière
    *               elle que I/z² ≈ 60 kg : quand le train principal se pose et que la queue retombe, elle encaisse sans céder.
+   *   reel        commandes réelles : centre = finesse au milieu de la course (petit = doux), course = vitesse de la main (courses par
+   *               seconde), effort = facteur de charge que donne environ une traction franche ; au-delà, il faut tirer à fond
+   *   assiste     tauxRoulis (°/s) et elanRoulis (°/s²) : la vitesse à laquelle l’avion s’incline, et la douceur de son départ ;
+   *               vif, vifBas : g en plus ou en moins pour cabrer et piquer ; vifSol : le même près du sol, où l’arrondi reste franc
    *   forme       points durs de la cellule : nez, queue, saumons (demi-envergure), ventre
    */
   var AVIONS = {
@@ -99,9 +103,10 @@
       braquage: 26, freinage: 0.42, trainRentrant: false,
       crans: [0, 1 / 3, 2 / 3, 1], degresVolets: 30, tempsVolets: 6, tempsTrain: 0,
       charge: { max: 3.8, min: -1.5 }, touche: 3.6,
+      reel: { centre: 0.36, course: 3, effort: 2.5 },
       assiste: {
         inclinaison: 55, monte: 16, descend: 14, facteur: 2.4, facteurMin: 0.1, touche: 0.65, arrondi: 2.8, reserve: 1.33, plonge: 1.5,
-        kGamma: 1.0, kAlpha: 3.2, kQ: 9, kPhi: 1.9, kP: 6.5, tauxRoulis: 48, kBeta: 2.0, kR: 5, derape: 9, montee: 5.5, rotation: 9, vif: 0.55, vifBas: 0.48
+        kGamma: 1.0, kAlpha: 3.2, kQ: 9, kPhi: 1.9, kP: 6.5, tauxRoulis: 16, elanRoulis: 30, kBeta: 2.0, kR: 5, derape: 9, montee: 5.5, rotation: 9, vif: 0.30, vifBas: 0.26, vifSol: 0.55
       }
     },
 
@@ -133,10 +138,11 @@
       braquage: 22, freinage: 0.30, trainRentrant: false,
       crans: [0], degresVolets: 0, tempsVolets: 1, tempsTrain: 0,
       charge: { max: 8, min: -8 }, touche: 3.8,
+      reel: { centre: 0.35, course: 5, effort: 5.5 },
       assiste: {
         inclinaison: 65, monte: 38, descend: 38, facteur: 4.5, facteurMin: -1.5, touche: 0.6, arrondi: 1.9, reserve: 1.33, plonge: 1.5,
-        kGamma: 1.7, kAlpha: 5, kQ: 14, kPhi: 3.2, kP: 12, tauxRoulis: 130, kBeta: 2.6, kR: 7, derape: 9, montee: 8, rotation: 12, vif: 0.9, vifBas: 0.55, vifManche: 1.5, vifSol: 2.0,
-        figure: { roulis: 300, facteur: 6, facteurMin: -4 }
+        kGamma: 1.7, kAlpha: 5, kQ: 14, kPhi: 3.2, kP: 12, tauxRoulis: 60, elanRoulis: 150, kBeta: 2.6, kR: 7, derape: 9, montee: 8, rotation: 12, vif: 0.60, vifBas: 0.40, vifManche: 1.2, vifSol: 2.0,
+        figure: { roulis: 200, elan: 700, facteur: 6, facteurMin: -4 }
       }
     },
 
@@ -175,9 +181,10 @@
       braquage: 40, freinage: 0.36, trainRentrant: true,
       crans: [0, 0.4, 0.7, 1], degresVolets: 25, tempsVolets: 8, tempsTrain: 7,
       charge: { max: 3.25, min: -1 }, touche: 3.6,
+      reel: { centre: 0.46, course: 3, effort: 2.2 },
       assiste: {
         inclinaison: 45, monte: 12, descend: 12, facteur: 2.0, facteurMin: 0.2, touche: 0.7, arrondi: 3.8, reserve: 1.36, plonge: 1.5,
-        kGamma: 0.75, kAlpha: 2.0, kQ: 5, kPhi: 1.1, kP: 3.6, tauxRoulis: 24, kBeta: 0.9, kR: 2.6, derape: 8, montee: 4.5, rotation: 8, vif: 0.40, vifBas: 0.36
+        kGamma: 0.75, kAlpha: 2.0, kQ: 5, kPhi: 1.1, kP: 3.6, tauxRoulis: 12, elanRoulis: 15, kBeta: 0.9, kR: 2.6, derape: 8, montee: 4.5, rotation: 8, vif: 0.25, vifBas: 0.22, vifSol: 0.40
       }
     },
 
@@ -209,9 +216,10 @@
       braquage: 60, freinage: 0.38, trainRentrant: true,
       crans: [0, 0.25, 0.5, 0.75, 1], degresVolets: 40, tempsVolets: 14, tempsTrain: 9,
       charge: { max: 2.5, min: -1 }, touche: 4.2, amortiLacet: 1.1, spoilersAuto: true,
+      reel: { centre: 0.55, course: 4, effort: 2.1 },
       assiste: {
         inclinaison: 38, monte: 14, descend: 9, facteur: 1.7, facteurMin: 0.3, touche: 0.75, arrondi: 4.2, reserve: 1.20, plonge: 1.0, automanette: 130,
-        kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 14, kBeta: 0.7, kR: 2.0, derape: 6, montee: 7, rotation: 9, vif: 0.26, vifBas: 0.24
+        kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 7.5, elanRoulis: 7.5, kBeta: 0.7, kR: 2.0, derape: 6, montee: 7, rotation: 9, vif: 0.18, vifBas: 0.16, vifSol: 0.26
       }
     },
 
@@ -245,9 +253,10 @@
       braquage: 60, freinage: 0.36, trainRentrant: true,
       crans: [0, 0.25, 0.5, 0.75, 1], degresVolets: 40, tempsVolets: 20, tempsTrain: 13,
       charge: { max: 2.5, min: -1 }, touche: 4.2, amortiLacet: 1.1, spoilersAuto: true,
+      reel: { centre: 0.6, course: 4, effort: 2.0 },
       assiste: {
         inclinaison: 38, monte: 12, descend: 9, facteur: 1.6, facteurMin: 0.4, touche: 0.75, arrondi: 6.5, reserve: 1.20, plonge: 1.0, automanette: 200,
-        kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 12, kBeta: 0.6, kR: 1.7, derape: 6, montee: 7, rotation: 8, vif: 0.24, vifBas: 0.22
+        kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 6, elanRoulis: 5.5, kBeta: 0.6, kR: 1.7, derape: 6, montee: 7, rotation: 8, vif: 0.16, vifBas: 0.15, vifSol: 0.24
       }
     }
   };
@@ -958,17 +967,26 @@
       phiT = ax.actif ? borne(ax.phi, -phiMax, phiMax) : I.capVol !== null ? borne(V / G * 0.35 * angleRad(I.capVol - S.cap), -0.07, 0.07) : 0;
       if (ax.actif) I.capVol = null;
     }
-    I.phiC += (phiT - I.phiC) * min(1, h * A.kP * 0.7);
+    /* la consigne d’inclinaison a du poids : elle prend son élan, tient la vitesse de roulis de l’avion, puis ralentit avant d’arriver.
+       Seul l’ordre du pilote est ainsi freiné ; contre une rafale, l’avion garde toute sa vivacité. */
+    var bas = haut < 0.3 * K.b ? 1.5 : 1, fort = F ? 1 + 1.2 * lisse(1.0, 1.6, abs(S.phi)) : 1, taux = A.tauxRoulis * fort * RAD;
+    if (I.figR || I.figP || I.tenue || I.dos || I.cabre) { I.phiC = S.phi; I.vPhi = borne(S.p, -taux, taux); }
+    else {
+      var elan = A.elanRoulis * fort * bas * RAD, freine = 0.6 * elan, reste0 = angleRad(phiT - I.phiC), c0 = freine / (A.kPhi * 1.4);
+      var vR = min(taux, sqrt(2 * freine * abs(reste0) + c0 * c0) - c0);
+      I.vPhi = vers(I.vPhi, reste0 < 0 ? -vR : vR, h * elan);
+      I.phiC = S.phi + borne(angleRad(I.phiC + h * I.vPhi - S.phi), -0.35, 0.35);
+    }
     I.dos = !!F && !I.montee && abs(S.phi) > 1.75 && tg < -0.12 && abs(rol) < 0.35 && haut > 25;                 /* vol dos : on pousse, il reste sur le dos */
-    pC = borne(A.kPhi * (haut < 0.3 * K.b ? 1.5 : 1) * angleRad((I.dos ? (S.phi > 0 ? PI : -PI) : I.phiC) - S.phi), -A.tauxRoulis * RAD, A.tauxRoulis * RAD);
+    pC = borne((I.dos ? 0 : I.vPhi) + A.kPhi * bas * angleRad((I.dos ? (S.phi > 0 ? PI : -PI) : I.phiC) - S.phi), -1.7 * taux, 1.7 * taux);
     pC *= borne(sqrt(S.r10 * S.r10 + S.r11 * S.r11) / 0.35, 0, 1);                       /* à la verticale, l’inclinaison ne veut rien dire */
     if (F) {
       /* figures : manche à fond, il commande des vitesses de rotation */
       var permis = c.figures && haut > (S.vi < 1.6 * S.vs ? 80 : 12);                  /* bas et lent, en finale : pas de figure, l’enfant qui tire à fond veut remonter */
       if (abs(rol) > 0.88 && permis) I.figR = true; else if (abs(rol) < 0.6) I.figR = false;
       if (abs(tg) > 0.88 && permis) I.figP = true; else if (abs(tg) < 0.55) I.figP = false;
-      if (I.figR) pC = rol * F.roulis * RAD * min(1, S.vi / (1.6 * S.vs));
-      else if (I.figP && neutreR) pC = borne(2.5 * S.r10 * (S.r11 >= 0 ? 1 : -1), -1.2, 1.2) * lisse(0.12, 0.45, abs(S.r11));  /* ailes dans le plan de la boucle */
+      if (I.figR) { I.vF = vers(I.vF, rol * F.roulis * RAD * min(1, S.vi / (1.6 * S.vs)), h * F.elan * RAD); pC = I.vF; } else I.vF = S.p;
+      if (!I.figR && I.figP && neutreR) pC = borne(2.5 * S.r10 * (S.r11 >= 0 ? 1 : -1), -1.2, 1.2) * lisse(0.12, 0.45, abs(S.r11));  /* ailes dans le plan de la boucle */
       figureTenue(I, c, rol, tg, h);
       if (I.tenue === 1) pC = borne(A.kPhi * angleRad((S.phi > 0 ? PI : -PI) - S.phi), -F.roulis * RAD, F.roulis * RAD);
       else if (I.tenue === 2) pC = borne(A.kPhi * 1.6 * angleRad(I.coteR * PI / 2 - S.phi), -F.roulis * RAD, F.roulis * RAD);
@@ -1038,7 +1056,7 @@
     } else {
       /* ailleurs, une consigne que l’avion sait suivre : elle part et s’arrête en douceur (I.gamC), et l’on compare la pente réelle
          à cette consigne retardée du temps que met l’avion à prendre son facteur de charge (I.gamD). D’où l’absence de dépassement. */
-      var kv = A.kAlpha * 1.8, plus = 1 + (A.vifManche || 0) * abs(tg), vh = A.vif * plus, vb = A.vifBas * plus;
+      var kv = A.kAlpha * 1.8, plus = 1 + (A.vifManche || 0) * abs(tg) + (F ? 0 : 0.35 * lisse(0.85, 1, abs(tg))), vh = A.vif * plus, vb = A.vifBas * plus;
       if (F && S.gamma < -0.45) vh += (4.2 - vh) * lisse(-0.45, -0.8, S.gamma);        /* lâché en plein piqué : ressource franche */
       I.vG += (borne((gT - I.gamC) * kv * 0.25, -vb * gV, vh * gV) - I.vG) * min(1, h * kv);
       dG = I.vG * h; I.gamC += dG; I.gamD += (I.gamC - I.gamD) * min(1, h * A.kAlpha * 0.69);
@@ -1093,7 +1111,7 @@
       /* ailerons dans le vent : l’avion reste à plat sur ses roues */
       if (g) da = borne((Ir * A.kP * 0.6 * (borne(-A.kPhi * S.phi, -0.3, 0.3) - S.p) - S.L0) / max(S.Lda, 1), -0.8, 0.8) * lisse(10, 30, S.V) * pose + da * (1 - pose);
       de = GO.de * pose + de * (1 - pose); dr = GO.dr * pose + dr * (1 - pose);
-      if (solide) { I.phiC = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.altC = a.y; I.tient = false; I.figR = I.figP = false; }
+      if (solide) { I.phiC = 0; I.vPhi = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.altC = a.y; I.tient = false; I.figR = I.figP = false; }
     } else I.capRef = null;
     GO.da = da; GO.de = de; GO.dr = dr;
   }
@@ -1127,7 +1145,7 @@
         de = (It * A.kQ * 0.7 * (qC - S.qq) - S.M0 - I.mSol) / max(S.Mde, 1);
       }
     } else if (tire > 0.05 && S.vi > vr * 0.9) {
-      qC = borne(1.4 * ((K.classique ? 0 : K.tgRepos) + tire * A.rotation * RAD - th), -0.05, 0.075 + 0.02 * (P.masse < 5000 ? 1 : 0));
+      qC = borne(1.4 * ((K.classique ? 0 : K.tgRepos) + tire * A.rotation * RAD - th), -0.05, 0.055 + 0.02 * (P.masse < 5000 ? 1 : 0));
       de = (It * A.kQ * 0.6 * (qC - S.qq) - S.M0 - I.mSol) / max(S.Mde, 1);
     } else if (K.classique) {
       /* roulette de queue : plaquée à basse vitesse, puis queue levée pour l’accélération */
@@ -1140,13 +1158,32 @@
     return true;
   }
 
+  /* course du manche → part du braquage : x·(k + (1 − k)·x²), et son inverse pour le pilote automatique */
+  function manche(x, k) { return x * (k + (1 - k) * x * x); }
+  function mancheInverse(y, k) {
+    var u = min(1, abs(y)), t = min(u / k, pow(u, 0.6)), i;
+    for (i = 0; i < 6; i++) t -= (t * (k + (1 - k) * t * t) - u) / (k + 3 * (1 - k) * t * t);
+    return borne(y < 0 ? -t : t, -1, 1);
+  }
+  /* effort au manche de profondeur : part du braquage permise en plus de « dur », rendue tout entière quand on tire vraiment à fond */
+  function effort(v, dur, P, x) {
+    var e = v * v > P.reel.effort ? min(1, P.reel.effort / (v * v) / dur) : 1;
+    return e + (1 - e) * lisse(0.93, 1, abs(x));
+  }
+
+  /* aux ailerons, l’effort se sent surtout en croisière */
+  function effortRoulis(v, x) { var e = 1 - 0.4 * lisse(1.4, 2.2, v); return e + (1 - e) * lisse(0.93, 1, abs(x)); }
+
   /*
    * « Réaliste » : le manche braque les gouvernes. Il durcit avec la vitesse (au-delà de la vitesse de manœuvre, plein manche ne
    * donne plus plein braquage). Un compensateur lent reprend l’effort que le pilote tient, et l’assiette quand on ne touche à rien.
    */
   function loiRealiste(a, m, P, K, I, It, Il, Ir, h) {
     var c = I.c, va = S.vs * sqrt(P.charge.max), dur = S.vi > va ? pow(va / S.vi, 2) : 1, vol = !(a.auSol || a.flotte);
-    var tg = c.tangage * (0.55 + 0.45 * abs(c.tangage)), rl = c.roulis * (0.6 + 0.4 * abs(c.roulis));
+    /* la main : doux au centre, franc au bout ; un vrai manche pèse, il ne traverse pas la cabine en un clin d’œil (reel.course :
+       courses par seconde) ; et l’effort monte avec la vitesse : à mi-course on tire un virage serré, pas une ressource de voltige. */
+    var tg = I.mT = vers(I.mT, manche(c.tangage, P.reel.centre) * effort(S.vi / S.vs, dur, P, c.tangage), h * P.reel.course);
+    var rl = I.mR = vers(I.mR, manche(c.roulis, P.reel.centre) * effortRoulis(S.vi / S.vs, c.roulis), h * P.reel.course);
     I.auto = 0;
     if (vol && S.vi > 0.9 * S.vs) {
       var dt = 0.11 * tg * dur, tMax = table5(K.trimMax, a.volets);
@@ -1267,7 +1304,7 @@
       c: { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true },
       marche: true, panne: [false, false, false, false], u: new Float64Array(4), n: new Float64Array(4), t1: new Float64Array(4), flotteur: false, inv: 0,
       X: new Float64Array(4), bl: new Float64Array(nc), bt: new Float64Array(nc), tch: new Uint8Array(nc), che: new Uint8Array(8),
-      da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
+      da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
       tient: false, montee: false, dos: false, cabre: false, figR: false, figP: false, tenue: 0, tTenue: 0, coteR: 1, capRef: null, pres: true, poser: false, neuf: true, surPiste: false, piste: null, typeSol: 'terre',
       penteSol: 0, pl: 0, pt: 0, tAir: 0, tSol: 0, tEau: 0, tEco: 0, auto: 0, tVne: 0, tG: 0, tCasse: 0, decr: false, ecopait: false, largue: false,
       axe: { actif: false, piste: null, cap: 0, ecart: 0, reste: 0, phi: 0 }
@@ -1330,7 +1367,7 @@
     for (i = 0; i < 8; i++) I.che[i] = 0;
     var c = I.c;
     c.tangage = c.roulis = c.lacet = 0; c.freins = pose && V < 1 ? 1 : 0; c.volets = a.volets; c.train = a.train > 0.5; c.aerofreins = 0; c.inverse = false; c.ecope = null; c.largage = false; c.figure = null; I.tenue = 0;
-    I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
+    I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.vPhi = I.vF = I.mT = I.mR = 0; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
     I.dos = I.cabre = I.figR = I.figP = false; I.capRef = null; I.g = 1; I.bille = 0; I.mSol = I.nSol = 0; I.capVol = null; I.tick = 0; I.t = nb(o.temps, 0);
     I.poser = pose; I.neuf = true; I.pres = true; I.piste = null; I.typeSol = 'terre'; I.surPiste = false;
     I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
@@ -1447,13 +1484,14 @@
     var I = a._, r = mode === 'realiste';
     if (r === !I.assiste) return a;
     I.assiste = !r; a.assistance = r ? 'realiste' : 'assiste';
-    if (r) { I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
-    else { I.asym = 0; I.phiC = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.tient = false; I.altC = a.y; I.capRef = I.capVol = null; }
+    if (r) { I.mT = I.mR = 0; I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
+    else { I.asym = 0; I.phiC = S.phi; I.vPhi = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.tient = false; I.altC = a.y; I.capRef = I.capVol = null; }
     return a;
   }
 
   GG.sim.vol = {
     AVIONS: AVIONS, creer: creer, replacer: replacer, pas: pas, trimer: trimer, panne: panne, moteur: moteur, casser: casser, assistance: assistance,
+    manche: manche, mancheInverse: mancheInverse, effort: effort, effortRoulis: effortRoulis,
     decrochageA: decrochageA, preparer: function (id) { return preparer(AVIONS[id]); }, KT: KT
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.vol;

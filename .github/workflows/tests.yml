@@ -30,7 +30,7 @@ jobs:
         run: node tests/test_avion_vol.js
       - name: Ciel d’Azur (missions, progression, décor, chargeur)
         run: node tests/test_avion.js
-      - name: Ciel d’Azur (les quinze missions, jouées jusqu’au bout)
+      - name: Ciel d’Azur (les trente-trois missions, jouées jusqu’au bout)
         run: node tests/test_avion_missions.js
       - name: Ciel d’Azur (pilotage en inclinant le téléphone)
         run: node tests/test_inclinaison.js
@@ -39,7 +39,7 @@ jobs:
       - name: Ciel d’Azur (pilote automatique)
         run: node tests/test_avion_pilote.js
       - name: Ciel d’Azur (météo, urgences, ralenti, postes de pilotage)
-        run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js
+        run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js && node tests/test_cockpit_amphibie.js && node tests/test_cockpit_legers.js
       - name: Corniche (routes et conduite)
         run: node tests/test_voiture_route.js && node tests/test_voiture_conduite.js
       - name: Corniche (circulation, paysage, chargeur)
@@ -51,4 +51,4 @@ jobs:
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne
-        run: npm install ws --no-save && node tests/test_relais.js && node tests/test_relais_v2.js && node tests/test_relais_arbitre.js
+        run: for i in 1 2 3; do npm install ws --no-save && break; sleep 15; done; node tests/test_relais.js && node tests/test_relais_v2.js && node tests/test_relais_arbitre.js
