@@ -274,9 +274,22 @@ il secoue la tête quand on le presse pour rien. Un nom de vue remplace toujours
 à un bouton ; un conseil pressant ou une alarme n’est jamais caché. Ce que fait le copilote attend son tour, sans jamais être dit deux fois de suite
 (genre `aide`) ; une réponse chassée avant d’avoir été lue revient une fois. Un texte qui n’est plus vrai s’en va aussitôt : `H.obei(quoi)` quand la commande
 refusée finit par obéir, `H.tait(quoi)` pour le reste (la question confirmée, « Pilote automatique coupé » quand on le rengage). Un bouton que quelqu’un
-d’autre tient (le pilote automatique : train, volets, aérofreins) est pâle et le dit, il ne fait pas semblant. Une seule porte d’entrée :
-`H.toast(texte, genre)` ; le tableau de commandes passe par elle aussi (`surMot`). `tests/browser/test_avion_messages.js` martèle chaque bouton dans chaque
-vue et mesure la place de la ligne à trois tailles d’écran.
+d’autre tient (le pilote automatique : train, volets, aérofreins) est pâle et le dit, il ne fait pas semblant. Un message tient en une cinquantaine de
+caractères.
+
+Tout cela est écrit une seule fois, dans **`js/sim/messages.js`**, pour tous les jeux 3D ; chaque jeu ne garde que la façon de dessiner sa ligne :
+
+```
+var mot = GG.sim.messages.creer({ montre: function (texte, genre) {…}, cache: function () {…} });
+mot.dit(texte, genre)    vrai si le joueur le lira. Nouvelles : '' | long | or | rate | mal | aide ; réponses à un bouton : refus | geste | etat
+mot.maj()                à chaque image, pause comprise : la ligne s’en va à l’heure, ce qui attend prend sa place
+mot.obei(quoi)           la commande refusée obéit : son refus s’efface            mot.tait(quoi)   ce texte n’est plus vrai
+mot.confirme()           le bouton pressé pour rien a répondu lui-même             mot.neuf()       nouvelle partie, ligne vide
+```
+
+Dans l’avion, la porte d’entrée s’appelle `H.toast(texte, genre)` ; le tableau de commandes passe par elle aussi (`surMot`).
+`tests/test_sim_messages.js` vérifie la règle sans écran ; `tests/browser/test_avion_messages.js` martèle chaque bouton dans chaque vue et mesure la place
+de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 

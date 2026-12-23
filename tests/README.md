@@ -57,6 +57,7 @@ node tests/test_avion_pilote.js     # 25 s   pilote automatique : tenues, approc
 node tests/test_avion_meteo.js      #  5 s   orages, vent, givre, visibilité
 node tests/test_avion_urgences.js   #  7 s   missions d’urgence, mission du jour, barème
 node tests/test_avion_ralenti.js    #  2 s   caméra du ralenti
+node tests/test_sim_messages.js     #  1 s   messages courts des jeux 3D : une seule ligne, jamais empilée ni répétée
 node tests/test_cockpit.js          #  2 s   postes de pilotage fabriqués : budgets, pièces mobiles, écrans
 node tests/test_cockpit_amphibie.js #  1 s   poste du Pélican : écope, largage, écrans
 node tests/test_cockpit_legers.js   #  1 s   postes de la Cigale et du Mistral : cadrans, sélecteurs, visée du doigt
