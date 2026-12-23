@@ -1541,6 +1541,32 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
   check('T13 Éclair au coup 0 : ' + pire.gain + ' pépites au plus (niveau ' + pire.L + ') pour un prix de ' + prix + ' ; ' + reussites + ' réussites sur ' + parties + ' (sans joker : ' + sansJoker + ' sur 240)' +
     ' ; niveaux écartés, faute de réussite sans joker : ' + exclus.join(', '), !trop.length && reussites > 150, trop);
 }
+{
+  // T19 : une Pochette-surprise ouverte sur un niveau déjà réussi rapporte en moyenne bien moins que
+  // son prix, face au meilleur score obtenu sans joker (quatre graines par niveau, deux poses chacune)
+  const graine = (L, k) => 500000 + 1000 * L + k, prix = JK.pochette.prix, pose = bonbons._mulberry(20261223), faux = [];
+  let sans = 0, avec = 0, parties = 0, somme = 0, pire = 0;
+  for (let L = 1; L <= 60; L++) {
+    let R = 0;
+    for (let k = 0; k < 4; k++) { const r = jkFinit(jkNiveau(L, graine(L, k))); if (r.won) { sans += 2; R = Math.max(R, r.score); } }
+    for (let q = 0; q < 8; q++) {
+      const st = jkIntro(L, graine(L, q >> 1));
+      const g = bonbons._mulberry(graine(L, q >> 1) * 7 + q);
+      bonbons._setRandom(pose);
+      if (!bonbons.apply(st, 0, jkGo({ anim: false })).ok) { faux.push([L, q]); continue; }
+      bonbons._setRandom(g);
+      const r = jkFinit(st);
+      if (r.won) avec++;
+      if (!R) continue;
+      parties++;
+      const gain = r.won ? Math.max(0, Math.floor(r.score / 1000) - Math.floor(R / 1000)) : 0;
+      somme += gain;
+      pire = Math.max(pire, gain);
+    }
+  }
+  check('T19 Pochette-surprise : ' + (somme / parties).toFixed(1) + ' pépites en moyenne pour un prix de ' + prix + ' (' + pire + ' au plus sur une partie) ; ' + avec + ' réussites sur 480 (sans joker : ' + sans + ')',
+    !faux.length && parties > 400 && somme / parties < prix / 3 && avec > sans, { faux, somme, parties });
+}
 
 bonbons._setRandom(null);
 // (fin des jokers)
