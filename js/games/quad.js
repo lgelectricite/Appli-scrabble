@@ -1,0 +1,1971 @@
+/*
+ * GGgames — Crampons : quads et buggys 4×4 dans la vraie Côte d’Azur (cahier du jeu : docs/JEU-QUAD.md).
+ *
+ * Ce fichier est chargé au démarrage de l’appli : le menu, la progression, la table des missions, et rien d’autre. Le jeu 3D (js/sim/quad-*.js)
+ * et les terrains (js/sim/quad-charge.js) ne viennent qu’au premier « En route ».
+ *
+ * TABLES (GG.byId.quad.…)
+ *   CHAPITRES [{ id, nom, etoiles (pour l’ouvrir), txt }]
+ *   MISSIONS  [{ id, n, chapitre, nom, carte, vehicule, heure 0..24, ciel, meteo, lieu, ici:[x, z], minutes, texte, objectifs:[3 phrases], conseil,
+ *               avec?:[autres véhicules présents, à télécharger aussi], chrono?:true, permis?:[véhicules admis dans l’onglet Chronos] }]
+ *               ici : le départ, en mètres depuis le coin nord-ouest de la carte ; meteo : objet du décor commun, plus « humidite »
+ *   MACHINES, CARTES, DEPARTS, CIELS, HEURES, PARCOURS (les missions à chrono)
+ *   Les tracés, les obstacles et les règles de chaque mission sont dans js/sim/quad-missions.js, sous les mêmes identifiants.
+ *
+ * PROGRESSION : localStorage « gg-quad », toujours relue avec méfiance (assainit) :
+ *   { v, m:{id:{e:[0|1,0|1,0|1] étoiles cumulées, s réussites, t meilleur temps (s), n essais}}, chronos:{parcours:{t, v véhicule, f fantôme, q qui, d:{véhicule: t}}},
+ *     reglages, libre, couleurs:{véhicule: '#rrggbb'}, chrono:{parcours, vehicule, fantome}, tour:{noms, parcours, vehicule, manche}, ouverts:{chapitre:1},
+ *     vus:{nom:1}, sorties, km }
+ *
+ * LE MENU est fait de vraies cartes : courbes de niveau tirées du relief laser de l’IGN, empilées comme du papier découpé, et vraies pistes. L’horizon de
+ * l’affiche est celui que l’on voit de là-bas. Les machines sont dessinées en centimètres, aux cotes de leur fiche (docs/JEU-QUAD.md, § 5.2).
+ * Les photos img/quad-*.webp, prises dans le jeu, remplacent un dessin dès qu’elles sont inscrites dans IMAGES (et dans LEGERS, sw.js).
+ */
+(function (root) {
+  'use strict';
+  var GG = root.GG;
+
+  /* ================================================================
+   * 1. Les terrains, les machines, les ciels, les missions
+   * ================================================================ */
+  var CARTES = {
+    barnabe: { nom: 'Plateau de Saint-Barnabé', court: 'Saint-Barnabé', alt: '800 à 1\u202f200 m', txt: 'Calcaire blanc, terre rouge, herbe rase et silence. Le terrain du franchissement.' },
+    esterel: { nom: 'Massif de l’Estérel', court: 'Estérel', alt: '0 à 410 m', txt: 'Roche rouge, pistes de crête, maquis et vue sur la mer. Le terrain des belles sorties.' },
+    esteron: { nom: 'Vallée de l’Estéron', court: 'Estéron', alt: '95 à 740 m', txt: 'Galets, vase, gués et forêt au fond de la vallée. Le terrain où le treuil sert.' }
+  };
+  /* id, nom, x et z en mètres depuis le coin nord-ouest (les mêmes que meta.departs : docs/JEU-QUAD.md, § 8.2), et le côté où s’écrit le nom sur la petite carte :
+     g à gauche, d à droite, h dessus, b dessous */
+  var DEPARTS = {
+    barnabe: [['hameau', 'Saint-Barnabé', 1345, 1103, 'd'], ['lune', 'Serre de la Lune', 702, 1208, 'b'], ['martine', 'Colle Martine', 1774, 572, 'g'], ['eynesi', 'L’Adrech d’Eynesi', 571, 782, 'd']],
+    esterel: [['monges', 'Col des Monges', 1579, 2142, 'h'], ['trayas', 'Col du Trayas', 1184, 2344, 'g'], ['californie', 'La Californie', 1523, 1047, 'd'], ['maure-vieil', 'Maure Vieil', 514, 769, 'd']],
+    esteron: [['iscles', 'Les Iscles', 1761, 1003, 'g'], ['gravieres', 'Les gravières', 1983, 1887, 'g'], ['plan', 'Le Plan', 767, 629, 'd'], ['germaine', 'La Germaine', 878, 1325, 'd']]
+  };
+
+  /* chiffres : docs/JEU-QUAD.md § 5.2, la source unique. deb : débattement de roue (cm), garde (cm), v (km/h), kw */
+  var MACHINES = {
+    sanglier: { nom: 'Sanglier 700', court: 'Sanglier', genre: 'Quad utilitaire 4×4', couleur: '#d8662c', kg: 350, kw: 35, v: 105, courte: 45, deb: 25, garde: 29, long: 212, haut: 122,
+      txt: 'Lourd, coupleux, jamais pressé. Quatre roues motrices, une gamme courte et un treuil\u00a0: quand ça ne passe pas, c’est lui qu’il faut.',
+      roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant, d’une touche. L’arrière l’est d’origine.', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] },
+    grillon: { nom: 'Grillon 300', court: 'Grillon', genre: 'Petit quad facile', couleur: '#2f7f93', kg: 200, kw: 16, v: 65, courte: 0, deb: 16, garde: 21, long: 178, haut: 110,
+      txt: 'Petit, léger, docile. Parfait pour apprendre et pour se faufiler entre les pins. Devant une grande marche, il préfère faire le tour.',
+      roues: 'Deux, à l’arrière', gammes: 'Une seule, automatique', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
+    sauterelle: { nom: 'Sauterelle 450', court: 'Sauterelle', genre: 'Quad sport', couleur: '#a93a2a', kg: 178, kw: 32, v: 115, courte: 0, deb: 27, garde: 25, long: 185, haut: 110,
+      txt: 'La plus légère et la plus vive\u00a0: cinq rapports, de longs amortisseurs, le goût des sauts. Sur les cailloux, elle demande des mains sûres.',
+      roues: 'Deux, à l’arrière', gammes: 'Cinq rapports, comme une moto', blocage: 'L’arrière, d’origine', treuil: 'Non', modes: ['2rm'] },
+    tarasque: { nom: 'Tarasque 1000', court: 'Tarasque', genre: 'Buggy 4×4, deux places', couleur: '#7f9468', kg: 690, kw: 80, v: 122, courte: 48, deb: 46, garde: 36, long: 310, haut: 183,
+      txt: 'Un arceau, deux sièges, un volant. Ses roues montent et descendent de presque un demi-mètre\u00a0: il grimpe à peu près partout, s’il passe en largeur.',
+      roues: 'Deux à l’arrière, ou les quatre', gammes: 'Longue, et courte pour le franchissement', blocage: 'L’avant et l’arrière, d’une touche', treuil: 'Oui, à l’avant', modes: ['2rm', '4rm', 'bloque'] }
+  };
+  var COULEURS = [['#d8662c', 'Orange minéral'], ['#7f9468', 'Vert sauge'], ['#d9cdb0', 'Sable'], ['#a93a2a', 'Rouge Estérel'], ['#2f7f93', 'Bleu rivière'], ['#4a5157', 'Anthracite']];
+
+  var HEURES = [[8.5, 'Matin'], [13, 'Midi'], [18.9, 'Soir'], [22, 'Nuit']];
+  function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales }; }
+  /* meteo : l’objet du décor commun, plus humidite 0..1 (sol sec à détrempé). La base des nuages reste au-dessus du plateau. */
+  var CIELS = {
+    beau: { nom: 'Grand beau', court: 'Beau', m: { nuages: 0.18, base: 2600, visibilite: 45000, vent: vent(300, 2, 0), pluie: 0, houle: 0.15, humidite: 0.05 } },
+    voile: { nom: 'Nuages', court: 'Nuages', m: { nuages: 0.55, base: 2100, visibilite: 30000, vent: vent(280, 4, 2), pluie: 0, houle: 0.25, humidite: 0.15 } },
+    humide: { nom: 'Après la pluie', court: 'Mouillé', m: { nuages: 0.6, base: 1800, visibilite: 24000, vent: vent(250, 3, 1), pluie: 0, houle: 0.3, humidite: 0.6 } },
+    pluie: { nom: 'Pluie', court: 'Pluie', m: { nuages: 0.95, base: 1600, visibilite: 7000, vent: vent(110, 6, 3), pluie: 0.6, houle: 0.5, humidite: 0.85 } },
+    brume: { nom: 'Brume', court: 'Brume', m: { nuages: 0.45, base: 1700, visibilite: 1800, vent: vent(0, 1, 0), pluie: 0, houle: 0.1, humidite: 0.3 } }
+  };
+
+  var CHAPITRES = [
+    { id: 'ecole', nom: 'École 4×4', etoiles: 0, txt: 'Cinq petites leçons. Chacune apprend un geste, et un seul.' },
+    { id: 'franchir', nom: 'Franchissement', etoiles: 4, txt: 'Ici, on va au pas. C’est la trajectoire qui passe, pas la puissance.' },
+    { id: 'randonnee', nom: 'Randonnée', etoiles: 8, txt: 'Prenez votre temps. Les pistes sont les vraies, les points de vue aussi.' },
+    { id: 'chronos', nom: 'Chronos', etoiles: 13, txt: 'Trois spéciales et une course. Le fantôme de votre meilleur tour roule avec vous.' },
+    { id: 'secours', nom: 'Coups de main', etoiles: 19, txt: 'On a besoin de vous. Tirer, porter, livrer, sans rien renverser.' },
+    { id: 'trial', nom: 'Trial', etoiles: 27, txt: 'Des portes étroites, des pierres, aucune hâte. De facile à terrible.' }
+  ];
+
+  function mission(chapitre, id, nom, carte, vehicule, heure, ciel, lieu, x, z, minutes, texte, objectif2, objectif3, conseil, plus) {
+    var m = { id: id, chapitre: chapitre, nom: nom, carte: carte, vehicule: vehicule, heure: heure, ciel: ciel, meteo: meteoDe(ciel), lieu: lieu, ici: [x, z], minutes: minutes, texte: texte,
+      objectifs: ['Mission accomplie', objectif2, objectif3], conseil: conseil }, k;
+    for (k in plus) m[k] = plus[k];
+    return m;
+  }
+  function meteoDe(ciel) {
+    var c = CIELS[ciel], m = { nom: c.nom }, k;
+    for (k in c.m) m[k] = c.m[k];
+    m.vent = vent(c.m.vent.de, c.m.vent.force, c.m.vent.rafales);
+    return m;
+  }
+  var ZERO = 'Aucune pénalité', CINQ = 'Cinq pénalités au plus', QUATRE = ['sanglier', 'grillon', 'sauterelle', 'tarasque'], GROS = ['sanglier', 'tarasque'];
+
+  var MISSIONS = [
+    mission('ecole', 'premiers-tours', 'Premiers tours', 'barnabe', 'grillon', 9.5, 'beau', 'Saint-Barnabé', 1345, 1103, 3,
+      'Le Grillon est doux et léger\u00a0: idéal pour faire connaissance. Suivez la piste entre les prés, de balise en balise, jusqu’à la grande dalle.',
+      'Passer toutes les balises', 'Ne rien heurter', 'Dosez du bout du pouce, et regardez loin devant\u00a0: le quad va où vont vos yeux.'),
+    mission('ecole', 'quatre-roues', 'À quatre roues', 'barnabe', 'sanglier', 10, 'humide', 'Les Crotes', 1410, 1650, 4,
+      'La montée des Crotes est encore humide. Avec deux roues motrices, l’arrière patine et l’avant se laisse porter. Engagez les quatre, et tout change.',
+      'Engager les quatre roues avant la montée', 'Monter sans redescendre', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
+    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Serre de la Lune', 690, 1240, 4,
+      'Une descente raide, puis une marche de pierre. La gamme courte retient la machine à votre place\u00a0: ni frein, ni élan.',
+      'Rester sous 12 km/h', 'Franchir la marche du premier coup', 'Passez en L à l’arrêt, puis relâchez les gaz\u00a0: le moteur freine tout seul dans la descente.'),
+    mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'sanglier', 15, 'beau', 'Collet de Pary', 470, 1480, 5,
+      'Des bosses en quinconce lèvent une roue, puis l’autre. La roue en l’air prend toute la force et la machine s’arrête. Bloquez l’avant\u00a0: elle repart.',
+      'Passer sans reculer', 'Débloquer avant l’arrivée', 'BLOC oblige les deux roues avant à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
+    mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1950, 1480, 5,
+      'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
+      'Sortir sans gaz à fond', 'En moins de 4 minutes', 'Visez l’arbre le plus droit devant vous, puis donnez un filet de gaz pour aider le câble.'),
+
+    mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 768, 1582, 6,
+      'Un champ de calcaire fendu par l’eau, des lames et des creux à hauteur de châssis. Posez les roues sur le haut des pierres, jamais entre.',
+      'Ne jamais poser le châssis', 'Reculer trois fois au plus', 'Courte, quatre roues, et choisissez votre ligne avant d’avancer.'),
+    mission('franchir', 'escalier', 'L’escalier de pierre', 'barnabe', 'tarasque', 16, 'voile', 'Colle Martine', 1800, 560, 6,
+      'Des bancs de calcaire montent en marches vers la Colle Martine. Le buggy a tout ce qu’il faut pour les gravir, à condition de ne pas se presser.',
+      'Ne jamais dépasser 10 km/h', 'Sans faire demi-tour', 'Abordez chaque marche bien en face, gardez un filet de gaz, et laissez les pneus s’accrocher.'),
+    mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'Rocher des Monges', 1500, 1900, 6,
+      'Sous le Rocher des Monges, la pente est faite de cailloux qui roulent. Traversez dans le couloir balisé, sans vous laisser glisser vers le bas.',
+      'Rester dans le couloir', 'Ne pas se retourner', 'Penchez-vous vers l’amont et braquez un peu vers le haut\u00a0: la pente vous ramène toute seule.'),
+    mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2300, 1600, 5,
+      'L’eau arrive aux repose-pieds et le courant pousse. Entrez doucement, gardez une allure régulière, ressortez entre les deux balises.',
+      'Ne pas caler dans l’eau', 'Sortir entre les balises', 'Ne coupez jamais les gaz au milieu\u00a0: c’est l’élan qui garde l’eau devant vous.'),
+    mission('franchir', 'bourbier', 'Le bourbier des Iscles', 'esteron', 'tarasque', 14, 'pluie', 'Les gravières', 2080, 1800, 5,
+      'Au bord des gravières, la vase est profonde et la pluie n’arrange rien. Visez la ligne la plus claire, et ne vous arrêtez pas au milieu.',
+      'Sans le treuil', 'Sans s’arrêter au milieu', 'Courte, tout bloqué, gaz constants. Si les roues creusent, levez le pied avant de poser le ventre.'),
+
+    mission('randonnee', 'tour-plateau', 'Le tour du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1769, 1262, 8,
+      'Départ du hameau, retour au hameau. Entre les deux\u00a0: les prés, les pins, le Serre de la Lune et le silence du plateau.',
+      'S’arrêter aux trois points de vue', 'Rentrer sans un choc', 'Sur la piste, deux roues motrices suffisent et la direction est plus légère. Repassez en 4RM dès que ça se creuse.'),
+    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.75, 'beau', 'La Californie', 1980, 800, 7,
+      'La piste suit la crête rouge jusqu’au balcon, face à la baie. Le soleil descend\u00a0: à vous d’arriver à temps.',
+      'Arriver avant le coucher du soleil', 'Ne pas quitter la piste', 'Freinez avant le virage, jamais dedans, et regardez la sortie.'),
+    mission('randonnee', 'remontee', 'La remontée de l’Estéron', 'esteron', 'tarasque', 10, 'voile', 'Les gravières', 2500, 1950, 9,
+      'Des gravières au Moulin Noù, la rivière sert de chemin. Quatre gués, des bancs de galets, et un lit qui se resserre.',
+      'Quatre gués sans caler', 'En moins de 8 minutes', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
+    mission('randonnee', 'nuit-monges', 'Nuit au col des Monges', 'esterel', 'sanglier', 22, 'beau', 'Col des Monges', 1595, 2119, 8,
+      'Rien que vos phares, la piste claire et les pins noirs. Roulez à la vitesse de ce que vous voyez.',
+      'Ne pas sortir de la piste', 'Ne toucher aucun rocher', 'Les ombres longues sont des pierres ou des creux\u00a0: ralentissez avant, pas dessus.'),
+
+    mission('chronos', 'speciale-barnabe', 'La spéciale du plateau', 'barnabe', 'sauterelle', 10, 'beau', 'Saint-Barnabé', 1560, 1180, 4,
+      'Herbe rase, terre rouge et quelques bosses pour décoller. La Sauterelle adore. Restez propre\u00a0: une balise manquée coûte cinq secondes.',
+      'En moins de 3 min 30', ZERO, 'Un saut se prépare avant la bosse\u00a0: gaz réguliers, et les roues droites à l’arrivée.', { chrono: true, permis: QUATRE }),
+    mission('chronos', 'speciale-esterel', 'Les trois cols', 'esterel', 'tarasque', 17, 'beau', 'Col du Trayas', 1233, 2347, 5,
+      'Du Trayas aux Monges, la piste rouge serpente au-dessus de la mer. Large au départ, elle se referme ensuite.',
+      'En moins de 4 min 30', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
+    mission('chronos', 'speciale-esteron', 'La spéciale des gravières', 'esteron', 'tarasque', 11, 'voile', 'Les gravières', 1800, 980, 4,
+      'Du sable, des galets, un bras d’eau à passer sans lever le pied. Ici, la bonne ligne vaut mieux que la vitesse.',
+      'En moins de 3 min 30', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: QUATRE }),
+    mission('chronos', 'rivaux', 'Trois contre la montre', 'esterel', 'sauterelle', 16, 'beau', 'Maure Vieil', 640, 780, 4,
+      'Deux autres pilotes au départ, et une seule bonne trajectoire dans les épingles de Maure Vieil.',
+      'Finir premier', 'Ne toucher personne', 'Laissez-les se gêner à l’entrée du virage\u00a0: la place est à l’intérieur, à la sortie.'),
+
+    mission('secours', 'depannage', 'Le buggy en panne', 'esteron', 'sanglier', 9.5, 'humide', 'Le Plan', 718, 621, 7,
+      'Le buggy des voisins est en panne en bas du Plan. Accrochez le câble, tendez-le doucement, et ramenez-le jusqu’à la route.',
+      'Sans à-coup sur le câble', 'En moins de 6 minutes', 'Avancez au pas jusqu’à sentir le câble se tendre, et seulement ensuite, tirez.', { avec: ['tarasque'] }),
+    mission('secours', 'berger', 'Le foin du berger', 'barnabe', 'sanglier', 8, 'brume', 'Pousseires', 387, 1920, 6,
+      'Trois bottes de foin à monter aux ruines de Pousseires, par un sentier qui penche. Chargée à l’arrière, la machine se lève facilement de l’avant.',
+      'Sans perdre une botte', 'Garder l’avant au sol', 'Penchez-vous vers l’avant dans la montée, et partez en courte.'),
+    mission('secours', 'citerne', 'La citerne des pompiers', 'esterel', 'tarasque', 13, 'voile', 'La citerne', 1376, 1264, 7,
+      'La citerne de la piste des crêtes est presque vide. Deux cents litres d’eau dans la benne, et chaque secousse en renverse un peu.',
+      'Arriver avec plus de 180 litres', 'En moins de 7 minutes', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout en descente.'),
+    mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2499, 1068, 5,
+      'Un paquet fragile attend à Nougueiret. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous d’arrondir les bosses.',
+      'Colis intact', 'En moins de 4 minutes', 'Debout sur les repose-pieds, vos jambes amortissent à la place du colis.'),
+
+    mission('trial', 'trial-1', 'Les premières portes', 'barnabe', 'sanglier', 10, 'beau', 'Les Crotes', 1392, 1509, 4,
+      'Six portes, quelques dalles, tout l’espace qu’il faut. Un pied de porte touché\u00a0: une pénalité. Un recul\u00a0: une aussi.',
+      CINQ, ZERO, 'Avancez, arrêtez-vous, regardez, repartez. En trial, le temps ne presse pas.', { chrono: true, permis: GROS }),
+    mission('trial', 'trial-2', 'Entre les galets', 'esteron', 'sanglier', 11, 'beau', 'Les Iscles', 1761, 1003, 5,
+      'Des blocs roulés par la rivière, posés juste un peu trop près. Les portes tournent, la machine aussi.',
+      CINQ, ZERO, 'L’arrière passe plus à l’intérieur que l’avant\u00a0: prenez vos virages plus larges qu’il ne semble.', { chrono: true, permis: GROS }),
+    mission('trial', 'trial-3', 'Les dalles fendues', 'barnabe', 'sanglier', 16.5, 'voile', 'Serre de la Lune', 702, 1300, 6,
+      'Des dalles en dévers, coupées de fentes où une roue disparaît. Il faut croiser les ponts sans perdre la ligne.',
+      CINQ, ZERO, 'Bloquez l’avant avant la fente, pas dedans. Et penchez-vous toujours vers le haut.', { chrono: true, permis: GROS }),
+    mission('trial', 'trial-4', 'Le couloir rouge', 'esterel', 'tarasque', 17.5, 'beau', 'Rocher des Monges', 1791, 1947, 6,
+      'Un couloir de roche à peine plus large que le buggy, qui monte, tourne et penche. Les rétroviseurs sont prévenus.',
+      CINQ, ZERO, 'Visez avec la roue avant du côté serré\u00a0: si elle passe, le reste suit.', { chrono: true, permis: GROS }),
+    mission('trial', 'trial-5', 'Le chaos de Colle Martine', 'barnabe', 'tarasque', 18, 'beau', 'Colle Martine', 2070, 659, 8,
+      'Des blocs hauts comme les roues, sur une pente qui ne pardonne pas l’élan. La dernière zone, et la plus belle.',
+      CINQ, ZERO, 'Tout bloqué, en courte, une pierre après l’autre. Ça coince\u00a0? Reculez d’un mètre et changez de ligne.', { chrono: true, permis: GROS })
+  ];
+  MISSIONS.forEach(function (m, i) { m.n = i + 1; });
+  /* les parcours à chrono, ouverts à tous dans l’onglet Chronos : les missions qui se jouent contre la montre */
+  var PARCOURS = MISSIONS.filter(function (m) { return m.chrono; });
+
+  /* ================================================================
+   * 2. La progression
+   * ================================================================ */
+  var CLE = 'gg-quad', FANTOME = 24000;
+  var REGLAGES = { commande: 'incliner', sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'auto', vue: 'poursuite', gaucher: false, son: 0.8, musique: true, vibre: true, unite: 'kmh' };
+  var PERMIS = { commande: ['incliner', 'doigt'], aide: ['assiste', 'normal', 'realiste'], boite: ['auto', 'manuelle'], posture: ['auto', 'incliner'], qualite: ['auto', 'eco', 'normale', 'haute'],
+    vue: ['poursuite', 'franchir', 'pilote'], unite: ['kmh'] };
+  var BORNES = { sensibilite: [0.5, 1.6], son: [0, 1] };
+  var LIBRE = { carte: 'barnabe', vehicule: 'sanglier', depart: 'hameau', heure: 8.5, ciel: 'beau' };
+
+  function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function laMission(id) { for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i]; return null; }
+  function leParcours(id) { var m = laMission(id); return m && m.chrono ? m : null; }
+  function leChapitre(id) { for (var i = 0; i < CHAPITRES.length; i++) if (CHAPITRES[i].id === id) return CHAPITRES[i]; return CHAPITRES[0]; }
+  function leDepart(carte, id) { for (var i = 0, l = DEPARTS[carte]; i < l.length; i++) if (l[i][0] === id) return l[i]; return DEPARTS[carte][0]; }
+  function nombre(v, a, b) { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : a; }
+  function centieme(v) { return Math.round(v * 100) / 100; }
+  function objet(o) { return o && typeof o === 'object' ? o : {}; }
+  function propre(t, n) { return String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n); }
+  function estCouleur(c) { return COULEURS.some(function (x) { return x[0] === c; }); }
+
+  /* remet d’aplomb ce qui vient du téléphone : rien d’inconnu, rien d’absurde */
+  function assainit(p) {
+    p = objet(p);
+    var r = { v: 1, m: {}, chronos: {}, reglages: {}, libre: {}, couleurs: {}, chrono: null, tour: null, ouverts: {}, vus: {}, sorties: Math.round(nombre(p.sorties, 0, 1e6)), km: centieme(nombre(p.km, 0, 1e6)) }, k, x, l;
+    MISSIONS.forEach(function (m) {
+      var x = objet(p.m)[m.id];
+      if (!x || !Array.isArray(x.e)) return;
+      r.m[m.id] = { e: [x.e[0] ? 1 : 0, x.e[0] && x.e[1] ? 1 : 0, x.e[0] && x.e[2] ? 1 : 0], s: Math.round(nombre(x.s, 0, 1e6)), t: centieme(nombre(x.t, 0, 7200)), n: Math.round(nombre(x.n, 0, 1e6)) };
+    });
+    PARCOURS.forEach(function (m) {
+      var c = objet(p.chronos)[m.id], d = {};
+      if (!c || typeof c !== 'object' || !(+c.t > 0) || m.permis.indexOf(c.v) === -1) return;
+      m.permis.forEach(function (v) { var t = nombre(objet(c.d)[v], 0, 7200); if (t > 0) d[v] = centieme(t); });
+      r.chronos[m.id] = { t: centieme(nombre(c.t, 0, 7200)), v: c.v, f: typeof c.f === 'string' && c.f.length <= FANTOME ? c.f : '', q: propre(c.q, 14), d: d };
+      if (!d[c.v] || d[c.v] > r.chronos[m.id].t) d[c.v] = r.chronos[m.id].t;
+    });
+    r.reglages = reglagesSains(p.reglages);
+    l = objet(p.libre);
+    r.libre = { carte: possede(CARTES, l.carte) ? l.carte : LIBRE.carte, vehicule: possede(MACHINES, l.vehicule) ? l.vehicule : LIBRE.vehicule, depart: '', heure: LIBRE.heure, ciel: possede(CIELS, l.ciel) ? l.ciel : LIBRE.ciel };
+    r.libre.depart = leDepart(r.libre.carte, l.depart)[0];
+    HEURES.forEach(function (h) { if (h[0] === l.heure) r.libre.heure = h[0]; });
+    for (k in MACHINES) r.couleurs[k] = estCouleur(objet(p.couleurs)[k]) ? p.couleurs[k] : MACHINES[k].couleur;
+    x = objet(p.chrono);
+    k = leParcours(x.parcours) || PARCOURS[0];
+    r.chrono = { parcours: k.id, vehicule: k.permis.indexOf(x.vehicule) !== -1 ? x.vehicule : k.vehicule, fantome: x.fantome !== false };
+    r.tour = tourSain(p.tour);
+    CHAPITRES.forEach(function (c) { if (objet(p.ouverts)[c.id]) r.ouverts[c.id] = 1; });
+    Object.keys(objet(p.vus)).slice(0, 40).forEach(function (k) { if (/^[a-z0-9-]{1,24}$/.test(k)) r.vus[k] = 1; });
+    return r;
+  }
+  function reglagesSains(q) {
+    var r = {}, k, v;
+    q = objet(q);
+    for (k in REGLAGES) {
+      v = q[k];
+      if (PERMIS[k]) r[k] = PERMIS[k].indexOf(v) !== -1 ? v : REGLAGES[k];
+      else if (BORNES[k]) r[k] = typeof v === 'number' && isFinite(v) ? centieme(nombre(v, BORNES[k][0], BORNES[k][1])) : REGLAGES[k];
+      else r[k] = typeof v === 'boolean' ? v : REGLAGES[k];
+    }
+    return r;
+  }
+
+  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). On retire d’abord les fantômes, les plus lourds ; sinon la progression
+     vit en mémoire jusqu’à la prochaine écriture réussie, et le menu prévient (voir refus). */
+  var SEANCE = '';
+  function lisProgres() {
+    var d = null;
+    try { d = JSON.parse(SEANCE || root.localStorage.getItem(CLE) || 'null'); } catch (e) {}
+    return assainit(d);
+  }
+  function ecrisProgres(p) {
+    var t = JSON.stringify(p);
+    try { root.localStorage.setItem(CLE, t); SEANCE = ''; return; } catch (e) {}
+    try { root.localStorage.setItem(CLE, JSON.stringify(p, function (k, v) { return k === 'f' ? '' : v; })); SEANCE = ''; } catch (e) { SEANCE = t; }
+  }
+
+  function etoilesDe(p, id) { var x = p.m[id]; return x ? x.e[0] + x.e[1] + x.e[2] : 0; }
+  function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
+  function etoilesDuChapitre(p, id) { return MISSIONS.reduce(function (s, m) { return s + (m.chapitre === id ? etoilesDe(p, m.id) : 0); }, 0); }
+
+  /* Verrous doux : un chapitre s’ouvre avec les étoiles, ou dès qu’il reste moins de deux missions ouvertes à réussir (on n’est jamais coincé),
+     ou parce que le joueur a choisi de l’ouvrir quand même. */
+  function chapitresOuverts(p) {
+    var t = totalEtoiles(p), aFaire = 0, o = {};
+    CHAPITRES.forEach(function (c) {
+      if (t < c.etoiles && aFaire >= 2 && !p.ouverts[c.id]) return;
+      o[c.id] = true;
+      if (t < c.etoiles && p.ouverts[c.id] && aFaire >= 2) return;                 /* ouvert à la main : il ne compte pas pour ouvrir le suivant */
+      MISSIONS.forEach(function (m) { if (m.chapitre === c.id && !(p.m[m.id] && p.m[m.id].e[0])) aFaire++; });
+    });
+    return o;
+  }
+  /* la suite logique : la première mission jamais réussie d’un chapitre ouvert, sinon la première incomplète */
+  function suggestion(p, sauf) {
+    var o = chapitresOuverts(p), i, m;
+    for (i = 0; i < MISSIONS.length; i++) { m = MISSIONS[i]; if (m.id !== sauf && o[m.chapitre] && !(p.m[m.id] && p.m[m.id].e[0])) return m; }
+    for (i = 0; i < MISSIONS.length; i++) { m = MISSIONS[i]; if (m.id !== sauf && o[m.chapitre] && etoilesDe(p, m.id) < 3) return m; }
+    return MISSIONS[0].id === sauf ? MISSIONS[1] : MISSIONS[0];
+  }
+
+  /* Le résultat tel que le jeu 3D le donne (docs/JEU-QUAD.md, § 8.1), plus « parcours », « vehicule » et « qui » posés par le menu → objet sûr, ou null */
+  function resultat(a) {
+    if (!a || typeof a !== 'object') return null;
+    var m = a.mission ? laMission(String(a.mission)) : null, c = a.parcours ? leParcours(String(a.parcours)) : m && m.chrono ? m : null, e = Array.isArray(a.etoiles) ? a.etoiles : [], q = objet(a.stats);
+    if (a.mission && !m || a.parcours && !c) return null;
+    var fini = a.quitte !== true, ok = fini && a.reussi === true, v = possede(MACHINES, a.vehicule) ? a.vehicule : m ? m.vehicule : LIBRE.vehicule;
+    return {
+      mission: m ? m.id : null, parcours: c && c.permis.indexOf(v) !== -1 ? c.id : null, vehicule: v, qui: propre(a.qui, 14), quitte: !fini, reussi: ok,
+      etoiles: m && ok ? [1, e[1] ? 1 : 0, e[2] ? 1 : 0] : [0, 0, 0],
+      temps: centieme(nombre(a.temps, 0, 7200)), penalites: centieme(nombre(a.penalites, 0, 7200)), distance: Math.round(nombre(a.distance, 0, 2e5)), cause: propre(a.cause, 160),
+      stats: { vmax: Math.round(nombre(q.vmax, 0, 250)), air: centieme(nombre(q.air, 0, 600)), tonneaux: Math.round(nombre(q.tonneaux, 0, 999)), treuil: Math.round(nombre(q.treuil, 0, 999)), patine: Math.round(nombre(q.patine, 0, 7200)) },
+      fantome: typeof a.fantome === 'string' && a.fantome.length <= FANTOME ? a.fantome : ''
+    };
+  }
+  /* un essai de plus : étoiles cumulées, meilleurs temps, kilomètres. Rend { p, gagnees, record, avant (l’ancien meilleur temps) } */
+  function fusionne(p, r) {
+    var n = 0, record = false, avant = 0, x, i, c;
+    p.sorties = nombre(p.sorties + 1, 0, 1e6);
+    p.km = centieme(nombre(p.km + r.distance / 1000, 0, 1e6));
+    if (r.mission) {
+      x = p.m[r.mission] || (p.m[r.mission] = { e: [0, 0, 0], s: 0, t: 0, n: 0 });
+      x.n++;
+      for (i = 0; i < 3; i++) if (r.etoiles[i] && !x.e[i]) { x.e[i] = 1; n++; }
+      if (r.reussi) {
+        x.s++;
+        if (r.temps && (!x.t || r.temps < x.t)) { avant = x.t; record = x.t > 0; x.t = r.temps; }
+      }
+    }
+    if (r.parcours && r.reussi && r.temps) {
+      c = p.chronos[r.parcours];
+      if (!c) c = p.chronos[r.parcours] = { t: 0, v: r.vehicule, f: '', q: '', d: {} };
+      if (!c.d[r.vehicule] || r.temps < c.d[r.vehicule]) c.d[r.vehicule] = r.temps;
+      if (!c.t || r.temps < c.t) { avant = c.t; record = true; c.t = r.temps; c.v = r.vehicule; c.f = r.fantome; c.q = r.qui; }
+      else if (!r.mission) record = false;
+    }
+    return { p: p, gagnees: n, record: record, avant: avant };
+  }
+
+  /* ---------- « Chacun son tour » : 2 à 6 prénoms, un parcours, un passage chacun ----------
+     manche : { ordre:[indices des prénoms], res:[{ q (indice), t (s, 0 : pas arrivé), p (pénalités) }], f (fantôme du meilleur), n (numéro de la manche),
+     c (son parcours), v (sa machine) } : on ne classe ensemble que des temps du même parcours, quoi que l’on choisisse ensuite dans le menu */
+  function tourSain(t) {
+    t = objet(t);
+    var c = leParcours(t.parcours) || PARCOURS[0], r = { noms: nomsSains(t.noms), parcours: c.id, vehicule: c.permis.indexOf(t.vehicule) !== -1 ? t.vehicule : c.vehicule, manche: null }, m = t.manche, vus = {}, ok;
+    if (!m || typeof m !== 'object' || !Array.isArray(m.ordre) || !Array.isArray(m.res) || r.noms.length < 2 || m.ordre.length !== r.noms.length || m.res.length > m.ordre.length) return r;
+    ok = m.ordre.every(function (i) { if (i !== Math.floor(i) || i < 0 || i >= r.noms.length || vus[i]) return false; return (vus[i] = true); }) && m.res.every(function (x, i) { return x && x.q === m.ordre[i]; });
+    if (!ok) return r;
+    c = leParcours(m.c) || c;
+    r.manche = { ordre: m.ordre.slice(), res: m.res.map(function (x) { return { q: x.q, t: centieme(nombre(x.t, 0, 7200)), p: centieme(nombre(x.p, 0, 7200)) }; }), f: typeof m.f === 'string' && m.f.length <= FANTOME ? m.f : '', n: Math.round(nombre(m.n, 1, 999)),
+      c: c.id, v: c.permis.indexOf(m.v) !== -1 ? m.v : c.permis.indexOf(r.vehicule) !== -1 ? r.vehicule : c.vehicule };
+    return r;
+  }
+  function nomsSains(l) { // prénoms non vides, distincts, six au plus
+    var o = [], vus = {};
+    (Array.isArray(l) ? l : []).forEach(function (n) {
+      n = typeof n === 'string' ? propre(n, 14) : '';
+      var k = n.toLowerCase(), i = 2;
+      if (!n || o.length >= 6) return;
+      while (vus['_' + k]) { n = n.replace(/ \d$/, '').slice(0, 12) + ' ' + i++; k = n.toLowerCase(); }
+      vus['_' + k] = 1;
+      o.push(n);
+    });
+    return o;
+  }
+  /* le classement de la manche : les arrivés par temps, les autres ensuite ; deux temps égaux partagent leur place */
+  function classement(m) {
+    var l = m.res.map(function (x, i) { return { q: x.q, t: x.t, p: x.p, i: i, place: 0 }; });
+    l.sort(function (a, b) { return (a.t ? 0 : 1) - (b.t ? 0 : 1) || a.t - b.t || a.i - b.i; });
+    l.forEach(function (x, i) { x.place = i && x.t && l[i - 1].t === x.t ? l[i - 1].place : i + 1; });
+    return l;
+  }
+  function suivant(m) { return m.res.length < m.ordre.length ? m.ordre[m.res.length] : -1; }
+  function passage(m, t, p, f) { // un joueur vient de rouler
+    var q = suivant(m), l;
+    if (q < 0) return m;
+    m.res.push({ q: q, t: centieme(nombre(t, 0, 7200)), p: centieme(nombre(p, 0, 7200)) });
+    l = classement(m);
+    if (t && l[0].i === m.res.length - 1) m.f = typeof f === 'string' && f.length <= FANTOME ? f : '';
+    return m;
+  }
+  function nouvelleManche(noms, avant, c, v) { // la revanche : même parcours, même machine, et le dernier part en premier, il aura le plus à gagner
+    return { ordre: avant ? classement(avant).map(function (x) { return x.q; }).reverse() : noms.map(function (n, i) { return i; }), res: [], f: '', n: avant ? avant.n + 1 : 1, c: avant ? avant.c : c, v: avant ? avant.v : v };
+  }
+
+  /* ================================================================
+   * 3. Le module du registre
+   * ================================================================ */
+  var mod = {
+    id: 'quad', nom: 'Crampons', icone: '🚙', min: 1, max: 1, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
+    desc: 'Quads et buggys 4×4 sur le vrai relief de la Côte d’Azur\u00a0: franchissement, gués, boue et treuil, vingt-sept missions, sorties libres, et des chronos à se passer de main en main.',
+    regles:
+      '<h4>Rouler en une minute</h4><p>Le téléphone est votre <strong>guidon</strong>\u00a0: penchez-le pour tourner. Sous le pouce droit, deux pédales\u00a0: les <strong>gaz</strong> et le <strong>frein</strong>. ' +
+      'Plus le doigt est haut sur la pédale, plus vous appuyez. À l’arrêt, relâchez puis tenez le frein\u00a0: la machine recule.</p>' +
+      '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: le guidon passe sous votre pouce gauche.</p>' +
+      '<h4>L’école du 4×4</h4><ul>' +
+      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle.</li>' +
+      '<li><strong>La gamme courte (L)</strong> démultiplie\u00a0: plus de force, moins de vitesse. Pour les marches, les pierriers, et les descentes où le moteur retient la machine.</li>' +
+      '<li><strong>Bloquer (BLOC)</strong> fait tourner ensemble les roues d’un même essieu. Une roue en l’air tourne dans le vide\u00a0? Bloquez, l’autre pousse. Débloquez ensuite\u00a0: la direction est lourde.</li>' +
+      '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
+      '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez un arbre, tendez le câble, un filet de gaz.</li></ul>' +
+      '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater ne coûte rien\u00a0: on repart du dernier passage.</p>' +
+      '<h4>Chacun son tour</h4><p>De deux à six, un seul téléphone\u00a0: chacun fait un passage, le classement se construit, et le fantôme du meilleur roule devant.</p>' +
+      '<h4>Clavier et manette</h4><p>Flèches ou ZQSD pour rouler, C pour la vue, Échap pour la pause. Les manettes de jeu sont reconnues.</p>' +
+      '<p><strong>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</strong></p>',
+
+    create: function (noms) {
+      return { type: 'quad', players: (noms || ['Pilote']).slice(0, 1).map(function (n) { return { name: n }; }), phase: 'menu', n: 0, dernier: null, finished: false };
+    },
+    turnOf: function () { return 0; },
+    over: function () { return false; },        // le menu ne finit jamais : on en sort par la maison
+    aReprendre: function () { return false; },  // tout est déjà dans la progression du téléphone
+    bilan: function (state) {
+      var d = state && state.dernier;
+      return d && !d.quitte && d.mission ? { id: d.id, issue: d.reussi ? 'gagne' : 'perdu' } : null;
+    },
+    scoreOf: function () { return totalEtoiles(lisProgres()); },
+    gagnants: function (state) {
+      var d = state && state.dernier;
+      return !d || d.quitte || !d.mission ? undefined : d.reussi ? [0] : null;
+    },
+    summary: function (state) {
+      return '<div class="final-line"><span>' + GG.esc((state && state.players && state.players[0] || {}).name || 'Pilote') + '</span><strong>' + totalEtoiles(lisProgres()) + ' étoiles sur ' + MISSIONS.length * 3 + '</strong></div>';
+    },
+    redact: function (state) { return GG.clone(state); },
+    apply: function (state, player, action) {
+      if (!action || typeof action !== 'object') return { ok: false, error: 'Action inconnue.' };
+      if (action.type === 'vu') { state.dernier = null; return { ok: true }; }
+      if (action.type !== 'fin') return { ok: false, error: 'Action inconnue.' };
+      var r = resultat(action), f;
+      if (!r) return { ok: false, error: 'Résultat illisible.' };
+      f = fusionne(lisProgres(), r);
+      ecrisProgres(f.p);
+      state.n = (state.n | 0) + 1;
+      r.id = Date.now().toString(36) + '-' + state.n;
+      r.gagnees = f.gagnees; r.record = f.record; r.avant = f.avant;
+      delete r.fantome;                           // déjà rangé avec le record ; inutile de le promener dans l’état de la partie
+      state.dernier = r;
+      return { ok: true };
+    }
+  };
+
+  /* ================================================================
+   * 4. Les dessins : cartes en papier découpé, horizons, machines
+   * ================================================================ */
+  /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut. Courbes de niveau, pistes, routes et rivière tirées du relief laser et de la BD TOPO de l’IGN
+     (Licence Ouverte 2.0), puis simplifiées. « niveaux » va du plus bas au plus haut : chaque couche se pose sur la précédente et lui fait de l’ombre. */
+  var PLANS = {
+    barnabe: {
+      fond: '#5d6a51', teintes: ['#687659', '#758262', '#838d6b', '#929875', '#a3a480', '#b3b08c', '#c3bc9a', '#d1c8ab', '#ddd5bd', '#e8e2cf', '#f1ede0', '#f9f7f0'],
+      niveaux: [
+        'M-1-1l0 612 3 0 23 26 1 6 617 0 0-644z',
+        'M-1-1l0 599 7 3 11 14 17 15 4 8 0 5 605 0 0-644z',
+        'M118 521l-1 17 2 1 4-8 0-5zM-1-1l0 588 10 5 10 9 7 11 14 8 5 9 4 14 594 0 0-644zM243 598l1 4-4 4-11 4-4 0 4-11 5-6 3 0zM396 407l4 11-3 11-6 5 0 4 3 7 3 4 7 1 5 5 12 18 1 8-6 7-3 0-5-3-7 2-10 7-10 15-9 3-4 7-7-3-10 1-9 8-3 0-2-9-16 2-7 8-12 5-5 6-7 1-3 10-3-1-2-5-10 12-9 2-10 14-9 6-4 0-2-5 0-8 6-4-5-2-14-16-7-3-20 14-7 13-9 5-5 7-12 8-5 7 0 7-6 1 2 6-4 3 0 10-10 9-6 1-6-5-10-3 2 8-4 8-10 1-3-3 2-5-5-1-4 7-4 3-12-3-6-8 0-6 5-5-2-9 2-11-10-14 4-2 4 5 4-2-7-8 3-11 2-21 2-3 8 1 2-14 9-6 14-2 2-4 0-13 4-8 7-2 1-8 2-3 18-1 2 3-2 14 3 5 5-1 3 4 6-13 8 2 3-4-1-12-5-4 2-10 8-5 6 0 1 9-2 7 3 3 10-6 5-1 7 8 9 4 14-1 11 6 5-2 9 1 3-3 5-15 9 2 11-6 16-3 7-4 6-9 7 1 7-4 20-20 8-14 14-1 13-8 5 0z',
+        'M-1-1l0 355 3 0 11-9 1 1-5 27 1 7-2 14-4 12-5 2 0 167 3-2 3-23 4-8 5-1 20-18 12 0 25-16 11 0 10-15 0-7 3-8 8-6 5-8 1-5 8-2 12-11 7 3 14-1 4-4 8 2 7-11 6-4 9 3 5-4 3 0 6 4 6-4 17-1 1 1-1 9 8 13 17 7 9 0 14-6 7-1 9-5 19-5 11-9 6 3 5 0 7-3 8-9 6-15 14-18 2-9 12-16 7-5 6 2 7-11 12-9 1-3-1-9 3-3 7 3 4 4 0 3-17 27-2 13 2 3 8-2 8 5-7 18 5 21 0 9 5 15 7 12 9 9 7 0 2 5-5 6 0 6-5 8-4 10-8 10 1 19 7 6 7 0 7-16 8-12 2 0 4 5 5-1 3 1-6 14 1 8-2 6-15 7 0 17 7 5-1 15 2 2 7-1 2-3 2-13 7-3 6-13 17-8 4-5 3 1-14 23-10 8-2 8-4 4-17 31-10 7-7 12-6 4-1 3 210 0 0-122-5-2 0-6-4-6 1-13 8-2 0-493zM485 522l1 6-8 18-7 2-1-4 3-8 8-12z',
+        'M636 586l-8 6-8 3-4 4-8 16-20 14-2 6 1 8 20 0 1-8 13-16 3-1 2 3 3 0 10-12 4 0 0-12-4-1zM576 576l-2 9 3 4 7-6 0-4-6-1zM326 401l0 4 7 5 5-4 0-4-6-3zM440 389l-2 7 9 13 3 0 9-6 9 9 8 0 11 7 11 1 3-2-2-13-10-13-8 0-3-4-15 1-6-4-14 1zM-1-1l0 258 10-1 10-4 3 5 1 11 6-3 8 8 3 5 4-2 2 2-1 6-16 39 2 10-1 9-8 16 0 19-6 23 0 7-14 17-3 0 0 74 9 0 8-3 9-13 12-4 2-7-2-11 10-14 13-1 7-7 4 0 8-5 8 1 6 3 8 0 10-6 8 2 7-6 20 3 11-9 8 0 8-6 6 1 7-7 7-2 25 7 13-2 3 6 0 10 3 5 12 6 22-1 5-1 7-6 7 0 8-3 7-7 3-8 7-5-1-8 4-6 2-21-1-30 3-3 18-4 4-3-2-4-10-3-1-2 12-6 3-13 6-5 20 3 11-2 22 12 8-3 14 1 15-3 13 6 8 0 4 2 10-2 5 2 7 10 13 5 2 7-1 13-3 5 1 3 3 2 13-7 1 6 9 10-1 5 8 1 8 8 3 5 5 3 8-2 4-14 15-12 3 1 1 5-3 7-17 13 1 5-4 11 4 13 0 7-9 19-1 6 3 1 3-3 2 0 3 4 2 9-2 3-5-1-4 2-5 7 2 5 10 1 3 4 4 0 1-5-5-8 4-3 0-7 2-6 8-7 10 1 11-9 1-6 3 1-3 14 1 7-3 3 3 8-1 4-3 1-12-7-13 7 4 7 8 4 3 11-1 4-3 1-12-7-6 1-1 3 2 11 5 7-3 8-8 5-2-3 1-7-5-1-6 6-4 0-3 3 2 4-2 11 4 5-5 9 3 6 5 2 0 2-25 13-6 7-15 0 0 10-10 16-4 20 2 1 4-3 1-7 4 0 2 5 0 3-5 7-1 8 22 0 1-7 8-7 3 1 3 7-1 6 14 0 0-11-7 2-4-4 1-16 4-2 0 6 7 6 3 0 4-4 5-13-2-4-5 0 0-4 4-3 4-12 0-9 3-11 3-1 4 3 4-1 5 6 3-1 3-16 5-10-3-8 3-4-1-4 4-5 0-9 3-2 8 3 5-1 6-16-2-15 15-4 3-6-5-5 0-4 8 0 6-9 4-1 0-455zM523 601l4 2 1 4-12 11 4 6-1 4-3 2-5 0-2-2 0-10 4-2 2-10zM556 549l1 9-3 2-5 0-2-4 1-5zM561 532l5 0 2 4 0 6-4 5-7-3-2-4zM549 522l4 2 0 6-2 2-4-2z',
+        'M623 326l0 4 5 5 5-4 10-2 0-6-17 0zM632 309l1 3 10 4 0-8-9-1zM-1-1l0 207 10-4 14-15 16-4 9-7 5 12 2 12 8-1 6 6 1 6 5-5 9-1 3-6 0-5 3-3 4 7 1 11 11 3 6 8-2 5-7 2-6 7-12 5-12 12-30 67 0 27-7 21-1 24-3 16 3 11-7 7-12 5-3 3-3 11-3 4 7 13 3 3 4-4-1-10 6-8 4-13 11 2 5-3 3-6 22 1 9-5 5 0 3-8 9-8 2-7 11-8 9 10 12 4 6-1 9-9 6 5 8 2 10-1 7-8 9 6 16-6 6 6 15 6 12-5 4 8 10 11 28-2 13-3 17-31 2-20-3-13-6-12-5 0-6 4-5-1 5-16-11-6-1-3 2-3 12-4 0-6-2-5 1-4 10 0 4-4 8-2 6-12 3-2 8 3 12 1 25 14 10 3 9-1 20 9 13 0 6 2 8-1 13-6 12 0 14-4 15 3 31-1 7-4 10-1 14 2 14 0 5-2 19 1 16-5 11 4 9 8 7 0 14-7 0-288z',
+        'M-1-1l0 186 2 0 8-9 3-13 10-17 6-6-1-5 2-3 5 0 9-4 9 2 12-6 10 5 14 13 7 13 9 0 14 14 10 1 22-11 13 5 2 4 0 28-3 13-5 3-11 12-3 13-20 11-13 0-17 4-9 6-7 9-13 33-8 38 1 11-7 20 0 5 5 11 6 0 5-3 9 1 2-14 10-4 0-9 14-16 5-2 6 2 7 10 24 7 10-1 14-9 6 2 3-5-1-5 5-3 2-4-3-11 0-6 6-5 12 2 19-23 2-10 6-9 5-1 4 2 3-3 1-12-3-4 0-3 2-5 10-7 18-1 10-7 5 0 9 3 8-2 19 12 21 9 9 10 34 16 22 4 18 6 12 0 20-8 28-1 13 2 20-4 16-6 41-2 16-3 23-9 14 3 7 3 5 6 9 0 0-269z',
+        'M98 265l-5 3-5 7-2 7 0 16 9 16 7 7 3 0 10-10 8-2-1-6 6-2 3-6 1-12-4-7-26-11zM-1-1l0 99 37-14 7 0 9 3 8-10 4-1 7 12 13 14 8 4 5 11 26 22 7 3 5 0 20-16 8-2 7 4 14 28 19 11 8 13 2 7 6 7 28 11 32 5 11-1 9-4 22-1 10 20 7 8 11 4 17 17 19 8 23 4 12 6 8 0 14-7 28 2 28-1 47-15 29-1 29-10 40 3 0-243z',
+        'M-1-1l0 51 5 1 11 12 9 6 8 2 11-7 9-2 15-10 4 6 9 5 14 19 10 4 25 24 10 3 8 0 13-6 9 0 12 11 10 16 5 6 30 13 6 9 9 7 6 2 12-1 19 12 19 7 12 0 30-9 2 3 0 18 5 10 7 8 10 4 12 13 18 9 34 7 17-3 13 0 8 3 29-1 30-9 27-14 19 1 32-4 41 1 0-127-22 0-3-2 1-6 6-7 18-14 0-71-147 0-6 12-2 16 0 37-3 2-20 1-14-7 1-13-4-48z',
+        'M507 35l8 19 9 10 46 17 14 2 16-6 15-9 8-13 4-22 13-20-15-8-14-4-1-2-91 0-3 9-9 17zM77-1l14 23 8 7 7 0 4 32 11 14 14 10 18 8 8 0 9-4 5 0 16 17 11 19 5 5 13 0 35 17 21 5 29 19 10 0 37-19 5 13 5 8 2 22 8 8 6 1 9 12 14 1 22 16 34 0 13 4 16 1 25-7 43-20 23 2 50-2 16 2 0-97-30 1-54 12-24-10-8-9-12-9-16-9-33-10-31-4-2-3 1-54-2-22z',
+        'M405 131l6 22 6 11 10 10 7 16 11 15 10 4 15 3 11 8 9 0 16-5 34-17 9-8 15 5 17 2 62-4 0-60-36 3-25 7-19 9-6 1-7-3-46-32-26-13-23-6-17 2-17 16-9 6zM528 34l0 5 4 5 17 4 32 14 10 0 8-10-4-14 4-5-12-6-7-6-17-7-14-1-14 7zM137-1l2 8-3 18 4 5 6 0 5 2 1 12 3 9 5 8 6 2 6-5 5-10 10 0 2 3-2 10 2 10 7 11 7 6 10 20 8 3 15 2 18 10 24 8 9 0 20 4 11-1 19 2 11-10 38-17-13-10-1-3 5-3 14 0 4-2 16-24 6-21 0-47z',
+        'M643 157l-15-1-20 3-10 4-3 3-1 3 2 2 25 0 22-4zM499 143l0 7-8 9 0 2 5 8 13 14 6 1 5-3 5-9 0-8-9-11zM223 59l4 9 8 10 10 4 15-3 4 5 18 9 13 1 15-4 21-1 10-10 7-2 10-11 21-5 9-4 5-5 5-14-2-27-3-12-151 0 2 12-20 38z'
+      ],
+      pistes: 'M0 17l32-10 25-7M214 186l-3 32M211 219l-2 8-10 26-28 55 1 20-3 12-10 24-8 12-34 21 2 10-29 56-10 21-6 22-7 17-11 54-4 42 3 15 3 6M0 125l8 12 11 4 17-1 11 7M351 424l7 23-3 15-4 5-1 5 3 23 5 2 18-1 18 1M286 570l-8 7-8 2-5 10-11 14 11 3 10 10 6 1 10 10 5 13M479 0l5 13 3 24 5 16 8 14 13 9 38 11 18 9 6 2 38-8 14-10 13-6M369 296l-13 3-5 3-3 6-2 16 6 12 10 15 1 8-2 9M361 368l2 23-3 15-9 17M351 424l-23 26-12 4-10 10-8 4-5 7-10 9-10 4-9 10-14 11-12 7-9 9M163 626l-3 7 1 7M640 559l-11-11-33-39M596 509l-7 2-7 0-9 14-6 18-6 11-7 17 2 19-20 24-2 17-4 9M632 278l-16 11-22-2-8 4-7-3-15 0-6 3-7-5-24-6M578 77l-62-11 5 7 10 8M269 539l-2-15 1-31M507 471l6-6 6-2 3-6 5-3 1-13M485 370l-2 5-8 6-2 6 2 2M213 192l-2-1-12-23-16-9-12-22-5-8-4-2-4 1-13 9-11 17-8 3-22-3-12 2-14-6-8 2-11-6-12 1-5 10-3 13-20 25-5 18-14 21M391 53l-4 4-12 2-17 11-7 10-13 12-5 23 6 4 7-1 5-3 4-10 6-1 20 8 5 4 7 11 3 7 5 0 6 4 17 4 10 0 4-2 3 1 9 11 7 22 4 3 6 10 16 5M165 207l0-8 2-19-2-12-11-14-3-1-3 0-7 6-10 3-3-1-1-4M521 459l0 3-3 7 3 6 1 7 4 8 14 13 1 4-8 12-14 6-9 12-13 12M24 189l11 8 7-2 10 9 9 3 2 2 0 8 4 6 16 13 7 1 13-2 18 2 10-6 6 0 4 2 1 11 4 5 12-6 33-35M508 350l8 0 15 6 8-2 7 8 13 6 10-11 7 1 10 4 8-2 13-7 3-7 5-4 5-1 11 2 9-3M640 320l-11-4-6-6M14 210l-14 9M522 83l15 8 6 9 18 7 17 0 22-7 3-2 1-3M338 60l-18-1-22 10-4 6 1 4 3 3 38 18M619 287l1 11 5 6-3 10-11 17-2 16M516 329l-4-2-20-1-6-2-2-9 2-4 6-2-1-5-4-1M623 300l-2 9-13 23-1 21M372 569l-5-5 1-13 2-11-8-7 2-7M449 151l7-18 3-3 18-1 3 3M508 399l4-7 1-13 4-14 4-3M624 258l-8 2-1 3 17 15M366 524l1-4 6-5 6-9 2-8 2-2M263 273l7-6 3-5-2-17M484 495l-5 5-5 7-13-6M297 257l-10 6-5 16M108 178l16-20M449 328l7-1 7-8 4 0M47 148l6 3 12 1 12 14 8 1 9-2 6 1 9 13 14 5 15 10 15 4 11 8 30 3 32 19 12 3 8 6 13 5 22 6 27 17 21 9 12 4 14 11 17 8 11 1 23 12 7-2 12 4 8 0 6 1 8 7 1 5-12 4-2 3M286 570l15-14 15-1 16-5 10-10 7-4 5-6 9-3 14-11 6-7 5-9 5-3 6 0 12 5 10 0 8-3 5-9 9-4 7 5 3 7 5 4 7-5 9-3 10 1 6-4 4-5 8-4 7-15 1-8 7-4 12-14-5 0-1-3 6-6 4 0M510 75l-2 6-4 2-53 0-10 2-10 5-14 21-9 6-7 8-10 2-15-4-8 1-16 6-27 15-25 0-13-4-15-2-15-3-2 1 1 3 22 12 15 18 10 9 8 1 21-4 4 1-24 12-13 2-45-6-14 2-12-2-14 1 3-4 11 1-2-6 1-2 16 1-7-12 2-2 11-2 1-2-16-18-14-11-9-2-4-3-21-50 1-11 15-20 4-9 7-11 4-23M123 640l3-2 18 0 8-4 5-5 13-9 11-17 2-8 4-6 1-9 8-14 5-12 16-22 11-7 4 1 6 12 15-2 15 2 5 16 8 9 2 5 4 1',
+      routes: 'M449 325l1 9 3 6 4 4 9 3 20 24 6 13 14 12 29 35 18 17 9 28 5 8 25 23 9 2 9-3 3-5 2-14 15-10 10-15M520 287l-6 18 3 20-6 20-12 16-13 11',
+      eau: ''
+    },
+    esterel: {
+      fond: '#41503a', teintes: ['#4d5a3f', '#5d6545', '#726c49', '#8a704c', '#a2714b', '#b4704a', '#c37551', '#cf8260', '#d99474', '#e2a98c', '#ebc0a8'],
+      niveaux: [
+        'M-1-1l0 644 644 0 0-356-23 1 15-15-10-10 18-5 0-259-115 0-2 4-7 1-25-1-6-2-1-2-9 0-1 2-2-2-392 0-1 10 3 3-1 2-7-2-8-9 0-4z',
+        'M92-1l1 5 5 1 4 6 0 10-4 11 2 7-8 5-2 6 1 5 16 17 17 0 14 14 8 3 1 6 6 4-1 2-12-1-14-9-14-1-3 3 2 12-11 19 1 14 10 10 14-3-8 9-6 3 12 30 9 4 0 21 17 5-3 5 2 7-2 23-2-1-4-8-9-3 3-7-3-7-11-8-10-2-1-9-4-6-6 0-3 4 1 4-3 2-3-1-3-4-2-16-8-9-11-7-23-2-8 5 1-7 3-5 10-4 6 0 3-4 0-25 4-13-8-18-3 0-1 10-3 4-4-1-6-10-6 11-24 5 0 10-9-2 0 515 644 0 0-83-16 6-7-1 17-12 6-1 0-250-5 2-8 12-4 22-14-17-20-5-18 7-8 8-25 13 28-36 11-9 22-8 9-10-1-2-11-4-22 1-2-2 24-10 24-17 20-9 0-57-10-3 5-8 5-1 0-106-16-6 11-12 5-1 0-30-27-7-26-3-9-3-1-2-11 0-11 13-7 4-4-1-2-6-6-1-10 5-20 6-12 12-5-4-3-12-7-3-16 14 3 11-2 13-9-7-5-2-16 9-16 6-5 10-7-5-8 0-31 5-4 3 0 13-6-8-22 5-17 1-18 5-9 5-16 1-21 10 17-14 15-4 28-13 28-6 23-17 10 0 34-9 19-13 20-20 5-1 2-5zM66-1l-67 0 0 97 8-3 5 1 7-3 43-39 15-30-12-16z',
+        'M623 30l-13-9-9-4-22-2-15 10-20 6-6-6-19 5-4 5-7 17-7-4-14-2-9 16-11 10-6 0-2-10-6-5-19 7-3 3-5 25-4-1-17-16-19 3-5 6 0 13 4 16-1 11-10-14-21-20-15 0-16 3-6 5 5 12 3 15 0 8-4 8-2-2-1-8-8-14-23-13-15 6-11 10-18 23-6 15 1 11 6 14 2 42 6 21 8 11 13 8 16 4 10 5 16 3 5 10 19 20 4 13-9-10-31-16-32-2-13 10-3-7 1-11-17-10-5 0-14 9-4 5 0 10-4 0-5-28 6-12-1-6 4-10-3-10-5-7-3-14-7-9 4-14-6-9-1-9 4-5 0-4-9-10 3-8-3-5-10-5-12 1 2 9-9 7 2 8-5 7 13 4 3 5-13 15-1 4 3 4 11 5 12-3 4 3 2 10-4 8-1 8 3 6-9 7-1 4 9 10 8 3 3 8-4 5-9 3-1 10-9 10-4 18 7 11-10 23 5 9-5 4-15 28 0 32-6 15-11 6-1-2 7-16-9-9 8-2 2-5-7-16 0-8 3-5-1-6 5-9-6-12 1-5-3-14-9-5 2-19-8-6-3-10 2-7-1-5-5-5-9-2-10-5-1-7 2-14-3-4-5 0-11 7-9-10-12 1-4-11-6-1-9 15-24 6-8-8 2-13-1-6-7 0 0 421 644 0 0-64-5 3-6 12-6-5-3-9-7-3-10 2-7 10-10-13-15-7-7-7-5-1-11 8-15 15-7 3 8-15-3-10 10-6 3-9 20-8 2-3-2-8 4-2 12-1 2 6 13 10 22 1 9-6 14-3 0-67-6-2-1-8 1-3 6-1 0-97-4 1-15 12-17 7-1-3 6-16 0-12-7-10-12 0-31 14-11 7-6 8-17 0-11 5-5 6-18 0 19-29 19-12 15-20 24-23-5-6-7-1-29-13-16-2-4-2 18-8 49-1 14-6 24-17 6 0 8-6 0-13-6-9-1-7 3-8-13-6-3-5 6-12 18-22-1-11 4-16-10-20-5-23-3-3-19-8 4-12 7-2 13-15zM113 52l6 5 13 2 8 9 16 5 6 6 6 1 4 6 0 7 4 9 12 17 16-1 18-10 10-1 8-9 3-14 10-1 26-14 8-1 12-6 42-14 9-4 15-14 24 0 5-4 6 2 4-4 15-4 17-12 2-9-32 0-2 4-10 6-5 7-9 2-16 0-6-2 7-17-46 0-8 13-11-11-11 5-6 7-11 7-4-1-10-12-15 0-5 3-8 11-11-7-9 3-3-1-1-5 2-12-16 0-1 4-3-1 0-3-75 0 2 10-1 18 7 6zM55-1l-56 0 0 73 13 1 5-2 9-11 24-15 7-16 7-6-2-7-6-6z',
+        'M521 621l5 11-2 11 119 0 0-29-8-2-6 1-8-6-6 2-5 5-30-20-4 1-8 9-14-1-12 3-8 6-5 7zM578 40l-9 0-17 7-10 11-3-2-7-14-7-1-2 12-10 17-4 0-9-5-6 2-13 10-15 15-3 6-9 3-5-2-5-10-11 23-5 4-3-1-5-11-17-14-4 1-2 8 4 21 0 18-3 9-12-5-12 1-7-22-17-14-10-1-2 11 3 22 3 6-14 12-16 17-6-3-4-10-2-24-5-10-10-6-6 0-7 5-9 11-11 19-1 11 9 23 0 31 6 22 5 6 11 5 5 0 13-6 6 5 9 2 13-1 11 29 17 33-2 18 3 6 16 16 16 7-9 7-7 1-8 10-6 23-4-11-1-27-10-4-6 2-10 29 2 15-3 7 0 8 3 8-6 15-7 8-2-1 1-14-8-9-16 2-17 5 4-7 18-12 5-8 2-18-4-12-19-7-9 0-15 7-4-7 8-7-4-7 2-4 16 3 16-4 7 1 5-3 3-5-1-8 5-6 2-9-12-7-10-1-14 5-12 8-13 5-5 5-14-3-7-4-8 0-11 12-12-1-2 2 0 7 5 9-14 8-6 8-7 13-4 18 0 17 10 16 16 17 8 2-2 11-6 4-4-5-6-2-3 3-10 1-8 6-13-9-6 0-17 19 2 5 10 13-23 2-9 12-21 19 1-12 6-11 3-22 7-7 1-14-6-4 6-14-10-14 5-7 9-2 2-5-11 5-10-3-7 0-7 3-7-12-6-3 3-2 11 3 15-3 11-14 15-2 5-3 0-8-6-11 1-29-16-18 0-12-7-12-1-9-4-4-15-6-9-9-10-1-9-4-13 1-13-2-10 3-6-4-5 0 0 372 478 0 1-6 9-7 14-1 8-5-2-8-18-6-12-10-23-4-5-4 7-1 14-6 8 0 6-9 11 7 5 0 13-11 0-4-19-9-1-4 5-4 9-2 11-14 19-7 12-18 20-4 19-7 17 12 9-1 7-12 1-7 9-8-2-7-9-8 2-9-2-14 23-16 0-15-3-1-12-27-25 5-13 7-3-1-1-14 11-24 1-6-3-3-10 2-20 11-15 19-10-5-5 0-24 11-33 3-8 3-4-1 1-10 4-9 14-15 2-11 19-14 13-5 20-22 7-13-7-5-12-4-35-4-24-8-16-1-4-3 16-10 29-12 24-6 35-2 15 7 10 0 5-4 11-2 20-19-7-10 0-8-17-23 7-11 14-9 8-17 1-15-10-21 0-6-4-11-17-6-5-8-3-16 3-14zM45 18l-5-3-5 0-13 5-8 12 0 9 2 2 8 0 15-7 5-6zM132 7l2 5 5 2 6 0 2 10-4 9 0 7 9 11 17 8 18 15 6 17 8 7 10 0 13-4 4-6 0-14 4-3 12-2 17-7 8 0 30-15 22-3 12-7 4-6-6-5-21 6-14-2-20 9-18-2-8-6-5 0-10 7-8 2-9-5-9 2-10-1-7-8-8-3-6-8-5-3-26-6-7-5-5 0z',
+        'M567 629l12 14 64 0 0-10-10-3-24 2-21-11-6 0-9 7zM287 398l-6-3-14 7-3 5 4 3 8-1 10-6zM-1 288l0 102 14-2 13 7 34 9 22-11 8-13 4-14 2-20-20-34-27-18-23-5-7 0-7 4-6-4zM598 103l-5-4-9 2-10-2-8-12-8-4-13 9-11-12-3-1-10 13-5 0-7-3-6-8-4-2-14 13-8 15-14 13-14 1-17 16-5 0-8-5-3 4 1 16-11 14-7 1-10-10-7 0-13 6-11-6-12 9-20 22-9 3-13-5-8-7-8-14-5-19-3 1-9 15 0 4 7 22 0 24 5 19 4 4 18-1 18 6 18 1 6 8 8 17 4 16 12 28 4 19 5 8 10 8 20 2 10 4-8 14-8 8-18 11-6 9-2 15 6 16-13 3-4 14 1 4-2 1-6-3-6 4-19 21-6 14-1 26 4 6-11 4-8 8-4-21-9-9 1-11-4-13-4-3-7 0-13 5-19-8 0-12-3-10-15-12 7-14 1-11-16-31-4-2-12 5-13 2-7 6-7 12-2 18 12 14 29 10 0 12-5 13 6 9-3 7-13 11-8 11-22-15-11 5-12-1-2 3 13 22-3 18-5 1-5-5-4 1-13-6-11-2-10 9-3 14-13 3-14 11-6 0-4 5-9 2-12 9-2-12-15-4-1-2 18-12 8-2 10-13 0-9 7-20-3-8-1-25 2-9-11-9-12-4-13-10-7 2 0-16-11-4-16-15-9-4 0 241 435 0 0-9 11 0 18-7 3-8-12-3-11 1-15-11-25-3-18 8-4-4 12-12 37-22 7-15 13-2 17-10 5-8 19-5 9-12 33-27 10-4 22-3 17-9 17-5 6-14 1-18 11-16 0-15-3-3-6 0-21 10-6 0-6-8-6-16-4-1-13 7-8 0-5-8-5-2-9 8-23 9-22 2-21 5-9-2-1-8 3-26 19-23 6-18 33-19 16-18-34-2-50-13-20-9-6-9 13-9 28-13 14-4 19-11 21-3 11 2 7-3 13 1 7 4 10-3 8 2 5 7 8-5 11 2 7-2 4-6-8-4-7-18 1-7-7-2-10-12 8-19 16-10 9-13-1-24zM204 57l7 7 7-6-2-3z',
+        'M-1 421l0 142 8 0 12-4 21-22 17-9 8-26-9-33-11-6-33-6-1-6 7-16-7-7zM206 398l-6 9 3 7 9 4 6 0 3-5 0-10-8-6zM591 437l-6-4-15-4-10-11-5-3-9 0-11-4-14 0-17 11-22 2-19 6-17 0-10-11-3-11 2-26-1-10-2-1-27 20-8 10 4 30-9 3 0 5-4 5-1 18-3 2-12-3-10 4-10 10-5 9 0 22 15 17-1 2-8 3-15 2-25 16-3 4-13 0-5-17 3-6 0-9-11-16-6-4-5 1-19-10-8 0-24 14-11 18-26-10-3 1-1 20 4 16-2 6-10 3-7-2-10 6-13-9-7-3-9 13-17 3-20 13-4 6-7 2-10 11-10 7-6 10-10-2-8-33-17-1-19-5 0 70 356 0 0-6-6-8 3-10-12-11 6-10 21-17 22-5 17-8 7-6 9-20 19-3 6-9 10-2 22-11 21-16 8-11 16-11 17-6 18-2 23-10 4-5zM-1 305l0 67 5 0 6 4 6-2 7 8 9-1 18 7 10-3 19-28 0-9-15-24-7-7-15-9-11-2-15 2zM381 269l-2 13 13 41 7 6 36 6 9 7 4 8 5-1 9-12 2-9 14-13 0-3-13-6-40-12-19-9-19-15zM594 114l-5-3-5 5-5 1-22-6-9 4-6-5-5-1-14 5-9-1-11 3-4 3-11 3-9 6-5 1-6 7-7 1-6-3-6 3-10 18-6-3-6 2-4 11-4 2-3 8-12 5-8 0-8-4-27 2-27 25-11 3-22-3-3 3 0 5 6 6 47 13 10 9 4 8 13 10 3-1 8-13 20 1 11-2 51-17 13-10 27 2 4-3 6 1 13-3 9 5 4-2 6 2 4-2 6 1 8-5 0-4-5-12-10-7-1-7 2-5 7-4 5-8 0-11 9-4 7 0 8-6 3-10z',
+        'M44 483l-30-8-15 0 0 72 18-8 28-25 4-10 0-7zM565 447l-13-15-12-3-12 0-16 7-23 2-18 7-16 3-14 0-15-9-12 21-10 5-11 15-18-2-9 2-2 3 0 9 4 8 17 13 6 14-1 5-11 10-7-1-22 5-28 17-23 9-11 0-10-4-6-8 6-22-4-19-17-9-13-1-11 7-7 15-5 5-7 2-17-4 7 22-9 12-24 5-12 6-5-1-8-7-3 0-9 5-15 3-12 6-9 7-10 14-14 13-1 7-7 8-7-3-6 2-7-1-12 1-11-12 1-19-2-8-6-3-17-1 0 53 329 0-2-18-11-14 0-9 14-16 33-25 19-1 12-4 6-6 3-11 6-10 11-5 9-1 49-23 13-9 6-10 19-16 11-2 4 3 9-8 9-1 14-5zM-1 327l0 31 13 1 23 12 6 1 4 5 5 0 4-3 11-20-7-15 2-5-9-7-27-5-13 0zM560 139l-2-3-6 1-18-4-23 3-13 6-10-1-6 7-8-1-8 7-7 2-8 11-14 5-5 8-14 11-17 5-36 1-6 6-3 7 6 6 12 5 19-3 17 6 10 0 33-10 26-15 13-1 17 3 27-6 7-18 15-22z',
+        'M2 607l-3 0 0 24 2-1 3-9 0-12zM307 632l-7-9-10-24-26-15-13-11 1-15 8-22-4-4-6-1-8 7-2 7-11 12-3 9-10 9-19 8-25 6-15 7-3 0-13-8-20 6-9 6-22 28-2 7-5 8 226 0zM35 498l-36-6 0 38 13-5 18-18zM502 457l-7-3-29 8-22 3-10 7-8 9-10 4-12 12-1 4 7 6 15 0 17-8 22-7 9-6 5 1 8-6 3-9 9-4zM51 337l-2-2-9 1-9 3-12 1-3 3 2 4 12 6 11 12 7-6 3-9-3-8zM483 178l30 1 3-5-21-2-6 1z',
+        'M291 639l-15-25-19-15-14-7-18-1-47 13-18 7-6 0-16-7-10 3-6 4-12 15-8 17 189 0z',
+        'M273 640l-13-17-24-13-21 1-31 7-20 7-15-1-16-6-10 7-4 10 1 8 153 0z',
+        'M252 641l-17-14-13-1-33 9-39 5-1 3 103 0z'
+      ],
+      pistes: 'M40 640l7-2 17 2 7-3 3-4 6-3 0-8 11-11 9-12 7-7 10-6 26-7 4 1 6 6 4 0 13-6 28-7 6-4 6-7 4-13 14-9 14-20 5-2 11 1 8 5 3 4 0 8-8 22 2 12 15 11 10 4 15 2 11-3 23-13 20-14 27-13 12-9 8-12-8-9-8-19 10-6 14-16 6-3 8-24-10-24-8-14-1-7 4-8 17-17 13-17 4-11-1-9-6-6-7-4-30-6-6-3-14-33-4-18-6-10-11-8-5-9-8-6-7-2-19 1-15-4-19 3-4-2-6-12-3-28-2-3M341 311l-4-6-12-10-19-13-23-10-5 0M92 147l11 5 1 7 3 8 10 16 7 8 5 2 1 8 5 9 14 7-1 5 2 8 0 20 2 17 9 30 5 48 6 9-3 3-10 24-1 47 5 9 22 19 11 6 1 7-3 2-9-2-4 4-10 3-6 6-17-3-3 2-3 4 4 9 13 14 7 9 4 22-1 3-6 0-6 4-23-3-7 16-7 5-7 1-17 13-10 13-8 14-9 11 1 6-3 9-22 3-11 6M396 534l4 8-2 8-4 5-10 6-21 6-25 25-7 14 1 3 16 8-1 10 9 7 4 6M380 640l3-10 14-4-5-6-1-3 11-9 27 0 13 8 21-4 10 2 1 7-7 11-5 3-14 5M455 640l13-3 14-10 6-2 14 1 10-5M513 621l13-7 14-15 16-11 8 0 3-9 3-2 15 2 14 12 3-1 7-11 10-1 3 3 5 9 3 2 2-1 4-13 4-6M481 640l1-4 6-3 10-1 13-8 2-4M513 620l12-8 10-18 11-10 6-17 7-9 5-3 6 0 10 3 15 8 17-2 15 4 4-5M234 134l-10 18-3 19 9 31 3 18 8 19 10 14 12 12 15 7 6 7 1 3-16 3-14 25-15 2-6 8-10 0-10-3-13 8-4-3-3-5M194 317l-4-8 0-5 8-21-1-7 7-15-2-10-2-19-7-21-8-29 0-12-6-12-1-19 1-14M640 369l-37 23-16 12-5-2-5-14-2-10-2-2-8 16-13 9-10 1-9-5-35 15-21 4-15 7-14 1-4-2-5-6-4-9 1-41M325 640l-5-16-10-9-4-17-1-8 2-4M539 197l-28 7-17 2-13 4-9 8-6 4-42 17-36 5-6 9-1 12-4 3M74 0l3 11 9 6 1 6-22 45-1 7 4 17 12 22-1 26 5 15M239 313l0 11 7 2 1 6 5 4 1 3 0 10-6 22 3 27 3 12-10 11-10 7-5 16-13 22 2 12-12 12-5 9-3 0-4-7-5-3 0-5-2-2-10-6-7 1M181 40l13 15 12 3 8-1M513 620l8 12-3 8M513 621l5 1 9 6 3 12M587 640l-3-8 6-3 6 2 14 9M83 158l-1 6-4 6-8-2-7 3-11 1-9 2-3 6-2 8-6 7-4 10 1 21-2 4-3 0-5-12M18 218l-6-12-9 5M0 606l4 0 3 2 2 15 3 7 11 7 2 3M195 318l-8 6-4 6-9 16 3 10-6 4-6 9M217 149l8-24 10-9M619 174l-1 4 0 3 11 4 6 4M601 45l-8 9-1 8M26 231l0 3-3 4 1 2 10 2 11-3 3 5M390 243l1 8 3 4 11 8 7 3M191 203l-8-3-10 3-16-2-7-6-3 9 1 6-5 2-7-1M625 162l-1-3 7-12-1-8-2 1-2 7-3 5-2-18M89 132l0-8 5-8 3-11 0-10M251 110l-1 7-15 16-5 14 0 12 7 18 8 11 11 41 2-1-1-14 1-22 9 43 5 7 8 5-6-7-2-6 0-45M148 10l22 13 10 17-1 5 6 8 8 6 9 3',
+      routes: 'M524 0l-45 3-18 15-14 16-17 12-27 9-35 8-17 11-31 6-17 8-7 5-17 1-43 22M235 116l-34 10-27 0-15-6-8-1-9 7-15 6-14 14-20 2M582 83l-7-4-6-21-3-4-3 0-2 4 3 6 5 25 5 9 8 4 1 3-5 0-18-9-14 6-12 1-11 7-15-1-2 3 16 3 15 0 13 9 15 2 10 3 3 4-2 8 2 2 4-1 3-8M179 125l-4-29 0-14-15-14-15-10-8-12-2-6 8-19-3-3-12-2-5-16M638 135l0 9-18 24-1 6 7 0 14-11M640 30l-16 9-16 16-4 6 2 3 11 2 11 5 3 16 9 9M608 64l2 5 7 2 3 5 1 25 5 19-1 2-3-1M610 25l-16-4-11 1-11 4-16 11 3 1 19-6 7 1 3 2 1 8-10 14 0 20 6 8 15 0 5 3 16 25 2 16-6-6M640 239l-6 4-27 10-2-1 24-14 5-5 6-18-2-4-8-7 5-8 0-7',
+      eau: ''
+    },
+    esteron: {
+      fond: '#d9d2bd', teintes: ['#5b7048', '#55704b', '#5f7a52', '#6b855a', '#799064', '#889b70', '#98a67d', '#a9b18c', '#bbbd9d', '#cdcaaf', '#dedac4'],
+      niveaux: [
+        'M-1-1l0 644 486 0 0-7 4-6-1-11-6-10-1-7-10-24-10-4 9-6 0-7-5-6-8-2-7-10 9 0 3-3 1-9-3-4 7-5 5-10 1-12 7-16 20-29 12-12 3-8 1-15-11-13-6-1-6 3-6 0-7-3-2-3 3-2-5-8-3-14 11 19 22 3 12 8 6 23 16-2 10 7 7-3-3-8 8-1 10 9 1-1-15-35-136-188-21-33 34 36 4 0 6 8 13 8 33 37 8 3 11 25 47 55 1-11 4-12 5-9 5 1-3 36-8 0 17 25 19-34 7-19 39 7 0-334zM589 310l8 4 0 4-7 20-8 13 0-9-5-7-1-8 7-15z',
+        'M296-1l-3 9 12 10 5-1 14 8 5 0 5-5 16 12 13 0 3 2-1 12 2 8 6 5 10 26 11 8-1 9 8 12 9 19 22 26 18 0 0 11 17 13 10 17 9 10 18 38 14 14 11 15 2 6 4 4 18-1 16-6 4-8 24-23 21-51 9-12 1-8 10-23 5-4 0-152zM-1-1l0 644 468 0 0-4-6-3-3-5 5-9-2-16-17-4-9-11 1-7-10-4 9-14-15-25 12-9 0-6 8-4 15-24 8-23 9-17 26-25 6-11-4-2-17 5-21-11-5-8 1-13-3 1-5 9-13-2-7-5-1-4-5 0-6-4-4 0-9 5-16 1 20-19 6-10-4-10-13-6-1-3 9-7 7-10-7-18 0-5 3-7 8-46-1-25-2-8-6-4-27 1-11-5-11-1-8-3 3-15-16-14-5-19-1-45-3-5 0-6-5-6 0-13 4-7 0-8-5-10-11 1-6-10-10 0-1-4-8-6-9-4-10-18-20-2-7-11-11-2-8 4-11-9-19 0-3 3-3-3z',
+        'M346-1l-2 11 6 8 7 2 10-4 5 8 9 6 1 4-4 8 5 8-1 7 8 4 1 12 13 11 19 38 4 4 3 9 3 5 13 7 14 1 1 7 9 15 35 39 2 8 11 15 0 11 19 6 6 10 4 2 8-1 22-15 12-14 9-18 13-39 8-9 4-10 8-31 12-5 0-120zM-1-1l0 644 441 0-1-8-11-18-20-16-4-15-13-14 1-20-8-9 0-3 11-9 18-31 25-18 15-35 9-15-7 1-7-6-20 1-12-3-16 0-10-9-38-11 16-22 20-15-3-9-14-10-5 0-1-3 7-8 14-9 4-21-3-10-8-9 0-10 3-6 13-2 5-4 5-25-5-8-11-5-15 6-10-5-30-4-4-3 2-13-7-18-9-9-4-12 0-19 5-19 0-17-10-24 1-21-8-5 0-5-12-2-4-7 1-4-4-3-10 1-10-7-13 1-14-9-15 4-8-13-8-4-12 0-16 5-4-4-4-20z',
+        'M384-1l5 15 11 10 5 8-14 12-1 4 3 2 5-2 6 3 1 16 12 8 2 11 11 12 1 8 9 11 5 14 4 2 11-5 6 0 17 24 20 21 69 34 9-1 5-21 12-25 9-6 5-9-1-10 6-21 19-11 0-14-4-10-7-42 7-7-5-20 1-11zM-1-1l0 644 407 0-2-15-17-18-7-19-18-11-16-25 22-28 16-31 17-19 22-14 2-9-3-3-4 0-9 4-26 1-10-12-14-11-3-9-8-4-10 1-15 6-9 1 8-20 11-18 15-10 9-2 3-4-23-31 11-10 13-2 5-5 2-9-16-19-17-9-16-16-4-8 3-21-13-9 5-14-5-7-2-18-8-14-2-11 3-27 7-16 0-6-13-31 4-10-20-17-16 1-17-9-29 5-11-12-3-9-5-3-8-1-9 5-11-2-8-11-3-15-6-6-2-8z',
+        'M404-1l2 4 13 4 14 17 9 3 4 8 24 24-7 18-2 14 5 8 19 11 8 24 28 27 40 18 6 1 16-21 4-11 9-5 2-8 5-4-2-12 1-12 14-14-9-15 5-23-11-23 1-4 14-11 2-9-3-9zM-1-1l0 644 373 0 4-8-1-8-9-8-13-3-8-5 1-9-6-5-1-8-11-9-1-10-11-7 5-19 25-23 24-39 0-4-17-9-5-13-15 3-7-3-7-13-7 0-9 5-9-2-17 1-18-7 7-6 22-7 15-12-1-12 4-10 9-4 4-15-7-17-10-13 6 0 11-5 5-7 7-4 3-9-4-10-34-34-3-9-1-14-9-11 3-14-3-11 0-15-7-21 4-39 10-13-7-17-9-6-20 2-9-12-8-1-7-6-38-14-13-17-21-1-16-19 0-11-8-9-7-18z',
+        'M443-1l1 3 14 3 13 8 9 14 12 11 4 9 1 15-10 12-2 8 5 9 13 8 0 15 5 10 10 7 13 17 14 3 14 6 6-1 10-7 2-7 8-6 7-11 2-13-7-6 6-13-7-16 8-21 0-8-7-16-11-6 0-7 6-6 14-1 4-7 0-6zM54-1l0 4 14 28-3 6-6 1-60-11 0 616 333 0 1-12-9-10 1-10-17-22-18-18 8-19 1-11 4-12 14-16 9-2 2-4-13 0-3-2-4-10 1-12-2-8-6-7-6 2-1 13-3 4-11-1-15 8-7-1-15-13-7 0-2-2 6-34 14-19 20-13 3-11 10-17 3-11-6-11 2-6-1-5-14-13 11-3 8-5 8-9 3-8-4-10-29-31-6-14-10-10 4-11 0-16 9-18-4-17 0-16 4-8 0-5-20 2-9-5-12-29-25-26-12-6-13-15-23-8-14-15-12-8 0-12-17-33 0-3z',
+        'M246 194l-7-2-14 4-4 3-2 6 5 7 8 0 12-9zM151 103l-3 28 16 20 8 3 12-2 3-17-7-8-12-24-3-1zM564 97l-9 2-5 6-11 6 1 5 7 4 7 9 9-3 5-9-1-10 2-6zM-1 49l0 92 5 3 12 15 6 11 30 38 6 12 3 13-1 13-10 9-25 12-26 4 0 372 307 0 2-9-4-8-30-22-11-25 0-5 6-10 4-13-2-12-20-7-20 4-13-8-4-6-7 6-4 0 2-9-2-15 3-19 14-28 2-15 5-8 2-10 13-17 15-12 4-9-1-8-8-6-1-14-10-9-18-3-13-6-16-3-31-12-13-10-17-7-28-19-19-17 0-5 5-5 23 2 25 11 33 31 9 3 11-1 6 3 10 0 5 6 11 5 6 0 7-3 11-12 3-7-1-6-14-13-17-27-25-23-6-24 1-10-17-24-6-1-9-7-8-2-21-19-13-6-30-22-14-14-13-27-11-12-18-8zM494-1l1 3 10 8 4 8 10 10 8 30 8 14 13 6 4 0 9-5 17-26-8-9-12-4-18-15-2-20z',
+        'M-1 309l0 334 273 0-7-16-16-15-3-15-12-14-11 7-4-2-9 2-9-8-3-10-9 1-8-3-8 6-4 0-2-3-2-34 4-8 13-11-11-17 0-12 9-5 14-16 2-13-4-7 0-5 10-33 0-11 11-26 0-4-7-4-10 3-15-13-36-13-11-6-35-27-33-17-43-1zM-1 70l0 6 6 5-3 17 5 9 31 37 8 13 18 15 11 19 18 15 15 2 15 19 14 3 21 9 15 17 4 0 2-8-7-8-6-23-25-25-20-9-4-4-5-14-10-9-17-11-33-29-14-28-1-9-7-5z',
+        'M23 323l-8 6-11 21-5 2 0 291 228 0 2-6-3-2-14 0-6 3-10-2-6-9 2-5-2-5-22-3-15 9-13 2 4-11 1-17-9-10-7-19-1-10-11-25 9-23 2-17 9-11-8-28 8-8 11 0 0-10 9-13-2-5-13-6-4-5 7-14 1-8-5-5-3-10-20-13-21-19-27-16-17-7-9-1z',
+        'M41 342l-10 6-6 13-1 10-4 7-7 4-14 3 0 258 111 0 0-13 6-14 2-12-6-12-1-16-13-26-4-32-7-12 0-36-4-10-14-9-1-7-13-21 0-9 3-10 22-17 15-7 1-6-10-12-16-8-4-6-17-6z',
+        'M24 522l-9 6-13 18-3 1 0 96 82 0 7-19 2-12-14-32-5-5 0-16-4-5-9-4-3-7-13-1-5-3-1-4 6-9-1-2-10-4z'
+      ],
+      pistes: 'M612 640l-14-101-8-36-6-20-9-22-11-21-13-18 0-4M215 328l1 3 6 1 19-2 8 2 17 0 17 3 8-3 16-8M89 22l4 8-5 9 0 4M560 434l-12 4-10-6-7 0-8 3-16 20-8 13-17 21-3 8 2 22-7 18-2 12 7 16 1 5M0 288l9-12 31-10 17-11M0 527l5-12 26-14 11-10M42 491l4-9 7-7-2-16M446 35l9 6 10 19 0 5-9 18 0 8 5 14 12 13 1 5M468 113l2-2 12 1-9-15-2-8 6-19 6-6M69 505l-25-12M418 640l-3-5 1-3 4 2 5 6M586 337l-8 17-9 6-7-3-12-15-1-4M406 15l13 18-6 11 0 13 7 8M517 21l12 0 6 6 10 5 9 13-1 8M371 440l11 14 17 3 6 3 1 3M404 489l21-20 5-12M377 90l-8-12-17-16 1-2M401 323l1-5-3-4-3-10-2-15-2-5M214 239l-6-10 3-5 6 1 15 8M407 14l-10-5-4-5-1-4M393 540l9 3 5 5 8 2 6 7M423 170l-9-14 12 7M345 195l-6-14 11 6 4-1M550 94l-4 4-10 4-10 7M442 444l4 0 5-2 11-13M562 247l-10 0-2-1 1-2 10-2M249 533l-9-1-2-2 2-5 6-1M453 454l0-9 5-8-1-3M359 250l3-15M511 640l-3-26-3-5-10-9-4-5-6-33-6-12 0-8 9-23 1-8-2-12 3-7 30-42 10-4 15 2M602 640l-13-39-5-21-1-15-11-55-19-41-10-26-11-11M213 194l2-6 11-3 10-9 0-5-6-10 1-3 2-1 7 4 5-1 11-11 8-12-1-4-16-9-13-14 1-5 7-7-3-3M437 236l-4 3 0 2 34 47 9 13 17 21 26 39M14 551l6-10-1-2-7 2-12 10M0 592l18 6 8 0 4 4M78 223l5 8 6 3M346 607l1-8-5-4 0-9-6-7 3 1 10 9 7 2-4-5-7-13-2-12 6 6-1-9 8 8M460 50l3 12-19 20-4 1M144 564l10 12 3 16 2 1 7-24-1-18 1-10M621 75l3-11 5 14 2-1 2-9 7 10M177 478l-3 3-7-1-2 1 0 8-4 10 3 7 12 14-7 7M0 486l21 4 8-3M437 2l21 10 1 8 6 7-9-3M527 401l1 4 10 6 7 6 1 5 0 8 3 8M362 435l19 20 5 2 5-2M285 640l-6-12-9-7M389 455l5-1 1-2-10-1-6-10M446 258l-6 3-5-2-2-4 0-13M34 489l-6-2-3-6-4-9 1-8M416 580l7 7 3 8 8 5M72 249l10-19M586 589l11-5 8 5M563 502l9 12M372 315l2-1-1-6 5 0 1-2-1-7-5-6-19-15-6-9-3-6M88 44l12 25 2 7 4 8 0 7 12 18 5 1 7-8 7-1 9 0 9 10 5 10 8 3 10-2 3 3 5 8 0 9 2 6 7 7 0 3-11-4-5 0M248 500l3 4 1 8-10-5-12 2-8 8-6 9-7 5-2 9',
+      routes: 'M60 250l-3 6 21 22 24 15 33 29 32 20 16 6 13 11 13 1 9 7-1 7-11 21-4 5-1 8-7 13-1 11-7 10-1 14 2 8-2 5-7 9-10-2-7 1-8 14-4 17-6 13-3 11 3 9-1 18 9 22 1 29 3 0 16-8 16 8 7 0 2 11 8 3 5 6 6 2 11-3 23 11M343 112l9-5 9 6 14 33 14 26 146 196 2 9-4 20M248 0l10 7 13 3 9 18 9 11 11 6 8 2 8 8 10 3 8 19-3 9 0 7 5 16 6 6M640 122l-6 5-13 32-13 16-11 32-7 11-23 22-8 2-13-2-4-6 3-5 21-6 18-8 7-37 6-17 12-15 3-31 3-5 12-8 2-4-1-6-7-17-3-21-11-21 2-6 7-4 3-5-2-18M209 322l-15-7-21-6-32-32-30-16-9-3-11 0-17-9-15 1M59 250l-24 5-10 6-22-1-3 2M640 178l-19 31-6 16-4 19 0 10-3 7-30 26-32 10M545 297l-7 3-5-1-6-3-10-12-9-7-8-18-11-17-13-37-7-10-17-19-6-3-5-9-15-1-16-17-22-40-2-10-9-6-2 1M572 371l3-1 2 8 32 54 13 7 9-1 9-4M620 640l-14-105-12-47-24-61-9-18-19-16-2-16-3-4M124 600l-6-9-3-16-14-28-6-29-9-17-1-27-5-11-7-5-9-2-32 7-12 1-20-8M542 399l2 10 16 20 14 24 15 36 11 44 14 107M566 0l-7 8 0 12 20 17 4 11-1 5-14 19-2 11-5 5-5 2-16-10-9-11-12-45-6-7-8-17M416 580l1-3 13-10 3-8 5 7 1-7 6 4 13 1 0 3-6 5 3 3 24-6 3 19 5 12 16 14 2 26M376 379l9-11-1-3-9-5-10-1-11-4-1 2 5 7-2 3-25-20-2 2 4 12 0 6-6 0-5-11-4-2-10 25-9-7-7-12-3 3-5-3-1 10-9-14-4-4-3 0M352 405l25 9 22 18 18 3 17 0 5 4 4 7-14 25-26 16-14 15-28 41-10 9M377 342l1-2 11-6 3-26-4-11-9-10-8-21-10-15-5 1-16 16-1-2 3-12M0 231l14 1 3 6 13-4 0 12 22 5M548 228l6-16-2-6-49-36-25-34-5-15-23-6-11-32M287 504l9 6 7 10-9 10-13 40-4 4-1-3 5-28 0-17-4-5 0-4 3-1 5 6M640 196l-15 31-13 51-6 9M160 454l-14-11-4 0 3 12-2 13 2 14-7 53 5 20M349 554l6 11 5 4 3 9 10 6 6 8 6 17 10 16-2 15M572 367l17-20 17-45 4-7M545 84l9 3 6 0 2-2-2-10 5-15-12 6-7 0-3-4 10-4 0-5M391 578l-9-7 5-13-1-5-13-8 17-28M313 547l0-4 13-21 22-21 9-17M437 583l2 1-2 5 1 3 9 0 5-3-4-10-10-4 15-12M509 279l-1 6 3 7 34 43 4 3M98 258l26-1-9-6-10-3-16-14M402 196l-21-34-7-14-1-7M343 113l-2 3-3 19 2 29 4 15 11 10-1 17 28 11 25 1 4 5 3 14-6 35-4 8 0 5-6 18 1 15-4 6-4 13-9 2-5 4 3 6 10 8 3 12-23 14-8 10-10 9M273 382l1-14-3-10-5-7-29-16-20-1-2-7-5-5 11 1 7-5 7-14 0-19-12-34-12-16-9-6-4-6-1-8 2-4 11 4 5-3 0-3-3-17-3-7-9-8-5-19M0 159l14 13 24 37 10 24-2 20M332 640l2-9-9-12 3-10-21-43 6-20 15-13 21-24 12-10 14-20 31-16 0 3-10 11-10 17-8 25M290 640l-5-14-12-11-6-9-5-13-2-18 6-9 5-16-5-11-19-7-17 4-14-8 6 9 3 13-2 3-5 4M431 0l7 15 7 7 1 13-6-5-21-7-19-16-4-7M404 640l0-16-9-18-1-23-8-15 6-10 2-9-1-9 5 8 9 3M551 114l5 4 10-2 3-16-2-5-12-3-2-3-3 6-14 2-5-3-10-12',
+      eau: 'M534 449l-5 5-7 2-3 2-3 8-12 16-6 11-2 3-4 8 2 2 7 0 3 2-2 6-8 4-1 6-9 18 1 8 5 8 4 21 10 1 2 3 2 9-10 2 0 2 8 8 4 6 2 6 0 18 3 6 81 0-2-2-2 0 4-7-1-1-1 2-3-1 1-3 2 0 0-6-4-6-5-15-3-3-2-22-4-17 1-13-3-6-3-17-10-25-3-16-6-8-6-4 3-2 1-2-6-14-2-2zM525 380l-2 14 5 0 0-14zM589 316l-3 0-5 14 1 2 4-3 4-11zM571 299l-6 5 2 3 1 0zM254 0l8 4 8 4 18 16 6 10 26 20 10 6 15 17 6 9 5 4 5 10 1 8 5 8 1 7 7 16 17 31 8 6 2 10 32 40 10 12 11 18 35 44 4 8 47 62 7 14 8 10 2 5 7 9 13 28 2 2 14 34 10 38 6 30 5 34 3 12 6 54 10 0-3-3 0-5 6-18 3 6 0-182-5 2-12 2-3 3-2 1-6-9-7-7-27-48-42-56-16-20-12-12-10-22-6-5-2-5-6-4-6-10-14-18-20-18-14-17-11-19-13-28-13-22-15-32-6-4-6-10-14-12-6-8-5-1-15-16-22-18-7-7-9-6-6-12zM635 596l0 3-3 3 0 2-4 2 0-2 4-7zM610 520l10 13 0 22-2 8-2-1-1-14-5-20-1-6z'
+    }
+  };
+
+  var TOUT = {};                                                /* les dessins lourds, tracés une fois */
+  /* d’un polygone à une courbe : on passe par le milieu de chaque côté, les sommets deviennent des points de contrôle */
+  function courbe(d, ferme) {
+    var s = '';
+    d.split('M').forEach(function (m) {
+      if (!m) return;
+      var n = m.match(/-?\d+/g).map(Number), x = n[0], y = n[1], P = [[x, y]], i, k, a, b;
+      for (i = 2; i < n.length; i += 2) { x += n[i]; y += n[i + 1]; P.push([x, y]); }
+      k = P.length;
+      if (!ferme) {
+        s += 'M' + P[0].join(' ');
+        for (i = 1; i < k - 1; i++) { a = P[i]; b = P[i + 1]; s += 'Q' + a[0] + ' ' + a[1] + ' ' + (a[0] + b[0]) / 2 + ' ' + (a[1] + b[1]) / 2; }
+        s += 'L' + P[k - 1].join(' ');
+        return;
+      }
+      a = P[k - 1]; b = P[0]; s += 'M' + (a[0] + b[0]) / 2 + ' ' + (a[1] + b[1]) / 2;
+      for (i = 0; i < k; i++) {
+        a = P[i]; b = P[(i + 1) % k];
+        s += (a[0] <= 0 || a[1] <= 0 || a[0] >= 640 || a[1] >= 640 ? 'L' + a[0] + ' ' + a[1] + 'L' : 'Q' + a[0] + ' ' + a[1] + ' ') + (a[0] + b[0]) / 2 + ' ' + (a[1] + b[1]) / 2;   /* le bord du carré reste droit */
+      }
+      s += 'z';
+    });
+    return s;
+  }
+  function plan(id) {
+    if (TOUT[id]) return TOUT[id];
+    var c = PLANS[id], s = '<path d="M-9 -9h660v660h-660z" fill="' + c.fond + '"/>', p = courbe(c.pistes);
+    c.niveaux.forEach(function (n, i) {
+      var d = courbe(n, true);
+      s += '<g class="qd-n" style="--n:' + i + '"><path d="' + d + '" transform="translate(2.4 3.4)" fill="#1c1a12" fill-opacity=".3" fill-rule="evenodd"/><path d="' + d + '" fill="' + c.teintes[i] + '" fill-rule="evenodd" stroke="#fff" stroke-opacity=".28"/></g>';
+    });
+    if (c.eau) s += '<path d="' + courbe(c.eau, true) + '" fill="#4f97b5"/>';
+    s += '<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="' + courbe(c.routes) + '" stroke="#fff" stroke-opacity=".55" stroke-width="2.4"/><path d="' + p + '" stroke="#3a2415" stroke-opacity=".55" stroke-width="5"/><path d="' + p + '" stroke="#fff3d6" stroke-width="2.2"/></g>';
+    return (TOUT[id] = s);
+  }
+
+  var NOIR = '#211f1b', PLASTIQUE = '#2d2a25', METAL = '#8d887c', CLAIR = '#c9c3b4';
+
+  function plein(d, f, x) { return '<path d="' + d + '" fill="' + f + '"' + (x ? ' ' + x : '') + '/>'; }
+  function trait(d, c, w, x) { return '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' + (x ? ' ' + x : '') + '/>'; }
+  function rond(x, y, r, f, z) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"' + (z ? ' ' + z : '') + '/>'; }
+  /* tube : un trait sombre et son reflet */
+  function tube(d, w, c) { return trait(d, c || '#2a2722', w) + trait(d, '#fff', w * 0.26, 'opacity=".28" transform="translate(0 ' + (w * 0.2).toFixed(1) + ')"'); }
+  /* ressort d'amortisseur, d'un point à l'autre */
+  function ressort(x0, y0, x1, y1, l, c) {
+    var n = 6, dx = (x1 - x0), dy = (y1 - y0), L = Math.sqrt(dx * dx + dy * dy), ux = dx / L, uy = dy / L, s = '', i, k, a = 0.14, b = 0.80;
+    for (i = 0; i <= n * 2; i++) {
+      k = a + (b - a) * i / (n * 2);
+      s += (i ? 'L' : 'M') + (x0 + dx * k - uy * l * (i % 2 ? 1 : -1)).toFixed(1) + ' ' + (y0 + dy * k + ux * l * (i % 2 ? 1 : -1)).toFixed(1);
+    }
+    return trait('M' + x0 + ' ' + y0 + 'L' + x1 + ' ' + y1, '#17150f', l * 1.05) + trait('M' + x0 + ' ' + y0 + 'L' + (x0 + dx * 0.45) + ' ' + (y0 + dy * 0.45), '#77726a', l * 0.7) + trait(s, '#120f0b', 3.4) + trait(s, c, 2.1);
+  }
+  /* la roue, centrée en 0,0 : pneu à crampons, flanc, jante */
+  function roue(r, j, genre) {
+    var p = 2 * Math.PI * (r - 2.2), n = Math.round(p / 9), pas = p / n, s = '', i, a;
+    s += rond(0, 0, r - 2.6, '#1c1a17');
+    s += '<circle r="' + (r - 2.2) + '" fill="none" stroke="#26231f" stroke-width="4.4" stroke-dasharray="' + (pas * 0.6).toFixed(2) + ' ' + (pas * 0.4).toFixed(2) + '"/>';
+    s += '<circle r="' + (r * 0.845).toFixed(1) + '" fill="none" stroke="#35312b" stroke-width="' + (r * 0.11).toFixed(1) + '" stroke-dasharray="' + (pas * 0.42).toFixed(2) + ' ' + (pas * 0.424).toFixed(2) + '"/>';
+    s += rond(0, 0, (r * 0.77).toFixed(1), '#2b2824') + '<circle r="' + (r * 0.7).toFixed(1) + '" fill="none" stroke="#3d3932" stroke-width="1.1"/>';
+    s += '<path d="M' + (-r * 0.66).toFixed(1) + ' ' + (r * 0.36).toFixed(1) + 'A' + (r * 0.75).toFixed(1) + ' ' + (r * 0.75).toFixed(1) + ' 0 0 0 ' + (r * 0.36).toFixed(1) + ' ' + (r * 0.66).toFixed(1) + '" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2.4" stroke-linecap="round"/>';
+    /* jante */
+    var R = j / 2 + 1.5;
+    s += rond(0, 0, R + 1.6, '#12100d') + rond(0, 0, R, genre === 'sombre' ? '#4b473f' : '#b9b4a7') + rond(0, 0, R - 2, '#191713');
+    for (i = 0; i < (genre === 'sport' ? 8 : 6); i++) {
+      a = i * 360 / (genre === 'sport' ? 8 : 6);
+      s += '<path transform="rotate(' + a + ')" d="M-2.3 2L-3.6 ' + (R - 1.4).toFixed(1) + 'L3.6 ' + (R - 1.4).toFixed(1) + 'L2.3 2z" fill="' + (genre === 'sombre' ? '#5d584e' : '#a8a396') + '"/>';
+    }
+    if (genre === 'collier') for (i = 0; i < 12; i++) { a = i * Math.PI / 6; s += rond((Math.cos(a) * (R - 0.4)).toFixed(1), (Math.sin(a) * (R - 0.4)).toFixed(1), 0.9, '#e9e4d6'); }
+    s += rond(0, 0, 4.6, '#7d786c') + rond(0, 0, 2.6, '#2a2722');
+    return s;
+  }
+  function membre(x0, y0, x1, y1, x2, y2, w0, w1, c, c2) { return trait('M' + x0 + ' ' + y0 + 'L' + x1 + ' ' + y1, c, w0) + trait('M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2, c2 || c, w1); }
+  /* genou ou coude : deux segments a et b entre deux points, pliés du côté s */
+  function plie(x0, y0, x1, y1, a, b, s) {
+    var dx = x1 - x0, dy = y1 - y0, d = Math.min(a + b - 0.5, Math.sqrt(dx * dx + dy * dy)), k = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - k * k));
+    return [x0 + dx / d * k - dy / d * h * s, y0 + dy / d * k + dx / d * h * s];
+  }
+  /* la tête : casque, visière, écran. La coque prend la teinte --qd-casque quand la page en donne une (« Chacun son tour »), sinon elle est crème */
+  function tete(t) {
+    var s = plein('M' + (t[0] - 14) + ' ' + (t[1] - 5) + 'C' + (t[0] - 18) + ' ' + (t[1] + 9) + ' ' + (t[0] - 9) + ' ' + (t[1] + 17) + ' ' + (t[0] + 1) + ' ' + (t[1] + 16) + 'C' + (t[0] + 10) + ' ' + (t[1] + 15) + ' ' + (t[0] + 14) + ' ' + (t[1] + 8) + ' ' + (t[0] + 13) + ' ' + t[1] + 'L' + (t[0] + 19) + ' ' + (t[1] - 6) + 'L' + (t[0] + 15) + ' ' + (t[1] - 14) + 'L' + (t[0] + 4) + ' ' + (t[1] - 14) + 'Q' + (t[0] - 8) + ' ' + (t[1] - 15) + ' ' + (t[0] - 14) + ' ' + (t[1] - 5) + 'z', 'var(--qd-casque,#efe8d8)');
+    s += plein('M' + (t[0] + 3) + ' ' + (t[1] + 6) + 'L' + (t[0] + 13) + ' ' + (t[1] + 5) + 'L' + (t[0] + 13.5) + ' ' + (t[1] - 5) + 'L' + (t[0] + 5) + ' ' + (t[1] - 5) + 'Q' + (t[0] + 1) + ' ' + t[1] + ' ' + (t[0] + 3) + ' ' + (t[1] + 6) + 'z', '#23282b') + plein('M' + (t[0] + 5) + ' ' + (t[1] + 4) + 'L' + (t[0] + 12) + ' ' + (t[1] + 3.5) + 'L' + (t[0] + 11) + ' ' + t[1] + 'L' + (t[0] + 5) + ' ' + (t[1] + 0.5) + 'z', '#f1a35f', 'opacity=".85"');
+    s += plein('M' + (t[0] + 1) + ' ' + (t[1] + 13) + 'L' + (t[0] + 22) + ' ' + (t[1] + 12) + 'L' + (t[0] + 13) + ' ' + (t[1] + 8) + 'L' + (t[0] + 1) + ' ' + (t[1] + 8) + 'z', 'currentColor');
+    s += plein('M' + (t[0] - 14) + ' ' + (t[1] + 1) + 'C' + (t[0] - 15) + ' ' + (t[1] + 9) + ' ' + (t[0] - 9) + ' ' + (t[1] + 15) + ' ' + (t[0] - 2) + ' ' + (t[1] + 15.5) + 'L' + (t[0] - 3) + ' ' + (t[1] + 11) + 'Q' + (t[0] - 9) + ' ' + (t[1] + 8) + ' ' + (t[0] - 9.5) + ' ' + t[1] + 'z', 'currentColor');
+    return s;
+  }
+  /* le pilote : bassin, main, pied, épaule, en centimètres */
+  function pilote(b, m, p, e, loin) {
+    var g = plie(b[0], b[1], p[0], p[1] + 7, 44, 41, 1), L = Math.sqrt((m[0] - e[0]) * (m[0] - e[0]) + (m[1] - e[1]) * (m[1] - e[1])) * 0.56, c = plie(e[0], e[1], m[0], m[1], L, L * 0.96, -1), s = '';
+    var tissu = '#4a4f44', tissu2 = '#3b4037', veste = '#c9beA2', veste2 = '#a89d82';
+    if (loin) return '<g opacity=".55">' + membre(b[0], b[1], g[0], g[1], p[0], p[1] + 7, 14, 11, tissu2) + membre(e[0] - 2, e[1], c[0], c[1], m[0], m[1], 9, 8, veste2) + '</g>';
+    var t = [e[0] + 9, e[1] + 24];
+    s += plein('M' + (b[0] - 13) + ' ' + (b[1] - 4) + 'Q' + (b[0] - 17) + ' ' + (b[1] + 26) + ' ' + (e[0] - 14) + ' ' + (e[1] - 2) + 'Q' + (e[0] - 8) + ' ' + (e[1] + 11) + ' ' + (e[0] + 6) + ' ' + (e[1] + 8) + 'Q' + (e[0] + 14) + ' ' + (e[1] - 4) + ' ' + (e[0] + 10) + ' ' + (e[1] - 18) + 'L' + (b[0] + 12) + ' ' + (b[1] + 6) + 'z', veste);
+    s += plein('M' + (b[0] - 13) + ' ' + (b[1] - 4) + 'Q' + (b[0] - 17) + ' ' + (b[1] + 26) + ' ' + (e[0] - 14) + ' ' + (e[1] - 2) + 'L' + (e[0] - 6) + ' ' + (e[1] - 4) + 'Q' + (b[0] - 6) + ' ' + (b[1] + 24) + ' ' + (b[0] - 2) + ' ' + b[1] + 'z', '#000', 'opacity=".16"');
+    s += trait('M' + (e[0] + 1) + ' ' + (e[1] + 6) + 'L' + (t[0] - 3) + ' ' + (t[1] - 10), '#2b2824', 10);
+    s += tete(t);
+    /* jambe et bras de notre côté */
+    s += membre(b[0], b[1], g[0], g[1], p[0], p[1] + 8, 16, 12.5, tissu) + trait('M' + b[0] + ' ' + (b[1] + 5) + 'L' + (g[0] - 2) + ' ' + (g[1] + 5), '#fff', 2, 'opacity=".12"');
+    s += trait('M' + (g[0] + 1) + ' ' + (g[1] + 1) + 'l1 -1', '#2b2824', 15);
+    s += plein('M' + (p[0] - 8) + ' ' + (p[1] + 18) + 'L' + (p[0] + 7) + ' ' + (p[1] + 18) + 'L' + (p[0] + 8) + ' ' + (p[1] + 8) + 'Q' + (p[0] + 21) + ' ' + (p[1] + 6) + ' ' + (p[0] + 21) + ' ' + p[1] + 'L' + (p[0] - 9) + ' ' + p[1] + 'z', '#25221d') + trait('M' + (p[0] - 8) + ' ' + (p[1] + 0.8) + 'L' + (p[0] + 20) + ' ' + (p[1] + 0.8), '#6d675b', 1.8);
+    s += membre(e[0], e[1], c[0], c[1], m[0], m[1], 11.5, 10, veste, veste) + trait('M' + (e[0] + 1) + ' ' + (e[1] + 3) + 'L' + (c[0] + 1) + ' ' + (c[1] + 4), '#fff', 2.2, 'opacity=".28"') + trait('M' + c[0] + ' ' + c[1] + 'L' + m[0] + ' ' + m[1], '#000', 3, 'opacity=".12" transform="translate(0 -3)"');
+    s += rond(m[0], m[1], 5.8, '#2b2824');
+    return s;
+  }
+
+  var COTES = {
+    sanglier: { l: [-114, 116], h: 128, av: [65, 32], ar: [-65, 32], r: [33, 33], j: 30.5, genre: 'alu', bassin: [-20, 99], main: [21, 117], pied: [0, 42], epaule: [-7, 148] },
+    grillon: { l: [-98, 98], h: 112, av: [57, 27], ar: [-57, 27], r: [28, 27.8], j: 25.4, genre: 'sombre', bassin: [-19, 89], main: [19, 104], pied: [0, 35], epaule: [-7, 137] },
+    sauterelle: { l: [-100, 102], h: 112, av: [63.5, 25.8], ar: [-63.5, 24.5], r: [26.7, 25.4], j: 25.4, genre: 'sport', bassin: [-24, 90], main: [24, 106], pied: [-4, 34], epaule: [-4, 136] },
+    tarasque: { l: [-160, 160], h: 192, av: [114.5, 36.8], ar: [-114.5, 36.8], r: [38.1, 38.1], j: 35.6, genre: 'collier', bassin: [-24, 71], main: [21, 97], pied: [66, 44], epaule: [-33, 122] }
+  };
+
+  var CAISSES = {
+    /* ------------------------------------------------ Sanglier 700 : utilitaire, porte-bagages, treuil */
+    sanglier: function () {
+      var s = '';
+      s += plein('M-34 62C-38 78 -50 84 -66 83.5C-82 82.5 -96 74 -101 58L-92 42L-42 44z', '#17150f', 'opacity=".88"') + plein('M31 60C36 78 50 84.5 66 84.5C84 84.5 97 76 101 60L94 44L40 44z', '#17150f', 'opacity=".88"');
+      /* pot, cadre, moteur */
+      s += tube('M-60 57L-98 62', 11, '#4d4940');
+      s += plein('M-56 36L-46 28L46 28L56 36L62 52L52 66L-54 66L-62 52z', NOIR) + trait('M-45 29.5L45 29.5', '#6d685c', 1.6);
+      s += plein('M-34 34L24 34L30 52L22 74L-30 74L-38 54z', '#39352e');
+      s += rond(-13, 47, 13.5, '#59544a') + rond(-13, 47, 10.5, '#47433b') + rond(-13, 47, 3.5, '#8d887c') + rond(12, 45, 9.5, '#59544a') + rond(12, 45, 6.8, '#3c3831');
+      s += plein('M-2 56L20 56L22 73L-6 73z', '#4d493f') + trait('M-4 60L20 60M-4 64L21 64M-5 68L21 68', '#28251f', 1.3);
+      /* amortisseurs */
+      s += ressort(50, 84, 62, 40, 5, '#e8e1cf') + ressort(-48, 84, -62, 40, 5, '#e8e1cf');
+      /* marchepied */
+      s += plein('M-36 60L-30 44L-24 40L27 40L34 44L46 62L40 64L30 47L-26 47L-31 62z', PLASTIQUE) + trait('M-22 41.5L26 41.5', '#77726a', 1.4) + trait('M-14 44L18 44', '#5a554b', 3, 'stroke-dasharray="2.5 3.2"');
+      /* flancs sous la selle */
+      s += plein('M-46 74L-34 58L-24 62L20 62L30 70L22 90L-46 90z', PLASTIQUE) + plein('M-30 70L6 68L14 84L-26 86z', '#3a362f');
+      /* aile arrière */
+      s += plein('M-20 86L-34 64C-38 78 -50 84 -66 83C-82 82 -96 74 -101 60L-108 61L-109 84L-100 95L-44 96L-22 93z', 'currentColor');
+      s += plein('M-34 64C-38 78 -50 84 -66 83C-82 82 -96 74 -101 60L-105 60.5C-100 78 -84 87.5 -66 88C-48 88 -36 82 -31 69z', PLASTIQUE);
+      s += plein('M-109 80L-100 95L-44 96L-22 93L-21 90L-44 92L-98 91z', '#fff', 'opacity=".26"');
+      /* aile avant, capot, réservoir */
+      s += plein('M102 60C98 76 84 84 66 84C50 84 36 78 31 62L22 70L10 88L14 97L30 101L46 99L88 95L101 86L108 72L108 62z', 'currentColor');
+      s += plein('M102 60C98 76 84 84 66 84C50 84 36 78 31 62L27 66C34 82 48 89 66 89C86 89 101 80 106.5 61z', PLASTIQUE);
+      s += plein('M12 92L14 97L30 101L46 99L88 95L101 86L104 79L98 86L86 91L44 95L30 97z', '#fff', 'opacity=".3"');
+      s += plein('M46 99L52 91L84 88L88 95z', '#000', 'opacity=".16"');
+      s += plein('M32 100C34 107 30 110 24 109L10 101L6 92L20 90z', 'currentColor') + plein('M32 100C34 107 30 110 24 109L10 101L14 101L25 106Q31 106 32 100z', '#fff', 'opacity=".3"');
+      /* phares */
+      s += plein('M97 87L108 73L106 69L92 74L90 82z', '#1a1814') + plein('M97 84L105 73.5L94 77L93 82z', '#fff3c9') + plein('M99 81L104.5 74L98 76z', '#fff');
+      /* selle */
+      s += plein('M8 97C2 90 -10 89 -22 90L-52 93C-62 94 -66 98 -62 102C-54 107 -42 104 -32 100C-18 98 0 101 8 97z', '#1d1b17') + trait('M4 95.5C-4 92.5 -14 92.5 -24 93.5L-56 97', '#fff', 1.4, 'opacity=".2"');
+      /* porte-bagages */
+      s += tube('M-46 100L-104 102M-52 101L-56 95M-78 101.5L-80 94M-100 102L-101 93', 3.4) + tube('M-104 102L-106 107', 3.2);
+      s += tube('M46 103L92 100M52 102.5L50 98M72 101.5L72 97M90 100L88 95', 3.2) + tube('M92 100L95 104', 3);
+      /* guidon */
+      s += tube('M36 100L27 114', 4.4) + plein('M22 112L36 110L40 116L34 124L24 122z', PLASTIQUE) + plein('M35 121L39 116L36.5 112L33 114z', '#9fd3d0', 'opacity=".9"');
+      s += trait('M27 116L17 117', '#17150f', 6) + plein('M20 111C28 108 34 112 33 120L29 123C29 116 26 114 20 115z', 'currentColor');
+      /* pare-buffle et treuil */
+      s += tube('M88 44L104 46L111 54L112 76L105 84', 4.6) + tube('M111 62L96 62', 3.6);
+      s += plein('M92 40L107 41L107 52L92 52z', '#3c3831') + trait('M95 42L95 51M98 42L98 51M101 42L101 51', '#a39d8f', 1.5) + trait('M107 46L112 45', '#c9c3b4', 1.4) + trait('M112 45q4 -1 3 -4t-4 -1', '#e2703a', 2.4);
+      /* feu, attelage */
+      s += plein('M-110 84L-104 86L-103 78L-109.5 77z', '#e0412f') + tube('M-84 40L-106 42L-109 52', 4);
+      return s;
+    },
+    /* ------------------------------------------------ Grillon 300 : petit, rond, facile */
+    grillon: function () {
+      var s = '';
+      s += plein('M-29 54C-33 66 -43 72.5 -57 71.5C-72 70.5 -83 63 -87 50L-80 36L-36 36z', '#17150f', 'opacity=".88"') + plein('M27 52C32 66 44 71.5 58 71.5C73 71.5 86 64 90 50L82 36L36 36z', '#17150f', 'opacity=".88"');
+      s += tube('M-50 47L-82 52', 9, '#4d4940');
+      s += plein('M-48 32L-38 23L38 23L48 32L52 44L42 56L-44 56L-54 44z', NOIR) + trait('M-37 24.5L37 24.5', '#6d685c', 1.4);
+      s += plein('M-28 29L20 29L25 44L18 62L-26 62L-32 46z', '#39352e') + rond(-10, 40, 11.5, '#59544a') + rond(-10, 40, 8.6, '#47433b') + rond(-10, 40, 3, '#8d887c') + rond(11, 39, 7.6, '#59544a') + rond(11, 39, 5.2, '#3c3831');
+      s += trait('M-4 50L16 50M-4 54L17 54', '#28251f', 1.3);
+      s += ressort(42, 70, 54, 34, 4.4, '#e8e1cf') + ressort(-38, 70, -54, 34, 4.4, '#e8e1cf');
+      s += plein('M-32 52L-27 38L-21 33L23 33L29 37L40 53L34 55L25 40L-22 40L-27 54z', PLASTIQUE) + trait('M-18 34.5L22 34.5', '#77726a', 1.3);
+      s += plein('M-40 64L-28 50L16 50L26 60L18 78L-40 78z', PLASTIQUE);
+      /* aile arrière */
+      s += plein('M-16 76L-29 55C-33 66 -43 72 -57 71C-72 70 -83 63 -87 51L-93 53C-95 66 -92 78 -82 84L-38 85L-18 82z', 'currentColor');
+      s += plein('M-29 55C-33 66 -43 72 -57 71C-72 70 -83 63 -87 51L-90.5 52C-86 67 -73 75.5 -57 76C-42 76 -31 70 -26 59z', PLASTIQUE);
+      s += plein('M-91 74Q-89 80 -82 84L-38 85L-18 82L-18 79L-38 81L-80 80z', '#fff', 'opacity=".28"');
+      /* aile avant, museau rond */
+      s += plein('M90 51C86 64 73 71 58 71C44 71 32 66 27 53L18 60L8 77L12 86L28 90L56 88C76 86 90 78 95 62L95 53z', 'currentColor');
+      s += plein('M90 51C86 64 73 71 58 71C44 71 32 66 27 53L23.5 56.5C30 71 43 76 58 76C75 76 89 68 93.5 52z', PLASTIQUE);
+      s += plein('M10 81L12 86L28 90L56 88C74 86 86 80 92 69C84 78 72 82 56 84L28 86z', '#fff', 'opacity=".32"');
+      s += plein('M34 89L40 80L66 79L60 87.5z', '#000', 'opacity=".14"') + plein('M44 84L62 83', 'none') + trait('M42 83.5L61 82.5', '#fff', 2, 'opacity=".5"');
+      s += plein('M28 89C30 96 26 98 21 97L8 89L5 81L18 79z', 'currentColor') + plein('M28 89C30 96 26 98 21 97L8 89L12 89L22 94Q27 94 28 89z', '#fff', 'opacity=".32"');
+      /* phare */
+      s += plein('M80 79C88 76 94 70 95 63L88 65C86 70 82 73 77 75z', '#1a1814') + plein('M83 75.5C88 73 91.5 69 93 65.5L89 66.5C87 70 84.5 72 81 73.5z', '#fff3c9');
+      /* selle */
+      s += plein('M6 85C0 79 -10 78 -20 79L-46 82C-55 83 -58 87 -54 90C-46 94 -36 91 -27 89C-14 87 -1 89 6 85z', '#1d1b17') + trait('M2 84C-6 81.5 -12 81.5 -22 82.5L-49 85.5', '#fff', 1.3, 'opacity=".2"');
+      s += tube('M-48 88L-86 90L-88 84M-60 89L-62 83', 3);
+      /* guidon */
+      s += tube('M32 89L24 101', 4) + plein('M20 99L32 97L36 102L31 110L22 108z', PLASTIQUE) + plein('M31 107L34.5 102.5L32 99L29 101z', '#9fd3d0', 'opacity=".9"') + trait('M24 103L15 104', '#17150f', 5.4);
+      /* pare-chocs */
+      s += tube('M76 34L90 36L96 43L96 58', 4) + plein('M-94 74L-89 76L-88 69L-93.5 68z', '#e0412f') + tube('M-74 33L-90 36', 3.6);
+      return s;
+    },
+    /* ------------------------------------------------ Sauterelle 450 : sport, longs amortisseurs, pont arrière rigide */
+    sauterelle: function () {
+      var s = '';
+      s += plein('M-34 82L-90 74L-84 52L-50 40L-26 60z', '#17150f', 'opacity=".88"') + plein('M40 74C58 78 80 72 95 54L84 40L46 34L36 56z', '#17150f', 'opacity=".88"');
+      /* bras oscillant, cadre en aluminium */
+      s += trait('M-14 36L-63 25', '#7f7a6e', 8.5) + trait('M-14 38L-62 27.5', '#fff', 1.6, 'opacity=".35"');
+      s += plein('M-30 34L-22 24L32 24L42 32L40 50L26 70L-20 68L-34 48z', NOIR);
+      s += plein('M-20 28L24 28L30 44L20 62L-16 62L-24 44z', '#4a463d') + rond(-6, 40, 12, '#767165') + rond(-6, 40, 9, '#5a554a') + rond(-6, 40, 3, '#b9b4a7') + rond(16, 38, 8.5, '#767165') + rond(16, 38, 6, '#4b473e');
+      s += plein('M2 48L20 47L24 64L4 66z', '#6d685c') + trait('M3 52L21 51M4 56L22 55M4 60L23 59', '#2c2923', 1.4);
+      /* échappement */
+      s += trait('M22 58C34 54 30 40 18 34', '#8b6f55', 4.6) + trait('M-20 58L-44 60', '#77726a', 5.4) + trait('M-46 60L-84 68', '#b9b4a7', 12) + trait('M-46 62.5L-83 70.5', '#fff', 2, 'opacity=".5"') + trait('M-84 68L-87 68.6', '#2a2722', 9);
+      /* amortisseurs : l'avant est long et se voit */
+      s += tube('M30 34L60 28', 4.6, '#6d685c') + tube('M34 50L60 34', 4.2, '#6d685c');
+      s += ressort(33, 78, 58, 32, 5, '#f3ead2') + ressort(-22, 66, -46, 32, 4.6, '#f3ead2');
+      /* repose-pied */
+      s += tube('M-42 31L-28 29L30 29L40 31', 4.2) + plein('M-16 31L8 31L6 35L-14 35z', '#8d887c');
+      /* aile arrière et coque */
+      s += plein('M-20 74L-40 66C-52 62 -76 62 -94 72L-97 80L-70 84L-34 84L-12 82z', 'currentColor') + plein('M-97 80L-70 84L-34 84L-12 82L-13 80L-36 81L-68 80.5L-95 77z', '#fff', 'opacity=".32"') + plein('M-40 66C-52 62 -76 62 -94 72L-95 75C-78 66 -54 66 -38 70z', PLASTIQUE);
+      s += plein('M-26 72L4 58L24 66L20 82L-24 80z', PLASTIQUE);
+      /* aile avant et nez pointu */
+      s += plein('M10 84L22 66L36 58L44 70C58 74 78 70 94 54L99 58C98 70 92 78 80 82L44 92L18 92z', 'currentColor');
+      s += plein('M44 70C58 74 78 70 94 54L96.5 56C82 74 58 80 40 75z', PLASTIQUE) + plein('M12 88L18 92L44 92L80 82C88 79 94 74 97 66C90 74 82 77 74 79L42 88L18 88z', '#fff', 'opacity=".34"');
+      s += plein('M20 88L40 87L60 80L46 78L30 80z', '#fff', 'opacity=".86"') + plein('M24 86.5L38 86L52 81L44 80L32 82z', 'currentColor');
+      s += plein('M76 81L92 74L95 66L84 70L74 76z', '#1a1814') + plein('M79 78.5L90 73.5L92.5 68L85 71z', '#fff3c9');
+      /* selle fine */
+      s += plein('M16 92C8 86 -8 84 -24 83L-66 84C-74 85 -74 89 -66 90C-46 92 -20 92 -2 93C8 94 14 95 16 92z', '#1d1b17') + trait('M8 90.5C-4 87.5 -18 87 -30 87L-64 87.5', '#fff', 1.3, 'opacity=".2"');
+      s += tube('M-70 86L-92 90L-95 82', 3) + plein('M-98 80L-93 81.5L-93 76L-97.5 75z', '#e0412f');
+      /* guidon, mousse, protège-mains */
+      s += tube('M30 91L25 106', 4.2) + trait('M20 109L31 108', '#17150f', 8) + trait('M22 110.5L29 110', 'currentColor', 3) + trait('M27 106L16 107', '#17150f', 5.4) + plein('M14 102C24 98 32 102 31 109L28 111C27 105 22 104 15 106z', 'currentColor');
+      s += tube('M78 36L92 40L98 50', 4);
+      return s;
+    },
+    /* ------------------------------------------------ Tarasque 1000 : buggy, arceau, deux places */
+    tarasque: function () {
+      var s = '';
+      s += plein('M-73 60C-80 82 -96 90.5 -114 90.5C-132 90.5 -146 82 -151 62L-144 44L-82 44z', '#17150f', 'opacity=".88"') + plein('M74 62C81 84 99 90.5 118 88.5C134 86.5 148 78 152 60L144 46L84 44z', '#17150f', 'opacity=".88"');
+      /* arceau du fond */
+      s += '<g opacity=".55">' + tube('M66 106L30 176L-46 180L-58 98', 5, '#1d1b17') + '</g>';
+      /* bras tiré, amortisseurs */
+      s += trait('M-34 40L-112 37', '#4d493f', 11) + trait('M-36 43L-110 40.5', '#fff', 1.8, 'opacity=".22"');
+      s += plein('M-88 58L-78 34L90 34L104 48L112 74L84 92L-70 96L-96 86z', NOIR);
+      s += plein('M-104 60L-70 48L-62 92L-108 96z', '#39352e') + rond(-84, 64, 12, '#59544a') + rond(-84, 64, 9, '#47433b') + trait('M-100 76L-68 76M-100 81L-68 81M-100 86L-68 86', '#5d584e', 1.8);
+      s += tube('M88 44L114 38', 6, '#5d584e') + tube('M86 62L112 46', 5, '#5d584e');
+      s += ressort(92, 100, 112, 44, 6, 'currentColor') + ressort(-82, 104, -102, 44, 6, 'currentColor');
+      /* sièges */
+      s += plein('M-10 58L-38 58C-46 60 -48 68 -50 78L-58 124C-59 132 -50 134 -47 127L-36 84L-6 74C0 70 -2 60 -10 58z', '#1d1b17') + trait('M-52 122L-42 78', 'currentColor', 2.4) + trait('M-34 80L-8 71', '#fff', 1.3, 'opacity=".2"');
+      /* volant */
+      s += tube('M46 84L27 95', 4) + trait('M22 86L31 105', '#17150f', 4.6);
+      /* PILOTE */
+      s += '@';
+      /* porte, bas de caisse */
+      s += plein('M66 98L58 48L48 42L-40 42L-52 54L-58 82L-46 88L-30 78L30 76L44 92z', 'currentColor') + plein('M66 98L44 92L30 76L-30 78L-46 88L-58 82L-57 86L-45 92L-29 82L28 80L42 96z', '#fff', 'opacity=".3"');
+      s += plein('M50 48L-40 48L-48 58L-34 66L36 64z', '#000', 'opacity=".18"') + trait('M-34 57L30 56', '#fff', 2.4, 'opacity=".22"') + plein('M-60 42L-46 34L70 34L80 42L70 47L-52 47z', PLASTIQUE) + trait('M-44 36L68 36', '#77726a', 1.6);
+      /* capot et aile avant */
+      s += plein('M60 108L52 96L60 78L76 60C82 84 100 90 118 88C134 86 148 78 152 62L158 66C160 78 154 88 144 92L92 108z', 'currentColor');
+      s += plein('M76 60C82 84 100 90 118 88C134 86 148 78 152 62L155.5 64C151 83 135 92 118 93.5C98 95 78 88 72 64.5z', PLASTIQUE) + plein('M60 108L92 108L144 92C152 88 157 82 158.5 73C152 84 144 86 138 88L90 103L58 104z', '#fff', 'opacity=".32"');
+      s += plein('M84 106L98 98L130 91L120 99z', '#000', 'opacity=".18"');
+      s += plein('M136 92L152 84L156 74L142 80L132 88z', '#1a1814') + plein('M139 89.5L150 83.5L153 77L143 82z', '#fff3c9') + plein('M145 85L150.5 82L152 78.5z', '#fff');
+      /* benne et aile arrière */
+      s += plein('M-58 100L-62 84L-74 60C-80 82 -96 90 -114 90C-132 90 -146 82 -151 64L-156 68L-157 92L-150 104L-64 106z', 'currentColor');
+      s += plein('M-74 60C-80 82 -96 90 -114 90C-132 90 -146 82 -151 64L-154.5 66.5C-150 87 -134 95.5 -114 95.5C-94 95.5 -77 87 -70 66z', PLASTIQUE) + plein('M-157 88L-150 104L-64 106L-59 101L-62 101L-148 99.5z', '#fff', 'opacity=".3"');
+      s += tube('M-66 110L-148 110M-88 110L-88 104M-118 110L-118 104M-146 110L-146 104', 3.6) + plein('M-158 92L-152 94L-152 84L-157.5 83z', '#e0412f');
+      /* arceau : notre côté, toit, barre de phares */
+      s += tube('M68 108L34 178', 6.4) + tube('M34 178L-50 182L-62 104', 6.4) + tube('M-50 181L-120 108', 5.4) + tube('M34 178L-8 108', 0.01);
+      s += plein('M40 180L36 186L-54 190L-58 184z', 'currentColor') + plein('M36 186L-54 190L-56 187.5L37 183.5z', '#fff', 'opacity=".35"');
+      s += plein('M42 186L50 184L49 177L40 178z', '#1a1814') + plein('M46 184L49.5 183L49 178L45.5 178.5z', '#fff3c9');
+      /* rétroviseur, pare-chocs, treuil */
+      s += tube('M56 126L63 128', 2.6) + plein('M60 124L67 125L67 134L61 133z', PLASTIQUE);
+      s += tube('M130 48L152 50L162 58L163 74L154 84', 5.4) + plein('M138 52L155 52L155 65L138 65z', '#3c3831') + trait('M142 54L142 63M146 54L146 63M150 54L150 63', '#a39d8f', 1.7) + trait('M155 59L162 58', '#c9c3b4', 1.6) + trait('M162 58q5 -1 3.5 -5t-5 -1', '#f1a35f', 2.8);
+      s += tube('M-134 48L-154 50L-160 62L-159 80', 5);
+      return s;
+    }
+  };
+
+  /* ================= les couleurs de l'heure ================= */
+  function rvb(c) { var n = parseInt(c.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
+  function mele(a, b, k) { a = rvb(a); b = rvb(b); return '#' + a.map(function (v, i) { v = Math.round(v + (b[i] - v) * k); return (v < 16 ? '0' : '') + v.toString(16); }).join(''); }
+  /* haut du ciel, bas du ciel, brume des lointains, ombre portée sur le sol 0..1, teinte de l'ombre */
+  var LUMIERES = {
+    matin: ['#7fa9b8', '#cfd9cc', '#f6e3bd', '#e9e2cd', 0.06, '#2c3a4a'],
+    midi: ['#5e9ab6', '#a9cbd0', '#e6ebd6', '#d9e3da', 0, '#2c3a4a'],
+    soir: ['#5a7a90', '#c9a78f', '#fbbd7a', '#f0b98a', 0.2, '#5a2a1e'],
+    nuit: ['#0a1220', '#1b2a3d', '#3a4d61', '#3a4d61', 0.74, '#0c1522'],
+    gris: ['#828f92', '#b3b9b2', '#d6d5c8', '#ccd0c6', 0.18, '#3a4448']
+  };
+  function moment(h) { return h >= 20.6 || h < 6 ? 'nuit' : h >= 17 ? 'soir' : h < 11 ? 'matin' : 'midi'; }
+  function lumiereDe(h, me) { var k = moment(h); return k !== 'nuit' && me && (me.pluie > 0.25 || me.visibilite < 5000 || me.nuages > 0.8) ? 'gris' : k; }
+
+  /* la terre de chaque carte : lointains (du proche au plus loin), couches du sol (du dessus vers le fond), plantes */
+  var TERRES = {
+    barnabe: { loin: ['#77865c', '#8b9771', '#a0a98a', '#b3baa2', '#c3c8b6'], sol: ['#f3ecdc', '#ddd0b5', '#bfad8d', '#97836a', '#6b5a49', '#443830'], fente: '#8c7a62', plante: ['#7c8a5a', '#93a06d', '#5f6d48'] },
+    esterel: { loin: ['#6b6a41', '#a1573a', '#b8755a', '#c79c86', '#7fa9b4'], sol: ['#d98f68', '#c06a45', '#a04f31', '#7b3b28', '#562a20', '#371d18'], fente: '#6b3021', plante: ['#5f7044', '#7b8a52', '#46572f'] },
+    esteron: { loin: ['#55703f', '#6a8358', '#869a76', '#a0b096', '#b8c3b0'], sol: ['#e3dcc8', '#c9bfa5', '#a59a7f', '#7d765f', '#57543f', '#38372a'], fente: '#8a8268', plante: ['#5d7a45', '#7f9a57', '#47603a'] }
+  };
+  function hasard(g) { return function () { g = (g * 16807) % 2147483647; return g / 2147483647; }; }
+
+  /* l'horizon vrai de chaque terrain, relevé sur le relief : 64 hauteurs par plan, du plus proche au plus lointain */
+  var HORIZONS = {
+    barnabe: ['-101 -96 -91 -86 -82 -77 -71 -66 -62 -58 -54 -50 -45 -41 -37 -32 -28 -24 -21 -16 -12 -8 -4 0 4 8 12 16 20 23 26 29 31 34 37 40 44 45 46 46 46 47 46 44 42 39 34 29 26 23 18 15 13 9 3 -1 -5 -10 -15 -23 -30 -37 -45 -53', '-85 -83 -82 -82 -82 -77 -71 -64 -57 -50 -44 -39 -34 -29 -24 -20 -16 -12 -7 -2 3 6 9 11 14 17 19 22 24 24 25 28 30 33 36 39 41 42 41 43 46 48 47 48 50 49 48 45 41 37 33 29 25 19 13 7 2 -5 -11 -18 -25 -33 -40 -48', '-70 -68 -66 -64 -62 -61 -59 -57 -57 -56 -55 -50 -47 -46 -44 -42 -42 -41 -41 -40 -40 -40 -44 -47 -50 -48 -48 -49 -48 -47 -46 -40 -24 -21 -18 -15 -12 -8 -7 -4 -9 -9 -13 -17 -18 -22 -23 -20 -13 -6 2 4 7 13 20 27 34 39 46 53 61 73 83 91', '-13 -6 0 5 3 2 -6 -20 -34 -45 -55 -52 -46 -37 -33 -22 -11 -4 4 8 13 17 19 21 28 32 32 38 46 51 57 57 60 65 73 77 83 89 95 97 93 91 96 100 99 102 100 106 109 102 97 101 106 112 113 114 118 118 116 114 112 116 118 117', '11 10 10 6 7 9 11 10 11 11 14 20 21 23 24 26 27 29 30 27 26 22 29 36 33 33 31 32 33 30 31 33 36 37 38 36 37 37 35 34 37 41 36 38 40 41 41 44 44 41 30 22 11 6 6 6 6 6 6 6 6 6 6 4'],
+    esterel: ['-282 -275 -269 -263 -258 -253 -249 -240 -230 -220 -212 -204 -196 -187 -179 -170 -162 -153 -144 -135 -126 -118 -111 -104 -97 -89 -81 -77 -71 -65 -61 -57 -58 -55 -55 -54 -51 -49 -46 -45 -51 -58 -65 -72 -79 -87 -92 -94 -96 -97 -96 -94 -92 -91 -89 -87 -86 -90 -93 -97 -101 -105 -108 -112', '-55 -50 -47 -47 -43 -35 -29 -22 -20 -13 -8 -7 -3 -2 0 2 4 8 12 18 24 31 38 44 51 56 63 66 67 64 57 45 34 8 -10 -22 -34 -43 -41 -43 -41 -42 -50 -58 -66 -75 -83 -91 -101 -113 -124 -135 -145 -157 -168 -179 -191 -200 -198 -194 -197 -201 -205 -211', '-20 -22 -26 -31 -36 -40 -45 -50 -56 -61 -65 -84 -97 -102 -97 -91 -84 -75 -67 -59 -49 -38 -27 -16 -6 4 14 23 30 32 25 16 0 -1 -14 -26 -34 -45 -54 -55 -57 -54 -50 -46 -40 -37 -33 -30 -27 -23 -19 -15 -11 -9 -10 -16 -24 -33 -36 -38 -42 -47 -51 -54', '-32 -36 -47 -61 -68 -67 -67 -67 -66 -66 -65 -65 -65 -64 -64 -64 -64 -63 -63 -63 -63 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -62 -58 -52 -47 -43 -40 -36 -33 -29 -23 -18 -14 -5 0 0 -2 -6 -14 -24 -34 -42 -52 -61 -68 -69 -70', '-3 -2 -2 -2 -1 -3 -4 -2 -1 -3 -1 -1 -1 1 3 1 1 -1 1 0 -1 -3 -5 -2 -1 -2 -4 -7 -10 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -12 -13 -13 -13 -13 -13 -13 -13 -13 -13 -13 -13'],
+    esteron: ['-270 -265 -259 -253 -252 -255 -260 -258 -256 -258 -256 -254 -252 -251 -246 -242 -238 -233 -229 -226 -224 -222 -219 -217 -214 -215 -218 -221 -224 -227 -229 -227 -226 -224 -223 -221 -218 -214 -210 -205 -201 -197 -189 -181 -173 -164 -156 -148 -140 -132 -123 -115 -106 -98 -91 -92 -92 -91 -91 -91 -91 -91 -90 -90', '28 31 31 27 24 17 9 3 -2 -5 -6 -2 1 4 4 3 0 -3 -8 -17 -28 -39 -50 -58 -67 -80 -89 -98 -105 -109 -114 -118 -122 -123 -127 -134 -140 -145 -153 -155 -156 -156 -157 -158 -159 -159 -160 -161 -162 -162 -163 -164 -164 -164 -166 -167 -168 -169 -170 -171 -173 -173 -175 -176', '102 98 97 96 96 95 94 91 82 75 75 64 55 50 43 36 38 43 47 54 57 51 39 36 26 20 24 24 20 17 20 16 12 12 7 4 2 1 3 3 3 4 3 3 3 3 -1 -6 -8 -9 -15 -19 -18 -20 -21 -22 -24 -29 -33 -34 -36 -39 -39 -43', '89 89 89 89 88 88 88 88 88 87 87 87 87 86 82 77 79 80 78 72 71 74 75 73 71 69 67 66 65 64 65 64 63 60 61 63 61 55 50 50 56 64 71 76 80 81 81 75 69 61 60 64 70 71 62 64 61 54 39 33 40 44 43 47', '41 40 38 38 38 38 38 38 38 37 37 37 37 37 37 37 37 37 37 43 46 37 30 34 35 45 45 38 42 45 53 61 61 60 58 56 51 47 46 42 35 39 35 38 37 39 40 40 37 32 29 22 15 21 20 25 26 23 29 41 51 50 46 49']
+  };
+  function lointains(carte, h, me, base) {
+    var k = lumiereDe(h, me), L = LUMIERES[k], t = TERRES[carte], s = '', n = HORIZONS[carte].length, i, y, d, brume = me && me.visibilite < 5000 ? 0.5 : 0;
+    for (i = n - 1; i >= 0; i--) {
+      y = HORIZONS[carte][i].split(' ');
+      d = 'M-10 1000L' + y.map(function (v, j) { return (j * 1020 / 63 - 10).toFixed(0) + ' ' + (base - v); }).join('L') + 'L1010 1000z';
+      s += '<path d="' + d + '" fill="' + mele(mele(t.loin[i], L[3], Math.min(0.94, 0.12 + 0.19 * i + brume)), L[5], L[4]) + '"/>';
+    }
+    return s;
+  }
+  function ciel(h, me) { var L = LUMIERES[lumiereDe(h, me)]; return 'linear-gradient(180deg,' + L[0] + ' 0%,' + L[1] + ' 30%,' + L[2] + ' 58%)'; }
+  function astre(h, me) {
+    var k = lumiereDe(h, me), s = '', r = hasard(7), i;
+    if (k === 'nuit') {
+      for (i = 0; i < 46; i++) s += '<circle cx="' + (r() * 1000).toFixed(0) + '" cy="' + (r() * 520).toFixed(0) + '" r="' + (0.8 + r() * 1.7).toFixed(1) + '" fill="#e9edf2" opacity="' + (0.25 + r() * 0.6).toFixed(2) + '"/>';
+      return s + '<g class="qd-astre"><circle cx="730" cy="150" r="34" fill="#efe9d6"/><circle cx="744" cy="143" r="31" fill="#0f1a2a"/></g>';
+    }
+    if (k === 'gris') return '';
+    return '<circle class="qd-astre" cx="' + (k === 'soir' ? 300 : 700) + '" cy="' + (k === 'soir' ? 400 : k === 'matin' ? 330 : 190) + '" r="' + (k === 'soir' ? 62 : 46) + '" fill="#fff4d8" opacity="' + (k === 'soir' ? 0.95 : 0.8) + '"/>';
+  }
+
+  /* le premier plan : la machine sur son sol, en centimètres. pose : tangage et courses des roues */
+  function scene(o) {
+    var m = COTES[o.vehicule], t = TERRES[o.carte], L = LUMIERES[lumiereDe(o.heure, o.meteo)], a = (o.pente == null ? 12 : o.pente) * Math.PI / 180, sa = Math.sin(a), ca = Math.cos(a), r = hasard(o.graine || 11), nuit = lumiereDe(o.heure, o.meteo) === 'nuit';
+    var cAv = 7, cAr = -4, c0 = [m.ar[0] * ca - (m.ar[1] + cAr) * sa, m.ar[0] * sa + (m.ar[1] + cAr) * ca], c1 = [m.av[0] * ca - (m.av[1] + cAv) * sa, m.av[0] * sa + (m.av[1] + cAv) * ca];
+    var x0 = c0[0], y0 = c0[1] - m.r[1] + 1.5, x1 = c1[0], y1 = c1[1] - m.r[0] + 1.5, P, i, k, s = '', d;
+    function teinte(c, q) { return mele(c, L[5], Math.min(0.9, L[4] * (q || 1))); }
+    if (o.carte === 'esteron') P = [[-420, y0 + 8], [-300, y0 + 3], [-200, y0 - 3], [x0 - 34, y0 - 1], [x0, y0], [x0 + 30, y0 + 1], [x0 + 52, y0 + 7], [x1 - 40, y1 - 12], [x1 - 20, y1 - 3], [x1, y1], [x1 + 24, y1 + 1], [x1 + 62, y1 + 8], [x1 + 120, y1 + 5], [x1 + 210, y1 + 14], [440, y1 + 10]];
+    else P = [[-420, y0 + 20], [-330, y0 + 17], [-322, y0 + 3], [-214, y0 - 2], [-206, y0 - 12], [x0 - 44, y0 - 9], [x0 - 34, y0], [x0 + 27, y0 + 1], [x0 + 36, y0 - 7], [x0 + 47, y0 - 5], [x0 + 54, y0 + 9], [x1 - 40, y1 - 23], [x1 - 27, y1 - 3], [x1 - 14, y1], [x1 + 30, y1 + 1], [x1 + 41, y1 + 13], [x1 + 104, y1 + 16], [x1 + 112, y1 + 30], [x1 + 196, y1 + 33], [x1 + 203, y1 + 24], [440, y1 + 27]];
+    function haut(x) { for (var j = 1; j < P.length; j++) if (x <= P[j][0]) return P[j - 1][1] + (P[j][1] - P[j - 1][1]) * (x - P[j - 1][0]) / (P[j][0] - P[j - 1][0]); return P[P.length - 1][1]; }
+    function touffe(x, y, e) { // une plante basse : quelques brins, deux tons
+      var q = '', j, b; for (j = 0; j < 7; j++) { b = (j - 3) * 0.3 + (r() - 0.5) * 0.2; q += '<path d="M' + x + ' ' + y + 'q' + (b * e * 0.4).toFixed(1) + ' ' + (e * 0.7).toFixed(1) + ' ' + (b * e).toFixed(1) + ' ' + (e * (1 - Math.abs(b) * 0.35)).toFixed(1) + '" stroke="' + teinte(t.plante[j % 3]) + '" stroke-width="' + (e * 0.16).toFixed(1) + '" fill="none" stroke-linecap="round"/>'; } return q;
+    }
+    /* plantes derrière la machine, puis les couches de roche, de la surface vers le fond */
+    s += touffe(-196, haut(-196) - 2, 26) + touffe(-176, haut(-176) - 2, 17) + touffe(x1 + 128, haut(x1 + 128) - 2, 30) + touffe(x1 + 152, haut(x1 + 152) - 2, 19) + touffe(-300, haut(-300) - 2, 22) + touffe(258, haut(258) - 2, 24);
+    s += '<g transform="rotate(' + (a * 180 / Math.PI) + ')">@</g>';
+    for (k = 0; k < t.sol.length; k++) {
+      d = P.map(function (p, j) { return [p[0] + (k ? (r() - 0.5) * 26 : 0), p[1] * (1 - 0.13 * k) - [0, 15, 38, 68, 104, 146][k] + (k ? (r() - 0.5) * 9 : 0)]; });
+      var c = 'M' + d.map(function (p) { return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L');
+      s += '<path d="' + c + 'L440 -400L-420 -400z" fill="' + teinte(t.sol[k], 1 + k * 0.06) + '"/><path d="' + c + '" fill="none" stroke="#fff" stroke-opacity="' + (nuit ? 0.1 : 0.42 - k * 0.05) + '" stroke-width="1.6"/>';
+      if (k < 2 && o.carte !== 'esteron') for (i = 0; i < 9; i++) { var fx = -300 + i * 72 + r() * 30, fy = haut(fx) * (1 - 0.13 * k) - [0, 15][k]; if (Math.abs(fx - x0) < 24 || Math.abs(fx - x1) < 24) continue; s += '<path d="M' + fx.toFixed(0) + ' ' + (fy + 0.5).toFixed(1) + 'l' + (r() * 5 - 1).toFixed(1) + ' ' + (-7 - r() * 7).toFixed(1) + 'l' + (r() * 7 - 4).toFixed(1) + ' ' + (-5 - r() * 6).toFixed(1) + '" stroke="' + teinte(t.fente) + '" stroke-width="' + (1.4 + r() * 1.6).toFixed(1) + '" fill="none" stroke-linejoin="round" stroke-linecap="round"/>'; }
+      if (k < 2 && o.carte === 'esteron') for (i = 0; i < 34; i++) { var gx = -330 + i * 21 + r() * 14, ga = 5 + r() * 9, gb = ga * (0.55 + r() * 0.2), gy = haut(gx) * (1 - 0.13 * k) - [0, 15][k] - gb * (0.5 + r()); s += '<ellipse cx="' + gx.toFixed(0) + '" cy="' + gy.toFixed(1) + '" rx="' + ga.toFixed(1) + '" ry="' + gb.toFixed(1) + '" fill="' + teinte(['#f1ecdd', '#cfc8b4', '#aeb0a4', '#d9c9a9', '#9c9a8c'][i * 7 % 5]) + '"/>'; }
+    }
+    s += touffe(-118, haut(-118) - 9, 15) + touffe(x1 + 70, haut(x1 + 70) - 7, 17) + touffe(x1 + 78, haut(x1 + 78) - 9, 11);
+    var cadre = o.cadre || [-150, -115, 330, 330];
+    return '<svg class="qd-scene" viewBox="' + cadre[0] + ' ' + (-cadre[1] - cadre[3]) + ' ' + cadre[2] + ' ' + cadre[3] + '" preserveAspectRatio="xMidYMax meet" style="color:' + (nuit ? mele(o.couleur, '#0c1522', 0.45) : o.couleur) + '" aria-hidden="true"><g transform="scale(1 -1)">' +
+      s.replace('@', corps(o.vehicule, { pilote: true, av: cAv, ar: cAr, nuit: nuit })) + '</g></svg>';
+  }
+
+  /* une machine entière, en centimètres, y vers le haut. o : { pilote, av, ar (course des roues en cm, + : roue montée) } */
+  function corps(id, o) {
+    var m = COTES[id], av = o.av || 0, ar = o.ar || 0;
+    function r(q, k, y, loin) { return '<g transform="translate(' + (q[0] + (loin ? -7 : 0)) + ' ' + (q[1] + y + (loin ? 4 : 0)) + ')"><g class="qd-roue">' + roue(m.r[k], m.j, m.genre) + '</g>' + (loin ? '<circle r="' + m.r[k] + '" fill="#0e0c09" opacity=".62"/>' : '') + '</g>'; }
+    var c = CAISSES[id](), qui = '', q2 = '';
+    if (o.pilote) { q2 = pilote(m.bassin, m.main, m.pied, m.epaule); if (id !== 'tarasque') qui = pilote(m.bassin, m.main, m.pied, m.epaule, true); }
+    if (id === 'tarasque') c = c.replace('@', q2);
+    return r(m.av, 0, av * 0.4, true) + r(m.ar, 1, ar * 0.4, true) + qui + c + (id === 'tarasque' ? '' : q2) + r(m.av, 0, av) + r(m.ar, 1, ar);
+  }
+
+  /* tout ce que le menu redessine souvent est posé une fois dans la page, puis repris par <use> ; la livrée suit currentColor */
+  function reserve() {
+    if (TOUT.reserve) return TOUT.reserve;
+    var s = '', k;
+    for (k in PLANS) s += '<g id="qd-c-' + k + '">' + plan(k) + '</g>';
+    for (k in COTES) s += '<g id="qd-m-' + k + '" transform="scale(1 -1)">' + corps(k, {}) + '</g>';
+    return (TOUT.reserve = '<svg class="qd-reserve" width="0" height="0" aria-hidden="true" focusable="false"><defs>' + s + '</defs></svg>');
+  }
+  /* un morceau de carte : v = [x, y, largeur, hauteur], en unités de 4 m */
+  function morceau(id, v) { return '<svg class="qd-plan" viewBox="' + v.map(function (n) { return Math.round(n * 10) / 10; }).join(' ') + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href="#qd-c-' + id + '"/></svg>'; }
+  /* le cadre de l × h unités le mieux centré sur un point (mètres depuis le coin), sans sortir du carré ; et la place d’un point dans un cadre, en pour cent */
+  function cadreSur(x, z, l, h) { return [Math.max(0, Math.min(640 - l, x / 4 - l / 2)), Math.max(0, Math.min(640 - h, z / 4 - h / 2)), l, h]; }
+  function dansCadre(v, x, z) { return 'left:' + ((x / 4 - v[0]) / v[2] * 100).toFixed(2) + '%;top:' + ((z / 4 - v[1]) / v[3] * 100).toFixed(2) + '%'; }
+  function profil(id, couleur, large) { // la machine seule, de profil. large : le cadre du buggy pour toutes, afin de comparer les tailles
+    var m = COTES[id], l = large ? COTES.tarasque.l : m.l, h = large ? COTES.tarasque.h : m.h;
+    return '<svg class="qd-profil" viewBox="' + (l[0] - 4) + ' ' + (-h - 4) + ' ' + (l[1] - l[0] + 8) + ' ' + (h + 6) + '" style="color:' + couleur + '" aria-hidden="true"><use href="#qd-m-' + id + '"/></svg>';
+  }
+
+  /* la machine au mur du garage, à l’échelle : carreaux de 50 cm, et quelqu’un d’un mètre soixante-quinze debout derrière */
+  function fosse(id, couleur) {
+    var m = COTES[id], q = MACHINES[id], s = '', x, x0 = m.l[0], x1 = m.l[1], g = id === 'tarasque' ? 8 : -140, c;
+    for (x = -150; x <= 150; x += 50) s += 'M' + x + ' 0V-212';
+    for (x = 50; x <= 200; x += 50) s += 'M-186 ' + (-x) + 'H186';
+    c = 'M' + (x0 + 2) + ' 24V31H' + (x1 - 2) + 'V24';
+    return '<svg class="qd-fosse-dessin" viewBox="-180 -208 360 246" aria-hidden="true"><path fill="#ece3cf" d="M-200-240h400V0h-400z"/><path d="' + s + '" stroke="#6b4a33" stroke-opacity=".2" fill="none"/>' +
+      '<g fill="#c9b995" transform="translate(' + g + ' 0)"><circle cy="-162" r="12.5"/><path d="M-8-146h16q15 2 16 17l2 42q0 6-5 6t-6-6l-3-32v30l-2 84q0 5-7 5t-8-5l-3-66-3 66q-1 5-8 5t-7-5l-2-84v-30l-3 32q-1 6-6 6t-5-6l2-42q1-15 16-17z"/></g><path d="M' + (g + (id === 'tarasque' ? -138 : 20)) + ' -174.5h' + (id === 'tarasque' ? 118 : 42) + '" stroke="#8a7350" stroke-width="1.6" stroke-dasharray="4 4"/><text x="' + (id === 'tarasque' ? -172 : g + 64) + '" y="' + (id === 'tarasque' ? -182 : -169) + '">1,75\u00a0m</text>' +
+      '<path fill="#bca986" d="M-200 0h400v60h-400z"/><path fill="#d3c3a0" d="M-200 0h400v3h-400z"/><g style="color:' + couleur + '"><use href="#qd-m-' + id + '"/></g><path d="' + c + '" fill="none" stroke="#3a2413" stroke-width="2"/><text class="cote" x="' + (x0 + x1) / 2 + '" y="23" text-anchor="middle">' + (q.long / 100).toFixed(2).replace('.', ',') + '\u00a0m</text></svg>';
+  }
+
+  /* la transmission vue de dessus. Quelles roues poussent ? [avG, avD, arG, arD], selon le mode et une roue avant en l’air */
+  function poussent(id, mode, leve) {
+    var q = MACHINES[id], k = q.modes.indexOf(mode) === -1 ? '2rm' : mode;
+    return k === '2rm' ? [false, false, true, true] : k === '4rm' ? [!leve, !leve, true, true] : [!leve, true, true, true];
+  }
+  function transmission(id, mode, leve) {
+    var r = poussent(id, mode, leve), av = mode !== '2rm', bAv = mode === 'bloque', bAr = id !== 'tarasque' || mode === 'bloque', s = '';
+    function arbre(d, on) { s += '<path class="qd-arbre' + (on ? ' on' : '') + '" d="' + d + '"/>'; }
+    function pont(y, on, bloc, existe) {
+      if (!existe) { arbre('M44 ' + y + 'H156', false); return; }
+      arbre('M44 ' + y + 'H156', on);
+      s += bloc ? '<rect class="qd-diff bloc' + (on ? ' on' : '') + '" x="76" y="' + (y - 11) + '" width="48" height="22" rx="7"/><path d="M88 ' + y + 'h24" stroke="#1d1a14" stroke-width="4" stroke-linecap="round"/>' :
+        '<circle class="qd-diff' + (on ? ' on' : '') + '" cx="100" cy="' + y + '" r="14"/><path d="M93 ' + (y - 6) + 'l7 6 -7 6M107 ' + (y - 6) + 'l-7 6 7 6" fill="none" stroke="#1d1a14" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>';
+    }
+    function pneu(x, y, i) {
+      var enLAir = leve && i === 0 && av;
+      s += '<g class="qd-pneu' + (r[i] ? ' on' : '') + (enLAir ? ' air' : '') + '"><rect x="' + (x - 14) + '" y="' + (y - 27) + '" width="28" height="54" rx="9"/><path d="M' + (x - 14) + ' ' + (y - 14) + 'h28M' + (x - 14) + ' ' + y + 'h28M' + (x - 14) + ' ' + (y + 14) + 'h28"/></g>';
+    }
+    s += '<path d="M62 22Q100 4 138 22L146 74L140 214Q100 238 60 214L54 74z" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".5" stroke-width="2"/>';
+    arbre('M100 116V56', av); arbre('M100 150V196', true);
+    pont(50, av, bAv, MACHINES[id].modes.length > 1);
+    pont(202, true, bAr, true);
+    s += '<rect x="78" y="108" width="44" height="46" rx="9" fill="#2b2822" stroke="#8d887c" stroke-width="2"/><path d="M86 120h28M86 131h28M86 142h28" stroke="#8d887c" stroke-width="2.4" stroke-linecap="round"/>';
+    pneu(30, 50, 0); pneu(170, 50, 1); pneu(30, 202, 2); pneu(170, 202, 3);
+    return '<svg class="qd-boite" viewBox="8 0 184 238" role="img" aria-label="Vue de dessus\u00a0: ' + r.filter(Boolean).length + ' roues poussent">' + s + '</svg>';
+  }
+
+  function ic(d) { return '<svg class="qd-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; }
+  var ICONES = {
+    missions: ic('<path d="M5 21V4M5 5c4-2.5 7 2 13 0v8c-6 2-9-2.5-13 0"/>'),
+    libre: ic('<circle cx="12" cy="12" r="9"/><path d="M15.8 8.2l-2.2 5.4-5.4 2.2 2.2-5.4z"/>'),
+    chronos: ic('<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5M18 7l1.5-1.5"/>'),
+    garage: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21M3 12h5.8M15.2 12H21"/>'),
+    reglages: ic('<path d="M4 7h8M18 7h2M4 17h3M13 17h7"/><circle cx="15" cy="7" r="2.6"/><circle cx="10" cy="17" r="2.6"/>'),
+    matin: ic('<path d="M3 18h18M7 18a5 5 0 0110 0M12 5v4M4.5 10.5l2 1.5M19.5 10.5l-2 1.5"/>'),
+    midi: ic('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5L7 7M17 17l1.5 1.5M18.5 5.5L17 7M7 17l-1.5 1.5"/>'),
+    soir: ic('<path d="M3 18h18M7 18a5 5 0 0110 0M12 4v5M9.5 7l2.5 2.5L14.5 7"/>'),
+    nuit: ic('<path d="M20 14.5A8.3 8.3 0 019.5 4a8.3 8.3 0 1010.5 10.5z"/>'),
+    beau: ic('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.5 5.5L7 7M17 17l1.5 1.5M18.5 5.5L17 7M7 17l-1.5 1.5"/>'),
+    voile: ic('<path d="M7 18h10a4 4 0 00.6-7.950A6 6 0 006.2 11.5 3.3 3.3 0 007 18z"/>'),
+    humide: ic('<path d="M12 4c3 3.8 5 6.4 5 9a5 5 0 01-10 0c0-2.6 2-5.2 5-9z"/><path d="M3 21c3-1.5 5-1.5 9 0s6 1.5 9 0"/>'),
+    pluie: ic('<path d="M7 14h10a3.8 3.8 0 00.5-7.560A6 6 0 006.2 7.7 3.2 3.2 0 007 14zM8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3"/>'),
+    brume: ic('<path d="M4 8h11M18 8h2M4 12h3M10 12h10M4 16h12M19 16h1M7 20h10M8 4h8"/>'),
+    cadenas: ic('<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
+    des: ic('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01" stroke-width="2.8"/>'),
+    passer: ic('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M1.5 9.5L4 12l-2.5 2.5M22.5 9.5L20 12l2.5 2.5M11 18.5h2"/>'),
+    coche: ic('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    croix: ic('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+    plus: ic('<path d="M12 5v14M5 12h14"/>'),
+    fleche: ic('<path d="M9 5l7 7-7 7"/>'),
+    retour: ic('<path d="M15 5l-7 7 7 7"/>')
+  };
+
+  /* ================================================================
+   * 5. Les écrans du menu
+   * ================================================================ */
+  /* Photos prises dans le jeu : img/quad-<nom>.webp (800 px de large, 60 Ko au plus chacune, inscrites aussi dans LEGERS de sw.js).
+     Noms prévus : affiche, barnabe, esterel, esteron, sanglier, grillon, sauterelle, tarasque. N’inscrire ici que les fichiers qui existent : un nom absent
+     est remplacé par son dessin. « affiche » se prend en hauteur, 800 × 1 200 : le titre et du ciel dans le quart du haut, la machine un peu à droite, entre
+     35 et 55 % de la hauteur (téléphone couché, on ne voit que cette bande), rien d’important plus bas : le texte et la grande touche y sont. Terrains et
+     machines : 800 × 450, sujet au milieu ; le nom d’un terrain couvre le bas de son image. */
+  var IMAGES = [];
+  mod.IMAGES = IMAGES;
+
+  var ASTUCES = [
+    'Regardez loin\u00a0: le quad va où vont vos yeux.',
+    'Engagez les quatre roues avant l’obstacle, pas dedans.',
+    'Une roue tourne dans le vide\u00a0? Bloquez, sa voisine se remet à pousser.',
+    'Dans la vase, plus on patine, plus on creuse. Levez le pied.',
+    'En descente raide, la gamme courte freine mieux que les freins.',
+    'Posez les roues sur le haut des pierres, jamais entre.',
+    'Dans un gué, une allure régulière garde l’eau devant la machine.',
+    'Le relief est le vrai, mesuré au laser, à un point par mètre.',
+    'Le câble du treuil travaille mieux avec un filet de gaz.',
+    'Penchez-vous toujours vers le haut de la pente.',
+    'Sur la piste, deux roues motrices suffisent, et la direction est plus légère.'
+  ];
+  var AIDES = [['assiste', 'Assistée', 'Le pilote se penche seul, la machine garde son calme, et l’on vous souffle le bon rapport au bon moment.'],
+    ['normal', 'Normale', 'Le pilote se penche seul. Les gaz et la direction sont bruts\u00a0: à vous de doser.'],
+    ['realiste', 'Réaliste', 'Rien n’est corrigé. C’est la vraie machine, avec ses colères.']];
+  var MODES = [['2rm', '2RM', 'deux roues motrices'], ['4rm', '4RM', 'quatre roues motrices'], ['bloque', 'BLOC', 'différentiels bloqués']];
+  var MOTS = { // ce que dit le schéma de transmission, selon la machine et le mode ; « air » : une roue avant décollée
+    seul: 'Les deux roues arrière sont sur le même essieu\u00a0: elles poussent toujours ensemble. L’avant ne fait que diriger. Simple, léger, parfait sur la piste.',
+    '2rm': 'L’arrière pousse, l’avant dirige. La direction est légère\u00a0: c’est le mode des pistes.',
+    '4rm': 'L’avant tire pendant que l’arrière pousse. À engager avant la montée, la boue ou les cailloux.',
+    bloque: 'Sur un même essieu, les deux roues sont obligées de tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.',
+    '2rm-air': 'L’avant ne sert qu’à diriger\u00a0: une roue en l’air n’y change rien, mais l’arrière est seul pour pousser.',
+    '4rm-air': 'La roue en l’air tourne dans le vide et prend toute la force de l’avant\u00a0: sa voisine ne tire plus. C’est là qu’on bloque.',
+    'bloque-air': 'La roue en l’air ne vole plus la force de sa voisine\u00a0: celle qui touche tire encore, et la machine passe.'
+  };
+
+  /* V : où l’on est. sur : la question posée sur place ('arreter', 'passer', 'neuve') ; quand et touche : la dernière page ouverte et le dernier toucher suivi */
+  var V = { vue: 'accueil', onglet: 'missions', mission: null, cible: null, chapitre: '', erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, machine: '', mode: '4rm', leve: false, qui: 'seul', noms: null, efface: '', sur: '', quand: 0, touche: null };
+  /* D : téléchargement et départ. w : la dernière pesée (voir peser) ; effort : ce qu’il y avait à prendre au premier essai, deja : ce qui en est arrivé avant celui-ci ;
+     avant : le joueur a préféré la version d’avant, jusqu’à la fermeture de l’appli ; demande : le téléphone a déjà répondu pour ses capteurs */
+  var D = { w: null, muet: false, pesee: 0, attend: null, fois: 0, refus: false, demande: false, avant: false, occupe: false, lance: false, pret: false, manque: null, part: 0, txt: '', effort: 0, deja: 0, recu: 0, total: 0, stop: null, accord: null, tout: false, toutRecu: 0, toutTotal: 0, toutStop: null, erreurTout: '' };
+  var esc = function (s) { return GG.esc(s); };
+
+  function son(n, o) { try { GG.sfx.play(n, o); } catch (e) {} }
+  function vibre(n) { try { GG.haptic(n); } catch (e) {} }
+  function mo(o) { return GG.sim.quadCharge.mo(o); }
+  function pluriel(n, un, des) { return n + '\u00a0' + (n > 1 ? des : un); }
+  function deuxChiffres(n) { return (n < 10 ? '0' : '') + n; }
+  function duree(s) { s = Math.round(s); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + '\u00a0h\u00a0' + deuxChiffres(m) : m ? m + '\u00a0min\u00a0' + deuxChiffres(s % 60) : s + '\u00a0s'; }
+  function chrono(t) { var c = Math.round(t * 100), m = Math.floor(c / 6000); c -= m * 6000; return (m ? m + '\u00a0min\u00a0' + deuxChiffres(Math.floor(c / 100)) : String(Math.floor(c / 100))) + ',' + deuxChiffres(c % 100) + (m ? '' : '\u00a0s'); }
+  function secondes(t) { return t === Math.floor(t) && t < 60 ? t + '\u00a0s' : chrono(t); }
+  function distance(m) { return m < 1000 ? Math.round(m) + '\u00a0m' : String((m / 1000).toFixed(m < 99500 ? 1 : 0)).replace('.', ',') + '\u00a0km'; }
+  function heureTxt(h) { var m = Math.round(h % 1 * 60); return Math.floor(h) + '\u00a0h' + (m ? '\u00a0' + deuxChiffres(m) : ''); }
+  function de(nom) { return (/^[aeiouyhâàéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de ') + nom; }
+  function teinteDe(v) { return V.prog.couleurs[v]; }
+  function imageOu(nom, repli, cls) { return IMAGES.indexOf(nom) === -1 ? repli : '<img class="qd-photo ' + (cls || '') + '" src="img/quad-' + nom + '.webp" alt="" decoding="async">'; }
+  function premierePhrase(t) { var x = /^[\s\S]*?[.!?…](?=\s|$)/.exec(t); return x ? x[0] : t; }
+  function etoiles(e, dit) { return '<span class="qd-eto" role="img" aria-label="' + (dit || pluriel(e.filter(Boolean).length, 'étoile', 'étoiles') + ' sur 3') + '">' + e.map(function (x) { return '<i class="' + (x ? 'ok' : '') + '">★</i>'; }).join('') + '</span>'; }
+  function etoilesListe(id) { return V.prog.m[id] ? V.prog.m[id].e : [0, 0, 0]; }
+  function segments(cle, l, v, geste, dessins) { // l : [valeur, mot], et l’icône de chaque choix dans « dessins »
+    return '<div class="qd-seg' + (dessins ? ' dessin' : '') + '" role="group">' + l.map(function (x, i) {
+      return '<button type="button" class="' + (x[0] === v ? 'on' : '') + '" aria-pressed="' + (x[0] === v) + '" data-a="' + (geste || 'regle') + '" data-c="' + cle + '" data-v="' + x[0] + '">' + (dessins ? dessins[i] : '') + '<span>' + x[1] + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function bascule(cle, titre, txt, v, geste) {
+    return '<button type="button" class="qd-bascule" role="switch" aria-checked="' + !!v + '" data-a="' + (geste || 'bascule') + '" data-c="' + cle + '"><span><b>' + titre + '</b>' + (txt ? '<small>' + txt + '</small>' : '') + '</span><i class="' + (v ? 'on' : '') + '"></i></button>';
+  }
+  function go(txt, geste, valeur, sous) { return '<button type="button" class="qd-go" data-a="' + geste + '"' + (valeur ? ' data-v="' + valeur + '"' : '') + '><b>' + txt + '</b>' + (sous ? '<small>' + sous + '</small>' : '') + '</button>'; }
+  function bas(h, large) { return '<div class="qd-bas' + (large ? ' large' : '') + '">' + (V.erreur ? '<p class="error qd-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') + h + '</div>'; }
+  function lien(txt, geste) { return '<button type="button" class="btn link" data-a="' + geste + '">' + txt + '</button>'; }
+  function liens(h) { return '<div class="qd-liens">' + h + '</div>'; }
+  /* une question posée sur place, sous le pouce ; la réponse qui efface est à gauche, loin du lien que l’on vient de toucher */
+  function question(txt, oui, geste, non) { return '<div class="qd-sur" role="group" aria-label="Confirmer"><p role="alert">' + txt + '</p><div><button type="button" class="btn danger" data-a="' + geste + '">' + oui + '</button><button type="button" class="btn" data-a="non">' + non + '</button></div></div>'; }
+  function refus() { return SEANCE ? '<p class="qd-mot alerte">Ce téléphone refuse d’enregistrer (plus de place, ou navigation privée). Vos étoiles comptent jusqu’à la fermeture de l’appli.</p>' : ''; }
+
+  /* une punaise au bon endroit de la carte */
+  function punaise(v, x, z, cls, txt) { return '<i class="qd-punaise ' + (cls || '') + '" style="' + dansCadre(v, x, z) + '">' + (txt || '') + '</i>'; }
+  function vignette(m) { var v = cadreSur(m.ici[0], m.ici[1], 150, 150); return '<span class="qd-vignette">' + morceau(m.carte, v) + punaise(v, m.ici[0], m.ici[1]) + '</span>'; }
+  function affiche(o) { // ciel de l’heure, horizon vrai du terrain, machine sur son sol ; casque : la couleur de celui qui conduit
+    return '<div class="qd-decor" style="background:' + ciel(o.heure, o.meteo) + (o.casque ? ';--qd-casque:' + o.casque : '') + '"><svg class="qd-lointain" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + astre(o.heure, o.meteo) + lointains(o.carte, o.heure, o.meteo, 455) + '</svg>' +
+      scene({ carte: o.carte, heure: o.heure, meteo: o.meteo, vehicule: o.vehicule, couleur: teinteDe(o.vehicule), cadre: o.vehicule === 'tarasque' ? [-190, -150, 380, 400] : [-150, -120, 300, 330] }) + (o.meteo && o.meteo.pluie > 0.25 ? '<i class="qd-pluie"></i>' : o.meteo && o.meteo.visibilite < 5000 ? '<i class="qd-brume"></i>' : '') + '</div>';
+  }
+  /* un casque par joueur, toujours de la même couleur : on se retrouve d’un coup d’œil, de la liste des prénoms au podium. Le prénom est toujours à côté */
+  var CASQUES = ['#ea7a3f', '#8fae66', '#4f9ab1', '#e8bc52', '#c65341', '#9f95c9'];
+  function casque(i) { return '<svg class="qd-casque" viewBox="-20 -19 44 36" style="--qd-casque:' + CASQUES[i % CASQUES.length] + '" aria-hidden="true"><g transform="scale(1 -1)">' + tete([0, 0]) + '</g></svg>'; }
+  function leTerrain(c) { return (c === 'barnabe' ? '' : 'l’') + CARTES[c].court; }
+
+  /* ce qu’il reste à télécharger pour un départ : n en octets (-1 : pas encore pesé) ; avant : ce n’est qu’une mise à jour, la version d’avant est entière */
+  function reste(carte, machines) {
+    var w = D.w, n = 0, avant = true;
+    if (!w || !w.cartes[carte]) return { n: -1, avant: false };
+    [{ manquants: w.base, avant: w.baseAvant }, w.communs, w.cartes[carte]].concat((machines || []).map(function (v) { return w.machines[v]; })).forEach(function (x) { if (x && x.manquants) { n += x.manquants; avant = avant && !!x.avant; } });
+    return { n: n, avant: n > 0 && avant };
+  }
+  function manquePour(carte, machines) { return reste(carte, machines).n; }
+  function horsLigne() { return root.navigator.onLine === false; }
+  function sansPlace() { return GG.sim.charge.plein() || GG.sim.quadCharge.plein(); } // ce téléphone ne garde rien : on roule, mais il faudra tout reprendre la prochaine fois
+  /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
+  function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
+  function enjeu() { // la carte et les machines du départ que propose la page où l’on est
+    var m = V.vue === 'fiche' ? V.mission : null, t = V.prog.tour, h = V.prog.chrono;
+    if (!m && (V.vue === 'passe' || V.onglet === 'chronos' && V.qui === 'tour')) return (h = V.vue === 'passe' ? t.manche : enCours()) ? [leParcours(h.c).carte, [h.v]] : [leParcours(t.parcours).carte, [t.vehicule]];
+    if (!m && V.onglet === 'chronos') return [leParcours(h.parcours).carte, [h.vehicule]];
+    if (!m && V.onglet === 'libre') return [V.prog.libre.carte, [V.prog.libre.vehicule]];
+    m = m || suggestion(V.prog);
+    return [m.carte, [m.vehicule].concat(m.avec || [])];
+  }
+  function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
+    var e = enjeu(), q = reste(e[0], e[1]);
+    if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent une seule fois, avec Internet.' : '';
+    if (q.n) return horsLigne() ? 'Le terrain se télécharge une seule fois, avec Internet.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : 'Ensuite, tout marche sans Internet.';
+    return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone n’a plus la place de garder le terrain.' : 'Tout est sur ce téléphone\u00a0: jouable sans Internet.';
+  }
+
+  /* ---------- l’accueil : l’affiche, puis le carnet de route ---------- */
+  function vueMissions() {
+    var p = V.prog, m = suggestion(p), t = totalEtoiles(p), neuf = !p.sorties && !t, o = chapitresOuverts(p), deja = p.m[m.id], c = MACHINES[m.vehicule];
+    if (!V.chapitre) V.chapitre = m.chapitre;
+    return '<section class="qd-affiche' + (V.erreur ? ' panne' : '') + '">' + imageOu('affiche', affiche(m)) + '<i class="qd-voile"></i>' +
+      '<div class="qd-titre"><h2>Crampons</h2><p>Quads et buggys 4×4, <br>sur le vrai relief</p></div><span class="qd-total" aria-label="' + pluriel(t, 'étoile', 'étoiles') + ' sur ' + MISSIONS.length * 3 + '"><b>' + t + '\u00a0★</b><small>sur\u00a0' + MISSIONS.length * 3 + '</small></span>' +
+      '<div class="qd-affiche-bas"><small>' + (neuf ? 'Pour commencer' : !deja ? 'À suivre' : ['Pour le plaisir', 'Il reste une étoile à prendre', 'Il reste deux étoiles à prendre', 'On y retourne'][3 - deja.e[0] - deja.e[1] - deja.e[2]]) + '</small><b>' + m.nom + '</b>' +
+      // après un ennui, la phrase qui l’explique prend la place de la présentation : la grande touche ne bouge pas
+      (V.erreur ? '<p class="error qd-erreur" role="alert">' + esc(V.erreur) + '</p>' : '<p>' + premierePhrase(m.texte) + '</p>') + go('En route', 'partir', m.id, sousGo()) +
+      '<div class="qd-pied"><span>' + c.court + ' · ' + m.minutes + '\u00a0min</span><button type="button" data-a="fiche" data-v="' + m.id + '">Voir la mission</button></div><p class="qd-poids">' + poidsTxt() + '</p></div></section>' +
+      '<div class="qd-suite">' + refus() + '<div class="qd-garder">' + carteSuite() + '</div>' + (enCours() ? carteManche() : '<button type="button" class="qd-ensemble" data-a="ensemble">' + ICONES.passer + '<span><b>Chacun son tour</b><small>De deux à six sur ce téléphone, un seul classement.</small></span>' + ICONES.fleche + '</button>') +
+      '<h3>Le carnet de route</h3><div class="qd-route">' + CHAPITRES.map(function (q, i) { return chapitre(q, i, !!o[q.id], m); }).join('') + '</div>' +
+      (p.sorties ? '<p class="qd-compteur">' + pluriel(p.sorties, 'sortie', 'sorties') + ' · ' + distance(p.km * 1000) + ' parcourus</p>' : '') + '</div>';
+  }
+  /* Après la première sortie, et une seule fois : garder le reste du jeu, son poids dit d’avance. Safari ne dit jamais si la connexion est comptée :
+     sans un oui, rien ne part tout seul (docs/JEUX-3D.md, § 4.1). Le refus est retenu ; les réglages le proposent toujours. */
+  function carteSuite() {
+    var p = V.prog, w = D.w, n = w ? w.base + w.reste : 0, l;
+    if (D.tout) return '<div class="qd-mot">' + jaugeTout() + '</div>';
+    if (n < 5e5 || !p.sorties || p.vus['suite-non'] || p.vus['suite-oui'] && !D.erreurTout || horsLigne() || sansPlace() || GG.sim.charge.connexionLibre()) return '';
+    l = Object.keys(CARTES).filter(function (c) { return w.cartes[c] && w.cartes[c].manquants; }).map(leTerrain);
+    return '<div class="qd-mot"><p><b>Garder aussi ' + (l.length ? enumere(l) : 'les autres machines') + '\u00a0?</b><br>' + mo(n) + ' à télécharger, une seule fois' + (l.length ? ', machines comprises' : '') + '. Ensuite, tout se joue sans Internet.</p>' + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '') +
+      '<div><button type="button" class="btn" data-a="garder">' + (D.erreurTout ? 'Réessayer' : 'Oui, garder') + '</button><button type="button" class="btn link" data-a="garder-non">Non merci</button></div></div>';
+  }
+  function chapitre(q, i, ouvert, suite) {
+    var l = MISSIONS.filter(function (m) { return m.chapitre === q.id; }), deplie = V.chapitre === q.id, e = etoilesDuChapitre(V.prog, q.id), il = q.etoiles - totalEtoiles(V.prog);
+    return '<section class="qd-chap' + (deplie ? ' on' : '') + (ouvert ? '' : ' clos') + (e === l.length * 3 ? ' plein' : '') + '"><button type="button" class="qd-chap-t" data-a="chapitre" data-v="' + q.id + '" aria-expanded="' + deplie + '"><i>' + (ouvert ? i + 1 : ICONES.cadenas) + '</i><span><b>' + q.nom + '</b><small>' +
+      (ouvert ? pluriel(l.length, 'mission', 'missions') : 'S’ouvre avec ' + q.etoiles + '\u00a0étoiles') + '</small></span><em>' + (ouvert ? e + '<small>/' + l.length * 3 + '\u00a0★</small>' : '') + '</em>' + ICONES.fleche + '</button>' +
+      (!deplie ? '' : '<p class="qd-chap-tx">' + q.txt + '</p>' + (ouvert ? '<ol>' + l.map(function (m) { return etape(m, m === suite); }).join('') + '</ol>' :
+        '<ul class="qd-apercu">' + l.map(function (m) { return '<li>' + m.nom + '</li>'; }).join('') + '</ul><div class="qd-verrou"><p>Il vous manque <b>' + pluriel(il, 'étoile', 'étoiles') + '</b>. Les étapes d’avant apprennent les gestes qui servent ici\u00a0: le plus simple est d’y passer d’abord.</p>' +
+        '<button type="button" class="btn" data-a="ouvrir" data-v="' + q.id + '">L’ouvrir quand même</button></div>')) + '</section>';
+  }
+  function etape(m, suite) {
+    var e = etoilesListe(m.id);
+    return '<li class="' + (suite ? 'suite ' : '') + (e[0] ? 'faite' : '') + '"><button type="button" class="qd-etape" data-a="fiche" data-v="' + m.id + '">' + vignette(m) + '<span class="qd-etape-tx"><b>' + m.nom + '</b><small>' + MACHINES[m.vehicule].court + ' · ' + CARTES[m.carte].court + ' · ' + m.minutes + '\u00a0min</small>' +
+      etoiles(e) + '</span>' + ICONES.fleche + '</button></li>';
+  }
+
+  /* ---------- la fiche d’une mission ---------- */
+  function vueFiche() {
+    var m = V.mission, q = leChapitre(m.chapitre), l = MISSIONS.filter(function (x) { return x.chapitre === m.chapitre; }), v = cadreSur(m.ici[0], m.ici[1], 300, 190), e = etoilesListe(m.id), x = V.prog.m[m.id], c = MACHINES[m.vehicule], h = [];
+    h.push('<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-fiche"><div><div class="qd-carte" style="aspect-ratio:300/190">' + morceau(m.carte, v) + punaise(v, m.ici[0], m.ici[1], 'ici') +
+      '<span class="qd-lieu">' + m.lieu + '<small>' + CARTES[m.carte].nom + '</small></span><span class="qd-echelle" style="width:' + (125 / 300 * 100).toFixed(1) + '%">500 m</span></div>');
+    h.push('<div class="qd-entete"><small>' + q.nom + ', ' + (l.indexOf(m) + 1) + ' sur ' + l.length + '</small><h2>' + m.nom + '</h2><p>' + m.texte + '</p></div></div><div>');
+    h.push('<ul class="qd-obj">' + m.objectifs.map(function (t, i) { return '<li class="' + (e[i] ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + t + '</span>' + (e[i] ? '<small>gagnée</small>' : '') + '</li>'; }).join('') + '</ul>' +
+      (x && x.t ? '<p class="qd-mieux">Votre meilleur temps\u00a0: <b>' + chrono(x.t) + '</b></p>' : ''));
+    h.push('<div class="qd-monture">' + profil(m.vehicule, teinteDe(m.vehicule)) + '<span><b>' + c.nom + '</b><small>' + c.genre + '</small><small>' + heureTxt(m.heure) + ', ' + CIELS[m.ciel].nom.toLowerCase() + '</small></span></div>');
+    h.push('<p class="qd-mot"><b>Le geste.</b> ' + m.conseil + '</p>' + blocAide() + '</div></div>');
+    return h.join('') + bas(go('En route', 'partir', m.id, sousGo()));
+  }
+  /* la petite ligne de la grande touche : le poids à télécharger s’il en manque, sinon ce que la page a à dire */
+  function poidsGo() {
+    var e = enjeu(), q = reste(e[0], e[1]);
+    if (q.n <= 0 || q.avant && D.avant) return V.sinon;
+    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger, une seule fois';
+  }
+  function sousGo(sinon) { V.sinon = sinon || ''; return '<span class="qd-poids-go">' + poidsGo() + '</span>'; }
+  function blocAide() {
+    var a = V.prog.reglages.aide, t = '';
+    AIDES.forEach(function (x) { if (x[0] === a) t = x[2]; });
+    return '<div class="qd-regle"><b>Aide à la conduite</b>' + segments('aide', AIDES, a) + '<p>' + t + '</p></div>';
+  }
+
+  /* ---------- la sortie libre ---------- */
+  var CADRES = { barnabe: [40, 60, 470, 330], esterel: [60, 165, 500, 450], esteron: [100, 110, 500, 400] };
+  function choixMachine(v, permis, geste) {
+    return '<div class="qd-machines n' + permis.length + '" role="group">' + permis.map(function (k) {
+      return '<button type="button" class="' + (k === v ? 'on' : '') + '" aria-pressed="' + (k === v) + '" data-a="' + geste + '" data-c="vehicule" data-v="' + k + '">' + profil(k, teinteDe(k), true) + '<span>' + MACHINES[k].court + '</span></button>';
+    }).join('') + '</div>';
+  }
+  function choixCouleur(v) {
+    var t = teinteDe(v);
+    return '<div class="qd-couleurs" role="group">' + COULEURS.map(function (c) {
+      return '<button type="button" class="' + (c[0] === t ? 'on' : '') + '" aria-pressed="' + (c[0] === t) + '" aria-label="' + c[1] + '" data-a="couleur" data-c="' + v + '" data-v="' + c[0] + '"><i style="background:' + c[0] + '"></i></button>';
+    }).join('') + '</div>';
+  }
+  function vueLibre() {
+    var l = V.prog.libre, c = CARTES[l.carte], v = CADRES[l.carte], d = leDepart(l.carte, l.depart), me = meteoDe(l.ciel);
+    return '<div class="qd-page"><div class="qd-tete"><h2>Sortie libre</h2><button type="button" class="btn small" data-a="hasard">' + ICONES.des + 'Au hasard</button></div><div class="qd-deux"><div>' +
+      '<div class="qd-carton">' + affiche({ carte: l.carte, heure: l.heure, meteo: me, vehicule: l.vehicule }) + '<i class="qd-voile"></i><span class="qd-lieu">' + d[1] + '</span></div>' +
+      '<h3>Terrain</h3><div class="qd-terrains" role="group">' + Object.keys(CARTES).map(function (k) {
+        return '<button type="button" class="' + (k === l.carte ? 'on' : '') + '" aria-pressed="' + (k === l.carte) + '" data-a="libre" data-c="carte" data-v="' + k + '">' + imageOu(k, morceau(k, [90, 90, 460, 330])) + '<span>' + CARTES[k].court + '</span></button>';
+      }).join('') + '</div><p class="qd-note">' + c.txt + '</p>' +
+      '<h3>Départ</h3><div class="qd-carte qd-departs" role="group" style="aspect-ratio:' + v[2] + '/' + v[3] + '">' + morceau(l.carte, v) + DEPARTS[l.carte].map(function (x) {
+        return '<button type="button" class="qd-depart vers-' + x[4] + (x[0] === d[0] ? ' on' : '') + '" aria-pressed="' + (x[0] === d[0]) + '" style="' + dansCadre(v, x[2], x[3]) + '" data-a="libre" data-c="depart" data-v="' + x[0] + '"><i></i><span>' + x[1] + '</span></button>';
+      }).join('') + '</div></div><div>' +
+      '<h3>Véhicule</h3>' + choixMachine(l.vehicule, QUATRE, 'libre') + '<h3>Couleur</h3>' + choixCouleur(l.vehicule) +
+      '<h3>Heure</h3>' + segments('heure', HEURES, l.heure, 'libre', HEURES.map(function (h) { return ICONES[h[1].toLowerCase()]; })) +
+      '<h3>Temps</h3>' + segments('ciel', Object.keys(CIELS).map(function (k) { return [k, CIELS[k].court]; }), l.ciel, 'libre', Object.keys(CIELS).map(function (k) { return ICONES[k]; })) + '</div></div></div>' +
+      bas(go('En route', 'balade', '', sousGo()));
+  }
+
+  /* ---------- les chronos, seul ou chacun son tour ---------- */
+  function vueChronos() {
+    return '<div class="qd-page"><div class="qd-tete"><h2>Chronos</h2></div><div class="qd-seg qd-qui" role="group">' + [['seul', 'Seul'], ['tour', 'Chacun son tour']].map(function (x) {
+      return '<button type="button" class="' + (V.qui === x[0] ? 'on' : '') + '" aria-pressed="' + (V.qui === x[0]) + '" data-a="qui" data-v="' + x[0] + '"><span>' + x[1] + '</span></button>';
+    }).join('') + '</div>' + (V.qui === 'tour' ? tourReglage() : chronoSeul());
+  }
+  function recordTxt(id, court) { var c = V.prog.chronos[id]; return c ? (court ? '' : MACHINES[c.v].court + (c.q ? ', ' + esc(c.q) : '') + ' · ') + chrono(c.t) : 'Aucun temps'; }
+  function tempsDe(m, r, neuf) { // les temps d’un parcours, machine par machine ; neuf : celle qui vient de rouler
+    return '<ul class="qd-temps">' + m.permis.filter(function (v) { return r.d[v]; }).sort(function (a, b) { return r.d[a] - r.d[b]; }).map(function (v) { return '<li class="' + (v === neuf ? 'on' : '') + '"><span>' + MACHINES[v].court + '</span><b>' + chrono(r.d[v]) + '</b></li>'; }).join('') + '</ul>';
+  }
+  function chronoSeul() {
+    var h = V.prog.chrono, c = V.prog.chronos[h.parcours], m = leParcours(h.parcours);
+    function liste(titre, filtre) {
+      return '<h3>' + titre + '</h3><div class="qd-parcours">' + PARCOURS.filter(filtre).map(function (x) {
+        var on = x.id === h.parcours, r = V.prog.chronos[x.id];
+        return '<section class="' + (on ? 'on' : '') + '"><button type="button" class="qd-etape" data-a="chrono" data-c="parcours" data-v="' + x.id + '" aria-expanded="' + on + '">' + vignette(x) + '<span class="qd-etape-tx"><b>' + x.nom + '</b><small>' + CARTES[x.carte].court + (r ? ' · ' + MACHINES[r.v].court : '') + '</small><strong class="' + (r ? '' : 'rien') + '">' + (r ? chrono(r.t) : 'Aucun temps') + '</strong></span></button>' +
+          (!on ? '' : '<div class="qd-parcours-plus">' + choixMachine(h.vehicule, x.permis, 'chrono') +
+            (r ? tempsDe(x, r) +
+              (r.f ? bascule('fantome', 'Rouler avec le fantôme', 'Le meilleur passage' + (r.q ? ', celui ' + de(esc(r.q)) + ',' : '') + ' roule devant vous.', h.fantome, 'fantome') : '') : '<p class="qd-note">Le premier passage fera le record. Son fantôme roulera ensuite avec vous.</p>') + '</div>') + '</section>';
+      }).join('') + '</div>';
+    }
+    return '<p class="qd-note">Ici, tout est ouvert. Une pénalité ajoute cinq secondes.</p><div class="qd-deux"><div>' + liste('Spéciales', function (x) { return x.chapitre === 'chronos'; }) + '</div><div>' + liste('Zones de trial', function (x) { return x.chapitre === 'trial'; }) + '</div></div></div>' +
+      bas(go('En route', 'chronometrer', '', sousGo(c ? 'À battre\u00a0: ' + chrono(c.t) : m.nom)));
+  }
+  function noms() {
+    if (!V.noms) {
+      V.noms = V.prog.tour.noms.slice();
+      if (!V.noms.length) { try { V.noms = [propre((JSON.parse(root.localStorage.getItem('gg-profil') || '{}') || {}).nom, 14)]; } catch (e) { V.noms = ['']; } }
+      while (V.noms.length < 2) V.noms.push('');
+    }
+    return V.noms;
+  }
+  function tourReglage() {
+    var t = V.prog.tour, l = noms();
+    if (enCours()) return tourAttend();
+    return '<p class="qd-note">Un passage chacun, le même parcours, le téléphone passe de main en main. Le fantôme du meilleur roule devant le suivant.</p>' +
+      '<div class="qd-deux"><div><h3>Qui roule\u00a0?</h3><div class="qd-noms">' + l.map(function (n, i) {
+        return '<div>' + casque(i) + '<input type="text" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="' + (i < l.length - 1 ? 'next' : 'done') + '" data-i="' + i + '" value="' + esc(n) + '" placeholder="Prénom" aria-label="Prénom ' + (i + 1) + '">' +
+          (l.length > 2 ? '<button type="button" data-a="oter" data-v="' + i + '" aria-label="Retirer ' + (n ? esc(n) : 'le prénom ' + (i + 1)) + '">' + ICONES.croix + '</button>' : '') + '</div>';
+      }).join('') + (l.length < 6 ? '<button type="button" class="qd-ajout" data-a="ajouter">' + ICONES.plus + 'Ajouter quelqu’un</button>' : '') + '</div></div><div>' +
+      '<h3>Le parcours</h3><div class="qd-bande">' + PARCOURS.map(function (x) {
+        return '<button type="button" class="' + (x.id === t.parcours ? 'on' : '') + '" aria-pressed="' + (x.id === t.parcours) + '" data-a="tour" data-c="parcours" data-v="' + x.id + '">' + vignette(x) + '<b>' + x.nom + '</b><small>' + CARTES[x.carte].court + ' · ' + x.minutes + '\u00a0min</small></button>';
+      }).join('') + '</div><h3>La machine, la même pour tous</h3>' + choixMachine(t.vehicule, leParcours(t.parcours).permis, 'tour') + '</div></div></div>' +
+      bas(go('C’est parti', 'manche', '', sousGo(V.prog.chronos[t.parcours] ? 'Record\u00a0: ' + recordTxt(t.parcours, true) : '')));
+  }
+  /* le tableau vivant de la manche : le terrain, la machine, et le casque de celui dont c’est le tour */
+  function tableauVivant(m, q, petit, grand) {
+    var c = leParcours(m.c);
+    return '<div class="qd-carton qd-main">' + affiche({ carte: c.carte, heure: c.heure, meteo: c.meteo, vehicule: m.v, casque: CASQUES[q % CASQUES.length] }) + '<i class="qd-voile"></i><span class="qd-lieu">' + c.nom + '<small>' + MACHINES[m.v].court + ', ' + CARTES[c.carte].court + '</small></span>' +
+      '<div class="qd-main-tx"><small>' + petit + '</small><h2>' + grand + '</h2></div></div>';
+  }
+  function perte(m) { // ce que l’on perdrait en abandonnant la manche
+    var n = m.res.filter(function (x) { return x.t; }).length;
+    return !n ? 'Le classement sera perdu.' : n < 2 ? 'Le temps déjà fait sera perdu.' : 'Les ' + n + ' temps déjà faits seront perdus.';
+  }
+  function tourAttend() { // une manche commencée passe avant tout le reste ; en ouvrir une autre se confirme
+    var t = V.prog.tour, m = t.manche, q = suivant(m), l = classement(m), finie = q < 0;
+    return '<div class="qd-deux"><div>' + tableauVivant(m, finie ? l[0].q : q, finie ? 'La manche est finie' : pluriel(m.res.length, 'passage', 'passages') + ' sur ' + m.ordre.length + ', au tour ' + (/^d’/.test(de(t.noms[q])) ? 'd’' : 'de'), finie ? 'Tout le monde est passé' : esc(t.noms[q])) + '</div><div>' + tableau(m, l, finie) + '</div></div></div>' +
+      bas(V.sur === 'neuve' ? question('Commencer une autre manche\u00a0? ' + perte(m), 'L’abandonner', 'neuve-oui', 'La garder') : go(finie ? 'Voir le podium' : 'Reprendre la manche', 'reprendre', '', finie ? '' : sousGo()) + liens(lien('Nouvelle manche', 'neuve')), true);
+  }
+  function carteManche() { // sur l’affiche : la même ligne que « Chacun son tour », avec le casque de celui que l’on attend
+    var t = V.prog.tour, m = t.manche, q = suivant(m);
+    return '<button type="button" class="qd-ensemble qd-manche" data-a="reprendre">' + casque(q < 0 ? classement(m)[0].q : q) + '<span><b>' + (q < 0 ? 'La manche est finie' : 'Une manche vous attend') + '</b><small>' + leParcours(m.c).nom + '\u00a0: ' + (q < 0 ? 'le podium est prêt.' : 'au tour ' + de(esc(t.noms[q])) + ', ' + pluriel(m.res.length, 'passage', 'passages') + ' sur ' + m.ordre.length + '.') + '</small></span>' + ICONES.fleche + '</button>';
+  }
+  function tableau(m, l, tous) { // le classement qui se construit
+    var t = V.prog.tour, mieux = l.length && l[0].t ? l[0].t : 0, der = m.res.length - 1;
+    return '<ol class="qd-tableau">' + l.map(function (x) {
+      return '<li class="' + (x.t && x.place === 1 ? 'un ' : '') + (x.i === der && !tous ? 'neuf' : '') + '"><i>' + (x.t ? x.place : '–') + '</i>' + casque(x.q) + '<b>' + esc(t.noms[x.q]) + '</b><span>' + (x.t ? chrono(x.t) + (x.p ? '<small>dont ' + secondes(x.p) + ' de pénalité</small>' : x.t > mieux ? '<small>+\u00a0' + chrono(x.t - mieux) + '</small>' : '') : 'pas au bout') + '</span></li>';
+    }).join('') + (tous ? '' : m.ordre.slice(m.res.length).map(function (q, i) { return '<li class="attend"><i></i>' + casque(q) + '<b>' + esc(t.noms[q]) + '</b><span>' + (i ? 'ensuite' : 'à son tour') + '</span></li>'; }).join('')) + '</ol>';
+  }
+  function vuePasse() {
+    var t = V.prog.tour, m = t.manche, q = suivant(m), l = classement(m), nom = esc(t.noms[q]), der = m.res[m.res.length - 1], mieux = l.length && l[0].t ? l[0] : null, place = 0;
+    l.forEach(function (x) { if (x.i === m.res.length - 1) place = x.place; });
+    return '<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-passe">' + tableauVivant(m, q, der ? 'Passez le téléphone à' : 'La manche commence, en piste', nom) +
+      '<div>' + (der ? '<p class="qd-annonce">' + esc(t.noms[der.q]) + (der.t ? '\u00a0: <b>' + chrono(der.t) + '</b>, ' + (place === 1 ? 'en tête' : place + 'e place') : ' n’est pas au bout. Ça arrive aux meilleurs.') + '</p>' : '') + tableau(m, l) + '</div></div>' +
+      bas(V.sur === 'arreter' ? question('Arrêter la manche\u00a0? ' + perte(m), 'Arrêter', 'arreter-oui', 'Continuer') : V.sur === 'passer' ? question(nom + ' ne roulera pas dans cette manche.', 'Passer son tour', 'passer-oui', 'Non, ' + nom + ' roule') :
+        go('C’est moi, en route', 'rouler', '', sousGo(mieux ? 'À battre\u00a0: ' + chrono(mieux.t) + ', ' + esc(t.noms[mieux.q]) : '')) + liens(lien('Passer son tour', 'passer') + lien('Arrêter la manche', 'arreter')), true);
+  }
+  function vuePodium() {
+    var t = V.prog.tour, m = t.manche, l = classement(m), c = leParcours(m.c), arrives = l.filter(function (x) { return x.t; }), exaequo = arrives.length > 1 && arrives[1].place === 1;
+    var marches = [arrives[1], arrives[0], arrives[2]];
+    return '<div class="qd-podium"><p class="qd-surtitre">' + c.nom + (m.n > 1 ? ' · manche ' + m.n : '') + '</p><h2>' + (!arrives.length ? 'Personne au bout\u00a0: le terrain gagne' : exaequo ? 'Égalité parfaite en tête' : esc(t.noms[arrives[0].q]) + ' gagne la manche') + '</h2>' +
+      (arrives.length > 1 ? '<div class="qd-marches" aria-hidden="true">' + marches.map(function (x, i) { return x ? '<div class="m' + [2, 1, 3][i] + '">' + casque(x.q) + '<b>' + esc(t.noms[x.q]) + '</b><small>' + chrono(x.t) + '</small><i>' + x.place + '</i></div>' : '<div class="vide"></div>'; }).join('') + '</div>' : '') +
+      tableau(m, l, true) + '</div>' + bas(go('La revanche', 'revanche', '', arrives.length ? esc(t.noms[l[l.length - 1].q]) + ' part en premier' : '') + liens(lien('Changer de parcours', 'changer') + lien('Terminer', 'terminer')), true);
+  }
+
+  /* ---------- le garage ---------- */
+  function vueGarage() {
+    var id = V.machine || V.prog.libre.vehicule, q = MACHINES[id], quatre = q.modes.length > 1, mode = quatre ? V.mode : '2rm', leve = quatre && V.leve;
+    V.machine = id;
+    function barre(nom, val, max, txt) { return '<li><span>' + nom + '</span><i><i style="transform:scaleX(' + (val / max).toFixed(3) + ')"></i></i><b>' + txt + '</b></li>'; }
+    function trait1(nom, txt) { return '<div><dt>' + nom + '</dt><dd>' + txt + '</dd></div>'; }
+    return '<div class="qd-page"><div class="qd-tete"><h2>Garage</h2></div>' + choixMachine(id, QUATRE, 'garage') + '<div class="qd-deux"><div>' +
+      '<div class="qd-fosse">' + imageOu(id, '', 'large') + fosse(id, teinteDe(id)) + '</div>' + choixCouleur(id) +
+      '<div class="qd-entete"><small>' + q.genre + '</small><h2>' + q.nom + '</h2><p>' + q.txt + '</p></div>' +
+      '<ul class="qd-barres">' + barre('Poids', q.kg, 690, q.kg + '\u00a0kg') + barre('Puissance', q.kw, 80, Math.round(q.kw * 1.3596) + '\u00a0ch') + barre('Débattement', q.deb, 46, q.deb + '\u00a0cm') + barre('Garde au sol', q.garde, 36, q.garde + '\u00a0cm') + barre('Vitesse', q.v, 122, q.v + '\u00a0km/h') + '</ul>' +
+      '<p class="qd-note">Débattement\u00a0: de combien une roue monte et descend pour suivre le terrain. Garde au sol\u00a0: la place libre sous le ventre.</p></div><div>' +
+      '<h3>Qui pousse, et quand</h3><div class="qd-transmission">' + transmission(id, mode, leve) + '<div>' + (quatre ? segments('mode', MODES, mode, 'mode') + bascule('leve', 'Une roue avant en l’air', '', leve, 'leve') : '') +
+      '<p aria-live="polite">' + MOTS[quatre ? mode + (leve ? '-air' : '') : 'seul'] + '</p></div></div>' +
+      '<dl class="qd-traits">' + trait1('Roues motrices', q.roues) + trait1('Gammes', q.gammes) + trait1('Blocage', q.blocage) + trait1('Treuil', q.treuil) + '</dl></div></div></div>' + bas(go('L’essayer', 'essayer', id));
+  }
+
+  /* ---------- les réglages ---------- */
+  function capteur() { return !!GG.sim.inclinaison && GG.sim.inclinaison.possible(); }
+  function penche() { return V.prog.reglages.commande !== 'doigt' && capteur(); }
+  function curseur(cle, a, b, pas, v, gauche, droite) {
+    return '<div class="qd-curseur"><input type="range" min="' + a + '" max="' + b + '" step="' + pas + '" value="' + v + '" data-c="' + cle + '" aria-label="' + (cle === 'son' ? 'Volume du moteur et des bruits' : 'Sensibilité de la direction') + '" style="--p:' + ((v - a) / (b - a)).toFixed(3) + '"><span><small>' + gauche + '</small><small>' + droite + '</small></span></div>';
+  }
+  function vueReglages() {
+    var r = V.prog.reglages, oui = penche(), vues = { poursuite: 'Derrière la machine, l’horizon bien dégagé.', franchir: 'Basse et près des roues, pour lire chaque pierre.', pilote: 'Par les yeux du pilote.' };
+    return '<div class="qd-page"><div class="qd-tete"><h2>Réglages</h2></div><div class="qd-deux"><div><h3>Conduite</h3>' +
+      '<div class="qd-regle"><b>Direction</b>' + segments('commande', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], oui ? 'incliner' : 'doigt') + '<p>' + (!capteur() ? 'Cet appareil n’a pas de capteur d’inclinaison\u00a0: on dirige au doigt, au clavier ou à la manette.' : oui && D.refus ? '<span class="qd-non">Votre téléphone a refusé l’accès à ses capteurs\u00a0: pour l’instant, on dirige au doigt.</span> Pour changer d’avis, fermez complètement ' + (root.navigator && root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0» au départ.' : oui ? 'Le téléphone est votre guidon\u00a0: penchez-le d’un côté ou de l’autre.' : 'Un guidon naît sous votre pouce, du côté opposé aux pédales.') + '</p></div>' +
+      '<div class="qd-regle"><b>Sensibilité</b>' + curseur('sensibilite', 0.5, 1.6, 0.05, r.sensibilite, 'Douce', 'Vive') + '</div>' + blocAide() +
+      '<div class="qd-regle"><b>Pédales</b>' + segments('gaucher', [['oui', 'À gauche'], ['non', 'À droite']], r.gaucher ? 'oui' : 'non') + '</div>' +
+      '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. Le passage en 4RM, en courte ou en BLOC reste toujours à vous.</p></div>' +
+      '<div class="qd-regle"><b>Se pencher</b>' + segments('posture', [['auto', 'Tout seul'], ['incliner', 'Avec le téléphone']], r.posture) + '<p>' + (r.posture === 'incliner' ? 'Basculez le téléphone vers l’avant ou vers vous\u00a0: le pilote fait de même. En conduite réaliste seulement.' : 'Le pilote se porte de lui-même vers le haut de la pente.') + '</p></div></div><div>' +
+      '<h3>Image et son</h3><div class="qd-regle"><b>Vue au départ</b>' + segments('vue', [['poursuite', 'Poursuite'], ['franchir', 'Près des roues'], ['pilote', 'Pilote']], r.vue) + '<p>' + vues[r.vue] + '</p></div>' +
+      '<div class="qd-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'auto' ? 'Choisie selon le téléphone, puis ajustée pour rester fluide.' : r.qualite === 'eco' ? 'Moins d’herbe et de reflets, plus d’autonomie.' : r.qualite === 'normale' ? 'Le bon équilibre sur un téléphone récent.' : 'Pour les téléphones les plus rapides.') + '</p></div>' +
+      '<div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) +
+      '<h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
+      '<p>Horizon et mer\u00a0: le décor de Ciel d’Azur, avec ses propres sources (IGN, Copernicus, EOX).</p><p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT. Matières photographiées sous licence CC0.</p><p>Machines, missions, dessins et sons sont des créations originales\u00a0: aucun constructeur n’est représenté.</p>' +
+      '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div></div></div>';
+  }
+  function jaugeTout() { // tout garder : où l’on en est (majTout la fait avancer en place)
+    return '<div class="qd-tout"><p>Téléchargement\u00a0: <b>' + mo(D.toutRecu) + '</b> sur ' + mo(D.toutTotal) + '</p><div class="qd-jauge"><i style="transform:scaleX(' + (D.toutTotal ? D.toutRecu / D.toutTotal : 0).toFixed(3) + ')"></i></div><button type="button" class="btn" data-a="tout-stop">Interrompre</button></div>';
+  }
+  function blocStock() {
+    var w = D.w, h, manque, la = 0, poids = 0, commun;
+    if (!w) return D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>';
+    function ligne(dessin, nom, txt, ok) { return '<li class="' + (ok ? 'ok' : '') + '"><span class="qd-mini">' + dessin + '</span><b>' + nom + '</b><small>' + (ok ? ICONES.coche + 'sur ce téléphone' : txt) + '</small></li>'; }
+    QUATRE.forEach(function (v) { var x = w.machines[v]; if (x && x.manquants) poids += x.manquants; else if (x && x.octets) la++; });
+    commun = w.base + w.communs.manquants;
+    h = '<ul>' + ligne('<svg class="qd-lointain" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" style="background:' + ciel(10) + '" aria-hidden="true">' + lointains('esterel', 10, null, 520) + '</svg>', 'Horizon et nature', mo(commun), !commun) + Object.keys(CARTES).map(function (c) {
+      var x = w.cartes[c];
+      return ligne(morceau(c, [60, 130, 520, 380]), CARTES[c].court, !x ? 'pas encore en ligne' : mo(x.manquants), x && !x.manquants);
+    }).join('') + ligne(profil('sanglier', teinteDe('sanglier')), 'Machines', (la ? la + ' sur 4' : '') + (poids ? (la ? ', ' : '') + mo(poids) : la ? ', les autres arrivent' : 'pas encore en ligne'), la === 4) + '</ul>';
+    manque = w.base + w.reste;
+    if (D.tout) h += jaugeTout();
+    else h += (!manque ? '<p class="qd-ok">' + (sansPlace() ? 'Tout est prêt pour aujourd’hui. Ce téléphone n’a plus la place de le garder\u00a0: il faudra le reprendre la prochaine fois.' : 'Tout le jeu est là. Vous pouvez rouler partout, même sans réseau.') + '</p>' :
+      sansPlace() ? '<p>Ce téléphone n’a plus la place de garder les terrains. On roule quand même, mais il faut les reprendre à chaque fois\u00a0: libérez un peu de mémoire, puis rouvrez l’appli.</p>' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(manque) + ')</button>') +
+      (w.vide ? '' : V.efface ? '<div class="qd-sur"><p>Effacer les terrains de ce téléphone\u00a0? Vos étoiles et vos chronos restent.</p><div><button type="button" class="btn danger" data-a="effacer-oui">Effacer</button><button type="button" class="btn" data-a="effacer-non">Garder</button></div></div>' : '<button type="button" class="btn link" data-a="effacer">Rendre la place prise par les terrains</button>');
+    return h + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '');
+  }
+
+  /* ---------- le téléchargement : la carte se dessine à mesure que le terrain arrive ---------- */
+  /* Une seule mise en page pour tous les moments : la carte prend la hauteur libre, le texte est dessous, et la touche reste au même endroit, sous le pouce. */
+  function vuePrep() {
+    var c = V.cible, k = CARTES[c.carte], n = PLANS[c.carte].niveaux.length, w = D.manque, i = c.ici || [1280, 1280], v = cadreSur(i[0], i[1], 470, 470), px = (i[0] / 4 - v[0]) / 470, pz = (i[1] / 4 - v[1]) / 470;
+    var machine = !w.base && !w.communs.manquants && !(w.cartes[c.carte] || {}).manquants, h, t, p, plus = '', lente = GG.sim.charge.connexionLente(), poids = '<b>' + mo(w.manquants) + '</b> à télécharger, une seule fois. ', b;
+    if (D.pret) {
+      t = 'Le terrain est là';
+      p = sansPlace() ? 'Il est prêt pour aujourd’hui. Votre téléphone n’a plus assez de place pour le garder\u00a0: la prochaine fois, il faudra le télécharger de nouveau.' : 'Il est rangé sur votre téléphone\u00a0: vous y roulerez désormais sans attendre, même sans Internet.';
+      if (penche() && aDemander()) plus = '<p class="qd-note">Au départ, touchez «\u00a0Autoriser\u00a0»\u00a0: le téléphone sera votre guidon.</p>';
+      b = go('En route', 'partir-pret', '', c.nom);
+    } else if (D.occupe) {
+      t = 'On déplie la carte';
+      p = '<span class="qd-etat" aria-live="polite">' + esc(D.txt) + '</span> <b class="qd-octets" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Téléchargement"></b>';
+      plus = '<p class="qd-astuce"></p>';
+      b = '<button type="button" class="btn big qd-annule" data-a="annuler">Annuler</button>';
+    } else {
+      t = V.erreur ? 'Le téléchargement s’est arrêté' : w.avant ? 'Le terrain a été amélioré' : w.commence ? 'On reprend où l’on en était' : w.vide ? 'Avant le premier départ' : machine ? 'Une nouvelle machine' : 'Un nouveau terrain';
+      p = V.erreur ? '<span class="qd-non" role="alert">' + esc(V.erreur) + '</span>' : w.avant ? 'La mise à jour pèse <b>' + mo(w.manquants) + '</b>. Vos étoiles et vos chronos ne bougent pas.' :
+        w.commence ? 'Une partie est déjà sur ce téléphone. Encore ' + poids + 'Ensuite, tout marche sans Internet.' : w.vide ? 'Le relief mesuré au laser, les pierres, les arbres, la machine et tout l’horizon\u00a0: ' + poids + 'Ensuite, tout marche sans Internet.' :
+          (machine ? MACHINES[c.vehicule].nom + '\u00a0: ' : k.txt.split('. ')[0] + '. ') + poids + 'Vos étoiles et vos chronos ne bougent pas.';
+      if (lente && !V.erreur) plus = '<p class="qd-note">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>';
+      b = go(V.erreur ? 'Réessayer' : 'Télécharger', 'telecharger', '', (V.erreur || D.part ? 'Il reste ' : '') + mo(w.manquants)) + (w.avant ? liens(lien('Rouler avec la version d’avant', 'partir-avant')) : '');
+    }
+    // ce qui est arrivé se dessine ; avant de commencer, on montre où l’on va
+    h = '<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-prep' + (D.occupe ? ' roule' : '') + '"><div class="qd-carte qd-releve" style="--fait:' + (D.pret || !D.occupe && D.part < 0.04 ? n : (D.part * n).toFixed(2)) + '">' +
+      '<svg class="qd-plan" viewBox="' + v.map(Math.round).join(' ') + '" preserveAspectRatio="' + (px < 0.34 ? 'xMin' : px > 0.66 ? 'xMax' : 'xMid') + (pz < 0.34 ? 'YMin' : pz > 0.66 ? 'YMax' : 'YMid') + ' slice" aria-hidden="true">' + plan(c.carte) +
+      '<g class="qd-but" transform="translate(' + (i[0] / 4).toFixed(1) + ' ' + (i[1] / 4).toFixed(1) + ')"><circle r="17"/><circle r="8.5"/></g></svg><span class="qd-lieu">' + k.nom + '<small>' + k.alt + '</small></span></div>' +
+      '<div class="qd-piste"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i><span style="left:' + (D.part * 100).toFixed(2) + '%"><svg class="qd-profil" viewBox="-118 -132 238 134" style="color:' + teinteDe(c.vehicule) + '" aria-hidden="true"><g transform="scale(1 -1)">' + corps(c.vehicule, {}) + '</g></svg></span></div>';
+    return h + '<div class="qd-prep-tx"><h2>' + t + '</h2><p>' + p + '</p>' + plus + '</div></div><div class="qd-bas">' + b + '</div>';
+  }
+
+  /* ---------- le bilan, quand le jeu ne l’a pas déjà montré ---------- */
+  function vueBilan() {
+    var r = V.ctx.state.dernier, m = r.mission ? laMission(r.mission) : null, c = r.parcours ? leParcours(r.parcours) : null, s = suggestion(V.prog, r.mission), ok = r.reussi, h, t = null;
+    var q = m || c || { carte: V.prog.libre.carte, heure: V.prog.libre.heure, meteo: meteoDe(V.prog.libre.ciel) };
+    h = '<div class="qd-bilan' + (ok ? ' ok' : '') + '"><div class="qd-carton">' + affiche({ carte: q.carte, heure: q.heure, meteo: q.meteo, vehicule: r.vehicule || V.prog.libre.vehicule }) + '<i class="qd-voile"></i><span class="qd-lieu">' + (m || c ? (m || c).nom : 'Sortie libre') +
+      '<small>' + CARTES[q.carte].court + '</small></span></div><div class="qd-bilan-tx"><h2>' + (m ? ok ? r.etoiles[1] && r.etoiles[2] ? 'Trois étoiles, rien à redire' : 'Mission accomplie' : 'Pas cette fois' : c ? ok ? r.record && r.avant ? 'Nouveau record' : 'Arrivée' : 'Pas cette fois' : 'Belle sortie') + '</h2>';
+    if (m) {
+      h += '<div class="qd-grandes" aria-hidden="true">' + r.etoiles.map(function (e, i) { return '<i class="' + (e ? 'ok' : '') + '" style="--i:' + i + '">★</i>'; }).join('') + '</div>' + (r.cause ? '<p>' + esc(r.cause) + '</p>' : ok ? '' : '<p>Le terrain n’a pas bougé, et vous le connaissez mieux.</p>') +
+        (ok && r.gagnees ? '<p class="qd-gain">' + (r.gagnees > 1 ? r.gagnees + ' nouvelles étoiles' : 'Une nouvelle étoile') + '</p>' : '') +
+        '<ul class="qd-obj">' + m.objectifs.map(function (t, i) { return '<li class="' + (r.etoiles[i] ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + t + '</span><small>' + (r.etoiles[i] ? 'oui' : 'pas encore') + '</small></li>'; }).join('') + '</ul>';
+    } else if (c && ok) {
+      t = V.prog.chronos[c.id];
+      h += '<p class="qd-arrivee">' + chrono(r.temps) + '</p><p class="qd-gain">' + (!t || r.record && !r.avant ? 'Le premier temps de ce parcours' : r.record ? secondes(centieme(r.avant - r.temps)) + ' de mieux' : r.temps === t.t ? 'Le record, au centième près' : 'À ' + secondes(centieme(r.temps - t.t)) + ' du record') + '</p>';
+    } else if (c) h += '<p>' + (r.cause ? esc(r.cause) : 'Seuls les passages terminés comptent.') + '</p>';
+    else if (r.cause) h += '<p>' + esc(r.cause) + '</p>';
+    var n = [r.temps && !(c && !m && ok) ? ['Temps', c || m ? chrono(r.temps) : duree(r.temps)] : null, r.penalites ? ['Pénalités', '+\u00a0' + secondes(r.penalites)] : null, m && r.record && r.avant ? ['Avant', chrono(r.avant)] : null, r.distance ? ['Distance', distance(r.distance)] : null, r.stats.vmax ? ['Pointe', r.stats.vmax + '\u00a0km/h'] : null, r.stats.tonneaux ? ['Tonneaux', r.stats.tonneaux] : null]
+      .filter(Boolean).map(function (x) { return '<li><small>' + x[0] + '</small><b>' + x[1] + '</b></li>'; });
+    h += (n.length ? '<ul class="qd-chiffres' + (n.length === 4 ? ' deux' : '') + '">' + n.join('') + '</ul>' : '') + (t ? '<h3>Vos temps ici</h3>' + tempsDe(c, t, r.vehicule) : '');
+    return h + '</div></div><div class="qd-bas large">' + (m && ok ? go('Mission suivante', 'fiche', s.id, s.nom) : go(m || c ? 'Recommencer' : 'Repartir', 'rejouer')) +
+      '<div class="qd-liens">' + (m && ok ? '<button type="button" class="btn link" data-a="rejouer">La refaire</button>' : '') + '<button type="button" class="btn link" data-a="retour">Retour au menu</button></div></div>';
+  }
+
+  function onglets() {
+    return '<nav class="qd-onglets" aria-label="Crampons">' + [['missions', 'Missions'], ['libre', 'Libre'], ['chronos', 'Chronos'], ['garage', 'Garage'], ['reglages', 'Réglages']].map(function (x) {
+      var on = V.onglet === x[0];
+      return '<button type="button" class="' + (on ? 'on' : '') + '"' + (on ? ' aria-current="page"' : '') + ' data-a="onglet" data-v="' + x[0] + '">' + ICONES[x[0]] + '<span>' + x[1] + '</span></button>';
+    }).join('') + '</nav>';
+  }
+
+  /* ================================================================
+   * 6. La vie du menu
+   * ================================================================ */
+  /* La coque prête le même conteneur à tous ses jeux. Un téléchargement peut finir alors qu’un autre jeu y est installé :
+     seul render(), que la coque appelle, a le droit de (re)prendre la place ; tout le reste ne redessine que notre page, si elle y est encore. */
+  function montre(garde, rendu) {
+    if (!V.el || !rendu && !(V.racine && V.racine.parentNode === V.el)) return;
+    var h, r = V.racine, y = root.pageYOffset, nav = V.vue === 'accueil', plus = r && [].map.call(r.querySelectorAll('.qd-plus'), function (e) { return e.open; }), b = r && r.querySelector('.qd-bande'), bx = b ? b.scrollLeft : -1, f = document.activeElement;
+    f = r && f && r.contains(f) && f.type !== 'text' ? ['data-a', 'data-v', 'data-c'].map(function (k) { return f.getAttribute(k); }).join('|') : '';      // la touche où l’on était, au clavier ou avec VoiceOver
+    if (V.vue === 'fiche') h = refus() + vueFiche();
+    else if (V.vue === 'prep') h = vuePrep();
+    else if (V.vue === 'bilan') h = refus() + vueBilan();
+    else if (V.vue === 'passe') h = refus() + vuePasse();
+    else if (V.vue === 'podium') h = vuePodium();
+    else h = V.onglet === 'libre' ? vueLibre() : V.onglet === 'chronos' ? vueChronos() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions();
+    if (!r || r.parentNode !== V.el) {
+      V.el.innerHTML = '';
+      r = V.racine = document.createElement('div');
+      r.innerHTML = reserve() + '<div class="qd-vue" tabindex="-1"></div>';
+      r.addEventListener('click', surClic);
+      r.addEventListener('input', surSaisie);
+      r.addEventListener('change', surSaisie);
+      r.addEventListener('keydown', surTouche);
+      r.addEventListener('error', function (e) { if (e.target.className) e.target.style.visibility = 'hidden'; }, true); // une photo qui manque laisse le fond
+      V.el.appendChild(r);
+    }
+    if (V.vue === 'prep' || V.sur) V.quand = Date.now();       // la touche change de sens sur place : un doigt qui rebondit n’annule pas ce qu’il vient de lancer
+    r.className = 'qd' + (nav ? ' a-nav' : '') + ' o-' + (nav ? V.onglet : V.vue);
+    r.lastChild.className = 'qd-vue' + (garde ? '' : ' entre');
+    r.lastChild.innerHTML = h + (nav ? onglets() : '');
+    if (garde) {
+      if (plus) [].forEach.call(r.querySelectorAll('.qd-plus'), function (e, i) { e.open = !!plus[i]; });
+      root.scrollTo(0, y);
+    }
+    if (f) { // la même touche si elle est encore là, la réponse prudente d’une question, sinon le haut de la page
+      b = [].filter.call(r.querySelectorAll('.qd-vue [data-a], .qd-vue [data-c]'), function (e) { return ['data-a', 'data-v', 'data-c'].map(function (k) { return e.getAttribute(k); }).join('|') === f; })[0];
+      try { (b || V.sur && r.querySelector('[data-a=non]') || r.lastChild).focus({ preventScroll: true }); } catch (e) {}
+    }
+    if ((b = r.querySelector('.qd-bande'))) { // la bande des parcours revient où elle était, ou sur le parcours choisi
+      if (garde && bx >= 0) b.scrollLeft = bx;
+      else { y = b.querySelector('.on'); if (y) b.scrollLeft = y.offsetLeft - (b.clientWidth - y.offsetWidth) / 2; }
+    }
+    if (V.vue === 'prep' && D.occupe) { majPrep(); astuce(); }
+  }
+  function ici() { // le joueur est dans Crampons, même si une feuille de la coque (règles, menu) est ouverte par-dessus
+    var s = document.getElementById('screen-mini');
+    return !!(V.racine && document.body.contains(V.racine) && s && s.classList.contains('active') && document.body.getAttribute('data-jeu') === 'quad');
+  }
+  function visible() { return ici() && !document.querySelector('.overlay:not(.hidden)') && !document.getElementById('sim-plein'); }
+  function aller(vue, garde) {
+    if (V.vue === 'accueil' && vue !== 'accueil') V.y = root.pageYOffset;
+    V.vue = vue; V.quand = Date.now(); V.sur = '';
+    if (vue !== 'prep') V.erreur = '';
+    montre(garde);
+    root.scrollTo(0, vue === 'accueil' ? V.y : 0);
+  }
+  function revient() {
+    var m = V.prog.tour.manche;
+    renonce();
+    if (V.sur) { V.sur = ''; montre(true); return; }           // une question est posée : « Retour » y répond non
+    if (V.vue === 'prep') { abandonne(); D.pret = false; V.erreur = ''; aller(V.depuis || 'accueil'); peser().catch(function () {}); return; }
+    if (V.vue === 'passe' && m && !m.res.length) { V.prog.tour.manche = null; enregistre(); }                 // personne n’a encore roulé : on revient au choix du parcours
+    if (V.vue === 'bilan' && V.ctx.state.dernier) V.bilan = V.ctx.state.dernier.id;
+    aller('accueil');
+  }
+  function enHaut() { try { root.scrollTo({ top: 0, behavior: GG.fx && GG.fx.reduced && GG.fx.reduced() ? 'auto' : 'smooth' }); } catch (e) { root.scrollTo(0, 0); } }
+  function change(onglet) { // d’un onglet à l’autre : on repart du haut
+    renonce();
+    if (V.vue === 'accueil' && onglet === V.onglet) { enHaut(); return; }
+    V.onglet = onglet; V.erreur = ''; V.vue = 'accueil'; V.y = 0; V.efface = ''; V.sur = ''; V.noms = null; V.quand = Date.now();
+    if (onglet === 'garage') V.machine = V.prog.libre.vehicule;
+    montre(false);
+    root.scrollTo(0, 0);
+    if (onglet === 'reglages') peser().catch(function () {});
+  }
+  function enregistre() { ecrisProgres(V.prog); }
+
+  /* ---------- peser ---------- */
+  var peseeBase = null;
+  function peseBase() { // le décor commun, les scripts, l’affichage 3D ; deux questions en même temps n’en font qu’une
+    if (!peseeBase) {
+      var p = peseeBase = Promise.all([GG.sim.charge.poids('quad'), GG.sim.charge.pret('quad')]).then(function (x) {
+        var n = x[0].manquants, avant = n > 0 && x[1];         // une version neuve est en ligne, celle d’avant est entière
+        return { octets: x[0].octets, manquants: avant && horsLigne() ? 0 : n, avant: avant, vide: x[0].vide && !x[1] };
+      }), fini = function () { if (peseeBase === p) peseeBase = null; };
+      p.then(fini, fini);
+    }
+    return peseeBase;
+  }
+  /* Tout le jeu, ou ce qu’il faut pour un départ : { manquants (en octets), base, terrain (ses deux parts), baseAvant, communs, cartes, machines (le détail, rien n’y est
+     compté deux fois), reste (ce qui manque des terrains du jeu entier), vide (rien n’est là), commence (un téléchargement à finir), avant (la version d’avant suffit) } */
+  function peser(carte, vehicules) {
+    var n = carte ? 0 : ++D.pesee;                             // deux pesées qui se chevauchent : la dernière demandée a raison
+    return Promise.all([peseBase(), GG.sim.quadCharge.poids(carte, vehicules)]).then(function (x) {
+      var b = x[0], t = x[1], w = { base: b.manquants, baseAvant: b.avant, terrain: t.manquants, manquants: b.manquants + t.manquants, communs: t.communs, cartes: t.cartes, machines: t.machines, reste: t.manquants + t.reste, vide: b.vide && t.vide };
+      w.avant = w.manquants > 0 && (!b.manquants || b.avant) && (!t.manquants || t.avant);
+      w.commence = !!carte && !w.vide && !w.avant && (t.cartes[carte].entame || w.base > 0 && w.base < b.octets * 0.98);
+      if (n && n === D.pesee) { D.w = w; D.muet = false; majPoids(); }
+      return w;
+    }, function (e) { if (n && n === D.pesee) { D.muet = true; majPoids(); } throw e; });
+  }
+  function majPoids() { // les petites lignes changent en place : rien ne saute sous le doigt
+    var r = V.racine, e, t;
+    if (!r || V.vue === 'prep') return;
+    if ((e = r.querySelector('.qd-poids'))) e.innerHTML = poidsTxt();
+    if ((e = r.querySelector('.qd-poids-go'))) e.innerHTML = poidsGo();
+    if ((e = r.querySelector('.qd-stock'))) e.innerHTML = blocStock();
+    if ((e = r.querySelector('.qd-garder')) && (t = carteSuite()) !== e.innerHTML) e.innerHTML = t;
+  }
+
+  /* ---------- où l’on va ---------- */
+  function cible(genre, carte, vehicule, heure, meteo, plus) {
+    var c = { genre: genre, nom: '', lieu: CARTES[carte].nom, ici: null, carte: carte, vehicule: vehicule, vehicules: [vehicule], couleur: teinteDe(vehicule), heure: heure, meteo: meteo, depart: '', parcours: '', mission: null, tour: null, fantome: '', avant: false }, k;
+    for (k in plus) c[k] = plus[k];
+    return c;
+  }
+  function cibleMission(m) {
+    var r = m.chrono && V.prog.chronos[m.id];
+    return cible('mission', m.carte, m.vehicule, m.heure, m.meteo, { nom: m.nom, ici: m.ici, mission: m, vehicules: [m.vehicule].concat(m.avec || []), fantome: r && V.prog.chrono.fantome ? r.f : '' });
+  }
+  function cibleLibre() {
+    var l = V.prog.libre, d = leDepart(l.carte, l.depart);
+    return cible('libre', l.carte, l.vehicule, l.heure, meteoDe(l.ciel), { nom: 'Sortie libre', lieu: d[1], ici: [d[2], d[3]], depart: l.depart });
+  }
+  function cibleChrono() {
+    var h = V.prog.chrono, m = leParcours(h.parcours), r = V.prog.chronos[h.parcours];
+    return cible('chrono', m.carte, h.vehicule, m.heure, m.meteo, { nom: m.nom, ici: m.ici, parcours: m.id, fantome: r && h.fantome ? r.f : '' });
+  }
+  function cibleTour() {
+    var t = V.prog.tour, n = t.manche, m = leParcours(n.c), l = classement(n), q = suivant(n);   // le parcours et la machine de la manche, pas ceux du prochain choix
+    return cible('tour', m.carte, n.v, m.heure, m.meteo, { nom: m.nom, ici: m.ici, lieu: 'Au tour ' + de(t.noms[q]), parcours: m.id, fantome: n.f,
+      tour: { nom: t.noms[q], rang: n.res.length + 1, sur: n.ordre.length, meilleur: l.length && l[0].t ? { nom: t.noms[l[0].q], t: l[0].t } : null } });
+  }
+  /* ce que reçoit GG.sim.quadJeu.lancer (docs/JEU-QUAD.md, § 8.1), hors données et fonctions de retour */
+  function demande(c) {
+    var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite };
+    for (k in V.prog.reglages) r.reglages[k] = V.prog.reglages[k];
+    r.reglages.inclinaison = penche();                         // la commande de cette partie, une fois le capteur connu : c’est ce que lisent les pièces communes
+    r.reglages.realiste = r.reglages.aide === 'realiste';
+    r.reglages.vus = {};
+    for (k in V.prog.vus) r.reglages.vus[k] = 1;
+    if (c.mission) {
+      fiche = { couleur: c.couleur };
+      for (k in c.mission) fiche[k] = c.mission[k];
+      r.mission = c.mission.id; r.fiche = fiche;
+    } else r.libre = { carte: c.carte, vehicule: c.vehicule, couleur: c.couleur, depart: c.depart, heure: c.heure, meteo: c.meteo, jeu: c.parcours ? 'chrono' : 'balade', parcours: c.parcours || null };
+    return r;
+  }
+
+  /* ---------- partir ---------- */
+  var PEU = 2.5e6;                                             // un terrain ou une machine de plus : le poids est dit sur la touche, et cela vient pendant l’écran de chargement
+  function pris() { return !!(D.attend || D.occupe || D.lance); }  // un départ se prépare déjà : le second toucher ne compte pas
+  function renonce() { if (D.attend) { D.attend = null; fige(false); } }  // le joueur a touché autre chose entre-temps : on ne l’emmène plus
+  function attendu(c) { var la = D.attend === c; if (la) { if (!visible()) { renonce(); la = false; } D.attend = null; } return la; }
+  function prepare(c, w, pret) { // la page du téléchargement ; pret : il n’y a rien à prendre, il ne reste qu’à partir
+    D.pret = pret; D.manque = w; D.effort = w.manquants; D.deja = 0; D.part = pret ? 1 : 0;
+    aller('prep');
+  }
+  function partir(c) {
+    if (pris()) return;
+    var dit = reste(c.carte, c.vehicules);                     // le poids que la touche annonçait
+    /* L’iPhone n’accepte la question du capteur que pendant un geste, en tout premier. On ne la pose ici que si l’on va rouler aussitôt : s’il faut d’abord
+       télécharger, elle viendra avec la touche « En route » de la page du téléchargement, au moment où elle a un sens. */
+    D.accord = penche() && (dit.n < 0 ? V.prog.sorties > 0 : dit.n <= PEU) ? demandeCapteur() : null;
+    son('whoosh'); vibre('medium');
+    if (V.vue !== 'prep') V.depuis = V.vue;
+    V.cible = c; V.erreur = '';
+    D.attend = c;
+    fige(true);
+    peser(c.carte, c.vehicules).then(function (w) {
+      var lente = GG.sim.charge.connexionLente();
+      if (w.manquants > 0 && horsLigne()) { D.w = D.w || w; throw erreurDe('hors-ligne'); } // rien à proposer : autant le dire ici
+      if (!attendu(c)) return;
+      c.avant = w.avant && D.avant;
+      if (!c.avant && (w.manquants > PEU || w.manquants > 5e5 && lente)) {
+        prepare(c, w, false);
+        // la touche annonçait déjà ce poids : c’est dit, c’est accepté. Sinon, et s’il y a un choix à faire, la page demande d’abord
+        if (dit.n > 0 && w.manquants <= dit.n * 1.02 && !w.avant && !lente) telecharger();
+        return;
+      }
+      if (!D.accord && penche()) { if (aDemander()) { prepare(c, w, true); return; } D.accord = demandeCapteur(); }
+      lance(c);
+    }).then(null, function (e) { // rien n’a encore été téléchargé : ne pas parler d’un téléchargement interrompu
+      if (!e || !e.code) console.error(e);
+      if (!D.lance && !attendu(c)) return;
+      D.lance = false;
+      V.erreur = messageDe(e, true);
+      montre(true);
+      son('error');
+    });
+  }
+  function fige(oui) { var r = V.racine; if (r) [].forEach.call(r.querySelectorAll('.qd-go'), function (b) { b.disabled = oui; b.setAttribute('aria-busy', String(!!oui)); }); }
+
+  /* Un téléchargement arrêté peut mettre un moment à répondre (un script ne se coupe pas en route). On n’attend pas : l’écran répond tout de suite,
+     et chaque téléchargement a son numéro, pour que la réponse tardive de l’ancien ne touche pas au nouveau. */
+  function abandonne() { if (D.stop) D.stop.abort(); D.stop = null; D.occupe = false; D.fois++; veille(false); }
+  function repese(c) { // après un arrêt ou une panne : ce qui est déjà arrivé n’est plus à prendre
+    peser(c.carte, c.vehicules).then(null, function () {}).then(function (w) {
+      if (V.vue !== 'prep' || D.occupe || D.pret || V.cible !== c) return;
+      if (w && !V.racine.querySelector('.qd-prep.roule') && w.manquants === D.manque.manquants) return;   // déjà dit
+      if (w) { D.manque = w; D.pret = !w.manquants && !V.erreur; D.part = D.effort > 0 ? Math.max(0, 1 - w.manquants / D.effort) : 0; }
+      montre(true);
+    });
+  }
+  var eveil = null;
+  function veille(oui) { // l’écran ne s’éteint pas pendant un téléchargement que l’on regarde
+    try {
+      if (oui && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (D.occupe && !eveil) eveil = w; else w.release(); }, function () {});
+      else if (!oui && eveil) { eveil.release(); eveil = null; }
+    } catch (e) {}
+  }
+  function telecharger() {
+    var c = V.cible, w = D.manque, n;
+    if (pris()) return;
+    n = ++D.fois;
+    D.effort = Math.max(D.effort, w.manquants);
+    D.occupe = true; D.pret = false; D.txt = 'C’est parti…'; D.total = D.effort;
+    D.deja = D.recu = D.effort - w.manquants; D.part = D.recu / D.total;                                     // une reprise repart d’où la jauge s’était arrêtée
+    D.stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    V.erreur = '';
+    montre(true);
+    arreteTout(); veille(true);
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+    var s = D.stop && D.stop.signal;
+    function avance(recu, txt) { if (n !== D.fois) return; D.recu = Math.min(D.total, D.deja + recu); D.part = D.total ? D.recu / D.total : 1; if (txt) D.txt = txt; majPrep(); }
+    // le terrain d’abord : c’est lui que l’on voit se dessiner ; puis l’horizon et le moteur du jeu, communs à tous les terrains
+    GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, suite: false, progres: function (fait, tout, txt) { avance(fait, tout ? txt : ''); } }).then(function () {
+      return GG.sim.charge.jeu('quad', { signal: s, progres: function (part, txt, o) { avance(w.terrain + (o ? Math.min(w.base, o.octets) : part > 0.8 ? w.base : 0), o || part <= 0.8 ? 'L’horizon, la mer et le ciel…' : 'On vérifie les outils…'); } });
+    }).then(function () {
+      peser().catch(function () {});
+      if (n !== D.fois) return;
+      D.occupe = false; D.pret = true; D.part = 1; veille(false);
+      if (V.vue !== 'prep') return;
+      if (ici()) { son('notify'); vibre('success'); }
+      montre(true);
+    }, function (e) {
+      peser().catch(function () {});
+      if (n === D.fois) { // une vraie panne, pas un arrêt voulu
+        D.occupe = false; veille(false);
+        V.erreur = messageDe(e);
+        if (V.vue === 'prep' && ici()) son('error');
+      }
+      repese(c);
+    });
+  }
+  function majPrep() {
+    var r = V.racine, j, e;
+    if (V.vue !== 'prep' || !r || !(j = r.querySelector('.qd-piste'))) return;
+    j.firstChild.style.transform = 'scaleX(' + D.part.toFixed(3) + ')';
+    j.lastChild.style.left = (D.part * 100).toFixed(2) + '%';
+    r.querySelector('.qd-releve').style.setProperty('--fait', (D.part * PLANS[V.cible.carte].niveaux.length).toFixed(2));
+    if ((e = r.querySelector('.qd-etat')) && e.textContent !== D.txt) e.textContent = D.txt;
+    if ((e = r.querySelector('.qd-octets'))) { e.textContent = mo(D.recu) + ' sur ' + mo(D.total); e.setAttribute('aria-valuenow', String(Math.round(D.part * 100))); }
+  }
+  var iAstuce = 0, minuteurAstuce = 0;
+  function astuce() {
+    clearTimeout(minuteurAstuce);
+    var a = V.racine && V.racine.querySelector('.qd-astuce');
+    if (!a || !ici()) return;
+    a.textContent = ASTUCES[iAstuce++ % ASTUCES.length];
+    minuteurAstuce = setTimeout(astuce, 5000);
+  }
+
+  /* le fond de l’écran de chargement : la carte du terrain, et ce qu’il faudra réussir */
+  function fondVoile(c) {
+    return '<div class="qd-fond">' + '<svg class="qd-plan" viewBox="0 130 640 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + plan(c.carte) + '</svg><i></i>' +
+      (c.mission ? '<ul>' + c.mission.objectifs.map(function (t) { return '<li>★ ' + t + '</li>'; }).join('') + '</ul>' : c.tour && c.tour.meilleur ? '<ul><li>À battre\u00a0: ' + esc(c.tour.meilleur.nom) + ', ' + chrono(c.tour.meilleur.t) + '</li></ul>' : '') + '</div>';
+  }
+
+  /* Ouvre l’écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à GG.sim.quadJeu.lancer (docs/JEU-QUAD.md, § 8.1) */
+  function lance(c) {
+    if (D.lance) return;
+    D.lance = true;
+    arreteTout();
+    var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, s = stop && stop.signal, e = null, fini = false, d = demande(c);
+    function echec(txt) { // sans texte : le joueur a renoncé, le menu revient sans un mot
+      if (fini) return;                                        // déjà rendu : ce qui répond en retard ne touche pas au départ suivant
+      fini = true; D.lance = false;
+      if (stop) stop.abort();
+      if (e) e.fermer();
+      musique();
+      V.erreur = txt;
+      if (V.vue === 'prep') { V.vue = V.depuis || 'accueil'; D.pret = false; }
+      montre(true);
+      peser().catch(function () {});
+      if (txt) son('error');
+    }
+    function rate(x) {
+      if (fini) return;
+      if (!x || typeof x.code !== 'string') console.error(x);
+      // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai
+      if (x && x.code === 'abime') GG.sim.quadCharge.jeter({ carte: c.carte, vehicules: c.vehicules, chemin: x.chemin });
+      echec(x && x.code === 'annule' ? '' : messageDe(x));
+    }
+    GG.sim.charge.scripts(['ecran']).then(function (absents) {
+      if (absents.length) throw erreurDe('script');
+      if (!visible()) { fini = true; D.lance = false; fige(false); return null; }   // parti ailleurs pendant ce temps
+      var peut = GG.sim.ecran.disponible();
+      if (!peut.ok) { echec(peut.texte); return null; }
+      GG.sim.reglages = d.reglages;
+      e = GG.sim.ecran.preparer({ titre: c.nom, sousTitre: MACHINES[c.vehicule].nom + ' · ' + c.lieu, astuces: melange(ASTUCES), fond: fondVoile(c), surAnnuler: function () { e = null; echec(''); } });
+      return GG.sim.charge.jeu('quad', { signal: s, avant: c.avant, progres: function (p) { if (!fini) e.chargement(p * 0.4, 'L’horizon et le ciel…'); } });
+    }).then(function (donnees) {
+      if (fini || !donnees) return null;
+      // un script qui n’était pas venu la première fois est redemandé : charge.jeu garde ses données d’un départ à l’autre
+      return GG.sim.charge.scripts(donnees.absents && donnees.absents.length ? donnees.absents : []).then(function (absents) {
+        donnees.absents = absents;                             // quad-jeu y lit ce qui manque encore : sons, effets ou carte, on roule sans
+        if (fini) return null;
+        if (absents.some(function (n) { return !/^quad-(sons|effets|carte)$/.test(n) && (n !== 'quad-missions' || c.mission || c.parcours); }) || !GG.sim.quadJeu || !GG.sim.quadJeu.lancer) throw erreurDe('script', absents);
+        return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, avant: c.avant, accord: !!V.prog.vus['suite-oui'], progres: function (fait, tout, txt) { if (!fini) e.chargement(0.4 + 0.15 * (tout ? fait / tout : 1), txt); } });
+      }).then(function (paquets) {
+        if (fini || !paquets) return;
+        e.chargement(0.55, 'On prépare le terrain…');
+        d.donnees = donnees; d.paquets = paquets; d.accord = D.accord;
+        d.noter = noter; d.regler = retient;
+        d.surFin = function (res) { if (fini) return; fini = true; D.lance = false; D.pret = false; termine(c, res || {}); };
+        var p = GG.sim.quadJeu.lancer(d);
+        // lancer() peut rendre une promesse : un échec de démarrage revient alors au menu avec son message
+        if (p && p.then) p.then(null, rate);
+      });
+    }).catch(rate);
+    function noter(res) { // un essai fini sans quitter : gardé tout de suite
+      var r = resultat(copieRes(c, res)), f;
+      if (!r || c.tour) return null;
+      f = fusionne(lisProgres(), r);
+      ecrisProgres(f.p);
+      V.prog = f.p;
+      return { etoiles: r.mission ? f.p.m[r.mission].e.map(Boolean) : [], gagnees: f.gagnees, record: f.record, suivante: r.mission ? suggestion(f.p, r.mission) : null };
+    }
+  }
+  function enumere(l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1]; }
+  /* hors ligne : ce qui manque pour ce départ, et ce qui se joue en attendant */
+  function messageHorsLigne(c) {
+    function garcon(v) { return v === 'sanglier' || v === 'grillon'; }
+    var terrains = Object.keys(CARTES).filter(function (q) { return manquePour(q) === 0; }), machines = QUATRE.filter(function (v) { var x = D.w && D.w.machines[v]; return x && x.octets && !x.manquants; }),
+      la = !!c && terrains.indexOf(c.carte) !== -1, h = 'Vous êtes hors ligne, et ' + (la ? 'cette machine' : 'ce terrain') + ' n’est pas encore sur ce téléphone. ',
+      noms = enumere(machines.map(function (v) { return (garcon(v) ? 'le ' : 'la ') + MACHINES[v].court; }));
+    if (!terrains.length || !machines.length) return h + 'Tout se télécharge une seule fois\u00a0: reconnectez-vous un instant.';
+    if (la) return h + 'En attendant, ' + noms + (machines.length < 2 ? ' est là.' : machines.some(garcon) ? ' sont prêts.' : ' sont prêtes.');
+    return h + 'En attendant, ' + enumere(terrains.map(leTerrain)) + (terrains.length > 1 ? ' sont prêts' : ' est prêt') + (machines.length < 4 ? ', avec ' + noms : '') + '.';
+  }
+  function erreurDe(code, quoi) { var e = new Error(code); e.code = code; if (quoi && quoi.length) e.quoi = quoi; return e; }
+  /* une phrase simple pour chaque ennui ; avant : on n’avait encore rien commencé à télécharger */
+  function messageDe(x, avant) {
+    var k = x && x.code;
+    if (k === 'hors-ligne') return messageHorsLigne(V.cible);
+    if (k === 'reseau') return avant ? 'Internet ne répond pas. Vérifiez votre connexion, puis réessayez.' : 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.';
+    if (k === 'script') { if (x.quoi) console.warn('Crampons, scripts absents\u00a0: ' + x.quoi.join(', ')); return 'Il manque un morceau du jeu sur ce téléphone. Ouvrez l’appli avec Internet, puis réessayez.'; }
+    if (k === 'abime') return 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
+    if (k && typeof k === 'string' && x.message) return x.message;         // nos erreurs portent un mot et une phrase ; celles du navigateur un nombre ou rien, et un texte en anglais qui n’aide personne
+    return 'Le jeu n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
+  }
+  function copieRes(c, res) {
+    var o = { mission: c.mission ? c.mission.id : null, parcours: c.parcours || null, vehicule: c.vehicule, qui: c.tour ? c.tour.nom : '' };
+    ['reussi', 'quitte', 'etoiles', 'temps', 'penalites', 'distance', 'cause', 'stats', 'fantome'].forEach(function (k) { o[k] = res[k]; });
+    if (res.quitte == null && res.reussi == null) o.quitte = true;
+    return o;
+  }
+  function termine(c, res) {
+    var e = GG.sim.ecran && GG.sim.ecran.actuel(), o = copieRes(c, res), r = resultat(o), p;
+    if (e) e.fermer();
+    musique();
+    peser().catch(function () {});                             // ce qui est arrivé pendant la partie compte aussi
+    o.type = 'fin';
+    V.quand = Date.now();
+    V.prog = p = lisProgres();
+    if (c.tour) { // le passage s’ajoute à la manche, puis le téléphone change de mains
+      V.onglet = 'chronos'; V.qui = 'tour'; V.vue = 'accueil';
+      if (p.tour.manche && suivant(p.tour.manche) >= 0) {
+        if (!r.quitte) { passage(p.tour.manche, r.reussi ? r.temps : 0, r.penalites, r.fantome); ecrisProgres(p); }
+        V.vue = suivant(p.tour.manche) < 0 ? 'podium' : 'passe';
+      }
+      V.sauteBilan = true;
+      if (V.vue === 'podium') { son('win'); vibre('success'); }
+      V.ctx.act(o);
+      root.scrollTo(0, 0);                                     // l’écran de jeu, en se fermant, a remis la page à la hauteur du départ
+      return;
+    }
+    if (r.quitte || res.note || res.affiche) V.sauteBilan = true;
+    V.vue = 'accueil';
+    if (c.mission) {
+      V.chapitre = c.mission.chapitre; V.onglet = 'missions';
+      if (res.suite === 'suivante') { if (!res.note) p = fusionne(p, r).p; V.mission = suggestion(p, c.mission.id); V.chapitre = V.mission.chapitre; V.vue = 'fiche'; }
+      else if (r.quitte && V.depuis === 'fiche') { V.mission = c.mission; V.vue = 'fiche'; }
+    } else { V.onglet = c.genre === 'chrono' ? 'chronos' : 'libre'; V.qui = 'seul'; if (c.genre === 'libre' && !res.cause) V.sauteBilan = true; }
+    V.ctx.act(res.note ? { type: 'vu' } : o);                    // la coque redessine : render() montre le bilan s’il le faut
+    if (V.vue !== 'accueil') root.scrollTo(0, 0);
+  }
+  function melange(l) {
+    l = l.slice();
+    for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; }
+    return l;
+  }
+  function auHasard(l) { return l[Math.floor(Math.random() * l.length)]; }
+
+  /* ---------- réglages ---------- */
+  function retient(cle, v) { // un réglage changé dans le jeu 3D ; « vu:nom » garde un conseil déjà lu (relu dans reglages.vus)
+    var p = V.prog, x = {};
+    if (cle === 'inclinaison') { cle = 'commande'; v = v ? 'incliner' : 'doigt'; }
+    if (/^vu:[a-z0-9-]{1,24}$/.test(cle)) p.vus[cle.slice(3)] = 1;
+    else if (possede(REGLAGES, cle)) { x[cle] = v; p.reglages[cle] = reglagesSains(x)[cle]; } else return;
+    enregistre();
+  }
+  function regle(cle, v) {
+    if (cle === 'gaucher') v = v === 'oui';
+    else if (cle === 'qualite') { try { root.localStorage.removeItem('gg-sim-mesure'); } catch (e) {} } // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu
+    else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
+    retient(cle, v);
+  }
+  function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, le souhait est gardé pour la prochaine ouverture, et le réglage dit comment faire
+    if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
+    demandeCapteur().then(function () {
+      V.prog.reglages.commande = 'incliner';
+      enregistre();
+      if (V.vue === 'accueil') montre(true);
+    });
+  }
+  function demandeCapteur() { // l’iPhone garde un refus jusqu’à ce que l’appli soit fermée : on le retient aussi longtemps
+    var p = GG.sim.inclinaison.demander();
+    p.then(function (x) { D.refus = x === 'refuse'; D.demande = true; });
+    return p;
+  }
+  function aDemander() { var E = root.DeviceOrientationEvent; return !!E && typeof E.requestPermission === 'function' && !D.demande; } // l’iPhone posera la question
+  function musique() { // la coque et l’écran 3D remettent la musique du jeu affiché ; l’interrupteur de Crampons a le dernier mot, sauf pendant qu’on roule
+    if (!document.getElementById('sim-plein') && GG.musique) try { GG.musique.ambiance(V.prog.reglages.musique ? 'quad' : 'silence'); } catch (e) {}
+  }
+  function toutGarder() {
+    if (D.tout) return;
+    var w = D.w;
+    D.tout = true; D.erreurTout = ''; D.toutRecu = 0; D.toutTotal = w.base + w.reste;
+    D.toutStop = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    majPoids();
+    var s = D.toutStop && D.toutStop.signal, vu = 0, depart = -1;
+    function dit(n) { D.toutRecu = Math.min(D.toutTotal, n); if (Date.now() - vu > 200) { vu = Date.now(); majTout(); } }
+    (w.base ? GG.sim.charge.jeu('quad', { signal: s, progres: function (p, t, o) { if (o) dit(Math.min(w.base, o.octets)); } }) : Promise.resolve()).then(function () {
+      return GG.sim.quadCharge.suite({ force: true, signal: s, progres: function (fait) { if (depart < 0) depart = fait; dit(w.base + fait - depart); } });
+    }).then(function () { if (ici()) son('notify'); }, function (e) { if (e.code !== 'annule') D.erreurTout = messageDe(e); }).then(function () {
+      D.tout = false; D.toutStop = null;
+      return peser().catch(function () {});
+    });
+  }
+  function majTout() { // la jauge avance en place : remplacer la page ferait perdre le toucher sur « Interrompre »
+    [].forEach.call(V.racine ? V.racine.querySelectorAll('.qd-tout') : [], function (e) { e.querySelector('b').textContent = mo(D.toutRecu); e.querySelector('.qd-jauge i').style.transform = 'scaleX(' + (D.toutTotal ? D.toutRecu / D.toutTotal : 0).toFixed(3) + ')'; });
+  }
+  function arreteTout() { if (D.toutStop) D.toutStop.abort(); }
+
+  /* ---------- les gestes ---------- */
+  function lancerManche(revanche) {
+    var t = V.prog.tour, avant = revanche ? t.manche : null, l;
+    if (!revanche) {
+      l = nomsSains(V.noms);
+      if (l.length < 2) {
+        V.erreur = 'Il faut au moins deux prénoms.';
+        montre(true);
+        var vide = [].filter.call(V.racine.querySelectorAll('.qd-noms input'), function (e) { return !e.value.trim(); })[0];
+        if (vide) vide.focus();
+        return;
+      }
+      t.noms = l; V.noms = null;
+    }
+    t.manche = nouvelleManche(t.noms, avant, t.parcours, t.vehicule);
+    enregistre();
+    son('open'); vibre('medium');
+    aller('passe');
+  }
+  function ouvreManche() { V.onglet = 'chronos'; V.qui = 'tour'; aller(suivant(V.prog.tour.manche) < 0 ? 'podium' : 'passe'); }
+  function demandeSur(quoi) { son('tap'); V.sur = quoi; montre(true); }                                       // on n’efface pas la manche d’une famille sur un toucher de travers
+  function finManche() { son('back'); V.prog.tour.manche = null; V.noms = null; enregistre(); V.y = 0; V.qui = 'tour'; V.onglet = 'chronos'; aller('accueil'); }
+  function partirPret() { // le terrain vient d’arriver, en mémoire s’il n’y a plus de place : on part sans repeser, et la question du capteur est dans ce geste
+    if (pris()) return;
+    D.accord = penche() ? demandeCapteur() : null;
+    son('whoosh'); vibre('medium');
+    fige(true);
+    lance(V.cible);
+  }
+
+  var GESTES = {
+    onglet: function (v) { son('tap'); change(v); },
+    chapitre: function (v) {
+      var b; son('select'); V.chapitre = V.chapitre === v ? '-' : v; montre(true);
+      if (V.chapitre === v && (b = V.racine.querySelector('.qd-chap.on')) && b.getBoundingClientRect().top < 70) root.scrollTo(0, root.pageYOffset + b.getBoundingClientRect().top - 78);
+    },
+    ouvrir: function (v) { son('open'); vibre('medium'); V.prog.ouverts[v] = 1; enregistre(); montre(true); },
+    fiche: function (v) { var m = laMission(v); if (!m || !chapitresOuverts(V.prog)[m.chapitre]) return; son('open'); if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier.id; V.y = 0; V.vue = 'accueil'; } V.onglet = 'missions'; V.mission = m; V.chapitre = m.chapitre; aller('fiche'); },
+    partir: function (v) { partir(cibleMission(laMission(v))); },
+    balade: function () { partir(cibleLibre()); },
+    chronometrer: function () { partir(cibleChrono()); },
+    rouler: function () { partir(cibleTour()); },
+    'partir-pret': partirPret,
+    'partir-avant': function () { D.avant = V.cible.avant = true; partirPret(); },
+    telecharger: function () { son('tap'); telecharger(); },
+    annuler: function () { son('back'); abandonne(); repese(V.cible); },
+    retour: function () { son('back'); revient(); },
+    rejouer: function () { V.bilan = V.ctx.state.dernier.id; V.vue = V.cible && V.cible.mission ? 'fiche' : 'accueil'; if (V.cible && V.cible.mission) V.mission = V.cible.mission; partir(V.cible && V.cible.genre === 'mission' ? cibleMission(V.cible.mission) : V.cible && V.cible.genre === 'chrono' ? cibleChrono() : cibleLibre()); },
+    libre: function (v, c) { var l = V.prog.libre; son('select'); l[c] = c === 'heure' ? +v : v; if (c === 'carte') l.depart = DEPARTS[v][0][0]; enregistre(); montre(true); },
+    hasard: function () {
+      var l = V.prog.libre, avant = l.carte + l.vehicule;
+      son('dice'); vibre('medium');
+      do { l.carte = auHasard(Object.keys(CARTES)); l.vehicule = auHasard(QUATRE); } while (l.carte + l.vehicule === avant);
+      l.depart = auHasard(DEPARTS[l.carte])[0]; l.heure = auHasard(HEURES)[0]; l.ciel = auHasard(Object.keys(CIELS));
+      enregistre(); montre(true);
+      enHaut();
+    },
+    couleur: function (v, c) { son('select'); V.prog.couleurs[c] = v; enregistre(); montre(true); },
+    ensemble: function () { son('open'); V.qui = 'tour'; change('chronos'); },
+    qui: function (v) { if (v === V.qui) return; son('select'); V.qui = v; V.erreur = ''; montre(true); },
+    chrono: function (v, c) { var h = V.prog.chrono; son('select'); h[c] = v; if (leParcours(h.parcours).permis.indexOf(h.vehicule) === -1) h.vehicule = leParcours(h.parcours).vehicule; enregistre(); montre(true); },
+    fantome: function () { son('toggle'); V.prog.chrono.fantome = !V.prog.chrono.fantome; enregistre(); montre(true); },
+    tour: function (v, c) { var t = V.prog.tour; son('select'); t[c] = v; if (leParcours(t.parcours).permis.indexOf(t.vehicule) === -1) t.vehicule = leParcours(t.parcours).vehicule; enregistre(); montre(true); },
+    ajouter: function () { son('tap'); noms(); if (V.noms.length < 6) V.noms.push(''); montre(true); var l = V.racine.querySelectorAll('.qd-noms input'); l[l.length - 1].focus(); },
+    oter: function (v) { son('tap'); noms(); if (V.noms.length > 2) V.noms.splice(+v, 1); montre(true); },
+    manche: function () { lancerManche(false); },
+    revanche: function () { lancerManche(true); },
+    reprendre: function () { son('open'); ouvreManche(); },
+    passer: function () { demandeSur('passer'); },
+    'passer-oui': function () { var m = V.prog.tour.manche; son('tap'); passage(m, 0, 0, ''); enregistre(); aller(suivant(m) < 0 ? 'podium' : 'passe'); },
+    arreter: function () { if (enCours()) demandeSur('arreter'); else finManche(); },
+    'arreter-oui': finManche,
+    neuve: function () { if (suivant(V.prog.tour.manche) >= 0) demandeSur('neuve'); else finManche(); },
+    'neuve-oui': finManche,
+    terminer: finManche,
+    changer: finManche,
+    non: function () { son('back'); V.sur = ''; montre(true); },
+    garage: function (v) { son('select'); V.machine = v; montre(true); },
+    mode: function (v) { son('select'); V.mode = v; montre(true); },
+    leve: function () { son('toggle'); V.leve = !V.leve; montre(true); },
+    essayer: function (v) { V.prog.libre.vehicule = v; enregistre(); change('libre'); son('open'); },
+    regle: function (v, c) { son('select'); regle(c, v); montre(true); },
+    bascule: function (v, c) { son('toggle'); V.prog.reglages[c] = !V.prog.reglages[c]; enregistre(); if (c === 'musique') musique(); montre(true); },
+    garder: function () { son('tap'); V.quand = Date.now(); V.prog.vus['suite-oui'] = 1; enregistre(); toutGarder(); },
+    'garder-non': function () { son('back'); V.quand = Date.now(); V.prog.vus['suite-non'] = 1; enregistre(); majPoids(); info('Toujours possible dans Réglages, «\u00a0Hors ligne\u00a0».'); },
+    tout: function () { son('tap'); V.quand = Date.now(); toutGarder(); },
+    'tout-stop': function () { son('back'); arreteTout(); },
+    peser: function () { son('tap'); D.muet = false; majPoids(); peser().catch(function () {}); },
+    effacer: function () { son('tap'); V.quand = Date.now(); V.efface = '1'; majPoids(); },
+    'effacer-non': function () { son('back'); V.efface = ''; majPoids(); },
+    'effacer-oui': function () { son('tap'); V.efface = ''; arreteTout(); GG.sim.quadCharge.effacer().then(function () { D.w = null; majPoids(); info('La place est rendue.'); return peser(); }).catch(function () {}); }
+  };
+  /* gestes qu’un second toucher, arrivé juste après un changement d’écran, ne doit pas déclencher à la place du joueur */
+  var PRUDENTS = ['partir', 'partir-pret', 'partir-avant', 'balade', 'chronometrer', 'rouler', 'telecharger', 'manche', 'revanche', 'reprendre', 'passer', 'passer-oui', 'arreter', 'arreter-oui', 'neuve', 'neuve-oui', 'non', 'terminer', 'changer',
+    'annuler', 'essayer', 'fiche', 'rejouer', 'retour', 'garder', 'garder-non', 'tout', 'tout-stop', 'effacer-oui', 'effacer-non'];
+  /* le second coup d’un doigt qui rebondit : au même endroit, juste après, et la touche n’est déjà plus la même */
+  function rebond(ev, a) {
+    var t = Date.now(), x = V.touche, oui = !!x && ev.detail > 0 && a !== x.a && t - x.t < 650 && Math.abs(ev.clientX - x.x) < 24 && Math.abs(ev.clientY - x.y) < 24;
+    if (!oui && ev.detail > 0) V.touche = { t: t, x: ev.clientX, y: ev.clientY, a: a };
+    return oui;
+  }
+  function surClic(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-a]'), a;
+    if (!b || b.disabled) return;
+    a = b.getAttribute('data-a');
+    if (!possede(GESTES, a) || PRUDENTS.indexOf(a) !== -1 && (Date.now() - V.quand < 320 || rebond(ev, a))) return;
+    if (!b.classList.contains('qd-go')) renonce();
+    GESTES[a](b.getAttribute('data-v'), b.getAttribute('data-c'));
+  }
+  function surSaisie(ev) {
+    var e = ev.target, c = e.getAttribute && e.getAttribute('data-c'), i;
+    if (e.type === 'range' && possede(BORNES, c)) {
+      e.style.setProperty('--p', ((e.value - e.min) / (e.max - e.min)).toFixed(3));
+      V.prog.reglages[c] = centieme(+e.value);
+      if (ev.type === 'change') { enregistre(); son('select'); }
+    } else if (e.type === 'text' && e.hasAttribute('data-i')) {
+      i = +e.getAttribute('data-i');
+      noms()[i] = e.value.slice(0, 14);
+      if (ev.type === 'change') { // des prénoms neufs : la manche d’avant ne leur appartient pas
+        var t = V.prog.tour, l = nomsSains(V.noms);
+        if (!t.manche && l.length > 1) { t.noms = l; enregistre(); }
+      }
+    }
+  }
+  function surTouche(ev) { // Entrée passe au prénom suivant
+    var e = ev.target, l, i;
+    if (ev.key !== 'Enter' || e.type !== 'text') return;
+    ev.preventDefault();
+    l = V.racine.querySelectorAll('.qd-noms input'); i = +e.getAttribute('data-i') + 1;
+    if (l[i]) l[i].focus(); else e.blur();
+  }
+  function rendPlein() { // l’écran 3D s’est refermé avant que le téléphone n’accorde le plein écran : on le rend dès qu’il arrive
+    var d = document, f = d.exitFullscreen || d.webkitExitFullscreen, p;
+    if (!f || !(d.fullscreenElement || d.webkitFullscreenElement) || d.getElementById('sim-plein') || d.body.getAttribute('data-jeu') !== 'quad') return;
+    try { p = f.call(d); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  }
+  var minuteurInfo = 0;
+  function info(t) { // la petite bulle de la coque
+    var e = document.getElementById('toast');
+    if (!e) return;
+    e.textContent = t;
+    e.classList.add('hidden'); void e.offsetWidth; e.classList.remove('hidden');
+    clearTimeout(minuteurInfo);
+    minuteurInfo = setTimeout(function () { e.classList.add('hidden'); }, 3200);
+  }
+
+  /* ---------- branchement sur la coque ---------- */
+  var branche = false;
+  mod.render = function (el, ctx) {
+    var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
+    V.el = el; V.ctx = ctx; V.prog = lisProgres();
+    if (autre) D.attend = null;
+    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; V.chapitre = ''; V.noms = null; V.efface = ''; V.sur = ''; D.pret = false; } // on revient d’ailleurs : le menu repart de l’affiche
+    if (d && d.id !== V.bilan) {
+      if (V.sauteBilan) V.bilan = d.id;
+      else { V.vue = 'bilan'; V.quand = Date.now(); root.scrollTo(0, 0); if (d.reussi) setTimeout(function () { son('win'); }, 250); else son('lose', { volume: 0.6 }); }
+    }
+    V.sauteBilan = false;
+    if (!branche) {
+      branche = true;
+      GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil' && !V.sur) change('missions'); else revient(); return true; });
+      root.addEventListener('online', function () { if (visible() && !D.occupe) peser().catch(function () {}); });
+      root.addEventListener('offline', function () { if (visible()) majPoids(); });
+      ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, rendPlein); });
+      // l’écran 3D et ses commandes sont légers : prêts d’avance, le geste « En route » ouvre aussitôt le plein écran
+      setTimeout(function () { GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); }, 400);
+    }
+    montre(false, true);
+    musique();
+    if (autre || !D.w) peser().catch(function () {});          // à chaque entrée : un autre jeu 3D a pu apporter ou effacer une partie du décor
+  };
+
+  /* accroches des essais Node et navigateur */
+  mod.MISSIONS = MISSIONS; mod.CHAPITRES = CHAPITRES; mod.MACHINES = MACHINES; mod.CARTES = CARTES; mod.DEPARTS = DEPARTS; mod.CIELS = CIELS; mod.HEURES = HEURES; mod.PARCOURS = PARCOURS; mod.COULEURS = COULEURS;
+  mod._V = V; mod._D = D; mod._PEU = PEU; mod._horsLigne = messageHorsLigne; mod._messageDe = messageDe;
+  mod._assainit = assainit; mod._chapitresOuverts = chapitresOuverts; mod._suggestion = suggestion; mod._resultat = resultat; mod._fusionne = fusionne; mod._reglages = reglagesSains;
+  mod._tour = { nomsSains: nomsSains, nouvelleManche: nouvelleManche, passage: passage, classement: classement, suivant: suivant };
+  mod._poussent = poussent; mod._chrono = chrono; mod._plan = plan; mod._PLANS = PLANS; mod._COTES = COTES;
+  mod._html = function (prog, vue, etat) { // une page en texte ; etat : des morceaux de V ou de D
+    var k;
+    V.prog = prog; V.vue = 'accueil'; V.onglet = vue; V.chapitre = ''; V.erreur = ''; V.noms = null; V.sur = '';
+    for (k in etat) if (possede(D, k)) D[k] = etat[k]; else V[k] = etat[k];
+    return { fiche: vueFiche, libre: vueLibre, chronos: vueChronos, garage: vueGarage, reglages: vueReglages, prep: vuePrep, passe: vuePasse, podium: vuePodium, bilan: vueBilan, missions: vueMissions }[vue]();
+  };
+  mod._demande = function (prog, genre, quoi) { V.prog = prog; return demande(genre === 'mission' ? cibleMission(laMission(quoi)) : genre === 'chrono' ? cibleChrono() : genre === 'tour' ? cibleTour() : cibleLibre()); };
+
+  // sans ses deux chargeurs (une mise à jour coupée en route), rien ne pourrait partir : le jeu ne s’inscrit pas, et la coque propose de recharger l’appli
+  if (!root.document || GG.sim && GG.sim.charge && GG.sim.quadCharge) GG.register(mod);
+  if (typeof module === 'object' && module.exports) module.exports = mod;
+})(typeof self !== 'undefined' ? self : globalThis);

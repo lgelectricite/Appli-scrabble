@@ -2,6 +2,9 @@
  * GGgames — Crampons (quads et buggys) : le sol (pur calcul, sans DOM ni WebGL, testé dans Node). Cahier : docs/JEU-QUAD.md, § 3 et 4.
  *
  *   GG.sim.quadSol.NATURES[n], .N {calcaire:0, …}, .ESSENCES[n]
+ *   GG.sim.quadSol.decoder({relief, sol, id}, {surPart}) → Promise<carte>          les deux paquets d’une carte, par tranches courtes
+ *   GG.sim.quadSol.creer(carte, {graine, humidite, objets, formes, degage, detail}) → S
+ *                                                    le vrai sol : le laser au mètre, et le détail inventé au pas de 12,5 cm (parties 6 à 10) ; S.carte : la carte, à partager
  *   GG.sim.quadSol.essai({hauteur(x, z), nature:n|function(x, z), humidite, objets, troncs, murs, eau, courant, creusable}) → S
  *                                                    un sol fabriqué, pour les essais de conduite ; même visage que le vrai
  *
@@ -33,20 +36,20 @@
    * creuse   : 0..1, facilité à s'ornièrer ; poussiere, eclat : 0..1, ce qui vole (sec, mouillé)
    */
   var NATURES = [
-    /*  0 */ { id: 'calcaire', nom: 'Roche claire', dur: true, mu: 0.92, muG: 0.74, mouille: 0.68, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.10, eclat: 0, couleur: [186, 180, 168], son: 'roche' },
-    /*  1 */ { id: 'rhyolite', nom: 'Roche rouge', dur: true, mu: 0.98, muG: 0.82, mouille: 0.82, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.12, eclat: 0, couleur: [150, 92, 74], son: 'roche' },
+    /*  0 */ { id: 'calcaire', nom: 'Roche claire', dur: true, mu: 0.98, muG: 0.80, mouille: 0.68, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.10, eclat: 0, couleur: [186, 180, 168], son: 'roche' },
+    /*  1 */ { id: 'rhyolite', nom: 'Roche rouge', dur: true, mu: 1.02, muG: 0.86, mouille: 0.82, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.12, eclat: 0, couleur: [150, 92, 74], son: 'roche' },
     /*  2 */ { id: 'pierrier', nom: 'Pierrier', dur: true, mu: 0.62, muG: 0.54, mouille: 0.90, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.055, creuse: 0.10, poussiere: 0.22, eclat: 0.05, couleur: [168, 160, 148], son: 'cailloux' },
     /*  3 */ { id: 'gravier', nom: 'Piste empierrée', dur: true, mu: 0.68, muG: 0.58, mouille: 0.92, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.034, creuse: 0.08, poussiere: 0.60, eclat: 0.10, couleur: [176, 162, 138], son: 'gravier' },
     /*  4 */ { id: 'galets', nom: 'Galets', dur: true, mu: 0.58, muG: 0.48, mouille: 0.72, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.060, creuse: 0.12, poussiere: 0.06, eclat: 0.10, couleur: [158, 156, 148], son: 'cailloux' },
-    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, mouille: 1.10, c: 1.0, phi: 30, K: 0.018, kz: 1500, n: 1.10, fond: 0.30, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
-    /*  6 */ { id: 'terre', nom: 'Terre tassée', dur: false, mu: 0.70, muG: 0.86, mouille: 0.68, c: 5.0, phi: 31, K: 0.012, kz: 7000, n: 0.90, fond: 0.15, roule: 0.028, creuse: 0.20, poussiere: 1.00, eclat: 0.45, couleur: [150, 118, 88], son: 'terre' },
-    /*  7 */ { id: 'herbe', nom: 'Herbe', dur: false, mu: 0.62, muG: 0.80, mouille: 0.62, c: 6.0, phi: 27, K: 0.015, kz: 3200, n: 0.80, fond: 0.15, roule: 0.040, creuse: 0.30, poussiere: 0.18, eclat: 0.35, couleur: [112, 112, 66], son: 'herbe' },
-    /*  8 */ { id: 'litiere', nom: 'Sous-bois', dur: false, mu: 0.58, muG: 0.82, mouille: 0.74, c: 2.5, phi: 28, K: 0.020, kz: 2600, n: 0.90, fond: 0.12, roule: 0.044, creuse: 0.35, poussiere: 0.20, eclat: 0.25, couleur: [104, 80, 58], son: 'feuilles' },
-    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 260, n: 0.60, fond: 0.35, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
+    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, mouille: 1.10, c: 1.0, phi: 29, K: 0.018, kz: 1500, n: 1.10, fond: 0.30, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
+    /*  6 */ { id: 'terre', nom: 'Terre tassée', dur: false, mu: 0.70, muG: 0.86, mouille: 0.68, c: 3.5, phi: 27, K: 0.012, kz: 7000, n: 0.90, fond: 0.15, roule: 0.028, creuse: 0.20, poussiere: 1.00, eclat: 0.45, couleur: [150, 118, 88], son: 'terre' },
+    /*  7 */ { id: 'herbe', nom: 'Herbe', dur: false, mu: 0.62, muG: 0.80, mouille: 0.62, c: 4.0, phi: 24, K: 0.015, kz: 3200, n: 0.80, fond: 0.15, roule: 0.040, creuse: 0.30, poussiere: 0.18, eclat: 0.35, couleur: [112, 112, 66], son: 'herbe' },
+    /*  8 */ { id: 'litiere', nom: 'Sous-bois', dur: false, mu: 0.58, muG: 0.82, mouille: 0.74, c: 2.0, phi: 24.5, K: 0.020, kz: 2600, n: 0.90, fond: 0.12, roule: 0.044, creuse: 0.35, poussiere: 0.20, eclat: 0.25, couleur: [104, 80, 58], son: 'feuilles' },
+    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 70, n: 0.60, fond: 0.35, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
     /* 10 */ { id: 'goudron', nom: 'Goudron', dur: true, mu: 0.86, muG: 0.70, mouille: 0.75, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.04, eclat: 0, couleur: [92, 92, 94], son: 'goudron' },
     /* 11 */ { id: 'pierre', nom: 'Pierre taillée', dur: true, mu: 0.80, muG: 0.68, mouille: 0.70, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.08, eclat: 0, couleur: [172, 164, 148], son: 'roche' },
     /* 12 */ { id: 'bois', nom: 'Bois', dur: true, mu: 0.62, muG: 0.50, mouille: 0.52, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.02, eclat: 0, couleur: [122, 92, 62], son: 'bois' },
-    /* 13 */ { id: 'labour', nom: 'Terre meuble', dur: false, mu: 0.60, muG: 0.88, mouille: 0.60, c: 3.0, phi: 29, K: 0.022, kz: 1300, n: 0.80, fond: 0.25, roule: 0.045, creuse: 0.70, poussiere: 0.70, eclat: 0.70, couleur: [138, 84, 58], son: 'terre' }
+    /* 13 */ { id: 'labour', nom: 'Terre meuble', dur: false, mu: 0.60, muG: 0.88, mouille: 0.60, c: 2.5, phi: 26, K: 0.022, kz: 1300, n: 0.80, fond: 0.25, roule: 0.045, creuse: 0.70, poussiere: 0.70, eclat: 0.70, couleur: [138, 84, 58], son: 'terre' }
   ];
   var N = {};
   NATURES.forEach(function (n, i) { N[n.id] = i; });
@@ -222,9 +225,1709 @@
     return S;
   }
 
+  /* ================================================================== 6. hasard figé : une table de tirages, des carreaux de matière */
+  /*
+   * Le laser donne un point par mètre ; tout ce qui est plus fin est inventé ici, au pas de 12,5 cm. Les motifs (réseaux de fractures, semis de
+   * pierres, bruits) sont dessinés une fois pour toutes au chargement, sur des carreaux de 64 × 64 m qui se referment sur eux-mêmes : la taille
+   * de la fenêtre, donc jamais deux fois le même à l'écran. Le terrain les module ensuite (amplitude, comblement, calibre, pente).
+   * Un point = quelques lectures aux mêmes indices : la fenêtre et le point isolé donnent forcément la même hauteur, au bit près.
+   */
+  var imul = Math.imul, ceil = Math.ceil, LC = 512, MC = 511, NC2 = LC * LC;
+  var K1 = 0x9E3779B1 | 0, K2 = 0x85EBCA77 | 0, K3 = 0xC2B2AE3D | 0;
+  var QU = 1 / 32767, HU = 1 / 8192, DU = 1 / 1024, EU = 1 / 2048;           /* unités des tables : bruit, hauteur (m), distance (m), hauteur des petites pierres (m) */
+
+  /* rang 0..65535 dans la table des tirages, d'après deux entiers et un sel */
+  function rang(a, b, sel) {
+    var h = (imul(a, K1) + imul(b, K2) + sel) | 0;
+    h = imul(h ^ (h >>> 15), K3);
+    return h >>> 16;
+  }
+  function suiteHasard(graine) {
+    var a = graine | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = imul(a ^ (a >>> 15), 1 | a);
+      t = (t + imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function lisse(a, b, v) { var t = (v - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+  function serrer(F, k) {
+    var q = new Int16Array(F.length), i, v;
+    for (i = 0; i < q.length; i++) { v = Math.round(F[i] * k); q[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+    return q;
+  }
+
+  /* bruit de gradient sans couture : « onde » points d'une bosse à l'autre (4 = 50 cm), entre −1 et 1 */
+  function carreauBruit(onde, hasard) {
+    var n = LC / onde, q = new Float32Array(NC2), gx = new Float32Array(n * n), gz = new Float32Array(n * n), f = new Float64Array(onde), g = new Float64Array(onde), i, j, k, a, b, c, d, e, u, v, s, t, m = 0;
+    for (k = 0; k < n * n; k++) { a = hasard() * 2 * Math.PI; gx[k] = cos(a); gz[k] = sin(a); }
+    for (k = 0; k < onde; k++) { t = (k + 0.5) / onde; f[k] = t; g[k] = t * t * t * (t * (t * 6 - 15) + 10); }
+    for (j = 0; j < LC; j++) {
+      b = floor(j / onde); v = f[j % onde]; t = g[j % onde]; c = b * n; d = ((b + 1) % n) * n;
+      for (i = 0; i < LC; i++) {
+        a = floor(i / onde); e = (a + 1) % n; u = f[i % onde]; s = g[i % onde];
+        k = (gx[c + a] * u + gz[c + a] * v) * (1 - s) + (gx[c + e] * (u - 1) + gz[c + e] * v) * s;
+        k = k * (1 - t) + ((gx[d + a] * u + gz[d + a] * (v - 1)) * (1 - s) + (gx[d + e] * (u - 1) + gz[d + e] * (v - 1)) * s) * t;
+        q[j * LC + i] = k;
+        if (k > m) m = k; else if (-k > m) m = -k;
+      }
+    }
+    for (k = 0; k < NC2; k++) q[k] /= m;
+    return q;
+  }
+
+  /*
+   * Réseau de fractures sur le tore : chaque famille pousse ses diaclases dans sa direction, qui s'arrêtent sur celles d'avant (comme dans la vraie
+   * roche) ; les morceaux entre elles deviennent des dalles, chacune avec sa hauteur et son inclinaison.
+   *   familles [{cap (degrés), ecart (m), long:[m, m], ouvre:[m, m], sinue (rad), tremble (rad)}] ; saut, penche : hauteur (m) et pente des dalles ; rond : coins usés
+   * → une fonction qui trace le tiers « part » de la famille q (pour rendre la main entre deux), et .finir() → D, la distance au bord de la fissure
+   */
+  function fractures(hasard, bruit, fin, o) {
+    var D = new Float32Array(NC2).fill(1), occ = new Int16Array(NC2), fam = [0], nf = 0, tx = new Float32Array(4096), tz = new Float32Array(4096), bouts = [false, false];
+    function tracerFamille(q, part) {
+      var f = o.familles[q], A = f.cap * RAD, n = floor(64 * 64 / (f.ecart * (f.long[0] + f.long[1]) / 2) * 1.9), fin1 = floor(n * (part + 1) / 3), essais, x, z, L, l, sens, a, i, k, t, m, u, v, px, pz, bx, bz, ox, oz, libre, ouv, tt, moitie, w, i0, i1;
+      for (essais = floor(n * part / 3); essais < fin1; essais++) {
+        x = hasard() * LC; z = hasard() * LC; L = (f.long[0] + (f.long[1] - f.long[0]) * hasard()) * 8; ouv = hasard(); ouv = f.ouvre[0] + (f.ouvre[1] - f.ouvre[0]) * ouv * ouv;
+        /* pas trop près d'une sœur : on regarde en travers */
+        libre = true; m = floor(f.ecart * 8 * (0.45 + 0.35 * hasard())); u = cos(A); v = sin(A);
+        for (t = -m; t <= m && libre; t++) { k = occ[((floor(z + v * t) & MC) << 9) | (floor(x + u * t) & MC)]; if (k && fam[k] === q) libre = false; }
+        if (!libre || occ[((floor(z) & MC) << 9) | (floor(x) & MC)]) continue;
+        nf++; fam[nf] = q; tt = 0; moitie = 0; w = hasard() * 512; bouts[0] = bouts[1] = false;
+        /* elle pousse des deux côtés, en ondulant, jusqu'à une autre ou jusqu'à sa longueur */
+        for (sens = 0; sens < 2; sens++) {
+          px = x; pz = z; l = 0;
+          if (sens) moitie = tt;
+          while (l < L / 2 && tt < 4000) {
+            k = ((floor(pz + w) & MC) << 9) | (floor(px + w * 2) & MC); a = A + f.sinue * bruit[k] + f.tremble * fin[k] * QU;
+            px += (sens ? -1 : 1) * sin(a); pz -= (sens ? -1 : 1) * cos(a); l++;
+            k = occ[((floor(pz) & MC) << 9) | (floor(px) & MC)]; tx[tt] = px; tz[tt] = pz; tt++;
+            if (k && k !== nf) { bouts[sens] = true; break; }
+          }
+        }
+        for (i = 0; i < tt; i++) { k = ((floor(tz[i]) & MC) << 9) | (floor(tx[i]) & MC); if (!occ[k]) occ[k] = nf; }
+        /* empreinte : distance au trait moins la demi-ouverture ; pointe effilée aux bouts libres */
+        for (sens = 0; sens < 2; sens++) {
+          i0 = sens ? moitie : 0; i1 = sens ? tt : moitie; ox = x; oz = z;
+          for (i = i0; i < i1; i += 2) {
+            bx = tx[min(i + 1, i1 - 1)]; bz = tz[min(i + 1, i1 - 1)];
+            m = ouv * (0.72 + 0.5 * bruit[((floor(bz * 0.5 + w) & MC) << 9) | (floor(bx * 0.5) & MC)]) * 0.5 - (bouts[sens] ? 0 : max(0, 1 - (i1 - i) / 14) * 0.11);
+            tracer(D, ox, oz, bx, bz, m, 9); ox = bx; oz = bz;
+          }
+        }
+      }
+    }
+    /* une fissure plus fine que la maille ne doit pas se lire en pointillé : on l'étale sur deux points, puis on rend aux dalles la largeur perdue */
+    tracerFamille.finir = function () {
+      if (o.rond) D = arrondir(D, o.rond);
+      flou(flou(D)); for (var k = 0; k < NC2; k++) D[k] -= 0.085;
+      return D;
+    };
+    return tracerFamille;
+  }
+  /* flou léger (1 2 1) dans les deux sens, sur le tore */
+  function flou(F) {
+    var G = new Float32Array(NC2), i, j, a, b;
+    for (j = 0; j < LC; j++) { a = j << 9; for (i = 0; i < LC; i++) G[a | i] = (F[a | ((i - 1) & MC)] + 2 * F[a | i] + F[a | ((i + 1) & MC)]) / 4; }
+    for (j = 0; j < LC; j++) { a = ((j - 1) & MC) << 9; b = ((j + 1) & MC) << 9; for (i = 0; i < LC; i++) F[(j << 9) | i] = (G[a | i] + 2 * G[(j << 9) | i] + G[b | i]) / 4; }
+    return F;
+  }
+  /* rogne les coins des dalles : la distance au bord ne dépasse pas sa moyenne sur un carré de 2 r + 1 points */
+  function arrondir(D, r) {
+    var L = new Float32Array(NC2), M = new Float32Array(NC2), i, j, s, q = 1 / (2 * r + 1);
+    for (j = 0; j < LC; j++) { s = 0; for (i = -r; i <= r; i++) s += D[(j << 9) | (i & MC)]; for (i = 0; i < LC; i++) { L[(j << 9) | i] = s * q; s += D[(j << 9) | ((i + r + 1) & MC)] - D[(j << 9) | ((i - r) & MC)]; } }
+    for (i = 0; i < LC; i++) { s = 0; for (j = -r; j <= r; j++) s += L[((j & MC) << 9) | i]; for (j = 0; j < LC; j++) { M[(j << 9) | i] = s * q; s += L[(((j + r + 1) & MC) << 9) | i] - L[(((j - r) & MC) << 9) | i]; } }
+    for (i = 0; i < NC2; i++) if (D[i] < M[i]) M[i] = D[i];
+    return M;
+  }
+  /* abaisse D autour d'un segment (coordonnées en points, repliées sur le tore) : distance (m) moins « demi » */
+  function tracer(D, ax, az, bx, bz, demi, portee) {
+    var i0 = floor(min(ax, bx) - portee), i1 = ceil(max(ax, bx) + portee), j0 = floor(min(az, bz) - portee), j1 = ceil(max(az, bz) + portee), i, j, k, t, dx, dz,
+      ux = bx - ax, uz = bz - az, l2 = ux * ux + uz * uz + 1e-9;
+    for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
+      dx = i - ax; dz = j - az; t = (dx * ux + dz * uz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz;
+      t = sqrt(dx * dx + dz * dz) * PAS - demi; k = ((j & MC) << 9) | (i & MC);
+      if (t < D[k]) D[k] = t;
+    }
+  }
+  /* vieilles traces de roues dans un bourbier : des passages qui serpentent et se croisent ; → distance à l'axe de la trace la plus proche (m) */
+  function passages(hasard) {
+    var D = new Float32Array(NC2).fill(1), q, k, x, z, a, w, n, c, s, ox, oz, d;
+    for (q = 0; q < 17; q++) {
+      x = hasard() * LC; z = hasard() * LC; a = hasard() * 6.283; w = 0; n = 60 + 90 * hasard();
+      for (k = 0; k < n; k++) {
+        w = 0.94 * w + 0.022 * (hasard() - 0.5); a += w; c = cos(a); s = sin(a); ox = x; oz = z; x += 3 * c; z += 3 * s; d = 0.05 + 0.05 * hasard();
+        tracer(D, ox - s * 5.8, oz + c * 5.8, x - s * 5.8, z + c * 5.8, d, 9); tracer(D, ox + s * 5.8, oz - c * 5.8, x + s * 5.8, z - c * 5.8, d, 9);
+      }
+    }
+    return D;
+  }
+  /* bois mort et racines qui affleurent, à demi enfouis dans la litière : des brins un peu tors, de 5 à 11 cm ; → hauteur (m) */
+  function branchages(hasard) {
+    var H = new Float32Array(NC2), q, k, n, a, x, z, ox, oz, r, e, i, j, m, t, dx, dz, ux, uz, l2;
+    for (q = 0; q < 190; q++) {
+      x = hasard() * LC; z = hasard() * LC; a = hasard() * 6.283; r = 0.035 + 0.055 * hasard() * hasard(); n = 2 + floor(9 * hasard() * hasard());
+      for (k = 0; k < n; k++) {
+        a += (hasard() - 0.5) * 0.45; ox = x; oz = z; x += 4 * cos(a); z += 4 * sin(a); ux = x - ox; uz = z - oz; l2 = ux * ux + uz * uz; e = (r + 0.055) * 8; m = ceil(e);
+        for (j = floor(min(oz, z)) - m; j <= ceil(max(oz, z)) + m; j++) for (i = floor(min(ox, x)) - m; i <= ceil(max(ox, x)) + m; i++) {
+          dx = i - ox; dz = j - oz; t = (dx * ux + dz * uz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz; t = 1 - (dx * dx + dz * dz) / (e * e);
+          if (t > 0) { t *= r * 1.35; dx = ((j & MC) << 9) | (i & MC); if (t > H[dx]) H[dx] = t; }
+        }
+        r *= 0.93;
+      }
+    }
+    return H;
+  }
+  /*
+   * Les dalles : ce qui reste entre les fissures. → {D : distance au bord de la dalle (négative dans la fissure), P : plan de la dalle, X, Z : écart à son
+   * centre, R : son tirage}, serrés en Int16 (unités HU, HU, DU, DU, QU)
+   */
+  function dalles(hasard, D, o) {
+    var P = new Float32Array(NC2), X = new Float32Array(NC2), Z = new Float32Array(NC2), R = new Float32Array(NC2), id = new Int32Array(NC2).fill(-1), pile = new Int32Array(NC2 + 8), file = new Int32Array(NC2),
+      cx = [], cz = [], po = [], pu = [], pv = [], pr = [], BORD = 0.066, np, nq = 0, nr = 0, ns, c, e, i, j, k, i2, j2, sx, sz, gx, gz, m, r, q;
+    for (c = 0; c < NC2; c++) {
+      if (id[c] >= 0 || D[c] < BORD) continue;
+      np = 0; pile[np++] = c; id[c] = nr; i2 = c & MC; j2 = c >> 9; sx = sz = ns = 0;
+      while (np) {
+        k = pile[--np]; i = k & MC; j = k >> 9; sx += ((i - i2 + 256) & MC) - 256; sz += ((j - j2 + 256) & MC) - 256; ns++; file[nq++] = k;
+        for (q = 0; q < 4; q++) {
+          e = q === 0 ? (j << 9) | ((i + 1) & MC) : q === 1 ? (j << 9) | ((i - 1) & MC) : q === 2 ? (((j + 1) & MC) << 9) | i : (((j - 1) & MC) << 9) | i;
+          if (id[e] < 0 && D[e] >= BORD) { id[e] = nr; pile[np++] = e; }
+        }
+      }
+      cx[nr] = i2 + sx / ns; cz[nr] = j2 + sz / ns; m = o.penche * min(1, 14 / sqrt(ns)); r = hasard();
+      po[nr] = (hasard() - o.creux) * o.saut * min(1, 0.55 + 6 / sqrt(ns)); pu[nr] = (hasard() + hasard() - 1) * m; pv[nr] = (hasard() + hasard() - 1) * m; pr[nr] = r; nr++;
+    }
+    for (c = 0; c < nq; c++) {                                                /* les lèvres des fissures vont à la dalle voisine */
+      k = file[c]; i = k & MC; j = k >> 9;
+      for (q = 0; q < 4; q++) {
+        e = q === 0 ? (j << 9) | ((i + 1) & MC) : q === 1 ? (j << 9) | ((i - 1) & MC) : q === 2 ? (((j + 1) & MC) << 9) | i : (((j - 1) & MC) << 9) | i;
+        if (id[e] < 0) { id[e] = id[k]; file[nq++] = e; }
+      }
+    }
+    for (k = 0; k < NC2; k++) {
+      r = id[k]; gx = (k & MC) - cx[r]; gz = (k >> 9) - cz[r]; gx = (gx - LC * Math.round(gx / LC)) * PAS; gz = (gz - LC * Math.round(gz / LC)) * PAS;
+      X[k] = gx; Z[k] = gz; P[k] = po[r] + pu[r] * gx + pv[r] * gz; R[k] = pr[r];
+    }
+    if (o.rond) { flou(P); flou(X); flou(Z); }                                /* calcaire : d'une dalle à l'autre, la marche s'use sur deux points */
+    return { D: serrer(D, 8192), P: serrer(P, 8192), X: serrer(X, 1024), Z: serrer(Z, 1024), R: serrer(R, 32767), nombre: nr };
+  }
+
+  /*
+   * Semis de pierres sur le tore, des grosses aux petites, sans trop se chevaucher : beaucoup de petites, peu de grosses (loi de puissance).
+   *   o {de, a (rayons, m), loi, combien, serre (part de rayon exigée entre deux centres), marque(x, z, r, cap, allonge, tirage)}
+   * → une fonction qui pose les n suivantes (pour rendre la main entre deux)
+   */
+  function semis(hasard, o) {
+    var cases = [], X = [], Z = [], Q = [], fait = 0, k;
+    for (k = 0; k < 4096; k++) cases.push([]);
+    return function (combien) {
+      var fin = min(o.combien, fait + combien), a, b, c, d, j, r, t, u, v, x, z, bon, essai;
+      for (; fait < fin; fait++) {
+        r = 1 / Math.pow(Math.pow(o.a, -o.loi) + fait / o.combien * (Math.pow(o.de, -o.loi) - Math.pow(o.a, -o.loi)), 1 / o.loi);      /* inverse de la loi de puissance */
+        for (essai = 0; essai < o.essais; essai++) {
+          x = hasard() * 64; z = hasard() * 64; bon = true; a = floor(x); b = floor(z);
+          for (v = -1; v <= 1 && bon; v++) for (u = -1; u <= 1 && bon; u++) {
+            c = cases[((b + v) & 63) * 64 + ((a + u) & 63)];
+            for (j = 0; j < c.length; j++) {
+              k = c[j]; d = X[k] - x; d -= 64 * Math.round(d / 64); t = Z[k] - z; t -= 64 * Math.round(t / 64);
+              if (d * d + t * t < (Q[k] + r) * (Q[k] + r) * o.serre * o.serre) { bon = false; break; }
+            }
+          }
+          if (!bon) continue;
+          cases[b * 64 + a].push(X.length); X.push(x); Z.push(z); Q.push(r);
+          o.marque(x, z, r, hasard() * Math.PI, hasard(), hasard());
+          break;
+        }
+      }
+    };
+  }
+  /* pose une forme sur le tore : f(u, v) → hauteur (m) dans le repère tourné de la pierre (rayons 1 × 1), gardée si elle dépasse ; tire : son tirage, à part */
+  function empreinte(H, x, z, a, b, cap, f, tire, TI) {
+    var c = cos(cap), s = sin(cap), m = max(a, b), i0 = ceil((x - m) * 8), i1 = floor((x + m) * 8), j0 = ceil((z - m) * 8), j1 = floor((z + m) * 8), i, j, k, dx, dz, h;
+    for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
+      dx = i * PAS - x; dz = j * PAS - z; h = f((dx * c + dz * s) / a, (-dx * s + dz * c) / b); k = ((j & MC) << 9) | (i & MC);
+      if (h > H[k]) { H[k] = h; if (TI) TI[k] = tire; }
+    }
+  }
+
+  /*
+   * Les tables d'une graine, par tâches courtes : AL (tirages), CO (cosinus), Q4 à Q32 (bruits), lapiaz et rhyolite (dalles), galets, gros, cailloux, blocs
+   * (hauteurs, unité HU), touffes et pierres (Uint16 : tirage 0..63 × 1024 + hauteur, unité EU). 10 Mo, communes aux trois cartes.
+   */
+  var TABLES = {};
+  function tachesTables(graine) {
+    var T = TABLES[graine], h, L = [];
+    function tache(f) { var rangDe = L.length; L.push(function () { if (T.faites === rangDe) { f(); T.faites++; } }); }
+    if (T) return T.taches;
+    T = TABLES[graine] = { faites: 0, taches: L }; h = suiteHasard(imul(graine, 7919) + 11);
+    tache(function () {
+      var i;
+      T.AL = new Float32Array(65536 + 16); for (i = 0; i < 65536; i++) T.AL[i] = h(); for (i = 0; i < 16; i++) T.AL[65536 + i] = T.AL[i];
+      T.CO = new Float32Array(1024); for (i = 0; i < 1024; i++) T.CO[i] = cos(i * Math.PI / 512);
+      T.Q4 = serrer(carreauBruit(4, h), 32767); T.Q8 = serrer(carreauBruit(8, h), 32767);
+    });
+    tache(function () { T.Q16 = serrer(carreauBruit(16, h), 32767); T.f32 = carreauBruit(32, h); T.Q32 = serrer(T.f32, 32767); T.f64 = carreauBruit(64, h); });
+    /* lapiaz : longues fissures nord-nord-est, fentes courtes en travers, fentes obliques ; bords rongés */
+    var LAPIAZ = { saut: 0.24, creux: 0.42, penche: 0.12, rond: 3, familles: [
+      { cap: 31, ecart: 1.12, long: [3, 15], ouvre: [-0.03, 0.26], sinue: 0.42, tremble: 0.30 }, { cap: 118, ecart: 1.45, long: [0.9, 4.5], ouvre: [-0.06, 0.20], sinue: 0.60, tremble: 0.65 },
+      { cap: 75, ecart: 2.6, long: [0.8, 3], ouvre: [-0.06, 0.10], sinue: 0.80, tremble: 0.70 }] };
+    /* rhyolite : trois plans de diaclases bien droits, blocs anguleux */
+    var RHYOLITE = { saut: 0.24, creux: 0.5, penche: 0.30, familles: [
+      { cap: 342, ecart: 2.2, long: [5, 26], ouvre: [-0.06, 0.09], sinue: 0.14, tremble: 0.05 }, { cap: 68, ecart: 1.7, long: [1.5, 8], ouvre: [-0.08, 0.02], sinue: 0.22, tremble: 0.10 },
+      { cap: 25, ecart: 2.4, long: [1, 5], ouvre: [-0.08, 0.00], sinue: 0.25, tremble: 0.10 }] };
+    tache(function () { T.traces = serrer(passages(h), 8192); T.bois = serrer(branchages(h), 8192); });
+    function rompre(nom, bruit, o) {
+      var g = null, k;
+      function part(q, p) { tache(function () { if (!g) g = fractures(h, T[bruit], T.Q16, o); g(q, p); }); }
+      for (k = 0; k < 9; k++) part(floor(k / 3), k % 3);
+      tache(function () { T.D = g.finir(); g = null; });
+      tache(function () { T[nom] = dalles(h, T.D, o); T.D = T[bruit] = null; });
+    }
+    rompre('lapiaz', 'f32', LAPIAZ);
+    rompre('rhyolite', 'f64', RHYOLITE);
+    function semer(nom, fond, o, fin) {
+      var g = null, H = null, TI = null, n;
+      for (n = 0; n < o.combien; n += 9000) tache(function () { if (!g) { H = new Float32Array(NC2).fill(fond); TI = fin ? new Uint8Array(NC2) : null; o.H = H; o.TI = TI; g = semis(h, o); } g(9000); });
+      tache(function () { var k; if (!fin) T[nom] = serrer(H, 8192); else { T[nom] = new Uint16Array(NC2); for (k = 0; k < NC2; k++) if (H[k] > 0) T[nom][k] = TI[k] << 10 | min(1023, H[k] * 2048); } });
+    }
+    /* galets : dômes serrés, deux calibres */
+    function dome(ht) { return function (u, v) { var q = u * u + v * v; return q >= 1 ? -1 : ht * sqrt(1 - q); }; }
+    function galet(x, z, r, cap, e, t) { e = 0.62 + 0.33 * e; empreinte(this.H, x, z, r * 1.08, r * e, cap * 0.35 + 0.5, dome(r * (0.42 + 0.22 * t))); }
+    semer('galets', -0.02, { de: 0.07, a: 0.26, loi: 2.3, combien: 54000, serre: 0.80, essais: 5, marque: galet });
+    semer('gros', -0.02, { de: 0.13, a: 0.48, loi: 2.3, combien: 17000, serre: 0.80, essais: 5, marque: galet });
+    /* pierrier : plaquettes anguleuses basculées en tous sens */
+    function caillou(x, z, r, cap, e, t) {
+      var gu = (h() - 0.5) * this.bascule * r, gv = (h() - 0.5) * this.bascule * r, ht = r * (0.30 + 0.35 * t), c1 = 1 + 0.6 * (0.62 + 0.5 * h());
+      empreinte(this.H, x, z, r * 1.1, r * (0.60 + 0.35 * e), cap, function (u, v) { return abs(u) > 1 || abs(v) > 1 || abs(u) + abs(v) > c1 ? -1 : ht + gu * u + gv * v; });
+    }
+    semer('cailloux', -0.05, { de: 0.09, a: 0.34, loi: 2.1, combien: 36000, serre: 0.62, essais: 4, bascule: 0.9, marque: caillou });
+    semer('blocs', -0.05, { de: 0.18, a: 0.75, loi: 2.1, combien: 9000, serre: 0.62, essais: 4, bascule: 0.7, marque: caillou });
+    /* touffes d'herbe, inégales, un peu ébouriffées ; pierres prises dans le sol, plus ou moins sorties */
+    semer('touffes', 0, { de: 0.13, a: 0.42, loi: 1.7, combien: 9000, serre: 0.70, essais: 2, marque: function (x, z, r, cap, e, t) {
+      var ht = r * (0.16 + 0.20 * e), w = 6.283 * h(), n = 2 + floor(3 * h());
+      empreinte(this.H, x, z, r * 1.2, r * (0.65 + 0.35 * e), cap, function (u, v) { var q = u * u + v * v; q *= 1 + 0.45 * sin(Math.atan2(v, u) * n + w); return q >= 1 ? -1 : ht * (1 - q) * (1 - q) * (1 + 0.8 * q); }, floor(t * 63.9), this.TI);
+    } }, true);
+    semer('pierres', 0, { de: 0.07, a: 0.42, loi: 2.2, combien: 16000, serre: 0.95, essais: 2, marque: function (x, z, r, cap, e, t) {
+      var ht = min(0.17, r * (0.30 + 0.30 * h())), gu = (h() - 0.5) * 0.7 * ht;
+      empreinte(this.H, x, z, r * 1.05, r * (0.60 + 0.35 * e), cap, function (u, v) { var q = max(abs(u), abs(v)) * 0.45 + sqrt(u * u + v * v) * 0.55; return q >= 1 ? -1 : (ht + gu * u) * min(1, (1 - q) * 3.2); }, floor(t * 63.9), this.TI);
+    } }, true);
+    tache(function () { T.taches = []; T.finies = true; });                    /* les brouillons s'en vont avec les tâches */
+    return L;
+  }
+  function tables(graine) { var L = tachesTables(graine), k; for (k = 0; k < L.length; k++) L[k](); return TABLES[graine]; }
+
+  /* ================================================================== 7. la carte : lecture des paquets, préparation */
+  var CARTES = {                                                              /* les trois carrés (cahier, § 3) ; quad.json fait foi s'il est passé */
+    barnabe: { nom: 'Plateau de Saint-Barnabé', x0: -15360, z0: -12288, cote: 2560 },
+    esterel: { nom: 'Massif de l’Estérel', x0: -23040, z0: 16896, cote: 2560 },
+    esteron: { nom: 'Vallée de l’Estéron', x0: -4608, z0: -19968, cote: 2560 }
+  };
+  function maintenant() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
+  function ceder(f) {
+    if (typeof setImmediate === 'function') { setImmediate(f); return; }
+    if (typeof MessageChannel === 'function') { var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); f(); }; c.port2.postMessage(0); return; }
+    setTimeout(f, 0);
+  }
+  function premier() { for (var i = 0; i < arguments.length; i++) if (typeof arguments[i] === 'number') return arguments[i]; return 0; }
+
+  /* sections d'un paquet GGP1, une par tranche : le même format que outils.lirePaquet, mais la page garde la main entre deux */
+  function ouvrirPaquet(tampon) {
+    var u8 = new Uint8Array(tampon), lg, t;
+    if (u8[0] !== 71 || u8[1] !== 71 || u8[2] !== 80 || u8[3] !== 49) throw new Error('sol illisible');
+    lg = new DataView(tampon).getUint32(4, true);
+    t = JSON.parse(new TextDecoder('utf-8').decode(u8.subarray(8, 8 + lg)));
+    return { meta: t.meta, sections: t.sections, octets: u8, base: 8 + lg };
+  }
+  function lireSection(p, s) {
+    var large = s.type === 'u8' ? 1 : 2, n = s.n, pas = s.pas || n, i, x, v, a, brut;
+    brut = GG.sim.outils.degonfle(p.octets.subarray(p.base + s.debut, p.base + s.debut + s.taille), n * large);
+    a = large === 1 ? brut : s.type === 'i16' ? new Int16Array(n) : new Uint16Array(n);
+    for (i = 0; i < n; i += pas) {
+      v = i ? a[i - pas] : 0;
+      if (large === 1) for (x = i; x < i + pas && x < n; x++) { v = (v + a[x]) & 255; a[x] = v; }
+      else for (x = i; x < i + pas && x < n; x++) { v = (v + brut[x] + (brut[n + x] << 8)) & 65535; a[x] = v; }
+    }
+    return a;
+  }
+
+  /*
+   * decoder({relief, sol, id, x0, z0, nom}, {surPart(0..1), graine}) → Promise<carte>
+   * Relief, sections du sol, tables, puis préparation : la page garde la main, jamais plus de quelques dizaines de millisecondes d'affilée.
+   */
+  function decoder(paquets, options) {
+    var o = options || {}, part = o.surPart || function () {};
+    return GG.sim.quadRelief.decoder(paquets.relief, { surPart: function (p) { part(0.55 * p); } }).then(function (relief) {
+      var p = ouvrirPaquet(paquets.sol), m = p.meta || {}, id = paquets.id || m.id, c = CARTES[id] || {}, carte, taches = [];
+      carte = { id: id, nom: paquets.nom || m.nom || c.nom || '', relief: relief, meta: m, plans: {},
+        x0: premier(paquets.x0, m.x0, c.x0, 0), z0: premier(paquets.z0, m.z0, c.z0, 0), cote: premier(m.cote, c.cote, (relief.n - 1) * relief.pas) };
+      p.sections.forEach(function (s) { taches.push(function () { carte[s.nom] = lireSection(p, s); carte.plans[s.nom] = s.pas || s.n; }); });
+      return enchainer(taches.concat(preparation(carte, o.graine)), function (q) { part(0.55 + 0.45 * q); }).then(function () { return carte; });
+    });
+  }
+  function enchainer(taches, part) {
+    return new Promise(function (ok, non) {
+      var k = 0;
+      function suite() {
+        var t = maintenant();
+        try { while (k < taches.length) { taches[k++](); if (maintenant() - t > 9) break; } } catch (e) { non(e); return; }
+        part(k / taches.length);
+        if (k < taches.length) ceder(suite); else ok();
+      }
+      suite();
+    });
+  }
+
+  /* bruit de gradient libre (sans période), pour les grandes variations ; x, z en unités de maille */
+  function bruitLibre(T, x, z, sel) {
+    var i = floor(x), j = floor(z), u = x - i, v = z - j, s = u * u * u * (u * (u * 6 - 15) + 10), t = v * v * v * (v * (v * 6 - 15) + 10), AL = T.AL, CO = T.CO, a, b, c, d;
+    a = floor(AL[rang(i, j, sel)] * 1024); b = floor(AL[rang(i + 1, j, sel)] * 1024); c = floor(AL[rang(i, j + 1, sel)] * 1024); d = floor(AL[rang(i + 1, j + 1, sel)] * 1024);
+    a = CO[a & 1023] * u + CO[(a + 256) & 1023] * v; b = CO[b & 1023] * (u - 1) + CO[(b + 256) & 1023] * v;
+    c = CO[c & 1023] * u + CO[(c + 256) & 1023] * (v - 1); d = CO[d & 1023] * (u - 1) + CO[(d + 256) & 1023] * (v - 1);
+    a += (b - a) * s; c += (d - c) * s;
+    return (a + (c - a) * t) * 1.5;
+  }
+
+  /*
+   * Ce qui varie en grand, sur une grille de 8 m (un nœud par coin de bloc), huit valeurs par nœud :
+   *   0 casse  1 comblement  2 calibre  3 semis        bruits lents, 0..1
+   *   4 rugosité mesurée par le laser, 0..1            là où le vrai terrain est haché à 1 ou 2 m, il l'est aussi en dessous
+   *   5, 6 pente du relief lissé (vers x, vers z)      7 part de roche nue autour, 0..1 (la roche perce aussi dans les pistes)
+   */
+  var NG = 8;
+  /* tâches qui complètent une carte (décodée ou fabriquée) ; aucune si elle est déjà prête pour cette graine */
+  function preparation(carte, graine) {
+    var T, n = carte.cote / 8 + 1, n2 = carte.cote / 2 + 1, G, taches, rel = carte.relief, j;
+    function lignes(b, fin, f) { return function () { for (var q = b; q < fin; q++) f(q); }; }
+    graine = graine === undefined ? 1 : graine;
+    if (carte.G && carte.graine === graine) return [];
+    taches = tachesTables(graine).slice();
+    taches.push(function () { T = TABLES[graine]; completer(carte); G = new Float32Array(n * n * NG); preparerLieux(carte); });
+    if (!carte.raide) for (j = 0; j < n2; j += 160) taches.push(lignes(j, min(n2, j + 160), function (q) { rangeeRaide(carte, rel, n2, q); }));
+    for (j = 0; j < n; j += 14) taches.push(lignes(j, min(n, j + 14), function (q) { rangeeG(carte, T, G, n, rel, q); }));
+    taches.push(function () { preparerChamps(carte); });
+    taches.push(function () { preparerPistes(carte); });
+    taches.push(function () { canauxPistes(carte.P, T); carte.G = G; carte.nG = n; carte.graine = graine; carte.raide = true; });
+    return taches;
+  }
+  /* une carte fabriquée peut ne donner que le relief et les natures */
+  function completer(carte) {
+    var n2 = carte.cote / 2 + 1, n4 = carte.cote / 4 + 1;
+    carte.meta = carte.meta || {}; carte.x0 = carte.x0 || 0; carte.z0 = carte.z0 || 0;
+    if (!carte.nature) carte.nature = new Uint8Array(n2 * n2).fill(N.herbe);
+    if (!carte.humide) carte.humide = new Uint8Array(n4 * n4);
+    if (!carte.arbres) carte.arbres = new Uint8Array(n4 * n4);
+    if (!carte.famille) carte.famille = new Uint8Array(n4 * n4);
+    if (!carte.eau) carte.eau = new Int16Array(n4 * n4).fill(-32768);
+    if (!carte.courant) carte.courant = new Uint8Array(n4 * n4 * 2).fill(128);
+  }
+  /* au-delà de 42°, la terre ne tient plus : la roche est nue */
+  function rangeeRaide(carte, rel, n2, q) {
+    var i, k, l, h = rel.h, N1 = rel.n, nat = carte.nature, gx, gz;
+    if (q < 1 || q >= n2 - 1) return;
+    for (i = 1; i < n2 - 1; i++) {
+      k = q * n2 + i; if (nat[k] < 5 || nat[k] === N.goudron || nat[k] === N.pierre || nat[k] === N.bois) continue;
+      l = q * 2 * N1 + i * 2; gx = (h[l + 2] - h[l - 2]) * rel.unite / 4; gz = (h[l + 2 * N1] - h[l - 2 * N1]) * rel.unite / 4;
+      if (gx * gx + gz * gz > 0.81) nat[k] = carte.roche;
+    }
+  }
+  function rangeeG(carte, T, G, n, rel, b) {
+    var a, k, x, z, h = rel.h, N1 = rel.n, u = rel.unite, i, j, i0, j0, l, s, c, v, nat = carte.nature, n2 = carte.cote / 2 + 1, p, q;
+    for (a = 0; a < n; a++) {
+      k = (b * n + a) * NG; x = a * 8; z = b * 8;
+      v = 0.62 * bruitLibre(T, x / 92, z / 92, 101) + 0.42 * bruitLibre(T, x / 37, z / 37, 102) + 0.25 * bruitLibre(T, x / 17, z / 17, 103); G[k] = lisse(-0.62, 0.62, v);
+      v = 0.60 * bruitLibre(T, x / 61, z / 61, 111) + 0.45 * bruitLibre(T, x / 25, z / 25, 112); G[k + 1] = lisse(-0.6, 0.6, v);
+      v = 0.65 * bruitLibre(T, x / 118, z / 118, 121) + 0.40 * bruitLibre(T, x / 43, z / 43, 122); G[k + 2] = lisse(-0.6, 0.6, v);
+      v = 0.60 * bruitLibre(T, x / 49, z / 49, 131) + 0.45 * bruitLibre(T, x / 21, z / 21, 132); G[k + 3] = lisse(-0.6, 0.6, v);
+      s = 0; c = 0;
+      for (j = z - 5; j <= z + 5; j += 1) for (i = x - 5 + ((j - z) & 1); i <= x + 5; i += 2) {
+        if (i < 1 || j < 1 || i >= N1 - 1 || j >= N1 - 1) continue;
+        l = j * N1 + i; v = (h[l - 1] + h[l + 1] + h[l - N1] + h[l + N1] - 4 * h[l]) * u; s += v * v; c++;
+      }
+      G[k + 4] = lisse(0.03, 0.30, c ? sqrt(s / c) : 0);
+      i0 = max(0, x - 6); i = min(N1 - 1, x + 6); j0 = max(0, z - 6); j = min(N1 - 1, z + 6);
+      G[k + 5] = (h[z * N1 + i] - h[z * N1 + i0] + h[j0 * N1 + i] - h[j0 * N1 + i0] + h[j * N1 + i] - h[j * N1 + i0]) * u / (3 * (i - i0));
+      G[k + 6] = (h[j * N1 + x] - h[j0 * N1 + x] + h[j * N1 + i0] - h[j0 * N1 + i0] + h[j * N1 + i] - h[j0 * N1 + i]) * u / (3 * (j - j0));
+      s = 0; c = 0; p = x >> 1; q = z >> 1;
+      for (j = max(0, q - 4); j <= min(n2 - 1, q + 4); j++) for (i = max(0, p - 4); i <= min(n2 - 1, p + 4); i++) { v = nat[j * n2 + i]; c++; if (v < 2) s++; }
+      G[k + 7] = s / c;
+    }
+  }
+
+  /* pistes : la polyligne devient une courbe souple, découpée tous les deux mètres, puis rangée par cases de 8 m */
+  var INFLUENCE = 2.6;                                                        /* au-delà du bord de la piste, son profil ne compte plus (m) */
+  function preparerPistes(carte) {
+    var meta = carte.meta.pistes || [], brut = carte.pistes, np = brut ? floor(brut.length / 3) : 0, tresse = carte.plans && carte.plans.pistes === 3 && np !== 3, i, k, p, q, n, r;
+    var X = [], Z = [], W = [], A = [], Q = [], liste = [], P, lg, pts, w, s, m, t, a, b, c, d, x, z, nc = carte.cote / 8, tete = new Int32Array(nc * nc + 1), corps, tour, i0, i1, j0, j1;
+    function lu(champ, r) { return brut[tresse ? r * 3 + champ : champ * np + r] / 20; }
+    for (p = 0; p < meta.length; p++) {
+      m = meta[p]; pts = []; w = [];
+      if (m.pts) for (i = 0; i < m.pts.length; i++) { pts.push(m.pts[i][0] - carte.x0, m.pts[i][1] - carte.z0); w.push(m.pts[i][2] || m.largeur || 3); }      /* cartes fabriquées */
+      else for (i = m.debut; i < m.debut + m.n; i++) {
+        x = lu(0, i); z = lu(1, i); k = pts.length;
+        if (k && abs(pts[k - 2] - x) + abs(pts[k - 1] - z) < 0.06) continue;
+        pts.push(x, z); w.push(lu(2, i));
+      }
+      if (w.length < 2) continue;
+      q = liste.length; s = 0; lg = 0; n = X.length;
+      for (i = 0; i < w.length; i++) lg += w[i];
+      for (i = 0; i < w.length - 1; i++) {
+        a = max(0, i - 1); b = i; c = i + 1; d = min(w.length - 1, i + 2);
+        t = max(1, ceil(sqrt((pts[2 * c] - pts[2 * b]) * (pts[2 * c] - pts[2 * b]) + (pts[2 * c + 1] - pts[2 * b + 1]) * (pts[2 * c + 1] - pts[2 * b + 1])) / 2));
+        for (k = i ? 1 : 0; k <= t; k++) {
+          x = courbe(pts[2 * a], pts[2 * b], pts[2 * c], pts[2 * d], k / t); z = courbe(pts[2 * a + 1], pts[2 * b + 1], pts[2 * c + 1], pts[2 * d + 1], k / t);
+          if (X.length > n) s += sqrt((x - X[X.length - 1]) * (x - X[X.length - 1]) + (z - Z[Z.length - 1]) * (z - Z[Z.length - 1]));
+          X.push(x); Z.push(z); W.push((w[b] + (w[c] - w[b]) * k / t) / 2); A.push(s); Q.push(q);
+        }
+      }
+      liste.push({ nom: m.nom || '', nature: m.nature === undefined ? N.gravier : m.nature, largeur: lg / w.length, longueur: s, debut: n, fin: X.length - 1, sentier: lg / w.length < 1.8, importance: 0, bout0: 0, bout1: 0 });
+      m = liste[q]; m.importance = m.nature === N.goudron ? 3 : m.nature === N.gravier ? 2 : m.sentier ? 0 : 1;
+    }
+    P = carte.P = { x: new Float64Array(X), z: new Float64Array(Z), w: new Float64Array(W), s: new Float64Array(A), q: new Int16Array(Q), g: new Int32Array(Q.length), liste: liste, nc: nc };
+    n = X.length; coudes(P, n);
+    for (tour = 0; tour < 2; tour++) {
+      for (k = 0; k < n - 1; k++) {
+        if (P.q[k] !== P.q[k + 1]) continue;
+        r = max(P.w[k], P.w[k + 1]) + INFLUENCE;
+        i0 = max(0, floor((min(P.x[k], P.x[k + 1]) - r) / 8)); i1 = min(nc - 1, floor((max(P.x[k], P.x[k + 1]) + r) / 8));
+        j0 = max(0, floor((min(P.z[k], P.z[k + 1]) - r) / 8)); j1 = min(nc - 1, floor((max(P.z[k], P.z[k + 1]) + r) / 8));
+        for (b = j0; b <= j1; b++) for (a = i0; a <= i1; a++) { if (tour) corps[--tete[b * nc + a + 1]] = k; else tete[b * nc + a + 1]++; }
+      }
+      if (!tour) { for (k = 0; k < nc * nc; k++) tete[k + 1] += tete[k]; corps = new Int32Array(tete[nc * nc]); }
+    }
+    P.tete = new Int32Array(nc * nc + 1); for (k = 0; k < nc * nc; k++) P.tete[k] = tete[k + 1]; P.tete[nc * nc] = corps.length;      /* la case c commence en tete[c + 1] */
+    P.corps = corps;
+    for (q = 0; q < liste.length; q++) { liste[q].bout0 = fondu(P, q, liste[q].debut, carte); liste[q].bout1 = fondu(P, q, liste[q].fin, carte); }
+  }
+  /*
+   * Sur quelle longueur (m) la piste q s'efface-t-elle à son bout, le point k ? Un bout libre se perd dans le terrain en cinq mètres ; celui qui débouche sur
+   * une autre piste se fond dans la demi-largeur de celle-ci ; ceux qui se suivent bout à bout, ou s'arrêtent à la culée d'un pont, restent entiers (0) ; −1 : bout
+   * à bout, mais c'est une piste moins importante qui prend la suite, il faut passer de l'une à l'autre peu à peu.
+   */
+  function fondu(P, q, k, carte) {
+    var x = P.x[k], z = P.z[k], cote = carte.cote, ponts = carte.meta.ponts || [], pres = 1e9, large = 0, suite = -1, abouts = false, l, c, i, n, t, u, d, dx, dz, ux, uz;
+    if (x < 5 || z < 5 || x > cote - 5 || z > cote - 5) return 0;
+    for (i = 0; i < ponts.length; i++) {
+      t = ponts[i]; u = (t.largeur || 5) / 2 + 6; dx = x + carte.x0; dz = z + carte.z0;
+      if ((dx - t.x1) * (dx - t.x1) + (dz - t.z1) * (dz - t.z1) < u * u || (dx - t.x2) * (dx - t.x2) + (dz - t.z2) * (dz - t.z2) < u * u) return 0;
+    }
+    c = floor(z / 8) * P.nc + floor(x / 8); n = P.tete[c + 1];
+    for (i = P.tete[c]; i < n; i++) {
+      t = P.corps[i]; if (P.q[t] === q && abs(P.s[t] - P.s[k]) < 12) continue;
+      dx = x - P.x[t]; dz = z - P.z[t]; ux = P.x[t + 1] - P.x[t]; uz = P.z[t + 1] - P.z[t]; u = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9); u = u < 0 ? 0 : u > 1 ? 1 : u;
+      dx -= u * ux; dz -= u * uz; d = sqrt(dx * dx + dz * dz); if (d > P.w[t] + 1.5) continue;
+      l = P.liste[P.q[t]]; u = P.s[t] + (P.s[t + 1] - P.s[t]) * u;
+      suite = max(suite, l.importance); if (u < 3 || u > l.longueur - 3) abouts = true;
+      if (d < pres) { pres = d; large = P.w[t]; }
+    }
+    return abouts ? (suite < P.liste[q].importance ? -1 : 0) : pres > 1e8 ? 5 : pres < large - 0.8 ? large - pres : 0;
+  }
+  /*
+   * Un coude serré coupe la piste en deux branches (P.g : numéro de branche), que le détail fond l'une dans l'autre : sans cela, le sol sauterait d'un coup
+   * de part et d'autre de la bissectrice du virage.
+   */
+  function coudes(P, n) {
+    var vire = new Float32Array(n), k, g = 0, a, b, c;
+    for (k = 1; k < n - 1; k++) {
+      if (P.q[k - 1] !== P.q[k] || P.q[k + 1] !== P.q[k]) continue;
+      a = k > 1 && P.q[k - 2] === P.q[k] ? k - 2 : k - 1; b = k < n - 2 && P.q[k + 2] === P.q[k] ? k + 2 : k + 1;
+      c = abs(Math.atan2(P.x[a + 1] - P.x[a], P.z[a + 1] - P.z[a]) - Math.atan2(P.x[b] - P.x[b - 1], P.z[b] - P.z[b - 1])); vire[k] = c > Math.PI ? 2 * Math.PI - c : c;
+    }
+    for (k = 0; k < n; k++) {
+      if (k && P.q[k] !== P.q[k - 1]) g++;
+      else if (vire[k] > 0.85 && vire[k] >= vire[k - 1] && vire[k] > vire[k + 1] && (k < 2 || vire[k] >= vire[k - 2]) && (k > n - 3 || vire[k] > vire[k + 2])) g++;
+      P.g[k] = g;
+    }
+  }
+  function courbe(a, b, c, d, t) { return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); }
+  /*
+   * L'humeur d'une piste change le long du chemin. Seize canaux, un relevé tous les 50 cm, 0..255 (sel et longueur d'onde de chaque bruit) :
+   *   0, 1 bords gauche et droit  2 état  3 sinuosité des traces  4 tôle ondulée  5, 6 ornières gauche et droite  7 herbe au milieu  8, 9, 10 rigole : force,
+   *   place, largeur  11 roche affleurante  12, 13 bourrelets  14 seconde voie des pistes larges  15 mou
+   */
+  var NK = 16, ONDES = [3.3, 3.3, 41, 23, 36, 7, 7, 27, 31, 8.5, 5, 19, 5.5, 5.5, 47, 13];
+  function canauxPistes(P, T) {
+    var q, l, n = 0, k, c, t, a, f, u, v, AL = T.AL, K;
+    P.c0 = new Int32Array(P.liste.length);
+    for (q = 0; q < P.liste.length; q++) { P.c0[q] = n; n += ceil(P.liste[q].longueur * 2) + 2; }
+    K = P.canaux = new Uint8Array(n * NK);
+    for (q = 0; q < P.liste.length; q++) {
+      l = ceil(P.liste[q].longueur * 2) + 2;
+      for (c = 0; c < NK; c++) for (k = 0; k < l; k++) {
+        t = k / 2 / ONDES[c]; a = floor(t); f = t - a; u = AL[rang(a, q, 401 + c)]; v = AL[rang(a + 1, q, 401 + c)]; u += (v - u) * f * f * (3 - 2 * f);
+        if (c === 2) { t = k / 28; a = floor(t); f = t - a; v = AL[rang(a, q, 431)]; v += (AL[rang(a + 1, q, 431)] - v) * f * f * (3 - 2 * f); u = 0.62 * u + 0.38 * v; }
+        K[(P.c0[q] + k) * NK + c] = u * 255 + 0.5;
+      }
+    }
+  }
+
+  /* murs en mètres du monde ; la roche du pays : celle qui domine */
+  function preparerLieux(carte) {
+    var m = carte.meta, b = carte.murs, n = m.nMurs === undefined ? (b ? floor(b.length / 7) : 0) : m.nMurs, tresse = carte.plans && carte.plans.murs === 7 && n !== 1, L = [], i, c = [0, 0], k;
+    function lu(champ, r) { return b[tresse ? r * 7 + champ : champ * n + r]; }
+    if (m.murs) L = m.murs.slice();
+    else for (i = 0; i < n; i++) L.push({ x: carte.x0 + lu(0, i) / 20, z: carte.z0 + lu(1, i) / 20, cap: lu(2, i) / 100, l: lu(3, i) / 20, L: lu(4, i) / 20, y0: lu(5, i) / 20, y1: lu(6, i) / 20 });
+    carte.lesMurs = L;
+    for (k = 0; k < carte.nature.length; k += 3) if (carte.nature[k] < 2) c[carte.nature[k]]++;
+    if (carte.roche === undefined) carte.roche = c[1] > c[0] ? N.rhyolite : N.calcaire;
+  }
+  /* chaque champ labouré a ses sillons dans le sens de sa longueur (milliradians, par case de 8 m) */
+  function preparerChamps(carte) {
+    var nat = carte.nature, n2 = carte.cote / 2 + 1, nc = carte.cote / 8, vu = null, pile = [], k, q, i, j, n, sx, sz, xx, zz, xz, liste, a;
+    function voir(r) { if (!vu[r] && nat[r] === N.labour) { vu[r] = 1; pile.push(r); } }
+    carte.champ = null;
+    for (k = 0; k < n2 * n2; k++) {
+      if (nat[k] !== N.labour) continue;
+      if (!vu) { vu = new Uint8Array(n2 * n2); carte.champ = new Int16Array(nc * nc); }
+      if (vu[k]) continue;
+      vu[k] = 1; pile.push(k); liste = []; sx = sz = xx = zz = xz = 0;
+      while (pile.length) {
+        q = pile.pop(); i = q % n2; j = (q - i) / n2; liste.push(q); sx += i; sz += j; xx += i * i; zz += j * j; xz += i * j;
+        if (i > 0) voir(q - 1); if (i < n2 - 1) voir(q + 1); if (j > 0) voir(q - n2); if (j < n2 - 1) voir(q + n2);
+      }
+      n = liste.length; xx = xx / n - sx * sx / n / n; zz = zz / n - sz * sz / n / n; xz = xz / n - sx * sz / n / n;
+      a = Math.round((0.5 * Math.atan2(2 * xz, xx - zz) + Math.PI / 2) * 1000);                 /* en travers des sillons */
+      for (q = 0; q < n; q++) { i = min(nc - 1, (liste[q] % n2) >> 2); j = min(nc - 1, floor(liste[q] / n2) >> 2); carte.champ[j * nc + i] = a; }
+    }
+  }
+
+  /* ================================================================== 8. le détail du sol, point par point */
+  /* poids d'interpolation (Mitchell et Netravali : passe tout près des mesures, sans rebond) et leur version lissée (spline), pour l'assiette des pistes */
+  function poids(t, w, o) {
+    var t2 = t * t, t3 = t2 * t;
+    w[o] = (1 - 9 * t + 15 * t2 - 7 * t3) / 18; w[o + 1] = (16 - 36 * t2 + 21 * t3) / 18; w[o + 2] = (1 + 9 * t + 27 * t2 - 21 * t3) / 18; w[o + 3] = (7 * t3 - 6 * t2) / 18;
+  }
+  function poidsLisses(t, w, o) {
+    var t2 = t * t, t3 = t2 * t;
+    w[o] = (1 - 3 * t + 3 * t2 - t3) / 6; w[o + 1] = (4 - 6 * t2 + 3 * t3) / 6; w[o + 2] = (1 + 3 * t + 3 * t2 - 3 * t3) / 6; w[o + 3] = t3 / 6;
+  }
+  /* indice d'un point dans un carreau de matière */
+  function en(i, j) { return ((j & MC) << 9) | (i & MC); }
+
+  /*
+   * Detail(carte, T, options) → {point(i, j, R), base(x, z), …} : hauteur, nature, creux et humidité du point entier (i, j) compté depuis le coin.
+   * R : 0 hauteur (m, arrondie au 1/4096 pour que les ornières s'y ajoutent sans reste), 1 nature, 2 creux 0..1 (fond de fissure, pied de pierre), 3 humidité.
+   */
+  var ARRONDI = 4096;
+  function Detail(carte, T, options) {
+    var rel = carte.relief, h = rel.h, N1 = rel.n, U = rel.unite, H0 = rel.zero, nat = carte.nature, n2 = carte.cote / 2 + 1, G = carte.G, nG = carte.nG, P = carte.P, humide = carte.humide,
+      n4 = carte.cote / 4 + 1, nCases = P.nc, ROCHE = carte.roche, avec = options.detail !== false, pluie = options.humidite || 0, troncs = options.troncs, DEP = carte.meta.departs || [],
+      CHAMP = carte.champ, KA = P.canaux;
+    var AL = T.AL, CO = T.CO, Q4 = T.Q4, Q8 = T.Q8, Q16 = T.Q16, Q32 = T.Q32, LD = T.lapiaz.D, LP = T.lapiaz.P, LX = T.lapiaz.X, LZ = T.lapiaz.Z, LR = T.lapiaz.R,
+      RD = T.rhyolite.D, RP = T.rhyolite.P, RX = T.rhyolite.X, RZ = T.rhyolite.Z, GALETS = T.galets, GROS = T.gros, CAILLOUX = T.cailloux, BLOCS = T.blocs, TOUFFES = T.touffes, PIERRES = T.pierres, TRACES = T.traces, BOIS = T.bois;
+    var WP = new Float64Array(32), WL = new Float64Array(32), wx = new Float64Array(8), k;
+    for (k = 0; k < 8; k++) { poids(k / 8, WP, k * 4); poidsLisses(k / 8, WL, k * 4); }
+
+    /*
+     * Une maille = un carré de 1 m du laser (8 × 8 points) ; les 1 024 dernières restent en mémoire.
+     *   A : 0 seize hauteurs du laser  16 huit grandeurs lentes × 4 coefficients  48 humidité  49 trois troncs × {x, z, rayon, phase}
+     *       61 saillie × 4 coefficients
+     *   B : 0, 1 maille  2 nature (−1 : à départager)  3 nombre de tronçons de piste  4 sens du labour  5 nombre de troncs  6 départ proche  7… numéros des tronçons
+     */
+    var NM = 1024, MD = 65, MI = 40, A = new Float64Array(NM * MD), B = new Int32Array(NM * MI).fill(0x7FFFFFFF);
+    /* au point courant : V grandeurs lentes ; D sortie d'une nature (hauteur, nature, creux, humidité) ; E celle d'une piste */
+    var V = new Float64Array(NG), D = new Float64Array(7), E = new Float64Array(9), VA = new Float64Array(NG), VB = new Float64Array(NG), mc = 0;
+    /* rangée de points préparée d'avance (même maille, même j) : les mêmes opérations dans le même ordre, donc la même hauteur au bit près */
+    var lm = -1, lj = -1, L0 = 0, L1 = 0, L2 = 0, L3 = 0, S0 = 0, S1 = 0, S2 = 0, S3 = 0, kc = 0, kf = 0, pa = 0, pb = 0, saillie = 0;
+
+    function maille(ci, cj) {
+      var m = ((cj & 31) << 5) | (ci & 31), b = m * MI, a = m * MD, i, j, q, r, x, z, k, c, d, e, f, s, t, n;
+      if (B[b] === ci && B[b + 1] === cj) return m;
+      B[b] = ci; B[b + 1] = cj; if (lm === m) lm = -1;
+      for (j = 0; j < 4; j++) {
+        q = cj - 1 + j; q = (q < 0 ? 0 : q >= N1 ? N1 - 1 : q) * N1;
+        for (i = 0; i < 4; i++) { r = ci - 1 + i; A[a++] = H0 + U * h[q + (r < 0 ? 0 : r >= N1 ? N1 - 1 : r)]; }
+      }
+      /* grandeurs lentes : quatre coefficients chacune, exacts dans la maille */
+      i = ci >> 3; j = cj >> 3; i = i < 0 ? 0 : i > nG - 2 ? nG - 2 : i; j = j < 0 ? 0 : j > nG - 2 ? nG - 2 : j; k = (j * nG + i) * NG;
+      x = (ci - i * 8) / 8; z = (cj - j * 8) / 8; x = x < 0 ? 0 : x > 1 ? 1 : x; z = z < 0 ? 0 : z > 1 ? 1 : z;
+      for (q = 0; q < NG; q++) {
+        c = G[k + q]; d = G[k + NG + q] - c; e = G[k + nG * NG + q] - c; f = G[k + nG * NG + NG + q] - c - d - e;
+        A[a++] = c + d * x + e * z + f * x * z; A[a++] = (d + f * z) / 64; A[a++] = (e + f * x) / 64; A[a++] = f / 4096;
+      }
+      /* natures à portée du gauchissement (1,6 m) : toutes pareilles, ou à départager */
+      i = max(0, (ci - 2) >> 1); r = min(n2 - 1, ((ci + 2) >> 1) + 1); j = max(0, (cj - 2) >> 1); s = min(n2 - 1, ((cj + 2) >> 1) + 1); i = min(i, n2 - 1); j = min(j, n2 - 1); n = nat[j * n2 + i];
+      for (q = j; q <= s && n >= 0; q++) for (k = i; k <= r; k++) if (nat[q * n2 + k] !== n) { n = -1; break; }
+      B[b + 2] = n; c = m * MD + 61;
+      if (n < 2) { e = saillant(ci, cj); d = saillant(ci + 1, cj) - e; f = saillant(ci, cj + 1) - e; t = saillant(ci + 1, cj + 1) - e - d - f; A[c] = e; A[c + 1] = d / 8; A[c + 2] = f / 8; A[c + 3] = t / 64; }
+      else A[c] = A[c + 1] = A[c + 2] = A[c + 3] = 0;
+      B[b + 4] = CHAMP ? CHAMP[max(0, min(nCases - 1, cj >> 3)) * nCases + max(0, min(nCases - 1, ci >> 3))] : 0;
+      i = min(n4 - 2, max(0, ci >> 2)); j = min(n4 - 2, max(0, cj >> 2)); x = borne((ci + 0.5 - i * 4) / 4, 0, 1); z = borne((cj + 0.5 - j * 4) / 4, 0, 1); k = j * n4 + i;
+      A[a++] = ((humide[k] * (1 - x) + humide[k + 1] * x) * (1 - z) + (humide[k + n4] * (1 - x) + humide[k + n4 + 1] * x) * z) / 255;
+      /* pistes : branche par branche, les tronçons qui peuvent être les plus proches d'un point de la maille */
+      n = 0; i = ci >> 3; j = cj >> 3;
+      if (i >= 0 && j >= 0 && i < nCases && j < nCases) {
+        x = ci + 0.4375; z = cj + 0.4375; r = P.tete[j * nCases + i]; s = P.tete[j * nCases + i + 1];
+        for (q = r; q < s; q++) {
+          k = P.corps[q]; d = distance(k, x, z); if (d > max(P.w[k], P.w[k + 1]) + INFLUENCE + 0.7) continue;
+          t = P.g[k]; for (c = r; c < s; c++) if (P.g[P.corps[c]] === t && distance(P.corps[c], x, z) < d - 1.3) break;
+          if (c === s && n < MI - 7) B[b + 7 + n++] = k;
+        }
+      }
+      B[b + 3] = n;
+      B[b + 5] = troncs ? troncs(ci, cj, A, a) : 0;
+      B[b + 6] = 0;
+      for (k = 0; k < DEP.length; k++) { x = DEP[k].x - carte.x0 - ci - 0.5; z = DEP[k].z - carte.z0 - cj - 0.5; if (x * x + z * z < 64) B[b + 6] = k + 1; }
+      return m;
+    }
+    /* de combien (m) le laser dépasse ici sa moyenne à 4 m à la ronde : la roche fait saillie, la terre et l'herbe remplissent les creux (vérifié sur les photos aériennes) */
+    function saillant(ci, cj) {
+      var i, j, q, r, s = 0, b = N1 - 1;
+      for (j = -4; j <= 4; j += 2) { q = cj + j; q = (q < 0 ? 0 : q > b ? b : q) * N1; for (i = -4; i <= 4; i += 2) { r = ci + i; s += h[q + (r < 0 ? 0 : r > b ? b : r)]; } }
+      return (h[(cj < 0 ? 0 : cj > b ? b : cj) * N1 + (ci < 0 ? 0 : ci > b ? b : ci)] - s / 25) * U;
+    }
+    function distance(k, x, z) {
+      var ax = P.x[k], az = P.z[k], ux = P.x[k + 1] - ax, uz = P.z[k + 1] - az, dx = x - ax, dz = z - az, t = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9);
+      t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz;
+      return sqrt(dx * dx + dz * dz);
+    }
+    function rangee(m, fj) {
+      var a = m * MD, p = fj * 4, u0 = WP[p], u1 = WP[p + 1], u2 = WP[p + 2], u3 = WP[p + 3], q, c;
+      L0 = A[a] * u0 + A[a + 4] * u1 + A[a + 8] * u2 + A[a + 12] * u3; L1 = A[a + 1] * u0 + A[a + 5] * u1 + A[a + 9] * u2 + A[a + 13] * u3;
+      L2 = A[a + 2] * u0 + A[a + 6] * u1 + A[a + 10] * u2 + A[a + 14] * u3; L3 = A[a + 3] * u0 + A[a + 7] * u1 + A[a + 11] * u2 + A[a + 15] * u3;
+      if (B[m * MI + 3]) {
+        u0 = WL[p]; u1 = WL[p + 1]; u2 = WL[p + 2]; u3 = WL[p + 3];
+        S0 = A[a] * u0 + A[a + 4] * u1 + A[a + 8] * u2 + A[a + 12] * u3; S1 = A[a + 1] * u0 + A[a + 5] * u1 + A[a + 9] * u2 + A[a + 13] * u3;
+        S2 = A[a + 2] * u0 + A[a + 6] * u1 + A[a + 10] * u2 + A[a + 14] * u3; S3 = A[a + 3] * u0 + A[a + 7] * u1 + A[a + 11] * u2 + A[a + 15] * u3;
+      }
+      for (q = 0, c = a + 16; q < NG; q++, c += 4) { VA[q] = A[c] + fj * A[c + 2]; VB[q] = A[c + 1] + fj * A[c + 3]; }
+      c = a + 61; pa = A[c] + fj * A[c + 2]; pb = A[c + 1] + fj * A[c + 3];
+      lm = m; lj = fj;
+    }
+
+    /* ------------------------------------------------------------------ natures : chacune écrit D (hauteur en plus du laser, nature, creux, humidité) */
+    /* bancs de calcaire : le relief découpé en gradins de « pas » mètres ; contremarche raide, marche presque plate */
+    function gradins(y, pas, plat) {
+      var f = y / pas; f -= floor(f);
+      return pas * ((f < 0.88 ? plat * f : plat * 0.88 + (1 - plat * 0.88) * (f - 0.88) / 0.12) - f + 0.5 * (1 - plat) * 0.95);
+    }
+
+    /* 0. lapiaz : dalles arrondies, fissures ouvertes, cuvettes ; les creux sont comblés de terre et d'herbe */
+    function calcaire(i, j, k, y) {
+      var casse = V[0] * 0.75 + V[4] * 0.55 - 0.10, w, d, top, t, rr, sol, q4 = Q4[k] * QU, q8 = Q8[en(i + 97, j + 211)] * QU, q16 = Q16[en(i + 307, j + 31)] * QU;
+      casse = casse < 0 ? 0 : casse > 1 ? 1 : casse;
+      d = LD[k] * HU + (0.45 - casse) * 0.10 + 0.045 * q8 + 0.03 * q4;
+      /* dessus de la dalle : son plan, à moitié remis à plat dans la pente, plus un peu d'usure */
+      w = (V[5] * LX[k] + V[6] * LZ[k]) * DU; w = w > 0.22 ? 0.22 : w < -0.22 ? -0.22 : w;
+      top = LP[k] * HU * (0.35 + 1.05 * casse) - (0.25 + 0.55 * casse) * w + 0.016 * q8 + 0.010 * q4 + 0.03 * q16;
+      t = -0.46 - Q8[en(i + 300, j + 90)] * QU; if (t > 0) top -= t > 0.16 ? 0.042 : t * 0.26;
+      if (V[4] > 0.12) top += gradins(y + 0.16 * LR[k] * QU + 0.05 * q16, 0.42, 0.35) * (V[4] - 0.12) * 0.62;
+      /* lèvres usées, puis la fissure : un sillon régulier si elle est fine, un vrai vide si elle est ouverte */
+      rr = 0.29 - 0.12 * casse;
+      if (d < rr) {
+        t = (rr - d) / (rr - 0.06); t = t > 1 ? 1 : t; top -= (0.045 + 0.060 * casse) * t * t;
+        if (d < 0.03) { t = (0.03 - d) * 3; w = 0.05 + 0.32 * casse; top -= t < w ? t : w; }
+      }
+      /* la terre remplit les creux du relief, la roche perce là où il fait saillie : un tiers de roche en moyenne, comme sur les photos aériennes */
+      t = saillie < -0.05 ? -0.05 : saillie > 0.30 ? 0.30 : saillie;
+      sol = -0.068 + 0.15 * V[1] - 0.9 * t + 0.08 * Q32[en(i + 5, j + 77)] * QU + 0.014 * q8;
+      D[4] = sol; D[5] = (d < 0.02 ? q8 > -0.25 : q16 + q8 > 0.62) ? 6 : 7; D[6] = top;
+      if (top >= sol) { D[0] = top; D[1] = 0; D[2] = d < 0.10 ? (0.10 - d) * 2.0 : 0; D[3] = 0; return; }
+      D[1] = D[5]; D[2] = d < 0.13 ? (0.13 - d) * 1.7 : 0; D[3] = 0.10; t = sol - top;
+      if (D[5] === 7) D[4] += (TOUFFES[k] & 1023) * EU * (t < 0.06 ? t * 10 : 0.6);
+      D[0] = D[4];
+    }
+
+    /* 1. rhyolite : croupes lisses ici, ressauts anguleux et diaclases là ; chaque bloc se recoupe en blocs deux fois plus petits */
+    function rhyolite(i, j, k) {
+      var casse = V[0] * 0.70 + V[4] * 0.45 + 0.08, m = en(2 * i + 101, 2 * j + 37), d, top, w, t, q8 = Q8[en(i + 197, j + 61)] * QU, q4 = Q4[k] * QU, q16 = Q16[en(i + 7, j + 131)] * QU, fond;
+      casse = casse < 0 ? 0 : casse > 1 ? 1 : casse;
+      d = RD[k] * HU + (0.4 - casse) * 0.05 + 0.02 * q8;
+      w = (V[5] * RX[k] + V[6] * RZ[k]) * DU; w = w > 0.34 ? 0.34 : w < -0.34 ? -0.34 : w;
+      top = RP[k] * HU * (0.15 + 1.05 * casse) - (0.10 + 0.50 * casse) * w + 0.05 * q16 * (1 - casse) + 0.012 * q8 + 0.010 * q4 + (0.10 + 0.16 * casse) * BLOCS[en(i + 311, j + 97)] * HU;
+      t = 0.15 + 0.85 * casse;
+      w = (V[5] * RX[m] + V[6] * RZ[m]) * DU * 0.5; w = w > 0.17 ? 0.17 : w < -0.17 ? -0.17 : w;
+      top += t * (0.62 * RP[m] * HU - 0.55 * w); w = (0.15 - RD[m] * HU * 0.5) * 10; if (w > 0) top -= (w > 1 ? 1 : w) * 0.045 * t;
+      if (d < 0.17) { t = (0.17 - d) * 9; top -= (t > 1 ? 1 : t) * (0.015 + 0.045 * casse); if (d < 0.05) { t = (0.05 - d) * 3; w = 0.03 + 0.20 * casse; top -= t < w ? t : w; } }
+      t = saillie < -0.08 ? -0.08 : saillie > 0.25 ? 0.25 : saillie; fond = -0.23 + 0.17 * V[1] - 0.45 * t + 0.03 * q8 + 0.04 * q16;
+      D[4] = fond; D[5] = q16 > 0.05 ? 2 : 6; D[6] = top;
+      if (top >= fond) { D[0] = top; D[1] = 1; D[2] = d < 0.08 ? (0.08 - d) * 2.4 : 0; D[3] = 0; return; }
+      D[0] = D[4] = fond + 0.22 * CAILLOUX[k] * HU; D[1] = D[5]; D[2] = d < 0.10 ? (0.10 - d) * 2 + 0.08 : 0.08; D[3] = 0.05;
+    }
+
+    /* 2. pierrier : cailloux basculés, traînées plus grosses, bourrelets */
+    function pierrier(i, j, k) {
+      var g = lisse(0.40, 0.72, V[2] + 0.28 * Q32[en(i + 41, j + 9)] * QU), a = CAILLOUX[k] * HU, b = BLOCS[en(i + 71, j + 23)] * HU, t = V[1] * 0.10 - 0.075, e = a * (1 - g) + b * g * 0.85;
+      D[0] = e - 0.055 - 0.03 * g + 0.05 * Q16[en(i + 11, j + 311)] * QU + 0.05 * Q32[en(i + 141, j + 3)] * QU;
+      D[1] = 2; D[2] = e < 0.03 ? (0.03 - e) * 5 : 0; D[3] = 0;
+      if (e < t + 0.035) { D[0] += (t + 0.035 - e) * 0.85; D[1] = 6; D[2] *= 0.5; }                       /* de la terre entre les pierres, par endroits */
+    }
+
+    /* pierres prises dans le sol, en troupeaux : leur hauteur (m), 0 si celle-ci n'est pas du semis ; combien : 0..64 */
+    function pierre(i, j, combien) {
+      var p = PIERRES[en(i, j)];
+      return p & 1023 && (p >> 10) < combien * (0.15 + 1.7 * lisse(-0.25, 0.65, Q32[en(i + 97, j + 181)] * QU)) ? (p & 1023) * EU : 0;
+    }
+
+    /* 3. empierré, hors du profil d'une piste : plate-forme tassée, pierres prises */
+    function empierre(i, j, k) {
+      var e = pierre(i, j, 10 + 27 * V[3]);
+      D[0] = 0.022 * Q32[en(i + 171, j + 87)] * QU + 0.010 * Q8[en(i + 19, j + 5)] * QU + 0.006 * Q4[k] * QU; D[1] = 3; D[2] = 0; D[3] = 0;
+      if (e > 0) { D[0] += min(0.05, e * 0.5); if (e > 0.05) D[1] = ROCHE; }
+    }
+
+    /* 4. galets : dômes serrés, bancs de gros et de petits, laisses de sable */
+    function galets(i, j, k) {
+      var q32 = Q32[en(i + 11, j + 57)] * QU, q16 = Q16[en(i + 133, j + 201)] * QU, g = lisse(0.38, 0.75, V[2] + 0.25 * q32), e = GALETS[k] * HU * (1 - g) + GROS[en(i + 211, j + 40)] * HU * g, s;
+      D[0] = e - 0.05 - 0.05 * g + 0.07 * q32 + 0.035 * q16; D[1] = 4; D[2] = e < 0.03 ? (0.03 - e) * 5 : 0; D[3] = 0;
+      s = -0.03 + 0.13 * lisse(0.58, 0.85, V[1] - 0.20 * g + 0.10 * q16);                                 /* sable entre les galets, puis par-dessus */
+      if (e < s) { D[0] += s - e; D[1] = 5; D[2] *= 0.4; D[3] = 0.08; }
+    }
+
+    /* 5. sable : rides de courant ou de vent, bosses molles */
+    function sable(i, j, k, x, z) {
+      var q32 = Q32[en(i + 81, j + 7)] * QU, a = lisse(0.25, 0.75, V[3]), t = (x * 0.94 + z * 0.34) / 0.66 + (1.05 * Q32[en(i + 31, j + 301)] + 0.35 * Q16[en(i + 9, j + 11)]) * QU, f = t - floor(t);
+      f = f < 0.68 ? f / 0.68 : (1 - f) / 0.32;                                                           /* pente douce au vent, raide de l'autre côté */
+      D[0] = 0.085 * q32 + 0.035 * Q16[k] * QU + (0.012 + 0.030 * a) * (f * f * (3 - 2 * f) - 0.5); D[1] = 5; D[2] = (1 - f) * 0.12 * a; D[3] = 0;
+    }
+
+    /* ravines de pluie : des rigoles qui suivent la pente ; somme d'ondes locales, orientées par le terrain. Rend −1..1 (1 = fond) */
+    function ravine(x, z, pas, onde, sel) {
+      var gx = V[5], gz = V[6], s = sqrt(gx * gx + gz * gz) + 1e-6, tx = -gz / s / onde * 1024, tz = gx / s / onde * 1024, u = x / pas, v = z / pas, cu = floor(u), cv = floor(v), a, b, r, dx, dz, w, sc = 0, sw = 1e-6;
+      for (b = -1; b <= 1; b++) for (a = -1; a <= 1; a++) {
+        r = rang(cu + a, cv + b, sel); dx = u - cu - a - AL[r]; dz = v - cv - b - AL[r + 1]; w = 1.6 - dx * dx - dz * dz;
+        if (w <= 0) continue;
+        w *= w; sw += w; sc += w * CO[((dx * tx + dz * tz) * pas + AL[r + 2] * 1024) & 1023];
+      }
+      return sc / sw;
+    }
+    /* au pied d'un arbre : une butte, et quelques racines qui s'effilent en serpentant */
+    function racines(x, z, k) {
+      var b = mc * MI, a = mc * MD + 49, n = B[b + 5], q, dx, dz, d, r, s = 0, t;
+      for (q = 0; q < n; q++, a += 4) {
+        dx = x - A[a]; dz = z - A[a + 1]; r = A[a + 2]; d = sqrt(dx * dx + dz * dz) - r;
+        if (d >= 1.3) continue;
+        t = 1 - (d > 0 ? d : 0) / 1.3; s += (0.03 + 0.22 * r) * t * t;
+        if (d > 0) {
+          b = Math.atan2(dz, dx) * 162.97; b = CO[(b * 2 + A[a + 3] * 163 + d * 180) & 1023] * 0.45 + CO[(b * 5 + A[a + 3] * 489 + d * 360 + 360 * Q16[k] * QU) & 1023] * 0.55 - 0.42;
+          if (b > 0) s += (0.035 + 0.13 * r) * min(1, b * 3.2) * t * t;
+        }
+      }
+      return s;
+    }
+
+    /* 6. terre nue : ravines dans la pente, vieilles traces de roues sur le plat, mottes, quelques pierres */
+    function terre(i, j, k, x, z) {
+      var q8 = Q8[en(i + 121, j + 15)] * QU, q32 = Q32[en(i + 61, j + 171)] * QU, e = pierre(i, j, 3 + 22 * V[3]), r, f;
+      f = CAILLOUX[en(i + 401, j + 211)] * HU;
+      D[0] = 0.045 * q32 + 0.022 * Q16[en(i + 23, j + 41)] * QU + 0.012 * q8 + 0.007 * Q4[k] * QU + (f > 0 ? f * 0.30 * lisse(0.45, 0.85, V[2]) : 0); D[1] = 6; D[2] = 0; D[3] = 0;
+      f = lisse(0.0025, 0.05, V[5] * V[5] + V[6] * V[6]); r = (1 - f) * lisse(0.30, 0.65, V[1] + 0.2 * q32);
+      if (r > 0.02) { f = TRACES[en(i + 77, j + 203)] * HU + 0.05 * q8; if (f < 0.20) { D[0] -= r * 0.055 * (1 - lisse(0.02, 0.20, f)); D[2] = f < 0.1 ? 0.2 * r : 0; } else if (f < 0.42) D[0] += r * 0.016 * (1 - abs(f - 0.31) / 0.11); }
+      f = lisse(0.0025, 0.05, V[5] * V[5] + V[6] * V[6]) * lisse(0.10, 0.60, V[0] + 0.25 * q32);
+      if (f > 0.02) { r = (ravine(x, z, 4.4, 2.9, 311) + 0.35 * q8 - 0.12) * 1.15; r = r > 0 ? r > 1 ? 1 : r * r * (3 - 2 * r) : 0; D[0] += f * (0.03 - 0.20 * r); D[2] = r * f * 0.5; D[3] = r * f * 0.12; }
+      if (B[mc * MI + 5]) D[0] += racines(x, z, k);
+      if (e > 0) { D[0] += e * 0.85; if (e > 0.04) { D[1] = ROCHE; D[2] = 0; } }
+    }
+
+    /* 7. herbe rase : le sol moutonne, l'herbe fait des mottes inégales, des pierres percent près de la roche */
+    function herbe(i, j, k, x, z) {
+      var q32 = Q32[en(i + 251, j + 19)] * QU, q8 = Q8[en(i + 21, j + 105)] * QU, b = 0.62 * q8 + 0.40 * Q4[en(i + 43, j + 9)] * QU + 0.30 * Q16[en(i + 200, j + 330)] * QU + 0.60 * V[3] - 0.28, p = TOUFFES[k], e = p & 1023;
+      D[0] = 0.055 * q32 + 0.035 * Q16[en(i + 401, j + 71)] * QU + 0.005 * Q4[k] * QU; D[1] = 7; D[2] = 0; D[3] = 0;
+      if (b > 0) D[0] += (b > 0.7 ? 0.7 : b) * (0.055 + 0.07 * V[2]); else { D[2] = b < -0.4 ? 0.10 : -0.25 * b; if (b < -0.62 && q32 > 0.05) D[1] = 6; }
+      if (e && (p >> 10) < 4 + 40 * V[3]) D[0] += e * EU * (0.55 + 0.65 * V[2]);
+      if (B[mc * MI + 5]) D[0] += racines(x, z, k) * 0.7;
+      e = pierre(i + 130, j + 260, 2 + 46 * V[7]);
+      if (e > 0) { e = e * 1.15 - 0.02; if (e > 0) { D[0] = max(D[0], 0.04 * q32 + e); if (e > 0.025) { D[1] = ROCHE; D[2] = 0; } } }
+    }
+
+    /* 8. sous-bois : sol souple, creux et bosses, racines, bois mort, quelques pierres */
+    function litiere(i, j, k, x, z) {
+      var q16 = Q16[en(i + 91, j + 171)] * QU, q32 = Q32[en(i + 351, j + 219)] * QU, e = pierre(i + 330, j + 60, 2 + 24 * V[7] + 7 * V[3]), c;
+      D[0] = 0.075 * q32 + 0.050 * q16 + 0.024 * Q8[en(i + 221, j + 35)] * QU + 0.007 * Q4[k] * QU; D[1] = 8; D[3] = 0;
+      c = q16 + q32 * 0.6; D[2] = c < -0.4 ? (-0.4 - c) * 0.4 : 0; D[0] += BOIS[en(i + 61, j + 411)] * HU;
+      if (B[mc * MI + 5]) D[0] += racines(x, z, k);
+      if (e > 0.02) { D[0] += e - 0.02; if (e > 0.05) D[1] = ROCHE; }
+    }
+
+    /* 9. boue : bosses molles, vieilles ornières qui se croisent, trous de pas, flaques à niveau */
+    function boue(i, j, k) {
+      var q8 = Q8[en(i + 141, j + 85)] * QU, q32 = Q32[en(i + 271, j + 131)] * QU, d = TRACES[k] * HU + 0.05 * q8, y, f = lisse(0.15, 0.55, V[3] + 0.15 * q32);
+      y = 0.060 * q32 + 0.050 * Q16[en(i + 121, j + 301)] * QU + 0.024 * q8 + 0.008 * Q4[k] * QU - (PIERRES[en(i + 30, j + 160)] & 1023) * EU * 0.4;
+      if (d < 0.20) y -= f * 0.15 * (1 - lisse(0.03, 0.20, d)); else if (d < 0.46) y += f * 0.045 * (1 - abs(d - 0.32) / 0.14);
+      f = -0.075 + 0.085 * V[1];                                                                          /* niveau des flaques */
+      D[1] = 9; D[2] = d < 0.12 ? 0.25 : 0; D[3] = 0.75;
+      if (y < f) { D[0] = f - 0.004; D[3] = 1; D[2] = 0; } else D[0] = y;
+    }
+
+    /* 13. labour : sillons dans le sens du champ, mottes */
+    function labour(i, j, k, x, z) {
+      var a = B[mc * MI + 4] / 1000, q32 = Q32[en(i + 311, j + 27)] * QU, t = (x * cos(a) + z * sin(a)) / 0.62 + 0.20 * q32 + 0.10 * Q8[k] * QU, f = t - floor(t), e = CAILLOUX[en(i + 311, j + 27)] * HU;
+      f = f < 0.5 ? f * 2 : 2 - f * 2; f = f * f * (3 - 2 * f);
+      D[0] = 0.115 * (f - 0.5) + (e > 0 ? e : 0) * (0.10 + 0.22 * V[0]) + 0.03 * Q32[k] * QU; D[1] = 13; D[2] = (1 - f) * 0.3; D[3] = (1 - f) * 0.1;
+    }
+
+    /*
+     * La nature n au point (i, j) → D : 0 hauteur, 1 nature, 2 creux, 3 humidité ; et, pour le mélange aux frontières : 4 niveau du sol meuble, 5 sa nature,
+     * 6 dessus de la pierre (−9 : il n'y en a pas). Dans la roche, le sol meuble est ce qui comble les creux.
+     */
+    function nature(n, i, j, k, x, z, y) {
+      switch (n) {
+      case 0: calcaire(i, j, k, y); return;
+      case 1: rhyolite(i, j, k); return;
+      case 5: sable(i, j, k, x, z); break;
+      case 6: terre(i, j, k, x, z); break;
+      case 7: herbe(i, j, k, x, z); break;
+      case 8: litiere(i, j, k, x, z); break;
+      case 9: boue(i, j, k); break;
+      case 13: labour(i, j, k, x, z); break;
+      case 2: pierrier(i, j, k); D[4] = -9; D[6] = D[0]; return;
+      case 3: empierre(i, j, k); D[4] = -9; D[6] = D[0]; return;
+      case 4: galets(i, j, k); D[4] = -9; D[6] = D[0]; return;
+      default:                                                                                            /* goudron : lisse, à peine ondulé */
+        D[0] = D[6] = n === 10 ? 0.008 * Q32[k] * QU + 0.002 * Q8[k] * QU : 0.003 * Q8[k] * QU; D[1] = n; D[2] = D[3] = 0; D[4] = -9; return;
+      }
+      D[4] = D[0]; D[5] = D[1]; D[6] = -9;
+    }
+
+    /* ------------------------------------------------------------------ pistes */
+    /* l'humeur n de la piste, à l'abscisse retenue par profil, 0..1 */
+    function humeur(n) { return (KA[kc + n] + (KA[kc + NK + n] - KA[kc + n]) * kf) * 0.00392156862745098; }
+    /*
+     * Profil en travers à l'abscisse s, e mètres à droite de l'axe, a mètres du tracé, demi-largeur l ; c : pente en long. Écrit E : 0 hauteur, 1 part de la piste
+     * 0..1, 2 nature, 3 creux, 4 humidité. Tout suit l'axe : bombé, traces de roues, bourrelets, saignées ; l'état change en chemin (bon, creusé, raviné, ondulé).
+     */
+    function profil(q, s, e, a, l, c, i, j, k, mou) {
+      var n = P.liste[q].nature, nn = n, cote = e < 0 ? 0 : 1, q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, bout, bord, m, etat, y, t, r, d, w, p, ec, raide = c < 0 ? -c : c, sentier = P.liste[q].sentier, hum = mou * 0.5, creux = 0;
+      kf = s * 2; kc = floor(kf); kf -= kc; kc = (P.c0[q] + kc) * NK;
+      m = P.liste[q]; bout = m.bout0 > 0 && s < m.bout0 ? lisse(0, m.bout0, s) : 1; t = m.longueur - s; if (m.bout1 > 0 && t < m.bout1) bout *= lisse(0, m.bout1, t);      /* les bouts s'effacent (voir fondu) */
+      E[8] = bout * (1 - lisse(l - 0.1, l + 0.95, a));
+      if (n === 10) {                                                                                     /* goudron : bombé, lisse, bord franc et accotement */
+        E[1] = bout * (1 - lisse(l + 0.35, l + 0.95, a)); m = 1 - lisse(l - 0.02, l + 0.14, a);
+        E[0] = m * (0.020 * (1 - e * e / (l * l + 0.01)) + 0.004 * Q32[k] * QU) + (1 - m) * (-0.035 + 0.012 * q8 + 0.006 * q4); E[2] = a < l + 0.03 * q8 ? 10 : 3; E[3] = 0; E[4] = 0;
+        return;
+      }
+      bord = l + 0.36 * (humeur(cote) - 0.5) + 0.10 * q8; m = bout * (1 - lisse(bord - 0.14, bord + 0.46, a)); E[1] = m;
+      if (m <= 0) return;
+      etat = humeur(2);
+      ec = e - 0.34 * (humeur(3) - 0.5) * (l < 1.6 ? l - 0.6 : 1) + 0.05 * q8 + 0.012 * q4; d = ec < 0 ? -ec : ec;      /* les traces serpentent un peu */
+      if (sentier) {
+        t = ec / (l * 0.95); t = t * t; y = t < 1 ? -(0.02 + 0.08 * etat) * (1 - t) * (1 - t) : 0; creux = t < 1 ? 0.10 : 0; y += 0.012 * q8 + 0.006 * q4;
+      } else if (n === 3) {
+        y = 0.022 * (1 - e * e / (l * l)) + 0.004 * q8; t = (d - 0.76) / 0.30; t = t * t;
+        if (t < 1) { t = 1 - t; y -= (0.012 + 0.050 * etat) * t * t * (3 - 2 * t); } else if (d < 0.46) y += 0.014 * etat;
+        if (l > 2.1) { t = e - (humeur(14) - 0.5) * 2 * (l - 1.1); t = t < 0 ? -t : t; t = (t - 0.74) / 0.28; t = t * t; if (t < 1) { t = 1 - t; y -= 0.022 * (l - 2.1 < 0.8 ? (l - 2.1) / 0.8 : 1) * t * t * (3 - 2 * t); } }
+        t = lisse(0.64, 0.84, humeur(4)) * (1 - lisse(0.05, 0.10, raide)); if (t > 0) y += t * 0.017 * CO[floor(s * 1422) & 1023] * lisse(0.15, 0.7, l - d);      /* tôle ondulée : 72 cm */
+        /* nids-de-poule, en chapelets */
+        r = floor(s / 2.3); p = floor((ec + 40) / 1.25); w = rang(r, p + q * 64, 446);
+        if (AL[w] < 0.04 + 0.75 * lisse(0.50, 0.90, etat)) {
+          t = (s / 2.3 - r - 0.30 - 0.40 * AL[w + 1]) * 2.3; d = ((ec + 40) / 1.25 - p - 0.36 - 0.28 * AL[w + 2]) * 1.25; p = 0.20 + 0.28 * AL[w + 3];
+          t = sqrt(t * t * 0.7 + d * d * 1.2) / p + 0.22 * q8 + 0.12 * q4; if (t < 1) { t = min(1, (1 - t) * 1.9); y -= (0.025 + 0.055 * AL[w + 4]) * t * t * (3 - 2 * t); creux += t * 0.35; hum += 0.12 * t; }
+        }
+      } else {
+        /* terre : deux ornières au profil franc, bourrelet refoulé, bande d'herbe au milieu */
+        w = (0.035 + 0.115 * etat) * (0.70 + 0.6 * humeur(ec < 0 ? 5 : 6)) + 0.10 * mou; t = (d - 0.76) / 0.29; t = t < 0 ? -t : t; y = 0.010;
+        if (t < 1) { y -= w * (1 - lisse(0.42, 1, t)); creux = 0.30 * (1 - t); if (mou > 0.35 + 0.3 * humeur(15)) { nn = 9; hum = 1; } } else if (t < 1.9) { t = (t - 1) / 0.9; y += (0.012 + 0.22 * w) * t * (1 - t) * 4 * (t < 0.5 ? 1 : 0.8); }
+        if (d < 0.40 + 0.08 * q4 && humeur(7) > 0.40 + 0.22 * q8) { y += 0.016 + 0.6 * (TOUFFES[k] & 1023) * EU + 0.012 * q4; nn = 7; }
+        y += 0.010 * q8 + 0.005 * q4;
+      }
+      /* l'eau de pluie : une rigole qui divague dans la pente, plus fort là où c'est raide */
+      t = lisse(0.045, 0.17, raide) * lisse(0.36, 0.72, humeur(8));
+      if (t > 0.02) {
+        r = e - l * 0.70 * (2 * humeur(9) - 1) - 0.12 * Q16[k] * QU; d = r / (0.17 + 0.13 * humeur(10)); d = d * d;
+        if (d < 1) { d = 1 - d; y -= t * (0.040 + 0.085 * V[0]) * d * d * (3 - 2 * d); creux += 0.4 * t * d; } else if (d < 3.2) y += t * 0.010;
+      }
+      /* revers d'eau : une bosse en biais tous les 45 m dans les fortes pentes, sa saignée côté amont */
+      if (raide > 0.075 && !sentier) {
+        t = s + 0.42 * e; r = floor(t / 45); d = t - (r + 0.25 + 0.5 * AL[rang(r, q, 447)]) * 45; if (c > 0) d = -d;             /* d > 0 : vers l'aval */
+        w = lisse(0.075, 0.13, raide); t = d / 1.35; t = t * t; if (t < 1) { t = 1 - t; y += w * 0.135 * t * t; } t = (d + 1.75) / 0.85; t = t * t; if (t < 1) { t = 1 - t; y -= w * 0.060 * t * t; }
+      }
+      /* pierres prises dans le sol : petites sur la bande de roulement, plus grosses au bord */
+      p = PIERRES[en(i + 200, j + 300)]; r = (p & 1023) * EU;
+      if (r > 0 && (p >> 10) < (n === 3 ? 5 : 3) + 22 * V[3] * etat + 10 * V[7]) { d = lisse(l * 0.6, l, a); w = r * (0.34 + 0.4 * d); t = 0.036 + 0.05 * d; y += w > t ? t : w; if (w > 0.022) { nn = ROCHE; hum = mou * 0.2; } }
+      /* la roche du dessous affleure : usée par les roues, jamais une marche */
+      if (V[7] > 0.10 && (n !== 3 || l < 2.6)) {
+        w = (ROCHE ? RP[k] : LP[k]) * HU + 0.02 * q8; d = (ROCHE ? RD[k] : LD[k]) * HU;
+        w = w * 0.62 + 0.035 - (1 - lisse(0.10, 0.55, V[7])) * 0.10 - 0.10 * humeur(11); if (d < 0.16) w -= (0.16 - d) * 0.55; if (n === 3) w -= 0.25 * lisse(1.9, 2.6, l);
+        if (w > y) { t = w - y; y += t < 0.045 ? t : 0.045 + (t - 0.045) * 0.22; if (t > 0.012) { nn = ROCHE; hum = 0; } creux *= 0.3; }
+      }
+      /* bourrelet du bord, rejeté par les roues et la lame */
+      t = (a - bord - 0.12) / 0.42; t = t * t; if (t < 1 && !sentier) { t = 1 - t; y += (0.015 + 0.075 * humeur(12 + cote)) * t * t; }
+      E[0] = y; E[2] = nn; E[3] = creux; E[4] = hum;
+    }
+    /*
+     * La piste q vue du point (x, z), dont le pied est sur le tronçon k0, à la fraction t, à d mètres. Son assiette est lissée (pas de grain du laser sous les roues)
+     * et en partie remise à plat en travers, comme un chemin taillé dans le versant. E : 5 assiette (m), 6 poids aux carrefours (1 sur l'axe, presque rien au bord),
+     * 7 priorité sur les pistes moins importantes : 1, sauf au bout que l'une d'elles prolonge ; 8 part de l'assiette, un peu plus large que celle de la piste (elle est
+     * rendue) : un chemin rejoint en pente douce la plate-forme de la route.
+     */
+    function surPiste(q, k0, t, d, x, z, i, j, k, mou, y) {
+      var ax = P.x[k0], az = P.z[k0], ux = P.x[k0 + 1] - ax, uz = P.z[k0 + 1] - az, l = P.w[k0] + (P.w[k0 + 1] - P.w[k0]) * t, r = 1 / sqrt(ux * ux + uz * uz + 1e-9);
+      if (d > l + 0.95) return 0;
+      ux *= r; uz *= r;
+      profil(q, P.s[k0] + (P.s[k0 + 1] - P.s[k0]) * t, (z - az) * ux - (x - ax) * uz, d, l, V[5] * ux + V[6] * uz, i, j, k, mou);
+      if (E[8] <= 0) return 0;
+      r = P.liste[q].sentier ? 0.80 : P.liste[q].nature === 3 ? 0.35 : 0.45;
+      E[5] = y + (assise(ax + (P.x[k0 + 1] - ax) * t, az + (P.z[k0 + 1] - az) * t) - y) * r;
+      r = 1 - d / (l + 0.55); E[6] = r > 0 ? 0.03 + r * r : 0.03;
+      r = P.liste[q]; l = P.s[k0] + (P.s[k0 + 1] - P.s[k0]) * t; E[7] = (r.bout0 < 0 ? lisse(0, 3, l) : 1) * (r.bout1 < 0 ? lisse(0, 3, r.longueur - l) : 1);
+      return E[8];
+    }
+    /* relief lissé (spline) en un point quelconque */
+    function assise(x, z) {
+      var ci = floor(x), cj = floor(z), q, r, y = 0, n;
+      ci = ci < 1 ? 1 : ci > N1 - 3 ? N1 - 3 : ci; cj = cj < 1 ? 1 : cj > N1 - 3 ? N1 - 3 : cj; poidsLisses(x - ci, wx, 0); poidsLisses(z - cj, wx, 4);
+      for (r = 0; r < 4; r++) { q = (cj - 1 + r) * N1 + ci - 1; n = h[q] * wx[0] + h[q + 1] * wx[1] + h[q + 2] * wx[2] + h[q + 3] * wx[3]; y += n * wx[4 + r]; }
+      return H0 + U * y;
+    }
+
+    /* ------------------------------------------------------------------ un point */
+    /*
+     * La nature n, ou, si n < 0, toutes celles d'alentour, chacune selon sa part ; la frontière est gauchie. Une nature s'enfonce à mesure qu'elle cède la place. La pierre
+     * garde son relief, la plus haute l'emporte : elle perce au bord du pré. Les sols meubles, eux, passent de l'un à l'autre en pente douce, sans marche. → D
+     */
+    var NM4 = new Int32Array(4), PM = new Float64Array(4);
+    function melange(n, i, j, k, x, z, y) {
+      var q, t, u, v, wa, wb, wc, wd, wm, s, d, w, e, dur = -9, nd = 0, cd = 0, ud = 0, mou = -9, ns = 0, cs = 0, us = 0, gp = 0, gh = 0, gw = 0;
+      if (n >= 0) { nature(n, i, j, k, x, z, y); return; }
+      u = (x + (0.62 * Q32[en(i + 401, j + 301)] + 0.75 * Q16[en(i + 163, j + 13)] + 0.26 * Q8[en(i + 33, j + 77)]) * QU) * 0.5;
+      v = (z + (0.62 * Q32[en(i + 201, j + 101)] + 0.75 * Q16[en(i + 63, j + 263)] + 0.26 * Q8[en(i + 133, j + 177)]) * QU) * 0.5;
+      q = floor(u); t = floor(v); u -= q; v -= t; q = q < 0 ? 0 : q > n2 - 2 ? n2 - 2 : q; t = t < 0 ? 0 : t > n2 - 2 ? n2 - 2 : t; t = t * n2 + q;
+      u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+      NM4[0] = nat[t]; NM4[1] = nat[t + 1]; NM4[2] = nat[t + n2]; NM4[3] = nat[t + n2 + 1]; wa = (1 - u) * (1 - v); wb = u * (1 - v); wc = (1 - u) * v; wd = u * v;
+      if (NM4[1] === NM4[0]) { wa += wb; wb = 0; } if (NM4[2] === NM4[0]) { wa += wc; wc = 0; } else if (NM4[2] === NM4[1]) { wb += wc; wc = 0; }
+      if (NM4[3] === NM4[0]) { wa += wd; wd = 0; } else if (NM4[3] === NM4[1]) { wb += wd; wd = 0; } else if (NM4[3] === NM4[2]) { wc += wd; wd = 0; }
+      wm = wa > wb ? wa : wb; if (wc > wm) wm = wc; if (wd > wm) wm = wd; s = 0.42 / wm; PM[0] = wa; PM[1] = wb; PM[2] = wc; PM[3] = wd;
+      d = 0.3 * wm;                                                           /* moins que cela : trop enfoncée pour dépasser */
+      for (q = 0; q < 4; q++) {
+        w = PM[q]; if (w <= d) continue;
+        nature(NM4[q], i, j, k, x, z, y); e = s * (wm - w);
+        if (D[6] - e > dur) { dur = D[6] - e; nd = D[6] >= D[4] ? D[1] : NM4[q]; cd = D[2]; ud = D[3]; }
+        if (D[4] < -8) continue;
+        gp += w - d; gh += (w - d) * D[4]; if (w > gw) gw = w;
+        if (D[4] - e > mou) { mou = D[4] - e; ns = D[5]; cs = D[2]; us = D[3]; }
+      }
+      if (gp > 0) mou = gh / gp - s * (wm - gw);
+      if (dur >= mou) { D[0] = dur; D[1] = nd; D[2] = cd; D[3] = ud; } else { D[0] = mou; D[1] = ns; D[2] = cs; D[3] = us; }
+    }
+    /*
+     * Les pistes à portée, s'il y en a : chaque branche par son point le plus proche. Aux carrefours, elles se fondent selon leur part, la plus importante
+     * d'abord : un sentier s'arrête au bord de la route, il ne passe pas dessus ; et son relief pèse d'autant plus qu'on est au milieu de sa voie : le bourrelet
+     * de l'une s'ouvre devant l'autre. Les assiettes, elles, se raccordent en pente douce. F : hauteur, part, nature, creux, humidité ; BR : le même relevé, par branche.
+     */
+    var F = new Float64Array(5), BR = new Float64Array(10 * 48);
+    function pistes(n, a, b, o, i, j, k, x, z) {
+      var c = 0, nb = 0, q, t, d, g, d1, k1, t1, ax, az, ux, uz, dx, dz, wa, w, e, u = 0, v = 0, ua = 0, va = 0,
+        mou = lisse(0.55, 0.85, A[a + 48]), s = S0 * WL[o] + S1 * WL[o + 1] + S2 * WL[o + 2] + S3 * WL[o + 3];
+      F[1] = 0;
+      while (c < n) {
+        q = P.g[B[b + 7 + c]]; d1 = 1e9; k1 = 0; t1 = 0;
+        for (; c < n && P.g[t = B[b + 7 + c]] === q; c++) {
+          ax = P.x[t]; az = P.z[t]; ux = P.x[t + 1] - ax; uz = P.z[t + 1] - az; dx = x - ax; dz = z - az; g = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9);
+          g = g < 0 ? 0 : g > 1 ? 1 : g; dx -= g * ux; dz -= g * uz; d = dx * dx + dz * dz;
+          if (d < d1) { d1 = d; k1 = t; t1 = g; }
+        }
+        wa = surPiste(P.q[k1], k1, t1, sqrt(d1), x, z, i, j, k, mou, s);
+        if (wa <= 0) continue;
+        t = 10 * nb++; BR[t] = E[0]; BR[t + 1] = E[1]; BR[t + 2] = E[2]; BR[t + 3] = E[3]; BR[t + 4] = E[4];
+        BR[t + 5] = P.liste[P.q[k1]].importance; BR[t + 6] = E[6]; BR[t + 7] = E[7]; BR[t + 8] = E[5]; BR[t + 9] = wa;
+      }
+      if (nb === 1) { F[0] = BR[0] + BR[8]; F[1] = BR[1]; F[2] = BR[2]; F[3] = BR[3]; F[4] = BR[4]; return; }
+      for (d = 0, t = 0; t < 10 * nb; t += 10) {
+        wa = BR[t + 1]; if (wa > F[1]) F[1] = wa;
+        for (g = 0, w = 0, e = BR[t + 9], q = 0; q < 10 * nb; q += 10) {
+          if (BR[q + 5] > BR[t + 5]) { g = max(g, BR[q + 1] * BR[q + 7]); w = max(w, BR[q + 9] * BR[q + 7]); }
+          else if (q !== t && BR[q + 5] === BR[t + 5]) e *= BR[t + 6] / (BR[t + 6] + BR[q + 9] * BR[q + 6]);
+        }
+        w = e * (1 - w); ua += w * BR[t + 8]; va += w; wa *= (1 - g) * BR[t + 6]; u += wa * BR[t]; v += wa;
+        wa *= 1 + 0.8 * Q8[en(i + 29 * t + 11, j + 57)] * QU; if (wa > d) { d = wa; F[2] = BR[t + 2]; F[3] = BR[t + 3]; F[4] = BR[t + 4]; }
+      }
+      if (v > 0) F[0] = u / v + ua / va;
+    }
+    function point(i, j, R) {
+      var m = maille(i >> 3, j >> 3), a = m * MD, b = m * MI, fi = i & 7, fj = j & 7, o = fi * 4, y, k = en(i, j), x = i * PAS, z = j * PAS, u, v, c, w = 0, hm, nm, cm, um;
+      if (m !== lm || fj !== lj) rangee(m, fj);
+      y = L0 * WP[o] + L1 * WP[o + 1] + L2 * WP[o + 2] + L3 * WP[o + 3];
+      if (!avec) { R[0] = floor(y * ARRONDI + 0.5) / ARRONDI; R[1] = natureBrute(i, j); R[2] = 0; R[3] = min(1, A[a + 48] * 0.8 + pluie * 0.7); return; }
+      V[0] = VA[0] + fi * VB[0]; V[1] = VA[1] + fi * VB[1]; V[2] = VA[2] + fi * VB[2]; V[3] = VA[3] + fi * VB[3];
+      V[4] = VA[4] + fi * VB[4]; V[5] = VA[5] + fi * VB[5]; V[6] = VA[6] + fi * VB[6]; V[7] = VA[7] + fi * VB[7]; saillie = pa + fi * pb;
+      mc = m; um = A[a + 48] * 0.8;
+      if (B[b + 3]) { pistes(B[b + 3], a, b, o, i, j, k, x, z); w = F[1]; }
+      if (w < 1) { melange(B[b + 2], i, j, k, x, z, y); hm = y + D[0]; nm = D[1]; cm = D[2]; um += D[3]; } else { hm = F[0]; nm = F[2]; cm = 0; }
+      if (w > 0) {
+        hm += (F[0] - hm) * w;
+        if (w > 0.5 + 0.22 * Q8[en(i + 109, j + 9)] * QU) { nm = F[2]; cm = F[3]; um = um * 0.5 + F[4]; } else cm *= 1 - w;
+      }
+      c = B[b + 6];                                                                                       /* là où l'on pose un véhicule, le sol s'apaise */
+      if (c) { u = x + carte.x0 - DEP[c - 1].x; v = z + carte.z0 - DEP[c - 1].z; hm = y + (hm - y) * (0.22 + 0.78 * lisse(3, 6.8, sqrt(u * u + v * v))); }
+      um += pluie * (nm > 8 || nm < 5 ? 0.5 : 0.8) * (1 + cm);
+      R[0] = floor(hm * ARRONDI + 0.5) / ARRONDI; R[1] = nm; R[2] = cm > 1 ? 1 : cm < 0 ? 0 : cm; R[3] = um > 1 ? 1 : um < 0 ? 0 : um;
+    }
+    function natureBrute(i, j) {
+      var a = (i + 8) >> 4, b = (j + 8) >> 4;
+      return nat[(b < 0 ? 0 : b >= n2 ? n2 - 1 : b) * n2 + (a < 0 ? 0 : a >= n2 ? n2 - 1 : a)];
+    }
+    /* relief laser, en mètres depuis le coin */
+    function base(x, z) {
+      var ci = floor(x), cj = floor(z), j, q, r, y = 0, i0 = ci - 1, i1 = ci, i2 = ci + 1, i3 = ci + 2;
+      poids(x - ci, wx, 0); poids(z - cj, wx, 4);
+      if (i0 < 0 || i3 >= N1) { i0 = i0 < 0 ? 0 : i0 >= N1 ? N1 - 1 : i0; i1 = i1 < 0 ? 0 : i1 >= N1 ? N1 - 1 : i1; i2 = i2 < 0 ? 0 : i2 >= N1 ? N1 - 1 : i2; i3 = i3 < 0 ? 0 : i3 >= N1 ? N1 - 1 : i3; }
+      for (j = 0; j < 4; j++) {
+        q = cj - 1 + j; q = (q < 0 ? 0 : q >= N1 ? N1 - 1 : q) * N1; r = h[q + i0] * wx[0] + h[q + i1] * wx[1] + h[q + i2] * wx[2] + h[q + i3] * wx[3];
+        y += r * wx[4 + j];
+      }
+      return H0 + U * y;
+    }
+    return { point: point, base: base, natureBrute: natureBrute };
+  }
+
+  /* ================================================================== 9. le sol complet */
+  /*
+   * creer(carte, {graine, humidite, objets, formes, detail, ornieres (blocs gardés)}) → S, au visage du § 4 du cahier.
+   *   blocs : 64 × 64 points, 8 m ; carreaux : 32 m (roches et plantes) ; clé d'un bloc : (bj + 512) × 2048 + bi + 512
+   */
+  var BLOC = 64, BB = 4096, CARREAU = 32, RESERVE = 256, FRAIS = 0.62;
+  function arrondi(v) { return Math.round(v * ARRONDI) / ARRONDI; }
+
+  function creer(carte, options) {
+    var o = options || {}, graine = o.graine === undefined ? 1 : o.graine, taches = preparation(carte, graine), T, S = {}, X0 = carte.x0, Z0 = carte.z0, COTE = carte.cote, i, k;
+    for (i = 0; i < taches.length; i++) taches[i]();
+    T = tables(graine);
+    var formes = o.formes && o.formes.length ? o.formes : null, humidite = o.humidite || 0, detail = o.detail !== false, arbresEn = null;
+    var DET = Detail(carte, T, { detail: detail, humidite: humidite, troncs: function (ci, cj, A, a) { return arbresEn ? arbresEn(ci, cj, A, a) : 0; } }), point = DET.point, R = new Float64Array(4), P = carte.P, AL = T.AL;
+    var nBlocs = COTE / 8, nCar = COTE / CARREAU, fenetres = [], tour = 1;
+
+    /* ------------------------------------------------------------------ ornières : gardées bloc par bloc, les plus anciennes s'effacent */
+    var NO = o.ornieres || 256, oD = null, oC = null, oCle = new Int32Array(NO).fill(-1), oQuand = new Float64Array(NO), oOu = new Int16Array(nBlocs * nBlocs).fill(-1), oN = 0;
+    function delta(i, j) {
+      var a = i >> 6, b = j >> 6, s;
+      if (a < 0 || b < 0 || a >= nBlocs || b >= nBlocs || (s = oOu[b * nBlocs + a]) < 0) return 0;
+      return arrondi(oD[s * BB + ((j & 63) << 6) + (i & 63)]);
+    }
+    function tassement(i, j) {
+      var a = i >> 6, b = j >> 6, s;
+      if (a < 0 || b < 0 || a >= nBlocs || b >= nBlocs || (s = oOu[b * nBlocs + a]) < 0) return 0;
+      return oC[s * BB + ((j & 63) << 6) + (i & 63)];
+    }
+    function casierOrniere(a, b) {
+      var c = b * nBlocs + a, s = oOu[c], k, m, q;
+      if (s >= 0) { oQuand[s] = tour++; return s; }
+      if (!oD) { oD = new Float32Array(NO * BB); oC = new Uint8Array(NO * BB); }
+      if (oN < NO) s = oN++;
+      else {                                                                 /* plein : on oublie le plus vieux qui n'est sous aucune fenêtre */
+        m = 1e300; s = 0;
+        for (k = 0; k < NO; k++) if (oQuand[k] < m && aucuneFenetre(oCle[k])) { m = oQuand[k]; s = k; }
+        if (m === 1e300) for (k = 0; k < NO; k++) if (oQuand[k] < m) { m = oQuand[k]; s = k; }
+        q = oCle[s]; oOu[q] = -1; oubliee(q % nBlocs, floor(q / nBlocs));
+        oD.fill(0, s * BB, s * BB + BB); oC.fill(0, s * BB, s * BB + BB);
+      }
+      oCle[s] = c; oOu[c] = s; oQuand[s] = tour++;
+      return s;
+    }
+    function aucuneFenetre(c) { var a = c % nBlocs, b = floor(c / nBlocs), f; for (f = 0; f < fenetres.length; f++) if (fenetres[f].tient(a, b)) return false; return true; }
+    function oubliee(a, b) { for (var f = 0; f < fenetres.length; f++) fenetres[f].refaire(a, b); }
+
+    /* ------------------------------------------------------------------ points isolés : une petite mémoire, pour les roues hors de toute fenêtre */
+    var NP = 4096, pI = new Int32Array(NP).fill(0x7FFFFFFF), pJ = new Int32Array(NP), pH = new Float64Array(NP), pT = new Uint8Array(NP), pM = new Uint8Array(NP);
+    function isole(i, j) {
+      var c = ((j & 63) << 6) | (i & 63);
+      if (pI[c] === i && pJ[c] === j) return c;
+      point(i, j, R); pI[c] = i; pJ[c] = j; pH[c] = R[0]; pT[c] = R[1]; pM[c] = R[3] * 255 + 0.5;
+      return c;
+    }
+
+    /* ------------------------------------------------------------------ la fenêtre fine */
+    function Fenetre(n) {
+      this.n = n; this.masque = n - 1; this.nb = n / BLOC; this.m8 = this.nb - 1; this.pas = PAS;
+      this.dec = Math.round(Math.log(n) / Math.LN2);
+      this.H = new Float32Array(n * n); this.N = new Uint8Array(n * n * 4); this.T = new Uint8Array(n * n); this.M = new Uint8Array(n * n); this.C = new Uint8Array(n * n);
+      this.i0 = 0x40000000; this.j0 = 0; this.prete = false;                  /* coin voulu, en points comptés depuis (x0, z0) */
+      this.qui = new Int32Array(this.nb * this.nb).fill(-1); this.redo = new Uint8Array(this.nb * this.nb);
+      this.sales = new Int32Array(this.nb * this.nb); this.nSales = 0; this.sale = new Uint8Array(this.nb * this.nb);
+      this.reste = this.nb * this.nb;
+      this.cle = -1; this.bi = 0; this.bj = 0; this.ligne = 0;                /* bloc en cours */
+    }
+    var LB = BLOC + 2, bH = new Float64Array(LB * LB), bT = new Uint8Array(LB * LB), bO = new Float32Array(LB * LB), bM = new Uint8Array(LB * LB), bC = new Uint8Array(LB * LB), occupe = null;
+    function cle(a, b) { return (b + 512) * 2048 + a + 512; }
+
+    Fenetre.prototype.tient = function (a, b) { var m = this.nb - 1; return this.qui[(b & m) * this.nb + (a & m)] === cle(a, b); };
+    Fenetre.prototype.refaire = function (a, b) { var m = this.nb - 1, s = (b & m) * this.nb + (a & m); if (this.qui[s] === cle(a, b)) this.redo[s] = 1; };
+    Fenetre.prototype.pret = function (x, z) { return this.tient(floor((x - X0) / 8), floor((z - Z0) / 8)); };
+    Fenetre.prototype.ombre = function (x, z) {
+      var i = Math.round((x - X0) / PAS), j = Math.round((z - Z0) / PAS);
+      return this.tient(i >> 6, j >> 6) ? this.N[((((j & this.masque) << this.dec) | (i & this.masque)) << 2) + 3] / 255 : 0;
+    };
+    Fenetre.prototype.vide = function () { for (var k = 0; k < this.nSales; k++) this.sale[this.sales[k]] = 0; this.nSales = 0; };
+    Fenetre.prototype.salit = function (s) { if (!this.sale[s]) { this.sale[s] = 1; this.sales[this.nSales++] = s; } };
+    Fenetre.prototype.detruire = function () { var k = fenetres.indexOf(this); if (k >= 0) fenetres.splice(k, 1); this.qui.fill(-1); if (occupe === this) occupe = null; };
+
+    /*
+     * suivre(x, z, ms, vx, vz) → blocs terminés pendant cet appel. Le plus proche d'abord (de là où l'on sera dans une demi-seconde si la vitesse est donnée).
+     * Le calcul s'arrête net entre deux rangées quand le temps est écoulé, et reprend à l'appel suivant. F.reste : blocs qui manquent encore.
+     */
+    Fenetre.prototype.suivre = function (x, z, ms, vx, vz) {
+      var gx = (x - X0) / 8, gz = (z - Z0) / 8, n2 = this.nb / 2, a = this.i0 >> 6, b = this.j0 >> 6, t0 = maintenant(), fait = 0, r;
+      if (!(gx - gx === 0) || !(gz - gz === 0)) return 0;                     /* position insensée : on ne bouge pas */
+      if (!(abs(gx - a - n2) < 0.75)) a = Math.round(gx) - n2;
+      if (!(abs(gz - b - n2) < 0.75)) b = Math.round(gz) - n2;
+      this.i0 = a * BLOC; this.j0 = b * BLOC;
+      garder(a >> 2, b >> 2, (a + this.nb - 1) >> 2, (b + this.nb - 1) >> 2);
+      gx += (vx || 0) * 0.0625; gz += (vz || 0) * 0.0625;
+      for (;;) {
+        if (this.cle < 0 || this.bi < a || this.bj < b || this.bi >= a + this.nb || this.bj >= b + this.nb) { if (!this.choisir(a, b, gx, gz)) break; }
+        if (occupe !== this) { this.ligne = 0; occupe = this; }               /* le brouillon est commun à toutes les fenêtres */
+        if (this.ligne === 0 && !carreauPret(this.bi >> 2, this.bj >> 2)) { preparerCarreau(this.bi >> 2, this.bj >> 2); if (maintenant() - t0 >= ms) break; }
+        for (r = 0; r < 6 && this.ligne < LB; r++) this.rangee();
+        if (this.ligne === LB) { this.poserBloc(); fait++; this.reste--; }
+        if (maintenant() - t0 >= ms) break;
+      }
+      this.compter(a, b);
+      return fait;
+    };
+    Fenetre.prototype.compter = function (a, b) {
+      var i, j, m = this.nb - 1, s, r = 0;
+      for (j = b; j <= b + m; j++) for (i = a; i <= a + m; i++) { s = (j & m) * this.nb + (i & m); if (this.qui[s] !== cle(i, j) || this.redo[s]) r++; }
+      this.reste = r; this.prete = r === 0;
+    };
+    Fenetre.prototype.choisir = function (a, b, gx, gz) {
+      var i, j, m = this.nb - 1, s, d, md = 1e18, k;
+      this.cle = -1;
+      for (j = b; j <= b + m; j++) for (i = a; i <= a + m; i++) {
+        s = (j & m) * this.nb + (i & m); k = cle(i, j);
+        if (this.qui[s] === k && !this.redo[s]) continue;
+        d = (i + 0.5 - gx) * (i + 0.5 - gx) + (j + 0.5 - gz) * (j + 0.5 - gz);
+        if (d < md) { md = d; this.cle = k; this.bi = i; this.bj = j; }
+      }
+      this.ligne = 0;
+      return this.cle >= 0;
+    };
+    Fenetre.prototype.rangee = function () {
+      var j = this.bj * BLOC + this.ligne - 1, i = this.bi * BLOC - 1, k = this.ligne * LB, f = k + LB;
+      for (; k < f; k++, i++) { point(i, j, R); bH[k] = R[0]; bT[k] = R[1]; bO[k] = R[2]; bM[k] = R[3] * 255 + 0.5; }
+      this.ligne++;
+    };
+    /* le brouillon est complet : ornières, ombres de contact, normales, puis copie dans le tore */
+    Fenetre.prototype.poserBloc = function () {
+      var a = this.bi, b = this.bj, i, j, k, q, m = this.nb - 1, s = (b & m) * this.nb + (a & m), gx, gz, l, H = this.H, NN = this.N, o0, orn = false, c;
+      for (j = -1; j <= 1 && !orn; j++) for (i = -1; i <= 1; i++) if (a + i >= 0 && b + j >= 0 && a + i < nBlocs && b + j < nBlocs && oOu[(b + j) * nBlocs + a + i] >= 0) orn = true;
+      if (orn) for (j = 0; j < LB; j++) for (i = 0; i < LB; i++) { k = j * LB + i; bH[k] += delta(a * BLOC + i - 1, b * BLOC + j - 1); bC[k] = tassement(a * BLOC + i - 1, b * BLOC + j - 1); }
+      ombres(a, b);
+      for (j = 0; j < BLOC; j++) {
+        k = (j + 1) * LB + 1; q = (((b & m) * BLOC + j) << this.dec) + (a & m) * BLOC;
+        for (i = 0; i < BLOC; i++, k++, q++) {
+          H[q] = bH[k]; this.T[q] = bT[k]; this.M[q] = bM[k]; c = orn ? bC[k] : 0; this.C[q] = c;
+          gx = (bH[k + 1] - bH[k - 1]) * 4; gz = (bH[k + LB] - bH[k - LB]) * 4; l = 127 / sqrt(1 + gx * gx + gz * gz); o0 = q << 2;
+          NN[o0] = 128.5 - gx * l; NN[o0 + 1] = 128.5 - gz * l; c *= FRAIS; NN[o0 + 2] = c > bM[k] ? c : bM[k]; NN[o0 + 3] = bO[k] * 255;
+        }
+      }
+      this.qui[s] = this.cle; this.redo[s] = 0; this.cle = -1; this.ligne = 0; this.salit(s);
+    };
+    /* hauteur d'un point entier, ornières comprises, vue de cette fenêtre */
+    Fenetre.prototype.lire = function (i, j) {
+      return this.tient(i >> 6, j >> 6) ? this.H[((j & this.masque) << this.dec) | (i & this.masque)] : pH[isole(i, j)] + delta(i, j);
+    };
+    /* après un coup de roue : hauteurs, puis normales d'un point de plus autour */
+    Fenetre.prototype.retoucher = function (i0, i1, j0, j1) {
+      var i, j, a, b, q, s, m = this.nb - 1, gx, gz, l, c, touche = false;
+      for (b = (j0 - 1) >> 6; b <= (j1 + 1) >> 6; b++) for (a = (i0 - 1) >> 6; a <= (i1 + 1) >> 6; a++) {
+        if (!this.tient(a, b)) continue;
+        for (j = max(j0 - 1, b * BLOC); j <= min(j1 + 1, b * BLOC + 63); j++) for (i = max(i0 - 1, a * BLOC); i <= min(i1 + 1, a * BLOC + 63); i++) {
+          q = ((j & this.masque) << this.dec) | (i & this.masque);
+          gx = (this.lire(i + 1, j) - this.lire(i - 1, j)) * 4; gz = (this.lire(i, j + 1) - this.lire(i, j - 1)) * 4; l = 127 / sqrt(1 + gx * gx + gz * gz); s = q << 2;
+          this.N[s] = 128.5 - gx * l; this.N[s + 1] = 128.5 - gz * l; c = this.C[q] * FRAIS; this.N[s + 2] = c > this.M[q] ? c : this.M[q];
+        }
+        this.salit((b & m) * this.nb + (a & m)); touche = true;
+      }
+      return touche;
+    };
+
+    /*
+     * creuser : abaisse sous la bande de roulement (fond plat, bords raides), tasse, et pousse un bourrelet autour ; jamais plus bas que la couche molle de
+     * chaque point, jamais dans la roche. Mêmes proportions que le sol d'essai. Rend ce qui a vraiment été gagné au centre (m).
+     */
+    function creuser(x, z, rayon, prof) {
+      var gx = (x - X0) / PAS, gz = (z - Z0) / PAS, r = rayon / PAS, p = r * 1.85, i0 = ceil(gx - p), i1 = floor(gx + p), j0 = ceil(gz - p), j1 = floor(gz + p), i, j, k, d, w, f, fond, s, a, b, c, q, avant, neuf, vieux, la = -1, lb = -1, F, bouge = false;
+      if (!(prof > 0) || !(r > 0) || i0 < 0 || j0 < 0 || i1 >= nBlocs * 64 || j1 >= nBlocs * 64) return 0;
+      avant = deltaEn(gx, gz);
+      for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
+        d = sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)) / r;
+        if (d > 1.85) continue;
+        fond = NATURES[natureDe(i, j)].fond;
+        if (fond <= 0) continue;
+        a = i >> 6; b = j >> 6;
+        if (a !== la || b !== lb) { s = casierOrniere(a, b); la = a; lb = b; }
+        k = s * BB + ((j & 63) << 6) + (i & 63); c = oC[k]; vieux = neuf = oD[k];
+        if (d < 1.25) {
+          w = d < 0.75 ? 1 : (1.25 - d) * 2; neuf = vieux - prof * w; if (neuf < -fond) neuf = vieux < -fond ? vieux : -fond;
+          /* le tassement avance par fractions de 1/255 : le reste se tire au sort, toujours pareil */
+          q = c + w * prof * 8 * 255; f = floor(q); if (q - f > AL[(k * 31 + c * 257) & 65535]) f++; oC[k] = f > 255 ? 255 : f;
+        } else if (c < 13) neuf = min(0.10, vieux + prof * 0.16 * sin((d - 1.25) / 0.6 * Math.PI));
+        if (neuf !== vieux || oC[k] !== c) {
+          oD[k] = neuf; bouge = true; w = arrondi(neuf) - arrondi(vieux);
+          for (f = 0; f < fenetres.length; f++) {
+            F = fenetres[f]; if (!F.tient(a, b)) continue;
+            q = ((j & F.masque) << F.dec) | (i & F.masque); F.H[q] += w; F.C[q] = oC[k];
+          }
+        }
+      }
+      if (bouge) for (f = 0; f < fenetres.length; f++) fenetres[f].retoucher(i0, i1, j0, j1);
+      return max(0, avant - deltaEn(gx, gz));
+    }
+    function deltaBrut(i, j) { var a = i >> 6, b = j >> 6, s; return a < 0 || b < 0 || a >= nBlocs || b >= nBlocs || (s = oOu[b * nBlocs + a]) < 0 ? 0 : oD[s * BB + ((j & 63) << 6) + (i & 63)]; }
+    function deltaEn(gx, gz) {
+      var i = floor(gx), j = floor(gz); gx -= i; gz -= j;
+      return (deltaBrut(i, j) * (1 - gx) + deltaBrut(i + 1, j) * gx) * (1 - gz) + (deltaBrut(i, j + 1) * (1 - gx) + deltaBrut(i + 1, j + 1) * gx) * gz;
+    }
+    function natureDe(i, j) {
+      for (var f = 0, F; f < fenetres.length; f++) { F = fenetres[f]; if (F.tient(i >> 6, j >> 6)) return F.T[((j & F.masque) << F.dec) | (i & F.masque)]; }
+      return pT[isole(i, j)];
+    }
+
+    /* ------------------------------------------------------------------ ce qui gêne : pistes, murs, départs, zones dégagées */
+    /* distance au bord de la piste la plus proche (m, négative dessus), ou 9 si elle est à plus de INFLUENCE ; x, z comptés depuis le coin. route : de même, goudron seul */
+    var route = 9;
+    function horsPiste(x, z) {
+      var a = floor(x / 8), b = floor(z / 8), c = b * P.nc + a, q, k, d = 9, dx, dz, ux, uz, t;
+      route = 9;
+      if (a < 0 || b < 0 || a >= P.nc || b >= P.nc) return 9;
+      for (q = P.tete[c]; q < P.tete[c + 1]; q++) {
+        k = P.corps[q]; ux = P.x[k + 1] - P.x[k]; uz = P.z[k + 1] - P.z[k]; dx = x - P.x[k]; dz = z - P.z[k];
+        t = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz;
+        t = sqrt(dx * dx + dz * dz) - (P.w[k] + (P.w[k + 1] - P.w[k]) * t); if (t < d) d = t; if (t < route && P.liste[P.q[k]].nature === N.goudron) route = t;
+      }
+      return d;
+    }
+    var MURS = carte.lesMurs, nM = COTE / 16, mTete = new Int32Array(nM * nM + 1), mCorps, mVu = new Int32Array(MURS.length), mTour = 0;
+    (function () {
+      var t, k, m, r, a, b, d = new Int32Array(nM * nM);
+      for (t = 0; t < 2; t++) {
+        for (k = 0; k < MURS.length; k++) {
+          m = MURS[k]; r = sqrt(m.l * m.l + m.L * m.L) / 2; m._s = sin(m.cap * RAD); m._c = cos(m.cap * RAD); m._r = r;
+          for (b = max(0, floor((m.z - Z0 - r) / 16)); b <= min(nM - 1, floor((m.z - Z0 + r) / 16)); b++)
+            for (a = max(0, floor((m.x - X0 - r) / 16)); a <= min(nM - 1, floor((m.x - X0 + r) / 16)); a++) { if (t) mCorps[mTete[b * nM + a] + d[b * nM + a]++] = k; else mTete[b * nM + a + 1]++; }
+        }
+        if (!t) { for (k = 0; k < nM * nM; k++) mTete[k + 1] += mTete[k]; mCorps = new Int32Array(mTete[nM * nM]); }
+      }
+    })();
+    /* distance d'un point du monde à une boîte orientée (0 dedans) : L le long du cap, l en travers */
+    function versMur(m, x, z) {
+      var dx = x - m.x, dz = z - m.z, u = abs(dx * m._c + dz * m._s) - m.l / 2, v = abs(dx * m._s - dz * m._c) - m.L / 2;
+      u = u > 0 ? u : 0; v = v > 0 ? v : 0;
+      return sqrt(u * u + v * v);
+    }
+    function lesMurs(x, z, r, liste) {
+      var a, b, a1 = min(nM - 1, floor((x - X0 + r) / 16)), b1 = min(nM - 1, floor((z - Z0 + r) / 16)), k, q, n = 0, m, d;
+      if (!MURS.length) return 0;
+      mTour++;
+      for (b = max(0, floor((z - Z0 - r) / 16)); b <= b1; b++) for (a = max(0, floor((x - X0 - r) / 16)); a <= a1; a++) {
+        k = b * nM + a;
+        for (q = mTete[k]; q < mTete[k + 1]; q++) {
+          if (mVu[mCorps[q]] === mTour) continue;
+          mVu[mCorps[q]] = mTour; m = MURS[mCorps[q]]; d = r + m._r;
+          if ((m.x - x) * (m.x - x) + (m.z - z) * (m.z - z) < d * d) { if (liste) liste[n] = m; n++; }
+        }
+      }
+      return n;
+    }
+    var voisins = [];
+    function presMur(x, z, r) { var n = lesMurs(x + X0, z + Z0, r, voisins), k; for (k = 0; k < n; k++) if (versMur(voisins[k], x + X0, z + Z0) < r) return true; return false; }
+    var DEPARTS = carte.meta.departs || [], DEGAGE = o.degage || [];
+    function degage(x, z, r) {
+      var k, dx, dz, q;
+      for (k = 0; k < DEPARTS.length; k++) { dx = DEPARTS[k].x - X0 - x; dz = DEPARTS[k].z - Z0 - z; q = 8 + r; if (dx * dx + dz * dz < q * q) return true; }
+      for (k = 0; k < DEGAGE.length; k++) { dx = DEGAGE[k].x - X0 - x; dz = DEGAGE[k].z - Z0 - z; q = DEGAGE[k].r + r; if (dx * dx + dz * dz < q * q) return true; }
+      return false;
+    }
+
+    /* ------------------------------------------------------------------ eau */
+    var n4 = COTE / 4 + 1, EAU = carte.eau, SEC = -32768;
+    /* altitude de l'eau : moyenne pondérée des nœuds mouillés parmi les quatre voisins ; x, z depuis le coin */
+    function eau(x, z) {
+      var i = floor(x / 4), j = floor(z / 4), u, v, k, p = 0, s = 0, w;
+      i = i < 0 ? 0 : i > n4 - 2 ? n4 - 2 : i; j = j < 0 ? 0 : j > n4 - 2 ? n4 - 2 : j; k = j * n4 + i;
+      if (EAU[k] === SEC && EAU[k + 1] === SEC && EAU[k + n4] === SEC && EAU[k + n4 + 1] === SEC) return -1e9;
+      u = borne(x / 4 - i, 0, 1); v = borne(z / 4 - j, 0, 1);
+      if (EAU[k] !== SEC) { w = (1 - u) * (1 - v); p += w; s += w * EAU[k]; } if (EAU[k + 1] !== SEC) { w = u * (1 - v); p += w; s += w * EAU[k + 1]; }
+      if (EAU[k + n4] !== SEC) { w = (1 - u) * v; p += w; s += w * EAU[k + n4]; } if (EAU[k + n4 + 1] !== SEC) { w = u * v; p += w; s += w * EAU[k + n4 + 1]; }
+      return p > 1e-4 ? s / p * 0.05 : -1e9;
+    }
+
+    /* ------------------------------------------------------------------ arbres : un candidat par case de 4 m ; de deux trop proches, le plus fort reste */
+    /* part de la hauteur (rayon de la couronne), puis rayon minimal */
+    var COURONNE = [0, 0.20, 0.19, 0.26, 0.28, 0.38, 0.09, 0.16, 0.42, 0.62, 0.50, 0.44, 0.75, 0.24];
+    var aCle = new Int32Array(4096).fill(-1), aD = new Float64Array(4096 * 6), aE = new Uint8Array(4096), aV = new Uint8Array(4096), FAM = carte.famille, HAUT = carte.arbres;
+    function candidat(gi, gj) {
+      var k = ((gj & 63) << 6) | (gi & 63), c = (gj + 8) * 1024 + gi + 8, r, x, z, l, e, h, q = k * 6;
+      if (aCle[k] === c) return k;
+      aCle[k] = c; aV[k] = 0; aE[k] = 0;
+      if (gi < 0 || gj < 0 || gi >= n4 - 1 || gj >= n4 - 1) return k;
+      r = rang(gi, gj, 501); x = (gi + 0.05 + 0.90 * AL[r]) * 4; z = (gj + 0.05 + 0.90 * AL[r + 1]) * 4;
+      l = Math.round(z / 4) * n4 + Math.round(x / 4); e = FAM[l]; h = HAUT[l] * 0.125 * (0.78 + 0.32 * AL[r + 2]);
+      if (e < 1 || e > 7 || h < 2.2) return k;
+      if (horsPiste(x, z) < 0.95 || degage(x, z, 2) || natureDure(x, z, 1.6) || presMur(x, z, 1.5) || eau(x, z) > DET.base(x, z) - 0.15) return k;
+      aD[q] = x; aD[q + 1] = z; aD[q + 2] = h; aD[q + 3] = min(4.6, COURONNE[e] * h + 0.35); aD[q + 4] = h * (0.6 + 0.8 * AL[r + 3]) + 1e-4 * AL[r + 4]; aD[q + 5] = max(0.06, ESSENCES[e].tronc * h); aE[k] = e;
+      return k;
+    }
+    /* goudron, dallage, plancher à moins de r mètres : rien n'y pousse, et leur bord divague de plus d'un mètre */
+    function natureDure(x, z, r) { return dur(x, z) || r > 0 && (dur(x - r, z - r) || dur(x + r, z - r) || dur(x - r, z + r) || dur(x + r, z + r)); }
+    function dur(x, z) { var n = DET.natureBrute(floor(x * 8), floor(z * 8)); return n === N.goudron || n === N.pierre || n === N.bois; }
+    /* rang dans la table si un arbre pousse vraiment dans cette case, sinon −1 */
+    function arbre(gi, gj) {
+      var k = candidat(gi, gj), a, b, q, dx, dz, d;
+      if (aV[k]) return aV[k] === 1 ? k : -1;
+      aV[k] = 2;
+      if (!aE[k]) return -1;
+      for (b = -2; b <= 2; b++) for (a = -2; a <= 2; a++) {
+        q = candidat(gi + a, gj + b);
+        if (!aE[q] || aD[q * 6 + 4] <= aD[k * 6 + 4]) continue;
+        dx = aD[q * 6] - aD[k * 6]; dz = aD[q * 6 + 1] - aD[k * 6 + 1]; d = 0.64 * (aD[k * 6 + 3] + aD[q * 6 + 3]);
+        if (dx * dx + dz * dz < d * d) return -1;
+      }
+      aV[k] = 1;
+      return k;
+    }
+    /* pour le détail du sol : les troncs dont la butte touche la maille (ci, cj) → nombre, au plus trois {x, z, rayon, phase} */
+    arbresEn = function (ci, cj, A, a) {
+      var i, j, k, n = 0, x, z;
+      for (j = (cj - 2) >> 2; j <= (cj + 3) >> 2; j++) for (i = (ci - 2) >> 2; i <= (ci + 3) >> 2; i++) {
+        k = arbre(i, j); if (k < 0) continue;
+        x = aD[k * 6]; z = aD[k * 6 + 1];
+        if (x < ci - 1.7 || x > ci + 2.7 || z < cj - 1.7 || z > cj + 2.7 || n > 2) continue;
+        A[a++] = x; A[a++] = z; A[a++] = aD[k * 6 + 5]; A[a++] = aD[k * 6 + 4] * 7; n++;
+      }
+      return n;
+    };
+
+    /* ------------------------------------------------------------------ carreaux de 32 m : roches et plantes, gardés en réserve */
+    var MR = 96, MP = 320, MC2 = 640, kOu = new Int16Array(nCar * nCar).fill(-1), kCle = new Int32Array(RESERVE).fill(-1), kQuand = new Float64Array(RESERVE), kN = 0, kTout = [], kListe = [], kPlantes = [],
+      kTete = new Uint16Array(RESERVE * 257), kCorps = new Uint8Array(RESERVE * MC2), W = new Float64Array(NG), poses = {}, nPoses = new Uint16Array(nCar * nCar), VIDE = [];
+    function carreauPret(ci, cj) { return ci < 0 || cj < 0 || ci >= nCar || cj >= nCar || kOu[cj * nCar + ci] >= 0; }
+    function preparerCarreau(ci, cj) { return ci < 0 || cj < 0 || ci >= nCar || cj >= nCar ? -1 : carreau(ci, cj); }
+    function carreau(ci, cj) {
+      var c = cj * nCar + ci, s = kOu[c], k, m = 1e300;
+      if (s >= 0) { kQuand[s] = tour++; return s; }
+      if (kN < RESERVE) {
+        s = kN++; kTout.push([]); kListe.push([]);
+        kPlantes.push({ n: 0, x: new Float32Array(MP), y: new Float32Array(MP), z: new Float32Array(MP), h: new Float32Array(MP), r: new Float32Array(MP), cap: new Float32Array(MP), teinte: new Float32Array(MP), essence: new Uint8Array(MP) });
+      } else { for (k = 0; k < RESERVE; k++) if (kQuand[k] < m) { m = kQuand[k]; s = k; } kOu[kCle[s]] = -1; }
+      kCle[s] = c; kOu[c] = s; kQuand[s] = tour++;
+      semerRoches(s, ci, cj); semerPlantes(s, ci, cj);
+      return s;
+    }
+    /* les carreaux sous une fenêtre ne s'en vont pas de la réserve */
+    function garder(a, b, c, d) { var i, j; for (j = max(0, b); j <= min(nCar - 1, d); j++) for (i = max(0, a); i <= min(nCar - 1, c); i++) if (kOu[j * nCar + i] >= 0) kQuand[kOu[j * nCar + i]] = tour++; }
+    /* les grandes variations en un point (mètres depuis le coin) → W */
+    function grand(x, z) {
+      var G = carte.G, n = carte.nG, i = floor(x / 8), j = floor(z / 8), k, q, u, v;
+      i = i < 0 ? 0 : i > n - 2 ? n - 2 : i; j = j < 0 ? 0 : j > n - 2 ? n - 2 : j; u = borne(x / 8 - i, 0, 1); v = borne(z / 8 - j, 0, 1); k = (j * n + i) * NG;
+      for (q = 0; q < NG; q++) W[q] = (G[k + q] * (1 - u) + G[k + NG + q] * u) * (1 - v) + (G[k + n * NG + q] * (1 - u) + G[k + n * NG + NG + q] * u) * v;
+      return W;
+    }
+    /* hauteur du sol nu, au point entier le plus proche */
+    function solNu(x, z) { return pH[isole(Math.round(x * 8), Math.round(z * 8))]; }
+
+    /*
+     * Roches : au plus quatre par case de 4 m. Leur nombre suit la nature, se resserre en traînées dans la pente (on regarde ce qu'il y a plus haut) et au
+     * pied des ressauts ; leur taille suit une loi de puissance : beaucoup de petites, peu de grosses.
+     *   par nature : nombre moyen par case, exposant de la loi, plus grande (m)
+     */
+    var SEMIS = [[0.30, 2.0, 3.2], [0.42, 1.8, 4.0], [1.70, 2.1, 2.6], [0.02, 3.0, 0.5], [0.55, 1.75, 3.0], [0.07, 2.0, 1.6], [0.13, 2.4, 1.4], [0.13, 2.3, 2.6], [0.14, 2.2, 3.0], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]];
+    function semerRoches(s, ci, cj) {
+      var tout = kTout[s], liste = kListe[s], n = 0, gi, gj, q, r, x, z, x0 = ci * CARREAU, z0 = cj * CARREAU, l, nat, f, u, p, pente, haut, e, d, m, k, a, b, t, i, j, i0, i1, j0, j1, total = 0, B = s * 257, dep;
+      liste.length = 0;
+      for (gj = 0; gj < 8 && n < MR; gj++) for (gi = 0; gi < 8 && n < MR; gi++) {
+        x = x0 + gi * 4 + 2; z = z0 + gj * 4 + 2;
+        nat = DET.natureBrute(x * 8, z * 8); l = SEMIS[nat]; f = l[0];
+        if (f <= 0) continue;
+        grand(x, z); pente = sqrt(W[5] * W[5] + W[6] * W[6]); u = W[5] / (pente + 1e-6); p = W[6] / (pente + 1e-6); t = W[3]; e = W[7]; m = W[4];
+        haut = pente; k = min(1, pente * 4);
+        grand(x + u * 9 * k, z + p * 9 * k); t = max(t, 0.94 * W[3]); haut = max(haut, sqrt(W[5] * W[5] + W[6] * W[6])); a = W[4]; e = max(e, W[7]);
+        grand(x + u * 18 * k, z + p * 18 * k); t = max(t, 0.86 * W[3]); a = max(a, W[4]);
+        if (nat > 5 && nat !== 9) f += 0.55 * e * e;                         /* la roche est tout près : elle perce ou elle a roulé */
+        f *= 0.10 + 2.7 * lisse(0.46, 0.86, t);
+        dep = lisse(0.45, 1.1, haut) * lisse(0.10, 0.7, haut - pente + 0.25) * lisse(0.25, 0.8, max(a, m)); f += 1.5 * dep;      /* pied d'une barre */
+        if (f > 3.6) f = 3.6;
+        for (q = 0; q < 4 && n < MR; q++) {
+          r = rang(ci * 8 + gi, cj * 8 + gj, 520 + q);
+          if (AL[r] * 4 >= f) continue;
+          a = l[1] - 0.25 * dep; b = l[2] * (1 + 0.3 * dep); t = Math.pow(0.30 / b, a); d = 0.30 / Math.pow(1 - AL[r + 1] * (1 - t), 1 / a);
+          m = d * 0.70 + 0.12; x = borne(x0 + (gi + AL[r + 2]) * 4, x0 + m, x0 + CARREAU - m); z = borne(z0 + (gj + AL[r + 3]) * 4, z0 + m, z0 + CARREAU - m);
+          e = horsPiste(x, z); if (route < 0.3 + d * 0.5) continue;          /* une route est balayée */
+          if (e < 0.40 + d * 0.55) {                                         /* sur la piste ou à son ras : rarement, et petite */
+            if (AL[r + 4] > 0.30) continue;
+            d = 0.17 + 0.11 * AL[r + 5];
+          }
+          if (natureDure(x, z, 0.5) || degage(x, z, d) || presMur(x, z, 0.4 + d * 0.6) || presTronc(x, z, d * 0.55 + 0.1)) continue;
+          for (k = 0; k < n; k++) { t = tout[k]; u = t.x - X0 - x; p = t.z - Z0 - z; a = 0.42 * (d + max(t.a, t.c)); if (d > 0.45 && u * u + p * p < a * a) break; }
+          if (k < n) continue;
+          tout[n] = tout[n] || { id: 0, genre: 'dome', x: 0, y: 0, z: 0, cap: 0, a: 1, b: 1, c: 1, forme: -1, nature: 0, fixe: true, _s: 0, _c: 1, _r: 1, _haut: 0 };
+          poserRoche(tout[n], x, z, d, r, nat); tout[n].id = 1000000 + (cj * nCar + ci) * 128 + n; n++;
+        }
+      }
+      for (k = 0; k < n; k++) liste.push(tout[k]);
+      /* recherche : cases de 2 m ; après la seconde passe, la case c commence en kTete[c + 1] : on décale */
+      for (k = 0; k <= 256; k++) kTete[B + k] = 0;
+      for (q = 0; q < 2; q++) {
+        for (k = 0; k < liste.length; k++) {
+          t = tout[k]; i0 = max(0, floor((t.x - X0 - x0 - t._r) / 2)); i1 = min(15, floor((t.x - X0 - x0 + t._r) / 2)); j0 = max(0, floor((t.z - Z0 - z0 - t._r) / 2)); j1 = min(15, floor((t.z - Z0 - z0 + t._r) / 2));
+          if (!q) { if (total + (i1 - i0 + 1) * (j1 - j0 + 1) > MC2) { liste.length = k; break; } total += (i1 - i0 + 1) * (j1 - j0 + 1); }
+          for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) { if (q) kCorps[s * MC2 + --kTete[B + j * 16 + i + 1]] = k; else kTete[B + j * 16 + i + 1]++; }
+        }
+        if (!q) for (k = 0; k < 256; k++) kTete[B + k + 1] += kTete[B + k];
+      }
+      for (k = 0; k < 256; k++) kTete[B + k] = kTete[B + k + 1];
+      kTete[B + 256] = total;
+    }
+    function presTronc(x, z, r) {
+      var i, j, k, dx, dz, d;
+      for (j = floor((z - r - 0.5) / 4); j <= floor((z + r + 0.5) / 4); j++) for (i = floor((x - r - 0.5) / 4); i <= floor((x + r + 0.5) / 4); i++) {
+        k = arbre(i, j); if (k < 0) continue;
+        dx = aD[k * 6] - x; dz = aD[k * 6 + 1] - z; d = r + aD[k * 6 + 5]; if (dx * dx + dz * dz < d * d) return true;
+      }
+      return false;
+    }
+    /* une roche de taille d : forme réelle s'il y en a une pour ce sol, sinon un dôme ; enfoncée d'un quart, davantage dans la pente */
+    function poserRoche(t, x, z, d, r, nat) {
+      var q, k, f = null, h, bas, e, but = nat === N.galets || nat === N.sable ? N.galets : carte.roche;
+      t.x = x + X0; t.z = z + Z0; t.cap = 360 * AL[r + 6]; t.nature = carte.roche; t.forme = -1; t.genre = 'dome';
+      t.a = d; t.c = d * (0.62 + 0.33 * AL[r + 7]); t.b = d * (0.42 + 0.30 * AL[r + 8]);
+      if (formes) {
+        k = floor(AL[r + 9] * formes.length);
+        for (q = 0; q < formes.length; q++) { f = formes[(k + q) % formes.length]; if (f.nature === but) break; }
+        if (q === formes.length) { f = formes[k]; for (q = 0; q < formes.length; q++) if (formes[(k + q) % formes.length].nature === carte.roche) { f = formes[(k + q) % formes.length]; break; } }
+        t.genre = 'forme'; t.forme = formes.indexOf(f); e = d / max(f.a, f.c);
+        t.a = f.a * e * (0.88 + 0.24 * AL[r + 7]); t.c = f.c * e * (0.88 + 0.24 * AL[r + 10]); t.b = f.b * e * (0.85 + 0.30 * AL[r + 8]);
+      }
+      h = solNu(x, z); q = d * 0.38; bas = h - min(min(solNu(x - q, z), solNu(x + q, z)), min(solNu(x, z - q), solNu(x, z + q)));
+      e = 0.25 * t.b; bas = min(bas * 1.05, t.b * 0.9); if (bas > e) { t.b += (bas - e) * 0.75; e = bas; }
+      t.y = h - e; prepareObjet(t);
+    }
+
+    /*
+     * Plantes : les arbres d'abord, puis au plus deux buissons par case de 2 m, plus serrés en lisière et dans les landes, plus rares sous les arbres.
+     *   cortège de chaque pays (essences, tirées au sort) : sous le couvert, puis à découvert
+     */
+    var CORTEGE = carte.roche === N.rhyolite ? [[8, 9, 9, 8, 10], [9, 9, 10, 8, 12]] : carte.id === 'esteron' ? [[11, 10, 8, 12], [10, 10, 11, 12]] : [[11, 11, 10, 12], [11, 10, 12, 11, 10]];
+    var TAILLE = [0, 0, 0, 0, 0, 0, 0, 0, 2.3, 0.75, 1.15, 1.25, 0.55, 2.6];
+    function semerPlantes(s, ci, cj) {
+      var Q = kPlantes[s], n = 0, gi, gj, k, r, x, z, x0 = ci * CARREAU, z0 = cj * CARREAU, l, e, h, p, f, i, j, plein, nat, t, L = kListe[s];
+      for (gj = cj * 8; gj < cj * 8 + 8; gj++) for (gi = ci * 8; gi < ci * 8 + 8; gi++) {
+        k = arbre(gi, gj); if (k < 0 || n >= MP) continue;
+        r = rang(gi, gj, 502); ajouter(Q, n++, aD[k * 6], aD[k * 6 + 1], aD[k * 6 + 2], aD[k * 6 + 3], r, aE[k]);
+      }
+      for (gj = 0; gj < 16; gj++) for (gi = 0; gi < 16; gi++) {
+        i = (ci * 16 + gi) >> 1; j = (cj * 16 + gj) >> 1; l = j * n4 + i;
+        plein = (HAUT[l] > 16 ? 1 : 0) + (HAUT[l + 1] > 16 ? 1 : 0) + (HAUT[l + n4] > 16 ? 1 : 0) + (HAUT[l + n4 + 1] > 16 ? 1 : 0);
+        r = rang(ci * 16 + gi, cj * 16 + gj, 540); x = x0 + (gi + AL[r]) * 2; z = z0 + (gj + AL[r + 1]) * 2;
+        l = min(n4 - 1, Math.round(z / 4)) * n4 + min(n4 - 1, Math.round(x / 4)); e = FAM[l]; h = HAUT[l] * 0.125; nat = DET.natureBrute(floor(x * 8), floor(z * 8));
+        t = grand(x, z)[3];
+        if (e > 7) { p = e === 12 ? 0.42 : 0.62; }                            /* lande, herbes hautes, roseaux : la carte le dit */
+        else if (e) { p = plein === 4 ? 0.10 + 0.22 * t : 0.40; e = CORTEGE[0][floor(AL[r + 2] * CORTEGE[0].length)]; h = 0; }
+        else {
+          p = nat === N.herbe || nat === N.terre || nat === N.litiere ? 0.012 + 0.10 * t * t * t + (plein ? 0.22 : 0) : nat === N.calcaire || nat === N.rhyolite || nat === N.pierrier ? 0.015 + 0.03 * t : nat === N.galets || nat === N.sable ? 0.012 + 0.07 * t * t * t : 0;
+          e = CORTEGE[1][floor(AL[r + 2] * CORTEGE[1].length)]; h = 0;
+          if (nat === N.galets || nat === N.sable) e = AL[r + 2] < 0.6 ? 10 : 12;
+        }
+        if (AL[r + 3] >= p || n >= MP) continue;
+        f = TAILLE[e] * (0.55 + 0.75 * AL[r + 4] * AL[r + 5] + 0.25 * AL[r + 6]); h = h > 0.3 ? min(h * (0.62 + 0.5 * AL[r + 4]), TAILLE[e] * 1.7) : f;
+        t = min(1.9, COURONNE[e] * h + 0.10);
+        if (horsPiste(x, z) < 0.12 + 0.55 * t || nat === N.labour || natureDure(x, z, 1.4) || degage(x, z, t) || presMur(x, z, 0.3 + 0.5 * t) || eau(x, z) > DET.base(x, z) + 0.05) continue;
+        for (k = 0; k < L.length; k++) if (L[k].a > 0.5 && (L[k].x - X0 - x) * (L[k].x - X0 - x) + (L[k].z - Z0 - z) * (L[k].z - Z0 - z) < L[k].a * L[k].a * 0.2) break;
+        if (k < L.length) continue;
+        ajouter(Q, n++, x, z, h, t, r, e);
+      }
+      Q.n = n;
+    }
+    function ajouter(Q, n, x, z, h, r, t, e) {
+      Q.x[n] = x + X0; Q.z[n] = z + Z0; Q.y[n] = solNu(x, z) - 0.03; Q.h[n] = h; Q.r[n] = r; Q.cap[n] = 360 * AL[t + 11]; Q.teinte[n] = AL[t + 12]; Q.essence[n] = e;
+    }
+
+    /* ------------------------------------------------------------------ ombres de contact : le pied des roches, des objets, des troncs, des murs assombrit le sol */
+    var ombreA = 0, ombreB = 0;
+    function ombrer(x, z, ra, rc, co, si, carree, portee, force) {
+      var gx = x * 8 - ombreA, gz = z * 8 - ombreB, m = (sqrt(ra * ra + rc * rc) + portee) * 8, i0 = max(0, ceil(gx - m)), i1 = min(LB - 1, floor(gx + m)), j0 = max(0, ceil(gz - m)), j1 = min(LB - 1, floor(gz + m)), i, j, k, u, v, d, dx, dz;
+      for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
+        dx = (i - gx) / 8; dz = (j - gz) / 8; u = dx * co + dz * si; v = -dx * si + dz * co;
+        if (carree) { u = abs(u) - ra; v = abs(v) - rc; u = u > 0 ? u : 0; v = v > 0 ? v : 0; d = sqrt(u * u + v * v); }
+        else { d = sqrt(u * u / (ra * ra) + v * v / (rc * rc)); d = (d - 1) * min(ra, rc); }
+        if (d >= portee) continue;
+        d = d > 0 ? 1 - d / portee : 1; k = j * LB + i; bO[k] = 1 - (1 - bO[k]) * (1 - force * d * d);
+      }
+    }
+    function ombrerObjet(t) {
+      var r = max(t.a, t.genre === 'rondin' ? 0 : t.c), p = 0.06 + 0.22 * min(1.2, r);
+      if (t.genre === 'rondin') ombrer(t.x - X0, t.z - Z0, t.a / 2, t.b * 0.8, t._c, t._s, true, 0.10 + t.b, 0.62);
+      else ombrer(t.x - X0, t.z - Z0, t.a * 0.47, t.c * 0.47, t._c, t._s, t.genre === 'bloc' || t.genre === 'rampe', p, 0.60);
+    }
+    function ombres(a, b) {
+      var s, l, k, i, j, x0 = a * 8, z0 = b * 8, x1 = x0 + 8, z1 = z0 + 8, m, t;
+      ombreA = a * BLOC - 1; ombreB = b * BLOC - 1;
+      if (a >= 0 && b >= 0 && a < nBlocs && b < nBlocs) {
+        l = kListe[carreau(a >> 2, b >> 2)];
+        for (k = 0; k < l.length; k++) { t = l[k]; m = t._r + 0.4; if (t.x - X0 + m > x0 && t.x - X0 - m < x1 && t.z - Z0 + m > z0 && t.z - Z0 - m < z1) ombrerObjet(t); }
+      }
+      for (k = 0; k < S.objets.length; k++) { t = S.objets[k]; m = t._r + 0.6; if (t.x - X0 + m > x0 && t.x - X0 - m < x1 && t.z - Z0 + m > z0 && t.z - Z0 - m < z1) ombrerObjet(t); }
+      for (j = (b * 8 - 1) >> 2; j <= (b * 8 + 8) >> 2; j++) for (i = (a * 8 - 1) >> 2; i <= (a * 8 + 8) >> 2; i++) {
+        k = arbre(i, j); if (k >= 0) ombrer(aD[k * 6], aD[k * 6 + 1], aD[k * 6 + 5], aD[k * 6 + 5], 1, 0, false, 0.22 + aD[k * 6 + 5], 0.55);
+      }
+      m = lesMurs(x0 + X0 + 4, z0 + Z0 + 4, 7, voisins);
+      for (k = 0; k < m; k++) { t = voisins[k]; ombrer(t.x - X0, t.z - Z0, t.l / 2, t.L / 2, t._c, t._s, true, 0.9, 0.55); }
+    }
+
+    /* ------------------------------------------------------------------ S : ce que tout le monde lit */
+    var tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 }, nPoints = nBlocs * BLOC;
+    function sonde(x, z, r) {
+      var gx = (x - X0) * 8, gz = (z - Z0) * 8, i = floor(gx), j = floor(gz), a = i >> 6, b = j >> 6, f, F, k, k2, m, d, c, s, t, h, i1 = i + 1, j1 = j + 1, l;
+      gx -= i; gz -= j;
+      m = (gz < 0.5 ? j : j1); c = (gx < 0.5 ? i : i1); F = null;
+      for (f = 0; f < fenetres.length; f++) {
+        F = fenetres[f];
+        if (F.qui[(b & F.m8) * F.nb + (a & F.m8)] === (b + 512) * 2048 + a + 512 && ((i & 63) !== 63 && (j & 63) !== 63 || F.tient(i1 >> 6, b) && F.tient(a, j1 >> 6) && F.tient(i1 >> 6, j1 >> 6))) break;
+        F = null;
+      }
+      if (F) {
+        s = F.masque; d = F.dec; k = (j & s) << d; k2 = (j1 & s) << d; i &= s; i1 &= s; l = F.H;
+        r.h = (l[k | i] * (1 - gx) + l[k | i1] * gx) * (1 - gz) + (l[k2 | i] * (1 - gx) + l[k2 | i1] * gx) * gz;
+        k = ((m & s) << d) | (c & s); r.t = F.T[k]; r.m = F.M[k] / 255; r.tasse = F.C[k] / 255;
+        i = floor((x - X0) * 8);
+      } else {
+        r.h = (brut(i, j) * (1 - gx) + brut(i1, j) * gx) * (1 - gz) + (brut(i, j1) * (1 - gx) + brut(i1, j1) * gx) * gz;
+        k = isole(c, m); r.t = pT[k]; r.m = pM[k] / 255; r.tasse = tassement(c, m) / 255;
+      }
+      r.objet = -1;
+      if (i >= 0 && j >= 0 && i < nPoints && j < nPoints) {
+        c = (j >> 8) * nCar + (i >> 8); s = kOu[c]; if (s < 0) s = carreau(i >> 8, j >> 8);
+        k = s * 257 + (((j >> 4) & 15) << 4) + ((i >> 4) & 15); f = kTete[k]; m = kTete[k + 1];
+        for (; f < m; f++) { t = kTout[s][kCorps[s * MC2 + f]]; h = dessus(t, x, z, formes); if (h > r.h) { r.h = h; r.t = t.nature; r.objet = t.id; r.tasse = 0; } }
+        if (nPoses[c] && (l = poses[(j >> 4) * 1280 + (i >> 4)])) for (f = 0; f < l.length; f++) { t = l[f]; h = dessus(t, x, z, formes); if (h > r.h) { r.h = h; r.t = t.nature; r.objet = t.id; r.tasse = 0; } }
+      }
+      return r;
+    }
+    function hauteur(x, z) { return sonde(x, z, tmp).h; }
+    /* le sol sans ses objets, ornières comprises */
+    function brut(i, j) { return pH[isole(i, j)] + delta(i, j); }
+    function nu(x, z) {
+      var gx = (x - X0) * 8, gz = (z - Z0) * 8, i = floor(gx), j = floor(gz); gx -= i; gz -= j;
+      return (brut(i, j) * (1 - gx) + brut(i + 1, j) * gx) * (1 - gz) + (brut(i, j + 1) * (1 - gx) + brut(i + 1, j + 1) * gx) * gz;
+    }
+
+    /* limite roulable : distance signée au contour (m, positive à l'intérieur) */
+    var LIM = carte.meta.limite && carte.meta.limite.length > 2 ? carte.meta.limite : [[X0 + 45, Z0 + 45], [X0 + COTE - 45, Z0 + 45], [X0 + COTE - 45, Z0 + COTE - 45], [X0 + 45, Z0 + COTE - 45]], lx = new Float64Array(LIM.length), lz = new Float64Array(LIM.length);
+    for (i = 0; i < LIM.length; i++) { lx[i] = LIM[i][0]; lz[i] = LIM[i][1]; }
+    function bord(x, z) {
+      var n = lx.length, k, q = n - 1, dedans = false, d = 1e18, ux, uz, dx, dz, t;
+      for (k = 0; k < n; q = k++) {
+        if ((lz[k] > z) !== (lz[q] > z) && x < (lx[q] - lx[k]) * (z - lz[k]) / (lz[q] - lz[k]) + lx[k]) dedans = !dedans;
+        ux = lx[q] - lx[k]; uz = lz[q] - lz[k]; dx = x - lx[k]; dz = z - lz[k]; t = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz;
+        t = dx * dx + dz * dz; if (t < d) d = t;
+      }
+      return dedans ? sqrt(d) : -sqrt(d);
+    }
+
+    /* pistes : le point de l'axe le plus proche ; s : abscisse depuis le début (m), ecart : à droite de l'axe (+), cap : sens des s croissants */
+    function pistePres(x, z, r, sortie) {
+      var gx = x - X0, gz = z - Z0, a, b, a0 = max(0, floor((gx - r) / 8)), a1 = min(P.nc - 1, floor((gx + r) / 8)), b1 = min(P.nc - 1, floor((gz + r) / 8)), q, k, d = r * r, t, dx, dz, ux, uz, mk = -1, mt = 0, c;
+      sortie = sortie || {};
+      for (b = max(0, floor((gz - r) / 8)); b <= b1; b++) for (a = a0; a <= a1; a++) {
+        c = b * P.nc + a;
+        for (q = P.tete[c]; q < P.tete[c + 1]; q++) {
+          k = P.corps[q]; ux = P.x[k + 1] - P.x[k]; uz = P.z[k + 1] - P.z[k]; dx = gx - P.x[k]; dz = gz - P.z[k];
+          t = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t; dx -= t * ux; dz -= t * uz; ux = dx * dx + dz * dz;
+          if (ux < d) { d = ux; mk = k; mt = t; }
+        }
+      }
+      if (mk < 0) { sortie.piste = -1; return null; }
+      surSegment(mk, mt, sortie); ux = sin(sortie.cap * RAD); uz = -cos(sortie.cap * RAD);
+      sortie.ecart = sqrt(d) * ((x - sortie.x) * -uz + (z - sortie.z) * ux < 0 ? -1 : 1);
+      return sortie;
+    }
+    function surSegment(k, t, o) {
+      var ux = P.x[k + 1] - P.x[k], uz = P.z[k + 1] - P.z[k];
+      o.piste = P.q[k]; o.s = P.s[k] + (P.s[k + 1] - P.s[k]) * t; o.x = X0 + P.x[k] + ux * t; o.z = Z0 + P.z[k] + uz * t;
+      o.cap = (Math.atan2(ux, -uz) / RAD + 360) % 360; o.largeur = 2 * (P.w[k] + (P.w[k + 1] - P.w[k]) * t); o.nature = P.liste[P.q[k]].nature;
+      return o;
+    }
+    function surPiste(q, s, o) {
+      var l = P.liste[q], a = l.debut, b = l.fin, m;
+      s = borne(s, 0, l.longueur);
+      while (b - a > 1) { m = (a + b) >> 1; if (P.s[m] <= s) a = m; else b = m; }
+      o = surSegment(a, (s - P.s[a]) / (P.s[a + 1] - P.s[a] + 1e-9), o || {}); o.ecart = 0;
+      return o;
+    }
+
+    /* obstacles posés par la partie : cases de 2 m */
+    function chaqueCase(t, f) {
+      var r = t._r, a, b, i0 = max(0, floor((t.x - X0 - r) / 2)), i1 = min(1279, floor((t.x - X0 + r) / 2)), j0 = max(0, floor((t.z - Z0 - r) / 2)), j1 = min(1279, floor((t.z - Z0 + r) / 2));
+      for (b = j0; b <= j1; b++) for (a = i0; a <= i1; a++) f(b * 1280 + a, (b >> 4) * nCar + (a >> 4));
+    }
+    function autour(t) { for (var b = floor((t.z - Z0 - t._r - 0.6) / 8); b <= floor((t.z - Z0 + t._r + 0.6) / 8); b++) for (var a = floor((t.x - X0 - t._r - 0.6) / 8); a <= floor((t.x - X0 + t._r + 0.6) / 8); a++) oubliee(a, b); }
+    var suite = 1;
+
+    S.id = carte.id; S.nom = carte.nom; S.x0 = X0; S.z0 = Z0; S.cote = COTE; S.humidite = humidite; S.formes = formes; S.graine = graine; S.carte = carte;
+    S.objets = [];
+    S.pistes = P.liste.map(function (l) {
+      var pts = new Float32Array((l.fin - l.debut + 1) * 2), k;
+      for (k = l.debut; k <= l.fin; k++) { pts[2 * (k - l.debut)] = X0 + P.x[k]; pts[2 * (k - l.debut) + 1] = Z0 + P.z[k]; }
+      return { nom: l.nom, nature: l.nature, largeur: l.largeur, longueur: l.longueur, pts: pts };
+    });
+    S.lieux = carte.meta.lieux || []; S.departs = DEPARTS;
+    S.dedans = function (x, z, marge) { return bord(x, z) >= (marge || 0); };
+    S.bord = bord;
+    S.base = function (x, z) { return DET.base(x - X0, z - Z0); };
+    S.sonde = sonde; S.hauteur = hauteur;
+    S.normale = function (x, z, pas, n) {
+      var e = pas || 0.5, gx = (hauteur(x + e, z) - hauteur(x - e, z)) / (2 * e), gz = (hauteur(x, z + e) - hauteur(x, z - e)) / (2 * e), l = 1 / sqrt(1 + gx * gx + gz * gz);
+      n.x = -gx * l; n.y = l; n.z = -gz * l;
+      return n;
+    };
+    S.eau = function (x, z) { return eau(x - X0, z - Z0); };
+    S.courant = function (x, z, v) {
+      var C = carte.courant, gx = (x - X0) / 4, gz = (z - Z0) / 4, i = floor(gx), j = floor(gz), k, q = n4 * n4;
+      v.x = v.z = 0;
+      if (i < 0 || j < 0 || i > n4 - 2 || j > n4 - 2) return v;
+      gx -= i; gz -= j; k = j * n4 + i;
+      v.x = ((C[k] * (1 - gx) + C[k + 1] * gx) * (1 - gz) + (C[k + n4] * (1 - gx) + C[k + n4 + 1] * gx) * gz - 128) * 0.1; k += q;
+      v.z = ((C[k] * (1 - gx) + C[k + 1] * gx) * (1 - gz) + (C[k + n4] * (1 - gx) + C[k + n4 + 1] * gx) * gz - 128) * 0.1;
+      return v;
+    };
+    S.creuser = creuser;
+    S.profondeur = function (x, z) { return -deltaEn((x - X0) * 8, (z - Z0) * 8); };
+    S.plantesDe = function (ci, cj) { return ci < 0 || cj < 0 || ci >= nCar || cj >= nCar ? null : kPlantes[carreau(ci, cj)]; };
+    S.rochesDe = function (ci, cj) { return ci < 0 || cj < 0 || ci >= nCar || cj >= nCar ? VIDE : kListe[carreau(ci, cj)]; };
+    S.troncs = function (x, z, r, liste) {
+      var gx = x - X0, gz = z - Z0, i, j, k, n = 0, t, dx, dz, i1 = floor((gx + r + 0.8) / 4), j1 = floor((gz + r + 0.8) / 4), d;
+      for (j = floor((gz - r - 0.8) / 4); j <= j1; j++) for (i = floor((gx - r - 0.8) / 4); i <= i1; i++) {
+        k = arbre(i, j); if (k < 0) continue;
+        dx = aD[k * 6] - gx; dz = aD[k * 6 + 1] - gz; d = r + aD[k * 6 + 5];
+        if (dx * dx + dz * dz >= d * d) continue;
+        t = liste[n] || (liste[n] = { x: 0, z: 0, r: 0, h: 0, essence: 0 }); n++;
+        t.x = aD[k * 6] + X0; t.z = aD[k * 6 + 1] + Z0; t.r = aD[k * 6 + 5]; t.h = aD[k * 6 + 2]; t.essence = aE[k];
+      }
+      return n;
+    };
+    S.murs = lesMurs;
+    S.poser = function (t) {
+      if (t.y === undefined) t.y = nu(t.x, t.z);
+      prepareObjet(t); t.id = suite++; S.objets.push(t);
+      chaqueCase(t, function (c, k) { (poses[c] || (poses[c] = [])).push(t); nPoses[k]++; });
+      autour(t);
+      return t.id;
+    };
+    S.oter = function (id) {
+      var k, t;
+      for (k = 0; k < S.objets.length; k++) if (S.objets[k].id === id) {
+        t = S.objets[k]; S.objets.splice(k, 1);
+        chaqueCase(t, function (c, m) { var l = poses[c], q = l ? l.indexOf(t) : -1; if (q >= 0) { l.splice(q, 1); nPoses[m]--; } });
+        autour(t); return;
+      }
+    };
+    /* l'objet de ce numéro : posé par la partie, ou roche du terrain (tant que son carreau est en réserve) */
+    S.objet = function (id) {
+      var k, c;
+      if (id >= 1000000) { k = (id - 1000000) & 127; c = (id - 1000000 - k) / 128; return kOu[c] >= 0 ? kListe[kOu[c]][k] || null : null; }
+      for (k = 0; k < S.objets.length; k++) if (S.objets[k].id === id) return S.objets[k];
+      return null;
+    };
+    S.pistePres = pistePres; S.surPiste = surPiste;
+    S.autreFenetre = function (n) { var F = new Fenetre(n || 128); fenetres.push(F); return F; };
+    S.fenetre = S.autreFenetre(512);
+    (o.objets || []).forEach(S.poser);
+    return S;
+  }
+
   var MOD = GG.sim.quadSol = GG.sim.quadSol || {};
   MOD.NATURES = NATURES; MOD.N = N; MOD.ESSENCES = ESSENCES;
   MOD.essai = essai;
+  MOD.decoder = decoder; MOD.creer = creer; MOD.CARTES = CARTES;
   MOD._dessus = dessus; MOD._prepareObjet = prepareObjet; MOD._Casier = Casier; MOD._Ornieres = Ornieres; MOD._borne = borne;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = MOD;

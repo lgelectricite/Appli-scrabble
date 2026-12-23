@@ -16,10 +16,15 @@
      monde.json) : pour mettre le décor à jour, il suffit de publier les
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
-     reprendre). Ne changer le nom du cache que si sa forme change. */
+     reprendre). Ne changer le nom du cache que si sa forme change.
+   - Crampons (quads et buggys) : ses terrains et ses véhicules (data/quad/,
+     table quad.json) ont leur cache à eux, QUAD, rempli par
+     js/sim/quad-charge.js sur le même principe. */
 var CACHE = 'gggames-v63';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
+var QUAD = 'gggames-quad-1';
+var QUAD_RE = /\/data\/quad\/.+$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
 // publié (404) n'empêche pas l'installation, mais un serveur qui flanche si :
 // mieux vaut garder l'ancienne version entière qu'une nouvelle à trous
@@ -58,7 +63,16 @@ var LEGERS = [
   'img/avion-ch-ligne.webp',
   'img/avion-ch-imprevus.webp',
   'img/avion-ch-urgences.webp',
-  'img/avion-ch-maitrise.webp'
+  'img/avion-ch-maitrise.webp',
+  // Crampons : n'inscrire ici que des fichiers présents (tests/test_quad.js le vérifie dans les deux sens).
+  // Attendus, à ajouter dès qu'ils existent : js/sim/quad-fenetre, quad-nature, quad-modeles, quad-missions, quad-carte, quad-sons,
+  // quad-jeu (.js) ; img/quad-affiche, quad-barnabe, quad-esterel, quad-esteron, quad-sanglier, quad-grillon, quad-sauterelle,
+  // quad-tarasque (.webp, aussi dans IMAGES de js/games/quad.js)
+  'js/sim/quad-relief.js',
+  'js/sim/quad-sol.js',
+  'js/sim/quad-physique.js',
+  'js/sim/quad-decor.js',
+  'js/sim/quad-effets.js'
 ];
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
@@ -104,6 +118,7 @@ var ASSETS = [
   'css/games/chat.css',
   'css/games/avion.css',
   'css/games/avion-console.css',
+  'css/games/quad.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',
@@ -151,6 +166,8 @@ var ASSETS = [
   'js/games/chat.js',
   'js/sim/charge.js',
   'js/games/avion.js',
+  'js/sim/quad-charge.js',
+  'js/games/quad.js',
   'js/app.js',
   'icons/favicon.png',
   'icons/icon-192.png',
@@ -202,7 +219,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== QUAD) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -254,10 +271,11 @@ self.addEventListener('fetch', function (event) {
   }
   // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
   // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
-  if (url.origin === self.location.origin && TROISD_RE.test(url.pathname)) {
+  var quad = QUAD_RE.test(url.pathname);
+  if (url.origin === self.location.origin && (quad || TROISD_RE.test(url.pathname))) {
     if (event.request.headers.get('x-gg-charge')) return;
-    event.respondWith(caches.open(TROISD).then(function (cache) {
-      var table = /\/(monde|poids)\.json$/.test(url.pathname);
+    event.respondWith(caches.open(quad ? QUAD : TROISD).then(function (cache) {
+      var table = /\/(monde|poids|quad)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {

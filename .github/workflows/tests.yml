@@ -40,6 +40,8 @@ jobs:
         run: node tests/test_avion_pilote.js
       - name: Ciel d’Azur (météo, urgences, ralenti, postes de pilotage)
         run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js && node tests/test_cockpit_amphibie.js && node tests/test_cockpit_legers.js
+      - name: Crampons (menu, progression, chargeur)
+        run: node tests/test_quad.js
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

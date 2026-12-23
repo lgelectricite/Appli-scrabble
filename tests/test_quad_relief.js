@@ -1,0 +1,262 @@
+/*
+ * Crampons — les trois cartes telles qu’elles sont livrées (data/quad/cartes) : le décodeur js/sim/quad-relief.js, puis ce que contient chaque paquet
+ * de sol (docs/JEU-QUAD.md, § 3.2). Rien n’est comparé aux tableaux de fabrication : seulement au relevé laser, en quelques points notés ici.
+ *
+ *   node tests/test_quad_relief.js [carte]
+ */
+'use strict';
+var fs = require('fs'), path = require('path');
+var RACINE = path.join(__dirname, '..'), DATA = path.join(RACINE, 'data', 'quad');
+var O = require('../js/sim/outils.js');
+var Relief = require('../js/sim/quad-relief.js');
+
+var ok = 0, rates = [];
+function verifie(cond, nom, detail) {
+  if (cond) { ok++; console.log('  ok   ' + nom + (detail ? '  (' + detail + ')' : '')); }
+  else { rates.push(nom); console.log('  RATE ' + nom + (detail ? '  (' + detail + ')' : '')); }
+}
+function rond(v, n) { var p = Math.pow(10, n === undefined ? 2 : n); return Math.round(v * p) / p; }
+/* temps de calcul du processus, en ms : la machine peut être très occupée par ailleurs */
+function calcul() { var u = process.cpuUsage(); return (u.user + u.system) / 1000; }
+function tampon(f) { var b = fs.readFileSync(path.join(DATA, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
+
+/* altitudes du relevé laser de l’IGN : [x, z] en mètres depuis le coin nord-ouest, altitude en mètres */
+var RELEVE = {
+  barnabe: {
+    pistes: [[2430, 2090, 971.02], [1032, 2012, 938.30], [1427, 1766, 939.66], [1045, 2423, 948.31], [1848, 1280, 969.31], [212, 2493, 947.03], [2119, 1726, 966.94], [1078, 590, 1094.47]],
+    terrain: [[1938, 762, 1139.32], [942, 1355, 1002.06], [106, 2107, 957.94], [685, 486, 1044.06], [952, 826, 1031.29], [149, 880, 980.55]]
+  },
+  esterel: {
+    pistes: [[1529, 1160, 197.20], [919, 586, 73.82], [2362, 2251, 70.89], [315, 550, 40.11], [909, 1780, 163.42], [2373, 1599, 133.55], [1736, 173, 34.13], [519, 2204, 191.53]],
+    terrain: [[1731, 838, 247.74], [771, 1276, 102.78], [1725, 1964, 283.60], [1810, 590, 217.23], [1896, 1503, 114.34], [1134, 990, 136.79]]
+  },
+  esteron: {
+    pistes: [[2174, 1628, 114.24], [2343, 2343, 101.55], [1747, 652, 130.63], [1533, 375, 125.85], [206, 1852, 562.41], [898, 1285, 380.09], [72, 950, 354.76], [1958, 1228, 115.06]],
+    terrain: [[567, 1107, 380.44], [560, 1866, 482.11], [529, 2442, 514.57], [363, 249, 341.06], [1964, 2007, 98.09], [643, 567, 381.95]]
+  }
+};
+/* départs promis par le cahier (§ 8.2), les premiers de chaque liste */
+var PROMIS = {
+  barnabe: { hameau: [1762, 1256], lune: [702, 1208], martine: [1774, 572], eynesi: [524, 626] },
+  esterel: { monges: [1579, 2142], trayas: [1184, 2344], californie: [1523, 1047], 'maure-vieil': [414, 640] },
+  esteron: { iscles: [1761, 1003], gravieres: [1983, 1887], plan: [740, 519], germaine: [878, 1325] }
+};
+var CLASSES = ['route', 'piste', 'chemin', 'sentier'];
+/* gués de l’Estéron : un point au milieu de l’eau, d’amont en aval */
+var GUES = [[1239, 156], [1607, 660], [1733, 879], [1872, 1071], [1992, 1219], [2241, 1521], [2372, 1669], [2436, 1803]];
+
+function dansPolygone(P, x, z) {
+  var d = false, i, j;
+  for (i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) d = !d;
+  return d;
+}
+
+/* l’axe d’une piste, un point par mètre environ, comme js/sim/quad-sol.js le trace : une courbe de Catmull-Rom → [[x, z, largeur], …] en mètres depuis le coin */
+function axe(T, np, p) {
+  var r = [], i, k, n, t, A = [];
+  for (i = 0; i < p.n; i++) A.push([T[p.debut + i] / 20, T[np + p.debut + i] / 20, T[2 * np + p.debut + i] / 20]);
+  for (i = 0; i < A.length - 1; i++) {
+    var a = A[Math.max(0, i - 1)], b = A[i], c = A[i + 1], d = A[Math.min(A.length - 1, i + 2)];
+    n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1])));
+    for (k = 0; k < n; k++) { t = k / n; r.push([0, 1].map(function (j) { return b[j] + 0.5 * t * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * (b[j] - c[j]) + d[j] - a[j]))); }).concat([b[2] + (c[2] - b[2]) * t])); }
+  }
+  if (A.length) r.push(A[A.length - 1]);
+  return r;
+}
+
+function relief(id, fin) {
+  var b = tampon('cartes/' + id + '-relief.bin'), t0 = calcul(), D = Relief.toutDeSuite(b), t1 = calcul(), R = RELEVE[id], n = D.n;
+  console.log('--- ' + id + ' : relief');
+  verifie(n === 2561 && D.pas === 1 && D.h.length === n * n, '2 561 × 2 561 nœuds au mètre');
+  verifie(t1 - t0 < 1500, 'décodé en moins de 1,5 s', Math.round(t1 - t0) + ' ms de calcul');
+  function h(x, z) { return D.zero + D.h[z * n + x] * D.unite; }
+  function ecart(l) { var s = 0, m = 0, i, e; for (i = 0; i < l.length; i++) { e = Math.abs(h(l[i][0], l[i][1]) - l[i][2]); s += e * e; m = Math.max(m, e); } return [Math.sqrt(s / l.length), m]; }
+  var p = ecart(R.pistes), q = ecart(R.terrain);
+  verifie(p[0] < 0.045 && p[1] < 0.12, 'fidèle au laser sur les pistes', 'écart type ' + rond(p[0] * 100, 1) + ' cm, au plus ' + rond(p[1] * 100, 1));
+  verifie(q[0] < 0.08 && q[1] < 0.20, 'fidèle au laser ailleurs', 'écart type ' + rond(q[0] * 100, 1) + ' cm, au plus ' + rond(q[1] * 100, 1));
+  /* par tranches : le même résultat, sans jamais garder la main longtemps */
+  var tours = 0, long = [], t = 0, parts = 0, derniere = 0, vivant = true;
+  function battre() { var k = calcul(); if (t) long.push(k - t); t = k; tours++; if (vivant) setImmediate(battre); }
+  battre();
+  Relief.decoder(b, { surPart: function (v) { parts++; if (v < derniere) derniere = 9; else if (derniere < 9) derniere = v; } }).then(function (E) {
+    var i, d = 0;
+    vivant = false;
+    for (i = 0; i < E.h.length; i++) if (E.h[i] !== D.h[i]) d++;
+    verifie(d === 0 && E.unite === D.unite && E.zero === D.zero, 'par tranches : exactement le même relief');
+    long.sort(function (x, y) { return x - y; });
+    verifie(tours > 40 && long[Math.floor(long.length * 0.95)] <= 14, 'la page garde la main', tours + ' tranches, 95 % sous ' + rond(long[Math.floor(long.length * 0.95)], 1) + ' ms, la pire ' + rond(long[long.length - 1], 1) + ' ms');
+    verifie(parts > 20 && derniere === 1, 'l’avancement monte jusqu’au bout');
+    /* un octet abîmé se voit */
+    var c = new Uint8Array(b.slice(0)), leve = false;
+    c[c.length >> 1] ^= 64;
+    try { Relief.toutDeSuite(c.buffer); } catch (e) { leve = true; }
+    verifie(leve, 'un fichier abîmé est refusé');
+    fin(D);
+  }).catch(function (e) { vivant = false; verifie(false, 'décodage par tranches', String(e)); fin(D); });
+}
+
+function sol(id, D, T) {
+  var P = O.lirePaquet(tampon('cartes/' + id + '-sol.bin')), m = P.meta, c = T.cartes[id], n2 = 1281, n4 = 641, n = D.n, i, j, k, x, z, v;
+  function h(x, z) {
+    var a = Math.max(0, Math.min(n - 2, Math.floor(x))), b = Math.max(0, Math.min(n - 2, Math.floor(z))), u = x - a, w = z - b, o = b * n + a, H = D.h;
+    return D.zero + D.unite * ((H[o] * (1 - u) + H[o + 1] * u) * (1 - w) + (H[o + n] * (1 - u) + H[o + n + 1] * u) * w);
+  }
+  console.log('--- ' + id + ' : sol');
+  verifie(P.nature.length === n2 * n2 && P.humide.length === n4 * n4 && P.arbres.length === n4 * n4 && P.famille.length === n4 * n4 && P.eau.length === n4 * n4 && P.courant.length === 2 * n4 * n4, 'toutes les grilles, à leur taille');
+  var np = P.pistes.length / 3, NAT = new Int32Array(16), bon = true, bon2 = true;
+  for (i = 0; i < P.nature.length; i++) NAT[P.nature[i]]++;
+  for (i = 14; i < 16; i++) if (NAT[i]) bon = false;
+  for (i = 0; i < P.famille.length; i++) if (P.famille[i] > 13 || (P.famille[i] > 0) !== (P.arbres[i] > 0)) bon2 = false;
+  verifie(bon, 'natures de 0 à 13', Array.prototype.map.call(NAT, function (q, i) { return q ? i + ' : ' + rond(100 * q / P.nature.length, 1) + ' %' : ''; }).filter(Boolean).join(', '));
+  verifie(bon2, 'une essence partout où il y a une plante, et nulle part ailleurs');
+  /* pistes */
+  var somme = 0, saut = 0, etroit = 9, large = 0, haies = 0, tot = 0, sec = 0, km = 0;
+  m.pistes.forEach(function (p) {
+    if (p.debut !== somme) bon = false;
+    somme += p.n;
+    for (k = p.debut; k < p.debut + p.n; k++) {
+      x = P.pistes[k] / 20; z = P.pistes[np + k] / 20; v = P.pistes[2 * np + k] / 20; etroit = Math.min(etroit, v); large = Math.max(large, v);
+      if (k > p.debut) { var d = Math.hypot(x - P.pistes[k - 1] / 20, z - P.pistes[np + k - 1] / 20); saut = Math.max(saut, d); km += d / 1000; }
+      i = Math.round(z / 4) * n4 + Math.round(x / 4); tot++;
+      if (P.arbres[i] > 16) haies++;
+      j = P.nature[Math.round(z / 2) * n2 + Math.round(x / 2)];
+      if (j === p.nature || P.eau[i] > -32768) sec++;
+    }
+  });
+  verifie(bon && somme === np, 'les pistes se suivent dans la section', m.pistes.length + ' bouts, ' + rond(km, 1) + ' km');
+  verifie(saut < 12 && etroit >= 0.85 && large < 14, 'points serrés, largeurs plausibles', 'pas ≤ ' + rond(saut, 1) + ' m, de ' + rond(etroit, 1) + ' à ' + rond(large, 1) + ' m de large');
+  verifie(haies / tot < 0.02, 'pas d’arbre au milieu des pistes', rond(100 * haies / tot, 2) + ' %');
+  verifie(sec / tot > 0.85, 'la carte des natures connaît les pistes', rond(100 * sec / tot, 1) + ' %');
+  /* classes : une route, une piste ou un chemin se montent partout où l’on a le droit d’aller ; les ravins et les marches sont l’affaire des sentiers */
+  var AXES = m.pistes.map(function (p) { return axe(P.pistes, np, p); }), nb = {}, pire = 0, ou = '', serre = 0, coin = '', loin, nm = m.nMurs, M = P.murs;
+  bon = true;
+  m.pistes.forEach(function (p) { nb[p.classe] = (nb[p.classe] || 0) + 1; if (CLASSES.indexOf(p.classe) < 0 || !(p.difficulte >= (p.classe === 'sentier' ? 3 : 1) && p.difficulte <= 5)) bon = false; });
+  verifie(bon && nb.piste > 3 && nb.chemin > 3 && nb.sentier > 3, 'chaque piste a sa classe et sa difficulté', CLASSES.map(function (q) { return q + ' ' + (nb[q] || 0); }).join(', '));
+  var L = m.limite.map(function (q) { return [q[0] - c.x0, q[1] - c.z0]; });
+  m.pistes.forEach(function (p, r) {
+    if (p.classe === 'sentier') return;
+    var A = AXES[r], y = [], dd = [], q, w, a, b, e;
+    for (k = 0; k < A.length; k++) {
+      a = A[Math.max(0, k - 1)]; b = A[Math.min(A.length - 1, k + 1)]; e = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; x = -(b[1] - a[1]) / e * 0.55; z = (b[0] - a[0]) / e * 0.55;
+      y.push((h(A[k][0] + x, A[k][1] + z) + h(A[k][0] - x, A[k][1] - z)) / 2);
+      dd.push(dansPolygone(L, A[k][0], A[k][1]));
+    }
+    for (k = 1; k < A.length - 1; k++) {
+      if (!dd[k]) continue;
+      q = Math.abs(y[k + 1] - y[k - 1]) / Math.hypot(A[k + 1][0] - A[k - 1][0], A[k + 1][1] - A[k - 1][1]);
+      if (q > pire) { pire = q; ou = (p.nom || 'piste ' + r) + ' en ' + Math.round(A[k][0]) + ', ' + Math.round(A[k][1]); }
+      for (i = 0; i < nm; i++) {                                           /* de combien (m) une boîte mord sur la voie */
+        x = A[k][0] - M[i] / 20; z = A[k][1] - M[nm + i] / 20;
+        if (x * x + z * z > 2500) continue;
+        a = M[2 * nm + i] * Math.PI / 18000; w = A[k][2] / 2 - Math.hypot(Math.max(0, Math.abs(x * Math.sin(a) - z * Math.cos(a)) - M[4 * nm + i] / 40), Math.max(0, Math.abs(x * Math.cos(a) + z * Math.sin(a)) - M[3 * nm + i] / 40));
+        if (w > serre) { serre = w; coin = (p.nom || 'piste ' + r) + ' en ' + Math.round(A[k][0]) + ', ' + Math.round(A[k][1]); }
+      }
+    }
+  });
+  verifie(pire < 0.45, 'routes, pistes et chemins : moins de 45 % sur deux mètres', rond(100 * pire, 0) + ' % au pire, ' + ou);
+  verifie(serre < 0.35, 'aucune maison ne mord sur une voie', serre > 0 ? rond(serre) + ' m, ' + coin : 'toutes au large');
+  /* ponts : le sol arrive à hauteur du tablier, à chaque culée */
+  pire = 0;
+  (m.ponts || []).forEach(function (q) {
+    var d = Math.hypot(q.x2 - q.x1, q.z2 - q.z1), u = (q.x2 - q.x1) / d, w = (q.z2 - q.z1) / d;
+    pire = Math.max(pire, Math.abs(h(q.x1 - c.x0 - u, q.z1 - c.z0 - w) - q.y1), Math.abs(h(q.x2 - c.x0 + u, q.z2 - c.z0 + w) - q.y2));
+  });
+  verifie(pire < 0.3 && (id !== 'esteron' || m.ponts.length === 2), 'ponts : le tablier touche le sol aux deux bouts', (m.ponts || []).length + ' pont(s), ' + rond(100 * pire, 0) + ' cm au plus');
+  /* départs et limite */
+  var dedans = true;
+  L.forEach(function (q) { if (q[0] < 40 || q[1] < 40 || q[0] > 2520 || q[1] > 2520) dedans = false; });
+  verifie(L.length > 12 && dedans, 'limite à 40 m au moins du bord', L.length + ' points');
+  verifie(m.lieux.length >= 6 && m.lieux.length <= 12 && m.departs.length >= 6 && m.departs.length <= 8, 'lieux et départs', m.lieux.length + ' et ' + m.departs.length);
+  Object.keys(PROMIS[id]).forEach(function (q, r) {
+    var d = m.departs[r], p = PROMIS[id][q];
+    verifie(d && d.id === q && Math.hypot(d.x - c.x0 - p[0], d.z - c.z0 - p[1]) < 32, 'départ promis : ' + q, d ? d.nom : 'absent');
+  });
+  var dehors = 0, mouille = 0, menteur = [];
+  pire = loin = 0; ou = '';
+  m.departs.forEach(function (d) {
+    x = d.x - c.x0; z = d.z - c.z0;
+    var p = Math.atan(Math.hypot(h(x + 1.5, z) - h(x - 1.5, z), h(x, z + 1.5) - h(x, z - 1.5)) / 3) * 57.3, q = 1e9;
+    if (p > pire) { pire = p; ou = d.id; }
+    m.pistes.forEach(function (p, r) { if (p.classe !== 'sentier') AXES[r].forEach(function (a) { q = Math.min(q, Math.hypot(a[0] - x, a[1] - z)); }); });
+    loin = Math.max(loin, q);
+    m.lieux.forEach(function (l) { if (l.nom === d.nom && Math.hypot(l.x - d.x, l.z - d.z) > 150) menteur.push(d.nom); });
+    if (!dansPolygone(L, x, z)) dehors++;
+    if (P.eau[Math.round(z / 4) * n4 + Math.round(x / 4)] > -32768) mouille++;
+  });
+  verifie(pire < 9, 'départs presque plats', rond(pire, 1) + '° (' + ou + ')');
+  verifie(loin < 2 && !dehors && !mouille, 'départs sur une piste (jamais un sentier), dans la limite, au sec', rond(loin, 1) + ' m');
+  verifie(!menteur.length, 'un départ qui porte le nom d’un lieu en est à moins de 150 m', menteur.join(', '));
+  /* murs */
+  var droit = true, sur = 0;
+  for (i = 0; i < nm; i++) {
+    x = M[i] / 20; z = M[nm + i] / 20; v = M[2 * nm + i] / 100;
+    if (!(v >= 0 && v < 180.01) || M[6 * nm + i] <= M[5 * nm + i] || Math.abs(M[5 * nm + i] / 20 - h(x, z)) > 12) droit = false;
+    var a = v * Math.PI / 180, dx = Math.sin(a), dz = -Math.cos(a);
+    for (k = 0; k < np; k += 2) {
+      var ex = P.pistes[k] / 20 - x, ez = P.pistes[np + k] / 20 - z;
+      if (Math.abs(ex * dx + ez * dz) < M[4 * nm + i] / 40 && Math.abs(ex * dz - ez * dx) < M[3 * nm + i] / 40 && dansPolygone(L, P.pistes[k] / 20, P.pistes[np + k] / 20)) { sur++; break; }
+    }
+  }
+  verifie(M.length === Math.max(1, 7 * nm) && droit, 'murs : boîtes posées sur le sol', nm + ' boîtes');
+  verifie(m.nMaisons <= nm && P.toits.length === nm - m.nMaisons && m.caches.length <= m.nMaisons, 'maisons du décor commun, puis les autres avec la couleur de leur toit', m.nMaisons + ' et ' + P.toits.length);
+  verifie(sur === 0, 'aucune maison en travers d’une piste', sur + ' sur la voie');
+  /* eau */
+  var sous = 0, eaux = 0, vit = 0, creux = 0;
+  for (j = 1; j < n4 - 1; j++) for (i = 1; i < n4 - 1; i++) {
+    k = j * n4 + i;
+    if (P.eau[k] === -32768) continue;
+    v = P.eau[k] * 0.05 - h(i * 4, j * 4);
+    if (v > 0.02) { eaux++; creux = Math.max(creux, v); }
+    vit = Math.max(vit, Math.hypot(P.courant[k] - 128, P.courant[n4 * n4 + k] - 128) / 10);
+    if (v > 0.10 && P.arbres[k] > 8) sous++;
+  }
+  console.log('       eau : ' + rond(eaux * 16 / 1e4, 1) + ' ha, ' + rond(creux, 2) + ' m au plus profond, courant ' + rond(vit, 1) + ' m/s au plus');
+  verifie(sous === 0 && vit < 2 && creux < 5, 'rien ne pousse dans l’eau, courant et profondeur plausibles');
+  if (id === 'esterel') {                                                  /* la mare au pied du mont Saint-Martin */
+    k = 185 * n4 + 34;
+    verifie(Math.abs(P.eau[k] * 0.05 - 59.1) < 0.11 && P.eau[k] * 0.05 - h(136, 740) > 0.3, 'la mare du mont Saint-Martin est en eau', rond(P.eau[k] * 0.05 - h(136, 740)) + ' m de fond');
+  }
+  if (id !== 'esteron') return;
+  /* la rivière : la surface descend de gué en gué, et l’on y passe à pied sec ou presque */
+  var avant = 1e9, descend = true, prof = [], sens = 0;
+  GUES.forEach(function (g, r) {
+    var s = 0, w = 0, bas = 1e9, a, b;
+    for (b = -2; b <= 2; b++) for (a = -2; a <= 2; a++) { k = (Math.round(g[1] / 4) + b) * n4 + Math.round(g[0] / 4) + a; if (P.eau[k] > -32768 && P.eau[k] * 0.05 > h(4 * (Math.round(g[0] / 4) + a), 4 * (Math.round(g[1] / 4) + b)) + 0.05) { s += P.eau[k] * 0.05; w++; bas = Math.min(bas, P.eau[k] * 0.05); } }
+    if (!w || s / w >= avant) descend = false;
+    avant = s / w;
+    prof.push(rond(s / w - h(g[0], g[1]), 2));
+    k = Math.round(g[1] / 4) * n4 + Math.round(g[0] / 4);
+    var q = GUES[Math.min(r + 1, GUES.length - 1)], p = GUES[r === GUES.length - 1 ? r - 1 : r];
+    if ((P.courant[k] - 128) * (q[0] - p[0]) + (P.courant[n4 * n4 + k] - 128) * (q[1] - p[1]) > 0) sens++;
+  });
+  verifie(descend, 'd’un gué au suivant, l’eau descend');
+  verifie(Math.min.apply(null, prof) > 0.1 && Math.max.apply(null, prof) < 0.6, 'gués de 0,1 à 0,6 m', prof.join(' '));
+  verifie(sens === GUES.length, 'le courant va vers l’aval', sens + ' sur ' + GUES.length);
+}
+
+function photo(id) {
+  var b = fs.readFileSync(path.join(DATA, 'cartes', id + '-photo.webp')), t = b.toString('latin1', 12, 16), l = 0, h = 0;
+  if (t === 'VP8 ') { l = b.readUInt16LE(26) & 16383; h = b.readUInt16LE(28) & 16383; }
+  else if (t === 'VP8X') { l = 1 + b.readUIntLE(24, 3); h = 1 + b.readUIntLE(27, 3); }
+  verifie(t === 'VP8 ' && l === 2048 && h === 2048 && b.length <= 520000, 'photo 2 048², sans couche alpha', Math.round(b.length / 1000) + ' Ko');
+}
+
+(function () {
+  var T = JSON.parse(fs.readFileSync(path.join(DATA, 'quad.json'), 'utf8')), ids = process.argv[2] ? [process.argv[2]] : Object.keys(RELEVE), poids = 0, faux = [];
+  console.log('--- table des matières');
+  Object.keys(T.fichiers).forEach(function (f) {
+    var q = path.join(DATA, f);
+    if (!fs.existsSync(q) || fs.statSync(q).size !== T.fichiers[f]) faux.push(f);
+    if (f.indexOf('cartes/') === 0) poids += T.fichiers[f];
+  });
+  verifie(!faux.length, 'quad.json pèse juste', faux.length ? 'à refaire (outils/quad/table.py) : ' + faux.join(', ') : Object.keys(T.fichiers).length + ' fichiers');
+  verifie(poids <= 4.4e6, 'les trois cartes en 4,4 Mo au plus', rond(poids / 1e6, 2) + ' Mo');
+  (function suivant() {
+    var id = ids.shift();
+    if (!id) {
+      console.log(rates.length ? '\n' + rates.length + ' ÉCHEC(S) : ' + rates.join(' ; ') : '\nCartes de Crampons OK (' + ok + ' vérifications).');
+      process.exit(rates.length ? 1 : 0);
+    }
+    relief(id, function (D) { try { sol(id, D, T); photo(id); } catch (e) { verifie(false, id + ' : lecture du sol', String(e && e.stack || e)); } suivant(); });
+  })();
+})();

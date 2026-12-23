@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GGgames</title>
-  <meta name="description" content="GGgames : 25 jeux entre amis, sur un seul téléphone ou chacun chez soi — Words, poker, quiz, Manoir, Puissance 4, bataille navale…">
+  <meta name="description" content="GGgames : 26 jeux entre amis, sur un seul téléphone ou chacun chez soi — Words, poker, quiz, Manoir, Puissance 4, bataille navale…">
   <!-- aperçu du lien d'invitation (WhatsApp, SMS, Messenger…) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="GGgames">
   <meta property="og:title" content="🎲 On se fait une partie sur GGgames ?">
-  <meta property="og:description" content="Touchez le lien pour rejoindre la partie : 25 jeux entre amis, sans compte, sans pub.">
+  <meta property="og:description" content="Touchez le lien pour rejoindre la partie : 26 jeux entre amis, sans compte, sans pub.">
   <meta property="og:image" content="https://lgelectricite.github.io/Appli-scrabble/icons/icon-512.png">
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="css/games/chat.css">
   <link rel="stylesheet" href="css/games/avion.css">
   <link rel="stylesheet" href="css/games/avion-console.css">
+  <link rel="stylesheet" href="css/games/quad.css">
 </head>
 <body>
 
@@ -258,8 +259,9 @@
         Ciel d’Azur, le simulateur de vol : photos aériennes, relief, bâtiments et routes de l’IGN
         (Licence Ouverte Etalab 2.0, données téléchargées en décembre 2026) ; relief lointain Copernicus DEM
         (© DLR e.V. et Airbus Defence and Space GmbH, fourni par COPERNICUS) ; images Sentinel-2 cloudless
-        d’EOX (CC BY 4.0) ; météo Open-Meteo.com (CC BY 4.0) ; affichage Three.js (MIT). Le détail est
-        dans les réglages du jeu. Tout le reste : GGgames.</p>
+        d’EOX (CC BY 4.0) ; météo Open-Meteo.com (CC BY 4.0) ; affichage Three.js (MIT). Crampons, les quads et buggys : relief laser, photos aériennes
+        et pistes de l’IGN (Licence Ouverte Etalab 2.0, décembre 2026) ; matières, roches et plantes d’origine CC0.
+        Le détail est dans les réglages de chaque jeu. Tout le reste : GGgames.</p>
     </details>
     <button class="btn link" data-back>← Retour</button>
   </section>
@@ -667,6 +669,8 @@
   <script src="js/sim/inclinaison.js"></script>
   <script src="js/sim/avion-urgences.js"></script>
   <script src="js/games/avion.js"></script>
+  <script src="js/sim/quad-charge.js"></script>
+  <script src="js/games/quad.js"></script>
   <script src="js/app.js"></script>
   <script>
   /* Filet ultime, volontairement placé DANS la page : si l'application ne

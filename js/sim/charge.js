@@ -1,14 +1,16 @@
 /*
  * GGgames — jeux 3D : le chargeur (docs/JEUX-3D.md, § 4.1).
  *
- *   GG.sim.charge.jeu('avion', {progres, signal}) → Promise<donnees>
+ *   GG.sim.charge.jeu('avion', {progres, signal, avant}) → Promise<donnees>
  *       progres(part 0..1, texte, {octets, total})   octets : téléchargés / à télécharger
+ *       avant : partir avec la version d'avant, si elle est entière, sans rien prendre de la neuve
  *       donnees = { monde, relief, rivage, vegetation, batiments, routes, loin,
  *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants],
  *                   cockpit(fichier, 'bin'|'image') → Promise   à passer tel quel à GG.sim.cockpit.creer (option donnees) }
  *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes (part des postes de pilotage dans « manquants »),
  *                                           vide (rien du décor n'est là), hd, hdManquants}>
- *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
+ *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone (la version gardée, même s'il en existe une neuve) ?
+ *   GG.sim.charge.plein() → bool                   ce téléphone ne garde rien (plus de place, navigation privée)
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
  *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
  *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
@@ -53,8 +55,13 @@
     // « outils » d'abord, « avion-jeu » en dernier ; un nom ajouté ici va aussi dans GLOBAL (plus bas) et dans LEGERS (sw.js)
     avion: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote',
       'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit-amphibie', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
-    voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu']
+    voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu'],
+    // Crampons : ses terrains et ses véhicules viennent par quad-charge.js, chargé avec l'appli
+    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-decor',
+      'quad-effets', 'quad-nature', 'quad-modeles', 'quad-missions', 'quad-carte', 'quad-sons', 'quad-jeu']
   };
+  function sansPostes(id) { return id === 'voiture' || id === 'quad'; } // les postes de pilotage ne servent qu'à l'avion
+  function utile(id, chemin) { return id !== 'quad' || chemin.indexOf('aero/') !== 0; } // Crampons ne montre pas les pistes d'aérodrome (1 Mo de photos)
 
   var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
 
@@ -93,12 +100,12 @@
     return adresse(DECOR + chemin + '?v=' + (monde.version || 1) + '-' + monde.fichiers[chemin]);
   }
   function estHd(chemin) { return chemin.indexOf('sol/hd/') === 0; }
-  /* la liste des fichiers : obligatoires (hd = false) ou tuiles fines (hd = true) */
-  function liste(monde, hd) {
+  /* la liste des fichiers : obligatoires (hd = false) ou tuiles fines (hd = true) ; id : pour ce jeu-là seulement */
+  function liste(monde, hd, id) {
     var l = [];
     if (!hd) l.push({ chemin: '', url: adresse(TROIS.url + '?v=' + TROIS.v), octets: TROIS.octets });
     Object.keys(monde.fichiers).forEach(function (c) {
-      if (estHd(c) === !!hd) l.push({ chemin: c, url: versionne(monde, c), octets: monde.fichiers[c] });
+      if (estHd(c) === !!hd && utile(id, c)) l.push({ chemin: c, url: versionne(monde, c), octets: monde.fichiers[c] });
     });
     return l;
   }
@@ -124,6 +131,15 @@
         'content-type': blob.type || 'application/octet-stream', 'content-length': String(blob.size)
       } })).then(function () { return true; });
     }).catch(function () { memoire.plein = true; return false; }); // plus de place : on joue quand même
+  }
+  /* une version neuve et complète devient celle qui sert hors ligne ; pas si l'avion, qui en demande plus que Crampons, y perdait la sienne, entière */
+  function adopte(monde) {
+    if (monde !== memoire.monde) return Promise.resolve(null); // on joue avec celle d'avant : ce qui est déjà venu de la neuve reste
+    return Promise.all([mondeGarde(), rayon()]).then(function (x) {
+      if (x[0] && !manque(liste(x[0], false), x[1]).length && manque(liste(monde, false), x[1]).length) return null;
+      return ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' }))
+        .then(function () { return menage(monde); });
+    });
   }
   /* une fois le nouveau décor complet : on oublie les fichiers des versions d'avant */
   function menage(monde) {
@@ -314,20 +330,21 @@
   function manque(l, deja) { return l.filter(function (f) { return !deja[f.url]; }); }
 
   function poids(id) {
-    return Promise.all([obtientMonde(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+    return Promise.all([obtientMonde(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
       var m = x[0];
       return rayon().then(function (deja) {
-        var l = liste(m, false), h = liste(m, true);
+        var l = liste(m, false, id), h = liste(m, true);
         var p = horsLigne() ? [] : listePostes(x[1]), vide = manque(l, deja).length === l.length; // sans réseau, un poste manquant n'empêche pas de voler
         l = l.concat(p);
-        return { octets: total(l), manquants: total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
+        // Crampons, déjà chargé cette fois-ci : rien ne manque, même si le téléphone, plein, n'a rien pu garder
+        return { octets: total(l), manquants: id === 'quad' && memoire.donnees[id] ? 0 : total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
   }
-  function pret() {
+  function pret(id) {
     return mondeGarde().then(function (m) {
       if (!m) return false;
-      return rayon().then(function (deja) { return manque(liste(m, false), deja).length === 0; });
+      return rayon().then(function (deja) { return manque(liste(m, false, id), deja).length === 0; });
     }).catch(function () { return false; });
   }
 
@@ -352,7 +369,9 @@
   }
   var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
     inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
-    'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu' };
+    'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu',
+    'quad-relief': 'quadRelief', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
+    'quad-modeles': 'quadModeles', 'quad-missions': 'quadMissions', 'quad-carte': 'quadCarte', 'quad-sons': 'quadSons', 'quad-jeu': 'quadJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   /* les scripts du jeu ; ceux qui manquent sont listés, au jeu de décider */
   function scripts(noms) {
@@ -450,8 +469,8 @@
     donc(0, 'Ouverture du hangar…');
 
     function avec(monde, secours) {
-      var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0, dit = 'Téléchargement du décor…';
-      return Promise.all([rayon(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
+      var l = liste(monde, false, id), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0, dit = 'Téléchargement du décor…';
+      return Promise.all([rayon(), sansPostes(id) ? {} : obtientPostes()]).then(function (x) {
         var deja = x[0];
         verifieArret(signal);
         if (!horsLigne()) l = l.concat(manque(listePostes(x[1]), deja));
@@ -474,8 +493,8 @@
         verifieArret(signal);
         // tout est là : cette version devient celle qui sert hors ligne
         if (avecCache() && !memoire.plein) {
-          ranger(adresse(DECOR + 'monde.json'), new Blob([JSON.stringify(monde)], { type: 'application/json' }))
-            .then(function () { return menage(monde); });
+          adopte(monde);
+          for (var k in memoire.donnees) if (k !== id) delete memoire.donnees[k]; // le décor déplié pour un autre jeu 3D : 20 Mo, relus du téléphone s'il revient
         }
         donc(coupe, 'Mise en route du simulateur…');
         return scripts(['outils']).then(function (abs) {
@@ -517,7 +536,8 @@
       verifieArret(signal);
       return Promise.all([mondeGarde(), rayon()]).then(function (x) {
         var vieux = x[0], secours = null;
-        if (vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(liste(vieux, false), x[1]).length) secours = vieux;
+        if (vieux && JSON.stringify(vieux) !== JSON.stringify(monde) && !manque(liste(vieux, false, id), x[1]).length) secours = vieux;
+        if (secours && o.avant) return avec(secours, null); // le joueur a préféré partir tout de suite avec la version d'avant
         return avec(monde, secours);
       });
     });
@@ -579,6 +599,7 @@
   var charge = {
     base: '',
     jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
+    plein: function () { return memoire.plein || !avecCache(); }, // ce téléphone ne garde rien : on joue, mais il faudra tout reprendre
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
