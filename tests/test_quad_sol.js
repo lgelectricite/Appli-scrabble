@@ -260,9 +260,9 @@ function fabriquee() {
   verifie(n === 0, 'semées pareil dans un autre ordre');
   for (k = n = 0; k < roches.length; k++) { r = roches[k]; S.sonde(r.x, r.z, a); if (a.objet < 0 || a.h < r.y + 0.9 * r.b - 1e-6) n++; } verifie(n <= roches.length * 0.002, 'chaque roche se sent sous la roue', n + ' trop enfouies sur ' + roches.length);
   F.suivre(X0 + 330, Z0 + 60, 1e9);                                          /* la fenêtre ne contient que le sol : on y lit ce qu’il y a sous le pied d’une roche */
-  function sousLePied(x, z) { return F.pret(x, z) ? F.H[((Math.round((z - Z0) * 8) & 511) << 9) | (Math.round((x - X0) * 8) & 511)] : NaN; }
+  function sousLePied(x, z) { return solNuDe(F, X0, Z0, x, z); }
   for (k = n = m = 0; k < roches.length; k++) { r = roches[k]; q = max(r.a, r.c) * 0.35; u = Math.min(sousLePied(r.x - q, r.z), sousLePied(r.x + q, r.z), sousLePied(r.x, r.z - q), sousLePied(r.x, r.z + q)); if (!(u > 0)) continue; m++; if (r.y > u + 0.05 + 0.05 * q || r.y > sousLePied(r.x, r.z) - 0.2 * r.b) n++; }
-  verifie(m > 100 && n < m * 0.03, 'enfoncées dans le sol, jamais posées en l’air', n + ' sur ' + m);
+  verifie(m > 100 && n === 0, 'enfoncées dans le sol, jamais posées en l’air', n + ' sur ' + m);
   if (fs.existsSync(ROCHES)) {
     g = vraiesRoches(); S3 = Sol.creer(carte, { formes: g }); r = Sol.creer(carte, { formes: g }); m = n = 0; p = {};
     for (j = 0; j < 16; j++) for (i = 0; i < 16; i++) S3.rochesDe(i, j).forEach(function (t) {
@@ -279,16 +279,17 @@ function fabriquee() {
   for (k = n = m = 0; k < 3000; k++) { x = X0 + 290 + 60 * h(); z = Z0 + 155 + 70 * h(); q = S.murs(x, z, 2, liste); l = 0; carte.meta.murs.forEach(function (w) { if (hypot(w.x - x, w.z - z) < 2 + hypot(w.l, w.L) / 2) l++; }); m += l; if (l !== q) n++; }
   verifie(n === 0 && m > 500, 'S.murs aussi');
   /* rien de planté ni de semé là où il ne faut pas */
-  mal = [0, 0, 0, 0, 0];
-  function genant(x, z, r) {
+  mal = [0, 0, 0, 0, 0, 0];
+  function genant(x, z, r, roche) {
     var p = S.pistePres(x, z, 8, {}); if (p && Math.abs(p.ecart) < p.largeur / 2 + r) mal[0]++;
-    if (S.eau(x, z) > S.base(x, z) + 0.12) mal[1]++;
+    if (S.eau(x, z) > S.base(x, z) + 0.12) mal[roche ? 5 : 1]++;
     carte.meta.murs.forEach(function (w) { var c = Math.cos(w.cap * Math.PI / 180), s = Math.sin(w.cap * Math.PI / 180), dx = x - w.x, dz = z - w.z; if (Math.abs(dx * c + dz * s) < w.l / 2 + r && Math.abs(dx * s - dz * c) < w.L / 2 + r) mal[2]++; });
     S.departs.forEach(function (d) { if (hypot(d.x - x, d.z - z) < 7) mal[3]++; });
     q = S.sonde(x, z, a).t; if (q === N.goudron) mal[4]++;
   }
-  arbres.forEach(function (p) { genant(p[0], p[1], 0.3); }); roches.forEach(function (r) { if (max(r.a, r.c) > 0.35) genant(r.x, r.z, 0.1); });
-  verifie(mal[0] + mal[2] + mal[3] + mal[4] === 0, 'ni arbre ni grosse roche sur les pistes, dans les murs, aux départs, sur le goudron', mal.join(' / '));
+  arbres.forEach(function (p) { genant(p[0], p[1], 0.3); }); roches.forEach(function (r) { if (max(r.a, r.c) > 0.35) genant(r.x, r.z, 0.1, true); });
+  verifie(mal[0] + mal[2] + mal[3] + mal[4] === 0, 'ni arbre ni grosse roche sur les pistes, dans les murs, aux départs, sur le goudron', [mal[0], mal[2], mal[3], mal[4]].join(' / '));
+  verifie(mal[1] === 0, 'pas d’arbre dans l’eau ; des roches, oui', mal[1] + ' arbres, ' + mal[5] + ' roches dans plus de 12 cm d’eau');
 
   /* ---------------- eau, courant, limite */
   x = X0 + 60; z = Z0 + 192; S.courant(x, z, p = {}); verifie(S.eau(x, z) > S.base(x, z) + 0.2 && Math.abs(p.x - 1) < 0.15 && Math.abs(p.z + 0.5) < 0.15, 'l’eau et son courant', f(S.eau(x, z) - S.base(x, z), 2) + ' m d’eau, ' + f(p.x, 2) + ' et ' + f(p.z, 2) + ' m/s');
@@ -469,7 +470,7 @@ function corrections() {
 function vraie(id) {
   var parts = [], long = 0, dernier = processeur(), t0 = dernier, monte = true;
   return lire(id, function (p) { var t = processeur(); if (parts.length) { long = max(long, t - dernier); if (p < parts[parts.length - 1]) monte = false; } parts.push(p); dernier = t; }).then(function (carte) {
-    var S, S2, F, h = hasard(11), a = neuf(), i, j, k, n, m, d, e, x, z, r, p = {}, P, R, t, u, mal, ns, ms, liste = [], pire, nom;
+    var S, S2, F, F2, h = hasard(11), a = neuf(), i, j, k, n, m, d, e, x, z, r, p = {}, P, R, t, u, mal, ns, ms, liste = [], pire, nom;
     t0 = processeur() - t0; t = processeur(); S = Sol.creer(carte, {}); t = processeur() - t; F = S.fenetre; S2 = Sol.creer(carte, {}); console.log('\n' + S.nom);
     verifie(monte && parts[parts.length - 1] === 1 && parts.length > 20 && long < 600, 'décodée par tranches, la page garde la main', f(t0, 0) + ' ms de calcul en ' + parts.length + ' tranches, la plus longue ' + f(long, 0) + ' ; puis creer : ' + f(t, 0) + ' ms');
 
@@ -480,9 +481,9 @@ function vraie(id) {
       n += ecarts(S, S2, q.x, q.z, 28, 900, h);
     });
     verifie(n === 0, 'un point isolé donne exactement ce que donne la fenêtre', L.length + ' lieux, ' + L.length * 900 + ' points, ' + n + ' écarts');
-    verifie(pire < 8, 'temps de calcul d’un bloc de 8 m', 'de ' + f(ms, 2) + ' à ' + f(pire, 2) + ' ms (' + nom + ') ; visé : 1,5');
+    verifie(pire < 8, 'temps de calcul d’un bloc de 8 m', 'de ' + f(ms, 2) + ' à ' + f(pire, 2) + ' ms (' + nom + ') ; visé, machine au calme : 1,5 ; refusé au-delà de 8');
     x = L[0].x; z = L[0].z; F.suivre(x, z, 1e9); ns = 1e9; for (k = 0; k < 6; k++) { t = processeur(); for (i = 0, e = 0; i < 200000; i++) { S.sonde(x + (i % 13) * 0.1 + (i >> 12) * 0.1, z + (i % 7) * 0.2 - (i >> 13) * 0.1, a); e += a.h; } ns = Math.min(ns, (processeur() - t) / 0.2); }
-    verifie(ns < 400, 'temps d’une sonde dans la fenêtre', f(ns, 0) + ' ns ; visé : 80');
+    verifie(ns < 400, 'temps d’une sonde dans la fenêtre', f(ns, 0) + ' ns ; visé, machine au calme : 80 ; refusé au-delà de 400');
     r = couture(F); verifie(r.bloc < 1.12 && r.bloc > 0.88 && r.maille < 1.08 && r.maille > 0.92, 'aucune couture entre blocs', 'pas moyen au bord d’un bloc ' + f(r.bloc, 3) + ' fois celui du milieu');
 
     /* départs */
@@ -507,6 +508,14 @@ function vraie(id) {
     verifie(mal[1] <= 0.002 * (arbres + buissons), 'ni plante au milieu de l’eau', mal[1] + ' dans plus de 15 cm d’eau');
     verifie(roches > 5 * carreaux * 0.2 && grosses > 0 && grosses < roches * 0.12, 'peu de grosses roches, beaucoup de petites', grosses + ' de plus d’un mètre sur ' + roches);
     verifie(plein < 0.95, 'aucun carreau n’atteint le nombre de roches ou de plantes où il serait coupé', f(100 * plein, 0) + ' % du plafond au plus');
+    /* au bord d’un à-pic, une roche pendrait dans le vide : sur quarante carreaux qui en portent, le sol nu passe-t-il sous leur bord ? */
+    F2 = S.autreFenetre(256); ex = ''; e = 0;
+    for (k = n = m = 0; m < 40 && k < 4000; k++) {
+      i = Math.floor(80 * h()); j = Math.floor(80 * h()); R = S.rochesDe(i, j); if (R.length < 12) continue; m++; F2.suivre(S.x0 + i * 32 + 16, S.z0 + j * 32 + 16, 1e9); F2.vide();
+      R.forEach(function (r) { var q = max(r.a, r.c) * 0.35, u = 1e9, v; if (max(r.a, r.c) < 0.35) return; e++; for (v = 0; v < 8; v++) { var x = r.x + q * Math.cos(v * Math.PI / 4), z = r.z + q * Math.sin(v * Math.PI / 4); x = solNuDe(F2, S.x0, S.z0, x, z); if (x === x) u = Math.min(u, x); }
+        if (u < 1e9 && r.y - u > 0.10 + 0.15 * q) { n++; if (!ex || r.y - u > t) { t = r.y - u; ex = ' ; la pire, ' + f(100 * t, 0) + ' cm sous une roche de ' + f(max(r.a, r.c)) + ' m en (' + f(r.x - S.x0, 0) + ', ' + f(r.z - S.z0, 0) + ')'; } } });
+    }
+    F2.detruire(); verifie(m === 40 && n === 0, 'aucune roche ne pend au-dessus du vide', n + ' sur ' + e + ex);
     function gene(x, z, r, quoi) {
       var g = S.pistePres(x, z, 8, p), q; if (g && Math.abs(g.ecart) < g.largeur / 2 + r) { mal[0]++; if (!ex) ex = quoi + ' en (' + f(x - S.x0, 0) + ', ' + f(z - S.z0, 0) + '), à ' + f(Math.abs(g.ecart), 2) + ' m d’un axe large de ' + f(g.largeur); }
       if (r !== 0.1 && S.eau(x, z) > S.base(x, z) + 0.15) mal[1]++;
@@ -572,6 +581,8 @@ function conduire(S, d, duree) {
   r.ms = (processeur() - r.ms) / (duree * 60);
   return r;
 }
+/* le sol sans ses objets, au point de la fenêtre le plus proche ; rien (NaN) si ce point-là n’y est pas */
+function solNuDe(F, x0, z0, x, z) { var i = Math.round((x - x0) * 8), j = Math.round((z - z0) * 8); return F.pret(x0 + i / 8, z0 + j / 8) ? F.H[(j & F.masque) * F.n + (i & F.masque)] : NaN; }
 function dansMur(w, x, z, r) { var c = Math.cos(w.cap * Math.PI / 180), s = Math.sin(w.cap * Math.PI / 180), dx = x - w.x, dz = z - w.z; return Math.abs(dx * c + dz * s) < w.l / 2 + r && Math.abs(dx * s - dz * c) < w.L / 2 + r; }
 
 /* ================================================================== */
