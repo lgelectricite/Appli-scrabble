@@ -774,6 +774,26 @@
       else if (a.volets > 0.05 && a.vi > VT.vfe * 1.04) al = 'volets';
       P.alarme = al;
     }
+    /* bien avant l’alarme : ce qui monte devant, de 8 à 17 secondes de vol, passe-t-on par-dessus ? 1 : oui, en tirant ; 2 : non, il faut virer */
+    var RL = { n: 0, t: 0, txt: '' };
+    function reliefDevant(lim) {      /* lim : le feu ou la cible que l’on vise ; on ne regarde que ce qui se dresse avant */
+      var a = P.a, v = a.vsol, sol = a.y - a.hauteur, pire = 0, t, h;
+      if (v < 15 || a.hauteur > 900) return 0;
+      for (t = 8; t <= 17 && v * t < lim; t += 3) { h = M.hauteur(a.x + a.v.x * t, a.z + a.v.z * t); if (h > sol + 25) pire = max(pire, (h + (lim < 1500 ? 20 : 45) - a.y) / (v * t)); }
+      if (pire < 0.02 || pire < a.vz / v + 0.015) return 0;
+      return pire < Math.tan(fiche.assiste.montee * 1.4 * RAD) && !(RL.n === 1 && c.gaz > 0.9 && c.tangage > 0.3 && tC > 2) ? 1 : 2;
+    }
+    /* le conseil tient une seconde et demie, et le côté où virer ne change pas en route */
+    function direRelief(dt, lim) {
+      var n = reliefDevant(lim), a, r, d;
+      RL.t -= dt; if (RL.t <= 0) RL.n = 0;
+      if (n > RL.n) {
+        RL.n = n; a = P.a; r = a.route * RAD; d = a.vsol * 12;
+        RL.txt = 'Relief devant' + ESP + ': ' + (n === 1 ? 'pleins gaz, et tirez' : 'virez à ' + (M.hauteur(a.x + sin(r - 0.9) * d, a.z - cos(r - 0.9) * d) < M.hauteur(a.x + sin(r + 0.9) * d, a.z - cos(r + 0.9) * d) ? 'gauche' : 'droite'));
+      }
+      if (n) RL.t = 3;
+      return RL.n > 0 && RL.t > 1.5 && conseil('relief', RL.txt);
+    }
     var idC = '', tC = 0;
     function conseil(idn, txt) { if (idC !== idn) { idC = idn; tC = 0; } P.conseil = { id: idn, txt: txt }; return true; }
     /* un conseil, puis, si rien ne vient, le copilote fait le geste à la place du joueur (assisté seulement) */
@@ -789,6 +809,7 @@
       if (!P.assiste) return;
       if (CIS && CIS.alerte && !a.auSol && a.hauteur < 350 && CIS.phase === 'dedans' && c.gaz < 0.95 && conseil('cisaille', 'Pleins gaz, le nez en haut' + ESP + '!')) return;
       var suit = P.etapes[P.i + 1], finale = P.piste && q.finale && (ty === 'atterrir' || mission.libre || (ty === 'anneaux' && suit && suit.type === 'atterrir')), n = fiche.crans.length;
+      if (!a.auSol && !a.flotte && !finale && !a.panne && !P.demiTour && ty !== 'anneaux' && ty !== 'pylones' && ty !== 'figure') { if (direRelief(dt, (ty === 'feux' || ty === 'larguer') && g.on ? g.dist * 0.8 : 1e9)) return; } else RL.n = 0;
       /* avion de ligne : on ne vole lentement qu’avec des volets, le copilote les sort cran par cran */
       if (F.crans && !figes && !a.auSol && a.vi < 1.40 * a.vs && cran < fiche.crans.length - 1 && a.vi < VT.vfe * 0.985 && !(P.h - P.tVolets < 5 && P.h >= P.tVolets) && c.gaz < 0.9 && P.enVol > 10) { P.lentC = (P.lentC || 0) + dt; if (P.lentC > 1.2) { P.lentC = 0; cranVers(fiche.crans[cran + 1]); } } else P.lentC = 0;
       /* trop vite en approche, gaz réduits : le copilote sort les aérofreins le temps qu’il faut */
@@ -1498,11 +1519,12 @@
           s = g.type === 'anneau' || g.type === 'cible' || g.type === 'feu' ? borne(g.rayon / V.z / tv * H2 * 1.12, 17, H2 * (g.type === 'anneau' ? 0.62 : 0.3)) : g.type === 'entree' ? 26 : 18;
           taille += (s - taille) * min(1, dt * 12 + (dt ? 0 : 1));
           place(E.cible, V.px, V.py);
-          if (abs(taille - (cache.tc || 0)) > 0.4 || cache.tcd !== dedans) { cache.tc = taille; cache.tcd = dedans; for (k = 0; k < 4; k++) E.coins[k].style.transform = 'translate3d(' + (COINS[k][0] * taille).toFixed(1) + 'px,' + (COINS[k][1] * taille).toFixed(1) + 'px,0) rotate(' + k * 90 + 'deg)'; E.cibleT.style.transform = 'translate3d(-50%,' + (dedans ? -taille - 24 : taille + 5).toFixed(1) + 'px,0)'; }    // au poste, au-dessus : dessous, il y a les boutons
+          if (abs(taille - (cache.tc || 0)) > 0.4 || cache.tcd !== dedans) { cache.tc = taille; cache.tcd = dedans; for (k = 0; k < 4; k++) E.coins[k].style.transform = 'translate3d(' + (COINS[k][0] * taille).toFixed(1) + 'px,' + (COINS[k][1] * taille).toFixed(1) + 'px,0) rotate(' + k * 90 + 'deg)'; E.cibleT.style.transform = dedans && taille < 60 ? 'translate3d(' + (taille + 8).toFixed(1) + 'px,-10px,0)' : 'translate3d(-50%,' + (dedans ? -taille - 24 : taille + 5).toFixed(1) + 'px,0)'; }    // au poste, à côté : dessous, il y a les boutons, et dessus le conseil
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {
-          fle = true; x = V.x; y = -V.y; if (V.z < 0 && abs(x) < abs(V.z) * 0.15) x = x < 0 ? -abs(V.z) : abs(V.z);
+          fle = g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien */
+          x = V.x; y = -V.y; if (V.z < 0 && abs(x) < abs(V.z) * 0.15) x = x < 0 ? -abs(V.z) : abs(V.z);
           s = Math.atan2(y, x); if (V.z < 0) s = Math.atan2(y * 0.35, x);
           q = 1 / sqrt(pow2(cos(s) / (L2 * 0.5)) + pow2(sin(s) / (H2 * 0.54)));
           x = L2 + cos(s) * q; y = H2 + sin(s) * q;
@@ -1567,7 +1589,7 @@
       txt('ch', E.chrono, montre(P.temps));
       /* cible */
       if (cache.lu) txt('lub', E.lunB, P.visee.bon ? 'Larguez' : Math.round(min(9999, hyp(g.x - P.visee.x, g.z - P.visee.z)) / 10) * 10 + ESP + 'm');
-      if (g.on && vol) { t = distance(g.dist); txt('cd', E.cibleT, g.dist < 60 || cache.lu ? '' : (g.txt && g.type !== 'anneau' ? g.txt + ' · ' : '') + t); txt('fd', E.flecheD, t); }
+      if (g.on && vol) { t = distance(g.dist); txt('cd', E.cibleT, g.dist < 60 || cache.lu ? '' : (g.txt && g.type !== 'anneau' && K.nom !== 'pilote' ? g.txt + ' · ' : '') + t); txt('fd', E.flecheD, t); }
       /* conseil : tenu une demi-seconde au moins, il ne clignote pas */
       var co = P.conseil && vol && K.intro < 0.35 ? P.conseil.txt : '';
       if (R.inclinaison) co = mots[co] || co;

@@ -79,6 +79,7 @@
 #sim-plein .sk-faire { flex: none; margin-top: auto; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 9px; font: 600 18px/1 var(--f-titre); color: #06203f; background: linear-gradient(180deg, #a5e3ff, #4cc3ff); box-shadow: 0 2px 0 #1a6f9f, 0 4px 9px rgba(0, 0, 0, .5); }
 #sim-plein .sk-faire.appui { transform: translateY(2px); box-shadow: 0 0 0 #1a6f9f, 0 1px 4px rgba(0, 0, 0, .5); } #sim-plein .sk-faire:disabled { color: #a9bccb; background: #24323e; box-shadow: none; } #sim-plein .sk-faire[hidden] { display: none; }
 .vide .sk-pg { display: none; } .vide .sk-pd { justify-content: center; text-align: center; background: none; box-shadow: none; } .vide .sk-pd i { flex: none; }
+.sk-pd b.cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .petit .sk-pd b { font-size: 17px; } .petit .sk-pd i { font-size: 14px; }
 
 /* ---------------- le reste de l’écran quand le tableau est ouvert ---------------- */

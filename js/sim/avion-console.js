@@ -1087,6 +1087,7 @@
       if (!e || !e.cle) { dit((S && typeof S.attente === 'string' && S.attente) || 'Rien à faire de plus pour l’instant.'); return; }
       clic('declic'); ordonne(e.cle, valeurDe(e)); cleProc = '';
     }
+    function lignesAide() { pr.i.style.display = ''; var n = Math.floor(((pr.f.hidden ? pr.f.parentNode.clientHeight - 6 : pr.f.offsetTop) - pr.i.offsetTop - 3) / 16.5); pr.i.style.webkitLineClamp = String(max(1, n)); if (n < 1) pr.i.style.display = 'none'; return n; }
     function majProcedures() {
       if (!pr || !pr.parentNode) return;
       var l = S && S.procedures || [], q = choisie(), i, s, e = etapeDe(q), at;
@@ -1103,7 +1104,8 @@
         pr.g.textContent = e ? 'Prochaine action' : q ? 'Procédure terminée' : 'Tout va bien';
         pr.b.textContent = e ? e.txt : q ? 'Tout est fait' : 'Aucune alerte à traiter'; pr.i.textContent = e ? e.aide || '' : q ? q.conseil || '' : 'Quand un voyant s’allume, touchez-le\u00a0: la bonne liste s’ouvre ici.';
         pr.f.textContent = R.assiste ? 'Faire pour moi' : 'Montrer où';
-        pr.i.style.display = ''; i = Math.floor(((pr.f.hidden ? pr.f.parentNode.clientHeight - 6 : pr.f.offsetTop) - pr.i.offsetTop - 3) / 16.5); pr.i.style.webkitLineClamp = String(max(1, i)); if (i < 1) pr.i.style.display = 'none';
+        /* le pourquoi passe avant ce qui se lit déjà dans la liste de gauche : l’en-tête s’efface, puis, s’il manque encore des lignes, le nom de l’étape */
+        pr.g.style.display = e ? 'none' : ''; pr.b.classList.remove('cache'); var place = lignesAide(); if (e && pr.i.scrollHeight > place * 16.5 + 3) { pr.b.classList.add('cache'); lignesAide(); }
       }
       if (e) { pr.f.disabled = R.assiste && at > 0; if (R.assiste) pr.f.textContent = at > 0 ? 'Attendez ' + at + ESP + 's' : 'Faire pour moi'; }
     }

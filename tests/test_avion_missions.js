@@ -174,6 +174,13 @@ if (!ids.length) {
     check('frein de parc : il tient l’avion, puis se desserre quand on met les gaz', tenu && !C.parc && C.a.vsol > 5, Math.round(C.a.vsol * 3.6) + ' km/h');
   }
 
+  console.log('--- Une colline devant ---');
+  ['pelican', 'cigale', 'comete'].forEach(avion => {
+    const v = { pelican: 58, cigale: 50, comete: 130 }[avion], P = partie(libre(avion, { depart: { x: -19000 + (avion === 'comete' ? 3000 : 0), y: 120, z: 17045, cap: 290, vitesse: v, pente: 0, gaz: 0.6, volets: 0, train: false } }), 'assiste'); let t = 0, dit = 0, alarme = 0, txts = [];
+    for (; t < 90 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] }); vide(P); if (P.conseil && P.conseil.id === 'relief') { if (!dit) dit = t; if (txts.indexOf(P.conseil.txt) < 0) txts.push(P.conseil.txt); } if (P.alarme === 'terrain' && !alarme) alarme = t; }
+    check(avion + ' : le conseil vient bien avant l’alarme', dit > 0 && (!alarme || alarme - dit > 4) && txts.length <= 3, 'conseil ' + dit.toFixed(0) + ' s, alarme ' + (alarme ? alarme.toFixed(0) + ' s' : 'jamais') + ' : ' + txts.join(' / '));
+  });
+
   console.log('--- Des mains au hasard ---');
   ['assiste', 'realiste'].forEach(mode => {
     let mal = 0, accidents = 0;
