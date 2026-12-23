@@ -4,7 +4,7 @@ Deux jeux, un même monde : la **vraie Côte d’Azur** (Cannes, Antibes, Nice, 
 l’arrière-pays), fabriquée à partir des données ouvertes de l’IGN.
 
 - **Ciel d’Azur** (`avion`) : simulation de vol. Vol libre et missions à trois étoiles.
-- **Corniche** (`voiture`) : simulation de conduite, dans un second temps, sur le même socle.
+- **Corniche** (`voiture`) : simulation de conduite, sur le même socle (`docs/JEU-VOITURE.md`).
 
 Objectif : ce qu’un téléphone peut faire de plus réaliste dans un navigateur — une physique juste, un
 paysage reconnaissable, une belle lumière — en restant **ludique dès la première minute**.

@@ -401,6 +401,8 @@
     };
     /* secondes d’avance sur lui (> 0 : vous êtes devant), au même endroit de la route */
     L.ecart = function (t, q) { while (vuQ < n - 1 && A[(vuQ + 1) * 5 + 4] <= q) vuQ++; while (vuQ > 0 && A[vuQ * 5 + 4] > q) vuQ--; if (vuQ >= n - 1) return f.t - t; var b = vuQ * 5 + 4, d = A[b + 5] - A[b]; return (vuQ + (d > 0.01 ? borne((q - A[b]) / d, 0, 1) : 0)) * PASF - t; };
+    /* sur un terrain sans route, q compte les portes passées : la seconde où il a franchi la q-ième */
+    L.quand = function (q) { var i = 0; while (i < n - 1 && A[i * 5 + 4] < q - 0.01) i++; return max(0, i - 0.5) * PASF; };
     return L;
   }
   function vautFantome(M) { return !!M.ferme && !M.quotidien && !M.libre && (M.objectifs || []).some(function (o) { return o.test.type === 'chrono'; }); }
@@ -415,7 +417,7 @@
    * 2. Le terrain : le socle retaillé, la route, le paysage, la rue. Au départ, ce qui est autour ; le reste arrive en roulant, un morceau par image.
    * ================================================================ */
   var LIMITES = { eco: { hd: 0, pres: 2, mo: 48 }, normale: { hd: 0, pres: 3, mo: 70 }, haute: { hd: 0, pres: 4, mo: 96 } };     /* photos lointaines : au ras du sol, on n’en voit que le bord */
-  var AUTOUR = 1500, OUBLI = 4600;
+  var AUTOUR = 1500, OUBLI = 3000;
 
   function attendre(p, ms) { return Promise.race([p, new Promise(function (ok) { setTimeout(ok, ms); })]); }
 
@@ -1128,7 +1130,7 @@
       var f;
       if (!MOD.fantome.vaut(M) || etat.tour) return;
       if (quoi === 'partez') {
-        fant.trace = traceur(); fant.t = 0; fant.va = false; f = fant.meilleur || (fant.meilleur = MOD.fantome.lit(M.id)); fant.lu = f ? lecteur(f) : null; H.fantome = fant.lu ? 0 : null;
+        fant.trace = traceur(); fant.t = fant.portes = 0; fant.va = false; f = fant.meilleur || (fant.meilleur = MOD.fantome.lit(M.id)); fant.lu = f ? lecteur(f) : null; H.fantome = fant.lu ? 0 : null;
       } else if (quoi === 'fin') {
         if (fant.trace && P.fini === 'gagne' && fant.t > 5) { f = fant.trace.fin(P.g.bilan().chrono, id); if (!fant.meilleur || f.t < fant.meilleur.t) { MOD.fantome.garde(M.id, f); fant.meilleur = f; } }
         fant.trace = null;
@@ -1155,7 +1157,15 @@
       s1 = P.milieu.sol(q.x + sin(c) * 1.2, q.z - cos(c) * 1.2, q.y + 0.8, SG); y0 = s1 ? s1.y : q.y; s1 = P.milieu.sol(q.x - sin(c) * 1.2, q.z + cos(c) * 1.2, q.y + 0.8, SG); y1 = s1 ? s1.y : q.y;
       if (abs(y0 - y1) < 0.9 && abs((y0 + y1) / 2 - q.y) < 0.6) { o.y = (y0 + y1) / 2; o.tangage = Math.atan((y0 - y1) / 2.4) / RAD; } else o.tangage = 0;
     }
-    function fantomePas(dt) { if (P.fini) return; if (!fant.va) { if (abs(P.v.vitesse) <= 0.4) return; fant.va = true; } fant.t += dt; fant.trace.note(fant.t, P.v, P.q); if (fant.lu) H.fantome = fant.lu.ecart(fant.t, P.q); }
+    /* sur la route, l’écart se lit au même endroit ; sur un terrain, P.q ne bouge pas : il se prend à chaque porte */
+    function fantomePas(dt) {
+      var c = P.g.parcours ? null : P.g.compteurs, q = c ? c.portes + c.ratees : P.q;
+      if (P.fini) return;
+      if (!fant.va) { if (abs(P.v.vitesse) <= 0.4) return; fant.va = true; }
+      fant.t += dt; fant.trace.note(fant.t, P.v, q);
+      if (!fant.lu) return;
+      if (!c) H.fantome = fant.lu.ecart(fant.t, q); else if (q !== fant.portes) { fant.portes = q; H.fantome = fant.lu.quand(q) - fant.t; }
+    }
 
     /* ---------- regarder autour ; deux touches : derrière */
     function regards() {

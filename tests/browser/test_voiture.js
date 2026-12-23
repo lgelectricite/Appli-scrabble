@@ -270,6 +270,7 @@ function installe(source) {
   check('le passage est gardé', await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-voiture-fantomes') || '{}').cones; return !!g && g.t > 20 && g.s.length > 500; }));
   await p.waitForSelector('.vj-fin'); await p.locator('.vj-fin [data-a="recommencer"]').click(); await attends(400); await phase('route'); await avance(18);
   check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
+  { const e = await p.evaluate(() => { const j = GG.sim.test.jeu(), c = j.P.g.compteurs; return { ecart: j.H.fantome, portes: c.portes + c.ratees }; }); check('… et l’écart avec lui se prend porte par porte (' + e.ecart.toFixed(1) + ' s à la ' + e.portes + 'e porte)', e.portes > 3 && Math.abs(e.ecart) < 5, e); }
   await dessine(false); l = (await tenues('voix')).concat(await tenues('message'));
   const taille = (l, h) => cdp.send('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
   await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('voix et message')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
