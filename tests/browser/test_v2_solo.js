@@ -782,6 +782,15 @@ const presse = (p, k) => p.getAttribute('[data-jk="' + k + '"]', 'aria-pressed')
 const apercu = p => p.evaluate(() => { const a = document.querySelectorAll('.bb-jk-apercu'); return a.length === 1 ? +a[0].dataset.c : a.length ? -2 : -1; });
 const consigne = p => p.evaluate(() => { const t = document.querySelector('.bb-lvl-tag span'); return { tx: t.textContent, ligne: t.scrollWidth <= t.clientWidth + 1 && t.getClientRects().length === 1 && t.parentNode.offsetHeight <= 24 }; });
 const defile = p => p.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+/* de combien le nom ou la pastille d'un joker sort de son bouton (négatif : il y tient) */
+const motsDehors = p => p.evaluate(() => Math.round(Math.max(...[...document.querySelectorAll('.bb-jk-btn')].map(b => {
+  const r = document.createRange(), d = b.getBoundingClientRect().right;
+  r.selectNodeContents(b.querySelector('b'));
+  return Math.max(r.getBoundingClientRect().right, b.querySelector('.bb-jk-pastille').getBoundingClientRect().right) - d;
+}))));
+/* une fenêtre qui s'ouvre dépasse un instant sa taille : on mesure quand elle s'est posée */
+const posee = (p, sel) => p.evaluate(s => Promise.all(document.querySelector(s).getAnimations({ subtree: true })
+  .filter(a => a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => 0))), sel);
 /* les sons demandés depuis le dernier relevé */
 const ecouteSons = p => p.evaluate(() => { window.__sons = []; const o = GG.sfx.play; GG.sfx.play = function (n) { window.__sons.push(n); return o.apply(this, arguments); }; });
 const sons = p => p.evaluate(() => window.__sons.splice(0).join(' '));
@@ -810,6 +819,15 @@ async function testJokersEcran(browser) {
     await p.setViewportSize({ width: 360, height: 600 });
     const d3 = await defile(p);
     check('N2 niveau ' + lvl + ' : aucun défilement à 360×616, 24 px au plus à 360×600', d2 <= 0 && d3 <= 24, [d2, d3]);
+    // petits téléphones dans leur navigateur, barres visibles, et téléphone couché
+    const petits = {};
+    for (const [w, h] of [[375, 548], [320, 568], [360, 560], [844, 390]]) {
+      await p.setViewportSize({ width: w, height: h });
+      petits[w + 'x' + h] = [await p.evaluate(() => Math.round(document.querySelector('.bb-board').offsetWidth / 0.8) / 10), await defile(p), await motsDehors(p), await debord(p)];
+    }
+    const q = petits, tous = Object.keys(q).map(k => q[k]);
+    check('petits écrans, niveau ' + lvl + ' : bonbons d’au moins 37 px (40 à 375×548, sans défiler), les mots des jokers tiennent dans leurs boutons',
+      tous.every(m => m[0] >= 37 && m[2] <= -4 && m[3] <= 0) && q['375x548'][0] >= 40 && q['375x548'][1] <= 0 && q['320x568'][1] <= 0 && q['360x560'][1] <= 24, petits);
   }
   await p.setViewportSize({ width: 360, height: 640 });
   const noms = await p.evaluate(() => [...document.querySelectorAll('.bb-jk-btn')].map(b => b.getAttribute('aria-label') + '|' + b.querySelector('.bb-jk-pastille').textContent));
@@ -960,6 +978,8 @@ async function testJokersEcran(browser) {
   // ---- N11 : la démonstration ----
   const avantGo = lvl => `bb.apply(st, 0, { t: 'start', lvl: ${lvl} });`;
   const fantome = () => p.locator('.bb-jk-fantome').count();
+  // (pendant la démonstration, rien n'est armé : la phrase dit tout le geste, jamais « touchez-la encore »)
+  const geste1 = 'Nouveau : touchez Cuillère, puis deux fois une case';
   await poseSac(p, { demo: 0, stock: { cuillere: 1, croix: 1 } });
   await scenario(p, avantGo(1));
   await p.click('.bb-intro [data-a="go"]');
@@ -1009,6 +1029,13 @@ async function testJokersEcran(browser) {
   const neuf = await p.evaluate(() => [...document.querySelectorAll('.bb-jk-nouveau')].map(b => b.dataset.jk).join());
   c = await consigne(p);
   check('N9 animations réduites : pastille « nouveau » sur la Cuillère et une phrase, aucun fantôme', neuf === 'cuillere' && await fantome() === 0 && c.ligne && c.tx === 'Nouveau : touchez Cuillère, puis deux fois une case', [neuf, c]);
+  const phrase = [];
+  for (const [w, h] of [[375, 548], [320, 568]]) {
+    await p.setViewportSize({ width: w, height: h });
+    phrase.push((await p.evaluate(tx => { const t = document.querySelector('.bb-lvl-tag span'), d = t.parentNode, avant = t.textContent; t.textContent = tx; d.classList.add('bb-jk-consigne'); const e = t.scrollWidth - t.clientWidth; t.textContent = avant; return e; }, geste1)));
+  }
+  await p.setViewportSize({ width: 360, height: 640 });
+  check('petits écrans : la phrase du geste est entière à 375×548 et à 320×568', phrase.every(e => e <= 0), phrase);
   await p.click('[data-jk="cuillere"]');
   check('N9 la pastille part au premier armement', await p.locator('.bb-jk-nouveau').count() === 0 && (await lisSac(p)).demo === 1);
   for (const k of ['cuillere', 'croix']) {
@@ -1195,6 +1222,18 @@ async function testConfiserie(browser) {
   g = await p.evaluate(() => ({ jouer: document.querySelector('.bb-map-bas .btn').offsetHeight, tx: document.querySelector('.bb-map-bas .btn').textContent }));
   await ouvreConfiserie(p);
   check('N5 360×640, niveau 9 999 : « Jouer » tient sur une ligne, rien ne déborde', g.jouer <= 58 && g.tx === '🍬 Jouer le niveau 9999' && await debord(p) <= 0, g);
+  // écran étroit : les trois points de stock restent visibles à côté du prix, le solde sur une ligne
+  await poseSac(p, { pts: 9999, stock: { cuillere: 3, croix: 3 } });
+  await ouvreCarte(p);
+  await p.setViewportSize({ width: 320, height: 568 });
+  await ouvreConfiserie(p);
+  await posee(p, '.bb-voile');
+  g = await p.evaluate(() => {
+    const e = document.querySelector('.bb-jk-etal');
+    return { ecart: [...document.querySelectorAll('.bb-jk-article')].map(a => Math.round(a.querySelector('.bb-jk-prix').getBoundingClientRect().left - a.querySelectorAll('.bb-jk-point')[2].getBoundingClientRect().right)), solde: document.querySelector('.bb-jk-solde > span').offsetHeight, large: e.scrollWidth - e.clientWidth };
+  });
+  check('N5 320 px de large : trois points de stock à gauche du prix, solde sur une ligne, rien ne déborde', g.ecart.every(x => x >= 4) && g.solde <= 38 && g.large <= 0 && await debord(p) <= 0, g);
+  await p.setViewportSize({ width: 360, height: 640 });
   await poseCarte(p, 12345);
   await ouvreCarte(p);
   g = await p.evaluate(() => ({ jouer: document.querySelector('.bb-map-bas .btn').offsetHeight, tx: document.querySelector('.bb-map-bas .btn').textContent }));
@@ -1395,6 +1434,16 @@ async function testFinNiveau(browser) {
   const ordre = await p.evaluate(() => { const g = document.querySelector('.bb-jk-gain'), o = document.querySelector('.bb-jk-ouvre'); return !!g && !!o && g.getBoundingClientRect().bottom <= o.getBoundingClientRect().top && getComputedStyle(o).visibility; });
   check('N12 réussite du niveau 2 : « La Confiserie ouvre », après la ligne de gain, avec la clochette', l.ouvre === '🎁 La Confiserie ouvre : un cadeau vous attend !' && ordre === 'visible' && l.tient && / coin@1\.6 bell$/.test(await sons(p)) &&
     sac.kit === 1 && sac.stock.cuillere === 1 && sac.stock.croix === 1 && await debord(p) <= 0, [l, ordre, sac]);
+  // petit téléphone dans son navigateur : « Carte », le chemin du cadeau, se voit sans défiler (même
+  // avec la fenêtre la plus chargée : sucre final sur deux lignes, trois étoiles, pépites)
+  const tient = {};
+  await p.evaluate(() => { const s = document.querySelector('.bb-res .bb-res-score'); if (!document.querySelector('.bb-res-bonus')) s.insertAdjacentHTML('afterend', '<div class="bb-res-bonus">🍬 Sucre final : 10 coups en réserve <b>+23\u202f540</b></div>'); });
+  for (const [w, h] of [[375, 548], [320, 548], [320, 520], [360, 600]]) {
+    await p.setViewportSize({ width: w, height: h });
+    tient[w + 'x' + h] = await p.evaluate(() => { const c = document.querySelector('.bb-res'), b = c.querySelector('[data-a="map"]').getBoundingClientRect(), r = c.querySelector('[data-a="retry"]').getBoundingClientRect(); return [c.scrollHeight - c.clientHeight, b.bottom <= c.getBoundingClientRect().bottom, Math.min(b.height, r.height) >= 40]; });
+  }
+  await p.setViewportSize({ width: 360, height: 640 });
+  check('N12 petits écrans : la fenêtre qui annonce la Confiserie est entière, « Carte » compris', Object.keys(tient).every(k => tient[k][0] <= 0 && tient[k][1] && tient[k][2]), tient);
   await scenario(p, gagnant(3, 12000));
   await finitNiveau(p);
   l = await ligne();

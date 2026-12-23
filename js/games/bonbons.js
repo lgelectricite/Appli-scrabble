@@ -2800,9 +2800,9 @@
       (der ? gainHtml(der) : '') +
       (manque ? '<p class="bb-carte-tx">' + manque + '</p>' : '') +
       (recN > 0 || !sac ? '<p class="bb-res-best">🏅 Record du niveau : ' + nf(recN) + '</p>' : '') +
-      (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><button class="btn" data-a="retry">↻ Rejouer</button>'
-        : '<div class="bb-jk-rab-haut"></div><button class="btn big jeu" data-a="retry">↻ Réessayer</button><div class="bb-jk-rab-bas"></div>') +
-      '<button class="btn link" data-a="map">🗺️ Carte</button></div></div>';
+      (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><div class="bb-res-bas"><button class="btn" data-a="retry">↻ Rejouer</button>'
+        : '<div class="bb-jk-rab-haut"></div><button class="btn big jeu" data-a="retry">↻ Réessayer</button><div class="bb-jk-rab-bas"></div><div>') +
+      '<button class="btn link" data-a="map">🗺️ Carte</button></div></div></div>';
     V.modal.innerHTML = html;
     var carte = V.modal.querySelector('.bb-carte');
     GG.fx.bounceIn(carte);

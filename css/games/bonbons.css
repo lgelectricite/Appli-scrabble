@@ -16,10 +16,12 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   user-select: none; -webkit-user-select: none; padding-top: 2px;
 }
 /* aventure : la rangée de jokers prend 56 px sous le plateau. La réserve est fixée par le test
-   navigateur : aucun défilement à 360×640 ni à 360×616 (appli installée, sous la barre d'état) */
+   navigateur : aucun défilement à 360×640 ni à 360×616 (appli installée, sous la barre d'état).
+   Jamais moins de 300 px : sur un écran très bas (téléphone couché), la page défile un peu plutôt
+   que de rapetisser les bonbons sous le doigt */
 .bb-jeu.bb-jk-ecran {
-  --bb-w: min(100%, calc(100vh - 280px), 560px);
-  --bb-w: min(100%, calc(100dvh - 280px), 560px);
+  --bb-w: min(100%, max(300px, calc(100vh - 280px)), 560px);
+  --bb-w: min(100%, max(300px, calc(100dvh - 280px)), 560px);
 }
 /* le bandeau : coups · objectif · score et étoiles */
 .bb-hud {
@@ -288,7 +290,10 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-lvl-tag.bb-jk-consigne { color: #ffe48a; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
 
 /* la rangée : la carte, la cuillère, l'éclair, comme trois gros bonbons */
-.bb-jk-rangee { width: var(--bb-w); display: flex; align-items: stretch; gap: 8px; }
+.bb-jk-rangee { display: flex; align-items: stretch; gap: 8px; }
+/* le bandeau, la consigne et la rangée ne rapetissent pas avec le plateau : leurs mots n'y
+   tiendraient plus (seule la hauteur manque) */
+.bb-jk-ecran .bb-hud, .bb-jk-ecran .bb-lvl-tag, .bb-jk-rangee { width: min(100%, max(440px, var(--bb-w))); }
 .bb-jk-rangee .bb-carte-btn, .bb-jk-btn {
   position: relative; height: 56px; min-height: 56px; border-radius: 18px; cursor: pointer; touch-action: manipulation;
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
@@ -344,6 +349,35 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-jk-btn.bb-jk-nouveau::after {
   content: 'nouveau'; position: absolute; right: 6px; top: -11px; padding: 2px 8px 3px; border-radius: 999px; pointer-events: none;
   font-size: 12.5px; font-weight: 700; line-height: 1.1; color: #3a2200; background: var(--grad-or); text-shadow: none; box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+
+/* écrans bas (petit téléphone dans son navigateur, barres visibles) : tout se tasse un peu autour
+   du plateau, qui garde ainsi des bonbons de 40 px sans défilement (375×548) */
+@media (max-height: 615px) {
+  .bb-jeu.bb-jk-ecran {
+    gap: 6px; padding-top: 0; margin-bottom: -12px;
+    --bb-w: min(100%, max(300px, calc(100vh - 228px)), 560px);
+    --bb-w: min(100%, max(300px, calc(100dvh - 228px)), 560px);
+  }
+  .bb-jk-ecran .bb-hud { padding: 4px 10px; }
+  .bb-jk-ecran .bb-hud-coups { width: 50px; height: 50px; }
+  .bb-jk-ecran .bb-hud-coups b { font-size: 22px; }
+  .bb-jk-ecran .bb-hud-coups small { font-size: 10px; letter-spacing: .3px; }
+  .bb-jk-rangee .bb-carte-btn, .bb-jk-btn { height: 48px; min-height: 48px; }
+  .bb-jk-rangee .bb-carte-btn { padding: 2px 2px 4px; }
+  .bb-jk-btn .bb-jk-ic { width: 38px; height: 38px; }
+  .bb-jk-tx { gap: 2px; }
+  .bb-jk-pastille { height: 18px; }
+}
+/* écrans étroits (320 px, ou affichage agrandi) */
+@media (max-width: 339px) {
+  .bb-jk-ecran .bb-hud { gap: 5px; padding-left: 7px; padding-right: 8px; }
+  .bb-jk-ecran .bb-hud-score { min-width: 84px; }
+  .bb-jk-ecran .bb-barre { width: 84px; }
+  .bb-jk-ecran .bb-lvl-tag { font-size: 13px; padding: 0; }
+  .bb-jk-rangee { gap: 7px; }
+  .bb-jk-btn { gap: 4px; padding: 0 5px 2px 3px; }
+  .bb-jk-btn .bb-jk-ic { width: 36px; height: 36px; }
 }
 
 /* joker armé : tout le plateau change de teinte et s'entoure d'un halo de la couleur du joker */
@@ -764,6 +798,17 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 }
 .bb-jk-conf .bb-jk-comptoir .btn { flex: 1 1 0; width: auto; margin: 0; min-height: 48px; }
 .bb-jk-conf .btn.link { min-height: 48px; padding: 4px 2px; text-wrap: balance; font-size: 14.5px; line-height: 1.15; color: #ffe9c9; text-decoration: underline; text-underline-offset: 3px; }
+/* écrans étroits : les trois points de stock et le prix tiennent côte à côte, le solde sur une ligne */
+@media (max-width: 349px) {
+  .bb-jk-solde { font-size: 14px; white-space: nowrap; }
+  .bb-jk-solde > span:first-child { gap: 3px; padding: 3px 11px 3px 4px; }
+  .bb-jk-article { grid-template-columns: 68px minmax(0, 1fr) auto; column-gap: 8px; }
+  .bb-jk-schema { width: 68px; height: 68px; }
+  .bb-jk-stock { gap: 3px; }
+  .bb-jk-point { width: 23px; height: 23px; }
+  .bb-jk-prix { min-width: 76px; padding: 0 8px 0 5px; font-size: 20px; }
+  .bb-jk-prix .bb-jk-pepite { width: 25px; height: 25px; }
+}
 
 /* ---------------- les fenêtres de résultat : la tirelire et le Rab ---------------- */
 .bb-res { max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); overflow-y: auto; overscroll-behavior: contain; }
@@ -799,7 +844,25 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-carte .btn.bb-jk-rab.confirme { color: #4a2600; border-color: #fff; background: linear-gradient(180deg, #fff2ad, #ffcf42 46%, #ff9f1c); }
 .bb-jk-rab-non { margin: 10px 0 0; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--txt-2); text-wrap: balance; }
 /* écrans très courts : les fenêtres de résultat se tassent avant de défiler */
+.bb-res-bas { display: contents; }
 @media (max-height: 640px) {
   .bb-res { padding-top: 14px; padding-bottom: 8px; }
   .bb-res .bb-carte-lvl { margin-bottom: 6px; font-size: 27px; }
+}
+/* (petit téléphone dans son navigateur) « Carte », le chemin vers le cadeau de la Confiserie, reste
+   en vue : « Rejouer » et « Carte » côte à côte, étoiles plus petites */
+@media (max-height: 615px) {
+  .bb-res.bb-carte { padding-top: 10px; }
+  .bb-res .bb-carte-lvl { margin-bottom: 2px; font-size: 23px; }
+  .bb-res .bb-res-titre { margin-bottom: 2px; font-size: 31px; }
+  .bb-res .bb-etoiles { height: 62px; margin: 0 0 4px; }
+  .bb-res .bb-etoile { font-size: 46px; }
+  .bb-res .bb-etoile.e2 { font-size: 58px; }
+  .bb-res .bb-res-score { font-size: 29px; line-height: 1.15; }
+  .bb-res .bb-res-bas { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .bb-res .bb-res-bas .btn:not(.big) { flex: 1 1 0; width: auto; min-width: 0; margin: 0; }
+}
+/* (plus bas encore, le record laisse sa place à la ligne qui annonce l'ouverture) */
+@media (max-height: 540px) {
+  .bb-res .bb-jk-ouvre ~ .bb-res-best { display: none; }
 }
