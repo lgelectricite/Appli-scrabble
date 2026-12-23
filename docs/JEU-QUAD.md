@@ -59,13 +59,20 @@ d’enfoncement), `n`, `roulement`, `creuse` 0..1 (facilité à creuser une orni
 - `quad.json` : `{version, cartes:{id:{nom, x0, z0, cote}}, fichiers:{chemin: octets}}`. La table des matières, seule adresse sans version ; écrite par
   `outils/quad/table.py`, qui pèse les fichiers présents.
 - `cartes/<id>-relief.bin` : relief laser 2 561 × 2 561 nœuds (1 m, nœud 0 en `(x0, z0)`), ondelettes et codage arithmétique. Erreur visée 3 cm, plus fine
-  près des pistes. Lisible dans l’ordre des carreaux, par tranches.
-- `cartes/<id>-sol.bin` (GGP1), sections : `nature` u8 1 281² (nœuds à 2 m, n° du § 3.1), `humide` u8 641² (4 m), `arbres` u8 641² (hauteur de la végétation,
-  0,125 m par pas), `famille` u8 641² (essence, § 3.3), `eau` i16 641² (altitude de l’eau en dm, −32 768 : à sec) et `courant` i8 641² × 2 (dm/s), `pistes` f32
-  (x, z, largeur) avec `meta.pistes [{nom, nature, debut, n, sens}]`, `murs` f32 (x, z, cap, l, L, y0, y1), `meta.lieux`, `meta.departs`, `meta.limite` (polygone roulable).
+  près des pistes. Décodé par `js/sim/quad-relief.js` : `GG.sim.quadRelief.decoder(tampon, {surPart(0..1)}) → Promise<{n:2561, pas:1, unite, zero, h:Int16Array}>`
+  (hauteur = zero + h × unite), carreau après carreau, en rendant la main.
+- `cartes/<id>-sol.bin` (GGP1 ; le lecteur commun `outils.lirePaquet` ne connaît que u8, u16 et i16), sections : `nature` u8 1 281² (nœuds à 2 m, n° du § 3.1),
+  `humide` u8 641² (4 m), `arbres` u8 641² (hauteur de la végétation, 0,125 m par pas), `famille` u8 641² (essence, § 3.3), `eau` i16 641² (altitude de l’eau en
+  5 cm, −32 768 : à sec), `courant` u8 641² × 2 (0,1 m/s par pas, 128 = nul), `pistes` u16 × 3 (x et z depuis le coin, largeur ; 5 cm par pas) avec
+  `meta.pistes [{nom, nature, debut, n}]` (en points), `murs` u16 × 7 (x, z, cap en 0,01°, l, L, y0, y1 en 5 cm), `meta.lieux [{nom, x, z}]`,
+  `meta.departs [{id, nom, x, z, cap}]`, `meta.limite [[x, z], …]` (contour roulable).
 - `cartes/<id>-photo.webp` : photo aérienne du carré, 2 048², nord en haut.
-- `matieres/couleur.webp` et `matieres/relief.webp` : planches de carreaux 512² (couleur + hauteur en alpha ; normale xy, rugosité en bleu, creux en alpha), ordre
-  dans `matieres/matieres.json` `[{id, nature, taille (m), …}]`. `nature/roches.bin`, `nature/plantes.bin` et leurs images. `vehicules/`. `CREDITS.md`.
+- `matieres/couleur.webp` : planche opaque de carreaux 512² (vraie couleur) ; `matieres/relief.webp` : planche **grise**, quatre carreaux par matière (normale x, normale y,
+  hauteur, rugosité). Ordre et échelle dans `matieres/matieres.json` `[{id, natures:[n°], taille (m), moyenne:[r,g,b], …}]`.
+- `nature/roches.bin`, `nature/plantes.bin` et leurs images. `vehicules/`. `CREDITS.md`.
+
+**Aucune donnée dans la couche alpha d’une image** : l’iPhone la prémultiplie. L’alpha ne sert qu’à détourer les feuillages. Les données (normales, rugosité, hauteur,
+occlusion) vont dans des planches grises, où WebP garde toute la finesse, et sont assemblées en textures RGBA sur la carte graphique, au chargement.
 
 ### 3.3 Essences (`quadSol.ESSENCES`)
 
@@ -127,7 +134,7 @@ v = quadPhysique.creer(id, sol, {x, z, cap, pression:'normale'|'basse', charge (
 quadPhysique.aider(v, joueur, reglages, dt, ordres) → ordres        une fois par image
 quadPhysique.pas(v, ordres, dt)                                     sous-pas fixes (1/240 s ou mieux), dt 0..0,1
 quadPhysique.replacer(v, {x, z, cap, vitesse}) ; .redresser(v)      sur ses roues, sans à-coup
-quadPhysique.accrocher(v, {x, y, z, tronc|objet}) → bool ; .decrocher(v)      treuil
+quadPhysique.accrocher(v, {x, y, z} | {vehicule:w}) → bool ; .decrocher(v)      treuil (le câble tire aussi l’autre véhicule)
 ```
 
 `joueur` = `{direction −1..1 (+ droite), gaz 0..1, freins 0..1, arriere:bool, mode:'2rm'|'4rm'|'bloque', blocageAr:bool, gamme:'H'|'L', treuil −1|0|1,
@@ -140,7 +147,7 @@ penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre}` ; `ordres
 v.x v.y v.z           origine du repère du véhicule (§ 2)     v.q {x,y,z,w}   v.v {x,y,z} vitesse du centre de gravité   v.w {x,y,z} rotation, repère caisse
 v.cap v.tangage v.roulis v.vitesse (m/s, vers l’avant) v.auSol (nombre de roues) v.air (s depuis le décollage) v.retourne (s passées couché ou sur le toit)
 v.roues[i] = {x,y,z centre (monde), course (m, + = comprimée, 0 = repos), braquage (rad), angle (rad), omega, charge (N), glisse −1..1+, derive (rad),
-              enfonce (m), contact:bool, nature, moteur (N·m), patine 0..1, nx,ny,nz}
+              enfonce (m), contact:bool, nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
 v.moteur = {tours, regime 0..1, charge 0..1, marche, noye 0..1}   v.boite = {rapport:'P'|'R'|'N'|'L'|'H'|1..5, gamme, ratio}
 v.transmission = {mode, avant:bool bloqué, arriere:bool bloqué, engage 0..1}
 v.pilote = {avant, cote, debout, ejecte:bool}   v.treuil = null | {x,y,z, longueur, force (N), sens, tendu:bool}
@@ -214,6 +221,9 @@ roue s’emballe, maintien en pente, retournement évité si possible ; vitesse 
 maintien en pente. `realiste` : rien, sauf la posture automatique tant que le joueur ne la prend pas en main.
 Le mode de transmission et la gamme restent **toujours** au joueur ; en assisté, une phrase et un bouton qui bat les conseillent au bon moment.
 
+`pas` avance par sous-pas fixes et garde le reste ; les champs publiés (`v.x`, `v.q`, roues) sont interpolés entre les deux derniers sous-pas : l’image ne tremble pas,
+quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`, ses objets sont réutilisés.
+
 ## 6. L’image
 
 ### 6.1 Budget par image (iPhone, qualité normale)
@@ -258,14 +268,25 @@ D.phares(x, y, z, dx, dy, dz, force)          D.preparer(x, z) → Promise     D
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Eau : surface à la hauteur donnée par le sol, courant, transparence selon la profondeur, écume aux pierres, gerbes sous les roues.
 
-### 6.4 `js/sim/quad-nature.js` → `GG.sim.quadNature` (roches, arbres, buissons, herbe)
+### 6.4 La nature : `js/sim/quad-fenetre.js` et `js/sim/quad-nature.js`
 
 ```
-quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite}) → Promise<n>
+quadFenetre.creer({THREE, renderer, sol}) → W        la fenêtre fine sur la carte graphique, partagée par le sol et la nature
+W.tH (R32F 512², hauteur)  W.tN (RGBA8, comme F.N)  W.tT (R8, nature)     tores : texel (i & 511, j & 511) = point (i, j) compté depuis (x0, z0), pas 12,5 cm
+W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (coin i, j, validité)}   W.maj(ms) → blocs envoyés   W.detruire()
+
+quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite, fenetre:W}) → Promise<n>
 n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (l’herbe et les buissons se couchent sous les roues)   n.stats()   n.detruire()
 ```
 
-Placement tiré du sol (`S.arbresDe(cx, cz)`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, fondus sans saut.
+Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, fondus sans saut ; au loin, des images
+(imposteurs) fabriquées au chargement à partir des mêmes modèles. Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de
+normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
+
+- `nature/roches.bin` : `meta.roches [{id, nature, a, b, c (m), niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2, `uv` u16×2, `ix` u16,
+  `empreintes` u8 32² par roche (0 : hors de la roche ; 255 : sommet). Image grise `nature/roches.webp` (normale x, normale y, creux, hauteur).
+- `nature/plantes.bin` : `meta.plantes [{essence, variantes:[{h, r, niveaux:[…]}]}]` ; sections `pos`, `nor`, `uv`, `ix` et `vie` u8×2 (souplesse au vent, ombre propre).
+  Images `nature/plantes.webp` (couleur et détourage) et `nature/plantes-relief.webp` (grise : normale x, normale y, translucidité, rugosité).
 
 ### 6.5 Modèles : `data/quad/vehicules/<id>.bin` (GGP1) et `js/sim/quad-modeles.js` → `GG.sim.quadModeles`
 
@@ -277,9 +298,13 @@ m.groupe   m.maj(v, dt)   m.phares(k)   m.salir(boue 0..1, poussiere 0..1)   m.r
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
 (ou `bras_k`, ou `brasAr` pour un pont rigide), `amortoHaut_k`, `amortoBas_k`, `ressort_k`, `biellette_k`, `cardan_k` ; `treuil`.
-Sections : `pos` u16 ×3 (dans `meta.boite`), `nor` u8 ×2 (octaèdre), `uv` u16 ×2, `os` u8, `ix` u16 ou u32, et les mêmes suffixées `L` pour le modèle de loin.
-`meta` : `{id, boite, pieces:[{nom, parent, pivot:[x,y,z], axe}], reperes:{…}, materiaux, lots:[{materiau, debut, n}]}`.
-Cartes cuites par véhicule : `<id>-couleur.webp` (couleur, alpha = zone de la livrée) et `<id>-relief.webp` (R, V normale ; B occlusion ; alpha rugosité), 1 024².
+Sections : `pos` u16 ×3 (dans `meta.boite`), `nor` u8 ×2 (octaèdre), `uv` u16 ×2, `os` u8, `liv` u8 (part de la couleur de livrée), `met` u8 (métal),
+`lum` u8 (0 rien, 1 phares, 2 feux arrière, 3 écran), `ix` u16, et les mêmes suffixées `L` pour le modèle de loin.
+`meta` : `{id, boite, pieces:[{nom, parent, pivot:[x,y,z], axe:[x,y,z], bout:[x,y,z], sur}], reperes:{mainG, mainD, piedG, piedD, assise, oeil, treuil, phareG, phareD, feuG, feuD…},
+lots:[{materiau:'plein'|'verre', debut, n}]}`, tout dans le repère du véhicule au repos. `axe` : charnière ; `bout` : l’autre attache au repos (rotule d’un triangle, bas d’un
+amortisseur, croisillon extérieur d’un cardan) et `sur` la pièce qui la porte. L’image oriente chaque pièce de son pivot vers son bout : bras, amortisseurs et cardans suivent la roue.
+Cartes cuites par véhicule : `<id>-couleur.webp` (1 024² opaque ; les zones de livrée y sont peintes en gris clair, multipliées par la teinte choisie) et
+`<id>-relief.webp` (2 048² **gris**, quatre quarts : normale x, normale y, occlusion, rugosité).
 Pilote : `pilote.bin`, maillage à 20 os (quatre poids par sommet), posé par cinématique inverse : mains aux poignées, pieds aux repose-pieds, bassin selon
 `v.pilote`, tête qui garde l’horizon. Triangles : quad 24 000, buggy 30 000, pilote 9 000 ; de loin 3 000 et 1 200.
 
@@ -296,24 +321,57 @@ Pilote : `pilote.bin`, maillage à 20 os (quatre poids par sommet), posé par ci
 
 ## 8. Missions, sorties libres, progression
 
-- Table légère dans `js/games/quad.js` (`MISSIONS`, `CHAPITRES`), tracés et obstacles dans `js/sim/quad-missions.js`, règles pures testées dans Node
-  par un pilote simulé (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission**.
-- Six chapitres : École (4×4, courte, blocage, treuil), Franchissement, Randonnée, Chronos, Coups de main (dépannage, chargement), Trial (portes et pénalités).
+- Table légère dans `js/games/quad.js` : `CHAPITRES [{id, nom, carte?, etoiles (pour l’ouvrir)}]` et `MISSIONS [{id, chapitre, nom, carte, vehicule, heure, meteo, texte, objectifs:[3
+  phrases], minutes}]`. Tracés, obstacles et règles dans `js/sim/quad-missions.js`, pur calcul, avec les mêmes identifiants, essayés dans Node par un pilote simulé
+  (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission**.
 - Trois étoiles = trois objectifs montrés avant de partir ; la première est toujours « Mission accomplie ». Échec doux, reprise immédiate au dernier passage.
-- Sortie libre : terrain, véhicule, heure, temps ; chronos avec fantôme ; « Chacun son tour » pour jouer à plusieurs sur un seul téléphone.
-- `localStorage['gg-quad']` : `{m:{id:{e:[0|1,0|1,0|1], s, t, n}}, chronos:{…}, reglages:{…}, libre:{…}, vus:{…}, sorties:n}`, toujours relu avec méfiance.
+- Sortie libre : terrain, véhicule, couleur, départ, heure, temps ; chronos avec fantôme ; « Chacun son tour » pour jouer à plusieurs sur un seul téléphone.
+- `localStorage['gg-quad']` : `{m:{id:{e:[0|1,0|1,0|1], s, t, n}}, chronos:{parcours:{t, v, f}}, reglages:{…}, libre:{…}, vus:{…}, sorties:n, km:n}`, toujours relu avec méfiance.
+
+| Chapitre | Missions (id : nom, terrain, véhicule) |
+| --- | --- |
+| `ecole` École 4×4 | `premiers-tours` : Premiers tours, barnabe, grillon · `quatre-roues` : À quatre roues, barnabe, sanglier · `gamme-courte` : Courte et doucement, barnabe, sanglier · `ponts-croises` : Les ponts croisés, barnabe, sanglier · `treuil` : Au bout du câble, esteron, sanglier |
+| `franchir` Franchissement | `lapiaz` : Le lapiaz, barnabe, sanglier · `escalier` : L’escalier de pierre, barnabe, tarasque · `pierrier-rouge` : Le pierrier rouge, esterel, sanglier · `gue` : Le grand gué, esteron, sanglier · `bourbier` : Le bourbier des Iscles, esteron, tarasque |
+| `randonnee` Randonnée | `tour-plateau` : Le tour du plateau, barnabe, sanglier · `balcon` : Le balcon sur la mer, esterel, grillon · `remontee` : La remontée de l’Estéron, esteron, tarasque · `nuit-monges` : Nuit au col des Monges, esterel, sanglier |
+| `chronos` Chronos | `speciale-barnabe`, `speciale-esterel`, `speciale-esteron` : une spéciale par terrain, sauterelle ou tarasque · `rivaux` : Trois contre la montre, esterel, sauterelle |
+| `secours` Coups de main | `depannage` : Le buggy en panne, esteron, sanglier · `berger` : Le foin du berger, barnabe, sanglier · `citerne` : La citerne des pompiers, esterel, tarasque · `colis` : Le colis de Nougueiret, barnabe, sauterelle |
+| `trial` Trial | `trial-1` à `trial-5` : zones à portes, de facile à terrible, sanglier puis tarasque |
+
+### 8.1 Lancement
+
+```
+GG.sim.quadJeu.lancer({
+  mission: id | null,
+  libre: {carte, vehicule, couleur, depart, heure, meteo, jeu:'balade'|'chrono', parcours} | null,
+  tour: {nom, rang, sur, meilleur:{nom, t}} | null,                         « Chacun son tour »
+  reglages, donnees (décor commun, par charge.js), paquets (par quad-charge.js), accord (inclinaison), fantome, qualite, echelleFixe, allegee,
+  noter(res), regler(cle, valeur), surFin(res) })
+res = {mission, reussi, etoiles:[0|1,0|1,0|1], temps (s), penalites, distance (m), quitte:bool, stats:{vmax (km/h), air (s), tonneaux, treuil, patine (s)}, fantome}
+```
+
+Réglages : `commande 'incliner'|'doigt'`, `sensibilite` 0,5..1,6, `aide 'assiste'|'normal'|'realiste'`, `boite 'auto'|'manuelle'`, `posture 'auto'|'incliner'`, `qualite
+'auto'|'eco'|'normale'|'haute'`, `vue 'poursuite'|'franchir'|'pilote'`, `gaucher` bool, `son` 0..1, `musique` bool, `vibre` bool, `unite 'kmh'`.
 
 ## 9. Chargement et hors ligne
 
-`js/sim/quad-charge.js` → `GG.sim.quadCharge` : `poids()`, `tout({signal, progres})`, `paquet(chemin)`, `image(chemin)`. Cache à lui (`gggames-quad-1`), adresses
-versionnées par la taille, reprise après coupure, trois essais, dépaquetage hors du fil principal quand c’est possible.
-Le décor commun et les scripts viennent de `charge.js` (`SCRIPTS.quad`, `GLOBAL`). `sw.js` garde le cache du jeu et laisse passer les demandes du chargeur.
+```
+GG.sim.quadCharge.poids(carte?) → Promise<{octets, manquants, vide}>       tout le jeu, ou ce qu’il faut pour une carte
+GG.sim.quadCharge.jeu({carte, vehicules:[ids], signal, progres(fait, total, texte)}) → Promise<paquets>
+paquets = {json(chemin), tampon(chemin) → ArrayBuffer, image(chemin) → ImageBitmap|Image, table}       chemins relatifs à data/quad/, déjà en mémoire ou dans le cache
+GG.sim.quadCharge.effacer()
+```
+
+- Cache à lui (`gggames-quad-1`), adresses versionnées par la taille (`?v=octets`, table `quad.json`), 25 s de patience par fichier, trois essais, reprise après coupure, ménage
+  des anciennes versions. D’abord ce que demande la carte choisie ; le reste se complète ensuite, sans gêner.
+- Le décor commun, three.js et les scripts viennent de `charge.js` (`SCRIPTS.quad`, `GLOBAL`), sans les postes de pilotage de l’avion.
+- `sw.js` garde ce cache et laisse passer les demandes marquées du chargeur. Hors ligne, tout ce qui a été chargé se joue ; le reste le dit clairement.
 
 ## 10. Fichiers
 
 | Fichier | Rôle |
 | --- | --- |
 | `js/games/quad.js`, `css/games/quad.css` (préfixe `qd-`) | tuile, menu, missions, progression |
+| `js/sim/quad-relief.js` | décodeur du relief laser |
 | `js/sim/quad-sol.js` | terrain : hauteurs, natures, ornières, objets, eau |
 | `js/sim/quad-physique.js` | conduite |
 | `js/sim/quad-decor.js`, `js/sim/quad-nature.js`, `js/sim/quad-modeles.js` | image |
