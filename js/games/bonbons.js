@@ -2480,7 +2480,7 @@
       '<div class="bb-jk-auvent" aria-hidden="true"><i></i></div>' +
       '<div class="bb-jk-etal"><div class="bb-jk-bocaux" aria-hidden="true">' + bocaux + '</div>' +
       '<p class="bb-jk-solde"><span aria-hidden="true">' + PEPITE + '<b></b> <span class="bb-jk-mot"></span></span><span class="bb-jk-lu" role="status"></span></p>' +
-      (accueil ? '<p class="bb-jk-accueil">' + colle('Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
+      (accueil ? '<p class="bb-jk-accueil"><span class="bb-jk-bienvenue">' + colle('Bienvenue à la Confiserie ! ') + '</span>' + colle('Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
       articleHtml('cuillere') + articleHtml('croix') + articleHtml('pochette') +
       '<p class="bb-jk-note">' + colle('Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.') + '</p>' +
       '<p class="bb-jk-note">Chaque record battu remplit la tirelire.</p></div>' +

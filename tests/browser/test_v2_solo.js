@@ -1242,17 +1242,26 @@ async function testConfiserie(browser) {
   await p.click('[data-a="annule"]');
   sac = await lisSac(p);
   check('N5 Pochette-surprise : « Annuler » la reprend', sac.pts === prix.pochette + 3 && sac.stock.pochette === 1, sac);
-  // les trois articles se lisent en entier sans défiler, sur tous les téléphones, à sec comme fortuné ;
-  // le nom ne touche ni les points de stock ni le prix, « Fermer » reste à l'écran
+  // mémoire pleine : rien n'est acheté, et le texte court tient à côté du prix
+  await p.evaluate(() => { const o = window.__poser = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'gg-bonbons-sac') throw new Error('plein'); return o.call(this, k, v); }; });
+  await p.waitForTimeout(400);
+  await prixDe(p, 'pochette').click();
+  e = await etalage(p);
+  await p.evaluate(() => { Storage.prototype.setItem = window.__poser; });
+  check('N5 mémoire du téléphone pleine : aucun achat, l’article le dit', e.pochette === '1 | 1 sur 3 en stock | false | Mémoire du téléphone pleine' && (await lisSac(p)).pts === prix.pochette + 3 && e.annule === 0, e);
+  // les trois articles se lisent en entier sans défiler, sur tous les téléphones, à sec comme fortuné,
+  // et dès le premier passage, sous le bandeau du cadeau ; le nom ne touche ni les points de stock ni
+  // le prix, « Fermer » reste à l'écran ; un doigt d'enfant (44 px) et des yeux de grand-parent (14 px)
   const mal = [];
-  for (const pts of [0, 500]) {
-    await poseSac(p, { pts, stock: { cuillere: 1, croix: 2, pochette: 3 } });
+  for (const [pts, kit] of [[0, 2], [500, 2], [47, 1]]) {
+    await poseSac(p, { pts, kit, stock: { cuillere: 1, croix: 2, pochette: 3 } });
     await ouvreCarte(p);
     await ouvreConfiserie(p);
     await posee(p, '.bb-voile');
-    for (const [w, h] of [[320, 568], [360, 640], [375, 548], [375, 667], [375, 812], [390, 664], [390, 844], [430, 932]]) {
+    for (const [w, h] of [[320, 548], [320, 568], [360, 560], [360, 640], [375, 548], [375, 667], [375, 812], [390, 664], [390, 797], [390, 844], [430, 932]]) {
       await p.setViewportSize({ width: w, height: h });
       const m = await p.evaluate(() => {
+        const taille = x => parseFloat(getComputedStyle(x).fontSize), lignes = x => { const g = document.createRange(); g.selectNodeContents(x); return new Set([...g.getClientRects()].map(r => Math.round(r.top))).size; };
         const t = document.querySelector('.bb-jk-etal'), r = t.getBoundingClientRect(), c = document.querySelector('.bb-jk-conf').getBoundingClientRect(), f = document.querySelector('[data-a="ferme"]').getBoundingClientRect();
         const boite = x => { const g = document.createRange(); g.selectNodeContents(x); return g.getBoundingClientRect(); };
         const croise = (a, b) => a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom - 1 && b.top < a.bottom - 1;
@@ -1263,16 +1272,17 @@ async function testConfiserie(browser) {
           if (q.top < r.top || q.bottom > r.bottom + 1) v.push(i + ' coupé');
           if (tx.some(x => croise(x, st) || croise(x, pr)) || croise(st, pr)) v.push(i + ' se chevauche');
           if (tx.concat(st, pr).some(x => x.width && (x.left < q.left || x.right > q.right || x.bottom > q.bottom))) v.push(i + ' déborde');
-          if (pr.height < 36 || pr.width < 72) v.push(i + ' prix trop petit');
+          if (pr.height < 44 || pr.width < 64) v.push(i + ' prix trop petit');
+          if (taille(a.querySelector('p')) < 14 || taille(a.querySelector('.bb-jk-manque')) < 13.5 || lignes(a.querySelector('p')) > 2 || lignes(a.querySelector('.bb-jk-manque')) > 1) v.push(i + ' texte trop petit ou trop long');
         });
         if (c.top < 0 || c.bottom > innerHeight || f.bottom > c.bottom || t.scrollWidth > t.clientWidth) v.push('fenêtre');
         return v;
       });
-      if (m.length || await debord(p) > 0) mal.push([pts, w + 'x' + h, m]);
+      if (m.length || await debord(p) > 0) mal.push([kit === 1 ? 'premier passage' : pts, w + 'x' + h, m]);
     }
     await p.setViewportSize({ width: 360, height: 640 });
   }
-  check('N5 les trois articles entiers et lisibles sans défiler, de 320×568 à 430×932, sans pépites comme avec', mal.length === 0, mal);
+  check('N5 les trois articles entiers et lisibles sans défiler, prix de 44 px, de 320×548 à 430×932, sans pépites comme avec, dès le premier passage', mal.length === 0, mal);
 
   // ---- les grands nombres ----
   await poseSac(p, { pts: 9999 });
@@ -1281,7 +1291,7 @@ async function testConfiserie(browser) {
   g = await p.evaluate(() => ({ jouer: document.querySelector('.bb-map-bas .btn').offsetHeight, tx: document.querySelector('.bb-map-bas .btn').textContent }));
   await ouvreConfiserie(p);
   check('N5 360×640, niveau 9 999 : « Jouer » tient sur une ligne, rien ne déborde', g.jouer <= 58 && g.tx === '🍬 Jouer le niveau 9999' && await debord(p) <= 0, g);
-  // écran étroit : les trois points de stock restent visibles à côté du prix, le solde sur une ligne
+  // écran étroit : les trois points de stock restent visibles entre le nom et le prix, le solde sur une ligne
   await poseSac(p, { pts: 9999, stock: { cuillere: 3, croix: 3 } });
   await ouvreCarte(p);
   await p.setViewportSize({ width: 320, height: 568 });
@@ -1289,9 +1299,11 @@ async function testConfiserie(browser) {
   await posee(p, '.bb-voile');
   g = await p.evaluate(() => {
     const e = document.querySelector('.bb-jk-etal');
-    return { ecart: [...document.querySelectorAll('.bb-jk-article')].map(a => Math.round(a.querySelector('.bb-jk-prix').getBoundingClientRect().left - a.querySelectorAll('.bb-jk-point')[2].getBoundingClientRect().right)), solde: document.querySelector('.bb-jk-solde > span').offsetHeight, large: e.scrollWidth - e.clientWidth };
+    const nom = a => { const g = document.createRange(); g.selectNodeContents(a.querySelector('h3')); return g.getBoundingClientRect().right; };
+    return { ecart: [...document.querySelectorAll('.bb-jk-article')].map(a => { const q = a.querySelectorAll('.bb-jk-point'), d = q[2].getBoundingClientRect();
+      return [q[0].getBoundingClientRect().left - nom(a), a.querySelector('.bb-jk-prix').getBoundingClientRect().top - d.bottom, a.getBoundingClientRect().right - d.right].map(Math.round); }), solde: document.querySelector('.bb-jk-solde > span').offsetHeight, large: e.scrollWidth - e.clientWidth };
   });
-  check('N5 320 px de large : trois points de stock à gauche du prix, solde sur une ligne, rien ne déborde', g.ecart.every(x => x >= 4) && g.solde <= 38 && g.large <= 0 && await debord(p) <= 0, g);
+  check('N5 320 px de large : trois points de stock entre le nom et le prix, solde sur une ligne, rien ne déborde', g.ecart.every(x => x[0] >= 6 && x[1] >= 2 && x[2] >= 6) && g.solde <= 38 && g.large <= 0 && await debord(p) <= 0, g);
   await p.setViewportSize({ width: 360, height: 640 });
   await poseCarte(p, 12345);
   await ouvreCarte(p);
@@ -1327,7 +1339,7 @@ async function testPochette(browser) {
   for (const lvl of [1, 20, 41, 60]) {
     await scenario(p, avantJouer(lvl));
     await posee(p, '.bb-voile');
-    for (const [w, h] of [[320, 568], [360, 640], [375, 548], [375, 667], [390, 664], [390, 844], [430, 932]]) {
+    for (const [w, h] of [[320, 568], [360, 640], [375, 548], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390], [667, 331]]) {
       await p.setViewportSize({ width: w, height: h });
       const m = await p.evaluate(() => {
         const c = document.querySelector('.bb-intro'), r = c.getBoundingClientRect(), b = c.querySelector('.bb-jk-poch').getBoundingClientRect(), j = c.querySelector('[data-a="go"]').getBoundingClientRect(), v = [];
@@ -1335,13 +1347,14 @@ async function testPochette(browser) {
         if (b.bottom > j.top || b.height < 60 || j.height < 44 || Math.abs(b.width - j.width) > 1) v.push('boutons');
         const t = c.querySelector('.bb-jk-poch-tx').getBoundingClientRect(), k = c.querySelector('.bb-jk-coche').getBoundingClientRect();
         if (t.right > k.left || k.right > b.right || t.bottom > b.bottom) v.push('mots');
+        if (parseFloat(getComputedStyle(c.querySelector('.bb-carte-seuils')).fontSize) < 12) v.push('seuils trop petits');
         return v;
       });
       if (m.length || await debord(p) > 0) mal.push([lvl, w + 'x' + h, m]);
     }
     await p.setViewportSize({ width: 390, height: 844 });
   }
-  check('fenêtre de début : entière sans défiler de 320×568 à 430×932, la pochette d’un bloc juste au-dessus de « Jouer ! »', mal.length === 0, mal);
+  check('fenêtre de début : entière sans défiler de 320×568 à 430×932, et téléphone couché, la pochette d’un bloc juste au-dessus de « Jouer ! »', mal.length === 0, mal);
   let b = await bascule(p);
   check('pochette au repos : un seul bouton, non choisi, son stock et son nom accessible',
     !b.on && b.mot === AU_REPOS && b.pastille === '×2' && b.label === 'Pochette-surprise : 2 en stock. ' + AU_REPOS && await p.locator('.bb-intro button').count() === 3, b);
