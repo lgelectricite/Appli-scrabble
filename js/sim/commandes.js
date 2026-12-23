@@ -7,6 +7,7 @@
  *       (toujours le même objet, réutilisé : à lire tout de suite ; tangage > 0 = nez vers le haut)
  *   c.regler({inclinaison, inverse, sensibilite, gaucher, realiste | assistance})   c.etat(id, bool | 'texte')
  *   c.visible(bool)   c.gaz(v)   c.calibrer()   c.montrer(id, bool)   c.detruire()
+ *   c.bute(id, bool)   au bout de sa course (volets sortis à fond…), le bouton pâlit      c.refuse(id)   il secoue la tête : non, rien à faire
  *
  * boutons : [{ id, icone, texte, nom, bascule, maintien, place }] — icone : un nom de ICONES, ou un emoji ; nom : ce que dit le lecteur d'écran.
  * Sans `boutons`, un avion reçoit BOUTONS_AVION. Identifiants d'actions, communs aux boutons, au clavier
@@ -472,6 +473,12 @@
         else if (b.on !== !!v) { b.on = !!v; b.el.classList.toggle('on', b.on); if (b.d.bascule) b.el.setAttribute('aria-pressed', String(b.on)); }
       },
       montrer: function (id, v) { if (boutons[id]) boutons[id].el.classList.toggle('cache', !v); },
+      refuse: function (id) {
+        var b = boutons[id]; if (!b) return;
+        clearTimeout(b.non); b.el.classList.remove('non'); void b.el.offsetWidth; b.el.classList.add('non');
+        b.non = setTimeout(function () { b.el.classList.remove('non'); }, 450); /* sinon la secousse repart toute seule au retour d’une vue */
+      },
+      bute: function (id, v) { var b = boutons[id]; v = !!v; if (!b || !!b.bute === v) return; b.bute = v; b.el.classList.toggle('bute', v); b.el.setAttribute('aria-disabled', String(v)); },
       visible: function (v) {
         if (montre === !!v) return;
         montre = !!v;

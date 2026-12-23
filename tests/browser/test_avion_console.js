@@ -43,8 +43,10 @@ function monter(o) {
   const N = window.J = { st, a, s, p, t, c, e, cmd, sons, recus: [] };
   N.k = S.console.creer({ ecran: e, avion: o.avion, systemes: s, pilote: p, meteo: t, unites: R.unites, reglages: R, nuit: o.nuit || 0, consignes: c, sons: { jouer(n) { sons.push(n); } },
     surCommande(q, x, ok) { N.recus.push([q, x, ok]); if (['gaz', 'volets', 'aerofreins', 'inverseurs'].includes(q)) c[q] = x; } });
-  if (!sol) p.engager(true, a);
-  N.pas = dt => { s.pas(a, { exterieur: 5, givrage: 0, pluie: 0 }, dt); if (!sol) { p.joueur(0, 0, 0, c.gaz, dt); p.pas(a, mi, dt, c); } S.vol.pas(a, c, mi, dt); t.maj(dt, a); s.evenements.length = 0; if (p.evenements) p.evenements.length = 0; };
+  if (!sol) { p.joueur(0, 0, 0, c.gaz, 1 / 60); p.engager(true, a); }
+  /* la manette comme dans le jeu (B.avant et B.apres) : ce que l’automanette y écrit n’est pas un geste du joueur ; un geste garde la main 0,6 s */
+  let fin = null, main = 0, tenu = 0;
+  N.pas = dt => { s.pas(a, { exterieur: 5, givrage: 0, pluie: 0 }, dt); if (!sol) { const auto = p.etat.engage && !p.modes.gazManuel; if (auto && fin !== null && Math.abs(c.gaz - fin) > 0.005) { tenu = 0.6; main = c.gaz; } if (tenu > 0) { tenu -= dt; c.gaz = main; } p.joueur(0, 0, 0, !auto || tenu > 0 ? c.gaz : null, dt); p.pas(a, mi, dt, c); if (tenu > 0 && p.modes.gazManuel) c.gaz = main; fin = c.gaz; } S.vol.pas(a, c, mi, dt); t.maj(dt, a); s.evenements.length = 0; if (p.evenements) p.evenements.length = 0; };
   N.voir = d => { for (let i = 0; i < d * 60; i++) { N.pas(1 / 60); N.k.maj(a, 1 / 60); } };
   N.fige = d => { for (let i = 0; i < d * 60; i++) N.k.maj(a, 1 / 60); };
   N.voir(1);
@@ -151,12 +153,63 @@ function cibles() {
   const cl = await lit(() => { J.recus.length = 0; J.k.ouvrir('systemes'); J.voir(0.3); const b = [...document.querySelectorAll('.sk-corps button')].find(x => /^Alternateur|^Générat|^Batterie/.test(x.getAttribute('aria-label'))); b.focus(); b.click(); J.voir(0.3); return { n: b.getAttribute('aria-label'), r: J.recus.slice() }; });
   check('un clic seul (clavier, lecteur d’écran) actionne la commande et change son étiquette', cl.r.length === 1 && cl.r[0][2] === true, cl);
   m = await parNom(p, 'Systèmes'); await glisse(p, m, 0, 70); check('glisser les onglets vers le bas replie le tableau', await lit(() => J.k.ouvert === null));
+  await lit(() => { J.k.ouvrir('systemes'); J.voir(0.3); return J.pret(); }); m = await parNom(p, 'Systèmes'); await p.mouse.move(m.x, m.y); await p.mouse.down(); for (let i = 1; i < 11; i++) await p.mouse.move(m.x, m.y + 7 * i);
+  await new Promise(f => setTimeout(f, 850)); await p.mouse.up(); await lit(() => J.voir(0.5)); check('… même si l’on relâche la souris bien après', await lit(() => J.k.ouvert === null));
   await lit(() => J.pret()); m = await milieu(p, '.sk-tirette'); await glisse(p, m, 0, -60); check('glisser le bouton du bord vers le haut le rouvre', await lit(() => J.k.ouvert !== null));
 
   console.log('--- Pilote automatique ---');
   await p.evaluate(monter, { avion: 'comete' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); return J.pret(); });
   const cap0 = await lit(() => J.p.modes.cap); m = await milieu(p, '.sk-corps [role=slider][aria-label^="Cap"]'); await glisse(p, m, 60, 0); await lit(() => J.voir(1));
   const cap1 = await lit(() => J.p.modes.cap); check('tourner la molette de cap change le cap tenu', typeof cap1 === 'number' && Math.abs(cap1 - cap0) > 1, { cap0, cap1 });
+  /*
+   * Le taux de montée. Tourner MONTÉE suffit à l’engager ; une altitude choisie plus haut l’arrête, puis la fenêtre MONTÉE revient à zéro ;
+   * une pression sur MONTÉE engagée mène tout droit à l’altitude ; la vitesse ne se règle pas au-delà de ce que l’avion supporte.
+   */
+  await p.evaluate(monter, { avion: 'comete', unites: 'aviation' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); return J.pret(); });
+  const FM = 196.85, fen = n => p.evaluate(q => { const b = [...document.querySelectorAll('.sk-corps button')].find(x => x.getAttribute('aria-label').startsWith(q)); return b ? b.getAttribute('aria-label').replace(/\u00a0/g, ' ') : ''; }, n), vol = d => p.evaluate(q => { J.voir(q); return { y: J.a.y, vz: J.a.vz * 196.85, kt: J.a.vi / 0.514444, m: Object.assign({}, J.p.modes), v: J.p.etat.vertical, arme: J.p.etat.arme.join(' ') }; }, d);
+  const y0 = (await vol(0.1)).y; m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 75, 0, 15); let q = await vol(1), ce = await lit(() => J.p.modes.vz * 196.85);
+  check('tourner MONTÉE engage le taux, sans autre appui', q.m.vz > 0 && q.v === 'VZ' && ce >= 1000 && ce % 100 < 1 || ce % 100 > 99, { q, ce });
+  check('l’altitude d’où l’on part n’arrête pas la montée, et c’est dit', !/ALT/.test(q.arme) && /sans arrêt/.test(await lit(() => document.querySelector('.sk-bulle').textContent)) && /non tenue/.test(await fen('Altitude')), { q, a: await fen('Altitude') });
+  q = await vol(25); check('la Comète tient le taux choisi', Math.abs(q.vz - ce) < 120 && q.y > y0 + 60 && /, tenue/.test(await fen('Vitesse verticale')), { q, ce });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Altitude"]'); await glisse(p, m, 75, 0, 15); q = await vol(1); const alt = q.m.altitude;
+  check('une altitude choisie plus haut est visée, le taux reste tenu', q.v === 'VZ' && /ALT/.test(q.arme) && q.m.vz * FM === ce && alt > q.y + 60 && /, visée/.test(await fen('Altitude')), { q, a: await fen('Altitude') });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 24, 0, 6); q = await vol(2);
+  check('un second réglage de MONTÉE garde l’altitude visée', q.v === 'VZ' && q.m.vz * FM > ce && q.m.altitude === alt && /ALT/.test(q.arme) && /, visée/.test(await fen('Altitude')), { q, a: await fen('Altitude') });
+  for (let i = 0; i < 20 && q.v !== 'ALT'; i++) q = await vol(10); q = await vol(12);
+  check('à l’altitude choisie, le palier prend le relais et MONTÉE revient à zéro', q.v === 'ALT' && Math.abs(q.y - alt) < 6 && q.m.vz === null && /: 0 ft\/min, non tenue/.test(await fen('Vitesse verticale')) && /, tenue/.test(await fen('Altitude')), { q, alt, f: await fen('Vitesse verticale') });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Altitude"]'); await glisse(p, m, 200, 0, 30); await vol(12); m = await milieu(p, '.sk-corps button[aria-label^="Vitesse verticale"]'); await touche(p, m); q = await vol(1);
+  check('la touche MONTÉE prend le taux du moment', q.v === 'VZ' && q.m.vz * FM > 500, q); await touche(p, m); q = await vol(20);
+  check('une seconde pression : montée directe, au mieux des moteurs', q.v === 'MONTÉE' && q.m.vz === null && q.vz > 1800 && q.vz < 3200 && Math.abs(q.kt - q.m.vitesse / 0.514444) < 14, q);
+  m = await milieu(p, '.sk-corps button[aria-label^="Altitude"]'); await touche(p, m); q = await vol(1); check('la touche ALTITUDE ne lâche plus l’altitude tenue', q.m.altitude !== null && /reste tenue/.test(await lit(() => document.querySelector('.sk-bulle').textContent)), q);
+  /* automanette coupée, gaz trop faibles : c’est dit ; reprendre un taux de montée rend les moteurs au pilote */
+  await lit(() => { J.p.mode({ vitesse: null }); J.c.gaz = 0.35; J.p.mode({ vz: 2000 / 196.85 }); }); q = await vol(25);
+  check('automanette coupée et gaz trop faibles : la vitesse est gardée et c’est dit', q.kt > 150 && await lit(() => J.p.etat.limite === 'gaz' && /poussez la manette/.test(J.p.etat.message)), q);
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 24, 0, 6); q = await vol(40);
+  check('tourner MONTÉE rend les gaz à l’automanette, et l’avion monte au taux choisi', q.m.gazManuel === false && typeof q.m.vitesse === 'number' && Math.abs(q.vz - q.m.vz * FM) < 150 && q.m.vz * FM > 2000, q);
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse choisie"]'); for (let i = 0; i < 3; i++) await glisse(p, m, 260, 0, 40); q = await vol(1);
+  check('la vitesse se règle jusqu’à la limite du pilote, pas au-delà', Math.abs(q.m.vitesse / 0.514444 - 325.5) < 1.5, q);
+
+  /* changer d’avis : une altitude réglée derrière l’avion ne casse pas la montée choisie ; on dit quoi toucher, et la touche ALTITUDE y mène */
+  await p.evaluate(monter, { avion: 'comete', unites: 'aviation' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); J.p.mode({ altitude: J.a.y + 1500, vz: 2000 / 196.85 }); J.voir(20); return J.pret(); });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Altitude"]'); await glisse(p, m, -260, 0, 40); q = await vol(2);
+  check('ALTITUDE ramenée plus bas en pleine montée : la montée continue, et c’est dit', q.m.altitude < q.y && q.m.vz * FM > 1900 && q.vz > 1500 && /La montée continue.*touchez ALTITUDE/.test(await lit(() => document.querySelector('.sk-bulle').textContent)), q);
+  await touche(p, await milieu(p, '.sk-corps button[aria-label^="Altitude"]')); await vol(1); const mot = await lit(() => document.querySelector('.sk-bulle').textContent); q = await vol(30);
+  check('… toucher ALTITUDE y descend, et c’est dit', q.m.vz === null && q.vz < -400 && /Descente directe/.test(mot), { q, mot });
+  /* MONTÉE seule : l’avion a dépassé depuis longtemps l’altitude affichée ; trois crans vers le haut visent au-dessus de lui */
+  await p.evaluate(monter, { avion: 'comete', unites: 'aviation' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); return J.pret(); });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 75, 0, 15); await vol(40); m = await milieu(p, '.sk-corps [role=slider][aria-label^="Altitude"]'); await glisse(p, m, 26, 0, 4); q = await vol(1);
+  check('MONTÉE seule, puis ALTITUDE tournée vers le haut : elle repart de l’avion, le taux reste', q.m.altitude > q.y && q.m.altitude < q.y + 400 && q.m.vz * FM >= 1000 && q.v === 'VZ' && !/continue|directe/.test(await lit(() => document.querySelector('.sk-bulle').textContent)), q);
+  /* régler d’abord, toucher PILOTE ensuite */
+  await p.evaluate(monter, { avion: 'comete', unites: 'aviation' }); await lit(() => { J.k.ouvrir('pilote'); J.p.engager(false); J.c.gaz = 0.6; J.voir(0.3); return J.pret(); });
+  m = await milieu(p, '.sk-corps [role=slider][aria-label^="Altitude"]'); await glisse(p, m, 75, 0, 15); m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 75, 0, 15); await lit(() => J.voir(0.5));
+  const avant = { a: await fen('Altitude'), v: await fen('Vitesse verticale') }; await touche(p, await milieu(p, '.sk-corps button[aria-label^="Pilote automatique"]')); q = await vol(15);
+  check('ALTITUDE et MONTÉE réglées avant PILOTE : il les prend en s’engageant', q.m.vz * FM >= 1000 && q.m.altitude > q.y && Math.abs(q.vz - q.m.vz * FM) < 200 && (await fen('Altitude')).split(',')[0] === avant.a.split(',')[0] && (await fen('Vitesse verticale')).split(',')[0] === avant.v.split(',')[0], { q, avant, a: await fen('Altitude'), v: await fen('Vitesse verticale') });
+  /* en mètres par seconde : des valeurs rondes, une virgule */
+  await p.evaluate(monter, { avion: 'comete' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); return J.pret(); });
+  const metres = await lit(() => { const m = document.querySelector('.sk-corps [role=slider][aria-label^="Vitesse verticale"]'), l = [], t = (k, n) => { for (let i = 0; i < n; i++) m.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); J.voir(0.1); l.push([...document.querySelectorAll('.sk-corps button')].find(b => /^Vitesse verticale/.test(b.getAttribute('aria-label'))).getAttribute('aria-label').replace(/\u00a0/g, ' ').replace(/^.*: |,? (tenue|visée|non tenue)$/g, '')); }; t('ArrowRight', 1); t('ArrowRight', 1); t('ArrowRight', 80); t('ArrowLeft', 1); t('ArrowLeft', 200); return l; });
+  check('en unités métriques, MONTÉE reste sur des demi-mètres par seconde, avec une virgule', metres.length === 5 && metres.every(x => /^−?\d+,[05] m\/s$/.test(x)) && metres[0] === '0,5 m/s' && metres[1] === '1,0 m/s', metres);
+  await p.evaluate(monter, { avion: 'comete', unites: 'aviation' }); await lit(() => { J.k.ouvrir('pilote'); J.voir(0.3); return J.pret(); });
+
   const eng = await lit(() => J.p.etat.engage); const mp = await milieu(p, '.sk-corps button[aria-label^="Pilote automatique"]');
   if (mp) await touche(p, mp); check('la touche PILOTE débraye', eng === true && await lit(() => J.p.etat.engage === false), { eng, mp });
 

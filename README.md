@@ -147,7 +147,7 @@ tour, écran masqué entre les tours quand il y a des infos cachées).
 Presque tous les jeux se jouent **en solo** : les jeux de réflexion le sont
 par nature (Sudoku, Mots mêlés/croisés/fléchés, Solitaire, Blackjack,
 l'aventure Bonbons, la série Mot Mystère…). Les jeux de **pur solitaire**
-— Sudoku, Mots croisés, Mots fléchés, Solitaire, Bonbons et Ciel d'Azur — s'ouvrent
+— Sudoku, Mots croisés, Mots fléchés, Solitaire, Bonbons, Ciel d'Azur et Crampons — s'ouvrent
 d'ailleurs **directement** au toucher de leur boîte, sans écran de
 configuration. Et **13 jeux embarquent des
 adversaires IA** — bouton « 🤖 Jouer seul contre l'ordinateur » sur l'écran
@@ -198,7 +198,7 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
   ceux dont la taille a changé (augmenter `version` dans `monde.json` pour tout
   reprendre), et garde l'ancien décor tant que le nouveau n'est pas complet.
 - `relay/` — le petit serveur de rendez-vous des parties en ligne (facultatif)
-- `tests/` — suites de tests automatisés (logique des 25 jeux, moteur de Mots,
+- `tests/` — suites de tests automatisés (logique des 26 jeux, moteur de Mots,
   IA, cagnotte, interface via Playwright) ; GitHub Actions les rejoue à chaque
   push (`.github/workflows/tests.yml`). Les adversaires IA sont éprouvés par
   des **parties entièrement jouées par les robots** (`tests/test_bots.js` +

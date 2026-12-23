@@ -362,6 +362,9 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 #sim-plein .sim-rond.appui { transform: scale(.93); background: rgba(76, 195, 255, .6); }
 #sim-plein .sim-rond.grand { border: 2px solid rgba(255, 255, 255, .55); background: linear-gradient(135deg, rgba(255, 138, 61, .88), rgba(226, 48, 48, .88)); }
 #sim-plein .sim-rond.cache { display: none; }
+/* au bout de sa course (volets sortis à fond, train au sol), le bouton pâlit ; si l’on insiste, il secoue la tête, et l’image reste libre */
+#sim-plein .sim-rond.bute { border-color: rgba(255, 255, 255, .2); } .sim-rond.bute > span { opacity: .4; }
+#sim-plein .sim-rond.non { animation: avNon .36s ease-out; } @keyframes avNon { 0%, 70% { box-shadow: 0 0 0 3px rgba(255, 181, 46, .85); } 15% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 65% { transform: translateX(-3px); } 85% { transform: translateX(2px); } }
 .sim-palonnier { display: none; position: absolute; left: 50%; bottom: calc(var(--sa-b) + 22px); width: calc(var(--u) * 190px); height: 46px; margin-left: calc(var(--u) * -95px); border-radius: 23px; pointer-events: auto; touch-action: none; background: rgba(8, 20, 48, .42); border: 1.5px solid rgba(255, 255, 255, .28); }
 .realiste .sim-palonnier { display: block; }
 .sim-palonnier span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 0; font-size: 0; } .sim-palonnier span::before, .sim-palonnier span::after { content: '‹'; font: 700 24px/1 var(--f-titre); padding: 0 14px 4px; opacity: .6; } .sim-palonnier span::after { content: '›'; }
@@ -418,10 +421,13 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-alarme.on { display: flex; animation: avAlarme .7s steps(1) infinite; } .av-alarme b { font: 600 20px/1.1 var(--f-titre); text-transform: uppercase; letter-spacing: .5px; } .av-alarme span { font-size: 15px; }
 .av-loc, .av-puces { transition: opacity .2s; } .av-hud.alarmee .av-loc, .av-hud.alarmee .av-fd, .av-hud.alarmee .av-puces { opacity: 0; }
 @keyframes avAlarme { 0% { background: rgba(214, 24, 46, .95); } 60% { background: rgba(140, 12, 30, .85); } }
-.av-toasts { position: absolute; left: 50%; top: 35%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.av-toast { font: 600 18px/1.2 var(--f-titre); white-space: nowrap; padding: 4px 14px 5px; border-radius: 99px; background: rgba(6, 18, 44, .5); animation: avToast 2.1s var(--doux) both; }
-.av-toast.or { color: #ffe08a; } .av-toast.mal { color: #ffc2c8; } .av-toast.long { animation-duration: 3.4s; font-size: 16.5px; }
-@keyframes avToast { 0% { opacity: 0; transform: translateY(12px) scale(.9); } 12% { opacity: 1; transform: none; } 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-12px); } }
+/* les messages courts : une seule ligne, en haut, posée par placeMessage() ; un message prend la place du précédent, jamais le milieu de l’image */
+.av-toasts { position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box; padding: 5px 15px 6px; border-radius: 16px; background: rgba(6, 18, 44, .78); box-shadow: inset 0 0 0 1px var(--bord); pointer-events: none; opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .22s var(--doux); }
+.message .av-toasts { opacity: 1; transform: none; }
+.av-hud .av-toast { margin: 0; font: 600 16.5px/1.2 var(--f-titre); text-align: center; text-wrap: balance; } .av-toast.or { color: #ffe08a; } .av-toast.mal, .av-toast.rate { color: #ffc2c8; } .av-toast.neuf { animation: avMot .2s ease-out; } @keyframes avMot { from { opacity: .15; } }
+.etroit .av-toast { font-size: 15.5px; } .mini .av-toast { font-size: 14px; }
+/* le temps de le lire, ce qui occupe la même place s’efface : le conseil monté dans le ciel ; le compas ou la radio quand il prend la leur, tout en haut */
+.av-hud.message .av-conseil.on.couvert, .av-hud.message.perche .av-cap, .av-hud.message.perche .av-radio.on { opacity: 0; }
 .av-titre { position: absolute; left: 0; right: 0; top: 36%; text-align: center; opacity: 0; transform: translateY(8px); transition: opacity .7s, transform .9s var(--doux); text-shadow: 0 2px 18px rgba(4, 14, 40, .75), 0 1px 3px rgba(4, 14, 40, .6); }
 .av-titre.on { opacity: 1; transform: none; } .av-titre small { display: block; font-size: 17px; font-weight: 800; color: #fff; } .av-titre b { font: 600 40px/1.1 var(--f-titre); }
 .av-hud .av-horizon, .av-hud .av-vecteur, .av-hud .av-ils, .av-cible span { transition: opacity .4s; } .av-hud.titree .av-horizon, .av-hud.titree .av-vecteur, .av-hud.titree .av-fd, .av-hud.titree .av-ils, .av-hud.titree .av-cible span { opacity: 0; }     /* un instant : le titre se lit seul */

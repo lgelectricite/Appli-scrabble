@@ -1658,7 +1658,7 @@
     }).then(function (donnees) {
       if (fini || !donnees) return null;
       // un script qui n’était pas venu la première fois est redemandé : charge.jeu garde ses données d’un départ à l’autre
-      return GG.sim.charge.scripts(donnees.absents && donnees.absents.length ? donnees.absents : []).then(function (absents) {
+      return GG.sim.charge.scripts(donnees.absents && donnees.absents.length ? donnees.absents : [], 'quad').then(function (absents) {
         donnees.absents = absents;                             // quad-jeu y lit ce qui manque encore : sons, effets ou carte, on roule sans
         if (fini) return null;
         if (absents.some(function (n) { return !/^quad-(sons|effets|carte)$/.test(n) && (n !== 'quad-missions' || c.mission || c.parcours); }) || !GG.sim.quadJeu || !GG.sim.quadJeu.lancer) throw erreurDe('script', absents);
@@ -1954,11 +1954,25 @@
 
   /* ---------- branchement sur la coque ---------- */
   var branche = false;
+  /* l’appli se recharge pour changer de version (GG.recharger, js/app.js) : on note où l’on en est, et l’on y revient. Une manche de « Chacun son tour », elle, est gardée avec la progression */
+  mod.avantRecharge = function () {
+    var m = V.vue === 'fiche' ? V.mission : V.vue === 'prep' && V.cible ? V.cible.mission : null;
+    sessionStorage.setItem('gg-quad-ou', JSON.stringify({ m: m ? m.id : '', o: V.vue === 'passe' || V.vue === 'podium' ? 'chronos' : V.onglet, q: V.qui }));
+  };
+  function retrouve() {
+    var q = null, m;
+    try { q = JSON.parse(sessionStorage.getItem('gg-quad-ou')); sessionStorage.removeItem('gg-quad-ou'); } catch (x) { /* mémoire refusée : le menu repart de l’affiche */ }
+    if (!q) return;
+    if (/^(missions|libre|chronos|garage|reglages)$/.test(q.o)) V.onglet = q.o;
+    if (q.q === 'tour') V.qui = 'tour';
+    m = q.m ? laMission(q.m) : null;
+    if (m && chapitresOuverts(V.prog)[m.chapitre]) { V.onglet = 'missions'; V.mission = m; V.chapitre = m.chapitre; V.vue = 'fiche'; }
+  }
   mod.render = function (el, ctx) {
     var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
     V.el = el; V.ctx = ctx; V.prog = lisProgres();
     if (autre) D.attend = null;
-    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; V.chapitre = ''; V.noms = null; V.efface = ''; V.sur = ''; D.pret = false; } // on revient d’ailleurs : le menu repart de l’affiche
+    if (autre && !D.occupe) { V.vue = 'accueil'; V.onglet = 'missions'; V.y = 0; V.erreur = ''; V.chapitre = ''; V.noms = null; V.efface = ''; V.sur = ''; D.pret = false; retrouve(); } // on revient d’ailleurs : le menu repart de l’affiche
     if (d && d.id !== V.bilan) {
       if (V.sauteBilan) V.bilan = d.id;
       else { V.vue = 'bilan'; V.quand = Date.now(); root.scrollTo(0, 0); if (d.reussi) setTimeout(function () { son('win'); }, 250); else son('lose', { volume: 0.6 }); }

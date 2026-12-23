@@ -683,6 +683,18 @@ async function versions(browser) {
   check('… c’est fait : il ne reste que la neuve, et la place de l’ancienne est rendue', v2 === 2 && la.length > 10 && la.every(x => x === 'quad.json' || /-2$/.test(x)), la);
   await T.ctx.close();
 
+  /* l’appli se met à jour en arrière-plan : ses menus sont alors les anciens, et les scripts qui viendraient au départ, les nouveaux. On ne les marie pas (GG.recharger, js/app.js) */
+  console.log('--- L’appli change de version, le menu ouvert ---');
+  { const E = await telephone(browser), q = E.p; let retiens = true; await q.route(/cartes\/barnabe-sol/, async x => { while (retiens) await attends(40); return x.continue().catch(() => 0); });
+    const neuve = () => q.evaluate(() => { window.ICI = 1; GG.versionNeuve = true; }), revenue = sel => q.waitForFunction(s => window.ICI === undefined && !!document.querySelector('#screen-mini.active ' + s), sel, { timeout: 60000 }).then(() => true, () => false);
+    await E.ouvre(DOIGT); await E.pese(); await E.touche('.qd-chap [data-a="fiche"][data-v="premiers-tours"]'); await q.waitForSelector('.o-fiche'); await neuve(); await E.touche('.o-fiche .qd-go'); await q.waitForSelector('.qd-prep.roule');
+    check('le terrain se télécharge : l’appli sait qu’il ne faut pas se recharger', await q.evaluate(() => GG.sim.charge.occupe())); retiens = false;
+    check('… il est arrivé : elle se recharge avant de mêler deux versions, revient sur la même mission et le dit', await revenue('.o-fiche') && await q.evaluate(() => GG.byId.quad._V.mission.id === 'premiers-tours' && !sessionStorage.getItem('gg-reprise') && !sessionStorage.getItem('gg-quad-ou')) && /Nouvelle version/.test(await q.locator('#toast').innerText()), await E.texte());
+    await E.pese(); check('… sans que le terrain soit à reprendre', await q.evaluate(() => GG.sim.quadCharge.poids('barnabe', ['grillon'])).then(w => w.manquants) === 0 && !(await q.evaluate(() => GG.sim.charge.occupe())));
+    await E.ouvre(ATTEND); await E.onglet('chronos'); await q.evaluate(() => { const V = GG.byId.quad._V; V.qui = 'tour'; GG.versionNeuve = true; window.ICI = 1; GG.recharger('quad'); });
+    check('au milieu de « Chacun son tour », on retrouve sa manche', await revenue('.qd') && await q.evaluate(() => { const V = GG.byId.quad._V; return V.onglet === 'chronos' && V.qui === 'tour' && V.prog.tour.manche.res.length === 3; }), await E.texte());
+    await E.ctx.close(); }
+
   console.log('--- Un téléphone plein ---');
   const F = await telephone(browser), q = F.p; await q.addInitScript(() => { Cache.prototype.put = () => Promise.reject(new DOMException('plus de place', 'QuotaExceededError')); });
   await F.ouvre(DOIGT); await F.pese(); await F.temoin(); await F.touche('.qd-affiche [data-a="partir"]'); await q.waitForSelector('[data-a="partir-pret"]', { timeout: 60000 });

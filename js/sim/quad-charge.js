@@ -18,6 +18,7 @@
  *        jamais, et rien n’y part sans un oui. Jamais sur une connexion lente ou économe
  *   GG.sim.quadCharge.jeter({ carte, vehicules, chemin }) → Promise     le jeu ne sait pas lire un fichier pourtant entier : il s’en va (ou, sans
  *        chemin, tous ceux de ce départ), et sera repris la prochaine fois
+ *   GG.sim.quadCharge.occupe() → bool          un terrain se télécharge : l’appli attend qu’il soit arrivé avant de se recharger pour changer de version
  *   GG.sim.quadCharge.plein() → bool           ce téléphone ne garde rien (plus de place, navigation privée) : on roule, mais il faudra tout reprendre
  *   GG.sim.quadCharge.effacer() → Promise      rend la place prise sur le téléphone
  *   GG.sim.quadCharge.mo(octets), .oublier() (bancs d’essai), .base (préfixe des adresses), .CACHE
@@ -329,6 +330,8 @@
   }
 
   /* ---------- charger ---------- */
+  var enRoute = 0;                                             /* chargements en cours (charge.occupe, js/sim/charge.js) */
+  function compte(p) { function fini() { enRoute--; } enRoute++; p.then(fini, fini); return p; }
   function jeu(o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal, carte = o.carte, vehicules = o.vehicules;
@@ -376,7 +379,7 @@
       });
     }
     return essaie(true).then(function (p) {
-      if (o.suite !== false) memoire.minuteur = setTimeout(function () { suite({ accord: o.accord }).catch(function () {}); }, DELAIS.suite);
+      if (o.suite !== false) memoire.minuteur = setTimeout(function () { compte(suite({ accord: o.accord })).catch(function () {}); }, DELAIS.suite);
       return p;
     });
   }
@@ -466,7 +469,8 @@
 
   var quadCharge = {
     base: '', CACHE: CACHE, VEHICULES: VEHICULES,
-    poids: poids, jeu: jeu, suite: suite, jeter: jeter, effacer: effacer, plein: plein, mo: mo,
+    poids: poids, jeu: function (o) { return compte(jeu(o)); }, suite: function (o) { return compte(suite(o)); }, jeter: jeter, effacer: effacer,
+    plein: plein, occupe: function () { return enRoute > 0; }, mo: mo,
     oublier: function () { arreteSuite(); vierge(); },
     _DELAIS: DELAIS, _liste: liste, _saine: saine, _manque: manque, _total: total, _enRoute: function () { return Object.keys(memoire.enCours).length; }
   };

@@ -93,10 +93,17 @@ GG.sim.charge.hd({progres, signal, force}) → Promise             (garde les tu
 GG.sim.charge.hdAuto(ms, accord)                                 (les mêmes, une par une et au calme ; sans accord : seulement si connexionLibre())
 GG.sim.charge.mo(octets) → '16 Mo'                               (en millions d’octets, comme le téléphone et le forfait les comptent)
 GG.sim.charge.pret() → Promise<bool>                             (tout l’obligatoire est déjà en cache ?)
+GG.sim.charge.occupe() → bool                                    (un décor se télécharge : l’appli attend qu’il finisse avant de se recharger)
 ```
 Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
 survit aux mises à jour de l’appli.
+
+**Une nouvelle version pendant qu’on est dans le menu.** L’appli se met à jour en arrière-plan : le menu ouvert est alors l’ancien, et les scripts chargés
+au moment de décoller seraient les nouveaux. `charge.js` ne les marie pas : `GG.versionNeuve` le lui dit, et `GG.recharger(id)` (js/app.js) recharge la page,
+qui revient au même endroit avec « Nouvelle version installée ». Chaque jeu 3D doit donc offrir `mod.avantRecharge()` (noter où l’on en est dans
+`sessionStorage`) et le relire à son premier `render`. Rien ne se recharge en vol, ni sous les doigts d’un joueur parti ouvrir un autre jeu, ni pendant un
+téléchargement. Vérifié par `tests/browser/test_maj.js`.
 
 **Aucun téléchargement par surprise.** Le poids est toujours dit avant (« Premier vol », « Nouveaux postes de pilotage », « Encore … », « Le téléphone
 a effacé le décor » : `manque()` dans js/games/avion.js). Les photos fines (16 Mo) ne partent d’avance toutes seules que si le téléphone dit être sur une
@@ -220,7 +227,7 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 | `cigale` | Cigale | monomoteur à hélice, aile haute, 4 places | 1 100 kg, 180 ch, Vs0 48 kt, Vref 65 kt, croisière 120 kt, finesse 9 |
 | `mistral` | Mistral | voltige, aile basse, biplace | 800 kg, 300 ch, ±8 g, roulis 360°/s, Vs 58 kt, 180 kt |
 | `pelican` | Pélican | bombardier d’eau amphibie, 2 turbopropulseurs | 19 t, 6 000 l d’eau, écope à 80 kt, Vref 85 kt |
-| `comete` | Comète | biréacteur moyen-courrier, 150 places | 62 t, Vref 135 kt, montée 2 500 ft/min, inverseurs, aérofreins |
+| `comete` | Comète | biréacteur moyen-courrier, 150 places | 62 t, Vref 135 kt, montée 3 000 ft/min sans perdre de vitesse (5 000 au mieux au niveau de la mer), inverseurs, aérofreins |
 
 ## 6. Aides au pilotage
 
@@ -258,6 +265,17 @@ Vol libre ouvert dès le début : avion, lieu de départ, heure, météo.
 Photo-réalisme méditerranéen : lumière chaude, mer profonde qui scintille vers le soleil, lointains bleutés par la brume, ombres douces, villes aux
 toits de tuiles. Exposition filmique (ACES), jamais laiteux ni délavé. Le HUD est de verre sombre translucide, chiffres nets, une seule couleur
 d’accent (celle du jeu : `--jeu-a:#4cc3ff`, `--jeu-b:#1657c9`), rien d’inutile au centre de l’image. Textes ≥ 14 px, boutons ≥ 48 px, lisibles en plein soleil.
+
+**Les messages courts** (demande du 23/12/2026) : « volets au maximum » ne s’affiche ni au milieu de l’image, ni autant de fois que l’on appuie. Règle pour
+tous les jeux 3D : **une seule ligne, en haut**, sous le compas ou sous la radio ; un message prend la place du précédent, rien ne s’empile ; un refus
+déjà lu ne revient pas tant que l’on insiste (sept secondes) ; **c’est le bouton qui répond** à chaque appui : pâle quand il est au bout de sa course,
+il secoue la tête quand on le presse pour rien. Un nom de vue remplace toujours le précédent. Une mauvaise nouvelle ne se laisse pas chasser par la réponse
+à un bouton ; un conseil pressant ou une alarme n’est jamais caché. Ce que fait le copilote attend son tour, sans jamais être dit deux fois de suite
+(genre `aide`) ; une réponse chassée avant d’avoir été lue revient une fois. Un texte qui n’est plus vrai s’en va aussitôt : `H.obei(quoi)` quand la commande
+refusée finit par obéir, `H.tait(quoi)` pour le reste (la question confirmée, « Pilote automatique coupé » quand on le rengage). Un bouton que quelqu’un
+d’autre tient (le pilote automatique : train, volets, aérofreins) est pâle et le dit, il ne fait pas semblant. Une seule porte d’entrée :
+`H.toast(texte, genre)` ; le tableau de commandes passe par elle aussi (`surMot`). `tests/browser/test_avion_messages.js` martèle chaque bouton dans chaque
+vue et mesure la place de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 
@@ -387,6 +405,7 @@ GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « P
   (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
 - **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course ±30 à 32° et ±20° en assisté,
   ±38 à 40° et ±22 à 26° en réaliste, selon l’avion (`PROFILS`).
+- **Même sur un téléphone qui rame** : le neutre se prend et l’ordre passe dès 2 images par seconde ; une image en retard ne déplace pas le neutre.
 - **Vif et calme à la fois** : moins de 50 ms entre la main et l’avion, aucun tremblement au repos (filtre à vitesse variable), petite zone morte sans
   marche, réponse douce au centre et franche au bout, valeur lissée entre deux mesures (capteur à 60 Hz, écran à 60 ou 120 Hz).
 - **Téléphone posé** (écran vers le plafond, plus rien ne bouge) : en vol, le jeu se met en pause et le dit (`n.pose()`), au lieu de laisser filer l’avion.

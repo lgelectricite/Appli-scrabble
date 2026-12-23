@@ -101,13 +101,13 @@
       hydro: 'AB', transfert: 3, extincteurs: true, inverseurs: true
     },
     comete: {
-      n: 2, genre: 'jet', masse: 62000, masseAtt: 65500, envergure: 34, poussee0: 92000, conso: 0.0000105, diametre: 2, freinage: 0.38, tempsTrain: 9, tempsVolets: 14,
+      n: 2, genre: 'jet', masse: 62000, masseAtt: 65500, envergure: 34, poussee0: 110000, dosage: 0.74, conso: 0.0000105, diametre: 2, freinage: 0.38, tempsTrain: 9, tempsVolets: 14,
       vitesses: { vref: 69.5, vs1: 77, vplane: 105.5, vne: 180, vfe: 103 }, reservoirs: { gauche: 4500, droite: 4500, centre: 6000 }, depart: 6000, bras: 5.5, seuil: 700,
       disque: 140000, jante: 165000, fusible: 158, volets: true, rentrant: true, aileDegivree: true, givre: 0.012, cote: [0, 1],
       hydro: 'ABC', ligne: true, transfert: 6, vidange: 15, mini: 2500, extincteurs: true, inverseurs: true, apuConso: 0.031
     },
     zenith: {
-      n: 4, genre: 'jet', masse: 270000, masseAtt: 285000, envergure: 64, poussee0: 240000, conso: 0.0000098, diametre: 2.7, freinage: 0.36, tempsTrain: 13, tempsVolets: 20,
+      n: 4, genre: 'jet', masse: 270000, masseAtt: 285000, envergure: 64, poussee0: 240000, dosage: 0.89, conso: 0.0000098, diametre: 2.7, freinage: 0.36, tempsTrain: 13, tempsVolets: 20,
       vitesses: { vref: 74.6, vs1: 82.3, vplane: 117.3, vne: 185.2, vfe: 110.6 }, reservoirs: { gauche: 42000, droite: 42000, centre: 36000 }, depart: 40000, bras: 11, seuil: 2500,
       disque: 700000, jante: 830000, fusible: 158, volets: true, rentrant: true, aileDegivree: true, givre: 0.010, cote: [0, 0, 1, 1],
       hydro: 'ABC', ligne: true, transfert: 22, vidange: 45, mini: 12000, extincteurs: true, inverseurs: true, apuConso: 0.085
@@ -124,7 +124,7 @@
     if (V) {
       r.masse = nb(V.masse, r.masse); r.envergure = nb(V.envergure, r.envergure); r.freinage = nb(V.freinage, r.freinage);
       r.tempsTrain = nb(V.tempsTrain, r.tempsTrain); r.tempsVolets = nb(V.tempsVolets, r.tempsVolets); r.vitesses = V.vitesses || r.vitesses;
-      if (V.moteur) { r.poussee0 = nb(V.moteur.poussee0, r.poussee0); r.puissance = nb(V.moteur.puissance, r.puissance); r.conso = nb(V.moteur.conso, r.conso); r.diametre = nb(V.moteur.diametre, r.diametre); }
+      if (V.moteur) { r.poussee0 = nb(V.moteur.poussee0, r.poussee0); r.puissance = nb(V.moteur.puissance, r.puissance); r.conso = nb(V.moteur.conso, r.conso); r.dosage = nb(V.moteur.dosage, r.dosage); r.diametre = nb(V.moteur.diametre, r.diametre); }
       if (V.carburant) {
         r.depart = nb(V.carburant.depart, r.depart); t = r.reservoirs.gauche + r.reservoirs.droite + r.reservoirs.centre; k = nb(V.carburant.max, t) / t;
         r.reservoirs.gauche *= k; r.reservoirs.droite *= k; r.reservoirs.centre *= k;
@@ -431,9 +431,9 @@
       }
 
       /* ---------- carburant consommé : comme un vrai réacteur, moins en altitude ---------- */
-      if (F.jet) { x = min(0.9, L.vv / 335); x = F.conso * F.poussee0 * (0.08 + ch) * L.delta * pow(1 + 0.2 * x * x, 3.5) * sqrt(L.theta); }
+      if (F.jet) { x = min(0.9, L.vv / 335); x = F.conso * F.poussee0 * (0.067 + ch * (F.dosage + (1 - F.dosage) * ch * ch * ch)) * L.delta * pow(1 + 0.2 * x * x, 3.5) * sqrt(L.theta); }
       else x = F.puissance * F.conso / 3.6e6 * max(0.04, q.u * (F.piston ? max(0.1, 1.13 * L.sig - 0.13) : min(1, pow(L.sig, 0.7) * 1.06)));
-      m.debit = q.allume ? 3600 * (m.marche ? x : 0.25 * (F.jet ? F.conso * F.poussee0 * 0.08 : F.puissance * F.conso / 3.6e6 * 0.15)) : 0;
+      m.debit = q.allume ? 3600 * (m.marche ? x : 0.25 * (F.jet ? F.conso * F.poussee0 * 0.067 : F.puissance * F.conso / 3.6e6 * 0.15)) : 0;
 
       /* ---------- ce que le vol en retient ---------- */
       x = 1;

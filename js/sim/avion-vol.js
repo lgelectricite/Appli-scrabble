@@ -58,7 +58,11 @@
    *               vy meilleure montée, vplane meilleure finesse, vref approche, vfe volets sortis, vne à ne jamais dépasser
    *   portance    pente (par radian), cl0 (à incidence nulle), volets (gain à incidence égale), negatif (décrochage dos),
    *               franc (étendue du décrochage en degrés : petit = il lâche d’un coup), vrillage (retard du bout d’aile, degrés)
-   *   trainee     cx0, induite (k de Cx = Cx0 + k·Cz²), puis suppléments : volets, train, aerofreins, derapage
+   *               mmo (avions de ligne) : nombre de Mach à ne pas dépasser ; en altitude, il arrive avant vne
+   *   trainee     cx0, induite (k de Cx = Cx0 + k·Cz²), puis suppléments : volets, train, aerofreins, derapage ;
+   *               onde (avions de ligne) : Mach où l’air commence à passer le mur du son sur l’aile et à freiner l’avion
+   *   moteur      réacteurs : poussee0 (à l’arrêt, au sol, plein gaz), residuelle (part qui reste au ralenti), dosage (pente de la
+   *               manette au début de sa course : la moitié basse se dose finement, la grosse poussée est en haut)
    *   tangage     stabilite (Cmα), amorti (Cmq), profondeur (plein manche), effets des volets et du train, piqué au décrochage ;
    *               amortiAile (facultatif, ici et au lacet) : part de l’amortissement due à l’aile, perdue quand elle décroche
    *   roulis      ailerons (plein manche), diedre (Clβ)
@@ -195,17 +199,17 @@
       masse: 62000, carburant: { max: 15000, depart: 6000 }, eauMax: 0,
       envergure: 34, surface: 123, corde: 4.2, longueur: 37.5,
       inertie: { roulis: 1.25e6, tangage: 3.3e6, lacet: 4.4e6 },
-      vitesses: { vs0: kt(109), vs1: kt(150), vr: kt(138), vy: kt(230), vplane: kt(205), vref: kt(135), vfe: kt(200), croisiere: kt(280), vne: kt(350) },
+      vitesses: { vs0: kt(109), vs1: kt(150), vr: kt(138), vy: kt(230), vplane: kt(205), vref: kt(135), vfe: kt(200), croisiere: kt(280), vne: kt(350), mmo: 0.84 },
       portance: { pente: 5.5, cl0: 0.22, volets: 1.02, negatif: -0.8, franc: 1.4, vrillage: 1.6 },
-      trainee: { cx0: 0.0190, induite: 0.043, volets: 0.066, train: 0.020, aerofreins: 0.045, derapage: 0.40 },
+      trainee: { cx0: 0.0190, induite: 0.043, volets: 0.066, train: 0.020, aerofreins: 0.045, derapage: 0.40, onde: 0.70 },
       tangage: { stabilite: -1.25, amorti: -28, profondeur: 0.80, volets: -0.09, train: -0.01, decrochage: 0.20 },
       roulis: { ailerons: 0.048, diedre: -0.13 },
       lacet: { stabilite: 0.130, amorti: -0.24, direction: 0.055, inverse: 0.003 },
       lateral: { derapage: -0.75, direction: -0.16 },
       souffle: { aile: 0, empennage: 0 },
       moteur: {
-        genre: 'jet', x: [-5.75, 5.75], y: -1.25, poussee0: 92000, diametre: 2.0, tours: 100, ralenti: 22,
-        reponse: 1, conso: 0.0000105, inverseur: 0.42, residuelle: 0.045
+        genre: 'jet', x: [-5.75, 5.75], y: -1.25, poussee0: 110000, diametre: 2.0, tours: 100, ralenti: 22,
+        reponse: 1, conso: 0.0000105, inverseur: 0.38, residuelle: 0.0376, dosage: 0.74
       },
       roues: [
         { x: 0, y: -3.72, z: -11.4, rayon: 0.38, ecrase: 0.16, course: 0.42, amorti: 0.55, frein: 0, dirige: 1 },
@@ -232,9 +236,9 @@
       masse: 270000, carburant: { max: 120000, depart: 40000 }, eauMax: 0, masseAtterrissage: 285000,
       envergure: 64, surface: 470, corde: 8.4, longueur: 66,
       inertie: { roulis: 1.9e7, tangage: 4.3e7, lacet: 6.0e7 },
-      vitesses: { vs0: kt(118), vs1: kt(160), vr: kt(150), vy: kt(250), vplane: kt(228), vref: kt(145), vfe: kt(215), croisiere: kt(300), vne: kt(360) },
+      vitesses: { vs0: kt(118), vs1: kt(160), vr: kt(150), vy: kt(250), vplane: kt(228), vref: kt(145), vfe: kt(215), croisiere: kt(300), vne: kt(360), mmo: 0.89 },
       portance: { pente: 5.4, cl0: 0.22, volets: 1.0, negatif: -0.8, franc: 1.4, vrillage: 1.6 },
-      trainee: { cx0: 0.0185, induite: 0.045, volets: 0.066, train: 0.020, aerofreins: 0.045, derapage: 0.40 },
+      trainee: { cx0: 0.0185, induite: 0.045, volets: 0.066, train: 0.020, aerofreins: 0.045, derapage: 0.40, onde: 0.76 },
       tangage: { stabilite: -1.15, amorti: -26, profondeur: 0.97, volets: -0.09, train: -0.01, decrochage: 0.20 },
       roulis: { ailerons: 0.058, diedre: -0.13 },
       lacet: { stabilite: 0.165, amorti: -0.26, direction: 0.078, inverse: 0.003 },
@@ -242,7 +246,7 @@
       souffle: { aile: 0, empennage: 0 },
       moteur: {
         genre: 'jet', x: [-20.8, -11.7, 11.7, 20.8], y: -2.4, poussee0: 240000, diametre: 2.7, tours: 100, ralenti: 22,
-        reponse: 1, conso: 0.0000098, inverseur: 0.42, residuelle: 0.045
+        reponse: 1, conso: 0.0000098, inverseur: 0.42, residuelle: 0.045, dosage: 0.89
       },
       roues: [
         { x: 0, y: -5.70, z: -22, rayon: 0.60, ecrase: 0.20, course: 0.50, amorti: 0.55, frein: 0, dirige: 1 },
@@ -397,11 +401,23 @@
     var libre = 1 - min(1, charge * 1.6);
     return t - M.moulinet * 0.5 * rho * V * V * K.aire * libre;
   }
-  /* réacteur double flux : poussée qui baisse avec la vitesse et l’altitude */
+  /*
+   * Réacteur double flux. Plein gaz, la poussée baisse avec la vitesse puis se stabilise (à Mach 0,55 il en reste les deux tiers, comme
+   * sur les vrais), et suit à peu près la densité de l’air en altitude. Au ralenti, elle disparaît bien plus vite : c’est ce qui permet
+   * de descendre. Un biréacteur de 62 tonnes monte ainsi à 3 000 pieds par minute à 10 000 pieds sans perdre un nœud.
+   */
   function pousseeJet(M, charge, V, rho) {
-    var ma = V / 335;
-    return M.poussee0 * (M.residuelle + (1 - M.residuelle) * charge) * pow(rho / RHO0, 0.8) * (1 - 1.30 * ma + 0.50 * ma * ma) - 900 * ma;
+    var sig = rho / RHO0, ma = V / son(sig), bas = M.poussee0 * M.residuelle * max(0.1, 1 - 1.30 * ma + 0.50 * ma * ma);
+    return (bas + dosage(M, charge) * (M.poussee0 * (1 - 0.90 * ma + 0.58 * ma * ma) - bas)) * pow(sig, 0.8) - 900 * ma;
   }
+  /* part de la poussée pour une position de manette */
+  function dosage(M, charge) { var k = nb(M.dosage, 1); return charge * (k + (1 - k) * charge * charge * charge); }
+  /* vitesse du son (m/s) d’après la densité relative : l’air des hauteurs est froid, le son y va moins vite */
+  function son(sig) { return 340.3 * pow(sig, 0.1175); }
+  /* traînée d’onde : nulle en dessous du Mach critique, puis de plus en plus raide */
+  function trainOnde(P, ma) { var x = P.trainee.onde ? ma - P.trainee.onde : 0; return x > 0 ? 20 * x * x * x * x : 0; }
+  /* vitesse indiquée à ne pas dépasser ici : vne, ou en altitude celle du Mach limite */
+  function vitesseLimite(P, sig) { var v = P.vitesses; return v.mmo ? min(v.vne, v.mmo * son(sig) * sqrt(sig)) : v.vne; }
   function altitudeMoteur(M, sig) { return M.genre === 'piston' ? max(0, 1.13 * sig - 0.13) : M.genre === 'turboprop' ? min(1, pow(sig, 0.7) * 1.06) : 1; }
   function densite(y) { return RHO0 * pow(max(0.2, 1 - 2.25577e-5 * y), 4.2559); }
 
@@ -413,6 +429,7 @@
     for (i = 0; i < n; i++) {
       var em = E ? E.moteurs[i] : null, vivant = I.marche && !I.panne[i] && a.carburant > 0 && (!em || em.marche);
       var gaz = max(I.c.gaz, I.auto), t, tr;
+      if (I.assiste && gaz > I.plafond) gaz = I.plafond;
       inv = E && !E.inverseurs[i] ? 0 : I.inv;
       if (I.inv > 0.05) gaz = I.c.inverse ? max(0.75, gaz) * inv : 0;
       if (em && gaz > em.gaz) gaz = em.gaz;
@@ -427,7 +444,7 @@
         t *= 1 - (1 + M.inverseur) * inv;
         if (em) t = t * em.poussee - em.trainee * 0.35 * 0.5 * rho * V * V * PI * M.diametre * M.diametre / 4;
         tr = nn;
-        if (!E) a.carburant = max(0, a.carburant - h * M.conso * (vivant ? M.poussee0 * (0.08 + ch) : 0));
+        if (!E) a.carburant = max(0, a.carburant - h * M.conso * (vivant ? M.poussee0 * (0.067 + dosage(M, ch)) * pow(sig, 0.8) : 0));
       } else {
         var fa = altitudeMoteur(M, sig), cible = vivant ? (M.genre === 'turboprop' && gaz < 0.02 && I.solF > 0.5 ? 0.008 : 0.03 + 0.97 * gaz) : 0;     /* au sol, pas d’hélice à plat au ralenti */
         I.u[i] += (cible - I.u[i]) * min(1, h / M.reponse);
@@ -798,7 +815,7 @@
 
     /* --- fuselage, empennages, configuration --- */
     var q0 = qs * V * V, sb = V > 0.5 ? v / V : 0, ue = u + P.souffle.empennage * S.ws, qe = qs * ue * abs(ue), Vt = max(V, abs(ue));
-    var cx = tr.cx0 + tr.volets * vol * sqrt(vol) + tr.train * (P.trainRentrant ? a.train : 1) + tr.aerofreins * a.aerofreins + tr.derapage * sb * sb + (E ? 2 * tr.cx0 * E.trainee : 0);
+    var cx = tr.cx0 + tr.volets * vol * sqrt(vol) + tr.train * (P.trainRentrant ? a.train : 1) + tr.aerofreins * a.aerofreins + tr.derapage * sb * sb + (E ? 2 * tr.cx0 * E.trainee : 0) + (tr.onde ? trainOnde(P, V / son(S.sig)) : 0);
     if (V > 0.1) { var kx = q0 * cx / V; FX -= kx * u; FY -= kx * v; FZ -= kx * w; }
     FY += q0 * P.lateral.derapage * sb;
     var sal = sin(S.alpha), cal = cos(S.alpha), g0 = P.tangage;
@@ -886,7 +903,7 @@
     tourner(a, h);
 
     /* --- limites de la cellule --- */
-    var ex = S.vi / P.vitesses.vne;
+    var ex = S.vi / vitesseLimite(P, S.sig);
     I.tVne = ex > 1.06 ? I.tVne + h * (ex > 1.2 ? 4 : 1) : max(0, I.tVne - h);
     if (I.tVne > 5 && !I.assiste) casser(a, 'Survitesse : la structure a lâché');      // en assisté, l’alarme suffit : on n’arrache pas les ailes d’un débutant
     if (!I.assiste && !pose) {
@@ -1028,6 +1045,8 @@
       if (vC < vMin) { vC = vMin; plancher = true; }
       gT = asin(borne(vC / V, -0.9, 0.9));
     }
+    /* avion de ligne resté plein gaz en palier : près de la vitesse limite, l’automanette réduit d’elle-même, sans faire cabrer l’avion */
+    I.plafond = A.automanette && !solide ? borne((0.975 - S.vi / vitesseLimite(P, S.sig)) / 0.035, 0, 1) : 1;
     /* énergie : plancher et plafond de vitesse */
     var charge = max(1, min(I.nC, 3)), marge = 1.31 - 0.13 * a.volets - 0.06 * max(0, tg);
     if (prepare) {
@@ -1040,7 +1059,7 @@
     /* avion très lourd, volets rentrés : le plancher reste juste sous la vitesse limite des volets, sinon on ne pourrait plus jamais les sortir */
     if (P.crans.length > 1) marge = min(marge, max(1.16, 0.985 * P.vitesses.vfe / S.vs));
     if (I.montee || solide) marge = min(marge, 1.16);
-    var vPlancher = vsV * marge * sqrt(charge), vPlafond = 0.97 * P.vitesses.vne / sig;
+    var vPlancher = vsV * marge * sqrt(charge), vPlafond = 0.97 * vitesseLimite(P, S.sig) / sig;
     var gHaut = I.gpot + (V - vPlancher) / (G * (prepare && haut < A.arrondi * 2 ? 0.9 : 2.2)), gBas = I.gpot - (vPlafond - V) / (G * 2.5);
     if (prepare && !solide && haut < 80 && S.X > 0.9) gHaut = max(gHaut, I.gpot - A.plonge * RAD);       /* si bas, on ne plonge pas pour regagner trois nœuds */
     if (prepare && haut < A.arrondi * 2) gHaut = max(gHaut, min(gT, pSol / V) - 3 * RAD * haut / (A.arrondi * 2));      /* au ras du sol, on laisse l’avion s’asseoir */
@@ -1189,9 +1208,10 @@
     if (vol && S.vi > 0.9 * S.vs) {
       var dt = 0.11 * tg * dur, tMax = table5(K.trimMax, a.volets);
       if (abs(c.tangage) < 0.04 && abs(S.phi) < 1) {
-        /* manche libre : l’assiette tient ; trop lent ou trop cabré l’avion baisse le nez, trop vite il le relève, comme un vrai avion bien compensé */
+        /* manche libre : l’assiette tient ; trop lent ou trop cabré l’avion baisse le nez, trop vite il le relève, comme un vrai avion bien compensé.
+           Un avion de ligne ne le relève que s’il ne monte pas déjà : là-haut, où rien n’amortit, il partait en montagnes russes */
         dt = -0.45 * (S.qq * cos(S.phi) - S.r * sin(S.phi)) - 0.30 * max(0, 1.24 - S.vi / S.vs) - 0.16 * max(0, S.theta - 0.30)
-          + 0.16 * max(0, -0.22 - S.theta) + 0.4 * max(0, S.vi / P.vitesses.vne - 0.92);
+          + 0.16 * max(0, -0.22 - S.theta) + (P.vitesses.mmo ? 0.4 * max(0, S.vi / vitesseLimite(P, S.sig) - 0.95) * lisse(0.026, -0.03, S.gamma) : 0.4 * max(0, S.vi / P.vitesses.vne - 0.92));
       }
       if (dt > 0 && (S.X < 0.92 || S.alpha > table5(K.alAlarme, a.volets))) dt = 0;
       I.trim = borne(I.trim + h * dt, -0.5, max(tMax, 0.02));
@@ -1247,7 +1267,7 @@
       var cl = x * att + (1 - x) * 2.1 * sa * ca, cd = x * tr.induite * att * att + (1 - x) * 1.7 * sa * sa;
       FZ -= (cl * ca + cd * sa) * qi; FX += (cl * sa - cd * ca) * qi; xm += 0.5 * x;
     }
-    var cx = tr.cx0 + tr.volets * vol * sqrt(vol) + tr.train * train, ue = u + P.souffle.empennage * ws, qe = qs * ue * abs(ue);
+    var cx = tr.cx0 + tr.volets * vol * sqrt(vol) + tr.train * train + (tr.onde ? trainOnde(P, V / son(rho / RHO0)) : 0), ue = u + P.souffle.empennage * ws, qe = qs * ue * abs(ue);
     FX -= q0 * cx * cos(al); FZ -= q0 * cx * sin(al) + qe * K.clDe * de;
     EQ.L = -(FZ * cos(al)) + FX * sin(al); EQ.D = -(FX * cos(al)) - FZ * sin(al);
     EQ.M0 = K.c * q0 * (K.cm0 * cos(al) + g.stabilite * sin(al) + g.volets * vol + g.train * train - g.decrochage * (1 - xm)) - T * P.moteur.y;
@@ -1293,7 +1313,7 @@
     var K = preparer(P), nc = K.contacts.length, i;
     var a = {
       id: id, nom: P.nom, x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 },
-      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, mach: 0, cap: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
+      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, vmax: P.vitesses.vne, mach: 0, cap: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
       altitude: 0, hauteur: 0, regime: 0, tours: 0, charge: 0, poussee: 0, gaz: 0, inverseurs: 0, regimes: P.moteur.x.length > 2 ? [0, 0, 0, 0] : [0, 0],
       volets: 0, train: 1, aerofreins: 0, decrochage: 0, avertisseur: false, survitesse: 0, protege: false, automanette: false, auSol: false, flotte: false,
       roues: [], gouvernes: { aileron: 0, profondeur: 0, direction: 0, roulette: 0 }, compensateur: 0, vitesseRoue: 0,
@@ -1307,7 +1327,7 @@
       X: new Float64Array(4), bl: new Float64Array(nc), bt: new Float64Array(nc), tch: new Uint8Array(nc), che: new Uint8Array(8),
       da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
       tient: false, montee: false, dos: false, cabre: false, figR: false, figP: false, tenue: 0, tTenue: 0, coteR: 1, capRef: null, pres: true, poser: false, neuf: true, surPiste: false, piste: null, typeSol: 'terre',
-      penteSol: 0, pl: 0, pt: 0, tAir: 0, tSol: 0, tEau: 0, tEco: 0, auto: 0, tVne: 0, tG: 0, tCasse: 0, decr: false, ecopait: false, largue: false,
+      penteSol: 0, pl: 0, pt: 0, tAir: 0, tSol: 0, tEau: 0, tEco: 0, auto: 0, plafond: 1, tVne: 0, tG: 0, tCasse: 0, decr: false, ecopait: false, largue: false,
       axe: { actif: false, piste: null, cap: 0, ecart: 0, reste: 0, phi: 0 }
     };
     return replacer(a, o);
@@ -1371,7 +1391,7 @@
     I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.vPhi = I.vF = I.mT = I.mR = 0; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
     I.dos = I.cabre = I.figR = I.figP = false; I.capRef = null; I.g = 1; I.bille = 0; I.mSol = I.nSol = 0; I.capVol = null; I.tick = 0; I.t = nb(o.temps, 0);
     I.poser = pose; I.neuf = true; I.pres = true; I.piste = null; I.typeSol = 'terre'; I.surPiste = false;
-    I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
+    I.plafond = 1; I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
     I.axe.actif = false; I.axe.piste = null;
     S.nz = 1; S.vSol = V; S.V = V; S.vi = V * sqrt(densite(a.y) / RHO0); S.ySol = pose ? a.y - (a.flotte ? K.hEau : K.hRepos) : 0; S.nx = S.nz2 = 0; S.ny = 1; S.mer = a.flotte; S.h = pose ? 0 : a.y;
     S.ax = S.az = S.lat = 0; S.nzTot = 1; S.beta = 0; S.X = 1; S.T = 0; S.regime = I.n[0]; S.tours = I.n[0] * P.moteur.tours; S.charge = I.u[0]; S.vs = decrochageA(a);
@@ -1451,7 +1471,7 @@
     matrice(a.q);
     a.tangage = asin(borne(-S.r12, -1, 1)) * DEG; a.roulis = atan2(-S.r10, S.r11) * DEG;
     var cp = atan2(-S.r02, S.r22) * DEG; a.cap = cp < 0 ? cp + 360 : cp;
-    a.vi = S.vi; a.vv = S.V; a.vz = a.v.y; a.vsol = sqrt(a.v.x * a.v.x + a.v.z * a.v.z); a.mach = S.V / 340;
+    a.vi = S.vi; a.vv = S.V; a.vz = a.v.y; a.vsol = sqrt(a.v.x * a.v.x + a.v.z * a.v.z); a.mach = S.V / son(S.sig);
     if (a.vsol > 1) { cp = atan2(a.v.x, -a.v.z) * DEG; a.route = cp < 0 ? cp + 360 : cp; } else a.route = a.cap;
     a.alpha = S.vi > 3 ? S.alpha * DEG : 0; a.beta = S.vi > 3 ? S.beta * DEG : 0; a.pente = a.vsol + abs(a.vz) > 2 ? atan2(a.vz, a.vsol) * DEG : 0;
     a.g = I.g; a.bille = borne(I.bille, -1, 1); a.accel.x = S.ax || 0; a.accel.y = I.g; a.accel.z = S.az || 0;
@@ -1461,11 +1481,11 @@
     var pose = a.auSol || a.flotte || a.casse;
     a.decrochage = pose ? 0 : borne((1 - S.X) * 1.25 - 0.05, 0, 1);
     a.avertisseur = !pose && a.hauteur > 0.5 && S.vi > 0.4 * S.vs && S.alpha > table5(K.alAlarme, a.volets);
-    a.survitesse = borne((S.vi / ve.vne - 1) / 0.15, 0, 1);
+    a.vmax = vitesseLimite(P, S.sig); a.survitesse = borne((S.vi / a.vmax - 1) / 0.15, 0, 1);
     a.gouvernes.aileron = I.da; a.gouvernes.profondeur = I.de; a.gouvernes.direction = I.dr; a.gouvernes.roulette = I.roue;
     a.compensateur = I.assiste ? I.de : I.trim;
     a.vitesseRoue = a.auSol ? a.vsol : a.vitesseRoue * 0.97;
-    a.axe = I.axe.piste; a.automanette = I.auto > 0.02;
+    a.axe = I.axe.piste; a.automanette = I.auto > 0.02 || I.assiste && I.plafond < I.c.gaz - 0.02;
   }
 
   function decrochageA(a) {
@@ -1493,7 +1513,8 @@
   GG.sim.vol = {
     AVIONS: AVIONS, creer: creer, replacer: replacer, pas: pas, trimer: trimer, panne: panne, moteur: moteur, casser: casser, assistance: assistance,
     manche: manche, mancheInverse: mancheInverse, effort: effort, effortRoulis: effortRoulis,
-    decrochageA: decrochageA, preparer: function (id) { return preparer(AVIONS[id]); }, KT: KT
+    decrochageA: decrochageA, preparer: function (id) { return preparer(AVIONS[id]); }, KT: KT,
+    pousseeJet: pousseeJet, dosage: dosage, son: son, trainOnde: trainOnde, vitesseLimite: vitesseLimite, densite: densite
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.vol;
 })(typeof self !== 'undefined' ? self : globalThis);

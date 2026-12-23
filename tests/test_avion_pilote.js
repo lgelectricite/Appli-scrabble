@@ -182,6 +182,70 @@ SCENARIOS.modes = function ({ id, mode }) {
   ];
 };
 
+/*
+ * Le taux de montée choisi par le joueur. Le premier cas est celui d’une vraie partie : 9 581 pieds, 306 nœuds, 1 900 pieds par minute
+ * demandés et une vitesse choisie hors de portée ; l’avion ne montait qu’à 450.
+ */
+SCENARIOS.taux = function ({ id, mode }) {
+  const FM = 196.85, FT = 0.3048, P = V.AVIONS[id], n = (id + ' ' + mode).padEnd(17), L = [];
+  const sig = y => V.densite(y) / V.densite(0), vole = (pieds, kt, consigne, T, fn, plus) => libre(id, mode, Object.assign({ T, depart: { x: 0, z: 20000, y: pieds * FT, cap: 295, vitesse: kt * KT / Math.sqrt(sig(pieds * FT)), assistance: mode }, consigne, fn }, plus));
+  const grand = P.moteur.genre === 'jet', q0 = () => ({ z0: 9e9, z1: -9e9, v0: 9e9, v1: 0, m: 9, x: 0 });
+  if (grand) {
+    let q = q0(), r = vole(9581, 306, { cap: 295, vitesse: 369 * KT, vz: 1900 / FM }, 90, (t, a) => { if (t > 20) { q.z0 = Math.min(q.z0, a.vz * FM); q.z1 = Math.max(q.z1, a.vz * FM); } q.v0 = Math.min(q.v0, a.vi / KT); });
+    L.push([n + '9 581 pieds, 306 kt, 1 900 ft/min demandés : monte à ' + f(q.z0, 0) + '–' + f(q.z1, 0) + ' ft/min, jamais sous ' + f(q.v0, 0) + ' kt, ' + f(r.a.vi / KT, 0) + ' kt au bout de 90 s', !r.fin && q.z0 > 1800 && q.z1 < 2000 && q.v0 > 304 && r.a.vi / KT > 318]);
+    q = q0(); r = vole(9581, 306, { cap: 295, vitesse: 306 * KT, vz: 3000 / FM, altitude: 17000 * FT }, 260, (t, a, p, s) => {
+      if (t > 25 && a.y < 16000 * FT) { q.z0 = Math.min(q.z0, a.vz * FM); q.z1 = Math.max(q.z1, a.vz * FM); } q.v0 = Math.min(q.v0, a.vi / KT); q.x = Math.max(q.x, a.y / FT - 17000); s.ta = s.ta || (p.modes.vz === null ? t : 0);
+    });
+    L.push([n + '3 000 ft/min demandés : tenus (' + f(q.z0, 0) + '–' + f(q.z1, 0) + ') sans perdre plus de ' + f(306 - q.v0, 0) + ' kt ; altitude choisie atteinte en ' + f(r.ta, 0) + ' s, dépassée de ' + f(q.x, 0) + ' pieds, puis tenue', !r.fin && q.z0 > 2850 && q.z1 < 3120 && q.v0 > 298 && r.ta > 100 && q.x < 30 && r.p.etat.vertical === 'ALT' && Math.abs(r.a.y / FT - 17000) < 20 && r.ev.includes('capture')]);
+    q = q0(); r = vole(30000, 270, { cap: 295, vitesse: 270 * KT, vz: 3000 / FM }, 150, (t, a, p) => { q.m = Math.min(q.m, a.vi / a.vs); if (t > 100) { q.z0 = Math.min(q.z0, a.vz * FM); q.v0 = Math.min(q.v0, a.vi / KT); q.x = p.etat.limite === 'puissance' && /Moteurs à fond/.test(p.etat.message) ? q.x : 1; } });
+    L.push([n + '3 000 ft/min demandés à 30 000 pieds, plus que les moteurs ne donnent : gaz à fond, ' + f(q.z0, 0) + ' ft/min et ' + f(q.v0, 0) + ' kt gardés, dit au joueur, jamais sous ' + f(q.m, 2) + ' × décrochage', !r.fin && q.m > 1.3 && q.z0 > 500 && !q.x && r.a.gaz > 0.98]);
+    /* les gestes d’un joueur, un par un, juste après le décollage : trop lent pour la vitesse choisie, un cran de volets encore sorti. La montée fléchit
+       pendant que l’avion accélère, sans s’effondrer ; « Moteurs à fond » ne se lit que quand ils y sont ; l’altitude choisie reste visée d’un réglage à l’autre */
+    q = q0(); const lent = id === 'zenith' ? [175, 280] : [165, 250]; r = vole(1500, lent[0], {}, 62, (t, a, p, s) => {
+      s.k = s.k || 0; if (!s.k && t >= 3) { s.k = 1; p.mode({ vitesse: lent[1] * KT }); } if (s.k === 1 && t >= 5) { s.k = 2; p.mode({ altitude: 10000 * FT }); }
+      if (s.k === 2 && t >= 7) { s.k = 3; p.mode({ altitude: 10000 * FT, vz: 1900 / FM }); } if (s.k === 3 && t >= 7.6) { s.k = 4; p.mode({ altitude: 10000 * FT, vz: 2000 / FM }); }
+      if (t > 9) { q.z0 = Math.min(q.z0, a.vz * FM); if (!p.etat.arme.includes('ALT')) q.x += 1 / 60; if (p.etat.limite === 'puissance' && a.gaz < 0.9) q.z1 = Math.max(q.z1, 0) + 1 / 60; } q.m = Math.min(q.m, a.vi / a.vs);
+    }, { depart: { x: 0, z: 20000, y: 1500 * FT, cap: 295, vitesse: lent[0] * KT / Math.sqrt(sig(1500 * FT)), assistance: mode, volets: 0.33, pente: 5, gaz: 1 } }); q.z1 = Math.max(0, q.z1);
+    L.push([n + 'après le décollage, ' + lent[0] + ' kt pour ' + lent[1] + ' choisis, 2 000 ft/min : au pire ' + f(q.z0, 0) + ' ft/min, ' + f(r.a.vz * FM, 0) + ' et ' + f(r.a.vi / KT, 0) + ' kt au bout d’une minute, jamais sous ' + f(q.m, 2) + ' × décrochage ; altitude visée tout du long, « à fond » jamais dit à tort', !r.fin && q.z0 > 800 && r.a.vz * FM > 1500 && q.m > 1.15 && q.x < 0.1 && q.z1 < 0.5, [q.z0, q.x, q.z1]]);
+    /* la montée passe avant la vitesse : quand elle la fait vraiment baisser, le joueur le lit, et VITESSE n’est plus annoncée « tenue » */
+    q = q0(); r = vole(16000, 306, { cap: 295, vitesse: 306 * KT, vz: r.p.limites.vz[1] }, 150, (t, a, p, s) => { if (p.etat.limite === 'vitesse' && !s.v) { s.v = a.vi / KT; s.msg = p.etat.message; } if (!s.v && a.vi / KT < 280) q.x = 1; });
+    L.push([n + 'le plus fort taux du bouton, tenu longtemps : la vitesse cède, dit au joueur dès ' + f(r.v, 0) + ' kt pour 306 choisis', !r.fin && r.v > 280 && !q.x && /la montée passe avant la vitesse/.test(r.msg || ''), r.msg]);
+    q = q0(); r = vole(33000, 260, { cap: 295, vitesse: 325 * KT, altitude: 33000 * FT }, 160, (t, a, p) => { q.v1 = Math.max(q.v1, a.vi / a.vmax); q.x = Math.max(q.x, Math.abs(a.y / FT - 33000)); });
+    L.push([n + '325 kt demandés à 33 000 pieds : retenu à Mach ' + f(r.a.mach, 2) + ' pour ' + f(P.vitesses.mmo, 2) + ' permis, au plus ' + f(q.v1 * 100, 0) + ' % de la limite, dit au joueur', !r.fin && q.v1 < 0.96 && r.a.mach > 0.9 * P.vitesses.mmo && r.p.etat.limite === 'mach' && /Mach 0,/.test(r.p.etat.message) && q.x < 60]);
+    q = q0(); r = vole(24000, 290, { cap: 295, vitesse: 290 * KT, vz: r.p.limites.vz[0], altitude: 9000 * FT }, 260, (t, a) => { q.v1 = Math.max(q.v1, a.vi / a.vmax); q.x = Math.max(q.x, 9000 - a.y / FT); q.z0 = Math.min(q.z0, a.vz * FM); });
+    L.push([n + 'descente la plus forte du bouton (' + f(r.p.limites.vz[0] * FM, 0) + ' ft/min) : ' + f(q.z0, 0) + ' ft/min, au plus ' + f(q.v1 * 100, 0) + ' % de la vitesse limite, palier à ' + f(r.a.y / FT, 0) + ' pieds, dépassé de ' + f(q.x, 0), !r.fin && q.v1 < 0.985 && q.x < 60 && Math.abs(r.a.y / FT - 9000) < 20 && q.z0 < -3000]);
+    /* VITESSE réglée basse : la montée demandée ouvre les gaz tout de suite, au lieu d’attendre que la vitesse remonte ; et « à fond » n’est dit que s’ils y sont */
+    const kb = id === 'comete' ? 200 : 210; q = q0(); q.g = 0;
+    r = vole(20000, kb, { cap: 295, vitesse: kb * KT, altitude: 20000 * FT }, 75, (t, a, p, s, c) => { if (t > 15 && !s.k) { s.k = 1; p.mode({ altitude: 41000 * FT, vz: 3000 / FM }); } if (p.etat.limite === 'puissance' && a.gaz < 0.8) q.x += 1 / 60; if (t > 45) { q.z0 = Math.min(q.z0, a.vz * FM); q.g = Math.max(q.g, a.gaz); } q.m = Math.min(q.m, a.vi / a.vs); });
+    L.push([n + kb + ' kt choisis à 20 000 pieds, 3 000 ft/min demandés : ' + f(q.z0, 0) + ' ft/min au bout de 30 s, gaz à ' + f(q.g * 100, 0) + ' %, « moteurs à fond » à tort ' + f(q.x) + ' s', !r.fin && q.z0 > 1800 && q.g > 0.96 && q.x < 1 && q.m > 1.15]);
+    /* une descente, puis une montée : l’automanette ne garde pas le retard pris en descendant */
+    q = q0(); r = vole(8000, kb, { cap: 295, vitesse: kb * KT, altitude: 8000 * FT }, 100, (t, a, p, s) => { if (t > 20 && !s.k) { s.k = 1; p.mode({ altitude: 3000 * FT, vz: -1500 / FM }); } if (t > 45 && s.k === 1) { s.k = 2; p.mode({ altitude: 41000 * FT, vz: 3000 / FM }); } if (t > 85) q.z0 = Math.min(q.z0, a.vz * FM); q.m = Math.min(q.m, a.vi / a.vs); });
+    L.push([n + 'descente à 1 500 ft/min, puis 3 000 en montée : ' + f(q.z0, 0) + ' ft/min au pire à partir de 40 s, ' + f(r.a.vi / KT, 0) + ' kt pour ' + kb + ' choisis', !r.fin && q.z0 > 2850 && q.m > 1.2, q.z0]);
+    /* taux au ras de ce que les moteurs tiennent : la manette monte d’un trait, elle ne bat pas */
+    let pire = 0, ou = ''; [[5000, 210, 3250], [5000, 210, 3500], [5000, 210, 4000], [15000, 230, 3000]].forEach(([y, v, vz]) => {
+      let bas = 9, haut = -9, sens = 0, amp = 0, n = 0; vole(y, v, { cap: 295, vitesse: v * KT, altitude: (y + 25000) * FT, vz: vz / FM }, 95, (t, a) => {
+        if (t < 15) return; const g = a.gaz;
+        if (sens >= 0) { haut = Math.max(haut, g); if (haut - g > 0.003) { if (sens > 0) { n++; amp = Math.max(amp, haut - bas); } sens = -1; bas = g; } }
+        if (sens <= 0) { bas = Math.min(bas, g); if (g - bas > 0.003) { if (sens < 0) { n++; amp = Math.max(amp, haut - bas); } sens = 1; haut = g; } }
+      });
+      if (n > 2 && amp > pire) { pire = amp; ou = y + ' pieds, ' + v + ' kt, ' + vz + ' : ' + n + ' allers-retours'; }
+    });
+    L.push([n + 'taux au ras de la puissance : la manette ne bat pas (au pire ' + f(pire * 100) + ' %)', pire < 0.03, ou]);
+  } else {
+    if (id === 'mistral') { let r = vole(3000, 120, { cap: 295, vitesse: 70 * KT }, 55, (t, a, p, s) => { if (t > 22 && !s.k) { s.k = 1; p.mode({ altitude: 9000 * FT, vz: 3500 / FM }); } s.nez = Math.max(s.nez || 0, a.assiette || 0); }); L.push([n + 'au plus lent, puis montée au maximum : le pilote ne rend pas la main', !r.fin && r.p.etat.engage, r.p.debraye || '']); }
+    const y0 = 2000, kt = 0.85 * P.vitesses.croisiere / KT, max = id === 'mistral' ? 2000 : 500; let q = q0(), r = vole(y0, kt, { cap: 295, vitesse: kt * KT, vz: max / FM }, 80, (t, a) => { if (t > 25) { q.z0 = Math.min(q.z0, a.vz * FM); q.z1 = Math.max(q.z1, a.vz * FM); } q.m = Math.min(q.m, a.vi / a.vs); });
+    L.push([n + max + ' ft/min demandés : ' + f(q.z0, 0) + '–' + f(q.z1, 0) + ' ft/min, jamais sous ' + f(q.m, 2) + ' × décrochage', !r.fin && q.z0 > max * 0.88 && q.z1 < max * 1.12 && q.m > 1.3]);
+    q = q0(); r = vole(y0, kt, { cap: 295, vitesse: kt * KT, vz: r.p.limites.vz[1] }, 120, (t, a) => { q.m = Math.min(q.m, a.vi / a.vs); if (t > 90) q.z0 = Math.min(q.z0, a.vz * FM); });
+    L.push([n + 'le plus fort taux du bouton (' + f(r.p.limites.vz[1] * FM, 0) + ' ft/min) : ' + f(q.z0, 0) + ' ft/min, jamais sous ' + f(q.m, 2) + ' × décrochage', !r.fin && q.m > 1.2 && q.z0 > 0.45 * Math.min(max, r.p.limites.vz[1] * FM)]);
+  }
+  /* en palier tenu, un taux de montée quitte l’altitude au lieu d’y rester collé ; taux nul : palier là où l’on est */
+  let y1 = 0, y2 = 0; const pas = Math.min(1500, V.AVIONS[id].moteur.genre === 'jet' ? 1500 : 400), r = vole(5000, 0.85 * P.vitesses.croisiere / KT / 1.0, { cap: 295, vitesse: 0.85 * P.vitesses.croisiere, altitude: 5000 * FT }, 130, (t, a, p, s) => {
+    if (!s.k && t > 20) { s.k = 1; p.mode({ altitude: 5000 * FT + 20, vz: pas / FM }); } if (s.k === 1 && t > 80) { s.k = 2; y1 = a.y / FT; p.mode({ vz: 0 }); } if (t < 100) y2 = a.y; else s.d = Math.max(s.d || 0, Math.abs(a.y - y2));
+  });
+  L.push([n + 'palier, puis ' + pas + ' ft/min : ' + f(y1 - 5000, 0) + ' pieds gagnés en une minute ; taux ramené à zéro : palier à ±' + f(r.d) + ' m', !r.fin && y1 - 5000 > 0.7 * pas && r.d < 6]);
+  return L;
+};
+
 /* remise de gaz, puis retour automatique jusqu’à l’arrêt */
 SCENARIOS.remise = function (o) {
   let fait = 0, bas = 1e9, touche = false, vm = 9;
@@ -314,6 +378,7 @@ ajoute('panne', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', kt: 20, d
 ajoute('panne', { id: GROS, mode: 'assiste', sens: 'nice-04r/22L', kt: 15, de: 90, raf: 5, panneA: 120 }); ajoute('panne', { id: GROS, mode: 'realiste', sens: 'nice-04r/04R', kt: 20, de: -90, raf: 5, panneA: 40 });
 ajoute('panne', { id: 'pelican', mode: 'assiste', sens: 'cannes-17/35', kt: 15, de: -90, raf: 5, panneA: 120 }); ajoute('panne', { id: 'pelican', mode: 'realiste', sens: 'cannes-17/35', kt: 15, de: 90, raf: 5, panneA: 300 });
 ['cigale', 'mistral', 'pelican', 'comete', GROS].forEach(id => MODES.forEach(mode => ajoute('modes', { id, mode })));
+['cigale', 'mistral', 'pelican', 'comete'].concat(V.AVIONS.zenith ? ['zenith'] : []).forEach(id => MODES.forEach(mode => ajoute('taux', { id, mode })));
 ajoute('remise', { id: 'comete', mode: 'realiste', sens: 'nice-04r/22L', h: 25 }); ajoute('remise', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', h: 60, panne: 1 }); ajoute('remise', { id: GROS, mode: 'assiste', sens: 'nice-04l/22R', h: 25 }); ajoute('remise', { id: 'pelican', mode: 'realiste', sens: 'cannes-17/17', h: 60, panne: 1 }); ajoute('remise', { id: 'cigale', mode: 'assiste', sens: 'cannes-17/35', h: 25 });
 ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', pousse: 60 }); ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: GROS, mode: 'realiste', sens: 'nice-04r/22L', pousse: 60 });
 ajoute('relief', { id: 'mistral', mode: 'assiste' }); ajoute('relief', { id: 'cigale', mode: 'realiste' }); ajoute('relief', { id: 'comete', mode: 'realiste' }); ajoute('relief', { id: 'pelican', mode: 'assiste' });
@@ -376,7 +441,7 @@ async function principal() {
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */
-  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, atterrissages: 2 };
+  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2 };
   const file = TACHES.map((t, i) => i).filter(i => !filtre || TACHES[i].nom.includes(filtre)).sort((x, y) => poids[TACHES[y].nom] - poids[TACHES[x].nom] || x - y), res = [];
   const N = Math.max(2, Math.min(8, require('os').cpus().length, file.length));
   await Promise.all(Array.from({ length: N }, () => new Promise((fin) => {
@@ -386,7 +451,7 @@ async function principal() {
     o.on('exit', () => { if (tache >= 0) { res[tache] = { l: [[TACHES[tache].nom + ' : le processus s’est arrêté', false]], ms: 0 }; } fin(); });
   })));
 
-  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol' };
+  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol' };
   Object.keys(TITRES).forEach(nom => {
     const l = TACHES.map((t, i) => t.nom === nom && res[i] ? res[i] : null).filter(Boolean); if (!l.length) return;
     console.log('\n— ' + TITRES[nom] + ' —');

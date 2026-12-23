@@ -65,6 +65,15 @@ node tests/test_cockpit_legers.js   #  1 s   postes de la Cigale et du Mistral :
 Options utiles : `node tests/test_inclinaison.js --compare` (tableau complet des mains simulées, 70 s),
 `node tests/test_avion_missions.js 24 --detail` (une seule mission, étape par étape).
 
+Les quads et buggys « Crampons » :
+
+```bash
+node tests/test_quad.js             #  5 s   missions, progression, chacun son tour, réglages, chargeur, service worker
+node tests/test_quad_relief.js      #  6 s   les trois terrains : lecture du relief laser, écarts, pistes, fichiers abîmés refusés
+node tests/test_quad_sol.js         # 40 s   le sol sous les roues : fenêtre fine, ornières, roches et plantes, pistes, départs, temps
+node tests/test_quad_physique.js    # 60 s   conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
+```
+
 Une partie tourne en CI à chaque push (`.github/workflows/tests.yml`), et les
 mêmes, `test_ai.js` excepté, doivent passer avant chaque mise en ligne
 (`.github/workflows/pages.yml`). Une suite de ces deux listes ne doit dépendre
@@ -92,6 +101,7 @@ npm i playwright                       # une fois
 python3 -m http.server 8642 &          # sert l'appli à la racine du dépôt
 node tests/browser/test_platform.js    # catalogue + parcours de chaque écran
 node tests/browser/test_offline.js     # mode avion de bout en bout, simulateur de vol compris
+node tests/browser/test_maj.js         # mise à jour automatique : au retour dans l’appli, jamais en pleine partie, jamais deux versions mêlées (sert lui-même les versions ; GG_SEUL=avion : le menu de l’avion seulement)
 node tests/browser/test_resilience.js  # un fichier de jeu abîmé ne vide jamais l'étagère
 node tests/browser/test_fx.js          # animations, sons, vibrations, réglages communs
 
@@ -125,7 +135,11 @@ node tests/browser/test_avion.js       # au doigt : menu (premier vol, mise à j
                                        # vol libre avec les cinq avions, panne traitée à la console, leviers du poste, film, pilote automatique
 node tests/browser/test_avion_inclinaison.js  # en inclinant : faux capteur et question d’iOS (GG_CAPTURES=dossier garde les images)
 node tests/browser/test_avion_console.js      # le tableau de commandes tactile
+node tests/browser/test_avion_messages.js     # les messages courts : chaque bouton martelé, une seule ligne, en haut, jamais répétée
 node tests/browser/test_sim_sons.js           # les sons des jeux 3D
+
+# Crampons
+node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|avion]      # du menu au bilan, à neuf formats de téléphone ; réseau coupé, mise à jour, mode avion
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui

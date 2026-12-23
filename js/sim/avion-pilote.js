@@ -10,8 +10,13 @@
  *   p.pas(a, milieu, dt, sortie) → sortie         commandes du modèle de vol. N’écrit que ce qu’il commande (gaz si automanette,
  *                                                 volets, train et aérofreins si config 'auto') ; débrayé, ne touche à rien
  *   p.remise(raison) → bool                       remise de gaz ; false s’il n’y a pas d’approche en cours (raison dans p.refus)
+ *   p.limites {vitesse:[min, max], vz:[min, max]} ce que l’avion accepte (m/s) : bornes des boutons de la console
  *   p.debraye                                     raison en français s’il a rendu la main, sinon null ; p.alerte : texte à montrer, ou null
  *   p.etat                                        {engage, lateral, vertical, manette, arme:[], ecarts:{…}, message, piste, distance, arret, …}
+ *                                                 limite : null | 'puissance' (moteurs à fond : le taux de montée choisi ne tient pas) |
+ *                                                 'gaz' (automanette coupée, manette trop basse pour ce taux) |
+ *                                                 'bride' (manette du joueur trop haute : près de la vitesse limite, il réduit) |
+ *                                                 'mach' (vitesse choisie trop grande pour cette altitude) ; mach : celui qu’il vise alors
  *                                                 arret : où l’avion s’arrêtera, en mètres après le seuil ; au-delà du bout de piste, il remet les gaz
  *   p.evenements                                  file vidée par le jeu : {t:'engage'|'debraye'|'capture'|'arme'|'remise'|'pose'|'arret'|'point'|'relief', …}
  *   p.guide(a, milieu) → g                        directeur de vol, même débrayé (toujours le même objet, relu à chaque image) :
@@ -73,7 +78,8 @@
     R.aV = (jet ? 0.045 : 0.06) * G;                            /* mise en palier : à peine sentie */
     R.kV = jet ? 0.11 : 0.21;
     R.aMax = jet ? 0.75 : 1.0;
-    R.vzM = jet ? 11 : borne(0.075 * v.vy, 2.5, 9); R.vzD = jet ? 8.5 : borne(0.075 * v.vy, 2.5, 6);
+    R.vzM = jet ? 15.3 : borne(0.075 * v.vy, 2.5, 9);          /* avion de ligne : 3 000 pieds par minute, tant que les moteurs suivent */
+    R.vzD = jet ? 8.5 : borne(0.075 * v.vy, 2.5, 6);
     R.retard = 1.25 / R.kGa;                                     /* temps que met l’avion à prendre une pente (assisté) */
     R.tauPhi = 1 / R.kPhi + 0.4;
     R.dInt = borne(150 * v.vref, 4500, 12500);                  /* distance d’interception de l’axe */
@@ -85,7 +91,7 @@
 
   function pousseeUn(P, gaz, V, rho) {
     var M = P.moteur, sg = rho / RHO0;
-    if (M.genre === 'jet') { var ma = V / 335; return M.poussee0 * (M.residuelle + (1 - M.residuelle) * gaz) * pow(sg, 0.8) * (1 - 1.3 * ma + 0.5 * ma * ma) - 900 * ma; }
+    if (M.genre === 'jet') return GG.sim.vol.pousseeJet(M, gaz, V, rho);
     var u = (0.03 + 0.97 * gaz) * (M.genre === 'piston' ? max(0, 1.13 * sg - 0.13) : min(1, pow(sg, 0.7) * 1.06));
     var t0 = M.poussee0 * pow(u, 0.6667) * pow(sg, 0.3333), t = t0, r;
     if (V > 1 && t0 > 0) { r = t0 * V / (M.rendement * M.puissance * max(u, 1e-4)); r *= r; t = t0 / sqrt(sqrt(1 + r * r)); }
@@ -130,24 +136,25 @@
     var opt = { autoland: o.autoland === undefined ? R.jet : !!o.autoland, config: o.config || 'auto', manche: o.manche || 'inclinaison', autofrein: nb(o.autofrein, 0.45), dureteRemise: 1 };
 
     var p = { id: id, engage: false, debraye: null, refus: null, alerte: null, evenements: [], options: opt };
+    p.limites = { vitesse: [1.2 * VT.vs0, 0.93 * VT.vne], vz: R.jet ? [-20.32, 30.48] : P.masse > 9000 ? [-10.16, 12.7] : VT.vy > 45 ? [-17.78, 17.78] : [-7.62, 7.62] };
     var ecarts = { cap: 0, route: 0, altitude: 0, vitesse: 0, axe: 0, plan: 0 };
     var etat = p.etat = {
       engage: false, lateral: 'ARRÊT', vertical: 'ARRÊT', manette: 'MANUEL', arme: [], ecarts: ecarts, message: '', piste: null, distance: 0, arret: 0, point: null, reste: 0,
-      vitesse: 0, cap: 0, altitude: 0, vz: 0, volets: 0, train: true, config: opt.config, reprise: 0, vent: { de: 0, force: 0 }
+      vitesse: 0, cap: 0, altitude: 0, vz: 0, volets: 0, train: true, config: opt.config, reprise: 0, limite: null, mach: 0, vent: { de: 0, force: 0 }
     };
     /* modes demandés */
     var M = { vitesse: null, cap: null, route: null, altitude: null, vz: null, approche: null, gazManuel: false };
     /* mesures du moment */
     var E = {
       V: 60, vs: 60, chi: 0, psi: 0, phi: 0, tht: 0, gam: 0, al: 0, be: 0, rho: RHO0, q0: 1, pds: 1, part: 1, vivants: nM, Ty: 0, Vf: 0, vsP: 0, wx: 0, wz: 0, raf: 0, n: 1,
-      hw: 0, haut: 0, t: 0, neuf: true, D: 0, tDispo: 0, tMini: 0, ax: 0, derive: 0, neufD: true, reel: false
+      hw: 0, haut: 0, t: 0, neuf: true, vLim: VT.vne, D: 0, tDispo: 0, tMini: 0, ax: 0, derive: 0, neufD: true, reel: false
     };
     /* consignes calculées */
     var C = { phi: 0, phiR: 0, vz: 0, az: 0, gam: 0, V: 0, gaz: 0.3, volets: 0, train: true, aero: 0, freins: 0, inv: false, lacet: 0, libre: false };
     /* boucles : intégrales, restes, chronos */
     var B = {
       iV: 0, iQ: 0, iP: 0, iR: 0, iG: 0, nC: 1, rG: 0, rP: 0, axf: 0, sens: 0, force: 0, tSat: 0, tInst: 0, tMot: 0, tLent: 0, tHors: 0, tArret: 0, tFin: 0, relief: -1, tRel: 0, yRel: 0, gazMax: 0, gRel: 0,
-      descend: false, alt: false, tEng: 0, lie: false, vzC: null, gC: null, bride: false, filet: 0, aeroOui: false, iF: 0, ns: 0, tSol: 0, iL: 0
+      descend: false, alt: false, tEng: 0, lie: false, vzC: null, gC: null, bride: false, filet: 0, aeroOui: false, tLim: 0, tVit: 0, tBride: 0, vers: false, iF: 0, ns: 0, tSol: 0, iL: 0
     };
     /* approche en cours, route en cours, remise de gaz */
     var Ap = null, Rt = { k: -1, ox: 0, oz: 0, fini: false }, Rg = { on: false, y0: 0, alt: 0, cap: null, t: 0 };
@@ -205,7 +212,8 @@
       E.ax += (borne(a.accel.x, -0.3, 0.3) - E.ax) * min(1, dt / 0.6);
       /* traînée en ligne droite, puis pentes possibles à plein gaz et au ralenti */
       var cl = E.pds / E.q0, vo = a.volets, tr = P.trainee;
-      E.D = E.q0 * (tr.cx0 + tr.volets * vo * sqrt(vo) + tr.train * (P.trainRentrant ? a.train : 1) + tr.aerofreins * a.aerofreins + tr.induite * cl * cl);
+      E.D = E.q0 * (tr.cx0 + tr.volets * vo * sqrt(vo) + tr.train * (P.trainRentrant ? a.train : 1) + tr.aerofreins * a.aerofreins + tr.induite * cl * cl + Vol.trainOnde(P, vv / Vol.son(E.rho / RHO0)));
+      E.vLim = Vol.vitesseLimite(P, E.rho / RHO0);
       E.tDispo = pousseeUn(P, 1, vv, E.rho) * nM * E.part; E.tMini = pousseeUn(P, 0, vv, E.rho) * nM * E.part;
       E.neuf = false;
     }
@@ -502,10 +510,14 @@
         etat.altitude = alt; etat.vertical = B.alt ? 'ALT' : dy > 0 ? 'MONTÉE' : 'DESCENTE';
       } else if (M.altitude !== null) {
         alt = M.altitude; etat.altitude = alt;
-        if (M.vz !== null && abs(alt - a.y) > 3 && signe(alt - a.y) !== signe(M.vz) && abs(M.vz) > 0.2) { vz = M.vz; ecarts.altitude = alt - a.y; B.alt = false; etat.vertical = 'VZ'; }
+        /* taux nul, ou qui s’éloigne de l’altitude choisie : on fait ce que dit le taux ; sinon il mène à l’altitude, qui prend le relais.
+           Une altitude à moins de 30 m est celle qu’on quitte : elle n’arrête pas la montée. */
+        if (M.vz !== null && abs(M.vz) > 0.2 && (alt - a.y) * signe(M.vz) > 30) B.vers = true;
+        if (M.vz !== null && !B.vers) { vz = M.vz; ecarts.altitude = alt - a.y; B.alt = false; etat.vertical = 'VZ'; }
         else {
-          v = M.vz !== null && abs(M.vz) > 0.2 ? abs(M.vz) : 0;
+          v = M.vz !== null ? abs(M.vz) : 0;
           vz = versAltitude(alt, a.y, v || R.vzM, v || R.vzD); etat.vertical = B.alt ? 'ALT' : v ? 'VZ' : alt > a.y ? 'MONTÉE' : 'DESCENTE';
+          if (B.alt && M.vz !== null) { M.vz = null; B.vers = false; dit('capture', { quoi: 'altitude' }); }
         }
       } else if (M.vz !== null) { vz = M.vz; etat.vertical = 'VZ'; B.alt = false; }
       else { vz = 0; etat.vertical = 'PALIER'; }
@@ -516,10 +528,11 @@
     /* relief devant, puis énergie : on ne demande que ce que l’avion peut tenir */
     function limiter(a, m, dt, finale) {
       var V = E.V, g, gh, gb, vz, i, x, z, h, chi, om, t, q;
-      /* la consigne ne saute jamais : changer de pente se fait en quelques secondes, à moins d’un dixième de g */
+      /* la consigne ne saute jamais : changer de pente se fait en quelques secondes, à moins d’un dixième de g (un dixième pour un taux choisi) */
       if (B.vzC === null) B.vzC = a.vz;
-      var urge = B.relief ? 2.2 + 2.8 * lisse(0.02, 0.08, B.gRel) : 2.2;          /* relief lointain : on monte sans secouer ; relief proche : franchement */
-      x = (C.libre ? 4 : B.relief ? min(urge, 3) : finale ? 1.6 : 1.5) * R.aV * dt; vz = vers(B.vzC, C.vz, x);
+      if (!finale && !C.libre && C.vz < 0) C.vz = max(C.vz, -max(2.5, sqrt(3 * R.aV * max(0, a.hauteur - 160))));          /* taux de descente fort : on garde de quoi redresser au-dessus du sol */
+      var besoin = B.relief && a.vz < 0 ? min(9, 1.3 * a.vz * a.vz / (2 * max(40, a.hauteur - 80)) / R.aV) : 0, urge = max(besoin, B.relief ? 2.2 + 2.8 * lisse(0.02, 0.08, B.gRel) : 2.2);          /* relief lointain : on monte sans secouer ; relief proche : franchement */
+      x = !C.libre && !B.relief && etat.vertical === 'VZ' ? 0.1 * G * dt : (C.libre ? 4 : B.relief ? min(urge, max(3, besoin)) : finale ? 1.6 : 1.5) * R.aV * dt; vz = vers(B.vzC, C.vz, x);
       if (abs(vz - C.vz) > 1e-6) C.az = (vz - B.vzC) / dt;
       B.vzC = vz;
       if (!finale || Rg.on) {
@@ -543,26 +556,49 @@
           if (!B.relief && B.gRel > 0) { B.relief = true; dit('relief'); }
           B.tFin = 4;
           p.alerte = B.gRel > (E.tDispo - E.D) / E.pds + 0.02 ? 'Relief devant\u00a0: virez' : null;
-        } else if (B.relief && (B.tFin -= dt) <= 0) { B.relief = false; p.alerte = null; }
+        } else if (B.relief) { if (C.vz < B.gRel * E.vs + 0.3 && !Rg.on && !Ap) { B.tFin = 4; etat.vertical = 'RELIEF'; } else if ((B.tFin -= dt) <= 0) { B.relief = false; p.alerte = null; } }          /* tant que la garde au sol retient l’avion, c’est elle qui commande */
       }
       g = asin(borne(vz / V, -0.6, 0.6));
       if (!C.libre) {
         /* plein gaz et trop lent : on monte moins ; ralenti et trop vite : on descend moins */
-        var vc = C.V || E.Vf, ind = E.D * (1 / max(0.5, cos(E.phi) * cos(E.phi)) - 1) * 0.5;
-        gh = (E.tDispo * 0.98 - E.D - ind) / E.pds;
+        var vc = C.V || E.Vf, ind = E.D * (1 / max(0.5, cos(E.phi) * cos(E.phi)) - 1) * 0.5, taux = etat.vertical === 'VZ';
+        gh = B.gLibre = (E.tDispo * 0.98 - E.D - ind) / E.pds;
         /* loin de la vitesse voulue : on accélère en montant moins, jamais en plongeant ; près du décrochage, la vitesse passe avant tout */
-        gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - vc + (Rg.on ? 1 : R.jet ? 6 : 4)) / (G * 5), 0.4 * max(gh, 0)));
-        gb = (E.tMini - E.D) / E.pds + (E.Vf - min(vc + (R.jet ? 9 : 6), 0.95 * VT.vne)) / (G * 5);
+        /* taux choisi par le joueur : il passe avant la vitesse, comme sur un vrai avion. Les gaz vont à fond, et la vitesse ne cède que si
+           les moteurs n’y suffisent pas, jamais en dessous de celle de la meilleure montée. */
+        /* la vitesse à garder en montant : la choisie, ou celle de meilleure montée si elle est plus basse ; plus lent que cela, l’avion accélère sans cesser de monter */
+        if (taux || B.relief && B.gRel > 0 && !Rg.on && !Ap) gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - min(vc, max(plancherV(a) * 1.02, 0.95 * VT.vy * sqrt(E.pds / (P.masse * G))))) / (G * 5), 0.4 * max(gh, 0)));
+        else gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - vc + (Rg.on ? 1 : R.jet ? 6 : 4)) / (G * 5), 0.4 * max(gh, 0)));
+        gb = (E.tMini - E.D) / E.pds + (E.Vf - (taux ? a.volets > 0.04 ? 0.97 * VT.vfe : 0.95 * E.vLim : min(vc + (R.jet ? 9 : 6), 0.95 * E.vLim))) / (G * 5);
+        if (taux) gh = min(gh, max(0.05, (23 - a.alpha) * RAD));          /* nez à 23 degrés au plus : au-delà de 27 le pilote rend la main */
         if (M.gazManuel && p.engage) gh = min(gh, (E.Vf - 1.22 * a.vs) / (G * 3) + (a.poussee - E.D - ind) / E.pds);
+        B.tLim = taux && C.vz > 0.5 && gh < min(C.vz / V, 0.6) * 0.96 ? min(3, B.tLim + dt) : max(0, B.tLim - dt);
         if (g > gh) { g = max(gh, -0.14); C.az = 0; }
         if (!finale && g < gb && g < 0) { g = min(gb, 0); C.az = max(0, C.az); }
-        if (E.Vf > 0.99 * VT.vne) g = max(g, 0.02);
+        if (E.Vf > 0.99 * E.vLim) g = max(g, 0.02);
         /* ces limites-là aussi arrivent en douceur, sauf quand la vitesse manque vraiment */
         if (B.gC !== null && a.vi > 1.12 * a.vs) g = vers(B.gC, g, urge * R.aV / V * dt);
       }
       B.gC = g;
       if (abs(V * sin(g) - vz) > 0.05) B.vzC = V * sin(g);
       C.gam = g; etat.vz = V * sin(g);
+      if (C.libre) B.tLim = B.tVit = 0;
+      else B.tVit = taux && !M.gazManuel && C.vz > 0.5 && g > B.gLibre && E.Vf < C.V - 5 ? min(3, B.tVit + dt) : max(0, B.tVit - dt);          /* la pente dépasse ce que les moteurs tiennent : la vitesse baisse. Une accélération normale, elle, ne dit rien */
+      q = etat.limite === 'puissance' ? 0.85 : 0.93;          /* on ne dit « moteurs à fond » que s’ils y sont */
+      x = B.tLim > 2 || B.tLim > 0 && (etat.limite === 'puissance' || etat.limite === 'gaz') ? C.gaz > q ? 'puissance' : M.gazManuel ? 'gaz' : null : B.tVit > 2 || B.tVit > 0 && etat.limite === 'vitesse' ? 'vitesse' : typeof M.vitesse === 'number' && !Ap && E.vLim < 0.995 * VT.vne && M.vitesse > 0.93 * E.vLim + 1 ? 'mach' : null;
+      etat.mach = 0.93 * E.vLim / sqrt(E.rho / RHO0) / Vol.son(E.rho / RHO0);
+      if (!x && (B.tBride > 1 || B.tBride > 0 && etat.limite === 'bride')) x = 'bride';
+      if (!x && B.relief && B.gRel < 0.02 && C.vz < -1 && !Rg.on && !Ap) x = 'sol';          /* un taux de descente choisi trop près du sol */
+      if (x !== etat.limite) {
+        if (x === 'sol') message('Trop bas\u00a0: l’avion garde 130 m au-dessus du sol');
+        else if (x === 'gaz') message('Gaz trop faibles pour monter ainsi\u00a0: poussez la manette, ou touchez VITESSE');
+        else if (x === 'bride') message('Vitesse limite\u00a0: le pilote réduit les gaz');
+        else if (x === 'puissance') message('Moteurs à fond\u00a0: l’avion ne peut pas monter plus vite ici');
+        else if (x === 'vitesse') message('Moteurs à fond\u00a0: la montée passe avant la vitesse');
+        else if (x === 'mach') message('L’air est rare\u00a0: Mach ' + etat.mach.toFixed(2).replace('.', ',') + ' au plus à cette altitude');
+        else message('Pilote automatique engagé');
+        etat.limite = x;
+      }
     }
 
     /* ---------------------------------------------------------------- vitesse visée, volets, train */
@@ -621,7 +657,7 @@
       if (abs(a.volets - vol) < 0.03 || a.volets !== B.volP) B.volT = a.temps;
       B.volP = a.volets; d = a.temps - B.volT > 6;          /* demandés et immobiles : volets bloqués, on viendra plus vite */
       if (opt.config !== 'auto' || a.volets < vol - 0.02 || !fait || !E.reel) C.V = max(C.V, plancherV(a) * (d ? 1.045 : 1.01));
-      C.V = min(C.V, a.volets > 0.04 || C.volets > 0.04 ? (C0.length > 2 && C.volets <= C0[1] && R.jet ? 1.05 : 0.97) * VT.vfe : 0.93 * VT.vne);
+      C.V = min(C.V, a.volets > 0.04 || C.volets > 0.04 ? (C0.length > 2 && C.volets <= C0[1] && R.jet ? 1.05 : 0.97) * VT.vfe : 0.93 * E.vLim);
       ecarts.vitesse = C.V - E.Vf; etat.vitesse = C.V; etat.volets = vol; etat.train = C.train;
     }
 
@@ -635,8 +671,13 @@
         C.gaz = vers(C.gaz, min(C.gaz, B.gazFin * lim), dt * 0.5); C.aero = 0; etat.manette = 'RALENTI';
         return;
       }
-      T = E.D + E.D * (1 / (cphi * cphi) - 1) * 0.5 + E.pds * sin(C.gam + borne(E.gam - C.gam, -0.02, 0.02) * 0.5) + m * aC + B.iV;
+      /* la montée manque de puissance : le retard que l’automanette gardait d’une descente se vide en une seconde ou deux (sinon elle resterait à 85 %),
+         sans saut : au ras de la limite, la manette battrait */
+      if (B.tLim > 0 && B.iV < 0) B.iV *= 1 - min(1, dt);
+      T = E.D + E.D * (1 / (cphi * cphi) - 1) * 0.5 + E.pds * (etat.vertical === 'VZ' && C.vz > 0.5 ? max(sin(C.gam), min(0.6, min(C.vz, a.vz + 8) / E.V)) : sin(C.gam + borne(E.gam - C.gam, -0.02, 0.02) * 0.5)) + m * aC + B.iV;          /* montée choisie : les gaz de la montée demandée, pas de celle qu’on a déjà */
       g = E.part > 0.02 ? gazPour(P, T / (nM * E.part), E.V, E.rho) : 0;
+      /* bien plus lent que la vitesse choisie, juste après le décollage : tous les gaz, sinon la montée demandée attend. Seulement là : au ras de la limite, la manette tremblerait */
+      if (B.tLim > 0 && etat.vertical === 'VZ' && C.vz > 0.5) g += (1 - g) * min(1, B.tLim) * lisse(3, 8, (typeof M.vitesse === 'number' ? M.vitesse : C.V) - E.Vf);
       if (Rg.on && !B.alt) { g = Rg.t < 1.5 || E.Vf < C.V + 8 ? 1 : g; etat.manette = 'POUSSÉE'; } else etat.manette = g <= 0.001 ? 'RALENTI' : 'VITESSE';
       /* gaz en butée ou imposés : l’intégrale ne se charge pas ; dans le mauvais sens, elle se vide toujours */
       if (B.iV * e < 0 || !(g >= 1 && e > 0) && !(g <= 0 && e < 0) && abs(e) < 8 && etat.manette !== 'POUSSÉE') B.iV = borne(B.iV + 0.25 * R.kV * R.kV * e * m * dt, -0.12 * E.pds, 0.12 * E.pds);
@@ -865,7 +906,7 @@
 
     function vider() {
       B.iV = B.iQ = B.iP = B.iR = B.iG = B.rG = B.rP = B.iL = 0; B.nC = 1; B.sens = B.force = 0; B.tSat = B.tInst = B.tMot = B.tLent = B.tHors = B.tArret = B.tSol = B.tEng = 0;
-      B.relief = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0;
+      B.relief = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = 0; B.vers = false; etat.limite = null; armeCle = -1;
     }
 
     p.engager = function (oui, a) {
@@ -874,7 +915,7 @@
       if (p.engage) return true;
       if (a) {
         if (a.casse) p.refus = 'L’avion est perdu';
-        else if (a.auSol || a.flotte || a.hauteur < 25) p.refus = 'Trop bas\u00a0: décollez d’abord, puis engagez au-dessus de 25 mètres';
+        else if (a.auSol || a.flotte || a.hauteur < 25) p.refus = 'Trop bas\u00a0: engagez-le au-dessus de 25 mètres';
         else if (abs(a.roulis) > 45 || abs(a.tangage) > 25) p.refus = 'Remettez d’abord les ailes à plat';
         else if (a.vi < 1.1 * a.vs) p.refus = 'Trop lent\u00a0: prenez de la vitesse d’abord';
         if (p.refus) return false;
@@ -888,15 +929,17 @@
     p.mode = function (q) {
       var k;
       p.refus = null;
-      if (q.vitesse !== undefined) { M.vitesse = q.vitesse; M.gazManuel = q.vitesse === null; }
+      if (q.vitesse !== undefined) { if (p.engage && M.gazManuel && q.vitesse !== null) message('Pilote automatique engagé'); M.vitesse = q.vitesse; M.gazManuel = q.vitesse === null; }
       if (q.cap !== undefined && q.cap !== null) { Rg.suite = false; M.cap = ((q.cap % 360) + 360) % 360; M.route = null; Rt.k = -1; Rt.fini = false; B.sens = B.force = 0; if (Ap && !Rg.on && Ap.vertical === 'attente') Ap.phase = 'armee'; if (Rg.on && Ap) Rg.cap = M.cap * RAD; }
       else if (q.cap === null) M.cap = null;
       if (q.route !== undefined) { M.route = q.route && q.route.points && q.route.points.length ? q.route : null; Rt.k = -1; Rt.fini = false; if (M.route) { M.cap = null; if (q.approche === undefined && M.route.approche) { q = { altitude: q.altitude, vz: q.vz, approche: M.route.approche }; } } }
       if (q.altitude !== undefined) { M.altitude = q.altitude; if (q.vz === undefined) M.vz = null; B.alt = false; }
       if (q.vz !== undefined) M.vz = q.vz;
+      if (q.vz !== undefined || q.altitude !== undefined) B.vers = false;
       if (q.approche !== undefined) { if (Rg.on && q.approche) Rg.on = false; if (!Rg.on) { M.approche = q.approche || null; Ap = null; etat.piste = null; if (q.approche && Rg.suite) { M.cap = M.altitude = null; Rg.suite = false; } } }
       for (k in ecarts) ecarts[k] = 0;
-      armer();
+      if (!p.engage) armer();
+      armeCle = -1;          /* la liste se refait au pas suivant, avec le bon sens de marche : refaite ici, ALTITUDE clignoterait à chaque réglage */
       return p;
     };
     p.modes = M;
@@ -923,7 +966,7 @@
         J.gaz = gaz;
         if (abs(gaz - J.bg) > 0.12) { J.tenuG += dt; if (p.engage && !M.gazManuel && J.tenuG > 0.12 && !Rg.on) { M.gazManuel = true; M.vitesse = null; J.bg = gaz; dit('automanette', { on: false }); message('Automanette coupée\u00a0: les gaz sont à vous'); } } else { J.tenuG = 0; J.bg += (gaz - J.bg) * min(1, dt / 3); }
         if (M.gazManuel) J.bg = gaz;
-      }
+      } else if (p.engage && !M.gazManuel) J.gaz = J.bg = C.gaz;          /* la manette suit l’automanette : un geste part de là où elle est, pas de là où elle était à l’engagement */
     };
 
     function armer() {
@@ -931,7 +974,7 @@
       if (M.approche && (!Ap || Ap.phase !== 'axe') && !Rg.on) l.push('AXE');
       if (M.approche && (!Ap || Ap.vertical === 'attente') && !Rg.on) l.push('PLAN');
       if (Ap && Ap.vertical === 'plan' && opt.autoland) l.push('ARRONDI');
-      if (M.altitude !== null && !B.alt && (!Ap || Ap.vertical === 'attente') && !Rg.on) l.push('ALT');
+      if (M.altitude !== null && !B.alt && (M.vz === null || B.vers) && (!Ap || Ap.vertical === 'attente') && !Rg.on) l.push('ALT');
     }
     var armeCle = -1;
     function afficher() {
@@ -942,7 +985,7 @@
       etat.point = M.route && !Rt.fini && Rt.k >= 0 ? pointRoute(Rt.k).nom : null; etat.reste = M.route && !Rt.fini ? nb(Rt.reste, 0) : 0;
       etat.cap = M.cap !== null ? M.cap : Ap ? (Ap.s.cap * DEG + 360) % 360 : 0;
       if (M.gazManuel) etat.manette = 'MANUEL';
-      var c = (Ap ? 1 : 0) + (Ap && Ap.phase === 'axe' ? 2 : 0) + (Ap && Ap.vertical === 'plan' ? 4 : 0) + (Ap && Ap.vertical === 'arrondi' ? 8 : 0) + (B.alt ? 16 : 0) + (Rg.on ? 32 : 0) + (M.approche ? 64 : 0);
+      var c = (Ap ? 1 : 0) + (Ap && Ap.phase === 'axe' ? 2 : 0) + (Ap && Ap.vertical === 'plan' ? 4 : 0) + (Ap && Ap.vertical === 'arrondi' ? 8 : 0) + (B.alt ? 16 : 0) + (Rg.on ? 32 : 0) + (M.approche ? 64 : 0) + (B.vers ? 128 : 0) + (M.vz !== null ? 256 : 0) + (M.altitude !== null ? 512 : 0);
       if (c !== armeCle) { armeCle = c; armer(); }
     }
 
@@ -982,7 +1025,9 @@
       allure(a);
       vertical(a, m, dt);
       if (Ap && !Rg.on && !(Ap.phase === 'armee')) juger(a, dt);
-      if (!M.gazManuel || Rg.on) { manette(a, dt); s.gaz = C.gaz; } else if (Ap && Ap.vertical === 'arrondi') s.gaz = min(nb(s.gaz, 0), B.gazFin = max(0, B.gazFin - dt * 0.4)); else { C.gaz = B.gazFin = nb(s.gaz, a.gaz); C.aero = 0; }
+      var v = nb(s.gaz, a.gaz);
+      if (!M.gazManuel || Rg.on) { manette(a, dt); s.gaz = C.gaz; } else if (Ap && Ap.vertical === 'arrondi') s.gaz = min(nb(s.gaz, 0), B.gazFin = max(0, B.gazFin - dt * 0.4)); else { s.gaz = min(v, borne((0.985 - a.vi / E.vLim) / 0.035, 0, 1)); C.gaz = B.gazFin = s.gaz; C.aero = 0; }
+      B.tBride = M.gazManuel && !Rg.on && !(Ap && Ap.vertical === 'arrondi') && v - s.gaz > 0.05 ? min(2, B.tBride + dt) : max(0, B.tBride - dt);          /* les gaz sont au joueur, mais plus haut la structure casserait : on réduit, et on le dit */
       if (opt.config === 'auto') {
         if (C0.length > 1) s.volets = C.volets;
         if (P.trainRentrant) s.train = C.train;

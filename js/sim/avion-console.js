@@ -21,6 +21,7 @@
  *   'aerofreins' 0..1, 'train' bool, 'sonnerie' (essai feu)
  * consignes (facultatif) : l’objet, tenu par le jeu, de ce qui est commandé { gaz, volets, aerofreins, inverseurs } ; sans lui, on lit l’état de vol.
  * navigation (facultatif) : { plan: fonction () → plan de vol ou null, piste: fonction () → identifiant de piste ou null }
+ * surMot (facultatif) : fonction (texte), pour montrer refus et petits mots là où le jeu montre les siens ; sans elle, une bulle au bord du tableau.
  * sons : l’objet rendu par GG.sim.sons.creer() ; sans lui, les déclics passent par GG.sfx.
  *
  * Classes posées sur ecran.el, pour que le reste de l’écran se range : .avec-console (tant que le tableau existe), .console-ouverte, .console-gaucher.
@@ -311,13 +312,15 @@
         if (!pris && glisse && glisse(p.x - x0, p.y - y0)) { pris = true; if (bas) bas(false); }
         dedans = abs(p.x - x0) < 40 && abs(p.y - y0) < 40;
       }, function (annule) { dernier = Date.now(); if (bas) bas(false); if (!annule && !pris && dedans) action(x0, y0); });
+      /* à la souris, le clic suit le relâchement, même après un glissement qui a caché le bouton : ce clic-là n’est pas un appui */
+      b.addEventListener('pointerup', function () { dernier = Date.now(); });
       b.addEventListener('click', function () { if (Date.now() - dernier > 700) action(null, null); });
     }
 
     /* --- sons, vibrations, petits mots --- */
     function clic(n, h) { if (son && son.jouer) { try { son.jouer(n, h ? { hauteur: h } : undefined); } catch (x) { /* muet */ } } else { try { GG.sfx.play(n === 'cran' || n === 'verrou' ? 'toggle' : 'tap'); } catch (y) { /* muet */ } } }
     function vibre(t) { try { GG.haptic(t); } catch (x) { /* pas de vibreur */ } }
-    function dit(t) { bulle.textContent = t; bulle.classList.add('on'); finBulle = temps + 3.2; }
+    function dit(t) { if (o.surMot) { o.surMot(t); return; } bulle.textContent = t; bulle.classList.add('on'); finBulle = temps + 3.2; }
     function previens(q, v, ok) { if (o.surCommande) { try { o.surCommande(q, v, ok); } catch (x) { console.error(x); } } }
     function ordonne(q, v) {
       var ok = S ? S.commande(q, v) !== false : false;
@@ -974,52 +977,87 @@
       { n: 'vitesse', titre: 'VITESSE', nom: 'Vitesse choisie', lis: function () { return A ? A.vi : 60; }, pas: function () { return av() ? KT : 1 / 3.6; }, saut: 5, mini: 25, maxi: 190, aff: function (v) { return round(av() ? v / KT : v * 3.6); }, ch: 3, unite: function () { return av() ? 'kt' : 'km/h'; }, coef: function () { return av() ? 1 / KT : 3.6; } },
       { n: 'cap', titre: 'CAP', nom: 'Cap choisi', lis: function () { return A ? A.cap : 0; }, pas: function () { return 1; }, saut: 5, aff: function (v) { return round(cap360(v)) % 360; }, ch: 3, unite: function () { return '°'; }, coef: function () { return 1; } },
       { n: 'altitude', titre: 'ALTITUDE', nom: 'Altitude choisie', lis: function () { return A ? A.y : 500; }, pas: function () { return av() ? 100 * FT : 10; }, saut: 5, mini: 60, maxi: 12500, aff: function (v) { return av() ? round(v / FT / 100) * 100 : round(v / 10) * 10; }, ch: 5, unite: function () { return av() ? 'ft' : 'm'; }, coef: function () { return av() ? 1 / FT : 1; } },
-      { n: 'vz', titre: 'MONTÉE', nom: 'Vitesse verticale choisie', lis: function () { return 0; }, pas: function () { return av() ? 100 * FT / 60 : 0.5; }, saut: 1, mini: -12, maxi: 15, aff: function (v) { return av() ? round(v / FT * 60 / 100) * 100 : v; }, ch: 4, unite: function () { return av() ? 'ft/min' : 'm/s'; }, coef: function () { return av() ? 60 / FT : 1; } }
+      { n: 'vz', titre: 'MONTÉE', nom: 'Vitesse verticale choisie', lis: function () { return 0; }, pas: function () { return av() ? 100 * FT / 60 : 0.5; }, saut: 2, mini: -12, maxi: 15, aff: function (v) { return av() ? round(v / FT * 60 / 100) * 100 : round(v * 10) / 10; }, ch: 4, unite: function () { return av() ? 'ft/min' : 'm/s'; }, coef: function () { return av() ? 60 / FT : 1; } }
     ];
     function actif(n) { var M = P.modes || {}, e = P.etat || {}; if (!e.engage) return false; if (n === 'vitesse') return M.vitesse !== undefined ? M.vitesse !== null && !M.gazManuel : e.manette !== 'MANUEL'; if (n === 'cap') return M.cap !== undefined ? M.cap !== null : e.lateral === 'CAP'; if (n === 'altitude') return M.altitude !== undefined ? M.altitude !== null : e.vertical === 'ALT'; return M.vz !== undefined ? M.vz !== null : e.vertical === 'VZ'; }
+    /* ce qu’on voit dans la fenêtre : 0 éteinte, 1 tenue, 2 visée (l’altitude où s’arrêtera la montée réglée au taux) */
+    function voyantDe(n) { if (!actif(n)) return 0; if (n === 'vitesse') return P.etat.limite && A && typeof P.modes.vitesse === 'number' && P.modes.vitesse - A.vi > 5 ? 2 : 1; if (n !== 'altitude' || !P.modes || P.modes.vz === null || P.modes.vz === undefined) return 1; return P.etat.arme && P.etat.arme.indexOf('ALT') >= 0 ? 2 : 0; }
+    /* celles de l’avion, données par son pilote ; celles de MONTÉE, ramenées au dernier cran rond de la molette */
+    function bornesDe(d) { var b = P.limites && P.limites[d.n] || [d.mini, d.maxi], k = d.pas(); return d.n === 'vz' ? [Math.ceil(b[0] / k - 0.01) * k, Math.floor(b[1] / k + 0.01) * k] : b; }
+    /*
+     * Le taux et l’altitude vont ensemble, comme sur un vrai panneau : MONTÉE dit à quelle allure, ALTITUDE dit où s’arrêter. Tourner la
+     * molette MONTÉE suffit à l’engager ; sans réglage préalable, la touche prend le taux du moment.
+     */
+    var tauxRegle = false, vitReglee = false, vzTenu = false, avant = {};
+    /* fenêtres réglées pilote coupé : il les prend en s’engageant */
+    function reprend() { var q = {}, k, n = 0; for (k in avant) { if (k !== 'vz') q[k] = Z[k]; n++; } if (avant.vz && Z.vz) { q.altitude = valeur(CANAUX[2]); q.vz = Z.vz; } avant = {}; if (n) modePA(q); }
+    /* monter ou descendre demande les moteurs : automanette coupée, elle reprend à la vitesse qu’on vient de régler, sinon à celle du moment */
+    function avecGaz(q) {
+      var d = CANAUX[0], b = bornesDe(d); if (!P.modes || !P.modes.gazManuel) return q;
+      if (!vitReglee && A) Z.vitesse = borne(round(A.vi / d.pas()) * d.pas(), b[0], b[1]);
+      q.vitesse = valeur(d); vitReglee = false; return q;
+    }
+    function engagerTaux() { var d = CANAUX[3]; if (!tauxRegle && A) Z.vz = borne(round(A.vz / d.pas()) * d.pas(), bornesDe(d)[0], bornesDe(d)[1]) || 0; modePA(avecGaz({ altitude: valeur(CANAUX[2]), vz: valeur(d) }));
+      if (!P.refus && !valeur(d)) dit('Palier\u00a0: tournez la molette MONTÉE.');
+      else if (A && !P.refus && (valeur(CANAUX[2]) - A.y) * valeur(d) <= 30 * abs(valeur(d))) dit((valeur(d) > 0 ? 'Montée' : 'Descente') + ' sans arrêt\u00a0: réglez aussi ALTITUDE.'); }
+    function allerDroit() { tauxRegle = false; modePA(avecGaz({ altitude: valeur(CANAUX[2]) })); var d = CANAUX[2]; dit((A && valeur(d) < A.y ? 'Descente' : 'Montée') + ' directe vers ' + milliers(d.aff(valeur(d))) + ESP + d.unite()); }
+    function enApproche() { var e = P.etat; return /^(PLAN|ARRONDI|REMISE|SOL)$/.test(e.vertical) || /^(AXE|RALLIEMENT|ROULAGE)$/.test(e.lateral); }
     function modePA(q) { P.mode(q); if (P.refus) { dit(P.refus); vibre('warning'); } else vibre('light'); previens('pilote', q, !P.refus); tLent = 9; }
     BATIR.pilote = function (x0, l) {
       var pas = l / 4;
       CANAUX.forEach(function (c0, i) { canal(c0, x0 + pas * i, pas); });
       var bas = [
-        ['PILOTE', 'Pilote automatique', function () { Q.t = P.etat.engage ? 'ENGAGÉ' : 'ARRÊT'; Q.c = P.etat.engage ? 1 : 0; }, function () { var v = !P.etat.engage, ok = P.engager(v, A); if (ok === false || (v && !P.etat.engage)) { dit(P.refus || P.debraye || 'Le pilote automatique refuse de s’engager.'); vibre('warning'); } else vibre('medium'); previens('pilote', v, ok !== false); }],
+        ['PILOTE', 'Pilote automatique', function () { Q.t = P.etat.engage ? 'ENGAGÉ' : 'ARRÊT'; Q.c = P.etat.engage ? 1 : 0; }, function () { var v = !P.etat.engage, ok = P.engager(v, A); if (ok === false || (v && !P.etat.engage)) { dit(P.refus || P.debraye || 'Le pilote automatique refuse de s’engager.'); vibre('warning'); } else { vibre('medium'); if (v) reprend(); } previens('pilote', v, ok !== false); }],
         ['ROUTE', 'Suivre la route', function () { var r = P.modes ? P.modes.route : P.etat.lateral === 'ROUTE'; Q.t = r && P.etat.engage ? 'SUIVIE' : r ? 'ARMÉE' : 'ARRÊT'; Q.c = r ? (P.etat.engage ? 1 : 5) : 0; }, function () { if (P.modes && P.modes.route) { modePA({ route: null }); return; } var n = o.navigation, pl = n && n.plan ? n.plan() : null; if (pl) modePA({ route: pl }); else if (!n || !n.plan) previens('route', true, false); else dit('Aucune route n’est prévue pour ce vol.'); }],
         ['APPROCHE', 'Approche automatique', function () { var m = P.modes ? P.modes.approche : null, e = P.etat; Q.t = !m ? 'ARRÊT' : e.lateral === 'AXE' ? 'CAPTÉE' : 'ARMÉE'; Q.c = !m ? 0 : e.lateral === 'AXE' ? 1 : 5; Q.v = !!m && e.lateral !== 'AXE'; }, function () { if (P.modes && P.modes.approche) { modePA({ approche: null }); return; } var n = o.navigation, pi = n && n.piste ? n.piste() : null; if (pi) modePA({ approche: pi, vitesse: 'auto' }); else previens('approche', true, false); }],
-        ['REMISE', 'Remise de gaz', function () { var r = P.etat.vertical === 'REMISE'; Q.t = r ? 'EN COURS' : 'DE GAZ'; Q.c = r ? 1 : P.etat.piste || P.etat.lateral === 'AXE' ? 3 : 0; }, function () { var ok = P.remise ? P.remise() : false; if (ok === false) dit(P.refus || 'La remise de gaz demande le pilote automatique engagé.'); vibre(ok === false ? 'warning' : 'heavy'); previens('remise', true, ok !== false); }]
+        ['REMISE', 'Remise de gaz', function () { var r = P.etat.vertical === 'REMISE'; Q.t = r ? 'EN COURS' : 'DE GAZ'; Q.c = r ? 1 : P.etat.piste || P.etat.lateral === 'AXE' ? 3 : 0; }, function () { var ok = P.remise ? P.remise() : false; if (ok === false) dit(P.refus || 'Remise de gaz\u00a0: engagez d’abord le pilote.'); vibre(ok === false ? 'warning' : 'heavy'); previens('remise', true, ok !== false); }]
       ], lt = 200, xt = R.gaucher ? x0 + l - lt - 4 : x0 + 4;
       bas.forEach(function (b, i) { var x = xt + 27 + i * 50; C['_' + b[0]] = { cle: '_' + b[0], nom: b[1], type: 'bascule' }; touche('_' + b[0], x, 129, { garde: false, titre: b[0], lire: function () { Q.v = false; b[2](); return Q; }, action: function () { b[3](); tLent = 9; } }); });
       /* l’annonciateur de modes */
       var cl = -1, m0 = '';
-      ecran(R.gaucher ? x0 + 7 : x0 + lt + 13, 109, l - lt - 20, 40, 2, function (v) { var e = P.etat, s = e.manette + e.lateral + e.vertical + (e.arme && e.arme.join('')) + (P.debraye || '') + (P.alerte || ''); if (s !== m0) { m0 = s; cl = (cl + 1) % 1000; } v[0] = cl; v[1] = P.debraye && !e.engage ? (cligne ? 1 : 2) : 0; }, function (c, v, x, y, w) {
+      ecran(R.gaucher ? x0 + 7 : x0 + lt + 13, 109, l - lt - 20, 40, 2, function (v) { var e = P.etat, s = e.manette + e.lateral + e.vertical + (e.arme && e.arme.join('')) + (P.debraye || '') + (P.alerte || '') + (e.limite || ''); if (s !== m0) { m0 = s; cl = (cl + 1) % 1000; } v[0] = cl; v[1] = P.debraye && !e.engage ? (cligne ? 1 : 2) : 0; }, function (c, v, x, y, w) {
         var e = P.etat, t = w / 3, j, a = P.debraye && !e.engage ? P.debraye : P.alerte;
         if (a) { lignes(c, a, x + 7, y + 17, w - 14, 15, 2, v[1] === 2 ? '#a8761e' : AMBRE); return; }
         var h = e.engage ? [e.manette, e.lateral, e.vertical] : ['MANUEL', 'MANUEL', 'MANUEL'];
         for (j = 0; j < 3; j++) { if (j) { c.fillStyle = 'rgba(140,165,185,.35)'; c.fillRect(x + t * j, y + 6, 1, 14); } txt(c, h[j] || '—', x + t * (j + 0.5), y + 18, e.engage ? VERT : GRIS, 'center', 14, t - 8, 800); }
-        if (e.arme && e.arme.length) txt(c, e.arme.join(' · '), x + w / 2, y + 34, CYAN, 'center', 13, w - 10); else txt(c, e.engage && nb(e.distance, 0) > 0 && e.piste ? 'Piste à ' + virgule(e.distance / 1000, 1) + ESP + 'km' : e.engage ? 'Le pilote tient l’avion' : 'À vous les commandes', x + w / 2, y + 34, GRIS, 'center', 13, w - 10);
+        if (e.engage && e.limite) txt(c, e.limite === 'puissance' ? 'Moteurs à fond, montée limitée' : e.limite === 'gaz' ? 'Gaz trop faibles\u00a0: poussez la manette' : e.limite === 'vitesse' ? 'Moteurs à fond, vitesse non tenue' : e.limite === 'bride' ? 'Vitesse limite\u00a0: gaz réduits' : e.limite === 'sol' ? 'Près du sol\u00a0: descente retenue' : 'Vitesse limitée à Mach ' + virgule(e.mach, 2), x + w / 2, y + 34, AMBRE, 'center', 13, w - 10);
+        else if (e.arme && e.arme.length) txt(c, e.arme.join(' · '), x + w / 2, y + 34, CYAN, 'center', 13, w - 10); else txt(c, e.engage && nb(e.distance, 0) > 0 && e.piste ? 'Piste à ' + virgule(e.distance / 1000, 1) + ESP + 'km' : e.engage ? 'Le pilote tient l’avion' : 'À vous les commandes', x + w / 2, y + 34, GRIS, 'center', 13, w - 10);
       });
     };
     function lignes(c, t, x, y, w, h, n, coul) { police(c, 13, 700); c.fillStyle = coul; c.textAlign = 'left'; var m = t.split(' '), l = '', i, k2 = 0, e; for (i = 0; i < m.length; i++) { e = l ? l + ' ' + m[i] : m[i]; if (c.measureText(e).width > w && l) { if (++k2 >= n) { c.fillText(l + '…', x, y); return y + h; } c.fillText(l, x, y); y += h; l = m[i]; } else l = e; } if (l) { c.fillText(l, x, y); y += h; } return y; }
     function valeur(d) { var v = Z[d.n]; if (v === null) { v = d.lis(); Z[d.n] = d.n === 'cap' ? round(v) : d.n === 'altitude' ? (av() ? round(v / FT / 100) * 100 * FT : round(v / 50) * 50) : d.n === 'vitesse' ? round(v / d.pas()) * d.pas() : 0; } return Z[d.n]; }
     function canal(d, x, l) {
-      var xc = x + l / 2, va = null, on = false, engage = false, ang = 0, tourne = 0, dern = -1, y0 = 0, x00 = 0, cumul = 0, bf = cree('', x + 2, 0, l - 4, 42), bm = cree(d.nom, x + 2, 44, l - 4, 58, 'slider');
-      function envoie() { if (!P.etat.engage && d.n !== 'vitesse' && !actif(d.n)) return; if (actif(d.n)) { var q = {}; q[d.n] = Z[d.n]; if (d.n === 'altitude' && P.modes && P.modes.vz !== null && P.modes.vz !== undefined) q.vz = P.modes.vz; modePA(q); } }
-      function change(n) { if (!n) return; var v = valeur(d) + n * d.pas(); if (d.n === 'cap') v = cap360(v); else v = borne(v, d.mini, d.maxi); if (v === Z[d.n]) return; Z[d.n] = v; tourne += n; clic('cran', 1.15); vibre('select'); tEnvoi = temps; aEnvoyer = envoie; tLent = 9; }
+      var xc = x + l / 2, va = null, vif = false, on = 0, engage = false, ang = 0, tourne = 0, dern = -1, y0 = 0, x00 = 0, cumul = 0, bf = cree('', x + 2, 0, l - 4, 42), bm = cree(d.nom, x + 2, 44, l - 4, 58, 'slider');
+      function envoie() { if (!P.etat.engage && d.n !== 'vitesse' && !actif(d.n)) return; if (d.n === 'vz' && P.etat.engage && !enApproche()) { engagerTaux(); return; } if (actif(d.n)) { var q = {}; q[d.n] = Z[d.n]; if (d.n === 'altitude' && P.modes && P.modes.vz !== null && P.modes.vz !== undefined) q.vz = P.modes.vz; modePA(q);
+        /* l’altitude est derrière l’avion : son taux reste, c’est le joueur qui choisit d’y aller */
+        if (d.n === 'altitude' && q.vz && !P.refus && A && (Z.altitude - A.y) * q.vz <= 0) dit((q.vz > 0 ? 'La montée' : 'La descente') + ' continue\u00a0: touchez ALTITUDE pour y aller.'); } }
+      function change(n) { if (!n) return;
+        /* en montée, une altitude déjà passée est encore affichée : on repart de celle de l’avion, sinon les premiers crans demanderaient de redescendre */
+        if (d.n === 'altitude' && P.etat.engage && A && P.modes && P.modes.vz * n > 0 && (valeur(d) - A.y) * n < 0) Z.altitude = A.y;
+        var v = (round(valeur(d) / d.pas()) + n) * d.pas(); if (d.n === 'cap') v = cap360(v); else v = borne(v, bornesDe(d)[0], bornesDe(d)[1]); if (d.n === 'vz') { tauxRegle = true; if (abs(v) < 0.02) v = 0; } else if (d.n === 'vitesse') vitReglee = !actif('vitesse'); if (v === Z[d.n]) return; Z[d.n] = v; if (!P.etat.engage) avant[d.n] = true; tourne += n; clic('cran', 1.15); vibre('select'); tEnvoi = temps; aEnvoyer = envoie; tLent = 9; }
       var f = ajoute({ x: x + 3, y: 14, l: l - 6, h: 30 });
-      f.suit = function () { var v = d.aff(valeur(d)), a = actif(d.n), e = !!P.etat.engage; if (P.modes && a && P.modes[d.n] !== null && typeof P.modes[d.n] === 'number' && temps - tEnvoi > 0.8) { Z[d.n] = P.modes[d.n]; v = d.aff(Z[d.n]); } if (v === va && a === on && e === engage) return false; va = v; on = a; engage = e; etiquette(bf, d.nom + ESP + ': ' + v + ESP + d.unite() + (a ? ', tenue' : ', non tenue')); bf.setAttribute('aria-pressed', String(a)); bm.setAttribute('aria-valuenow', String(v)); bm.setAttribute('aria-valuetext', v + ESP + d.unite()); return true; };
+      f.suit = function () {
+        /* altitude atteinte, ou taux abandonné : la fenêtre MONTÉE revient à zéro, prête pour la suite */
+        if (d.n === 'vz' && P.etat.engage) { var tn = actif('vz'); if (tn) vzTenu = true; else if (vzTenu && temps - tEnvoi > 0.8) { Z.vz = 0; tauxRegle = vzTenu = false; } }
+        var v = d.aff(valeur(d)), a = voyantDe(d.n), e = !!P.etat.engage; if (P.modes && actif(d.n) && P.modes[d.n] !== null && typeof P.modes[d.n] === 'number' && temps - tEnvoi > 0.8) { Z[d.n] = P.modes[d.n]; v = d.aff(Z[d.n]); } if (v === va && a === on && e === engage) return false; va = v; on = a; engage = e; etiquette(bf, d.nom + ESP + ': ' + (d.n === 'vz' && !av() ? virgule(v, 1) : v) + ESP + d.unite() + (a === 1 ? ', tenue' : a ? ', visée' : ', non tenue')); bf.setAttribute('aria-pressed', String(!!a)); bm.setAttribute('aria-valuenow', String(v)); bm.setAttribute('aria-valuetext', v + ESP + d.unite()); return true; };
       f.grave = function (c, nu) { cadreEcran(c, x + 9, 17, l - 18, 24, nu); grave(c, d.titre, xc, 11, 13, 'center', l - 12, nu); if (x > G.xc + 4) traitGrave(c, [x, 12, x, 98], nu, null, 1.1); };
       f.peint = function (c) {
         dalle(c, x + 9, 17, l - 18, 24, R.nuit); var s, h = 16, w, un, fin, co = on ? '#ffd27a' : engage ? '#c98f3a' : '#a8793a', nn = d.ch;
         if (d.n === 'vz') s = (va < 0 ? '−' : ' ') + (av() ? ('0000' + abs(va)).slice(-4) : ('   ' + (abs(va) < 0.95 ? '0' : '') + round(abs(va) * 10)).slice(-3)); else if (d.n === 'cap' || d.n === 'vitesse') s = ('000' + va).slice(-3); else s = ('     ' + va).slice(-nn);
-        w = s.length * h * 0.76; un = UNITES[d.unite()] || 24; fin = x + l - 16 - un; c.save(); if (on) { c.shadowColor = '#ffab3a'; c.shadowBlur = 6 * c.sk; } segments(c, s, fin - w, 21, h, co, 'rgba(255,190,90,.055)'); c.restore();
+        un = UNITES[d.unite()] || 24; fin = x + l - 16 - un; h = min(16, (fin - x - 18) / (s.length * 0.76)); w = s.length * h * 0.76; c.save(); if (on) { c.shadowColor = '#ffab3a'; c.shadowBlur = 6 * c.sk; } segments(c, s, fin - w, 29 - h / 2, h, co, 'rgba(255,190,90,.055)'); c.restore();
         if (d.n === 'vz' && !av()) { c.fillStyle = co; c.fillRect(fin - h * 0.76 - 3.4, 35.6, 2.2, 2.2); }
-        txt(c, d.unite(), x + l - 13, 36, on ? '#ffd27a' : '#8d7a5c', 'right', 13, un); if (on) { c.fillStyle = VERT; arrondi(c, x + 12, 20, 3.4, 18, 1.6); c.fill(); }
+        txt(c, d.unite(), x + l - 13, 36, on ? '#ffd27a' : '#8d7a5c', 'right', 13, un); if (on) { c.fillStyle = on === 2 ? CYAN : VERT; arrondi(c, x + 12, 20, 3.4, 18, 1.6); c.fill(); }
       };
       var m = ajoute({ x: xc - 34, y: 45, l: 72, h: 62 });
       m.suit = function () { return false; };
       m.anime = function (dt) { var but = tourne * 15; if (abs(ang - but) < 0.05) { if (ang === but) return false; ang = but; } else ang += (but - ang) * min(1, dt * 26); var i = ((round(ang / 2.5) % 6) + 6) % 6; if (i === dern) return false; dern = i; return true; };
       m.peint = function (c) { piece(c, 'molette' + max(0, dern), xc, 76, 0.94); };
       m.grave = function (c, nu) { grave(c, '−', xc - 37, 81, 20, 'center', 0, nu); grave(c, '+', xc + 37, 81, 20, 'center', 0, nu); };
-      appui(bf, function () { clic('declic'); var q = {}; q[d.n] = actif(d.n) ? null : valeur(d); if (!P.etat.engage) { dit('Engagez d’abord le pilote automatique.'); vibre('warning'); return; } if (q[d.n] === null && d.n === 'cap') { dit('Le cap reste tenu\u00a0: choisissez ROUTE ou APPROCHE, ou coupez le pilote.'); return; } modePA(q); });
+      appui(bf, function () { clic('declic'); var q = {}; q[d.n] = actif(d.n) ? null : valeur(d); if (!P.etat.engage) { dit('Engagez d’abord le pilote automatique.'); vibre('warning'); return; } if (q[d.n] === null && d.n === 'cap') { dit('Le cap reste tenu\u00a0: choisissez ROUTE ou APPROCHE.'); return; }
+        if (d.n === 'vz') { if (actif('vz')) allerDroit(); else if (enApproche()) dit(P.etat.vertical === 'REMISE' ? 'Remise de gaz en cours\u00a0: MONTÉE une fois en palier.' : 'En approche, le pilote règle la descente.'); else engagerTaux(); return; }
+        if (d.n === 'altitude' && actif('altitude')) { if (P.modes && P.modes.vz !== null && P.modes.vz !== undefined) allerDroit(); else dit('L’altitude reste tenue\u00a0: tournez la molette.'); return; }
+        modePA(q);
+      });
       prise(bm, function (p) { x00 = p.x; y0 = p.y; cumul = 0; }, function (p) { var g = (p.x - x00) - (p.y - y0), v = Math.trunc(g / (8 * G.u)); if (v !== cumul) { var dd = v - cumul; cumul = v; change(dd * (abs(g) > 60 * G.u ? d.saut * 2 : abs(g) > 30 * G.u ? d.saut : 1)); } }, function (annule) { bm.dernier = Date.now(); if (!annule && !cumul && abs(x00 - (G.ox + xc * G.u)) > 6) change(x00 < G.ox + xc * G.u ? -1 : 1); });
       bm.addEventListener('keydown', function (ev) { var s = ev.key === 'ArrowUp' || ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowDown' || ev.key === 'ArrowLeft' ? -1 : 0; if (s) { ev.preventDefault(); ev.stopPropagation(); change(s); } });
     }
