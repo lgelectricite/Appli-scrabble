@@ -767,7 +767,7 @@ async function testBonbons(browser) {
  * ================================================================ */
 /* le sac de test est toujours complet : sans v ni kit, lisSac migrerait ou offrirait le kit */
 function sacType(o) {
-  return Object.assign({ v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 2, rabOffert: 0, demo: 3, der: null }, o);
+  return Object.assign({ v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0, pochette: 0 }, kit: 2, rabOffert: 0, demo: 3, der: null, poch: null }, o);
 }
 const poseSac = (p, o) => p.evaluate(s => localStorage.setItem('gg-bonbons-sac', JSON.stringify(s)), sacType(o));
 const lisSac = p => p.evaluate(() => JSON.parse(localStorage.getItem('gg-bonbons-sac') || 'null'));

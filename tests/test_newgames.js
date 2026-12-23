@@ -1270,11 +1270,15 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
     ['prendre puis rendre un Éclair', x => SAC.prendre(x, 'croix'), x => SAC.rendre(x, 'croix')],
     ['acheter puis annuler', x => SAC.acheter(x, 'cuillere'), x => SAC.annuler(x, 'cuillere')],
     ['acheter puis annuler un Éclair', x => SAC.acheter(x, 'croix'), x => SAC.annuler(x, 'croix')],
+    ['prendre puis rendre une pochette', x => SAC.prendre(x, 'pochette'), x => SAC.rendre(x, 'pochette')],
+    ['acheter puis annuler une pochette', x => SAC.acheter(x, 'pochette'), x => SAC.annuler(x, 'pochette')],
+    ['pochette du stock servie puis rendue', x => SAC.payerPochette(x, '5-8'), x => SAC.rendrePochette(x, '5-8')],
+    ['pochette payée en pépites puis rendue', x => { x.stock.pochette = 0; return SAC.payerPochette(x, '5-8'); }, x => { SAC.rendrePochette(x, '5-8'); x.stock.pochette = 1; }],
     ['Rab payé puis remboursé', x => SAC.payerRab(x, false), x => SAC.rembourserRab(x, false)],
     ['Rab offert puis rendu', x => SAC.payerRab(x, true), x => SAC.rembourserRab(x, true)]
   ];
   paires.forEach(([nom, faire, defaire]) => {
-    const x = SAC.normaliser({ v: 1, pts: 200, stock: { cuillere: 1, croix: 1 }, rabOffert: 0 }), a = JSON.stringify(x);
+    const x = SAC.normaliser({ v: 1, pts: 200, stock: { cuillere: 1, croix: 1, pochette: 1 }, rabOffert: 0 }), a = JSON.stringify(x);
     const fait = faire(x) === true, change = JSON.stringify(x) !== a;
     defaire(x);
     check('T4 aller-retour : ' + nom + ' = même tirelire', fait && change && JSON.stringify(x) === a, x);
@@ -1291,16 +1295,16 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
   const r2 = SAC.normaliser({ v: 1, pts: 9999 }), a2 = JSON.stringify(r2);
   check('T5 : le Rab et un joker inconnu ne s’achètent pas au stock', ['rab', 'marteau', '__proto__', 'constructor', undefined].every(k =>
     SAC.acheter(r2, k) === false && SAC.prendre(r2, k) === false && SAC.rendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
-  check('T5 : il manque une pépite, pas d’achat ; le compte exact suffit', ['cuillere', 'croix'].every(k => {
+  check('T5 : il manque une pépite, pas d’achat ; le compte exact suffit', ['cuillere', 'croix', 'pochette'].every(k => {
     const x = SAC.normaliser({ v: 1, pts: JK[k].prix - 1 }), a = JSON.stringify(x), y = SAC.normaliser({ v: 1, pts: JK[k].prix });
     return SAC.acheter(x, k) === false && JSON.stringify(x) === a && SAC.acheter(y, k) === true && y.pts === 0 && y.stock[k] === 1;
   }));
-  check('T5 : stock vide, rien à prendre ni à annuler', ['cuillere', 'croix'].every(k => SAC.prendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
+  check('T5 : stock vide, rien à prendre ni à annuler', ['cuillere', 'croix', 'pochette'].every(k => SAC.prendre(r2, k) === false && SAC.annuler(r2, k) === false) && JSON.stringify(r2) === a2);
   const o = SAC.normaliser({ v: 1, pts: 50 }), pris = SAC.payerRab(o, true), apresO = JSON.stringify(o);
   check('T5 : le Rab offert ne se prend qu’une fois et ne touche jamais aux pépites', pris === true && o.rabOffert === 1 && o.pts === 50 && SAC.payerRab(o, true) === false && JSON.stringify(o) === apresO, o);
   const pauvre = SAC.normaliser({ v: 1, pts: JK.rab.prix - 1 }), aP = JSON.stringify(pauvre);
   check('T5 : il manque une pépite, pas de Rab payant', SAC.payerRab(pauvre, false) === false && JSON.stringify(pauvre) === aP);
-  check('T5 : table des jokers et tirelire d’accord sur le stock', JK.cuillere.stock === SAC.STOCK_MAX && JK.croix.stock === SAC.STOCK_MAX && SAC.PLAFOND === 9999 && SAC.DOTATION_MAX === 300);
+  check('T5 : table des jokers et tirelire d’accord sur le stock', JK.cuillere.stock === SAC.STOCK_MAX && JK.croix.stock === SAC.STOCK_MAX && JK.pochette.stock === SAC.STOCK_MAX && SAC.PLAFOND === 9999 && SAC.DOTATION_MAX === 300);
 
   // T6 : migration d'un joueur existant, puis kit
   const m1 = SAC.migrer({ lvl: 5, stars: { 1: 3, 2: 1, 3: 0, 4: 2 }, best: { 1: 12900, 2: 4999, 3: 50000, 4: 7000, 5: 80000, x: 9000, 0: 9000 } });
@@ -1319,20 +1323,49 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
 
   // T7 : données abîmées
   const sale = JSON.parse('{"v":1,"pts":"250","rec":{"0":5000,"x":5000,"1234567":5000,"__proto__":9000,"7":"8000","8":-3,"9":1e30,"10":12.7,"11":null,"12":{"a":1},"13":[5]},' +
-    '"stock":{"cuillere":99,"croix":"2","rab":3,"marteau":5,"__proto__":{"x":1}},"kit":7,"rabOffert":-2,"demo":"3","der":{"id":"12-7","gain":1e9,"plein":"oui","kit":0,"z":1},"pirate":true}');
+    '"stock":{"cuillere":99,"croix":"2","pochette":2.9,"rab":3,"marteau":5,"__proto__":{"x":1}},"kit":7,"rabOffert":-2,"demo":"3","der":{"id":"12-7","gain":1e9,"plein":"oui","kit":0,"z":1},"poch":{"id":"12-7","pep":"oui","z":1},"pirate":true}');
   sale.rec['15'] = NaN;
   const n = SAC.normaliser(sale);
   check('T7 lecture : valeurs bornées, clés de niveau et stock filtrés, champs inconnus retirés',
-    JSON.stringify(n) === JSON.stringify({ v: 1, pts: 250, rec: { 7: 8000, 9: 99999999, 10: 12 }, stock: { cuillere: 3, croix: 2 }, kit: 2, rabOffert: 0, demo: 3, der: { id: '12-7', gain: 9999, plein: 1, kit: 0 } }), n);
+    JSON.stringify(n) === JSON.stringify({ v: 1, pts: 250, rec: { 7: 8000, 9: 99999999, 10: 12 }, stock: { cuillere: 3, croix: 2, pochette: 2 }, kit: 2, rabOffert: 0, demo: 3, der: { id: '12-7', gain: 9999, plein: 1, kit: 0 }, poch: { id: '12-7', pep: 1 } }), n);
   check('T7 lecture : rien n’a fui dans les prototypes', ({}).x === undefined && Object.getPrototypeOf(n.rec) === Object.prototype && Object.getPrototypeOf(n.stock) === Object.prototype);
   const nan = JSON.parse('{"v":1,"stock":{}}');
   nan.pts = NaN; nan.stock.cuillere = Infinity; nan.kit = -Infinity;
   check('T7 lecture : NaN et l’infini valent zéro', JSON.stringify(SAC.normaliser(nan)) === JSON.stringify(SAC.vide()), SAC.normaliser(nan));
   check('T7 lecture : der sans id, ou id trop long, tombe', [{ id: 'a'.repeat(41), gain: 3 }, { gain: 3 }, { id: 7 }, 'x', [1], 5].every(der => SAC.normaliser({ v: 1, der }).der === null));
+  check('T7 lecture : poch sans id, ou id trop long, tombe', [{ id: 'a'.repeat(41), pep: 1 }, { pep: 1 }, { id: '' }, { id: 7 }, 'x', [1], 5].every(poch => SAC.normaliser({ v: 1, poch }).poch === null));
   check('T7 lecture : n’importe quoi donne une tirelire vide, sans exception',
     [null, undefined, 0, 'sac', true, [], [1, 2], { rec: 5, stock: 'non', pts: {} }, { rec: [], stock: [3, 3] }].every(x => JSON.stringify(SAC.normaliser(x)) === JSON.stringify(SAC.vide())));
   const propre = JSON.stringify(n);
   check('T7 lecture : relire une tirelire propre ne la change pas', JSON.stringify(SAC.normaliser(JSON.parse(propre))) === propre);
+}
+
+// ----- T18 : la Pochette-surprise se paie une seule fois par tentative -----
+{
+  const P = JK.pochette.prix, neuf = plus => SAC.normaliser(Object.assign({ v: 1 }, plus));
+  let x = neuf({ pts: 500, stock: { cuillere: 1, croix: 2, pochette: 2 } });
+  const un = SAC.payerPochette(x, '100-8');
+  check('T18 : le stock d’abord, les pépites et les autres jokers ne bougent pas', un === true && x.stock.pochette === 1 && x.pts === 500 && x.stock.cuillere === 1 && x.stock.croix === 2 && JSON.stringify(x.poch) === '{"id":"100-8","pep":0}', x);
+  const apres = JSON.stringify(x);
+  check('T18 : la même tentative ne se débite pas deux fois', SAC.payerPochette(x, '100-8') === true && JSON.stringify(x) === apres);
+  check('T18 : une autre tentative ne peut pas se faire rembourser celle-ci', SAC.rendrePochette(x, '101-8') === false && SAC.rendrePochette(x, '') === false && JSON.stringify(x) === apres);
+  SAC.payerPochette(x, '200-8');
+  SAC.payerPochette(x, '300-9');
+  check('T18 : stock vide, elle se paie en pépites', x.stock.pochette === 0 && x.pts === 500 - P && JSON.stringify(x.poch) === '{"id":"300-9","pep":1}', x);
+  check('T18 : rendue là où elle a été prise, une seule fois', SAC.rendrePochette(x, '300-9') === true && x.pts === 500 && x.stock.pochette === 0 && x.poch === null && SAC.rendrePochette(x, '300-9') === false && x.pts === 500, x);
+  x = neuf({ pts: P - 1 });
+  const pauvre = JSON.stringify(x);
+  check('T18 : il manque une pépite, rien ne se passe ; le compte exact suffit', SAC.payerPochette(x, '1-8') === false && JSON.stringify(x) === pauvre && (() => { const y = neuf({ pts: P }); return SAC.payerPochette(y, '1-8') && y.pts === 0; })());
+  x = neuf({ pts: 9999, stock: { pochette: 3 }, poch: { id: '1-8', pep: 0 } });
+  const y = neuf({ pts: 9999, poch: { id: '1-8', pep: 1 } });
+  check('T18 : un remboursement ne dépasse jamais les plafonds', SAC.rendrePochette(x, '1-8') && x.stock.pochette === 3 && SAC.rendrePochette(y, '1-8') && y.pts === 9999);
+  const st = jkIntro(8, 1800001), id = SAC.idPochette(st);
+  bonbons.apply(st, 0, { t: 'go' });
+  jkFinit(st);
+  st.startTs -= 5; // (la tentative suivante commence plus tard, même sur une machine très rapide)
+  const idAvant = SAC.idPochette(st);
+  bonbons.apply(st, 0, { t: 'start', lvl: 8 });
+  check('T18 : l’identité de la tentative suit la partie, et change avec « Rejouer »', /^\d+-8$/.test(id) && SAC.idPochette(JSON.parse(JSON.stringify(st))) === SAC.idPochette(st) && SAC.idPochette(st) !== idAvant, [id, idAvant]);
 }
 
 // ----- T12 : lecture et écriture, avec un localStorage factice -----
@@ -1408,6 +1441,17 @@ const perdu = (lvl, score, ts) => ({ won: false, stars: 0, score, lvl, ts });
     boite = {};
     bonbons._enregistreResultat({}, fini(1, 12000, 9008));
     check('T12 tout premier niveau, sans aucune donnée : crédité, pas encore de kit', sac().pts === 12 && sac().kit === 0 && sac().stock.cuillere === 0 && carte().lvl === 2, sac());
+
+    // le sac d'un joueur du lot 1, avant la Pochette-surprise : lu tel quel, rien de perdu, rien d'offert
+    const lot1 = { v: 1, pts: 137, rec: { 4: 18200, 40: 31999 }, stock: { cuillere: 2, croix: 3 }, kit: 2, rabOffert: 1, demo: 3, der: { id: '9001-40', gain: 5, plein: 0, kit: 0 } };
+    pose({ lvl: 41, stars: { 4: 3, 40: 1 }, best: { 4: 18200, 40: 31999 } }, lot1);
+    const brut = boite[CLE];
+    s = bonbons._lisSac();
+    check('T12 sac d’avant la Pochette-surprise : lu sans rien perdre ni offrir, et sans être réécrit', boite[CLE] === brut &&
+      JSON.stringify(s) === JSON.stringify(Object.assign({}, lot1, { stock: { cuillere: 2, croix: 3, pochette: 0 }, poch: null })), s);
+    bonbons._enregistreResultat({}, fini(40, 33100, 9020));
+    check('T12 sac d’avant la Pochette-surprise : le gain suivant s’ajoute au reste', sac().pts === 139 && sac().rec[4] === 18200 && sac().rec[40] === 33100 && sac().stock.cuillere === 2 && sac().stock.croix === 3 &&
+      sac().stock.pochette === 0 && sac().kit === 2 && sac().rabOffert === 1 && sac().demo === 3, sac());
 
     // clé illisible : comme une clé absente, on migre depuis la carte
     const carteM = { lvl: 4, stars: { 1: 2, 2: 1, 3: 3 }, best: { 1: 10000, 2: 11000, 3: 12000 } };

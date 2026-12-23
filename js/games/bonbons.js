@@ -2090,9 +2090,10 @@
     return x < min ? min : x > max ? max : x;
   }
   function sacVide() {
-    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null };
+    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0, pochette: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null, poch: null };
   }
-  /* lecture validée champ par champ ; les champs inconnus tombent */
+  /* lecture validée champ par champ ; les champs inconnus tombent, un champ absent (sac d'avant
+     la Pochette-surprise) vaut zéro : la version reste 1, rien ne se perd */
   function normaliserSac(d) {
     var s = sacVide(), k;
     if (!d || typeof d !== 'object') return s;
@@ -2105,7 +2106,7 @@
       }
     }
     if (d.stock && typeof d.stock === 'object') {
-      ['cuillere', 'croix'].forEach(function (j) {
+      ['cuillere', 'croix', 'pochette'].forEach(function (j) {
         if (aCle(d.stock, j)) s.stock[j] = entierBorne(d.stock[j], 0, STOCK_MAX);
       });
     }
@@ -2114,6 +2115,10 @@
     s.demo = entierBorne(d.demo, 0, 3);          // 1 : geste de la cuillère montré · 2 : celui de l'Éclair
     if (d.der && typeof d.der === 'object' && typeof d.der.id === 'string' && d.der.id.length <= 40) {
       s.der = { id: d.der.id, gain: entierBorne(d.der.gain, 0, SAC_PLAFOND), plein: d.der.plein ? 1 : 0, kit: d.der.kit ? 1 : 0 };
+    }
+    // la dernière pochette servie : la tentative, et si elle a été payée en pépites (pep)
+    if (d.poch && typeof d.poch === 'object' && typeof d.poch.id === 'string' && d.poch.id && d.poch.id.length <= 40) {
+      s.poch = { id: d.poch.id, pep: d.poch.pep ? 1 : 0 };
     }
     return s;
   }
@@ -2140,7 +2145,7 @@
     sac.stock[k] = Math.min(STOCK_MAX, sac.stock[k] + 1);
     return true;
   }
-  /* la Confiserie ne vend que ce qui se stocke : la cuillère et l'Éclair */
+  /* la Confiserie ne vend que ce qui se stocke : la cuillère, l'Éclair et la pochette */
   function acheter(sac, k) {
     if (!aCle(sac.stock, k) || sac.stock[k] >= STOCK_MAX || sac.pts < JOKERS[k].prix) return false;
     sac.pts -= JOKERS[k].prix;
@@ -2163,6 +2168,28 @@
   function rembourserRab(sac, offert) {
     if (offert) sac.rabOffert = 0;
     else sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.rab.prix);
+  }
+  /* la Pochette-surprise se paie à l'appui sur « Jouer ! » : au stock, sinon en pépites. sac.poch
+     retient la tentative servie : une seule pochette payée par tentative, et une appli fermée avant
+     que la partie ne soit enregistrée (250 ms) la retrouve là où elle a été prise. */
+  function idPochette(state) { return String(state.startTs) + '-' + (state.soloLvl | 0); }
+  function payerPochette(sac, id) {
+    if (sac.poch && sac.poch.id === id) return true; // déjà payée pour cette tentative
+    var pep = 0;
+    if (!prendre(sac, 'pochette')) {
+      if (sac.pts < JOKERS.pochette.prix) return false;
+      sac.pts -= JOKERS.pochette.prix;
+      pep = 1;
+    }
+    sac.poch = { id: id, pep: pep };
+    return true;
+  }
+  function rendrePochette(sac, id) {
+    if (!sac.poch || sac.poch.id !== id) return false;
+    if (sac.poch.pep) sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.pochette.prix);
+    else rendre(sac, 'pochette');
+    sac.poch = null;
+    return true;
   }
   /* la Confiserie ouvre au niveau 3 : le kit (1 cuillère + 1 Éclair) une seule fois */
   function ouvrir(sac, lvl) {
@@ -4296,6 +4323,7 @@
   mod._sac = {
     vide: sacVide, normaliser: normaliserSac, crediter: crediter, prendre: prendre, rendre: rendre,
     acheter: acheter, annuler: annulerAchat, payerRab: payerRab, rembourserRab: rembourserRab,
+    idPochette: idPochette, payerPochette: payerPochette, rendrePochette: rendrePochette,
     ouvrir: ouvrir, migrer: migrer, PLAFOND: SAC_PLAFOND, STOCK_MAX: STOCK_MAX, DOTATION_MAX: DOTATION_MAX
   };
   mod._lisSac = lisSac;                         // tests : avec un localStorage factice
