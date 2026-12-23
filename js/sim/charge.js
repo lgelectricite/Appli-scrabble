@@ -6,10 +6,12 @@
  *       donnees = { monde, relief, rivage, vegetation, batiments, routes, loin,
  *                   image(chemin) → Promise<ImageBitmap | HTMLImageElement>, absents: [scripts manquants],
  *                   cockpit(fichier, 'bin'|'image') → Promise   à passer tel quel à GG.sim.cockpit.creer (option donnees) }
- *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, hd, hdManquants}>
+ *   GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes (part des postes de pilotage dans « manquants »),
+ *                                           vide (rien du décor n'est là), hd, hdManquants}>
  *   GG.sim.charge.pret('avion')  → Promise<bool>   tout l'obligatoire est-il sur le téléphone ?
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
- *   GG.sim.charge.hdAuto(ms)     garde les tuiles fines, au calme, si la connexion s'y prête
+ *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
+ *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
  *   GG.sim.charge.script(url), .oublier(), .base (préfixe des adresses, pour les bancs d'essai)
  *   GG.sim.retour(), GG.sim.surRetour(fn) → fonction qui retire l'écouteur (bouton retour d'Android)
  *
@@ -62,9 +64,9 @@
     e.code = code;
     return e;
   }
-  function mo(octets) {
-    var v = octets / 1048576;
-    return (v < 10 ? v.toFixed(1) : String(Math.round(v))).replace('.', ',') + '\u00a0Mo';
+  function mo(octets) { // un million d'octets, comme les réglages du téléphone et le forfait les comptent
+    var v = octets / 1e6;
+    return (v < 9.95 ? v.toFixed(1) : String(Math.round(v))).replace('.', ',') + '\u00a0Mo';
   }
   function horsLigne() {
     return typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -316,8 +318,9 @@
       var m = x[0];
       return rayon().then(function (deja) {
         var l = liste(m, false), h = liste(m, true);
-        if (!horsLigne()) l = l.concat(listePostes(x[1])); // sans réseau, un poste manquant n'empêche pas de voler
-        return { octets: total(l), manquants: total(manque(l, deja)), hd: total(h), hdManquants: total(manque(h, deja)) };
+        var p = horsLigne() ? [] : listePostes(x[1]), vide = manque(l, deja).length === l.length; // sans réseau, un poste manquant n'empêche pas de voler
+        l = l.concat(p);
+        return { octets: total(l), manquants: total(manque(l, deja)), postes: total(manque(p, deja)), vide: vide, hd: total(h), hdManquants: total(manque(h, deja)) };
       });
     });
   }
@@ -447,20 +450,21 @@
     donc(0, 'Ouverture du hangar…');
 
     function avec(monde, secours) {
-      var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0;
+      var l = liste(monde, false), poidsManquant = 0, recu = 0, coupe = 0.12, absents = [], lus = 0, dit = 'Téléchargement du décor…';
       return Promise.all([rayon(), id === 'voiture' ? {} : obtientPostes()]).then(function (x) {
         var deja = x[0];
         verifieArret(signal);
         if (!horsLigne()) l = l.concat(manque(listePostes(x[1]), deja));
         poidsManquant = total(manque(l, deja));
+        if (manque(l, deja).every(function (f) { return f.facultatif; })) dit = 'Téléchargement des postes de pilotage…';
         coupe = poidsManquant ? 0.86 : 0.25;
         var fini = 0;
         // l'ordre : ce qui manque d'abord, pour une barre qui avance franchement
         l.sort(function (a, b) { return (deja[a.url] ? 1 : 0) - (deja[b.url] ? 1 : 0) || b.octets - a.octets; });
-        if (poidsManquant) donc(0, 'Téléchargement du décor…', { octets: 0, total: poidsManquant });
+        if (poidsManquant) donc(0, dit, { octets: 0, total: poidsManquant });
         return lot(l, poidsManquant ? 4 : 6, signal, function (n) {
           recu += n;
-          donc(coupe * Math.min(1, recu / Math.max(1, poidsManquant)), 'Téléchargement du décor…',
+          donc(coupe * Math.min(1, recu / Math.max(1, poidsManquant)), dit,
             { octets: Math.min(recu, poidsManquant), total: poidsManquant });
         }, false, function (f) {
           if (!poidsManquant) donc(coupe * (++fini) / l.length, 'Lecture du décor…');
@@ -524,6 +528,11 @@
     var c = typeof navigator !== 'undefined' && navigator.connection;
     return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || '') || (c.downlink && c.downlink < 0.7)));
   }
+  /* partir sans rien demander : seulement si le téléphone dit que la connexion est bonne et n'est pas celle du forfait */
+  function connexionLibre() {
+    var c = typeof navigator !== 'undefined' && navigator.connection;
+    return !!c && !connexionLente() && !/^(cellular|bluetooth|wimax)$/.test(c.type || '');
+  }
   var hdEnCours = null;
   function hd(o) {
     o = o || {};
@@ -543,8 +552,8 @@
       });
     }).catch(function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
-  function hdAuto(ms) {
-    if (hdEnCours || connexionLente() || horsLigne() || !avecCache()) return;
+  function hdAuto(ms, accord) {
+    if (hdEnCours || horsLigne() || !avecCache() || !(accord ? !connexionLente() : connexionLibre())) return;
     hdEnCours = setTimeout(function () {
       hd({}).then(function () { hdEnCours = null; }, function () { hdEnCours = null; });
     }, ms == null ? 20000 : ms);
@@ -570,7 +579,7 @@
   var charge = {
     base: '',
     jeu: jeu, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
-    script: script, scripts: scripts, mo: mo, connexionLente: connexionLente,
+    script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
     _liste: liste, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS

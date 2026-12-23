@@ -43,4 +43,4 @@ jobs:
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne
-        run: npm install ws --no-save && node tests/test_relais.js && node tests/test_relais_v2.js && node tests/test_relais_arbitre.js
+        run: for i in 1 2 3; do npm install ws --no-save && break; sleep 15; done; node tests/test_relais.js && node tests/test_relais_v2.js && node tests/test_relais_arbitre.js

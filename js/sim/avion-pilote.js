@@ -849,7 +849,7 @@
       B.tLent = !a.auSol && !(Ap && Ap.vertical === 'arrondi') && (a.vi < 1.05 * a.vs || a.decrochage > 0.35) ? B.tLent + dt : max(0, B.tLent - dt);
       if (B.tLent > 1.2) return finir('Vitesse trop faible\u00a0: baissez le nez, gaz à fond');
       B.tHors = !a.auSol && (abs(a.roulis) > 50 || a.tangage > 27 || a.tangage < -22) ? B.tHors + dt : max(0, B.tHors - dt);
-      if (B.tHors > 1) return finir('Attitude inhabituelle\u00a0: redressez l’avion');
+      if (B.tHors > 1) return finir('Avion trop incliné\u00a0: redressez-le');
       /* gouvernes en butée et l’avion ne suit pas */
       if (!a.auSol) {
         var s1 = E.reel && B.satT && signe(B.satT) === signe(C.gam - E.gam) && abs(C.gam - E.gam) > 0.05, s2 = E.reel && B.satR && abs(C.phi - E.phi) > 0.14;

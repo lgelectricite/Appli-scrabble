@@ -174,6 +174,45 @@ if (!ids.length) {
     check('frein de parc : il tient l’avion, puis se desserre quand on met les gaz', tenu && !C.parc && C.a.vsol > 5, Math.round(C.a.vsol * 3.6) + ' km/h');
   }
 
+  console.log('--- Ce qui arrive à un débutant ---');
+  {
+    const rien = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] };
+    /* jusqu’à l’étape voulue avec le pilote d’essai, puis l’avion est mis où l’on veut */
+    const jusque = (id, type, eau) => { const P = partie(mission(id), 'assiste'), pil = Pilote(P, monde, {}); for (let t = 0; t < 400 && !(P.etape && P.etape.type === type && P.enVol > 0 && !P.a.auSol && P.a.flotte === !!eau); t += 1 / 60) { P.pas(1 / 60, pil(1 / 60)); vide(P); } return P; };
+    const mets = (P, x, y, z, cap, v) => { const a = P.a, r = cap * Math.PI / 180, vx = Math.sin(r) * v, vz = -Math.cos(r) * v; a.x = x; a.y = y; a.z = z; if (a.v.set) a.v.set(vx, 0, vz); else { a.v.x = vx; a.v.y = 0; a.v.z = vz; } };
+
+    let P = jusque('bercail', 'atterrir'), s = P.piste.s, t = 0, x = s.x + s.ux * 300 - s.uz * 95, z = s.z + s.uz * 300 + s.ux * 95;
+    mets(P, x, ph.hauteur(x, z) + P.a.y - P.a.y + 1.6, z, s.cap, 0);
+    for (; t < 40 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, rien); vide(P); }
+    check('arrêté dans l’herbe, à côté de la piste : le vol se termine et le dit, au lieu d’attendre sans fin', P.phase === 'fini' && P.issue === 'perdu' && /à côté de la piste/.test(P.cause), P.phase + ', ' + P.cause + ' à ' + t.toFixed(0) + ' s');
+
+    P = jusque('bercail', 'atterrir'); s = P.piste.s; let dit = '';
+    mets(P, s.x + s.ux * 150, s.y + 90, s.z + s.uz * 150, s.cap, 42);
+    for (t = 0; t < 6 && !dit; t += 1 / 60) { P.pas(1 / 60, Object.assign(rien, { gaz: 0.3 })); vide(P); if (P.conseil && P.conseil.id === 'remise') dit = P.conseil.txt; }
+    for (t = 0; t < 1; t += 1 / 60) { P.pas(1 / 60, rien); vide(P); }
+    check('trop haut au-dessus de la piste : « on refait un tour », au lieu de piquer vers le bout', /refait un tour/.test(dit) && P.cible.type !== 'piste', dit + ' ; but : ' + P.cible.type);
+
+    P = jusque('feu', 'ecoper', true); dit = ''; x = P.a.eau;
+    for (t = 0; t < 150 && P.phase === 'vol' && P.a.eau < 4500; t += 1 / 60) { P.pas(1 / 60, Object.assign(rien, { gaz: P.gazAuto || P.c.gaz > 0.3 && dit ? P.c.gaz : 0 })); vide(P); if (!dit && P.conseil && P.conseil.id === 'gaz-eau') dit = P.conseil.txt; }
+    check('posé sur l’eau, manette au ralenti : « Plus de gaz », le copilote aide, les soutes se remplissent', dit === 'Plus de gaz' && P.a.eau >= 4500, dit + ', de ' + Math.round(x) + ' à ' + Math.round(P.a.eau) + ' L en ' + t.toFixed(0) + ' s');
+  }
+
+  console.log('--- Les mots de l’écran ---');
+  {
+    check('jamais de « Mission 0 » pour une urgence', J._numero({ n: 0, tirage: true }) === 'Urgence surprise' && J._numero({ n: 0, jour: '2026-12-23', tirage: true }) === 'Urgence du jour' && J._numero({ n: 0 }) === 'Urgence surprise' && J._numero({ n: 12 }) === 'Mission 12');
+    /* en inclinant, il n’y a pas de manche : chaque consigne du bord se dit avec le téléphone. Une poignée, une manette, elles, se tirent et se poussent */
+    const restent = [], ordre = /\b(tirez|poussez|relâchez|lâchez)\b(?! (la manette|le réchauffage|la sortie|la poignée|les gaz|rien))|\bmanche (à (droite|gauche|fond)|de ce côté)|sur le manche/i;
+    let n = 0, droits = 0;
+    ['js/sim/avion-jeu.js', 'js/sim/avion-urgences.js', 'js/sim/avion-pilote.js'].forEach(f => {
+      let s = fs.readFileSync(path.join(ROOT, f), 'utf8'); const a = s.indexOf('function motsTel'); if (a > 0) s = s.slice(0, a) + s.slice(s.indexOf('function creerHud'));
+      for (const q of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) {
+        const t = q[1].replace(/\\u00a0/g, '\u00a0').replace(/\\u202f/g, '\u202f'); if (!/ /.test(t) || /[<>{}=]/.test(t) && !/\{[lLiI][el]\}/.test(t)) continue;
+        n++; if (ordre.test(t)) droits++; [false, true].forEach(inv => { const d = J._motsTel(inv)(t); if (ordre.test(d)) restent.push(d); });
+      }
+    });
+    check('en inclinant, plus aucun « tirez », « poussez » ou « manche à fond » dans les consignes', n > 900 && droits > 20 && !restent.length, n + ' phrases, ' + droits + ' traduites' + (restent.length ? ' ; restent : ' + restent.slice(0, 4).join(' | ') : ''));
+  }
+
   console.log('--- Une colline devant ---');
   ['pelican', 'cigale', 'comete'].forEach(avion => {
     const v = { pelican: 58, cigale: 50, comete: 130 }[avion], P = partie(libre(avion, { depart: { x: -19000 + (avion === 'comete' ? 3000 : 0), y: 120, z: 17045, cap: 290, vitesse: v, pente: 0, gaz: 0.6, volets: 0, train: false } }), 'assiste'); let t = 0, dit = 0, alarme = 0, txts = [];

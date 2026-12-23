@@ -1523,7 +1523,7 @@
         }
       });
       def({
-        id: 'voletsDissym', titre: 'Volets dissymétriques', urgence: 3.55, tient: true, quand: function () { return AL.dissym._on && !L.sol; }, conseil: 'Gardez un peu de manche du côté qui se relève, et une approche rapide.',
+        id: 'voletsDissym', titre: 'Volets dissymétriques', urgence: 3.55, tient: true, quand: function () { return AL.dissym._on && !L.sol; }, conseil: 'Inclinez un peu du côté qui se relève, et gardez une approche rapide.',
         etapes: function () { return [et('Ne touchez plus aux volets', 'volets', Math.round(L.volets * 100) / 100, 'Les bouger encore pourrait augmenter l’écart entre les deux ailes.', function () { return abs(L.vCons - L.volets) < 0.08; }), eVitesse(F.vitesses.vref * 1.3, 'Plus vite, les ailerons ont plus de force pour tenir l’avion à plat.', 1, true), eDetresse()]; }
       });
     }

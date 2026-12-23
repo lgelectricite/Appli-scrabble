@@ -21,7 +21,8 @@ var CACHE = 'gggames-v62';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
-// publié (404) n'empêche pas l'installation
+// publié (404) n'empêche pas l'installation, mais un serveur qui flanche si :
+// mieux vaut garder l'ancienne version entière qu'une nouvelle à trous
 var LEGERS = [
   'js/sim/outils.js',
   'js/sim/inclinaison.js',
@@ -169,7 +170,10 @@ self.addEventListener('install', function (event) {
       }),
       caches.open(CACHE).then(function (cache) {
         return Promise.all(LEGERS.map(function (u) {
-          return fetch(new Request(u, { cache: 'reload' })).then(function (r) { return r.ok ? cache.put(u, r) : null; });
+          return fetch(new Request(u, { cache: 'reload' })).then(function (r) {
+            if (r.ok) return cache.put(u, r);
+            if (r.status !== 404) throw new Error(u + ' : ' + r.status);
+          });
         }));
       }),
       caches.open(AUDIO).then(function (cache) {

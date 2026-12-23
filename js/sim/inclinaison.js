@@ -118,6 +118,8 @@
   var MORT = 0.50;          /* s sans mesure : le capteur ne répond plus, l'ordre revient au neutre */
   var ANNEAU = 24;          /* mesures gardées pour prendre le neutre */
   var ATTEND_ANGLE = 0.35;  /* s, une rotation de l'image doit durer pour être crue */
+  var PLAT = 0.96;          /* à moins de 16° de l'horizontale, écran au ciel ou contre la table */
+  var POSE = 1.5;           /* s sans bouger, à plat, loin du neutre : le téléphone est posé, personne ne le tient */
 
   function creer(o) {
     o = o || {};
@@ -134,6 +136,8 @@
     /* le neutre, en repère image : axe droit, axe « haut » du volant, axe du volant */
     var N = { r: new Float64Array([1, 0, 0]), b: new Float64Array([0, 1, 0]), a: new Float64Array([0, 0, 1]), lat: 0 };
     var centre = false, attente = true, tAttente = -1, m = new Float64Array(4);
+    /* posé sur une table : depuis quand il n'a plus bougé, et dans quelle position */
+    var tPose = -1, qx = 0, qy = 0, qz = 0, hx = 0, hy = 1, hz = 0;
     /* la sortie */
     var tLu = -1, cr = 0, ct = 0, saut = 0, dr = 0, dt0 = 0, tSaut = 0, dSaut = 0.3, poids = 1, sens = 0, br = 0, bt = 0, tenue = 0, net = 1;
     var S0 = { roulis: 0, tangage: 0, direction: 0, vivant: false, centre: false, brut: { roulis: 0, assiette: 0, tenue: 0 } };
@@ -228,6 +232,7 @@
       N.r[0] = rx; N.r[1] = ry; N.r[2] = rz;
       N.a[0] = c * gx + q * d; N.a[1] = c * gy + q * h; N.a[2] = c * gz + q * z;
       N.b[0] = c * d - q * gx; N.b[1] = c * h - q * gy; N.b[2] = c * z - q * gz;
+      hx = d; hy = h; hz = z; tPose = -1;
       return true;
     }
     function prendreNeutre() { attente = true; tAttente = -1; }           /* dès que la main est posée */
@@ -247,6 +252,18 @@
       return true;
     }
     function horloge2() { return branche ? horloge() : s; }
+
+    /* immobile (à 0,8° près) et à plat, à plus de 35° du neutre : une main ne tient pas un téléphone ainsi. Le neutre pris à plat reste permis */
+    function veillePose(t, vivant) {
+      var ca = cos(angle * RAD), sa = sin(angle * RAD), d = fx * ca - fy * sa, h = fx * sa + fy * ca;
+      if (!vivant || !centre || abs(fz) < PLAT || d * hx + h * hy + fz * hz > cos(35 * RAD)) { tPose = -1; return; }
+      if (tPose < 0 || fx * qx + fy * qy + fz * qz < cos(0.8 * RAD)) { tPose = t; qx = fx; qy = fy; qz = fz; }
+    }
+    /* l'image est à l'envers pour celui qui la regarde : le téléphone est en train de changer de côté, et l'image va le suivre */
+    function retourne() {
+      var h = fx * sin(angle * RAD) + fy * cos(angle * RAD), l = sqrt(fx * fx + fy * fy);
+      return centre && (quart(candidat - angle) === 180 || abs(br) > 100 && l > 0.35 && h < -0.5 * l);
+    }
 
     /* --- vecteur filtré → angles br et bt (degrés), p secondes plus tard --- */
     function calcule(p) {
@@ -281,8 +298,10 @@
           g = type === 'voiture' ? 0 : reponse(bt / courseT, zT, kT) * (R.inverse ? -1 : 1);
         }
       }
-      /* capteur perdu : l'ordre s'efface en une demi-seconde (l'avion assisté se remet à plat), et revient de même */
-      poids = borne(poids + (vivant ? dt / 0.25 : -dt / 0.5), 0, 1);
+      /* capteur perdu : l'ordre s'efface en une demi-seconde (l'avion assisté se remet à plat), et revient de même.
+         Demi-tour du téléphone : les ordres lus à l'envers s'effacent en deux dixièmes, et reviennent quand l'image a suivi */
+      poids = borne(poids + (!vivant ? -dt / 0.5 : retourne() ? -dt / 0.2 : dt / 0.25), 0, 1);
+      veillePose(t, vivant);
       if (poids < 1) { k = poids * poids * (3 - 2 * poids); r *= k; g *= k; }
       if (saut) {
         if (saut === 1) { dr = cr - r; dt0 = ct - g; tSaut = t; saut = 2; }
@@ -332,6 +351,8 @@
     };
     n.muet = function (delai) { var t = horloge(); return !!branche && t - tBranche > (delai || 1.2) && (!vu || t - s > (delai || 1.2)); };
     n.branche = function () { return !!branche; };
+    /* vrai quand le téléphone a été posé à plat en plein vol (le joueur ne le tient plus) */
+    n.pose = function () { return tPose >= 0 && tLu - tPose >= POSE; };
     /* le haut du monde vu du téléphone, filtré (pour l'orienteur) */
     n.haut = function (sortie) { sortie.x = fx; sortie.y = fy; sortie.z = fz; return sortie; };
     /* l'inverse de la courbe : combien de degrés pour cet ordre (tests, réglages) */

@@ -144,7 +144,9 @@ const N = 1000, vues = {}, malT = [], infaisables = [], mochesT = new Set(); let
 for (let niveau = 1; niveau <= 5; niveau++) {
   const st = { combis: new Set(), noms: new Set(), textes: new Set(), sens: {}, avions: {}, pannes: new Set(), meteos: new Set(), heures: new Set(), positions: new Set(), sensPiste: new Set(), suite: 0, prec: null, recent: [] , proches: 0 };
   for (let g = 1; g <= N; g++) {
-    const a = Date.now(), m = UR.tirage({ niveau, graine: g }); if (Date.now() - a > 40) lents++; nT++;
+    let a = Date.now(); const m = UR.tirage({ niveau, graine: g }); nT++;
+    /* même graine, même calcul : un tirage n’est lent que s’il l’est trois fois de suite, sinon c’est la machine qui était occupée */
+    let ms = Date.now() - a; for (let k = 0; k < 2 && ms > 40; k++) { a = Date.now(); UR.tirage({ niveau, graine: g }); ms = Math.min(ms, Date.now() - a); } if (ms > 40) lents++;
     const c = m.combi, f = UR.faisable(c); if (!f.ok) infaisables.push(niveau + '/' + g + ' ' + f.raison);
     malT.push(...defauts(m)); ramasse([m.nom, m.brief, m.lieu, m.meteo, m.etapes, m.objectifs, m.conseils, m.repliques || []], []).forEach(t => { if (moche(t) || MARQUES.test(t)) mochesT.add(t); st.textes.add(t); });
     st.combis.add([c.avion, c.panne, c.panne2, c.meteo, c.heure, c.sens, c.position].join()); st.noms.add(m.nom); st.sens[m.sensation] = (st.sens[m.sensation] || 0) + 1; st.avions[c.avion] = (st.avions[c.avion] || 0) + 1;

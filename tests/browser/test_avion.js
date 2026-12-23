@@ -28,8 +28,11 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
 async function menu(browser) {
   console.log('--- Le menu, téléphone tenu droit ---');
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage();
-  let meteo = 0;
+  let meteo = 0, fines = 0;
   p.setDefaultTimeout(60000);
+  /* comme Safari : le téléphone ne dit rien de sa connexion */
+  await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true }));
+  await p.route(/\/sol\/hd\//, async r => { fines++; await attends(120); return r.continue().catch(() => 0); });
   p.on('pageerror', e => { failures++; console.log('  FAIL JS (menu): ' + e.message); });
   await p.route(/open-meteo\.com/, r => { meteo++; return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ current: { time: '2026-06-22T18:45', temperature_2m: 24.3, relative_humidity_2m: 58, precipitation: 0, weather_code: 2, cloud_cover: 40, wind_speed_10m: 6, wind_direction_10m: 110, wind_gusts_10m: 9 }, hourly: { visibility: [30000], cloud_cover_low: [30], cloud_cover_mid: [10], cloud_cover_high: [0], freezing_level_height: [3600] } }) }); });
   const lis = () => p.evaluate(() => JSON.parse(localStorage.getItem('gg-avion') || '{}'));
@@ -52,6 +55,35 @@ async function menu(browser) {
     return [...new Set(mal)].slice(0, 8);
   });
 
+  /* le tout premier « Décoller », réseau coupé : le bouton répond, là où l’on a touché */
+  await p.route(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/, r => r.abort());
+  await entre(null);
+  await p.click('.az-hero [data-a="partir"]'); await p.waitForSelector('.az-hero .az-erreur');
+  const er = await p.locator('.az-hero .az-erreur').boundingBox(), eg = await p.locator('.az-hero .az-go').boundingBox();
+  check('sans réseau, « Décoller » à l’accueil répond, sous le bouton', /réseau|Internet|connexion/i.test(await texte('.az-hero .az-erreur')) && er.y >= eg.y && er.y < 760 && await p.locator('.az-hero .az-go').isEnabled(), [await texte('.az-hero .az-erreur'), er, eg]);
+  await p.setViewportSize({ width: 360, height: 640 }); check('… même sur un petit écran', await p.locator('.az-hero .az-erreur').isVisible()); await p.setViewportSize({ width: 390, height: 844 });
+  await onglet('reglages');
+  check('… et les réglages ne restent pas sur « Calcul de la place »', /Il faut Internet/.test(await texte('.az-decor')) && await p.locator('[data-a="peser"]').count() === 1, await texte('.az-decor'));
+  await p.unroute(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/);
+  await p.click('[data-a="peser"]'); await p.waitForSelector('.az-decor [data-a="tout"]');
+  check('réseau revenu : « Réessayer » donne la place', /\d+\s*Mo/.test(await texte('.az-decor')));
+
+  /* le téléphone n’enregistre plus : c’est dit, et rien ne se perd avant la fermeture */
+  await entre({ m: {}, vols: 1 });
+  await p.evaluate(() => { Storage.prototype.setItem = function () { throw new DOMException('plein', 'QuotaExceededError'); }; });
+  await onglet('reglages'); await p.click('[data-a="regle"][data-c="unites"][data-v="aviation"]');
+  await onglet('missions'); check('téléphone plein : le menu prévient', await p.locator('.az-refus').isVisible());
+  await onglet('reglages'); check('… et la séance garde les réglages', await p.locator('[data-a="regle"][data-c="unites"][data-v="aviation"]').getAttribute('aria-checked') === 'true');
+
+  /* l’avant-première est finie : une Légende d’Azur à quarante-cinq étoiles rouvre le jeu */
+  const ids = await p.evaluate(() => GG.byId.avion.MISSIONS.slice(0, 15).map(m => m.id)), prog45 = { m: {}, vols: 60, reglages: { commande: 'doigt', qualite: 'eco' } }; ids.forEach(q => { prog45.m[q] = { e: [1, 1, 1], s: 1000, t: 100, r: 0, n: 1 }; });
+  await entre(prog45);
+  check('joueur de l’avant-première : ses 45 étoiles, et le mot qui explique la nouvelle échelle', /45\s*\/\s*99/.test(await texte('.az-hero-et')) && /45/.test(await texte('.az-salut')) && /Légende d’Azur/.test(await texte('.az-salut')), await texte('.azur').then(t => t.slice(0, 500)));
+  for (const l of [[360, 640], [844, 390], [390, 844]]) { await p.setViewportSize({ width: l[0], height: l[1] }); const mal = await mesure(); check('… le mot tient à ' + l.join(' × '), !mal.length, mal); }
+  await p.click('[data-a="salue"]'); await p.waitForSelector('.az-salut', { state: 'detached' });
+  await entre(await lis()); check('lu une fois, il ne revient pas', await p.locator('.az-salut').count() === 0);
+  await onglet('carnet'); check('le titre reste au carnet', /Légende d’Azur, titre d’honneur/.test(await texte('.az-rang')) && /60/.test(await texte('.az-cases')), await texte('.az-rang'));
+
   await entre(null);
   await p.waitForFunction(() => /\d.*Mo/.test((document.querySelector('.az-poids') || {}).textContent || ''));
   const go = await p.locator('.az-hero .az-go').boundingBox();
@@ -70,7 +102,7 @@ async function menu(browser) {
   check('une progression d’avant est reprise, la suite est proposée', /2\s*\/\s*99/.test(await texte('.az-hero-et')) && /Retour au bercail/.test(await texte('.az-hero')), await texte('.az-hero'));
   await p.click('.az-hero [data-a="partir"]');
   await p.waitForSelector('[data-a="telecharger"]');
-  check('avant le premier vol, l’écran prévient du téléchargement', /Mo/.test(await texte('[data-a="telecharger"]')) && /une seule fois/.test(await texte()));
+  check('avant le premier vol, l’écran prévient du téléchargement', /Mo/.test(await texte('[data-a="telecharger"]')) && /Vos étoiles, elles, sont toujours là/.test(await texte()), await texte());
   await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]');
   await p.evaluate(() => { // le témoin
     window.LANCES = []; window.RES = { issue: 'quitte', temps: 40 };
@@ -84,6 +116,15 @@ async function menu(browser) {
   let o = await vole('[data-a="decoller"]');
   check('la mission proposée part, l’avion en photo pendant l’attente', o.m.id === 'bercail' && o.voile && o.r.inclinaison === false && o.r.directeur === true, [o.m.id, o.voile, o.r]);
 
+  /* les photos fines : proposées, jamais prises d’office ; un vol lancé pendant qu’elles arrivent n’attend pas */
+  await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
+  await onglet('missions'); await p.waitForSelector('button.az-fines');
+  check('photos fines : proposées avec leur poids, aucune prise sans demander', /Ajouter les photos fines \(16\s*Mo\)/.test(await texte('.az-fines')) && fines === 0, [fines, await texte('.az-fines')]);
+  await p.click('button.az-fines'); await p.waitForFunction(() => /[1-9]\d?\s*sur|[1-9],\d\s*Mo sur/.test((document.querySelector('.az-fines b') || {}).textContent || ''));
+  check('… touchées, elles arrivent et l’accueil dit où elles en sont', /Mo sur 16\s*Mo/.test(await texte('.az-fines')) && fines > 0, await texte('.az-fines'));
+  o = await vole('.az-hero [data-a="partir"]'); await onglet('missions'); await attends(300);
+  check('… un vol peut partir au milieu, sans message d’erreur, et le oui est retenu', !!o.m.id && (await lis()).reglages.fines === true && await p.locator('.az-erreur, .az-fines').count() === 0 && fines < 27, [fines, await p.locator('.az-erreur, .az-fines').count()]);
+
   /* les urgences */
   await p.locator('.azur [data-a="retour"]').count() && await p.click('.azur [data-a="retour"]');
   await onglet('urgences');
@@ -92,8 +133,8 @@ async function menu(browser) {
   let g = await lis();
   check('l’urgence du jour part, sa note va au carnet, pas aux étoiles', !!o.m.tirage && !!o.m.jour && g.carnet.jour.note === 86 && g.carnet.urgences === 1 && Object.keys(g.m).reduce((n, k) => n + g.m[k].e.filter(Boolean).length, 0) === 2, [o.m.id, g.m, g.carnet]);
   check('elle est la même pour tout le monde', await p.evaluate(id => GG.sim.urgences.duJour(GG.sim.urgences.cleDuJour()).id === id, o.m.id));
-  await p.click('[data-a="rejouer"]'); await p.waitForFunction(n => window.LANCES.length === n, 3); await p.waitForFunction(() => !document.getElementById('sim-plein')); await attends(120);
-  check('« Rejouer » relance la même urgence', await p.evaluate(() => window.LANCES[2].mission.id === window.LANCES[1].mission.id));
+  await p.click('[data-a="rejouer"]'); await p.waitForFunction(n => window.LANCES.length === n, 4); await p.waitForFunction(() => !document.getElementById('sim-plein')); await attends(120);
+  check('« Rejouer » relance la même urgence', await p.evaluate(() => window.LANCES[3].mission.id === window.LANCES[2].mission.id));
   await p.locator('[data-a="accueil"], [data-a="retour"]').first().click();
   await onglet('urgences');
   await p.click('[data-a="tirage"][data-v="4"]'); await p.click('[data-a="tirage"][data-v="zenith"]');

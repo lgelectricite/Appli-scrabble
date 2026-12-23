@@ -16,49 +16,49 @@ function ouvrir(url) {
   });
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
+/* ce qui doit arriver est attendu jusqu’à cinq secondes : sur une machine chargée, un message peut mettre plus que 150 ms */
+async function attendu(n, c, e) {
+  for (let i = 0; i < 500 && !c(); i++) await pause(10);
+  check(n, c(), e && e());
+}
 (async () => {
-  const relais = await demarrer(8791);
+  const relais = await demarrer(0);
   const U = relais.url + '/salon/';
 
   const hote = await ouvrir(U + 'ABC123?r=h');
-  await pause(150);
-  check('hôte accueilli', hote.recu.some(m => m.sys === 'bienvenue' && m.hote === true), hote.recu);
+  await attendu('hôte accueilli', () => hote.recu.some(m => m.sys === 'bienvenue' && m.hote === true), () => hote.recu);
 
   const g1 = await ouvrir(U + 'ABC123?r=g');
   const g2 = await ouvrir(U + 'ABC123?r=g');
-  await pause(200);
-  check('deux invités reçoivent un identifiant distinct',
+  await attendu('deux invités reçoivent un identifiant distinct', () =>
     g1.recu.some(m => m.sys === 'bienvenue' && m.id === 'g1') &&
     g2.recu.some(m => m.sys === 'bienvenue' && m.id === 'g2'));
-  check('l’hôte est prévenu des arrivées',
+  await attendu('l’hôte est prévenu des arrivées', () =>
     hote.recu.filter(m => m.sys === 'entre').map(m => m.id).join(',') === 'g1,g2',
-    hote.recu.filter(m => m.sys === 'entre'));
+    () => hote.recu.filter(m => m.sys === 'entre'));
 
   // invité → hôte
   g1.send(JSON.stringify({ d: { t: 'hello', name: 'Nina' } }));
-  await pause(150);
-  const arrive = hote.recu.find(m => m.de === 'g1' && m.d && m.d.t === 'hello');
-  check('message d’un invité transmis à l’hôte, signé', !!arrive && arrive.d.name === 'Nina', arrive);
+  const arrive = () => hote.recu.find(m => m.de === 'g1' && m.d && m.d.t === 'hello');
+  await attendu('message d’un invité transmis à l’hôte, signé', () => !!arrive() && arrive().d.name === 'Nina', arrive);
 
   // hôte → un invité précis
   hote.send(JSON.stringify({ a: 'g2', d: { t: 'init', secret: 42 } }));
-  await pause(150);
-  check('message adressé : g2 le reçoit', g2.recu.some(m => m.de === 'h' && m.d && m.d.secret === 42));
+  await attendu('message adressé : g2 le reçoit', () => g2.recu.some(m => m.de === 'h' && m.d && m.d.secret === 42));
   check('message adressé : g1 ne le voit PAS', !g1.recu.some(m => m.d && m.d.secret === 42));
 
   // hôte → tous
   hote.send(JSON.stringify({ a: '*', d: { t: 'lobby' } }));
-  await pause(150);
-  check('diffusion à tous', g1.recu.some(m => m.d && m.d.t === 'lobby') &&
+  await attendu('diffusion à tous', () => g1.recu.some(m => m.d && m.d.t === 'lobby') &&
     g2.recu.some(m => m.d && m.d.t === 'lobby'));
 
   // un invité ne peut pas écrire à un autre invité
   g1.recu.length = 0; g2.recu.length = 0;
   g1.send(JSON.stringify({ a: 'g2', d: { triche: true } }));
+  await attendu('le message d’un invité à un autre part chez l’hôte', () => hote.recu.some(m => m.de === 'g1' && m.d && m.d.triche));
   await pause(150);
-  check('un invité ne peut PAS parler à un autre invité',
+  check('…un invité ne peut PAS parler à un autre invité',
     !g2.recu.some(m => m.d && m.d.triche), g2.recu);
-  check('…son message part chez l’hôte', hote.recu.some(m => m.de === 'g1' && m.d && m.d.triche));
 
   // code déjà pris
   const rival = new WebSocket(U + 'ABC123?r=h');
@@ -78,14 +78,12 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 
   // départ d'un invité
   g2.close();
-  await pause(250);
-  check('l’hôte est prévenu du départ', hote.recu.some(m => m.sys === 'sort' && m.id === 'g2'));
+  await attendu('l’hôte est prévenu du départ', () => hote.recu.some(m => m.sys === 'sort' && m.id === 'g2'));
 
   // départ volontaire de l'hôte (fermeture normale) : les invités sont prévenus
   g1.recu.length = 0;
   hote.close(1000);
-  await pause(300);
-  check('les invités apprennent le départ de l’hôte', g1.recu.some(m => m.sys === 'hote-parti'));
+  await attendu('les invités apprennent le départ de l’hôte', () => g1.recu.some(m => m.sys === 'hote-parti'));
 
   // message géant refusé
   const h2 = await ouvrir(U + 'GROS11?r=h');
@@ -93,7 +91,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
   const finGros = await new Promise(res => {
     h2.on('close', c => res(c));
     h2.send(JSON.stringify({ a: '*', d: 'x'.repeat(300 * 1024) }));
-    setTimeout(() => res(0), 2000);
+    setTimeout(() => res(0), 8000);
   });
   check('message trop gros : connexion coupée (4004)', finGros === 4004, finGros);
 

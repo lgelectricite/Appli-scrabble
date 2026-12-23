@@ -123,6 +123,7 @@
         if (creux > 0) H[k] = -borne(creux, 0.3, 45);
       }
     } });
+    travaux.push({ n: 1, f: function () { dv = null; } });      // 8,8 Mo qui ne servaient qu'à ces deux passes
 
     /* --- relief lointain, retouché plus bas pour se raccorder au bord de la zone --- */
     var ll = L.meta.l, lp = L.meta.pas, lx0 = M.loin.x0, lz0 = M.loin.z0, HL = new Float32Array(ll * ll);
@@ -401,9 +402,13 @@
       versSoleil(1500, P.sel, false); for (k = 0; k < 3; k++) res.soleilCime[k] = T[k] * E0[k] * sv * gain;
       P.ce = ce;
     }
+    var LNUIT = [0.0055, 0.0110, 0.0270], LVILLE = [0.0150, 0.0110, 0.0080], LBLEU = [0.014, 0.030, 0.080], LTROUEE = [0.018, 0.021, 0.029];
     function ligne(j) {
       var haut = j >= NBAS, s = haut ? (j - NBAS) / NHAUT : (NBAS - j) / NBAS, y = haut ? s * s : -s * s, ro = Math.sqrt(Math.max(0, 1 - y * y)), i, k;
       var bleue = lisse(0.04, -0.06, P.sel) * (1 - lisse(-0.10, -0.24, P.sel));                  // l'heure bleue
+      /* temps bouché, soleil couché : une trouée claire reste sous le plafond, au ras de l'horizon, et les villes de la côte éclairent les nuages par-dessous.
+         Sans elles, mer, relief et ciel se confondent. Sous l'horizon presque rien : c'est l'écart entre les deux qui dessine la ligne. */
+      var trouee = res.voile * lisse(0.10, -0.04, P.sel);
       /* entre l'horizontale et l'horizon vrai (la Terre est ronde), le regard ne touche pas le sol : c'est encore du ciel */
       var libre = !haut && y > -Math.sqrt(2 * P.y0 / RT);
       var dF = bF * Math.exp(-P.y0 / hF), tF = 0;
@@ -429,8 +434,9 @@
           }
           /* nuit : lueur de l'atmosphère, clair de lune diffusé, halo discret des villes à l'horizon */
           var hz = Math.exp(-Math.abs(y) * 7);
-          L += P.nuit * ([0.0055, 0.0110, 0.0270][k] * (0.75 + 0.9 * hz) * (0.45 + 0.9 * P.lune) + [0.0150, 0.0110, 0.0080][k] * hz * hz) * (1 - 0.6 * res.voile);
-          L += bleue * [0.014, 0.030, 0.080][k] * (0.55 + 0.6 * Math.max(y, 0)) * (1 - 0.6 * res.voile);
+          L += P.nuit * (LNUIT[k] * (0.75 + 0.9 * hz) * (0.45 + 0.9 * P.lune) + LVILLE[k] * hz * hz) * (1 - 0.6 * res.voile);
+          L += bleue * LBLEU[k] * (0.55 + 0.6 * Math.max(y, 0)) * (1 - 0.6 * res.voile);
+          if (trouee) L += trouee * (LTROUEE[k] * (0.35 + 0.65 * bleue) * (haut || libre ? 0.30 + 0.90 * Math.exp(-y * 9) : 0.22 * Math.exp(y * 6)) + (haut ? 0.6 * P.nuit * LVILLE[k] * hz : 0));
           lut[o + k] = L;
         }
         /* un peu de vivacité : le rendu filmique ternit les bleus */
@@ -1390,6 +1396,12 @@
     function poids(t) { return Math.round(t * t * 5.34); }
     var octetsFixes = NL * NL * 8 + OL * OH * 2 + 513 * 513 * 4 + G.nx * G.nz * 9.4 + donnees.rivage.meta.l * donnees.rivage.meta.h + Q.grain * Q.grain * 5.4 + 256 * 256 * 10.7 + poids(Q.loin) + Q.ombre * Q.ombre * 8;
     function octets() { return octetsFixes + octetsPhotos; }
+    /* ce que les autres occupent sur la carte graphique, à déclarer par eux : m.charge('avion' | 'decor' | 'poste', octets) ; m.stats() compte tout */
+    var charges = {}, auPoste = 0;
+    m.charge = function (nom, o) { charges[nom] = +o || 0; };
+    function octetsAutres() { var k, o = 0; for (k in charges) o += charges[k]; return o; }
+    /* à redonner à chaque image vue du siège (cockpit.js) : une seule tuile de sol 2048², 21 Mo l'une ; la planche de bord cache presque toujours la seconde */
+    m.vuDuPoste = function () { auPoste = 40; };
     /* image → texture prête à l'emploi (Promise) */
     function versTexture(img) {
       var l = img.width, h = img.height, t;
@@ -1463,6 +1475,7 @@
           if (a.k === 0 && d > 13500) { rendre(a.tex); a.tex = null; a.u.value = texVide; }
         }
       }
+      if (auPoste) auPoste--;
       if ((fois++) % 8) return;                        // choix des tailles : quelques fois par seconde
       var sx = sujet ? sujet.x : cam.x, sy = sujet ? sujet.y : cam.y, sz = sujet ? sujet.z : cam.z, sol = ph.hauteur(sx, sz);
       vus.length = 0;
@@ -1476,6 +1489,7 @@
       /* une image d'aéroport chargée pèse autant qu'une tuile 2048² : elle en prend la place */
       var hdMax = Q.hd, nh = 0, np = 0, libres = 2, prevu = 0;
       if (hdMax > 1) for (i = 0; i < AEROS.length; i++) if (AEROS[i].tex || AEROS[i].pres) { hdMax--; break; }
+      if (auPoste) hdMax = Math.min(hdMax, 1);
       for (i = 0; i < vus.length; i++) if (vus[i].attente) { libres--; prevu += poids(vus[i].vise); }
       for (i = 0; i < vus.length; i++) {
         t = vus[i];
@@ -1538,8 +1552,8 @@
         }
       } };
     }
-    var SP = new Float32Array(OL * OH), SL = new Float32Array(513 * 513);
-    function travauxOmbre() {
+    function travauxOmbre() {                          // refait seulement quand l'astre a bougé : ses 3 Mo de brouillon ne restent pas en mémoire
+      var SP = new Float32Array(OL * OH), SL = new Float32Array(513 * 513);
       return [
         balayage(G.H, OL, OH, 2, G.nx, 64, SP, function (o, v) { ombreDemi[o] = demi(v); }),
         balayage(ph.loin.H, 513, 513, 1, 513, 400, SL, function (o, v) { loinN[o * 4 + 2] = 255 * lisse(-15, 90, v - ph.loin.H[o]); }),
@@ -1638,7 +1652,7 @@
      * — mer, terre, ville, bitume — à la distance où il le touche, à travers la brume. D'où, sur la tôle, une ligne de côte à sa place.
      */
     var SE = { y: 0, nx: 0, ny: 1, nz: 0, type: 'terre', piste: null }, ENV = { mer: [0.012, 0.040, 0.062], terre: [0.17, 0.145, 0.10], herbe: [0.085, 0.095, 0.045], foret: [0.040, 0.055, 0.028], ville: [0.20, 0.175, 0.15], piste: [0.13, 0.13, 0.13] };
-    var grainEnv = null;
+    var grainEnv = null, trE = [0, 0, 0], VILLE_E = [1, 0.72, 0.42];
     function nuageEnv(x, z) {
       var nu = U.mNuages.value, g = grainEnv, n = g.width, a = x * nu.z + nu.x, b = z * nu.z + nu.y; a = Math.floor((a - Math.floor(a)) * n); b = Math.floor((b - Math.floor(b)) * n);
       return g.data[(b * n + a) * 4 + 3] / 255;
@@ -1646,7 +1660,7 @@
     function ligneEnv(j) {
       var el = ((j + 0.5) / EH - 0.5) * Math.PI, y = Math.sin(el), ce = Math.cos(el), s = U.mAzSoleil.value, r = atm.res, k, L = U.uLumDir.value, LC = U.uLumCoul.value, H = Math.max(cam.y - Math.max(ph.hauteur(cam.x, cam.z), 0), 2.5), seuil = U.mNuagesB.value.x;
       if (!grainEnv && U.mGrain.value && U.mGrain.value.image && U.mGrain.value.image.data) grainEnv = U.mGrain.value.image;
-      var fait = y < 0 ? Math.min(H / Math.max(-y, 1e-3), 90000) : 0, bas = cam.y, tr = [0, 0, 0], di = bas / r.hA, moy = y < 0 ? Math.exp(-di) * Math.min((Math.exp(Math.min(di, 60) * Math.min(1, fait * -y / Math.max(bas, 1))) - 1) / Math.max(di * Math.min(1, fait * -y / Math.max(bas, 1)), 1e-3), 60) : 0;
+      var fait = y < 0 ? Math.min(H / Math.max(-y, 1e-3), 90000) : 0, bas = cam.y, tr = trE, di = bas / r.hA, moy = y < 0 ? Math.exp(-di) * Math.min((Math.exp(Math.min(di, 60) * Math.min(1, fait * -y / Math.max(bas, 1))) - 1) / Math.max(di * Math.min(1, fait * -y / Math.max(bas, 1)), 1e-3), 60) : 0;
       if (y < 0) for (k = 0; k < 3; k++) tr[k] = Math.exp(-fait * (r.bA * Math.min(moy, 1) + BR[k] * 0.62));
       var dn = met.base - cam.y, voit = grainEnv && y > 0.03 && dn > 60 && met.nuages > 0.03 && met.nuages < 0.8, dnu = voit ? dn / y : 0;
       for (var i = 0; i < EL; i++) {
@@ -1654,7 +1668,7 @@
         atm.lire(cx, y, cz, s.x, s.y, c3);
         if (y < 0) {
           var px = cam.x + cx * fait, pz = cam.z + cz * fait; alb = ENV[ph.sol(px, pz, SE).type] || ENV.terre; lum = alb === ENV.ville ? m.nuit * 0.05 : alb === ENV.piste ? m.nuit * 0.03 : 0;
-          for (k = 0; k < 3; k++) { v = alb[k] * (LC.getComponent(k) * Math.max(L.y, 0) * 0.9 + r.ciel[k]) / Math.PI + (alb === ENV.mer ? r.moyenne[k] * (0.04 + 0.35 * Math.pow(1 + y, 5)) : 0) + lum * [1, 0.72, 0.42][k]; envD[o + k] = demi(Math.min(40, v * tr[k] + c3[k] * (1 - tr[k]))); }
+          for (k = 0; k < 3; k++) { v = alb[k] * (LC.getComponent(k) * Math.max(L.y, 0) * 0.9 + r.ciel[k]) / Math.PI + (alb === ENV.mer ? r.moyenne[k] * (0.04 + 0.35 * Math.pow(1 + y, 5)) : 0) + lum * VILLE_E[k]; envD[o + k] = demi(Math.min(40, v * tr[k] + c3[k] * (1 - tr[k]))); }
         } else {
           if (voit) v = lisse(seuil, seuil + 0.10, nuageEnv(cam.x + cx * dnu, cam.z + cz * dnu)) * lisse(0.03, 0.16, y) * 0.85;
           for (k = 0; k < 3; k++) envD[o + k] = demi(Math.min(40, v ? mel(c3[k], (LC.getComponent(k) * 0.42 + r.ciel[k] * 0.55) / Math.PI, v) : c3[k]));
@@ -1683,7 +1697,11 @@
         return;
       }
       var L = U.uLumDir.value, sol = ph.hauteur(s.x, s.z), h = Math.max(0, s.y - sol), fort = U.uLumCoul.value.y > 0.02;
-      var r = Math.max(h < 40 ? 68 : h < 150 ? 50 : 36, gabarit); if (h < 40 && gabarit > 30) r = 78; if (r !== rayonOmbre) { rayonOmbre = r; m.grainOmbre = 2 * r / Q.ombre; var c = soleil.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.far = 3000; c.updateProjectionMatrix(); }
+      var r = Math.max(h < 40 ? 68 : h < 150 ? 50 : 36, gabarit); if (h < 40 && gabarit > 30) r = 78;
+      /* vue de l'aile ou du siège d'un petit avion : l'œil est à quelques mètres de la tôle, où un point de 13 cm dessinait des marches. L'avion y tient toujours entier ; les ombres du décor voisin (avions garés, engins) n'y sont plus. */
+      var ex = cam.x - s.x, ey = cam.y - s.y, ez = cam.z - s.z, de = Math.sqrt(ex * ex + ey * ey + ez * ez) / Math.max(gabarit, 5);
+      serre = de < (serre ? 1.75 : 1.5); if (serre) r = Math.max(12, gabarit * 1.05); soleil.shadow.radius = serre ? 2.2 : 1.6;
+      if (r !== rayonOmbre) { rayonOmbre = r; m.grainOmbre = 2 * r / Q.ombre; var c = soleil.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.far = 3000; c.updateProjectionMatrix(); }
       /* le centre avance par pas d'un texel dans le plan de la carte : les ombres ne grésillent pas */
       haut3.set(0, 1, 0); droite.crossVectors(haut3, L).normalize(); haut3.crossVectors(L, droite);
       var px = 2 * r / Q.ombre, a = s.x * droite.x + s.y * droite.y + s.z * droite.z, b = s.x * haut3.x + s.y * haut3.y + s.z * haut3.z;
@@ -1693,7 +1711,7 @@
       renderer.shadowMap.autoUpdate = fort;
     }
     /* demi-taille (m) de l'avion suivi : la carte d'ombres le contient toujours ; m.grainOmbre : mètres par point de cette carte */
-    var gabarit = 0; m.grainOmbre = 0.1;
+    var gabarit = 0, serre = false; m.grainOmbre = 0.1;
     m.gabarit = function (d) { gabarit = +d || 0; };
     /* éclair : le ciel entier éclaire le paysage, 0..1 ; à redonner à chaque image tant qu'il dure (js/sim/decor.js s'en charge) */
     var lueur = 0, lueurMise = 0;
@@ -1782,7 +1800,7 @@
     m.obstacle = function (x, y, z, r) { return m.decor && m.decor.obstacle ? m.decor.obstacle(x, y, z, r) : null; };
     m.stats = function () {
       var i = renderer.info;
-      return { appels: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, megaoctets: Math.round(octets() / 1048576), carreaux: nbCases, calculs: file.length };
+      return { appels: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, megaoctets: Math.round((octets() + octetsAutres()) / 1048576), carreaux: nbCases, calculs: file.length };
     };
     m.detruire = function () {
       if (mort) return;
@@ -1814,7 +1832,7 @@
           d[o + 2] = (v & 63) * 4.04 * (t < 2 ? 1 : t === 2 ? 0.75 : 0.6); d[o + 3] = ph.ville.d[vz + Math.min(ph.ville.l - 1, i >> 1)];
         }
       } }, { n: 1, f: function () {
-        var t = texDonnees(d, G.nx, G.nz, THREE.RGBAFormat, THREE.UnsignedByteType, true); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; U.uCarte.value = t; renderer.initTexture(t);
+        var t = texDonnees(d, G.nx, G.nz, THREE.RGBAFormat, THREE.UnsignedByteType, true); t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; U.uCarte.value = t; renderer.initTexture(t); t.image = { data: null, width: G.nx, height: G.nz }; d = null;      // 8,8 Mo : la carte graphique a sa copie, personne ne les relit
         U.uHaut.value = texDonnees(G.H, G.nx, G.nz, THREE.RedFormat, THREE.FloatType, false); renderer.initTexture(U.uHaut.value);
         var D = donnees.rivage; U.uRivage.value = texDonnees(D.d, D.meta.l, D.meta.h, THREE.RedFormat, THREE.UnsignedByteType, true); renderer.initTexture(U.uRivage.value);
       } }];
@@ -1836,6 +1854,7 @@
     return derouler(travaux, 14, function (p) { progres(0.02 + 0.18 * p, 'Le relief prend forme…'); }).then(function () {
       return derouler(suite1, 14, function (p) { progres(0.20 + 0.15 * p, 'Le relief prend forme…'); });
     }).then(function () {
+      ph.travaux.length = travaux.length = suite1.length = 0;      // les fermetures de préparation retenaient leurs tableaux pendant tout le vol
       /* relief lointain : cinq cases sur cinq (41 km), élaguées par leur boîte ; le cadre de mer à part */
       var mat = materiauSol({ LOIN: 1 }, {}), pos = new THREE.BufferAttribute(new Float32Array(lointain.pos), 3), sect = [], i, k, P = lointain.pos, I = lointain.idx, D = M.loin;
       mat.side = THREE.DoubleSide;
@@ -1852,10 +1871,10 @@
         for (var i = 0; i < s.length; i++) for (var c = 0; c < 3; c++) { var v = P[s[i] * 3 + c]; if (v < b[c]) b[c] = v; if (v > b[c + 3]) b[c + 3] = v; }
         var me = new THREE.Mesh(g, mat); me.matrixAutoUpdate = false; me.frustumCulled = false; me.renderOrder = 60; groupe.add(me); casesLoin.push({ mesh: me, b: b });
       });
-      lointain = null;
+      lointain = P = I = sect = null;
       var liste = [{ n: gr.n, f: gr.ligne }, { n: va.n, f: va.ligne }, { n: 1, f: function () {
         var t = repete(texDonnees(gr.px, gr.n, gr.n, THREE.RGBAFormat, THREE.UnsignedByteType, true)); t.generateMipmaps = true; U.mGrain.value = t; renderer.initTexture(t);
-        var ni = va.niveaux(demi); t = repete(texDonnees(ni[0].data, va.n, va.n, THREE.RGBAFormat, THREE.HalfFloatType, true)); t.mipmaps = ni; U.uVagues.value = t; renderer.initTexture(t);
+        var ni = va.niveaux(demi); t = repete(texDonnees(ni[0].data, va.n, va.n, THREE.RGBAFormat, THREE.HalfFloatType, true)); t.mipmaps = ni; U.uVagues.value = t; renderer.initTexture(t); va = null;
       } }];
       return derouler(liste, 14, function (p) { progres(0.35 + 0.2 * p, 'La mer se lève…'); });
     }).then(function () {

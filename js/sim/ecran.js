@@ -6,6 +6,10 @@
  *   e.boucle(fn(dt, t))   e.pause(oui)   e.enPause   e.point(evt [, sortie]) → {x, y}   e.capture()   e.fermer()
  * Compléments :
  *   GG.sim.ecran.disponible() → {ok, gpu, texte}       WebGL présent ? (texte : quoi dire sinon)
+ *   GG.sim.ecran.oublie()     oublie ce que l'on a mesuré du téléphone (le joueur vient de choisir lui-même une qualité)
+ *   e.qualite   le budget : textures, relief, ombres, modèles ('eco' | 'normale' | 'haute')
+ *   e.finesse   la netteté : points par image et lissage. Les deux vont ensemble, sauf sur iPhone et iPad en « Auto » (voir choisirImage)
+ *   ouvrir({ surReprendre(), peutReprendre() → '' | 'vol' | 'debut' })   image perdue en route : un bouton pour repartir, en plus allégé
  *   GG.sim.ecran.preparer({titre, sousTitre, astuces, fond (HTML), surAnnuler}) → e   à appeler DANS le geste « Décoller » :
  *        plein écran + paysage tout de suite, avec l'écran de chargement ; le prochain ouvrir() reprend cet écran
  *   e.chargement(part 0..1, texte) / e.chargement(false)   le voile s'efface seul à la première image de boucle()
@@ -44,7 +48,7 @@
     haute: { min: 1, max: 2, points: 3.2e6 }
   };
   var ORDRE = ['eco', 'normale', 'haute'];
-  var CLE = 'gg-sim-mesure';
+  var CLE = 'gg-sim-mesure', TEMOIN = 'gg-sim-temoin', JOUR = 864e5;
   var essai = null, courant = null;
 
   function lis(cle) { try { return JSON.parse(localStorage.getItem(cle) || 'null'); } catch (e) { return null; } }
@@ -82,10 +86,48 @@
     else if (/apple|nvidia|geforce|radeon|iris|arc/i.test(gpu)) q = 'haute';
     if (mem <= 2 || coeurs <= 2) q = 'eco';
     else if (mem <= 4 && q === 'haute' && !/apple/i.test(gpu)) q = 'normale';
-    var vu = lis(CLE);
-    if (vu && vu.gpu === gpu && ORDRE.indexOf(vu.max) !== -1 && ORDRE.indexOf(q) > ORDRE.indexOf(vu.max)) q = vu.max;
-    return q;
+    return auPlus(q, appris(gpu).max);
   }
+  function rang(q) { return ORDRE.indexOf(q); }
+  function auPlus(q, max) { return max && rang(q) > rang(max) ? max : q; }
+
+  /* ce que l'on a appris de ce téléphone : { max (il peinait), memoire (il a coupé) }. Une lenteur s'oublie en une semaine (il faisait
+     peut-être chaud ce jour-là), une coupure en un mois */
+  function appris(gpu) {
+    var v = lis(CLE), t = Date.now(), a = { max: null, memoire: null };
+    if (!v || v.gpu !== gpu) return a;
+    if (rang(v.max) !== -1 && t - v.quand < 7 * JOUR) { a.max = v.max; a.quand = v.quand; }
+    if (rang(v.memoire) !== -1 && t - v.coupe < 30 * JOUR) { a.memoire = v.memoire; a.coupe = v.coupe; }
+    return a;
+  }
+  function apprend(gpu, cle, q) {
+    var a = appris(gpu); a.gpu = gpu; a[cle] = q; a[cle === 'max' ? 'quand' : 'coupe'] = Date.now();
+    ecris(CLE, a);
+  }
+  function oublie() { try { localStorage.removeItem(CLE); } catch (e) {} }
+  function dessous(q) { return ORDRE[Math.max(0, rang(q) - 1)]; }
+
+  /*
+   * Budget et finesse. Un iPhone a une puce rapide et peu de mémoire : Safari ferme la page, sans un mot, quand une appli dépasse
+   * son compte. En « Auto », il garde donc toute la finesse, avec les textures du budget « normale ». « Max » reste au choix du joueur.
+   * Un téléphone qui a coupé en plein vol repart plus léger, quel que soit le réglage.
+   */
+  function choisirImage(choix, gpu, nav, ios) {
+    var auto = !NIVEAUX[choix], q = auto ? choisirQualite(gpu, nav) : choix, m = appris(gpu).memoire, r = { auto: auto, qualite: q, finesse: q };
+    if (auto && ios && q === 'haute') r.qualite = 'normale';
+    if (m && rang(r.qualite) > rang(m)) { r.qualite = m; if (r.finesse === 'haute') r.finesse = 'normale'; }
+    return r;
+  }
+  /* le témoin : posé quand la 3D démarre, effacé quand elle se ferme bien. Encore là au lancement suivant, l'appli n'étant pas passée à
+     l'arrière-plan : la page est tombée en plein vol. */
+  function temoinTrouve(gpu) {
+    var t = lis(TEMOIN);
+    poseTemoin(null);
+    if (!t || t.fond || t.gpu !== gpu || rang(t.qualite) === -1 || !(Date.now() - t.quand < 7 * JOUR)) return false;
+    apprend(gpu, 'memoire', dessous(t.qualite));
+    return true;
+  }
+  function poseTemoin(t) { if (t) ecris(TEMOIN, t); else try { localStorage.removeItem(TEMOIN); } catch (e) {} }
 
   function div(cls, parent) {
     var d = document.createElement('div');
@@ -97,13 +139,29 @@
     return /iP(hone|ad|od)/.test(navigator.platform || '') || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
   }
 
+  /*
+   * Garder l'écran allumé. L'iPhone n'a le vrai verrou que depuis iOS 16.4 dans Safari, et 18.4 pour une appli posée sur l'écran d'accueil
+   * (avant, la demande est acceptée et l'écran s'éteint quand même). Or on vole à l'inclinaison sans jamais toucher l'écran. Pour ceux-là :
+   * une vidéo noire de huit secondes, avec une piste son silencieuse. Ni « loop » ni « muted » : le téléphone ne retient l'écran que pour
+   * une vraie lecture, image et son ; on revient donc soi-même au début.
+   */
+  var VEILLE = 'data:video/mp4;base64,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';
+  function sansVerrou(nav) {
+    nav = nav || navigator;
+    var m = /OS (\d+)_(\d+)/.exec(nav.userAgent || ''), v = m ? +m[1] + m[2] / 100 : 99;
+    return !nav.wakeLock || !!nav.standalone && v < 18.04;
+  }
+
   /* ================================================================
    * Résolution dynamique : on mesure par fenêtres d'une quarantaine
    * d'images. Trop lent : on baisse vite. Large marge pendant plusieurs
    * fenêtres : on remonte doucement. Une remontée suivie d'une rechute
    * fixe un plafond pour un moment (pas de yoyo). Si baisser ne change
    * rien (téléphone bridé à 30 images/s, processeur à la peine), on rend
-   * la netteté et on cesse d'insister.
+   * la netteté et on cesse d'insister : une demi-minute, puis quatre fois
+   * plus à chaque essai inutile au même rythme. Et si ce rythme est bien
+   * plus lent qu'une bride, c'est le processeur qui peine : .lent le dit,
+   * et la prochaine partie s'ouvre un cran plus léger.
    * ================================================================ */
   function Regulateur(min, max) {
     this.min = min; this.max = max; this.plafond = max;
@@ -111,6 +169,7 @@
     this.somme = 0; this.n = 0; this.temps = 0;
     this.aise = 0; this.lent = 0; this.dernierHaut = -99; this.gel = 0; this.finPlafond = 0;
     this.baisses = 0; this.avant = 0; this.vAvant = 0;
+    this.rythme = 0; this.attente = 30000;
   }
   /* dt en millisecondes ; renvoie true si l'échelle a changé */
   Regulateur.prototype.image = function (dt) {
@@ -119,13 +178,17 @@
     if (this.n < 40 && this.somme < 900) return false;
     var m = this.somme / this.n, avantV = this.v;
     this.somme = 0; this.n = 0;
+    if (m < 20) { this.rythme = 0; this.attente = 30000; }
+    else if (this.rythme && this.temps < this.gel && m > this.rythme * 1.25) this.gel = this.temps; // nettement plus lent qu'au dernier essai : autre chose pèse
     if (this.temps < this.gel) return false;
     if (this.plafond < this.max && this.temps > this.finPlafond) this.plafond = this.max;
     if (m > 20.8) {
       this.aise = 0;
       if (this.baisses && m > this.avant * 0.94) {
         if (this.baisses >= 2) { // baisser n'aide pas : ce n'est pas la carte graphique
-          this.v = this.vAvant; this.baisses = 0; this.gel = this.temps + 30000;
+          this.attente = this.rythme && Math.abs(m / this.rythme - 1) < 0.1 ? this.attente * 4 : 30000;
+          this.rythme = m; this.v = this.vAvant; this.baisses = 0; this.gel = this.temps + this.attente;
+          if (m > 36) this.lent += 4;
           return this.v !== avantV;
         }
       } else this.baisses = 0;
@@ -171,7 +234,8 @@
     voile.innerHTML = '<div class="sim-voile-fond" aria-hidden="true"></div><div class="sim-voile-bas">' +
       '<div class="sim-voile-titre"></div><div class="sim-voile-sous"></div>' +
       '<div class="sim-jauge" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>' +
-      '<div class="sim-voile-etat" aria-live="polite"></div><div class="sim-voile-astuce"></div></div>';
+      '<div class="sim-voile-etat" aria-live="polite"></div><div class="sim-voile-astuce"></div>' +
+      '<button type="button" class="sim-btn sim-voile-annule" hidden>Annuler</button></div>';
     document.body.appendChild(el);
     document.body.classList.add('sim-ouvert');
     e.el = cadre; e.racine = el; e.canvas = canvas; e.hud = hud; e.renderer = null;
@@ -204,7 +268,7 @@
       cadre.style.height = h + 'px';
       cadre.style.transform = tr;
       el.classList.toggle('tourne', css === 90); el.classList.toggle('tourne-180', css === 180); el.classList.toggle('tourne-270', css === 270);
-      el.classList.toggle('petit', h < 380);
+      el.classList.toggle('petit', h < 380); el.classList.toggle('trapu', h < 520); el.classList.toggle('mince', l < 620);      /* petit : les boutons se serrent ; trapu : pause et bilan passent en largeur (tous les téléphones couchés) */
       try {
         var cs = getComputedStyle(sonde);
         e.marges.h = parseFloat(cs.paddingTop) || 0; e.marges.d = parseFloat(cs.paddingRight) || 0;
@@ -281,9 +345,12 @@
     ecoute(document, 'fullscreenchange', surPlein);
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
-    /* ---- écran allumé ---- */
+    /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
+    var film = null;
     function veille() {
-      if (!ouvert || document.hidden || sommeil || !navigator.wakeLock) return;
+      if (!ouvert || document.hidden) return;
+      if (iOS() && sansVerrou()) { veilleFilm(); return; }
+      if (sommeil || !navigator.wakeLock) return;
       try {
         navigator.wakeLock.request('screen').then(function (w) {
           if (!ouvert) { w.release(); return; }
@@ -292,10 +359,31 @@
         }).catch(function () {});
       } catch (x) {}
     }
+    function veilleFilm() {
+      if (e.enPause) return;
+      if (!film) {
+        film = document.createElement('video');
+        film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
+        film.disableRemotePlayback = true; film.src = VEILLE;
+        film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+        film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
+        cadre.insertBefore(film, canvas);
+      }
+      if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
+    }
+    function finVeille() {
+      if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; }
+      if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
+    }
+    ecoute(el, 'click', veille);
+    var revenu = -1e9;                                                /* quand l'appli est revenue devant */
+    function temoin(fond) { if (e.renderer && !mort) poseTemoin({ gpu: e.gpu, qualite: e.qualite, quand: Date.now(), fond: fond }); }
     ecoute(document, 'visibilitychange', function () {
-      if (document.hidden) { if (!attente) pause(true, 'cache'); } else { veille(); mesurePlusTard(); dernier = 0; }
+      temoin(document.hidden);
+      if (document.hidden) { if (!attente) pause(true, 'cache'); } else { revenu = Date.now(); veille(); mesurePlusTard(); dernier = 0; }
     });
-    ecoute(root, 'pagehide', function () { if (!attente) pause(true, 'cache'); });
+    ecoute(root, 'pagehide', function () { temoin(true); if (!attente) pause(true, 'cache'); });
+    ecoute(root, 'pageshow', function () { if (!document.hidden) temoin(false); });
 
     /* ---- le voile de chargement ---- */
     function texteDe(sel, s) { voile.querySelector(sel).textContent = s || ''; }
@@ -311,10 +399,13 @@
       minuteurAstuce = setTimeout(astuce, 5200);
     }
     astuce();
+    /* un chargement qui dure se quitte d'un doigt : l'iPhone n'a pas de bouton retour */
+    var boutonAnnule = voile.querySelector('.sim-voile-annule'), minuteurAnnule = setTimeout(function () { if (attente && ouvert) boutonAnnule.hidden = false; }, 3000);
+    boutonAnnule.addEventListener('click', function () { try { GG.sfx.play('tap'); } catch (x) {} if (attente) annule(); });
     e.chargement = function (part, texte) {
       if (!ouvert) return;
       if (part === false) {
-        clearTimeout(minuteurAstuce);
+        clearTimeout(minuteurAstuce); boutonAnnule.hidden = true;
         if (voile.classList.contains('parti')) return;
         voile.classList.add('parti');
         setTimeout(function () { voile.style.display = 'none'; }, 700);
@@ -356,20 +447,31 @@
       if (f) { try { f(cause); } catch (x) { console.error(x); } }
       if (ouvert) e.fermer(); // au cas où le jeu ne l'aurait pas fait
     }
-    /* panne sans retour : on l'explique et on ramène au menu, jamais d'écran noir */
-    function panne(cause, titre, texte) {
+    /* panne sans retour : on l'explique et on ramène au menu, jamais d'écran noir. plus : un bouton de tête */
+    function panne(cause, titre, texte, plus) {
       if (mort || !ouvert) return;
       mort = true;
       arrete();
       e.enPause = true;
       e.chargement(false);
       if (panneauPause) { panneauPause.fermer(); panneauPause = null; }
-      e.panneau({ titre: titre, texte: texte, boutons: [{ texte: 'Revenir au menu', genre: 'jeu', action: function (p) { p.fermer(); quitter(cause); } }] });
+      poseTemoin(null);
+      e.panneau({ titre: titre, texte: texte, boutons: (plus ? [plus] : []).concat([{ texte: 'Revenir au menu', genre: plus ? '' : 'jeu', action: function (p) { p.fermer(); quitter(cause); } }]) });
+    }
+    /* le téléphone a repris l'image : la prochaine sera plus légère (sauf s'il l'a prise pendant que l'appli dormait), et le vol n'est pas perdu */
+    function perdue() {
+      var quoi = '', dort = document.hidden || Date.now() - revenu < 4000;
+      if (mort || !ouvert) return;
+      if (!dort) apprend(e.gpu, 'memoire', dessous(e.qualite));
+      if (opts.surReprendre) { try { quoi = opts.peutReprendre ? opts.peutReprendre() : 'debut'; } catch (x) { quoi = ''; } }
+      panne('contexte', 'L’image s’est coupée', 'Le téléphone a repris la mémoire graphique (cela arrive quand beaucoup d’applis sont ouvertes). ' +
+        (quoi === 'vol' ? 'Votre vol est gardé' + (dort || !rang(e.qualite) ? '.' : '\u00a0: l’image sera un peu plus légère.') : 'Votre progression est gardée.'),
+        quoi ? { texte: quoi === 'vol' ? 'Reprendre le vol' : 'Réessayer', genre: 'jeu', action: function (p) { p.fermer(); try { opts.surReprendre(); } catch (x) { console.error(x); quitter('contexte'); } } } : null);
     }
 
     /* ---- le rendu ---- */
     function bornes() {
-      var N = NIVEAUX[e.qualite] || NIVEAUX.normale, dpr = root.devicePixelRatio || 1;
+      var N = NIVEAUX[e.finesse] || NIVEAUX.normale, dpr = root.devicePixelRatio || 1;
       var max = Math.max(0.5, Math.min(N.max, dpr, Math.sqrt(N.points / Math.max(1, e.l * e.h)))), min = Math.min(N.min, max);
       if (!regul) { regul = new Regulateur(min, max); if (opts.echelleFixe) regul.v = regul.min = regul.max = opts.echelleFixe; }
       else if (!opts.echelleFixe) {
@@ -383,16 +485,18 @@
       var THREE = root.THREE, d = disponible();
       if (!THREE) throw new Error('La bibliothèque 3D n’est pas chargée.');
       if (!d.ok) throw new Error(d.texte);
-      var reg = opts.reglages || GG.sim.reglages || {}, q = opts.qualite || reg.qualite;
-      e.auto = !NIVEAUX[q];
-      e.qualite = e.auto ? choisirQualite(d.gpu) : q;
-      e.gpu = d.gpu;
+      var reg = opts.reglages || GG.sim.reglages || {}, tombe = temoinTrouve(d.gpu), q = choisirImage(opts.qualite || reg.qualite, d.gpu, null, iOS());
+      e.auto = q.auto; e.qualite = q.qualite; e.finesse = q.finesse; e.gpu = d.gpu; e.allegee = tombe;
+      if (tombe || opts.allegee) { astuces.unshift('Image allégée pour ce téléphone'); iAstuce = 0; clearTimeout(minuteurAstuce); astuce(); }
       var p = { canvas: canvas, antialias: e.qualite !== 'eco', alpha: false, stencil: false, powerPreference: 'high-performance' };
       for (var k in (opts.rendu || {})) p[k] = opts.rendu[k];
       try { e.renderer = new THREE.WebGLRenderer(p); } catch (x) {
         essai = null;
         throw new Error('L’affichage 3D n’a pas pu démarrer. Fermez les autres applications, puis réessayez.');
       }
+      temoin(document.hidden);
+      /* relire chaque nuanceur compilé oblige la carte graphique à finir tout de suite : utile à l'atelier, une saccade en vol */
+      if (e.renderer.debug && !/^(localhost|127\.0\.0\.1)$/.test(root.location ? root.location.hostname : '')) e.renderer.debug.checkShaderErrors = false;
       e.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       e.renderer.setClearColor(0x7fb2d9, 1);
       bornes();
@@ -400,8 +504,7 @@
       e.renderer.setSize(e.l, e.h, false);
       ecoute(canvas, 'webglcontextlost', function (x) {
         x.preventDefault();
-        panne('contexte', 'L’image s’est coupée', 'Le téléphone a repris la mémoire graphique (cela arrive quand beaucoup d’applis sont ouvertes). ' +
-          'Votre progression est gardée\u00a0: revenez au menu et repartez.');
+        perdue();
       });
       if (opts.compteur || reg.compteur) { compteur = div('sim-ips', cadre); compteur.textContent = '…'; }
     }
@@ -434,8 +537,7 @@
       }
       if (regul && regul.lent >= 8 && !e._lent) { // vraiment trop lourd : la prochaine fois, un cran en dessous
         e._lent = true;
-        var i = ORDRE.indexOf(e.qualite);
-        if (e.auto && i > 0) ecris(CLE, { gpu: e.gpu, max: ORDRE[i - 1] });
+        if (e.auto && rang(e.finesse) > 0) apprend(e.gpu, 'max', dessous(e.finesse));
         if (opts.surLent) { try { opts.surLent(); } catch (x) {} }
       }
       ccN++; ccT += ms;
@@ -467,7 +569,7 @@
       e.enPause = oui;
       if (oui) e.tenir(false); // en pause, l'image suit de nouveau la page
       el.classList.toggle('en-pause', oui);
-      if (oui) { arrete(); if (cause !== 'cache') redessine(); }
+      if (oui) { arrete(); if (film) film.pause(); if (cause !== 'cache') redessine(); }
       else { if (voulu && !enPlein()) e.plein(); veille(); }
       if (opts.surPause) { try { opts.surPause(oui, cause || ''); } catch (x) { console.error(x); } }
       else if (oui) {
@@ -499,17 +601,18 @@
       if (f) { try { f(); } catch (x) { console.error(x); } }
     }
 
-    /* ---- fermeture : tout est rendu comme on l'a trouvé ---- */
-    e.fermer = function () {
+    /* ---- fermeture : tout est rendu comme on l'a trouvé (enchaine : un autre écran suit, on reste en plein écran) ---- */
+    e.fermer = function (enchaine) {
       if (!ouvert) return;
       ouvert = false;
       arrete();
+      if (e.renderer) poseTemoin(null);
       cancelAnimationFrame(prevu);
-      clearTimeout(minuteurAstuce);
+      clearTimeout(minuteurAstuce); clearTimeout(minuteurAnnule);
       retire.forEach(function (f) { f(); });
       retire = []; tailles = []; panneaux = []; fn = null;
       if (visibleRetour) visibleRetour();
-      if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; }
+      finVeille();
       if (e.renderer) {
         try { e.renderer.setAnimationLoop(null); e.renderer.dispose(); e.renderer.forceContextLoss(); } catch (x2) {}
         e.renderer = null;
@@ -518,7 +621,7 @@
       if (el.parentNode) el.parentNode.removeChild(el);
       document.body.classList.remove('sim-ouvert');
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (x3) {}
-      if (voulu && enPlein()) {
+      if (voulu && enPlein() && !enchaine) {
         try {
           var s = document.exitFullscreen || document.webkitExitFullscreen, p = s.call(document);
           if (p && p.catch) p.catch(function () {});
@@ -566,8 +669,8 @@
   }
 
   GG.sim.ecran = {
-    ouvrir: ouvrir, preparer: preparer, disponible: disponible, choisirQualite: choisirQualite,
-    actuel: function () { return courant; }, NIVEAUX: NIVEAUX, _Regulateur: Regulateur
+    ouvrir: ouvrir, preparer: preparer, disponible: disponible, choisirQualite: choisirQualite, choisirImage: choisirImage, oublie: oublie,
+    actuel: function () { return courant; }, NIVEAUX: NIVEAUX, _Regulateur: Regulateur, _temoinTrouve: temoinTrouve, _apprend: apprend, _sansVerrou: sansVerrou
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.ecran;
 })(typeof self !== 'undefined' ? self : globalThis);

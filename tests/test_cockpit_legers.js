@@ -24,7 +24,8 @@ function toile() {
 }
 global.document = { createElement: toile };
 const binaire = (f) => { const b = fs.readFileSync(path.join(DOSSIER, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const lire = (f, genre) => Promise.resolve(genre === 'bin' ? binaire(f) : { width: 8, height: 8, close() {} });
+const lire = (f) => Promise.resolve(binaire(f));
+global.createImageBitmap = (b, op) => Promise.resolve({ width: op && op.resizeWidth || 8, height: op && op.resizeHeight || 8, close() {} });      // le décodeur du navigateur
 const etatVol = (plus) => Object.assign({ x: 0, y: 600, z: 0, vi: 55, vv: 56, vsol: 55, vz: -2, cap: 40, tangage: 2, roulis: 5, altitude: 600, hauteur: 580, regime: 0.5, gaz: 0.5, volets: 0, train: 1, auSol: false, carburant: 80, vs: 26, g: 1, gouvernes: { profondeur: 0, aileron: 0, direction: 0 }, commandes: { volets: 0, train: true }, n1: [0.5], n1s: [0.5] }, plus);
 
 /* part du paysage : tout triangle opaque du poste est projeté dans une petite image, depuis l’œil, au format 844 × 390 */

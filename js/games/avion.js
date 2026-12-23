@@ -38,7 +38,8 @@
  * Coordonnées : mètres, repère du § 2 du cahier (x est, z sud). Elles ont été posées puis vérifiées sur
  * relief.bin, rivage.bin et vegetation.bin ; tests/test_avion.js les recontrôle.
  *
- * Progression : localStorage « gg-avion » { v, m:{id:{e:[0|1,0|1,0|1], s, t, r, n}}, reglages, libre, tirage:{niveau, avion}, carnet, vols }.
+ * Progression : localStorage « gg-avion » { v, m:{id:{e:[0|1,0|1,0|1], s, t, r, n}}, reglages, libre, tirage:{niveau, avion}, carnet, vols,
+ *   honneur (grade de l’avant-première), salue (le mot qui l’explique a été lu) }.
  * Images : img/avion-*.webp, photos prises dans le jeu lui-même (voir IMAGES).
  */
 (function (root) {
@@ -90,7 +91,7 @@
     { id: 'envol', n: 1, nom: 'Premier envol', chapitre: 'ecole', avion: 'cigale', lieu: 'Cannes et sa baie', duree: 3, niveau: 1,
       heure: 10, meteo: { nom: 'Grand beau', nuages: 0.15, base: 1800, visibilite: 40000, vent: vent(170, 2, 0), pluie: 0, houle: 0.15 },
       depart: { piste: 'cannes-17', sens: '17' }, carte: { x: -17700, z: 17100 },
-      brief: 'Votre moniteur est assis à côté de vous, la piste est à vous. Pleins gaz, tirez doucement quand il vous le dit, puis suivez les anneaux au-dessus de la baie de Cannes, jusqu’à la Croisette.',
+      brief: 'Votre moniteur est assis à côté de vous, la piste est à vous. Pleins gaz, levez le nez quand il vous le dit, puis suivez les anneaux au-dessus de la baie de Cannes, jusqu’à la Croisette.',
       etapes: [
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement le manche', radio: 'Cannes tour à Cigale, vent calme, autorisée au décollage piste 17. Bon premier vol\u00a0!' },
         { type: 'altitude', min: 60, txt: 'Montez à 60 m', radio: 'Parfait. Gardez le nez juste au-dessus de l’horizon, on grimpe tranquillement.' },
@@ -112,7 +113,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher en douceur (moins de 2 m/s)', test: { type: 'touche', valeur: 2 } },
         { txt: 'Se poser à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } }] },
 
-    { id: 'iles', n: 3, nom: 'Le tour des îles', chapitre: 'ecole', avion: 'cigale', lieu: 'Îles de Lérins', duree: 7, niveau: 2,
+    { id: 'iles', n: 3, nom: 'Le tour des îles', chapitre: 'ecole', avion: 'cigale', lieu: 'Îles de Lérins', duree: 10, niveau: 2,
       heure: 17.5, meteo: { nom: 'Lumière du soir', nuages: 0.2, base: 1600, visibilite: 35000, vent: vent(330, 3, 1), pluie: 0, houle: 0.2 },
       depart: { piste: 'cannes-17', sens: '17' }, carte: { x: -9900, z: 17900 },
       brief: 'Votre premier vol tout seul\u00a0! Longez la Croisette, contournez Sainte-Marguerite et Saint-Honorat, puis rentrez vous poser à Cannes. La lumière du soir est pour vous.',
@@ -138,7 +139,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Précision moyenne de 25 m', test: { type: 'precision', valeur: 25 } },
         { txt: 'Terminer en moins de 5 minutes', test: { type: 'temps', valeur: 300 } }] },
 
-    { id: 'feu', n: 5, nom: 'Feu dans l’Estérel', chapitre: 'utile', avion: 'pelican', lieu: 'Massif de l’Estérel', duree: 8, niveau: 3,
+    { id: 'feu', n: 5, nom: 'Feu dans l’Estérel', chapitre: 'utile', avion: 'pelican', lieu: 'Massif de l’Estérel', duree: 10, niveau: 3,
       heure: 16, meteo: { nom: 'Chaud et sec', nuages: 0.1, base: 2500, visibilite: 25000, vent: vent(300, 5, 2), pluie: 0, houle: 0.2 },
       depart: { x: -14000, y: 220, z: 18480, cap: 285, vitesse: 65, pente: 0, gaz: 0.55, train: false, volets: 0 }, carte: { x: -23200, z: 17500 },
       brief: 'Trois départs de feu au-dessus de Théoule. Effleurez la mer pour remplir les soutes, montez dans la fumée, larguez juste avant les flammes, et recommencez jusqu’à la dernière braise.',
@@ -147,7 +148,7 @@
         { type: 'feux', txt: 'Éteignez les trois foyers', radio: 'Pélican 21, trois foyers en vue, le vent pousse vers le sud-est. Attention au relief à la ressource.', passage: true,
           liste: [{ x: -21350, z: 17650, r: 70, force: 1 }, { x: -22350, z: 18450, r: 80, force: 1 }, { x: -22950, z: 17500, r: 85, force: 1 }] }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Tout éteindre en 4 largages au plus', test: { type: 'largages', valeur: 4 } },
-        { txt: 'Terminer en moins de 10 minutes', test: { type: 'temps', valeur: 600 } }] },
+        { txt: 'Terminer en moins de 12 minutes', test: { type: 'temps', valeur: 720 } }] },
 
     { id: 'naufrages', n: 6, nom: 'Naufragés', chapitre: 'utile', avion: 'pelican', lieu: 'Au large du cap d’Antibes', duree: 5, niveau: 3,
       heure: 18.1, meteo: { nom: 'Coup de vent', nuages: 0.75, base: 600, visibilite: 9000, vent: vent(110, 9, 4), pluie: 0.15, houle: 0.65 },
@@ -191,7 +192,7 @@
       etapes: [
         { type: 'figure', nom: 'tonneau', txt: 'Un tonneau\u00a0: le manche à fond d’un côté', radio: 'Zone de voltige active pour vous. Commencez en douceur, un tonneau.' },
         { type: 'figure', nom: 'boucle', txt: 'Une boucle\u00a0: pleins gaz et tirez jusqu’au bout', radio: 'Prenez de la vitesse, puis tirez franchement. Regardez l’horizon revenir.' },
-        { type: 'figure', nom: 'dos', duree: 5, txt: 'Vol dos, 5 secondes', radio: 'Sur le dos\u00a0! Poussez un peu pour tenir l’altitude.' },
+        { type: 'figure', nom: 'dos', duree: 5, txt: 'Vol dos, 5 secondes', radio: 'Sur le dos\u00a0! La mer est au-dessus de votre tête, et tout va bien. Tenez cinq secondes.' },
         { type: 'figure', nom: 'vol-tranche', duree: 3, txt: 'Vol tranche, 3 secondes\u00a0: ailes à la verticale', radio: 'Une aile vers la mer, l’autre vers le ciel. Tenez.' },
         { type: 'figure', nom: 'renversement', txt: 'Un renversement\u00a0: montée verticale, pivotez, plongez', radio: 'Cabrez à la verticale, attendez que l’avion s’essouffle, et basculez.' },
         { type: 'figure', nom: 'boucle', txt: 'Une dernière boucle pour les juges', radio: 'Et pour finir, votre plus belle boucle\u00a0!' }],
@@ -259,7 +260,7 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } },
         { txt: 'Se poser à moins de 600 m du seuil', test: { type: 'zone', valeur: 600 } }] },
 
-    { id: 'grandvol', n: 15, nom: 'Le grand vol', chapitre: 'ligne', avion: 'comete', lieu: 'Nice, Monaco et retour', duree: 8, niveau: 4,
+    { id: 'grandvol', n: 15, nom: 'Le grand vol', chapitre: 'ligne', avion: 'comete', lieu: 'Nice, Monaco et retour', duree: 11, niveau: 4,
       heure: 18.25, meteo: { nom: 'Soir doré', nuages: 0.4, base: 1900, visibilite: 35000, vent: vent(40, 4, 1), pluie: 0, houle: 0.2 },
       depart: { piste: 'nice-04r', sens: '04R' }, carte: { x: 17900, z: -4800 },
       brief: 'Cent cinquante passagers, un coucher de soleil, et vous aux commandes du début à la fin. Décollez de Nice, saluez Monaco, et ramenez tout le monde avec le sourire.',
@@ -275,6 +276,16 @@
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Franchir les 17 anneaux', test: { type: 'anneaux', valeur: 17 } },
         { txt: 'Toucher à moins de 1,8 m/s', test: { type: 'touche', valeur: 1.8 } }] }
   ].concat(UR ? UR.MISSIONS : []);
+  /* un nombre ne quitte jamais son unité en fin de ligne. Consignes et messages radio exceptés : js/sim/avion-jeu.js les reconnaît mot pour mot */
+  function insec(t) {
+    return t.replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u202f').replace(/(\d) (?=(?:m|km|kg|g|t|l|s|min|ch|kt|km\/h|m\/s|m\/min|litres|minutes|secondes|mètres|kilomètres|nœuds|points|chevaux|places|tonnes|anneaux|pylônes|largages)(?![a-zà-ÿœ]))/g, '$1\u00a0').replace(/(\d\u00a0min) (?=\d)/g, '$1\u00a0');
+  }
+  MISSIONS.forEach(function (m) { m.brief = insec(m.brief); m.objectifs.forEach(function (o) { o.txt = insec(o.txt); }); });
+  Object.keys(AVIONS).forEach(function (k) {
+    var a = AVIONS[k];
+    a.txt = insec(a.txt); a.genre = insec(a.genre);
+    a.fiche.forEach(function (f) { if (typeof f[1] === 'string') f[1] = insec(f[1]); });
+  });
 
   /* ---------- vol libre ---------- */
   var TOUS = ['cigale', 'mistral', 'pelican', 'comete', 'zenith'], PETITS = ['cigale', 'mistral', 'pelican'];
@@ -291,6 +302,7 @@
     { id: 'esterel', nom: 'En vol, Estérel', sous: 'face aux roches rouges', avions: TOUS, depart: { x: -16200, y: 550, z: 19300, cap: 280 } },
     { id: 'montagne', nom: 'En vol, arrière-pays', sous: 'au-dessus de Gréolières', avions: TOUS, depart: { x: -14500, y: 1900, z: -16300, cap: 235 } }
   ];
+  DEPARTS.forEach(function (d) { d.sous = insec(d.sous); });
   var VITESSE_VOL = { cigale: 55, mistral: 80, pelican: 68, comete: 110, zenith: 126 };
   /* MAINTENANT : l’heure du téléphone, lue au décollage */
   var MAINTENANT = -1;
@@ -317,8 +329,9 @@
    * ================================================================ */
   var CLE = 'gg-avion';
   /* commande : 'auto' = en inclinant dès que l'appareil a un capteur (le cas normal sur téléphone), 'incliner' et 'doigt' = le choix du joueur.
-     Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé. */
-  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, qualite: 'auto', compteur: false };
+     Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé.
+     fines : le joueur a demandé les photos fines, elles peuvent finir d'arriver toutes seules. */
+  var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, qualite: 'auto', compteur: false, fines: false };
   /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints */
   var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise', panne: '', froid: false };
   var PERMIS = { assistance: ['assiste', 'realiste'], commande: ['auto', 'incliner', 'doigt'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
@@ -334,9 +347,17 @@
   function panneDe(cle) { for (var i = 0; i < PANNES.length; i++) if (PANNES[i][0] === cle) return PANNES[i]; return null; }
   function nombre(v, a, b) { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : 0; }
 
+  /* les grades de l’avant-première, quand le jeu avait quarante-cinq étoiles : qui les avait gagnés les garde en titre d’honneur */
+  var ANCIENS = [[45, 'Légende d’Azur'], [38, 'As de la Riviera'], [28, 'Commandant de bord']];
+  function honneurDe(p) {
+    var t = totalEtoiles(p), i;
+    for (i = 0; i < ANCIENS.length; i++) if (t >= ANCIENS[i][0]) return ANCIENS[i][1];
+    return '';
+  }
+
   /* remet d'aplomb ce qui vient du téléphone : rien d'inconnu, rien d'absurde */
   function assainit(p) {
-    var r = { v: 1, m: {}, reglages: {}, libre: {}, tirage: { niveau: 2, avion: '' }, carnet: null, vols: 0 }, k;
+    var r = { v: 1, m: {}, reglages: {}, libre: {}, tirage: { niveau: 2, avion: '' }, carnet: null, vols: 0, honneur: '', salue: false }, k;
     p = p && typeof p === 'object' ? p : {};
     function garde(id) {
       var x = p.m && p.m[id];
@@ -358,14 +379,26 @@
     if (p.tirage) { r.tirage.niveau = Math.max(1, Math.round(nombre(p.tirage.niveau, 0, 5))) || 2; if (AVIONS[p.tirage.avion]) r.tirage.avion = p.tirage.avion; }
     r.carnet = UR ? UR.carnet.lire(p.carnet) : p.carnet && typeof p.carnet === 'object' ? p.carnet : null;
     r.vols = Math.round(nombre(p.vols, 0, 1e6));
+    r.salue = p.salue === true;
+    ANCIENS.forEach(function (a) { if (a[1] === p.honneur) r.honneur = a[1]; });
+    if (UR && !p.carnet && r.vols) { // première ouverture après l’avant-première : ses vols entrent au carnet, son grade reste à l’honneur
+      r.carnet.vols = r.vols;
+      r.honneur = honneurDe(r);
+    }
     return r;
   }
+  /* SEANCE : le téléphone refuse d’écrire (plus de place, navigation privée). La progression vit alors en mémoire,
+     jusqu’à la prochaine écriture réussie, et le menu prévient (voir refus). */
+  var SEANCE = '';
   function lisProgres() {
     var d = null;
-    try { d = JSON.parse(root.localStorage.getItem(CLE) || 'null'); } catch (e) {}
+    try { d = JSON.parse(SEANCE || root.localStorage.getItem(CLE) || 'null'); } catch (e) {}
     return assainit(d);
   }
-  function ecrisProgres(p) { try { root.localStorage.setItem(CLE, JSON.stringify(p)); } catch (e) {} }
+  function ecrisProgres(p) {
+    var t = JSON.stringify(p);
+    try { root.localStorage.setItem(CLE, t); SEANCE = ''; } catch (e) { SEANCE = t; }
+  }
 
   function etoilesDe(p, id) { var x = p.m[id]; return x ? x.e[0] + x.e[1] + x.e[2] : 0; }
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
@@ -390,6 +423,13 @@
   }
 
   function cleJour() { return UR ? UR.cleDuJour(new Date()) : ''; }
+  /* les jours d’affilée, si la série tient encore. « Hier » se lit au calendrier : au changement d’heure, un jour n’a pas vingt-quatre heures */
+  function serieDe(p) {
+    var j = p.carnet && p.carnet.jour, h = new Date();
+    if (!UR || !j || !j.cle) return 0;
+    h.setDate(h.getDate() - 1);
+    return j.cle === cleJour() || j.cle === UR.cleDuJour(h) ? j.serie : 0;
+  }
   function deNuit(h) { return h >= 20.5 || h < 6; }
 
   /* Le résultat d'un vol, tel que le simulateur le donne → objet sûr, ou null.
@@ -451,8 +491,8 @@
       'repoussez-le pour descendre. Pouce droit\u00a0: la <strong>manette des gaz</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi. ' +
       'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un manche naît sous votre pouce gauche, tirez vers le bas pour monter.</p>' +
-      '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et tirez doucement quand on vous l’annonce.</p>' +
-      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, tirez un tout petit peu\u00a0: c’est l’arrondi. ' +
+      '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et levez doucement le nez quand on vous l’annonce.</p>' +
+      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, relevez le nez d’un rien\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
       '<h4>Quand ça se gâte</h4><p>D’abord voler droit, ensuite chercher. Une liste s’affiche, et la touche «\u00a0Montrer\u00a0» désigne le bon bouton du tableau. ' +
       'Chaque jour, une nouvelle <strong>urgence du jour</strong> attend dans l’onglet Urgences.</p>' +
@@ -689,7 +729,7 @@
   ];
 
   var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, pannes: false };
-  var D = { su: false, octets: 0, manquants: -1, hd: 0, hdManquants: 0, occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, pret: false, hdOccupe: false, hdPart: 0, hdStop: null };
+  var D = { su: false, octets: 0, manquants: -1, postes: 0, vide: true, muet: false, hd: 0, hdManquants: 0, occupe: false, part: 0, txt: '', recu: 0, total: 0, stop: null, pret: false, hdOccupe: false, hdPart: 0, hdStop: null };
   var T = { etat: '', o: null, promesse: null };          // le vrai temps de Nice, demandé seulement quand le joueur le choisit
   var J = { cle: '', m: null };                           // l’urgence du jour, tirée une fois par jour
   var esc = function (s) { return GG.esc(s); };
@@ -748,7 +788,29 @@
   }
 
   /* ---------- l’accueil : une photo, la prochaine mission, une seule grande touche ---------- */
-  function poidsTxt() { return D.su && D.manquants > 0 ? '📶 Premier vol\u00a0: <b>' + mo(D.manquants) + '</b> à télécharger, une seule fois.' : ''; }
+  /* ce qui manque pour voler, vu de ce joueur-là : 'premier' (tout neuf), 'postes' (mise à jour : les postes de pilotage),
+     'efface' (il a déjà volé, mais le téléphone a fait de la place), 'suite' (une partie est là) */
+  function manque() {
+    if (!D.su || D.manquants <= 0) return '';
+    return D.manquants === D.postes ? 'postes' : !D.vide ? 'suite' : V.prog.vols ? 'efface' : 'premier';
+  }
+  function poidsTxt() {
+    var q = manque(), n = q && '<b>' + mo(D.manquants) + '</b>';
+    return !q ? '' : '📶 ' + (q === 'postes' ? 'Nouveaux postes de pilotage\u00a0: ' + n + ' à télécharger, une seule fois.' : q === 'suite' ? 'Encore ' + n + ' à télécharger, une seule fois.' :
+      q === 'efface' ? 'Le téléphone a effacé le décor pour gagner de la place\u00a0: ' + n + ' à reprendre.' :
+        'Premier vol\u00a0: ' + n + ' à télécharger, une seule fois.' + (D.hdManquants ? ' Puis ' + mo(D.hdManquants) + ' de photos plus fines, au fil des vols.' : ''));
+  }
+  /* le téléphone n’enregistre plus rien : on le dit tant que cela dure */
+  function refus() {
+    return SEANCE ? '<p class="az-conseil az-refus" role="alert">⚠️ Ce téléphone refuse d’enregistrer\u00a0: vos étoiles seront perdues à la fermeture. Faites un peu de place dans sa mémoire, ou quittez la navigation privée.</p>' : '';
+  }
+  /* les photos fines d’avance, pour les téléphones qui ne disent pas s’ils sont en Wi-Fi (tous les iPhone) : jamais sans demander */
+  function fines() {
+    var p = V.prog;
+    if (D.hdOccupe) return '<div class="az-ligne az-fines"><span><b>Photos fines\u00a0: ' + mo(D.recuHd || 0) + ' sur ' + mo(D.hd) + '</b><i class="az-jauge"><i style="transform:scaleX(' + D.hdPart.toFixed(3) + ')"></i></i></span></div>';
+    if (!D.su || D.manquants !== 0 || !D.hdManquants || !p.vols || p.vols > 12 || p.reglages.fines || GG.sim.charge.connexionLibre()) return '';
+    return '<button type="button" class="az-ligne az-fines" data-a="tout"><i aria-hidden="true">🛰️</i><span><b>Ajouter les photos fines (' + mo(D.hdManquants) + ')</b><small>Un sol plus net au ras des toits, tout de suite et sans réseau. Sinon, elles arrivent au fil des vols.</small></span></button>';
+  }
   function bandeau(m) {
     var p = V.prog, t = totalEtoiles(p), x = p.m[m.id], a = AVIONS[m.avion], neuf = !t && !p.vols;
     return '<header class="az-hero">' + (IMAGES.indexOf('haut') === -1 ? '<div class="az-hero-ciel" style="background:' + ciel(18.5) + '">' + decorCiel(18.5, { nuages: 0.45, visibilite: 3e4 }, true) + '<div class="az-hero-avion">' + silhouette('comete') + '</div></div>' :
@@ -757,6 +819,7 @@
       '<div class="az-hero-et" aria-label="' + t + ' étoiles sur ' + MISSIONS.length * 3 + '"><b>★ ' + t + '</b><small>\u00a0/\u00a0' + MISSIONS.length * 3 + '</small></div>' +
       '<div class="az-hero-bas"><small>' + (neuf ? 'Votre premier vol' : x && x.e[0] ? 'Encore une étoile à prendre' : 'Votre prochaine mission') + '</small><b>' + m.nom + '</b><p>' + premierePhrase(m.brief) + '</p>' +
       '<button type="button" class="btn big jeu az-go" data-a="partir" data-v="' + m.id + '">Décoller</button>' +
+      (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
       '<div class="az-hero-pied"><span>' + a.nom + ' · ≈\u00a0' + m.duree + '\u00a0min</span><button type="button" data-a="fiche" data-v="' + m.id + '">Lire la mission</button></div>' +
       '<p class="az-poids">' + poidsTxt() + '</p></div></header>';
   }
@@ -769,14 +832,25 @@
   function carteJour(court) {
     var m = laDuJour(), j = V.prog.carnet && V.prog.carnet.jour || { cle: '', serie: 0 };
     if (!m) return '';
-    var fait = j.cle === m.jour, suite = fait ? j.serie : j.cle && j.cle === UR.cleDuJour(new Date(Date.now() - 864e5)) ? j.serie : 0;
+    var fait = j.cle === m.jour, suite = serieDe(V.prog);
     return '<button type="button" class="az-jour' + (court ? ' court' : '') + '" data-a="jour">' + imageOu(m.avion, '', lumiere(m.heure, m.meteo)) + '<span class="az-jour-tx"><small>Urgence du jour · ' + dateTxt(m.jour) + '</small><b>' + esc(m.nom) + '</b>' +
       (court ? '' : '<span>' + esc(premierePhrase(m.brief)) + '</span>') +
-      '<em>' + (fait ? '✓ Réussie, ' + j.note + '\u00a0sur\u00a0100' + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite' : '') : AVIONS[m.avion].nom + ' · ' + FORCES[m.niveau].toLowerCase() + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite, continuez' : suite ? ' · hier réussie, continuez' : '')) + '</em></span></button>';
+      '<em>' + (fait ? '✓ Réussie' + (j.note ? ', ' + j.note + '\u00a0sur\u00a0100' : '') + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite' : '') : AVIONS[m.avion].nom + ' · ' + FORCES[m.niveau].toLowerCase() + (suite > 1 ? ' · ' + suite + '\u00a0jours de suite, continuez' : suite ? ' · hier réussie, continuez' : '')) + '</em></span></button>';
   }
   function vueMissions() {
     var p = V.prog, m = suggestion(p), pose = p.m.bercail && p.m.bercail.e[0] || p.vols >= 4;
-    return bandeau(m) + ligneGrade() + (pose ? carteJour(true) : '') + vueCarte(m);
+    return bandeau(m) + refus() + salut() + ligneGrade() + (pose ? carteJour(true) : '') + '<div class="az-fines-z">' + fines() + '</div>' + vueCarte(m);
+  }
+  /* le titre gagné à l’avant-première, tant que le grade du jour ne l’a pas rattrapé */
+  function honneur() {
+    var p = V.prog, i;
+    if (UR && p.honneur) for (i = gradeDe(p).rang + 1; i < UR.GRADES.length; i++) if (UR.GRADES[i][1] === p.honneur) return p.honneur;
+    return '';
+  }
+  function salut() { // une seule fois : l’échelle des grades a grandi, rien n’est perdu
+    var h = honneur();
+    return !h || V.prog.salue ? '' : '<section class="az-conseil az-salut"><b>Dix-huit nouvelles missions vous attendent</b><p>Avec elles, l’échelle des grades s’allonge\u00a0: ' + MISSIONS.length * 3 + '\u00a0étoiles au lieu de 45. Les vôtres sont toutes là, et votre titre «\u00a0' + h +
+      '\u00a0» reste écrit en or dans votre carnet.</p><button type="button" class="btn small" data-a="salue">C’est compris</button></section>';
   }
 
   /* ---------- les chapitres, leurs missions, la carte ---------- */
@@ -853,7 +927,7 @@
   function aide() {
     var r = V.prog.reglages.assistance === 'realiste';
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
-      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>';
+      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>';
   }
   function decollage(txt, action) {
     return '<div class="az-bas">' + (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
@@ -991,17 +1065,24 @@
 
   /* ---------- le carnet de vol ---------- */
   function vueCarnet() {
-    var p = V.prog, c = p.carnet, g = gradeDe(p), s = g.suivant, l = UR.carnet.resume(c), t = totalEtoiles(p), rang = 1; // cases par deux ; une case seule sur sa ligne prend toute la largeur
+    var p = V.prog, c = p.carnet, g = gradeDe(p), s = g.suivant, l = UR.carnet.resume(aJour(p)), t = totalEtoiles(p), rang = 1, h = honneur(); // cases par deux ; une case seule sur sa ligne prend toute la largeur
     l.forEach(function (q, i) { q.large = q.valeur.length > 14 || rang % 2 === 0 && (!l[i + 1] || l[i + 1].valeur.length > 14); rang += q.large ? 2 : 1; if (q.large && rang % 2) rang++; });
     return '<div class="az-titre"><h2>Carnet de vol</h2></div><div class="az-deux"><div><section class="az-rang"><span class="az-galons" aria-hidden="true">' + galons(g.rang) + '</span><b>' + g.nom + '</b><p>' + g.txt + '</p>' +
-      (s ? '<i class="az-jauge"><i style="transform:scaleX(' + Math.max(0.03, s.part).toFixed(3) + ')"></i></i><small>' + s.txt.replace(/(\d) /g, '$1\u00a0') + ' pour devenir <b>' + s.nom.charAt(0).toLowerCase() + s.nom.slice(1) + '</b></small>' : '') + '</section>' +
+      (s ? '<i class="az-jauge"><i style="transform:scaleX(' + Math.max(0.03, s.part).toFixed(3) + ')"></i></i><small>' + s.txt.replace(/(\d) /g, '$1\u00a0') + ' pour devenir <b>' + s.nom.charAt(0).toLowerCase() + s.nom.slice(1) + '</b></small>' : '') +
+      (h ? '<small class="az-honneur">★ ' + h + ', titre d’honneur des quinze premières missions</small>' : '') + '</section>' +
       '<div class="az-cases"><div><small>Étoiles</small><b>' + t + '\u00a0sur\u00a0' + MISSIONS.length * 3 + '</b></div>' + l.map(function (q) { return '<div' + (q.large ? ' class="large"' : '') + '><small>' + q.txt + '</small><b>' + q.valeur.replace(/(\d) /g, '$1\u00a0') + '</b></div>'; }).join('') + '</div></div><div>' +
       '<h3>Vos derniers vols</h3>' + (c.derniers.length ? '<ul class="az-vols">' + c.derniers.map(function (d) {
         return '<li><span class="az-av">' + imageOu(d.a, silhouette(d.a)) + '</span><span><b>' + esc(d.nom || 'Vol libre') + '</b><small>' + (d.j ? dateTxt(d.j, true) + ' · ' : '') + duree(d.s) + '</small></span>' + (d.n === null ? '' : '<em class="' + (d.n >= 80 ? 'ok' : '') + '">' + d.n + '<small>/100</small></em>') + '</li>';
-      }).join('') + '</ul>' : '<p class="az-conseil">Votre premier vol s’écrira ici, avec la note de votre atterrissage.</p>') +
+      }).join('') + '</ul>' : '<p class="az-conseil">' + (p.vols ? 'Vos prochains vols s’écriront ici, avec leur durée et la note de l’atterrissage. Les heures se comptent à partir d’aujourd’hui.' : 'Votre premier vol s’écrira ici, avec la note de votre atterrissage.') + '</p>') +
       '<details class="az-plus"><summary>Tous les grades</summary><ol class="az-grades">' + UR.GRADES.map(function (q, i) {
         return '<li class="' + (i <= g.rang ? 'ok' : '') + '"><b>' + q[1] + '</b><small>' + (i <= g.rang ? 'obtenu' : q[0] + '\u00a0★' + (q[2].notes ? ' et ' + q[2].notes[0] + '\u00a0atterrissages à ' + q[2].notes[1] : '')) + '</small></li>';
       }).join('') + '</ol></details></div></div>';
+  }
+  function aJour(p) { // le carnet à montrer : une série interrompue vaut zéro
+    var o = {}, j = p.carnet.jour, k;
+    for (k in p.carnet) o[k] = p.carnet[k];
+    o.jour = { cle: j.cle, serie: serieDe(p), record: j.record, note: j.note };
+    return o;
   }
   function galons(n) { // un trait d’or par grade, jusqu’à quatre, puis des étoiles
     var s = '', i;
@@ -1012,13 +1093,13 @@
   /* ---------- les réglages ---------- */
   function blocDecor() {
     var h;
-    if (!D.su) h = '<p>Calcul de la place…</p>';
+    if (!D.su) h = D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn small" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>';
     else if (D.hdOccupe) {
       h = '<p>Décor en haute définition\u00a0: <b>' + mo(D.recuHd || 0) + '</b> sur ' + mo(D.hd) + '</p><div class="az-jauge"><i style="transform:scaleX(' + D.hdPart.toFixed(3) + ')"></i></div>' +
         '<button type="button" class="btn small" data-a="hd-stop">Interrompre</button>';
     } else {
       var reste = Math.max(0, D.manquants) + D.hdManquants;
-      h = reste ? '<p>' + (D.manquants ? 'Le décor se télécharge au premier vol, une seule fois.' : 'Le décor de base est là\u00a0: vous pouvez voler sans Internet. Les photos fines s’ajoutent petit à petit.') + '</p>' +
+      h = reste ? '<p>' + (D.manquants ? manque() === 'postes' ? 'Le décor est là. Il manque les nouveaux postes de pilotage.' : 'Le décor se télécharge avant le vol, une seule fois.' : 'Le décor de base est là\u00a0: vous pouvez voler sans Internet. Les photos fines s’ajoutent petit à petit.') + '</p>' +
         '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(reste) + ')</button>'
         : '<p class="az-ok">Tout est sur ce téléphone\u00a0: vous pouvez voler partout, même sans réseau.</p>';
     }
@@ -1039,9 +1120,9 @@
       bascule('voix', 'Voix de la tour', 'Les messages radio sont dits à voix haute, en plus du texte.', voix) +
       bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde pendant le vol.', r.compteur) +
       '<h3>Hors ligne</h3><div class="az-decor">' + blocDecor() + '</div>' +
-      '<details class="az-plus"><summary>Sources et crédits</summary><div class="az-credits"><p>Photographies aériennes, relief, bâtiments et routes\u00a0: <b>IGN</b>, BD ORTHO, RGE ALTI et BD TOPO (Géoplateforme), Licence Ouverte Etalab 2.0.</p>' +
+      '<details class="az-plus"><summary>Sources et crédits</summary><div class="az-credits"><p>Photographies aériennes, relief, bâtiments et routes\u00a0: <b>IGN</b>, BD ORTHO, RGE ALTI et BD TOPO (Géoplateforme), Licence Ouverte Etalab 2.0. Données téléchargées en décembre 2026, puis assemblées, réduites et retouchées.</p>' +
       '<p>Relief lointain\u00a0: Copernicus DEM GLO-90, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA).</p>' +
-      '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.</p>' +
+      '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0. Couleurs et taille modifiées.</p>' +
       '<p>«\u00a0Le vrai temps\u00a0»\u00a0: données Open-Meteo.com, CC BY 4.0, demandées seulement quand vous choisissez ce ciel.</p>' +
       '<p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p><p>Avions, missions, photos du menu et sons sont des créations originales. Ce jeu n’est pas un outil de formation ni de navigation.</p></div></details></div></div>';
   }
@@ -1067,7 +1148,12 @@
       h += '<h2>On prépare l’avion</h2><p class="az-etat" aria-live="polite">' + esc(D.txt) + '</p><div class="az-jauge grande" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i></div>' +
         '<p class="az-octets"></p><p class="az-astuce"></p><button type="button" class="btn" data-a="annuler">Annuler</button>';
     } else {
-      h += '<h2>Avant le premier vol</h2><p>Relief, villes, forêts et photos aériennes\u00a0: toute la Côte d’Azur, de l’Estérel à Menton. <b>' + mo(D.manquants > 0 ? D.manquants : D.octets) + '</b> à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>' +
+      var q = manque(), n = '<b>' + mo(D.manquants > 0 ? D.manquants : D.octets) + '</b>';
+      h += (q === 'postes' ? '<h2>Du nouveau dans le hangar</h2><p>De vrais postes de pilotage, avec leurs cadrans, leurs écrans et leurs leviers\u00a0: ' + n + ' à télécharger, une seule fois. Vos étoiles et vos réglages ne bougent pas.</p>' :
+        q === 'efface' ? '<h2>Le décor est à reprendre</h2><p>Votre téléphone l’a effacé pour gagner de la place. Vos étoiles, elles, sont toujours là. ' + n + ' à télécharger, et tout remarche sans Internet.</p>' :
+          q === 'suite' ? '<h2>Encore un petit effort</h2><p>Une partie du décor est déjà sur ce téléphone. Il reste ' + n + ' à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>' :
+            '<h2>Avant le premier vol</h2><p>Relief, villes, forêts et photos aériennes\u00a0: toute la Côte d’Azur, de l’Estérel à Menton. ' + n + ' à télécharger, une seule fois. Ensuite, tout marche sans Internet.</p>') +
+        (D.hdManquants && q !== 'postes' ? '<p class="hint">Des photos plus fines s’ajoutent ensuite, au fil des vols et quand il y a du réseau\u00a0: ' + mo(D.hdManquants) + ' au plus.</p>' : '') +
         (GG.sim.charge.connexionLente() ? '<p class="hint">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>' : '') +
         (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
         '<button type="button" class="btn big jeu az-go" data-a="telecharger">' + (V.erreur ? 'Réessayer' : 'Télécharger') + ' (' + mo(D.manquants > 0 ? D.manquants : D.octets) + ')</button>';
@@ -1102,14 +1188,14 @@
   function montre(garde) {
     if (!V.el) return;
     var h, nav = '', r = V.racine, neuf = !garde, y = root.pageYOffset, dt = r && [].map.call(r.querySelectorAll('.az-plus'), function (e) { return e.open; }), sc = r && r.querySelector('.az-chaps'), scx = sc ? sc.scrollLeft : 0;
-    if (V.vue === 'fiche') h = vueFiche();
+    if (V.vue === 'fiche') h = refus() + vueFiche();
     else if (V.vue === 'prep') h = vuePrep();
-    else if (V.vue === 'bilan') h = vueBilan();
+    else if (V.vue === 'bilan') h = refus() + vueBilan();
     else {
       if (!UR && (V.onglet === 'urgences' || V.onglet === 'carnet')) V.onglet = 'missions';
       h = V.onglet === 'libre' ? vueLibre() : V.onglet === 'urgences' ? vueUrgences() : V.onglet === 'carnet' ? vueCarnet() : V.onglet === 'reglages' ? vueReglages() : vueMissions();
       nav = onglets();
-      if (V.onglet !== 'missions') h = '<div class="az-page">' + h + '</div>';
+      if (V.onglet !== 'missions') h = '<div class="az-page">' + refus() + h + '</div>';
     }
     if (!r || r.parentNode !== V.el) {
       V.el.innerHTML = '';
@@ -1162,16 +1248,17 @@
   function enregistre() { ecrisProgres(V.prog); }
   function poids() {
     return GG.sim.charge.poids('avion').then(function (p) {
-      D.su = true; D.octets = p.octets; D.manquants = p.manquants; D.hd = p.hd; D.hdManquants = p.hdManquants;
-      if (V.vue === 'accueil' && V.onglet === 'reglages') majDecor();
+      D.su = true; D.muet = false; D.octets = p.octets; D.manquants = p.manquants; D.postes = p.postes; D.vide = p.vide; D.hd = p.hd; D.hdManquants = p.hdManquants;
+      majDecor();
       var b = V.racine && V.racine.querySelector('.az-poids');
       if (b) b.innerHTML = poidsTxt();
       return p;
-    });
+    }, function (e) { D.muet = true; majDecor(); throw e; });
   }
   function majDecor() {
-    var b = V.racine && V.racine.querySelector('.az-decor');
+    var b = V.racine && V.racine.querySelector('.az-decor'), f = V.racine && V.racine.querySelector('.az-fines-z');
     if (b) b.innerHTML = blocDecor();
+    if (f) f.innerHTML = fines();
   }
 
   /* --- décoller --- */
@@ -1187,7 +1274,10 @@
     if (b) b.disabled = true;
     poids().then(function (p) {
       if (p.manquants > 0) { D.pret = false; aller('prep'); } else lance(cible);
-    }, function (e) { V.erreur = e.message; montre(true); });
+    }, function (e) { // rien n’a encore été téléchargé : ne pas parler d’un téléchargement interrompu
+      V.erreur = e.code === 'reseau' ? 'Internet ne répond pas. Vérifiez votre connexion, puis touchez de nouveau «\u00a0Décoller\u00a0».' : e.message;
+      montre(true);
+    });
   }
   function telecharger() {
     if (D.occupe) return;
@@ -1201,8 +1291,8 @@
       if (o) { D.recu = o.octets; D.total = o.total; }
       majPrep();
     } }).then(function () {
-      D.occupe = false; D.pret = true; D.manquants = 0;
-      GG.sim.charge.hdAuto();
+      D.occupe = false; D.pret = true; D.manquants = D.postes = 0;
+      GG.sim.charge.hdAuto(20000, V.prog.reglages.fines);
       if (V.vue === 'prep') { son('notify'); vibre('success'); montre(true); }
     }, function (e) {
       D.occupe = false;
@@ -1256,6 +1346,7 @@
   function lance(cible) {
     if (D.lance) return;
     D.lance = true;
+    if (D.hdOccupe && D.hdStop) D.hdStop.abort();      // pendant le vol, les photos fines finissent d’arriver une par une (hdAuto)
     var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, e = null, fini = false;
     function echec(txt) {
       D.lance = false;
@@ -1280,8 +1371,8 @@
       } });
       return GG.sim.charge.jeu('avion', { signal: stop && stop.signal, progres: function (p, t) { if (!fini) e.chargement(p * 0.6, t); } }).then(function (donnees) {
         if (fini) return;
-        D.pret = true; D.manquants = 0;
-        GG.sim.charge.hdAuto();
+        D.pret = true; D.manquants = D.postes = 0;
+        GG.sim.charge.hdAuto(20000, r.fines);
         return cible.vrai && !T.o ? chercheTemps().then(function (o) { if (o) cible.meteo = o; return donnees; }) : donnees;
       }).then(function (donnees) {
         if (fini || !donnees) return;
@@ -1347,6 +1438,10 @@
     if (cle === 'inverse' || cle === 'gaucher' || cle === 'directeur') r[cle] = v === 'oui';
     else if (cle === 'sensibilite') r[cle] = +v;
     else if (cle === 'essaiFait') r[cle] = false;
+    else if (cle === 'qualite') { // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu de ce téléphone
+      r[cle] = v;
+      try { root.localStorage.removeItem('gg-sim-mesure'); } catch (e) {}
+    }
     else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     else r[cle] = v;
     enregistre();
@@ -1362,7 +1457,7 @@
   function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, on reste au doigt et on dit comment faire
     if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
     GG.sim.inclinaison.demander().then(function (x) {
-      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement GGgames, rouvrez-le, puis touchez «\u00a0Autoriser\u00a0».');
+      if (x === 'ok') { V.prog.reglages.commande = 'incliner'; enregistre(); } else info('Accès refusé. Fermez complètement ' + (root.navigator.standalone === false ? 'Safari, rouvrez la page' : 'GGgames, rouvrez-le') + ', puis touchez «\u00a0Autoriser\u00a0».');
       if (V.vue === 'accueil') montre(true);
     });
   }
@@ -1375,13 +1470,14 @@
   }
   function toutGarder() {
     if (D.hdOccupe) return;
+    if (!V.prog.reglages.fines) { V.prog.reglages.fines = true; enregistre(); }
     D.hdOccupe = true; D.hdPart = 0; V.erreurHd = '';
     D.hdStop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     D.recuHd = D.hd - D.hdManquants;
     majDecor();
     var s = D.hdStop && D.hdStop.signal;
     (D.manquants > 0 ? GG.sim.charge.jeu('avion', { signal: s }) : Promise.resolve()).then(function () {
-      if (D.manquants > 0) { D.pret = true; D.manquants = 0; }
+      if (D.manquants > 0) { D.pret = true; D.manquants = D.postes = 0; }
       var vu = 0;
       return GG.sim.charge.hd({ force: true, signal: s, progres: function (p, t, o) {
         D.hdPart = p; D.recuHd = o.octets;
@@ -1441,6 +1537,8 @@
       enregistre();
       montre(true);
     } else if (a === 'tout') { son('tap'); toutGarder(); }
+    else if (a === 'salue') { son('tap'); V.prog.salue = true; enregistre(); montre(true); }
+    else if (a === 'peser') { son('tap'); D.muet = false; majDecor(); poids().catch(function () {}); }
     else if (a === 'hd-stop') { if (D.hdStop) D.hdStop.abort(); }
   }
   var minuteurInfo = 0;
@@ -1487,17 +1585,19 @@
       branche = true;
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil') change('missions'); else revient(); return true; });
       root.addEventListener('resize', function () { if (visible()) cadreCarte(false); });
+      root.addEventListener('online', function () { if (visible() && !D.pret && !D.occupe) poids().catch(function () {}); });
       // l'écran 3D et ses commandes sont légers : prêts d'avance, le geste « Décoller » ouvre aussitôt le plein écran
       setTimeout(function () { if (GG.sim.charge) GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); }, 400);
     }
     montre(false);
-    if (!D.su) poids().then(function (p) { D.pret = false; if (p.manquants === 0) GG.sim.charge.hdAuto(30000); }, function () {});
+    if (!D.su) poids().then(function (p) { D.pret = false; if (p.manquants === 0) GG.sim.charge.hdAuto(30000, V.prog.reglages.fines); }, function () {});
   };
   mod._vue = function () { return V; };
   /* accroches des tests Node : les pages en texte, et ce que le menu remet au simulateur */
-  mod._html = function (prog, onglet, mission) {
+  mod._html = function (prog, onglet, mission, etat) { // etat : ce que le téléphone a déjà (D), ou un morceau du menu (V)
     V.prog = prog; V.onglet = onglet; V.mission = mission || null; V.chapitre = ''; V.erreur = '';
-    return mission ? vueFiche() : onglet === 'libre' ? vueLibre() : onglet === 'urgences' ? vueUrgences() : onglet === 'carnet' ? vueCarnet() : onglet === 'reglages' ? vueReglages() : vueMissions();
+    if (etat) for (var k in etat) if (k in D) D[k] = etat[k]; else V[k] = etat[k];
+    return mission ? vueFiche() : onglet === 'prep' ? vuePrep() : onglet === 'libre' ? vueLibre() : onglet === 'urgences' ? vueUrgences() : onglet === 'carnet' ? vueCarnet() : onglet === 'reglages' ? vueReglages() : vueMissions();
   };
   mod._libre = function (prog) { V.prog = prog; return prog.libre.panne ? volEnPanne() : volLibre(); };
   mod._demo = function (prog) { V.prog = prog; return demo(); };

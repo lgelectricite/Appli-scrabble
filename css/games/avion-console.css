@@ -42,15 +42,17 @@
 .sk-dock .sk-voyant { width: 62px; height: 44px; pointer-events: auto; transition: opacity .2s; }
 /* rien ne brille, rien ne se montre : les deux lentilles n’apparaissent qu’allumées */
 #sim-plein .sk-dock .sk-voyant:not(.on) { opacity: 0; pointer-events: none; }
-#sim-plein .sk-tirette { width: 52px; height: calc(var(--sk-g) * 88px); padding: 0; border: 0; border-radius: 9px; pointer-events: auto; display: grid; place-items: center; color: #f0f3f4; background: linear-gradient(180deg, #54575b, #34363a); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 3px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 4px rgba(0, 0, 0, .35); }
+#sim-plein .sk-tirette { width: 52px; height: var(--sk-t, 76px); padding: 0; border: 0; border-radius: 9px; pointer-events: auto; display: grid; place-items: center; color: #f0f3f4; background: linear-gradient(180deg, #54575b, #34363a); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 3px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 4px rgba(0, 0, 0, .35); }
 .sk-tirette svg { display: block; width: 32px; height: 32px; fill: #54575b; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .nuit.sk .sk-tirette { color: #ffd696 !important; background: linear-gradient(180deg, #26292e, #15171a) !important; } .nuit .sk-tirette svg { fill: #1d2024; }
 
 /* l’alerte en clair, sous l’étape ; « Faire » exécute l’action suivante */
-.sk-mot { position: absolute; display: flex; align-items: stretch; box-sizing: border-box; width: 244px; min-height: 58px; border-radius: 13px; overflow: hidden; background: rgba(60, 38, 4, .86); box-shadow: inset 0 0 0 1.5px #ffb530, 0 6px 18px rgba(0, 8, 26, .4); opacity: 0; visibility: hidden; transform: translateX(-14px); transition: opacity .2s, transform .28s var(--doux), visibility 0s .2s; }
-.sk > .sk-mot { left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + 136px); }
-.gaucher.sk > .sk-mot { left: auto; right: calc(var(--sa-d) + 12px); top: calc(var(--sa-h) + var(--sk-g) * 70px + 108px); transform: translateX(14px); } .gaucher.sk > .sk-mot.on { transform: none; }
-.sk.au-poste > .sk-mot { left: calc(var(--sa-g) + 92px); top: calc(var(--sa-h) + 146px); } .gaucher.sk.au-poste > .sk-mot { left: auto; right: calc(var(--sa-d) + 92px); }
+.sk-mot { position: absolute; display: flex; align-items: stretch; box-sizing: border-box; width: var(--sk-ml, 244px); min-height: 58px; border-radius: 13px; overflow: hidden; background: rgba(60, 38, 4, .86); box-shadow: inset 0 0 0 1.5px #ffb530, 0 6px 18px rgba(0, 8, 26, .4); opacity: 0; visibility: hidden; transform: translateX(-14px); transition: opacity .2s, transform .28s var(--doux), visibility 0s .2s; }
+.sk > .sk-mot { left: calc(var(--sa-g) + var(--sk-mx, 12px)); top: calc(var(--sa-h) + var(--sk-my, 136px)); }     /* sa place : mesurer(), dans avion-console.js */
+.gaucher.sk > .sk-mot { left: auto; right: calc(var(--sa-d) + var(--sk-mx, 12px)); transform: translateX(14px); } .gaucher.sk > .sk-mot.on { transform: none; }
+.sk.au-poste > .sk-mot { left: calc(var(--sa-g) + var(--sk-mpx, 92px)); top: calc(var(--sa-h) + var(--sk-mpy, 146px)); } .gaucher.sk.au-poste > .sk-mot { left: auto; right: calc(var(--sa-d) + var(--sk-mpx, 92px)); }
+.petit .sk > .sk-mot { min-height: 0; } #sim-plein.petit .sk-mot-tx { padding: 4px 8px 5px 12px; } .petit .sk-mot-tx b { font-size: 15px; } .petit .sk-mot-tx span { margin-top: 1px; line-height: 1.15; }
+#sim-plein.mince .sk-mot-tx { padding-right: 5px; padding-left: 9px; } .mince .sk-mot-tx span { font-size: 13px; -webkit-line-clamp: 3; } #sim-plein.mince .sk-mot-b { min-width: 54px; padding: 0 7px; } .mince .avec-console:not(.voyant) .sk-dock .sk-voyants { visibility: hidden; }
 .sk-mot.on { opacity: 1; visibility: visible; transform: none; transition: opacity .2s, transform .3s var(--doux), visibility 0s; pointer-events: auto; }
 .sk-mot.grave { background: rgba(84, 8, 12, .88); box-shadow: inset 0 0 0 1.5px #ff5a4a, 0 6px 18px rgba(30, 0, 4, .45); }
 .sk.ouverte > .sk-mot, .sk.guide > .sk-mot { opacity: 0; visibility: hidden; }
@@ -86,7 +88,13 @@
 .console-ouverte .sim-gaz, .console-ouverte .sim-palonnier { visibility: hidden; pointer-events: none; }
 #sim-plein .console-ouverte .sim-rond:not([data-id="pause"]):not([data-id="camera"]) { visibility: hidden; pointer-events: none; }
 .console-ouverte .sim-manche:not(.actif) { opacity: 0; }
-.console-ouverte .av-hud .av-bas { bottom: calc(var(--sk-h) + 9px); }
+#sim-plein .console-ouverte .av-hud .av-bas { bottom: calc(var(--sk-h) + 8px); top: auto; }
+/* vitesse, altitude, montée : une seule ligne posée sur le bord du tableau, au poste aussi (les cadrans sont dessous). Le conseil monte à la place du compas.
+   Ni vecteur ni barres roses ne passent sur les chiffres : l’avion se voit entier au-dessus */
+.console-ouverte .av-hud .av-barre { display: flex; border-radius: 11px; } .console-ouverte .av-hud.dedans .av-cap, .console-ouverte .av-hud .av-capb { display: block; } .console-ouverte .av-hud.conseille .av-cap { opacity: 0; }
+.console-ouverte .av-hud .av-barre > div { width: auto; min-width: 0; padding: 3px 13px 4px; } .console-ouverte .av-hud .av-barre > div + div::before { top: 7px; bottom: 7px; }
+.console-ouverte .av-hud .av-barre small { display: none; } .console-ouverte .av-hud .av-barre b { font-size: 20px; }
+.console-ouverte .av-hud .av-vecteur, .console-ouverte .av-hud .av-fd { opacity: 0; }
 /* l’alarme de vol (décrochage, terrain…) entre l’étape et les voyants : jamais dessous */
 .avec-console .av-hud .av-alarme { left: calc(var(--sa-g) + 12px); right: calc(var(--sa-d) + 215px); top: calc(var(--sa-h) + 90px); width: fit-content; margin: 0 auto; transform: none; }
 .avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 96px); right: calc(var(--sa-d) + 143px); }

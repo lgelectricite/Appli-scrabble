@@ -371,8 +371,8 @@ async function principal() {
 
     /* coût d’un pas et d’un tour de guidage : une image dure 16 000 µs */
     const a = V.creer('comete', { x: 3000, z: 8000, y: 700, cap: 0, vitesse: 120, assistance: 'realiste' }), p = PA.creer('comete'), c = ordres(a); vent(90, 15, 5); p.engager(true, a); p.mode({ approche: 'nice-04r/04R', vitesse: 'auto' });
-    let tp = 0; for (let i = 0; i < 9000; i++) { const t = process.hrtime.bigint(); p.pas(a, M.milieu, 1 / 60, c); p.guide(a, M.milieu); if (i >= 3000) tp += Number(process.hrtime.bigint() - t); V.pas(a, c, M.milieu, 1 / 60); a.evenements.length = p.evenements.length = 0; }
-    check('calcul par image : ' + f(tp / 6000 / 1000) + ' µs (pas + guide)', tp / 6000 / 1000 < 150);
+    const tp = new Float64Array(6000); for (let i = 0; i < 9000; i++) { const t = process.hrtime.bigint(); p.pas(a, M.milieu, 1 / 60, c); p.guide(a, M.milieu); if (i >= 3000) tp[i - 3000] = Number(process.hrtime.bigint() - t); V.pas(a, c, M.milieu, 1 / 60); a.evenements.length = p.evenements.length = 0; }
+    tp.sort(); const med = tp[3000] / 1000; check('calcul par image : ' + f(med) + ' µs (pas + guide), 19 fois sur 20 sous ' + f(tp[5700] / 1000) + ' µs', med < 150); /* la moitié des images, pas la moyenne : une interruption de la machine n’en touche que quelques-unes */
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */

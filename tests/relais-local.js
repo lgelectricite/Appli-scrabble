@@ -8,6 +8,7 @@
  *
  *   const { demarrer } = require('./relais-local.js');
  *   const relais = await demarrer(8790);   // → { url, arreter() }
+ *   const relais = await demarrer(0);      // un port libre, choisi par la machine
  *   const relais = await demarrer(8790, { grace: 3000 }); // attente de l'hôte raccourcie
  */
 const http = require('http');
@@ -149,7 +150,7 @@ async function demarrer(port, opts) {
 
   await new Promise((res) => serveur.listen(port, '127.0.0.1', res));
   return {
-    url: 'ws://127.0.0.1:' + port,
+    url: 'ws://127.0.0.1:' + serveur.address().port,
     salons: salons,
     arreter: () => new Promise((res) => {
       wss.clients.forEach((c) => { try { c.terminate(); } catch (e) {} });

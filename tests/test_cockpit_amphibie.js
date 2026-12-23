@@ -24,7 +24,8 @@ function toile() {
 }
 global.document = { createElement: toile };
 const binaire = (f) => { const b = fs.readFileSync(path.join(DOSSIER, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const lire = (f, genre) => genre === 'bin' ? binaire(f) : { width: 8, height: 8, close() {} };
+const lire = (f) => binaire(f);
+global.createImageBitmap = (b, op) => Promise.resolve({ width: op && op.resizeWidth || 8, height: op && op.resizeHeight || 8, close() {} });      // le décodeur du navigateur
 const etatVol = () => ({ x: 0, y: 40, z: 0, vi: 46, vv: 46, vsol: 46, vz: 0, cap: 40, tangage: 2, roulis: 0, altitude: 40, hauteur: 40, regime: 0.5, regimes: [0.5, 0.5], tours: 1200, gaz: 0.5, volets: 0, train: 0, auSol: false, flotte: false, carburant: 2600, eau: 0, ecope: false, debitEau: 0, vs: 34, g: 1, gouvernes: { aileron: 0, profondeur: 0, direction: 0 }, commandes: { train: false, volets: 0, ecope: false, largage: false, inverseurs: false }, ils: null });
 
 (async () => {

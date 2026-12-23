@@ -693,11 +693,18 @@
       g.translate(0, -.5, 0); g.setIndex(m.ix); geos.push(g);
       for (k = 0; k < VUES; k++) { var me = new THREE.Mesh(g, matC); me.position.set(k + .5, s + .5, 0); me.rotation.x = k * 30 * RAD; me.scale.setScalar(1 / CADRE); me.frustumCulled = false; sc.add(me); }
     }
-    var ops = { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, samples: 4, depthBuffer: true, stencilBuffer: false };
-    var cibles = [new THREE.WebGLRenderTarget(l, hh, ops), new THREE.WebGLRenderTarget(l, hh, ops)];
-    photographier(A, sc, cam, cibles, function (i) { matC.uniforms.uN.value = i; });
-    cibles.forEach(function (c) { c.texture.anisotropy = 2; A.garder(c); });
-    geos.forEach(function (g) { g.dispose(); }); matC.dispose();
+    /* Une seule cible ×4 pour les deux poses, recopiée point par point dans une cible simple puis rendue aussitôt : ses tampons (couleur ×4 et
+       profondeur ×4) pèseraient sinon 36 à 144 Mo pendant tout le vol, pour une photo prise une seule fois. */
+    var brut = new THREE.WebGLRenderTarget(l, hh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4, depthBuffer: true, stencilBuffer: false });
+    var matQ = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: brut.texture } }, vertexShader: 'varying vec2 v; void main() { v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = texture2D(t, v); }' });
+    var gq = new THREE.BufferGeometry(), scQ = new THREE.Scene(), quad = new THREE.Mesh(gq, matQ); A.attributs(gq, [['position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3]]); quad.frustumCulled = false; scQ.add(quad);
+    var cibles = [0, 1].map(function (i) {
+      var c = new THREE.WebGLRenderTarget(l, hh, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, stencilBuffer: false });
+      c.texture.anisotropy = 2; A.garder(c); matC.uniforms.uN.value = i;
+      photographier(A, sc, cam, [brut], rien); photographier(A, scQ, cam, [c], rien);
+      return c;
+    });
+    brut.dispose(); gq.dispose(); matQ.dispose(); geos.forEach(function (g) { g.dispose(); }); matC.dispose();
     return [cibles[0].texture, cibles[1].texture];
   }
   /* rend une scène à part dans des textures, sans déranger l’état du moteur de rendu */
@@ -708,22 +715,29 @@
     r.setRenderTarget(rt); r.setClearColor(cc, ca); r.autoClear = ac; r.shadowMap.autoUpdate = so; if (r.xr) r.xr.enabled = xr;
   }
 
+  function fermer(im) { if (im.close && im.width) { try { im.close(); } catch (e) { /* image partagée */ } } }
   /* ================================================================== photo du sol, lue par le processeur
      couleur au point (x, z), pour teinter les arbres et ne pas en planter sur une route claire ou un toit */
   function Photo(A) {
-    var don = A.donnees.monde, Z = A.zone, T = don.tuile, nc = don.colonnes, nr = don.rangees, N = 1024, mg = don.margeTuile, tuiles = {}, ordre = [], cv = null, MAX = 5;
+    var don = A.donnees.monde, Z = A.zone, T = don.tuile, nc = don.colonnes, nr = don.rangees, N = 512, BANDE = N / 4, mg = don.margeTuile, tuiles = {}, ordre = [], cv = null, MAX = 5;
     var P = { attente: [] };
     function charger(k) {
       var t = tuiles[k] = { d: null, vide: don.tuiles.indexOf(k) < 0 };
       if (t.vide) { t.fini = true; return t; }
       t.p = A.donnees.image('sol/' + k + '.webp').then(function (im) {
-        if (!cv) { cv = document.createElement('canvas'); cv.width = N; cv.height = N; }
-        var c = cv.getContext('2d', { willReadFrequently: true }), d, i, o, u;
-        c.drawImage(im, 0, 0, N, N); d = c.getImageData(0, 0, N, N).data; u = new Uint16Array(N * N);
-        for (i = 0, o = 0; o < u.length; i += 4, o++) u[o] = (d[i] >> 3) << 11 | (d[i + 1] >> 2) << 5 | d[i + 2] >> 3;
-        t.d = u; t.fini = true; ordre.push(k);
-        if (im.close && im.width) { try { im.close(); } catch (e) { /* image partagée */ } }
-        while (ordre.length > MAX) { delete tuiles[ordre.shift()]; }
+        /* un point pour 16 m, lu en quatre bandes, une par image affichée : la tuile entière d'un coup (un million de points) faisait une saccade en plein vol */
+        var u = new Uint16Array(N * N), b = 0, e = im.width / N;
+        function bande() {
+          if (!cv) { cv = document.createElement('canvas'); cv.width = N; cv.height = BANDE; }
+          var c = cv.getContext('2d', { willReadFrequently: true }), d, i, o = b * BANDE * N, f = o + BANDE * N;
+          c.drawImage(im, 0, b * BANDE * e, im.width, BANDE * e, 0, 0, N, BANDE); d = c.getImageData(0, 0, N, BANDE).data;
+          for (i = 0; o < f; i += 4, o++) u[o] = (d[i] >> 3) << 11 | (d[i + 1] >> 2) << 5 | d[i + 2] >> 3;
+          return ++b < 4 ? new Promise(function (ok) { setTimeout(ok, A.monde.pret ? 16 : 0); }).then(bande) : null;
+        }
+        return Promise.resolve(bande()).then(function () {
+          t.d = u; t.fini = true; ordre.push(k);
+          while (ordre.length > MAX) { delete tuiles[ordre.shift()]; }
+        }).then(function () { fermer(im); }, function (x) { fermer(im); throw x; });
       })['catch'](function () { t.fini = true; });
       P.attente.push(t.p);
       return t;
@@ -2656,9 +2670,20 @@
         if (o.progres) o.progres(i / ETAPES.length);
         if (i < ETAPES.length) { setTimeout(etape, 0); return; }
         [A.aero, A.effets, A.spectacle, bati, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
+        if (A.monde.charge) A.monde.charge('decor', octetsTextures(A.poubelle));
         ok(d);
       })();
     });
+  }
+
+  /* place des textures sur la carte graphique, réductions comprises : pour le compte du monde (monde.charge) */
+  function octetsTextures(liste) {
+    var n = 0;
+    liste.forEach(function (x) {
+      var t = x && (x.isWebGLRenderTarget ? x.texture : x.isTexture ? x : null), im = x && x.isWebGLRenderTarget ? x : t && t.image; if (!im || !im.width) return;
+      n += im.width * im.height * (t.format === 1028 ? 1 : t.format === 1030 ? 2 : 4) * (t.type === 1016 ? 2 : t.type === 1015 ? 4 : 1) * (t.generateMipmaps ? 1.333 : 1);
+    });
+    return n;
   }
 
   GG.sim.decor = { creer: creer, QUALITES: QUALITES };

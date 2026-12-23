@@ -87,13 +87,21 @@ Lecture : `GG.sim.outils.lirePaquet(ArrayBuffer)`.
 GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}}) → Promise<donnees>
    donnees = { monde: monde.json, relief, rivage, vegetation, batiments, routes, loin   (paquets lus),
                image: function (chemin) → Promise<ImageBitmap | HTMLImageElement> }
-GG.sim.charge.poids('avion') → Promise<{octets, manquants}>      (pour annoncer le téléchargement)
-GG.sim.charge.hd({progres}) → Promise                            (garde les tuiles HD hors ligne, au calme)
+GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes, vide, hd, hdManquants}>   (pour annoncer le téléchargement ;
+   postes : la part des postes de pilotage dans « manquants » ; vide : rien du décor n’est là)
+GG.sim.charge.hd({progres, signal, force}) → Promise             (garde les tuiles HD hors ligne)
+GG.sim.charge.hdAuto(ms, accord)                                 (les mêmes, une par une et au calme ; sans accord : seulement si connexionLibre())
+GG.sim.charge.mo(octets) → '16 Mo'                               (en millions d’octets, comme le téléphone et le forfait les comptent)
 GG.sim.charge.pret() → Promise<bool>                             (tout l’obligatoire est déjà en cache ?)
 ```
 Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
 survit aux mises à jour de l’appli.
+
+**Aucun téléchargement par surprise.** Le poids est toujours dit avant (« Premier vol », « Nouveaux postes de pilotage », « Encore … », « Le téléphone
+a effacé le décor » : `manque()` dans js/games/avion.js). Les photos fines (16 Mo) ne partent d’avance toutes seules que si le téléphone dit être sur une
+bonne connexion qui n’est pas celle du forfait ; Safari ne le dit jamais : sur iPhone, une carte les propose après le premier vol, et sans réponse seules
+les tuiles survolées arrivent. Si le téléphone refuse d’écrire (`localStorage` plein), la progression vit en mémoire et le menu prévient.
 
 ### 4.2 `GG.sim.monde` (js/sim/monde.js)
 ```
@@ -237,11 +245,13 @@ d’accent (celle du jeu : `--jeu-a:#4cc3ff`, `--jeu-b:#1657c9`), rien d’inuti
 
 Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles, ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
 aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
-pixel CSS). Premier lancement : ≈ 10 à 14 Mo obligatoires, HD ensuite en tâche de fond.
+pixel CSS). Premier lancement : 16 Mo obligatoires (10,5 de décor et de bibliothèque 3D, 5,2 de postes de pilotage),
+puis 16 Mo de photos fines au plus, facultatives.
 
 ## 10. Tests
 
-- Node : `tests/test_avion.js` (modèle de vol : décrochage, montée, finesse, distances ; missions valides ; module du registre ; lecture des données).
+- Node : `tests/test_avion.js` (missions, progression, menu, décor, chargeur) et dix autres suites, une par pièce ; liste et durées dans `tests/README.md`.
+- Une suite qui tourne avant la mise en ligne ne dépend ni du hasard ni de la vitesse de la machine : graines fixes, meilleure de plusieurs mesures, attente d’un état plutôt que d’un délai.
 - Navigateur : `tests/browser/test_avion.js` (chargement, 3D affichée, vol piloté, mission jouée par un pilote automatique, pause, retour, hors ligne).
   Chromium sans écran sait faire du WebGL logiciel :
   `args: ['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']` (lent : petites tailles).
