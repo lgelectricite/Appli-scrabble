@@ -374,7 +374,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
   .bb-jk-ecran .bb-hud { gap: 5px; padding-left: 7px; padding-right: 8px; }
   .bb-jk-ecran .bb-hud-score { min-width: 84px; }
   .bb-jk-ecran .bb-barre { width: 84px; }
-  .bb-jk-ecran .bb-lvl-tag { font-size: 13px; padding: 0; }
+  .bb-jk-ecran .bb-lvl-tag { font-size: 12.6px; padding: 0; }
   .bb-jk-rangee { gap: 7px; }
   .bb-jk-btn { gap: 4px; padding: 0 5px 2px 3px; }
   .bb-jk-btn .bb-jk-ic { width: 36px; height: 36px; }
