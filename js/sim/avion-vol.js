@@ -9,7 +9,8 @@
  *        commandes : {tangage, roulis, lacet, gaz, freins, volets, train, aerofreins, inverseurs, ecope, largage,
  *                     amerrir (avion sans coque : posé à plat, lentement, train rentré, il flotte au lieu de se briser),
  *                     figure : null | 'dos' | 'vol-tranche' | 'renversement' (assisté : la figure que l’élève prépare, que l’aide finit de tenir),
- *                     figures : false = manche à fond, l’avion s’incline mais ne part jamais en tonneau ni en boucle (assisté)}
+ *                     figures : false = manche à fond, l’avion s’incline mais ne part jamais en tonneau ni en boucle (assisté),
+ *                     presse : vrai = le relief arrive, tirer franchement lève le nez deux fois plus vite (assisté)}
  *        milieu    : {sol(x, z), vent(x, y, z, t, sortie), pistes (facultatif : aide d’axe)}
  *   GG.sim.vol.trimer(id, {altitude, vitesse, pente, volets, train, masse}) → {alpha, tangage, gaz, profondeur, …}
  *   GG.sim.vol.panne(a, bool, numero)         moteur(s) coupé(s) par la mission : numero de 0 (à gauche) à 3, tous si absent
@@ -1056,7 +1057,7 @@
     } else {
       /* ailleurs, une consigne que l’avion sait suivre : elle part et s’arrête en douceur (I.gamC), et l’on compare la pente réelle
          à cette consigne retardée du temps que met l’avion à prendre son facteur de charge (I.gamD). D’où l’absence de dépassement. */
-      var kv = A.kAlpha * 1.8, plus = 1 + (A.vifManche || 0) * abs(tg) + (F ? 0 : 0.35 * lisse(0.85, 1, abs(tg))), vh = A.vif * plus, vb = A.vifBas * plus;
+      var kv = A.kAlpha * 1.8, plus = 1 + (A.vifManche || 0) * abs(tg) + (F ? 0 : 0.35 * lisse(0.85, 1, abs(tg))) + (c.presse ? 1.6 * lisse(0.4, 0.8, tg) : 0), vh = A.vif * plus, vb = A.vifBas * plus;
       if (F && S.gamma < -0.45) vh += (4.2 - vh) * lisse(-0.45, -0.8, S.gamma);        /* lâché en plein piqué : ressource franche */
       I.vG += (borne((gT - I.gamC) * kv * 0.25, -vb * gV, vh * gV) - I.vG) * min(1, h * kv);
       dG = I.vG * h; I.gamC += dG; I.gamD += (I.gamC - I.gamD) * min(1, h * A.kAlpha * 0.69);
@@ -1301,7 +1302,7 @@
     for (i = 0; i < K.nRoues; i++) a.roues.push({ contact: false, tasse: 0, x: 0, y: 0, z: 0 });
     a._ = {
       P: P, t: 0, tick: 0, tour: 0, assiste: true, asym: 0, base: 0, verin: P.masse < 5000 ? (id === 'mistral' ? 9 : 6) : P.masse < 30000 ? 3.2 : 2.6,
-      c: { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true },
+      c: { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true, presse: false },
       marche: true, panne: [false, false, false, false], u: new Float64Array(4), n: new Float64Array(4), t1: new Float64Array(4), flotteur: false, inv: 0,
       X: new Float64Array(4), bl: new Float64Array(nc), bt: new Float64Array(nc), tch: new Uint8Array(nc), che: new Uint8Array(8),
       da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
@@ -1400,7 +1401,7 @@
     d.gaz = borne(nb(c.gaz, d.gaz), 0, 1); d.freins = borne(nb(c.freins, 0), 0, 1); d.volets = borne(nb(c.volets, d.volets), 0, 1);
     if (c.train !== undefined && c.train !== null) d.train = !!c.train;
     d.aerofreins = borne(nb(c.aerofreins, 0), 0, 1); d.inverse = !!c.inverseurs;
-    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.amerrir = !!c.amerrir;
+    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.presse = !!c.presse; d.amerrir = !!c.amerrir;
     a.gaz = d.gaz;
   }
 

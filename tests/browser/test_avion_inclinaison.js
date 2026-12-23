@@ -62,8 +62,9 @@ async function miseEnPage([main, gaucher]) {
     }));
   };
   for (const vue of ['poursuite', 'pilote']) for (const sol of [true, false]) for (const cas of ['conseil', 'radio', 'tableau', 'panne', 'panne et radio']) {
-    if (cas === 'panne' && !P.systemes.pannes.length) { P.a.auSol = false; GG.sim.test.panne('feu', { moteur: 1 }); GG.sim.test.avancer(5, true); }      /* le bandeau rouge et son bouton « Faire », de vrais mots sur deux lignes */
+    if (cas === 'panne' && !P.systemes.pannes.length) { P.a.auSol = false; GG.sim.test.panne('feu', { moteur: 1 }); GG.sim.test.panne('generatrice', { moteur: 1 }); GG.sim.test.avancer(5, true); }      /* le bandeau rouge et son bouton « Faire », de vrais mots sur deux lignes */
     if (cas === 'panne' && !tab.annonce) mal.add('la panne n’a pas de bandeau');
+    if (cas === 'panne' && document.querySelectorAll('.sk-dock .sk-voyant.on').length !== 2) mal.add('les deux voyants, alarme et alerte, ne sont pas allumés ensemble');
     GG.sim.test.camera(vue); P.a.auSol = sol; P.alarme = null; tab.ouvrir(cas === 'tableau' ? 'moteurs' : null);
     j.cmd.montrer('freins', sol); j.cmd.montrer('train', !(sol && vue === 'pilote' && main === 'doigt')); j.cmd.montrer('inverseurs', sol); j.cmd.montrer('aerofreins', !sol);
     H.neuf(); H.el.classList.remove('titree');

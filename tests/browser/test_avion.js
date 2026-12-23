@@ -65,7 +65,9 @@ async function menu(browser) {
   await onglet('reglages');
   check('… et les réglages ne restent pas sur « Calcul de la place »', /Il faut Internet/.test(await texte('.az-decor')) && await p.locator('[data-a="peser"]').count() === 1, await texte('.az-decor'));
   await p.unroute(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/);
-  await p.click('[data-a="peser"]'); await p.waitForSelector('.az-decor [data-a="tout"]');
+  /* une réponse en retard peut redessiner le bouton sous le doigt : on touche de nouveau tant que la place n’est pas là */
+  for (let i = 0; i < 20 && !await p.locator('.az-decor [data-a="tout"]').count(); i++) { await p.click('[data-a="peser"]', { timeout: 1500 }).catch(() => 0); await p.waitForSelector('.az-decor [data-a="tout"]', { timeout: 3000 }).catch(() => 0); }
+  await p.waitForSelector('.az-decor [data-a="tout"]');
   check('réseau revenu : « Réessayer » donne la place', /\d+\s*Mo/.test(await texte('.az-decor')));
 
   /* le téléphone n’enregistre plus : c’est dit, et rien ne se perd avant la fermeture */
@@ -452,6 +454,16 @@ async function menu(browser) {
   s = await avance(8);
   check('une panne sur l’un des quatre : il vole encore, l’alerte est là', s.phase === 'vol' && s.systemes.alertes.length > 0, { phase: s.phase, sys: s.systemes });
   const zd = await couleurs(); check('dehors (' + zd + ' teintes)', zd > 60, zd);
+  /* Safari reprend la mémoire graphique au milieu d’une image : le vol est gardé, et repart d’où il était */
+  s = await etat();
+  await p.evaluate(() => GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
+  await p.waitForSelector('.sim-panneau');
+  check('image perdue en plein vol : « Reprendre le vol » est proposé', /Reprendre le vol/.test(await p.locator('.sim-panneau').innerText()), await p.locator('.sim-panneau').innerText());
+  await touche('.sim-panneau button');
+  await p.waitForFunction(() => !!(GG.sim.test && GG.sim.test.etat() && GG.sim.test.jeu().P));
+  const zr = await etat();
+  check('… et l’avion repart où il était', zr.avion === 'zenith' && zr.phase === 'vol' && Math.hypot(zr.x - s.x, zr.z - s.z) < 2500 && Math.abs(zr.y - s.y) < 400, { avant: [s.x, s.y, s.z], apres: [zr.x, zr.y, zr.z] });
+  await p.evaluate(() => { localStorage.removeItem('gg-sim-mesure'); });
   await quitte();
   f = await fuites();
   check('l’écran est rangé après chacun de ces vols', f.toiles === toilesAvant && f.sim === 0 && !f.actuel && await p.locator('.sk, .av-film, .av-ellipse').count() === 0, f);

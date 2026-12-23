@@ -256,6 +256,9 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-mission { grid-template-columns: 94px 1fr auto; gap: 9px; padding-right: 9px; } .az-m-tx b { font-size: 16.5px; }
   .az-hero-tx h2 { font-size: 32px; } .az-hero-bas > b { font-size: 25px; } .az-onglets button, .az-avions b { letter-spacing: -.3px; } .az-choix button { letter-spacing: -.4px; } .az-seg button { font-size: 14px; letter-spacing: -.2px; }
 }
+@media (orientation: landscape) and (max-width: 760px) {     /* cinq difficultés sur une demi-largeur : chaque mot entier */
+  .az-seg button:first-child:nth-last-child(5), .az-seg button:first-child:nth-last-child(5) ~ button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
+}
 /* téléphone couché : la barre des onglets à gauche, la photo sur toute la largeur, deux colonnes */
 @media (orientation: landscape) and (max-height: 520px) {
   body[data-jeu="avion"] #screen-mini { max-width: 960px; padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }

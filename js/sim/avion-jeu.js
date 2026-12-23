@@ -98,7 +98,7 @@
       visee: { on: false, x: 0, y: 0, z: 0, bon: false, t: 0, type: '' }, alarme: null, conseil: null, zone: null, demiTour: false, progres: 0, feux: [], radeaux: [], colis: [], eaux: [],
       score: 0, stat: null, premier: false, fumee: false, passages: []
     };
-    var c = P.c = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverseurs: false, ecope: null, largage: false, figure: null, figures: true };
+    var c = P.c = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverseurs: false, ecope: null, largage: false, figure: null, figures: true, presse: false };
     var pos = { long: 0, cote: 0, haut: 0 }, pos2 = { long: 0, cote: 0, haut: 0 }, W = { x: 0, y: 0, z: 0 };
     var cran = 0, cranVoulu = 0, lent = 0, tLent = 0, ordres = 0, tFin = 0, tChrono = false, largueT = 0, gratte = 0, sortie = 0, precAuSol = false;
 
@@ -781,7 +781,6 @@
       var a = P.a, t, y, s = pisteA.s;
       if (a.auSol || a.flotte || a.hauteur < 1.5) return false;
       if (P.piste && pisteA.finale && c.train) return false;
-      if (id === 'pelican' && a.hauteur < 40 && a.vz > -5 && M.distRivage(a.x + a.v.x * 6, a.z + a.v.z * 6) < 0) return false;
       for (t = 1.5; t <= 6; t += 1.5) {
         y = a.y + a.vz * t; var h = M.hauteur(a.x + a.v.x * t, a.z + a.v.z * t);
         if (y < h + (h > 5 ? 8 : 0) && (h > a.y - a.hauteur + 12 || (a.vz < -7 && t < 4))) return true;
@@ -801,12 +800,17 @@
       else if (a.volets > 0.05 && a.vi > VT.vfe * 1.04) al = 'volets';
       P.alarme = al;
     }
-    /* bien avant l’alarme : ce qui monte devant, de 8 à 17 secondes de vol, passe-t-on par-dessus ? 1 : oui, en tirant ; 2 : non, il faut virer */
+    /* bien avant l’alarme : ce qui monte devant, de 5 à 17 secondes de vol, passe-t-on par-dessus ? 1 : oui, en tirant ; 2 : non, il faut virer.
+       En virage, on regarde là où l’on tourne, pas là où l’on ne va plus */
     var RL = { n: 0, t: 0, txt: '' };
     function reliefDevant(lim) {      /* lim : le feu ou la cible que l’on vise ; on ne regarde que ce qui se dresse avant */
-      var a = P.a, v = a.vsol, sol = a.y - a.hauteur, pire = 0, t, h;
+      var a = P.a, v = a.vsol, sol = a.y - a.hauteur, pire = 0, t, h, r, vir;
       if (v < 15 || a.hauteur > 900) return 0;
-      for (t = 8; t <= 17 && v * t < lim; t += 3) { h = M.hauteur(a.x + a.v.x * t, a.z + a.v.z * t); if (h > sol + 25) pire = max(pire, (h + (lim < 1500 ? 20 : 45) - a.y) / (v * t)); }
+      vir = G0 * Math.tan(borne(a.roulis, -50, 50) * RAD) / v * 0.5;
+      for (t = 5; t <= 17 && v * t < lim; t += 3) {
+        r = a.route * RAD + vir * min(t, 8); h = M.hauteur(a.x + sin(r) * v * t, a.z - cos(r) * v * t);
+        if (h > sol + 25) pire = max(pire, (h + (lim < 1500 || t < 8 ? 20 : 45) - a.y) / (v * t));
+      }
       if (pire < 0.02 || pire < a.vz / v + 0.015) return 0;
       return pire < Math.tan(fiche.assiste.montee * 1.4 * RAD) && !(RL.n === 1 && c.gaz > 0.9 && c.tangage > 0.3 && tC > 2) ? 1 : 2;
     }
@@ -1004,6 +1008,7 @@
         if (a.flotte) { c.gaz = borne(0.62 + (VT.ecope[0] * 1.24 - a.vi) * 0.06, 0.05, 1); P.gazAuto = true; } else if (a.hauteur < 40 && a.vi > VT.ecope[1] * 0.9 && c.tangage < 0.2 && a.vz < 1) { c.gaz = min(c.gaz, 0.12); P.gazAuto = true; }
       } else if (P.assiste && id === 'pelican' && a.flotte && a.eau > 1500 && c.gaz > 0.1) { c.gaz = 1; P.gazAuto = true; }
       c.figure = P.assiste && e && e.type === 'figure' && e.d.nom !== 'tonneau' && e.d.nom !== 'boucle' ? e.d.nom : null;
+      c.presse = P.alarme === 'terrain';      /* « Terrain ! » : celui qui tire franchement est obéi tout de suite */
       c.figures = mission.libre ? a.hauteur > 120 : !!e && (e.type === 'figure' || e.type === 'dos');
       if (a.auSol && mission.etapes && e && e.d.sol && c.gaz < 0.05) c.freins = max(c.freins, 0.35);
       if (PA) piloter(dt, auto);
@@ -2269,7 +2274,7 @@
   MOD.lancer = function (o) {
     THREE = root.THREE;
     var mission = o.mission, R = o.reglages || {}, vivant = true, e, m = null, v = null, P = null, K = null, H = null, OB = null, cmd = null, son = null, scene = null;
-    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0, muet: 0, perdu: false, mot: '', tMot: 0, fige: 0, voile: null, poste: null, garde: null, essais: 0 };
+    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0, muet: 0, perdu: false, mot: '', tMot: 0, fige: 0, voile: null, poste: null, garde: null, essais: o.essais || 0 };
     var BO = null, FI = null;                          /* le bord (tableau, ciel, secours) et le film */
     if (jeu) jeu.finir(null);
 
@@ -2282,14 +2287,14 @@
       if (etat.voile && etat.voile.parentNode) etat.voile.parentNode.removeChild(etat.voile);
       [FI, H, BO, cmd, son, OB, v, m].forEach(function (q) { if (q && q.detruire) { try { q.detruire(); } catch (x) { console.error(x); } } });
       if (e && e.ouvert()) e.fermer(enchaine);
-      if (res && etat.essais) res.essais = Math.round(etat.essais);      /* secondes volées dans les essais recommencés : le carnet les compte aussi */
+      if (res && !res.note) res.essais = Math.round(etat.essais);      /* secondes volées dans les essais recommencés */
       if (res && o.surFin) o.surFin(res);
     }
     /* image perdue en plein vol : on referme tout, on rouvre plus léger, et l’on se retrouve où l’on était. Dans le geste du bouton */
     function relancer() {
       var x = {}, k, vide = { issue: 'quitte', etoiles: [], score: 0, temps: 0, details: [] };
       for (k in o) x[k] = o[k];
-      x.reprise = etat.garde; x.allegee = true;
+      x.reprise = etat.garde; x.allegee = true; x.essais = etat.essais + (etat.garde || etat.note || !P ? 0 : P.temps);
       finir(null, true);
       GG.sim.ecran.preparer({ titre: mission.nom, sousTitre: mission.lieu, surAnnuler: function () { if (o.surFin) o.surFin(vide); } });
       return MOD.lancer(x).then(null, function (z) { console.error(z); if (o.surFin) o.surFin(vide); });
@@ -2412,8 +2417,11 @@
       BO.neuf(); BO.rebrancher();
       if (debut) H.titre(mission.demo ? 'Il se pose tout seul' : mission.libre ? 'Vol libre' : numero(mission), mission.libre ? mission.lieu || 'Côte d’Azur' : mission.nom, 3.6);
     }
-    function recommencer() { etat.essais += P.temps; P.recommencer(); P.a.ils = P.ils; neuf(false); K.intro = 0.55; }
-    function reprendre() { P.reprendre(); P.a.ils = P.ils; neuf(false); }
+    /* ce que l’on efface en repartant a été volé quand même : le carnet compte ces secondes. Un vol fini y est déjà écrit : le morceau repris au
+       dernier passage se retranche alors, pour ne pas compter deux fois */
+    function repart(f) { var t = etat.note ? 0 : P.temps; f(); etat.essais += t - P.temps; etat.note = false; P.a.ils = P.ils; neuf(false); }
+    function recommencer() { repart(P.recommencer); K.intro = 0.55; }
+    function reprendre() { repart(function () { P.reprendre(); }); }
 
     /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ---------- */
     function regardLibre() {
@@ -2613,7 +2621,7 @@
       K.orbite = true; K.regard.x = 0.6;
       if (mission.libre && !P.cause) { quitter(); return; }
       if (mission.libre) { etat.panneau = panneau(e, 'av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire), agir); return; }     /* sorti de la région en réaliste : on le dit, on propose de repartir */
-      etat.bilan = (o.noter && o.noter(res)) || {}; etat.note = !!o.noter;
+      res.essais = Math.round(etat.essais); etat.bilan = (o.noter && o.noter(res)) || {}; etat.note = !!o.noter; if (etat.note) etat.essais = 0;
       etat.panneau = panneau(e, 'av-large', htmlFin(P, res, etat.bilan, !!FI && FI.dispo()), agir);
       compte(etat.panneau.el);
       for (var i = 0, n = 0; i < 3; i++) if (res.etoiles[i]) joue('bip', { delai: 0.55 + 0.35 * n, hauteur: 1 + 0.16 * n++, volume: 0.7 });

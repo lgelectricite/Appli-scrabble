@@ -164,6 +164,9 @@ check('une urgence compte au carnet, jamais en étoiles', p.carnet.vols === 3 &&
 mod.apply(st, 0, Object.assign({ type: 'fin' }, mod._copieRes(mod._demo(mod._vide()), { issue: 'quitte', temps: 130, atterrissage: note(99) })));
 p = lisP();
 check('posé par le pilote automatique : des heures, pas de note', p.carnet.vols === 4 && p.carnet.meilleure.note === 88);
+{ const avant = p.carnet.secondes, fin = r => mod.apply(st, 0, Object.assign({ type: 'fin' }, mod._copieRes(M[0], r)));
+  fin({ issue: 'gagne', etoiles: [true, false, false], score: 10, temps: 100, essais: 250 }); const un = lisP(); fin({ issue: 'quitte', temps: 90, essais: -60 }); const deux = lisP();
+  check('les essais recommencés comptent dans les heures de vol, pas dans le temps de la mission', un.carnet.secondes === avant + 350 && un.m.envol.t === 100 && deux.carnet.secondes === avant + 380, [avant, un.carnet.secondes, un.m.envol, deux.carnet.secondes]); }
 check('un avion inventé ne passe pas', mod._resultat({ issue: 'quitte', libre: true, vol: { avion: 'fusee' } }).vol === null && mod._resultat({ issue: 'quitte', libre: true, atterrissage: { total: 'x' } }).atterrissage === null);
 
 { // la carte de l’urgence du jour : pas de note inventée, et une série comptée au calendrier

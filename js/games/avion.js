@@ -146,7 +146,7 @@
       etapes: [
         { type: 'ecoper', txt: 'Écopez dans la baie, au ras de l’eau', radio: 'Pélican 21, plan d’eau dégagé. Touchez la mer à plat, l’écope fait le reste.' },
         { type: 'feux', txt: 'Éteignez les trois foyers', radio: 'Pélican 21, trois foyers en vue, le vent pousse vers le sud-est. Attention au relief à la ressource.', passage: true,
-          liste: [{ x: -21350, z: 17650, r: 70, force: 1 }, { x: -22350, z: 18450, r: 80, force: 1 }, { x: -22950, z: 17500, r: 85, force: 1 }] }],
+          liste: [{ x: -21800, z: 17200, r: 70, force: 1 }, { x: -22450, z: 16600, r: 80, force: 1 }, { x: -22950, z: 17500, r: 85, force: 1 }] }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Tout éteindre en 4 largages au plus', test: { type: 'largages', valeur: 4 } },
         { txt: 'Terminer en moins de 12 minutes', test: { type: 'temps', valeur: 720 } }] },
 
@@ -254,7 +254,7 @@
       depart: { x: -7907, y: 700, z: 11457, cap: 36, vitesse: 82, pente: 0, gaz: 0.5, train: false, volets: 0.3 }, carte: { x: -4700, z: 7600 },
       brief: 'On ne voit plus le nez de l’avion. Deux aiguilles vous guident\u00a0: une pour l’axe, une pour la pente. Gardez-les au centre, croyez-les, et la piste surgira au dernier moment.',
       etapes: [
-        { type: 'cap', cap: 42, tol: 6, txt: 'Prenez le cap 42 et centrez l’aiguille verticale', radio: 'Comète 512, cap 040, autorisée approche aux instruments 04 droite. Visibilité 1 100 mètres.' },
+        { type: 'cap', cap: 40, tol: 6, txt: 'Prenez le cap 040 et centrez l’aiguille verticale', radio: 'Comète 512, cap 040, autorisée approche aux instruments 04 droite. Visibilité 1 100 mètres.' },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Suivez les deux aiguilles jusqu’à la piste', radio: 'Comète 512, autorisée à l’atterrissage. Nous ne vous voyons pas, mais nous vous entendons.', passage: true },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Impeccable. Suivez la voiture jaune… si vous la trouvez.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } },
@@ -443,7 +443,7 @@
     if (m && a.issue === 'gagne') et = [true, !!(a.etoiles && a.etoiles[1]), !!(a.etoiles && a.etoiles[2])];
     return {
       mission: m ? m.id : null, issue: a.issue, etoiles: et,
-      score: Math.round(nombre(a.score, 0, 1e6)), temps: Math.round(nombre(a.temps, 0, 7200) * 10) / 10, realiste: !!a.realiste,
+      score: Math.round(nombre(a.score, 0, 1e6)), temps: Math.round(nombre(a.temps, 0, 7200) * 10) / 10, essais: Math.round(nombre(a.essais, -7200, 7200)), realiste: !!a.realiste,
       details: (Array.isArray(a.details) ? a.details : []).slice(0, 8).map(function (d) {
         d = d || {};
         return { txt: String(d.txt || '').slice(0, 90), valeur: String(d.valeur == null ? '' : d.valeur).slice(0, 40), ok: !!d.ok };
@@ -476,7 +476,7 @@
     }
     if (UR && r.vol) { // un vol de plus au carnet ; posé par le pilote automatique, il donne des heures, pas de note
       var j = r.vol.jour, avant = p.carnet && p.carnet.jour || {}, deja = j && avant.cle === j ? avant.note : 0;
-      p.carnet = UR.carnet.ajoute(p.carnet, { avion: r.vol.avion, nom: r.vol.nom, secondes: r.temps, nuit: r.vol.nuit, notes: r.atterrissage && !r.auto ? [r.atterrissage] : [],
+      p.carnet = UR.carnet.ajoute(p.carnet, { avion: r.vol.avion, nom: r.vol.nom, secondes: Math.max(0, r.temps + (r.essais || 0)), nuit: r.vol.nuit, notes: r.atterrissage && !r.auto ? [r.atterrissage] : [],
         gagne: r.issue === 'gagne', urgence: r.vol.urgence, jour: j, date: cleJour() });
       if (deja && p.carnet.jour.note > deja) record = true;
     }

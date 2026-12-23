@@ -118,6 +118,9 @@ m.habiller(materiau)       ajoute la brume commune et l’éclairage à un maté
 m.uniformes                uniformes partagés (soleil, brume, temps, nuit)
 m.obstacle(x, y, z, rayon) → null | {type:'immeuble'|'arbre'|'pylone', haut}
 m.pistes, m.zone, m.decor (objet de decor.js), m.stats() → {appels, triangles, textures}
+m.charge(nom, octets)      ce que les autres pièces occupent sur la carte graphique ('avion', 'decor', 'poste') : m.stats() compte tout, pas
+                           seulement le monde ; à redonner quand cela change, 0 quand on libère
+m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (21 Mo l’une)
 m.detruire()
 ```
 Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur.
@@ -140,12 +143,27 @@ var e = GG.sim.ecran.ouvrir({ titre, surQuitter, surPause }) → e        plein 
 e.el, e.canvas, e.hud (div en repère paysage), e.l, e.h (taille logique, toujours l ≥ h), e.renderer
 e.boucle(function (dt, t) {})   dt borné ; e.pause(bool) ; e.enPause ; e.point(evt) → {x,y} dans le repère paysage
 e.qualite  'eco' | 'normale' | 'haute' (+ résolution dynamique, ne descend jamais sous une image lisible)
-e.capture() → dataURL ; e.fermer()
+e.capture() → dataURL ; e.fermer(enchaine)      enchaine : on rouvre dans la foulée, on ne quitte pas le plein écran
+   aussi dans ouvrir({…}) : peutReprendre() → '' | 'vol' | 'debut', surReprendre()      image perdue en route : le bouton « Reprendre le vol »
 GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
 ```
 Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.
 Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe en arrière-plan, encoches
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
+
+**Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
+en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant. Sur `.av-hud` :
+`etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
+consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse.
+
+**Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
+finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure`) : trop lent, un cran de moins pendant sept
+jours ; image coupée faute de mémoire, un cran de moins pendant trente jours, même sur « Max » ; rechoisir sa qualité dans le menu efface tout.
+
+**Quand Safari coupe.** Deux cas. L’image seule est perdue (`webglcontextlost`) : le jeu referme tout, rouvre plus léger et remet le joueur où il en
+était (`P.emporter()` puis `P.retrouver()`, dans avion-jeu.js). La page entière tombe : un témoin (`gg-sim-temoin`), redaté toutes les huit secondes en
+vol, reste derrière elle ; au lancement suivant, une page née moins de 25 s après lui veut dire que Safari l’a rechargée. Plus tard, c’est peut-être le
+joueur qui a balayé l’appli : il en faut alors deux de suite pour alléger.
 
 ### 4.5 `GG.sim.commandes` (js/sim/commandes.js)
 ```
@@ -337,6 +355,8 @@ GG.sim.urgences.GRADES          progression de carrière d’élève pilote à c
 ```
 var k = GG.sim.console.creer({ecran, avion:id, systemes:s, pilote:p, meteo:t, unites, surCommande}) → k
 k.ouvrir('moteurs'|'carburant'|'feu'|'systemes'|'pilote'|'meteo'|'procedures'|null) ; k.ouvert ; k.maj(a, dt) ; k.alarme ; k.detruire()
+k.annonce → false, ou { l, x, y, px, py } : la largeur du bandeau de panne, puis son écart au bord et au haut, dehors (x, y) et au poste (px, py) ;
+   le HUD s’en sert pour lui laisser la place
 ```
 Panneau bas en paysage (≤ 45 % de la hauteur, le ciel reste visible, le pilotage continue), onglets ≥ 48 px, vrais leviers, poignées feu sous cache,
 cadrans animés, voyant ALARME / ALERTE qui ouvre la bonne procédure. En mode assisté, la prochaine étape est surlignée et une touche suffit.
@@ -365,9 +385,11 @@ GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « P
 ```
 - **Toutes les tenues marchent** : assis, debout, allongé, téléphone presque à plat ou dressé. Le neutre est la tenue au moment de « Centrer »
   (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
-- **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course par défaut ±32° et ±18°.
+- **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course ±30 à 32° et ±20° en assisté,
+  ±38 à 40° et ±22 à 26° en réaliste, selon l’avion (`PROFILS`).
 - **Vif et calme à la fois** : moins de 50 ms entre la main et l’avion, aucun tremblement au repos (filtre à vitesse variable), petite zone morte sans
   marche, réponse douce au centre et franche au bout, valeur lissée entre deux mesures (capteur à 60 Hz, écran à 60 ou 120 Hz).
+- **Téléphone posé** (écran vers le plafond, plus rien ne bouge) : en vol, le jeu se met en pause et le dit (`n.pose()`), au lieu de laisser filer l’avion.
 - **L’image ne bascule jamais en plein virage** : iOS ne laisse pas verrouiller l’orientation. Si le système tourne la page pendant un vol, l’image
   est aussitôt recontre-tournée pour rester fixe par rapport au téléphone, et les axes suivent sans à-coup.
 - iOS redemande l’autorisation à chaque ouverture : c’est la touche « Décoller » qui la demande. Refus ou capteur muet → manche tactile tout de
@@ -384,6 +406,8 @@ data/cockpits/<id>.bin (paquet GGP1 : géométrie quantifiée, pièces mobiles, 
    ≤ 2,2 Mo par poste ; ≤ 45 000 triangles, ≤ 14 appels de dessin ; gardé hors ligne
 GG.sim.cockpit.creer(id, {THREE, monde, donnees, qualite, ecrans}) → Promise<c>
 c.groupe, c.oeil {x,y,z, fov, tangage}, c.maj(etat, systemes, dt), c.lumieres({plafond, tableau, ecrans}), c.toucher(rayon) → cle|null, c.detruire()
+GG.sim.cockpit.COTES = { haute, normale, eco }      côté des textures en pixels : couleur, matière, jour, nuit, étiquettes, reflets, grain
+                                                   (0 : pas chargée) ; au-delà, l’image à l’écran ne change plus
 ```
 - Contenu d’un poste de ligne : casquette, montants, joints et vis, pare-brise avec essuie-glaces, plafonnier garni, pylône central (manettes par moteur,
   volets, aérofreins, inverseurs, radio), deux volants, six écrans, panneau de pilote automatique, sièges, palonniers, compas, étiquettes gravées lisibles, usure légère.

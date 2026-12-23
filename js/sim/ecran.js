@@ -118,12 +118,18 @@
     if (m && rang(r.qualite) > rang(m)) { r.qualite = m; if (r.finesse === 'haute') r.finesse = 'normale'; }
     return r;
   }
-  /* le témoin : posé quand la 3D démarre, effacé quand elle se ferme bien. Encore là au lancement suivant, l'appli n'étant pas passée à
-     l'arrière-plan : la page est tombée en plein vol. */
-  function temoinTrouve(gpu) {
-    var t = lis(TEMOIN);
-    poseTemoin(null);
+  /* le témoin : posé quand la 3D démarre, redaté toutes les huit secondes, effacé quand elle se ferme bien. Encore là au lancement suivant,
+     l'appli n'étant pas passée à l'arrière-plan : la page est tombée en plein vol, ou bien le joueur a balayé l'appli (l'iPhone n'a pas toujours
+     le temps de nous le dire). Une page tombée est rechargée aussitôt : née moins de 25 s après le dernier signe de vie, c'est elle.
+     Plus tard, c'est un doute : il en faut deux de suite, sans vol bien fini entre les deux, pour alléger l'image. */
+  var doute = false;
+  function temoinTrouve(gpu, naissance) {
+    var t = lis(TEMOIN), p = root.performance, d;
+    poseTemoin(null); doute = false;
     if (!t || t.fond || t.gpu !== gpu || rang(t.qualite) === -1 || !(Date.now() - t.quand < 7 * JOUR)) return false;
+    d = (naissance || p && (p.timeOrigin || p.timing && p.timing.navigationStart) || t.quand) - t.quand;
+    if (d < -1000) return false;                                      /* cette page était déjà là : le témoin vient d'un autre onglet */
+    if (d > 25000 && !t.doute) { doute = true; return false; }
     apprend(gpu, 'memoire', dessous(t.qualite));
     return true;
   }
@@ -377,13 +383,16 @@
     }
     ecoute(el, 'click', veille);
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
-    function temoin(fond) { if (e.renderer && !mort) poseTemoin({ gpu: e.gpu, qualite: e.qualite, quand: Date.now(), fond: fond }); }
+    var dVie = 0;
+    function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }
+    function temoin(fond) { if (e.renderer && !mort) poseTemoin({ gpu: e.gpu, qualite: e.qualite, quand: Date.now(), fond: fond, doute: doute }); }
     ecoute(document, 'visibilitychange', function () {
       temoin(document.hidden);
       if (document.hidden) { if (!attente) pause(true, 'cache'); } else { revenu = Date.now(); veille(); mesurePlusTard(); dernier = 0; }
     });
     ecoute(root, 'pagehide', function () { temoin(true); if (!attente) pause(true, 'cache'); });
     ecoute(root, 'pageshow', function () { if (!document.hidden) temoin(false); });
+    ecoute(root, 'blur', function () { temoin(true); });      /* le sélecteur d'applis de l'iPhone : le prochain signe de vie remet le témoin */
 
     /* ---- le voile de chargement ---- */
     function texteDe(sel, s) { voile.querySelector(sel).textContent = s || ''; }
@@ -404,6 +413,7 @@
     boutonAnnule.addEventListener('click', function () { try { GG.sfx.play('tap'); } catch (x) {} if (attente) annule(); });
     e.chargement = function (part, texte) {
       if (!ouvert) return;
+      signeDeVie();
       if (part === false) {
         clearTimeout(minuteurAstuce); boutonAnnule.hidden = true;
         if (voile.classList.contains('parti')) return;
@@ -515,6 +525,8 @@
       dedans = true;
       try { fn(dt, t); dedans = false; return true; } catch (x) {
         dedans = false;
+        /* image perdue au milieu d'un dessin, avant que le navigateur ait eu le temps de le dire : ce n'est pas une avarie, le vol se reprend */
+        if (e.renderer && !mort) { var g = e.renderer.getContext(); if (g && g.isContextLost && g.isContextLost()) { perdue(); return false; } }
         console.error(x);
         e.erreur = x;
         panne('erreur', 'Petite avarie', 'Le simulateur a rencontré un problème et s’est arrêté proprement. Votre progression est gardée.');
@@ -541,6 +553,7 @@
         if (opts.surLent) { try { opts.surLent(); } catch (x) {} }
       }
       ccN++; ccT += ms;
+      signeDeVie();
       if (ccT >= 600) {
         e.ips = Math.round(1000 * ccN / ccT);
         if (compteur) compteur.textContent = e.ips + ' i/s · ×' + e.echelle.toFixed(2);
@@ -606,7 +619,7 @@
       if (!ouvert) return;
       ouvert = false;
       arrete();
-      if (e.renderer) poseTemoin(null);
+      if (e.renderer) { poseTemoin(null); doute = false; }
       cancelAnimationFrame(prevu);
       clearTimeout(minuteurAstuce); clearTimeout(minuteurAnnule);
       retire.forEach(function (f) { f(); });

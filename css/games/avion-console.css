@@ -40,6 +40,8 @@
 .sk.ouverte .sk-dock { opacity: 0; transform: translateY(16px); } .sk.ouverte .sk-dock * { pointer-events: none !important; }
 .sk-dock .sk-voyants { display: grid; gap: 3px; }
 .sk-dock .sk-voyant { width: 62px; height: 44px; pointer-events: auto; transition: opacity .2s; }
+/* petit écran : une seule place, au-dessus de la rangée de boutons ; l’alarme passe devant l’alerte, qui se lit aussi dans le tableau */
+.petit .sk-dock .sk-voyant { grid-area: 1 / 1; } .petit .sk-dock .sk-voyant.rouge.on { z-index: 1; } #sim-plein.petit .sk-dock .sk-voyant.rouge.on + .sk-voyant { opacity: 0; pointer-events: none; transition: none; }
 /* rien ne brille, rien ne se montre : les deux lentilles n’apparaissent qu’allumées */
 #sim-plein .sk-dock .sk-voyant:not(.on) { opacity: 0; pointer-events: none; }
 #sim-plein .sk-tirette { width: 52px; height: var(--sk-t, 76px); padding: 0; border: 0; border-radius: 9px; pointer-events: auto; display: grid; place-items: center; color: #f0f3f4; background: linear-gradient(180deg, #54575b, #34363a); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 3px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 4px rgba(0, 0, 0, .35); }

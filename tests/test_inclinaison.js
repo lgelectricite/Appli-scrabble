@@ -571,8 +571,10 @@ function ecran() {
   E._apprend(pomme, 'memoire', 'normale'); i = E.choisirImage('haute', pomme, nav, true); const j = E.choisirImage('haute', 'Adreno (TM) 740', nav, false);
   check('l’image a été coupée une fois : ce téléphone repart plus léger, même sur « Max » ; un autre, non', i.qualite === 'normale' && j.qualite === 'haute', i.qualite + ', ' + j.qualite);
   E.oublie(); check('le joueur rechoisit sa qualité : l’appli oublie', E.choisirImage('haute', pomme, nav, true).qualite === 'haute');
-  boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4 }); const tombe = E._temoinTrouve(pomme), deux = E._temoinTrouve(pomme);
-  boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4, fond: true }); const parti = E._temoinTrouve(pomme);
+  const temoin = (plus, naissance) => { boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4, ...plus }); return E._temoinTrouve(pomme, Date.now() - 6e4 + naissance); };
+  const balaye = temoin({}, 5e4), autre = temoin({}, -9e4), intact = E.choisirImage('haute', pomme, nav, true).qualite === 'haute', encore = temoin({ doute: true }, 5e4); E.oublie();
+  check('appli balayée d’un doigt en plein vol, puis rouverte : l’image reste belle ; deux fois de suite, on allège', !balaye && !autre && intact && encore);
+  const tombe = temoin({}, 4e3), deux = E._temoinTrouve(pomme), parti = temoin({ fond: true }, 4e3);
   check('la page est tombée en plein vol : on le sait au lancement suivant, une seule fois ; une appli quittée ne compte pas', tombe && !deux && !parti && E.choisirImage('haute', pomme, nav, true).qualite === 'normale');
   const ua = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X)', verrou = {};
   check('garder l’écran allumé : la vidéo muette ne sert qu’aux iPhone dont le verrou manque ou ment', E._sansVerrou({ userAgent: ua('15_4') }) && E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('18_4'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou }));
