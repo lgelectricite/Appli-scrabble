@@ -1255,6 +1255,9 @@
     state.phase = 'play';
     state.startTs = Date.now();
     state.n = 0;
+    state.jk = {};    // jokers joués dans cette tentative
+    state.nf = 0;     // numéro des films de joker
+    state.rabTs = 0;  // ts du résultat repris par le Rab
     // un tirage malchanceux : on mélange ; filet ultime, un plateau qui reste sans échange
     // termine le niveau au lieu de rester figé (il ne compte pas comme une défaite : voir bilan)
     if (!hasMoveE(E)) ensureMoves(E);
@@ -1362,6 +1365,86 @@
   }
 
   /* ================================================================
+   * Les jokers de l'aventure (lot 1) : la table, les refus, la fin de coup
+   * ================================================================ */
+  /* interrupteur : à false, aucune interface de joker et apply refuse tout joker */
+  var JOKERS_ACTIFS = true;
+  /* la SEULE table des prix et des limites (l'écran et les tests la lisent : mod._JOKERS).
+     Prix mesurés par tests/sim_bonbons_jokers.js (joueur moyen, pépites dépensées par niveau
+     sauvé) : Cuillère 212, Éclair 216, Rab 193. À relancer après tout changement de prix ou de
+     barème ; l'Éclair ne descend jamais sous le maximum de T13 (tests/test_newgames.js : 54). */
+  var JOKERS = {
+    cuillere: { nom: 'Petite Cuillère', prix: 30, parTentative: 3, stock: 3 },
+    croix: { nom: 'Éclair', prix: 60, parTentative: 1, stock: 3 },
+    rab: { nom: 'Rab', prix: 100, parTentative: 1, coups: 5,
+      // « à portée » : le Rab n'est proposé que si le but est tout près
+      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } }
+  };
+  function nbJoue(state, k) { return (state.jk && state.jk[k]) | 0; }
+
+  /* Rend null si le joker k peut viser la case i, sinon le message du refus.
+     Fonction pure : apply ET l'écran (avant de débiter quoi que ce soit) l'appellent. */
+  function refusJoker(state, p, k, i) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    if (k !== 'cuillere' && k !== 'croix') return 'Joker inconnu.';
+    if (!state.solo) return 'Les jokers ne servent que dans l’aventure.';
+    if (state.phase !== 'play' || state.intro) return 'Le niveau n’a pas commencé.';
+    if ((p.moves | 0) <= 0) return 'Plus de coups.';
+    if (nbJoue(state, k) >= JOKERS[k].parTentative) {
+      return k === 'croix' ? 'Un seul Éclair par partie.' : 'Trois cuillères au plus par partie.';
+    }
+    if (typeof i !== 'number' || i !== Math.floor(i) || i < 0 || i >= NN || (state.holes && state.holes[i])) {
+      return 'Choisissez une case du plateau.';
+    }
+    if (k === 'cuillere' && !(p.block && p.block[i] > 0)) {
+      var pc = p.board[i];
+      if (pc && pc.t === ING) return 'La cuillère ne croque pas une noisette.';
+      if (!pc) return 'Rien à croquer ici.';
+    }
+    return null;
+  }
+
+  /* Rab : null si le but est « à portée », sinon la ligne grise qui dit pourquoi */
+  function horsPortee(state, p) {
+    var g = state.goal, P = JOKERS.rab.portee;
+    if (!g) return 'Rien à reprendre.';
+    if (g.k === 'ingr') return 'Pas de Rab sur les niveaux à noisettes.';
+    var limite = g.k === 'jelly' ? P.jelly : g.k === 'blocks' ? P.blocks : g.k === 'collect' ? P.collect : P.score;
+    return goalLeft(state, p) > limite ? 'Le Rab se propose quand le but est tout près.' : null;
+  }
+  /* Rend null si le Rab peut être servi, sinon le message (fonction pure) */
+  function refusRab(state, p) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    var r = state.res;
+    if (!state.solo || state.phase !== 'result' || !r || r.won) return 'Rien à reprendre.';
+    if (r.bloque) return 'Plateau bloqué : pas de Rab possible.';
+    if (nbJoue(state, 'rab') >= JOKERS.rab.parTentative) return 'Rab déjà servi pour cette partie.';
+    return horsPortee(state, p);
+  }
+
+  /* Fin d'un coup en solo (échange OU joker) : sucre final, fin des coups, ou mélange.
+     Extraite telle quelle du bloc solo de l'action swap. */
+  function finDuCoup(state, p, E, rec) {
+    // objectif rempli (points compris) : le niveau s'arrête, les coups restants
+    // partent en sucre final
+    var fini = state.goal && goalLeft(state, p) === 0;
+    if (fini) {
+      var final = null;
+      if (p.moves > 0) { rec.bonusMoves = p.moves; final = sucreFinal(E); }
+      finNiveau(state, p, true, final);
+    } else if (p.moves <= 0) {
+      finNiveau(state, p, goalLeft(state, p) === 0);
+    } else {
+      ensureMoves(E);
+      // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
+      if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
+    }
+    // après un Rab, le résultat suivant a toujours un autre ts que celui repris (bilan,
+    // tirelire, enregistreResultat) : deux résultats peuvent tomber dans la même milliseconde
+    if (state.res && state.rabTs && state.res.ts <= state.rabTs) state.res.ts = state.rabTs + 1;
+  }
+
+  /* ================================================================
    * Le module
    * ================================================================ */
   var LEVELS = {
@@ -1379,7 +1462,8 @@
       '<p><strong>Comment jouer :</strong> glissez un bonbon vers son voisin (ou touchez-les l’un après l’autre) : l’échange doit aligner au moins 3 bonbons identiques, qui sont croqués. Tout retombe, il en pleut de nouveaux, et les cascades rapportent de plus en plus.</p>' +
       '<p><strong>🍭 Les spéciaux :</strong> 4 alignés = un <strong>bonbon rayé</strong> qui balaie une ligne ou une colonne · liaison en <strong>L, en T ou en carré</strong> = un <strong>bonbon enveloppé</strong> qui explose autour de lui · 5 alignés = un <strong>sucre magique</strong> : échangez-le avec un bonbon pour croquer toute sa couleur !</p>' +
       '<p><strong>💥 Les combos :</strong> échangez deux spéciaux entre eux : rayé + rayé = une croix · rayé + enveloppé = trois lignes et trois colonnes · enveloppé + enveloppé = une déflagration géante · sucre magique + rayé = toute la couleur devient rayée · deux sucres magiques = tout le plateau !</p>' +
-      '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte des points, un peu plus à chaque fois (1 000, 1 100, 1 200…), puis devient un bonbon rayé ou enveloppé. Ils éclatent ensuite en chaîne et le <strong>combo</strong> monte au fil des explosions, jusqu’à ×8. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>',
+      '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte des points, un peu plus à chaque fois (1 000, 1 100, 1 200…), puis devient un bonbon rayé ou enveloppé. Ils éclatent ensuite en chaîne et le <strong>combo</strong> monte au fil des explosions, jusqu’à ×8. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>' +
+      '<p><strong>🥄 Les jokers :</strong> chaque record battu sur un niveau réussi remplit votre tirelire de pépites (1 pépite pour 1 000 points de record). À la Confiserie, échangez-les contre une Petite Cuillère, qui croque la case de votre choix, ou un Éclair, qui vide une ligne et une colonne. Après un échec, quand le but est tout près, le Rab offre 5 coups de plus.</p>',
     min: 1, max: 1,
     hotseat: true, hotseatMax: 1, hidden: false, netOnly: false,
     noBadges: true,
@@ -1409,8 +1493,10 @@
     bilan: function (state) {
       // un plateau bloqué avant le moindre coup n'est pas une partie jouée
       if (state.res && state.res.bloque && !(state.n | 0)) return null;
-      return state.solo && state.phase === 'result' && state.res
-        ? { id: String(state.res.ts) + '-' + state.res.lvl, issue: state.res.won ? 'gagne' : 'perdu' } : null;
+      if (!state.solo || state.phase !== 'result' || !state.res) return null;
+      // échec, Rab, échec = UNE défaite : le second résultat reprend l'id du premier
+      var ts = !state.res.won && state.rabTs ? state.rabTs : state.res.ts;
+      return { id: String(ts) + '-' + state.res.lvl, issue: state.res.won ? 'gagne' : 'perdu' };
     },
     scoreOf: function (state, i) { return state.players[i].score; },
     gagnants: function (state) {
@@ -1501,6 +1587,25 @@
         state.intro = false;
         return { ok: true };
       }
+      if (action.t === 'rab') {
+        // +5 coups après un échec « à portée » : le niveau reprend où il s'était arrêté
+        var refusR = refusRab(state, p);
+        if (refusR) return { ok: false, error: refusR };
+        if (!hasMoveE(ctxOf(state, p, null))) {
+          // ctxOf partage p.board : on mélange une COPIE, un refus ne change rien
+          var copieR = copiePlateau(p), ER = ctxOf(state, copieR, null);
+          shuffleBoard(ER);
+          if (!hasMoveE(ER)) return { ok: false, error: 'Plateau bloqué : pas de Rab possible.' };
+          p.board = copieR.board;
+        }
+        state.jk = state.jk || {};
+        state.jk.rab = nbJoue(state, 'rab') + 1;
+        state.rabTs = state.res.ts; // bilan : échec, Rab, échec = UNE défaite
+        state.phase = 'play';
+        state.res = null;
+        p.moves = JOKERS.rab.coups;
+        return { ok: true }; // pas de film : p.fx ne change pas
+      }
       if (state.phase !== 'play') return { ok: false, error: 'La partie n’a pas commencé.' };
       if (action.t === 'swap') {
         if (p.moves <= 0) return { ok: false, error: 'Plus de coups — on attend les autres.' };
@@ -1531,20 +1636,7 @@
         p.lastGain = rec.gain;
         p.lastCombo = rec.combo;
         if (state.solo) {
-          // objectif rempli (points compris) : le niveau s'arrête, les coups restants
-          // partent en sucre final
-          var fini = state.goal && goalLeft(state, p) === 0;
-          if (fini) {
-            var final = null;
-            if (p.moves > 0) { rec.bonusMoves = p.moves; final = sucreFinal(E); }
-            finNiveau(state, p, true, final);
-          } else if (p.moves <= 0) {
-            finNiveau(state, p, goalLeft(state, p) === 0);
-          } else {
-            ensureMoves(E);
-            // filet : même mélangé, plus aucun échange possible → fin du niveau plutôt qu'un plateau figé
-            if (!hasMoveE(E)) { finNiveau(state, p, false); state.res.bloque = true; }
-          }
+          finDuCoup(state, p, E, rec);
         } else {
           if (p.moves > 0) ensureMoves(E);
           if (state.players.every(function (q) { return q.moves <= 0; })) state.finished = true;
@@ -1554,6 +1646,48 @@
         rec.n = state.n;
         rec.ts = Date.now();
         p.fx = rec;
+        return { ok: true };
+      }
+      if (action.t === 'joker') {
+        // un joker de plateau : une seule vague, puis la cascade ; aucun coup dépensé
+        var jk = action.k, ji = action.i;
+        var refusJ = refusJoker(state, p, jk, ji);
+        if (refusJ) return { ok: false, error: refusJ };
+        var animJ = action.anim !== false;
+        var recJ = { steps: animJ ? [] : null, rows: [], cols: [], bombs: [], pops: [], arc: 0, wipe: false, combo: 0, gain: 0, shuffled: false };
+        var EJ = ctxOf(state, p, recJ);
+        assureIds(EJ);
+        if (animJ) recJ.before = snapshot(EJ);
+        etoilesAJour(state);
+        var scoreAvJ = p.score, marksJ = zeros(), zoneJ = zeros();
+        joueVague(EJ, marksJ, [], [], zoneJ, {}, function (st) {
+          st.joker = jk;
+          st.at = ji;
+          if (jk === 'cuillere') frappe(EJ, marksJ, zoneJ, ji);
+          else {
+            frappeLigne(EJ, marksJ, zoneJ, ROWC[ji]);
+            frappeColonne(EJ, marksJ, zoneJ, COLC[ji]);
+            st.rows.push(ROWC[ji]);
+            st.cols.push(COLC[ji]);
+          }
+        });
+        settleAll(EJ);
+        cascade(EJ);
+        state.jk = state.jk || {};
+        state.jk[jk] = nbJoue(state, jk) + 1;
+        recJ.combo = Math.max(1, recJ.combo);
+        recJ.kind = 'joker';
+        recJ.at = ji;
+        finDuCoup(state, p, EJ, recJ);
+        recJ.gain = p.score - scoreAvJ;
+        p.lastGain = recJ.gain;
+        p.lastCombo = recJ.combo;
+        state.nf = (state.nf | 0) + 1;
+        recJ.n = 'j' + state.nf; // numéro de film distinct de state.n (les coups joués)
+        recJ.ts = Date.now();
+        recJ.cout = 0;           // valeursAvant : aucun coup à rembobiner
+        recJ.joker = jk;
+        p.fx = recJ;
         return { ok: true };
       }
       return { ok: false, error: 'Action inconnue.' };
@@ -1738,6 +1872,72 @@
       (rose ? '<path d="M44 26 C48 20 56 22 56 28" stroke="#ff5fa2" stroke-width="3" fill="none" stroke-linecap="round"/>' : '') +
       '</svg>';
   }
+  /* les jokers : la petite cuillère (cuilleron au point CUIL_X, CUIL_Y du dessin), l'éclair, et la
+     pépite de la tirelire */
+  var CUIL_X = 0.36, CUIL_Y = 0.67;
+  function svgCuillere() {
+    return svgOuvre() + '<defs>' +
+      '<linearGradient id="m" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#e3e9ff"/>' +
+      '<stop offset=".74" stop-color="#98a5dd"/><stop offset="1" stop-color="#6673b6"/></linearGradient>' +
+      '<radialGradient id="c" cx="60%" cy="78%" r="82%"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#d3dbfc"/>' +
+      '<stop offset="1" stop-color="#6f7cc4"/></radialGradient>' +
+      '<radialGradient id="o" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffc93a"/>' +
+      '<stop offset="1" stop-color="#b56a00"/></radialGradient></defs><g transform="rotate(40 50 50)">' +
+      // le manche : fin au col, évasé en spatule, un cœur doré gravé au bout
+      '<path d="M47.6 46 C47.4 34 45.6 24 42.4 12 C39.4 -1 43 -9 50 -9 C57 -9 60.6 -1 57.6 12 C54.4 24 52.6 34 52.4 46 Z" fill="url(#m)" stroke="#333c78" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M45.4 6 C44.2 0 46 -4.6 49.4 -5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+      '<path d="M50 11.5 C44.4 7.2 43.6 1.2 47.2 .6 C48.8 .4 49.7 1.4 50 2.4 C50.3 1.4 51.2 .4 52.8 .6 C56.4 1.2 55.6 7.2 50 11.5 Z" fill="url(#o)" stroke="#9a5600" stroke-width="1.3" stroke-linejoin="round"/>' +
+      // le cuilleron creux, en amande
+      '<path d="M50 41 C60 41 71.5 53 71.5 70 C71.5 89 62 102 50 102 C38 102 28.5 89 28.5 70 C28.5 53 40 41 50 41 Z" fill="url(#m)" stroke="#333c78" stroke-width="3"/>' +
+      '<path d="M50 48 C57.6 48 65.6 58 65.6 71 C65.6 85.6 58.8 95.6 50 95.6 C41.2 95.6 34.4 85.6 34.4 71 C34.4 58 42.4 48 50 48 Z" fill="url(#c)" stroke="#515da3" stroke-width="1.5"/>' +
+      '<path d="M39.4 76 C38.6 64 43 56.4 48.4 53.6" stroke="#fff" stroke-width="4.4" fill="none" stroke-linecap="round" opacity=".96"/>' +
+      '<path d="M60.6 80 C59.4 85.6 56.6 89.6 53 91" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/></g></svg>';
+  }
+  function svgEclair() {
+    var z = 'M57 5 L20 55 L44 55 L33 95 L82 38 L55 38 L72 5 Z';
+    return svgOuvre() + '<defs><linearGradient id="e" x1=".2" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fffbd0"/>' +
+      '<stop offset=".42" stop-color="#ffd42e"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs>' +
+      '<path d="' + z + '" fill="url(#e)" stroke="#7a3200" stroke-width="5" stroke-linejoin="round"/>' +
+      '<path d="' + z + '" fill="none" stroke="#ffb300" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M58.5 11 L28.5 50.5" stroke="#fff" stroke-width="4.6" stroke-linecap="round" opacity=".95"/>' +
+      '<path d="M52.5 52 L44 79" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' +
+      '<path d="M86 60 l2.6 -7 l2.6 7 l7 2.6 l-7 2.6 l-2.6 7 l-2.6 -7 l-7 -2.6 z M13 22 l2 -5.4 l2 5.4 l5.4 2 l-5.4 2 l-2 5.4 l-2 -5.4 l-5.4 -2 z" fill="#fff"/></svg>';
+  }
+  function svgPepite() {
+    var bord = 'M27 17 C35 6 51 12 59 9 C71 5 83 13 86 25 C89 36 97 44 93 57 C90 67 92 78 81 85 C71 92 62 86 51 91 C39 96 25 95 18 85 C12 76 14 68 9 59 C3 47 9 38 15 32 C20 27 22 23 27 17 Z';
+    return svgOuvre() + '<defs><linearGradient id="p" x1=".15" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff3a0"/>' +
+      '<stop offset=".45" stop-color="#ffc926"/><stop offset="1" stop-color="#e88a00"/></linearGradient><clipPath id="k"><path d="' + bord + '"/></clipPath></defs>' +
+      '<path d="' + bord + '" fill="url(#p)"/><g clip-path="url(#k)">' +
+      // les facettes : deux claires, deux dans l'ombre
+      '<path d="M0 0 L62 0 L48 30 L24 48 L0 52 Z" fill="#fff" opacity=".42"/><path d="M48 30 L78 34 L70 62 L38 66 L24 48 Z" fill="#fff" opacity=".2"/>' +
+      '<path d="M78 34 L100 26 L100 100 L62 100 L70 62 Z" fill="#a34d00" opacity=".34"/><path d="M24 48 L38 66 L34 100 L0 100 L0 52 Z" fill="#c86c00" opacity=".3"/>' +
+      '</g><path d="' + bord + '" fill="none" stroke="#7d3f00" stroke-width="7" stroke-linejoin="round"/>' +
+      '<path d="M25 38 C28 28 35 23 45 22" stroke="#fff" stroke-width="7.5" stroke-linecap="round" fill="none"/>' +
+      '<circle cx="66" cy="48" r="4.4" fill="#fff" opacity=".9"/></svg>';
+  }
+  /* un bocal de la Confiserie, rempli des vrais bonbons de couleur t (large : ventru, sinon droit) */
+  function svgBocal(t, large) {
+    var c = PAL[t], k, q, r = 100, out;
+    var verre = large ? 'M27 33 C13 40 6 52 6 68 C6 88 12 112 28 116 L72 116 C88 112 94 88 94 68 C94 52 87 40 73 33 Z'
+      : 'M23 33 C15 37 13 42 13 50 L13 104 C13 112 18 116 26 116 L74 116 C82 116 87 112 87 104 L87 50 C87 42 85 37 77 33 Z';
+    out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + r + ' 122"><defs>' + degrade('r' + t, c) + BRILLANT +
+      '<linearGradient id="v" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity=".35"/>' +
+      '<stop offset="1" stop-color="' + c[0] + '" stop-opacity=".6"/></linearGradient>' +
+      '<linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe89a"/><stop offset=".5" stop-color="#f5b52e"/><stop offset="1" stop-color="#b87405"/></linearGradient>' +
+      '<clipPath id="b"><path d="' + verre + '"/></clipPath></defs>' +
+      '<ellipse cx="50" cy="117" rx="42" ry="4.5" fill="#3a1030" opacity=".28"/><path d="' + verre + '" fill="url(#v)"/><g clip-path="url(#b)">';
+    // du fond vers le haut, une rangée sur deux décalée, chaque bonbon un peu tourné
+    for (q = 0; q < 3; q++) {
+      for (k = 0; k < 4; k++) {
+        out += '<g transform="translate(' + (q % 2 ? k * 29 - 11 : k * 29 - 25) + ' ' + (82 - q * 20.5) + ') rotate(' + ((k * 47 + q * 31) % 50 - 25) + ' 17 17) scale(.34)">' + corps(t) + '</g>';
+      }
+    }
+    return out + '</g><path d="' + verre + '" fill="none" stroke="#7b3b66" stroke-opacity=".62" stroke-width="3.4"/>' +
+      '<path d="M' + (large ? '17 60 C16 74 18 90 23 101' : '22 48 L22 98') + '" stroke="#fff" stroke-width="5.5" stroke-linecap="round" fill="none" opacity=".88"/>' +
+      '<path d="M' + (large ? '84 64 C85 76 84 86 81 94' : '79 54 L79 80') + '" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".6"/>' +
+      '<rect x="20" y="19" width="60" height="16" rx="6.5" fill="url(#o)" stroke="#7d4a00" stroke-width="2.6"/><path d="M27 24.5 L60 24.5" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".75"/>' +
+      '<circle cx="50" cy="12" r="8" fill="url(#o)" stroke="#7d4a00" stroke-width="2.6"/><circle cx="47.4" cy="9.4" r="2.4" fill="#fff" opacity=".85"/></svg>';
+  }
   function url(svg) { return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")'; }
   var spritesPrets = false;
   function sprites() {
@@ -1753,6 +1953,9 @@
     css += '.bbs-j1{background-image:' + j1 + '}.bbs-j2{background-image:' + j2 + '}';
     css += '.bbs-m1{background-image:' + m1 + '}.bbs-m2{background-image:' + m2 + '}';
     css += '.bb-tiles{--bb-j1:' + j1 + ';--bb-j2:' + j2 + ';--bb-m1:' + m1 + ';--bb-m2:' + m2 + '}';
+    css += '.bb-jk-i-cuillere{background-image:' + url(svgCuillere()) + '}.bb-jk-i-croix{background-image:' + url(svgEclair()) + '}';
+    css += '.bb-jk-pepite{background-image:' + url(svgPepite()) + '}';
+    for (t = 0; t < 6; t++) css += '.bb-jk-bocal-' + t + '{background-image:' + url(svgBocal(t, t % 2 === 1)) + '}';
     var st = document.createElement('style');
     st.id = 'gg-bonbons-sprites';
     st.textContent = css;
@@ -1799,9 +2002,155 @@
   function loadProg() {
     try {
       var d = JSON.parse(localStorage.getItem('gg-bonbons-map') || 'null');
-      if (d && d.lvl >= 1) { d.stars = d.stars || {}; d.best = d.best || {}; return d; }
+      // durci : "7" devient 7, rien n'est écrit en lisant, les clés inconnues restent
+      if (d && typeof d === 'object') {
+        var lvl = entierBorne(d.lvl, 0, 100001);
+        if (lvl >= 1) {
+          d.lvl = lvl;
+          d.stars = d.stars && typeof d.stars === 'object' ? d.stars : {};
+          d.best = d.best && typeof d.best === 'object' ? d.best : {};
+          return d;
+        }
+      }
     } catch (e) {}
     return { lvl: 1, stars: {}, best: {} };
+  }
+  /* ================================================================
+   * La tirelire : localStorage 'gg-bonbons-sac' (sur le modèle de js/wallet.js)
+   * Fonctions pures d'abord (testées en CI par mod._sac), lecture et écriture ensuite.
+   * ================================================================ */
+  var SAC_CLE = 'gg-bonbons-sac', SAC_PLAFOND = 9999, STOCK_MAX = 3, DOTATION_MAX = 300, REC_MAX = 99999999;
+  var CLE_NIVEAU = /^[1-9]\d{0,5}$/;
+  function aCle(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /* entier fini borné ; "7" devient 7 ; tout le reste vaut min */
+  function entierBorne(x, min, max) {
+    if (typeof x === 'string' && /^-?\d{1,12}$/.test(x)) x = +x;
+    if (typeof x !== 'number' || !isFinite(x)) return min;
+    x = Math.floor(x);
+    return x < min ? min : x > max ? max : x;
+  }
+  function sacVide() {
+    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null };
+  }
+  /* lecture validée champ par champ ; les champs inconnus tombent */
+  function normaliserSac(d) {
+    var s = sacVide(), k;
+    if (!d || typeof d !== 'object') return s;
+    s.pts = entierBorne(d.pts, 0, SAC_PLAFOND);
+    if (d.rec && typeof d.rec === 'object') {
+      for (k in d.rec) {
+        if (!aCle(d.rec, k) || !CLE_NIVEAU.test(k)) continue;
+        var v = entierBorne(d.rec[k], 0, REC_MAX);
+        if (v > 0) s.rec[k] = v;
+      }
+    }
+    if (d.stock && typeof d.stock === 'object') {
+      ['cuillere', 'croix'].forEach(function (j) {
+        if (aCle(d.stock, j)) s.stock[j] = entierBorne(d.stock[j], 0, STOCK_MAX);
+      });
+    }
+    s.kit = entierBorne(d.kit, 0, 2);            // 0 : rien · 1 : cadeau pas encore vu · 2 : vu
+    s.rabOffert = entierBorne(d.rabOffert, 0, 1);
+    s.demo = entierBorne(d.demo, 0, 3);          // 1 : geste de la cuillère montré · 2 : celui de l'Éclair
+    if (d.der && typeof d.der === 'object' && typeof d.der.id === 'string' && d.der.id.length <= 40) {
+      s.der = { id: d.der.id, gain: entierBorne(d.der.gain, 0, SAC_PLAFOND), plein: d.der.plein ? 1 : 0, kit: d.der.kit ? 1 : 0 };
+    }
+    return s;
+  }
+  /* crédit d'une réussite (idempotent) : seuls les milliers NOUVEAUX du record comptent */
+  function crediter(sac, res) {
+    if (!res || !res.won || !(res.lvl >= 1)) return 0;
+    var L = String(res.lvl | 0), id = String(res.ts) + '-' + L;
+    if (sac.der && sac.der.id === id) return 0;
+    var avant = sac.rec[L] | 0, apres = Math.max(avant, entierBorne(res.score, 0, REC_MAX));
+    var gain = Math.floor(apres / 1000) - Math.floor(avant / 1000);
+    if (apres > 0) sac.rec[L] = apres;
+    var verse = Math.min(gain, SAC_PLAFOND - sac.pts);
+    sac.pts += verse;
+    sac.der = { id: id, gain: verse, plein: verse < gain ? 1 : 0, kit: 0 }; // kit : posé par enregistreResultat
+    return verse;
+  }
+  function prendre(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] <= 0) return false;
+    sac.stock[k]--;
+    return true;
+  }
+  function rendre(sac, k) {
+    if (!aCle(sac.stock, k)) return false;
+    sac.stock[k] = Math.min(STOCK_MAX, sac.stock[k] + 1);
+    return true;
+  }
+  /* la Confiserie ne vend que ce qui se stocke : la cuillère et l'Éclair */
+  function acheter(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] >= STOCK_MAX || sac.pts < JOKERS[k].prix) return false;
+    sac.pts -= JOKERS[k].prix;
+    sac.stock[k]++;
+    return true;
+  }
+  function annulerAchat(sac, k) {
+    if (!aCle(sac.stock, k) || sac.stock[k] <= 0) return false;
+    sac.stock[k]--;
+    sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS[k].prix);
+    return true;
+  }
+  /* le Rab se paie au moment de le servir ; offert : une seule fois dans la vie du sac */
+  function payerRab(sac, offert) {
+    if (offert) { if (sac.rabOffert) return false; sac.rabOffert = 1; return true; }
+    if (sac.pts < JOKERS.rab.prix) return false;
+    sac.pts -= JOKERS.rab.prix;
+    return true;
+  }
+  function rembourserRab(sac, offert) {
+    if (offert) sac.rabOffert = 0;
+    else sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.rab.prix);
+  }
+  /* la Confiserie ouvre au niveau 3 : le kit (1 cuillère + 1 Éclair) une seule fois */
+  function ouvrir(sac, lvl) {
+    if ((lvl | 0) < 3 || sac.kit) return false;
+    sac.stock.cuillere = Math.min(STOCK_MAX, sac.stock.cuillere + 1);
+    sac.stock.croix = Math.min(STOCK_MAX, sac.stock.croix + 1);
+    sac.kit = 1;
+    return true;
+  }
+  /* joueur existant (clé absente) : records des niveaux à au moins une étoile, dotation plafonnée */
+  function migrer(prog) {
+    var s = sacVide(), tot = 0, best = (prog && prog.best) || {}, et = (prog && prog.stars) || {};
+    for (var k in best) {
+      if (!aCle(best, k) || !CLE_NIVEAU.test(k)) continue;
+      if (entierBorne(et[k], 0, 3) < 1) continue;
+      var v = entierBorne(best[k], 0, REC_MAX);
+      if (v > 0) { s.rec[k] = v; tot += Math.floor(v / 1000); }
+    }
+    s.pts = Math.min(DOTATION_MAX, tot);
+    return s;
+  }
+
+  /* --- lecture et écriture (jamais depuis une copie gardée dans la vue) --- */
+  function lisSac() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(SAC_CLE) || 'null'); } catch (e) { d = null; }
+    var prog = loadProg(), s;
+    if (d && typeof d === 'object' && d.v === 1) {
+      s = normaliserSac(d);
+      // un seul critère d'ouverture, prog.lvl >= 3 : un sac resté à kit 0 reçoit le kit ici
+      if (ouvrir(s, prog.lvl)) ecrisSac(s);
+      return s;
+    }
+    // clé absente ou illisible : on migre et la clé est créée aussitôt
+    s = migrer(prog);
+    ouvrir(s, prog.lvl);
+    ecrisSac(s);
+    return s;
+  }
+  function ecrisSac(s) {
+    try { localStorage.setItem(SAC_CLE, JSON.stringify(s)); return true; } catch (e) { return false; }
+  }
+  /* relire, modifier, écrire dans le même tour (deux onglets) ; f rend false pour renoncer.
+     Rend le sac écrit, ou null (renoncé ou écriture impossible : l'action n'est pas envoyée). */
+  function changeSac(f) {
+    var s = lisSac();
+    if (f(s) === false) return null;
+    return ecrisSac(s) ? s : null;
   }
   function saveProg(d) {
     try { localStorage.setItem('gg-bonbons-map', JSON.stringify(d)); } catch (e) {}
@@ -1856,14 +2205,17 @@
     return '🙂';
   }
   function rendCarte(el, ctx) {
-    var prog = loadProg();
+    var prog = loadProg(), sac = JOKERS_ACTIFS ? lisSac() : null;
     var tot = 0, k;
     for (k in prog.stars) tot += prog.stars[k] | 0;
     var cur = prog.lvl, wCur = mondeDe(cur);
     var w0 = Math.max(0, wCur - 2), w1 = wCur + 1;
-    var html = '<div class="bb-map">' +
+    var html = '<div class="bb-map" style="--ma:' + monde(wCur).a + ';--mb:' + monde(wCur).b + '">' +
       '<div class="bb-map-tete"><div class="bb-map-titre">L’Aventure Sucrée</div>' +
-      '<div class="bb-map-stats"><span class="bb-pastille">⭐ ' + tot + '</span><span class="bb-pastille">🍬 Niveau ' + cur + '</span></div></div>';
+      '<div class="bb-map-stats"><span class="bb-pastille">⭐ ' + tot + '</span><span class="bb-pastille">🍬 Niveau ' + cur + '</span>' +
+      // (la tirelire se montre dès les premières pépites, avant même l'ouverture de la Confiserie)
+      (sac && (sac.pts > 0 || sac.kit) ? '<span class="bb-pastille bb-jk-pastille-sac" aria-label="' + pepites(sac.pts) + '">' + PEPITE + '<span class="bb-jk-n">' + nf(sac.pts) + '</span></span>' : '') +
+      '</div></div>';
     if (w0 > 0) html += '<div class="bb-earlier">✓ ' + w0 + ' monde' + (w0 > 1 ? 's' : '') + ' déjà traversé' + (w0 > 1 ? 's' : '') + ' · niveaux 1 à ' + (w0 * 10) + '</div>';
     for (var w = w0; w <= w1; w++) {
       var M = monde(w), etoilesM = 0;
@@ -1890,8 +2242,12 @@
       }
       html += '</div></section>';
     }
-    html += '<div class="bb-map-bas"><button class="btn big jeu" data-lvl="' + cur + '">🍬 Jouer le niveau ' + cur + '</button></div></div>';
+    // « Jouer » reste le premier bouton du DOM ; la Confiserie passe à sa gauche par le CSS
+    html += '<div class="bb-map-bas"><button class="btn big jeu" data-lvl="' + cur + '">🍬 ' + (cur > 9999 ? 'Niveau ' : 'Jouer le niveau ') + cur + '</button>' +
+      (sac && sac.kit ? '<button class="bb-jk-conf-btn"><b>Confiserie</b><span>' + PEPITE + '<span class="bb-jk-n"></span></span></button>' : '') +
+      '</div><div class="bb-modal-zone"></div></div>';
     el.innerHTML = html;
+    brancheConf(el, sac);
     var parti = false;
     el.querySelectorAll('[data-lvl]:not([disabled])').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1907,6 +2263,164 @@
       try { nc.scrollIntoView({ block: 'center' }); } catch (e) { nc.scrollIntoView(); }
     }
     GG.fx.stagger(el.querySelectorAll('.bb-node:not(.lock)'), { gap: 22 });
+  }
+
+  /* ================================================================
+   * RENDU — 3 bis. la Confiserie, la petite boutique de la carte
+   * La vue C vit le temps d'un rendu de la carte : C.sac est une copie du sac pour l'affichage
+   * (relue à l'ouverture et après chaque achat), C.achats la pile des achats de cette ouverture.
+   * ================================================================ */
+  var DELAI_APPUI = 350; // ms : anti double-appui des fenêtres et des achats
+  function brancheConf(el, sac) {
+    var btn = el.querySelector('.bb-jk-conf-btn');
+    if (!btn) return;
+    var C = { sac: sac, btn: btn, stat: el.querySelector('.bb-jk-pastille-sac'), zone: el.querySelector('.bb-modal-zone'), achats: [], achatT: {}, ouvertT: 0, msg: '' };
+    peintConfBtn(C);
+    btn.addEventListener('click', function () { ouvreConf(C); });
+  }
+  /* le bouton de la carte et la pastille du haut, mis à jour en place (rendCarte ferait défiler) */
+  function peintConfBtn(C) {
+    var n = C.sac.pts, cadeau = C.sac.kit === 1, b = C.btn, c = b.querySelector('.bb-jk-cadeau');
+    b.querySelector('.bb-jk-n').textContent = nf(n);
+    b.setAttribute('aria-label', 'Confiserie : ' + pepites(n) + (cadeau ? ', un cadeau vous attend' : ''));
+    b.classList.toggle('palpite', cadeau);
+    if (cadeau && !c) b.insertAdjacentHTML('beforeend', '<span class="bb-jk-cadeau">cadeau</span>');
+    else if (!cadeau && c) b.removeChild(c);
+    if (C.stat) {
+      C.stat.querySelector('.bb-jk-n').textContent = nf(n);
+      C.stat.setAttribute('aria-label', pepites(n));
+    }
+  }
+  /* le mini-plateau 3 × 3 d'un article : la case croquée, ou la ligne et la colonne qui s'allument */
+  function schemaHtml(k) {
+    var h = '<div class="bb-jk-schema bb-jk-s-' + k + '" aria-hidden="true">', cases = [3, 0, 2, 4, k === 'croix' ? 5 : 1, 3, 0, 5, 4];
+    cases.forEach(function (t, i) {
+      var vise = k === 'croix' ? (i % 3 === 1 || (i > 2 && i < 6)) : i === 4;
+      h += '<i class="' + (vise ? 'bb-jk-vu' : '') + '"><b class="' + spriteDe(t, 0) + '"></b></i>';
+    });
+    return h + dessinJoker(k) + '</div>';
+  }
+  function articleHtml(k) {
+    var J = JOKERS[k], T = JK_ECRAN[k], points = '';
+    for (var i = 0; i < STOCK_MAX; i++) points += '<i class="bb-jk-point">' + dessinJoker(k) + '</i>';
+    return '<div class="bb-jk-article bb-jk-a-' + k + '" data-k="' + k + '">' + schemaHtml(k) +
+      '<div class="bb-jk-art-tx"><h3>' + GG.esc(J.nom) + '</h3><p>' + T.effet + '</p></div>' +
+      '<span class="bb-jk-stock" role="img">' + points + '</span>' +
+      '<button class="bb-jk-prix" data-a="prix" aria-label="Acheter ' + T.un + ' : ' + pepites(J.prix) + '"><span class="bb-jk-jauge"></span>' +
+      '<span class="bb-jk-prix-tx">' + PEPITE + nf(J.prix) + '</span></button>' +
+      '<p class="bb-jk-manque" id="bb-jk-mq-' + k + '"></p></div>';
+  }
+  function ouvreConf(C) {
+    if (C.zone.firstChild) return;
+    C.sac = lisSac(); // (l'autre onglet a pu jouer ou acheter)
+    C.achats = [];
+    C.achatT = {};
+    C.msg = '';
+    C.ouvertT = Date.now();
+    var accueil = C.sac.kit === 1, bocaux = '';
+    if (accueil) C.sac = changeSac(function (x) { x.kit = 2; }) || C.sac;
+    [1, 2, 5, 0, 3, 4].forEach(function (t) { bocaux += '<i class="bb-jk-bocal-' + t + '"></i>'; });
+    C.zone.innerHTML = '<div class="bb-voile bb-jk-rue"><div class="bb-carte bb-jk-conf" role="dialog" aria-label="La Confiserie">' +
+      '<div class="bb-jk-enseigne"><i class="bbs-1-0" aria-hidden="true"></i><div class="bb-carte-lvl">La Confiserie</div><i class="bbs-1-0" aria-hidden="true"></i></div>' +
+      '<div class="bb-jk-auvent" aria-hidden="true"><i></i></div>' +
+      '<div class="bb-jk-etal"><div class="bb-jk-bocaux" aria-hidden="true">' + bocaux + '</div>' +
+      '<p class="bb-jk-solde"><span aria-hidden="true">' + PEPITE + '<b></b> <span class="bb-jk-mot"></span></span><span class="bb-jk-lu" role="status"></span></p>' +
+      (accueil ? '<p class="bb-jk-accueil">' + colle('Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
+      articleHtml('cuillere') + articleHtml('croix') +
+      '<p class="bb-jk-note">' + colle('Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.') + '</p>' +
+      '<p class="bb-jk-note">Chaque record battu remplit la tirelire.</p></div>' +
+      '<div class="bb-jk-comptoir"><button class="btn" data-a="ferme">Fermer</button></div></div></div>';
+    peintConf(C);
+    peintConfBtn(C);
+    C.zone.querySelector('.bb-jk-conf').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-a]'), t = Date.now();
+      if (!b || b.disabled || t - C.ouvertT < DELAI_APPUI) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'prix') acheteConf(C, b.parentNode.getAttribute('data-k'), t);
+      else if (a === 'annule') annuleConf(C);
+      else if (a === 'ferme') {
+        C.achats = [];
+        // « Fermer » est juste au-dessus de « Jouer » : un double appui ne doit pas lancer le niveau
+        C.zone.innerHTML = '<div class="bb-jk-garde"></div>';
+        var garde = C.zone.firstChild;
+        setTimeout(function () { if (garde.parentNode) garde.parentNode.removeChild(garde); }, DELAI_APPUI);
+        GG.sfx.play('close');
+        try { C.btn.focus({ preventScroll: true }); } catch (err) {}
+      }
+    });
+    GG.sfx.play('bell'); // la clochette de la porte
+    GG.haptic('light');
+    var carte = C.zone.querySelector('.bb-jk-conf');
+    GG.fx.bounceIn(carte);
+    GG.fx.stagger(carte.querySelectorAll('.bb-jk-bocaux i'), { gap: 55, from: 'down' });
+    GG.fx.stagger(carte.querySelectorAll('.bb-jk-article'), { gap: 90 });
+  }
+  /* tout ce qui dépend du sac, en place : solde, points de stock, jauges, ce qui manque, « Annuler » */
+  function peintConf(C, avant) {
+    var pts = C.sac.pts, r = C.zone.querySelector('.bb-jk-conf');
+    var mot = 'pépite' + (pts > 1 ? 's' : '') + ' dans votre tirelire';
+    GG.fx.countUp(r.querySelector('.bb-jk-solde b'), avant === undefined ? pts : avant, pts, 450, nf);
+    r.querySelector('.bb-jk-mot').textContent = mot;
+    r.querySelector('.bb-jk-lu').textContent = nf(pts) + ' ' + mot;
+    Array.prototype.forEach.call(r.querySelectorAll('.bb-jk-article'), function (a) {
+      var k = a.getAttribute('data-k'), prix = JOKERS[k].prix, n = C.sac.stock[k] | 0, plein = n >= STOCK_MAX;
+      var points = a.querySelectorAll('.bb-jk-point'), b = a.querySelector('.bb-jk-prix'), m = a.querySelector('.bb-jk-manque');
+      for (var i = 0; i < points.length; i++) {
+        points[i].classList.toggle('bb-jk-la', i < n);
+        points[i].classList.remove('bb-jk-arrive');
+      }
+      a.querySelector('.bb-jk-stock').setAttribute('aria-label', n + ' sur ' + STOCK_MAX + ' en stock');
+      b.disabled = plein || pts < prix;
+      b.classList.toggle('bb-jk-complet', plein);
+      b.querySelector('.bb-jk-jauge').style.width = Math.min(100, Math.floor(pts * 100 / prix)) + '%';
+      if (b.disabled) b.setAttribute('aria-describedby', m.id); else b.removeAttribute('aria-describedby');
+      m.textContent = C.msg === k ? 'Achat impossible : mémoire du téléphone pleine.' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
+    });
+    var pied = r.querySelector('.bb-jk-comptoir'), an = pied.querySelector('[data-a="annule"]');
+    if (C.achats.length && !an) pied.insertAdjacentHTML('afterbegin', '<button class="btn link" data-a="annule">Annuler le dernier achat</button>');
+    else if (!C.achats.length && an) pied.removeChild(an);
+  }
+  function acheteConf(C, k, t) {
+    if (t - (C.achatT[k] || 0) < DELAI_APPUI) return; // un doigt qui tapote n'achète pas deux fois
+    var avant = C.sac.pts, sac = changeSac(function (x) { return acheter(x, k); });
+    C.sac = sac || lisSac();
+    if (!sac) { // tirelire vidée dans un autre onglet, ou écriture refusée : on redit ce qu'il en est
+      C.msg = C.sac.pts >= JOKERS[k].prix && C.sac.stock[k] < STOCK_MAX ? k : '';
+      peintConf(C);
+      peintConfBtn(C);
+      GG.sfx.play('wrong');
+      return;
+    }
+    C.msg = '';
+    C.achatT[k] = t;
+    C.achats.push(k);
+    peintConf(C, avant);
+    peintConfBtn(C);
+    GG.sfx.play('correct');
+    GG.haptic('success');
+    if (GG.fx.reduced()) return;
+    // la pépite s'envole du prix vers sa place au stock, où le joker apparaît
+    var a = C.zone.querySelector('.bb-jk-a-' + k), pt = a.querySelectorAll('.bb-jk-point')[sac.stock[k] - 1];
+    pt.classList.add('bb-jk-arrive');
+    GG.fx.flyTo(a.querySelector('.bb-jk-prix .bb-jk-pepite'), pt, { html: '<span style="font-size:24px;line-height:1">' + PEPITE + '</span>', duration: 430, arc: 0.45, rotate: -200, scaleTo: 0.7 });
+    setTimeout(function () {
+      if (pt.isConnected) GG.fx.burst(pt, { count: 10, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff7ac3'], size: 0.7, spread: 0.55 });
+    }, 420);
+  }
+  /* rend exactement le dernier achat de cette ouverture (jamais un joker offert) */
+  function annuleConf(C) {
+    var k = C.achats[C.achats.length - 1], avant = C.sac.pts;
+    if (!k) return;
+    var sac = changeSac(function (x) { return annulerAchat(x, k); });
+    if (sac) C.achats.pop();
+    else C.achats = []; // le joker a été joué dans un autre onglet
+    C.sac = sac || lisSac();
+    C.msg = '';
+    C.achatT = {};
+    if (!C.achats.length) C.ouvertT = Date.now(); // « Fermer » s'étale sous le doigt : il attend un peu
+    peintConf(C, avant);
+    peintConfBtn(C);
+    GG.sfx.play('back');
   }
 
   /* ================================================================
@@ -1951,7 +2465,9 @@
     var s = ctx.state, me = ctx.me, p = s.players[me];
     var solo = !!s.solo;
     var w = solo ? mondeDe(s.soloLvl) : 0, M = monde(w);
-    var html = '<div class="bb-jeu' + (solo ? '' : ' course') + '" style="--ma:' + M.a + ';--mb:' + M.b + '">';
+    // la rangée sous le plateau : la carte, puis les jokers une fois la Confiserie ouverte
+    var rangee = solo && JOKERS_ACTIFS, sac = rangee ? lisSac() : null;
+    var html = '<div class="bb-jeu' + (solo ? '' : ' course') + (rangee ? ' bb-jk-ecran' : '') + '" style="--ma:' + M.a + ';--mb:' + M.b + '">';
     // bandeau : coups, objectif, score et étoiles
     html += '<div class="bb-hud">' +
       '<div class="bb-hud-coups"><b id="bb-coups">' + (p.moves | 0) + '</b><small>coups</small></div>' +
@@ -1960,9 +2476,10 @@
       '<div class="bb-barre"><div class="bb-barre-fill" id="bb-barre"></div>' +
       '<i class="bb-bst" data-k="1">★</i><i class="bb-bst" data-k="2">★</i><i class="bb-bst" data-k="3">★</i></div></div>' +
       '</div>';
+    var repos = M.ic + ' Niveau ' + (s.soloLvl | 0) + ' · ' + M.nom;
     if (solo) {
-      html += '<div class="bb-lvl-tag"><span>' + M.ic + ' Niveau ' + (s.soloLvl | 0) + ' · ' + GG.esc(M.nom) + '</span>' +
-        '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte">🗺️ Carte</button></div>';
+      html += '<div class="bb-lvl-tag"><span' + (rangee ? ' aria-live="polite"' : '') + '>' + GG.esc(repos) + '</span>' +
+        (rangee ? '' : '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte">🗺️ Carte</button>') + '</div>';
     }
     // le plateau : les cases, les pièces, les effets
     html += '<div class="bb-stage"><div class="bb-board bb-grid">' +
@@ -1970,6 +2487,7 @@
       '<div class="bb-pieces" id="bb-pieces"></div>' +
       '<div class="bb-fxl" id="bb-fxl"></div>' +
       '</div></div>';
+    if (rangee) html += rangeeHtml(sac);
     if (!solo && s.players.length > 1) html += '<div class="mem-stats" id="bb-autres"></div>';
     html += '<div class="bb-modal-zone" id="bb-modal"></div></div>';
     el.innerHTML = html;
@@ -1981,11 +2499,16 @@
       pieces: el.querySelector('#bb-pieces'),
       fxl: el.querySelector('#bb-fxl'),
       modal: el.querySelector('#bb-modal'),
-      map: {}, pos: {}, busy: false, speed: 1, sel: -1, fxN: -1, hud: null, modalCle: ''
+      map: {}, pos: {}, busy: false, speed: 1, sel: -1, fxN: -1, hud: null, modalCle: '',
+      // les jokers : copie du sac pour l'affichage (relue à chaque écran et après chaque
+      // changeSac), joker armé, case de l'aperçu et heure de sa dernière apparition
+      sac: sac, tag: el.querySelector('.bb-lvl-tag span'), repos: repos, jk: null, vise: -1, viseT: 0,
+      msg: '', msgT: null, demo: null, nouveau: ''
     };
     el._bb = V;
     var bq = el.querySelector('[data-a="quitte"]');
     if (bq) bq.addEventListener('click', function () { confirmeCarte(V); });
+    brancheRangee(V);
     // les cases (trous, gelée, meringues)
     var th = '';
     for (var i = 0; i < NN; i++) th += '<div class="bb-tile" data-c="' + i + '"></div>';
@@ -2138,6 +2661,7 @@
       // une animation est en cours : elle se terminera sur l'état le plus récent
       return;
     }
+    if (s.phase !== 'play' || s.intro) desarme(V);
     if (frais && !neuf) {
       V.fxN = fx.n;
       V.vivant = fx.n; // ce coup a été vu en direct (sa fin de niveau sera fêtée)
@@ -2148,6 +2672,7 @@
     peintCases(V, s, p.jelly || ZEROS, p.block || ZEROS);
     placePieces(V, p.board);
     peintHud(V, s, p, null);
+    peintRangee(V);
     if (neuf && s.phase === 'play' && s.intro) entreePieces(V);
     modales(el, V, ctx);
     indiceDiffere(el, V);
@@ -2188,6 +2713,7 @@
     if (cle === V.modalCle) return;
     V.modalCle = cle;
     if (!cle) { V.modal.innerHTML = ''; return; }
+    desarme(V); // aucune fenêtre ne s'ouvre sur un joker armé
     if (cle.indexOf('intro') === 0) modaleIntro(el, V, ctx);
     else modaleResultat(el, V, ctx);
   }
@@ -2219,6 +2745,7 @@
       if (fait) return; fait = true;
       GG.sfx.play('pop');
       if (!ctx.act({ t: 'go' })) fait = false;
+      else lanceDemo(V); // le geste d'un joker tout neuf, montré une fois
     });
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () {
       if (fait) return; fait = true;
@@ -2236,6 +2763,12 @@
     if ((prog.best[lvl] | 0) < r.score) prog.best[lvl] = r.score;
     if ((prog.stars[lvl] | 0) < r.stars) prog.stars[lvl] = r.stars;
     if (r.won && lvl === prog.lvl) prog.lvl = lvl + 1;
+    // la tirelire d'abord (relue juste avant d'écrire), la carte ensuite
+    if (JOKERS_ACTIFS) changeSac(function (sac) {
+      crediter(sac, r);
+      // la réussite qui ouvre la Confiserie le dit dans sa fenêtre (der.kit, section 6.7)
+      if (ouvrir(sac, prog.lvl) && sac.der && sac.der.id === String(r.ts) + '-' + lvl) sac.der.kit = 1;
+    });
     saveProg(prog);
   }
   function modaleResultat(el, V, ctx) {
@@ -2253,6 +2786,9 @@
       else if (g.k === 'ingr') manque = 'Il manquait ' + n + ' noisette' + (n > 1 ? 's' : '') + '.';
       else manque = 'Il manquait ' + n + ' bonbon' + (n > 1 ? 's' : '') + '.';
     }
+    // la tirelire de cette réussite (sac.der) et le record du niveau, relus dans le sac
+    var sac = JOKERS_ACTIFS ? lisSac() : null, der = null, recN = sac ? sac.rec[lvl] | 0 : Math.max(prog.best[lvl] | 0, r.score);
+    if (gagne && sac && sac.der && sac.der.id === String(r.ts) + '-' + lvl) der = sac.der;
     var titres = ['Réussi !', 'Bien joué !', 'Délicieux !', 'Divin !'];
     var html = '<div class="bb-voile' + (gagne ? ' gagne' : ' perdu') + '"><div class="bb-carte bb-res" role="dialog">' +
       '<div class="bb-carte-lvl">Niveau ' + lvl + '</div>' +
@@ -2261,11 +2797,12 @@
       '<div class="bb-res-score"><span id="bb-res-pts">0</span> <small>points</small></div>' +
       (gagne && r.bonusCoups > 0 ? '<div class="bb-res-bonus">🍬 Sucre final : ' + r.bonusCoups + ' coup' + (r.bonusCoups > 1 ? 's' : '') +
         ' en réserve <b>+' + nf(r.bonus | 0) + '</b></div>' : '') +
+      (der ? gainHtml(der) : '') +
       (manque ? '<p class="bb-carte-tx">' + manque + '</p>' : '') +
-      '<p class="bb-res-best">🏅 Record du niveau : ' + nf(Math.max(prog.best[lvl] | 0, r.score)) + '</p>' +
-      (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><button class="btn" data-a="retry">↻ Rejouer</button>'
-        : '<button class="btn big jeu" data-a="retry">↻ Réessayer</button>') +
-      '<button class="btn link" data-a="map">🗺️ Carte</button></div></div>';
+      (recN > 0 || !sac ? '<p class="bb-res-best">🏅 Record du niveau : ' + nf(recN) + '</p>' : '') +
+      (gagne ? '<button class="btn big jeu" data-a="next">Niveau ' + (lvl + 1) + ' ▶</button><div class="bb-res-bas"><button class="btn" data-a="retry">↻ Rejouer</button>'
+        : '<div class="bb-jk-rab-haut"></div><button class="btn big jeu" data-a="retry">↻ Réessayer</button><div class="bb-jk-rab-bas"></div><div>') +
+      '<button class="btn link" data-a="map">🗺️ Carte</button></div></div></div>';
     V.modal.innerHTML = html;
     var carte = V.modal.querySelector('.bb-carte');
     GG.fx.bounceIn(carte);
@@ -2296,12 +2833,16 @@
       GG.sfx.play('lose');
       GG.haptic('warning');
     }
+    if (der && frais && !GG.fx.reduced()) feteGain(V, der, 520 * r.stars + 400);
     var fait = false;
     function go(a) {
       if (fait) return; fait = true;
       GG.sfx.play('tap');
+      // un Rab offert qu'on laisse est perdu : il ne se propose qu'une fois
+      if (V.modal.querySelector('.bb-jk-rab.offert')) changeSac(function (x) { if (x.rabOffert) return false; x.rabOffert = 1; });
       if (!ctx.act(a)) fait = false;
     }
+    if (!gagne && sac) poseRab(V, sac);
     var bn = V.modal.querySelector('[data-a="next"]');
     // anti double-appui : les boutons ne s'arment qu'après l'apparition de la fenêtre
     V.modal.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
@@ -2311,16 +2852,143 @@
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () { go({ t: 'backmap' }); });
   }
 
+  /* ce que la réussite a versé dans la tirelire (rien si aucun millier nouveau), et l'ouverture */
+  function gainHtml(der) {
+    return (der.plein ? '<p class="bb-jk-plein">' + PEPITE + 'Tirelire pleine</p>'
+      : der.gain > 0 ? '<p class="bb-jk-gain">' + PEPITE + '<span>+<span class="bb-jk-n">' + nf(der.gain) + '</span> pépite' + (der.gain > 1 ? 's' : '') + ' dans votre tirelire</span></p>' : '') +
+      (der.kit ? '<p class="bb-jk-ouvre">' + colle('🎁 La Confiserie ouvre : un cadeau vous attend !') + '</p>' : '');
+  }
+  /* après la dernière étoile : la pépite vole du score à la tirelire, puis la Confiserie s'annonce */
+  function feteGain(V, der, t0) {
+    var g = V.modal.querySelector('.bb-jk-gain'), plein = V.modal.querySelector('.bb-jk-plein'), o = V.modal.querySelector('.bb-jk-ouvre');
+    var ligne = g || plein, T = t0;
+    function a(e, t, f) { setTimeout(function () { if (e.isConnected) f(); }, t); }
+    [ligne, o].forEach(function (e) { if (e) e.style.visibility = 'hidden'; });
+    function arrive() {
+      GG.sfx.play('coin', { pitch: 1.6 });
+      GG.haptic('light');
+      GG.fx.pop(ligne, 1.08);
+      GG.fx.burst(ligne.querySelector('.bb-jk-pepite'), { count: 12, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff9124'], size: 0.8 });
+    }
+    if (plein) {
+      a(plein, T, function () { plein.style.visibility = ''; arrive(); });
+      T += 700;
+    } else if (g) {
+      var n = g.querySelector('.bb-jk-n'), score = V.modal.querySelector('#bb-res-pts');
+      n.textContent = '1';
+      a(g, T, function () {
+        g.style.visibility = '';
+        GG.fx.flyTo(score, g.querySelector('.bb-jk-pepite'), { html: '<span style="font-size:32px;line-height:1">' + PEPITE + '</span>', duration: 500, arc: 0.5, rotate: 220, scaleTo: 0.8 });
+      });
+      a(g, T + 500, function () {
+        arrive();
+        GG.fx.countUp(n, 1, der.gain, 600, nf);
+      });
+      T += 1400;
+    }
+    if (o) a(o, T, function () {
+      o.style.visibility = '';
+      GG.sfx.play('bell');
+      GG.haptic('success');
+      GG.fx.bounceIn(o);
+    });
+  }
+
+  /* ---------- le Rab : 5 coups de plus après un échec tout près du but ---------- */
+  /* un seul cas s'affiche, dans cet ordre : la raison du refus, l'offert, le payant, ce qui manque */
+  function poseRab(V, sac) {
+    var ctx = V.ctx, s = ctx.state, p = s.players[ctx.me], prix = JOKERS.rab.prix, plus = 'Le Rab : +' + JOKERS.rab.coups + ' coups · ';
+    var haut = V.modal.querySelector('.bb-jk-rab-haut'), bas = V.modal.querySelector('.bb-jk-rab-bas');
+    haut.innerHTML = bas.innerHTML = '';
+    if (!sac.kit || !s.res || s.res.bloque) return;
+    var non = refusRab(s, p);
+    if (!non && !sac.rabOffert) haut.innerHTML = '<button class="bb-jk-rab offert" data-a="rab" aria-label="Le Rab offert : ' + JOKERS.rab.coups + ' coups de plus">' + plus + 'Offert</button>';
+    else if (!non && sac.pts >= prix) bas.innerHTML = '<button class="btn bb-jk-rab" data-a="rab"></button>';
+    else {
+      if (!non) non = 'Le Rab coûte ' + pepites(prix) + ' : il vous en manque ' + nf(prix - sac.pts) + '.';
+      if (non !== 'Rien à reprendre.') bas.innerHTML = '<p class="bb-jk-rab-non">' + colle(GG.esc(non)) + '</p>';
+      return;
+    }
+    var bouton = V.modal.querySelector('[data-a="rab"]'), offert = bouton.classList.contains('offert'), confT = 0, retour = 0, fait = false;
+    function repos() { // le Rab payant, avant son premier appui
+      confT = 0;
+      bouton.classList.remove('confirme');
+      bouton.innerHTML = '<span>' + plus + PEPITE + nf(prix) + '</span>';
+      bouton.setAttribute('aria-label', 'Le Rab : ' + JOKERS.rab.coups + ' coups de plus pour ' + pepites(prix));
+    }
+    if (!offert) repos();
+    bouton.addEventListener('click', function () {
+      if (fait) return;
+      if (!offert) {
+        var t = Date.now();
+        if (!confT) { // premier appui : on demande confirmation, 4 secondes
+          confT = t;
+          bouton.classList.add('confirme');
+          bouton.innerHTML = '<span>Confirmer · ' + PEPITE + nf(prix) + '</span>';
+          bouton.setAttribute('aria-label', 'Confirmer le Rab : ' + pepites(prix));
+          GG.sfx.play('tap');
+          retour = setTimeout(function () { if (bouton.isConnected) repos(); }, 4000);
+          return;
+        }
+        if (t - confT < 500) return; // le texte doit avoir été vu : un double appui ne paie pas
+        clearTimeout(retour);
+      }
+      if (refusRab(s, p)) return;
+      var pris = changeSac(function (x) { return payerRab(x, offert); });
+      if (!pris) { // pris ou dépensé dans un autre onglet : la fenêtre redit ce qu'il en est
+        GG.sfx.play('wrong');
+        poseRab(V, lisSac());
+        return;
+      }
+      fait = true;
+      var avant = {}, id;
+      for (id in V.pos) avant[id] = V.pos[id];
+      if (ctx.act({ t: 'rab' }) === false) {
+        // plateau sans échange, même mélangé : la coque l'a dit, on rend exactement ce qui a été pris
+        changeSac(function (x) { rembourserRab(x, offert); });
+        if (bouton.isConnected) poseRab(V, lisSac());
+        return;
+      }
+      V.sac = lisSac();
+      peintRangee(V);
+      feteRab(V, avant);
+    });
+  }
+  /* la partie repart : le compteur remonte de 0 à 5 (et, si le plateau a dû être mélangé, il le montre) */
+  function feteRab(V, avant) {
+    var ec = V.root.querySelector('#bb-coups'), rond = ec.parentNode, n = JOKERS.rab.coups, bouge = 0, id;
+    GG.sfx.play('reveal');
+    GG.haptic('success');
+    if (GG.fx.reduced() || !aLEcran(V)) return;
+    GG.fx.countUp(ec, 0, n, 600, function (v) { // (un coup joué aussitôt garde le dernier mot)
+      var q = V.ctx.state.players[V.me];
+      return q.moves === n ? v : q.moves;
+    });
+    GG.fx.pop(rond, 1.35);
+    GG.fx.burst(rond, { count: 18, shape: 'star', colors: ['#ffd23f', '#fff3b0', '#ff7ac3'] });
+    GG.fx.floatText(rond, '+' + n, { color: '#ffe27a', size: 40, dy: -34, duration: 1300 });
+    for (id in V.pos) {
+      if (avant[id] === undefined || avant[id] === V.pos[id] || !V.map[id]) continue;
+      bouge++;
+      anime(V.map[id], [{ transform: posCss(avant[id]) }, { transform: 'translate(350%,350%) scale(.6)', offset: 0.5 }, { transform: posCss(V.pos[id]) }],
+        { duration: 620, easing: 'cubic-bezier(.5,0,.3,1)' });
+    }
+    if (bouge) banniere(V, 'Plus de coup possible : on mélange !', 'melange');
+  }
+
   /* quitter le niveau en cours pour la carte (après confirmation) */
   function confirmeCarte(V) {
     var ctx = V.ctx, s = ctx.state;
     if (V.busy || s.phase !== 'play') return;
     if (s.intro) { ctx.act({ t: 'backmap' }); return; }
+    finDemo(V);
+    desarme(V);
     GG.sfx.play('open');
     V.modalCle = 'quitte';
     V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte" role="dialog" aria-label="Quitter le niveau">' +
       '<div class="bb-carte-lvl">Quitter le niveau ?</div>' +
-      '<p class="bb-carte-tx">Le niveau en cours sera perdu. Vous pourrez le recommencer depuis la carte.</p>' +
+      '<p class="bb-carte-tx">Le niveau en cours sera perdu. Vous pourrez le recommencer depuis la carte.' +
+      (nbJoue(s, 'cuillere') || nbJoue(s, 'croix') ? ' Les jokers déjà joués ne sont pas rendus.' : '') + '</p>' +
       '<button class="btn big jeu" data-a="reste">Continuer à jouer</button>' +
       '<button class="btn" data-a="part">🗺️ Retour à la carte</button></div></div>';
     GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
@@ -2367,7 +3035,7 @@
       var i = caseDe(e);
       if (i < 0) return;
       finIndice(V);
-      touche = { i: i, x: e.clientX, y: e.clientY, id: e.pointerId, bouge: false };
+      touche = { i: i, x: e.clientX, y: e.clientY, id: e.pointerId, bouge: false, t: Date.now() };
       var pe = pieceEn(V, i);
       if (pe) pe.classList.add('presse');
       try { board.setPointerCapture(e.pointerId); } catch (err) {}
@@ -2383,6 +3051,7 @@
         return;
       }
       touche.bouge = true;
+      desarme(V); // glisser un bonbon, c'est jouer un coup : le joker armé se range
       if (pe) { pe.firstChild.style.translate = ''; pe.classList.remove('presse'); }
       var a = touche.i, c = COLC[a], cible;
       if (Math.abs(dx) > Math.abs(dy)) cible = dx > 0 ? (c < N - 1 ? a + 1 : -1) : (c > 0 ? a - 1 : -1);
@@ -2397,6 +3066,7 @@
       var pe = pieceEn(V, t0.i);
       if (pe) { pe.firstChild.style.translate = ''; pe.classList.remove('presse'); }
       if (t0.bouge || e.type === 'pointercancel') return;
+      if (V.jk) { viseCase(V, t0.i, t0.t); return; }
       var cur = V.sel;
       if (cur === -1 || cur === t0.i) {
         V.sel = cur === t0.i ? -1 : t0.i;
@@ -2448,7 +3118,457 @@
   }
 
   /* ================================================================
-   * RENDU — 7. le film d'un coup : échange, éclatements, chutes…
+   * RENDU — 7. les jokers en jeu : la rangée sous le plateau, la visée en deux temps,
+   * l'achat sur place, la démonstration du geste. Le joker armé vit dans la vue (V.jk,
+   * V.vise), jamais dans l'état. Prix, limites et stock se lisent dans JOKERS et le sac.
+   * (aucun rnd ni ri ici : le hasard du jeu n'est tiré que par un coup joué)
+   * ================================================================ */
+  var DELAI_TIR = 350; // ms entre l'apparition de l'aperçu et le toucher qui déclenche
+  var JK_ECRAN = {
+    cuillere: {
+      court: 'Cuillère', bit: 1, limite: 'plus de cuillère dans cette partie',
+      vise: 'Touchez la case à croquer', tire: 'Touchez-la encore pour croquer',
+      vide: 'Plus de cuillère en stock.', achat: 'En acheter une pour ',
+      neuf: 'Nouveau : touchez Cuillère, puis deux fois une case',
+      un: 'une Petite Cuillère', effet: 'Croque la case de votre choix.'
+    },
+    croix: {
+      court: 'Éclair', bit: 2, limite: 'plus d’Éclair dans cette partie',
+      vise: 'Visez une case : ligne et colonne', tire: 'Touchez-la encore pour lancer l’Éclair',
+      vide: 'Plus d’Éclair en stock.', achat: 'En acheter un pour ',
+      neuf: 'Nouveau : touchez Éclair, puis deux fois une case',
+      un: 'un Éclair', effet: 'Vide toute une ligne et toute une colonne.'
+    }
+  };
+  /* la pépite dessinée (toujours muette : le nom accessible du bouton dit l'unité) */
+  var PEPITE = '<i class="bb-jk-pepite" aria-hidden="true"></i>';
+  /* la ponctuation double reste collée à son mot en fin de ligne (le texte, lui, ne change pas) */
+  function colle(h) { return h.replace(/([^\s>]+) ([:!?])/g, '<span class="bb-jk-colle">$1 $2</span>'); }
+  function pepites(n) { return nf(n) + ' pépite' + (n > 1 ? 's' : ''); }
+  function dessinJoker(k, cls) { return '<i class="bb-jk-ic bb-jk-i-' + k + (cls ? ' ' + cls : '') + '" aria-hidden="true"></i>'; }
+
+  /* ---------- la rangée ---------- */
+  function rangeeHtml(sac) {
+    var ouverte = sac.kit >= 1, h = '<div class="bb-jk-rangee' + (ouverte ? '' : ' bb-jk-seule') + '">' +
+      '<button class="bb-carte-btn" data-a="quitte" aria-label="Revenir à la carte"><span aria-hidden="true">🗺️</span> Carte</button>';
+    if (ouverte) {
+      ['cuillere', 'croix'].forEach(function (k) {
+        h += '<button class="bb-jk-btn bb-jk-b-' + k + '" data-jk="' + k + '" aria-pressed="false">' + dessinJoker(k) +
+          '<span class="bb-jk-tx"><b>' + JK_ECRAN[k].court + '</b><span class="bb-jk-pastille"></span></span></button>';
+      });
+    }
+    return h + '</div>';
+  }
+  function brancheRangee(V) {
+    Array.prototype.forEach.call(V.root.querySelectorAll('.bb-jk-btn'), function (b) {
+      b.addEventListener('click', function () { appuieJoker(V, b.getAttribute('data-jk')); });
+    });
+  }
+  /* stock, prix, limite, joker armé : les boutons collent à la vue (jamais de lecture du
+     stockage ici : V.sac est relu à chaque écran et après chaque changement) */
+  function peintRangee(V) {
+    if (!V.sac || !V.ctx) return;
+    var s = V.ctx.state;
+    Array.prototype.forEach.call(V.root.querySelectorAll('.bb-jk-btn'), function (b) {
+      var k = b.getAttribute('data-jk'), J = JOKERS[k], n = V.sac.stock[k] | 0, fini = nbJoue(s, k) >= J.parTentative;
+      var p = b.querySelector('.bb-jk-pastille');
+      var h = (fini ? 'max' : n > 0 ? '×' + n : PEPITE + nf(J.prix));
+      if (p.getAttribute('data-h') !== h) {
+        p.innerHTML = h;
+        p.setAttribute('data-h', h);
+        p.classList.toggle('bb-jk-prix-la', !fini && n <= 0);
+      }
+      b.setAttribute('aria-label', J.nom + ' : ' + (fini ? JK_ECRAN[k].limite : n > 0 ? n + ' en stock' : pepites(J.prix)));
+      b.setAttribute('aria-pressed', V.jk === k ? 'true' : 'false');
+      b.classList.toggle('max', fini);
+      b.classList.toggle('bb-jk-nouveau', V.nouveau === k);
+      // sans effet pendant un film, l'intro et hors du jeu, mais sans changer d'aspect (CSS)
+      b.disabled = fini || V.busy || s.phase !== 'play' || !!s.intro;
+    });
+  }
+  /* la ligne au-dessus du plateau : le niveau, ou la consigne du joker armé */
+  function peintTag(V) {
+    if (!V.tag) return;
+    var J = V.jk && JK_ECRAN[V.jk];
+    var tx = V.msg || (V.demo && V.demo.tx) || (J ? (V.vise >= 0 ? J.tire : J.vise) : '');
+    if (V.tag.textContent !== (tx || V.repos)) V.tag.textContent = tx || V.repos;
+    V.tag.parentNode.classList.toggle('bb-jk-consigne', !!tx);
+  }
+  function message(V, tx, ms) {
+    clearTimeout(V.msgT);
+    V.msg = tx || '';
+    if (tx) V.msgT = setTimeout(function () { V.msg = ''; peintTag(V); }, ms);
+    peintTag(V);
+  }
+
+  /* ---------- armer, viser, tirer ---------- */
+  var vueJk = null;       // la vue dont un joker est armé ou montré
+  var ecouteJk = false;
+  /* un seul écouteur pour tout le module : toucher hors du plateau range le joker armé,
+     et le premier toucher arrête la démonstration (il compte ensuite normalement) */
+  function surveille(V) {
+    vueJk = V;
+    if (ecouteJk) return;
+    ecouteJk = true;
+    document.addEventListener('pointerdown', function (e) {
+      var W = vueJk, c = e.target;
+      if (!W || !W.root.isConnected) return;
+      var D = W.demo;
+      finDemo(W);
+      // montrée mais interrompue : la phrase qui dit le geste reste un peu (armer l'efface)
+      if (D && D.vu) message(W, JK_ECRAN[D.k].neuf, 3000);
+      if (!W.jk || !c || !c.closest || c.closest('.bb-board') || c.closest('.bb-jk-btn')) return;
+      // (un autre bouton a déjà son propre son)
+      desarme(W, !c.closest('button'));
+    }, true);
+  }
+  function appuieJoker(V, k) {
+    var s = V.ctx.state;
+    if (V.busy || s.phase !== 'play' || s.intro || nbJoue(s, k) >= JOKERS[k].parTentative) return;
+    if (V.jk === k) { desarme(V, true); return; }
+    V.sac = lisSac(); // (l'autre onglet a pu jouer ou acheter)
+    if (V.sac.stock[k] <= 0) { feuilleAchat(V, k); return; }
+    arme(V, k);
+    GG.sfx.play('toggle');
+    GG.haptic('select');
+  }
+  function arme(V, k) {
+    finDemo(V);
+    effaceApercu(V);
+    V.jk = k;
+    V.sel = -1;
+    marqueSel(V);
+    finIndice(V);
+    V.board.classList.add('bb-jk-vise');
+    V.board.setAttribute('data-vise', k);
+    if (V.nouveau === k) V.nouveau = '';
+    if (GG.fx.reduced()) apprend(V, k);
+    surveille(V);
+    peintRangee(V);
+    message(V, '');
+  }
+  function desarme(V, son) {
+    if (!V.jk) return;
+    V.jk = null;
+    effaceApercu(V);
+    V.board.classList.remove('bb-jk-vise');
+    V.board.removeAttribute('data-vise');
+    peintRangee(V);
+    message(V, '');
+    if (son) GG.sfx.play('back');
+  }
+  function effaceApercu(V) {
+    V.vise = -1;
+    var a = V.fxl.querySelector('.bb-jk-apercu');
+    if (a) a.parentNode.removeChild(a);
+  }
+  /* un toucher du plateau, joker armé (t : l'heure où le doigt s'est posé) */
+  function viseCase(V, i, t) {
+    var s = V.ctx.state, p = s.players[V.me], k = V.jk;
+    if (V.busy || s.phase !== 'play' || s.intro) { desarme(V); return; }
+    var non = refusJoker(s, p, k, i);
+    if (non) {
+      effaceApercu(V);
+      GG.fx.shake(pieceEn(V, i) || V.tiles.children[i], 0.6);
+      GG.sfx.play('wrong');
+      GG.haptic('light');
+      message(V, non, 1500);
+      return;
+    }
+    if (i !== V.vise) {
+      effaceApercu(V);
+      V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-apercu" data-c="' + i + '">' + apercuHtml(V, k, i) + '</div>');
+      V.vise = i;
+      V.viseT = Date.now(); // (à chaque apparition, y compris déplacé : le délai repart de là)
+      message(V, '');
+      GG.sfx.play('tick');
+      return;
+    }
+    // le second toucher ne compte que bien séparé du premier : un double appui ne tire pas
+    var ecart = t - V.viseT;
+    if (ecart >= 0 && ecart < DELAI_TIR) { GG.sfx.play('tick'); return; }
+    tireJoker(V, k, i);
+  }
+  /* le débit d'abord (dans le stockage), l'action ensuite, remboursée si elle ne part pas */
+  function tireJoker(V, k, i) {
+    var ctx = V.ctx;
+    var sac = changeSac(function (x) {
+      if (!prendre(x, k)) return false;
+      x.demo |= JK_ECRAN[k].bit; // qui l'a joué n'a plus besoin de la démonstration
+    });
+    V.sac = sac || lisSac();
+    desarme(V);
+    if (!sac) { // stock vidé dans un autre onglet, ou mémoire du téléphone refusée : rien ne part
+      peintRangee(V);
+      GG.sfx.play('wrong');
+      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
+      return;
+    }
+    if (ctx.act({ t: 'joker', k: k, i: i }) === false) {
+      changeSac(function (x) { rendre(x, k); });
+      V.sac = lisSac();
+      peintRangee(V);
+    }
+  }
+
+  /* ---------- l'aperçu : la cuillère posée sur la case, ou la ligne et la colonne allumées ---------- */
+  function surCase(i) { return 'left:' + (COLC[i] * 12.5) + '%;top:' + (ROWC[i] * 12.5) + '%'; }
+  var CUIL_T = 2.2; // taille de la cuillère, en cases
+  function cuilHtml(i) {
+    // le cuilleron couvre la case ; le manche reste sur le plateau : vers la gauche près du bord
+    // droit, vers le bas sur la première ligne (il ne cache jamais la consigne)
+    var g = COLC[i] >= 6, b = ROWC[i] === 0;
+    return '<div class="bb-jk-cuil' + (g ? ' bb-jk-gauche' : '') + (b ? ' bb-jk-bas' : '') +
+      '" style="left:' + ((COLC[i] + 0.5 - (g ? 1 - CUIL_X : CUIL_X) * CUIL_T) * 12.5).toFixed(2) +
+      '%;top:' + ((ROWC[i] + 0.5 - (b ? 1 - CUIL_Y : CUIL_Y) * CUIL_T) * 12.5).toFixed(2) + '%">' + dessinJoker('cuillere') + '</div>';
+  }
+  function croixHtml(V, i) {
+    var holes = V.ctx.state.holes || ZEROS, h = '';
+    for (var j = 0; j < NN; j++) {
+      if (holes[j] || (ROWC[j] !== ROWC[i] && COLC[j] !== COLC[i])) continue;
+      h += '<b class="bb-jk-lueur' + (j === i ? ' bb-jk-coeur' : '') + '" style="' + surCase(j) + '"></b>';
+    }
+    return h;
+  }
+  function apercuHtml(V, k, i) {
+    if (k === 'cuillere') return '<b class="bb-jk-cible" style="' + surCase(i) + '"></b>' + cuilHtml(i);
+    return croixHtml(V, i) + '<span class="bb-jk-viseur" style="' + surCase(i) + '">' + dessinJoker('croix') + '</span>';
+  }
+
+  /* ---------- acheter sans quitter le niveau (stock vide) ---------- */
+  function feuilleAchat(V, k) {
+    desarme(V);
+    V.modalCle = 'achat';
+    GG.sfx.play('open');
+    dessineAchat(V, k);
+    GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
+  }
+  function dessineAchat(V, k) {
+    var J = JOKERS[k], T = JK_ECRAN[k], reste = V.sac.pts - J.prix;
+    V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte bb-jk-feuille" role="dialog" aria-label="' + GG.esc(J.nom) + '">' +
+      '<div class="bb-jk-vitrine bb-jk-v-' + k + '">' + dessinJoker(k) + '</div><div class="bb-carte-lvl">' + GG.esc(J.nom) + '</div>' +
+      (reste >= 0
+        ? '<p class="bb-carte-tx">' + T.vide + ' ' + T.achat + pepites(J.prix) + ' ?</p>' +
+          '<p class="bb-carte-tx">Il vous restera ' + pepites(reste) + '.</p>' +
+          '<button class="btn big jeu" data-a="achete" aria-label="Acheter pour ' + pepites(J.prix) + '">Acheter · ' + PEPITE + nf(J.prix) + '</button>' +
+          '<button class="btn" data-a="garde">Garder mes pépites</button>'
+        : '<p class="bb-carte-tx">Il vous manque ' + pepites(-reste) + '. Chaque record battu remplit la tirelire.</p>' +
+          '<button class="btn" data-a="garde">Fermer</button>') + '</div></div>';
+    var bs = V.modal.querySelectorAll('button'), fait = false;
+    // anti double-appui, comme la fenêtre de résultat
+    Array.prototype.forEach.call(bs, function (b) { b.disabled = true; });
+    setTimeout(function () { Array.prototype.forEach.call(bs, function (b) { b.disabled = false; }); }, 350);
+    function ferme() {
+      if (fait) return false;
+      fait = true;
+      V.modalCle = '';
+      V.modal.innerHTML = '';
+      return true;
+    }
+    V.modal.querySelector('[data-a="garde"]').addEventListener('click', function () {
+      if (ferme()) GG.sfx.play('close');
+    });
+    var ba = V.modal.querySelector('[data-a="achete"]');
+    if (ba) ba.addEventListener('click', function () {
+      if (fait) return;
+      var sac = changeSac(function (x) { return acheter(x, k); });
+      V.sac = sac || lisSac();
+      // (rien d'écrit et rien au stock : la feuille se redessine et redit ce qui manque)
+      if (!sac && V.sac.stock[k] <= 0) { GG.sfx.play('wrong'); dessineAchat(V, k); peintRangee(V); return; }
+      ferme();
+      arme(V, k);
+      GG.sfx.play('correct');
+      GG.haptic('success');
+    });
+  }
+
+  /* ---------- la découverte : le vrai geste, montré une fois par joker ---------- */
+  function apprend(V, k) {
+    var bit = JK_ECRAN[k].bit;
+    if (V.sac && (V.sac.demo & bit)) return;
+    var sac = changeSac(function (x) { x.demo |= bit; });
+    if (sac) V.sac = sac;
+  }
+  /* la case montrée : le bonbon ordinaire le plus proche du centre (toujours la même) */
+  function caseDemo(V) {
+    var p = V.ctx.state.players[V.me], best = -1, bd = 1e9;
+    [27, 28, 35, 36].concat(TOUTES).forEach(function (i) {
+      var pc = p.board[i], d = Math.abs(ROWC[i] - 3.5) + Math.abs(COLC[i] - 3.5);
+      if (pc && pc.t >= 0 && !pc.s && !(p.block && p.block[i]) && d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  var TOUTES = [];
+  for (var qd = 0; qd < NN; qd++) TOUTES.push(qd);
+  /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
+     suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
+  function lanceDemo(V) {
+    if (!V.sac || !JOKERS_ACTIFS || V.busy || !aLEcran(V) || V.ctx.state.phase !== 'play') return;
+    var sac = V.sac = lisSac(), k = '';
+    ['croix', 'cuillere'].forEach(function (j) { if (sac.stock[j] > 0 && !(sac.demo & JK_ECRAN[j].bit)) k = j; });
+    if (!k) return;
+    if (GG.fx.reduced()) { // sans animation : le bouton est cerclé d'or, une phrase dit le geste
+      V.nouveau = k;
+      peintRangee(V);
+      message(V, JK_ECRAN[k].neuf, 3000);
+      return;
+    }
+    var i = caseDemo(V), b = V.root.querySelector('.bb-jk-btn[data-jk="' + k + '"]');
+    if (i < 0 || !b) return;
+    var D = V.demo = { k: k, tx: '', vu: false, el: null, b: b, t: [] };
+    surveille(V);
+    function plusTard(ms, f) {
+      D.t.push(setTimeout(function () {
+        if (V.demo !== D) return;
+        if (!aLEcran(V)) { finDemo(V); return; }
+        f();
+      }, ms));
+    }
+    plusTard(250, function () { // 1. le bouton s'arme
+      b.classList.add('bb-jk-montre');
+      D.tx = JK_ECRAN[k].neuf; // (jamais « touchez-la encore » : rien n'est armé, l'enfant serait déçu)
+      peintTag(V);
+    });
+    plusTard(800, function () { // 2. un premier toucher pose l'aperçu
+      V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-fantome">' + apercuHtml(V, k, i) +
+        '<b class="bb-jk-touche" style="' + surCase(i) + '"></b></div>');
+      D.el = V.fxl.lastChild;
+      D.vu = true;
+      GG.sfx.play('tick');
+    });
+    plusTard(1300, function () { // 3. … le second le déclenche : la case (ou la croix) brille
+      D.el.insertAdjacentHTML('beforeend', '<b class="bb-jk-touche" style="' + surCase(i) + '"></b>');
+      D.el.classList.add('bb-jk-brille');
+    });
+    plusTard(2450, function () { finDemo(V); });
+  }
+  function finDemo(V) {
+    var D = V.demo;
+    if (!D) return;
+    V.demo = null;
+    D.t.forEach(function (x) { clearTimeout(x); });
+    if (D.el && D.el.parentNode) D.el.parentNode.removeChild(D.el);
+    D.b.classList.remove('bb-jk-montre');
+    if (D.vu) apprend(V, D.k);
+    peintTag(V);
+  }
+
+  /* ---------- le film d'un joker : l'élan (avant la vague), puis l'impact (avec elle) ---------- */
+  function elanJoker(V, st) {
+    return st.joker === 'croix' ? elanEclair(V, st.at) : elanCuillere(V, st.at);
+  }
+  /* un mot qui jaillit sur le plateau (x, y en cases) */
+  function cri(V, texte, x, y, cls) {
+    var d = document.createElement('div');
+    d.className = 'bb-jk-cri ' + cls;
+    d.style.left = (x * 12.5) + '%';
+    d.style.top = (y * 12.5) + '%';
+    d.textContent = texte;
+    V.fxl.appendChild(d);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1100);
+  }
+  /* l'impact pousse les bonbons d'à côté, qui reviennent : dir(ligne, colonne) → [dx, dy, délai] ou rien */
+  function souffle(V, force, dir) {
+    for (var id in V.pos) {
+      var i = V.pos[id], q = dir(ROWC[i], COLC[i]);
+      if (!q || !V.map[id]) continue;
+      anime(V.map[id].firstChild, [{ transform: 'translate(0,0) scale(1)' },
+        { transform: 'translate(' + (q[0] * force) + '%,' + (q[1] * force) + '%) scale(.92)', offset: 0.35 }, { transform: 'translate(0,0) scale(1)' }],
+      { duration: 340 / V.speed, delay: q[2] / V.speed, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+    }
+  }
+  /* la Petite Cuillère : elle s'élève, plonge, écrase le bonbon et repart avec sa bouchée */
+  function elanCuillere(V, i) {
+    var v = V.speed, r0 = ROWC[i], c0 = COLC[i], pc = pieceEn(V, i);
+    var bouchee = pc && !/ b[12]/.test(V.tiles.children[i].className) ? (/bbs-[\w-]+/.exec(pc.firstChild.className) || ['bbs-m1'])[0] : 'bbs-m1';
+    var teinte = pc && TINTS[+pc.getAttribute('data-t')] || '#fff3e0';
+    V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-film">' + cuilHtml(i) + '</div>');
+    var cuil = V.fxl.lastChild.querySelector('.bb-jk-ic');
+    GG.sfx.play('whoosh', { pitch: 1.5, volume: 0.45 });
+    anime(cuil, [{ transform: 'translate(3%,-5%) rotate(2deg) scale(1)', easing: 'ease-out' },
+      { transform: 'translate(12%,-34%) rotate(20deg) scale(1.18)', offset: 0.52, easing: 'cubic-bezier(.6,0,1,.6)' },
+      { transform: 'translate(0,0) rotate(-12deg) scale(.98)' }], { duration: 330 / v, fill: 'forwards' });
+    return {
+      pause: 330,
+      impact: function () {
+        cuil.innerHTML = '<span class="bb-jk-bouchee ' + bouchee + '"></span>';
+        anime(cuil, [{ transform: 'translate(0,0) rotate(-12deg) scale(.98)', opacity: 1 },
+          { transform: 'translate(-5%,5%) rotate(-30deg) scale(1.02)', opacity: 1, offset: 0.24, easing: 'cubic-bezier(.3,0,.3,1)' },
+          { transform: 'translate(8%,-42%) rotate(4deg) scale(1.22)', opacity: 1, offset: 0.7 },
+          { transform: 'translate(14%,-70%) rotate(10deg) scale(1.1)', opacity: 0 }], { duration: 640 / v, fill: 'forwards' });
+        GG.fx.burst(centreCase(V, i), { count: 18, colors: [teinte, '#ffffff', '#ffd9ec'], shape: 'circle', size: 0.75, spread: 1.1 });
+        GG.fx.burst(centreCase(V, i), { count: 6, colors: ['#fff3b0', '#ffffff'], shape: 'star', size: 0.8, spread: 0.7 });
+        GG.haptic('medium');
+        souffle(V, 9, function (r, c) {
+          var dr = r - r0, dc = c - c0;
+          return Math.abs(dr) <= 1 && Math.abs(dc) <= 1 ? [dc, dr, 0] : null;
+        });
+        // « Miam ! » là où le manche ne passe pas
+        var bord = c0 < 2 ? 1 : c0 > 5 ? -1 : 0;
+        cri(V, 'Miam !', bord ? c0 + 0.5 + 2.3 * bord : Math.max(1, c0 - 1.25), r0 + (bord && r0 ? 0.9 : 0.2), 'bb-jk-miam');
+      }
+    };
+  }
+  /* un trait de foudre en zigzag de (x0, y0) à (x1, y1), plateau de 800 × 800 */
+  function zigzag(x0, y0, x1, y1, amp) {
+    var dx = x1 - x0, dy = y1 - y0, L = Math.sqrt(dx * dx + dy * dy) || 1, n = Math.max(3, Math.round(L / 64));
+    var d = 'M' + x0.toFixed(0) + ' ' + y0.toFixed(0);
+    for (var k = 1; k < n; k++) {
+      var t = (k + (Math.random() - 0.5) * 0.5) / n, e = (k % 2 ? 1 : -1) * amp * (0.45 + Math.random() * 0.75);
+      d += ' L' + (x0 + dx * t - dy / L * e).toFixed(0) + ' ' + (y0 + dy * t + dx / L * e).toFixed(0);
+    }
+    return d + ' L' + x1.toFixed(0) + ' ' + y1.toFixed(0);
+  }
+  function trait(d) { return '<path class="bb-jk-halo" d="' + d + '"/><path class="bb-jk-arc" d="' + d + '"/><path class="bb-jk-ame" d="' + d + '"/>'; }
+  /* l'Éclair : le plateau s'assombrit, la foudre tombe sur la case, puis la ligne et la colonne
+     s'embrasent depuis elle. Tout est posé une fois et ne bouge que par transform et opacity ;
+     la foudre crépite en alternant deux dessins, sans rien recalculer. */
+  function elanEclair(V, i) {
+    var v = V.speed, r0 = ROWC[i], c0 = COLC[i], x = c0 * 100 + 50, y = r0 * 100 + 50;
+    var ciel = x < 400 ? x + 210 : x - 210;
+    function coup() {
+      // un tronc venu de plus haut que le plateau, et deux branches
+      var xm = ciel + (x - ciel) * 0.45, ym = -190 + (y + 190) * 0.45, s = x < 400 ? 1 : -1;
+      return zigzag(ciel, -190, x, y, 34) + ' ' + zigzag(xm, ym, xm + 150 * s, ym + 110, 20) + ' ' + zigzag(xm - 30 * s, ym + 40, xm - 170 * s, ym + 130, 18);
+    }
+    V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-film bb-jk-nuit"></div><div class="bb-jk-film bb-jk-charge">' + croixHtml(V, i) + '</div>' +
+      '<svg class="bb-jk-film bb-jk-foudre" viewBox="0 0 800 800" aria-hidden="true" style="animation-delay:' + Math.round(210 / v) + 'ms"><g>' +
+      trait(coup()) + '</g><g>' + trait(coup()) + '</g></svg>');
+    GG.sfx.play('whoosh', { pitch: 1.7, volume: 0.7 });
+    return {
+      pause: 340,
+      impact: function () {
+        var gx = (c0 + 0.5) * 12.5, gy = (r0 + 0.5) * 12.5, centre = 'left:' + gx + '%;top:' + gy + '%';
+        V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-flash fort bb-jk-eclat" style="--x:' + gx + '%;--y:' + gy + '%"></div>' +
+          '<svg class="bb-jk-film bb-jk-arcs" viewBox="0 0 800 800" aria-hidden="true"><g>' +
+          trait(zigzag(x, y, -20, y, 26) + ' ' + zigzag(x, y, 820, y, 26) + ' ' + zigzag(x, y, x, -20, 26) + ' ' + zigzag(x, y, x, 820, 26)) + '</g><g>' +
+          trait(zigzag(x, y, -20, y, 34) + ' ' + zigzag(x, y, 820, y, 34) + ' ' + zigzag(x, y, x, -20, 34) + ' ' + zigzag(x, y, x, 820, 34)) + '</g></svg>' +
+          '<div class="bb-onde bb-jk-onde" style="' + centre + '"></div><div class="bb-onde bb-jk-onde bb-jk-onde2" style="' + centre + '"></div>');
+        var ELEC = ['#ffffff', '#ffe066', '#8fe9ff', '#c9a2ff'];
+        GG.fx.burst(centreCase(V, i), { count: 34, shape: 'spark', colors: ELEC, spread: 1.9, size: 1.3 });
+        GG.fx.burst(centreCase(V, i), { count: 14, shape: 'star', colors: ['#fff3b0', '#ffd23f', '#ffffff'], spread: 1.3 });
+        // les étincelles courent jusqu'aux bouts de la ligne et de la colonne
+        [[r0, 0], [r0, N - 1], [0, c0], [N - 1, c0]].forEach(function (q) {
+          var loin = Math.max(Math.abs(q[0] - r0), Math.abs(q[1] - c0));
+          if (loin < 2) return;
+          setTimeout(function () {
+            if (aLEcran(V)) GG.fx.burst(centreCase(V, q[0] * N + q[1]), { count: 11, shape: 'spark', colors: ELEC, spread: 1.1, size: 1.1 });
+          }, 26 * loin / V.speed);
+        });
+        secoue(V);
+        GG.haptic([35, 25, 14, 20, 50]);
+        souffle(V, 13, function (r, c) {
+          var dr = r - r0, dc = c - c0, ar = Math.abs(dr), ac = Math.abs(dc);
+          if (ar !== 1 && ac !== 1) return null;
+          return [ac === 1 ? dc : 0, ar === 1 ? dr : 0, 24 * Math.max(ar, ac)];
+        });
+        cri(V, 'Fulgurant !', 4, r0 <= 3 ? 6 : 1.7, 'bb-jk-fulgurant');
+      }
+    };
+  }
+
+  /* ================================================================
+   * RENDU — 8. le film d'un coup : échange, éclatements, chutes…
    * ================================================================ */
   function attends(V, ms) {
     return new Promise(function (res) { setTimeout(res, Math.max(0, ms / (V.speed || 1))); });
@@ -2477,6 +3597,9 @@
     V.speed = 1;
     V.fin = null;
     finIndice(V);
+    finDemo(V);
+    desarme(V);
+    peintRangee(V); // boutons sans effet pendant le film
     var s = ctx.state, p = s.players[V.me];
     var reduit = GG.fx.reduced();
     // on repart de l'instantané d'avant le coup
@@ -2535,6 +3658,7 @@
       peintCases(V, s2, p2.jelly, p2.block);
       placePieces(V, p2.board);
       peintHud(V, s2, p2, null);
+      peintRangee(V);
       modales(el, V, ctx2);
       indiceDiffere(el, V);
     }
@@ -2542,8 +3666,9 @@
   }
 
   function valeursAvant(s, p, fx) {
-    var vals = { moves: p.moves + 1, score: p.score - (fx.gain | 0), restes: [], goalDone: false };
-    if (s.phase === 'result' && fx.bonusMoves) vals.moves = fx.bonusMoves + 1;
+    var cout = fx.cout === undefined ? 1 : fx.cout;
+    var vals = { moves: p.moves + cout, score: p.score - (fx.gain | 0), restes: [], goalDone: false };
+    if (s.phase === 'result' && fx.bonusMoves) vals.moves = fx.bonusMoves + cout;
     var restes = restesObjectif(s, p);
     // on « rembobine » l'objectif
     var parCle = {};
@@ -2616,8 +3741,13 @@
       anime(c, [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.3)', filter: 'brightness(1.8)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 260 });
     });
     var pause = st.transform.length ? 240 : 0;
+    // un joker : la cuillère plonge, ou la foudre tombe, AVANT que la vague n'éclate
+    var croix = st.joker === 'croix', cuil = st.joker === 'cuillere', film = null;
+    if (st.joker) { film = elanJoker(V, st); pause = film.pause; }
     return attends(V, pause).then(function () {
       var sons = [];
+      if (croix) { sons.push('explosion'); dur = 540; }
+      if (cuil) dur = 440;
       // éclairs du sucre magique vers chaque bonbon de la couleur
       if (st.eats.length) {
         var svg = '<svg class="bb-eclairs" viewBox="0 0 800 800" preserveAspectRatio="none">';
@@ -2640,8 +3770,13 @@
         dur = 460;
       }
       // rayons des bonbons rayés
-      st.rows.forEach(function (r) { fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam h" style="top:' + (r * 12.5) + '%"></div>'); });
-      st.cols.forEach(function (c) { fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam v" style="left:' + (c * 12.5) + '%"></div>'); });
+      // (les deux premiers d'un Éclair partent de la case visée, plus larges et électriques)
+      st.rows.forEach(function (r, q) {
+        fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam h' + (croix && !q ? ' bb-jk-rayon" style="transform-origin:' + ((COLC[st.at] + 0.5) * 12.5) + '% 50%;' : '" style="') + 'top:' + (r * 12.5) + '%"></div>');
+      });
+      st.cols.forEach(function (c, q) {
+        fxl.insertAdjacentHTML('beforeend', '<div class="bb-beam v' + (croix && !q ? ' bb-jk-rayon" style="transform-origin:50% ' + ((ROWC[st.at] + 0.5) * 12.5) + '%;' : '" style="') + 'left:' + (c * 12.5) + '%"></div>');
+      });
       if (st.rows.length || st.cols.length) { sons.push('whoosh'); dur = Math.max(dur, 300); }
       // déflagrations des enveloppés
       st.bombs.forEach(function (b) {
@@ -2662,8 +3797,10 @@
         if (!e) return;
         delete V.map[pp[1]]; delete V.pos[pp[1]];
         e.classList.add('part'); // il s'en va : plus une pièce du plateau
-        var d = Math.random() * 50;
-        var a = anime(e.firstChild, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.28)', opacity: 1, offset: 0.35 }, { transform: 'scale(.1)', opacity: 0 }],
+        // l'Éclair fait éclater les bonbons de proche en proche, depuis la case visée
+        var d = croix ? 24 * Math.max(Math.abs(ROWC[pp[0]] - ROWC[st.at]), Math.abs(COLC[pp[0]] - COLC[st.at])) : Math.random() * 50;
+        var ecrase = cuil && pp[0] === st.at; // … et la cuillère écrase le sien
+        var a = anime(e.firstChild, [{ transform: 'scale(1)', opacity: 1 }, { transform: ecrase ? 'scale(1.35,.55)' : 'scale(1.28)', opacity: 1, offset: 0.35 }, { transform: 'scale(.1)', opacity: 0 }],
           { duration: 230 / V.speed, delay: d / V.speed, easing: 'ease-in', fill: 'forwards' });
         var retire = function () { if (e.parentNode) e.parentNode.removeChild(e); };
         if (a) a.onfinish = retire; else retire();
@@ -2708,6 +3845,8 @@
         if (eclats++ < 3) GG.fx.burst(centreCase(V, bb2[0]), { count: 7, colors: ['#ffffff', '#f4ecdf', '#ffd6ea'], shape: 'circle', size: 0.9 });
       });
       if (st.blocks.length) { avanceObjectif(vals, 'blocks', st.blocks.length); sons.push('hit'); }
+      if (film) film.impact();
+      if (cuil) sons.push('tock');
       // récolte
       pops.forEach(function (pp) { if (pp[2] >= 0) avanceObjectif(vals, 'c' + pp[2], 1); });
       vals.score += st.pts;
@@ -2718,10 +3857,10 @@
       // points qui jaillissent (un élément CSS : aucune mesure de mise en page)
       if (nPop && st.pts) {
         var pt = document.createElement('div');
-        pt.className = 'bb-points' + (wave >= 3 ? ' dore' : '');
+        pt.className = 'bb-points' + (wave >= 3 || croix ? ' dore' : '');
         pt.style.left = ((sx / nPop + 0.5) * 12.5) + '%';
         pt.style.top = ((sy / nPop + 0.5) * 12.5) + '%';
-        pt.style.fontSize = (18 + Math.min(12, wave * 2)) + 'px';
+        pt.style.fontSize = (croix ? 34 : 18 + Math.min(12, wave * 2)) + 'px';
         pt.textContent = '+' + nf(st.pts);
         fxl.appendChild(pt);
         setTimeout(function () { if (pt.parentNode) pt.parentNode.removeChild(pt); }, 1000);
@@ -2738,7 +3877,7 @@
       } else if (wave >= 3) annonce(V, CRIS[Math.min(8, wave)], wave);
       if (wave === 2) GG.haptic('light');
       return attends(V, dur).then(function () {
-        var vieux = fxl.querySelectorAll('.bb-beam, .bb-blast, .bb-flash, .bb-eclairs, .bb-onde');
+        var vieux = fxl.querySelectorAll('.bb-beam, .bb-blast, .bb-flash, .bb-eclairs, .bb-onde, .bb-jk-film');
         setTimeout(function () { for (var q = 0; q < vieux.length; q++) if (vieux[q].parentNode) vieux[q].parentNode.removeChild(vieux[q]); }, 500);
       });
     });
@@ -2986,6 +4125,8 @@
   function etapeReduite(V, st, vals, jel, blo, s) {
     if (st.k === 'swap') vals.moves = Math.max(0, vals.moves - 1);
     if (st.k === 'clear') {
+      // (pas de mouvement, mais un joker s'entend et se sent)
+      if (st.joker) { GG.sfx.play(st.joker === 'croix' ? 'explosion' : 'pop'); GG.haptic(st.joker === 'croix' ? 'heavy' : 'medium'); }
       vals.score += st.pts;
       st.jelly.forEach(function () { avanceObjectif(vals, 'jelly', 1); });
       st.blocks.forEach(function () { avanceObjectif(vals, 'blocks', 1); });
@@ -3085,6 +4226,19 @@
   mod._mulberry = mulberry;
   mod._ARC = ARC;
   mod._ING = ING;
+  mod._JOKERS = JOKERS;
+  mod._refusJoker = refusJoker;
+  mod._refusRab = refusRab;
+  mod._copiePlateau = copiePlateau;
+  mod._valeursAvant = valeursAvant;
+  mod._jokersActifs = function (v) { JOKERS_ACTIFS = !!v; }; // tests de l'interrupteur
+  mod._sac = {
+    vide: sacVide, normaliser: normaliserSac, crediter: crediter, prendre: prendre, rendre: rendre,
+    acheter: acheter, annuler: annulerAchat, payerRab: payerRab, rembourserRab: rembourserRab,
+    ouvrir: ouvrir, migrer: migrer, PLAFOND: SAC_PLAFOND, STOCK_MAX: STOCK_MAX, DOTATION_MAX: DOTATION_MAX
+  };
+  mod._lisSac = lisSac;                         // tests : avec un localStorage factice
+  mod._enregistreResultat = enregistreResultat; // tests : (V, state) avec V = {}
 
   GG.register(mod);
   if (typeof module === 'object' && module.exports) module.exports = mod;
