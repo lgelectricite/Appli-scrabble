@@ -303,7 +303,7 @@
       if (plan) PA.mode({ route: plan, vitesse: 'auto' });
       else {
         b = P.pisteCommode(); if (!b) return false;
-        PA.mode({ approche: b, vitesse: 'auto' });
+        PA.mode({ cap: null, route: null, altitude: null, vz: null, approche: b, vitesse: 'auto' });
       }
       PA.regler({ autoland: true, config: 'auto' });
       if (!PA.engager(true, a)) { dit('refus', { txt: PA.refus }); return false; }
@@ -979,8 +979,16 @@
       if (P.assiste && !P.demiTour && dehors && (sortie > 5 || de > 700)) { P.demiTour = true; dit('demi-tour'); }
       if (P.demiTour) {
         if (de < -900 && abs(err) < 60) { P.demiTour = false; dit('demi-tour-fini'); return; }
-        c.roulis = borne(err / 35, -0.8, 0.8); c.gaz = max(c.gaz, 0.6);
-        c.tangage = a.y < M.hauteur(a.x + a.v.x * 12, a.z + a.v.z * 12) + 220 ? 0.45 : 0;
+        /* pilote automatique engagé : c’est à lui qu’on demande le demi-tour, sinon ils tirent chacun de leur côté et il rend la main.
+           En approche ou sur un itinéraire, il revient de lui-même : lui imposer un cap l’empêcherait de se poser. */
+        if (PA && PA.etat.engage) { var cc = cap360(capVers(cx - a.x, cz - a.z)), mo = PA.modes; if (mo.cap === null ? !mo.approche && !mo.route : abs(ecart(cc - mo.cap)) > 20) PA.mode({ cap: cc }); return; }
+        /* à vitesse de virage, gaz réglés : plus un avion va vite, plus il s’éloigne en tournant */
+        c.roulis = borne(err / 35, -0.8, 0.8); c.gaz = borne(0.6 + 0.04 * (max(1.5 * VT.vs1, 0.62 * VT.vne) - a.vi), 0.1, 1);
+        /* le relief le long de l’arc qu’il va suivre, jusqu’à 36 secondes : le joueur n’a plus le manche, c’est au copilote de passer au-dessus */
+        var om = 9.81 * Math.tan(borne(a.roulis * RAD, -0.6, 0.6)) / max(40, sqrt(a.v.x * a.v.x + a.v.z * a.v.z)), co = Math.cos(om * 4), si = Math.sin(om * 4), qx = a.x, qz = a.z, wx = a.v.x, wz = a.v.z, sol = -1e9, u, n;
+        for (n = 0; n < 9; n++) { u = wx * co - wz * si; wz = wx * si + wz * co; wx = u; qx += wx * 4; qz += wz * 4; sol = max(sol, M.hauteur(qx, qz)); }
+        c.tangage = borne((sol + 220 - a.y) / 150, 0, 1);
+        if (c.tangage > 0.1) { c.gaz = 1; c.roulis = borne(c.roulis, -0.6, 0.6); }
       } else if (!P.assiste && de > 12000) perdre('Vous avez quitté la région');
     }
 
@@ -1388,7 +1396,7 @@
       f.set(0, 0, -1).applyQuaternion(qa); u.set(0, 1, 0).applyQuaternion(qa); r.set(1, 0, 0).applyQuaternion(qa);
       /* ce qui secoue : rafales, décrochage, vitesse limite, herbe */
       gL += (a.g - gL) * min(1, dt * 2.5); gj += (abs(a.g - gL) - gj) * min(1, dt * 7);
-      tr = P.phase === 'accident' ? 0 : min(1, gj * 1.5 + 0.55 * lisse(0.15, 0.8, a.decrochage) + 0.4 * lisse(0.92, 1.05, a.vi / S.vne) + (a.auSol ? borne(a.vsol / 45, 0, 1) * (a._.typeSol === 'piste' ? 0.16 : 0.7) : 0.035));
+      tr = P.phase === 'accident' ? 0 : min(1, gj * 1.5 + 0.55 * lisse(0.15, 0.8, a.decrochage) + 0.4 * lisse(0.92, 1.05, a.vi / nb(a.vmax, S.vne)) + (a.auSol ? borne(a.vsol / 45, 0, 1) * (a._.typeSol === 'piste' ? 0.16 : 0.7) : 0.035));
       K.tremble += (tr - K.tremble) * min(1, dt * 8);
       /* le regard revient seul devant, un instant après qu’on a levé le doigt */
       tenu += dt;
@@ -1687,7 +1695,8 @@
       var an = a.systemes && a.systemes.etat.anemo, faux = !!(an && an.fiable === false);
       classe('faux', E.barre, 'faux', faux);
       txt('v', E.vitB, vitesse(a.auSol && a.vi < 4 ? a.vsol : faux ? an.vitesse : a.vi));
-      classe('vb', E.vit, 'bas', !a.auSol && !a.flotte && a.vi < a.vs * 1.18); classe('vh', E.vit, 'haut', a.vi > S.vne * 0.96);
+      classe('vb', E.vit, 'bas', !a.auSol && !a.flotte && a.vi < a.vs * 1.18); /* en assisté, l’avion de ligne réduit seul et se cale à 96 % de la limite : le seuil reste au-dessus, sinon le chiffre clignote */
+      classe('vh', E.vit, 'haut', a.vi > nb(a.vmax, S.vne) * (P.assiste && S.mmo ? 0.985 : 0.96));
       txt('al', E.altB, milliers(altitude(max(0, faux ? an.altitude : a.y))));
       txt('as', E.altS, a.hauteur < 400 && !a.auSol && a.y - a.hauteur > 12 ? 'Sol ' + altitude(max(0, a.hauteur)) : 'Altitude');
       t = faux ? an.vz : a.vz; t = avia ? Math.round(t * 196.85 / 50) * 50 : Math.round(t * 10) / 10; txt('vz', E.vzB, (t > 0 ? '+' : t < 0 ? '−' : '') + (avia ? milliers(abs(t)) : virgule(abs(t), 1)));

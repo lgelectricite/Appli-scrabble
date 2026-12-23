@@ -119,6 +119,40 @@ if (!ids.length) {
     check(avion + ' : approche, arrondi, roulage, arrêt, sans personne aux commandes', fini && P.phase === 'vol' && !P.a.casse && n && n.total >= 80 && !!P.a._ && P.a.vsol < 2, 'posé en ' + Math.round(touche) + ' s, note ' + (n && n.total));
   });
 
+  console.log('--- Le pilote automatique dans la vraie partie ---');
+  {
+    const KT = 0.514444, FT = 0.3048, FM = 60 / FT;
+    const suit = (avion, mode, depart, T, gestes, fin) => {
+      const P = partie(libre(avion, { meteo: { vent: { de: 60, force: 3, rafales: 0 } }, depart: Object.assign({ pente: 0, gaz: 0.5, volets: 0, train: false }, depart) }), mode), r = { P, vmax: 0, bas: 1e9, rendu: '' };
+      const k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.5, gazTenus: true, freins: 0, actions: [] }; let t = 0, j = 0;
+      for (; t < T && P.phase === 'vol' && !(fin && fin(P)); t += 1 / 60) {
+        while (j < gestes.length && t >= gestes[j][0]) gestes[j++][1](P, k);
+        k.actions = []; k.gaz = k.gazTenus ? P.c.gaz : Math.min(1, k.gaz + 1 / 60);
+        P.pas(1 / 60, k); r.vmax = Math.max(r.vmax, P.a.vi / P.a.vmax); r.bas = Math.min(r.bas, P.a.hauteur);
+        while (P.evenements.length) { const e = P.evenements.shift(); if (e.t === 'pilote' && e.quoi === 'debraye' && !P.a.auSol) r.rendu = e.d.raison || '?'; }
+      }
+      r.t = t; return r;
+    };
+    const engage = P => P.pilote.engager(true, P.a), KTm = v => v * KT; let r;
+    /* la capture d’écran d’un joueur : 3 000 ft/min vers 41 000 pieds. Au bord de la région, le copilote et le pilote se battaient, et le pilote rendait la main vers 13 000 pieds */
+    ['assiste', 'realiste'].forEach(mode => {
+      r = suit('comete', mode, { x: 4000, y: 900, z: 6000, cap: 295, vitesse: 130 }, mode === 'assiste' ? 420 : 200, [[1, P => { engage(P); P.pilote.mode({ vitesse: KTm(330) }); P.pilote.mode({ altitude: 41000 * FT, vz: 3000 / FM }); }]]);
+      check('comete ' + mode + ' : 3 000 ft/min vers 41 000 pieds, demi-tour au bord de la région compris, le pilote garde la main', r.P.phase === 'vol' && !r.rendu && r.P.pilote.etat.engage && r.P.a.y / FT > (mode === 'assiste' ? 19000 : 11000), Math.round(r.P.a.y / FT) + ' pieds en ' + Math.round(r.t) + ' s ' + r.rendu);
+    });
+    ['comete', 'zenith'].forEach(avion => {
+      r = suit(avion, 'realiste', { x: 0, y: 1500, z: 9000, cap: 250, vitesse: 130 }, 110, [[1, engage], [5, (P, k) => { k.gaz = P.c.gaz; k.gazTenus = false; }]]);
+      check(avion + ' réaliste : pilote engagé, manette poussée à fond et oubliée, la structure tient, et le joueur lit pourquoi les gaz baissent', r.P.phase === 'vol' && !r.P.a.casse && r.vmax < 0.995 && /le pilote réduit les gaz/.test(r.P.pilote.etat.message), 'au plus ' + (r.vmax * 100).toFixed(1) + ' % de la vitesse limite, « ' + r.P.pilote.etat.message + ' »');
+      r = suit(avion, 'realiste', { x: 0, y: 3500 * FT, z: 11000, cap: 200, vitesse: KTm(210) * 1.06 }, 100, [[1, engage], [6, P => P.pilote.mode({ altitude: 3500 * FT, vz: P.pilote.limites.vz[0] })]]);
+      check(avion + ' réaliste : MONTÉE tournée à fond vers le bas, l’avion s’arrête au-dessus de la mer', r.P.phase === 'vol' && !r.rendu && r.bas > 90, Math.round(r.bas) + ' m au plus bas, « ' + r.P.pilote.etat.message + ' »');
+    });
+    r = suit('comete', 'assiste', { x: 4000, y: 1500, z: 9000, cap: 200, vitesse: 130 }, 620, [[1, engage], [30, P => P.montrer()]], P => P.enVol > 0 && P.a.auSol && P.a.vsol < 2);
+    check('« Atterrissage automatique » demandé alors que le pilote tient un cap : il se pose', r.P.a.auSol && !r.P.a.casse && !r.rendu, 'en ' + Math.round(r.t) + ' s ' + r.rendu);
+    r = suit('comete', 'assiste', { x: -20000, y: 1524, z: 17500, cap: 190, vitesse: KTm(230) * 1.08 }, 700, [[2, P => P.montrer()]], P => P.enVol > 0 && P.a.auSol && P.a.vsol < 2);
+    check('… demandé au bord de la région, en s’éloignant : le demi-tour ne le détourne pas de la piste', r.P.a.auSol && !r.P.a.casse && !r.rendu, 'en ' + Math.round(r.t) + ' s ' + r.rendu);
+    let loin = 0; r = suit('comete', 'assiste', { x: -20000, y: 1524, z: 17500, cap: 190, vitesse: KTm(230) * 1.08 }, 260, [[2, P => P.montrer()], [6, P => P.pilote.mode({ approche: null })]], P => { const d = Math.max(Math.abs(P.a.x) - 28672, Math.abs(P.a.z) - 20480); loin = Math.max(loin, d); return loin > 0 && d < -1500; });
+    check('… puis annulé : plus rien ne le ramène, le copilote fait le demi-tour', r.t < 259 && loin > 0 && loin < 8000 && !r.rendu && r.P.pilote.etat.engage, 'sorti de ' + Math.round(loin) + ' m, rentré en ' + Math.round(r.t) + ' s ' + r.rendu);
+  }
+
   console.log('--- Reprendre la main ---');
   {
     const P = partie(libre('comete', { demo: 'finale' }), 'assiste'); let t = 0, pire = 0, avant = null, coupe = -1;

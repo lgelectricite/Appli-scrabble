@@ -279,7 +279,7 @@ function mesurerVs(id, vol) {
 console.log('--- Montée, finesse, vitesse ---');
 {
   /* meilleure montée stabilisée, en balayant les vitesses */
-  const bornes = { cigale: [650, 950], mistral: [2800, 3800], pelican: [1300, 2300], comete: [2300, 3300], zenith: [2600, 3900] };
+  const bornes = { cigale: [650, 950], mistral: [2800, 3800], pelican: [1300, 2300], comete: [4300, 5900], zenith: [4300, 6200] };
   IDS.forEach(id => {
     const P = V.AVIONS[id], masse = id === 'pelican' ? 19000 : P.masse; let best = -1e9, vb = 0;
     for (let v = P.vitesses.vs1 * 1.1; v < P.vitesses.vne * 0.8; v += 2) {
@@ -301,11 +301,29 @@ console.log('--- Montée, finesse, vitesse ---');
     const r = d / (y0 - a.y);
     check(P.nom + ' : finesse moteur coupé', entre(r, fin[id][0], fin[id][1]) && !a.casse, f(r) + ' à ' + f(a.vi / KT, 0) + ' kt');
   });
-  const vm = { cigale: [115, 140], mistral: [170, 205], pelican: [170, 210], comete: [300, 420], zenith: [330, 460] };
-  IDS.forEach(id => {
+  const vm = { cigale: [115, 140], mistral: [170, 205], pelican: [170, 210] };
+  Object.keys(vm).forEach(id => {
     const P = V.AVIONS[id]; let v = Math.max(60, P.vitesses.vs1 * 1.2); while (v < 260 && V.trimer(id, { altitude: 300, vitesse: v, pente: 0 }).possible) v += 0.5;
     check(P.nom + ' : vitesse maximale en palier', entre(v / KT, vm[id][0], vm[id][1]), f(v / KT, 0) + ' kt');
   });
+  /* avions de ligne, à fond en palier à 10 700 m : le mur de l’air les arrête, au voisinage de leur Mach limite */
+  ['comete', 'zenith'].forEach(id => {
+    const P = V.AVIONS[id], sig = V.densite(10700) / V.densite(0), k = V.son(sig); let v = 170; while (v < 320 && V.trimer(id, { altitude: 10700, vitesse: v, pente: 0 }).possible) v += 0.5;
+    check(P.nom + ' : à fond à 10 700 m, le mur de l’air l’arrête près de son Mach limite', entre(v / k, P.vitesses.mmo - 0.05, P.vitesses.mmo + 0.05), 'Mach ' + f(v / k, 3) + ' pour ' + f(P.vitesses.mmo, 2) + ' permis');
+    const cr = V.trimer(id, { altitude: 10700, vitesse: 0.78 * k, pente: 0 });
+    check(P.nom + ' : croisière à Mach 0,78 à 10 700 m, avec de la réserve', cr.possible && entre(cr.gaz, 0.6, 0.97), 'gaz ' + f(cr.gaz, 2));
+  });
+  /*
+   * Monter sans perdre de vitesse, comme un vrai avion de ligne : au moins 3 000 pieds par minute à 10 000 pieds et 300 nœuds, encore
+   * 2 000 à 20 000 pieds, et de quoi atteindre 35 000 pieds ; au-delà de 41 000, plus grand-chose.
+   */
+  const monte = (id, ft, kt) => { const y = ft * 0.3048, sig = V.densite(y) / V.densite(0), v = Math.min(kt * KT / Math.sqrt(sig), 0.78 * V.son(sig)), e = V.trimer(id, { altitude: y, vitesse: v, pente: 40 }); return v * Math.sin(e.pente / DEG) * FTMIN; };
+  ['comete', 'zenith'].forEach(id => {
+    const m = [[10000, 300], [20000, 300], [35000, 280]].map(q => monte(id, q[0], q[1]));
+    check(V.AVIONS[id].nom + ' : tient 3 000 ft/min à 10 000 pieds et 300 kt sans perdre de vitesse, 2 000 à 20 000, 500 à 35 000', m[0] >= 3000 && m[0] < 4600 && m[1] >= 2000 && m[2] >= 500 && m[2] < 1600, m.map(q => f(q, 0)).join(', ') + ' ft/min');
+  });
+  /* la manette garde ses repères : en finale et en palier bas, la même position qu’avant les moteurs plus puissants */
+  [['comete', 72, 0.34], ['zenith', 72, 0.30]].forEach(([id, v, but]) => { const q = V.trimer(id, { altitude: 200, vitesse: v, pente: -3, volets: 1, train: 1 }); check(V.AVIONS[id].nom + ' : en finale, la manette reste au tiers', Math.abs(q.gaz - but) < 0.04, 'gaz ' + f(q.gaz, 2)); });
   const e = V.trimer('cigale', { altitude: 500, vitesse: 60 }), g = V.trimer('cigale', { altitude: 3000, vitesse: 60 });
   check('l’air plus rare en altitude demande plus de gaz et d’incidence', g.gaz > e.gaz && g.alpha > e.alpha, 'gaz ' + f(e.gaz, 2) + ' → ' + f(g.gaz, 2));
 }
@@ -360,11 +378,11 @@ console.log('--- Assisté : douceur du manche ---');
     });
     check(V.AVIONS[id].nom + ' : échelons de manche', g0 > lim[id][0] && g1 < lim[id][1] && dep < 0.14 && fin < 1, 'de ' + f(g0) + ' à ' + f(g1) + ' g (' + f(g3) + ' g au tiers du manche), dépassement ' + f(dep * 100, 0) + ' %, pente au lâcher ' + f(fin, 2) + '°');
   });
-  /* volets rentrés bien trop tôt, juste après l’envol : l’avion ne doit pas s’enfoncer (le Zénith, 270 t, garde son palier à 5 m près) */
+  /* volets rentrés bien trop tôt, juste après l’envol : l’avion ne doit pas s’enfoncer (ensuite, à pleins gaz et en palier, la Comète garde son altitude à 3 m près en accélérant, le Zénith, 270 t, à 5 m) */
   ['cigale', 'pelican', 'comete', 'zenith'].forEach(id => {
     const a = V.creer(id, { auSol: true, volets: CRAN[id], assistance: 'assiste' }); let h = 0, creux = 0;
-    voler(a, calme, 100, (b, c) => { c.gaz = 1; if (b.hauteur > 20 || h > 20) { c.volets = 0; c.train = false; } h = Math.max(h, b.hauteur); creux = Math.max(creux, h - b.hauteur); });
-    check(V.AVIONS[id].nom + ' : volets rentrés à 20 m du sol', !a.casse && creux < (id === 'zenith' ? 5 : 2) && a.volets < 0.01 && a.hauteur > 100, 'creux ' + f(creux) + ' m, ' + f(a.hauteur, 0) + ' m et ' + f(a.vi / KT, 0) + ' kt après 100 s');
+    voler(a, calme, 100, (b, c) => { c.gaz = 1; if (b.hauteur > 20 || h > 20) { c.volets = 0; c.train = false; } h = Math.max(h, b.hauteur); if (b.vi < 0.8 * V.AVIONS[id].vitesses.vne) creux = Math.max(creux, h - b.hauteur); });
+    check(V.AVIONS[id].nom + ' : volets rentrés à 20 m du sol', !a.casse && creux < (id === 'zenith' ? 5 : id === 'comete' ? 3 : 2) && a.volets < 0.01 && a.hauteur > 100, 'creux ' + f(creux) + ' m, ' + f(a.hauteur, 0) + ' m et ' + f(a.vi / KT, 0) + ' kt après 100 s');
   });
 }
 
@@ -583,7 +601,7 @@ console.log('--- Pélican : flotter, écoper, larguer ---');
 /* ================= MOTEURS ================= */
 console.log('--- Moteurs, freinage, pannes ---');
 {
-  const a = V.creer('comete', { auSol: true }); let t50 = 0; voler(a, calme, 12, (b, c, t) => { c.gaz = 1; c.freins = 1; if (!t50 && b.poussee > 94000) t50 = t; });
+  const a = V.creer('comete', { auSol: true }); let t50 = 0; voler(a, calme, 12, (b, c, t) => { c.gaz = 1; c.freins = 1; if (!t50 && b.poussee > 110000) t50 = t; });
   check('Comète : les réacteurs mettent du temps à monter en régime', entre(t50, 3, 7), 'moitié de la poussée en ' + f(t50) + ' s');
   const arreter = (inv, spoil) => { const b = V.creer('comete', { auSol: true, vitesse: 65, volets: 1 }); voler(b, calme, 90, (k, c) => { c.gaz = 0; c.volets = 1; c.inverseurs = inv; c.freins = spoil; return k.vsol > 1; }); return -b.z; };
   const d0 = arreter(false, 0.5), d1 = arreter(true, 0.5);

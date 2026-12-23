@@ -155,8 +155,8 @@ function approche(mode, conduite, o) {
       const r = approche(mode, 'remise', { force: F });
       check(nom + ', rafale de ' + F + ' m/s, gaz remis à l’alerte : sauvé avec de la marge', r.issue === 'sauvé' && r.hmin > 100 && r.preavis > 12, dire(r));
     });
-    const tard = approche(mode, 'remise', { force: 17, reaction: 24 });
-    check(nom + ', gaz remis vingt-quatre secondes après l’alerte : encore rattrapable, de justesse', tard.issue === 'sauvé' && tard.hmin < 200, dire(tard));
+    const delai = mode === 'realiste' ? 38 : 28, tard = approche(mode, 'remise', { force: 17, reaction: delai });          /* mains exactes en réaliste, manche tiré à fond en assisté */
+    check(nom + ', gaz remis ' + delai + ' secondes après l’alerte : encore rattrapable, de justesse', tard.issue === 'sauvé' && tard.hmin < 200, dire(tard));
   });
   /* l’alerte ne crie pas pour rien */
   const seuil = approche('realiste', 'plan', { force: 5 });

@@ -243,10 +243,10 @@
 
     { id: 'fuite', n: 24, nom: 'Trois minutes de kérosène', chapitre: 'urgences', avion: 'comete', lieu: 'Au large de Théoule', duree: 5, niveau: 4,
       heure: 14.75, meteo: { nom: 'Beau temps', type: 'beau', nuages: 0.25, base: 1900, visibilite: 35000, vent: vent(10, 3, 0), pluie: 0, houle: 0.2 },
-      depart: { x: -24800, y: 1250, z: 21600, cap: 72, vitesse: 112, pente: 0, gaz: 0.4, train: false, volets: 0, carburant: 150 }, carte: { x: -24200, z: 19600 },
+      depart: { x: -24800, y: 1250, z: 21600, cap: 72, vitesse: 112, pente: 0, gaz: 0.4, train: false, volets: 0, carburant: 125 }, carte: { x: -24200, z: 19600 },
       brief: 'Un réservoir percé, trois minutes de vol, deux pistes. Cannes est toute proche, mais courte comme un mouchoir. Nice est longue, mais il faudra sans doute la finir en planeur. Personne ne choisira à votre place.',
       etapes: [
-        { type: 'procedure', gestes: [geste('intercom', true, 'Réservoirs reliés'), geste('detresse', true, 'Appel de détresse lancé')], attente: 6, txt: 'Reliez les réservoirs, appelez à l’aide', voix: 'copilote', radio: 'La fuite a tout emporté, sauf cent cinquante kilos. Trois minutes, commandant. Un peu plus, si vous avez la main légère sur les gaz.' },
+        { type: 'procedure', gestes: [geste('intercom', true, 'Réservoirs reliés'), geste('detresse', true, 'Appel de détresse lancé')], attente: 6, txt: 'Reliez les réservoirs, appelez à l’aide', voix: 'copilote', radio: 'La fuite a tout emporté, sauf cent vingt-cinq kilos. Trois minutes, commandant. Un peu plus, si vous avez la main légère sur les gaz.' },
         { type: 'atterrir', pistes: ['cannes-17', 'nice-04r', 'nice-04l'], sens: ['35', '04R', '04L'], txt: 'Cannes tout de suite, ou Nice en planant\u00a0?', radio: 'Comète 512, Cannes 35 libre, 1\u00a0130\u00a0mètres\u00a0; Nice 04 libre, 2\u00a0960\u00a0mètres. Dites-nous seulement où envoyer les pompiers.' },
         { type: 'arreter', txt: 'Freins à fond, jusqu’à l’arrêt', voix: 'copilote', radio: 'Les moteurs s’éteignent tout seuls. On peut difficilement faire plus juste.' }],
       objectifs: [FINI, but('Toucher à moins de 2\u00a0m/s', 'touche', 2), but('S’arrêter avec 60\u00a0m de piste devant soi', 'reste', 60)],
@@ -318,7 +318,7 @@
       etapes: [
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement à 260\u00a0km/h', radio: 'Comète 512, autorisée au décollage. Quelques mouettes signalées au-dessus de la digue, rien de méchant.' },
         { type: 'attendre', panne: 0, txt: 'Rentrez le train et montez', voix: 'copilote', radio: 'Vario positif, train rentré. Tiens, qu’est-ce que… Attention, des oiseaux\u00a0!' },
-        { type: 'amerrir', zone: { x: 5000, z: -1300, r: 1100 }, txt: 'Virez vers la mer, et amerrissez ailes à plat', voix: 'copilote', radio: 'Plus rien, ni l’un ni l’autre\u00a0! La piste, on ne l’atteindra pas. La baie. Prenez la baie\u00a0!' }],
+        { type: 'amerrir', zone: { x: 6100, z: -300, r: 1100 }, txt: 'Virez vers la mer, et amerrissez ailes à plat', voix: 'copilote', radio: 'Plus rien, ni l’un ni l’autre\u00a0! La piste, on ne l’atteindra pas. La baie. Prenez la baie\u00a0!' }],
       repliques: [{ quand: { etape: 2, sous: 170 }, voix: 'copilote', txt: 'Volets, oui. Train, non\u00a0! Gardez la vitesse, on arrondira à vingt mètres.' }, { quand: { etape: 2, sous: 60 }, voix: 'cabine', txt: 'Têtes baissées\u00a0! Têtes baissées\u00a0!' }],
       objectifs: [FINI, but('Toucher l’eau à moins de 1,8\u00a0m/s', 'touche', 1.8), but('Tout près des bateaux\u00a0: à moins de 800\u00a0m de la zone', 'zoneEau', 800)],
       conseils: { defaut: 'Tout de suite le nez vers le bas\u00a0: sans moteur, votre altitude est votre carburant. Virez vers la mer en douceur, puis ne pensez plus qu’aux ailes à plat.', aile: 'La première aile qui touche fait pivoter l’avion. Horizon bien droit avant tout le reste.', train: 'Un train sorti accroche l’eau et retourne l’avion. Rentrez-le.', decrochage: 'En dessous de 230\u00a0km/h, elle tombe au lieu de se poser. Poussez, puis arrondissez une seule fois.' } },

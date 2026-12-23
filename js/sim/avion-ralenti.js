@@ -83,7 +83,7 @@
   function etatVide(id) {
     var e = {
       id: id || '', nom: '', x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 },
-      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, mach: 0, cap: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
+      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, mach: 0, vmax: 0, cap: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
       altitude: 0, hauteur: 0, regime: 0, tours: 0, charge: 0, poussee: 0, gaz: 0, inverseurs: 0, regimes: [0, 0],
       volets: 0, train: 1, aerofreins: 0, decrochage: 0, avertisseur: false, survitesse: 0, protege: false, automanette: false, auSol: false, flotte: false,
       roues: [], gouvernes: { aileron: 0, profondeur: 0, direction: 0, roulette: 0 }, compensateur: 0, vitesseRoue: 0,
@@ -298,6 +298,8 @@
       while (e.regimes.length < nMot) e.regimes.push(0); for (j = 0; j < nMot; j++) e.regimes[j] = L(47 + j);
       while (e.roues.length < nRoues) e.roues.push({ contact: false, tasse: 0, x: 0, y: 0, z: 0 });
       var P = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[idAvion], o_, rx, ry, rz;
+      /* la vitesse limite baisse avec l’altitude : même formule que le modèle de vol, l’air rare se lisant dans l’écart entre les deux vitesses */
+      e.vmax = P ? GG.sim.vol.vitesseLimite ? GG.sim.vol.vitesseLimite(P, e.vv > 5 ? borne(e.vi * e.vi / (e.vv * e.vv), 0.1, 1.2) : 1) : P.vitesses.vne : 0;
       for (j = 0; j < nRoues; j++) {
         o_ = e.roues[j]; o_.contact = (f & (B_ROUE << j)) !== 0; o_.tasse = L(51 + j);
         if (P && P.roues[j]) { rx = P.roues[j].x; ry = P.roues[j].y + o_.tasse; rz = P.roues[j].z; o_.x = e.x + tourneX(x, y, z, w, rx, ry, rz); o_.y = e.y + tourneY(x, y, z, w, rx, ry, rz); o_.z = e.z + tourneZ(x, y, z, w, rx, ry, rz); }

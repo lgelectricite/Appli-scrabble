@@ -65,7 +65,7 @@
       notes: { 'Facilité': 3, 'Vitesse': 3, 'Agilité': 2 } },
     comete: { nom: 'Comète', genre: 'Biréacteur de ligne, 150 places', a: '#5ec8ff', b: '#2447c9',
       txt: 'Soixante tonnes qui se pilotent loin devant\u00a0: anticipez, soyez doux, et la Riviera défile en silence.',
-      fiche: [['Croisière', 519, 'v'], ['Approche', 250, 'v'], ['Décrochage', 202, 'v'], ['Masse', '62 t'], ['Moteurs', '2 réacteurs'], ['Montée', '760 m/min']],
+      fiche: [['Croisière', 519, 'v'], ['Approche', 250, 'v'], ['Décrochage', 202, 'v'], ['Masse', '62 t'], ['Moteurs', '2 réacteurs'], ['Montée', '900 m/min']],
       notes: { 'Facilité': 2, 'Vitesse': 5, 'Agilité': 1 } },
     zenith: { nom: 'Zénith', genre: 'Quadriréacteur, 380 places', a: '#e2574c', b: '#1b1f4e',
       txt: 'Quatre réacteurs et 64 mètres d’envergure. Il ne fait rien vite, sauf avancer\u00a0: décidez tôt, touchez à peine, et laissez-le venir.',
@@ -304,6 +304,8 @@
   ];
   DEPARTS.forEach(function (d) { d.sous = insec(d.sous); });
   var VITESSE_VOL = { cigale: 55, mistral: 80, pelican: 68, comete: 110, zenith: 126 };
+  /* la manette d’un départ en vol : la croisière. À 60 % des gaz, un avion de ligne dépasse sa vitesse limite en deux minutes */
+  var GAZ_VOL = { comete: 0.45, zenith: 0.35 };
   /* MAINTENANT : l’heure du téléphone, lue au décollage */
   var MAINTENANT = -1;
   var HEURES = [{ id: MAINTENANT, ic: '🕐', t: 'Maintenant' }, { id: 7.25, ic: '🌅', t: 'Aube' }, { id: 10, ic: '🌤️', t: 'Matin' }, { id: 14, ic: '☀️', t: 'Après-midi' }, { id: 18.75, ic: '🌇', t: 'Soir' }, { id: 22.5, ic: '🌙', t: 'Nuit' }];
@@ -494,6 +496,9 @@
       '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et levez doucement le nez quand on vous l’annonce.</p>' +
       '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, relevez le nez d’un rien\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
+      '<h4>Le pilote automatique</h4><p>La touche grise aux trois curseurs, près de la manette des gaz, ouvre le tableau. Onglet «\u00a0Pilote\u00a0», touchez <strong>PILOTE</strong>\u00a0: il tient l’avion. ' +
+      'Tournez ensuite les molettes\u00a0: <strong>ALTITUDE</strong> dit où s’arrêter, <strong>MONTÉE</strong> à quelle allure y aller (en négatif, il descend), et les moteurs tiennent la <strong>VITESSE</strong>. ' +
+      'Barre verte\u00a0: c’est tenu\u00a0; barre bleue\u00a0: c’est visé, pas encore atteint. Un texte orange prévient quand l’avion ne peut pas faire mieux.</p>' +
       '<h4>Quand ça se gâte</h4><p>D’abord voler droit, ensuite chercher. Une liste s’affiche, et la touche «\u00a0Montrer\u00a0» désigne le bon bouton du tableau. ' +
       'Chaque jour, une nouvelle <strong>urgence du jour</strong> attend dans l’onglet Urgences.</p>' +
       '<h4>Les étoiles</h4><p>Chaque mission a trois objectifs, et une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. ' +
@@ -725,7 +730,8 @@
     'Le mistral souffle du nord-ouest\u00a0: à Nice, il prend la piste de travers.',
     'Touche Vue\u00a0: au poste de pilotage, les instruments fonctionnent vraiment.',
     'Une alarme sonne\u00a0? Volez droit d’abord. La liste attendra trois secondes.',
-    'Moteur arrêté, l’avion plane\u00a0: votre hauteur est votre carburant.'
+    'Moteur arrêté, l’avion plane\u00a0: votre hauteur est votre carburant.',
+    'Pilote automatique\u00a0: réglez ALTITUDE, puis tournez MONTÉE. Il monte à cette allure et s’arrête tout seul.'
   ];
 
   var V = { vue: 'accueil', onglet: 'missions', chapitre: '', mission: null, cible: null, erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, pannes: false };
@@ -1003,7 +1009,7 @@
   function volLibre() {
     var l = V.prog.libre, d = parId(DEPARTS, l.depart), m = parId(CIELS, l.ciel).m, dep = {}, k, me = {};
     for (k in d.depart) dep[k] = d.depart[k];
-    if (!dep.piste) { dep.vitesse = VITESSE_VOL[l.avion]; dep.pente = 0; dep.gaz = 0.6; dep.volets = 0; dep.train = l.avion === 'cigale' || l.avion === 'mistral'; }
+    if (!dep.piste) { dep.vitesse = VITESSE_VOL[l.avion]; dep.pente = 0; dep.gaz = GAZ_VOL[l.avion] || 0.6; dep.volets = 0; dep.train = l.avion === 'cigale' || l.avion === 'mistral'; }
     for (k in m) me[k] = m[k];
     me.vent = parId(VENTS, l.vent).v;
     me.nom = parId(CIELS, l.ciel).t;

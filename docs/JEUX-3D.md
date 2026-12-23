@@ -227,7 +227,7 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 | `cigale` | Cigale | monomoteur à hélice, aile haute, 4 places | 1 100 kg, 180 ch, Vs0 48 kt, Vref 65 kt, croisière 120 kt, finesse 9 |
 | `mistral` | Mistral | voltige, aile basse, biplace | 800 kg, 300 ch, ±8 g, roulis 360°/s, Vs 58 kt, 180 kt |
 | `pelican` | Pélican | bombardier d’eau amphibie, 2 turbopropulseurs | 19 t, 6 000 l d’eau, écope à 80 kt, Vref 85 kt |
-| `comete` | Comète | biréacteur moyen-courrier, 150 places | 62 t, Vref 135 kt, montée 2 500 ft/min, inverseurs, aérofreins |
+| `comete` | Comète | biréacteur moyen-courrier, 150 places | 62 t, Vref 135 kt, montée 3 000 ft/min sans perdre de vitesse (5 000 au mieux au niveau de la mer), inverseurs, aérofreins |
 
 ## 6. Aides au pilotage
 

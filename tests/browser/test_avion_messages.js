@@ -145,7 +145,8 @@ async function place([textes, penche, gaucher]) {
   check('changer de vue sept fois : à la fin, le nom est celui de la vue', { poursuite: 'Poursuite', pilote: 'Poste de pilotage', aile: 'Sur l’aile', tour: 'Passage' }[q.vue] === q.dit && g.vus.length === 7, Object.assign(q, g));
 
   console.log('--- Les volets, au bout de leur course ---');
-  await p.evaluate(() => { GG.sim.test.camera('poursuite'); const P = GG.sim.test.jeu().P; P.a.v.x *= 0.68; P.a.v.y *= 0.68; P.a.v.z *= 0.68; GG.sim.test.commander((dt, P2, k) => { k.gaz = 0.55; return k; }); });
+  /* une vitesse à volets, tenue ; presque pleins gaz, pour que le copilote ne les sorte pas de lui-même avant le doigt */
+  await p.evaluate(() => { GG.sim.test.camera('poursuite'); const vol = GG.sim.vol.AVIONS.comete.vitesses.vfe * 0.9; GG.sim.test.commander((dt, P, k) => { const f = vol / Math.max(1, P.a.vi); P.a.v.x *= f; P.a.v.y *= f; P.a.v.z *= f; k.gaz = 0.92; return k; }); });
   await p.waitForFunction(() => !GG.sim.test.jeu().P.tropVite()); await attends(300); await remet();
   for (let i = 0; i < 7 && await p.evaluate(() => GG.sim.test.jeu().P.cran < GG.sim.test.jeu().P.nCrans); i++) await tape(bouton('volets+'), 1, 160);
   g = await guet(); check('à la bonne vitesse, les volets sortent cran par cran, sans un mot', !g.vus.some(t => /Trop vite|fond/.test(t)), g);
