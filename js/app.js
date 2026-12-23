@@ -4578,20 +4578,23 @@
         .catch(function () { /* partage annulé : rien à signaler */ });
       return;
     }
-    copyText(textareaId);
-    toast('Copié : collez-le dans votre messagerie.');
+    copyText(textareaId, 'Copié : collez-le dans votre messagerie.');
   }
 
   /* ---------- copie dans le presse-papiers ---------- */
-  function copyText(textareaId) {
+  function copyText(textareaId, dit) {
     var el = $(textareaId);
+    function fait() { toast(dit || 'Code copié.'); }
+    /* le presse-papiers refuse parfois (autorisation, page à l’arrière-plan) : l’ancienne méthode, sinon on dit quoi faire */
+    function secours() {
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      if (ok) fait(); else toast('Copie refusée\u00a0: appuyez longuement sur le code, puis «\u00a0Copier\u00a0».');
+    }
     el.select();
     el.setSelectionRange(0, el.value.length);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(el.value).then(function () { toast('Code copié.'); });
-    } else {
-      try { document.execCommand('copy'); toast('Code copié.'); } catch (e) {}
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(fait, secours);
+    else secours();
   }
 
   /* ---------- écouteurs ---------- */

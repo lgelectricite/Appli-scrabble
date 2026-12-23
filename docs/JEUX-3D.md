@@ -30,6 +30,7 @@ uniquement : aucun nom, logo ou modèle d’avion/voiture réel ; les lieux, eux
 | `js/sim/decor.js` | bâtiments, arbres, aéroports, nuages, lumières de nuit, bateaux, effets | à la demande |
 | `js/sim/ecran.js` | plein écran paysage, rendu, boucle, qualité adaptative | à la demande |
 | `js/sim/commandes.js` | manche tactile, gaz, boutons, inclinaison, clavier, manette | à la demande |
+| `js/sim/messages.js` | messages courts : une seule ligne, jamais empilée ni répétée (§ 8) | à la demande |
 | `js/sim/sons.js` | moteurs, vent, roulement, alarmes (synthèse Web Audio) | à la demande |
 | `js/sim/avion-vol.js` | modèle de vol (pur calcul, testé dans Node) | à la demande |
 | `js/sim/avion-modeles.js` | avions et cockpits en 3D, instruments | à la demande |

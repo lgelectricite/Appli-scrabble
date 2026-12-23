@@ -19,7 +19,7 @@
      reprendre). Ne changer le nom du cache que si sa forme change. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v65';
+var CACHE = 'gggames-v66';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
@@ -32,6 +32,7 @@ var LEGERS = [
   'js/sim/decor.js',
   'js/sim/ecran.js',
   'js/sim/commandes.js',
+  'js/sim/messages.js',
   'js/sim/sons.js',
   'js/sim/avion-vol.js',
   'js/sim/avion-systemes.js',
