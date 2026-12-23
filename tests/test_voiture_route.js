@@ -381,10 +381,106 @@ function vraies() {
   verifie(belv >= 12, 'au moins 12 belvédères', belv + '');
   verifie(!ix.rues.concat(ix.tunnels.map(function (o) { return o.nom; })).some(function (o) { return /'/.test(o); }), 'noms de rues : apostrophes typographiques', ix.rues.length + ' noms');
   /* on peut aller de partout à partout */
-  var perdu = [], P0;
+  var perdu = [], P0, k0;
   ix.lieux.forEach(function (o) { if (o.genre === 'quai' || o.id === 'port-nice') return; P0 = r.chemin('port-nice', o.id); if (!P0) perdu.push('vers ' + o.id); P0 = r.chemin(o.id, 'port-nice'); if (!P0) perdu.push('depuis ' + o.id); });
   verifie(!perdu.length, 'du port de Nice à chaque lieu, et retour', perdu.join(', '));
+  /* entre le bitume d’un carrefour et le mur de son coin, le sol reste plat : sinon une roue grimpe au talus et la voiture se retourne */
+  var arete = 0, haut = 0, o5, pire5 = 0;
+  function pied(o5, a5, b5) {
+    var ya = (o5.sommets[a5 * 3 + 1] + o5.sommets[b5 * 3 + 1]) / 2, dx = o5.sommets[b5 * 3] - o5.sommets[a5 * 3], dz = o5.sommets[b5 * 3 + 2] - o5.sommets[a5 * 3 + 2], l5 = Math.hypot(dx, dz) || 1, e5, s5;
+    arete++;
+    for (e5 = 0.3; e5 < 0.9; e5 += 0.27) {
+      s5 = r.sol((o5.sommets[a5 * 3] + o5.sommets[b5 * 3]) / 2 + dz / l5 * e5, (o5.sommets[a5 * 3 + 2] + o5.sommets[b5 * 3 + 2]) / 2 - dx / l5 * e5, ya + 0.6, {}, null);
+      pire5 = Math.max(pire5, Math.abs(s5.y - ya)); if (Math.abs(s5.y - ya) > 0.35) haut++;
+    }
+  }
+  for (k0 = 0; k0 < res.ng.length; k0++) { o5 = r.carrefour(k0); o5.contours.forEach(function (c5) { c5.forEach(function (v5, i5) { if (o5.bords[v5] > 2) pied(o5, v5, c5[(i5 + 1) % c5.length]); }); }); }
+  verifie(arete > 2000 && haut < 15 && pire5 < 0.8, 'au pied des murs de carrefour, le sol est au niveau de la chaussée', arete + ' arêtes, ' + haut + ' écarts, pire ' + pire5.toFixed(2) + ' m');
+  /* contre la paroi d’un tunnel, une roue reste au niveau de la chaussée : ni remontée à la surface, ni tombée dans le vide d’à côté */
+  var paroi = 0, faux6 = 0, a6 = {}, s6 = {}, t6, u6, c6, w6;
+  for (t6 = 0; t6 < res.nb.length; t6++) for (u6 = 1; u6 < r.troncon(t6).long; u6 += 7) {
+    r.lire(t6, u6, a6); if (!(a6.dr & 1)) continue;
+    for (c6 = -1; c6 < 2; c6 += 2) { w6 = c6 > 0 ? a6.ld + a6.ad + 0.4 : -(a6.lg + a6.ag + 0.4); paroi++; r.sol(a6.x - a6.tz * w6, a6.z + a6.tx * w6, a6.y + 0.5, s6, null); if (Math.abs(s6.y - a6.y) > 0.8) faux6++; }
+  }
+  verifie(paroi > 1000 && faux6 < 6, 'contre la paroi d’un tunnel, le sol reste celui du tunnel', paroi + ' points, ' + faux6 + ' écarts');
+  /* une boucle par des lieux de passage : jamais de demi-tour sur place, et l’on revient au départ */
+  P0 = r.chemin('quatre-chemins', 'quatre-chemins', { par: ['eze-village', 'col-villefranche', 'beaulieu-gare'] });
+  var demi = 0, m0 = {}, s0 = r.nouveau(), q0, saute = 0;
+  if (P0) for (k0 = 1; k0 < P0.codes.length; k0++) if (P0.codes[k0] === (P0.codes[k0 - 1] ^ 1)) demi++;
+  verifie(P0 && !demi && P0.long > 18000 && P0.long < 32000, 'boucle Quatre Chemins, Èze, Villefranche, Beaulieu : sans demi-tour', P0 ? (P0.long / 1000).toFixed(1) + ' km, ' + demi + ' demi-tour' : 'aucune');
+  verifie(P0 && Math.abs(r.parcours(P0.codes).long - P0.long) < 2 * 2200 && r.parcours([P0.codes[0]]).long > 5, 'un parcours sans abscisses va d’un bout à l’autre');
+  /* le cap Ferrat repasse au même endroit au retour : la mémoire, ou « vers » après une remise sur la route, garde le bon passage */
+  P0 = r.itineraire('ferrat');
+  for (q0 = 5; q0 < P0.long; q0 += 45) { P0.lire(q0, s0); if (Math.abs(P0.proche(s0.x, s0.z, s0.y, s0, { vers: q0 + 12 }).q - q0) > 3) saute++; }
+  for (q0 = 5; q0 < P0.long; q0 += 3) { P0.lire(q0, s0); if (Math.abs(P0.proche(s0.x, s0.z, s0.y, s0, m0).q - q0) > 3) saute++; }
+  verifie(!saute, 'une route parcourue deux fois : on reste sur le bon passage', saute + ' erreurs');
   vitesse(r, r.itineraire('basse'), 'réel');
+  voies(r, ix);
+  roule(r, ix);
+}
+
+/* ------------------------------------------------------------------ la voie que l’on suit, d’un bout à l’autre de chaque itinéraire */
+function voies(r, ix) {
+  var a = r.nouveau(), s = r.nouveau(), L = [], sauts = 0, biais = 0, hors = 0, obst = 0, marche = 0, serre = 0, n = 0, ou = [], lim = {}, km = 0, q0;
+  /* au dehors d’une épingle on avance plus vite que l’axe ; un vrai saut, lui, reste entier quand on le regarde de près */
+  function casse(P, q) {
+    var e, w, l, x, z, x9, z9, m = 0;
+    for (e = q - 0.5; e <= q + 1e-9; e += 0.02) { P.lire(e, a); w = P.voie(e, 0).d; l = Math.hypot(a.tx, a.tz); x = a.x - a.tz / l * w; z = a.z + a.tx / l * w; if (e > q - 0.5) m = Math.max(m, Math.hypot(x - x9, z - z9)); x9 = x; z9 = z; }
+    P.lire(q, a);
+    return m > 0.08;
+  }
+  ix.itineraires.forEach(function (o) {
+    [1, -1].forEach(function (sens) {
+      var P = r.itineraire(o.id, undefined, undefined, sens), q, w, d, l, x, z, px, pz, py = null, no = o.id + (sens < 0 ? ' retour ' : ' '), v, m = 0;
+      lim[no.trim()] = {};
+      for (q = 1; q < P.long - 1; q += 0.5) {
+        P.lire(q, a); w = P.voie(q, 0); d = w.d; l = Math.hypot(a.tx, a.tz); n++;
+        x = a.x - a.tz / l * d; z = a.z + a.tx / l * d;
+        v = Math.round(P.limite(q) * 3.6); lim[no.trim()][v] = (lim[no.trim()][v] || 0) + 0.5; m += 0.5;
+        r.sol(x, z, a.y + d * a.devers + 0.5, s, null);
+        if (s.type !== 'chaussee' && s.type !== 'paves' && s.type !== 'marquage' && s.type !== 'beton' && s.type !== 'plaque') { hors++; if (ou.length < 6) ou.push(no + Math.round(q) + ' ' + s.type); }
+        if (py !== null) {
+          if (Math.hypot(x - px, z - pz) > 0.6 && casse(P, q)) { sauts++; if (ou.length < 6) ou.push(no + Math.round(q) + ' saut ' + rond(Math.hypot(x - px, z - pz))); }
+          if (Math.abs(s.y - py) > 0.16) { marche++; if (ou.length < 6) ou.push(no + Math.round(q) + ' marche ' + rond(s.y - py)); }
+        }
+        if (Math.abs(w.biais || 0) > biais) biais = Math.abs(w.biais);
+        if (Math.abs(w.courbure) > 1 / 4) serre++;
+        if (r.contacts(x, z, s.y + 0.5, 0.8, L)) { obst++; if (ou.length < 6) ou.push(no + Math.round(q) + ' ' + L[0].type); }
+        px = x; pz = z; py = s.y;
+      }
+      km += P.long / 1000;
+    });
+  });
+  var bcl = ix.itineraires.filter(function (o) { return [1, -1].some(function (se) { var P = r.itineraire(o.id, undefined, undefined, se), w = P.voie(2, 0).d, l; P.lire(2, a); l = Math.hypot(a.tx, a.tz); return P.proche(a.x - a.tz / l * w, a.z + a.tx / l * w, a.y, s, {}).q > 20; }); });
+  verifie(!bcl.length, 'au départ de chaque itinéraire, boucles comprises, on est bien au départ', bcl.map(function (o) { return o.id; }).join(', '));
+  verifie(sauts === 0, 'la voie suivie ne saute jamais, carrefours compris', n + ' points sur ' + rond(km, 0) + ' km');
+  verifie(hors <= 40, 'elle reste sur le bitume', hors + ' points dehors');
+  verifie(obst <= 6, 'aucun mur, poteau, îlot à moins de 80 cm de son milieu', obst + ' points ' + ou.join(' ; '));
+  verifie(marche <= 8, 'aucune marche de plus de 16 cm en 50 cm', marche + '');
+  verifie(serre < n * 0.002, 'presque nulle part plus serrée que 4 m de rayon', serre + ' points');
+  /* un bout de rue à 30 au départ ne doit pas ralentir toute la corniche */
+  function part(id, v) { var t = 0, c; for (c in lim[id]) t += lim[id][c]; return (lim[id][v] || 0) / t; }
+  verifie(part('grande', 30) < 0.05 && part('moyenne', 30) < 0.05 && part('basse', 30) < 0.15 && part('grande', 70) > 0.5, 'limites : 50 et 70 sur les corniches, 30 seulement dans les rues qui le sont', 'grande ' + JSON.stringify(lim.grande));
+  /* les panneaux cèdent, et disparaissent des obstacles quand le jeu les a couchés */
+  var P = r.itineraire('grande'), pan = null, i, nb;
+  for (q0 = 0; q0 < P.long && !pan; q0 += 5) { P.lire(q0, a); nb = r.contacts(a.x, a.z, a.y + 0.5, 9, L); for (i = 0; i < nb; i++) if (L[i].leger) pan = { id: L[i].objet, x: L[i].ax, z: L[i].az, y: a.y + 0.5, kg: L[i].leger, sorte: L[i].sorte }; }
+  function la() { var m = r.contacts(pan.x, pan.z, pan.y, 1, L), j, c = 0; for (j = 0; j < m; j++) if (L[j].objet === pan.id) c++; return c; }
+  var c0 = la(), c1, c2; r.renverser(pan.id); c1 = la(); r.relever(); c2 = la();
+  verifie(/^\d+_\d+:\d+$/.test(pan.id) && c0 === 4 && c1 === 0 && c2 === 4 && !r.renverse(pan.id), 'un objet léger couché n’est plus un obstacle, relevé il le redevient', JSON.stringify(pan));
+  verifie(r.evases > 1000, 'glissières et murets : leurs bouts s’écartent de la chaussée', r.evases + ' bouts, ' + r.raccords + ' murs raccordés, ' + r.pointes + ' pointes émoussées');
+}
+
+/* ------------------------------------------------------------------ une vraie voiture, un conducteur maladroit : il arrive, sans rester coincé */
+function roule(r, ix) {
+  var C = require('../js/sim/voiture-conduite.js'), PV = require('./outils/pilote-voiture.js'), I = require('../js/sim/inclinaison.js');
+  [['moyenne', 1, 'pitchoun', 0, 4000], ['m46', 1, 'bastidon', 0, 1700], ['ferrat', -1, 'farandole', 0, 3500], ['monaco', 1, 'nacre', 0, 3500], ['basse', -1, 'girelle', 0, 3000]].forEach(function (c) {
+    var P = r.itineraire(c[0], undefined, undefined, c[1]), fin = Math.min(P.long - 5, c[4]), passe = false, b, vmax = 0;
+    b = PV.rouler({ conduite: C, id: c[2], route: { parcours: P, milieu: { sol: r.sol, contacts: r.contacts, mouille: 0, t: 0 }, long: P.long }, pilote: 'debutant', graine: 7,
+      reglages: { niveau: 'assiste', autoGaz: true }, inclinaison: I, replacer: true, duree: 700,
+      chaque: function (v, t, j, or, s) { vmax = Math.max(vmax, v.vitesse); if (s.q > fin) { passe = true; return false; } } });
+    verifie((passe || b.fini) && b.temps > 100 && b.replaces <= 2 && b.bloques <= 1, 'débutant assisté, ' + c[2] + ', ' + c[0] + (c[1] < 0 ? ' retour' : '') + ' : ' + rond(fin / 1000, 1) + ' km sans rester coincé',
+      rond(b.temps, 0) + ' s, ' + rond(vmax * 3.6, 0) + ' km/h au plus, ' + b.chocs + ' frottements, ' + b.replaces + ' remises');
+  });
 }
 
 essai();

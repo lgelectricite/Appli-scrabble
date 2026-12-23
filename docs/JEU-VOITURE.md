@@ -32,22 +32,22 @@ Colonne 0 = ouest, rangée 0 = nord. 19 secteurs portent des routes, 156 tuiles 
 **À télécharger en plus** (pièce D1) : `ortho1` et `alti2` ne couvrent que `z` ≥ −10 240. Or La Turbie est à (15 640, −10 445) et la descente de Beausoleil
 commence encore plus au nord. Il faut la rangée Lambert N 6 303 720 → 6 305 768, colonnes E 1 044 816 → 1 057 104 (6 carrés de plus). La rangée de mer N 6 293 480 ne sert pas.
 
-### 1.2 Les itinéraires **[mesuré sur le graphe BD TOPO, tunnels et ponts compris]**
+### 1.2 Les itinéraires **[remesuré sur les parcours livrés, tunnels et ponts compris]**
 
 | id | Route | Longueur | Altitudes | Dénivelé + | Virage moyen | Épingles | Ce qu’on y voit |
 |---|---|---|---|---|---|---|---|
-| `basse` | Basse Corniche (M6098), port de Nice → port Hercule | 17,9 km | 1–100 m | 320 m | 345°/km | 1 | cap de Nice, rade de Villefranche, Beaulieu, tunnel du cap Estel (617 m), Cap-d’Ail |
-| `moyenne` | Moyenne Corniche (M6007 puis D6007), Riquier → Jardin exotique | 16,6 km | 9–368 m | 435 m | 349°/km | 6 | col de Villefranche, viaduc et rocher d’Èze (150 m), vue plongeante sur la mer |
-| `grande` | Grande Corniche (M2564 puis D2564), Saint-Roch → La Turbie | 15,4 km | 17–530 m | 568 m | 315°/km | 0 | observatoire, col des Quatre Chemins, col d’Èze, trophée romain |
-| `m33` | Beaulieu → col des Quatre Chemins (M33) | 4,6 km | 16–330 m | 320 m | **1 017°/km** | 16 | montée très serrée au-dessus de la rade, 4,8 m de large |
-| `m46` | col d’Èze ↔ Èze village (M46) | 1,7 km | 352–507 m | 155 m | 738°/km | 2 | courte, raide (18 %), parfaite pour un premier chrono |
-| `m45` | Èze-bord-de-mer ↔ Èze (M45, avec le tunnel du cap Estel en bas et un bout de Moyenne en haut) | 8,2 km | 19–368 m | 366 m | 624°/km | 9 | lacets dans la garrigue |
-| `m37` | La Turbie ↔ Cap-d’Ail (D37, M37) | 7,4 km | 75–480 m | 405 m | 455°/km | 8 | la Tête de Chien, Monaco vu d’en haut |
-| `d53` | La Turbie ↔ Monaco par Beausoleil (D53) | 7,9 km | 42–480 m | 438 m | 769°/km | **17** | la plus longue suite d’épingles : le grand chrono |
-| `ferrat` | Beaulieu → Saint-Jean → tour du cap → Beaulieu (M25, M125) | 9,1 km | 7–78 m | 144 m | 397°/km | 2 | villas, pins, port de pêche, phare |
-| `boron` | port de Nice ↔ col de Villefranche ↔ Mont Boron | 3,9 km | 7–188 m | 187 m | 470°/km | 4 | baie des Anges d’un côté, rade de l’autre |
-| `rade` | col de Villefranche ↔ citadelle ↔ quais | 1,9 km | ≈ 5–150 m | — | — | — | vieille ville, darse |
-| `monaco` | Fontvieille, port Hercule, place du Casino, Larvotto, Jardin exotique | ≈ 6 km | 4–168 m | — | 1 000°/km | 6 | ports, tours, rampes |
+| `basse` | Basse Corniche (M6098), port de Nice → port Hercule | 17,9 km | 2–93 m | 205 m | 388°/km | 1 | cap de Nice, rade de Villefranche, Beaulieu, tunnel du cap Estel (617 m), Cap-d’Ail |
+| `moyenne` | Moyenne Corniche (M6007 puis D6007), Riquier → Jardin exotique | 16,6 km | 9–367 m | 401 m | 373°/km | 6 | col de Villefranche, viaduc et rocher d’Èze (150 m), vue plongeante sur la mer |
+| `grande` | Grande Corniche (M2564 puis D2564), Saint-Roch → La Turbie | 15,4 km | 17–530 m | 540 m | 345°/km | 0 | observatoire, col des Quatre Chemins, col d’Èze, trophée romain |
+| `m33` | Beaulieu → col des Quatre Chemins (M33) | 6,2 km | 16–329 m | 318 m | 607°/km | 16 | montée très serrée au-dessus de la rade, 4,8 m de large |
+| `m46` | col d’Èze ↔ Èze village (M46) | 1,7 km | 353–507 m | 153 m | 841°/km | 2 | courte, raide (18 %), parfaite pour un premier chrono |
+| `m45` | Èze-bord-de-mer ↔ Èze (M45, avec le tunnel du cap Estel en bas et un bout de Moyenne en haut) | 8,2 km | 19–367 m | 346 m | 680°/km | 9 | lacets dans la garrigue |
+| `m37` | La Turbie ↔ Cap-d’Ail (D37, M37) | 7,3 km | 73–480 m | 408 m | 511°/km | 8 | la Tête de Chien, Monaco vu d’en haut |
+| `d53` | La Turbie ↔ Monaco par Beausoleil (D53) | 7,8 km (8,0 en montant) | 44–480 m | 439 m | **845°/km** | **17** | la plus longue suite d’épingles : le grand chrono |
+| `ferrat` | Beaulieu → Saint-Jean → tour du cap → Beaulieu (M25, M125) | 9,3 km | 1–76 m | 120 m | 534°/km | 2 | villas, pins, port de pêche, phare |
+| `boron` | col de Villefranche ↔ Mont Boron | 1,7 km | 145–188 m | 42 m | 507°/km | 4 | baie des Anges d’un côté, rade de l’autre |
+| `rade` | col de Villefranche → citadelle → quais (retour : quais → avenue du Maréchal Foch) | 2,5 km (retour 1,1) | 4–150 m | 13 m | 992°/km | — | vieille ville, darse |
+| `monaco` | Fontvieille, port Hercule, place du Casino, Larvotto, Jardin exotique | 6,9 km (retour 6,2) | 0–154 m | 217 m | 790°/km | 6 | ports, tours, rampes |
 
 Traverser `basse` en entier prend 18 à 25 minutes : les missions utilisent des **morceaux de 2 à 8 minutes** ; seul le Grand Tour (§7) enchaîne tout.
 Deux boucles naturelles pour la conduite libre : *Quatre Chemins–col d’Èze–Èze–Villefranche* et *Èze–La Turbie–Cap-d’Ail–Èze-bord-de-mer*.
@@ -276,12 +276,12 @@ r.proche(x, z, y, s, k) → s | null       même objet + d (m, > 0 à droite), d
 r.sol(x, z, y, s, k) → s                 le sol sous une roue :
      s = { y, nx, ny, nz, type, adherence (sec, 0..1,1), roulement (frottement), grain (m, relief fin du revêtement), t, u, d, noeud, tunnel, pont }
      type : 'chaussee' | 'marquage' | 'paves' | 'trottoir' | 'accotement' | 'terre' | 'herbe' | 'gravier' | 'sable' | 'roche' | 'beton' | 'eau'
-r.contacts(x, z, y, rayon, liste) → n    segments d’obstacles proches, écrits dans liste[0..n−1] : { ax, az, bx, bz, bas, haut, nx, nz (vers la route), type, mou 0..1 }
+r.contacts(x, z, y, rayon, liste) → n    segments d’obstacles proches, écrits dans liste[0..n−1] : { ax, az, bx, bz, bas, haut, nx, nz (vers la route), type, mou 0..1, leger (kg, 0 = ne cède pas), objet (« c_r:i »), sorte (numéro ot) }
      bords de route, façades, objets solides ; tout bord 3 à 11 arrête une voiture jusqu’à 3 m de haut : on ne tombe pas dans le vide
 r.troncon(t) → { t, long, nb, na, nz, classe, vd, vi, limite (km/h), rue, numero, tunnel, revetement, marquage }
 r.voie(t, sens, rang[, u]) → { d, largeur }     centre de la voie, d compté dans le sens du tronçon ; sens ±1 ; rang 0 = la plus à droite ; u = à cet endroit
 r.sorties(noeud, code) → [{ code, angle (deg, > 0 = à droite), rue, classe }]          triées de gauche à droite, objets réutilisés
-r.itineraire(id[, uDebut, uFin, sens]) → P ;  r.chemin({t,u}|lieu, {t,u}|lieu, {classes, eviter}) → P | null       sens uniques respectés
+r.itineraire(id[, uDebut, uFin, sens]) → P ;  r.chemin({t,u}|lieu, {t,u}|lieu, {classes, eviter, par:[lieux]}) → P | null       sens uniques respectés, jamais de demi-tour ; par : lieux à traverser dans l’ordre (boucle de la mission 25)
 P = { long, codes, lire(q, s), proche(x, z, y, s, k) → s + {q, d}, limite(q) → m/s,
       conseil(q, adherence, confort) → m/s      vitesse de passage : min sur les 200 m devant de √(v² admis au virage + 2·3,5·distance)
       annonce(q) → { distance, genre:'gauche'|'droite'|'epingle-g'|'epingle-d'|'giratoire'|'tunnel'|'tout-droit'|'arrivee', sortie, rue } }
@@ -290,14 +290,24 @@ r.stats() → { points, troncons, secteurs, octets }
      — ajouts livrés avec J1 —
 r.brut = { debut, pas, x, y, z, tx, tz, pente, courbure, suite }     tableaux décodés par point (suite : par bout, 2t ou 2t + 1 → bout qui le prolonge, ou −1), pour dessiner
 r.carrefour(n) → { x, y, z, genre, sommets:[x,y,z…], bords, contours:[[…]], triangles:[…] } ; r.noeud(n) → { x, y, z, genre, codes au départ }
-r.terrain(x, z) → altitude du sol naturel ; r.permis(code) ; r.fin(code) → nœud d’arrivée ; r.nouveau() → objet « s » vide ; r.parcours(codes, uDebut, uFin) → P
-P.voie(q, rang) → { d, largeur }   P.evenements (toutes les annonces)   s.sens = ±1 : sens de marche par rapport au tronçon ; s.noeud ≥ 0 dans un carrefour
+r.terrain(x, z) → altitude du sol naturel ; r.permis(code) ; r.fin(code) → nœud d’arrivée ; r.nouveau() → objet « s » vide ; r.parcours(codes[, uDebut, uFin]) → P
+P.voie(q, rang) → { d, largeur, biais (dd/dq), courbure (celle de la voie, pas de l’axe : elle contourne les rétrécissements et ouvre les virages de carrefour) }   P.evenements (toutes les annonces)   s.sens = ±1 : sens de marche par rapport au tronçon ; s.noeud ≥ 0 dans un carrefour
 GG.sim.route.trottoir(bord, dr), .BORDS (noms), .HAUTEURS, .SOLS
+     — ajouts du contrôle commun (routes + conduite) —
+r.murs = { ox, oz, gx, gz, dx, dz, nx, nz }      le pied des murs tel qu’on le heurte : par point de tronçon (gauche gx, gz ; droite dx, dz ; relatifs à ox, oz) et par sommet de contour de carrefour (nx, nz, repère du jeu)
+r.evases, r.raccords, r.pointes, r.croises, r.otes      combien de bouts évasés, de murs raccordés, de pointes émoussées, de murs croisés coupés, de murs ôtés d’une chaussée (contrôle)
+r.renverser(id) ; r.relever([id]) ; r.renverse(id) → bool      objets légers couchés : ils ne sont plus des obstacles jusqu’à r.relever()
 ```
+- **Dessiner les murs là où ils sont heurtés** : J4 lit `r.murs` (et `r.brut`), pas `lg + ag` tout seul. À la création, le lecteur écarte de la chaussée les bouts libres des glissières, murets et parapets, raccorde les murs d’une route à la suivante et aux carrefours, et émousse les pointes entre deux rues ; les bords `ag`, `ad`, `bg`, `bd` du paquet sont retouchés sur place.
+- **Sol de raccord, à dessiner comme on le roule** (J4) : le long d’un tronçon, plat jusqu’au bout de l’accotement, puis 1,2 m pour rejoindre `r.terrain` ; au bord du bitume d’un carrefour, plat sur 0,9 m (jusqu’au pied du mur), puis 1,2 m. `r.sol` fait foi.
+- **Pentes fortes à connaître** : souterrain de Fontvieille, fin de `basse` et début de `monaco` : 134 m à 14 % (pointe à 20 %) ; rue François Blanc (`d53`) 20 % sur 38 m ; `m46`, `boron`, avenue François Ferry : 17 à 18 %. Le tracé est le vrai ; en tunnel, les altitudes entre les deux bouts sont interpolées, pas relevées.
+- **Objets légers** : panneau 22 kg, banc 55, poubelle 25, borne 14, plot 3, horodateur 40, boîte 35, table 18, scooter 110, chaise 6. La voiture les couche et passe (événement `renverse` du §5.2) ; lampadaire, feu, abribus, portail, barrière, jardinière, fontaine, armoire, bitte et voiture garée arrêtent. `id` = secteur, deux-points, rang de l’objet dans `ox`, `ot`… de `b/<secteur>.bin`.
+- **Petits giratoires** : un îlot de 2,6 m de rayon ou moins est un dôme franchissable (il secoue, il n’arrête pas) ; `r.sol` en rend la hauteur.
 - `k` = petite mémoire de l’appelant (`{}` au départ, une par roue ou par voiture) : la recherche repart du dernier point trouvé. Coût visé : `sol` ≤ 1,5 µs avec mémoire, 6 µs sans.
+- **Un parcours peut passer deux fois au même endroit** (`ferrat`, boucles) : `P.proche` garde le bon passage tant que `k` est conservé. Après une remise sur la route, donner `k = { vers: q }`, jamais `{}` — sinon le guide emmène la voiture dans l’autre sens (défaut trouvé et corrigé).
 - Aucune allocation : `s` et `liste` appartiennent à l’appelant ; `s` omis → objet interne réutilisé.
 - `r.itineraire(id, uDebut, uFin, −1)` : les abscisses se comptent toujours sur l’aller ; le retour part donc de `uFin` et finit à `uDebut` (l’ordre des deux nombres est sans importance).
-- Dans un virage de carrefour, `P` suit une courbe de liaison : c’est le seul endroit où son axe n’est pas celui d’un tronçon.
+- Dans un carrefour, `P` suit une courbe de liaison à la mesure d’une voiture (rayon de 4,4 m au moins, loin des murs) : c’est le seul endroit où son axe n’est pas celui d’un tronçon. Le guide, le trafic et les flèches suivent `P.voie(q, 0)`, jamais l’axe.
 - Bords : hors chaussée, `y` passe en 0,12 m de haut sur un trottoir (bordure biseautée sur 8 cm, franchissable) ; les pentes s’enchaînent sans marche.
 - Le lecteur interpole ; il ne corrige pas : une donnée fausse se répare dans D2.
 - **Jeu d’essai commun** : `tests/outils/corniche-essai.js` → `{ reseau, index, secteurs }`, un petit réseau fabriqué dans ce même format (ligne droite de 1 km, courbe de 60 m, épingle de 9 m à 12 %, tunnel de 200 m, pont croisant une
@@ -452,7 +462,7 @@ voiture, une face par image. L’ombre sous la voiture est une tache douce cuite
 - **Volant = le téléphone.** `GG.sim.inclinaison.creer({ type:'voiture' })`, champ `direction` (course 38° assisté, 45° réaliste, douce au centre). Le tangage ne sert à rien : on peut se tenir comme on veut. Autorisation demandée par la touche « Démarrer » (geste iOS) ; refus → volant tactile
   aussitôt. « Centrer » toujours visible ; recentrage automatique au départ et à la reprise.
 - **Pouce droit** : accélérateur, bande verticale de 84 × 150 px dans le coin bas droit ; appuyer = tout de suite 60 %, glisser vers le haut = plein gaz, vers le bas = filet. **Pouce gauche** : frein, même geste. Au-dessus du frein : **frein à main** ; au-dessus de l’accélérateur en boîte manuelle : palettes **+** et **−**.
-- À l’arrêt, frein tenu 0,5 s → marche arrière (le frein recule, l’accélérateur freine) ; un bip et la caméra arrière le confirment.
+- À l’arrêt, **relâcher le frein puis le reprendre 0,5 s** → marche arrière (le frein recule, l’accélérateur freine) ; un bip et la caméra arrière le confirment. Garder le frein à un feu ne recule jamais.
 - **Accélération automatique** (« Je ne fais que tourner », proposée d’emblée au profil enfant) : la voiture tient toute seule la vitesse conseillée, ralentit aux virages et derrière les autres, s’arrête au but. Le frein reste disponible.
 - Autres : volant tactile (glisser à gauche), clavier (flèches ou ZQSD, Espace frein à main, A/E rapports, C vue, Échap), manette. Main gauche : tout s’inverse. Vibrations légères : bordure, ABS, changement de rapport.
 - **Prise en main** : au premier lancement, écran « Prenez le volant » (trois cônes à toucher en inclinant, 15 s), puis la mission 1 où il suffit de suivre la route.
@@ -467,7 +477,7 @@ GG.sim.conduite.VOITURES[id] = { nom, masse, inertie:[Ix,Iy,Iz], empattement, vo
 var v = GG.sim.conduite.creer(id, { x, y, z, cap, vitesse (m/s), rapport, moteur:true, charge (kg), carburant 0..1, graine })
 GG.sim.conduite.pas(v, ordres, milieu, dt)              sous-pas fixes de 1/240 s, accumulateur interne ; dt réel de 0 à 0,1 s
 GG.sim.conduite.aider(v, joueur, milieu, reglages, sortie) → ordres        transforme les ordres du joueur ; à appeler UNE fois par image, avant pas()
-GG.sim.conduite.replacer(v, { x, y, z, cap })           remet la voiture droite, à l’arrêt, sans à-coup
+GG.sim.conduite.replacer(v, { x, y, z, cap, q })        remet la voiture droite, à l’arrêt, sans à-coup ; q = abscisse sur le parcours (à toujours donner)
 
 joueur, ordres = { direction −1..1 (+ = droite), gaz 0..1, freins 0..1, freinMain 0..1, monter:bool, descendre:bool, arriere:bool, embrayage 0..1 }
 reglages = { niveau:'assiste'|'normal'|'realiste', autoGaz:bool, boite:'auto'|'manuelle', guide 0..1, parcours:P|null, limite:bool, devant:{distance, vitesse}|null }
@@ -492,7 +502,7 @@ ordres rendus par aider : les sept du joueur, plus boite, abs, asr, esp, calage 
 milieu.mobiles(x, z, y, rayon, liste) → n     facultatif : les voitures proches { x, z, y, cap, long, large, haut, vx, vz, masse } ; un choc y AJOUTE dvx, dvz (m/s) et dlacet (rad/s) : J3 applique la secousse, puis remet à zéro
 milieu.sol peut rendre flaque 0..1 (aquaplanage) en plus des champs de r.sol
 v.moteur (tourne ou non) ; v.effort −1..1 (ce que le volant renvoie, faiblit quand l’avant décroche) ; v.frotte 0..1 (raclement, pour le son) ; v.enLair (s) ; v.dommages { av, ar, g, d, total 0..1, chocs, direction }
-v.aides : aussi ralentit (freine pour le virage), guide −1..1, marche ±1        événement de plus : { t:'panne-seche' } ; surchauffe et bordure portent roue ; un choc ne donne qu’UN événement, dont force grandit pendant 0,35 s
+v.aides : aussi ralentit (freine pour le virage), guide −1..1, marche ±1        événements de plus : { t:'panne-seche' } ; { t:'renverse', objet, sorte, x, y, z, vx, vz (vitesse que prend l’objet), force (m/s perdus) } : J8 le couche à l’écran (J5) et appelle r.renverser(objet) ; surchauffe et bordure portent roue ; un choc ne donne qu’UN événement, dont force grandit pendant 0,35 s
 ```
 - **`v.effets` : 1 = tout va bien, 0 = en panne** (moteur, freins, freinMain, direction, pneus) ; `charge` en kg, 0 au départ.
 - **Marche arrière.** Garder le frein à l’arrêt ne recule jamais : il faut **le relâcher, puis le reprendre** 0,5 s (sinon chaque feu rouge finirait en marche arrière). `joueur.arriere` la demande aussi, directement ; l’accélérateur repasse en avant.
@@ -507,6 +517,7 @@ v.aides : aussi ralentit (freine pour le virage), guide −1..1, marche ±1     
 - **Adhérence** = pneu × sol × eau : chaussée 1,0 · pavés 0,85 · marquage 0,95 (0,60 mouillé) · trottoir 0,9 · terre 0,65 · herbe 0,45 · gravier 0,55 · sable 0,4. Eau : ×0,72 ; au-dessus de 80 km/h avec flaque, aquaplanage progressif.
 - **Transmission** : moteur à inertie, embrayage qui patine au démarrage, boîte (0,35 s ; 0,12 s Girelle), différentiel, frein moteur (la clé des descentes), récupération électrique ≤ 70 kW. Boîte auto : montée selon le gaz, rétrogradage au freinage et au plancher, tient le rapport dans les virages.
 - **Freins** : température par roue (chauffe `½ m v²`, refroidit avec la vitesse) ; au-delà de 420 °C l’efficacité tombe jusqu’à 45 % : descendre 400 m pied sur le frein se paie, en réaliste.
+- **Ressaut du sol** de plus de 16 cm (talus, bord d’une route en contre-haut) : la roue y monte à 2,4 m/s au plus. Sans ce plafond, un ressaut de 70 cm pris à 80 km/h lançait la voiture à 4 m de haut et la retournait.
 - **Air** : traînée, portance, vent latéral. **Chocs** : boîte orientée contre segments ; restitution 0,12, frottement 0,35, jamais d’accrochage ; ni tonneau spectaculaire ni destruction : peinture rayée, note de soin.
   Passé 10° de gîte, un couple redresse la caisse : aucune voiture ne se couche, même la fourgonnette retenue par un muret.
 - **Organes et aides.** Antiblocage, antipatinage, antidérapage, répartiteur de freinage et boîte automatique vivent dans `pas` (240 mesures par seconde) ; `aider` dit seulement s’ils sont armés. Un moteur ne cale jamais, sauf si le joueur tient la pédale d’embrayage.
@@ -532,6 +543,7 @@ Un enfant de 7 ans doit finir la mission 1 sans rien lire. En réaliste, la miss
 ### 5.6 Retour sur la route
 
 `GG.sim.conduite` ne décide rien ; `voiture-jeu.js` garde le dernier bon point toutes les 0,5 s. Replacement après : plus de 12 m hors chaussée et accotement pendant 2 s, sur le flanc ou le toit 1,5 s, roues dans l’eau, immobile et coincé 4 s gaz ouverts, ou touche « Remettre sur la route » (dans la pause et en geste long sur « Centrer »).
+**Aussi : 15 s sans gagner 4 m alors que le joueur insiste** (il avance, recule, tape encore) → bouton « Remettre sur la route » proposé en grand, et remise 12 m **plus loin** : 15 m avant, il retomberait dans le même piège. Le conducteur simulé en a eu besoin une fois tous les 250 km environ.
 Fondu de 0,35 s, voiture à droite, arrêtée, dans le bon sens, 15 m avant l’incident. En chrono : +5 s. Jamais de message de reproche.
 
 ---
@@ -588,7 +600,10 @@ objectifs, test.type : 'fini' · 'temps' ≤ s · 'intact' ≥ % (objet fragile)
 Les trois étoiles sont montrées **avant** de partir ; la première est toujours « Mission accomplie » ; elles s’additionnent d’un essai à l’autre. Échec doux : « Recommencer » immédiat, reprise au dernier passage. Une aide discrète après deux échecs : « Voulez-vous rouler en assisté ? »
 
 **Jauges** (`GG.sim.missionsVoiture`, §8) : *confort* = 100 − pénalité au-delà de 0,30 g latéral ou longitudinal et de 1,2 g/s de variation ; *fragile* : mêmes seuils à 0,22 g, plus les bosses ; *respect* = part du temps ≤ limite + 5 km/h et dans sa voie.
-**Seuils de temps** : ceux du tableau sont des estimations. Ils sont **recalés par le pilote automatique** (tests, §8.5) : ★ = 1,30 × son temps « normal », ★ or = 1,08 ×. Un seuil que le pilote ne tient pas fait échouer le test.
+**Seuils de temps** : ceux du tableau sont **mesurés** : ★ = 1,30 × le temps « normal » du pilote d’essai (profil moyen, médiane de trois courses, sans trafic), ★ or = 1,08 ×. J7 les recalcule dans son test (§8.5) ; un seuil que le pilote ne tient pas fait échouer le test. Restent des estimations : 3, 12, 16, 17 (rien n’y est encore posé sur la carte).
+Temps du pilote : 1 : 2 min 27 · 2 : 5 min 22 · 4 : 2 min 25 · 5 : 7 min avec cinq arrêts de 6 s · 6 : 6 min 46 · 7 : 7 min 51 · 8 : 9 min 34 · 9 : 11 min 30 avec cinq arrêts de 25 s · 10 : 10 min 30 (40 km/h : une moyenne de 35 se tient) · 13 : 10 min 20 avec trois arrêts de 20 s · 14 : 1 min 52 · 15 : 9 min 33 · 18 : 3 min 32 · 19 : 5 min 28 · 20 : 4 min 25 · 21 : 6 min 24 · 22 : 9 min 17 · 23 : 2 min 52 sans les plots · 24 : 11 min 40 · 25 : environ 30 min (une moyenne de 42 se tient) · 26 : 50 min.
+Énergie : 11 — en souplesse, la descente rend 0,95 kWh à 40 km/h, 0,6 à 55 km/h, rien si l’on conduit comme d’habitude ; une batterie pleine ne récupère rien, d’où les 60 %. 22 — conduite ordinaire 0,26 l, en roue libre 0,13 l.
+**Objet léger renversé** (panneau, poubelle, scooter : événement `renverse`) : une petite faute de soin (« soin » baisse, « sans choc » n’est pas perdu) ; J7 tranche mission par mission.
 
 ### 7.2 Les chapitres
 
@@ -603,36 +618,36 @@ Les trois étoiles sont montrées **avant** de partir ; la première est toujour
 
 Voitures : Pitchoun et Bastidon au départ, Farandole à 5 ★, Nacre à 9 ★, Girelle à 14 ★. **Une mission prête toujours sa voiture**, même non débloquée. Réglage familial « Toutes les clés » : tout ouvert (le propriétaire décide). Teintes et autocollants à 100 % d’un chapitre.
 
-### 7.3 Les 26 missions (longueurs **[mesurées]** sur le graphe)
+### 7.3 Les 26 missions (longueurs et temps **[mesurés]** sur les parcours livrés, par le pilote d’essai)
 
 | n | id — Nom | Voiture, heure, ciel | Parcours | Accueil (texte affiché) | Déroulé | ★ 2 | ★ 3 |
 |---|---|---|---|---|---|---|---|
 | 1 | `cles` **Les clés** | Pitchoun, 17 h, beau | `grande`, 2,4 km avant le col d’Èze, sans trafic | « Voici les clés. La route est à vous, la mer est à droite. Inclinez, elle tourne. » | rouler, trois portes larges, s’arrêter au belvédère | sans choc | arrêt à moins d’un mètre de la ligne |
-| 2 | `marche` **Le petit marché** | Pitchoun, 9 h, beau | Beaulieu → port de Saint-Jean, 2,4 km, trafic léger | « Tante Lise attend ses citrons. En ville, on roule doucement et on laisse passer. » | embarquer, rouler, s’arrêter devant l’étal | respect ≥ 95 % | un cycliste dépassé proprement |
+| 2 | `marche` **Le petit marché** | Pitchoun, 9 h, beau | Beaulieu → port de Saint-Jean, 3,3 km, trafic léger | « Tante Lise attend ses citrons. En ville, on roule doucement et on laisse passer. » | embarquer, rouler, s’arrêter devant l’étal | respect ≥ 95 % | un cycliste dépassé proprement |
 | 3 | `creneau` **Une place au soleil** | Pitchoun, 11 h, beau | port de Saint-Jean, trois places de plus en plus courtes | « Trois places, trois tailles. La dernière impressionne toujours les terrasses. » | bataille, créneau 6,0 m, créneau 4,9 m | ≤ 3 manœuvres chacune | rien touché |
 | 4 | `oeufs` **Douze douzaines d’œufs** | Bastidon, 7 h, brume | col d’Èze → Èze village (`m46`), 1,7 km, −155 m | « Cent quarante-quatre œufs et pas une boîte fermée. La route descend. Bonne chance. » | charger, descendre les lacets, livrer | 80 % intacts | 97 % intacts |
-| 5 | `boulanger` **Avant que ça refroidisse** | Bastidon, 6 h, aube | Villefranche → Beaulieu, 3,3 km, 5 arrêts | « Cinq portes, cinq baguettes tièdes. Le quartier se réveille à l’odeur. » | cinq livraisons à la fenêtre, ordre libre | ≤ 8 min 30 | aucun arrêt à plus de 2 m de la porte |
-| 6 | `taxi` **Taxi pressé, client douillet** | Nacre, 18 h, beau | gare de Cap-d’Ail → place du Casino, 3,5 km | « Il a sept minutes, un smoking et l’estomac fragile. » | embarquer, conduire vite sans secouer, déposer | confort ≥ 85 % | ≤ 6 min 30 |
-| 7 | `glaces` **Quarante parfums** | Bastidon, 15 h, canicule | port de Nice → plage des Marinières, 6,0 km | « La glacière est en panne. Le citron tiendra, la pistache, rien n’est moins sûr. » | la glace fond avec le temps et les secousses ; ombre et tunnels la sauvent | ≥ 60 % | ≥ 80 % |
+| 5 | `boulanger` **Avant que ça refroidisse** | Bastidon, 6 h, aube | Villefranche → Beaulieu, 4,1 km, 5 arrêts | « Cinq portes, cinq baguettes tièdes. Le quartier se réveille à l’odeur. » | cinq livraisons à la fenêtre, ordre libre | ≤ 9 min | aucun arrêt à plus de 2 m de la porte |
+| 6 | `taxi` **Taxi pressé, client douillet** | Nacre, 18 h, beau | gare de Cap-d’Ail → place du Casino, 4,4 km | « Il a huit minutes, un smoking et l’estomac fragile. » | embarquer, conduire vite sans secouer, déposer | confort ≥ 85 % | ≤ 7 min 20 |
+| 7 | `glaces` **Quarante parfums** | Bastidon, 15 h, canicule | port de Nice → plage des Marinières, 5,6 km | « La glacière est en panne. Le citron tiendra, la pistache, rien n’est moins sûr. » | la glace fond avec le temps et les secousses ; ombre et tunnels la sauvent | ≥ 60 % | ≥ 80 % |
 | 8 | `noces` **Le convoi des mariés** | Farandole, 16 h, beau | Èze village → plage d’Èze-bord-de-mer par `m45`, 8,2 km | « Vous ouvrez la marche. Derrière, quatre voitures, un accordéon et la grand-mère. » | mener quatre voitures sans en semer une | convoi groupé 90 % du temps | confort ≥ 90 % |
-| 9 | `album` **L’album photo** | Farandole, 18 h 30, crépuscule | port de Nice → rade de Villefranche, 4,7 km, 5 belvédères | « Une pellicule, cinq vues. Garez-vous, visez, respirez. » | s’arrêter, cadrer en inclinant, déclencher | note ≥ 3,5/5 | les cinq avant le coucher |
-| 10 | `cap` **Le tour du cap** | Farandole, 10 h, beau | `ferrat`, 6,7 km depuis Saint-Jean | « Trente-cinq à l’heure de moyenne, ni plus, ni moins. C’est une balade, pas une course. » | rallye de régularité, 5 contrôles | écart cumulé ≤ 30 s | ≤ 10 s |
-| 11 | `goutte` **La montagne rend le courant** | Nacre, 12 h, beau | La Turbie → Cap-d’Ail (`m37`), 7,4 km, −405 m | « Arrivez avec plus d’énergie qu’au départ. La pente fait le plein, si vous l’écoutez. » | éco-conduite, frein moteur électrique | ≥ 0,6 kWh rendus | ≥ 0,9 kWh rendus |
+| 9 | `album` **L’album photo** | Farandole, 18 h 30, crépuscule | port de Nice → rade de Villefranche, 5,5 km, 5 belvédères | « Une pellicule, cinq vues. Garez-vous, visez, respirez. » | s’arrêter, cadrer en inclinant, déclencher | note ≥ 3,5/5 | les cinq avant le coucher (15 min après le départ) |
+| 10 | `cap` **Le tour du cap** | Farandole, 10 h, beau | `ferrat`, 6,9 km depuis Saint-Jean | « Trente-cinq à l’heure de moyenne, ni plus, ni moins. C’est une balade, pas une course. » | rallye de régularité, 5 contrôles | écart cumulé ≤ 30 s | ≤ 10 s |
+| 11 | `goutte` **La montagne rend le courant** | Nacre, 12 h, beau | La Turbie → Cap-d’Ail (`m37`), 7,3 km, −408 m, batterie à 60 % au départ | « Arrivez avec plus d’énergie qu’au départ. La pente fait le plein, si vous l’écoutez. » | éco-conduite, frein moteur électrique | ≥ 0,4 kWh rendus | ≥ 0,7 kWh rendus |
 | 12 | `cinema` **Moteur… Action !** | Girelle, 19 h, crépuscule | `moyenne` autour d’Èze, 3 km, **fermée** | « Vous doublez la vedette. Restez à côté de la voiture-caméra, au centimètre. » | tenir position et vitesse à côté d’elle, trois plans | bonne place 80 % du temps | 95 % |
-| 13 | `guide` **La visite de Mamie Rose** | Pitchoun, 14 h, beau | Èze gare → port Hercule, 7 km | « Elle connaît chaque virage et vous le dira. Ne la contrariez pas : ralentissez pour la vue. » | arrêts, anecdotes vraies sur les lieux, questions à la fin | respect ≥ 95 % | 3 bonnes réponses |
-| 14 | `sprint` **Le col en apnée** | Girelle, 8 h, beau | `m46` montée, 1,7 km, **fermée** | « Cent cinquante-cinq mètres à grimper. Les commissaires ont fermé la route, elle est à vous. » | chrono | ≤ 1 min 55 | ≤ 1 min 40 |
-| 15 | `dixsept` **Dix-sept épingles** | Pitchoun, 9 h, beau | `d53` montée, 8,0 km, **fermée** | « Une petite voiture, dix-sept épingles. Ici, on gagne au freinage. » | chrono, 4 passages intermédiaires | ≤ 11 min | ≤ 9 min 45 |
+| 13 | `guide` **La visite de Mamie Rose** | Pitchoun, 14 h, beau | Èze gare → port Hercule, 7,2 km | « Elle connaît chaque virage et vous le dira. Ne la contrariez pas : ralentissez pour la vue. » | arrêts, anecdotes vraies sur les lieux, questions à la fin | respect ≥ 95 % | 3 bonnes réponses |
+| 14 | `sprint` **Le col en apnée** | Girelle, 8 h, beau | `m46` montée, 1,7 km, **fermée** | « Cent cinquante-cinq mètres à grimper. Les commissaires ont fermé la route, elle est à vous. » | chrono | ≤ 2 min 25 | ≤ 2 min |
+| 15 | `dixsept` **Dix-sept épingles** | Pitchoun, 9 h, beau | `d53` montée, 8,0 km, **fermée** | « Une petite voiture, dix-sept épingles. Ici, on gagne au freinage. » | chrono, 4 passages intermédiaires | ≤ 12 min 30 | ≤ 10 min 20 |
 | 16 | `gomme` **De travers** | Farandole, 16 h, sol mouillé | `quai-nice`, terre-plein **fermé** | « Un quai vide, de l’eau, une propulsion. Enfin. » | dérapages : angle, durée, enchaînement ; murs de pneus | 3 000 points | un huit complet |
 | 17 | `cones` **Le slalom du dimanche** | Pitchoun, 11 h, beau | `quai-nice`, 40 portes, **fermé** | « Les cônes ont été comptés. Ils le seront aussi après. » | deux manches | ≤ 1 min 20 | aucun cône couché |
 | 18 | `cousin` **Le cousin devant** | Girelle, 17 h, beau | `grande`, Quatre Chemins → col d’Èze, 4,6 km, **fermée** | « Il dit qu’il connaît un raccourci. Il n’y en a pas. Gardez-le en vue. » | rester entre 15 et 60 m derrière lui | bonne distance 75 % du temps | jamais touché, jamais perdu |
 | 19 | `orage` **L’orage du col** | Nacre, 21 h, orage | `grande`, col d’Èze → La Turbie, 5,4 km | « Le ciel est tombé sur la Grande Corniche. On vous attend à La Turbie, entier. » | pluie forte, flaques, branches, brèves nappes de brouillard | sans choc | confort ≥ 80 % |
 | 20 | `freins` **Plus de freins** | Bastidon, 15 h, beau | `m37` descente, 4,7 km, **vidée par les gendarmes** | « La pédale est molle ? Rétrogradez. Le lit de gravier est au bout. » | panne progressive ; frein moteur, frein à main par touches, lit d’arrêt | jamais au-dessus de 70 km/h | arrêt au centre du gravier |
-| 21 | `lune` **Sans lune** | Farandole, 23 h, nuit | `moyenne`, Èze → Jardin exotique, 6,4 km | « Phares pour voir, codes pour croiser. La politesse, la nuit, c’est de la lumière. » | passer en codes à chaque croisement | aucun ébloui | sans choc, ≤ 10 min |
-| 22 | `reserve` **Le voyant est allumé** | Pitchoun, 13 h, beau | La Turbie → Cap-d’Ail, 7,4 km | « Il reste un verre d’essence et sept kilomètres. Heureusement, ça descend. » | rouler en roue libre, sans gêner derrière | arriver à la pompe | en rapporter un fond (≥ 0,1 l) |
+| 21 | `lune` **Sans lune** | Farandole, 23 h, nuit | `moyenne`, Èze → Jardin exotique, 6,4 km | « Phares pour voir, codes pour croiser. La politesse, la nuit, c’est de la lumière. » | passer en codes à chaque croisement | aucun ébloui | sans choc, ≤ 8 min 30 |
+| 22 | `reserve` **Le voyant est allumé** | Pitchoun, 13 h, beau | La Turbie → Cap-d’Ail, 7,3 km, 0,24 l au départ | « Il reste un verre d’essence et sept kilomètres. Heureusement, ça descend. » | rouler en roue libre, sans gêner derrière | arriver à la pompe | en rapporter un fond (≥ 0,1 l) |
 | 23 | `rochers` **La route a bougé** | Bastidon, 7 h, après la pluie | `basse`, tunnel du cap Estel → Cap-d’Ail, 3 km | « Un éboulis cette nuit. Ouvrez la voie aux agents, au pas, et posez les plots. » | chicanes étroites, plots à poser, marche arrière sur 40 m | rien touché | plots à moins de 0,5 m |
-| 24 | `bateau` **Le dernier bateau** | Nacre, 19 h 40, crépuscule | Èze village → port Hercule, 9,4 km | « La navette part à 19 h 56. Elle n’attend personne, mais vous connaissez la route. » | temps large si l’on roule bien, trois itinéraires possibles | respect ≥ 90 % | embarquer avec 60 s d’avance |
-| 25 | `regularite` **La boucle d’argent** | Farandole, 10 h, beau | Quatre Chemins → Èze → Villefranche → Beaulieu → Quatre Chemins, 22,7 km | « Une carte, un chronomètre, une moyenne : 42. L’élégance fera le reste. » | régularité, 8 contrôles, navigation sans flèches (option) | ≤ 60 s cumulées | ≤ 20 s |
-| 26 | `tour` **Le grand tour des corniches** | au choix, de l’aube au soir | port de Nice → Monaco par `basse`, La Turbie par `d53`, Nice par `grande`, 44 km | « Trois routes, une journée, toute la côte. Prenez de l’eau. » | 9 passages, le soleil suit, reprise un autre jour | respect ≥ 90 % | sans choc du début à la fin |
+| 24 | `bateau` **Le dernier bateau** | Nacre, 19 h 40, crépuscule | Èze village → port Hercule, 9,5 km | « La navette part à 19 h 56. Elle n’attend personne, mais vous connaissez la route. » | temps large si l’on roule bien, trois itinéraires possibles | respect ≥ 90 % | embarquer avec 60 s d’avance |
+| 25 | `regularite` **La boucle d’argent** | Farandole, 10 h, beau | Quatre Chemins → Èze → Villefranche → Beaulieu → Quatre Chemins, 24 km | « Une carte, un chronomètre, une moyenne : 42. L’élégance fera le reste. » | régularité, 8 contrôles, navigation sans flèches (option) | ≤ 60 s cumulées | ≤ 20 s |
+| 26 | `tour` **Le grand tour des corniches** | au choix, de l’aube au soir | port de Nice → Monaco par `basse`, La Turbie par `d53`, Nice par `grande`, 41 km | « Trois routes, une journée, toute la côte. Prenez de l’eau. » | 9 passages, le soleil suit, reprise un autre jour | respect ≥ 90 % | sans choc du début à la fin |
 
 Anecdotes (n° 13) : faits exacts et vérifiables, relus avant livraison (dates, hauteurs, noms). Un texte n’affirme rien qui ne soit sourcé dans le code.
 

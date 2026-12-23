@@ -1,8 +1,9 @@
 """Corniche, D2 : reseau.bin, itineraires et lieux.
    python3 -I outils/corniche/routes.py <travail> choix      choisit les routes, ecrit la liste des tuiles a telecharger
    python3 -I outils/corniche/routes.py <travail>            tout
+   python3 -I outils/corniche/routes.py <travail> itineraires   refait itineraires.json seul (puis index.py)
    python3 -I outils/corniche/routes.py <travail> planches [dossier]"""
-import collections, json, math, os, pickle, sys, time
+import collections, heapq, json, math, os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from scipy import sparse
@@ -15,6 +16,7 @@ import choix, fil, carrefours
 from commun import DST, X0, Z0, L, H, TUI, NI, NJ, lire_json, monde, paquet, sources
 from mesure import abscisses, gauss
 from noms import joli
+from planches import Reseau
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 ROUTES70 = ('M6098', 'M6007', 'D6007', 'M2564', 'D2564')
@@ -75,7 +77,7 @@ def geometrie(travail, ret, contracter=(), exclus=()):
         fil.monter(E, N, f, racine)
         ks = [E[k] for k, _ in f['k']]
         f['noms'] = {e['p']['nom_collaboratif_gauche'] for e in ks} | {choix.num(e) for e in ks}
-        f['amorce'] = any(e.get('amorce') for e in ks)
+        f['amorce'] = all(e.get('amorce') for e in ks)            # un bout d'amorce au bout de la Grande Corniche n'en fait pas une impasse a 30
         f['rg'] = min('ABC'.index(classe[k]) * 10 + int(E[k]['p']['importance']) for k, _ in f['k'])
     fil.voisinages(F, E, G, suivant)
     dire('voisinages')
@@ -97,7 +99,7 @@ def geometrie(travail, ret, contracter=(), exclus=()):
         nu = fil.par_point(f, E, choix.num, '', object)
         ouest = f['P'][:, 0] < 16700
         vm = np.where(np.isin(nu, ROUTES70), np.where(f['ville'], 50, 70), np.where(f['imp'] <= 4, 50, 30))
-        vm = np.where(f['anneau'] | f['amorce'], 30, np.where(ouest, vm, np.minimum(vm, 50)))
+        vm = np.where(f['anneau'] | fil.par_point(f, E, lambda e: bool(e.get('amorce')), 5, bool), 30, np.where(ouest, vm, np.minimum(vm, 50)))
         etroit = f['larg'] < 4.2
         f['vm'] = np.where(etroit & f['ville'], 30, vm).astype(int)
         fil.devers(f, f['vm'], f['ville'])
@@ -924,7 +926,66 @@ def itineraires(D):
         if b != inverse:
             o['retour'] = b
         out.append(o)
+    N = Reseau()
+    for o in out:                                      # le plus court chemin y demandait un demi-tour sur place
+        if o['id'] in SANS_DEMI_TOUR:
+            a, b = (trace(N, v) for v in SANS_DEMI_TOUR[o['id']])
+            o['troncons'], o['long'] = a, round(sum(T[c >> 1]['long'] for c in a), 1)
+            o.pop('retour', None)
+            if b != [c ^ 1 for c in a[::-1]]:
+                o['retour'] = b
     return out
+
+
+# trajets repris a la main : au nez de ces fourches (160 degres, 3 m de rayon) aucune voiture ne tourne d'un seul coup. Points x, z ; aller, retour
+SANS_DEMI_TOUR = {'boron': (((7932, -5660), (7983, -4317)), ((7983, -4317), (7932, -5660))),
+                  'rade': (((7932, -5660), (8575, -5399), (8700, -5250), (8623, -5012)), ((8623, -5012), (8700, -5250), (8490, -5244)))}
+
+
+def trace(N, points, maxi=152):
+    """codes du plus court chemin par ces points sur les routes livrees (classes A et B), sans virage de plus de `maxi` degres"""
+    R = N.R
+    deb = lambda c: int(R['nz' if c & 1 else 'na'][c >> 1])
+    fin = lambda c: int(R['na' if c & 1 else 'nz'][c >> 1])
+    ok = lambda c: R['vi' if c & 1 else 'vd'][c >> 1] and R['cl'][c >> 1] < 2
+    sort = collections.defaultdict(list)
+    for c in range(2 * N.nt):
+        if ok(c):
+            sort[deb(c)].append(c)
+
+    def cap(c, bout):
+        q = N.points([c])[0]
+        m = min(len(q) - 1, max(1, int(round(9 / (N.lo[c >> 1] / (len(q) - 1))))))
+        v = N.p[q[-1]] - N.p[q[-1 - m]] if bout else N.p[q[m]] - N.p[q[0]]
+        return math.degrees(math.atan2(v[1], v[0]))
+
+    def pres(x, z):
+        d = np.hypot(N.p[:, 0] - x, N.p[:, 1] - z)
+        for i in np.argsort(d):
+            t = int(np.searchsorted(N.deb, i, side='right') - 1)
+            if R['cl'][t] < 2:
+                return t
+    r = []
+    for a, z in zip(points, points[1:]):
+        ta, tz = pres(*a), pres(*z)
+        tas = [(0, (c,)) for c in ([r[-1]] if r else [2 * ta, 2 * ta + 1]) if ok(c)]
+        vus = set()
+        while tas:
+            v, l = heapq.heappop(tas)
+            c = l[-1]
+            if c in vus:
+                continue
+            vus.add(c)
+            if c >> 1 == tz:
+                r = r[:-1] + list(l)
+                break
+            for s in sort[fin(c)]:
+                g = abs((cap(s, 0) - cap(c, 1) + 180) % 360 - 180)
+                if s >> 1 != c >> 1 and s not in vus and g <= maxi:
+                    heapq.heappush(tas, (v + N.lo[s >> 1] + (60 if g > 110 else 0), l + (s,)))
+        else:
+            raise SystemExit('pas de trace de %s a %s' % (a, z))
+    return r
 
 
 def combler(D, r):
@@ -973,6 +1034,12 @@ if __name__ == '__main__':
         t = choix.tuiles(E, classe, 110)
         json.dump(t, open(os.path.join(travail, 'corniche', 'tuiles.json'), 'w'))
         dire(len(t), 'tuiles')
+        raise SystemExit
+    if quoi == 'itineraires':                          # les routes ne changent pas : on refait seulement les suites de codes
+        with open(pic, 'rb') as fp:                    # ecrit par ce script, sur cette machine
+            D = pickle.load(fp)
+        with open(os.path.join(travail, 'corniche', 'itineraires.json'), 'w') as fp:
+            json.dump(itineraires(D), fp)
         raise SystemExit
     if quoi == 'tout':
         memo = os.path.join(travail, 'corniche', 'fusions.json')     # ce que les passages precedents ont deja trouve

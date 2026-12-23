@@ -1284,7 +1284,7 @@
     return x;
   }
   var SUITES = { volets: 'Et comme si cela ne suffisait pas, les volets sont bloqués.', freins: 'Ajoutez à cela des freins à bout de souffle.', pneu: 'Et un pneu a éclaté au décollage.', malade: 'Et un passager malade attend l’ambulance.', vitre: 'Et le pare-brise vient de se fêler.', aerofreins: 'Et les aérofreins ne sortent plus.' };
-  var FINS = ['Pompiers à commandant\u00a0: tout est froid, tout est calme. Belle journée, finalement.', 'On range les lances. Vous nous avez fait courir pour rien, et c’est tant mieux.', 'L’avion est entier, les passagers aussi. On vous doit un café.', 'Arrêté. Les gyrophares s’éteignent un par un.', 'Bienvenue sur la terre ferme. Elle ne bouge pas, vous verrez, on s’y fait.', 'Rien à signaler, sinon un grand sourire au hublot numéro sept.'];
+  var FINS = ['Pompiers à commandant\u00a0: tout est froid, tout est calme. On range les lances.', 'Vous nous avez fait courir pour rien, commandant, et c’est tant mieux.', 'L’avion est entier, les passagers aussi. On vous doit un café.', 'Arrêté. Les gyrophares s’éteignent un par un.', 'Bienvenue sur la terre ferme. Elle ne bouge pas, vous verrez, on s’y fait.', 'Rien à signaler, sinon un grand sourire au hublot numéro sept.'];
   function rond3(v) { return Math.round(v * 1000) / 1000; }
   function zoneBut(R, k) { return Math.round(k * min(R.longueur > 2000 ? 620 : 0.42 * R.longueur, 620) / 10) * 10; }
   function tempsBut(c) { return Math.round((c.marges.duree * 1.35 + 55) / 5) * 5; }

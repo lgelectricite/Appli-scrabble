@@ -36,7 +36,7 @@ Le simulateur « Ciel d’Azur » (durées mesurées sur une machine occupée) :
 ```bash
 node tests/test_avion.js            #  2 s   missions, progression, réglages, décor, chargeur, service worker
 node tests/test_avion_vol.js        # 30 s   modèle de vol des cinq avions : performances, vrille, pannes, amerrissage
-node tests/test_avion_missions.js   # 13 s   chaque mission jouée par un pilote simulé sur le vrai relief
+node tests/test_avion_missions.js   # 13 s   les 33 missions jouées par un pilote simulé sur le vrai relief
 node tests/test_inclinaison.js      # 20 s   capteur de l’iPhone : filtre, tenues, et des mains simulées qui se posent (17 sur 20 au moins en réaliste)
 node tests/test_avion_systemes.js   # 50 s   moteurs, carburant, électricité, hydraulique, feu, alarmes, effets sur le vol
 node tests/test_avion_pilote.js     # 25 s   pilote automatique : tenues, approches et atterrissages par vent de travers
@@ -44,6 +44,8 @@ node tests/test_avion_meteo.js      #  5 s   orages, vent, givre, visibilité
 node tests/test_avion_urgences.js   #  7 s   missions d’urgence, mission du jour, barème
 node tests/test_avion_ralenti.js    #  5 s   caméra du ralenti
 node tests/test_cockpit.js          #  2 s   postes de pilotage fabriqués : budgets, pièces mobiles, écrans
+node tests/test_cockpit_amphibie.js #  1 s   poste du Pélican : écope, largage, écrans
+node tests/test_cockpit_legers.js   #  1 s   postes de la Cigale et du Mistral : cadrans, sélecteurs, visée du doigt
 ```
 
 Options utiles : `node tests/test_inclinaison.js --compare` (tableau complet des mains simulées, 70 s).
@@ -64,7 +66,8 @@ node tests/browser/test_platform.js    # catalogue + parcours de chaque écran
 node tests/browser/test_ui.js          # Words en réseau : hôte + 3 invités
 node tests/browser/test_v2_words.js    # Words V2 : partie solo complète, à deux, en ligne, bugs corrigés
 node tests/browser/test_offline.js     # mode avion de bout en bout
-node tests/browser/test_avion.js       # Ciel d’Azur au doigt : menu, vol, pause, accident, bilan, vol libre
+node tests/browser/test_avion.js       # Ciel d’Azur au doigt : menu, vol, pause, accident, bilan, vol libre avec les cinq avions ;
+                                       # urgences, panne traitée à la console, leviers du poste, film, pilote automatique
 node tests/browser/test_avion_inclinaison.js  # Ciel d’Azur en inclinant : faux capteur et question d’iOS (GG_CAPTURES=dossier garde les images)
 node tests/browser/test_avion_console.js      # le tableau de commandes tactile du simulateur
 node tests/browser/test_casino_ui.js   # boutique, blackjack, solitaire, barrière de jetons

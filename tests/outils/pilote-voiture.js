@@ -204,17 +204,19 @@
       /* ce qu’il voit date un peu ; sa tête prolonge le mouvement, à moitié */
       var a = vus[0], dt = m.t - a.t, cap = a.cap + a.lacet * dt * 0.5, x = a.x + a.vx * dt * 0.7, z = a.z + a.vz * dt * 0.7, V = Math.max(1.5, a.vitesse), s, w, d, f, l, q, u, cb, del, i;
       s = P.proche(x, z, a.y, S, k); q = nb(s.q, 0); p.q = q; p.d = nb(s.d, 0);
-      w = P.voie ? nb(P.voie(q, 0).d, 0) : s.lg + s.ld < 4.6 ? (s.ld - s.lg) / 2 : s.ld / 2;
+      u = P.voie ? P.voie(q, 0) : null; f = u ? nb(u.biais, 0) : 0; w = u ? nb(u.d, 0) : s.lg + s.ld < 4.6 ? (s.ld - s.lg) / 2 : s.ld / 2; var biais = Math.atan(f), kv;
       w += nb(o.decale, 0);
       f = Math.sqrt(s.tx * s.tx + s.tz * s.tz) || 1;
       d = borne(p.d - w, -1.5, 1.5);
       l = Math.asin(borne((Math.sin((cap + a.derive) * RAD) * -s.tz - Math.cos((cap + a.derive) * RAD) * s.tx) / f, -1, 1));            /* son travers par rapport à la route */
       if (Math.sin(cap * RAD) * s.tx - Math.cos(cap * RAD) * s.tz < 0) l = l < 0 ? -1.5 : 1.5;                                         /* à l’envers : il fait demi-tour */
+      l -= biais;
       /* deux regards : la courbure de la route un peu plus loin (il anticipe son propre retard, plus ou moins bien), et sa place dans la voie */
-      u = borne(q + V * F.oeil * m.tempo + 1, 0, P.long);
+      u = borne(q + V * F.oeil * m.tempo * (0.55 + 0.45 * lisse(6, 14, V)) + 0.6, 0, P.long);                                     /* au pas, au coin d’une rue, il attend d’y être */
       s = P.lire(u, S);
+      kv = P.voie ? P.voie(u, 0).courbure : undefined;                                                                                 /* la courbe de sa voie, quand la route la donne */
       m.juge += (H.g() * F.erreur - m.juge) * 0.35 * Math.sqrt(F.decide);
-      cb = nb(s.courbure, 0); cb = cb / Math.max(0.35, 1 - cb * w) * (1 + borne(m.juge, -0.5, 0.5));
+      cb = nb(s.courbure, 0); cb = nb(kv, cb / Math.max(0.35, 1 - cb * w)) * (1 + borne(m.juge, -0.5, 0.5));
       i = Math.max(4, V);
       cb -= (F.suit * F.suit * d + 1.7 * F.suit * i * Math.sin(l)) / (i * i);
       /* il sait ce que la voiture accepte : jamais beaucoup plus d’appui qu’il n’en prend d’habitude */
@@ -222,7 +224,7 @@
       cb = borne(cb, -f, f);
       /* de la courbure voulue au volant : il a appris que « à fond » tourne de tant, à son erreur près, et insiste si ça ne suffit pas */
       f = C.preparer(v.id); del = Math.atan(f.L * cb) + cb * V * V / G * 0.010;
-      m.trim = borne(m.trim + (cb * V - a.lacet * RAD) * 0.10 * F.decide, -0.04, 0.04) * (Math.abs(cb) < 0.002 ? 0.9 : 1);
+      m.trim = borne(m.trim + (cb * V - a.lacet * RAD) * 0.10 * F.decide, -0.04, 0.04) * (Math.abs(cb) < 0.002 ? 0.9 : 1 - F.decide / 3);          /* en trois secondes il a oublié */
       i = borne((del + m.trim) / C.braquageMax(v, niveau), -1, 1);
       /* contre-braquage : quand l’arrière part, il ramène le volant vers là où va la voiture */
       if (Math.abs(a.derive) > 5) i = borne(i + (a.derive - (a.derive > 0 ? 5 : -5)) * RAD * F.contre / Math.max(0.10, C.braquageMax(v, niveau)), -1, 1);
@@ -274,23 +276,23 @@
         return j;
       },
       /* après un replacement : ce qu’il voyait n’a plus cours */
-      oublier: function () { vus.length = 0; k = {}; m.bloque = m.recule = m.trim = 0; j.arriere = false; },
+      oublier: function (q) { vus.length = 0; k = q >= 0 ? { vers: q } : {}; m.bloque = m.recule = m.trim = 0; j.arriere = false; },
       effort: function () { return { angle: Math.sqrt(m.a2 / Math.max(1, m.nb)), vitesse: m.vit / Math.max(1, m.nb) }; }
     };
     return p;
   }
 
   /*
-   * Un trajet complet. replacer: true remet la voiture sur la route comme le jeu (§ 5.6 du cahier : loin de la route 2 s, ou coincée 4 s). Rend { fini, temps, q, replaces, chocs, pire (m/s), dehors (s hors chaussée), ecart (m, écart moyen au milieu de la voie), pireEcart,
+   * Un trajet complet. replacer: true remet la voiture sur la route comme le jeu (§ 5.6 du cahier : loin de la route 2 s, ou coincée 4 s). Rend { fini, temps, q, replaces, dont bloques (20 s sans avancer), chocs, pire (m/s), dehors (s hors chaussée), ecart (m, écart moyen au milieu de la voie), pireEcart,
    * vmoy, vmax, alatMax, deriveMax, giteMax (degrés), v, effort, evenements }. chaque(v, t, joueur, ordres) à chaque image ; rend false pour arrêter.
    */
   function rouler(o) {
-    var C = o.conduite, R = o.route || { parcours: o.parcours, milieu: o.milieu, long: o.parcours.long }, P = R.parcours, m = R.milieu, r = o.reglages || {}, s = P.lire(nb(o.depart, 2), {}), dt = o.dt || 1 / 60, w, v, b, p, t, j, k = {}, S = {}, d, i, or, n = 0, large, loin = 0, colle = 0;
+    var C = o.conduite, R = o.route || { parcours: o.parcours, milieu: o.milieu, long: o.parcours.long }, P = R.parcours, m = R.milieu, r = o.reglages || {}, s = P.lire(nb(o.depart, 2), {}), dt = o.dt || 1 / 60, loinQ = -9, stagne = 0, w, v, b, p, t, j, k = {}, S = {}, d, i, or, n = 0, large, loin = 0, colle = 0;
     r.parcours = r.parcours === undefined ? P : r.parcours;
     w = P.voie ? P.voie(nb(o.depart, 2), 0).d : s.ld / 2;
     v = o.v || C.creer(o.id, { x: s.x - s.tz * w, y: s.y, z: s.z + s.tx * w, cap: s.cap, vitesse: nb(o.vitesse, 0), charge: o.charge, graine: o.graine, carburant: o.carburant });
     p = o.pilote && o.pilote.maj ? o.pilote : creer({ conduite: C, parcours: P, profil: o.pilote || 'moyen', graine: o.graine, reglages: r, inclinaison: o.inclinaison, allure: o.allure, vitesse: o.plafond, respect: o.respect, arret: o.arret, decale: o.decale });
-    b = { fini: false, temps: 0, q: 0, replaces: 0, chocs: 0, pire: 0, dehors: 0, ecart: 0, pireEcart: 0, vmoy: 0, vmax: 0, alatMax: 0, deriveMax: 0, giteMax: 0, esp: 0, v: v, pilote: p, evenements: {} };
+    b = { fini: false, temps: 0, q: 0, replaces: 0, bloques: 0, chocs: 0, pire: 0, dehors: 0, ecart: 0, pireEcart: 0, vmoy: 0, vmax: 0, alatMax: 0, deriveMax: 0, giteMax: 0, esp: 0, v: v, pilote: p, evenements: {} };
     for (t = 0; t < (o.duree || 600); t += dt) {
       m.t = t;
       j = p.maj(v, dt, o.devant ? o.devant(v, t) : null);
@@ -298,7 +300,7 @@
       if (o.devant) r.devant = o.devant(v, t);
       or = C.aider(v, j, m, r);
       C.pas(v, or, m, dt);
-      for (i = 0; i < v.evenements.length; i++) { d = v.evenements[i]; b.evenements[d.t] = (b.evenements[d.t] || 0) + 1; if (d.t === 'choc') { b.chocs++; b.pire = Math.max(b.pire, d.force); if (o.dit) o.dit(d, v, t); } }
+      for (i = 0; i < v.evenements.length; i++) { d = v.evenements[i]; b.evenements[d.t] = (b.evenements[d.t] || 0) + 1; if (d.t === 'choc') { b.chocs++; b.pire = Math.max(b.pire, d.force); if (o.dit) o.dit(d, v, t); } else if (d.t === 'renverse' && o.dit) o.dit(d, v, t); }
       v.evenements.length = 0;
       s = P.proche(v.x, v.z, v.y, S, k); b.q = s.q;
       w = P.voie ? P.voie(s.q, 0) : null; large = w ? w.largeur : s.ld; w = w ? w.d : s.ld / 2;
@@ -307,7 +309,12 @@
       b.vmax = Math.max(b.vmax, v.vitesse); b.alatMax = Math.max(b.alatMax, Math.abs(v.alat)); b.deriveMax = Math.max(b.deriveMax, Math.abs(v.derive)); b.giteMax = Math.max(b.giteMax, Math.abs(v.roulis)); if (v.aides.esp) b.esp += dt;
       if (o.replacer) {
         loin = s.d > s.ld + 6 || s.d < -s.lg - 6 ? loin + dt : 0; colle = Math.abs(v.vitesse) < 0.5 && t > 3 ? colle + dt : 0;
-        if (loin > 2 || colle > 8) { loin = colle = 0; b.replaces++; d = Math.max(2, s.q - 15); s = P.lire(d, S); w = P.voie ? P.voie(d, 0).d : s.ld / 2; C.replacer(v, { x: s.x - s.tz * w, y: s.y, z: s.z + s.tx * w, cap: s.cap, cause: 'pilote' }); k = {}; p.oublier(); }
+        /* il avance, recule, avance… et n’en sort pas : au bout de 20 s, on le remet un peu plus loin, et on le note */
+        if (s.q > loinQ + 4) { loinQ = s.q; stagne = 0; } else stagne += dt;
+        if (loin > 2 || colle > 8 || stagne > 20) {
+          d = Math.max(2, s.q - 15); if (stagne > 20) { d = Math.min(P.long - 4, loinQ + 12); b.bloques++; if (o.dit) o.dit({ t: 'bloque', type: 'bloque', force: 0 }, v, t); }
+          loin = colle = stagne = 0; b.replaces++; s = P.lire(d, S); w = P.voie ? P.voie(d, 0).d : s.ld / 2; C.replacer(v, { x: s.x - s.tz * w, y: s.y, z: s.z + s.tx * w, cap: s.cap, q: d, cause: 'pilote' }); k = { vers: d }; p.oublier(d);
+        }
       }
       if (o.chaque && o.chaque(v, t, j, or, s) === false) break;
       if (s.q > P.long - nb(o.marge, 8)) { b.fini = true; break; }

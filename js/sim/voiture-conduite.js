@@ -2,11 +2,12 @@
  * GGgames — Corniche : la conduite (pur calcul, sans DOM ni WebGL, testé dans Node). Cahier : docs/JEU-VOITURE.md, § 5.
  *
  *   GG.sim.conduite.VOITURES[id]                  fiche de la voiture (masses, moteur, boîte, pneus, freins…)
- *   v = GG.sim.conduite.creer(id, options)        options : {x, y, z, cap, vitesse (m/s), rapport, moteur, charge (kg), carburant 0..1, graine,
+ *   v = GG.sim.conduite.creer(id, options)        options : {x, y, z, cap, q (abscisse sur le parcours), vitesse (m/s), rapport, moteur, charge (kg), carburant 0..1, graine,
  *                                                 dommages:bool (un gros choc fausse un peu la direction ; sinon, tout reste cosmétique)}
  *   GG.sim.conduite.aider(v, joueur, milieu, reglages, sortie) → ordres      UNE fois par image, avant pas()
  *   GG.sim.conduite.pas(v, ordres, milieu, dt)    avance de dt secondes (0 à 0,1), par sous-pas fixes de 1/240 s
- *   GG.sim.conduite.replacer(v, {x, y, z, cap, vitesse, cause})              la voiture droite, posée sur le sol, sans à-coup
+ *   GG.sim.conduite.replacer(v, {x, y, z, cap, q, vitesse, cause})           la voiture droite, posée sur le sol, sans à-coup ; q = abscisse sur le parcours
+ *                                                 (une boucle passe deux fois au même endroit : sans q, l'aide garde le passage d'où l'on vient)
  *   GG.sim.conduite.demarrer(v, bool)             met en marche ou coupe le moteur
  *   GG.sim.conduite.braquageMax(v, niveau) → rad  ce que donne « direction » à fond en ce moment (§ 5.4)
  *   GG.sim.conduite.preparer(id) → constantes déduites de la fiche (raideurs, portées, bras de levier)
@@ -20,6 +21,8 @@
  *              voie), aides {abs, asr, esp : false pour débrayer}, embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche
  *              arrière au frein), guideFort (le guide a toute autorité : réservé aux essais et aux démonstrations)}
  *   milieu  = {sol(x, z, y, s, k) → s, contacts(x, z, y, rayon, liste) → n, mouille 0..1, vent(x, y, z, t, s), t,
+ *              Un segment de contacts() qui porte leger > 0 (kg), objet (nom) et sorte cède au choc : événement {t:'renverse', objet, sorte, x, y, z, vx, vz,
+ *              force} ; au jeu de le coucher à l'écran et d'appeler GG.sim.route : r.renverser(objet).
  *              mobiles(x, z, y, rayon, liste) → n     facultatif : les autres voitures, {x, z, y, cap, long, large, haut, vx, vz, masse} ;
  *              un choc y ajoute dvx, dvz (m/s) et dlacet (rad/s) : la secousse que l'autre reçoit, à lui appliquer puis à remettre à zéro}
  *
@@ -244,11 +247,11 @@
       wm: f64(2), gazM: 0, gazEff: 0, embr: 0, rapport: 1, cible: 1, tBoite: -1, tPasse: 0, asr: 1, coupure: false, regen: 0,
       volant: 0, beta: 0, betaAv: 0, alphaAr: 0, along: 0, alat: 0, adh: F.pneu.mu, adhSol: 1, pente: 0,
       air: 0, vent: { x: 0, y: 0, z: 0 }, tAbs: 0, tAsr: 0, tEsp: 0, choc: 0, tChoc: 0, frotte: 0,
-      mur: [], nMur: 0, M: f64(12 * 48), Mtype: [], liste: [], mob: [], nMob: 0, graine: 0, mPrec: false, dPrec: false, cale: 0, fini: false,
+      mur: [], nMur: 0, M: f64(12 * 48), Mtype: [], Mleger: f64(48), Mobjet: [], Msorte: [], couches: ['', '', '', '', '', '', '', ''], nCouche: 0, pousse: 0, liste: [], mob: [], nMob: 0, graine: 0, mPrec: false, dPrec: false, cale: 0, fini: false,
       o: { direction: 0, gaz: 0, freins: 0, freinMain: 0, embrayage: 0, arriere: false, auto: true, abs: false, asr: false, esp: false, calage: false }
     };
     A = {
-      t: 0, d: 0, enSecours: false, marche: 1, tFrein: 0, neuf: false, k: {}, s: solVide(), s2: solVide(), secours: 0, gazI: 0, tenue: false, vPrec: 0,
+      t: 0, d: 0, enSecours: false, marche: 1, tFrein: 0, neuf: false, k: {}, q: -1, P: null, s: solVide(), s2: solVide(), secours: 0, gazI: 0, tenue: false, vPrec: 0,
       o: { direction: 0, gaz: 0, freins: 0, freinMain: 0, monter: false, descendre: false, arriere: false, embrayage: 0, boite: 'auto', abs: true, asr: true, esp: true, calage: false }
     };
     for (i = 0; i < 4; i++) {
@@ -306,7 +309,9 @@
     S.wm[0] = S.wm[1] = v.moteur ? max(K.elec ? 0 : S.F.moteur.ralenti / TR, g) : max(0, g);
     S.embr = S.rapport !== 0 && (K.elec || g > S.F.moteur.ralenti * 1.2 / TR) ? 1 : 0;
     peser(S, v);
-    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.k = {}; v._a.neuf = false; v._a.t = S.temps; v._a.gazI = 0;
+    /* un parcours peut passer deux fois au même endroit : on cherche autour de l'abscisse donnée, sinon de la dernière connue */
+    v._a.q = nb(o.q, v._a.q); v._a.k = v._a.q >= 0 ? { vers: v._a.q } : {};
+    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.neuf = false; v._a.t = S.temps; v._a.gazI = 0;
     S.gx = S.x0 + tourneX(S, 0, S.h, S.zcg); S.gy = S.y0 + S.h; S.gz = S.z0 + tourneZ(S, 0, S.h, S.zcg);
     publier(v, 0);
   }
@@ -314,7 +319,7 @@
 
   function replacer(v, o) {
     o = o || {};
-    var c = { x: nb(o.x, v.x), y: nb(o.y, v.y), z: nb(o.z, v.z), cap: nb(o.cap, v.cap), vitesse: nb(o.vitesse, 0), rapport: o.rapport };
+    var c = { x: nb(o.x, v.x), y: nb(o.y, v.y), z: nb(o.z, v.z), cap: nb(o.cap, v.cap), vitesse: nb(o.vitesse, 0), rapport: o.rapport, q: o.q };
     place(v, c);
     if (!v.moteur && v.carburant > 0 && v._s.cale) demarrer(v, true);
     ev(v, { t: 'replace', cause: o.cause || 'jeu' });
@@ -515,11 +520,12 @@
   /* recopie les segments proches et repère les coins : partagés par deux murs, ou libres (bout de muret, poteau) */
   function lireMurs(S, m, x, z, y, ray) {
     var n = min(48, m.contacts(x, z, y, ray, S.liste) || 0), M = S.M, i, j, w, k = 0, o, l;
+    S.pousse = max(0, S.pousse - H);
     for (i = 0; i < n; i++) {
       w = S.liste[i];
       if (!w || !(nb(w.haut, 1e9) > y + 0.12) || !(nb(w.bas, -1e9) < y + 1.3)) continue;
       l = sqrt((w.bx - w.ax) * (w.bx - w.ax) + (w.bz - w.az) * (w.bz - w.az));
-      if (!(l > 0.01)) continue;
+      if (!(l > 0.01) || (w.leger > 0 && S.couches.indexOf(w.objet) >= 0)) continue;                            /* déjà couché par cette voiture */
       o = 12 * k;
       M[o] = w.ax; M[o + 1] = w.az; M[o + 2] = (w.bx - w.ax) / l; M[o + 3] = (w.bz - w.az) / l; M[o + 4] = l;
       /* la normale est recalculée d'aplomb sur le segment, du côté indiqué */
@@ -527,7 +533,7 @@
       if (!(j <= 0 || j > 0) || j === 0) j = -M[o + 3] * (x - w.ax) + M[o + 2] * (z - w.az);                     /* sans normale : du côté où l'on est */
       j = j >= 0 ? 1 : -1;
       M[o + 5] = -M[o + 3] * j; M[o + 6] = M[o + 2] * j; M[o + 7] = borne(nb(w.mou, 0), 0, 1);
-      S.Mtype[k] = w.type; k++;
+      S.Mtype[k] = w.type; S.Mleger[k] = nb(w.leger, 0); S.Mobjet[k] = w.objet || ''; S.Msorte[k] = nb(w.sorte, -1); k++;
     }
     for (i = 0; i < k; i++) { M[12 * i + 8] = -1; M[12 * i + 9] = -1; }
     for (i = 0; i < k; i++) for (j = 0; j < k; j++) if (i !== j) {
@@ -594,11 +600,13 @@
       /* le pneu enveloppe les marches : la hauteur du sol suit la pente, et rattrape les ressauts en une dizaine de centimètres */
       a = sqrt(Vx * Vx + Vz * Vz);
       b = -(nx * Vx + nz * Vz) / ny;
-      S.yf[i] += borne(b, -0.4 * a, 0.4 * a) * H;
+      var monte = borne(b, -0.4 * a, 0.4 * a) * H; S.yf[i] += monte;
       c = s.y - S.yf[i];
       if (abs(c) > 0.045 && a > 0.5 && S.tBord[i] <= 0 && S.touche[i] && S.tour > 8) { S.tBord[i] = 0.3; ev(v, { t: 'bordure', roue: i, force: min(1, abs(c) * a / 1.2) }); }
       b = (a / 0.10 + 25) * H;
-      S.yf[i] += c * b / (1 + b);
+      d = c * b / (1 + b);
+      if (c > 0.16) d = min(d, max(max(1.8, min(0.25 * a, 2.4)) * H, min(monte, 0.22 * a * H)) - max(0, monte));                      /* plus haut qu'un trottoir (talus, bord d'une route en contre-haut) : elle y monte, elle n'est pas lancée en l'air */
+      S.yf[i] += d;
       d = S.yf[i];
       if (s.grain > 0 && a > 0.05) d += min(0.03, s.grain) * bruit(hx, hz, S.phase);
       /* gonflage : à plat, le pneu s'écrase, traîne et n'accroche plus */
@@ -935,6 +943,7 @@
     for (tours = 0; tours < 3; tours++) {
       fait = false;
       for (k = 0; k < S.nMur; k++) {
+        if (S.Mleger[k] < 0) continue;                                        /* couché à l'instant */
         o = 12 * k; nx = M[o + 5]; nz = M[o + 6];
         cx = S.gx + fx * S.zcg; cz = S.gz + fz * S.zcg;                        /* milieu des essieux */
         d = (cx - M[o]) * nx + (cz - M[o + 1]) * nz;
@@ -949,7 +958,10 @@
           if (s < -0.06 || s > M[o + 4] + 0.06) continue;
           e = max(e, -d); u -= d; w -= d * (x - S.gx); qx -= d * (z - S.gz);
         }
-        if (u > 0 && heurte(v, S, K, w / u, qx / u, nx, nz, e, M[o + 7], S.Mtype[k], null)) fait = true;
+        if (u > 0) {
+          if (S.Mleger[k] > 0) { if (couche(v, S, k, w / u, qx / u, nx, nz)) continue; }
+          if (heurte(v, S, K, w / u, qx / u, nx, nz, e, M[o + 7], S.Mtype[k], null)) fait = true;
+        }
         /* les bouts entrés dans la voiture : coin de maison, bout de muret, poteau */
         for (i = 0; i < 2; i++) {
           j = M[o + 8 + i];
@@ -964,6 +976,7 @@
           if (!uni || dx * nx + dz * nz > 0.35) if (K.demi + w < e) { e = K.demi + w; if (!uni) { qx = dx; qz = dz; } }
           if (!uni || -(dx * nx + dz * nz) > 0.35) if (K.demi - w < e) { e = K.demi - w; if (!uni) { qx = -dx; qz = -dz; } }
           if (e > 0.8) continue;
+          if (S.Mleger[k] > 0 && couche(v, S, k, x + cx - S.gx, z + cz - S.gz, qx, qz)) break;
           if (heurte(v, S, K, x + cx - S.gx, z + cz - S.gz, qx, qz, e, M[o + 7], S.Mtype[k], null)) fait = true;
         }
       }
@@ -1008,6 +1021,22 @@
       S.wx = borne(S.wx + al * min(perte, 6) * 0.10, -2.2, 2.2); S.wz = borne(S.wz - at * min(perte, 6) * 0.10, -2.2, 2.2);
     }
     if (perte > 0.25) cabosse(v, S, K, rx, rz, perte, type || (b ? 'voiture' : 'mur'));
+    return true;
+  }
+
+  /*
+   * Un objet léger (panneau, poubelle, plot, table…) : sa base casse, il est emporté. La voiture y laisse un peu d'élan : la rupture, et la masse qu'elle entraîne.
+   * Touché au pas, il tient un instant, puis plie. Rend vrai s'il est couché ; l'événement dit lequel, et la vitesse qu'il prend, pour le dessiner.
+   */
+  function couche(v, S, k, rx, rz, nx, nz) {
+    var w = S.wy, vx = S.vx + w * rz, vz = S.vz - w * rx, vn = -(vx * nx + vz * nz), kg = S.Mleger[k], id = S.Mobjet[k], p, i;
+    if (vn < 0.6) { if (vn > -0.05) S.pousse += H; if (S.pousse < 0.4) return false; }
+    S.pousse = 0; vn = max(vn, 0.1);
+    p = min(vn * 0.6, vn * 1.3 * kg / (kg + S.m) + 16 * kg / (vn * S.m));                /* un poteau de 22 kg : 350 J pour casser la base */
+    S.vx += nx * p; S.vz += nz * p; S.wy += (rz * nx - rx * nz) * p * S.m / S.Iy * 0.5;
+    for (i = 0; i < S.nMur; i++) if (S.Mobjet[i] === id) S.Mleger[i] = -1;
+    S.couches[S.nCouche] = id; S.nCouche = (S.nCouche + 1) % S.couches.length;
+    ev(v, { t: 'renverse', objet: id, sorte: S.Msorte[k], x: S.gx + rx, y: S.gy, z: S.gz + rz, vx: vx * 0.9, vz: vz * 0.9, force: p });
     return true;
   }
 
@@ -1142,9 +1171,10 @@
     info.marche = A.marche;
 
     /* ---- où est-on sur le parcours ? */
+    if (P !== A.P) { if (A.P) { A.k = {}; A.q = -1; } A.P = P; }             /* un autre parcours : tout est à retrouver */
     if (P && P.proche) {
       s = P.proche(v.x, v.z, v.y, A.s, A.k);
-      if (s && abs(nb(s.d, 0)) < 18) { q = nb(s.q, 0); A.d = nb(s.d, 0); } else s = null;
+      if (s && abs(nb(s.d, 0)) < 18) { q = A.q = nb(s.q, 0); A.d = nb(s.d, 0); } else s = null;
     }
 
     /* ---- le volant : sa course utile dépend de la vitesse et de l'adhérence, et s'ouvre quand l'arrière part */
@@ -1240,14 +1270,14 @@
    * (comme un ressort bien amorti, à une fréquence que la main ne remarque pas).
    */
   function regard(P, q, v, S, A, K, r, d) {
-    var V = max(4.5, v.vitesse), p = P.lire(borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = 1.55;
+    var V = max(4.5, v.vitesse), u = borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), p = P.lire(u, A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = 1.55, biais = 0, kv;
     w = P.voie ? P.voie(borne(q, 0, P.long || 1e9), 0) : null;
-    if (w) w = nb(w.d, 0); else { l = nb(p.lg, 3) + nb(p.ld, 3); w = l < 4.6 ? (nb(p.ld, 3) - nb(p.lg, 3)) / 2 : nb(p.ld, 3) / 2; }
-    x = nb(p.courbure, 0);
+    if (w) { w = nb(w.d, 0); x = P.voie(u, 0); biais = nb(x.biais, 0); kv = x.courbure; } else { l = nb(p.lg, 3) + nb(p.ld, 3); w = l < 4.6 ? (nb(p.ld, 3) - nb(p.lg, 3)) / 2 : nb(p.ld, 3) / 2; }
     e = borne(d - w - nb(r.decale, 0), -2.5, 2.5);
-    x /= max(0.3, 1 - x * (d - e));
+    /* la voie a sa propre courbe : elle contourne les rétrécissements, elle coupe les carrefours */
+    if (kv - kv === 0) x = kv; else { x = nb(p.courbure, 0); x /= max(0.3, 1 - x * (d - e)); }
     l = sqrt(p.tx * p.tx + p.tz * p.tz) || 1;
-    l = asin(borne((sin(c) * -p.tz - cos(c) * p.tx) / l, -1, 1)) + x * (V * 0.22 + 0.6);                  /* travers par rapport à la route, ici */
+    l = asin(borne((sin(c) * -p.tz - cos(c) * p.tx) / l, -1, 1)) - atan(biais) + x * (V * 0.22 + 0.6);    /* travers par rapport à la voie, ici */
     x -= (om * om * e + 1.8 * om * V * sin(l)) / (V * V);
     x = borne(x, -0.3, 0.3);
     return atan(K.L * x) + borne(x * V * V / G, -1, 1) * (0.3 * RAD + sousvirage(S, 0.6 * S.adh * G));

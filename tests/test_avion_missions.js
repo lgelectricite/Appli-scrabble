@@ -156,6 +156,24 @@ if (!ids.length) {
     P.poseInverseurs(false); P.pas(1 / 30, k); check('et ils se rentrent', !P.c.inverseurs);
   }
 
+  console.log('--- L’écope du Pélican, au doigt sur son levier ---');
+  {
+    const P = partie(TOUTES.find(m => m.id === 'feu'), 'assiste'), pil = Pilote(P, monde, {}); let t = 0;
+    const pas = n => { for (let i = 0; i < n; i++) { P.pas(1 / 60, pil(1 / 60)); vide(P); } };
+    for (; t < 200 && P.phase === 'vol' && !(P.a.ecope && P.a.eau > 200); t += 1 / 60) pas(1);
+    const e0 = P.a.eau, auto = P.c.ecope; P.poseEcope(false); pas(60); const e1 = P.a.eau, leve = !P.c.ecope && !P.a.ecope; P.poseEcope(true); for (t = 0; t < 12 && P.a.eau < e1 + 60; t += 1 / 60) pas(1);
+    check('le levier relevé arrête de remplir, redescendu il reprend', auto === true && leve && e1 - e0 < 30 && P.a.eau > e1 + 60, [e0, e1, P.a.eau].map(Math.round).join(' puis ') + ' L');
+    for (t = 0; t < 60 && P.etape && P.etape.type === 'ecoper'; t += 1 / 60) pas(1);
+    check('étape suivante : l’automatisme reprend la main', P.phase === 'vol' && P.ecopeMain === null && P.a.eau > 5000, Math.round(P.a.eau) + ' L');
+    P.a.eau = P.fiche.eauMax; check('soutes pleines : le levier refuse', P.poseEcope(true) === false && P.ecopeMain === null);
+    const bas = y => { const L = partie(libre('pelican', { depart: { x: 6000, y, z: 9000, cap: 90, vitesse: 65, pente: 0, gaz: 0.5, volets: 0, train: false } }), 'assiste'); for (let i = 0; i < 20; i++) { L.pas(1 / 60, { tangage: 0, roulis: 0, lacet: 0, gaz: 0.5, freins: 0, actions: [] }); vide(L); } return L.c.ecope; };
+    check('en vol libre, l’écope n’est armée qu’au ras de la mer', bas(450) === false && bas(60) === true);
+    const C = partie(libre('cigale', { depart: { piste: 'nice-04r', sens: '04R' } }), 'assiste'); check('… et la Cigale n’a pas d’écope', C.poseEcope(true) === false);
+    const k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.12, freins: 0, actions: [] };
+    C.poseParc(true); for (t = 0; t < 4; t += 1 / 60) { C.pas(1 / 60, k); vide(C); } const tenu = C.a.vsol < 0.3 && C.parc; k.gaz = 1; for (t = 0; t < 6; t += 1 / 60) { C.pas(1 / 60, k); vide(C); }
+    check('frein de parc : il tient l’avion, puis se desserre quand on met les gaz', tenu && !C.parc && C.a.vsol > 5, Math.round(C.a.vsol * 3.6) + ' km/h');
+  }
+
   console.log('--- Des mains au hasard ---');
   ['assiste', 'realiste'].forEach(mode => {
     let mal = 0, accidents = 0;

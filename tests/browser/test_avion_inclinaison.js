@@ -135,6 +135,7 @@ function telephone(accord) {
   check('… et là où naissait le manche aussi', Math.abs(q.regard) > 0.15 && !q.manche, q);
   await o.main({ R: 22 });
   await attendOrdre(o, 'c.roulis > 0.3');
+  await attends(800);     // 22 degrés d’un coup : la prévision du capteur dépasse un instant (0,7), puis l’ordre se pose (0,515)
   const avant = await p.evaluate(() => { const e = GG.sim.test.jeu().e; return { image: e.angleImage, l: e.l, h: e.h }; }), r0 = await o.ordre();
   await o.tourne(341, 740, 'portraitPrimary', 0);     // iOS croit que le téléphone est debout, en plein virage
   await p.waitForFunction(() => GG.sim.test.jeu().e.angleCss === 90);

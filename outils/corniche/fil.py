@@ -170,6 +170,8 @@ def separer(F):
         ys = np.concatenate([f['yt'] for f in F])
         qui = np.concatenate([np.full(f['n'], i) for i, f in enumerate(F)])
         ou = np.concatenate([np.arange(f['n']) for f in F])
+        rang = np.concatenate([np.full(f['n'], f['rg']) for f in F])
+        bout = np.concatenate([np.full(f['n'], bool(f['amorce'])) for f in F])
         paires = cKDTree(tout).query_pairs(15, output_type='ndarray')
         a, b = paires[:, 0], paires[:, 1]
         ok = ((qui[a] != qui[b]) | (np.abs(ou[a] - ou[b]) > 60)) & (np.abs(ys[a] - ys[b]) < 2.5) & (np.abs((dirs[a] * dirs[b]).sum(1)) > .92)
@@ -183,6 +185,9 @@ def separer(F):
         somme = dem[a, ca] + dem[b, cb]
         trop = (somme > place) & (np.abs(w) > 2.4)
         cible = np.maximum(1.5, dem[a, ca] * place / somme)
+        # la grande route garde sa largeur : c'est la petite qui se serre, et une amorce ne lui prend rien du tout
+        cible = np.where(rang[a] < rang[b], np.maximum(cible, place - 1.5), np.where(rang[a] > rang[b], np.maximum(1.5, place - dem[b, cb]), cible))
+        trop &= ~(bout[b] & ~bout[a])
         new = dem.copy()
         np.minimum.at(new, (a[trop], ca[trop]), cible[trop])
         o = 0

@@ -2981,7 +2981,7 @@
         else if (phareMis) monde.phare(0, 0, 0, 0, -1, 0, 0);
         phareMis = fp > 0;
       }
-      var co = uni.corps; co.uHublots.value = on ? nuit * (K.hublots || 0) * 1.5 : 0; co.uEclaire.value = on && f.derive ? nuit * 0.75 : 0; co.uVeille.value.set(nuit, nuit * (1 - lisse(12, 90, nb(e.hauteur, 999))));
+      var co = uni.corps; co.uHublots.value = on ? nuit * (K.hublots || 0) * 0.16 : 0; co.uEclaire.value = on && f.derive ? nuit * 0.75 : 0; co.uVeille.value.set(nuit, nuit * (1 - lisse(12, 90, nb(e.hauteur, 999))));
       co.uGivre.value = givre !== null ? givre : borne(nb(e.givre, e.systemes && e.systemes.etat && e.systemes.etat.givre ? nb(e.systemes.etat.givre.ailes, 0) : 0), 0, 1); co.uBiais.value = 0.03 + 1.25 * nb(monde && monde.grainOmbre, 0.07);
       for (i = 0; i < nm; i++) co.uFoyer.value[i].w = pyro.lueur[i] * (0.5 + 1.1 * nuit);
       if (dt > 0 && !o.fixe) effets(e, dt, vit, nuit, regime, reg, volets, train, tm.inv);

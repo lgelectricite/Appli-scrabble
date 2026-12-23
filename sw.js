@@ -17,7 +17,7 @@
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
      reprendre). Ne changer le nom du cache que si sa forme change. */
-var CACHE = 'gggames-v59';
+var CACHE = 'gggames-v61';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
@@ -42,11 +42,22 @@ var LEGERS = [
   'js/sim/avion-console.js',
   'js/sim/avion-ralenti.js',
   'js/sim/avion-jeu.js',
+  'img/avion-tuile.webp',
+  'img/avion-haut.webp',
   'img/avion-titre.webp',
   'img/avion-cigale.webp',
   'img/avion-mistral.webp',
   'img/avion-pelican.webp',
-  'img/avion-comete.webp'
+  'img/avion-comete.webp',
+  'img/avion-zenith.webp',
+  'img/avion-ch-ecole.webp',
+  'img/avion-ch-utile.webp',
+  'img/avion-ch-sensations.webp',
+  'img/avion-ch-sangfroid.webp',
+  'img/avion-ch-ligne.webp',
+  'img/avion-ch-imprevus.webp',
+  'img/avion-ch-urgences.webp',
+  'img/avion-ch-maitrise.webp'
 ];
 var DICO = 'gggames-dico-2';
 var DICO_URLS = ['data/mots.txt', 'data/mots-courants.txt'];
