@@ -1078,6 +1078,14 @@ lot 1.
   moins un échange possible. Sans place, elle se refuse et « Jouer ! » marche toujours.
 - Une par tentative, 20 pépites, trois au stock au plus. « Rejouer » repart sans pochette, le bouton
   n’est jamais enfoncé d’avance ; « Quitter le niveau ? » rappelle qu’elle n’est pas rendue.
+- Jamais prise par surprise. Le bouton ne se laisse toucher que 0,8 s après l’ouverture de la
+  fenêtre, et chaque appui sur la fenêtre pendant ce temps relance l’attente : « Réessayer » et
+  « Niveau suivant » sont juste à sa place, tapés deux fois ils la choisissaient. Tapée deux fois,
+  elle reste choisie. Payée en pépites, elle dit combien il en restera. « Jouer ! » ne débite jamais
+  plus que ce que le bouton annonce : stock vidé dans un autre onglet, le bouton passe au prix et
+  rien ne part.
+- « Jouer ! » tapé deux fois ne traverse pas la fenêtre : un voile transparent (`poseGarde`, 0,6 s)
+  reçoit le second appui.
 - Jamais en course à plusieurs. `JOKERS_ACTIFS` à `false` : elle disparaît partout.
 - Avant l’ouverture de la Confiserie (kit absent), la fenêtre de début reste celle d’avant. Le cadeau
   de bienvenue n’a pas changé : une Cuillère et un Éclair, pas de pochette.
@@ -1087,15 +1095,25 @@ lot 1.
   `posePochette` ; film `{ k: 'pochette', cells: [[case, id, spécial], …] }`.
 - Sac : `stock.pochette` et `poch` (`{ id, pep }`, la dernière pochette servie). La version du sac
   reste 1 : un sac du lot 1 se lit sans perte. `payerPochette(sac, id)` prend au stock d’abord,
-  sinon en pépites, une seule fois par tentative (`idPochette`) ; `rendrePochette(sac, id)` la rend
-  exactement où elle a été prise.
+  sinon en pépites. Chaque pochette posée se paie : le même début de niveau ouvert dans deux onglets
+  en pose deux, et en paie deux. `rendrePochette(sac, id)` la rend exactement où elle a été prise,
+  une seule fois (`idPochette` : la tentative).
 - Fermeture brutale : la coque enregistre la partie quand l’appli passe en arrière-plan. Si elle est
-  tuée avant, la fenêtre de début revient, la pochette payée est rendue et le bouton reste enfoncé.
+  tuée avant, `pochettePerdue(sac)` le voit (`gg-partie` attend encore sur la fenêtre de début de la
+  tentative payée) et la pochette est rendue : par « Reprendre », où le bouton se retrouve enfoncé, ou
+  dès la carte des mondes si l’on revient par la tuile du jeu.
+- Mémoire pleine : une pochette perdue qu’on ne peut pas rendre part sans être payée une seconde fois
+  (`P.due`).
+- Un joker encore neuf : sa démonstration (6.7) attend la fin de la phrase de la pochette
+  (`demoApres`), et passe son tour si la partie a déjà commencé. Animations réduites : un cerne d’or
+  (`.bb-jk-repere`) montre les deux bonbons posés pendant 3 s.
 - Écran : `pochetteHtml`, `branchePochette`, `peintPochette`, `paiePochette`, `rendPochette`,
   `animPochette`, `volBonbon` ; styles `.bb-jk-poch*`, `.bb-jk-deballe`, `.bb-jk-a-pochette`.
 - Confiserie : trois articles. Sous 900 px de haut, ils se tassent (le stock à côté du nom) pour se
-  lire en entier sans défiler, de 320×568 à 430×932. Seul le premier passage (bandeau de bienvenue)
-  défile encore un peu sous 600 px de haut.
+  lire en entier sans défiler, de 320×548 à 430×932, premier passage compris (sous 700 px de haut, le
+  bandeau perd sa première phrase et les notes attendent la visite suivante). Prix de 44 px de haut au
+  moins, effet à 14 px sur deux lignes au plus, à toutes les tailles.
+- Téléphone couché (moins de 450 px de haut) : le niveau à gauche, la pochette et « Jouer ! » à droite.
 
 ### 12.3 Les mesures (`tests/sim_bonbons_jokers.js`, graines fixes)
 - `prix`, joueur moyen, 12 niveaux × 300 parties, la pochette ouverte 4 fois par partie (`POSES`) :
@@ -1116,10 +1134,11 @@ lot 1.
 
 ### 12.4 Les tests
 - Node (`tests/test_newgames.js`) : T17 (pose, refus, course, interrupteur, anciennes sauvegardes),
-  T18 (paiement et remboursement uniques), T19 (sentinelle : 3,7 pépites en moyenne pour un prix de
-  20) ; T4, T5, T7, T12 et T16 étendus.
+  T18 (chaque pochette posée se paie, remboursement unique), T19 (sentinelle : 3,7 pépites en moyenne pour un prix de
+  20) ; T4, T5, T7, T12 (`pochettePerdue`) et T16 étendus.
 - Navigateur : `node tests/browser/test_v2_solo.js pochette` (fenêtre de début, bascule, ouverture,
-  « Rejouer », paiements, refus, fermeture brutale, animations réduites) et `confiserie`.
+  appuis répétés, « Réessayer », paiements, refus, fermeture brutale, deux onglets, animations
+  réduites, partie du cadeau) et `confiserie` (onze tailles, premier passage compris).
 
 ---
 
