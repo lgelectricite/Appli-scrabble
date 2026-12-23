@@ -14,6 +14,7 @@ var GG = global.GG, C = GG.sim.conduite, M = GG.sim.voitures;
 var ok = 0, rates = [];
 function verifie(cond, nom, detail) { if (cond) { ok++; console.log('  ok   ' + nom + (detail !== undefined ? '  (' + detail + ')' : '')); } else { rates.push(nom); console.log('  RATE ' + nom + (detail !== undefined ? '  (' + detail + ')' : '')); } }
 function tampon(f) { var b = fs.readFileSync(path.join(DOS, f)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }
+global.createImageBitmap = function (b, op) { return Promise.resolve({ width: op && op.resizeWidth || 16, height: op && op.resizeHeight || 16, close: function () {} }); };      // le décodeur du navigateur : le poste décode lui-même ses images
 function lire(f, genre) { return Promise.resolve(genre === 'bin' ? tampon(f) : { width: 1024, height: 1024 }); }
 function u(v) { return { value: v }; }
 function monde() {
