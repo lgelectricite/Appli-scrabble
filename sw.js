@@ -16,12 +16,16 @@
      monde.json) : pour mettre le décor à jour, il suffit de publier les
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
-     reprendre). Ne changer le nom du cache que si sa forme change. */
+     reprendre). Ne changer le nom du cache que si sa forme change.
+   - Corniche (data/corniche/) a le sien, CORNICHE, rempli de la même façon par
+     js/sim/voiture-charge.js, d'après data/corniche/corniche.json. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
 var CACHE = 'gggames-v66';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
+var CORNICHE = 'gggames-corniche-1';
+var CORNICHE_RE = /\/data\/corniche\/.+/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
 // publié (404) n'empêche pas l'installation, mais un serveur qui flanche si :
 // mieux vaut garder l'ancienne version entière qu'une nouvelle à trous
@@ -46,6 +50,16 @@ var LEGERS = [
   'js/sim/avion-console.js',
   'js/sim/avion-ralenti.js',
   'js/sim/avion-jeu.js',
+  'js/sim/voiture-charge.js',
+  'js/sim/voiture-route.js',
+  'js/sim/voiture-conduite.js',
+  'js/sim/voiture-trafic.js',
+  'js/sim/voiture-matieres.js',
+  'js/sim/voiture-paysage.js',
+  'js/sim/voiture-rue.js',
+  'js/sim/voiture-modeles.js',
+  'js/sim/voiture-missions.js',
+  'js/sim/voiture-jeu.js',
   'img/avion-tuile.webp',
   'img/avion-haut.webp',
   'img/avion-titre.webp',
@@ -107,6 +121,7 @@ var ASSETS = [
   'css/games/chat.css',
   'css/games/avion.css',
   'css/games/avion-console.css',
+  'css/games/voiture.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',
@@ -154,6 +169,7 @@ var ASSETS = [
   'js/games/chat.js',
   'js/sim/charge.js',
   'js/games/avion.js',
+  'js/games/voiture.js',
   'js/app.js',
   'icons/favicon.png',
   'icons/icon-192.png',
@@ -217,7 +233,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -269,10 +285,11 @@ self.addEventListener('fetch', function (event) {
   }
   // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
   // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
-  if (url.origin === self.location.origin && TROISD_RE.test(url.pathname)) {
+  var corniche = CORNICHE_RE.test(url.pathname);
+  if (url.origin === self.location.origin && (corniche || TROISD_RE.test(url.pathname))) {
     if (event.request.headers.get('x-gg-charge')) return;
-    event.respondWith(caches.open(TROISD).then(function (cache) {
-      var table = /\/(monde|poids)\.json$/.test(url.pathname);
+    event.respondWith(caches.open(corniche ? CORNICHE : TROISD).then(function (cache) {
+      var table = /\/(monde|poids|corniche)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {

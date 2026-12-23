@@ -32,4 +32,10 @@ Fichiers fabriqués par `outils/corniche/` à partir de données ouvertes, tél�
 
 **Ce qui n’est pas réel** : mobilier de rue, voitures garées, couleur des façades, essence des arbres et panneaux sont posés selon des règles, pas relevés sur place. Les limites de vitesse sont déduites du type de route. Ce décor n’est pas une carte et ne sert pas à se guider.
 
-Les voitures (`voitures/`) ont leurs propres mentions.
+**Habitacles** (`voitures/<voiture>-poste*`, `voitures/grain.webp`) : géométrie, dessins, étiquettes, écrans et objets sont des créations originales fabriquées par `outils/voitures/` (aucun modèle, logo ni plan d’une voiture réelle ; « Radio Mimosa », « Le Mistral » et les noms des voitures sont inventés).
+
+| Ressource | Auteur | Licence | Usage |
+|---|---|---|---|
+| Leather026, Leather037, Plastic012A, Plastic013A, Plastic018B, Metal009, Carpet012, Fabric030, Fabric034, Fabric061, Fabric066, Rubber004, PaintedMetal006, Wood066, Wood095, Fingerprints009 | ambientCG (ambientcg.com) | CC0 1.0 | motifs des cuirs, plastiques, tissus, moquettes, métaux, peintures et bois ; grain ; traces de doigts |
+| Police Inter | The Inter Project Authors | SIL Open Font License 1.1 | graduations et étiquettes gravées (en image) |
+
