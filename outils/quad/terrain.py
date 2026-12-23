@@ -2450,7 +2450,7 @@ CLASSES = {'Route empierrée': 'piste', 'Chemin': 'chemin', 'Sentier': 'sentier'
 
 
 def difficulte(p, h):
-    """de 1 (une voiture y passe) a 5 (franchissement) : pentes en long et en travers sous les roues, largeur, rudesse"""
+    """de 1 (une voiture y passe) a 5 (franchissement) : pentes en long et en travers sous les roues, largeur, rudesse ; et une voie vaut au moins son pire endroit"""
     q = reechantillonner(np.array(p['pts']), .5)
     if len(q) < 12:
         return 1, (0, 0, 0, 0)
@@ -2461,7 +2461,8 @@ def difficulte(p, h):
     rude = np.sqrt(np.mean([(a - ndimage.gaussian_filter1d(a, 3.0)) ** 2 for a in (g, d)], 0))
     v = [float(np.quantile(lon, .95)), float(np.quantile(dev, .95)), float(np.quantile(rude, .9)), float(np.quantile(p['larg'], .1))]
     note = max(np.interp(v[0], [.14, .22, .31, .42], [1, 2, 3, 4]), np.interp(v[1], [.12, .20, .30, .42], [1, 2, 3, 4])) + max(0, v[2] - .035) / .03 + .5 * (v[3] < 1.7)
-    return int(np.clip(round(note), 3 if p['genre'] == 'Sentier' else 1, 5)), v
+    pire = max(float(lon.max()), float(np.abs(ndimage.uniform_filter1d(g - d, 6, mode='nearest')).max()) / 1.1)          # une rampe de deux metres, un devers de trois
+    return int(np.clip(round(note), 5 if pire > .75 else 4 if pire > .50 else 3 if p['genre'] == 'Sentier' else 1, 5)), v
 
 
 FINESSE = {'barnabe': [.08, .12, .2, .24], 'esterel': [.07, .1, .2, .24], 'esteron': [.07, .1, .2, .26]}

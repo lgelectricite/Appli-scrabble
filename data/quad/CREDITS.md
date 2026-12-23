@@ -5,10 +5,10 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 | Fichiers | Donnée | Auteur | Licence | Adresse |
 |---|---|---|---|---|
 | `cartes/*-relief.bin` | LiDAR HD, modèle numérique de terrain (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
-| `cartes/*-sol.bin` (végétation) | LiDAR HD, modèle numérique de hauteur (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
-| `cartes/*-photo.webp`, `cartes/*-sol.bin` (natures du sol) | Photographies aériennes BD ORTHO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
+| `cartes/*-sol.bin` (végétation, hauteur des constructions) | LiDAR HD, modèle numérique de hauteur (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
+| `cartes/*-photo.webp`, `cartes/*-sol.bin` (natures du sol, roche à nu, teinte des toits) | Photographies aériennes BD ORTHO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
 | `cartes/*-sol.bin` (natures, eau, essences) | Photographies infrarouges BD ORTHO® IRC | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
-| `cartes/*-sol.bin` (pistes, rivières, forêts, noms de lieux) | BD TOPO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdtopo |
+| `cartes/*-sol.bin` (pistes, constructions, rivières, forêts, noms de lieux) | BD TOPO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdtopo |
 | `matieres/*` (calcaire) | Matière photographiée « Marble Rock 01 » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/marble_rock_01 |
 | `matieres/*` (rhyolite) | Matière photographiée « Rock Face » | Greg Zaal, Dario Barresi | CC0 1.0 | https://polyhaven.com/a/rock_face |
 | `matieres/*` (rhyolite) | Matière photographiée « Tiger Rock » | Dario Barresi | CC0 1.0 | https://polyhaven.com/a/tiger_rock |
