@@ -1365,20 +1365,23 @@
   }
 
   /* ================================================================
-   * Les jokers de l'aventure (lot 1) : la table, les refus, la fin de coup
+   * Les jokers de l'aventure : la table, les refus, la pochette, la fin de coup
    * ================================================================ */
   /* interrupteur : à false, aucune interface de joker et apply refuse tout joker */
   var JOKERS_ACTIFS = true;
   /* la SEULE table des prix et des limites (l'écran et les tests la lisent : mod._JOKERS).
      Prix mesurés par tests/sim_bonbons_jokers.js (joueur moyen, pépites dépensées par niveau
-     sauvé) : Cuillère 212, Éclair 216, Rab 193. À relancer après tout changement de prix ou de
-     barème ; l'Éclair ne descend jamais sous le maximum de T13 (tests/test_newgames.js : 54). */
+     sauvé) : Cuillère 212, Éclair 216, Rab 193, Pochette-surprise 246. À relancer après tout
+     changement de prix ou de barème ; l'Éclair ne descend jamais sous le maximum de T13
+     (tests/test_newgames.js : 54), ni la pochette sous ce qu'elle rapporte en moyenne (T19 : 3,7). */
   var JOKERS = {
     cuillere: { nom: 'Petite Cuillère', prix: 30, parTentative: 3, stock: 3 },
     croix: { nom: 'Éclair', prix: 60, parTentative: 1, stock: 3 },
     rab: { nom: 'Rab', prix: 100, parTentative: 1, coups: 5,
       // « à portée » : le Rab n'est proposé que si le but est tout près
-      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } }
+      portee: { jelly: 3, blocks: 3, collect: 15, score: 3000 } },
+    // le joker d'avant-niveau : choisi sur la fenêtre de début, posé par « Jouer ! »
+    pochette: { nom: 'Pochette-surprise', prix: 20, parTentative: 1, stock: 3 }
   };
   function nbJoue(state, k) { return (state.jk && state.jk[k]) | 0; }
 
@@ -1422,6 +1425,60 @@
     return horsPortee(state, p);
   }
 
+  /* ---- la Pochette-surprise : un bonbon rayé et un bonbon enveloppé, avant le premier coup ---- */
+  /* les cases qui peuvent recevoir un spécial : un bonbon ordinaire (ni trou, ni meringue,
+     ni noisette, ni spécial, ni sucre magique) */
+  function casesOrdinaires(state, p) {
+    var out = [];
+    for (var i = 0; i < NN; i++) {
+      var pc = p.board[i];
+      if (pc && pc.t >= 0 && !pc.s && !(state.holes && state.holes[i]) && !(p.block && p.block[i] > 0)) out.push(i);
+    }
+    return out;
+  }
+  /* celles des cases qui ne touchent pas la case i, diagonales comprises */
+  function pasVoisines(cases, i) {
+    return cases.filter(function (j) { return Math.max(Math.abs(ROWC[i] - ROWC[j]), Math.abs(COLC[i] - COLC[j])) > 1; });
+  }
+  /* Rend null si la pochette peut s'ouvrir sur ce plateau, sinon le message (fonction pure :
+     apply ET la fenêtre de début, avant de débiter quoi que ce soit, l'appellent) */
+  function refusPochette(state, p) {
+    if (!JOKERS_ACTIFS) return 'Les jokers ne sont pas disponibles.';
+    if (!state.solo) return 'Les jokers ne servent que dans l’aventure.';
+    if (nbJoue(state, 'pochette') >= JOKERS.pochette.parTentative) return 'Une seule Pochette-surprise par partie.';
+    if (state.phase !== 'play' || !state.intro) return 'La Pochette-surprise s’ouvre avant le premier coup.';
+    var cases = casesOrdinaires(state, p);
+    // (un plateau figé par une ancienne version sera mélangé par « go » : il n'en reçoit pas)
+    if (!cases.some(function (i) { return pasVoisines(cases, i).length; }) || !hasMoveE(ctxOf(state, p, null))) {
+      return 'Pas de place pour la Pochette-surprise sur ce plateau.';
+    }
+    return null;
+  }
+  /* Pose les deux spéciaux (refusPochette a dit oui). Les couleurs ne changent pas : aucun
+     alignement ne peut naître, aucun échange possible ne disparaît. Le hasard n'est tiré
+     qu'ici, donc jamais dans une partie sans pochette. */
+  function posePochette(state, p, anim) {
+    var rec = { steps: anim ? [] : null, rows: [], cols: [], bombs: [], pops: [], arc: 0, wipe: false, combo: 1, gain: 0, shuffled: false };
+    var E = ctxOf(state, p, rec), cases = casesOrdinaires(state, p);
+    assureIds(E);
+    if (anim) rec.before = snapshot(E);
+    var bonnes = cases.filter(function (i) { return pasVoisines(cases, i).length; });
+    var a = bonnes[ri(bonnes.length)], libres = pasVoisines(cases, a), b2 = libres[ri(libres.length)];
+    E.b[a].s = 1 + ri(2);
+    E.b[b2].s = 3;
+    if (anim) rec.steps.push({ k: 'pochette', cells: [[a, E.b[a].id, E.b[a].s], [b2, E.b[b2].id, 3]] });
+    state.jk = state.jk || {};
+    state.jk.pochette = nbJoue(state, 'pochette') + 1;
+    state.nf = (state.nf | 0) + 1;
+    rec.n = 'j' + state.nf; // un film de joker comme les autres : ni coup, ni point
+    rec.ts = Date.now();
+    rec.cout = 0;
+    rec.kind = 'joker';
+    rec.joker = 'pochette';
+    rec.at = a;
+    p.fx = rec;
+  }
+
   /* Fin d'un coup en solo (échange OU joker) : sucre final, fin des coups, ou mélange.
      Extraite telle quelle du bloc solo de l'action swap. */
   function finDuCoup(state, p, E, rec) {
@@ -1463,7 +1520,7 @@
       '<p><strong>🍭 Les spéciaux :</strong> 4 alignés = un <strong>bonbon rayé</strong> qui balaie une ligne ou une colonne · liaison en <strong>L, en T ou en carré</strong> = un <strong>bonbon enveloppé</strong> qui explose autour de lui · 5 alignés = un <strong>sucre magique</strong> : échangez-le avec un bonbon pour croquer toute sa couleur !</p>' +
       '<p><strong>💥 Les combos :</strong> échangez deux spéciaux entre eux : rayé + rayé = une croix · rayé + enveloppé = trois lignes et trois colonnes · enveloppé + enveloppé = une déflagration géante · sucre magique + rayé = toute la couleur devient rayée · deux sucres magiques = tout le plateau !</p>' +
       '<p><strong>🍬 Sucre final :</strong> objectif rempli (points compris) avant la fin des coups ? Le niveau s’arrête et chaque coup restant rapporte des points, un peu plus à chaque fois (1 000, 1 100, 1 200…), puis devient un bonbon rayé ou enveloppé. Ils éclatent ensuite en chaîne et le <strong>combo</strong> monte au fil des explosions, jusqu’à ×8. Plus vous finissez tôt, plus le bonus est gros : c’est là que se gagnent les étoiles.</p>' +
-      '<p><strong>🥄 Les jokers :</strong> chaque record battu sur un niveau réussi remplit votre tirelire de pépites (1 pépite pour 1 000 points de record). À la Confiserie, échangez-les contre une Petite Cuillère, qui croque la case de votre choix, ou un Éclair, qui vide une ligne et une colonne. Après un échec, quand le but est tout près, le Rab offre 5 coups de plus.</p>',
+      '<p><strong>🥄 Les jokers :</strong> chaque record battu sur un niveau réussi remplit votre tirelire de pépites (1 pépite pour 1 000 points de record). À la Confiserie, échangez-les contre une Petite Cuillère, qui croque la case de votre choix, un Éclair, qui vide une ligne et une colonne, ou une Pochette-surprise, qui pose deux bonbons spéciaux au départ du niveau. Après un échec, quand le but est tout près, le Rab offre 5 coups de plus.</p>',
     min: 1, max: 1,
     hotseat: true, hotseatMax: 1, hidden: false, netOnly: false,
     noBadges: true,
@@ -1490,6 +1547,9 @@
     // la coque : rien à reprendre sur la carte des mondes, et chaque niveau
     // terminé compte dans les statistiques du profil
     aReprendre: function (state) { return state.phase === 'play'; },
+    // un niveau commencé : la tuile de l’accueil le reprend. Sur la fenêtre de
+    // début, rien n’est joué, la tuile ouvre la carte.
+    enPlan: function (state) { return state.phase === 'play' && !state.intro; },
     bilan: function (state) {
       // un plateau bloqué avant le moindre coup n'est pas une partie jouée
       if (state.res && state.res.bloque && !(state.n | 0)) return null;
@@ -1576,9 +1636,13 @@
       }
       if (action.t === 'go') {
         if (state.phase !== 'play') return { ok: false, error: 'Aucun niveau en cours.' };
+        // la Pochette-surprise se refuse avant tout changement (la vue la rend alors au sac)
+        var refusP = action.pochette ? refusPochette(state, p) : null;
+        if (refusP) return { ok: false, error: refusP };
         etoilesAJour(state);
         if (state.solo) debloque(state, p);
         state.intro = false;
+        if (action.pochette) posePochette(state, p, action.anim !== false);
         return { ok: true };
       }
       if (action.t === 'backmap') {
@@ -1872,8 +1936,8 @@
       (rose ? '<path d="M44 26 C48 20 56 22 56 28" stroke="#ff5fa2" stroke-width="3" fill="none" stroke-linecap="round"/>' : '') +
       '</svg>';
   }
-  /* les jokers : la petite cuillère (cuilleron au point CUIL_X, CUIL_Y du dessin), l'éclair, et la
-     pépite de la tirelire */
+  /* les jokers : la petite cuillère (cuilleron au point CUIL_X, CUIL_Y du dessin), l'éclair, la
+     pochette, et la pépite de la tirelire */
   var CUIL_X = 0.36, CUIL_Y = 0.67;
   function svgCuillere() {
     return svgOuvre() + '<defs>' +
@@ -1902,6 +1966,46 @@
       '<path d="M58.5 11 L28.5 50.5" stroke="#fff" stroke-width="4.6" stroke-linecap="round" opacity=".95"/>' +
       '<path d="M52.5 52 L44 79" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' +
       '<path d="M86 60 l2.6 -7 l2.6 7 l7 2.6 l-7 2.6 l-2.6 7 l-2.6 -7 l-7 -2.6 z M13 22 l2 -5.4 l2 5.4 l5.4 2 l-5.4 2 l-2 5.4 l-2 -5.4 l-5.4 -2 z" fill="#fff"/></svg>';
+  }
+  /* la Pochette-surprise : un sachet de papier menthe à rayures, scellé d'un cachet doré « ? ».
+     part 0 : entière · 1 : le sachet ouvert · 2 : la bande du haut, arrachée */
+  function svgPochette(part) {
+    var bas = 'M17 32 C20 52 19 72 14 90 C13 95 16 98 21 98 L79 98 C84 98 87 95 86 90 C81 72 80 52 83 32';
+    var dechire = 'L77 28.5 L70.5 34 L63.5 28 L57 33.5 L50 28 L43 34 L36.5 28.5 L29.5 34 L23 28 Z';
+    var haut = 'M17 32 L15 11 L20.8 5 L26.7 11 L32.5 5 L38.3 11 L44.2 5 L50 11 L55.8 5 L61.7 11 L67.5 5 L73.3 11 L79.2 5 L85 11 L83 32 ';
+    var corps = part ? bas + ' ' + dechire : bas + ' Z';
+    var out = svgOuvre() + '<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2=".25"><stop offset="0" stop-color="#8ff5e2"/><stop offset=".45" stop-color="#22c3ae"/><stop offset="1" stop-color="#067268"/></linearGradient>' +
+      '<linearGradient id="n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9fff4"/><stop offset=".5" stop-color="#39cdb9"/><stop offset="1" stop-color="#0a8175"/></linearGradient>' +
+      '<radialGradient id="o" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff8c4"/><stop offset=".5" stop-color="#ffca3a"/><stop offset="1" stop-color="#d97c00"/></radialGradient>' + BRILLANT +
+      '<clipPath id="k"><path d="' + corps + '"/></clipPath></defs>';
+    if (part !== 2) {
+      // ouverte : le fond du sachet se voit derrière la déchirure
+      if (part) out += '<path d="M17 32 C30 39 70 39 83 32 L80 24 C68 30 32 30 20 24 Z" fill="#034f49" stroke="#02403b" stroke-width="3" stroke-linejoin="round"/>';
+      out += '<path d="' + corps + '" fill="url(#s)"/><g clip-path="url(#k)"><path d="M-6 84 L38 28 L52 28 L-6 104 Z M30 104 L88 28 L102 28 L44 104 Z M78 104 L104 70 L104 90 L93 104 Z" fill="#fff" opacity=".62"/>' +
+        '<path d="M17 30 C21 52 20 74 14 98 L27 98 C31 72 31 52 28 30 Z" fill="#fff" opacity=".3"/><path d="M83 30 C79 52 80 74 86 98 L75 98 C70 74 70 52 73 30 Z" fill="#02403b" opacity=".22"/></g>' +
+        '<path d="' + corps + '" fill="none" stroke="#02403b" stroke-width="3.4" stroke-linejoin="round"/>' +
+        // le cachet doré, festonné, et son point d'interrogation
+        '<path d="' + feston(50, 66, 21, 18.2, 12) + '" fill="url(#o)" stroke="#8a4b00" stroke-width="2.6" stroke-linejoin="round"/>' +
+        '<path d="M42.6 61 C42.6 50.4 58 50.6 58 60 C58 66 50.4 65.8 50.4 71.4" fill="none" stroke="#a3104f" stroke-width="5.6" stroke-linecap="round"/><circle cx="50.4" cy="79" r="3.4" fill="#a3104f"/>' +
+        '<path d="M36.4 60 C38 54.6 41.4 51.4 46 50" stroke="#fff" stroke-width="2.8" stroke-linecap="round" fill="none" opacity=".9"/>';
+    }
+    if (part !== 1) {
+      var bande = part ? haut + dechire : haut + 'Z';
+      out += '<path d="' + bande + '" fill="url(#n)" stroke="#02403b" stroke-width="3.4" stroke-linejoin="round"/>' +
+        '<path d="M26.7 13 L27.4 27 M38.3 13 L38.6 27 M50 13 L50 27 M61.7 13 L61.4 27 M73.3 13 L72.6 27" stroke="#067268" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>' +
+        '<path d="M20.4 15 L21.4 25" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/>';
+    }
+    return out + '</svg>';
+  }
+  /* un contour rond à n festons (cachet, macaron) */
+  function feston(x, y, r1, r2, n) {
+    var d = '', k, a, b;
+    for (k = 0; k < n; k++) {
+      a = 2 * Math.PI * k / n; b = 2 * Math.PI * (k + 1) / n;
+      if (!k) d = 'M' + (x + r2 * Math.cos(a)).toFixed(1) + ' ' + (y + r2 * Math.sin(a)).toFixed(1);
+      d += ' Q' + (x + (2 * r1 - r2) * Math.cos((a + b) / 2)).toFixed(1) + ' ' + (y + (2 * r1 - r2) * Math.sin((a + b) / 2)).toFixed(1) + ' ' + (x + r2 * Math.cos(b)).toFixed(1) + ' ' + (y + r2 * Math.sin(b)).toFixed(1);
+    }
+    return d + ' Z';
   }
   function svgPepite() {
     var bord = 'M27 17 C35 6 51 12 59 9 C71 5 83 13 86 25 C89 36 97 44 93 57 C90 67 92 78 81 85 C71 92 62 86 51 91 C39 96 25 95 18 85 C12 76 14 68 9 59 C3 47 9 38 15 32 C20 27 22 23 27 17 Z';
@@ -1954,6 +2058,7 @@
     css += '.bbs-m1{background-image:' + m1 + '}.bbs-m2{background-image:' + m2 + '}';
     css += '.bb-tiles{--bb-j1:' + j1 + ';--bb-j2:' + j2 + ';--bb-m1:' + m1 + ';--bb-m2:' + m2 + '}';
     css += '.bb-jk-i-cuillere{background-image:' + url(svgCuillere()) + '}.bb-jk-i-croix{background-image:' + url(svgEclair()) + '}';
+    css += '.bb-jk-i-pochette{background-image:' + url(svgPochette(0)) + '}.bb-jk-i-ouverte{background-image:' + url(svgPochette(1)) + '}.bb-jk-i-bande{background-image:' + url(svgPochette(2)) + '}';
     css += '.bb-jk-pepite{background-image:' + url(svgPepite()) + '}';
     for (t = 0; t < 6; t++) css += '.bb-jk-bocal-' + t + '{background-image:' + url(svgBocal(t, t % 2 === 1)) + '}';
     var st = document.createElement('style');
@@ -2030,9 +2135,10 @@
     return x < min ? min : x > max ? max : x;
   }
   function sacVide() {
-    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null };
+    return { v: 1, pts: 0, rec: {}, stock: { cuillere: 0, croix: 0, pochette: 0 }, kit: 0, rabOffert: 0, demo: 0, der: null, poch: null };
   }
-  /* lecture validée champ par champ ; les champs inconnus tombent */
+  /* lecture validée champ par champ ; les champs inconnus tombent, un champ absent (sac d'avant
+     la Pochette-surprise) vaut zéro : la version reste 1, rien ne se perd */
   function normaliserSac(d) {
     var s = sacVide(), k;
     if (!d || typeof d !== 'object') return s;
@@ -2045,7 +2151,7 @@
       }
     }
     if (d.stock && typeof d.stock === 'object') {
-      ['cuillere', 'croix'].forEach(function (j) {
+      ['cuillere', 'croix', 'pochette'].forEach(function (j) {
         if (aCle(d.stock, j)) s.stock[j] = entierBorne(d.stock[j], 0, STOCK_MAX);
       });
     }
@@ -2054,6 +2160,10 @@
     s.demo = entierBorne(d.demo, 0, 3);          // 1 : geste de la cuillère montré · 2 : celui de l'Éclair
     if (d.der && typeof d.der === 'object' && typeof d.der.id === 'string' && d.der.id.length <= 40) {
       s.der = { id: d.der.id, gain: entierBorne(d.der.gain, 0, SAC_PLAFOND), plein: d.der.plein ? 1 : 0, kit: d.der.kit ? 1 : 0 };
+    }
+    // la dernière pochette servie : la tentative, et si elle a été payée en pépites (pep)
+    if (d.poch && typeof d.poch === 'object' && typeof d.poch.id === 'string' && d.poch.id && d.poch.id.length <= 40) {
+      s.poch = { id: d.poch.id, pep: d.poch.pep ? 1 : 0 };
     }
     return s;
   }
@@ -2080,7 +2190,7 @@
     sac.stock[k] = Math.min(STOCK_MAX, sac.stock[k] + 1);
     return true;
   }
-  /* la Confiserie ne vend que ce qui se stocke : la cuillère et l'Éclair */
+  /* la Confiserie ne vend que ce qui se stocke : la cuillère, l'Éclair et la pochette */
   function acheter(sac, k) {
     if (!aCle(sac.stock, k) || sac.stock[k] >= STOCK_MAX || sac.pts < JOKERS[k].prix) return false;
     sac.pts -= JOKERS[k].prix;
@@ -2103,6 +2213,32 @@
   function rembourserRab(sac, offert) {
     if (offert) sac.rabOffert = 0;
     else sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.rab.prix);
+  }
+  /* la Pochette-surprise se paie à l'appui sur « Jouer ! » : au stock, sinon en pépites. Chaque
+     pochette posée se paie, même quand deux onglets ouvrent la même tentative (le moteur n'en pose
+     qu'une par onglet). sac.poch retient la dernière servie : une appli tuée avant que la partie ne
+     soit enregistrée (250 ms) la retrouve là où elle a été prise (pochettePerdue). */
+  function idPochette(state) { return String(state.startTs) + '-' + (state.soloLvl | 0); }
+  function payerPochette(sac, id) {
+    var pep = 0;
+    if (!prendre(sac, 'pochette')) {
+      if (sac.pts < JOKERS.pochette.prix) return false;
+      sac.pts -= JOKERS.pochette.prix;
+      pep = 1;
+    }
+    sac.poch = { id: id, pep: pep };
+    return true;
+  }
+  function rendrePochette(sac, id) {
+    if (!sac.poch || sac.poch.id !== id) return false;
+    if (sac.poch.pep) sac.pts = Math.min(SAC_PLAFOND, sac.pts + JOKERS.pochette.prix);
+    else rendre(sac, 'pochette');
+    sac.poch = null;
+    return true;
+  }
+  /* ce que coûtera la prochaine pochette : 0 (au stock), son prix en pépites, ou −1 (pas les moyens) */
+  function prixPochette(sac) {
+    return sac.stock.pochette > 0 ? 0 : sac.pts >= JOKERS.pochette.prix ? JOKERS.pochette.prix : -1;
   }
   /* la Confiserie ouvre au niveau 3 : le kit (1 cuillère + 1 Éclair) une seule fois */
   function ouvrir(sac, lvl) {
@@ -2151,6 +2287,17 @@
     var s = lisSac();
     if (f(s) === false) return null;
     return ecrisSac(s) ? s : null;
+  }
+  /* La dernière pochette payée a-t-elle été perdue ? Oui quand la partie enregistrée par la coque
+     attend encore sur sa fenêtre de début : l'appli a été tuée juste après « Jouer ! ». (posee : la
+     dernière posée ici, au cas où une mémoire pleine empêcherait la coque d'enregistrer la suite.) */
+  var posee = '';
+  function pochettePerdue(sac) {
+    if (!sac.poch || sac.poch.id === posee) return false;
+    try {
+      var sv = JSON.parse(localStorage.getItem('gg-partie') || 'null'), s = sv && sv.jeu === 'bonbons' ? sv.state : null;
+      return !!s && !!s.solo && !!s.intro && idPochette(s) === sac.poch.id;
+    } catch (e) { return false; }
   }
   function saveProg(d) {
     try { localStorage.setItem('gg-bonbons-map', JSON.stringify(d)); } catch (e) {}
@@ -2206,6 +2353,9 @@
   }
   function rendCarte(el, ctx) {
     var prog = loadProg(), sac = JOKERS_ACTIFS ? lisSac() : null;
+    // revenu par la tuile du jeu plutôt que par « Reprendre » : la pochette perdue est rendue aussi
+    // (la coque n'oublie l'ancienne partie que 250 ms après ce rendu)
+    if (sac && pochettePerdue(sac)) sac = changeSac(function (x) { return rendrePochette(x, x.poch && x.poch.id); }) || sac;
     var tot = 0, k;
     for (k in prog.stars) tot += prog.stars[k] | 0;
     var cur = prog.lvl, wCur = mondeDe(cur);
@@ -2271,6 +2421,13 @@
    * (relue à l'ouverture et après chaque achat), C.achats la pile des achats de cette ouverture.
    * ================================================================ */
   var DELAI_APPUI = 350; // ms : anti double-appui des fenêtres et des achats
+  /* un doigt qui insiste (un second appui part jusqu'à 450 ms après le premier) : un voile
+     transparent le reçoit à la place de ce que la fenêtre fermée découvre */
+  function poseGarde(zone, ms) {
+    zone.innerHTML = '<div class="bb-jk-garde"></div>';
+    var g = zone.firstChild;
+    setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); }, ms);
+  }
   function brancheConf(el, sac) {
     var btn = el.querySelector('.bb-jk-conf-btn');
     if (!btn) return;
@@ -2291,12 +2448,13 @@
       C.stat.setAttribute('aria-label', pepites(n));
     }
   }
-  /* le mini-plateau 3 × 3 d'un article : la case croquée, ou la ligne et la colonne qui s'allument */
+  /* le mini-plateau 3 × 3 d'un article : la case croquée, la ligne et la colonne qui s'allument, ou
+     les deux bonbons spéciaux sortis de la pochette */
   function schemaHtml(k) {
     var h = '<div class="bb-jk-schema bb-jk-s-' + k + '" aria-hidden="true">', cases = [3, 0, 2, 4, k === 'croix' ? 5 : 1, 3, 0, 5, 4];
+    var vus = { cuillere: [4], croix: [1, 3, 4, 5, 7], pochette: [0, 2] }[k], poses = { 0: 1, 2: 3 };
     cases.forEach(function (t, i) {
-      var vise = k === 'croix' ? (i % 3 === 1 || (i > 2 && i < 6)) : i === 4;
-      h += '<i class="' + (vise ? 'bb-jk-vu' : '') + '"><b class="' + spriteDe(t, 0) + '"></b></i>';
+      h += '<i class="' + (vus.indexOf(i) >= 0 ? 'bb-jk-vu' : '') + '"><b class="' + spriteDe(t, k === 'pochette' ? poses[i] : 0) + '"></b></i>';
     });
     return h + dessinJoker(k) + '</div>';
   }
@@ -2325,8 +2483,8 @@
       '<div class="bb-jk-auvent" aria-hidden="true"><i></i></div>' +
       '<div class="bb-jk-etal"><div class="bb-jk-bocaux" aria-hidden="true">' + bocaux + '</div>' +
       '<p class="bb-jk-solde"><span aria-hidden="true">' + PEPITE + '<b></b> <span class="bb-jk-mot"></span></span><span class="bb-jk-lu" role="status"></span></p>' +
-      (accueil ? '<p class="bb-jk-accueil">' + colle('Bienvenue à la Confiserie ! Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
-      articleHtml('cuillere') + articleHtml('croix') +
+      (accueil ? '<p class="bb-jk-accueil"><span class="bb-jk-bienvenue">' + colle('Bienvenue à la Confiserie ! ') + '</span>' + colle('Pour commencer, une Petite Cuillère et un Éclair vous ont été offerts.') + '</p>' : '') +
+      articleHtml('cuillere') + articleHtml('croix') + articleHtml('pochette') +
       '<p class="bb-jk-note">' + colle('Le Rab (+' + JOKERS.rab.coups + ' coups) se propose après un échec, quand le but est tout près : ' + pepites(JOKERS.rab.prix) + '.') + '</p>' +
       '<p class="bb-jk-note">Chaque record battu remplit la tirelire.</p></div>' +
       '<div class="bb-jk-comptoir"><button class="btn" data-a="ferme">Fermer</button></div></div></div>';
@@ -2341,9 +2499,7 @@
       else if (a === 'ferme') {
         C.achats = [];
         // « Fermer » est juste au-dessus de « Jouer » : un double appui ne doit pas lancer le niveau
-        C.zone.innerHTML = '<div class="bb-jk-garde"></div>';
-        var garde = C.zone.firstChild;
-        setTimeout(function () { if (garde.parentNode) garde.parentNode.removeChild(garde); }, DELAI_APPUI);
+        poseGarde(C.zone, DELAI_APPUI);
         GG.sfx.play('close');
         try { C.btn.focus({ preventScroll: true }); } catch (err) {}
       }
@@ -2374,7 +2530,7 @@
       b.classList.toggle('bb-jk-complet', plein);
       b.querySelector('.bb-jk-jauge').style.width = Math.min(100, Math.floor(pts * 100 / prix)) + '%';
       if (b.disabled) b.setAttribute('aria-describedby', m.id); else b.removeAttribute('aria-describedby');
-      m.textContent = C.msg === k ? 'Achat impossible : mémoire du téléphone pleine.' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
+      m.textContent = C.msg === k ? 'Mémoire du téléphone pleine' : plein ? 'Stock plein' : pts < prix ? 'Il manque ' + pepites(prix - pts) : '';
     });
     var pied = r.querySelector('.bb-jk-comptoir'), an = pied.querySelector('[data-a="annule"]');
     if (C.achats.length && !an) pied.insertAdjacentHTML('afterbegin', '<button class="btn link" data-a="annule">Annuler le dernier achat</button>');
@@ -2665,6 +2821,7 @@
     if (frais && !neuf) {
       V.fxN = fx.n;
       V.vivant = fx.n; // ce coup a été vu en direct (sa fin de niveau sera fêtée)
+      if (V.modalCle) { V.modalCle = ''; V.modal.innerHTML = ''; } // (la pochette s'ouvre : la fenêtre de début s'efface)
       joueTimeline(el, V, ctx, fx);
       return;
     }
@@ -2735,23 +2892,136 @@
       '<div class="bb-carte-seuils"><span>★ ' + (s.goal && s.goal.k === 'score' ? nf(st[0]) : 'objectif') + '</span><span>★★ ' + nf(st[1]) +
       '</span><span>★★★ ' + nf(st[2]) + '</span></div>' +
       '<p class="bb-carte-astuce">🍬 Objectif rempli avant la fin ? Chaque coup restant devient un bonbon spécial : ils éclatent en chaîne et le combo monte jusqu’à ×8.</p>' +
+      pochetteHtml(V, s, p) +
       '<button class="btn big jeu" data-a="go">Jouer !</button>' +
       '<button class="btn link" data-a="map">🗺️ Carte</button></div></div>';
     V.modal.innerHTML = html;
     GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
     GG.fx.stagger(V.modal.querySelectorAll('.bb-carte-obj'), { gap: 90 });
-    var fait = false;
+    var fait = false, refusT = 0;
+    branchePochette(V);
     V.modal.querySelector('[data-a="go"]').addEventListener('click', function () {
-      if (fait) return; fait = true;
+      // (tapé deux fois alors qu'elle vient d'être refusée : on laisse lire pourquoi)
+      if (fait || Date.now() - refusT < DELAI_INSISTE) return;
+      var P = V.poch, oui = !!(P && P.oui);
+      if (P && P.due) V.sac = sacPochette(P);
+      if (oui && !paiePochette(V)) { refusT = Date.now(); return; } // plus rien pour la payer : le bouton le dit, « Jouer ! » reste
+      fait = true;
       GG.sfx.play('pop');
-      if (!ctx.act({ t: 'go' })) fait = false;
-      else lanceDemo(V); // le geste d'un joker tout neuf, montré une fois
+      if (ctx.act(oui ? { t: 'go', pochette: true } : { t: 'go' })) {
+        if (oui) posee = P.id;
+        // « Jouer ! » est au-dessus du plateau et des jokers : tapé deux fois, il ne presse pas le
+        // film, n'arme pas la cuillère et n'ouvre pas la feuille d'achat
+        poseGarde(V.modal, DELAI_INSISTE);
+        // le geste d'un joker tout neuf, montré une fois : tout de suite, ou après la pochette
+        if (oui) V.demoDue = true; else lanceDemo(V);
+        return;
+      }
+      fait = false;
+      refusT = Date.now();
+      if (oui) rendPochette(V); // refusée par le moteur : elle revient où elle a été prise
     });
     V.modal.querySelector('[data-a="map"]').addEventListener('click', function () {
       if (fait) return; fait = true;
       GG.sfx.play('back');
       if (!ctx.act({ t: 'backmap' })) fait = false;
     });
+  }
+  var DELAI_INSISTE = 600; // ms : au-delà, un nouvel appui est voulu
+  var POCH_ATTENTE = 800;  // ms : la fenêtre vient de s'ouvrir, la pochette n'est pas encore à prendre
+  /* ---------- la Pochette-surprise : un seul gros bouton à bascule, au-dessus de « Jouer ! »
+     Le choix vit dans la vue (V.poch) et repart de zéro à chaque tentative. Rien n'est débité
+     avant « Jouer ! » : le débit d'abord (dans le stockage), l'action ensuite, comme un joker. */
+  function pochetteHtml(V, s, p) {
+    V.poch = null;
+    if (!JOKERS_ACTIFS) return '';
+    // oui : choisie · prix : ce que le bouton annonce · due : payée, jamais posée, pas encore rendue
+    var P = { id: idPochette(s), oui: false, due: false, prix: 0, non: '', pret: 0, att: 0 }, sac = lisSac();
+    // appli tuée juste après « Jouer ! », avant l'enregistrement de la partie : la pochette
+    // payée revient au sac, et le bouton se retrouve enfoncé
+    P.oui = P.due = pochettePerdue(sac) && sac.poch.id === P.id;
+    V.sac = sacPochette(P);
+    if (V.sac.kit < 1 || refusPochette(s, p)) return '';
+    V.poch = P;
+    return '<button class="bb-jk-poch" data-a="poch"><span class="bb-jk-poch-g">' + dessinJoker('pochette') + '<span class="bb-jk-pastille"></span></span>' +
+      '<span class="bb-jk-poch-tx"><b>' + JOKERS.pochette.nom + '</b><span class="bb-jk-poch-mot"></span></span>' +
+      '<i class="bb-jk-coche" aria-hidden="true"></i></button>';
+  }
+  /* le sac relu, la pochette due rendue (mémoire pleine : le compte est juste à l'écran, et on
+     réessaiera d'écrire à « Jouer ! ») */
+  function sacPochette(P) {
+    var sac = lisSac();
+    if (P.due && (!rendrePochette(sac, P.id) || ecrisSac(sac))) P.due = false;
+    return sac;
+  }
+  function branchePochette(V) {
+    var P = V.poch, b = V.modal.querySelector('.bb-jk-poch');
+    if (!P || !b) return;
+    peintPochette(V);
+    /* « Réessayer » et « Niveau suivant » sont juste à sa place : tapés deux fois, ils la
+       choisiraient sans qu'on l'ait vue. Elle se laisse toucher un peu après l'ouverture
+       (elle s'éclaire alors), et attend que l'enfant qui martèle ait fini. */
+    function patiente() {
+      P.pret = Date.now() + POCH_ATTENTE;
+      b.classList.add('bb-jk-attend');
+      clearTimeout(P.att);
+      P.att = setTimeout(function () { b.classList.remove('bb-jk-attend'); }, POCH_ATTENTE);
+    }
+    patiente();
+    V.modal.firstChild.addEventListener('pointerdown', function () {
+      if (b.classList.contains('bb-jk-attend')) patiente();
+    });
+    b.addEventListener('click', function () {
+      if (Date.now() < P.pret) return;
+      P.pret = Date.now() + DELAI_INSISTE; // (tapée deux fois : choisie, pas choisie puis annulée)
+      V.sac = sacPochette(P); // (l'autre onglet a pu jouer ou acheter)
+      P.non = '';
+      P.oui = !P.oui && prixPochette(V.sac) >= 0;
+      peintPochette(V);
+      if (P.oui) GG.fx.pop(b.querySelector('.bb-jk-ic'), 1.2);
+      GG.sfx.play(P.oui ? 'toggle' : 'back');
+      GG.haptic('select');
+    });
+  }
+  function peintPochette(V) {
+    var P = V.poch, J = JOKERS.pochette, b = V.modal.querySelector('.bb-jk-poch'), n = V.sac.stock.pochette | 0, prix = prixPochette(V.sac);
+    var mot = P.non || (prix < 0 ? 'Il vous manque ' + pepites(J.prix - V.sac.pts) : P.oui ? (prix ? 'Il vous restera ' + pepites(V.sac.pts - prix) : 'Elle s’ouvrira au départ !') : 'Deux bonbons spéciaux au départ');
+    b.querySelector('.bb-jk-poch-mot').textContent = mot;
+    var pa = b.querySelector('.bb-jk-pastille');
+    pa.innerHTML = n > 0 ? '×' + n : PEPITE + nf(J.prix);
+    pa.classList.toggle('bb-jk-prix-la', n <= 0);
+    b.setAttribute('aria-pressed', P.oui ? 'true' : 'false');
+    b.setAttribute('aria-label', J.nom + ' : ' + (n > 0 ? n + ' en stock' : pepites(J.prix)) + '. ' + mot);
+    b.disabled = prix < 0;
+    P.prix = prix;
+  }
+  function paiePochette(V) {
+    var P = V.poch, plusCher = false;
+    if (P.due) { // (mémoire pleine : elle est débitée depuis la fois d'avant, elle n'a plus qu'à partir)
+      P.due = false;
+      V.sac = lisSac();
+      return true;
+    }
+    var sac = changeSac(function (x) {
+      // le bouton annonçait le stock, et le stock est parti ailleurs : pas de pépites prises en douce
+      plusCher = prixPochette(x) > P.prix;
+      return !plusCher && payerPochette(x, P.id);
+    });
+    V.sac = sac || sacPochette(P);
+    if (sac) return true;
+    // stock vidé dans un autre onglet, ou écriture refusée : rien ne part, rien n'est débité
+    P.oui = false;
+    P.non = prixPochette(V.sac) < 0 ? '' : plusCher ? 'Plus de pochette en stock' : 'Mémoire du téléphone pleine';
+    peintPochette(V);
+    GG.sfx.play('wrong');
+    return false;
+  }
+  function rendPochette(V) {
+    var P = V.poch;
+    P.due = true;
+    V.sac = sacPochette(P);
+    P.oui = false;
+    if (V.modal.querySelector('.bb-jk-poch')) peintPochette(V);
   }
   /* la progression s'enregistre une fois par niveau joué, dès que l'état arrive en
      « result » (avant le film du dernier coup : quitter pendant le sucre final ne perd rien) */
@@ -2988,7 +3258,7 @@
     V.modal.innerHTML = '<div class="bb-voile"><div class="bb-carte" role="dialog" aria-label="Quitter le niveau">' +
       '<div class="bb-carte-lvl">Quitter le niveau ?</div>' +
       '<p class="bb-carte-tx">Le niveau en cours sera perdu. Vous pourrez le recommencer depuis la carte.' +
-      (nbJoue(s, 'cuillere') || nbJoue(s, 'croix') ? ' Les jokers déjà joués ne sont pas rendus.' : '') + '</p>' +
+      (nbJoue(s, 'cuillere') || nbJoue(s, 'croix') || nbJoue(s, 'pochette') ? ' Les jokers déjà joués ne sont pas rendus.' : '') + '</p>' +
       '<button class="btn big jeu" data-a="reste">Continuer à jouer</button>' +
       '<button class="btn" data-a="part">🗺️ Retour à la carte</button></div></div>';
     GG.fx.bounceIn(V.modal.querySelector('.bb-carte'));
@@ -3138,7 +3408,9 @@
       vide: 'Plus d’Éclair en stock.', achat: 'En acheter un pour ',
       neuf: 'Nouveau : touchez Éclair, puis deux fois une case',
       un: 'un Éclair', effet: 'Vide toute une ligne et toute une colonne.'
-    }
+    },
+    // (jamais armée : elle se choisit sur la fenêtre de début, voir pochetteHtml)
+    pochette: { un: 'une Pochette-surprise', effet: 'Pose deux bonbons spéciaux au départ.' }
   };
   /* la pépite dessinée (toujours muette : le nom accessible du bouton dit l'unité) */
   var PEPITE = '<i class="bb-jk-pepite" aria-hidden="true"></i>';
@@ -3212,7 +3484,7 @@
     ecouteJk = true;
     document.addEventListener('pointerdown', function (e) {
       var W = vueJk, c = e.target;
-      if (!W || !W.root.isConnected) return;
+      if (!W || !W.root.isConnected || (c && c.className === 'bb-jk-garde')) return;
       var D = W.demo;
       finDemo(W);
       // montrée mais interrompue : la phrase qui dit le geste reste un peu (armer l'efface)
@@ -3301,7 +3573,7 @@
     if (!sac) { // stock vidé dans un autre onglet, ou mémoire du téléphone refusée : rien ne part
       peintRangee(V);
       GG.sfx.play('wrong');
-      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
+      message(V, V.sac.stock[k] > 0 ? 'Joker indisponible : mémoire du téléphone pleine.' : JK_ECRAN[k].vide, 1500);
       return;
     }
     if (ctx.act({ t: 'joker', k: k, i: i }) === false) {
@@ -3400,6 +3672,15 @@
   }
   var TOUTES = [];
   for (var qd = 0; qd < NN; qd++) TOUTES.push(qd);
+  /* la pochette vient de s'ouvrir : sa phrase se lit d'abord, la démonstration vient ensuite, sauf
+     si la partie a déjà commencé (ce sera alors pour le niveau suivant) */
+  function demoApres(V, ms) {
+    var n = V.ctx.state.n;
+    V.demoDue = false;
+    setTimeout(function () {
+      if (V.ctx.state.n === n && V.sel < 0 && !V.jk && !V.modalCle) lanceDemo(V);
+    }, ms);
+  }
   /* après « Jouer ! » : la Cuillère à la première partie où elle est au stock, l'Éclair à la
      suivante. Rien ne bouge, rien n'est débité, et le jeu répond tout de suite. */
   function lanceDemo(V) {
@@ -3407,6 +3688,7 @@
     var sac = V.sac = lisSac(), k = '';
     ['croix', 'cuillere'].forEach(function (j) { if (sac.stock[j] > 0 && !(sac.demo & JK_ECRAN[j].bit)) k = j; });
     if (!k) return;
+    message(V, ''); // (la phrase de la pochette lui laisse la place)
     if (GG.fx.reduced()) { // sans animation : le bouton est cerclé d'or, une phrase dit le geste
       V.nouveau = k;
       peintRangee(V);
@@ -3629,6 +3911,7 @@
       else if (st.k === 'recolor') pr = animRecolor(V, st);
       else if (st.k === 'final') pr = animFinal(V, st, vals, s, p);
       else if (st.k === 'bouquet') pr = animBouquet(V, st);
+      else if (st.k === 'pochette') pr = animPochette(V, st);
       else pr = Promise.resolve();
       pr.then(function () { peintHud(V, s, p, vals); suivante(); }, function () { suivante(); });
     }
@@ -3661,6 +3944,7 @@
       peintRangee(V);
       modales(el, V, ctx2);
       indiceDiffere(el, V);
+      if (V.demoDue) demoApres(V, reduit ? 3000 : 1500);
     }
     suivante();
   }
@@ -4121,8 +4405,88 @@
     V.fxl.appendChild(d);
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1700);
   }
+  /* la Pochette-surprise : elle bondit au milieu du plateau, se déchire, et ses deux bonbons spéciaux
+     s'envolent vers leur case, où ils prennent la place du bonbon de même couleur */
+  var POCH_MOT = 'Deux bonbons spéciaux vous attendent !';
+  function animPochette(V, st) {
+    V.rect = V.board.getBoundingClientRect();
+    V.fxl.insertAdjacentHTML('beforeend', '<div class="bb-jk-deballe"><b class="bb-jk-penombre"></b><b class="bb-jk-rais"></b>' +
+      '<div class="bb-jk-sachet">' + dessinJoker('pochette') + '</div></div>');
+    var film = V.fxl.lastChild, sachet = film.querySelector('.bb-jk-sachet'), v = V.speed;
+    GG.sfx.play('whoosh', { pitch: 1.25, volume: 0.6 });
+    // elle arrive, se pose, puis trépigne
+    anime(film.querySelector('.bb-jk-penombre'), [{ opacity: 0 }, { opacity: 1 }], { duration: 220 / v, fill: 'forwards' });
+    anime(sachet, [
+      { transform: 'translateY(70%) scale(.2)', opacity: 0 }, { transform: 'translateY(-10%) scale(1.12, 1.16)', opacity: 1, offset: 0.24 },
+      { transform: 'translateY(3%) scale(1.08, .9)', offset: 0.36 }, { transform: 'none', offset: 0.46 }, { transform: 'rotate(-9deg) scale(1.03)', offset: 0.57 },
+      { transform: 'rotate(9deg) scale(1.05)', offset: 0.68 }, { transform: 'rotate(-8deg) scale(1.07)', offset: 0.79 }, { transform: 'rotate(6deg) scale(1.1)', offset: 0.9 },
+      { transform: 'scale(1.12, 1.02)' }], { duration: 780 / v, easing: 'ease-in-out', fill: 'forwards' });
+    return attends(V, 780).then(function () {
+      if (!aLEcran(V)) return;
+      var w = V.speed;
+      sachet.innerHTML = dessinJoker('ouverte') + dessinJoker('bande', 'bb-jk-arrachee');
+      film.classList.add('bb-jk-ouvert'); // (les rayons de lumière)
+      anime(sachet, [{ transform: 'scale(1.18, .84)' }, { transform: 'scale(.94, 1.1)', offset: 0.4 }, { transform: 'none' }], { duration: 320 / w, easing: 'ease-out', fill: 'forwards' });
+      anime(sachet.lastChild, [{ transform: 'none', opacity: 1 }, { transform: 'translate(46%, -58%) rotate(64deg)', opacity: 1, offset: 0.55, easing: 'ease-in' },
+        { transform: 'translate(78%, -14%) rotate(150deg)', opacity: 0 }], { duration: 620 / w, easing: 'cubic-bezier(.2,.8,.4,1)', fill: 'forwards' });
+      GG.sfx.play('reveal');
+      GG.haptic('medium');
+      var c = V.rect.width / N, haut = { x: V.rect.left + 4 * c, y: V.rect.top + 3.1 * c };
+      GG.fx.burst(haut, { count: 18, shape: 'star', colors: ['#fff3b0', '#ffd23f', '#8ff5e2', '#ff7ac3'], size: 0.95, spread: 1.05 });
+      cri(V, 'Surprise !', 4, 5.95, 'bb-jk-surprise');
+      return Promise.all(st.cells.map(function (x, k) { return volBonbon(V, film, x, k); }));
+    }).then(function () {
+      if (!aLEcran(V)) return;
+      anime(film, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 / V.speed, fill: 'forwards' });
+      message(V, POCH_MOT, 2600);
+      return attends(V, 320);
+    });
+  }
+  /* un bonbon spécial [case, id, s] sort du sachet et vole en cloche jusqu'à sa case */
+  function volBonbon(V, film, x, k) {
+    var e = V.map[x[1]], t = e ? +e.getAttribute('data-t') : 0, w = V.speed, attente = 60 + 190 * k, duree = 640;
+    var x0 = 3.5, y0 = 2.75, x1 = COLC[x[0]], y1 = ROWC[x[0]], images = [], q;
+    // la cloche monte plus haut quand la case est loin sur le côté, sans sortir du plateau
+    var bosse = 1.5 + 0.16 * Math.abs(x1 - x0), tour = x1 < x0 ? -360 : 360;
+    for (q = 0; q <= 12; q++) {
+      var u = q / 12, m = u * u * (3 - 2 * u), h = 4 * u * (1 - u);
+      images.push({
+        transform: 'translate(' + ((x0 + (x1 - x0) * m) * 100).toFixed(1) + '%,' + ((y0 + (y1 - y0) * m - bosse * h) * 100).toFixed(1) + '%) rotate(' + Math.round(tour * m) + 'deg) scale(' + (u < 0.35 ? 0.35 + 3.4 * u : 1.54 - 0.83 * (u - 0.35)).toFixed(2) + ')',
+        opacity: q ? 1 : 0
+      });
+    }
+    var d = document.createElement('div');
+    d.className = 'bb-jk-vol ' + spriteDe(t, x[2]);
+    film.appendChild(d);
+    anime(d, images, { duration: duree / w, delay: attente / w, fill: 'both' });
+    return attends(V, attente + duree).then(function () {
+      if (d.parentNode) d.parentNode.removeChild(d);
+      if (!e || !e.isConnected || !aLEcran(V)) return;
+      e.firstChild.className = 'bb-candy ' + spriteDe(t, x[2]) + (x[2] === 3 ? ' envel' : '');
+      anime(e.firstChild, [{ transform: 'scale(1.35)', filter: 'brightness(1.9)' }, { transform: 'scale(.86)', filter: 'brightness(1.2)', offset: 0.45 }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 340 });
+      V.fxl.insertAdjacentHTML('beforeend', '<b class="bb-jk-atterri" style="' + surCase(x[0]) + '"></b>');
+      GG.fx.burst(centreCase(V, x[0]), { count: 9, shape: 'star', colors: ['#ffffff', '#fff3b0', TINTS[t] || '#ffd23f'], size: 0.75, spread: 0.6 });
+      GG.sfx.play('pop', { pitch: 1.15 + 0.25 * k });
+      GG.haptic('light');
+      souffle(V, 7, function (r, c) {
+        var dr = r - y1, dc = c - x1;
+        return (dr || dc) && Math.abs(dr) <= 1 && Math.abs(dc) <= 1 ? [dc, dr, 0] : null;
+      });
+      return attends(V, 60);
+    });
+  }
   /* animations réduites : on passe d'état en état sans mouvement */
   function etapeReduite(V, st, vals, jel, blo, s) {
+    if (st.k === 'pochette') {
+      GG.sfx.play('reveal'); GG.haptic('medium'); message(V, POCH_MOT, 3000);
+      // rien n'a volé jusqu'à eux : un cerne d'or montre les deux bonbons le temps de la phrase
+      st.cells.forEach(function (x) {
+        var e = V.map[x[1]];
+        if (!e) return;
+        e.classList.add('bb-jk-repere');
+        setTimeout(function () { e.classList.remove('bb-jk-repere'); }, 3000);
+      });
+    }
     if (st.k === 'swap') vals.moves = Math.max(0, vals.moves - 1);
     if (st.k === 'clear') {
       // (pas de mouvement, mais un joker s'entend et se sent)
@@ -4229,15 +4593,18 @@
   mod._JOKERS = JOKERS;
   mod._refusJoker = refusJoker;
   mod._refusRab = refusRab;
+  mod._refusPochette = refusPochette;
   mod._copiePlateau = copiePlateau;
   mod._valeursAvant = valeursAvant;
   mod._jokersActifs = function (v) { JOKERS_ACTIFS = !!v; }; // tests de l'interrupteur
   mod._sac = {
     vide: sacVide, normaliser: normaliserSac, crediter: crediter, prendre: prendre, rendre: rendre,
     acheter: acheter, annuler: annulerAchat, payerRab: payerRab, rembourserRab: rembourserRab,
+    idPochette: idPochette, payerPochette: payerPochette, rendrePochette: rendrePochette,
     ouvrir: ouvrir, migrer: migrer, PLAFOND: SAC_PLAFOND, STOCK_MAX: STOCK_MAX, DOTATION_MAX: DOTATION_MAX
   };
   mod._lisSac = lisSac;                         // tests : avec un localStorage factice
+  mod._pochettePerdue = pochettePerdue;
   mod._enregistreResultat = enregistreResultat; // tests : (V, state) avec V = {}
 
   GG.register(mod);

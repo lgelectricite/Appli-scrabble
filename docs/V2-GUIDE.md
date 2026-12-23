@@ -226,6 +226,8 @@ Exigences :
 - Le rendu reçoit `ctx.dict`, `ctx.solo` et `ctx.bots`.
 - `aReprendre(state)` → `false` : rien à reprendre (pas de carte
   « Reprendre »), par exemple sur la carte des mondes de Bonbons.
+- `enPlan(state)` → `true` (jeu à un joueur) : la tuile de l’accueil reprend
+  la partie commencée au lieu d’en ouvrir une neuve.
 - `bilan(state)` → `{id, issue: 'gagne'|'perdu'}` : pour les jeux sans fin,
   chaque étape terminée compte une fois dans les statistiques du profil.
 - Écran de fin : « 👀 Voir le jeu » laisse admirer le plateau final.
