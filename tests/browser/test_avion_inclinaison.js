@@ -149,9 +149,9 @@ async function miseEnPage([main, gaucher]) {
   await enVol(o);
   await neutre(o);
   check('les pouces sont libres : plus de manche ni de zone, « Centrer » en place', !(await o.vu('.sim-manche-point')) && !(await o.vu('.sim-zone')) && await o.vu('[data-id="centrer"]'));
-  await o.main({ R: 20 });
+  await o.main({ R: 26 });
   check('téléphone penché à droite : ordre à droite', await attendOrdre(o, 'c.roulis > 0.3'), await o.ordre());
-  await o.main({ R: -20 });
+  await o.main({ R: -26 });
   check('… à gauche : ordre à gauche', await attendOrdre(o, 'c.roulis < -0.3'), await o.ordre());
   await o.main({ R: 0 });
   check('… revenu au neutre : plus d’ordre', await attendOrdre(o, 'Math.abs(c.roulis) < 0.02 && Math.abs(c.tangage) < 0.02'), await o.ordre());
@@ -171,7 +171,7 @@ async function miseEnPage([main, gaucher]) {
   check('… et là où naissait le manche aussi', Math.abs(q.regard) > 0.15 && !q.manche, q);
   await o.main({ R: 22 });
   await attendOrdre(o, 'c.roulis > 0.3');
-  await attends(800);     // 22 degrés d’un coup : la prévision du capteur dépasse un instant (0,7), puis l’ordre se pose (0,515)
+  await attends(800);     // 22 degrés d’un coup : la prévision du capteur dépasse un instant (0,5), puis l’ordre se pose (0,437)
   const avant = await p.evaluate(() => { const e = GG.sim.test.jeu().e; return { image: e.angleImage, l: e.l, h: e.h }; }), r0 = await o.ordre();
   await o.tourne(341, 740, 'portraitPrimary', 0);     // iOS croit que le téléphone est debout, en plein virage
   await p.waitForFunction(() => GG.sim.test.jeu().e.angleCss === 90);
@@ -216,7 +216,7 @@ async function miseEnPage([main, gaucher]) {
   await p.click('.av-pause [data-a="reprendre"]');
   await attends(900);
   await neutre(o);
-  await o.main({ R: 20 });
+  await o.main({ R: 26 });
   check('« En inclinant » depuis la pause : on repart en inclinant', await attendOrdre(o, 'c.roulis > 0.3') && (await o.garde()).commande === 'incliner', await o.garde());
   /* 88° : l’écran face au plafond, et plus rien ne bouge */
   await p.evaluate(() => { GG.sim.test.commander(null); GG.sim.test.jeu().P.a.y += 900; });

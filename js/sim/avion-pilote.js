@@ -64,7 +64,7 @@
     var R = {
       jet: jet, kPhi: min(kPhi, 1.9), kP: min(nb(A.kP, 3), 7), kGa: min(kGa, 1.1), kAl: min(nb(A.kAlpha, 1.6), 3.4), kQ: min(nb(A.kQ, 4), 9),
       kBe: nb(A.kBeta, 0.8), kR: min(nb(A.kR, 2.2), 5), monte: nb(A.monte, 14), descend: nb(A.descend, 10), incl: nb(A.inclinaison, 40), arrondi: nb(A.arrondi, 4),
-      phi: (jet ? 25 : 30) * RAD, p: borne(0.42 * taux, 3.5, 13) * RAD
+      phi: (jet ? 25 : 30) * RAD, p: borne(0.75 * taux, 3.5, 13) * RAD
     };
     R.kChi = borne(0.30 * R.kPhi, 0.16, 0.55);                  /* route → inclinaison */
     R.kY = 0.30 * R.kChi;                                       /* écart à l’axe → route */
@@ -327,7 +327,7 @@
       if (B.force) { if (err * B.force > 0) B.force = 0; else { x = 2 * PI - x; err = x * B.force; } }          /* par le long côté, à cause du relief */
       else if (x > 2.6 && B.sens) err = x * B.sens; else B.sens = signe(err);          /* demi-tour : on ne change pas d’avis en route */
       C.chiV = E.chi + err;
-      return signe(err) * min(1.2, v / G * R.kChi * x, 0.92 * sqrt(2 * v * R.p * x / G));
+      return signe(err) * min(1.2, v / G * R.kChi * (E.reel ? 1 : 1.1) * x, (E.reel ? 0.92 : 0.65) * sqrt(2 * v * R.p * x / G));
     }
 
     function pointRoute(k) { return M.route.points[k]; }
@@ -715,8 +715,8 @@
       if (!(sol && pose)) {
         B.iQ = borne(B.iQ + 0.9 * It * kQ * (qC - qR) / Mde * dt, -0.6, 0.6);
         de = (It * kQ * (qC - qR) - M0) / Mde + B.iQ;
-        x = (de - trim) / (dur * (1 - 0.4 * abs(trim)));
-        s.tangage = retourne(borne(x, -1, 1), 0.55); B.satT = abs(x) > 1.05 ? (x > 0 ? 1 : -1) : 0;
+        x = (de - trim) / (dur * GG.sim.vol.effort(a.vi / a.vs, dur, P, B.xT || 0) * (1 - 0.4 * abs(trim)));
+        s.tangage = B.xT = GG.sim.vol.mancheInverse(borne(x, -1, 1), P.reel.centre); B.satT = abs(x) > 1.05 ? (x > 0 ? 1 : -1) : 0;
         if (B.satT) B.iQ -= 0.9 * It * kQ * (qC - qR) / Mde * dt;
       }
 
@@ -725,9 +725,9 @@
       var L0 = q0 * b * sb * P.roulis.diedre - 0.0531 * q0 * b * b * P.portance.pente * pR / V, da;
       L0 -= q0 * b * P.lacet.direction * a.gouvernes.direction * 0.12; da = (Ir * kP * (pC - pR) - L0) / Lda;
       B.iP = borne(B.iP + 0.5 * Ir * kP * (pC - pR) / Lda * dt, -0.7, 0.7);
-      x = (da + B.iP) / (a.vi > va ? sqrt(dur) : 1); B.satR = abs(x) > 1.05 ? signe(x) : 0;
+      x = (da + B.iP) / ((a.vi > va ? sqrt(dur) : 1) * GG.sim.vol.effortRoulis(a.vi / a.vs, B.xR || 0)); B.satR = abs(x) > 1.05 ? signe(x) : 0;
       if (B.satR) B.iP -= 0.5 * Ir * kP * (pC - pR) / Lda * dt;
-      s.roulis = retourne(borne(x, -1, 1), 0.6) * (sol ? 0.8 * lisse(14, 34, V) : 1);
+      B.xR = GG.sim.vol.mancheInverse(borne(x, -1, 1), P.reel.centre); s.roulis = B.xR * (sol ? 0.8 * lisse(14, 34, V) : 1);
 
       /* lacet */
       var kR = min(R.kR, fr), Ndr = max(1, qe * b * P.lacet.direction * E.eL), rC, beC = 0, dr;
