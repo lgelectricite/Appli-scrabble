@@ -20,19 +20,21 @@ Le chemin `/home/user/atelier/…` cité dans les comptes rendus était un dossi
 Dans la branche et essayé : conduite tout-terrain (4 roues motrices, blocages, gamme courte, treuil, eau, boue), trois terrains réels au relief laser à 50 cm, 27 missions, sortie libre, neuf franchissements par terrain, ciel et météo, sons,
 menu, quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque), salon « Rouler ensemble » et réseau jusqu’à six.
 
-Ateliers encore ouverts au moment d’écrire ces lignes (le tableau dit quoi vérifier ; s’il manque dans l’historique de la branche, c’est à faire) :
+### Ce qui reste, dans l’ordre conseillé
+L’ancienne session s’est arrêtée net le 24 décembre à 18 h 48 : plusieurs ateliers étaient en plein travail. Rien n’est perdu : ce qui n’était pas fini est dans `en-cours/`, en retouches à appliquer sur les fichiers du dépôt (`git apply`).
 
-| Sujet | Reste | Consigne prête |
-|---|---|---|
-| Image | hameau de Barnabé sous 350 000 triangles (376 000 à 400 000 mesurés) ; mare, éclaboussures | `pour-l-image.md` |
-| Rouler ensemble en 3D | voir les amis à l’écran, course, trial à tour de rôle, treuil entre amis | `ateliers/quad-ensemble-2.txt` |
-| Téléchargement de la haute finesse | un toucher par carte, reprise, retrait, réglage « Finesse » (`js/sim/quad-finesse.js`) | `ateliers/quad-finesse-charge.txt` |
-| Haute finesse à l’image | photo aérienne 20 cm et matières compressées : faire lire les paquets par le jeu | `ateliers/quad-finesse-image.txt`, `matieres-hd/appliquer.py` |
-| Arbres | feuillages, pins à mi-distance, et `preparer` qui ne finit pas toujours (saccades après « Repartir ») | `ateliers/quad-nature-2.txt` |
-| Machines | retouches après critique (Tarasque, Grillon, Sauterelle) | `ateliers/quad-tarasque-2.txt`, `rapports/` |
-| Missions | recalage sur le relief définitif, temps d’or | `RESTES.md` |
-| Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko, prises dans le jeu | `docs/JEU-QUAD.md` |
-| Vrai iPhone | **jamais essayé** : fluidité, chaleur, mémoire, inclinaison, son | réglage « Compteur d’images » |
+| Ordre | Sujet | Où ça en est | À prendre |
+|---|---|---|---|
+| 1 | **Vrai iPhone** | jamais essayé : fluidité, chaleur, mémoire, inclinaison, son. Le propriétaire a eu un lien d’essai, sans réponse à ce jour | réglage « Compteur d’images » |
+| 2 | **Rouler ensemble en 3D** (les amis à l’écran, course, trial à tour de rôle, treuil entre amis) | salon et réseau finis et essayés ; la partie 3D est écrite (`09-ensemble`, 60 Ko dans la retouche), se lance sur un banc, **jamais essayée en vrai**. Ensuite : la faire jouer par deux à six téléphones, corriger | `en-cours/ensemble-3d.quad-jeu.diff`, `en-cours/ensemble-outils/` (chemins à adapter), consigne `ateliers/quad-ensemble-2.txt` |
+| 3 | **Haute finesse à l’image** (photo aérienne à 20 cm, matières compressées) | les paquets sont prêts, le jeu ne les lit pas encore. Le téléchargement, lui, est fait (`js/sim/quad-finesse.js`, `rapports/finesse-telechargement.md`) et essayé par son auteur seulement | `paquets-hd/`, `matieres-hd/appliquer.py`, `ateliers/quad-finesse-image.txt` |
+| 4 | Machines : seconde passe (Grillon, Sauterelle, Tarasque) | les trois roulent dans le jeu avec leur première version. Les programmes Blender de la seconde passe sont écrits, pas cuits (compter plusieurs heures de calcul) ; critiques dans `rapports/*-critique.md` | `en-cours/machine-*.diff` |
+| 5 | Photo de l’Estérel | celles de Barnabé et de l’Estéron sont en seconde passe ; l’Estérel est resté à la première | `en-cours/photo-hd.diff` |
+| 6 | Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko chacune, prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
+| 7 | Missions | temps d’or à remesurer sur le relief définitif ; objectifs annexes de `rivaux` et `depannage` à vérifier | `RESTES.md` |
+
+**Paquets de haute finesse** : ils attendent dans `docs/quad-suite/paquets-hd/`, exprès hors de `data/quad/`. Dès qu’un fichier `*-hd.bin` est dans `data/quad/` et dans la table, le menu propose aux joueurs de le télécharger. Les déplacer (`git mv`) seulement quand
+le jeu sait s’en servir, puis `python3 outils/quad/table.py`. Le dossier `docs/quad-suite/` peut être effacé à la fin du chantier.
 
 `RESTES.md` donne le détail par fichier, `revue-iphone/` les 72 points d’une relecture « vrai iPhone » (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données à chaque atelier.
 
@@ -45,6 +47,5 @@ Ateliers encore ouverts au moment d’écrire ces lignes (le tableau dit quoi v�
 ## 5. Pièges déjà payés
 - Jamais `flat varying` dans un programme dessiné par morceaux ; par image, moins de 20 Mo d’indices réécrits et 8 Mo de copies (`docs/JEUX-3D.md`, § 4.4).
 - Jamais `smoothstep(a, b, x)` avec a > b.
-- Un fichier `*-hd.bin` n’entre dans `data/quad/quad.json` que lorsque le jeu le lit : sinon les joueurs le téléchargent pour rien.
 - `pages.yml` ne publie l’appli que si les essais du quad passent : un essai fragile bloquerait toute l’appli de la famille.
 - Dans une chaîne `'…'`, l’apostrophe est toujours `’`.

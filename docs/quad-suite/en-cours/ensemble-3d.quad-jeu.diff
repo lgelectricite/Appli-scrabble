@@ -1,0 +1,1184 @@
+--- a/js/sim/quad-jeu.js
++++ b/js/sim/quad-jeu.js
+@@ -163,7 +163,7 @@
+     '.qj-topo { width: calc(100% - var(--sa-g) - var(--sa-d) - 20px); height: calc(100% - 16px); max-height: none; padding: 0; overflow: hidden; position: relative; } .qj-topo canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } #sim-plein .qj-topo .cote { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; } #sim-plein .qj-topo .sim-btn { background: rgba(13, 19, 25, .88); } .qj-topo p { position: absolute; left: 12px; top: 12px; pointer-events: none; padding: 7px 12px; border-radius: 12px; background: rgba(13, 19, 25, .86); }',
+     '#sim-plein.petit .qj-carte { padding: 11px 14px; } #sim-plein.petit .qj-carte h2 { font-size: 22px; } #sim-plein.petit .qj-carte p, #sim-plein.petit .qj-obj li { font-size: 15px; line-height: 1.26; } #sim-plein.petit .qj-etoiles { font-size: 40px; } #sim-plein.petit .qj-carte .sim-btn { min-height: 46px; font-size: 16px; } #sim-plein.mince .qj-regle { grid-template-columns: 74px minmax(0, 1fr); font-size: 14px; }'
+   ].join('\n');
+-  function poserStyles() { var s = document.createElement('style'); s.id = 'qj-styles'; s.textContent = STYLES + '\n' + STYLES_MAINS; document.head.appendChild(s); return function () { if (s.parentNode) s.parentNode.removeChild(s); }; }
++  function poserStyles() { var s = document.createElement('style'); s.id = 'qj-styles'; s.textContent = STYLES + '\n' + STYLES_MAINS + '\n' + STYLES_ENSEMBLE; document.head.appendChild(s); return function () { if (s.parentNode) s.parentNode.removeChild(s); }; }
+ 
+   /* ================================================================== 3. les messages : une ligne, une seule */
+   /*
+@@ -442,8 +442,9 @@
+         case 'rapport+': j.monter = true; break;
+         case 'rapport-': j.descendre = true; break;
+         case 'monter': case 'descendre': if (rapports) j[id] = true; break;
+-        case 'treuil': case 'pousser': if (F.treuil) { tTreuil = 0; tire = o.treuil.appui(); } else if (aPied) pousse(!j.pousser); break;
++        case 'treuil': case 'pousser': if (o.treuil.tenu && o.treuil.tenu()) { o.treuil.delivrer(); break; } if (F.treuil) { tTreuil = 0; tire = o.treuil.appui(); } else if (aPied) pousse(!j.pousser); break;
+         case 'redresser': o.redresser(); break;
++        case 'klaxon': if (o.klaxon) o.klaxon(); break;                                                  /* à plusieurs : la touche K */
+         case 'camera': o.vue(); break;
+         case 'centrer': H.toast(c.inclinaison && c.inclinaison.centrer() ? 'Neutre repris' : 'Tenez le téléphone moins de travers', 'geste'); break;
+       }
+@@ -499,10 +500,10 @@
+     C.montrer = function (v, choix) {
+       var manuel = rapports && R.boite === 'manuelle' && R.aide !== 'assiste', t = o.treuil.pris(), ar;
+       montre('mode', quatre); montre('gamme', courte); montre('rapport+', manuel); montre('rapport-', manuel);
+-      montre('treuil', !!F.treuil && (t || o.treuil.peut())); montre('pousser', aPied && (j.pousser || choix.plante || v.conseil === 'pousser')); montre('redresser', choix.secours);
++      montre('treuil', choix.tenu || !!F.treuil && (t || o.treuil.peut())); montre('pousser', aPied && (j.pousser || choix.plante || v.conseil === 'pousser')); montre('redresser', choix.secours);
+       if (vu.m !== j.mode) { vu.m = j.mode; B.mode.setAttribute('data-m', j.mode); c.etat('mode', j.mode === '2rm' ? '2RM' : j.mode === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', j.mode !== '2rm'); }
+       if (vu.g !== j.gamme) { vu.g = j.gamme; B.gamme.firstChild.firstChild.textContent = j.gamme; c.etat('gamme', j.gamme === 'L' ? 'Courte' : 'Longue'); c.etat('gamme', j.gamme === 'L'); }
+-      ar = t ? choix.decroche ? 'Décrocher' : 'Tenir' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
++      ar = t ? choix.decroche ? 'Décrocher' : 'Tenir' : choix.tenu ? 'Décrocher' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
+       if (vu.tire !== j.treuil) { vu.tire = j.treuil; B.treuil.classList.toggle('tire', j.treuil > 0); }
+       if (vu.p !== j.pousser) { vu.p = j.pousser; c.etat('pousser', j.pousser ? 'En selle' : 'Pousser'); c.etat('pousser', j.pousser); }
+       if (vu.s !== choix.texte) { vu.s = choix.texte; c.etat('redresser', choix.texte); }
+@@ -528,7 +529,7 @@
+    *   Une machine en remorque : elle recule, monte, et tient les deux machines et le câble dans l’image.
+    *
+    * K.maj(dt, v)      K.choisir(nom)      K.suivante() → nom      K.tourner(da, db)      K.saut()      K.film(genre)      K.choc(force)      K.vite() : la vue suivante se place en une demi-seconde
+-   * K.film : 'depart' et 'fin' (la machine de trois quarts, à gauche du carton), 'essai' (l’œil du pilote sur le guidon) ; K.carton : le bilan est ouvert ; K.libre : la part de l’image que le carton laisse
++   * K.film : 'depart' et 'fin' (la machine de trois quarts, à gauche du carton), 'essai' (l’œil du pilote sur le guidon), 'spectateur' (de côté, du côté dégagé : on regarde un ami) ; K.carton : le bilan est ouvert ; K.libre : la part de l’image que le carton laisse
+    * K.bas : où commence le bloc des chiffres (part de la hauteur de l’image)
+    * K.oeil : hauteur et recul derrière l’œil du pilote (m), regard vers le bas (rad), champ (°), plan proche (m) : assez loin pour ne pas voir l’intérieur de son col ;
+    *          le guidon, les mains et l’écran tiennent juste au-dessus du bloc des chiffres. K.assis : part de la montée du bras rendue au regard
+@@ -540,7 +541,7 @@
+     var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.02, 0.05, 0.56, 80, 0.10], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
+     var Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PT = { x: 0, y: 0, z: 0 }, TR = [], MU = [];
+     var neuf = true, az = 0, vaz = 0, cible0 = 0, rCap = 0, el = 0.3, plat = 0.3, bras = 4, fov = 58, pen = 0, reg = 0, px = 0, py = 0, vy = 0, pz = 0, hp = 0.85, av = 0, pente = 0, acc = 0, vPrec = 0, haus = 0, court = 1, ch = 0, vch = 0, kp = 0, oy = 0, ovy = 0, ox = 0, oz = 0;
+-    var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(6 * 64), tRug = 0, tBasc = 9, tVite = 0, dev = 0, lev = 0, devV = 0, levV = 0, tVoie = 9, nLibre = 0, rx = 0, ry = 0, rz = 0, coteR = 0, pat = 0, assis = 0, rugG = 0, rugD = 0, lat = 0, kBas = 1;
++    var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(6 * 64), tRug = 0, tBasc = 9, tVite = 0, dev = 0, lev = 0, devV = 0, levV = 0, tVoie = 9, nLibre = 0, rx = 0, ry = 0, rz = 0, coteR = 0, pat = 0, assis = 0, rugG = 0, rugD = 0, lat = 0, kBas = 1, bord = 1, tBordure = 9, tAutre = 0, tVise = 9;
+ 
+     K.choisir = function (n) { if (VUES.indexOf(n) < 0) n = 'poursuite'; K.nom = n; basse = false; tAuto = 0; tournA = tournB = 0; return n; };
+     K.suivante = function () { return K.choisir(VUES[(VUES.indexOf(K.nom) + 1) % VUES.length]); };
+@@ -630,6 +631,16 @@
+       if (tEnvie > 1.2 && tCote > 3.5) { cote = veut; tCote = 0; tEnvie = 0; }
+     }
+ 
++    /* où se mettre pour regarder un ami passer : de côté, là où rien ne cache sur sept mètres ; on ne change de bord que s’il est vraiment bouché, et pas plus d’une fois toutes les quatre secondes */
++    function choisirBord(cap, dt) {
++      var g, d; tBordure += dt; tVise += dt; if (!neuf && tVise < 0.4) return; 
++      if (neuf || abs(px - bx) + abs(pz - bz) > 3) { tBu = 0; buissons(px, pz); }
++      py += 0.6; g = permise(-sin(cap + 1.2), cos(cap + 1.2), 0.2, 7); d = permise(-sin(cap - 1.2), cos(cap - 1.2), 0.2, 7); py -= 0.6;
++      if (neuf) { bord = d > g + 0.5 ? -1 : 1; tBordure = tAutre = 0; }
++      else { tAutre = (bord > 0 ? g : d) < 4.2 && (bord > 0 ? d - g : g - d) > 1.4 ? tAutre + tVise : 0; if (tAutre > 0.7 && tBordure > 4) { bord = -bord; tBordure = tAutre = 0; } }
++      tVise = 0;
++    }
++
+     K.maj = function (dt, v, m, decor) {
+       var vit = v.vitesse, a = abs(vit), cap = v.cap * RAD, couche = v.retourne > 0.6, w = K.remorque, rem, pilote, vue, x, y, z, k, t, om, but, e0, q0, l0, f0, p0, r0, h0, a0, tau, ux, uz, L, te, need, rl;
+       /* ---- quelle vue */
+@@ -663,7 +674,9 @@
+       p0 = pente * RAD; q0 = 0; tau = 0.35; om = 3.2 + 1.8 * lisse(3, 14, a);
+       if (vue === 'franchir') { a0 = cap + cote * 34 * RAD; e0 = 0.17; q0 = -0.55 * p0; l0 = 3.95 * taille; f0 = 52; r0 = (p0 > 0 ? 0.65 : 0.40) * p0 - 0.10; h0 = 0.55; rl = 0.15; om = 2.8; }
+       else if (vue === 'couche') { a0 = az; e0 = 0.42; l0 = 6 * taille; f0 = 52; r0 = 0; h0 = 0.5; rl = 0; tau = 0.8; }
+-      else if (vue === 'film') {
++      else if (vue === 'film' && film === 'spectateur') {                                                 /* elle le suit de côté, sans se presser : on voit les roues travailler, et la porte qui vient */
++        choisirBord(cap, dt); t = lisse(3, 12, a); a0 = cap + bord * (1.2 - 0.45 * t); e0 = 0.17; l0 = (6.4 + 1.6 * t) * taille; f0 = 46 + 6 * t; r0 = 0.25 * p0 - 0.04; h0 = 0.6; rl = 0; tau = 0.8; om = 1.25 + 0.9 * t;
++      } else if (vue === 'film') {
+         a0 = film === 'fin' ? az + 0.24 * 2 / 2.2 : cap + (film === 'depart' ? 2.35 + 0.05 * tFilm : 2.2); e0 = film === 'fin' ? 0.20 : 0.15; l0 = (film !== 'fin' ? 6.3 : K.carton ? 5.9 : 5.0) * taille; f0 = 46; r0 = 0; h0 = 0.62; rl = 0; tau = 0.9; om = 2.2;
+       } else {
+         t = vit > 0 ? angle(atan2(v.v.x, -v.v.z) - cap) : 0; a0 = cap + borne(0.75 * lisse(1.2, 5, vit) * t, -0.6, 0.6);
+@@ -763,7 +776,7 @@
+       var n, q, j, L, t, d, l = o.autres(), M = o.ancres ? o.ancres() : null;
+       auMonde(v, 0, U.y, U.z, B); T.note = 1e9;
+       if (M) for (q = 0; q < M.length; q++) note(M[q].x, M[q].y, M[q].z, 0, -4, 'ancre', null, 0, 0);
+-      for (q = 1; q < l.length; q++) if (l[q].v && l[q].role !== 'fantome') note(l[q].v.x, l[q].v.y + 0.4, l[q].v.z, 0, -3, 'vehicule', l[q].v, 0, 0);
++      for (q = 1; q < l.length; q++) if (l[q].v && l[q].role !== 'fantome' && (l[q].role !== 'ami' || l[q].qui && l[q].v.present > 0.9)) note(l[q].v.x, l[q].v.y + 0.4, l[q].v.z, 0, -3, 'vehicule', l[q].v, 0, 0);
+       c0 = v.cap * RAD; n = S.troncs ? S.troncs(B.x + sin(c0) * 7, B.z - cos(c0) * 7, 9, TR) : 0;
+       for (q = 0; q < n; q++) { t = TR[q]; if (t.r < 0.055) continue; d = sqrt((t.x - B.x) * (t.x - B.x) + (t.z - B.z) * (t.z - B.z)) || 1; note(t.x + (B.x - t.x) / d * (t.r + 0.02), S.base(t.x, t.z) + 0.48, t.z + (B.z - t.z) / d * (t.r + 0.02), t.r, 6 * max(0, 0.13 - t.r), 'tronc', null, t.x, t.z); }
+       if (S.rochesDe) for (q = -1; q <= 1; q++) for (j = -1; j <= 1; j++) {
+@@ -778,11 +791,11 @@
+     T.peut = function () { return propose; }; T.propose = T.peut;
+     T.appui = function () {
+       if (!U) return true; if (o.v.treuil) return false;
+-      if ((T.ancre || chercher(o.v) && (T.ancre = A)) && QP.accrocher(o.v, A.vehicule ? { vehicule: A.vehicule } : { x: A.x, y: A.y, z: A.z })) { o.H.obei(/accrocher/); o.H.toast(o.premier && o.premier() ? 'Tenez pour enrouler, touchez pour décrocher' : 'Accroché\u00a0: tenez pour enrouler', 'geste'); vibre('medium'); if (o.surPrise) o.surPrise(A); }
++      if ((T.ancre || chercher(o.v) && (T.ancre = A)) && (o.accrocher ? o.accrocher(o.v, A) : QP.accrocher(o.v, A.vehicule ? { vehicule: A.vehicule } : { x: A.x, y: A.y, z: A.z }))) { o.H.obei(/accrocher/); o.H.toast(o.premier && o.premier() ? 'Tenez pour enrouler, touchez pour décrocher' : 'Accroché\u00a0: tenez pour enrouler', 'geste'); vibre('medium'); if (o.surPrise) o.surPrise(A); }
+       else { o.refuse(); o.H.toast('Rien à quoi s’accrocher ici', 'refus'); vibre('warning'); }
+       return true;
+     };
+-    T.lacher = function () { if (!o.v.treuil) return; QP.decrocher(o.v); o.H.toast('Décroché', 'geste'); vibre('light'); if (o.surPrise) o.surPrise(null); };
++    T.lacher = function () { if (!o.v.treuil) return; if (o.decrocher) o.decrocher(o.v); else QP.decrocher(o.v); o.H.toast('Décroché', 'geste'); vibre('light'); if (o.surPrise) o.surPrise(null); };
+ 
+     T.maj = function (dt) {
+       var v = o.v, w = U || PORTE, a = abs(v.vitesse), t = v.treuil, j, l, s, d, x, y, z, ux, uy, uz, nx, nz, bx, by, bz, r, f, c, h;
+@@ -790,9 +803,10 @@
+       if (!t) {
+         G.visible = false; tCherche -= dt;
+         if (tCherche <= 0) { tCherche = 0.5; T.ancre = a < 2.6 && !v.retourne && chercher(v) ? A : null; }
+-        s = !!T.ancre && (v.conseil === 'treuil' || o.voulu && o.voulu() || o.plante && o.plante());
++        s = !!T.ancre && (v.conseil === 'treuil' || o.voulu && o.voulu(A) || o.plante && o.plante());
+         tVu = s ? min(0.6, tVu + dt) : max(-0.8, tVu - dt); if (tVu >= 0.3) propose = true; else if (tVu <= -0.5) propose = false;
+-        /* le câble d’un autre : celui que l’on dépanne l’a accroché à notre attelage ; bientôt, celui d’un ami */
++        /* le câble d’un autre : celui que l’on dépanne l’a accroché à notre attelage ; celui d’un ami, le mien d’abord s’il me tient */
++        l = o.tireur ? o.tireur() : null; if (l) { v = l.v; t = v.treuil; w = l.F.treuil || PORTE; }
+         l = o.autres(); for (i = 1; i < l.length && !t; i++) if (l[i].v && l[i].v.treuil && l[i].role !== 'fantome') { v = l[i].v; t = v.treuil; w = l[i].F.treuil || PORTE; }
+         if (!t) return;
+       } else propose = true;
+@@ -1130,8 +1144,8 @@
+   }
+ 
+   function htmlPause(g, mot) {
+-    var R = g.R, M = g.M, F = g.F, f = g.fiche, l = M && M.objectifs && M.objectifs.length > 1 ? M.objectifs : [], manuel = F.boite.genre === 'rapports' && R.aide !== 'assiste';
+-    return '<div class="qj-carte qj-pause"><div class="sim-defile"><small>' + esc(mot || (f ? f.lieu || 'Pause' : 'Sortie libre')) + '</small><h2>' + esc(f ? f.nom : g.lieu || 'Pause') + '</h2>' + (l.length ? objectifs(l) : '') + (g.balade ? '<p>' + esc(g.balade.resume()) + '</p>' : '') + '<p class="qj-note" role="status"></p>' + (g.carte ? bouton('carte', 'Voir la carte') : '') + '</div><div class="sim-defile">' +
++    var X = g.ens, route = !X || g.phase === 'route', R = g.R, M = g.M, F = g.F, f = g.fiche, l = !X && M && M.objectifs && M.objectifs.length > 1 ? M.objectifs : [], manuel = F.boite.genre === 'rapports' && R.aide !== 'assiste';
++    return '<div class="qj-carte qj-pause"><div class="sim-defile"><small>' + esc(mot || (X ? 'Les autres roulent toujours' : f ? f.lieu || 'Pause' : 'Sortie libre')) + '</small><h2>' + esc(f ? f.nom : g.lieu || 'Pause') + '</h2>' + (l.length ? objectifs(l) : '') + (X ? X.gens() : g.balade ? '<p>' + esc(g.balade.resume()) + '</p>' : '') + '<p class="qj-note" role="status"></p>' + (g.carte ? bouton('carte', 'Voir la carte') : '') + '</div><div class="sim-defile">' +
+       segments('commande', 'Direction', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], R.inclinaison ? 'incliner' : 'doigt') +
+       segments('sonore', 'Sons', [['1', 'Forts'], ['0.5', 'Doux'], ['0', 'Coupés']], String(R.son <= 0 ? 0 : R.son < 0.75 ? 0.5 : 1)) +
+       segments('aide', 'Conduite', [['assiste', 'Assistée'], ['normal', 'Normale'], ['realiste', 'Réaliste']], R.aide) +
+@@ -1139,7 +1153,7 @@
+       segments('vue', 'Vue', [['poursuite', 'Derrière'], ['franchir', 'Les roues'], ['pilote', 'Pilote']], g.K.nom) +
+       segments('sensibilite', 'Guidon', [['0.75', 'Doux'], ['1', 'Normal'], ['1.3', 'Vif']], String(R.sensibilite <= 0.85 ? 0.75 : R.sensibilite >= 1.2 ? 1.3 : 1)) +
+       segments('gaucher', 'Pédales', [['non', 'À droite'], ['oui', 'À gauche']], R.gaucher ? 'oui' : 'non') +
+-      '</div><div class="bas">' + bouton('reprendre', 'Reprendre', 'jeu') + (g.libre ? bouton('passage', 'Me dégager') : M && M.passage > 0 ? bouton('passage', 'Dernière porte') : '') + (g.tour ? '' : bouton('recommencer', g.libre ? 'Au départ' : 'Recommencer')) + bouton('quitter', 'Quitter') + '</div></div>';
++      '</div><div class="bas">' + bouton('reprendre', 'Reprendre', 'jeu') + (!route ? '' : g.libre ? bouton('passage', 'Me dégager') : M && M.passage > 0 ? bouton('passage', 'Dernière porte') : '') + (X && X.jeu === 'zone' && route && !X.retenu() ? bouton('passer', 'Passer mon tour') : '') + (g.tour || X && !g.libre ? '' : bouton('recommencer', g.libre ? 'Au départ' : 'Recommencer')) + bouton('quitter', X ? 'Au salon' : 'Quitter') + '</div></div>';
+   }
+ 
+   /* ---------- la prise en main : la vraie machine, par les yeux du pilote ; le guidon et les mains suivent le téléphone. À droite, à gauche, et c’est tout ---------- */
+@@ -1309,7 +1323,7 @@
+     THREE = root.THREE;
+     var sim = GG.sim, QP = sim.quadPhysique, R = o.reglages || {}, L = o.libre || null, f = o.fiche || (L && L.jeu === 'chrono' ? ficheDe(L.parcours) : null), qui = o.mission || { libre: L };
+     var idCarte = L ? L.carte : f && f.carte, idVeh = L ? L.vehicule : f && f.vehicule, F = QP && QP.VEHICULES[idVeh], couleur = L ? L.couleur : f && f.couleur, heureJ = nb(L ? L.heure : f && f.heure, 11), meteo = (L ? L.meteo : f && f.meteo) || null;
+-    var vivant = true, e = null, scene = null, retire = [], testAvant = sim.test, S = null, D = null, n = null, K = null, H = null, C = null, T = null, G = null, moi = null, M = null, OT = null;
++    var vivant = true, e = null, scene = null, retire = [], testAvant = sim.test, S = null, D = null, n = null, K = null, H = null, C = null, T = null, G = null, moi = null, M = null, OT = null, ENS = o.ensemble || null, X = null;      /* ENS : la salle (quadEnsemble), quand on roule à plusieurs ; X : ce que la partie en fait (§ 13) */
+     if (jeu) jeu.finir(null);
+     if (!F || !idCarte) return Promise.reject(erreur('mission', 'Cette mission n’est pas disponible.'));
+     if (R.inclinaison === undefined) R.inclinaison = R.commande !== 'doigt';
+@@ -1317,8 +1331,8 @@
+ 
+     /* P : tout ce qui vit pendant la partie ; les panneaux y lisent ce qu’ils montrent */
+     var P = {
+-      phase: 'charge', libre: !!L && L.jeu !== 'chrono', fiche: L && L.jeu !== 'chrono' ? null : f, titre: L && L.jeu !== 'chrono' ? 'Sortie libre' : f ? f.nom : 'Chrono', lieu: f ? f.lieu : '', etoilesTemps: '', M: null, F: F, R: R, K: null, machines: [], charge: null,
+-      balade: null, fantome: null, rec: null, carte: !!sim.quadCarte, topo: null, but: null, regl: { niveau: R.aide, boite: R.boite }, ordres: undefined, forcer: null, ralenti: 1, tFin: 0, fige: null, panneau: null, pause: null, arret: false,
++      phase: 'charge', libre: !!L && L.jeu !== 'chrono', fiche: L && L.jeu !== 'chrono' ? null : f, titre: L && L.jeu !== 'chrono' ? (ENS ? 'Balade' : 'Sortie libre') : f ? f.nom : 'Chrono', lieu: f ? f.lieu : '', etoilesTemps: '', M: null, F: F, R: R, K: null, machines: [], charge: null,
++      balade: null, fantome: null, rec: null, carte: !!sim.quadCarte, topo: null, but: null, regl: { niveau: R.aide, boite: R.boite }, ordres: undefined, forcer: null, ralenti: 1, tFin: 0, fige: null, panneau: null, pause: null, ens: null, halte: false, arret: false,
+       tour: !!o.tour, secours: false, note: null, noteFaite: false, res: null, sons: null, bruits: null, phare: false, allege: 0, mesure: { commandes: 0, physique: 0, sol: 0, mission: 0, camera: 0, machines: 0, nature: 0, decor: 0, sons: 0, affichage: 0, rendu: 0 }, mesurer: false
+     };
+     function quitte() { return erreur('annule', 'Partie quittée.'); }
+@@ -1342,7 +1356,7 @@
+       var fin = o.surFin, k;
+       for (k in P) if (P[k] && typeof P[k] === 'object') P[k] = null;
+       if (FEN) FEN.length = 0;
+-      o = {}; S = D = n = K = H = C = T = G = M = moi = OT = scene = null;
++      o = {}; S = D = n = K = H = C = T = G = M = moi = OT = scene = X = ENS = null;
+       if (res && fin) fin(res);
+     }
+     function fermePanneaux() { if (P.essai) { P.essai.fermer(); P.essai = null; } if (P.panneau) { P.panneau.fermer(); P.panneau = null; } if (P.pause) { P.pause.fermer(); P.pause = null; } }
+@@ -1354,6 +1368,7 @@
+     function passe() { var r; if (P.phase !== 'fin' || P.res || !M) return null; r = M.resultat(false); r.fantome = P.rec && r.reussi && !o.garde ? P.rec.texte() : ''; return r; }
+     function quitter() {
+       var q = passe(), r = q || bilanDe(false);
++      if (X) { r = X.resultat(r); r.quitte = !r.reussi; finir(r); return; }                              /* on rentre au salon ; les autres continuent */
+       if (P.res) { r.affiche = true; if (P.noteFaite) r.note = true; } else if (!q) { r.quitte = true; if (o.tour && P.phase === 'route' && M && M.parti) { r.quitte = r.reussi = false; r.cause = 'Pas arrivé'; } }      /* chacun son tour : parti, c’est parti ; un tour abandonné compte */
+       finir(r);
+     }
+@@ -1394,6 +1409,31 @@
+       if (e.renderer) { texturesFaites.forEach(function (t) { glEcran.deleteTexture(t); }); e.canvas.width = e.canvas.height = 1; }
+       texturesFaites.length = 0; fermeEcran.call(e, x);
+     };
++    /*
++     * À plusieurs, « Pause » n’arrête que ma machine (P.halte) : l’image, les amis et mes nouvelles continuent. Seul un téléphone verrouillé, ou une autre appli par-dessus, arrête
++     * l’écran pour de bon ; au retour, on retrouve le panneau, et les autres.
++     */
++    var pauseEcran = e.pause;
++    if (ENS) {
++      e.pause = function (oui, cause) {
++        if (!X || !vivant || P.phase === 'charge' || P.phase === 'pret') { pauseEcran.call(e, oui, cause); return; }
++        if (P.halte && (!oui || cause === 'bouton')) { halte(false); if (e.enPause) pauseEcran.call(e, false); return; }
++        if (oui && !e.enPause && !P.essai) { halte(true, cause); return; }
++        pauseEcran.call(e, oui, cause);
++      };
++      ecoute(document, 'visibilitychange', function () { if (!document.hidden) setTimeout(versHalte, 0); });
++    }
++    function versHalte() { if (!vivant || !X || !e.enPause || document.hidden || coupee() || P.essai || P.phase === 'charge' || P.phase === 'pret') return; P.halte = !P.panneau; pauseEcran.call(e, false, 'halte'); C.cmd.visible(false); }
++    function halte(oui, cause) {
++      if (P.halte === oui || !C) return;
++      if (oui && (P.panneau || P.phase === 'podium')) { if (cause === 'retour') setTimeout(quitter, 0); return; }
++      P.halte = oui; lacheRegard(); C.cmd.visible(!oui && P.phase === 'route' && !P.panneau); X.visible(!oui);
++      if (!oui) { P.arret = true; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } return; }
++      C.conseille(null); if (cause === 'pose') P.neutre = true; ouvrirPause(cause === 'pose' ? 'Téléphone posé' : '');
++      if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: sa position deviendra le neutre.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
++    }
++    function reveille() { if (e.enPause || P.halte) e.pause(false); }
++
+     bar.m = setInterval(function () { bar.v += (bar.b - bar.v) * 0.05; if (e.ouvert()) e.chargement(bar.v, bar.t); }, 500);
+     scene = P.scene = new THREE.Scene();
+     e.renderer.info.autoReset = false; rend(function () { e.renderer.info.autoReset = true; });                /* une image fait plusieurs rendus (ombres, reflets) : on les compte ensemble */
+@@ -1412,8 +1452,14 @@
+     }).then(function () {
+       ouvert(); nouvelleMission();
+       if (!M && !P.libre) throw erreur('mission', 'Cette mission n’est pas encore prête.');
++      if (ENS) {
++        P.paquets = o.paquets;
++        X = P.ens = creerEnsemble({ E: ENS, P: P, modele: function (id, q) { return Promise.resolve().then(function () { return monte(id, q); }); }, essuyer: essuyer, sauter: sauter, poser: poserLa, joue: joue, secoue: secoue, bruit: function (nom, q) { if (P.bruits && P.bruits.jouer) P.bruits.jouer(nom, q); },
++          panneau: function (classe, html) { if (P.pause) reveille(); if (P.panneau) P.panneau.fermer(); P.panneau = panneau(e, classe, html, agir); return P.panneau; }, encore: function () { var r = X.resultat(bilanDe(false)); r.quitte = false; r.suite = 'encore'; finir(r); } });
++        rend(X.detruire); if (M && !o.garde && (o.garde = X.garde(M))) { o.reprise = o.garde.reprise; o.dejaEssaye = true; }
++      }
+       if (M && o.garde) M.retrouver(o.garde);
+-      var d = o.reprise || depart();
++      var d = o.reprise || (X ? X.depart(M, depart()) : depart());
+       return new Promise(function (ok, non) {
+         (function pas() { try { ouvert(); S.fenetre.suivre(d.x, d.z, 12, 0, 0); } catch (x) { non(x); return; } if (S.fenetre.reste) setTimeout(pas, 0); else ok(d); })();
+       });
+@@ -1421,7 +1467,8 @@
+       ouvert();
+       moi = P.moi = { role: 'moi', id: idVeh, nom: '', v: naitre(d), m: null, F: F }; P.machines.push(moi);
+       if (o.reprise) QP.replacer(moi.v, d);
+-      if (M) { poser(); if (prepSon) prepSon = Promise.resolve(sim.quadSons.preparer([idVeh].concat(M.autres.map(function (a) { return a.id; })))).then(null, function () { }); }
++      if (M) { poser(); if (prepSon) prepSon = Promise.resolve(sim.quadSons.preparer([idVeh].concat(M.autres.map(function (a) { return a.id; }), X ? X.machines() : []))).then(null, function () { }); }
++      else if (X && prepSon) prepSon = Promise.resolve(sim.quadSons.preparer([idVeh].concat(X.machines()))).then(null, function () { });
+       if (P.libre) P.lieu = lieuDe(d);
+       etape(0.64, 0.83, 'Le paysage s’installe…');
+       return sim.quadDecor.creer({ THREE: THREE, renderer: e.renderer, scene: scene, donnees: o.donnees, paquets: o.paquets, sol: S, carte: RES.carte, qualite: e.qualite, heure: heureJ, meteo: meteo, depart: { x: moi.v.x, z: moi.v.z }, vivant: function () { return vivant; }, progres: avancement });
+@@ -1434,16 +1481,17 @@
+       var l, p = Promise.resolve();
+       n = P.n = x; rend(function () { x.detruire(); }); ouvert(); D.nature = n;
+       etape(0.92, 0.95, 'On sort la machine du garage…');
+-      p = p.then(function () { return habit(moi, { couleur: couleur, pilote: true, passager: !!(L && L.passager) }); });
++      p = p.then(function () { return habit(moi, { couleur: couleur, tenue: X ? X.tenue() : undefined, pilote: true, passager: !!(L && L.passager) }); });
+       l = M ? M.autres : [];
+       l.forEach(function (a) { p = p.then(function () { var w = { role: a.role, id: a.id, nom: a.nom, v: a.v, m: null, F: QP.VEHICULES[a.id] }; P.machines.push(w); return habit(w, { couleur: a.couleur, pilote: a.pilote !== false, loin: a.role === 'rival' }); }); });
++      if (X) { rend(X.detruire); p = p.then(function () { ouvert(); X.amis.forEach(function (a) { P.machines.push(a); }); return X.preparer(); }); }
+       return p.then(fantomeDe);
+     }).then(function () { ouvert(); installer(); return chauffer(); }).then(function () { return prepSon ? Promise.race([prepSon, attends(4000)]) : null; }).then(function () {
+       ouvert(); jeu = P; P.phase = 'pret'; glEcran.createTexture = creeTexture; texturesFaites.length = 0;      /* prête : chaque pièce rend désormais les siennes */ P.finir = finir; P.H = H; P.C = C; P.T = T; P.G = G; P.image = image; P.dessiner = dessiner; sim.test = TEST;
+       return R.inclinaison ? Promise.race([Promise.resolve(o.accord || 'ok').then(null, function () { return 'refuse'; }), attends(20000)]) : '';
+     }).then(function (accord) {
+       ouvert(); clearInterval(bar.m); e.chargement(1, 'En route');
+-      priseEnMain(accord || 'refuse', function () { if (P.libre || o.dejaEssaye || o.connue && !o.tour) partir(); else exposer(); });
++      priseEnMain(accord || 'refuse', function () { if (X || P.libre || o.dejaEssaye || o.connue && !o.tour) partir(); else exposer(); });
+       e.boucle(image);
+     }).then(null, function (x) { if (!vivant) return; if (coupee()) { clearInterval(bar.m); return; } finir(null); throw x; });
+     }
+@@ -1487,9 +1535,10 @@
+     function lieuDe(d) { var l = S.departs.concat(S.lieux || []), i, q = '', m = 500 * 500, t; for (i = 0; i < l.length; i++) { t = (l[i].x - d.x) * (l[i].x - d.x) + (l[i].z - d.z) * (l[i].z - d.z); if (t < m) { m = t; q = l[i].nom; } } return q; }
+     function naitre(d) { return QP.creer(idVeh, S, { x: d.x, z: d.z, cap: d.cap, charge: M && M.charge ? M.charge.kg : 0, passager: !!(L && L.passager) }); }
+     /* le modèle d’une machine ; s’il faut la retirer en cours de route, elle rend tout */
+-    function habit(w, q) {
++    function habit(w, q) { return monte(w.id, q).then(function (m) { w.m = m; rend(function () { w.m = null; m.detruire(); }); }); }
++    function monte(id, q) {
+       ouvert(); q.THREE = THREE; q.renderer = e.renderer; q.paquets = o.paquets; q.habiller = D.habiller; q.qualite = e.qualite; q.sol = S; if (q.pilote === undefined) q.pilote = true;
+-      return Promise.resolve(sim.quadModeles.creer(w.id, q)).then(function (m) { if (!vivant) { m.detruire(); throw quitte(); } w.m = m; scene.add(m.groupe); if (m.mouiller && meteo && meteo.pluie) m.mouiller(min(1, meteo.pluie)); rend(function () { w.m = null; m.detruire(); }); if (m.groupe.parent === null) scene.add(m.groupe); });
++      return Promise.resolve(sim.quadModeles.creer(id, q)).then(function (m) { if (!vivant) { m.detruire(); throw quitte(); } scene.add(m.groupe); if (m.mouiller && meteo && meteo.pluie) m.mouiller(min(1, meteo.pluie)); if (m.groupe.parent === null) scene.add(m.groupe); return m; });
+     }
+     /* le fantôme : une machine de loin, translucide, menée par son relevé */
+     function fantomeDe() {
+@@ -1505,14 +1554,15 @@
+       etape(0.95, 0.955, 'Derniers réglages…');
+       rend(poserStyles());
+       H = creerAffichage(e, { vehicule: idVeh, reglages: R }); rend(H.detruire);
+-      C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige; } }); rend(C.detruire);
++      C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return X && X.retenu() ? true : T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); }, tenu: function () { return !!X && !!X.tire && !moi.v.treuil; }, delivrer: function () { X.lacher(moi.v); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige && !P.halte; }, klaxon: X ? X.klaxonner : null }); rend(C.detruire);
+       K = P.K = creerCameras({ sol: S, F: F, eau: function (x, z) { return D.effets && D.effets.surfaceEau ? D.effets.surfaceEau(x, z) : S.eau(x, z); }, direction: function () { return C.joueur.direction; } });
+       K.choisir(R.vue);
+-      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function () { return !!M && !P.libre && (!!(M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16) || TREUIL.test(consigne())); }, plante: function () { return tPlante > 1.5; }, premier: function () { if (R.vus.treuil) return false; vu('treuil'); return true; } };
++      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function (A) { var a = X && X.enPeine(); if (a) return A.vehicule === a.v; return !!M && !P.libre && (!!(M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16) || TREUIL.test(consigne())); }, plante: function () { return tPlante > 1.5; }, premier: function () { if (R.vus.treuil) return false; vu('treuil'); return true; } };
++      if (X) { OT.accrocher = X.accrocher; OT.decrocher = X.lacher; OT.tireur = X.tireur; }
+       T = creerTreuil(OT); rend(T.detruire);
+       G = creerFanions({ habiller: D.habiller, scene: scene, sol: S }); rend(G.detruire); if (meteo && meteo.vent) G.vent(meteo.vent.de, meteo.vent.force);
+       if (M && M.charge) { P.charge = creerCharge({ habiller: D.habiller, scene: scene, sol: S, modele: moi.m, F_id: idVeh, v: moi.v }, M.charge, M.def && M.def.charge); rend(function () { if (P.charge) P.charge.detruire(); }); }
+-      if (M && !P.libre && f && f.chrono) { P.rec = enregistreur(S, idVeh); P.rec.neuf(null); }
++      if (M && !P.libre && f && f.chrono && !X) { P.rec = enregistreur(S, idVeh); P.rec.neuf(null); }
+       if (P.libre) { P.balade = creerBalade({ sol: S, H: H, v: moi.v, faits: o.franchis, garde: function (t) { o.franchis = t; if (o.regler) o.regler('franchis:' + idCarte, t); } }); if (o.reprise) { P.balade.distance = o.reprise.distance || 0; P.balade.passes = o.reprise.franchis || 0; P.but = o.reprise.but || null; if (o.reprise.choisi >= 0) P.balade.choisir(P.balade.liste[o.reprise.choisi]); } }
+       if (sim.sons) {
+         try { if (root.navigator.audioSession) { root.navigator.audioSession.type = 'playback'; rend(function () { root.navigator.audioSession.type = 'auto'; }); } } catch (x) { /* iPhone plus ancien */ }
+@@ -1521,6 +1571,7 @@
+       }
+       P.voile = cree('qj-voile', e.el); rend(function () { if (P.voile.parentNode) P.voile.parentNode.removeChild(P.voile); });
+       rend(function () { if (P.topo && P.topo.detruire) P.topo.detruire(); });
++      if (X) X.poser();
+       C.neuf(d.mode, d.gamme); C.cmd.visible(false); H.visible(false);
+       for (i = 0; i < P.machines.length; i++) if (P.machines[i].role === 'fantome') P.machines[i].m.groupe.visible = false;
+       rend(e.surTaille(function (l, h) { if (!vivant) return; K.cam.aspect = l / max(1, h); K.cam.updateProjectionMatrix(); H.placer(); K.bas = H.bas; cadrer(); if (P.volet) P.volet.taille(); }));
+@@ -1531,10 +1582,10 @@
+     var EFFETS = ['poussiere', 'boue', 'eau', 'cailloux', 'fumee', 'vapeur', 'feuilles', 'etincelles'];
+     function pret(x, z) { return Promise.all([Promise.resolve(n.preparer ? n.preparer(x, z) : true), Promise.resolve(D.preparer(x, z, K.cam))]).then(null, function (y) { if (vivant && !(y && y.code === 'annule')) console.error(y); }); }      /* abandonnée (reparti ailleurs, ou jeu quitté) : ce n’est pas une faute */
+     /* la carte graphique ne prépare une matière qu’à son premier dessin : ici, une fois chacune, dans quatre pixels, même cachées ou hors de vue ; puis tout est remis */
+-    function revue(r, scene, cam) {
++    function revue(r, scene, cam, seul) {      /* seul : cet objet-là, le reste de la scène étant caché (essuyer) */
+       var fait = [], vus = {}, v = r.getViewport(new THREE.Vector4()), c = r.getScissor(new THREE.Vector4()), t = r.getScissorTest(), k, q;
+       function mets(o, n, x) { if (o[n] !== x) { fait.push(o, n, o[n]); o[n] = x; } }
+-      scene.traverse(function (ob) {
++      (seul || scene).traverse(function (ob) {
+         var g = ob.geometry, a = ob.material, p, b; if (!g || !g.attributes || !a || !a.uuid || !ob.layers.mask) return;
+         b = g.index || g.attributes.position; if (b && !b.count) return;
+         k = a.uuid + (ob.isInstancedMesh ? 'i' : '') + (ob.receiveShadow ? 'o' : ''); for (p in g.attributes) k += p + g.attributes[p].itemSize + (g.attributes[p].normalized ? 'n' : '');
+@@ -1547,6 +1598,13 @@
+       try { r.setViewport(0, 0, 2, 2); r.setScissor(0, 0, 2, 2); r.setScissorTest(true); r.render(scene, cam); }
+       catch (x) { console.error(x); } finally { while (fait.length) { q = fait.pop(); k = fait.pop(); fait.pop()[k] = q; } r.setViewport(v); r.setScissor(c); r.setScissorTest(t); }
+     }
++    /* une machine arrivée en route : elle seule passe devant la carte graphique, avec les lumières ; ni le terrain, ni les ombres */
++    function essuyer(m) {
++      var r = e.renderer, l = scene.children, k = [], i, a = r.shadowMap.autoUpdate, b = r.shadowMap.needsUpdate;
++      for (i = 0; i < l.length; i++) if (l[i] !== m.groupe && !l[i].isLight && l[i].visible) { k.push(l[i]); l[i].visible = false; }
++      r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false; revue(r, scene, K.cam, m.groupe); r.shadowMap.autoUpdate = a; r.shadowMap.needsUpdate = b;
++      while (k.length) k.pop().visible = true;
++    }
+     function chauffer() {
+       var v = moi.v, r = e.renderer, i;
+       etape(0.955, 0.975, 'Le terrain se pose…');
+@@ -1557,14 +1615,15 @@
+         /* tout ce qui pourra se montrer un jour se montre maintenant : c’est là que la carte graphique apprend à le dessiner, pas au premier gué */
+         T.montrerTout(); G.montrerTout(v.x, v.y, v.z);
+         for (i = 0; i < EFFETS.length; i++) D.effet(EFFETS[i], v.x + 1, v.y + 0.6, v.z + 1, 0.5, 0, 1, 0);
+-        P.machines.forEach(function (w) { w.m.groupe.visible = true; });
+-        return Promise.race([Promise.all(P.machines.map(function (w) { return w.m.compiler ? w.m.compiler(K.cam, scene) : null; }).concat(r.compileAsync ? [r.compileAsync(scene, K.cam)] : [])), attends(8000)]).then(null, function (x) { console.error(x); });
++        var tous = P.machines.map(function (w) { return w.m; }).concat(X ? X.reserve() : []).filter(Boolean);
++        tous.forEach(function (m) { m.groupe.visible = true; });
++        return Promise.race([Promise.all(tous.map(function (m) { return m.compiler ? m.compiler(K.cam, scene) : null; }).concat(r.compileAsync ? [r.compileAsync(scene, K.cam)] : [])), attends(8000)]).then(null, function (x) { console.error(x); });
+       }).then(function () {
+         ouvert(); D.maj(0.016, K.cam, v); revue(r, scene, K.cam); r.render(scene, K.cam);
+         return attends(30);
+       }).then(function () {
+         ouvert(); if (D.effets && D.effets.vider) D.effets.vider();
+-        P.machines.forEach(function (w) { if (w.role === 'fantome') w.m.groupe.visible = false; });
++        P.machines.forEach(function (w) { if (w.m && (w.role === 'fantome' || w.role === 'ami')) w.m.groupe.visible = false; }); if (X) X.reserve().forEach(function (m) { m.groupe.visible = false; });
+         T.maj(0); G.vider(); G.regler(M); K.saut(); dessiner(0.016);
+       });
+     }
+@@ -1617,10 +1676,11 @@
+     /* un carton trop long pour l’écran : le conseil s’en va d’abord ; s’il en reste, le bas s’efface, et l’on voit qu’il y a une suite */
+     function suite(q) { if (!q) return; q.classList.remove('serre'); q.classList.remove('suite'); if (q.scrollHeight > q.clientHeight + 2) q.classList.add('serre'); if (q.scrollHeight > q.clientHeight + 2) q.classList.add('suite'); }
+     function partir() {
+-      fermePanneaux(); if (e.enPause) e.pause(false);
++      fermePanneaux(); reveille();
+       P.phase = 'route'; K.film(''); C.cmd.visible(true); P.neutre = P.arret = lance = true; H.visible(true); H.neuf(); joue('declic', { volume: 0.5 });
+       if (P.rec) P.rec.neuf(null);
+-      if (P.mot) { H.toast(P.mot, 'mal'); P.mot = ''; } else if (P.libre) H.toast(P.balade.accueil() || P.lieu || 'Bonne route', 'long');
++      if (X) { K.saut(); if (!X.partir()) { P.res = null; X.encore(); return; } }                         /* l’hôte a déjà ouvert une autre sortie : on la rejoint */
++      if (P.mot) { H.toast(P.mot, 'mal'); P.mot = ''; } else if (X) { lecon = 0; return; } else if (P.libre) H.toast(P.balade.accueil() || P.lieu || 'Bonne route', 'long');
+       lecon = R.vus.pedales ? 0 : 1; references();
+     }
+ 
+@@ -1645,33 +1705,38 @@
+       if (vivant) dessiner(dt);
+       if (!vivant || !(dt > 0)) return;
+       peine(dt);
+-      tCarton = P.panneau ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
++      tCarton = P.panneau && !X ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
+     }
+     /* ce que l’étape demande, et quelques mots que l’on y cherche */
+     var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/;
+     function consigne() { var q = M && !P.libre && M.etapes[M.etape]; return q ? q.texte : ''; }
+     /* commandes, conduite, sol, règles */
+     function avance(dt, ms) {
+-      var v = moi.v, j, d = dt * P.ralenti, roule = P.phase === 'route' && !(M && M.compte > 0), q, i;
++      var v = moi.v, j, d = dt * P.ralenti, roule = P.phase === 'route' && !(M && M.compte > 0), q, i, tenu;
+       if (P.mesurer) chrono('');
+       j = C.lire(dt, v); if (perdu && abs(j.direction) > 0.08) pouce = true;
+       if (P.forcer) { q = P.forcer(dt, j, v); if (q && q !== j) for (i in q) j[i] = q[i]; }                /* le conducteur du banc d’essai peut ne dire que ce qu’il change */
+       if (P.mesurer) chrono('commandes');
++      if (X) { X.lire(dt); X.regles(dt); if (!vivant) return; if (P.fige) X.envoyer(v); }                  /* les amis d’abord, et ce qui vient de changer ; eux n’attendent pas la fin de mon fondu */
+       if (P.fige) return;                                                                                  /* pendant un fondu, le monde attend */
+-      if (P.phase === 'fin' || P.phase === 'bilan') { j.gaz = 0; j.treuil = 0; j.direction = 0; j.freins = 0.7; roule = v.vitesse > 0.8; }
+-      if (roule) { P.ordres = QP.aider(v, j, P.regl, d, P.ordres); contacts(); QP.pas(v, P.ordres, d); }
+-      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; ARRET.neutre = P.phase === 'route'; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
++      tenu = !!X && (P.halte || P.phase !== 'route' || X.retenu()); if (tenu) roule = false;
++      if (P.phase === 'fin' || P.phase === 'bilan' || X && (P.halte || P.phase !== 'route')) { j.gaz = 0; j.treuil = 0; j.direction = 0; j.freins = 0.7; roule = v.vitesse > 0.8; }
++      if (roule) { P.ordres = QP.aider(v, j, P.regl, d, P.ordres); contacts(); if (X) X.toucher(v); QP.pas(v, P.ordres, d); }
++      else if (X && P.phase !== 'route' && (tCale = v.vitesse < 0.05 && v.vitesse > -0.05 ? tCale + d : 0) > 1.5) v.evenements.length = 0;      /* rangée pendant que l’on regarde un ami : elle ne bouge plus, on ne la calcule plus */
++      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; if (X) X.toucher(v); ARRET.neutre = P.phase === 'route' && !P.halte; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
+       v.feux = v.freins > 0.04;                                                                            /* le feu stop, tel que les autres téléphones le verront (§ 8.3) ; à l’écran, quad-modeles.js l’allume au même seuil */
++      if (X) X.envoyer(v);
+       if (P.essai) P.essai.maj(dt);
+       if (P.mesurer) chrono('physique');
+-      fenetres(v, ms);
++      fenetres(ici(), ms);
+       if (P.mesurer) chrono('sol');
+-      if (P.phase === 'route') {
++      if (P.phase === 'route' && !tenu) {
+         tRoute += d;
+         if (lance && j.gaz > 0.05) { lance = false; K.vite(); if (C.cmd.inclinaison && C.cmd.inclinaison.garder) C.cmd.inclinaison.garder(20); }      /* premier coup de gaz : la caméra est derrière tout de suite, et le guidon est bien où sont les mains */
+-        if (M) { M.conduire(d, v); q = M.maj(v, j, d); annonce(); if (q !== 'encours') arrivee(q === 'gagne'); }
++        if (M) { M.conduire(d, v); if (X) X.heure(M, d); q = M.maj(v, j, d); if (X) X.apres(); annonce(); if (q !== 'encours') { if (X) X.arrive(q === 'gagne'); else arrivee(q === 'gagne'); } }
+         if (P.balade) P.balade.maj(d);
+         if (P.rec && M.parti) P.rec.maj(v, d);
++        if (!vivant) return;
+         if (P.phase === 'route') { surveiller(d, j); bords(d); enseigner(d, j); }
+       } else if (P.phase === 'fin') { if (M) M.conduire(d, v); P.tFin += dt; if (P.tFin > 0.9) P.ralenti = min(1, P.ralenti + dt * 1.4); if (P.tFin > 1.5) bilan(); }
+       if (!vivant) return;
+@@ -1681,7 +1746,8 @@
+     }
+     /* Le sol fin sous chaque machine. Les fenêtres se partagent un seul brouillon (quad-sol.js) : deux qui avancent dans la même image effacent chacune le travail de l’autre, et aucune ne finit.
+        Une seule à la fois, donc : la mienne d’abord ; pleine, elle laisse la place aux autres, à tour de rôle. D’elles-mêmes, elles ne se remplissent plus que d’un coup, sous un fondu */
+-    var FEN = [], iFen = 0;
++    var FEN = [], iFen = 0, tCale = 0;
++    function ici() { return X && X.vu && P.phase === 'spectacle' ? X.vu.v : moi.v; }                          /* autour de qui le monde se tient prêt : moi, ou l’ami que je regarde */
+     function poser() {
+       M.placer(); FEN.length = iFen = 0;
+       M.autres.forEach(function (a) { var f = a.fenetre, s; if (!f) return; if (!f.peuAPeu) { s = f.peuAPeu = f.suivre; f.suivre = function (x, z, ms, vx, vz) { return ms > 1e6 ? s.call(f, x, z, ms, vx, vz) : 0; }; } FEN.push(a); });
+@@ -1702,21 +1768,22 @@
+     }
+     /* tout ce qui bouge à l’écran, sans dessiner */
+     function anime(dt) {
+-      var v = moi.v, i, k, w, r;
+-      K.maj(dt, v, moi.m, D.monde);
++      var v = moi.v, i, k, w, r, c = ici();
++      K.maj(dt, c, c === v ? moi.m : X.vu.m, D.monde);
+       if (P.mesurer) chrono('camera');
+       for (i = 0; i < P.machines.length; i++) { w = P.machines[i]; if (w.m && w.v && w.m.groupe.visible) w.m.maj(w.v, dt, K.cam); }
+       if (P.charge) P.charge.maj(v, dt);
+-      phares(v); G.maj(dt);
++      phares(c, c === v ? moi.m : X.vu.m); G.maj(dt);
+       if (P.mesurer) chrono('machines');
+       for (i = 0; i < 4; i++) { r = v.roues[i]; D.roue(i, r, v); if (r.contact && abs(v.vitesse) > 0.2 && n.pousser) n.pousser(r.px, r.pz, 0.24, 1); }
++      if (X) for (i = 0; i < 5; i++) { w = X.amis[i]; if (w.m && w.m.groupe.visible && w.d < 170) for (k = 0; k < 4; k++) D.roue(k, w.v.roues[k], w.v); }      /* la poussière, la boue et les traces des amis */
+       for (i = 1; n.pousser && i < P.machines.length; i++) {                                               /* ceux qui roulent tout près couchent l’herbe, eux aussi */
+-        w = P.machines[i]; if (w.role === 'fantome' || !w.v || abs(w.v.vitesse) < 0.2 || abs(w.v.x - v.x) > 16 || abs(w.v.z - v.z) > 16) continue;
++        w = P.machines[i]; if (w.role === 'fantome' || !w.v || w.role === 'ami' && !(w.v.present > 0.5) || abs(w.v.vitesse) < 0.2 || abs(w.v.x - c.x) > 16 || abs(w.v.z - c.z) > 16) continue;
+         for (k = 0; k < 4; k++) { r = w.v.roues[k]; if (r.contact) n.pousser(r.px, r.pz, 0.24, 1); }
+       }
+-      n.maj(dt, K.cam, v);
++      n.maj(dt, K.cam, c);
+       if (P.mesurer) chrono('nature');
+-      D.maj(dt, K.cam, v);
++      D.maj(dt, K.cam, c);
+       if (P.mesurer) chrono('decor');
+     }
+     function dessiner(dt) {
+@@ -1725,7 +1792,7 @@
+       e.renderer.info.reset(); anime(d);
+       if (dt > 0 && P.bruits) { P.bruits.maj(moi.v, d, K.cam); if (P.bruits.autre) for (var i = 1, k = 0; i < P.machines.length; i++) if (P.machines[i].role !== 'fantome') P.bruits.autre(k++, P.machines[i].v, K.cam); }
+       if (P.mesurer) chrono('sons');
+-      montrer(dt);
++      montrer(dt); if (X) X.dessiner(dt);
+       if (P.mesurer) chrono('affichage');
+       e.renderer.render(scene, K.cam);
+       if (P.mesurer) chrono('rendu');
+@@ -1733,25 +1800,27 @@
+ 
+     /* ---------- l’affichage lit la machine ; les boutons, dix fois par seconde ---------- */
+     function montrer(dt) {
+-      var v = moi.v, E = H.etat, t = v.transmission, i, r, k, c, x, y, z;
++      var v = ici(), E = H.etat, t = v.transmission, i, r, k, c, x, y, z;
+       E.vitesse = v.vitesse; E.rapport = v.boite.rapport; E.mode = t.mode; E.ordre = C.joueur.mode; E.engage = t.engage; E.avant = t.avant; E.arriere = t.arriere; E.braquage = (v.roues[0].braquage + v.roues[1].braquage) / 2; E.roulis = v.roulis; E.tangage = v.tangage;
+       /* une roue n’est dite en l’air, ou en train de patiner, que si cela dure un peu : sinon tout clignote dans les cailloux */
+       for (i = 0; i < 4; i++) { r = v.roues[i]; wAir[i] = r.contact ? 0 : wAir[i] + dt; wPat[i] = r.patine > 0.35 && r.contact ? min(0.3, wPat[i] + dt) : max(0, wPat[i] - dt * 0.8); k = wAir[i] > 0.12 ? 2 : wPat[i] > 0.09 ? 1 : 0; if (i === 0) E.w0 = k; else if (i === 1) E.w1 = k; else if (i === 2) E.w2 = k; else E.w3 = k; }
+       /* où aller : la mission, sinon l’endroit choisi sur la carte, sinon le franchissement voisin */
+       c = M && M.cible; E.cible = false;
+       if (M && !c && !P.libre && P.phase === 'route') for (i = 1; i < P.machines.length; i++) if (P.machines[i].role === 'panne' && !P.machines[i].v.treuil) c = P.machines[i].v;      /* parti sans elle : la flèche ramène à la machine en panne */
+-      if (c && !P.libre) { E.cible = true; E.distance = c.distance || sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
++      if (X && P.phase === 'spectacle') E.cible = false;
++      else if (c && !P.libre) { E.cible = true; E.distance = c.distance || sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
+       else if (P.but) { c = P.but; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); if (E.distance < 8) { P.but = null; H.toast('Vous y êtes', 'or'); } }
+       else if (P.balade && P.balade.vise) { c = P.balade.vise; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
+       if (E.cible) H.fleche = angle(atan2(c.x - v.x, v.z - c.z) - K.azimut);
+       tB -= dt;
+       if (tB <= 0 || dt === 0) {
+         tB = 0.1; E.chrono = -1; E.compte = '';                          /* ici, avec ce qui les remplit : effacés à chaque image, le chronomètre et « 2 sur 9 » clignotaient */
+-        if (P.libre) { E.titre = metres(P.balade.distance); E.compte = P.balade.compte(); E.etape = P.but ? P.but.nom || 'Votre repère' : P.balade.defi ? P.balade.defi.nom : 'parcourus'; }
++        if (X && P.phase === 'spectacle') X.cartouche(E);
++        else if (P.libre) { E.titre = metres(P.balade.distance); E.compte = P.balade.compte(); E.etape = P.but ? P.but.nom || 'Votre repère' : P.balade.defi ? P.balade.defi.nom : 'parcourus'; }
+         else if (M) { suivreMission(E, dt === 0 ? 0 : 0.1); }
+         attelage(v, E);
+-        choix.secours = P.secours; choix.plante = tPlante > 1.5; choix.texte = v.retourne > 0 ? 'Relever' : v.pilote.ejecte ? 'En selle' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere); choix.decroche = !!v.treuil && /décroch/i.test(consigne());
+-        C.montrer(v, choix); C.conseille(conseil(v), v);
++        choix.secours = P.secours; choix.plante = tPlante > 1.5; choix.texte = v.retourne > 0 ? 'Relever' : v.pilote.ejecte ? 'En selle' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere); choix.decroche = !!v.treuil && /décroch/i.test(consigne()); choix.tenu = !!X && !!X.tire && !moi.v.treuil;
++        C.montrer(moi.v, choix); C.conseille(conseil(moi.v), moi.v); if (P.volet && X) carteVivante();
+         G.regler(P.libre ? P.balade.fanions : M);
+         if (dt > 0) veilleCapteur(0.1);
+       }
+@@ -1799,8 +1868,9 @@
+     /* une machine en remorque, ou notre treuil : la caméra recule pour montrer les deux, et l’aiguille dit la tension du câble (1 : là où il claque) */
+     function attelage(v, E) {
+       var i, w, r = null;
+-      if (P.phase === 'fin' || P.phase === 'bilan') { E.cable = -1; return; }
+-      for (i = 1; i < P.machines.length; i++) { w = P.machines[i]; if (w.role !== 'fantome' && w.v && w.v.treuil && w.v.treuil.tendu !== undefined && w.v.treuil.longueur < 25) r = w.v; }
++      if (P.phase === 'fin' || P.phase === 'bilan' || X && P.phase !== 'route') { E.cable = -1; if (X) K.remorque = null; return; }
++      for (i = 1; i < P.machines.length; i++) { w = P.machines[i]; if (w.role !== 'fantome' && w.role !== 'ami' && w.v && w.v.treuil && w.v.treuil.tendu !== undefined && w.v.treuil.longueur < 25) r = w.v; }
++      if (X && (w = X.attele())) { K.remorque = w.v; i = nb((v.treuil || w.v.treuil).force, 0) / (v.treuil && F.treuil ? F.treuil.force : 11000); E.cable = max(i, E.cable - 0.12, 0); return; }      /* un ami et moi au bout du même câble : on voit les deux */
+       K.remorque = r; i = r ? nb(r.treuil.force, 0) / 5200 : v.treuil ? nb(v.treuil.force, 0) / (F.treuil ? F.treuil.force : 11000) : -1; E.cable = i < 0 ? -1 : max(i, E.cable - 0.12, 0);      /* un à-coup reste lisible une demi-seconde */
+     }
+ 
+@@ -1827,11 +1897,11 @@
+       for (i = 0; i < l.length; i++) { q = l[i]; if (q.t === 'choc' || q.t === 'touche') c = max(c, q.force); else if (q.t === 'reception') c = max(c, 0.9 * q.force); else if (!M && q.t === 'cale') H.toast('Le moteur a calé', 'mal'); else if (!M && q.t === 'noye') H.toast('Le moteur a bu la tasse', 'mal'); }
+       if (c > 0.7) { if (!calme) K.choc(c); if (!tVib && c > 1.1) { tVib = 0.16; secoue(c > 3.5 ? 'heavy' : c > 2 ? 'medium' : 'light'); } }
+     }
+-    function phares(v) {
++    function phares(v, m) {
+       var k = lisse(0.12, 0.5, nb(D.monde.nuit, 0)), i, j = meteo && (meteo.pluie > 0.25 || meteo.visibilite < 2500) ? 0.7 : 0;
+-      j = max(k, j); if (P.feux !== j) { P.feux = j; for (i = 0; i < P.machines.length; i++) if (P.machines[i].m.phares && P.machines[i].role !== 'fantome') P.machines[i].m.phares(j); }
++      j = max(k, j); if (P.feux !== j) { P.feux = j; for (i = 0; i < P.machines.length; i++) if (P.machines[i].m && P.machines[i].m.phares && P.machines[i].role !== 'fantome') P.machines[i].m.phares(j); }
+       if (k > 0.01 && D.phares) {
+-        if (!repere(moi.m, 'phareG', v, PT)) { PT.y = F.gabarit.h * 0.62; PT.z = F.essieux[0] - 0.3; } PT.x = 0;
++        if (!m || !repere(m, 'phareG', v, PT)) { PT.y = F.gabarit.h * 0.62; PT.z = F.essieux[0] - 0.3; } PT.x = 0;
+         i = PT.y; j = PT.z; auMonde(v, 0, i, j, PT); auMonde(v, 0, i - 0.10, j - 1, PU); D.phares(PT.x, PT.y, PT.z, PU.x - PT.x, PU.y - PT.y, PU.z - PT.z, 14 * k); P.phare = true;
+       } else if (P.phare) { P.phare = false; D.phares(0, 0, 0, 0, 0, -1, 0); }
+     }
+@@ -1882,8 +1952,10 @@
+     function degager() {
+       var v = moi.v, ici, q;
+       S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || voisine();
+-      sauter(function () { if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); });
++      sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); });
+     }
++    /* à plusieurs : ma machine ailleurs, le câble lâché des deux bouts, le chemin neuf */
++    function poserLa(q) { X.lacher(moi.v); QP.replacer(moi.v, q); nMi = iMi = 0; pres = false; }
+     function bords(dt) {
+       tBord -= dt; if (tBord > 0) return; tBord = 0.3;
+       var v = moi.v, b = S.bord(v.x, v.z), l = P.libre ? 20 : 16, gx, gz, q = P.libre ? P.but || P.balade.defi : M && M.cible;
+@@ -1893,21 +1965,22 @@
+       if (b > 1.5) return;
+       gx = S.bord(v.x + 3, v.z) - S.bord(v.x - 3, v.z); gz = S.bord(v.x, v.z + 3) - S.bord(v.x, v.z - 3); q = miette(9) || { x: v.x + gx * 2, z: v.z + gz * 2, cap: 0, vitesse: 0 };
+       q.cap = (atan2(gx, -gz) * DEG + 360) % 360;                                                          /* tourné vers l’intérieur */
+-      sauter(function () { QP.replacer(v, q); }); H.toast('Demi-tour', 'long');
++      sauter(function () { if (X) X.lacher(v); QP.replacer(v, q); }); H.toast('Demi-tour', 'long');
+     }
+ 
+     /* un saut de place, sous un fondu de 0,35 s : le terrain est prêt avant que le voile ne se lève */
+-    function sauter(fn, apres) {
+-      if (P.fige) return P.fige.then(function () { return vivant ? sauter(fn, apres) : null; });          /* « Recommencer » touché pendant un fondu : son tour vient */
++    function sauter(fn, apres, juste) {                                                                     /* juste : rappelé juste avant que le voile ne se lève (l’ami que l’on rejoint a roulé) */
++      if (P.fige) return P.fige.then(function () { return vivant ? sauter(fn, apres, juste) : null; });          /* « Recommencer » touché pendant un fondu : son tour vient */
+       P.reprend = 0; P.voile.textContent = ''; P.voile.classList.add('on'); var mot = setTimeout(function () { if (vivant && P.fige) P.voile.textContent = 'Le terrain se pose…'; }, 1300);
+       P.fige = attends(170).then(function () {
+         if (!vivant) return null;
+-        fn(); var v = moi.v;
++        fn(); if (!vivant) return null; var v = ici();
+         S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = 0; P.secours = selle = false; bAvant = 0; T.ancre = null; T.maj(0);
+         return Promise.race([pret(v.x, v.z), attends(12000)]);                                             /* une seconde d’habitude ; levé trop tôt, la nature finirait de se poser en roulant, par à-coups */
+       }).then(function () {
+         clearTimeout(mot); if (!vivant) return;
+-        var i; K.saut(); for (i = 0; i < 2; i++) { S.fenetre.suivre(moi.v.x, moi.v.z, 8, 0, 0); anime(0.05); }
++        if (juste) juste();
++        var i, w = ici(); K.saut(); for (i = 0; i < 2; i++) { S.fenetre.suivre(w.x, w.z, 8, 0, 0); anime(0.05); }
+         P.fige = null; P.voile.classList.remove('on'); if (apres) apres();
+       }).then(null, function (x) { console.error(x); if (!vivant) return; P.fige = null; P.voile.classList.remove('on'); });
+       return P.fige;
+@@ -1915,9 +1988,10 @@
+     function reprendre() {
+       if (P.phase !== 'route') return;
+       if (P.libre) { degager(); return; }
+-      sauter(function () { var q = M.reprendre(moi.v) || M.reprise; C.neuf(q.mode, q.gamme); H.neuf(); });
++      sauter(function () { if (X) X.lacher(moi.v); var q = M.reprendre(moi.v) || M.reprise; C.neuf(q.mode, q.gamme); H.neuf(); });
+     }
+     function recommencer() {
++      if (X) { reveille(); if (P.libre && P.phase === 'route') sauter(function () { poserLa(X.depart(null, depart())); }, function () { P.neutre = P.arret = true; }); return; }      /* « Au départ » : le terrain, ses ornières et les amis restent tels quels */
+       var q = passe(); if (q && o.noter && !o.tour) { P.res = q; P.note = o.noter(q); }
+       fermePanneaux(); if (e.enPause) e.pause(false);
+       sauter(function () {
+@@ -1949,6 +2023,8 @@
+     /* ================================================================ la pause, les réglages, la carte */
+     function surPause(oui, cause) {
+       if (!vivant || !C) return;
++      if (cause === 'halte') { if (P.bruits) P.bruits.pause(false); if (P.sons && P.sons.pause) P.sons.pause(false); P.arret = true; X.visible(false); return; }      /* l’écran repart, le panneau reste */
++      if (X && oui && !document.hidden) setTimeout(versHalte, 0);
+       if (P.bruits) P.bruits.pause(oui); if (P.sons && P.sons.pause) P.sons.pause(oui);
+       lacheRegard(); C.cmd.visible(!oui && P.phase === 'route');                                           /* un doigt dont le lever se perd (une alerte, le bord de l’écran) ne garde ni les gaz ni le regard */
+       if (P.essai) { P.arret = oui; P.essai.pause(oui); return; }
+@@ -1958,25 +2034,29 @@
+         if (cause === 'pose') P.neutre = true;
+         ouvrirPause(cause === 'pose' ? 'Téléphone posé' : '');
+         if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: sa position deviendra le neutre.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
+-      } else { P.reprend = P.phase === 'route' && !P.fige && abs(moi.v.vitesse) > 3 ? 1.5 : 0; P.nReprend = 0; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } }
++      } else { P.reprend = P.phase === 'route' && !X && !P.fige && abs(moi.v.vitesse) > 3 ? 1.5 : 0; P.nReprend = 0; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } }
+     }
+     function ouvrirPause(mot) { if (P.pause) P.pause.fermer(); P.pause = panneau(e, 'qj-p-pause', htmlPause(P, mot), agir); cadrer(); }
+     function noter(t) { var q = P.pause && P.pause.el.querySelector('.qj-note'); if (q) { q.textContent = t; cadrer(); } }
+     function choisi(b, val) { var l = b.parentNode.children, i, on; for (i = 0; i < l.length; i++) { on = l[i].getAttribute('data-a').split(':')[1] === val; l[i].classList.toggle('on', on); l[i].setAttribute('aria-pressed', String(on)); } }
+     /* plus d’une minute de mission et un passage tenu : un doigt de travers ne doit pas tout effacer. Le bouton qui efface n’est jamais sous le doigt qui vient de toucher */
+-    function longue() { return !!P.pause && !!M && !P.libre && M.passage > 0 && M.temps > 60; }
+-    function demande(t, a, mot) { P.pause.el.querySelector('.bas').innerHTML = bouton(a, mot) + (P.tour ? bouton('reprendre', 'Continuer', 'jeu') : bouton('passage', 'Dernière porte', 'jeu') + bouton('non', 'Annuler')); noter(t); }
++    function longue() { return !!P.pause && !!M && !P.libre && M.passage > 0 && (M.temps > 60 || !!X) && !(X && P.phase !== 'route'); }
++    function demande(t, a, mot) { P.pause.el.querySelector('.bas').innerHTML = bouton(a, mot) + (P.tour || X ? bouton('reprendre', 'Continuer', 'jeu') : bouton('passage', 'Dernière porte', 'jeu') + bouton('non', 'Annuler')); noter(t); }
+     function agir(a, b) {
+       var i = a.indexOf(':'), val = i > 0 ? a.slice(i + 1) : '', r;
+       if (i > 0) a = a.slice(0, i);
+       switch (a) {
+         case 'partir': partir(); break;
+         case 'reprendre': e.pause(false); break;
+-        case 'passage': if (e.enPause) e.pause(false); reprendre(); break;
++        case 'passage': reveille(); reprendre(); break;
++        case 'rejoindre': reveille(); X.rejoindre(val); break;
++        case 'passer': reveille(); X.passer(); break;
++        case 'partant': X.partant(); break;
++        case 'encore': X.encore(); break;
+         case 'recommencer': if (longue()) { demande('Repartir du tout début\u00a0?', 'debut', 'Du tout début'); break; } recommencer(); break;
+         case 'debut': recommencer(); break;
+         case 'non': ouvrirPause(''); break;
+-        case 'quitter': if (P.tour && P.phase === 'route' && M && M.parti && P.pause) { demande('Quitter\u00a0? Ce tour comptera comme «\u00a0pas arrivé\u00a0».', 'terminer', 'Quitter'); break; } if (longue()) { demande('Quitter\u00a0? Il faudra repartir du début.', 'terminer', 'Quitter'); break; } quitter(); break;
++        case 'quitter': if (P.tour && P.phase === 'route' && M && M.parti && P.pause) { demande('Quitter\u00a0? Ce tour comptera comme «\u00a0pas arrivé\u00a0».', 'terminer', 'Quitter'); break; } if (longue()) { demande(X ? 'Rentrer au salon\u00a0? Les autres finiront sans vous.' : 'Quitter\u00a0? Il faudra repartir du début.', 'terminer', X ? 'Au salon' : 'Quitter'); break; } quitter(); break;
+         case 'terminer': quitter(); break;
+         case 'suivante': r = bilanDe(true); r.affiche = true; r.note = P.noteFaite; r.suite = 'suivante'; finir(r); break;
+         case 'carte': ouvrirCarte(); break;
+@@ -2013,14 +2093,15 @@
+       var p, c, v = moi.v, topo, l;
+       if (P.volet) return;
+       try { topo = P.topo = P.topo || sim.quadCarte.creer({ sol: S, table: o.paquets.table }); } catch (x) { console.error(x); noter('La carte ne s’ouvre pas sur ce téléphone.'); return; }
+-      p = P.volet = panneau(e, 'qj-p-carte', '<div class="qj-carte qj-topo"><canvas></canvas>' + (P.libre ? '<p>Touchez un losange, ou un endroit\u00a0: la flèche vous y mène</p>' : '') + '<div class="cote">' + bouton('carte-fermer', 'Fermer') + bouton('carte-moi', 'Où suis-je') + '</div></div>', agir); c = p.el.querySelector('canvas');
++      p = P.volet = panneau(e, 'qj-p-carte', '<div class="qj-carte qj-topo"><canvas></canvas>' + (P.libre ? '<p>' + (X ? 'Touchez un ami pour le rejoindre, ou un endroit\u00a0: la flèche vous y mène' : 'Touchez un losange, ou un endroit\u00a0: la flèche vous y mène') + '</p>' : '') + '<div class="cote">' + bouton('carte-fermer', 'Fermer') + bouton('carte-moi', 'Où suis-je') + '</div></div>', agir); c = p.el.querySelector('canvas');
+       function ou(ev) { var q = e.point(ev), t = c, X = q.x, Y = q.y; while (t && t !== e.el) { X -= t.offsetLeft; Y -= t.offsetTop; t = t.offsetParent; } return { x: X, y: Y }; }
+       p.taille = function () { var q = VC.densite = min(2, root.devicePixelRatio || 1); c.width = rond(c.clientWidth * q); c.height = rond(c.clientHeight * q); if (p.doigts) p.doigts.redessiner(); };
+       p.moi = function () { p.doigts.aller(v.x, v.z, 1.2); };
+       VC.x = v.x; VC.z = v.z; VC.vehicule.x = v.x; VC.vehicule.z = v.z; VC.vehicule.cap = VC.cap = v.cap; VC.franchir = P.libre ? P.balade.liste : null; VC.portes = M && !P.libre ? M.passages : null; VC.ligne = M && M.ligne || null; VC.avance = M && M.avance || 0; VC.repere = P.but; VC.cible = P.but || (P.libre ? P.balade.defi : M && M.cible) || null;
+-      VC.trace = P.trace; VC.nTrace = P.nTrace; VC.autres = M && M.autres && M.autres.length ? M.autres.map(function (a) { var w = a.v || a; return { x: w.x, z: w.z, cap: w.cap, nom: a.nom, couleur: a.couleur }; }) : null;
++      VC.trace = P.trace; VC.nTrace = P.nTrace; VC.autres = M && M.autres && M.autres.length ? M.autres.map(function (a) { var w = a.v || a; return { x: w.x, z: w.z, cap: w.cap, nom: a.nom, couleur: a.couleur }; }) : null; if (X) VC.autres = X.surCarte();
+       VC.marges.h = P.libre ? 56 : 30; p.taille(); if (P.libre && topo.montrer) { topo.montrer(VC, c); VC.echelle *= 1.12; VC.z -= 13 * VC.echelle; } else if (VC.portes && VC.portes.length && topo.cadrer) { l = VC.portes.map(function (q) { return { x: q.x, z: q.z }; }); l.push({ x: v.x, z: v.z }); topo.cadrer(VC, l, c); }
+       p.doigts = topo.mener(c, VC, { point: ou, surPose: function (q) {      /* q : l’endroit touché, ou le franchissement tout proche (nom, franchir) ; deja : la flèche y mène, on l’éteint */
++        if (X && P.libre && viseAmi(q)) return;
+         var f = q.franchir, B = P.balade, ote = q.deja && (P.but || B.choisi), mot = p.el.querySelector('p'); if (!P.libre || !S.dedans(q.x, q.z, 0)) return;
+         if (mot) { mot.remove(); VC.marges.h = 30; }                      /* compris : la phrase rend la place qu’elle prenait */
+         P.but = ote || f && !f.fait ? null : { x: q.x, y: S.base(q.x, q.z), z: q.z, genre: 'repere', distance: 0, nom: q.nom || '' };
+@@ -2028,6 +2109,13 @@
+       } });
+       if (topo.pret && topo.pret.then) topo.pret.then(function () { if (vivant && P.volet === p) p.doigts.redessiner(); });
+     }
++    /* à plusieurs, la carte vit : chacun y roule, trois fois par seconde. Toucher un ami propose de le rejoindre */
++    var tCarte = 0;
++    function carteVivante() { if ((tCarte += 0.1) < 0.35 || !P.volet || !P.volet.doigts) return; tCarte = 0; VC.vehicule.x = moi.v.x; VC.vehicule.z = moi.v.z; VC.vehicule.cap = moi.v.cap; VC.autres = X.surCarte(); P.volet.doigts.redessiner(); }
++    function viseAmi(q) {
++      var a = X.touche(q.x, q.z, 26 * VC.echelle), c = P.volet.el.querySelector('.cote'), b = c.querySelector('[data-a^="rejoindre"]'); if (b) c.removeChild(b); if (!a) return false;
++      c.insertAdjacentHTML('beforeend', bouton('rejoindre:' + a.qui, 'Rejoindre ' + esc(a.nom), 'jeu')); joue('declic', { volume: 0.4 }); return true;
++    }
+     function fermerCarte() { var p = P.volet; if (!p) return; P.volet = null; if (p.doigts) p.doigts.fermer(); if (P.topo && P.topo.reposer) P.topo.reposer(); p.fermer(); }
+     rend(fermerCarte);
+ 
+@@ -2062,7 +2150,7 @@
+       if (!jeu) return null;
+       var P = jeu, v = P.moi.v, M = P.M, E = P.H.etat, s = P.D.stats(), q = P.n.stats(), i = P.e.renderer.info;
+       return {
+-        phase: P.phase, titre: P.titre, vehicule: P.moi.id, x: v.x, y: v.y, z: v.z, cap: v.cap, tangage: v.tangage, roulis: v.roulis, vitesse: v.vitesse, auSol: v.auSol, retourne: v.retourne, rapport: v.boite.rapport, gamme: v.boite.gamme, mode: v.transmission.mode, conseil: v.conseil, treuil: !!v.treuil, secours: P.secours,
++        phase: P.phase, ensemble: P.ens ? P.ens.etat() : null, titre: P.titre, vehicule: P.moi.id, x: v.x, y: v.y, z: v.z, cap: v.cap, tangage: v.tangage, roulis: v.roulis, vitesse: v.vitesse, auSol: v.auSol, retourne: v.retourne, rapport: v.boite.rapport, gamme: v.boite.gamme, mode: v.transmission.mode, conseil: v.conseil, treuil: !!v.treuil, secours: P.secours,
+         ordre: P.C.joueur.mode, arriere: !!(P.ordres && P.ordres.arriere), camera: P.K.nom, vue: P.K.vue, pause: P.e.enPause, panneau: !!(P.panneau || P.pause), fige: !!P.fige, message: P.H.dit(), cible: E.cible, distance: E.distance,
+         mission: M ? { id: M.id, etat: M.etat, etape: M.etape, etapes: M.etapes.length, passage: M.passage, passages: M.passages.length, temps: M.temps, penalites: M.penalites, cause: M.cause } : null, machines: P.machines.length,
+         appels: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programmes: i.programs ? i.programs.length : 0, megaoctets: s.memoire ? s.memoire.total : s.megaoctets, monde: s.monde, nature: q.mo, qualite: P.e.qualite, ips: P.e.ips, mesure: P.mesure
+@@ -2084,4 +2172,539 @@
+ 
+   GG.sim.quadJeu = MOD;
+   if (typeof module !== 'undefined' && module.exports) module.exports = MOD;
++
++  /* ================================================================== 13. rouler ensemble : les amis à l’écran, la balade, la course, la zone (docs/JEU-QUAD.md, § 8.3) */
++  /*
++   * X = creerEnsemble(o) : ce que la partie ajoute quand on lui donne « ensemble: E ». Le réseau (quad-ensemble.js) dit où sont les autres et qui a franchi quoi ; ici, ce que l’on en
++   * voit, ce que l’on en entend, et ce que l’on a le droit de faire. Rien n’écoute le réseau pour décider : à chaque image on relit E (départ, tour, sortie, classement), si bien
++   * qu’un message perdu, un téléphone verrouillé ou une image à refaire ne laissent jamais la partie en plan. Les nouvelles qui arrivent ne servent qu’aux phrases et aux bruits.
++   *
++   *   X.jeu 'balade'|'course'|'zone'      X.amis : cinq places, toujours les mêmes objets, à la suite de ma machine dans P.machines ; libre : qui vaut ''
++   *   X.vu : l’ami que l’on regarde (phase 'spectacle'), ou null      X.retenu() : le feu n’est pas passé, ou ce n’est pas mon tour
++   *   X.lire()  avant tout le reste, même pendant un fondu      X.regles(dt)  ce qui change d’état      X.apres()  après M.maj      X.dessiner(dt)  noms, flèches, liste
++   *
++   * Un seul départ, une seule heure : en course, M.temps est l’heure commune moins celle du feu ; elle court pendant une pause ou un appel, comme chez les autres.
++   */
++  var CASQUES = ['#ea7a3f', '#8fae66', '#4f9ab1', '#e8bc52', '#c65341', '#9f95c9'];                      /* les teintes que donne l’hôte, les mêmes qu’au salon (js/games/quad.js) */
++  var SIGNES = { ici: 'Par ici\u00a0!', attends: 'Attendez-moi', merci: 'Merci\u00a0!', bravo: 'Bravo\u00a0!' };
++  var PICTO_KLAXON = picto('<path d="M4 9.500v5h3.200L14 19V5L7.200 9.500z"/><path d="M17 9a4.500 4.500 0 0 1 0 6M19.600 6.400a8.200 8.200 0 0 1 0 11.200"/>'), PICTO_SIGNE = picto('<path d="M4 4.500h16v11H11l-4.500 4v-4H4z"/><path d="M8.200 10h.01M12 10h.01M15.800 10h.01" stroke-width="2.800"/>'), PICTO_PAUSE = picto('<path d="M9 6v12M15 6v12" stroke-width="3"/>'), PICTO_AUTRE = picto('<path d="M4 8h13l-3.500-3.500M20 16H7l3.500 3.500"/>');
++  var MEMOIRE = 'gg-quad-course';                                                                       /* ma course en cours, pour une page qui se recharge : portes, pénalités, reprise */
++
++  var STYLES_ENSEMBLE = [
++    '.qj-amis { position: absolute; inset: 0; z-index: 6; pointer-events: none; font: 700 14px/1.15 var(--f-texte, sans-serif); color: #fff; } .qj-amis.cache, .en-pause .qj-amis { visibility: hidden; } .qj-noms { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; font: 700 14px/1.15 var(--f-texte, sans-serif); color: #fff; } .qj-noms.cache { visibility: hidden; }',
++    '.qj-nom { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 2px 8px 3px 7px; border-radius: 10px; white-space: nowrap; background: rgba(9, 13, 18, .50); opacity: 0; } .qj-nom i, .qj-liste i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85); } .qj-nom span { font-weight: 600; color: #dbe6ef; } .qj-nom span:empty { display: none; } .qj-nom.sonne { background: rgba(233, 122, 47, .92); }',
++    '.qj-liste { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 94px); display: grid; justify-items: start; gap: 3px; } .qj-liste > div { display: flex; align-items: center; gap: 6px; height: 21px; padding: 0 10px 0 7px; border-radius: 11px; white-space: nowrap; background: rgba(9, 13, 18, .54); } .qj-liste > div.non { display: none; } .qj-liste svg { width: 15px; height: 15px; overflow: visible; } .qj-liste u { min-width: 10px; text-align: center; text-decoration: none; color: #ffe2a6; font-variant-numeric: tabular-nums; } .qj-liste u:empty { display: none; } .qj-liste span { font-weight: 600; color: #dbe6ef; font-variant-numeric: tabular-nums; } .qj-liste .la { background: rgba(142, 70, 12, .80); } .qj-liste .pale { opacity: .55; } .qj-liste .sans svg { display: none; } .qj-liste .ligne { background: rgba(116, 22, 14, .82); }',
++    '#sim-plein .qj-signe { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); display: grid; place-items: center; width: calc(var(--u) * 52px); height: calc(var(--u) * 52px); min-width: 48px; min-height: 48px; padding: 0; border: 1.5px solid rgba(255, 255, 255, .32); border-radius: 50%; color: #fff; background: rgba(9, 13, 18, .52); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; } #sim-plein .qj-signe svg { width: 25px; height: 25px; pointer-events: none; } #sim-plein .qj-signe.appui { transform: scale(.93); background: rgba(233, 122, 47, .85); } #sim-plein .qj-signe.non { display: none; }',
++    '#sim-plein .qj-signe[data-s="klaxon"] { right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="signe"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); } #sim-plein .qj-signe[data-s="pause"], #sim-plein .qj-signe[data-s="autre"] { top: calc(var(--sa-h) + var(--u) * 10px); right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="autre"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); }',
++    '.qj-mots { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); right: calc(var(--sa-d) + 14px + var(--u) * 122px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity .14s; } .qj-mots.on { opacity: 1; visibility: visible; } #sim-plein .qj-mots button { min-height: calc(var(--u) * 52px); padding: 0 15px; border: 1.5px solid rgba(255, 255, 255, .38); border-radius: 26px; font: 700 16px/1.1 var(--f-texte, sans-serif); color: #fff; background: rgba(9, 13, 18, .82); white-space: nowrap; pointer-events: auto; touch-action: none; } #sim-plein .qj-mots button.sur { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
++    /* « Relever », d’ordinaire sous « Pause », se range à côté du treuil : sa place est prise par le klaxon */
++    '#sim-plein .qj.ensemble:not(.penche) .sim-rond[data-id="redresser"] { right: calc(var(--sa-d) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; } #sim-plein .qj.ensemble.gaucher:not(.penche) .sim-rond[data-id="redresser"] { right: auto !important; left: calc(var(--sa-g) + var(--u) * 232px) !important; }',
++    /* le feu : trois lampes qui s’allument, puis tout au vert */
++    '.qj-feu { position: absolute; left: 50%; top: calc(var(--sa-h) + var(--u) * 66px); transform: translateX(-50%); display: grid; justify-items: center; gap: 7px; opacity: 0; transition: opacity .3s; } .qj-feu.on { opacity: 1; } .qj-feu div { display: flex; gap: 12px; padding: 9px 14px; border-radius: 22px; background: rgba(9, 13, 18, .82); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .17); } .qj-feu b { width: 30px; height: 30px; border-radius: 50%; background: #2a3138; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .18); } .qj-feu b.r { background: radial-gradient(circle at 38% 34%, #ffb0a0, #ff3b22 55%, #c51f0c); box-shadow: 0 0 18px rgba(255, 70, 40, .85); } .qj-feu.vert b { background: radial-gradient(circle at 38% 34%, #d4ffd2, #3fd45c 55%, #1c9b38); box-shadow: 0 0 20px rgba(80, 235, 110, .9); } .qj-feu p { margin: 0; padding: 5px 13px 6px; border-radius: 14px; font-size: 16px; background: rgba(9, 13, 18, .82); } .qj-feu p:empty { display: none; }',
++    /* les amis, dans la pause */
++    '.qj-gens { display: grid; gap: 6px; margin: 0 0 9px; } .qj-gens > div { display: grid; grid-template-columns: 11px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 48px; padding-left: 2px; font-size: 16px; } .qj-gens i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85); } .qj-gens b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .qj-gens small { font-size: 14px; color: #cfdbe6; }',
++    /* le podium : trois marches qui montent l’une après l’autre, la première en dernier */
++    '#sim-plein .qj-panneau.qj-p-podium { place-items: end center; background: linear-gradient(0deg, rgba(5, 8, 11, .88) 0%, rgba(5, 8, 11, .46) 62%, rgba(5, 8, 11, .20) 100%); } .qj-podium { width: min(780px, calc(100% - var(--sa-g) - var(--sa-d) - 24px)); height: calc(100% - var(--sa-b) - 14px); display: grid; grid-template-columns: 1.16fr 1fr; gap: 26px; align-items: end; padding-bottom: calc(var(--sa-b) + 6px); box-sizing: border-box; }',
++    '.qj-marches { height: 100%; display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 7px; min-width: 0; } .qj-marches > div { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; animation: qjMarche .55s cubic-bezier(.2, 1.25, .4, 1) backwards; } .qj-marches .m1 { animation-delay: .95s; } .qj-marches .m2 { animation-delay: .5s; } .qj-marches .m3 { animation-delay: .1s; } @keyframes qjMarche { 0% { transform: translateY(70%); opacity: 0; } }',
++    '.qj-marches i { width: 26px; height: 26px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(0, 0, 0, .5); } .qj-marches b { max-width: 100%; margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 18px/1.15 var(--f-titre, sans-serif); text-shadow: 0 1px 6px #000; } .qj-marches span { font: 600 16px/1.2 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; color: #ffe2a6; text-shadow: 0 1px 5px #000; } .qj-marches u { display: grid; place-items: start center; width: 100%; margin-top: 7px; padding-top: 7px; box-sizing: border-box; border-radius: 11px 11px 0 0; text-decoration: none; font: 700 34px/1 var(--f-titre, sans-serif); color: rgba(30, 18, 2, .82); }',
++    '.qj-marches .m1 u { height: 40vh; height: calc(var(--ph, 390px) * .40); background: linear-gradient(180deg, #ffd766, #d99a1c); } .qj-marches .m2 u { height: calc(var(--ph, 390px) * .29); background: linear-gradient(180deg, #e9eef2, #a2adb6); } .qj-marches .m3 u { height: calc(var(--ph, 390px) * .20); background: linear-gradient(180deg, #e6a873, #a9622c); } .qj-marches .m1 i { width: 34px; height: 34px; }',
++    '.qj-verdict { align-self: center; min-width: 0; } .qj-verdict h2 { margin: 0 0 5px; font: 700 28px/1.08 var(--f-titre, sans-serif); text-shadow: 0 2px 10px #000; } .sim-panneau .qj-verdict p { margin: 0 0 9px; font-size: 16px; line-height: 1.32; color: #e6edf2; } .qj-rangs { list-style: none; margin: 0 0 11px; padding: 0; display: grid; gap: 3px; max-height: 128px; overflow-y: auto; touch-action: pan-x pan-y; } .qj-rangs li { display: grid; grid-template-columns: 20px 11px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 24px; padding: 0 9px; border-radius: 9px; font-size: 15px; background: rgba(255, 255, 255, .08); } .qj-rangs li.moi { background: rgba(255, 194, 61, .26); } .qj-rangs i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); } .qj-rangs b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .qj-rangs span, .qj-rangs em { font-style: normal; font-variant-numeric: tabular-nums; } .qj-rangs small { color: #ffd9a0; font-size: 14px; }',
++    '.qj-verdict .bas { display: flex; gap: 8px; } .qj-verdict .bas .sim-btn { flex: 1 1 0; min-height: 52px !important; } .qj-verdict .bas .jeu { flex: 1.6 1 0; font-size: 19px !important; }'
++  ].join('\n');
++
++  /*
++   * La case de chacun au départ : la même place pour le même casque (0 à 5) sur tous les téléphones, sans se parler. En course, une grille, deux par deux, vers l’avant de la ligne ;
++   * en balade, le long de la piste ; en zone, autour, à cinq mètres au moins du tracé, tournés vers lui. Jamais dans un tronc, un mur, l’eau ou une pente raide.
++   */
++  function casesDe(S, M, jeu, d) {
++    var Q = GG.sim.quadMissions, l = [], k, i, a, n, r, q, u, s, x, z, L = M && M.ligne, cx = 0, cz = 0, OK_ = [];
++    function plat(x, z) { var h = S.base(x + 1.1, z) - S.base(x - 1.1, z), g = S.base(x, z + 1.1) - S.base(x, z - 1.1); return sqrt(h * h + g * g) / 2.2; }
++    function loin(x, z, m) { for (i = 0; i < l.length; i++) if ((l[i].x - x) * (l[i].x - x) + (l[i].z - z) * (l[i].z - z) < m * m) return false; return true; }
++    function bon(x, z, m, p) { return loin(x, z, m) && S.dedans(x, z, 6) && plat(x, z) < p && Q.libre(S, x, z, 1.15); }
++    function pose(x, z, c) { l.push({ x: x, z: z, cap: (c % 360 + 360) % 360, vitesse: 0, mode: d.mode, gamme: d.gamme }); }
++    if (jeu === 'course' && L) {
++      for (k = 0; k < 6; k++) {
++        a = k % 2 ? 1 : -1; r = 9.4 - 4.7 * (k >> 1);
++        for (n = 0, q = null; n < 10 && !q; n++) {                                                       /* gênée, une case glisse un peu le long de la ligne, puis vers le milieu de la piste */
++          s = r + (n % 5) * 0.45 * (n % 2 ? 1 : -1); u = L.en(max(0, s), {}); x = min(1.2, max(0.98, u.w - 0.95)) * a * (n < 5 ? 1 : 0.9);
++          q = bon(u.x + cos(u.cap * RAD) * x, u.z + sin(u.cap * RAD) * x, 1.85, 0.42) ? u : null; if (n === 0) OK_ = [u.x + cos(u.cap * RAD) * x, u.z + sin(u.cap * RAD) * x, u.cap];
++        }
++        if (q) pose(q.x + cos(q.cap * RAD) * x, q.z + sin(q.cap * RAD) * x, q.cap); else pose(OK_[0], OK_[1], OK_[2]);
++      }
++      return l;
++    }
++    if (jeu === 'zone' && L) {
++      for (i = 0; i < L.n; i++) { cx += L.x[i] / L.n; cz += L.z[i] / L.n; }
++      for (r = 6; r <= 26 && l.length < 6; r += 1.6) for (a = 0; a < 360 && l.length < 6; a += 24) {
++        x = d.x + sin((d.cap + 180 + (a % 48 ? 1 : -1) * a / 2) * RAD) * r; z = d.z - cos((d.cap + 180 + (a % 48 ? 1 : -1) * a / 2) * RAD) * r;      /* d’abord derrière la ligne, puis de plus en plus sur les côtés */
++        for (n = 0, q = 1e9; n < L.n; n += 2) q = min(q, (L.x[n] - x) * (L.x[n] - x) + (L.z[n] - z) * (L.z[n] - z));
++        if (q > 25 && bon(x, z, 4.2, 0.30)) pose(x, z, atan2(cx - x, z - cz) * DEG);
++      }
++    } else {
++      pose(d.x, d.z, d.cap); r = S.pistePres(d.x, d.z, 14, {});
++      if (r) for (k = 1, a = cos((r.cap - d.cap) * RAD) >= 0 ? 1 : -1; k < 12 && l.length < 6; k++) {
++        q = S.surPiste(r.piste, r.s + (k % 2 ? -1 : 1) * a * 5.2 * ((k + 1) >> 1), {}); x = (k % 4 < 2 ? 1 : -1) * min(0.9, max(0, q.largeur / 2 - 1)); s = q.cap + (a > 0 ? 0 : 180);
++        if (bon(q.x + cos(s * RAD) * x, q.z + sin(s * RAD) * x, 4.4, 0.34)) pose(q.x + cos(s * RAD) * x, q.z + sin(s * RAD) * x, s);
++      }
++    }
++    for (r = 5.5; r < 40 && l.length < 6; r += 2) for (a = 0; a < 360 && l.length < 6; a += 30) { x = d.x + sin(a * RAD) * r; z = d.z - cos(a * RAD) * r; if (bon(x, z, 4.4, 0.4)) pose(x, z, d.cap); }
++    while (l.length < 6) pose(d.x, d.z, d.cap);
++    return l;
++  }
++  MOD._cases = casesDe;                                                                                 /* pour les essais */
++
++  /* où se poser près d’un ami : sur une piste, de sept à vingt-quatre mètres de lui, tourné vers lui ; derrière lui d’abord : il s’éloigne, on le voit partir. Sans piste, un endroit plat */
++  function presDe(S, w, autres) {
++    var Q = GG.sim.quadMissions, D_ = [10, 13, 8, 16, 19, 22], r = S.pistePres(w.x, w.z, 23, {}), k, i, n, q, x, z, a, d, sens, vx = nb(w.v && w.v.x, 0), vz = nb(w.v && w.v.z, 0);
++    function va(x, z, plat) {
++      var h, g; d = sqrt((x - w.x) * (x - w.x) + (z - w.z) * (z - w.z)); if (d < 6.5 || d > 24 || !S.dedans(x, z, 8) || !Q.libre(S, x, z, 1.15)) return false;
++      h = (S.base(x + 1.1, z) - S.base(x - 1.1, z)) / 2.2; g = (S.base(x, z + 1.1) - S.base(x, z - 1.1)) / 2.2; if (h * h + g * g > plat * plat) return false;
++      for (i = 0; i < autres.length; i++) if (autres[i].v && autres[i].v !== w && autres[i].role !== 'moi' && autres[i].qui && (autres[i].v.x - x) * (autres[i].v.x - x) + (autres[i].v.z - z) * (autres[i].v.z - z) < 20) return false;
++      return true;
++    }
++    function rend(x, z) { return { x: x, z: z, cap: (atan2(w.x - x, z - w.z) * DEG + 360) % 360, vitesse: 0 }; }
++    if (r) {
++      sens = vx * vx + vz * vz > 1 ? (vx * sin(r.cap * RAD) - vz * cos(r.cap * RAD) >= 0 ? -1 : 1) : cos((r.cap - w.cap) * RAD) >= 0 ? -1 : 1;
++      for (k = 0; k < 2; k++, sens = -sens) for (n = 0; n < D_.length; n++) { q = S.surPiste(r.piste, r.s + sens * D_[n], {}); if (va(q.x, q.z, 0.42)) return rend(q.x, q.z); }
++    }
++    for (n = 0; n < D_.length; n++) for (a = 0; a < 360; a += 30) { x = w.x - sin((w.cap + a) * RAD) * D_[n]; z = w.z + cos((w.cap + a) * RAD) * D_[n]; if (va(x, z, 0.28)) return rend(x, z); }
++    r = S.pistePres(w.x, w.z, 200, {}); return r ? rend(r.x, r.z) : null;
++  }
++  MOD._presDe = presDe;
++
++  function etCie(l) { return l.length < 2 ? l[0] || '' : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1]; }      /* « Léa, Tom et Zoé » */
++  function secondes(t) { return virgule(abs(t), 1) + ESP + 's'; }
++
++  /*
++   * o : {E, P, idVeh, modele(id, options) → Promise<m>, essuyer(m) : le montrer une fois à la carte graphique, sauter(fn, apres, juste), bruit(nom, options), joue(nom, options), secoue(t),
++   *      encore() : fermer pour la sortie suivante, panneau(classe, html), poser(q) : ma machine là, cable lâché}
++   */
++  function creerEnsemble(o) {
++    var E = o.E, P = o.P, e = P.e, S = P.S, SORTIE = E.sortie, QP = GG.sim.quadPhysique, jeu = E.reglages.jeu === 'course' || E.reglages.jeu === 'zone' ? E.reglages.jeu : 'balade';
++    var X = { E: E, jeu: jeu, amis: [], vu: null, go: false, seul: false, tire: null, tirant: '', cases: null, dejaArrive: false, retard: 0, rangTour: 0 }, amis = X.amis, chrono = jeu !== 'balade', clos = false, retire = [], i, k; X.encore = o.encore;
++    var NOMS = null, BOITE = null, LISTE = null, FEU = null, MOTS = null, B = {}, V3 = new THREE.Vector3(), rangs = [], ordre = [], prets = {}, enRoute = {}, aFaire = [], reserve = null, occupe = false;
++    var portes = 0, pen = 0, mesT = new Float64Array(80), tListe = 0, tCalme = 0, nFeu = -1, tVert = 0, phrase = '', tPhrase = 0, tFin = 0, partants = {}, tOuvert = 0, tKlaxon = 0, tSpectacle = 0, attendre = '', dernierDit = 0, aide = 0, visible = false;
++
++    function moi() { return P.moi; }
++    function joueur(id) { var l = E.joueurs, i; for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
++    function ami(id) { var i; if (id) for (i = 0; i < 5; i++) if (amis[i].qui === id) return amis[i]; return null; }
++    function ligne(id) { var l = E.classement, i; for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
++    function nomDe(id) { var j = joueur(id), l = ligne(id); return j ? j.nom : l ? l.nom : 'Un ami'; }
++    function teinteDe(j) { return CASQUES[j && j.casque >= 0 && j.casque < 6 ? j.casque : 0]; }
++    function dit(t, g, s) { return P.H ? P.H.toast(t, g, s) : false; }
++    X.ami = ami; X.nomDe = nomDe;
++
++    /* ---------------------------------------------------------------- les amis : cinq places fixes. Un état relu à chaque image, un modèle, un nom, une ligne */
++    for (i = 0; i < 5; i++) amis.push({ role: 'ami', k: i, qui: '', id: '', nom: '', j: null, v: E.lire('', {}), m: null, F: null, cle: '', pret: false, ou: '', la: true, dit: false, d: 1e9, hors: 0, ecran: false, x: 0, y: 0, w: 60, peine: 0, appel: 0, sonne: 0, pen: 0, portes: 0, T: new Float64Array(80), ecart: 0, devant: 0, tAbsent: 0, tAide: 0, el: null, t: null, s: null, c: { o: -1, x: -1, y: -1, n: '', s: '', k: -1 } });
++    function oublie(a) { a.qui = a.ou = ''; a.j = null; a.v.present = 0; a.v.treuil = null; a.dit = false; a.pen = a.portes = a.peine = a.appel = a.sonne = a.ecart = a.devant = a.tAbsent = 0; a.T.fill(0); if (a.m) a.m.groupe.visible = false; if (X.tire === a) X.tire = null; }
++    /* qui est là : relu quand une nouvelle arrive. Les phrases : quelqu’un prend la piste, rentre, s’en va ; jamais au chargement */
++    function equipe(muet) {
++      var l = E.joueurs, i, a, j, avant;
++      for (i = 0; i < 5; i++) if (amis[i].qui && !joueur(amis[i].qui)) oublie(amis[i]);
++      for (i = 0; i < l.length; i++) {
++        j = l[i]; if (j.id === E.moi) continue;
++        a = ami(j.id); if (!a) { for (k = 0; k < 5 && amis[k].qui; k++); a = amis[k]; if (!a) continue; a.qui = j.id; a.ou = j.ou; a.la = j.la; }
++        a.j = j; a.nom = j.nom; a.F = QP.VEHICULES[j.vehicule] || moi().F; a.id = j.vehicule; avant = a.ou; a.ou = j.ou;
++        if (!muet && !chrono && avant !== a.ou) { if (a.ou === 'sortie') { dit(a.nom + ' prend la piste', 'long'); o.joue('etape', { volume: 0.5 }); } else dit(a.nom + ' rentre au salon', 'long'); }
++        if (!muet && a.cle !== '' || !muet && a.ou === 'sortie') habille(a);
++      }
++    }
++
++    /* ---------- les modèles : de loin, tous ; quad-modeles.js donne de lui-même de vraies roues aux deux plus grands à l’écran. Un type de machine jamais préparé attend un moment calme :
++       d’ici là, l’ami roule sur une machine comme la mienne : on le voit, et rien ne se fige ---------- */
++    function habille(a, debut) {
++      var j = a.j, type = j && QP.VEHICULES[j.vehicule] ? j.vehicule : moi().id, cle;
++      if (!j) return Promise.resolve();
++      if (!prets[type]) { apporter(type); type = moi().id; }
++      cle = type + ' ' + j.couleur + ' ' + j.casque; if (a.cle === cle) return Promise.resolve();
++      a.cle = cle;
++      return o.modele(type, debut ? { couleur: j.couleur, tenue: teinteDe(j), loin: true } : { couleur: j.couleur, tenue: teinteDe(j), loin: true, serrer: false }).then(function (m) {
++        var vieux = a.m;
++        if (clos || a.cle !== cle) { m.detruire(); return null; }
++        m.groupe.visible = false; if (P.feux && m.phares) m.phares(P.feux);
++        if (debut) { a.m = m; a.pret = true; return null; }
++        return Promise.resolve(m.compiler ? m.compiler(P.K.cam, P.scene) : null).then(null, function () { /* il se compilera en se montrant */ }).then(function () {
++          if (clos || a.cle !== cle) { m.detruire(); return; }
++          o.essuyer(m); a.m = m; a.pret = true; if (vieux) vieux.detruire();
++        });
++      }, function (x) { a.cle = ''; if (!clos) console.error(x); });
++    }
++    function apporter(type) {
++      var c = 'vehicules/' + type + '.bin', q = P.paquets;
++      if (enRoute[type]) return; enRoute[type] = 1;
++      (q.a && !q.a(c) && GG.sim.quadCharge ? GG.sim.quadCharge.jeu({ carte: S.id, vehicules: [type], suite: false }) : Promise.resolve()).then(function () { if (!clos) aFaire.push(type); }, function () { enRoute[type] = 0; });
++    }
++    /* une dizaine de millisecondes de carte graphique : sous un fondu, en pause, ou à l’arrêt ; jamais en roulant */
++    function calme(dt) {
++      var v = moi().v, t, i;
++      tCalme = P.fige || P.halte || P.phase !== 'route' || abs(v.vitesse) < 0.2 ? tCalme + dt : 0;
++      if (!aFaire.length || occupe || tCalme < 0.7 && !P.fige) return;
++      t = aFaire.shift(); prets[t] = true; occupe = true;
++      for (i = 0, k = Promise.resolve(); i < 5; i++) if (amis[i].qui && amis[i].id === t) k = k.then(habille.bind(null, amis[i], false));
++      k.then(function () { occupe = false; }, function () { occupe = false; });
++    }
++    /* derrière le rideau : tous ceux du salon, partis ou non ; seul pour l’instant, une machine cachée comme la mienne garde les nuanceurs prêts pour le premier qui viendra */
++    X.preparer = function () {
++      var p = Promise.resolve(), q = P.paquets;
++      prets[moi().id] = true; E.joueurs.forEach(function (j) { if (QP.VEHICULES[j.vehicule] && (!q.a || q.a('vehicules/' + j.vehicule + '.bin'))) prets[j.vehicule] = true; });
++      equipe(true);
++      amis.forEach(function (a) { if (a.qui) p = p.then(function () { return habille(a, true); }); });
++      if (!amis[0].qui) p = p.then(function () { return o.modele(moi().id, { couleur: '#d8662c', loin: true }); }).then(function (m) { if (clos) { m.detruire(); return; } reserve = m; m.groupe.visible = false; });
++      return p;
++    };
++    X.machines = function () { var l = E.joueurs.map(function (j) { return j.vehicule; }); return l.filter(function (v, i) { return QP.VEHICULES[v] && l.indexOf(v) === i; }); };
++    X.reserve = function () { return reserve ? [reserve] : []; };
++    X.tenue = function () { var j = joueur(E.moi); return teinteDe(j); };                                  /* chacun en combinaison à la teinte de son casque : c’est elle que porte la pastille devant son prénom */
++
++    /* ---------------------------------------------------------------- à chaque image */
++    X.lire = function (dt) {
++      var i, a, w, r, m, k;
++      for (i = 0; i < 5; i++) {
++        a = amis[i]; if (!a.qui) continue;
++        w = E.lire(a.qui, a.v); a.d = a.j ? a.j.distance : 1e9;
++        if (a.m) a.m.groupe.visible = a.pret && w.present > 0.02;
++        for (k = 0, m = 0; k < 4; k++) { r = w.roues[k]; m = max(m, abs(nb(r.omega, 0))); }
++        a.peine = w.present > 0.9 && abs(w.vitesse) < 0.5 && (m > 5 || w.retourne > 0.5) ? min(6, a.peine + dt) : max(0, a.peine - 0.5 * dt);
++        a.appel = max(0, a.appel - dt); a.sonne = max(0, a.sonne - dt); a.tAide = max(0, a.tAide - dt);
++      }
++    };
++    X.toucher = function (v) { E.toucher(v); };
++    X.envoyer = function (v) { E.envoyer(v); };
++    X.retenu = function () { return chrono && (!X.go || !!X.vu || X.dejaArrive); };
++    /* l’heure de la course est celle de tout le monde : on la pose juste avant que la mission n’ajoute son pas */
++    X.heure = function (M, dt) { if (jeu === 'course' && X.go && E.depart !== null) { M.parti = true; M.temps = max(0, (E.heure() - E.depart) / 1000 - dt); } };
++
++    /* ---------------------------------------------------------------- se placer, reprendre */
++    X.depart = function (M, d) {
++      var j = joueur(E.moi), k;
++      if (!X.cases) X.cases = casesDe(S, M, jeu, d);
++      k = X.cases[j && j.casque >= 0 && j.casque < 6 ? j.casque : 0]; return { x: k.x, z: k.z, cap: k.cap, vitesse: 0, mode: d.mode, gamme: d.gamme };
++    };
++    /* la page s’est rechargée en pleine course : même feu, mêmes portes ; ce que l’on avait gardé, sinon ce que l’hôte sait. null : rien à reprendre */
++    X.garde = function (M) {
++      var l = ligne(E.moi), g = null, n, p, q;
++      if (jeu !== 'course' || !M || E.depart === null || !l) return null;
++      if (l.etat === 'arrive') { X.dejaArrive = true; return null; }
++      try { g = JSON.parse(root.sessionStorage.getItem(MEMOIRE)); } catch (x) { g = null; }
++      if (g && g.c === E.code && g.d === E.depart && g.g && g.g.passage >= l.portes && g.g.passage < M.passages.length && g.g.etats && g.g.etats.length === M.passages.length) return g.g;
++      n = min(l.portes, M.passages.length - 1); if (!(n > 0)) return null;
++      M.passage = n; g = M.emporter(); M.passage = 0; if (!g) return null;
++      p = M.passages[n - 1]; q = p.reprise || p; g.etape = M.passages[n].etape; g.temps = (E.heure() - E.depart) / 1000; g.reprise.x = q.x; g.reprise.z = q.z; g.reprise.cap = q.cap; if (q.s !== undefined) g.reprise.s = q.s;
++      for (k = 0; k < n; k++) g.etats[k] = 'passee'; return g;
++    };
++    function range(g) { try { if (g) root.sessionStorage.setItem(MEMOIRE, JSON.stringify({ c: E.code, d: E.depart, g: g })); else root.sessionStorage.removeItem(MEMOIRE); } catch (x) { /* navigation privée */ } }
++
++    /* le rideau est levé, ma machine est posée : on le dit. Faux : l’hôte a déjà ouvert une autre sortie */
++    X.partir = function () {
++      var M = P.M, l; portes = M && M.passage || 0; pen = M && M.penalites || 0; mesT[portes] = M ? M.temps + pen : 0;
++      E.classement.forEach(function (q) { var a = ami(q.id); if (a) { a.portes = q.portes; a.T[min(79, q.portes)] = q.temps; } });
++      if (!E.place(M ? M.passages.length : 0, SORTIE)) return false;
++      X.visible(true); E.envoyer(moi().v); equipe(true);
++      if (chrono) { l = ligne(E.moi); X.dejaArrive = !!l && l.etat === 'arrive'; }
++      else { l = presents(); dit(l.length ? etCie(l) + (l.length > 1 ? ' roulent déjà' : ' roule déjà') + '\u00a0: «\u00a0Pause\u00a0», puis «\u00a0Rejoindre\u00a0»' : 'Vous êtes en tête\u00a0: les autres vous rejoindront ici', 'long'); }
++      return true;
++    };
++    function presents() { var l = [], i; for (i = 0; i < 5; i++) if (amis[i].qui && amis[i].j && amis[i].j.la && amis[i].ou === 'sortie') l.push(amis[i].nom); return l; }
++
++    /* ---------------------------------------------------------------- ce qui change d’état : relu à chaque image */
++    X.regles = function (dt) {
++      var i, a;
++      if (clos) return;
++      if (E.sortie !== SORTIE && E.etat !== 'fini') { o.encore(); return; }
++      if (E.etat === 'fini' && !X.seul) { X.seul = true; X.tire = null; phrase = ''; for (i = 0; i < 5; i++) if (amis[i].qui) oublie(amis[i]); dit(E.mot || 'La sortie est terminée\u00a0: vous roulez seul', 'long'); if (P.phase === 'spectacle') finale(); else if (P.phase === 'podium') podium(); }
++      calme(dt); aider(dt);
++      for (i = 0; i < 5; i++) {                                                                          /* un ami sans réseau : on le dit au bout de six secondes, une fois ; et son retour */
++        a = amis[i]; if (!a.qui || !a.j || a.ou !== 'sortie') continue;
++        a.tAbsent = a.j.la && a.j.nouvelles > 0.2 ? 0 : a.tAbsent + dt;
++        if (a.tAbsent > 6 && !a.dit) { a.dit = true; dit(a.nom + ' n’a plus de réseau', 'long'); } else if (a.dit && !a.tAbsent) { a.dit = false; dit(a.nom + ' est de retour', 'long'); }
++      }
++      if (tOuvert > 0 && (tOuvert -= dt) <= 0) ouvrirMots(false); tKlaxon = max(0, tKlaxon - dt);
++      if (!chrono || X.seul && !X.go) { if (X.seul && chrono && !X.go) { X.go = true; feu(-1, ''); } return; }
++      tourne(dt); if (!X.go) attente(); else if (tVert > 0 && (tVert -= dt) <= 0) feu(-1, '');
++      if (P.phase === 'spectacle' && !P.fige) { tSpectacle += dt; if (tSpectacle > 1) spectacle(); }
++      if (P.phase === 'attente') { tFin += dt; if (tFin > 1.5 && jeu === 'course') suite(); }
++    };
++
++    /* ---------- le feu : trois lampes, à l’heure commune ---------- */
++    function feu(n, texte) {
++      var b, i; if (!FEU) return;
++      if (n !== nFeu) { nFeu = n; b = FEU.querySelectorAll('b'); FEU.classList.toggle('on', n >= 0); FEU.classList.toggle('vert', n === 4); for (i = 0; i < 3; i++) b[i].className = n > i && n < 4 ? 'r' : ''; }
++      if (FEU.lastChild.textContent !== texte) FEU.lastChild.textContent = texte;
++    }
++    function attente() {
++      var r, n, l, i;
++      if (X.dejaArrive) { X.go = true; suite(); return; }
++      if (E.depart === null) {
++        l = E.joueurs; for (i = 0, n = ''; i < l.length; i++) if (l[i].attendu && l[i].ou !== 'sortie') n += l[i].id;
++        if (n !== attendre || nFeu < 0) { attendre = n; n = []; for (i = 0; i < l.length; i++) if (l[i].attendu && l[i].ou !== 'sortie') n.push(l[i].nom); feu(0, n.length ? 'On attend ' + etCie(n) : 'Tout le monde est là'); }
++        return;
++      }
++      r = (E.depart - E.heure()) / 1000;
++      if (r > 0) { n = r > 3 ? 0 : 4 - Math.ceil(r); if (n !== nFeu) { if (n > 0) { o.joue('bip', { volume: 0.7 }); o.secoue('light'); } feu(n, n ? '' : jeu === 'zone' && E.tour ? (E.tour.id === E.moi ? 'Vous ouvrez la zone' : nomDe(E.tour.id) + ' ouvre la zone') : 'Au vert, tout le monde part'); } else if (n && FEU.lastChild.textContent) feu(n, ''); return; }
++      X.go = true; X.retard = -r;
++      if (jeu === 'course') { P.M.parti = true; if (P.M.passage > 0) { dit('La course continue\u00a0: porte ' + (P.M.passage + 1) + ' sur ' + P.M.passages.length, 'long'); feu(-1, ''); return; } if (X.retard > 3) { dit('Ils sont partis depuis ' + rond(X.retard) + ' secondes\u00a0: foncez\u00a0!', 'long'); feu(-1, ''); return; } }
++      feu(4, ''); tVert = 1.3; o.joue('bip', { volume: 0.9, hauteur: 1.6 }); o.secoue('success'); if (jeu === 'course') P.K.vite();
++    }
++
++    /* ---------- la zone : à qui le tour ---------- */
++    function tourne() {
++      var t = E.tour, a;
++      if (jeu !== 'zone' || P.fige || P.phase === 'charge' || E.depart === null) return;
++      if (!t) { if (X.go && X.rangTour && P.phase !== 'podium') finale(); return; }
++      if (t.rang === X.rangTour) return;
++      if (P.phase === 'attente' && tFin < 1.5 && X.rangTour) return;                                     /* le film de mon arrivée va à son terme */
++      X.rangTour = t.rang;
++      if (t.id === E.moi) jouer(); else { a = ami(t.id); if (a) regarder(a); else P.phase = 'spectacle'; }
++    }
++    function jouer() {
++      var M = P.M, q = M.passage > 0 && M.reprise || M.depart; X.vu = null; P.phase = 'route';
++      o.sauter(function () { o.poser({ x: q.x, z: q.z, cap: q.cap, vitesse: 0 }); P.C.neuf(q.mode, q.gamme); P.K.film(''); P.C.cmd.visible(true); boutons(); }, function () { P.neutre = P.arret = true; P.H.neuf(); dit(X.go ? 'À vous\u00a0! Passez les portes sans rien toucher' : 'Vous ouvrez la zone', 'or'); o.joue('etape', { volume: 0.7 }); });
++    }
++    X.passer = function () { if (jeu === 'zone') { P.M.etat = 'encours'; X.passe = true; E.suivant(); } };
++
++    /* ---------- regarder un ami : la caméra va près de lui, le terrain aussi ; ma machine est rangée ---------- */
++    function regarder(a) {
++      var premier = P.phase !== 'spectacle';
++      P.phase = 'spectacle'; tSpectacle = 0; P.C.cmd.visible(false); P.C.conseille(null);
++      if (X.vu === a && !premier) return;
++      X.vu = a;
++      o.sauter(function () { if (jeu === 'zone') { k = X.depart(P.M, P.M.depart); if ((moi().v.x - k.x) * (moi().v.x - k.x) + (moi().v.z - k.z) * (moi().v.z - k.z) > 4) o.poser(k); } P.K.film('spectateur'); boutons(); }, function () { P.H.neuf(); boutons(); dit('Vous regardez ' + a.nom, 'long'); });
++    }
++    function roulent(a) { var l = a && a.qui && ligne(a.qui); return !!l && l.etat === 'roule' && !!a.j && a.j.la && a.ou === 'sortie'; }
++    /* en course : qui regarder ? Le mieux placé qui roule encore ; personne : c’est fini */
++    function spectacle() {
++      var l = E.classement, i, a;
++      if (jeu === 'zone') { if (X.vu && !X.vu.qui) X.vu = null; if (X.seul) finale(); return; }
++      if (roulent(X.vu)) return;
++      for (i = 0; i < l.length; i++) { a = ami(l[i].id); if (roulent(a)) { if (tSpectacle > (X.vu ? 2.2 : 0)) regarder(a); return; } }
++      if (tSpectacle > 2.4 || !X.vu) finale();
++    }
++    function autre() { var i, n = X.vu ? X.vu.k : -1, a; for (i = 1; i <= 5; i++) { a = amis[(n + i + 5) % 5]; if (a !== X.vu && (jeu === 'zone' ? false : roulent(a))) { regarder(a); return; } } dit('Personne d’autre ne roule', 'refus'); }
++
++    /* ---------- mon arrivée ---------- */
++    X.arrive = function (gagne) {
++      var M = P.M, l; P.phase = 'attente'; tFin = 0; P.res = M.resultat(false); P.C.conseille(null); P.C.cmd.visible(false); P.K.film('fin'); boutons(); range(null);
++      if (gagne) { E.dire('porte', { portes: M.passages.length, temps: M.temps }); E.dire('arrivee', { temps: M.temps + M.penalites, penalites: M.penalites }); }
++      l = E.classement.filter(function (q) { return q.etat === 'arrive' && q.id !== E.moi; }).length;
++      dit(!gagne ? 'Fin de votre passage' : jeu === 'zone' ? (M.penalites ? compteFautes(M.penalites) + ', en ' + duree(M.temps, true) : 'Sans faute\u00a0! ' + duree(M.temps, true)) : (l ? 'Arrivé' : 'Premier à l’arrivée\u00a0!') + ' ' + duree(M.temps + M.penalites, true), 'or');
++      o.joue(gagne ? 'reussite' : 'echec', { volume: gagne ? 1 : 0.6 }); o.secoue(gagne ? 'success' : 'warning');
++      if (jeu === 'zone') setTimeout(function () { if (!clos) E.suivant(); }, 1200);
++    };
++    function suite() { P.phase = 'spectacle'; tSpectacle = 9; X.vu = null; spectacle(); }
++    function compteFautes(p) { var n = rond(p / nb(P.M && P.M.def && P.M.def.faute, 5)); return n + (n > 1 ? ' pénalités' : ' pénalité'); }
++
++    /* ---------- le podium ---------- */
++    function finale() {
++      if (P.phase === 'podium') return;
++      P.phase = 'podium'; P.C.cmd.visible(false); P.H.visible(false); boutons(); X.visible(false); feu(-1, '');
++      if (!X.vu && !P.fige) { P.K.film('fin'); podium(true); return; }
++      o.sauter(function () { X.vu = null; P.K.film('fin'); }, function () { podium(true); });             /* de l’ami que je regardais à ma machine, sous un fondu */
++    }
++    function podium(neuf) {
++      var l = E.classement, p = P.panneau;
++      if (!neuf && !p) return;
++      p = o.panneau('qj-p-podium', htmlPodium(neuf)); p.el.style.setProperty('--ph', e.h + 'px');
++      if (!neuf) return;
++      k = l[0] && l[0].id === E.moi && l[0].etat === 'arrive'; o.joue(k ? 'reussite' : 'etape', { volume: 0.9 }); if (k) o.secoue('success');
++    }
++    function htmlPodium(neuf) {
++      var l = E.classement, a = l.filter(function (q) { return q.etat === 'arrive'; }), n = a.length, moi_ = ligne(E.moi), r = a.indexOf(moi_), hote = E.role === 'h', titre, mot, oui = [], id;
++      function marche(q, i) { return q ? '<div class="m' + i + '"' + (neuf ? '' : ' style="animation: none"') + '><i style="--c:' + teinteDe(joueur(q.id)) + '"></i><b>' + esc(q.id === E.moi ? 'Vous' : q.nom) + '</b><span>' + (jeu === 'zone' ? compteFautes(q.penalites) : duree(q.temps, true)) + '</span><u>' + i + '</u></div>' : '<div></div>'; }
++      titre = !n ? 'Personne à l’arrivée' : r === 0 ? (n > 1 ? 'Vous gagnez\u00a0!' : 'Parcours bouclé\u00a0!') : esc(a[0].nom) + ' l’emporte\u00a0!';
++      mot = n < 2 ? (n ? duree(a[0].temps, true) : 'La prochaine sera la bonne.') : r === 0 ? (a[1].temps - a[0].temps < 1 ? 'D’un cheveu\u00a0: ' : '') + secondes(a[1].temps - a[0].temps) + ' devant ' + esc(a[1].nom) : r > 0 ? 'Vous êtes ' + (r + 1) + 'e, à ' + secondes(a[r].temps - a[0].temps) + (r > 1 ? ' ; ' + esc(a[r - 1].nom) + ' n’était qu’à ' + secondes(a[r].temps - a[r - 1].temps) : '. La revanche\u00a0?') : esc(a[1].nom) + ' suit à ' + secondes(a[1].temps - a[0].temps);
++      for (id in partants) if (joueur(id)) oui.push(esc(nomDe(id)));
++      return '<div class="qj-podium"><div class="qj-marches">' + marche(a[1], 2) + marche(a[0], 1) + marche(a[2], 3) + '</div><div class="qj-verdict"><h2>' + titre + '</h2><p>' + mot + '</p>' +
++        (l.length > 1 ? '<ul class="qj-rangs">' + l.map(function (q, i) { var ok = q.etat === 'arrive'; return '<li class="' + (q.id === E.moi ? 'moi' : '') + '"><em>' + (ok ? i + 1 : '–') + '</em><i style="--c:' + teinteDe(joueur(q.id)) + '"></i><b>' + esc(q.id === E.moi ? 'Vous' : q.nom) + '</b><span>' + (ok ? duree(q.temps, true) + (q.penalites ? ' <small>dont ' + rond(q.penalites) + ESP + 's</small>' : '') : q.etat === 'roule' ? 'en piste' : 'pas arrivé') + '</span></li>'; }).join('') + '</ul>' : '') +
++        (oui.length ? '<p>' + etCie(oui) + (oui.length > 1 ? ' sont partants' : ' est partant') + '</p>' : '') + (partants[E.moi] && !hote ? '<p>' + esc(nomDe('h')) + ' donne le départ</p>' : '') +
++        '<div class="bas">' + (X.seul ? '' : hote ? bouton('encore', 'On remet ça\u00a0!', 'jeu') : partants[E.moi] ? '' : bouton('partant', 'Partant\u00a0!', 'jeu')) + bouton('quitter', X.seul ? 'Revenir' : 'Au salon') + '</div></div></div>';
++    }
++    X.partant = function () { partants[E.moi] = 1; E.dire('geste', { encore: 1 }); podium(false); };
++
++    /* ---------------------------------------------------------------- les portes, les écarts : « Léa, 2,4 s devant » */
++    X.apres = function () {
++      var M = P.M, n, a, i, b = null, t;
++      if (M.penalites !== pen) { pen = M.penalites; E.dire('geste', { pen: rond(pen) }); }
++      if (M.passage <= portes || M.etat !== 'encours') return;
++      n = portes = M.passage; mesT[min(79, n)] = M.temps + M.penalites; E.dire('porte', { portes: n, temps: M.temps }); if (jeu !== 'course') return;
++      range(M.emporter());
++      for (i = 0; i < 5; i++) { a = amis[i]; if (!roulent(a) || !ecart(a)) continue; if (!b || abs(a.ecart) < abs(b.ecart)) b = a; }
++      t = heure(); if (b && t - dernierDit > 6) { dernierDit = t; dit(b.nom + ', ' + secondes(b.ecart) + (b.ecart < 0 ? ' devant' : ' derrière'), 'etat'); }
++    };
++    /* l’écart à la dernière porte que nous avons franchie tous les deux, pénalités comprises ; > 0 : il est derrière. Faux : on n’en sait rien encore */
++    function ecart(a) { var n = min(79, a.portes, portes); while (n > 0 && !(a.T[n] > 0 && mesT[n] > 0)) n--; if (!n) return false; a.ecart = a.T[n] - mesT[n] || 0.01; return true; }
++    function porteDe(id, d) {
++      var a = ami(id), avant; if (!a || !(d.portes > a.portes)) return;
++      a.portes = d.portes; a.T[min(79, d.portes)] = d.temps + a.pen;
++      if (jeu !== 'course' || P.phase !== 'route' || !ecart(a)) return;
++      avant = a.devant; a.devant = a.portes > portes || a.ecart < 0 ? 1 : -1; if (avant < 0 && a.devant > 0) { dernierDit = heure(); dit(a.nom + ' passe devant', 'mal'); }
++    }
++
++    /* ---------------------------------------------------------------- les signes : reçus, envoyés */
++    function entendre(a, fort) {                                                                         /* son klaxon : placé, atténué, à sa note */
++      var c = P.K.cam.matrixWorld.elements, x = a.v.x - c[12], z = a.v.z - c[14], d = sqrt(x * x + z * z) + 0.1;
++      o.bruit('klaxon', { volume: fort / (1 + max(0, d - 6) / 26), pan: 0.85 * (x * c[0] + z * c[2]) / d, hauteur: 0.92 + 0.045 * nb(a.j && a.j.casque, 0) }); return d;
++    }
++    function nouvelle(genre, id, d) {
++      var a = id && id !== E.moi ? ami(id) : null, q;
++      if (clos) return;
++      if (genre === 'joueurs' || genre === 'entre' || genre === 'sort') { if (genre === 'sort' && a) dit(a.nom + ' s’en va', 'long'); if (genre !== 'sort') equipe(false); else equipe(true); if (P.phase === 'podium') podium(false); }
++      else if (genre === 'klaxon' && a) { a.sonne = 1.4; if (entendre(a, 1) > 90) dit(a.nom + ' klaxonne', 'long'); }
++      else if (genre === 'geste' && a) {
++        q = d && typeof d === 'object' ? d : null;
++        if (typeof d === 'string' && SIGNES.hasOwnProperty(d)) { a.sonne = 2.5; if (d === 'ici') a.appel = 20; dit(a.nom + '\u00a0: ' + SIGNES[d].charAt(0).toLowerCase() + SIGNES[d].slice(1), 'or'); o.joue('etape', { volume: 0.6 }); }
++        else if (q && typeof q.pen === 'number') { a.pen = borne(q.pen, 0, 3600); if (X.vu === a && a.pen) { o.joue('declic', { hauteur: 0.6, volume: 0.6 }); P.H.clin(); } }
++        else if (q && q.rejoint === E.moi) dit(a.nom + ' vous rejoint', 'long');
++        else if (q && q.encore) { partants[id] = 1; podium(false); }
++      }
++      else if (genre === 'porte') porteDe(id, d);
++      else if (genre === 'arrivee' && a) { a.pen = nb(d && d.penalites, a.pen); if (P.phase === 'route' && jeu === 'course') dit(a.nom + ' est arrivé' + '\u00a0: ' + duree(d.temps, true), 'long'); else if (P.phase === 'spectacle') { dit(a.nom + '\u00a0: ' + duree(d.temps, true), 'or'); o.joue('reussite', { volume: 0.6 }); } }
++      else if (genre === 'classement' && P.phase === 'podium') podium(false);
++      else if (genre === 'etat') { phrase = d ? String(d) : ''; if (phrase) dit(phrase, 'long'); }
++      else if (genre === 'cable' && a) {
++        if (d.a === E.moi) { X.tire = a; dit(a.nom + ' vous tire avec son treuil\u00a0: laissez-vous faire', 'long'); o.bruit('levier', { volume: 1 }); o.secoue('medium'); }
++        else if (X.tire === a) { X.tire = null; dit(a.nom + ' a décroché', 'long'); o.bruit('crabot', { volume: 0.7 }); }
++      }
++    }
++    X.klaxonner = function () { if (tKlaxon > 0 || !visible) return; tKlaxon = 0.45; E.dire('klaxon'); k = joueur(E.moi); o.bruit('klaxon', { volume: 0.9, hauteur: 0.92 + 0.045 * nb(k && k.casque, 0) }); o.secoue('light'); };
++    X.signer = function (mot) { if (!SIGNES[mot] || !visible) return; ouvrirMots(false); if (!presents().length) { dit('Personne pour vous lire', 'refus'); return; } E.dire('geste', mot); dit('Envoyé\u00a0: ' + SIGNES[mot].charAt(0).toLowerCase() + SIGNES[mot].slice(1), 'geste'); o.secoue('light'); };
++
++    /* ---------- un ami planté tout près : on propose le treuil, une fois ---------- */
++    X.enPeine = function () { var i, a; for (i = 0; i < 5; i++) { a = amis[i]; if (a.qui && a.peine > 2 && a.d < 14.5) return a; } return null; };
++    function aider(dt) {
++      var a = P.phase === 'route' && !P.fige && !moi().v.treuil && abs(moi().v.vitesse) < 2.5 ? X.enPeine() : null;
++      aide = a ? aide + dt : 0; if (aide > 0.8 && a.tAide <= 0 && moi().F.treuil) { a.tAide = 45; dit(a.nom + ' est planté\u00a0: «\u00a0Treuil\u00a0» pour le tirer', 'aide'); }
++    }
++    X.lacher = function (v) { X.tirant = ''; E.decrocher(v); if (X.tire) { X.tire = null; dit('Câble décroché', 'geste'); } };
++    X.accrocher = function (v, A) {
++      var a = null, i, ok; for (i = 0; i < 5; i++) if (A.vehicule && amis[i].v === A.vehicule) a = amis[i];
++      ok = a ? E.accrocher(v, a.qui) : QP.accrocher(v, A.vehicule ? { vehicule: A.vehicule } : { x: A.x, y: A.y, z: A.z }); X.tirant = ok && a ? a.qui : ''; if (ok && a) a.tAide = 45; return ok;
++    };
++    X.tireur = function () { return X.tire && X.tire.v.treuil ? X.tire : null; };                         /* celui qui me tire : c’est son câble que l’on dessine d’abord */
++    X.attele = function () { var a = X.tireur() || (X.tirant && moi().v.treuil ? ami(X.tirant) : null); return a && a.v.present > 0.5 ? a : null; };
++
++    /* ---------- rejoindre ---------- */
++    X.rejoindre = function (id) {
++      var a = ami(id), q; if (!a || a.v.present < 0.3 || jeu !== 'balade') { dit('Il n’est plus en piste', 'refus'); return; }
++      E.dire('geste', { rejoint: id });
++      function la() { if (!a.qui) return; q = presDe(S, a.v, amis); if (q) o.poser(q); }
++      o.sauter(la, function () { P.neutre = P.arret = true; dit('Vous voilà près de ' + a.nom, 'or'); }, function () { var v = moi().v; if (a.qui && (v.x - a.v.x) * (v.x - a.v.x) + (v.z - a.v.z) * (v.z - a.v.z) > 24 * 24) la(); });      /* il a roulé pendant le fondu : on se repose près de lui, là où il est */
++    };
++    /* un toucher sur la carte : l’ami le plus près du doigt */
++    X.touche = function (x, z, r) { var i, a, d, m = r * r, q = null; for (i = 0; i < 5; i++) { a = amis[i]; if (!a.qui || a.v.present < 0.3) continue; d = (a.v.x - x) * (a.v.x - x) + (a.v.z - z) * (a.v.z - z); if (d < m) { m = d; q = a; } } return q; };
++    var CARTE = []; X.surCarte = function () { var i, n = 0, a, q; for (i = 0; i < 5; i++) { a = amis[i]; if (!a.qui || a.v.present < 0.3) continue; q = CARTE[n] = CARTE[n] || {}; n++; q.x = a.v.x; q.z = a.v.z; q.cap = a.v.cap; q.nom = a.nom; q.couleur = CASQUES[nb(a.j && a.j.casque, 0)] || CASQUES[0]; q.qui = a.qui; } CARTE.length = n; return n ? CARTE : null; };
++
++    /* ---------------------------------------------------------------- ce que l’on voit : noms, liste, boutons */
++    function rangee() { var d = cree('sans non', LISTE, '<svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0-18 14 15 0 7-14 15Z" fill="#ffc23d" stroke="#1a1206" stroke-width="3" stroke-linejoin="round"/></svg><u></u><i></i><b></b><span></span>'), q = { el: d, f: d.firstChild, u: d.childNodes[1], i: d.childNodes[2], b: d.childNodes[3], s: d.childNodes[4], a: null, c: { n: '', s: '', u: '', c: -1, cl: 'sans non', r: 999 } }; rangs.push(q); return q; }
++    X.poser = function () {
++      var t, H = P.H;
++      NOMS = cree('qj-noms cache', e.el, null); BOITE = cree('qj-amis cache', e.el, null); retire.push(function () { [NOMS, BOITE].forEach(function (d) { if (d.parentNode) d.parentNode.removeChild(d); }); });
++      for (i = 0; i < 5; i++) { t = amis[i]; t.el = cree('qj-nom', NOMS, '<i></i><b></b><span></span>'); t.t = t.el.childNodes[1]; t.s = t.el.childNodes[2]; }
++      LISTE = cree('qj-liste', BOITE, null); for (i = 0; i < 7; i++) rangee();
++      FEU = cree('qj-feu', BOITE, '<div><b></b><b></b><b></b></div><p role="status"></p>');
++      MOTS = cree('qj-mots', BOITE, (jeu === 'balade' ? ['ici', 'attends', 'merci'] : ['bravo', 'attends', 'merci']).map(function (m) { return '<button type="button" data-m="' + m + '">' + SIGNES[m] + '</button>'; }).join(''));
++      [['klaxon', PICTO_KLAXON, 'Klaxon'], ['signe', PICTO_SIGNE, 'Un mot aux autres'], ['pause', PICTO_PAUSE, 'Pause'], ['autre', PICTO_AUTRE, 'Regarder un autre pilote']].forEach(function (b) { var d = B[b[0]] = cree('qj-signe non', BOITE, b[1], 'button'); d.type = 'button'; d.setAttribute('data-s', b[0]); d.setAttribute('aria-label', b[2]); });
++      if (P.C) P.C.cmd.el.classList.add('ensemble');
++      function taille() { t = borne(e.h / 400, 0.88, 1.25).toFixed(3); BOITE.style.setProperty('--u', t); } retire.push(e.surTaille(taille)); taille();
++      doigts(); function clavier(ev) { var q = ev.target; if (ev.repeat || e.enPause || P.halte || q && /^(INPUT|TEXTAREA|SELECT)$/.test(q.tagName)) return; k = { 1: jeu === 'balade' ? 'ici' : 'bravo', 2: 'attends', 3: 'merci' }[ev.key]; if (k) X.signer(k); }
++      root.addEventListener('keydown', clavier); retire.push(function () { root.removeEventListener('keydown', clavier); });
++      void H;
++    };
++    function boutons() {
++      var s = P.phase === 'spectacle' || P.phase === 'attente'; if (!BOITE) return;
++      B.klaxon.classList.toggle('non', P.phase === 'podium'); B.signe.classList.toggle('non', P.phase === 'podium'); B.pause.classList.toggle('non', !s); B.autre.classList.toggle('non', !(P.phase === 'spectacle' && jeu === 'course'));
++    }
++    X.visible = function (oui) { visible = !!oui; if (!BOITE) return; BOITE.classList.toggle('cache', !oui); NOMS.classList.toggle('cache', !oui); if (!oui) ouvrirMots(false); boutons(); };
++    function ouvrirMots(oui) { tOuvert = oui ? 5 : 0; MOTS.classList.toggle('on', !!oui); if (!oui) sur(null); }
++    function sur(b) { var l = MOTS.children, i; for (i = 0; i < l.length; i++) l[i].classList.toggle('sur', l[i] === b); }
++    /* un toucher : le klaxon part tout de suite. Un mot : le doigt posé sur la bulle, glissé jusqu’au mot, levé ; ou un toucher sur la bulle, un autre sur le mot */
++    function doigts() {
++      var id = null, but = null, bouge = false;
++      function sous(ev) { var b = MOTS.children, p = e.point(ev), i, x, y, t; for (i = 0; i < b.length; i++) { x = 0; y = 0; t = b[i]; while (t && t !== e.el) { x += t.offsetLeft; y += t.offsetTop; t = t.offsetParent; } if (p.x > x - 4 && p.x < x + b[i].offsetWidth + 4 && p.y > y - 26 && p.y < y + b[i].offsetHeight + 26) return b[i]; } return null; }
++      function baisse(ev) {
++        var b = ev.target && ev.target.closest ? ev.target.closest('button') : null, s; if (!b || !visible) return; ev.preventDefault(); ev.stopPropagation(); s = b.getAttribute('data-s'); if (s) { b.classList.add('appui'); setTimeout(function () { b.classList.remove('appui'); }, 160); }
++        if (s === 'klaxon') X.klaxonner(); else if (s === 'pause') e.pause(true, 'bouton'); else if (s === 'autre') autre();
++        else if (s === 'signe') { if (tOuvert > 0) { ouvrirMots(false); return; } ouvrirMots(true); id = ev.pointerId; bouge = false; try { b.setPointerCapture(id); } catch (x) { /* sans capture */ } }
++        else if (b.getAttribute('data-m')) X.signer(b.getAttribute('data-m'));
++      }
++      function glisse_(ev) { if (ev.pointerId !== id) return; ev.stopPropagation(); but = sous(ev); if (but) bouge = true; tOuvert = 5; sur(but); }
++      function leve(ev) { if (ev.pointerId !== id) return; id = null; if (ev.type === 'pointerup' && but) X.signer(but.getAttribute('data-m')); else if (bouge) ouvrirMots(false); but = null; }
++      BOITE.addEventListener('pointerdown', baisse); BOITE.addEventListener('pointermove', glisse_); BOITE.addEventListener('pointerup', leve); BOITE.addEventListener('pointercancel', leve);
++      BOITE.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest ? ev.target.closest('button') : null, s; ev.stopPropagation(); if (!b || ev.detail !== 0) return; s = b.getAttribute('data-s'); if (s === 'klaxon') X.klaxonner(); else if (s === 'signe') ouvrirMots(tOuvert <= 0); else if (s === 'pause') e.pause(true, 'bouton'); else if (s === 'autre') autre(); else X.signer(b.getAttribute('data-m')); });      /* au clavier, au lecteur d’écran */
++    }
++
++    X.dessiner = function (dt) {
++      var K = P.K, cam = K.cam, L = e.l, H = e.h, i, a, w, d, x, y, o_, dx, dz, n = 0, c, j, q;
++      if (!visible) return;
++      for (i = 0; i < 5; i++) {
++        a = amis[i]; w = a.v; a.ecran = false; o_ = 0;
++        if (a.qui && w.present > 0.02) {
++          dx = w.x - cam.position.x; dz = w.z - cam.position.z; d = sqrt(dx * dx + dz * dz + (w.y - cam.position.y) * (w.y - cam.position.y));
++          V3.set(w.x, w.y + 0.7, w.z).project(cam); a.ecran = V3.z < 1 && abs(V3.x) < 0.98 && V3.y > -1 && V3.y < 1.02;
++          if (a.ecran) {                                                                                 /* posé au-dessus de son casque, ou de son arceau : jamais sur la machine */
++            V3.set(w.x, w.y + max(a.F.gabarit.h, a.F.assise ? a.F.assise.y + 1.02 : 0) + 0.34, w.z).project(cam); x = (V3.x * 0.5 + 0.5) * L; y = (0.5 - V3.y * 0.5) * H - 3;
++            o_ = X.vu === a ? 0 : lisse(8.5, 13, d) * w.present * (0.3 + 0.7 * nb(a.j && a.j.nouvelles, 1)); if (a.sonne > 0) o_ = max(o_, 0.95 * w.present); a.x = x; a.y = max(26, y);
++          }
++        }
++        a.op = o_; a.dc = d; if (o_ > 0.02) { for (j = n; j > 0 && ordre[j - 1].dc > d; j--) ordre[j] = ordre[j - 1]; ordre[j] = a; n++; } else nommer(a, 0);      /* du plus près au plus loin */
++      }
++      for (i = 0; i < n; i++) {                                                                          /* deux noms ne se couvrent pas : le plus lointain monte */
++        a = ordre[i]; for (j = 0; j < i; j++) { q = ordre[j]; if (abs(q.x - a.x) < (q.w + a.w) / 2 + 3 && a.y > q.y - 23 && a.y < q.y + 23) a.y = q.y - 23; }
++        nommer(a, a.y < 22 ? 0 : a.op);
++      }
++      for (i = 0; i < rangs.length; i++) if ((q = rangs[i].a) && rangs[i].fl) { dx = q.v.x - cam.position.x; dz = q.v.z - cam.position.z; c = rond(angle(atan2(dx, -dz) - K.azimut) * DEG / 2) * 2; if (rangs[i].c.r !== c) { rangs[i].c.r = c; rangs[i].f.style.transform = 'rotate(' + c + 'deg)'; } }
++      tListe -= dt; if (tListe > 0 && dt > 0) return; tListe = 0.1; textes();
++    };
++    function nommer(a, op) {
++      var c = a.c, x, y; op = rond(op * 20) / 20; if (c.o !== op) { c.o = op; a.el.style.opacity = op; } if (!op) return;
++      x = rond(a.x * 2) / 2; y = rond(a.y * 2) / 2; if (c.x !== x || c.y !== y) { c.x = x; c.y = y; a.el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)'; }
++    }
++    function textes() {
++      var i, a, c, t, n = 0, l, q, j, z = jeu === 'zone', s = P.phase === 'spectacle';
++      for (i = 0; i < 5; i++) {
++        a = amis[i]; if (!a.qui) continue; c = a.c; t = a.v.present > 0.3 && a.d > 60 && !z ? metres(a.d) : '';
++        if (c.n !== a.nom || c.s !== t) { c.n = a.nom; c.s = t; a.t.textContent = a.nom; a.s.textContent = t; a.w = a.el.offsetWidth || 70; }
++        if (a.j && c.k !== a.j.casque) { c.k = a.j.casque; a.el.style.setProperty('--c', CASQUES[c.k] || CASQUES[0]); } if (c.z !== a.sonne > 0) { c.z = a.sonne > 0; a.el.classList.toggle('sonne', c.z); }
++        a.hors = a.ecran ? 0 : a.hors + 0.1;
++      }
++      if (phrase) rang(n++, null, '', '', phrase.length > 34 ? 'Réseau coupé…' : phrase, 'ligne', false);
++      if (!chrono) { for (i = 0; i < 5; i++) { a = amis[i]; if (a.qui && a.v.present > 0.3 && (a.hors > 0.25 || a.appel > 0)) rang(n++, a, '', a.nom, metres(a.d), a.appel > 0 ? 'la' : a.j && a.j.nouvelles < 0.3 ? 'pale' : '', true); } }
++      else for (i = 0, l = E.classement; i < l.length && n < 7; i++) {                                   /* le classement, à jour ; en zone, moi compris : ce sont les pénalités que l’on compare */
++        q = l[i]; j = q.id === E.moi; a = j ? null : ami(q.id); if (j && !z && !s) continue;
++        t = q.etat === 'abandon' ? 'pas arrivé' : q.etat === 'arrive' ? (z ? compteFautes(q.penalites) : duree(q.temps, true)) : z ? (E.tour && E.tour.id === q.id ? compteFautes(j ? pen : a ? a.pen : 0) : 'attend') : s || !a ? 'porte ' + q.portes : ecart(a) ? secondes(a.ecart) + (a.ecart < 0 ? ' devant' : ' derrière') : '';
++        rang(n++, a, z ? '' : String(i + 1), j ? 'Vous' : q.nom, t, E.tour && E.tour.id === q.id || X.vu && X.vu === a ? 'la' : '', false, j ? E.moi : q.id);
++      }
++      for (; n < 7; n++) rang(n, null, '', '', '', 'non', false);
++    }
++    function rang(n, a, u, nom, t, cl, fl, id) {
++      var r = rangs[n], c = r.c, j; cl = (fl ? '' : 'sans ') + cl; r.a = a; r.fl = fl;
++      if (c.cl !== cl) { c.cl = cl; r.el.className = cl; } if (c.u !== u) { c.u = u; r.u.textContent = u; } if (c.n !== nom) { c.n = nom; r.b.textContent = nom; r.i.style.display = nom ? '' : 'none'; } if (c.s !== t) { c.s = t; r.s.textContent = t; }
++      j = a ? a.j : id ? joueur(id) : null; j = j ? j.casque : -1; if (c.c !== j) { c.c = j; r.el.style.setProperty('--c', CASQUES[j] || '#8a97a3'); }
++    }
++    /* le cartouche de celui qui regarde */
++    X.cartouche = function (H_) {
++      var a = X.vu, l = a && ligne(a.qui), M = P.M; H_.cible = false; H_.titre = a ? a.nom : 'On attend'; H_.compte = ''; H_.chrono = -1;
++      if (jeu === 'zone') { H_.compte = E.tour ? E.tour.rang + ' sur ' + E.tour.sur : ''; H_.etape = l ? 'Porte ' + min(l.portes + 1, M.passages.length) + ' sur ' + M.passages.length + ' · ' + compteFautes(a.pen) : 'Trial, chacun son tour'; }
++      else { H_.etape = l ? 'Porte ' + min(l.portes + 1, M.passages.length) + ' sur ' + M.passages.length : ''; if (E.depart !== null) H_.chrono = max(0, (E.heure() - E.depart) / 1000); }
++    };
++
++    /* ---------- la pause : les autres roulent toujours. Qui est là, à combien, et « Rejoindre » ---------- */
++    X.gens = function () {
++      return '<div class="qj-gens">' + (amis.map(function (a) {
++        if (!a.qui || !a.j) return ''; var ici = a.ou === 'sortie' && a.v.present > 0.3, l = ligne(a.qui);
++        return '<div><i style="--c:' + (CASQUES[a.j.casque] || CASQUES[0]) + '"></i><span><b>' + esc(a.nom) + '</b><small>' + (!a.j.la ? 'sans réseau' : a.ou !== 'sortie' ? 'au salon' : chrono ? (l && l.etat === 'arrive' ? 'arrivé, ' + duree(l.temps, true) : l ? 'porte ' + l.portes : 'en piste') : ici ? 'à ' + metres(a.d) : 'arrive…') + '</small></span>' + (!chrono && ici && a.d > 25 ? bouton('rejoindre:' + a.qui, 'Rejoindre') : '') + '</div>';
++      }).join('') || '<p>Personne d’autre pour l’instant. Le code du salon : <b>' + esc(E.code || '') + '</b></p>') + '</div>';
++    };
++    X.fini = function () { var l = ligne(E.moi); return !!l && l.etat === 'arrive'; };
++    /* ce que le salon attend au retour : reussi et temps, même si l’hôte est parti */
++    X.resultat = function (r) { var l = ligne(E.moi); if (!chrono) return r; if (P.res) { r.reussi = P.res.reussi; r.temps = P.res.temps; r.penalites = P.res.penalites; } else if (l && l.etat === 'arrive') { r.reussi = true; r.temps = l.temps; r.penalites = l.penalites; } return r; };
++
++    X.etat = function () {
++      return { jeu: jeu, go: X.go, seul: X.seul, retenu: X.retenu(), vu: X.vu ? X.vu.nom : '', feu: nFeu, attente: FEU ? FEU.lastChild.textContent : '', tour: E.tour ? E.tour.id : '', tire: X.tire ? X.tire.nom : '', tirant: X.tirant, halte: P.halte, liste: LISTE ? rangs.filter(function (r) { return !/non/.test(r.c.cl); }).map(function (r) { return (r.c.u + ' ' + r.c.n + ' ' + r.c.s).trim(); }) : [],
++        amis: amis.filter(function (a) { return a.qui; }).map(function (a) { return { id: a.qui, nom: a.nom, ou: a.ou, type: a.id, modele: a.cle, pret: a.pret, visible: !!a.m && a.m.groupe.visible, present: a.v.present, distance: a.d, x: a.v.x, z: a.v.z, nom_vu: a.c.o, portes: a.portes, ecart: a.ecart, pen: a.pen }; }) };
++    };
++
++    retire.push(E.sur(nouvelle)); E.terrain(S); retire.push(function () { E.terrain(null); });
++    X.detruire = function () { if (clos) return; clos = true; while (retire.length) { try { retire.pop()(); } catch (x) { console.error(x); } } amis.forEach(function (a) { if (a.m) { a.m.detruire(); a.m = null; } a.j = null; a.el = a.t = a.s = null; }); if (reserve) { reserve.detruire(); reserve = null; } NOMS = BOITE = LISTE = FEU = MOTS = null; rangs.length = ordre.length = 0; };
++    return X;
++  }
+ })(typeof window !== 'undefined' ? window : globalThis);

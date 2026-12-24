@@ -1,0 +1,721 @@
+--- a/outils/quad/sauterelle.py
++++ b/outils/quad/sauterelle.py
+@@ -7,12 +7,14 @@
+ d’insecte à deux yeux étroits. Derrière, un pont rigide : bras oscillant coulé (brasAr), axe, couronne et disque ; la chaîne est une pièce à elle, tendue du
+ pignon à la couronne. Le côté droit est modelé, le gauche est son reflet, sauf le moteur, la transmission (à gauche), le frein arrière et l’échappement (à droite).
+ """
+-import math, sys
++import math, os, sys
+ import numpy as np
+ import atelier as A
++A.SORTIE = os.environ.get('LIVRAISON') or A.SORTIE
+ from atelier import Maille, Nappe, Galbe, T, R, Ech, MIROIR, app, viser, repere, lisse, coude, trace, rectangle, cercle, VERS_X, rad
+ 
+-F = A.FICHES['sauterelle']
++F = dict(A.FICHES['sauterelle'], budget=(30000, 2600, 290, 150, 230))                             # plus que les 22 000 d’un petit quad à coques : ici toute la mécanique se voit ; avec le pilote, 39 000 sur les 42 000 du § 6.1
++A.SEUIL_VU = (50, 260, 0.06)                                                                    # un peu plus sévère : les têtes de vis cachées laissent leur place aux trous qu’on voit de près
+ E = A.Engin('sauterelle', F); E.teinte = tuple(A.lin(np.array((169, 58, 42)) / 255.0))          # la couleur d’office du menu
+ ZAV, ZAR = F['ess']; YAV, YAR = F['axe']; XAV, XAR = F['vx']
+ V = lambda *a: np.array(a, float)
+@@ -20,14 +22,34 @@
+ 
+ A.matiere('cadre', (124, 126, 129), 0.40, 0.45, alea=0.05, var=0.09, sale=0.42, usure=((176, 175, 172), 0.45))                 # tubes d’acier, poudre gris titane
+ A.matiere('ressort_clair', (188, 187, 181), 0.40, alea=0.04, var=0.06, sale=0.34, usure=((120, 116, 110), 0.35))               # ressorts laqués blanc cassé
+-A.matiere('magnesium', (96, 91, 83), 0.50, 0.55, alea=0.07, var=0.10, sale=0.42, usure=((150, 146, 138), 0.45), grain='fonte')  # carters latéraux, bronze sourd
+-A.matiere('noir_moteur', (38, 39, 41), 0.50, 0.25, alea=0.07, var=0.10, sale=0.46, usure=((128, 126, 122), 0.55), grain='fonte')       # cylindre peint, arêtes à nu
++A.matiere('carter_brut', (170, 170, 166), 0.50, 0.55, alea=0.07, var=0.10, sale=0.44, usure=((192, 191, 188), 0.4), grain='plastique')          # demi-carters et culasse, aluminium coulé nu : grain fin
++A.matiere('magnesium', (88, 89, 92), 0.46, 0.45, alea=0.05, var=0.08, sale=0.36, usure=((158, 157, 154), 0.45), grain='plastique')      # couvercles, graphite satiné
++A.matiere('noir_moteur', (36, 37, 39), 0.48, 0.20, alea=0.06, var=0.08, sale=0.42, usure=((128, 126, 122), 0.45), grain='plastique')       # fût peint
++A.matiere('noir_satin', (36, 37, 39), 0.45, alea=0.05, var=0.09, sale=0.40, usure=((74, 74, 76), 0.40))                        # plastique lisse, satiné : sans grain
++A.matiere('alu_brosse', (176, 177, 178), 0.40, 0.80, alea=0.03, var=0.07, sale=0.18, usure=((190, 190, 190), 0.3))              # enveloppe du silencieux
++A.matiere('zingue', (146, 144, 138), 0.42, 0.95, alea=0.07, var=0.12, sale=0.32)                                                 # visserie : moins claire que dans l’atelier, elle faisait des points blancs
+ A.matiere('envers', (150, 150, 150), 0.62, livree=1, alea=0.06, var=0.08, sale=0.85)                                          # dessous des ailes, teinté dans la masse, crotté
+ A.matiere('sangle', (34, 34, 35), 0.86, alea=0.10, var=0.05, sale=0.55, usure=((66, 66, 66), 0.4))                            # nylon tressé
+ A.matiere('chaine', (78, 74, 68), 0.38, 0.85, alea=0.12, var=0.14, sale=0.40)                                                 # acier gras
+ A.matiere('alu_anodise', (52, 53, 56), 0.36, 0.7, alea=0.04, var=0.08, sale=0.25, usure=((170, 170, 170), 0.6))               # aluminium anodisé noir
+ 
+ 
++# Les « rayures de branches » que l’atelier ajoute à toute livrée faisaient, sur les bandes noires de cette machine, des écailles rouges (la teinte du joueur y transparaît) : ce modèle peint les siennes (rayures, vecu), l’autre semis est éteint
++_bruit = A.bruit
++def _sans_branches(p, f=1.0, graine=0): return np.zeros(len(p), np.float32) if graine == 71 and f == 1.0 else _bruit(p, f, graine)
++A.bruit = _sans_branches
++
++
++# La cuisson du biseau brouille les tôles dont le bord est déjà roulé dans la maille (3 mm, deux ou trois points de carte) : le bord ondulait. Ces pièces gardent les normales de leur forme (une normale de cuisson opposée est écartée par la peinture)
++NETS = ('capotAv', 'aileAr', 'flanc')
++_cuire = A.cuire
++def _cuire_net(E, G, *a, **k):
++    z = dict(_cuire(E, G, *a, **k)); res = len(z['ao']); ic = np.where(G['cuit'])[0]; ici = np.isin(G['moule'], [i for i, m in enumerate(E.moules()) if m.nom in NETS])
++    T_, _, _ = A._tampon(G['px'][ic] * (res / A.W), np.ones((len(ic), 3)), res, res, False); T_ = T_.reshape(res, res); q = np.where(T_ >= 0, ic[T_], 0); m = (T_ >= 0) & ici[q]
++    z['biseau'] = z['biseau'].copy(); z['biseau'][m] = -A._nn(G['n'][q[m]].mean(1)); return z
++A.cuire = _cuire_net
++
++
+ # ===================================================================== aides
+ def conge(a, r, b, d):
+     """une arête r d’un filet (rang de points) devient deux rangs, à la distance d de part et d’autre : un congé, sans pli vif"""
+@@ -41,10 +63,9 @@
+     for sg in (-1, 1): M.motif(m @ T(0, 0, sg * e / 2) @ (np.eye(4) if sg > 0 else R((1, 0, 0), 180)), 2 * r, 2 * r, f, 0.0016)
+ 
+ 
+-def etrier(M, m, x, sg):
+-    """ce qui se lit sur un étrier : le logement du piston, ses deux vis, le joint des demi-corps ; m : son repère, x : la face du dehors, du côté sg"""
+-    n = m[:3, 0] * sg; M.rainure([app(m, (x, -0.002 + 0.0095 * math.cos(a), 0.0095 * math.sin(a))) for a in np.linspace(0, 2 * np.pi, 17)[:-1]], 0.0022, 0.0014, 0.6, True); M.vis([app(m, (x, -0.002, q)) for q in (-0.0185, 0.0185)], n, 0.0042, 'btr')
+-    M.rainure([app(m, (-0.006 * sg, 0.020, q)) for q in (-0.034, 0.034)], 0.0030, 0.0018, 0.7)
++def tourner(K, deg):
++    """un moule de loin tourné sur l’axe de la roue"""
++    m = R((1, 0, 0), deg); K.v = [tuple(q) for q in app(m, np.array(K.v))]; K.nn = [None if n is None else [tuple(q) for q in np.array(n) @ m[:3, :3].T] for n in K.nn]; return K
+ 
+ 
+ def fils(J, r, mat, *P, n=3):
+@@ -89,9 +110,29 @@
+ 
+ 
+ # ===================================================================== roues
+-SCULPT_AV = [('bloc', [(-0.10, 0.05), (0.17, 0.02), (0.46, 0.13), (0.46, 0.42), (0.17, 0.31), (-0.10, 0.34)]), ('epaule', 0.54, (0.50, 0.80), (0.56, 0.87))]
+-SCULPT_AR = [('bloc', [(-0.07, 0.04), (0.31, 0.10), (0.31, 0.36), (-0.07, 0.30)]), ('bloc', [(0.36, 0.44), (0.66, 0.50), (0.66, 0.78), (0.36, 0.72)]), ('epaule', 0.60, (0.92, 1.20), (0.98, 1.27))]
+-ROUE = {'av': dict(lj=0.138, face=0.030, pas=12, creux=0.0145, sc=SCULPT_AV, texte=('CRAMPON', '21-7-10  4 PLIS'), disque=-0.030), 'ar': dict(lj=0.206, face=0.008, pas=11, creux=0.0165, sc=SCULPT_AR, texte=('CRAMPON', '20-10-10  4 PLIS'), disque=None)}
++SCULPT_AV = [('bloc', [(-0.11, 0.05), (0.15, 0.02), (0.44, 0.12), (0.44, 0.40), (0.15, 0.30), (-0.11, 0.33)]), ('epaule', 0.53, (0.50, 0.78), (0.56, 0.86))]
++SCULPT_AR = [('bloc', [(-0.06, 0.04), (0.26, 0.09), (0.26, 0.37), (-0.06, 0.32)]), ('bloc', [(0.33, 0.50), (0.63, 0.55), (0.63, 0.83), (0.33, 0.78)]), ('epaule', 0.59, (0.93, 1.20), (0.98, 1.27))]
++ROUE = {'av': dict(lj=0.138, face=0.030, pas=16, creux=0.0145, sc=SCULPT_AV, texte=('CRAMPON', '21-7-10  4 PLIS'), disque=-0.030), 'ar': dict(lj=0.206, face=0.008, pas=15, creux=0.0165, sc=SCULPT_AR, texte=('CRAMPON', '20-10-10  4 PLIS'), disque=None)}
++
++
++def semelle(P, r, l, pas, creux, sc):
++    """ce qui se lit de près sur les crampons d’un pneu d’A.pneu : arête rompue, dessus râpé et plus clair, bord d’attaque usé, une lamelle un crampon sur deux ; entre eux, les filets de la carcasse"""
++    P.details = [d for d in P.details if not (d['genre'] == 'ligne' and d['larg'] == 0.0036)]; w = l / 2; pa = 2 * math.pi / pas; L = r * pa; cou = lambda x: r - 0.011 * np.clip(np.abs(x), 0, 1) ** 2.2; po, la = [], []
++    for i, g in enumerate(sc):
++        if g[0] == 'bloc': q = np.array(g[1]); c = q.mean(0); la += [(c, 0.16, (0.30, -0.35)[i % 2])] if i == 0 else []
++        else: x0, (a0, a1), (b0, b1) = g[1:]; q = np.array([(x0, a0), (1.0, b0), (1.40, b0 + 0.035), (1.40, b1 - 0.035), (1.0, b1), (x0, a1)]); la += [(np.array((x0 + 0.17, (a0 + a1 + (b0 + b1 - a0 - a1) * 0.42) / 2)), 0.105, 0.22)]
++        po.append(q * (w, L))
++    def f(Z):
++        rr = np.hypot(Z.P[:, 1], Z.P[:, 2]); a = np.arctan2(Z.P[:, 2], Z.P[:, 1]) / pa; x = Z.P[:, 0] / w; ra = (Z.N[:, 1] * Z.P[:, 1] + Z.N[:, 2] * Z.P[:, 2]) / rr; bas = np.clip(cou(x) - rr, 0, None); xe = np.where(x > 0.93, np.maximum(x, 0.93) + np.clip(bas - 0.004, 0, None) / w, x); Q = np.column_stack([xe * w, a * L]); n1 = A.fbm(Z.P, 60.0, 3, 171); n2 = A.bruit(Z.P, 420.0, 173); d = np.full(len(Q), -1.0); av = np.zeros(len(Q))
++        for q in po:
++            for dec in (-L, 0, L):
++                c = q + (0, dec); k = A.dedans(Q, c); e = A.dist_ligne(Q, c, True)
++                if k.any(): d[k] = e[0][k]; av[k] = np.clip(-e[2][k, 1] / np.maximum(e[0][k], 1e-6), 0, 1)                      # av : 1 le long du bord que le sol attaque
++        haut = (d >= 0) & (bas < 0.0045 + 0.6 * np.clip(xe - 0.9, 0, 1) * w) & (ra > 0.10); m = haut * A.marche(0.0030, 0.0, d); Z.h -= 0.0010 * m * (0.7 + 0.6 * n2); u = haut * np.clip(0.30 + 0.75 * n1, 0, 1); Z.col += (0.100 - Z.col) * (0.42 * u + 0.38 * m * (0.35 + 0.65 * av) * A.marche(0.35, 0.65, n1 * 0.5 + n2 * 0.5))[:, None]; Z.rug += (0.80 - Z.rug) * 0.5 * u; Z.h -= haut * 0.00035 * A.marche(0.58, 0.72, n2) * (0.4 + n1)
++        for (cx, ca), dl, pe in la:                                                              # lamelles : 1,6 mm de large, franches, sans terre
++            for dec in (-1, 0, 1): t = np.linspace(-dl, dl, 5); e = A.dist_ligne(Q, np.column_stack([(cx + t) * w, (ca + dec) * L + t * w * pe]))[0]; k = haut * A.marche(0.0013, 0.0006, e); Z.h -= 0.0030 * k; Z.occ *= 1 - 0.78 * k; Z.col *= (1 - 0.55 * k)[:, None]; Z.sale -= 1.5 * k
++        fo = (d < 0) & (ra > 0.45) & (bas > creux * 0.75) & (np.abs(x) < 0.94); Z.h += fo * 0.0004 * np.exp(-((np.abs((Z.P[:, 0] / 0.0125) % 1 - 0.5) * 0.0125) / 0.0009) ** 2)
++    vieux = P.peinture; P.peinture = f if vieux is None else lambda Z: (vieux(Z), f(Z)); return P
+ 
+ 
+ def jante_sport(d, l, face, nom, arriere=False, n=0, fen=8):
+@@ -101,7 +142,7 @@
+     n = n or (24 if arriere else 32); r, b = d / 2, l / 2; M = Maille(nom, 1.25); th = math.pi / fen; rv, q0 = r - 0.0205, 0.0665; a0 = -180 / fen
+     M.tour([(r + 0.0225, b + 0.0138), (r + 0.0160, b + 0.0172), (r - 0.0050, b + 0.0172), (rv, face + 0.0065)] if arriere else [(r + 0.0225, b + 0.0138), (r + 0.0090, b + 0.0172), (r - 0.0050, b + 0.0120), (rv, face + 0.0065)], n, 'alu_usine', VERS_X, vif=30 if arriere else 75, rep=fen, bande=True, a0=a0)
+     if arriere: M.vis([app(VERS_X, ((r + 0.0056) * math.cos(a), (r + 0.0056) * math.sin(a), b + 0.0172)) for a in np.arange(16) * math.pi / 8 + 0.2], None, 0.0046, 'btr', (120, 119, 115)); M.rainure([app(VERS_X, ((r - 0.0012) * math.cos(a), (r - 0.0012) * math.sin(a), b + 0.0172)) for a in np.linspace(0, 2 * np.pi, 49)[:-1]], 0.0018, 0.0012, 0.7, True)
+-    M.tour([(rv + 0.001, face - 0.002), (r - 0.0120, -b + 0.014), (r + 0.0225, -b - 0.0138)], 16, 'alu_mat', VERS_X, vif=50, rep=4, bande=True)                                # fût, côté frein
++    M.tour([(rv + 0.001, face - 0.002), (r - 0.0120, -b + 0.014), (r + 0.0225, -b - 0.0138)], 16, 'alu_mat', VERS_X, vif=50, rep=4, bande=True, dens=0.72)                                # fût, côté frein
+     h_ = PchipInterpolator([0, q0, q0 + 0.007, (q0 + rv) / 2, rv - 0.008, rv], [face - 0.0045, face - 0.0045, face + 0.0005, face + 0.0052, face + 0.0052, face + 0.0065]); G = Galbe('xy', lambda x, y: h_(np.minimum(np.hypot(x, y), rv)))
+     pol = lambda q, a: (q * math.cos(a), q * math.sin(a)); ri, re_ = q0 + 0.0090, rv - 0.0065; ai, ae = th * 0.50, th * 0.60
+     f = trace([(*pol(ri, -ai), 0.0080), (*pol(re_, -ae), 0.0090), (*pol(re_, ae), 0.0090), (*pol(ri, ai), 0.0080)], 1); k = n // fen
+@@ -135,18 +176,20 @@
+ PIGNON = V(-0.1360, 0.352, 0.128); RC0, RC1 = 0.0300, 0.0860                                     # pignon de sortie, rayons primitifs du pignon et de la couronne
+ 
+ 
+-def spires(r, d, h, tours, n, mat):
+-    """ressort hélicoïdal de 0 à h : comme A.ressort, mais le fil n’a que sa moitié du dehors, en deux facettes (quatre triangles par pan) : le corps cache l’autre"""
+-    M = Maille('ressort', 1.0); K = int(round(tours * n)); q = np.arange(K + 1) / n; p = 0.85; z = np.interp(q, [0, p, tours - p, tours], [d * 0.4, d * (0.4 + p), h - d * (0.4 + p), h - d * 0.4]); w = q * 2 * np.pi; an = np.radians((-82.0, 0.0, 82.0)); ca = M.carte(mat); pas = 2 * math.pi * r / n
+-    N = np.stack([np.cos(w)[:, None] * np.cos(an), np.sin(w)[:, None] * np.cos(an), np.broadcast_to(np.sin(an), (K + 1, 3))], -1); P = np.column_stack([r * np.cos(w), r * np.sin(w), z])[:, None] + N * d / 2; ids = [[M.som(c) for c in l] for l in P]; l = d / 2 * rad(82)
++def spires(r, d, h, tours, n, mat, serre=2.2):
++    """ressort hélicoïdal de 0 à h : fil fermé à quatre pans, normales rondes ; un demi-tour à plat contre chaque coupelle, « serre » spires serrées en haut puis le pas courant (double raideur). Un seul long ruban d’atlas : l’ombre cuite suit
++    vraiment le fil"""
++    M = Maille('ressort', 0.75); K = int(round(tours * n)); q = np.arange(K + 1) / n; pas_ = np.interp(q, [0, 0.5, 0.9, serre, serre + 0.6, tours - 0.95, tours - 0.5, tours], [0, 0, 0.60, 0.60, 1, 1, 0, 0]); z = np.concatenate([[0], np.cumsum((pas_[1:] + pas_[:-1]) / 2)]); z = d / 2 + (h - d) * z / z[-1]; w = q * 2 * np.pi; ca = M.carte(mat); l = d * math.pi / 4 * 0.95
++    ce = np.column_stack([r * np.cos(w), r * np.sin(w), z]); t = A._nn(np.gradient(ce, axis=0)); ra = np.column_stack([np.cos(w), np.sin(w), 0 * w]); up = A._nn(np.cross(ra, t)); up = up * np.sign(up[:, 2:3]); an = np.arange(5) * np.pi / 2; N = ra[:, None] * np.cos(an)[None, :, None] + up[:, None] * np.sin(an)[None, :, None]; ids = [[M.som(p) for p in a[:4]] for a in ce[:, None] + N * d / 2 * 1.06]; s_ = A._long(ce)
+     for i in range(K):
+-        for j in (0, 1): M.face((ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]), ca, ((0, j * l), (pas, j * l), (pas, (j + 1) * l), (0, (j + 1) * l)), (N[i, j], N[i + 1, j], N[i + 1, j + 1], N[i, j + 1]))
+-    return M
++        for j in range(4): k = (j + 1) % 4; M.face((ids[i][j], ids[i + 1][j], ids[i + 1][k], ids[i][k]), ca, ((s_[i], j * l), (s_[i + 1], j * l), (s_[i + 1], (j + 1) * l), (s_[i], (j + 1) * l)), (N[i, j], N[i + 1, j], N[i + 1, j + 1], N[i, j + 1]))
++    for i, sg in ((0, -1), (K, 1)): c = M.carte(mat); f = ids[i] if sg < 0 else ids[i][::-1]; M.face(f, c, ((0, 0), (l, 0), (l, l), (0, l)), [t[i] * sg] * 4)
++    M.peinture = lambda Z: Z.sale.__iadd__(0.45 * A.marche(0.45, 0.95, Z.P[:, 2] / h)); return M
+ 
+ 
+ def combine(e, hp, at, haut, bas, tours, sur_h, piece_b, **k):
+     """un combiné ressort-amortisseur entre hp (caisse) et at (bras) : trois pièces, trois moules"""
+-    L = float(np.linalg.norm(at - hp)); H, B, S, h = A.amortisseur(L, 0.0272, 0.0104, tours, 0.0184, haut, bas, mats=('acier_noir', 'alu_usine', 'ressort_clair', 'chrome'), n=8, pans=3, **k); S = spires(0.0272, 0.0116, h, tours, 9, 'ressort_clair'); axe = (0, 0, 1) if abs((at - hp)[0]) > 0.01 else (1, 0, 0); m = viser(hp, at, (0, 0, 1)); u = A._n(at - hp); a0, a1 = hp + u * haut, hp + u * (haut + h)
++    L = float(np.linalg.norm(at - hp)); H, B, S, h = A.amortisseur(L, 0.0272, 0.0104, tours, 0.0184, haut, bas, mats=('acier_noir', 'alu_usine', 'ressort_clair', 'chrome'), n=10, pans=3, **k); S = spires(0.0276, 0.0105, h, tours, 11, 'ressort_clair'); axe = (0, 0, 1) if abs((at - hp)[0]) > 0.01 else (1, 0, 0); m = viser(hp, at, (0, 0, 1)); u = A._n(at - hp); a0, a1 = hp + u * haut, hp + u * (haut + h)
+     for M, n in ((H, 'corps'), (B, 'tige'), (S, 'ressort')): M.nom = 'amorto_%s_%s' % (n, e)
+     K = Maille('amorto_loin'); K.tube([(0, 0, 0.010), (0, 0, L * 0.555)], 0.0195, 3, 'alu_usine'); K = A.de_loin(K, H); Q = Maille('ressort_loin'); [Q.tube([(0, 0, h * q - 0.008), (0, 0, h * q + 0.008)], 0.030, 3, 'ressort_clair') for q in (0.17, 0.50, 0.83)]; Q = A.de_loin(Q, S)
+     f, p = (E.paire_piece, E.paire) if '*' in e else (E.piece, E.pose)
+@@ -158,20 +201,33 @@
+     for e, i, x, y, z in (('av', 0, XAV, YAV, ZAV), ('ar', 1, XAR, YAR, ZAR)):
+         q = ROUE[e]; r, l = F['r'][i], F['l'][i]; c = V(x, y, z)
+         E.paire_piece('moyeu_%s*' % e, pivot=(KP, y, z) if e == 'av' else c, axe=V(HR[0] - BR[0], HR[1] - BR[1], 0) if e == 'av' else (0, 1, 0)); E.paire_piece('roue_%s*' % e, 'moyeu_%s*' % e, pivot=c, axe=(1, 0, 0))
+-        P = A.pneu(r, l, F['jante'], q['lj'], q['pas'], q['creux'], q['sc'], q['texte'], nom='pneu_' + e, descente=0.034, talon=False); J = jante_sport(F['jante'], q['lj'], q['face'], 'jante_' + e, e == 'ar'); K = jante_loin(J, F['jante'], q['lj'], q['face'])
+-        if e == 'av': xd = q['disque']; A.disque(J, xd, 0.082, 0.0038, 0.046, 14); percages(J, VERS_X @ T(0, 0, xd), 0.082, 0.046, 0.0038, 14); J.tour([(0.030, xd - 0.012), (0.049, xd + 0.002), (0.034, xd + 0.020), (0.034, q['face'] - 0.004)], 8, 'acier_noir', VERS_X, vif=30, bande=True)
+-        else: J.tour([(0.024, -0.170), (0.030, -0.050), (0.060, -0.012), (0.060, 0.0030)], 8, 'alu', VERS_X, vif=30, bande=True)                                 # moyeu arrière, cannelé sur l’axe
+-        E.paire_pneu(P, 'roue_%s*' % e, T(*c), A.pneu_loin(P, r, l, F['jante'], q['creux'])); E.paire(J, 'roue_%s*' % e, T(*c), K)
++        P = A.pneu(r, l, F['jante'], q['lj'], q['pas'], q['creux'], q['sc'], q['texte'], nom='pneu_' + e, descente=0.034, talon=False); semelle(P, r, l, q['pas'], q['creux'], q['sc']); J = jante_sport(F['jante'], q['lj'], q['face'], 'jante_' + e, e == 'ar'); K = jante_loin(J, F['jante'], q['lj'], q['face'])
++        if e == 'av': xd = q['disque']; A.disque(J, xd, 0.082, 0.0038, 0.046, 18); percages(J, VERS_X @ T(0, 0, xd), 0.082, 0.046, 0.0038, 18); J.tour([(0.030, xd - 0.012), (0.049, xd + 0.002), (0.034, xd + 0.020), (0.034, q['face'] - 0.004)], 11, 'acier_noir', VERS_X, vif=30, bande=True)
++        else: J.tour([(0.0163, -0.1760), (0.0255, -0.1750), (0.0280, -0.1715), (0.0300, -0.0500), (0.0600, -0.0120), (0.0600, 0.0030)], 11, 'alu_mat', VERS_X, vif=32, bande=True); J.tour([(0.0163, -0.1970), (0.0215, -0.1960), (0.0215, -0.1830), (0.0163, -0.1820)], 6, 'zingue', VERS_X, vif=25, bande=True)                                 # moyeu arrière, fermé sur l’axe, et son contre-écrou
++        # de loin, autant de crampons que de près, au même angle : l’ombre portée du jeu, faite avec eux, ne tombe plus à côté
++        E.paire_pneu(P, 'roue_%s*' % e, T(*c), tourner(A.pneu_loin(P, r, l, F['jante'], q['creux'], q['pas']), 360 / q['pas'] * (sum(q['sc'][-1][2]) + sum(q['sc'][-1][3])) / 4)); E.paire(J, 'roue_%s*' % e, T(*c), K)
++
++
++def demi_etriers(M, m, sg, ep=0.0040, mat='noir_satin', l=1.0):
++    """étrier flottant à cheval sur le disque (repère m : x l’axe de la roue, 0 dans le plan du disque, y vers le dehors du disque ; sg : côté du piston) : deux demi-corps écartés de 8 mm, leur pont au-dessus de la piste, les plaquettes,
++    le bossage du piston et les deux colonnettes"""
++    c = trace([(-0.034, -0.020, 0.008), (0.034, -0.020, 0.008), (0.036, 0.012, 0.012), (0.020, 0.024, 0.010), (-0.020, 0.024, 0.010), (-0.036, 0.012, 0.012)], 1) * (l, 1); w = lambda s: m @ repere(V(s * (ep / 2 + 0.0040), 0, 0), (0, 0, -s), (0, 1, 0))
++    M.extrude(c * (-1, 1), 0.0230, w(sg), mat, faces='Zz', ch=0.0040, vif=50); M.extrude(c, 0.0110, w(-sg), mat, faces='Zz', ch=0.0030, vif=50); M.boite((0.016 + ep, 0.0080, 0.044 * l), m @ T(0, 0.0190, 0), mat, sans='xX')
++    for s in (-1, 1): M.boite((0.0040, 0.026, 0.050 * l), m @ T(s * (ep / 2 + 0.0024), -0.006, 0), 'acier', sans='xXyY'[0:2] if s * sg < 0 else 'x' if s < 0 else 'X')
++    p = w(sg) @ T(0, -0.002, 0.0228); M.tour([(0.0150, 0), (0.0145, 0.0040), (0, 0.0050)], 9, mat, p, vif=35); M.rainure([app(p, (0.0118 * math.cos(a), 0.0118 * math.sin(a), 0.0044)) for a in np.linspace(0, 2 * np.pi, 21)[:-1]], 0.0020, 0.0012, 0.6, True); M.repete(tete_vis(0.0052, 0.0050), [w(sg) @ T(s * 0.0268 * l, 0.004, 0.0228) for s in (-1, 1)]); return w(sg)
+ 
+ 
+ def fusee():
+-    """porte-moyeu forgé entre les deux rotules, étrier de frein, bras de direction"""
+-    M = Maille('fusee', 0.8); z = ZAV; xd = XAV + ROUE['av']['disque']; k = KP
+-    M.tour([(0, -0.024), (0.024, -0.026), (0.034, -0.019), (0.034, 0.012), (0.026, 0.018), (0.026, xd - k - 0.010)], 9, 'alu', T(k, YAV, z) @ VERS_X, vif=35); M.vis((k - 0.024, YAV, z), (-1, 0, 0), 0.0100, 'six')
+-    for p, l in ((BR + (0, 0, z), 1.0), (HR + (0, 0, z), 1.0)): d = abs(p[1] - YAV); M.boite((0.030, 0.026, d + 0.004), viser(V(k + 0.004, YAV, z), p + V(0.004, 0, 0), (0, 0, 1)) @ T(0, 0, d / 2 + 0.004), 'alu', effile=(0.72, 0.8), sans='z')
+-    m = T(xd, YAV, z) @ R((1, 0, 0), -34) @ T(0, 0.0705, 0); M.boite((0.042, 0.038, 0.070), m, 'noir_moteur', effile=(0.84, 0.80)); M.boite((0.022, 0.028, 0.050), m @ T(-0.028, -0.002, 0), 'alu', effile=(0.85, 0.85)); M.vis([app(m, (0.004, 0.0195, q_)) for q_ in (-0.020, 0.020)], None, 0.0050, 'six'); etrier(M, m, -0.039, -1)
+-    M.tube(lisse([HR + V(-0.030, 0.021, z + 0.010), HR + V(-0.032, 0.022, z - 0.026), app(m, (-0.028, 0.011, 0.006))], 3), 0.0042, 4, 'caoutchouc')                              # flexible de frein, de la rotule à l’étrier
+-    M.tube([V(k - 0.002, YAV - 0.004, z + 0.022), V(0.418, 0.306, z + 0.066), TIR[1] - V(0, 0.017, 0)], [0.0120, 0.0095, 0.0080], 6, 'alu', plat=0.7); return M
++    """porte-moyeu forgé en trois sections entre les deux rotules, soufflets et écrous crénelés ; étrier de frein, bras de direction droit"""
++    M = Maille('fusee', 1.0); z = ZAV; xd = XAV + ROUE['av']['disque']; k = KP; S = []
++    for y, x, lx, lz in ((0.1890, BR[0] + 0.001, 0.042, 0.038), (0.2080, BR[0] + 0.002, 0.040, 0.036), (0.2095, k + 0.0170, 0.018, 0.030), (0.2280, k + 0.0170, 0.020, 0.032), (0.2430, k + 0.0180, 0.026, 0.056), (YAV, k + 0.0170, 0.030, 0.064), (0.2910, k + 0.0170, 0.026, 0.056), (0.3060, k + 0.0150, 0.020, 0.030), (0.3180, HR[0] + 0.003, 0.040, 0.034), (0.3340, HR[0] + 0.002, 0.042, 0.036)): e = 0.30; a, b = lx / 2, lz / 2; S.append([(x + p, y, z + q) for p, q in ((-a, -b * (1 - e)), (-a * (1 - e), -b), (a * (1 - e), -b), (a, -b * (1 - e)), (a, b * (1 - e)), (a * (1 - e), b), (-a * (1 - e), b), (-a, b * (1 - e)))])
++    M.anneaux(S, 'alu_mat', vif=62, bouts='df')
++    M.tour([(0, -0.0170), (0.0120, -0.0165), (0.0130, -0.0040), (0.0225, -0.0030), (0.0240, 0.0150), (0.0240, xd - k - 0.0110)], 10, 'zingue', T(k + 0.004, YAV, z) @ VERS_X, vif=35, mats=['zingue', 'zingue', 'alu_mat', 'alu_mat', 'alu_mat']); M.vis((k - 0.0130, YAV, z), (-1, 0, 0), 0.0100, 'six')
++    for p, sg in ((BR + (0, 0, z), 1), (HR + (0, 0, z), -1)):                                        # rotule : soufflet à deux plis entre le bras et le porte-moyeu, écrou crénelé de l’autre côté du bossage
++        d = 0.0125 if sg > 0 else 0.0135; m = viser(p + V(0, sg * d, 0), p + V(0, sg, 0)); M.tour([(0.0165, 0), (0.0180, 0.0020), (0.0130, 0.0040)] if sg > 0 else [(0.0165, -0.0010), (0.0175, 0.0010), (0.0130, 0.0030)], 9, 'caoutchouc', m, vif=80, bande=True); y1 = 0.2085 if sg > 0 else 0.3170; M.repete(tete_vis(0.0095, 0.0110), [viser(V(p[0] - 0.0075, y1, p[2]), V(p[0] - 0.0075, y1 + sg, p[2]))])
++    m = T(xd, YAV, z) @ R((1, 0, 0), -34) @ T(0, 0.0665, 0); w = demi_etriers(M, m, -1); M.boite((0.014, 0.030, 0.052), m @ T(-0.018, -0.030, 0), 'alu_mat', effile=(1, 0.8), sans='z')
++    M.tube(lisse([HR + V(-0.030, 0.021, z + 0.010), HR + V(-0.036, 0.030, z - 0.010), HR + V(-0.030, 0.026, z - 0.044), app(m, (-0.0270, 0.034, 0.004)), app(m, (-0.0180, 0.020, 0.004))], 7), 0.0042, 5, 'caoutchouc')                              # flexible de frein, de la rotule à l’étrier
++    a, b = V(k + 0.0140, YAV - 0.002, z + 0.020), TIR[1] - V(0, 0.0170, 0); M.tube([a, a + (b - a) * 0.45, b], [0.0150, 0.0115, 0.0100], 8, 'alu_mat', plat=0.62); M.tour([(0.0085, -0.0065), (0.0135, -0.0060), (0.0135, 0.0060), (0.0085, 0.0065)], 9, 'alu_mat', viser(b, b + V(0, 1, 0)), vif=30); M.repete(tete_vis(0.0085, 0.0075), [viser(b - V(0, 0.0060, 0), b - V(0, 1, 0))]); return M
+ 
+ 
+ TIR = (V(0.030, 0.404, -0.4120), V(0.3980, 0.2980, -0.5400))                                    # biellettes : derrière le pied de la colonne et les montants, au bras de fusée
+@@ -180,10 +236,11 @@
+ def trains():
+     z = ZAV; ro, rh = BR + (0, 0, z), HR + (0, 0, z)
+     E.paire_piece('triBas_av*', pivot=BB + (0, 0, z), axe=(0, 0, 1), bout=ro, sur='moyeu_av*'); E.paire_piece('triHaut_av*', pivot=HB + (0, 0, z), axe=(0, 0, 1), bout=rh, sur='moyeu_av*')
+-    M = A.triangle(BB + (0, 0, z - 0.128), BB + (0, 0, z + 0.120), ro, 0.0128, 0.022, n=6, patte=BAV, nom='triBas'); E.paire(M, 'triBas_av*', loin=fils(M, 0.0150, 'acier_noir', *[[BB + (0, 0, z + q), (BB + ro + (0, 0, z + q)) / 2 + (0, 0.020, 0), ro] for q in (-0.128, 0.120)]))
+-    M = A.triangle(HB + (0, 0, z - 0.105), HB + (0, 0, z + 0.098), rh, 0.0105, 0.004, n=6, palier=0.036, nom='triHaut'); E.paire(M, 'triHaut_av*', loin=fils(M, 0.0125, 'acier_noir', *[[HB + (0, 0, z + q), rh] for q in (-0.105, 0.098)]))
++    mb = M = A.triangle(BB + (0, 0, z - 0.128), BB + (0, 0, z + 0.120), ro, 0.0128, 0.022, n=6, patte=BAV, nom='triBas'); E.paire(M, 'triBas_av*', loin=fils(M, 0.0150, 'acier_noir', *[[BB + (0, 0, z + q), (BB + ro + (0, 0, z + q)) / 2 + (0, 0.020, 0), ro] for q in (-0.128, 0.120)]))
++    mh = M = A.triangle(HB + (0, 0, z - 0.105), HB + (0, 0, z + 0.098), rh, 0.0105, 0.004, n=6, palier=0.036, nom='triHaut'); E.paire(M, 'triHaut_av*', loin=fils(M, 0.0125, 'acier_noir', *[[HB + (0, 0, z + q), rh] for q in (-0.105, 0.098)]))
++    for M, p in ((mb, ro), (mh, rh)): M.tour([(0, -0.0225), (0.0160, -0.0215), (0.0198, -0.0170), (0.0198, 0.0085), (0.0150, 0.0130)] if p is ro else [(0.0150, -0.0130), (0.0198, -0.0085), (0.0198, 0.0170), (0.0160, 0.0215), (0, 0.0225)], 10, 'acier_noir', T(*p) @ R((1, 0, 0), -90), vif=32, bande=True); M.rainure([p + (0.0198 * math.cos(a), (0.0050 if p is ro else -0.0050), 0.0198 * math.sin(a)) for a in np.linspace(0, 2 * np.pi, 25)[:-1]], 0.0022, 0.0014, 0.6, True)          # coupelles de rotule
+     M = Maille('durite_av', 0.8); M.tube([V(0.1070, 0.4690, z + 0.085), V(0.1200, 0.4850, z + 0.076), V(0.1560, 0.4845, z + 0.064), V(0.2220, 0.4480, z + 0.053), rh + V(-0.090, 0.026, 0.034), rh + V(-0.030, 0.021, 0.010)], 0.0042, 4, 'caoutchouc'); E.paire(M, 'triHaut_av*')
+-    combine('av*', HAV, BAV, HT, 0.098, 8.6, 'caisse', 'triBas_av*'); E.paire(fusee(), 'moyeu_av*')
++    combine('av*', HAV, BAV, HT, 0.098, 7.0, 'caisse', 'triBas_av*'); E.paire(fusee(), 'moyeu_av*')
+     E.piece('guidon', pivot=COL, axe=DIR); a, b = TIR; E.paire_piece('biellette_av*', 'guidon', pivot=a, axe=(0, 1, 0), bout=b, sur='moyeu_av*', etire=True); M = A.biellette(a, b, 0.0070, 'alu_mat'); E.paire(M, 'biellette_av*', loin=fils(M, 0.0085, 'alu_mat', [a, b])); E.meta['cinematique'] = {'av': A.cinematique(E, 'av')}
+ 
+ 
+@@ -202,40 +259,40 @@
+     M.tour([(0, -0.034), (0.0095, -0.033), (0.0095, 0.033), (0, 0.034)], 6, 'zingue', T(*BAR) @ VERS_X, vif=30)
+     M.tour([(0.0500, -0.082), (0.0500, -0.046), (0.0430, -0.036), (0.0430, 0.036), (0.0500, 0.046), (0.0500, 0.082)], 12, 'alu', T(*AXE) @ VERS_X, vif=30, bande=True)       # porte-roulements, excentrique de tension
+     for x in (-0.063, 0.063): M.vis([(x, YAR + 0.050 * math.cos(rad(a)), ZAR + 0.050 * math.sin(rad(a))) for a in (28, 152, 208, 332)], None, 0.0055, 'btr'); M.rainure([(x * 1.0, YAR + 0.050 * math.cos(q), ZAR + 0.050 * math.sin(q)) for q in np.linspace(0, 2 * np.pi, 33)[:-1]], 0.0026, 0.0016, 0.7, True)
+-    A_ = Maille(); A_.tour([(0.0165, 0.078), (0.0165, 0.335)], 8, 'acier', VERS_X); M.repete(A_, [T(*AXE), T(*AXE) @ R((0, 1, 0), 180)])
+-    m = T(0.137, YAR, ZAR) @ R((1, 0, 0), -52) @ T(0, 0.079, 0); M.boite((0.046, 0.040, 0.072), m, 'noir_moteur', effile=(0.84, 0.80)); M.boite((0.024, 0.030, 0.050), m @ T(0.030, -0.002, 0), 'alu', effile=(0.85, 0.85)); M.vis([app(m, (0.0, 0.0205, q)) for q in (-0.021, 0.021)], None, 0.0052, 'six'); etrier(M, m, 0.042, 1); bec = app(m, (0.012, 0.016, -0.016)), app(m, (0.014, 0.046, -0.022))
+-    M.boite((0.060, 0.012, 0.062), m @ T(-0.046, -0.018, 0), 'alu', sans='X')                                                                    # étrier, sa patte sur le porte-roulements
++    A_ = Maille(); A_.tour([(0.0165, 0.078), (0.0165, 0.335)], 11, 'acier', VERS_X); M.repete(A_, [T(*AXE), T(*AXE) @ R((0, 1, 0), 180)])
++    m = T(0.137, YAR, ZAR) @ R((1, 0, 0), -52) @ T(0, 0.0720, 0); demi_etriers(M, m, 1, 0.0042, l=1.08); bec = app(m, (0.012, 0.022, -0.012)), app(m, (0.010, 0.050, -0.020)); M.extrude(trace([(-0.030, 0.012, 0.008), (0.030, 0.012, 0.008), (0.024, -0.040, 0.012), (-0.024, -0.040, 0.012)], 1), 0.0070, m @ repere(V(-0.0070, 0, 0), (0, 0, 1), (0, 1, 0)), 'alu_mat', faces='Zz', vif=50)
++    M.boite((0.056, 0.022, 0.044), m @ T(-0.0420, -0.0320, 0), 'alu', sans='xX')                                                                    # étrier, sa chape vissée, sa patte sur le porte-roulements
+     G = Galbe('xz', lambda x, z: 0.1870 + 1.5 * np.clip(0.600 - z, 0, None) ** 1.5 + 1.5 * np.clip(z - 0.650, 0, None) ** 1.4, sens=-1); c = trace([(0, 0.548), (0.052, 0.548, 0.012), (0.116, 0.580, 0.014), (0.116, 0.664, 0.018), (0, 0.690)], 1); M_ = Maille(); M_.decoupe(G, c, 'acier_noir', pas=0.0, r=0.0, prof=0.0045, axe=True)
+     M_.symetrie(); M.ajoute(M_, T(0, -0.036, 0)); [M.boite((0.026, 0.0470, 0.0045), T(sg * 0.060, 0.1745, 0.622), 'acier_noir', sans='yY') for sg in (-1, 1)]; M.vis([(sg * 0.040, 0.1500, z) for sg in (-1, 1) for z in (0.62, 0.67)], (0, -1, 0), 0.006, 'btr'); K = Maille('bras_loin')
+     for sg in (-1, 1): K.anneaux([[(sg * (x + a * 0.015), y + b * h / 2, z) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for (x, y, z), w, h in (st[0], st[2], st[4])], 'alu', vif=62)
+     K.boite((0.142, 0.046, 0.150), T(0, 0.309, 0.360) @ R((1, 0, 0), 11), 'alu', sans='xXzZ'); K.tour([(0.0480, -0.082), (0.0480, 0.082)], 6, 'alu', T(*AXE) @ VERS_X); K.tube([AXE - V(0.300, 0, 0), AXE + V(0.300, 0, 0)], 0.0180, 3, 'acier'); E.pose(M, 'brasAr', loin=A.de_loin(K, M))
+-    M = Maille('durite_ar', 0.8); M.tube(lisse([(0.074, 0.372, 0.215), (0.112, 0.366, 0.300), (0.118, 0.350, 0.420), bec[1], bec[0]], 6), 0.0042, 4, 'caoutchouc'); E.pose(M, 'brasAr')
++    M = Maille('durite_ar', 0.8); M.tube(lisse([(0.074, 0.372, 0.215), (0.112, 0.366, 0.300), (0.118, 0.350, 0.420), bec[1], bec[0]], 10), 0.0042, 5, 'caoutchouc'); E.pose(M, 'brasAr')
+     # couronne et disque : ils tournent avec les roues
+     M = Maille('couronne', 1.1); m = T(PIGNON[0], YAR, ZAR) @ VERS_X; M.tour([(0.034, -0.0028), (RC1 - 0.0010, -0.0028), (RC1 + 0.0010, 0.0028), (0.034, 0.0028)], 20, 'acier', m, vif=30, rep=4, bande=False); M.tour([(0.0165, -0.014), (0.050, -0.0125), (0.050, -0.003)], 9, 'alu_anodise', m, vif=30); M.tour([(0.050, 0.003), (0.050, 0.0100), (0.030, 0.0120), (0.030, 0.044), (0.0480, -0.0812 - PIGNON[0])], 9, 'alu_anodise', m, vif=30, bande=True)                  # leurs moyeux coiffent le porte-roulements : joints à lèvre
+     for sg in (-1, 1):
+         M.motif(m @ T(0, 0, sg * 0.0028) @ (np.eye(4) if sg > 0 else R((1, 0, 0), 180)), 0.176, 0.176, lambda a, b: dict(h=-0.0026 * ((np.abs((np.arctan2(b, a) / (2 * np.pi) * 40) % 1 - 0.5) < 0.24) & (np.hypot(a, b) > RC1 - 0.0052)), col=(12, 12, 12), op=((np.abs((np.arctan2(b, a) / (2 * np.pi) * 40) % 1 - 0.5) < 0.24) & (np.hypot(a, b) > RC1 - 0.0052)) * 0.95 + ((np.abs((np.arctan2(b, a) / (2 * np.pi) * 8) % 1 - 0.5) < 0.30) & (np.abs(np.hypot(a, b) - 0.0655) < 0.0065)) * 0.92), 0.004)      # dents et ajours, peints
+     E.pose(M, 'roue_arG')
+-    M = Maille('disque_ar', 1.0); A.disque(M, 0.1370, 0.0880, 0.0042, 0.046, 16); percages(M, VERS_X @ T(0, 0, 0.1370), 0.0880, 0.046, 0.0042, 16); M.tour([(0.0480, 0.0812), (0.034, 0.090), (0.052, 0.1335), (0.052, 0.1405), (0.030, 0.1425), (0.030, 0.170), (0.0165, 0.172)], 10, 'alu_anodise', VERS_X, vif=30, bande=True); E.pose(M, 'roue_arD', T(0, YAR, ZAR))
++    M = Maille('disque_ar', 1.0); A.disque(M, 0.1370, 0.0880, 0.0042, 0.046, 20); percages(M, VERS_X @ T(0, 0, 0.1370), 0.0880, 0.046, 0.0042, 20); M.tour([(0.0480, 0.0812), (0.034, 0.090), (0.052, 0.1335), (0.052, 0.1405), (0.030, 0.1425), (0.030, 0.170), (0.0165, 0.172)], 10, 'alu_anodise', VERS_X, vif=30, bande=True); E.pose(M, 'roue_arD', T(0, YAR, ZAR))
+     # chaîne : tendue du pignon à la couronne, elle garde ses deux bouts dans toutes les poses
+     E.piece('chaine', pivot=PIGNON, axe=(1, 0, 0), bout=(PIGNON[0], YAR, ZAR), sur='brasAr', etire=True); a, b = PIGNON[1:], V(YAR, ZAR); d = b - a; D = np.linalg.norm(d); u = d / D; w = V(u[1], -u[0]); w = w if w[0] > 0 else -w; s_ = math.asin((RC1 - RC0) / D); c = []
+     for ce, r, a0, a1, n in ((a, RC0, math.pi / 2 + s_, 1.5 * math.pi - s_, 4), (b, RC1, -math.pi / 2 - s_, math.pi / 2 + s_, 8)):
+         for q in np.linspace(a0, a1, n + 1): c.append(ce + (u * math.cos(q) + w * math.sin(q)) * r)
+-    c = np.array(c); ha, ba = (c[-1] + c[0]) / 2 + (-0.0035, 0), (c[4] + c[5]) / 2 + (-0.0050, 0); c = np.vstack([c[:5], ba, c[5:], ha, c[:1]]); P = np.column_stack([np.full(len(c), PIGNON[0]), c]); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); M = Maille('chaine', 1.6); M.tube(P, 0.0088, 4, 'chaine', haut=(1, 0, 0), a0=45)
++    c = np.array(c); ha, ba = (c[-1] + c[0]) / 2 + (-0.0035, 0), (c[4] + c[5]) / 2 + (-0.0050, 0); c = np.vstack([c[:5], ba, c[5:], ha, c[:1]]); P = np.column_stack([np.full(len(c), PIGNON[0]), c]); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); M = Maille('chaine', 1.3); M.tube(P, 0.0088, 4, 'chaine', haut=(1, 0, 0), a0=45)
+     def maillons(Z):
+         d_, i, k = np.full(len(Z.P), 9.0), np.zeros(len(Z.P)), 0
+         for q in range(len(P) - 1): e = P[q + 1] - P[q]; l = e @ e; v = np.clip(((Z.P - P[q]) @ e) / l, 0, 1); g = np.linalg.norm(Z.P - P[q] - v[:, None] * e, axis=1); o = g < d_; d_[o] = g[o]; i[o] = (L[q] + v[o] * math.sqrt(l))
+         n = round(L[-1] / 0.01588 / 2) * 2; s = i / L[-1] * n; f = s % 1; ext = (np.floor(s) % 2) < 0.5; cote = np.abs(Z.N[:, 0]) > 0.6; e = np.abs(f - 0.5); axe_ = np.minimum(f, 1 - f) * 0.01588
+         Z.h += np.where(cote, np.where(ext, 0.0012, 0.0) - 0.0018 * (e > 0.42) * ext + 0.0010 * (axe_ < 0.0026), np.where(e < 0.27, -0.0045, 0.0)); k = np.where(cote, np.where(axe_ < 0.0026, 1.35, np.where(ext, 1.0, 0.62)), np.where(e < 0.27, 0.28, 0.9)); Z.col *= k[:, None]
+     M.peinture = maillons; E.pose(M, 'chaine')
+-    combine('ar', HAR, BAR, 0.046, 0.086, 6.4, 'caisse', 'brasAr')
++    combine('ar', HAR, BAR, 0.046, 0.086, 5.6, 'caisse', 'brasAr')
+ 
+ 
+ # ===================================================================== cadre
+ def cadre():
+     """berceau double de tubes ronds, tours d’amortisseurs, boucle arrière ; platines de bras découpées, goussets, cordons"""
+     M = Maille('berceau', 0.6); c = 'cadre'
+-    M.tube(coude([(0.068, 0.352, -0.848), (0.078, 0.2885, -0.775), (0.080, 0.2870, -0.500), (0.108, 0.2730, -0.300), (0.108, 0.2680, 0.070), (0.108, 0.3000, 0.168)], (0, 0.05, 0.08, 0.08, 0.06, 0), 1), 0.0140, 6, c, bouts='d')
+-    M.tube(coude([(0.120, 0.7180, -0.716), (0.119, 0.7180, -0.540), (0.103, 0.7560, -0.350), (0.099, 0.7690, -0.100), (0.101, 0.7050, 0.135), (0.108, 0.5450, 0.222), (0.108, 0.3600, 0.206)], (0, 0.08, 0.10, 0.12, 0.09, 0.08, 0), 2), 0.0140, 7, c, bouts='d')
++    M.tube(coude([(0.068, 0.352, -0.848), (0.078, 0.2885, -0.775), (0.080, 0.2870, -0.500), (0.108, 0.2730, -0.300), (0.108, 0.2680, 0.070), (0.108, 0.3000, 0.168)], (0, 0.05, 0.08, 0.08, 0.06, 0), 1), 0.0140, 7, c, bouts='d')
++    M.tube(coude([(0.120, 0.7180, -0.716), (0.119, 0.7180, -0.540), (0.103, 0.7560, -0.350), (0.099, 0.7690, -0.100), (0.101, 0.7050, 0.135), (0.108, 0.5450, 0.222), (0.108, 0.3600, 0.206)], (0, 0.08, 0.10, 0.12, 0.09, 0.08, 0), 2), 0.0140, 8, c, bouts='d'); M.boite((0.0052, 0.0250, 0.0560), T(0.1200, 0.7175, -0.7340), c, sans=''); M.repete(tete_vis(0.0062, 0.0056), [T(0.1226, 0.7175, -0.7500) @ VERS_X])          # leur bout d’avant : une patte soudée, vissée au support des optiques
+     M.tube([(0.1045, 0.7540, -0.3280), (0.1080, 0.5000, -0.3320), (0.1080, 0.2760, -0.2780)], 0.0135, 6, c); M.tube([(0.0790, 0.2890, -0.7560), (0.0900, 0.4520, -0.7440), (0.1180, 0.7120, -0.6900)], 0.0120, 6, c); M.tube([(0.0800, 0.2880, -0.5240), (0.0920, 0.4520, -0.5340), (0.1170, 0.7120, -0.5680)], 0.0120, 6, c)
+     M.tube(coude([(0.0985, 0.7560, -0.020), (0.0970, 0.7480, 0.200), (0.0930, 0.7690, 0.6860), (0, 0.7690, 0.6960)], (0, 0.2, 0.03, 0), 2), 0.0110, 6, c); M.tube([(0.1080, 0.4900, 0.2170), (0.0960, 0.7560, 0.4560)], 0.0110, 6, c)
+     for p, n, r in ((V(0.1048, 0.7400, -0.3283), (0, -1, 0), 0.0143), (V(0.1080, 0.2905, -0.2820), (0, 1, -0.24), 0.0143), (V(0.0795, 0.3040, -0.7550), (0, 1, 0.1), 0.0128), (V(0.0805, 0.3030, -0.5250), (0, 1, -0.05), 0.0128), (V(0.1078, 0.4960, 0.2220), (0, 0.72, 0.68), 0.0118), (V(0.0965, 0.7440, 0.4450), (0, -0.72, -0.68), 0.0118), (V(0.0985, 0.7535, -0.004), (0, 0, 1), 0.0118)): soudure(M, p, n, r)
+@@ -247,7 +304,10 @@
+     for y, x, zs in ((BB[1], 0.0925, (-0.128, 0.120)), (HB[1], 0.1025, (-0.105, 0.098))):                                                              # chapes des triangles
+         for dz in zs:
+             w = 0.0275 if y < 0.4 else 0.0235; h = 0.0205 if y < 0.4 else 0.0180; M.nappe(Nappe([[(x1, q, ZAV + dz + s_ * w) for x1, s_ in ((x + 0.034, -1), (x, -1), (x, 1), (x + 0.034, 1))] for q in (y - h, y + (h if y > 0.4 or dz < 0 else 0.010))], (), (1, 2)), 1, 1, 'acier_noir', bords='df', r=0, prof=0.0045)
+-            for s_ in (-1, 1): M.vis((BB[0] if y < 0.4 else HB[0], y, ZAV + dz + s_ * w), (0, 0, s_), 0.0085, 'six')          # têtes de l’axe
++            for s_ in (-1, 1):                                                                   # têtes de l’axe : modelées là où elles se montrent, devant et derrière ; peintes entre les deux chapes
++                p_ = V(BB[0] if y < 0.4 else HB[0], y, ZAV + dz + s_ * (w + 0.0004))
++                if s_ * dz > 0: M.repete(tete_vis(0.0085, 0.0065), [viser(p_, p_ + V(0, 0, s_))])
++                else: M.vis(p_, (0, 0, s_), 0.0085, 'six', (96, 95, 92))
+     y = HAV[1]; ch = trace([(0.108, y - 0.026), (0.112, y + 0.030), (0.140, y + 0.026), (HAV[0] + 0.017, y + 0.006), (HAV[0] + 0.013, y - 0.016), (HAV[0] - 0.012, y - 0.020)], 1)
+     for zz in (-1, 1): M.extrude(ch, 0.0040, T(0, 0, HAV[2] + zz * 0.0200 - 0.002), 'acier_noir', faces='Zz')
+     M.tour([(0, -0.031), (0.0095, -0.030), (0.0095, 0.030), (0, 0.031)], 6, 'zingue', T(*HAV), vif=30); E.paire(M, loin=0.3)
+@@ -267,40 +327,60 @@
+ CYL = T(0, 0.4580, -0.0920) @ R((1, 0, 0), -90 - 8)                                              # axe du cylindre : z vers le haut et l’avant, y vers l’avant
+ 
+ 
++def tete_vis(r=0.0050, h=0.0046, mat='zingue', pans=6):
++    """vis à tête modelée, en creux d’un seul patron : dix-huit triangles"""
++    e = Maille(); e.tour([(r, 0), (r * 0.98, h), (0, h * 1.12)], pans, mat, None, vif=25, bande=True); return e
++
++
++def couronne_vis(M, m, rayon, angles, r=0.0050, h=0.0046, mat='zingue'):
++    """des vis en couronne autour de l’axe z du repère m"""
++    M.repete(tete_vis(r, h, mat), [m @ T(rayon * math.cos(rad(a)), rayon * math.sin(rad(a)), 0) @ R((0, 0, 1), a * 1.7) for a in angles])
++
++
+ def moteur():
+-    """gros monocylindre à double arbre : carter en deux moitiés, couvercles boulonnés, fût noir à ailettes affleurées, culasse nue"""
+-    M = Maille('carter', 0.75); dr = lambda x: repere(V(x, 0, 0), (0, 0, -1), (0, 1, 0)); ga = lambda x: repere(V(-x, 0, 0), (0, 0, 1), (0, 1, 0))                     # repères de flanc : dehors = z ; à droite a = −z du quad, à gauche a = z
+-    c = trace([(-0.150, 0.284, 0.03), (0.112, 0.284, 0.03), (0.152, 0.318, 0.02), (0.156, 0.392, 0.03), (0.104, 0.446, 0.03), (-0.010, 0.460, 0.01), (-0.176, 0.474, 0.012), (-0.206, 0.415, 0.03), (-0.206, 0.335, 0.03)], 1)
+-    for m, s_ in ((dr(0.0), -1), (ga(0.0), 1)): M.extrude(c * (s_, 1), 0.0880, m, 'moteur', faces='Z', ch=0.0070, dens=0.8)
+-    M.rainure([(0.0006, a[1], a[0]) for a in lisse(np.vstack([c, c[:1]]), pas=0.03)], 0.0034, 0.0016, 0.6)                                                        # plan de joint des demi-carters
+-    M.vis([V(sg * 0.0885, y, z) for sg in (-1, 1) for z, y in ((-0.188, 0.330), (-0.190, 0.418), (0.140, 0.330), (0.142, 0.392), (0.000, 0.448))], None, 0.0052, 'btr')
+-    # à droite : embrayage et pompe à eau sous un même couvercle
+-    b = trace([(-0.128, 0.300, 0.02), (-0.040, 0.292, 0.03), (0.072, 0.290, 0.05), (0.130, 0.330, 0.05), (0.126, 0.410, 0.05), (0.040, 0.446, 0.05), (-0.040, 0.420, 0.05), (-0.120, 0.394, 0.03)], 1) * (-1, 1)
+-    M.extrude(b, 0.0200, dr(0.0880), 'magnesium', faces='Z', ch=0.0050); g = lambda x, z, y: T(x, y, z) @ VERS_X
+-    M.tour([(0.0700, 0), (0.0690, 0.0130), (0.0600, 0.0185), (0, 0.0190)], 16, 'magnesium', g(0.1080, 0.052, 0.368), vif=32, dens=1.1); M.rainure([app(g(0.1080, 0.052, 0.368), (0.0555 * math.cos(a), 0.0555 * math.sin(a), 0.0186)) for a in np.linspace(0, 2 * np.pi, 41)[:-1]], 0.0036, 0.0020, 0.6, True); M.vis([app(g(0.1080, 0.052, 0.368), (0.0635 * math.cos(rad(a)), 0.0635 * math.sin(rad(a)), 0.0165)) for a in range(0, 360, 60)], None, 0.0048, 'btr')
+-    M.tour([(0.0360, 0), (0.0350, 0.0140), (0.0200, 0.0220), (0, 0.0230)], 10, 'magnesium', g(0.1080, -0.082, 0.346), vif=40); M.vis([app(g(0.1080, -0.082, 0.346), (0.0310 * math.cos(rad(a)), 0.0310 * math.sin(rad(a)), 0.0150)) for a in (30, 150, 270)], None, 0.0042, 'btr')
+-    n = A.ecrire('450', 120, 1.25, 0.18, (30, 29, 27), 1.0); M.autocollant(dr(0.1255) @ T(-0.052, 0.368, 0), 0.066, 0.066 * 120 / n.shape[1], n, epais=0.010, relief=0.0009)
++    """monocylindre à eau, double arbre : demi-carters d’aluminium brut, couvercles graphite vissés, fût lisse et sa chaîne de distribution, culasse nue, cache-arbres à deux bosses ; il tient au cadre par quatre pattes"""
++    M = Maille('carter', 1.18); dr = lambda x: repere(V(x, 0, 0), (0, 0, -1), (0, 1, 0)); ga = lambda x: repere(V(-x, 0, 0), (0, 0, 1), (0, 1, 0))                     # repères de flanc : dehors = z ; à droite a = −z du quad, à gauche a = z
++    g = lambda x, z, y: T(x, y, z) @ VERS_X; h = lambda x, z, y: T(-x, y, z) @ R((0, 1, 0), -90)
++    c = trace([(-0.168, 0.284, 0.045), (0.100, 0.284, 0.040), (0.152, 0.316, 0.030), (0.157, 0.392, 0.034), (0.104, 0.443, 0.034), (-0.010, 0.456, 0.010), (-0.172, 0.472, 0.016), (-0.206, 0.420, 0.030), (-0.206, 0.322, 0.030)], 2)
++    for m, s_ in ((dr(0.0), -1), (ga(0.0), 1)): M.extrude(c * (s_, 1), 0.0880, m, 'carter_brut', faces='Z', ch=0.0085, dens=0.62, vif=60)
++    M.rainure([(0.0004, a[1], a[0]) for a in lisse(np.vstack([c, c[:1]]), pas=0.02)], 0.0026, 0.0018, 0.75); [M.nervure([(x, a[1], a[0]) for a in lisse(np.vstack([c, c[:1]]), pas=0.02)], 0.0050, 0.0014) for x in (-0.0050, 0.0058)]          # plan de joint des demi-carters, entre ses deux lèvres
++    M.vis([V(sg * 0.0885, y, z) for sg in (-1, 1) for z, y in ((-0.186, 0.332), (-0.188, 0.416), (0.138, 0.330), (0.140, 0.388), (-0.150, 0.455))], None, 0.0052, 'btr')
++    # à droite : embrayage et pompe à eau
++    b = trace([(-0.130, 0.300, 0.022), (-0.040, 0.292, 0.03), (0.072, 0.290, 0.05), (0.132, 0.330, 0.05), (0.128, 0.410, 0.05), (0.040, 0.446, 0.05), (-0.040, 0.420, 0.05), (-0.122, 0.394, 0.03)], 2) * (-1, 1)
++    M.extrude(b, 0.0200, dr(0.0880), 'magnesium', faces='Z', ch=0.0060, vif=60); M.vis([app(dr(0.1082), (*q, 0)) for q in ((0.118, 0.312), (0.112, 0.388), (0.030, 0.302), (-0.112, 0.318), (-0.122, 0.402), (-0.050, 0.436), (0.036, 0.412))], None, 0.0050, 'btr'); M.rainure([app(dr(0.0880), (*q, 0.0014)) for q in np.vstack([b, b[:1]])], 0.0026, 0.0014, 0.7)
++    E_ = g(0.1080, 0.052, 0.368); M.tour([(0.0705, 0), (0.0700, 0.0100), (0.0670, 0.0120), (0.0560, 0.0120), (0.0500, 0.0170), (0, 0.0200)], 22, 'magnesium', E_, vif=28, mats=['magnesium', 'alu_usine', 'magnesium', 'magnesium', 'magnesium']); couronne_vis(M, E_ @ T(0, 0, 0.0118), 0.0615, range(15, 375, 60))
++    P_ = g(0.1080, -0.082, 0.346); M.tour([(0.0360, 0), (0.0350, 0.0110), (0.0260, 0.0180), (0, 0.0195)], 12, 'magnesium', P_, vif=34); M.vis([app(P_, (0.0300 * math.cos(rad(a)), 0.0300 * math.sin(rad(a)), 0.0145)) for a in (30, 150, 270)], None, 0.0044, 'btr')
++    n = A.ecrire('450', 120, 1.35, 0.18, (196, 196, 192), 1.3); M.autocollant(dr(0.1262) @ T(-0.052, 0.368, 0), 0.080, 0.080 * 120 / n.shape[1], n, epais=0.010, relief=0.0009)
+     # à gauche : volant magnétique, carter de pignon (il cache l’entrée de la chaîne)
+-    b = trace([(-0.150, 0.310, 0.03), (-0.050, 0.292, 0.03), (0.020, 0.312, 0.03), (0.020, 0.420, 0.03), (-0.050, 0.436, 0.04), (-0.150, 0.412, 0.04)], 1); M.extrude(b, 0.0160, ga(0.0880), 'magnesium', faces='Z', ch=0.0045); h = lambda x, z, y: T(-x, y, z) @ R((0, 1, 0), -90)
+-    M.tour([(0.0580, 0), (0.0560, 0.0220), (0.0460, 0.0300), (0, 0.0320)], 14, 'magnesium', h(0.1040, -0.078, 0.362), vif=34, dens=1.1); M.vis([app(h(0.1040, -0.078, 0.362), (0.0500 * math.cos(rad(a)), 0.0500 * math.sin(rad(a)), 0.0280)) for a in range(30, 390, 72)], None, 0.0048, 'btr')
+-    b = trace([(0.072, 0.300, 0.02), (0.150, 0.292, 0.03), (0.182, 0.330, 0.02), (0.186, 0.380, 0.02), (0.150, 0.412, 0.03), (0.078, 0.410, 0.02)], 1); M.extrude(b, 0.0660, ga(0.0880), 'noir', faces='Z', effile=(1, 1)); [M.rainure([app(ga(0.1540), (z, y0, 0)), app(ga(0.1540), (z + 0.018, y1, 0))], 0.0070, 0.0040, 0.85) for z, y0, y1 in ((0.090, 0.322, 0.388), (0.110, 0.318, 0.392), (0.130, 0.318, 0.390))]
+-    K = Maille('carter_loin'); K.boite((0.190, 0.180, 0.350), T(0, 0.372, -0.026), 'moteur'); K.tour([(0.066, 0.0), (0, 0.002)], 8, 'magnesium', g(0.120, 0.052, 0.368)); E.pose(M, loin=A.de_loin(K, M))
+-    M = Maille('cylindre', 0.9); q = trace([(-0.0830, -0.0890, 0.026), (0.0830, -0.0890, 0.026), (0.0830, 0.0890, 0.026), (-0.0830, 0.0890, 0.026)], 1); M.extrude(q * 0.82, 0.146, CYL, 'noir_moteur', faces='', dens=0.6)
+-    A_ = Maille(); A_.extrude(q, 0.0074, None, 'noir_moteur', faces='Z', ch=0.0022, use=1.0, dens=0.7); M.repete(A_, [CYL @ T(0, 0, 0.018 + 0.0208 * k) for k in range(6)])
+-    M.extrude(q * (0.98, 1.0), 0.0760, CYL @ T(0, 0, 0.1430), 'moteur', faces='Zz', ch=0.0060, vif=50)                                                          # culasse
+-    for sx in (-1, 1):
+-        M.vis([app(CYL, (sx * 0.0815, y, 0.181)) for y in (-0.052, 0.052)], (sx, 0, 0), 0.0070, 'six'); [M.rainure([app(CYL, (sx * 0.0815, -0.062, z)), app(CYL, (sx * 0.0815, 0.062, z))], 0.0055, 0.0030, 0.7) for z in (0.157, 0.204)]
+-    u = np.array([(-0.0720, 0.219), (0.0720, 0.219), (0.0775, 0.240), (0.0630, 0.265), (0.0385, 0.270), (0.0145, 0.256), (-0.0145, 0.256), (-0.0385, 0.270), (-0.0630, 0.265), (-0.0775, 0.240)]); m = CYL @ repere(V(-0.0700, 0, 0), (0, 1, 0), (0, 0, 1)); M.extrude(u, 0.1400, m, 'magnesium', faces='Zz', ch=0.0040, vif=70)      # couvre-arbres à deux bosses
+-    M.vis([app(CYL, (sx * 0.0710, y, 0.2470)) for sx in (-1, 1) for y in (-0.050, 0.050)], (1, 0, 0), 0.0065, 'btr'); M.tour([(0.0100, 0), (0.0095, 0.031), (0.0075, 0.052)], 6, 'noir_mat', CYL @ T(-0.080, 0.012, 0.190) @ R((0, 1, 0), -78), vif=35, bande=True); M.tube(lisse([app(CYL, (-0.130, 0.012, 0.202)), app(CYL, (-0.146, 0.0, 0.236)), V(-0.112, 0.752, -0.086)], 3), 0.0040, 4, 'caoutchouc')      # bougie et son fil
++    b = trace([(-0.150, 0.310, 0.03), (-0.050, 0.292, 0.03), (0.020, 0.312, 0.03), (0.020, 0.420, 0.03), (-0.050, 0.436, 0.04), (-0.150, 0.412, 0.04)], 2); M.extrude(b, 0.0160, ga(0.0880), 'magnesium', faces='Z', ch=0.0055, vif=60); M.vis([app(ga(0.1042), (*q, 0)) for q in ((-0.140, 0.322), (-0.140, 0.398), (0.008, 0.322), (0.008, 0.410), (-0.054, 0.426))], None, 0.0048, 'btr')
++    H_ = h(0.1040, -0.078, 0.362); M.tour([(0.0585, 0), (0.0575, 0.0200), (0.0545, 0.0220), (0.0460, 0.0225), (0.0390, 0.0285), (0, 0.0310)], 20, 'magnesium', H_, vif=28, mats=['magnesium', 'alu_usine', 'magnesium', 'magnesium', 'magnesium']); couronne_vis(M, H_ @ T(0, 0, 0.0216), 0.0505, range(30, 390, 72), 0.0044); M.tour([(0.0095, 0), (0.0095, 0.0030), (0, 0.0034)], 8, 'noir', H_ @ T(0.012, -0.010, 0.0292), vif=30)
++    b = trace([(0.072, 0.300, 0.02), (0.150, 0.292, 0.03), (0.184, 0.328, 0.024), (0.188, 0.380, 0.024), (0.150, 0.414, 0.03), (0.078, 0.412, 0.02)], 2); M.extrude(b, 0.0660, ga(0.0880), 'noir', faces='Z', ch=0.0070, vif=60, dens=0.8); [M.rainure([app(ga(0.1540), (z, y0, 0)), app(ga(0.1540), (z + 0.018, y1, 0))], 0.0070, 0.0040, 0.90) for z, y0, y1 in ((0.090, 0.322, 0.388), (0.110, 0.318, 0.392), (0.130, 0.318, 0.390))]; M.vis([app(ga(0.1540), (*q, 0)) for q in ((0.084, 0.310), (0.164, 0.318), (0.166, 0.392), (0.086, 0.402))], None, 0.0052, 'btr')
++    K = Maille('carter_loin'); K.boite((0.190, 0.180, 0.350), T(0, 0.372, -0.026), 'carter_brut'); K.tour([(0.066, 0.0), (0, 0.002)], 8, 'magnesium', g(0.120, 0.052, 0.368)); M.peinture = ajours; E.pose(M, loin=A.de_loin(K, M))
++    M = Maille('cylindre', 1.12); fl = lambda e, p: trace([(-0.060 - e, -0.066 - e, 0.034), (0.064 + e, -0.066 - e, 0.034), (0.064 + e, 0.066 + e, 0.034), (-0.060 - e, 0.066 + e, 0.034), (-0.060 - e, 0.040, 0.008), (-0.086 - p, 0.032, 0.012), (-0.086 - p, -0.032, 0.012), (-0.060 - e, -0.040, 0.008)], 2)          # fût, et à gauche le puits de la chaîne de distribution
++    M.extrude(fl(0.0090, 0.004), 0.0110, CYL @ T(0, 0, -0.002), 'noir_moteur', faces='Z', dens=0.8, vif=60); M.extrude(fl(0, 0), 0.0960, CYL @ T(0, 0, 0.009), 'noir_moteur', faces='', vif=60); q_ = fl(0.0002, 0.0002); [M.nervure([app(CYL, (*p, z)) for p in np.vstack([q_, q_[:1]])], 0.0050, 0.0030) for z in (0.034, 0.056, 0.078)]
++    q = fl(0.0120, 0.005); M.extrude(q, 0.0760, CYL @ T(0, 0, 0.1050), 'carter_brut', faces='z', vif=60); M.rainure([app(CYL, (*p, 0.1072)) for p in np.vstack([q, q[:1]])], 0.0030, 0.0016, 0.75)                                                          # culasse, son joint
++    M.extrude(q * (1, 1.05), 0.0420, CYL @ T(0, 0, 0.1810), 'carter_brut', faces='z', vif=60); M.rainure([app(CYL, (*p, 0.1812)) for p in np.vstack([q, q[:1]])], 0.0030, 0.0014, 0.6)                                                              # boîte des arbres à cames
++    M.repete(tete_vis(0.0068, 0.0060), [CYL @ T(0.0752, y, z) @ VERS_X for y, z in ((-0.040, 0.128), (0.040, 0.128), (0.0, 0.166))] + [CYL @ T(-0.0905, y, z) @ R((0, 1, 0), -90) for y, z in ((-0.018, 0.128), (0.018, 0.200))])
++    [M.nervure([app(CYL, (sx * (0.0762 if sx > 0 else 0.0725), y - 0.012, 0.112)), app(CYL, (sx * (0.0762 if sx > 0 else 0.0725), y, 0.150)), app(CYL, (sx * (0.0762 if sx > 0 else 0.0725), y, 0.176))], 0.0070, 0.0026) for sx in (-1, 1) for y in (-0.058, 0.058)]
++    u = trace([(-0.0790, 0.2220), (0.0790, 0.2220), (0.0830, 0.2360, 0.008), (0.0720, 0.2680, 0.020), (0.0300, 0.2710, 0.016), (0.0140, 0.2540, 0.010), (-0.0140, 0.2540, 0.010), (-0.0300, 0.2710, 0.016), (-0.0720, 0.2680, 0.020), (-0.0830, 0.2360, 0.008)], 2); m = CYL @ repere(V(0, 0, 0), (0, 1, 0), (0, 0, 1)); B = Maille(); B.extrude(u, 0.0760, m, 'magnesium', faces='Z', ch=0.0065, vif=60); B.rainure([app(m, (*p, 0.0762)) for p in ((-0.078, 0.2262), (0.078, 0.2262))], 0.0030, 0.0014, 0.7)
++    [B.rainure([app(m, (y + 0.0150 * math.cos(a), 0.2480 + 0.0150 * math.sin(a), 0.0762)) for a in np.linspace(0, 2 * np.pi, 17)[:-1]], 0.0022, 0.0014, 0.6, True) for y in (-0.050, 0.050)]; B.symetrie(); M.ajoute(B)                      # cache-arbres à deux bosses, demi-lunes d’étanchéité
++    M.repete(tete_vis(0.0062, 0.0070, 'zingue'), [CYL @ T(sx * 0.052, sy * 0.0205, 0.2585) @ R((1, 0, 0), -sy * 38) for sx in (-1, 1) for sy in (-1, 1)])
++    M.tour([(0.0165, 0), (0.0160, 0.0220), (0.0110, 0.0270), (0.0105, 0.0400), (0, 0.0420)], 9, 'noir', CYL @ T(0, 0, 0.2520), vif=35, bande=True); M.boite((0.016, 0.026, 0.013), CYL @ T(0, -0.016, 0.2880), 'noir_mat', sans='y'); M.tube(lisse([app(CYL, (0, -0.028, 0.2880)), app(CYL, (-0.018, -0.052, 0.2900)), V(-0.066, 0.746, -0.110), V(-0.0895, 0.740, -0.170)], 7), 0.0036, 5, 'caoutchouc')      # bobine-crayon dans son puits, et son faisceau
+     # admission : pipe, corps de papillon, manchon vers la boîte à air
+-    a = app(CYL, (0, -0.086, 0.180)); M.tube(lisse([a, a + V(0, 0.006, 0.034), V(0, 0.660, 0.060)], 2), [0.0310, 0.0290, 0.0290], 9, 'caoutchouc'); M.tour([(0.0290, 0), (0.0330, 0.004), (0.0330, 0.050), (0.0290, 0.054)], 10, 'alu', viser((0, 0.652, 0.040), (0, 0.670, 0.100)), vif=30, bande=True); M.boite((0.030, 0.034, 0.030), T(0.044, 0.665, 0.070), 'noir', effile=(0.8, 0.8))
+-    M.tube([(0, 0.670, 0.090), (0, 0.694, 0.140)], [0.0310, 0.0400], 9, 'caoutchouc')
+-    K = Maille('cylindre_loin'); [K.boite((a, b, c), CYL @ T(0, 0, h), k, sans=q) for a, b, c, h, k, q in ((0.158, 0.170, 0.140, 0.075, 'noir_moteur', 'zZ'), (0.164, 0.178, 0.078, 0.182, 'moteur', ''), (0.140, 0.146, 0.044, 0.242, 'magnesium', 'z'))]; E.pose(M, loin=A.de_loin(K, M))
+-    M = Maille('annexes', 0.8); M.tour([(0, -0.062), (0.0270, -0.058), (0.0270, 0.052), (0.0170, 0.058), (0, 0.075)], 7, 'noir_moteur', T(0.012, 0.4785, 0.0400) @ VERS_X, vif=35, bande=True); M.tube(lisse([(-0.030, 0.503, 0.044), (-0.046, 0.556, 0.078), (-0.066, 0.640, 0.124), (-0.078, 0.708, 0.170)], 4), 0.0046, 4, 'caoutchouc')                  # démarreur et son câble
+-    m = T(0, 0.4060, -0.3000) @ R((1, 0, 0), -6); M.boite((0.150, 0.062, 0.150), m @ R((1, 0, 0), -90), 'alu_mat', ch=0.016, dens=0.9); M.tour([(0.0190, 0), (0.0190, 0.014), (0, 0.016)], 9, 'noir_lisse', m @ T(0.040, 0.074, 0) @ R((1, 0, 0), -90), vif=35); M.vis([app(m, (q, 0.050, -0.031)) for q in (-0.060, 0.060)] + [app(m, (q, -0.050, -0.031)) for q in (-0.060, 0.060)], None, 0.0055, 'six'); M.boite((0.206, 0.024, 0.0100), m @ T(0, 0.030, -0.0295), 'acier_noir')
+-    M.tube(lisse([app(m, (-0.050, -0.068, 0.010)), app(m, (-0.056, -0.088, 0.040)), V(-0.060, 0.337, -0.197)], 3), 0.0090, 4, 'caoutchouc'); M.tube(lisse([app(m, (0.055, 0.062, 0.028)), app(m, (0.074, 0.080, 0.060)), V(0.080, 0.452, -0.165)], 3), 0.0090, 4, 'caoutchouc')                     # réservoir d’huile du carter sec
+-    M.boite((0.030, 0.052, 0.040), T(-0.089, 0.7215, -0.205) @ R((1, 0, 0), 12), 'noir', ch=0.004); M.tube(lisse([(-0.097, 0.880, -0.320), (-0.112, 0.760, -0.300), (-0.1135, 0.7520, -0.120), (-0.112, 0.7560, 0.060), (-0.108, 0.7450, 0.240)], 6), 0.0070, 4, 'caoutchouc')                                                     # bobine, faisceau le long du cadre
++    a = app(CYL, (0, -0.0800, 0.156)); M.tube(lisse([a, a + V(0, 0.010, 0.030), V(0, 0.6560, 0.0260)], 3), [0.0330, 0.0305, 0.0300, 0.0300], 11, 'caoutchouc'); p, q_ = V(0, 0.6555, 0.0220), V(0, 0.6720, 0.0980); m = viser(p, q_); L = float(np.linalg.norm(q_ - p))
++    M.tour([(0.0300, -0.006), (0.0345, -0.004), (0.0345, 0.0080), (0.0285, 0.0110), (0.0285, 0.0560), (0.0340, 0.0590), (0.0340, 0.0700), (0.0300, 0.0720)], 13, 'alu', m, vif=30, bande=True, mats=['zingue', 'zingue', 'alu', 'alu', 'alu', 'zingue', 'zingue']); M.tube([app(m, (0, 0, L - 0.010)), app(m, (0, 0.003, L + 0.022)), V(0, 0.6960, 0.1420)], [0.0320, 0.0350, 0.0420], 11, 'caoutchouc')
++    M.boite((0.028, 0.034, 0.016), m @ T(0.0320, 0, 0.0330) @ VERS_X, 'noir', effile=(0.86, 0.86)); M.boite((0.014, 0.012, 0.016), m @ T(0.0440, -0.012, 0.0330), 'noir_mat', sans='x'); M.vis([app(m, (0.0402, s * 0.012, 0.0330)) for s in (-1, 1)], None, 0.0026, 'croix')                              # capteur de papillon et sa prise
++    M.tour([(0.0060, 0), (0.0220, 0.0010), (0.0190, 0.0050), (0.0220, 0.0090), (0.0060, 0.0100), (0, 0.0100)], 11, 'zingue', m @ T(-0.0290, 0, 0.0330) @ R((0, 1, 0), -90), vif=30, bande=True); M.tube(lisse([app(m, (-0.0340, 0.0200, 0.0330)), app(m, (-0.0340, 0.0340, 0.004)), V(-0.066, 0.742, -0.060), V(-0.060, 0.800, -0.180)], 7), 0.0034, 5, 'caoutchouc')          # poulie des gaz et son câble
++    K = Maille('cylindre_loin'); [K.boite((a, b, c), CYL @ T(0, 0, h_), k, sans=q) for a, b, c, h_, k, q in ((0.140, 0.140, 0.110, 0.055, 'noir_moteur', 'zZ'), (0.160, 0.160, 0.118, 0.164, 'carter_brut', 'zZ'), (0.150, 0.158, 0.046, 0.244, 'magnesium', 'z'))]; E.pose(M, loin=A.de_loin(K, M))
++    M = Maille('annexes', 0.95); M.tour([(0, -0.066), (0.0215, -0.064), (0.0255, -0.058), (0.0270, -0.056), (0.0270, 0.036), (0.0285, 0.0375), (0.0285, 0.0540), (0.0200, 0.0590), (0.0110, 0.0640), (0, 0.0648)], 13, 'noir_moteur', T(0.012, 0.4815, 0.0420) @ VERS_X, vif=35, bande=True, mats=['alu', 'alu', 'alu', 'noir_moteur', 'alu', 'alu', 'alu', 'alu', 'alu']); M.tour([(0.0062, 0), (0.0062, 0.0100), (0.0040, 0.0105), (0.0040, 0.0170), (0, 0.0175)], 6, 'zingue', T(-0.030, 0.5075, 0.0420) @ R((1, 0, 0), -90), vif=30, bande=True)
++    M.tube(lisse([(-0.030, 0.522, 0.042), (-0.040, 0.560, 0.066), (-0.062, 0.640, 0.120), (-0.078, 0.708, 0.170)], 7), 0.0048, 5, 'caoutchouc')                  # démarreur, sa borne et son câble
++    m = T(0, 0.4060, -0.3000) @ R((1, 0, 0), -6); M.boite((0.150, 0.062, 0.150), m @ R((1, 0, 0), -90), 'alu_mat', ch=0.016, dens=0.9); M.tour([(0.0190, 0), (0.0190, 0.014), (0, 0.016)], 10, 'noir_lisse', m @ T(0.040, 0.074, 0) @ R((1, 0, 0), -90), vif=35); M.vis([app(m, (q, 0.050, -0.031)) for q in (-0.060, 0.060)] + [app(m, (q, -0.050, -0.031)) for q in (-0.060, 0.060)], None, 0.0055, 'six'); M.boite((0.206, 0.024, 0.0100), m @ T(0, 0.030, -0.0295), 'acier_noir')
++    M.tube(lisse([app(m, (-0.050, -0.068, 0.010)), app(m, (-0.056, -0.088, 0.040)), V(-0.060, 0.337, -0.197)], 5), 0.0090, 6, 'caoutchouc'); M.tube(lisse([app(m, (0.055, 0.062, 0.028)), app(m, (0.074, 0.080, 0.060)), V(0.080, 0.452, -0.165)], 5), 0.0090, 6, 'caoutchouc')                     # réservoir d’huile du carter sec
++    M.boite((0.030, 0.052, 0.040), T(-0.089, 0.7215, -0.205) @ R((1, 0, 0), 12), 'noir', ch=0.004); M.tube(lisse([(-0.097, 0.880, -0.320), (-0.112, 0.760, -0.300), (-0.1135, 0.7520, -0.120), (-0.112, 0.7560, 0.060), (-0.108, 0.7450, 0.240)], 9), 0.0070, 5, 'caoutchouc')                                                     # calculateur, faisceau le long du cadre
+     E.pose(M, loin=0)
++    # pattes du moteur : deux devant, du carter aux montants du cadre ; deux en haut, de la culasse aux longerons
++    M = Maille('pattes_moteur', 1.0); q = Maille(); q.extrude(trace([(-0.160, 0.404, 0.012), (-0.160, 0.358, 0.014), (-0.215, 0.350, 0.02), (-0.318, 0.366, 0.014), (-0.330, 0.412, 0.014), (-0.215, 0.422, 0.03)], 1) * (-1, 1), 0.0042, dr(0.0898), 'acier_noir', faces='Zz', vif=50); q.repete(tete_vis(0.0080, 0.0070), [dr(0.0940) @ T(0.180, 0.383, 0), dr(0.0940) @ T(0.306, 0.390, 0)]); q.vis(app(dr(0.0942), (0.245, 0.386, 0)), (1, 0, 0), 0.0105, 'trou'); M.repete(q, [np.eye(4), MIROIR])
++    q = Maille(); q.extrude(trace([(-0.128, 0.6160, 0.012), (-0.090, 0.6160, 0.012), (-0.080, 0.650, 0.02), (-0.092, 0.752, 0.008), (-0.140, 0.752, 0.008), (-0.146, 0.650, 0.02)], 1) * (-1, 1), 0.0042, dr(0.0812), 'acier_noir', faces='Zz', vif=50); q.repete(tete_vis(0.0080, 0.0070), [dr(0.0854) @ T(0.109, 0.634, 0)]); q.vis(app(dr(0.0856), (0.112, 0.692, 0)), (1, 0, 0), 0.0105, 'trou'); M.repete(q, [np.eye(4), T(-0.0110, 0, 0.012) @ MIROIR]); E.pose(M, loin=0)
+     # radiateur, derrière la colonne et dans son plan ; ventilateur, durites
+     ce = COL - DIR * ((COL[1] - 0.602) / DIR[1]); av = np.cross(V(1, 0, 0), DIR); av = av if av[2] < 0 else -av; m = repere(ce - av * 0.0325, (-1, 0, 0), DIR); M = Maille('radiateur', 0.7)                              # z du repère : vers l’avant
+     M.boite((0.230, 0.200, 0.030), m, 'noir_mat', sans='xX', dens=0.6)
+@@ -308,26 +388,30 @@
+     for sx in (-1, 1):                                                                           # bacs sertis sur le faisceau, nervurés
+         for sz in (-1, 1): M.rainure([app(m, (sx * 0.1200, q, sz * 0.018)) for q in (-0.099, 0.099)], 0.0030, 0.0018, 0.6); M.vis([app(m, (sx * 0.1165, q, sz * 0.018)) for q in np.linspace(-0.090, 0.090, 10)], None, 0.0026, 'trou')
+         for q in np.linspace(-0.080, 0.080, 6): M.nervure([app(m, (sx * 0.1262, q, -0.018)), app(m, (sx * 0.1460, q, -0.010)), app(m, (sx * 0.1460, q, 0.010)), app(m, (sx * 0.1262, q, 0.018))], 0.0060, 0.0020)
+-    ail = lambda a, b: dict(h=-0.004 * (np.abs((b / 0.010) % 1 - 0.5) < 0.36) * (0.6 + 0.4 * (np.abs((a / 0.0032) % 1 - 0.5) < 0.3)), col=(64, 64, 66)); M.motif(m @ T(0, 0, 0.015), 0.228, 0.196, ail); M.motif(m @ T(0, 0, -0.015) @ R((0, 1, 0), 180), 0.228, 0.196, ail); M.tour([(0.080, 0), (0.080, 0.027), (0.070, 0.014), (0.030, 0.014), (0, 0.026)], 12, 'noir', m @ T(0, 0, -0.015) @ R((0, 1, 0), 180), vif=35)
+-    M.tour([(0.0150, 0), (0.0150, 0.014), (0.0195, 0.016), (0.0195, 0.025), (0, 0.027)], 9, 'zingue', m @ T(-0.131, 0.103, 0.004) @ R((1, 0, 0), -90), vif=35); K = Maille('radiateur_loin'); K.boite((0.292, 0.206, 0.034), m, 'noir_mat', sans='yY'); E.pose(M, loin=A.de_loin(K, M))
+-    M = Maille('durites', 0.8); a, b = app(m, (0.132, 0.072, -0.018)), app(m, (-0.132, -0.080, -0.018))
+-    M.tube(lisse([a, a + V(-0.002, 0.004, 0.030), V(-0.110, 0.662, -0.215), app(CYL, (-0.079, 0.040, 0.186))], 6), 0.0125, 5, 'caoutchouc'); M.tube(lisse([b, b + V(0.004, -0.006, 0.032), V(0.128, 0.440, -0.240), V(0.122, 0.386, -0.140), V(0.118, 0.365, -0.096)], 7), 0.0125, 5, 'caoutchouc'); E.pose(M, loin=0)
++    ail = lambda a, b: dict(h=-0.004 * (np.abs((b / 0.010) % 1 - 0.5) < 0.36) * (0.6 + 0.4 * (np.abs((a / 0.0032) % 1 - 0.5) < 0.3)), col=(64, 64, 66)); M.motif(m @ T(0, 0, 0.015), 0.228, 0.196, ail); M.motif(m @ T(0, 0, -0.015) @ R((0, 1, 0), 180), 0.228, 0.196, ail); M.tour([(0.080, 0), (0.080, 0.027), (0.070, 0.014), (0.030, 0.014), (0, 0.026)], 16, 'noir', m @ T(0, 0, -0.015) @ R((0, 1, 0), 180), vif=35)
++    M.tour([(0.0150, 0), (0.0150, 0.014), (0.0195, 0.016), (0.0195, 0.025), (0, 0.027)], 10, 'zingue', m @ T(-0.131, 0.103, 0.004) @ R((1, 0, 0), -90), vif=35); K = Maille('radiateur_loin'); K.boite((0.292, 0.206, 0.034), m, 'noir_mat', sans='yY'); E.pose(M, loin=A.de_loin(K, M))
++    M = Maille('durites', 0.8); a, b = app(m, (0.132, 0.072, -0.018)), app(m, (-0.132, -0.080, -0.018)); cu = app(CYL, (-0.0880, 0.026, 0.166)); po_ = app(g(0.1080, -0.082, 0.346), (0.0, 0.026, 0.010))
++    M.tube(lisse([a, a + V(-0.002, 0.004, 0.030), V(-0.114, 0.664, -0.205), cu + V(-0.012, 0.004, -0.008), cu + V(0.006, 0, 0)], 9), 0.0125, 7, 'caoutchouc'); M.tube(lisse([b, b + V(0.004, -0.006, 0.032), V(0.130, 0.446, -0.240), V(0.129, 0.396, -0.150), po_ + V(0.004, 0.006, -0.014), po_], 11), 0.0125, 7, 'caoutchouc')
++    M.tour([(0.0138, 0), (0.0145, 0.002), (0.0145, 0.010), (0.0138, 0.012)], 8, 'zingue', viser(cu + V(-0.004, 0.001, -0.003), cu + V(0.02, 0, 0)), vif=40, bande=True); E.pose(M, loin=0)
+ 
+ 
+ SIL = (V(0.198, 0.6260, 0.428), V(0.2320, 0.7020, 0.868))
+ 
+ 
+ def echappement():
+-    """tube coudé devant la culasse, passé dehors le long du cadre ; silencieux ovale relevé, tenu à la boucle arrière"""
+-    p0 = app(CYL, (0.016, 0.0880, 0.182)); P = lisse([p0, p0 + V(0.006, -0.012, -0.040), V(0.064, 0.562, -0.2700), V(0.118, 0.527, -0.2560), V(0.152, 0.508, -0.190), V(0.158, 0.502, -0.080), V(0.158, 0.508, 0.060), V(0.152, 0.538, 0.190), V(0.170, 0.594, 0.320), SIL[0]], 15); M = Maille('echappement', 0.85); M.tube(P, 0.0195, 7, 'inox')
++    """tube cintré devant la culasse, passé dehors le long du cadre ; silencieux ovale relevé, tenu à la boucle arrière"""
++    p0 = app(CYL, (0.016, 0.0800, 0.156)); n0 = CYL[:3, 1]; P = lisse([p0, p0 + n0 * 0.034 + V(0.002, -0.004, 0), V(0.052, 0.560, -0.2660), V(0.106, 0.528, -0.2620), V(0.148, 0.508, -0.202), V(0.158, 0.502, -0.080), V(0.158, 0.508, 0.060), V(0.152, 0.538, 0.190), V(0.170, 0.594, 0.320), SIL[0]], tol=0.0013); M = Maille('echappement', 1.10); M.tube(P, 0.0195, 9, 'inox')
+     def patine(Z): A.chauffe(Z, np.clip((Z.P[:, 2] + 0.26) / 0.80, 0, 1), Z.P[:, 2] < 0.40)
+-    M.peinture = patine; u = A._n(P[1] - P[0]); M.tour([(0.0300, 0.0), (0.0300, 0.0070), (0.0205, 0.0090)], 10, 'acier', viser(p0 - u * 0.001, p0 + u), vif=35)
+-    for q in (0.30, 0.97): i = int(q * (len(P) - 1)); d = A._n(P[i + 1] - P[i]) if i + 1 < len(P) else A._n(P[i] - P[i - 1]); soudure(M, P[i], d, 0.0195, 0.0070)
+-    m = viser(*SIL); l = float(np.linalg.norm(SIL[1] - SIL[0])); M.tour([(0.0200, -0.004), (0.0475, 0.036), (0.0518, 0.043), (0.0518, 0.060), (0.0518, l - 0.046), (0.0518, l - 0.020), (0.0420, l - 0.002), (0.0203, l + 0.003)], 16, 'alu_mat', m, vif=30, mats=['inox', 'noir', 'noir', 'alu_usine', 'noir', 'noir', 'noir'], oval=1.14); [M.rainure([app(m, (0.0518 * math.cos(a), 0.0518 * 1.14 * math.sin(a), q)) for a in np.linspace(0, 2 * np.pi, 41)[:-1]], 0.0030, 0.0018, 0.75, True) for q in (0.0605, l - 0.0465)]; M.tour([(0.0235, l), (0.0230, l + 0.026), (0.0185, l + 0.027), (0.0180, l - 0.012), (0, l - 0.012)], 10, 'inox', m, vif=30, mats=['inox', 'inox', 'noir_mat', 'noir_mat'])
+-    M.vis([app(m, (0.0518 * math.cos(rad(a)), 0.0518 * 1.14 * math.sin(rad(a)), q)) for a in range(0, 360, 45) for q in (0.051, l - 0.032)], None, 0.0034, 'btr')
+-    b = A.ecrire('SAUTERELLE', 90, 1.2, 0.16, (36, 37, 39), 1.0); M.autocollant(repere(app(m, (0.0518, 0, 0.174)), A._n(SIL[0] - SIL[1]), A._n(np.cross(V(1, 0, 0), A._n(SIL[0] - SIL[1])))), 0.172, 0.172 * 90 / b.shape[1], b, epais=0.016, relief=0.0)
+-    q = app(m, (0, 0, 0.300)); M.anneaux([[app(m, (0.0540 * math.cos(a), 0.0540 * 1.14 * math.sin(a), z)) for a in np.linspace(0, 2 * np.pi, 16)[:-1]] for z in (0.288, 0.312)], 'acier_noir', vif=30); a, b = q + V(-0.020, 0.048, 0), V(0.0945, 0.7640, 0.6200); M.boite((0.0045, 0.030, float(np.linalg.norm(b - a))), viser(a, b, (0, 0, 1)) @ T(0, 0, float(np.linalg.norm(b - a)) / 2), 'acier_noir', sans='zZ')
+-    K = Maille('echappement_loin'); K.tube([p0, (0.075, 0.556, -0.268), (0.155, 0.506, -0.180), (0.158, 0.505, 0.060), SIL[0]], 0.022, 3, 'inox'); K.tour([(0.030, 0.010), (0.052, 0.045), (0.052, l - 0.010), (0.020, l), (0, l)], 7, 'alu_usine', m, vif=35, mats=['noir', 'alu_usine', 'noir', 'noir_mat'], oval=1.14); E.pose(M, loin=A.de_loin(K, M))
++    M.peinture = patine; m = repere(p0, V(1, 0, 0), np.cross(n0, V(1, 0, 0))); M.tour([(0.0290, -0.010), (0.0290, 0.002), (0.0230, 0.004)], 10, 'acier', m, vif=35); b = trace([(-0.0440, 0, 0.0105), (-0.012, -0.0275, 0.022), (0.012, -0.0275, 0.022), (0.0440, 0, 0.0105), (0.012, 0.0275, 0.022), (-0.012, 0.0275, 0.022)], 2); M.extrude(b, 0.0060, m @ T(0, 0, 0.0035), 'acier', faces='Zz', vif=45)          # bride à deux goujons
++    M.repete(tete_vis(0.0068, 0.0062), [m @ T(sx * 0.0352, 0, 0.0094) for sx in (-1, 1)])
++    for q in (0.24, 0.985): L_ = A._long(P); i = int(np.searchsorted(L_, q * L_[-1])); i = min(max(i, 1), len(P) - 1); d = A._n(P[i] - P[i - 1]); soudure(M, P[i - 1] + d * (q * L_[-1] - L_[i - 1]), d, 0.0195, 0.0070)
++    m = viser(*SIL); l = float(np.linalg.norm(SIL[1] - SIL[0])); ov = 1.14
++    M.tour([(0.0200, -0.004), (0.0330, 0.016), (0.0475, 0.037), (0.0522, 0.043), (0.0522, 0.060), (0.0514, 0.0605), (0.0514, l - 0.0465), (0.0522, l - 0.046), (0.0522, l - 0.024), (0.0480, l - 0.010), (0.0330, l + 0.001), (0.0203, l + 0.003)], 20, 'alu_mat', m, vif=30, mats=['inox', 'inox', 'noir_satin', 'noir_satin', 'noir_satin', 'alu_brosse', 'noir_satin', 'noir_satin', 'noir_satin', 'noir_satin', 'noir_satin'], oval=ov)
++    M.tour([(0.0235, l), (0.0232, l + 0.026), (0.0212, l + 0.0275), (0.0185, l + 0.026), (0.0180, l - 0.012), (0, l - 0.012)], 14, 'inox', m, vif=40, mats=['inox', 'inox', 'inox', 'noir_mat', 'noir_mat'])
++    M.vis([app(m, (0.0522 * math.cos(rad(a)), 0.0522 * ov * math.sin(rad(a)), q)) for a in range(0, 360, 45) for q in (0.0515, l - 0.034)], None, 0.0034, 'btr')
++    b = A.ecrire('SAUTERELLE', 90, 1.35, 0.16, (30, 31, 33), 1.5); M.autocollant(repere(app(m, (0.0514, 0, 0.176)), A._n(SIL[0] - SIL[1]), A._n(np.cross(V(1, 0, 0), A._n(SIL[0] - SIL[1])))), 0.236, 0.236 * 90 / b.shape[1] * 1.10, b, epais=0.018, relief=0.0)
++    q = app(m, (0, 0, 0.300)); w = np.linspace(0, 2 * np.pi, 19)[:-1]; M.anneaux([[app(m, (r_ * math.cos(a), r_ * ov * math.sin(a), z)) for a in w] for r_, z in ((0.0514, 0.2872), (0.0532, 0.2876), (0.0532, 0.3124), (0.0514, 0.3128))], 'acier_noir', vif=30); a, b = q + V(-0.020, 0.048, 0), V(0.0945, 0.7640, 0.6200); M.boite((0.0045, 0.030, float(np.linalg.norm(b - a))), viser(a, b, (0, 0, 1)) @ T(0, 0, float(np.linalg.norm(b - a)) / 2), 'acier_noir', sans='zZ')
++    K = Maille('echappement_loin'); K.tube([p0, (0.075, 0.556, -0.268), (0.155, 0.506, -0.180), (0.158, 0.505, 0.060), SIL[0]], 0.022, 3, 'inox'); K.tour([(0.030, 0.010), (0.052, 0.045), (0.052, l - 0.010), (0.020, l), (0, l)], 7, 'alu_brosse', m, vif=35, mats=['noir_satin', 'alu_brosse', 'noir_satin', 'noir_mat'], oval=1.14); E.pose(M, loin=A.de_loin(K, M))
+ 
+ 
+ 
+@@ -365,6 +449,79 @@
+     return S
+ 
+ 
++def voilure(M, L, coins, mat='livree', pas=0.064, r=0.0030, prof=0.0110, ep=0.0040, axe=False, tol=0.0013, corde=0.075, virage=19.0):
++    """tôle injectée, vue de dessus (plan xz) : la surface tendue entre les lignes de caractère L (comme « tendu »), taillée dans un contour aux coins ronds, bord roulé
++    de 3 mm puis retombée ; dessous, sa vraie épaisseur (4 mm) et le revers creux du bord. coins : recul de part et d’autre des quatre coins (nez-bord, bord-arrière,
++    arrière-dedans, dedans-nez), 0 : vif. Rend la nappe, qui sert de repère aux détails"""
++    from scipy.interpolate import LinearNDInterpolator
++    li, bo = [], {}
++    for q in L:
++        if isinstance(q, float): bo[len(li)] = q
++        else: q = q if isinstance(q, tuple) else (q, 0.0, 1); li.append((np.asarray(q[0], float), q[1], q[2] if len(q) > 2 else 1))
++    rg = []; cle = []; mil = []
++    for i, (l, d, n) in enumerate(li):
++        if i in bo and i: rg.append(bo[i])
++        if d: a, b = conge(li[i - 1][0], l, li[i + 1][0], d); cle += [len(rg), len(rg) + (2 if n > 1 else 1)]; mil += [len(rg) + (1 if n > 1 else 0)]; rg += [a] + ([(a + 2 * l + b) / 4] if n > 1 else []) + [b]
++        else:
++            if 0 < i < len(li) - 1: cle.append(len(rg)); mil.append(len(rg))
++            rg.append(l)
++    for i, q in enumerate(rg):
++        if isinstance(q, float): a, b = rg[i - 1], rg[i + 1]; n = A._nn(np.cross(np.gradient((a + b) / 2, axis=0), b - a)); n = n * np.where(n[:, 1:2] < 0, -1, 1); rg[i] = (a + b) / 2 + n * q
++    S = Nappe(np.array(rg)); nr, nk = S.nr, S.nk; qr, qk = np.linspace(0, nr - 1, 12 * (nr - 1) + 1), np.linspace(0, nk - 1, 12 * (nk - 1) + 1); D = S.points(qr, qk)
++    e = 0.030; un = lambda a, b: a + A._nn(a - b) * e                                               # la surface file tout droit de 30 mm au-delà de ses bords : le contour s’y taille sans manquer de tôle
++    D = np.concatenate([un(D[0], D[2])[None], D, un(D[-1], D[-3])[None]]) if not axe else np.concatenate([un(D[0], D[2])[None], D, (D[-3:-1] * (-1, 1, 1))[::-1]]); D = np.concatenate([un(D[:, 0], D[:, 2])[:, None], D, un(D[:, -1], D[:, -3])[:, None]], 1); X = D.reshape(-1, 3)
++    f = LinearNDInterpolator(X[:, [0, 2]], X[:, 1]); G = Galbe('xz', lambda x, z: f(np.column_stack([x, z])))
++    B = [S.ligne(0, 0, nk - 1, 160), S.travers(nk - 1, 0, nr - 1, 160), S.ligne(nr - 1, nk - 1, 0, 160), S.travers(0, nr - 1, 0, 160)]; B = [q[:, [0, 2]] for q in B]          # bord, arrière, dedans, nez
++    C = []
++    for i, q in enumerate(B):                                                                   # chaque côté perd ses bouts, remplacés par des arrondis
++        s_ = A._long(q); d0, d1 = coins[i], coins[(i + 1) % 4]; u, v = d0, s_[-1] - d1; g = np.linspace(u, v, max(2, int((v - u) / 0.004))); c = np.stack([np.interp(g, s_, q[:, k]) for k in (0, 1)], 1); C.append(c)
++    co = []
++    for i, c in enumerate(C):
++        p = C[i - 1][-1]; k = B[i][0]
++        if coins[i]: t = np.linspace(0, 1, 12)[1:-1, None]; co.append((1 - t) ** 2 * p + 2 * t * (1 - t) * k + t ** 2 * c[0])
++        co.append(c)
++    ferme = np.vstack(co); ferme = ferme[np.linalg.norm(ferme - np.roll(ferme, 1, 0), axis=1) > 1e-5]; P3 = G.p(ferme)
++    g = [0]                                                                                      # le moins de points possible : flèche, corde et virage bornés
++    vif = [] if all(coins) else [int(np.argmin(np.linalg.norm(ferme - B[i][0], axis=1))) for i in range(4) if not coins[i]]; g[0] = vif[0] if vif else 0; ferme, P3 = np.roll(ferme, -g[0], 0), np.roll(P3, -g[0], 0); vif = [(v - g[0]) % len(ferme) for v in vif]; pts = [0]; i, N = 0, len(ferme); Q3 = np.vstack([P3, P3[:1]]); tg = A._nn(np.roll(P3, -1, 0) - P3)
++    while i < N:
++        j = i + 1
++        while j < N and j not in vif:
++            a, b = Q3[i], Q3[j + 1]; u = b - a; l = np.linalg.norm(u); w = Q3[i + 1:j + 1] - a; h = np.linalg.norm(w - np.outer(w @ u / l ** 2, u), axis=1).max()
++            if h > tol or l > corde or tg[i] @ tg[min(j, N - 1)] < math.cos(rad(virage)): break
++            j += 1
++        i = j; pts += [j] if j < N else []
++    c = ferme[pts]; c = np.where(np.abs(c) < 1e-6, 0, c)
++    def rangee(q, pas, marge, dec=0.0):                                                          # des points régulièrement espacés le long du rang q de la nappe, là où il est dans le contour
++        l = S.ligne(q, 0, nk - 1, 90)[:, [0, 2]]; l = l[A.dedans(l, c) & (A.dist_ligne(l, c, True)[0] > marge)]
++        if len(l) < 4: return None
++        s_ = A._long(G.p(l)); n = max(2, int(round(s_[-1] / pas))); return np.stack([np.interp((np.arange(n + (dec == 0)) + dec) / n * s_[-1], s_, l[:, k]) for k in (0, 1)], 1)
++    ln = [q for q in (rangee(k, pas, 0.012) for k in cle) if q is not None]; semis = [tuple(p) for k in range(nr) if k not in cle for p in (rangee(k, pas, 0.022, 0.5) if rangee(k, pas, 0.022, 0.5) is not None else ()) if not axe or p[0] > 0.012]
++    f0 = len(M.f); M.decoupe(G, c, mat, pas=0.0, lignes=ln, points=semis, r=r, prof=prof, axe=axe); nv = [k for k in range(f0, len(M.f)) if len(M.f[k]) == 3]; f1 = nv[-1] + 1; vn = {}
++    for k in range(f0, len(M.f)):
++        for i_, n_ in zip(M.f[k], M.nn[k]): vn.setdefault(tuple(np.round(M.v[i_], 6)), []).append(n_) if k < f1 else None
++    peser(M, f0, f1)
++    for k in range(f0, len(M.f)):                                                                # normales : pour moitié celles de la nappe, qui effacent les facettes des virages serrés
++        for j_, (i_, n_) in enumerate(zip(M.f[k], M.nn[k])):
++            q = vn.get(tuple(np.round(M.v[i_], 6)))
++            if q is not None and (k < f1 or np.dot(n_, q[0]) > 0.6): M.nn[k][j_] = tuple(A._n(np.array(n_) + np.mean(q, 0) * 1.2))
++    # le dessous : la même tôle, 4 mm plus bas, et le revers du bord
++    o = A._dehors(c); nu = axe & (np.abs(c[:, 0]) < 1e-5); o[nu, 0] = 0; o[nu, 1] = np.sign(o[nu, 1]); ci = c - o * (r + 0.0010); n = G.n(c); bas = G.p(c) - n * prof; ha = G.p(ci) - G.n(ci) * ep; I = Maille(); I.decoupe(G, ci, 'envers', pas=0.0, lignes=[q for q in (rangee(k, pas * 1.5, 0.016) for k in mil) if q is not None], r=0.0, prof=0.0, bords=False, axe=axe); q = np.array(I.v)[np.array(I.f)]; garder(I, [k for k in np.where(np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-7)[0]])
++    V0 = np.array(I.v); V0 = V0 - G.n(V0[:, [0, 2]]) * ep; H = np.array(M.v)[np.array(M.f[f0:f1])]; t = np.array(I.f); poids = np.array([(a_, b_, 1 - a_ - b_) for a_ in np.linspace(0, 1, 7) for b_ in np.linspace(0, 1 - a_, 5)]); H = np.einsum('kj,tji->kti', poids, H).reshape(-1, 3)
++    for _ in range(6):                                                                           # ses mailles sont plus larges que celles du dessus : on les abaisse là où elles le perceraient
++        q = V0[t][:, :, [0, 2]]; d = A._x2(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); pi = H[:, None, [0, 2]] - q[None, :, 0]; u = A._x2(pi, (q[:, 2] - q[:, 0])[None]) / d; v = A._x2((q[:, 1] - q[:, 0])[None], pi) / d; ok = (u >= 0) & (v >= 0) & (u + v <= 1); i, j = np.nonzero(ok); y = V0[t[j], 1]; y = y[:, 0] * (1 - u[i, j] - v[i, j]) + y[:, 1] * u[i, j] + y[:, 2] * v[i, j]; trop = y - (H[i, 1] - 0.0022)
++        if trop.max() <= 1e-4: break
++        bas_ = np.zeros(len(V0)); [np.maximum.at(bas_, t[j, k_], np.maximum(trop, 0)) for k_ in range(3)]; V0[:, 1] -= bas_
++    I.v = [tuple(q) for q in V0]; I.retourne(); ca = I.carte('envers', 0.45); k = len(c); a, b = [I.som(q) for q in bas], [I.som(q) for q in ha]; m_ = A._nn(np.column_stack([-o[:, 0], np.zeros(k), -o[:, 1]]))
++    s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.roll(bas, -1, 0) - bas, axis=1))])
++    for i in range(k):
++        j = (i + 1) % k
++        if nu[i] and nu[j]: continue
++        q = [a[i], b[i], b[j], a[j]]; uv = [(s_[i], 0), (s_[i], prof), (s_[i + 1], prof), (s_[i + 1], 0)]; nn = [m_[i], m_[i], m_[j], m_[j]]; p = np.array([I.v[z] for z in q]); d = np.cross(p[2] - p[0], p[3] - p[1]) @ m_[i] > 0; I.face(q if d else q[::-1], ca, uv if d else uv[::-1], nn if d else nn[::-1])
++    b = len(M.cartes); M.ajoute(I)
++    for q in M.cartes[b:]: q['menu'] = True                                                      # réduit de loin avec la tôle, le dessous la percerait
++    return S, G, c
++
++
+ # lignes du capot et de l’aile avant, du nez au poste (sept stations) : échine, arête du plateau, épaule, creux, crête, bord
+ AV_ = {k: np.array(v, float) for k, v in dict(
+     echine=[(0, 0.742, -0.902), (0, 0.796, -0.815), (0, 0.844, -0.710), (0, 0.884, -0.600), (0, 0.914, -0.500), (0, 0.936, -0.415), (0, 0.949, -0.350)],
+@@ -395,12 +552,26 @@
+     d = A.dist_ligne(P[k], poly, True)[0]; m = A.marche(-b, b, np.where(A.dedans(P[k], poly), d, -d)) * (Z.N[k, 3 - sum(axes)] > 0.15); Z.col[k] += (A.lin(np.array(coul) / 255.0) - Z.col[k]) * m[:, None]; Z.rug[k] += (rug - Z.rug[k]) * m
+ 
+ 
+-def crotte(Z, bord):
+-    """ce que lèvent les roues, sur une tôle teintée dans la masse ; bord : de 0 (à l’abri) à 1 (au ras de l’arête exposée). Un voile mat, en nuages, puis des éclats de
+-    boue sèche, plus sombres. La teinte du menu multiplie toute la tôle : le voile n’y est qu’un éclaircissement, l’éclat qu’un assombrissement"""
+-    n = A.fbm(Z.P, 9.0, 4, 151); v = np.clip(0.12 + bord, 0, 1) * A.marche(0.40, 0.70, n); Z.col += (0.76 - Z.col) * (0.26 * v)[:, None]; Z.rug += (0.80 - Z.rug) * 0.62 * v
+-    c = 0.10 * bord + 0.16 * (A.bruit(Z.P, 14.0, 83) - 0.5) * 2; e = np.maximum(A.marche(0.76, 0.80, 0.55 * A.bruit(Z.P, 190.0, 61) + 0.45 * A.bruit(Z.P, 71.0, 67) + c - 0.04), A.marche(0.80, 0.85, 0.6 * A.bruit(Z.P, 430.0, 71) + 0.4 * A.bruit(Z.P, 160.0, 73) + c))
+-    e = e * A.marche(0.02, 0.40, bord) * (0.45 + 0.55 * A.bruit(Z.P, 60.0, 89)); Z.col *= (1 - 0.60 * e)[:, None]; Z.rug += (0.90 - Z.rug) * e; Z.h += 0.0003 * e
++def rayures(Z, n, graine, sens=(0, 0, 1), long=(0.02, 0.08), larg=(0.0003, 0.0008), eclat=0.16, ou=None):
++    """n rayures fines, tirées au hasard dans le sens de la marche à une vingtaine de degrés près : la matière y pâlit et y devient mate. ou(P) : où il en tombe (0 à 1)"""
++    g = np.random.default_rng(graine); P = Z.P.astype(np.float32); p_ = None if ou is None else np.clip(ou(P), 0, 1); s_ = np.array(sens, float)
++    if len(P) < 50: return
++    for _ in range(n):
++        for _ in range(12):
++            i = int(g.integers(len(P)))
++            if p_ is None or g.random() < p_[i]: break
++        a, nn = P[i].astype(float), Z.N[i].astype(float); d = A._n(s_ + g.normal(0, 0.30, 3)); d = A._n(d - nn * (d @ nn)); l = g.uniform(*long); w = g.uniform(*larg); f = g.uniform(0.35, 1.0) * eclat; c = np.cross(nn, d) * g.uniform(-0.05, 0.05)
++        k = np.where((np.abs(P - (a + d * l / 2)) < l * 0.6 + 0.004).all(1))[0]
++        if not len(k): continue
++        q = P[k] - a; t = np.clip(q @ d / l, 0, 1); e = np.linalg.norm(q - np.outer(t * l, d) - np.outer(np.sin(np.pi * t) * l, c), axis=1); m = A.marche(w + 0.0007, w * 0.4, e) * np.minimum(1, 0.35 + 3 * np.minimum(t, 1 - t)) * f; Z.col[k] += (0.80 - Z.col[k]) * m[:, None]; Z.rug[k] += (0.72 - Z.rug[k]) * np.minimum(m * 3, 1)
++
++
++def vecu(Z, bord=None, frotte=None, n=30, graine=5, sens=(0, 0, 1)):
++    """plastique teinté dans la masse qui a servi : brillant inégal, arêtes à peine pâlies sur deux millimètres, usure mate là où frottent bottes et genoux, rayures fines"""
++    a, b = A.fbm(Z.P, 5.0, 3, 151), A.fbm(Z.P, 24.0, 3, 157); Z.rug += 0.10 * A.marche(0.40, 0.72, a) + 0.07 * (b - 0.5)
++    if bord is not None: e = A.dist_ligne(Z.P[:, [0, 2]].astype(float), bord, True)[0]; m = A.marche(0.0030, 0.0006, e) * (0.35 + 0.65 * b); Z.col += (0.80 - Z.col) * (0.20 * m)[:, None]; Z.rug += 0.06 * m
++    if frotte is not None: m = np.clip(frotte(Z.P), 0, 1) * A.marche(0.30, 0.68, b); Z.col += (0.74 - Z.col) * (0.10 * m)[:, None]; Z.rug += 0.14 * m
++    rayures(Z, n, graine, sens)
+ 
+ 
+ def avis(M, S, r, k, cote, l, h, titre, lignes=(), bande=(226, 176, 28)):
+@@ -409,18 +580,26 @@
+ 
+ 
+ def ailes():
+-    q = AV_; M = Maille('capotAv', 1.15); ek = [2, 2, 2, 1, 2, 1]
+-    ailes.av = tendu(M, [q['bord'], 0.0030, (q['crete'], 0.009), -0.0030, (q['creux'], 0.020, 2), 0.0015, (q['epaule'], 0.009), (q['arete'], 0.005), q['echine']], ek, 'livree', bords='adf', r={'a': 0.0035, 'd': 0.0035, 'f': 0}, prof=0.013, dos='envers', lache=(3, 2), ep=0.0115); S = ailes.av
++    q = AV_; M = Maille('capotAv', 1.15)
++    S, G, c = ailes.av = voilure(M, [q['bord'], 0.0030, (q['crete'], 0.009), -0.0030, (q['creux'], 0.020, 2), 0.0015, (q['epaule'], 0.009), q['arete'], q['echine']], (0.050, 0.045, 0, 0), axe=True)
+     for k in range(4): M.rainure([S.en(r_, 2.62 + 0.46 * k + 0.20 * (9.0 - r_))[0] for r_ in np.linspace(8.85, 7.35, 7)], 0.0170, 0.0070, 0.96)                                        # ouïes du radiateur au flanc du capot
+-    M.vis([S.en(*q_)[0] for q_ in ((5.9, 4.7), (5.9, 1.3), (1.2, 5.35), (12.6, 5.55))], None, 0.0062, 'btr'); ex = lambda P: np.maximum(A.marche(0.34, 0.51, np.abs(P[:, 0])), 0.7 * A.marche(-0.80, -0.89, P[:, 2])); M.peinture = lambda Z: [ajours(Z), crotte(Z, ex(Z.P))] + [aplat(Z, q_) for q_ in PATTE_AV + [BANDE]]; avis(M, S, 4.5, 4.25, -1, 62, 38, 'ATTENTION', ['CASQUE OBLIGATOIRE', 'UN SEUL PILOTE']); M.symetrie(); E.pose(M)
+-    q = AR_; M = Maille('aileAr', 1.15); ailes.ar = tendu(M, [q['bord'], 0.0030, (q['crete'], 0.0075), -0.0030, (q['creux'], 0.016, 2), 0.0010, q['selle']], [1, 2, 2, 1, 2, 1, 1], 'livree', bords='adf', r={'a': 0.0035, 'd': 0.0035, 'f': 0.0035}, prof=0.013, dos='envers', lache=(3, 2), ep=0.012); S = ailes.ar
+-    M.vis([S.en(*q_)[0] for q_ in ((6.6, 2.4), (6.6, 4.9), (1.0, 0.45), (6.2, 6.6))], None, 0.0062, 'btr'); ex_ = lambda P: np.maximum(A.marche(0.44, 0.27, P[:, 2]) * A.marche(0.77, 0.63, P[:, 1]), 0.7 * A.marche(0.42, 0.52, np.abs(P[:, 0]))); M.peinture = lambda Z: [crotte(Z, ex_(Z.P))] + [aplat(Z, q_) for q_ in PATTE_AR]; avis(M, S, 3.5, 6.0, 1, 52, 32, 'PRESSION PNEUS', ['AV 0,30 BAR', 'AR 0,28 BAR'], (196, 196, 192)); E.paire(M)
+-    # bavettes de plastique noir : derrière la roue avant, et devant la roue arrière au droit du talon
+-    M = Maille('bavette', 0.8); tendu(M, [V((0.268, 0.580, -0.348), (0.334, 0.552, -0.346), (0.400, 0.548, -0.354)), 0.006, V((0.206, 0.731, -0.379), (0.336, 0.682, -0.401), (0.444, 0.640, -0.420))], 2, 'noir', bords='adf', r=0.0025, prof=0.010, inverse=False)
+-    for u in (0.30, 0.5, 0.70): M.nervure([(0.225 + 0.21 * u, 0.668 - 0.055 * u, -0.366), (0.268 + 0.132 * u, 0.572 - 0.024 * u, -0.348)], 0.012, 0.0035)
+-    E.paire(M)
++    M.vis([S.en(*q_)[0] for q_ in ((5.9, 4.7), (5.9, 1.3), (1.2, 5.35), (11.55, 5.55))], None, 0.0062, 'btr'); M.vis([S.en(*q_)[0] for q_ in ((1.0, 5.76), (3.4, 5.78), (5.2, 5.80))], None, 0.0058, 'btr')
++    haut = lambda P: A.marche(0.84, 0.90, P[:, 1]) * A.marche(-0.50, -0.38, P[:, 2]); bande = lambda P: A.marche(0.062, 0.052, np.abs(P[:, 0]))
++    def livree(Z): ajours(Z); vecu(Z, c, haut, 26, 5); [aplat(Z, q_) for q_ in PATTE_AV + [BANDE]]; Z.rug += 0.10 * bande(Z.P) * A.marche(0.35, 0.65, A.fbm(Z.P, 11.0, 3, 163)); rayures(Z, 18, 23, (0, 0, 1), (0.02, 0.08), (0.0003, 0.0007), 0.10, bande)
++    M.peinture = livree; avis(M, S, 4.5, 4.25, -1, 62, 38, 'ATTENTION', ['CASQUE OBLIGATOIRE', 'UN SEUL PILOTE']); M.symetrie(); E.pose(M)
++    q = AR_; M = Maille('aileAr', 1.15); Sr, _, cr = ailes.ar = voilure(M, [q['bord'], 0.0030, (q['crete'], 0.016, 2), -0.0030, (q['creux'], 0.016, 2), 0.0010, q['selle']], (0.045, 0.060, 0.012, 0.012))
++    M.vis([Sr.en(*q_)[0] for q_ in ((7.6, 2.4), (7.6, 4.9), (1.0, 0.45), (7.2, 6.6))], None, 0.0062, 'btr'); botte = lambda P: A.marche(0.50, 0.26, P[:, 2]) * A.marche(0.80, 0.66, P[:, 1])
++    M.peinture = lambda Z: [vecu(Z, cr, botte, 34, 11, (0.3, 0, 1))] + [aplat(Z, q_) for q_ in PATTE_AR]; avis(M, Sr, 4.5, 6.0, 1, 52, 32, 'PRESSION PNEUS', ['AV 0,30 BAR', 'AR 0,28 BAR'], (196, 196, 192)); E.paire(M)
++    # bavettes de plastique noir, derrière la roue avant : glissées de 15 mm sous l’aile, sous son bord roulé, elles suivent son bord
++    M = Maille('bavette', 0.9); h = []
++    for r_ in np.linspace(0.55, 6.6, 6):                                                         # le long du bord arrière de l’aile, à 15 mm de lui
++        l = S.points([r_], np.linspace(4.6, 6, 60))[0]; d_ = np.linalg.norm(l - l[-1], axis=1); k = 4.6 + 1.4 * float(np.interp(-0.015, -d_, np.linspace(0, 1, 60))); p, n = S.en(r_, k); n = n if n[1] > 0 else -n; h.append(p - n * 0.0138)
++    h = np.array(h); bas = V((0.404, 0.546, -0.352), (0.334, 0.550, -0.344), (0.262, 0.578, -0.346)); f = Galbe('xy', [(p[0], p[1], p[2]) for p in np.vstack([h, bas, (h[[0, 3, 5]] + bas) / 2 + (0, 0, 0.004)])], sens=1, lisser=1e-6)
++    M.decoupe(f, trace([h[:, :2], (0.2600, 0.5760, 0.022), (0.334, 0.549), (0.4060, 0.5440, 0.022)], 2), 'noir', pas=0.0, r=0.0020, prof=0.0055, points=[(0.300, 0.630), (0.360, 0.610)])
++    for u in (0.24, 0.42, 0.60, 0.78): M.nervure(f.p(np.array([(0.222 + 0.200 * u, 0.664 - 0.052 * u), (0.268 + 0.130 * u, 0.580 - 0.022 * u)])), 0.012, 0.0035)
++    M.vis(f.p(np.array([(0.276, 0.594), (0.392, 0.562)])), None, 0.0055, 'agrafe'); E.paire(M)
+     # garde-talon : un arceau d’aluminium au bout du marchepied, son filet tendu dedans
+-    M = Maille('garde_talon', 0.9); P = lisse(coude(NERF, (0, 0.10, 0.055, 0.055, 0.055, 0.055, 0.10, 0), 1)[7:], 60); pied = lambda q: P[np.linalg.norm(P - q, axis=1).argmin()]; B_ = V(pied((0.276, 0.290, 0.275)), (0.286, 0.486, 0.252), (0.428, 0.476, 0.268), pied((0.494, 0.322, 0.311))); M.tube(coude(B_, (0, 0.045, 0.060, 0), 2), 0.0080, 5, 'alu_mat'); g = lambda u, v: B_[0] * (1 - u) * (1 - v) + B_[3] * u * (1 - v) + B_[1] * (1 - u) * v + B_[2] * u * v
++    M = Maille('garde_talon', 0.9); P = lisse(coude(NERF, (0, 0.10, 0.055, 0.055, 0.055, 0.055, 0.10, 0), 1)[7:], 60); pied = lambda q: P[np.linalg.norm(P - q, axis=1).argmin()]; B_ = V(pied((0.276, 0.290, 0.275)), (0.286, 0.486, 0.252), (0.428, 0.476, 0.268), pied((0.494, 0.322, 0.311))); M.tube(coude(B_, (0, 0.045, 0.060, 0), 4), 0.0080, 6, 'alu_mat'); g = lambda u, v: B_[0] * (1 - u) * (1 - v) + B_[3] * u * (1 - v) + B_[1] * (1 - u) * v + B_[2] * u * v
+     boucles = []
+     for u, x_ in ((0.23, 0.310), (0.51, 0.385), (0.78, 0.460)): a, b = pied((x_, 0.300, 0.290)) + (0, 0.0115, -0.002), g(u, 1.0); x = A._n(B_[3] - B_[0]) * 0.0125; M.nappe(Nappe([[a - x, b - x], [a + x, b + x]]), 1, 1, 'sangle'); boucles.append(b)          # en bas, au droit des sangles du marchepied
+     for v in (0.40, 0.70): a, b = g(0.0, v), g(1.0, v); x = V(0, 0.0125, -0.003); M.nappe(Nappe([[a - x, b - x], [a + x, b + x]]), 1, 1, 'sangle', inverse=True); boucles += [a, b]
+@@ -435,7 +614,7 @@
+     selle.S = tendu(M, [p(wb, yb), 0.0030, (p(w, yc - 0.004), 0.020, 2), 0.0030, p(0, yc)], [1, 1, 2, 2, 1, 1, 1, 1, 1], 'skai', bords='adf', r={'a': 0, 'd': 0, 'f': 0}, prof=0.010); S = selle.S
+     M.couture(lisse([S.en(4.35, k)[0] for k in np.linspace(0.25, 6.55, 22)] + [S.en(4.62, 6.86)[0], S.en(5.15, 6.93)[0], S.en(5.998, 6.95)[0]], 70), 0.0060, (108, 107, 104), 0.0013); M.couture([S.en(1.55, k)[0] for k in np.linspace(0.25, 7.75, 60)], 0.0060, (108, 107, 104), 0.0013); M.rainure(lisse([S.en(4.15, k)[0] for k in np.linspace(0.05, 6.75, 22)] + [S.en(4.45, 7.04)[0], S.en(5.10, 7.11)[0], S.en(5.998, 7.13)[0]], 70), 0.0030, 0.0014, 0.35)
+     for k in np.linspace(2.15, 5.9, 19): M.nervure([S.en(q, k)[0] for q in np.linspace(4.55, 6.0, 5)], 0.0085, 0.0016)
+-    M.symetrie(); i = [1, 2, 3, 5, 7, 8]; M.nappe(Nappe([np.column_stack([sg * (wb[i] - 0.0035), yb[i] + 0.0045, z[i]]) for sg in (1, -1)]), 1, 1, 'dessous'); E.pose(M)          # son fond de plastique noir
++    M.symetrie(); i = [1, 2, 3, 5, 7, 8]; M.nappe(Nappe([np.column_stack([sg * (wb[i] - 0.0035), yb[i] + 0.0045, z[i]]) for sg in (1, -1)]), 1, 1, 'dessous', dens=0.45); E.pose(M)          # son fond de plastique noir
+ 
+ 
+ def reservoir():
+@@ -445,9 +624,9 @@
+     M.nappe(Nappe([V((0.0885, 0.790, -0.092), (0.0875, 0.815, -0.092), (0.082, 0.851, -0.092), (0.046, 0.881, -0.092), (0, 0.889, -0.092)), V((0.084, 0.778, -0.034), (0.0805, 0.798, -0.034), (0.0700, 0.821, -0.034), (0.044, 0.857, -0.034), (0, 0.8620, -0.034))], plis_k=[1, 2, 3]), 1, 1, 'noir_mat')      # par le joint de la selle on voit du noir, pas le sol
+     M.nervure(S.ligne(4.0, 0.30, 3.75, 40), 0.0110, 0.0022); M.rainure(S.ligne(4.45, 0.30, 3.75, 40), 0.0030, 0.0014, 0.35); M.vis([S.en(4.05, 0.13)[0], S.en(3.9, 3.88)[0]], None, 0.0060, 'btr')          # moulures le long du genou, vis de fixation
+     M.rainure([(0.0530 * math.cos(a), S.en(6.5, 2.17)[0][1], -0.196 + 0.0530 * math.sin(a)) for a in np.linspace(-np.pi / 2, np.pi / 2, 25)], 0.0060, 0.0024, 0.55); M.symetrie(); E.pose(M)                     # collerette du bouchon
+-    M = Maille('bouchon', 1.6); m = viser(V(0, 0.9455, -0.196), V(0, 0.9455, -0.196) + A._n(V(0, 1, 0.16))); M.tour([(0.043, 0), (0.0415, 0.0045), (0.0365, 0.005), (0.0360, 0.020), (0.0325, 0.024), (0, 0.0255)], 12, 'noir', m, vif=40, mats=['noir_lisse'] * 2 + ['noir'] * 3)
++    M = Maille('bouchon', 1.6); m = viser(V(0, 0.9455, -0.196), V(0, 0.9455, -0.196) + A._n(V(0, 1, 0.16))); M.tour([(0.043, 0), (0.0415, 0.0045), (0.0365, 0.005), (0.0360, 0.020), (0.0325, 0.024), (0, 0.0255)], 16, 'noir', m, vif=40, mats=['noir_lisse'] * 2 + ['noir'] * 3)
+     for k in range(14): a = 2 * math.pi * (k + 0.5) / 14; M.rainure([app(m, (0.0365 * math.cos(a), 0.0365 * math.sin(a), q)) for q in (0.006, 0.0215)], 0.0060, 0.0024, 0.45)
+-    M.tour([(0.0075, 0.0235), (0.0062, 0.036), (0, 0.037)], 6, 'noir_lisse', m, vif=40); M.tube(lisse([app(m, (0, 0, 0.034)), app(m, (0.004, -0.030, 0.056)), V(0.012, 0.985, -0.262), COL - DIR * 0.060 + V(0.014, 0, 0.010)], 7), 0.0040, 4, 'caoutchouc'); K = Maille('bouchon_loin'); K.tour([(0.0415, 0), (0.0365, 0.022), (0, 0.025)], 6, 'noir', m, vif=40); E.pose(M, loin=A.de_loin(K, M))
++    M.tour([(0.0075, 0.0235), (0.0062, 0.036), (0, 0.037)], 6, 'noir_lisse', m, vif=40); M.tube(lisse([app(m, (0, 0, 0.033)), app(m, (0.002, 0.002, 0.048)), app(m, (0.020, 0.008, 0.055)), app(m, (0.050, 0.010, 0.040)), app(m, (0.070, 0.006, 0.004)), V(0.0930, 0.915, -0.190)], 10), 0.0038, 5, 'caoutchouc'); K = Maille('bouchon_loin'); K.tour([(0.0415, 0), (0.0365, 0.022), (0, 0.025)], 6, 'noir', m, vif=40); E.pose(M, loin=A.de_loin(K, M))
+     M = Maille('soufflet', 1.0); c = COL - DIR * 0.083; M.tour([(0.040, -0.004), (0.0345, 0.008), (0.0285, 0.007), (0.0230, 0.016), (0.0130, 0.024)], 9, 'caoutchouc', viser(c, COL, (0, 0, -1)), vif=60, bande=True); E.pose(M)
+ 
+ 
+@@ -472,30 +651,31 @@
+ # --------------------------------------------------------------------- la tête : lame, masque noir, deux yeux étroits
+ FACE = Galbe('xy', [(0, 0.740, -0.8720), (0, 0.670, -0.8860), (0, 0.600, -0.8780), (0.100, 0.765, -0.8520), (0.100, 0.700, -0.8660), (0.100, 0.620, -0.8580), (0.200, 0.785, -0.8230), (0.200, 0.730, -0.8370), (0.160, 0.660, -0.8420), (0.240, 0.775, -0.8080)], sens=-1, sym=True, lisser=1e-6)
+ OEIL = trace([(0.0540, 0.6745, 0.010), (0.1180, 0.6845, 0.030), (0.1820, 0.7160, 0.030), (0.2150, 0.7640, 0.006), (0.1240, 0.7420, 0.050), (0.0570, 0.7250, 0.010)], 1)
+-CUV = ((0.0930, 0.7078, 0.0203), (0.1465, 0.7262, 0.0155))                                      # centre et rayon des deux projecteurs
++CUV = ((0.0935, 0.7098, 0.0190), (0.1475, 0.7270, 0.0146))                                      # centre et rayon des deux projecteurs
+ 
+ 
+ def tete():
+     c = V((0, 0.7340, -0.9000), (0, 0.7080, -0.9120), (0, 0.6720, -0.9170), (0, 0.6360, -0.9120), (0, 0.6040, -0.8990)); s = V((0.0370, 0.7360, -0.8890), (0.0350, 0.7080, -0.8970), (0.0310, 0.6720, -0.9010), (0.0245, 0.6360, -0.8990), (0.0150, 0.6040, -0.8920)); m = V((0.0060, 0, 0.0010),) + c
+     M = Maille('lame', 1.4); tendu(M, [s, 0.0015, (m, 0.0030), c], [2, 1, 1, 1], 'livree', bords='a', r=0.003, prof=0.009, inverse=False); M.symetrie(); E.pose(M)
+     M = Maille('masque', 1.2); ext = trace([(0, 0.5985), (0.060, 0.5985, 0.01), (0.128, 0.6240, 0.02), (0.178, 0.6700, 0.02), (0.2250, 0.7420, 0.015), (0.2340, 0.7780, 0.006), (0.110, 0.7560), (0.036, 0.7380), (0, 0.7355)], 1)
+-    M.decoupe(FACE, ext, 'noir', trous=[OEIL], pas=0.0, r=0.0035, prof=0.016, axe=True); q = lambda *l: FACE.p(np.array(l)); M.vis(q((0.1700, 0.6860), (0.0420, 0.6120)), None, 0.0065, 'agrafe')
+-    for k in range(3): M.rainure(q((0.060 + 0.026 * k, 0.632 + 0.0060 * k), (0.078 + 0.026 * k, 0.660 + 0.0070 * k)), 0.0110, 0.0060, 0.95)                   # ouïes, comme des mandibules
++    ou = [np.array([(0.0545 + 0.026 * k, 0.6315 + 0.0060 * k), (0.0650 + 0.026 * k, 0.6315 + 0.0060 * k), (0.0835 + 0.026 * k, 0.6605 + 0.0070 * k), (0.0730 + 0.026 * k, 0.6605 + 0.0070 * k)]) for k in range(3)]; ou = [trace([(*p, 0.0042 if i % 2 else 0.0) for i, p in enumerate(q)], 1) for q in ou]                   # trois ouïes percées, comme des mandibules
++    M.decoupe(FACE, ext, 'noir', trous=[OEIL, *ou], pas=0.0, r=0.0028, prof=0.014, axe=True); q = lambda *l: FACE.p(np.array(l)); fd = lambda *l: q(*l) + V(0, 0, 0.0135); n_ = Nappe([fd((0.048, 0.624), (0.146, 0.640)), fd((0.066, 0.668), (0.158, 0.690))]); M.nappe(n_, 1, 1, 'noir_mat', inverse=n_.en(0.5, 0.5)[1][2] > 0)      # et leur fond
++    M.repete(tete_vis(0.0062, 0.0036, 'noir_lisse', 7), [viser(q(p)[0], q(p)[0] + FACE.n(np.array([p]))[0]) for p in ((0.1720, 0.6880), (0.0400, 0.6120), (0.2215, 0.7610))])
+     M.peinture = ajours; M.symetrie(); E.pose(M)
+     # optique : platine brillante, deux cuvettes à lentille, trait de jour sous la paupière ; glace bombée
+     M = Maille('optique', 1.8); d = A._dehors(OEIL); n = FACE.n(OEIL); h = FACE.p(OEIL); K = Galbe('xy', lambda x, y: FACE.h(np.column_stack([x, y])) + 0.018, sens=-1); bo = OEIL - d * 0.004; fo = K.p(bo); c = M.carte('noir_lisse', 1.0, True); a, b = [M.som(p - q_ * 0.012) for p, q_ in zip(h, n)], [M.som(p) for p in fo]; k = len(OEIL)
+     for i in range(k): M.face((a[i], b[i], b[(i + 1) % k], a[(i + 1) % k]), c)
+-    M.decoupe(K, bo, 'noir_lisse', trous=[cercle(r, 10, x, y, 18) for x, y, r in CUV], pas=0.0, r=0.0, prof=0.0)
++    G = lisse([(0.0618, 0.6804), (0.1165, 0.6890), (0.1790, 0.7203), (0.2050, 0.7565)], 8); M.decoupe(K, bo, 'noir_lisse', trous=[cercle(r * 1.02, 12, x, y, 18) for x, y, r in CUV], pas=0.0, r=0.0, prof=0.0, lignes=[G])
+     for x, y, r in CUV:
+-        p, nn = K.p((x, y))[0], K.n((x, y))[0]; m = viser(p, p + nn); M.tour([(r + 0.0030, -0.0012), (r + 0.0008, 0.0032), (r * 0.62, -0.0185)], 10, 'reflecteur', m, vif=25, mats=['alu_mat', 'reflecteur'], a0=18); M.tour([(r * 0.66, -0.0170), (r * 0.48, -0.0060), (0, -0.0008)], 8, 'lentille', m, vif=75)
++        p, nn = K.p((x, y))[0], K.n((x, y))[0]; m = viser(p, p + nn); M.tour([(r + 0.0026, -0.0012), (r + 0.0012, 0.0030), (r * 0.66, -0.0175)], 18, 'reflecteur', m, vif=25, mats=['alu_mat', 'reflecteur']); M.tour([(r * 0.67, -0.0150), (r * 0.44, -0.0042), (0, -0.0004)], 14, 'lentille', m, vif=85)                 # cuvette, et une vraie lentille bombée
+         M.motif(m @ T(0, 0, -0.006), r * 1.34, r * 1.34, A.lentille(r * 0.66), 0.016)
+-    G = lisse([(0.0600, 0.6815), (0.1180, 0.6925), (0.1790, 0.7225), (0.2070, 0.7575)], 7); P = K.p(G); M.jonc(P, np.linspace(0.0062, 0.0046, len(G)), np.linspace(0.0062, 0.0042, len(G)), K.n(G), 3, 'led', dens=1.2); led = len(M.cartes) - 3
+-    def coeur(Z): j = np.isin(Z.carte, (led, led + 1, led + 2)); e = A.dist_ligne(Z.P[j][:, :2], G)[0]; Z.col[j] *= (0.52 + 0.48 * np.exp(-(e / 0.0017) ** 2))[:, None]
++    P = K.p(G) + K.n(G) * 0.0018; M.jonc(P, np.linspace(0.0046, 0.0036, len(G)), np.linspace(0.0030, 0.0024, len(G)), K.n(G), 3, 'led', dens=1.3); led = len(M.cartes) - 3               # le guide de jour suit le bord d’en bas, sous les cuvettes
++    def coeur(Z): j = np.isin(Z.carte, (led, led + 1, led + 2)); e = A.dist_ligne(Z.P[j][:, :2], G)[0]; Z.col[j] *= (0.40 + 0.60 * np.exp(-(e / 0.0013) ** 2))[:, None]
+     M.peinture = coeur; nz = V(0.10, 0.05, -1); av = lambda P, e: K.p(np.atleast_2d(np.asarray(P, float)[:, :2])) + V(0, 0, -e); f = [('noir_lisse', av(OEIL + d * 0.002, 0.012)[::2], nz)] + [(q_, av(cercle(r * w, 6, x, y, 15), e), nz) for x, y, r in CUV for q_, w, e in (('reflecteur', 0.96, 0.0145), ('lentille', 0.62, 0.0160))]
+-    f += [('led', av(np.array([p + V(0, 0.005), q_ + V(0, 0.005), q_ - V(0, 0.004), p - V(0, 0.004)]), 0.017), nz) for p, q_ in zip(G[:-1:3], G[3::3])]; E.paire(M, loin=A.plaques_loin(M, f))
++    f += [('led', av(np.array([p + V(0, 0.005), q_ + V(0, 0.005), q_ - V(0, 0.004), p - V(0, 0.004)]), 0.017), nz) for p, q_ in zip(G[[0, 2, 5]], G[[2, 5, 7]])]; E.paire(M, loin=A.plaques_loin(M, f))
+     M = Maille('glace', 0.9); D = Galbe('xy', lambda x, y: FACE.h(np.column_stack([x, y])) - 0.0006 - 0.0040 * A.marche(0, 0.022, A.dist_ligne(np.column_stack([x, y]), OEIL, True)[0]), sens=-1); M.decoupe(D, OEIL - d * 0.0020, 'verre', pas=0.040, r=0.0, prof=0.0, bords=False); E.paire(M, loin=0)
+     # conduit d’air : du masque au radiateur, derrière les tubes ; il ferme le jour
+-    M = Maille('conduit', 0.8); ST = np.array([(-0.8500, 0.0790, 0.0990, 0.4970, 0.7110), (-0.8360, 0.0790, 0.0990, 0.4970, 0.7110), (-0.8310, 0.0755, 0.0960, 0.5000, 0.7095), (-0.7000, 0.0690, 0.0930, 0.5270, 0.7015), (-0.5600, 0.0760, 0.0970, 0.5180, 0.7030), (-0.4700, 0.1010, 0.1080, 0.4900, 0.7150)])      # z, demi-largeurs et hauteurs, en bas puis en haut
++    M = Maille('conduit', 0.62); ST = np.array([(-0.8500, 0.0790, 0.0990, 0.4970, 0.7110), (-0.8360, 0.0790, 0.0990, 0.4970, 0.7110), (-0.8310, 0.0755, 0.0960, 0.5000, 0.7095), (-0.7000, 0.0690, 0.0930, 0.5270, 0.7015), (-0.5600, 0.0760, 0.0970, 0.5180, 0.7030), (-0.4700, 0.1010, 0.1080, 0.4900, 0.7150)])      # z, demi-largeurs et hauteurs, en bas puis en haut
+     inc = lambda z, y: 0.351 * A.marche(-0.60, -0.47, z) * (y - 0.602) + 0.15 * A.marche(-0.79, -0.85, z) * (y - 0.486)          # la sortie est dans le plan du radiateur, l’entrée recule sous les optiques
+     def coupe(q, c=0.017, e=0.0): z, xb, xh, yb, yh = q; return [(x, y, z + inc(z, y)) for x, y in ((-xb + c, yb + e), (xb - c, yb + e), (xb - e, yb + c), (xh - e, yh - c), (xh - c, yh - e), (-xh + c, yh - e), (-xh + e, yh - c), (-xb + e, yb + c))]
+     M.anneaux([coupe(q) for q in ST], 'noir', vif=50); M.anneaux([coupe(q, 0.017, 0.004) for q in (ST[0], (-0.8000, *[np.interp(-0.8000, ST[:, 0], ST[:, i]) for i in range(1, 5)]))], 'noir_mat', vif=50, dedans=True, bouts='f')
+@@ -511,8 +691,8 @@
+ 
+ def pare_chocs():
+     """boucle légère d’aluminium, plaque ajourée"""
+-    M = Maille('pare_chocs', 1.0); r = 0.0125; M.tube(coude([(0.0697, 0.3410, -0.8355), (0.086, 0.410, -0.906), (0.116, 0.500, -0.9310), (0.1240, 0.5720, -0.9290), (0, 0.5740, -0.9325)], (0, 0.05, 0.05, 0.045, 0), 2), r, 6, 'alu_mat'); M.tube([(0.0980, 0.4450, -0.9165), (0, 0.4450, -0.9200)], 0.0105, 6, 'alu_mat'); soudure(M, V(0.0920, 0.4450, -0.9170), V(-1, 0, 0), 0.0105)
+-    G = Galbe('xy', lambda x, y: -0.9195 - 0.10 * (y - 0.447), sens=-1); M.decoupe(G, trace([(0, 0.452), (0.0880, 0.452, 0.010), (0.1100, 0.5640, 0.010), (0, 0.5640)], 1), 'alu_mat', trous=[trace([(0.018, 0.4660, 0.008), (0.0740, 0.4660, 0.012), (0.0880, 0.5400, 0.012), (0.018, 0.5400, 0.008)], 1)], pas=0.0, r=0.0, prof=0.0035, axe=True)
++    M = Maille('pare_chocs', 1.0); r = 0.0125; M.tube(coude([(0.0697, 0.3410, -0.8355), (0.086, 0.410, -0.906), (0.116, 0.500, -0.9310), (0.1240, 0.5720, -0.9290), (0, 0.5740, -0.9325)], (0, 0.05, 0.05, 0.045, 0), 2), r, 8, 'alu_mat'); M.tube([(0.0980, 0.4450, -0.9165), (0, 0.4450, -0.9200)], 0.0105, 6, 'alu_mat'); soudure(M, V(0.0920, 0.4450, -0.9170), V(-1, 0, 0), 0.0105)
++    G = Galbe('xy', lambda x, y: -0.9195 - 0.10 * (y - 0.447), sens=-1); M.decoupe(G, trace([(0, 0.452), (0.0880, 0.452, 0.010), (0.1100, 0.5640, 0.010), (0, 0.5640)], 1), 'alu_mat', trous=[trace([(0.018, 0.4660, 0.008), (0.0740, 0.4660, 0.012), (0.0880, 0.5400, 0.012), (0.018, 0.5400, 0.008)], 1)], pas=0.0, r=0.0018, prof=0.0040, axe=True); M.vis(G.p(np.array([(0.0090, 0.4600), (0.0090, 0.5560), (0.0800, 0.4600), (0.0985, 0.5530)])), None, 0.0040, 'btr')
+     M.boite((0.0130, 0.052, 0.034), T(0.0720, 0.372, -0.852) @ R((1, 0, 0), 24), 'acier_noir', effile=(1, 0.8)); M.vis([(0.0790, 0.360, -0.850), (0.0790, 0.384, -0.862)], (1, 0, 0), 0.0055, 'six'); demi(M); g = V((0.0697, 0.341, -0.8355), (0.100, 0.455, -0.918), (0.124, 0.566, -0.930))
+     K = Maille('pare_chocs_loin'); K.tube(np.vstack([g * (-1, 1, 1), g[::-1]]), 0.0145, 3, 'alu_mat'); K.tube([(-0.098, 0.446, -0.918), (0.098, 0.446, -0.918)], 0.0125, 3, 'alu_mat'); [K.facette([(a, 0.452, -0.920), (b, 0.452, -0.920), (d, 0.562, -0.931), (c, 0.562, -0.931)], (0, 0, -1), 'alu_mat') for a, b, c, d in ((-0.018, 0.018, -0.018, 0.018), (0.074, 0.092, 0.088, 0.112), (-0.092, -0.074, -0.112, -0.088))]; E.pose(M, loin=A.de_loin(K, M))
+ 
+@@ -523,7 +703,7 @@
+ 
+ 
+ def protections():
+-    M = Maille('nerf', 0.9); r = 0.0145; P = coude(NERF, (0, 0.10, 0.055, 0.055, 0.055, 0.055, 0.10, 0), 1); M.tube(P, r, 6, 'alu_mat', bouts='df'); M.tube([(0.2350, 0.2965, -0.2900), (0.2350, 0.2900, 0.040), (0.2350, 0.2822, 0.2385)], 0.0100, 5, 'alu_mat'); M.tube([(0.1140, 0.2820, 0.040), (0.440, 0.2850, 0.040), (0.520, 0.3000, 0.040), (0.5980, 0.3360, 0.040)], 0.0125, 6, 'alu_mat')
++    M = Maille('nerf', 0.9); r = 0.0145; P = np.vstack([coude(NERF[:3], (0, 0.10, 0), 1)[:-1], coude(NERF[1:7], (0, 0.055, 0.055, 0.055, 0.055, 0), 2)[1:-1], coude(NERF[5:], (0, 0.10, 0), 1)[1:]]); M.tube(P, r, 7, 'alu_mat', bouts='df'); M.tube([(0.2350, 0.2965, -0.2900), (0.2350, 0.2900, 0.040), (0.2350, 0.2822, 0.2385)], 0.0100, 5, 'alu_mat'); M.tube([(0.1140, 0.2820, 0.040), (0.440, 0.2850, 0.040), (0.520, 0.3000, 0.040), (0.5980, 0.3360, 0.040)], 0.0125, 6, 'alu_mat')
+     for p, n, q in ((V(0.2350, 0.2965, -0.2790), (0, 0, 1), 0.0105), (V(0.2350, 0.2828, 0.2260), (0, 0, -1), 0.0105), (V(0.5900, 0.3320, 0.040), (-1, -0.4, 0), 0.0130)): soudure(M, p, n, q)
+     tx, tz = (0.310, 0.385, 0.460, 0.535), ((-0.232, -0.166, -0.100), (0.136, 0.200, 0.264))
+     def attaches(Z):                                                                             # les sangles font le tour des tubes
+@@ -533,11 +713,20 @@
+         Z.col += (A.lin(np.array((36, 36, 37)) / 255.0) - Z.col) * k[:, None]; Z.h += 0.0016 * k; Z.rug += (0.85 - Z.rug) * k
+     M.peinture = attaches; patte(M, V(0.1225, 0.2860, -0.2660), V(1, 0.05, -0.1), V(0, 0.3, 1), 0.054, 0.040); patte(M, V(0.1225, 0.2660, 0.1300), V(1, 0, 0), V(0, 0.1, 1), 0.054, 0.034)
+     K = Maille('nerf_loin'); K.tube([NERF[0], *NERF[2:]], 0.0165, 3, 'alu_mat'); K.tube([(0.2350, 0.2950, -0.2950), (0.2350, 0.2830, 0.2550)], 0.0115, 3, 'alu_mat'); E.paire(M, loin=A.de_loin(K, M))
+-    M = Maille('filet', 1.0); w = 0.0135; sang = lambda a, b, dx, f: [M.nappe(Nappe([[q + s * dx * w for q in (a, (a + b) / 2 - V(0, f, 0), b)] for s in (-1, 1)]), 1, 1, 'sangle', inverse=dx[0] < 0.5)]; y = lambda x: float(np.interp(x, [0.235, 0.6055], [0.3030, 0.3520]))
+-    for z in tz[0] + tz[1]: a, b = V(0.2350, 0.2990 if z < 0 else 0.2940, z) if z < 0.25 else V(0.2720, 0.2995, z), V(0.6055, 0.3510, z); sang(a, b, V(0, 0, 1), 0.004)
+-    for x in tx:                                                                                 # au droit du repose-pied, elles s’accrochent à ses deux plaques ; au large, au tube du milieu
+-        a, b = (V(x, YSOL - 0.0165, -0.013), V(x, YSOL - 0.0165, 0.093)) if x < 0.47 else (V(x, 0.3185, 0.030), V(x, 0.3185, 0.050)); sang(V(x, y(x) - 0.0030, -0.300 - (x - 0.3) * 0.06), a, V(1, 0, 0), 0.0065); sang(b, V(x, y(x) - 0.0060, 0.290 + (x - 0.3) * 0.11), V(1, 0, 0), 0.0065)
+-    def tresse(Z): Z.h += 0.0005 * np.sin(Z.P[:, 0] * 2400) * np.sin(Z.P[:, 2] * 2400)
++    # le filet : sangles de 27 mm tissées une fois dessus, une fois dessous, détendues de 6 mm, cousues à 5 mm du tube
++    M = Maille('filet', 1.25); w = 0.0135; y = lambda x: float(np.interp(x, [0.235, 0.6055], [0.3030, 0.3520])); Z0 = [*tz[0], *tz[1]]
++    def sangle(a, b, dx, noeuds, axe_):
++        """de a à b ; noeuds : [(cote le long de l’axe, ±1)], le côté où elle passe à chaque croisement"""
++        q = [(0.0, 0.0)] + sorted(((c - a[axe_]) / (b[axe_] - a[axe_]), sg) for c, sg in noeuds) + [(1.0, 0.0)]; Pq = np.array([a + (b - a) * t + V(0, sg * 0.0024 - 0.0060 * 4 * t * (1 - t), 0) for t, sg in q]); M.nappe(Nappe([Pq + s * dx * w for s in (-1, 1)]), 1, 1, 'sangle', inverse=dx[0] < 0.5)
++    for i, z in enumerate(Z0): a, b = V(0.2350, 0.2990 if z < 0 else 0.2940, z) if z < 0.25 else V(0.2720, 0.2995, z), V(0.6055, 0.3510, z); sangle(a, b, V(0, 0, 1), [(x, 1 if (i + j) % 2 else -1) for j, x in enumerate(tx)], 0)
++    for j, x in enumerate(tx):                                                                   # au droit du repose-pied, elles s’accrochent à ses deux plaques ; au large, au tube du milieu
++        a, b = (V(x, YSOL - 0.0165, -0.013), V(x, YSOL - 0.0165, 0.093)) if x < 0.47 else (V(x, 0.3185, 0.030), V(x, 0.3185, 0.050)); n_ = lambda k: [(Z0[i], -1 if (i + j) % 2 else 1) for i in k]
++        sangle(V(x, y(x) - 0.0030, -0.300 - (x - 0.3) * 0.06), a, V(1, 0, 0), n_((0, 1, 2)), 2); sangle(b, V(x, y(x) - 0.0060, 0.290 + (x - 0.3) * 0.11), V(1, 0, 0), n_((3, 4, 5)), 2)
++    def tresse(Z):                                                                               # trame en chevrons de 2 mm, lisières plus serrées, coutures claires près des tubes, ombre sous la sangle du dessus
++        lz = Z.carte < len(Z0); u, v = np.where(lz, Z.P[:, 0], Z.P[:, 2]), np.where(lz, Z.P[:, 2], Z.P[:, 0]); ce = np.where(lz, np.array(Z0)[np.abs(Z.P[:, 2:3] - np.array(Z0)).argmin(1)], np.array(tx)[np.abs(Z.P[:, 0:1] - np.array(tx)).argmin(1)]); d = v - ce; e = w - np.abs(d); ch = np.abs(((u + np.abs(((d / 0.009) % 1) - 0.5) * 0.009) / 0.0020) % 1 - 0.5) * 2
++        Z.h += 0.00045 * ch * (e > 0.0020) - 0.0005 * (np.abs(e - 0.0020) < 0.0005); Z.col *= (0.72 + 0.42 * ch * (e > 0.0020) + 0.20 * (e <= 0.0020))[:, None]
++        bouts_ = np.minimum(np.abs(u - np.where(lz, 0.2520, -0.2790)), np.abs(u - np.where(lz, 0.5830, 0.2690))); co = (((np.abs(bouts_) < 0.0008) | (np.abs(bouts_ - 0.0070) < 0.0008)) & (((d / 0.0036) % 1) < 0.66) & (e > 0.0025)); Z.col += (0.16 - Z.col) * (0.8 * co)[:, None]; Z.h += 0.0004 * co
++        tr = np.where(lz, np.array(tx)[np.abs(Z.P[:, 0:1] - np.array(tx)).argmin(1)], np.array(Z0)[np.abs(Z.P[:, 2:3] - np.array(Z0)).argmin(1)]); i = np.where(lz, Z.carte, np.abs(Z.P[:, 2:3] - np.array(Z0)).argmin(1)); j = np.abs(Z.P[:, 0:1] - np.array(tx)).argmin(1); des = np.where(lz, (i + j) % 2 == 0, (i + j) % 2 == 1); q = np.abs(np.abs(u - tr) - w); Z.occ *= 1 - 0.55 * des * np.exp(-q / 0.0030) * (np.abs(d) < w)
+     M.peinture = tresse; E.paire(M)
+     M = Maille('repose_pied', 1.3); x0, x1, z0, z1 = 0.268, 0.466, -0.014, 0.094; d = 6
+     dents = [(x0, YSOL - 0.026)] + [(x1, YSOL - 0.026)] + [(x1 - (x1 - x0) * k / (2 * d), YSOL - (0.0 if k % 2 else 0.0125)) for k in range(2 * d + 1)]
+@@ -552,10 +741,12 @@
+ 
+ # ===================================================================== sous la selle, queue, poignée arrière
+ def dessous_selle():
+-    M = Maille('boite_air', 0.6); M.boite((0.176, 0.082, 0.330), T(0, 0.7360, 0.285), 'noir', ch=0.014); M.boite((0.176, 0.034, 0.260), T(0, 0.7700, 0.575), 'dessous', ch=0.008)
++    M = Maille('boite_air', 0.45); M.boite((0.176, 0.082, 0.330), T(0, 0.7360, 0.285), 'noir', ch=0.014); M.boite((0.176, 0.034, 0.260), T(0, 0.7700, 0.575), 'dessous', ch=0.008)
+     for sg in (-1, 1):
+         for q in range(5): M.nervure([(sg * 0.088, 0.708, 0.160 + 0.055 * q), (sg * 0.088, 0.760, 0.160 + 0.055 * q)], 0.010, 0.0035)
+     M.vis([(sg * 0.088, 0.767, z) for sg in (-1, 1) for z in (0.150, 0.285, 0.420)], None, 0.0065, 'btr'); E.pose(M)
++    M = Maille('bavolet', 0.8); b_ = [(0, 0.7600, 0.480), (0.060, 0.7600, 0.480), (0.094, 0.7520, 0.480)], [(0, 0.7640, 0.700), (0.060, 0.7640, 0.700), (0.092, 0.7560, 0.700)], [(0, 0.7480, 0.8180), (0.060, 0.7480, 0.8180), (0.088, 0.7420, 0.8180)]; M.nappe(Nappe([V(*q) for q in b_]), 1, 1, 'noir'); M.symetrie()
++    [M.nervure([(x, 0.7605 if abs(x) < 0.05 else 0.7600, 0.500), (x, 0.7638, 0.690)], 0.0090, 0.0026) for x in (-0.045, 0.0, 0.045)]; M.vis([(sx * 0.066, 0.7630, 0.715) for sx in (-1, 1)], (0, -1, 0), 0.0070, 'btr'); M.tube(lisse([(0.030, 0.7580, 0.440), (0.034, 0.7520, 0.560), (0.020, 0.7540, 0.700), (0.012, 0.7660, 0.820)], 8), 0.0050, 5, 'caoutchouc'); E.pose(M, loin=0)                           # tôle intérieure sous la croupe, ses deux vis, le faisceau du feu
+     M = Maille('cache', 1.1); S = tendu(M, [V((0.081, 0.826, -0.060), (0.091, 0.803, -0.015), (0.100, 0.783, 0.045), (0.1065, 0.773, 0.100), (0.112, 0.7665, 0.150)), 0.0020, (V((0.100, 0.800, -0.060), (0.110, 0.782, -0.015), (0.1195, 0.762, 0.045), (0.1225, 0.752, 0.100), (0.1225, 0.748, 0.150)), 0.009),
+         V((0.098, 0.772, -0.060), (0.110, 0.740, -0.015), (0.1185, 0.708, 0.045), (0.1205, 0.694, 0.100), (0.1195, 0.696, 0.150))], 1, 'noir', bords='zf', r=0.0028, prof=0.006, inverse=False); M.vis([S.en(3.45, 1.35)[0], S.en(3.40, 3.55)[0]], None, 0.0065, 'btr'); M.rainure(S.ligne(3.12, 0.15, 3.85, 24), 0.0030, 0.0013, 0.35); E.paire(M)          # il sort de sous la selle et passe derrière la pointe du flanc
+ 
+@@ -566,15 +757,18 @@
+ 
+ def queue():
+     """fin de coque : support noir, un seul feu en travers, catadioptres ; poignée d’aluminium"""
+-    M = Maille('queue', 1.2); M.decoupe(QUEUE, trace([(0, 0.7400), (0.0800, 0.7420, 0.012), (0.1120, 0.8040, 0.008), (0, 0.8080)], 1), 'noir', trous=[], pas=0.0, r=0.0035, prof=0.030, axe=True); M.symetrie(); E.pose(M)
++    M = Maille('queue', 1.2); dm = np.array([p for p in FEU + A._dehors(FEU) * 0.0012 if p[0] > 1e-6])
++    fe = np.vstack([[(0, FEU[:, 1].min() - 0.0012)], dm[np.argsort(np.arctan2(dm[:, 1] - 0.7778, dm[:, 0]))], [(0, FEU[:, 1].max() + 0.0012)]]); ex = trace([(0, 0.7400), (0.0800, 0.7420, 0.012), (0.1120, 0.8040, 0.008), (0, 0.8080)], 1); ct = np.vstack([ex, fe[::-1]])
++    M.decoupe(QUEUE, ct, 'noir', trous=[], pas=0.0, r=0.0026, prof=0.018, axe=True); M.symetrie(); E.pose(M)
+     M = Maille('croupe', 0.9); S = tendu(M, [V((0.128, 0.7940, 0.622), (0.1225, 0.8050, 0.740), (0.104, 0.8110, 0.846)), (V((0.102, 0.8020, 0.622), (0.096, 0.8130, 0.740), (0.084, 0.8165, 0.846)), 0.008), 0.0010, V((0, 0.8030, 0.622), (0, 0.8170, 0.740), (0, 0.8200, 0.853))], [1, 2], 'noir', bords='af', r={'a': 0, 'f': 0.003}, prof=0.010)
+     for z in (0.752, 0.776, 0.800, 0.824): M.nervure([(-0.060 * k, 0.8165, z) for k in (-1, 0, 1)], 0.0080, 0.0022)
+     M.vis([(0.076, 0.8150, 0.738)], (0, 1, 0.06), 0.0080, 'agrafe'); M.symetrie(); E.pose(M)                                 # entre les ailes, derrière la selle
+-    M = Maille('feu_ar', 1.8); d = A._dehors(FEU); av = lambda P, e: QUEUE.p(np.asarray(P, float)[:, :2]) + V(0, 0, e); K = Galbe('xy', lambda x, y: QUEUE.h(np.column_stack([x, y])) + 0.0030); M.decoupe(K, FEU, 'feu_fond', pas=0.0, r=0.0015, prof=0.006); pri = lambda u, v: dict(h=0.0014 * (np.abs(((u + v) / 0.0080) % 1 - 0.5) + np.abs(((u - v) / 0.0080) % 1 - 0.5)))
++    M = Maille('feu_ar', 1.8); d = A._dehors(FEU); K = Galbe('xy', lambda x, y: QUEUE.h(np.column_stack([x, y])) - 0.0120); M.decoupe(K, FEU + d * 0.0010, 'feu_fond', pas=0.0, r=0.0, prof=0.0); pri = lambda u, v: dict(h=0.0014 * (np.abs(((u + v) / 0.0080) % 1 - 0.5) + np.abs(((u - v) / 0.0080) % 1 - 0.5)), op=(np.abs(u) > 0.052) * 1.0)
+     M.motif(repere(K.p((0, 0.7778))[0], (1, 0, 0), (0, 1, 0)), 0.170, 0.028, pri, 0.02)
+-    G = K.p(np.array([(-0.0740, 0.7850), (-0.030, 0.7830), (0, 0.7720), (0.030, 0.7830), (0.0740, 0.7850)])); M.jonc(G, 0.0080, 0.0070, K.n(G[:, :2]), 3, 'feu', dens=1.1); E.pose(M)
+-    M = Maille('glace_ar', 0.9); K2 = Galbe('xy', lambda x, y: QUEUE.h(np.column_stack([x, y])) + 0.0125); M.decoupe(K2, FEU - d * 0.0010, 'verre_rouge', pas=0.0, r=0.0, prof=0.008); E.pose(M, loin=0)
+-    M = Maille('poignee_ar', 1.0); M.tube(coude([(0.0930, 0.7560, 0.600), (0.1080, 0.7300, 0.740), (0.1120, 0.7180, 0.8920), (0, 0.7180, 0.8920)], (0, 0.08, 0.055, 0), 2), 0.0110, 6, 'alu_mat', bouts='d'); demi(M); E.pose(M)
++    G = K.p(lisse([(-0.0800, 0.7858), (-0.0520, 0.7852), (-0.0260, 0.7800), (0, 0.7705), (0.0260, 0.7800), (0.0520, 0.7852), (0.0800, 0.7858)], 13)); M.jonc(G, 0.0062, 0.0050, K.n(G[:, :2]), 3, 'feu', dens=1.2)
++    for sg in (-1, 1): q = K.p((sg * 0.0665, 0.7715))[0]; M.extrude(rectangle(0.026, 0.0105, 0.0030, 1), 0.0060, repere(q, (1, 0, 0), (0, 1, 0)), 'feu_cata', ch=0.0012, vif=60); M.motif(repere(q + V(0, 0, 0.006), (1, 0, 0), (0, 1, 0)), 0.025, 0.010, lambda u, v: dict(h=0.0008 * (np.abs(((u + v) / 0.0040) % 1 - 0.5) + np.abs(((u - v) / 0.0040) % 1 - 0.5))), 0.004)
++    E.pose(M); M = Maille('glace_ar', 1.1); K2 = Galbe('xy', lambda x, y: QUEUE.h(np.column_stack([x, y])) - 0.0030 + 0.0052 * A.marche(0, 0.0110, A.dist_ligne(np.column_stack([x, y]), FEU, True)[0])); M.decoupe(K2, FEU + d * 0.0004, 'verre_rouge', pas=0.030, lignes=[FEU - d * 0.0060], r=0.0, prof=0.006); E.pose(M, loin=0)
++    M = Maille('poignee_ar', 1.0); M.tube(coude([(0.0930, 0.7560, 0.600), (0.1080, 0.7300, 0.740), (0.1120, 0.7180, 0.8920), (0, 0.7180, 0.8920)], (0, 0.08, 0.055, 0), 3), 0.0110, 7, 'alu_mat', bouts='d'); demi(M); E.pose(M)
+ 
+ 
+ # ===================================================================== poste de pilotage
+@@ -582,20 +776,20 @@
+ 
+ 
+ def poste():
+-    g = 'guidon'; ce = COL - DIR * 0.022 + V(0, 0, 0.004); yb = ce[1]; M = Maille('cintre', 1.0); P = coude([(0, yb, ce[2]), (0.062, yb, ce[2]), tuple(po(-0.285) - V(0, 0.002, 0)), tuple(po(0))], (0, 0.045, 0.050, 0), 2); M.tube(P, 0.0112, 7, 'alu_anodise', bouts='f'); demi(M)
+-    M.tube([(-0.128, yb + 0.036, ce[2] - 0.004), (0.128, yb + 0.036, ce[2] - 0.004)], 0.0070, 6, 'alu_anodise'); M.tour([(0.0100, -0.098), (0.0215, -0.096), (0.0215, 0.096), (0.0100, 0.098)], 9, 'mousse', T(0, yb + 0.036, ce[2] - 0.004) @ VERS_X, vif=50, bande=True); t = A.ecrire('SAUTERELLE', 90, 1.2, 0.16, (206, 206, 200), 1.0); n = A._n(V(0, 0.75, 0.66)); M.autocollant(repere(V(0, yb + 0.036, ce[2] - 0.004) + n * 0.0215, (1, 0, 0), np.cross(n, (1, 0, 0))), 0.150, 0.150 * 90 / t.shape[1], t, epais=0.012, relief=0.0); K = Maille('cintre_loin'); q_ = V((0.062, yb, ce[2]), po(-0.285), po(0)); K.tube(np.vstack([q_[::-1] * (-1, 1, 1), q_]), 0.0130, 3, 'alu_anodise'); K.tube([(-0.098, yb + 0.036, ce[2] - 0.004), (0.098, yb + 0.036, ce[2] - 0.004)], 0.0235, 4, 'mousse'); E.pose(M, g, loin=A.de_loin(K, M))
+-    M = Maille('poignee', 1.8); m = viser(po(-0.130), po(0)); M.tour([(0.0112, 0), (0.0215, 0.001), (0.0215, 0.005), (0.0160, 0.008), (0.0160, 0.126), (0.0185, 0.129), (0, 0.134)], 9, 'caoutchouc', m, vif=45, bande=True)
++    g = 'guidon'; ce = COL - DIR * 0.022 + V(0, 0, 0.004); yb = ce[1]; M = Maille('cintre', 1.35); P = coude([(0, yb, ce[2]), (0.062, yb, ce[2]), tuple(po(-0.285) - V(0, 0.002, 0)), tuple(po(0))], (0, 0.045, 0.050, 0), 3); M.tube(P, 0.0112, 8, 'alu_anodise', bouts='f'); demi(M)
++    M.tube([(-0.128, yb + 0.036, ce[2] - 0.004), (0.128, yb + 0.036, ce[2] - 0.004)], 0.0070, 6, 'alu_anodise'); M.tour([(0.0100, -0.098), (0.0185, -0.0975), (0.0215, -0.0940), (0.0215, 0.0940), (0.0185, 0.0975), (0.0100, 0.098)], 12, 'mousse', T(0, yb + 0.036, ce[2] - 0.004) @ VERS_X, vif=50, bande=True); t = A.ecrire('SAUTERELLE', 90, 1.2, 0.16, (206, 206, 200), 1.0); n = A._n(V(0, 0.75, 0.66)); M.autocollant(repere(V(0, yb + 0.036, ce[2] - 0.004) + n * 0.0215, (1, 0, 0), np.cross(n, (1, 0, 0))), 0.170, 0.170 * 90 / t.shape[1] * 1.12, t, epais=0.014, relief=0.0); K = Maille('cintre_loin'); q_ = V((0.062, yb, ce[2]), po(-0.285), po(0)); K.tube(np.vstack([q_[::-1] * (-1, 1, 1), q_]), 0.0130, 3, 'alu_anodise'); K.tube([(-0.098, yb + 0.036, ce[2] - 0.004), (0.098, yb + 0.036, ce[2] - 0.004)], 0.0235, 4, 'mousse'); E.pose(M, g, loin=A.de_loin(K, M))
++    M = Maille('poignee', 1.8); m = viser(po(-0.130), po(0)); M.tour([(0.0112, 0), (0.0215, 0.001), (0.0215, 0.005), (0.0160, 0.008), (0.0160, 0.1255), (0.0188, 0.1270), (0.0180, 0.1315), (0.0120, 0.1340), (0, 0.1345)], 12, 'caoutchouc', m, vif=55, bande=True)
+     for k in range(16): zz = 0.0130 + k * 0.0070; M.rainure(np.array([app(m, (0.0162 * math.cos(a), 0.0162 * math.sin(a), zz)) for a in np.linspace(0, 2 * np.pi, 25)[:-1]]), 0.0026, 0.0013, 0.5, True)
+     E.paire(M, g, loin=fils(M, 0.0185, 'caoutchouc', [po(-0.130), po(0)], n=4))
+     M = Maille('levier', 1.3); c = po(-0.166); a = c + V(0.004, 0.0, -0.032); M.tour([(0.0112, -0.0110), (0.0180, -0.0100), (0.0180, 0.0100), (0.0112, 0.0110)], 8, 'alu_anodise', viser(c, c + AXP), vif=50, bande=True); M.boite((0.026, 0.018, 0.034), repere(c + V(0.003, 0.002, -0.025), AXP, (0, 1, 0)), 'alu_anodise', effile=(0.86, 0.80))
+-    b = po(-0.012) + V(0, -0.004, -0.050); M.tube(lisse([a, a + V(0.026, 0.0, -0.022), po(-0.085) + V(0, -0.003, -0.060), b], 4), [0.0064, 0.0062, 0.0058, 0.0060, 0.0050], 6, 'alu_mat', bouts='', haut=(0, 0, 1)); M.tour([(0.0035, -0.0055), (0.0066, -0.0020), (0.0066, 0.0025), (0, 0.0072)], 6, 'alu_mat', viser(b, b + V(1, 0.0, 0.35)), vif=80, bande=True); E.paire(M, g, loin=0)
++    b = po(-0.012) + V(0, -0.004, -0.050); M.tube(lisse([a, a + V(0.026, 0.0, -0.022), po(-0.085) + V(0, -0.003, -0.060), b], 8), np.interp(np.linspace(0, 4, 9), range(5), (0.0064, 0.0062, 0.0058, 0.0060, 0.0050)), 7, 'alu_mat', bouts='', haut=(0, 0, 1)); M.tour([(0.0035, -0.0055), (0.0066, -0.0020), (0.0066, 0.0025), (0, 0.0072)], 6, 'alu_mat', viser(b, b + V(1, 0.0, 0.35)), vif=80, bande=True); E.paire(M, g, loin=0)
+     M = Maille('maitre_cylindre', 1.6); m = repere(c + V(0.004, 0.012, -0.036), AXP, (0, 0, -1)); M.boite((0.052, 0.020, 0.024), m @ T(-0.004, 0, -0.006), 'alu_anodise', effile=(0.92, 0.88)); M.extrude(trace([(-0.022, -0.017, 0.008), (0.024, -0.017, 0.008), (0.024, 0.016, 0.008), (-0.022, 0.016, 0.008)], 1), 0.036, m, 'noir_lisse', ch=0.0030, effile=(0.97, 0.95), vif=50); M.vis([app(m, (q, 0, 0.036)) for q in (-0.013, 0.015)], None, 0.0030, 'croix')
+-    M.tube(lisse([c + V(-0.026, 0.012, -0.040), c + V(-0.060, 0.012, -0.062), (0.110, yb + 0.030, -0.350), (0.050, yb - 0.040, -0.352), (0.030, 0.905, -0.340)], 6), 0.0042, 5, 'caoutchouc'); K = Maille('bocal_loin'); K.boite((0.046, 0.033, 0.036), m @ T(0.001, 0, 0.018), 'noir_lisse', sans='z'); E.pose(M, g, loin=A.de_loin(K, M))                        # durite de frein
++    M.tube(lisse([c + V(-0.026, 0.012, -0.040), c + V(-0.060, 0.012, -0.062), (0.110, yb + 0.030, -0.350), (0.050, yb - 0.040, -0.352), (0.030, 0.905, -0.340)], 11), 0.0042, 6, 'caoutchouc'); K = Maille('bocal_loin'); K.boite((0.046, 0.033, 0.036), m @ T(0.001, 0, 0.018), 'noir_lisse', sans='z'); E.pose(M, g, loin=A.de_loin(K, M))                        # durite de frein
+     M = Maille('gachette', 1.9); c = po(-0.146); m = repere(c, AXP, (0, 1, 0)); corps = trace([(-0.024, -0.024, 0.014), (0.020, -0.026, 0.012), (0.021, 0.020, 0.011), (-0.023, 0.021, 0.015)], 2); w = viser(c - AXP * 0.014, c + AXP); M.extrude(corps, 0.028, w, 'noir', ch=0.0035, faces='Zz', effile=(0.94, 0.94), vif=50); M.vis([app(w, (x, y, 0.028)) for x, y in ((-0.014, 0.012), (0.012, -0.016))], None, 0.0026, 'croix')
+-    bo = MAIN + V(-0.061, -0.023, 0.039); M.tube([app(m, (0.004, -0.018, 0.010)), (app(m, (0.010, -0.022, 0.026)) + bo) / 2, bo], [0.0060, 0.0075, 0.0090], 6, 'alu_mat', bouts='f', plat=0.55, haut=AXP); M.tube(lisse([app(m, (-0.018, 0.004, -0.020)), app(m, (-0.070, 0.006, -0.066)), (0.120, yb + 0.050, -0.340), (0.040, yb - 0.030, -0.345), (0.022, 0.905, -0.335)], 6), 0.0036, 4, 'caoutchouc'); E.pose(M, g, loin=0)
++    bo = MAIN + V(-0.061, -0.023, 0.039); M.tube([app(m, (0.004, -0.018, 0.010)), (app(m, (0.010, -0.022, 0.026)) + bo) / 2, bo], [0.0060, 0.0075, 0.0090], 6, 'alu_mat', bouts='f', plat=0.55, haut=AXP); M.tube(lisse([app(m, (-0.018, 0.004, -0.020)), app(m, (-0.070, 0.006, -0.066)), (0.120, yb + 0.050, -0.340), (0.040, yb - 0.030, -0.345), (0.022, 0.905, -0.335)], 11), 0.0036, 5, 'caoutchouc'); E.pose(M, g, loin=0)
+     M = Maille('commodo', 1.7); c = po(-0.146) * V(-1, 1, 1); ax = AXP * V(-1, 1, 1); w = viser(c - ax * 0.014, c + ax); corps = trace([(-0.022, -0.024, 0.012), (0.022, -0.024, 0.014), (0.022, 0.021, 0.014), (-0.022, 0.021, 0.010)], 1); M.extrude(corps, 0.030, w, 'noir', ch=0.0030, faces='Zz', effile=(0.95, 0.95), vif=50); m = repere(c, -ax, (0, 1, 0))
+     for u, v, l, h, k in ((-0.006, 0.010, 0.013, 0.010, 'rouge_mat'), (0.008, 0.010, 0.011, 0.010, 'noir_lisse'), (0.0, -0.008, 0.022, 0.009, 'noir_lisse')): M.boite((l, h, 0.008), m @ T(u, v, 0.0245), k, sans='z', effile=(0.85, 0.8))
+-    c = po(-0.166) * V(-1, 1, 1); M.tube(lisse([c + V(0.004, 0.002, -0.040), c + V(0.060, 0.010, -0.066), (-0.110, yb + 0.036, -0.345), (-0.048, yb - 0.030, -0.348), (-0.028, 0.905, -0.335)], 6), 0.0040, 5, 'caoutchouc'); E.pose(M, g, loin=0)
++    c = po(-0.166) * V(-1, 1, 1); M.tube(lisse([c + V(0.004, 0.002, -0.040), c + V(0.060, 0.010, -0.066), (-0.110, yb + 0.036, -0.345), (-0.048, yb - 0.030, -0.348), (-0.028, 0.905, -0.335)], 11), 0.0040, 6, 'caoutchouc'); E.pose(M, g, loin=0)
+     # colonne : bride à deux pontets, tube, renvoi de direction
+     M = Maille('colonne', 0.8); M.tube([COL - DIR * 0.694, COL - DIR * 0.055], 0.0125, 7, 'acier_noir'); M.extrude(rectangle(0.092, 0.050, 0.008, 1), 0.020, viser(COL - DIR * 0.058, COL + DIR, (0, 0, -1)), 'alu_mat', ch=0.002)
+     for sx in (-1, 1): m = viser(V(sx * 0.031, yb, ce[2]), V(sx * 0.031, yb, ce[2]) + DIR, (0, 0, -1)); M.boite((0.024, 0.042, 0.038), m, 'alu_mat', ch=0.004); M.vis([app(m, (0, q, 0.019)) for q in (-0.014, 0.014)], DIR, 0.0040, 'btr'); M.rainure(app(m, np.array([(sx * 0.0121, -0.021, 0.0), (sx * 0.0121, 0.021, 0.0)])), 0.0018, 0.0014, 0.8)
