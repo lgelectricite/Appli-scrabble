@@ -90,6 +90,31 @@ if (!ids.length) {
     check(avion + ' : prévenu, puis ramené par le copilote', vus.includes('zone:bord') && vus.includes('demi-tour') && dedans > 0 && dep < 8000 && P.phase === 'vol', 'sorti de ' + Math.round(dep) + ' m, rentré en ' + Math.round(dedans) + ' s');
   });
 
+  /* en réaliste, personne ne ramène l’avion : douze kilomètres plus loin, la carte s’arrête. En vol libre, on peut faire demi-tour et continuer.
+     Le Mistral sort bas, dans une vallée, et la montagne qu’il retrouve monte plus haut que lui : on le rend au-dessus */
+  [['cigale', { x: -40400, y: 900, z: 4000, cap: 262, vitesse: 50, train: true }], ['comete', { x: -40300, y: 2500, z: 6000, cap: 262, vitesse: 150 }], ['zenith', { x: 9000, y: 7000, z: 32200, cap: 180, vitesse: 150 }], ['mistral', { x: -18302, y: 1150, z: -32300, cap: 0, vitesse: 90 }]].forEach(([avion, d]) => {
+    const neutre = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] };
+    const P = partie({ libre: true, id: 'libre', avion, heure: 12, meteo: { vent: { de: 120, force: 3, rafales: 1 } }, depart: { piste: 'nice-04r' }, incassable: false }, 'realiste'), vus = [], passages = P.passages.length;
+    GG.sim.vol.replacer(P.a, Object.assign({ pente: 0, gaz: 0.6, volets: 0, train: false, carburant: P.a.carburant * 0.41, assistance: 'realiste' }, d)); P.enVol = 1; P.c.train = !!d.train;
+    if (avion === 'comete') P.systemes.panne('extinction', { moteur: 2 });
+    let t = 0; for (; t < 90 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, neutre); vus.push(...vide(P)); }
+    const a = P.a, avant = { y: a.y, v: a.vi, q: a.carburant, temps: P.temps, reprises: P.stat.reprises, marche: P.systemes ? P.systemes.etat.moteurs.map(m => m.marche).join() : '' }, peut = P.peutRevenir();
+    /* la carte reste une minute à l’écran : l’avion s’en va tout seul, et peut même tomber */
+    for (let i = 0; i < 60 * 30; i++) { P.pas(1 / 30, Object.assign({}, neutre, { tangage: -0.6 })); vus.push(...vide(P)); }
+    const fois = vus.filter(e => e === 'perdu').length, ok = P.revenir(), dedans = Math.max(Math.abs(a.x) - 28672, Math.abs(a.z) - 20480), sol = monde.hauteur(a.x, a.z), route = Math.abs(((Math.atan2(-a.x, a.z) * 180 / Math.PI - a.cap + 540) % 360) - 180);
+    check(avion + ' en réaliste : sorti de la région, il peut faire demi-tour, et l’avion est tel qu’il était en sortant', vus.includes('zone:dehors') && fois === 1 && peut && ok && P.phase === 'vol' && !P.cause && !a.casse && !P.peutRevenir() && !P.revenir() &&
+      dedans < -2900 && route < 2 && a.y >= avant.y - 1 && a.y > sol + 400 && Math.abs(a.vi - avant.v) < 12 && Math.abs(a.carburant - avant.q) < 5 && P.temps === avant.temps && P.stat.reprises === avant.reprises && P.passages.length === passages && (!P.systemes || P.systemes.etat.moteurs.map(m => m.marche).join() === avant.marche),
+      JSON.stringify({ fois, dedans: Math.round(dedans), y: Math.round(a.y), avant: Math.round(avant.y), sol: Math.round(sol), route: +route.toFixed(1), v: +(a.vi - avant.v).toFixed(1), q: +(a.carburant - avant.q).toFixed(1), moteurs: avant.marche, reprises: P.stat.reprises, passages: P.passages.length }));
+    let loin = -1e9, al = []; for (t = 0; t < 45 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, neutre); al.push(...vide(P)); loin = Math.max(loin, Math.abs(a.x) - 28672, Math.abs(a.z) - 20480); }
+    check('… et le vol continue, sans qu’on lui redise qu’il s’en va', P.phase === 'vol' && loin < 0 && !al.includes('zone:dehors') && !al.includes('perdu'), Math.round(loin) + ' m ' + al.join(' '));
+  });
+  {
+    const P = partie(TOUTES[0], 'realiste');
+    GG.sim.vol.replacer(P.a, { x: P.limites.x0 - 11900, y: 1500, z: 0, cap: 270, vitesse: 55, pente: 0, gaz: 0.6, assistance: 'realiste' }); P.enVol = 1;
+    for (let t = 0; t < 60 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 0.7, freins: 0, actions: [] }); vide(P); }
+    check('en mission, sortir de la région reste un échec : pas de demi-tour offert', P.phase === 'fini' && P.cause === 'Vous avez quitté la région' && !P.peutRevenir() && !P.revenir() && P.phase === 'fini', P.phase + ' ' + P.cause);
+  }
+
   console.log('--- Accident pendant une panne, et reprise ---');
   {
     const m = mission('feu-moteur'), P = partie(m, 'assiste'), pil = Pilote(P, monde, {});

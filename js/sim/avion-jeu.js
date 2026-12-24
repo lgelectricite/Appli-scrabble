@@ -119,7 +119,7 @@
     };
     var c = P.c = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverseurs: false, ecope: null, largage: false, figure: null, figures: true, presse: false };
     var pos = { long: 0, cote: 0, haut: 0 }, pos2 = { long: 0, cote: 0, haut: 0 }, W = { x: 0, y: 0, z: 0 };
-    var cran = 0, cranVoulu = 0, lent = 0, tLent = 0, ordres = 0, tFin = 0, tChrono = false, largueT = 0, gratte = 0, sortie = 0, precAuSol = false;
+    var cran = 0, cranVoulu = 0, lent = 0, tLent = 0, ordres = 0, tFin = 0, tChrono = false, largueT = 0, gratte = 0, sortie = 0, precAuSol = false, retour = false;
 
     function dit(t, x) { x = x || {}; x.t = t; if (P.evenements.length < 60) P.evenements.push(x); }
     P.dit = dit;
@@ -240,7 +240,7 @@
       return (mission.etapes || []).map(function (d) { return { d: d, type: d.type, n: 0, i: 0, t: 0, faits: [], fini: false }; });
     }
     P.recommencer = function () {
-      P.phase = 'vol'; P.issue = P.cause = null; P.temps = 0; P.i = 0; P.score = 0; P.evenements.length = 0; P.colis.length = 0; P.eaux.length = 0; P.progres = 0; P.fumee = false; P.passages.length = 0;
+      P.phase = 'vol'; P.issue = P.cause = P.retour = null; P.temps = 0; P.i = 0; P.score = 0; P.evenements.length = 0; P.colis.length = 0; P.eaux.length = 0; P.progres = 0; P.fumee = false; P.passages.length = 0;
       P.stat = { anneaux: 0, totalAnneaux: 0, pylones: 0, totalPylones: 0, largages: 0, ecarts: [], figures: [], touche: null, axe: null, zone: null, rebonds: 0, chocs: 0, altmin: 1e9, altmax: 0, reprises: 0, plein: 0, distance: 0, bonus: 0 };
       P.etapes = etapesNeuves();
       P.feux.length = P.radeaux.length = 0;
@@ -316,13 +316,17 @@
       var a = P.a;
       if (P.phase !== 'vol' || a.casse) return;
       if (P.passages.length && (a.auSol || a.flotte || a.hauteur < 25 || abs(a.roulis) > 100)) return;
-      P.passages.push({
+      P.passages.push(photo(P.passages.length === 0));
+      if (P.passages.length > 1) dit('passage');
+    }
+    function photo(debut) {
+      var a = P.a;
+      return {
         u: U ? U.photo() : null, s: SYS ? SYS.instantane() : null,
         t: P.temps, h: P.h, x: a.x, z: a.z, i: P.i, score: P.score, stat: copie(P.stat), etapes: P.etapes.map(function (e) { return { n: e.n, i: e.i, t: 0, faits: e.faits.slice(), fini: e.fini }; }),
         feux: P.feux.map(function (f) { return f.intensite; }), radeaux: P.radeaux.map(function (r) { return { vu: r.vu, fait: r.fait }; }), chrono: tChrono, panne: a.panne,
-        op: P.passages.length === 0 ? null : { x: a.x, y: a.y, z: a.z, cap: a.route, vitesse: max(a.vv, 1.35 * a.vs), pente: borne(a.pente, -6, 6), gaz: c.gaz, volets: a.volets, train: a.train > 0.5, carburant: a.carburant, eau: a.eau, assistance: P.assiste ? 'assiste' : 'realiste', moteur: true }
-      });
-      if (P.passages.length > 1) dit('passage');
+        op: debut ? null : { x: a.x, y: a.y, z: a.z, cap: a.route, vitesse: max(a.vv, 1.35 * a.vs), pente: borne(a.pente, -6, 6), gaz: c.gaz, volets: a.volets, train: a.train > 0.5, carburant: a.carburant, eau: a.eau, assistance: P.assiste ? 'assiste' : 'realiste', moteur: true }
+      };
     }
     /* reprise : le dernier passage assez loin de l’accident (sinon on y retournerait tout droit) */
     function rangReprise() {
@@ -342,14 +346,30 @@
       if (k <= 0) { var rep = P.stat.reprises; P.recommencer(); P.stat.reprises = rep; return false; }
       q = P.passages[k]; P.passages.length = k + 1;
       var n = P.stat.reprises + 1;
-      P.phase = 'vol'; P.issue = P.cause = null; P.i = q.i; P.score = q.score; P.temps = q.t; P.stat = copie(q.stat); P.stat.reprises = n; tChrono = q.chrono; P.colis.length = P.eaux.length = 0; tFin = 0; P.evenements.length = 0;
+      P.phase = 'vol'; P.issue = P.cause = P.retour = null; P.i = q.i; P.score = q.score; P.temps = q.t; P.stat = copie(q.stat); P.stat.reprises = n; tChrono = q.chrono; P.colis.length = P.eaux.length = 0; tFin = 0; P.evenements.length = 0;
       q.etapes.forEach(function (e, j) { var x = P.etapes[j]; x.n = e.n; x.i = e.i; x.t = 0; x.faits = e.faits.slice(); x.fini = e.fini; });
       q.feux.forEach(function (v, j) { P.feux[j].intensite = v; }); q.radeaux.forEach(function (v, j) { P.radeaux[j].vu = v.vu; P.radeaux[j].fait = v.fait; P.radeaux[j].enRoute = false; });
       placer(q.op); piloteNeuf(); systemesNeufs(q.op); P.h = q.h; P.saut = (P.saut || 0) + 1;
       if (q.panne) V.panne(P.a, true); if (SYS && q.s) SYS.reprendre(q.s); if (U) { U.systemes = SYS; if (q.u) U.remettre(q.u); }
       if (T) T.caler(P.a.temps);
       P.etape = P.etapes[P.i] || null; P.derniere = null;
-      dit('reprise'); dit('etape', { i: P.i, reprise: true });
+      dit('reprise', { retour: retour }); dit('etape', { i: P.i, reprise: true });
+      return true;
+    };
+    /* vol libre « Réaliste », sorti de la région : l’avion n’a rien, le vol non plus. On le retrouve dans la zone, trois kilomètres après le bord, le nez vers la côte,
+       avec son altitude, sa vitesse, son carburant, ses pannes et son chrono. La photo se prend au moment où l’on sort : pendant que la carte est à l’écran, plus personne ne pilote */
+    function photoRetour() {
+      var q = photo(false), o = q.op, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2, h = -1e9, n;
+      o.x = borne(o.x, L.x0 + 3000, L.x1 - 3000); o.z = borne(o.z, L.z0 + 3000, L.z1 - 3000); o.cap = capVers(cx - o.x, cz - o.z); o.pente = 0;
+      for (n = 0; n <= 24; n++) h = max(h, M.hauteur(o.x + sin(o.cap * RAD) * n * 500, o.z - cos(o.cap * RAD) * n * 500));
+      o.y = max(o.y, h + 450); q.x = o.x; q.z = o.z;
+      return q;
+    }
+    P.peutRevenir = function () { return !!P.retour && P.phase === 'fini'; };
+    P.revenir = function () {
+      var l = P.passages.slice();
+      if (!P.peutRevenir()) return false;
+      P.passages.push(P.retour); retour = true; P.reprendre(P.passages.length - 1); retour = false; P.stat.reprises--; P.passages = l;
       return true;
     };
 
@@ -989,7 +1009,7 @@
         for (n = 0; n < 9; n++) { u = wx * co - wz * si; wz = wx * si + wz * co; wx = u; qx += wx * 4; qz += wz * 4; sol = max(sol, M.hauteur(qx, qz)); }
         c.tangage = borne((sol + 220 - a.y) / 150, 0, 1);
         if (c.tangage > 0.1) { c.gaz = 1; c.roulis = borne(c.roulis, -0.6, 0.6); }
-      } else if (!P.assiste && de > 12000) perdre('Vous avez quitté la région');
+      } else if (!P.assiste && de > 12000) { P.retour = mission.libre ? photoRetour() : null; perdre('Vous avez quitté la région'); }
     }
 
     /* ---------- les commandes du joueur ---------- */
@@ -1950,9 +1970,9 @@
   }
 
   function htmlAccident(P, film, dire) {
-    var peut = P.reprisePossible(), casse = P.mission.incassable === false && /^(Trop de g|Survitesse)/.test(P.cause || '');
+    var demi = P.peutRevenir(), peut = !demi && P.reprisePossible(), casse = P.mission.incassable === false && /^(Trop de g|Survitesse)/.test(P.cause || '');
     return '<div class="av-carte-fin av-choc"><small>' + esc(P.mission.nom) + '</small><h2>' + esc(P.cause || 'Accident') + '</h2><p>' + esc((dire || String)(consolation(P))) + '</p><div class="sim-panneau-boutons' + (peut && casse ? ' deux-rangs' : '') + '">' +
-      (peut ? bouton('passage', 'Reprendre au dernier passage', 'jeu') : '') + bouton('recommencer', 'Recommencer', peut ? '' : 'jeu') + (casse ? bouton('solide', 'Voler sans rupture') : '') + (film ? bouton('film', 'Revoir') : '') + bouton('quitter', 'Quitter') + '</div></div>';
+      (demi ? bouton('revenir', 'Faire demi-tour', 'jeu') : '') + (peut ? bouton('passage', 'Reprendre au dernier passage', 'jeu') : '') + bouton('recommencer', 'Recommencer', peut || demi ? '' : 'jeu') + (casse ? bouton('solide', 'Voler sans rupture') : '') + (film ? bouton('film', 'Revoir') : '') + bouton('quitter', 'Quitter') + '</div></div>';
   }
   function consolation(P) {
     var t = P.cause || '', UR = GG.sim.urgences, C = P.mission.conseils;
@@ -1960,7 +1980,7 @@
     if (C && UR && (C.survitesse || !/^Survitesse/.test(t))) return UR.conseilEchec(P.mission, t, P);      /* sinon, la phrase d’ici : le conseil de la mission parle d’autre chose */
     if (P.etape && P.etape.type === 'ecoper' && /mer|eau|retourn/i.test(t)) return 'Tout le monde est sain et sauf. Effleurez l’eau presque à plat, et gardez des gaz\u00a0: il faut plus de 120\u00a0km/h pour remplir les soutes.';
     if (/à côté de la piste|autre piste/.test(t)) return 'L’avion est entier, c’est l’essentiel. Alignez-vous plus tôt, et regardez le bout de la piste.';
-    if (/région/.test(t)) return 'L’avion va très bien, mais la carte s’arrête là. Gardez la côte en vue, et repartez.';
+    if (/région/.test(t)) return P.peutRevenir() ? 'L’avion va très bien, mais la carte s’arrête là. Faites demi-tour\u00a0: le vol continue.' : 'L’avion va très bien, mais la carte s’arrête là. Gardez la côte en vue, et repartez.';
     if (/mer|eau/i.test(t)) return 'Tout le monde est sain et sauf. Au ras de l’eau, regardez loin devant et gardez un peu de gaz.';
     if (/train|ventre/i.test(t)) return 'Tout le monde est sain et sauf. Sortez le train avant la piste\u00a0: le bouton «\u00a0Train\u00a0», dès que vous la voyez devant vous.';
     if (/dur|atterri/i.test(t)) return 'Tout le monde est sain et sauf. Près du sol, gaz au ralenti et tirez un tout petit peu, au dernier moment.';
@@ -2527,7 +2547,7 @@
         case 'etape': s = P.etapes[q.i]; if (s && s.d.radio && !q.reprise) { etat.radio = s.d.radio; etat.voix = s.d.voix || (mission.n > 15 || mission.tirage ? 'tour' : ''); etat.tRadio = P.temps === 0 ? 1.6 : 0.9; } break;
         case 'etape-finie': if (!/^(arreter|panne|attendre|ellipse)$/.test(q.type)) { joue('etape', { volume: 0.8 }); vibre('success'); } break;
         case 'passage': break;
-        case 'reprise': H.toast('Reprise au dernier passage'); break;
+        case 'reprise': if (!q.retour) H.toast('Reprise au dernier passage'); break;
         case 'anneau': if (q.bon) { joue('anneau', { hauteur: 1 + 0.03 * min(12, q.n || 0) }); vibre('light'); H.toast((q.plein ? 'Plein centre ' : '') + points(q.points), q.plein ? 'or' : ''); } else { joue('declic'); H.toast('Anneau manqué', 'rate'); } break;
         case 'pylone': if (q.bon) { joue('anneau'); vibre('light'); H.toast(points(q.points)); } else { joue('declic'); H.toast(q.txt, 'rate'); } break;
         case 'pylone-touche': joue('choc', { volume: 0.4 }); vibre('medium'); break;
@@ -2667,7 +2687,7 @@
         if (etat.tAccident) { etat.tAccident += dt; if (etat.tAccident > 1.7) etat.ralenti = min(1, etat.ralenti + dt * 1.2); if (etat.tAccident > 2.6 && !etat.panneau) finAccident(); }
         pas(dt * etat.ralenti, k);
         moniteur(dt);
-        if (etat.tFin) { etat.tFin += dt; if (etat.tFin > 1.4 && !etat.bilan) finMission(); }
+        if (etat.tFin) { etat.tFin += dt; if (etat.tFin > 1.4 && !etat.bilan && !etat.panneau) finMission(); }      /* une fois, pas à chaque image : sans bilan (vol libre), c’est la carte affichée qui le dit */
         phaseBoutons -= dt;
         if (phaseBoutons < 0) { phaseBoutons = 0.15; boutons(); veilleCapteur(0.15); }
       }
@@ -2697,9 +2717,10 @@
     }
 
     /* ---------- fins ---------- */
+    function affiche(classe, html) { ferme(); etat.panneau = panneau(e, classe, html, agir); }      /* jamais deux cartes l’une sur l’autre */
     function finAccident() {
       H.visible(false); K.relever = true;
-      etat.panneau = panneau(e, 'av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire), agir);
+      affiche('av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire));
     }
     function finMission() {
       var res = P.resultat();
@@ -2707,9 +2728,9 @@
       if (K.nom !== 'poursuite') K.choisir('poursuite');
       K.orbite = true; K.regard.x = 0.6;
       if (mission.libre && !P.cause) { quitter(); return; }
-      if (mission.libre) { etat.panneau = panneau(e, 'av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire), agir); return; }     /* sorti de la région en réaliste : on le dit, on propose de repartir */
+      if (mission.libre) { affiche('av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire)); return; }     /* sorti de la région en réaliste : on le dit, on propose de faire demi-tour */
       res.essais = Math.round(etat.essais); etat.bilan = (o.noter && o.noter(res)) || {}; etat.note = !!o.noter; if (etat.note) etat.essais = 0;
-      etat.panneau = panneau(e, 'av-large', htmlFin(P, res, etat.bilan, !!FI && FI.dispo()), agir);
+      affiche('av-large', htmlFin(P, res, etat.bilan, !!FI && FI.dispo()));
       compte(etat.panneau.el);
       for (var i = 0, n = 0; i < 3; i++) if (res.etoiles[i]) joue('bip', { delai: 0.55 + 0.35 * n, hauteur: 1 + 0.16 * n++, volume: 0.7 });
     }
@@ -2761,6 +2782,7 @@
         case 'directeur': garder('directeur', R.directeur === false); b.classList.toggle('on', R.directeur); b.setAttribute('aria-pressed', String(R.directeur)); note(R.directeur ? 'En approche, amenez l’avion sur le croisement des deux barres roses.' : ''); break;
         case 'froid': mission.froid = !mission.froid; P.froid = !!mission.froid; ferme(); recommencer(); if (e.enPause) e.pause(false); break;
         case 'passage': ferme(); reprendre(); if (e.enPause) e.pause(false); break;
+        case 'revenir': ferme(); if (P.peutRevenir()) { repart(P.revenir); ellipse('Demi-tour, cap sur la côte'); } else recommencer(); if (e.enPause) e.pause(false); break;
         case 'solide': P.solide(true); garder('casse', false); ferme(); if (P.reprisePossible()) reprendre(); else recommencer(); if (e.enPause) e.pause(false); break;
         case 'casse': P.solide(val === 'non'); garder('casse', val === 'oui'); choisi(b, val); note(val === 'non' ? 'Ni les g ni la vitesse ne cassent plus l’avion. Le sol, si.' : 'Trop de g ou trop de vitesse, et l’avion casse.'); break;
         case 'quitter': quitter(); break;

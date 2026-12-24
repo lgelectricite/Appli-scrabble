@@ -21,7 +21,7 @@
      js/sim/voiture-charge.js, d'après data/corniche/corniche.json. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v68';
+var CACHE = 'gggames-v69';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 var CORNICHE = 'gggames-corniche-1';

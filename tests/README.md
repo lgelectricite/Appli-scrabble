@@ -50,7 +50,7 @@ Le simulateur « Ciel d’Azur » (durées sur une machine à quatre cœurs ; co
 ```bash
 node tests/test_avion.js            #  2 s   missions, progression, réglages, décor, chargeur, service worker
 node tests/test_avion_vol.js        # 10 s   modèle de vol des cinq avions : performances, vrille, pannes, amerrissage
-node tests/test_avion_missions.js   # 30 s   les 33 missions jouées par un pilote simulé sur le vrai relief
+node tests/test_avion_missions.js   # 40 s   les 33 missions jouées par un pilote simulé sur le vrai relief, puis accidents, reprises, sortie de la région
 node tests/test_inclinaison.js      # 11 s   capteur de l’iPhone : filtre, tenues, et des mains simulées qui se posent (17 sur 20 au moins en réaliste)
 node tests/test_avion_systemes.js   # 40 s   moteurs, carburant, électricité, hydraulique, feu, alarmes, effets sur le vol
 node tests/test_avion_pilote.js     # 25 s   pilote automatique : tenues, approches et atterrissages par vent de travers
