@@ -168,7 +168,7 @@
         { type: 'procedure', gestes: [geste('moteur2.robinet', false, 'Moteur droit coupé')], attente: 5, txt: 'Coupez le moteur droit\u00a0: on refroidit les freins', voix: 'pompiers', radio: 'Pompiers à Comète\u00a0: vos freins sont rouge cerise. Coupez le moteur de notre côté, on approche avec les ventilateurs.' }],
       repliques: [{ quand: { vitesse: 38 }, voix: 'copilote', txt: 'Cent quarante kilomètres à l’heure, tout est vert.' }],
       objectifs: [FINI, but('Réduire les gaz en moins de 2\u00a0secondes', 'reaction', 2), but('Ne jamais s’écarter de plus de 8\u00a0m de l’axe', 'ecartSol', 8)],
-      conseils: { defaut: 'Le premier geste, ce sont les gaz. Ensuite les freins, à fond, et les pieds pour rester au milieu.', court: 'Chaque seconde gaz ouverts, ce sont soixante mètres de piste perdus. Réduisez d’abord, réfléchissez après.', hors: 'Le pneu crevé tire l’avion vers la droite\u00a0: contrez tout de suite, avant que l’écart ne grandisse.' } },
+      conseils: { defaut: 'Le premier geste, ce sont les gaz. Ensuite les freins, à fond, et les pieds pour rester au milieu.', court: 'Chaque seconde gaz ouverts, ce sont soixante mètres de piste perdus. Réduisez d’abord, réfléchissez après.', hors: 'Roue droite crevée, freins à fond\u00a0: l’avion part à gauche. Contrez tout de suite, avant que l’écart ne grandisse.' } },
 
     { id: 'medecin', n: 19, nom: 'Contre la montre', chapitre: 'imprevus', avion: 'comete', lieu: 'De Menton à Nice', duree: 4, niveau: 3,
       heure: 18.5, meteo: { nom: 'Soir clair', type: 'beau', nuages: 0.3, base: 1900, visibilite: 40000, vent: vent(130, 2, 0), pluie: 0, houle: 0.2 },

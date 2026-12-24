@@ -161,6 +161,8 @@ async function menu(browser) {
   await p.click('[data-a="panne"]'); await p.waitForSelector('[data-a="decoller"]');
   o = await vole('[data-a="decoller"]');
   check('une panne au choix : la bonne, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
+  await p.locator('.azur [data-a="tirer"]').last().click(); await attends(80); o = await vole('[data-a="decoller"]');
+  check('« Une autre urgence » reste dans le vol libre : même avion, et la rupture en vol réglée pareil', o.m.tirage && o.m.avion === 'comete' && o.m.incassable === false, [o.m.sensation, o.m.avion, o.m.incassable]);
   await p.click('[data-a="retour"]');
   check('le retour ramène au vol libre', await p.locator('.az-onglets .on').getAttribute('data-v') === 'libre');
   o = await vole('[data-a="demo"]');
@@ -312,6 +314,19 @@ async function menu(browser) {
   await p.waitForSelector('.av-choc', { state: 'detached' });
   s = await etat();
   check('on repart aussitôt, cause effacée', s.phase === 'vol' && !s.cause && s.temps < 3, { phase: s.phase, cause: s.cause, etape: s.etape, temps: s.temps });
+
+  /* rupture en vol libre, un passage derrière soi : la carte a cinq boutons, sur deux rangs, et chaque mot tient dans le sien */
+  const cinq = await p.evaluate(() => {
+    const T = GG.sim.test, P = T.jeu().P, V = GG.sim.vol, ou = (x, z) => V.replacer(P.a, { x, y: 1200, z, cap: 120, vitesse: P.fiche.vitesses.croisiere, pente: 0, gaz: 0.6, volets: 0, train: false, assistance: 'assiste' });
+    P.mission.incassable = false; ou(0, 12000); T.avancer(0.2, true); P.emporter(); ou(4000, 14000); for (let i = 0; i < 9; i++) T.avancer(1, true);
+    const reprise = P.reprisePossible(); V.casser(P.a, 'Trop de g\u00a0: les ailes ont lâché'); for (let i = 0; i < 8; i++) T.avancer(1, true); return { reprise, phase: P.phase, cause: P.cause };
+  });
+  await p.waitForSelector('.av-choc');
+  const carte = await p.evaluate(() => ({ dit: document.querySelector('.av-choc p').textContent, b: [...document.querySelectorAll('.av-choc button')].map(b => { const z = b.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(); return [b.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left))]; }) }));
+  check('rupture en vol libre, un passage derrière soi : « Voler sans rupture » est proposé, et chaque mot tient dans son bouton', cinq.reprise && carte.b.length >= 4 && carte.b.some(b => b[0] === 'Voler sans rupture') && carte.b.every(b => b[1] >= 4), [cinq, carte.b]);
+  check('la carte explique la rupture', /geste trop fort/.test(carte.dit), carte.dit);
+  await p.evaluate(() => { delete GG.sim.test.jeu().P.mission.incassable; });
+  await p.locator('.av-choc [data-a="recommencer"]').click(); await p.waitForSelector('.av-choc', { state: 'detached' });
 
   /* ---------- fin de mission ---------- */
   console.log('--- Fin de mission ---');

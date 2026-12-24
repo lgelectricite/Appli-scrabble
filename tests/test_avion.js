@@ -121,7 +121,7 @@ console.log('--- Progression, carnet, urgences ---');
 const ANCIEN = { m: { envol: { e: [1, 1, 0], s: 900, t: 140, r: 0, n: 2 }, bercail: { e: [1, 0, 1], s: 2000, t: 190, r: 1, n: 1 } }, reglages: { commande: 'doigt', qualite: 'eco', unites: 'aviation' }, libre: { avion: 'mistral', depart: 'monaco', heure: 10, ciel: 'brume', vent: 'calme' }, vus: {}, vols: 7 };
 let ap = mod._assainit(JSON.parse(JSON.stringify(ANCIEN)));
 check('une progression d’avant les urgences est gardée telle quelle', ap.m.envol.e.join() === '1,1,0' && ap.m.bercail.s === 2000 && ap.vols === 7 && ap.reglages.unites === 'aviation' && ap.reglages.commande === 'doigt' && ap.reglages.directeur === true &&
-  ap.libre.avion === 'mistral' && ap.libre.depart === 'monaco' && ap.libre.heure === 10 && ap.libre.ciel === 'brume' && ap.libre.panne === '' && ap.libre.froid === false && ap.carnet.vols === 7 && ap.carnet.secondes === 0 && ap.honneur === '' && ap.tirage.niveau === 2, ap);
+  ap.libre.avion === 'mistral' && ap.libre.depart === 'monaco' && ap.libre.heure === 10 && ap.libre.ciel === 'brume' && ap.libre.panne === '' && ap.libre.froid === false && ap.libre.casse === true && ap.carnet.vols === 7 && ap.carnet.secondes === 0 && ap.honneur === '' && ap.tirage.niveau === 2, ap);
 ap.m.toux = { e: [1, 1, 1], s: 5, t: 9, r: 0, n: 1 };
 check('relue deux fois, elle ne bouge plus ; les étoiles des missions 16 à 33 sont gardées', JSON.stringify(mod._assainit(JSON.parse(JSON.stringify(ap)))) === JSON.stringify(ap) && ap.m.toux.e.join() === '1,1,1');
 { // le fichier des urgences absent (mise à jour à moitié arrivée) : le menu tient debout et n’efface rien
@@ -185,6 +185,13 @@ Object.keys(mod.AVIONS).forEach(a => mod.DEPARTS.filter(d => d.avions.indexOf(a)
   if (!(m.libre && m.avion === a && m.meteo.type === 'orage' && m.meteo.vent && m.heure === 22.5 && !!m.froid === !!d.depart.piste && (d.depart.piste || m.depart.vitesse > 40))) louche.push(a + ' ' + d.id);
 }));
 check('vol libre : cinq avions, tous leurs départs, l’heure, le temps, moteurs éteints seulement sur une piste', !louche.length && mod.DEPARTS.filter(d => d.avions.indexOf('zenith') !== -1).length >= 6, louche);
+/* rupture en vol : réglage du vol libre seulement, absent des missions et des urgences (la question ne s’y pose pas) */
+check('rupture en vol : coupée ou non, le choix part avec tout vol libre, panne choisie comprise', libre({}).incassable === false && libre({ casse: false }).incassable === true && libre({ avion: 'comete', panne: 'surprise' }).incassable === false && libre({ avion: 'comete', panne: 'surprise', casse: false }).incassable === true);
+check('rupture en vol : ni les missions ni les urgences ne la connaissent', mod.MISSIONS.every(m => m.incassable === undefined) && [1, 2, 3, 4, 5].every(n => UR.tirage({ niveau: n, graine: n }).incassable === undefined) && UR.duJour(new Date(2026, 11, 24)).incassable === undefined);
+{
+  const q = mod._vide(); q.libre.casse = false; const r = mod._assainit(JSON.parse(JSON.stringify(q)));
+  check('rupture en vol : coupée, elle le reste d’un jour à l’autre ; une valeur abîmée la remet', r.libre.casse === false && mod._assainit({ libre: { casse: 'x' } }).libre.casse === true && mod._vide().libre.casse === true);
+}
 const mt = libre({ heure: -1 }); check('« Maintenant » : l’heure du téléphone', mt.heure >= 0 && mt.heure < 24 && Math.abs(mt.heure - new Date().getHours() - new Date().getMinutes() / 60) < 0.05);
 const ratees = []; let nPannes = 0, approche = 0;
 Object.keys(mod.AVIONS).forEach(a => mod._pannesDe(a).concat('surprise').forEach(x => {
