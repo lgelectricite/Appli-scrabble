@@ -130,7 +130,7 @@ Chez nous, un seul fichier a du `flat` : quad-nature.js (herbe, sans indices, 13
 
 ## CONTRÔLE COMMUN DE L’IMAGE (24 décembre, 12 h 05)
 `tests/browser/test_quad_image.js` (chef d’orchestre) ouvre la vraie partie aux endroits les plus lourds des trois terrains, roule 24 images et vérifie, ombres comprises : 180 appels, 350 000 triangles, moins de 20 Mo d’indices réécrits et 8 Mo de copies par image (Safari), une image qui n’est pas vide, tout rangé en quittant.
-`GG_URL=http://localhost:<ton port>/index.html nice node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute]` : cinq à dix minutes par terrain, un seul terrain à la fois quand la machine est chargée. Il compte **tous** les rendus d’une image (ombres, reflets), ce que `etat().triangles` ne fait pas.
+`GG_URL=http://localhost:<ton port>/index.html nice node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute]` : cinq à dix minutes par terrain, un seul terrain à la fois quand la machine est chargée. Il compte **tous** les rendus d’une image (ombres, reflets). Attention : le jeu remet le compteur du moteur à zéro une fois par image (`info.autoReset = false`), chaque passe dit donc le total depuis le début : ne jamais les additionner.
 Qui touche à l’image, à la nature, aux machines ou au ciel le lance sur le terrain qu’il a changé avant de rendre son travail. Il n’appartient à personne d’autre : ne le modifie pas, signale ce qui cloche dans ton compte rendu.
 Les corrections « vrai iPhone » se pointent avec `node /home/user/atelier/controle/cles-iphone.js`.
 

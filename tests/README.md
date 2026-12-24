@@ -170,7 +170,7 @@ node tests/browser/test_quad_messages.js   # les mains (pédales, clavier, manet
 node tests/browser/test_quad_sons.js       # le son : rythme des moteurs, niveaux, écrêtage, un seul contexte, tout est rendu en quittant
 node tests/browser/test_quad_carte.js      # la carte : fond, losanges des franchissements, repère sous le doigt, sur les trois terrains
 node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : victoire quittée au ralenti, image retirée par l’iPhone, « Repartir » ; les consignes des 27 missions tiennent dans l’écran
-node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire comme sur iPhone, tout rendu en quittant (5 à 10 min par terrain)
+node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [sanglier|…] [partout=1/3]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire comme sur iPhone, tout rendu en quittant (1 à 3 min par terrain) ; « partout » : tout le long des pistes (dix minutes, ou en parts)
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
