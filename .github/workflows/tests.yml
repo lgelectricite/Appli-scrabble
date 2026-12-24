@@ -54,6 +54,10 @@ jobs:
         run: node tests/test_quad.js
       - name: Crampons (terrains, sol et conduite)
         run: node tests/test_quad_relief.js && node tests/test_quad_sol.js && node tests/test_quad_physique.js && node tests/test_quad_missions.js
+      - name: Crampons (rouler ensemble, réseau imité)
+        run: node tests/test_quad_ensemble.js
+      - name: Crampons (chaque franchissement des sorties libres se franchit)
+        run: node tests/test_quad_jeu.js
       - name: Adversaires IA (parties tout-IA de chaque jeu)
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

@@ -53,6 +53,21 @@
 </head>
 <body>
 
+  <!-- Un lien d'invitation de Crampons, ouvert pour la première fois sur un réseau
+       lent : on dit ce qui arrive, plutôt que de montrer l'accueil général, dont
+       les touches ne répondent pas encore. S'en va dès que l'appli est là. -->
+  <script>
+  (function () {
+    var qui = /[?&]de=([^&]*)/.exec(location.search), d;
+    if (!/[?&]jeu=quad(&|$)/.test(location.search) || location.hash.indexOf('#c=') !== 0) return;
+    try { qui = qui ? decodeURIComponent(qui[1].replace(/\+/g, ' ')).trim().slice(0, 14) : ''; } catch (e) { qui = ''; }
+    document.body.insertAdjacentHTML('afterbegin', '<div id="qd-seuil" class="qd" role="status" style="position:fixed;inset:0;z-index:9999;max-width:none;justify-content:center;align-items:center;padding:24px;text-align:center;background:linear-gradient(180deg,#2a2118,#14120e 70%)"><h2 style="margin:0 0 22px;font-size:31px;line-height:1.15"></h2><div class="qd-patience porte" style="text-align:left"><i></i><p>On ouvre Crampons…<small>Le réseau se fait attendre.</small></p></div></div>');
+    d = document.getElementById('qd-seuil');
+    d.querySelector('h2').textContent = (qui || 'On') + ' vous invite';
+    document.addEventListener('DOMContentLoaded', function () { d.parentNode.removeChild(d); });
+  })();
+  </script>
+
   <!-- ============ ACCUEIL : CATALOGUE ============ -->
   <section id="screen-home" class="screen active">
     <header class="home-top">
