@@ -1551,7 +1551,7 @@
         case 'vue': K.choisir(val); garder('vue', val); choisi(b, val); dessiner(0); break;
         case 'auto': garder('autoGaz', val === 'oui'); P.reglage('autoGaz', val === 'oui'); P.regl.autoGaz = val === 'oui'; pedales(); choisi(b, val); note(val === 'oui' ? 'Elle avance et ralentit toute seule. Le frein reste à vous.' : ''); break;
         case 'sens': garder('sensibilite', +val); cmd.regler({ sensibilite: +val }); choisi(b, val); break;
-        case 'qualite': garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain départ.'); break;
+        case 'qualite': GG.sim.ecran.oublie(); garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain départ.'); break;
         case 'son': try { GG.reglages.set('son', val === 'oui'); } catch (y) { /* rien */ } choisi(b, val); break;
         case 'main':
           if (val === 'doigt') { garder('inclinaison', false); auDoigt(''); choisi(b, val); note('Posez le pouce gauche n’importe où sur l’image, et glissez.'); break; }

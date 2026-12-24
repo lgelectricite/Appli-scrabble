@@ -82,6 +82,8 @@ node tests/test_voiture_habitacles.js #  6 s   les cinq postes de conduite : vue
 Options utiles : `node tests/test_inclinaison.js --compare` (tableau complet des mains simulées, 70 s),
 `node tests/test_avion_missions.js 24 --detail` (une seule mission, étape par étape),
 `node tests/outils/joue-partie.js taxi moyen normal` (une mission de Corniche, dans la vraie partie, avec la circulation).
+`tests/outils/memoire-safari.js` n’est pas une suite : les essais de navigateur l’installent dans la page pour compter ce que Safari réserverait à chaque
+image sur un iPhone (le piège est raconté dans `docs/JEUX-3D.md` §4.4). Un nouveau jeu 3D doit passer cette mesure.
 
 Une partie tourne en CI à chaque push (`.github/workflows/tests.yml`), et les
 mêmes, `test_ai.js` excepté, doivent passer avant chaque mise en ligne

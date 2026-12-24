@@ -577,8 +577,9 @@ function comparaison() {
 /* js/sim/ecran.js : ce que l'écran décide tout seul, sur ce même téléphone tenu à la main */
 function ecran() {
   console.log('--- L’écran : netteté, mémoire, veille ---');
-  const garde = global.localStorage, boite = {}; global.localStorage = { getItem: k => k in boite ? boite[k] : null, setItem: (k, v) => { boite[k] = String(v); }, removeItem: k => { delete boite[k]; } };
+  const garde = global.localStorage, boite = {}; boite['gg-sim-mesure'] = JSON.stringify({ gpu: 'Apple GPU', memoire: 'eco', coupe: Date.now() }); boite['gg-sim-temoin'] = JSON.stringify({ gpu: 'Apple GPU', qualite: 'normale', quand: Date.now(), doute: true }); global.localStorage = { getItem: k => k in boite ? boite[k] : null, setItem: (k, v) => { boite[k] = String(v); }, removeItem: k => { delete boite[k]; } };
   const E = require('../js/sim/ecran.js');
+  check('les chutes d’avant la version 67 sont oubliées : le téléphone retrouve sa belle image, en avion comme en voiture', !boite['gg-sim-mesure'] && !boite['gg-sim-temoin'] && !E._temoinTrouve('Apple GPU', Date.now()) && E.choisirImage('auto', 'Apple GPU', { hardwareConcurrency: 6 }, true).qualite === 'normale');
   /* un téléphone dont chaque image prend fn(netteté) millisecondes */
   const joue = (fn, sec) => { const g = new E._Regulateur(1, 2); let t = 0, chg = 0, flou = 0, lent = 0; while (t < sec * 1000) { const ms = fn(g.v); if (g.image(ms)) chg++; if (g.v < 1.7) flou += ms; if (!lent && g.lent >= 8) lent = t / 1000; t += ms; } return { v: g.v, chg, flou: flou / 1000, lent }; };
   let r = joue(() => 33.35, 1200); check('économie d’énergie (30 images par seconde, vingt minutes) : l’image reste nette, elle ne respire pas', r.chg <= 14 && r.flou < 15 && !r.lent, r.chg + ' changements, ' + f(r.flou, 0) + ' s floues');
@@ -589,7 +590,7 @@ function ecran() {
   E._apprend(pomme, 'memoire', 'normale'); i = E.choisirImage('haute', pomme, nav, true); const j = E.choisirImage('haute', 'Adreno (TM) 740', nav, false);
   check('l’image a été coupée une fois : ce téléphone repart plus léger, même sur « Max » ; un autre, non', i.qualite === 'normale' && j.qualite === 'haute', i.qualite + ', ' + j.qualite);
   E.oublie(); check('le joueur rechoisit sa qualité : l’appli oublie', E.choisirImage('haute', pomme, nav, true).qualite === 'haute');
-  const temoin = (plus, naissance) => { boite['gg-sim-temoin'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4, ...plus }); return E._temoinTrouve(pomme, Date.now() - 6e4 + naissance); };
+  const temoin = (plus, naissance) => { boite['gg-sim-temoin-2'] = JSON.stringify({ gpu: pomme, qualite: 'haute', quand: Date.now() - 6e4, ...plus }); return E._temoinTrouve(pomme, Date.now() - 6e4 + naissance); };
   const balaye = temoin({}, 5e4), autre = temoin({}, -9e4), intact = E.choisirImage('haute', pomme, nav, true).qualite === 'haute', encore = temoin({ doute: true }, 5e4); E.oublie();
   check('appli balayée d’un doigt en plein vol, puis rouverte : l’image reste belle ; deux fois de suite, on allège', !balaye && !autre && intact && encore);
   const tombe = temoin({}, 4e3), deux = E._temoinTrouve(pomme), parti = temoin({ fond: true }, 4e3);
