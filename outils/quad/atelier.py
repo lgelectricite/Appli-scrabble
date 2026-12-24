@@ -62,8 +62,11 @@ d’après l’endroit. « voile » nomme les moules vus surtout de dos.
 
 De loin
 -------
-Chaque pose est simplifiée selon la place qu’elle tient à l’écran. « loin= » d’une pose : 0, absente ; un nombre, son poids ; un Maille, un remplaçant (pneu_loin, jante_loin,
-tube_loin, plaques_loin pour une optique ou un feu). « M.menu = True » : les cartes ouvertes ensuite (pieds, pattes, vis) manquent au modèle de loin ; mieux vaut ôter un détail que le fondre.
+Chaque pose est simplifiée selon la place qu’elle tient à l’écran. « loin= » d’une pose : 0, absente ; un nombre, son poids ; un Maille, un remplaçant. Les rivaux n’ont que ce modèle,
+et c’est lui qui projette l’ombre du modèle de près : il doit tenir à cinq mètres. Or tubes, tôles ajourées, doublures, coques minces et petits mécanismes sortent en lambeaux d’une
+réduction automatique. Leur donner loin=de_loin(K, M) : K, quelques facettes bâties avec les outils ordinaires (tubes à trois pans, K.facette(contour, normale, matière), nappes à gros
+pas, tours à cinq côtés), prend matière par matière la teinte moyenne de M, la pièce de près. Tout faits : pneu_loin, jante_loin, tube_loin, plaques_loin (optique, feu).
+« M.menu = True » : les cartes ouvertes ensuite (pieds, pattes, vis) manquent à la réduction ; mieux vaut ôter un détail que le fondre.
 
 Détails (en mètres, dans le repère du moule ; ils se posent sur la surface la plus proche, tout seuls)
 ------
@@ -394,6 +397,10 @@ class Maille:
     def face(s, idx, c, uv=None, nn=None, use=0.0):
         s.f.append(tuple(int(i) for i in idx)); s.c.append(c); s.uv.append(None if uv is None else [tuple(map(float, q)) for q in uv])
         s.nn.append(None if nn is None else [tuple(map(float, q)) for q in nn]); s.us.append(use); s.src.append(None); s._fini = None
+
+    def facette(s, P, n, mat='acier_noir'):
+        """une plaque unie, sans patron : contour convexe de trois ou quatre points, normale. Pour les pièces de loin (voir de_loin)"""
+        P = np.asarray(P, float); n = _n(np.asarray(n, float)); P = P if np.cross(P[1] - P[0], P[2] - P[0]) @ n > 0 else P[::-1]; s.face([s.som(p) for p in P], s.carte(mat), [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)][:len(P)], [n] * len(P)); return s
 
     def _copie(s, o, m, cartes, k0):
         """faces de o ajoutées, transformées par m. cartes : décalage ou table des cartes ; k0 : première face de l’original dont on partage le patron"""
@@ -1958,32 +1965,48 @@ def poser_points(p, n, os_, X):
 
 
 def _emprunt(M, source, carte):
-    """carte d’un moule de loin : une couleur unie, prise au milieu de la plus grande face de la carte « carte » du moule « source »"""
+    """carte d’un moule de loin : une teinte unie, celle de la carte « carte » du moule « source » (le point est choisi par _teinter_loin, une fois l’image peinte)"""
     c = M.carte(source.cartes[carte]['mat']); M.cartes[c]['source'] = carte; M.emprunt = source; return c
 
 
 # ===================================================================== modèle de loin
-def pneu_loin(P, r, l, jante, creux=0.019, n=12):
-    """pneu de loin : trois bandes par côté, à la couleur des crampons puis du flanc du pneu P (à donner en loin=…) ; 144 triangles"""
-    M = Maille(P.nom + '_loin'); w, rj = l / 2, jante / 2; rc = r - creux * 0.35; fin = np.array([(0, rc), (0.80 * w, rc - 0.010), (0.955 * w, rj + (r - creux - rj) * 0.45), (l * 0.37, rj + 0.012)]); cs = [_emprunt(M, P, q) for q in (2, 1, 1)]; nx = [(0.0, 1.0), (0.50, 0.866), (0.9985, 0.055), (0.916, -0.40)]
+def de_loin(M, J):
+    """pièce de loin bâtie avec les outils ordinaires, à l’économie : tubes à trois ou quatre pans, nappes à gros pas (er et ek : tableaux de paramètres), tôles à peu de points,
+    sans bords. Elle prend, matière par matière, la couleur de J, la pièce de près. À donner en loin=…, là où la réduction automatique ferait des lambeaux : tubes, doublures, tôles
+    ajourées, coques minces. Les rivaux n’ont que ce modèle : il se voit aussi de près"""
+    for c in M.cartes: c['source'] = next((i for i, q in enumerate(J.cartes) if q['mat'] == c['mat']), 0)
+    M.emprunt = J; return M
+
+
+def pneu_loin(P, r, l, jante, creux=0.019, n=13):
+    """pneu de loin : une carcasse à n pans dont les deux bords sont décalés d’un demi-pas, un sommet sous chaque crampon (elle se creuse donc entre eux, et le jour ne passe pas dessous),
+    et n crampons de chaque côté, en quinconce, deux plaques chacun (le dessus, en chevron, puis l’épaule), qui dentellent le contour. Couleurs du fond de sculpture, du flanc et des
+    crampons du pneu P (à donner en loin=…) ; 14 n triangles"""
+    M = Maille(P.nom + '_loin'); w = l / 2; co, cf, cc = (_emprunt(M, P, q) for q in (0, 1, 2)); uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)]; pt = lambda x, q, a: M.som((x, q * math.cos(a), q * math.sin(a))); no = lambda x, y, a: _n((x, y * math.cos(a), y * math.sin(a))); pas = 2 * math.pi / n; an = lambda sg, j: pas * (j + (0 if sg > 0 else 0.5))
+    E, T_ = ({(sg, j): pt(sg * x * w, q, an(sg, j)) for sg in (1, -1) for j in range(n)} for x, q in ((0.87, r - 0.58 * creux), (0.785, jante / 2 + 0.008)))
+    for j in range(n):
+        k = (j + 1) % n; M.face((E[1, j], E[-1, j], E[1, k]), co, uv[:3], [no(0, 1, q) for q in (an(1, j), an(-1, j), an(1, j + 1))]); M.face((E[-1, j], E[-1, k], E[1, k]), co, uv[:3], [no(0, 1, q) for q in (an(-1, j), an(-1, j + 1), an(1, j + 1))])
+        for sg in (1, -1): M.face((E[sg, j], E[sg, k], T_[sg, k], T_[sg, j])[::sg], cf, uv[::sg], [no(sg * x, y, an(sg, j + i)) for x, y, i in ((0.93, 0.36, 0), (0.93, 0.36, 1), (0.95, -0.31, 1), (0.95, -0.31, 0))][::sg])
     for sg in (1, -1):
-        ids = [[M.som((x * sg, rr * math.cos(a), rr * math.sin(a))) for a in np.linspace(0, 2 * np.pi, n + 1)[:-1]] for x, rr in fin]
-        for k in range(3):
-            for j in range(n):
-                a = [2 * math.pi * j / n, 2 * math.pi * (j + 1) / n]; f = [ids[k][j], ids[k][(j + 1) % n], ids[k + 1][(j + 1) % n], ids[k + 1][j]]; no = [_n((nx[k + e][0] * sg, nx[k + e][1] * math.cos(a[g]), nx[k + e][1] * math.sin(a[g]))) for g, e in ((0, 0), (1, 0), (1, 1), (0, 1))]; q_ = slice(None, None, 1 if sg > 0 else -1); M.face(f[q_], cs[k], [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)][q_], no[q_])
+        for j in range(n):
+            c = an(sg, j); q = [(0.06, r - 0.0005, c - 0.36 * pas, 0.105), (0.89, r - 0.003, c, 0.165), (0.985, r - 0.040, c, 0.130)]; i = [[pt(sg * x * w, h, m + d * pas * e) for e in (-1, 1)] for x, h, m, d in q]
+            for k, (x0, y0), (x1, y1) in ((0, (0.05, 1), (0.30, 0.95)), (1, (0.80, 0.60), (0.97, 0.25))):
+                f = (i[k][0], i[k + 1][0], i[k + 1][1], i[k][1]); nn = [no(sg * x, y, q[e][2]) for x, y, e in ((x0, y0, k), (x1, y1, k + 1), (x1, y1, k + 1), (x0, y0, k))]; M.face(f[::-sg], cc, uv[::-sg], nn[::-sg])
     return M
 
 
-def jante_loin(J, d, l, branches=6, face=0.040, n=12, cartes=(0, 1, 2)):
-    """jante de loin : une lèvre claire, un fond sombre, des branches claires ; cartes : celles de J pour la lèvre, le fût et le voile. Une soixantaine de triangles"""
-    M = Maille(J.nom + '_loin'); r, b = d / 2, l / 2; cl, cf, cb = (_emprunt(M, J, q) for q in cartes); P = lambda q, a, x: M.som((x, q * math.cos(a), q * math.sin(a))); w = np.arange(n) / n * 2 * np.pi; uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)]
-    e, i = [P(r + 0.011, a, b + 0.004) for a in w], [P(r - 0.012, a, b * 0.55) for a in w]
-    for j in range(n):
-        k = (j + 1) % n; no = [_n((0.8, -0.6 * math.cos(a), -0.6 * math.sin(a))) for a in (w[j], w[k] if k else 2 * np.pi)]; M.face((e[j], e[k], i[k], i[j]), cl, uv, [no[0], no[1], no[1], no[0]])
-    for q, sg in ((i, 1), ([P(r, a, -b) for a in w], -1)):
-        for j in range(1, n - 1): M.face((q[0], q[j], q[j + 1])[::sg], cf, uv[:3], [(sg, 0, 0)] * 3)
+def jante_loin(J, d, l, branches=6, face=0.040, n=16, cartes=(0, 1, 2)):
+    """jante de loin : une lèvre claire, une cuvette sombre en retrait, les branches claires devant elle, au même angle que de près, un moyeu ; cartes : celles de J pour la lèvre, le fût
+    et le voile. Moins de quatre-vingts triangles"""
+    M = Maille(J.nom + '_loin'); r, b = d / 2, l / 2; bo = b * 0.55; cl, cf, cb = (_emprunt(M, J, q) for q in cartes); P = lambda q, a, x: M.som((x, q * math.cos(a), q * math.sin(a))); w = np.arange(n) / n * 2 * np.pi; uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)]
+    e, i, c = [P(r + 0.011, a, b + 0.004) for a in w], [P(r - 0.012, a, bo) for a in w], M.som((face * 0.30, 0, 0)); no = [_n((0.8, -0.6 * math.cos(a), -0.6 * math.sin(a))) for a in w]
+    for j in range(n): k = (j + 1) % n; M.face((e[j], e[k], i[k], i[j]), cl, uv, [no[j], no[k], no[k], no[j]]); M.face((c, i[j], i[k]), cf, uv[:3], [(1, 0, 0), no[j], no[k]])
+    q = [P(r, a, -b) for a in w[::2]]
+    for j in range(1, len(q) - 1): M.face((q[0], q[j + 1], q[j]), cf, uv[:3], [(-1, 0, 0)] * 3)
     for j in range(branches):
-        a = 2 * math.pi * (j + 0.5) / branches; c, s_ = math.cos(a), math.sin(a); q = [M.som((x, u * c - v * s_, u * s_ + v * c)) for x, u, v in ((face * 0.86, 0.012, -0.020), (b * 0.58, r - 0.014, -0.014), (b * 0.58, r - 0.014, 0.014), (face * 0.86, 0.012, 0.020))]; M.face(q, cb, uv, [(1, 0, 0)] * 4)
+        a = 2 * math.pi * j / branches; u, v = np.array((math.cos(a), math.sin(a))), np.array((-math.sin(a), math.cos(a))); M.face([M.som((x, *(u * s + v * t))) for x, s, t in ((face * 0.94, 0.020, -0.017), (bo + 0.004, r - 0.010, -0.0115), (bo + 0.004, r - 0.010, 0.0115), (face * 0.94, 0.020, 0.017))], cb, uv, [(1, 0, 0)] * 4)
+    q = [P(0.036, a, face) for a in np.arange(6) / 6 * 2 * np.pi]
+    for j in range(1, 5): M.face((q[0], q[j], q[j + 1]), cf, uv[:3], [(1, 0, 0)] * 3)
     return M
 
 
@@ -2011,11 +2034,11 @@ def alleger(E, G, but=3000):
     import bpy, bmesh
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    f = os.path.join(E.dossier, 'loin.npz'); sig = G['sig'] + '%d' % but + ' '.join('%g' % (len(q['loin'].fini()['p']) if isinstance(q['loin'], Maille) else -1 if q['loin'] is None else q['loin']) for q in E.poses) + 'd'
+    f = os.path.join(E.dossier, 'loin.npz'); sig = G['sig'] + '%d' % but + ' '.join('%d.%08x' % (len(q['loin'].fini()['p']), zlib.crc32(np.round(q['loin'].fini()['p'] * 1e5).astype(np.int32).tobytes())) if isinstance(q['loin'], Maille) else '%g' % (-1 if q['loin'] is None else q['loin']) for q in E.poses) + 'f'
     if os.path.exists(f):
         z = np.load(f)
         if str(z['sig']) == sig: return {k: z[k] for k in z.files}
-    cpt = (G['compte'] if 'compte' in G else np.load(os.path.join(E.dossier, 'voile.npz'))['compte']).astype(float); ms = E.moules(); ne = len(E.poses); par = np.bincount(G['pose'], cpt, ne); nb = np.bincount(G['pose'], G['vu'], ne); fixe, det = {}, {}; res = {k: [] for k in 'p n px os mat'.split()}; reste = but
+    cpt = (G['compte'] if 'compte' in G else np.load(os.path.join(E.dossier, 'voile.npz'))['compte']).astype(float); ms = E.moules(); ne = len(E.poses); par = np.bincount(G['pose'], cpt, ne); nb = np.bincount(G['pose'], G['vu'], ne); fixe, det = {}, {}; res = {k: [] for k in 'p n px os mat src'.split()}; reste = but
     for k, q in enumerate(E.poses):
         if isinstance(q['loin'], Maille): fixe[k] = len(q['loin'].fini()['p']); reste -= fixe[k]
     libres = [k for k in range(ne) if k not in fixe and q_ok(E.poses[k]['loin']) and par[k] > par.sum() * 0.0011]; po = np.array([par[k] ** 0.62 * float(E.poses[k]['loin'] or 1.0) for k in libres]); nb_ = np.array([nb[k] for k in libres]); c = 1.0
@@ -2023,10 +2046,9 @@ def alleger(E, G, but=3000):
     part = {k: max(6, min(nb[k], po[i] * c * reste / po.sum())) for i, k in enumerate(libres)}; bpy.ops.wm.read_factory_settings(use_empty=True)
     for k, q in enumerate(E.poses):
         if k in fixe:
-            M = q['loin']; g = M.fini(); src = M.emprunt if M.emprunt.modele is None else M.emprunt.modele; P, N = g['p'], g['n']; px = np.zeros((len(P), 3, 2)); mat = np.array([i['mat'] for i in g['iles']], dtype=object)[g['ile']]; so = np.where((G['moule'] == ms.index(src)) & G['cuit'])[0]; cs = src.fini()['carte'][G['face'][so]]
-            for c in np.unique(g['carte']): t = so[cs == M.cartes[c]['source']]; x = G['px'][t]; px[g['carte'] == c] = x[int(np.abs(_x2(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])).argmax())].mean(0)
+            M = q['loin']; g = M.fini(); src = M.emprunt if M.emprunt.modele is None else M.emprunt.modele; P, N = g['p'], g['n']; px = np.zeros((len(P), 3, 2)); mat = np.array([i['mat'] for i in g['iles']], dtype=object)[g['ile']]; qui = np.array([ms.index(src) * 1000 + c['source'] for c in M.cartes])[g['carte']]
         elif k in part:
-            t = np.where((G['pose'] == k) & G['vu'])[0]; mo_ = q['moule']; me_ = np.array([bool(c.get('menu')) for c in mo_.cartes])[mo_.fini()['carte'][G['face'][t]]]; t = t[~me_] if not me_.all() else t; inv = np.linalg.inv(q['m']); P = app(inv, G['p'][t]); N = appn(inv, G['n'][t].reshape(-1, 3)).reshape(-1, 3, 3); X = G['px'][t]; mi = np.linalg.det(q['m'][:3, :3]) < 0
+            t = np.where((G['pose'] == k) & G['vu'])[0]; mo_ = q['moule']; qui = None; me_ = np.array([bool(c.get('menu')) for c in mo_.cartes])[mo_.fini()['carte'][G['face'][t]]]; t = t[~me_] if not me_.all() else t; inv = np.linalg.inv(q['m']); P = app(inv, G['p'][t]); N = appn(inv, G['n'][t].reshape(-1, 3)).reshape(-1, 3, 3); X = G['px'][t]; mi = np.linalg.det(q['m'][:3, :3]) < 0
             if mi: P, N, X = P[:, ::-1], N[:, ::-1], X[:, ::-1]
             mats = sorted(set(G['mat'][t])); v, w = np.unique(np.round(P.reshape(-1, 3) * 2e4).astype(np.int64), axis=0, return_inverse=True); w = w.reshape(-1, 3); vs = np.zeros((len(v), 3)); vs[w.ravel()] = P.reshape(-1, 3); ok = (w[:, 0] != w[:, 1]) & (w[:, 1] != w[:, 2]) & (w[:, 0] != w[:, 2]); bm = bmesh.new(); V_ = [bm.verts.new(a) for a in vs]; u = bm.loops.layers.uv.new('u'); mm = [mats.index(a) for a in G['mat'][t]]
             for i in np.where(ok)[0]:
@@ -2053,8 +2075,21 @@ def alleger(E, G, but=3000):
         mi = np.linalg.det(q['m'][:3, :3]) < 0; P, N = app(q['m'], P), appn(q['m'], N.reshape(-1, 3)).reshape(-1, 3, 3)
         if mi: P, N, px = P[:, ::-1], N[:, ::-1], px[:, ::-1]
         det[q['moule'].nom] = det.get(q['moule'].nom, 0) + len(P)
-        for a, b in zip('p n px os mat'.split(), (P, N, px, np.full(len(P), E.rang[q['piece']]), mat)): res[a].append(b)
-    r = {k: np.concatenate(v) for k, v in res.items()}; r['mat'] = r['mat'].astype(str); r['sig'] = sig; np.savez_compressed(f, **r); print('modèle de loin : %d triangles, %d poses gardées sur %d' % (len(r['p']), len(part) + len(fixe), ne)); print('   ', ', '.join('%s %d' % (a, det[a]) for a in sorted(det, key=lambda a: -det[a])[:16])); return r
+        for a, b in zip('p n px os mat src'.split(), (P, N, px, np.full(len(P), E.rang[q['piece']]), mat, np.full(len(P), -1) if qui is None else qui)): res[a].append(b)
+    r = {k: np.concatenate(v) for k, v in res.items()}; r['mat'] = r['mat'].astype(str); r['sig'] = sig; np.savez_compressed(f, **r); print('modèle de loin : %d triangles, %d poses gardées sur %d' % (len(r['p']), len(part) + len(fixe), ne)); print('   ', ', '.join('%s %d' % (a, det[a]) for a in sorted(det, key=lambda a: -det[a])[:60])); return r
+
+
+def _teinter_loin(E, G, L, r):
+    """les pièces de loin bâties à la main (L['src'] : moule de près × 1000 + carte) prennent la teinte d’un point de la pièce de près : lisse, et le plus près de la moyenne en couleur,
+    en ombre et en rugosité ; sur un point et demi de large, car des uv constantes laisseraient à l’affichage un repère de relief tiré au hasard, donc un tramé"""
+    import cv2
+    ms = E.moules(); px = L['px'].copy(); pente = cv2.dilate((r['nx'] ** 2 + r['ny'] ** 2).astype(np.float32), np.ones((5, 5), np.uint8))
+    for s in np.unique(L['src'][L['src'] >= 0]):
+        t = np.where(L['src'] == s)[0]; m, c = divmod(int(s), 1000); i = np.where((G['moule'] == m) & G['cuit'])[0]; k = i[ms[m].fini()['carte'][G['face'][i]] == c]; k = k if len(k) else i[G['mat'][i] == L['mat'][t[0]]]; k = k if len(k) else i
+        x = G['px'][k]; a = np.tile(np.abs(_x2(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])), 4); a = a / a.sum(); o = np.concatenate([(x * np.array(b)[None, :, None]).sum(1) for b in ((1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6))])
+        y, z = (np.clip(o[:, d].astype(int), 0, W - 1) for d in (1, 0)); C, oc, ru = lin(r['col'][y, z]), r['occ'][y, z], r['rug'][y, z]; co = (C * a[:, None]).sum(0); note = pente[y, z] / 0.02 + np.abs(C - co).sum(1) / (0.12 * co.sum() + 0.004) + np.abs(oc - (oc * a).sum()) / 0.12 + np.abs(ru - (ru * a).sum()) / 0.15
+        p = L['p'][t].reshape(-1, 3); u = np.column_stack([p @ (0.83, 0.47, 0.30), p @ (-0.25, 0.55, 0.80)]); u -= (u.min(0) + u.max(0)) / 2; px[t] = (o[int(note.argmin())] + u * 1.5 / max(np.ptp(u, 0).max(), 1e-6)).reshape(-1, 3, 2)
+    return dict(L, px=px)
 
 
 def q_ok(l): return l is None or isinstance(l, Maille) or l > 0
@@ -2115,7 +2150,7 @@ def paquet(E, G, loin, r):
     from PIL import Image
     ret = retournees(G, G['vu'] | G['bouche'])
     if ret: raise SystemExit('paquet refusé, faces retournées : %s' % {E.moules()[k].nom: n for k, n in ret.items()})
-    d = {k: G[k][G['vu']] for k in ('p', 'n', 'px', 'os', 'mat')}; d['grain'] = coder_grain(np.array([MAT[m]['grain'] for m in d['mat']]), W / G['ech'][G['ile'][G['vu']]] / CARREAU); e = _remplir(E, G); d = d if e is None else {k: np.concatenate([d[k], e[k]]) for k in d}; a = np.floor(G['p'].reshape(-1, 3).min(0) * 1000 - 1) / 1000; b = np.ceil(G['p'].reshape(-1, 3).max(0) * 1000 + 1) / 1000; bo = [_l(a), _l(b)]; se = []; meta = {'id': E.id, 'nom': E.fiche['nom'], 'boite': bo, 'pieces': E.pieces, 'reperes': E.reperes, 'lots': [], 'lotsL': []}; meta.update(E.meta)
+    loin = _teinter_loin(E, G, loin, r); d = {k: G[k][G['vu']] for k in ('p', 'n', 'px', 'os', 'mat')}; d['grain'] = coder_grain(np.array([MAT[m]['grain'] for m in d['mat']]), W / G['ech'][G['ile'][G['vu']]] / CARREAU); e = _remplir(E, G); d = d if e is None else {k: np.concatenate([d[k], e[k]]) for k in d}; a = np.floor(G['p'].reshape(-1, 3).min(0) * 1000 - 1) / 1000; b = np.ceil(G['p'].reshape(-1, 3).max(0) * 1000 + 1) / 1000; bo = [_l(a), _l(b)]; se = []; meta = {'id': E.id, 'nom': E.fiche['nom'], 'boite': bo, 'pieces': E.pieces, 'reperes': E.reperes, 'lots': [], 'lotsL': []}; meta.update(E.meta)
     for suf, q in (('', d), ('L', loin)):
         v, ix, lots = souder(q, bo); meta['lots' + suf] = lots; pl = lambda c, t: (v[:, c].T.astype(t), len(v)); se += [('pos' + suf, *pl([0, 1, 2], np.uint16)), ('nor' + suf, *pl([3, 4], np.uint8)), ('uv' + suf, *pl([5, 6], np.uint16))] + [(n + suf, v[:, c].astype(np.uint8), 1) for n, c in (('os', 7), ('liv', 8), ('met', 9), ('lum', 10))] + ([] if suf else [('mat', v[:, 11].astype(np.uint8), 1)])
         se.append(('ix' + suf, ix.reshape(-1).astype(np.uint16), 1)); meta['triangles' + suf] = len(ix); meta['sommets' + suf] = len(v)

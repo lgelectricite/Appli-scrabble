@@ -1194,7 +1194,7 @@
      * Hauteurs à 50 cm de la maille : les nœuds 2ci − 2 … 2ci + 4, autant vers le sud. Le relief au mètre les prévoit (−1, 9, 9, −1 seizièmes, axe par axe ; un nœud pair est
      * le nœud au mètre lui-même), la finesse les corrige (cahier, § 3.4).
      */
-    var LI = new Float64Array(6), PR = new Float64Array(42), TA = new Float64Array(FINE && CARTES[carte.id] && CARTES[carte.id].tapis || [1, 1, 1, 1, 1, 1]), BANC = ROCHE ? 0.80 : 0.62;
+    var LI = new Float64Array(6), PR = new Float64Array(42), TA = new Float64Array(FINE && CARTES[carte.id] && CARTES[carte.id].tapis || [1, 1, 1, 1, 1, 1]), BANC = ROCHE ? 0.80 : 1.10, PA = new Float64Array(2);
     function demis(ci, cj, a) {
       var i, j, q, r, b = N1 - 1, u;
       for (j = 0; j < 6; j++) {
@@ -1237,16 +1237,37 @@
       var p = a + ARETE + ((fj >> 2) * 3 + (fi >> 2)) * 6, u = (fi & 3) * 0.25, v = (fj & 3) * 0.25, wa = (1 - u) * (1 - v), wb = u * (1 - v), wc = (1 - u) * v, wd = u * v, f = A[p + 2] * wa + A[p + 8] * wb + A[p + 20] * wc + A[p + 26] * wd, lo, hi, t;
       t = A[p + 5] * wa + A[p + 11] * wb + A[p + 23] * wc + A[p + 29] * wd; if (t > 1) { V[15] = 1 - 0.9 * (t - 1); V[14] = 1; } else V[14] = V[15] = t;
       V[13] = f; if (f <= 0) return;
-      f *= 1 - 0.42 * lisse(0.18, 0.45, V[12]);                               /* une falaise n'est faite que de marches : les aiguiser toutes grossirait son relief d'un tiers */
+      f *= (1 - 0.42 * lisse(0.18, 0.45, V[12])) * (ROCHE ? 1 : 1 - V[14]);   /* une falaise n'est faite que de marches : les aiguiser toutes grossirait son relief d'un tiers ; dans le calcaire, les bancs prennent le relais */
       t = wa * (u * A[p + 3] + v * A[p + 4]) + wb * ((u - 1) * A[p + 9] + v * A[p + 10]) + wc * (u * A[p + 21] + (v - 1) * A[p + 22]) + wd * ((u - 1) * A[p + 27] + (v - 1) * A[p + 28]);
       lo = A[p] * wa + A[p + 6] * wb + A[p + 18] * wc + A[p + 24] * wd + t; hi = A[p + 1] * wa + A[p + 7] * wb + A[p + 19] * wc + A[p + 25] * wd + t - lo;
       t = (V[11] - lo) / hi + (0.08 * Q8[en(i + 23, j + 351)] + 0.06 * Q4[en(i + 381, j + 71)]) * QU; t = (t - 0.34) * 3.125; t = t < 0 ? 0 : t > 1 ? 1 : t;
       V[11] += f * (lo + hi * t * t * (3 - 2 * t) - V[11]);
     }
-    function bancs(i, j) {                                                   /* change V[11] ; k : le bloc, une dalle de la même roche deux fois plus petite */
-      var k = en(2 * i + 57, 2 * j + 391), t = (V[11] + (0.26 * Q16[en(i + 211, j + 97)] + 0.12 * Q8[en(i + 77, j + 143)]) * QU + 2.2 * (ROCHE ? RP[k] : LP[k]) * HU) / BANC;
-      t -= floor(t); V[16] = t > 0.34 && t < 0.82 ? V[14] * (1 - V[15] * (t < 0.44 ? (t - 0.34) * 10 : t < 0.76 ? 1 : (0.82 - t) * 16.67)) : V[14];      /* les vires : la terre et l'herbe y tiennent */
+    /*
+     * Dans une paroi, change V[11], la hauteur ; V[16] : ce que la terre y perd, moins sur les vires, où l'herbe tient. ressauts : la rhyolite, roche massive, cassée en blocs. bancs : le
+     * calcaire, en lits d'un mètre environ, brisés dalle par dalle ; leur contremarche couvre trois mailles de 12,5 cm et s'arrondit : plus étroite, un mur de biais la rendrait en dents de
+     * scie, longs plis verticaux et réguliers
+     */
+    function ressauts(i, j) {                                                /* k : le bloc, une dalle de la même roche deux fois plus petite */
+      var k = en(2 * i + 57, 2 * j + 391), t = (V[11] + (0.26 * Q16[en(i + 211, j + 97)] + 0.12 * Q8[en(i + 77, j + 143)]) * QU + 2.2 * RP[k] * HU) / BANC;
+      t -= floor(t); V[16] = t > 0.34 && t < 0.82 ? V[14] * (1 - V[15] * (t < 0.44 ? (t - 0.34) * 10 : t < 0.76 ? 1 : (0.82 - t) * 16.67)) : V[14];
       t = t < 0.74 ? 0.21 - 0.56 * t : (t - 0.74) * 1.5938 - 0.2044; V[11] += BANC * t * V[15];
+    }
+    function bancs(i, j) {
+      var w = sqrt(V[5] * V[5] + V[6] * V[6]) * 0.375 / BANC, q, t = (V[11] + (0.30 * Q32[en(i + 211, j + 97)] + 0.10 * Q16[en(i + 77, j + 143)]) * QU + 1.8 * LP[en(i + 57, j + 391)] * HU) / BANC;
+      w = w < 0.30 ? 0.30 : w > 0.75 ? 0.75 : w; q = 1 - w; t -= floor(t);
+      V[16] = t > 0.34 && t < q + 0.08 ? V[14] * (1 - V[15] * (t < 0.44 ? (t - 0.34) * 10 : t < q + 0.02 ? 1 : (q + 0.08 - t) * 16.67)) : V[14];
+      w = t < q ? 0 : (t - q) / w; V[11] += BANC * (0.28 * q - 0.56 * t + 0.56 * w * w * (3 - 2 * w)) * V[15];
+    }
+    /*
+     * Vue d'en haut, une dalle s'étire dans la pente. Dans une paroi de calcaire, les blocs se dessinent donc dans le plan du mur : le long de lui, où ils sont deux fois plus longs que hauts,
+     * et en hauteur. L'avancée de chacun vers le vide, quelques centimètres, multipliée par la pente, donne ce qu'il ajoute à la hauteur → PA : 0 cet ajout (m), 1 la part de ces blocs-là
+     */
+    function paroi() {
+      var x = V[5], z = V[6], c = x * x > z * z, u = (c ? pj : pi) * 0.5, a = floor(u), b = a + (c ? 37 : 259), h = floor(V[11] * 6) + 143, k = en(b, h), m = en(b + 1, h), d, t;
+      u -= a; d = (LD[k] * (1 - u) + LD[m] * u) * HU; t = (LP[k] * (1 - u) + LP[m] * u) * HU * 0.6;
+      t = t > 0.075 ? 0.075 : t < -0.075 ? -0.075 : t; if (d < 0.12) t -= (0.12 - (d < 0 ? 0 : d)) * 0.35;
+      PA[0] = (0.81 + 0.45 * V[14] + 1.08 * (V[14] - V[15])) * t; PA[1] = V[14];
     }
     /* humidité de la carte au coin (ci, cj) d'une maille, 0..1 → X[9] ; ses paliers de 4 m prennent des contours tordus */
     function moiteur(ci, cj) {
@@ -1362,7 +1383,7 @@
         t = (rr - d) / (rr - 0.06); t = t > 1 ? 1 : t; top -= (0.045 + 0.060 * casse) * (menu ? LEVRE : CL) * t * t;
         if (d < 0.03) { t = (0.03 - d) * 3; w = 0.05 + 0.32 * casse; top -= (t < w ? t : w) * (menu ? FENTE : CF); }
       }
-      if (FINE) { t = V[12] * 8; t = (t < 0.45 ? 0.45 : t > 2 ? 2 : t) * (menu ? 0.70 : 1) * (1 - 0.5 * V[14]); top *= t; D[8] = t; } else D[8] = 1;
+      if (FINE) { t = V[12] * 8; t = (t < 0.45 ? 0.45 : t > 2 ? 2 : t) * (menu ? 0.70 : 1) * (1 - 0.5 * V[14]); top *= t; D[8] = t; if (V[14] > 0) { paroi(); top = top * (1 - 0.95 * PA[1]) + PA[0] * PA[1]; } } else D[8] = 1;
       X[0] = casse; X[1] = q8; X[2] = q16; X[3] = top; comblement(i, j, k, menu ? NIVM : NIVC, d < 0.02); top -= X[9];
       D[6] = top; D[3] = 0;
       if (top >= D[4]) { D[0] = top; D[1] = 0; if (menu) D[2] = d < 0.20 ? (0.20 - d) * 3.6 : 0; else D[2] = d < 0.10 ? (0.10 - d) * 2.0 : 0; return; }
@@ -1777,7 +1798,7 @@
       V[0] = VA[0] + fi * VB[0]; V[1] = VA[1] + fi * VB[1]; V[2] = VA[2] + fi * VB[2]; V[3] = VA[3] + fi * VB[3];
       V[4] = VA[4] + fi * VB[4]; V[5] = VA[5] + fi * VB[5]; V[6] = VA[6] + fi * VB[6]; V[7] = VA[7] + fi * VB[7]; V[8] = VA[8] + fi * VB[8]; V[9] = VA[9] + fi * VB[9]; V[10] = VA[10] + fi * VB[10]; V[12] = VA[12] + fi * VB[12];
       mc = m; pi = i; pj = j; V[11] = y;
-      if (B[b + 11]) { arete(a, fi, fj, i, j); if (V[14] > 0) bancs(i, j); else V[16] = 0; y = V[11]; } else V[13] = V[14] = V[16] = 0;
+      if (B[b + 11]) { arete(a, fi, fj, i, j); if (V[14] > 0) { if (ROCHE) ressauts(i, j); else bancs(i, j); } else V[16] = 0; y = V[11]; } else V[13] = V[14] = V[16] = 0;
       if (B[b + 3]) { pistes(B[b + 3], b, o, i, j, k); w = F[1]; }
       if (w < 1) { melange(B[b + 2], i, j); hm = y + D[0]; nm = D[1]; cm = D[2]; um += D[3]; } else { hm = F[0]; nm = F[2]; cm = 0; }
       if (w > 0) {
@@ -2229,7 +2250,7 @@
      * Avec le laser à 50 cm, les vraies grosses pierres sont déjà dans le relief : les plus grandes semées sont moins grosses, et aucune ne se pose en travers d'une dalle. Sur les
      * galets, leur nombre suit la rugosité du laser, comme sur la photo à 20 cm : de 3 à 15 pierres de plus de 35 cm pour 100 m².
      */
-    var fine = !!carte.relief.fin, SEMIS = fine ? [[0.26, 2.1, 2.2], [0.36, 1.9, 2.8], [1.60, 2.1, 2.2], [0.02, 3.0, 0.5], [0.55, 1.9, 1.6], [0.07, 2.0, 1.4], [0.11, 2.2, 1.6], [0.12, 2.1, 2.4], [0.14, 2.2, 2.6], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]] : [[0.30, 2.0, 3.2], [0.42, 1.8, 4.0], [1.70, 2.1, 2.6], [0.02, 3.0, 0.5], [0.55, 1.75, 3.0], [0.07, 2.0, 1.6], [0.13, 2.4, 1.4], [0.13, 2.3, 2.6], [0.14, 2.2, 3.0], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]];
+    var fine = !!carte.relief.fin, SEMIS = fine ? [[1.30, 1.7, 2.8], [0.36, 1.9, 2.8], [1.60, 2.1, 2.2], [0.02, 3.0, 0.5], [0.55, 1.9, 1.6], [0.07, 2.0, 1.4], [0.11, 2.2, 1.6], [0.12, 2.1, 2.4], [0.14, 2.2, 2.6], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]] : [[1.60, 1.7, 3.2], [0.42, 1.8, 4.0], [1.70, 2.1, 2.6], [0.02, 3.0, 0.5], [0.55, 1.75, 3.0], [0.07, 2.0, 1.6], [0.13, 2.4, 1.4], [0.13, 2.3, 2.6], [0.14, 2.2, 3.0], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]];
     /* combien par case de 4 m → t.f ; t.u : tout près du pied d'une barre, 0..1 */
     function densites(t, ci, cj) {
       var gi, gj, x, z, nat, f, u, p, pente, haut, e, m, k, a, b, c = 0;
@@ -2315,6 +2336,7 @@
         if (q === formes.length) { f = formes[k]; for (q = 0; q < formes.length; q++) if (formes[(k + q) % formes.length].nature === carte.roche) { f = formes[(k + q) % formes.length]; break; } }
         t.genre = 'forme'; t.forme = formes.indexOf(f); e = d / max(f.a, f.c);
         t.a = f.a * e * (0.88 + 0.24 * AL[r + 7]); t.c = f.c * e * (0.88 + 0.24 * AL[r + 10]); t.b = f.b * e * (0.85 + 0.30 * AL[r + 8]);
+        if (f.nature === N.calcaire) t.cap = (301 + (AL[r + 6] < 0.5 ? 180 : 0) + 28 * (AL[r + 11] - 0.5)) % 360;      /* les lames du lapiaz suivent les diaclases (31°), comme les dalles */
       }
       if (t.b > plafond) t.b = plafond;                                       /* sous les roues d'une piste : dix centimètres dehors, pas plus */
       h = solNu(x, z); q = d * 0.38; bas = min(min(solNu(x - q, z), solNu(x + q, z)), min(solNu(x, z - q), solNu(x, z + q))); q *= 0.7071;

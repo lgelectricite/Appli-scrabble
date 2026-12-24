@@ -171,10 +171,11 @@
     'uniform highp sampler2D uFenH;', 'uniform sampler2D uBruit;', 'uniform sampler2D uSolT;',
     'uniform vec4 uFenR;',                                     // centre depuis le coin, rayons entre lesquels la fenêtre fine s’efface
     'uniform vec3 uSujet;',                                    // véhicule : x et z depuis le coin, y vrai
+    '#ifdef Q_EAU', 'uniform highp isampler2D uEauN;', '#endif',      // la rivière, un point tous les quatre mètres (pas de 5 cm ; −32768 à sec)
     'uniform vec4 uCouv;',                                     // bois en relief : début et fin de la montée (m), part de leur hauteur
     'uniform mat4 uFixeM;', 'uniform mat4 uFineM;',            // de « point moins caméra » aux cartes d’ombres
     'attribute vec3 aCase;',                                   // coin et maille, en pas de 12,5 cm
-    'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec2 vBal;',
+    'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec3 vBal;',
     '#include <common>',
     g.uniformes, g.brume, g.ombreUniformes, g.ombre, G_JOUR_U, G_JOUR,
     'float relief( const in vec2 g ) {',
@@ -183,6 +184,15 @@
     '  if ( f.x + f.y == 0.0 ) return h;',
     '  return mix( mix( h, qNoeud( n + ivec2( 1, 0 ) ), f.x ), mix( qNoeud( n + ivec2( 0, 1 ) ), qNoeud( n + 1 ), f.x ), f.y );',
     '}',
+    /* hauteur de l’eau au-dessus du point (m), −1 à sec : moyenne des nœuds mouillés, comme S.eau */
+    '#ifdef Q_EAU',
+    'float eauSur( const in vec3 q ) {',
+    '  vec2 g = q.xz * 0.25, b = floor( g ), f = g - b; ivec2 n = ivec2( b );',
+    '  vec4 e = vec4( texelFetch( uEauN, n, 0 ).r, texelFetch( uEauN, n + ivec2( 1, 0 ), 0 ).r, texelFetch( uEauN, n + ivec2( 0, 1 ), 0 ).r, texelFetch( uEauN, n + 1, 0 ).r );',
+    '  vec4 w = vec4( ( 1.0 - f.x ) * ( 1.0 - f.y ), f.x * ( 1.0 - f.y ), ( 1.0 - f.x ) * f.y, f.x * f.y ) * step( vec4( - 32000.0 ), e ); float s = dot( w, vec4( 1.0 ) );',
+    '  return s > 1e-4 ? dot( w, e ) / s * 0.05 - q.y : - 1.0;',
+    '}',
+    '#endif',
     'float dansFenetre( const in vec2 g ) { return 1.0 - smoothstep( uFenR.z, uFenR.w, distance( g, uFenR.xy ) ); }',
     /* le relief commun, tel que ses propres triangles le montrent ici */
     'float commun( const in vec2 g ) {',
@@ -237,7 +247,10 @@
     '  vT = mTraverse( vRel, uOeil.y ); vC = mCielDe( normalize( vRel ) ) * ( 1.0 - vT );',
     '  vJ = vec3( mOmbreNuages( monde ) * mOmbreRelief( monde ), s <= 8 ? dansFenetre( q.xz ) : 0.0, textureLod( uBruit, q.xz * 0.0037, 0.0 ).a );',
     /* ce dont le grain, 2,5 à 5 m, est plus gros que la maille : lu ici une fois, plutôt qu’à chaque point de l’écran */
-    '  vec2 uv = q.xz * uRelU.w; vTe = textureLod( uTeinte, uv, 0.0 ); vSo = textureLod( uSolT, uv, 0.0 ); vBal = textureLod( uBal, uv, 0.0 ).rg;',
+    '  vec2 uv = q.xz * uRelU.w; vTe = textureLod( uTeinte, uv, 0.0 ); vSo = textureLod( uSolT, uv, 0.0 ); vBal = vec3( textureLod( uBal, uv, 0.0 ).rg, - 1.0 );',
+    '#ifdef Q_EAU',
+    '  if ( d < 125.0 ) vBal.z = eauSur( q );',
+    '#endif',
     '  vFixe = vec3( 0.0 ); vFine = vec3( 0.0 );',
     '#ifdef Q_FIXE',
     '  vFixe = ( uFixeM * vec4( vRel, 1.0 ) ).xyz;',
@@ -274,12 +287,25 @@
     '  return max( vec3( 0.0 ), mix( vec3( dot( a, vec3( 0.30, 0.59, 0.11 ) ) ), a, 1.16 ) ) * 1.10;',
     '}'
   ].join('\n');
+  /* qDev : ce dont le dessin glisse, en mètres par mètre de relief, vers celui qui regarde ; nul par défaut (parois, roches, ponts) */
   var G_MATIERE = [
+    'vec2 qDev = vec2( 0.0 );',
     'void qMatiere( const in int n, const in vec2 u, const in vec2 dx, const in vec2 dy, const in float r, const in float loin, out QMatiere m ) {',
     '  vec4 P = uMatP[ n ]; vec2 g1 = dx * P.x, g2 = dy * P.x, v = u * P.x; float c = float( n );',
     /* des plaques décalées au hasard, cousues par la hauteur : le carreau de deux mètres ne se répète jamais à l’œil */
     '  float l = r * 9.0, i = floor( l ), k = l - i;',
     '  vec2 oa = fract( sin( vec2( 12.9, 78.2 ) * ( i + 1.0 ) ) * 43.7 ), ob = fract( sin( vec2( 12.9, 78.2 ) * ( i + 2.0 ) ) * 43.7 );',
+    /* cailloux et lames ont une épaisseur : le regard descend dans leur relief en six pas, et s’arrête entre les deux derniers. Rien au milieu de la couture de deux plaques, ni sur un flanc raide, où le dessin se peignerait */
+    '#ifndef Q_ECO',
+    '  if ( P.y > 0.03 && uMatR[ n ].w > 0.5 && dot( qDev, qDev ) > 1e-4 ) {',
+    '    float y = 1.0, f = - 0.3, g; vec2 w = qDev * ( P.x * min( P.y, 0.085 ) * min( 1.0, abs( k - 0.81 ) * 6.0 ) ), o = v + ( k > 0.81 ? ob : oa );',
+    '    for ( int j = 0; j < 6; j ++ ) {',
+    '      y -= 0.16667; g = textureGrad( uMatA, vec3( o + w * ( y - 0.5 ), c ), g1, g2 ).g - y;',
+    '      if ( g > 0.0 ) { y += 0.16667 * g / ( g - f + 1e-4 ); break; } f = g;',
+    '    }',
+    '    v += w * ( y - 0.5 );',
+    '  }',
+    '#endif',
     '  vec4 A = textureGrad( uMatA, vec3( v + oa, c ), g1, g2 );',
     '#ifndef Q_ECO',
     '  if ( k > 0.62 ) {',
@@ -360,7 +386,7 @@
     'uniform vec4 uReglage;',                                  // distance des matières, humidité du jour, compression de l’œil, 1 / lumière du plein jour (voir qOeil)
     /* la machine du joueur, puis les cinq autres les plus proches (on roule à six au plus) : centre depuis le coin ; 0 rien, 1 une vraie ombre, puis jusqu’à 2 la part de l’ombre calculée ; cosinus et sinus du cap, demi-largeur, demi-longueur */
     'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];',
-    'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec2 vBal;',
+    'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec3 vBal;',
     G_OMBRES_U, G_PHARES_U, G_MATIERE_U, G_COULEUR, G_OMBRES, G_PHARES, G_OEIL, G_MATIERE, G_PISTES,
 
     /* des quatre points voisins (quatre bits chacun) aux deux matières qui comptent ; t : part de la seconde, 0..0,5 */
@@ -486,7 +512,7 @@
     /* un léger tremblé ôte à la photo agrandie ses losanges ; plus loin, elle se lit de guingois sur les pierres et les touffes : ses taches prennent leurs contours */
     '  vec2 ph = textureGrad( uPhoto, uv + ( ( br.xy - 0.5 ) * ( pres * 1.6 ) + c * ( 3.2 * ks * kL ) ) * uRelU.w, gx, gy ).rg;',
     '  vec3 al = qCourbe( qRvb( ph.r, te.rg ) ), N = Ng;',
-    '  float ouvert = te.b, bois = smoothstep( 1.5, 5.0, te.a * 31.875 ), rug = 0.94, mouille = 0.0, flaque = 0.0, micro = 1.0, creux = 1.0, grains = 0.8, cime = 1.0;',
+    '  float ouvert = te.b, bois = smoothstep( 1.5, 5.0, te.a * 31.875 ), rug = 0.94, mouille = 0.0, flaque = 0.0, sousEau = smoothstep( 0.0, 0.025, vBal.z ), micro = 1.0, creux = 1.0, grains = 0.8, cime = 1.0;',
 
     '  if ( pres > 0.0 ) {',
     /* ---- quelle matière : la fenêtre fine tout près, la carte (au mètre, ou à deux mètres) ailleurs, le passage déchiqueté par un bruit ---- */
@@ -542,9 +568,13 @@
     '    if ( dist < 24.0 ) { kb = 0.5 - abs( pl ) * 9.0; if ( pl > 0.0 ) autre = co > 0.0 ? 1 : 2; else if ( 0.5 - abs( co ) * 6.0 > kb ) { kb = 0.5 - abs( co ) * 6.0; autre = 3 - mur; } }',
     '#endif',
     '    float loin = smoothstep( 11.0, 30.0, dist ) + smoothstep( 30.0, 130.0, dist ) - ( 1.0 - smoothstep( 1.4, 4.5, dist ) ), ep = 0.12 + 0.30 * smoothstep( 15.0, 60.0, dist ) + large;',
+    '#ifndef Q_ECO',
+    '    if ( mur == 0 && dist < 12.0 ) qDev = vRel.xz * ( ( 1.0 - smoothstep( 7.0, 12.0, dist ) ) * smoothstep( 0.02, 0.14, pl ) / min( dot( vRel, Ng ), - 0.20 * dist ) );',
+    '#endif',
     '    QMatiere m; qMatiere( a, u, ux, uy, br.w, loin, m ); vec3 pn = qPente( mur, m.s, N.y );',
     '    if ( kb > 0.02 ) {',
-    '      vec2 v, vx, vy; qPose( autre, p, vRel.y + uOeil.y, dx, dy, dh, v, vx, vy ); QMatiere m2; qMatiere( a, v, vx, vy, br.w, max( loin, 0.0 ), m2 );',
+    '      vec2 dev = qDev; qDev = vec2( 0.0 );',
+    '      vec2 v, vx, vy; qPose( autre, p, vRel.y + uOeil.y, dx, dy, dh, v, vx, vy ); QMatiere m2; qMatiere( a, v, vx, vy, br.w, max( loin, 0.0 ), m2 ); qDev = dev;',
     '      float k = smoothstep( - 0.28, 0.28, kb - 0.5 + ( m2.h - m.h ) * 0.6 * min( 1.0, 4.0 * kb ) );',
     '      pn = mix( pn, qPente( autre, m2.s, N.y ), k ); m.c = mix( m.c, m2.c, k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ); m.h = mix( m.h, m2.h, k );',
     '    }',
@@ -609,7 +639,7 @@
     /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé ---- */
     '    float cv = ( fl.y - 0.5 ) * 2.0, tr = max( eau.x, uReglage.y );',
     '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.30 ), 0.0, 1.0 );',
-    '    if ( mur == 0 ) flaque = smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.90, 0.985, Ng.y );',
+    '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.90, 0.985, Ng.y );',
     '    al *= 1.0 - 0.40 * mouille * bu;',
     '    al = mix( al, mix( al * vec3( 0.60, 0.58, 0.54 ), mix( moy.rgb, vec3( 0.215, 0.180, 0.130 ), 0.55 ) * ( 0.62 + 0.10 * br.x ), max( kv * ( 1.0 - smoothstep( 0.86, 0.98, eau.x ) ), 1.0 - uMatR[ a ].w ) ), 0.88 * flaque );',
     '    ouvert *= ( 1.0 - 0.70 * eau.y ) * mix( clamp( 1.0 - cv * 0.62, 0.42, 1.10 ), 1.0, 0.85 * flaque ); micro = fl.x; grains = mix( 0.8, moy.w, pres );',
@@ -658,8 +688,8 @@
     '  if ( uPhares.w > 0.0 && lq < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * ( qPhares( q, lq ) * max( 0.0, dot( N, - q / lq ) * 0.8 + 0.2 * Ng.y ) );',
     '  vec3 col = al * E * RECIPROCAL_PI;',
     /* ---- ce qui brille ---- */
-    '  if ( ( mouille > 0.36 || flaque > 0.01 ) && dist < 120.0 ) {',
-    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.58 * rug ), r2 = mix( 0.46, 0.05, flaque );',
+    '  if ( ( mouille > 0.36 || flaque > 0.01 ) && sousEau < 0.99 && dist < 120.0 ) {',
+    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.58 * rug ) * ( 1.0 - sousEau ), r2 = mix( 0.46, 0.05, flaque );',
     '    vec2 on = ( br.xy - 0.5 ) * 0.03 * uPluie;',
     '#ifndef Q_ECO',
     '    if ( uPluie > 0.02 && flaque > 0.05 && dist < 26.0 ) on += ( qRonds( p * 3.4, uTemps ) + qRonds( p.yx * 4.7 + 7.3, uTemps * 1.13 ) + qRonds( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 4.1, uTemps * 0.91 + 0.4 ) ) * ( 0.30 * sqrt( uPluie ) * ( 1.0 - smoothstep( 10.0, 26.0, dist ) ) );',
@@ -1242,11 +1272,16 @@
         }
         c.width = 1;
       }
+      /* la photo, surexposée sur les pistes, dit ce qui change de l’une à l’autre, pas leur couleur : une matière qui a la sienne dans ce pays (moyennes, § 3.2) la garde en moyenne */
+      var moyP = {}, np, mt;
+      for (k = 0; k < nb; k++) { np = moyP[P.liste[P.q[k]].nature] = moyP[P.liste[P.q[k]].nature] || [0, 0, 0, 1e-6]; for (h = 0; h < 4; h++) np[h] += C[k * 4 + h]; }
       for (z = 0; z < pisN; z++) {
         k = pisK[z]; i = z * 4; q = P.q[k]; m = M[(A[i + 3] >>> 24) & 15]; r = [0, 0, 0, 0];
         for (j = Math.max(0, k - 9); j <= Math.min(nb - 1, k + 10); j++) if (P.q[j] === q) { w = 1 - Math.abs(j - k - 0.5) / 10.5; for (h = 0; h < 4; h++) r[h] += C[j * 4 + h] * w; }
         w = lisse(0.25, 1.8, r[3]) * (P.liste[q].nature === 10 ? 0.6 : 0.9); lm = 0.2126 * m.x + 0.7152 * m.y + 0.0722 * m.z; x = (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / r[3]; y = borne(x, lm * 0.62, lm * 1.45) / x;
         if (P.liste[q].nature === 10) { x = borne(x * 0.72, lm * 0.62, lm * 0.95) / lm; r = [m.x * x, m.y * x, m.z * x, 1]; y = 1; }        // le goudron reste gris : la photo n’en règle que la clarté
+        mt = (listeC[(A[i + 3] >>> 24) & 15] || {}).moyennes; mt = mt && mt[S.id];
+        if (mt && r[3] > 1e-3) { np = moyP[P.liste[q].nature]; for (h = 0; h < 3; h++) r[h] = mt[h] * borne(r[h] / r[3] * np[3] / np[h], 0.62, 1.45); r[3] = 1; y = 1; }
         t[0] = m.x + (r[0] / r[3] * y - m.x) * w; t[1] = m.y + (r[1] / r[3] * y - m.y) * w; t[2] = m.z + (r[2] / r[3] * y - m.z) * w;
         A[i + 3] = (A[i + 3] | Math.round(Math.sqrt(borne(t[0], 0, 1)) * 255) | Math.round(Math.sqrt(borne(t[1], 0, 1)) * 255) << 8 | Math.round(Math.sqrt(borne(t[2], 0, 1)) * 255) << 16) >>> 0;
       }
@@ -1292,7 +1327,7 @@
         /* la moyenne, telle que les plus petits niveaux de la texture la donneront */
         d = g1.getImageData(0, 0, 512, 512).data;
         for (i = 0; i < d.length; i += 20) { r += d[i]; v += d[i + 1]; b += d[i + 2]; n++; }
-        r /= n * 255; v /= n * 255; b /= n * 255; y = r * 0.25 + v * 0.5 + b * 0.25; cl = (e.natures || []).length ? teinteDe(e.natures[0]) : null; cl = cl || e.moyenne || [lin(r), lin(v), lin(b)];
+        r /= n * 255; v /= n * 255; b /= n * 255; y = r * 0.25 + v * 0.5 + b * 0.25; cl = (e.natures || []).length ? teinteDe(e.natures[0]) : null; cl = cl || (e.moyennes && e.moyennes[S.id]) || e.moyenne || [lin(r), lin(v), lin(b)];
         U.uMatP.value.push(new V4(1 / (e.taille || 2), e.relief || 0.02, (e.normale || 1) * ((e.natures || [])[0] === 10 ? 0.36 : 1), 0.25 + 0.75 * lisse(0.56, 0.72, e.rugosite === undefined ? 0.9 : e.rugosite)));
         U.uMatM.value.push(new V4(cl[0], cl[1], cl[2], e.semis === undefined ? SEMIS[(e.natures || [])[0]] || 0 : e.semis));
         U.uMatR.value.push(new V4(e.photo === undefined ? PHOTO[(e.natures || [])[0]] || 0.6 : e.photo, dure(e) ? 1 : 0, e.rugosite === undefined ? 0.9 : e.rugosite, minerale(e) ? 1 : 0));
@@ -1402,8 +1437,10 @@
       geoS = garder(new THREE.InstancedBufferGeometry()); geoS.setAttribute('position', new THREE.BufferAttribute(p, 3)); geoS.setIndex(new THREE.BufferAttribute(ix, 1));
       vieux = new Float32Array(MAXC * 3); casesA = new THREE.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3); casesA.setUsage(THREE.DynamicDrawUsage); geoS.setAttribute('aCase', casesA); geoS.instanceCount = 0;
       if (Q.ombre) def.Q_FIXE = 1; if (U.uFine.value) def.Q_FINE = 1;
+      a = 0; if (carte.eau) for (i = 0; i < carte.eau.length && !a; i++) if (carte.eau[i] > -32768) a = Math.round(Math.sqrt(carte.eau.length));
+      if (a) { def.Q_EAU = 1; U.uEauN = { value: envoyer(texture(carte.eau, a, a, THREE.RedIntegerFormat, THREE.ShortType, 'R16I')) }; poste('niveau de la rivière', a * a * 2); }
       var u = uniformesDe(U_CIEL.concat(U_OMBRE, U_JOUR, ['uGrille', 'uHaut', 'uFenH', 'uFenN', 'uFenL', 'uFenR', 'uSujet', 'uCouv', 'uFine', 'uFineP', 'uFineR', 'uFineM', 'uPhoto', 'uSolT', 'uBruit', 'uSemis', 'uNat', 'uPis', 'uPisG', 'uMatA', 'uMatB', 'uMatP', 'uMatM', 'uMatG', 'uMatR',
-        'uReglage', 'uCorps', 'uCorpsD', 'uLigne', 'uVoile', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele']));
+        'uReglage', 'uCorps', 'uCorpsD', 'uLigne', 'uVoile', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele'], a ? ['uEauN'] : []));
       u.uModele = U.uModeleQ;
       matS = garder(new THREE.ShaderMaterial({ uniforms: u, defines: def, vertexShader: solV(m.glsl), fragmentShader: solF(m.glsl) }));
       maille = new THREE.Mesh(geoS, matS); maille.frustumCulled = false; maille.matrixAutoUpdate = false; maille.renderOrder = 5; maille.name = 'sol'; scene.add(maille);
