@@ -463,7 +463,7 @@ async function menu(browser) {
   await p.waitForFunction(() => !!(GG.sim.test && GG.sim.test.etat() && GG.sim.test.jeu().P));
   const zr = await etat();
   check('… et l’avion repart où il était', zr.avion === 'zenith' && zr.phase === 'vol' && Math.hypot(zr.x - s.x, zr.z - s.z) < 2500 && Math.abs(zr.y - s.y) < 400, { avant: [s.x, s.y, s.z], apres: [zr.x, zr.y, zr.z] });
-  await p.evaluate(() => { localStorage.removeItem('gg-sim-mesure'); });
+  await p.evaluate(() => { localStorage.removeItem('gg-sim-mesure-2'); });
   await quitte();
   f = await fuites();
   check('l’écran est rangé après chacun de ces vols', f.toiles === toilesAvant && f.sim === 0 && !f.actuel && await p.locator('.sk, .av-film, .av-ellipse').count() === 0, f);

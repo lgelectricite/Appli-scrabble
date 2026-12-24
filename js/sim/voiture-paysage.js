@@ -1504,16 +1504,20 @@
   function copie(o) { var c = {}, k; for (k in o) c[k] = o[k]; return c; }
 
   /* ================================================================== 6. nuanceurs */
+  /*
+   * Ces dessins partent par centaines de morceaux dans une seule grande réserve : jamais de « flat » ici. Safari réserve alors, à chaque morceau,
+   * la place de tout ce qui le précède (voir premierSommet dans js/sim/ecran.js). Les nombres entiers passent donc en valeurs ordinaires, arrondies à l’arrivée.
+   */
   /* sommets de la réserve : position par rapport à la caméra, exacte au millimètre à 18 km de l’origine */
   var RESERVE_V = [
     'attribute vec4 aP, aQ, aN, aA, aB;',
     'uniform vec4 uOrigine;',                       // cellule de 16 m de la caméra ; reste
     'uniform float uCamY;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec3 vUV;', 'varying vec4 vA;', 'varying vec2 vB;', 'flat varying vec3 vF;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec3 vUV;', 'varying vec4 vA;', 'varying vec2 vB;', 'varying vec3 vFl;',
     'vec3 relatif() { return vec3( ( aQ.x - uOrigine.x ) * 16.0 + aP.x - uOrigine.z, aP.y - uCamY, ( aQ.y - uOrigine.y ) * 16.0 + aP.z - uOrigine.w ); }',
     'void main() {',
     '  vRel = relatif(); vNor = aN.xyz; vUV = vec3( aP.w, aQ.zw / 512.0 ); vA = aA; vB = vec2( aB.x, aB.y * 2.0 );',
-    '  float z = floor( aN.w * 127.0 + 0.5 ); vF = vec3( z, floor( aB.z * 255.0 + 0.5 ), floor( aB.w * 255.0 + 0.5 ) );',
+    '  float z = floor( aN.w * 127.0 + 0.5 ); vFl = vec3( z, floor( aB.z * 255.0 + 0.5 ), floor( aB.w * 255.0 + 0.5 ) );',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * aN.xyz;',
     '  #include <shadowmap_vertex>',
     '  vec3 r = mat3( viewMatrix ) * vRel; gl_Position = projectionMatrix * vec4( r, 1.0 );',
@@ -1524,7 +1528,7 @@
   ].join('\n');
 
   var RESERVE_F = [
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec3 vUV;', 'varying vec4 vA;', 'varying vec2 vB;', 'flat varying vec3 vF;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec3 vUV;', 'varying vec4 vA;', 'varying vec2 vB;', 'varying vec3 vFl;', '#define vF floor( vFl + 0.5 )',
     'bool bit( const in float v, const in float b ) { return mod( floor( v / b ), 2.0 ) > 0.5; }',
     /* direction (monde) dans laquelle croissent u et v */
     'void repere( const in vec3 N, const in vec2 uv, out vec3 T, out vec3 B ) {',
@@ -1848,7 +1852,7 @@
     'attribute vec4 aBloc, aCase;',                 // coin par rapport à la caméra, pas, couche ; case, niveau
     'uniform highp usampler2DArray uSolH;',
     'uniform vec3 uPortee;',                        // portée du niveau 0, hauteur de la caméra au-dessus du sol, altitude de la caméra
-    'varying vec3 vRel;', 'flat varying vec2 vCouche;', 'varying vec2 vLoc;',
+    'varying vec3 vRel;', 'varying vec2 vCl;', 'varying vec2 vLoc;',
     'float lireH( const in int l, const in ivec2 p, const in int c ) {',
     '  ivec2 o = l == 0 ? ivec2( 0 ) : l == 1 ? ivec2( 0, 257 ) : l == 2 ? ivec2( 129, 257 ) : l == 3 ? ivec2( 194, 257 ) : ivec2( 227, 257 );',
     '  return float( texelFetch( uSolH, ivec3( o + p, c ), 0 ).r ) * 0.02 - 20.0;',
@@ -1859,7 +1863,7 @@
     '  float t = clamp( ( d - 0.66 * R ) / ( 0.30 * R ), 0.0, 1.0 );',
     '  if ( l < 4 && t > 0.0 ) { ivec2 a = p / 2, b = ( p + 1 ) / 2; h = mix( h, 0.5 * ( lireH( l + 1, a, c ) + lireH( l + 1, b, c ) ), t ); }',
     '  vLoc = ( aCase.xy + position.xy ) * aBloc.z / 512.0; h -= position.z * ( 1.2 + aBloc.z * 0.45 );',
-    '  vRel = vec3( xz.x, h - uPortee.z, xz.y ); vCouche = vec2( aBloc.w, aCase.w );',
+    '  vRel = vec3( xz.x, h - uPortee.z, xz.y ); vCl = vec2( aBloc.w, aCase.w );',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * vec3( 0.0, 1.0, 0.0 );',
     '  #include <shadowmap_vertex>',
     '  gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * vRel, 1.0 );',
@@ -1917,7 +1921,7 @@
   ].join('\n');
 
   var SOL_F = [
-    'varying vec3 vRel;', 'flat varying vec2 vCouche;', 'varying vec2 vLoc;', SOL_LIB,
+    'varying vec3 vRel;', 'varying vec2 vCl;', '#define vCouche floor( vCl + 0.5 )', 'varying vec2 vLoc;', SOL_LIB,
     'void main() {',
     '  mxDx = dFdx( vRel ); mxDy = dFdy( vRel ); vec3 P = cameraPosition + vRel; float dist = length( vRel ), px = dist * uPixel; vec2 f = vLoc; int L = int( vCouche.x + 0.5 ); ivec2 k = ivec2( L, int( floor( vCouche.y + 0.5 ) ) );',
     '#ifdef TROUS',

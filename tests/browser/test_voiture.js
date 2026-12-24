@@ -54,7 +54,7 @@ function installe(source) {
   p.setDefaultTimeout(180000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
-  await p.addInitScript(telephone);
+  await p.addInitScript(telephone); await p.addInitScript(require(path.join(OUTILS, 'memoire-safari.js')));
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 331, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
 
   /* ---------- le réseau, tenu par le test ---------- */
@@ -93,6 +93,9 @@ function installe(source) {
     for (let i = 0; i < t.length; i += 4 * 37) vus.add((t[i] >> 3) << 10 | (t[i + 1] >> 3) << 5 | t[i + 2] >> 3);
     return vus.size;
   });
+  /* ce que l’iPhone réserverait à chaque image (tests/outils/memoire-safari.js) : la version 66 y réservait plus d’un gigaoctet, et Safari fermait la page */
+  const parImage = () => p.evaluate(() => { const j = GG.sim.test.jeu(), S = window.__safari; S.clore(); S.vider(); for (let i = 0; i < 8; i++) { GG.sim.test.avancer(0.4, true); j.dessiner(1 / 30); S.clore(); } return S.lis(); });
+  const leger = m => m.images >= 8 && m.reecrit < 20 && m.copies < 8, enMo = m => m.reecrit + ' Mo d’indices et ' + m.copies + ' Mo de copies au pire';
   const fuites = () => p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('#sim-plein, .sim-voile, .sim-panneau, .av-hud, .vj-hud, .vj-essai, .vj-noir').length, actuel: !!(GG.sim.ecran.actuel && GG.sim.ecran.actuel()) }));
   const propre = (f, t) => f.toiles === t && f.sim === 0 && !f.actuel;
   const ferme = () => p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()));
@@ -211,6 +214,7 @@ function installe(source) {
   /* ---------- la mission 1 ---------- */
   console.log('--- Les clés ---');
   let n = await couleurs(); check('l’image n’est pas vide (' + n + ' teintes)', n > 60, n);
+  n = await parImage(); check('sur un iPhone, chaque image réserve peu (' + enMo(n) + ')', leger(n), n);
   check('en place : gaz, frein, pause, vitesse, consigne', await p.locator('.sim-pedale.gaz').count() === 1 && await p.locator('.sim-pedale.frein').count() === 1 && await p.locator('.sim-cmd [data-id="pause"]').count() === 1 && /\d/.test(await p.locator('.vj-vite b').textContent()) && (await p.locator('.vj-consigne').textContent()).length > 8);
   const gaz = await milieu('.sim-pedale.gaz');
   await doigts('touchStart', [{ x: gaz.x, y: gaz.y + 20 }]); await attends(250); await doigts('touchMove', [{ x: gaz.x, y: gaz.y - 50 }]); await attends(250); s = await avance(3);
@@ -320,7 +324,7 @@ function installe(source) {
     await p.waitForFunction(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'))); // un booléen : une poignée sur l’écran garderait toute la partie en mémoire
     if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]', { timeout: 240000 }); await p.click('[data-a="decoller"]'); }
     await p.waitForFunction(() => GG.sim.test && GG.sim.test.etat && GG.sim.test.etat() && GG.sim.test.etat().avion, null, { timeout: 180000 }); await avance(3); s = await etat();
-    check('avion, tour ' + (tour + 1), s.mission === 'envol', s.mission); await quitte(); await accueil(); f = await fuites(); check('rien ne reste', propre(f, toiles), f); mem.push(await memoire());
+    check('avion, tour ' + (tour + 1), s.mission === 'envol', s.mission); if (!tour) { n = await parImage(); check('l’avion aussi reste léger à chaque image (' + enMo(n) + ')', leger(n), n); } await quitte(); await accueil(); f = await fuites(); check('rien ne reste', propre(f, toiles), f); mem.push(await memoire());
   }
   /* ---------- rendre la place ---------- */
   console.log('--- La place ---');

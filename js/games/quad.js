@@ -1761,7 +1761,7 @@
   }
   function regle(cle, v) {
     if (cle === 'gaucher') v = v === 'oui';
-    else if (cle === 'qualite') { try { root.localStorage.removeItem('gg-sim-mesure'); } catch (e) {} } // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu
+    else if (cle === 'qualite') { try { root.localStorage.removeItem('gg-sim-mesure-2'); } catch (e) {} } // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu
     else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     retient(cle, v);
   }
