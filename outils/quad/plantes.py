@@ -19,8 +19,10 @@ Idées directrices
    montrerait des feuilles tranchées droit.
  - La lumière n’est jamais peinte : couleur nue, avec seulement le creux entre les feuilles du rameau ; le reste vient des normales, de
    l’ombre propre calculée dans le houppier et du soleil du jeu.
- - Trois niveaux tirés du même squelette : même silhouette, même couleur, même densité vues de loin. Les niveaux moyen et lointain sont
-   tirés plusieurs fois ; on garde celui dont la silhouette, vue de partout, ressemble le plus à celle de près.
+ - Trois niveaux tirés du même squelette. Pour les arbres et les buissons à rameaux, les niveaux moyen et lointain ne livrent que le bois : le jeu
+   y remet, au chargement, de vrais rameaux pris au niveau proche, moins nombreux et plus grands (« tailler », dans quad-nature.js). De
+   grandes plaques feuillues, essayées d’abord, se voyaient. Les plantes à touffes et le cyprès gardent leurs trois mailles entières.
+ - Chaque morceau d’écorce est droit, jamais en miroir ; sa largeur vraie est dans meta.metres.
 """
 import json, math, os, sys, struct, zlib, time
 
@@ -346,44 +348,45 @@ def brosse(B, P, long, n, L, larg, vert, bout, ouvre=(58, 16), vieux=.04, arc=.1
     B.aiguilles(p, q, L * (.78 + .30 * r.random(n)) * (1 - .25 * u ** 4), larg * (.85 + .3 * r.random(n)), c * .92, b, arc)
 
 
+def etoile(B, p, d, n, L, larg, vert, bout, epi=.030, vieux=.03):
+    """un pinceau vu par le bout : les aiguilles rayonnent en étoile autour du bourgeon"""
+    z = unite(np.asarray(d, float) * .45 + B.r.normal(size=3) * .22 + [0, 0, 1.]); brosse(B, np.asarray(p) + z * np.linspace(0, epi, 4)[:, None], epi, n, L, larg, vert, bout, (88, 40), vieux, .08, meche=2, ecarte=5.)
+
+
+def rameau_de_pin(B, Ls, bois, clair, vert, bout, r0, pas, court, angle, long, L, larg, n, etoiles, sous, ouvre, tertiaires=True):
+    """pousses en désordre, bois nu, et des aiguilles sur les seuls « long » derniers mètres de chacune : de loin, on voit des pinceaux et le ciel entre eux, jamais une plaque.
+    etoiles : part des pinceaux qui se présentent par le bout"""
+    r = B.r; A = B.tige(Ls, .91, 18, .24); B.tube(A, r0, r0 * .36, bois, 6); T = [(A[-6:], 1.)]; cote = r.choice([-1, 1]); s = .10
+    while s < .94:
+        a = math.radians(r.uniform(*angle)); l = min(portee(s, a, Ls, r.uniform(.80, .97)), Ls * (.24 + .34 * min(1, s / .30))) * r.uniform(*court); p, d = le_long(A, [s])
+        if l > long * .6:
+            C = B.axe(p[0], tourner(d[0], [0, 0, 1], -cote * a) + [0, 0, r.normal() * .30], l, 8, .34, d[0] * .25 + [0, 0, .5], .32); l = min(l, np.linalg.norm(np.diff(C, axis=0), axis=1).sum()); B.tube(C, r0 * (.36 + .55 * l), r0 * .32, bois, 5); T.append((C, 1.))
+            q = sous[0] + .12 * r.random(); c2 = r.choice([-1, 1])
+            while q < .88 and l > long * 1.5:
+                m = max(long * .75, min(l * (1 - q) + long * .5, Ls * .22) * r.uniform(.55, 1.1)); p2, d2 = le_long(C, [q])
+                E = B.axe(p2[0], tourner(d2[0], [0, 0, 1], -c2 * math.radians(r.uniform(*angle))) + [0, 0, r.normal() * .40], m, 6, .32, d2[0] * .4 + [0, 0, .5], .35); B.tube(E, r0 * .42, r0 * .26, clair, 4); T.append((E, .90))
+                if tertiaires and m > long * 1.7:
+                    p3, d3 = le_long(E, [r.uniform(.30, .50)]); K = B.axe(p3[0], tourner(d3[0], [0, 0, 1], c2 * math.radians(r.uniform(*angle))) + [0, 0, r.normal() * .4], m * r.uniform(.42, .62), 5, .3, d3[0] * .4 + [0, 0, .5], .35); B.tube(K, r0 * .32, r0 * .22, clair, 4); T.append((K, .80))
+                c2 = -c2 if r.random() < .85 else c2; q += sous[1] * r.uniform(.7, 1.35) * min(1.2, .30 / l)
+        cote = -cote if r.random() < .84 else cote; s += pas * r.uniform(.55, 1.45)
+    for P, g in T:
+        k = g * r.uniform(.78, 1.10); v = np.asarray(vert) * r.uniform(.90, 1.10); lt = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
+        if r.random() < etoiles:
+            etoile(B, P[-1], P[-1] - P[-2], int(n * .62 * k), L * .95, larg, v, bout); brosse(B, P, min(lt, long * .45), int(n * .30), L * .85, larg, v, bout, ouvre, .05, .08, meche=2, ecarte=4.)
+        else:
+            brosse(B, P, min(lt, long * r.uniform(.85, 1.2)), int(n * k), L, larg, v, bout, ouvre, .04, .10, meche=2, ecarte=4.)
+        if r.random() < .30:                                                         # un reste de vieilles aiguilles, plus bas sur la pousse
+            q = r.uniform(.25, .55); p, d = le_long(P, np.full(7, q) + r.normal(size=7) * .03); B.aiguilles(p, cone(r, d, r.uniform(.7, 1.2, 7), r.random(7) * 6.28), L * .8, larg, np.array(vert) * .86, np.array(vert) * .95, .06)
+
+
 def r_pin(B, Ls):
-    """pin sylvestre et pin d’Alep : des pousses fines, relevées, chacune finit en pinceau ; on voit le ciel entre les pinceaux"""
-    r = B.r; bois, clair = (116, 97, 78), (142, 118, 88); vert, bout = (95, 112, 62), (12, 11, 1)
-    A = B.tige(Ls, .90, 16, .20); B.tube(A, .0052, .0020, bois, 6)
-    pousses = [(A[-4:], .15, 130)]; cote = 1; s = .13
-    while s < .93:
-        a = math.radians(r.uniform(36, 60)); l = min(portee(s, a, Ls, r.uniform(.82, .98)), Ls * (.28 + .32 * min(1, s / .30))) * r.uniform(.50, 1.04)
-        p, d = le_long(A, [s]); D = tourner(d[0], [0, 0, 1], -cote * a) + [0, 0, r.normal() * .22]
-        if l > .06:
-            C = B.axe(p[0], D, l, 8, .30, d[0] * .25 + [0, 0, .5], .32); l = min(l, np.linalg.norm(np.diff(C, axis=0), axis=1).sum()); B.tube(C, .0038 * (.6 + l), .0018, bois, 5)
-            pousses.append((C, min(l, .15), 125)); q = .30 + .15 * r.random(); c2 = r.choice([-1, 1])
-            while q < .86 and l > .15:
-                m = min(l * (1 - q) * 1.0 + .06, .20) * r.uniform(.6, 1.1); p2, d2 = le_long(C, [q]); a2 = math.radians(r.uniform(36, 60))
-                E = B.axe(p2[0], tourner(d2[0], [0, 0, 1], -c2 * a2) + [0, 0, r.normal() * .35], m, 5, .28, d2[0] * .4 + [0, 0, .5], .35)
-                B.tube(E, .0026, .0015, clair, 4); pousses.append((E, min(m, .125), 105)); c2 = -c2; q += r.uniform(.22, .36) * min(1, .30 / l)
-        cote = -cote if r.random() < .88 else cote; s += r.uniform(.055, .098)
-    for P, l, n in pousses:
-        brosse(B, P, l, int(n * .74 * r.uniform(.8, 1.15)), .080, .0020, vert, bout, (76, 26), meche=2, ecarte=4.)
+    """pin sylvestre et pin d’Alep : pousses fines et nombreuses, petits pinceaux de huit centimètres, bois clair visible"""
+    rameau_de_pin(B, Ls, (116, 97, 78), (142, 118, 88), (95, 112, 62), (12, 11, 1), .0050, .054, (.42, 1.04), (34, 62), .075, .060, .0013, 128, .34, (.24, .21), (74, 26))
 
 
 def r_pinm(B, Ls):
-    """pin maritime et pin parasol : longues aiguilles raides en gros pinceaux, pousses épaisses et peu nombreuses"""
-    r = B.r; bois = (124, 98, 72); vert, bout = (90, 110, 54), (12, 10, 0)
-    A = B.tige(Ls, .84, 14, .18); B.tube(A, .0078, .0044, bois, 6)
-    pousses = [(A[-5:], .20, 150)]; cote = 1; s = .13
-    while s < .93:
-        a = math.radians(r.uniform(42, 60)); l = min(portee(s, a, Ls, .84), Ls * .42) * r.uniform(.55, 1.04)
-        p, d = le_long(A, [s]); D = tourner(d[0], [0, 0, 1], -cote * a) + [0, 0, r.normal() * .25]
-        if l > .05:
-            C = B.axe(p[0], D, l, 8, .26, d[0] * .35 + [0, 0, .5], .40); l = min(l, np.linalg.norm(np.diff(C, axis=0), axis=1).sum()); B.tube(C, .0060, .0040, bois, 5); pousses.append((C, min(l, .18), 135))
-            q = .34 + .1 * r.random(); c2 = r.choice([-1, 1])
-            while l > .17 and q < .85:
-                p2, d2 = le_long(C, [q])
-                E = B.axe(p2[0], tourner(d2[0], [0, 0, 1], -c2 * math.radians(r.uniform(38, 58))) + [0, 0, r.normal() * .3], r.uniform(.10, .17), 5, .25, d2[0], .3)
-                B.tube(E, .0046, .0034, bois, 4); pousses.append((E, .14, 105)); c2 = -c2; q += r.uniform(.20, .30)
-        cote = -cote; s += r.uniform(.062, .105)
-    for P, l, n in pousses:
-        brosse(B, P, l, int(n * .80 * r.uniform(.85, 1.15)), .128, .0024, vert, bout, (72, 22), .05, .16, meche=2, ecarte=3.5)
+    """pin maritime et pin parasol : longues aiguilles raides en gros pinceaux clairsemés, pousses épaisses"""
+    rameau_de_pin(B, Ls, (124, 98, 72), (134, 108, 78), (90, 110, 54), (12, 10, 0), .0076, .080, (.46, 1.04), (38, 60), .105, .120, .0015, 122, .34, (.32, .32), (74, 22), False)
 
 
 def r_genevrier(B, Ls):
@@ -446,10 +449,10 @@ def r_yeuse(B, Ls):
 
 
 def r_blanc(B, Ls):
-    """chêne pubescent : grandes feuilles lobées, en bouquets au bout des pousses"""
-    T = ramure(B, Ls, (122, 112, 98), .0085, .14, .078, (34, 60), (.50, 1.03), (.32, .110, .13), plie=.42)
+    """chêne pubescent : feuilles lobées, en bouquets au bout des pousses ; du jour entre les bouquets, et chaque feuille à son inclinaison"""
+    T = ramure(B, Ls, (122, 112, 98), .0085, .12, .064, (34, 62), (.50, 1.03), (.28, .088, .11), plie=.42)
     for P, l, o in T:
-        feuiller(B, 'blanc', P, .45 if o == 0 else .30 if o == 1 else .15, 1., .0155, .088, (66, 26), (.52, .27, .21), .62, serre=.75, envers=.12, arc=(.10, .10), pli=(.25, .15), tr=.8)
+        feuiller(B, 'blanc', P, .50 if o == 0 else .34 if o == 1 else .14, 1., .0162, .066, (74, 30), (.46, .28, .26), .42, serre=.75, envers=.20, arc=(.10, .10), pli=(.25, .15), tr=.8, eclat=.20)
 
 
 def r_olivier(B, Ls):
@@ -460,10 +463,10 @@ def r_olivier(B, Ls):
 
 
 def r_peuplier(B, Ls):
-    """peuplier noir : feuilles en cœur, longues queues, qui pendent et tremblent"""
-    T = ramure(B, Ls, (140, 128, 104), .0070, .13, .068, (32, 56), (.52, 1.03), (.30, .11, .13), plie=.30)
+    """peuplier noir : feuilles en cœur, longues queues, qui pendent et tremblent. Petites, détachées, chacune son inclinaison : serrées, elles se soudent de loin en grandes feuilles d’érable"""
+    T = ramure(B, Ls, (140, 128, 104), .0070, .11, .060, (34, 60), (.52, 1.03), (.26, .085, .11), plie=.30)
     for P, l, o in T:
-        feuiller(B, 'peuplier', P, .28 if o == 0 else .12, 1., .0165, .094, (74, 34), (.52, .26, .22), .58, envers=.16, arc=(.05, .08), pli=(.2, .12), tr=.9)
+        feuiller(B, 'peuplier', P, .34 if o == 0 else .10, 1., .0175, .062, (84, 40), (.46, .28, .26), .30, envers=.24, arc=(.05, .08), pli=(.2, .12), tr=.9, eclat=.22)
 
 
 def r_arbousier(B, Ls):
@@ -473,38 +476,30 @@ def r_arbousier(B, Ls):
         feuiller(B, 'arbousier', P, .42 if o == 0 else .28 if o == 1 else .12, 1., .0098, .084, (72, 24), (.50, .30, .16, .04), .56, serre=.72, envers=.10, arc=(.08, .08), pli=(.40, .2), tr=.6)
 
 
-def fleur(B, p, n, R, coul, coeur, petales=5, creux=.25, pas=6):
-    """une fleur ouverte : pétales arrondis autour d’un cœur"""
-    r = B.r; n = unite(n); u = unite(np.cross(n, [.3, .9, .2])); w = np.cross(n, u); t0 = r.random() * 6.28
-    for k in range(petales):
-        t = t0 + k * 2 * math.pi / petales + r.normal() * .08; d = u * math.cos(t) + w * math.sin(t); x = np.cross(n, d); L = R * r.uniform(.9, 1.08)
-        S = np.linspace(.06, 1, pas); la = R * .62 * np.sin(np.clip(S * 1.18, 0, 1.0) * math.pi * .78) ** .7 * np.sqrt(np.clip(1.06 - S ** 6, 0, 1))
-        A = np.asarray(p) + d * (L * S)[:, None] + n * (R * creux * S ** 2)[:, None]
-        V = np.stack([A - x * la[:, None], A + n * -.02 * R, A + x * la[:, None]], 1).reshape(-1, 3)
-        i, j = np.meshgrid(np.arange(pas - 1), np.arange(2), indexing='ij'); F = np.stack([i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3], -1).reshape(-1, 4)
-        C = np.repeat(np.asarray(coul, float)[None] * (.90 + .10 * S[:, None]) * r.uniform(.96, 1.03), 3, 0)
-        B.ajoute('aiguille', V, F, None, C.clip(2, 252), .6)
-    m = 26; a = r.random(m) * 6.28; q = R * .26 * np.sqrt(r.random(m))
-    P = np.asarray(p) + n * R * .06 + u * (q * np.cos(a))[:, None] + w * (q * np.sin(a))[:, None]
-    B.aiguilles(P, n + (u * np.cos(a)[:, None] + w * np.sin(a)[:, None]) * .5, R * .22, R * .13, np.asarray(coeur) * .85, np.asarray(coeur), 0., tr=.3)
+def capsules(B, P, n, R, coul):
+    """à la fin de l’été, les cistes n’ont plus de fleurs : au bout des pousses, une grappe de capsules brunes, ouvertes en cinq pointes"""
+    r = B.r; bout = P[-1]; d = unite(P[-1] - P[-2])
+    for k in range(n):
+        e = unite(d + r.normal(size=3) * .55 + [0, 0, .5]); q = bout + e * r.uniform(.010, .024); B.tube(np.stack([bout, (bout + q) / 2 + r.normal(size=3) * .001, q]), .0007, .0006, np.asarray(coul) * .8, 3)
+        a = np.arange(5) * 1.2566 + r.random() * 6.28; u = unite(np.cross(e, [.3, .9, .2])); w = np.cross(e, u); D = e * .8 + u * np.cos(a)[:, None] * .62 + w * np.sin(a)[:, None] * .62; C = np.asarray(coul, float) * r.uniform(.8, 1.2, (5, 1)); B.aiguilles(np.repeat(q[None], 5, 0), D, R, R * .55, C * .8, C, .2, tr=.15)
 
 
 def r_ciste1(B, Ls):
-    """ciste de Montpellier : feuilles étroites, sombres, poisseuses ; quelques fleurs blanches"""
+    """ciste de Montpellier : feuilles étroites, sombres, poisseuses ; des capsules brunes"""
     T = ramure(B, Ls, (122, 92, 70), .0036, .09, .030, (26, 46), (.80, 1.02), (.25, .050, .07), plie=.22, leve=.45)
     for P, l, o in T:
         feuiller(B, 'ciste', P, .16 if o == 0 else .06, 1., .0078, .043, (62, 28), (.50, .27, .19, .04), .50, spirale=math.pi / 2, paires=2, envers=.10, arc=(.12, .12), pli=(.35, .2), tr=.45, aplat=.7)
-    for k in B.r.choice(np.arange(1, len(T)), 3, replace=False):
-        P = T[k][0]; fleur(B, P[-1] + [0, 0, .012], unite(P[-1] - P[-2]) * .5 + [0, 0, 1.], .0135, (236, 233, 222), (222, 176, 60))
+    for k in B.r.choice(np.arange(1, len(T)), 5, replace=False):
+        capsules(B, T[k][0], 4, .0062, (112, 78, 50))
 
 
 def r_ciste2(B, Ls):
-    """ciste cotonneux : feuilles grises et feutrées, fleurs roses froissées"""
+    """ciste cotonneux : feuilles grises et feutrées ; des capsules brunes"""
     T = ramure(B, Ls, (142, 124, 100), .0036, .12, .040, (28, 48), (.80, 1.02), (.30, .060, .08), plie=.22, leve=.45)
     for P, l, o in T:
         feuiller(B, 'cotonneux', P, .25 if o == 0 else .12, 1., .0125, .042, (64, 28), (.5, .3, .2), .55, spirale=math.pi / 2, paires=2, envers=.12, arc=(.10, .10), pli=(.35, .15), tr=.4, aplat=.7)
-    for k in (4,):
-        P = T[k][0]; fleur(B, P[-1] + [0, 0, .014], unite(P[-1] - P[-2]) * .5 + [0, 0, 1.], .024, (206, 128, 164), (226, 170, 50))
+    for k in (2, 4, 7):
+        capsules(B, T[k % len(T)][0], 3, .0085, (128, 98, 72))
 
 
 def r_buis(B, Ls):
@@ -540,7 +535,7 @@ def r_bruyere(B, la, ha):
 
 
 def r_romarin(B, la, ha):
-    """romarin : tiges dressées, feuilles en aiguilles larges, vert gris, quelques fleurs bleu pâle"""
+    """romarin : tiges dressées, feuilles en aiguilles larges, vert gris"""
     r = B.r; bois = (136, 118, 92)
     for k in range(13):
         cote = (k - 6) / 6.; D = np.array([cote * .40 + r.normal() * .05, 1., r.normal() * .12]); L = ha * r.uniform(.74, .97) * (1 - .22 * abs(cote))
@@ -556,20 +551,30 @@ def r_romarin(B, la, ha):
 
 
 def r_genet(B, la, ha):
-    """genêt d’Espagne : joncs verts dressés en éventail, fleurs jaunes au bout"""
+    """genêt d’Espagne à la fin de l’été : joncs verts dressés en éventail, sans fleurs ; quelques gousses brunes"""
     r = B.r
-    for k in range(30):
-        cote = (k - 14.5) / 14.5; D = np.array([cote * .46 + r.normal() * .07, 1., r.normal() * .14]); L = ha * r.uniform(.62, .97) * (1 - .24 * abs(cote)); v = np.array([88, 112, 56]) * r.uniform(.84, 1.14)
-        A = B.axe((cote * la * .07 + r.normal() * .01, 0, r.normal() * .03), D, L, 10, .14, (0, 1, 0), .22); B.tube(A, .0036, .0016, v * .92, 5, .05); T = [(A, L)]; q = r.uniform(.22, .4)
-        while q < .85:
-            m = L * (1 - q) * r.uniform(.55, .95); p, d = le_long(A, [q]); c = r.choice([-1, 1])
-            E = B.axe(p[0], tourner(d[0], [0, 0, 1], -c * math.radians(r.uniform(9, 24))) + [0, 0, r.normal() * .16], m, 6, .10, (0, 1, 0), .3); B.tube(E, .0024, .0012, v * 1.04, 4, .05); T.append((E, m)); q += r.uniform(.12, .22)
+    for k in range(34):
+        cote = (k - 16.5) / 16.5; D = np.array([cote * .46 + r.normal() * .07, 1., r.normal() * .14]); L = ha * r.uniform(.56, .97) * (1 - .24 * abs(cote)); v = np.array([92, 110, 62]) * r.uniform(.84, 1.14)
+        A = B.axe((cote * la * .07 + r.normal() * .01, 0, r.normal() * .03), D, L, 10, .16, (0, 1, 0), .22); B.tube(A, .0034, .0015, v * .92, 5, .05); T = [(A, L)]; q = r.uniform(.22, .4)
+        while q < .88:
+            m = L * (1 - q) * r.uniform(.55, .95) + .02; p, d = le_long(A, [q]); c = r.choice([-1, 1])
+            E = B.axe(p[0], tourner(d[0], [0, 0, 1], -c * math.radians(r.uniform(9, 26))) + [0, 0, r.normal() * .16], m, 6, .12, (0, 1, 0), .3); B.tube(E, .0022, .0011, v * 1.04, 4, .05); T.append((E, m)); q += r.uniform(.10, .19)
         for P, m in T:
             n = max(1, int(m * 26)); p, d = le_long(P, r.uniform(.2, .95, n)); B.aiguilles(p, cone(r, d, np.full(n, .5), r.random(n) * 6.28), .017, .0030, v, v * 1.1, .05, tr=.5)
-            if r.random() < .55:
-                n = int(r.integers(3, 8)); q = r.uniform(.70, .99, n); p, d = le_long(P, q); C = np.array([232, 188, 34]) * r.uniform(.9, 1.04, (n, 1))
-                for w in range(2):
-                    B.aiguilles(p + r.normal(size=(n, 3)) * .003, cone(r, d, r.uniform(.6, 1.2, n), r.random(n) * 6.28), .020, .0135, C * .93, C, .15, tr=.7)
+            if r.random() < .20:
+                n = int(r.integers(2, 5)); q = r.uniform(.66, .95, n); p, d = le_long(P, q); C = np.array([104, 80, 54]) * r.uniform(.75, 1.2, (n, 1)); B.aiguilles(p, cone(r, d, r.uniform(.5, 1.1, n), r.random(n) * 6.28), r.uniform(.034, .052), .0052, C * .9, C, -.12, tr=.2)
+
+
+def r_lavande(B, la, ha):
+    """lavande et thym à la fin de l’été : un coussin de feuilles étroites gris vert, des hampes sèches, des épis passés"""
+    r = B.r
+    for k in range(30):
+        cote = (k - 14.5) / 14.5; D = np.array([cote * .62 + r.normal() * .10, 1., r.normal() * .16]); L = ha * r.uniform(.30, .56) * (1 - .30 * abs(cote)); A = B.axe((cote * la * .10, 0, r.normal() * .02), D, L, 7, .18, (0, 1, 0), .30); B.tube(A, .0018, .0009, (138, 122, 98), 4)
+        v = np.array([126, 134, 108]) * r.uniform(.88, 1.10); brosse(B, A, L * .86, int(L * 520), .027, .0026, v, (16, 14, 12), (52, 16), .02, .04)
+    for k in range(20):
+        cote = r.uniform(-1, 1); L = ha * r.uniform(.66, .97) * (1 - .20 * abs(cote)); A = B.axe((cote * la * .08, 0, r.normal() * .03), (cote * .40 + r.normal() * .05, 1., r.normal() * .1), L, 9, .09, (0, 1, 0), .25); B.tube(A, .0010, .0007, (170, 160, 118), 3, .05); f = r.uniform(.030, .050) / L
+        for q in np.arange(1 - f, 1.001, .0075 / L):                                     # verticilles fanés : gris mauve, un peu de brun
+            p, d = le_long(A, np.full(8, q)); C = np.array([142, 126, 138]) * r.uniform(.82, 1.12, (8, 1)); B.aiguilles(p, cone(r, d, r.uniform(.6, 1.2, 8), r.random(8) * 6.28), .0075, .0046, C * .86, C, 0., tr=.35)
 
 
 def brins(B, n, la, ha, larg, courbure, tons, base=.10, planche=None, poids=None, ouvre=.45, mini=.45):
@@ -644,8 +649,8 @@ def r_plumeau(B, la, ha):
 # ------------------------------------------------------------------ les carreaux de l’atlas : (largeur, hauteur) en points, mètres par point, diagonale ?, atelier, graine
 GOUTTIERE = 6
 CARREAUX = {
-    'pin':       (384, 384, .00190, True, r_pin, 11),
-    'pinm':      (384, 384, .00215, True, r_pinm, 12),
+    'pin':       (384, 384, .00190, True, r_pin, 15),
+    'pinm':      (384, 384, .00215, True, r_pinm, 21),
     'yeuse':     (384, 384, .00170, True, r_yeuse, 13),
     'blanc':     (320, 320, .00246, True, r_blanc, 14),
     'olivier':   (320, 320, .00195, True, r_olivier, 15),
@@ -659,16 +664,14 @@ CARREAUX = {
     'bruyere':   (192, 384, .00180, False, r_bruyere, 23),
     'romarin':   (192, 320, .00150, False, r_romarin, 24),
     'genet':     (256, 384, .00245, False, r_genet, 25),
+    'lavande':   (192, 256, .00185, False, r_lavande, 31),
     'herbe1':    (256, 256, .00170, False, r_herbe1, 26),
     'herbe2':    (256, 448, .00185, False, r_herbe2, 27),
     'herbe3':    (256, 192, .00170, False, r_herbe3, 28),
     'roseau':    (192, 512, .00390, False, r_roseau, 29),
     'plumeau':   (128, 192, .00230, False, r_plumeau, 30),
 }
-# les branches : une douzaine de rameaux d’un carreau, composés dans un petit carreau, pour les niveaux moyen et lointain (les feuilles y gardent leur vraie taille)
-BRANCHES = {'pin2': ('pin', 31), 'pinm2': ('pinm', 32), 'yeuse2': ('yeuse', 33), 'blanc2': ('blanc', 34), 'olivier2': ('olivier', 35), 'peuplier2': ('peuplier', 36), 'arbousier2': ('arbousier', 37)}
-COTE_BRANCHE, ETENDUE = 128, 2.2                                           # points ; longueur d’une branche, en rameaux
-NOMS = list(CARREAUX) + list(BRANCHES)
+NOMS = list(CARREAUX)
 INFOS = {}
 
 
@@ -759,39 +762,27 @@ ECORCES = {
     'e_chene':  ('acg/Bark001/Bark001_2K-JPG_Color.jpg', 'acg/Bark001/Bark001_2K-JPG_NormalGL.jpg', (.02, .10, .96), (256, 320), (112, 105, 94), 1.0),
     'e_yeuse':  ('phtex/japanese_camphor_bark/Diffuse.jpg', 'phtex/japanese_camphor_bark/nor_gl.jpg', (.52, .30, .22), (192, 256), (104, 95, 83), 1.25),
     'e_orange': ('phtex/pine_bark/Diffuse.jpg', 'phtex/pine_bark/nor_gl.jpg', (.02, .02, .15), (128, 256), (170, 122, 88), 1.1),
+    'e_pinm':   ('phtex/pine_bark/Diffuse.jpg', 'phtex/pine_bark/nor_gl.jpg', (.03, .06, .44), (192, 384), (104, 80, 72), 1.35),
 }
-METRE_ECORCE = {'e_pin': .50, 'e_chene': .46, 'e_yeuse': .38, 'e_orange': .28}           # largeur vraie du carreau d’écorce (m)
+METRE_ECORCE = {'e_pin': .50, 'e_chene': .46, 'e_yeuse': .38, 'e_orange': .28, 'e_pinm': .72}           # largeur vraie du carreau d’écorce (m)
+GOUTTIERE_ECORCE = 5
+
+
+# coin de chaque carreau dans l’atlas, en cellules de 64 points : 509 sur 512, trouvé une fois pour toutes par une recherche en profondeur (première case libre, le plus grand carreau d’abord)
+RANGEMENT = {'herbe2': (0, 0), 'yeuse': (4, 0), 'e_pin': (10, 0), 'e_orange': (14, 0), 'plumeau': (14, 4), 'pin': (4, 6), 'roseau': (10, 6), 'genet': (0, 7), 'bruyere': (13, 7), 'pinm': (4, 12),
+             'herbe3': (0, 13), 'cotonneux': (13, 13), 'e_yeuse': (10, 14), 'ciste': (0, 16), 'e_pinm': (13, 16), 'olivier': (4, 18), 'herbe1': (9, 18), 'buis': (0, 20), 'e_chene': (9, 22), 'romarin':
+             (13, 22), 'blanc': (4, 23), 'genevrier': (0, 24), 'arbousier': (11, 27), 'cypres': (0, 28), 'lavande': (4, 28), 'peuplier': (7, 28)}
 
 
 def ranger():
-    """range les carreaux dans l’atlas (cellules de 64 points) ; garde le premier rangement complet trouvé"""
-    import random
-    f = os.path.join(TRAVAIL, 'rangement.json'); T = {n: (c[0] // CELLULE, c[1] // CELLULE) for n, c in CARREAUX.items()}; T.update({n: (c[3][0] // CELLULE, c[3][1] // CELLULE) for n, c in ECORCES.items()}); T.update({n: (COTE_BRANCHE // CELLULE,) * 2 for n in BRANCHES})
-    if os.path.exists(f):
-        P = json.load(open(f))
-        if {n: tuple(p[2:]) for n, p in P.items()} == T:
-            return P
-    W, H = LARG // CELLULE, HAUT // CELLULE; rnd = random.Random(5); noms = list(T)
-    assert sum(w * h for w, h in T.values()) <= W * H, 'atlas trop petit'
-    for essai in range(400000):
-        o = sorted(noms, key=lambda n: -(T[n][0] * T[n][1]) * rnd.uniform(.35, 1.6)); G = [0] * H; P = {}         # G : une ligne = un entier, un bit par cellule
-        for n in o:
-            w, h = T[n]; place = None
-            for y in range(H - h + 1):
-                occ = 0
-                for j in range(y, y + h):
-                    occ |= G[j]
-                x = next((x for x in range(W - w + 1) if not (occ >> x) & ((1 << w) - 1)), None)
-                if x is not None:
-                    d = next((x for x in range(W - w, -1, -1) if not (occ >> x) & ((1 << w) - 1)), x); place = (x if rnd.random() < .8 else d, y); break
-            if place is None:
-                break
-            x, y = place; P[n] = [x, y, w, h]
-            for j in range(y, y + h):
-                G[j] |= ((1 << w) - 1) << x
-        if len(P) == len(noms):
-            json.dump(P, open(f, 'w')); print('rangement trouvé en', essai + 1, 'essais'); return P
-    raise SystemExit('pas de rangement')
+    """{carreau: [x, y, largeur, hauteur]} en cellules ; vérifie que rien ne déborde ni ne se recouvre"""
+    T = {n: (c[0] // CELLULE, c[1] // CELLULE) for n, c in CARREAUX.items()}; T.update({n: (c[3][0] // CELLULE, c[3][1] // CELLULE) for n, c in ECORCES.items()}); G = np.zeros((HAUT // CELLULE, LARG // CELLULE), int)
+    assert set(T) == set(RANGEMENT), 'rangement à refaire'
+    P = {n: [*RANGEMENT[n], *T[n]] for n in T}
+    for x, y, w, h in P.values():
+        assert x + w <= G.shape[1] and y + h <= G.shape[0]; G[y:y + h, x:x + w] += 1
+    assert G.max() == 1, 'deux carreaux se recouvrent'
+    return P
 
 
 def lire_rameau(nom):
@@ -807,34 +798,6 @@ def lire_rameau(nom):
     return c, a, n[..., :2], m[..., 0], m[..., 1]
 
 
-def composer(nom, sur=4):
-    """une branche entière : des rameaux du carreau de base posés en couches le long d’une tige, les plus profonds assombris. Mêmes sorties que lire_rameau"""
-    import cv2
-    base, graine = BRANCHES[nom]; c, a, n, t, ru = lire_rameau(base); r = np.random.default_rng(graine); W = c.shape[0]; G = GOUTTIERE; T = COTE_BRANCHE * sur; g = G * sur; D = (T - 2 * g) * math.sqrt(2); q = math.sqrt(.5)
-    a = np.clip((1 - (1 - np.clip(a, 0, 1)) ** EPAISSIR.get(base, 1.35) - .5) * 1.6 + .5, 0, 1); n = n * 2 - 1; vues = np.stack([c[..., 0], c[..., 1], c[..., 2], n[..., 0] * q + n[..., 1] * q, -n[..., 0] * q + n[..., 1] * q, t, ru, np.ones_like(t)], -1) * a[..., None]
-    p0 = lambda s: np.array([g + s * D * q, T - g - s * D * q]); dir_ = lambda w: (np.array([math.cos(w), -math.sin(w)]), np.array([-math.sin(w), -math.cos(w)])); poses = [(.56, 0., 1., 1.)]; cote = 1
-    for s in np.arange(.12, .86, .052):
-        poses.append((s + r.normal() * .012, cote * math.radians(r.uniform(34, 62)), r.uniform(.72, 1.05), r.random())); cote = -cote if r.random() < .85 else cote
-    F = np.zeros((T, T, 8), np.float32); tige = np.zeros((T, T), np.float32); L = np.array([p0(s) + np.array([1, 1]) * math.sin(s * 5) * T * .006 for s in np.linspace(.10, .75, 24)])
-    for k in range(23):
-        cv2.line(tige, tuple(int(v) for v in L[k] * 16), tuple(int(v) for v in L[k + 1] * 16), 1., max(1, int(round(T * (.017 - .010 * k / 23)))), cv2.LINE_AA, 4)
-    pied = (a > .5) & (np.add.outer(np.arange(W)[::-1], np.arange(W)) < W * .22); bois = np.array([np.median(v[pied]) for v in (c[..., 0], c[..., 1], c[..., 2])]) if pied.any() else np.array([.12, .10, .08])
-    F += tige[..., None] * np.array([*bois * .5, 0, 0, 0, .9, 1], np.float32)
-    for s, w, l, z in sorted(poses, key=lambda v: v[3]):
-        th = math.pi / 4 + w; d1, d2 = dir_(th); l = l / ETENDUE; p = p0(s)
-        while l > .12:                                                      # le rameau entier doit tenir dans le carreau
-            coins = [p + d1 * l * D, p + d1 * l * D * .55 + d2 * l * D * .40, p + d1 * l * D * .55 - d2 * l * D * .40]
-            if all(g * .8 <= v <= T - g * .8 for q_ in coins for v in q_):
-                break
-            l *= .94
-        m = r.choice([-1, 1]); k = l * D / ((W - 2 * G) * math.sqrt(2)); e1, e2 = np.array([q, -q]), np.array([-q, -q]); M = k * (np.outer(d1, e1) + m * np.outer(d2, e2)); M = np.concatenate([M, (p - M @ np.array([G, W - G]))[:, None]], 1)
-        S = cv2.warpAffine(vues, M, (T, T), flags=cv2.INTER_AREA if k < .5 else cv2.INTER_LINEAR); al = S[..., 7:]; n1, n2 = S[..., 3].copy(), S[..., 4] * m
-        S[..., 3] = n1 * math.cos(th) - n2 * math.sin(th); S[..., 4] = n1 * math.sin(th) + n2 * math.cos(th); S[..., :3] *= .62 + .38 * z                        # couches du fond plus sombres
-        F[..., :3] *= 1 - .50 * cv2.GaussianBlur(al, (0, 0), T * .012)[..., None]; F = F * (1 - al) + S
-    F = cv2.resize(F, (COTE_BRANCHE, COTE_BRANCHE), interpolation=cv2.INTER_AREA); al = np.maximum(F[..., 7:], 1e-3); F = np.concatenate([F[..., :7] / al, F[..., 7:]], -1)
-    return F[..., :3] * (1.15 if base.startswith('pin') else 1.10), F[..., 7], F[..., 3:5] * .5 + .5, F[..., 5], F[..., 6]                  # un peu plus clair : même lumière moyenne que les rameaux de près
-
-
 def net(a):
     """détourage léger à ranger : ni confettis ni trous d’épingle, cinq degrés d’opacité"""
     import cv2
@@ -843,29 +806,52 @@ def net(a):
     return np.round(a * 4) / 4
 
 
+def sans_couture(I, w):
+    """I : (h, w + o, c). Rend (h, w, c) qui se referme sur elle-même en largeur : le débord de droite passe sur le bord gauche le long du chemin où les deux se ressemblent le plus, jamais en fondu large"""
+    import cv2
+    h, o = I.shape[0], I.shape[1] - w; A, B = I[:, w:], I[:, :o]; e = cv2.GaussianBlur(((A[..., :3] - B[..., :3]) ** 2).sum(-1), (0, 0), 1.) + 1e-4; e[:, :3] += 9; e[:, -3:] += 9; c = e.copy()
+    for y in range(1, h):
+        q = np.pad(c[y - 1], 1, constant_values=1e9); c[y] += np.minimum(np.minimum(q[:-2], q[1:-1]), q[2:])
+    x = int(c[-1].argmin()); m = np.zeros((h, o), np.float32)
+    for y in range(h - 1, -1, -1):
+        m[y, :x] = 1
+        if y:
+            a, b = max(0, x - 1), min(o, x + 2); x = a + int(c[y - 1, a:b].argmin())
+    m = cv2.GaussianBlur(m, (0, 0), 1.1)[..., None]; R = I[:, :w].copy(); R[:, :o] = A * m + B * (1 - m); return R
+
+
+def ecorce(nom, P):
+    """couleur sRGB et normale d’un carreau d’écorce : l’image fait le tour du tronc sans couture ; ses gouttières répètent l’autre bord"""
+    import cv2
+    w, h = [v * CELLULE for v in P[nom][2:]]; fc, fn, (u, v, l), _, vise, ct = ECORCES[nom]; g = GOUTTIERE_ECORCE; w1 = w - 2 * g; o = int(w1 * .22); lit = lambda f: cv2.imread(os.path.join(SOURCES, f))[:, :, ::-1].astype(np.float32) / 255
+    im, no = lit(fc), lit(fn); lw = int(l * im.shape[1]); lt = int(lw * (w1 + o) / w1); lh = min(int(lw * h / w1), im.shape[0]); x0 = min(int(u * im.shape[1]), im.shape[1] - lt); y0 = min(int(v * im.shape[0]), im.shape[0] - lh); q = lambda t: cv2.resize(t[y0:y0 + lh, max(0, x0):max(0, x0) + lt], (w1 + o, h), interpolation=cv2.INTER_AREA)
+    c = teinter(q(im), np.ones((h, w1 + o), np.float32), vise, 1, ct); n = q(no)
+    if nom == 'e_orange':                                                    # moitié basse : l’écorce grise du pied s’y défait par plaques
+        fc, fn, (u, v, l), _, vise, ct = ECORCES['e_pin']; i2, n2 = lit(fc), lit(fn); lw = int(l * i2.shape[1] * (w1 + o) / (P['e_pin'][2] * CELLULE)); lh = lw * (h // 2) // (w1 + o); z = (slice(int(v * i2.shape[0]), int(v * i2.shape[0]) + lh), slice(int(u * i2.shape[1]), int(u * i2.shape[1]) + lw)); c1, n1 = [cv2.resize(t[z], (w1 + o, h // 2), interpolation=cv2.INTER_AREA) for t in (i2, n2)]; c1 = teinter(c1, np.ones(c1.shape[:2], np.float32), vise, 1, ct)
+        r = np.random.default_rng(8); br = cv2.GaussianBlur(r.normal(size=(h // 2, w1 + o)).astype(np.float32), (0, 0), 5); br = br / br.std()
+        m = np.clip((np.linspace(-2.2, 2.2, h // 2)[:, None] + br * .9) * 1.6 + .5, 0, 1)[..., None]; m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.2)[..., None]; c[h // 2:] = c[h // 2:] * (1 - m) + c1 * m; n[h // 2:] = n[h // 2:] * (1 - m) + n1 * m
+    if nom == 'e_pinm':                                                      # pin maritime : de grosses plaques brun violacé, presque noires dans les sillons
+        f = q(lit(fc.replace('Diffuse', 'Displacement')))[..., 0]; f = f - cv2.GaussianBlur(f, (0, 0), 16); k = np.clip((f - np.percentile(f, 6)) / (np.percentile(f, 42) - np.percentile(f, 6)), 0, 1)[..., None]; c = c * (.26 + .74 * k); gr = c.mean(-1, keepdims=True); c = np.clip(gr + (c - gr) * .72, 0, 1) * [1.0, .97, 1.02]
+    J = sans_couture(np.concatenate([c, n], -1).astype(np.float32), w1); J = np.concatenate([J[:, -g:], J, J[:, :g]], 1); return J[..., :3], J[..., 3:]
+
+
 def atlas():
     import cv2
     from PIL import Image
-    P = ranger(); infos(); garde = {}; C = np.zeros((HAUT, LARG, 3), np.float32); A = np.zeros((HAUT, LARG), np.float32); R = np.zeros((HAUT, LARG, 4), np.float32); R[..., :2] = .5; R[..., 3] = .7; vu = np.zeros((HAUT, LARG), bool)
-    for nom, (x, y, w, h) in sorted(P.items(), key=lambda p: p[0] != 'e_pin'):
+    P = ranger(); infos(); C = np.zeros((HAUT, LARG, 3), np.float32); A = np.zeros((HAUT, LARG), np.float32); R = np.zeros((HAUT, LARG, 4), np.float32); R[..., :2] = .5; vu = np.zeros((HAUT, LARG), bool)
+    for nom, (x, y, w, h) in P.items():
         x, y, w, h = x * CELLULE, y * CELLULE, w * CELLULE, h * CELLULE; z = (slice(y, y + h), slice(x, x + w)); vu[z] = True
         if nom in ECORCES:
-            fc, fn, (u, v, l), _, vise, ct = ECORCES[nom]; im = cv2.imread(os.path.join(SOURCES, fc))[:, :, ::-1].astype(np.float32) / 255; no = cv2.imread(os.path.join(SOURCES, fn))[:, :, ::-1].astype(np.float32) / 255
-            lw = int(l * im.shape[1]); lh = int(lw * h / w); x0, y0 = int(u * im.shape[1]), int(v * im.shape[0]); lh = min(lh, im.shape[0] - y0); q = lambda t: cv2.resize(t[y0:y0 + lh, x0:x0 + lw], (w, h), interpolation=cv2.INTER_AREA)
-            c = teinter(q(im), np.ones((h, w), np.float32), vise, 1, ct); n = q(no)
-            if nom == 'e_orange':                                            # moitié basse : l’écorce grise du pied s’y défait par plaques
-                x2, y2, w2, h2 = [v * CELLULE for v in P['e_pin']]; c1, n1 = garde['e_pin']; c1, n1 = c1[:h // 2, :w], n1[:h // 2, :w]; r = np.random.default_rng(8); br = cv2.GaussianBlur(r.normal(size=(h // 2, w)).astype(np.float32), (0, 0), 5); br = br / br.std()
-                m = np.clip((np.linspace(-2.2, 2.2, h // 2)[:, None] + br * .9) * 1.6 + .5, 0, 1)[..., None]; m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.2)[..., None]; c[h // 2:] = c[h // 2:] * (1 - m) + c1 * m; n[h // 2:] = n[h // 2:] * (1 - m) + n1 * m
-            garde[nom] = (c, n); C[z] = srgb_lin(c); A[z] = 1; R[z] = np.stack([n[..., 0], n[..., 1], np.zeros((h, w)), np.full((h, w), .9)], -1)
+            c, n = ecorce(nom, P); C[z] = srgb_lin(c); A[z] = 1; R[z] = np.stack([n[..., 0], n[..., 1], np.zeros((h, w)), np.zeros((h, w))], -1)
             continue
-        if not os.path.exists(os.path.join(RAMEAUX, BRANCHES.get(nom, (nom,))[0] + '-creux.png')):
+        if not os.path.exists(os.path.join(RAMEAUX, nom + '-creux.png')):
             print('manque', nom); continue
-        c, a, n, t, ru = composer(nom) if nom in BRANCHES else lire_rameau(nom); ep = 1.15 if nom in BRANCHES else EPAISSIR.get(nom, 1.35); a2 = 1 - (1 - np.clip(a, 0, 1)) ** ep; a2 = np.clip((a2 - .5) * NETTETE.get(nom, 2.2) + .5, 0, 1)
+        c, a, n, t, _ = lire_rameau(nom); ep = EPAISSIR.get(nom, 1.35); a2 = 1 - (1 - np.clip(a, 0, 1)) ** ep; a2 = np.clip((a2 - .5) * NETTETE.get(nom, 2.2) + .5, 0, 1)
         g = 3; a2[:g] = 0; a2[-g:] = 0; a2[:, :g] = 0; a2[:, -g:] = 0; a2 = net(a2)
-        plein = a > .30; c, n, t, ru = [etaler(v, plein) for v in (c, n, t, ru)]; t, ru = [cv2.GaussianBlur(v, (0, 0), 5, borderType=cv2.BORDER_REPLICATE) for v in (t, ru)]            # matière douce : elle ne pèse rien
+        plein = a > .30; c, n, t = [etaler(v, plein) for v in (c, n, t)]; t = cv2.GaussianBlur(t, (0, 0), 5, borderType=cv2.BORDER_REPLICATE)            # matière douce : elle ne pèse rien
         loin = cv2.distanceTransform((~plein).astype(np.uint8), cv2.DIST_L2, 5); f = np.clip((loin - 2) / 10, 0, 1)[..., None]            # loin des feuilles : couleur lissée, qui ne pèse rien
         c = c * (1 - f) + cv2.GaussianBlur(c, (0, 0), 9) * f; n = n * (1 - f) + cv2.GaussianBlur(n, (0, 0), 9) * f; t = t * (1 - f[..., 0]) + cv2.GaussianBlur(t, (0, 0), 9) * f[..., 0]
-        C[z] = c; A[z] = a2; R[z] = np.concatenate([n, t[..., None], ru[..., None]], -1); print(f'{nom} : couvert {np.mean(a2 > .5):.2f}, couleur', (lin_srgb(np.average(c.reshape(-1, 3), axis=0, weights=a2.ravel())) * 255).round())
+        C[z] = c; A[z] = a2; R[z] = np.concatenate([n, t[..., None], np.full((h, w, 1), float(nom in DOUX), np.float32)], -1); print(f'{nom} : couvert {np.mean(a2 > .5):.2f}, couleur', (lin_srgb(np.average(c.reshape(-1, 3), axis=0, weights=a2.ravel())) * 255).round())
     C = etaler(C, vu); os.makedirs(SORTIE, exist_ok=True)
     rgba = np.concatenate([lin_srgb(C), (PLANCHER + (1 - PLANCHER) * A)[..., None]], -1); im = Image.fromarray((np.clip(rgba, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA')
     im.save(os.path.join(TRAVAIL, 'plantes.png')); f = os.path.join(SORTIE, 'plantes.webp'); im.save(f + '.neuf', 'WEBP', quality=QUALITE[0], alpha_quality=100, method=6, exact=True); os.replace(f + '.neuf', f)
@@ -876,9 +862,10 @@ def atlas():
 
 PLANCHER = .25                                                             # l’alpha ne descend jamais à 0 : l’iPhone garde la couleur étalée sous les bords
 QUALITE = (67, 28)                                                         # couleur, relief
-CREUX = {'pin': 2.4, 'pinm': 2.4, 'genevrier': 2.2, 'cypres': 2.2, 'bruyere': 2.0, 'romarin': 2.0}      # force du creux entre les brins
-NETTETE = {'pin': 1.6, 'pinm': 1.6, 'genevrier': 1.6}
-EPAISSIR = {'pin': 1.15, 'pinm': 1.15, 'genevrier': 1.6, 'bruyere': 1.8, 'romarin': 1.5, 'genet': 1.5, 'herbe1': 1.7, 'herbe2': 1.7, 'herbe3': 1.6, 'plumeau': 1.7, 'cypres': 1.5}
+CREUX = {'pin': 2.4, 'pinm': 2.4, 'genevrier': 2.2, 'cypres': 2.2, 'bruyere': 2.0, 'romarin': 2.0, 'lavande': 2.0}      # force du creux entre les brins
+NETTETE = {'pin': 1.6, 'pinm': 1.6, 'genevrier': 1.6, 'lavande': 1.8}
+DOUX = ('pin', 'pinm', 'genevrier', 'bruyere', 'romarin', 'lavande', 'genet', 'cypres', 'herbe1', 'herbe2', 'herbe3', 'plumeau')          # brins fins : de loin, ils se fondent au lieu de se souder en plaques (dernier quart du relief : 1)
+EPAISSIR = {'pin': 1.15, 'pinm': 1.15, 'genevrier': 1.6, 'bruyere': 1.8, 'romarin': 1.5, 'genet': 1.5, 'herbe1': 1.7, 'herbe2': 1.7, 'herbe3': 1.6, 'plumeau': 1.7, 'cypres': 1.5, 'lavande': 1.5}
 
 
 # ================================================================== 5. arbres : repère du jeu (x est, y haut, z sud), mètres, pied en (0, 0, 0)
@@ -1103,7 +1090,7 @@ def marche(d, r):
 
 
 def mailler_bois(M, B, atlas_):
-    """tubes à nombre pair de côtés : l’écorce y est repliée en miroir, sans couture ni sommet double"""
+    """les fûts : l’écorce déroulée sur tout le tour, une ou plusieurs fois, un sommet double à chaque reprise ; les branches, à nombre pair de côtés : l’écorce repliée en miroir, sans sommet double"""
     for t in B.t:
         P, R, n = t['P'], t['R'], t['n']; m = len(P); T = unite(np.gradient(P, axis=0)); ref = np.array([.31, .05, .95]); X = np.zeros((m, 3)); X[0] = unite(np.cross(T[0], ref))
         for k in range(1, m):                                                            # repère transporté : le tube ne vrille pas
@@ -1112,14 +1099,19 @@ def mailler_bois(M, B, atlas_):
         if t['pied']:                                                                    # empattement et racines
             f = np.exp(-np.maximum(P[:, 1], 0) / (R[0] * 2.4))[:, None]; ph = B.r.random() * 6.28; ro = ro * (1 + f * (.42 + 1.4 * t['l'] * np.cos(3 * w + ph) + .8 * t['l'] * np.cos(5 * w + ph * 2)))
         e = X[:, None] * np.cos(w)[None, :, None] + Y[:, None] * np.sin(w)[None, :, None]; V = P[:, None] + e * ro[..., None]
-        x, y, la, ha = carreau_uv(t['e'], atlas_); g = 5; larg = METRE_ECORCE[t['e']]; tour = 2 * math.pi * float(np.median(R)); rep = 2 if n % 4 == 0 and tour > 3.1 * larg else 1           # rep : allers et retours autour du tronc
-        haut = larg * ha / la * max(tour / (2 * rep * larg), .50); d = np.linalg.norm(np.diff(P, axis=0), axis=1) / haut
+        x, y, la, ha = carreau_uv(t['e'], atlas_); g = GOUTTIERE_ECORCE; larg = METRE_ECORCE[t['e']]; tour = 2 * math.pi * float(np.median(R)); fut_ = t['pied'] or t.get('passage', False)
+        rep = min((k for k in range(1, n // 2 + 1) if n % k == 0), key=lambda k: abs(math.log(tour / (k * larg)))) if fut_ else 2 if n % 4 == 0 and tour > 3.1 * larg else 1           # tours de carreau, ou allers et retours, autour du bois
+        haut = larg * ha / la * max(tour / ((1 if fut_ else 2) * rep * larg), .50); d = np.linalg.norm(np.diff(P, axis=0), axis=1) / haut
         if t['e'] == 'e_orange':                                                         # moitié basse du carreau : passage de l’écorce grise à l’orangée ; moitié haute : orangée
             vv = np.concatenate([[1.], .5 * marche(d[1:] * 2, B.r)]) if t.get('passage') and m > 2 else .5 * marche(d * 2, B.r)
             if t.get('passage'):
                 vv[:2] = 1., .5
         else:
             vv = marche(d, B.r)
+        if fut_:
+            j = np.repeat(np.arange(n), np.where(np.arange(n) % (n // rep) == 0, 2, 1)); j = np.concatenate([j[1:], [0]]); u = np.concatenate([np.linspace(0, 1, n // rep + 1)] * rep); s = np.linspace(t['s'][0], t['s'][1], m); q = len(j)
+            U = np.stack(np.broadcast_arrays(x + g + (la - 2 * g) * u[None], y + g + (ha - 2 * g) * vv[:, None]), -1).reshape(-1, 2) / [LARG, HAUT]; k = np.array([k for k in range(q - 1) if u[k + 1] > u[k]]); i, k = [v.ravel() for v in np.meshgrid(np.arange(m - 1), k, indexing='ij')]
+            a, b, c, d = i * q + k, i * q + k + 1, (i + 1) * q + k + 1, (i + 1) * q + k; M.ajoute(V[:, j].reshape(-1, 3), e[:, j].reshape(-1, 3), U, np.stack([np.repeat(s, q), np.full(m * q, -1.)], 1), np.stack([a, b, c, a, c, d], -1).reshape(-1, 3)); continue
         u = onde(np.arange(n) * 2 * rep / n); U = np.stack(np.broadcast_arrays(x + g + (la - 2 * g) * u[None], y + g + (ha - 2 * g) * vv[:, None]), -1).reshape(-1, 2) / [LARG, HAUT]
         s = np.linspace(t['s'][0], t['s'][1], m); i, j = np.meshgrid(np.arange(m - 1), np.arange(n), indexing='ij'); j2 = (j + 1) % n; a, b, c, d = i * n + j, i * n + j2, (i + 1) * n + j2, (i + 1) * n + j
         I = np.stack([a, b, c, a, c, d], -1).reshape(-1, 3); M.ajoute(V.reshape(-1, 3), e.reshape(-1, 3), U, np.stack([np.repeat(s, n), np.full(m * n, -1.)], 1), I)
@@ -1220,7 +1212,7 @@ def grouper(r, R, m, couvre=.62, rentre=.12, borne=None, fond=.28, couche=1., ve
         if abs(n[1]) > couche:                                                              # une plaque couchée disparaît vue du sol : on la redresse
             h = n * [1, 0, 1] if np.hypot(n[0], n[2]) > .05 else (C - coeur) * [1, 0, 1] + [1e-3, 0, 0]; n = unite(h) * math.sqrt(1 - couche ** 2) + HAUTY * math.copysign(couche, n[1])
         d = unite(d - n * (d @ n))
-        L = math.sqrt((R.L[q] ** 2).sum() * couvre); L = float(np.clip(L, R.L[q].max(), R.L[q].max() * 3.4)); L = min(L, taille) if borne is None else min(L, float(borne(C[1]))); lc = (R.c[q] * w[:, None]).sum(0); v = np.bincount(R.car[q]).argmax(); v = num(NOMS[v] + '2') if NOMS[v] + '2' in BRANCHES else v                   # de loin : le carreau « branche »
+        L = math.sqrt((R.L[q] ** 2).sum() * couvre); L = float(np.clip(L, R.L[q].max(), R.L[q].max() * 3.4)); L = min(L, taille) if borne is None else min(L, float(borne(C[1]))); lc = (R.c[q] * w[:, None]).sum(0); v = np.bincount(R.car[q]).argmax()
         C = C + unite(lc - C) * L * rentre * (.5 if q.sum() > 1 else 0); C, L = tenir(C, d, n, L, (R.p[q] @ d).min(), (b[q] @ d).max(), pres, large)
         d = -d if dehors(C - d * L * .5) > dehors(C + d * L * .5) else d                                                        # le pied nu de la branche reste dans l’arbre
         out.append((C - d * L * .5, d, n, L, v, r.random() < .5, lc, (R.rl[q] * w).sum()))
@@ -1240,13 +1232,13 @@ def bois_reduit(B, budget, cotes, seg, mini):
         if not fut_ and (t['R'].max() < mini or tri + q > budget):
             continue
         if not pieds or fourchu and not fut_:                                            # buisson, arbre à fourches : simplifié, le feuillage ne couvre plus la pointe des tiges, et une branche arquée redevient une corde
-            P1, R1 = reechantillonner(t['P'], t['R'], 21); k = int(21 * (.80 if m > 2 else .62)); t = dict(t, P=P1[:k], R=R1[:k])
+            P1, R1 = reechantillonner(t['P'], t['R'], 21); k = int(21 * (.90 if m > 2 else .80)); t = dict(t, P=P1[:k], R=R1[:k])
         c = t.get('coupe'); c = max(3, c // 3) if c and seg >= 5 else c; P0, R0 = t['P'][:c], t['R'][:c] * (.62 if c else 1.)
-        if seg >= 5 and not t.get('nt') and not t.get('coupe') and (t.get('passage') or t['pied'] and not deux):       # pins vus de loin : quelques plaques ne cachent plus la pointe du tronc (le sylvestre a deux tubes : l’écorce brune, puis l’orange)
-            P0, R0 = [v[:17] for v in reechantillonner(P0, R0, 21)]
         P, R = reechantillonner(P0, R0, m)
         if t['pied'] and t.get('nt') and m <= 4:                                          # de loin : un anneau au pied, un à la première fourche, un dans le houppier ; jamais de tronc couché ni de houppier qui flotte
             k = t['nt'] - 1; y = P0[:, 1]; e = min(len(P0) - 1, max(k + 1, int(np.searchsorted(y, y[k] + .32 * t['H'])))); g = np.unique([0, k, e] if pieds < 3 else [0, e]); P, R = P0[g], R0[g].copy(); R[-1] *= .8; q = 2 * n * (len(g) - 1)
+        if not (deux and t['pied']):                                                     # une pointe, jamais un tuyau coupé (sauf le bas d’un tronc à deux écorces, que le haut prolonge)
+            R = R.copy(); R[-1] = min(R[-1], R[0] * .22)
         C.t.append(dict(P=P, R=R, n=n, e=t['e'], s=t['s'], l=0., pied=t['pied'], passage=t.get('passage', False))); tri += q
     if fourchu and len(C.t) == 1 and len(C.t[0]['P']) == 3:                              # plus une seule branche après la fourche : le tronc monte au milieu du houppier ; à suivre l’une d’elles, il ferait un coude
         P = C.t[0]['P']; P[2] = .35 * P[2] + .65 * (P[1] + (P[1] - P[0]) * (P[2, 1] - P[1, 1]) / (P[1, 1] - P[0, 1]))
@@ -1323,10 +1315,10 @@ def tirer(r, a, b, courbe, n=5, hasard=.04):
     u = np.linspace(0, 1, n)[:, None]; L = np.linalg.norm(b - a); P = a * (1 - u) + b * u + np.asarray(courbe) * (4 * u * (1 - u)) * L; P[1:-1] += r.normal(size=(n - 2, 3)) * hasard * L; return P
 
 
-def pin(graine, h, nu, portee, n_et, n_ram, car='pin', L=1.0, plat=.42, monte=(.05, .55), tete=.9, Rb=None, penche=.04, onde=.05, orange=0., forme=.65, chicots=4, tire=.35, inter=.16, epais=.30, bas=-.50, bois_max=760, soup=.28, second=.55, radie=.55, gros=1.):
+def pin(graine, h, nu, portee, n_et, n_ram, car='pin', L=1.0, plat=.42, monte=(.05, .55), tete=.9, Rb=None, penche=.04, onde=.05, orange=0., forme=.65, chicots=4, tire=.35, inter=.16, epais=.30, bas=-.50, bois_max=760, soup=.28, second=.55, radie=.55, gros=1., ecorce='e_pin'):
     """pins : un fût, des branches presque à plat, chacune finit en plateau de feuillage et porte souvent un second plateau en chemin ; étages irréguliers.
     nu : part nue du fût ; portee : rayon du houppier (m) ; n_et : nombre de branches ; monte : pente des branches (bas, haut) ; forme : hauteur où le houppier est le plus large"""
-    r = np.random.default_rng(graine); T = fut(r, h * .965, penche, onde, 14); Rb = Rb or h * .0175; ct = lambda y: Rb * (1 - .80 * (y / h) ** 1.15); C, a, b, dep, but = [], [], [], [], []; az = r.random() * 6.28
+    r = np.random.default_rng(graine); T = fut(r, h * .965, penche, onde, 14); Rb = Rb or h * .0175; ct = lambda y: Rb * (1 - .96 * np.clip(y / (h * .965), 0, 1) ** 1.25); C, a, b, dep, but = [], [], [], [], []; az = r.random() * 6.28
     for k in range(n_et):
         t = nu + (1 - nu) * (.02 + .90 * (k + r.random() * .8) / n_et); az += OR + r.normal() * .40; u = (t - nu) / (1 - nu)
         prof = np.interp(u, [0, forme * .55, forme, .85, 1], [.62, .92, 1, .62, .30]); q = portee * prof * r.uniform(.55, 1.10); la = (q * tire + .20 * L) * gros * r.uniform(.80, 1.15); mo = monte[0] + (monte[1] - monte[0]) * u + r.normal() * .08
@@ -1340,20 +1332,20 @@ def pin(graine, h, nu, portee, n_et, n_ram, car='pin', L=1.0, plat=.42, monte=(.
         k = np.searchsorted(T[:, 1], orange * h); k = int(np.clip(k, 2, len(T) - 3)); P1, P2 = T[:k + 1], T[k:]
         B.ajoute(np.concatenate([[T[0] - [0, .25, 0]], P1]), np.concatenate([[Rb], ct(P1[:, 1])]), 10, 'e_pin', (0, soup * orange ** 1.6), .10, True); B.ajoute(P2, ct(P2[:, 1]), 10, 'e_orange', (soup * orange ** 1.6, soup)); B.t[-1]['passage'] = True
     else:
-        B.ajoute(np.concatenate([[T[0] - [0, .25, 0]], T]), np.concatenate([[Rb], ct(T[:, 1])]), 10, 'e_pin', (0, soup), .10, True)
-    ec2 = 'e_orange' if orange else 'e_pin'; tri = sum(2 * t['n'] * (len(t['P']) - 1) for t in B.t); base = R.p
+        B.ajoute(np.concatenate([[T[0] - [0, .25, 0]], T]), np.concatenate([[Rb], ct(T[:, 1])]), 10, ecorce, (0, soup), .10, True)
+    ec2 = 'e_orange' if orange else ecorce; tri = sum(2 * t['n'] * (len(t['P']) - 1) for t in B.t); base = R.p
     for k in sorted(range(len(but)), key=lambda k: (-but[k], -lob.a[k])):
         q = np.nonzero(np.linalg.norm(R.c - lob.c[k], axis=1) < 1e-6)[0]
         if not len(q) or tri > bois_max:
             continue
         fin = lob.c[k] - [0, lob.b[k] * .35, 0]; P = tirer(r, dep[k], fin, [0, -.06, 0], 5 if but[k] else 3, .035); r0 = min(ct(dep[k][1]) * .62, epais * Rb * (.4 + lob.a[k] / lob.a.max())) * (1 if but[k] else .55); s0 = float(np.interp(dep[k][1], [0, h], [0, soup])); co = 4 if r0 < .05 else 6
-        B.ajoute(P, np.linspace(r0, r0 * .42, len(P)), co, ec2, (s0, s0 + .14)); tri += 2 * co * (len(P) - 1); g = min(3 if but[k] else 2, len(q) // 3)
+        B.ajoute(P, np.linspace(r0, r0 * .24, len(P)), co, ec2, (s0, s0 + .14)); tri += 2 * co * (len(P) - 1); g = min(3 if but[k] else 2, len(q) // 3)
         for j in range(g):                                                              # fourches sous le plateau
             z = q[(np.argsort(np.argsort(np.arctan2(*(base[q] - lob.c[k])[:, [0, 2]].T))) * g // len(q)) == j]
             if len(z) and tri < bois_max:
-                i = min(len(P) - 1, 2 if j else 3); f = base[z].mean(0); f = fin + (f - fin) * 1.25 - [0, lob.b[k] * .10, 0]; B.ajoute(tirer(r, P[i], f, [0, -.04, 0], 3, .05), [r0 * .50, r0 * .36, r0 * .20], 4, ec2, (s0 + .08, s0 + .22)); tri += 16
+                i = min(len(P) - 1, 2 if j else 3); f = base[z].mean(0); f = fin + (f - fin) * 1.25 - [0, lob.b[k] * .10, 0]; B.ajoute(tirer(r, P[i], f, [0, -.04, 0], 3, .05), [r0 * .42, r0 * .28, r0 * .10], 4, ec2, (s0 + .08, s0 + .22)); tri += 16
     for k in range(chicots):                                                            # branches mortes sous le houppier
-        y = h * nu * r.uniform(.45, .98); w = r.random() * 6.28; o = sur_ligne(T, y); l = r.uniform(.25, .9) * min(1.2, portee * .4); B.ajoute(tirer(r, o, o + [math.cos(w) * l, l * r.uniform(-.25, .3), math.sin(w) * l], [0, .05, 0], 3, .05), [.022, .016, .006], 4, 'e_pin', (.02, .05))
+        y = h * nu * r.uniform(.45, .98); w = r.random() * 6.28; o = sur_ligne(T, y); l = r.uniform(.25, .9) * min(1.2, portee * .4); B.ajoute(tirer(r, o, o + [math.cos(w) * l, l * r.uniform(-.25, .3), math.sin(w) * l], [0, .05, 0], 3, .05), [.022, .016, .006], 4, ecorce, (.02, .05))
     return dict(R=R, B=B, lob=lob)
 
 
@@ -1378,20 +1370,21 @@ def lobes_dome(r, h, y0, rayon, n, taille, plat=.8, creux=.9, desordre=.18, haut
     c = np.concatenate([c, [[0, ym + (h - ym) * .30, 0]]]); a = np.concatenate([a, [taille * 1.15]]); b = np.concatenate([b, [taille * plat]]); c[:, 1] = np.minimum(c[:, 1], h - b * .95); return Lobes(c, a, b)
 
 
-def tiges(r, B, lob, n, r0, ecorce, soup=(.05, .45), pied=.12, base=0.):
+def tiges(r, B, lob, n, r0, ecorce, soup=(.05, .45), pied=.12, base=0., cotes=4):
     """buisson : des tiges qui partent du pied vers les lobes"""
     for k in range(n):
-        c = lob.c[k % len(lob.c)]; w = r.random() * 6.28; o = np.array([math.cos(w), 0, math.sin(w)]) * pied * r.random() ** .5 - [0, .05, 0]; f = c + r.normal(size=3) * lob.a.mean() * .25; B.ajoute(tirer(r, o, f, [0, -.06, 0], 4, .05), [r0, r0 * .8, r0 * .55, r0 * .28], 4, ecorce, soup)
+        c = lob.c[k % len(lob.c)]; w = r.random() * 6.28; o = np.array([math.cos(w), 0, math.sin(w)]) * pied * r.random() ** .5 - [0, .05, 0]; f = c + r.normal(size=3) * lob.a.mean() * .25; B.ajoute(tirer(r, o, f, [0, -.06, 0], 4, .05 if cotes == 4 else .03), [r0, r0 * .8, r0 * .55, r0 * .20], cotes, ecorce, soup)
 
 
-def buisson(graine, lob, n_ram, car, L, r0, ecorce, n_tiges=7, habit=None, pied=.15):
-    r = np.random.default_rng(graine); R = Rameaux(); habiller(r, R, lob, n_ram, [num(c) for c in np.atleast_1d(car)], L, **dict(dict(couche=.80), **(habit or {}))); R.fini(); B = Bois(r); tiges(r, B, lob, n_tiges, r0, ecorce, pied=pied); return dict(R=R, B=B, lob=lob)
+def buisson(graine, lob, n_ram, car, L, r0, ecorce, n_tiges=7, habit=None, pied=.15, cotes=4):
+    r = np.random.default_rng(graine); R = Rameaux(); habiller(r, R, lob, n_ram, [num(c) for c in np.atleast_1d(car)], L, **dict(dict(couche=.80), **(habit or {}))); R.fini(); B = Bois(r); tiges(r, B, lob, n_tiges, r0, ecorce, pied=pied, cotes=cotes); return dict(R=R, B=B, lob=lob)
 
 
-def touffe(graine, car, n, W, H, rayon, penche, arc, var=.15, etage=0., dome=0., haut_dome=.6, bas=None, croise=.36):
+def touffe(graine, car, n, W, H, rayon, penche, arc, var=.15, etage=0., dome=0., haut_dome=.6, bas=None, croise=.36, nus=0, v1=1.):
     """plante dressée : n plaques qui partent du pied et s’ouvrent. etage : jusqu’à quelle hauteur (part de H) naissent les plaques du cœur ;
     dome : part de plaques couchées sur le dessus, pour être pleine vue d’en haut ; bas : carreaux de l’anneau du dehors ;
-    croise : les tiges penchent aussi de côté et se croisent, sinon celles qui visent l’œil disparaissent par la tranche et la touffe s’ouvre"""
+    croise : les tiges penchent aussi de côté et se croisent, sinon celles qui visent l’œil disparaissent par la tranche et la touffe s’ouvre ;
+    nus : tiges nues qui montent du pied jusqu’à la naissance des plaques ; v1 : part du dessin employée, depuis son pied"""
     r = np.random.default_rng(graine); D = Dresses(); B = Bois(r); a = r.random() * 6.28; cs = np.atleast_1d(car)
     for k in range(n):
         a += OR; u = (k + .5) / n; q = rayon * math.sqrt(u) * r.uniform(.75, 1.2); w = np.array([math.cos(a), 0, math.sin(a)]); e = r.uniform(1 - var, 1 + var); y0 = H * etage * (1 - u) ** .8 * r.uniform(.45, 1.); h = H * e * (1 - .10 * u) - y0 * .35
@@ -1400,7 +1393,9 @@ def touffe(graine, car, n, W, H, rayon, penche, arc, var=.15, etage=0., dome=0.,
     b = r.random() * 6.28; nd = int(round(n * dome))
     for k in range(nd):                                                                 # le dessus : des plaques qui se couchent vers dehors, en rosace
         b += OR; q = math.sqrt((k + .5) / nd); w = np.array([math.cos(b), 0, math.sin(b)]); couche = r.uniform(.55, .95) + .35 * q; D.ajoute(HAUTY * H * haut_dome * (1 - .25 * q * q) * r.uniform(.88, 1.04) + w * rayon * (q * .75 - .35), unite(w * math.sin(couche) + HAUTY * math.cos(couche)), unite(HAUTY - w * .3 + r.normal(size=3) * .2), W * .9, H * .55, num(cs[k % len(cs)]), r.random() < .5, .30 * r.random(), (0, H * .3, 0))
-    return dict(D=D, B=B)
+    for k in range(nus):
+        b += OR; w = np.array([math.cos(b), 0, math.sin(b)]); f = r.uniform(.5, 1.05); B.ajoute(tirer(r, w * rayon * .22 - HAUTY * .05, w * rayon * f + HAUTY * H * etage * r.uniform(.55, .95), w * .06 - HAUTY * .04, 4, .05), [.013, .011, .008, .004], 4, 'e_yeuse', (.02, .4))
+    return dict(D=D, B=B, v1=v1)
 
 
 def flamme(R, L):
@@ -1469,7 +1464,7 @@ def faux_rameaux(D):
 VERS = ((0., .6), (0., .6, 1.2))                                                       # niveaux moyen et lointain : combien les grandes plaques se tournent vers le dehors ; l’accord des silhouettes choisit
 
 
-def niveaux(A, atlas_, buts, normale=.84, force=.80, arque=(.06, .10, .10), releve=0., couvre=(.84, .96)):
+def niveaux(A, atlas_, buts, normale=.84, force=.80, arque=(.06, .10, .10), releve=0., couvre=(.84, .96), plaques_=False):
     """trois maillages à partir du même squelette. buts : triangles visés (proche, moyen, loin)"""
     B, R, D = A['B'], A.get('R'), A.get('D'); L = []
     if R is not None:
@@ -1484,6 +1479,11 @@ def niveaux(A, atlas_, buts, normale=.84, force=.80, arque=(.06, .10, .10), rele
                 Bn, Rn = B, R
             else:
                 Bn = bois_reduit(B, but * (.34 if niv == 1 else .26), (6, 4) if niv == 1 else (4, 3), 2.2 if niv == 1 else 5., max(t['R'].max() for t in B.t) * (.16 if niv == 1 else .40)); tb = sum(2 * t['n'] * (len(t['P']) - 1) for t in Bn.t)
+                if not plaques_:                                                         # le jeu y remettra de vrais rameaux, pris au niveau proche (tailler, dans quad-nature.js)
+                    mailler_bois(M, Bn, atlas_)
+                    if not M.k:                                                          # un buisson sans bois à cette distance : un triangle sans surface
+                        M.ajoute(np.zeros((3, 3)), np.tile(HAUTY, (3, 1)), np.tile((np.array(atlas_['e_yeuse'][:2]) + .5) * CELLULE / [LARG, HAUT], (3, 1)), np.zeros((3, 2)), [0, 1, 2])
+                    L.append(fermer(M, F, h, force)); continue
                 borne = None if A.get('borne') is None else lambda y: max(.66, A['borne'](y))
 
                 def valeur(Q):
@@ -1527,7 +1527,7 @@ def niveaux(A, atlas_, buts, normale=.84, force=.80, arque=(.06, .10, .10), rele
                 for k in ch:
                     pied = D.p[k] * [1, 0, 1]; q = np.linalg.norm(pied); cote = np.cross(HAUTY, pied / max(q, 1e-6)); d = D.d[k] - cote * (D.d[k] @ cote) * (0, .35, .8)[niv]; rentre = min(q, (g - 1) * W[k] * .30) / max(q, 1e-6)
                     Dn.ajoute((D.p[k] - pied * rentre) * [kr, 1, kr], unite(d * [kr, ky, kr]), D.n[k], W[k] * g * kr, H[k] * ky, D.car[k], D.mir[k], D.arc[k], D.c[k])
-                mailler_dresses(M, Dn, atlas_, centre, ray, max(normale, .92) if niv == 2 else normale, 2 if niv == 0 else 1); return M
+                mailler_dresses(M, Dn, atlas_, centre, ray, max(normale, .92) if niv == 2 else normale, 2 if niv == 0 else 1, v1=A.get('v1', 1.)); return M
             bilan = []
             for t, ch in enumerate(choix):
                 kr = ky = 1.; M = dresser(ch, kr, ky); m_ = M.fini(); a = silhouette(m_, 40000 if niv else 160000); vise = a if niv == 0 else vise
@@ -1590,7 +1590,7 @@ def caler(R, vise, a):
 
 
 def catalogue():
-    """essence → variantes : (nom, constructeur, triangles visés, teinte du feuillage, options d’éclairage)"""
+    """essence → variantes : (nom, constructeur, triangles visés, teinte du feuillage, options ; bois : teinte de l’écorce)"""
     g = lambda s: np.random.default_rng(s); N = dict; HAUT_ = dict(monte=.85, sort=.40, tour=.6)
     def parasol():
         """pin pignon : une ombrelle. Les rameaux couvrent une calotte bosselée, portée par des branches qui rayonnent"""
@@ -1600,47 +1600,80 @@ def catalogue():
         P[:, 1] = C[i, 1] + .60 * at[i] * np.sqrt(np.clip(1 - (d2 * .85) ** 2, .06, 1)) - np.where(bas, r.uniform(.35, 1.0, n), .10 * r.random(n)); de = unite(P * [1, 0, 1]); bord = (e / R0)[:, None] ** 2
         d = unite(de * (.35 + .75 * bord) + HAUTY * r.uniform(.15, .75, (n, 1)) + r.normal(size=(n, 3)) * .38); N = unite(HAUTY * np.where(bas, .3, .9)[:, None] + (P - C[i]) / at[i][:, None] * .5 + r.normal(size=(n, 3)) * .50); L = 1.08 * r.normal(1, .16, n).clip(.65, 1.35); petit = r.random(n) < .25; L = L * np.where(petit, .80, 1)
         R = Rameaux(); R.ajoute(P - d * L[:, None] * .60, d, N, L, np.full(n, num('pinm')), r.random(n) < .5, C[i] - [0, .5, 0], at[i] * 1.1); R.fini(); B = Bois(r); T = fut(r, 5.7, .06, .05, 8); T = np.concatenate([[T[0] - [0, .22, 0]], T]); N_, par = coloniser(r, T, R.p - [0, .12, 0], pas=.45, voit=4.5, tue=.66, elan=.70, monte=.05)
-        charpenter(r, B, N_, par, len(T), h * .0195, 'e_pin', None, 760, cotes=(10, 6, 4), mini=.018, expo=2.15, soup_haut=.30, H=h, fleche=.05); return dict(R=R, B=B, lob=lob)
+        charpenter(r, B, N_, par, len(T), h * .0195, 'e_pinm', None, 760, cotes=(10, 6, 4), mini=.018, expo=2.15, soup_haut=.30, H=h, fleche=.05); return dict(R=R, B=B, lob=lob)
     def chene_vert(s, h, y0, ray, n, taille, tronc, n_ram, L, **k):
         return feuillu(s, h, tronc, lobes_dome(g(s), h, y0, ray, n, taille, .82, .92, .16), n_ram, 'yeuse', L, h * .0245, 'e_yeuse', None, habit=dict(bas=-.55, monte=.50, sort=.45, tour=.8, face=.55, dedans=.16, petits=.28, radie=.42, coeur=24), char=dict(cotes=(8, 6, 4), mini=.014), **k)
     def chene_blanc(s, h, y0, ray, n, taille, tronc, n_ram, L, **k):
         return feuillu(s, h, tronc, lobes_dome(g(s), h, y0, ray, n, taille, .74, .96, .30), n_ram, 'blanc', L, h * .0205, 'e_chene', None, onde=.10, habit=dict(bas=-.50, monte=.40, sort=.55, tour=.85, face=.60, dedans=.16, petits=.26, radie=.45, coeur=14), char=dict(cotes=(10, 6, 4), mini=.014), **k)
-    def dome(s, h, ray, n, taille, n_ram, car, L, r0, ec, nt, bas=-.75, plat=.85, y0=.02, coeur=14, **k):
-        return buisson(s, lobes_dome(g(s), h, y0 * h, ray, n, taille, plat, .95, .22, fond=-.92, large=.38), n_ram, car, L, r0, ec, nt, dict(bas=bas, monte=.80, sort=.42, tour=.7, face=.55, dedans=.14, petits=.28, radie=.52, coeur=coeur, **k), pied=ray * .18)
+    def dome(s, h, ray, n, taille, n_ram, car, L, r0, ec, nt, bas=-.75, plat=.85, y0=.02, coeur=14, cotes=4, **k):
+        return buisson(s, lobes_dome(g(s), h, y0 * h, ray, n, taille, plat, .95, .22, fond=-.92, large=.38), n_ram, car, L, r0, ec, nt, dict(bas=bas, monte=.80, sort=.42, tour=.7, face=.55, dedans=.14, petits=.28, radie=.52, coeur=coeur, **k), pied=ray * .18, cotes=cotes)
     def genevrier():
         r = g(1121); n = 9; t = (np.arange(n) + .5) / n; a = np.arange(n) * OR; at = .46 * np.interp(t, [0, .3, 1], [1., 1.05, .50]) * r.uniform(.92, 1.22, n); q = .38 * np.interp(t, [0, .3, 1], [1., .8, .12]) * r.uniform(.7, 1.2, n)
         return buisson(1122, Lobes(np.stack([q * np.cos(a), .28 + t * 1.62, q * np.sin(a)], 1), at, at * 1.0), 215, 'genevrier', .50, .020, 'e_yeuse', 6, dict(bas=-.75, monte=1.05, sort=.30, tour=.55, dedans=.12, petits=.28, radie=.60, coeur=16), pied=.08)
-    A, H_, PIN = (2450, 400, 78), (560, 200, 48), dict(couvre=(.80, .64))
+    def semis():
+        """jeune pousse de pin : un petit cône garni jusqu’en bas, une flèche"""
+        r = g(104); n = 9; t = (np.arange(n) + .5) / n; a = np.arange(n) * OR; at = .44 * np.interp(t, [0, .3, 1], [1., .95, .36]) * r.uniform(.85, 1.2, n); q = .46 * np.interp(t, [0, .3, 1], [1., .75, .04]) * r.uniform(.75, 1.2, n)
+        return buisson(105, Lobes(np.stack([q * np.cos(a), .30 + t * 1.55, q * np.sin(a)], 1), at, at * .85), 150, 'pin', .60, .024, 'e_pin', 3, dict(bas=-.65, monte=.80, sort=.60, tour=.6, dedans=.12, petits=.30, radie=.70, coeur=3), pied=.02)
+    def saule_drape():
+        """saule des graviers : une gerbe de baguettes souples, feuilles étroites gris vert"""
+        r = g(704); n = 13; a = np.arange(n) * OR; t = r.uniform(0, 1, n); q = .62 * np.sqrt((np.arange(n) + .5) / n); at = r.uniform(.34, .50, n); return buisson(705, Lobes(np.stack([q * np.cos(a), .50 + 1.25 * t * (1 - .4 * q), q * np.sin(a)], 1), at, at * 1.35), 190, 'olivier', .66, .014, 'e_yeuse', 11, dict(bas=-.85, monte=1.05, sort=.45, tour=.5, face=.6, dedans=.14, petits=.30, radie=.70, tombe=.25, coeur=6), pied=.22)
+    A, H_, PIN = (2450, 400, 78), (560, 200, 48), {}
+    MER = dict(ecorce='e_pinm'); PLAQUES = dict(plaques_=True)
     return {
         1: [('pin sylvestre', lambda: pin(101, 10.6, .45, 3.05, 14, 520, 'pin', .96, .34, (-.04, .50), .86, orange=.34, forme=.50, tire=.42, second=.7, gros=1.1), A, (.93, .98, 1.04), PIN),
             ('jeune pin', lambda: pin(102, 5.9, .12, 1.9, 15, 470, 'pin', .78, .42, (.10, .60), .52, forme=.30, chicots=2, tire=.42, second=.7, gros=1.1), (2200, 360, 70), (.98, 1.01, 1.0), PIN),
-            ('pin d’Alep', lambda: pin(103, 9.4, .34, 3.1, 14, 530, 'pin', 1.02, .52, (.18, .62), 1.0, penche=.13, onde=.13, forme=.62, tire=.44, second=.7, gros=1.1), A, (1.10, 1.08, .92), PIN)],
-        2: [('pin maritime', lambda: pin(201, 14.2, .53, 3.85, 14, 530, 'pinm', 1.18, .42, (.05, .55), 1.1, forme=.45, tire=.42, chicots=7, second=.6, gros=1.1), A, (1., 1., 1.), PIN),
-            ('pin parasol', parasol, (2600, 440, 84), (.93, .95, .95), dict(couvre=(.90, .92))),
-            ('jeune pin maritime', lambda: pin(203, 6.2, .14, 2.0, 13, 440, 'pinm', .84, .52, (.22, .70), .66, forme=.32, tire=.44, chicots=3, second=.6, gros=1.1), (2000, 360, 70), (1.02, 1.03, .97), PIN)],
+            ('pin d’Alep', lambda: pin(103, 9.4, .34, 3.1, 14, 530, 'pin', 1.02, .52, (.18, .62), 1.0, penche=.13, onde=.13, forme=.62, tire=.44, second=.7, gros=1.1), A, (1.10, 1.08, .92), dict(PIN, bois=(1.12, 1.10, 1.08))),
+            ('semis de pin', semis, (620, 210, 60), (1.02, 1.03, .98), {})],
+        2: [('pin maritime', lambda: pin(201, 14.2, .53, 3.85, 14, 530, 'pinm', 1.18, .42, (.05, .55), 1.1, forme=.45, tire=.42, chicots=7, second=.6, gros=1.1, **MER), A, (1., 1., 1.), PIN),
+            ('pin parasol', parasol, (2600, 440, 84), (.93, .95, .95), dict(bois=(1.16, 1.10, 1.06))),
+            ('jeune pin maritime', lambda: pin(203, 6.2, .14, 2.0, 13, 440, 'pinm', .84, .52, (.22, .70), .66, forme=.32, tire=.44, chicots=3, second=.6, gros=1.1, **MER), (2000, 360, 70), (1.02, 1.03, .97), PIN)],
         3: [('chêne vert', lambda: chene_vert(301, 6.6, 1.35, 3.0, 13, 1.22, 1.9, 470, .92), A, (1., 1., 1.), {}),
             ('chêne vert en cépée', lambda: chene_vert(302, 4.3, .55, 2.1, 10, .95, .75, 400, .78, troncs=4, ecart=.13), (2100, 360, 70), (1.03, 1.03, .98), {}),
-            ('grand chêne vert', lambda: chene_vert(303, 9.2, 2.2, 4.1, 16, 1.55, 2.7, 520, 1.12), (2600, 440, 84), (.96, .97, 1.0), {})],
+            ('grand chêne vert', lambda: chene_vert(303, 9.2, 2.2, 4.1, 16, 1.55, 2.7, 520, 1.12), (2600, 440, 84), (.96, .97, 1.0), {}),
+            ('chêne-liège', lambda: feuillu(304, 6.3, 2.0, lobes_dome(g(304), 6.3, 2.35, 2.75, 12, 1.12, .70, 1.0, .36), 360, 'yeuse', .95, .235, 'e_chene', None, onde=.17, penche=.09, habit=dict(bas=-.45, monte=.45, sort=.55, tour=.85, face=.6, dedans=.14, petits=.28, radie=.50, coeur=8), col=dict(pas=.26, elan=.28), char=dict(cotes=(10, 6, 4), mini=.014)), (2300, 400, 76), (1.06, 1.05, .92), dict(bois=(1.12, .95, .82)))],
         4: [('chêne blanc', lambda: chene_blanc(401, 7.2, 1.7, 3.0, 13, 1.15, 2.2, 430, 1.05), A, (.95, .96, 1.02), {}),
             ('grand chêne blanc', lambda: chene_blanc(402, 11.2, 2.8, 4.6, 17, 1.6, 3.3, 500, 1.36), (2600, 440, 84), (.92, .93, .99), {}),
-            ('jeune chêne blanc', lambda: chene_blanc(403, 4.8, .8, 1.75, 9, .82, 1.4, 340, .86, troncs=2, ecart=.10), (1900, 340, 68), (1.00, 1.00, .98), {})],
+            ('jeune chêne blanc', lambda: chene_blanc(403, 4.8, .8, 1.75, 9, .82, 1.4, 340, .86, troncs=2, ecart=.10), (1900, 340, 68), (1.00, 1.00, .98), {}),
+            ('rejet de chêne blanc', lambda: dome(404, 1.7, .95, 9, .56, 128, 'blanc', .68, .014, 'e_yeuse', 5, -.70, .95, coeur=4), (480, 190, 56), (1.02, 1.02, .96), {})],
         5: [('olivier', lambda: feuillu(501, 5., 1.15, lobes_dome(g(501), 5., 1.55, 2.35, 12, .92, .80, .98, .26), 430, 'olivier', .92, .215, 'e_yeuse', None, onde=.16, penche=.06, habit=dict(bas=-.45, monte=.45, sort=.50, tour=.8, face=.6, dedans=.16, petits=.28, radie=.52, tombe=.35), col=dict(pas=.24, elan=.25), char=dict(cotes=(12, 6, 4), base_lobes=.24, mini=.012, expo=2.05)), A, (1., 1., 1.), {})],
-        6: [('cyprès', lambda: cypres(601, 11., .82, 620, .92), (1900, 330, 64), (1., 1., 1.), {'normale': .72, 'couvre': (.92, 1.3)})],
-        7: [('peuplier', lambda: feuillu(701, 13., 3.4, lobes_dome(g(701), 13., 2.3, 2.85, 18, 1.30, .95, .95, .20), 520, 'peuplier', 1.20, .195, 'e_chene', None, habit=dict(HAUT_, bas=-.55, dedans=.16, radie=.45, coeur=18), col=dict(pas=.40, voit=3.5, tue=.6, elan=.55, monte=.30), char=dict(cotes=(8, 6, 4), mini=.016)), (2550, 420, 80), (1., 1., 1.), {})],
-        8: [('arbousier', lambda: dome(801, 3.3, 1.55, 11, .74, 236, 'arbousier', .84, .034, 'e_orange', 4, -.75, .90, .06), H_, (1., 1., 1.), {}),
+        6: [('cyprès', lambda: cypres(601, 11., .82, 620, .92), (1900, 330, 64), (1., 1., 1.), dict(PLAQUES, normale=.72, couvre=(.92, 1.3)))],
+        7: [('peuplier', lambda: feuillu(701, 13., 3.4, lobes_dome(g(701), 13., 2.3, 2.85, 18, 1.30, .95, .95, .20), 520, 'peuplier', 1.20, .195, 'e_chene', None, habit=dict(HAUT_, bas=-.55, dedans=.16, radie=.45, coeur=18), col=dict(pas=.40, voit=3.5, tue=.6, elan=.55, monte=.30), char=dict(cotes=(8, 6, 4), mini=.016)), (2550, 420, 80), (1., 1., 1.), {}),
+            ('saule', lambda: feuillu(702, 7.4, 1.3, lobes_dome(g(702), 7.4, 1.5, 2.9, 15, 1.12, .98, .95, .26), 470, 'olivier', 1.06, .165, 'e_chene', None, troncs=3, ecart=.24, habit=dict(bas=-.72, monte=.22, sort=.55, tour=.7, face=.6, dedans=.16, petits=.25, radie=.62, tombe=.80, coeur=14), col=dict(pas=.28, elan=.35), char=dict(mini=.013)), (2400, 400, 76), (.98, 1.13, .84), {}),
+            ('jeune peuplier', lambda: feuillu(703, 3.5, 1.15, lobes_dome(g(703), 3.5, .62, .66, 9, .42, 1.15, .92, .22), 150, 'peuplier', .66, .030, 'e_yeuse', None, habit=dict(HAUT_, bas=-.70, dedans=.10, radie=.62), col=dict(pas=.18, voit=1.5, tue=.24, elan=.5, monte=.35), char=dict(cotes=(6, 4, 4), mini=.006, fin=.004), budget=160), (640, 220, 60), (1.05, 1.04, .94), {}),
+            ('saule drapé', saule_drape, (640, 220, 60), (1.02, 1.16, .92), {})],
+        8: [('arbousier', lambda: dome(801, 3.3, 1.55, 11, .74, 236, 'arbousier', .84, .034, 'e_orange', 4, -.75, .90, .06, cotes=6), (620, 200, 48), (1., 1., 1.), dict(bois=(.46, .54, .74))),
             ('bruyère arborescente', lambda: touffe(802, ['bruyere'], 96, .66, 1.36, .36, .60, .22, etage=.74, dome=.24, haut_dome=1.02), (560, 150, 40), (1., 1., 1.), {'normale': .62}),
+            ('bruyère élancée', lambda: touffe(804, ['bruyere'], 84, .56, 1.30, .24, .40, .16, etage=1.10, dome=.16, haut_dome=1.40, nus=4), (520, 150, 40), (.96, .97, 1.0), {'normale': .62}),
+            ('bruyère basse', lambda: touffe(805, ['bruyere'], 78, .62, .92, .44, .84, .26, etage=.62, dome=.34, haut_dome=.94), (470, 140, 38), (1.05, 1.03, .96), {'normale': .62}),
             ('lentisque', lambda: dome(803, 1.75, 1.2, 12, .60, 262, 'yeuse', .64, .016, 'e_yeuse', 2, -.70, .82, coeur=22), (600, 210, 48), (1.12, 1.12, .92), {})],
         9: [('ciste de Montpellier', lambda: dome(901, .92, .55, 8, .31, 212, 'ciste', .40, .008, 'e_yeuse', 3, -.72, .88), (440, 150, 40), (1., 1., 1.), {}),
             ('romarin', lambda: touffe(902, ['romarin'], 82, .36, .66, .20, .66, .20, etage=.62, dome=.24, haut_dome=.96), (400, 130, 36), (1., 1., 1.), {'normale': .62}),
-            ('ciste cotonneux', lambda: dome(903, .68, .46, 7, .27, 180, 'cotonneux', .32, .007, 'e_yeuse', 3, -.72, .88), (400, 140, 40), (1., 1., 1.), {})],
-        10: [('genêt d’Espagne', lambda: touffe(1001, ['genet'], 80, .86, 1.36, .24, .56, .14, etage=.50, dome=.20, haut_dome=.82), (440, 140, 36), (1., 1., 1.), {'normale': .60})],
+            ('ciste cotonneux', lambda: dome(903, .68, .46, 7, .27, 180, 'cotonneux', .32, .007, 'e_yeuse', 3, -.72, .88), (400, 140, 40), (1., 1., 1.), {}),
+            ('lavande', lambda: touffe(904, ['lavande'], 34, .40, .50, .13, .72, .24, etage=.12, dome=.30, haut_dome=.30, croise=.30), (180, 60, 24), (1., 1., 1.), {'normale': .66}),
+            ('thym', lambda: touffe(905, ['lavande'], 32, .34, .20, .15, .95, .25, etage=.35, dome=.45, haut_dome=.55, croise=.30, v1=.50), (184, 60, 24), (.90, .90, .84), {'normale': .70})],
+        10: [('genêt d’Espagne', lambda: touffe(1001, ['genet'], 80, .86, 1.36, .24, .56, .14, etage=.50, dome=.20, haut_dome=.82), (440, 140, 36), (1., 1., 1.), {'normale': .60}),
+             ('jeune genêt', lambda: touffe(1002, ['genet'], 46, .58, 1.42, .13, .30, .10, etage=.22, dome=.06, haut_dome=.60), (240, 90, 28), (1.06, 1.06, .94), {'normale': .60}),
+             ('vieux genêt', lambda: touffe(1003, ['genet'], 62, .74, .98, .34, .74, .24, etage=.92, dome=.22, haut_dome=1.05, nus=9), (520, 130, 34), (.94, .92, .90), {'normale': .60}),
+             ('genêt cendré', lambda: touffe(1004, ['genet'], 58, .50, .56, .17, .74, .20, etage=.42, dome=.30, haut_dome=.80), (330, 110, 30), (1.42, 1.30, 1.90), {'normale': .62})],
         11: [('buis', lambda: dome(1101, 1.55, .72, 12, .40, 226, 'buis', .44, .014, 'e_yeuse', 3, -.80, .95), H_, (1., 1., 1.), {}),
-             ('genévrier', genevrier, H_, (1., 1., 1.), {})],
-        12: [('herbe fine', lambda: touffe(1201, ['herbe1'], 17, .52, .50, .14, .60, .35, etage=.10, dome=.30, haut_dome=.22, croise=.24), (88, 28, 14), (1., 1., 1.), {'normale': .75}),
-             ('hautes graminées', lambda: touffe(1202, ['herbe2', 'herbe2', 'herbe1'], 19, .54, .96, .17, .38, .28, etage=.05, bas=['herbe1', 'herbe2'], dome=.20, haut_dome=.14, croise=.26), (92, 30, 14), (1., 1., 1.), {'normale': .75}),
-             ('herbe basse', lambda: touffe(1203, ['herbe3'], 18, .52, .36, .15, .66, .40, etage=.10, dome=.32, haut_dome=.22, croise=.18), (84, 26, 14), (1., 1., 1.), {'normale': .75})],
-        13: [('roseau', lambda: roseliere(1301, 4.1, 26, .85, 8), (480, 150, 48), (1., 1., 1.), {'normale': .60})],
+             ('buis en coussin', lambda: dome(1103, .95, .98, 13, .40, 214, 'buis', .44, .012, 'e_yeuse', 3, -.70, .78), (500, 190, 48), (1.05, 1.03, .92), {}),
+             ('buis en colonne', lambda: dome(1104, 2.6, .66, 14, .44, 236, 'buis', .50, .022, 'e_yeuse', 4, -.85, 1.05, .04, 10), H_, (.95, .96, 1.0), {}),
+             ('buis clair', lambda: dome(1106, 1.5, .92, 9, .33, 150, 'buis', .42, .015, 'e_yeuse', 11, -.60, .85, .16, 0), (480, 190, 48), (1.12, 1.04, .82), {}),
+             ('genévrier', genevrier, H_, (1., 1., 1.), PLAQUES)],
+        12: [('herbe fine', lambda: touffe(1201, ['herbe1'], 17, .52, .50, .14, .60, .35, etage=.10, dome=.30, haut_dome=.22, croise=.24), (88, 28, 14), (.70, .735, 1.02), {'normale': .75}),
+             ('hautes graminées', lambda: touffe(1202, ['herbe2', 'herbe2', 'herbe1'], 19, .54, .96, .17, .38, .28, etage=.05, bas=['herbe1', 'herbe2'], dome=.20, haut_dome=.14, croise=.26), (92, 30, 14), (.70, .735, 1.02), {'normale': .75}),
+             ('herbe basse', lambda: touffe(1203, ['herbe3'], 18, .52, .36, .15, .66, .40, etage=.10, dome=.32, haut_dome=.22, croise=.18), (84, 26, 14), (.76, .785, 1.02), {'normale': .75})],
+        13: [('roseau', lambda: roseliere(1301, 4.1, 26, .85, 8), (480, 150, 48), (.66, .74, .80), {'normale': .60})],
     }
+
+
+def moyennes(atlas_, noms=('herbe1', 'herbe2', 'herbe3')):
+    """couleur moyenne (linéaire) de ces carreaux : le jeu donne aux touffes d’herbe la couleur du sol où elles poussent, le dessin n’y apporte que ses écarts à cette moyenne"""
+    from PIL import Image
+    im = np.asarray(Image.open(os.path.join(TRAVAIL, 'plantes.png')).convert('RGBA')).astype(np.float32) / 255; o = {}
+    for n in noms:
+        x, y, w, h = [int(v) * CELLULE for v in atlas_[n]]; q = im[y:y + h, x:x + w]; a = np.clip((q[..., 3:] - PLANCHER) / (1 - PLANCHER), 0, 1); o[n] = [round(float(v), 4) for v in (srgb_lin(q[..., :3]) * a).sum((0, 1)) / a.sum()]
+    return o
 
 
 def arbres(choix=None, sortie=None):
@@ -1651,8 +1684,8 @@ def arbres(choix=None, sortie=None):
             continue
         E = dict(essence=ess, variantes=[])
         for nom, faire, buts, teinte, opt in L:
-            A = faire(); N = niveaux(A, atlas_, buts, **opt); h, _, ray = silhouette(N[0]); pas = .0125 if h > 7.5 else .010 if h > 2.4 else .005 if h > 1.1 else .0025; bas = np.floor(np.min([m['P'].min(0) for m in N], 0) / pas) * pas
-            V = dict(nom=nom, h=round(h, 2), r=round(ray, 2), teinte=list(teinte), boite=[round(float(x), 5) for x in bas] + [round(float(x), 5) for x in bas + 65535 * pas], niveaux=[])       # boîte : ce que valent 0 et 65 535
+            opt = dict(opt); bois = opt.pop('bois', (1., 1., 1.)); A = faire(); N = niveaux(A, atlas_, buts, **opt); h, _, ray = silhouette(N[0]); pas = .0125 if h > 7.5 else .010 if h > 2.4 else .005 if h > 1.1 else .0025; bas = np.floor(np.min([m['P'].min(0) for m in N], 0) / pas) * pas
+            V = dict(nom=nom, h=round(h, 2), r=round(ray, 2), teinte=list(teinte), bois=list(bois), boite=[round(float(x), 5) for x in bas] + [round(float(x), 5) for x in bas + 65535 * pas], niveaux=[])       # boîte : ce que valent 0 et 65 535
             for m in N:
                 n = len(m['P']); q = np.round((m['P'] - bas) / pas).astype(int); assert q.min() >= 0 and q.max() < 65536 and n < 65536
                 S['pos'].append(q.astype(np.uint16)); S['nor'].append((np.round(np.round(octaedre(m['N']) * 9) / 9 * 127) + 128).astype(np.uint8)); S['uv'].append(np.round(np.clip(m['U'], 0, 1) * 65535).astype(np.uint16))
@@ -1661,7 +1694,7 @@ def arbres(choix=None, sortie=None):
             E['variantes'].append(V); print(f"{ess:2d} {nom:22s} h {V['h']:5.2f} r {V['r']:4.2f}  triangles", [x['ni'] // 3 for x in V['niveaux']], ' sommets', [x['nv'] for x in V['niveaux']], f'{time.time() - t0:.0f} s', flush=True)
         plantes.append(E)
     plan = lambda k: np.concatenate(S[k]).T.ravel(); f = sortie or os.path.join(TRAVAIL if choix else SORTIE, 'plantes.bin'); sec = [('pos', plan('pos'), nv), ('nor', plan('nor'), nv), ('uv', plan('uv'), nv), ('ix', np.concatenate(S['ix']), 0), ('vie', plan('vie'), nv)]
-    print(paquet(f, dict(version=1, taille=[LARG, HAUT], plancher=PLANCHER, carreaux={n: [v * CELLULE for v in p] for n, p in atlas_.items()}, plantes=plantes), sec), nv, 'sommets', ni // 3, 'triangles')
+    print(paquet(f, dict(version=1, taille=[LARG, HAUT], plancher=PLANCHER, carreaux={n: [v * CELLULE for v in p] for n, p in atlas_.items()}, doux=[n for n in DOUX], moyennes=moyennes(atlas_), metres=METRE_ECORCE, plantes=plantes), sec), nv, 'sommets', ni // 3, 'triangles')
 
 
 if __name__ == '__main__':

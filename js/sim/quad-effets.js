@@ -2,7 +2,8 @@
  * GGgames — Crampons (quads et buggys) : l’eau, et tout ce qui vole. Cahier : docs/JEU-QUAD.md, § 6.3.
  *
  *   var E = GG.sim.quadEffets.creer({THREE, renderer, scene, monde, sol, habiller, fenetre:W, qualite});
- *   E.prete                              Promise : l’eau est entièrement préparée (tranches courtes ; sans l’attendre, elle se prépare au fil des images)
+ *   E.prete                              Promise : l’eau est entièrement préparée (tranches courtes) et tous les nuanceurs sont compilés. À attendre derrière le rideau,
+ *                                        puis à faire suivre de trois images : ensuite, ni le premier gué ni le premier nuage de poussière ne figent plus rien
  *   E.maj(dt, camera, sujet)             une fois par image, après la physique ; sujet : le véhicule du joueur (ou un simple {x, y, z})
  *   E.roue(i, etat, vehicule)            pour chaque roue, à chaque image : v.roues[i] et v ; poussière, boue, eau, cailloux, feuilles, traces, sillage.
  *                                        Lit aussi v.moteur (échappement, vapeur), v.racle (le ventre qui frotte) et v.evenements (chocs, réceptions)
@@ -10,6 +11,7 @@
  *                                        force 0..3 (1 : un coup franc) ; (dx, dy, dz) : vers où cela part, en m/s (facultatif)
  *   E.surfaceEau(x, z)                   altitude de l’eau dessinée (m), −1e9 à sec : pour la caméra, qui doit rester 35 cm au-dessus (15 cm si son plan proche est à 25 cm)
  *   E.vider()                            après un replacement ou un changement de lieu : plus rien ne vole, les traces ne se raccordent pas
+ *   scene.userData.quad                  {monde, renderer, reseau, temps} : ce que js/sim/quad-ponts.js, créé après, vient y prendre
  *   E.stats() → {particules, reserve, triangles, appels, octets, eau:{…}, ms}      E.detruire()
  *
  * Unités : mètres, secondes ; x vers l’est, z vers le sud, y vers le haut. Lumière linéaire, comme js/sim/monde.js.
@@ -21,13 +23,18 @@
  *      Munk), lueur de l’eau profonde, écume. L’image est déjà codée pour l’écran quand on la mélange : on calcule donc la couleur juste, et on n’envoie que la différence.
  *   La profondeur se lit au point près : dans la fenêtre fine (12,5 cm) autour du véhicule, dans des tuiles d’un mètre ailleurs. C’est elle qui dessine
  *   la rive, jamais le maillage : le contour est net et se fond dans la berge.
- *   Les rides descendent le courant par deux phases qui se relaient ; près des radiers elles se dressent en travers ; dans les trous l’eau est lisse.
- *   Autour du véhicule, une petite grille de vagues (celle des sillages, des gouttes et des pierres) dérive avec le courant.
+ *   Les rides descendent le courant par deux phases qui se relaient, en deux trains tournés l’un par rapport à l’autre ; près des radiers elles se dressent en
+ *   travers ; dans les trous l’eau est lisse. Toute pente trop fine pour l’écran devient rugosité : au loin l’eau satine au lieu de briller comme un métal.
+ *   L’écume est une dentelle de bulles que le courant emporte. Autour du véhicule, une petite grille de vagues (celle des sillages, des gouttes et des pierres)
+ *   dérive avec le courant ; ses ondes les plus courtes s’éteignent d’abord.
+ *   À l’approche du bord de la carte, l’eau prend la couleur de la photo, ou celle du lac que le monde commun continue : pas de coupure.
+ *   Elle reflète le ciel, les rives, le véhicule du joueur et le pont le plus proche (js/sim/quad-ponts.js, s’il est chargé avant).
  *
  * CE QUI VOLE, EN UN SEUL APPEL
  *   Une réserve, une planche d’images calculées au chargement (volume, relief, épaisseur, détourage), triée du fond vers l’avant. Rien ne naît au hasard :
  *   chaque grain a pour cause une roue qui glisse, qui tasse ou qui traverse l’eau, un choc, un moteur. La poussière est un voile qui s’additionne, pas des boules ;
- *   elle prend la couleur du sol d’où elle part ; à contre-jour elle renvoie la lumière vers l’avant. Rien n’est dessiné plus fin qu’un pixel : cela pâlit au lieu de clignoter.
+ *   elle prend la couleur du sol d’où elle part ; à contre-jour elle renvoie la lumière vers l’avant. L’air que la machine entraîne la porte un moment derrière elle, puis la
+ *   lâche : au freinage, le nuage rattrape le véhicule. Rien n’est dessiné plus fin qu’un pixel : cela pâlit au lieu de clignoter. Une goutte vue de près est de verre.
  *
  * AVEC LE TERRAIN DE CRAMPONS (monde.quad, posé par js/sim/quad-decor.js), l’eau et les grains prennent son jour, ses ombres proches, ses teintes, ses phares et son œil
  * (l’ombre éclaircie près du sol). Sans lui, ou s’il change de forme, ils se contentent du monde commun (js/sim/monde.js).
@@ -82,26 +89,38 @@
     'uniform float uPixel; uniform highp float uEauT;',
     'uniform highp sampler2D uOndes; uniform vec4 uOndesO; uniform vec4 uOndesC;', /* vagues du véhicule : décalage, 1/côté, force ; centre, rayon */
     'uniform sampler2D uVagues;',
-    'uniform vec4 uPortee;',                                                   /* transparence : début et fin (m) ; détail : début et fin */
+    'uniform vec4 uPortee;',                                                   /* transparence : début et fin (m) ; côté de la carte, largeur du fondu à son bord */
     'varying vec3 vR;', 'varying vec4 vL;', 'varying vec4 vT;', 'varying vec4 vC;'
   ].join('\n');
   var EAU_V = [
     'attribute vec4 aT;', 'attribute vec4 aC;', 'attribute vec4 aS0;', 'attribute vec4 aS1;', 'attribute vec4 aA0;', 'attribute vec4 aA1;',
-    'uniform vec4 uFenO; uniform vec4 uTire; uniform vec3 uLumDir;',
+    'uniform vec4 uFenO; uniform vec4 uTire; uniform vec3 uLumDir; uniform vec4 uPortee;',
     'varying vec3 vR;', 'varying vec4 vL;', 'varying vec4 vT;', 'varying vec4 vC;',
     '#ifdef SURFACE',
-    'uniform vec3 uLumCoul; uniform vec3 uCielE; uniform vec3 uRive; uniform vec3 uFeuille;',
-    'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois;',
+    'uniform vec3 uLumCoul; uniform vec3 uCielE; uniform vec3 uRive; uniform vec3 uFeuille; uniform vec4 uMer; uniform mat2 uVent; uniform highp float uEauT;',
+    'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois; varying vec4 vBt; varying vec4 vBc;',
+    '#ifdef LAC',
+    'uniform highp sampler2D uRivage; varying float vLac;',
+    '#endif',
     '#endif',
     'void main() {',
     '  vec4 p = modelMatrix * vec4( position, 1.0 );',
     '  vR = p.xyz - cameraPosition;',
     '  vL.xy = p.xz - uFenO.xy; vL.zw = vL.xy - aT.xy * 32.0;',
     '  vT = vec4( aT.zw * 34.0, aC.z * 6.4 - 3.2, aC.w );',
-    '  vC = vec4( ( aC.xy * 255.0 - 128.0 ) * 0.02, p.y, 0.0 );',
+    /* vC.w : ce qui reste de l’eau près du bord de la carte, où la photo prend le relais */
+    '  vec2 au = min( vL.xy, uPortee.z - vL.xy ); vC = vec4( ( aC.xy * 255.0 - 128.0 ) * 0.02, p.y, ( min( au.x, au.y ) - 3.0 ) / uPortee.w );',
     '#ifdef SURFACE',
     '  vS0 = aS0; vS1 = aS1; vA0 = aA0; vA1 = aA1;',
     '  vJour = mOmbreRelief( p.xyz ) * mOmbreNuages( p.xyz );',
+    '#ifdef LAC',
+    /* un lac que le monde commun continue de l’autre côté du bord (uRivage : distance signée au rivage, négative dans l’eau) */
+    '  vLac = vC.w < 2.6 ? 1.0 - smoothstep( - 8.0, 4.0, ( textureLod( uRivage, ( p.xz - mZone.xy ) / mZone.zw, 0.0 ).r * 255.0 - 128.0 ) * 2.0 ) : 0.0;',
+    '#endif',
+    /* ce qui varie lentement se calcule ici : la brume, les risées du vent, et le décalage qui empêche les rides de battre toutes ensemble */
+    '  vBt.rgb = mTraverse( vR, cameraPosition.y ); vBc.rgb = mCielDe( normalize( vR ) ) * ( 1.0 - vBt.rgb );',
+    '  vBt.a = uMer.x * 0.42 * ( 1.0 - 0.75 * clamp( dot( aA0 + aA1, vec4( 0.25 ) ), 0.0, 1.0 ) ) * ( 0.45 + 1.1 * textureLod( mGrain, uVent * vL.xy / vec2( 210.0, 90.0 ) - uEauT * 0.004, 1.0 ).a );',
+    '  vBc.a = 0.5 + 0.24 * sin( 0.153 * vL.x + 0.071 * vL.y + 2.1 * sin( 0.043 * vL.y - 0.031 * vL.x ) ) + 0.20 * sin( 0.113 * vL.y - 0.187 * vL.x + 1.3 * sin( 0.057 * vL.x ) );',
     /* ce que le miroir montre des rives : on marche dans la direction du regard ; chaque pas compte pour l’angle de terre ou de bois qu’il découvre.
        vRive : la berge proche ; vBois : les bois et les pentes derrière. Avec le terrain de Crampons, leurs vraies couleurs et leur vrai soleil */
     '  vec2 rd = normalize( vR.xz + 1e-4 ); float face = clamp( 0.5 - 0.5 * dot( rd, uLumDir.xz ) / max( length( uLumDir.xz ), 1e-3 ), 0.0, 1.0 ) * smoothstep( - 0.02, 0.10, uLumDir.y );',
@@ -164,10 +183,10 @@
     /* rend profondeur, agitation 0..1, longueur du point visé sur l’eau (m) */
     'vec3 fond( const in vec3 V, const in float dist ) {',
     '  float pas = dist * uPixel / max( - V.y, 0.03 ); vec2 r;',
-    '  if ( pas > 1.2 ) { vec2 u = normalize( V.xz + 1e-5 ) * min( pas, 14.0 ) * 0.25; r = 0.25 * ( tuile( vL.zw - 1.5 * u ) + tuile( vL.zw - 0.5 * u ) + tuile( vL.zw + 0.5 * u ) + tuile( vL.zw + 1.5 * u ) ); }',
+    '  if ( pas > 1.2 ) { vec2 u = normalize( V.xz + 1e-5 ) * min( pas, 14.0 ) * 0.25; r = 0.5 * ( tuile( vL.zw - u ) + tuile( vL.zw + u ) ); }',
     '  else r = tuile( vL.zw );',
     '  float d = ( r.x * 255.0 - 128.0 ) * 0.025, ml = smoothstep( 5.0, 16.0, pas ); d = mix( d, vT.z, ml ); r.y = mix( r.y, vT.w, ml );',
-    '  if ( uFenC.z > 0.0 && dist < 80.0 ) {',
+    '  if ( uFenC.z > 0.0 && dist < 48.0 ) {',
     '    vec2 g = vL.xy / uFenO.z, w = g - uFenC.xy; float b = min( min( w.x, w.y ), min( uFenO.w - 1.0 - w.x, uFenO.w - 1.0 - w.y ) );',
     '    if ( b > 2.0 ) { float df = vC.z - solFin( g ); d = mix( d, df, min( uFenC.z, 1.0 ) * smoothstep( 2.0, 26.0, b ) * ( 1.0 - smoothstep( 0.9, 1.5, abs( df - d ) ) ) ); }',
     '  }',
@@ -186,7 +205,7 @@
     EAU_U, EAU_FOND, '//SOLEIL',
     'void main() {',
     '  float dist = length( vR ); vec3 V = vR / dist, k = vec3( 1.0 );',
-    '  float loin = 1.0 - smoothstep( uPortee.x, uPortee.y, dist );',
+    '  float loin = ( 1.0 - smoothstep( uPortee.x, uPortee.y, dist ) ) * smoothstep( 0.0, 1.0, vC.w );',
     '  if ( loin > 0.0 ) {',
     '    vec3 f = fond( V, dist ); float d = max( f.x, 0.0 ), cr = sqrt( 1.0 - ( 1.0 - V.y * V.y ) / 1.777 );',
     /* l’image est déjà codée pour l’écran : une transmission T y vaut à peu près T puissance 0,45 */
@@ -199,10 +218,8 @@
     '#endif',
     '    if ( ca > 0.0 ) {',
     /* le réseau de lumière sur le lit, vu à travers la surface : deux cartes qui glissent l’une sur l’autre, emmenées par le courant ; il s’adoucit avec le fond */
-    '      vec2 q = vL.xy + V.xz / max( - V.y, 0.2 ) * d * 0.55; float t = uEauT, f0 = fract( t * 0.43 ), f1 = fract( t * 0.43 + 0.5 ), z = abs( 2.0 * f0 - 1.0 ), fl = d * 1.4;',
-    '      vec2 m = vC.xy * 0.75 * ( f0 - 0.5 ), n = vC.xy * 0.75 * ( f1 - 0.5 );',
-    '      float a = mix( texture2D( uReseau, ( q - m ) / 2.6 + t * vec2( 0.017, 0.006 ), fl ).r, texture2D( uReseau, ( q - n ) / 2.6 + t * vec2( 0.017, 0.006 ) + 0.37, fl ).r, z );',
-    '      float b = texture2D( uReseau, vec2( - q.y, q.x ) / 1.9 - t * vec2( 0.023, - 0.013 ), fl ).r;',
+    '      vec2 q = vL.xy + V.xz / max( - V.y, 0.2 ) * d * 0.55; float t = uEauT, fl = d * 1.4;',
+    '      float a = texture2D( uReseau, q / 2.6 + t * vec2( 0.041, 0.016 ), fl ).r, b = texture2D( uReseau, vec2( - q.y, q.x ) / 1.9 - t * vec2( 0.047, - 0.031 ), fl ).r;',
     '      k *= 1.0 + ca * ( min( 2.6, 4.6 * min( a, b ) + 0.9 * a * b * 4.0 ) - 1.02 ) * 0.42;',
     /* une vague est une lentille : la lumière se serre sous sa crête et déserte son creux */
     '      float foc = ondes().w; if ( foc != 0.0 ) k *= 1.0 + min( ca, 0.8 ) * ( pow( 1.0 / max( 0.26, 1.0 + 0.27 * min( d, 0.6 ) * foc ), 0.45 ) - 1.0 );',
@@ -216,12 +233,14 @@
 
   /* second passage : tout ce que l’eau renvoie */
   var SURFACE_F = [
-    'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform mat2 uVent; uniform vec4 uMer; uniform float uPluie; uniform float uNuit;',
-    'uniform sampler2D mGrain;', PHARES,
-    'uniform vec3 uAbsorbe; uniform vec3 uLueur; uniform vec3 uLit;',
+    'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform mat2 uVent; uniform float uPluie; uniform float uNuit; uniform sampler2D uReseau; uniform vec4 uDerive;', PHARES,
+    'uniform vec3 uAbsorbe; uniform vec3 uLueur; uniform vec3 uProfond; uniform vec3 uLit;',
     'uniform vec4 uCorps; uniform vec4 uCorpsR;',                              /* le véhicule, pour son reflet : centre et cap ; demi-axes et présence */
     EAU_U,
-    'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois;',
+    'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois; varying vec4 vBt; varying vec4 vBc;',
+    '#ifdef LAC',
+    'varying float vLac;',
+    '#endif',
     '//BRUME', EAU_FOND, '//SOLEIL',
     'vec3 ecran( const in vec3 c ) {',
     '#ifdef TONE_MAPPING',
@@ -244,24 +263,48 @@
     '  vec3 a2 = ( q - vec3( 0.0, 0.72, 0.10 ) ) / vec3( 0.27, 0.46, 0.27 ), b2 = e / vec3( 0.27, 0.46, 0.27 ); float t2 = - dot( a2, b2 ), n2 = dot( b2, b2 ), k2 = t2 > 0.0 ? sqrt( max( dot( a2, a2 ) - t2 * t2 / n2, 0.0 ) ) : 9.0;',
     '  return uCorpsR.w * max( 1.0 - smoothstep( 0.82, 1.18, k ), 1.0 - smoothstep( 0.75, 1.25, k2 ) );',
     '}',
-    'float fin0; vec4 vague( const in vec2 q ) { return texture2D( uVagues, q ); }',
-    /* rides posées sur le courant : deux phases qui se relaient, dans les deux directions voisines parmi seize */
-    'vec4 dirige( const in vec2 p, const in vec2 c, const in float av, const in vec3 ph, const in float taille ) {',
-    '  float an = atan( c.y, c.x ) * 2.5464791, k = floor( an ), f = an - k, n = 0.0, lo = fin0 - log2( taille ); vec4 r = vec4( 0.0 );',
+    /* une carte de rides à l’échelle t (m) : pente, carré de la pente, hauteur. La finesse se choisit à la main : on peut donc lire, ou s’en passer, selon la distance */
+    'float fin0; vec4 vague( const in vec2 q, const in float t ) { return textureLod( uVagues, q / t, fin0 - log2( t ) ); }',
+    'float perdu( const in vec4 v ) { return max( v.z - dot( v.xy, v.xy ), 0.0 ); }',                                       /* la pente qui échappe au pixel : elle devient rugosité */
+    'const mat2 M1 = mat2( 0.788, 0.616, - 0.616, 0.788 ); const mat2 M2 = mat2( 0.883, - 0.469, 0.469, 0.883 ); const mat2 M3 = mat2( 0.921, - 0.390, 0.390, 0.921 );',
+    /* rides dressées par le courant : leurs crêtes lui font face et descendent à peine ; les deux directions voisines parmi seize */
+    'vec4 dirige( const in vec2 p, const in vec2 c ) {',
+    '  float an = atan( c.y, c.x ) * 2.5464791, k = floor( an ), f = an - k, n = 0.0; vec4 r = vec4( 0.0 );',
     '  for ( int i = 0; i < 2; i ++ ) {',
-    '    float a = ( k + float( i ) ) * 0.39269908, w = i == 0 ? 1.0 - f : f; vec2 u = vec2( cos( a ), sin( a ) ), q = vec2( dot( p, u ), dot( p, vec2( - u.y, u.x ) ) ) / taille + fract( ( k + float( i ) ) * vec2( 0.37, 0.61 ) );',
-    '    vec4 A = textureLod( uVagues, q - vec2( av * ( ph.x - 0.5 ) / taille, 0.0 ), lo ), B = textureLod( uVagues, q - vec2( av * ( ph.y - 0.5 ) / taille - 0.41, 0.23 ), lo );',
-    '    float wa = w * ph.z, wb = w * ( 1.0 - ph.z ); vec2 s = wa * A.xy + wb * B.xy;',
-    '    r += vec4( u * s.x + vec2( - u.y, u.x ) * s.y, wa * max( A.z - dot( A.xy, A.xy ), 0.0 ) + wb * max( B.z - dot( B.xy, B.xy ), 0.0 ), wa * A.w + wb * B.w ); n += wa * wa + wb * wb;',
+    '    float j = mod( k + float( i ) + 16.0, 16.0 ), a = j * 0.39269908, w = i == 0 ? 1.0 - f : f; vec2 u = vec2( cos( a ), sin( a ) ), v = vec2( - u.y, u.x );',
+    '    vec4 A = vague( vec2( dot( p, u ) - uEauT * 0.26, dot( p, v ) + uEauT * ( i == 0 ? 0.07 : - 0.09 ) ) + j * vec2( 2.3, 3.9 ), 6.3 );',
+    '    r += vec4( ( u * A.x + v * A.y ) * w, w * w * perdu( A ), w * A.w ); n += w * w;',
     '  }',
-    '  n = inversesqrt( max( n, 1e-3 ) ); return vec4( r.xy * n, r.z, r.w * n );',
+    '  n = inversesqrt( n ); return vec4( r.xy * n, r.z * n * n, r.w * n );',
     '}',
+    /* deux nappes de rides emportées par le courant, à 66 degrés l’une de l’autre, qui se relaient : l’eau clapote, elle n’est pas peignée */
+    'vec4 nappes( const in vec2 a, const in vec2 b, const in float t, const in vec2 w ) {',
+    '  vec4 x = vague( a, t ), y = vague( b + 0.37, t ); return vec4( w.x * ( x.xy * M1 ) + w.y * ( y.xy * M2 ), w.x * w.x * perdu( x ) + w.y * w.y * perdu( y ), w.x * x.w + w.y * y.w );',
+    '}',
+    /* les frissons, eux, suivent l’eau d’un bloc (uDerive : le chemin fait par le courant devant l’œil, au tour de 16 m) : une lecture suffit. Tournés de 53 et −37 degrés : 3-4-5,
+       et un carreau qui divise 3,2 m, pour que le tour ne se voie pas */
+    'vec4 frisson( const in vec2 q, const in float t, const in vec2 a ) { vec4 x = vague( vec2( a.x * q.x + a.y * q.y, a.x * q.y - a.y * q.x ), t ); return vec4( a.x * x.x - a.y * x.y, a.y * x.x + a.x * x.y, perdu( x ), x.w ); }',
     /* gouttes de pluie : un rond qui s’ouvre dans chaque case, à son heure */
     'vec2 pluie( const in vec2 p, const in float t ) {',
     '  vec2 c = floor( p ), f = p - c - 0.5; vec3 h = fract( sin( vec3( dot( c, vec2( 127.1, 311.7 ) ), dot( c, vec2( 269.5, 183.3 ) ), dot( c, vec2( 419.2, 371.9 ) ) ) ) * 43758.5453 );',
     '  float a = fract( t * ( 0.9 + 0.5 * h.z ) + h.x ); f += ( h.yz - 0.5 ) * 0.4; float l = length( f ) + 1e-4, x = ( l - a * 0.42 ) * 26.0;',
     '  return f / l * sin( x * 2.2 ) * exp( - x * x * 0.5 ) * ( 1.0 - a ) * ( 1.0 - a ) * smoothstep( 0.48, 0.36, l );',
     '}',
+    /* le pont le plus proche, vu dans l’eau : sa face, puis son dessous. Une bande droite percée de baies (js/sim/quad-ponts.js) ; rgb et part de l’image cachée */
+    '#ifdef PONT',
+    'uniform vec4 uPontO; uniform vec4 uPontU; uniform vec4 uPontH; uniform vec4 uBaieC; uniform vec4 uBaieL; uniform vec4 uBaieF; uniform vec3 uPontT;',
+    'float dessous( const in float t ) { vec4 x = ( vec4( t ) - uBaieC ) / uBaieL; x *= x; vec4 b = mix( vec4( 60.0 ), uPontH.y + uBaieF * x, vec4( lessThan( x, vec4( 1.0 ) ) ) ); return min( min( b.x, b.y ), min( b.z, b.w ) ); }',
+    'vec4 pont( const in vec3 p, const in vec3 R, const in float flou, const in float jour ) {',
+    '  vec3 q = p - uPontO.xyz; vec2 u = uPontU.xy, o = vec2( dot( q.xz, u ), dot( q.xz, vec2( - u.y, u.x ) ) ), k = vec2( dot( R.xz, u ), dot( R.xz, vec2( - u.y, u.x ) ) ); float w = uPontU.w, kd = abs( k.y ) < 1e-3 ? 1e-3 : k.y;',
+    '  float a = ( - w - o.y ) / kd, b = ( w - o.y ) / kd, s0 = min( a, b ), s1 = max( a, b ); if ( s1 < 0.0 ) return vec4( 0.0 ); s0 = max( s0, 0.0 );',
+    '  vec2 t = o.x + k.x * vec2( s0, s1 ), y = q.y + R.y * vec2( s0, s1 ) - uPontH.x * t; float e0 = 0.12 + 1.4 * flou * s0, e1 = 0.12 + 1.4 * flou * min( s1, 40.0 );',
+    '  float haut = 1.0 - smoothstep( uPontH.z - e0, uPontH.z + e0, y.x ), dans = smoothstep( - e0, e0, min( t.x, uPontU.z - t.x ) ), f = s0 > 0.0 ? haut * dans * smoothstep( - e0, e0, y.x + dessous( t.x ) ) : 0.0;',
+    '  float v = haut * dans * smoothstep( - e1, e1, y.y + dessous( clamp( t.y, 0.0, uPontU.z ) ) );',
+    '  vec3 n = vec3( - u.y, 0.0, u.x ) * ( o.y > 0.0 ? 1.0 : - 1.0 ), so = uLumCoul * jour; float lu = max( dot( n, uLumDir ), 0.0 ), sol = 0.36 * max( uLumDir.y, 0.0 );',
+    '  vec3 face = so * ( lu + 0.5 * sol ) + uCielE * 0.55, sous = so * sol * 0.42 + uCielE * 0.14;',
+    '  return vec4( uPontT * RECIPROCAL_PI * mix( sous, face, f / max( max( f, v ), 1e-3 ) ), max( f, v ) );',
+    '}',
+    '#endif',
     'void main() {',
     '  float dist = length( vR ); vec3 V = vR / dist, P = vR + cameraPosition; vec2 p = vL.xy, c = vC.xy; float vit = length( c );',
     '  vec3 f = fond( V, dist ); vec4 o = ondes();',
@@ -269,32 +312,23 @@
     '  d = max( d, 0.0 );',
     '  float agit = max( f.y, min( 0.50, 0.80 * o.z ) ), remous = smoothstep( 0.04, 0.62, agit ), blanc = smoothstep( 0.56, 1.0, agit );',
     /* ---- les rides */
-    '  fin0 = log2( max( length( dFdx( p ) ), length( dFdy( p ) ) ) * 256.0 + 1e-6 );',
-    '  float br = texture2D( mGrain, p / 41.0 ).a, t = uEauT / 2.3 + br * 1.7; vec3 ph = vec3( fract( t ), fract( t + 0.5 ), 0.0 ); ph.z = 1.0 - abs( 2.0 * ph.x - 1.0 );',
+    '  vec2 dx = dFdx( p ), dy = dFdy( p ); fin0 = log2( max( length( dx ), length( dy ) ) * 256.0 + 1e-6 );',
+    '  float br = vBc.a, t = uEauT / 2.3 + br * 1.7; vec3 ph = vec3( fract( t ), fract( t + 0.5 ), 0.0 ); ph.z = 1.0 - abs( 2.0 * ph.x - 1.0 ); vec2 w = vec2( ph.z, 1.0 - ph.z ); w *= inversesqrt( dot( w, w ) );',
+    '  vec2 r1 = M1 * ( p - c * 2.1 * ( ph.x - 0.5 ) ), r2 = M2 * ( p - c * 2.1 * ( ph.y - 0.5 ) );',
     '  float peu = smoothstep( 0.0, 0.22, d );',                                    /* une lame d’eau de quelques centimètres ne fait que frissonner */
-    '  float m1 = mix( 0.00035 + 0.0010 * vit, 0.030, remous * remous ) * peu, m2 = mix( 0.00018 + 0.0009 * vit, 0.021, remous ) * ( 0.35 + 0.65 * peu );',
-    '#ifdef FIN',
-    '  vec4 A = dirige( p, c + vec2( 1e-4, 0.0 ), vit * 2.3 * mix( 0.62, 0.22, remous ), ph, 6.3 );',
-    '#else',
-    '  vec4 A; { vec4 a = vague( ( p - c * 0.5 * ( ph.x - 0.5 ) * 2.3 ) / 6.3 ), b = vague( ( p - c * 0.5 * ( ph.y - 0.5 ) * 2.3 ) / 6.3 + 0.47 ); float n = inversesqrt( ph.z * ph.z + ( 1.0 - ph.z ) * ( 1.0 - ph.z ) ); A = mix( b, a, ph.z ); A.z = max( A.z - dot( A.xy, A.xy ), 0.0 ); A.xyw *= n; }',
-    '#endif',
-    '  vec2 q = mat2( 0.788, 0.616, - 0.616, 0.788 ) * p, cq = mat2( 0.788, 0.616, - 0.616, 0.788 ) * c * 2.3 * 0.92;',
-    '  vec4 B1 = vague( ( q - cq * ( ph.x - 0.5 ) ) / 2.17 ), B2 = vague( ( q - cq * ( ph.y - 0.5 ) ) / 2.17 + 0.37 ); float nB = inversesqrt( ph.z * ph.z + ( 1.0 - ph.z ) * ( 1.0 - ph.z ) );',
-    '  vec4 B = mix( B2, B1, ph.z ); B.z = max( B.z - dot( B.xy, B.xy ), 0.0 ); B.xyw *= nB;',
+    '  float m1 = mix( 0.00035 + 0.0010 * vit, 0.030, remous * remous ) * peu, m2 = mix( 0.00018 + 0.0009 * vit, 0.021, remous ) * ( 0.35 + 0.65 * peu ), m3 = vBt.a * ( 1.0 - remous ) * smoothstep( 0.1, 1.2, d );',
+    '  const vec4 PLAT = vec4( 0.0, 0.0, 1.0, 0.0 );',                              /* plus rien à voir à cette distance : toute la pente est rugosité */
+    '  vec4 A = fin0 < 9.6 ? dirige( p, c + vec2( 1e-4, 0.0 ) ) : PLAT, B = fin0 < 7.6 ? nappes( r1, r2, 2.17, w ) : PLAT, C = PLAT;',
     /* le vent ne ride que l’eau dormante et dégagée */
-    '  vec2 w = uVent * p; float abri = 1.0 - 0.75 * clamp( dot( vA0 + vA1, vec4( 0.25 ) ), 0.0, 1.0 ), m3 = uMer.x * 0.42 * abri * ( 1.0 - remous ) * smoothstep( 0.1, 1.2, d ) * ( 0.45 + 1.1 * texture2D( mGrain, w / vec2( 210.0, 90.0 ) - uEauT * 0.004 ).a );',
-    '  vec4 C = vague( w / 5.1 - vec2( uEauT * 0.085, uEauT * 0.013 ) ), D = vague( mat2( 0.921, - 0.390, 0.390, 0.921 ) * w / 1.7 - vec2( uEauT * 0.21, 0.0 ) );',
-    '  vec2 s = A.xy * sqrt( m1 ) + ( B.xy * mat2( 0.788, 0.616, - 0.616, 0.788 ) ) * sqrt( m2 ) + ( ( C.xy * 0.72 + ( D.xy * mat2( 0.921, - 0.390, 0.390, 0.921 ) ) * 0.60 ) * uVent ) * sqrt( m3 );',
+    '  if ( m3 > 0.0001 && fin0 < 8.8 ) { vec2 g = uVent * p; vec4 x = vague( g - vec2( uEauT * 0.43, uEauT * 0.066 ), 5.1 ), y = vague( M3 * g - vec2( uEauT * 0.36, 0.0 ), 1.7 ); C = vec4( ( x.xy * 0.78 + ( y.xy * M3 ) * 0.62 ) * uVent, 0.61 * perdu( x ) + 0.39 * perdu( y ), 0.0 ); }',
+    /* les frissons (de 2 à 30 cm), puis les rides d’un centimètre : dessinés de près, comptés en rugosité dès qu’on ne peut plus les voir. C’est ce qui donne à l’eau lointaine
+       son éclat satiné ; sans ce compte, elle brillerait comme un métal brossé */
+    '  float mf = ( 0.0012 + 0.0026 * vit + 0.013 * remous ) * ( 0.4 + 0.6 * peu ) + 0.12 * m3, mg = 0.0008 + 0.0026 * vit + 0.010 * remous + 0.12 * min( dot( o.xy, o.xy ), 0.04 );',
+    '  vec2 s = A.xy * sqrt( m1 ) + B.xy * sqrt( m2 ) + C.xy * sqrt( m3 ); float reste = 0.00002 + m1 * A.z + m2 * B.z + m3 * C.z;',
     '#ifdef FIN',
-    '  float fins = 0.0045;',
+    '  float kf = smoothstep( 16.0, 5.0, dist ); if ( kf > 0.0 ) { vec4 e = frisson( p - uDerive.xy, 0.53333333, vec2( 0.6, 0.8 ) ); s += e.xy * sqrt( mf * kf ); reste += mf * kf * e.z; } reste += mf * ( 1.0 - kf );',
     '#else',
-    '  float fins = 0.012;',                                                      /* sans les frissons, l’éclat s’étale un peu plus */
-    '#endif',
-    '  float reste = 0.00002 + mix( fins, max( fins, 0.022 ), smoothstep( 3.0, 15.0, dist ) ) * ( m1 + m2 + m3 ) + m1 * A.z + m2 * B.z + m3 * ( 0.52 * max( C.z - dot( C.xy, C.xy ), 0.0 ) + 0.36 * max( D.z - dot( D.xy, D.xy ), 0.0 ) );',
-    '#ifdef FIN',
-    /* de tout près, la peau de l’eau : des frissons de quelques centimètres, qui cassent l’éclat du soleil en paillettes */
-    '  float mf = ( 0.0012 + 0.0026 * vit + 0.013 * remous ) * ( 0.4 + 0.6 * peu ) * smoothstep( 13.0, 4.0, dist );',
-    '  if ( mf > 0.0 ) { vec4 e1 = vague( ( q - cq * ( ph.x - 0.5 ) ) / 0.57 ), e2 = vague( ( q - cq * ( ph.y - 0.5 ) ) / 0.57 + 0.19 ); s += ( mix( e2.xy, e1.xy, ph.z ) * nB * mat2( 0.788, 0.616, - 0.616, 0.788 ) ) * sqrt( mf ); vec4 e = mix( e2, e1, ph.z ); reste += mf * max( e.z - dot( e.xy, e.xy ), 0.0 ); }',
+    '  reste += mf;',
     '#endif',
     '  s += o.xy;',
     '  float ronds = 0.0; if ( uPluie > 0.02 ) { float kp = uPluie * ( 1.0 - smoothstep( 12.0, 42.0, dist ) ); if ( kp > 0.0 ) { vec2 sp = ( pluie( p * 2.6, uEauT ) + pluie( p.yx * 3.7 + 7.3, uEauT * 1.13 ) + pluie( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 3.1, uEauT * 0.93 ) ) * 0.60 * kp; s += sp; ronds = max( 0.0, dot( sp, V.xz ) ); } reste += 0.004 * uPluie; }',
@@ -302,59 +336,74 @@
     '  float vh = max( length( V.xz ), 1e-3 ), t0 = - V.y / vh, q0 = dot( s, V.xz ) / vh + t0, kq = 0.25 * t0 + 0.012, xq = q0 - 0.55 * t0, q1 = 0.55 * t0 + 0.5 * ( xq + sqrt( xq * xq + kq * kq ) );',
     '  if ( t0 < 1.6 ) s += V.xz / vh * ( q1 - q0 ) * ( 1.0 - smoothstep( 0.7, 1.6, t0 ) );',
     '  vec3 N = normalize( vec3( - s.x, 1.0, - s.y ) );',
-    '  float cv = max( dot( N, - V ), 0.012 ), sg = sqrt( reste ), F = 0.02 + 0.98 * pow( 1.0 - cv, 5.0 * exp( - 2.69 * sg ) ) / ( 1.0 + 22.7 * pow( sg, 1.5 ) );',
+    '  float cv = max( dot( N, - V ), 0.012 ), sg = sqrt( reste + mg ), F = 0.02 + 0.98 * pow( 1.0 - cv, 5.0 * exp( - 2.69 * sg ) ) / ( 1.0 + 22.7 * pow( sg, 1.5 ) );',
     '  F *= mix( 0.45, 1.0, smoothstep( 0.01, 0.13, d ) );',                         /* au bord, les galets percent la lame d’eau : le miroir y est en morceaux */
     '  vec3 R = reflect( V, N ); R.y = abs( R.y ) + 0.45 * sg * ( 1.0 - cv ); R = normalize( R );',
     /* ---- la lumière : relief et nuages au sommet, rives et arbres ici */
-    '  float sl = max( length( uLumDir.xz ), 1e-3 ); vec2 az = uLumDir.xz / sl, hs = horizon( az );',
+    '  float sl = max( length( uLumDir.xz ), 1e-3 ); vec2 az = uLumDir.xz / sl;',
     '#ifdef TERRAIN',
     '  float jour = vJour * soleilLa( vL.xy, vR );',
     '#else',
-    '  float jour = vJour * smoothstep( - 0.05, 0.05, uLumDir.y - hs.x ) * mix( 0.12, 1.0, smoothstep( - 0.10, 0.10, uLumDir.y - hs.y * ( 0.90 + 0.35 * ( br - 0.5 ) ) ) );',
+    '  vec2 hs = horizon( az ); float jour = vJour * smoothstep( - 0.05, 0.05, uLumDir.y - hs.x ) * mix( 0.12, 1.0, smoothstep( - 0.10, 0.10, uLumDir.y - hs.y * ( 0.90 + 0.35 * ( br - 0.5 ) ) ) );',
     '#endif',
     '  float pres = uCorpsR.w > 0.0 && dist < 60.0 && distance( P.xz, uCorps.xz ) < 9.0 ? 1.0 : 0.0; if ( pres > 0.0 ) jour *= 1.0 - 0.93 * corps( P, uLumDir );',
     '  vec3 Es = uLumCoul * jour, E = Es * max( uLumDir.y, 0.0 ) + eCiel( uCielE, dist ) * ( 1.0 - 0.45 * clamp( dot( vA0 + vA1, vec4( 0.125 ) ) * 1.3, 0.0, 1.0 ) ); E *= eOeil( E, dist );',
     '  if ( uPhare.w > 0.0 ) { vec3 g = vR - uPhare.xyz; float l = length( g ); if ( l < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * phares( g, l ) * ( 0.2 + 0.8 * max( - g.y / l, 0.0 ) ); }',
-    /* ---- ce que l’on voit dans le miroir : ciel, puis arbres, puis berge */
-    '  float rl = max( length( R.xz ), 1e-3 ); vec2 rd = R.xz / rl, h = horizon( rd ); float cim = texture2D( mGrain, rd * 1.9 + p * 0.0011 ).r, flou = 0.030 + 1.2 * sg;',
+    /* ---- ce que l’on voit dans le miroir : ciel, puis arbres, puis berge ; la cime des arbres y est dentelée */
+    '  float rl = max( length( R.xz ), 1e-3 ), flou = 0.030 + 1.2 * sg, cim = 0.5; vec2 rd = R.xz / rl, h = horizon( rd );',
     '  float face = clamp( 0.5 - 0.5 * dot( rd, az ), 0.0, 1.0 ) * vJour * smoothstep( - 0.02, 0.10, uLumDir.y );',
+    '  if ( R.y < h.y * 1.3 + flou ) { float q = atan( rd.y, rd.x ), k = 1.0 - smoothstep( 0.0, 0.22, sg ); cim += k * ( 0.17 * sin( q * 23.0 + 1.3 ) + 0.14 * sin( q * 57.0 + 4.1 * sin( q * 7.0 ) ) + 0.10 * k * sin( q * 131.0 ) ); }',
     '  h.x *= 0.90 + 0.24 * cim; h.y = max( h.y * ( 0.84 + 0.42 * cim ), h.x );',
     '  vec3 ciel = mCielDe( R ), rive = mix( vRive, vBois, smoothstep( 0.10, 0.85, R.y / max( h.x, 0.03 ) ) ), feuil = vBois * ( 0.60 + 0.85 * cim );',
     '  vec3 refl = mix( rive, mix( feuil, ciel, smoothstep( h.y - flou, h.y + flou, R.y ) ), smoothstep( h.x - flou * 0.7, h.x + flou * 0.7, R.y ) );',
+    '#ifdef PONT',
+    '  if ( uPontO.w > 0.0 ) { vec4 po = pont( P, R, flou, vJour ); refl = mix( refl, po.rgb, po.a * uPontO.w ); }',
+    '#endif',
     '  if ( pres > 0.0 ) refl = mix( refl, vec3( 0.055, 0.050, 0.046 ) * ( uLumCoul * ( 0.15 + 0.6 * face ) + uCielE ) * RECIPROCAL_PI, 0.94 * corps( P, R ) );',
-    /* ---- éclats du soleil */
-    '  vec3 H = normalize( uLumDir - V ); vec2 dl = - H.xz / H.y - s; float va = reste + 0.00003;',
-    /* de près, des rides d’un centimètre brisent l’éclat en paillettes ; sans elles, une vague entière s’allume d’un bloc */
-    '  float mg = ( 0.0008 + 0.0026 * vit + 0.010 * remous + 0.30 * min( dot( o.xy, o.xy ), 0.04 ) ) * smoothstep( 11.0, 3.5, dist );',
-    '  if ( mg > 1e-4 && dot( dl, dl ) < 0.12 + 9.0 * va ) { vec4 e3 = mix( vague( ( q - cq * ( ph.y - 0.5 ) ) / 0.21 + 0.3 ), vague( ( q - cq * ( ph.x - 0.5 ) ) / 0.21 ), ph.z ); dl -= ( e3.xy * nB * mat2( 0.788, 0.616, - 0.616, 0.788 ) ) * sqrt( mg ); va += mg * max( e3.z - dot( e3.xy, e3.xy ), 0.0 ); }',
+    /* ---- éclats du soleil : de tout près, des rides d’un centimètre les brisent en paillettes ; sans elles, une vague entière s’allume d’un bloc */
+    '  vec3 H = normalize( uLumDir - V ); vec2 dl = - H.xz / H.y - s; float va = reste + 0.00003, kg = smoothstep( 14.0, 4.0, dist );',
+    '  if ( kg > 0.0 && dot( dl, dl ) < 0.10 + 9.0 * ( va + mg ) ) { vec4 e = frisson( p - uDerive.zw, 0.22857143, vec2( 0.8, - 0.6 ) ); dl -= e.xy * sqrt( mg * kg ); va += mg * ( kg * e.z + 0.05 ); } va += mg * ( 1.0 - kg );',
     '  float pr = exp( - dot( dl, dl ) / va ) / ( PI * va ), FH = 0.02 + 0.98 * pow( 1.0 - max( dot( H, uLumDir ), 0.0 ), 5.0 );',
     '  vec3 eclat = Es * ( 1.0 - 0.6 * uNuit ) * min( FH * pr / ( 4.0 * H.y * H.y * H.y * H.y * max( - V.y + 0.35 * sg, 0.05 ) ), 60.0 );',
     /* ---- ce qui remonte de l’eau elle-même, et le fond tel qu’il doit déjà être à l’écran */
     '  float cr = sqrt( 1.0 - ( 1.0 - V.y * V.y ) / 1.777 ), lg = d * ( 1.0 / cr + 1.15 ), clair = 1.0 - smoothstep( uPortee.x, uPortee.y, dist );',
-    '  vec3 T = exp( - uAbsorbe * lg ), lueur = uLueur * ( 1.0 - exp( - ( uAbsorbe + 0.10 ) * lg * 1.25 ) ) * E * RECIPROCAL_PI;',
+    '  vec3 T = exp( - uAbsorbe * lg ), lueur = mix( uLueur, uProfond, smoothstep( 1.2, 2.6, d ) ) * ( 1.0 - exp( - ( uAbsorbe + 0.10 ) * lg * 1.25 ) ) * E * RECIPROCAL_PI;',
     '  vec3 lit = mix( uLit * vec3( 0.55, 0.75, 0.66 ), uLit * 0.66 * T, clair ) * E * RECIPROCAL_PI;',
     '  vec3 voulu = ( lit + lueur ) * ( 1.0 - F ) + refl * F + eclat + uCielE * ( 0.16 * ronds );',
-    /* ---- l’écume : la crête qui se brise, la mousse que le courant étire */
+    /* ---- l’écume : un filet de bulles que le courant emporte et déchire ; pleine là où l’eau se brise, en dentelle dès qu’elle se défait */
     '  float mousse = 0.0, sou = o.z, bru = 0.5, bul = 0.5;',
     '  if ( blanc + sou > 0.01 ) {',
-    '    vec2 e1 = ( p - c * 2.3 * 0.8 * ( ph.x - 0.5 ) ), e2 = ( p - c * 2.3 * 0.8 * ( ph.y - 0.5 ) );',
-    '    float g1 = mix( texture2D( mGrain, e2 / 2.3 + 0.31 ).g, texture2D( mGrain, e1 / 2.3 ).g, ph.z ), g2 = mix( texture2D( mGrain, e2 / 0.61 ).g, texture2D( mGrain, e1 / 0.61 + 0.2 ).g, ph.z );',
-    /* elle naît sur les crêtes, s’effiloche en dentelle, et n’est opaque qu’au cœur */
-    '    bru = 0.62 * g1 + 0.38 * g2; float cre = A.w * 0.22 + B.w * 0.20 + ( g1 - 0.5 ) * 0.55 + ( g2 - 0.5 ) * 0.95, qu = clamp( blanc * 0.66 + sou * 0.80 * ( 0.55 + 0.85 * br ), 0.0, 0.92 ), fl = 0.27 + 0.22 * smoothstep( 0.05, 0.6, f.z );',
-    '    mousse = smoothstep( 0.66 - fl, 0.66 + fl, qu + cre ) * min( 1.0, qu * 2.4 ); mousse *= mix( 0.30 + 0.65 * smoothstep( 0.30, 0.85, g2 + 0.4 * ( mousse - 0.5 ) ), 0.62, smoothstep( 0.03, 0.4, f.z ) );',
+    '    vec2 e1 = p - c * 1.9 * ( ph.x - 0.5 ), e2 = p - c * 1.9 * ( ph.y - 0.5 );',
+    '    bru = clamp( 0.5 + ( w.x * ( textureLod( uReseau, e1 / 1.9, fin0 - 0.93 ).g - 0.5 ) + w.y * ( textureLod( uReseau, e2 / 1.9 + 0.31, fin0 - 0.93 ).g - 0.5 ) ), 0.0, 1.0 );',
+    '    float qu = clamp( blanc * 0.70 + sou * 0.80 * ( 0.55 + 0.85 * br ) + 0.06 * A.w + 0.05 * B.w, 0.0, 0.96 ), fl = 0.17 + 0.26 * smoothstep( 0.03, 0.5, f.z );',
     '#ifdef FIN',
-    '    float kb = 1.0 - smoothstep( 0.012, 0.05, f.z ); if ( kb * mousse > 0.01 ) { float g3 = mix( texture2D( mGrain, e2 / 0.19 + 0.7 ).g, texture2D( mGrain, e1 / 0.19 ).g, ph.z ); mousse *= mix( 1.0, 0.30 + 0.85 * smoothstep( 0.30, 0.68, g3 + 0.35 * ( mousse - 0.4 ) ), kb ); bul = mix( 0.5, g3, kb ); }',   /* de tout près : des bulles, pas un aplat */
+    '    float kb = 1.0 - smoothstep( 0.010, 0.05, f.z ); if ( kb > 0.0 ) { bul = 0.5 + ( textureLod( uReseau, ( p - uDerive.xy ) / 0.47058824, fin0 + 1.09 ).g - 0.5 ) * kb; }',   /* de tout près : des bulles, pas un aplat */
     '#endif',
+    '    mousse = smoothstep( 1.0 - qu - fl, 1.0 - qu + fl, bru + 0.34 * ( bul - 0.5 ) ) * min( 0.94, qu * 1.9 );',
     '  }',
     /* l’eau brassée, laiteuse de bulles, par bouffées */
-    '  float lait = 0.62 * smoothstep( 0.02, 0.22, sou ) * smoothstep( 0.35, 1.0, sou * 0.55 + bru * 0.95 - 0.10 ) + 0.30 * smoothstep( 0.35, 1.0, blanc ); voulu = mix( voulu, vec3( 0.42, 0.52, 0.48 ) * E * RECIPROCAL_PI, lait * ( 1.0 - F ) );',
-    '  voulu = mix( voulu, vec3( 0.80, 0.84, 0.84 ) * ( ( E + 0.25 * Es ) * RECIPROCAL_PI * ( 0.36 + 0.24 * mousse + 0.30 * bru + 0.44 * bul ) ), mousse );',
-    '  vec3 tr = mTraverse( vR, cameraPosition.y ), br3 = mCielDe( V ) * ( 1.0 - tr );',
-    '  voulu = voulu * tr + br3; lit = lit * tr + br3;',
+    '  float lait = 0.62 * smoothstep( 0.02, 0.22, sou ) * smoothstep( 0.35, 1.0, sou * 0.55 + bru * 0.85 - 0.05 ) + 0.34 * smoothstep( 0.25, 1.0, blanc ); voulu = mix( voulu, vec3( 0.42, 0.52, 0.48 ) * E * RECIPROCAL_PI, lait * ( 1.0 - F ) );',
+    '  voulu = mix( voulu, vec3( 0.80, 0.84, 0.84 ) * ( ( E + 0.25 * Es ) * RECIPROCAL_PI * ( 0.26 + 0.22 * mousse + 0.34 * bru + 0.44 * bul ) ), mousse );',
+    /* près du bord de la carte, l’eau prend la couleur qu’elle a sur la photo : la rivière continue sans couture dans le paysage lointain, qui n’est qu’une photo */
+    '#ifdef LAC',
+    '  float la = vLac, mien = smoothstep( 0.0, 1.0, vC.w * ( 1.0 - 0.4 * la ) );',
+    '#else',
+    '  const float la = 0.0; float mien = smoothstep( 0.0, 1.0, vC.w );',
+    '#endif',
+    '  if ( mien < 1.0 ) {',
+    '#ifdef TERRAIN',
+    '    float yp = textureGrad( uPhoto, p * uRelU.w, dx * uRelU.w, dy * uRelU.w ).r;',
+    '    vec3 pa = qRvb( yp, vec2( clamp( 0.29 * yp - 0.225, - 0.11, 0.02 ), 0.068 - 0.071 * yp ) + 0.50196 ), me = pa / ( 1.0 + 2.6 * pa ) * E * ( RECIPROCAL_PI * 0.92 * ( 1.0 - F ) ) + mix( ciel, refl, mien ) * F + eclat; pa *= mix( vec3( 1.0 ), vec3( 0.62, 0.585, 0.52 ), smoothstep( 0.55, 1.45, pa.r + pa.g + pa.b ) );',   /* comme monde.js : les blancs d’été y sont calmés */
+    '    float lac = smoothstep( 1.0, 2.2, d ); voulu = mix( qCourbe( pa ) * E * ( RECIPROCAL_PI * ( 0.80 + 0.36 * br ) * ( 1.0 - F * lac ) ) + ( refl * F + eclat ) * lac, voulu, mien ); voulu = mix( voulu, me, la * ( 1.0 - mien ) );',
+    '#else',
+    '    voulu = mix( vec3( 0.17, 0.21, 0.20 ) * E * RECIPROCAL_PI, voulu, mien );',
+    '#endif',
+    '  }',
+    '  voulu = voulu * vBt.rgb + vBc.rgb; lit = lit * vBt.rgb + vBc.rgb;',
     /* ---- l’écart à ajouter à l’image ; reste : part de l’image d’avant que l’on garde */
     '  float le = dot( voulu, vec3( 0.2126, 0.7152, 0.0722 ) ) + 0.003, ll = dot( lit, vec3( 0.2126, 0.7152, 0.0722 ) ) + 0.003;',
     '  float garde = ( 1.0 - F ) * ( 1.0 - mousse ) * ( 1.0 - lait * ( 1.0 - F ) ) * clamp( pow( ll / le, 0.52 ), 0.0, 1.0 );',
-    '  garde *= 1.0 - 0.75 * smoothstep( uPortee.y, uPortee.y * 3.0, dist );',
+    '  garde *= mien * ( 1.0 - 0.75 * smoothstep( uPortee.y, uPortee.y * 3.0, dist ) );',
     '  gl_FragColor = vec4( max( ecran( voulu ) - garde * ecran( lit ), 0.0 ), 1.0 - garde ) * bord;',
     '}'
   ].join('\n');
@@ -372,23 +421,37 @@
    * Les caustiques, cuites une fois : une grille de rayons qui traversent la surface ridée du monde (uVagues) et tombent sur le lit. Là où ils se serrent,
    * la lumière s’ajoute ; un pixel reçoit autant de lumière qu’il voit de surface d’eau (le déterminant de la carte des rayons). La carte se répète sans couture.
    */
+  /* dans le second canal, l’écume : un filet de bulles à trois échelles, qui se répète sans couture. Sa valeur est étalée de 0 à 1 : le seuil qu’on y pose est la part couverte */
+  var DENTELLE = [
+    'varying highp vec2 vO;',
+    'vec2 h2( vec2 p, float n ) { p = mod( p, n ); vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) + n * 0.137 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.xx + q.yz ) * q.zy ); }',
+    'float mur( vec2 u, float n ) { vec2 p = u * n, c = floor( p ), f = fract( p ); float a = 9.0, b = 9.0; for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) { vec2 g = vec2( float( i ), float( j ) ); float d = length( g + h2( c + g, n ) - f ); if ( d < a ) { b = a; a = d; } else if ( d < b ) b = d; } return 1.0 - smoothstep( 0.0, 0.62, b - a ); }',
+    'float nue( vec2 u, float n ) { vec2 p = u * n, c = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h2( c, n ).x, h2( c + vec2( 1.0, 0.0 ), n ).x, f.x ), mix( h2( c + vec2( 0.0, 1.0 ), n ).x, h2( c + 1.0, n ).x, f.x ), f.y ); }',
+    'void main() {',
+    '  vec2 u = vO + ( vec2( nue( vO, 5.0 ), nue( vO + 0.37, 5.0 ) ) - 0.5 ) * 0.10 + ( vec2( nue( vO, 13.0 ), nue( vO + 0.61, 13.0 ) ) - 0.5 ) * 0.035;',
+    '  float x = 0.46 * nue( u, 4.0 ) + 0.24 * nue( u + 0.2, 9.0 ) + 0.52 * mur( u, 7.0 ) + 0.40 * mur( u + 0.13, 17.0 ) + 0.26 * mur( u + 0.71, 41.0 );',
+    '  gl_FragColor = vec4( 0.0, clamp( ( x - 0.56 ) * 1.02, 0.0, 1.0 ), 0.0, 1.0 );',
+    '}'
+  ].join('\n');
   function cuireCaustiques(A) {
-    var THREE = A.THREE, N = 256, M = 150, r = A.renderer, c = new THREE.WebGLRenderTarget(N, N, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, stencilBuffer: false });
+    var THREE = A.THREE, N = 256, M = 150, r = A.renderer, c = new THREE.WebGLRenderTarget(N, N, { format: THREE.RGFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, depthBuffer: false, stencilBuffer: false });
     var p = new Float32Array((M + 1) * (M + 1) * 3), x = new Uint16Array(M * M * 6), i, j, k = 0, g = new THREE.BufferGeometry(), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     for (j = 0; j <= M; j++) for (i = 0; i <= M; i++) { p[k++] = i / M; p[k++] = j / M; p[k++] = 0; }
     for (j = 0, k = 0; j < M; j++) for (i = 0; i < M; i++) { var a = j * (M + 1) + i; x[k++] = a; x[k++] = a + 1; x[k++] = a + M + 1; x[k++] = a + 1; x[k++] = a + M + 2; x[k++] = a + M + 1; }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(x, 1));
     var m = new THREE.ShaderMaterial({ uniforms: { uVagues: A.U_eau.uVagues }, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: 'uniform sampler2D uVagues; varying highp vec2 vO; void main() { vec2 u = position.xy * 1.36 - 0.18; vO = u; vec2 s = textureLod( uVagues, u, 2.6 ).xy + 0.35 * textureLod( uVagues, u, 1.4 ).xy; gl_Position = vec4( ( u + s * 0.020 ) * 2.0 - 1.0, 0.0, 1.0 ); }',
-      fragmentShader: 'varying highp vec2 vO; void main() { vec2 a = dFdx( vO ) * 256.0, b = dFdy( vO ) * 256.0; gl_FragColor = vec4( vec3( min( abs( a.x * b.y - a.y * b.x ), 6.0 ) * 0.25 ), 1.0 ); }' });
-    var q = new THREE.Mesh(g, m), rt = r.getRenderTarget(), ac = r.autoClear, so = r.shadowMap.autoUpdate, cc = new THREE.Color(), al = r.getClearAlpha(); q.frustumCulled = false; sc.add(q); r.getClearColor(cc);
+      fragmentShader: 'varying highp vec2 vO; void main() { vec2 a = dFdx( vO ) * 256.0, b = dFdy( vO ) * 256.0; gl_FragColor = vec4( min( abs( a.x * b.y - a.y * b.x ), 6.0 ) * 0.25, 0.0, 0.0, 1.0 ); }' });
+    var m2 = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, vertexShader: 'varying highp vec2 vO; void main() { vO = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: DENTELLE }), g2 = new THREE.BufferGeometry(), q2;
+    g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    var q = new THREE.Mesh(g, m), rt = r.getRenderTarget(), ac = r.autoClear, so = r.shadowMap.autoUpdate, cc = new THREE.Color(), al = r.getClearAlpha(); q.frustumCulled = false; sc.add(q); q2 = new THREE.Mesh(g2, m2); q2.frustumCulled = false; q2.renderOrder = 1; sc.add(q2); r.getClearColor(cc);
     r.shadowMap.autoUpdate = false; r.autoClear = false; r.setRenderTarget(c); r.setClearColor(0, 1); r.clear(true, false, false); r.render(sc, cam); r.setRenderTarget(rt); r.setClearColor(cc, al); r.autoClear = ac; r.shadowMap.autoUpdate = so;
-    g.dispose(); m.dispose(); return c;
+    g.dispose(); m.dispose(); g2.dispose(); m2.dispose(); return c;
   }
 
   function Eau(A) {
     var THREE = A.THREE, S = A.S, Q = A.Q, monde = A.monde, X0 = S.x0, Z0 = S.z0, n4 = Math.round((S.cote || 2560) / 4) + 1, nCar = (n4 - 1) >> 3;
-    var E = { vide: true, pret: false, triangles: 0, carreaux: 0, octets: 0 };
+    var E = { vide: true, pret: false, triangles: 0, carreaux: 0, octets: 0, proches: 0, fx: 0, fz: 0 };
     var Y = new Float32Array(n4 * n4).fill(-1e9), mou = new Uint8Array(n4 * n4), car = [], ou = new Int32Array(nCar * nCar).fill(-1), v = { x: 0, z: 0 };
     var tuiles = null, reseau = null, larg = 0, haut = 0, colonnes = 0, taches = [], sommets = 0, canopee = null;
     E.Y = Y; E.n4 = n4;
@@ -434,7 +497,7 @@
       /* les carreaux qui portent de l’eau */
       for (j = 0; j < nCar; j++) for (i = 0; i < nCar; i++) {
         for (b = 0, n = 0; b <= 8 && !n; b++) for (a = 0; a <= 8; a++) if (mou[(j * 8 + b) * n4 + i * 8 + a]) { n = 1; break; }
-        if (n) { ou[j * nCar + i] = car.length; car.push({ i: i, j: j, n: car.length, x: X0 + i * 32 + 16, z: Z0 + j * 32 + 16, y: 0, dy: 0, garde: new Uint8Array(64), plat: true, listes: [null, null, null, null], nu: [0, 0, 0, 0], vu: 0, pas: -1 }); }
+        if (n) { ou[j * nCar + i] = car.length; car.push({ i: i, j: j, n: car.length, pres: false, x: X0 + i * 32 + 16, z: Z0 + j * 32 + 16, y: 0, dy: 0, fx: 0, fz: 0, garde: new Uint8Array(64), plat: true, listes: [null, null, null, null], nu: [0, 0, 0, 0], vu: 0, pas: -1 }); }
       }
       colonnes = Math.ceil(sqrt(car.length)); larg = colonnes * TU; haut = Math.ceil(car.length / colonnes) * TU; tuiles = new Uint8Array(larg * haut * 2);
       canopee = new Float32Array(n4 * n4).fill(-1); E.carreaux = car.length;
@@ -502,6 +565,7 @@
         x = X0 + c.i * 32 + i * 4; z = Z0 + c.j * 32 + j * 4; S.courant(x, z, v);
         B.pos[sommets * 3] = x; B.pos[sommets * 3 + 1] = y; B.pos[sommets * 3 + 2] = z;
         s0 = sommets * 4; B.t[s0] = c.i; B.t[s0 + 1] = c.j; B.t[s0 + 2] = ox; B.t[s0 + 3] = oz;
+        c.fx += v.x / m.length; c.fz += v.z / m.length;                                                  /* le courant moyen du carreau : il emporte les frissons */
         B.c[s0] = borne(128.5 + v.x * 50, 0, 255); B.c[s0 + 1] = borne(128.5 + v.z * 50, 0, 255);
         for (b = -3, d = w = l = 0; b <= 3; b += 2) for (a = -3; a <= 3; a += 2) { p = ((oz * TU + borne(j * 4 + b, 0, 32)) * larg + ox * TU + borne(i * 4 + a, 0, 32)) * 2; d += (tuiles[p] - 128) / 40; w += tuiles[p + 1]; l++; }
         B.c[s0 + 2] = borne((d / l + 3.2) / 6.4 * 255, 0, 255); B.c[s0 + 3] = w / l;
@@ -519,23 +583,25 @@
     }
 
     /* ---------------------------------------------------------------- objets de la scène */
-    var geo = null, idx = null, texT = null, matA = null, matS = null, mesA = null, mesS = null, capacite = Q.triangles * 3, U = E.U = A.U_eau;
+    var geo = null, geoA = null, idx = null, texT = null, matA = null, matS = null, mesA = null, mesS = null, capacite = Q.triangles * 3, U = E.U = A.U_eau;
     function monter() {
       geo = new THREE.BufferGeometry();
       function at(nom, d, t, norme) { var a = new THREE.BufferAttribute(d.slice(0, sommets * t), t, norme); geo.setAttribute(nom, a); E.octets += a.array.byteLength; }
       at('position', B.pos, 3); at('aT', B.t, 4, false); at('aC', B.c, 4, true); at('aS0', B.s0, 4, true); at('aS1', B.s1, 4, true); at('aA0', B.a0, 4, true); at('aA1', B.a1, 4, true);
-      idx = new THREE.BufferAttribute(new Uint16Array(capacite), 1); idx.setUsage(THREE.DynamicDrawUsage); geo.setIndex(idx); geo.setDrawRange(0, 0); B = null; canopee = null;
+      idx = new THREE.BufferAttribute(new Uint16Array(capacite), 1); idx.setUsage(THREE.DynamicDrawUsage); geo.setIndex(idx); geo.setDrawRange(0, 0); B = null;
+      geoA = new THREE.BufferGeometry(); for (var nom in geo.attributes) geoA.setAttribute(nom, geo.attributes[nom]); geoA.setIndex(idx); geoA.setDrawRange(0, 0);       /* mêmes tampons : seule change la part dessinée */ canopee = null;
       texT = new THREE.DataTexture(tuiles, larg, haut, THREE.RGFormat, THREE.UnsignedByteType); texT.minFilter = texT.magFilter = THREE.LinearFilter; texT.unpackAlignment = 1; texT.needsUpdate = true; E.octetsTex = larg * haut * 2;
       U.uTuiles.value = texT; U.uTuilesT.value.set(larg, haut);
-      if (Q.fin) { reseau = cuireCaustiques(A); U.uReseau.value = reseau.texture; E.octetsTex += 87382; }
+      reseau = cuireCaustiques(A); U.uReseau.value = reseau.texture; E.octetsTex += 174763;
       var G = monde.glsl, def = Q.fin ? { FIN: 1 } : {}, k, te = A.terrain ? A.terrain.glsl.jourUniformes + '\n' + A.terrain.glsl.jour + '\n' + A.terrain.glsl.couleur + '\nuniform highp sampler2D uPhoto;\n' : '', so = A.terrain ? SOLEIL_G : ''; so += '\n' + A.oeil(so); if (A.terrain) { def.TERRAIN = 1; if (A.terrain.fixe) def.Q_FIXE = 1; }
       matA = new THREE.ShaderMaterial({ uniforms: U, defines: def, vertexShader: EAU_V, fragmentShader: ABSORBE_F.replace('//SOLEIL', so), transparent: true, depthWrite: false, toneMapped: false,
         blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-      var de = { SURFACE: 1 }; for (k in def) de[k] = def[k];
-      matS = new THREE.ShaderMaterial({ uniforms: U, defines: de, vertexShader: '#include <common>\n' + G.ombreUniformes + '\n' + G.ombre + '\n' + te + A.oeil(te) + '\n' + EAU_V, fragmentShader: '#include <common>\n' + SURFACE_F.replace('//BRUME', G.uniformes + '\n' + G.brume).replace('//SOLEIL', so), transparent: true, depthWrite: false,
+      var de = { SURFACE: 1 }; for (k in def) de[k] = def[k]; if (A.ponts.length) de.PONT = 1; if (A.terrain && monde.uniformes.uRivage && monde.uniformes.uRivage.value) { U.uRivage = monde.uniformes.uRivage; de.LAC = 1; }
+      matS = new THREE.ShaderMaterial({ uniforms: U, defines: de, vertexShader: '#include <common>\n' + G.uniformes + '\n' + G.brume + '\n' + G.ombreUniformes + '\n' + G.ombre + '\n' + te + A.oeil(te) + '\n' + EAU_V, fragmentShader: '#include <common>\n' + SURFACE_F.replace('//BRUME', G.uniformes + '\n' + G.brume).replace('//SOLEIL', so + (A.terrain ? '\n' + A.terrain.glsl.couleur + '\nuniform highp sampler2D uPhoto;' : '')), transparent: true, depthWrite: false,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
-      mesA = new THREE.Mesh(geo, matA); mesS = new THREE.Mesh(geo, matS); mesA.renderOrder = 200; mesS.renderOrder = 201; mesA.name = 'eau (absorption)'; mesS.name = 'eau (surface)';
+      mesA = new THREE.Mesh(geoA, matA); mesS = new THREE.Mesh(geo, matS); mesA.renderOrder = 200; mesS.renderOrder = 201; mesA.name = 'eau (absorption)'; mesS.name = 'eau (surface)';
       [mesA, mesS].forEach(function (m) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; A.scene.add(m); });
+      E.objets = [mesA, mesS]; if (A.renderer.initTexture) A.renderer.initTexture(texT);
       E.pret = true;
     }
     taches.push({ n: n4, f: lireRang }, { n: 1, f: lisser }, { n: 1, f: tuiler }, { n: 1, f: mailler }, { n: 1, f: monter });
@@ -556,7 +622,7 @@
     var signature = -1, portee = { start: 0, count: 0 }, echelle = 1;
     E.choisir = function (cam, plans) {
       if (!E.pret) return;
-      var k, c, d, l, n = 0, dx, dy, dz, s = 7, q, tot, r, essai;
+      var k, c, d, l, n = 0, dx, dy, dz, s = 7, q, tot, r, essai, dm = 1e9;
       for (essai = 0, echelle = 1; essai < 5; essai++) {
         tot = 0; s = 7;
         for (k = 0; k < car.length; k++) {
@@ -564,20 +630,24 @@
           for (q = 0, r = 22.8 + c.dy; q < 5; q++) if (plans[q * 4] * c.x + plans[q * 4 + 1] * c.y + plans[q * 4 + 2] * c.z + plans[q * 4 + 3] < -r) break;
           if (q < 5) continue;
           dx = c.x - cam.x; dy = c.y - cam.y; dz = c.z - cam.z; d = (sqrt(dx * dx + dy * dy + dz * dz) - 20) * echelle;
+          if (d < dm) { dm = d; E.fx = c.fx; E.fz = c.fz; }
           l = d < Q.pas1 ? 0 : d < Q.pas2 ? 1 : d < Q.pas3 ? 2 : 3; if (c.plat && l < 3 && d > 24) l++;
-          c.pas = l; tot += c.nu[l]; s = (s * 31 + k * 4 + l) | 0;
+          c.pas = l; c.pres = d < U.uPortee.value.y * echelle; tot += c.nu[l]; s = (s * 31 + k * 8 + l * 2 + (c.pres ? 1 : 0)) | 0;
         }
         if (tot <= capacite) break;
         echelle *= 1.4;
       }
       if (s === signature) return;
       signature = s; r = idx.array;
-      for (k = 0; k < car.length; k++) { c = car[k]; if (c.pas < 0 || n + c.nu[c.pas] > capacite) continue; r.set(c.listes[c.pas], n); n += c.nu[c.pas]; }
-      portee.count = n; idx.updateRanges[0] = portee; idx.needsUpdate = true; geo.setDrawRange(0, n); E.triangles = n / 3;
-      mesA.visible = mesS.visible = n > 0;
+      /* d’abord les carreaux proches, les seuls où l’on voit à travers l’eau : le premier passage s’arrête après eux */
+      for (q = 0, tot = 0; q < 2; q++) { for (k = 0; k < car.length; k++) { c = car[k]; if (c.pas < 0 || c.pres !== !q || n + c.nu[c.pas] > capacite) continue; r.set(c.listes[c.pas], n); n += c.nu[c.pas]; } if (!q) tot = n; }
+      portee.count = n; idx.updateRanges[0] = portee; idx.needsUpdate = true; geo.setDrawRange(0, n); geoA.setDrawRange(0, tot); E.triangles = n / 3; E.proches = tot / 3;
+      mesS.visible = n > 0; mesA.visible = tot > 0;
     };
+    /* image d’amorce : s’il n’y a pas d’eau en vue, un triangle réduit à un point, pour que la carte graphique ait tout préparé avant le premier gué */
+    E.amorcer = function () { if (!E.pret || E.triangles) return; var r = idx.array; r[0] = r[1] = r[2] = 0; portee.count = 3; idx.updateRanges[0] = portee; idx.needsUpdate = true; geo.setDrawRange(0, 3); geoA.setDrawRange(0, 3); mesA.visible = mesS.visible = true; signature = -1; };
     E._car = function (x, z) { var k = ou[floor((z - Z0) / 32) * nCar + floor((x - X0) / 32)]; return k < 0 ? null : car[k]; };
-    E.detruire = function () { taches.length = 0; if (!geo) return; A.scene.remove(mesA, mesS); geo.dispose(); matA.dispose(); matS.dispose(); texT.dispose(); if (reseau) reseau.dispose(); geo = null; E.pret = false; car = []; };
+    E.detruire = function () { taches.length = 0; if (!geo) return; A.scene.remove(mesA, mesS); geo.dispose(); geoA.dispose(); matA.dispose(); matS.dispose(); texT.dispose(); if (reseau) reseau.dispose(); geo = null; E.pret = false; car = []; };
     return E;
   }
 
@@ -592,7 +662,7 @@
     var h = new Float32Array(N * N), p = new Float32Array(N * N), c2 = new Float32Array(N * N), ec = new Float32Array(N * N), out = new Float32Array(N * N * 4);
     var tex = new THREE.DataTexture(out, N, N, THREE.RGBAFormat, THREE.FloatType); tex.internalFormat = 'RGBA16F'; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
     var O = { octets: N * N * 8, actif: false, pas: 0 }, U = A.U_eau, reste = 0, calme = 99, rang = 0, i0 = 0, j0 = 0, ox = 0, oz = 0, cx = 0, cz = 0, place = false, cv = { x: 0, z: 0 }, cour = { x: 0, z: 0 };
-    var pierres = [], nP = 0, tP = 0, dedansEau = false;
+    var pierres = [], nP = 0, tP = 0, dedansEau = false, haute = new Float32Array(N);
     U.uOndes.value = tex; U.uOndesO.value.z = 1 / N; U.uOndesC.value.z = 1 / (N * DX * 0.5);
 
     /* une rangée de fond : profondeur → célérité */
@@ -636,16 +706,20 @@
     };
     function vider(i, j, colonne) { var k, q; for (q = 0; q < N; q++) { k = colonne ? q * N + (i & M) : (j & M) * N + q; h[k] = p[k] = ec[k] = c2[k] = 0; } }
     function pas() {
-      var i, j, q, u, d, l, r, k, a, b, v, e, o, kx = 0.5 / DX, kl = 0.25 / (DX * DX), l2, r2, u2, d2, i1 = i0 + N, j1 = j0 + N, amorti = 0.988, seuil = 0, w;
+      var i, j, q, u, d, l, r, k, a, b, v, e, o, kx = 0.5 / DX, kl = 0.25 / (DX * DX), l2, r2, u2, d2, i1 = i0 + N, j1 = j0 + N, amorti = 0.988, seuil = 0, w, g, f, vieux;
+      haute.fill(0);
       for (j = j0; j < j1; j++) {
         q = (j & M) * N; u = ((j - 1) & M) * N; d = ((j + 1) & M) * N;
         if (j === j0 || j === j1 - 1) { for (i = 0; i < N; i++) p[q + i] = h[q + i] = 0; continue; }
-        for (i = i0 + 1; i < i1 - 1; i++) {
-          a = i & M; k = q + a; b = c2[k]; if (b === 0) continue;
+        for (i = i0 + 1, g = 0; i < i1 - 1; i++) {
+          a = i & M; k = q + a; b = c2[k]; vieux = p[k]; if (b === 0) { haute[a] = g = vieux; continue; }
           l = q + ((i - 1) & M); r = q + ((i + 1) & M); v = h[k];
           /* au bord du sec, la vague se réfléchit : le voisin à sec vaut le point lui-même */
           e = (c2[l] ? h[l] : v) + (c2[r] ? h[r] : v) + (c2[u + a] ? h[u + a] : v) + (c2[d + a] ? h[d + a] : v) - 4 * v;
-          p[k] = v + (v - p[k]) * amorti + b * e;
+          /* l’eau use les rides courtes bien plus vite que les longues : à 50 cm de crête à crête, une demi-seconde ; à deux mètres, sept. Il faut l’image d’avant, dont la rangée
+             du dessus et le voisin de gauche viennent d’être récrits : « haute » et « g » les ont gardés */
+          f = (c2[l] ? g : vieux) + (c2[r] ? p[r] : vieux) + (c2[u + a] ? haute[a] : vieux) + (c2[d + a] ? p[d + a] : vieux) - 4 * vieux;
+          p[k] = v + (v - vieux) * amorti + b * e + 0.06 * (e - f); haute[a] = g = vieux;
         }
       }
       o = h; h = p; p = o;
@@ -726,9 +800,9 @@
     '  float y = u.y * 0.5 + 0.5, x = u.x / mix( 0.40, 0.96, smoothstep( 0.0, 0.85, y ) ); vec2 w = vec2( bruit( vec3( u * 2.3, g ) ), bruit( vec3( u * 2.3, g + 5.0 ) ) ) - 0.5;',
     '  float doigt = 0.40 + 0.50 * bruit( vec3( x * 3.4 + g * 3.0, 0.5, g ) ) + 0.10 * ( bruit( vec3( x * 11.0, 1.5, g ) ) - 0.5 ) - 0.16 * x * x;',
     '  float r1 = 1.0 - abs( 2.0 * bruit( vec3( x * 5.0 + w.x * 0.8, y * 0.95 + w.y * 0.5, g + 2.0 ) ) - 1.0 ), r2 = 1.0 - abs( 2.0 * bruit( vec3( x * 12.0 + w.x * 1.2, y * 1.5, g + 8.0 ) ) - 1.0 );',
-    '  float film = ( 0.20 + 0.26 * r1 * r1 + 0.12 * r2 ) * smoothstep( doigt + 0.04, doigt - 0.22, y ), fil = ( pow( r1, 5.0 ) * 0.44 + pow( r2, 7.0 ) * 0.30 ) * smoothstep( doigt + 0.20, doigt - 0.06, y );',
-    '  float vide = mix( 0.90, 0.38, smoothstep( doigt - 0.35, doigt + 0.05, y ) ) + 0.55 * smoothstep( doigt + 0.10, doigt + 0.52, y ); vec2 q = vec2( x * 0.9, u.y * 0.74 ) + w * 0.16;',
-    '  float go = max( max( perles( q * 6.5 + g, vide + 0.25 ), perles( q * 10.5 + g * 3.0, vide + 0.08 ) * 0.92 ), perles( q * 17.0 + g * 5.0, vide ) * 0.84 );',
+    '  float film = ( 0.20 + 0.26 * r1 * r1 + 0.12 * r2 ) * smoothstep( doigt + 0.04, doigt - 0.22, y ), fil = ( pow( r1, 5.0 ) * 0.34 + pow( r2, 7.0 ) * 0.24 ) * smoothstep( doigt + 0.20, doigt - 0.06, y ) * smoothstep( 0.32, 0.60, bruit( vec3( x * 8.0, y * 15.0, g + 6.0 ) ) + 0.35 * smoothstep( doigt, doigt - 0.35, y ) );',
+    '  float vide = mix( 0.90, 0.38, smoothstep( doigt - 0.35, doigt + 0.05, y ) ) + 0.55 * smoothstep( doigt + 0.10, doigt + 0.52, y ); vec2 q = vec2( x * 0.9, u.y * 0.86 ) + w * 0.06;',
+    '  float go = max( max( perles( q * 9.0 + g, vide + 0.25 ), perles( q * 13.0 + g * 3.0, vide + 0.08 ) * 0.92 ), perles( q * 20.0 + g * 5.0, vide ) * 0.84 );',
     '  float bord = smoothstep( 1.0, 0.66, abs( x ) + 0.45 * ( bruit( vec3( y * 5.0, x * 1.5, g + 3.0 ) ) - 0.5 ) );',
     '  return max( max( film, fil ) * bord, go * smoothstep( 1.12, 0.85, abs( x ) ) ) * smoothstep( 0.0, 0.07, y ) * smoothstep( 1.0, 0.93, y ) * smoothstep( 1.0, 0.94, abs( u.x ) ); }',
     /* gerbe : rien que des gouttes, serrées au milieu */
@@ -788,7 +862,9 @@
     '  vec2 c = vec2( mod( iE.x, 4.0 ), floor( iE.x / 4.0 ) ), u = position.xy * 0.5 + 0.5; u.x = mix( u.x, 1.0 - u.x, step( 0.5, iS.z ) );',
     '  float t = 1.0; if ( iE.y > -0.5 ) { u = ( u * 0.94 + 0.03 + vec2( mod( iE.y, 2.0 ), floor( iE.y / 2.0 ) ) ) * 0.5; } else u = u * 0.97 + 0.015;',
     '  float ro = iS.z * 17.0; vUvD = vec4( ( c + u ) / vec2( 4.0, 2.0 ), ( vec2( 1.0 - mod( iE.x, 2.0 ), 0.0 ) + mat2( cos( ro ), sin( ro ), - sin( ro ), cos( ro ) ) * position.xy * 0.31 + 0.5 ) / vec2( 4.0, 2.0 ) );',
-    '  vCol = iC; vCol.a *= iE.z < 0.5 ? smoothstep( 0.9, 4.6, dist - iP.w * 0.3 ) : smoothstep( 0.35, 1.3, dist ) * mix( fin * mix( fin, 1.0, etire ), 1.0, feu );',
+    '  vCol = iC; vCol.a *= iE.z < 0.5 ? smoothstep( 0.35, 2.0, dist - iP.w * 0.3 ) : smoothstep( 0.35, 1.3, dist ) * mix( fin * mix( fin, 1.0, etire ), 1.0, feu );',
+    /* une goutte étirée par le temps de pose s’efface d’autant */
+    '  if ( iE.x > 6.5 && iE.z > 0.5 && iE.z < 1.5 ) vCol.a *= sqrt( ry / lo );',
     '  vG = vec4( iE.z, iE.w, iS.x, iE.z < 0.5 ? 0.6 + 7.0 * iE.w : 0.0 );',
     '  vY = vec2( iP.y + ( X.y * co.x * ry + Y.y * co.y * lo ) - iS.x, max( 0.05, min( 0.20, iP.w * 0.30 ) ) );',
     '  vCol.rgb = abs( iC.rgb );',
@@ -798,22 +874,27 @@
     '#ifdef Q_FIXE',
     '  float pr = qPres( pc.xz ); if ( pr > 0.0 && om > 0.0 ) { vec3 o = ( uFixeM * vec4( p, 1.0 ) ).xyz; vec2 e2 = abs( o.xy - 0.5 ); if ( max( e2.x, e2.y ) < 0.497 && o.z < 1.0 ) om *= mix( 1.0, textureLod( uFixe, vec3( o.xy, o.z - uFixeP.y ), 0.0 ), pr ); }',
     '#endif',
-    '  if ( iC.r < 0.0 ) {',
+    '  float ocre = 0.0; if ( iC.r < 0.0 ) {',
     '    vec4 so = textureLod( uSolT, uv, 0.0 ); vec3 te = mix( qCourbe( qRvb( textureLod( uPhoto, uv, 1.0 ).r, textureLod( uTeinte, uv, 0.0 ).rg ) ), qCourbe( qRvb( so.r, so.gb ) ), so.a );',
     /* l’herbe de la photo ne vole pas : on n’en garde que la clarté et la terre qui est dessous */
-    '    const vec3 W = vec3( 0.2126, 0.7152, 0.0722 ); float lt = dot( te, W ) + 1e-4, lc = dot( vCol.rgb, W ), vert = smoothstep( 0.0, 0.10, ( 2.0 * te.g - te.r - te.b ) / ( 3.0 * lt ) ); te.g = min( te.g, dot( te.rb, vec2( 0.62, 0.41 ) ) ); vec3 c2 = iE.z < 0.5 ? te * 0.70 + vec3( 0.27, 0.245, 0.205 ) : te;',
+    '    const vec3 W = vec3( 0.2126, 0.7152, 0.0722 ); float lt = dot( te, W ) + 1e-4, lc = dot( vCol.rgb, W ), vert = smoothstep( 0.0, 0.10, ( 2.0 * te.g - te.r - te.b ) / ( 3.0 * lt ) ); te.g = min( te.g, dot( te.rb, vec2( 0.62, 0.41 ) ) );',
+    /* un sol pâle donne une poussière presque blanche ; un sol d’ocre garde sa chaleur jusque dans le nuage */
+    '    ocre = smoothstep( 0.36, 0.47, 1.0 - te.b / max( te.r, 1e-3 ) ); vec3 c2 = iE.z < 0.5 ? mix( te * 0.70 + vec3( 0.27, 0.245, 0.205 ), te * 0.95 + vec3( 0.200, 0.172, 0.135 ), ocre ) : te;',
     '    c2 *= mix( lc, iE.z < 0.5 ? lt * 0.70 + 0.25 : lt * 0.8, 0.5 * ( 1.0 - vert ) ) / dot( c2, W ); vCol.rgb = mix( vCol.rgb, c2, iE.z < 0.5 ? 0.8 - 0.2 * vert : 0.6 * ( 1.0 - vert ) );',
     '  }',
     /* la terre en suspension est plus pâle et moins colorée que la terre au sol */
-    '  if ( iC.r < 0.0 && iE.z < 0.5 ) vCol.rgb = mix( dot( vCol.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.09, 1.0, 0.84 ), vCol.rgb, 0.62 );',
+    '  if ( iC.r < 0.0 && iE.z < 0.5 ) vCol.rgb = mix( dot( vCol.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.09, 1.0, 0.84 ), vCol.rgb, 0.62 + 0.26 * ocre );',
     '#else',
     '  float om = mOmbreRelief( iP.xyz ) * mOmbreNuages( iP.xyz ), ouvert = 1.0;',
     '#endif',
     '  vSun = uLumCoul * om; vLs = vec3( dot( uLumDir, X ), dot( uLumDir, Y ), - dot( uLumDir, vue ) ); if ( iS.z > 0.5 ) vLs.x = - vLs.x;',
-    '  float cs = dot( vue, uLumDir ); vPh = vec2( 0.55 * hg( cs, 0.70 ) + 0.45 * hg( cs, 0.15 ), hg( cs, 0.82 ) );',
+    /* la poussière renvoie surtout vers l’avant (contre-jour), mais un nuage épais renvoie aussi vers le soleil : dans le dos, il est plus clair que le sol */
+    '  float cs = dot( vue, uLumDir ); vPh = vec2( 0.55 * hg( cs, 0.70 ) + 0.45 * hg( cs, 0.15 ) + 0.30 * hg( cs, - 0.40 ), hg( cs, 0.82 ) );',
     '  vAmb = eCiel( uCielE * 0.62 + uSolE * 0.38, dist ) * ouvert; { float oe = eOeil( vSun * max( uLumDir.y, 0.22 ) + vAmb, dist ); vSun *= oe; vAmb *= oe * RECIPROCAL_PI; } if ( iE.z > 0.5 && iE.z < 1.5 ) { float nu = 1.0 - 0.62 * uNuit; vSun *= nu; vAmb *= nu; }',
     '  if ( uPhare.w > 0.0 ) { vec3 q = rel - uPhare.xyz; float d = length( q ); vAmb += vec3( 1.0, 0.95, 0.86 ) * phares( q, d ) * ( 0.05 + hg( - dot( q / max( d, 0.01 ), vue ), 0.35 ) ); }',
     '  vBt = mTraverse( rel, cameraPosition.y ); vBc = mCielDe( vue ) * ( 1.0 - vBt );',
+    /* le voile bas : la poussière où baigne l’œil lui-même, collée au bas de l’image ; iP.w : sa hauteur (part de la demi-image) */
+    '  if ( iE.z > 4.5 ) { gl_Position = vec4( position.x, position.y * 0.5 * iP.w - 1.0 + 0.5 * iP.w, - 0.98, 1.0 ); vCol.a = iC.a; vY = vec2( position.y * 0.5 + 0.5, 1.0 ); vBt = vec3( 1.0 ); vBc = vec3( 0.0 ); }',
     '}'
   ].join('\n');
   var GRAIN_F = [
@@ -822,16 +903,17 @@
     'void main() {',
     '  vec4 t = texture2D( uPlanche, vUvD.xy, vG.w ); vec3 n; n.xy = t.xy * 2.0 - 1.0; n.z = sqrt( max( 0.0, 1.0 - dot( n.xy, n.xy ) ) );',
     '  float a, df = dot( n, vLs ); vec3 c;',
-    '  if ( vG.x < 0.5 ) {',
+    '  if ( vG.x < 0.5 || vG.x > 4.5 ) {',
     /* volume : un voile. vG.y : ce que l’âge a déjà rongé ; au contraire d’une boule, il n’a pas de bord */
     '    float dt = texture2D( uPlanche, vUvD.zw ).r;',
-    '    a = smoothstep( vG.y, vG.y + 0.80, t.a * ( 0.50 + 1.00 * dt ) ) * 1.12 * vCol.a * smoothstep( 0.0, vY.y, vY.x ) * ( 0.90 + 0.45 * exp( - 2.2 * max( vY.x, 0.0 ) ) );',
-    '    float w = 0.5 + 0.5 * df; c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * mix( 0.49, 0.71, w ) * 0.72 + vPh.x * mix( 0.42, 1.0, exp( - 1.6 * t.z ) ) ) + vAmb * ( 0.80 + 0.22 * n.y ) );',
+    '    a = vG.x > 4.5 ? vCol.a * ( 1.0 - vY.x ) * ( 1.0 - vY.x * vY.x ) * ( 0.45 + 1.10 * dt ) : smoothstep( vG.y, vG.y + 0.80, t.a * ( 0.50 + 1.00 * dt ) ) * 1.12 * vCol.a * smoothstep( 0.0, vY.y, vY.x ) * ( 0.90 + 0.45 * exp( - 2.2 * max( vY.x, 0.0 ) ) );',
+    '    float w = 0.5 + 0.5 * df; c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * mix( 0.50, 0.86, w ) * 0.80 + vPh.x * mix( 0.42, 1.0, exp( - 1.6 * t.z ) ) ) + vAmb * ( 0.92 + 0.22 * n.y ) );',
     '  } else if ( vG.x < 1.5 ) {',
-    /* eau en l’air : blanche parce qu’elle est faite de mille gouttes ; très brillante face au soleil */
+    /* eau en l’air : blanche parce qu’elle est faite de mille gouttes ; très brillante face au soleil. Une goutte assez grosse à l’écran (net) est de verre : creuse au milieu, le ciel en bas */
     '    float px = max( length( dFdx( vUvD.xy ) ), length( dFdy( vUvD.xy ) ) ) * uCote, gros = smoothstep( 0.8, 3.0, px );',
-    '    a = mix( smoothstep( vG.y, vG.y + 0.16, t.a ) * ( 0.22 + 0.78 * smoothstep( 0.25, 0.75, t.a ) ), min( 1.0, t.a * 1.5 ) * ( 1.0 - vG.y ), gros ) * vCol.a * smoothstep( - 0.03, 0.05, vY.x );',
-    '    float br = pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 24.0 ); c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * ( 0.34 + 0.34 * df ) * ( 0.55 + 0.75 * t.a ) + vPh.y * ( 0.35 + 0.9 * t.a ) + br * 0.55 ) + vAmb * ( 0.50 + 0.34 * n.y + 0.36 * t.a ) );',
+    '    float net = mix( 1.0 - gros, 1.0 - smoothstep( 7.0, 20.0, px ), step( 0.75, vUvD.x ) * step( 0.5, vUvD.y ) ) * smoothstep( 0.30, 0.75, t.a );',
+    '    a = mix( smoothstep( vG.y, vG.y + 0.16, t.a ) * ( 0.22 + 0.78 * smoothstep( 0.25, 0.75, t.a ) ), min( 1.0, t.a * 1.5 ) * ( 1.0 - vG.y ), gros ) * vCol.a * smoothstep( - 0.03, 0.05, vY.x ) * ( 1.0 - 0.55 * net * n.z * n.z );',
+    '    float br = pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 24.0 ); c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * ( 0.34 + mix( 0.34, - 0.26, net ) * df ) * ( 0.55 + 0.75 * t.a ) + vPh.y * ( 0.35 + 0.9 * t.a ) + br * mix( 0.55, 1.4, net ) ) + vAmb * ( 0.50 + mix( 0.34, - 0.40, net ) * n.y + 0.36 * t.a ) );',
     '  } else if ( vG.x < 2.5 ) {',
     /* vG.y négatif : une feuille, que le soleil traverse */
     '    float fe = step( vG.y, - 0.5 ); a = t.a * vCol.a; c = vCol.rgb * mix( t.z, 1.0, 0.5 * fe ) * ( vSun * mix( max( df * 0.94 + 0.06, 0.0 ), 0.50 + 0.35 * abs( df ), fe ) + ( vAmb * PI ) * ( 0.80 + 0.35 * n.y ) ) * RECIPROCAL_PI;',
@@ -870,7 +952,7 @@
   function Grains(A) {
     var THREE = A.THREE, N = A.Q.reserve, S = A.S, F = S.fenetre, monde = A.monde, X0 = S.x0, Z0 = S.z0, P = { n: 0, naissances: 0, refus: 0 };
     var x = new Float64Array(N), y = new Float32Array(N), z = new Float64Array(N), vx = new Float32Array(N), vy = new Float32Array(N), vz = new Float32Array(N), age = new Float32Array(N), vie = new Float32Array(N), r0 = new Float32Array(N), r1 = new Float32Array(N), an = new Float32Array(N), da = new Float32Array(N),
-      cr = new Float32Array(N), cg = new Float32Array(N), cb = new Float32Array(N), op = new Float32Array(N), sol = new Float32Array(N), ap = new Float32Array(N), g = new Uint8Array(N), caz = new Uint8Array(N), qrt = new Int8Array(N), mir = new Float32Array(N), prof = new Float32Array(N), tr = new Float32Array(N);
+      cr = new Float32Array(N), cg = new Float32Array(N), cb = new Float32Array(N), op = new Float32Array(N), sol = new Float32Array(N), ap = new Float32Array(N), g = new Uint8Array(N), caz = new Uint8Array(N), qrt = new Int8Array(N), mir = new Float32Array(N), prof = new Float32Array(N), tr = new Float32Array(N), ax = new Float32Array(N), az = new Float32Array(N);
     var libres = new Int16Array(N), nL = N, ordre = new Int16Array(N), d = new Float32Array(N * 20), ibuf = new THREE.InstancedInterleavedBuffer(d, 20), portee = { start: 0, count: 0 }, k;
     for (k = 0; k < N; k++) libres[k] = N - 1 - k;
     ibuf.setUsage(THREE.DynamicDrawUsage);
@@ -885,8 +967,11 @@
     var mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 300; mesh.visible = false; mesh.name = 'poussière, boue et gouttes'; A.scene.add(mesh);
     P.octets = Math.round(A.Q.planche * A.Q.planche * 8 * 4 * 4 / 3);
 
-    /* hauteur du sol, vite : la fenêtre fine si elle est là */
-    function solEn(px, pz) { return F.pret(px, pz) ? F.H[((Math.round((pz - Z0) * 8) & 511) << 9) | (Math.round((px - X0) * 8) & 511)] : S.base(px, pz); }
+    /* hauteur du sol, vite : la fenêtre fine si elle est là. Près d’un pont, ce qui vole au-dessus du relief peut retomber sur la chaussée : S.hauteur la connaît, si on lui dit d’où l’on regarde */
+    function solEn(px, pz, py) {
+      var h = F.pret(px, pz) ? F.H[((Math.round((pz - Z0) * 8) & 511) << 9) | (Math.round((px - X0) * 8) & 511)] : S.base(px, pz);
+      return A.pontPres && py > h + 0.5 ? max(h, S.hauteur(px, pz, py)) : h;
+    }
     P.sol = solEn;
 
     /*
@@ -897,29 +982,31 @@
       var k, q, m = 0, j;
       if (!nL) { for (q = 0, j = -1; q < P.n; q += 3) { k = ordre[q]; if (g[k] > 2) continue; if (age[k] / vie[k] > m) { m = age[k] / vie[k]; j = k; } } if (m > 0.55) { age[j] = vie[j]; } P.refus++; return -1; }
       k = libres[--nL]; ordre[P.n++] = k; P.naissances++;
-      g[k] = ge; x[k] = px; y[k] = py; z[k] = pz; vx[k] = ux; vy[k] = uy; vz[k] = uz; age[k] = 0; vie[k] = duree; r0[k] = ra; r1[k] = rb; cr[k] = r; cg[k] = v; cb[k] = b; op[k] = o; sol[k] = solEn(px, pz);
-      an[k] = ge < 3 ? al2() * 0.55 + (al() < 0.5 ? PI : 0) : al() * 6.283; da[k] = al2() * (ge < 3 ? 0.16 : ge > 4 && ge < 8 ? 14 : ge > 9 ? 0.6 : 5); mir[k] = al() < 0.5 ? 0 : 1; ap[k] = 1; tr[k] = al();
+      g[k] = ge; x[k] = px; y[k] = py; z[k] = pz; vx[k] = ux; vy[k] = uy; vz[k] = uz; age[k] = 0; vie[k] = duree; r0[k] = ra; r1[k] = rb; cr[k] = r; cg[k] = v; cb[k] = b; op[k] = o; sol[k] = solEn(px, pz, py);
+      an[k] = ge < 3 ? al2() * 0.55 + (al() < 0.5 ? PI : 0) : al() * 6.283; da[k] = al2() * (ge < 3 ? 0.16 : ge > 4 && ge < 8 ? 14 : ge > 9 ? 0.6 : 5); mir[k] = al() < 0.5 ? 0 : 1; ap[k] = 1; tr[k] = al(); ax[k] = az[k] = 0;
       caz[k] = ge === G.POUSSIERE ? floor(al() * 1.999) : ge === G.GERBE || ge === G.ECLATS ? 2 : ge === G.FUMEE || ge === G.BRUINE ? 3 : ge === G.NAPPE ? (al() < 0.5 ? 4 : 5) : ge === G.CAILLOU || ge === G.MOTTE || ge === G.FEUILLE ? 6 : 7;
       qrt[k] = ge === G.CAILLOU ? 0 : ge === G.MOTTE ? 1 : ge === G.FEUILLE ? (al() < 0.4 ? 2 : 3) : ge === G.GOUTTE ? 0 : ge === G.BOUE ? 1 : ge === G.ETINCELLE ? 3 : -1;
       return k;
     };
-    var air = { x: 0, y: 0, z: 0 }, passe = 0;
+    /* la bouffée d’air où naît ce grain, traînée par la machine (m/s) : elle s’essouffle en une seconde environ, et rattrape la machine qui freine */
+    P.porter = function (k, ux, uz) { if (k >= 0) { ax[k] = ux; az[k] = uz; } };
+    var air = { x: 0, y: 0, z: 0 }, passe = 0, voile = 0, vr = 0.5, vg = 0.45, vb = 0.4;
     P.maj = function (dt, cam, avant, plans, temps, sujet) {
       var q, k, n = 0, L, f, h, ge, e, i, j, v, o, a, fx = avant.x, fy = avant.y, fz = avant.z, surf = 0, sx = sujet.x - cam.x, sy = (sujet.y || 0) + 0.7 - cam.y, sz = sujet.z - cam.z, sl = sqrt(sx * sx + sy * sy + sz * sz); if (sl > 1 && sl < 16) { sx /= sl; sy /= sl; sz /= sl; } else sl = 0;
-      passe = (passe + 1) & 7;
+      passe = (passe + 1) & 7; var essouffle = exp(-dt / 1.15), pres = 0, pr = 0, pg = 0, pb = 0;
       monde.vent(cam.x, cam.y + 1, cam.z, temps, air);
       for (q = 0; q < P.n; q++) {
         k = ordre[q]; age[k] += dt;
         if (age[k] >= vie[k]) { libres[nL++] = k; continue; }
         ge = g[k]; L = LOIS[ge]; f = exp(-L[1] * dt); h = 1 - f;
         /* l’air entraîne ce qui est léger ; au ras du sol, il est presque immobile */
-        e = L[2]; if (e > 0) { a = e * min(1, 0.25 + 0.5 * max(0, y[k] - sol[k])); vx[k] = vx[k] * f + air.x * a * h; vz[k] = vz[k] * f + air.z * a * h; vy[k] = vy[k] * f + air.y * a * h * 0.5; } else { vx[k] *= f; vy[k] *= f; vz[k] *= f; }
+        e = L[2]; if (e > 0) { a = e * min(1, 0.25 + 0.5 * max(0, y[k] - sol[k])); vx[k] = vx[k] * f + (ax[k] + air.x * a) * h; vz[k] = vz[k] * f + (az[k] + air.z * a) * h; vy[k] = vy[k] * f + air.y * a * h * 0.5; ax[k] *= essouffle; az[k] *= essouffle; } else { vx[k] *= f; vy[k] *= f; vz[k] *= f; }
         vy[k] -= 9.81 * L[0] * dt;
-        if (ge < 3) { v = (tr[k] - 0.5) * 6.283 + temps * (0.6 + tr[k]); a = 0.42 * dt * (1 - age[k] / vie[k]); vx[k] += sin(v + x[k] * 0.9) * a; vz[k] += cos(v * 1.3 + z[k] * 0.9) * a; vy[k] += sin(v * 0.7 + 1) * a * 0.6; }   /* remous */
+        if (ge < 3) { v = (tr[k] - 0.5) * 6.283 + temps * (0.6 + tr[k]); a = (0.42 + 0.45 * (abs(ax[k]) + abs(az[k]))) * dt * (1 - age[k] / vie[k]); vx[k] += sin(v + x[k] * 0.9) * a; vz[k] += cos(v * 1.3 + z[k] * 0.9) * a; vy[k] += sin(v * 0.7 + 1) * a * 0.6; }   /* remous */
         x[k] += vx[k] * dt; y[k] += vy[k] * dt; z[k] += vz[k] * dt; an[k] += da[k] * dt;
-        if (ge < 3) { if (((k + passe) & 7) === 0) sol[k] = solEn(x[k], z[k]); if (y[k] < sol[k] + r0[k] * 0.3) { y[k] = sol[k] + r0[k] * 0.3; if (vy[k] < 0) vy[k] = 0; } }
+        if (ge < 3) { if (((k + passe) & 7) === 0) sol[k] = solEn(x[k], z[k], y[k]); if (y[k] < sol[k] + r0[k] * 0.3) { y[k] = sol[k] + r0[k] * 0.3; if (vy[k] < 0) vy[k] = 0; } }
         else if (vy[k] < 0 || (k + passe) % 4 === 0) {
-          if (y[k] - sol[k] < 0.5 - vy[k] * dt * 4 || ((k + passe) & 3) === 0) sol[k] = solEn(x[k], z[k]);
+          if (y[k] - sol[k] < 0.5 - vy[k] * dt * 4 || ((k + passe) & 3) === 0) sol[k] = solEn(x[k], z[k], y[k]);
           h = A.surfaceEau(x[k], z[k]);
           if (h > sol[k] + 0.01 && y[k] < h) { if (vy[k] < 0) { if (al() < 0.6) A.goutte(x[k], z[k], ge === G.GOUTTE ? 0.004 : ge === G.NAPPE || ge > 9 ? 0.006 : 0.018); libres[nL++] = k; continue; } }
           else if (y[k] < sol[k] + r0[k] * 0.4 && vy[k] < 0) {
@@ -944,19 +1031,31 @@
         /* montée rapide, longue fin */
         e = ge < 3 ? min(1, age[k] / 0.10) * (1 - a) * (1 - a * 0.4) * (ge === G.FUMEE ? 1 : sqrt(r0[k] / v)) : ge === G.NAPPE || ge > 9 ? min(1, age[k] / 0.05) * min(1, (1 - a) * 2.2) : ge === G.ETINCELLE ? min(1, (1 - a) * 1.6) : min(1, (vie[k] - age[k]) * 2.5);
         if (ge < 3) {
-          h = prof[k] - v * 0.3; if (h < 0.9 || op[k] * e * lisse(0.9, 4.6, h) < 0.006) continue;
+          h = prof[k] - v * 0.3;
+          /* tout contre l’œil, un voile ne se dessine plus : il compte dans le voile bas de l’objectif */
+          if (h < 2.0 && ge === G.POUSSIERE) { f = op[k] * e * (1 - lisse(0.35, 2.0, h)); pres += f; pr += f * cr[k]; pg += f * cg[k]; pb += f * cb[k]; }
+          if (h < 0.35 || op[k] * e * lisse(0.35, 2.0, h) < 0.012) continue;
           /* le voile s’éclaircit sur la ligne qui va de l’œil à la machine : on la devine toujours */
-          if (sl && ge !== G.FUMEE) { i = x[k] - cam.x; j = y[k] - cam.y; f = z[k] - cam.z; h = i * sx + j * sy + f * sz; if (h < sl) e *= 0.36 + 0.64 * lisse(0.4, 2.0, sqrt(max(0, i * i + j * j + f * f - h * h))); }
+          if (sl && ge !== G.FUMEE) { i = x[k] - cam.x; j = y[k] - cam.y; f = z[k] - cam.z; h = i * sx + j * sy + f * sz; if (h < sl) e *= 0.60 + 0.40 * lisse(0.25, 1.0, sqrt(max(0, i * i + j * j + f * f - h * h))); }
         }
         d[o + 8] = ge === G.POUSSIERE || ge > 4 && ge < 8 || ge === G.ECLATS ? -cr[k] : cr[k]; d[o + 9] = cg[k]; d[o + 10] = cb[k]; d[o + 11] = op[k] * e;
         d[o + 12] = caz[k]; d[o + 13] = qrt[k]; d[o + 14] = L[3]; d[o + 15] = ge < 3 ? 0.02 + 0.30 * a : ge === G.NAPPE ? 0.06 + 0.66 * a : ge > 9 ? 0.10 + 0.62 * a * a : ge === G.GOUTTE ? 0.10 : ge === G.BOUE ? 0.35 : ge === G.FEUILLE ? -1 : 0;
         d[o + 16] = sol[k]; d[o + 17] = ge < 3 ? 1 + (0.22 + 0.60 * tr[k]) * min(1, a * 3) : ge === G.NAPPE ? 0.75 + 0.5 * tr[k] : ge === G.ECLATS ? 0.55 + 0.4 * tr[k] : ge === G.FEUILLE ? abs(cos(an[k] * 1.7)) * 0.8 + 0.2 : ge > 4 ? 0.62 + 0.38 * tr[k] : 1; d[o + 18] = ge < 5 || ge > 9 ? mir[k] * 0.6 + tr[k] * 0.4 : 0; d[o + 19] = L[5] ? 1 : 0;
-        surf += v * v / max(0.5, prof[k] * prof[k]); o += 20;
+        surf += min(0.7, v * v / max(0.5, prof[k] * prof[k])); o += 20;
       }
+      /* le voile bas : monte vite, retombe un peu moins vite */
+      a = min(1, pres * 0.22); e = 1 - exp(-dt / (a > voile ? 0.12 : 0.35)); voile += (a - voile) * e; if (pres > 0.02) { e *= 0.5; vr += (pr / pres - vr) * e; vg += (pg / pres - vg) * e; vb += (pb / pres - vb) * e; }
+      if (voile > 0.03 && o < (N - 1) * 20) {
+        d[o] = cam.x + fx * 1.6; d[o + 1] = cam.y - 0.8; d[o + 2] = cam.z + fz * 1.6; d[o + 3] = 0.86; d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; d[o + 8] = -vr; d[o + 9] = vg; d[o + 10] = vb; d[o + 11] = 0.20 * voile;
+        d[o + 12] = 0; d[o + 13] = -1; d[o + 14] = 5; d[o + 15] = 0; d[o + 16] = cam.y - 9; d[o + 17] = 1; d[o + 18] = temps * 0.02 % 1; d[o + 19] = 0; o += 20;
+      }
+      P.voile = voile;
       o /= 20; P.vus = o; P.surface = surf; portee.count = o * 20; geo.instanceCount = o; mesh.visible = o > 0;
       if (o) { ibuf.updateRanges[0] = portee; ibuf.needsUpdate = true; }
     };
-    P.vider = function () { P.n = 0; nL = N; for (var k = 0; k < N; k++) libres[k] = N - 1 - k; geo.instanceCount = 0; mesh.visible = false; };
+    P.objet = mesh;
+    P.amorcer = function () { if (geo.instanceCount) return; for (var k = 0; k < 20; k++) d[k] = 0; portee.count = 20; ibuf.updateRanges[0] = portee; ibuf.needsUpdate = true; geo.instanceCount = 1; mesh.visible = true; };   /* un grain sans taille ni couleur */
+    P.vider = function () { P.n = 0; nL = N; voile = 0; for (var k = 0; k < N; k++) libres[k] = N - 1 - k; geo.instanceCount = 0; mesh.visible = false; };
     P.detruire = function () { A.scene.remove(mesh); geo.dispose(); mat.dispose(); cible.dispose(); };
     P.cible = cible;
     return P;
@@ -995,7 +1094,7 @@
     var mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.receiveShadow = true; mesh.renderOrder = 150; mesh.visible = false; mesh.name = 'traces de pneus'; A.scene.add(mesh);
     T.octets = N * (12 * 4 * 2 + 32 + 64 + 16);
     /* au ras du sol ; un peu plus haut là où le pneu touche une bosse que le bord du ruban ignore */
-    function haut(x, z, y) { var h = A.S.hauteur(x, z); return h + 0.008 + min(0.035, max(0, y - 0.06 - h)); }
+    function haut(x, z, y) { var h = A.S.hauteur(x, z, y); return h + 0.008 + min(0.035, max(0, y - 0.06 - h)); }
     /* un segment de (ax, az) à (bx, bz) ; terre, eau : 0..1 au départ et à l’arrivée ; s : abscisse le long de la trace */
     T.poser = function (ax, ay, az, bx, by, bz, larg, s0, s1, t0, t1, e0, e1, r, g, b, lx, lz, dernier) {
       var dx = bx - ax, dz = bz - az, l = sqrt(dx * dx + dz * dz); if (l < 1e-3) return -1;
@@ -1010,12 +1109,13 @@
       return k;
     };
     T.maj = function () {
-      if (nh < 0) return;
+      if (nh < 0) { if (!T.triangles) mesh.visible = false; return; }
       /* ce qui n’a pas encore été envoyé (une image sautée) reste à envoyer */
       if (at[0].a.updateRanges.length) { bas = min(bas, nb); hautM = max(hautM, nh); } else { bas = nb; hautM = nh; }
       for (var i = 0; i < at.length; i++) { if (i === 1) continue; var q = at[i]; q.p.start = bas * q.t; q.p.count = (hautM - bas + 1) * q.t; q.a.updateRanges[0] = q.p; q.a.needsUpdate = true; }
       nb = 1e9; nh = -1; T.triangles = (plein ? N : suivant) * 2; geo.setDrawRange(0, T.triangles * 3); mesh.visible = true;
     };
+    T.objet = mesh; T.amorcer = function () { if (T.triangles) return; geo.setDrawRange(0, 3); mesh.visible = true; };          /* trois sommets confondus : rien ne se voit */
     T.detruire = function () { A.scene.remove(mesh); geo.dispose(); mat.dispose(); };
     return T;
   }
@@ -1034,13 +1134,13 @@
     /* mémoire par véhicule et par roue : débits en attente, eau et terre collées, dernière trace */
     var qui = new Array(DV), vu = new Float64Array(DV), W = [], evs = [];
     for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pe: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, so: {} }); }
-    var ech = new Float32Array(DV), frot = new Float32Array(DV), nEv = new Uint8Array(DV);
+    var ech = new Float32Array(DV), frot = new Float32Array(DV), seche = new Float32Array(DV), nEv = new Uint8Array(DV);
 
     function place(v) {
       var k, j = 0, t = A.temps.value, w;
       for (k = 0; k < DV; k++) if (qui[k] === v) { vu[k] = t; return k; }
       for (k = 1; k < DV; k++) if (qui[j] && (!qui[k] || vu[k] < vu[j])) j = k;                          /* une place libre, sinon la plus ancienne */
-      qui[j] = v; vu[j] = t; ech[j] = frot[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
+      qui[j] = v; vu[j] = t; ech[j] = frot[j] = seche[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
       for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pe = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = 0; w.pose = false; w.dernier = -1; }
       return j;
     }
@@ -1066,8 +1166,8 @@
       /* glissement du crampon sur le sol : vitesse de la roue moins celle de la bande */
       var gx = vv.x - ban * fx, gy = vv.y - ban * fy, gz = vv.z - ban * fz, gn = gx * nx + gy * ny + gz * nz; gx -= gn * nx; gy -= gn * ny; gz -= gn * nz;
       var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = borne((r.charge || 0) / 1000, 0, 2.2), larg = i < 2 ? 0.205 : 0.25, q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
-      var yE = A.surfaceEau(px, pz), prof = yE > -1e8 ? yE - py : -1, u, h; if (prof <= 0 && r.eau > 0) prof = r.eau * 2 * ray;
-      w.th -= dt; if (w.th <= 0 && r.contact) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so); w.hum = humide(w.so); }
+      var yE = A.surfaceEau(px, pz), prof = yE > -1e8 ? yE - py : -1, u, h, bx; if (prof <= 0 && r.eau > 0) prof = r.eau * 2 * ray;
+      w.th -= dt; if (w.th <= 0 && r.contact) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so, py); w.hum = humide(w.so); }
       var hum = w.hum, sec = 1 - lisse(0.22, 0.62, hum); if (prof > 0) sec = 0;
 
       /* ---- dans l’eau */
@@ -1076,20 +1176,22 @@
         if (O) { if (Vw > 0.15) O.pousser(px + ux / Vw * ray * 0.55, pz + uz / Vw * ray * 0.55, ux / Vw, uz / Vw, min(0.17, 0.034 * Vw) * (0.35 + 0.65 * pk) * (dt * 30), 0.21, min(0.55, max(0, Vw - 0.5) * 0.10) * (0.35 + 0.65 * pk) * (dt * 30)); if (gl > 0.8) O.pousser(px - fx * 0.2, pz - fz * 0.2, -fx * (ban > 0 ? 1 : -1), -fz * (ban > 0 ? 1 : -1), min(0.05, gl * 0.008) * (dt * 30), 0.26, min(0.4, gl * 0.07) * (dt * 30)); }
         /* le pneu fend l’eau et la jette de côté, en avant et vers le haut : des nappes nées à la ligne d’eau, puis des gerbes, puis des gouttes */
         if (Vw > 1.2) {
-          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw); w.pe += dt * q * (i < 2 ? 1 : 0.6) * 58 * sqrt(e) * lisse(1.2, 2.6, Vw);
+          /* au-delà de 5 m/s, tout grandit d’un coup ; et rien ne naît dans le plan de la roue : l’eau s’ouvre à côté du pneu */
+          var fort = lisse(3.8, 7.0, Vw), bo = larg * 0.5 + 0.07;
+          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw) * (1 + 0.36 * fort); w.pe += dt * q * (i < 2 ? 1 : 0.6) * 58 * sqrt(e) * lisse(1.2, 2.6, Vw);
           while (w.pe >= 1) {
-            w.pe--; a = al(); k = al() < 0.66 ? cote : -cote; n = Vw * (0.26 + 0.30 * a); h = al() * dt;
-            P.naitre(G.NAPPE, px + sx * k * larg * 0.5 + fx * ray * (0.15 + 0.4 * al()) - vv.x * h, yE + 0.01, pz + sz * k * larg * 0.5 + fz * ray * (0.15 + 0.4 * al()) - vv.z * h, vv.x * (0.34 + 0.16 * al()) + sx * k * n, u * (0.45 + 0.75 * al()), vv.z * (0.34 + 0.16 * al()) + sz * k * n, 0.36 + 0.28 * al() + 0.020 * Vw, 0.06 + 0.04 * pk, (0.16 + 0.046 * Vw) * (0.7 + 0.6 * al()) * (0.60 + 0.40 * pk), 0.93, 0.965, 0.975, 0.65 + 0.35 * e);
+            w.pe--; a = al(); k = al() < 0.66 ? cote : -cote; n = Vw * (0.26 + 0.30 * a) * (1 + 0.22 * fort); h = al() * dt; bx = bo + 0.10 * al();
+            P.naitre(G.NAPPE, px + sx * k * bx + fx * ray * (0.15 + 0.5 * al()) - vv.x * h, yE + 0.01, pz + sz * k * bx + fz * ray * (0.15 + 0.5 * al()) - vv.z * h, vv.x * (0.34 + 0.16 * al()) + sx * k * n, u * (0.45 + 0.75 * al()), vv.z * (0.34 + 0.16 * al()) + sz * k * n, 0.36 + 0.28 * al() + 0.020 * Vw, 0.06 + 0.04 * pk, (0.16 + 0.046 * Vw) * (0.7 + 0.6 * al()) * (0.60 + 0.40 * pk) * (1 + 0.45 * fort), 0.93, 0.965, 0.975, 0.65 + 0.35 * e);
           }
-          w.pv += dt * q * (i < 2 ? 1 : 0.7) * 52 * sqrt(e) * lisse(1.2, 3, Vw);
+          w.pv += dt * q * (i < 2 ? 1 : 0.7) * 52 * sqrt(e) * lisse(1.2, 3, Vw) * (1 + 0.25 * fort);
           while (w.pv >= 1) {
-            w.pv--; k = al() < 0.62 ? cote : -cote; n = Vw * (0.16 + 0.48 * al()); h = al() * dt;
-            P.naitre(G.GERBE, px + sx * k * larg * 0.6 + fx * ray * 0.2 - vv.x * h, yE + 0.06, pz + sz * k * larg * 0.6 + fz * ray * 0.2 - vv.z * h, vv.x * (0.22 + 0.35 * al()) + sx * k * n, u * (0.55 + 0.85 * al()), vv.z * (0.22 + 0.35 * al()) + sz * k * n, 0.50 + 0.45 * al(), 0.07 + 0.04 * al(), (0.22 + 0.042 * Vw) * (0.7 + 0.7 * al()), 0.93, 0.965, 0.975, 0.70 + 0.30 * e);
+            w.pv--; k = al() < 0.62 ? cote : -cote; n = Vw * (0.16 + 0.48 * al()) * (1 + 0.22 * fort); h = al() * dt; bx = bo + 0.14 * al();
+            P.naitre(G.GERBE, px + sx * k * bx + fx * ray * 0.2 - vv.x * h, yE + 0.06, pz + sz * k * bx + fz * ray * 0.2 - vv.z * h, vv.x * (0.22 + 0.35 * al()) + sx * k * n, u * (0.55 + 0.85 * al()), vv.z * (0.22 + 0.35 * al()) + sz * k * n, 0.50 + 0.45 * al(), 0.07 + 0.04 * al(), (0.22 + 0.042 * Vw) * (0.7 + 0.7 * al()) * (1 + 0.45 * fort), 0.93, 0.965, 0.975, 0.70 + 0.30 * e);
           }
           w.pg += dt * q * 70 * e * (i < 2 ? 1 : 0.7);
           while (w.pg >= 1) {
             w.pg--; k = al() < 0.6 ? cote : -cote; n = Vw * (0.18 + 0.62 * al());
-            P.naitre(G.GOUTTE, px + sx * k * larg * 0.5 + fx * ray * (al() - 0.2), yE + 0.03, pz + sz * k * larg * 0.5 + fz * ray * (al() - 0.2), vv.x * (0.2 + 0.5 * al()) + sx * k * n, u * (0.5 + 1.0 * al()), vv.z * (0.2 + 0.5 * al()) + sz * k * n, 1.3, 0.0032 + 0.0075 * al() * al(), 0, 0.95, 0.975, 0.985, 0.80);
+            P.naitre(G.GOUTTE, px + sx * k * bo + fx * ray * (al() - 0.2), yE + 0.03, pz + sz * k * bo + fz * ray * (al() - 0.2), vv.x * (0.2 + 0.5 * al()) + sx * k * n, u * (0.5 + 1.0 * al()), vv.z * (0.2 + 0.5 * al()) + sz * k * n, 1.3, 0.0032 + 0.0075 * al() * al(), 0, 0.95, 0.975, 0.985, 0.80);
           }
           /* un voile de bruine reste derrière, quand on entre vite */
           w.ps += dt * q * 9 * e * lisse(3.5, 9, Vw);
@@ -1103,25 +1205,29 @@
       /* ---- la poussière : ce que la roue tasse en roulant, et bien plus ce qu’elle gratte en glissant. Deux temps : un jet serré au ras de la roue,
          puis le nuage qui s’ouvre, traîne et part au vent. Quand il emplit déjà l’image, on en fait moins */
       var pp = (pous[t] + (dur[t] ? 0.22 * w.terre : 0)) * sec;
+      /* le remous des deux trains balaie toute la largeur de la piste : derrière, la plus poussiéreuse des natures traversées compte pour 70 % */
+      if (i === 0) seche[s] *= exp(-dt / 0.3); if (pp > seche[s]) seche[s] = pp; if (i > 1 && prof < 0.01) pp = max(pp, 0.7 * seche[s]);
       if (pp > 0.012 && prof < 0.01) {
         e = 1.25 * pp * (0.95 * lisse(1.6, 12, V) * (0.55 + 0.45 * min(1.4, V / 11)) + 0.95 * min(1, gl / 4.5)) * (0.45 + 0.55 * min(1.3, ch)) * (i < 2 ? 0.40 : 1);
-        a = min(1, e * 1.25); n = min(5.5, gl * 0.36); k = 1 / (1 + 0.55 * max(0, P.surface - 1.0));
-        var gu = gl > 0.4 ? 1 / gl : 0, bs = ban >= 0 ? -1 : 1, bx = fx * bs, bz = fz * bs, cr = coul[t * 3] * 0.70 + 0.27, cv = coul[t * 3 + 1] * 0.70 + 0.245, cb = coul[t * 3 + 2] * 0.70 + 0.205, jx = gx * gu * n * 0.8 + bx * 0.7, jz = gz * gu * n * 0.8 + bz * 0.7, ra;
+        a = min(1, e * 1.25); n = min(5.5, gl * 0.36); k = 1 / (1 + 0.30 * max(0, P.surface - 3.0));
+        bx = ban >= 0 ? -fx : fx;
+        var gu = gl > 0.4 ? 1 / gl : 0, bz = ban >= 0 ? -fz : fz, cr = coul[t * 3] * 0.70 + 0.27, cv = coul[t * 3 + 1] * 0.70 + 0.245, cb = coul[t * 3 + 2] * 0.70 + 0.205, jx = gx * gu * n * 0.8 + bx * 0.7, jz = gz * gu * n * 0.8 + bz * 0.7, ra;
         w.pd += dt * q * (d2 > 60 * 60 ? 0.45 : 1) * 42 * sqrt(e) * k; w.pj += dt * q * (d2 > 45 * 45 ? 0 : 1) * 38 * sqrt(e) * k;
         while (w.pj >= 1) {
-          w.pj--; u = al() * dt; ra = 0.10 + 0.07 * al();
-          P.naitre(G.POUSSIERE, px + bx * 0.16 + sx * al2() * larg * 0.6 - vv.x * u, py + 0.06 + 0.10 * al(), pz + bz * 0.16 + sz * al2() * larg * 0.6 - vv.z * u, jx * (0.5 + al()) + vv.x * 0.42 + al2() * 0.5, 0.30 + 0.9 * al() * (0.4 + a) + 0.12 * n, jz * (0.5 + al()) + vv.z * 0.42 + al2() * 0.5, (0.55 + 0.55 * al()) * (0.8 + 0.4 * a), ra, 0.36 + 0.34 * al() + 0.05 * n, cr, cv, cb, min(0.85, (0.24 + 0.46 * a) * (0.6 + 0.7 * al())));
+          w.pj--; u = al() * dt; ra = 0.12 + 0.08 * al(); h = 0.52 + 0.26 * al();
+          P.porter(P.naitre(G.POUSSIERE, px + bx * 0.16 + sx * al2() * larg * 0.6 - vv.x * u, py + 0.06 + 0.10 * al(), pz + bz * 0.16 + sz * al2() * larg * 0.6 - vv.z * u, jx * (0.5 + al()) + vv.x * h + al2() * 0.6, 0.35 + 1.1 * al() * (0.4 + a) + 0.12 * n, jz * (0.5 + al()) + vv.z * h + al2() * 0.6,
+            (0.60 + 0.60 * al()) * (0.8 + 0.4 * a), ra, 0.42 + 0.38 * al() + 0.05 * n, cr, cv, cb, min(0.85, (0.24 + 0.46 * a) * (0.6 + 0.7 * al()))), vv.x * h, vv.z * h);
         }
         while (w.pd >= 1) {
-          w.pd--; u = al() * dt; ra = 0.26 + 0.18 * al();
-          P.naitre(G.POUSSIERE, px + bx * 0.30 + al2() * 0.22 - vv.x * u, py + 0.12 + 0.16 * al(), pz + bz * 0.30 + al2() * 0.22 - vv.z * u, jx * (0.3 + 0.7 * al()) + vv.x * 0.24 + al2() * 0.8, 0.20 + 1.55 * al() * al() * (0.5 + a) + 0.10 * n, jz * (0.3 + 0.7 * al()) + vv.z * 0.24 + al2() * 0.8,
-            (1.8 + 2.4 * al()) * (0.65 + 0.70 * a), ra, (0.90 + 1.05 * al()) * (0.72 + 0.62 * a) + 0.022 * V, cr, cv, cb, min(0.85, (0.20 + 0.46 * a) * (0.6 + 0.7 * al())));
+          w.pd--; u = al() * dt; ra = 0.34 + 0.24 * al(); h = 0.38 + 0.40 * al();
+          P.porter(P.naitre(G.POUSSIERE, px + bx * 0.30 + al2() * 0.24 - vv.x * u, py + 0.14 + 0.18 * al(), pz + bz * 0.30 + al2() * 0.24 - vv.z * u, jx * (0.3 + 0.7 * al()) + vv.x * h + al2() * 1.1, 0.40 + 2.2 * al() * al() * (0.5 + a) + 0.10 * n, jz * (0.3 + 0.7 * al()) + vv.z * h + al2() * 1.1,
+            (1.8 + 2.4 * al()) * (0.65 + 0.70 * a), ra, (0.95 + 1.05 * al()) * (0.72 + 0.62 * a) + 0.022 * V, cr, cv, cb, min(0.85, (0.20 + 0.46 * a) * (0.6 + 0.7 * al()))), vv.x * h, vv.z * h);
         }
         /* le voile : ce qui reste en l’air bien après le passage, et que le vent emmène */
-        w.pw += dt * q * (d2 > 80 * 80 ? 0 : 1) * 4.2 * e * k;
+        w.pw += dt * q * (d2 > 80 * 80 ? 0 : 1) * 7 * e * k;
         while (w.pw >= 1) {
-          w.pw--; u = al() * dt;
-          P.naitre(G.POUSSIERE, px + bx * 0.6 + al2() * 0.3 - vv.x * u, py + 0.45 + 0.35 * al(), pz + bz * 0.6 + al2() * 0.3 - vv.z * u, jx * 0.4 + vv.x * 0.20 + al2(), 0.55 + 0.7 * al(), jz * 0.4 + vv.z * 0.20 + al2(), 5.0 + 4.5 * al(), 0.55, (2.0 + 1.6 * al()) * (0.7 + 0.5 * a), cr, cv, cb, 0.16 + 0.26 * a);
+          w.pw--; u = al() * dt; h = 0.28 + 0.22 * al();
+          P.porter(P.naitre(G.POUSSIERE, px + bx * 0.6 + al2() * 0.3 - vv.x * u, py + 0.45 + 0.35 * al(), pz + bz * 0.6 + al2() * 0.3 - vv.z * u, jx * 0.4 + vv.x * h + al2(), 0.55 + 0.7 * al(), jz * 0.4 + vv.z * h + al2(), 5.0 + 4.5 * al(), 0.55, (2.0 + 1.6 * al()) * (0.7 + 0.5 * a), cr, cv, cb, 0.16 + 0.26 * a), vv.x * h, vv.z * h);
         }
       }
       /* ---- cailloux et mottes : seulement si le crampon arrache */
@@ -1219,7 +1325,7 @@
         if (j < 12) continue;
         m[nEv[s]] = h; nEv[s] = (nEv[s] + 1) % 12;
         f = borne((e.force || 0) / 2.2, 0, 2.2); vx = v.v ? v.v.x : 0; vz = v.v ? v.v.z : 0;
-        S.sonde(e.x, e.z, o); t = o.t | 0; if (t < 0 || t >= nN) t = 0; h = A.surfaceEau(e.x, e.z);
+        S.sonde(e.x, e.z, o, e.y); t = o.t | 0; if (t < 0 || t >= nN) t = 0; h = A.surfaceEau(e.x, e.z);
         if (e.t === 'reception' || e.t === 'retourne') {
           if (h > o.h + 0.05) R.effet('eau', e.x, h, e.z, 0.5 + f, vx * 0.4, 0, vz * 0.4);
           else { if (pous[t] * (1 - lisse(0.22, 0.62, humide(o))) > 0.04) R.effet('poussiere', e.x, o.h, e.z, min(2, 0.35 + f) * pous[t] * 1.5, vx * 0.35, 0, vz * 0.35, t); if (pier[t] > 0.2 && f > 0.4) R.effet('cailloux', e.x, o.h, e.z, f * pier[t] * 0.7, vx * 0.3, 0, vz * 0.3, t); }
@@ -1236,7 +1342,7 @@
       var f = v.racle || 0, vv = v.v || av, V = sqrt(vv.x * vv.x + vv.z * vv.z), o = A.so, l, k, x, z, t, h; if (!(f > 0.06) || V < 0.8) return;
       frot[s] += dt * Q.debit * 60 * min(1, f * 1.6) * lisse(0.8, 5, V);
       while (frot[s] >= 1) {
-        frot[s]--; l = al2() * 0.45; k = al2() * 0.14; x = v.x + av.x * l + dr.x * k; z = v.z + av.z * l + dr.z * k; S.sonde(x, z, o); t = o.t | 0; if (t < 0 || t >= nN || A.surfaceEau(x, z) > o.h) continue; h = al();
+        frot[s]--; l = al2() * 0.45; k = al2() * 0.14; x = v.x + av.x * l + dr.x * k; z = v.z + av.z * l + dr.z * k; S.sonde(x, z, o, v.y); t = o.t | 0; if (t < 0 || t >= nN || A.surfaceEau(x, z) > o.h) continue; h = al();
         if (h < sab[t] * 0.75) { k = al2() * 1.3; P.naitre(G.ETINCELLE, x, o.h + 0.03, z, vv.x * (0.35 + 0.5 * al()) + dr.x * k, 0.3 + 1.7 * al() * al(), vv.z * (0.35 + 0.5 * al()) + dr.z * k, 0.14 + 0.34 * al() * al(), 0.008 + 0.006 * al(), 0, 1, 1, 1, 1); }
         else if (al() < pous[t] * (1 - lisse(0.22, 0.62, humide(o)))) P.naitre(G.POUSSIERE, x, o.h + 0.06, z, vv.x * 0.35 + al2() * 0.6, 0.3 + 0.7 * al(), vv.z * 0.35 + al2() * 0.6, 1.0 + 1.4 * al(), 0.14, 0.5 + 0.5 * al(), coul[t * 3] * 0.70 + 0.27, coul[t * 3 + 1] * 0.70 + 0.245, coul[t * 3 + 2] * 0.70 + 0.205, 0.45);
       }
@@ -1246,7 +1352,7 @@
     /* un effet demandé à la main (chute de pierre, treuil, passage d’un autre) */
     R.effet = function (nom, x, y, z, force, dx, dy, dz, nature) {
       var f = borne(force === undefined ? 1 : +force, 0, 3), n, k, a, u, h, t = nature, q = Q.debit, w = A.so, r, v, b; dx = +dx || 0; dy = +dy || 0; dz = +dz || 0; if (!(f > 0)) return;
-      if (t === undefined) { S.sonde(x, z, w); t = w.t | 0; if (t < 0 || t >= nN) t = 0; }
+      if (t === undefined) { S.sonde(x, z, w, y); t = w.t | 0; if (t < 0 || t >= nN) t = 0; }
       r = coul[t * 3]; v = coul[t * 3 + 1]; b = coul[t * 3 + 2];
       if (nom === 'poussiere') {
         r = r * 0.70 + 0.27; v = v * 0.70 + 0.245; b = b * 0.70 + 0.205;
@@ -1280,16 +1386,16 @@
 
     /* les uniformes de l’eau : ceux du monde (partagés), ceux de la fenêtre fine, les nôtres */
     var U = A.U_eau = {
-      uTuiles: { value: null }, uTuilesT: { value: new V2(1, 1) }, uEauT: { value: 0 }, uOndes: { value: null }, uOndesO: { value: new V4(0, 0, 1, 0) }, uOndesC: { value: new V4(0, 0, 1, 0) }, uPortee: { value: new V4(90, 260, 0, 0) }, uTire: { value: new V4(0.006, 90, 700, 0) }, uPhare: { value: new V4(0, 0, 0, 0) }, uPhareDir: { value: new V3(0, 0, -1) },
+      uTuiles: { value: null }, uTuilesT: { value: new V2(1, 1) }, uEauT: { value: 0 }, uOndes: { value: null }, uOndesO: { value: new V4(0, 0, 1, 0) }, uOndesC: { value: new V4(0, 0, 1, 0) }, uPortee: { value: new V4(90, 260, S.cote || 2560, 45) }, uTire: { value: new V4(0.006, 90, 700, 0) }, uPhare: { value: new V4(0, 0, 0, 0) }, uPhareDir: { value: new V3(0, 0, -1) },
       /* eau claire des gorges calcaires : par mètre de chemin, le rouge s’éteint six fois plus vite que le vert */
-      uAbsorbe: { value: new V3(0.400, 0.070, 0.132) }, uLueur: { value: new V3(0.010, 0.050, 0.041) }, uCaustique: { value: new V3(0, 0, 0) }, uReseau: { value: null },
+      uAbsorbe: { value: new V3(0.400, 0.070, 0.132) }, uLueur: { value: new V3(0.010, 0.050, 0.041) }, uProfond: { value: new V3(0.013, 0.044, 0.048) }, uCaustique: { value: new V3(0, 0, 0) }, uReseau: { value: null },
       uLit: { value: new V3(0.34, 0.325, 0.275) }, uRive: { value: new V3(0.37, 0.345, 0.285) }, uFeuille: { value: new V3(0.050, 0.072, 0.030) },
-      uCorps: { value: new V4(0, 0, 0, 0) }, uCorpsR: { value: new V4(0.62, 0.42, 1.0, 0) }
+      uDerive: { value: new V4(0, 0, 0, 0) }, uCorps: { value: new V4(0, 0, 0, 0) }, uCorpsR: { value: new V4(0.62, 0.42, 1.0, 0) }
     };
     ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uPixel', 'uVagues', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uVent', 'uMer', 'uPluie', 'uNuit'].forEach(function (n) { U[n] = mu[n]; });
     if (W && W.uniformes) ['uFenH', 'uFenO', 'uFenC'].forEach(function (n) { U[n] = W.uniformes[n]; });
     else { U.uFenH = { value: null }; U.uFenO = { value: new V4(S.x0, S.z0, 0.125, 512) }; U.uFenC = { value: new V3(0, 0, 0) }; }
-    if (S.id === 'barnabe' || S.id === 'esterel') { U.uAbsorbe.value.set(0.95, 0.52, 0.80); U.uLueur.value.set(0.060, 0.058, 0.030); U.uLit.value.set(0.20, 0.15, 0.10); U.uRive.value.set(0.22, 0.18, 0.12); }   /* mares : une eau brune, troublée */
+    if (S.id === 'barnabe' || S.id === 'esterel') { U.uAbsorbe.value.set(0.95, 0.52, 0.80); U.uLueur.value.set(0.060, 0.058, 0.030); U.uProfond.value.copy(U.uLueur.value); U.uLit.value.set(0.20, 0.15, 0.10); U.uRive.value.set(0.22, 0.18, 0.12); }   /* mares : une eau brune, troublée */
 
     /* quand le terrain de Crampons est là (quad-decor.js), l’eau et la poussière prennent son jour, ses ombres et ses teintes */
     A.terrain = null;
@@ -1304,21 +1410,49 @@
     /* avant : le texte qui précède dans le nuanceur, où uReglage est peut-être déjà déclaré */
     A.oeil = function (avant) { return A.terrain && A.terrain.u.uReglage ? (avant.indexOf(' uReglage;') < 0 ? 'uniform vec4 uReglage;\n' : '') + OEIL : OEIL_NEUTRE; };
 
+    /* les ponts de la carte (js/sim/quad-ponts.js) : l’eau en reflète un, le plus proche. Ce module vient après nous : on lui laisse de quoi trouver le monde, le réseau de lumière et l’heure de l’eau */
+    A.ponts = [];
+    (function () {
+      var P = GG.sim.quadPonts, l = (S.carte && S.carte.meta && S.carte.meta.ponts) || S.ponts || [], i; if (!P || !P.plan) return;
+      for (i = 0; i < l.length; i++) { k = P.plan(l[i]); if (k && k.baies && k.baies.length <= 4) A.ponts.push(k); }
+      if (A.ponts.length) { U.uPontO = { value: new V4() }; U.uPontU = { value: new V4() }; U.uPontH = { value: new V4() }; U.uBaieC = { value: new V4() }; U.uBaieL = { value: new V4() }; U.uBaieF = { value: new V4() }; U.uPontT = { value: new V3() }; }
+    })();
+    var pontVu = null; A.pontPres = false;                                     /* la caméra est près d’un pont : la chaussée compte alors comme un sol */
+    function choisirPont() {
+      var i, b = null, m = 1e9, d, p; for (i = 0; i < A.ponts.length; i++) { p = A.ponts[i]; d = A.cam.x - p.x1 - p.ux * p.L / 2; k = A.cam.z - p.z1 - p.uz * p.L / 2; d = sqrt(d * d + k * k); if (d < m) { m = d; b = p; } }
+      U.uPontO.value.w = 1 - lisse(260, 340, m); A.pontPres = m < b.L / 2 + 45; if (b === pontVu) return; pontVu = b;
+      U.uPontO.value.x = b.x1; U.uPontO.value.y = b.y1; U.uPontO.value.z = b.z1; U.uPontU.value.set(b.ux, b.uz, b.L, b.w); U.uPontH.value.set((b.y2 - b.y1) / b.L, b.cle, b.haut2, 0); if (b.genre === 'arcs') U.uPontT.value.set(0.35, 0.32, 0.265); else U.uPontT.value.set(0.36, 0.345, 0.31);
+      for (i = 0; i < 4; i++) { p = b.baies[i]; U.uBaieC.value.setComponent(i, p ? p.c : -1e5); U.uBaieL.value.setComponent(i, p ? p.l : 1); U.uBaieF.value.setComponent(i, p ? p.f : 0); }
+    }
+
     var eau = Eau(A);
+    if (o.scene.userData) o.scene.userData.quad = { monde: monde, renderer: o.renderer, reseau: U.uReseau, temps: U.uEauT };
     A.surfaceEau = function (x, z) { return eau.vide ? -1e9 : eau.altitude(x, z); };
     A.grains = Grains(A);
     A.ondes = Ondes(A, eau);
     A.goutte = function (x, z, a) { A.ondes.goutte(x, z, a); };
     A.traces = Traces(A);
-    var roues = Roues(A), temps = 0, plans = new Float32Array(20), mvp = new THREE.Matrix4(), avant = { x: 0, y: 0, z: -1 }, ms = 0, sujetV = null, geste = null, fini = false;
+    var roues = Roues(A), temps = 0, plans = new Float32Array(20), mvp = new THREE.Matrix4(), avant = { x: 0, y: 0, z: -1 }, ms = 0, sujetV = null, geste = null, fini = false, amorce = 3;
 
     /* préparation au calme : par tranches de quelques millisecondes, sans figer l’écran de chargement */
     E.prete = new Promise(function (oui) {
       (function suite() {
         if (mort) { oui(false); return; }
-        if (eau.avancer(9)) { fini = true; oui(true); } else setTimeout(suite, 0);
+        if (eau.avancer(9)) { fini = true; compiler(oui); } else setTimeout(suite, 0);
       })();
     });
+    /* tous les nuanceurs se préparent ici, contre la vraie scène (ses lumières comptent) : le premier gué et le premier nuage de poussière ne figent plus l’image */
+    function compiler(oui) {
+      var r = o.renderer, g = new THREE.Group(), t0 = maintenant(), l;
+      g.children = (eau.objets || []).concat(A.grains.objet, A.traces.objet);                                /* sans changer leur vrai parent */
+      try { l = r.compile(g, new THREE.PerspectiveCamera(), o.scene); } catch (e) { l = null; }
+      amorce = 3;
+      (function attendre() {
+        var reste = 0; if (mort) { oui(false); return; }
+        if (l && l.forEach && r.properties) l.forEach(function (m) { var p = r.properties.get(m).currentProgram; if (p && p.isReady && !p.isReady()) reste++; });
+        if (reste && maintenant() - t0 < 6000) setTimeout(attendre, 12); else oui(true);
+      })();
+    }
 
     /* les six plans du champ de vision, à partir de la caméra : a·x + b·y + c·z + d ≥ 0 dedans (les quatre côtés, puis le fond) */
     function lirePlans(camera) {
@@ -1337,6 +1471,7 @@
       else { p.copy(mu.uPhare.value); if (p.w > 0) U.uPhareDir.value.copy(mu.uPhareDir.value); }
     }
 
+    function tour16(v) { return v - 16 * floor(v / 16); }
     E.roue = function (i, etat, vehicule) { if (!mort && etat && vehicule) roues.roue(i, etat, vehicule); };
     E.effet = function (n, x, y, z, force, dx, dy, dz) { if (!mort) roues.effet(n, x, y, z, force, dx, dy, dz); };
 
@@ -1348,7 +1483,8 @@
       lirePlans(camera); lirePhares();
       if (!fini) eau.avancer(2);
       if (!eau.vide) {
-        eau.choisir(A.cam, plans);
+        eau.choisir(A.cam, plans); if (A.ponts.length) choisirPont();
+        e = U.uDerive.value; e.x = tour16(e.x + (eau.fx + 0.02) * dt); e.y = tour16(e.y + (eau.fz - 0.03) * dt); e.z = tour16(e.z + (eau.fx * 0.94 - 0.05) * dt); e.w = tour16(e.w + (eau.fz * 0.94 + 0.04) * dt);
         A.ondes.maj(dt, s.x, s.z);
         L = mu.uLumDir.value.y; U.uCaustique.value.x = 0.85 * lisse(0.12, 0.6, L) * lisse(0.4, 2.2, mu.uLumCoul.value.y);
         /* le véhicule du joueur se reflète dans l’eau et y porte son ombre */
@@ -1356,22 +1492,23 @@
       }
       A.grains.maj(dt, A.cam, avant, plans, temps, s);
       A.traces.maj();
+      if (amorce && fini) { amorce--; eau.amorcer(); A.grains.amorcer(); A.traces.amorcer(); }                     /* les premières images dessinent tout une fois, pour rien */
       if (((temps * 2) | 0) !== geste) { geste = (temps * 2) | 0; roues.menage(temps); }
       ms += (maintenant() - t0 - ms) * 0.05;
     };
 
     var bilan = { eau: {} };
     E.stats = function () {
-      bilan.particules = A.grains.n; bilan.vues = A.grains.vus || 0; bilan.reserve = Q.reserve; bilan.surface = A.grains.surface || 0; bilan.refus = A.grains.refus; bilan.naissances = A.grains.naissances; bilan.triangles = eau.triangles * 2 + (A.grains.vus || 0) * 2 + A.traces.triangles; bilan.appels = (eau.triangles ? 2 : 0) + (A.grains.vus ? 1 : 0) + (A.traces.pose ? 1 : 0);
+      bilan.particules = A.grains.n; bilan.vues = A.grains.vus || 0; bilan.reserve = Q.reserve; bilan.surface = A.grains.surface || 0; bilan.refus = A.grains.refus; bilan.naissances = A.grains.naissances; bilan.triangles = eau.triangles + eau.proches + (A.grains.vus || 0) * 2 + A.traces.triangles; bilan.appels = (eau.triangles ? 1 : 0) + (eau.proches ? 1 : 0) + (A.grains.vus ? 1 : 0) + (A.traces.pose ? 1 : 0);
       bilan.octets = (eau.octetsTex || 0) + A.grains.octets + A.ondes.octets; bilan.ms = ms; bilan.traces = A.traces.pose; bilan.eau.triangles = eau.triangles; bilan.eau.carreaux = eau.carreaux; bilan.eau.prete = fini; bilan.eau.vagues = A.ondes.actif; bilan.eau.sommets = eau.octets;
       return bilan;
     };
     if (monde.charge) monde.charge('effets', A.grains.octets + A.ondes.octets + 1100000);
     E.surfaceEau = A.surfaceEau;                                               /* altitude dessinée (m), ou −1e9 : pour la caméra, qui ne passe pas dessous */
-    E.vider = function () { A.grains.vider(); roues.oublier(); };              /* après un replacement ou un changement de lieu */
+    E.vider = function () { A.grains.vider(); roues.oublier(); amorce = 3; };              /* après un replacement ou un changement de lieu */
     E.detruire = function () {
       if (mort) return; mort = true;
-      eau.detruire(); A.ondes.detruire(); A.grains.detruire(); A.traces.detruire(); roues.oublier(); if (monde.charge) monde.charge('effets', 0);
+      eau.detruire(); A.ondes.detruire(); A.grains.detruire(); A.traces.detruire(); roues.oublier(); if (monde.charge) monde.charge('effets', 0); if (o.scene.userData && o.scene.userData.quad && o.scene.userData.quad.monde === monde) delete o.scene.userData.quad;
     };
     E._A = A; E._eau = eau; E._roues = roues;
     return E;

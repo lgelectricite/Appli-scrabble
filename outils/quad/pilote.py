@@ -5,19 +5,21 @@
 
 Idées directrices
 - Le corps est le « GEO-body_male_realistic » des Human Base Meshes (fondation Blender, CC0). Il ne se voit jamais : il sert de mannequin.
-- La posture de référence est celle d’un pilote de quad assis, coudes sortis, mains fermées sur des poignées de 32 mm : les os n’ont ensuite que de petits
-  angles à faire, et les plis simulés restent justes.
+- La posture de référence est celle d’un pilote de quad assis, coudes à peine écartés, mains fermées sur des poignées de 32 mm : les os n’ont ensuite que de petits
+  angles à faire, et les plis simulés restent justes. À droite, le pouce est posé derrière la gâchette des gaz (« pouce_gaz ») ; la main gauche est la main fermée.
 - Veste et pantalon : un patron taillé autour du mannequin debout, puis porté par une étoffe simulée pendant que le mannequin s’assied : mailles qui gardent leur
   longueur, raideur en flexion, frottement, contact avec le corps et avec elle-même (noyau en C, compilé au premier usage : il faut un compilateur, « cc » ou $CC).
   Les plis sont ceux d’une vraie étoffe épaisse tassée aux coudes, aux genoux, à la taille ; ceux que les mailles de 6 mm ne savent pas former se déduisent de
-  l’endroit et du sens où l’étoffe s’est tassée (« plis_fins »).
+  l’endroit et du sens où l’étoffe s’est tassée (« plis_fins »). Le bas du pantalon est enfilé dans la tige des bottes.
 - Casque, masque, bottes, gants, sac : formes pleines décrites par des champs de distance (raccords fondus, arêtes adoucies, jeux), maillées par « surface nets ».
 - Le maillage de jeu est tiré du modèle fin par réduction d’erreur quadrique qui respecte les coutures ; normales, rugosité et couleur sont cuites dessus, et l’occlusion
-  dans deux postures, assis et debout, pour que les plis qui s’ouvrent ne restent pas noirs. « hd » (facultatif) : les mêmes cartes en 2 048 points, paquet GGT1.
+  dans deux postures, assis et debout, pour que les plis qui s’ouvrent ne restent pas noirs ; ce que le sac couvre garde les trois quarts de sa lumière, puisque le lot
+  « sac » se cache dans un baquet. « hd » (facultatif) : les mêmes cartes en 2 048 points, paquet GGT1.
+- Les pièces minces ne se réduisent pas, elles se tracent (casquette, masque et écran, sangles, anse) : réduites, l’envers perçait l’endroit et le cadre mordait l’écran.
 
-Il faut Python 3 avec numpy, scipy, pillow et bpy (Blender, qui lit le corps de départ et dégrossit les réductions). Tout refaire prend une heure sur deux cœurs ;
+Il faut Python 3 avec numpy, scipy, pillow et bpy (Blender, qui lit le corps de départ et dégrossit les réductions). Tout refaire a pris 35 minutes sur deux cœurs ;
 une étape se refait seule, et SEULES=a,b ne refait que ces pièces (étapes casque et maquette). Le corps de départ se télécharge à part (adresse dans data/quad/CREDITS.md)
-et se décompresse dans $ATELIER/pilote/tele. PAS (mètres) règle la finesse des pièces pleines ; livrées avec 0.0016 (casque, sac), 0.0018 (bottes), 0.0012 (gants).
+et se décompresse dans $ATELIER/pilote/tele. PAS (mètres) impose la finesse des pièces pleines, pour un essai rapide.
 
 Repères : atelier (x à droite, y vers l’avant, z en haut) pendant la fabrication ; jeu (x à droite, y en haut, avant vers −z) dans le paquet et dans la cinématique.
 """
@@ -25,12 +27,12 @@ import json, math, os, struct, sys, time, zlib
 import numpy as np
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-DEPOT = os.path.dirname(os.path.dirname(ICI))
+DEPOT = os.environ.get('DEPOT', os.path.dirname(os.path.dirname(ICI)))
 ATELIER = os.environ.get('ATELIER', os.path.join(os.path.dirname(DEPOT), 'atelier'))
 BASE = os.path.join(ATELIER, 'pilote')
 TRAVAIL = os.path.join(BASE, 'travail')
 RENDUS = os.path.join(BASE, 'rendus')
-SORTIE = os.path.join(DEPOT, 'data', 'quad', 'vehicules')
+SORTIE = os.environ.get('SORTIE', os.path.join(DEPOT, 'data', 'quad', 'vehicules'))
 CORPS_BLEND = os.path.join(BASE, 'tele', 'human-base-meshes-bundle-v1.4.1', 'human_base_meshes_bundle.blend')
 FILS = 2
 
@@ -136,6 +138,7 @@ def qmat(q):                                                          # quaterni
 #   assise [x,y,z]      point de la selle sous le bassin
 #   decale [x,y,z]      déplacement du bassin par rapport à l’assise (se lever, reculer, se déhancher)
 #   tangage, roulis, lacet     inclinaison du buste par rapport à la référence (+ : vers l’avant, vers la droite, vers la gauche)
+#   coudes 0..1         les coudes : 0 comme dans la référence, 1 sortis et levés (debout, position d’attaque)
 #   mains {G:{p, axe}, D:…}    centre de la poignée et direction de la poignée, vers l’extérieur du guidon ; ou {poignet, dir} pour un bras libre ; « tour » impose l’angle
 #                              de la main autour de la poignée
 #   pieds {G:{p, q}, D:…}      point du repose-pied sous la semelle, rotation du pied (quaternion, absent : comme la référence)
@@ -206,7 +209,7 @@ def poser(S, e):
     for k, ie, ic in membres:
         # bras
         qm, w = bras[k]; ib = ie + 1; a0, b0, c0 = O[ib]['tete'], O[ib + 1]['tete'], O[ib + 2]['tete']; l1, l2 = cote_os(S, ib), cote_os(S, ib + 1)
-        pole = poles.get('bras' + k) or qrot(q[2], perp(moins(b0, a0), unit(moins(c0, a0))))
+        x = -1 if k == 'G' else 1; pole = poles.get('bras' + k) or qrot(q[2], melv(unit(perp(moins(b0, a0), unit(moins(c0, a0)))), unit([x * COUDE_SORTI[0], COUDE_SORTI[1], COUDE_SORTI[2]]), e.get('coudes', 0.0)))      # coudes le long du corps, ou sortis (attaque)
         c, w, ch = deux_os(t[ib], w, l1, l2, pole); y1, y2 = unit(moins(c, t[ib])), unit(moins(w, c))
         q[ib] = qmul(qrepere(ch, y1, vect(ch, y1)), qinv(O[ib]['repos'])); q[ib + 1] = qmul(qrepere(ch, y2, vect(ch, y2)), qinv(O[ib + 1]['repos']))
         t[ib + 1] = c; t[ib + 2] = w
@@ -227,11 +230,12 @@ def poser(S, e):
 
 
 def posture(avant, cote, debout, appui=0.0):
-    """de l’état de la physique (v.pilote : avant et cote −1..1, debout 0..1, appui en mètres) aux entrées « decale, tangage, roulis, lacet » de poser. Le buste se déplace d’un quart
-    de mètre, comme dans js/sim/quad-physique.js ; vers l’avant il se soulève de la selle : aucun coude ne se ferme à moins de 48°, guidon braqué compris ; la selle cède de 3 cm au plus"""
+    """de l’état de la physique (v.pilote : avant et cote −1..1, debout 0..1, appui en mètres) aux entrées « decale, tangage, roulis, lacet, coudes » de poser. Le buste se déplace d’un quart
+    de mètre, comme dans js/sim/quad-physique.js ; vers l’avant il se soulève de la selle : aucun coude ne se ferme à moins de 46°, guidon braqué compris ; la selle cède de 3 cm au plus.
+    Debout, c’est la position d’attaque : bassin en arrière, buste plongé, coudes sortis, genoux souples"""
     a, c, d = borne(avant, -1, 1), borne(cote, -1, 1), borne(debout, 0, 1); f, r = max(a, 0), max(-a, 0); m = abs(c)
-    return {'decale': [0.15 * c * (1 - 0.2 * f), max(-0.03, 0.24 * d + (0.10 * f + 0.03 * m) * (1 - 0.6 * d) + appui), -0.15 * f + 0.20 * r - 0.03 * d],
-            'tangage': math.radians(12 * d + 18 * f * (1 - 0.3 * d) + 2 * r + 2 * m * (1 - 0.5 * f)), 'roulis': math.radians(15 * c * (1 - 0.3 * f)), 'lacet': math.radians(-10 * c)}
+    return {'decale': [0.15 * c * (1 - 0.2 * f), max(-0.03, 0.24 * d + (0.10 * f + 0.03 * m) * (1 - 0.6 * d) + appui), -0.15 * f * (1 - 0.3 * d) + 0.20 * r * (1 - 0.5 * d) + 0.06 * d],
+            'tangage': math.radians(26 * d + 18 * f * (1 - 0.6 * d) + 2 * r + 2 * m * (1 - 0.5 * f)), 'roulis': math.radians(15 * c * (1 - 0.3 * f)), 'lacet': math.radians(-10 * c), 'coudes': max(d, 0.5 * f)}
 
 
 def matrices(S, P):
@@ -449,6 +453,7 @@ MARGE_GANT = 0.0014                                                   # épaisse
 SOUS_PIED = -0.022                                                    # dessous de la semelle, mannequin debout pieds nus à z = 0
 PRISE = {'oblique': 14.0, 'y': 0.080, 'x': 0.012}                     # la poignée barre la paume : angle (degrés), centre dans le repère de la main (m)
 POUCE = {'opposition': 56.0, 'rappel': 0.0, 'plier': (44.0, 62.0)}    # degrés
+POUCE_GAZ = {'opposition': 33.0, 'rappel': -34.5, 'plier': (78.0, 31.0)}      # pouce droit posé derrière la gâchette des gaz (bout du levier à 57 mm du milieu de la poignée vers l’intérieur, 21 mm dessous, 37 mm en arrière)
 
 
 def mat_axe(axe, a):
@@ -500,6 +505,16 @@ def fermer(v, P, noms, J):
     return p, c, a, T
 
 
+def pouce_gaz(p):
+    """main droite seulement : le pouce quitte la poignée pour la gâchette des gaz. p : pièce « gant » du jeu (v dans la posture de référence, l dans le repère de la main) ; rend ses nouveaux sommets"""
+    from scipy.spatial import cKDTree
+    W, ax, dos, lat = repere_main(); B = np.stack([lat, ax, dos]); z = np.load(tra('corps.npz')); noms = list(z['noms']); q = z['doigt_pouce']; R = json.load(open(tra('reference.json')))['pose']['q'][RANG['mainD']]; T = []
+    for A in (POUCE, POUCE_GAZ): T.append(poser_doigts(q[:1], np.zeros((1, len(noms))), noms, {'pouce': q}, {'pouce': [math.radians(A['opposition']), math.radians(A['rappel']), *(math.radians(x) for x in A['plier'])]})[1])
+    d = np.flatnonzero(z['v'][:, 0] > 0); i = d[cKDTree((np.load(tra('mannequin.npz'))['v'][d] - W) @ B.T).query(p['l'], k=4)[1]]; x = p['l'] @ B + W; o = np.zeros_like(x)
+    for k in (1, 2, 3): n = 'pouce%dD' % k; w = z['poids'][i, noms.index(n)].mean(1)[:, None]; (A0, t0, _), (A, t, _) = T[0][n], T[1][n]; o += w * ((x - t0) @ A0 @ A.T + t - x)
+    return p['v'] + vers_atelier(vers_jeu(o) @ qmat(np.array(R)).T)
+
+
 def etape_mains():
     z = np.load(tra('corps.npz')); v, f, P, noms = z['v'], z['f'], z['poids'].astype(float), list(z['noms']); J = {d: z['doigt_' + d] for d in DOIGTS}
     p, c, a, T = fermer(v, P, noms, J)
@@ -525,7 +540,8 @@ def etape_mains():
 # moyenne des trois quads (§ 5.2 du cahier), par rapport à l’assise, repère du jeu
 POIGNEE = (0.357, 0.243, -0.413); REPOSE = (0.360, -0.487, -0.167); RECUL_GUIDON = 9.0                             # recul des poignées, degrés
 BUSTE = {'bassin': -9.0, 'lombes': 9.0, 'thorax': 22.0, 'cou': 15.0, 'tete': 2.0}                               # inclinaison vers l’avant par rapport au mannequin debout, degrés
-OUVERTURE_PIED = 10.0; EXTENSION_POIGNET = 16.0
+OUVERTURE_PIED, PIQUE_PIED = 10.0, 3.5; EXTENSION_POIGNET = 16.0                                             # le pied : tourné vers l’extérieur, la pointe un peu plus basse que le talon
+COUDE_REPOS, COUDE_SORTI = (0.65, -0.76, 0.20), (1.0, -0.25, 0.35)  # côté où pointe le coude (vu de droite) : assis au repos ; debout, à l’attaque
 
 
 def pose_construite(S):
@@ -540,14 +556,14 @@ def pose_construite(S):
         t[ib] = plus(t[ie], qrot(q[ie], moins(O[ib]['tete'], O[ie]['tete']))); pr = S['prises']['main' + k]; g = [POIGNEE[0] * s, POIGNEE[1], POIGNEE[2]]; axe = [s * math.cos(a), 0, math.sin(a)]; qa = qentre(pr['axe'], axe); l1, l2 = cote_os(S, ib), cote_os(S, ib + 1)
         mieux = None
         for tour in range(-180, 180, 2):
-            qm = qmul(qaxe(axe, math.radians(tour)), qa); w = plus(g, qrot(qm, moins(O[ib + 2]['tete'], pr['p']))); c, w2, ch = deux_os(t[ib], w, l1, l2, [s * 1.0, -0.25, 0.35])
+            qm = qmul(qaxe(axe, math.radians(tour)), qa); w = plus(g, qrot(qm, moins(O[ib + 2]['tete'], pr['p']))); c, w2, ch = deux_os(t[ib], w, l1, l2, [s * COUDE_REPOS[0], COUDE_REPOS[1], COUDE_REPOS[2]])
             f = unit(perp(unit(moins(w, c)), axe)); m = unit(perp(qrot(qm, unit(moins(O[ib + 2]['bout'], O[ib + 2]['tete']))), axe)); ext = math.degrees(math.atan2(scal(vect(f, m), axe) * -s, scal(f, m)))
             if norme(moins(w, w2)) < 1e-6 and (mieux is None or abs(ext - EXTENSION_POIGNET) < mieux[0]): mieux = (abs(ext - EXTENSION_POIGNET), tour, qm, w, c, ch)
         _, tour, qm, w, c, ch = mieux; y1, y2 = unit(moins(c, t[ib])), unit(moins(w, c)); dire('main', k, 'tour', tour, 'coude', [round(x, 3) for x in c], 'poignet', [round(x, 3) for x in w], 'angle du coude %.0f°' % math.degrees(math.acos(-scal(y1, y2))))
         q[ib] = qmul(qrepere(ch, y1, vect(ch, y1)), qinv(O[ib]['repos'])); q[ib + 1] = qmul(qrepere(ch, y2, vect(ch, y2)), qinv(O[ib + 1]['repos'])); t[ib + 1] = c; t[ib + 2] = w; q[ib + 2] = qm
         y0 = unit(moins(O[ib + 2]['tete'], O[ib + 1]['tete'])); to = qtorsion(qmul(qinv(q[ib + 1]), qm), y0); q[ib + 1] = qmul(q[ib + 1], qaxe(y0, to * 0.5)); dire('  torsion de l’avant-bras %.0f°' % math.degrees(to))
         # jambe
-        p = S['prises']['pied' + k]['p']; qp = qaxe([0, 1, 0], math.radians(OUVERTURE_PIED) * s); w = plus([REPOSE[0] * s, REPOSE[1], REPOSE[2]], qrot(qp, moins(O[ic + 2]['tete'], p))); q[ic] = q[0]; t[ic] = plus(t[0], qrot(q[0], moins(O[ic]['tete'], O[0]['tete'])))
+        p = S['prises']['pied' + k]['p']; qp = qmul(qaxe([0, 1, 0], math.radians(OUVERTURE_PIED) * s), qaxe([-1, 0, 0], math.radians(PIQUE_PIED))); w = plus([REPOSE[0] * s, REPOSE[1], REPOSE[2]], qrot(qp, moins(O[ic + 2]['tete'], p))); q[ic] = q[0]; t[ic] = plus(t[0], qrot(q[0], moins(O[ic]['tete'], O[0]['tete'])))
         l1, l2 = cote_os(S, ic), cote_os(S, ic + 1); c, w2, ch = deux_os(t[ic], w, l1, l2, [s * 0.24, 0.35, -1.0]); y1, y2 = unit(moins(c, t[ic])), unit(moins(w, c)); dire('jambe', k, 'hanche', [round(x, 3) for x in t[ic]], 'genou', [round(x, 3) for x in c], 'cheville', [round(x, 3) for x in w], 'angle du genou %.0f°' % math.degrees(math.acos(-scal(y1, y2))))
         q[ic] = qmul(qrepere(ch, y1, vect(ch, y1)), qinv(O[ic]['repos'])); q[ic + 1] = qmul(qrepere(ch, y2, vect(ch, y2)), qinv(O[ic + 1]['repos'])); t[ic + 1] = c; t[ic + 2] = w; q[ic + 2] = qp
         y0 = unit(moins(O[ic + 2]['tete'], O[ic + 1]['tete'])); to = qtorsion(qmul(qinv(q[ic + 1]), qp), y0); q[ic + 1] = qmul(q[ic + 1], qaxe(y0, to * 0.5)); dire('  torsion du tibia %.0f°' % math.degrees(to))
@@ -651,12 +667,21 @@ def equiper(v, n):
         x = (q - np.array(c)) / np.array(r); r2 = (x ** 2).sum(1); return e * rampe(1.0, 0.35, r2) * rampe(-0.1, 0.55, m @ (np.array(d) / np.linalg.norm(d)))
     G = np.array(ARTIC['genou']); C = np.array(ARTIC['coude']); E = np.array(ARTIC['epaule'])
     h += bosse(G + [0.0, 0.055, -0.005], (0.075, 0.09, 0.125), 0.016, (0.15, 1, 0)); h += bosse(C + [0.0, -0.045, -0.01], (0.07, 0.08, 0.11), 0.010, (0.35, -1, 0)); h += bosse(E + [0.03, -0.005, 0.02], (0.085, 0.09, 0.075), 0.007, (0.8, 0, 0.8))
-    return v + n * h[:, None]
+    v = v + n * h[:, None]
+    # pare-pierres sous la veste : une plaque bombée d’un seul tenant, qui efface la musculature du mannequin
+    pl = 0.166 - 1.5 * v[:, 0] ** 2 - 2.1 * (v[:, 2] - 1.24) ** 2; k = (n[:, 1] > 0.05) & (v[:, 2] > 1.02) & (v[:, 2] < 1.43) & (np.abs(v[:, 0]) < 0.165) & (part_bras(v) < 0.3)
+    e = pl - v[:, 1]; v[:, 1] += np.where(k, 0.5 * (e + np.sqrt(e * e + 0.006 ** 2)) - 0.0005, 0) * rampe(0.165, 0.135, np.abs(v[:, 0]))
+    # ceinture lombaire et doublure : la taille n’est pas celle d’un nageur
+    t = np.c_[v[:, 0], v[:, 1] - 0.02]; l = np.linalg.norm(t, axis=1); c = np.abs(t[:, 0]) / np.maximum(l, 1e-6); g = (0.012 + 0.016 * c ** 2) * rampe(0.93, 1.02, v[:, 2]) * rampe(1.24, 1.12, v[:, 2]) * (1 - part_bras(v)) * (np.abs(v[:, 0]) < 0.24); v[:, :2] += t / np.maximum(l, 1e-6)[:, None] * g[:, None]
+    # fond de culotte : le rembourrage passe d’une fesse à l’autre
+    fo = -interp(v[:, 2], (0.76, 0.020), (0.78, 0.050), (0.81, 0.086), (0.84, 0.103), (0.87, 0.110), (0.90, 0.113), (0.93, 0.109), (0.96, 0.099), (1.00, 0.085)); k = (v[:, 1] < 0.03) & (np.abs(v[:, 0]) < 0.075) & (v[:, 2] > 0.785) & (v[:, 2] < 1.0) & (n[:, 1] < 0.35); e = v[:, 1] - fo
+    v[:, 1] -= np.where(k, np.maximum(e, 0), 0) * rampe(0.785, 0.815, v[:, 2]) * rampe(1.0, 0.95, v[:, 2]) * rampe(0.075, 0.055, np.abs(v[:, 0])); return v
 
 
 def etape_equipe():
     z = np.load(tra('mannequin.npz')); v = z['v']; n = normales(v, z['f']); np.savez_compressed(tra('equipe.npz'), v=equiper(v, n), f=z['f'], poids=z['poids'])
-    z = np.load(tra('corps_fin.npz')); w = equiper(z['v'], z['n']); np.savez_compressed(tra('equipe_fin.npz'), v=w, n=z['n'])
+    z = np.load(tra('corps_fin.npz')); v, n = z['v'], z['n']; a = np.cross(n, np.where(np.abs(n[:, :1]) < 0.7, [[1.0, 0, 0]], [[0, 1.0, 0]])); a /= np.linalg.norm(a, axis=1)[:, None]; b = np.cross(n, a); e = 0.0012
+    m = np.cross(equiper(v + a * e, n) - equiper(v - a * e, n), equiper(v + b * e, n) - equiper(v - b * e, n)); m *= np.sign((m * n).sum(1))[:, None]; np.savez_compressed(tra('equipe_fin.npz'), v=equiper(v, n), n=m / np.maximum(np.linalg.norm(m, axis=1), 1e-15)[:, None])     # les normales suivent les protections
 
 
 def champ_vetement(h, bas, haut, sigma):
@@ -670,8 +695,8 @@ def champ_vetement(h, bas, haut, sigma):
 
 
 def patron_veste(h=0.006):
-    (F, F2), g, m, o = champ_vetement(h, (-0.50, -0.24, 0.76), (0.50, 0.24, 1.58), (0.011, 0.026)); s, d = sur_bras(g); a = part_bras(g); b = rampe(1.42, 1.34, g[:, 2]) * (1 - a); F = F.ravel() * (1 - b) + F2.ravel() * b
-    e_b = interp(s, (0, 0.012), (0.10, 0.017), (L_BRAS[0], 0.018), (0.40, 0.017), (0.47, 0.012), (0.55, 0.0075)); e_t = interp(g[:, 2], (0.78, 0.026), (0.90, 0.028), (1.00, 0.032), (1.10, 0.030), (1.24, 0.020), (1.36, 0.011), (1.44, 0.008), (1.50, 0.013), (1.58, 0.018))
+    (F, F2), g, m, o = champ_vetement(h, (-0.50, -0.24, 0.76), (0.50, 0.24, 1.58), (0.011, 0.026)); s, d = sur_bras(g); a = part_bras(g); b = rampe(1.42, 1.34, g[:, 2]) * (1 - a) * rampe(0.105, 0.150, d); F = F.ravel() * (1 - b) + F2.ravel() * b    # le creux de l’aisselle reste creux : l’emmanchure s’ouvre haut
+    e_b = interp(s, (0, 0.009), (0.10, 0.0105), (L_BRAS[0], 0.012), (0.40, 0.0095), (0.47, 0.0080), (0.55, 0.0065)); e_t = interp(g[:, 2], (0.78, 0.020), (0.90, 0.022), (1.00, 0.026), (1.10, 0.025), (1.24, 0.018), (1.36, 0.011), (1.44, 0.008), (1.50, 0.013), (1.58, 0.018))
     G = F - (e_t * (1 - a) + e_b * a); v, q = filets(G.reshape(m).astype(np.float32), h, o); return v, q
 
 
@@ -679,7 +704,7 @@ def patron_pantalon(h=0.006):
     (F,), g, m, o = champ_vetement(h, (-0.34, -0.24, 0.28), (0.34, 0.24, 1.12), (0.013,)); s, d = sur_jambe(g); q = droite(g)
     e_j = interp(s, (0, 0.016), (0.12, 0.019), (0.30, 0.018), (L_JAMBE[0], 0.014), (0.52, 0.012), (0.58, 0.008), (0.66, 0.005)); e_t = interp(g[:, 2], (0.78, 0.018), (0.90, 0.015), (1.0, 0.010), (1.1, 0.008)); a = rampe(0.90, 0.80, g[:, 2])
     # entrejambe un peu bas : une étoffe tendue entre les cuisses
-    r = np.sqrt((g[:, 0] / 1.0) ** 2 + ((g[:, 2] - 0.835) / 0.9) ** 2 + ((g[:, 1] - 0.005) / 1.25) ** 2); G = F.ravel() - (e_t * (1 - a) + e_j * a); k = 0.03; b = r - 0.062; w = np.clip(0.5 + 0.5 * (b - G) / k, 0, 1); G = b * (1 - w) + G * w - k * w * (1 - w)
+    r = np.sqrt((g[:, 0] / 1.0) ** 2 + ((g[:, 2] - 0.862) / 0.9) ** 2 + ((g[:, 1] - 0.005) / 1.25) ** 2); G = F.ravel() - (e_t * (1 - a) + e_j * a); k = 0.022; b = r - 0.046; w = np.clip(0.5 + 0.5 * (b - G) / k, 0, 1); G = b * (1 - w) + G * w - k * w * (1 - w)
     v, q = filets(G.reshape(m).astype(np.float32), h, o); return v, q
 
 
@@ -694,14 +719,17 @@ def trancher(v, q, plans):
     e = aretes(f); n, l = sparse.csgraph.connected_components(sparse.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v), len(v))), directed=False); c = np.bincount(l).argmax(); f = f[l[f[:, 0]] == c]; return compacter(v, f)
 
 
-OURLET, OURLET_FINI = 0.845, 0.868                                    # bas de la veste, mannequin debout : tel que simulé, puis une fois coupé net (l’étoffe se chiffonne contre la selle)
+OURLET, OURLET_PENTE, BANDE = 0.938, 0.42, 0.036                      # bas de la veste, mannequin debout : hauteur au milieu, relevée vers l’avant (l’étoffe monte sur les cuisses) ; hauteur de la ceinture élastique
+
+
+def sur_ourlet(p): return (p[:, 2] - OURLET - OURLET_PENTE * p[:, 1]) / math.sqrt(1 + OURLET_PENTE ** 2)          # distance au-dessus du bas de la veste, mannequin debout
 
 
 def etape_patrons(h=0.006, suf=''):
     blender(); W = np.array(ARTIC['poignet']); E = np.array(ARTIC['coude']); u = (W - E) / np.linalg.norm(W - E); v, q = patron_veste(h); dire('veste brute', len(v)); pl = []
     for s in (1, -1):
         c = (W - u * 0.010) * [s, 1, 1]; pl.append((c, u * [s, 1, 1], (lambda s: lambda p: p.x * s > 0.25)(s)))
-    pl.append(((0, 0.02, 1.505), (0, 0.18, 1), lambda p: p.z > 1.40)); pl.append(((0, 0, OURLET), (0, -0.12, -1), lambda p: abs(p.x) < 0.27 and p.z < 0.98)); v, q = trancher(v, q, pl); np.savez_compressed(tra('patron_veste%s.npz' % suf), v=v, f=q); dire('veste', len(v), len(q), v.min(0).round(3), v.max(0).round(3))
+    pl.append(((0, 0.02, 1.505), (0, 0.18, 1), lambda p: p.z > 1.40)); pl.append(((0, 0, OURLET), (0, OURLET_PENTE, -1), lambda p: abs(p.x) < 0.27 and p.z < 1.07)); v, q = trancher(v, q, pl); np.savez_compressed(tra('patron_veste%s.npz' % suf), v=v, f=q); dire('veste', len(v), len(q), v.min(0).round(3), v.max(0).round(3))
     G = np.array(ARTIC['genou']); A = np.array(ARTIC['cheville']); u = (A - G) / np.linalg.norm(A - G); v, q = patron_pantalon(h); pl = [((0, 0, 1.035), (0, 0, 1), lambda p: p.z > 0.9)]
     for s in (1, -1): pl.append(((G + u * 0.20) * [s, 1, 1], u * [s, 1, 1], (lambda s: lambda p: p.x * s > 0 and p.z < 0.6)(s)))
     v, q = trancher(v, q, pl); np.savez_compressed(tra('patron_pantalon%s.npz' % suf), v=v, f=q); dire('pantalon', len(v), len(q), v.min(0).round(3), v.max(0).round(3))
@@ -825,10 +853,10 @@ def etoffe(nom, x, f, repos, tenue, cible, corps, images, pas=24, flexion=1.4e-4
         t = min(1.0, (k + 1) / (images * pas)); p = x + v * h; p[:, 2] -= gravite * h * h * w; q = cible(t); p[fixe] = q[fixe]; p[mi] += (q[mi] - p[mi]) * tm
         N.flexions(len(t2), t2, d2, al2, w, p); N.flexions(len(t1), t1, d1, al1, w, p); N.liens(len(ci), ci, cj, l0, ct, cc, w, p)
         if soi: N.soi(nv, p, repos, w, soi)
+        if pousser is not None: pousser(p, w, k / pas - images)
         b, bn = corps(t); b, bn = np.ascontiguousarray(b), np.ascontiguousarray(bn); N.corps(nv, p, x, wc, len(b), b, b0, bn, epais, 0.022, frot[k > (images + 4) * pas]); b0 = b
         if obstacle is not None:
             sd, on = obstacle(p); g = (sd < epais * 0.5) & (w > 0); p[g] += (epais * 0.5 - sd[g])[:, None] * on[g]; gl = p[g] - x[g]; gl -= (gl * on[g]).sum(1)[:, None] * on[g]; p[g] -= 0.3 * gl
-        if pousser is not None: pousser(p, w, k / pas - images)
         v = (p - x) / h * math.exp(-frein * (3 if k > (images + calme * 0.5) * pas else 1) * h); vm = np.linalg.norm(v, axis=1); v *= np.minimum(1, 2.5 / np.maximum(vm, 1e-9))[:, None]; x = p
         if (k + 1) % (pas * 10) == 0:
             if temoin is not None: temoin[(k + 1) // pas] = x.copy()
@@ -836,8 +864,9 @@ def etoffe(nom, x, f, repos, tenue, cible, corps, images, pas=24, flexion=1.4e-4
     return x
 
 
-def etirer(v, le_long=1.05, haut=1.04, tour=1.02, taille=0.0):
-    """patron au repos : manches et corps plus longs que le mannequin, pour que l’étoffe fasse des plis"""
+def etirer(v, le_long=1.05, haut=1.04, tour=1.02, taille=0.0, dos=None):
+    """patron au repos : manches et corps plus longs que le mannequin, pour que l’étoffe fasse des plis ; dos : allongement propre au dos, que la posture courbe"""
+    haut = haut if dos is None else haut + (dos - haut) * rampe(0.05, -0.04, v[:, 1])
     q = droite(v); s, _ = sur_bras(v); a = part_bras(v); A, E, W = (np.array(ARTIC[k]) for k in ('epaule', 'coude', 'poignet')); u1 = (E - A) / np.linalg.norm(E - A); u2 = (W - E) / np.linalg.norm(W - E)
     dep = (le_long - 1) * (np.clip(s, 0, L_BRAS[0])[:, None] * u1 + np.clip(s - L_BRAS[0], 0, 1)[:, None] * u2); r = q + dep * a[:, None]; r[:, 2] -= (haut - 1) * np.clip(1.40 - q[:, 2], 0, 1) * (1 - a); r[:, 0] = np.where(a < 0.5, r[:, 0], r[:, 0]); m = 1 + (tour - 1 + taille * rampe(0.88, 1.00, q[:, 2]) * rampe(1.27, 1.12, q[:, 2])) * (1 - a)  # coupe droite : du mou à la taille
     r[:, 0] = r[:, 0] * m; r[:, 1] = (r[:, 1] - 0.02) * m + 0.02; r[:, 0] *= np.where(v[:, 0] < 0, -1, 1); return r
@@ -859,7 +888,13 @@ def coupe(v, w, k):
     S = json.load(open(tra('debout.json'))); P = json.load(open(tra('reference.json')))['pose']; return vers_atelier(deformer_dq(vers_jeu(v), w, S, intermediaire(S, P, k)))
 
 
-VESTE = dict(k0=0.35, le_long=1.12, haut=1.055, tour=1.03, taille=0.09, images=45, calme=30, remonte=0.020, flexion=7e-4)
+VESTE = dict(k0=0.35, le_long=1.14, haut=0.985, dos=1.030, tour=1.045, taille=0.045, images=45, calme=30, remonte=0.010, flexion=6e-4)
+
+
+def amorce(v, y, a):
+    """ondes de quelques millimètres d’où naissent les grands plis : tassement au-dessus de la ceinture, et biais du bas du sac vers les aisselles"""
+    x, h = v[:, 0], v[:, 2]; t = 0.0045 * np.sin(2 * np.pi * (h + 0.16 * np.abs(x) + 0.010 * np.sin(x * 31 + 1)) / 0.050) * rampe(BANDE, BANDE + 0.02, y) * rampe(1.13, 1.06, h)
+    b = 0.0040 * np.sin(2 * np.pi * (0.62 * np.abs(x) + 0.78 * h + 0.008 * np.sin(x * 17)) / 0.062) * rampe(1.05, 1.11, h) * rampe(1.33, 1.25, h) * rampe(0.07, 0.11, np.abs(x)); return (t + b) * (1 - a)
 
 
 def selle(p):
@@ -871,14 +906,18 @@ def selle(p):
 def etape_veste(h=None):
     ess = os.environ.get('ESSAI'); r = dict(VESTE); r.update(json.loads(os.environ.get('VESTE', '{}')))
     if ess and not os.path.exists(tra('patron_veste_%s.npz' % ess)): etape_patrons(float(ess), '_' + ess)
-    z = np.load(tra('patron_veste%s.npz' % ('_' + ess if ess else ''))); v, f = z['v'], z['f']; w = poids_proches(v); k0 = r.pop('k0'); corps, suivi, _ = corps_continu(k0, lambda p: 0.010 * rampe(0.99, 0.93, p[:, 2]), v); re = coupe(etirer(v, *(r.pop(c) for c in ('le_long', 'haut', 'tour', 'taille'))), w, k0)
-    # poignets et col tenus ; l’ourlet, serré par son cordon, reste accroché aux hanches un peu plus haut : l’étoffe blouse au-dessus
-    s, _ = sur_bras(v); a = part_bras(v); bas = (v[:, 2] < OURLET + 0.016 - 0.12 * v[:, 1]) & (a < 0.5); ep = np.where(((s > L_BRAS[1] - 0.020) & (a > 0.5)) | (v[:, 2] > 1.488), 1.0, 0.03 * bas); ra = 1 + 14 * rampe(OURLET + 0.045, OURLET + 0.022, v[:, 2] + 0.12 * v[:, 1]) * (1 - a) + 5 * rampe(0.016, 0.006, np.abs(v[:, 0])) * (v[:, 1] > 0.02) + 6 * a * rampe(L_BRAS[1] - 0.055, L_BRAS[1] - 0.035, s); ret = 0.03 * rampe(OURLET + 0.060, OURLET + 0.020, v[:, 2]) * (1 - a); T = {}
-    vc = v.copy(); vc[:, 2] += r.pop('remonte') * bas; x0 = coupe(vc, w, k0); d = re - x0; T_ = suivi(vc, w); cib = lambda t: T_(t) + d * (1 - rampe(0, 0.35, t)); x = re + np.random.default_rng(1).normal(size=re.shape) * 3e-4
+    z = np.load(tra('patron_veste%s.npz' % ('_' + ess if ess else ''))); v, f = z['v'], z['f']; w = poids_proches(v); k0 = r.pop('k0'); corps, suivi, _ = corps_continu(k0, lambda p: 0.009 * rampe(1.065, 1.035, p[:, 2]) * (p[:, 2] < 1.1), v); re = coupe(etirer(v, *(r.pop(c) for c in ('le_long', 'haut', 'tour', 'taille', 'dos'))), w, k0)
+    # poignets et col tenus ; en bas, la ceinture élastique serre les hanches par-dessus le pantalon : l’étoffe, plus longue, fronce et blouse au-dessus
+    s, _ = sur_bras(v); a = part_bras(v); y = sur_ourlet(v); bas = (y < BANDE) & (a < 0.5); ep = np.where(((s > L_BRAS[1] - 0.020) & (a > 0.5)) | (v[:, 2] > 1.488), 1.0, 0.35 * bas); ra = 1 + 14 * rampe(BANDE + 0.014, BANDE, y) * (1 - a) + 5 * rampe(0.016, 0.006, np.abs(v[:, 0])) * (v[:, 1] > 0.02) + 6 * a * rampe(L_BRAS[1] - 0.055, L_BRAS[1] - 0.035, s); ret = 0.10 * rampe(BANDE + 0.020, BANDE, y) * (1 - a); T = {}
+    vc = v.copy(); zq = np.load(tra('equipe.npz')); C = Champ(zq['v'], normales(zq['v'], zq['f'])); q = vc[bas]
+    for _ in range(3): sd = C(q); _, i = C.a.query(q, k=6, workers=FILS); no = C.n[i].mean(1); no[:, 2] *= 0.3; no /= np.linalg.norm(no, axis=1)[:, None]; q = q - no * (sd - 0.0145)[:, None]
+    # la ceinture tourne avec le bassin, pas avec les cuisses : assis, elle glisse vers le haut sur les fesses
+    wc = w.copy(); j = [RANG[c] for c in ('cuisseG', 'cuisseD', 'tibiaG', 'tibiaD')]; wc[np.ix_(np.flatnonzero(bas), j)] = 0; wc /= wc.sum(1)[:, None]
+    vc[bas] = q + [0, 0, r.pop('remonte')]; x0 = coupe(vc, wc, k0); d = re - x0; T_ = suivi(vc, wc); cib = lambda t: T_(t) + d * (1 - rampe(0, 0.35, t)); x = re + np.random.default_rng(1).normal(size=re.shape) * 3e-4 + normales(re, f) * amorce(v, y, a)[:, None]
     p = etoffe('veste', x, f, re, ep, cib, corps, retrait=ret, raide=ra, temoin=T, obstacle=selle, pousser=Sac().pousser, **r); np.savez_compressed(tra('veste_simu%s.npz' % ('_essai' if ess else '')), v=p, f=f, debout=v, poids=w)
 
 
-PANTALON = dict(k0=0.40, long=1.07, images=45, calme=30, flexion=7e-4)
+PANTALON = dict(k0=0.40, long=1.10, images=45, calme=30, flexion=5e-4)
 
 
 def etape_pantalon():
@@ -888,7 +927,7 @@ def etape_pantalon():
     # allongé le long de la jambe, et large à la fesse
     q = droite(v); s, _ = sur_jambe(v); a = rampe(0.93, 0.84, v[:, 2]); u = (G - np.array(ARTIC['hanche'])); u /= np.linalg.norm(u); e = q + (r.pop('long') - 1) * np.clip(s, 0, 0.62)[:, None] * u * a[:, None]; e[:, 0] *= np.where(v[:, 0] < 0, -1, 1); re = coupe(e, w, k0); x0 = coupe(v, w, k0)
     ep = np.where((v[:, 2] > 1.022) | ((s > L_JAMBE[0] + 0.182) & (v[:, 2] < 0.6)), 1.0, 0.0); T_ = suivi(v, w); d = re - x0; cib = lambda t: T_(t) + d * (1 - rampe(0, 0.35, t)); T = {}
-    p = etoffe('pantalon', re + np.random.default_rng(2).normal(size=re.shape) * 3e-4, f, re, ep, cib, corps, obstacle=selle, temoin=T, **r); np.savez_compressed(tra('pantalon_simu%s.npz' % ('_essai' if ess else '')), v=p, f=f, debout=v, poids=w)
+    p = etoffe('pantalon', re + np.random.default_rng(2).normal(size=re.shape) * 3e-4, f, re, ep, cib, corps, temoin=T, **r); np.savez_compressed(tra('pantalon_simu%s.npz' % ('_essai' if ess else '')), v=p, f=f, debout=v, poids=w)
 
 
 # ============================================================================================================ 6. formes pleines : champs de distance
@@ -930,7 +969,7 @@ def mailler(champ, h, bas, haut, miroir=False, precis=2):
 
 # ---------------------------------------------------------------------------------------------------------------- casque
 # Repère du casque : origine au milieu du crâne, x à droite, y vers l’avant, z en haut (mètres). Tête : demi-largeur 0,083, front +0,113, nuque −0,100, sommet +0,105, menton −0,140.
-CASQUE_O = (0.0, 0.040, 1.672)                                        # cette origine, sur le mannequin debout
+CASQUE_O, CASQUE_E = (0.0, 0.040, 1.672), 0.965                        # cette origine, sur le mannequin debout ; réduction : 25 cm de large, 29 de haut
 
 
 def courbe(x, *pts):
@@ -940,26 +979,30 @@ def courbe(x, *pts):
     return np.interp(x, g, PchipInterpolator(p[:, 0], p[:, 1])(g)).astype(np.float32)
 
 
+def cas_becquet(x): ax = np.abs(x); return 0.052 - 0.10 * ax - 0.55 * np.maximum(ax - 0.045, 0)      # hauteur de la lèvre du becquet, à l’arrière
+
+
 def cas_profil(x, y, z):
-    """volume lisse du casque : calotte, arête centrale, ceinture en retrait. Rend la distance approchée."""
+    """volume lisse du casque : calotte, deux arêtes du front à la nuque, becquet au-dessus de l’extracteur, ceinture en retrait. Rend la distance approchée."""
     ax = np.abs(x); yc = y - 0.003; R = longueur(x, yc, z)
-    def norme_(a, b1, b2, c1, c2, nh, nv):                               # demi-axes : x ; y avant, arrière ; z haut, bas
-        b = np.where(yc > 0, b1, b2); c = np.where(z > 0, c1, mel(c2, 0.235, pentes(yc, -0.075, 0.045))); nz = np.where(z > 0, nv, 2.6); r = norme_super(ax / a, yc / b, nh); return (r ** nz + np.abs(z / c) ** nz) ** (1 / nz)
-    f = lambda g: R * (1 - 1 / np.maximum(g, 1e-3)); d = f(norme_(0.1255, 0.150, 0.1490, 0.1440, 0.166, 2.16, 2.16))
-    # crête centrale : bande plus haute de 6 mm, qui se resserre vers la nuque
-    d = smin(d, f(norme_(0.060, 0.146, 0.1560, 0.1505, 0.166, 3.8, 2.10)), 0.005)
-    # ceinture : sous une ligne qui file des joues vers la nuque, la coque rentre de 5 mm par une marche adoucie
-    zs = -0.036 + 0.05 * np.clip(-y - 0.02, 0, 0.09) - 0.42 * np.clip(-y - 0.085, 0, 0.1); d = d + 0.0050 * pentes(zs - z, -0.0020, 0.0020) * pentes(y, 0.095, 0.03)
-    return d
+    b = np.where(yc > 0, 0.150, 0.149); c = np.where(z > 0, 0.1415, mel(0.158, 0.235, pentes(yc, -0.075, 0.045))); nz = np.where(z > 0, 2.16, 2.6); r = norme_super(ax / 0.1255, yc / b, 2.16); g = (r ** nz + np.abs(z / c) ** nz) ** (1 / nz); d = R * (1 - 1 / np.maximum(g, 1e-3))
+    # bande centrale : deux arêtes de 4,5 mm et un canal entre elles, du front à l’extracteur
+    an = np.degrees(np.arctan2(z, yc)); w = courbe(an, (0, 0.040), (45, 0.037), (90, 0.033), (130, 0.038), (180, 0.050)); lo = pentes(an, 26, 46) * pentes(an, 168, 154); d = d - lo * (0.0045 * pentes(ax, w + 0.003, w - 0.007) - 0.0036 * pentes(ax, w - 0.012, w - 0.020))
+    # ceinture : sous une ligne qui file des joues vers la nuque, la coque rentre de 5 mm par une marche adoucie ; en bas, à l’arrière, le bord s’évase
+    zs = courbe(y, (-0.16, -0.016), (-0.12, -0.024), (-0.06, -0.033), (0.0, -0.037), (0.09, -0.046)); d = d + 0.0050 * pentes(zs - z, -0.0020, 0.0020) * pentes(y, 0.095, 0.03); d = d - 0.0040 * pentes(z + 0.100, 0.024, 0.004) * pentes(y, -0.03, -0.09)
+    # becquet : une lèvre de 11 mm, qui se fond vers le haut et vers les côtés
+    e = z - cas_becquet(x); return d - 0.0115 * pentes(ax, 0.088, 0.040) * pentes(e, 0.066, 0.004) * pentes(e, -0.0012, 0.0012) * pentes(y, -0.05, -0.10)
 
 
-def cas_menton(x, y, z):
-    """mentonnière : un U tendu vers l’avant, plus haut sur les côtés"""
-    ax = np.abs(x); av = courbe(z, (-0.19, 0.166), (-0.168, 0.181), (-0.135, 0.200), (-0.105, 0.206), (-0.080, 0.200), (-0.055, 0.183), (-0.02, 0.150)); la = courbe(z, (-0.19, 0.093), (-0.15, 0.107), (-0.11, 0.115), (-0.06, 0.120), (0.0, 0.122))
-    yy = np.maximum(y, 0); r = norme_super(ax / la, yy / av, 2.16); dehors = (r - 1) * np.minimum(la, av) * 0.92; r2 = norme_super(ax / (la - 0.030), yy / (av - 0.034), 2.3); dedans = (1 - r2) * (np.minimum(la, av) - 0.03) * 0.92
-    # étrave : deux plans qui se rejoignent au centre ; joue creusée derrière les ouïes
-    dehors = smax(dehors, (y * 0.93 + ax * 0.367 - 0.2065 + 1.1 * np.clip(np.abs(z + 0.104) - 0.012, 0, 1) ** 1.3), 0.010); dehors = dehors + 0.0030 * pentes(longueur((y - 0.080) / 1.8, z + 0.098), 0.032, 0.008) + 0.006 * pentes(y, 0.070, 0.0) + 0.026 * pentes(y, 0.02, -0.06)
-    haut = z - (-0.061 + 0.030 * pentes(ax, 0.045, 0.098)); bas = cas_bas(x, y, z); d = smax(dehors, dedans, 0.004); d = smax(d, haut, 0.012); d = smax(d, bas, 0.012); return smax(d, -y - 0.060, 0.02)
+def cas_menton(x, y, z, peau=False):
+    """mentonnière : un U tendu vers l’avant, à l’étrave marquée, plus haut sur les côtés ; peau : distance à sa seule face extérieure"""
+    ax = np.abs(x); av = courbe(z, (-0.19, 0.182), (-0.165, 0.200), (-0.135, 0.221), (-0.105, 0.228), (-0.080, 0.219), (-0.055, 0.195), (-0.02, 0.150)); la = courbe(z, (-0.19, 0.088), (-0.15, 0.103), (-0.11, 0.112), (-0.06, 0.119), (0.0, 0.122))
+    yy = np.maximum(y, 0); r = norme_super(ax / la, yy / av, 2.10); dehors = (r - 1) * np.minimum(la, av) * 0.92; r2 = norme_super(ax / (la - 0.030), yy / (av - 0.036), 2.3); dedans = (1 - r2) * (np.minimum(la, av) - 0.03) * 0.92
+    # étrave : deux plans qui se rejoignent au centre, cassés à mi-hauteur ; joue creusée derrière les ouïes
+    dehors = smax(dehors, (y * 0.905 + ax * 0.425 - 0.2065 + 1.05 * np.clip(np.abs(z + 0.104) - 0.010, 0, 1) ** 1.25), 0.010); e = z + 0.092 - 0.16 * (y - 0.08); dehors = dehors + 0.0062 * pentes(np.abs(y - 0.074), 0.074, 0.030) * pentes(e, 0.010, -0.004) * pentes(e, -0.046, -0.010) + 0.006 * pentes(y, 0.070, 0.0) + 0.026 * pentes(y, 0.02, -0.06)
+    if peau: return dehors
+    haut = z - (-0.061 + 0.030 * pentes(ax, 0.045, 0.098)); bas = cas_bas(x, y, z); dedans = smin(dedans, smax(-(haut + 0.011), 0.138 - y, 0.004), 0.008); d = smax(dehors, dedans, 0.004);       # le dessus, fermé jusqu’au bord de la coque, sur 11 mm
+    d = smax(d, haut, 0.012); d = smax(d, bas, 0.012); return smax(d, -y - 0.060, 0.02)
 
 
 def cas_baie(x, y, z):
@@ -970,26 +1013,33 @@ def cas_baie(x, y, z):
 
 def cas_bas(x, y, z):
     """bord inférieur : remonte légèrement sous les oreilles, redescend à la nuque"""
-    return courbe(y, (-0.20, -0.096), (-0.14, -0.099), (-0.09, -0.113), (-0.03, -0.126), (0.03, -0.133), (0.09, -0.146), (0.15, -0.159), (0.20, -0.165), (0.24, -0.166)) - z
+    return courbe(y, (-0.20, -0.094), (-0.14, -0.096), (-0.09, -0.108), (-0.03, -0.120), (0.03, -0.127), (0.09, -0.137), (0.15, -0.147), (0.20, -0.152), (0.26, -0.151)) - z
 
 
-def cas_fentes(x, y, z):
-    """prises et sorties d’air : (distance, profondeur)"""
-    ax = np.abs(x); D = []
+def cas_bouche(x, y, z): w = np.maximum(0.040 - 0.16 * np.abs(z + 0.094), 0.012); return np.where(y > 0, rect_rond(np.abs(x) / w * 0.040, z + 0.104, 0.040, 0.0175, 0.008), 1.0)     # la prise d’air de la mentonnière
+def cas_extracteur(x, y, z): return np.where(y < 0, rect_rond(np.abs(x), z - 0.0325, 0.031, 0.0145, 0.005), 1.0)                                      # la seule sortie d’air de l’arrière, sous le becquet
+
+
+def cas_fentes(x, y, z, petites=False):
+    """prises et sorties d’air (négatif : dedans) ; petites : sans la bouche ni l’extracteur. À l’arrière, une seule, centrale : deux paires de fentes y dessineraient un visage"""
+    ax = np.abs(x); D = [cas_bouche(x, y, z), cas_extracteur(x, y, z)]
     def fente(cx, cy, cz, l, h, an, r=0.004):                             # dans le plan tangent approché : u le long du tour, w en hauteur
         th = np.arctan2(ax, y); t0 = math.atan2(cx, cy); R = math.hypot(cx, cy); u = (th - t0) * R; w = z - cz; c, s = math.cos(an), math.sin(an); return rect_rond(u * c + w * s, -u * s + w * c, l / 2, h / 2, r)
-    D.append(fente(0.052, -0.135, 0.058, 0.044, 0.010, math.radians(24))); D.append(fente(0.050, -0.138, 0.036, 0.036, 0.009, math.radians(24)))     # sorties hautes, à l’arrière
-    D.append(np.where(y < 0, rect_rond(ax, z + 0.076, 0.030, 0.0060, 0.004), 1.0))                                                                 # sortie basse, nuque
-    D.append(fente(0.092, 0.150, -0.118, 0.040, 0.010, math.radians(-16))); D.append(fente(0.080, 0.165, -0.100, 0.034, 0.008, math.radians(-16)))    # ouïes de la mentonnière
-    D.append(np.where(y > 0, rect_rond(ax, z + 0.103, 0.026, 0.0165, 0.006), 1.0))                                                                 # grille centrale
-    D.append(np.where(y > 0.03, rect_rond(ax - 0.030, z - 0.092, 0.014, 0.006, 0.004), 1.0))                                                       # entrées du front, sous la casquette
-    return np.minimum.reduce([np.broadcast_to(d, np.broadcast(x, y, z).shape) for d in D])
+    D.append(fente(0.094, 0.152, -0.117, 0.044, 0.0105, math.radians(-14))); D.append(fente(0.086, 0.168, -0.098, 0.034, 0.0085, math.radians(-14)))    # ouïes de la mentonnière
+    D.append(np.where(y > 0.03, rect_rond(ax, z - 0.086, 0.024, 0.0050, 0.004), 1.0))                                                              # entrée du front, sous la casquette
+    return np.minimum.reduce([np.broadcast_to(d, np.broadcast(x, y, z).shape) for d in (D[2:] if petites else D)])
 
 
 def champ_coque(x, y, z, simple=False):
     """simple, ici et plus bas : le volume seul, sans les détails que la cuisson rendra (pour le maillage de jeu)"""
-    c = cas_profil(x, y, z); c = smax(c, cas_bas(x, y, z), 0.007); m = cas_menton(x, y, z); b = cas_baie(x, y, z); c = smax(c, -b, 0.006); d = smin(c, m, 0.030)
-    d = smax(d, -b, 0.005); f = 1.0 if simple else cas_fentes(x, y, z); prof = cas_profil(x, y, z); creux = np.where(y > 0.09, smin(prof, m, 0.030), prof); d = smax(d, -np.maximum(f, -(creux + 0.009)), 0.0025)   # fentes profondes de 9 mm
+    prof = cas_profil(x, y, z); c = smax(prof, cas_bas(x, y, z), 0.007); m = cas_menton(x, y, z); b = cas_baie(x, y, z); c = smax(c, -b, 0.006); d = smin(c, m, 0.030)
+    d = smax(d, -b, 0.005); creux = np.where(y > 0.09, smin(prof, cas_menton(x, y, z, True), 0.030), prof); bo, ex = cas_bouche(x, y, z), cas_extracteur(x, y, z)
+    if simple: d = smax(d, -np.maximum(bo, -(creux + 0.010)), 0.003); d = smax(d, -np.maximum(ex + 0.001, -(creux + 0.008)), 0.003)
+    else:
+        d = smax(d, -np.maximum(cas_fentes(x, y, z), -(creux + 0.009)), 0.0025); d = smax(d, -np.maximum(bo, -(creux + 0.0125)), 0.0030)      # fentes profondes de 9 mm, bouche de 12
+        # grille de la bouche, en retrait ; lames de l’extracteur, inclinées
+        gr = np.minimum(np.abs(np.mod(z + 0.1040 + 0.0055, 0.0110) - 0.0055) - 0.0016, np.abs(np.mod(x + 0.0095, 0.0190) - 0.0095) - 0.0014); d = np.minimum(d, smax(smax(gr, np.abs(creux + 0.0068) - 0.0020, 0.001), bo - 0.004, 0.001))
+        la = np.minimum(np.abs(z - 0.0270 - 0.35 * (creux + 0.005)), np.abs(z - 0.0385 - 0.35 * (creux + 0.005))) - 0.0017; d = np.minimum(d, smax(smax(la, np.abs(creux + 0.0058) - 0.0042, 0.0012), smax(ex - 0.004, np.abs(x) - 0.028, 0.001), 0.001))
     # ouverture du cou
     r = norme_super(x / 0.092, (y + 0.004) / np.where(y > 0, 0.150, 0.104), 2.3); cou = np.maximum((r - 1) * 0.09, z + 0.045); return smax(d, -cou, 0.006)
 
@@ -1001,23 +1051,36 @@ def champ_doublure(x, y, z):
 
 
 # casquette : nappe z(x, y) sur un contour en plan
-def cq_hauteur(x, y):
-    ax = np.abs(x); zc = courbe(y, (-0.02, 0.146), (0.03, 0.1525), (0.09, 0.1595), (0.15, 0.1650), (0.21, 0.1655), (0.262, 0.1600), (0.29, 0.155)); D = courbe(y, (-0.02, 0.105), (0.02, 0.095), (0.05, 0.082), (0.09, 0.058), (0.14, 0.041), (0.20, 0.030), (0.27, 0.024))
-    t = np.clip((ax - 0.040) / 0.080, 0, 1.3); return zc - D * t ** 1.75 + 0.0022 * pentes(ax, 0.0125, 0.0085)
+def cas_sommet(x, y): return 0.1415 * np.maximum(1 - norme_super(np.abs(x) / 0.1255, (y - 0.003) / 0.150, 2.16) ** 2.16, 0.02) ** (1 / 2.16)                # hauteur de la calotte
+
+
+def cq_hauteur(x, y, simple=False):
+    """la nappe descend de 15° vers la pointe ; en arrière elle se plaque à 4 mm de la coque ; deux nervures prolongent celles du casque (simple : à leur place, une bande bombée)"""
+    ax = np.abs(x); zc = courbe(y, (-0.02, 0.1535), (0.03, 0.1515), (0.06, 0.1490), (0.10, 0.1445), (0.15, 0.1355), (0.20, 0.1240), (0.25, 0.1105), (0.29, 0.0985)); D = courbe(y, (-0.02, 0.086), (0.02, 0.078), (0.05, 0.068), (0.09, 0.052), (0.14, 0.037), (0.20, 0.027), (0.27, 0.021))
+    t = np.clip((ax - 0.036) / 0.082, 0, 1.3); z = zc - D * t ** 1.7; k = pentes(y, 0.092, 0.050) * pentes(ax, 0.092, 0.055); z = z + (cas_sommet(x, y) + 0.0078 - z) * k
+    return z + 0.0032 * pentes(ax, 0.0440, 0.0220) if simple else z + 0.0040 * pentes(ax, 0.0350, 0.0290) - 0.0030 * pentes(ax, 0.0205, 0.0145)
+
+
+def cq_contour(x, y):
+    """bord de la casquette, en plan (négatif : dedans)"""
+    ax = np.abs(x); yr = 0.046 - 0.036 * np.clip(ax / 0.118, 0, 1.2) ** 2.0; w = courbe(y, (-0.02, 0.117), (0.03, 0.1225), (0.08, 0.1185), (0.14, 0.1085), (0.20, 0.0965), (0.245, 0.0845), (0.28, 0.071)); yf = 0.262 - 0.036 * np.clip(ax / 0.092, 0, 1.3) ** 2.4
+    return smax(smax(yr - y, ax - w, 0.016), y - yf, 0.028)
+
+
+def cq_pente(x, y): ax = np.abs(x); e = 0.002; gx = (cq_hauteur(ax + e, y) - cq_hauteur(ax - e, y)) / (2 * e); gy = (cq_hauteur(x, y + e) - cq_hauteur(x, y - e)) / (2 * e); return np.sqrt(1 + gx * gx + gy * gy)
 
 
 def champ_casquette(x, y, z, simple=False):
-    ax = np.abs(x); e = 0.002; zs = cq_hauteur(x, y); gx = (cq_hauteur(ax + e, y) - cq_hauteur(ax - e, y)) / (2 * e); gy = (cq_hauteur(x, y + e) - cq_hauteur(x, y - e)) / (2 * e); d = (z - zs) / np.sqrt(1 + gx * gx + gy * gy)
-    yr = 0.060 - 0.062 * np.clip(ax / 0.118, 0, 1.2) ** 2.0; w = courbe(y, (-0.02, 0.119), (0.03, 0.1265), (0.08, 0.1225), (0.14, 0.1165), (0.20, 0.1065), (0.245, 0.092), (0.28, 0.075)); yf = 0.266 - 0.034 * np.clip(ax / 0.092, 0, 1.3) ** 2.6
-    p = smax(smax(yr - y, ax - w, 0.020), y - yf, 0.030); bord = pentes(-p, 0.010, 0.004); ep = 0.0017 + 0.0010 * bord; d = smax(np.abs(d) - ep, p, 0.0022)
-    # deux passages d’air allongés de chaque côté, et le plot central qui tient la casquette au casque
-    for cy, l in () if simple else ((0.118, 0.019), (0.172, 0.016)): f = rect_rond((ax - 0.0815) * 0.97 + (y - cy) * 0.22, (y - cy) * 0.97 - (ax - 0.0815) * 0.22, 0.0055, l, 0.005); d = smax(d, -f, 0.002)
-    plot = smax(smax(longueur(x / 1.35, y - 0.0745) - 0.0105, z - zs, 0.002), 0.118 - z, 0.002); return smin(d, plot, 0.006)
+    ax = np.abs(x); zs = cq_hauteur(x, y); d = (z - zs) / cq_pente(x, y); p = cq_contour(x, y); bord = pentes(-p, 0.009, 0.005); ep = 0.0016 + 0.0012 * bord; d = smax(np.abs(d) - ep, p, 0.0022)
+    # deux passages d’air allongés de chaque côté
+    for cy, l in () if simple else ((0.110, 0.020), (0.165, 0.016)): f = rect_rond((ax - 0.0735 + 0.10 * (y - 0.11)) * 0.97 + (y - cy) * 0.22, (y - cy) * 0.97 - (ax - 0.0735 + 0.10 * (y - 0.11)) * 0.22, 0.0055, l, 0.005); d = smax(d, -f, 0.002)
+    # socle moulé : il descend jusqu’à la coque et porte la vis centrale
+    so = smax(smax(rect_rond(x, y - 0.0700, 0.026, 0.0190, 0.010), z - zs, 0.004), -(cas_profil(x, y, z) + 0.0020), 0.001); return smin(d, so, 0.009)
 
 
 def cas_env(x, y, z):
     """enveloppe tendue du casque, sur laquelle passe la sangle du masque : elle franchit les creux sans les suivre"""
-    yc = y - 0.003; R = longueur(x, yc, z); f = lambda a, b1, b2, h, v: R * (1 - 1 / np.maximum((norme_super(x / a, yc / np.where(yc > 0, b1, b2), h) ** v + np.abs(z / 0.20) ** v) ** (1 / v), 1e-3)); return smin(f(0.1262, 0.150, 0.1500, 2.16, 2.4), f(0.074, 0.146, 0.1568, 3.0, 2.4), 0.030) + 0.0012
+    yc = y - 0.003; R = longueur(x, yc, z); f = lambda a, b1, b2, h, v: R * (1 - 1 / np.maximum((norme_super(x / a, yc / np.where(yc > 0, b1, b2), h) ** v + np.abs(z / 0.20) ** v) ** (1 / v), 1e-3)); return f(0.1262, 0.150, 0.1500, 2.16, 2.4) + 0.0012
 
 
 def sangle_z(y): return courbe(y, (-0.18, -0.006), (-0.10, -0.005), (0.0, -0.003), (0.05, -0.004), (0.12, -0.006))
@@ -1034,6 +1097,11 @@ def champ_sangle(x, y, z):
 def mq_arc(x, y):
     """abscisse le long du masque et distance à sa face, vues de dessus"""
     ax = np.abs(x); yy = np.maximum(y - 0.030, 0); r = norme_super(ax / 0.1060, yy / 0.1290, 2.35); an = np.arctan2(ax / 0.1060, yy / 0.1290 + 1e-9); return an * 0.1195, (r - 1) * 0.112
+
+
+def mq_point(s, d, z):
+    """l’inverse : de l’abscisse, de la profondeur et de la hauteur au repère du casque"""
+    an = np.abs(s) / 0.1195; k = (1 + d / 0.112) / norme_super(np.sin(an), np.cos(an), 2.35); return np.stack(np.broadcast_arrays(np.sign(s) * 0.1060 * k * np.sin(an), 0.030 + 0.1290 * k * np.cos(an), z), -1)
 
 
 def mq_ecran(s, z, marge=0.0):
@@ -1054,7 +1122,7 @@ def champ_ecran(x, y, z):
 
 def champ_vis(x, y, z):
     ax = np.abs(x); d = 1.0
-    for c, n, r in (((0.1168, 0.022, 0.0615), (0.90, 0.02, 0.43), 0.0085), ((0.0, 0.0745, 0.1615), (0, -0.08, 1.0), 0.0085)):
+    for c, n, r in (((0.1185, 0.027, 0.0803), (0.83, -0.13, 0.54), 0.0078), ((0.0, 0.0645, 0.1465), (0, -0.01, 1.0), 0.0078)):
         c, n = np.array(c), np.array(n) / np.linalg.norm(n); a = (ax - c[0]) * n[0] + (y - c[1]) * n[1] + (z - c[2]) * n[2]; q = np.sqrt(np.maximum((ax - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2 - a * a, 0)); t = smax(q - r, np.abs(a) - 0.0030, 0.0016); t = smax(t, -np.maximum(q - 0.0036, 0.0006 - a), 0.0006); d = np.minimum(d, t)
     return d
 
@@ -1062,11 +1130,11 @@ def champ_vis(x, y, z):
 BORNES = ((-0.14, -0.175, -0.185), (0.14, 0.225, 0.17))
 PIECES_CASQUE = {'coque': (champ_coque, BORNES, 1.0, True), 'doublure': (champ_doublure, BORNES, 1.6, True), 'casquette': (champ_casquette, ((-0.135, -0.03, 0.04), (0.135, 0.275, 0.175)), 0.62, True),
                  'sangle': (champ_sangle, ((-0.14, -0.175, -0.045), (0.14, 0.10, 0.04)), 0.62, False), 'masque': (champ_masque, ((-0.125, 0.02, -0.065), (0.125, 0.165, 0.055)), 0.7, True),
-                 'ecran': (champ_ecran, ((-0.115, 0.03, -0.055), (0.115, 0.165, 0.045)), 0.55, True), 'vis': (champ_vis, ((-0.13, 0.0, 0.045), (0.13, 0.09, 0.175)), 0.6, True)}
+                 'ecran': (champ_ecran, ((-0.115, 0.03, -0.055), (0.115, 0.165, 0.045)), 0.55, True), 'vis': (champ_vis, ((-0.135, 0.0, 0.055), (0.135, 0.09, 0.165)), 0.6, True)}
 
 
 def etape_casque(h=None):
-    h = h or float(os.environ.get('PAS', 0.0012)); seules = [x for x in os.environ.get('SEULES', '').split(',') if x]; d = dict(np.load(tra('casque.npz'))) if seules else {}
+    h = h or float(os.environ.get('PAS', 0.0016)); seules = [x for x in os.environ.get('SEULES', '').split(',') if x]; d = dict(np.load(tra('casque.npz'))) if seules else {}
     for n, (c, (a, b), k, mi) in PIECES_CASQUE.items():
         if seules and n not in seules: continue
         v, q = mailler(c, h * k, a, b, mi); d[n + '_v'] = v; d[n + '_f'] = tris(q); dire('  %-10s %7d sommets' % (n, len(v)))
@@ -1081,7 +1149,7 @@ CHEVILLE_H = ARTIC['cheville'][2] - SOUS_PIED                         # hauteur 
 class Botte:
     def __init__(self):
         S = json.load(open(tra('reference.json')))['S']; O = S['os']; A, G, B = (vers_atelier(O[RANG[n]]['tete']) for n in ('tibiaD', 'tibiaD', 'piedD')); A = vers_atelier(O[RANG['piedD']]['tete']); K = vers_atelier(O[RANG['tibiaD']]['tete']); d = vers_atelier(O[RANG['piedD']]['bout']) - A
-        y = np.array([d[0], d[1], 0]); y /= np.linalg.norm(y); z = np.array([0, 0, 1.0]); x = np.cross(y, z); self.M = np.stack([x, y, z], 1); self.o = A - z * CHEVILLE_H   # monde = o + M·local
+        y = np.array([d[0], d[1], 0]); y /= np.linalg.norm(y); z = np.array([0, 0, 1.0]); x = np.cross(y, z); c, i = math.cos(math.radians(PIQUE_PIED)), math.sin(math.radians(PIQUE_PIED)); y, z = y * c - z * i, z * c + y * i; self.M = np.stack([x, y, z], 1); self.o = A - z * CHEVILLE_H   # monde = o + M·local
         self.u = self.M.T @ ((K - A) / np.linalg.norm(K - A)); e1 = np.array([1.0, 0, 0]) - self.u * self.u[0]; self.e1 = e1 / np.linalg.norm(e1); self.e2 = np.cross(self.u, self.e1); self.A = np.array([0, 0, CHEVILLE_H])
         if self.e2[1] < 0: self.e2 = -self.e2
     def tige(self, x, y, z):
@@ -1090,11 +1158,11 @@ class Botte:
     def forme(self, x, y, z):
         """volume lisse ; rend distance, hauteur, angle (0 devant, + dehors), abscisse le long du tour"""
         h, a, b = self.tige(x, y, z); cb = courbe(h, (-0.06, 0.004), (0.0, 0.000), (0.08, -0.015), (0.16, -0.022), (0.245, -0.026), (0.32, -0.024)); ca = courbe(h, (-0.06, 0.0), (0.1, 0.004), (0.25, 0.006), (0.32, 0.006))
-        ra = courbe(h, (-0.06, 0.036), (-0.02, 0.0415), (0.04, 0.0455), (0.09, 0.0520), (0.15, 0.0610), (0.21, 0.0670), (0.27, 0.0690), (0.32, 0.069)); rb = courbe(h, (-0.06, 0.050), (-0.02, 0.0560), (0.04, 0.0580), (0.09, 0.0600), (0.15, 0.0650), (0.21, 0.0700), (0.27, 0.0710), (0.32, 0.071))
+        ra = courbe(h, (-0.06, 0.041), (-0.02, 0.0465), (0.04, 0.0505), (0.09, 0.0555), (0.15, 0.0620), (0.21, 0.0670), (0.27, 0.0690), (0.32, 0.069)); rb = courbe(h, (-0.06, 0.054), (-0.02, 0.0600), (0.04, 0.0620), (0.09, 0.0635), (0.15, 0.0665), (0.21, 0.0700), (0.27, 0.0710), (0.32, 0.071))
         r = norme_super((a - ca) / ra, (b - cb) / rb, 2.25); t = (r - 1) * np.minimum(ra, rb); t = smax(t, -h - 0.045, 0.03); an = np.arctan2(a - ca, b - cb)
         # le pied
         w = courbe(y, (-0.090, 0.020), (-0.070, 0.0325), (-0.040, 0.0385), (0.010, 0.0395), (0.060, 0.0425), (0.110, 0.0510), (0.150, 0.0520), (0.185, 0.0455), (0.215, 0.028), (0.24, 0.015)); cx = courbe(y, (-0.09, 0.0), (0.02, 0.0), (0.12, 0.004), (0.18, 0.001), (0.24, -0.006))
-        ht = courbe(y, (-0.09, 0.120), (0.0, 0.135), (0.050, 0.128), (0.085, 0.110), (0.120, 0.0935), (0.155, 0.0815), (0.190, 0.0700), (0.215, 0.0560), (0.24, 0.045)); r = norme_super((x - cx) / w, (z - 0.012) / (ht - 0.012), 2.5); p = (r - 1) * np.minimum(w, ht - 0.012) * 0.95
+        ht = courbe(y, (-0.09, 0.120), (0.0, 0.135), (0.050, 0.128), (0.085, 0.107), (0.120, 0.0880), (0.155, 0.0735), (0.190, 0.0610), (0.215, 0.0490), (0.24, 0.040)); r = norme_super((x - cx) / w, (z - 0.012) / (ht - 0.012), 2.5); p = (r - 1) * np.minimum(w, ht - 0.012) * 0.95
         p = smax(p, longueur(np.maximum(np.abs(y - 0.070) - 0.120, 0) / 1.0, (x - cx) * 0.75, np.maximum(z - 0.04, 0) * 0.7) - 0.0365, 0.02); p = smax(p, 0.010 - z, 0.004)
         return smin(t, p, 0.045), h, an, y
 
@@ -1111,6 +1179,22 @@ def bt_plaques(B, x, y, z):
 
 
 BORNES_BOTTE = ((-0.145, -0.150, -0.004), (0.125, 0.33, 0.41))
+
+
+def enfiler(v, l, marge):
+    """le bas du pantalon est enfilé dans la tige des bottes : jusqu’au bord, l’étoffe passe à l’intérieur de la paroi (marge, en mètres, sous la peau de la botte) ; au-dessus, elle bouffe librement"""
+    B = Botte(); v = np.array(v, float)
+    for s in (1, -1):
+        k = np.flatnonzero((v[:, 0] * s > 0.10) & (l[:, 2] < 0.47)); p = (v[k] * [s, 1, 1] - B.o) @ B.M; d, h, an, _ = B.forme(p[:, 0], p[:, 1], p[:, 2]); haut = HAUT_BOTTE + 0.010 * np.cos(an)
+        e = np.maximum(d + marge - 1.2 * np.maximum(h - haut + 0.003, 0), 0) * rampe(0.47, 0.44, l[k, 2]); v[k] = ((p - e[:, None] * (np.sin(an)[:, None] * B.e1 + np.cos(an)[:, None] * B.e2)) @ B.M.T + B.o) * [s, 1, 1]
+    return v
+
+
+def poids_mollet(v, l, w):
+    """sous le genou, ce qui touche la botte suit le tibia et lui seul : l’étoffe ne traverse pas la tige quand la jambe se déplie"""
+    B = Botte(); w = np.array(w, float)
+    for s, c in ((1, 'D'), (-1, 'G')): k = np.flatnonzero((v[:, 0] * s > 0.10) & (l[:, 2] < 0.47)); p = (v[k] * [s, 1, 1] - B.o) @ B.M; h, _, _ = B.tige(p[:, 0], p[:, 1], p[:, 2]); x = rampe(0.285, 0.335, h)[:, None]; w[k] = x * w[k] + (1 - x) * un_os(len(k), 'tibia' + c)
+    return w
 SANGLES = ((0.060, 0.10), (0.128, 0.06), (0.196, 0.04))              # hauteur sur la tige, pente
 
 
@@ -1122,7 +1206,7 @@ def champ_botte(B, x, y, z, simple=False):
     # soufflet du cou-de-pied : plis qui rayonnent de la cheville
     if not simple: fi = np.arctan2(z - 0.082, y + 0.004); r = longueur(z - 0.082, y + 0.004); zone = pentes(np.abs(fi - 0.72), 0.62, 0.40) * pentes(r, 0.046, 0.060) * pentes(r, 0.110, 0.078) * pentes(np.abs(x), 0.052, 0.034); k = k + 0.0021 * zone * np.cos((fi + 0.10 * np.sin(x * 60)) * 2 * math.pi / 0.150)
     # brides et boucles
-    for hs, pe in () if simple else SANGLES: c = h - hs - pe * (s - 0.02); b = smax(d - 0.0072, smax(smax(np.abs(c) - 0.0095, np.abs(s - 0.030) - 0.078, 0.003), B.tige(x, y, z)[2] - 0.072, 0.003), 0.0016); k = np.minimum(k, b)
+    for hs, pe in () if simple else SANGLES: c = h - hs - pe * (s - 0.02); b = smax(d - 0.0072, smax(smax(np.abs(c) - 0.0108, np.abs(s - 0.0450) - 0.0935, 0.003), B.tige(x, y, z)[2] - 0.072, 0.003), 0.0016); k = np.minimum(k, b)
     if not simple: yb = y - 0.074 - 0.55 * (z - 0.100); c = np.abs(yb) - 0.0105; k = np.minimum(k, smax(smax(d - 0.0050, np.maximum(c, h - 0.045), 0.0016), 0.036 - z, 0.003))
     # semelle : débord, crampons
     w = courbe(y, (-0.095, 0.020), (-0.075, 0.0345), (-0.040, 0.0405), (0.010, 0.0400), (0.060, 0.0440), (0.110, 0.0535), (0.150, 0.0550), (0.185, 0.0490), (0.215, 0.034), (0.24, 0.015)); cx = courbe(y, (-0.09, 0.0), (0.02, 0.0), (0.12, 0.004), (0.18, 0.001), (0.24, -0.006))
@@ -1136,12 +1220,14 @@ def champ_boucles(B, x, y, z):
     """leviers d’aluminium sur le côté extérieur"""
     d, h, an, _ = B.forme(x, y, z); s = an * 0.064; k = 1.0
     for hs, pe in SANGLES:
-        c = h - hs - pe * (s - 0.02); u = s - 0.098; q = smax(rect_rond(u, c, 0.024, 0.0100 - 0.0024 * pentes(u, -0.004, 0.024), 0.004), np.abs(d - 0.0092 - 0.0016 * pentes(u, 0.0, 0.026)) - 0.0024, 0.0012); q = smax(q, -smax(rect_rond(u - 0.004, c, 0.0105, 0.0036, 0.002), 0.0095 - d, 0.001), 0.0008); q = np.minimum(q, smax(rect_rond(u + 0.023, c, 0.0045, 0.0112, 0.002), np.abs(d - 0.0085) - 0.0040, 0.0012)); k = np.minimum(k, q)
+        c = h - hs - pe * (s - 0.02); u = s - 0.094; w = c - 0.23 * (u + 0.010)                     # le levier, incliné de 13°, pivote sur sa platine et se soulève un peu au bout
+        q = smax(rect_rond(u, w, 0.0185, 0.0058 - 0.0016 * pentes(u, -0.006, 0.018), 0.0035), np.abs(d - 0.0098 - 0.0034 * pentes(u, -0.004, 0.022)) - 0.0021, 0.0012); q = smax(q, -smax(rect_rond(u + 0.001, w, 0.0085, 0.0022, 0.0015), 0.0100 - d, 0.001), 0.0008)
+        q = np.minimum(q, smax(smax(rect_rond(u + 0.017, c, 0.0095, 0.0132, 0.003), np.abs(d - 0.0082) - 0.0024, 0.0012), -smax(rect_rond(u + 0.020, c, 0.0030, 0.0098, 0.001), 0.0084 - d, 0.001), 0.0008)); k = np.minimum(k, q)
     yb = y - 0.074 - 0.55 * (z - 0.100); u = z - 0.052; q = smax(np.where(x > 0, rect_rond(u, yb, 0.022, 0.0110, 0.004), 1.0), np.abs(d - 0.0075) - 0.0024, 0.0012); return np.minimum(k, q)
 
 
 def etape_bottes(h=None):
-    h = h or float(os.environ.get('PAS', 0.0014)); B = Botte(); (lo, hi), d = BORNES_BOTTE, {}
+    h = h or float(os.environ.get('PAS', 0.0018)); B = Botte(); (lo, hi), d = BORNES_BOTTE, {}
     for n, c, k in (('botte', champ_botte, 1.0), ('boucles', champ_boucles, 0.7)): v, q = mailler(lambda x, y, z: c(B, x, y, z), h * k, lo, hi); d[n + '_v'] = v; d[n + '_f'] = tris(q); dire('  %-10s %7d sommets' % (n, len(v)))
     np.savez_compressed(tra('bottes.npz'), M=B.M, o=B.o, **d)
 
@@ -1150,7 +1236,7 @@ def etape_bottes(h=None):
 # Le gant droit est modelé sur la main fermée du mannequin, dans le repère de la main (X vers l’auriculaire, Y vers les doigts, Z vers le dos), puis suit la main.
 def etape_gants(h=None):
     from scipy.ndimage import gaussian_filter
-    h = h or float(os.environ.get('PAS', 0.0011)); W, ax, dos, lat = repere_main(); B = np.stack([lat, ax, dos]); z = np.load(tra('mannequin.npz')); v, f, P, c, a = z['v'], z['f'], z['poids'], B @ (z['c'] - W), B @ z['a']
+    h = h or float(os.environ.get('PAS', 0.0012)); W, ax, dos, lat = repere_main(); B = np.stack([lat, ax, dos]); z = np.load(tra('mannequin.npz')); v, f, P, c, a = z['v'], z['f'], z['poids'], B @ (z['c'] - W), B @ z['a']
     m = (v[:, 0] > 0.28) & (v[:, 2] < 1.12); vm, fm = compacter(v, f[m[f].all(1)]); p = (vm - W) @ B.T
     # deux raffinements pour un nuage serré
     t = tris(fm)
@@ -1180,7 +1266,7 @@ def etape_gants(h=None):
 # Tracé des bretelles sur le mannequin debout (côté droit) ; la partie matelassée s’arrête sur la poitrine, une sangle étroite la ramène au bas du sac
 BRETELLE = ((0.056, -0.100, 1.395), (0.068, -0.090, 1.445), (0.082, -0.050, 1.500), (0.097, 0.005, 1.500), (0.108, 0.055, 1.462), (0.112, 0.095, 1.410), (0.113, 0.125, 1.350), (0.114, 0.140, 1.285), (0.120, 0.137, 1.222))
 SANGLON = ((0.120, 0.137, 1.222), (0.136, 0.112, 1.172), (0.160, 0.055, 1.130), (0.158, -0.015, 1.100), (0.128, -0.078, 1.085))
-SAC = dict(bas=-0.105, haut=0.262, l_bas=0.118, l_haut=0.098, ep=0.074)
+SAC = dict(bas=-0.108, haut=0.250, l_bas=0.115, l_haut=0.095)
 
 
 def lisse_ligne(p, n):
@@ -1205,62 +1291,87 @@ class Sac:
                 else: p[0] = self.bretelles['matelas' + c][0][-1]; p[-1] = self.monde(np.array([[0.112 * s, -0.075, 0.008]]))[0]
                 e = 0.0085 if nom == 'matelas' else 0.0078
                 for _ in range(400):
-                    q = p.copy(); q[1:-1] = 0.5 * p[1:-1] + 0.25 * (p[:-2] + p[2:]); d, i = self.corps.a.query(q, k=1); sd = ((q - self.corps.v[i]) * self.corps.n[i]).sum(1); g = sd < e; g[[0, -1]] = False; q[g] += (e - sd[g])[:, None] * self.corps.n[i[g]]; p = q
+                    q = p.copy(); q[1:-1] = 0.5 * p[1:-1] + 0.25 * (p[:-2] + p[2:]); d, i = self.corps.a.query(q, k=1); sd = ((q - self.corps.v[i]) * self.corps.n[i]).sum(1); g = sd < e; g[[0, -1] if nom == 'sanglon' else [0]] = False; q[g] += (e - sd[g])[:, None] * self.corps.n[i[g]]; p = q
                 d, i = self.corps.a.query(p, k=12); no = self.corps.n[i].mean(1); t = tangentes(p); no -= (no * t).sum(1)[:, None] * t; no = no / np.linalg.norm(no, axis=1)[:, None]
                 for _ in range(12): no[1:-1] = no[1:-1] * 0.5 + 0.25 * (no[:-2] + no[2:])
                 no -= (no * t).sum(1)[:, None] * t; no /= np.linalg.norm(no, axis=1)[:, None]; self.bretelles[nom + c] = (p, t, no)
     def creux(self, u): return 0.70 * (np.clip(u, -0.13, 0.28) - 0.15) ** 2                      # le sac, souple, épouse le dos voûté
     def monde(self, q): return self.o + q[:, 0:1] * self.x + q[:, 1:2] * self.u + (q[:, 2:3] - self.creux(q[:, 1:2])) * self.n
     def local(self, p): q = p - self.o; u = q @ self.u; return np.stack([q @ self.x, u, q @ self.n + self.creux(u)], 1)
-    def largeur(self, u): t = np.clip((u - SAC['bas']) / (SAC['haut'] - SAC['bas']), 0, 1); return SAC['l_bas'] + (SAC['l_haut'] - SAC['l_bas']) * t - 0.012 * (1 - np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1)))
+    def largeur(self, u): t = np.clip((u - SAC['bas']) / (SAC['haut'] - SAC['bas']), 0, 1); return SAC['l_bas'] + (SAC['l_haut'] - SAC['l_bas']) * t - 0.012 * (1 - np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1)))      # demi-largeur
     def pousser(self, p, w, i):
         """le sac et les bretelles appuient peu à peu sur la veste, une fois le pilote assis"""
         if i < -4: return
         r = 0.045 * (1 - rampe(-4, 14, i)); q = self.local(p); k = (w > 0) & (np.abs(q[:, 0]) < self.largeur(q[:, 1]) - 0.004) & (q[:, 1] > SAC['bas'] + 0.006) & (q[:, 1] < SAC['haut'] - 0.012) & (q[:, 2] > r - 0.001) & (q[:, 2] < 0.10 + r)
-        p[k] -= ((q[k, 2] - r + 0.001) * 0.6)[:, None] * self.n
+        p[k] -= np.minimum((q[k, 2] - r + 0.001) * 0.6, 0.004)[:, None] * self.n                 # jamais d’un coup : le corps doit pouvoir repousser l’étoffe
         for nom, (c, t, no) in self.bretelles.items():
             from scipy.spatial import cKDTree
             l = 0.031 if nom[0] == 'm' else 0.0110; d, j = cKDTree(c).query(p, k=1, distance_upper_bound=0.075, workers=FILS); g = np.flatnonzero(np.isfinite(d) & (w > 0)); j = j[g]; e = p[g] - c[j]; al = np.abs((e * np.cross(t[j], no[j])).sum(1)); h = (e * no[j]).sum(1); lim = r + np.maximum(al - l, 0) * 1.4; m = (h > lim) & (h < lim + 0.05) & (al < l + 0.018)
-            p[g[m]] -= ((h[m] - lim[m]) * 0.6)[:, None] * no[j[m]]
+            p[g[m]] -= np.minimum((h[m] - lim[m]) * 0.6, 0.003)[:, None] * no[j[m]]
 
 
 # Volume du sac, dans son repère : x vers la droite, u le long du dos, n vers l’arrière (n = 0 contre la veste)
+def sac_mou(x, u):
+    """chargé d’eau, le sac n’est ni droit ni symétrique : il pend un peu à droite, et son haut s’affaisse au milieu. Rend les coordonnées du sac « droit »"""
+    t = np.clip((u + 0.11) / 0.36, 0, 1); return x - 0.0035 * np.sin(t * 5.0 + 0.5), u + 0.0055 * np.clip(x / 0.10, -1.2, 1.2) + 0.013 * pentes(t, 0.64, 1.0) * np.maximum(1 - (x / 0.084) ** 2, 0)
+
+
+def sac_droit(x, u):
+    """l’inverse de sac_mou, par approches"""
+    a, b = np.array(x, float), np.array(u, float)
+    for _ in range(8): p, q = sac_mou(a, b); a, b = a + x - p, b + u - q
+    return a, b
+
+
 def sac_plan(x, u):
     """contour vu de dos : distance signée au bord (négative dedans)"""
-    b, h = SAC['bas'], SAC['haut']; t = np.clip((u - b) / (h - b), 0, 1); w = SAC['l_bas'] + (SAC['l_haut'] - SAC['l_bas']) * t - 0.012 * (1 - np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1))); return rect_rond(x / w * 0.112, u - (b + h) / 2, 0.112, (h - b) / 2, 0.052)
+    b, h = SAC['bas'], SAC['haut']; t = np.clip((u - b) / (h - b), 0, 1); w = SAC['l_bas'] + (SAC['l_haut'] - SAC['l_bas']) * t - 0.012 * (1 - np.sin(np.pi * np.clip(t * 0.9 + 0.08, 0, 1))); return rect_rond(x / w * 0.112, u - (b + h) / 2, 0.112, (h - b) / 2, 0.044 + 0.020 * t)
+
+
+SANGLES_SAC = (0.078, -0.052)                                         # hauteur des deux sangles de compression
+
+
+def sac_sangle(x, u, us): return u - us + 0.12 * (np.abs(x) - 0.08) - 0.004 * np.sign(x)
 
 
 def sac_dessus(x, u):
-    """épaisseur du sac plein : la poche à eau le bombe en bas, il s’affine vers la nuque"""
-    e = courbe(u, (-0.12, 0.052), (-0.06, 0.070), (0.0, 0.077), (0.07, 0.072), (0.15, 0.059), (0.22, 0.045), (0.27, 0.036)); return e * (1 - 0.16 * np.abs(x / 0.112) ** 2.4) + 0.0016 * np.sin(x * 47 + u * 23) * np.sin(u * 41 - x * 13 + 1) + 0.0010 * np.sin(x * 90 - u * 60 + 2)
+    """épaisseur du sac plein : la poche à eau le bombe en bas, il s’affine vers la nuque ; les sangles serrées y creusent les flancs"""
+    e = courbe(u, (-0.12, 0.046), (-0.07, 0.074), (-0.015, 0.084), (0.05, 0.076), (0.12, 0.060), (0.19, 0.045), (0.26, 0.032)); e = e * (1 - 0.20 * np.abs(x / 0.112) ** 2.2) + 0.0030 * np.sin(x * 31 + u * 17 + 0.6) * np.sin(u * 26 - x * 9 + 1.1) + 0.0014 * np.sin(x * 74 - u * 47 + 2) * np.sin(u * 61 + x * 22)
+    for us in SANGLES_SAC: e = e - 0.0042 * np.exp(-(sac_sangle(x, u, us) / 0.017) ** 2) * pentes(np.abs(x), 0.040, 0.075)
+    return e
 
 
-CORDE = tuple((s * x, u) for u, x in ((0.176, 0.052), (0.136, 0.058), (0.096, 0.062)) for s in (1, -1))
+CORDE = tuple((s * x, u) for u, x in ((0.176, 0.050), (0.138, 0.056), (0.100, 0.060)) for s in (1, -1))
+BRINS = ((0, 3), (1, 2), (2, 5), (3, 4), (0, 1))                      # brins tendus entre les passants
 
 
 def champ_sac(x, u, n, simple=False):
-    p = sac_plan(x, u); H = sac_dessus(x, u); a, b = p + 0.0, n - H
+    x, u = sac_mou(x, u); p = sac_plan(x, u); H = sac_dessus(x, u); a, b = p + 0.0, n - H
+    for us in SANGLES_SAC: a = a + 0.0050 * np.exp(-(sac_sangle(x, u, us) / 0.015) ** 2) * pentes(n, 0.004, 0.02)
     # couture du soufflet : le devant s’arrondit vers les flancs
-    d = smax(smax(a - 0.004 * pentes(n, 0.055, 0.0), b, 0.034), -n, 0.012)
-    if simple: return np.where(n > 0.4 * H, np.minimum(d, smax(d - 0.0052, rect_rond(x, u + 0.028, 0.080 + 0.018 * np.clip(-u, 0, 0.1), 0.058, 0.022), 0.0060)), d)
-    pl = 0.0005 * np.sin((x * 1.0 + u * 1.3) * 380 + 2.2 * np.sin(x * 60 + u * 37)) * pentes(np.sin(x * 71 - u * 53), -0.6, 0.7) * pentes(np.abs(p + 0.020), 0.016, 0.004) * pentes(n, 0.03, 0.05); d = d + pl
+    d = smax(smax(a - 0.004 * pentes(n, 0.055, 0.0), b, 0.034), -n, 0.012); k = rect_rond(x, u + 0.030, 0.080 + 0.018 * np.clip(-u, 0, 0.1), 0.056, 0.022); bo = 0.0050 + 0.0065 * np.exp(-(x / 0.055) ** 2 - ((u + 0.042) / 0.036) ** 2)      # poche avant, garnie
+    if simple: return np.where(n > 0.4 * H, np.minimum(d, smax(d - bo, k, 0.0070)), d)
+    pl = np.sin((x * 1.0 + u * 1.3) * 340 + 2.2 * np.sin(x * 60 + u * 37)); d = d + 0.0006 * pl * pentes(np.sin(x * 71 - u * 53), -0.6, 0.7) * pentes(np.abs(p + 0.020), 0.018, 0.004) * pentes(n, 0.03, 0.05)
+    # fronces le long de la couture du soufflet
+    th = np.arctan2(u - 0.07, x * 1.6); d = d + 0.0007 * np.sin(th * 46 + 2.5 * np.sin(th * 7)) * pentes(np.abs(p + 0.026), 0.016, 0.002) * pentes(n, 0.03, 0.05)
     # fermeture principale, en arche sur la tranche ; passepoil au bord du panneau
     z = np.abs(n - 0.62 * H); arche = pentes(u, -0.02, 0.01); d = d - 0.0016 * arche * pentes(z, 0.0125, 0.0105) * pentes(p, -0.03, -0.012) + 0.0030 * arche * pentes(z, 0.0034, 0.0020) * pentes(p, -0.03, -0.012)
     q = longueur(p + 0.0135, np.minimum(d + 0.0004, 0.02)) - 0.0021; d = np.where(n > 0.5 * H, smin(d, q, 0.0012), d)
-    # poche avant, à rabat
-    k = rect_rond(x, u + 0.028, 0.080 + 0.03 * np.clip(-u, 0, 0.1) * 0.6, 0.058, 0.022); d = np.where(n > 0.4 * H, np.minimum(d, smax(d - 0.0052, k, 0.0060)), d); zf = np.abs(u - 0.016 - 0.10 * x * x / 0.08); d = d + 0.0022 * pentes(zf, 0.0030, 0.0018) * pentes(np.abs(x), 0.070, 0.064) * (n > 0.4 * H); d = d - 0.0012 * pentes(np.abs(zf - 0.0075), 0.0040, 0.0025) * pentes(np.abs(x), 0.074, 0.068) * (n > 0.4 * H)
-    # sangles de compression, sur les flancs
-    for us in (0.060, -0.070): d = np.where(np.abs(x) > 0.055, np.minimum(d, smax(d - 0.0020, np.abs(u - us + 0.10 * (np.abs(x) - 0.08)) - 0.0100, 0.0008)), d)
+    # poche avant, à fermeture éclair
+    d = np.where(n > 0.4 * H, np.minimum(d, smax(d - bo, k, 0.0060)), d); zf = np.abs(u - 0.012 - 0.10 * x * x / 0.08); d = d + 0.0022 * pentes(zf, 0.0030, 0.0018) * pentes(np.abs(x), 0.070, 0.064) * (n > 0.4 * H); d = d - 0.0012 * pentes(np.abs(zf - 0.0075), 0.0040, 0.0025) * pentes(np.abs(x), 0.074, 0.068) * (n > 0.4 * H)
+    # sangles de compression sur les flancs, et leurs boucles
+    for us in SANGLES_SAC:
+        w = sac_sangle(x, u, us); d = np.where(np.abs(x) > 0.042, np.minimum(d, smax(d - 0.0021, np.abs(w) - 0.0100, 0.0008)), d); bx = np.abs(x) - 0.062; bc = smax(rect_rond(bx, w, 0.0125, 0.0135, 0.003), np.abs(n - H - 0.0030) - 0.0032, 0.0012); bc = smax(bc, -rect_rond(np.abs(bx) - 0.0055, w, 0.0026, 0.0095, 0.001), 0.0008); d = np.where(n > 0.55 * H, np.minimum(d, bc), d)
     # poignée
-    g = longueur(np.sqrt((x / 1.0) ** 2 * 0.0 + (np.sqrt((x * 0.62) ** 2 + np.maximum(u - 0.250, 0) ** 2) - 0.026) ** 2), (n - 0.012) * 0.35) - 0.0032; return smin(d, np.where(u > 0.245, g, 1.0), 0.002)
+    g = longueur(np.sqrt((x / 1.0) ** 2 * 0.0 + (np.sqrt((x * 0.62) ** 2 + np.maximum(u - 0.240, 0) ** 2) - 0.026) ** 2), (n - 0.012) * 0.35) - 0.0032; return smin(d, np.where(u > 0.235, g, 1.0), 0.002)
 
 
 def champ_corde(x, u, n):
     """élastique croisé sur le haut du sac, dans ses passants"""
-    H = sac_dessus(x, u); k = 1.0; C = CORDE; P = [(C[0], C[3]), (C[1], C[2]), (C[2], C[5]), (C[3], C[4]), (C[0], C[1])]
-    for i, (a, b) in enumerate(P):
-        ax, au = a; bx, bu = b; t = np.clip(((x - ax) * (bx - ax) + (u - au) * (bu - au)) / ((bx - ax) ** 2 + (bu - au) ** 2), 0, 1); e = longueur(x - ax - t * (bx - ax), u - au - t * (bu - au)); k = np.minimum(k, longueur(e, n - H - 0.0014 - 0.0022 * (i % 2) * np.exp(-((t - 0.5) / 0.12) ** 2)) - 0.0019)
-    for c, v in C: r = longueur(x - c, u - v); k = np.minimum(k, smax(r - 0.0062, np.abs(n - H - 0.0004) - 0.0030, 0.0012))
+    x, u = sac_mou(x, u); H = sac_dessus(x, u); k = 1.0; C = CORDE
+    for i, (a, b) in enumerate(BRINS):
+        (ax, au), (bx, bu) = C[a], C[b]; t = np.clip(((x - ax) * (bx - ax) + (u - au) * (bu - au)) / ((bx - ax) ** 2 + (bu - au) ** 2), 0, 1); e = longueur(x - ax - t * (bx - ax), u - au - t * (bu - au)); k = np.minimum(k, longueur(e, n - H - 0.0014 - 0.0024 * (i % 2) * np.exp(-((t - 0.5) / 0.12) ** 2)) - 0.0019)
+    for c, v in C: r = longueur(x - c, u - v); k = np.minimum(k, smax(r - 0.0058, np.abs(n - H - 0.0004) - 0.0026, 0.0012))
     return k
 
 
@@ -1275,16 +1386,19 @@ def balayage(ligne, demi, ep, ovale=3.0, tour=24, bout=0.010):
     return V, f, s
 
 
+BORNES_SAC = ((-0.145, -0.135, -0.014), (0.145, 0.30, 0.115))
+
+
 def etape_sac(h=None):
-    h = h or float(os.environ.get('PAS', 0.0014)); K = Sac(); d = {}; lo, hi = (-0.145, -0.125, -0.014), (0.145, 0.30, 0.105)
+    h = h or float(os.environ.get('PAS', 0.0016)); K = Sac(); d = {}; lo, hi = BORNES_SAC
     for n, c, k in (('sac', champ_sac, 1.0), ('corde', champ_corde, 0.75)): v, q = mailler(c, h * k, lo, hi); d[n + '_v'] = K.monde(v); d[n + '_f'] = tris(q); d[n + '_l'] = v; dire('  %-8s %7d sommets' % (n, len(v)))
     np.savez_compressed(tra('sac.npz'), **d)
 
 
 # ============================================================================================================ 7. réduction d’erreur quadrique
-def reduire(v, t, cible, zone=None, poids=None, forme=2e-4, bord=30.0, angle=0.25, muet=False, att=None, libre=False):
+def reduire(v, t, cible, zone=None, poids=None, forme=2e-4, bord=30.0, angle=0.25, muet=False, att=None, libre=False, aiguille=0.05):
     """réduit un maillage de triangles à « cible » triangles (Garland et Heckbert). zone : numéro par triangle ; les limites de zones et les bords restent des lignes nettes,
-    dont les sommets ne glissent que le long d’elles. poids : importance par sommet ; att : grandeurs portées par les sommets ; libre : les lignes ne sont plus que conseillées. Rend sommets, triangles, zones (et att)."""
+    dont les sommets ne glissent que le long d’elles. poids : importance par sommet ; att : grandeurs portées par les sommets ; libre : les lignes ne sont plus que conseillées ; aiguille : hauteur minimale d’un triangle, en part de son plus grand côté. Rend sommets, triangles, zones (et att)."""
     import heapq
     from math import sqrt
     v = np.asarray(v, float); t = np.asarray(t, np.int64); zone = np.zeros(len(t), int) if zone is None else np.asarray(zone); t0 = time.time(); att = None if att is None else np.array(att, float); w = np.ones(len(v)) if poids is None else np.asarray(poids, float)
@@ -1303,7 +1417,7 @@ def reduire(v, t, cible, zone=None, poids=None, forme=2e-4, bord=30.0, angle=0.2
     for x, y in ([] if libre else L.tolist()): vois[x].add(y); vois[y].add(x)                  # voisins le long des lignes
     P = [tuple(x) for x in v.tolist()]; Q = [tuple(x) for x in Q.tolist()]; F = [tuple(x) for x in t.tolist()]; VF = [set() for _ in range(len(v))]; W = w.tolist()
     for i, (x, y, z) in enumerate(F): VF[x].add(i); VF[y].add(i); VF[z].add(i)
-    ver = [0] * len(v); tas = []; carre = forme * float(np.median(ar)) ** 0.5
+    ver = [0] * len(v); tas = []; carre = forme * float(np.median(ar)) ** 0.5; aig2 = aiguille * aiguille
 
     def cout(i, j):
         li, lj = vois[i], vois[j]; pi, pj = P[i], P[j]
@@ -1349,7 +1463,7 @@ def reduire(v, t, cible, zone=None, poids=None, forme=2e-4, bord=30.0, angle=0.2
                 ux, uy, uz = B[0] - A[0], B[1] - A[1], B[2] - A[2]; wx, wy, wz = C[0] - A[0], C[1] - A[1], C[2] - A[2]; n1x, n1y, n1z = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx; l0 = n0x * n0x + n0y * n0y + n0z * n0z; l1 = n1x * n1x + n1y * n1y + n1z * n1z; s_ = n0x * n1x + n0y * n1y + n0z * n1z
                 if s_ <= 0 or s_ * s_ < angle * l0 * l1: bon = False; break
                 vx, vy, vz = C[0] - B[0], C[1] - B[1], C[2] - B[2]; m2 = max(ux * ux + uy * uy + uz * uz, wx * wx + wy * wy + wz * wz, vx * vx + vy * vy + vz * vz)
-                if l1 < 0.0025 * m2 * m2:                             # une aiguille : seulement si le triangle en était déjà une, et pire
+                if l1 < aig2 * m2 * m2:                             # une aiguille : seulement si le triangle en était déjà une, et pire
                     A, B, C = P[a_], P[b_], P[c_]; m0 = max((B[0] - A[0]) ** 2 + (B[1] - A[1]) ** 2 + (B[2] - A[2]) ** 2, (C[0] - A[0]) ** 2 + (C[1] - A[1]) ** 2 + (C[2] - A[2]) ** 2, (C[0] - B[0]) ** 2 + (C[1] - B[1]) ** 2 + (C[2] - B[2]) ** 2)
                     if l1 * m0 * m0 < l0 * m2 * m2: bon = False; break
             if not bon: break
@@ -1506,16 +1620,16 @@ def compression(p, nus):
     e = aretes(f); S = lisser(np.c_[S, A], e, 14, 0.5); return (S[:, :9] / np.maximum(S[:, 9:], 1e-15)).reshape(-1, 3, 3), normales(l[:nus], f)
 
 
-FAISCEAUX = ((520, (0.026, 0.052), (0.035, 0.095), (0.42, 0.62), 0.85, 0.0), (1500, (0.010, 0.019), (0.009, 0.026), (0.6, 1.2), 0.60, 0.52))      # par m² : nombre, longueur d’onde, demi-longueur, demi-largeur (en ondes), force, seuil du semis
+FAISCEAUX = ((520, (0.026, 0.056), (0.035, 0.100), (0.42, 0.62), 0.85, 0.0, 0.26, 0.004), (620, (0.012, 0.040), (0.012, 0.045), (0.45, 0.9), 0.30, 0.50, 0.50, 0.035))      # par m² : nombre, longueur d’onde, demi-longueur, demi-largeur (en ondes), force, seuil du semis, dispersion des directions (rad), tassement minimal
 
 
 def plis_fins(p, nus, l, graine, quels=(0, 1), force=1.0):
     """hauteur des petits plis (mètres) aux points l : de courts faisceaux semés sur l’étoffe, en travers de la direction où elle s’est tassée ; leur creux suit la part perdue (c = (πA/λ)²)"""
     from scipy.spatial import cKDTree
     S, no = compression(p, nus); g = np.random.default_rng(graine); f = p['f']; f = f[(f < nus).all(1)]; L = p['l'][:nus].astype(float); ar = np.linalg.norm(np.cross(L[f[:, 1]] - L[f[:, 0]], L[f[:, 2]] - L[f[:, 0]]), axis=1) / 2; H = np.zeros(len(l), np.float32); a = cKDTree(l)
-    for par, onde, long, larg, fo, seuil in [FAISCEAUX[q] for q in quels]:
+    for par, onde, long, larg, fo, seuil, dis, mini in [FAISCEAUX[q] for q in quels]:
         n = int(ar.sum() * par); i = g.choice(len(f), n, p=ar / ar.sum()); r = g.random((n, 2)); r = np.where(r.sum(1)[:, None] > 1, 1 - r, r); c0 = L[f[i, 0]] * (1 - r.sum(1))[:, None] + L[f[i, 1]] * r[:, :1] + L[f[i, 2]] * r[:, 1:]
-        w, U = np.linalg.eigh(S[f[i, 0]]); c, d, m = np.maximum(w[:, 2], 0.010), U[:, :, 2], no[f[i, 0]]; t = g.normal(0, 0.24, n)[:, None]; d = d * np.cos(t) + np.cross(m, d) * np.sin(t); d /= np.linalg.norm(d, axis=1)[:, None]; k = (c > 0.015) & (fbm(c0, 9, 2, graine + 40) > seuil) if seuil else c > 0.004
+        w, U = np.linalg.eigh(S[f[i, 0]]); c, d, m = np.maximum(w[:, 2], 0.010), U[:, :, 2], no[f[i, 0]]; t = g.normal(0, dis, n)[:, None]; d = d * np.cos(t) + np.cross(m, d) * np.sin(t); d /= np.linalg.norm(d, axis=1)[:, None]; k = (c > mini) & ((fbm(c0, 9, 2, graine + 40) > seuil) if seuil else True)
         c0, c, d, m = c0[k], c[k], d[k], m[k]; n = len(c); la = g.uniform(*onde, n); A = la / np.pi * np.sqrt(np.clip(c, 0, 0.20)) * g.uniform(0.25, 1.0, n) * fo * force; sw, su = g.uniform(*long, n), la * g.uniform(*larg, n); ph = g.uniform(-0.9, 0.9, n) if not seuil else g.uniform(0, 6.3, n); co = g.normal(0, 0.16, n) / sw
         for j, k in enumerate(a.query_ball_point(c0, 2.1 * np.maximum(sw, su), workers=FILS)):
             if not k: continue
@@ -1527,40 +1641,40 @@ def etape_assembler():
     S = json.load(open(tra('debout.json'))); P = json.load(open(tra('reference.json')))['pose']; D = {}; pose = lambda p, w: vers_atelier(deformer_dq(vers_jeu(p), w, S, P))
     def mettre(n, v, f, l, w): D[n + '_v'] = np.asarray(v, np.float32); D[n + '_f'] = tris(np.asarray(f)).astype(np.int32); D[n + '_l'] = np.asarray(l, np.float32); D[n + '_w'] = np.asarray(w, np.float32); dire('  %-10s %7d triangles' % (n, len(D[n + '_f'])))
     z = np.load(tra('casque.npz'))
-    for n in PIECES_CASQUE: l = z[n + '_v']; w = un_os(len(l), 'tete'); mettre(n, pose(l + np.array(CASQUE_O), w), z[n + '_f'], l, w)
+    for n in PIECES_CASQUE: l = z[n + '_v']; w = un_os(len(l), 'tete'); mettre(n, pose(l * CASQUE_E + np.array(CASQUE_O), w), z[n + '_f'], l, w)
     v, f, l = tour_de_cou(); w = poids_proches(v); mettre('cou', pose(v, w), f, l, w)
     p = np.load(tra('patron_veste.npz')); v, f, l = col_veste(p['v'], p['f']); w = poids_proches(v); mettre('col', pose(v, w), f, l, w); NU = {}
     for n, r in (('veste', 0.035), ('pantalon', 0.02)):
         z = np.load(tra(n + '_simu.npz')); v, f = lisser(z['v'], aretes(z['f']), 3, 0.45, mu=-0.47), z['f']; w = z['poids']; e = aretes(f)
         for _ in range(12): w = lisser(w, e, 1, 0.5)
         l = z['debout']
-        if n == 'veste': v, f, c, l, w = couper(v, tris(f), l[:, 2] + 0.12 * l[:, 1] - OURLET_FINI, (l, w)); v, f, l, w = compacter(v, f[c], l, w)
+        if n == 'veste': v, f, c, l, w = couper(v, tris(f), sur_ourlet(l) - 0.003, (l, w)); v, f, l, w = compacter(v, f[c], l, w); y = sur_ourlet(l); an = np.arctan2(l[:, 0], l[:, 1] - 0.02) * 0.165; v = v + normales(v, f) * (0.0011 * np.cos(2 * np.pi * an / 0.0100) * rampe(0.004, 0.008, y) * rampe(BANDE - 0.002, BANDE - 0.007, y) - 0.0022 * np.exp(-((y - BANDE) / 0.0030) ** 2))[:, None] * (part_bras(l) < 0.5)[:, None]      # côtes de la ceinture élastique, et sa couture
         if n == 'pantalon':                                           # le haut disparaît sous la veste, le reste se tient dessous
             f = tris(f); from scipy.spatial import cKDTree; from scipy import sparse; m = NU['veste']; a, an, al = D['veste_v'][:m].astype(float), normales(D['veste_v'].astype(float), D['veste_f'])[:m], D['veste_l'][:m]; ar = cKDTree(a)
-            d, i = ar.query(v); s = ((v - a[i]) * an[i]).sum(1); trop = ((d < 0.06) & (s > -0.05) & (al[i, 2] + 0.12 * al[i, 1] - OURLET_FINI > 0.040) & (l[:, 2] > 0.80)) | (l[:, 2] > 0.945); k = np.flatnonzero(trop[f].all(1)); g = f[k]; _, g = sparse.csgraph.connected_components(sparse.coo_matrix((np.ones(3 * len(g)), (g.ravel(), np.roll(g, 1, 1).ravel())), shape=(len(v),) * 2), directed=False)
-            haut = np.zeros(len(v), bool); haut[g[l[:, 2] > 0.945]] = True; f = np.delete(f, k[haut[g[f[k, 0]]]], 0); v, f, l, w = compacter(v, f, l, w)          # la ceinture, sous la veste, ne se voit jamais : ôtée à 4 cm de l’ourlet, mais sans trou au pli de l’aine, qui s’ouvre debout
+            d, i = ar.query(v); s = ((v - a[i]) * an[i]).sum(1); hh = np.where((d < 0.07) & (s > -0.06) & (l[:, 2] > 0.84), sur_ourlet(al[i]), -0.05); hh = np.where(l[:, 2] > 1.0, np.maximum(hh, l[:, 2] - 0.92), hh); hh = lisser(hh[:, None], aretes(f), 8, 0.5)[:, 0]
+            v, f, c, l, w = couper(v, f, 0.062 - hh, (l, w)); v, f, l, w = compacter(v, f[c], l, w)                                                                # sous la veste, l’étoffe continue de six centimètres, puis s’arrête net
             e = aretes(f); _, g = sparse.csgraph.connected_components(sparse.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v),) * 2), directed=False); f = f[g[f[:, 0]] == np.bincount(g).argmax()]; v, f, l, w = compacter(v, f, l, w); e = aretes(f)
             def sous_la_veste(v, creux):
                 d, i = ar.query(v); s = ((v - a[i]) * an[i]).sum(1); q = np.where((d < 0.035) & (s > -creux) & (l[:, 2] > 0.78), s + creux, 0); di = lisser(an[i], e, 10, 0.5); di /= np.maximum(np.linalg.norm(di, axis=1), 1e-9)[:, None]
                 for _ in range(26): q = np.maximum(q, lisser(q[:, None], e, 1, 0.5)[:, 0])                                                                           # une pente douce, pas une marche
                 return v - di * q[:, None], (d < 0.035) & (s > -0.030) & (l[:, 2] > 0.84)
             for _ in range(3): v, cache = sous_la_veste(v, 0.0055)
-            c = lisser(cache.astype(float)[:, None], e, 6, 0.5); c = np.clip((c - 0.5) * 2, 0, 1) * 0.6
+            c = lisser(cache.astype(float)[:, None], e, 6, 0.5); c = np.clip((c - 0.5) * 2, 0, 1); d, _ = cKDTree(v[c[:, 0] > 0.9]).query(v); c = np.maximum(c, 0.75 * np.where(l[:, 2] > 0.80, rampe(0.050, 0.012, d), 0)[:, None]) * 0.6
             for _ in range(40): v = v + c * (lisser(v, e, 1, 1.0) - v)                                                                                                 # ce qui ne se voit pas : tendu
             v, _ = sous_la_veste(v, 0.0045); v = lisser(v, e, 2, 0.45, mu=-0.47)
         # plis que les mailles de 6 mm n’ont pas pu former : de vrais creux, aplatis sous le sac, sous la veste et près des ourlets ; jamais vers la botte
-        H = plis_fins(dict(v=v, l=l, f=tris(f)), len(v), l, 3 if n == 'veste' else 4, (0,)); H *= 0.35 + 0.65 * rampe(0.004, 0.030, (l[:, 2] + 0.12 * l[:, 1] - OURLET_FINI) if n == 'veste' else np.abs(l[:, 2] - l[:, 2].min()))
+        H = plis_fins(dict(v=v, l=l, f=tris(f)), len(v), l, 3 if n == 'veste' else 4, (0,)); H *= 0.35 + 0.65 * rampe(0.004, 0.030, (sur_ourlet(l) - BANDE) if n == 'veste' else np.abs(l[:, 2] - l[:, 2].min()))
         from scipy.spatial import cKDTree
-        d, _ = cKDTree(np.load(tra('sac.npz'))['sac_v'][::5] if n == 'veste' else D['veste_v']).query(v, workers=FILS); k = rampe(0.012, 0.045, d); H = np.minimum(H * (0.4 + 0.6 * k), 0.012 * k + (0.0008 if n == 'veste' else 0.0)); H = np.where((n == 'pantalon') & (l[:, 2] < 0.36), np.maximum(H, 0), H); v = v + normales(v, f) * H[:, None]; dire('  %s : plis de %.1f à %.1f mm' % (n, 1000 * np.percentile(H, 2), 1000 * np.percentile(H, 98)))
+        d, _ = cKDTree(np.load(tra('sac.npz'))['sac_v'][::5] if n == 'veste' else D['veste_v']).query(v, workers=FILS); k = rampe(0.012, 0.045, d); H = np.minimum(H * (0.4 + 0.6 * k), 0.012 * k + (0.0008 if n == 'veste' else 0.0)); H = np.where((n == 'pantalon') & (l[:, 2] < 0.36), np.maximum(H, 0), H); v = v + normales(v, f) * H[:, None]; v, w = (enfiler(v, l, 0.0105), poids_mollet(v, l, w)) if n == 'pantalon' else (v, w); dire('  %s : plis de %.1f à %.1f mm' % (n, 1000 * np.percentile(H, 2), 1000 * np.percentile(H, 98)))
         NU[n] = len(v); mettre(n, *ourler(v, f, l, w, normales(v, f), r, choix=lambda x: x[2] < (1.40 if n == 'veste' else 0.60)))
     # le corps, sous l’étoffe : du sombre derrière chaque ouverture, jamais le paysage
-    z = np.load(tra('mannequin.npz')); l, w, f = z['v'], z['poids'], tris(z['f']); g = (l[:, 2] > 0.885 - 0.105 * rampe(0.0, 0.05, l[:, 1])) & (l[:, 2] < 1.47) & (w[:, [i for i, n in enumerate(NOMS) if n[:4] in ('avan', 'main', 'cou', 'tete')]].sum(1) < 0.4); f = f[g[f].all(1)]; v = np.load(tra('mannequin_pose.npz'))['v']; v, f, l, w = compacter(v, f, l, w); v = v - 0.014 * normales(v, f)
+    z = np.load(tra('mannequin.npz')); l, w, f = z['v'], z['poids'], tris(z['f']); g = (l[:, 2] > 0.885 - 0.105 * rampe(0.0, 0.05, l[:, 1])) & (l[:, 2] < 1.47) & (w[:, [i for i, n in enumerate(NOMS) if n[:4] in ('avan', 'main', 'cou', 'tete', 'bras')]].sum(1) < 0.5); f = f[g[f].all(1)]; v = np.load(tra('mannequin_pose.npz'))['v']; v, f, l, w = compacter(v, f, l, w); v = v - 0.014 * normales(v, f)
     for n, m in (('pantalon', 0.012), ('veste', 0.006)): v = enfouir(v, f, (D[n + '_v'], D[n + '_f']), m, entre=False)                         # la selle a tassé l’étoffe, pas le mannequin
     mettre('dessous', v, f, l, w)
     z = np.load(tra('gants.npz')); l = z['local']; k = rampe(-0.032, 0.008, l[:, 1])[:, None]; w = k * un_os(len(l), 'mainD') + (1 - k) * un_os(len(l), 'avantBrasD'); v = pose(z['gant_v'], w); m = np.array([-1, 1, 1]); mettre('gantD', v, z['gant_f'], l, w); mettre('gantG', v * m, z['gant_f'][:, ::-1], l, miroir_os(w))
     z = np.load(tra('bottes.npz')); B = Botte()
     for n in ('botte', 'boucles'):
-        l = z[n + '_v']; v = z['o'] + l @ z['M'].T; h, _, _ = B.tige(l[:, 0], l[:, 1], l[:, 2]); k = rampe(-0.020, 0.055, h)[:, None]; w = k * un_os(len(l), 'tibiaD') + (1 - k) * un_os(len(l), 'piedD'); mettre(n + 'D', v, z[n + '_f'], l, w); mettre(n + 'G', v * m, z[n + '_f'][:, ::-1], l, miroir_os(w))
+        l = z[n + '_v']; v = z['o'] + l @ z['M'].T; h, _, av = B.tige(l[:, 0], l[:, 1], l[:, 2]); k = (rampe(-0.020, 0.055, h) * rampe(0.125, 0.075, av))[:, None]; w = k * un_os(len(l), 'tibiaD') + (1 - k) * un_os(len(l), 'piedD'); mettre(n + 'D', v, z[n + '_f'], l, w); mettre(n + 'G', v * m, z[n + '_f'][:, ::-1], l, miroir_os(w))
     z = np.load(tra('sac.npz'))
     for n in ('sac', 'corde'): mettre(n, z[n + '_v'], z[n + '_f'], z[n + '_l'], un_os(len(z[n + '_v']), 'sac'))
     # bretelles, sangle de poitrine, tuyau : ils suivent la veste
@@ -1576,7 +1690,12 @@ def etape_assembler():
     for c in 'DG':
         L[c] = serrer(K.bretelles['matelas' + c], -0.001); bande('matelas' + c, L[c], 0.031, 0.0095, tour=28); q = K.bretelles['sanglon' + c]; q = serrer(q, 0.0); q[0][0] = L[c][0][-2]; bande('sanglon' + c, q, 0.0105, 0.0022, ovale=6.0, tour=16, bout=0)
     i = int(0.62 * len(L['D'][0])); a0, b0 = L['G'][0][i] + L['G'][2][i] * 0.0085, L['D'][0][i] + L['D'][2][i] * 0.0085; u = np.linspace(0, 1, 44)[:, None]; p = a0 * (1 - u) + b0 * u + np.array([0, 0.012, 0]) * np.sin(np.pi * u); t = tangentes(p); no = np.repeat(((L['G'][2][i] + L['D'][2][i]) / 2)[None], 44, 0); no -= (no * t).sum(1)[:, None] * t; no /= np.linalg.norm(no, axis=1)[:, None]; bande('poitrine', (p, t, no), lambda x: 0.0100 + 0.0065 * (abs(x - 0.5) < 0.09), lambda x: 0.0024 + 0.0075 * (abs(x - 0.5) < 0.09), ovale=6.0, tour=16, bout=0)
-    p, t, no = L['D']; j = np.arange(4, int(0.86 * len(p))); b = np.cross(t, no); q = p[j] + no[j] * 0.0142 + b[j] * 0.006; q = np.concatenate([K.monde(np.array([[0.045, 0.205, 0.040], [0.052, 0.232, 0.036], [0.060, 0.252, 0.026]])), q]); q = np.concatenate([q, [q[-1] + t[j[-1]] * 0.02 + no[j[-1]] * 0.004 - b[j[-1]] * 0.004]]); q = lisse_ligne(q[::3], 110); t = tangentes(q); no = np.array([no[np.argmin(((p - x) ** 2).sum(1))] for x in q]); no -= (no * t).sum(1)[:, None] * t; no /= np.linalg.norm(no, axis=1)[:, None]; bande('tuyau', (q - no * 0.0050, t, no), lambda x: 0.0050 + 0.0022 * (x > 0.93), lambda x: 0.0100 + 0.0044 * (x > 0.93), ovale=2.0, tour=16)
+    # bout libre d’une sangle de compression : il sort de sa boucle, passe sur le flanc du sac et pend de 8 cm
+    x, u = sac_droit(np.array([0.076]), np.array([SANGLES_SAC[1]])); p0 = K.monde(np.stack([x, u, sac_dessus(*sac_mou(x, u)) + 0.0045], 1))[0]; g = np.array([0, 0, -1.0]); p = lisse_ligne([p0, p0 + K.x * 0.013 + K.n * 0.006 + g * 0.004, p0 + K.x * 0.020 + K.n * 0.004 + g * 0.024, p0 + K.x * 0.021 - K.n * 0.002 + g * 0.052, p0 + K.x * 0.026 + K.n * 0.001 + g * 0.080], 40); R = Rayons(D['sac_v'].astype(float), D['sac_f'])
+    for _ in range(6): x, k, _ = R.tirer(p + K.n * 0.05, np.repeat(-K.n[None], len(p), 0), 0.09); m = np.where(k >= 0, np.maximum(x - 0.05, -0.05), 1.0); de = np.maximum(0.0030 - m, 0) * (k >= 0); de[0] = 0; p = p + K.n * de[:, None]; p[1:-1] = 0.5 * p[1:-1] + 0.25 * (p[:-2] + p[2:])
+    t = tangentes(p); no = np.repeat(K.n[None], len(p), 0) + 0.25 * np.sin(np.linspace(0, 2.6, len(p)))[:, None] * K.x; no -= (no * t).sum(1)[:, None] * t; no /= np.linalg.norm(no, axis=1)[:, None]; bande('bout', (p, t, no), 0.0100, 0.0018, ovale=6.0, tour=16, bout=0); D['bout_w'] = un_os(len(D['bout_v']), 'sac').astype(np.float32)
+    p, t, no = L['D']; j = np.arange(4, int(0.86 * len(p))); b = np.cross(t, no); a_ = j / len(p); ec = np.sin(np.pi * np.clip((a_ - 0.10) / 0.36, 0, 1)) ** 2; q = p[j] + no[j] * (0.0142 + 0.011 * ec)[:, None] + b[j] * (0.006 + 0.010 * ec)[:, None];      # le tuyau s’écarte de la bretelle sur dix centimètres, entre deux attaches
+    q = np.concatenate([K.monde(np.array([[0.045, 0.205, 0.020], [0.052, 0.232, 0.020], [0.060, 0.252, 0.021]])), q]); q = np.concatenate([q, [q[-1] + t[j[-1]] * 0.02 + no[j[-1]] * 0.004 - b[j[-1]] * 0.004]]); q = lisse_ligne(q[::3], 110); t = tangentes(q); no = np.array([no[np.argmin(((p - x) ** 2).sum(1))] for x in q]); no -= (no * t).sum(1)[:, None] * t; no /= np.linalg.norm(no, axis=1)[:, None]; bande('tuyau', (q - no * 0.0050, t, no), lambda x: 0.0050 + 0.0022 * (x > 0.93), lambda x: 0.0100 + 0.0044 * (x > 0.93), ovale=2.0, tour=16)
     np.savez(tra('fin.npz'), **D); np.savez(tra('lignes.npz'), nus=np.array([NU['veste'], NU['pantalon']]), **LG); dire('  en tout %d triangles' % sum(len(D[k]) for k in D if k.endswith('_f')))
 
 
@@ -1589,18 +1708,45 @@ def angle_membre(p, a, b, dehors):
     u = np.array(b, float) - np.array(a, float); u /= np.linalg.norm(u); d = np.array(dehors, float); d -= d @ u * u; d /= np.linalg.norm(d); f = np.cross(u, d); f = f if f[1] > 0 else -f; q = p - np.array(a, float); q = q - (q @ u)[:, None] * u; return np.arctan2(q @ f, q @ d), np.linalg.norm(q, axis=1)
 
 
+_EMMANCHURE = {}
+
+
+def emmanchure(l):
+    """distance signée (m) à la couture d’emmanchure, positive dans la manche ; l : coordonnées du patron. La ligne suit l’articulation : c’est là que les poids du bras et ceux du buste s’égalent"""
+    from scipy.spatial import cKDTree
+    if not _EMMANCHURE:
+        D = pieces_fines()['veste']; v, f = D['l'].astype(float), D['f']; w = D['w'][:, [RANG[b + c] for b in ('bras', 'avantBras', 'main') for c in 'GD']].sum(1) - 0.5
+        from scipy import sparse
+        a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]; n = np.cross(b - a, c - a); s = np.maximum((n * n).sum(1), 1e-20)[:, None]; ar = np.sqrt(s); av = np.bincount(f.ravel(), np.repeat(ar[:, 0], 3), len(v)); ar_ = cKDTree(v); d, i = ar_.query(v, k=96, workers=FILS)
+        g = av[i] * np.exp(-0.5 * (d / 0.010) ** 2); A = sparse.csr_matrix((((g / g.sum(1)[:, None])).ravel(), i.ravel(), np.arange(0, i.size + 1, i.shape[1])), shape=(len(v), len(v)))      # moyenne en vraies distances et au prorata des surfaces : la ligne ne suit pas les mailles
+        for _ in range(5): w = A @ w
+        def pente(w):
+            g = (np.cross(n, c - b) * w[f[:, 0]][:, None] + np.cross(n, a - c) * w[f[:, 1]][:, None] + np.cross(n, b - a) * w[f[:, 2]][:, None]) / s; G = np.zeros_like(v); q = np.zeros((len(v), 1))
+            for j in range(3): np.add.at(G, f[:, j], g * ar); np.add.at(q, f[:, j], ar)
+            return G / np.maximum(q, 1e-15)
+        m = np.linalg.norm(pente(w), axis=1)
+        for _ in range(8): m = A @ m
+        d = np.clip(w / np.maximum(m, 2.0), -0.10, 0.10); _EMMANCHURE.update(a=ar_, d=d, g=pente(d), v=v)
+    E = _EMMANCHURE; l = np.asarray(l, float); d, i = E['a'].query(l, k=5, workers=FILS); p = 1 / np.maximum(d, 2e-4) ** 2; return ((E['d'][i] + np.einsum('nkc,nkc->nk', E['g'][i], l[:, None] - E['v'][i])) * p).sum(1) / p.sum(1)      # valeur et pente des voisins : pas de marches
+
+
 # Zones de couleur choisie : distance signée (positive dedans), dans les coordonnées propres à chaque pièce
 def livree_veste(l):
     q = droite(l); s, _ = sur_bras(l); a = part_bras(l); t, r = angle_membre(q, ARTIC['epaule'], ARTIC['coude'], (0.91, 0, 0.41)); dos = rampe(0.02, -0.03, q[:, 1]); z0 = 1.392 - 0.42 * q[:, 0] * dos - 0.36 * q[:, 0] * (1 - dos) + 0.010 * (1 - dos)
-    w = np.radians(interp(s, (0.0, 92.0), (0.12, 66.0), (0.24, 42.0), (0.33, 14.0), (0.36, -20.0), (0.60, -60.0))); return (1 - a) * (q[:, 2] - z0) + a * 0.062 * (w - np.abs(t + 0.22))
+    w = np.radians(interp(s, (0.0, 190.0), (0.05, 128.0), (0.09, 84.0), (0.14, 62.0), (0.24, 42.0), (0.33, 14.0), (0.36, -20.0), (0.60, -60.0))); return (1 - a) * (q[:, 2] - z0) + a * 0.062 * (w - np.abs(t + 0.22))
 
 
 def livree_pantalon(l):
     q = droite(l); s, _ = sur_jambe(l); t, r = angle_membre(q, ARTIC['hanche'], ARTIC['genou'], (1, 0, 0.1)); w = np.radians(interp(s, (-0.12, 10.0), (-0.05, 24.0), (0.08, 30.0), (0.24, 20.0), (0.33, 8.0), (0.36, -12.0), (0.9, -60.0))); return 0.085 * (w - np.abs(t - 0.06))
 
 
+def cas_arete(y, z): return courbe(np.degrees(np.arctan2(z, y - 0.003)), (0, 0.040), (45, 0.037), (90, 0.033), (130, 0.038), (180, 0.050))                                   # demi-écart des deux arêtes du casque
+
+
 def livree_coque(l):
-    x, y, z = l.T; b = interp(y, (-0.175, 0.050), (-0.12, 0.046), (-0.05, 0.036), (0.05, 0.026), (0.10, 0.026), (0.13, 0.030)); h = interp(y, (-0.175, 0.092), (-0.13, 0.095), (-0.07, 0.093), (0.0, 0.080), (0.06, 0.056), (0.105, 0.030), (0.13, 0.010)); v = 0.030 * rampe(0.060, 0.0, np.abs(x)) * (y < 0); return np.minimum(z - b + v, h - v - z)
+    """une bande entre les deux arêtes, du front au becquet ; sur chaque flanc, une lame qui s’effile en montant et s’arrête avant la nuque : vu de dos, rien qui dessine un visage"""
+    x, y, z = l.T; ax = np.abs(x); b = np.minimum(cas_arete(y, z) + 0.0020 - ax, np.where(y < 0, (z - cas_becquet(x) - 0.0030) * 0.8, np.where(z > 0, 0.05, -0.05))); b = np.minimum(b, cas_baie(x, y, z) - 0.0085)
+    t = (0.052 - y) / 0.112; lame = np.minimum(np.minimum(z - (0.031 + 0.040 * t), (0.060 + 0.016 * t) - z), np.minimum((0.052 - y) * 0.9, (y + 0.060) * 0.9)); lame = np.where(ax > 0.06, np.minimum(lame, cas_baie(x, y, z) - 0.0085), -0.05); return np.maximum(b, lame)
 
 
 def livree_casquette(l): x, y, z = l.T; return np.abs(x) - interp(y, (0.0, 0.052), (0.08, 0.036), (0.16, 0.030), (0.26, 0.052))
@@ -1738,8 +1884,8 @@ def ranger(M, n=512, marge=1.6, tours=7):
     return garde
 
 
-SOURCES = {'coque': ('coque', 'vis'), 'casquette': ('casquette', 'vis'), 'sac': ('sac', 'corde')}                                # pièces fines qui se projettent sur chaque pièce du jeu
-LOT = {'cou': 1, 'coque': 1, 'casquette': 1, 'sangle': 1, 'masque': 1, 'ecran': 1, 'doublure': 1, 'sac': 2, 'matelasD': 2, 'matelasG': 2, 'sanglonD': 2, 'sanglonG': 2, 'poitrine': 2, 'tuyau': 2}   # 0 corps, 1 casque (et le tour de cou : à 7 cm de l’œil, il barrerait la vue du pilote), 2 sac
+SOURCES = {'coque': ('coque', 'vis'), 'casquette': ('casquette', 'vis')}                                # pièces fines qui se projettent sur chaque pièce du jeu
+LOT = {'cou': 1, 'coque': 1, 'casquette': 1, 'sangle': 1, 'masque': 1, 'ecran': 1, 'doublure': 1, 'sac': 2, 'matelasD': 2, 'matelasG': 2, 'sanglonD': 2, 'sanglonG': 2, 'poitrine': 2, 'tuyau': 2, 'corde': 2, 'anse': 2, 'bout': 2}   # 0 corps, 1 casque (et le tour de cou : à 7 cm de l’œil, il barrerait la vue du pilote), 2 sac
 
 
 class Jeu:
@@ -1830,6 +1976,18 @@ def alleger(v, t, n, *att):
 SONDES = np.array([(1 / 3, 1 / 3, 1 / 3), (0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8), (0.45, 0.45, 0.1), (0.1, 0.45, 0.45), (0.45, 0.1, 0.45)])
 
 
+def regardes(a, f, o, u):
+    """les triangles que l’on peut voir, les pièces o (sommets) et u (triangles) faisant écran"""
+    V, T, m = [a], [f], len(a)
+    for i, j in zip(o, u): V.append(i); T.append(j + m); m += len(i)
+    R = Rayons(np.concatenate(V), np.concatenate(T)); nn = np.cross(a[f[:, 1]] - a[f[:, 0]], a[f[:, 2]] - a[f[:, 0]]); nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-15)[:, None]; return np.max([R.ciel(np.einsum('k,nkc->nc', b, a[f]) + nn * 0.0010, nn, 24, 0.6) for b in SONDES], 0) > 0.03
+
+
+def doubler(v, t, creux):
+    """une feuille → une plaque : l’envers reprend les triangles de l’endroit, ses sommets déplacés de « creux », sauf ceux du pourtour, communs aux deux. Rend sommets, triangles (l’endroit d’abord), rang de départ de chaque sommet"""
+    e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u, n = np.unique(e, axis=0, return_counts=True); r = np.zeros(len(v), bool); r[u[n == 1]] = True; k = np.flatnonzero(~r); j = np.arange(len(v)); j[k] = len(v) + np.arange(len(k)); return np.concatenate([v, (v + creux)[k]]), np.concatenate([t, j[t][:, ::-1]]), np.r_[np.arange(len(v)), k]
+
+
 def tailler(G, nom, cible, ciel, ecran=(), livree=None, importance=None, **k):
     """pièce → pièce de jeu de « cible » triangles : limites de couleur découpées, réduction (les parties cachées comptent peu), puis triangles invisibles ôtés.
     ciel : part de ciel vue par sommet ; ecran : les autres pièces qui cachent celle-ci"""
@@ -1837,22 +1995,20 @@ def tailler(G, nom, cible, ciel, ecran=(), livree=None, importance=None, **k):
     if livree is not None: v, t, s, l, c = couper(v, t, livree(l), (l, c)); v, t, z, l, c = souder_courts(v, t, s.astype(int), 5e-4, l, c)
     w = np.clip(c * 1.6, 0.02, 1.0); w = w * importance(l) if importance is not None else w; n = int(cible * 1.25); o, u = [G[q]['v'] for q in ecran], [G[q]['f'] for q in ecran]
     for tour in range(4):
-        a, f, y, x = reduire(v, t, n, zone=z, poids=w, att=l, muet=True, **k); V, T, m = [a], [f], len(a)
-        for i, j in zip(o, u): V.append(i); T.append(j + m); m += len(i)
-        R = Rayons(np.concatenate(V), np.concatenate(T)); nn = np.cross(a[f[:, 1]] - a[f[:, 0]], a[f[:, 2]] - a[f[:, 0]]); nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-15)[:, None]; g = np.max([R.ciel(np.einsum('k,nkc->nc', b, a[f]) + nn * 0.0010, nn, 24, 0.6) for b in SONDES], 0) > 0.03
+        a, f, y, x = reduire(v, t, n, zone=z, poids=w, att=l, muet=True, **k); g = regardes(a, f, o, u)
         if abs(g.sum() - cible) < 0.06 * cible or len(f) > 1.2 * n: break
         n = int(np.clip(n * cible / max(g.sum(), 1), 0.5 * n, 2 * n))
     a, f, x = compacter(a, f[g], x); dire('  %s : %d triangles gardés sur %d' % (nom, g.sum(), len(g))); return a, f, y[g], x
 
 
 SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
-CIBLES = dict(coque=820, casquette=300, masque=250, ecran=36, doublure=130, veste=2500, pantalon=1330, gant=500, botte=560, sac=460)
+CIBLES = dict(coque=850, casquette=330, doublure=104, veste=2650, pantalon=1490, gant=390, botte=530, sac=450)
 
 
 def morceaux_veste(l):
     """coupe de la veste : dos, devant, et deux moitiés par manche (les coutures suivent les vraies)"""
-    q = droite(l); a = part_bras(l); t, _ = angle_membre(q, ARTIC['epaule'], ARTIC['coude'], (0.91, 0, 0.41)); s, _ = sur_bras(l); t2, _ = angle_membre(q, ARTIC['coude'], ARTIC['poignet'], (0.91, 0, 0.41)); k = rampe(L_BRAS[0] - 0.05, L_BRAS[0] + 0.05, s); t = t * (1 - k) + t2 * k; g = (l[:, 0] < 0).astype(int)
-    return np.where(a > 0.5, 2 + 2 * g + (np.abs(t + 0.22) > 1.62), (q[:, 1] > -0.004 + 0.10 * np.clip(q[:, 2] - 1.36, 0, 1)).astype(int))
+    q = droite(l); t, _ = angle_membre(q, ARTIC['epaule'], ARTIC['coude'], (0.91, 0, 0.41)); s, _ = sur_bras(l); t2, _ = angle_membre(q, ARTIC['coude'], ARTIC['poignet'], (0.91, 0, 0.41)); k = rampe(L_BRAS[0] - 0.05, L_BRAS[0] + 0.05, s); t = t * (1 - k) + t2 * k; g = (l[:, 0] < 0).astype(int)
+    return np.where(emmanchure(l) > 0, 2 + 2 * g + (np.abs(t + 0.22) > 1.62), (q[:, 1] > -0.004 + 0.10 * np.clip(q[:, 2] - 1.36, 0, 1)).astype(int))
 
 
 def morceaux_pantalon(l): q = droite(l); y = interp(q[:, 2], (0.28, -0.030), (0.487, -0.012), (0.70, 0.004), (0.915, 0.004), (1.1, 0.0)); return 2 * (l[:, 0] < 0).astype(int) + (q[:, 1] > y)
@@ -1868,6 +2024,16 @@ def ruban(ligne, demi, ep, i, biseau=0.86):
 def pas_courbure(ligne, n):
     """n rangs le long d’une ligne, plus serrés là où elle tourne"""
     p, t, no = ligne; c = np.linalg.norm(np.diff(t, axis=0), axis=1) + 0.6 * np.linalg.norm(np.diff(no, axis=0), axis=1) + 2.2 * np.linalg.norm(np.diff(p, axis=0), axis=1); s = np.r_[0, np.cumsum(c)]; return np.unique(np.round(np.interp(np.linspace(0, s[-1], n), s, np.arange(len(p)))).astype(int))
+
+
+def relever(v, t, sens, V, T, jeu=0.0010):
+    """lève une bande, sommet par sommet et le long de « sens », jusqu’à ce qu’aucun de ses points ne passe sous la surface du jeu (V, T)"""
+    R = Rayons(V, T); g = np.array([(i, j, 12 - i - j) for i in range(13) for j in range(13 - i)]) / 12; h = np.zeros(len(v)); s = np.einsum('gk,tkc->tgc', g, sens[t]); s /= np.linalg.norm(s, axis=2)[..., None]; k = 0.008
+    for _ in range(20):
+        c = np.einsum('gk,tkc->tgc', g, (v + sens * h[:, None])[t]); d, q, _ = R.tirer((c + s * k).reshape(-1, 3), -s.reshape(-1, 3), k + jeu); m = np.where(q >= 0, k + jeu - d, 0).reshape(c.shape[:2])
+        if m.max() < 2e-5: break
+        e = np.zeros(len(v)); [np.maximum.at(e, t[:, a], (m * g[:, a] / (g ** 2).sum(1)).max(1)) for a in range(3)]; h += e
+    return v + sens * h[:, None], h
 
 
 def fendre(mv, lo, a, larg, haut):
@@ -1892,41 +2058,93 @@ def volumes(D, *quoi):
     return G
 
 
+def casquette_jeu(cible, pose, o, u):
+    """la casquette du jeu, tirée de sa nappe z(x, y) : une moitié de l’endroit, réduite, et son reflet ; l’envers, le même abaissé de l’épaisseur de la matière (réduit à part, il perçait l’endroit) ; les quatre faces du socle qui la porte.
+    Rend sommets, triangles, coordonnées propres, zones, morceaux, forme à plat"""
+    pas = 0.0025; x, y = np.meshgrid(np.arange(0, 0.1351, pas), np.arange(-0.005, 0.2751, pas)); i = np.arange(x.size).reshape(x.shape); a, b, c, d = (q.ravel() for q in (i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1])); q = np.c_[x.ravel(), y.ravel(), 0 * x.ravel()]
+    q, t, s = couper(q, np.concatenate([np.c_[a, b, c], np.c_[a, c, d]]), -cq_contour(q[:, 0], q[:, 1])); q, t = compacter(q, t[s]); q, t, z = couper(q, t, livree_casquette(q)); q, t, z = souder_courts(q, t, z.astype(int), 9e-4)[:3]
+    x, y = q[:, 0], q[:, 1]; q[:, 2] = cq_hauteur(x, y, True) + cq_pente(x, y) * (0.0010 + 0.0010 * pentes(-cq_contour(x, y), 0.0005, 0.006)); n = (cible - 12) // 4
+    for tour in range(4):
+        a, f, zf, l = reduire(q, t, n, zone=z, att=q, muet=True, bord=4.0, angle=0.10); w = np.linalg.norm(np.cross(a[f[:, 1]] - a[f[:, 0]], a[f[:, 2]] - a[f[:, 0]]), axis=1) > 2e-6; a, f = compacter(a, f[w]); zf = zf[w]; a[a[:, 0] < 0.0012, 0] = 0; r = np.arange(len(a));       # ni éclat sur le pourtour
+        k = np.flatnonzero(a[:, 0] > 0); r[k] = len(a) + np.arange(len(k)); a, f, zf = np.concatenate([a, a[k] * [-1, 1, 1]]), np.concatenate([f, r[f][:, ::-1]]), np.r_[zf, zf]
+        l, f, _ = doubler(a, f, np.array([0, 0, -0.0038])); k = len(f) // 2; m = np.repeat([0, 1], k); zf = np.r_[zf, zf]
+        # socle : quatre faces, de l’envers de la casquette jusque dans la coque
+        R = Rayons(l, f[k:]); dessous = lambda x, y: R.tirer(np.c_[x, y, 0 * x], np.repeat([[0, 0, 1.0]], len(x), 0))[0]; y = np.linspace(0.0520, 0.0880, 37); h = dessous(0 * y + 0.0265, y); y = y[np.argmin(h - np.linspace(h[0], h[-1], 37))]       # là où l’envers est le plus creux, un montant de plus
+        cx, cy = np.array([-1, 1, 1, 1, -1, -1, -1]) * 0.0265, np.array([0.0520, 0.0520, y, 0.0880, 0.0880, y, 0.0520]); h = dessous(cx, cy) + 0.0004; s = np.r_[0, np.cumsum(np.hypot(np.diff(cx), np.diff(cy)))]; b = cas_sommet(cx, cy) - 0.0030; e = np.arange(6) + len(l)
+        L = np.concatenate([l, np.c_[cx, cy, h], np.c_[cx, cy, b]]); v = pose(L); F = np.concatenate([f, np.c_[e, e + 7, e + 8], np.c_[e, e + 8, e + 1]]); m = np.r_[m, np.full(12, 2)]; zf = np.r_[zf, np.zeros(12, int)]; plat = np.concatenate([pose(l), np.c_[s, h - h.max(), 0 * s] * 0.6, np.c_[s, b - h.max(), 0 * s] * 0.6])
+        g = regardes(v, F, o, u) | (m == 0); g[k:2 * k] &= ~np.isin(np.arange(len(l)), np.arange(len(a)))[f[k:]].all(1)                  # un triangle dont les trois sommets sont au bord n’a qu’une face
+        if abs(g.sum() - cible) < 0.03 * cible: break
+        n = max(20, int(n + (cible - g.sum()) / 4))
+    x = L[F[:k]]; nz = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]); dire('  casquette : %d triangles, dont %d à l’endroit ; la plus raide de ses faces : %.2f' % (g.sum(), k, (nz[:, 2] / np.linalg.norm(nz, axis=1)).min())); return v, F[g], L, zf[g], m[g], plat
+
+
+def masque_jeu(pose, o, u):
+    """le masque et son écran, posés à la main : trente-quatre rangs autour de l’ouverture, symétriques. Une réduction mordait dans l’écran, la seule pièce brillante de la tête.
+    Rend, pour l’un puis l’autre : sommets, triangles, coordonnées propres, morceaux, forme à plat"""
+    S = np.array([0, 0.010, 0.022, 0.034, 0.047, 0.0635, 0.0760, 0.0850]); f = lambda q, marge: mq_ecran(q[:, 0], q[:, 1] + 0.002, marge)
+    def sur(a, b, marge):                                                                                                          # le point du contour, entre a (dedans) et b (dehors)
+        for _ in range(40): m = (a + b) / 2; g = (f(m, marge) < 0)[:, None]; a, b = np.where(g, m, a), np.where(g, b, m)
+        return a
+    x = S; c = np.c_[x, 0 * x - 0.006]; bas, haut = sur(c, c * [1, 0] + [0, -0.08], 0.0005), sur(c, c * [1, 0] + [0, 0.08], 0.0005); cote = sur(np.array([[0, -0.0195], [0, 0.0075]]), np.array([[0.12, -0.0195], [0.12, 0.0075]]), 0.0005); r = lambda q: q * [-1, 1]
+    q = np.concatenate([bas, cote, haut[::-1], r(haut[1:]), r(cote[::-1]), r(bas[:0:-1])]); n = len(q); e = 1e-4; g = np.stack([f(q + [e, 0], 0.0005) - f(q - [e, 0], 0.0005), f(q + [0, e], 0.0005) - f(q - [0, e], 0.0005)], 1); g /= np.linalg.norm(g, axis=1)[:, None]; dehors = sur(q, q + g * 0.030, 0.0115)
+    p = lambda q, d: mq_point(q[:, 0], d, q[:, 1]); i = np.arange(n); j = np.roll(i, -1); ruban = lambda a, b, i=i, j=j: np.concatenate([np.c_[a + i, a + j, b + j], np.c_[a + i, b + j, b + i]])
+    # cadre : le bord de l’ouverture, de l’écran à la lèvre ; la face ; puis le flanc, en deux moitiés, vers l’arrière
+    L = [p(q, -0.0035), p(q, 0.0010), p(dehors - g * 0.0012, 0.0004)]; T = [ruban(0, n), ruban(n, 2 * n)]; m = [np.zeros(4 * n, int)]; plat = [np.c_[q - g * 0.0045, 0 * i], np.c_[q, 0 * i], np.c_[dehors, 0 * i]]; k = 3 * n; w = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.concatenate([dehors, dehors[:1]]), axis=0), axis=1))]
+    for a, b in ((0, n // 2), (n // 2, n)): h = np.arange(a, b + 1); z = np.arange(len(h) - 1); d = dehors[h % n]; L += [p(d - g[h % n] * 0.0012, 0.0004), p(d, -0.0265)]; plat += [np.c_[w[h], 0 * h, 0 * h], np.c_[w[h], 0 * h - 0.027, 0 * h]]; T.append(ruban(k, k + len(h), z, z + 1)); m.append(np.full(2 * len(z), 1 + (a > 0))); k += 2 * len(h)
+    # attaches de la sangle, de chaque côté : une face et deux chants
+    for c in (1, -1):
+        s = np.array([0.0985, 0.1190, 0.1390]); z0 = sangle_z(mq_point(s, -0.0068, 0 * s)[:, 1]); l = 0.0225 - 0.10 * np.clip(0.128 - s, 0, 1); R = [(z0 - l, -0.0152), (z0 - l, -0.0068), (z0 + l, -0.0068), (z0 + l, -0.0152)]; h = np.array([0, 0.0084, 0.0084 + 2 * l.mean(), 0.0168 + 2 * l.mean()]); z = np.arange(2)
+        for (z_, d), h_ in zip(R, h): L.append(mq_point(c * s, d, z_)); plat.append(np.c_[c * s, 0 * s + h_, 0 * s])
+        for a in range(3): t = ruban(k + 3 * a, k + 3 * a + 3, z, z + 1); T.append(t if c < 0 else t[:, ::-1]); m.append(np.full(4, 4 - (c > 0)))
+        k += 12
+    L, T, m, plat = np.concatenate(L), np.concatenate(T), np.concatenate(m), np.concatenate(plat); v = pose(L); g_ = regardes(v, T, o, u); cadre = v, T[g_], L, m[g_], plat
+    # écran : des bandes verticales, dont le bord passe sous le cadre
+    b, h = np.r_[8, np.arange(7, -1, -1), np.arange(n - 1, n - 8, -1), n - 8], np.r_[9, np.arange(10, 25), 25]; T = np.concatenate([np.c_[b[1:], h[1:], h[:-1]], np.c_[b[1:], h[:-1], b[:-1]]]); L = p(q + g * 0.0020, -0.0020); return cadre, (pose(L), T, L, np.zeros(len(T), int), np.c_[q + g * 0.0020, 0 * i])
+
+
 def jeu_casque(D, J, P):
-    casque = ('coque', 'doublure', 'casquette', 'masque', 'ecran'); M = qmat(np.array(P['q'][RANG['tete']])); loc = lambda ds: [vers_atelier(M @ vers_jeu(np.array(d, float))) for d in ds]; pose = lambda v: debout_vers_pose(v + np.array(CASQUE_O), un_os(len(v), 'tete'))
+    casque = ('coque', 'doublure', 'casquette', 'masque', 'ecran'); M = qmat(np.array(P['q'][RANG['tete']])); loc = lambda ds: [vers_atelier(M @ vers_jeu(np.array(d, float))) for d in ds]; pose = lambda v: debout_vers_pose(v * CASQUE_E + np.array(CASQUE_O), un_os(len(v), 'tete'))
     G = volumes(D, ('coque', champ_coque, 0.0040, BORNES, pose), ('casquette', champ_casquette, 0.0016, PIECES_CASQUE['casquette'][1], pose)); tete = visibles(G, casque); jeu_l = None
-    for n, li, di, de, mi in (('coque', livree_coque, ((1, 0.1, 0.2), (-1, 0.1, 0.2), (0, 0.4, 1), (0, -1, 0.35), (0, 1, -0.5), (0, 0, -1)), 1.25, 14), ('casquette', livree_casquette, ((0, -0.1, 1), (0, 0.1, -1)), 1.1, 14), ('masque', None, ((0, 1, 0), (1, 0, 0), (-1, 0, 0)), 1.1, 10), ('ecran', None, ((0, 1, 0),), 0.8, 1), ('doublure', None, ((0, 1, 0), (0, 0, -1), (1, 0, 0), (-1, 0, 0)), 0.45, 8)):
+    m = G['masque']; s, d = mq_arc(*(m['l'][m['f']].mean(1).astype(float).T[:2])); k = (mq_ecran(s, m['l'][m['f']].mean(1)[:, 2] + 0.002, 0.003) < 0) & (d < -0.0045) & (d > -0.015); G['masque'] = {**m, 'f': m['f'][~k]}        # derrière l’écran, le fond du masque ne cache rien
+    for n, li, di, de, mi in (('coque', livree_coque, ((1, 0.1, 0.2), (-1, 0.1, 0.2), (0, 0.4, 1), (0, -1, 0.35), (0, 1, -0.5), (0, 0, -1)), 1.25, 14), ('casquette', None, None, 1.1, 0), ('masque', None, None, 1.1, 0), ('doublure', None, ((0, 1, 0), (0, 0, -1), (1, 0, 0), (-1, 0, 0)), 0.45, 8)):
+        if n == 'casquette': q = [G[c] for c in casque if c != n]; v, t, l, z, m, plat = casquette_jeu(CIBLES[n], pose, [c['v'] for c in q], [c['f'] for c in q]); J.ajouter(n, v, t, l, z, m, plat, de); continue
+        if n == 'masque':
+            q = [G[c] for c in casque if c != n]
+            for n, d, (v, t, l, m, plat) in zip(('masque', 'ecran'), (1.1, 0.8), masque_jeu(pose, [c['v'] for c in q], [c['f'] for c in q])): J.ajouter(n, v, t, l, None, m, plat, d)
+            continue
         v, t, z, l = tailler(G, n, CIBLES[n], tete[n], [q for q in casque if q != n], livree=li); jeu_l = (l, t) if n == 'coque' else jeu_l; J.ajouter(n, v, t, l, z, etiquettes(v, t, loc(di), mi), dens=de)
     # sangle : une bande de trois faces, relevée sur la pièce fine
     R = Rayons(D['sangle']['l'], D['sangle']['f']); g = []
-    for th in np.radians(np.r_[np.linspace(-118, -60, 8), np.linspace(-50, 50, 11), np.linspace(60, 118, 8)]):
+    for th in np.radians(np.r_[np.linspace(-131, -106, 4), np.linspace(-96, -60, 5), np.linspace(-50, 50, 11), np.linspace(60, 96, 5), np.linspace(106, 131, 4)]):
         d = np.array([math.sin(th), -math.cos(th), 0]); r = []
         for e in (0.0196, -0.0196):
             y = d[1] * 0.15
             for _ in range(3): o = d * 0.30 + [0, 0, float(sangle_z(np.array([y]))[0]) + e]; t, q, _ = R.tirer(o[None], -d[None], 0.30); y = (o - d * t[0])[1]
             r.append(o - d * t[0] if q[0] >= 0 else None)
         if r[0] is not None and r[1] is not None: g.append((r[0] - d * 0.004 + [0, 0, 0.0012], r[0], r[1], r[1] - d * 0.004 - [0, 0, 0.0012]))
-    # … et par-dessus la coque du jeu, plus grossière : aux rangs et entre les rangs
-    g = np.array(g); n = len(g); R = Rayons(jeu_l[0].astype(float), jeu_l[1]); m = np.concatenate([g, (g[1:] + g[:-1]) / 2]); de = np.zeros(len(m))
+    # … et par-dessus la coque du jeu, plus grossière : aux rangs et entre les rangs ; à chaque bout, un rang de plus plonge sous le bras du masque
+    g = np.array(g); f = [g[i] + (g[i] - g[j]) / np.linalg.norm(g[i, 1] - g[j, 1]) * 0.0045 - np.array([math.copysign(0.0035, g[i, 1, 0]), 0, 0]) for i, j in ((0, 1), (-1, -2))]; g = np.concatenate([f[0][None], g, f[1][None]]); n = len(g); R = Rayons(jeu_l[0].astype(float), jeu_l[1]); m = np.concatenate([g, (g[1:] + g[:-1]) / 2]); de = np.zeros(len(m))
     for k in (0.0, 0.5, 1.0):
         p = m[:, 1] * (1 - k) + m[:, 2] * k; r = np.hypot(p[:, 0], p[:, 1]); d = np.c_[p[:, :2] / r[:, None], 0 * r]; o = p + d * 0.05; x, q, _ = R.tirer(o, -d, 0.08); de = np.maximum(de, np.where(q >= 0, 0.05 - x + 0.0016, 0))
     e = de[:n].copy(); e[1:] = np.maximum(e[1:], de[n:]); e[:-1] = np.maximum(e[:-1], de[n:]); e = np.maximum(e, np.r_[e[0], (e[:-2] + e[2:]) / 2, e[-1]]); a = np.array([[p[0], p[1], 0] for p in g[:, 1]]); a /= np.linalg.norm(a, axis=1)[:, None]; g = g + (a * e[:, None])[:, None] * np.array([0.3, 1, 1, 0.3])[None, :, None]; dire('  sangle : écartée de %.1f mm au plus' % (1000 * e.max())); lo = g.transpose(1, 0, 2).reshape(-1, 3); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(g[:, 1], axis=0), axis=1))]; T = []
     for k in range(3): a = np.arange(n - 1) + k * n; T += [np.c_[a, a + n, a + n + 1], np.c_[a, a + n + 1, a + 1]]
-    v = debout_vers_pose(lo + np.array(CASQUE_O), un_os(len(lo), 'tete')); t = np.concatenate(T); t = vers_dehors(lo, t, lo[t].mean(1) * [0.5, 0.5, 1]); J.ajouter('sangle', v, t, lo, plat=np.stack([np.repeat([0, 0.0042, 0.0434, 0.0476], n), np.tile(s, 4), np.zeros(4 * n)], 1), dens=1.0)
+    v = debout_vers_pose(lo * CASQUE_E + np.array(CASQUE_O), un_os(len(lo), 'tete')); t = np.concatenate(T); t = vers_dehors(lo, t, lo[t].mean(1) * [0.5, 0.5, 1]); J.ajouter('sangle', v, t, lo, plat=np.stack([np.repeat([0, 0.0042, 0.0434, 0.0476], n), np.tile(s, 4), np.zeros(4 * n)], 1), dens=1.0)
 
 
 def jeu_cou(D, J, P):
     n, m = 34, 84; g = np.arange(n * m).reshape(n, m)[np.ix_([4, 11, 18, 25, 32], np.arange(0, m, 6))]; d = D['cou']; v, l = d['v'].astype(float), d['l'].astype(float); V, L, f, pl = fendre(v, l, g, 0.42, l[g[:, 0], 1]); J.ajouter('cou', V, vers_dehors(V, f, v[g].mean((0, 1))), L, plat=pl, dens=0.6)
-    r = np.array([0, 4, 6, 8, 11]); g = np.arange(len(COL) * 132).reshape(len(COL), 132)[np.ix_(r, np.arange(0, 132, 6))]; d = D['col']; v, l = d['v'].astype(float), d['l'].astype(float); h = np.cumsum([0, *(math.dist(COL[r[i]], COL[r[i + 1]]) for i in range(4))]); V, L, f, pl = fendre(v, l, g, 0.50, h); n0 = normales(v, d['f']); from scipy.spatial import cKDTree; i = cKDTree(v).query(V[f].mean(1))[1]; J.ajouter('col', V, vers_dehors(V, f, V[f].mean(1) - n0[i]), L, plat=pl, dens=0.8)
+    r = np.array([0, 4, 7, 11]); g = np.arange(len(COL) * 132).reshape(len(COL), 132)[np.ix_(r, np.arange(0, 132, 6))]; d = D['col']; v, l = d['v'].astype(float), d['l'].astype(float); h = np.cumsum([0, *(math.dist(COL[r[i]], COL[r[i + 1]]) for i in range(3))]); n0 = normales(v, d['f']); v = v.copy(); v[g[0]] += n0[g[0]] * 0.0035; v[g[1]] += n0[g[1]] * 0.0015; V, L, f, pl = fendre(v, l, g, 0.50, h); from scipy.spatial import cKDTree; i = cKDTree(v).query(V[f].mean(1))[1]; J.ajouter('col', V, vers_dehors(V, f, V[f].mean(1) - n0[i]), L, plat=pl, dens=0.8)
 
 
 def jeu_etoffes(D, J, P):
-    """veste et pantalon : ce que le sac cache compte peu"""
-    LG = np.load(tra('lignes.npz')); tout = [n for n in D if n not in ('ecran', 'vis', 'corde')]; vu = visibles(D, ('veste', 'pantalon'), tout, 16, 0.5)
-    for n, li, mo, re, im in (('veste', livree_veste, morceaux_veste, 0.035, lambda l: 1 + 0.5 * (part_bras(l) > 0.5)), ('pantalon', livree_pantalon, morceaux_pantalon, 0.02, lambda l: 1.0 + 0 * l[:, 0])):
-        p = D[n]; f = p['f']; f = f[(f < LG['nus'][0 if n == 'veste' else 1]).all(1)]; v, f, l, c = compacter(p['v'].astype(float), f, p['l'].astype(float), vu[n]); nu = (v, f, l); v, t, s, l, c = couper(v, f, li(l), (l, c)); v, t, s, l, c = souder_courts(v, t, s.astype(int), 5e-4, l, c); v, t, z, l = reduire(v, t, CIBLES[n] - (170 if n == 'veste' else 40), zone=s, poids=np.clip(elargir(c, t, 5) * 1.8, 0.06, 1.0) * im(l), att=l)
-        if n == 'pantalon': v = rentrer(v, t, (D['veste']['v'].astype(float), D['veste']['f']), 0.009)
-        mt = mo(l[t].mean(1)); _, a, b = voisins(t); mt = fondre(mt, a, b, len(t), 25); nt = len(t); v, t, l, z, pl, ret = ourlet_jeu(v, t, l, z, re, nu, choix=(lambda x: x[2] < 1.4) if n == 'veste' else (lambda x: x[2] < 0.6)); J.ajouter(n, v, t, l, z, np.r_[mt, mt[ret[nt:] - 1]], plat=pl, dens=1.0 if n == 'veste' else 0.85, w=poids_etoffe(D[n], v, l), cache=ret > 0)
+    """veste et pantalon : ce que le sac cache compte peu ; ce que voit la caméra, derrière et au-dessus, compte plus ; l’aine et le pli sous la fesse, qui s’ouvrent debout, gardent des triangles réguliers"""
+    LG = np.load(tra('lignes.npz')); tout = [n for n in D if n not in ('ecran', 'vis', 'corde')]; vu = visibles(D, ('veste', 'pantalon'), tout, 16, 0.5); vue = lambda n: 0.55 + 0.75 * pentes(-0.85 * n[:, 1] + 0.45 * n[:, 2], -0.55, 0.35)
+    for n, li, mo, re, im in (('veste', livree_veste, morceaux_veste, 0.028, lambda l, a: vue(a) * (1 + 0.45 * (emmanchure(l) > 0)) * (1 + 0.5 * pentes(np.abs(sur_ourlet(l) - 0.030), 0.045, 0.010) * (emmanchure(l) < 0))),
+                              ('pantalon', livree_pantalon, morceaux_pantalon, 0.02, lambda l, a: np.maximum(vue(a), 0.8) * (1 + 1.2 * pentes(np.abs(l[:, 2] - 0.87), 0.075, 0.030)))):
+        p = D[n]; f = p['f']; f = f[(f < LG['nus'][0 if n == 'veste' else 1]).all(1)]; v, f, l, c = compacter(p['v'].astype(float), f, p['l'].astype(float), vu[n]); nu = (v, f, l); v, t, s, l, c = couper(v, f, li(l), (l, c)); v, t, s, l, c = souder_courts(v, t, s.astype(int), 5e-4, l, c)
+        c = np.clip(elargir(c, t, 5) * 1.8, 0.06, 1.0); c = np.maximum(c, 0.45 * pentes(np.abs(l[:, 2] - 0.87), 0.075, 0.030)) if n == 'pantalon' else c; v, t, z, l = reduire(v, t, CIBLES[n] - (170 if n == 'veste' else 0), zone=s, poids=c * im(l, normales(v, t)), att=l, aiguille=0.11)
+        if n == 'pantalon': v = enfiler(rentrer(v, t, (D['veste']['v'].astype(float), D['veste']['f']), 0.009), l, 0.0130)
+        mt = mo(l[t].mean(1)); _, a, b = voisins(t); mt = fondre(mt, a, b, len(t), 25); nt = len(t); v, t, l, z, pl, ret = ourlet_jeu(v, t, l, z, re, nu, choix=lambda x: x[2] < 1.4) if n == 'veste' else (v, t, l, z, l.copy(), np.zeros(nt, int)); J.ajouter(n, v, t, l, z, np.r_[mt, mt[ret[nt:] - 1]], plat=pl, dens=1.0 if n == 'veste' else 0.85, w=poids_etoffe(D[n], v, l), cache=ret > 0)
 
 
 def jeu_gants(D, J, P):
@@ -1934,34 +2152,54 @@ def jeu_gants(D, J, P):
 
 
 def jeu_bottes(D, J, P):
-    B = Botte(); M = B.M; G = volumes(D, ('botteD', lambda x, y, z, s: champ_botte(B, x, y, z, s), 0.0034, BORNES_BOTTE, lambda v: B.o + v @ M.T)); v, t, z, l = tailler(G, 'botteD', CIBLES['botte'], visibles(G, ('botteD',))['botteD'], importance=lambda l: np.where(l[:, 2] < 0.002, 0.5, 1.0)); v = rentrer(v, t, (D['pantalon']['v'].astype(float), D['pantalon']['f']), 0.011, marge=0.012); J.ajouter('botteD', v, t, l, z, etiquettes(v, t, [M @ np.array(x, float) for x in ((1, 0, 0.1), (-1, 0, 0.1), (0, 1, 0.5), (0, -1, 0), (0, 0, -1))], 14), dens=0.85)
+    B = Botte(); M = B.M; G = volumes(D, ('botteD', lambda x, y, z, s: champ_botte(B, x, y, z, s), 0.0034, BORNES_BOTTE, lambda v: B.o + v @ M.T)); v, t, z, l = tailler(G, 'botteD', CIBLES['botte'], visibles(G, ('botteD',))['botteD'], importance=lambda l: np.where(l[:, 2] < 0.002, 0.5, 1.0) * (1 + 1.2 * pentes(B.tige(l[:, 0], l[:, 1], l[:, 2])[0], HAUT_BOTTE - 0.030, HAUT_BOTTE - 0.014))); J.ajouter('botteD', v, t, l, z, etiquettes(v, t, [M @ np.array(x, float) for x in ((1, 0, 0.1), (-1, 0, 0.1), (0, 1, 0.5), (0, -1, 0), (0, 0, -1))], 14), dens=0.85)
     # boucles : une boîte sans fond par levier
     from scipy import sparse
     d = D['bouclesD']; e = aretes(d['f']); _, g = sparse.csgraph.connected_components(sparse.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(d['v']),) * 2), directed=False); V, T, L, M_, bo = [], [], [], [], D['botteD']['v'].astype(float)
     for i in np.flatnonzero(np.bincount(g) > 200):
-        x = d['v'][g == i].astype(float); c = x.mean(0); _, _, U = np.linalg.svd(x - c, full_matrices=False); o = np.argsort(np.ptp((x - c) @ U.T, axis=0)); w = U[o[0]]; w = w if w @ (c - bo[((bo - c) ** 2).sum(1).argmin()]) > 0 else -w; u1 = U[o[2]]; u2 = np.cross(w, u1); a = [np.percentile((x - c) @ k, (1, 99)) for k in (u1, u2, w)]; m = 8 * len(V); p = np.array([[a[0][(j ^ (j >> 1)) & 1], a[1][j >> 1], h] for h in (a[2][0] - 0.003, a[2][1]) for j in range(4)]) @ np.stack([u1, u2, w]) + c; q = np.array([(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]); f = np.concatenate([q[:, :3], q[:, [0, 2, 3]]]); f = vers_dehors(p, f, np.repeat(p.mean(0)[None], 10, 0)); V.append(p); T.append(f + m); L.append(np.repeat(d['l'][g == i].mean(0)[None], 8, 0)); M_ += [len(V)] * 10
+        x = d['v'][g == i].astype(float); lo_ = d['l'][g == i].astype(np.float64); _, h, s, _ = bt_plaques(B, lo_[:, 0], lo_[:, 1], lo_[:, 2]); j = min(range(3), key=lambda k: abs(float(np.median(h)) - SANGLES[k][0] - SANGLES[k][1] * 0.074)); u = s - 0.094; w = h - SANGLES[j][0] - SANGLES[j][1] * (s - 0.02) - 0.23 * (u + 0.010); k = (np.abs(w) < 0.0062) & (np.abs(u) < 0.019) if np.median(h) > 0.03 else np.ones(len(x), bool); x = x[k] if k.sum() > 100 else x; c = x.mean(0); _, _, U = np.linalg.svd(x - c, full_matrices=False); o = np.argsort(np.ptp((x - c) @ U.T, axis=0)); w = U[o[0]]; w = w if w @ (c - bo[((bo - c) ** 2).sum(1).argmin()]) > 0 else -w; u1 = U[o[2]]; u2 = np.cross(w, u1); a = [np.percentile((x - c) @ k, (1, 99)) for k in (u1, u2, w)]; m = 8 * len(V); p = np.array([[a[0][(j ^ (j >> 1)) & 1], a[1][j >> 1], h] for h in (a[2][0] - 0.003, a[2][1]) for j in range(4)]) @ np.stack([u1, u2, w]) + c; q = np.array([(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]); f = np.concatenate([q[:, :3], q[:, [0, 2, 3]]]); f = vers_dehors(p, f, np.repeat(p.mean(0)[None], 10, 0)); V.append(p); T.append(f + m); L.append(np.repeat(d['l'][g == i].mean(0)[None], 8, 0)); M_ += [len(V)] * 10
     J.ajouter('bouclesD', np.concatenate(V), np.concatenate(T), np.concatenate(L), None, np.array(M_), dens=0.8, dur=0.7)
 
 
 def jeu_sac(D, J, P):
-    K = Sac(); G = volumes(D, ('sac', champ_sac, 0.0040, ((-0.145, -0.125, -0.014), (0.145, 0.30, 0.105)), K.monde)); v, t, z, l = tailler(G, 'sac', CIBLES['sac'], visibles(G, ('sac',))['sac'], importance=lambda l: np.where(l[:, 2] < 0.004, 0.2, 1.0)); R = np.stack([K.x, K.u, K.n]); J.ajouter('sac', v, t, l, z, etiquettes(v, t, [np.array(x, float) @ R for x in ((0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1))], 14), dens=1.1)
+    K = Sac(); G = volumes(D, ('sac', champ_sac, 0.0040, BORNES_SAC, K.monde)); v, t, z, l = tailler(G, 'sac', CIBLES['sac'], visibles(G, ('sac',))['sac'], importance=lambda l: np.where(l[:, 2] < 0.004, 0.2, 1.0)); R = np.stack([K.x, K.u, K.n]); J.ajouter('sac', v, t, l, z, etiquettes(v, t, [np.array(x, float) @ R for x in ((0, 0, 1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1))], 14), dens=1.1)
+    # l’élastique croisé : cinq brins à section triangulaire, levés de 2 mm, et six passants
+    R = Rayons(v, t); C = np.array(CORDE); V, T, F, L, m, s0 = [], [], [], [], 0, 0.0
+    def sur_le_sac(x, u, e):
+        """points à la hauteur e au-dessus du sac du jeu"""
+        x, u = sac_droit(np.asarray(x, float), np.asarray(u, float)); q = np.stack([x, u, sac_dessus(*sac_mou(x, u))], 1); p = K.monde(q); d, k, _ = R.tirer(p + K.n * 0.03, np.repeat(-K.n[None], len(p), 0), 0.06); return p + K.n * (np.where(k >= 0, 0.03 - d, 0.0) + e)[:, None], q
+    for i, (a, b) in enumerate(BRINS):
+        k = np.linspace(0, 1, 4 if i < 4 else 3)[:, None]; c = C[a] * (1 - k) + C[b] * k; e = 0.0014 + 0.0022 * (i % 2) * np.exp(-((k[:, 0] - 0.5) / 0.3) ** 2); p, q = sur_le_sac(c[:, 0], c[:, 1], e); ta = tangentes(p); no = np.repeat(K.n[None], len(p), 0); no -= (no * ta).sum(1)[:, None] * ta; no /= np.linalg.norm(no, axis=1)[:, None]; co = np.cross(ta, no); n = len(p); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        V += [p - co * 0.0023 - no * 0.0006, p + no * 0.0032, p + co * 0.0023 - no * 0.0006]; L += [q] * 3; F.append(np.stack([np.repeat([0.0, 0.0044, 0.0088], n) + 0.02 * i, np.tile(s, 3), np.zeros(3 * n)], 1)); j = np.arange(n - 1) + m; T += [np.c_[j, j + n, j + n + 1], np.c_[j, j + n + 1, j + 1], np.c_[j + n, j + 2 * n, j + 2 * n + 1], np.c_[j + n, j + 2 * n + 1, j + n + 1]]; m += 3 * n
+    for i, (x, u) in enumerate(C):                                    # passant : une petite patte bombée
+        e = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1), (0, 0)]) * [0.0066, 0.0058]; p, q = sur_le_sac(x + e[:, 0], u + e[:, 1], np.array([-0.0008] * 4 + [0.0042])); V.append(p); L.append(q); F.append(np.c_[e + [0.02 * i, -0.02], np.zeros(5)]); T.append(np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]) + m); m += 5
+    V, T, L, F = (np.concatenate(x) for x in (V, T, L, F)); T = vers_dehors(V, T, V[T].mean(1) - K.n * 0.01); J.ajouter('corde', V, T, L, None, np.r_[np.repeat(np.arange(5), [12, 12, 12, 12, 8]), np.repeat(np.arange(5, 11), 4)], plat=F, dens=0.8, dur=0.2)
+    # l’anse, en haut du sac : son dessus, et la tranche que voit la caméra de poursuite
+    an = np.radians([0, 35, 72, 108, 145, 180]); V, L = [], []
+    for r, n in ((0.0284, 0.0040), (0.0288, 0.0196), (0.0240, 0.0200)): x, u = r / 0.62 * np.cos(an), 0.240 + r * np.sin(an); u[[0, -1]] = 0.226; q = np.stack([*sac_droit(x, u), np.full(6, n)], 1); L.append(q); V.append(K.monde(q))
+    V, L = np.concatenate(V), np.concatenate(L); a = np.arange(5); T = np.concatenate([np.concatenate([np.c_[a + k, a + k + 6, a + k + 7], np.c_[a + k, a + k + 7, a + k + 1]]) for k in (0, 6)]); T = vers_dehors(V, T, np.repeat(K.monde(np.array([[0, 0.232, 0.010]])), 20, 0)); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(V[:6], axis=0), axis=1))]; J.ajouter('anse', V, T, L, plat=np.stack([np.tile(s, 3), np.repeat([0, 0.0156, 0.0206], 6), np.zeros(18)], 1), dens=0.9, w=un_os(18, 'sac'), src=('sac',), dur=0.3)
 
 
 def jeu_bretelles(D, J, P):
-    LG = np.load(tra('lignes.npz'))
+    import pickle
+    LG = np.load(tra('lignes.npz')); ve = next(p for p in J.P + pickle.load(open(tra('jeu.pkl'), 'rb')) if p['nom'] == 'veste')
     for c in 'DG':
-        li = LG['matelas' + c]; v, t, pl = ruban(li, lambda x: 0.031 * min(1, 0.55 + 6 * min(x, 1 - x)), 0.0095, pas_courbure(li, 12)); J.ajouter('matelas' + c, v, t, pl, plat=pl, dens=0.9); li = LG['sanglon' + c]; i = pas_courbure(li, 9); v, t, pl = ruban(li, 0.0105, 0.0022, i, 0.98); v, t, pl = compacter(v, t[2 * (len(i) - 1):4 * (len(i) - 1)], pl); J.ajouter('sanglon' + c, v, t, pl, plat=pl, dens=0.7)
+        li = LG['matelas' + c]; i = pas_courbure(li, 12); i = np.unique(np.r_[i, len(li[0]) - 2]); s = np.linalg.norm(np.diff(li[0], axis=0), axis=1).sum(); v, t, pl = ruban(li, lambda x: 0.031 * min(1, 0.60 + 0.40 * (1 - x) * s / 0.008), 0.0095, i); J.ajouter('matelas' + c, v, t, pl, plat=pl, dens=0.9)      # le bout, devant, est presque carré
+        li = LG['sanglon' + c]; i = pas_courbure(li, 9); v, t, pl = ruban(li, 0.0105, 0.0022, i, 0.98); u = np.tile(li[2][i], (4, 1)); k = t[2 * (len(i) - 1):4 * (len(i) - 1)]; v, h = relever(v, k, u, ve['v'], ve['t']); v, t, pl = compacter(v, k, pl); dire('  sanglon%s : levé de %.1f mm au plus' % (c, 1000 * h.max())); J.ajouter('sanglon' + c, v, t, pl, plat=pl, dens=0.7)      # la veste réduite passerait devant
     li = LG['poitrine']; i = np.array([0, 9, 17, 18, 25, 26, 34, 43]); v, t, pl = ruban(li, lambda x: 0.0100 + 0.0065 * (abs(x - 0.5) < 0.095), 0.0024, i, 0.94); k = np.tile(np.abs(i / 43 - 0.5) < 0.095, 4) & np.isin(np.arange(len(v)) // len(i), (1, 2)); v[k] += np.tile(li[2][i], (4, 1))[k] * 0.006; J.ajouter('poitrine', v, t, pl, plat=pl, dens=0.9)
+    li = LG['bout']; i = np.array([0, 9, 20, 30, 39]); v, t, pl = ruban(li, 0.0100, 0.0018, i, 0.98); v, t, pl = compacter(v, t[2 * (len(i) - 1):4 * (len(i) - 1)], pl); J.ajouter('bout', v, t, pl, plat=pl, dens=0.7)
     li = LG['tuyau']; i = pas_courbure(li, 12); p, t_, no = (x[i] for x in li); b = np.cross(t_, no); an = np.linspace(0, 2 * np.pi, 5, endpoint=False) + 0.3; r = np.where(i / 109 > 0.93, 0.0070, 0.0051)[:, None, None]; c = p + no * 0.0050; v = (c[:, None] + r * (np.cos(an)[None, :, None] * b[:, None] + np.sin(an)[None, :, None] * no[:, None])).reshape(-1, 3); n = len(i); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; lo = np.stack([np.repeat(s, 5), np.tile(np.arange(5), n) * 0.0064, np.repeat(np.arange(n), 5)], 1); V, L, f, pl = fendre(v, lo, np.arange(n * 5).reshape(n, 5), 0.032, s); J.ajouter('tuyau', V, vers_dehors(V, f, c[L[f[:, 0], 2].astype(int)]), L * [1, 1, 0], plat=pl, dens=0.6)
 
 
 def jeu_dessous(D, J, P):
-    d = D['dessous']; v, t, _, l = reduire(d['v'], d['f'], 150, att=d['l'], muet=True, angle=0.05, libre=True)
-    for n, m in (('pantalon', 0.018), ('veste', np.maximum(0.012 + 0.034 * part_bras(l), 0.055 * rampe(1.14, 1.24, l[:, 2])))): v = enfouir(v, t, (D[n]['v'], D[n]['f']), m)               # une épaule qui se lève tasse la manche : plus de marge
+    import pickle
+    d = D['dessous']; v, t, _, l = reduire(d['v'], d['f'], 112, att=d['l'], muet=True, angle=0.05, libre=True); Q = {p['nom']: p for p in pickle.load(open(tra('jeu.pkl'), 'rb'))}
+    for n, m in (('pantalon', 0.018), ('veste', np.maximum(0.012, 0.055 * rampe(1.14, 1.24, l[:, 2])))): v = enfouir(v, t, (D[n]['v'], D[n]['f']), m); v = enfouir(v, t, (Q[n]['v'], Q[n]['t']), 0.006)      # une épaule qui se lève tasse la veste : plus de marge en haut
     J.ajouter('dessous', v, t, l, None, etiquettes(v, t, ((0, 1, 0), (0, -1, 0)), 20), dens=0.08)
 
 
-GROUPES = dict(dessous=jeu_dessous, casque=jeu_casque, cou=jeu_cou, etoffes=jeu_etoffes, gants=jeu_gants, bottes=jeu_bottes, sac=jeu_sac, bretelles=jeu_bretelles)
+ORDRE = 'matelasD sanglonD matelasG sanglonG poitrine bout tuyau sac corde anse dessous coque casquette masque ecran doublure sangle cou col veste pantalon gantD botteD bouclesD'.split()      # toujours le même, pour que l’image se range toujours pareil
+GROUPES = dict(casque=jeu_casque, cou=jeu_cou, etoffes=jeu_etoffes, gants=jeu_gants, bottes=jeu_bottes, sac=jeu_sac, bretelles=jeu_bretelles, dessous=jeu_dessous)
 
 
 def etape_maquette():
@@ -1969,7 +2207,7 @@ def etape_maquette():
     import pickle
     D = pieces_fines(); P = json.load(open(tra('reference.json')))['pose']; seules = [x for x in os.environ.get('SEULES', '').split(',') if x]; vieux = pickle.load(open(tra('jeu.pkl'), 'rb')) if seules else []; J = Jeu(D)
     for n, f in GROUPES.items():
-        if not seules or n in seules: f(D, J, P); neuf = {p['nom'] for p in J.P}; pickle.dump(J.P + [p for p in vieux if p['nom'] not in neuf], open(tra('jeu.pkl'), 'wb'))
+        if not seules or n in seules: f(D, J, P); neuf = {p['nom'] for p in J.P}; pickle.dump(sorted(J.P + [p for p in vieux if p['nom'] not in neuf], key=lambda p: ORDRE.index(p['nom'])), open(tra('jeu.pkl'), 'wb'))
     Q = pickle.load(open(tra('jeu.pkl'), 'rb')); dire('  modèle de jeu : %d triangles' % sum(len(p['t']) * (2 if p['nom'] in MIROIRS else 1) for p in Q))
 
 
@@ -2000,12 +2238,27 @@ def etape_atlas():
     pickle.dump(dict(P=P, echelle=e / 512), open(tra('atlas.pkl'), 'wb'))
 
 
-PORTEE = dict(veste=(0.030, 0.030), pantalon=(0.030, 0.030), cou=(0.006, 0.006), col=(0.005, 0.005), sac=(0.010, 0.010), gantD=(0.007, 0.007), botteD=(0.012, 0.010), bouclesD=(0.006, 0.008), coque=(0.010, 0.014), casquette=(0.006, 0.005), ecran=(0.004, 0.004), matelasD=(0.006, 0.006), matelasG=(0.006, 0.006))
+PORTEE = dict(veste=(0.030, 0.030), pantalon=(0.030, 0.030), cou=(0.006, 0.006), col=(0.005, 0.005), sac=(0.010, 0.010), gantD=(0.007, 0.007), botteD=(0.012, 0.010), bouclesD=(0.006, 0.008), coque=(0.010, 0.014), casquette=(0.006, 0.005), ecran=(0.004, 0.004), matelasD=(0.006, 0.006), matelasG=(0.006, 0.006), corde=(0.004, 0.005), anse=(0.005, 0.006), sanglonD=(0.004, 0.013), sanglonG=(0.004, 0.013))
 
 
 def cadre(P0, P1, P2, u0, u1, u2, N):
     """repère tangent du rendu (celui que three.js tire des dérivées) : T suit u, B suit v ; un point par ligne"""
     q0, q1 = P1 - P0, P2 - P0; s0, s1 = u1 - u0, u2 - u0; a, b = np.cross(q1, N), np.cross(N, q0); T = a * s0[:, :1] + b * s1[:, :1]; B = a * s0[:, 1:] + b * s1[:, 1:]; d = 1 / np.sqrt(np.maximum(np.maximum((T * T).sum(1), (B * B).sum(1)), 1e-30))[:, None]; return T * d, B * d
+
+
+def bonne_couche(R, V, F, L, f, w, x, n, l, portee):
+    """étoffe repliée : le premier triangle rencontré n’est pas toujours le bon ; on garde, des deux côtés, la couche la plus proche du même endroit du patron (l)"""
+    from scipy.spatial import cKDTree
+    ecart = lambda f, w, l: np.linalg.norm((L[F[f]] * np.c_[1 - w.sum(1), w][:, :, None]).sum(1) - l, axis=1); e = ecart(f, w, l); j = np.flatnonzero(e > 0.018); e = e[j]; f, w = f.copy(), w.copy()
+    for s in (1, -1):
+        o, d, reste, vif = (x + n * 1e-5)[j], s * n[j], np.full(len(j), portee, np.float32), np.ones(len(j), bool)
+        for _ in range(4):                                                                                                         # au plus quatre couches
+            t, q, b = R.tirer(o, d, portee, 0); vif &= (q >= 0) & (t < reste); a = np.flatnonzero(vif)
+            if not len(a): break
+            g = ecart(q[a], b[a], l[j[a]]); m = g < e[a]; f[j[a[m]]], w[j[a[m]]], e[a[m]] = q[a[m]], b[a[m]], g[m]; pas = np.where(vif, t, 0).astype(np.float32); o = o + d * (pas + 2e-5)[:, None]; reste = reste - pas
+    m = j[e > 0.030]
+    if len(m): _, q = cKDTree(np.c_[V[F].mean(1), L[F].mean(1) * 0.8]).query(np.c_[x[m], l[m] * 0.8], k=1, workers=FILS); f[m] = q; w[m] = 1 / 3
+    return f, w
 
 
 def etape_cuire(ech=None):
@@ -2021,6 +2274,7 @@ def etape_cuire(ech=None):
         if len(p['src']) > 1: _, q2, w2 = R.tirer(x + nn * ex, -nn, ex + de, 1); g = (q1 >= 0) & (q2 < 0)                                                     # des pièces posées dessus (corde, vis) : la plus haute l’emporte
         f = np.where(g, q1, q2); w = np.where(g[:, None], w1, w2); rate = f < 0
         if rate.any(): _, j = cKDTree(V[F].mean(1)).query(x[rate], k=1, workers=FILS); f[rate] = j; w[rate] = 1 / 3
+        if p['nom'] in ('veste', 'pantalon', 'botteD'): f, w = bonne_couche(R, V, F, L, f, w, x, nn, np.einsum('nk,nkc->nc', ba[k], lo[ti[k]]), max(ex, de) * 1.3)
         b3 = np.c_[1 - w.sum(1), w][:, :, None]; hp[k] = (V[F[f]] * b3).sum(1); hn[k] = (N[F[f]] * b3).sum(1); hl[k] = (L[F[f]] * b3).sum(1); hq[k] = Q[f]; hs[k] = np.concatenate([np.arange(len(D[s]['v'])) + rang[s] for s in p['src']])[F[f]]; hb[k] = b3[:, :, 0]
         if p['nom'] == 'casquette': j = k[rate]; vide[j] = True; hp[j], hn[j], hl[j] = pos[j], nb[j], np.einsum('nk,nkc->nc', ba[j], lo[ti[j]])          # les passages d’air : du vide
         dire('  %-10s %8d points, %.2f %% sans vis-à-vis' % (p['nom'], len(k), 100 * rate.mean()))
@@ -2030,6 +2284,12 @@ def etape_cuire(ech=None):
     for s in noms: V.append(D[s]['v']); F.append(D[s]['f'] + a); a += len(D[s]['v'])
     R = Rayons(np.concatenate(V), np.concatenate(F)); k = np.flatnonzero((ys % 2 == 0) & (xs % 2 == 0)); t0 = time.time(); oc = np.zeros(len(k), np.float32)
     for j in range(0, len(k), 60000): c = k[j:j + 60000]; oc[j:j + 60000] = R.ciel(hp[c] + hn[c] * 4e-4, hn[c], ech, 0.40)
+    # le lot « sac » peut être caché (baquet) : il n’ôte jamais plus d’un quart de leur lumière aux autres pièces ; sous les bretelles, rien ne se voit de toute façon
+    lot = lambda s: LOT.get(s, 0) == 2; V, F2, a = [], [], 0
+    for s in noms:
+        if not lot(s): V.append(D[s]['v']); F2.append(D[s]['f'] + a); a += len(D[s]['v'])
+    R = Rayons(np.concatenate(V), np.concatenate(F2)); g = np.flatnonzero(np.isin(qui[ti[k]], [i for i, p in enumerate(P) if not lot(p['nom'])]))
+    for j in range(0, len(g), 60000): c = g[j:j + 60000]; oc[c] = np.maximum(oc[c], 0.78 * R.ciel(hp[k[c]] + hn[k[c]] * 4e-4, hn[k[c]], ech, 0.40))
     # un pli fermé quand le pilote est assis (l’aine, le bas de la veste) s’ouvre debout : l’étoffe y reçoit une part de la lumière qu’elle a debout, sinon il resterait noir
     S = json.load(open(tra('reference.json')))['S']; pr = S['prises']; M = matrices(S, poser(S, {'assise': [0, 0, 0], 'mains': {c: pr['main' + c] for c in 'GD'}, 'pieds': {c: pr['pied' + c] for c in 'GD'}, **posture(0, 0, 1)})); V = []
     for s in noms: w = D[s]['w']; i4 = np.argsort(-w, 1)[:, :4]; w4 = np.take_along_axis(w, i4, 1); V.append(vers_atelier(deformer(vers_jeu(D[s]['v'].astype(float)), None, i4, w4 / w4.sum(1)[:, None], M)))
@@ -2056,9 +2316,9 @@ def dans(d, flou=0.0008): return pentes(d, -flou, flou)                         
 
 
 class Peau:
-    """un morceau de peau à peindre : l, p, n (coordonnées propres, position, normale), l0 (coordonnées sur le maillage de jeu), q (pièce fine), z (couleur choisie), oc (ciel vu), cv (convexité) ;
-    on y remplit col, rug, h (relief ajouté, mètres), sale (goût pour la poussière), plat (1 : oublier la normale cuite)"""
-    def __init__(self, **k): self.__dict__.update(k); self.m = len(self.l); self.col = np.zeros((self.m, 3), np.float32); self.rug = np.full(self.m, 0.9, np.float32); self.h = np.zeros(self.m, np.float32); self.sale = np.ones(self.m, np.float32); self.plat = np.zeros(self.m, np.float32)
+    """un morceau de peau à peindre : l, p, n (coordonnées propres, position, normale), l0 (coordonnées sur le maillage de jeu), q (pièce fine), z (couleur choisie), m0 (numéro du morceau), oc (ciel vu), cv (convexité) ;
+    on y remplit col, rug, h (relief ajouté, mètres), sale (goût pour la poussière), voile (part d’argile sèche posée partout), plat (1 : oublier la normale cuite)"""
+    def __init__(self, **k): self.__dict__.update(k); self.m = len(self.l); self.col = np.zeros((self.m, 3), np.float32); self.rug = np.full(self.m, 0.9, np.float32); self.h = np.zeros(self.m, np.float32); self.sale = np.ones(self.m, np.float32); self.plat = np.zeros(self.m, np.float32); self.voile = np.zeros(self.m, np.float32)
     def mettre(self, k, coul=None, rug=None, h=None, sale=None, plat=None):
         """k : part 0..1 par point"""
         k = np.asarray(k, np.float32)
@@ -2067,115 +2327,121 @@ class Peau:
         if h is not None: self.h += k * h
         if sale is not None: self.sale += k * (sale - self.sale)
         if plat is not None: self.plat += k * (plat - self.plat)
-    def couture(self, d, bord_=0.0035, creux=0.0011, ombre=0.45):
+    def couture(self, d, bord_=0.0038, creux=0.0013, ombre=0.52):
         """deux panneaux assemblés : un sillon sur la ligne d = 0, l’étoffe qui remonte de chaque côté, une piqûre"""
-        self.h += -creux * trait(d, 0.0022, 0.0012) + 0.00055 * trait(np.abs(d) - bord_, 0.0040, 0.0020); self.col *= (1 - ombre * trait(d, 0.0020, 0.0011))[:, None]; f = trait(np.abs(d) - 0.0055, 0.0011, 0.0009) * (0.55 + 0.45 * np.sin(self.l.sum(1) * 2 * np.pi / 0.0062)); self.col += (0.10 * f)[:, None]
+        self.h += -creux * trait(d, 0.0026, 0.0021) + 0.00055 * trait(np.abs(d) - bord_, 0.0040, 0.0022); self.col *= (1 - ombre * trait(d, 0.0024, 0.0021))[:, None]; f = trait(np.abs(d) - 0.0055, 0.0011, 0.0009) * (0.55 + 0.45 * np.sin(self.l.sum(1) * 2 * np.pi / 0.0062)); self.col += (0.10 * f)[:, None]
 
 
-NOIR, ANTHRA, GRIS, CLAIR = teinte(31, 32, 34), teinte(50, 52, 55), teinte(92, 94, 96), teinte(207, 206, 202)
+NOIR, ANTHRA, GRIS, CLAIR = teinte(44, 45, 48), teinte(61, 63, 68), teinte(92, 94, 96), teinte(214, 213, 209)
 
 
-def etoffe_grain(P, k=0.06, g=0): t = fbm(P.l, 240, 2, g); P.col *= (1 + k * (t - 0.5) * 2 + 0.05 * (fbm(P.l, 9, 3, g + 3) - 0.5) * 2)[:, None]; P.h += 0.00022 * (t - 0.5)
+def etoffe_grain(P, k=0.06, g=0): t = fbm(P.l, 240, 2, g); P.col *= (1 + k * (t - 0.5) * 2 + 0.09 * (fbm(P.l, 9, 3, g + 3) - 0.5) * 2)[:, None]; P.h += 0.00022 * (t - 0.5)            # grain de la toile, et une teinte jamais tout à fait égale
 
 
 def peindre_veste(P):
-    l = P.l; q = droite(l); s, _ = sur_bras(l); a = part_bras(l); t1, _ = angle_membre(q, ARTIC['epaule'], ARTIC['coude'], (0.91, 0, 0.41)); t2, _ = angle_membre(q, ARTIC['coude'], ARTIC['poignet'], (0.91, 0, 0.41)); k = rampe(L_BRAS[0] - 0.05, L_BRAS[0] + 0.05, s); t = t1 * (1 - k) + t2 * k; val = livree_veste(l); av = l[:, 1] > 0.012; br = a > 0.5; to = ~br
-    P.col[:] = ANTHRA; P.rug[:] = 0.90; P.mettre(P.z, CLAIR, 0.86)
+    l = P.l; q = droite(l); s, _ = sur_bras(l); em = emmanchure(l); t1, _ = angle_membre(q, ARTIC['epaule'], ARTIC['coude'], (0.91, 0, 0.41)); t2, _ = angle_membre(q, ARTIC['coude'], ARTIC['poignet'], (0.91, 0, 0.41)); k = rampe(L_BRAS[0] - 0.05, L_BRAS[0] + 0.05, s); t = t1 * (1 - k) + t2 * k; val = livree_veste(l); av = l[:, 1] > 0.012; br = em > 0; to = ~br; o = sur_ourlet(l)
+    P.col[:] = ANTHRA; P.rug[:] = 0.80; P.mettre(P.z, CLAIR, 0.82)
     # panneaux : flancs et dessous de bras extensibles, avant-bras renforcé, coudières
-    fl = np.where(br, (np.abs(t + 0.22) - 2.35) * 0.055, np.where(q[:, 2] < 1.32, 0.040 - np.abs(q[:, 1] + 0.002), -0.03)); k = dans(fl) * (1 - P.z); P.mettre(k, NOIR, 0.93); P.h += k * 0.0006 * np.sin(2 * np.pi * np.where(br, s, l[:, 2]) / 0.013)
-    ab = np.where(br, np.minimum(s - 0.335, 0.050 * (1.05 - np.abs(t2 + 0.35))), -0.05); ab = np.minimum(ab, L_BRAS[1] - 0.046 - s); k = dans(ab) * (1 - P.z); P.mettre(k, teinte(63, 65, 68), 0.84)
-    co = np.where(br, 1 - np.sqrt(((s - L_BRAS[0] - 0.004) / 0.078) ** 2 + ((t + 1.02) / 0.78) ** 2), -1) * 0.055; k = dans(co) * (1 - P.z); P.mettre(k, teinte(38, 39, 41), 0.72, 0.0012); P.h += k * dans(co - 0.007, 0.003) * 0.0013 * np.sqrt(np.abs(np.sin(np.pi * (s - L_BRAS[0]) / 0.0205)))
+    fl = np.where(br, (np.abs(t + 0.22) - 2.35) * 0.055, np.where(q[:, 2] < 1.36, 0.036 - np.abs(q[:, 1] + 0.002), -0.03)); k = dans(fl) * (1 - P.z); P.mettre(k, NOIR, 0.88); P.h += k * 0.0005 * np.sin(2 * np.pi * np.where(br, s, l[:, 2]) / 0.013)
+    ab = np.where(br, np.minimum(s - 0.335, 0.050 * (1.05 - np.abs(t2 + 0.35))), -0.05); ab = np.minimum(ab, L_BRAS[1] - 0.046 - s); k = dans(ab) * (1 - P.z); P.mettre(k, teinte(73, 75, 79), 0.72)
+    co = np.where(br, 1 - np.sqrt(((s - L_BRAS[0] - 0.004) / 0.078) ** 2 + ((t + 1.02) / 0.78) ** 2), -1) * 0.055; k = dans(co) * (1 - P.z); P.mettre(k, teinte(47, 48, 51), 0.60, 0.0012); P.h += k * dans(co - 0.007, 0.003) * 0.0013 * np.sqrt(np.abs(np.sin(np.pi * (s - L_BRAS[0]) / 0.0205)))
     P.couture(np.where(P.z > 0, 9, fl)); P.couture(np.where(P.z > 0, 9, np.where(co > -0.004, 9, ab))); P.couture(np.where(P.z > 0, 9, co)); P.couture(val, ombre=0.75, creux=0.0014)
-    # empiècements du dos et du devant, emmanchure
-    P.couture(np.where(to & ~av, l[:, 2] - 1.085 + 0.22 * np.abs(l[:, 0]), 9)); P.couture(np.where(q[:, 2] > 1.17, (a - 0.5) * 0.045, 9))
+    # emmanchure ; dans le dos, deux coutures droites surpiquées, de l’empiècement à la ceinture
+    P.couture(em); P.couture(np.where(to & ~av & (val < -0.004) & (o > BANDE), np.abs(l[:, 0]) - 0.072 - 0.10 * np.clip(l[:, 2] - 1.0, 0, 0.5), 9), ombre=0.5, creux=0.0013)
     # fermeture sous rabat, poches de poitrine
-    x = np.where(av & to, l[:, 0], 9); P.mettre(trait(x, 0.019, 0.001), teinte(37, 38, 40), 0.8, 0.0012); P.couture(np.abs(x) - 0.0125, ombre=0.3); P.mettre(trait(x, 0.0034, 0.0006), teinte(18, 18, 19), 0.5, -0.0016)
-    d = (q[:, 2] - 1.268) - 0.42 * (q[:, 0] - 0.095); u = np.where(av & to, np.abs(q[:, 0] - 0.095) - 0.036, 1); k = trait(d, 0.0050) * dans(-u); P.mettre(k, teinte(17, 17, 18), 0.55, -0.0010); P.couture(np.where(u < 0.004, np.abs(d) - 0.0065, 9), ombre=0.25)
-    # passepoil réfléchissant sous l’empiècement, grande poche au bas du dos, pattes de réglage aux hanches
-    P.mettre(trait(val + 0.0052, 0.0036, 0.0009), teinte(158, 160, 161), 0.45, 0.0008); do = to & ~av; r = rect_rond(l[:, 0], l[:, 2] - 0.972, 0.122, 0.056, 0.020); po = np.where(do, r, 9); P.mettre(dans(-po), teinte(58, 60, 63), 0.86, 0.0012); P.couture(np.where(np.abs(po) < 0.02, po + 0.002, 9), ombre=0.55); u = l[:, 2] - 1.001 - 0.006 * np.cos(l[:, 0] * 22); k = np.where(po < -0.004, 1.0, 0.0); P.mettre(k * trait(u + 0.0035, 0.0060, 0.0012), teinte(20, 20, 21), 0.6, -0.0012); P.h += k * 0.0010 * dans(u, 0.0010)
-    pt = np.where(to, rect_rond(np.abs(l[:, 1] + 0.012), l[:, 2] - 0.945, 0.040, 0.0125, 0.004), 9); pt = np.where(np.abs(l[:, 0]) > 0.13, pt, 9); P.mettre(dans(-pt), teinte(31, 32, 33), 0.8, 0.0016); P.mettre(dans(-np.maximum(pt, np.abs(l[:, 1] + 0.030) - 0.007)), teinte(66, 67, 69), 0.45, 0.0012)
-    # poignets et ourlet
-    k = dans(s - L_BRAS[1] + 0.046) * br; P.mettre(k, NOIR, 0.94); P.h += k * 0.0006 * np.sin(t2 * 19); P.couture(np.where(br, s - L_BRAS[1] + 0.046, 9)); pa = np.where(br, np.minimum(0.013 - np.abs(s - L_BRAS[1] + 0.026), 0.045 * (0.75 - np.abs(t2 - 0.1))), -1); P.mettre(dans(pa), teinte(64, 65, 67), 0.8, 0.0014)
-    o = l[:, 2] + 0.12 * l[:, 1] - OURLET_FINI; P.couture(np.where(to, o - 0.028, 9), ombre=0.35); P.mettre(dans(0.028 - o) * to, ANTHRA * 0.80, 0.9)
-    etoffe_grain(P); P.sale *= 0.50 + 0.35 * rampe(1.15, 0.85, l[:, 2]) + 0.30 * br * rampe(0.25, 0.45, s)
+    x = np.where(av & to, l[:, 0], 9); P.mettre(trait(x, 0.019, 0.001), teinte(48, 49, 52), 0.74, 0.0012); P.couture(np.abs(x) - 0.0125, ombre=0.3); P.mettre(trait(x, 0.0034, 0.0006), teinte(22, 22, 23), 0.5, -0.0016)
+    d = (q[:, 2] - 1.268) - 0.42 * (q[:, 0] - 0.095); u = np.where(av & to, np.abs(q[:, 0] - 0.095) - 0.036, 1); k = trait(d, 0.0050) * dans(-u); P.mettre(k, teinte(20, 20, 21), 0.55, -0.0010); P.couture(np.where(u < 0.004, np.abs(d) - 0.0065, 9), ombre=0.25)
+    # passepoil sous l’empiècement ; ceinture élastique côtelée, patte de réglage sur chaque hanche
+    P.mettre(trait(val + 0.0052, 0.0034, 0.0009), teinte(92, 93, 96), 0.62, 0.0008); k = dans(BANDE - o) * to; P.mettre(k, teinte(50, 51, 54), 0.88); P.couture(np.where(to, o - BANDE - 0.001, 9), ombre=0.40)
+    pt = np.where(to & (np.abs(l[:, 0]) > 0.13), rect_rond(np.abs(l[:, 1] + 0.012), o - 0.0185, 0.036, 0.0115, 0.004), 9); P.mettre(dans(-pt), teinte(45, 46, 48), 0.7, 0.0016); P.mettre(dans(-np.maximum(pt, np.abs(l[:, 1] + 0.030) - 0.007)), teinte(80, 81, 83), 0.45, 0.0012)
+    # poignets
+    k = dans(s - L_BRAS[1] + 0.046) * br; P.mettre(k, NOIR, 0.90); P.h += k * 0.0006 * np.sin(t2 * 19); P.couture(np.where(br, s - L_BRAS[1] + 0.046, 9)); pa = np.where(br, np.minimum(0.013 - np.abs(s - L_BRAS[1] + 0.026), 0.045 * (0.75 - np.abs(t2 - 0.1))), -1); P.mettre(dans(pa), teinte(78, 79, 82), 0.72, 0.0014)
+    etoffe_grain(P); P.sale *= 0.50 + 0.35 * rampe(1.15, 0.85, l[:, 2]) + 0.30 * br * rampe(0.25, 0.45, s); P.voile += 0.15 * to * pentes(l[:, 2], 1.34, 1.45) * pentes(P.n[:, 2], 0.05, 0.6) + 0.13 * br * pentes(s, 0.25, 0.42) * pentes(P.n[:, 2], -0.4, 0.5) + 0.06
 
 
 def peindre_pantalon(P):
     l = P.l; q = droite(l); s, _ = sur_jambe(l); t, _ = angle_membre(q, ARTIC['hanche'], ARTIC['genou'], (1, 0, 0.1)); t2, _ = angle_membre(q, ARTIC['genou'], ARTIC['cheville'], (1, 0, 0.1)); k = rampe(L_JAMBE[0] - 0.05, L_JAMBE[0] + 0.05, s); t = t * (1 - k) + t2 * k; G = L_JAMBE[0]; val = livree_pantalon(l)
-    P.col[:] = teinte(47, 48, 51); P.rug[:] = 0.90; P.mettre(P.z, CLAIR, 0.86)
-    # genou renforcé, soufflet extensible au-dessus, cuir à l’intérieur du mollet
+    P.col[:] = teinte(85, 83, 79); P.rug[:] = 0.92; P.mettre(P.z, CLAIR, 0.86)
+    # genou renforcé, soufflet extensible au-dessus, cuir à l’intérieur du mollet, fond de culotte doublé
     ge = np.minimum(0.085 - np.abs(s - G - 0.012), 0.070 * (0.95 - np.abs(t - 1.45))); so = np.minimum(np.minimum(G - 0.076 - s, s - G + 0.150), 0.075 * (1.15 - np.abs(t - 1.45))); cu = np.minimum(s - G + 0.06, 0.062 * (0.95 - np.abs(np.abs(t) - np.pi + 0.15)))
-    k = dans(cu) * (1 - P.z); P.mettre(k, teinte(43, 38, 34), 0.70); P.couture(np.where(P.z > 0, 9, cu))
-    k = dans(so) * (1 - P.z); P.mettre(k, NOIR, 0.92); P.h += k * 0.0016 * np.sin(2 * np.pi * s / 0.0125); P.couture(np.where(P.z > 0, 9, so))
-    k = dans(ge) * (1 - P.z); P.mettre(k, teinte(60, 62, 64), 0.80, 0.0010); g = np.abs(np.abs(t - 1.45) - 0.42) * 0.070; P.h += -0.0012 * k * trait(g, 0.0024); P.h += k * dans(0.030 - np.abs(t - 1.45) * 0.07) * 0.0006 * np.sin(2 * np.pi * (s + 0.05 * np.abs(t - 1.45)) / 0.011); P.couture(np.where(P.z > 0, 9, ge)); P.couture(val, ombre=0.75, creux=0.0014)
+    fo = np.where(l[:, 1] < 0.03, np.minimum(0.112 - np.abs(l[:, 0]) - 0.25 * np.clip(0.90 - l[:, 2], 0, 1), np.minimum(l[:, 2] - 0.775, 0.925 - 0.10 * np.abs(l[:, 0]) - l[:, 2])), -0.05); k = dans(fo) * (1 - P.z); P.mettre(k, teinte(76, 74, 71), 0.86); P.couture(np.where((P.z > 0) | (l[:, 1] > 0.02), 9, fo), ombre=0.40); P.couture(np.where((l[:, 1] < 0) & (l[:, 2] > 0.80), l[:, 0], 9), ombre=0.40)
+    k = dans(cu) * (1 - P.z); P.mettre(k, teinte(68, 60, 53), 0.66); P.couture(np.where(P.z > 0, 9, cu))
+    k = dans(so) * (1 - P.z); P.mettre(k, teinte(58, 57, 56), 0.90); P.h += k * 0.0015 * np.sin(2 * np.pi * s / 0.0125); P.couture(np.where(P.z > 0, 9, so))
+    k = dans(ge) * (1 - P.z); P.mettre(k, teinte(103, 101, 96), 0.76, 0.0010); g = np.abs(np.abs(t - 1.45) - 0.42) * 0.070; P.h += -0.0012 * k * trait(g, 0.0024); P.h += k * dans(0.030 - np.abs(t - 1.45) * 0.07) * 0.0006 * np.sin(2 * np.pi * (s + 0.05 * np.abs(t - 1.45)) / 0.011); P.couture(np.where(P.z > 0, 9, ge)); P.couture(val, ombre=0.75, creux=0.0014)
     # poche de cuisse, coutures d’entrejambe et de côté
-    d = 0.06 * (t - 0.95) - 0.20 * (s - 0.17); u = np.abs(s - 0.17) - 0.060; P.mettre(trait(d, 0.0055) * dans(-u), teinte(17, 17, 18), 0.5, -0.0011); P.couture(np.where(u < 0.004, np.abs(d) - 0.0065, 9), ombre=0.25); P.couture(np.where(s < G - 0.05, (np.abs(t) - np.pi + 0.35) * 0.05, 9), ombre=0.3)
-    etoffe_grain(P, g=5); P.sale *= 0.62 + 0.70 * rampe(0.20, 0.62, s)
+    d = 0.06 * (t - 0.95) - 0.20 * (s - 0.17); u = np.abs(s - 0.17) - 0.060; P.mettre(trait(d, 0.0055) * dans(-u), teinte(24, 24, 25), 0.5, -0.0011); P.couture(np.where(u < 0.004, np.abs(d) - 0.0065, 9), ombre=0.25); P.couture(np.where((s < G - 0.05) & (fo < 0), (np.abs(t) - np.pi + 0.35) * 0.05, 9), ombre=0.3)
+    etoffe_grain(P, g=5); P.sale *= 0.62 + 0.70 * rampe(0.20, 0.62, s); P.voile += 0.05 + 0.10 * pentes(s, 0.30, 0.60) + 0.05 * pentes(P.n[:, 2], 0.2, 0.8)
 
 
 def peindre_coque(P):
-    x, y, z = P.l.T; ax = np.abs(x); val = livree_coque(P.l); vis = P.q == 'vis'; bas_ = courbe(y, (-0.20, -0.052), (-0.13, -0.052), (-0.05, -0.050), (0.04, -0.058), (0.10, -0.074), (0.16, -0.090), (0.22, -0.100))
-    P.col[:] = teinte(219, 217, 211); P.rug[:] = 0.30; P.mettre(P.z, teinte(214, 213, 209), 0.30)
-    # le bas et la mentonnière en gris sombre, un liseré ; la bande de couleur entre deux filets
-    b = bas_ - z; P.mettre(dans(b), teinte(47, 49, 52), 0.42); P.mettre(trait(b + 0.0070, 0.0034, 0.0006), teinte(47, 49, 52), 0.35); d = np.where(P.z > 0, 9, -val); P.mettre(trait(d - 0.0062, 0.0040, 0.0006), teinte(47, 49, 52), 0.32); P.mettre(trait(val, 0.0022, 0.0006), teinte(47, 49, 52), 0.35)
-    # joint de caoutchouc autour du regard, intérieur sombre, vis
-    b = cas_baie(x, y, z); k = dans(0.0056 - b) * (y > 0.0); P.mettre(k, teinte(27, 27, 28), 0.74); P.h += 0.0007 * k * trait(b - 0.0028, 0.0044, 0.0014); de = -(P.n0 * P.l).sum(1) / np.maximum(np.linalg.norm(P.l, axis=1), 1e-6); P.mettre(pentes(de, 0.10, 0.35), teinte(25, 25, 26), 0.92); P.mettre(vis, teinte(118, 118, 117), 0.35)
+    x, y, z = P.l.T; ax = np.abs(x); val = livree_coque(P.l); vis = P.q == 'vis'; SOMBRE = teinte(58, 60, 63); bas_ = courbe(y, (-0.17, -0.017), (-0.12, -0.0245), (-0.06, -0.0335), (0.0, -0.0375), (0.05, -0.043), (0.09, -0.058), (0.13, -0.083), (0.17, -0.108), (0.20, -0.126), (0.24, -0.130))
+    P.col[:] = teinte(217, 215, 209); P.rug[:] = 0.30; P.mettre(P.z, teinte(216, 215, 211), 0.30)
+    # sous la ceinture, gris sombre satiné et un filet ; la couleur choisie, bordée d’un filet
+    b = bas_ - z; P.mettre(dans(b), SOMBRE, 0.44); P.mettre(trait(b + 0.0062, 0.0026, 0.0006), SOMBRE, 0.35); P.mettre(trait(val, 0.0024, 0.0006), SOMBRE, 0.35)
+    # joint de caoutchouc autour du regard, intérieur sombre et propre, vis
+    b = cas_baie(x, y, z); k = dans(0.0056 - b) * (y > 0.0); P.mettre(k, teinte(38, 38, 39), 0.74, sale=0.3); P.h += 0.0007 * k * trait(b - 0.0028, 0.0044, 0.0014); de = -(P.n0 * P.l).sum(1) / np.maximum(np.linalg.norm(P.l, axis=1), 1e-6); P.mettre(pentes(de, 0.10, 0.35), teinte(38, 38, 39), 0.92, sale=0.0); P.mettre(vis, teinte(128, 128, 127), 0.35)
     # laque : poussière fine, rayures, petits éclats
-    r = fbm(P.l * [1, 1, 3], 30, 4, 11); P.rug += 0.10 * (r - 0.35); ec = pentes(bruit(P.l, 210, 21), 0.955, 0.985) * pentes(fbm(P.l, 9, 2, 22), 0.50, 0.62); P.mettre(ec * 0.75, teinte(120, 118, 114), 0.7); P.col *= (1 + 0.035 * (fbm(P.l, 14, 3, 12) - 0.5) * 2)[:, None]; P.sale *= 0.42
-    # prises d’air : un fond noir mat, et la grille à lamelles de la mentonnière
-    f = cas_fentes(x, y, z); P.mettre(dans(-f, 0.0004), teinte(16, 16, 17), 0.93, sale=0.1); x0, y0, z0 = P.l0.T; f = cas_fentes(x0, y0, z0); P.mettre(dans(-f - 0.0012, 0.0006), teinte(15, 15, 16), 0.93, sale=0.1, plat=1); g = np.where(y0 > 0.09, rect_rond(np.abs(x0), z0 + 0.103, 0.026, 0.0165, 0.006), 1.0); a = np.sin(2 * np.pi * (z0 + 0.103) / 0.0074); k = dans(-g - 0.0016, 0.0006) * np.maximum(pentes(a, -0.25, 0.25), trait(np.abs(x0) - 0.0095, 0.0030, 0.0008)); P.mettre(k, teinte(52, 53, 55), 0.55, 0.0011, 0.5)
+    r = fbm(P.l * [1, 1, 3], 30, 4, 11); P.rug += 0.10 * (r - 0.35); ec = pentes(bruit(P.l, 210, 21), 0.955, 0.985) * pentes(fbm(P.l, 9, 2, 22), 0.50, 0.62); P.mettre(ec * 0.75, teinte(120, 118, 114), 0.7); P.col *= (1 + 0.035 * (fbm(P.l, 14, 3, 12) - 0.5) * 2)[:, None]; P.sale *= 0.50; P.voile += 0.03 + 0.09 * pentes(y, 0.02, -0.10)
+    # prises d’air : petites fentes au fond noir ; la bouche et l’extracteur, avec leur grille et leurs lames en retrait
+    f = cas_fentes(x, y, z, True); P.mettre(dans(-f, 0.0004), teinte(22, 22, 23), 0.93, sale=0.1); x0, y0, z0 = P.l0.T; f = cas_fentes(x0, y0, z0, True); P.mettre(dans(-f - 0.0012, 0.0006), teinte(20, 20, 21), 0.93, sale=0.1, plat=1)
+    pr = cas_profil(x, y, z); pr = np.where(y > 0.09, smin(pr, cas_menton(x, y, z, True), 0.030), pr)
+    for f, fond, haut, c in ((cas_bouche(x, y, z), -0.0110, -0.0090, teinte(66, 67, 70)), (cas_extracteur(x, y, z), -0.0086, -0.0066, teinte(74, 75, 78))): k = dans(-f, 0.0005); P.mettre(k, teinte(24, 24, 25), 0.93, sale=0.3); P.mettre(k * pentes(pr, fond, haut), c, 0.58, sale=0.6)
 
 
 def peindre_casquette(P):
-    x, y, z = P.l.T; val = livree_casquette(P.l); P.col[:] = teinte(44, 45, 48); P.rug[:] = 0.46; P.mettre(P.z, teinte(212, 211, 207), 0.36); P.mettre(trait(val, 0.0024, 0.0006), teinte(36, 37, 39), 0.4); d = np.where(P.z > 0, 9, -val); P.mettre(trait(d - 0.0060, 0.0030, 0.0006), teinte(150, 151, 151), 0.4)
-    des = pentes(-P.n0[:, 2], 0.25, 0.6); P.mettre(des, teinte(34, 35, 37), 0.62); P.mettre(P.vide, teinte(13, 13, 14), 0.95, sale=0.1, plat=1); P.mettre(P.q == 'vis', teinte(118, 118, 117), 0.35); P.col *= (1 + 0.05 * (fbm(P.l, 20, 3, 13) - 0.5) * 2)[:, None]; P.sale *= 0.55
-    u = pentes(P.cv, 0.10, 0.35); P.mettre(u * 0.35 * pentes(fbm(P.l, 60, 3, 14), 0.40, 0.65), teinte(130, 129, 126), 0.6)
+    x, y, z = P.l.T; val = livree_casquette(P.l); P.col[:] = teinte(56, 57, 60); P.rug[:] = 0.46; P.mettre(P.z, teinte(216, 215, 211), 0.36); P.mettre(trait(val, 0.0024, 0.0006), teinte(44, 45, 47), 0.4); des = pentes(-P.n0[:, 2], 0.25, 0.6); P.mettre(des, teinte(46, 47, 49), 0.62); P.mettre(P.vide, teinte(16, 16, 17), 0.95, sale=0.1, plat=1); P.mettre(P.q == 'vis', teinte(128, 128, 127), 0.35); P.col *= (1 + 0.05 * (fbm(P.l, 20, 3, 13) - 0.5) * 2)[:, None]; P.sale *= 0.55
+    # arêtes blanchies, rayures fines dans le sens des branches qui l’ont frôlée
+    u = pentes(P.cv, 0.10, 0.35); P.mettre(u * 0.35 * pentes(fbm(P.l, 60, 3, 14), 0.40, 0.65), teinte(140, 139, 136), 0.6); g = P.l @ np.array([[0.97, 0.26, 0.0], [-0.26, 0.97, 0.0], [0.0, 0.0, 1.0]]); r = pentes(bruit(g * [1.0, 0.045, 0.2], 620, 15), 0.80, 0.93) * pentes(fbm(P.l, 13, 2, 16), 0.42, 0.62) * (1 - des); P.mettre(r * 0.42, teinte(150, 149, 146), 0.62); P.voile += 0.05 * (1 - des)
 
 
-def peindre_sangle(P): x, y, z = P.l.T; d = z - sangle_z(y); P.col[:] = teinte(42, 43, 45); P.rug[:] = 0.88; P.mettre(np.maximum(trait(np.abs(d) - 0.0125, 0.0034, 0.0006), trait(d, 0.0016, 0.0006)), teinte(152, 153, 152), 0.85); P.h += 0.00035 * np.sin(2 * np.pi * d / 0.0044); P.mettre(P.h * 0 + (P.oc < 0.12) * 0.5, NOIR); etoffe_grain(P, 0.08, 31); P.sale *= 0.9
-def peindre_masque(P): P.col[:] = teinte(35, 36, 38); P.rug[:] = 0.52; P.mettre(pentes(P.cv, 0.06, 0.22) * 0.30, teinte(92, 92, 92)); P.sale *= 0.6
+def peindre_sangle(P): x, y, z = P.l.T; d = z - sangle_z(y); P.col[:] = teinte(52, 53, 55); P.rug[:] = 0.86; P.mettre(trait(d - 0.0100, 0.0036, 0.0006), teinte(132, 133, 132), 0.85); P.h += 0.00035 * np.sin(2 * np.pi * d / 0.0044); P.mettre(P.h * 0 + (P.oc < 0.12) * 0.5, NOIR); etoffe_grain(P, 0.08, 31); P.sale *= 0.9
+def peindre_masque(P): P.col[:] = teinte(44, 45, 47); P.rug[:] = 0.52; P.mettre(pentes(P.cv, 0.06, 0.22) * 0.30, teinte(100, 100, 100)); P.sale *= 0.6
 def peindre_ecran(P): z = P.l[:, 2]; k = pentes(z, -0.034, 0.030)[:, None]; P.col[:] = teinte(88, 100, 124) * (1 - k) + teinte(150, 116, 78) * k; P.rug[:] = 0.13; P.sale *= 0.25      # fumé, traité miroir : du bleu au bronze
-def peindre_doublure(P): P.col[:] = teinte(33, 33, 35); P.rug[:] = 0.95; etoffe_grain(P, 0.10, 51); P.sale *= 0.2
-def peindre_dessous(P): P.col[:] = teinte(15, 15, 16); P.rug[:] = 1; P.sale *= 0; P.plat[:] = 1
-def peindre_cou(P): P.col[:] = teinte(66, 67, 69); P.rug[:] = 0.94; P.mettre(0.5 * pentes(np.sin(P.l[:, 1] * 2 * np.pi / 0.021 + P.l[:, 0]), 0.55, 0.85), teinte(98, 99, 100)); etoffe_grain(P, 0.08, 61); P.sale *= 0.6
-def peindre_col(P): P.col[:] = teinte(41, 42, 45); P.rug[:] = 0.88; P.couture(P.l[:, 2] - 0.0275, ombre=0.3); P.mettre((P.l[:, 2] < 0.001) * 0.5, NOIR); x = np.where(P.l[:, 1] > 0, P.l[:, 0], 9); P.mettre(trait(x, 0.004), teinte(18, 18, 19), 0.5); etoffe_grain(P, 0.06, 71); P.sale *= 0.7
+def peindre_doublure(P): P.col[:] = teinte(53, 53, 54); P.rug[:] = 0.95; etoffe_grain(P, 0.10, 51); P.sale *= 0.2
+def peindre_dessous(P): P.col[:] = teinte(58, 57, 55); P.rug[:] = 1; P.sale *= 0; P.plat[:] = 1
+def peindre_cou(P): P.col[:] = teinte(70, 71, 73); P.rug[:] = 0.94; P.mettre(0.5 * pentes(np.sin(P.l[:, 1] * 2 * np.pi / 0.021 + P.l[:, 0]), 0.55, 0.85), teinte(98, 99, 100)); etoffe_grain(P, 0.08, 61); P.sale *= 0.6
+def peindre_col(P): P.col[:] = teinte(54, 55, 59); P.rug[:] = 0.82; P.couture(P.l[:, 2] - 0.0275, ombre=0.3); P.mettre((P.l[:, 2] < 0.001) * 0.5, NOIR); x = np.where(P.l[:, 1] > 0, P.l[:, 0], 9); P.mettre(trait(x, 0.004), teinte(18, 18, 19), 0.5); etoffe_grain(P, 0.06, 71); P.sale *= 0.7
 
 
 def peindre_gant(P):
-    X, Y, Z = P.l.T; do = pentes(P.nl[:, 2], 0.05, 0.45); P.col[:] = teinte(38, 39, 41); P.rug[:] = 0.84; pa = pentes(-P.nl[:, 2], 0.10, 0.45) * (Y > 0.01); P.mettre(pa, teinte(60, 55, 50), 0.72); P.mettre(P.z, CLAIR, 0.8); P.couture(np.where(do > 0.5, livree_gant(P.l), 9), ombre=0.6)
-    k0 = np.minimum.reduce([rect_rond(X - cx, Y - cy, 0.0086, 0.0145, 0.005) for cx, cy in ((-0.0165, 0.090), (0.0045, 0.092), (0.0225, 0.087), (0.0385, 0.078))]); P.mettre(dans(-k0) * do * (1 - P.z), teinte(66, 68, 71), 0.48); m = np.abs(Y + 0.006) - 0.0165; k = dans(-m); P.mettre(k, teinte(47, 48, 51), 0.85); P.mettre(k * do * dans(0.017 - np.abs(X - 0.006)), teinte(78, 79, 81), 0.7)
+    X, Y, Z = P.l.T; do = pentes(P.nl[:, 2], 0.05, 0.45); P.col[:] = teinte(49, 50, 52); P.rug[:] = 0.54; pa = pentes(-P.nl[:, 2], 0.10, 0.45) * (Y > 0.01); P.mettre(pa, teinte(68, 61, 54), 0.60); P.mettre(P.z, CLAIR, 0.8); P.couture(np.where(do > 0.5, livree_gant(P.l), 9), ombre=0.6)
+    k0 = np.minimum.reduce([rect_rond(X - cx, Y - cy, 0.0086, 0.0145, 0.005) for cx, cy in ((-0.0165, 0.090), (0.0045, 0.092), (0.0225, 0.087), (0.0385, 0.078))]); P.mettre(dans(-k0) * do * (1 - P.z), teinte(76, 78, 81), 0.44); m = np.abs(Y + 0.006) - 0.0165; k = dans(-m); P.mettre(k, teinte(58, 59, 62), 0.78); P.mettre(k * do * dans(0.017 - np.abs(X - 0.006)), teinte(88, 89, 91), 0.66)
     P.h += dans(-0.018 - Y) * 0.0005 * np.sin(2 * np.pi * Y / 0.006); P.mettre(pentes(P.cv, 0.10, 0.40) * 0.25, teinte(96, 94, 90)); etoffe_grain(P, 0.08, 81); P.sale *= 0.8
 
 
 def peindre_botte(P):
-    x, y, z = P.l.T.astype(np.float64); B = Botte(); d, h, s, L = bt_plaques(B, x, y, z); P.col[:] = teinte(43, 44, 46); P.rug[:] = 0.70; hors = d
-    for n, c, r in (('tibia', teinte(104, 105, 105), 0.60), ('mollet', teinte(98, 99, 98), 0.60), ('talon', teinte(74, 75, 76), 0.60), ('pointe', teinte(74, 75, 76), 0.60), ('pivot', teinte(80, 81, 82), 0.50), ('pivotI', teinte(74, 75, 76), 0.55)): m, e = L[n]; P.mettre(dans(-m, 0.0005) * (hors > e * 0.12), c, r)
-    fi = np.arctan2(z - 0.082, y + 0.004); r = longueur(z - 0.082, y + 0.004); zone = pentes(np.abs(fi - 0.72), 0.62, 0.40) * pentes(r, 0.046, 0.060) * pentes(r, 0.110, 0.078) * pentes(np.abs(x), 0.052, 0.034); P.mettre(zone * (hors < 0.004), teinte(34, 35, 36), 0.75)
-    for hs, pe in SANGLES: c = h - hs - pe * (s - 0.02); P.mettre(dans(0.0098 - np.abs(c), 0.0004) * dans(0.080 - np.abs(s - 0.030)) * (hors > 0.0056) * (B.tige(x, y, z)[2] < 0.074), teinte(31, 32, 33), 0.62)
-    yb = y - 0.074 - 0.55 * (z - 0.100); P.mettre(dans(0.0108 - np.abs(yb), 0.0004) * (hors > 0.0035) * (z > 0.036) * (h < 0.04), teinte(31, 32, 33), 0.62)
-    gu = h - HAUT_BOTTE + 0.030; P.mettre(dans(gu), teinte(38, 39, 41), 0.85); se = 0.0185 + 0.012 * pentes(y, 0.010, -0.012) + 0.010 * pentes(y, 0.185, 0.222) - z; P.mettre(dans(se), teinte(58, 55, 51), 0.88); P.mettre((d < -0.003) * 1.0, NOIR, 0.95)
-    u = pentes(P.cv, 0.08, 0.35); P.mettre(u * 0.40 * pentes(fbm(P.l, 55, 3, 91), 0.35, 0.65), teinte(150, 147, 141), 0.7); P.col *= (1 + 0.07 * (fbm(P.l, 25, 3, 92) - 0.5) * 2)[:, None]; P.sale *= 0.65 + 1.15 * pentes(z, 0.17, 0.02)
+    x, y, z = P.l.T.astype(np.float64); B = Botte(); d, h, s, L = bt_plaques(B, x, y, z); P.col[:] = teinte(112, 110, 106); P.rug[:] = 0.60; hors = d
+    for n, c, r in (('tibia', teinte(126, 125, 121), 0.52), ('mollet', teinte(88, 88, 87), 0.58), ('talon', teinte(80, 80, 79), 0.56), ('pointe', teinte(80, 80, 79), 0.56), ('pivot', teinte(66, 67, 68), 0.48), ('pivotI', teinte(66, 67, 68), 0.55)): m, e = L[n]; P.mettre(dans(-m, 0.0005) * (hors > e * 0.12), c, r)
+    fi = np.arctan2(z - 0.082, y + 0.004); r = longueur(z - 0.082, y + 0.004); zone = pentes(np.abs(fi - 0.72), 0.62, 0.40) * pentes(r, 0.046, 0.060) * pentes(r, 0.110, 0.078) * pentes(np.abs(x), 0.052, 0.034); P.mettre(zone * (hors < 0.004), teinte(54, 54, 54), 0.72)
+    for hs, pe in SANGLES: c = h - hs - pe * (s - 0.02); P.mettre(dans(0.0112 - np.abs(c), 0.0004) * dans(0.0945 - np.abs(s - 0.045)) * (hors > 0.0050) * (B.tige(x, y, z)[2] < 0.074), teinte(38, 38, 39), 0.62)
+    yb = y - 0.074 - 0.55 * (z - 0.100); P.mettre(dans(0.0108 - np.abs(yb), 0.0004) * (hors > 0.0035) * (z > 0.036) * (h < 0.04), teinte(38, 38, 39), 0.62)
+    gu = h - HAUT_BOTTE + 0.030; P.mettre(dans(gu), teinte(48, 48, 49), 0.80); se = 0.0185 + 0.012 * pentes(y, 0.010, -0.012) + 0.010 * pentes(y, 0.185, 0.222) - z; P.mettre(dans(se), teinte(62, 59, 54), 0.88); P.mettre((d < -0.003) * 1.0, teinte(40, 40, 41), 0.95)
+    u = pentes(P.cv, 0.08, 0.35); P.mettre(u * 0.40 * pentes(fbm(P.l, 55, 3, 91), 0.35, 0.65), teinte(158, 155, 148), 0.7); P.col *= (1 + 0.09 * (fbm(P.l, 25, 3, 92) - 0.5) * 2)[:, None]; P.sale *= 0.65 + 1.05 * pentes(z, 0.17, 0.02); P.voile += 0.04 + 0.10 * pentes(z, 0.16, 0.04)
 
 
-def peindre_boucles(P): P.col[:] = teinte(128, 129, 131); P.rug[:] = 0.44; P.mettre(pentes(P.oc, 0.40, 0.15) * 0.6, teinte(70, 70, 70), 0.6); P.sale *= 0.7
+def peindre_boucles(P): P.col[:] = teinte(140, 141, 143); P.rug[:] = 0.44; P.mettre(pentes(P.oc, 0.40, 0.15) * 0.6, teinte(70, 70, 70), 0.6); P.sale *= 0.7
 
 
 def peindre_sac(P):
-    x, u, n = P.l.T.astype(np.float64); H = sac_dessus(x, u); p = sac_plan(x, u); corde = P.q == 'corde'; P.col[:] = teinte(45, 47, 50); P.rug[:] = 0.88; av = n > 0.40 * H
-    g = np.maximum(trait((x + 0.0) % 0.0085 - 0.00425, 0.0010, 0.0007), trait(u % 0.0085 - 0.00425, 0.0010, 0.0007)); P.h += 0.00022 * g; P.col *= (1 + 0.10 * g)[:, None]                                              # toile à carreaux
-    k = rect_rond(x, u + 0.028, 0.080 + 0.03 * np.clip(-u, 0, 0.1) * 0.6, 0.058, 0.022); P.mettre(dans(-k) * av, teinte(63, 65, 68), 0.86); P.couture(np.where(av, k + 0.004, 9), ombre=0.3); zf = u - 0.016 - 0.10 * x * x / 0.08; P.mettre(trait(zf, 0.0052) * dans(0.070 - np.abs(x)) * av, teinte(18, 18, 19), 0.5)
-    P.mettre(trait(u + 0.058, 0.0125, 0.0006) * dans(0.068 - np.abs(x)) * av, teinte(186, 188, 189), 0.42); arche = pentes(u, -0.02, 0.01); za = n - 0.62 * H; P.mettre(arche * trait(za, 0.0060) * (~av | (p > -0.02)), teinte(19, 19, 20), 0.5); pp = longueur(p + 0.0135, np.minimum(n - H, 0.02)); P.mettre(pentes(pp, 0.0050, 0.0030) * (n > 0.5 * H), teinte(104, 106, 108), 0.7)
-    for us in (0.060, -0.070): P.mettre(dans(0.0100 - np.abs(u - us + 0.10 * (np.abs(x) - 0.08)), 0.0005) * (np.abs(x) > 0.055), teinte(33, 34, 35), 0.8)
-    P.mettre(corde, teinte(158, 158, 153), 0.8); P.mettre(dans(0.006 - n), teinte(34, 35, 37), 0.93); etoffe_grain(P, 0.06, 101); P.sale *= 0.75
+    x, u, n = P.l.T.astype(np.float64); x, u = sac_mou(x, u); H = sac_dessus(x, u); p = sac_plan(x, u); P.col[:] = teinte(97, 98, 98); P.rug[:] = 0.85; av = n > 0.40 * H; SANGLE = teinte(43, 44, 45)
+    g = np.maximum(trait((x + 0.0) % 0.0085 - 0.00425, 0.0010, 0.0007), trait(u % 0.0085 - 0.00425, 0.0010, 0.0007)); P.h += 0.00022 * g; P.col *= (1 + 0.08 * g)[:, None]                                              # toile à carreaux
+    k = rect_rond(x, u + 0.030, 0.080 + 0.018 * np.clip(-u, 0, 0.1), 0.056, 0.022); P.mettre(dans(-k) * av, teinte(110, 110, 109), 0.84); P.couture(np.where(av, k + 0.004, 9), ombre=0.3); zf = u - 0.012 - 0.10 * x * x / 0.08; P.mettre(trait(zf, 0.0052) * dans(0.070 - np.abs(x)) * av, teinte(32, 32, 33), 0.5)
+    arche = pentes(u, -0.02, 0.01); za = n - 0.62 * H; P.mettre(arche * trait(za, 0.0060) * (~av | (p > -0.02)), teinte(32, 32, 33), 0.5); pp = longueur(p + 0.0135, np.minimum(n - H, 0.02)); P.mettre(pentes(pp, 0.0050, 0.0030) * (n > 0.5 * H), teinte(78, 79, 79), 0.7)
+    # sangles de compression et boucles ; deux éclats réfléchissants, pas un de plus
+    for us in SANGLES_SAC: w = sac_sangle(x, u, us); P.mettre(dans(0.0104 - np.abs(w), 0.0005) * (np.abs(x) > 0.042), SANGLE, 0.80); P.mettre(dans(-rect_rond(np.abs(x) - 0.062, w, 0.0125, 0.0135, 0.003), 0.0005) * (n > H + 0.0010), teinte(50, 51, 52), 0.42)
+    P.mettre(dans(-rect_rond(x + 0.026, u + 0.066, 0.0230, 0.0034, 0.0010), 0.0005) * av, teinte(192, 194, 195), 0.40); P.mettre(dans(-rect_rond(x - 0.047, u - 0.205, 0.0034, 0.0120, 0.0010), 0.0005) * av, teinte(192, 194, 195), 0.40)
+    P.mettre(dans(0.006 - n), teinte(56, 57, 58), 0.93); etoffe_grain(P, 0.06, 101); P.sale *= 0.80; P.voile += 0.05 + 0.14 * pentes(P.n[:, 2], 0.1, 0.8) * pentes(u, 0.05, 0.20)
 
 
-def peindre_matelas(P): a, b, c = P.l.T; P.col[:] = teinte(38, 39, 41); P.rug[:] = 0.92; t = np.abs(b) - 0.0245; P.mettre(dans(t), teinte(70, 71, 73), 0.85); P.couture(t, ombre=0.3); P.h += dans(-t - 0.002) * 0.0004 * np.sin(2 * np.pi * a / 0.0065) * np.sin(2 * np.pi * b / 0.0065); P.mettre(trait(b, 0.020, 0.0006) * dans(-t), teinte(30, 31, 32), 0.8); etoffe_grain(P, 0.06, 111); P.sale *= 0.6
-def peindre_sanglon(P): P.col[:] = teinte(33, 34, 35); P.rug[:] = 0.82; P.h += 0.0004 * np.sin(2 * np.pi * P.l[:, 1] / 0.0048); P.col *= (1 + 0.10 * np.sin(2 * np.pi * P.l[:, 0] / 0.0042))[:, None]; P.sale *= 0.8
-def peindre_poitrine(P): peindre_sanglon(P); a = P.l[:, 0]; k = dans(P.l[:, 2] - 0.0034); P.mettre(k, teinte(47, 48, 50), 0.38); P.mettre(k * trait(a - np.median(a), 0.003), teinte(20, 20, 20))
-def peindre_tuyau(P): a = P.l[:, 0]; P.col[:] = teinte(36, 40, 47); P.rug[:] = 0.34; P.mettre(dans(a - a.max() * 0.93), teinte(120, 121, 120), 0.45); P.sale *= 0.5
+def peindre_corde(P): P.col[:] = teinte(106, 105, 101); P.rug[:] = 0.80; a = P.l @ np.array([1.0, 1.35, 0.4]); P.col *= (1 + 0.16 * np.sin(2 * np.pi * a / 0.0065))[:, None]; P.mettre(1.0 * (P.m0 > 4), teinte(43, 44, 45), 0.8); P.sale *= 0.8
+def peindre_matelas(P): a, b, c = P.l.T; P.col[:] = teinte(50, 51, 53); P.rug[:] = 0.88; t = np.abs(b) - 0.0245; P.mettre(dans(t), teinte(82, 83, 85), 0.84); P.couture(t, ombre=0.3); P.h += dans(-t - 0.002) * 0.0004 * np.sin(2 * np.pi * a / 0.0065) * np.sin(2 * np.pi * b / 0.0065); P.mettre(trait(b, 0.020, 0.0006) * dans(-t), teinte(42, 43, 44), 0.8); etoffe_grain(P, 0.06, 111); P.sale *= 0.6; P.voile += 0.10 * pentes(P.n[:, 2], 0.2, 0.8)
+def peindre_sanglon(P): P.col[:] = teinte(43, 44, 45); P.rug[:] = 0.82; P.h += 0.0004 * np.sin(2 * np.pi * P.l[:, 1] / 0.0048); P.col *= (1 + 0.10 * np.sin(2 * np.pi * P.l[:, 0] / 0.0042))[:, None]; P.sale *= 0.8
+def peindre_anse(P): P.col[:] = teinte(46, 47, 48); P.rug[:] = 0.82; P.col *= (1 + 0.10 * np.sin(2 * np.pi * P.l[:, 2] / 0.0040))[:, None]; P.sale *= 0.8
+def peindre_poitrine(P): peindre_sanglon(P); a = P.l[:, 0]; k = dans(P.l[:, 2] - 0.0034); P.mettre(k, teinte(56, 57, 59), 0.38); P.mettre(k * trait(a - np.median(a), 0.003), teinte(26, 26, 26))
+def peindre_tuyau(P): a = P.l[:, 0]; P.col[:] = teinte(46, 50, 57); P.rug[:] = 0.34; P.mettre(dans(a - a.max() * 0.93), teinte(120, 121, 120), 0.45); P.sale *= 0.5
 
 
-PEINTRES = dict(dessous=peindre_dessous, veste=peindre_veste, pantalon=peindre_pantalon, coque=peindre_coque, casquette=peindre_casquette, sangle=peindre_sangle, masque=peindre_masque, ecran=peindre_ecran, doublure=peindre_doublure, cou=peindre_cou, col=peindre_col, gantD=peindre_gant, botteD=peindre_botte, bouclesD=peindre_boucles, sac=peindre_sac, matelasD=peindre_matelas, matelasG=peindre_matelas, sanglonD=peindre_sanglon, sanglonG=peindre_sanglon, poitrine=peindre_poitrine, tuyau=peindre_tuyau)
+PEINTRES = dict(dessous=peindre_dessous, veste=peindre_veste, pantalon=peindre_pantalon, coque=peindre_coque, casquette=peindre_casquette, sangle=peindre_sangle, masque=peindre_masque, ecran=peindre_ecran, doublure=peindre_doublure, cou=peindre_cou, col=peindre_col, gantD=peindre_gant, botteD=peindre_botte, bouclesD=peindre_boucles, sac=peindre_sac, matelasD=peindre_matelas, matelasG=peindre_matelas, sanglonD=peindre_sanglon, sanglonG=peindre_sanglon, poitrine=peindre_poitrine, tuyau=peindre_tuyau, corde=peindre_corde, anse=peindre_anse, bout=peindre_sanglon)
 SALETE = teinte(146, 128, 104)                                        # terre sèche, claire
 
 
@@ -2187,6 +2453,20 @@ def combler(im, plein):
     r = a[-1] / np.maximum(w[-1], 1e-9)[:, :, None]
     for x, y in zip(a[-2::-1], w[-2::-1]): r = np.repeat(np.repeat(r, 2, 0), 2, 1)[:x.shape[0], :x.shape[1]]; r = x + r * (1 - y)[:, :, None]
     return r
+
+
+LIVREE = 0.61                                                           # gris moyen des zones de couleur choisie, en linéaire (§ 6.5) : teinte = couleur voulue / LIVREE
+
+
+def lineaire(c): return np.where(c < 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def gris_livree(P, im):
+    """gris moyen, en linéaire, des zones de couleur choisie, au prorata des surfaces : ce que l’affichage doit diviser"""
+    G = np.array([(i + 1 / 3, j + 1 / 3, 7 - i - j - 2 / 3) for i in range(7) for j in range(7 - i)]) / 7; s = a = 0.0; n = len(im)
+    for p in P:
+        k = np.flatnonzero(p['z'] > 0); q = p['v'][p['t'][k]]; w = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) * (2 if p['nom'] in MIROIRS else 1); u = np.clip(np.einsum('gk,tkc->tgc', G, p['uv'][k]) * n, 0, n - 1).astype(int); s += (lineaire(im[u[:, :, 1], u[:, :, 0]]).mean((1, 2)) * w).sum(); a += w.sum()
+    return s / a
 
 
 def etape_peindre():
@@ -2220,11 +2500,15 @@ def etape_peindre():
         k = np.flatnonzero(qui[ti] == i); nom = p['nom']; nd = hn[k]; dur = LOT.get(nom) == 1 and nom != 'cou'; os_ = 'tete' if dur else 'mainD' if nom == 'gantD' else None; n0 = nd
         if os_: n0 = vers_atelier(vers_jeu(nd) @ qmat(np.array(Po['q'][RANG[os_]])))                                                                           # normale dans le repère debout
         W, ax, dos, lat = repere_main(); nl = n0 @ np.stack([lat, ax, dos]).T if nom == 'gantD' else n0
-        Q = Peau(vide=C['vide'][k], l0=np.einsum('nk,nkc->nc', C['ba'][k], lo[ti[k]]).astype(np.float32), l=C['hl'][k], p=C['hp'][k], n=nd, n0=n0, nl=nl, q=noms[C['hq'][k]], z=zz[ti[k]].astype(np.float32), oc=oc[k], cv=cv[k]); PEINTRES[nom](Q); et = not dur and nom[:5] not in ('botte', 'boucl', 'tuyau')
+        Q = Peau(vide=C['vide'][k], l0=np.einsum('nk,nkc->nc', C['ba'][k], lo[ti[k]]).astype(np.float32), l=C['hl'][k], p=C['hp'][k], n=nd, n0=n0, nl=nl, q=noms[C['hq'][k]], z=zz[ti[k]].astype(np.float32), oc=oc[k], cv=cv[k], m0=mm[ti[k]] - 1000 * i); PEINTRES[nom](Q); et = not dur and nom[:5] not in ('botte', 'boucl', 'tuyau')
         if et: Q.col *= (1 + np.where(Q.cv > 0, 0.16, 0.42) * np.clip(Q.cv, -0.40, 0.40))[:, None]                                                              # étoffe : un peu plus claire sur les plis, plus sombre au creux
         # poussière : creux, dessus, nappes irrégulières
-        f = fbm(Q.p, 7, 4, 201); g = fbm(Q.p, 45, 3, 202); su = np.clip(Q.n[:, 2], 0, 1); cr = pentes(Q.oc, 0.75, 0.25) * 0.7 + pentes(-Q.cv, 0.02, 0.25) * 0.6; d = Q.sale * (0.09 + 0.30 * pentes(f, 0.42, 0.72) * (0.5 + 0.5 * g) + 0.10 * su + 0.22 * cr * g); d = np.clip(d, 0, 0.75) * (1 - 0.6 * Q.z); Q.col += d[:, None] * (SALETE * (0.80 + 0.35 * g[:, None]) - Q.col); Q.rug += d * (0.95 - Q.rug) * 0.9
+        f = fbm(Q.p, 7, 4, 201); g = fbm(Q.p, 45, 3, 202); su = np.clip(Q.n[:, 2], 0, 1); cr = pentes(Q.oc, 0.75, 0.25) * 0.7 + pentes(-Q.cv, 0.02, 0.25) * 0.6; d = Q.sale * (0.09 + 0.30 * pentes(f, 0.42, 0.72) * (0.5 + 0.5 * g) + 0.10 * su + 0.22 * cr * g); d = np.clip(d + Q.voile * (0.55 + 0.9 * f), 0, 0.75) * (1 - 0.6 * Q.z); Q.col += d[:, None] * (SALETE * (0.80 + 0.35 * g[:, None]) - Q.col); Q.rug += d * (0.95 - Q.rug) * 0.9
         col[k], rug[k], H[k], plat[k] = Q.col, Q.rug, Q.h, Q.plat
+    # zones de couleur choisie : leur gris moyen, poussière comprise, est celui du cahier
+    k = np.flatnonzero(zz[ti] > 0); a = np.array([p['dens'] ** -2.0 for p in PP])[ici[k]]
+    for _ in range(3): g = np.average(lineaire(np.clip(col[k], 0, 1)).mean(1), weights=a); col[k] *= (LIVREE / g) ** (1 / 2.2)
+    dire('  gris de livrée : %.3f en linéaire (cahier : %.2f)' % (np.average(lineaire(np.clip(col[k], 0, 1)).mean(1), weights=a), LIVREE))
     # reliefs peints : pente dans l’image
     mn *= (1 - plat)[:, None]; mn[:, 2] += plat; mn /= np.linalg.norm(mn, axis=1)[:, None]; pencher(H)
     k = pentes(oc, 0.05, 0.20)[:, None]; mn *= k; mn[:, 2:] += 1 - k; mn /= np.linalg.norm(mn, axis=1)[:, None]                       # ce que rien n’éclaire n’a pas besoin de relief : l’image se compresse mieux
@@ -2237,7 +2521,7 @@ def etape_peindre():
 
 
 # ============================================================================================================ 13. modèle de loin, paquet
-LOIN = dict(coque=220, casquette=62, masque=60, ecran=12, doublure=22, cou=16, veste=326, pantalon=190, gantD=36, botteD=60, sac=66, matelasD=8, matelasG=8)
+LOIN = dict(coque=212, casquette=62, masque=60, ecran=12, sangle=16, doublure=22, cou=16, veste=326, pantalon=190, gantD=36, botteD=60, sac=66, matelasD=8, matelasG=8)
 
 
 def plus_proche(x, V, T):
@@ -2255,12 +2539,21 @@ def etape_loin():
     """modèle de loin : mêmes images, coordonnées reprises au modèle de près"""
     import pickle
     from PIL import Image, ImageDraw
-    P = {p['nom']: p for p in pickle.load(open(tra('atlas.pkl'), 'rb'))['P']}; R = []; livree = Image.new('L', (TAILLE, TAILLE)); D = ImageDraw.Draw(livree)
+    P = {p['nom']: p for p in pickle.load(open(tra('atlas.pkl'), 'rb'))['P']}; R = []; livree, peint = Image.new('L', (TAILLE, TAILLE)), Image.new('L', (TAILLE, TAILLE)); D, D2 = ImageDraw.Draw(livree), ImageDraw.Draw(peint)
     for p in P.values():
         for q in p['uv'][p['z'] == 1]: D.polygon([tuple(x * TAILLE) for x in q], fill=1)
-    livree = np.asarray(livree); GRAINS = np.array([(i + 1 / 3, j + 1 / 3, 8 - i - j - 2 / 3) for i in range(8) for j in range(8 - i)]) / 8
+        for q in p['uv']: D2.polygon([tuple(x * TAILLE) for x in q], fill=1)
+    from scipy.ndimage import distance_transform_edt
+    livree = np.asarray(livree)[tuple(distance_transform_edt(np.asarray(peint) == 0, return_distances=False, return_indices=True))];      # entre les morceaux, l’image prolonge le plus proche
+    GRAINS = np.array([(i + 1 / 3, j + 1 / 3, 8 - i - j - 2 / 3) for i in range(8) for j in range(8 - i)]) / 8
     for n, c in LOIN.items():
-        p = P[n]; _, u, i = np.unique(np.round(p['v'] * 5e4).astype(np.int64), axis=0, return_index=True, return_inverse=True); t = i.reshape(-1)[p['t']]; g = ~p.get('cache', np.zeros(len(t), bool)) & (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]); v, t, x = compacter(p['v'][u], t[g], p['w'][u]); z = p['z'][g]      # sommets jumeaux soudés
+        p = P[n]
+        if n == 'sangle':                                                                                                          # la bande du masque : sa seule face, neuf rangs
+            k = len(p['v']) // 4; g = np.round(np.linspace(0, k - 1, c // 2 + 1)).astype(int); u = np.zeros((4 * k, 2)); u[p['t']] = p['uv']; i = np.r_[k + g, 2 * k + g]; m_ = len(g); a = np.arange(m_ - 1); t = np.concatenate([np.c_[a, a + m_, a + m_ + 1], np.c_[a, a + m_ + 1, a + 1]]); v = p['v'][i]; x = v[t]; e = P['coque']['v'].mean(0); de = np.einsum('ij,ij->i', np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), x.mean(1) - e) < 0; t[de] = t[de][:, ::-1]
+            v = e + (v - e) * [1.03, 1.03, 1.0]; R.append(dict(nom=n, v=v, t=t, z=np.zeros(len(t), int), m=np.zeros(len(t), int), uv=u[i][t], w=p['w'][i], coins=coins(v, t, -0.2), l=None, dens=1)); dire('  %-10s %4d triangles' % (n, len(t))); continue
+        _, u, i = np.unique(np.round(p['v'] * 5e4).astype(np.int64), axis=0, return_index=True, return_inverse=True); t = i.reshape(-1)[p['t']]; g = ~p.get('cache', np.zeros(len(t), bool)) & (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]); v, t, x = compacter(p['v'][u], t[g], p['w'][u]); z = p['z'][g]      # sommets jumeaux soudés
+        if n == 'casquette':                                                                                                       # l’endroit réduit, puis doublé, comme de près
+            k = p['m'][g] == 0; v, t, x = compacter(v, t[k], x); v, t, z, x = reduire(v, t, c // 2, zone=z[k], att=x, muet=True, bord=2.0, angle=0.0, libre=True); nn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]).sum(0); v, t, i = doubler(v, t, -0.005 * nn / np.linalg.norm(nn)); x, z = x[i], np.r_[z, z]; u = np.sort(np.unique(np.sort(t, 1), axis=0, return_index=True)[1]); t, z = t[u], z[u]      # un triangle dont les trois sommets sont au pourtour n’a pas d’envers à lui
         if len(t) > c: v, t, z, x = reduire(v, t, c, zone=z, att=x, muet=True, bord=2.0, angle=0.0, libre=True)
         m = np.zeros(len(t), int); uv = np.zeros((len(t), 3, 2)); nn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-15)[:, None]; n0 = np.cross(p['v'][p['t'][:, 1]] - p['v'][p['t'][:, 0]], p['v'][p['t'][:, 2]] - p['v'][p['t'][:, 0]]); n0 /= np.maximum(np.linalg.norm(n0, axis=1), 1e-15)[:, None]; B = np.array([(1 / 3,) * 3, (0.7, 0.15, 0.15), (0.15, 0.7, 0.15), (0.15, 0.15, 0.7)]); vote = [{} for _ in t]
         for z_ in (0, 1):
@@ -2268,11 +2561,14 @@ def etape_loin():
             if not len(h): continue
             if not len(g): g = np.arange(len(p['t']))
             for b in B:
-                x_ = np.einsum('k,nkc->nc', b, v[t[h]]); d = ((x_[:, None] - p['v'][p['t'][g]].mean(1)[None]) ** 2).sum(2) * (1 + 3 * (1 - nn[h] @ n0[g].T)); j = g[d.argmin(1)]
+                x_ = np.einsum('k,nkc->nc', b, v[t[h]]); d = ((x_[:, None] - p['v'][p['t'][g]].mean(1)[None]) ** 2).sum(2) * (1 + (12 if n == 'casquette' else 3) * (1 - nn[h] @ n0[g].T)); j = g[d.argmin(1)]                      # la casquette est mince : son dessus et son dessous ne se distinguent que par la normale
                 for a, e in zip(h, p['m'][j]): vote[a][e] = vote[a].get(e, 0) + 1
         m = np.array([max(q, key=q.get) for q in vote])
-        for e in np.unique(m): g = np.flatnonzero(p['m'] == e); h = np.flatnonzero(m == e); i, w3 = plus_proche(v[t[h]].reshape(-1, 3), p['v'], p['t'][g]); uv[h] = np.einsum('nk,nkc->nc', w3, p['uv'][g][i]).reshape(-1, 3, 2)
-        g = np.clip((np.einsum('bk,tkc->tbc', GRAINS, uv) * TAILLE).astype(int), 0, TAILLE - 1); z = np.where(livree[g[..., 1], g[..., 0]].mean(1) > (0.5 if n == 'coque' else 0.15), 1, z)      # l’image décide : du gris de livrée sans teinte ferait une tache blanche
+        for e in np.unique(m):
+            for z_ in (0, 1):                                                                                                      # chaque triangle ne prend ses couleurs que dans sa zone
+                h = np.flatnonzero((m == e) & (z == z_)); g = np.flatnonzero((p['m'] == e) & (p['z'] == z_)); g = g if len(g) else np.flatnonzero(p['m'] == e)
+                if len(h): i, w3 = plus_proche(v[t[h]].reshape(-1, 3), p['v'], p['t'][g]); uv[h] = np.einsum('nk,nkc->nc', w3, p['uv'][g][i]).reshape(-1, 3, 2)
+        g = np.clip((np.einsum('bk,tkc->tbc', GRAINS, uv) * TAILLE).astype(int), 0, TAILLE - 1); z = np.where(livree[g[..., 1], g[..., 0]].mean(1) > (0.5 if n == 'coque' else 0.12), 1, z)      # l’image décide : du gris de livrée sans teinte ferait une tache blanche
         R.append(dict(nom=n, v=v, t=t, z=z, m=m, uv=uv, w=x, coins=coins(v, t, -0.2), l=None, dens=1)); dire('  %-10s %4d triangles' % (n, len(t)))
     pickle.dump(R, open(tra('loin.pkl'), 'wb')); dire('  modèle de loin : %d triangles' % sum(len(r['t']) * (2 if r['nom'] in MIROIRS else 1) for r in R))
 
@@ -2326,7 +2622,7 @@ def sommets(P, bo):
         for p in P:
             if LOT.get(p['nom'], 0) != lot: continue
             for c in ((0, 1) if p['nom'] in MIROIRS else (0,)):
-                o = en_file(p['t']); t = p['t'][o]; v, n, w = p['v'], p['coins'][o], p['w']; uv = p['uv'][o]; z = p['z'][o]
+                o = en_file(p['t']); t = p['t'][o]; v, n, w = p['v'], p['coins'][o], p['w']; v, n = (p['gaz'][0], p['gaz'][1][o]) if 'gaz' in p and not c else (v, n); uv = p['uv'][o]; z = p['z'][o]
                 if c: v, n, w = v * mi, n[:, ::-1] * mi, miroir_os(w); t, uv = t[:, ::-1], uv[:, ::-1]
                 v = vers_jeu(v); n = vers_jeu(n); i4 = np.argsort(-w, 1, kind='stable')[:, :4]; w4 = np.take_along_axis(w, i4, 1); w4 = w4 / w4.sum(1)[:, None]; e = np.floor(w4 * 255 + 1e-6).astype(int); r = 255 - e.sum(1); fr = np.argsort(-(w4 * 255 - e), 1)
                 for k in range(3): e[np.arange(len(e)), fr[:, k]] += (r > k)
@@ -2339,14 +2635,14 @@ def sommets(P, bo):
 def etape_paquet():
     import pickle
     from PIL import Image
-    P = pickle.load(open(tra('atlas.pkl'), 'rb'))['P']; F = pickle.load(open(tra('loin.pkl'), 'rb')); S = json.load(open(tra('reference.json')))['S']; x = np.concatenate([p['v'] for p in P] + [p['v'] * [-1, 1, 1] for p in P if p['nom'] in MIROIRS] + [p['v'] for p in F] + [p['v'] * [-1, 1, 1] for p in F if p['nom'] in MIROIRS]); x = vers_jeu(x); r5 = lambda v: [round(float(q), 5) for q in v]; bo = [r5(np.floor(x.min(0) * 1000 - 1) / 1000), r5(np.ceil(x.max(0) * 1000 + 1) / 1000)]
+    P = pickle.load(open(tra('atlas.pkl'), 'rb'))['P']; F = pickle.load(open(tra('loin.pkl'), 'rb')); S = json.load(open(tra('reference.json')))['S']; g = next(p for p in P if p['nom'] == 'gantD'); v = pouce_gaz(g); g['gaz'] = (v, coins(v, g['t'], g['dur'])); x = np.concatenate([p['v'] for p in P] + [p['v'] * [-1, 1, 1] for p in P if p['nom'] in MIROIRS] + [p['v'] for p in F] + [p['v'] * [-1, 1, 1] for p in F if p['nom'] in MIROIRS]); x = vers_jeu(x); r5 = lambda v: [round(float(q), 5) for q in v]; bo = [r5(np.floor(x.min(0) * 1000 - 1) / 1000), r5(np.ceil(x.max(0) * 1000 + 1) / 1000)]
     meta = {'id': 'pilote', 'boite': bo, 'os': [{'nom': o['nom'], 'parent': o['parent'], 'tete': r5(o['tete']), 'bout': r5(o['bout']), 'repos': [round(float(q), 6) for q in o['repos']]} for o in S['os']], 'prises': {k: {c: r5(v) for c, v in p.items()} for k, p in S['prises'].items()}}; se = []
     for suf, q in (('', P), ('L', F)):
         v, ix, lots = sommets(q, bo); assert len(v) < 65536; meta['lots' + suf] = lots; meta['triangles' + suf] = len(ix); meta['sommets' + suf] = len(v)
         for nom, a, b, ty in (('pos', 0, 3, np.uint16), ('nor', 3, 5, np.uint8), ('uv', 5, 7, np.uint16), ('os', 7, 11, np.uint8), ('poids', 11, 15, np.uint8), ('liv', 15, 16, np.uint8), ('met', 16, 17, np.uint8), ('lum', 17, 18, np.uint8)): se.append((nom + suf, v[:, a:b].T.astype(ty), len(v) if b - a > 1 else 1))      # par plans
         se.append(('ix' + suf, ix.reshape(-1).astype(np.uint16), 1))
-    f = os.path.join(SORTIE, 'pilote.bin'); t = ecrire_paquet(f, meta, se); dire('  %d triangles, %d sommets ; de loin %d, %d ; %.1f Ko (220)' % (meta['triangles'], meta['sommets'], meta['trianglesL'], meta['sommetsL'], os.path.getsize(f) / 1000)); dire('  ', {k: round(v / 1000, 1) for k, v in t.items()})
-    C = np.load(tra('cartes.npz')); o = lambda a: np.clip(np.round(a * 127 + 128), 1, 255).astype(np.uint8); u = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); R = np.block([[o(C['nx']), o(C['ny'])], [u(C['occ']), u(C['rug'])]])
+    C = np.load(tra('cartes.npz')); meta['gris'] = round(float(gris_livree(P, C['couleur'])), 3); f = os.path.join(SORTIE, 'pilote.bin'); t = ecrire_paquet(f, meta, se); dire('  gris de livrée des cartes : %.3f' % meta['gris']); dire('  %d triangles, %d sommets ; de loin %d, %d ; %.1f Ko (220)' % (meta['triangles'], meta['sommets'], meta['trianglesL'], meta['sommetsL'], os.path.getsize(f) / 1000)); dire('  ', {k: round(v / 1000, 1) for k, v in t.items()})
+    o = lambda a: np.clip(np.round(a * 127 + 128), 1, 255).astype(np.uint8); u = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); R = np.block([[o(C['nx']), o(C['ny'])], [u(C['occ']), u(C['rug'])]])
     for nom, im, bu, mode in (('couleur', u(C['couleur']), 119, 'RGB'), ('relief', R, 169, 'L')):
         g = os.path.join(SORTIE, 'pilote-%s.webp' % nom); lo, hi, bon = 20, 96, 20
         while lo <= hi:

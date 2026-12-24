@@ -1145,7 +1145,8 @@
     p4: 'plateau', morpion: 'plateau', yams: 'plateau', cochon: 'plateau',
     memory: 'plateau', huit: 'plateau', bataille: 'plateau',
     bonbons: 'bonbons', quiz: 'soiree', proche: 'soiree', bac: 'soiree',
-    chat: 'discussion', imposteur: 'imposteur', manoir: 'manoir', avion: 'azur'
+    chat: 'discussion', imposteur: 'imposteur', manoir: 'manoir', avion: 'azur',
+    quad: 'plateau'
   };
   // 0,1 s de silence : un lecteur <audio> ne joue plus tard sur iOS que s'il a
   // déjà joué pendant un geste de l'utilisateur

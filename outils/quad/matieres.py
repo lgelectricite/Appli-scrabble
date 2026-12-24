@@ -3,7 +3,7 @@
 
     ATELIER=/chemin/de/travail python3 outils/quad/matieres.py <étape>…      étapes, dans l’ordre : telecharger, fabriquer, planches, controle, rendus (ou « tout »)
 
-Entrées : photographies de sols CC0 (Poly Haven, ambientCG), en 2 048², gardées dans ATELIER/matieres/src.
+Entrées : photographies de sols et planches de feuilles scannées, CC0 (Poly Haven, ambientCG), en 2 048², gardées dans ATELIER/matieres/src.
 Sorties : couleur.webp (carreaux de 512², vraie couleur, opaque), relief.webp (planche grise : normale x, normale y, hauteur, rugosité) et matieres.json.
 
 Idées directrices
@@ -13,10 +13,13 @@ Idées directrices
   prise de vue. On garde le grain, les cailloux, les fissures : bande par bande, du plus fin au plus large.
 - La teinte moyenne est celle que les photos aériennes de l’IGN montrent aux trois endroits, ramenée à un vrai pouvoir réfléchissant par la même courbe que
   js/sim/monde.js : le sol proche et le sol lointain ont la même couleur.
-- Les mélanges (herbe, litière, boue) se font par la hauteur : la paille dépasse de la terre, les feuilles se posent sur les aiguilles.
+- Les mélanges (pierrier, rhyolite, boue) se font par la hauteur : les blocs dépassent des débris, l’eau remplit les creux.
+- La litière et l’herbe rase se posent brin à brin, à leur vraie taille : feuilles scannées, aiguilles, brindilles, touffes. Chaque objet s’appuie sur ceux qui sont déjà là.
+- Le jeu n’a pas d’ombre entre deux cailloux : la part de ciel que voit chaque point, tirée de la hauteur, entre dans la couleur. C’est elle qui dessine le sol à midi.
 
 Conventions : première ligne en haut, normales « OpenGL » (y vers le haut de l’image), hauteur centrée (0,5 = sol moyen) avec son étendue en mètres dans
-matieres.json, rugosité et « moyenne » linéaires.
+matieres.json, rugosité et « moyenne » linéaires. « moyennes » : la même, pays par pays, là où la photo aérienne montre une autre pierre ou une autre terre.
+G et K peuvent doubler (carreaux de 1 024²) : le dessin reste le même, plus fin.
 """
 import io, json, os, subprocess, sys, time, zipfile
 import numpy as np
@@ -100,6 +103,10 @@ def fichiers(ident):
     return fichiers_acg(ident) if ident[0].isupper() else fichiers_ph(ident)
 
 
+def fichier_opacite(ident):
+    return next(os.path.join(SRC, 'acg', ident, x) for x in sorted(os.listdir(os.path.join(SRC, 'acg', ident))) if x.endswith('_Opacity.jpg'))
+
+
 # ======================================================================================================================= 2. images, filtres (tout est raccordable)
 def lin(c): return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4).astype(np.float32)
 def srvb(c): return np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - .055).astype(np.float32)
@@ -137,13 +144,20 @@ def flou(a, s):
 
 
 def bruit(graine, taille, echelle, octaves=3):
-    """taches raccordables, moyenne 0, écart type 1 ; « echelle » : largeur en mètres des plus grandes"""
+    """taches raccordables, moyenne 0, écart type 1 ; « echelle » : largeur en mètres des plus grandes. Le dessin ne dépend pas de la finesse de travail"""
     r, n = np.random.default_rng(graine), 0
     for o in range(octaves):
-        b = flou(r.standard_normal((G, G)).astype(np.float32), echelle / 2 ** o / taille * G / 3.2)
+        b = flou(r.standard_normal((1024, 1024)).astype(np.float32), echelle / 2 ** o / taille * 1024 / 3.2)
         n = n + b / b.std() * .55 ** o
     n -= n.mean()
-    return n / n.std()
+    n /= n.std()
+    if G != 1024:
+        f = np.fft.rfft2(n)
+        g = np.zeros((G, G // 2 + 1), f.dtype)
+        k = min(G, 1024) // 2
+        g[:k, :k], g[-k:, :k] = f[:k, :k], f[-k:, :k]
+        n = np.fft.irfft2(g, s=(G, G)) * (G / 1024) ** 2
+    return n.astype(np.float32)
 
 
 def pentes(h, taille):
@@ -370,6 +384,160 @@ def recoudre(m, large=.05):
     return m.copie(c=m.c + (n.c - m.c) * q[..., None], sx=m.sx + (n.sx - m.sx) * q, sy=m.sy + (n.sy - m.sy) * q, h=m.h + (n.h - m.h) * q, r=m.r + (n.r - m.r) * q)
 
 
+# ----------------------------------------------------------------------------------------------------------------------- le ciel que voit chaque point
+def ciel(h, taille, rayon, force=1., directions=12, pas=7):
+    """part du ciel vue de chaque point (0 à 1), d’après la hauteur alentour jusqu’à « rayon » mètres ; force : le relief compte plus ou moins"""
+    m, s = taille / h.shape[0], 0
+    for d in range(directions):
+        a, t = 2 * np.pi * (d + .5) / directions, np.zeros_like(h)
+        for k in range(1, pas + 1):
+            r = rayon * (k / pas) ** 1.5
+            dx, dy = int(round(np.cos(a) * r / m)), int(round(np.sin(a) * r / m))
+            if dx or dy:
+                t = np.maximum(t, (np.roll(h, (-dy, -dx), (0, 1)) - h) / (np.hypot(dx, dy) * m))
+        s = s + 1 / (1 + (t * force) ** 2)
+    return (s / directions).astype(np.float32)
+
+
+def ombrer(m, rayon=.05, fond=.35, puissance=1.2, force=1., grain=0.):
+    """les creux s’assombrissent sans que le soleil y soit pour rien ; fond : ce qui reste de clarté tout au fond"""
+    o = ciel(flou(m.h, grain) if grain else m.h, m.taille, rayon, force)
+    m.c = m.c * (fond + (1 - fond) * o ** puissance)[..., None]
+    return m
+
+
+# ----------------------------------------------------------------------------------------------------------------------- des objets posés un à un
+def objets(ident):
+    """les objets d’une planche scannée, chacun dans son cadre : couleur linéaire, opacité, pentes, longueur en pixels, teinte moyenne"""
+    import cv2
+    from scipy import ndimage
+    f = fichiers_acg(ident)
+    c, o, n = lin(ouvrir(f['c'], False)), ouvrir(fichier_opacite(ident), True), ouvrir(f['n'], False) * 2 - 1
+    z = np.maximum(n[..., 2], .2)
+    sx, sy = np.clip(-n[..., 0] / z, -3, 3), np.clip(-n[..., 1] / z, -3, 3)
+    k, _ = ndimage.label(cv2.dilate((o > .3).astype(np.uint8), np.ones((9, 9))))
+    L = []
+    for i, s in enumerate(ndimage.find_objects(k)):
+        l = max(s[0].stop - s[0].start, s[1].stop - s[1].start)
+        if l >= 120:
+            a = (o[s] * (k[s] == i + 1)).astype(np.float32)
+            L.append(Couche(c=c[s].copy(), a=a, sx=sx[s] * (a > 0), sy=sy[s] * (a > 0), l=l, teinte=(c[s] * a[..., None]).sum((0, 1)) / a.sum()))
+    return L
+
+
+def arc(r, long, angle, courbe, n=7, tremble=0.):
+    """ligne souple centrée sur l’origine (mètres)"""
+    t = np.linspace(0, 1, n)
+    a = angle + courbe * (t - .5)
+    p = np.cumsum(np.stack([np.cos(a), np.sin(a)], 1) * long / (n - 1), 0)
+    p += np.cumsum(r.normal(0, tremble, p.shape), 0) if tremble else 0
+    return p - p.mean(0)
+
+
+class Tapis:
+    """un sol que l’on couvre d’objets, sur le tore. Chacun s’appuie sur ce qui est déjà là ; ce qui dépasse de lui reste devant"""
+    def __init__(o, m):
+        o.m, o.pas, o.pose = m.copie(c=m.c.copy(), sx=m.sx.copy(), sy=m.sy.copy(), h=m.h.copy(), r=m.r.copy()), m.taille / G, np.zeros((G, G), np.float32)
+
+    def cadre(o, x, y, R):
+        """les lignes et colonnes du carré de R pixels autour de (x, y), et le reste de la position"""
+        i, j = int(np.floor(x / o.pas)), int(np.floor(y / o.pas))
+        k = np.arange(-R, R + 1)
+        return np.ix_((j + k) % G, (i + k) % G), x / o.pas - i, y / o.pas - j
+
+    def fondre(o, ou, w, c, h, r, sx=0., sy=0.):
+        m = o.m
+        for nom, v in (('h', h), ('r', r), ('sx', sx), ('sy', sy)):
+            a = getattr(m, nom)
+            a[ou] = a[ou] * (1 - w) + v * w
+        m.c[ou] = m.c[ou] * (1 - w[..., None]) + c * w[..., None]
+        o.pose[ou] = np.maximum(o.pose[ou], w)
+
+    def feuille(o, ob, x, y, long, angle, teinte, bombe, pente, envers=False, rug=.70, appui=72):
+        """un objet scanné de « long » mètres ; bombe : flèche de sa courbure (m) ; pente : inclinaison vers la droite et vers le haut"""
+        import cv2
+        e = long / ob.l / o.pas                                                # pixels du sol par pixel de la planche
+        a, c, sx, sy = ob.a, ob.c * ob.a[..., None], ob.sx * ob.a, ob.sy * ob.a
+        k = max(1, int(1 / e / 1.2))
+        if k > 1:
+            n = (max(1, a.shape[1] // k), max(1, a.shape[0] // k))
+            a, c, sx, sy = (cv2.resize(v, n, interpolation=cv2.INTER_AREA) for v in (a, c, sx, sy))
+            e *= k
+        c, sx, sy = c / np.maximum(a[..., None], .02), sx / np.maximum(a, .02), sy / np.maximum(a, .02)
+        if envers:
+            c, a, sx, sy = c[::-1], a[::-1], sx[::-1], -sy[::-1]
+        h, w = a.shape
+        u, v = np.cos(angle), np.sin(angle)
+        R = int(np.ceil(np.hypot(h, w) * e / 2)) + 2
+        ou, fx, fy = o.cadre(x, y, R)
+        A = np.array([[u / e, -v / e, 0], [v / e, u / e, 0]], np.float32)       # du sol vers la planche
+        A[0, 2], A[1, 2] = w / 2 - .5 - A[0, :2] @ (R + fx, R + fy), h / 2 - .5 - A[1, :2] @ (R + fx, R + fy)
+        W = lambda q: cv2.warpAffine(q.astype(np.float32), A, (2 * R + 1, 2 * R + 1), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        al = np.clip(W(a), 0, 1)
+        if al.max() < .5:
+            return
+        gx, gy = W(sx), W(sy)
+        Y, X = np.mgrid[-R:R + 1, -R:R + 1].astype(np.float32) * o.pas
+        l = long / 2
+        z = .001 + bombe * np.clip(1 - (X * X + Y * Y) / l ** 2, -1, 1) + pente[0] * X - pente[1] * Y
+        H = o.m.h[ou]
+        z += np.percentile((H - z)[al > .5], appui)
+        o.fondre(ou, al * lisse(-.0008, .0006, z - H), W(c) * np.asarray(teinte, np.float32), z, rug,
+                 gx * u + gy * v + pente[0] - 2 * bombe * X / l ** 2, -gx * v + gy * u + pente[1] + 2 * bombe * Y / l ** 2)
+
+    def trait(o, x, y, brins, larges, teinte, haut, rug, appui=75, pied=1.):
+        """des brins fins (lignes en mètres autour de (x, y), y vers le bas), larges au pied et à la pointe, épais de « haut » mètres ; pied : clarté du premier quart"""
+        import cv2
+        S = 3
+        R = int(np.ceil(max(np.abs(b).max() for b in brins) / o.pas)) + 3
+        ou, fx, fy = o.cadre(x, y, R)
+        N = 2 * R + 1
+        A, U = np.zeros((N * S, N * S), np.uint8), np.zeros((N * S, N * S), np.float32)
+        for b in brins:
+            q = ((b / o.pas + R + np.array([fx, fy]) + .5) * S - .5) * 16
+            for i in range(len(q) - 1):
+                t = i / (len(q) - 1)
+                e = max(1, int(round((larges[0] + (larges[1] - larges[0]) * t) / o.pas * S)))
+                p = [tuple(int(v) for v in q[i + d]) for d in (0, 1)]
+                cv2.line(A, *p, 255, e, cv2.LINE_AA, 4)
+                cv2.line(U, *p, min(1., 4 * t + 2 / len(q)), e + 2, cv2.LINE_8, 4)
+        al = cv2.resize(A, (N, N), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+        if (al > .35).sum() < 3:
+            return
+        H = o.m.h[ou]
+        z = np.percentile(H[al > .35], appui) + haut
+        z = np.where(al > .05, z - .35 * haut * (1 - al), -9)
+        t = pied + (1 - pied) * cv2.resize(U, (N, N), interpolation=cv2.INTER_AREA)
+        o.fondre(ou, np.clip(al * 1.25, 0, 1) * lisse(-.0010, .0004, z - H), np.asarray(teinte, np.float32) * t[..., None], z, rug)
+
+    def pomme(o, x, y, long, large, angle, teinte):
+        """une pomme de pin couchée, à demi enfouie : un œuf couvert d’écailles en losanges, claires au bout, noires dans les joints"""
+        R = int(np.ceil(long / 2 / o.pas)) + 3
+        ou, fx, fy = o.cadre(x, y, R)
+        Y, X = np.mgrid[-R:R + 1, -R:R + 1].astype(np.float32)
+        X, Y, u, v = (X - fx) * o.pas, (Y - fy) * o.pas, np.cos(angle), np.sin(angle)
+        a = (X * u + Y * v) / (long / 2)
+        b = (Y * u - X * v) / (large / 2) / (1 - .30 * np.clip(a, -1, 1))        # plus large au pied qu’à la pointe
+        q = 1 - a * a - b * b
+        t = np.arcsin(np.clip(b / np.sqrt(np.clip(1 - a * a, .02, 1)), -1, 1)) / 1.5708
+        n, m = long / .0170, large * 1.5708 / .0165
+        e = [np.abs((a * n / 2 + k * t * m / 2) % 1 - .5) * 2 for k in (-1, 1)]
+        bout = 1 - np.maximum(*e)                                               # 0 dans un joint, 1 au milieu d’une écaille
+        z = np.sqrt(np.clip(q, 0, 1)) * large * .40 + .0030 * lisse(0, .6, bout)
+        H = o.m.h[ou]
+        z += np.percentile(H[q > 0], 62)
+        c = np.asarray(teinte, np.float32) * ((.34 + .86 * lisse(.08, .62, bout)) * (.62 + .45 * np.sqrt(np.clip(q, 0, 1))))[..., None]
+        o.fondre(ou, lisse(0, .10, q) * lisse(-.0008, .0006, z - H), c, z, .82)
+
+    def finir(o, pente=.75, rayon=.04, fond=.22, puissance=1.5, force=1.6):
+        """les pentes des brins viennent de la hauteur ; puis les creux s’assombrissent"""
+        m = o.m
+        x, y = pentes(flou(m.h, .8), m.taille)
+        m.sx, m.sy, m.h = m.sx + np.clip(x, -1.2, 1.2) * pente * o.pose, m.sy + np.clip(y, -1.2, 1.2) * pente * o.pose, m.h - m.h.mean()
+        m.lumiere = (0, 0)
+        return ombrer(m, rayon, fond, puissance, force, .6)
+
+
 # ======================================================================================================================= 4. la teinte : ce que montre l’IGN
 def reflet(photo):
     """pouvoir réfléchissant d’un sol d’après sa valeur (linéaire) dans la photo aérienne : la courbe de js/sim/monde.js"""
@@ -383,27 +551,58 @@ def reflet(photo):
 RELIEF = (1, 1, 1, 1, .8, .5, .15)            # réglage d’office du relief : le fin intact, les bosses de plus de 60 cm laissées au terrain
 
 
-def m_calcaire():
-    # la même dalle, tournée d’un quart par plaques : le réseau de fissures n’a plus ni sens ni rang que l’on retrouve
-    m = homogene(brouiller(aplatir(eteindre(couche('marble_rock_01', 2.0)), RELIEF), 33, .6), 3.8)
-    return rugueux(etalonner(m, (.335, .325, .290), gains=(1, 1, 1, .9, .6, .25, 0), coupe=2.2, contraste=1.05, teintes=.8), .86, .05)
+def m_calcaire(t=2.0):
+    """lapiaz : une dalle claire rongée de trous, la terre et les graviers au fond, des croûtes de lichens sur ce qui dépasse"""
+    m = homogene(aplatir(eteindre(couche('coral_mud_01', t)), (1, 1, 1, 1, .8, .5, .15)), 3.2, 2, 5, large=.09)
+    m = etalonner(m, (.345, .318, .247), gains=(1, 1, 1, .9, .6, .2, 0), coupe=2.6, teintes=.7)
+    roche = lisse(-.5, .35, flou(m.h / m.h.std(), 5 * G / 1024))
+    # le dessin des lichens est celui d’une vraie roche : noirs, gris clair, quelques-uns orangés
+    l = np.log(clarte(couche('lichen_rock', t).c) + .01)
+    l -= flou(l, .35 / t * G)
+    l /= l.std()
+    grain = np.clip(clarte(m.c) / flou(clarte(m.c), 8 * G / 1024), .5, 1.6)[..., None]
+    for q, dx, dy, a, graine, seuil, large, teinte, force in ((0, 0, 0, .10, 91, -.35, .30, (.060, .058, .050), .82), (1, .3, .1, .45, 92, .45, .30, (.50, .50, .44), .60),
+                                                              (2, .6, .4, .45, 93, .95, .22, (.40, .235, .075), .80)):
+        w = lisse(a, a + .75, flou(np.roll(np.rot90(l, q), (int(dy * G), int(dx * G)), (0, 1)), 1.2 * G / 1024)) * lisse(seuil, seuil + .8, bruit(graine, t, large, 2)) * roche
+        m.c = m.c * (1 - force * w[..., None]) + np.array(teinte, np.float32) * grain * force * w[..., None]
+    return rugueux(etalonner(ombrer(m, .05, .50), (.345, .318, .247), gains=(1, 1, 1, .95, .75, .3, 0), coupe=2.7), .88, .04)
 
 
-def m_rhyolite():
-    m = homogene(aplatir(eteindre(couche('rock_face', 2.4)), RELIEF), 3.6)
-    l = tourner(couche('tiger_rock', 2.4), 1)              # lichens gris et croûtes sombres, pris à une autre roche rouge
-    m.c = m.c * np.clip(l.c / l.c.mean((0, 1)), .25, 2.5) ** .4
-    return rugueux(etalonner(m, (.208, .111, .076), gains=(1.1, 1.1, 1, .8, .45, .15, 0), coupe=2.8, contraste=1.15, teintes=.9), .84, .05)
+def m_rhyolite(t=2.2):
+    """roche rouge fendue en blocs de trente à soixante centimètres, grenue par plaques, plus lisse ailleurs"""
+    g = (1, 1, 1, 1, .9, .6, .2)
+    a, b = aplatir(eteindre(couche('rock_pitted_mossy', t)), g), aplatir(eteindre(tourner(couche('rock_boulder_cracked', t), 1)), g)
+    for m in (a, b):
+        etalonner(m, (.208, .111, .076), gains=(1, 1, 1, 1, .8, .4, 0), coupe=3, teintes=1.15)
+    e = float(a.h.std())
+    m = poser_sur(a, b, 1.6 * e * (bruit(17, t, .8, 2) - .1), .5 * e)
+    m = poser_sur(m, decaler(tourner(a, 1), .45, .2), 1.6 * e * (bruit(18, t, .9, 2) - .55), .5 * e)
+    m = homogene(m, 3.6, 1, 3, large=.12)
+    # patine grise et croûtes sombres d’une autre roche rouge
+    l = clarte(tourner(couche('tiger_rock', t), 1).c)
+    m.c = m.c * np.clip(l / l.mean(), .3, 2.2)[..., None] ** .3
+    return rugueux(etalonner(ombrer(m, .05), (.208, .111, .076), gains=(1.05, 1.05, 1, .95, .7, .3, 0), coupe=3, contraste=1.1, teintes=1.1), .84, .05)
 
 
-def m_pierrier():
-    m = homogene(homogene(recoudre(aplatir(eteindre(couche('rocks_ground_01', 2.0)), RELIEF)), 2.4, 3, large=.10), 2.8, 2, 5, large=.05)
-    return rugueux(etalonner(m, (.300, .283, .240), gains=(1, 1, .95, .75, .4, .15, 0), coupe=2.1, teintes=.6, contraste=1.1), .86, .04)
+def m_pierrier(t=2.2):
+    """éboulis : des blocs anguleux de dix à trente centimètres, leurs éclats et leurs débris dans les vides"""
+    b = homogene(aplatir(eteindre(couche('rock_ground_02', t)), RELIEF), 3.0, 1, 5, large=.07)
+    a = couche('gray_rocks', t)
+    u = np.log((a.c[..., 0] + .01) / (a.c[..., 1] + .01))
+    vif = flou((np.abs(u - np.median(u)) > .16).astype(np.float32), 2 * G / 1024)      # feuilles mortes et pousses vertes de la photographie : on les enterre
+    a = aplatir(eteindre(a), (1, 1, 1, 1, 1, .7, .2))
+    e = float(a.h.std())
+    a.h = a.h - 3 * e * lisse(.15, .5, vif)
+    a.c = a.c * np.exp(np.log(clarte(b.c) + 1e-3).mean() - np.log(clarte(a.c) + 1e-3).mean())
+    a.c = a.c + (clarte(a.c)[..., None] - a.c) * lisse(.1, .4, vif)[..., None]
+    m = homogene(ombrer(poser_sur(b, a, .35 * e, .25 * e), .08, .25, 1.3, 1.3), 3.6, 1, 3, large=.14)
+    return rugueux(etalonner(m, (.300, .283, .240), gains=(1, 1, 1, .95, .75, .3, 0), coupe=2.6, teintes=.5, contraste=1.1), .86, .04)
 
 
-def m_gravier():
-    m = homogene(aplatir(eteindre(couche('Ground022', 2.0)), RELIEF), 3.0, large=.05)
-    return rugueux(etalonner(m, (.385, .352, .278), contraste=1.25, teintes=.5), .90, .04)
+def m_gravier(t=2.4):
+    """piste empierrée : des éclats anguleux d’un à six centimètres, pris dans une poussière tassée"""
+    m = ombrer(homogene(aplatir(eteindre(couche('rock_ground_02', t)), RELIEF), 3.0, 2, 5, large=.07), .04, .40)
+    return rugueux(etalonner(m, (.385, .352, .278), gains=(1, 1, 1, .9, .5, .12, 0), coupe=2.8, contraste=1.25, teintes=.45), .90, .04)
 
 
 def m_galets():
@@ -417,27 +616,84 @@ def m_sable():
 
 
 def m_terre():
-    m = homogene(aplatir(eteindre(couche('rocky_trail_02', 2.0)), RELIEF), 2.4, 3, large=.06)
+    m = ombrer(homogene(aplatir(eteindre(couche('rocky_trail_02', 2.0)), RELIEF), 2.4, 3, large=.06), .04, .40, force=1.4)
     return rugueux(etalonner(m, (.340, .262, .176), contraste=1.35, teintes=.6), .92, .03)
 
 
-def m_herbe():
-    t = 2.2
-    terre = etalonner(eteindre(tourner(couche('rocky_trail_02', t), 1)), (.175, .125, .080), contraste=1.2, teintes=.5)
-    paille = etalonner(eteindre(couche('withered_grass', t)), (.270, .222, .126), contraste=1.45, teintes=.7)
-    verte = etalonner(eteindre(couche('grass_ground', t)), (.168, .148, .078), contraste=1.5, teintes=.5)
-    m = poser_sur(terre, paille, .0042 + .0032 * bruit(3, t, .16), .003)
-    m = poser_sur(m, verte, -.0030 + .0024 * bruit(8, t, .09), .006)
-    m = homogene(aplatir(m, RELIEF), 2.6, 3)
-    return rugueux(etalonner(m, (.212, .171, .100), gains=(1, 1, 1, .7, .3, .08, 0)), .95, .02)          # après le mélange : ses plaques ne doivent pas se répondre d’un carreau à l’autre
+def m_herbe(t=2.2):
+    """herbe rase et sèche : paille couchée, puis des touffes de cinq à huit centimètres, sur une terre à cailloux qui se voit entre elles"""
+    r = np.random.default_rng(11)
+    f = aplatir(etalonner(eteindre(tourner(couche('rocky_trail_02', t), 1)), (.165, .125, .082), contraste=1.35, teintes=.6), (1, 1, 1, .7, .4, .2, 0))
+    f.h = f.h + .004 * bruit(3, t, .5)
+    P, dense = Tapis(f), bruit(21, t, .45, 2)
+    paille, verte = [(.345, .285, .165), (.40, .345, .215), (.285, .235, .145), (.235, .195, .130)], [(.150, .155, .062), (.185, .180, .080), (.120, .130, .055)]
+    morte = [(.20, .155, .105), (.29, .26, .205)]
+
+    def brin(x, y, long, angle, courbe, teintes, clair, large, haut):
+        p = arc(r, long, angle + courbe / 2, courbe, 5)
+        P.trait(x, y, [p - p[0]], (large, large * .35), np.array(teintes[r.integers(len(teintes))]) * np.exp(r.normal(0, .20)) * clair, haut, .88, 70, .62)
+
+    def touffe(clair, l0, l1, etale):
+        for _ in range(8):                                                     # là où l’herbe est drue, plutôt qu’ailleurs
+            x, y = r.random(2) * t
+            if dense[int(y / t * G) % G, int(x / t * G) % G] > r.normal(-.6, .6):
+                break
+        vert, sens, long = .62 if r.random() < .15 else .05, r.random() * 6.283, r.uniform(l0, l1)
+        for _ in range(int(18 * r.uniform(.6, 1.4))):
+            a, e = sens + r.normal(0, 1.5), r.random() ** .5 * etale
+            brin(x + e * np.cos(a), y + e * np.sin(a), long * r.uniform(.5, 1.15), a + r.normal(0, .35), r.normal(0, .7),
+                 verte if r.random() < vert else paille if r.random() < .85 else morte, clair * r.uniform(.8, 1.1), r.uniform(.0021, .0034), .0022 + .004 * r.random())
+    for _ in range(5200):
+        brin(*r.random(2) * t, r.uniform(.03, .085), r.random() * 6.283, r.normal(0, .6), morte + paille[2:], .62, .0028, .0012)
+    for n, k in ((420, (.66, .03, .055, .026)), (430, (.85, .035, .07, .022)), (330, (1., .04, .08, .016))):
+        for _ in range(n):
+            touffe(*k)
+    for _ in range(900):
+        brin(*r.random(2) * t, r.uniform(.04, .10), r.random() * 6.283, r.normal(0, .5), paille, 1.08, .0023, .0025)
+    m = P.finir(.7, .045, .25, 1.4, 1.5)
+    return rugueux(etalonner(m, (.212, .171, .100), gains=(1, 1, 1, .9, .5, .2, 0), coupe=3.6), .95, .02)
 
 
-def m_litiere():
-    aig = etalonner(eteindre(couche('forrest_ground_03', 2.0)), (.137, .087, .052), contraste=1.6, teintes=.8)
-    fe = etalonner(eteindre(couche('winter_leaves', 2.0)), (.168, .115, .068), contraste=1.15, teintes=1.)
-    m = poser_sur(aig, fe, .0006 + .0020 * bruit(5, 2.0, .09), .0015)
-    m = homogene(aplatir(m, RELIEF), 2.8)
-    return rugueux(etalonner(m, (.145, .096, .058), gains=(1, 1, 1, .7, .3, .08, 0)), .90, .03)
+def m_litiere(t=2.0):
+    """sous les arbres : aiguilles de pin par paires (neuf à dix-sept centimètres), feuilles de chêne blanc et de chêne vert, brindilles, quatre pommes de pin, sur un humus sombre"""
+    r = np.random.default_rng(7)
+    f = aplatir(etalonner(eteindre(couche('forrest_ground_03', t)), (.070, .050, .034), contraste=1.3, teintes=.8), (1, 1, 1, .7, .4, .2, 0))
+    f.h = f.h * .8 + .0035 * bruit(3, t, .45)
+    P, blanc, vert = Tapis(f), objets('LeafSet012'), objets('LeafSet011')
+    tons_b = [(.25, .180, .110), (.34, .255, .165), (.44, .350, .245), (.180, .126, .080), (.29, .232, .170)]
+    tons_v = [(.170, .124, .083), (.245, .190, .130), (.33, .272, .198), (.125, .088, .060)]
+
+    def aiguilles(n, clair):
+        for _ in range(n):
+            u = r.random()                                                     # rousses, grises de vieillesse, ou déjà noircies
+            c = np.array((.262, .168, .100) if u < .38 else (.270, .225, .160) if u < .76 else (.108, .080, .055)) * np.exp(r.normal(0, .25)) * clair
+            b, e, l = arc(r, r.uniform(.09, .17), r.random() * 6.283, r.normal(0, .5)), r.normal(0, .13), .0024 * r.uniform(.9, 1.15)
+            q = (b - b[0]) @ np.array([[np.cos(e), np.sin(e)], [-np.sin(e), np.cos(e)]]) * r.uniform(.85, 1.) + b[0]
+            P.trait(*r.random(2) * t, [b, q] if r.random() < .75 else [b], (l, l * .7), c, .0016, .78, 75, .75)
+
+    def feuilles(L, tons, n, l0, l1, bombe, clair=1.):
+        for _ in range(n):
+            o, l, a, p = L[r.integers(len(L))], r.uniform(l0, l1), r.random() * 6.283, abs(r.normal(0, .20))
+            c = np.array(tons[r.integers(len(tons))]) * np.exp(r.normal(0, .18)) * clair
+            P.feuille(o, *r.random(2) * t, l, r.random() * 6.283, c / o.teinte, r.uniform(.04, bombe) * l * (1 if r.random() < .6 else -1), (p * np.cos(a), p * np.sin(a)), r.random() < .5)
+
+    def brindilles(n):
+        for _ in range(n):
+            l = .05 * 6 ** r.random()
+            e, a = .0035 + .018 * l * r.uniform(.8, 1.5), r.random() * 6.283
+            B = [arc(r, l, a, r.normal(0, .35), 9, .0016)]
+            for _ in range(r.integers(0, 3) if l > .10 else 0):
+                q = arc(r, l * r.uniform(.2, .4), a + r.choice((-1, 1)) * r.uniform(.5, 1.), r.normal(0, .3), 5)
+                B.append(q - q[0] + B[0][r.integers(2, 6)])
+            P.trait(*r.random(2) * t, B, (e, e * .55), np.array((.185, .152, .120) if r.random() < .6 else (.29, .258, .218)) * np.exp(r.normal(0, .15)), e * .9, .85, 82)
+    aiguilles(1500, .5); feuilles(blanc, tons_b, 170, .05, .08, .10, .5); feuilles(vert, tons_v, 260, .03, .05, .12, .55)
+    aiguilles(1500, .75); feuilles(vert, tons_v, 240, .03, .05, .14, .8); feuilles(blanc, tons_b, 110, .05, .085, .13, .8); brindilles(26)
+    aiguilles(1500, .95); feuilles(vert, tons_v, 170, .03, .048, .15); feuilles(blanc, tons_b, 120, .055, .085, .16); aiguilles(420, 1.1)
+    for x, y, l, a, k in ((.31, .52, .095, .5, 1.), (1.36, .23, .084, 2.4, .85), (.93, 1.41, .102, 4.0, 1.1), (1.74, 1.66, .078, 1.3, .95)):
+        P.pomme(x, y, l, l * .52, a, np.array((.312, .230, .158)) * k)
+    brindilles(12); feuilles(blanc, tons_b, 75, .055, .085, .17); feuilles(vert, tons_v, 110, .03, .05, .15); aiguilles(120, 1.15)
+    m = P.finir()
+    return rugueux(etalonner(m, (.150, .118, .083), gains=(1, 1, 1, .95, .6, .2, 0), coupe=4), .84, .04)
 
 
 def m_boue():
@@ -457,9 +713,20 @@ def m_boue():
     return m
 
 
-def m_goudron():
-    m = homogene(aplatir(eteindre(couche('Asphalt031', 2.0)), RELIEF), 2.6)
-    return rugueux(etalonner(m, (.184, .185, .176), gains=(.65, 1.05, 1.3, 1, .5, .2, 0), contraste=1.15), .84, .04)
+def m_goudron(t=3.0):
+    """vieille route : gravillons clairs de six à dix millimètres dans un liant usé, quelques fissures fines"""
+    m = aplatir(eteindre(couche('asphalt_02', t)), (1, 1, .9, .5, .3, .15, 0))
+    # la grande fissure droite se reconnaîtrait tous les trois mètres : une bande voisine la recouvre
+    x = np.abs((np.arange(G)[None] / G - .122 + .5) % 1 - .5) * t
+    q, n = lisse(.24, .15, x + .05 * bruit(61, t, .25)), decaler(m, -.20, .37)
+    m = m.copie(c=m.c + (n.c - m.c) * q[..., None], sx=m.sx + (n.sx - m.sx) * q, sy=m.sy + (n.sy - m.sy) * q, h=m.h + (n.h - m.h) * q, r=m.r + (n.r - m.r) * q)
+    # les petites aussi, à force de revenir : on n’en laisse que la trace
+    l = np.log(clarte(m.c) + .01)
+    d = flou(l, 1.4 * G / 1024) - flou(l, 14 * G / 1024)
+    e = np.minimum(0, d + 1.5 * float(np.median(np.abs(d))) * 1.48)
+    q = 1 - .8 * lisse(.05, .35, flou(-e, 1.2 * G / 1024))
+    m = m.copie(c=m.c * np.exp(-.8 * e)[..., None], sx=m.sx * q, sy=m.sy * q, h=flou(m.h, 6 * G / 1024) * (1 - q) + m.h * q)
+    return rugueux(etalonner(m, (.184, .185, .176), gains=(1.1, 1.1, 1, .8, .5, .3, .1), coupe=3.0, teintes=.5), .86, .04)
 
 
 def m_pierre():
@@ -487,15 +754,15 @@ def m_bois():
 
 
 def m_labour():
-    m = homogene(brouiller(aplatir(eteindre(couche('farm_soil', 2.0)), (1, 1, 1, .9, .6, .3, 0)), 21), 2.8)
+    m = ombrer(homogene(brouiller(aplatir(eteindre(couche('farm_soil', 2.0)), (1, 1, 1, .9, .6, .3, 0)), 21), 2.8), .05, .40, force=1.3)
     return rugueux(etalonner(m, (.160, .088, .055), gains=(1, 1, 1, .8, .35, .1, 0), teintes=.6), .95, .02)
 
 
 NATURES = ('calcaire', 'rhyolite', 'pierrier', 'gravier', 'galets', 'sable', 'terre', 'herbe', 'litiere', 'boue', 'goudron', 'pierre', 'bois', 'labour')
 SOURCES = {                                  # photographies employées : la première donne le relief ou le fond, les suivantes s’y mêlent
-    'calcaire': 'marble_rock_01', 'rhyolite': 'rock_face, tiger_rock', 'pierrier': 'rocks_ground_01', 'gravier': 'Ground022', 'galets': 'ganges_river_pebbles',
-    'sable': 'sand_03', 'terre': 'rocky_trail_02', 'herbe': 'withered_grass, grass_ground, rocky_trail_02', 'litiere': 'forrest_ground_03, winter_leaves',
-    'boue': 'brown_mud_03, brown_mud_02', 'goudron': 'Asphalt031', 'pierre': 'stone_wall', 'bois': 'rough_wood', 'labour': 'farm_soil'}
+    'calcaire': 'coral_mud_01, lichen_rock', 'rhyolite': 'rock_pitted_mossy, rock_boulder_cracked, tiger_rock', 'pierrier': 'gray_rocks, rock_ground_02', 'gravier': 'rock_ground_02',
+    'galets': 'ganges_river_pebbles', 'sable': 'sand_03', 'terre': 'rocky_trail_02', 'herbe': 'rocky_trail_02', 'litiere': 'forrest_ground_03, LeafSet012, LeafSet011',
+    'boue': 'brown_mud_03, brown_mud_02', 'goudron': 'asphalt_02', 'pierre': 'stone_wall', 'bois': 'rough_wood', 'labour': 'farm_soil'}
 
 
 def telecharger():
@@ -570,11 +837,17 @@ def webp_fin(a, qualite, reglages):
     return b
 
 
-Q_COULEUR, Q_RELIEF = 56, 6.4
-# Étendue des normales (valeur de x ou y codée par 255). Petite : normales finement codées, pour les matières lisses où l’œil voit tout ; grande : grossièrement, là où
-# le grain cache l’erreur. C’est ainsi que le poids se partage. Le second nombre ôte le grain le plus fin (flou en pixels), coûteux et invisible dans le jeu.
-NORMALES = {'calcaire': (.6, 0), 'rhyolite': (.7, 0), 'pierrier': (1, .3), 'gravier': (1.1, .35), 'galets': (.95, .3), 'sable': (.47, 0), 'terre': (1, .35), 'herbe': (1.1, .4),
-            'litiere': (1.2, .4), 'boue': (1, .3), 'goudron': (.5, .5), 'pierre': (.96, 0), 'bois': (.8, 0), 'labour': (1.2, .4)}
+Q_COULEUR, Q_RELIEF = 50, 5.4
+# Pour chaque matière : étendue des normales (valeur de x ou y codée par 255), flou des normales, flou de la couleur (pixels d’un carreau de 512).
+# Petite étendue : normales finement codées, pour les matières lisses où l’œil voit tout ; grande : grossièrement, là où le grain cache l’erreur. Les flous ôtent le
+# grain plus fin que deux pixels : il coûte autant que tout le reste, et le jeu réduit de toute façon les carreaux à 384. C’est ainsi que le poids se partage.
+NORMALES = {'calcaire': (.92, .3, .36), 'rhyolite': (.82, .2, 0), 'pierrier': (.98, .3, .30), 'gravier': (1.0, .35, .42), 'galets': (.95, .3, 0), 'sable': (.47, 0, 0), 'terre': (.95, .35, 0),
+            'herbe': (1.0, .35, .38), 'litiere': (.9, .25, .33), 'boue': (1, .4, 0), 'goudron': (.5, .5, .48), 'pierre': (.98, .2, 0), 'bois': (.8, 0, 0), 'labour': (1.15, .4, 0)}
+# La teinte d’un même sol change avec la roche du pays : celle des photos aériennes, là où elle s’écarte de la moyenne livrée avec le carreau
+MOYENNES = {'gravier': {'barnabe': (.350, .325, .258), 'esterel': (.360, .250, .165), 'esteron': (.372, .346, .280)}, 'pierrier': {'esterel': (.260, .165, .110)},
+            'terre': {'esterel': (.300, .205, .135)}, 'boue': {'esterel': (.140, .086, .054)}, 'litiere': {'esterel': (.175, .118, .070)}}
+# La carte de hauteurs d’une matière photographiée n’a pas d’unité ; ses normales, elles, sont mesurées : ce sont elles qui disent combien de millimètres vaut un gris
+A_L_ECHELLE = ('pierrier', 'gravier', 'galets', 'sable', 'terre', 'pierre')
 octet = lambda v: np.clip(np.round(v), 0, 255).astype(np.uint8)
 
 
@@ -591,18 +864,25 @@ def planches():
     table, C_, D_ = [], np.zeros((2 * pc, 7 * pc, 3), np.uint8), np.full((7 * pd, 8 * pd), 128, np.uint8)
     for i, n in enumerate(NATURES):
         d = np.load(os.path.join(TRAVAIL, n + '.npz'))
-        nor, s = NORMALES[n]
+        nor, s, fin = NORMALES[n]
         sx, sy = (flou(d['sx'], s), flou(d['sy'], s)) if s else (d['sx'], d['sy'])
         q = 1 / np.sqrt(1 + sx ** 2 + sy ** 2)
-        h = flou(d['h'], 3 if n == 'goudron' else 1.4)                         # la hauteur ne sert qu’à mêler deux matières : inutile de payer son grain
+        h = flou(d['h'], 3 if n == 'goudron' else 2.4)                         # la hauteur ne sert qu’à mêler deux matières : inutile de payer son grain
         rel = round(float(np.percentile(np.abs(h), 99.8)) * 2.04, 4)
+        ech = 1.
+        if n in A_L_ECHELLE:                                                   # à deux centimètres, les pentes de la hauteur ont la force de celles des normales
+            t = .02 / float(d['taille']) * K
+            m, e = ([flou(z, t) for z in w] for w in ((sx, sy), pentes(h, float(d['taille']))))
+            ech = float(np.sqrt(sum(z.var() for z in m) / sum(z.var() for z in e)))
         u, v = mc + i % 7 * pc, mc + i // 7 * pc
-        coller(C_, octet(srvb(d['c']) * 255), u, v, mc)
+        coller(C_, octet(srvb(flou(d['c'], fin) if fin else d['c']) * 255), u, v, mc)
         cases = [(md + (i % 2 * 4 + j) * pd, md + i // 2 * pd) for j in range(4)]
         for (a, b), t in zip(cases, (127.5 - 127.5 * sx * q / nor, 127.5 - 127.5 * sy * q / nor, 127.5 + 255 * h / rel, 255 * flou(d['r'], 1.3))):
             coller(D_, octet(t), a, b, md)
-        table.append({'id': n, 'natures': [i], 'taille': round(float(d['taille']), 3), 'moyenne': None, 'relief': rel, 'normale': nor, 'rugosite': round(float(d['r'].mean()), 3),
+        table.append({'id': n, 'natures': [i], 'taille': round(float(d['taille']), 3), 'moyenne': None, 'relief': round(rel * ech, 4), 'normale': nor, 'rugosite': round(float(d['r'].mean()), 3),
                       'couleur': [u, v], 'donnees': [list(c) for c in cases], 'source': SOURCES[n]})
+        if n in MOYENNES:
+            table[-1]['moyennes'] = {p: list(c) for p, c in MOYENNES[n].items()}
     for nom, a, q, k in (('couleur.webp', C_, Q_COULEUR, {'use_sharp_yuv': 1}), ('relief.webp', D_, Q_RELIEF, {})):
         b = webp(a, q, **k)
         poser(os.path.join(SORTIE, nom), b)

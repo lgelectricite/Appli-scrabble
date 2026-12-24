@@ -464,7 +464,8 @@ pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en 
 Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
 Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort selon le massif, l’altitude et la taille (`PAYS`, en tête de quad-nature.js : une carte de plus y voudrait sa table).
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
-En éco, sans carte d’ombres, l’ombre du véhicule sur l’herbe et les plantes se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor.
+Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur), son ombre sur l’herbe, les plantes et les roches se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor
+(tableaux de six ; `w` : 0 rien, 1 vraie ombre, 2 ombre toute calculée) : ne pas en changer le sens d’un seul côté.
 
 - `nature/roches.bin` : `meta.roches [{id, forme, nature, matiere, dessin, a, b, c (m), boite, niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2 (octaèdre d’axe z), `uv` u16×2,
   `ix` u16 (compté depuis `v`), rangées par plans comme au § 3.2 ; `empreintes` u8 32² par roche (`empreinte` : son rang ; ligne = z, colonne = x ; 0 : hors de la roche ; 255 : sommet).

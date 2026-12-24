@@ -57,7 +57,7 @@
       'avion-urgences', 'avion-modeles', 'cockpit-cadrans', 'cockpit-amphibie', 'cockpit', 'avion-console', 'avion-ralenti', 'avion-jeu'],
     voiture: ['outils', 'inclinaison', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'voiture-physique', 'voiture-modeles', 'voiture-jeu'],
     // Crampons : ses terrains et ses véhicules viennent par quad-charge.js, chargé avec l'appli
-    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-images', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-decor',
+    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-images', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-ponts', 'quad-decor',
       'quad-effets', 'quad-nature', 'quad-modeles', 'quad-missions', 'quad-carte', 'quad-sons', 'quad-jeu']
   };
   function sansPostes(id) { return id === 'voiture' || id === 'quad'; } // les postes de pilotage ne servent qu'à l'avion
@@ -370,7 +370,7 @@
   var GLOBAL = { outils: 'outils', ecran: 'ecran', commandes: 'commandes', monde: 'monde', decor: 'decor', sons: 'sons',
     inclinaison: 'inclinaison', 'cockpit-cadrans': 'cadrans', 'cockpit-amphibie': 'postes', cockpit: 'cockpit', 'avion-vol': 'vol', 'avion-systemes': 'systemes', 'avion-meteo': 'meteo', 'avion-pilote': 'pilote',
     'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu',
-    'quad-relief': 'quadRelief', 'quad-images': 'quadImages', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
+    'quad-relief': 'quadRelief', 'quad-images': 'quadImages', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-ponts': 'quadPonts', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
     'quad-modeles': 'quadModeles', 'quad-missions': 'quadMissions', 'quad-carte': 'quadCarte', 'quad-sons': 'quadSons', 'quad-jeu': 'quadJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   function absentsDe(noms) { return noms.filter(function (n) { return !dejaLa(n); }); }

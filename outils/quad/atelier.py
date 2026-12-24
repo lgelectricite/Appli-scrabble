@@ -14,16 +14,18 @@ Ce qu’un véhicule doit écrire
     E.pose(M, piece='caisse') ; E.paire(M, 'moyeu_av*', m)                    # posé une fois, ou à droite et en miroir à gauche
     A.etapes(E)                                    # la ligne de commande
 
-    python sanglier.py geo                         # triangles par moule, bornes, faces retournées, heurts des pneus dans sept positions extrêmes
+    python sanglier.py geo                         # triangles par moule, bornes, faces retournées, heurts des pneus dans onze positions extrêmes
     python sanglier.py esq [vues]                  # aperçu logiciel des formes, matières unies (quelques secondes par vue) → <dossier>/esq.jpg
-    python sanglier.py tout                        # voile, atlas, cuire, peindre, loin, paquet : tout, dans l’ordre (dix à vingt minutes)
+    python sanglier.py tout voile=1                # voile, atlas, cuire, peindre, loin, paquet, hd : tout, dans l’ordre (une petite heure sur deux fils ; RES=1024 pour un essai, quatre fois moins)
     python sanglier.py moteur [vues]               # le PAQUET LIVRÉ vu comme dans le jeu, par l’aperçu logiciel
     python sanglier.py photo [vues] ech=24         # le PAQUET LIVRÉ rendu par Cycles sous une HDRI, posé sur un sol photographié
     python sanglier.py planche [huit joueur courses loin]     # les planches de contrôle, tirées du PAQUET LIVRÉ
-Étapes seules : voile (faces que personne ne voit, trains à fond de course et roues tournées), atlas, cuire (occlusion, arêtes arrondies), peindre, loin, paquet. Chacune garde son travail dans
-ATELIER/vehicules/<id>/ et ne se refait que si la forme a changé. Options, en « nom=valeur » : l= h= (taille), ech= (échantillons), expo= (diaphragmes),
-etat= (enfonce, pendu, gauche, droite, croise, croise2), ciel= et tourne= (HDRI et son cap ; d’office, soleil à l’avant droit), prefixe= (nom des images), loin=1 (modèle de loin),
-argile=1 (tout en gris), voile=1 (recompter les faces cachées, à faire avant de livrer), recuire=1.
+Étapes seules : voile (faces que personne ne voit, trains à fond de course et roues tournées), atlas, cuire (occlusion, arêtes arrondies), peindre, loin, paquet, hd (cartes fines), grain (carte commune, à ne refaire que si elle change).
+Chacune garde son travail dans ATELIER/vehicules/<id>/ et ne se refait que si la forme a changé. « paquet » refuse un modèle dont une face visible est retournée. Options, en « nom=valeur » : l= h= (taille), ech= (échantillons), expo= (diaphragmes),
+etat= (enfonce, pendu, gauche, droite, croise, croise2, enfonceG, enfonceD, penduG, penduD), hd=1 (avec les cartes fines), ciel= et tourne= (HDRI et son cap ; d’office, soleil à l’avant droit), prefixe= (nom des images), loin=1 (modèle de loin),
+argile=1 (tout en gris), voile=1 (recompter les faces cachées, à faire avant de livrer ; sinon le dernier compte sert et tout ce qui a bougé est gardé), recuire=1 (recuire la même forme), peindre=0 (reprendre la dernière peinture).
+Détails peints et matières ne changent pas la forme : « tout » sans voile=1 ne refait alors que la peinture, le modèle de loin, le paquet et les cartes fines (dix minutes).
+Variables d’environnement : ATELIER (dossier de travail), FILS (deux), RES (finesse de cuisson et de peinture, 2048 : la carte de base en est la réduction, la carte fine l’original).
 Vues : voir VUES et HUIT, mises à l’échelle de chaque fiche ; aperçus et rendus s’éclairent avec ATELIER/vehicules/src/ (HDRI et sols de Poly Haven, CC0).
 
 Repère : celui du jeu (§ 2) : mètres, x à droite, y en haut, z vers l’arrière (nez vers −z), origine au sol à mi-empattement. Rien d’autre à
@@ -33,9 +35,14 @@ Moules et atlas
 ---------------
 Un moule (Maille) a sa place unique dans l’atlas ; posé dix fois, il ne la paie qu’une fois. Tout ce qui se répète (moitié gauche, quatre roues,
 crampons, branches de jante, spires) doit donc être posé, ou répété par M.repete(…) et M.symetrie(), jamais redessiné ; M.calque(N) met M à la place
-de N quand les faces se correspondent (pneu arrière, plus large, sur pneu avant). La PREMIÈRE pose est celle dont on cuit l’occlusion.
+de N quand les faces se correspondent (pneu arrière, plus large, sur pneu avant). L’occlusion se cuit pour la première pose et pour la deuxième (l’autre côté) ; là où
+elles diffèrent, la plus claire l’emporte : ce qui n’est posé que d’un côté (silencieux, sélecteur) n’assombrit pas l’autre.
+Faces cachées : « voile » ôte celles que personne ne voit ; celles qu’on n’aperçoit que de tout près reviennent dans le paquet, dans la limite du budget, mais empruntent un point de la
+carte à leur voisine : elles ferment les soufflets et les bras sans rien coûter à la finesse des autres.
 « dens » règle la finesse : 1 = moyenne, 2 = deux fois plus de points par mètre (tableau de bord), 0,4 = dessous.
-Les coordonnées de texture sont calculées : mise à plat presque sans étirement (ARAP) des morceaux libres, déroulés exacts des tubes et des tours.
+Les coordonnées de texture sont calculées : mise à plat presque sans étirement (ARAP) des morceaux libres, déroulés exacts des tubes et des tours. Les îles se rangent toutes
+seules, jusque dans les creux des grandes (carte pleine aux quatre cinquièmes) ; le jour entre deux îles est MARGE. « M.ao_min » : plancher de l’ombre cuite (0,2 à 0,3 là où
+l’on doit voir la mécanique, 0,5 pour ce qui sort d’un étui en bougeant).
 
 Formes
 ------
@@ -44,47 +51,57 @@ Formes
     M.nappe(S, er, ek, mat, bords) la Nappe en maillage, bords roulés (rayon r, retour prof), dos facultatif
     M.decoupe(G, contour, trous…)  un contour quelconque, percé ou non, taillé dans un Galbe
     M.tube(pts, r)                 pts = coude(points, rayon) pour un tube cintré, lisse(points) pour un câble ou une durite
+    M.jonc(pts, l, h, vers)        demi-rond posé sur une surface (jonc lumineux, passepoil) ; M.anneaux(B) : peau tendue entre des contours successifs (boîtier, coque)
     M.tour(profil)                 pièce tournée autour de z ; M.boite, M.extrude (contour tiré), M.boulon, M.ressort, M.soufflet
-    pneu(…), jante(…), disque(…), amortisseur(…), triangle(…), cardan(…), biellette(…)      ensembles tout faits, réglés par la fiche
+    pneu(…), jante(…), disque(…), amortisseur(…), triangle(…), cardan(…), biellette(…)      ensembles tout faits, réglés par la fiche ; E.paire_pneu pose le pneu
+                                   sans miroir à gauche (son lettrage resterait à l’envers)
     M.pastille(tôle, repere, l, h, etiquette(…))     étiquette collée sur une tôle, pour un texte qui ne doit pas être retourné par le miroir
 Un chanfrein d’un pan suffit : la cuisson « biseau » arrondit en plus toutes les arêtes vives dans la carte de normales, sans un triangle.
 L’endroit d’une tôle (normale vers l’extérieur) doit être le côté qui se voit : le jeu dessine les deux faces, mais l’ombre et l’occlusion se calculent
 d’après l’endroit. « voile » nomme les moules vus surtout de dos.
 
+De loin
+-------
+Chaque pose est simplifiée selon la place qu’elle tient à l’écran. « loin= » d’une pose : 0, absente ; un nombre, son poids ; un Maille, un remplaçant (pneu_loin, jante_loin,
+tube_loin, plaques_loin pour une optique ou un feu). « M.menu = True » : les cartes ouvertes ensuite (pieds, pattes, vis) manquent au modèle de loin ; mieux vaut ôter un détail que le fondre.
+
 Détails (en mètres, dans le repère du moule ; ils se posent sur la surface la plus proche, tout seuls)
 ------
     M.vis(p, n, r, 'six' | 'btr' | 'croix' | 'agrafe')   M.rainure(pts, larg, prof)   M.nervure(pts, larg, haut)   M.cordon(pts) soudure
     M.couture(pts)   M.motif(repere, larg, haut, f)   M.autocollant(repere, larg, haut, ecrire('700'))   M.peinture = f(Z) pour tout le reste
-    lentille(r) : motif d’un projecteur vu de face ; chauffe(Z, d) : inox bleui près de la culasse. Matières : voir matieres_communes()
+    lentille(r) : motif d’un projecteur vu de face ; chauffe(Z, d) : inox bleui près de la culasse. Matières : voir matieres_communes() ; « grain » leur donne une
+    colonne de la carte commune grain.webp (plastique, cuir, fonte, gomme), répétée tous les 80 mm et ajoutée de près par le jeu : on ne peint donc aucun grain fin
 
 Images livrées (§ 6.5) : u vers la droite, v vers le BAS de l’image ; relief = planche grise de quatre quarts : normale x (sens des u) en haut à
-gauche, normale y (sens des v) en haut à droite, occlusion en bas à gauche, rugosité en bas à droite. (valeur − 128) / 127 = composante.
+gauche, normale y (sens des v) en haut à droite, occlusion en bas à gauche, rugosité en bas à droite. (valeur − 128) / 127 = composante. <id>-hd.bin : les deux
+mêmes cartes, deux fois plus fines, en ASTC (images.py) ; mêmes uv, mêmes canaux (nx, ny, occlusion, rugosité en RVBA). Section « mat » : quel grain porte chaque sommet,
+et combien de fois il se répète (coder_grain, lire_grain).
 """
 import json, math, os, struct, sys, time, zlib
 import numpy as np
 
 RACINE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SORTIE = os.path.join(RACINE, 'data', 'quad', 'vehicules')
-ATELIER = os.environ.get('ATELIER', '/home/user/atelier')
+ATELIER = os.environ.get('ATELIER') or os.path.normpath(os.path.join(RACINE, '..', 'atelier'))          # à côté du dépôt, faute de mieux
 FILS = int(os.environ.get('FILS', '2'))
 rad = math.radians
 
 # ===================================================================== les fiches (§ 5.2 du cahier, mètres)
 # ess : z des essieux ; vx : x des roues ; r, l : rayon et largeur des pneus ; axe : hauteur d’axe au repos ; deb : (compression, détente) ;
-# braquage : la butée, en degrés, celle de js/sim/quad-physique.js
+# braquage : la butée, en degrés, celle de js/sim/quad-physique.js ; budget : triangles de près et de loin, puis Ko du paquet, de la couleur, du relief
 FICHES = {
     'sanglier': dict(nom='Sanglier 700', ess=(-0.650, 0.650), vx=(0.475, 0.465), r=(0.330, 0.330), l=(0.205, 0.255), jante=0.305, axe=(0.318, 0.318),
                      cotes=(2.12, 1.20, 1.22), garde=0.29, deb=((0.14, 0.10), (0.15, 0.10)), assise=(0.0, 0.90, 0.20), mains=(0.36, 1.16, -0.22),
-                     pieds=(0.38, 0.40, 0.02), treuil=(0.0, 0.46, -0.98), braquage=36),
+                     pieds=(0.38, 0.40, 0.02), treuil=(0.0, 0.46, -0.98), braquage=36, budget=(29000, 3000, 330, 170, 260)),
     'grillon': dict(nom='Grillon 300', ess=(-0.570, 0.570), vx=(0.400, 0.390), r=(0.280, 0.278), l=(0.180, 0.250), jante=0.254, axe=(0.270, 0.270),
                     cotes=(1.78, 1.02, 1.10), garde=0.21, deb=((0.09, 0.06), (0.10, 0.06)), assise=(0.0, 0.80, 0.18), mains=(0.34, 1.03, -0.20),
-                    pieds=(0.34, 0.33, 0.02), treuil=None, braquage=38),
+                    pieds=(0.34, 0.33, 0.02), treuil=None, braquage=38, budget=(22000, 2600, 290, 150, 230)),
     'sauterelle': dict(nom='Sauterelle 450', ess=(-0.635, 0.635), vx=(0.510, 0.470), r=(0.267, 0.254), l=(0.180, 0.260), jante=0.254, axe=(0.258, 0.245),
                        cotes=(1.85, 1.24, 1.10), garde=0.25, deb=((0.16, 0.09), (0.17, 0.10)), assise=(0.0, 0.81, 0.20), mains=(0.37, 1.05, -0.24),
-                       pieds=(0.36, 0.32, 0.04), treuil=None, braquage=36),
+                       pieds=(0.36, 0.32, 0.04), treuil=None, braquage=36, budget=(22000, 2600, 290, 150, 230)),
     'tarasque': dict(nom='Tarasque 1000', ess=(-1.145, 1.145), vx=(0.695, 0.690), r=(0.381, 0.381), l=(0.250, 0.275), jante=0.356, axe=(0.368, 0.368),
                      cotes=(3.10, 1.66, 1.83), garde=0.36, deb=((0.26, 0.18), (0.28, 0.18)), assise=(0.34, 0.62, 0.22), mains=(-0.34, 0.95, -0.24),
-                     pieds=(-0.34, 0.42, -0.68), treuil=(0.0, 0.60, -1.42), braquage=35),
+                     pieds=(-0.34, 0.42, -0.68), treuil=(0.0, 0.60, -1.42), braquage=35, budget=(30000, 3000, 380, 190, 280)),
 }
 
 
@@ -364,12 +381,12 @@ class Maille:
 
     def __init__(s, nom='piece', dens=1.0):
         s.nom, s.dens, s.v, s.f, s.uv, s.nn, s.c, s.us, s.src, s.cartes, s.details, s.peinture = nom, dens, [], [], [], [], [], [], [], [], [], None
-        s._fini = s.modele = None
+        s._fini = s.modele = None; s.menu = False; s.ao_min = 0.0                       # menu = True : les cartes ouvertes ensuite manquent au modèle de loin ; ao_min : plancher de l’ombre cuite
 
     # ---------------- bas niveau
     def carte(s, mat, dens=1.0, libre=False):
         """libre : mise à plat calculée ; sinon les faces apportent leur patron en mètres"""
-        s.cartes.append({'mat': mat, 'dens': dens, 'libre': libre}); return len(s.cartes) - 1
+        s.cartes.append({'mat': mat, 'dens': dens, 'libre': libre, 'menu': s.menu}); return len(s.cartes) - 1
 
     def som(s, p):
         s.v.append((float(p[0]), float(p[1]), float(p[2]))); return len(s.v) - 1
@@ -392,7 +409,7 @@ class Maille:
 
     def ajoute(s, o, m=None):
         """fond un autre moule dans celui-ci (il y garde ses cartes et ses détails)"""
-        b = len(s.cartes); s.cartes += [dict(c) for c in o.cartes]; k = s._copie(o, m, b, None); m = np.eye(4) if m is None else m
+        b = len(s.cartes); s.cartes += [dict(c, menu=s.menu or c.get('menu', False)) for c in o.cartes]; k = s._copie(o, m, b, None); m = np.eye(4) if m is None else m
         for d in o.details: s.details.append(dict(d, inv=np.linalg.inv(m) @ np.eye(4) if 'inv' not in d else d['inv'] @ np.linalg.inv(m), cartes=[c + b for c in d.get('cartes') or range(len(o.cartes))]))
         if o.peinture: s.details.append({'genre': 'peinture', 'f': o.peinture, 'inv': np.linalg.inv(m), 'cartes': list(range(b, b + len(o.cartes)))})
         return k
@@ -434,9 +451,10 @@ class Maille:
 
     def nappe(s, S, er=2, ek=2, mat='noir', bords='', r=0.003, prof=0.012, dos=None, ep=0.004, fen=None, dens=1.0, inverse=False, lache=1):
         """maille une Nappe. er, ek : pans par intervalle du filet (nombre, liste, ou tableau de paramètres). fen : (r0, r1, k0, k1), une partie seulement.
-        bords : lettres des bords roulés : a première ligne, z dernière, d première station, f dernière. dos : matière du dessous (referme la coque),
-        lache : une ligne sur combien au dos. inverse : l’endroit de l’autre côté."""
-        r0, r1, k0, k1 = fen or (0, S.nr - 1, 0, S.nk - 1); sg = -1.0 if inverse else 1.0
+        bords : lettres des bords roulés : a première ligne, z dernière, d première station, f dernière. r : arrondi du bord, ou un dictionnaire par lettre
+        ('' : les autres ; 0 : retour franc, pour un joint qui ne se voit pas de face). dos : matière du dessous (referme la coque),
+        lache : une ligne sur combien au dos, ou (le long de r, le long de k). inverse : l’endroit de l’autre côté."""
+        r0, r1, k0, k1 = fen or (0, S.nr - 1, 0, S.nk - 1); sg = -1.0 if inverse else 1.0; ra = (lambda b: r.get(b, r.get('', 0.0))) if isinstance(r, dict) else (lambda b: r)
 
         def grad(e, a, b, plis):
             if isinstance(e, np.ndarray): return np.unique(np.concatenate([e[(e >= a) & (e <= b)], [a, b], [p for p in plis if a < p < b]]))
@@ -458,8 +476,8 @@ class Maille:
             if b in 'az': i, i2, tg = (0, 1, 1) if b == 'a' else (nr - 1, nr - 2, 1); e, t, n = P[i] - P[i2], np.gradient(P[i], axis=0), N[i]
             else: i, i2 = (0, 1) if b == 'd' else (nk - 1, nk - 2); e, t, n = P[:, i] - P[:, i2], np.gradient(P[:, i], axis=0), N[:, i]
             t = _nn(t); e = e - n * (e * n).sum(1)[:, None]; e = _nn(e - t * (e * t).sum(1)[:, None]); O[b] = e
-            if b in 'az': In[i] -= e * r
-            else: In[:, i] -= e * r
+            if b in 'az': In[i] -= e * ra(b)
+            else: In[:, i] -= e * ra(b)
         for i, k, n in mo:                                                                     # la surface, morceau par morceau entre les plis
             ids = [[s.som(In[a, b]) for b in k] for a in i]
             for a in range(len(i) - 1):
@@ -474,13 +492,13 @@ class Maille:
             NN = np.concatenate([np.stack([q[:-1], q[1:]], 1) for _, q in morceaux])
             u = lambda *x: [w[::-1] for w in x] if sens else list(x)
             sw = (lambda w: w[::-1, ::-1]) if sens else (lambda w: w)
-            l1, l2, l3 = u(a_, p - n * r, p - n * prof); o2 = o[::-1] if sens else o
-            s._ruban(c, l2, l1, o2, sw(NN), 1.0) if r else None; s._ruban(c, l3, l2 if r else l1, o2, o2)
+            l1, l2, l3 = u(a_, p - n * ra(b), p - n * prof); o2 = o[::-1] if sens else o
+            s._ruban(c, l2, l1, o2, sw(NN), 1.0) if ra(b) else None; s._ruban(c, l3, l2 if ra(b) else l1, o2, o2)
             if dos:
                 l4, = u(d); s._ruban(c, l4, l3, -o2, -o2)
         if dos:
             cd = s.carte(dos, dens * 0.55, True)
-            ir, ik = (np.unique(np.concatenate([np.arange(0, n, lache), [n - 1]])) for n in (nr, nk))
+            ir, ik = (np.unique(np.concatenate([np.arange(0, n, l), [n - 1]])) for n, l in zip((nr, nk), lache if isinstance(lache, tuple) else (lache, lache)))
             ids = [[s.som(D[a, b]) for b in ik] for a in ir]
             for a in range(len(ir) - 1):
                 for b in range(len(ik) - 1):
@@ -488,18 +506,22 @@ class Maille:
                     s.face([ids[u_][v] for u_, v in q], cd, None, [-N[ir[u_], ik[v]] for u_, v in q])
         return s
 
-    def decoupe(s, G, contour, mat, trous=(), pas=0.06, lignes=(), r=0.003, prof=0.010, dos=None, ep=0.004, dens=1.0, bords=True, points=(), axe=False):
+    def decoupe(s, G, contour, mat, trous=(), pas=0.06, lignes=(), r=0.003, prof=0.010, dos=None, ep=0.004, dens=1.0, bords=True, points=(), axe=False, nus=None, flanc=None):
         """taille un contour (direct, dans le plan du Galbe), percé ou non, dans une tôle galbée. lignes : polylignes que les arêtes doivent suivre
         (plis, bords de creux). r, prof : arrondi du bord et profondeur du retour (prof 0 : bord franc). bords : False, ou True. axe : moitié d’une pièce
-        symétrique, sans bord le long de a = 0 (M.symetrie() fait l’autre moitié)"""
+        symétrique, sans bord le long de a = 0 (M.symetrie() fait l’autre moitié). nus : f(contour) → points entre lesquels il n’y a pas de bord (un secteur
+        qui se répète). flanc : autre matière pour le retour du bord"""
         import bpy                                                                              # mathutils vient avec lui
         from mathutils.geometry import delaunay_2d_cdt
         from mathutils import Vector
         C = [np.asarray(contour, float)] + [np.asarray(t, float) for t in trous]
         if _aire(C[0]) < 0: C[0] = C[0][::-1]
-        C[1:] = [t[::-1] if _aire(t) > 0 else t for t in C[1:]]; r_ = r if bords else 0.0; Bi, Od = [], []
-        for c in C:                                                                            # bord rentré de r, mesuré sur la tôle
-            o = _dehors(c); e = 1e-3; o = np.where((np.abs(c[:, :1]) < 1e-5) & axe, o * (0, 1), o); k = np.linalg.norm(G.p(c + o * e) - G.p(c), axis=1) / e / np.maximum(np.linalg.norm(o, axis=1), 1e-9); Od.append(o); Bi.append(c - o * (r_ / np.maximum(k, 0.3))[:, None])
+        C[1:] = [t[::-1] if _aire(t) > 0 else t for t in C[1:]]; r_ = r if bords else 0.0; Bi, Od = [], []; nu = lambda c: (np.abs(c[:, 0]) < 1e-5) & axe | (np.asarray(nus(c), bool) if nus else False)
+        for c in C:                                                                            # bord rentré de r, mesuré sur la tôle ; un point nu ne glisse que le long de son côté nu
+            o = _dehors(c); e = 1e-3; v = nu(c); en = _nn(np.roll(c, -1, 0) - c)
+            for i in np.where(v)[0]:
+                a, b = v[i - 1], v[(i + 1) % len(c)]; d = en[i] if b else en[i - 1]; f = en[i - 1] if b else en[i]; g = d @ np.array((f[1], -f[0])); o[i] = 0 if a and b or not (a or b) else d / (g if abs(g) > 0.4 else math.copysign(0.4, g or 1))
+            k = np.linalg.norm(G.p(c + o * e) - G.p(c), axis=1) / e / np.maximum(np.linalg.norm(o, axis=1), 1e-9); Od.append(o); Bi.append(c - o * (r_ / np.maximum(k, 0.3))[:, None])
         a, b = Bi[0].min(0), Bi[0].max(0); g = []
         if pas:
             j = 0; y = a[1] + pas * 0.5
@@ -536,9 +558,10 @@ class Maille:
                 n = G.n(c); p = G.p(c); o3 = G.p(c + o * 1e-3) - p; t = _nn(np.roll(p, -1, 0) - np.roll(p, 1, 0)); o3 = o3 - n * (o3 * n).sum(1)[:, None]
                 e = _nn(np.roll(p, -1, 0) - p); os_ = np.cross(e, n) ; os_ = _nn(os_ * np.sign((os_ * o3).sum(1))[:, None])     # sortie de chaque segment
                 pv = np.roll(os_, 1, 0); doux = (os_ * pv).sum(1) > 0.75; m = _nn(os_ + pv); g0 = np.where(doux[:, None], m, os_); g1 = np.where(np.roll(doux, -1)[:, None], np.roll(m, -1, 0), os_)
-                OO = np.stack([g0, g1], 1); NN = np.stack([n, np.roll(n, -1, 0)], 1); l1, l2, l3 = G.p(bi), p - n * r, p - n * prof; av = len(s.f); vus = (np.abs(c[:, 0]) < 1e-5) & axe; sauf = np.where(vus & np.roll(vus, -1))[0]
-                if repere_direct: s._ruban(car, l1[::-1], l2[::-1], np.roll(NN[::-1, ::-1], -1, 0), np.roll(OO[::-1, ::-1], -1, 0), 1.0, True); s._ruban(car, l2[::-1], l3[::-1], np.roll(OO[::-1, ::-1], -1, 0), np.roll(OO[::-1, ::-1], -1, 0), 0.0, True)
-                else: s._ruban(car, l1, l2, NN, OO, 1.0, True); s._ruban(car, l2, l3, OO, OO, 0.0, True)
+                OO = np.stack([g0, g1], 1); NN = np.stack([n, np.roll(n, -1, 0)], 1); l1, l2, l3 = G.p(bi), p - n * r, p - n * prof; av = len(s.f); vus = nu(c); sauf = np.where(vus & np.roll(vus, -1))[0]
+                cf = car if flanc is None else s.carte(flanc, dens, True)
+                if repere_direct: s._ruban(car, l1[::-1], l2[::-1], np.roll(NN[::-1, ::-1], -1, 0), np.roll(OO[::-1, ::-1], -1, 0), 1.0, True) if r_ else None; s._ruban(cf, l2[::-1], l3[::-1], np.roll(OO[::-1, ::-1], -1, 0), np.roll(OO[::-1, ::-1], -1, 0), 0.0, True)
+                else: s._ruban(car, l1, l2, NN, OO, 1.0, True) if r_ else None; s._ruban(cf, l2, l3, OO, OO, 0.0, True)
                 if dos:
                     l4 = G.p(bi) - n * ep
                     if repere_direct: s._ruban(car, l3[::-1], l4[::-1], -np.roll(OO[::-1, ::-1], -1, 0), -np.roll(OO[::-1, ::-1], -1, 0), 0.0, True)
@@ -650,15 +673,46 @@ class Maille:
         return s.tour([(r, 0), (r, h * 0.86), (r * 0.8, h), (0, h)], 6, mat, m, vif=30, dens=dens, use=[0, 1, 0])
 
     def ressort(s, r, d, h, tours, n=8, mat='ressort', m=None, dens=1.0, plein=0.6):
-        """ressort hélicoïdal autour de z, de 0 à h : rayon moyen r, fil d. Seul le côté du fil qu’on voit existe, en deux facettes à normales rondes ;
+        """ressort hélicoïdal autour de z, de 0 à h : rayon moyen r, fil d. Seul le côté du fil qu’on voit existe, en trois facettes à normales rondes ;
         toutes les spires partagent un même patron. plein : spires jointives à chaque bout"""
         m = np.eye(4) if m is None else m; K = int(round(tours * n)); t = np.arange(K + 1) / n; q = np.clip(t, 0, tours); z = np.interp(q, [0, plein, tours - plein, tours], [d * 0.4, d * (0.4 + plein), h - d * (0.4 + plein), h - d * 0.4])
-        w = q * 2 * np.pi; ce = np.column_stack([r * np.cos(w), r * np.sin(w), z]); ra = np.column_stack([np.cos(w), np.sin(w), 0 * w]); an = np.array([-108, 0, 108]) * np.pi / 180; ca = s.carte(mat, dens); nm = np.linalg.inv(m[:3, :3]); inv = np.linalg.det(m[:3, :3]) < 0
-        up = np.array((0, 0, 1.0)); A = ce[:, None] + (ra[:, None] * np.cos(an)[None, :, None] + up * np.sin(an)[None, :, None]) * d / 2; N = ra[:, None] * np.cos(an)[None, :, None] + up * np.sin(an)[None, :, None]; ids = [[s.som(p) for p in app(m, a)] for a in A]; pas = 2 * math.pi * r / n; per = d / 2 * rad(216) / 2
+        w = q * 2 * np.pi; ce = np.column_stack([r * np.cos(w), r * np.sin(w), z]); ra = np.column_stack([np.cos(w), np.sin(w), 0 * w]); an = np.array([-126, -42, 42, 126]) * np.pi / 180; ca = s.carte(mat, dens); nm = np.linalg.inv(m[:3, :3]); inv = np.linalg.det(m[:3, :3]) < 0
+        up = np.array((0, 0, 1.0)); A = ce[:, None] + (ra[:, None] * np.cos(an)[None, :, None] + up * np.sin(an)[None, :, None]) * d / 2; N = ra[:, None] * np.cos(an)[None, :, None] + up * np.sin(an)[None, :, None]; ids = [[s.som(p) for p in app(m, a)] for a in A]; pas = 2 * math.pi * r / n; per = d / 2 * rad(252) / 3
         for i in range(K):
-            for j in range(2):
+            for j in range(3):
                 f = [ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]]; uv = [(0, j * per), (pas, j * per), (pas, (j + 1) * per), (0, (j + 1) * per)]; nn = [_n(v @ nm) for v in (N[i, j], N[i + 1, j], N[i + 1, j + 1], N[i, j + 1])]
                 s.face(f[::-1] if inv else f, ca, uv[::-1] if inv else uv, nn[::-1] if inv else nn)
+        return s
+
+    def jonc(s, pts, l, h, vers, n=3, mat='led', bouts=True, dens=1.0):
+        """jonc demi-rond posé sur une surface (guide de lumière, liseré, moulure) : l large, h haut (nombre, ou un par point), le dos ouvert.
+        vers : direction du dessus (3), ou une par point ; n : pans en travers. Deux triangles par pan et par segment"""
+        P = np.asarray(pts, float); K = len(P); up = np.broadcast_to(np.asarray(vers, float), P.shape); t = _nn(np.vstack([P[1] - P[0], _nn(P[1:-1] - P[:-2]) + _nn(P[2:] - P[1:-1]), P[-1] - P[-2]])); up = _nn(up - t * (up * t).sum(1)[:, None]); x = np.cross(t, up); a = np.linspace(0, np.pi, n + 1); l, h = (np.broadcast_to(np.asarray(q, float), (K,)) for q in (l, h))
+        A = P[:, None] + x[:, None] * (np.cos(a)[None] * l[:, None] / 2)[..., None] + up[:, None] * (np.sin(a)[None] * h[:, None])[..., None]; N = _nn(x[:, None] * np.cos(a)[None, :, None] * 0.8 + up[:, None] * (0.25 + np.sin(a))[None, :, None]); c = s.carte(mat, dens); ids = [[s.som(q) for q in r] for r in A]; L = _long(P); w = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.cos(a)) * l.mean() / 2, np.diff(np.sin(a)) * h.mean()))])
+        for i in range(K - 1):
+            for j in range(n): s.face((ids[i][j], ids[i + 1][j], ids[i + 1][j + 1], ids[i][j + 1]), c, ((w[j], L[i]), (w[j], L[i + 1]), (w[j + 1], L[i + 1]), (w[j + 1], L[i])), (N[i, j], N[i + 1, j], N[i + 1, j + 1], N[i, j + 1]))
+        if bouts:
+            for i, sg in ((0, -1), (K - 1, 1)):
+                cc = s.carte(mat, dens); o = [(math.cos(q) * l[i] / 2, math.sin(q) * h[i]) for q in a]; r = list(range(n + 1))[::-sg]
+                for k in range(1, n): s.face([ids[i][r[0]], ids[i][r[k]], ids[i][r[k + 1]]], cc, [o[r[0]], o[r[k]], o[r[k + 1]]], [t[i] * sg] * 3)
+        return s
+
+    def anneaux(s, B, mat='caoutchouc', vif=40, dens=1.0, dedans=False, bouts='', mats=None):
+        """peau tendue entre des anneaux fermés de n points, donnés de proche en proche : soufflet biais, gaine, visière. L’endroit regarde dehors, ou dedans.
+        vif : angle au-delà duquel un anneau reste en arête ; mats : matière de chaque bande ; bouts : 'd' ou 'f', extrémités fermées"""
+        B = np.asarray(B, float); m, n = B.shape[:2]; tg = _nn(np.roll(B, -1, 1) - np.roll(B, 1, 1)); d = _nn(B[1:] - B[:-1]); N = _nn(np.stack([np.cross(tg[i], d[i]) for i in range(m - 1)])); M_ = _nn(np.stack([np.cross(tg[i + 1], d[i]) for i in range(m - 1)])); ax = B.mean(1); sg = np.sign(sum(((B[i] - ax[i]) * (N[i])).sum() for i in range(m - 1))) or 1.0; ec = sum(((B[i] - ax[i]) * N[i]).sum() for i in range(m - 1))
+        sg = (1.0 if ec > 0 else -1.0) * (-1 if dedans else 1); N, M_ = N * sg, M_ * sg; c0 = math.cos(rad(vif))
+        for i in range(m - 2): k = (M_[i] * N[i + 1]).sum(1) > c0; q = _nn(M_[i] + N[i + 1]); M_[i][k], N[i + 1][k] = q[k], q[k]
+        ids = [[s.som(q) for q in r] for r in B]; e = np.linalg.norm(np.roll(B, -1, 1) - B, axis=2).mean(0); u = np.concatenate([[0], np.cumsum(e)]); v = np.concatenate([[0], np.cumsum(np.linalg.norm(B[1:] - B[:-1], axis=2).mean(1))]); av = None
+        for i in range(m - 1):
+            mk = mats[i] if mats else mat
+            if mk != av: c = s.carte(mk, dens); av = mk
+            for j in range(n):
+                k = (j + 1) % n; f = [ids[i][j], ids[i][k], ids[i + 1][k], ids[i + 1][j]]; w = [(u[j], v[i]), (u[j + 1], v[i]), (u[j + 1], v[i + 1]), (u[j], v[i + 1])]; nn = [N[i, j], N[i, k], M_[i, k], M_[i, j]]; p = np.array([s.v[q] for q in f]); o = np.cross(p[2] - p[0], p[3] - p[1]) @ (nn[0] + nn[1] + nn[2] + nn[3]) > 0; q_ = slice(None, None, 1 if o else -1); s.face(f[q_], c, w[q_], nn[q_])
+        for b, i in (('d', 0), ('f', m - 1)):
+            if b in bouts:                                                                     # le fond regarde du même côté que la peau qui s’y referme, même au bout d’un creux
+                a = _n((np.cross(tg[i], (ax[i] - B[i]) * (1 if b == 'f' else -1)) * sg).sum(0)); x = _n(B[i, 0] - ax[i]); y = np.cross(a, x); c = s.carte((mats[0] if b == 'd' else mats[-1]) if mats else mat, dens); o = [((q - ax[i]) @ x, (q - ax[i]) @ y) for q in B[i]]; r = list(range(n)); r = r if _aire(o) > 0 else r[::-1]
+                for k in range(1, n - 1): s.face([ids[i][r[0]], ids[i][r[k]], ids[i][r[k + 1]]], c, [o[r[0]], o[r[k]], o[r[k + 1]]], [a] * 3)
         return s
 
     # ---------------- détails peints (hauteurs en mètres, couleurs sRGB 0-255)
@@ -800,76 +854,119 @@ def deplier(P, F, nom='', tours=14):
 VERS_X = R((0, 1, 0), 90)                       # une pièce tournée autour de z devient une pièce tournée autour de x
 
 
-def pneu(r, l, jante, lj=None, pas=16, creux=0.016, sculpture=None, seg=1, dens=1.35, nom='pneu'):
+def _crampon(D, c, rangs, pt, L, bouts=(True, True)):
+    """un crampon : une bande de dessus (rangs) et ses flancs en dépouille. rangs : [(x, rayon, a0, a1, (nx, nr), (xb, rb0, rb1, e))…] : le dessus va de a0 à a1
+    (en parts de motif), son pied est en xb, aux rayons rb0 et rb1, élargi de e. L : mètres par motif. bouts : quelles extrémités ont une face.
+    Dessus bombé et pied en congé par les normales : pas un triangle de plus."""
+    top = [[D.som(pt(x, rr, a)) for a in (a0, a1)] for x, rr, a0, a1, _, _ in rangs]; bas = [[D.som(pt(q[0], q[1 + i], a + (e if i else -e))) for i, a in enumerate((a0, a1))] for _, _, a0, a1, _, q in rangs for e in (q[3],)]
+    V = lambda i: np.array(D.v[i]); t = _long(np.array([(x, rr) for x, rr, *_ in rangs])); ray = lambda p: _n(np.array((0, p[1], p[2]))); K = len(rangs)
+    def tang(p, sg): q = ray(p); return np.array((0, -q[2], q[1])) * sg                          # sens des angles croissants
+    def dessus(k, i): p = V(top[k][i]); nx, nr = rangs[k][4]; return _n(np.array((nx, 0, 0)) + ray(p) * nr + tang(p, 1 if i else -1) * 0.20)
+    N = [[dessus(k, i) for i in (0, 1)] for k in range(K)]; U = [[(a * L, t[k]) for a in rangs[k][2:4]] for k in range(K)]
+    for k in range(K - 1): D.face([top[k][0], top[k + 1][0], top[k + 1][1], top[k][1]][::-1], c, [U[k][0], U[k + 1][0], U[k + 1][1], U[k][1]][::-1], [N[k][0], N[k + 1][0], N[k + 1][1], N[k][1]][::-1], 0.3)
+    def flanc(h, b, ph, pb, uh, ub, sort):                                                      # face de côté : normale franche en haut, couchée vers la carcasse au pied
+        if np.linalg.norm(ph[1] - pb[1]) < 1e-6: h, b, ph, pb, uh, ub = h[::-1], b[::-1], ph[::-1], pb[::-1], uh[::-1], ub[::-1]
+        seul = np.linalg.norm(ph[0] - pb[0]) < 1e-6; n = np.cross(ph[1] - ph[0], pb[1] - ph[1]); n = _n(n if n @ sort > 0 else -n); nh = [_n(n * 0.96 + ray(p) * 0.10) for p in ph]; nb = [_n(n * 0.55 + ray(p) * 0.80) for p in pb]
+        q = [(h[0], uh[0], nh[0]), (h[1], uh[1], nh[1]), (b[1], ub[1], nb[1])] + ([] if seul else [(b[0], ub[0], nb[0])]); p = [V(i) for i, _, _ in q]
+        if np.cross(p[1] - p[0], p[2] - p[0]) @ n < 0: q = q[::-1]
+        D.face([i for i, _, _ in q], c, [u for _, u, _ in q], [m for _, _, m in q])
+    for i, sg in ((0, -1), (1, 1)):
+        for k in range(K - 1):
+            h, b = [top[k][i], top[k + 1][i]], [bas[k][i], bas[k + 1][i]]; ph, pb = [V(q) for q in h], [V(q) for q in b]; uh = [U[k][i], U[k + 1][i]]; flanc(h, b, ph, pb, uh, [(u[0] + sg * np.linalg.norm(p - q), u[1]) for u, p, q in zip(uh, ph, pb)], tang(ph[0], sg))
+    for k, sg, oui in ((0, -1, bouts[0]), (K - 1, 1, bouts[1])):
+        if oui: h, b = top[k], bas[k]; ph, pb = [V(q) for q in h], [V(q) for q in b]; flanc(h, b, ph, pb, U[k], [(u[0], u[1] + sg * np.linalg.norm(p - q)) for u, p, q in zip(U[k], ph, pb)], np.array((sg, 0, 0.0)))
+
+
+SCULPTURE = [('barre', [(-0.15, 0.05, 0.32), (0.42, 0.15, 0.42), (0.86, 0.39, 0.66)]), ('epaule', 0.52, (0.76, 1.02), (0.90, 1.17))]       # tout-terrain à longues barres : celle du Sanglier
+
+
+def pneu(r, l, jante, lj=None, pas=13, creux=0.019, sculpture=None, texte=('CRAMPON', '26-12  6 PLIS'), dens=1.35, nom='pneu', descente=0.040):
     """Pneu tout-terrain à crampons vraiment modelés. r : rayon hors tout, l : largeur hors tout, jante : diamètre, lj : largeur de jante,
-    pas : motifs par tour, creux : hauteur des crampons. sculpture : liste de crampons d’un demi-motif, chacun
-        ('bloc', [(x, a), …4 à 6 points])          pavé du centre ; x : 0 au milieu, 1 au bord ; a : position dans le motif, 0 à 1
-        ('epaule', x0, (a0, a1), (b0, b1))         crampon d’épaule qui descend sur le flanc ; angles au départ puis au bord
-    L’autre moitié est le reflet, décalé d’un demi-motif. Un demi-motif suffit dans l’atlas pour tout le pneu : 1 200 triangles environ."""
-    w, rj, lj = l / 2, jante / 2, lj or l * 0.74; rc = r - creux; pa = 2 * math.pi / pas; wc = w * 0.962; kf = min(1.0, (rc - rj) / 0.161)          # kf : flancs bas, épaules ramassées
-    prof = np.array([(0, rc), (0.42 * w, rc - 0.002), (0.78 * w, rc - 0.010), (0.955 * wc, rc - 0.034 * kf), (wc, rc - 0.075 * kf), (0.955 * wc, rj + (rc - rj) * 0.40), (lj / 2 + 0.010, rj + 0.026), (lj / 2 + 0.001, rj + 0.008)])
-    fin = lisse(prof, 120); cou = lambda x: r - 0.011 * (np.abs(x) / w) ** 2.2                       # dessus des crampons : couronne à peine bombée
-    plat_ = lambda a: math.cos(pa / 2 / seg) / math.cos((((a * seg) % 1) - 0.5) * pa / seg)                 # la carcasse est à facettes : le pied des crampons suit ses plats
-    fond = lambda x, a: np.interp(x, prof[[0, 2, 3, 4], 0], prof[[0, 2, 3, 4], 1]) * plat_(a) - 0.0012
-    sculpture = sculpture or [('bloc', [(0.045, 0.10), (0.50, 0.30), (0.50, 0.70), (0.045, 0.47)]), ('epaule', 0.60, (0.80, 1.17), (0.90, 1.32))]
-    D = Maille(); pt = lambda x, rr, a: (x, rr * math.cos(a * pa), rr * math.sin(a * pa))
-    # carcasse : bande d’un motif, du milieu au talon
-    q = [0, 2, 3, 4, 5, 7]; X = prof[q]; T_ = _nn(np.gradient(fin, axis=0)); nx = np.array([(lambda t: (-t[1], t[0]) if t[0] > 0 or t[1] < 0 else (t[1], -t[0]))(T_[np.linalg.norm(fin - p, axis=1).argmin()]) for p in X]); s_ = _long(X); c = D.carte('gomme'); ids = []; nor = []
-    for j in range(seg + 1): a = j / seg; ids.append([D.som(pt(x, rr, a)) for x, rr in X]); nor.append([_n((n[0], n[1] * math.cos(a * pa), n[1] * math.sin(a * pa))) for n in nx])
-    for j in range(seg):
-        for k in range(len(X) - 1):
-            f = [(j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k)]; L = r * pa / seg
-            D.face([ids[u][v] for u, v in f][::-1], c, [(u * L, s_[v]) for u, v in f][::-1], [nor[u][v] for u, v in f][::-1])
-    for g in sculpture:
+    pas : motifs par tour, creux : hauteur des crampons. sculpture : liste de crampons d’un demi-motif ; x : 0 au milieu, 1 au bord, négatif s’il déborde de l’autre
+    côté ; a : position dans le motif, 0 à 1 (les a croissants fuient vers l’arrière, vus sur le dessus du pneu), chacun
+        ('barre', [(x, a0, a1), …2 à 4 rangs])     longue barre qui suit la couronne
+        ('bloc', [(x, a), …4 à 6 points])          pavé
+        ('epaule', x0, (a0, a1), (b0, b1))         crampon d’épaule, qui descend de « descente » sur le flanc en s’amincissant ; angles au départ puis au bord
+    L’autre moitié est le reflet, décalé d’un demi-motif : le reflet du pneu entier est donc ce même pneu tourné, et il se pose SANS miroir à gauche (A.paire_pneu),
+    pour que son texte se lise. Un demi-motif et un demi-tour de bandeau suffisent dans l’atlas : 1 500 triangles environ pour treize motifs."""
+    w, rj, lj = l / 2, jante / 2, lj or l * 0.74; rc = r - creux; H = rc - rj; pa = 2 * math.pi / pas; wc = w * 0.965; kf = min(1.0, H / 0.158); L = r * pa          # kf : flancs bas, épaules ramassées
+    prof = np.array([(0, rc), (0.70 * w, rc - 0.006), (0.93 * wc, rc - 0.030 * kf), (wc, rj + 0.62 * H), (0.950 * wc, rj + 0.33 * H), (lj / 2 + 0.0150, rj + 0.0255 * max(kf, 0.8)), (lj / 2 + 0.0055, rj + 0.0120)])
+    cou = lambda x: r - 0.011 * (np.abs(x) / w) ** 2.2; dem = pa / 2                               # dessus des crampons : couronne à peine bombée ; carcasse : deux pans par motif
+    plat_ = lambda a: math.cos(dem / 2) / math.cos((((a * 2) % 1) - 0.5) * dem)                    # à facettes : le pied des crampons suit ses plats
+    fond = lambda x, a: float(np.interp(abs(x), prof[:4, 0], prof[:4, 1])) * plat_(a) - 0.0012; pt = lambda x, rr, a: (x, rr * math.cos(a * pa), rr * math.sin(a * pa))
+    sn = lambda a, b: _n((a[1] - b[1], b[0] - a[0])); ns = [sn(p, q) for p, q in zip(prof[:-1], prof[1:])]                                                              # normale (x, rayon) de chaque bande
+    no = [np.array((0, 1.0))] + [_n(ns[k] + ns[k + 1]) for k in range(4)] + [_n(ns[4] + (0.25, 0.4))]; tour_n = lambda n, a: _n((n[0], n[1] * math.cos(a * pa), n[1] * math.sin(a * pa)))
+    D = Maille(); s_ = _long(prof); ec = 0.0034 / L
+
+    def bande(M, ks, js, dens=1.0):
+        c = M.carte('gomme', dens); ids = {}; som_ = lambda j, k: ids.setdefault((j, k), None) or ids.__setitem__((j, k), M.som(pt(*prof[k], j / 2))) or ids[(j, k)]
+        rm = prof[ks[0]:ks[-1] + 2, 1].mean() * dem
+        for j in js:
+            for k in ks:
+                f = [(j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k)]; nk = lambda b, a: tour_n((no[b] if b < 6 and not (b == 5 and k == 5) else ns[5]), a / 2); M.face([som_(u, v) for u, v in f][::-1], c, [(u * rm, s_[v]) for u, v in f][::-1], [nk(v, u) for u, v in f][::-1])
+        return c
+    bande(D, (0, 1, 2), (0, 1)); bande(D, (4, 5), (0, 1), 0.85)
+    for g in sculpture or SCULPTURE:
         c = D.carte('gomme')
-        if g[0] == 'bloc':
-            P = [(x * w, a) for x, a in g[1]]; m = np.mean(P, 0); haut = [pt(x, cou(x), a) for x, a in P]; ec = 0.0030 / (r * pa); bas = [pt(max(0.0, x + np.sign(x - m[0]) * 0.0028), fond(max(0.0, x + np.sign(x - m[0]) * 0.0028), a + np.sign(a - m[1]) * ec), a + np.sign(a - m[1]) * ec) for x, a in P]; n = len(P); plat = [(a * r * pa, x) for x, a in P]
-            h, b = [D.som(p) for p in haut], [D.som(p) for p in bas]; nn = [_n((0.16 * x / w, math.cos(a * pa), math.sin(a * pa))) for x, a in P]; sens = _aire([(p[0], p[1]) for p in plat]) > 0
-            for i in range(1, n - 1): t = [0, i, i + 1]; t = t if sens else t[::-1]; D.face([h[k] for k in t], c, [plat[k] for k in t], [nn[k] for k in t], 0.3)
-            o = _dehors(np.array(plat)) * (1 if sens else -1)
-            for i in range(n):
-                j = (i + 1) % n; f = [h[i], h[j], b[j], b[i]]; uv = [plat[i], plat[j], tuple(np.array(plat[j]) + o[j] * creux * 0.9), tuple(np.array(plat[i]) + o[i] * creux * 0.9)]; f, uv = (f[::-1], uv[::-1]) if sens else (f, uv); D.face(f, c, uv)
+        if g[0] == 'barre':
+            R_ = []
+            for i, (x, a0, a1) in enumerate(g[1]):
+                X = x * w; xb = X + (-0.0036 if i == 0 else 0.0062 if i == len(g[1]) - 1 else 0); R_.append((X, cou(X), a0, a1, (0.55 * (x * abs(x)) + (-0.18 if i == 0 else 0.22 if i == len(g[1]) - 1 else 0), 1.0), (xb, fond(xb, a0 - ec), fond(xb, a1 + ec), ec)))
+            _crampon(D, c, R_, pt, L)
+        elif g[0] == 'epaule':
+            _, x0, (a0, a1), (b0, b1) = g; rb = r - 0.030 - 0.004 * kf; re_ = rb - descente * kf; xe = float(np.interp(re_, prof[[3, 2], 1], prof[[3, 2], 0])) + 0.0006; ra = [(x0 * w, cou(x0 * w)), (0.90 * w, cou(0.90 * w)), (0.998 * w, rb), (xe, re_)]; t = _long(np.array(ra))
+            A0, A1 = np.interp(t, [t[0], t[2], t[3]], [a0, b0, b0 + 0.035]), np.interp(t, [t[0], t[2], t[3]], [a1, b1, b1 - 0.035]); pied = [x0 * w - 0.0036, 0.90 * w, 0.955 * wc, xe]; nr = [(0.10, 1.0), (0.42, 0.90), (0.93, 0.36), (0.99, 0.02)]; R_ = []
+            for k in range(4): e = ec if k < 3 else 0.0; xb = pied[k]; R_.append((*ra[k], A0[k], A1[k], nr[k], (xb, fond(xb, A0[k] - e), fond(xb, A1[k] + e), e) if k < 3 else (xe, re_, re_, 0.0)))
+            _crampon(D, c, R_, pt, L, (True, False))
         else:
-            _, x0, (a0, a1), (b0, b1) = g; ra = [(x0 * w, cou(x0 * w)), (0.90 * w, cou(0.90 * w)), (0.998 * w, r - creux - (0.034 - creux) * kf if kf < 1 else r - 0.034), (wc + 0.0005, rc - 0.062 * kf)]; t = _long(np.array(ra)); A0 = np.interp(t, [t[0], t[2], t[3]], [a0, b0, b0 + 0.01]); A1 = np.interp(t, [t[0], t[2], t[3]], [a1, b1, b1 - 0.01])
-            g0, g1 = [D.som(pt(x, rr, a)) for (x, rr), a in zip(ra, A0)], [D.som(pt(x, rr, a)) for (x, rr), a in zip(ra, A1)]; nr = [(0.12, 0.99), (0.38, 0.92), (0.90, 0.43), (0.99, 0.10)]; no = lambda k, a: _n((nr[k][0], nr[k][1] * math.cos(a * pa), nr[k][1] * math.sin(a * pa)))
-            for k in range(3): D.face([g0[k], g0[k + 1], g1[k + 1], g1[k]][::-1], c, [(A0[k] * r * pa, t[k]), (A0[k + 1] * r * pa, t[k + 1]), (A1[k + 1] * r * pa, t[k + 1]), (A1[k] * r * pa, t[k])][::-1], [no(k, A0[k]), no(k + 1, A0[k + 1]), no(k + 1, A1[k + 1]), no(k, A1[k])][::-1], 0.3)
-            f0 = [x0 * w - 0.0025, 0.90 * w, wc * 0.962]; e = 0.0030 / (r * pa); b0_, b1_ = [D.som(pt(x, fond(x, a - e), a - e)) for x, a in zip(f0, A0)] + [g0[3]], [D.som(pt(x, fond(x, a + e), a + e)) for x, a in zip(f0, A1)] + [g1[3]]
-            for k in range(3):
-                h = creux * 0.9; u0 = [(A0[k] * r * pa, t[k]), (A0[k + 1] * r * pa, t[k + 1])]; v0 = [(u0[0][0] - h, t[k]), (u0[1][0] - (h if k < 2 else 0), t[k + 1])]; f, uv = [g0[k], g0[k + 1], b0_[k + 1], b0_[k]], [u0[0], u0[1], v0[1], v0[0]]
-                if k == 2: f, uv = f[:2] + f[3:], uv[:2] + uv[3:]
-                D.face(f, c, uv)
-                u1 = [(A1[k] * r * pa, t[k]), (A1[k + 1] * r * pa, t[k + 1])]; v1 = [(u1[0][0] + h, t[k]), (u1[1][0] + (h if k < 2 else 0), t[k + 1])]; f, uv = [g1[k + 1], g1[k], b1_[k], b1_[k + 1]], [u1[1], u1[0], v1[0], v1[1]]
-                if k == 2: f, uv = f[:3], uv[:3]
-                D.face(f, c, uv)
-            D.face([g0[0], b0_[0], b1_[0], g1[0]], c, [(A0[0] * r * pa, t[0]), (A0[0] * r * pa, t[0] - creux), (A1[0] * r * pa, t[0] - creux), (A1[0] * r * pa, t[0])])
-    # flanc : cordon de talon, bandeaux, stries rayonnantes ; entailles des crampons
-    xs = lambda rr: float(np.interp(-rr, -X[:, 1], X[:, 0])); ar = np.linspace(-0.2, 1.2, 9); h_ = rc - rj; tr = lambda rr: [pt(xs(rr), rr, a) for a in ar]
-    for rr, g_, e in ((rj + 0.021, 0.0075, 0.0030), (rj + 0.42 * h_, 0.0040, 0.0014), (rj + 0.56 * h_, 0.0030, 0.0012)): D.nervure(tr(rr), g_, e)
-    D.rainure(tr(rj + 0.034), 0.0032, 0.0012, 0.35)
-    for a in (np.arange(7) + 0.5) / 7: D.nervure([pt(xs(rj + q * h_), rj + q * h_, a) for q in (0.435, 0.49, 0.545)], 0.0030, 0.0011)
-    for g in sculpture:
-        if g[0] == 'bloc': m = np.mean(g[1], 0); D.rainure([pt(x * w, cou(x * w), m[1] + (x - m[0]) * 0.35) for x in np.linspace(m[0] - 0.15, m[0] + 0.15, 4)], 0.0026, 0.0040, 0.55)
-        else: D.rainure([pt(x * w, cou(x * w), (g[2][0] + g[2][1]) / 2 + (x - g[1]) * 0.36) for x in np.linspace(g[1] + 0.05, 0.88, 4)], 0.0026, 0.0040, 0.55)
-    M = Maille(nom, dens); M.repete(D, [R((1, 0, 0), math.degrees(pa) * k) for k in range(pas)] + [R((1, 0, 0), math.degrees(pa) * (k + 0.5)) @ MIROIR for k in range(pas)]); return M
+            P = [(x * w, a) for x, a in g[1]]; m = np.mean(P, 0); n = len(P); plat = [(a * L, x) for x, a in P]; sens = _aire(plat) > 0; o = _dehors(np.array(plat if sens else plat[::-1])); o = o if sens else o[::-1]; haut = [pt(x, cou(x), a) for x, a in P]; bas = [(x + 0.0034 * o[i][1], a + 0.0034 * o[i][0] / L) for i, (x, a) in enumerate(P)]
+            h, b = [D.som(p) for p in haut], [D.som(pt(x, fond(x, a), a)) for x, a in bas]; nn = [_n(np.array(tour_n((0.55 * x / w * abs(x / w), 1), a)) + np.array((o[i][1], -math.sin(a * pa) * o[i][0], math.cos(a * pa) * o[i][0])) * 0.20) for i, (x, a) in enumerate(P)]
+            for i in range(1, n - 1): t = [0, i, i + 1]; t = t if sens else t[::-1]; D.face([h[k] for k in t], c, [plat[k] for k in t], [nn[k] for k in t], 0.3)
+            for i in range(n):
+                j = (i + 1) % n; p = [np.array(D.v[q]) for q in (h[i], h[j], b[j], b[i])]; q = _n(np.cross(p[1] - p[0], p[2] - p[1])); q = q if sens else -q; q = -q if q @ (p[0] - np.array(pt(m[0], cou(m[0]), m[1]))) < 0 else q; ra_ = lambda v: _n((0, v[1], v[2])); nv = [_n(q * 0.96 + ra_(p[0]) * 0.1), _n(q * 0.96 + ra_(p[1]) * 0.1), _n(q * 0.55 + ra_(p[2]) * 0.8), _n(q * 0.55 + ra_(p[3]) * 0.8)]
+                f, uv = [h[i], h[j], b[j], b[i]], [plat[i], plat[j], tuple(np.array(plat[j]) + o[j] * creux * 0.9), tuple(np.array(plat[i]) + o[i] * creux * 0.9)]; f, uv, nv = (f[::-1], uv[::-1], nv[::-1]) if sens else (f, uv, nv); D.face(f, c, uv, nv)
+    # détails : lamelles des crampons, stries de l’épaule, filets du talon
+    for g in sculpture or SCULPTURE:
+        if g[0] == 'barre':
+            G_ = np.array(g[1]); mi = lambda x, u: float(np.interp(x, G_[:, 0], G_[:, 1] * (1 - u) + G_[:, 2] * u)); x0, x1 = G_[0, 0], G_[-1, 0]; X = np.linspace(x0 + 0.13, x1 - 0.16, 9); D.rainure([pt(x * w, cou(x * w), mi(x, 0.5) + 0.03 * math.sin(k * math.pi / 2)) for k, x in enumerate(X)], 0.0036, 0.0036, 0.6)
+        elif g[0] == 'epaule': D.rainure([pt(x * w, cou(x * w), (g[2][0] + g[2][1]) / 2 + (x - g[1]) * (g[3][0] - g[2][0]) / (1 - g[1])) for x in np.linspace(g[1] + 0.07, 0.86, 5)], 0.0036, 0.0036, 0.6)
+        else: m = np.mean(g[1], 0); D.rainure([pt(x * w, cou(x * w), m[1] + (x - m[0]) * 0.35) for x in np.linspace(m[0] - 0.15, m[0] + 0.15, 4)], 0.0036, 0.0036, 0.55)
+    xs = lambda rr: float(np.interp(rr, prof[::-1, 1], prof[::-1, 0])); ar = np.linspace(-0.2, 1.2, 9)
+    D.rainure([pt(xs(q), q, a) for q in (prof[5, 1] + 0.0065,) for a in ar], 0.0035, 0.0014, 0.4)
+    for a in np.arange(0.02, 1.0, 1 / 9): D.nervure([pt(xs(q), q, a) for q in np.linspace(prof[3, 1] + 0.003, prof[3, 1] + 0.019, 4)], 0.0040, 0.0012)
+    # bandeau du flanc : un demi-tour, son texte ; tourné, jamais retourné
+    B = Maille(); bande(B, (3,), range(pas), 1.25); re0, re1 = prof[4, 1], prof[3, 1]; rm = (re0 + re1) / 2; h_ = re1 - re0; T1, T2 = (ecrire(q, 96, 1.25, 0.10, (255, 255, 255), 0.9) for q in texte)
+    def flanc(Z):
+        rr, an = np.hypot(Z.P[:, 1], Z.P[:, 2]), np.arctan2(Z.P[:, 2], Z.P[:, 1]) % math.pi; Z.h += 0.0012 * (np.exp(-((rr - re0 - 0.0035) / 0.0016) ** 2) + np.exp(-((rr - re1 + 0.0030) / 0.0014) ** 2)); f = 0.0
+        for im, ce, hh, dr in ((T1, 0.30, 0.52, 0.0), (T2, 0.72, 0.34, 0.0)):
+            H_, L_ = im.shape[:2]; k = h_ * hh / H_; x = ((ce * math.pi - an) * rm / k + L_ / 2 - 0.5).astype(int); y = ((rm + dr + h_ * hh / 2 - rr) / k - 0.5).astype(int); ok = (x >= 0) & (y >= 0) & (x < L_) & (y < H_); f = np.maximum(f, np.where(ok, im[np.clip(y, 0, H_ - 1), np.clip(x, 0, L_ - 1), 3] / 255.0, 0))
+        stri = (np.abs((an * rm / 0.0052) % 1 - 0.5) < 0.28) * marche(re0 + 0.008, re0 + 0.010, rr) * marche(re1 - 0.008, re1 - 0.010, rr) * np.minimum(marche(0.545, 0.550, an / math.pi) + marche(0.055, 0.050, an / math.pi), 1) * marche(0.985, 0.980, an / math.pi) * marche(0.005, 0.010, an / math.pi) * (np.abs(an / math.pi - 0.72) > 0.155)
+        Z.h += 0.0011 * f + 0.0006 * stri; Z.col += (Z.col * 1.45 - Z.col) * f[:, None]; Z.sale += 0.10 * f
+    B.peinture = flanc
+    M = Maille(nom, dens); M.repete(D, [R((1, 0, 0), math.degrees(pa) * k) for k in range(pas)] + [R((1, 0, 0), math.degrees(pa) * (k + 0.5)) @ MIROIR for k in range(pas)]); q = R((0, 1, 0), 180); h2 = R((1, 0, 0), 180); M.repete(B, [np.eye(4), h2, q, q @ h2]); return M
 
 
-def jante(d, l, branches=6, face=0.034, creux=0.020, moyeu=0.070, entraxe=0.055, ecrous=4, n=24, mats=('alu_usine', 'noir_jante', 'alu_usine'), dens=1.2, nom='jante'):
-    """Jante alliage à branches en V. d : diamètre au siège du pneu, l : largeur, face : x du bord des branches, creux : retrait au moyeu,
-    mats : (dessus des branches, flancs et fût, lèvre). Repère local de la roue."""
-    r = d / 2; M = Maille(nom, dens); b = l / 2; dessus, noir, levre = mats
-    M.tour([(r + 0.012, b - 0.004), (r + 0.0105, b + 0.0065), (r - 0.002, b + 0.004), (r - 0.0115, b * 0.30), (r + 0.010, -b - 0.004)], n, noir, VERS_X, vif=30, mats=[levre, levre, noir, noir], rep=n // 2, dens=1.0)
-    B = Maille(); r1 = r - 0.009; r0 = moyeu * 0.86; th = math.pi / branches; h = lambda x, y: (lambda q: face - creux * np.clip((r1 - q) / (r1 - r0), 0, 1) ** 1.7)(np.hypot(x, y))
-    pol = lambda q, a: (q * math.cos(a), q * math.sin(a)); G = Galbe('xy', h)
-    ex = [pol(r0, -th * 0.62), pol(r0 + (r1 - r0) * 0.45, -th * 0.50), pol(r1 + 0.003, -th * 0.86), pol(r1 + 0.003, -th * 0.42), pol(r0 + (r1 - r0) * 0.42, 0.0), pol(r1 + 0.003, th * 0.42), pol(r1 + 0.003, th * 0.86), pol(r0 + (r1 - r0) * 0.45, th * 0.50), pol(r0, th * 0.62)]
-    C = np.array(ex); c0 = B.carte(dessus, 1.0, True); from_ = [(0, 1, 8), (1, 7, 8), (1, 4, 7), (1, 2, 3), (1, 3, 4), (7, 4, 5), (7, 5, 6)]; P, N = G.p(C), G.n(C); ids = [B.som(p) for p in P]
-    for t in from_: B.face([ids[i] for i in t], c0, None, [N[i] for i in t], 0.4)
-    c1 = B.carte(noir, 0.9, True); lo = P - (0, 0, 0.024); idb = [B.som(p) for p in lo]
-    for i in (0, 1, 3, 4, 6, 7): j = i + 1; B.face([ids[j], ids[i], idb[i], idb[j]], c1)
-    M.repete(B, [VERS_X @ R((0, 0, 1), 360 / branches * k) for k in range(branches)])
-    f0 = face - creux; M.tour([(moyeu, f0 - 0.028), (moyeu, f0 + 0.001), (0.034, f0 + 0.0015), (0.030, f0 + 0.015), (0, f0 + 0.018)], 10, noir, VERS_X, vif=35, mats=[noir, dessus, noir, noir], dens=1.0)
+def jante(d, l, branches=6, face=0.040, creux=0.014, moyeu=0.050, entraxe=0.0525, ecrous=4, n=36, mats=('alu_usine', 'noir_jante', 'alu_usine'), dens=1.25, nom='jante', large=0.031):
+    """Jante coulée à fenêtres : un voile galbé qui remonte jusqu’à la lèvre, percé entre les branches, congés compris. d : diamètre au siège du pneu, l : largeur,
+    face : x du voile au bord des fenêtres, creux : retrait au moyeu, moyeu : rayon de la portée, large : largeur d’une branche ; n : pans de la lèvre
+    (multiple du nombre de branches) ; mats : (face usinée, flancs et fût, lèvre). Repère local de la roue. 800 triangles environ."""
+    r, b = d / 2, l / 2; M = Maille(nom, dens); dessus, noir, levre = mats; th = math.pi / branches; q1, qf = r - 0.0058, r - 0.0215; q0 = moyeu - 0.006; k = n // branches; z1 = b + 0.0022
+    M.tour([(r + 0.0155, b - 0.0008), (r + 0.0085, b + 0.0084), (q1, z1)], n, levre, VERS_X, vif=70, rep=branches, bande=True, a0=180 / branches)     # lèvre : son bord passe sous le talon, son dedans a les sommets du voile
+    M.tour([(q1 - 0.0008, b * 0.62), (r - 0.0125, -b + 0.016), (r + 0.0115, -b - 0.0070)], 24, noir, VERS_X, vif=50, rep=6, bande=True)                                       # fût
+    from scipy.interpolate import PchipInterpolator
+    h_ = PchipInterpolator([0, q0, moyeu + 0.022, (moyeu + qf) / 2 + 0.012, qf, (qf + q1) / 2, q1], [face - creux] * 2 + [face - creux * 0.86, face - creux * 0.30, face + 0.003, face + 0.003 + (z1 - face) * 0.40, z1]); G = Galbe('xy', lambda x, y: h_(np.minimum(np.hypot(x, y), q1)))
+    pol = lambda q, a: (q * math.cos(a), q * math.sin(a)); qm = moyeu + 0.014; al, am = th - large * 0.46 / qf, th - large * 0.55 / qm                                          # fenêtre centrée sur le secteur ; la branche est à cheval sur deux
+    F_ = trace([(*pol(qm + 0.002, -am), 0.0095), (*pol(qf - 0.0015, -al), 0.0145), pol(qf + 0.0016, -al * 0.36), pol(qf + 0.0016, al * 0.36), (*pol(qf - 0.0015, al), 0.0145), (*pol(qm + 0.002, am), 0.0095)], 2)
+    ex = [pol(q1, a) for a in np.linspace(-th, th, k + 1)] + [pol(q, th) for q in (qf - 0.010, (qm + qf) / 2 - 0.004)] + [pol(q0, a) for a in np.linspace(th, -th, 3)] + [pol(q, -th) for q in ((qm + qf) / 2 - 0.004, qf - 0.010)]
+    B = Maille(); B.decoupe(G, np.array(ex), dessus, trous=[F_], pas=0, r=0.0, prof=0.022, nus=lambda c: np.full(len(c), np.hypot(c[:, 0], c[:, 1]).max() > (qf + q1) / 2), flanc=noir)
+    for sg in (-1, 1): B.rainure(G.p(np.array([pol(q, sg * th) for q in np.linspace(qm + 0.004, qf - 0.004, 10)])), 0.0140, 0.0026, 0.62)                                    # gorge peinte au milieu des branches
+    M.repete(B, [VERS_X @ R((0, 0, 1), 360 / branches * i) for i in range(branches)])
+    f0 = face - creux; M.tour([(moyeu + 0.004, f0 + 0.0002), (0.0300, f0 + 0.0024), (0.0285, f0 + 0.0125), (0.0245, f0 + 0.0150), (0, f0 + 0.0162)], 14, noir, VERS_X, vif=35, mats=[dessus, noir, noir, noir], dens=1.0)
+    M.nervure([app(VERS_X, (0.0205 * math.cos(a), 0.0205 * math.sin(a), f0 + 0.0153)) for a in np.linspace(0, 2 * np.pi, 25)[:-1]], 0.0030, 0.0010, True)
     if ecrous:
-        e = Maille(); e.tour([(0.0108, 0), (0.0098, 0.015), (0, 0.0190)], 5, 'chrome', None, vif=30)
-        M.repete(e, [VERS_X @ R((0, 0, 1), 360 / ecrous * k + 45) @ T(entraxe, 0, f0) for k in range(ecrous)])
+        e = Maille(); e.tour([(0.0100, 0), (0.0100, 0.0140), (0, 0.0172)], 6, 'zingue', None, vif=15)
+        M.repete(e, [VERS_X @ R((0, 0, 1), 360 / ecrous * i + 45) @ T(entraxe, 0, f0 + 0.0005) for i in range(ecrous)])
+        for i in range(ecrous): a = rad(360 / ecrous * i + 45); M.details.append(dict(genre='motif', m=VERS_X @ T(entraxe * math.cos(a), entraxe * math.sin(a), f0), larg=0.036, haut=0.036, epais=0.004, f=lambda x, y: dict(h=-0.0016 * (np.hypot(x, y) < 0.0148), col=(26, 26, 28), op=marche(0.0158, 0.0140, np.hypot(x, y)) * 0.9, occ=np.where(np.hypot(x, y) < 0.0150, 0.55, 1.0))))
     return M
 
 
@@ -902,19 +999,21 @@ def triangle(av, ar, rotule, r=0.0125, fleche=0.028, n=5, seg=3, mat='acier_noir
     return M
 
 
-def amortisseur(L, rr=0.034, fil=0.0105, tours=8.4, corps=0.0215, haut=0.048, bas=0.104, reserve=True, mats=('acier_noir', 'alu', 'ressort', 'chrome'), n=7, zc=0.62, pans=9):
+def amortisseur(L, rr=0.0288, fil=0.0112, tours=6.2, corps=0.0192, haut=0.050, bas=0.100, reserve=True, mats=('acier_noir', 'alu', 'ressort', 'chrome'), n=8, zc=0.555, pans=8):
     """Combiné ressort-amortisseur le long de z, de l’attache haute (0) à l’attache basse (L). Rend trois moules : corps, tige, ressort (de 0 à h, à poser
-    en z = haut) et h. haut, bas : distance des coupelles aux attaches ; zc : fin du corps, en part de L ;
-    pans : segments par spire. L’écrou de réglage se voit."""
-    noir, alu, coul, chrome = mats; H, B, S_ = Maille('amorto_corps', 0.9), Maille('amorto_tige', 0.9), Maille('ressort', 1.0); oeil = lambda M, z: M.tour([(0.004, -0.015), (0.0145, -0.0145), (0.0145, 0.0145), (0.004, 0.015)], 6, noir, T(0, 0, z) @ VERS_X, vif=30)
-    oeil(H, 0); H.tour([(corps * 0.60, 0.008), (rr + 0.0045, haut - 0.004), (rr + 0.0045, haut + 0.005), (corps, haut + 0.013), (corps, L * zc)], n, alu, None, vif=35, mats=[alu, noir, noir, alu], bande=True)
-    if reserve: H.tour([(0, haut + 0.012), (0.0165, haut + 0.014), (0.0165, haut + 0.112), (0, haut + 0.117)], 6, alu, T(0, -(rr + 0.026), -0.006), vif=35); H.tube(lisse([(0, -corps * 0.6, 0.020), (0, -(rr + 0.018), haut - 0.016), (0, -(rr + 0.026), haut + 0.012)], 3), 0.0048, 4, 'caoutchouc')
+    en z = haut) et h. haut, bas : distance des portées du ressort aux attaches ; rr, fil : rayon moyen et fil du ressort ; zc : fin du corps, en part de L (à fond de compression, il doit rester au-dessus de la butée) ;
+    pans : segments par spire. Le corps est fileté sous l’écrou crénelé : le réglage de précharge se voit."""
+    noir, alu, coul, chrome = mats; H, B, S_ = Maille('amorto_corps', 0.95), Maille('amorto_tige', 0.9), Maille('ressort', 1.0); oeil = lambda M, z: M.tour([(0.0145, -0.0165), (0.0145, 0.0165)], 8, noir, T(0, 0, z) @ R((1, 0, 0), -90))
+    rc = rr + fil * 0.5 + 0.0012; oeil(H, 0); H.tour([(corps * 0.70, 0.010), (corps, 0.022), (corps, haut - 0.0165), (rc, haut - 0.0155), (rc, haut - 0.0010), (corps, haut), (corps, L * zc)], n, alu, None, vif=35, mats=[alu, alu, noir, noir, noir, alu], bande=True)
+    yb = rr + 0.0215                                                                            # bonbonne de gaz, sa durite et ses deux colliers
+    if reserve: H.tour([(0, haut + 0.004), (0.0155, haut + 0.006), (0.0155, haut + 0.104), (0, haut + 0.108)], 7, alu, T(0, -yb, -0.004), vif=35); H.tube(lisse([(0, -corps * 0.7, 0.020), (0, -(yb - 0.008), haut - 0.030), (0, -yb, haut + 0.002)], 3), 0.0048, 4, 'caoutchouc')
     cer = lambda r, z, n=24: [(r * math.cos(a), r * math.sin(a), z) for a in np.linspace(0, 2 * np.pi, n + 1)[:-1]]
-    for k in range(9): H.rainure(cer(corps, haut + 0.017 + k * 0.0042), 0.0020, 0.0009, 0.45, True)                          # filetage du réglage, bague crénelée
-    for k in range(12): a = 2 * math.pi * k / 12; H.rainure([((rr + 0.0045) * math.cos(a), (rr + 0.0045) * math.sin(a), haut - 0.003), ((rr + 0.0045) * math.cos(a), (rr + 0.0045) * math.sin(a), haut + 0.004)], 0.0042, 0.0022, 0.6)
-    if reserve: m_ = T(0, -(rr + 0.026), -0.006); [H.rainure(app(m_, np.array(cer(0.0165, haut + q))), 0.0026, 0.0012, 0.5, True) for q in (0.024, 0.102)]
-    oeil(B, L); B.tour([(0.0062, L * 0.42), (0.0062, L - bas + 0.004), (rr + 0.0035, L - bas), (rr + 0.0035, L - bas + 0.007), (0.0125, L - bas + 0.012), (0.0110, L - 0.008)], 7, noir, None, vif=35, mats=[chrome, noir, noir, noir, noir], bande=True)
-    h = L - bas - haut - 0.004; S_.ressort(rr, fil, h, tours, pans, coul, plein=0.8); return H, B, S_, h
+    for k in range(17): H.rainure(cer(corps, haut + 0.004 + k * 0.0050), 0.0024, 0.0010, 0.45, True)                         # filetage
+    for k in range(12): a = 2 * math.pi * k / 12; H.rainure([(rc * math.cos(a), rc * math.sin(a), haut - 0.0140), (rc * math.cos(a), rc * math.sin(a), haut - 0.0060)], 0.0050, 0.0024, 0.7)      # crans de l’écrou
+    H.rainure(cer(rc, haut - 0.0052), 0.0016, 0.0010, 0.7, True)
+    if reserve: m_ = T(0, -yb, -0.004); [H.rainure(app(m_, np.array(cer(0.0155, haut + q))), 0.0026, 0.0012, 0.5, True) for q in (0.016, 0.094)]
+    oeil(B, L); B.tour([(0.0062, L * 0.38), (0.0062, L - bas - 0.012), (0.0125, L - bas - 0.010), (rc - 0.001, L - bas), (rc - 0.001, L - bas + 0.0060), (0.0125, L - bas + 0.013), (0.0115, L - 0.010)], n, noir, None, vif=35, mats=[chrome, 'caoutchouc', noir, noir, noir, noir], bande=True)
+    B.ao_min = 0.55; h = L - bas - haut; S_.ressort(rr, fil, h, tours, pans, coul, plein=0.85); return H, B, S_, h
 
 
 def cardan(a, b, r=0.0115, r0=0.040, r1=0.036, l0=0.085, l1=0.075, plis=2, n=7, nom='cardan'):
@@ -944,45 +1043,81 @@ def srgb(c):
     c = np.clip(np.asarray(c, float), 0, 1); return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
-def matiere(nom, coul, rug=0.5, metal=0.0, livree=0, lueur=0, verre=False, alea=0.05, var=0.05, sale=0.3, usure=None, grain=0.0, f=None):
+def matiere(nom, coul, rug=0.5, metal=0.0, livree=0, lueur=0, verre=False, alea=0.05, var=0.05, sale=0.3, usure=None, grain='', f=None):
     """coul : sRGB 0-255. rug, var : rugosité et son amplitude. livree : 1 si la teinte du véhicule multiplie. lueur : 1 phare, 2 feu arrière, 3 écran.
-    verre : lot transparent. alea : nuances. sale : prise de poussière. usure : (couleur mise à nu, force) sur les arêtes. grain : relief fin (m).
-    f(Z) : retouche libre (Z.P, Z.N en repère du moule ; Z.col, Z.rug, Z.h à modifier)."""
-    MAT[nom] = dict(coul=lin(np.array(coul, float) / 255), rug=rug, var=var, metal=metal, livree=livree, lueur=lueur, verre=verre, alea=alea, sale=sale, usure=usure, grain=grain, f=f)
+    verre : lot transparent. alea : nuances. sale : prise de poussière. usure : (couleur mise à nu, force) sur les arêtes. grain : l’une des GRAINS, la carte
+    commune qui se répète de près (plastique, cuir, fonte, gomme). f(Z) : retouche libre (Z.P, Z.N en repère du moule ; Z.col, Z.rug, Z.h à modifier)."""
+    MAT[nom] = dict(coul=lin(np.array(coul, float) / 255), rug=rug, var=var, metal=metal, livree=livree, lueur=lueur, verre=verre, alea=alea, sale=sale, usure=usure, grain=GRAINS.index(grain), f=f)
+
+
+GRAINS = ('', 'plastique', 'cuir', 'fonte', 'gomme')          # rang d’un grain dans la carte commune grain.webp ; 0 : lisse
 
 
 def matieres_communes():
+    """bases neutres et bien séparées, mesurées sur de vrais engins ; la terre vient après, dans les creux (peindre), puis en jeu (m.salir)"""
     m = matiere
-    m('livree', (205, 205, 205), 0.42, livree=1, alea=0.035, var=0.09, sale=0.42, usure=((160, 160, 160), 0.30))          # plastique teinté dans la masse, satiné
-    m('noir', (45, 45, 47), 0.62, alea=0.09, var=0.12, sale=0.55, usure=((92, 91, 91), 0.45), grain=0.00007)              # plastique noir grainé
-    m('noir_lisse', (24, 24, 26), 0.28, alea=0.05, var=0.08, sale=0.30, usure=((62, 62, 64), 0.35))                        # plastique noir brillant
-    m('dessous', (30, 30, 31), 0.78, alea=0.10, var=0.08, sale=0.9)                                                       # envers des coques, passages de roue
-    m('gomme', (47, 46, 45), 0.82, alea=0.13, var=0.10, sale=0.55, usure=((84, 81, 77), 0.75), grain=0.00009)              # pneu
-    m('caoutchouc', (33, 33, 34), 0.70, alea=0.08, var=0.10, sale=0.60)
-    m('acier_noir', (31, 31, 33), 0.40, alea=0.07, var=0.12, sale=0.48, usure=((128, 122, 114), 0.60))                    # tube peint époxy
-    m('acier', (150, 147, 142), 0.42, 1.0, alea=0.08, var=0.12, sale=0.30)
-    m('zingue', (168, 164, 150), 0.38, 1.0, alea=0.06, var=0.10, sale=0.25)
+    m('livree', (205, 205, 205), 0.40, livree=1, alea=0.030, var=0.08, sale=0.42, usure=((168, 168, 168), 0.28))          # plastique teinté dans la masse, satiné
+    m('noir', (43, 44, 46), 0.64, alea=0.07, var=0.10, sale=0.55, usure=((78, 78, 79), 0.45), grain='plastique')          # plastique noir injecté, grainé
+    m('noir_lisse', (22, 22, 24), 0.27, alea=0.05, var=0.08, sale=0.30, usure=((62, 62, 64), 0.35))                        # plastique noir brillant
+    m('dessous', (42, 42, 43), 0.80, alea=0.10, var=0.08, sale=0.80, grain='plastique')                                   # envers des coques, passages de roue
+    m('gomme', (55, 54, 53), 0.88, alea=0.12, var=0.07, sale=0.72, usure=((72, 71, 70), 0.60), grain='gomme')              # pneu
+    m('caoutchouc', (38, 38, 39), 0.72, alea=0.08, var=0.10, sale=0.50)
+    m('acier_noir', (35, 36, 38), 0.42, alea=0.06, var=0.10, sale=0.50, usure=((112, 110, 106), 0.55))                    # tube peint époxy
+    m('acier', (152, 151, 148), 0.42, 1.0, alea=0.08, var=0.12, sale=0.30)
+    m('zingue', (172, 170, 162), 0.40, 1.0, alea=0.06, var=0.10, sale=0.25)
     m('chrome', (205, 206, 208), 0.14, 1.0, alea=0.02, var=0.05, sale=0.10)
-    m('alu', (158, 159, 162), 0.48, 1.0, alea=0.05, var=0.10, sale=0.35)                                                  # fonte d’aluminium
-    m('alu_usine', (186, 187, 189), 0.30, 1.0, alea=0.03, var=0.08, sale=0.22, usure=((214, 214, 214), 0.4))
-    m('noir_jante', (29, 29, 31), 0.38, alea=0.06, var=0.10, sale=0.40)
-    m('inox', (176, 168, 156), 0.34, 1.0, alea=0.05, var=0.10, sale=0.20)
-    m('moteur', (104, 105, 108), 0.50, 0.6, alea=0.10, var=0.10, sale=0.60, usure=((150, 150, 150), 0.4))                    # carters peints gris
-    m('ressort', (196, 52, 24), 0.36, alea=0.04, var=0.06, sale=0.30, usure=((120, 110, 105), 0.3))
-    m('skai', (37, 37, 39), 0.54, alea=0.07, var=0.09, sale=0.26, usure=((66, 66, 68), 0.40), grain=0.00006)
+    m('alu', (156, 157, 158), 0.50, 0.9, alea=0.06, var=0.10, sale=0.38, grain='fonte')                                   # fonte d’aluminium
+    m('alu_usine', (176, 177, 179), 0.37, 1.0, alea=0.04, var=0.09, sale=0.24, usure=((206, 206, 206), 0.3))
+    m('noir_jante', (30, 30, 32), 0.42, alea=0.06, var=0.10, sale=0.45)
+    m('inox', (176, 170, 160), 0.34, 1.0, alea=0.05, var=0.10, sale=0.20)
+    m('moteur', (150, 148, 143), 0.52, 0.75, alea=0.10, var=0.10, sale=0.55, usure=((178, 177, 174), 0.4), grain='fonte')     # carters d’alu brut
+    m('ressort', (176, 46, 28), 0.38, alea=0.05, var=0.06, sale=0.35, usure=((120, 112, 108), 0.35))
+    m('skai', (30, 30, 32), 0.48, alea=0.06, var=0.08, sale=0.24, usure=((52, 52, 54), 0.40), grain='cuir')
     m('mousse', (22, 22, 23), 0.92, alea=0.08, var=0.04, sale=0.3)
     m('noir_mat', (12, 12, 13), 0.90, alea=0.05, var=0.03, sale=0.2)                                                       # fonds de creux
     m('reflecteur', (212, 214, 217), 0.10, 1.0, alea=0.01, var=0.02, sale=0.02)
     m('led', (236, 240, 244), 0.25, lueur=1, alea=0.0, var=0.0, sale=0.0)
     m('lentille', (150, 155, 160), 0.10, lueur=1, alea=0.0, var=0.0, sale=0.0)                                            # verre d’un projecteur
-    m('feu', (150, 14, 12), 0.18, lueur=2, alea=0.0, var=0.0, sale=0.05)
-    m('ambre', (214, 96, 12), 0.18, alea=0.0, var=0.0, sale=0.1)                                                           # catadioptre
-    m('feu_cata', (158, 18, 14), 0.20, alea=0.0, var=0.0, sale=0.1)                                                        # catadioptre rouge
-    m('rouge_mat', (152, 24, 18), 0.55, alea=0.05, var=0.05, sale=0.3)
+    m('alu_mat', (140, 140, 140), 0.40, 0.9, alea=0.04, var=0.08, sale=0.22, usure=((190, 190, 190), 0.4))                     # aluminium corroyé, satiné : leviers, pattes
+    m('acier_gras', (115, 114, 112), 0.35, 1.0, alea=0.10, var=0.12, sale=0.35)                                          # boule d’attelage, sous sa graisse
+    m('feu', (92, 9, 8), 0.16, lueur=2, alea=0.0, var=0.0, sale=0.05)
+    m('feu_fond', (74, 10, 9), 0.24, 0.35, alea=0.0, var=0.03, sale=0.05)                                                  # réflecteur du feu
+    m('ambre', (196, 88, 14), 0.18, alea=0.0, var=0.0, sale=0.1)                                                           # catadioptre
+    m('feu_cata', (138, 16, 13), 0.20, alea=0.0, var=0.0, sale=0.1)                                                        # catadioptre rouge
+    m('rouge_mat', (146, 26, 20), 0.55, alea=0.05, var=0.05, sale=0.3)
     m('ecran', (16, 24, 30), 0.36, lueur=3, alea=0.0, var=0.0, sale=0.02)
     m('etiquette', (222, 219, 208), 0.40, alea=0.03, var=0.05, sale=0.35)                                                  # papier plastifié
     m('verre', (210, 216, 220), 0.05, verre=True, alea=0.0, var=0.0, sale=0.04)
-    m('verre_rouge', (150, 16, 12), 0.08, verre=True, alea=0.0, var=0.0, sale=0.04)
+    m('verre_rouge', (132, 14, 11), 0.06, verre=True, alea=0.0, var=0.0, sale=0.04)
+
+
+CARREAU = 0.080                   # côté du carreau de grain, en mètres
+
+
+COTE_GRAIN = 256                  # points d’un carreau
+
+
+def carte_grain(sortie=None, n=COTE_GRAIN):
+    """la carte de détail commune à tous les engins, vue de près seulement : une ligne de carreaux par grandeur (normale x, normale y, rugosité), une colonne par grain
+    (GRAINS, sauf le premier) ; planche grise sans raccord visible. Pentes de ±6 à 10°, rugosité 0,5 au repos → grain.webp"""
+    from PIL import Image
+    g = np.random.default_rng(23); fx = np.fft.fftfreq(n, CARREAU / n); K = np.hypot(*np.meshgrid(fx, fx)); mm = 1000.0
+    def ondes(l0, l1):                                                                          # bruit dont les longueurs d’onde vont de l0 à l1 (mm), sans couture
+        h = np.fft.ifft2(np.fft.fft2(g.normal(size=(n, n))) * np.exp(-(np.log(np.maximum(K, 1e-3) * (l0 * l1) ** 0.5 / mm) / math.log(max(l1 / l0, 1.2)) * 1.6) ** 2)).real; return h / h.std()
+    def cellules(pas_, k=2):                                                                    # Worley périodique : distance aux deux graines les plus proches
+        from scipy.spatial import cKDTree
+        m = int(round(CARREAU * mm / pas_)); i, j = np.meshgrid(np.arange(m), np.arange(m)); p = np.stack([i + 0.5 * (j % 2), j], -1).reshape(-1, 2) + g.uniform(-0.38, 0.38, (m * m, 2)); p = (p % m) / m
+        q = np.concatenate([p + (a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]); y, x = np.mgrid[0:n, 0:n]; d, _ = cKDTree(q).query(np.stack([(x + 0.5) / n, (y + 0.5) / n], -1).reshape(-1, 2), k); return (d * CARREAU * mm).reshape(n, n, k)
+    c = cellules(2.6); plastique = np.tanh(ondes(1.1, 2.0) * 1.1 + 0.35 * ondes(0.7, 1.0)); cuir = marche(0.10, 0.85, c[..., 1] - c[..., 0]) * (1 + 0.15 * ondes(3, 8)) + 0.18 * ondes(0.7, 1.2); fonte = np.tanh(0.8 * ondes(1.2, 4.0)) + 0.5 * ondes(0.7, 1.2); gomme = 0.8 * ondes(0.7, 1.4) + 0.5 * ondes(3.0, 9.0) - 0.8 * marche(0.22, 0.05, np.abs(ondes(6, 14)))
+    im = np.zeros((3 * n, 4 * n), np.uint8); p = CARREAU / n
+    for k, (h, deg, r) in enumerate(((plastique, 7.5, 0.16), (cuir, 8.5, 0.20), (fonte, 7.0, 0.20), (gomme, 6.0, 0.14))):
+        gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * p), (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * p); a = math.tan(rad(deg)) / math.sqrt((gx * gx + gy * gy).mean()); z = np.sqrt(1 + (gx * gx + gy * gy) * a * a); q = (h - h.mean()) / h.std()
+        for j, v in enumerate((-gx * a / z * 127 + 128, -gy * a / z * 127 + 128, 127.5 - np.clip(q, -2, 2) * r * 64)): im[j * n:(j + 1) * n, k * n:(k + 1) * n] = np.clip(np.round(v), 1, 255)
+    f = sortie or os.path.join(SORTIE, 'grain.webp'); os.makedirs(os.path.dirname(f), exist_ok=True); best = None
+    for q in range(40, 97, 4):
+        Image.fromarray(im, 'L').save(f, 'WEBP', quality=q, method=6)
+        if os.path.getsize(f) <= 96000: best = q
+    Image.fromarray(im, 'L').save(f, 'WEBP', quality=best, method=6); print('%s : %d × %d, qualité %d, %.1f Ko' % (f, im.shape[1], im.shape[0], best, os.path.getsize(f) / 1000)); return f
 
 
 matieres_communes()
@@ -1079,6 +1214,10 @@ class Engin:
         """posé à droite, puis en miroir à gauche"""
         m = np.eye(4) if m is None else m; s.pose(M, piece.replace('*', 'D'), m, loin); s.pose(M, piece.replace('*', 'G'), MIROIR @ m, loin); return M
 
+    def paire_pneu(s, M, piece, m=None, loin=None):
+        """un pneu à droite, le même à gauche sans miroir (son reflet est lui-même, tourné d’un demi-motif) : le texte des flancs se lit partout"""
+        m = np.eye(4) if m is None else m; g = np.array(m, float); g[0, 3] *= -1; s.pose(M, piece.replace('*', 'D'), m, loin); s.pose(M, piece.replace('*', 'G'), g, loin); return M
+
     def repere(s, nom, p, paire=False):
         s.reperes[nom] = _l(p)
         if paire: s.reperes[nom] = _l(p); s.reperes[nom[:-1] + 'G'] = _l(np.array(p, float) * (-1, 1, 1))
@@ -1113,7 +1252,7 @@ class Engin:
         for t in sorted(l, key=lambda q: -q[0])[:int(os.environ.get('TOP', '60'))]: print('   %6d = %5d × %-2d  %-22s %s' % t)
         for g, d in (('roues', 'roue_'), ('trains', ('moyeu', 'tri', 'amorto', 'ressort', 'biellette', 'cardan', 'bras')), ('guidon', ('guidon', 'volant'))): print('   — %-8s %6d' % (g, sum(t[0] for t in l if t[4].startswith(d))))
         a, b = p.reshape(-1, 3).min(0), p.reshape(-1, 3).max(0); print('   bornes x %.3f %.3f  y %.3f %.3f  z %.3f %.3f  → %.3f × %.3f × %.3f' % (a[0], b[0], a[1], b[1], a[2], b[2], b[2] - a[2], b[0] - a[0], b[1])); c = s.fiche['cotes']; print('   fiche : %.2f × %.2f × %.2f' % c)
-        if r.any(): print('   FACES RETOURNÉES :', {ms[i].nom: int((G['moule'][r] == i).sum()) for i in np.unique(G['moule'][r])})
+        if r.any(): print('   FACES RETOURNÉES (le paquet sera refusé si elles se voient) :', {ms[i].nom: int((G['moule'][r] == i).sum()) for i in np.unique(G['moule'][r])})
         x = {str(k): sorted({ms[i].nom for i in np.unique(G['moule'][G['mat'] == k])}) for k in np.unique(G['mat']) if k not in MAT}
         if x: print('   MATIÈRES INCONNUES :', x)
         return tot
@@ -1123,32 +1262,60 @@ def _l(v): return [round(float(q), 5) for q in np.asarray(v).ravel()]
 
 
 # ===================================================================== rangement de l’atlas
-W = 1024                          # côté des cartes livrées
-MARGE = 3.0                       # points entre deux îles
+W = 1024                          # côté de la carte de base, et unité des coordonnées d’atlas
+RES = int(os.environ.get('RES', 2 * W))     # finesse à laquelle tout se cuit et se peint : la haute finesse ; la base en est la réduction. RES=1024 pour un essai rapide
+MARGE = 3.0                       # points de la base entre deux îles
 
 
 def ranger(E, G):
-    """donne sa place à chaque île (rangement de Blender, îles concaves tournées) → pl (I×2×3) : patron (m) → pixels de la carte (u à droite, v en bas)"""
-    import bpy
-    ma = G['maitre']; uv = G['uv'][ma]; il = G['ile'][ma]; de = np.array([i['dens'] for i in G['iles']]); q = uv * de[il][:, None, None]; bpy.ops.wm.read_factory_settings(use_empty=True)
-    me = bpy.data.meshes.new('a'); dec = (il % 40)[:, None] * 10.0, (il // 40)[:, None] * 10.0; v = np.stack([q[..., 0] + dec[0], q[..., 1] + dec[1], q[..., 0] * 0], -1).reshape(-1, 3); _, i, w = np.unique(np.column_stack([np.repeat(il, 3), np.round(v[:, :2] * 1e6)]).astype(np.int64), axis=0, return_index=True, return_inverse=True)
-    f = w.reshape(-1, 3); me.from_pydata(v[i].tolist(), [], f.tolist()); la = me.uv_layers.new(name='u'); la.data.foreach_set('uv', v[i][me_boucles(me)][:, :2].astype(np.float32).ravel()); o = bpy.data.objects.new('a', me); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True)
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(rotate=True, rotate_method='ANY', scale=True, margin_method='FRACTION', margin=MARGE / W, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
-    r = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['u'].data.foreach_get('uv', r); r = r.reshape(-1, 2).astype(float); li = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', li); V = np.zeros((len(i), 2)); V[li] = r
-    pl = np.zeros((len(G['iles']), 2, 3)); src = uv.reshape(-1, 2); dst = V[f.ravel()]; ti = np.repeat(il, 3); ordre = np.argsort(ti, kind='stable'); co = np.searchsorted(ti[ordre], np.arange(len(pl) + 1))
-    for k in range(len(pl)):
-        j = ordre[co[k]:co[k + 1]]
-        if not len(j): raise RuntimeError('île sans triangle : %s' % G['iles'][k])
-        a, b = src[j] @ (1, 1j), dst[j] @ (1, 1j); ma_, mb = a.mean(), b.mean(); z = (np.conj(a - ma_) * (b - mb)).sum() / (np.abs(a - ma_) ** 2).sum(); t = mb - z * ma_       # similitude exacte, même pour une île très mince
-        pl[k] = np.array([[z.real, -z.imag, t.real], [z.imag, z.real, t.imag]]) * W; pl[k][1] = (0, 0, W) - pl[k][1]; ec_ = np.abs(z * a + t - b).max() * W                      # v vers le bas
-        if ec_ > 0.6: print('  rangement : île de « %s » décalée de %.1f points' % (E.moules()[G['iles'][k]['moule']].nom, ec_))
-    d = np.sqrt(np.abs(np.linalg.det(pl[:, :, :2]))); ai = np.abs(_x2(uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0])) / 2; px = (ai * d[il] ** 2).sum(); k = float(np.median(d / de))
-    print('atlas : %d îles, %.2f mm par point pour une densité 1, plein à %.0f %%' % (len(pl), 1000 / k, px / W / W * 100)); return pl
+    """donne sa place à chaque île → pl (I×2×3) : patron (m) → pixels de la carte (u à droite, v en bas). Les îles, des plus grandes aux plus petites, se posent chacune au plus bas où
+    leur silhouette exacte tient, quatre sens essayés, y compris dans les trous et les creux des autres (corrélation par FFT) ; l’échelle est la plus grande qui loge tout.
+    Le rangement de Blender laissait 45 % de la carte vide et deux fois la marge demandée ; ici un quart. Quelques minutes."""
+    import cv2
+    ma = G['maitre']; uv = G['uv'][ma]; il = G['ile'][ma]; de = np.array([i['dens'] for i in G['iles']]); o = np.argsort(il, kind='stable'); co = np.searchsorted(il[o], np.arange(len(de) + 1)); t0 = time.time(); Q, base = [], []
+    for k in range(len(de)):
+        if co[k] == co[k + 1]: raise RuntimeError('île sans triangle : %s' % G['iles'][k])
+        q = uv[o[co[k]:co[k + 1]]] * (1.0, -1.0) * de[k]; p = q.reshape(-1, 2).astype(np.float32); c = p.mean(0); (_, (w, h), a) = cv2.minAreaRect((p - c) * 1000); a = rad(a + (90 if h > w else 0)); Q.append(q); base.append(a)          # le grand côté à plat
+    rot = lambda a: np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])                       # v ↦ v @ rot : tourne de −a
+    aire = np.array([np.abs(_x2(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])).sum() / 2 for q in Q]); dim = np.array([np.ptp((q.reshape(-1, 2)) @ rot(a).T, axis=0) for q, a in zip(Q, base)]); ordre = np.argsort(-(dim.sum(1)))
 
+    def masque(k, s, mg, a):
+        q = (Q[k] @ rot(a).T) * s; lo = q.reshape(-1, 2).min(0); pad = int(math.ceil(mg)) + 1; q = q - lo + pad; w, h = np.ceil(q.reshape(-1, 2).max(0)).astype(int) + pad + 1; m = np.zeros((h, w), np.uint8)
+        for t in np.round(q * 16).astype(np.int32): cv2.fillConvexPoly(m, t, 1, cv2.LINE_8, 4)
+        return m, lo - pad
 
-def me_boucles(me):
-    li = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', li); return li
+    def essai(s, n):
+        """tout loge-t-il à l’échelle s (pixels de la grille n par mètre à densité 1) ? → [(angle, x, y)] ou None"""
+        from scipy.fft import rfft2, irfft2, next_fast_len
+        mg = MARGE * n / W; r = int(math.floor(mg)); y, x = np.mgrid[-r:r + 1, -r:r + 1]; ker = (x * x + y * y <= mg * mg + 1e-6).astype(np.uint8); N = n + 2 * r; Nf = next_fast_len(N, True); occ = np.zeros((N, N), np.uint8); F = None; pose = [None] * len(Q)
+        for k in ordre:
+            meilleur = None
+            for i in range(4 if aire[k] * s * s > 40 else 2):
+                a = base[k] + i * math.pi / 2; m, lo = masque(k, s, mg, a); d = cv2.dilate(m, ker); h, w = d.shape
+                if h > N or w > N: continue
+                if F is None: ok = np.ones((N - h + 1, N - w + 1), bool)
+                else: ok = irfft2(F * np.conj(rfft2(d.astype(np.float32), (Nf, Nf), workers=FILS)), (Nf, Nf), workers=FILS)[:N - h + 1, :N - w + 1] < 0.5
+                li = ok.any(1)
+                if not li.any(): continue
+                y = int(li.argmax()); x = int(ok[y].argmax()); c = (y + h) + 0.15 * h + x * 1e-4
+                if meilleur is None or c < meilleur[0]: meilleur = (c, a, x, y, m, lo)
+            if meilleur is None: return None
+            _, a, x, y, m, lo = meilleur; occ[y:y + m.shape[0], x:x + m.shape[1]] |= m; F = rfft2(occ.astype(np.float32), (Nf, Nf), workers=FILS); pose[k] = (a, x - r - lo[0], y - r - lo[1])
+        return pose
+    g = 2; n = W // g; per = dim.sum(1) * 2; h = lambda s: (aire * s * s + per * s * (MARGE + 1.0) / 2).sum() / W / W; a, b = 1.0, 1e5                       # l’échelle où, marges comprises, tout serait plein
+    for _ in range(60): c = math.sqrt(a * b); a, b = (c, b) if h(c) < 1 else (a, c)
+    haut, bas, trop, q = a, None, 0.97, 0.90
+    while trop - (bas or 0) > 0.012 and q > 0.3:                                               # à gros grains d’abord, par moitiés
+        if essai(haut * q / g, n) is None: trop = q
+        else: bas = q
+        q = (bas + trop) / 2 if bas else q - 0.05
+    q = (bas or 0.5) + 0.015; pose = None
+    while pose is None:
+        s = haut * q; pose = essai(s, W); q -= 0.0125
+        if q < 0.3: raise RuntimeError('rangement impossible')
+    pl = np.zeros((len(Q), 2, 3))
+    for k, (a, x, y) in enumerate(pose): z = rot(a) @ np.diag([1.0, -1.0]) * de[k] * s; pl[k, :, :2] = z; pl[k, :, 2] = (x, y)
+    px = (aire * s * s).sum(); print('atlas : %d îles, %.2f mm par point pour une densité 1, plein à %.0f %% (%.0f s)' % (len(pl), 1000 / s, px / W / W * 100, time.time() - t0), flush=True); return pl
 
 
 def placer(G, pl):
@@ -1392,10 +1559,12 @@ def signature(G):
 
 
 def etats(E):
-    """positions d’essai : repos, à fond en compression et en détente, braqué des deux côtés, essieux croisés (pont rigide, pièce brasAr : une seule course à l’arrière)"""
+    """positions d’essai : repos ; à fond en compression et en détente, roues droites puis braquées des deux côtés ; braqué au repos des deux côtés ; essieux croisés
+    (pont rigide, pièce brasAr : une seule course à l’arrière). Onze en tout : rien ne doit s’y traverser."""
     d, b = E.fiche['deb'], E.fiche['braquage']; k = ('avD', 'avG', 'arD', 'arG'); pont = [0, 1, 2, 2 if 'brasAr' in E.rang else 3]
     f = lambda q, v: dict({c: (v[j] * d[i // 2][0 if v[j] > 0 else 1], (q * b if c[:2] == 'av' else 0)) for i, (c, j) in enumerate(zip(k, pont))}, guidon=q * E.meta.get('demultiplication', 1.0) * b)
-    return {'repos': f(0, (0, 0, 0, 0)), 'enfonce': f(0, (1, 1, 1, 1)), 'pendu': f(0, (-1, -1, -1, -1)), 'gauche': f(1, (0.6, -0.4, 0, 0)), 'droite': f(-1, (-0.4, 0.6, 0, 0)), 'croise': f(1, (1, -1, -1, 1)), 'croise2': f(-1, (-1, 1, 1, -1))}
+    return {'repos': f(0, (0, 0, 0, 0)), 'enfonce': f(0, (1, 1, 1, 1)), 'pendu': f(0, (-1, -1, -1, -1)), 'gauche': f(1, (0.6, -0.4, 0, 0)), 'droite': f(-1, (-0.4, 0.6, 0, 0)), 'croise': f(1, (1, -1, -1, 1)), 'croise2': f(-1, (-1, 1, 1, -1)),
+            'enfonceG': f(1, (1, 1, 1, 1)), 'enfonceD': f(-1, (1, 1, 1, 1)), 'penduG': f(1, (-1, -1, -1, -1)), 'penduD': f(-1, (-1, -1, -1, -1))}
 
 
 def cles_poses(E):
@@ -1405,7 +1574,16 @@ def cles_poses(E):
     return r
 
 
-SEUIL_VU = 30          # points, au total d’une centaine de vues de 1 500 de côté : moins que cela, personne ne le verra
+def retournees(G, garde=None):
+    """triangles dont l’endroit tourne le dos à leurs normales → {moule: nombre}, dans la numérotation des moules"""
+    e = np.cross(G['p'][:, 1] - G['p'][:, 0], G['p'][:, 2] - G['p'][:, 0]); r = (e[:, None] * G['n']).sum(2).min(1) < 0; r = r if garde is None else r & garde; return {int(i): int((G['moule'][r] == i).sum()) for i in np.unique(G['moule'][r])}
+
+
+SEUIL_VU = (30, 200, 0.05)     # points, au total de cent cinquante vues de 1 500 de côté : sous 30, personne ne le verra ; sous 200, la face ne reste que si l’on en voit au moins 5 % de ce qu’elle montrerait à découvert
+
+
+def _assez_vu(G, c):
+    p = G['p']; k = 1500 / np.ptp(p.reshape(-1, 3), 0).max(); a = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2 * k * k / 4 * 150; m, s, q = SEUIL_VU; return ((c > m) & ((c > s) | (c > q * a))) | np.array([MAT[t]['verre'] for t in G['mat']])
 
 
 def _garder(E, G, vu):
@@ -1414,19 +1592,61 @@ def _garder(E, G, vu):
     return vu | (np.array([q['nom'].startswith('roue_') for q in E.pieces])[G['os']] & ut[G['patron']])
 
 
+def _boucher_trous(E, G, vues=72, part=0.98, l=960, h=640):
+    """de loin, une face à peine vue ne manque à personne ; de tout près (un demi-mètre à deux mètres de la machine, trains dans toutes leurs positions), elle laisse un trou
+    aux bords déchirés dans un soufflet ou un bras. On compte donc, vues de près et dans les vues de contrôle (qui comptent triple), les points où une face retirée passe devant tout ce qui reste, six millimètres au moins (moins que
+    cela, elle ne fait qu’affleurer), et l’on remet les plus gênantes, jusqu’à boucher « part » de ces trous ou jusqu’au budget. Remises, elles n’ont pas de place à elles sur la carte
+    (_remplir) → (T, bool)"""
+    t0 = time.time(); vu = G['vu']; T = len(vu); r = np.random.default_rng(3); et = etats(E); no = ['repos'] * 4 + [k for k in et if k != 'repos']; su = [(no[i % len(no)], None) for i in range(vues)] + [('repos', v) for v in VUES] + list(COURSES); j = np.where(np.array([not MAT[k]['verre'] for k in G['mat']]))[0]; c = np.zeros(T, np.int64); a, b = G['p'].reshape(-1, 3).min(0), G['p'].reshape(-1, 3).max(0); m, d_ = (a + b) / 2, (b - a) / 2
+    for nom, v in su:
+        X = poser(E.pieces, dict(et[nom], angle=r.uniform(0, 360) if v is None else 0), E.meta.get('cinematique')); p, _ = poser_points(G['p'][j], G['n'][j], G['os'][j], [X[q['nom']] for q in E.pieces])
+        t, e = r.uniform(0, 2 * np.pi), r.choice((0.5, 0.75, 1.1, 1.8)); o = np.array([m[0] + math.sin(t) * (d_[0] + e), r.choice((0.25, 0.5, 0.8, 1.2, 1.8, 2.2)), m[2] + math.cos(t) * (d_[2] + e)]); ci = m + d_ * r.uniform((-0.5, -0.5, -0.7), (0.5, 0.2, 0.7)); fo = 50
+        if v is not None: o, ci, fo = cadrage(v, E.fiche); o, ci = np.array(o, float), np.array(ci, float)
+        f = _n(ci - o); x = _n(np.cross(f, (0, 1.0, 0))); y = np.cross(x, f); k = l / 2 / math.tan(rad(fo) / 2); q = p - o; z = q @ f; w = np.where(np.abs(z) < 1e-4, 1e-4, z)
+        s = np.stack([l / 2 + k * (q @ x) / w, h / 2 - k * (q @ y) / w], -1); g = vu[j]; Ta, _, Da = _tampon(s[g], z[g], l, h); Tr, _, Dr = _tampon(s[~g], z[~g], l, h); u = (Tr >= 0) & (Dr < np.where(Ta >= 0, Da, 1e9) - 0.006); c += np.bincount(j[~g][Tr[u]], minlength=T) * (1 if v is None else 3)
+    roue = np.array([q['nom'].startswith('roue_') for q in E.pieces])[G['os']]; u, w = np.unique(np.where(roue, G['patron'], -1 - G['moule'].astype(np.int64) * 1000000 - G['face']), return_inverse=True); s, nb = np.bincount(w, c), np.bincount(w, ~vu); o = np.argsort(-s); cs = np.cumsum(s[o]); place = E.fiche.get('budget', (28000,))[0] - int(vu.sum())
+    n = min(int(np.searchsorted(cs, part * cs[-1])) + 1, int(np.searchsorted(np.cumsum(nb[o]), max(place, 0), 'right')), int((s > 0).sum())) if cs[-1] else 0; ok = np.zeros(len(u), bool); ok[o[:n]] = True; r = ok[w] & ~vu
+    print('trous vus de tout près : %d triangles remis, qui en bouchent %.0f %% (%.0f s)' % (r.sum(), 100 * (cs[n - 1] / cs[-1] if n else 1), time.time() - t0)); return r
+
+
+def _remplir(E, G):
+    """les faces de remplissage, prêtes à être soudées : chaque groupe de voisines prend la teinte d’un point de la face gardée la plus proche (même pose, même matière si possible),
+    sur un point et demi de large pour que l’affichage y trouve encore un sens"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    b = np.where(G['bouche'])[0]
+    if not len(b): return None
+    ms = E.moules(); il = np.zeros(len(b), np.int64)
+    for k in np.unique(G['moule'][b]): q = G['moule'][b] == k; il[q] = ms[k].fini()['ile'][G['face'][b[q]]]
+    k = np.column_stack([np.repeat(G['pose'][b], 3), np.repeat(il, 3), np.round(G['uv'][b].reshape(-1, 2) * 1e6)]).astype(np.int64); u, w = np.unique(k, axis=0, return_inverse=True); n = len(b); _, co = connected_components(coo_matrix((np.ones(3 * n), (np.repeat(np.arange(n), 3), w.reshape(-1) + n)), (n + len(u),) * 2), False); co = np.unique(co[:n], return_inverse=True)[1]
+    px, ce, vu = np.zeros((n, 3, 2)), G['p'].mean(1), np.where(G['vu'])[0]; arbre = {}
+    for c in range(co.max() + 1):
+        t = np.where(co == c)[0]; f = b[t]; po, ma = G['pose'][f[0]], G['mat'][f[0]]
+        for cle, q in (((po, ma), lambda: vu[(G['pose'][vu] == po) & (G['mat'][vu] == ma)]), ((-1, ma), lambda: vu[G['mat'][vu] == ma]), ((-1, ''), lambda: vu)):
+            if cle not in arbre: i = q(); arbre[cle] = (i, cKDTree(ce[i]) if len(i) else None)
+            if arbre[cle][1] is not None: break
+        i, a = arbre[cle]; o = G['px'][i[a.query(ce[f].mean(0))[1]]].mean(0); q = G['uv'][f]; m = q.reshape(-1, 2); m0 = (m.min(0) + m.max(0)) / 2; px[t] = o + (q - m0) * 1.5 * (W / 1024) / max(np.ptp(m, 0).max(), 1e-6)
+    return dict(p=G['p'][b], n=G['n'][b], px=px, os=G['os'][b], mat=G['mat'][b], grain=np.zeros(n, np.int64))
+
+
 def voiler(E, G=None, dirs=36, n=1500, vite=False):
-    """compte, sous une centaine d’angles et dans toutes les positions des trains, les points où chaque triangle se voit (de dos aussi, au repos) → G['vu'] (T, bool) ;
+    """compte, sous une centaine d’angles et dans toutes les positions des trains, les points où chaque triangle se voit (de dos aussi, au repos) → G['vu'] (T, bool), les faces gardées, et
+    G['bouche'] (T, bool), celles qu’on remet sans leur donner de place sur la carte (_boucher_trous) ;
     un triangle de moule est gardé dès qu’une seule de ses poses se voit. Mis en réserve dans ATELIER, refait si la forme a changé (cinq minutes) ;
     vite : on reprend le dernier compte pour les moules dont aucun triangle n’a bougé de deux centimètres, et tout le reste est gardé"""
     G = G or E.monter(); f = os.path.join(E.dossier, 'voile.npz'); sig = signature(G); ce = G['p'].mean(1).astype(np.float32); os.makedirs(E.dossier, exist_ok=True)
     if os.path.exists(f):
         z = np.load(f)
-        if str(z['sig']) == sig: G['vu'] = z['vu']; return G
+        if str(z['sig']) == sig:
+            G['vu'] = z['vu']; G['bouche'] = z['bouche'] if 'bouche' in z.files else _boucher_trous(E, G)
+            if 'bouche' not in z.files: np.savez_compressed(f, **{k: z[k] for k in z.files}, bouche=G['bouche'])
+            return G
         if vite and 'ce' in z.files:
             an = {}; [an.setdefault(k, []).append(i) for i, k in enumerate(z['noms'])]; c = np.full(len(G['p']), 400, np.int64); no = np.array(['%s/%d/%d' % (M.nom, k, len(M.fini()['p'])) for M, k in cles_poses(E)]); de = np.concatenate([[0], np.cumsum(z['nb'])]); ici = np.concatenate([[0], np.cumsum([int(q.split('/')[2]) for q in no])])
             for i, k in enumerate(no):
                 if k in an: a = slice(de[an[k][0]], de[an[k][0] + 1]); b = slice(ici[i], ici[i + 1]); c[b] = z['compte'][a] if np.abs(z['ce'][a] - ce[b]).max() < 0.02 else 400
-            G['vu'] = _garder(E, G, (c > SEUIL_VU) | np.array([MAT[k]['verre'] for k in G['mat']])); G['compte'] = c; print('faces cachées (compte précédent) : %d gardées sur %d' % (G['vu'].sum(), len(c))); return G
+            G['vu'] = _garder(E, G, _assez_vu(G, c)); G['bouche'] = ~G['vu'] & (c > 5); G['compte'] = c; print('faces cachées (compte précédent) : %d gardées sur %d' % (G['vu'].sum(), len(c))); return G
     t0 = time.time(); c = np.zeros(len(G['p']), np.int64); ve = np.array([MAT[k]['verre'] for k in G['mat']]); i = np.arange(dirs) + 0.5; h = 1 - 2 * i / dirs; a = np.pi * (1 + 5 ** 0.5) * i; D = np.stack([np.sqrt(1 - h * h) * np.cos(a), h, np.sqrt(1 - h * h) * np.sin(a)], 1); et = etats(E); dos, face = np.zeros((2, len(E.moules())), np.int64)
     for ne, (nom, e) in enumerate(et.items()):
         for nd, d in enumerate(D if nom == 'repos' else D[ne::3]):
@@ -1434,7 +1654,7 @@ def voiler(E, G=None, dirs=36, n=1500, vite=False):
             x = _n(np.cross((0, 1.0, 0) if abs(d[1]) < 0.95 else (0, 0, 1.0), d)); y = np.cross(d, x); q = np.stack([p @ x, p @ y], -1); lo = q.reshape(-1, 2).min(0); k = n / (q.reshape(-1, 2).max(0) - lo).max(); j = np.where(((g @ d > 0) | (nom == 'repos')) & ~ve)[0]                       # au repos, l’envers compte aussi : le jeu dessine les deux faces
             T_, _, _ = _tampon((q[j] - lo) * k, 10 - (p[j] @ d), n, n, False); T_ = j[T_[T_ >= 0]]; c += np.bincount(T_, minlength=len(c))
             if nom == 'repos': s = g[T_] @ d > 0; face += np.bincount(G['moule'][T_[s]], minlength=len(face)); dos += np.bincount(G['moule'][T_[~s]], minlength=len(dos))
-    vu = _garder(E, G, (c > SEUIL_VU) | ve); G['vu'] = vu; no = ['%s/%d/%d' % (M.nom, k, len(M.fini()['p'])) for M, k in cles_poses(E)]; np.savez_compressed(f, vu=vu, sig=sig, compte=c, ce=ce, noms=np.array(no), nb=np.array([int(q.split('/')[2]) for q in no]))
+    vu = _garder(E, G, _assez_vu(G, c)); G['vu'] = vu; G['bouche'] = _boucher_trous(E, G); no = ['%s/%d/%d' % (M.nom, k, len(M.fini()['p'])) for M, k in cles_poses(E)]; np.savez_compressed(f, vu=vu, bouche=G['bouche'], sig=sig, compte=c, ce=ce, noms=np.array(no), nb=np.array([int(q.split('/')[2]) for q in no]))
     print('faces cachées : %d triangles sur %d ne se voient jamais (%.0f s) → %d' % ((~vu).sum(), len(vu), time.time() - t0, vu.sum())); m = E.moules(); l = sorted(((int((~vu & (G['moule'] == k)).sum()), M.nom) for k, M in enumerate(m)), reverse=True)[:14]; print('   ', ', '.join('%s %d' % (b, a) for a, b in l))
     e = ['%s (%d %%)' % (m[k].nom, 100 * dos[k] / (dos[k] + face[k])) for k in np.argsort(-dos) if dos[k] > 3000 and dos[k] > face[k] * 1.5]
     if e: print('    VUS SURTOUT DE DOS, à retourner (nappe : inverse=True ; sinon M.retourne()) :', ', '.join(e))
@@ -1464,25 +1684,46 @@ def atlas(E, G):
 
 
 # ===================================================================== cuisson (Cycles) : occlusion, arêtes arrondies
-def cuire(E, G, ech=64, res=W, force=False):
-    """occlusion (caisse sans les roues, trains avec tout, chaque modèle de roue seul) et normales aux arêtes arrondies, en repère du véhicule → cuisson.npz"""
-    f = os.path.join(E.dossier, 'cuisson.npz')
+def _deterrer(im, ile, faux):
+    """les points « faux » prennent, de proche en proche, la moyenne de leurs voisins justes de la même île"""
+    im, bon, H = im.copy(), ~faux & (ile >= 0), len(im); r = np.argwhere(faux); vo = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    while len(r):
+        s, n = np.zeros(len(r), np.float32), np.zeros(len(r), np.float32); i = ile[r[:, 0], r[:, 1]]
+        for a, b in vo: y, x = np.clip(r[:, 0] + a, 0, H - 1), np.clip(r[:, 1] + b, 0, H - 1); q = bon[y, x] & (ile[y, x] == i); s += np.where(q, im[y, x], 0); n += q
+        q = n > 0
+        if not q.any(): break
+        im[r[q, 0], r[q, 1]] = s[q] / n[q]; bon[r[q, 0], r[q, 1]] = True; r = r[~q]
+    return im
+
+
+def cuire(E, G, ech=None, res=None, force=False):
+    """occlusion (caisse sans les roues, trains avec tout, chaque modèle de roue seul) et normales aux arêtes arrondies, en repère du véhicule, à la finesse RES → cuisson.npz.
+    Une pièce symétrique ne garde que l’ombre commune à ses deux côtés (sinon le silencieux, à droite, noircirait aussi la gauche) ; un point enfoui dans une autre pièce
+    prend la valeur de ses voisins : pas de tirets noirs au pied des raccords. Rayon des arêtes : M.biseau (m), sinon 2,2 mm ; jamais moins d’un point et demi, sans quoi la
+    cuisson n’est que du bruit. ech : rayons par point, 48 d’office ; sans lui, la cuisson de la même forme ressert, quelle que soit sa finesse"""
+    f = os.path.join(E.dossier, 'cuisson.npz'); res = res or RES; base = G['sig'] + '/%d/' % res
     if os.path.exists(f) and not force:
-        z = np.load(f)
-        if str(z['sig']) == G['sig']: return {k: z[k] for k in z.files}
-    noms = np.array([q['nom'] for q in E.pieces])[G['os']]; roue = np.char.startswith(noms, 'roue_'); fixe = np.isin(noms, ['caisse', 'guidon', 'volant', 'treuil']); ve = np.array([MAT[k]['verre'] for k in G['mat']]); col = G['mat'] == 'etiquette'; roues = [q for q in dict.fromkeys(noms[roue]) if (G['cuit'] & (noms == q)).any()]; une = np.isin(noms, roues); uv = G['px'] / W; uv = np.where(G['cuit'][:, None, None], uv, uv + 3.0)
-    ray = np.array([getattr(m, 'biseau', None) or (0.0030 if m.nom.startswith('pneu') else 0.0022) for m in E.moules()])[G['moule']]; ao, bi, t0 = np.zeros((res, res), np.float32), np.zeros((res, res, 3), np.float32), time.time()
+        z = np.load(f); a = str(z['sig'])
+        if a.startswith(base) and a.endswith('/2') and (ech is None or a == '%s%d/2' % (base, ech)): return {k: z[k] for k in z.files}
+    ech = ech or 48; sig = '%s%d/2' % (base, ech)
+    noms = np.array([q['nom'] for q in E.pieces])[G['os']]; roue = np.char.startswith(noms, 'roue_'); fixe = np.isin(noms, ['caisse', 'guidon', 'volant', 'treuil']); ve = np.array([MAT[k]['verre'] for k in G['mat']]); col = G['mat'] == 'etiquette'; roues = [q for q in dict.fromkeys(noms[roue]) if (G['cuit'] & (noms == q)).any()]; une = np.isin(noms, roues); 
+    ray = np.array([getattr(m, 'biseau', None) or (0.0032 if m.nom.startswith('pneu') else 0.0022) for m in E.moules()])[G['moule']]; ray = np.clip(1.6 / (G['ech'][G['ile']] * res / W + 1e-9), ray, 0.006); ao, bi, t0 = np.zeros((res, res), np.float32), np.zeros((res, res, 3), np.float32), time.time()
+    pa, ex = G['patron'], np.full(int(G['patron'].max()) + 1, -1); mc = np.full(len(ex), -1); mc[pa[G['cuit']]] = G['moule'][G['cuit']]; j = np.where(~G['cuit'] & (~roue | (G['moule'] != mc[pa])))[0]; k, i = np.unique(pa[j], return_index=True); ut = np.zeros(len(ex), bool); ut[pa[G['cuit']]] = True; ex[k[ut[k]]] = j[i[ut[k]]]; autre = np.zeros(len(pa), bool); autre[ex[ex >= 0]] = True      # le deuxième exemplaire de chaque patron : l’autre côté, ou le pneu arrière (calque de l’avant)
+
     def un(lot, cible, dist, genre, n):
-        bpy = blender(n); lot = lot & ~ve & ~col; u = np.where((cible & G['cuit'])[lot][:, None, None], uv[lot], uv[lot] % 1 + 3.0); m, N, L = noeuds(bpy, 'c'); out, b = N.new('ShaderNodeOutputMaterial'), N.new('ShaderNodeBsdfDiffuse'); L.new(b.outputs[0], out.inputs[0])
-        if genre == 'NORMAL': bv, at = N.new('ShaderNodeBevel'), N.new('ShaderNodeAttribute'); bv.samples = 12; at.attribute_name = 'rayon'; L.new(at.outputs['Fac'], bv.inputs['Radius']); L.new(bv.outputs[0], b.inputs['Normal'])
+        bpy = blender(n); lot = lot & ~ve & ~col; u = np.where(cible[lot][:, None, None], G['px'][lot] / W, 3.0 + G['px'][lot] / W); m, N, L = noeuds(bpy, 'c'); out, b = N.new('ShaderNodeOutputMaterial'), N.new('ShaderNodeBsdfDiffuse'); L.new(b.outputs[0], out.inputs[0])
+        if genre == 'NORMAL': bv, at = N.new('ShaderNodeBevel'), N.new('ShaderNodeAttribute'); bv.samples = 16; at.attribute_name = 'rayon'; L.new(at.outputs['Fac'], bv.inputs['Radius']); L.new(bv.outputs[0], b.inputs['Normal'])
         im = bpy.data.images.new('r', res, res, alpha=False, float_buffer=True, is_data=True); t = N.new('ShaderNodeTexImage'); t.image = im; N.active = t; o = maillage(bpy, 'o', G['p'][lot], G['n'][lot], u, [m], attr={'rayon': ray[lot]}); w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.light_settings.distance = dist
         bpy.context.view_layer.objects.active = o; o.select_set(True); s = bpy.context.scene; s.cycles.samples = n; s.cycles.use_adaptive_sampling = False; s.render.bake.margin = 0; s.render.bake.use_clear = True; k = dict(normal_space='OBJECT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z') if genre == 'NORMAL' else {}
         bpy.ops.object.bake(type=genre, margin=0, use_clear=True, **k); r = np.empty(res * res * 4, np.float32); im.pixels.foreach_get(r); return r.reshape(res, res, 4)[::-1, :, :3]
     T_, _, _ = _tampon(G['px'][np.where(G['cuit'])[0]] * (res / W), np.ones((int(G['cuit'].sum()), 3)), res, res, False); qui = np.where(T_ >= 0, np.where(G['cuit'])[0][T_], -1).reshape(res, res)
     for nom, lot, cible, dist in [('caisse', ~roue, fixe, 0.45), ('trains', np.ones(len(roue), bool), ~fixe & ~roue, 0.22)] + [(q, noms == q, noms == q, 0.13) for q in roues]:      # une roue par modèle de pneu ou de jante
-        r = un(lot, cible, dist, 'AO', ech)[..., 0]; m = (qui >= 0) & cible[qui]; ao[m] = r[m]; print('   occlusion %-8s %.0f s, moyenne %.2f' % (nom, time.time() - t0, r[m].mean()), flush=True)
-    r = un(~roue | une, np.ones(len(roue), bool), 1.0, 'NORMAL', max(12, ech // 4)) * 2 - 1; bi = np.stack([r[..., 0], r[..., 2], -r[..., 1]], -1); print('   arêtes %.0f s' % (time.time() - t0), flush=True); m = (qui >= 0) & col[qui]; ao[m] = 0.94; bi[m] = _nn(G['n'][qui[m]].mean(1))       # étiquettes : ni ombre portée, ni ombre reçue
-    z = dict(ao=ao, biseau=bi.astype(np.float16), sig=G['sig']); np.savez_compressed(f, **z); return z
+        r = un(lot, cible & G['cuit'], dist, 'AO', ech)[..., 0]; m = (qui >= 0) & cible[qui]
+        ici = np.zeros(len(ex), bool); ici[pa[cible & G['cuit']]] = True; au = autre & ici[pa]
+        if au.any(): s = un(np.isin(noms, noms[au]) if roue[au].any() else lot, au, dist, 'AO', ech)[..., 0]; d = np.abs(s - r); r = np.where(ex[pa[qui]] >= 0, (r + s + d * marche(0.10, 0.30, d)) / 2, r)          # semblables : la moyenne ; différents : le plus clair
+        ao[m] = r[m]; print('   occlusion %-8s %.0f s, moyenne %.2f' % (nom, time.time() - t0, r[m].mean()), flush=True)
+    ao = _deterrer(ao, np.where(qui >= 0, G['ile'][qui], -1), (ao < 0.045) & (qui >= 0) & ~ve[qui]); r = un(~roue | une, G['cuit'], 1.0, 'NORMAL', max(16, ech * 3 // 4)) * 2 - 1; bi = np.stack([r[..., 0], r[..., 2], -r[..., 1]], -1); print('   arêtes %.0f s' % (time.time() - t0), flush=True); m = (qui >= 0) & col[qui]; ao[m] = 0.94; bi[m] = _nn(G['n'][qui[m]].mean(1))       # étiquettes : ni ombre portée, ni ombre reçue
+    z = dict(ao=ao, biseau=bi.astype(np.float16), sig=sig); np.savez_compressed(f, **z); return z
 
 
 # ===================================================================== peinture (deux fois plus fine que la carte livrée)
@@ -1507,7 +1748,7 @@ def fbm(p, f=1.0, oct=4, graine=0, lac=2.03):
 def marche(a, b, x): x = np.clip((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x)
 
 
-POUSSIERE = lin(np.array((158, 138, 113)) / 255.0)
+POUSSIERE = lin(np.array((140, 126, 106)) / 255.0)
 
 
 class Zone:
@@ -1540,12 +1781,12 @@ def _detail(Z, d, pas):
         if not len(k): return
         e = _n(np.cross(n, (0.13, 1, 0.21) if abs(n[1]) < 0.9 else (1, 0.1, 0.13))); f = np.cross(n, e); x, y = q @ e, q @ f; rho = np.hypot(x, y); hx = lambda x, y: np.maximum.reduce([np.abs(x), np.abs(x * 0.5 + y * 0.8660), np.abs(x * 0.5 - y * 0.8660)]); t = d['tete']; b = max(0.12 * r, pas * 0.7); co = d['coul']
         if t == 'trou': f = 1 - lis(r - pas * 0.5, r + pas * 0.5, rho); Z.col[k] *= (1 - 0.94 * f)[:, None]; Z.occ[k] *= 1 - 0.85 * f; Z.h[k] -= f * r * 0.9; return
-        ext = {'six': 1.45, 'btr': 1.0, 'croix': 1.0, 'agrafe': 1.0}[t] * r; f = 1 - lis(ext - b * 0.5, ext + b * 0.5, rho); an = np.exp(-np.clip(rho - ext, 0, None) / (0.30 * r)) * (1 - f); Z.occ[k] *= 1 - 0.55 * an; Z.sale[k] += 0.45 * an
-        co = lin(np.array(co if co is not None else {'six': (146, 143, 134), 'btr': (58, 58, 60), 'croix': (44, 44, 46), 'agrafe': (26, 26, 27)}[t]) / 255.0); Z.col[k] += (co - Z.col[k]) * f[:, None]; Z.rug[k] += ({'six': 0.40, 'btr': 0.38, 'croix': 0.45, 'agrafe': 0.52}[t] - Z.rug[k]) * f
+        ext = {'six': 1.45, 'btr': 1.0, 'croix': 1.0, 'agrafe': 1.0}[t] * r; f = 1 - lis(ext - b * 0.5, ext + b * 0.5, rho); an = np.exp(-np.clip(rho - ext, 0, None) / (0.30 * r)) * (1 - f); Z.occ[k] *= 1 - (0.40 if t == 'agrafe' else 0.55) * an; Z.sale[k] += 0.45 * an
+        co = lin(np.array(co if co is not None else {'six': (146, 143, 134), 'btr': (58, 58, 60), 'croix': (44, 44, 46), 'agrafe': (50, 50, 52)}[t]) / 255.0); Z.col[k] += (co - Z.col[k]) * f[:, None]; Z.rug[k] += ({'six': 0.40, 'btr': 0.38, 'croix': 0.45, 'agrafe': 0.40}[t] - Z.rug[k]) * f
         if t == 'six': g_ = 1 - lis(r - b, r + b * 0.4, hx(x, y)); Z.h[k] += r * 0.13 * f + r * 0.62 * g_; Z.col[k] *= (1 - 0.35 * np.clip(f - g_, 0, 1) * (rho < 1.2 * r))[:, None]
         elif t == 'btr': g_ = 1 - lis(r * 0.44, r * 0.60, hx(x, y)); Z.h[k] += r * 0.42 * lis(0, 0.5, (ext - rho) / r) - r * 0.45 * g_; Z.col[k] *= (1 - 0.88 * g_)[:, None]; Z.occ[k] *= 1 - 0.6 * g_
         elif t == 'croix': g_ = np.maximum((np.abs(x) < 0.16 * r + pas * 0.3) & (np.abs(y) < 0.62 * r), (np.abs(y) < 0.16 * r + pas * 0.3) & (np.abs(x) < 0.62 * r)) * 1.0; Z.h[k] += r * 0.30 * np.sqrt(np.clip(1 - (rho / ext) ** 2, 0, 1)) - r * 0.25 * g_; Z.col[k] *= (1 - 0.8 * g_)[:, None]
-        else: g_ = np.exp(-((rho - 0.52 * r) / (0.10 * r + pas * 0.25)) ** 2); Z.h[k] += r * 0.26 * lis(0, 0.35, (ext - rho) / r) - r * 0.10 * g_; Z.col[k] *= (1 - 0.6 * g_)[:, None]
+        else: g_ = np.exp(-((rho - 0.52 * r) / (0.10 * r + pas * 0.25)) ** 2); Z.h[k] += r * 0.22 * lis(0, 0.30, (ext - rho) / r) + r * 0.09 * np.clip(1 - (rho / ext) ** 2, 0, 1) - r * 0.09 * g_; Z.col[k] *= (1 - 0.5 * g_)[:, None]
         return
     if g in ('ligne', 'cordon', 'couture'):
         e, s, q = dist_ligne(P, d['pts'], d['ferme']); ho = (q * N).sum(1); e = np.sqrt(np.clip(e * e - ho * ho, 0, None))                       # l’écart se mesure le long de la surface : les facettes passent à quelques millimètres de la courbe
@@ -1574,53 +1815,81 @@ def _detail(Z, d, pas):
         Z.col[k] = Z.col[k] * (1 - v[:, 3:]) + v[:, :3]; Z.rug[k] += (d['rug'] - Z.rug[k]) * v[:, 3]; Z.h[k] += d['relief'] * v[:, 3]
 
 
+def repeindre(E):
+    """la dernière peinture, telle qu’elle a été mise en réserve → (base, haute finesse)"""
+    z = np.load(os.path.join(E.dossier, 'peinture.npz')); return tuple({k: z[k + s].astype(np.float32) / 255 if k in ('col', 'occ', 'rug') else (z[k + s].astype(np.float32) - 128) / 127 for k in ('col', 'nx', 'ny', 'occ', 'rug')} for s in ('', 'H'))
+
+
 def peindre(E, G, cu, sur=2):
-    """couleur, normales, occlusion et rugosité des patrons → images de travail à la taille livrée (W) : dict(col sRGB, nx, ny, occ, rug, plein)"""
+    """couleur, normales, occlusion et rugosité des patrons, peintes « sur » fois plus fin que RES, moule par moule → (base à la taille W, haute finesse à la taille RES),
+    chacune dict(col sRGB, nx, ny, occ, rug, plein)"""
     import cv2
-    t0 = time.time(); n = W * sur; ic = np.where(G['cuit'])[0]; T_, B, _ = _tampon(G['px'][ic] * sur, np.ones((len(ic), 3)), n, n, False); idx = np.where(T_ >= 0)[0]; o = np.argsort(G['moule'][ic][T_[idx]], kind='stable'); idx = idx[o]; tr = ic[T_[idx]]; u, v = B[idx, 0].astype(np.float32)[:, None], B[idx, 1].astype(np.float32)[:, None]
-    bar = lambda A: (A[tr, 0].astype(np.float32) * (1 - u - v) + A[tr, 1].astype(np.float32) * u + A[tr, 2].astype(np.float32) * v); Pv, Nv = bar(G['p']), _nn(bar(G['n'])); ms = E.moules(); mo = G['moule'][tr]; mats = sorted(set(G['mat'])); qm = np.array([mats.index(k) for k in G['mat']])[tr]
-    yy, xx = idx // n, idx % n
-    pl = np.zeros((W, W), np.uint8); pl[(yy // sur), (xx // sur)] = 1; ao = _boucher(cu['ao'].astype(np.float32), cu['ao'] > 0); ao = cv2.bilateralFilter(ao, 5, 0.10, 1.6); bi = cu['biseau'].astype(np.float32); bi = _boucher(bi, np.abs(np.linalg.norm(bi, axis=2) - 1) < 0.25)
-    lisse_ = lambda im: _lire(im, xx, yy, n)
-    Z = Zone(); Z.occ = np.ones(len(idx), np.float32); Z.ao = lisse_(ao); bn = _nn(lisse_(bi)); arete = 1 - np.clip((bn * Nv).sum(1), 0, 1); bn = np.where((arete > 0.5)[:, None], Nv, bn); arete = np.where(arete > 0.5, 0, arete)
-    C = np.array([MAT[k]['coul'] for k in mats], np.float32); get = lambda c: np.array([MAT[k][c] for k in mats], np.float32)[qm]; b1, b2 = fbm(Pv, 5.0, 3, 3), fbm(Pv, 38.0, 3, 11); Z.col = C[qm] * (1 + get('alea') * ((b1 - 0.5) * 2.6 + (b2 - 0.5) * 1.8))[:, None].astype(np.float32); Z.rug = get('rug') + get('var') * ((b1 - 0.5) * 1.2 + (b2 - 0.5) * 1.6); Z.h = np.zeros(len(idx), np.float32); Z.sale = np.zeros(len(idx), np.float32); ec = G['ech'][G['ile'][tr]].astype(np.float32) * sur; car = np.zeros(len(tr), int)
-    print('   %d points, %.0f %% de la carte, préparés en %.0f s' % (len(idx), 100 * len(idx) / n / n, time.time() - t0), flush=True)
-    for k, M in enumerate(ms):                                                                 # détails, moule par moule
-        a, b = np.searchsorted(mo, [k, k + 1])
+    t0 = time.time(); n = RES * sur; ic = np.where(G['cuit'])[0]; T_, B, _ = _tampon(G['px'][ic] * (n / W), np.ones((len(ic), 3)), n, n, False); idx = np.where(T_ >= 0)[0]; tr = ic[T_[idx]]; bc = B[idx].astype(np.float32); del T_, B; o = np.argsort(G['moule'][tr], kind='stable'); idx, tr, bc = idx[o].astype(np.int32), tr[o].astype(np.int32), bc[o]; mo = G['moule'][tr]
+    ao = _boucher(cu['ao'].astype(np.float32), cu['ao'] > 0); q = RES // W; ao = cv2.bilateralFilter(cv2.bilateralFilter(ao, 3 + 2 * q, 0.12, 1.1 * q), 3 + 2 * q, 0.07, 1.1 * q); bi = cu['biseau'].astype(np.float32); bi = _boucher(bi, np.abs(np.linalg.norm(bi, axis=2) - 1) < 0.25); bi = _nn(cv2.bilateralFilter(bi, 5, 0.22, 1.2)).astype(np.float32)
+    A = {k: np.zeros((RES, RES) + f, np.float32) for k, f in (('p', ()), ('col', (3,)), ('no', (3,)), ('rug', ()), ('occ', ()))}; print('   %d points, %.0f %% de la carte, préparés en %.0f s' % (len(idx), 100 * len(idx) / n / n, time.time() - t0), flush=True)
+    co = np.searchsorted(mo, np.arange(len(E.moules()) + 1)); a = 0
+    while a < len(co) - 1:                                                                     # par paquets de moules, pour tenir en mémoire
+        b = a + 1
+        while b < len(co) - 1 and co[b + 1] - co[a] < 2400000: b += 1
+        if co[b] > co[a]: _peindre_lot(E, G, range(a, b), idx[co[a]:co[b]], tr[co[a]:co[b]], bc[co[a]:co[b]], ao, bi, n, A)
+        a = b
+    r = [_carte(A, W), _carte(A, RES)]
+    np.savez_compressed(os.path.join(E.dossier, 'peinture.npz'), **{k + s: (v * 255 + 0.5).astype(np.uint8) if k in ('col', 'occ', 'rug') else np.round(v * 127 + 128).astype(np.uint8) if k in ('nx', 'ny') else v for q, s in zip(r, ('', 'H')) for k, v in q.items()}, sig=G['sig'])
+    cv2.imwrite(os.path.join(E.dossier, 'couleur.png'), (r[0]['col'][..., ::-1] * 255 + 0.5).astype(np.uint8)); cv2.imwrite(os.path.join(E.dossier, 'relief.png'), planche_relief(r[0])); print('   peint en %.0f s' % (time.time() - t0), flush=True); return r
+
+
+def _peindre_lot(E, G, moules, idx, tr, bc, ao, bi, n, A):
+    """les points de quelques moules (idx : place sur la grille n × n, tr : triangle, bc : coordonnées barycentriques) : matière, détails, usure, terre, relief → sommes A"""
+    import cv2
+    u, v = bc[:, :1], bc[:, 1:]; bar = lambda X: X[tr, 0].astype(np.float32) * (1 - u - v) + X[tr, 1].astype(np.float32) * u + X[tr, 2].astype(np.float32) * v; Pv, Nv = bar(G['p']), _nn(bar(G['n'])).astype(np.float32); ms = E.moules(); mo = G['moule'][tr]; mats = sorted(set(G['mat'][tr])); qm = np.zeros(len(G['mat']), np.int32)
+    for k, q in enumerate(mats): qm[G['mat'] == q] = k
+    qm = qm[tr]; yy, xx = idx // n, idx % n; Z = Zone(); N_ = len(idx); Z.occ = np.ones(N_, np.float32); Z.ao = _lire(ao, xx, yy, n).astype(np.float32); bn = _nn(_lire(bi, xx, yy, n)).astype(np.float32); arete = 1 - np.clip((bn * Nv).sum(1), 0, 1); w = (marche(0.0006, 0.0030, arete) * (arete < 0.5))[:, None].astype(np.float32); bn = _nn(Nv + (bn - Nv) * w).astype(np.float32); arete = np.where(arete > 0.5, 0, arete)          # pas de biseau là où la forme est déjà lisse : ce ne serait que du bruit
+    libre = np.array([q['nom'] != 'caisse' and not q['nom'].startswith('roue_') and q['nom'] != 'guidon' for q in E.pieces])[G['os']][tr]; Z.ao = 0.07 + 0.93 * Z.ao; Z.ao[libre] = 0.32 + 0.68 * Z.ao[libre]          # le jour renvoyé par le sol et les tôles ; les trains bougent : leur ombre du repos ne vaut qu’en partie ailleurs
+    for k in moules:
+        m_ = ms[k].ao_min
+        if m_: q = mo == k; Z.ao[q] = m_ + (1 - m_) * Z.ao[q]                                  # M.ao_min : pièces qui sortent d’une autre en bougeant, creux où l’on doit voir la mécanique
+    C = np.array([MAT[k]['coul'] for k in mats], np.float32); get = lambda c: np.array([MAT[k][c] for k in mats], np.float32)[qm]; b1, b2 = fbm(Pv, 5.0, 3, 3), fbm(Pv, 38.0, 3, 11); Z.col = C[qm] * (1 + get('alea') * ((b1 - 0.5) * 2.6 + (b2 - 0.5) * 1.8))[:, None].astype(np.float32); Z.rug = (get('rug') + get('var') * ((b1 - 0.5) * 1.2 + (b2 - 0.5) * 1.6)).astype(np.float32); Z.h, Z.sale = np.zeros((2, N_), np.float32); ec = (G['ech'][G['ile'][tr]] * (n / W)).astype(np.float32)
+    for k in moules:                                                                           # détails, moule par moule
+        a, b = np.searchsorted(mo, [k, k + 1]); M = ms[k]
         if a == b: continue
-        f = M.fini(); fa = G['face'][tr[a:b]]; z = Zone(); s_ = slice(a, b); m = E.poses[int(G['pose'][tr[a]])]['m']; im = np.linalg.inv(m); z.Pv, z.Nv, z.P, z.N = Pv[s_], Nv[s_], app(im, Pv[s_]), appn(im, Nv[s_]); z.col, z.rug, z.h, z.occ, z.sale, z.ao = Z.col[s_], Z.rug[s_], Z.h[s_], Z.occ[s_], Z.sale[s_], Z.ao[s_]; z.carte = f['carte'][fa]; pas = 1 / float(np.median(ec[s_]))
-        for q in mats:
+        f = M.fini(); fa = G['face'][tr[a:b]]; z = Zone(); s_ = slice(a, b); im = np.linalg.inv(E.poses[int(G['pose'][tr[a]])]['m']); z.Pv, z.Nv, z.P, z.N = Pv[s_], Nv[s_], app(im, Pv[s_]), appn(im, Nv[s_]); z.col, z.rug, z.h, z.occ, z.sale, z.ao = Z.col[s_], Z.rug[s_], Z.h[s_], Z.occ[s_], Z.sale[s_], Z.ao[s_]; z.carte = f['carte'][fa]; pas = 1 / float(np.median(ec[s_]))
+        for i, q in enumerate(mats):
             if MAT[q]['f'] is not None:
-                w = np.where(qm[s_] == mats.index(q))[0]
+                w = np.where(qm[s_] == i)[0]
                 if len(w): y = Zone(); [setattr(y, c, getattr(z, c)[w]) for c in ('P', 'N', 'Pv', 'Nv', 'col', 'rug', 'h', 'occ', 'sale', 'carte', 'ao')]; MAT[q]['f'](y); [getattr(z, c).__setitem__(w, getattr(y, c)) for c in ('col', 'rug', 'h', 'occ', 'sale')]
         for d in M.details: _detail(z, d, pas)
         if M.peinture: M.peinture(z)
-    # usure des arêtes, puis poussière : creux, dessus, bas de caisse
-    us = np.zeros((len(mats), 4), np.float32)
-    for i, q in enumerate(mats):
-        if MAT[q]['usure']: us[i] = (*lin(np.array(MAT[q]['usure'][0], float) / 255), MAT[q]['usure'][1])
-    b3 = fbm(Pv, 90.0, 2, 29); w = marche(0.012, 0.09, arete) * marche(0.55, 0.85, Z.ao) * marche(0.42, 0.66, b1 * 0.4 + b3 * 0.6) * us[qm, 3]; Z.col += (us[qm, :3] - Z.col) * w[:, None]; Z.rug += (0.42 - Z.rug) * w * 0.5
-    cr = 1 - Z.ao * Z.occ; tourne = np.array([q['nom'].startswith('roue_') for q in E.pieces])[G['os']][tr]; bas = np.where(tourne, 0.9, marche(0.95, 0.25, Pv[:, 1])); ha = np.where(tourne, 0.0, np.clip(Nv[:, 1], 0, 1)); liv = get('livree') > 0
-    po = get('sale') * np.clip((0.03 + 0.34 * marche(0.45, 1.0, cr) + 0.13 * ha + 0.24 * bas + 0.8 * Z.sale) * (0.15 + 1.7 * fbm(Pv, 16.0, 4, 41)), 0, 1); po = np.where(liv, po * 0.55, po); ecl = marche(0.745, 0.83, bruit(Pv, 170.0, 61) * 0.5 + bruit(Pv, 57.0, 67) * 0.5) * bas * marche(0.47, 0.64, fbm(Pv, 7.0, 3, 83)) * (get('sale') > 0.25) * ~tourne; po = np.clip(po + 0.45 * ecl, 0, 1)           # éclaboussures sèches
-    w = np.where(liv)[0]; q = Pv[w] @ np.array([[0.93, 0.22, 0.30], [-0.31, 0.90, 0.28], [-0.21, -0.36, 0.91]]).T; ra = marche(0.80, 0.90, bruit(q * (4.0, 210.0, 210.0), 1.0, 71)) * marche(0.52, 0.75, bruit(q, 9.0, 73)); Z.col[w] += (0.80 - Z.col[w]) * (0.16 * ra)[:, None]; Z.rug[w] += 0.12 * ra                         # rayures de branches
-    Z.col += (POUSSIERE.astype(np.float32) * (0.85 + 0.3 * b2)[:, None] - Z.col) * (po * 0.62)[:, None]; Z.rug += (0.88 - Z.rug) * np.clip(po * 1.15, 0, 1)
-    gr = get('grain'); Z.h += gr * (bruit(Pv, 420.0, 5) - 0.5)
+    # usure des arêtes, puis terre sèche : dans les creux d’abord, un voile sur les dessus et les bas de caisse, quelques éclaboussures
+    us = np.array([(*lin(np.array(MAT[q]['usure'][0], float) / 255), MAT[q]['usure'][1]) if MAT[q]['usure'] else (0, 0, 0, 0) for q in mats], np.float32); b3 = fbm(Pv, 90.0, 2, 29); w = marche(0.012, 0.09, arete) * marche(0.55, 0.85, Z.ao) * marche(0.42, 0.66, b1 * 0.4 + b3 * 0.6) * us[qm, 3]; Z.col += (us[qm, :3] - Z.col) * w[:, None]; Z.rug += (0.42 - Z.rug) * w * 0.5
+    oc = Z.ao * Z.occ; oc = np.where(libre, oc * 0.8, oc); tourne = np.array([q['nom'].startswith('roue_') for q in E.pieces])[G['os']][tr]; bas = np.where(tourne, 0.8, marche(0.85, 0.28, Pv[:, 1])); ha = np.where(tourne, 0.0, np.clip(Nv[:, 1], 0, 1)); liv = get('livree') > 0; sale = get('sale')
+    po = sale * np.clip((0.02 + 0.62 * marche(0.55, 0.12, oc) + (0.06 + 0.30 * libre) * ha + 0.15 * bas + 0.75 * Z.sale) * (0.20 + 1.6 * fbm(Pv, 16.0, 4, 41)), 0, 1); ecl = marche(0.750, 0.83, bruit(Pv, 170.0, 61) * 0.5 + bruit(Pv, 57.0, 67) * 0.5) * bas * marche(0.50, 0.66, fbm(Pv, 7.0, 3, 83)) * (sale > 0.25) * ~tourne; po = np.clip(po + 0.35 * ecl, 0, 1)
+    w = np.where(liv)[0]; q = Pv[w] @ np.array([[0.93, 0.22, 0.30], [-0.31, 0.90, 0.28], [-0.21, -0.36, 0.91]]).T; ra = marche(0.80, 0.90, bruit(q * (4.0, 210.0, 210.0), 1.0, 71)) * marche(0.52, 0.75, bruit(q, 9.0, 73)); Z.col[w] += (0.80 - Z.col[w]) * (0.14 * ra)[:, None]; Z.rug[w] += 0.12 * ra                         # rayures de branches
+    te = POUSSIERE.astype(np.float32) * (0.85 + 0.3 * b2)[:, None]; te[w] = (0.86, 0.80, 0.72); Z.col += (te - Z.col) * (po * np.where(liv, 0.34, 0.62))[:, None]; Z.rug += (0.90 - Z.rug) * np.clip(po * 1.15, 0, 1)                                 # sur la livrée, la teinte viendra multiplier : la terre n’y est qu’un éclaircissement
     # relief → normales, dans le repère (u, v) de la carte ; pentes en m/m
-    H = np.zeros((n, n), np.float32); H[yy, xx] = Z.h; I = np.full((n, n), -1, np.int32); I[yy, xx] = G['ile'][tr]; pe = []; fl = lambda im: cv2.GaussianBlur(im, (0, 0), 0.8); H = fl(H) / np.maximum(fl((I >= 0).astype(np.float32)), 1e-3)
-    for ax, (dy, dx) in ((0, (0, 1)), (1, (1, 0))):
-        y1, x1, y0, x0 = np.clip(yy + dy, 0, n - 1), np.clip(xx + dx, 0, n - 1), np.clip(yy - dy, 0, n - 1), np.clip(xx - dx, 0, n - 1); a, b = I[y1, x1] == I[yy, xx], I[y0, x0] == I[yy, xx]; c = H[yy, xx]; d1, d0 = np.where(a, H[y1, x1] - c, 0), np.where(b, c - H[y0, x0], 0); pe.append((d1 + d0) / np.maximum(a.astype(np.float32) + b, 1) * ec)
-    q0, q1, q2 = G['px'][:, 0], G['px'][:, 1], G['px'][:, 2]; e1, e2 = G['p'][:, 1] - G['p'][:, 0], G['p'][:, 2] - G['p'][:, 0]; d1, d2 = q1 - q0, q2 - q0; de = _x2(d1, d2); de = np.where(np.abs(de) < 1e-9, 1e-9, de)[:, None]; Tu = _nn((e1 * d2[:, 1:] - e2 * d1[:, 1:]) / de); Tv = _nn((e2 * d1[:, :1] - e1 * d2[:, :1]) / de)
-    tu, tv = Tu[tr], Tv[tr]; tu = _nn(tu - Nv * (tu * Nv).sum(1)[:, None]); tv = _nn(tv - Nv * (tv * Nv).sum(1)[:, None]); no = np.stack([(bn * tu).sum(1) - np.clip(pe[0], -1.6, 1.6), (bn * tv).sum(1) - np.clip(pe[1], -1.6, 1.6), np.clip((bn * Nv).sum(1), 0.15, 1)], -1); no = _nn(no)
-    # réduction à la taille livrée ; la dispersion des normales passe en rugosité
-    po_ = np.zeros((n, n), np.float32); po_[yy, xx] = 1
-    def reduire(A): im = np.zeros((n, n) + A.shape[1:], np.float32); im[yy, xx] = A; k = cv2.resize(po_, (W, W), interpolation=cv2.INTER_AREA); r = cv2.resize(im, (W, W), interpolation=cv2.INTER_AREA); return r / np.maximum(k, 1e-6)[..., None] if A.ndim > 1 else r / np.maximum(k, 1e-6)
-    pl = cv2.resize(po_, (W, W), interpolation=cv2.INTER_AREA) > 0.01; nm = reduire(no); lg = np.linalg.norm(nm, axis=2); ru = np.clip(reduire(np.clip(Z.rug, 0.04, 1)), 0.04, 1); ru = np.clip(np.sqrt(ru ** 2 + np.clip(1 - lg, 0, 0.3) * 0.9), 0.04, 1); nm = nm / np.maximum(lg, 1e-6)[..., None]; f = lambda a: _boucher(a.astype(np.float32), pl)
-    r = dict(col=srgb(f(reduire(np.clip(Z.col, 0, 1)))), nx=f(nm[..., 0]), ny=f(nm[..., 1]), occ=f(np.clip(reduire(Z.ao * (0.25 + 0.75 * Z.occ)), 0, 1)), rug=f(ru), plein=pl)
-    for P in {id(q['loin'].emprunt): q['loin'].emprunt for q in E.poses if isinstance(q['loin'], Maille)}.values():     # sous les crampons, que personne ne voit, la carcasse porte leur image : c’est ce que montre le pneu de loin
-        k = G['moule'] == ms.index(P if P.modele is None else P.modele); il = G['ile'][np.where(k)[0][0]]; red = lambda m: cv2.resize(m.astype(np.float32), (W, W), interpolation=cv2.INTER_AREA) > 0.99; so = cv2.erode((red(I == il) & (r['occ'] < 0.10)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0; au = red(np.isin(I, np.setdiff1d(np.unique(G['ile'][k]), [il]))) & (r['occ'] > 0.8)
-        if so.any() and au.any(): r['col'][so] = np.median(r['col'][au], 0); r['rug'][so] = np.median(r['rug'][au]); r['occ'][so] = 0.92
-    np.savez_compressed(os.path.join(E.dossier, 'peinture.npz'), **{k: (v * 255 + 0.5).astype(np.uint8) if k in ('col', 'occ', 'rug') else np.round(v * 127 + 128).astype(np.uint8) if k in ('nx', 'ny') else v for k, v in r.items()}, sig=G['sig'])
-    cv2.imwrite(os.path.join(E.dossier, 'couleur.png'), (r['col'][..., ::-1] * 255 + 0.5).astype(np.uint8)); cv2.imwrite(os.path.join(E.dossier, 'relief.png'), planche_relief(r)); print('   peint en %.0f s' % (time.time() - t0), flush=True); return r
+    H = np.zeros((n, n), np.float32); H[yy, xx] = Z.h; I = np.full((n, n), -1, np.int32); I[yy, xx] = G['ile'][tr]; fl = lambda im: cv2.GaussianBlur(im, (0, 0), 0.8); H = fl(H) / np.maximum(fl((I >= 0).astype(np.float32)), 1e-3); pe = []
+    for dy, dx in ((0, 1), (1, 0)): y1, x1, y0, x0 = np.minimum(yy + dy, n - 1), np.minimum(xx + dx, n - 1), np.maximum(yy - dy, 0), np.maximum(xx - dx, 0); i = I[yy, xx]; a, b = I[y1, x1] == i, I[y0, x0] == i; c = H[yy, xx]; pe.append((np.where(a, H[y1, x1] - c, 0) + np.where(b, c - H[y0, x0], 0)) / np.maximum(a.astype(np.float32) + b, 1) * ec)
+    del H, I; q0, q1, q2 = (G['px'][:, i] for i in range(3)); e1, e2 = G['p'][:, 1] - G['p'][:, 0], G['p'][:, 2] - G['p'][:, 0]; d1, d2 = q1 - q0, q2 - q0; de = _x2(d1, d2); de = np.where(np.abs(de) < 1e-9, 1e-9, de)[:, None]; tu, tv = _nn((e1 * d2[:, 1:] - e2 * d1[:, 1:]) / de)[tr], _nn((e2 * d1[:, :1] - e1 * d2[:, :1]) / de)[tr]
+    tu = _nn(tu - Nv * (tu * Nv).sum(1)[:, None]); tv = _nn(tv - Nv * (tv * Nv).sum(1)[:, None]); no = _nn(np.stack([(bn * tu).sum(1) - np.clip(pe[0], -1.6, 1.6), (bn * tv).sum(1) - np.clip(pe[1], -1.6, 1.6), np.clip((bn * Nv).sum(1), 0.15, 1)], -1)); im = np.zeros((n, n), np.float32)
+    def somme(v): im[:] = 0; im[yy, xx] = v; return cv2.resize(im, (RES, RES), interpolation=cv2.INTER_AREA)
+    A['p'] += somme(1.0); A['rug'] += somme(np.clip(Z.rug, 0.04, 1)); A['occ'] += somme(np.clip(Z.ao * (0.25 + 0.75 * Z.occ), 0, 1))
+    for i in range(3): A['col'][..., i] += somme(np.clip(Z.col[:, i], 0, 1)); A['no'][..., i] += somme(no[:, i])
+
+
+def _carte(A, t):
+    """sommes de la peinture → images de côté t ; la dispersion des normales passe en rugosité"""
+    import cv2
+    pn = A['p']
+    if len(pn) != t:                                                                           # un léger flou du relief avant de réduire : sans lui, les rainures obliques perlent
+        q = lambda v: cv2.resize(v, (t, t), interpolation=cv2.INTER_AREA); fl = lambda v: q(cv2.GaussianBlur(v, (0, 0), 0.42 * len(v) / t)); A = dict({k: q(v) for k, v in A.items() if k != 'no'}, no=fl(A['no'])); pn = fl(pn)
+    pl = A['p'] > 0.01; d = np.maximum(A['p'], 1e-6); f = lambda a: _boucher(a.astype(np.float32), pl); nm = A['no'] / np.maximum(pn, 1e-6)[..., None]; lg = np.linalg.norm(nm, axis=2); ru = np.clip(A['rug'] / d, 0.04, 1); ru = np.clip(np.sqrt(ru ** 2 + np.clip(1 - lg, 0, 0.3) * 0.9), 0.04, 1); nm = nm / np.maximum(lg, 1e-6)[..., None]
+    return dict(col=srgb(f(A['col'] / d[..., None])), nx=f(nm[..., 0]), ny=f(nm[..., 1]), occ=f(np.clip(A['occ'] / d, 0, 1)), rug=f(ru), plein=pl)
+
+
+def haute_finesse(E, R, qualite=98):
+    """les mêmes cartes à la finesse RES, en textures compressées ASTC (§ 3.4) → <id>-hd.bin : couleur, relief (normale x, normale y, occlusion, rugosité), mêmes uv"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import images
+    u = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8); o = lambda a: np.clip(np.round(a * 127 + 128), 1, 255).astype(np.uint8); t = time.time(); p = images.Paquet(vehicule=E.id); a = p.image('couleur', np.dstack([u(R['col']), np.full(R['nx'].shape, 255, np.uint8)]), bloc=8, srgb=True, qualite=qualite)
+    b = p.image('relief', np.dstack([o(R['nx']), o(R['ny']), u(R['occ']), u(R['rug'])]), bloc=6, genre='normale', qualite=qualite); f = os.path.join(SORTIE, E.id + '-hd.bin'); print('   %s : %.2f Mo (couleur %.2f, relief %.2f ; budget 4,5), %.0f s' % (os.path.basename(f), p.ecrire(f) / 1e6, a / 1e6, b / 1e6, time.time() - t)); return f
 
 
 def _lire(im, x, y, n):
@@ -1688,15 +1957,52 @@ def poser_points(p, n, os_, X):
     return p, n
 
 
+def _emprunt(M, source, carte):
+    """carte d’un moule de loin : une couleur unie, prise au milieu de la plus grande face de la carte « carte » du moule « source »"""
+    c = M.carte(source.cartes[carte]['mat']); M.cartes[c]['source'] = carte; M.emprunt = source; return c
+
+
 # ===================================================================== modèle de loin
-def pneu_loin(P, r, l, jante, creux=0.016, pas=16, n=12):
-    """pneu simplifié : quatre bandes tournées qui reprennent le patron de la carcasse du pneu P (à donner en loin=…)"""
-    M = Maille(P.nom + '_loin'); M.emprunt = P; w, rj = l / 2, jante / 2; rc = r - creux * 0.35; q = [0, 3, 5, 7]; fin = np.array([(0, rc), (0.80 * w, rc - 0.010), (0.955 * w, rj + (r - creux - rj) * 0.40), (l * 0.37, rj + 0.008)]); src = P.fini(); c0 = src['carte'][0]; uv = src['uv'][(src['carte'] == c0) & src['maitre']].reshape(-1, 2); u0, u1 = uv[:, 0].min(), uv[:, 0].max(); v = np.linspace(uv[:, 1].min(), uv[:, 1].max(), 4); c = M.carte('gomme')
+def pneu_loin(P, r, l, jante, creux=0.019, n=12):
+    """pneu de loin : trois bandes par côté, à la couleur des crampons puis du flanc du pneu P (à donner en loin=…) ; 144 triangles"""
+    M = Maille(P.nom + '_loin'); w, rj = l / 2, jante / 2; rc = r - creux * 0.35; fin = np.array([(0, rc), (0.80 * w, rc - 0.010), (0.955 * w, rj + (r - creux - rj) * 0.45), (l * 0.37, rj + 0.012)]); cs = [_emprunt(M, P, q) for q in (2, 1, 1)]; nx = [(0.0, 1.0), (0.50, 0.866), (0.9985, 0.055), (0.916, -0.40)]
     for sg in (1, -1):
-        ids = [[M.som((x * sg, rr * math.cos(a), rr * math.sin(a))) for a in np.linspace(0, 2 * np.pi, n + 1)[:-1]] for x, rr in fin]; nx = [0.0, 0.55, 0.95, 0.80]
+        ids = [[M.som((x * sg, rr * math.cos(a), rr * math.sin(a))) for a in np.linspace(0, 2 * np.pi, n + 1)[:-1]] for x, rr in fin]
         for k in range(3):
             for j in range(n):
-                a = [2 * math.pi * j / n, 2 * math.pi * (j + 1) / n]; f = [ids[k][j], ids[k][(j + 1) % n], ids[k + 1][(j + 1) % n], ids[k + 1][j]]; t = [(u0, v[k]), (u1, v[k]), (u1, v[k + 1]), (u0, v[k + 1])]; no = [_n((nx[k + e] * sg, math.sqrt(1 - nx[k + e] ** 2) * math.cos(a[g]), math.sqrt(1 - nx[k + e] ** 2) * math.sin(a[g]))) for g, e in ((0, 0), (1, 0), (1, 1), (0, 1))]; q_ = slice(None, None, 1 if sg > 0 else -1); M.face(f[q_], c, t[q_], no[q_])
+                a = [2 * math.pi * j / n, 2 * math.pi * (j + 1) / n]; f = [ids[k][j], ids[k][(j + 1) % n], ids[k + 1][(j + 1) % n], ids[k + 1][j]]; no = [_n((nx[k + e][0] * sg, nx[k + e][1] * math.cos(a[g]), nx[k + e][1] * math.sin(a[g]))) for g, e in ((0, 0), (1, 0), (1, 1), (0, 1))]; q_ = slice(None, None, 1 if sg > 0 else -1); M.face(f[q_], cs[k], [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)][q_], no[q_])
+    return M
+
+
+def jante_loin(J, d, l, branches=6, face=0.040, n=12, cartes=(0, 1, 2)):
+    """jante de loin : une lèvre claire, un fond sombre, des branches claires ; cartes : celles de J pour la lèvre, le fût et le voile. Une soixantaine de triangles"""
+    M = Maille(J.nom + '_loin'); r, b = d / 2, l / 2; cl, cf, cb = (_emprunt(M, J, q) for q in cartes); P = lambda q, a, x: M.som((x, q * math.cos(a), q * math.sin(a))); w = np.arange(n) / n * 2 * np.pi; uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)]
+    e, i = [P(r + 0.011, a, b + 0.004) for a in w], [P(r - 0.012, a, b * 0.55) for a in w]
+    for j in range(n):
+        k = (j + 1) % n; no = [_n((0.8, -0.6 * math.cos(a), -0.6 * math.sin(a))) for a in (w[j], w[k] if k else 2 * np.pi)]; M.face((e[j], e[k], i[k], i[j]), cl, uv, [no[0], no[1], no[1], no[0]])
+    for q, sg in ((i, 1), ([P(r, a, -b) for a in w], -1)):
+        for j in range(1, n - 1): M.face((q[0], q[j], q[j + 1])[::sg], cf, uv[:3], [(sg, 0, 0)] * 3)
+    for j in range(branches):
+        a = 2 * math.pi * (j + 0.5) / branches; c, s_ = math.cos(a), math.sin(a); q = [M.som((x, u * c - v * s_, u * s_ + v * c)) for x, u, v in ((face * 0.86, 0.012, -0.020), (b * 0.58, r - 0.014, -0.014), (b * 0.58, r - 0.014, 0.014), (face * 0.86, 0.012, 0.020))]; M.face(q, cb, uv, [(1, 0, 0)] * 4)
+    return M
+
+
+def tube_loin(J, pts, r, n=4, carte=0):
+    """tronçon de loin : un fût à n pans aux couleurs de la carte « carte » de J (colonne de direction, montant), pour qu’aucune pièce ne flotte. À donner en loin=…"""
+    M = Maille(J.nom + '_loin'); c = _emprunt(M, J, carte); pts = [np.asarray(p, float) for p in pts]; uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3), (0, 1e-3)]; t = _n(pts[-1] - pts[0]); a = _n(np.cross(t, (0.0, 0.0, 1.0) if abs(t[2]) < 0.9 else (1.0, 0.0, 0.0))); b = np.cross(t, a)
+    d = [math.cos(w) * a + math.sin(w) * b for w in np.arange(n) / n * 2 * np.pi]; A = [[M.som(p + q * r) for q in d] for p in pts]
+    for i in range(len(pts) - 1):
+        for j in range(n): k = (j + 1) % n; M.face((A[i][j], A[i][k], A[i + 1][k], A[i + 1][j]), c, uv, [d[j], d[k], d[k], d[j]])
+    return M
+
+
+def plaques_loin(J, faces):
+    """optique, feu ou calandre de loin : quelques plaques franches au lieu d’une réduction qui les noircirait. faces = [(matière d’une carte de J, contour, normale), …],
+    chaque contour convexe en éventail. À donner en loin=… (et loin=0 à la glace qui la couvre)"""
+    M = Maille(J.nom + '_loin'); uv = [(0, 0), (1e-3, 0), (1e-3, 1e-3)]
+    for mat, P, n in faces:
+        c = _emprunt(M, J, next(i for i, q in enumerate(J.cartes) if q['mat'] == mat)); P = np.asarray(P, float); n = _n(np.asarray(n, float)); s = sum(np.cross(P[j] - P[0], P[j + 1] - P[0]) for j in range(1, len(P) - 1)); P = P if s @ n > 0 else P[::-1]; ids = [M.som(p) for p in P]
+        for j in range(1, len(P) - 1): M.face((ids[0], ids[j], ids[j + 1]), c, uv, [n] * 3)
     return M
 
 
@@ -1705,7 +2011,7 @@ def alleger(E, G, but=3000):
     import bpy, bmesh
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
-    f = os.path.join(E.dossier, 'loin.npz'); sig = G['sig'] + '%d' % but + ' '.join('%g' % (len(q['loin'].fini()['p']) if isinstance(q['loin'], Maille) else -1 if q['loin'] is None else q['loin']) for q in E.poses) + 'c'
+    f = os.path.join(E.dossier, 'loin.npz'); sig = G['sig'] + '%d' % but + ' '.join('%g' % (len(q['loin'].fini()['p']) if isinstance(q['loin'], Maille) else -1 if q['loin'] is None else q['loin']) for q in E.poses) + 'd'
     if os.path.exists(f):
         z = np.load(f)
         if str(z['sig']) == sig: return {k: z[k] for k in z.files}
@@ -1717,9 +2023,10 @@ def alleger(E, G, but=3000):
     part = {k: max(6, min(nb[k], po[i] * c * reste / po.sum())) for i, k in enumerate(libres)}; bpy.ops.wm.read_factory_settings(use_empty=True)
     for k, q in enumerate(E.poses):
         if k in fixe:
-            M = q['loin']; g = M.fini(); src = M.emprunt; il = G['ile'][np.where(G['moule'] == ms.index(src if src.modele is None else src.modele))[0][0]]; pl = G['pl'][il]; px = np.einsum('ij,tkj->tki', pl[:, :2], g['uv']) + pl[:, 2]; P, N = g['p'], g['n']; mat = np.full(len(P), 'gomme')
+            M = q['loin']; g = M.fini(); src = M.emprunt if M.emprunt.modele is None else M.emprunt.modele; P, N = g['p'], g['n']; px = np.zeros((len(P), 3, 2)); mat = np.array([i['mat'] for i in g['iles']], dtype=object)[g['ile']]; so = np.where((G['moule'] == ms.index(src)) & G['cuit'])[0]; cs = src.fini()['carte'][G['face'][so]]
+            for c in np.unique(g['carte']): t = so[cs == M.cartes[c]['source']]; x = G['px'][t]; px[g['carte'] == c] = x[int(np.abs(_x2(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])).argmax())].mean(0)
         elif k in part:
-            t = np.where((G['pose'] == k) & G['vu'])[0]; inv = np.linalg.inv(q['m']); P = app(inv, G['p'][t]); N = appn(inv, G['n'][t].reshape(-1, 3)).reshape(-1, 3, 3); X = G['px'][t]; mi = np.linalg.det(q['m'][:3, :3]) < 0
+            t = np.where((G['pose'] == k) & G['vu'])[0]; mo_ = q['moule']; me_ = np.array([bool(c.get('menu')) for c in mo_.cartes])[mo_.fini()['carte'][G['face'][t]]]; t = t[~me_] if not me_.all() else t; inv = np.linalg.inv(q['m']); P = app(inv, G['p'][t]); N = appn(inv, G['n'][t].reshape(-1, 3)).reshape(-1, 3, 3); X = G['px'][t]; mi = np.linalg.det(q['m'][:3, :3]) < 0
             if mi: P, N, X = P[:, ::-1], N[:, ::-1], X[:, ::-1]
             mats = sorted(set(G['mat'][t])); v, w = np.unique(np.round(P.reshape(-1, 3) * 2e4).astype(np.int64), axis=0, return_inverse=True); w = w.reshape(-1, 3); vs = np.zeros((len(v), 3)); vs[w.ravel()] = P.reshape(-1, 3); ok = (w[:, 0] != w[:, 1]) & (w[:, 1] != w[:, 2]) & (w[:, 0] != w[:, 2]); bm = bmesh.new(); V_ = [bm.verts.new(a) for a in vs]; u = bm.loops.layers.uv.new('u'); mm = [mats.index(a) for a in G['mat'][t]]
             for i in np.where(ok)[0]:
@@ -1747,13 +2054,23 @@ def alleger(E, G, but=3000):
         if mi: P, N, px = P[:, ::-1], N[:, ::-1], px[:, ::-1]
         det[q['moule'].nom] = det.get(q['moule'].nom, 0) + len(P)
         for a, b in zip('p n px os mat'.split(), (P, N, px, np.full(len(P), E.rang[q['piece']]), mat)): res[a].append(b)
-    r = {k: np.concatenate(v) for k, v in res.items()}; r['sig'] = sig; np.savez_compressed(f, **r); print('modèle de loin : %d triangles, %d poses gardées sur %d' % (len(r['p']), len(part) + len(fixe), ne)); print('   ', ', '.join('%s %d' % (a, det[a]) for a in sorted(det, key=lambda a: -det[a])[:16])); return r
+    r = {k: np.concatenate(v) for k, v in res.items()}; r['mat'] = r['mat'].astype(str); r['sig'] = sig; np.savez_compressed(f, **r); print('modèle de loin : %d triangles, %d poses gardées sur %d' % (len(r['p']), len(part) + len(fixe), ne)); print('   ', ', '.join('%s %d' % (a, det[a]) for a in sorted(det, key=lambda a: -det[a])[:16])); return r
 
 
 def q_ok(l): return l is None or isinstance(l, Maille) or l > 0
 
 
 # ===================================================================== le paquet livré (GGP1, § 6.5)
+def coder_grain(rang, tours):
+    """section « mat », un octet par sommet : 0, lisse ; sinon 1 + (rang − 1) + 4 k, où le grain de rang « rang » (GRAINS) se répète 8 · 2^(k/3) fois par unité d’uv"""
+    return np.where(rang > 0, rang + 4 * np.clip(np.round(3 * np.log2(np.maximum(tours, 1e-6) / 8)), 0, 14), 0).astype(np.uint8)
+
+
+def lire_grain(m):
+    """l’inverse : (rang, répétitions par unité d’uv)"""
+    m = np.asarray(m, int); return np.where(m > 0, (m - 1) % 4 + 1, 0), np.where(m > 0, 8 * 2.0 ** ((m - 1) // 4 / 3), 0.0)
+
+
 def octa8(n):
     n = np.asarray(n, float); n = n / np.maximum(np.abs(n).sum(-1, keepdims=True), 1e-9); p = n[..., :2].copy(); k = n[..., 2] < 0; q = (1 - np.abs(p[..., ::-1])) * np.where(p >= 0, 1, -1); p[k] = q[k]; return np.clip(np.round(p * 127 + 128), 1, 255).astype(np.uint8)
 
@@ -1765,7 +2082,7 @@ def deocta8(o):
 def souder(d, bo):
     """triangles → sommets uniques (dans l’ordre où on les rencontre) et indices ; les verres à la fin → sections, lots"""
     ve = np.array([MAT[k]['verre'] for k in d['mat']]); o = np.argsort(ve, kind='stable'); p, n, px, os_, mat = (d[k][o] for k in ('p', 'n', 'px', 'os', 'mat')); a, b = np.array(bo[0]), np.array(bo[1]); g = lambda c, k: np.repeat(np.array([MAT[m][c] for m in mat], float), 3) * k
-    q = np.column_stack([np.clip(np.round((p.reshape(-1, 3) - a) / (b - a) * 65535), 0, 65535), octa8(n.reshape(-1, 3)), np.clip(np.round(px.reshape(-1, 2) / W * 65535), 0, 65535), np.repeat(os_, 3), g('livree', 255), np.round(g('metal', 255)), g('lueur', 1)]).astype(np.int64); _, i, w = np.unique(q, axis=0, return_index=True, return_inverse=True); r = np.argsort(np.argsort(i)); ix = r[w.reshape(-1)].reshape(-1, 3); v = q[np.sort(i)]
+    q = np.column_stack([np.clip(np.round((p.reshape(-1, 3) - a) / (b - a) * 65535), 0, 65535), octa8(n.reshape(-1, 3)), np.clip(np.round(px.reshape(-1, 2) / W * 65535), 0, 65535), np.repeat(os_, 3), g('livree', 255), np.round(g('metal', 255)), g('lueur', 1)] + ([np.repeat(d['grain'][o], 3)] if 'grain' in d else [])).astype(np.int64); _, i, w = np.unique(q, axis=0, return_index=True, return_inverse=True); r = np.argsort(np.argsort(i)); ix = r[w.reshape(-1)].reshape(-1, 3); v = q[np.sort(i)]
     ok = (ix[:, 0] != ix[:, 1]) & (ix[:, 1] != ix[:, 2]) & (ix[:, 0] != ix[:, 2]); nv = int((ok & ~ve[o]).sum()); ix = ix[ok]; lots = [{'materiau': 'plein', 'debut': 0, 'n': nv * 3}] + ([{'materiau': 'verre', 'debut': nv * 3, 'n': (len(ix) - nv) * 3}] if len(ix) > nv else [])
     if len(v) > 65535: raise ValueError('trop de sommets pour des indices de 16 bits : %d' % len(v))
     return v, ix, lots
@@ -1796,12 +2113,14 @@ def paquet(E, G, loin, r):
     """écrit le .bin et les deux cartes, mesure, compare au budget"""
     import cv2
     from PIL import Image
-    d = {k: G[k][G['vu']] for k in ('p', 'n', 'px', 'os', 'mat')}; a = np.floor(G['p'].reshape(-1, 3).min(0) * 1000 - 1) / 1000; b = np.ceil(G['p'].reshape(-1, 3).max(0) * 1000 + 1) / 1000; bo = [_l(a), _l(b)]; se = []; meta = {'id': E.id, 'nom': E.fiche['nom'], 'boite': bo, 'pieces': E.pieces, 'reperes': E.reperes, 'lots': [], 'lotsL': []}; meta.update(E.meta)
+    ret = retournees(G, G['vu'] | G['bouche'])
+    if ret: raise SystemExit('paquet refusé, faces retournées : %s' % {E.moules()[k].nom: n for k, n in ret.items()})
+    d = {k: G[k][G['vu']] for k in ('p', 'n', 'px', 'os', 'mat')}; d['grain'] = coder_grain(np.array([MAT[m]['grain'] for m in d['mat']]), W / G['ech'][G['ile'][G['vu']]] / CARREAU); e = _remplir(E, G); d = d if e is None else {k: np.concatenate([d[k], e[k]]) for k in d}; a = np.floor(G['p'].reshape(-1, 3).min(0) * 1000 - 1) / 1000; b = np.ceil(G['p'].reshape(-1, 3).max(0) * 1000 + 1) / 1000; bo = [_l(a), _l(b)]; se = []; meta = {'id': E.id, 'nom': E.fiche['nom'], 'boite': bo, 'pieces': E.pieces, 'reperes': E.reperes, 'lots': [], 'lotsL': []}; meta.update(E.meta)
     for suf, q in (('', d), ('L', loin)):
-        v, ix, lots = souder(q, bo); meta['lots' + suf] = lots; pl = lambda c, t: (v[:, c].T.astype(t), len(v)); se += [('pos' + suf, *pl([0, 1, 2], np.uint16)), ('nor' + suf, *pl([3, 4], np.uint8)), ('uv' + suf, *pl([5, 6], np.uint16))] + [(n + suf, v[:, c].astype(np.uint8), 1) for n, c in (('os', 7), ('liv', 8), ('met', 9), ('lum', 10))]
+        v, ix, lots = souder(q, bo); meta['lots' + suf] = lots; pl = lambda c, t: (v[:, c].T.astype(t), len(v)); se += [('pos' + suf, *pl([0, 1, 2], np.uint16)), ('nor' + suf, *pl([3, 4], np.uint8)), ('uv' + suf, *pl([5, 6], np.uint16))] + [(n + suf, v[:, c].astype(np.uint8), 1) for n, c in (('os', 7), ('liv', 8), ('met', 9), ('lum', 10))] + ([] if suf else [('mat', v[:, 11].astype(np.uint8), 1)])
         se.append(('ix' + suf, ix.reshape(-1).astype(np.uint16), 1)); meta['triangles' + suf] = len(ix); meta['sommets' + suf] = len(v)
-    f = os.path.join(SORTIE, E.id + '.bin'); t = ecrire_paquet(f, meta, se); print('paquet : %d triangles, %d sommets ; de loin %d, %d ; %.1f Ko (budget 330)' % (meta['triangles'], meta['sommets'], meta['trianglesL'], meta['sommetsL'], os.path.getsize(f) / 1000)); print('   ' + ', '.join('%s %.1f' % (k, v / 1000) for k, v in t.items()))
-    for nom, im, bu, mode in (('couleur', (r['col'] * 255 + 0.5).astype(np.uint8), 170, 'RGB'), ('relief', planche_relief(r), 260, 'L')):
+    f = os.path.join(SORTIE, E.id + '.bin'); t = ecrire_paquet(f, meta, se); bu_ = E.fiche.get('budget', (28000, 3000, 330, 170, 260)); print('paquet : %d triangles (budget %d), dont %d de remplissage, %d sommets ; de loin %d (budget %d), %d ; %.1f Ko (budget %d)' % (meta['triangles'], bu_[0], int(G['bouche'].sum()), meta['sommets'], meta['trianglesL'], bu_[1], meta['sommetsL'], os.path.getsize(f) / 1000, bu_[2])); print('   ' + ', '.join('%s %.1f' % (k, v / 1000) for k, v in t.items()))
+    for nom, im, bu, mode in (('couleur', (r['col'] * 255 + 0.5).astype(np.uint8), bu_[3], 'RGB'), ('relief', planche_relief(r), bu_[4], 'L')):
         g = os.path.join(SORTIE, '%s-%s.webp' % (E.id, nom)); lo, hi = 30, 96; best = None
         while lo <= hi:
             q = (lo + hi) // 2; Image.fromarray(im, mode).save(g, 'WEBP', quality=q, method=6)
@@ -1814,11 +2133,12 @@ def paquet(E, G, loin, r):
 class Livre:
     """le véhicule tel que le jeu le reçoit : triangles, normales, cartes"""
 
-    def __init__(s, id, loin=False):
+    def __init__(s, id, loin=False, hd=False):
         from PIL import Image
         s.id = id; s.meta, q = lire_paquet(os.path.join(SORTIE, id + '.bin')); S = 'L' if loin else ''; a, b = np.array(s.meta['boite'][0]), np.array(s.meta['boite'][1]); f = lambda n, k: q[n + S].reshape(k, -1).T; ix = q['ix' + S].reshape(-1, 3); s.ix = ix; s.pos = a + (b - a) * f('pos', 3) / 65535; s.nor = deocta8(f('nor', 2)); s.uv = f('uv', 2) / 65535; s.p, s.n, s.t = s.pos[ix], s.nor[ix], s.uv[ix]; g = lambda n: q[n + S][:, 0][ix[:, 0]]; s.os, s.liv, s.met, s.lum = g('os'), g('liv') / 255, g('met') / 255, g('lum'); s.verre = np.zeros(len(ix), bool)
         for l in s.meta['lots' + S]: s.verre[l['debut'] // 3:(l['debut'] + l['n']) // 3] = l['materiau'] == 'verre'
-        s.fc, s.fr = os.path.join(SORTIE, id + '-couleur.webp'), os.path.join(SORTIE, id + '-relief.webp'); s.col = np.asarray(Image.open(s.fc).convert('RGB')); s.rel = np.asarray(Image.open(s.fr).convert('L'))
+        s.fc, s.fr = os.path.join(SORTIE, id + '-couleur.webp'), os.path.join(SORTIE, id + '-relief.webp'); s.col = np.asarray(Image.open(s.fc).convert('RGB')); s.rel = np.asarray(Image.open(s.fr).convert('L')); s.gra, s.rep = lire_grain(q['mat'][:, 0][ix[:, 0]]) if 'mat' in q and not loin else np.zeros((2, len(ix)))
+        if hd: import images; f = os.path.join(SORTIE, id + '-hd.bin'); s.col = images.relire(f, 'couleur')[..., :3]; r = images.relire(f, 'relief'); s.rel = np.block([[r[..., 0], r[..., 1]], [r[..., 2], r[..., 3]]])
 
     def pose(s, etat):
         if not etat: return s.p, s.n
@@ -1840,11 +2160,13 @@ def moteur(id, vues, teinte, l=640, h=427, etat=None, sortie=None, ciel=None, ex
     im += [im[0] * 0] * (-len(im) % colonnes); r = np.concatenate([np.concatenate(im[i:i + colonnes], 1) for i in range(0, len(im), colonnes)], 0); cv2.imwrite(sortie, r[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 90]); return sortie
 
 
-def photo(id, vues, teinte, l=640, h=427, ech=48, etat=None, dossier=None, prefixe='photo', ciel=None, expo=0.0, loin=False, flou=None):
-    """le paquet livré rendu par Cycles sous une HDRI, posé sur un sol photographié → fichiers"""
+def photo(id, vues, teinte, l=640, h=427, ech=48, etat=None, dossier=None, prefixe='photo', ciel=None, expo=0.0, loin=False, flou=None, hd=False):
+    """le paquet livré (hd : avec ses cartes fines) rendu par Cycles sous une HDRI, posé sur un sol photographié → fichiers"""
     import tempfile
     from PIL import Image
-    V = Livre(id, loin); p, n = V.pose(etat); bpy = blender(ech); tmp = tempfile.mkdtemp(); a, b = os.path.join(tmp, 'c.png'), os.path.join(tmp, 'r.png'); Image.fromarray(V.col).save(a); Image.fromarray(V.rel).save(b); mats = []
+    V = Livre(id, loin, hd); p, n = V.pose(etat); bpy = blender(ech); tmp = tempfile.mkdtemp(); g_ = os.path.join(SORTIE, 'grain.webp'); g_ = np.asarray(Image.open(g_).convert('L')) if os.path.exists(g_) else None; ng = 0 if g_ is None else g_.shape[1] // (g_.shape[0] // 3); k_ = 0 if g_ is None else g_.shape[0] // 3
+    for i in range(ng): Image.fromarray(np.dstack([g_[j * k_:(j + 1) * k_, i * k_:(i + 1) * k_] for j in range(3)])).save(os.path.join(tmp, 'g%d.png' % i))
+    a, b = os.path.join(tmp, 'c.png'), os.path.join(tmp, 'r.png'); Image.fromarray(V.col).save(a); Image.fromarray(V.rel).save(b); mats = []
     for ve in (False, True):
         m, N, L = noeuds(bpy, 'verre' if ve else 'plein'); lk = L.new; out, bs = N.new('ShaderNodeOutputMaterial'), N.new('ShaderNodeBsdfPrincipled'); uv = N.new('ShaderNodeUVMap'); uv.uv_map = 'u'; at = lambda k: (lambda q: (setattr(q, 'attribute_name', k), q)[1])(N.new('ShaderNodeAttribute')).outputs['Fac']
         def image(f, brut, dx=0.0, dy=0.0, k=1.0):
@@ -1852,13 +2174,17 @@ def photo(id, vues, teinte, l=640, h=427, ech=48, etat=None, dossier=None, prefi
         def calc(op, x, y): q = N.new('ShaderNodeMath'); q.operation = op; [lk(v, q.inputs[i]) if not isinstance(v, (int, float)) else setattr(q.inputs[i], 'default_value', v) for i, v in enumerate((x, y))]; return q.outputs[0]
         def mele(fac, x, y, mode='MIX'): q = N.new('ShaderNodeMix'); q.data_type = 'RGBA'; q.blend_type = mode; [lk(v, q.inputs[i]) if hasattr(v, 'links') or hasattr(v, 'is_linked') else setattr(q.inputs[i], 'default_value', v) for i, v in ((0, fac), (6, x), (7, y))]; return q.outputs[2]
         gris = lambda s_: (lambda q: (lk(s_, q.inputs[0]), q.outputs[0])[1])(N.new('ShaderNodeRGBToBW')); te = tuple(float(q / LIVREE) for q in teinte) + (1,); c = image(a, False); c = mele(at('liv'), c, mele(1.0, c, te, 'MULTIPLY')); nx, ny, oc, ru = (gris(image(b, True, dx, dy, 0.5)) for dx, dy in ((0, 0.5), (0.5, 0.5), (0, 0), (0.5, 0)))
-        co = N.new('ShaderNodeCombineColor'); lk(nx, co.inputs[0]); lk(calc('SUBTRACT', 1.00392, ny), co.inputs[1]); fx, fy = (calc('SUBTRACT', calc('MULTIPLY', q, 2.00787), 1.00787) for q in (nx, ny)); z = calc('SQRT', calc('MAXIMUM', calc('SUBTRACT', 1.0, calc('ADD', calc('MULTIPLY', fx, fx), calc('MULTIPLY', fy, fy))), 0.02), 0.0); lk(calc('ADD', calc('MULTIPLY', z, 0.5), 0.5), co.inputs[2]); nm = N.new('ShaderNodeNormalMap'); nm.uv_map = 'u'; lk(co.outputs[0], nm.inputs[1]); lk(nm.outputs[0], bs.inputs['Normal'])
+        co = N.new('ShaderNodeCombineColor'); fx, fy = (calc('SUBTRACT', calc('MULTIPLY', q, 2.00787), 1.00787) for q in (nx, ny))
+        for i in range(ng):                                                                    # le grain commun, répété selon l’échelle de chaque île
+            mu = N.new('ShaderNodeVectorMath'); mu.operation = 'SCALE'; lk(uv.outputs[0], mu.inputs[0]); lk(at('rep'), mu.inputs['Scale']); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(tmp, 'g%d.png' % i)); t.image.colorspace_settings.name = 'Non-Color'; lk(mu.outputs[0], t.inputs[0]); se = N.new('ShaderNodeSeparateColor'); lk(t.outputs[0], se.inputs[0]); oui = calc('COMPARE', at('gra'), i + 1.0)
+            fx, fy = (calc('ADD', q, calc('MULTIPLY', oui, calc('SUBTRACT', calc('MULTIPLY', se.outputs[c], 2.00787), 1.00787))) for c, q in enumerate((fx, fy))); ru = calc('ADD', ru, calc('MULTIPLY', oui, calc('SUBTRACT', se.outputs[2], 0.5)))
+        z = calc('SQRT', calc('MAXIMUM', calc('SUBTRACT', 1.0, calc('ADD', calc('MULTIPLY', fx, fx), calc('MULTIPLY', fy, fy))), 0.02), 0.0); lk(calc('ADD', calc('MULTIPLY', z, 0.5), 0.5), co.inputs[2]); lk(calc('ADD', calc('MULTIPLY', fx, 0.5), 0.5), co.inputs[0]); lk(calc('SUBTRACT', 0.5, calc('MULTIPLY', fy, 0.5)), co.inputs[1]); nm = N.new('ShaderNodeNormalMap'); nm.uv_map = 'u'; lk(co.outputs[0], nm.inputs[1]); lk(nm.outputs[0], bs.inputs['Normal'])
         oo = N.new('ShaderNodeCombineColor'); q = calc('ADD', calc('MULTIPLY', oc, 0.45), 0.55); [lk(q, oo.inputs[i]) for i in range(3)]; c = mele(1.0, c, oo.outputs[0], 'MULTIPLY'); lk(c, bs.inputs['Base Color']); lk(ru, bs.inputs['Roughness']); lk(at('met'), bs.inputs['Metallic']); lk(c, bs.inputs['Emission Color']); lk(at('lum'), bs.inputs['Emission Strength'])
         if ve: ge, mi, tr = N.new('ShaderNodeNewGeometry'), N.new('ShaderNodeMixShader'), N.new('ShaderNodeBsdfTransparent'); lk(ge.outputs['Backfacing'], mi.inputs[0]); lk(bs.outputs[0], mi.inputs[1]); lk(tr.outputs[0], mi.inputs[2]); lk(mi.outputs[0], out.inputs[0])
         else: lk(bs.outputs[0], out.inputs[0])                                                # deux faces, comme dans le jeu
         mats.append(m)
         if ve: bs.inputs['Alpha'].default_value = 0.16; bs.inputs['Roughness'].default_value = 0.04
-    maillage(bpy, id, p, n, V.t, mats, V.verre.astype(int), attr={'liv': V.liv, 'met': V.met, 'lum': np.array((0, 6.0, 1.2, 1.6))[V.lum]}); decor(bpy, **_ciel(ciel or {})); dossier = dossier or os.path.join(ATELIER, 'vehicules', id); f = []
+    maillage(bpy, id, p, n, V.t, mats, V.verre.astype(int), attr={'liv': V.liv, 'met': V.met, 'lum': np.array((0, 6.0, 1.2, 1.6))[V.lum], 'gra': V.gra, 'rep': V.rep}); decor(bpy, **_ciel(ciel or {})); dossier = dossier or os.path.join(ATELIER, 'vehicules', id); f = []
     for v in vues: camera(bpy, *cadrage(v, FICHES.get(id)), l, h, flou); f.append(os.path.join(dossier, '%s-%s.png' % (prefixe, v if isinstance(v, str) else v[0]))); rendre(bpy, f[-1], ech, expo); print('   ' + f[-1], flush=True)
     return f
 
@@ -1867,10 +2193,10 @@ JOUEUR = ('poursuite', 'roueAv', 'pilote', 'calandre', 'flanc', 'roueAr')
 COURSES = (('enfonce', 'roueAv'), ('pendu', 'roueAv'), ('gauche', 'roueAv'), ('droite', 'roueAv'), ('enfonce', 'roueAr'), ('pendu', 'roueAr'), ('croise', 'av34D'), ('croise2', 'ar34G'))
 
 
-def planche(E, quoi=(), l=640, h=427, ech=32, ciel=None, expo=0.0):
+def planche(E, quoi=(), l=640, h=427, ech=32, ciel=None, expo=0.0, hd=False):
     """planches de contrôle, toutes tirées du PAQUET LIVRÉ relu sur le disque : huit (les huit angles), joueur (ce qu’on verra en jeu), courses (roues à fond
     de course haute et basse, braquées, essieux croisés), loin (modèle de loin, à sa distance) → fichiers planche-….jpg"""
-    quoi = quoi or ('huit', 'joueur', 'courses', 'loin'); d = E.dossier; r = []; k = dict(l=l, h=h, ech=ech, ciel=ciel, expo=expo)
+    quoi = quoi or ('huit', 'joueur', 'courses', 'loin'); d = E.dossier; r = []; k = dict(l=l, h=h, ech=ech, ciel=ciel, expo=expo, hd=hd)
     if 'huit' in quoi: r.append(assembler_images(photo(E.id, HUIT, E.teinte, prefixe='huit', **k), os.path.join(d, 'planche-huit.jpg'), 2)); print(r[-1], flush=True)
     if 'joueur' in quoi: r.append(assembler_images(photo(E.id, JOUEUR, E.teinte, prefixe='joueur', **k), os.path.join(d, 'planche-joueur.jpg'), 2)); print(r[-1], flush=True)
     if 'courses' in quoi: r.append(assembler_images([photo(E.id, [v], E.teinte, prefixe='course-' + e, etat=etats(E)[e], **k)[0] for e, v in COURSES], os.path.join(d, 'planche-courses.jpg'), 2)); print(r[-1], flush=True)
@@ -1890,14 +2216,17 @@ def etapes(E):
         if e == 'voile': return
         atlas(E, G)
         if e == 'atlas': return
-        c = cuire(E, G, int(o.get('ech', 64)), force='recuire' in o)
+        c = cuire(E, G, int(o['ech']) if 'ech' in o else None, force='recuire' in o)
         if e == 'cuire': return
-        if e != 'loin': r = peindre(E, G, c)
+        if e != 'loin': r, fin = repeindre(E) if o.get('peindre') == '0' and e != 'peindre' else peindre(E, G, c)
         if e == 'peindre': return
-        b = int(o.get('loin', 2950)); L = alleger(E, G, b)
+        b = int(o.get('loin', E.fiche.get('budget', (0, 3000))[1] - 50)); L = alleger(E, G, b)
         if len(L['p']) > b + 50: L = alleger(E, G, 2 * b + 10 - len(L['p']))                          # les tout petits moules ont leur minimum : on rend l’excédent aux autres
         if e == 'loin': return
         paquet(E, G, L, r)
+        if e == 'tout' and o.get('hd', '1') != '0': haute_finesse(E, fin, float(o.get('qualite', 98)))
+    if e == 'hd': haute_finesse(E, repeindre(E)[1], float(o.get('qualite', 98)))
+    if e == 'grain': carte_grain()
     if e in ('moteur',): print(moteur(E.id, noms or ['av34D', 'ar34G', 'poursuite', 'pilote'], E.teinte, l, h, et, os.path.join(E.dossier, o.get('prefixe', 'moteur') + '.jpg'), o, expo, 'loin' in o, int(o.get('colonnes', 2))))
-    if e == 'planche': planche(E, noms, l, h, ech, o, expo)
-    if e in ('photo',): photo(E.id, noms or ['av34D'], E.teinte, l, h, ech, et, None, o.get('prefixe', 'photo'), o, expo, 'loin' in o, float(o['flou']) if 'flou' in o else None)
+    if e == 'planche': planche(E, noms, l, h, ech, o, expo, 'hd' in o)
+    if e in ('photo',): photo(E.id, noms or ['av34D'], E.teinte, l, h, ech, et, None, o.get('prefixe', 'photo'), o, expo, 'loin' in o, float(o['flou']) if 'flou' in o else None, 'hd' in o)

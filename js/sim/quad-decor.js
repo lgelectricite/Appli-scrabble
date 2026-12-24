@@ -12,9 +12,12 @@
  *   D.maj(dt, camera, sujet)    une fois par image, après la physique et S.fenetre.suivre(…), avant le rendu ; appelle monde.maj ;
  *                               sujet {x, y, z, cap (degrés)}, facultatif : sinon la caméra
  *   D.roue(i, etat, vehicule), D.effet(nom, x, y, z, force, dx, dy, dz)      confiés à quad-effets.js
- *   D.phares(x, y, z, dx, dy, dz, force)      deux phares vus comme un seul ; force 0 : éteints, 14 : pleins phares
- *   D.preparer(x, z) → Promise                tout est net autour de ce point, eau comprise (avant un fondu d’ouverture, après une reprise plus loin)
- *   D.ombresFixes()                           refait les ombres proches (un arbre abattu, un obstacle posé)
+ *   D.phares(x, y, z, dx, dy, dz, force)      deux phares vus comme un seul ; force 0 : éteints, 14 : pleins phares. En plein jour, leur lumière se perd d’elle-même dans celle du soleil
+ *   D.preparer(x, z, camera) → Promise        tout est net autour de ce point : fenêtre fine, lumière, eau, nature (n.preparer, si D.nature est posé), nuanceurs compilés et une première image de
+ *                               quatre points derrière le rideau. À appeler quand tout ce qui se verra est dans la scène (véhicules, pilote), avant un fondu d’ouverture et après toute reprise plus
+ *                               loin ; camera, facultative : celle de la partie, déjà en place. Un objet encore caché qui servira bientôt : userData.bientot = true, il sera compilé aussi
+ *   D.ombresFixes()                           refait les ombres proches (un arbre abattu, un obstacle posé)      D.ponts   les ponts de quad-ponts.js, sur les cartes qui en ont
+ *   D.alleger(n)                              le téléphone peine : 1, un sol à mailles plus larges et des matières moins loin ; 2, davantage ; 0, comme avant. Sans à-coup
  *   D.stats() → {appels, triangles, caches, carreaux, megaoctets, postes:{nom: Mo}, ms}      D.detruire()
  *   D.horizon.actif = false                   montre aussi ce que l’horizon cache (pour les essais)
  *   D.gabarit(demiLargeur, demiLongueur, garde)   taille du véhicule, pour l’ombre douce sous sa caisse (Sanglier par défaut)
@@ -22,7 +25,8 @@
  *
  *   Objets posés dans la scène :
  *     mesh.userData.fixe = true et castShadow = false   projette dans la carte d’ombres proche, refaite tous les neuf mètres (arbres, roches, murs)
- *     castShadow = true                                 projette à chaque image dans l’ombre fine du monde commun, 24 m autour du véhicule (ce qui bouge)
+ *     castShadow = true                                 projette à chaque image dans l’ombre fine du monde commun, à douze mètres du véhicule au plus (ce qui bouge)
+ *     un groupe nommé « machine <id> » (quad-modeles.js)   posé dans la scène même : au-delà de ces douze mètres, et partout en économie, son ombre se calcule ; cinq au plus
  *
  * IDÉES DIRECTRICES
  *   1. Un seul maillage. Des carreaux de 16 × 16 mailles, tous le même modèle répété, choisis par un arbre de carrés : 12,5 cm près des roues, 32 m au bord. Un sommet
@@ -34,6 +38,8 @@
  *      quand on approche. Sous les arbres et sur l’eau, la photo ne montre pas le sol : on y met la teinte des clairières voisines.
  *   5. Deux matières se mêlent par la hauteur : les pierres de l’une percent la terre de l’autre.
  *   6. Ce que l’horizon cache ne se dessine pas : tuiles, maisons et forêts derrière une crête s’éteignent, une vallée ne paie pas le pays entier.
+ *   7. Une piste se lit sur son tracé, pas dans une grille : ses segments sont rangés dans une table que le nuanceur du sol interroge. Bords nets à toute distance, goudron taché et ligné,
+ *      teinte propre tirée de la photo le long de l’axe. Le reste du pays, lui, est sombre : c’est ce qui fait briller les pistes.
  */
 (function (root) {
   'use strict';
@@ -48,9 +54,9 @@
    * detail : distance (m) où les matières s’effacent derrière la photo ; aniso : filtrage des matières
    */
   var NIVEAUX = {
-    'quad-eco': { maille: 5, photo: 1024, chroma: 512, matiere: 256, semis: 256, vignettes: 9000, ombre: 0, demi: 0, detail: 110, aniso: 2, eco: true },
-    'quad-normale': { maille: 6, photo: 2048, chroma: 1024, matiere: 512, semis: 384, vignettes: 10500, ombre: 1024, demi: 30, detail: 260, aniso: 4 },
-    'quad-haute': { maille: 8.5, photo: 2048, chroma: 1024, matiere: 512, semis: 512, vignettes: 14000, ombre: 2048, demi: 44, detail: 340, aniso: 8 }
+    'quad-eco': { maille: 4.5, photo: 1024, chroma: 512, matiere: 256, semis: 256, vignettes: 9000, ombre: 0, demi: 0, detail: 110, aniso: 2, eco: true },
+    'quad-normale': { maille: 4.8, photo: 2048, chroma: 1024, matiere: 384, semis: 384, vignettes: 10500, ombre: 1024, demi: 30, detail: 260, aniso: 4 },
+    'quad-haute': { maille: 7.5, photo: 2048, chroma: 1024, matiere: 512, semis: 512, vignettes: 14000, ombre: 2048, demi: 44, detail: 340, aniso: 8 }
   };
   /* les mêmes noms dans les tables du monde et du décor communs : loin du carré, on n’a besoin que d’un horizon */
   var MONDES = {
@@ -59,9 +65,9 @@
     'quad-haute': { portee: 3000, hd: 0, pres: 4, dhd: 0, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 120 }
   };
   var DECORS = {
-    'quad-eco': { bati: 200, batiMax: 1800, arbres: 560, densite: 6, atlas: 96, nuage: 128, nuages: 26, bouffees: 8, bateaux: 0, autos: 0, lampes: 0.4, pluie: 500, ombres: 0, ombresRes: 0 },
-    'quad-normale': { bati: 270, batiMax: 2600, arbres: 900, densite: 9, atlas: 128, nuage: 160, nuages: 36, bouffees: 10, bateaux: 0, autos: 0, lampes: 0.6, pluie: 900, ombres: 0, ombresRes: 0 },
-    'quad-haute': { bati: 420, batiMax: 5200, arbres: 1300, densite: 12, atlas: 192, nuage: 192, nuages: 48, bouffees: 12, bateaux: 0, autos: 0, lampes: 0.8, pluie: 1300, ombres: 0, ombresRes: 0 }
+    'quad-eco': { bati: 200, batiMax: 1300, arbres: 560, densite: 4, atlas: 96, nuage: 128, nuages: 26, bouffees: 8, bateaux: 0, autos: 0, lampes: 0.4, pluie: 1100, ombres: 0, ombresRes: 0 },
+    'quad-normale': { bati: 270, batiMax: 1800, arbres: 900, densite: 6, atlas: 128, nuage: 160, nuages: 36, bouffees: 10, bateaux: 0, autos: 0, lampes: 0.6, pluie: 2400, ombres: 0, ombresRes: 0 },
+    'quad-haute': { bati: 420, batiMax: 5200, arbres: 1300, densite: 12, atlas: 192, nuage: 192, nuages: 48, bouffees: 12, bateaux: 0, autos: 0, lampes: 0.8, pluie: 3200, ombres: 0, ombresRes: 0 }
   };
   function niveau(q) { q = 'quad-' + String(q || 'normale').replace(/^quad-/, ''); return NIVEAUX[q] ? q : 'quad-normale'; }
   function inscrire(table, niveaux) { var k; if (table) for (k in niveaux) if (!table[k]) table[k] = niveaux[k]; }
@@ -117,6 +123,7 @@
     '#ifdef Q_FINE',
     'uniform highp sampler2DShadow uFine;',
     'uniform vec4 uFineP;',
+    'uniform vec4 uFineR;',                                    // ce que les machines y couvrent : coin bas, coin haut
     '#endif'
   ].join('\n');
   var G_OMBRES = [
@@ -132,11 +139,12 @@
   ].join('\n');
   /*
    * Un téléphone, comme l’œil, comprime la lumière et non la matière : l’ombre s’éclaircit, la pierre y garde tout son dessin. e : lumière reçue, l : distance.
-   * uReglage.w = 1 / lumière d’un sol dégagé en plein soleil à cette heure. Au loin on retrouve la lumière du monde commun.
+   * uReglage.w = 1 / lumière d’un sol dégagé en plein soleil à cette heure ; uReglage.z : combien il comprime, 0,25 par beau temps, 0,33 sous un soleil bas ou sur un sol trempé (sans quoi il serait noir).
+   * Au loin on retrouve la lumière du monde commun.
    */
   var G_OEIL = [
     'float qOeil( const in vec3 e, const in float l ) {',
-    '  return mix( pow( clamp( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) * uReglage.w, 0.025, 1.0 ), - 0.33 ), 1.0, smoothstep( 250.0, 900.0, l ) );',
+    '  return mix( pow( clamp( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) * uReglage.w, 0.025, 1.0 ), - uReglage.z ), 1.0, smoothstep( 250.0, 900.0, l ) );',
     '}',
     /* le ciel du monde commun est réglé pour être vu d’avion : cinq fois plus de bleu que de rouge. Près du sol, celui d’un vrai ciel clair (deux fois), et ce que les pentes au soleil renvoient */
     'vec3 qCiel( const in vec3 e, const in float l ) {',
@@ -151,8 +159,8 @@
     '  if ( av < 0.2 ) return 0.0;',
     '  vec3 c = normalize( vec3( - uPharesD.z, 0.0, uPharesD.x ) ), h = cross( c, uPharesD );',
     '  float x = dot( d, c ) / av, y = dot( d, h ) / av;',
-    '  float large = exp( - x * x * 2.6 ) * ( 1.0 - smoothstep( 0.02, 0.20, y ) ) * ( 0.10 + 0.90 * exp( - y * y * 16.0 ) ), fort = exp( - x * x * 22.0 - ( y + 0.03 ) * ( y + 0.03 ) * 90.0 );',
-    '  return uPhares.w * ( large * 0.55 + fort * 1.6 ) / ( 0.35 + l * l * 0.012 );',
+    '  float large = exp( - x * x * 2.6 ) * ( 1.0 - 0.94 * smoothstep( 0.012, 0.075, y - 0.03 * smoothstep( 0.0, 0.5, x ) ) ) * ( 0.10 + 0.90 * exp( - y * y * 16.0 ) ), fort = exp( - x * x * 22.0 - ( y + 0.03 ) * ( y + 0.03 ) * 90.0 );',
+    '  return uPhares.w * ( large * 0.55 + fort * 1.6 ) / ( 0.70 + l * l * 0.0085 );',
     '}'
   ].join('\n');
 
@@ -212,7 +220,8 @@
     '    if ( s >= ' + (1 << NIVEAU_MAX) + ' ) break;',
     '    ivec2 o = ( p / s ) & 1;',
     '    if ( k < 1.0 ) {',
-    '      if ( k > 0.0 && o.x + o.y > 0 ) h = mix( h, 0.5 * ( hauteur( p - o * s, s ) + hauteur( p + o * s, s ) ), k );',
+    /* au pas de 50 cm, les sommets pairs glissent aussi : le pas suivant ne lit plus la fenêtre fine, mais le relief ; sans cela, un petit mur se dresserait sur la limite */
+    '      if ( k > 0.0 && ( s == 4 || o.x + o.y > 0 ) ) h = mix( h, 0.5 * ( hauteur( p - o * s, s * 2 ) + hauteur( p + o * s, s * 2 ) ), k );',
     '      break;',
     '    }',
     '    p -= o * s; s *= 2; h = hauteur( p, s );',
@@ -288,14 +297,55 @@
     '    vec4 G = textureGrad( uMatA, vec3( v * 4.3 + 0.61, c ), g1 * 4.3, g2 * 4.3 );',
     '    q = ( G.ba * 2.0 - 1.0 ) * P.z; m.s -= vec2( - q.x, q.y ) * ( 0.45 * loin ); A.r -= ( G.r - uMatG[ n ].w ) * 0.55 * loin;',
     '  } else if ( loin > 0.0 ) {',
-    '    float petit = 1.0 - 0.65 * clamp( loin - 1.0, 0.0, 1.0 ); A.r = mix( uMatG[ n ].w, A.r, petit ); m.s *= petit;',
+    /* la pierre, elle, ne s’agrandit pas : cailloux et fissures cinq fois trop grands font une peau de crocodile */
+    '    bool pierre = uMatR[ n ].w > 0.5; float petit = 1.0 - ( pierre ? 0.35 : 0.65 ) * clamp( loin - 1.0, 0.0, 1.0 ); A.r = mix( uMatG[ n ].w, A.r, petit ); m.s *= petit;',
+    '    if ( ! pierre ) {',
     '    const mat2 R = mat2( 0.788, 0.616, -0.616, 0.788 ); const float e = 0.187;',
     '    vec4 G = textureGrad( uMatA, vec3( R * v * e + 0.37, c ), R * g1 * e, R * g2 * e );',
     '    q = ( G.ba * 2.0 - 1.0 ) * P.z; m.s += ( vec2( - q.x, q.y ) * R ) * ( 0.55 * min( loin, 1.0 ) );',
     '    A.r += ( G.r - uMatG[ n ].w ) * 0.70 * min( loin, 1.0 ); A.g = mix( A.g, G.g, 0.45 * min( loin, 1.0 ) );',
+    '    }',
     '  }',
     '#endif',
     '  m.c = qRvb( A.r, T.rg ) / uMatG[ n ].rgb; m.h = A.g; m.r = T.b; m.a = T.a;',
+    '}'
+  ].join('\n');
+
+  /* ---- les pistes : une ligne brisée, lue en chaque point ---- */
+  /*
+   * uPisG : tous les quatre mètres, le numéro (plus un) du tronçon de piste le plus proche, puis celui d’une autre piste s’il y en a une à portée ; 0 : rien à moins de deux mètres du bord.
+   * uPis  : un tronçon par point. r, v : x et z du départ (19 bits, demi-centimètres depuis le coin du carré), vecteur jusqu’à l’arrivée (10 bits), puis « a un précédent », « a un suivant », et
+   *         l’importance (0 sentier, 1 chemin de terre, 2 empierré, 3 goudron) ; b, a : demi-largeurs (9 bits, deux centimètres), teinte (3 × 8 bits, racine carrée), couche de matière, abscisse (18 bits, quatre centimètres)
+   * QPiste : d écart au bord (m, négatif sur la piste), e écart à l’axe (signé), s abscisse, l demi-largeur, n travers, t teinte, c couche, i importance, a écart au bord de l’autre piste
+   */
+  var G_PISTES = [
+    'uniform highp usampler2D uPis;', 'uniform highp usampler2D uPisG;',
+    'struct QPiste { float d; float e; float s; float l; vec2 n; vec3 t; int c; int i; float a; };',
+    'void qTroncon( const in int k0, const in vec2 p, inout QPiste P ) {',
+    '  int k = k0, sens = 0; uvec4 K; vec2 u, r; float t, l;',
+    '  for ( int i = 0; i < 4; i ++ ) {',
+    '    K = texelFetch( uPis, ivec2( k & 511, k >> 9 ), 0 );',
+    '    u = ( vec2( float( ( K.x >> 19 ) & 1023u ), float( ( K.y >> 19 ) & 1023u ) ) - 512.0 ) * 0.005; r = p - vec2( float( K.x & 524287u ), float( K.y & 524287u ) ) * 0.005;',
+    '    l = dot( u, u ); t = dot( r, u ) / l;',
+    '    if ( t < 0.0 && sens <= 0 && ( K.x & 536870912u ) != 0u ) { sens = - 1; k --; }',
+    '    else if ( t > 1.0 && sens >= 0 && ( K.x & 1073741824u ) != 0u ) { sens = 1; k ++; }',
+    '    else break;',
+    '  }',
+    '  l = sqrt( l ); t = clamp( t, 0.0, 1.0 ); r -= u * t; float d = length( r );',
+    '  P.e = u.x * r.y < u.y * r.x ? - d : d; P.n = d > 0.02 ? r / d : vec2( - u.y, u.x ) / l;',
+    '  P.l = mix( float( K.z & 511u ), float( ( K.z >> 9 ) & 511u ), t ) * 0.02; P.d = d - P.l; P.s = float( ( ( K.z >> 18 ) << 4 ) | ( K.w >> 28 ) ) * 0.04 + t * l;',
+    '  P.t = vec3( float( K.w & 255u ), float( ( K.w >> 8 ) & 255u ), float( ( K.w >> 16 ) & 255u ) ) / 255.0; P.t *= P.t; P.c = int( ( K.w >> 24 ) & 15u ); P.i = int( ( K.y >> 29 ) & 3u );',
+    '}',
+    'void qPiste( const in vec2 p, out QPiste A ) {',
+    '  A.d = A.e = A.a = 99.0; A.s = 0.0; A.l = 1.0; A.n = vec2( 1.0, 0.0 ); A.t = vec3( 0.0 ); A.c = A.i = - 1;',
+    '  uvec2 g = texelFetch( uPisG, clamp( ivec2( p * 0.25 ), ivec2( 0 ), textureSize( uPisG, 0 ) - 1 ), 0 ).rg;',
+    '  if ( g.r == 0u ) return;',
+    '  qTroncon( int( g.r ) - 1, p, A );',
+    /* à un croisement, la plus importante passe ; à égalité, celle dont on est le plus près du milieu */
+    '  if ( g.g != 0u ) {',
+    '    QPiste B = A; qTroncon( int( g.g ) - 1, p, B );',
+    '    if ( A.d < 0.0 && B.d < 0.0 ? B.i > A.i || ( B.i == A.i && B.d < A.d ) : B.d < A.d ) { B.a = A.d; A = B; } else A.a = B.d;',
+    '  }',
     '}'
   ].join('\n');
 
@@ -307,10 +357,11 @@
     'uniform highp sampler2D uTeinte;', 'uniform highp sampler2D uPhoto;', 'uniform sampler2D uBruit;', 'uniform mediump sampler2DArray uSemis;',
     'uniform highp usampler2D uNat;', 'uniform highp sampler2D uFenN;', 'uniform highp sampler2D uFenL;',
     'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec3 uSolE;', 'uniform float uPluie;', 'uniform float uTemps;', 'uniform float uModele;',
-    'uniform vec4 uReglage;',                                  // distance des matières, humidité du jour, part du modelé fin, 1 / lumière du plein jour (voir qOeil)
-    'uniform vec4 uCorps;', 'uniform vec4 uCorpsD;',           // véhicule : centre depuis le coin, 1 s’il existe ; cosinus et sinus du cap, demi-largeur, demi-longueur
+    'uniform vec4 uReglage;',                                  // distance des matières, humidité du jour, compression de l’œil, 1 / lumière du plein jour (voir qOeil)
+    /* la machine du joueur, puis les cinq autres les plus proches (on roule à six au plus) : centre depuis le coin ; 0 rien, 1 une vraie ombre, puis jusqu’à 2 la part de l’ombre calculée ; cosinus et sinus du cap, demi-largeur, demi-longueur */
+    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];',
     'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec2 vBal;',
-    G_OMBRES_U, G_PHARES_U, G_MATIERE_U, G_COULEUR, G_OMBRES, G_PHARES, G_OEIL, G_MATIERE,
+    G_OMBRES_U, G_PHARES_U, G_MATIERE_U, G_COULEUR, G_OMBRES, G_PHARES, G_OEIL, G_MATIERE, G_PISTES,
 
     /* des quatre points voisins (quatre bits chacun) aux deux matières qui comptent ; t : part de la seconde, 0..0,5 */
     'void deux( const in uint k, const in vec2 f, out int a, out int b, out float t ) {',
@@ -322,7 +373,30 @@
     '  float m = s.x, q = 0.0;',
     '  if ( s.y > m ) { m = s.y; a = n.y; } if ( s.z > m ) { m = s.z; a = n.z; } if ( s.w > m ) { m = s.w; a = n.w; }',
     '  if ( n.x != a ) { q = s.x; b = n.x; } if ( n.y != a && s.y > q ) { q = s.y; b = n.y; } if ( n.z != a && s.z > q ) { q = s.z; b = n.z; } if ( n.w != a && s.w > q ) { q = s.w; b = n.w; }',
-    '  t = q / ( m + q );',
+    '  float z = 0.0; if ( n.x != a && n.x != b ) z = s.x; if ( n.y != a && n.y != b ) z = max( z, s.y ); if ( n.z != a && n.z != b ) z = max( z, s.z ); if ( n.w != a && n.w != b ) z = max( z, s.w );',
+    '  t = ( q - z ) / ( m + q - 2.0 * z + 1e-5 );',      // la troisième se retranche : quand elle prend la place de la seconde, leur part vaut zéro
+    '}',
+    /* la grille au mètre range quatre nœuds par point, un carré de deux sur deux : les quatre coins d’une case se lisent en une, deux ou quatre fois */
+    '#ifdef Q_FIN',
+    'uint qCoins( const in ivec2 i ) {',
+    '  ivec2 A = i >> 1, o = i & 1; uint k = texelFetch( uNat, A, 0 ).r; if ( o.x + o.y == 0 ) return k;',
+    '  if ( o.y == 0 ) return ( ( k >> 4 ) & 0x0F0Fu ) | ( ( texelFetch( uNat, A + ivec2( 1, 0 ), 0 ).r & 0x0F0Fu ) << 4 );',
+    '  if ( o.x == 0 ) return ( k >> 8 ) | ( ( texelFetch( uNat, A + ivec2( 0, 1 ), 0 ).r & 0xFFu ) << 8 );',
+    '  return ( k >> 12 ) | ( ( texelFetch( uNat, A + ivec2( 1, 0 ), 0 ).r >> 4 ) & 0xF0u ) | ( ( texelFetch( uNat, A + ivec2( 0, 1 ), 0 ).r << 4 ) & 0xF00u ) | ( ( texelFetch( uNat, A + 1, 0 ).r & 15u ) << 12 );',
+    '}',
+    '#endif',
+    /* quatre cases de la fenêtre fine, deux matières chacune : la somme par matière, puis les deux qui comptent ; k : les paires, s : la part de la seconde, w : le poids des cases */
+    'void quatre( const in ivec4 k, const in vec4 s, const in vec4 w, out int a, out int b, out float t ) {',
+    '  ivec4 A = k & 15, B = k >> 4; vec4 v = w * s, u = w - v; a = A.x; b = B.x; t = v.x + v.y + v.z + v.w;',
+    '  if ( any( notEqual( k, k.xxxx ) ) ) {',
+    '    float m = dot( u, vec4( equal( A, ivec4( a ) ) ) ) + dot( v, vec4( equal( B, ivec4( a ) ) ) ), q = 0.0, z = 0.0; b = a;',
+    '    for ( int i = 1; i < 8; i ++ ) {',
+    '      int n = i < 4 ? A[ i ] : B[ i - 4 ]; if ( n == a || n == b ) continue; float r = dot( u, vec4( equal( A, ivec4( n ) ) ) ) + dot( v, vec4( equal( B, ivec4( n ) ) ) );',
+    '      if ( r > m ) { z = q; q = m; b = a; m = r; a = n; } else if ( r > q ) { z = q; q = r; b = n; } else if ( r > z ) z = r;',
+    '    }',
+    '    t = ( q - z ) / ( m + q - 2.0 * z + 1e-5 );',
+    '  } else if ( t > 0.5 ) { a = B.x; b = A.x; t = 1.0 - t; }',
+    '  if ( a == b ) t = 0.0;',
     '}',
 
     /* le semis : cimes (couche 0) ou pierres et touffes (couche 1), par plaques décalées au hasard */
@@ -333,6 +407,67 @@
     '  return A;',
     '}',
 
+    '#ifndef Q_ECO',
+    'uniform highp isampler2D uRel; uniform vec4 uLigne[ 32 ]; uniform float uVoile;',      // la ligne de crête, 128 directions ; part du ciel que les nuages couvrent
+    'float qSolM( const in vec2 g ) { return float( texelFetch( uRel, clamp( ivec2( g + 0.5 ), ivec2( 0 ), ivec2( int( uRelU.z ) ) ), 0 ).r ) * uRelU.x + uRelU.y; }',
+    /* au-dessus de la crête, le ciel et ses nuages ; au-dessous, la pente d’en face ; et ce qui se dresse à moins de cinquante mètres, talus et bois */
+    'vec3 qMiroir( const in vec3 R, const in vec3 p, const in float lisse, const in bool net ) {',
+    '  float a = ( atan( R.x, - R.z ) * 0.15915494 + 1.0 ) * 128.0, f = fract( a ), e = R.y / max( 0.001, length( R.xz ) ), s = 3.0; int i = int( a ) & 127, j = ( i + 1 ) & 127;',
+    '  float t = mix( uLigne[ i >> 2 ][ i & 3 ], uLigne[ j >> 2 ][ j & 3 ], f ) + 0.012, c = smoothstep( t - 0.015 - lisse, t + 0.045 + lisse, e );',
+    '  if ( net ) for ( int k = 0; k < 4; k ++ ) { vec2 g = p.xz + R.xz * s; float h = textureLod( uTeinte, g * uRelU.w, 1.0 ).a * 27.0; c = min( c, 1.0 - smoothstep( - 0.5, 0.5 + 0.25 * h, qSolM( g ) + h - p.y - R.y * s ) ); s *= 2.6; }',
+    '  vec3 n = normalize( vec3( - R.x, 0.9, - R.z ) ), k = vec3( 0.060, 0.064, 0.040 ) * ( uLumCoul * max( 0.0, dot( n, uLumDir ) ) * 0.7 + mix( uSolE, uCielE, 0.75 ) ) * RECIPROCAL_PI;',
+    '  return mix( k * qOeil( k * 14.0, 60.0 ), mix( mCielDe( R ), uLumCoul * 0.10 + uCielE * 0.16, uVoile ), c );',
+    '}',
+    /* les gouttes : un rond qui s’ouvre dans chaque case, à son heure (le même dessin que sur la rivière) */
+    'vec2 qRonds( const in vec2 p, const in float t ) {',
+    '  vec2 c = floor( p ), f = p - c - 0.5; c = mod( c, 97.0 ); vec3 h = fract( sin( vec3( dot( c, vec2( 127.1, 311.7 ) ), dot( c, vec2( 269.5, 183.3 ) ), dot( c, vec2( 419.2, 371.9 ) ) ) ) * 437.5453 );',
+    '  float a = fract( t * ( 0.9 + 0.5 * h.z ) + h.x ); f += ( h.yz - 0.5 ) * 0.4; float l = length( f ) + 1e-4, x = ( l - a * 0.42 ) * 24.0;',
+    '  return f / l * sin( x * 2.2 ) * exp( - x * x * 0.5 ) * ( 1.0 - a ) * ( 1.0 - a ) * ( 1.0 - smoothstep( 0.36, 0.48, l ) );',
+    '}',
+    '#endif',
+
+    /* la matière à plat (0), contre une paroi qui regarde l’est ou l’ouest (1), le nord ou le sud (2) ; et ce que ses pentes font à la normale */
+    'void qPose( const in int m, const in vec2 p, const in float y, const in vec2 dx, const in vec2 dy, const in vec2 dh, out vec2 u, out vec2 ux, out vec2 uy ) {',
+    '  if ( m == 0 ) { u = p; ux = dx; uy = dy; } else if ( m == 1 ) { u = vec2( p.y, - y ); ux = vec2( dx.y, - dh.x ); uy = vec2( dy.y, - dh.y ); } else { u = vec2( p.x, - y ); ux = vec2( dx.x, - dh.x ); uy = vec2( dy.x, - dh.y ); }',
+    '}',
+    'vec3 qPente( const in int m, const in vec2 s, const in float y ) { return m == 0 ? vec3( - s.x * y, 0.0, - s.y * y ) : m == 1 ? vec3( 0.0, s.y, - s.x ) : vec3( - s.x, s.y, 0.0 ); }',
+    /* d’un écart au centre de la machine à son propre repère : à droite, puis en arrière */
+    /*
+     * Les machines. Sous chacune, le ciel manque. Et là où la carte d’ombres ne la couvre pas (partout, en économie ; loin du joueur, ailleurs), sa silhouette se calcule. Chaque morceau est une forme
+     * debout, au contour arrondi : on cherche, entre son pied et son haut, la hauteur qui cache le mieux le soleil. Le soir, l’ombre s’étire donc sans se défaire.
+     * a : le point du sol, dans le repère de la machine ; b : le chemin du soleil par mètre de haut ; t : demi-largeur et demi-longueur.
+     */
+    'vec2 qRepere( const in vec2 d, const in vec4 D ) { return vec2( d.x * D.x + d.y * D.y, d.y * D.x - d.x * D.y ); }',
+    'vec2 qDebout( const in vec2 a, const in vec2 b, const in vec2 c, const in float pied, const in float haut ) {',
+    '  vec2 u = a / c, v = b / c; return u + v * clamp( - dot( u, v ) / max( dot( v, v ), 0.01 ), pied, haut );',
+    '}',
+    'float qPlein( vec2 w ) { w *= w; return 1.0 - smoothstep( 0.62, 1.25, dot( w, w ) ); }',
+    'float qSilhouette( const in vec2 a, const in vec2 b, const in vec2 t ) {',
+    '  float bb = max( dot( b, b ), 0.01 ), y = clamp( - dot( a, b ) / bb, 0.0, 1.76 ), om; vec2 w = a + b * y, r = vec2( 0.15, 0.30 ), v = b / r;',
+    '  if ( dot( w, w ) > t.y * t.y * 1.6 ) return 0.0;',
+    /* plus d’un mètre quarante de large : c’est un buggy, plus haut sur roues, avec son toit et ses arceaux */
+    '  float large = step( 0.72, t.x ), ro = 0.31 + 0.07 * large;',
+    /* la caisse, large aux ailes et serrée à la selle ; le châssis ; le guidon et les bras */
+    '  w = qDebout( a, b, t, 0.46, 0.80 + 0.18 * large ); w.x /= mix( 0.52, 0.96, smoothstep( 0.20, 0.50, abs( w.y ) ) );',
+    '  om = max( qPlein( w ), max( qPlein( qDebout( a, b, vec2( 0.24, 0.72 ), 0.28, 0.52 ) ), qPlein( qDebout( a + vec2( 0.0, 0.30 ), b, vec2( 0.42, 0.17 ), 0.86, 1.02 ) ) ) );',
+    /* les quatre roues : des disques debout */
+    '  for ( int k = 0; k < 4; k ++ ) {',
+    '    vec2 q = a - vec2( k < 2 ? - 0.86 : 0.86, ( k & 1 ) == 0 ? - 0.64 : 0.64 ) * t; y = clamp( - dot( q / r, v ) / max( dot( v, v ), 0.01 ), 0.02, ro * 1.87 );',
+    '    om = max( om, qPlein( ( q + b * y ) / vec2( 0.15, sqrt( max( ro * ro - ( y - ro ) * ( y - ro ), 0.006 ) ) ) ) );',
+    '  }',
+    /* le pilote, d’un seul tenant du siège au casque : penché vers l’avant, large aux épaules, serré au cou */
+    '  w = a - vec2( 0.0, 0.12 ); y = clamp( - dot( w, b ) / bb, 0.62, 1.55 );',
+    '  w = ( a + b * y - vec2( 0.0, 0.40 - 0.25 * y ) ) / ( mix( 0.27, 0.10, smoothstep( 1.24, 1.38, y ) ) + 0.055 * smoothstep( 1.36, 1.48, y ) );',
+    '  om = max( om, 1.0 - smoothstep( 0.66, 1.30, dot( w, w ) ) );',
+    '  return large > 0.5 ? max( om, qPlein( qDebout( a - vec2( 0.0, 0.25 ), b, vec2( 0.60, 0.74 ), 0.90, 1.76 ) ) ) : om;',
+    '}',
+    /* clair : ce qui reste du soleil */
+    'void qMachine( const in vec4 C, const in vec4 D, const in vec2 p, const in float y, const in vec3 L, inout float ouvert, inout float clair ) {',
+    '  vec2 d = p - C.xz; float dd = dot( d, d ), hc = C.y - y; if ( C.w < 0.5 || dd > 81.0 ) return;',
+    '  d = qRepere( d, D );',
+    '  if ( dd < 9.0 ) { vec2 l = abs( d ) - D.zw * 0.72; ouvert *= 1.0 - 0.72 * ( 1.0 - smoothstep( -0.30, 0.62, length( max( l, 0.0 ) ) + min( max( l.x, l.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); }',
+    '  if ( C.w > 1.0 && clair > 0.0 ) { vec2 b = qRepere( L.xz, D ) / max( L.y, 0.20 ); clair *= 1.0 - ( C.w - 1.0 ) * qSilhouette( d + b * max( hc, -0.8 ), b, D.zw ); }',
+    '}',
     'void main() {',
     '  float dist = length( vRel ); vec3 V = vRel / dist, L = uLumDir, Ng = normalize( vN );',
     /* les dérivées se prennent ici, hors de toute branche : dans une branche, elles sont indéfinies */
@@ -354,68 +489,130 @@
     '  float ouvert = te.b, bois = smoothstep( 1.5, 5.0, te.a * 31.875 ), rug = 0.94, mouille = 0.0, flaque = 0.0, micro = 1.0, creux = 1.0, grains = 0.8, cime = 1.0;',
 
     '  if ( pres > 0.0 ) {',
-    /* ---- quelle matière : la fenêtre fine tout près, la carte à 2 m ailleurs, le passage déchiqueté par un bruit ---- */
-    '    int a, b, mur = 0; float t = 0.0, large = 0.22; vec2 fl = vec2( 1.0, 0.5 ), eau = vec2( 0.0 );',
+    /* ---- quelle matière : la fenêtre fine tout près, la carte (au mètre, ou à deux mètres) ailleurs, le passage déchiqueté par un bruit ---- */
+    '    int a, b, mur = 0; float t = 0.0, large = 0.22; vec2 fl = vec2( 1.0, 0.5 ), eau = vec2( 0.0 ); QPiste P; qPiste( p, P );',
     '    if ( vJ.y > 0.0 ) {',
-    '      vec2 w = ( p * 8.0 + 0.5 ) / 512.0; vec4 fn = textureLod( uFenN, w, 0.0 ), lu = textureLod( uFenL, w, 0.0 ); fl = mix( fl, lu.rg, vJ.y ); t = lu.a;',
+    '      vec2 w = ( p * 8.0 + 0.5 ) / 512.0; vec4 fn = textureLod( uFenN, w, 0.0 );',
     '      vec2 n = ( fn.xy * 255.0 - 128.0 ) / 127.0;',
     '      N = normalize( mix( Ng, vec3( n.x, sqrt( max( 0.02, 1.0 - dot( n, n ) ) ), n.y ), vJ.y ) ); eau = fn.zw * vJ.y;',
     '    }',
-    '    if ( vJ.y > br.z * 0.90 + 0.05 ) {',
-    '      vec4 pv = texelFetch( uFenL, ivec2( floor( p * 8.0 + 0.5 ) ) & 511, 0 ); int k = int( pv.b * 255.0 + 0.5 ); a = k & 15; b = k >> 4;',
-    /* là où trois matières se touchent, « tout gravier » s’écrit 0 d’un côté et 1 de l’autre : la part filtrée ne s’éloigne jamais de celle du point voisin */
-    '      t = clamp( t, pv.a - 0.18, pv.a + 0.18 );',
-    '      if ( t > 0.5 ) { k = a; a = b; b = k; t = 1.0 - t; }',
-    '      if ( a == b ) t = 0.0;',
-    '    } else {',
-    '      large = 0.55; vec2 q = clamp( p * 0.5 + ( br.xy - 0.5 ) * 0.42 + ( br.zx - 0.5 ) * vec2( 0.20, -0.18 ), vec2( 0.0 ), uCarre.zz * 0.5 ), i = floor( q ), f = q - i;',
-    '      deux( texelFetch( uNat, ivec2( i ), 0 ).r, f * f * ( 3.0 - 2.0 * f ), a, b, t );',
+    '    bool fin = vJ.y > br.z * 0.90 + 0.05;',
+    '    if ( vJ.y > 0.0 ) {',
+    /* les cases font douze centimètres : lues un peu de guingois, elles ont des contours de gravillons */
+    '      vec2 g = p * 8.0 + ( br.xy - 0.5 ) * 0.9; vec4 lu = textureLod( uFenL, ( g + 0.5 ) / 512.0, 0.0 ), pv = texelFetch( uFenL, ivec2( floor( g + 0.5 ) ) & 511, 0 ); fl = mix( fl, lu.rg, vJ.y );',
+    /* neuf fois sur dix, les quatre cases ont la même paire, et la lecture filtrée suffit ; sinon, on les lit une à une */
+    '      if ( fin && abs( lu.b - pv.b ) < 0.0004 ) { int k = int( pv.b * 255.0 + 0.5 ); a = k & 15; b = k >> 4; t = lu.a; if ( t > 0.5 ) { k = a; a = b; b = k; t = 1.0 - t; } if ( a == b ) t = 0.0; }',
+    '      else if ( fin ) {',
+    '        vec2 i = floor( g ), f = g - i; ivec2 q = ivec2( i ) & 511, r = ( q + 1 ) & 511; vec4 A = texelFetch( uFenL, q, 0 ), B = texelFetch( uFenL, ivec2( r.x, q.y ), 0 ), C = texelFetch( uFenL, ivec2( q.x, r.y ), 0 ), D = texelFetch( uFenL, r, 0 );',
+    '        quatre( ivec4( vec4( A.b, B.b, C.b, D.b ) * 255.0 + 0.5 ), vec4( A.a, B.a, C.a, D.a ), vec4( ( 1.0 - f.x ) * ( 1.0 - f.y ), f.x * ( 1.0 - f.y ), ( 1.0 - f.x ) * f.y, f.x * f.y ), a, b, t );',
+    '      }',
+    '    }',
+    '    if ( ! fin ) {',
+    /* la grille est au mètre, ou à deux sans relief à 50 cm : gauchie d’autant, elle ne montre ni marches ni losanges, et ses contours prennent le grain de ceux de la fenêtre fine */
+    '      large = 0.50; vec2 ga = ( br.xy - 0.5 ) * 0.86 + ( br.wz - 0.5 ) * vec2( 0.46, -0.40 );',
+    '#ifdef Q_FIN',
+    '      vec2 q = clamp( p + ga, vec2( 0.0 ), uCarre.zz ), i = floor( q ), f = q - i; deux( qCoins( ivec2( i ) ), f * f * ( 3.0 - 2.0 * f ), a, b, t );',
+    '#else',
+    '      vec2 q = clamp( p * 0.5 + ga, vec2( 0.0 ), uCarre.zz * 0.5 ), i = floor( q ), f = q - i; deux( texelFetch( uNat, ivec2( i ), 0 ).r, f * f * ( 3.0 - 2.0 * f ), a, b, t );',
+    '#endif',
+    /* la piste, elle, se lit sur son tracé : bords d’un demi-mètre pour la terre, bande d’herbe au milieu */
+    '      if ( P.d < 1.2 && P.c != Q_GOUDRON ) {',
+    '        float ff = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), h = smoothstep( - 0.30 - ff, 0.30 + ff, P.d - 0.14 - ( br.y - 0.5 ) * 0.34 - ( br.z - 0.5 ) * 0.24 );',
+    '        if ( h < 0.5 ) { b = a; a = P.c; t = h; large = 0.22; } else if ( h < 1.0 ) { b = P.c; t = 1.0 - h; large = 0.22; }',
+    '        if ( P.i == 1 && P.d < - 0.45 && br.w > 0.42 ) { b = Q_HERBE; t = 0.5 * ( 1.0 - smoothstep( 0.22, 0.62, abs( P.e ) + ( br.z - 0.5 ) * 0.36 ) ) * smoothstep( 0.42, 0.60, br.w ); }',
+    '      }',
+    '    }',
+    /* le goudron a un bord : cassé, mordu par endroits, mais tranché, puis un demi-mètre d’accotement ; près des roues, la fenêtre fine dit s’il est bien là */
+    '    float bord = P.d + ( br.z - 0.5 ) * 0.09 + ( br.y - 0.5 ) * 0.07 + 0.26 * smoothstep( 0.80, 0.98, br.x ) * smoothstep( 0.35, 0.75, br.z );',
+    '    if ( P.c == Q_GOUDRON && bord < 0.95 && ( ! fin || a == Q_GOUDRON || b == Q_GOUDRON || a == Q_GRAVIER || b == Q_GRAVIER ) ) {',
+    '      float ff = max( 0.045, 0.8 * ( abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ) ) ), h = clamp( 0.5 + 0.5 * bord / ff, 0.0, 1.0 );',
+    '      if ( h < 1.0 ) { if ( h < 0.5 ) { a = Q_GOUDRON; b = Q_GRAVIER; t = h; } else { a = Q_GRAVIER; b = Q_GOUDRON; t = 1.0 - h; } }',
+    '      else if ( ! fin ) { h = smoothstep( 0.30, 0.85, bord + ( br.y - 0.5 ) * 0.30 ); if ( h < 0.5 ) { b = a; a = Q_GRAVIER; t = h; } else { b = Q_GRAVIER; t = 1.0 - h; } large = 0.22; }',
     '    }',
     '    a = min( a, Q_COUCHES - 1 ); b = min( b, Q_COUCHES - 1 );',
+    /* la roche qui affleure dans une piste : les graviers en couvrent les creux, la poussière le reste */
+    '    if ( P.d < 0.0 && P.c != Q_GOUDRON && a != P.c && uMatR[ a ].y > 0.5 ) { if ( b != P.c ) { b = P.c; t = 0.0; } t = max( t, ( 0.41 + 0.24 * ( br.w - 0.5 ) ) * ( 1.0 - smoothstep( - 0.25, 0.0, P.d ) ) ); }',
     /* deux sols meubles se mêlent largement, sans dents ; contre la roche ou le bitume, le bord reste net */
     '    large *= 1.0 - max( uMatR[ a ].y, uMatR[ b ].y );',
     /* ---- sol ou paroi : la matière se pose à plat, ou contre le mur ---- */
-    '    vec2 u = p, ux = dx, uy = dy;',
-    '    if ( N.y + ( br.z - 0.5 ) * 0.20 < 0.66 ) {',
-    '      float y = vRel.y + uOeil.y;',
-    '      if ( abs( N.x ) > abs( N.z ) ) { u = vec2( p.y, - y ); ux = vec2( dx.y, - dh.x ); uy = vec2( dy.y, - dh.y ); mur = 1; }',
-    '      else { u = vec2( p.x, - y ); ux = vec2( dx.x, - dh.x ); uy = vec2( dy.x, - dh.y ); mur = 2; }',
-    '    }',
+    '    vec2 u, ux, uy; float pl = N.y + ( br.z - 0.5 ) * 0.16 - 0.72, co = abs( N.x ) - abs( N.z ) + ( br.y - 0.5 ) * 0.12, kb = 0.0; int autre = 0;',
+    '    mur = pl > 0.0 ? 0 : co > 0.0 ? 1 : 2; qPose( mur, p, vRel.y + uOeil.y, dx, dy, dh, u, ux, uy );',
+    /* aux environs du seuil, on lit aussi l’autre pose : le dessin passe de l’une à l’autre au lieu de casser net */
+    '#ifndef Q_ECO',
+    '    if ( dist < 24.0 ) { kb = 0.5 - abs( pl ) * 9.0; if ( pl > 0.0 ) autre = co > 0.0 ? 1 : 2; else if ( 0.5 - abs( co ) * 6.0 > kb ) { kb = 0.5 - abs( co ) * 6.0; autre = 3 - mur; } }',
+    '#endif',
     '    float loin = smoothstep( 11.0, 30.0, dist ) + smoothstep( 30.0, 130.0, dist ) - ( 1.0 - smoothstep( 1.4, 4.5, dist ) ), ep = 0.12 + 0.30 * smoothstep( 15.0, 60.0, dist ) + large;',
-    '    QMatiere m; qMatiere( a, u, ux, uy, br.w, loin, m );',
-    '    vec4 moy = uMatM[ a ]; float bu = uMatP[ a ].w, foi = uMatR[ a ].x;',
+    '    QMatiere m; qMatiere( a, u, ux, uy, br.w, loin, m ); vec3 pn = qPente( mur, m.s, N.y );',
+    '    if ( kb > 0.02 ) {',
+    '      vec2 v, vx, vy; qPose( autre, p, vRel.y + uOeil.y, dx, dy, dh, v, vx, vy ); QMatiere m2; qMatiere( a, v, vx, vy, br.w, max( loin, 0.0 ), m2 );',
+    '      float k = smoothstep( - 0.28, 0.28, kb - 0.5 + ( m2.h - m.h ) * 0.6 * min( 1.0, 4.0 * kb ) );',
+    '      pn = mix( pn, qPente( autre, m2.s, N.y ), k ); m.c = mix( m.c, m2.c, k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ); m.h = mix( m.h, m2.h, k );',
+    '    }',
+    '    vec4 moy = uMatM[ a ]; float bu = uMatP[ a ].w, foi = uMatR[ a ].x, kv = 1.0 - smoothstep( 0.2, 0.9, P.d ), kg = a == Q_GOUDRON ? 1.0 : 0.0, gg = a == Q_GALETS ? 1.0 : 0.0;',
+    '    if ( a == P.c ) { moy.rgb = mix( moy.rgb, P.t, kv ); foi *= 1.0 - kv; } else if ( P.c != Q_GOUDRON ) moy.rgb = mix( moy.rgb, P.t, 0.42 * kv * uMatR[ a ].y );',
     '#ifdef Q_ECO',
     '    if ( t > 0.20 ) {',
     '#else',
-    '    if ( t > 0.06 ) {',
+    '    if ( t > 0.12 ) {',
     '#endif',
-    '      QMatiere m2; qMatiere( b, u, ux, uy, br.w, loin, m2 );',
+    '      QMatiere m2; qMatiere( b, u, ux, uy, br.w, loin, m2 ); float ka = a == P.c ? 0.0 : 0.60 * kv * uMatR[ a ].y, kc = b == P.c ? 0.0 : 0.60 * kv * uMatR[ b ].y;',
+    '      m.a = mix( m.a, 1.0, ka ); m.c = mix( m.c, vec3( 1.0 ), 0.5 * ka ); m2.a = mix( m2.a, 1.0, kc ); m2.c = mix( m2.c, vec3( 1.0 ), 0.5 * kc );',
     '      float k = smoothstep( - ep, ep, 2.0 * t - 1.0 + ( m2.h - m.h ) * 1.1 * smoothstep( 0.10, 0.36, t ) ), dur = abs( uMatR[ a ].y - uMatR[ b ].y );',
-    '      float kd = mix( k, smoothstep( 0.05, 0.95, t ), 0.55 ); moy = mix( moy, uMatM[ b ], kd ); bu = mix( bu, uMatP[ b ].w, k ); foi = mix( foi, uMatR[ b ].x, kd );',
-    '      m.c = mix( m.c, m2.c, k ); m.s = mix( m.s, m2.s, k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ) * ( 1.0 - 1.6 * dur * k * ( 1.0 - k ) ); m.h = mix( m.h, m2.h, k );',
+    '      float kd = mix( k, smoothstep( 0.05, 0.95, t ), 0.55 * ( 1.0 - dur ) ), fb = uMatR[ b ].x; vec4 mb = uMatM[ b ]; if ( b == P.c ) { mb.rgb = mix( mb.rgb, P.t, kv ); fb *= 1.0 - kv; } else if ( P.c != Q_GOUDRON ) mb.rgb = mix( mb.rgb, P.t, 0.42 * kv * uMatR[ b ].y );',
+    '      moy = mix( moy, mb, kd ); bu = mix( bu, uMatP[ b ].w, k ); foi = mix( foi, fb, kd ); kg = mix( kg, b == Q_GOUDRON ? 1.0 : 0.0, k ); gg = mix( gg, b == Q_GALETS ? 1.0 : 0.0, k );',
+    '      m.c = mix( m.c, m2.c, k ); pn = mix( pn, qPente( mur, m2.s, N.y ), k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ) * ( 1.0 - ( 1.6 - 1.4 * kv ) * dur * k * ( 1.0 - k ) ); m.h = mix( m.h, m2.h, k );',
     '    }',
     /* ---- la teinte : la photo, ou ce qu’elle montre des clairières voisines quand un arbre la cache ---- */
     '    float kp = smoothstep( 12.0, 120.0, dist ); vec3 tein = al;',
     '    vec4 so = vSo; so.a *= 1.0 - smoothstep( uCouv.x * 0.5, uCouv.x, dist );',
     '    if ( so.a > 0.0 ) tein = mix( al, qCourbe( qRvb( so.r, so.gb ) ), so.a );',
     /* du vert sur des cailloux : c’est une cime qui déborde, pas le chemin */
-    '    foi *= 1.0 - 0.75 * uMatR[ a ].w * smoothstep( 0.02, 0.16, ( 2.0 * tein.g - tein.r - tein.b ) / ( tein.r + tein.g + tein.b + 1e-4 ) );',
+    '    float ve = smoothstep( 0.02, 0.16, ( 2.0 * tein.g - tein.r - tein.b ) / ( tein.r + tein.g + tein.b + 1e-4 ) ); foi *= 1.0 - 0.75 * uMatR[ a ].w * ve;',
     '    float lm = qClarte( moy.rgb ), lt = qClarte( tein ) + 1e-4;',
-    '    tein *= mix( clamp( lt, lm * 0.45, lm * 1.80 ) / lt, 1.0, kp );',
-    '    tein = mix( moy.rgb, tein, mix( foi, 1.0, kp ) * ( 1.0 - 0.55 * so.a ) ) * ( 0.90 + 0.20 * br.x );',
+    '    tein *= mix( clamp( lt, lm * 0.55, lm * 1.25 ) / lt, 1.0, kp );',
+    '    tein = mix( moy.rgb, tein, mix( foi, 1.0, kp ) * ( 1.0 - 0.55 * so.a ) * ( 1.0 - 0.9 * kv * ve ) ) * ( 0.90 + 0.20 * br.x );',
+    '    if ( P.c == Q_GOUDRON ) tein *= 1.0 - 0.24 * ( 1.0 - kg ) * kv;',
+    /* le goudron : bandes de roulement polies, reprises de bitume, ligne axiale usée */
+    '    if ( kg > 0.0 && P.c == Q_GOUDRON ) {',
+    '      float ae = abs( P.e ), e0 = P.l > 2.05 ? abs( ae - P.l * 0.5 ) : ae, fe = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), fs = abs( P.n.y * dx.x - P.n.x * dx.y ) + abs( P.n.y * dy.x - P.n.x * dy.y ), c7 = floor( P.s / 7.0 );',
+    '      float ba = exp( - 8.0 * ( e0 - 0.76 ) * ( e0 - 0.76 ) ) * kg; tein *= 1.04 - 0.13 * ba; m.r -= 0.10 * ba; pn *= ( 1.0 - 0.4 * ba ) * ( 1.0 - 0.6 * kg * smoothstep( 5.0, 18.0, dist ) ); m.c = mix( m.c, 1.0 + ( m.c - 1.0 ) * 0.5, kg ); m.a = mix( m.a, 1.0, 0.78 * kg );',
+    '      vec4 ha = fract( sin( vec4( 12.99, 78.23, 37.72, 93.98 ) * ( c7 + 3.0 ) ) * 437.585 );',
+    '      if ( ha.x < 0.34 ) {',
+    '        vec2 r = abs( vec2( P.s - ( c7 + 0.3 + 0.4 * ha.y ) * 7.0, P.e - ( ha.z - 0.5 ) * 2.0 * ( P.l - 0.6 ) ) ) - vec2( 0.5 + 1.1 * ha.w, 0.42 + 0.6 * ha.y ) + ( br.zx - 0.5 ) * 0.07;',
+    '        float q = max( r.x, r.y ), fq = max( fe, fs ); tein *= 1.0 - kg * ( 0.17 * ( 1.0 - smoothstep( - 0.02 - fq, 0.02 + fq, q ) ) + 0.22 * ( 1.0 - smoothstep( 0.02, 0.035 + 1.5 * fq, abs( q ) ) ) / ( 1.0 + 20.0 * fq ) );',
+    '      }',
+    '      if ( P.l > 2.45 && P.a > 0.8 ) {',
+    '        fe = max( fe, 0.012 ); fs = max( fs, 0.03 ); float z = mod( P.s, 13.0 ), li = clamp( ( P.e + 0.06 ) / fe + 0.5, 0.0, 1.0 ) - clamp( ( P.e - 0.06 ) / fe + 0.5, 0.0, 1.0 );',
+    '        li *= smoothstep( - fs, fs, z ) * ( 1.0 - smoothstep( 3.0 - fs, 3.0 + fs, z ) ) * ( 0.45 + 0.50 * smoothstep( 0.20, 0.60, m.h + br.y - 0.45 ) ); tein = mix( tein, vec3( 0.50, 0.50, 0.475 ) / max( m.c, 0.3 ), li * kg ); m.r -= 0.12 * li * kg;',
+    '      }',
+    '    }',
+    /* un galet plus gros que ceux de la photo : le relief en fait un dôme ; c’est une pierre, d’un seul ton, et non une nappe de petits cailloux plissée sur ses flancs. Les petits lui font un bord net */
+    '#if Q_GALETS < 16',
+    '    gg *= smoothstep( - 0.07, 0.07, 0.62 - 2.0 * fl.y + ( 0.5 - m.h ) * 0.36 ) * ( 1.0 - kv );',
+    '    if ( gg > 0.01 ) {',
+    '      vec3 tp = vec3( mix( 0.62, 1.20, smoothstep( 0.25, 0.75, br.y ) ) * ( 0.92 + 0.16 * br.z ) ); float ap = 1.0 - 1.4 * gg * ( 1.0 - gg );',
+    '#ifdef Q_ECO',
+    '      pn *= 1.0 - 0.9 * gg; m.a = mix( m.a, 1.0, gg ) * ap;',
+    '#else',
+    '      QMatiere mp; qMatiere( Q_ROCHE, u, ux, uy, br.w, loin, mp ); tp *= 1.0 + ( mp.c - 1.0 ) * 0.55;',
+    '      pn = mix( pn, qPente( mur, mp.s, N.y ) * 0.55, gg ); m.a = mix( m.a, 0.5 + 0.5 * mp.a, gg ) * ap;',
+    '#endif',
+    '      m.c = mix( m.c, tp, gg ); m.r = mix( m.r, 0.70, gg );',
+    '    }',
+    '#endif',
     '    al = mix( al, tein * m.c, pres );',
-    '    vec2 pe = m.s * pres;',
-    '    if ( mur == 0 ) N = normalize( vec3( N.x - pe.x * N.y, N.y, N.z - pe.y * N.y ) );',
-    '    else if ( mur == 1 ) N = normalize( N + vec3( 0.0, pe.y, - pe.x ) );',
-    '    else N = normalize( N + vec3( - pe.x, pe.y, 0.0 ) );',
+    /* sous le maquis et les bois, le sol est à l’ombre de tout ce qui y pousse : plus sombre, sous un ciel étroit. Rien sur une piste ni sur ses bords ; au loin, la photo le montre déjà */
+    '    float cvt = smoothstep( 0.35, 1.3, te.a * 31.875 ) * smoothstep( 0.15, 1.4, P.d + ( br.x - 0.5 ) * 1.1 ) * mix( 0.62, 1.0, smoothstep( 14.0, 45.0, dist ) ) * ( 0.70 + 0.60 * br.w ) * pres * ( 1.0 - 0.7 * kp );',
+    '    cvt = min( cvt, 1.0 ) * ( 1.0 - 0.55 * bois ); al *= mix( vec3( 1.0 ), vec3( 0.56, 0.58, 0.51 ), cvt ); ouvert *= 1.0 - 0.25 * cvt;',
+    '    N = normalize( N + pn * pres );',
     '    rug = mix( rug, m.r, pres ); creux = mix( 1.0, 0.30 + 0.70 * m.a, pres );',
     /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé ---- */
     '    float cv = ( fl.y - 0.5 ) * 2.0, tr = max( eau.x, uReglage.y );',
     '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.30 ), 0.0, 1.0 );',
-    '    if ( mur == 0 ) flaque = smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.80 ) * 0.7 ) * smoothstep( 0.45, 0.70, tr ) * smoothstep( 0.90, 0.985, Ng.y );',
-    '    al *= 1.0 - 0.50 * mouille * bu;',
-    '    al = mix( al, al * vec3( 0.50, 0.47, 0.42 ), flaque );',
-    '    ouvert *= ( 1.0 - 0.70 * eau.y ) * clamp( 1.0 - cv * 0.75, 0.35, 1.10 ); micro = fl.x; grains = mix( 0.8, moy.w, pres );',
+    '    if ( mur == 0 ) flaque = smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.90, 0.985, Ng.y );',
+    '    al *= 1.0 - 0.40 * mouille * bu;',
+    '    al = mix( al, mix( al * vec3( 0.60, 0.58, 0.54 ), mix( moy.rgb, vec3( 0.215, 0.180, 0.130 ), 0.55 ) * ( 0.62 + 0.10 * br.x ), max( kv * ( 1.0 - smoothstep( 0.86, 0.98, eau.x ) ), 1.0 - uMatR[ a ].w ) ), 0.88 * flaque );',
+    '    ouvert *= ( 1.0 - 0.70 * eau.y ) * mix( clamp( 1.0 - cv * 0.62, 0.42, 1.10 ), 1.0, 0.85 * flaque ); micro = fl.x; grains = mix( 0.8, moy.w, pres );',
     '  }',
     /* ---- le semis de mi-distance : modelé et ton ---- */
     '  if ( ks > 0.0 ) {',
@@ -430,49 +627,53 @@
 
     /* ---- le soleil ---- */
     '  float dm = dot( Ng, L ), plat = max( L.y, 0.0 ), direct = 0.0, soleil = 0.0, proche = 1.0 - kL;',
-    '  if ( kL > 0.0 ) { direct = kL * ph.g * ph.g * cime; soleil = direct; }',
+    /* entre la carte d’ombres proche et l’endroit où les bois ne sont plus qu’un relief, on voit le pied des arbres : l’ombre du sol, non le soleil des cimes */
+    '  float pieds = 1.0 - smoothstep( uCouv.x * 0.70, uCouv.x, dist );',
+    '  if ( kL > 0.0 ) { direct = kL * ph.g * ph.g * cime * mix( 1.0, ( vBal.g + 0.02 ) / ( vBal.r + 0.02 ), bois * pieds ); soleil = direct; }',
     '  if ( proche > 0.0 ) {',
     '    vec2 dc = abs( p - uFixeR.xy );',
     '    float kq = uFixeR.w * uBalD.z * ( 1.0 - smoothstep( 0.78, 0.96, max( dc.x, dc.y ) / uFixeR.z ) );',
     '    float s = mix( vBal.g, vBal.r, kq ) * micro;',
     '#ifdef Q_FIXE',
-    '    if ( kq > 0.0 && s > 0.0 ) s *= mix( 1.0, qCarte( uFixe, vFixe, uFixeP.xy, dist < 16.0 ), kq );',
+    '    if ( kq > 0.0 && s > 0.0 ) s *= mix( 1.0, qCarte( uFixe, vFixe, uFixeP.xy, dist < 9.0 ), kq );',
     '#endif',
     '#ifdef Q_FINE',
-    '    if ( s > 0.0 ) s *= qCarte( uFine, vFine, uFineP.xy, dist < 9.0 );',
+    /* hors du rectangle où se projettent les machines, rien à lire */
+    '    if ( s > 0.0 && all( greaterThan( vFine.xy, uFineR.xy ) ) && all( lessThan( vFine.xy, uFineR.zw ) ) ) s *= qCarte( uFine, vFine, uFineP.xy, dist < 9.0 );',
     '#endif',
-    '    float nl = mix( plat, max( dm, 0.0 ), mix( 1.0, uModele, 0.6 ) ) + ( dot( N, L ) - dm ) * uReglage.z;',
+    '    float nl = mix( plat, max( dm, 0.0 ), mix( 1.0, uModele, 0.6 ) ) + ( dot( N, L ) - dm ) * 0.9;',
     '    soleil += proche * s; direct += proche * s * max( nl, 0.0 );',
-    '    ouvert *= mix( 1.0, 0.55, bois * proche );',
     '  }',
-    /* ---- sous la machine ---- */
-    '  if ( uCorps.w > 0.0 ) {',
-    '    vec2 d = p - uCorps.xz;',
-    '    if ( dot( d, d ) < 25.0 ) {',
-    '      vec2 l = abs( vec2( d.x * uCorpsD.x + d.y * uCorpsD.y, d.y * uCorpsD.x - d.x * uCorpsD.y ) ) - uCorpsD.zw * 0.72;',
-    '      float e = length( max( l, 0.0 ) ) + min( max( l.x, l.y ), 0.0 ), hc = max( uCorps.y - vRel.y - uOeil.y, 0.0 );',
-    '      ouvert *= 1.0 - 0.72 * ( 1.0 - smoothstep( -0.30, 0.62, e ) ) / ( 1.0 + hc * hc * 1.6 );',
-    '#ifndef Q_FINE',
-    '      vec2 o = d + L.xz * ( max( hc, 0.55 ) / max( L.y, 0.20 ) ); l = abs( vec2( o.x * uCorpsD.x + o.y * uCorpsD.y, o.y * uCorpsD.x - o.x * uCorpsD.y ) ) - uCorpsD.zw * 0.86;',
-    '      e = length( max( l, 0.0 ) ) + min( max( l.x, l.y ), 0.0 ); direct *= smoothstep( -0.05, 0.14, e );',
-    '#endif',
-    '    }',
+    '  ouvert *= mix( 1.0, 0.60, bois * max( proche, pieds ) );',
+    /* ---- sous les machines ---- */
+    '  if ( dist < 150.0 ) {',
+    '    float clair = direct > 0.0 ? 1.0 : 0.0; for ( int k = 0; k < 6; k ++ ) qMachine( uCorps[ k ], uCorpsD[ k ], p, vRel.y + uOeil.y, L, ouvert, clair );',
+    '    if ( direct > 0.0 ) { direct *= clair; soleil *= clair; }',
     '  }',
 
     '  al *= mix( 1.0, 0.70, uPluie * ( 1.0 - pres ) );',
-    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ), dist ) * ( ouvert * creux );',
+    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ), dist ) * mix( vec3( 1.0 ), vec3( 1.10, 1.04, 0.76 ), bois * max( proche, pieds ) ) * ( ouvert * creux );',
     '  E *= qOeil( E, dist );',
     '  vec3 q = vRel + uOeil - uPhares.xyz; float lq = length( q );',
     '  if ( uPhares.w > 0.0 && lq < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * ( qPhares( q, lq ) * max( 0.0, dot( N, - q / lq ) * 0.8 + 0.2 * Ng.y ) );',
     '  vec3 col = al * E * RECIPROCAL_PI;',
     /* ---- ce qui brille ---- */
-    '  if ( mouille + flaque > 0.05 && dist < 120.0 ) {',
-    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.72 * rug ), r2 = mix( 0.46, 0.05, flaque );',
-    '    vec3 Nb = normalize( mix( mix( Ng, N, 0.6 ), vec3( ( br.x - 0.5 ) * 0.03 * uPluie, 1.0, ( br.y - 0.5 ) * 0.03 * uPluie ), flaque ) ), H = normalize( L - V );',
-    '    float nh = max( dot( Nb, H ), 0.0 ), a2 = r2 * r2 * r2 * r2, dd = nh * nh * ( a2 - 1.0 ) + 1.0, fr = 0.02 + mix( 0.30, 0.98, flaque ) * pow( 1.0 - max( dot( Nb, - V ), 0.0 ), 5.0 );',
-    '    float bri = max( br2, flaque ); vec3 R = reflect( V, Nb ); R.y = abs( R.y );',
+    '  if ( ( mouille > 0.36 || flaque > 0.01 ) && dist < 120.0 ) {',
+    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.58 * rug ), r2 = mix( 0.46, 0.05, flaque );',
+    '    vec2 on = ( br.xy - 0.5 ) * 0.03 * uPluie;',
+    '#ifndef Q_ECO',
+    '    if ( uPluie > 0.02 && flaque > 0.05 && dist < 26.0 ) on += ( qRonds( p * 3.4, uTemps ) + qRonds( p.yx * 4.7 + 7.3, uTemps * 1.13 ) + qRonds( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 4.1, uTemps * 0.91 + 0.4 ) ) * ( 0.30 * sqrt( uPluie ) * ( 1.0 - smoothstep( 10.0, 26.0, dist ) ) );',
+    '#endif',
+    '    vec3 Nb = normalize( mix( mix( Ng, N, 0.6 ), vec3( on.x, 1.0, on.y ), flaque ) ), H = normalize( L - V );',
+    '    float nh = max( dot( Nb, H ), 0.0 ), a2 = r2 * r2 * r2 * r2, dd = nh * nh * ( a2 - 1.0 ) + 1.0, fr = 0.02 + mix( 0.42, 0.98, flaque ) * pow( 1.0 - max( dot( Nb, - V ), 0.0 ), 5.0 );',
+    '    float bri = max( br2, flaque ), br3 = max( 0.0, fr * bri * mix( 0.55, 1.0, flaque ) - 0.006 ); vec3 R = reflect( V, Nb ); R.y = abs( R.y );',
     '    col += lum * ( soleil * bri * min( a2 / ( 12.566 * dd * dd + 1e-6 ), 12.0 ) * max( dot( Nb, L ), 0.0 ) * ( 0.02 + 0.98 * pow( 1.0 - max( dot( H, - V ), 0.0 ), 5.0 ) ) * 4.0 );',
-    '    col = mix( col, mCielDe( normalize( R ) ) * mix( 1.0, ouvert, 0.8 ), fr * bri * mix( 0.55, 1.0, flaque ) );',
+    '#ifdef Q_ECO',
+    '    vec3 re = mCielDe( normalize( R ) );',
+    '#else',
+    '    vec3 re = br3 > 0.0 ? qMiroir( normalize( R ), vRel + uOeil, 0.25 * ( 1.0 - flaque ), flaque > 0.05 ) : vec3( 0.0 );',
+    '#endif',
+    '    col = mix( col, re * mix( 1.0, ouvert, 0.6 ), br3 );',
     '  }',
     '  gl_FragColor = vec4( col * vT + vC, 1.0 );',
     '  #include <tonemapping_fragment>',
@@ -485,7 +686,7 @@
   var G_YCC = 'vec3 qYcc( const in vec3 c ) { return vec3( dot( c, vec3( 0.25, 0.5, 0.25 ) ), ( c.r - c.b ) * 0.5 + 0.50196, ( 2.0 * c.g - c.r - c.b ) * 0.25 + 0.50196 ); }\n';
   /* clarté de la photo (canal rouge), un peu ravivée : à 1,25 m par point, les pierres et les buissons y sont noyés */
   var CLARTE_F = G_YCC + 'uniform sampler2D uImg; uniform vec2 uTaille; float cl( const in vec2 d ) { return qYcc( texture2D( uImg, ( gl_FragCoord.xy + d ) / uTaille ).rgb ).x; }\n' +
-    'void main() { float y = cl( vec2( 0.0 ) ), v = ( cl( vec2( 1.2, 0.0 ) ) + cl( vec2( -1.2, 0.0 ) ) + cl( vec2( 0.0, 1.2 ) ) + cl( vec2( 0.0, -1.2 ) ) ) * 0.25; gl_FragColor = vec4( clamp( y + clamp( ( y - v ) * 0.9, -0.12, 0.12 ), 0.0, 1.0 ), 0.0, 0.0, 1.0 ); }';
+    'void main() { float y = cl( vec2( 0.0 ) ), v = ( cl( vec2( 1.2, 0.0 ) ) + cl( vec2( -1.2, 0.0 ) ) + cl( vec2( 0.0, 1.2 ) ) + cl( vec2( 0.0, -1.2 ) ) ) * 0.25; y += clamp( ( y - v ) * 0.9, -0.12, 0.12 ); gl_FragColor = vec4( clamp( y + 0.07 * ( 1.0 - smoothstep( 0.10, 0.30, y ) ), 0.0, 1.0 ), 0.0, 0.0, 1.0 ); }';
   var G_RELIEF_P = [
     'uniform highp isampler2D uRel; uniform vec4 uRelU; uniform vec2 uTaille; uniform float uCote;',
     'float noeud( const in ivec2 n ) { return float( texelFetch( uRel, clamp( n, ivec2( 0 ), ivec2( int( uRelU.z ) ) ), 0 ).r ) * uRelU.x + uRelU.y; }'
@@ -498,6 +699,8 @@
     /* les prés de la photo tirent sur le bleu : on leur rend le vert de l’herbe (ni l’eau, ni l’ombre, ni le bord du carré) */
     '  vec2 q = min( p, uCote - p ); float v = c.z - 0.50196;',
     '  c.y = mix( c.y, max( c.y, 0.50196 + 0.6 * v ), smoothstep( 0.020, 0.048, v ) * smoothstep( -0.080, -0.045, c.y - 0.50196 ) * smoothstep( 20.0, 160.0, min( q.x, q.y ) ) );',
+    /* l’ombre portée, sur la photo, tire sur le violet : on y met l’olive des feuillages */
+    '  { float s = 1.0 - smoothstep( 0.16, 0.34, c.x ); c.y = mix( c.y, max( c.y, 0.516 ), s ); c.z = mix( c.z, max( c.z, 0.512 ), s ); }',
     '  float h = noeud( ivec2( p + 0.5 ) ), o = 0.0;',
     '  for ( int k = 0; k < 8; k ++ ) {',
     '    float a = float( k ) * 0.7854 + 0.35, r = 2.6, m = 0.0; vec2 d = vec2( cos( a ), sin( a ) );',
@@ -529,8 +732,8 @@
   /*
    * Lumière fine de la fenêtre : part du soleil (on remonte son rayon sur trois mètres et demi : talus, bosses, ornières), relief en creux ou en bosse
    * (0,5 : plat), les deux matières du lieu (quatre bits chacune, la plus petite d’abord) et la part de la seconde. Deux matières meubles se mêlent sur un
-   * demi-mètre ; dès que l’une est dure (roche, bitume), le bord reste net. Rangées par ordre, elles sont les mêmes des deux côtés d’une frontière : la part peut
-   * alors se lire filtrée.
+   * demi-mètre ; dès que l’une est dure (roche, bitume), le bord reste net. Le sol lit les quatre cases voisines et refait la somme par matière : rien ne saute d’une case
+   * à l’autre, même là où trois matières se touchent.
    */
   var FIN_V = [
     'attribute vec2 aBloc;',
@@ -561,22 +764,25 @@
     '    if ( q.x >= 0 && q.y >= 0 && q.x < 512 && q.y < 512 ) { c = couche( q + uCoin ); dures |= ( c >> 4 ) << ( c & 15 ); c &= 15; flou[ c ] += po; if ( k < 8 ) net[ c ] += 0.5; }',
     '    if ( ( k & 7 ) == 7 ) { ra += 1.1; po *= 0.72; if ( k == 31 ) po = 0.0001; }',
     '  }',
-    '  int c1 = c0; float g = 0.0; for ( int i = 0; i < 16; i ++ ) if ( i != c0 && flou[ i ] > g ) { g = flou[ i ]; c1 = i; }',
-    '  float part = 0.5; if ( c1 != c0 ) { part = ( dures >> c0 & 1 ) + ( dures >> c1 & 1 ) > 0 ? net[ c1 ] / ( net[ c0 ] + net[ c1 ] ) : g / ( flou[ c0 ] + g ); if ( c1 < c0 ) part = 1.0 - part; }',
+    '  int c1 = c0; float g = 0.0, z = 0.0; bool d0 = ( dures >> c0 & 1 ) > 0;',
+    '  for ( int i = 0; i < 16; i ++ ) if ( i != c0 ) { float r = d0 || ( dures >> i & 1 ) > 0 ? net[ i ] / net[ c0 ] : flou[ i ] / flou[ c0 ]; if ( r > g ) { z = g; g = r; c1 = i; } else if ( r > z ) z = r; }',
+    '  float part = 0.5; if ( c1 != c0 ) { z = min( z, 0.98 ); part = ( g - z ) / ( 1.0 + g - 2.0 * z ); if ( c1 < c0 ) part = 1.0 - part; }',
     '  gl_FragColor = vec4( 1.0 - clamp( o, 0.0, 1.0 ), cr, float( min( c0, c1 ) | ( max( c0, c1 ) << 4 ) ) / 255.0, part );',
     '}'
   ].join('\n');
   /* une couche de matière : carreau de couleur (512²) et quatre carreaux gris rangés deux par deux dans une image de 1 024² (normale x, normale y ; hauteur, rugosité) */
   var MAT_F = [
-    G_YCC, 'uniform sampler2D uCoul; uniform sampler2D uGris; uniform int uPasM; uniform bool uSeconde;',
+    G_YCC, 'uniform sampler2D uCoul; uniform sampler2D uGris; uniform float uPasM; uniform bool uSeconde;',      // uPasM : points d’origine pour un point d’arrivée (1 à 4)
     'float gris( const in ivec2 p, const in ivec2 q ) { return texelFetch( uGris, ( p & 511 ) + q, 0 ).r; }',
     'void main() {',
-    '  ivec2 p = ivec2( gl_FragCoord.xy ) * uPasM; vec3 c = vec3( 0.0 ); vec4 g = vec4( 0.0 );',
-    '  for ( int j = 0; j < uPasM; j ++ ) for ( int i = 0; i < uPasM; i ++ ) {',
-    '    ivec2 q = p + ivec2( i, j ); c += texelFetch( uCoul, q & 511, 0 ).rgb;',
-    '    g += vec4( gris( q, ivec2( 0 ) ), gris( q, ivec2( 512, 0 ) ), gris( q, ivec2( 0, 512 ) ), uSeconde ? gris( q, ivec2( 512 ) ) : 0.0 );',
+    /* moyenne exacte des points d’origine que couvre celui-ci, chacun pour la part qu’il en occupe */
+    '  vec2 a = ( gl_FragCoord.xy - 0.5 ) * uPasM, b = a + uPasM; ivec2 p = ivec2( floor( a + 0.001 ) ); vec3 c = vec3( 0.0 ); vec4 g = vec4( 0.0 ); float n = 0.0;',
+    '  for ( int j = 0; j < 5; j ++ ) for ( int i = 0; i < 5; i ++ ) {',
+    '    ivec2 q = p + ivec2( i, j ); vec2 w = clamp( min( vec2( q + 1 ), b ) - max( vec2( q ), a ), 0.0, 1.0 ); float k = w.x * w.y; if ( k < 0.001 ) continue;',
+    '    n += k; c += k * texelFetch( uCoul, q & 511, 0 ).rgb;',
+    '    g += k * vec4( gris( q, ivec2( 0 ) ), gris( q, ivec2( 512, 0 ) ), gris( q, ivec2( 0, 512 ) ), uSeconde ? gris( q, ivec2( 512 ) ) : 0.0 );',
     '  }',
-    '  float n = float( uPasM * uPasM ); c = qYcc( c / n ); g /= n;',
+    '  c = qYcc( c / n ); g /= n;',
     '  if ( ! uSeconde ) { gl_FragColor = vec4( c.x, g.z, g.x, g.y ); return; }',
     /* le creux : plus bas que ses voisins, à deux distances */
     '  float m = 0.0, l = 0.0;',
@@ -704,7 +910,7 @@
     function etat(o) { return o <= -1 ? 1 : o >= 1 ? 0 : 0.5 - 0.5 * o * (1.5 - 0.5 * o * o); }
     me.ligne = function () {
       if (q >= n) return 0;
-      var a = sens > 0 ? n - 1 - q : q, b, o, p = enX ? n : 1, h, hb, g, k, f, k1, v, d, w, s1, s2, t, k0 = Math.floor(pr), fr = pr - k0;
+      var a = sens > 0 ? n - 1 - q : q, b, o, p = enX ? n : 1, h, hb, g, k, f, k1, v, d, w, s, s1, s2, t, k0 = Math.floor(pr), fr = pr - k0;
       for (b = 0, o = enX ? a : a * n; b < n; b++, o += p) {
         k = b + k0; f = fr; k1 = k + 1; if (k < 0) k = 0; else if (k >= n) k = n - 1; if (k1 < 0) k1 = 0; else if (k1 >= n) k1 = n - 1;
         h = H[o]; hb = h + C[o] * 0.106 / unite;
@@ -712,7 +918,8 @@
         s1 = etat((v - h) / w); t = (v - h) * unite; g = (o << 2); z[g + 2] = t <= 0 ? 0 : t > 55 ? 251 : (t + 8) * 3.984;
         if (v > h) { U1[b] = v; E1[b] = d; } else { U1[b] = h; E1[b] = 0; }
         v = T2[k] + (T2[k1] - T2[k]) * f - chute; d = D2[k] + (D2[k1] - D2[k]) * f + long; w = d * tan2; if (w < 0.5 * chute) w = 0.5 * chute;
-        s2 = etat((v - h) / w); t = (v - h) * unite; z[g + 3] = t <= 0 ? 0 : t > 55 ? 251 : (t + 8) * 3.984;
+        s2 = etat((v - h) / w); s = C[o]; s = s < 12 ? 1 : s > 36 ? 0.25 : 1.375 - s * 0.03125; if (s < s2) s2 = s; t = (v - h) * unite;      // sous un couvert, même à midi, il ne passe qu’un quart du soleil
+        z[g + 3] = t <= 0 ? 0 : t > 55 ? 251 : (t + 8) * 3.984;
         if (v > hb) { U2[b] = v; E2[b] = d; } else { U2[b] = hb; E2[b] = 0; }
         z[g] = s1 * 255; z[g + 1] = s1 * (0.08 + 0.92 * s2) * 255;
       }
@@ -762,6 +969,8 @@
         if (++kB >= G.cache.length) { kB = 0; kG = (kG + 1) % grilles.length; }
       }
     };
+    /* la ligne de crête vue d’ici : la pente la plus haute de chaque direction, quatre par quatre dans 32 vecteurs */
+    me.crete = function (V) { for (var w = 0; w < A; w++) V[w >> 2].setComponent(w & 3, Math.max(-0.2, P[w * NR + NR - 1])); };
     me.cache = function (G, x0, z0, x1, z1) {
       var i0 = Math.floor((x0 - G.x0) / G.pas + 0.001), i1 = Math.ceil((x1 - G.x0) / G.pas - 0.001), j0 = Math.floor((z0 - G.z0) / G.pas + 0.001), j1 = Math.ceil((z1 - G.z0) / G.pas - 0.001), i, j;
       if (!me.actif || i0 < 0 || j0 < 0 || i1 > G.l || j1 > G.h) return false;
@@ -789,6 +998,17 @@
   var PHOTO = [0.7, 0.68, 0.7, 0.6, 0.7, 0.7, 0.66, 0.7, 0.5, 0.35, 0.25, 0.4, 0.15, 0.55];      /* part de la photo dans la teinte, tout près : elle ne sait rien d’une planche ni d’un bourbier */
   var SEMIS = [0.85, 0.6, 0.6, 0.2, 0.4, 0.12, 0.35, 0.75, 0.3, 0.05, 0, 0, 0, 0.3];
 
+  /*
+   * La couleur moyenne des sols de chaque pays (r, v, b linéaires), relevée sur la photo aérienne, hors des pistes et des arbres, puis éclaircie de ce que les buissons y cachent. Une
+   * matière qui n’y est pas garde la moyenne de la table des matières ; « partout » vaut pour les trois.
+   */
+  var TEINTES = {
+    partout: { 8: [0.150, 0.120, 0.088] },
+    barnabe: { 0: [0.255, 0.243, 0.196], 2: [0.200, 0.190, 0.145], 6: [0.190, 0.160, 0.112], 7: [0.100, 0.097, 0.052], 13: [0.170, 0.122, 0.082] },
+    esterel: { 1: [0.200, 0.148, 0.108], 2: [0.180, 0.142, 0.104], 6: [0.172, 0.138, 0.098], 7: [0.098, 0.094, 0.048] },
+    esteron: { 0: [0.262, 0.254, 0.212], 2: [0.230, 0.220, 0.184], 6: [0.186, 0.170, 0.136], 7: [0.104, 0.102, 0.058] }
+  };
+
   function creer(o) {
     var THREE = o.THREE || root.THREE, renderer = o.renderer, scene = o.scene, S = o.sol, paquets = o.paquets, nomQ = niveau(o.qualite), Q = NIVEAUX[nomQ], sim = GG.sim;
     var progres = o.progres || function () {}, gl = renderer.getContext(), X0 = S.x0, Z0 = S.z0, COTE = S.cote, F = S.fenetre;
@@ -799,16 +1019,18 @@
     inscrire(sim.monde.qualites, MONDES); inscrire(sim.decor && sim.decor.QUALITES, DECORS);
 
     /* ---------------------------------------------------------------- uniformes partagés par le sol et par tout ce que l’on habille */
+    function six() { var l = [], i; for (i = 0; i < 6; i++) l.push(new V4()); return l; }
     var U = {
       uCarre: { value: new V4(X0, Z0, COTE, Q.maille) }, uRelU: { value: new V4(1, 0, 1, 1 / COTE) }, uOeil: { value: new V3() }, uSujet: { value: new V3() },
-      uRel: { value: null }, uBal: { value: null }, uTeinte: { value: null }, uPhoto: { value: null }, uSolT: { value: null }, uBruit: { value: null }, uSemis: { value: null }, uNat: { value: null },
+      uRel: { value: null }, uBal: { value: null }, uTeinte: { value: null }, uPhoto: { value: null }, uSolT: { value: null }, uBruit: { value: null }, uSemis: { value: null }, uNat: { value: null }, uPis: { value: null }, uPisG: { value: null },
       uBalD: { value: new V4() }, uFixeR: { value: new V4(0, 0, 1, 0) }, uCouv: { value: new V4(230, 330, 1, 0) },
       uFenH: { value: null }, uFenN: { value: null }, uFenT: { value: null }, uFenL: { value: null }, uFenR: { value: new V4(0, 0, 0, 0.001) },
-      uFixe: { value: null }, uFixeP: { value: new V4(1, 0, 0, 0) }, uFixeM: { value: new M4() }, uFine: { value: null }, uFineP: { value: new V4(1, 0, 0, 0) }, uFineM: { value: new M4() },
-      uReglage: { value: new V4(Q.detail, 0, 0.9, 0) }, uCorps: { value: new V4() }, uCorpsD: { value: new V4(1, 0, 0.6, 1.05) },
-      uPhares: { value: new V4() }, uPharesD: { value: new V3(0, 0, -1) }, uModeleQ: { value: 1 },
+      uFixe: { value: null }, uFixeP: { value: new V4(1, 0, 0, 0) }, uFixeM: { value: new M4() }, uFine: { value: null }, uFineP: { value: new V4(1, 0, 0, 0) }, uFineR: { value: new V4(2, 2, -1, -1) }, uFineM: { value: new M4() },
+      uReglage: { value: new V4(Q.detail, 0, 0.3, 0) }, uCorps: { value: six() }, uCorpsD: { value: six() },
+      uLigne: { value: [] }, uVoile: { value: 0 }, uPhares: { value: new V4() }, uPharesD: { value: new V3(0, 0, -1) }, uModeleQ: { value: 1 },
       uMatA: { value: null }, uMatB: { value: null }, uMatP: { value: [] }, uMatM: { value: [] }, uMatG: { value: [] }, uMatR: { value: [] }
     };
+    (function () { for (var i = 0; i < 32; i++) U.uLigne.value.push(new V4()); })();
     function uniformesDe(noms) { var u = {}; noms.forEach(function (n) { u[n] = U[n] || m.uniformes[n]; }); return u; }
     var U_CIEL = ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA'], U_OMBRE = ['mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain'];
     var U_JOUR = ['uReglage', 'uBal', 'uTeinte', 'uRel', 'uRelU', 'uCarre', 'uOeil', 'uBalD', 'uFixeR', 'uFixe', 'uFixeP', 'uFixeM', 'uPhares', 'uPharesD'];
@@ -852,8 +1074,11 @@
         tmp[s] = h[k]; tmp[s + NR - 1] = h[k + NR - 1];
         for (i = 1; i < NR - 1; i++) tmp[s + i] = (h[k + i - 1] + 16 * h[k + i] + h[k + i + 1]) / 18;
       }
+      /* avec le relief à 50 cm, le sol passe par chaque mesure (quad-sol.js, poidsVifs) : aux nœuds au mètre, la prévision et son écart, sans rien lisser. L’image du lointain et le sol des roues sont le même */
+      var E = rel.fin || null, part = E ? E.unite / unite : 0;
       var l = [{ n: NR, f: function (j) {
         var a = Math.max(0, j - 1), b = Math.min(NR - 1, j + 1), i, sa, sj, sb, o = j * NR;
+        if (E) { for (i = 0, a = 2 * j * E.n; i < NR; i++, a += 2) lisses[o + i] = Math.round(rel.h[o + i] + part * E.e[a]); return; }
         if (j === 0) { rangee(0, 0); rangee(1, 1); } else if (j < NR - 1) rangee(b, b % 3);
         sa = (a % 3) * NR; sj = (j % 3) * NR; sb = (b % 3) * NR;
         if (a === j || b === j) for (i = 0; i < NR; i++) lisses[o + i] = Math.round(tmp[sj + i]);
@@ -893,11 +1118,11 @@
     /* ================================================================ natures → couches de matières */
     var coucheDe = new Int32Array(32), coucheF = new Int32Array(32), listeC = [], NC = 0;
     function choisirCouches() {
-      var vu = [], i, k, N = carte.nature, t = sim.quadSol.N || {}, PR = {}, dispo = {};
-      for (i = 0; i < N.length; i++) vu[N[i]] = 1;
+      var vu = [], i, k, N = carte.nature, t = sim.quadSol.N || {}, PR = {}, dispo = {}, L = carte.P ? carte.P.liste : [];
+      for (i = 0; i < N.length; i++) vu[N[i]] = 1; if ((N = carte.natureFine)) for (i = 0; i < N.length; i++) vu[N[i]] = 1;
       /* ce que le détail fin ajoute de lui-même : roche nue, pierres, terre et herbe des fissures */
       [carte.roche || 0, t.pierrier, t.terre, t.herbe, t.gravier].forEach(function (n) { if (n !== undefined) vu[n] = 1; });
-      (S.objets || []).forEach(function (b) { if (b.nature >= 0) vu[b.nature] = 1; });
+      (S.objets || []).forEach(function (b) { if (b.nature >= 0) vu[b.nature] = 1; }); L.forEach(function (p) { vu[p.nature] = 1; });
       PROCHES.forEach(function (p) { PR[p[0]] = p; });
       table.forEach(function (e) { (e.natures || []).forEach(function (n) { dispo[n] = e; }); });
       for (i = 0; i < 32; i++) if (vu[i] && dispo[i] && listeC.length < 16) { k = listeC.indexOf(dispo[i]); if (k < 0) { k = listeC.length; listeC.push(dispo[i]); } coucheDe[i] = k; } else coucheDe[i] = -1;
@@ -906,11 +1131,132 @@
       NC = listeC.length; for (i = 0; i < 32; i++) coucheF[i] = coucheDe[i] | (dure(listeC[coucheDe[i]]) ? 16 : 0);
     }
     function travauxNatures() {
-      var n = Math.round(COTE / 2) + 1, d = new Uint16Array(n * n);
-      return [{ n: n, f: function (j) {
-        var N = carte.nature, b = j < n - 1 ? n : 0, i, k = j * n, a;
-        for (i = 0; i < n; i++, k++) { a = i < n - 1 ? 1 : 0; d[k] = coucheDe[N[k] & 31] | coucheDe[N[k + a] & 31] << 4 | coucheDe[N[k + b] & 31] << 8 | coucheDe[N[k + a + b] & 31] << 12; }
-      } }, { n: 1, f: function () { var t = texture(d, n, n, THREE.RedIntegerFormat, THREE.UnsignedShortType, 'R16UI'); t.unpackAlignment = 2; U.uNat.value = envoyer(t); poste('natures à 2 m', n * n * 2); d = null; } }];
+      /*
+       * Quatre natures par point de texture, à quatre bits. Carte au mètre (relief à 50 cm, § 3.4) : un carré de deux nœuds sur deux. Carte à deux mètres : les quatre coins de la case.
+       * Même taille, même mémoire ; quad-nature.js lit les deux de la même façon : la moitié de point où l’on tombe désigne le nœud.
+       */
+      var n = Math.round(COTE / 2) + 1, fine = carte.natureFine || null, g = fine ? 2 : 1, m = fine ? g * n - 1 : n, d = new Uint16Array(n * n), N;
+      return [{ n: 1, f: function () { N = sansPistes(fine || carte.natureSol || carte.nature, m, fine ? 1 : 2); } }, { n: n, f: function (j) {
+        var b = g * j < m - 1 ? m : 0, i, k = j * n, q = g * j * m, a;
+        for (i = 0; i < n; i++, k++, q += g) { a = g * i < m - 1 ? 1 : 0; d[k] = coucheDe[N[q] & 31] | coucheDe[N[q + a] & 31] << 4 | coucheDe[N[q + b] & 31] << 8 | coucheDe[N[q + a + b] & 31] << 12; }
+      } }, { n: 1, f: function () { var t = texture(d, n, n, THREE.RedIntegerFormat, THREE.UnsignedShortType, 'R16UI'); t.unpackAlignment = 2; U.uNat.value = envoyer(t); poste(fine ? 'natures au mètre' : 'natures à 2 m', n * n * 2); d = N = null; } }];
+    }
+
+    /*
+     * La grille sans aucune piste : elles ont leur tracé. Un nœud de terre, d’empierré ou de goudron à moins d’un mètre et demi du bord d’une piste de cette nature prend celle d’un voisin
+     * qui n’en est pas. L’herbe lointaine de quad-nature.js lit la même grille, mais son propre masque écarte déjà les pistes.
+     */
+    function sansPistes(src, n, pas) {
+      var P = carte.P, N = src, L, k, q, i, j, r, t, l, dx, dz, ux, uz, liste, neuf, tour, m, v;
+      if (!P || !P.x.length) return N;
+      N = new Uint8Array(src); L = []; liste = [];
+      for (k = 0; k < P.x.length - 1; k++) {
+        if (P.q[k] !== P.q[k + 1]) continue;
+        v = P.liste[P.q[k]].nature; r = Math.max(P.w[k], P.w[k + 1]) + 1.5; ux = P.x[k + 1] - P.x[k]; uz = P.z[k + 1] - P.z[k]; l = ux * ux + uz * uz + 1e-9;
+        for (j = Math.max(0, Math.ceil((Math.min(P.z[k], P.z[k + 1]) - r) / pas)); j <= Math.min(n - 1, Math.floor((Math.max(P.z[k], P.z[k + 1]) + r) / pas)); j++)
+          for (i = Math.max(0, Math.ceil((Math.min(P.x[k], P.x[k + 1]) - r) / pas)); i <= Math.min(n - 1, Math.floor((Math.max(P.x[k], P.x[k + 1]) + r) / pas)); i++) {
+            q = j * n + i; if (N[q] !== v) continue;
+            dx = pas * i - P.x[k]; dz = pas * j - P.z[k]; t = borne((dx * ux + dz * uz) / l, 0, 1); dx -= t * ux; dz -= t * uz;
+            if (dx * dx + dz * dz < r * r) { N[q] = 255; liste.push(q); }
+          }
+      }
+      for (tour = 0; tour < 12 && liste.length; tour++) {
+        neuf = []; L.length = 0;
+        for (m = 0; m < liste.length; m++) {
+          q = liste[m]; i = q % n; v = i > 0 && N[q - 1] !== 255 ? N[q - 1] : q >= n && N[q - n] !== 255 ? N[q - n] : i < n - 1 && N[q + 1] !== 255 ? N[q + 1] : q < n * (n - 1) && N[q + n] !== 255 ? N[q + n] : 255;
+          if (v === 255) neuf.push(q); else L.push(q, v);
+        }
+        for (m = 0; m < L.length; m += 2) N[L[m]] = L[m + 1];
+        liste = neuf;
+      }
+      for (m = 0; m < liste.length; m++) N[liste[m]] = src[liste[m]];
+      return N;
+    }
+    /*
+     * Les pistes pour la carte graphique (voir G_PISTES) : un tronçon par point du tracé, deux là où la courbe s’écarte de sa corde de plus de trois centimètres ; et, tous les quatre mètres,
+     * les deux plus proches. La teinte attend la photo (teinterPistes).
+     */
+    var pisT = null, pisN = 0, pisK = null;
+    function travauxPistes() {
+      var P = carte.P, nb = P ? P.x.length : 0, g = Math.round(COTE / 4), G = new Uint16Array(g * g * 2), D1 = new Float32Array(g * g).fill(1e9), D2 = new Float32Array(g * g).fill(1e9), T = [], A, k;
+      /* x, z du départ, x, z de l’arrivée, demi-largeurs, abscisse, piste, point d’origine, liaisons */
+      function poser(x0, z0, x1, z1, w0, w1, s, q, k, lie) { T.push(x0, z0, x1, z1, w0, w1, s, q, k, lie); }
+      function large(k) {                                      // un bout libre s’amincit et disparaît là où la fenêtre fine l’efface
+        var l = P.liste[P.q[k]], s = P.s[k], t = l.longueur - s, b = 1;
+        if (l.bout0 > 0 && s < l.bout0) b = lisse(0, l.bout0, s); if (l.bout1 > 0 && t < l.bout1) b *= lisse(0, l.bout1, t);
+        return P.w[k] * lisse(0.30, 0.72, b);
+      }
+      function cellules(n, tour) {
+        var o = n * 10, x0 = T[o], z0 = T[o + 1], ux = T[o + 2] - x0, uz = T[o + 3] - z0, w0 = T[o + 4], dw = T[o + 5] - w0, r = Math.max(w0, w0 + dw) + 5, l = ux * ux + uz * uz + 1e-9, i, j, dx, dz, t, c, d, p;
+        for (j = Math.max(0, Math.floor((Math.min(z0, z0 + uz) - r) / 4)); j <= Math.min(g - 1, Math.floor((Math.max(z0, z0 + uz) + r) / 4)); j++)
+          for (i = Math.max(0, Math.floor((Math.min(x0, x0 + ux) - r) / 4)); i <= Math.min(g - 1, Math.floor((Math.max(x0, x0 + ux) + r) / 4)); i++) {
+            dx = i * 4 + 2 - x0; dz = j * 4 + 2 - z0; t = borne((dx * ux + dz * uz) / l, 0, 1); dx -= t * ux; dz -= t * uz; d = Math.sqrt(dx * dx + dz * dz) - w0 - dw * t; if (d > 5) continue;
+            c = j * g + i;
+            if (!tour) { if (d < D1[c]) { D1[c] = d; G[c * 2] = n + 1; } }
+            else if (G[c * 2]) { p = (G[c * 2] - 1) * 10; if ((T[p + 7] !== T[o + 7] || Math.abs(T[p + 6] - T[o + 6]) > 14 + 2 * w0) && d < D2[c]) { D2[c] = d; G[c * 2 + 1] = n + 1; } }
+          }
+      }
+      return [{ n: 1, f: function () {
+        var H = P && P.t, x, z, l, a, b, u, v, lie, m;
+        for (k = 0; k < nb - 1 && T.length < 650000; k++) {
+          if (P.q[k] !== P.q[k + 1]) continue;
+          u = P.x[k + 1] - P.x[k]; v = P.z[k + 1] - P.z[k]; l = Math.sqrt(u * u + v * v); if (l < 0.02 || l > 5) continue;
+          lie = (k > 0 && P.q[k - 1] === P.q[k] ? 1 : 0) | (k < nb - 2 && P.q[k + 2] === P.q[k] ? 2 : 0); a = H ? (H[4 * k] - H[4 * k + 2]) * l / 8 : 0; b = H ? (H[4 * k + 1] - H[4 * k + 3]) * l / 8 : 0;
+          if (a * a + b * b > 0.0009 || l > 2.5) {
+            x = P.x[k] + u / 2 + a; z = P.z[k] + v / 2 + b; m = (large(k) + large(k + 1)) / 2;
+            poser(P.x[k], P.z[k], x, z, large(k), m, P.s[k], P.q[k], k, lie & 1 | 2); poser(x, z, P.x[k + 1], P.z[k + 1], m, large(k + 1), (P.s[k] + P.s[k + 1]) / 2, P.q[k], k, 1 | lie & 2);
+          } else poser(P.x[k], P.z[k], P.x[k + 1], P.z[k + 1], large(k), large(k + 1), P.s[k], P.q[k], k, lie);
+        }
+        pisN = T.length / 10;
+      } }, { n: 40, f: function (i) { for (var n = Math.floor(i * pisN / 40), f = Math.floor((i + 1) * pisN / 40); n < f; n++) cellules(n, 0); } },
+      { n: 40, f: function (i) { for (var n = Math.floor(i * pisN / 40), f = Math.floor((i + 1) * pisN / 40); n < f; n++) cellules(n, 1); } },
+      { n: 1, f: function () {
+        var h = Math.max(1, Math.ceil(pisN / 512)), n, o, i, x0, z0, s, l, t;
+        A = pisT = new Uint32Array(512 * h * 4); pisK = new Uint16Array(pisN);
+        for (n = 0; n < pisN; n++) {
+          o = n * 10; i = n * 4; l = P.liste[T[o + 7]]; x0 = Math.round(T[o] * 200); z0 = Math.round(T[o + 1] * 200); s = Math.round(T[o + 6] * 25); pisK[n] = T[o + 8];
+          A[i] = (x0 | borne(Math.round(T[o + 2] * 200) - x0 + 512, 0, 1023) << 19 | (T[o + 9] & 1) << 29 | (T[o + 9] >> 1) << 30) >>> 0; A[i + 1] = (z0 | borne(Math.round(T[o + 3] * 200) - z0 + 512, 0, 1023) << 19 | l.importance << 29) >>> 0;
+          A[i + 2] = (borne(Math.round(T[o + 4] * 50), 0, 511) | borne(Math.round(T[o + 5] * 50), 0, 511) << 9 | (s >> 4) << 18) >>> 0; A[i + 3] = ((s & 15) << 28 | coucheDe[l.nature & 31] << 24) >>> 0;
+        }
+        t = texture(G, g, g, THREE.RGIntegerFormat, THREE.UnsignedShortType, 'RG16UI'); t.unpackAlignment = 4; U.uPisG.value = envoyer(t); poste('pistes', g * g * 4 + 512 * h * 16); T = G = D1 = D2 = null;
+      } }];
+    }
+    /*
+     * La couleur de chaque piste, lue sur la photo au plus près de l’axe, et lissée sur une vingtaine de mètres : ce qui est sombre (l’ombre d’un pin) ou sous un arbre ne compte presque pas.
+     * Faute de mieux, la teinte moyenne de sa matière.
+     */
+    function teinterPistes(img) {
+      var P = carte.P, nb = P ? P.x.length : 0, C = new Float32Array(nb * 4), L = img.width, H = 256, c = document.createElement('canvas'), g, b, k, d, e = L / COTE, x, y, q, m, na = Math.round(COTE / 4) + 1, v = [0, 0, 0], M = U.uMatM.value, r, i, j, w, lm, h, t = [0, 0, 0], A = pisT, z;
+      function lin(v) { v /= 255; return v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878); }
+      if (nb) {
+        c.width = L; c.height = H; g = c.getContext('2d', { willReadFrequently: true });
+        for (b = 0; b * H < img.height; b++) {
+          g.clearRect(0, 0, L, H); g.drawImage(img, 0, -b * H); d = null;
+          for (k = 0; k < nb; k++) {
+            y = Math.floor(P.z[k] * e); if (y < b * H || y >= (b + 1) * H) continue;
+            if (!d) d = g.getImageData(0, 0, L, H).data;
+            x = borne(Math.floor(P.x[k] * e), 0, L - 1); q = ((y - b * H) * L + x) * 4; v[0] = lin(d[q]); v[1] = lin(d[q + 1]); v[2] = lin(d[q + 2]); courber(v);
+            w = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; w = lisse(0.05, 0.16, w) * (1 - 0.95 * lisse(8, 22, carte.arbres[Math.round(P.z[k] / 4) * na + Math.round(P.x[k] / 4)])) * (1 - 0.97 * lisse(0.015, 0.10, (2 * v[1] - v[0] - v[2]) / (v[0] + v[1] + v[2] + 1e-4))) + 1e-4;
+            C[k * 4] = v[0] * w; C[k * 4 + 1] = v[1] * w; C[k * 4 + 2] = v[2] * w; C[k * 4 + 3] = w;
+          }
+        }
+        c.width = 1;
+      }
+      for (z = 0; z < pisN; z++) {
+        k = pisK[z]; i = z * 4; q = P.q[k]; m = M[(A[i + 3] >>> 24) & 15]; r = [0, 0, 0, 0];
+        for (j = Math.max(0, k - 9); j <= Math.min(nb - 1, k + 10); j++) if (P.q[j] === q) { w = 1 - Math.abs(j - k - 0.5) / 10.5; for (h = 0; h < 4; h++) r[h] += C[j * 4 + h] * w; }
+        w = lisse(0.25, 1.8, r[3]) * (P.liste[q].nature === 10 ? 0.6 : 0.9); lm = 0.2126 * m.x + 0.7152 * m.y + 0.0722 * m.z; x = (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / r[3]; y = borne(x, lm * 0.62, lm * 1.45) / x;
+        if (P.liste[q].nature === 10) { x = borne(x * 0.72, lm * 0.62, lm * 0.95) / lm; r = [m.x * x, m.y * x, m.z * x, 1]; y = 1; }        // le goudron reste gris : la photo n’en règle que la clarté
+        t[0] = m.x + (r[0] / r[3] * y - m.x) * w; t[1] = m.y + (r[1] / r[3] * y - m.y) * w; t[2] = m.z + (r[2] / r[3] * y - m.z) * w;
+        A[i + 3] = (A[i + 3] | Math.round(Math.sqrt(borne(t[0], 0, 1)) * 255) | Math.round(Math.sqrt(borne(t[1], 0, 1)) * 255) << 8 | Math.round(Math.sqrt(borne(t[2], 0, 1)) * 255) << 16) >>> 0;
+      }
+      t = texture(A, 512, A.length / 2048, THREE.RGBAIntegerFormat, THREE.UnsignedIntType, 'RGBA32UI'); t.unpackAlignment = 4; U.uPis.value = envoyer(t); pisT = pisK = null;
+    }
+    /* la même courbe que qCourbe (G_COULEUR), sur trois nombres */
+    function courber(p) {
+      var so = p[0] + p[1] + p[2] + 1e-4, v = 0.9 * lisse(0, 0.12, (2 * p[1] - p[0] - p[2]) / so) * (1 - 0.75 * lisse(0.33, 0.75, so)), r = p[0] * (1 + 0.10 * v), g = p[1] * (1 + 0.08 * v), b = p[2] * (1 - 0.34 * v), y;
+      r /= 1 + 1.15 * r; g /= 1 + 1.15 * g; b /= 1 + 1.15 * b; y = 0.30 * r + 0.59 * g + 0.11 * b;
+      p[0] = Math.max(0, y + (r - y) * 1.16) * 1.10; p[1] = Math.max(0, y + (g - y) * 1.16) * 1.10; p[2] = Math.max(0, y + (b - y) * 1.16) * 1.10;
     }
 
     /* ================================================================ matières : deux tableaux, assemblés couche par couche */
@@ -927,6 +1273,7 @@
       var x = t.texture; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.generateMipmaps = false; x.anisotropy = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
       return t;
     }
+    function teinteDe(n) { var T = TEINTES[S.id]; return (T && T[n]) || TEINTES.partout[n] || null; }
     function assemblerMatieres(couleurs, reliefs) {
       var c1 = document.createElement('canvas'), c2 = document.createElement('canvas'), g1, g2, t1, t2, ma, k, la = Q.matiere, i, lin;
       c1.width = c1.height = 512; c2.width = c2.height = 1024; g1 = c1.getContext('2d', { willReadFrequently: true }); g2 = c2.getContext('2d');
@@ -945,8 +1292,8 @@
         /* la moyenne, telle que les plus petits niveaux de la texture la donneront */
         d = g1.getImageData(0, 0, 512, 512).data;
         for (i = 0; i < d.length; i += 20) { r += d[i]; v += d[i + 1]; b += d[i + 2]; n++; }
-        r /= n * 255; v /= n * 255; b /= n * 255; y = r * 0.25 + v * 0.5 + b * 0.25; cl = e.moyenne || [lin(r), lin(v), lin(b)];
-        U.uMatP.value.push(new V4(1 / (e.taille || 2), e.relief || 0.02, e.normale || 1, 0.25 + 0.75 * lisse(0.56, 0.72, e.rugosite === undefined ? 0.9 : e.rugosite)));
+        r /= n * 255; v /= n * 255; b /= n * 255; y = r * 0.25 + v * 0.5 + b * 0.25; cl = (e.natures || []).length ? teinteDe(e.natures[0]) : null; cl = cl || e.moyenne || [lin(r), lin(v), lin(b)];
+        U.uMatP.value.push(new V4(1 / (e.taille || 2), e.relief || 0.02, (e.normale || 1) * ((e.natures || [])[0] === 10 ? 0.36 : 1), 0.25 + 0.75 * lisse(0.56, 0.72, e.rugosite === undefined ? 0.9 : e.rugosite)));
         U.uMatM.value.push(new V4(cl[0], cl[1], cl[2], e.semis === undefined ? SEMIS[(e.natures || [])[0]] || 0 : e.semis));
         U.uMatR.value.push(new V4(e.photo === undefined ? PHOTO[(e.natures || [])[0]] || 0.6 : e.photo, dure(e) ? 1 : 0, e.rugosite === undefined ? 0.9 : e.rugosite, minerale(e) ? 1 : 0));
         U.uMatG.value.push(new V4(Math.max(lin(r), 0.004), Math.max(lin(v), 0.004), Math.max(lin(b), 0.004), y));
@@ -969,7 +1316,7 @@
       ma = matP(TEINTE_F, { uImg: { value: t }, uArb: { value: a }, uTaille: { value: new V2(c, c) }, uCote: { value: COTE }, uRel: U.uRel, uRelU: U.uRelU }); passe(ma, rtTeinte); ma.dispose();
       t.dispose(); a.dispose(); U.uPhoto.value = rtPhoto.texture; U.uTeinte.value = rtTeinte.texture;
       poste('photo : clarté et soleil', l * l * 2 * 1.3333); poste('photo : teinte, ciel, bois', c * c * 4 * 1.3333);
-      solSousLesBois(img); fermer(img);
+      solSousLesBois(img); teinterPistes(img); fermer(img);
     }
     /* la teinte des clairières, étendue sous les arbres et sous l’eau : moyennes de plus en plus larges, puis retour vers le fin */
     function solSousLesBois(img) {
@@ -978,9 +1325,17 @@
       s = new Float32Array(n * n * 4);
       /* les cimes débordent de leur case, et la photo n’est pas prise tout à fait d’aplomb : le masque gagne une maille */
       A = new Uint8Array(na * na); for (j = 0; j < na; j++) for (i = 0; i < na; i++) { w = 0; for (y = Math.max(0, j - 1); y <= Math.min(na - 1, j + 1); y++) for (x = Math.max(0, i - 1); x <= Math.min(na - 1, i + 1); x++) { z = carte.arbres[y * na + x]; if (x !== i && y !== j) z *= 0.6; if (z > w) w = z; } A[j * na + i] = w; }
+      /* l’ombre portée d’un bois ou d’un rocher, sur la photo, n’est pas la couleur du sol : ce qui est bien plus sombre que la moyenne à quarante mètres à la ronde ne compte pas non plus */
+      var nm = n >> 3, mo = new Float32Array(nm * nm * 2), om = new Float32Array(n * n), po = new Float32Array(n * n), a, b, u, v;
       for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
-        k = (j * n + i) * 4; p = Math.min(na - 1, Math.round((j + 0.5) * COTE / n / 4)) * na + Math.min(na - 1, Math.round((i + 0.5) * COTE / n / 4));
-        w = 1 - lisse(6, 14, A[p]); if (EAU && EAU[p] > -32768) w = 0;
+        k = j * n + i; p = Math.min(na - 1, Math.round((j + 0.5) * COTE / n / 4)) * na + Math.min(na - 1, Math.round((i + 0.5) * COTE / n / 4));
+        w = 1 - lisse(6, 14, A[p]); if (EAU && EAU[p] > -32768) w = 0; po[k] = w; q = ((j >> 3) * nm + (i >> 3)) * 2; k *= 4;
+        mo[q] += (d[k] * 0.25 + d[k + 1] * 0.5 + d[k + 2] * 0.25) * (w + 0.02); mo[q + 1] += w + 0.02;
+      }
+      for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
+        k = j * n + i; x = borne((i + 0.5) / 8 - 0.5, 0, nm - 1.001); y = borne((j + 0.5) / 8 - 0.5, 0, nm - 1.001); a = Math.floor(x); b = Math.floor(y); u = x - a; v = y - b; q = (b * nm + a) * 2;
+        z = (mo[q] * (1 - u) + mo[q + 2] * u) * (1 - v) + (mo[q + nm * 2] * (1 - u) + mo[q + nm * 2 + 2] * u) * v; z /= (mo[q + 1] * (1 - u) + mo[q + 3] * u) * (1 - v) + (mo[q + nm * 2 + 1] * (1 - u) + mo[q + nm * 2 + 3] * u) * v;
+        w = po[k]; p = k; k *= 4; om[p] = 1 - lisse(0.60, 0.86, (d[k] * 0.25 + d[k + 1] * 0.5 + d[k + 2] * 0.25) / Math.max(z, 1)); w *= 1 - 0.97 * om[p];
         s[k] = d[k] * w; s[k + 1] = d[k + 1] * w; s[k + 2] = d[k + 2] * w; s[k + 3] = w;
       }
       P.push(s);
@@ -1001,7 +1356,7 @@
       for (i = 0; i < n * n; i++) {
         k = i * 4; w = Math.max(s[k + 3], 1e-4); x = s[k] / w; y = s[k + 1] / w; z = s[k + 2] / w; j = Math.floor(i / n);
         r[k] = x * 0.25 + y * 0.5 + z * 0.25; h = (x - z) * 0.5; l = (2 * y - x - z) * 0.25; h += (Math.max(h, 0.6 * l) - h) * lisse(5, 12, l) * lisse(-20, -11, h); r[k + 1] = h + 128; r[k + 2] = l + 128;
-        p = Math.min(na - 1, Math.round((j + 0.5) * COTE / n / 4)) * na + Math.min(na - 1, Math.round((i - j * n + 0.5) * COTE / n / 4)); r[k + 3] = 255 * Math.max(lisse(6, 14, A[p]), EAU && EAU[p] > -32768 ? 1 : 0);
+        p = Math.min(na - 1, Math.round((j + 0.5) * COTE / n / 4)) * na + Math.min(na - 1, Math.round((i - j * n + 0.5) * COTE / n / 4)); r[k + 3] = 255 * Math.max(lisse(6, 14, A[p]), om[i], EAU && EAU[p] > -32768 ? 1 : 0);
       }
       s = texture(r, n, n, THREE.RGBAFormat, THREE.UnsignedByteType, null, true); s.minFilter = THREE.LinearMipmapLinearFilter; s.generateMipmaps = true;
       U.uSolT.value = envoyer(s); poste('sol sous les bois', n * n * 4 * 1.3333);
@@ -1040,15 +1395,15 @@
     /* ================================================================ le maillage : un arbre de carrés, un seul appel de dessin */
     var maille, geoS, matS, casesA, nC = 0, vieux, avantC = -1, MAXC = 1000, plans = new Float32Array(16), mvp = new M4(), ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, racines, ordreR;
     function creerSol() {
-      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC };
-      if (Q.eco) def.Q_ECO = 1;
+      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
+      if (Q.eco) def.Q_ECO = 1; if (carte.natureFine) def.Q_FIN = 1;
       for (j = 0; j <= N; j++) for (i = 0; i <= N; i++) { p[k++] = i; p[k++] = j; p[k++] = 0; }
       for (j = 0, k = 0; j < N; j++) for (i = 0; i < N; i++) { a = j * (N + 1) + i; b = a + N + 1; ix[k++] = a; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a; ix[k++] = b + 1; ix[k++] = a + 1; }
       geoS = garder(new THREE.InstancedBufferGeometry()); geoS.setAttribute('position', new THREE.BufferAttribute(p, 3)); geoS.setIndex(new THREE.BufferAttribute(ix, 1));
       vieux = new Float32Array(MAXC * 3); casesA = new THREE.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3); casesA.setUsage(THREE.DynamicDrawUsage); geoS.setAttribute('aCase', casesA); geoS.instanceCount = 0;
       if (Q.ombre) def.Q_FIXE = 1; if (U.uFine.value) def.Q_FINE = 1;
-      var u = uniformesDe(U_CIEL.concat(U_OMBRE, U_JOUR, ['uGrille', 'uHaut', 'uFenH', 'uFenN', 'uFenL', 'uFenR', 'uSujet', 'uCouv', 'uFine', 'uFineP', 'uFineM', 'uPhoto', 'uSolT', 'uBruit', 'uSemis', 'uNat', 'uMatA', 'uMatB', 'uMatP', 'uMatM', 'uMatG', 'uMatR',
-        'uReglage', 'uCorps', 'uCorpsD', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele']));
+      var u = uniformesDe(U_CIEL.concat(U_OMBRE, U_JOUR, ['uGrille', 'uHaut', 'uFenH', 'uFenN', 'uFenL', 'uFenR', 'uSujet', 'uCouv', 'uFine', 'uFineP', 'uFineR', 'uFineM', 'uPhoto', 'uSolT', 'uBruit', 'uSemis', 'uNat', 'uPis', 'uPisG', 'uMatA', 'uMatB', 'uMatP', 'uMatM', 'uMatG', 'uMatR',
+        'uReglage', 'uCorps', 'uCorpsD', 'uLigne', 'uVoile', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele']));
       u.uModele = U.uModeleQ;
       matS = garder(new THREE.ShaderMaterial({ uniforms: u, defines: def, vertexShader: solV(m.glsl), fragmentShader: solF(m.glsl) }));
       maille = new THREE.Mesh(geoS, matS); maille.frustumCulled = false; maille.matrixAutoUpdate = false; maille.renderOrder = 5; maille.name = 'sol'; scene.add(maille);
@@ -1062,7 +1417,7 @@
       y = r > couvD ? ma + 40 : ma;                            // les bois en relief dépassent
       for (k = 0; k < 16; k += 4) if (plans[k] * (plans[k] > 0 ? x1 : x0) + plans[k + 1] * (plans[k + 1] > 0 ? y : mi) + plans[k + 2] * (plans[k + 2] > 0 ? z1 : z0) + plans[k + 3] < 0) return;
       if (n > 0) {
-        p = Q.maille * (1 << (n - 1)); p *= p; e = mi > ay ? mi - ay : ay > ma ? ay - ma : 0; r += e * e;
+        p = finesse * (1 << (n - 1)); p *= p; e = mi > ay ? mi - ay : ay > ma ? ay - ma : 0; r += e * e;
         if (r >= p) {
           d = x0 > bx ? x0 - bx : bx > x1 ? bx - x1 : 0; e = z0 > bz ? z0 - bz : bz > z1 ? bz - z1 : 0; y = mi > by ? mi - by : by > ma ? by - ma : 0; r = d * d + e * e + y * y;
         }
@@ -1076,7 +1431,7 @@
       q = nC * 3; k = 1 << n; nC++;
       casesA.array[q] = i * N * k; casesA.array[q + 1] = j * N * k; casesA.array[q + 2] = k;
     }
-    var couvD = 0;
+    var couvD = 0, finesse = Q.maille, visee = 1, allege = 1;
     function distR(r) { var t = COTE / racines, dx = (r % racines + 0.5) * t - ax, dz = (Math.floor(r / racines) + 0.5) * t - az; return dx * dx + dz * dz; }
     function choisir(camera) {
       var e, k, i, s, c, v, a = casesA.array;
@@ -1191,6 +1546,52 @@
       for (k = 0; k < nFixes; k++) fixes[k].castShadow = false; for (k = 0; k < coupes.length; k++) coupes[k].castShadow = true;
       coupes.length = 0; r.set(fx, fz, Q.demi * Math.min(1, 0.55 + L.y * 0.6), 1);
     }
+    /* ce qui bouge et projette une ombre (véhicules, pilotes), recensé toutes les deux secondes ; à chaque image, le rectangle que cela couvre dans la carte d’ombres fine */
+    var mobiles = [], recense = 0, boule = new THREE.Sphere();
+    function recenser(ob) { if (ob.geometry && !ob.userData.fixe && (ob.castShadow || ob.boundingSphere && !ob.isInstancedMesh)) mobiles.push(ob); }      // une machine peut allumer son ombre plus tard
+    function cadrerOmbres(so, dt) {
+      var k, i, o, r = U.uFineR.value, c = so.shadow.camera, l = 1 / (c.right - c.left), h, e;
+      recense -= dt; if (recense <= 0) { recense = 2; mobiles.length = 0; scene.traverse(recenser); }
+      r.set(2, 2, -1, -1);
+      for (k = 0; k < mobiles.length; k++) {
+        o = mobiles[k]; for (i = o.castShadow ? o : null; i && i.visible; i = i.parent) if (i === scene) break; if (i !== scene) continue;
+        if (o.isInstancedMesh || o.isSkinnedMesh) { r.set(0, 0, 1, 1); return; }                      // leur boule ne dit pas où ils sont : toute la carte
+        if (!o.boundingSphere && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        o.updateWorldMatrix(true, false);                                                            // la place de cette image, non de la précédente : à cent à l’heure, un mètre
+        boule.copy(o.boundingSphere || o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); e = so.shadow.matrix.elements; h = boule.radius * l * 1.04 + 0.004; i = boule.center;
+        o = e[0] * i.x + e[4] * i.y + e[8] * i.z + e[12]; i = e[1] * i.x + e[5] * i.y + e[9] * i.z + e[13];
+        if (o - h < r.x) r.x = o - h; if (o + h > r.z) r.z = o + h; if (i - h < r.y) r.y = i - h; if (i + h > r.w) r.w = i + h;
+      }
+    }
+    /*
+     * Les autres machines (quad-modeles.js nomme les siennes « machine … »), recensées toutes les deux secondes ; un fantôme, qui ne reçoit aucune ombre, n’en a pas non plus. Les cinq plus proches de
+     * la caméra ont la leur : le ciel qui manque sous la caisse et leur silhouette calculée, qui prend le relais au bord de la carte d’ombres du joueur (douze mètres), avant que celle-ci ne s’efface.
+     * Sans cela, au loin, elles flottent. Quand la caméra s’éloigne du joueur, le monde commun élargit sa carte : un point y mesure 13 à 18 cm, l’ombre n’est plus qu’une tache, et tout se calcule.
+     */
+    function fine() { return U.uFine.value && m.lumiereSoleil.shadow.camera.right < 24 ? m.lumiereSoleil.shadow.matrix.elements : null; }
+    var engins = [], mesures = new Float32Array(32), pris = new Uint8Array(16), recenseE = 0;
+    function recenserEngins() {
+      var l = scene.children, T = (sim.quadPhysique && sim.quadPhysique.VEHICULES) || {}, k, i, g, v; engins.length = 0;
+      for (k = 0; k < l.length && engins.length < 16; k++) {
+        g = l[k]; if (!g.name || g.name.indexOf('machine ') !== 0) continue;
+        for (i = 0; i < g.children.length && !g.children[i].receiveShadow; i++) { /* on cherche une peau qui reçoive l’ombre */ }
+        if (i === g.children.length) continue;
+        v = (T[g.name.slice(8)] || {}).gabarit; mesures[engins.length * 2] = v ? v.L / 2 : 0.6; mesures[engins.length * 2 + 1] = v ? v.l / 2 : 1.05; engins.push(g);
+      }
+    }
+    function autres(dt) {
+      var C = U.uCorps.value, T = U.uCorpsD.value, n, k, j, g, q, d, pres, fx, fz, e = fine(), w;
+      recenseE -= dt; if (recenseE <= 0) { recenseE = 2; recenserEngins(); }
+      for (k = 0; k < engins.length; k++) { g = engins[k]; pris[k] = g.parent !== scene || !g.visible || !g.children.length || !g.children[0].visible || Math.abs(g.position.x - sj.x) + Math.abs(g.position.z - sj.z) < 0.8 ? 1 : 0; }
+      for (n = 1; n < 6; n++) {
+        pres = 19600; j = -1;
+        for (k = 0; k < engins.length; k++) if (!pris[k]) { g = engins[k].position; fx = g.x - X0 - ax; fz = g.z - Z0 - az; d = fx * fx + fz * fz; if (d < pres) { pres = d; j = k; } }
+        if (j < 0) { C[n].w = 0; continue; }
+        pris[j] = 1; g = engins[j].position; q = engins[j].quaternion; fx = -2 * (q.x * q.z + q.w * q.y); fz = 2 * (q.x * q.x + q.y * q.y) - 1; d = Math.sqrt(fx * fx + fz * fz) || 1; w = 2;
+        if (e) w = 1 + lisse(0.35, 0.42, Math.max(Math.abs(e[0] * g.x + e[4] * g.y + e[8] * g.z + e[12] - 0.5), Math.abs(e[1] * g.x + e[5] * g.y + e[9] * g.z + e[13] - 0.5)));
+        C[n].set(g.x - X0, g.y, g.z - Z0, w); T[n].set(-fz / d, fx / d, mesures[j * 2], mesures[j * 2 + 1]);
+      }
+    }
     var uneLampe = [], cameraO = null, matOmbres, rtOmbres, toileOmbres = false;
     function dessinerOmbres() { if (toileOmbres) renderer.shadowMap.render(uneLampe, scene, cameraO); }
 
@@ -1276,8 +1677,38 @@
       };
       return r;
     }
+    /*
+     * Les bâtiments. La carte en connaît que le décor commun ignore (cabanons, serres, ailes de maisons), et ce sont des murs pour la physique : on les lui donne, rangés du plus gros au plus petit parmi les
+     * siens, et on lui retire ceux que d’autres remplacent (meta.caches). Sans cela, on se cognerait à des murs invisibles. Un appel de dessin de plus : aucun.
+     */
+    function batimentsDe(d) {
+      var B = d.batiments, M = B && B.meta, Z = d.monde.zone, murs = carte.lesMurs || [], nm = (carte.meta || {}).nMaisons || 0, T = carte.toits, ca = (carte.meta || {}).caches || [], neufs = {}, ote = {}, R, champs = ['x', 'z', 'L', 'l', 'h', 'a', 'c', 'u'], n, m, c, i, k, o, q, w, x, z, a, b;
+      function volume(k) { return B.L[k] * B.l[k] * B.h[k]; }
+      if (!M || !B.nb || !M.carre || (murs.length <= nm && !ca.length)) return B;
+      for (i = 0; i < ca.length; i++) ote[ca[i]] = 1;
+      for (i = nm, m = 0; i < murs.length; i++) {
+        w = murs[i]; x = w.x - Z.x0; z = w.z - Z.z0; a = Math.floor(x / M.carre); b = Math.floor(z / M.carre); if (a < 0 || b < 0 || a >= M.nx || b >= M.nz) continue;
+        c = b * M.nx + a; k = T && T[i - nm] !== undefined ? T[i - nm] : 0x9CF3;
+        q = { x: Math.floor((x - a * M.carre) * 8), z: Math.floor((z - b * M.carre) * 8), L: borne(Math.round(w.L), 2, 255), l: borne(Math.round(w.l), 2, 255), h: borne(Math.round((w.y1 - w.y0) * 2), 4, 255), a: Math.round((90 - w.cap) * 256 / 180) & 255, c: k, u: 0 };
+        q.u = q.L * q.l > 140 && q.h < 14 ? 1 : 0; q.v = q.L * q.l * q.h; (neufs[c] = neufs[c] || []).push(q); m++;
+      }
+      R = { meta: copie(M), nb: new B.nb.constructor(B.nb) }; n = B.x.length + m; champs.forEach(function (f) { R[f] = new B[f].constructor(n); });
+      for (c = 0, k = 0, o = 0; c < B.nb.length; c++) {
+        q = neufs[c] || []; q.sort(function (a, b) { return b.v - a.v; }); i = 0; a = o;
+        if (!q.length && !ca.length) { champs.forEach(function (f) { R[f].set(B[f].subarray(k, k + B.nb[c]), o); }); k += B.nb[c]; o += B.nb[c]; continue; }
+        for (w = k + B.nb[c]; k < w; k++) {
+          while (i < q.length && q[i].v >= volume(k)) { for (b = 0; b < 8; b++) R[champs[b]][o] = q[i][champs[b]]; i++; o++; }
+          if (ote[k]) continue;
+          for (b = 0; b < 8; b++) R[champs[b]][o] = B[champs[b]][k]; o++;
+        }
+        for (; i < q.length; i++, o++) for (b = 0; b < 8; b++) R[champs[b]][o] = q[i][champs[b]];
+        R.nb[c] = o - a;
+      }
+      R.meta.n = o; if (o < n) champs.forEach(function (f) { R[f] = R[f].slice(0, o); });
+      return R;
+    }
     /* pour le décor : les photos d’origine, il y lit la nuance de ses arbres */
-    function donneesDecor(d) { var r = copie(d); r.image = o.donnees.image; return r; }
+    function donneesDecor(d) { var r = copie(d); r.image = o.donnees.image; r.batiments = batimentsDe(d); return r; }
     /* le monde vu par le décor : au pied d’un arbre à trois cents mètres, le relief laser suffit (vingt fois plus vite lu que le sol détaillé) */
     function mondeDecor() { var r = Object.create(m), h = m.hauteur; r.hauteur = function (x, z) { var gx = x - X0, gz = z - Z0; return gx > RACCORD && gz > RACCORD && gx < COTE - RACCORD && gz < COTE - RACCORD ? S.base(x, z) : h(x, z); }; return r; }
     /*
@@ -1289,6 +1720,7 @@
     function planter() {
       var i, c, mat, avant, cle; if (plantes) return;
       if (!gDecor) { gDecor = scene.getObjectByName('decor'); if (!gDecor) return; }
+      if (!cielPropre) { etalerPluie(); adoucirNuages(); }
       for (i = 0, c = gDecor.children; i < c.length && !mat; i++) if (c[i].name === 'arbres') mat = c[i].material;
       if (!mat) return;
       plantes = true; avant = mat.onBeforeCompile; cle = mat.customProgramCacheKey;
@@ -1350,6 +1782,7 @@
       /* un tour tous les trois mètres parcourus : rien à faire à l’arrêt ; un saut de la caméra : tout, d’un coup */
       e = Math.abs(ax - vuDe.x) + 2 * Math.abs(ay - vuDe.y) + Math.abs(az - vuDe.z); vuDe.set(ax, ay, az);
       if (tout || e > 25) horizon.maj(ax, ay, az, 1); else if (e > 0.001) horizon.maj(ax, ay, az, borne(3 / e, 6, 128));
+      if (tout || e > 0.001) horizon.crete(U.uLigne.value);
       nCaches = nCarreaux = 0;
       for (i = 0; i < masques.length; i++) { q = masques[i]; if (!q.m.visible) continue; if (horizon.cache(q.g, q.x0, q.z0, q.x1, q.z1)) { q.m.visible = false; nCaches++; } else if (q.cases) trierCarreaux(q); }
       if (gDecor) for (i = 0, c = gDecor.children; i < c.length; i++) {
@@ -1375,6 +1808,45 @@
       m.quad = { uniformes: U, couvert: U.uCouv.value, matieres: D.matieres, glsl: { jourUniformes: G_JOUR_U, jour: G_JOUR, ombresUniformes: G_OMBRES_U, ombres: G_OMBRES, pharesUniformes: G_PHARES_U, phares: G_PHARES, matiereUniformes: G_MATIERE_U, couleur: G_COULEUR, matiere: G_MATIERE } };
     }
 
+    /*
+     * Le ciel vu du sol. Moins de cumulus qu’en avion par beau temps : leur seuil monte un peu, ici et sur leurs ombres. La nuit, la table du ciel et de la brume est assombrie et presque
+     * grise ; le monde la récrit en entier à chaque nouveau calcul, on la retouche une fois après lui.
+     */
+    var vueLut = -1, demiF = THREE.DataUtils, cielPropre = !!(sim.quadCiel && sim.quadCiel.creer);           // quad-ciel.js présent : il refait ciel, nuages et pluie, on ne retouche rien
+    function reglerCiel() {
+      var mc = m.meteo; if (cielPropre) return;
+      m.meteo = function (p) { var r = mc(p), u = m.uniformes.mNuagesB; if (!p) return r; u.value.x += 0.062 * (1 - lisse(0.45, 0.66, r.nuages)); if (m.decor && m.decor.meteo) m.decor.meteo(r); return r; };
+    }
+    function retoucherCiel() {
+      var t = m.uniformes.mCielLut.value, d = t.image && t.image.data, n = m.uniformes.uNuit.value, i, k, r, v, b, g; if (cielPropre || t.version === vueLut) return;
+      vueLut = t.version; if (n < 0.02 || !d) return;
+      k = 1 - 0.62 * n;
+      for (i = 0; i < d.length; i += 4) { r = demiF.fromHalfFloat(d[i]); v = demiF.fromHalfFloat(d[i + 1]); b = demiF.fromHalfFloat(d[i + 2]); g = 0.30 * r + 0.59 * v + 0.11 * b; d[i] = demiF.toHalfFloat((r + (g - r) * 0.5 * n) * k); d[i + 1] = demiF.toHalfFloat((v + (g - v) * 0.5 * n) * k); d[i + 2] = demiF.toHalfFloat((b + (g - b) * 0.5 * n) * k); }
+    }
+    /*
+     * Vus du sol, les cumulus du décor commun, faits pour être frôlés en avion, sont des choux-fleurs : on les tasse, on leur donne une base plate, des bords fondus et un modelé plus doux. La matière se
+     * retouche avant sa première compilation ; si une phrase manque, on n’y touche pas.
+     */
+    function retoucher(nom, vs, fs) {
+      var p = gDecor && gDecor.getObjectByName(nom), a = p && p.material, v = a && a.vertexShader, f = a && a.fragmentShader, k; if (!v || !f || p.userData.quad) return;
+      p.userData.quad = true;
+      for (k = 0; k < vs.length; k += 2) if (v.indexOf(vs[k]) < 0) { if (root.console) root.console.warn('quad-decor : ' + nom + ', repère absent', vs[k]); return; } else v = v.replace(vs[k], vs[k + 1]);
+      for (k = 0; k < fs.length; k += 2) if (f.indexOf(fs[k]) < 0) { if (root.console) root.console.warn('quad-decor : ' + nom + ', repère absent', fs[k]); return; } else f = f.replace(fs[k], fs[k + 1]);
+      a.vertexShader = v; a.fragmentShader = f; a.needsUpdate = true;
+    }
+    function adoucirNuages() {
+      retoucher('nuages', ['panneau(iC.xyz, iC.w,', 'panneau(vec3(iC.x, iN.y + (iC.y - iN.y) * .66, iC.z), iC.w,'], [
+        'al = a.a * vM.y * smoothstep(-.10, .10, h + .05 * (a.b - a.r));', 'al = a.a * a.a * (1.5 - .5 * a.a) * vM.y * smoothstep(-.015, .05, h + .025 * (a.b - a.r));',
+        'vec3 l0 = a.rgb / a.a, l1 = b.rgb / a.a;', 'float jo = smoothstep(.06, .34, dSolDir.y) * (1. - dNuit); vec3 l0 = mix(vec3(.42), a.rgb / a.a, .88 - .36 * jo), l1 = mix(vec3(.42), b.rgb / a.a, .88 - .36 * jo);',
+        'om = .13 + .87 * exp(-max(t, 0.) * 1.35)', 'om = mix(.13, .34, jo) + mix(.87, .66, jo) * exp(-max(t, 0.) * mix(1.35, 1.10, jo))',
+        'c *= mix(vec3(1.), vec3(.80, .83, .88)', 'c *= (1. - .70 * dNuit) * mix(vec3(1.), vec3(.80, .83, .88)']);        // le soir et la nuit, le modelé d’origine ; la nuit, à peine plus clairs que le ciel
+    }
+    /* la pluie commune tombe dans un cube de treize mètres : on en fait trois, emboîtés, de 13, 26 et 52 m, aux traits plus fins et plus pâles. Même appel de dessin ; decor.js reste intact */
+    function etalerPluie() {
+      retoucher('pluie', ['vec3 q = (fract(iG.xyz + uDep) - .5) * 13.0;', 'float ec = fract(iG.w * 7.31); ec = ec < .34 ? 1. : ec < .67 ? 2. : 4.; vec3 q = (fract(iG.xyz + uDep / ec) - .5) * 13.0 * ec;',
+        'smoothstep(6.5, 3.6, D)', '(1. - smoothstep(3.6 * ec, 6.5 * ec, D))', 'max(.006, .75 * D / dPx)', 'max(.0035, .62 * D / dPx)'], ['vK.z * .42', 'vK.z * .56']);
+    }
+
     /* ================================================================ à chaque image */
     var temps = 0, neuf = true, sj = { x: 0, y: 0, z: 0 }, msMaj = 0, msMonde = 0, ph = { f: 0 }, humide = 0, gabL = 0.6, gabl = 1.05;
     function lireCamera(camera) { var e; camera.updateMatrixWorld(); e = camera.matrixWorld.elements; ax = e[12] - X0; ay = e[13]; az = e[14] - Z0; U.uOeil.value.set(ax, ay, az); trans.makeTranslation(e[12], e[13], e[14]); }
@@ -1382,7 +1854,7 @@
      * L’œil, comme un téléphone, s’ouvre quand tout ce qui l’entoure est à l’ombre. On regarde la part du soleil et le couvert en quatre points, du véhicule à trente mètres
      * devant ; expo : ce que le monde commun a choisi, qui se ferme aussi (un peu trop, si près du sol) face au soleil.
      */
-    var LOIN = [0, 6, 14, 30], ouverture = 1;
+    var LOIN = [0, 6, 14, 30], ouverture = 1, forceP = 0, sombre = 1;
     function regard(dt, camera, expo, tout) {
       var e = camera.matrixWorld.elements, x = -e[8], z = -e[10], h = Math.sqrt(x * x + z * z) || 1, k, i, j, s = 0, c = 0, u = m.uniformes, a = u.uLumCoul.value, b = u.uCielE.value, S0, C0;
       for (k = 0; k < 4; k++) {
@@ -1390,10 +1862,13 @@
         s += bal.sortie[(j * NB + i) * 4 + 1] / 1020; c += boisB[j * NB + i] > 28 ? 0.13 : 0.25;
       }
       S0 = (0.2126 * a.x + 0.7152 * a.y + 0.0722 * a.z) * Math.max(u.uLumDir.value.y, 0); C0 = 0.2126 * b.x + 0.7152 * b.y + 0.0722 * b.z;
+      sombre = 0.015 + 0.985 * Math.max(u.uNuit.value, 1 - lisse(0.10, 0.75, S0 + C0)); U.uPhares.value.w = forceP * sombre;
       U.uReglage.value.w = 1 / ((0.2126 * a.x + 0.7152 * a.y + 0.0722 * a.z) * Math.max(u.uLumDir.value.y, 0.22) * 1.12 + C0 * 1.22 + 1e-4);
       k = Math.pow((S0 + C0 + 1e-3) / (S0 * s + C0 * c + 1e-3), 0.26); ouverture += (borne(k, 1, 1.8) - ouverture) * Math.min(1, tout ? 1 : dt * 0.9);
       /* à l’aube et au crépuscule, le monde commun plafonne son exposition : on ouvre encore un peu, sans éclaircir la nuit */
       k = borne(Math.sqrt(1.1 / ((S0 + C0) * m.exposition + 1e-3)), 1, 1 + 0.5 * lisse(0.03, 0.11, C0));
+      /* ciel couvert, en plein jour : l’œil s’ouvre d’une demi-valeur ; sans cela, la pluie de quinze heures a l’air d’un soir */
+      k *= 1 + 0.45 * (1 - lisse(0.15, 0.45, S0 / (S0 + C0 + 1e-3))) * lisse(0.25, 0.45, C0);
       return expo * ouverture * k * Math.pow(borne(m.exposition / expo, 1, 1.7), 0.7);
     }
     function avancer(dt, camera, sujet, tout) {
@@ -1403,28 +1878,34 @@
       if (sujet) { sj.x = sujet.x; sj.y = sujet.y; sj.z = sujet.z; } else { sj.x = ax + X0; sj.z = az + Z0; sj.y = Math.min(ay, S.dedans(sj.x, sj.z, -40) ? S.hauteur(sj.x, sj.z) + 1 : ay); }
       bx = sj.x - X0; by = sj.y; bz = sj.z - Z0; U.uSujet.value.set(bx, by, bz);
       r = blocs(2, tout); rayonF = tout || r < rayonF ? r : Math.min(r, rayonF + dt * 24); U.uFenR.value.set(bx, bz, rayonF * 0.70, rayonF);
-      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); planter(); masquer(tout); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
+      if (allege !== visee) { allege = tout ? visee : Math.max(visee, allege - dt * 0.12); finesse = U.uCarre.value.w = Q.maille * allege; U.uReglage.value.x = Q.detail * allege * allege; }
+      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); retoucherCiel(); planter(); masquer(tout); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
       renderer.toneMappingExposure = regard(dt, camera, renderer.toneMappingExposure, tout);
       majSoleil(1.2, tout); ombresProches(camera);
       /* cartes d’ombres vues de la caméra */
       if (Q.ombre) U.uFixeM.value.copy(lampe.shadow.matrix).multiply(trans);
       so = m.lumiereSoleil;
-      if (U.uFine.value) { so.updateMatrixWorld(); so.target.updateMatrixWorld(); so.shadow.updateMatrices(so); U.uFineM.value.copy(so.shadow.matrix).multiply(trans); }
+      if (U.uFine.value) { so.updateMatrixWorld(); so.target.updateMatrixWorld(); so.shadow.updateMatrices(so); U.uFineM.value.copy(so.shadow.matrix).multiply(trans); cadrerOmbres(so, tout ? 9 : dt); }
       /* humidité du jour : celle de la mission, et la pluie qui tombe */
-      k = Math.max(S.humidite || 0, m.uniformes.uPluie.value * 0.9); humide += (k - humide) * (tout ? 1 : Math.min(1, dt * 0.05)); U.uReglage.value.y = humide;
+      k = Math.max(S.humidite || 0, m.uniformes.uPluie.value * 0.9); humide += (k - humide) * (tout ? 1 : Math.min(1, dt * 0.05)); U.uVoile.value = 0.75 * lisse(0.12, 0.85, m.meteoActuelle.nuages); U.uReglage.value.y = humide;
+      U.uReglage.value.z = 0.25 + 0.08 * Math.max(lisse(0.25, 0.45, humide), lisse(0.42, 0.18, m.uniformes.uLumDir.value.y));
       U.uBalD.value.z = D.nature ? 1 : 0;
-      if (sujet && sujet.cap !== undefined) { c = sujet.cap * Math.PI / 180; U.uCorps.value.set(bx, by, bz, 1); U.uCorpsD.value.set(Math.cos(c), Math.sin(c), gabL, gabl); } else U.uCorps.value.w = 0;
+      if (sujet && sujet.cap !== undefined) { c = sujet.cap * Math.PI / 180; U.uCorps.value[0].set(bx, by, bz, fine() ? 1 : 2); U.uCorpsD.value[0].set(Math.cos(c), Math.sin(c), gabL, gabl); } else U.uCorps.value[0].w = 0;
+      autres(tout ? 9 : dt);
       choisir(camera);
       if (E && E.maj) E.maj(dt, camera, sujet || sj);
       msMaj += (maintenant() - t0 - msMaj) * 0.05;
     }
     /* après une création ou une reprise, la première image met tout en place d’un coup : heure, sol mouillé, œil fait à l’ombre */
-    D.maj = function (dt, camera, sujet) { if (mort) return; avancer(dt, camera, sujet, neuf); neuf = false; };
+    D.maj = function (dt, camera, sujet) { if (mort) return; images++; avancer(dt, camera, sujet, neuf); neuf = false; };
     D.roue = function (i, etat, vehicule) { if (E && E.roue) E.roue(i, etat, vehicule); };
     D.effet = function (nom, x, y, z, force, dx, dy, dz) { if (E && E.effet) E.effet(nom, x, y, z, force, dx, dy, dz); };
-    D.phares = function (x, y, z, dx, dy, dz, force) { U.uPhares.value.set(x - X0, y, z - Z0, force || 0); if (force) U.uPharesD.value.set(dx, dy, dz).normalize(); };
+    /* la force demandée est celle de la nuit ; le jour la noie (voir regard) : on peut rouler feux allumés */
+    D.phares = function (x, y, z, dx, dy, dz, force) { forceP = force || 0; U.uPhares.value.set(x - X0, y, z - Z0, forceP * sombre); if (force) U.uPharesD.value.set(dx, dy, dz).normalize(); };
     D.gabarit = function (l, L, garde) { gabL = l || 0.6; gabl = L || 1.05; };
     D.ombresFixes = function () { fixeSale = true; };
+    /* le téléphone peine (surLent de l’écran commun) : un sol à mailles plus larges, des matières moins loin, en deux ou trois secondes et sans à-coup. n : 0, rien ; 1, un cinquième des triangles en moins ; 2, un tiers */
+    D.alleger = function (n) { visee = n > 1 ? 0.62 : n > 0 ? 0.80 : 1; if (visee > allege) allege = visee + 1e-6; };
     /* les arbres lointains : le décor commun relit ses photos, puis les plante tous d’un coup ; sans cela, ils pousseraient pendant les premières secondes de conduite */
     function bois(x, y, z) {
       var d = m.decor, c;
@@ -1433,16 +1914,56 @@
       d.maj(0.016, c, null);
       return d.attendre().then(function () { if (mort) return; d.maj(0.016, c, null); planter(); });
     }
+    /*
+     * Les nuanceurs, compilés avant que l’on voie quoi que ce soit : sans cela, la première image les compile tous et s’arrête plusieurs secondes. On ne prend que ce qui se dessine, et ce qui ne tardera
+     * pas (userData.bientot : poussière, eau, traces). Le moteur les lance ensemble et ne bloque pas ; on attend six secondes au plus, puis une image de quatre points, derrière le rideau, fait ce que lui
+     * seul sait faire : les nuanceurs d’ombre et l’envoi des textures et des modèles.
+     */
+    var camera0 = null, sj0 = { x: 0, y: 0, z: 0 };
+    function compiler(x, z, camera, seule) {
+      var vus = {}, liste = [], c = camera, tri = { traverse: function (f) { liste.forEach(f); }, traverseVisible: rien }, attente;
+      function voir(ob) {
+        var a = ob.material, k; if (!ob.visible && !ob.userData.bientot) return;
+        if (a && ob.geometry) {
+          k = (Array.isArray(a) ? a.map(function (b) { return b.uuid; }).join() : a.uuid) + (ob.isInstancedMesh ? 'i' : '') + (ob.isSkinnedMesh ? 's' : '') + (ob.receiveShadow ? 'o' : '') + (ob.geometry.attributes.color ? 'c' : '') + (ob.geometry.morphAttributes.position ? 'm' : '');
+          if (!vus[k]) { vus[k] = 1; liste.push(ob); }
+        }
+        for (k = 0; k < ob.children.length; k++) voir(ob.children[k]);
+      }
+      if (!c) { c = camera0 = camera0 || new THREE.PerspectiveCamera(75, 2, 0.2, 60000); c.position.set(x - 4, by + 2.4, z); c.lookAt(x + 6, by + 0.6, z); c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert(); }
+      sj0.x = x; sj0.y = by; sj0.z = z; if (D.nature && D.nature.maj) D.nature.maj(0.016, c, sj0);
+      avancer(0.016, c, sj0, true); voir(scene);
+      attente = renderer.compileAsync ? renderer.compileAsync(tri, c, scene) : (renderer.compile(tri, c, scene), Promise.resolve());
+      return Promise.race([attente, new Promise(function (ok) { setTimeout(ok, 6000); })]).then(function () { if (seule()) coulisse(c); relever(); }, function () { /* la première image les compilera */ });
+    }
+    /*
+     * Au premier dessin d’un programme, le moteur contrôle sa liaison et relève ses variables : des dizaines de questions auxquelles la carte graphique répond sur-le-champ, en arrêtant tout. Pour ce qui
+     * est encore caché (les traces de roues, certaines ombres), ce serait un à-coup dans les premiers mètres ; on le fait ici.
+     */
+    function relever() { var l = renderer.info.programs || [], i; if (!mort) for (i = 0; i < l.length; i++) if (l[i].getUniforms) { l[i].getUniforms(); l[i].getAttributes(); } }
+    /* une image entière, mais réduite à quatre points dans un coin de l’écran */
+    function coulisse(c) {
+      var v = renderer.getViewport(new V4()), s = renderer.getScissor(new V4()), t = renderer.getScissorTest();
+      try { renderer.setViewport(0, 0, 2, 2); renderer.setScissor(0, 0, 2, 2); renderer.setScissorTest(true); renderer.render(scene, c); }
+      finally { renderer.setViewport(v); renderer.setScissor(s); renderer.setScissorTest(t); }
+    }
     /* tout net autour d’un point : fenêtre fine, lumière, ombres, photos et arbres du lointain, eau ; plus rien ne vole */
+    var images = 0, preparations = 0;
     D.preparer = function (x, z, camera) {
-      var c = camera || null;
+      var c = camera || null, ici = ++preparations, avant = images;
+      /* un autre saut a pris la suite : ce point-ci n’intéresse plus personne */
+      function passee() { return mort || ici !== preparations; }
+      /* la partie dessine pendant ce temps (elle garde sa boucle sous le fondu, ou n’a pas attendu) : ses images font l’affaire, et la nôtre, de quatre points, serait un éclair noir */
+      function seule() { return !passee() && images === avant; }
       if (E && E.vider) E.vider();
       return new Promise(function (ok) {
-        function eau() { Promise.all([E && E.prete, bois(x, by + 2, z)]).then(function () { ok(); }, function () { ok(); }); }
+        /* la nature aussi, si la partie nous l’a confiée : ses carreaux suivent le véhicule pas à pas, un saut les laisserait nus */
+        function eau() { Promise.race([Promise.all([E && E.prete, bois(x, by + 2, z), D.nature && D.nature.preparer ? D.nature.preparer(x, z) : null]), new Promise(function (r) { setTimeout(r, 12000); })]).then(fin, fin); }
+        function fin() { if (passee()) { ok(); return; } try { compiler(x, z, c, seule).then(function () { if (!passee()) neuf = fixeSale = true; ok(); }, function () { ok(); }); } catch (e) { if (root.console) root.console.warn('quad-decor : compilation', e); ok(); } }
         (function suite() {
-          if (mort) { ok(); return; }
+          if (passee()) { ok(); return; }
           F.suivre(x, z, 14); if (F.reste) { setTimeout(suite, 0); return; }
-          bx = x - X0; bz = z - Z0; by = S.hauteur(x, z); rayonF = blocs(1e9, true); fixeSale = true; neuf = true;
+          bx = x - X0; bz = z - Z0; by = S.hauteur(x, z); rayonF = blocs(1e9, true); fixeSale = true; neuf = true; recense = 0;
           m.preparer(x, by + 2, z, c).then(eau, eau);
         })();
       });
@@ -1455,11 +1976,12 @@
     D.detruire = function () {
       if (mort) return; mort = true;
       if (E && E.detruire) try { E.detruire(); } catch (e) { /* rien */ }
+      if (D.ponts && D.ponts.detruire) try { D.ponts.detruire(); } catch (e) { /* rien */ }
       if (maille) scene.remove(maille);
       if (m) try { m.detruire(); } catch (e) { /* rien */ }
       if (W) W.detruire();
       jetables.forEach(function (x) { if (x.depthTexture) x.depthTexture.dispose(); x.dispose(); }); jetables.length = 0; fixes.length = 0;
-      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gDecor = null; masques.length = 0; D.nature = null;
+      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gDecor = null; masques.length = engins.length = 0; D.nature = null;
     };
 
     /* ================================================================ fabrication, dans l’ordre */
@@ -1469,13 +1991,13 @@
     return Promise.resolve().then(function () {
       var c = o.carte || S.carte, id;
       if (c) return c;
-      id = S.id; return Promise.all([paquets.tampon('cartes/' + id + '-relief.bin'), paquets.tampon('cartes/' + id + '-sol.bin')]).then(function (t) { return sim.quadSol.decoder({ id: id, relief: t[0], sol: t[1] }, { surPart: function (p) { progres(0.12 * p, 'Le terrain prend forme…'); } }); });
+      id = S.id; return Promise.all([paquets.tampon('cartes/' + id + '-relief.bin'), paquets.tampon('cartes/' + id + '-sol.bin'), paquets.tampon('cartes/' + id + '-fin.bin').catch(rien)]).then(function (t) { return sim.quadSol.decoder({ id: id, relief: t[0], sol: t[1], fin: t[2] }, { surPart: function (p) { progres(0.12 * p, 'Le terrain prend forme…'); } }); });
     }).then(function (c) {
       verifie(); carte = c;
       return derouler(travauxRelief(), function (p) { progres(0.12 + 0.06 * p, 'Le terrain prend forme…'); });
     }).then(function () { verifie(); return paquets.json('matieres/matieres.json'); }).then(function (t) {
       table = Array.isArray(t) ? t : t.matieres; choisirCouches();
-      return derouler(travauxNatures());
+      return derouler(travauxNatures().concat(travauxPistes()));
     }).then(function () { return Promise.all([paquets.image('matieres/couleur.webp'), paquets.image('matieres/relief.webp')]); }).then(function (i) {
       verifie(); progres(0.2, 'La roche, la terre et la boue…');
       return assemblerMatieres(i[0], i[1]).then(function () { fermer(i[0]); fermer(i[1]); });
@@ -1489,7 +2011,7 @@
       return sim.monde.creer({ donnees: donM, renderer: renderer, scene: scene, heure: o.heure, qualite: nomQ, sansDecor: true, depart: { x: (o.depart || {}).x || X0 + COTE / 2, z: (o.depart || {}).z || Z0 + COTE / 2, y: 0 }, progres: function (p, t) { progres(0.3 + 0.45 * p, t); } });
     }).then(function (monde) {
       if (mort) { monde.detruire(); throw new Error('terrain fermé'); }
-      m = D.monde = monde; brancher(); if (o.meteo) m.meteo(o.meteo);
+      m = D.monde = monde; brancher(); reglerCiel(); m.meteo(o.meteo || {});
       if (nomQ === 'quad-eco') scene.traverse(function (g) { if (g.name === 'monde') g.traverse(function (x) { var a = x.material; if (a && a.isShaderMaterial && a.defines && a.uniforms.uLoinN && !a.defines.ECO) { a.defines.ECO = 1; a.needsUpdate = true; } }); });
       if (!sim.decor || !sim.decor.creer || o.sansDecor) return null;
       return sim.decor.creer({ monde: mondeDecor(), donnees: donneesDecor(donM), renderer: renderer, scene: scene, qualite: nomQ, sans: 'aeroports,ombres,circulation,bateaux', progres: function (p) { progres(0.76 + 0.08 * p, 'Les villages et les forêts…'); } }).then(function (d) {
@@ -1500,7 +2022,10 @@
       creerSoleil(); creerHorizon(); creerFenetre(); creerOmbres(); if (lampe) uneLampe.push(lampe);
       majSoleil(0, true); creerSol();
       if (!sim.quadEffets || !sim.quadEffets.creer) return null;
-      return Promise.resolve(sim.quadEffets.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, habiller: D.habiller, fenetre: W, qualite: nomQ })).then(function (e) { E = D.effets = e; }, function (e) { if (root.console) root.console.warn('quad-decor : effets indisponibles', e); });
+      return Promise.resolve(sim.quadEffets.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, habiller: D.habiller, fenetre: W, qualite: nomQ })).then(function (e) { E = D.effets = e; scene.traverse(function (x) { if (/^(eau|poussière|traces)/.test(x.name)) x.userData.bientot = true; }); }, function (e) { if (root.console) root.console.warn('quad-decor : effets indisponibles', e); });
+    }).then(function () {                                                                        // les ponts de la rivière, sur les cartes qui en ont
+      var P = sim.quadPonts; if (mort || !P || !P.creer || !((carte.meta || {}).ponts || []).length) return null;
+      return Promise.resolve(P.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, carte: carte, habiller: D.habiller, qualite: nomQ })).then(function (p) { D.ponts = p; if (mort && p && p.detruire) p.detruire(); }, function (e) { if (root.console) root.console.warn('quad-decor : ponts indisponibles', e); });
     }).then(function () { verifie(); progres(0.92, 'Le sol sous les roues…'); return D.preparer((o.depart || {}).x || X0 + COTE / 2, (o.depart || {}).z || Z0 + COTE / 2); }).then(function () { progres(1, 'Prêt'); return D; })['catch'](function (e) { D.detruire(); throw e; });
   }
 
