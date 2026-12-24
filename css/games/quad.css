@@ -5,7 +5,7 @@
 
 [data-jeu="quad"] { --jeu-a: #e58a4e; --jeu-b: #a8431f; }
 .game-tile[data-jeu="quad"], body[data-jeu="quad"] { --qd-tuile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-color='%233f86a8'/%3E%3Cstop offset='.62' stop-color='%23f0d9ae'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23a)' d='M0 0h120v120H0z'/%3E%3Ccircle cx='88' cy='50' r='13' fill='%23fff0c4'/%3E%3Cpath d='M0 74l13-7 12 4 15-13 11 6 13-9 14 9 12-5 13 7 17-9v63H0z' fill='%239db0a0'/%3E%3Cpath d='M0 84l17-9 15 6 18-11 17 9 20-10 14 5 19-8v54H0z' fill='%237d8a5f'/%3E%3Cg fill='none' stroke='%23ffe2c4' stroke-opacity='.6'%3E%3Cpath d='M-2 107l17-1 3-4 24-1 7-6 26-3 9-9 38-5 0 45H-2z' fill='%23d9713f'/%3E%3Cpath d='M-2 113l27-2 22-5 9 1 20-6 14-7 32-5v35H-2z' fill='%23b4512c' stroke-opacity='.3'/%3E%3Cpath d='M-2 119l32-3 19 0 25-7 48-11v24H-2z' fill='%238a3a20' stroke-opacity='.2'/%3E%3C/g%3E%3Cg transform='translate(56.5 97) rotate(-13) scale(.43)'%3E%3Cpath d='M-34-62C-38-78-50-84-66-83.5C-82-82.5-96-74-101-58L-92-42L-42-44zM31-60C36-78 50-84.5 66-84.5C84-84.5 97-76 101-60L94-44L40-44z' fill='%2314120e'/%3E%3Cpath d='M-56-34L-46-28L46-28L56-36L62-52L52-70L30-78L22-90L-46-90L-54-66L-62-52z' fill='%2326231e'/%3E%3Cpath d='M-30-40L24-40L30-54L22-74L-30-74z' fill='%23454038'/%3E%3Cpath d='M-22-41L27-41' fill='none' stroke='%238d887c' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M-20-86L-34-64C-38-78-50-84-66-83C-82-82-96-74-101-60L-108-61L-109-84L-100-95L-44-96L-22-93z' fill='%23e8743a'/%3E%3Cpath d='M102-60C98-76 84-84 66-84C50-84 36-78 31-62L22-70L10-88L14-97L30-109L46-99L88-95L101-86L108-72L108-62z' fill='%23e8743a'/%3E%3Cpath d='M12-92L14-97L30-108L46-99L88-95L101-86L98-85L86-90L44-95L30-97zM-109-80L-100-95L-44-96L-22-93L-21-90L-44-92L-98-91z' fill='%23fff' opacity='.38'/%3E%3Cpath d='M97-86L107-73L93-77z' fill='%23fff6d2'/%3E%3Cpath d='M8-97C0-91-20-90-52-93C-64-95-66-103-56-103C-40-103-10-102 8-97z' fill='%231b1916'/%3E%3Cpath d='M-46-101L-104-103M-54-100L-58-95M-82-101L-84-95' fill='none' stroke='%2326231e' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M48-104L93-101M70-102L69-97' fill='none' stroke='%2326231e' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M90-46L104-47L111-55L112-76L105-84' fill='none' stroke='%2326231e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M37-100L26-117' fill='none' stroke='%2326231e' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cg transform='translate(65-32)'%3E%3Ccircle r='31' fill='%231b1916'/%3E%3Ccircle r='31.4' fill='none' stroke='%231b1916' stroke-width='5' stroke-dasharray='6.80 4.17'/%3E%3Ccircle r='24.1' fill='none' stroke='%233b372f' stroke-width='2'/%3E%3Ccircle r='16' fill='%23c9c4b6'/%3E%3Cpath d='M0-5V-14M0 5V14M4.3-2.500L12-7M-4.3 2.500L-12 7M-4.3-2.500L-12-7M4.3 2.500L12 7' stroke='%231b1916' stroke-width='7.5'/%3E%3Ccircle r='4.5' fill='%238a8577'/%3E%3C/g%3E%3Cg transform='translate(-65-32)'%3E%3Ccircle r='31' fill='%231b1916'/%3E%3Ccircle r='31.4' fill='none' stroke='%231b1916' stroke-width='5' stroke-dasharray='6.80 4.17'/%3E%3Ccircle r='24.1' fill='none' stroke='%233b372f' stroke-width='2'/%3E%3Ccircle r='16' fill='%23c9c4b6'/%3E%3Cpath d='M0-5V-14M0 5V14M4.3-2.500L12-7M-4.3 2.500L-12 7M-4.3-2.500L-12-7M4.3 2.500L12 7' stroke='%231b1916' stroke-width='7.5'/%3E%3Ccircle r='4.5' fill='%238a8577'/%3E%3C/g%3E%3Cpath d='M-12-98L16-88L0-48' fill='none' stroke='%234d5e50' stroke-width='19' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M0-47L12-44' fill='none' stroke='%2326231e' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M-35-97C-38-122-28-149-8-154C8-156 14-145 11-128L4-98z' fill='%23d9cba9'/%3E%3Cpath d='M-6-140L5-121L23-118' fill='none' stroke='%23c0ae86' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M20-118L25-118' fill='none' stroke='%2326231e' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='8' cy='-172' r='19' fill='%23fbf6e9'/%3E%3Cpath d='M10-178L27-180L30-166L24-158L12-163z' fill='%2326231e'/%3E%3Cpath d='M-12-170C-14-188 0-194 11-192L25-190L41-192L27-181L12-181C2-183-5-180-12-170z' fill='%23e8743a'/%3E%3C/g%3E%3C/svg%3E"); }
-body[data-jeu="quad"] { background: radial-gradient(900px 620px at 100% -8%, rgba(214, 108, 52, .26), transparent 62%), radial-gradient(900px 760px at -20% 60%, rgba(122, 142, 96, .2), transparent 62%), linear-gradient(180deg, #211c15, #14120e 70%); }
+body[data-jeu="quad"] { background: radial-gradient(900px 620px at 100% -8%, rgba(214, 108, 52, .26), transparent 62%), radial-gradient(900px 760px at -20% 60%, rgba(122, 142, 96, .2), transparent 62%), linear-gradient(180deg, #211c15, #14120e 70%); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* téléphone couché, Safari grossit de lui-même les textes longs : c’est à nous de choisir leur taille */
 body[data-jeu="quad"]::before, body[data-jeu="quad"]::after { display: none; }
 body[data-jeu="quad"] #screen-mini { min-height: calc(100vh - env(safe-area-inset-bottom)); min-height: calc(100dvh - env(safe-area-inset-bottom)); }   /* la page ajoute déjà la zone du bas : sinon 34 px à faire défiler pour rien */
 body[data-jeu="quad"] #screen-mini > header { margin-top: calc(0px - env(safe-area-inset-top)); background: linear-gradient(180deg, #14110c, #1a1610); border-bottom-color: rgba(240, 228, 200, .14); }   /* la marge du haut est déjà dans l’en-tête : sans cela, elle compte deux fois */
@@ -24,7 +24,8 @@ body[data-jeu="quad"] .rules-body li { position: relative; margin: 0 0 9px; padd
 body[data-jeu="quad"] .rules-body > p:last-child { margin: 18px 0 14px; padding: 13px 15px; border: 1px solid rgba(195, 209, 166, .38); border-radius: 16px; background: rgba(150, 172, 118, .13); }
 
 body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-area-inset-bottom)); color: #f8f3e8; background: rgba(48, 40, 27, .97); border-color: rgba(240, 228, 200, .24); }   /* au-dessus des onglets */
-@media (orientation: landscape) and (max-height: 520px) { body[data-jeu="quad"] #toast { bottom: 18px; } }
+body[data-jeu="quad"]:has(.qd-bas .qd-liens, .qd-bas .qd-second, .qd-bas .qd-sur, .qd-bas .qd-arrive) #toast { bottom: calc(156px + env(safe-area-inset-bottom)); }   /* et au-dessus d’un bas de page plus haut */
+@media (orientation: landscape) and (max-height: 520px) { body[data-jeu="quad"] #toast, body[data-jeu="quad"]:has(.qd-bas) #toast { bottom: 18px; } }
 
 /* la tuile de l’accueil de l’appli : dessinée ici, en un seul petit SVG (--qd-tuile), reprise dans l’en-tête du jeu */
 .game-tile[data-jeu="quad"] .gt-carre { background: #c4633a var(--qd-tuile) center / cover no-repeat; }
@@ -54,7 +55,7 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 .qd-plan, .qd-profil, .qd-scene, .qd-boite { display: block; width: 100%; height: auto; }
 .qd-plan { height: 100%; }
 .qd-profil, .qd-scene { overflow: visible; }
-.qd-erreur { margin: 0 0 11px; padding: 10px 14px; border-radius: 14px; text-align: left; font-size: 15px; font-weight: 700; line-height: 1.38; color: #fff; background: #7d2c1c; border: 1px solid rgba(255, 190, 160, .5); }
+.qd .qd-erreur { margin: 0 0 11px; padding: 10px 14px; border-radius: 14px; text-align: left; font-size: 15px; font-weight: 700; line-height: 1.38; color: #fff; background: #7d2c1c; border: 1px solid rgba(255, 190, 160, .5); }
 .qd-note { margin: 9px 2px 0 !important; font-size: 15px; font-weight: 600; line-height: 1.42; color: var(--q-doux); }
 .qd-mot { margin: 12px 0 0 !important; padding: 12px 15px; border-radius: 16px; font-size: 15.5px; font-weight: 600; line-height: 1.42; background: rgba(150, 172, 118, .15); border: 1px solid rgba(185, 199, 159, .34); }
 .qd-mot b { color: #dfe9ca; } .qd-mot.alerte { background: rgba(229, 138, 78, .16); border-color: rgba(245, 155, 99, .5); }
@@ -73,8 +74,8 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 .qd-bas { position: sticky; bottom: 0; z-index: 6; margin: auto -8px calc(-20px - env(safe-area-inset-bottom)); padding: 18px 8px calc(13px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, #17140f 66%, rgba(23, 20, 15, 0)); }
 .a-nav .qd-bas { bottom: calc(var(--q-nav) + env(safe-area-inset-bottom)); margin-bottom: 0; padding-bottom: 13px; }
 .a-nav .qd-bas + .qd-onglets { margin-top: 0; }
-.qd-liens { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; } .qd-bas .qd-liens { margin: 8px 0 -8px; }
-.qd .qd-liens .btn { width: auto; min-height: 46px; margin: 0; padding: 4px 10px; font-size: 15.5px; }
+.qd-liens { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; } .qd-bas .qd-liens { margin: 6px 0 -8px; }
+.qd .qd-liens .btn { width: auto; min-height: 48px; margin: 0; padding: 4px 10px; font-size: 15.5px; }
 .qd .qd-annule { min-height: 62px; margin: 0; border-radius: 20px; font-family: var(--f-titre); font-size: 20px; font-weight: 600; background: #3a3429; border: 1.5px solid rgba(240, 228, 200, .3); }   /* même place et même taille que la grande touche, mais jamais sa couleur */
 .qd-casque { display: block; flex: none; width: 40px; height: 33px; color: #fbf3e0; overflow: visible; }
 
@@ -95,7 +96,7 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 .qd-bascule i { flex: none; position: relative; width: 52px; height: 31px; border-radius: 99px; background: rgba(0, 0, 0, .45); box-shadow: inset 0 0 0 1.5px var(--q-trait); transition: background .2s; }
 .qd-bascule i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 25px; height: 25px; border-radius: 50%; background: #e9e0cc; transition: transform .22s var(--doux); }
 .qd-bascule i.on { background: #8ea26d; } .qd-bascule i.on::after { transform: translateX(21px); background: #fff; }
-.qd-curseur input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.qd-curseur input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 48px; margin: 0; background: none; cursor: pointer; }
 .qd-curseur input::-webkit-slider-runnable-track { height: 10px; border-radius: 99px; background: linear-gradient(90deg, #a9ba8b calc(var(--p) * 100%), rgba(0, 0, 0, .42) 0); box-shadow: inset 0 0 0 1px var(--q-trait); }
 .qd-curseur input::-moz-range-track { height: 10px; border-radius: 99px; background: linear-gradient(90deg, #a9ba8b calc(var(--p) * 100%), rgba(0, 0, 0, .42) 0); }
 .qd-curseur input::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; margin-top: -11px; border: 0; border-radius: 50%; background: #f6eedb; box-shadow: 0 3px 9px rgba(0, 0, 0, .5), inset 0 0 0 9px #ee8344; }
@@ -138,7 +139,7 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 .qd-affiche-bas > b { display: block; font-family: var(--f-titre); font-size: 28px; font-weight: 600; line-height: 1.1; }
 .qd-affiche-bas > p { margin: 5px 0 13px; font-size: 16px; font-weight: 600; line-height: 1.38; color: #efe7d5; } .qd-affiche-bas > .qd-erreur { margin: 9px 0 13px; font-size: 15px; color: #fff; }
 .qd-pied { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; font-size: 15px; font-weight: 700; color: var(--q-doux); }
-.qd-pied button { min-height: 44px; padding: 0 2px 0 14px; border: 0; background: none; font-size: 15.5px; font-weight: 800; color: #ffc79c; text-decoration: underline; text-underline-offset: 4px; }
+.qd-pied button { min-height: 48px; padding: 0 2px 0 14px; border: 0; background: none; font-size: 15.5px; font-weight: 800; color: #ffc79c; text-decoration: underline; text-underline-offset: 4px; }
 .qd-affiche-bas > .qd-poids { margin: 0; font-size: 14.5px; line-height: 1.35; color: var(--q-doux); } .qd-poids:empty { display: none; } .qd-poids b { color: #fff; }
 .qd-pluie, .qd-brume { position: absolute; inset: 0; pointer-events: none; }
 .qd-pluie { background: repeating-linear-gradient(103deg, rgba(226, 236, 240, 0) 0 9px, rgba(226, 236, 240, .3) 9px 10px, rgba(226, 236, 240, 0) 10px 23px); }
@@ -150,7 +151,7 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 .qd-ensemble span { flex: 1; min-width: 0; } .qd-ensemble b { display: block; font-family: var(--f-titre); font-size: 18px; font-weight: 600; line-height: 1.15; } .qd-ensemble small { display: block; margin-top: 2px; font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--q-doux); }
 .qd-ensemble > .qd-ic:first-child { width: 32px; height: 32px; color: var(--q-orange); } .qd-ensemble > .qd-ic:last-child { color: var(--q-doux); }
 .qd-manche { border-color: rgba(207, 218, 181, .55); background: linear-gradient(180deg, rgba(185, 199, 159, .24), rgba(185, 199, 159, .1)); }
-.qd-garder .qd-mot { margin-top: 13px !important; padding: 14px 15px; border-radius: 20px; } .qd-garder .qd-mot > div:last-child:not(.qd-tout) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; } .qd-garder .btn { margin: 0; } .qd-garder .qd-erreur { margin: 10px 0 0; }
+.qd-garder .qd-mot { margin-top: 13px !important; padding: 14px 15px; border-radius: 20px; } .qd-garder .qd-mot > div:last-child:not(.qd-tout):not(.qd-fin) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; } .qd-garder .btn { margin: 0; } .qd-garder .qd-erreur { margin: 10px 0 0; }
 .qd-tout > p { margin: 0 3px 9px; } .qd-tout b { font-variant-numeric: tabular-nums; }
 .qd-route { position: relative; }
 .qd-route::before { content: ''; position: absolute; left: 26px; top: 28px; bottom: 28px; width: 0; border-left: 3px dashed rgba(240, 228, 200, .26); }
@@ -176,7 +177,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 .qd-compteur { margin: 14px 0 0 !important; text-align: center; font-size: 14.5px; font-weight: 700; color: var(--q-doux); }
 
 /* ---------------- la fiche ---------------- */
-.qd-retour { display: inline-flex; align-items: center; align-self: flex-start; gap: 3px; min-height: 44px; margin: -4px 0 6px -4px; padding: 4px 14px 4px 4px; border: 0; background: none; font-size: 16px; font-weight: 800; color: #ffc79c !important; }
+.qd-retour { display: inline-flex; align-items: center; align-self: flex-start; gap: 3px; min-height: 48px; margin: -6px 0 4px -4px; padding: 4px 14px 4px 4px; border: 0; background: none; font-size: 16px; font-weight: 800; color: #ffc79c !important; }
 .qd-entete { margin: 15px 2px 14px; } .qd-entete small { font-size: 14.5px; font-weight: 800; color: var(--q-orange); } .qd-entete h2 { margin: 1px 0 6px; font-size: 29px; line-height: 1.08; } .qd-entete p { font-size: 16.5px; font-weight: 600; line-height: 1.48; color: #f1ead9; }
 .qd-obj { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: left; }
 .qd-obj li { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 7px 14px 7px 11px; border: 1px solid var(--q-trait); border-radius: 15px; background: var(--q-fond); font-size: 16px; font-weight: 700; line-height: 1.3; }
@@ -190,7 +191,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 /* ---------------- sortie libre, garage ---------------- */
 .qd-page { padding-bottom: 6px; }
 .qd-tete { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0 2px 9px; } .qd-tete h2 { font-size: 29px; line-height: 1.1; }
-.qd .qd-tete .btn { display: inline-flex; align-items: center; gap: 7px; width: auto; min-height: 46px; margin: 0; padding: 8px 15px 8px 11px; font-size: 15.5px; }
+.qd .qd-tete .btn { display: inline-flex; align-items: center; gap: 7px; width: auto; min-height: 48px; margin: 0; padding: 8px 15px 8px 11px; font-size: 15.5px; }
 .qd-carton { position: relative; height: 218px; overflow: hidden; border-radius: 22px; box-shadow: var(--ombre-1); isolation: isolate; }
 .qd-carton .qd-scene { bottom: -88px; width: 74%; left: 24%; max-width: 282px; } .qd-carton .qd-voile { background: linear-gradient(180deg, rgba(20, 16, 10, .3), rgba(20, 16, 10, 0) 40%); }
 .qd-terrains { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -201,6 +202,11 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 .qd-ou { max-width: 460px; margin: 0 auto; overflow: hidden; border-radius: 22px; background: #26211a; box-shadow: var(--ombre-1); }
 .qd .qd-ou .qd-carte { aspect-ratio: 1; margin: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
 .qd-punaise.la { background: #3a3327; border-width: 3px; }
+/* les franchissements des sorties libres, comme sur la carte du jeu : creux à faire, plein réussi */
+.qd-defi { position: absolute; z-index: 1; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 2.5px solid #b3125f; border-radius: 1px; background: #fff; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px 1px rgba(30, 15, 4, .5); transform: rotate(45deg); }
+.qd-defi.ok { border-color: #1d6b3d; background: #1d6b3d; }
+.qd-defis { display: flex; align-items: center; gap: 14px; margin: 0; padding: 11px 16px 12px 20px; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--q-doux); } .qd-defis b { font-weight: 700; color: var(--q-txt); }
+.qd-defis .qd-defi { position: static; flex: none; margin: 0; }
 .qd-pas { display: flex; align-items: center; min-height: 62px; }
 .qd .qd-pas button { flex: none; display: grid; place-items: center; width: 64px; height: 62px; padding: 0; border: 0; background: none; color: var(--q-orange); } .qd-pas svg { width: 24px; height: 24px; } .qd-pas button:active { background: var(--q-fond); }
 .qd-pas p { flex: 1; min-width: 0; margin: 0; text-align: center; } .qd-pas b { display: block; font-family: var(--f-titre); font-size: 18px; font-weight: 600; line-height: 1.15; color: var(--q-txt); } .qd-pas small { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.2; color: var(--q-doux); }
@@ -227,7 +233,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 .qd-temps { list-style: none; margin: 10px 3px 0; padding: 0; } .qd-temps li { display: flex; justify-content: space-between; padding: 6px 2px; font-size: 15px; font-weight: 700; border-bottom: 1px solid var(--q-trait); } .qd-temps span { color: var(--q-doux); } .qd-temps li:last-child { border: 0; } .qd-temps .on, .qd-temps .on span { color: var(--q-etoile); }
 .qd-noms { display: grid; gap: 7px; } .qd-noms > div { position: relative; display: flex; align-items: center; } .qd-noms .qd-casque { position: absolute; left: 11px; pointer-events: none; }
 .qd-noms input { width: 100%; min-width: 0; height: 54px; margin: 0; padding: 0 54px 0 62px; border: 1.5px solid var(--q-trait); border-radius: 16px; font: 700 18px/1.2 var(--f-texte); color: var(--q-txt); background: rgba(0, 0, 0, .28); } .qd-noms input::placeholder { color: #a79e89; font-weight: 600; } .qd-noms input:focus { outline: none; border-color: #cfdab5; background: rgba(0, 0, 0, .4); }
-.qd-noms button:not(.qd-ajout) { position: absolute; right: 4px; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; background: none; color: var(--q-doux); }
+.qd-noms button:not(.qd-ajout) { position: absolute; right: 4px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: var(--q-doux); }
 .qd-ajout { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; border: 1.5px dashed rgba(240, 228, 200, .34); border-radius: 16px; background: none; font-size: 16px; font-weight: 800; }
 .qd-bande { position: relative; display: flex; gap: 9px; margin: 0 -8px; padding: 3px 8px 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 8px; overscroll-behavior-x: contain; } .qd-bande::-webkit-scrollbar { display: none; }
 .qd-bande button { flex: none; display: flex; flex-direction: column; scroll-snap-align: center; width: 164px; padding: 0 0 10px; overflow: hidden; text-align: left; border: 0; border-radius: 18px; background: #302b22; box-shadow: 0 0 0 1.5px var(--q-trait); } .qd-bande .qd-vignette { width: 100%; height: 88px; border-radius: 0; } .qd-bande b, .qd-bande small { display: block; margin: 0 10px; } .qd-bande b { margin-top: 8px; font-family: var(--f-titre); font-size: 15.5px; font-weight: 600; line-height: 1.16; } .qd-bande small { margin-top: 3px; font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--q-doux); }
@@ -248,11 +254,26 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 /* ---------------- réglages ---------------- */
 .qd-stock ul { list-style: none; display: grid; gap: 6px; margin: 0 0 12px; padding: 0; } .qd-stock li { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 56px; padding: 5px 13px 5px 5px; border: 1px solid var(--q-trait); border-radius: 15px; background: var(--q-fond); } .qd-stock .ok { border-color: rgba(185, 199, 159, .5); background: rgba(150, 172, 118, .16); }
 .qd-mini { position: relative; flex: none; width: 66px; height: 46px; overflow: hidden; border-radius: 11px; } .qd-mini .qd-profil { height: 46px; } .qd-stock b { flex: 1; font-family: var(--f-titre); font-size: 16px; font-weight: 600; line-height: 1.15; } .qd-stock .qd-tout b { font: inherit; font-weight: 800; color: var(--q-txt); } .qd-stock small { font-size: 14.5px; font-weight: 700; line-height: 1.2; text-align: right; color: var(--q-doux); } .qd-stock .ok small { color: #dfe9ca; } .qd-stock small .qd-ic { display: inline-block; width: 16px; height: 16px; margin-right: 4px; vertical-align: -2px; stroke-width: 3.2; color: #cfe0ad; }
-.qd-stock > p, .qd-stock .qd-tout p { margin: 0 3px 11px; font-size: 15px; font-weight: 600; line-height: 1.42; color: var(--q-doux); } .qd-stock .btn { margin: 0; } .qd-stock .btn.link { min-height: 48px; margin-top: 6px; font-size: 15px; } .qd-ok { color: #dfe9ca !important; }
+.qd-stock > p, .qd-stock > div > p, .qd-stock .qd-tout p { margin: 0 3px 11px; font-size: 15px; font-weight: 600; line-height: 1.42; color: var(--q-doux); } .qd-stock .btn { margin: 0; } .qd-stock .btn.link { min-height: 48px; margin-top: 6px; font-size: 15px; } .qd-ok { color: #dfe9ca !important; }
 .qd-jauge { height: 12px; margin: 0 0 12px; border-radius: 99px; overflow: hidden; background: rgba(0, 0, 0, .42); } .qd-jauge i { display: block; height: 100%; border-radius: inherit; transform-origin: 0 50%; background: linear-gradient(90deg, #a9ba8b, #e3edc9); transition: transform .25s linear; }
+/* la haute finesse (js/sim/quad-finesse.js) : sa liste dans « Hors ligne », sa ligne sous le terrain choisi, son signe sur les vignettes */
+.qd .qd-fin-i { fill: currentColor; stroke: none; } .qd-prend .qd-ic { width: 19px; height: 19px; color: #f2c66a; }
+.qd-stock h4 { display: flex; align-items: center; gap: 7px; margin: 20px 3px 5px; font-family: var(--f-titre); font-size: 17px; font-weight: 600; } .qd-stock h4 .qd-ic { width: 18px; height: 18px; color: #f2c66a; }
+.qd-stock .qd-fins li { flex-wrap: wrap; gap: 5px 8px; min-height: 60px; padding: 5px 5px 5px 14px; } .qd-fins li > span { flex: 1 1 0; min-width: 118px; } .qd-fins li > span > b { display: block; } .qd-stock .qd-fins small { display: block; margin-top: 3px; text-align: left; } .qd-stock .qd-fins small b { font: inherit; font-weight: 800; }
+.qd-fins .btn { flex: none; min-width: 48px; padding: 10px 14px; font-size: 15px; } .qd-fins .qd-jauge { flex: 1 0 100%; height: 8px; margin: 0 9px 5px 0; } .qd-stock .qd-fins .qd-sur { display: block; margin: 0; padding: 13px; border-color: rgba(245, 155, 99, .5); background: rgba(229, 138, 78, .14); } .qd-fins .qd-sur p { margin: 0 2px 11px; }
+.qd-ote { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 13px; color: var(--q-doux); background: none; } .qd-ote .qd-ic { width: 20px; height: 20px; }
+.qd-petit { margin: 8px 3px 0 !important; font-size: 14.5px !important; }
+.qd-fin[data-fin] { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; } .qd-fin[data-fin]:empty { display: none; } .qd-vue .qd-fin[data-fin] { margin-top: 10px; } .qd-mot .qd-fin[data-fin] { margin: 0; }
+.qd-fin > p { flex: 1; min-width: 150px; margin: 0 2px; font-size: 15px; font-weight: 600; line-height: 1.38; } .qd-fin > .btn { flex: none; margin: 0; padding: 10px 15px; font-size: 15px; } .qd-fin > .qd-prend { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 8px; } .qd-fin > .qd-jauge { flex: 1 0 100%; height: 8px; margin: 1px 0 3px; }
+.qd-hd { position: absolute; z-index: 1; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #ffd77e; background: rgba(23, 17, 9, .72); } .qd-hd .qd-ic { width: 15px; height: 15px; }
 .qd-bas .qd-sur { margin: 0; background: #3d2c1e; box-shadow: 0 -10px 26px rgba(10, 8, 4, .55); } .qd-sur { margin-top: 10px; padding: 13px; border: 1px solid rgba(245, 155, 99, .5); border-radius: 17px; background: rgba(229, 138, 78, .14); } .qd-sur p { margin: 0 2px 11px; font-size: 15.5px; font-weight: 700; line-height: 1.4; } .qd-sur div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .qd .qd-sur .btn { padding: 10px 8px; }
 .qd-plus { margin-top: 16px; } .qd-plus summary { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 4px; list-style: none; font-size: 16px; font-weight: 800; color: #ffc79c; cursor: pointer; } .qd-plus summary::-webkit-details-marker { display: none; } .qd-plus summary::before { content: ''; width: 9px; height: 9px; border: solid currentColor; border-width: 0 3px 3px 0; border-radius: 1px; transform: rotate(-45deg); transition: transform .2s; } .qd-plus[open] summary::before { transform: rotate(45deg); }
 .qd-plus p { margin: 0 4px 10px; font-size: 14.5px; font-weight: 600; line-height: 1.48; color: var(--q-doux); } .qd-plus b { color: var(--q-txt); }
+
+/* « Rouler ensemble » : css/games/quad-salon.css, qui vient avec son écran ; ici, le temps d’attendre */
+.qd-patience { display: flex; align-items: center; gap: 15px; min-height: 52px; margin: 0 6px 12px; } .qd-patience p { font-family: var(--f-titre); font-size: 19px; font-weight: 600; line-height: 1.15; } .qd-patience small { display: block; margin-top: 3px; font-family: var(--f-texte); font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--q-doux); } .qd-patience small:empty { display: none; }
+.qd-patience > i { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 9px solid #4b4436; outline: 4px dotted #7d725c; outline-offset: -3px; background: #cfc4a8; animation: qdTourne 1.6s linear infinite; } @keyframes qdTourne { to { transform: rotate(360deg); } }
+.porte, .qd-tete:has(+ .qd-bas .porte) { animation: qdEntre .3s .35s both; } .porte small { animation: qdEntre .4s 7s both; }   /* presque toujours, le salon est là avant que cela se voie */
 
 /* ---------------- le téléchargement ----------------
    la carte prend la hauteur libre, le texte est dessous, et la touche ne change jamais de place : Télécharger, Annuler, Réessayer, En route */
@@ -307,7 +328,8 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
   .qd:not(.a-nav) .qd-bas { margin: auto auto calc(-20px - env(safe-area-inset-bottom)) 0; }
   .qd-bas.large { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; width: 100%; } .qd-bas.large .qd-go { flex: 1 1 0; } .qd-bas.large .qd-liens { flex: none; flex-wrap: nowrap; margin: 0; } .qd-bas.large .qd-erreur { flex: 1 0 100%; }
   .qd-bas.large .qd-sur { flex: 1; display: flex; align-items: center; gap: 16px; padding: 9px 10px 9px 17px; } .qd-bas.large .qd-sur p { flex: 1; margin: 0; } .qd-bas.large .qd-sur div { flex: 0 1 46%; }
-  .qd-retour { margin-top: -8px; margin-bottom: 0; } .qd-tete { margin-bottom: 6px; }
+  .qd-retour { margin-top: -10px; margin-bottom: -2px; } .qd-tete { margin-bottom: 6px; }
+  .qd-stock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; align-items: start; } .qd-stock h4 { margin-top: 0; } .qd-stock > p, .qd-stock > .btn { grid-column: 1 / 3; }
   .qd-fiche > div:first-child { display: flex; flex-direction: column; } .qd-fiche .qd-entete { order: -1; margin-top: 2px; } .qd-fiche .qd-entete p { font-size: 16px; line-height: 1.42; }
   .qd-deux .qd-machines.n4, .qd-parcours-plus .qd-machines { grid-template-columns: 1fr 1fr; } .qd-transmission { grid-template-columns: 90px minmax(0, 1fr); gap: 11px; padding: 11px; }
   .o-garage .qd-bas { margin: auto 0 0 auto; } .o-garage .qd-fosse { margin: 9px 0 10px; } .qd-carton { height: calc(100vh - 212px); height: calc(100dvh - 212px); min-height: 150px; max-height: 260px; } .qd-carton .qd-scene { bottom: -96px; }
@@ -325,4 +347,6 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 @media (orientation: landscape) and (max-height: 380px) {   /* les plus petits : l’astuce la plus longue tient encore au-dessus de la touche */
   .qd-prep-tx { padding-top: 3px; } .qd-prep h2 { font-size: 22px; } .qd-prep-tx p { line-height: 1.3; } .o-prep .qd-bas { padding-top: 5px; }
 }
+/* sous une sortie en 3D, le menu ne se voit pas : ses animations sans fin s’arrêtent */
+body.sim-ouvert .qd-go::after, body.sim-ouvert .qd-punaise::after { animation: none; }
 @media (prefers-reduced-motion: reduce) { .qd *, .qd *::before, .qd *::after { animation: none !important; transition: none !important; } }

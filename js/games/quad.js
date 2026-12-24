@@ -61,7 +61,7 @@
   };
   var COULEURS = [['#d8662c', 'Orange minéral'], ['#7f9468', 'Vert sauge'], ['#d9cdb0', 'Sable'], ['#a93a2a', 'Rouge Estérel'], ['#2f7f93', 'Bleu rivière'], ['#4a5157', 'Anthracite']];
 
-  var HEURES = [[8.5, 'Matin'], [13, 'Midi'], [18.9, 'Soir'], [22, 'Nuit']];
+  var HEURES = [[8.5, 'Matin'], [13, 'Midi'], [18.6, 'Soir'], [22, 'Nuit']];
   function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales }; }
   /* meteo : l’objet du décor commun, plus humidite 0..1 (sol sec à détrempé). La base des nuages reste au-dessus du plateau. */
   var CIELS = {
@@ -93,34 +93,34 @@
     m.vent = vent(c.m.vent.de, c.m.vent.force, c.m.vent.rafales);
     return m;
   }
-  var ZERO = 'Aucune pénalité', CINQ = 'Cinq pénalités au plus', QUATRE = ['sanglier', 'grillon', 'sauterelle', 'tarasque'], GROS = ['sanglier', 'tarasque'];
+  var ZERO = 'Aucune faute', CINQ = 'Cinq fautes au plus', QUATRE = ['sanglier', 'grillon', 'sauterelle', 'tarasque'], GROS = ['sanglier', 'tarasque'];
 
   var MISSIONS = [
-    mission('ecole', 'premiers-tours', 'Premiers tours', 'barnabe', 'grillon', 9.5, 'beau', 'Saint-Barnabé', 1478, 1183, 4,
-      'Le Grillon est doux et léger\u00a0: idéal pour faire connaissance. La piste, un tour dans le pré de porte en porte, et l’on s’arrête devant la ferme des Crotes.',
+    mission('ecole', 'premiers-tours', 'Premiers tours', 'barnabe', 'grillon', 9.5, 'beau', 'Saint-Barnabé', 1401, 1224, 3,
+      'Le Grillon est doux et léger\u00a0: idéal pour faire connaissance. Un tour dans le pré de porte en porte, un passage entre les pins, et l’on s’arrête devant la ferme des Crotes.',
       'Passer toutes les balises', 'Ne rien heurter', 'Dosez du bout du pouce, et regardez loin devant\u00a0: le quad va où vont vos yeux.'),
-    mission('ecole', 'quatre-roues', 'À quatre roues', 'barnabe', 'sanglier', 10, 'humide', 'Clos Ibaud', 1652, 1894, 2,
-      'La côte d’herbe de Clos Ibaud est encore trempée. Avec deux roues motrices, l’arrière patine et l’avant se laisse porter. Engagez les quatre, et tout change.',
-      'Remonter du premier coup', 'Patiner moins de douze secondes', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
-    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'Serre de la Lune', 867, 1588, 4,
-      'Une descente raide, puis un talus à remonter. En longue, la machine file. En courte, le moteur la retient, puis la hisse, sans frein et sans élan.',
-      'Rester sous 15 km/h en courte', 'Franchir le talus du premier coup', 'Passez en L à l’arrêt, puis relâchez les gaz\u00a0: le moteur freine tout seul dans la descente.'),
-    mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'sanglier', 15, 'beau', 'Collet de Pary', 448, 1248, 2,
+    mission('ecole', 'quatre-roues', 'À quatre roues', 'barnabe', 'sanglier', 10, 'humide', 'Clos Ibaud', 1705, 1885, 2,
+      'La côte d’herbe de Clos Ibaud est encore trempée. Arrêtez-vous au milieu, puis essayez de repartir\u00a0: deux roues motrices patinent. Engagez les quatre, et tout change.',
+      'Repartir du premier coup', 'Patiner moins de douze secondes', 'Touchez 2RM\u00a0: la machine passe en 4RM. Les roues avant se mettent à tirer pendant que l’arrière pousse.'),
+    mission('ecole', 'gamme-courte', 'Courte et doucement', 'barnabe', 'sanglier', 11, 'beau', 'L’Adrech d’Eynesi', 534, 518, 3,
+      'L’adrech, c’est le versant au soleil\u00a0: une longue pente d’herbe, et un talus au bout. En longue, la machine file. En courte, le moteur la retient, puis la hisse, sans frein et sans élan.',
+      'Rester sous 15 km/h en courte', 'Remonter le talus du premier coup', 'Passez en L à l’arrêt, puis relâchez les gaz\u00a0: le moteur freine tout seul dans la descente.'),
+    mission('ecole', 'ponts-croises', 'Les ponts croisés', 'barnabe', 'sanglier', 15, 'beau', 'Collet de Pary', 421, 1284, 2,
       'Des bosses en quinconce lèvent une roue, puis l’autre. La roue en l’air prend toute la force et la machine s’arrête. Bloquez l’avant\u00a0: elle repart.',
-      'Repartir sans reculer', 'Débloquer avant l’arrivée', 'BLOC oblige les deux roues avant à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
-    mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1882, 1170, 2,
+      'Rester sous 10 km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues avant à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
+    mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1883, 1171, 2,
       'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
-      'Sortir sans gaz à fond', 'En moins de 1\u00a0min\u00a010', 'Visez l’arbre le plus droit devant vous, puis donnez un filet de gaz pour aider le câble.'),
+      'Sortir sans gaz à fond', 'En moins de 1 minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
 
-    mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 792, 1592, 3,
-      'Un champ de calcaire fendu par l’eau, des lames et des creux à hauteur de châssis. Posez les roues sur le haut des pierres, jamais entre.',
-      'Ne jamais poser le châssis', 'Reculer trois fois au plus', 'Courte, tout bloqué, et choisissez votre ligne avant d’avancer. Une pierre après l’autre.'),
-    mission('franchir', 'escalier', 'L’escalier de pierre', 'barnabe', 'tarasque', 16, 'beau', 'Colle Martine', 1409, 310, 5,
-      'Des bancs de calcaire montent en marches vers la piste de Colle Martine. Le buggy a tout ce qu’il faut pour les gravir, à condition de ne pas se presser.',
-      'Ne jamais dépasser 10 km/h', 'Reculer deux fois au plus', 'Abordez chaque marche bien en face, gardez un filet de gaz, et laissez les pneus s’accrocher.'),
-    mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'La Cadière', 1609, 1194, 5,
-      'Sous la crête de la Cadière, la pente est faite de cailloux qui roulent. On la descend en zigzag, toujours en biais, sans jamais se laisser glisser.',
-      'Rester dans le couloir', 'Ne pas se retourner', 'Penchez-vous vers l’amont et braquez un peu vers le haut\u00a0: la pente vous ramène toute seule.'),
+    mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 747, 1592, 3,
+      'Un champ de calcaire fendu par l’eau. Au bord, des lames hautes comme le châssis\u00a0; au milieu, de plus basses. Posez les roues sur leur tranche, jamais entre.',
+      'Ne jamais poser le châssis', 'Reculer une fois au plus', 'Courte, tout bloqué, et choisissez votre ligne avant d’avancer. Une pierre après l’autre.'),
+    mission('franchir', 'escalier', 'L’escalier de pierre', 'barnabe', 'tarasque', 16, 'beau', 'Point d’Areno', 2176, 374, 4,
+      'Sous le Point d’Areno, des bancs de calcaire montent en escalier, par-dessus deux pistes. Le buggy a tout ce qu’il faut pour les gravir, à condition de ne pas se presser.',
+      'Ne jamais dépasser 12 km/h', 'Reculer deux fois au plus', 'Abordez chaque marche bien en face, gardez un filet de gaz, et laissez les pneus s’accrocher.'),
+    mission('franchir', 'pierrier-rouge', 'Le pierrier rouge', 'esterel', 'sanglier', 17.5, 'beau', 'La Cadière', 1609, 1194, 4,
+      'Sous la crête de la Cadière, la pente est faite de cailloux qui roulent. Droit dedans, on glisse\u00a0; en travers, on penche\u00a0: le bon chemin zigzague entre les deux.',
+      'Rester dans le couloir', 'Ne pas se retourner', 'Votre pilote se penche tout seul vers l’amont. En travers, visez un peu au-dessus\u00a0: la pente vous ramène. Si ça penche trop, braquez vers le bas.'),
     mission('franchir', 'gue', 'Le grand gué', 'esteron', 'sanglier', 11, 'beau', 'Le grand virage', 2326, 1745, 5,
       'L’eau arrive aux repose-pieds et le courant pousse. Un petit gué pour comprendre, puis le grand\u00a0: entrez doucement, gardez l’allure, ressortez entre les balises.',
       'Ne pas caler dans l’eau', 'Sortir entre les balises', 'Ne coupez jamais les gaz au milieu\u00a0: c’est l’élan qui garde l’eau devant vous.'),
@@ -128,44 +128,44 @@
       'La pluie a noyé la piste du lac\u00a0: trois bourbiers, chacun plus long que le précédent. Visez droit, gardez vos gaz, et ne vous arrêtez pas au milieu.',
       'Sans le treuil', 'Sans s’arrêter au milieu', 'Courte, tout bloqué, gaz constants. Si les roues creusent, levez le pied avant de poser le ventre.'),
 
-    mission('randonnee', 'tour-plateau', 'Le tour du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1763, 1259, 12,
-      'Départ du hameau, retour au hameau. Entre les deux\u00a0: les prés, les pins, le Serre de la Lune, trois points de vue et le silence du plateau.',
-      'S’arrêter aux trois points de vue', 'Rentrer sans un choc', 'Sur la piste, deux roues motrices suffisent et la direction est plus légère. Repassez en 4RM dès que ça se creuse.'),
-    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.75, 'beau', 'La Californie', 1750, 1456, 6,
+    mission('randonnee', 'tour-plateau', 'La traversée du plateau', 'barnabe', 'sanglier', 9, 'beau', 'Saint-Barnabé', 1547, 1200, 10,
+      'Du hameau aux bergeries de Pousseires, par le bord du plateau. Des prés, des pins, des dalles à prendre au pas, un arbre tombé, et trois points de vue jusqu’à la mer.',
+      'S’arrêter aux trois points de vue', 'Arriver sans un choc', 'Sur la piste, deux roues motrices suffisent et la direction est plus légère. Repassez en 4RM dès que ça se creuse.'),
+    mission('randonnee', 'balcon', 'Le balcon sur la mer', 'esterel', 'grillon', 18.2, 'beau', 'La Californie', 1750, 1456, 6,
       'La piste suit la crête rouge jusqu’au balcon, face à la baie. Le soleil descend\u00a0: à vous d’arriver à temps.',
       'Arriver avant le coucher du soleil', 'Ne pas quitter la piste', 'Freinez avant le virage, jamais dedans, et regardez la sortie.'),
     mission('randonnee', 'remontee', 'La remontée de l’Estéron', 'esteron', 'tarasque', 10, 'voile', 'Les gravières', 2470, 1885, 8,
       'Des gravières au Moulin Noù, la rivière sert de chemin. Quatre gués, des bancs de galets, un îlot, et un lit qui se resserre.',
       'Quatre gués sans caler', 'En moins de 5\u00a0min\u00a030', 'Sur les galets, une allure régulière fait flotter les pneus d’une pierre à l’autre.'),
     mission('randonnee', 'nuit-monges', 'Nuit au col des Monges', 'esterel', 'sanglier', 22, 'beau', 'Col des Monges', 1381, 2461, 5,
-      'Rien que vos phares, la piste claire et les pins noirs, jusqu’au col et à la crête. Roulez à la vitesse de ce que vous voyez.',
+      'Rien que vos phares, la piste claire et les pins noirs, jusqu’au col et à la crête. Des pierres sont tombées cet après-midi\u00a0: roulez à la vitesse de ce que vous voyez.',
       'Ne pas sortir de la piste', 'Ne toucher aucun rocher', 'Les ombres longues sont des pierres ou des creux\u00a0: ralentissez avant, pas dessus.'),
 
     mission('chronos', 'speciale-barnabe', 'La spéciale du plateau', 'barnabe', 'sauterelle', 10, 'beau', 'Saint-Barnabé', 1547, 1200, 6,
-      'Herbe rase, terre rouge et deux bosses pour décoller. La Sauterelle adore. Restez propre\u00a0: une balise manquée coûte cinq secondes.',
-      'En moins de 3\u00a0min\u00a040', ZERO, 'Un saut se prépare avant la bosse\u00a0: gaz réguliers, et les roues droites à l’arrivée.', { chrono: true, permis: QUATRE }),
+      'Gravier blanc, herbe rase, deux bosses pour décoller et deux chicanes pour freiner. La Sauterelle adore. Restez propre\u00a0: une balise manquée coûte cinq secondes.',
+      'En moins de 3\u00a0min\u00a020', ZERO, 'Un saut se prépare avant la bosse\u00a0: gaz réguliers, et les roues droites à l’arrivée.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esterel', 'Les trois cols', 'esterel', 'tarasque', 17, 'beau', 'Col du Trayas', 1182, 2344, 6,
       'Le Trayas, les Monges, la Cadière\u00a0: d’un col à l’autre, la piste rouge serpente au-dessus de la mer. Large dans les bouts droits, traîtresse dans les épingles.',
-      'En moins de 3\u00a0min\u00a050', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
+      'En moins de 3\u00a0min\u00a030', ZERO, 'Le buggy est lourd\u00a0: freinez en ligne droite, tournez, puis remettez les gaz.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esteron', 'La spéciale des gravières', 'esteron', 'tarasque', 11, 'voile', 'Les gravières', 2264, 1646, 5,
       'Du sable, des galets, un bras d’eau à passer sans lever le pied. Ici, la bonne ligne vaut mieux que la vitesse.',
-      'En moins de 3 minutes', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: QUATRE }),
-    mission('chronos', 'rivaux', 'Trois contre la montre', 'esterel', 'sauterelle', 16, 'beau', 'Maure Vieil', 505, 766, 8,
+      'En moins de 2\u00a0min\u00a040', ZERO, 'Dans le sable, gardez les gaz et tournez large\u00a0: la machine flotte tant qu’elle avance.', { chrono: true, permis: QUATRE }),
+    mission('chronos', 'rivaux', 'Trois devant vous', 'esterel', 'sauterelle', 16, 'beau', 'Maure Vieil', 505, 766, 8,
       'Malo, Inès et Bastien sont partis devant vous. Rattrapez-les un par un avant la fin de la boucle\u00a0: la piste est étroite, mais ce sont des gens polis.',
-      'Finir premier', 'Ne toucher personne', 'Restez deux secondes dans leurs roues\u00a0: suivi de près, un pilote se range à droite et lève le pied. C’est là que l’on passe.'),
+      'Finir premier', 'Ne toucher personne', 'Restez une seconde dans leurs roues\u00a0: suivi de près, un pilote se range à droite et lève le pied. C’est là que l’on passe.'),
 
-    mission('secours', 'depannage', 'Le buggy en panne', 'esteron', 'sanglier', 9.5, 'humide', 'Le Plan', 600, 520, 5,
-      'Le buggy des voisins est en panne au bord de la route. Arrêtez-vous juste devant lui, laissez-le accrocher le câble, et ramenez-le au village du Plan.',
-      'Sans à-coup sur le câble', 'En moins de 3\u00a0min\u00a010', 'Avancez au pas jusqu’à sentir le câble se tendre, et seulement ensuite, tirez. Dans la descente, encore plus doucement.', { avec: ['tarasque'] }),
+    mission('secours', 'depannage', 'Le buggy en panne', 'esteron', 'sanglier', 9.5, 'beau', 'Le Plan', 584, 404, 6,
+      'La Tarasque des voisins est en panne au bord de la route, et elle pèse deux fois votre quad. Arrêtez-vous juste devant, laissez-la accrocher le câble, et ramenez-la sous la ferme du Plan.',
+      'Sans à-coup sur le câble', 'En moins de 3\u00a0min\u00a050', 'Avancez au pas jusqu’à sentir le câble se tendre, et seulement ensuite, tirez. En descente, passez en courte\u00a0: le moteur retient les deux machines.', { avec: ['tarasque'] }),
     mission('secours', 'berger', 'Le foin du berger', 'barnabe', 'sanglier', 8, 'brume', 'Pousseires', 470, 2098, 3,
       'Trois bottes de foin à monter aux ruines de Pousseires, par un sentier qui penche. Chargée à l’arrière, la machine se lève facilement de l’avant.',
-      'Sans perdre une botte', 'Garder l’avant au sol', 'Penchez-vous vers l’avant dans la montée, et partez en courte.'),
+      'Sans perdre une botte', 'Garder l’avant au sol', 'Passez en courte avant la montée, puis des gaz réguliers\u00a0: votre pilote se penche tout seul vers l’avant, mais un à-coup lèverait les roues.'),
     mission('secours', 'citerne', 'La citerne des pompiers', 'esterel', 'tarasque', 13, 'voile', 'La citerne', 1003, 445, 8,
       'La citerne de la piste des crêtes est presque vide. Deux cents litres d’eau dans la benne, et chaque secousse en renverse un peu.',
       'Arriver avec plus de 180 litres', 'En moins de 5\u00a0min\u00a010', 'L’eau continue quand vous freinez\u00a0: tout en douceur, surtout au démarrage et en descente.'),
-    mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2433, 1154, 5,
-      'Un paquet fragile, de Nougueiret au hameau. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous d’arrondir les bosses.',
-      'Colis intact', 'En moins de 3\u00a0min\u00a020', 'Debout sur les repose-pieds, vos jambes amortissent à la place du colis.'),
+    mission('secours', 'colis', 'Le colis de Nougueiret', 'barnabe', 'sauterelle', 15, 'beau', 'Nougueiret', 2433, 1154, 6,
+      'Un paquet fragile, de Nougueiret au hameau, et huit bosses en travers de la piste. La Sauterelle est la plus rapide, pas la plus douce\u00a0: à vous de les arrondir.',
+      'Colis intact', 'En moins de 3\u00a0min\u00a050', 'Votre pilote se lève tout seul\u00a0: ses jambes amortissent. Levez le pied avant la bosse, laissez-la passer, puis remettez les gaz.'),
 
     mission('trial', 'trial-1', 'Les premières portes', 'barnabe', 'sanglier', 10, 'beau', 'Les Crotes', 1443, 1470, 3,
       'Six portes, deux rondins, tout l’espace qu’il faut. Un piquet touché, un recul, un arrêt\u00a0: cinq secondes à chaque fois.',
@@ -175,7 +175,7 @@
       CINQ, ZERO, 'L’arrière passe plus à l’intérieur que l’avant\u00a0: prenez vos virages plus larges qu’il ne semble.', { chrono: true, permis: GROS }),
     mission('trial', 'trial-3', 'Les dalles fendues', 'barnabe', 'sanglier', 16.5, 'voile', 'Serre de la Lune', 742, 1284, 3,
       'Des dalles en dévers, coupées de fentes où une roue disparaît. Il faut croiser les ponts sans perdre la ligne.',
-      CINQ, ZERO, 'Bloquez l’avant avant la fente, pas dedans. Et penchez-vous toujours vers le haut.', { chrono: true, permis: GROS }),
+      CINQ, ZERO, 'Bloquez l’avant avant la fente, pas dedans. Sur la dalle qui penche, braquez toujours un peu vers le haut.', { chrono: true, permis: GROS }),
     mission('trial', 'trial-4', 'Le couloir rouge', 'esterel', 'tarasque', 17.5, 'beau', 'Col des Monges', 1530, 2180, 3,
       'Un couloir de roches à peine plus large que le buggy, qui monte, tourne et penche. Les ailes sont prévenues.',
       CINQ, ZERO, 'Visez avec la roue avant du côté serré\u00a0: si elle passe, le reste suit.', { chrono: true, permis: GROS }),
@@ -191,12 +191,22 @@
    * 2. La progression
    * ================================================================ */
   var CLE = 'gg-quad', FANTOME = 24000;
-  var REGLAGES = { commande: 'incliner', sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'auto', vue: 'poursuite', gaucher: false, son: 0.8, musique: true, vibre: true, unite: 'kmh', compteur: false };
-  var PERMIS = { commande: ['incliner', 'doigt'], aide: ['assiste', 'normal', 'realiste'], boite: ['auto', 'manuelle'], posture: ['auto', 'incliner'], qualite: ['auto', 'eco', 'normale', 'haute'],
+  var REGLAGES = { commande: 'incliner', sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'auto', finesse: 'essentielle', vue: 'poursuite', gaucher: false, son: 0.8, musique: true, vibre: true, unite: 'kmh', compteur: false };
+  var PERMIS = { commande: ['incliner', 'doigt'], aide: ['assiste', 'normal', 'realiste'], boite: ['auto', 'manuelle'], posture: ['auto', 'incliner'], qualite: ['auto', 'eco', 'normale', 'haute'], finesse: ['essentielle', 'haute'],
     vue: ['poursuite', 'franchir', 'pilote'], unite: ['kmh'] };
   var BORNES = { sensibilite: [0.5, 1.6], son: [0, 1] };
   var LIBRE = { carte: 'barnabe', vehicule: 'sanglier', depart: 'hameau', heure: 8.5, ciel: 'beau' };
 
+  /*
+   * Les franchissements remarquables des sorties libres : nom, place (m depuis le coin nord-ouest), rayon de ce qu’il faut traverser, et la ligne qui passe : son cap, et 1 si elle ne se fait
+   * que dans ce sens (le jeu la marque de fanions). Chacune a été roulée pour de bon, par un Sanglier qui va tout droit (tests/test_quad_jeu.js) : ne rien déplacer sans la refaire rouler.
+   * Un dernier nombre : une mare de boue creusée par le jeu, sa longueur le long du cap. La progression les garde par leur rang (« 0100… ») : ne pas changer l’ordre, un nouveau se met à la fin.
+   */
+  var FRANCHIS = {
+    barnabe: [['Le lapiaz de la Lune', 824, 1538, 7, 0, 0], ['Les bancs de Colle Martine', 1462, 276, 9, 90, 0], ['La petite carrière', 1290, 249, 7, 22.5, 0], ['Le ressaut du chemin', 1364, 467, 7, 157.5, 0], ['Le dévers de Paoulo', 2148, 574, 7, 135, 0], ['La mare de boue', 2183.4, 1448.2, 6, 300, 0, 5], ['La montée d’Areno', 2076, 68, 10, 301, 1], ['Le talus de l’Adrech', 516, 612, 7, 157.5, 0], ['La montée calcaire', 1389, 651, 12, 209, 0]],
+    esterel: [['Le Rocher des Monges', 1813, 1927, 11, 67, 0], ['Le rocher de la Cadière', 1721, 1490, 7, 157.5, 0], ['Le pierrier rouge', 1658.7, 1248, 9, 139, 1], ['Le raccourci des lacets', 1135, 950, 14, 180, 1], ['La butte du col', 1595, 2146, 9, 112, 0], ['Les ressauts du pont', 615, 1041, 9, 135, 0], ['Le bourbier de Saint-Martin', 155.5, 743.4, 6, 194, 0, 5], ['La montée du Roc Rouge', 631, 153, 9, 247, 1], ['La crête de la Californie', 1710, 812, 7, 112, 1]],
+    esteron: [['Le gué des Gravières', 2440, 1807, 12, 115, 0], ['Le grand gué', 2469, 2070, 15, 180, 0], ['Le gué rapide', 2006, 1233, 11, 180, 0], ['Le gué du pont', 1473, 357, 11, 180, 1], ['Le bourbier du lac', 2028.3, 1875.3, 6, 37, 0, 5], ['La butte des Iscles', 1761, 996, 11, 45, 0], ['La vieille terrasse', 1752, 843, 7, 22.5, 0], ['La digue de pierres', 2033, 1819, 7, 67.5, 0], ['Le ressaut de galets', 2471, 1865, 9, 45, 0]]
+  };
   function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function laMission(id) { for (var i = 0; i < MISSIONS.length; i++) if (MISSIONS[i].id === id) return MISSIONS[i]; return null; }
   function leParcours(id) { var m = laMission(id); return m && m.chrono ? m : null; }
@@ -211,7 +221,7 @@
   /* remet d’aplomb ce qui vient du téléphone : rien d’inconnu, rien d’absurde */
   function assainit(p) {
     p = objet(p);
-    var r = { v: 1, m: {}, chronos: {}, reglages: {}, libre: {}, couleurs: {}, chrono: null, tour: null, ouverts: {}, vus: {}, sorties: Math.round(nombre(p.sorties, 0, 1e6)), km: centieme(nombre(p.km, 0, 1e6)) }, k, x, l;
+    var r = { v: 1, m: {}, chronos: {}, reglages: {}, libre: {}, couleurs: {}, chrono: null, tour: null, ouverts: {}, vus: {}, franchis: {}, fin: {}, sorties: Math.round(nombre(p.sorties, 0, 1e6)), km: centieme(nombre(p.km, 0, 1e6)) }, k, x, l;
     MISSIONS.forEach(function (m) {
       var x = objet(p.m)[m.id];
       if (!x || !Array.isArray(x.e)) return;
@@ -236,6 +246,8 @@
     r.tour = tourSain(p.tour);
     CHAPITRES.forEach(function (c) { if (objet(p.ouverts)[c.id]) r.ouverts[c.id] = 1; });
     Object.keys(objet(p.vus)).slice(0, 40).forEach(function (k) { if (/^[a-z0-9-]{1,24}$/.test(k)) r.vus[k] = 1; });
+    for (k in CARTES) if ([0, 1, 2].indexOf(objet(p.fin)[k]) !== -1) r.fin[k] = p.fin[k];                      // la haute finesse, terrain par terrain (js/sim/quad-finesse.js)
+    for (k in CARTES) if (/^[01]{1,12}$/.test(objet(p.franchis)[k])) r.franchis[k] = p.franchis[k];             // les franchissements des sorties libres, dans l’ordre du jeu 3D : « 010… »
     return r;
   }
   function reglagesSains(q) {
@@ -376,20 +388,21 @@
    * 3. Le module du registre
    * ================================================================ */
   var mod = {
-    id: 'quad', nom: 'Crampons', icone: '🚙', min: 1, max: 1, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
-    desc: 'Quads et buggys 4×4 sur le vrai relief de la Côte d’Azur\u00a0: franchissement, gués, boue et treuil, vingt-sept missions, sorties libres, et des chronos à se passer de main en main.',
+    id: 'quad', nom: 'Crampons', icone: '🚙', min: 1, max: 1, ensemble: 6, hotseat: true, hotseatMax: 1, hidden: false, netOnly: false, noBadges: true,
+    desc: 'Quads et buggys 4×4 sur le vrai relief de la Côte d’Azur\u00a0: franchissement, gués, boue et treuil, vingt-sept missions, sorties libres, et toute la famille sur le même terrain, chacun sur son téléphone.',
     regles:
       '<h4>Rouler en une minute</h4><p>Le téléphone est votre <strong>guidon</strong>\u00a0: penchez-le pour tourner. Sous le pouce droit, deux pédales\u00a0: les <strong>gaz</strong> et le <strong>frein</strong>. ' +
       'Plus le doigt est haut sur la pédale, plus vous appuyez. À l’arrêt, relâchez puis tenez le frein\u00a0: la machine recule.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: le guidon passe sous votre pouce gauche.</p>' +
       '<h4>L’école du 4×4</h4><ul>' +
-      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle.</li>' +
+      '<li><strong>2RM ou 4RM\u00a0?</strong> Deux roues motrices sur la piste\u00a0: la direction est légère. Ça patine, ça monte, ça glisse\u00a0: passez en quatre, <em>avant</em> l’obstacle. Un toucher change de cran, un appui long ramène en deux.</li>' +
       '<li><strong>La gamme courte (L)</strong> démultiplie\u00a0: plus de force, moins de vitesse. Pour les marches, les pierriers, et les descentes où le moteur retient la machine.</li>' +
       '<li><strong>Bloquer (BLOC)</strong> fait tourner ensemble les roues d’un même essieu. Une roue en l’air tourne dans le vide\u00a0? Bloquez, l’autre pousse. Débloquez ensuite\u00a0: la direction est lourde.</li>' +
       '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
-      '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez un arbre, tendez le câble, un filet de gaz.</li></ul>' +
-      '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater ne coûte rien\u00a0: on repart du dernier passage.</p>' +
-      '<h4>Chacun son tour</h4><p>De deux à six, un seul téléphone\u00a0: chacun fait un passage, le classement se construit, et le fantôme du meilleur roule devant.</p>' +
+      '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
+      '<li><strong>Le plan des quatre roues</strong>, près de la vitesse\u00a0: hachures orange, la roue patine\u00a0; pointillé, elle est en l’air\u00a0; barre bleue, l’essieu est bloqué.</li></ul>' +
+      '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater ne coûte rien\u00a0: on repart de la dernière porte.</p>' +
+      '<h4>À plusieurs</h4><p><strong>Rouler ensemble</strong>, jusqu’à six, chacun sur son téléphone\u00a0: l’un crée la sortie, les autres entrent avec son code. <strong>Chacun son tour</strong>, sur un seul\u00a0: un passage chacun, un classement, et le fantôme du meilleur roule devant.</p>' +
       '<h4>Clavier et manette</h4><p>Flèches ou ZQSD pour rouler, V pour les roues motrices, G pour la gamme, Espace pour le treuil ou pour pousser, R pour se remettre sur ses roues, ' +
       'A et E pour les rapports, C pour la vue, Échap pour la pause. Une manette de jeu convient aussi\u00a0: gâchettes pour les gaz et le frein, croix pour les roues motrices, X pour la gamme, A pour le treuil.</p>' +
       '<p><strong>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</strong></p>',
@@ -434,65 +447,66 @@
    * 4. Les dessins : cartes en papier découpé, horizons, machines
    * ================================================================ */
   /* Les cartes : 1 unité = 4 m, un carré de 640, nord en haut. Courbes de niveau, pistes, routes et rivière tirées du relief laser et de la BD TOPO de l’IGN
-     (Licence Ouverte 2.0), puis simplifiées. « niveaux » va du plus bas au plus haut : chaque couche se pose sur la précédente et lui fait de l’ombre. */
+     (Licence Ouverte 2.0), puis simplifiées. « niveaux » va du plus bas au plus haut : chaque couche se pose sur la précédente et lui fait de l’ombre.
+     Écrites serrées, un caractère par nombre : des tracés séparés par une espace, le premier point, puis les pas ; courbe() les relit. */
   var PLANS = {
     barnabe: {
       fond: '#5d6a51', teintes: ['#687659', '#758262', '#838d6b', '#929875', '#a3a480', '#b3b08c', '#c3bc9a', '#d1c8ab', '#ddd5bd', '#e8e2cf', '#f1ede0', '#f9f7f0'],
       niveaux: [
-        'M-1-1l0 612 3 0 23 26 1 6 617 0 0-644z',
-        'M-1-1l0 599 7 3 11 14 17 15 4 8 0 5 605 0 0-644z',
-        'M118 521l-1 17 2 1 4-8 0-5zM-1-1l0 588 10 5 10 9 7 11 14 8 5 9 4 14 594 0 0-644zM243 598l1 4-4 4-11 4-4 0 4-11 5-6 3 0zM396 407l4 11-3 11-6 5 0 4 3 7 3 4 7 1 5 5 12 18 1 8-6 7-3 0-5-3-7 2-10 7-10 15-9 3-4 7-7-3-10 1-9 8-3 0-2-9-16 2-7 8-12 5-5 6-7 1-3 10-3-1-2-5-10 12-9 2-10 14-9 6-4 0-2-5 0-8 6-4-5-2-14-16-7-3-20 14-7 13-9 5-5 7-12 8-5 7 0 7-6 1 2 6-4 3 0 10-10 9-6 1-6-5-10-3 2 8-4 8-10 1-3-3 2-5-5-1-4 7-4 3-12-3-6-8 0-6 5-5-2-9 2-11-10-14 4-2 4 5 4-2-7-8 3-11 2-21 2-3 8 1 2-14 9-6 14-2 2-4 0-13 4-8 7-2 1-8 2-3 18-1 2 3-2 14 3 5 5-1 3 4 6-13 8 2 3-4-1-12-5-4 2-10 8-5 6 0 1 9-2 7 3 3 10-6 5-1 7 8 9 4 14-1 11 6 5-2 9 1 3-3 5-15 9 2 11-6 16-3 7-4 6-9 7 1 7-4 20-20 8-14 14-1 13-8 5 0z',
-        'M-1-1l0 355 3 0 11-9 1 1-5 27 1 7-2 14-4 12-5 2 0 167 3-2 3-23 4-8 5-1 20-18 12 0 25-16 11 0 10-15 0-7 3-8 8-6 5-8 1-5 8-2 12-11 7 3 14-1 4-4 8 2 7-11 6-4 9 3 5-4 3 0 6 4 6-4 17-1 1 1-1 9 8 13 17 7 9 0 14-6 7-1 9-5 19-5 11-9 6 3 5 0 7-3 8-9 6-15 14-18 2-9 12-16 7-5 6 2 7-11 12-9 1-3-1-9 3-3 7 3 4 4 0 3-17 27-2 13 2 3 8-2 8 5-7 18 5 21 0 9 5 15 7 12 9 9 7 0 2 5-5 6 0 6-5 8-4 10-8 10 1 19 7 6 7 0 7-16 8-12 2 0 4 5 5-1 3 1-6 14 1 8-2 6-15 7 0 17 7 5-1 15 2 2 7-1 2-3 2-13 7-3 6-13 17-8 4-5 3 1-14 23-10 8-2 8-4 4-17 31-10 7-7 12-6 4-1 3 210 0 0-122-5-2 0-6-4-6 1-13 8-2 0-493zM485 522l1 6-8 18-7 2-1-4 3-8 8-12z',
-        'M636 586l-8 6-8 3-4 4-8 16-20 14-2 6 1 8 20 0 1-8 13-16 3-1 2 3 3 0 10-12 4 0 0-12-4-1zM576 576l-2 9 3 4 7-6 0-4-6-1zM326 401l0 4 7 5 5-4 0-4-6-3zM440 389l-2 7 9 13 3 0 9-6 9 9 8 0 11 7 11 1 3-2-2-13-10-13-8 0-3-4-15 1-6-4-14 1zM-1-1l0 258 10-1 10-4 3 5 1 11 6-3 8 8 3 5 4-2 2 2-1 6-16 39 2 10-1 9-8 16 0 19-6 23 0 7-14 17-3 0 0 74 9 0 8-3 9-13 12-4 2-7-2-11 10-14 13-1 7-7 4 0 8-5 8 1 6 3 8 0 10-6 8 2 7-6 20 3 11-9 8 0 8-6 6 1 7-7 7-2 25 7 13-2 3 6 0 10 3 5 12 6 22-1 5-1 7-6 7 0 8-3 7-7 3-8 7-5-1-8 4-6 2-21-1-30 3-3 18-4 4-3-2-4-10-3-1-2 12-6 3-13 6-5 20 3 11-2 22 12 8-3 14 1 15-3 13 6 8 0 4 2 10-2 5 2 7 10 13 5 2 7-1 13-3 5 1 3 3 2 13-7 1 6 9 10-1 5 8 1 8 8 3 5 5 3 8-2 4-14 15-12 3 1 1 5-3 7-17 13 1 5-4 11 4 13 0 7-9 19-1 6 3 1 3-3 2 0 3 4 2 9-2 3-5-1-4 2-5 7 2 5 10 1 3 4 4 0 1-5-5-8 4-3 0-7 2-6 8-7 10 1 11-9 1-6 3 1-3 14 1 7-3 3 3 8-1 4-3 1-12-7-13 7 4 7 8 4 3 11-1 4-3 1-12-7-6 1-1 3 2 11 5 7-3 8-8 5-2-3 1-7-5-1-6 6-4 0-3 3 2 4-2 11 4 5-5 9 3 6 5 2 0 2-25 13-6 7-15 0 0 10-10 16-4 20 2 1 4-3 1-7 4 0 2 5 0 3-5 7-1 8 22 0 1-7 8-7 3 1 3 7-1 6 14 0 0-11-7 2-4-4 1-16 4-2 0 6 7 6 3 0 4-4 5-13-2-4-5 0 0-4 4-3 4-12 0-9 3-11 3-1 4 3 4-1 5 6 3-1 3-16 5-10-3-8 3-4-1-4 4-5 0-9 3-2 8 3 5-1 6-16-2-15 15-4 3-6-5-5 0-4 8 0 6-9 4-1 0-455zM523 601l4 2 1 4-12 11 4 6-1 4-3 2-5 0-2-2 0-10 4-2 2-10zM556 549l1 9-3 2-5 0-2-4 1-5zM561 532l5 0 2 4 0 6-4 5-7-3-2-4zM549 522l4 2 0 6-2 2-4-2z',
-        'M623 326l0 4 5 5 5-4 10-2 0-6-17 0zM632 309l1 3 10 4 0-8-9-1zM-1-1l0 207 10-4 14-15 16-4 9-7 5 12 2 12 8-1 6 6 1 6 5-5 9-1 3-6 0-5 3-3 4 7 1 11 11 3 6 8-2 5-7 2-6 7-12 5-12 12-30 67 0 27-7 21-1 24-3 16 3 11-7 7-12 5-3 3-3 11-3 4 7 13 3 3 4-4-1-10 6-8 4-13 11 2 5-3 3-6 22 1 9-5 5 0 3-8 9-8 2-7 11-8 9 10 12 4 6-1 9-9 6 5 8 2 10-1 7-8 9 6 16-6 6 6 15 6 12-5 4 8 10 11 28-2 13-3 17-31 2-20-3-13-6-12-5 0-6 4-5-1 5-16-11-6-1-3 2-3 12-4 0-6-2-5 1-4 10 0 4-4 8-2 6-12 3-2 8 3 12 1 25 14 10 3 9-1 20 9 13 0 6 2 8-1 13-6 12 0 14-4 15 3 31-1 7-4 10-1 14 2 14 0 5-2 19 1 16-5 11 4 9 8 7 0 14-7 0-288z',
-        'M-1-1l0 186 2 0 8-9 3-13 10-17 6-6-1-5 2-3 5 0 9-4 9 2 12-6 10 5 14 13 7 13 9 0 14 14 10 1 22-11 13 5 2 4 0 28-3 13-5 3-11 12-3 13-20 11-13 0-17 4-9 6-7 9-13 33-8 38 1 11-7 20 0 5 5 11 6 0 5-3 9 1 2-14 10-4 0-9 14-16 5-2 6 2 7 10 24 7 10-1 14-9 6 2 3-5-1-5 5-3 2-4-3-11 0-6 6-5 12 2 19-23 2-10 6-9 5-1 4 2 3-3 1-12-3-4 0-3 2-5 10-7 18-1 10-7 5 0 9 3 8-2 19 12 21 9 9 10 34 16 22 4 18 6 12 0 20-8 28-1 13 2 20-4 16-6 41-2 16-3 23-9 14 3 7 3 5 6 9 0 0-269z',
-        'M98 265l-5 3-5 7-2 7 0 16 9 16 7 7 3 0 10-10 8-2-1-6 6-2 3-6 1-12-4-7-26-11zM-1-1l0 99 37-14 7 0 9 3 8-10 4-1 7 12 13 14 8 4 5 11 26 22 7 3 5 0 20-16 8-2 7 4 14 28 19 11 8 13 2 7 6 7 28 11 32 5 11-1 9-4 22-1 10 20 7 8 11 4 17 17 19 8 23 4 12 6 8 0 14-7 28 2 28-1 47-15 29-1 29-10 40 3 0-243z',
-        'M-1-1l0 51 5 1 11 12 9 6 8 2 11-7 9-2 15-10 4 6 9 5 14 19 10 4 25 24 10 3 8 0 13-6 9 0 12 11 10 16 5 6 30 13 6 9 9 7 6 2 12-1 19 12 19 7 12 0 30-9 2 3 0 18 5 10 7 8 10 4 12 13 18 9 34 7 17-3 13 0 8 3 29-1 30-9 27-14 19 1 32-4 41 1 0-127-22 0-3-2 1-6 6-7 18-14 0-71-147 0-6 12-2 16 0 37-3 2-20 1-14-7 1-13-4-48z',
-        'M507 35l8 19 9 10 46 17 14 2 16-6 15-9 8-13 4-22 13-20-15-8-14-4-1-2-91 0-3 9-9 17zM77-1l14 23 8 7 7 0 4 32 11 14 14 10 18 8 8 0 9-4 5 0 16 17 11 19 5 5 13 0 35 17 21 5 29 19 10 0 37-19 5 13 5 8 2 22 8 8 6 1 9 12 14 1 22 16 34 0 13 4 16 1 25-7 43-20 23 2 50-2 16 2 0-97-30 1-54 12-24-10-8-9-12-9-16-9-33-10-31-4-2-3 1-54-2-22z',
-        'M405 131l6 22 6 11 10 10 7 16 11 15 10 4 15 3 11 8 9 0 16-5 34-17 9-8 15 5 17 2 62-4 0-60-36 3-25 7-19 9-6 1-7-3-46-32-26-13-23-6-17 2-17 16-9 6zM528 34l0 5 4 5 17 4 32 14 10 0 8-10-4-14 4-5-12-6-7-6-17-7-14-1-14 7zM137-1l2 8-3 18 4 5 6 0 5 2 1 12 3 9 5 8 6 2 6-5 5-10 10 0 2 3-2 10 2 10 7 11 7 6 10 20 8 3 15 2 18 10 24 8 9 0 20 4 11-1 19 2 11-10 38-17-13-10-1-3 5-3 14 0 4-2 16-24 6-21 0-47z',
-        'M643 157l-15-1-20 3-10 4-3 3-1 3 2 2 25 0 22-4zM499 143l0 7-8 9 0 2 5 8 13 14 6 1 5-3 5-9 0-8-9-11zM223 59l4 9 8 10 10 4 15-3 4 5 18 9 13 1 15-4 21-1 10-10 7-2 10-11 21-5 9-4 5-5 5-14-2-27-3-12-151 0 2 12-20 38z'
+        'QQR!612!URjmSX!617!RR!-644!',
+        'QQR!599!YU^adbVZRW!605!RR!-644!',
+        '!118!!521!QdTSVJRM QQR!588!]W][Y^aZW[Va!594!RR!-644! !243!!598!SVNVGVNRVGWLUR !396!!407!V^O^LWRVUYUVYSWW_eSZLYORMOKTHYHbIUNYKOHSIZORPIBTKZFWMXKSO]OQPMH_ITHaIXNRPMRJXNMPDBKO>aK`IWMYFZMYRYLSTXNUR]H[LSLMHOTZNZHSOOTMMQNYNUFOLJRLWMPITGHDVPVWVPKJUGT=TOZSTD[LaPTNREVJYPSJTOeQTUPaUWWQUVXEZTUNQFMNTHZMXRS[PYUU]LWQYZ[VaQ^XWP[SUOWC[T^LcOYNXIYSYNg>ZDaQ`JWR',
+        'QQR!355!UR^ISSMnSYPaN_MTR!167!UPU;VJWQg@_RlB^R]CRKUJZLWJSMZP_GYUaQVNZTYGXN[UWNURXVXNdQSSQ[Z`dY[RaLYQ[MfM^IXUWRYOZIXCa@TI_BYMXTYG_ISOQIUOYUVVRUAnP`TUZPZWKeWhR[WbY_[[YRTWMXRXMZN]J]SfYXYRYBZFTRVWWQUSLaSZPXCYRdYWQbTTYQTOTEYOXEdJVMUSDjHZPZNVArHYK_LVQU!210!RR!-122!MPRLNLSEZPR!-493! !485!!522!SXJeKTQNUJZF',
+        '!636!!586!JXJUNVJc>aPXSZgRSJ`BUQTUUR]FVRRFNQ !576!!576!P[UVYLRNLQ !326!!401!RVYWWNRNLO !440!!389!PY[`UR[L[[ZR^Y^SUPPEHEJRONCSLNDS QQR!258!]Q]NUWS^XOZZUWVPTTQXBzT]Q[JcRfLjRYDdORR!74![RZO[E_NTKPG]D`QYKVRZMZSXUZR]LZTYLgU^IZRZLXSYKYPlY`PUXR]UW_XiQWQYLYRZOYKUJYMQJVLT=Q4UOeNVOPNHOQP_LUEXMgU^Pi_ZOaSbO`XZRVT]PWTY]`WTYQ`OWSUUT`KSX[]QWZSZZUWWUZPVDbFUSSWOYA`SWN^V`RYIfQXUSUOTRUVT[PUMQNTMYTW]SUVVRSMMJVORKTLZK]S^ISLUSOaSYOUUZQVOSFKEYVYZVU^QVOSFKLSQUT^WYOZJWPOSKMQLXNROUTVP^VWM[UXWTRT9`LYCRR]HcNgTSVOSKVRTWRUMYQZiRSKZKUSUYQXaRRGKTNNSBVPRXYXURVNWEPNMRRNVOVFRIUGUQVUVQWXUQUBWHOJUNQNVMRIUPZUWQXBPCbNULMMRNZRXIVQR!-455! !523!!601!VTSVF^VXQVOTMRPPRHVPTH !556!!549!S[OTMRPNSM !561!!532!WRTVRXNWKOPN !549!!522!VTRXPTNP',
+        '!623!!326!RVWWWN]PRLAR !632!!309!SU]VRJIQ QQR!207!]NaCcN[KW_T_ZQXXSXWM[QULRMUOVYS^^UXZPWKTLYFWF_4!67!RnKhQkOcU^KYFWOUO^OVY`UUVNQHXJVE^TWOULiS[MWRUJ[JTK^J[]_VXQ[IXWZT]QYJ[XcLXXbX_MVZ]^oP`Od3T>OELFMRLVMQWBGLQOTO_NRLPMSN]RVNZPXFUPZU_Sla]U[Qg[`RXTZQ`L_RaNbUrQYN]QaTaRWPfScM^V[ZYRaKR!-288!',
+        'QQR!186!TRZIUE]AXLQMTOWR[N[T_L]Wa`Y`[Raa]SiG`WTVRoO`MUG_O`>^ERAVIXK[EtJyS^KgRWW^XRWO[STD]NRIaBWPXTY]kY]QaIXTUMQMWOTNOGRLXM_Tf;THXIWQVTUOSFONROTM]KeQ]KWR[UZPf_h[[]uciVeX_RgJoQ`TgNcL|PcOjIaUYUWX[RR!-269!',
+        '!98!!265!MUMYPYRc[cYYUR]HZPQLXPULSFNK8G QQR!99!xDYR[UZHVQY_`aZVW^miYUWRgBZPYVaof^Z`TYXYo^sW^Q[NiQ]gYZ^VddfZjV_XZRaKoToQ!47!CpQpH{UR!-243!',
+        'QQR!51!WS^_[XZT^K[PbHVX[Waf]Vlk]UZR`L[R_^]cWXq`X[[YXT_Qf_fY_RqITUReW]YZ]V_`e[uYdO`RZUpQqInDfSsN|SR!-127!<ROPSLXKeDR!-71!!-147!RL_PcRxOT>SDKSEN!-48!',
+        '!507!vZf[]!46!daTcLbIZEV<`>CJDNQP!-91!RO[Id !77!QajZYYRVs^aa]eZZR[NWRcd^fWW`RvdhWpf]Rx?W`WZTiZZXS[_aSicuR`VcSlK!43!>jT!50!PcTR!-97!4S!-54!_:HJIFIBI1H3NPOS!-54!P<',
+        '!405!!131!XiX^]]Yc^b]VbU^Z[RcMuA[JbWdT!62!NR!-60!.U9Y?[LSKO!-46!28E;LATAcIX !528!uRWVWdVsa]RZHNDVMFLKLAKDQDY !137!QTZOeVWXRWTS_U[WZXTXMWH]RTUP]T]Y^YX]gZUbTe]kZ[RgV^QfT^HyAEHQOWOaRVPc:X=R!-47!',
+        '!643!!157!CQ>UHVOUQUTTlRiN !499!!143!RYJ[RTWZ`aXSWOWIRJIG !223!!59!V[Z]]VbOVWe[`SbNhQ]HYP]GhM[NWMWDP7OF!-151!RT_>y'
       ],
-      pistes: 'M0 17l32-10 25-7M214 186l-3 32M211 219l-2 8-10 26-28 55 1 20-3 12-10 24-8 12-34 21 2 10-29 56-10 21-6 22-7 17-11 54-4 42 3 15 3 6M0 125l8 12 11 4 17-1 11 7M351 424l7 23-3 15-4 5-1 5 3 23 5 2 18-1 18 1M286 570l-8 7-8 2-5 10-11 14 11 3 10 10 6 1 10 10 5 13M479 0l5 13 3 24 5 16 8 14 13 9 38 11 18 9 6 2 38-8 14-10 13-6M369 296l-13 3-5 3-3 6-2 16 6 12 10 15 1 8-2 9M361 368l2 23-3 15-9 17M351 424l-23 26-12 4-10 10-8 4-5 7-10 9-10 4-9 10-14 11-12 7-9 9M163 626l-3 7 1 7M640 559l-11-11-33-39M596 509l-7 2-7 0-9 14-6 18-6 11-7 17 2 19-20 24-2 17-4 9M632 278l-16 11-22-2-8 4-7-3-15 0-6 3-7-5-24-6M578 77l-62-11 5 7 10 8M269 539l-2-15 1-31M507 471l6-6 6-2 3-6 5-3 1-13M485 370l-2 5-8 6-2 6 2 2M213 192l-2-1-12-23-16-9-12-22-5-8-4-2-4 1-13 9-11 17-8 3-22-3-12 2-14-6-8 2-11-6-12 1-5 10-3 13-20 25-5 18-14 21M391 53l-4 4-12 2-17 11-7 10-13 12-5 23 6 4 7-1 5-3 4-10 6-1 20 8 5 4 7 11 3 7 5 0 6 4 17 4 10 0 4-2 3 1 9 11 7 22 4 3 6 10 16 5M165 207l0-8 2-19-2-12-11-14-3-1-3 0-7 6-10 3-3-1-1-4M521 459l0 3-3 7 3 6 1 7 4 8 14 13 1 4-8 12-14 6-9 12-13 12M24 189l11 8 7-2 10 9 9 3 2 2 0 8 4 6 16 13 7 1 13-2 18 2 10-6 6 0 4 2 1 11 4 5 12-6 33-35M508 350l8 0 15 6 8-2 7 8 13 6 10-11 7 1 10 4 8-2 13-7 3-7 5-4 5-1 11 2 9-3M640 320l-11-4-6-6M14 210l-14 9M522 83l15 8 6 9 18 7 17 0 22-7 3-2 1-3M338 60l-18-1-22 10-4 6 1 4 3 3 38 18M619 287l1 11 5 6-3 10-11 17-2 16M516 329l-4-2-20-1-6-2-2-9 2-4 6-2-1-5-4-1M623 300l-2 9-13 23-1 21M372 569l-5-5 1-13 2-11-8-7 2-7M449 151l7-18 3-3 18-1 3 3M508 399l4-7 1-13 4-14 4-3M624 258l-8 2-1 3 17 15M366 524l1-4 6-5 6-9 2-8 2-2M263 273l7-6 3-5-2-17M484 495l-5 5-5 7-13-6M297 257l-10 6-5 16M108 178l16-20M449 328l7-1 7-8 4 0M47 148l6 3 12 1 12 14 8 1 9-2 6 1 9 13 14 5 15 10 15 4 11 8 30 3 32 19 12 3 8 6 13 5 22 6 27 17 21 9 12 4 14 11 17 8 11 1 23 12 7-2 12 4 8 0 6 1 8 7 1 5-12 4-2 3M286 570l15-14 15-1 16-5 10-10 7-4 5-6 9-3 14-11 6-7 5-9 5-3 6 0 12 5 10 0 8-3 5-9 9-4 7 5 3 7 5 4 7-5 9-3 10 1 6-4 4-5 8-4 7-15 1-8 7-4 12-14-5 0-1-3 6-6 4 0M510 75l-2 6-4 2-53 0-10 2-10 5-14 21-9 6-7 8-10 2-15-4-8 1-16 6-27 15-25 0-13-4-15-2-15-3-2 1 1 3 22 12 15 18 10 9 8 1 21-4 4 1-24 12-13 2-45-6-14 2-12-2-14 1 3-4 11 1-2-6 1-2 16 1-7-12 2-2 11-2 1-2-16-18-14-11-9-2-4-3-21-50 1-11 15-20 4-9 7-11 4-23M123 640l3-2 18 0 8-4 5-5 13-9 11-17 2-8 4-6 1-9 8-14 5-12 16-22 11-7 4 1 6 12 15-2 15 2 5 16 8 9 2 5 4 1',
-      routes: 'M449 325l1 9 3 6 4 4 9 3 20 24 6 13 14 12 29 35 18 17 9 28 5 8 25 23 9 2 9-3 3-5 2-14 15-10 10-15M520 287l-6 18 3 20-6 20-12 16-13 11',
+      pistes: 'RdsHlK !214!!186!Os !211!!219!PZHm6!55!SgO_HkJ_0hT]5!56!HhLiKdG!54!N}UbUX R!125!Z_^VdQ^Y !351!!424!YjObNWQWUjWTeQeS !286!!570!JYJTM]Ga^U]]XS]]W` !479!RW`UkWcZa`[y^e[XTyJaH`L !369!!296!EUMUOXPcX_]bSZP[ !361!!368!TjObId !351!!424!;mFVH]JVMYH[HVI]D^FYI[ !163!!626!OYSY !640!!559!GG1+ !596!!509!KTKRIaLeL^KdTf>kPdN[ !632!!278!B^<PJVKOCRLUKM:L !578!!77!!-62!GWY]Z !269!!539!PCS3 !507!!471!XLXPULWOSE !485!!370!PWJXPXTT !213!!192!PQF;BIF<MJNPNSE[GdJU<OFTDLJTGLFSM]O`>lMeDh !391!!53!NVFTA^K]E_MjXVYQWOVHXQgZWVY^UYWRXVdV]RVPUS[^YiVUX]cW !165!!207!RJT?PFGDOQORKXHUOQQN !521!!459!RUOYUXSYVZa`SVJ_DXI_E_ k!189!^ZYP][[UTTRZVXc`YS`PeT]LXRVTS^VW_Lt/ !508!!350!ZRbXZPYZ`X]GYS]VZP`KUKWNWQ^T[O !640!!320!GNLL a!210!D[ !522!!83!bZX[eYdRiKUPSO !338!!60!@Q<]NXSVUUye !619!!287!S^WXO]GdPc !516!!329!NP>QLPPITNXPQMNQ !623!!300!P[EjQh !372!!569!MMSETGJKTK !449!!151!Y@UOeQUU !508!!399!VKSEVDVO !624!!258!JTQUdb !366!!524!SNXMXITJTP !263!!273!YLUMPA !484!!495!MWMYEL !297!!257!HXMc !108!!178!c> !449!!328!YQYJVR !47!!148!XU_S_aZS[PXS[`aWb]bV^ZqUsf_UZX`WiXndh[_Va^dZ^Sj_YP_VZRXSZYSWFVPU !286!!570!bDbQcM]HYNWL[OaGXKWIWOXR_W]RZOWI[NYWUYWVYM[O]SXNVMZNYCSJYN_DMRQOXLVR !510!!75!PXNT!-53!RHTHWDhIXKZHTCNJSBX7b9RENCPCOPSSUi_be][ZShNVS:_ET!-45!LDTFPDSUN^SPLSPcSKFTP^PSPB@DGIPNO=!-50!SGb>VIYGV; !123!!640!UPeRZNWM`I^ATJVLSIZDWFc<^KVSX_bPbTWcZ[TWVS',
+      routes: '!449!!325!S[UXVV[UgkX`a_pved[oWZlj[T[OUMTDbH]C !520!!287!LeUgLgFcE^',
       eau: ''
     },
     esterel: {
       fond: '#41503a', teintes: ['#4d5a3f', '#5d6545', '#726c49', '#8a704c', '#a2714b', '#b4704a', '#c37551', '#cf8260', '#d99474', '#e2a98c', '#ebc0a8'],
       niveaux: [
-        'M-1-1l0 644 644 0 0-356-23 1 15-15-10-10 18-5 0-259-115 0-2 4-7 1-25-1-6-2-1-2-9 0-1 2-2-2-392 0-1 10 3 3-1 2-7-2-8-9 0-4z',
-        'M92-1l1 5 5 1 4 6 0 10-4 11 2 7-8 5-2 6 1 5 16 17 17 0 14 14 8 3 1 6 6 4-1 2-12-1-14-9-14-1-3 3 2 12-11 19 1 14 10 10 14-3-8 9-6 3 12 30 9 4 0 21 17 5-3 5 2 7-2 23-2-1-4-8-9-3 3-7-3-7-11-8-10-2-1-9-4-6-6 0-3 4 1 4-3 2-3-1-3-4-2-16-8-9-11-7-23-2-8 5 1-7 3-5 10-4 6 0 3-4 0-25 4-13-8-18-3 0-1 10-3 4-4-1-6-10-6 11-24 5 0 10-9-2 0 515 644 0 0-83-16 6-7-1 17-12 6-1 0-250-5 2-8 12-4 22-14-17-20-5-18 7-8 8-25 13 28-36 11-9 22-8 9-10-1-2-11-4-22 1-2-2 24-10 24-17 20-9 0-57-10-3 5-8 5-1 0-106-16-6 11-12 5-1 0-30-27-7-26-3-9-3-1-2-11 0-11 13-7 4-4-1-2-6-6-1-10 5-20 6-12 12-5-4-3-12-7-3-16 14 3 11-2 13-9-7-5-2-16 9-16 6-5 10-7-5-8 0-31 5-4 3 0 13-6-8-22 5-17 1-18 5-9 5-16 1-21 10 17-14 15-4 28-13 28-6 23-17 10 0 34-9 19-13 20-20 5-1 2-5zM66-1l-67 0 0 97 8-3 5 1 7-3 43-39 15-30-12-16z',
-        'M623 30l-13-9-9-4-22-2-15 10-20 6-6-6-19 5-4 5-7 17-7-4-14-2-9 16-11 10-6 0-2-10-6-5-19 7-3 3-5 25-4-1-17-16-19 3-5 6 0 13 4 16-1 11-10-14-21-20-15 0-16 3-6 5 5 12 3 15 0 8-4 8-2-2-1-8-8-14-23-13-15 6-11 10-18 23-6 15 1 11 6 14 2 42 6 21 8 11 13 8 16 4 10 5 16 3 5 10 19 20 4 13-9-10-31-16-32-2-13 10-3-7 1-11-17-10-5 0-14 9-4 5 0 10-4 0-5-28 6-12-1-6 4-10-3-10-5-7-3-14-7-9 4-14-6-9-1-9 4-5 0-4-9-10 3-8-3-5-10-5-12 1 2 9-9 7 2 8-5 7 13 4 3 5-13 15-1 4 3 4 11 5 12-3 4 3 2 10-4 8-1 8 3 6-9 7-1 4 9 10 8 3 3 8-4 5-9 3-1 10-9 10-4 18 7 11-10 23 5 9-5 4-15 28 0 32-6 15-11 6-1-2 7-16-9-9 8-2 2-5-7-16 0-8 3-5-1-6 5-9-6-12 1-5-3-14-9-5 2-19-8-6-3-10 2-7-1-5-5-5-9-2-10-5-1-7 2-14-3-4-5 0-11 7-9-10-12 1-4-11-6-1-9 15-24 6-8-8 2-13-1-6-7 0 0 421 644 0 0-64-5 3-6 12-6-5-3-9-7-3-10 2-7 10-10-13-15-7-7-7-5-1-11 8-15 15-7 3 8-15-3-10 10-6 3-9 20-8 2-3-2-8 4-2 12-1 2 6 13 10 22 1 9-6 14-3 0-67-6-2-1-8 1-3 6-1 0-97-4 1-15 12-17 7-1-3 6-16 0-12-7-10-12 0-31 14-11 7-6 8-17 0-11 5-5 6-18 0 19-29 19-12 15-20 24-23-5-6-7-1-29-13-16-2-4-2 18-8 49-1 14-6 24-17 6 0 8-6 0-13-6-9-1-7 3-8-13-6-3-5 6-12 18-22-1-11 4-16-10-20-5-23-3-3-19-8 4-12 7-2 13-15zM113 52l6 5 13 2 8 9 16 5 6 6 6 1 4 6 0 7 4 9 12 17 16-1 18-10 10-1 8-9 3-14 10-1 26-14 8-1 12-6 42-14 9-4 15-14 24 0 5-4 6 2 4-4 15-4 17-12 2-9-32 0-2 4-10 6-5 7-9 2-16 0-6-2 7-17-46 0-8 13-11-11-11 5-6 7-11 7-4-1-10-12-15 0-5 3-8 11-11-7-9 3-3-1-1-5 2-12-16 0-1 4-3-1 0-3-75 0 2 10-1 18 7 6zM55-1l-56 0 0 73 13 1 5-2 9-11 24-15 7-16 7-6-2-7-6-6z',
-        'M521 621l5 11-2 11 119 0 0-29-8-2-6 1-8-6-6 2-5 5-30-20-4 1-8 9-14-1-12 3-8 6-5 7zM578 40l-9 0-17 7-10 11-3-2-7-14-7-1-2 12-10 17-4 0-9-5-6 2-13 10-15 15-3 6-9 3-5-2-5-10-11 23-5 4-3-1-5-11-17-14-4 1-2 8 4 21 0 18-3 9-12-5-12 1-7-22-17-14-10-1-2 11 3 22 3 6-14 12-16 17-6-3-4-10-2-24-5-10-10-6-6 0-7 5-9 11-11 19-1 11 9 23 0 31 6 22 5 6 11 5 5 0 13-6 6 5 9 2 13-1 11 29 17 33-2 18 3 6 16 16 16 7-9 7-7 1-8 10-6 23-4-11-1-27-10-4-6 2-10 29 2 15-3 7 0 8 3 8-6 15-7 8-2-1 1-14-8-9-16 2-17 5 4-7 18-12 5-8 2-18-4-12-19-7-9 0-15 7-4-7 8-7-4-7 2-4 16 3 16-4 7 1 5-3 3-5-1-8 5-6 2-9-12-7-10-1-14 5-12 8-13 5-5 5-14-3-7-4-8 0-11 12-12-1-2 2 0 7 5 9-14 8-6 8-7 13-4 18 0 17 10 16 16 17 8 2-2 11-6 4-4-5-6-2-3 3-10 1-8 6-13-9-6 0-17 19 2 5 10 13-23 2-9 12-21 19 1-12 6-11 3-22 7-7 1-14-6-4 6-14-10-14 5-7 9-2 2-5-11 5-10-3-7 0-7 3-7-12-6-3 3-2 11 3 15-3 11-14 15-2 5-3 0-8-6-11 1-29-16-18 0-12-7-12-1-9-4-4-15-6-9-9-10-1-9-4-13 1-13-2-10 3-6-4-5 0 0 372 478 0 1-6 9-7 14-1 8-5-2-8-18-6-12-10-23-4-5-4 7-1 14-6 8 0 6-9 11 7 5 0 13-11 0-4-19-9-1-4 5-4 9-2 11-14 19-7 12-18 20-4 19-7 17 12 9-1 7-12 1-7 9-8-2-7-9-8 2-9-2-14 23-16 0-15-3-1-12-27-25 5-13 7-3-1-1-14 11-24 1-6-3-3-10 2-20 11-15 19-10-5-5 0-24 11-33 3-8 3-4-1 1-10 4-9 14-15 2-11 19-14 13-5 20-22 7-13-7-5-12-4-35-4-24-8-16-1-4-3 16-10 29-12 24-6 35-2 15 7 10 0 5-4 11-2 20-19-7-10 0-8-17-23 7-11 14-9 8-17 1-15-10-21 0-6-4-11-17-6-5-8-3-16 3-14zM45 18l-5-3-5 0-13 5-8 12 0 9 2 2 8 0 15-7 5-6zM132 7l2 5 5 2 6 0 2 10-4 9 0 7 9 11 17 8 18 15 6 17 8 7 10 0 13-4 4-6 0-14 4-3 12-2 17-7 8 0 30-15 22-3 12-7 4-6-6-5-21 6-14-2-20 9-18-2-8-6-5 0-10 7-8 2-9-5-9 2-10-1-7-8-8-3-6-8-5-3-26-6-7-5-5 0z',
-        'M567 629l12 14 64 0 0-10-10-3-24 2-21-11-6 0-9 7zM287 398l-6-3-14 7-3 5 4 3 8-1 10-6zM-1 288l0 102 14-2 13 7 34 9 22-11 8-13 4-14 2-20-20-34-27-18-23-5-7 0-7 4-6-4zM598 103l-5-4-9 2-10-2-8-12-8-4-13 9-11-12-3-1-10 13-5 0-7-3-6-8-4-2-14 13-8 15-14 13-14 1-17 16-5 0-8-5-3 4 1 16-11 14-7 1-10-10-7 0-13 6-11-6-12 9-20 22-9 3-13-5-8-7-8-14-5-19-3 1-9 15 0 4 7 22 0 24 5 19 4 4 18-1 18 6 18 1 6 8 8 17 4 16 12 28 4 19 5 8 10 8 20 2 10 4-8 14-8 8-18 11-6 9-2 15 6 16-13 3-4 14 1 4-2 1-6-3-6 4-19 21-6 14-1 26 4 6-11 4-8 8-4-21-9-9 1-11-4-13-4-3-7 0-13 5-19-8 0-12-3-10-15-12 7-14 1-11-16-31-4-2-12 5-13 2-7 6-7 12-2 18 12 14 29 10 0 12-5 13 6 9-3 7-13 11-8 11-22-15-11 5-12-1-2 3 13 22-3 18-5 1-5-5-4 1-13-6-11-2-10 9-3 14-13 3-14 11-6 0-4 5-9 2-12 9-2-12-15-4-1-2 18-12 8-2 10-13 0-9 7-20-3-8-1-25 2-9-11-9-12-4-13-10-7 2 0-16-11-4-16-15-9-4 0 241 435 0 0-9 11 0 18-7 3-8-12-3-11 1-15-11-25-3-18 8-4-4 12-12 37-22 7-15 13-2 17-10 5-8 19-5 9-12 33-27 10-4 22-3 17-9 17-5 6-14 1-18 11-16 0-15-3-3-6 0-21 10-6 0-6-8-6-16-4-1-13 7-8 0-5-8-5-2-9 8-23 9-22 2-21 5-9-2-1-8 3-26 19-23 6-18 33-19 16-18-34-2-50-13-20-9-6-9 13-9 28-13 14-4 19-11 21-3 11 2 7-3 13 1 7 4 10-3 8 2 5 7 8-5 11 2 7-2 4-6-8-4-7-18 1-7-7-2-10-12 8-19 16-10 9-13-1-24zM204 57l7 7 7-6-2-3z',
-        'M-1 421l0 142 8 0 12-4 21-22 17-9 8-26-9-33-11-6-33-6-1-6 7-16-7-7zM206 398l-6 9 3 7 9 4 6 0 3-5 0-10-8-6zM591 437l-6-4-15-4-10-11-5-3-9 0-11-4-14 0-17 11-22 2-19 6-17 0-10-11-3-11 2-26-1-10-2-1-27 20-8 10 4 30-9 3 0 5-4 5-1 18-3 2-12-3-10 4-10 10-5 9 0 22 15 17-1 2-8 3-15 2-25 16-3 4-13 0-5-17 3-6 0-9-11-16-6-4-5 1-19-10-8 0-24 14-11 18-26-10-3 1-1 20 4 16-2 6-10 3-7-2-10 6-13-9-7-3-9 13-17 3-20 13-4 6-7 2-10 11-10 7-6 10-10-2-8-33-17-1-19-5 0 70 356 0 0-6-6-8 3-10-12-11 6-10 21-17 22-5 17-8 7-6 9-20 19-3 6-9 10-2 22-11 21-16 8-11 16-11 17-6 18-2 23-10 4-5zM-1 305l0 67 5 0 6 4 6-2 7 8 9-1 18 7 10-3 19-28 0-9-15-24-7-7-15-9-11-2-15 2zM381 269l-2 13 13 41 7 6 36 6 9 7 4 8 5-1 9-12 2-9 14-13 0-3-13-6-40-12-19-9-19-15zM594 114l-5-3-5 5-5 1-22-6-9 4-6-5-5-1-14 5-9-1-11 3-4 3-11 3-9 6-5 1-6 7-7 1-6-3-6 3-10 18-6-3-6 2-4 11-4 2-3 8-12 5-8 0-8-4-27 2-27 25-11 3-22-3-3 3 0 5 6 6 47 13 10 9 4 8 13 10 3-1 8-13 20 1 11-2 51-17 13-10 27 2 4-3 6 1 13-3 9 5 4-2 6 2 4-2 6 1 8-5 0-4-5-12-10-7-1-7 2-5 7-4 5-8 0-11 9-4 7 0 8-6 3-10z',
-        'M44 483l-30-8-15 0 0 72 18-8 28-25 4-10 0-7zM565 447l-13-15-12-3-12 0-16 7-23 2-18 7-16 3-14 0-15-9-12 21-10 5-11 15-18-2-9 2-2 3 0 9 4 8 17 13 6 14-1 5-11 10-7-1-22 5-28 17-23 9-11 0-10-4-6-8 6-22-4-19-17-9-13-1-11 7-7 15-5 5-7 2-17-4 7 22-9 12-24 5-12 6-5-1-8-7-3 0-9 5-15 3-12 6-9 7-10 14-14 13-1 7-7 8-7-3-6 2-7-1-12 1-11-12 1-19-2-8-6-3-17-1 0 53 329 0-2-18-11-14 0-9 14-16 33-25 19-1 12-4 6-6 3-11 6-10 11-5 9-1 49-23 13-9 6-10 19-16 11-2 4 3 9-8 9-1 14-5zM-1 327l0 31 13 1 23 12 6 1 4 5 5 0 4-3 11-20-7-15 2-5-9-7-27-5-13 0zM560 139l-2-3-6 1-18-4-23 3-13 6-10-1-6 7-8-1-8 7-7 2-8 11-14 5-5 8-14 11-17 5-36 1-6 6-3 7 6 6 12 5 19-3 17 6 10 0 33-10 26-15 13-1 17 3 27-6 7-18 15-22z',
-        'M2 607l-3 0 0 24 2-1 3-9 0-12zM307 632l-7-9-10-24-26-15-13-11 1-15 8-22-4-4-6-1-8 7-2 7-11 12-3 9-10 9-19 8-25 6-15 7-3 0-13-8-20 6-9 6-22 28-2 7-5 8 226 0zM35 498l-36-6 0 38 13-5 18-18zM502 457l-7-3-29 8-22 3-10 7-8 9-10 4-12 12-1 4 7 6 15 0 17-8 22-7 9-6 5 1 8-6 3-9 9-4zM51 337l-2-2-9 1-9 3-12 1-3 3 2 4 12 6 11 12 7-6 3-9-3-8zM483 178l30 1 3-5-21-2-6 1z',
-        'M291 639l-15-25-19-15-14-7-18-1-47 13-18 7-6 0-16-7-10 3-6 4-12 15-8 17 189 0z',
-        'M273 640l-13-17-24-13-21 1-31 7-20 7-15-1-16-6-10 7-4 10 1 8 153 0z',
-        'M252 641l-17-14-13-1-33 9-39 5-1 3 103 0z'
+        'QQR!644!!644!RR!-356!;SbCHHeMR!-259!!-115!RPVKS9QLPQPIRQTPP!-392!RQ]UUQTKPJIRN',
+        '!92!QSWWSVXR]N^TYJWPXSWcddRaaZUSXXVQTFQDIDQOUT_GfSa]]aOJ[LU_q[VRhdWOWTYPjPQNJIOUKOKGJHPQINLLROVSVOTOQONPBJIGK;PJWSKUM]NXRUNR9VEJ@ORQ]OVNQLHL^:WR]IPR!515!!644!RR!-83!BXKQdFXQR!-250!MTJ_NiDA>M@YJZ9`o.^IiJ[HQPGN<SPPkHkAgIR!-57!HOWJWQR!-106!BL^FWQR47K8OIOQPGRG`KVNQPLLQHW>XF_MNOFKOBaU^P`IKMPB[BXM]KMJR3WNUR`LJ<WAS@WIWBS=]dDbNoEoLjA]RuIfEg>WQTM !66!Q!-67!RR!97!ZOWSYO!43!+b4FB',
+        '!623!qEIIN<PC]>XLL?WNWKdKNDPIcG]LRPHLM?YOUMlNQAB?UMXR`VcQ^HD=>CRBULWW_UbRZNZPPQJJD;ECXG]@jLbS^XaT}XhZ^`ZcV]WcUW]fgV`IH3B2PE]OKSGAHMRD[NWR]NRM6XFQLVHOHMKODKIVDLIQIVMRNIHUJOMHMFST[IYTZMY`VUWEbQVUV^W_OVUT]NZQZUXIYQV[]ZUUZNWIUQ]I]NeY^HjW[MVCoRsLbGXQPYBIIZPTMKBRJUMQLWILFSMODIMT?JLOHTKQMMMIPHMQKTDONMRGYIHFSNGLQIb:XJJTEQLKRR!421!!644!RR!-64!MUL_LMOIKOHTK]HECKKKMQGZCbKUZCOH]LUIgJTOPJVP_QTX`]iS[LaOR!-67!LPQJSOXQR!-97!NSC_AYQOXBRFKHFR3aGYLZARGWMX@Rf5fFb>k;MLKQ5EBPNPeJ!49!QaLkAXRZLRELIQKUJELOMXFe<QGVBH>M;OO?JVFYP`C !113!!52!XW`TZ[cWXXXSVXRYV[_dcQeH]QZIUD]QmDZQ_L}D[NbDkRWNXTVNbNdFTI2RPVHXMYITBRLPYA!-46!RJ`GGGWLYGYNQHFCRMUJ^GKIUOQQMTFBRQVOQRO!-75!RT]QeYX !55!Q!-56!RR!73!`SWP[GkCYBYLPKLL',
+        '!521!!621!W^P^!119!RR5JPLSJLLTMW4>NSJ[DQFUJXMY !578!{IRAYH^OPKDKQP_HdNRIMLTE]CbOXIUMPMHGjMVOQMGADNSPZVhReO[FMFSK<ADHQP^UiUXD_BdLONHP:MHHLLRKWI^GfQ^[jRrXiWX^WWR`LXW[T`Q^pdtPeUXcccYIYKSJ]LjNGQ7HNLTHpTbOYRZUZLbKZPQSDJIBTAWVKeFWJT@NF?KIRCYNKZKNKTNcUcNYSWOUMQJWLTIFKHQDWFZEWMWDOKNJRG_FQPTRYW[DZLZK`NeRd]ccdZTP^LVNMLPOUHSJXEILRAfTW]`;TI_=fSFXGU<YKSDLNXDHDWK[PTMGWHOKRKUKFLOUP^UbO^DbPWORJLGS5B@RFKFQINNCLIIHQINESEPHULNMRR!372!!478!RSL[KaQZMPJ@LFH;NMNYQaLZRXI^YWR`GRN?IQNWN[P^DfK_@gNfKd_[QYFSK[JPKIJTIPDjBRCOQF79WEYOQQD^:SLOOHT>^CfHMMR:^1UJUNQSHVIaCTGfD`Mg<YEKMFN/N:JBQNOcHpFkLvPbY]RWN^Pg?KHRJA;YGaIZASCH=RLNGALMJOBUD !45!eMOMREWJ_R[TTZRbKWL !132!YTWWTXRT]N[RY[^dZebXdZY]R`NVLRDVO_PdKZRqCiO_KVLLM=XDP>[@PJLMRHYJTIMITHQKJJOLJMO8LKMMR',
+        '!567!!629!_a!64!RRHHO:T=GLRIY !287!!398!LODYOWVUZQ]L Q!288!R!102!aP`Yu[iGZEVDT>>07@;MKRKVLN !598!!103!MNITHPJFJNE[GFOQH`MRKOLJNPD`JbD`DSAcMRJMOVScGaKSHHKREXGLF[>iIUEMJKJDM?OSIbRVYiRkWfVVeQeXeSXZZdVc_oVfWZ]ZgT]VJaJZ@^L[PbXcEUNaSVPSLOLV?hLaQmVXGVJZN=IISGNENOKREW?JRFOHCFYDSGB3NPFWETKXK_Pe_ap]R_M`X[OYE^J^<CGWFQPU`iOeMSMMNSELGPH[OaEUD^LRNWITF[PFCNQPeFZP]ERIY>OJQ9TIGIFNEHKTRBGNBCINR!241!!435!RRI^ReKUJFOGSCG9O@ZNN_Fx<YC`PdHWJfM[Ft7]NiOdIdMXDS@^BRCOOLR=]LRLJLBNQEYJRMJMPIZ;[<T=WIPQJU8f;X@t?c@0P!-50!E>ILI`IoEaNfGhO^TYO`SYV]OZTWYZM^TYPVLJNK@SKKPHFZ?cH[EQ: !204!!57!YYYLPO',
+        'Q!421!R!142!ZR_Nh<dIZ8I1GL1LQLYBKK !206!!398!L[UY[VXRUMRHJL !591!!437!LNCNHGMOIRGNDRA^<T?XARHGOGT8QHPQ7gJ]VqIURWNWQeOTFOHVH]M[RibdQTJUCT9cOVERMAULRIGBLNMS?HJR:aGe8HOSQgVcPXHUKPHXEIKOI`AU>`NXKTH^HYL]HPJ1AQ?MR!70!!356!RRLLJUHFGXHhAiMdJYL[>fOXI]PiGhBZGcGdLePjHVM Q!305!R!67!WRXVXPYZ[QeY]Of6RIC:KKCIGPCT !381!!269!P``|YXwX[YVZWQ[FTIaEROEL*F?I?C !594!!114!MOMWMS<LIVLMMQDWIQGUNUGUIXMSLYKSLOLUHeLOLTN^NTOZFWJRJN7T7lGU<OOURWXX!47!`][VZ`]UQZEgS^P!51!A`HnTVOXS`O[WVPXTVPXSZMRNMFHKQKTMYNWJRG[NYRZLUH',
+        '!44!!483!4JCRR!72!eJo9VHRK !565!!447!ECFOFRBY;T@YBUDRCIFhHWGb@PITPUR[VZd`XaQWG]KQ<W6d;[GRHNLJX<N?AIEQGYKbMWKTANYiI_:WFXMQJKORIWCUFXIYHaD`QYKZKOLTKQFSGFS?PJLOAQR!53!!329!RP@GDRIaBt9fQ_NXLUGXH^M[Q!49!;`IXHfB^PVU[J[QaM Q!327!Rr`Sj_XSVWWRVO^>KCTMIK7MER !560!!139!POLS@N;UEXHQLYJQJYKTJ^DWMZD^AW.SLXOYXX_WfOdX]RtHmC`QdUnLY@b<',
+        'T!607!ORRkTQUIRF !307!!632!KIH:8CEGSCZ<NNLQJYPYG_O[H[?Z9XCYOREJ>XIX<oPYMZ!226!R v!498!.LRy`Me@ !502!!457!KO5Z<UHYJ[HVF_QVYXbRdJiK[LWSZLUI[N !51!!337!PPISIUFSOUTV_X^_YLUIOJ !483!!178!qSUM=PLS',
+        '!291!!639!C9?CDK@Q!-47!`@YLRBKHULVFbJd!189!R',
+        '!273!!640!EA:E=S3Y>YCQBLHYN]SZ!153!R',
+        '!252!!641!ADEQ1[+WQU!103!R'
       ],
-      pistes: 'M40 640l7-2 17 2 7-3 3-4 6-3 0-8 11-11 9-12 7-7 10-6 26-7 4 1 6 6 4 0 13-6 28-7 6-4 6-7 4-13 14-9 14-20 5-2 11 1 8 5 3 4 0 8-8 22 2 12 15 11 10 4 15 2 11-3 23-13 20-14 27-13 12-9 8-12-8-9-8-19 10-6 14-16 6-3 8-24-10-24-8-14-1-7 4-8 17-17 13-17 4-11-1-9-6-6-7-4-30-6-6-3-14-33-4-18-6-10-11-8-5-9-8-6-7-2-19 1-15-4-19 3-4-2-6-12-3-28-2-3M341 311l-4-6-12-10-19-13-23-10-5 0M92 147l11 5 1 7 3 8 10 16 7 8 5 2 1 8 5 9 14 7-1 5 2 8 0 20 2 17 9 30 5 48 6 9-3 3-10 24-1 47 5 9 22 19 11 6 1 7-3 2-9-2-4 4-10 3-6 6-17-3-3 2-3 4 4 9 13 14 7 9 4 22-1 3-6 0-6 4-23-3-7 16-7 5-7 1-17 13-10 13-8 14-9 11 1 6-3 9-22 3-11 6M396 534l4 8-2 8-4 5-10 6-21 6-25 25-7 14 1 3 16 8-1 10 9 7 4 6M380 640l3-10 14-4-5-6-1-3 11-9 27 0 13 8 21-4 10 2 1 7-7 11-5 3-14 5M455 640l13-3 14-10 6-2 14 1 10-5M513 621l13-7 14-15 16-11 8 0 3-9 3-2 15 2 14 12 3-1 7-11 10-1 3 3 5 9 3 2 2-1 4-13 4-6M481 640l1-4 6-3 10-1 13-8 2-4M513 620l12-8 10-18 11-10 6-17 7-9 5-3 6 0 10 3 15 8 17-2 15 4 4-5M234 134l-10 18-3 19 9 31 3 18 8 19 10 14 12 12 15 7 6 7 1 3-16 3-14 25-15 2-6 8-10 0-10-3-13 8-4-3-3-5M194 317l-4-8 0-5 8-21-1-7 7-15-2-10-2-19-7-21-8-29 0-12-6-12-1-19 1-14M640 369l-37 23-16 12-5-2-5-14-2-10-2-2-8 16-13 9-10 1-9-5-35 15-21 4-15 7-14 1-4-2-5-6-4-9 1-41M325 640l-5-16-10-9-4-17-1-8 2-4M539 197l-28 7-17 2-13 4-9 8-6 4-42 17-36 5-6 9-1 12-4 3M74 0l3 11 9 6 1 6-22 45-1 7 4 17 12 22-1 26 5 15M239 313l0 11 7 2 1 6 5 4 1 3 0 10-6 22 3 27 3 12-10 11-10 7-5 16-13 22 2 12-12 12-5 9-3 0-4-7-5-3 0-5-2-2-10-6-7 1M181 40l13 15 12 3 8-1M513 620l8 12-3 8M513 621l5 1 9 6 3 12M587 640l-3-8 6-3 6 2 14 9M83 158l-1 6-4 6-8-2-7 3-11 1-9 2-3 6-2 8-6 7-4 10 1 21-2 4-3 0-5-12M18 218l-6-12-9 5M0 606l4 0 3 2 2 15 3 7 11 7 2 3M195 318l-8 6-4 6-9 16 3 10-6 4-6 9M217 149l8-24 10-9M619 174l-1 4 0 3 11 4 6 4M601 45l-8 9-1 8M26 231l0 3-3 4 1 2 10 2 11-3 3 5M390 243l1 8 3 4 11 8 7 3M191 203l-8-3-10 3-16-2-7-6-3 9 1 6-5 2-7-1M625 162l-1-3 7-12-1-8-2 1-2 7-3 5-2-18M89 132l0-8 5-8 3-11 0-10M251 110l-1 7-15 16-5 14 0 12 7 18 8 11 11 41 2-1-1-14 1-22 9 43 5 7 8 5-6-7-2-6 0-45M148 10l22 13 10 17-1 5 6 8 8 6 9 3',
-      routes: 'M524 0l-45 3-18 15-14 16-17 12-27 9-35 8-17 11-31 6-17 8-7 5-17 1-43 22M235 116l-34 10-27 0-15-6-8-1-9 7-15 6-14 14-20 2M582 83l-7-4-6-21-3-4-3 0-2 4 3 6 5 25 5 9 8 4 1 3-5 0-18-9-14 6-12 1-11 7-15-1-2 3 16 3 15 0 13 9 15 2 10 3 3 4-2 8 2 2 4-1 3-8M179 125l-4-29 0-14-15-14-15-10-8-12-2-6 8-19-3-3-12-2-5-16M638 135l0 9-18 24-1 6 7 0 14-11M640 30l-16 9-16 16-4 6 2 3 11 2 11 5 3 16 9 9M608 64l2 5 7 2 3 5 1 25 5 19-1 2-3-1M610 25l-16-4-11 1-11 4-16 11 3 1 19-6 7 1 3 2 1 8-10 14 0 20 6 8 15 0 5 3 16 25 2 16-6-6M640 239l-6 4-27 10-2-1 24-14 5-5 6-18-2-4-8-7 5-8 0-7',
+      pistes: '{!640!YPdTYOUNXORJ^G[FYK]LmKVSXXVR`LoKXNXKVEaIa>WP^SZWUVRZJiT_b^]VbT^OjEgDnE_IZFJIJ?]LaBXOZ:H:JDQKVJdA`AVGQILLKN4LLOD1N@LHGJMIJLKP?SCN?UNPLFO6PO !341!!311!NLFH?E;HMR !92!!147!^WSYUZ]cYZWTSZW[aYQWTZRgTd[qW!48!X[OUHkQ!47!W[if^XSYOTIPNVHULXAOOTOVV[`aY[ViQULRLV;OKcKWKSA`H`JaI^SXO[<UGX !396!!534!VZPZNWHX=X9lKaSUcZQ][YVX !380!!640!UHaNMLQO^InR`ZhN]TSYK^MUDW !455!!640!`OaHXPaS]M !513!!621!`KaCcGZRUIUPbTa_UQYG]QUUW[UTTQVEVL !481!!640!SNXO]Q`JTN !513!!620!_J]@^HXAYIWOXR]UbZdPbVVM !234!!134!HeOf[rUeZf]a__bYXYSUBUDlCTLZHRHOEZNOOM !194!!317!NJRMZ=QKYCPHP?K=J5RFLFQ?SD !640!!369!-jB_MPMDPHPPJcE[HSIM/b=VCYDSNPMLNIS) !325!!640!MBHINAQJTN !539!!197!6YATEVIZLV(d.WL[Q_NU !74!RU^[XSX<!45!QYVd_iQmWb !239!!313!R^YTSXWVSUR]LiUnU_H^HYMcEiT_F_M[ORNKMORMPPHLKS !181!{`b_UZQ !513!!620!Z_OZ !513!!621!WS[XU_ !587!!640!OJXOXTa[ !83!!158!QXNXJPKUGSITOXPZLYN]ShPVORMF e!218!LFIW R!606!VRUTTbUY^YTU !195!!318!JXNXIcU]LVL[ !217!!149!Z:]I !619!!174!QVRU^VXV !601!!45!J[QZ m!231!RUOVST]T^OUW !390!!243!SZUV^ZYU !191!!203!JOHUBPKLO[SXMTKQ !625!!162!QOYFQJPSPYOWP@ !89!!132!RJWJUGRH !251!!110!QYCcMaR_YeZ^^|TQQDS<[!43!WYZWLKPLR!-45! !148!]i`]dQWXZZX[U',
+      routes: '!524!R!-45!U@bDcA_7[/ZA^3XAZKWAS!-43!i !235!!116!0]7RCLJQIYCXDa>T !582!!83!KNL=ONORPVUXWlW[ZVSUMR@IDXFSGYCQPUcUbR`[bT]UUVPZTTVQUJ !179!!125!N5RDCDCHJFPLZ?OOFPMB !638!!135!R[@kQXYRaG !640!qB[BcNXTU^T^WUc[[ !608!!64!TWYTUWSlWfQTOQ !610!lBNGSGVB^USfLYSUTSZHaRgXZbRWUclTcLL !640!!239!LV7]PQkDWMX@PNJKWJRK',
       eau: ''
     },
     esteron: {
       fond: '#d9d2bd', teintes: ['#5b7048', '#55704b', '#5f7a52', '#6b855a', '#799064', '#889b70', '#98a67d', '#a9b18c', '#bbbd9d', '#cdcaaf', '#dedac4'],
       niveaux: [
-        'M-1-1l0 644 486 0 0-7 4-6-1-11-6-10-1-7-10-24-10-4 9-6 0-7-5-6-8-2-7-10 9 0 3-3 1-9-3-4 7-5 5-10 1-12 7-16 20-29 12-12 3-8 1-15-11-13-6-1-6 3-6 0-7-3-2-3 3-2-5-8-3-14 11 19 22 3 12 8 6 23 16-2 10 7 7-3-3-8 8-1 10 9 1-1-15-35-136-188-21-33 34 36 4 0 6 8 13 8 33 37 8 3 11 25 47 55 1-11 4-12 5-9 5 1-3 36-8 0 17 25 19-34 7-19 39 7 0-334zM589 310l8 4 0 4-7 20-8 13 0-9-5-7-1-8 7-15z',
-        'M296-1l-3 9 12 10 5-1 14 8 5 0 5-5 16 12 13 0 3 2-1 12 2 8 6 5 10 26 11 8-1 9 8 12 9 19 22 26 18 0 0 11 17 13 10 17 9 10 18 38 14 14 11 15 2 6 4 4 18-1 16-6 4-8 24-23 21-51 9-12 1-8 10-23 5-4 0-152zM-1-1l0 644 468 0 0-4-6-3-3-5 5-9-2-16-17-4-9-11 1-7-10-4 9-14-15-25 12-9 0-6 8-4 15-24 8-23 9-17 26-25 6-11-4-2-17 5-21-11-5-8 1-13-3 1-5 9-13-2-7-5-1-4-5 0-6-4-4 0-9 5-16 1 20-19 6-10-4-10-13-6-1-3 9-7 7-10-7-18 0-5 3-7 8-46-1-25-2-8-6-4-27 1-11-5-11-1-8-3 3-15-16-14-5-19-1-45-3-5 0-6-5-6 0-13 4-7 0-8-5-10-11 1-6-10-10 0-1-4-8-6-9-4-10-18-20-2-7-11-11-2-8 4-11-9-19 0-3 3-3-3z',
-        'M346-1l-2 11 6 8 7 2 10-4 5 8 9 6 1 4-4 8 5 8-1 7 8 4 1 12 13 11 19 38 4 4 3 9 3 5 13 7 14 1 1 7 9 15 35 39 2 8 11 15 0 11 19 6 6 10 4 2 8-1 22-15 12-14 9-18 13-39 8-9 4-10 8-31 12-5 0-120zM-1-1l0 644 441 0-1-8-11-18-20-16-4-15-13-14 1-20-8-9 0-3 11-9 18-31 25-18 15-35 9-15-7 1-7-6-20 1-12-3-16 0-10-9-38-11 16-22 20-15-3-9-14-10-5 0-1-3 7-8 14-9 4-21-3-10-8-9 0-10 3-6 13-2 5-4 5-25-5-8-11-5-15 6-10-5-30-4-4-3 2-13-7-18-9-9-4-12 0-19 5-19 0-17-10-24 1-21-8-5 0-5-12-2-4-7 1-4-4-3-10 1-10-7-13 1-14-9-15 4-8-13-8-4-12 0-16 5-4-4-4-20z',
-        'M384-1l5 15 11 10 5 8-14 12-1 4 3 2 5-2 6 3 1 16 12 8 2 11 11 12 1 8 9 11 5 14 4 2 11-5 6 0 17 24 20 21 69 34 9-1 5-21 12-25 9-6 5-9-1-10 6-21 19-11 0-14-4-10-7-42 7-7-5-20 1-11zM-1-1l0 644 407 0-2-15-17-18-7-19-18-11-16-25 22-28 16-31 17-19 22-14 2-9-3-3-4 0-9 4-26 1-10-12-14-11-3-9-8-4-10 1-15 6-9 1 8-20 11-18 15-10 9-2 3-4-23-31 11-10 13-2 5-5 2-9-16-19-17-9-16-16-4-8 3-21-13-9 5-14-5-7-2-18-8-14-2-11 3-27 7-16 0-6-13-31 4-10-20-17-16 1-17-9-29 5-11-12-3-9-5-3-8-1-9 5-11-2-8-11-3-15-6-6-2-8z',
-        'M404-1l2 4 13 4 14 17 9 3 4 8 24 24-7 18-2 14 5 8 19 11 8 24 28 27 40 18 6 1 16-21 4-11 9-5 2-8 5-4-2-12 1-12 14-14-9-15 5-23-11-23 1-4 14-11 2-9-3-9zM-1-1l0 644 373 0 4-8-1-8-9-8-13-3-8-5 1-9-6-5-1-8-11-9-1-10-11-7 5-19 25-23 24-39 0-4-17-9-5-13-15 3-7-3-7-13-7 0-9 5-9-2-17 1-18-7 7-6 22-7 15-12-1-12 4-10 9-4 4-15-7-17-10-13 6 0 11-5 5-7 7-4 3-9-4-10-34-34-3-9-1-14-9-11 3-14-3-11 0-15-7-21 4-39 10-13-7-17-9-6-20 2-9-12-8-1-7-6-38-14-13-17-21-1-16-19 0-11-8-9-7-18z',
-        'M443-1l1 3 14 3 13 8 9 14 12 11 4 9 1 15-10 12-2 8 5 9 13 8 0 15 5 10 10 7 13 17 14 3 14 6 6-1 10-7 2-7 8-6 7-11 2-13-7-6 6-13-7-16 8-21 0-8-7-16-11-6 0-7 6-6 14-1 4-7 0-6zM54-1l0 4 14 28-3 6-6 1-60-11 0 616 333 0 1-12-9-10 1-10-17-22-18-18 8-19 1-11 4-12 14-16 9-2 2-4-13 0-3-2-4-10 1-12-2-8-6-7-6 2-1 13-3 4-11-1-15 8-7-1-15-13-7 0-2-2 6-34 14-19 20-13 3-11 10-17 3-11-6-11 2-6-1-5-14-13 11-3 8-5 8-9 3-8-4-10-29-31-6-14-10-10 4-11 0-16 9-18-4-17 0-16 4-8 0-5-20 2-9-5-12-29-25-26-12-6-13-15-23-8-14-15-12-8 0-12-17-33 0-3z',
-        'M246 194l-7-2-14 4-4 3-2 6 5 7 8 0 12-9zM151 103l-3 28 16 20 8 3 12-2 3-17-7-8-12-24-3-1zM564 97l-9 2-5 6-11 6 1 5 7 4 7 9 9-3 5-9-1-10 2-6zM-1 49l0 92 5 3 12 15 6 11 30 38 6 12 3 13-1 13-10 9-25 12-26 4 0 372 307 0 2-9-4-8-30-22-11-25 0-5 6-10 4-13-2-12-20-7-20 4-13-8-4-6-7 6-4 0 2-9-2-15 3-19 14-28 2-15 5-8 2-10 13-17 15-12 4-9-1-8-8-6-1-14-10-9-18-3-13-6-16-3-31-12-13-10-17-7-28-19-19-17 0-5 5-5 23 2 25 11 33 31 9 3 11-1 6 3 10 0 5 6 11 5 6 0 7-3 11-12 3-7-1-6-14-13-17-27-25-23-6-24 1-10-17-24-6-1-9-7-8-2-21-19-13-6-30-22-14-14-13-27-11-12-18-8zM494-1l1 3 10 8 4 8 10 10 8 30 8 14 13 6 4 0 9-5 17-26-8-9-12-4-18-15-2-20z',
-        'M-1 309l0 334 273 0-7-16-16-15-3-15-12-14-11 7-4-2-9 2-9-8-3-10-9 1-8-3-8 6-4 0-2-3-2-34 4-8 13-11-11-17 0-12 9-5 14-16 2-13-4-7 0-5 10-33 0-11 11-26 0-4-7-4-10 3-15-13-36-13-11-6-35-27-33-17-43-1zM-1 70l0 6 6 5-3 17 5 9 31 37 8 13 18 15 11 19 18 15 15 2 15 19 14 3 21 9 15 17 4 0 2-8-7-8-6-23-25-25-20-9-4-4-5-14-10-9-17-11-33-29-14-28-1-9-7-5z',
-        'M23 323l-8 6-11 21-5 2 0 291 228 0 2-6-3-2-14 0-6 3-10-2-6-9 2-5-2-5-22-3-15 9-13 2 4-11 1-17-9-10-7-19-1-10-11-25 9-23 2-17 9-11-8-28 8-8 11 0 0-10 9-13-2-5-13-6-4-5 7-14 1-8-5-5-3-10-20-13-21-19-27-16-17-7-9-1z',
-        'M41 342l-10 6-6 13-1 10-4 7-7 4-14 3 0 258 111 0 0-13 6-14 2-12-6-12-1-16-13-26-4-32-7-12 0-36-4-10-14-9-1-7-13-21 0-9 3-10 22-17 15-7 1-6-10-12-16-8-4-6-17-6z',
-        'M24 522l-9 6-13 18-3 1 0 96 82 0 7-19 2-12-14-32-5-5 0-16-4-5-9-4-3-7-13-1-5-3-1-4 6-9-1-2-10-4z'
+        'QQR!644!!486!RRKVLQGLHQKH:HN[LRKMLJPKH[RUOSIONYMWHSFYBg5_FUJSCGELQLULRKOPOUPMJOD^fiU_ZXjcP]YYOOJZQ][SQC/!-136!!-188!=1uwVRXZ`ZtxZU^l!47!!55!SGVFWIWSOwJRdlf0Y?zYR!-334! !589!!310!ZVRVKgJ`RIMKQJYC',
+        '!296!QO[_]WQaZWRWMc_`RUTQ_TZXW]m^ZQ[Z_[fimeRR^d`]d[]eyaa^bTXVVeQcLVJk;h!-51![FSJ];WNR!-152! QQR!644!!468!RRNLOOMWIPBANIGSKHN[DC9_IRLZNb:Z;[Am9XGNPAW=GMJSEOSM[EPKMQNMRLNNRIWBSg?XHNHELQO[KYHK@RMUKZ!-46!Q9PJLN7SGMGQJOUCBDM?Q!-45!OMRLMLREVKRJMHGSLHHRQNJLINH@>PKGGPJVGI?ROUOO',
+        '!346!QP^XZYT]NWZ[XSVNZWZQYZVS_`^fyVVU[UW`YaSSY[bvzTZ^bR^fXX]VTZQiC_D[@`+ZIVHZ3_MR!-120! QQR!644!!441!RQJG@>BNCEDS>JIRO^Ie3l@b/[CKSKL>SFOBRHI,Gc<gCOIDHMRQOYJaIV=OHJIRHUL`PWNW9MJGMCXHM4NNOTEK@IINFR?W?RAH:S=JMRMFPNKSNNOHSHKESDICVJEJNFRBWNNN>',
+        '!384!QWb^]WZD_QVUTWPXUSc_ZT^^_SZ[^WaVT^MXRdkgh!69!u[QW=_9[LWIQHX=fGRDNHK(YKM>SG QQR!644!!407!RPCA@K?@GB9i6c3d?iDTIOONRIV8SHFDGOIJNHSCXISZ>^@bH[PUN;3^H`PWMTIB?AIBBNJU=EIWDMKP@JDPGU7YBRLE3VH>ABSAI5WGFOIMOJQIWGPJGOCLLPJ',
+        '!404!QTV`Vad[UVZkkKePaWZf^Zkon{eXSc=VG[MTJWNPFSFaDICW;G;SNaGTIOI QQR!644!!373!RVJQJIJEOJMSILMQJGIQHGKW?l;k+RNAIMECUKOKEKRIWIPAS@KYLiKbFQFVH[NVCKAHEXR^MWKYNUINH00OIQDIGUDOGRCK=V+]EKAIL>TIFJQKL,DEA=QB?RGJIK@',
+        '!443!QSUaU`Z[a_^V[SbH_PZW[`ZRbW]]Y`daUaXXQ]KTKZLYGTEKLXEKBZ=RJKBGLRKXLaQVKRL !54!QRVaoOXLS!-60!GR!616!!333!RSFIHSHA<@@Z?SGVFaB[PTNEROPNHSFPJLKLTQ`OVGQCZKQCEKRPPX0a?gEUG]AUGLGTLQMDE^OZMZIUJNH53LDHHVGRB[@NARBVJRM>TIMF598FLEC;JDCFJRFA1RO',
+        '!246!!194!KPDVNUPXWYZR_I !151!!103!OocgZU_PUAKJF:OQ !564!!97!ITMXGXSWYVY[[OWIQHTL Q!49!R!92!WU_bX^qyX_U`Q`H[9_8VR!372!!307!RTINJ4<G9RMXHVEPF>K>VEJNLKXNRTIPCU?a6TCWJTH`AbFVIQJJLQDHI@OELBO3FEHAK6??ARMWMjTl^tr[U^QXU]RWX^WXRYO^FUKQLDEA79;L:SHA:LQIKJP=?EL4<DDE7GF@J !494!QSU]ZVZ]]ZqZa`XVR[Md8JIFN@CP>',
+        'Q!309!R!334!!273!RKBBCOCFDGYNPITIJOHISJOJXNRPOP0VJ`GGARF[MaBTENKRM]1RG^8RNKNHUCE.EGL/71A!-43!Q Q!70!RXXWOdW[rxZ`eb^febbTbfaUh[bdVRTJKJL;99>INNMDHIAG15D6QIKM',
+        'j!323!JXGhMTR!291!!228!RTLOPDRLUHPLITMPM<OC[ETVGSAIHK?QHG9[;TA[GJ6ZJ^RRH[EPMELNMYDSJMMOH>E=?7BAKIQ',
+        '|!342!HXL`Q]NYKVDUR!258!!111!RREXDTFLFQBE8N2KFR.NHDIQKE=RIUHiAbKSLHFBJNLAL',
+        'k!522!IXEeOSR!96!!82!RY?TFD2MMRBNMINOKEQMOQNXIQPHN'
       ],
-      pistes: 'M612 640l-14-101-8-36-6-20-9-22-11-21-13-18 0-4M215 328l1 3 6 1 19-2 8 2 17 0 17 3 8-3 16-8M89 22l4 8-5 9 0 4M560 434l-12 4-10-6-7 0-8 3-16 20-8 13-17 21-3 8 2 22-7 18-2 12 7 16 1 5M0 288l9-12 31-10 17-11M0 527l5-12 26-14 11-10M42 491l4-9 7-7-2-16M446 35l9 6 10 19 0 5-9 18 0 8 5 14 12 13 1 5M468 113l2-2 12 1-9-15-2-8 6-19 6-6M69 505l-25-12M418 640l-3-5 1-3 4 2 5 6M586 337l-8 17-9 6-7-3-12-15-1-4M406 15l13 18-6 11 0 13 7 8M517 21l12 0 6 6 10 5 9 13-1 8M371 440l11 14 17 3 6 3 1 3M404 489l21-20 5-12M377 90l-8-12-17-16 1-2M401 323l1-5-3-4-3-10-2-15-2-5M214 239l-6-10 3-5 6 1 15 8M407 14l-10-5-4-5-1-4M393 540l9 3 5 5 8 2 6 7M423 170l-9-14 12 7M345 195l-6-14 11 6 4-1M550 94l-4 4-10 4-10 7M442 444l4 0 5-2 11-13M562 247l-10 0-2-1 1-2 10-2M249 533l-9-1-2-2 2-5 6-1M453 454l0-9 5-8-1-3M359 250l3-15M511 640l-3-26-3-5-10-9-4-5-6-33-6-12 0-8 9-23 1-8-2-12 3-7 30-42 10-4 15 2M602 640l-13-39-5-21-1-15-11-55-19-41-10-26-11-11M213 194l2-6 11-3 10-9 0-5-6-10 1-3 2-1 7 4 5-1 11-11 8-12-1-4-16-9-13-14 1-5 7-7-3-3M437 236l-4 3 0 2 34 47 9 13 17 21 26 39M14 551l6-10-1-2-7 2-12 10M0 592l18 6 8 0 4 4M78 223l5 8 6 3M346 607l1-8-5-4 0-9-6-7 3 1 10 9 7 2-4-5-7-13-2-12 6 6-1-9 8 8M460 50l3 12-19 20-4 1M144 564l10 12 3 16 2 1 7-24-1-18 1-10M621 75l3-11 5 14 2-1 2-9 7 10M177 478l-3 3-7-1-2 1 0 8-4 10 3 7 12 14-7 7M0 486l21 4 8-3M437 2l21 10 1 8 6 7-9-3M527 401l1 4 10 6 7 6 1 5 0 8 3 8M362 435l19 20 5 2 5-2M285 640l-6-12-9-7M389 455l5-1 1-2-10-1-6-10M446 258l-6 3-5-2-2-4 0-13M34 489l-6-2-3-6-4-9 1-8M416 580l7 7 3 8 8 5M72 249l10-19M586 589l11-5 8 5M563 502l9 12M372 315l2-1-1-6 5 0 1-2-1-7-5-6-19-15-6-9-3-6M88 44l12 25 2 7 4 8 0 7 12 18 5 1 7-8 7-1 9 0 9 10 5 10 8 3 10-2 3 3 5 8 0 9 2 6 7 7 0 3-11-4-5 0M248 500l3 4 1 8-10-5-12 2-8 8-6 9-7 5-2 9',
-      routes: 'M60 250l-3 6 21 22 24 15 33 29 32 20 16 6 13 11 13 1 9 7-1 7-11 21-4 5-1 8-7 13-1 11-7 10-1 14 2 8-2 5-7 9-10-2-7 1-8 14-4 17-6 13-3 11 3 9-1 18 9 22 1 29 3 0 16-8 16 8 7 0 2 11 8 3 5 6 6 2 11-3 23 11M343 112l9-5 9 6 14 33 14 26 146 196 2 9-4 20M248 0l10 7 13 3 9 18 9 11 11 6 8 2 8 8 10 3 8 19-3 9 0 7 5 16 6 6M640 122l-6 5-13 32-13 16-11 32-7 11-23 22-8 2-13-2-4-6 3-5 21-6 18-8 7-37 6-17 12-15 3-31 3-5 12-8 2-4-1-6-7-17-3-21-11-21 2-6 7-4 3-5-2-18M209 322l-15-7-21-6-32-32-30-16-9-3-11 0-17-9-15 1M59 250l-24 5-10 6-22-1-3 2M640 178l-19 31-6 16-4 19 0 10-3 7-30 26-32 10M545 297l-7 3-5-1-6-3-10-12-9-7-8-18-11-17-13-37-7-10-17-19-6-3-5-9-15-1-16-17-22-40-2-10-9-6-2 1M572 371l3-1 2 8 32 54 13 7 9-1 9-4M620 640l-14-105-12-47-24-61-9-18-19-16-2-16-3-4M124 600l-6-9-3-16-14-28-6-29-9-17-1-27-5-11-7-5-9-2-32 7-12 1-20-8M542 399l2 10 16 20 14 24 15 36 11 44 14 107M566 0l-7 8 0 12 20 17 4 11-1 5-14 19-2 11-5 5-5 2-16-10-9-11-12-45-6-7-8-17M416 580l1-3 13-10 3-8 5 7 1-7 6 4 13 1 0 3-6 5 3 3 24-6 3 19 5 12 16 14 2 26M376 379l9-11-1-3-9-5-10-1-11-4-1 2 5 7-2 3-25-20-2 2 4 12 0 6-6 0-5-11-4-2-10 25-9-7-7-12-3 3-5-3-1 10-9-14-4-4-3 0M352 405l25 9 22 18 18 3 17 0 5 4 4 7-14 25-26 16-14 15-28 41-10 9M377 342l1-2 11-6 3-26-4-11-9-10-8-21-10-15-5 1-16 16-1-2 3-12M0 231l14 1 3 6 13-4 0 12 22 5M548 228l6-16-2-6-49-36-25-34-5-15-23-6-11-32M287 504l9 6 7 10-9 10-13 40-4 4-1-3 5-28 0-17-4-5 0-4 3-1 5 6M640 196l-15 31-13 51-6 9M160 454l-14-11-4 0 3 12-2 13 2 14-7 53 5 20M349 554l6 11 5 4 3 9 10 6 6 8 6 17 10 16-2 15M572 367l17-20 17-45 4-7M545 84l9 3 6 0 2-2-2-10 5-15-12 6-7 0-3-4 10-4 0-5M391 578l-9-7 5-13-1-5-13-8 17-28M313 547l0-4 13-21 22-21 9-17M437 583l2 1-2 5 1 3 9 0 5-3-4-10-10-4 15-12M509 279l-1 6 3 7 34 43 4 3M98 258l26-1-9-6-10-3-16-14M402 196l-21-34-7-14-1-7M343 113l-2 3-3 19 2 29 4 15 11 10-1 17 28 11 25 1 4 5 3 14-6 35-4 8 0 5-6 18 1 15-4 6-4 13-9 2-5 4 3 6 10 8 3 12-23 14-8 10-10 9M273 382l1-14-3-10-5-7-29-16-20-1-2-7-5-5 11 1 7-5 7-14 0-19-12-34-12-16-9-6-4-6-1-8 2-4 11 4 5-3 0-3-3-17-3-7-9-8-5-19M0 159l14 13 24 37 10 24-2 20M332 640l2-9-9-12 3-10-21-43 6-20 15-13 21-24 12-10 14-20 31-16 0 3-10 11-10 17-8 25M290 640l-5-14-12-11-6-9-5-13-2-18 6-9 5-16-5-11-19-7-17 4-14-8 6 9 3 13-2 3-5 4M431 0l7 15 7 7 1 13-6-5-21-7-19-16-4-7M404 640l0-16-9-18-1-23-8-15 6-10 2-9-1-9 5 8 9 3M551 114l5 4 10-2 3-16-2-5-12-3-2-3-3 6-14 2-5-3-10-12',
-      eau: 'M534 449l-5 5-7 2-3 2-3 8-12 16-6 11-2 3-4 8 2 2 7 0 3 2-2 6-8 4-1 6-9 18 1 8 5 8 4 21 10 1 2 3 2 9-10 2 0 2 8 8 4 6 2 6 0 18 3 6 81 0-2-2-2 0 4-7-1-1-1 2-3-1 1-3 2 0 0-6-4-6-5-15-3-3-2-22-4-17 1-13-3-6-3-17-10-25-3-16-6-8-6-4 3-2 1-2-6-14-2-2zM525 380l-2 14 5 0 0-14zM589 316l-3 0-5 14 1 2 4-3 4-11zM571 299l-6 5 2 3 1 0zM254 0l8 4 8 4 18 16 6 10 26 20 10 6 15 17 6 9 5 4 5 10 1 8 5 8 1 7 7 16 17 31 8 6 2 10 32 40 10 12 11 18 35 44 4 8 47 62 7 14 8 10 2 5 7 9 13 28 2 2 14 34 10 38 6 30 5 34 3 12 6 54 10 0-3-3 0-5 6-18 3 6 0-182-5 2-12 2-3 3-2 1-6-9-7-7-27-48-42-56-16-20-12-12-10-22-6-5-2-5-6-4-6-10-14-18-20-18-14-17-11-19-13-28-13-22-15-32-6-4-6-10-14-12-6-8-5-1-15-16-22-18-7-7-9-6-6-12zM635 596l0 3-3 3 0 2-4 2 0-2 4-7zM610 520l10 13 0 22-2 8-2-1-1-14-5-20-1-6z'
+      pistes: '!612!!640!D!-101!J.L>I<G=E@RN !215!!328!SUXSfPZTdRdUZOcJ !89!iVZM[RV !560!!434!FVHLKRJUBgJ`AhOZTiKeP_YcSW R!288![FrHdG R!527!WFmD^H }!491!VIYKPB !446!v[X]fRWIeRZWa_`SW !468!!113!TP_SICPJX?XL !69!!505!9F !418!!640!OMSOVTWX !586!!337!JdIXKOFCQN !406!b`eL^R`YZ !517!h_RXX]W[`QZ !371!!440!^adUXUSU !404!!489!h>WF !377!!90!JFABSP !401!!323!SMONOHPCPM !214!!239!LHUMXSbZ !407!aHMNMQN !393!!540![UWWZTXY !423!!170!ID_Y !345!!195!LD^XVQ !550!!94!NVHVHY !442!!444!VRWP^E !562!!247!HRPQSP]P !249!!533!IQPPTMXQ !453!!454!RIWJQO !359!!250!UC !511!!640!O8OMHINML1LFRJ[;SJPFUKq(]NbT !602!!640!E+M=QCG!-55!?)H8GG !213!!194!TL^O]IRMLHSOTQYVWQ^GZFQNBIEDSMYKOO !437!!236!NURTu!47![`dhmz a!551!XHQPKTF] R!592!eXZRVV !78!!223!WZXU !346!!607!SJMNRILKUS][YTNMKEPFXXQIZZ !460!!50!U_?gNS !144!!564!]_UcTSY:Q@SH !621!!75!UGWaTQTIY] !177!!478!OUKQPSRZN]UY_aKY R!486!hVZO !437!Th]SZXYIO !527!!401!SV]XYXSWRZUZ !362!!435!fgWTWP !285!!640!LFIK !389!!455!WQSPHQLH !446!!258!LUMPPNRE u!489!LPOLNISJ !416!!580!YYUZZW !72!!249!]? !586!!589!^MZW !563!!502![_ !372!!315!TQQLWRSPQKML?CLIOL !88!!44!_lTYVZRY_eWSYJYQ[R[]W]ZU]PUUWZR[TXYYRUGNMR !248!!500!UVSZHMFTJZL[KWP[',
+      routes: '!60!!250!OXhikbtpsgcX`^`S[YQYGhNWQZK`Q^K]QaTZPWK[HPKSJaNdL`O^U[Qe[iSpURcJcZYRT^ZUWXXT^Oj^ !343!!112![M[Xatam!146!!196!T[Ng !248!R]Y`U[e[^^XZTZZ]UZfO[RYWcXX !640!!122!LWEsEcGsK^;iJTEPNLUMhLeJY-XA_CU3UM_JTNQLKAO=G=TLYNUMP@ !209!!322!CK=L224BIOGRAICS !59!!250!:WHX<QOT !640!!178!?rLcNfR]OY4m2] !545!!297!KUMQLOHFIKJ@GAE-KHA?LOMICQBA<*PHILPS !572!!371!UQTZs!54!`Y[Q[N !620!!640!D!-105!F!-47!:!-61!I@?BPBON !124!!600!LIOBD6L5IAQ7MGKMIP2YFS>J !542!!399!T]cgakbw^!44!a!107! !566!RKZR_gdV^QWDfP^MWMTBHIGF!-45!LKJA !416!!580!SO`HUJWYSKXV`SRULWUUkLUfW_caTm !376!!379![GQOIMHQGNQTWYPU9>PTV_RXLRMGNPHlIKKFOUMOQ]IDNNOR !352!!405!l[ieeUdRWVVYDl8cDb6|H[ !377!!342!SP^LU8NGIHJ=HCMSBcQPUF R!231!aSUX`NR_iW !548!!228!XBPL!-49!.90MC;LG2 !287!!504![XY]I]E{NVQOW6RANMRNUQWX !640!!196!CrE!51!L[ !160!!454!DGNRU_P`TaK!53!Wg !349!!554!X^WVU[]XXZXd]cPb !572!!367!d>d!-45!VK !545!!84![UXRTPPHWCFXKRON]NRM !391!!578!IKWEQMEJd6 !313!!547!RN`=i=[A !437!!583!TSPWSU[RWONHHNbF !509!!279!QXUYu!43!VU !98!!258!mQILHOBD !402!!196!=0KDQK !343!!113!PUOfTpVb^]Qdo^lSVWUaLvNZRWLeSbNXN`ITMVUX]ZU_;aJ]H[ !273!!382!SDOHMK5B>QPKMM^SYMYDR?F0FBILNLQJTN^VWOROOAOKIJM? R!159!a`kx]kPg !332!!640!TIIFUH=!-43!X>bEh:_Ha>rBRUH^HdJl !290!!640!MDFGLIMEP@XIWBMG?KAVDJX[U`PUMV !431!RYbYYS`LM=K?BNK !404!!640!RBI@Q;JCXHTIQIWZ[U !551!!114!WV]PUBPMFOPOOXDTMOHF',
+      eau: '!534!!449!MWKTOTOZFcL^PUNZTTYRUTPXJVQXIeSZWZVh]STUT[HTRTZZVXTXReUX!81!RPPPRVKQQQTOQSOTRRLNLMCOOP<NASEOLOAH9OBLJLNUPSPLDPP !525!!380!PaWRRD !589!!316!ORMaSTVOVG !571!!299!LWTUSR !254!RZVZVecX]mg]XbdX[WVW]SZWZSYYcdrZXT]s{]_^ev!44!VZ!47!!62!YaZ]TWY[`oTTau]yXqWuU_X!54!]ROORMX@UXR!-182!MTFTOUPSLIKK7!-48!(!-56!B>FFH<LMPMLNLHD@>@DAG?E6E<C2LNLHDFLJMQCB<@KKILLF !635!!596!RUOURTNTRPVK !610!!520!]`RiPZPQQDM>QL'
     }
   };
 
@@ -500,9 +514,9 @@
   /* d’un polygone à une courbe : on passe par le milieu de chaque côté, les sommets deviennent des points de contrôle */
   function courbe(d, ferme) {
     var s = '';
-    d.split('M').forEach(function (m) {
+    d.split(' ').forEach(function (m) {                         /* un caractère par nombre, de −42 à 42 ; au-delà, « !−644! » */
       if (!m) return;
-      var n = m.match(/-?\d+/g).map(Number), x = n[0], y = n[1], P = [[x, y]], i, k, a, b;
+      var n = m.match(/!-?\d+!|./g).map(function (c) { var q = c.charCodeAt(0); return q === 33 ? parseInt(c.slice(1), 10) : q - (q > 92 ? 83 : 82); }), x = n[0], y = n[1], P = [[x, y]], i, k, a, b;
       for (i = 2; i < n.length; i += 2) { x += n[i]; y += n[i + 1]; P.push([x, y]); }
       k = P.length;
       if (!ferme) {
@@ -532,7 +546,7 @@
     return (TOUT[id] = s);
   }
 
-  var NOIR = '#211f1b', PLASTIQUE = '#2d2a25', METAL = '#8d887c', CLAIR = '#c9c3b4';
+  var NOIR = '#211f1b', PLASTIQUE = '#2d2a25';
 
   function plein(d, f, x) { return '<path d="' + d + '" fill="' + f + '"' + (x ? ' ' + x : '') + '/>'; }
   function trait(d, c, w, x) { return '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' + (x ? ' ' + x : '') + '/>'; }
@@ -969,8 +983,9 @@
     'bloque-air': 'La roue en l’air ne vole plus la force de sa voisine\u00a0: celle qui touche tire encore, et la machine passe.'
   };
 
-  /* V : où l’on est. sur : la question posée sur place ('arreter', 'passer', 'neuve') ; quand et touche : la dernière page ouverte et le dernier toucher suivi */
-  var V = { vue: 'accueil', onglet: 'missions', mission: null, cible: null, chapitre: '', erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, machine: '', mode: '4rm', leve: false, qui: 'seul', noms: null, efface: '', sur: '', quand: 0, touche: null };
+  /* V : où l’on est. sur : la question posée sur place ('arreter', 'passer', 'neuve'…) ; quand et touche : la dernière page ouverte et le dernier toucher suivi ;
+     code, de, lien : une invitation à « Rouler ensemble », qui la fait, et si elle attend encore */
+  var V = { vue: 'accueil', onglet: 'missions', mission: null, cible: null, chapitre: '', erreur: '', y: 0, bilan: '', racine: null, el: null, ctx: null, prog: null, machine: '', mode: '4rm', leve: false, qui: 'seul', noms: null, code: '', de: '', lien: false, efface: '', sur: '', quand: 0, touche: null };
   /* D : téléchargement et départ. w : la dernière pesée (voir peser) ; effort : ce qu’il y avait à prendre au premier essai, deja : ce qui en est arrivé avant celui-ci ;
      avant : le joueur a préféré la version d’avant, jusqu’à la fermeture de l’appli ; demande : le téléphone a déjà répondu pour ses capteurs */
   var D = { w: null, muet: false, pesee: 0, attend: null, fois: 0, refus: false, demande: false, avant: false, occupe: false, lance: false, pret: false, manque: null, part: 0, txt: '', effort: 0, deja: 0, recu: 0, total: 0, stop: null, accord: null, tout: false, toutRecu: 0, toutTotal: 0, toutStop: null, erreurTout: '' };
@@ -988,14 +1003,16 @@
   function metres(n) { return (n < 1000 ? String(n) : Math.floor(n / 1000) + '\u202f' + ('00' + n % 1000).slice(-3)) + '\u00a0m'; }
   function heureTxt(h) { var m = Math.round(h % 1 * 60); return Math.floor(h) + '\u00a0h' + (m ? '\u00a0' + deuxChiffres(m) : ''); }
   function de(nom) { return (/^[aeiouyhâàéèêëîïôöùûü]/i.test(nom) ? 'd’' : 'de ') + nom; }
-  function teinteDe(v) { return V.prog.couleurs[v]; }
+  function teinteDe(v) { var c = V.prog.couleurs[v]; return V.livree && c === MACHINES[v].couleur ? V.livree : c; }      // V.livree : la couleur prêtée le temps d’une sortie ensemble, à qui n’a jamais choisi la sienne
   function imageOu(nom, repli, cls) { return IMAGES.indexOf(nom) === -1 ? repli : '<img class="qd-photo ' + (cls || '') + '" src="img/quad-' + nom + '.webp" alt="" decoding="async">'; }
   function premierePhrase(t) { var x = /^[\s\S]*?[.!?…](?=\s|$)/.exec(t); return x ? x[0] : t; }
   function etoiles(e, dit) { return '<span class="qd-eto" role="img" aria-label="' + (dit || pluriel(e.filter(Boolean).length, 'étoile', 'étoiles') + ' sur 3') + '">' + e.map(function (x) { return '<i class="' + (x ? 'ok' : '') + '">★</i>'; }).join('') + '</span>'; }
   function etoilesListe(id) { return V.prog.m[id] ? V.prog.m[id].e : [0, 0, 0]; }
+  var RETOUR = '<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button>';
+  function option(on, geste, cle, v, h) { return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-a="' + geste + '" data-c="' + cle + '" data-v="' + v + '">' + h + '</button>'; }
   function segments(cle, l, v, geste, dessins) { // l : [valeur, mot], et l’icône de chaque choix dans « dessins »
     return '<div class="qd-seg' + (dessins ? ' dessin' : '') + '" role="group">' + l.map(function (x, i) {
-      return '<button type="button" class="' + (x[0] === v ? 'on' : '') + '" aria-pressed="' + (x[0] === v) + '" data-a="' + (geste || 'regle') + '" data-c="' + cle + '" data-v="' + x[0] + '">' + (dessins ? dessins[i] : '') + '<span>' + x[1] + '</span></button>';
+      return option(x[0] === v, geste || 'regle', cle, x[0], (dessins ? dessins[i] : '') + '<span>' + x[1] + '</span>');
     }).join('') + '</div>';
   }
   function bascule(cle, titre, txt, v, geste) {
@@ -1061,7 +1078,7 @@
       // après un ennui, la phrase qui l’explique prend la place de la présentation : la grande touche ne bouge pas
       (V.erreur ? '<p class="error qd-erreur" role="alert">' + esc(V.erreur) + '</p>' : '<p>' + premierePhrase(m.texte) + '</p>') + go('En route', 'partir', m.id, sousGo()) +
       '<div class="qd-pied"><span>' + c.court + ' · ' + m.minutes + '\u00a0min</span><button type="button" data-a="fiche" data-v="' + m.id + '">Voir la mission</button></div><p class="qd-poids">' + poidsTxt() + '</p></div></section>' +
-      '<div class="qd-suite">' + refus() + '<div class="qd-garder">' + carteSuite() + '</div>' + (enCours() ? carteManche() : '<button type="button" class="qd-ensemble" data-a="ensemble">' + ICONES.passer + '<span><b>Chacun son tour</b><small>De deux à six sur ce téléphone, un seul classement.</small></span>' + ICONES.fleche + '</button>') +
+      '<div class="qd-suite">' + refus() + '<div class="qd-garder">' + carteSuite() + '</div>' + (enCours() ? carteManche() : '') + '<button type="button" class="qd-ensemble" data-a="ensemble">' + ICONES.ensemble + '<span><b>À plusieurs</b><small>Chacun sur son téléphone, ou chacun son tour.</small></span>' + ICONES.fleche + '</button>' +
       '<h3>Le carnet de route</h3><div class="qd-route">' + CHAPITRES.map(function (q, i) { return chapitre(q, i, !!o[q.id], m); }).join('') + '</div>' +
       (p.sorties ? '<p class="qd-compteur">' + pluriel(p.sorties, 'sortie', 'sorties') + ' · ' + distance(p.km * 1000) + ' parcourus</p>' : '') + '</div>';
   }
@@ -1070,7 +1087,9 @@
      n’est pas là (un iPhone a fait le ménage), une seule demande à la fois : celle de la grande touche. */
   function carteSuite() {
     var p = V.prog, w = D.w, n = w ? w.base + w.reste : 0, l;
-    if (D.tout) return '<div class="qd-mot">' + jaugeTout() + '</div>';
+    if (D.tout) return '<div class="qd-mot">' + fin('jauge') + '</div>';
+    if ((l = fin('question'))) return l;
+    if (V.finDite) return '';                                  // une question à la fois : l’autre attendra le retour de la prochaine sortie
     if (n < 5e5 || w.base || !p.sorties || p.vus['suite-non'] || p.vus['suite-oui'] && !D.erreurTout || horsLigne() || sansPlace() || GG.sim.charge.connexionLibre()) return '';
     l = Object.keys(CARTES).filter(function (c) { return w.cartes[c] && w.cartes[c].manquants; }).map(leTerrain);
     return '<div class="qd-mot"><p><b>Garder aussi ' + (l.length ? enumere(l) : 'les autres machines') + '\u00a0?</b><br>' + mo(n) + ' à télécharger, une seule fois' + (l.length ? ', machines comprises' : '') + '. Ensuite, tout se joue sans Internet.</p>' + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '') +
@@ -1093,20 +1112,20 @@
   /* ---------- la fiche d’une mission ---------- */
   function vueFiche() {
     var m = V.mission, q = leChapitre(m.chapitre), l = MISSIONS.filter(function (x) { return x.chapitre === m.chapitre; }), v = cadreSur(m.ici[0], m.ici[1], 300, 190), e = etoilesListe(m.id), x = V.prog.m[m.id], c = MACHINES[m.vehicule], h = [];
-    h.push('<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-fiche"><div><div class="qd-carte" style="aspect-ratio:300/190">' + morceau(m.carte, v) + punaise(v, m.ici[0], m.ici[1], 'ici') +
+    h.push(RETOUR + '<div class="qd-fiche"><div><div class="qd-carte" style="aspect-ratio:300/190">' + morceau(m.carte, v) + punaise(v, m.ici[0], m.ici[1], 'ici') +
       '<span class="qd-lieu">' + m.lieu + '<small>' + CARTES[m.carte].nom + '</small></span><span class="qd-echelle" style="width:' + (125 / 300 * 100).toFixed(1) + '%">500 m</span></div>');
     h.push('<div class="qd-entete"><small>' + q.nom + ', ' + (l.indexOf(m) + 1) + ' sur ' + l.length + '</small><h2>' + m.nom + '</h2><p>' + m.texte + '</p></div></div><div>');
     h.push('<ul class="qd-obj">' + m.objectifs.map(function (t, i) { return '<li class="' + (e[i] ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + t + '</span>' + (e[i] ? '<small>gagnée</small>' : '') + '</li>'; }).join('') + '</ul>' +
       (x && x.t ? '<p class="qd-mieux">Votre meilleur temps\u00a0: <b>' + chrono(x.t) + '</b></p>' : ''));
     h.push('<div class="qd-monture">' + profil(m.vehicule, teinteDe(m.vehicule)) + '<span><b>' + c.nom + '</b><small>' + c.genre + '</small><small>' + heureTxt(m.heure) + ', ' + CIELS[m.ciel].nom.toLowerCase() + '</small></span></div>');
-    h.push('<p class="qd-mot"><b>Le geste.</b> ' + m.conseil + '</p>' + blocAide() + '</div></div>');
+    h.push(blocAide() + '</div></div>');                        // le conseil du moniteur se lit pendant le chargement (fondVoile)
     return h.join('') + bas(go('En route', 'partir', m.id, sousGo()));
   }
   /* la petite ligne de la grande touche : le poids à télécharger s’il en manque, sinon ce que la page a à dire */
   function poidsGo() {
-    var e = enjeu(), q = reste(e[0], e[1]);
-    if (q.n <= 0 || q.avant && D.avant) return V.sinon;
-    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger' + uneFois();
+    var e = enjeu(), q = reste(e[0], e[1]), h = fin('apres', e[0], e[1]);      // h : la haute finesse qui suivra, si le joueur l’a voulue
+    if (q.n <= 0 || q.avant && D.avant) return (V.sinon || '') + (h ? (V.sinon ? ' · ' : '') + 'puis ' + mo(h) + ' en fond' : '');
+    return horsLigne() ? 'Hors ligne\u00a0: il manque ' + mo(q.n) : (q.avant ? 'Mise à jour\u00a0: ' + mo(q.n) : mo(q.n) + ' à télécharger') + (h ? ', puis ' + mo(h) + ' en fond' : q.avant ? '' : uneFois());
   }
   function sousGo(sinon) { V.sinon = sinon || ''; return '<span class="qd-poids-go">' + poidsGo() + '</span>'; }
   function blocAide() {
@@ -1117,17 +1136,37 @@
 
   /* ---------- la sortie libre ---------- */
   var ENTIER = [0, 0, 640, 640];                                /* tout le terrain, 2 560 m de côté */
+  /* les franchissements du terrain, comme sur la carte du jeu : un losange creux s’il reste à faire, plein s’il est réussi ; dessous, le plus proche du départ */
+  function estFranchi(carte, i) { return (V.prog.franchis[carte] || '').charAt(i) === '1'; }
+  function losange(fait, ou) { return '<i class="qd-defi' + (fait ? ' ok' : '') + '"' + (ou ? ' style="' + ou + '"' : '') + ' aria-hidden="true"></i>'; }
+  function losanges(carte, d) { // sur la carte entière ; trop près d’une punaise de départ, il se met à côté d’elle, du bon côté
+    return FRANCHIS[carte].map(function (q, i) {
+      var p = null, s = 0, m = 1e9;
+      DEPARTS[carte].forEach(function (t) { var x = q[1] - t[2], z = q[2] - t[3], a = Math.sqrt(x * x + z * z), e = t === d ? 21 : 16; if (a < e * 7 && a < m) { m = a; p = t; s = e; } });
+      return losange(estFranchi(carte, i), !p ? dansCadre(ENTIER, q[1], q[2]) : dansCadre(ENTIER, p[2], p[3]) + ';margin:' + ((m < 5 ? -0.6 : (q[2] - p[3]) / m) * s - 5.5).toFixed(1) + 'px 0 0 ' + ((m < 5 ? 0.8 : (q[1] - p[2]) / m) * s - 5.5).toFixed(1) + 'px');
+    }).join('');
+  }
+  function leProche(carte, d) {
+    var q = null, loin = 1e9;
+    FRANCHIS[carte].forEach(function (f, i) { var x = f[1] - d[2], z = f[2] - d[3], a = Math.sqrt(x * x + z * z); if (a < loin && !estFranchi(carte, i)) { loin = a; q = f; } });
+    return !q ? '' : '<p class="qd-defis">' + losange(false) + '<span>Le plus proche : <b>' + q[0].charAt(0).toLowerCase() + q[0].slice(1) + '</b>, ' + (loin < 60 ? 'juste à côté' : 'à ' + metres(Math.round(loin / 10) * 10)) + '</span></p>';
+  }
   /* le départ : on touche la carte, le lieu le plus proche est choisi ; ou les flèches, d’ouest en est */
   function choixDepart(carte, d) {
     var l = DEPARTS[carte], i = l.indexOf(d);
     function fleche(pas, vers, icone) { return '<button type="button" data-a="pas" data-v="' + pas + '" aria-label="Départ\u00a0: ' + d[1] + '. Plus à l’' + vers + '\u00a0: ' + l[(i + pas + l.length) % l.length][1] + '">' + icone + '</button>'; }
     // le nom au-dessus de la carte : le pouce qui la touche ne le cache pas
     return '<div class="qd-ou"><div class="qd-pas">' + fleche(-1, 'ouest', ICONES.retour) + '<p><b>' + d[1] + '</b><small>' + metres(d[4]) + ' d’altitude</small></p>' + fleche(1, 'est', ICONES.fleche) + '</div>' +
-      '<div class="qd-carte" data-a="lieu" aria-hidden="true">' + morceau(carte, ENTIER) + l.map(function (x) { return punaise(ENTIER, x[2], x[3], x === d ? 'ici' : 'la'); }).join('') + '</div></div>';
+      '<div class="qd-carte" data-a="lieu" aria-hidden="true">' + morceau(carte, ENTIER) + losanges(carte, d) + l.map(function (x) { return punaise(ENTIER, x[2], x[3], x === d ? 'ici' : 'la'); }).join('') + '</div>' + leProche(carte, d) + '</div>';
   }
   function choixMachine(v, permis, geste) {
     return '<div class="qd-machines n' + permis.length + '" role="group">' + permis.map(function (k) {
-      return '<button type="button" class="' + (k === v ? 'on' : '') + '" aria-pressed="' + (k === v) + '" data-a="' + geste + '" data-c="vehicule" data-v="' + k + '">' + profil(k, teinteDe(k), true) + '<span>' + MACHINES[k].court + '</span></button>';
+      return option(k === v, geste, 'vehicule', k, profil(k, teinteDe(k), true) + '<span>' + MACHINES[k].court + '</span>');
+    }).join('') + '</div>';
+  }
+  function choixTerrain(v, geste) {
+    return '<div class="qd-terrains" role="group">' + Object.keys(CARTES).map(function (k) {
+      return option(k === v, geste, 'carte', k, imageOu(k, morceau(k, [90, 90, 460, 330])) + '<span>' + CARTES[k].court + '</span>' + fin('signe', k));
     }).join('') + '</div>';
   }
   function choixCouleur(v) {
@@ -1136,13 +1175,15 @@
       return '<button type="button" class="' + (c[0] === t ? 'on' : '') + '" aria-pressed="' + (c[0] === t) + '" aria-label="' + c[1] + '" data-a="couleur" data-c="' + v + '" data-v="' + c[0] + '"><i style="background:' + c[0] + '"></i></button>';
     }).join('') + '</div>';
   }
+  function trouves(k) { // les franchissements remarqués d’un terrain : ce qu’il reste à y faire
+    var n = (V.prog.franchis[k] || '').split('1').length - 1, t = FRANCHIS[k].length;
+    return n >= t ? 'Ses ' + t + ' franchissements sont à vous.' : n ? pluriel(n, 'franchissement', 'franchissements') + ' sur ' + t + '.' : t + ' franchissements à trouver.';
+  }
   function vueLibre() {
     var l = V.prog.libre, c = CARTES[l.carte], d = leDepart(l.carte, l.depart), me = meteoDe(l.ciel);
     return '<div class="qd-page"><div class="qd-tete"><h2>Sortie libre</h2><button type="button" class="btn small" data-a="hasard">' + ICONES.des + 'Au hasard</button></div><div class="qd-deux"><div>' +
-      '<div class="qd-carton">' + affiche({ carte: l.carte, heure: l.heure, meteo: me, vehicule: l.vehicule }) + '<i class="qd-voile"></i><span class="qd-lieu">' + d[1] + '</span></div>' +
-      '<h3>Terrain</h3><div class="qd-terrains" role="group">' + Object.keys(CARTES).map(function (k) {
-        return '<button type="button" class="' + (k === l.carte ? 'on' : '') + '" aria-pressed="' + (k === l.carte) + '" data-a="libre" data-c="carte" data-v="' + k + '">' + imageOu(k, morceau(k, [90, 90, 460, 330])) + '<span>' + CARTES[k].court + '</span></button>';
-      }).join('') + '</div><p class="qd-note">' + c.txt + '</p>' +
+      '<div class="qd-carton">' + affiche({ carte: l.carte, heure: l.heure, meteo: me, vehicule: l.vehicule }) + '<i class="qd-voile"></i></div>' +
+      '<h3>Terrain</h3>' + choixTerrain(l.carte, 'libre') + '<p class="qd-note">' + c.txt + ' <b>' + trouves(l.carte) + '</b></p>' + fin('touche', l.carte) +
       '<h3>Départ</h3>' + choixDepart(l.carte, d) + '</div><div>' +
       '<h3>Véhicule</h3>' + choixMachine(l.vehicule, QUATRE, 'libre') + '<h3>Couleur</h3>' + choixCouleur(l.vehicule) +
       '<h3>Heure</h3>' + segments('heure', HEURES, l.heure, 'libre', HEURES.map(function (h) { return ICONES[h[1].toLowerCase()]; })) +
@@ -1191,7 +1232,7 @@
           (l.length > 2 ? '<button type="button" data-a="oter" data-v="' + i + '" aria-label="Retirer ' + (n ? esc(n) : 'le prénom ' + (i + 1)) + '">' + ICONES.croix + '</button>' : '') + '</div>';
       }).join('') + (l.length < 6 ? '<button type="button" class="qd-ajout" data-a="ajouter">' + ICONES.plus + 'Ajouter quelqu’un</button>' : '') + '</div></div><div>' +
       '<h3>Le parcours</h3><div class="qd-bande">' + PARCOURS.map(function (x) {
-        return '<button type="button" class="' + (x.id === t.parcours ? 'on' : '') + '" aria-pressed="' + (x.id === t.parcours) + '" data-a="tour" data-c="parcours" data-v="' + x.id + '">' + vignette(x) + '<b>' + x.nom + '</b><small>' + CARTES[x.carte].court + ' · ' + x.minutes + '\u00a0min</small></button>';
+        return option(x.id === t.parcours, 'tour', 'parcours', x.id, vignette(x) + '<b>' + x.nom + '</b><small>' + CARTES[x.carte].court + ' · ' + x.minutes + '\u00a0min</small>');
       }).join('') + '</div><h3>La machine, la même pour tous</h3>' + choixMachine(t.vehicule, leParcours(t.parcours).permis, 'tour') + '</div></div></div>' +
       bas(go('C’est parti', 'manche', '', sousGo(V.prog.chronos[t.parcours] ? 'Record\u00a0: ' + recordTxt(t.parcours, true) : '')));
   }
@@ -1223,7 +1264,7 @@
   function vuePasse() {
     var t = V.prog.tour, m = t.manche, q = suivant(m), l = classement(m), nom = esc(t.noms[q]), der = m.res[m.res.length - 1], mieux = l.length && l[0].t ? l[0] : null, place = 0;
     l.forEach(function (x) { if (x.i === m.res.length - 1) place = x.place; });
-    return '<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-passe">' + tableauVivant(m, q, der ? 'Passez le téléphone à' : 'La manche commence, en piste', nom) +
+    return RETOUR + '<div class="qd-passe">' + tableauVivant(m, q, der ? 'Passez le téléphone à' : 'La manche commence, en piste', nom) +
       '<div>' + (der ? '<p class="qd-annonce">' + esc(t.noms[der.q]) + (der.t ? '\u00a0: <b>' + chrono(der.t) + '</b>, ' + (place === 1 ? 'en tête' : place + 'e place') : ' n’est pas au bout. Ça arrive aux meilleurs.') + '</p>' : '') + tableau(m, l) + '</div></div>' +
       bas(V.sur === 'arreter' ? question('Arrêter la manche\u00a0? ' + perte(m), 'Arrêter', 'arreter-oui', 'Continuer') : V.sur === 'passer' ? question(nom + ' ne roulera pas dans cette manche.', 'Passer son tour', 'passer-oui', 'Non, ' + nom + ' roule') :
         go('C’est moi, en route', 'rouler', '', sousGo(mieux ? 'À battre\u00a0: ' + chrono(mieux.t) + ', ' + esc(t.noms[mieux.q]) : '')) + liens(lien('Passer son tour', 'passer') + lien('Arrêter la manche', 'arreter')), true);
@@ -1265,35 +1306,29 @@
       '<div class="qd-regle"><b>Sensibilité</b>' + curseur('sensibilite', 0.5, 1.6, 0.05, r.sensibilite, 'Douce', 'Vive') + '</div>' + blocAide() +
       '<div class="qd-regle"><b>Pédales</b>' + segments('gaucher', [['oui', 'À gauche'], ['non', 'À droite']], r.gaucher ? 'oui' : 'non') + '</div>' +
       '<div class="qd-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + '<p>Elle compte pour la Sauterelle et ses cinq rapports. Le passage en 4RM, en courte ou en BLOC reste toujours à vous.</p></div>' +
-      '<div class="qd-regle"><b>Se pencher</b>' + segments('posture', [['auto', 'Tout seul'], ['incliner', 'Avec le téléphone']], r.posture) + '<p>' + (r.posture === 'incliner' ? 'Basculez le téléphone vers l’avant ou vers vous\u00a0: le pilote fait de même. En conduite réaliste seulement.' : 'Le pilote se porte de lui-même vers le haut de la pente.') + '</p></div></div><div>' +
+      (oui ? '<div class="qd-regle"><b>Se pencher</b>' + segments('posture', [['auto', 'Tout seul'], ['incliner', 'Avec le téléphone']], r.posture) + '<p>' + (r.posture === 'incliner' ? 'Basculez le téléphone vers l’avant ou vers vous\u00a0: le pilote fait de même. En conduite réaliste seulement.' : 'Le pilote se porte de lui-même vers le haut de la pente.') + '</p></div>' : '') + '</div><div>' +
       '<h3>Image et son</h3><div class="qd-regle"><b>Vue au départ</b>' + segments('vue', [['poursuite', 'Poursuite'], ['franchir', 'Près des roues'], ['pilote', 'Pilote']], r.vue) + '<p>' + vues[r.vue] + '</p></div>' +
       '<div class="qd-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'auto' ? 'Choisie selon le téléphone, puis ajustée pour rester fluide.' : r.qualite === 'eco' ? 'Moins d’herbe et de reflets, plus d’autonomie.' : r.qualite === 'normale' ? 'Le bon équilibre sur un téléphone récent.' : 'Pour les téléphones les plus rapides.') + '</p></div>' +
-      '<div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) +
-      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la finesse du moment.', r.compteur) +
-      '<h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
+      '<div class="qd-finesse">' + fin('regle') + '</div><div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + (root.navigator && typeof root.navigator.vibrate === 'function' ? bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) : '') +
+      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la netteté du moment.', r.compteur) +
+      '</div></div><h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
       '<p>Horizon et mer\u00a0: le décor de Ciel d’Azur, avec ses propres sources (IGN, Copernicus, EOX).</p><p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT. Matières photographiées sous licence CC0.</p><p>Machines, missions, dessins et sons sont des créations originales\u00a0: aucun constructeur n’est représenté.</p>' +
-      '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div></div></div>';
+      '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div>';
   }
-  function jaugeTout() { // tout garder : où l’on en est (majTout la fait avancer en place)
-    return '<div class="qd-tout"><p>Téléchargement\u00a0: <b>' + mo(D.toutRecu) + '</b> sur ' + mo(D.toutTotal) + '</p><div class="qd-jauge"><i style="transform:scaleX(' + (D.toutTotal ? D.toutRecu / D.toutTotal : 0).toFixed(3) + ')"></i></div><button type="button" class="btn" data-a="tout-stop">Interrompre</button></div>';
+  /* ce que js/sim/quad-finesse.js écrit pour nous : l’écran « Hors ligne », la haute finesse. Il arrive juste après le menu ; d’ici là, rien ne manque pour jouer */
+  var H = null;
+  function fin(quoi, a, b) { return H ? H[quoi](a, b) : ''; }
+  function brancheFin() { GG.sim.charge.scripts(['quad-finesse'], 'quad').then(function (absents) { if (!absents.length) poseFin(); }).catch(function (e) { console.error(e); }); }
+  function poseFin() {
+    var k;
+    if (H) return;
+    H = GG.sim.quadFinesse.menu({ V: V, D: D, CARTES: CARTES, QUATRE: QUATRE, ICONES: ICONES, esc: esc, mo: mo, ciel: ciel, lointains: lointains, morceau: morceau, profil: profil, teinteDe: teinteDe, segments: segments, enumere: enumere, leTerrain: leTerrain,
+      son: son, info: info, enjeu: enjeu, majPoids: majPoids, enregistre: enregistre, sansPlace: sansPlace });
+    for (k in H.gestes) GESTES[k] = H.gestes[k];
+    PRUDENTS.push.apply(PRUDENTS, H.prudents);
+    majPoids();
   }
-  function blocStock() {
-    var w = D.w, h, manque, la = 0, poids = 0, commun;
-    if (!w) return D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>';
-    function ligne(dessin, nom, txt, ok) { return '<li class="' + (ok ? 'ok' : '') + '"><span class="qd-mini">' + dessin + '</span><b>' + nom + '</b><small>' + (ok ? ICONES.coche + 'sur ce téléphone' : txt) + '</small></li>'; }
-    QUATRE.forEach(function (v) { var x = w.machines[v]; if (x && x.manquants) poids += x.manquants; else if (x && x.octets) la++; });
-    commun = w.base + w.communs.manquants;
-    h = '<ul>' + ligne('<svg class="qd-lointain" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" style="background:' + ciel(10) + '" aria-hidden="true">' + lointains('esterel', 10, null, 520) + '</svg>', 'Horizon et nature', mo(commun), !commun) + Object.keys(CARTES).map(function (c) {
-      var x = w.cartes[c];
-      return ligne(morceau(c, [60, 130, 520, 380]), CARTES[c].court, !x ? 'pas encore en ligne' : mo(x.manquants), x && !x.manquants);
-    }).join('') + ligne(profil('sanglier', teinteDe('sanglier')), 'Machines', (la ? la + ' sur 4' : '') + (poids ? (la ? ', ' : '') + mo(poids) : la ? ', les autres arrivent' : 'pas encore en ligne'), la === 4) + '</ul>';
-    manque = w.base + w.reste;
-    if (D.tout) h += jaugeTout();
-    else h += (!manque ? '<p class="qd-ok">' + (sansPlace() ? 'Tout est prêt pour aujourd’hui. Ce téléphone ne peut pas le garder\u00a0: il faudra le reprendre la prochaine fois.' : 'Tout le jeu est là. Vous pouvez rouler partout, même sans réseau.') + '</p>' :
-      sansPlace() ? '<p>Ce téléphone ne peut pas garder les terrains\u00a0: plus assez de place, ou navigation privée. On roule quand même, mais il faut les reprendre à chaque fois. Libérez un peu de place, puis rouvrez l’appli.</p>' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(manque) + ')</button>') +
-      (w.vide ? '' : V.efface ? '<div class="qd-sur"><p>Effacer les terrains de ce téléphone\u00a0? Vos étoiles et vos chronos restent.</p><div><button type="button" class="btn danger" data-a="effacer-oui">Effacer</button><button type="button" class="btn" data-a="effacer-non">Garder</button></div></div>' : '<button type="button" class="btn link" data-a="effacer">Rendre la place prise par les terrains</button>');
-    return h + (D.erreurTout ? '<p class="error qd-erreur">' + esc(D.erreurTout) + '</p>' : '');
-  }
+  function blocStock() { return fin('stock') || (D.muet ? '<p>Il faut Internet pour connaître la place nécessaire.</p><button type="button" class="btn" data-a="peser">Réessayer</button>' : '<p>Calcul de la place…</p>'); }
 
   /* ---------- le téléchargement : la carte se dessine à mesure que le terrain arrive ---------- */
   /* Une seule mise en page pour tous les moments : la carte prend la hauteur libre, le texte est dessous, et la touche reste au même endroit, sous le pouce. */
@@ -1318,8 +1353,9 @@
       if (lente && !V.erreur) plus = '<p class="qd-note">Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable.</p>';
       b = go(V.erreur ? 'Réessayer' : 'Télécharger', 'telecharger', '', (V.erreur || D.part ? 'Il reste ' : '') + mo(w.manquants)) + (w.avant ? liens(lien('Rouler avec la version d’avant', 'partir-avant')) : '');
     }
+    if (!D.occupe && (lente = fin('apres', c.carte, c.vehicules))) plus += '<p class="qd-note">Puis ' + mo(lente) + ' de haute finesse, pendant que vous roulez.</p>';
     // ce qui est arrivé se dessine ; avant de commencer, on montre où l’on va
-    h = '<button type="button" class="qd-retour" data-a="retour">' + ICONES.retour + 'Retour</button><div class="qd-prep' + (D.occupe ? ' roule' : '') + '"><div class="qd-carte qd-releve" style="--fait:' + (D.pret || !D.occupe && D.part < 0.04 ? n : (D.part * n).toFixed(2)) + '">' +
+    h = RETOUR + '<div class="qd-prep' + (D.occupe ? ' roule' : '') + '"><div class="qd-carte qd-releve" style="--fait:' + (D.pret || !D.occupe && D.part < 0.04 ? n : (D.part * n).toFixed(2)) + '">' +
       '<svg class="qd-plan" viewBox="' + v.map(Math.round).join(' ') + '" preserveAspectRatio="' + (px < 0.34 ? 'xMin' : px > 0.66 ? 'xMax' : 'xMid') + (pz < 0.34 ? 'YMin' : pz > 0.66 ? 'YMax' : 'YMid') + ' slice" aria-hidden="true">' + plan(c.carte) +
       '<g class="qd-but" transform="translate(' + (i[0] / 4).toFixed(1) + ' ' + (i[1] / 4).toFixed(1) + ')"><circle r="17"/><circle r="8.5"/></g></svg><span class="qd-lieu">' + k.nom + '<small>' + k.alt + '</small></span></div>' +
       '<div class="qd-piste"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i><span style="left:' + (D.part * 100).toFixed(2) + '%"><svg class="qd-profil" viewBox="-118 -132 238 134" style="color:' + teinteDe(c.vehicule) + '" aria-hidden="true"><g transform="scale(1 -1)">' + corps(c.vehicule, {}) + '</g></svg></span></div>';
@@ -1369,6 +1405,7 @@
     else if (V.vue === 'bilan') h = refus() + vueBilan();
     else if (V.vue === 'passe') h = refus() + vuePasse();
     else if (V.vue === 'podium') h = vuePodium();
+    else if (SALLES.test(V.vue)) h = L ? L.page(V.vue) : vuePorte();
     else h = V.onglet === 'libre' ? vueLibre() : V.onglet === 'chronos' ? vueChronos() : V.onglet === 'garage' ? vueGarage() : V.onglet === 'reglages' ? vueReglages() : vueMissions();
     if (!r || r.parentNode !== V.el) {
       V.el.innerHTML = '';
@@ -1382,12 +1419,14 @@
       V.el.appendChild(r);
     }
     if (V.vue === 'prep' || V.sur) V.quand = Date.now();       // la touche change de sens sur place : un doigt qui rebondit n’annule pas ce qu’il vient de lancer
-    r.className = 'qd' + (nav ? ' a-nav' : '') + ' o-' + (nav ? V.onglet : V.vue);
-    r.lastChild.className = 'qd-vue' + (garde ? '' : ' entre');
-    r.lastChild.innerHTML = h + (nav ? onglets() : '');
+    if (!L || !L.pose(r, h, garde)) {
+      r.className = 'qd' + (nav ? ' a-nav' : '') + ' o-' + (nav ? V.onglet : V.vue);
+      r.lastChild.className = 'qd-vue' + (garde ? '' : ' entre');
+      r.lastChild.innerHTML = h + (nav ? onglets() : '');
+    }
     if (garde) {
       if (plus) [].forEach.call(r.querySelectorAll('.qd-plus'), function (e, i) { e.open = !!plus[i]; });
-      root.scrollTo(0, y);
+      if (root.pageYOffset !== y) root.scrollTo(0, y);
     }
     if (f) { // la même touche si elle est encore là, la réponse prudente d’une question, sinon le haut de la page
       b = [].filter.call(r.querySelectorAll('.qd-vue [data-a], .qd-vue [data-c]'), function (e) { return ['data-a', 'data-v', 'data-c'].map(function (k) { return e.getAttribute(k); }).join('|') === f; })[0];
@@ -1415,12 +1454,13 @@
     var m = V.prog.tour.manche;
     renonce();
     if (V.sur) { V.sur = ''; montre(true); return; }           // une question est posée : « Retour » y répond non
-    if (V.vue === 'prep') { abandonne(); D.pret = false; V.erreur = ''; aller(V.depuis || 'accueil'); peser().catch(function () {}); return; }
+    if (V.vue === 'prep') { abandonne(); D.pret = false; V.erreur = ''; aller(V.depuis || 'accueil'); pesons(); return; }
+    if (L && L.recule()) return;
     if (V.vue === 'passe' && m && !m.res.length) { V.prog.tour.manche = null; enregistre(); }                 // personne n’a encore roulé : on revient au choix du parcours
     if (V.vue === 'bilan' && V.ctx.state.dernier) V.bilan = V.ctx.state.dernier.id;
     aller('accueil');
   }
-  function enHaut() { try { root.scrollTo({ top: 0, behavior: GG.fx && GG.fx.reduced && GG.fx.reduced() ? 'auto' : 'smooth' }); } catch (e) { root.scrollTo(0, 0); } }
+  function enHaut(y) { try { root.scrollTo({ top: y || 0, behavior: GG.fx && GG.fx.reduced && GG.fx.reduced() ? 'auto' : 'smooth' }); } catch (e) { root.scrollTo(0, y || 0); } }
   function change(onglet) { // d’un onglet à l’autre : on repart du haut
     renonce();
     if (V.vue === 'accueil' && onglet === V.onglet) { enHaut(); return; }
@@ -1428,7 +1468,7 @@
     if (onglet === 'garage') V.machine = V.prog.libre.vehicule;
     montre(false);
     root.scrollTo(0, 0);
-    if (onglet === 'reglages') peser().catch(function () {});
+    if (onglet === 'reglages') pesons();
   }
   function enregistre() { ecrisProgres(V.prog); }
 
@@ -1452,17 +1492,21 @@
       var b = x[0], t = x[1], w = { base: b.manquants, baseAvant: b.avant, terrain: t.manquants, manquants: b.manquants + t.manquants, communs: t.communs, cartes: t.cartes, machines: t.machines, reste: t.manquants + t.reste, vide: b.vide && t.vide };
       w.avant = w.manquants > 0 && (!b.manquants || b.avant) && (!t.manquants || t.avant);
       w.commence = !!carte && !w.vide && !w.avant && (t.cartes[carte].entame || w.base > 0 && w.base < b.octets * 0.98);
-      if (n && n === D.pesee) { D.w = w; D.muet = false; majPoids(); }
+      if (n && n === D.pesee) { D.w = w; D.muet = false; if (H) GG.sim.quadFinesse.pese().then(function () { majPoids(); }, function () {}); majPoids(); }
       return w;
     }, function (e) { if (n && n === D.pesee) { D.muet = true; majPoids(); } throw e; });
   }
-  function majPoids() { // les petites lignes changent en place : rien ne saute sous le doigt
+  function pesons() { peser().catch(function () {}); }         // majPoids dit le reste
+  function majPoids(vite) { // les petites lignes changent en place : rien ne saute sous le doigt ; vite : seuls les chiffres de la haute finesse ont bougé
     var r = V.racine, e, t;
+    if (!vite && L && L.pese()) return;
     if (!r || V.vue === 'prep') return;
+    if (H) { H.maj(r); if ((e = r.querySelector('.qd-stock'))) H.pose(e, blocStock()); if ((e = r.querySelector('.qd-finesse'))) H.pose(e, fin('regle')); }
+    if (vite) return;
     if ((e = r.querySelector('.qd-poids'))) e.innerHTML = poidsTxt();
     if ((e = r.querySelector('.qd-poids-go'))) e.innerHTML = poidsGo();
-    if ((e = r.querySelector('.qd-stock'))) e.innerHTML = blocStock();
-    if ((e = r.querySelector('.qd-garder')) && (t = carteSuite()) !== e.innerHTML) e.innerHTML = t;
+    if (!H && (e = r.querySelector('.qd-stock'))) e.innerHTML = blocStock();
+    if ((e = r.querySelector('.qd-garder')) && (t = carteSuite()) !== e.innerHTML) if (H) H.pose(e, t); else e.innerHTML = t;
   }
 
   /* ---------- où l’on va ---------- */
@@ -1490,7 +1534,7 @@
   }
   /* ce que reçoit GG.sim.quadJeu.lancer (docs/JEU-QUAD.md, § 8.1), hors données et fonctions de retour */
   function demande(c) {
-    var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite };
+    var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite, ensemble: c.ensemble || null };
     for (k in V.prog.reglages) r.reglages[k] = V.prog.reglages[k];
     r.reglages.inclinaison = penche();                         // la commande de cette partie, une fois le capteur connu : c’est ce que lisent les pièces communes
     r.reglages.realiste = r.reglages.aide === 'realiste';
@@ -1501,20 +1545,24 @@
       for (k in c.mission) fiche[k] = c.mission[k];
       r.mission = c.mission.id; r.fiche = fiche;
     } else r.libre = { carte: c.carte, vehicule: c.vehicule, couleur: c.couleur, depart: c.depart, heure: c.heure, meteo: c.meteo, jeu: c.parcours ? 'chrono' : 'balade', parcours: c.parcours || null };
+    r.franchis = V.prog.franchis[c.carte] || '';
+    r.connue = !!(c.mission ? objet(V.prog.m[c.mission.id]).n : V.prog.chronos[c.parcours]);      // déjà jouée : on part sans le carton des commandes
     return r;
   }
 
   /* ---------- partir ---------- */
-  var PEU = 5e6;                                               // un terrain ou une machine de plus : le poids est dit sur la touche, et cela vient pendant l’écran de chargement
+  var PEU = 8e6;                                               // un terrain ou une machine de plus : le poids est dit sur la touche, et cela vient pendant l’écran de chargement
   function pris() { return !!(D.attend || D.occupe || D.lance); }  // un départ se prépare déjà : le second toucher ne compte pas
   function renonce() { if (D.attend) { D.attend = null; fige(false); } }  // le joueur a touché autre chose entre-temps : on ne l’emmène plus
   function attendu(c) { var la = D.attend === c; if (la) { if (!visible()) { renonce(); la = false; } D.attend = null; } return la; }
   function prepare(c, w, pret) { // la page du téléchargement ; pret : il n’y a rien à prendre, il ne reste qu’à partir
-    D.pret = pret; D.manque = w; D.effort = w.manquants; D.deja = 0; D.part = pret ? 1 : 0;
+    D.pret = pret; D.aReprendre = false; D.manque = w; D.effort = w.manquants; D.deja = 0; D.part = pret ? 1 : 0;
     aller('prep');
   }
+  /* une version neuve attend : on la prend avant de poser la moindre question ou de télécharger quoi que ce soit (la page repart, le jeu se rouvre) */
+  function neuve() { return !!(GG.versionNeuve && GG.recharger && !GG.sim.quadJeu && GG.recharger('quad')); }
   function partir(c) {
-    if (pris()) return;
+    if (pris() || neuve()) return;
     var dit = reste(c.carte, c.vehicules);                     // le poids que la touche annonçait
     /* L’iPhone n’accepte la question du capteur que pendant un geste, en tout premier. On ne la pose ici que si l’on va rouler aussitôt : s’il faut d’abord
        télécharger, elle viendra avec la touche « En route » de la page du téléchargement, au moment où elle a un sens. */
@@ -1562,16 +1610,22 @@
   var eveil = null;
   function veille(oui) { // l’écran ne s’éteint pas pendant un téléchargement que l’on regarde
     try {
-      if (oui && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (D.occupe && !eveil) eveil = w; else w.release(); }, function () {});
+      if (eveil && eveil.released) eveil = null;                  // l’appli quittée un instant : le téléphone a repris la main
+      if (oui && !eveil && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { if (D.occupe && !eveil) eveil = w; else w.release(); }, function () {});
       else if (!oui && eveil) { eveil.release(); eveil = null; }
     } catch (e) {}
   }
+  function apporte(c, w, s, avance) { // le terrain d’abord : c’est lui que l’on voit se dessiner ; puis l’horizon et le moteur du jeu, communs à tous les terrains
+    return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, suite: false, progres: function (fait, tout, txt) { avance(fait, tout ? txt : ''); } }).then(function () {
+      return GG.sim.charge.jeu('quad', { signal: s, progres: function (part, txt, o) { avance(w.terrain + (o ? Math.min(w.base, o.octets) : part > 0.8 ? w.base : 0), o || part <= 0.8 ? 'L’horizon, la mer et le ciel…' : 'On vérifie les outils…'); } });
+    });
+  }
   function telecharger() {
     var c = V.cible, w = D.manque, n;
-    if (pris()) return;
-    n = ++D.fois;
+    if (pris() || neuve()) return;
+    n = ++D.fois; D.vu = Date.now();
     D.effort = Math.max(D.effort, w.manquants);
-    D.occupe = true; D.pret = false; D.txt = 'C’est parti…'; D.total = D.effort;
+    D.occupe = true; D.pret = D.aReprendre = false; D.txt = 'C’est parti…'; D.total = D.effort;
     D.deja = D.recu = D.effort - w.manquants; D.part = D.recu / D.total;                                     // une reprise repart d’où la jauge s’était arrêtée
     D.stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     V.erreur = '';
@@ -1579,21 +1633,19 @@
     arreteTout(); veille(true);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
     var s = D.stop && D.stop.signal;
-    function avance(recu, txt) { if (n !== D.fois) return; D.recu = Math.min(D.total, D.deja + recu); D.part = D.total ? D.recu / D.total : 1; if (txt) D.txt = txt; majPrep(); }
-    // le terrain d’abord : c’est lui que l’on voit se dessiner ; puis l’horizon et le moteur du jeu, communs à tous les terrains
-    GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, suite: false, progres: function (fait, tout, txt) { avance(fait, tout ? txt : ''); } }).then(function () {
-      return GG.sim.charge.jeu('quad', { signal: s, progres: function (part, txt, o) { avance(w.terrain + (o ? Math.min(w.base, o.octets) : part > 0.8 ? w.base : 0), o || part <= 0.8 ? 'L’horizon, la mer et le ciel…' : 'On vérifie les outils…'); } });
-    }).then(function () {
-      peser().catch(function () {});
+    function avance(recu, txt) { if (n !== D.fois) return; var r = Math.min(D.total, D.deja + recu); if (r > D.recu) D.vu = Date.now(); D.recu = r; D.part = D.total ? D.recu / D.total : 1; if (txt) D.txt = txt; majPrep(); }
+    apporte(c, w, s, avance).then(function () {
+      pesons();
       if (n !== D.fois) return;
       D.occupe = false; D.pret = true; D.part = 1; veille(false);
       if (V.vue !== 'prep') return;
       if (ici()) { son('notify'); vibre('success'); }
       montre(true);
     }, function (e) {
-      peser().catch(function () {});
+      pesons();
       if (n === D.fois) { // une vraie panne, pas un arrêt voulu
         D.occupe = false; veille(false);
+        D.aReprendre = !!e && (e.code === 'reseau' || e.code === 'hors-ligne');                               // le réseau revenu, il repart tout seul
         V.erreur = messageDe(e);
         if (V.vue === 'prep' && ici()) son('error');
       }
@@ -1614,14 +1666,15 @@
     clearTimeout(minuteurAstuce);
     var a = V.racine && V.racine.querySelector('.qd-astuce');
     if (!a || !ici()) return;
+    if (D.occupe && Date.now() - D.vu > 6000) { D.txt = 'Le réseau se fait attendre\u00a0: on insiste…'; majPrep(); }
     a.textContent = ASTUCES[iAstuce++ % ASTUCES.length];
     minuteurAstuce = setTimeout(astuce, 5000);
   }
 
-  /* le fond de l’écran de chargement : la carte du terrain, et ce qu’il faudra réussir */
+  /* le fond de l’écran de chargement : la carte du terrain, et le conseil du moniteur */
   function fondVoile(c) {
     return '<div class="qd-fond">' + '<svg class="qd-plan" viewBox="0 130 640 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + plan(c.carte) + '</svg><i></i>' +
-      (c.mission ? '<ul>' + c.mission.objectifs.map(function (t) { return '<li>★ ' + t + '</li>'; }).join('') + '</ul>' : c.tour && c.tour.meilleur ? '<ul><li>À battre\u00a0: ' + esc(c.tour.meilleur.nom) + ', ' + chrono(c.tour.meilleur.t) + '</li></ul>' : '') + '</div>';
+      (c.mission ? '<ul style="max-width:min(46vw,400px)"><li>' + c.mission.conseil + '</li></ul>' : c.tour && c.tour.meilleur ? '<ul><li>À battre\u00a0: ' + esc(c.tour.meilleur.nom) + ', ' + chrono(c.tour.meilleur.t) + '</li></ul>' : c.avec ? '<ul><li>Avec ' + c.avec + '</li></ul>' : '') + '</div>';
   }
 
   /* Ouvre l’écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à GG.sim.quadJeu.lancer (docs/JEU-QUAD.md, § 8.1) */
@@ -1629,6 +1682,7 @@
     if (D.lance) return;
     D.lance = true;
     arreteTout();
+    try { var f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); document.body.removeChild(f); } catch (x) { /* un prénom tapé puis un téléphone que l’on penche : l’iPhone proposerait « Annuler la saisie » en pleine descente ; ce cadre vide le lui fait oublier */ }
     var stop = typeof AbortController !== 'undefined' ? new AbortController() : null, s = stop && stop.signal, e = null, fini = false, d = demande(c);
     function echec(txt) { // sans texte : le joueur a renoncé, le menu revient sans un mot
       if (fini) return;                                        // déjà rendu : ce qui répond en retard ne touche pas au départ suivant
@@ -1637,21 +1691,23 @@
       if (e) e.fermer();
       musique();
       V.erreur = txt;
+      if (c.ensemble) L.revient(c);
       if (V.vue === 'prep') { V.vue = V.depuis || 'accueil'; D.pret = false; }
       montre(true);
-      peser().catch(function () {});
+      pesons();
       if (txt) son('error');
+      arrive();
     }
     function rate(x) {
       if (fini) return;
       if (!x || typeof x.code !== 'string') console.error(x);
       // un fichier entier que le jeu n’a pas su lire : il s’en va, pour revenir neuf au prochain essai. Sans son nom, on ne jette rien : la faute est peut-être au décor commun, que charge.js garde
-      if (x && x.code === 'abime' && x.chemin) GG.sim.quadCharge.jeter({ chemin: x.chemin });
+      if (x && x.code === 'abime' && x.chemin && !horsLigne()) GG.sim.quadCharge.jeter({ chemin: x.chemin });      // sans Internet, on ne pourrait pas le reprendre
       echec(x && x.code === 'annule' ? '' : messageDe(x));
     }
     GG.sim.charge.scripts(['ecran']).then(function (absents) {
       if (absents.length) throw erreurDe('script');
-      if (!visible()) { fini = true; D.lance = false; fige(false); return null; }   // parti ailleurs pendant ce temps
+      if (!visible()) { fini = true; D.lance = false; fige(false); if (c.ensemble) L.revient(c); return null; }   // parti ailleurs pendant ce temps
       var peut = GG.sim.ecran.disponible();
       if (!peut.ok) { echec(peut.texte); return null; }
       GG.sim.reglages = d.reglages;
@@ -1664,13 +1720,14 @@
         donnees.absents = absents;                             // quad-jeu y lit ce qui manque encore : sons, effets ou carte, on roule sans
         if (fini) return null;
         if (absents.some(function (n) { return !/^quad-(sons|effets|carte)$/.test(n) && (n !== 'quad-missions' || c.mission || c.parcours); }) || !GG.sim.quadJeu || !GG.sim.quadJeu.lancer) throw erreurDe('script', absents);
-        return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, avant: c.avant, accord: !!V.prog.vus['suite-oui'], progres: function (fait, tout, txt) { if (!fini) e.chargement(0.4 + 0.15 * (tout ? fait / tout : 1), txt); } });
+        return GG.sim.quadCharge.jeu({ carte: c.carte, vehicules: c.vehicules, signal: s, avant: c.avant, accord: !!V.prog.vus['suite-oui'], hd: d.reglages.finesse === 'haute' ? undefined : false, progres: function (fait, tout, txt) { if (!fini) e.chargement(0.4 + 0.15 * (tout ? fait / tout : 1), txt); } });
       }).then(function (paquets) {
         if (fini || !paquets) return;
         e.chargement(0.55, 'On prépare le terrain…');
+        fin('depart', c); V.finDite = false;
         d.donnees = donnees; d.paquets = paquets; d.accord = D.accord;
         d.noter = noter; d.regler = retient;
-        d.surFin = function (res) { if (fini) return; fini = true; D.lance = false; D.pret = false; termine(c, res || {}); };
+        d.surFin = function (res) { if (fini) return; fini = true; D.lance = false; D.pret = false; termine(c, res || {}); arrive(); };
         var p = GG.sim.quadJeu.lancer(d);
         // lancer() peut rendre une promesse : un échec de démarrage revient alors au menu avec son message
         if (p && p.then) p.then(null, rate);
@@ -1703,12 +1760,12 @@
     if (k === 'hors-ligne') return messageHorsLigne(V.cible);
     if (k === 'reseau') return avant ? 'Internet ne répond pas. Vérifiez votre connexion, puis réessayez.' : 'Le téléchargement s’est interrompu. Vérifiez votre connexion et réessayez\u00a0: ce qui est déjà arrivé est gardé.';
     if (k === 'script') { if (x.quoi) console.warn('Crampons, scripts absents\u00a0: ' + x.quoi.join(', ')); return 'Il manque un morceau du jeu sur ce téléphone. Ouvrez l’appli avec Internet, puis réessayez.'; }
-    if (k === 'abime' && x.chemin) return 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
+    if (k === 'abime' && x.chemin) return horsLigne() ? 'Un fichier du terrain ne se lit pas. Reconnectez-vous un instant, puis réessayez.' : 'Un fichier du terrain est abîmé. Réessayez\u00a0: il sera repris.';
     if (k && typeof k === 'string' && x.message) return x.message;         // nos erreurs portent un mot et une phrase ; celles du navigateur un nombre ou rien, et un texte en anglais qui n’aide personne
     return 'Le jeu n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }
   function copieRes(c, res) {
-    var o = { mission: c.mission ? c.mission.id : null, parcours: c.parcours || null, vehicule: c.vehicule, qui: c.tour ? c.tour.nom : '' };
+    var o = { mission: c.mission ? c.mission.id : null, parcours: !c.hors && c.parcours || null, vehicule: c.vehicule, qui: c.tour ? c.tour.nom : '' };
     ['reussi', 'quitte', 'etoiles', 'temps', 'penalites', 'distance', 'cause', 'stats', 'fantome'].forEach(function (k) { o[k] = res[k]; });
     if (res.quitte == null && res.reussi == null) o.quitte = true;
     return o;
@@ -1717,10 +1774,11 @@
     var e = GG.sim.ecran && GG.sim.ecran.actuel(), o = copieRes(c, res), r = resultat(o), p;
     if (e) e.fermer();
     musique();
-    peser().catch(function () {});                             // ce qui est arrivé pendant la partie compte aussi
+    pesons();                             // ce qui est arrivé pendant la partie compte aussi
     o.type = 'fin';
     V.quand = Date.now();
     V.prog = p = lisProgres();
+    if (c.ensemble) { L.rentre(c, res, o); return; }
     if (c.tour) { // le passage s’ajoute à la manche, puis le téléphone change de mains
       V.onglet = 'chronos'; V.qui = 'tour'; V.vue = 'accueil';
       if (p.tour.manche && suivant(p.tour.manche) >= 0) {
@@ -1756,7 +1814,9 @@
     var p = V.prog, x = {};
     if (cle === 'inclinaison') { cle = 'commande'; v = v ? 'incliner' : 'doigt'; }
     if (/^vu:[a-z0-9-]{1,24}$/.test(cle)) p.vus[cle.slice(3)] = 1;
-    else if (possede(REGLAGES, cle)) { x[cle] = v; p.reglages[cle] = reglagesSains(x)[cle]; } else return;
+    else if (possede(REGLAGES, cle)) { x[cle] = v; p.reglages[cle] = reglagesSains(x)[cle]; }
+    else if (/^franchis:/.test(cle) && possede(CARTES, cle.slice(9)) && /^[01]{1,12}$/.test(v)) p.franchis[cle.slice(9)] = v;
+    else return;
     enregistre();
   }
   function regle(cle, v) {
@@ -1764,6 +1824,7 @@
     else if (cle === 'qualite') { try { root.localStorage.removeItem('gg-sim-mesure-2'); } catch (e) {} } // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu
     else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     retient(cle, v);
+    if (cle === 'finesse') fin('choisit');
   }
   function choisitIncliner() { // la question de l’iPhone part de ce geste ; s’il refuse, le souhait est gardé pour la prochaine ouverture, et le réglage dit comment faire
     if (!capteur()) { info('Cet appareil n’a pas de capteur d’inclinaison.'); return; }
@@ -1785,6 +1846,7 @@
   function toutGarder() {
     if (D.tout) return;
     var w = D.w;
+    if (!(w.base + w.reste)) { fin('tout'); return; }          // la base est là : il ne manquait que la haute finesse
     D.tout = true; D.erreurTout = ''; D.toutRecu = 0; D.toutTotal = w.base + w.reste;
     D.toutStop = typeof AbortController !== 'undefined' ? new AbortController() : null;
     majPoids();
@@ -1792,7 +1854,7 @@
     function dit(n) { D.toutRecu = Math.min(D.toutTotal, n); if (Date.now() - vu > 200) { vu = Date.now(); majTout(); } }
     (w.base ? GG.sim.charge.jeu('quad', { signal: s, progres: function (p, t, o) { if (o) dit(Math.min(w.base, o.octets)); } }) : Promise.resolve()).then(function () {
       return GG.sim.quadCharge.suite({ force: true, signal: s, progres: function (fait) { if (depart < 0) depart = fait; dit(w.base + fait - depart); } });
-    }).then(function () { if (ici()) son('notify'); }, function (e) { if (e.code !== 'annule') D.erreurTout = messageDe(e); }).then(function () {
+    }).then(function () { if (ici()) son('notify'); return GG.sim.quadFinesse && GG.sim.quadFinesse.pese().then(function () { fin('tout'); }); }).then(null, function (e) { if (e.code !== 'annule') D.erreurTout = messageDe(e); }).then(function () {
       D.tout = false; D.toutStop = null;
       return peser().catch(function () {});
     });
@@ -1825,7 +1887,7 @@
   function demandeSur(quoi) { son('tap'); V.sur = quoi; montre(true); }                                       // on n’efface pas la manche d’une famille sur un toucher de travers
   function finManche() { son('back'); V.prog.tour.manche = null; V.noms = null; enregistre(); V.y = 0; V.qui = 'tour'; V.onglet = 'chronos'; aller('accueil'); }
   function partirPret() { // le terrain vient d’arriver, en mémoire s’il n’y a plus de place : on part sans repeser, et la question du capteur est dans ce geste
-    if (pris()) return;
+    if (pris() || neuve()) return;
     D.accord = penche() ? demandeCapteur() : null;
     son('whoosh'); vibre('medium');
     fige(true);
@@ -1866,7 +1928,8 @@
       enHaut();
     },
     couleur: function (v, c) { son('select'); V.prog.couleurs[c] = v; enregistre(); montre(true); },
-    ensemble: function () { son('open'); V.qui = 'tour'; change('chronos'); },
+    ensemble: function () { son('open'); porte(V.vue === 'rejoindre' ? V.vue : 'plusieurs'); },
+    chacun: function () { son('open'); V.qui = 'tour'; change('chronos'); },
     qui: function (v) { if (v === V.qui) return; son('select'); V.qui = v; V.erreur = ''; montre(true); },
     chrono: function (v, c) { var h = V.prog.chrono; son('select'); h[c] = v; if (leParcours(h.parcours).permis.indexOf(h.vehicule) === -1) h.vehicule = leParcours(h.parcours).vehicule; enregistre(); montre(true); },
     fantome: function () { son('toggle'); V.prog.chrono.fantome = !V.prog.chrono.fantome; enregistre(); montre(true); },
@@ -1895,10 +1958,10 @@
     'garder-non': function () { son('back'); V.quand = Date.now(); V.prog.vus['suite-non'] = 1; enregistre(); majPoids(); info('Toujours possible dans Réglages, «\u00a0Hors ligne\u00a0».'); },
     tout: function () { son('tap'); V.quand = Date.now(); toutGarder(); },
     'tout-stop': function () { son('back'); arreteTout(); },
-    peser: function () { son('tap'); D.muet = false; majPoids(); peser().catch(function () {}); },
+    peser: function () { son('tap'); D.muet = false; majPoids(); pesons(); if (!H) brancheFin(); },
     effacer: function () { son('tap'); V.quand = Date.now(); V.efface = '1'; majPoids(); },
     'effacer-non': function () { son('back'); V.efface = ''; majPoids(); },
-    'effacer-oui': function () { son('tap'); V.efface = ''; arreteTout(); GG.sim.quadCharge.effacer().then(function () { D.w = null; majPoids(); info('La place est rendue.'); return peser(); }).catch(function () {}); }
+    'effacer-oui': function () { son('tap'); V.efface = ''; arreteTout(); (fin('vide') || Promise.resolve()).then(GG.sim.quadCharge.effacer).then(function () { D.w = null; majPoids(); info('La place est rendue.'); return peser(); }).catch(function () {}); }
   };
   /* gestes qu’un second toucher, arrivé juste après un changement d’écran, ne doit pas déclencher à la place du joueur */
   var PRUDENTS = ['partir', 'partir-pret', 'partir-avant', 'balade', 'chronometrer', 'rouler', 'telecharger', 'manche', 'revanche', 'reprendre', 'passer', 'passer-oui', 'arreter', 'arreter-oui', 'neuve', 'neuve-oui', 'non', 'terminer', 'changer',
@@ -1909,11 +1972,23 @@
     if (!oui && ev.detail > 0) V.touche = { t: t, x: ev.clientX, y: ev.clientY, a: a };
     return oui;
   }
+  /* page pincée : la 3D s’ouvrirait agrandie, les commandes hors de l’écran, et sans plus pouvoir la réduire. La touche le dit elle-même, et reprend son nom dès que la page est revenue */
+  var OUVRENT = /^(partir|partir-pret|partir-avant|balade|chronometrer|rouler|rejouer|s-partir|s-partir-oui|s-pret|s-rejoint)$/;
+  function agrandie(b) {
+    var v = root.visualViewport;
+    function trop() { return !!v && v.width < document.documentElement.clientWidth * 0.95; }
+    if (!trop()) return false;
+    b.textContent = 'Page agrandie\u00a0: pincez-la pour la réduire';
+    son('error');
+    v.addEventListener('resize', function f() { if (trop()) return; v.removeEventListener('resize', f); if (visible()) montre(true); });
+    return true;
+  }
   function surClic(ev) {
     var b = ev.target.closest && ev.target.closest('[data-a]'), a;
     if (!b || b.disabled) return;
     a = b.getAttribute('data-a');
     if (!possede(GESTES, a) || PRUDENTS.indexOf(a) !== -1 && (Date.now() - V.quand < 320 || rebond(ev, a))) return;
+    if (OUVRENT.test(a) && agrandie(b)) return;
     if (!b.classList.contains('qd-go')) renonce();
     GESTES[a](b.getAttribute('data-v'), b.getAttribute('data-c'), b, ev);
   }
@@ -1954,12 +2029,62 @@
     minuteurInfo = setTimeout(function () { e.classList.add('hidden'); }, 3200);
   }
 
+  /* ================================================================
+   * 7. « Rouler ensemble » (docs/JEU-QUAD.md, § 8.3) : ici, la porte. Le salon, js/sim/quad-salon.js, ne vient qu’en l’ouvrant
+   * ================================================================ */
+  var L = null, SALLES = /^(plusieurs|rejoindre|salon|arrivee)$/;   // L : le salon, une fois là
+  ICONES.ensemble = ic('<circle cx="8.5" cy="8" r="3.2"/><circle cx="16.8" cy="9.4" r="2.5"/><path d="M2.5 19.5c.3-4.2 2.6-6.3 6-6.3s5.7 2.1 6 6.3M16 14.4c3-.6 5.2 1 5.5 4.6"/>');
+  function porte(vue) {
+    if (L) { L.entre(vue); return; }
+    if (D.occupe) abandonne();
+    aller(vue);
+    GG.sim.charge.scripts(['quad-salon'], 'quad').then(function (absents) {
+      if (absents.length) throw erreurDe('script', absents);
+      return GG.sim.quadSalon.feuille();
+    }).then(function () {
+      installe();
+      if (SALLES.test(V.vue)) L.entre(V.vue);                  // sauf si l’on est déjà reparti
+    }).catch(function (x) {
+      if (!x.code) console.error(x);
+      if (L || !SALLES.test(V.vue)) return;
+      V.erreur = messageDe(x); montre(true); son('error');
+    });
+  }
+  function vuePorte() {
+    return RETOUR + '<div class="qd-tete"><h2>' + (V.vue === 'rejoindre' && V.de ? esc(V.de) + ' vous invite' : 'Rouler ensemble') + '</h2></div>' + bas(V.erreur ? go('Réessayer', 'ensemble') + liens(lien('Chacun son tour', 'chacun')) :
+      '<div class="qd-patience porte" role="status"><i></i><p>On vous ouvre…<small>Le réseau se fait attendre.</small></p></div>', true);
+  }
+  function installe() { // ce que le menu prête au salon : mêmes noms, même ordre là-bas
+    return L = L || GG.sim.quadSalon(mod, CASQUES, GESTES, ICONES, LIBRE, LUMIERES, PRUDENTS, QUATRE, RETOUR, TERRES, abandonne, affiche, aller, apporte, arreteTout, astre, bas, cadreSur, casque, centieme, choixCouleur, choixMachine, choixTerrain, cible, ciel, corps, de,
+      demandeCapteur, demandeSur, distance, enHaut, enregistre, enumere, erreurDe, esc, fige, go, hasard, horsLigne, ic, ici, info, lance, leDepart, leParcours, leTerrain, lien, liens, lointains, lumiereDe, mele, meteoDe, metres, mo, moment, montre,
+      morceau, nombre, objet, option, penche, peser, possede, pris, propre, punaise, question, reste, secondes, segments, son, teinteDe, uneFois, veille, vibre, vignette, visible);
+  }
+  function arrive(vue) { // une invitation passe devant tout ; en roulant, elle attend le retour
+    vue = V.lien ? 'rejoindre' : vue;
+    if (D.lance || !SALLES.test(vue)) return;
+    V.lien = false;
+    porte(vue);
+  }
+  /* la place dans une sortie, gardée dix minutes. sessionStorage : la page s’est rechargée, on y revient tout seul. localStorage : le téléphone a fermé l’appli, on le propose */
+  mod._gardee = function (ou) { try { var g = JSON.parse(root[ou].getItem('gg-quad-salon')); return Date.now() - g.t < 6e5 && /^[hg]$/.test(g.r) && String(g.c).length > 3 ? g : null; } catch (e) { return null; } };
+  mod.sortieGardee = function () { return !!mod._gardee('sessionStorage'); };
+  /* js/app.js, à l’accueil : [titre, code] d’une invitation reçue pendant un autre jeu, ou d’une sortie perdue de vue ; oui : on y va, sinon on l’oublie */
+  mod.rappel = function () { var g = mod._gardee('localStorage'); return V.lien ? [(V.de || 'On') + ' vous attend', V.code] : g ? ['Reprendre la sortie', g.c] : null; };
+  mod.rappelle = function (oui) { try { if (!oui) localStorage.removeItem('gg-quad-salon'); else if (!V.lien) sessionStorage.setItem('gg-quad-salon', localStorage.getItem('gg-quad-salon')); } catch (e) {} if (!oui) V.lien = false; else if (!ici()) V.el = null; };
+  mod.enQuittant = function () { return L ? L.quitte() : ''; };                                   // js/app.js, menu ☰ : la question à poser, si l’on ferme la sortie à d’autres
+  mod.invite = function (code, qui) { // js/app.js : un lien d’invitation vient d’être touché. Rend vrai si notre menu, ouvert, s’en occupe
+    V.code = propre(code, 8); V.de = propre(qui, 14); V.lien = true;
+    if (ici()) arrive(); else V.el = null;                     // render() la trouvera
+    return D.lance || !V.lien;
+  };
+  mod.cashout = function () { if (GG.sim && GG.sim.quadJeu && GG.sim.quadJeu.oublier) GG.sim.quadJeu.oublier(); if (L) L.ferme(); if (SALLES.test(V.vue)) V.vue = 'accueil'; };      // la coque : on quitte le jeu
+
   /* ---------- branchement sur la coque ---------- */
   var branche = false;
   /* l’appli se recharge pour changer de version (GG.recharger, js/app.js) : on note où l’on en est, et l’on y revient. Une manche de « Chacun son tour », elle, est gardée avec la progression */
   mod.avantRecharge = function () {
     var m = V.vue === 'fiche' ? V.mission : V.vue === 'prep' && V.cible ? V.cible.mission : null;
-    sessionStorage.setItem('gg-quad-ou', JSON.stringify({ m: m ? m.id : '', o: V.vue === 'passe' || V.vue === 'podium' ? 'chronos' : V.onglet, q: V.qui }));
+    sessionStorage.setItem('gg-quad-ou', JSON.stringify({ m: m ? m.id : '', o: V.vue === 'passe' || V.vue === 'podium' ? 'chronos' : V.onglet, q: V.qui, e: SALLES.test(V.vue) && [V.vue, V.code, V.de] }));
   };
   function retrouve() {
     var q = null, m;
@@ -1969,6 +2094,7 @@
     if (q.q === 'tour') V.qui = 'tour';
     m = q.m ? laMission(q.m) : null;
     if (m && chapitresOuverts(V.prog)[m.chapitre]) { V.onglet = 'missions'; V.mission = m; V.chapitre = m.chapitre; V.vue = 'fiche'; }
+    if (q.e && SALLES.test(q.e[0])) { V.vue = q.e[0]; V.code = propre(q.e[1], 8); V.de = propre(q.e[2], 14); }
   }
   mod.render = function (el, ctx) {
     var d = ctx.state.dernier, autre = V.el !== el || !V.racine || V.racine.parentNode !== el;
@@ -1983,19 +2109,23 @@
     if (!branche) {
       branche = true;
       GG.sim.surRetour(function () { if (!visible() || V.vue === 'accueil' && V.onglet === 'missions') return false; if (V.vue === 'accueil' && !V.sur) change('missions'); else revient(); return true; });
-      root.addEventListener('online', function () { if (visible() && !D.occupe) peser().catch(function () {}); });
+      var relit = function () { if (!document.hidden) V.prog = lisProgres(); };                        // des étoiles gagnées dans une autre fenêtre : ce menu-ci ne les efface pas avec sa vieille copie
+      root.addEventListener('storage', relit); document.addEventListener('visibilitychange', relit);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && D.occupe) veille(true); });
+      root.addEventListener('online', function () { if (D.aReprendre && V.vue === 'prep' && visible() && !pris()) { telecharger(); return; } if (visible() && !D.occupe) pesons(); });
       root.addEventListener('offline', function () { if (visible()) majPoids(); });
       ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (n) { document.addEventListener(n, rendPlein); });
       // l’écran 3D et ses commandes sont légers : prêts d’avance, le geste « En route » ouvre aussitôt le plein écran
-      setTimeout(function () { GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); }, 400);
+      setTimeout(function () { GG.sim.charge.scripts(['inclinaison', 'ecran', 'commandes']); brancheFin(); }, 400);
     }
     montre(false, true);
     musique();
-    if (autre || !D.w) peser().catch(function () {});          // à chaque entrée : un autre jeu 3D a pu apporter ou effacer une partie du décor
+    if (autre || !D.w) pesons();          // à chaque entrée : un autre jeu 3D a pu apporter ou effacer une partie du décor
+    if (autre) arrive(mod.sortieGardee() ? 'plusieurs' : V.vue);
   };
 
   /* accroches des essais Node et navigateur */
-  mod.MISSIONS = MISSIONS; mod.CHAPITRES = CHAPITRES; mod._ASTUCES = ASTUCES; mod.MACHINES = MACHINES; mod.CARTES = CARTES; mod.DEPARTS = DEPARTS; mod.CIELS = CIELS; mod.HEURES = HEURES; mod.PARCOURS = PARCOURS; mod.COULEURS = COULEURS;
+  mod.MISSIONS = MISSIONS; mod.CHAPITRES = CHAPITRES; mod._ASTUCES = ASTUCES; mod.MACHINES = MACHINES; mod.CARTES = CARTES; mod.DEPARTS = DEPARTS; mod.FRANCHIS = FRANCHIS; mod.CIELS = CIELS; mod.HEURES = HEURES; mod.PARCOURS = PARCOURS; mod.COULEURS = COULEURS;
   mod._V = V; mod._D = D; mod._PEU = PEU; mod._horsLigne = messageHorsLigne; mod._messageDe = messageDe;
   mod._assainit = assainit; mod._chapitresOuverts = chapitresOuverts; mod._suggestion = suggestion; mod._resultat = resultat; mod._fusionne = fusionne; mod._reglages = reglagesSains;
   mod._tour = { nomsSains: nomsSains, nouvelleManche: nouvelleManche, passage: passage, classement: classement, suivant: suivant };
@@ -2006,6 +2136,7 @@
     for (k in etat) if (possede(D, k)) D[k] = etat[k]; else V[k] = etat[k];
     return { fiche: vueFiche, libre: vueLibre, chronos: vueChronos, garage: vueGarage, reglages: vueReglages, prep: vuePrep, passe: vuePasse, podium: vuePodium, bilan: vueBilan, missions: vueMissions }[vue]();
   };
+  mod._installe = installe; mod._poseFin = poseFin;
   mod._demande = function (prog, genre, quoi) { V.prog = prog; return demande(genre === 'mission' ? cibleMission(laMission(quoi)) : genre === 'chrono' ? cibleChrono() : genre === 'tour' ? cibleTour() : cibleLibre()); };
 
   // sans ses deux chargeurs (une mise à jour coupée en route), rien ne pourrait partir : le jeu ne s’inscrit pas, et la coque propose de recharger l’appli

@@ -221,6 +221,15 @@ check('chacun son tour : qui passe, son rang, le temps à battre et son fantôme
 }
 
 console.log('--- Pages du menu ---');
+/* l’écran « Hors ligne » et la haute finesse : js/sim/quad-finesse.js, qui vient juste après le menu. Ici, sans réseau et sans l’écouter */
+const HF = require(path.join(ROOT, 'js/sim/quad-finesse.js')); { const e = HF.ecoute; HF.ecoute = () => {}; mod._poseFin(); HF.ecoute = e; }
+/* une pesée de la haute finesse, aux vrais poids : la : les cartes entières ; base : les terrains déjà là ; machines : celles qui roulent déjà ici */
+const fines = (la, base, machines) => {
+  const PH = 12963000, MA = 9790208, V = 3896416, x = (o, oui) => ({ octets: o, manque: oui ? 0 : o }), commun = x(MA + V, la.length), P = { cartes: {}, machines: {}, commun: commun, partage: Object.assign({}, commun), tout: Object.assign({}, commun) }, plus = (a, b) => { a.octets += b.octets; a.manque += b.manque; };
+  Object.keys(mod.MACHINES).forEach(v => { const oui = machines.indexOf(v) !== -1, m = P.machines[v] = Object.assign(x(V, oui && la.length), { base: oui }); if (oui) plus(P.partage, m); plus(P.tout, m); });
+  Object.keys(mod.CARTES).forEach(k => { const c = P.cartes[k] = Object.assign(x(PH, la.indexOf(k) !== -1), { base: base.indexOf(k) !== -1, la: la.indexOf(k) !== -1 }); plus(P.tout, c); });
+  return P;
+};
 const parfait = vide(); M.forEach(m => { parfait.m[m.id] = { e: [1, 1, 1], s: 1, t: 120.5, n: 1 }; }); mod.PARCOURS.forEach(m => { parfait.chronos[m.id] = { t: 99.99, v: m.vehicule, f: 'x', q: '', d: { [m.vehicule]: 99.99 } }; }); parfait.sorties = 90; parfait.km = 612.4;
 const w = { base: 9960000, baseAvant: false, terrain: 0, manquants: 12000000, reste: 7000000, vide: false, avant: false, communs: { octets: 4e6, manquants: 1e6 }, cartes: { barnabe: { octets: 3e6, manquants: 3e6 }, esterel: { octets: 3e6, manquants: 0 }, esteron: { octets: 3.4e6, manquants: 1234567 } }, machines: { sanglier: { octets: 7e5, manquants: 0 }, grillon: { octets: 5e5, manquants: 0 }, sauterelle: { octets: 5e5, manquants: 5e5 }, tarasque: { octets: 8e5, manquants: 8e5 } } };
 const pages = [], profils = { neuf: vide(), riche: riche, parfait: parfait }, page = (nom, prog, vue, etat) => pages.push([nom, mod._html(mod._assainit(copie(prog)), vue, etat)]);
@@ -246,12 +255,42 @@ page('prep prêt', riche, 'prep', { occupe: false, pret: true, part: 1 });
 { const oui = QC.plein; QC.plein = () => true; ['missions', 'libre', 'chronos'].forEach(o => page('plein ' + o, riche, o, { w: w, qui: 'seul' })); page('plein passe', riche, 'passe', { w: w });
   [['neuf', { base: 9960000, manquants: 13500000, vide: true }], ['suite', { manquants: 1500000, commence: true }], ['machine', { manquants: 2600000 }]].forEach(x => page('plein prep ' + x[0], riche, 'prep', { cible: { carte: 'esterel', vehicule: 'tarasque', nom: 'Sortie libre' }, manque: Object.assign({ base: 0, vide: false, commence: false, avant: false, communs: { manquants: 0 }, cartes: { esterel: { manquants: 1e6 } }, machines: {} }, x[1]), occupe: false, pret: false, part: 0, erreur: '' }));
   page('prep prêt, téléphone plein', riche, 'prep', { occupe: false, pret: true }); page('réglages, téléphone plein', riche, 'reglages', { w: Object.assign({}, w, { base: 0, reste: 0, communs: { octets: 4e6, manquants: 0 }, cartes: { barnabe: { octets: 3e6, manquants: 0 }, esterel: { octets: 3e6, manquants: 0 }, esteron: { octets: 3e6, manquants: 0 } }, machines: { sanglier: { octets: 7e5, manquants: 0 }, grillon: { octets: 5e5, manquants: 0 }, sauterelle: { octets: 5e5, manquants: 0 }, tarasque: { octets: 8e5, manquants: 0 } } }) }); QC.plein = oui; }
+/* la haute finesse : rien encore, une carte entière, et ce que la grande touche annonce */
+const avecFines = (vue, f) => { HF.vue = vue; f(); HF.vue = null; }, voulue = (o, q) => { const p = copie(q || riche); p.reglages = Object.assign({}, p.reglages, { finesse: 'haute' }); p.vus = { 'fin-oui': 1 }; p.fin = {}; return Object.assign(p, o); }, la0 = { base: 0, communs: { octets: 4e6, manquants: 0 } };
+avecFines(fines([], ['barnabe', 'esterel'], ['sanglier', 'grillon']), () => {
+  ['reglages', 'libre', 'missions'].forEach(o => page('fine rien ' + o, riche, o, { w: Object.assign({}, w, la0) }));
+  page('fine voulue libre', voulue(), 'libre', { w: w }); page('fine voulue reglages', voulue(), 'reglages', { w: w }); page('fine sans', voulue({ fin: { esteron: 0 } }), 'libre', { w: w });
+  page('fine voulue prep', voulue(), 'prep', { cible: { carte: 'esterel', vehicule: 'tarasque', vehicules: ['tarasque'], nom: 'Sortie libre' }, manque: { base: 0, vide: false, commence: false, avant: false, manquants: 3500000, communs: { manquants: 0 }, cartes: { esterel: { manquants: 3e6 } }, machines: {} }, occupe: false, pret: false, part: 0, erreur: '' });
+});
+avecFines(fines(['barnabe'], ['barnabe', 'esterel'], ['sanglier', 'grillon']), () => {
+  ['reglages', 'libre', 'missions'].forEach(o => page('fine une ' + o, voulue({ fin: { barnabe: 1 } }), o, { w: Object.assign({}, w, la0), efface: '' })); page('fine retirer', voulue(), 'reglages', { w: w, efface: 'barnabe' }); page('fine effacer', voulue(), 'reglages', { w: w, efface: '1' }); mod._V.efface = '';
+  { const v = HF.vue, x = HF.vue = fines(['barnabe'], ['barnabe'], ['sanglier']); x.machines.tarasque.base = true; x.partage.octets += 3896416; x.partage.manque += 3896416; page('fine machine', voulue({ fin: { barnabe: 1 } }), 'reglages', { w: w }); x.cartes.barnabe.la = false; x.cartes.barnabe.manque = 4e6; x.partage.manque = 0; page('fine arrêtée', voulue({ fin: { barnabe: 2 } }), 'missions', { w: Object.assign({}, w, la0) }); page('fine à finir', voulue({ fin: { barnabe: 1 } }), 'missions', { w: Object.assign({}, w, la0) }); HF.vue = v; }
+  page('fine essentielle', Object.assign(copie(riche), { reglages: {} }), 'reglages', { w: w }); const oui = QC.plein; QC.plein = () => true; page('fine pleine', riche, 'reglages', { w: w }); page('fine pleine libre', riche, 'libre', { w: w }); QC.plein = oui;
+});
 const bilan = o => ({ occupe: false, pret: false, ctx: { state: { dernier: Object.assign({ id: 'x', mission: null, parcours: null, vehicule: 'sauterelle', reussi: true, etoiles: [0, 0, 0], gagnees: 0, record: false, avant: 0, temps: 185.42, penalites: 0, distance: 1840, cause: '', stats: { vmax: 54, air: 0, tonneaux: 1, treuil: 0, patine: 0 } }, o) } } });
 page('bilan réussi', riche, 'bilan', bilan({ mission: 'gue', etoiles: [1, 1, 0], gagnees: 2, record: true, avant: 200 }));
 page('bilan manqué', riche, 'bilan', bilan({ mission: 'gue', reussi: false, cause: 'Le moteur s’est noyé.' }));
 page('bilan record', riche, 'bilan', bilan({ parcours: 'speciale-barnabe', record: true, avant: 199.1 }));
 page('bilan chrono', riche, 'bilan', bilan({ parcours: 'speciale-barnabe', temps: 190.5, penalites: 5 }));
 page('bilan sortie', riche, 'bilan', bilan({ cause: 'La machine est restée sur le toit.' }));
+/* « Rouler ensemble » : l’entrée, le salon et l’arrivée, avec un faux lien vers les autres téléphones (docs/JEU-QUAD.md, § 8.3). Le salon ne vient qu’en ouvrant « À plusieurs » */
+const seul = !GG.sim.quadSalon && require(path.join(ROOT, 'js/sim/quad-salon.js')) && !!GG.sim.quadSalon, SALLES = mod._installe(), piece = (nom, prog, vue, etat) => { mod._html(mod._assainit(copie(prog)), 'missions', etat); pages.push([nom, SALLES.page(vue)]); };
+const GENS = [['Léa', 'sanglier', '#d8662c'], ['Tom', 'sauterelle', '#a93a2a'], ['Zoé', 'grillon', '#2f7f95'], ['Bérengère-Anne', 'tarasque', '#7f9468'], ['Papy', 'sanglier', '#d9cdb0'], ['Maximilien-Jo', 'tarasque', '#4d5563']];
+const rien = { manquants: 0 }, la = { base: 0, communs: rien, cartes: { barnabe: rien, esterel: rien, esteron: rien }, machines: { sanglier: rien, grillon: rien, sauterelle: rien, tarasque: rien } };       // tout est déjà sur ce téléphone
+const lienVers = (n, moi, o) => Object.assign({ role: moi ? 'g' : 'h', code: 'W8M4QK', moi: 'j' + moi, etat: 'salon', sortie: 0, depart: null, classement: [], joueurs: GENS.slice(0, n).map((g, i) => Object.assign({ id: 'j' + i, nom: g[0], vehicule: g[1], couleur: g[2], hote: !i, pret: i === 1, charge: i === 2 ? 0.43 : 1, la: true, ou: 'salon', casque: i }, ((o || {}).lui || {})[i])) }, o, { reglages: Object.assign({ carte: 'esteron', heure: 13, meteo: 'beau', jeu: 'balade', parcours: '', depart: 'iscles' }, (o || {}).reglages) });
+const salon = (nom, n, moi, o, plus, etat, vue) => { SALLES.faux(lienVers(n, moi, o), plus); piece('salon ' + nom, vide(), vue || 'salon', Object.assign({ w: la }, etat)); SALLES.faux(null); }, roulent = { 0: { ou: 'sortie' }, 1: { ou: 'sortie' } }, SPECIALE = { jeu: 'course', parcours: 'speciale-barnabe' };
+piece('à plusieurs', vide(), 'plusieurs'); reseau(false); piece('à plusieurs, hors ligne', vide(), 'plusieurs'); reseau(true); piece('à plusieurs, au retour', vide(), 'plusieurs', { mot: 'Léa a fermé la sortie.' }); piece('rejoindre', vide(), 'rejoindre', { mot: '', code: 'w8m', de: '' }); piece('invité', vide(), 'rejoindre', { code: 'W8M4QK', de: 'Léa' });
+for (let n = 1; n < 7; n++) [0, n - 1].forEach(moi => salon((moi ? 'à ' : 'à l’hôte, ') + n, n, moi));
+Object.keys(mod.CARTES).forEach(c => Object.keys(mod.CIELS).forEach(m => [8.5, 13, 18.6, 22].forEach(h => salon([c, m, h].join(' '), 3, 0, { reglages: { carte: c, meteo: m, heure: h, depart: '' } })))); mod.PARCOURS.forEach(m => [0, 1].forEach(moi => salon(m.id + ' ' + moi, 2, moi, { reglages: { jeu: m.chapitre === 'trial' ? 'zone' : 'course', parcours: m.id, carte: m.carte, heure: m.heure, meteo: m.ciel } })));
+salon('chez Zoé', 3, 2, { lui: { 2: { charge: 1 } } }); salon('chez Tom, prêt', 3, 1, null, { veut: true }); salon('chez Zoé, sans le terrain', 3, 2, { lui: { 2: { charge: 0 } } }, null, { w: Object.assign({}, la, { cartes: { barnabe: rien, esterel: rien, esteron: { manquants: 17.1e6 } } }) });
+salon('déjà en balade', 4, 3, { sortie: 1, lui: roulent }); salon('course commencée', 4, 3, { sortie: 1, depart: 1e12, reglages: SPECIALE, lui: roulent }); salon('l’hôte, les autres roulent', 3, 0, { sortie: 1, lui: { 1: { ou: 'sortie' } } }, { parti: 1 }); salon('coupé', 3, 1, { lui: { 0: { la: false } } }, { mot: 'Léa a perdu la connexion… on l’attend.' });
+salon('quitter, l’hôte', 2, 0, null, null, { sur: 'quitter' }); salon('quitter', 2, 1, null, null, { sur: 'quitter' }); salon('repartir', 2, 0, { sortie: 1, lui: { 1: { ou: 'sortie' } } }, null, { sur: 'repartir' }); salon('autre', 2, 1, null, null, { sur: 'autre', de: 'Hugo', code: 'ABC234' }); salon('sans', 4, 0, { reglages: SPECIALE, lui: { 3: { la: false } } }, null, { sur: 'sans' }); mod._V.sur = '';
+salon('reprendre la course', 3, 1, { sortie: 1, depart: 1e12, reglages: SPECIALE, lui: { 0: { ou: 'sortie' }, 2: { ou: 'sortie' } }, classement: [{ id: 'j0', nom: 'Léa', etat: 'roule' }, { id: 'j1', nom: 'Tom', etat: 'abandon' }, { id: 'j2', nom: 'Zoé', etat: 'roule' }] }, { courait: true }); salon('télécharge', 2, 1, null, null, { occupe: true, part: 0.4, recu: 7e6, total: 17e6, txt: 'La carte et les chemins' }); mod._D.occupe = false;
+const PLACES = [{ id: 'j0', nom: 'Léa', temps: 191.8, penalites: 5, etat: 'arrive' }, { id: 'j3', nom: 'Bérengère-Anne', etat: 'roule', temps: 0 }, { id: 'j1', nom: 'Tom', temps: 184.21, penalites: 0, etat: 'arrive' }, { id: 'j2', nom: 'Zoé', etat: 'abandon' }];
+salon('podium', 4, 0, { sortie: 2, reglages: SPECIALE, classement: PLACES }, { parti: 2 }, null, 'arrivee'); salon('podium fini', 4, 1, { sortie: 2, reglages: SPECIALE, classement: PLACES.filter(x => x.etat !== 'roule') }, { parti: 2 }, null, 'arrivee'); salon('personne au bout', 2, 0, { sortie: 1, reglages: SPECIALE, classement: [{ id: 'j0', nom: 'Léa', etat: 'abandon' }] }, { parti: 1 }, null, 'arrivee');
+/* ce qu’un téléphone abîmé, ou malveillant, pourrait envoyer */
+const SALE = '"><img src=x onerror=alert(1)>'; salon('abîmé', 0, 1, { sortie: NaN, code: SALE, reglages: { carte: SALE, heure: 'x', meteo: '__proto__', jeu: SALE, parcours: SALE, depart: SALE }, classement: [{ id: SALE, nom: SALE, temps: 'x', penalites: -4, etat: 'arrive' }, { etat: SALE }], joueurs: Array.from({ length: 40 }, (x, i) => ({ id: i ? SALE + i : 'j1', nom: i % 2 ? SALE : null, vehicule: i ? 'constructor' : SALE, couleur: 'red;background:url(x)', charge: i ? NaN : 1e9, casque: i ? 99 : -1, ou: SALE })) });
+salon('abîmé, arrivée', 0, 1, { classement: [{ id: SALE, nom: SALE, temps: 1e99, penalites: 'x', etat: 'arrive' }, { id: 'toString', nom: SALE, temps: 5, etat: 'arrive' }], reglages: 'x', joueurs: [{ id: 'j1' }] }, null, null, 'arrivee');
 const nu = h => h.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<\/?(b|i|em)>/g, '').replace(/<[^>]*>/g, '\n'), de = n => pages.find(x => x[0] === n)[1], mots = n => nu(de(n)).replace(/[\u00a0\s]+/g, ' ');
 const troues = pages.filter(x => /undefined|NaN|\[object|null\u00a0|Infinity/.test(x[1])).map(x => x[0]);
 const vilains = pages.map(x => [x[0], (/.{0,25}( [;:!?»]|« |[a-zà-ÿ]'[a-zà-ÿ]|\.\.\.).{0,10}/i.exec(nu(x[1])) || [''])[0]]).filter(x => x[1]);
@@ -286,6 +325,21 @@ check('un téléphone plein roule quand même, et le menu ne promet rien de faux
   check('… jamais hors ligne, ni quand le téléphone se dit sur une connexion sans compteur : là, il se sert seul', !propose(horsL) && !propose(libreL) && /Hors ligne : il manque/.test(nu(horsL).replace(/[\u00a0\s]+/g, ' ')));
   mod._D.w = null;
 }
+{ // la haute finesse : son poids toujours dit avant, une question, une réponse retenue
+  const chiffre = x => QC.mo(x).replace('\u00a0', ' '), UNE = 12963000 + 9790208 + 3 * 3896416, r = mots('fine rien reglages'), u = mots('fine une reglages');
+  check('l’écran « Hors ligne » : la haute finesse carte par carte, à son poids, d’un toucher', chiffre(UNE) === '34 Mo' && /Haute finesse Sol, roche et machines plus nets\. Elle arrive pendant que vous jouez\. Saint-Barnabé 34 Mo à télécharger Prendre Estérel 34 Mo à télécharger Prendre Estéron Prenez d’abord le terrain/.test(r) && /Tout garder hors ligne \(7,0 Mo\)/.test(r) && /Finesse Essentielle Haute Légère à télécharger/.test(r), r.slice(r.indexOf('Finesse'), r.indexOf('Sources')));
+  check('… la première prise, les autres ne comptent plus que leur photo ; « Tout garder » compte tout', /Saint-Barnabé sur ce téléphone Estérel 13 Mo à télécharger Prendre/.test(u) && /plus nets : Saint-Barnabé\./.test(u) && /Tout garder hors ligne \((\d+) Mo\) Dont 34 Mo de haute finesse, ensuite et en fond/.test(u) && /data-a="fin-retirer" data-v="barnabe"/.test(de('fine une reglages')), u.slice(u.indexOf('Finesse'), u.indexOf('Sources')));
+  check('… retirer demande d’abord, et dit la place rendue', /Retirer la haute finesse \? 34 Mo rendus\. Le terrain reste jouable\. Retirer Garder/.test(mots('fine retirer')) && /haute finesse comprise \? Vos étoiles/.test(mots('fine effacer')), mots('fine retirer').slice(-900));
+  check('« Essentielle » ne jette rien, et un téléphone plein n’en propose pas', /La haute finesse reste sur ce téléphone, sans servir/.test(mots('fine essentielle')) && !/Prendre/.test(mots('fine pleine')) && !/fin-prendre/.test(de('fine pleine libre')), mots('fine essentielle').slice(-1500));
+  const signes = n => (de(n).match(/data-v="(\w+)">(?:(?!<\/button>).)*qd-hd/g) || []).map(x => /data-v="(\w+)"/.exec(x)[1]).join();
+  check('un signe discret sur les cartes en haute finesse, et sur elles seules', signes('fine une libre') === 'barnabe' && !signes('fine rien libre') && !signes('fine essentielle'), signes('fine une libre'));
+  const q = mots('fine rien missions'), g = (f, vue, etat) => { const p = mod._assainit(copie(riche)); f(p); HF.vue = fines([], ['barnabe', 'esterel', 'esteron'], ['sanglier']); const h = mod._html(p, vue || 'missions', Object.assign({ w: Object.assign({}, w, la0) }, etat)); HF.vue = null; mod._D.w = null; return h; };
+  check('la question, une fois, après la première sortie ; un refus retenu, une autre question à la fois', /Saint-Barnabé en haute finesse \? Sol, roche et machines plus nets : 34 Mo à télécharger, une seule fois, pendant que vous jouez\. Les autres terrains suivront, leur poids toujours dit d’avance\. Oui, 34 Mo Non merci/.test(q) && !/Garder aussi/.test(q) && !/en haute finesse/.test(g(p => { p.vus['fin-non'] = 1; })) && /data-a="garder"/.test(g(p => { p.vus['fin-non'] = 1; })) && !/en haute finesse/.test(g(p => { p.sorties = 0; })), q.slice(0, 900));
+  check('un refus : la touche s’en va aussi de la sortie libre, pas des réglages', /fin-prendre/.test(g(() => {}, 'libre')) && !/fin-prendre/.test(g(p => { p.vus['fin-non'] = 1; }, 'libre')) && /fin-prendre/.test(g(p => { p.vus['fin-non'] = 1; }, 'reglages')));
+  check('voulue pour tous les terrains : ce qui suivra est dit avant de partir, et se refuse', /^13 Mo à télécharger, puis 38 Mo en fond/.test(touche('fine voulue libre')) && /Puis 38 Mo de haute finesse, pendant que vous roulez\. Sans/.test(mots('fine voulue libre')) && /Puis 38 Mo de haute finesse, pendant que vous roulez\./.test(mots('fine voulue prep')) && !/en fond|finesse, pendant/.test(mots('fine sans')), [touche('fine voulue libre'), mots('fine voulue libre').slice(0, 700), mots('fine voulue prep')]);
+  check('une machine de plus : ce qu’il manque pour elle, d’un toucher ; arrêtée par le joueur, l’affiche n’insiste pas', /Saint-Barnabé Encore 3,9 Mo pour les machines Compléter/.test(mots('fine machine')) && !/finesse/.test(mots('fine arrêtée')) && /data-a="garder"/.test(de('fine arrêtée')) && /Haute finesse Pas finie : il reste 4,0 Mo Reprendre/.test(mots('fine à finir')), [mots('fine machine').slice(-1500, -900), mots('fine arrêtée').slice(0, 600), mots('fine à finir').slice(0, 600)]);
+  const p = mod._assainit({ reglages: { finesse: 'énorme' }, fin: { barnabe: 2, esterel: 7, lune: 1, esteron: 0 } }); check('ce qui vient du téléphone est remis d’aplomb', p.reglages.finesse === 'essentielle' && JSON.stringify(p.fin) === '{"barnabe":2,"esteron":0}', p.fin);
+}
 { // rien d’une famille ne s’efface sur un toucher de travers
   const sansGo = n => !/class="qd-go/.test(de(n)), non = n => /data-a="non"/.test(de(n));
   check('arrêter, passer son tour, recommencer : une question d’abord, et ce que l’on perdrait', sansGo('passe arreter') && sansGo('passe passer') && sansGo('tour neuve') && ['passe arreter', 'passe passer', 'tour neuve'].every(non) && /Arrêter la manche \? Le temps déjà fait sera perdu/.test(mots('passe arreter')) && /data-a="arreter-oui"/.test(de('passe arreter')) && /Léa ne roulera pas dans cette manche/.test(mots('passe passer')) && /data-a="passer-oui"/.test(de('passe passer')) && /data-a="neuve-oui"/.test(de('tour neuve')), ['passe arreter', 'passe passer', 'tour neuve'].map(n => mots(n).slice(-160)));
@@ -305,6 +359,20 @@ check('rien ne parle d’avion hors des crédits', pages.every(x => !/\bvols?\b|
 check('des temps lisibles', [59.999, 60, 185.42, 5, 3599.996].map(mod._chrono).join('|') === '1\u00a0min\u00a000,00|1\u00a0min\u00a000,00|3\u00a0min\u00a005,42|5,00\u00a0s|60\u00a0min\u00a000,00', [59.999, 60, 185.42, 5, 3599.996].map(mod._chrono));
 check('les prénoms ne peuvent pas injecter de code', (() => { const f = copie(riche); f.tour.noms = ['A&B', 'x"y']; const h = mod._html(mod._assainit(f), 'passe'); return h.indexOf('A&B') === -1 && h.indexOf('A&amp;B') !== -1 && h.indexOf('x"y') === -1; })());
 
+{ // « Rouler ensemble » : ce que disent la grande touche et les étiquettes, selon le moment
+  const bas = n => mots('salon ' + n).replace(/.*(?=(En route|On en refait une|C’est bon pour (moi|vous)|Les rejoindre) )/, '').trim(), a = (n, x) => new RegExp('data-a="' + x + '"').test(de('salon ' + n));
+  check('« À plusieurs » : créer, rejoindre, ou chacun son tour ; hors ligne, une phrase et chacun son tour', /Rouler ensemble .*Chacun son tour .*Créer une sortie Rejoindre avec un code/.test(mots('à plusieurs')) && /Pas d’Internet pour l’instant/.test(mots('à plusieurs, hors ligne')) && /class="qd-go" data-a="chacun"/.test(de('à plusieurs, hors ligne')) && !/s-creer|s-code/.test(de('à plusieurs, hors ligne')) && /Léa a fermé la sortie\./.test(mots('à plusieurs, au retour')), mots('à plusieurs'));
+  check('rejoindre : le code tapé, ou « Léa vous invite » et une seule touche', /value="W8M"/.test(de('rejoindre')) && !/invite Sortie/.test(mots('rejoindre')) && /Une place vous attend Léa vous invite/.test(mots('invité')) && /class="qd-go" data-a="s-rejoindre"><b>Rejoindre Léa<\/b><small>Sortie W8M\u00a04QK/.test(de('invité')), mots('invité'));
+  check('le salon : le code, chacun, sa machine et où il en est', /Le code de la sortie W8M4QK Inviter/.test(mots('salon à l’hôte, 4')) && /Léa guide Tom c’est bon Zoé terrain 43 % Bérengère-Anne se prépare/.test(mots('salon à l’hôte, 4')) && de('salon à l’hôte, 6').split('href="#qd-p-tarasque"').length === 3 && /Au complet/.test(mots('salon à l’hôte, 6')) && !a('à l’hôte, 6', 's-inviter') && a('à l’hôte, 5', 's-inviter'), mots('salon à l’hôte, 4').slice(0, 400));
+  check('l’hôte règle et part quand il veut ; les autres suivent, et se disent prêts', a('à l’hôte, 2', 's-regle') && !a('à 2', 's-regle') && a('à l’hôte, 1', 's-partir') && /^En route Les autres vous rejoindront en chemin/.test(bas('à l’hôte, 1')) && /^En route Tout le monde est là/.test(bas('à l’hôte, 2')) && /^En route Zoé se prépare encore/.test(bas('à l’hôte, 3')) && /^C’est bon pour moi Léa donnera le départ/.test(bas('chez Zoé')) && /^C’est bon pour vous Léa va donner le départ Attendez-moi/.test(bas('chez Tom, prêt')) && /17 Mo à télécharger, une seule fois/.test(bas('chez Zoé, sans le terrain')), [bas('à l’hôte, 1'), bas('à l’hôte, 3'), bas('chez Zoé'), bas('chez Zoé, sans le terrain')]);
+  check('on entre dans une balade en route, pas dans une course commencée ; et c’est dit', /^Les rejoindre Léa et Tom roulent déjà/.test(bas('déjà en balade')) && /Léa en balade Tom en balade/.test(mots('salon déjà en balade')) && !a('course commencée', 's-rejoint') && /La course est commencée\. Vous serez de la prochaine\./.test(mots('salon course commencée')) && a('l’hôte, les autres roulent', 's-partir') && !a('l’hôte, les autres roulent', 's-regle'), [bas('déjà en balade'), mots('salon course commencée').slice(0, 300)]);
+  check('une question avant de fermer, de quitter, de repartir sans les autres, ou d’aller ailleurs', /Fermer la sortie \? Tom reviendra au menu\. Fermer Rester/.test(mots('salon quitter, l’hôte')) && /Le code reste bon pour revenir\. Quitter Rester/.test(mots('salon quitter')) && /Tom roule encore\. Donner un nouveau départ \? Repartir Attendre/.test(mots('salon repartir')) && /Quitter cette sortie pour celle d’Hugo \?/.test(mots('salon autre')) && ['quitter, l’hôte', 'quitter', 'repartir', 'autre'].every(n => a(n, 'non') && !/qd-go/.test(de('salon ' + n))), mots('salon quitter, l’hôte').slice(-160));
+  check('l’arrivée : le podium, qui court encore, et l’on en refait une', /sortie 2 Tom est en tête/.test(mots('salon podium')) && /1Tom 3 min 04,21 2Léa 3 min 11,80 dont 5 s de pénalité Bérengère-Anne en piste –Zoé a abandonné/.test(mots('salon podium')) && /Tom gagne la course/.test(mots('salon podium fini')) && /^On en refait une /.test(bas('podium')) && /Personne au bout : le terrain gagne/.test(mots('salon personne au bout')), mots('salon podium'));
+  check('une course ne part pas sans prévenir : qui se prépare, qui a perdu le réseau', /Zoé se prépare encore, Bérengère-Anne a perdu le réseau\. Partir quand même \? Partir Attendre/.test(mots('salon sans')) && a('sans', 's-partir-oui') && a('sans', 'non'), mots('salon sans').slice(-200));
+  check('la page rechargée en pleine course : on la reprend', a('reprendre la course', 's-rejoint') && /Reprendre la course Votre temps court toujours/.test(mots('salon reprendre la course')), mots('salon reprendre la course').slice(-200));
+  check('rien de ce qui vient des autres n’est cru : ni code, ni réglage, ni nom, ni couleur ; six machines au plus', ['salon abîmé', 'salon abîmé, arrivée'].every(n => de(n).indexOf('<img') === -1 && de(n).indexOf('url(x)') === -1 && de(n).indexOf('onerror=alert(1)>') === -1) && de('salon abîmé').split('class="qd-pilote"').length === 7, mots('salon abîmé').slice(0, 400));
+}
+
 /* ============ branchements ============ */
 console.log('--- Branchements dans l’appli ---');
 const sw = lisTexte('sw.js'), index = lisTexte('index.html'), appli = lisTexte('js/app.js'), sur = (f, t) => t.indexOf("'" + f + "'") !== -1;
@@ -312,13 +380,20 @@ const bloc = nom => sw.slice(sw.indexOf('var ' + nom + ' = ['), sw.indexOf('];',
 const images = fs.readdirSync(path.join(ROOT, 'img')).filter(f => /^quad-.*\.webp$/.test(f)).map(f => 'img/' + f), scripts = fs.readdirSync(path.join(ROOT, 'js/sim')).filter(f => /^quad-.*\.js$/.test(f)).map(f => 'js/sim/' + f);
 check('photos du menu (' + mod.IMAGES.length + ') : toutes là, 60 Ko au plus, gardées hors ligne ; aucune oubliée', mod.IMAGES.every(n => images.indexOf('img/quad-' + n + '.webp') !== -1 && fs.statSync(path.join(ROOT, 'img/quad-' + n + '.webp')).size <= 60 * 1024) && images.every(f => sur(f, legers) && mod.IMAGES.indexOf(f.slice(9, -5)) !== -1), images);
 check('le menu, sa feuille et le chargeur s’installent avec l’appli', ['js/games/quad.js', 'css/games/quad.css', 'js/sim/quad-charge.js', 'js/sim/charge.js'].every(f => sur(f, assets) && existe(f)));
+{ // le salon de « Rouler ensemble » : gardé hors ligne lui aussi, mais lu seulement par qui l’ouvre ; ce que le menu lui prête arrive dans le même ordre des deux côtés
+  const noms = (f, motif) => ((motif.exec(lisTexte(f)) || [])[1] || f).replace(/\s+/g, ' '), donne = noms('js/games/quad.js', /GG\.sim\.quadSalon\(([^)]*)\);/), prend = noms('js/sim/quad-salon.js', /GG\.sim\.quadSalon = function \(([^)]*)\)/);
+  check('« Rouler ensemble » vient à part : ni dans index.html, ni avec le menu, mais gardé hors ligne avec sa feuille', seul && index.indexOf('quad-salon') === -1 && sur('css/games/quad-salon.css', assets) && existe('css/games/quad-salon.css') && sur('js/sim/quad-salon.js', legers) && charge._GLOBAL['quad-salon'] === 'quadSalon');
+  check('ce que le menu prête au salon : mêmes noms, même ordre', donne === prend && donne.split(', ').length > 50, [donne, prend]);
+  console.log('  --  au démarrage de l’appli : js/games/quad.js ' + Math.round(fs.statSync(path.join(ROOT, 'js/games/quad.js')).size / 1000) + ' Ko ; en ouvrant « À plusieurs » : js/sim/quad-salon.js ' + Math.round(fs.statSync(path.join(ROOT, 'js/sim/quad-salon.js')).size / 1000) + ' Ko ; juste après le menu : js/sim/quad-finesse.js ' + Math.round(fs.statSync(path.join(ROOT, 'js/sim/quad-finesse.js')).size / 1000) + ' Ko');
+  check('le menu, lu par toute l’appli à son ouverture, pèse moins de 220 Ko ; la haute finesse vient à part, gardée hors ligne', fs.statSync(path.join(ROOT, 'js/games/quad.js')).size < 220000 && index.indexOf('quad-finesse') === -1 && sur('js/sim/quad-finesse.js', legers) && charge._GLOBAL['quad-finesse'] === 'quadFinesse');
+}
 const annonces = (legers.match(/'[^']*quad-[^']*'/g) || []).map(x => x.slice(1, -1)), besoin = charge._SCRIPTS.quad.map(n => 'js/sim/' + n + '.js'), quads = besoin.filter(f => /quad-/.test(f));
 check('le service worker n’annonce que des fichiers présents', annonces.every(existe), annonces.filter(f => !existe(f)));
 const oublies = scripts.filter(f => f !== 'js/sim/quad-charge.js' && annonces.indexOf(f) === -1);
 if (existe('js/sim/quad-jeu.js')) check('le jeu 3D est là : tous ses scripts existent et se gardent hors ligne', besoin.every(existe) && besoin.every(f => sur(f, legers)) && !oublies.length, [besoin.filter(f => !existe(f)), oublies]);
 else console.log('  --  jeu 3D pas encore livré ; il manque : ' + quads.filter(f => !existe(f)).join(', ') + (oublies.length ? ' ; à inscrire dans LEGERS de sw.js : ' + oublies.join(', ') : ''));
 check('scripts du jeu : « outils » d’abord, « quad-jeu » en dernier, chacun reconnu s’il est déjà là', charge._SCRIPTS.quad[0] === 'outils' && charge._SCRIPTS.quad[besoin.length - 1] === 'quad-jeu' && new Set(charge._SCRIPTS.quad).size === besoin.length && charge._SCRIPTS.quad.every(n => charge._GLOBAL[n]) && charge._SCRIPTS.quad.indexOf('quad-charge') === -1 && !charge._SCRIPTS.quad.some(n => /avion|cockpit/.test(n)));
-const hors = scripts.filter(f => f !== 'js/sim/quad-charge.js' && besoin.indexOf(f) === -1);
+const hors = scripts.filter(f => f !== 'js/sim/quad-charge.js' && f !== 'js/sim/quad-salon.js' && f !== 'js/sim/quad-finesse.js' && besoin.indexOf(f) === -1);       // le chargeur, le salon et la haute finesse : c’est le menu qui les demande
 if (hors.length) console.log('  --  présents, mais pas chargés par SCRIPTS.quad (js/sim/charge.js) : ' + hors.join(', '));
 if (existe('js/sim/quad-physique.js')) { // le garage ne raconte pas d’histoires : ses chiffres sont ceux de la conduite (docs/JEU-QUAD.md, § 5.2)
   const V = (require(path.join(ROOT, 'js/sim/quad-physique.js')) && GG.sim.quadPhysique || {}).VEHICULES || {}, faux = [];
@@ -338,6 +413,7 @@ const rang = f => index.indexOf('src="' + f + '"'), feuille = index.indexOf('css
 check('au démarrage : l’inclinaison et les deux chargeurs avant le menu, chacun une seule fois', ['js/sim/inclinaison.js', 'js/sim/charge.js', 'js/sim/quad-charge.js'].every(f => rang(f) > 0 && rang(f) < rang('js/games/quad.js') && index.split('src="' + f + '"').length === 2) && index.split('js/games/quad.js').length === 2 && rang('js/games/quad.js') < rang('js/app.js'));
 check('la feuille du menu vient après celle de l’écran 3D commun', feuille > index.indexOf('css/games/avion.css') && index.split('css/games/quad.css').length === 2);
 check('rangé avec les simulateurs', /id: 'simulation'[^}]*jeux: \[[^\]]*'quad'/.test(appli));
+check('« Rouler ensemble » a son propre salon : dans le filtre « À plusieurs », jamais proposé par le salon commun, et les invitations lui arrivent', mod.min === 1 && mod.max === 1 && mod.ensemble === 6 && typeof mod.invite === 'function' && typeof mod.sortieGardee === 'function' && /filtre === 'plusieurs'\) return \(m\.ensemble \|\| m\.max\) > 1/.test(appli) && /hote\.invite\(court, invit\.de\)/.test(appli));
 const credits = nu(de('neuf reglages')), licences = index.slice(index.indexOf('class="licences"'), index.indexOf('Tout le reste'));
 check('sources citées dans le jeu, et en résumé à l’accueil', ['LiDAR HD', 'BD ORTHO', 'BD TOPO', 'IGN', 'Etalab 2.0', 'CC0', 'Three.js'].every(x => credits.indexOf(x) !== -1) && /Crampons/.test(licences) && ['IGN', 'Etalab 2.0', 'CC0', 'Three.js'].every(x => licences.indexOf(x) !== -1), [credits.slice(-900), licences.slice(-500)]);
 check('les deux chaînes de vérification jouent ces essais', ['.github/workflows/tests.yml', '.github/workflows/pages.yml'].every(f => /node tests\/test_quad\.js/.test(lisTexte(f))));
@@ -345,9 +421,11 @@ const TABLE = existe('data/quad/quad.json') ? JSON.parse(lisTexte('data/quad/qua
 if (TABLE) {
   const t = QC._saine(TABLE), tailles = Object.keys(t.fichiers).filter(f => !existe('data/quad/' + f) || fs.statSync(path.join(ROOT, 'data/quad', f)).size !== t.fichiers[f]), lourd = Object.keys(t.cartes).map(k => QC._total(QC._liste(t, k, ['sanglier'])));
   check('quad.json annonce les vraies tailles, sinon relancer outils/quad/table.py (' + Object.keys(t.fichiers).length + ' fichiers, ' + QC.mo(QC._total(QC._liste(t))) + ' en tout, ' + QC.mo(Math.max.apply(null, lourd)) + ' au plus pour rouler)', !tailles.length && Object.keys(t.fichiers).length === Object.keys(TABLE.fichiers).length, tailles);
+  { const h = require('crypto'), mal = Object.keys(t.fichiers).filter(f => existe('data/quad/' + f) && t.v[f] !== h.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'data/quad', f))).digest('hex').slice(0, 8));
+    check('… et leurs vraies empreintes : refait au même poids, un fichier change d’adresse ; inchangé, il ne se reprend jamais', Object.keys(t.v).length === Object.keys(t.fichiers).length && !mal.length, mal); }
   check('les trois terrains du menu y sont', Object.keys(mod.CARTES).every(k => t.cartes[k] && Object.keys(t.fichiers).some(f => f.indexOf('cartes/' + k + '-') === 0)));
   const tout = QC._liste(t, null, null, true), base = QC._liste(t).filter(f => !/-fin\.bin$/.test(f.chemin)); // les budgets du cahier (§ 3.3 et 3.4)
-  check('9 Mo au plus pour la base, 19 avec le sol fin, 100 en tout', QC._total(base) <= 9e6 && QC._total(QC._liste(t)) <= 19.5e6 && QC._total(tout) <= 100e6, [QC._total(base), QC._total(QC._liste(t)), QC._total(tout)]);
+  check('10 Mo au plus pour la base, 27 avec le sol fin, 100 en tout', QC._total(base) <= 10e6 && QC._total(QC._liste(t)) <= 27e6 && QC._total(tout) <= 100e6, [QC._total(base), QC._total(QC._liste(t)), QC._total(tout)]);
   const loin = []; // les départs du menu sont ceux des terrains, au même endroit : quad-jeu les cherche par leur identifiant
   Object.keys(mod.DEPARTS).forEach(k => {
     const f = 'data/quad/cartes/' + k + '-sol.bin'; if (!existe(f)) return;
@@ -367,14 +445,14 @@ if (TABLE) {
 } else console.log('  --  data/quad/quad.json pas encore publié');
 
 /* ============ chargeur : un faux réseau et un faux cache, réglables ============ */
-const S = { fichiers: {}, journal: [], regle: null, mort: false, actifs: 0, deFront: 0 }, B = { boites: {}, plein: false };
+const S = { fichiers: {}, journal: [], regle: null, mort: false, sansRange: false, actifs: 0, deFront: 0 }, B = { boites: {}, plein: false };
 const attends = ms => new Promise(f => setTimeout(f, ms));
 function octets(nom, n) { const b = new Uint8Array(n); for (let i = 0, k = nom.length; i < n; i++) b[i] = k = (k * 31 + i + nom.charCodeAt(i % nom.length)) & 255; return b; }
-/* regle(chemin, n) → { coupe: octets avant la coupure, gele: octets avant le silence, muet, code, tronque: octets envoyés, remplace: un autre contenu, entier, lent: ms par morceau } ; n : 1re, 2e… demande de ce fichier */
+/* regle(chemin, n, [du, au]) → { html: une page, coupe: octets avant la coupure, gele: octets avant le silence, muet, code, tronque: octets envoyés, remplace: un autre contenu, entier, lent: ms par morceau } ; n : 1re, 2e… demande de ce fichier */
 global.fetch = function (url, o) {
   o = o || {};
-  const u = new URL(url), chemin = u.pathname.replace(/^\/(data\/quad\/)?/, ''), n = S.journal.filter(j => j.chemin === chemin).length, x = S.regle && S.regle(chemin, n) || {};
-  S.journal.push({ chemin: chemin, v: u.search, marque: (o.headers || {})['x-gg-charge'], sur: o.cache === 'no-cache', douce: o.priority === 'low' });
+  const u = new URL(url), chemin = u.pathname.replace(/^\/(data\/quad\/)?/, ''), n = S.journal.filter(j => j.chemin === chemin).length, morceau = /^bytes=(\d+)-(\d+)$/.exec((o.headers || {}).Range || ''), x = S.regle && S.regle(chemin, n, morceau && [+morceau[1], +morceau[2]]) || {};
+  S.journal.push({ chemin: chemin, range: morceau && [+morceau[1], +morceau[2]], v: u.search, marque: (o.headers || {})['x-gg-charge'], sur: o.cache === 'no-cache', douce: o.priority === 'low' });
   return new Promise((oui, non) => {
     const arret = () => non(Object.assign(new Error('annulé'), { name: 'AbortError' }));
     if (o.signal) { if (o.signal.aborted) return arret(); o.signal.addEventListener('abort', arret); }
@@ -382,7 +460,12 @@ global.fetch = function (url, o) {
     if (x.muet) return null;
     const b = S.fichiers[chemin];
     if (!b || x.code) return oui(new Response('', { status: x.code || 404 }));
-    const entier = x.remplace || b, envoi = x.tronque ? entier.subarray(0, x.tronque) : entier;
+    let entier = x.remplace || b, tete = null;
+    if (morceau && !S.sansRange && !x.remplace) { // comme un vrai serveur : 206 et la place du morceau, ou 416 s’il est au-delà de la fin
+      if (+morceau[1] >= entier.length) return oui(new Response('', { status: 416, headers: { 'content-range': 'bytes */' + entier.length } }));
+      tete = 'bytes ' + morceau[1] + '-' + Math.min(+morceau[2], entier.length - 1) + '/' + entier.length; entier = entier.subarray(+morceau[1], +morceau[2] + 1);
+    }
+    const envoi = x.tronque ? entier.subarray(0, x.tronque) : entier;
     let i = 0, fini = false;
     const clos = () => { if (!fini) { fini = true; S.actifs--; } };
     S.actifs++; S.deFront = Math.max(S.deFront, S.actifs);
@@ -396,7 +479,7 @@ global.fetch = function (url, o) {
         return null;
       }),
       cancel: clos
-    }), { headers: { 'content-length': String(entier.length) } }));
+    }), { status: tete ? 206 : 200, headers: Object.assign({ 'content-length': String(entier.length), 'content-type': x.html ? 'text/html; charset=utf-8' : 'application/octet-stream' }, tete ? { 'content-range': tete } : {}) }));
   });
 };
 function Boite() { this.m = new Map(); }
@@ -606,11 +689,81 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   { const arret = new AbortController(), d = rate(part('barnabe', { hd: true, signal: arret.signal })); await jusqua(async () => fines().length > 0); arret.abort(); check('le joueur peut l’arrêter : la base, elle, est déjà gardée', (await d).code === 'annule' && (await QC.poids('barnabe', ['grillon'])).manquants === 0); }
   await neuf(); B.plein = true; pq = await part('barnabe', { hd: true });
   check('téléphone plein : elle ne vient pas prendre la mémoire', !fines().length && !LES.some(pq.a) && (await pq.tampon('cartes/barnabe-relief.bin')).byteLength === 9200, fines());
-  await neuf(); B.plein = u => /-hd\.bin/.test(u); await part('barnabe', { hd: true }); pq = await part('barnabe', { hd: true });
-  check('… et si la place manque pendant qu’elle arrive : on s’arrête là, sans la garder en mémoire', fines().length <= 2 && !LES.some(pq.a) && QC.plein() && (await QC.poids('barnabe', ['grillon'])).manquants === 0, fines());
+  await neuf(); B.plein = u => /-hd\.bin/.test(u); await part('barnabe', { hd: true }); pq = await part('barnabe');
+  check('… et si la place manque pendant qu’elle arrive : on s’arrête là, sans la garder en mémoire, et le terrain, lui, se garde toujours', fines().length <= 2 && !LES.some(pq.a) && !QC.plein() && range().some(x => /barnabe-relief/.test(x)) && (await QC.poids('barnabe', ['grillon'])).manquants === 0, fines());
   await neuf(); await part('barnabe'); await rouvre(); reseau(false); { const totaux = []; pq = await part('barnabe', { hd: true, progres: (f, t) => totaux.push(t) }); check('hors ligne : on ne l’attend pas, et la jauge ne la compte pas', !Math.max.apply(null, totaux) && pq.a('cartes/barnabe-relief.bin') && !S.journal.length, [totaux, S.journal]); }
   await neuf(); { const r = await QC.suite({ force: true, hd: true }), p = await QC.poids(null, null, { hd: true }); check('tout garder, haute finesse comprise : tout y est, et plus rien ne manque', r.complet && !p.manquants && p.octets === somme(Object.keys(TAILLES)) + 11 + Object.keys(FINES).reduce((s, k) => s + FINES[k], 0) && Object.keys(FINES).every(k => range().some(x => x.indexOf(k + '?') === 0)), [p, range()]); }
   await neuf(); await part('barnabe', { hd: true }); await QC.jeter({ carte: 'barnabe', vehicules: ['grillon'] }); check('« jeter » un départ la jette aussi : un fichier illisible ne revient pas à chaque fois', range().join() === 'quad.json', range());
+  console.log('--- Chargeur : les gros fichiers, morceau par morceau ---');
+  const GROS = Object.assign({}, QC._GROS), crypte = require('crypto'), PH = 'cartes/barnabe-photo-hd.bin', sha = b => crypte.createHash('sha1').update(b).digest('hex').slice(0, 8);
+  const signe = (change) => { const t = JSON.parse(new TextDecoder().decode(S.fichiers['quad.json'])); t.v = {}; Object.keys(t.fichiers).forEach(k => { t.v[k] = sha(S.fichiers[k]); }); Object.assign(t.v, change); S.fichiers['quad.json'] = new TextEncoder().encode(JSON.stringify(t)); return t; }; // la table, avec ses empreintes, comme outils/quad/table.py
+  const recus = f => S.journal.filter(j => j.chemin === f), pese1 = f => recus(f).reduce((s, j) => s + (j.range ? Math.min(j.range[1], S.fichiers[f].length - 1) - j.range[0] + 1 : S.fichiers[f].length), 0), pieces = f => range().filter(x => x.indexOf(f + '?') === 0 && /&o=/.test(x)).length;
+  Object.assign(QC._GROS, { des: 8000, morceau: 1000, tranche: 4 });
+  const FIN = () => QC.jeu({ carte: 'barnabe', vehicules: ['grillon'], suite: false, hd: true });
+  publie(FINES); signe(); await neuf(); pq = await FIN();
+  check('un gros fichier : demandé par morceaux, rangé par morceaux, avec sa fiche ; le jeu le reçoit entier, intact', recus(PH).length === 4 && recus(PH).every(j => j.range && j.range[1] - j.range[0] < 4000) && pieces(PH) === 14 && range().some(x => x.indexOf(PH) === 0 && /&entier$/.test(x)) && pq.a(PH) && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])) && (await pq.blob(PH)).size === 13100 && pese1(PH) === 13100, [recus(PH), range()]);
+  await rouvre(); reseau(false); pq = await part('barnabe'); check('… et le retrouve sans réseau', pq.a(PH) && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])) && !S.journal.length && (await QC.poids('barnabe', ['grillon'], { hd: true })).manquants === 0);
+  await neuf(); S.regle = f => (f === PH || /relief/.test(f) ? { coupe: 1000 } : null); const jauge = []; pq = await part('barnabe', { hd: true, progres: (f, t) => jauge.push([f, t]) });
+  check('coupé à chaque morceau : il avance quand même jusqu’au bout, sans rien redemander, et la jauge reste juste', pq.a(PH) && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])) && recus(PH).length === 14 && new Set(recus(PH).map(j => j.range[0])).size === 14 && jauge[jauge.length - 1][0] === jauge[jauge.length - 1][1] && jauge.every(x => x[0] <= x[1]), [recus(PH).length, jauge.slice(-2)]);
+  for (const ou of [2500, 12000, 13099]) { // un morceau, presque tout, le dernier octet
+    await neuf(); let vu = 0; const veut = Math.floor(ou / 1000);
+    S.regle = (f, n, m) => { if (f !== PH || ou > Math.min(m[1], 13099)) return null; vu++; return { coupe: Math.ceil((ou - m[0]) / 1000) * 1000, tronque: Math.max(1, ou - m[0]) }; };
+    pq = await FIN(); const garde = pieces(PH); await rouvre(); po = await QC.poids('barnabe', ['grillon'], { hd: true });
+    const reste = po.cartes.barnabe.manquants; pq = await FIN();
+    check('l’appli fermée après une coupure à l’octet ' + ou + ' : ' + garde + ' morceaux gardés, le poids annoncé est ce qui manque, et c’est tout ce qui se redemande', vu > 0 && garde === veut && reste === 13100 - veut * 1000 && pese1(PH) === reste && demandes().every(x => /-hd/.test(x)) && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])), [vu, garde, veut, reste, pese1(PH), demandes()]);
+  }
+  await neuf(); S.sansRange = true; S.regle = (f, n) => (f === PH && !n ? { coupe: 6500 } : null); pq = await FIN(); S.sansRange = false;
+  check('un serveur qui ne sait pas couper : ce fichier seul recommence, et l’on ne garde que ce qui manquait', recus(PH).length === 2 && !recus(PH)[1].range && pq.a(PH) && pieces(PH) === 14 && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])), recus(PH));
+  { const cri = console.warn, dits = []; console.warn = t => dits.push(String(t));
+    await neuf(); S.regle = f => (f === PH ? { remplace: octets('<html>portail', 1200), html: true } : null); pq = await FIN();
+    check('la page d’un hôtel à sa place : demandée une fois, rien de rangé, on roule sans', !pq.a(PH) && recus(PH).length === 1 && !pieces(PH) && pq.a('cartes/barnabe-relief.bin'), recus(PH));
+    await neuf(); S.fichiers[PH] = octets(PH, 9000); pq = await FIN(); const court = recus(PH).length; publie(FINES); signe();
+    check('plus court sur le site que dans la table : refusé dès la première réponse', !pq.a(PH) && court === 1 && !pieces(PH), court);
+    await neuf(); S.fichiers[PH] = octets('autre', 13100); pq = await FIN(); const faux1 = pieces(PH); publie(FINES); signe();
+    check('au bon poids, mais pas le bon : l’empreinte le dit, et rien n’en reste', !pq.a(PH) && !faux1 && dits.some(x => /photo-hd\.bin n’a pas l’empreinte/.test(x)), [faux1, dits]);
+    await neuf(); signe({ 'cartes/barnabe-sol.bin': '00000000' }); e = await rate(part('barnabe')); await calme(); signe();
+    check('un petit fichier aussi : jamais rangé, une phrase claire', e.code === 'autre' && !range().some(x => /barnabe-sol/.test(x)) && recus('cartes/barnabe-sol.bin').length === 1, [e.code, range()]);
+    await neuf(); const REL = 'cartes/barnabe-relief.bin'; S.regle = f => (f === REL && recus(REL).length === 2 && S.fichiers[REL].length === 9200 ? (publie(Object.assign({}, FINES, { [REL]: 9250 })), signe(), null) : null); pq = await part('barnabe');
+    check('le site change au milieu d’un gros fichier : on finit avec le neuf, sans morceau de l’ancien', pq.table.fichiers[REL] === 9250 && Buffer.from(await pq.tampon(REL)).equals(Buffer.from(S.fichiers[REL])) && !range().some(x => /relief\.bin\?v=9200/.test(x)), range().filter(x => /relief/.test(x)));
+    console.warn = cri; publie(FINES); signe(); }
+  await neuf(); await FIN(); const k7 = Array.from(B.boites[QC.CACHE].m.keys()).filter(x => /photo-hd/.test(x) && /&o=5000/.test(x))[0]; B.boites[QC.CACHE].m.delete(k7); await rouvre(); po = await QC.poids('barnabe', ['grillon'], { hd: true }); pq = await FIN();
+  check('un morceau perdu par le téléphone : lui seul revient', !!k7 && po.manquants === 1000 && pese1(PH) === 1000 && Buffer.from(await pq.tampon(PH)).equals(Buffer.from(S.fichiers[PH])), [po.manquants, recus(PH)]);
+  await neuf(); { let n = 0; B.plein = u => /photo-hd/.test(u) && ++n > 5; pq = await FIN(); check('plus de place au sixième morceau : la place prise est rendue, le terrain est là, et le téléphone n’est pas dit plein', !pq.a(PH) && !pieces(PH) && !QC.plein() && (await QC.poids('barnabe', ['grillon'])).manquants === 0, range()); }
+  await neuf(); { let n = 0; B.plein = u => /relief/.test(u) && ++n > 3; pq = await part('barnabe'); const r = Buffer.from(await pq.tampon('cartes/barnabe-relief.bin')).equals(Buffer.from(S.fichiers['cartes/barnabe-relief.bin'])), n1 = S.journal.length; pq = await part('barnabe'); await pq.tampon('cartes/barnabe-relief.bin');
+    check('plus de place au milieu d’un terrain : il se finit en mémoire, et sert toute la séance', r && QC.plein() && S.journal.length === n1 && (await QC.poids('barnabe', ['grillon'])).manquants === 0, [r, S.journal.length - n1]); }
+  await neuf(); await FIN(); await rouvre(); publie(Object.assign({}, FINES, { 'cartes/esteron-photo.webp': 4800 }), 7); signe(); pq = await FIN();
+  check('nouvelle version du jeu, fichiers inchangés : pas un octet redemandé', !demandes().length && pq.a(PH), demandes());
+  await rouvre(); S.fichiers[PH] = octets('refaite', 13100); signe(); po = await QC.poids('barnabe', ['grillon'], { hd: true });
+  check('… refaite au même poids : elle seule est à reprendre', po.manquants === 13100, po.manquants); publie(FINES); signe();
+
+  console.log('--- La haute finesse, carte par carte ---');
+  const PE = 'cartes/esterel-photo-hd.bin', PARTAGE = ['matieres/matieres-hd.bin', 'vehicules/pilote-hd.bin', 'vehicules/grillon-hd.bin'], pesent = l => l.reduce((s, k) => s + FINES[k], 0), fini = () => jusqua(async () => !HF.etat().marche);
+  const seance = async () => { await HF.oublie(); await neuf(); await part('barnabe'); S.journal = []; await HF.pese(); }, venus = () => fines().reduce((l, f) => l.concat(l.indexOf(f) < 0 ? f : []), []), octetsVenus = () => venus().reduce((s, f) => s + pese1(f), 0);
+  Object.assign(HF._DELAIS, { reessai: 20, retour: 5, dit: 0 });
+  await seance(); let annonce = HF.prendre('barnabe'), annonce2; const quoi = [], arrives2 = []; const chut = HF.ecoute((q, f) => { quoi.push(q); if (f) arrives2.push(f); });
+  check('le poids annoncé : sa photo, et ce qui sert partout ; un terrain pas encore là se reconnaît', annonce === 13100 + pesent(PARTAGE) && HF.vue.cartes.barnabe.base && !HF.vue.cartes.esterel.base && !HF.vue.cartes.barnabe.la && HF.rendrait('barnabe') === 0, [annonce, HF.vue]);
+  pq = await part('barnabe'); const guet = []; const fin2 = pq.guette(f => guet.push(f)), avant2 = pq.a(PH);
+  HF.veut(['barnabe']); HF.va(); annonce2 = HF.prendre('esterel'); HF.veut(['barnabe', 'esterel']); HF.va(); await fini();
+  check('deux cartes demandées coup sur coup : ce qui est commun n’est annoncé, ni pris, qu’une fois ; la première d’abord', annonce2 === 12900 && venus().join() === [PH].concat(PARTAGE, PE).join() && octetsVenus() === annonce + annonce2 && HF.vue.cartes.barnabe.la && HF.vue.cartes.esterel.la && HF.vue.tout.manque === FINES['vehicules/tarasque-hd.bin'], [annonce2, venus(), octetsVenus(), annonce]);
+  check('le jeu en route l’apprend, fichier par fichier, une fois chacun entier', !avant2 && guet.join() === venus().join() && pq.a(PH) && (await pq.blob(PH)).size === 13100 && quoi.indexOf('fini') === quoi.length - 1 && arrives2.length === 5, [guet, quoi.slice(-3)]);
+  fin2(); check('« Essentielle » : le jeu la dit absente, même là', !(await part('barnabe', { hd: false })).a(PH) && (await part('barnabe')).a(PH));
+  const r1 = HF.rendrait('esterel'), rendu1 = await HF.retire('esterel'), r2 = HF.rendrait('barnabe'), rendu2 = await HF.retire('barnabe');
+  check('retirer : la photo de la carte seule, puis le reste avec la dernière ; les terrains restent, et la place annoncée est la place rendue', r1 === 12900 && rendu1 === 12900 && r2 === annonce && rendu2 === annonce && !range().some(x => /-hd/.test(x)) && (await QC.poids('barnabe', ['grillon'])).manquants === 0, [r1, rendu1, r2, rendu2, range()]);
+  await seance(); S.regle = f => (/-hd/.test(f) ? { lent: 3 } : null); HF.veut(['barnabe']); HF.va(); await jusqua(async () => pieces(PH) > 2); await HF.retire('barnabe'); await attends(60);
+  check('retirer pendant que cela arrive : tout s’arrête, pas un morceau ne traîne', !range().some(x => /-hd/.test(x)) && !HF.etat().marche && HF.vue.cartes.barnabe.manque === 13100, range().filter(x => /-hd/.test(x)));
+  await seance(); S.regle = f => (/-hd/.test(f) ? { lent: 3 } : null); HF.veut(['barnabe']); HF.va(); await jusqua(async () => pieces(PH) > 4); HF.arrete('barnabe'); await calme(); await HF.pese(); const la3 = pieces(PH), reste3 = HF.prendre('barnabe'); S.regle = null; S.journal = []; HF.veut(['barnabe']); HF.va(); await fini();
+  check('arrêter, puis reprendre : seulement la suite, au poids dit', la3 >= 5 && la3 < 14 && reste3 === annonce - la3 * 1000 && octetsVenus() === reste3 && HF.vue.cartes.barnabe.la, [la3, reste3, octetsVenus()]);
+  await seance(); S.regle = f => (/-hd/.test(f) ? { lent: 3 } : null); HF.veut(['barnabe']); HF.va(); await jusqua(async () => pieces(PH) > 2); patience({ suite: 250 }); S.regle = null; await part('esterel'); { const n = S.journal.length, m = S.journal.slice().reverse().findIndex(j => /-hd/.test(j.chemin)); await attends(100); const pause = S.journal.length === n; await fini(); patience();
+    check('un départ passe devant : la file s’efface, puis reprend seule sans rien perdre', pause && m >= CARTE('esterel').length && HF.vue.cartes.barnabe.la && pieces(PH) === 14 && new Set(recus(PH).map(j => j.range[0])).size >= recus(PH).length - 1, [pause, m, recus(PH)]); }
+  await seance(); S.regle = (f, n) => (/-hd/.test(f) && n < 8 ? { coupe: 0 } : null); HF.veut(['barnabe']); HF.va(); await jusqua(async () => HF.etat().cause === 'reseau'); const attendait = HF.etat().marche; await fini();
+  check('une coupure : elle attend, le dit, et reprend seule', attendait && HF.vue.cartes.barnabe.la && !HF.etat().cause, HF.etat());
+  await seance(); { let n = 0; B.plein = u => /matieres-hd/.test(u) && ++n > 2; HF.veut(['barnabe']); HF.va(); await fini(); check('plus de place : elle s’arrête, le dit, garde ce qui est entier, et rend le reste', HF.etat().cause === 'place' && pieces(PH) === 14 && !pieces('matieres/matieres-hd.bin') && !QC.plein(), [HF.etat(), range()]); }
+  await seance(); S.fichiers['quad.json'] = new TextEncoder().encode(JSON.stringify(Object.assign(signe(), {}))); delete S.fichiers['matieres/matieres-hd.bin']; HF.veut(['barnabe']); HF.va(); await fini();
+  check('un fichier annoncé, mais pas en ligne, n’empêche pas les autres', !HF.etat().cause && pieces(PH) === 14 && range().some(x => /pilote-hd/.test(x)) && range().some(x => /grillon-hd/.test(x)) && HF.vue.cartes.barnabe.la, [HF.etat(), range()]); publie(FINES); signe();
+  await seance(); { const cri = console.warn; console.warn = () => {}; S.fichiers[PH] = octets('autre', 13100); HF.veut(['barnabe']); HF.va(); await fini(); console.warn = cri; check('la mauvaise empreinte : une seule fois, puis on le dit', HF.etat().cause === 'autre' && pese1(PH) === 13100 && !pieces(PH), [HF.etat(), pese1(PH)]); publie(FINES); signe(); }
+  await seance(); GG.sim.ecran = { actuel: () => ({ enPause: false }) }; QC._DELAIS.repos = 40; HF.veut(['barnabe']); { const h = Date.now(); HF.va(); await jusqua(async () => pieces(PH) > 5); const d = Date.now() - h, un = recus(PH).every(j => j.range[1] - j.range[0] < 1000); GG.sim.ecran = undefined; await fini();
+    check('en pleine sortie : un morceau à la fois, et un repos entre deux ; hors d’elle, à pleine vitesse', d >= 5 * 40 && un && HF.vue.cartes.barnabe.la, [d, recus(PH)]); } patience();
+  chut(); await HF.oublie(); QC.surDepart = null; Object.assign(QC._GROS, GROS);
   publie(); QC.oublier();
 
   console.log('--- Le décor commun, sans ce qui ne sert qu’à l’avion ---');

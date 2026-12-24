@@ -95,27 +95,29 @@
     /* en haut à gauche : où aller, depuis combien de temps */
     '.qj-cap { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 10px); display: flex; align-items: center; gap: 9px; min-width: 128px; max-width: 262px; padding: calc(var(--u) * 7px) 13px calc(var(--u) * 7px) 8px; transition: opacity .25s; }',
     '.qj-cap.vide { opacity: 0; } .qj-fleche { flex: none; width: 38px; height: 38px; } .qj-fleche svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); } .qj-cap.sanscible .qj-fleche { display: none; } .qj-cap.sanscible { padding-left: 13px; }',
-    '.qj-cap-t { min-width: 0; } .qj-cap-1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font: 600 20px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-cap-1 i { font-style: normal; font-size: 17px; color: #ffe2a6; } .qj-cap-1 i:empty { display: none; }',
-    '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2:empty { display: none; }',
+    '.qj-cap-t { min-width: 0; } .qj-cap-1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font: 600 20px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-cap-1 i { font-style: normal; font-size: 17px; color: #ffe2a6; } .qj-cap-1 i:empty { display: none; } .qj-cap-1 i.mieux, .qj-cap-1 i.moins { padding: 1px 7px; border-radius: 8px; color: #06140a; background: #7ee08a; } .qj-cap-1 i.moins { color: #251500; background: var(--ambre); } .qj-hud.court .qj-cap { max-width: 238px; }',
+    '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2.fin { font-size: 13px; line-height: 1.15; -webkit-line-clamp: 3; } .qj-cap-2:empty { display: none; } .qj-cap-2.clin { animation: qjClin .9s ease-out; } @keyframes qjClin { 0%, 45% { color: #251500; background: var(--ambre); box-shadow: 0 0 0 4px var(--ambre); border-radius: 3px; } }',
 
     /* le compteur d’images, pour qui le demande : sous le cartouche, jamais sur les chiffres de la machine */
     '.sim-ips { left: calc(var(--sa-g) + 14px); top: calc(var(--sa-h) + 90px); bottom: auto; transform: none; }',
 
     /* la ligne des messages : une seule, en haut */
     '.qj-mot { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 6px 15px 7px; border-radius: 16px; font-size: 16px; line-height: 1.2; text-align: center; background: rgba(9, 13, 18, .82); box-shadow: inset 0 0 0 1px var(--bord); opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .22s; }',
-    '.message .qj-mot { opacity: 1; transform: none; } .qj-mot.or { color: #ffd877; } .qj-mot.mal { background: rgba(116, 22, 14, .90); } .qj-mot.refus { color: #ffe0b0; } .qj-mot.compte { padding: 4px 24px 6px; font-size: 38px; font-weight: 800; } .qj-mot.neuf { animation: qjNeuf .28s ease-out; } @keyframes qjNeuf { 0% { box-shadow: inset 0 0 0 2px #fff; } }',
+    '.message .qj-mot { opacity: 1; transform: none; } .qj-mot.or { color: #ffd877; } .qj-mot.mal { background: rgba(116, 22, 14, .90); } .qj-mot.refus { color: #ffe0b0; } .qj-mot.deux { padding: 5px 12px 6px; font-size: 15px; line-height: 1.18; } .qj-mot.compte { padding: 4px 24px 6px; font-size: 38px; font-weight: 800; } .qj-mot.neuf { animation: qjNeuf .28s ease-out; } @keyframes qjNeuf { 0% { box-shadow: inset 0 0 0 2px #fff; } }',
 
-    /* en bas au milieu : la machine */
-    '.qj-bloc { position: absolute; bottom: calc(var(--sa-b) + 8px); left: 50%; display: flex; align-items: center; gap: calc(var(--u) * 9px); height: calc(var(--u) * 70px); padding: 0 calc(var(--u) * 12px); transform: translateX(-50%); white-space: nowrap; }',
-    '.qj-vit { display: grid; justify-items: end; min-width: calc(var(--u) * 58px); } .qj-vit b { font: 600 calc(var(--u) * 39px)/.95 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-vit small { line-height: 1; }',
-    '.qj-boite { display: grid; justify-items: center; gap: 4px; } .qj-boite b { min-width: 31px; padding: 3px 6px 2px; box-sizing: border-box; border-radius: 9px; text-align: center; font: 700 calc(var(--u) * 22px)/1 var(--f-titre, sans-serif); color: #0a1016; background: #f3f6f8; } .qj-boite b.ar { background: var(--ambre); }',
+    /* en bas au milieu : la machine. Le plus bas et le plus petit possible : au-dessus, ce sont ses roues que l’on regarde */
+    '.qj-bloc { position: absolute; bottom: calc(var(--sa-b) * .5 + 4px); left: 50%; display: flex; align-items: center; gap: calc(var(--u) * 8px); height: calc(var(--u) * 54px); padding: 0 calc(var(--u) * 10px); transform: translateX(-50%); white-space: nowrap; }',
+    '.qj-vit { display: grid; justify-items: end; min-width: calc(var(--u) * 48px); } .qj-vit b { font: 600 calc(var(--u) * 31px)/.95 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-vit small { line-height: 1; }',
+    '.qj-boite { display: grid; justify-items: center; gap: 3px; } .qj-boite b { min-width: 27px; padding: 2px 5px 1px; box-sizing: border-box; border-radius: 8px; text-align: center; font: 700 calc(var(--u) * 19px)/1 var(--f-titre, sans-serif); color: #0a1016; background: #f3f6f8; } .qj-boite b.ar { background: var(--ambre); }',
     '.qj-boite small { min-width: 40px; text-align: center; line-height: 1; color: #fff; } .qj-boite.attend small { animation: qjAttend .5s linear infinite alternate; } @keyframes qjAttend { to { opacity: .3; } }',
-    '.qj-plan { width: calc(var(--u) * 50px); height: calc(var(--u) * 62px); } .qj-plan .r { fill: #fff; stroke: #0a1016; stroke-width: 1; } .qj-plan .r.p { fill: url(#qjHach); stroke: var(--ambre); stroke-width: 2; } .qj-plan .r.v { fill: rgba(0, 0, 0, .35); stroke: #fff; stroke-width: 1.8; stroke-dasharray: 3 2.4; }',
+    '.qj-plan { width: calc(var(--u) * 40px); height: calc(var(--u) * 50px); } .qj-plan .r { fill: #fff; stroke: #0a1016; stroke-width: 1; } .qj-plan .r.p { fill: url(#qjHach); stroke: var(--ambre); stroke-width: 2; } .qj-plan .r.v { fill: rgba(0, 0, 0, .35); stroke: #fff; stroke-width: 1.8; stroke-dasharray: 3 2.4; }',
     '.qj-plan .a { stroke: rgba(255, 255, 255, .5); stroke-width: 2; fill: none; } .qj-plan .a.on { stroke: #fff; stroke-width: 3.2; } .qj-plan .a.b { stroke: var(--bleu); stroke-width: 5; } .qj-plan .d { fill: #10171d; stroke: rgba(255, 255, 255, .6); stroke-width: 1.6; } .qj-plan .d.b { fill: var(--bleu); stroke: #fff; } .qj-plan .k { display: none; fill: none; stroke: #0a1016; stroke-width: 1.7; } .qj-plan .k.b { display: inline; }',
-    '.qj-incl { position: relative; width: calc(var(--u) * 66px); height: calc(var(--u) * 62px); } .qj-incl svg { width: 100%; height: 100%; } .qj-incl b { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -1px); text-align: center; font: 700 16px/1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; text-shadow: 0 0 4px #0a1016, 0 0 3px #0a1016; }',
+    '.qj-incl { position: relative; width: calc(var(--u) * 53px); height: calc(var(--u) * 50px); } .qj-incl svg { width: 100%; height: 100%; } .qj-incl b { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * -1px); text-align: center; font: 700 15px/1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; text-shadow: 0 0 4px #0a1016, 0 0 3px #0a1016; }',
     '.qj-incl .arc { fill: none; stroke: rgba(255, 255, 255, .42); stroke-width: 3; } .qj-incl .danger { fill: none; stroke: var(--rouge); stroke-width: 3.4; opacity: .9; } .qj-incl .mark { fill: #fff; stroke: #0a1016; stroke-width: .8; } .qj-incl .corps { fill: #f3f6f8; } .qj-incl .sombre { fill: #aeb9c2; }',
     '.qj-incl.pres .mark { fill: var(--ambre); } .qj-incl.pres b { color: #ffd37c; } .qj-incl.risque .danger { stroke-width: 7; opacity: 1; } .qj-incl.risque b { color: #fff; } .qj-incl.risque b::after { content: \'\\a0!\'; } .qj-incl.risque .corps { fill: #ffb3a9; } .qj-incl.risque { animation: qjRisque .3s linear infinite alternate; } @keyframes qjRisque { to { transform: scale(1.05); } }',
-    '.qj-hud.serre .qj-bloc { gap: calc(var(--u) * 6px); padding: 0 calc(var(--u) * 8px); } .qj-hud.serre .qj-incl { width: calc(var(--u) * 56px); } .qj-hud.serre .qj-vit { min-width: calc(var(--u) * 50px); } .qj-hud.serre .qj-vit b { font-size: calc(var(--u) * 34px); } .qj-hud.etroit .qj-incl.tan { display: none; }',
+    /* le câble d’une machine que l’on tire, ou du treuil : l’aiguille monte, le vert, l’orange, le rouge ; il prend la place de l’assiette */
+    '.qj-incl.tend, .qj-bloc.cable .qj-incl.tan { display: none; } .qj-bloc.cable .qj-incl.tend { display: block; } .qj-incl.tend path { fill: none; stroke-width: 6; stroke: #6fd17c; } .qj-incl.tend .o { stroke: var(--ambre); } .qj-incl.tend .d { stroke: var(--rouge); stroke-width: 7.5; } #sim-plein .qj-incl.tend .mark { fill: #fff; stroke: #0a1016; stroke-width: 1; } .qj-incl.tend b { font-size: 14px; }',
+    '.qj-hud.serre .qj-bloc { gap: calc(var(--u) * 5px); padding: 0 calc(var(--u) * 7px); } .qj-hud.serre .qj-incl { width: calc(var(--u) * 47px); } .qj-hud.serre .qj-vit { min-width: calc(var(--u) * 42px); } .qj-hud.serre .qj-vit b { font-size: calc(var(--u) * 28px); } .qj-hud.etroit .qj-incl.tan { display: none; }',
 
     /* le point d’ancrage proposé au treuil */
     '.qj-ancre { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .2s; } .qj-ancre.on { opacity: 1; } .qj-ancre svg { position: absolute; left: -17px; top: -44px; width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }',
@@ -142,67 +144,44 @@
     '.qj-essai-bas { position: absolute; left: 50%; bottom: calc(var(--sa-b) + 14px); display: flex; gap: 12px; transform: translateX(-50%); } #sim-plein .qj-essai-bas .sim-btn { min-width: 146px; min-height: 52px; background: rgba(9, 13, 18, .74); } #sim-plein .qj-panneau .qj-essai-bas .sim-btn.jeu { background: linear-gradient(135deg, #e97a2f, #b23f14); } .souci .qj-jauge { display: none; }',
 
     /* rideaux et panneaux */
-    '.qj-voile { position: absolute; inset: 0; z-index: 3; background: #0b0f13; opacity: 0; pointer-events: none; transition: opacity .16s linear; } .qj-voile.on { opacity: 1; }',
-    '#sim-plein .qj-panneau { background: linear-gradient(90deg, rgba(5, 8, 11, .30), rgba(5, 8, 11, .46)); } .qj-carte { box-sizing: border-box; max-height: calc(100% - 16px); overflow: auto; padding: 16px 20px; border-radius: 22px; text-align: left; background: rgba(13, 19, 25, .93); border: 1px solid rgba(255, 255, 255, .17); box-shadow: 0 22px 60px rgba(0, 0, 0, .5); touch-action: pan-y; scrollbar-width: none; }',
+    '.qj-voile { position: absolute; inset: 0; z-index: 3; background: #0b0f13; opacity: 0; pointer-events: none; transition: opacity .16s linear; display: grid; place-items: center; font: 700 17px/1.3 var(--f-texte, sans-serif); color: #cfdbe6; } .qj-voile.on { opacity: 1; }',
+    '#sim-plein .qj-panneau { background: linear-gradient(90deg, rgba(5, 8, 11, .30), rgba(5, 8, 11, .46)); } .qj-carte { box-sizing: border-box; max-height: calc(100% - 16px); overflow: auto; padding: 16px 20px; border-radius: 22px; text-align: left; background: rgba(13, 19, 25, .93); border: 1px solid rgba(255, 255, 255, .17); box-shadow: 0 22px 60px rgba(0, 0, 0, .5); touch-action: pan-x pan-y; scrollbar-width: none; }',
     '.qj-carte small { display: block; font-size: 15px; font-weight: 700; color: #ffc766; } .sim-panneau .qj-carte h2 { margin: 1px 0 7px; font-size: 26px; line-height: 1.08; } .sim-panneau .qj-carte p { margin: 0 0 9px; font-size: 16px; line-height: 1.38; color: #dde6ed; } #sim-plein .qj-carte .sim-btn { min-height: 48px; min-width: 0; padding: 8px 16px; }',
     '#sim-plein .qj-panneau .sim-btn.jeu { background: linear-gradient(135deg, #e97a2f, #b23f14); }',
     '.qj-obj { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; } .qj-obj li { display: grid; grid-template-columns: 24px 1fr auto; align-items: start; gap: 6px; font-size: 16px; line-height: 1.28; color: #e6edf2; } .qj-obj i { font-style: normal; font-size: 21px; line-height: 1; color: rgba(255, 255, 255, .30); -webkit-text-stroke: 1px rgba(255, 255, 255, .55); } .qj-obj li.ok i { color: #ffc23d; -webkit-text-stroke-color: #ffc23d; } .qj-obj b { font-variant-numeric: tabular-nums; }',
     '#sim-plein .qj-panneau.qj-p-depart, #sim-plein .qj-panneau.qj-p-fin { place-items: center end; padding-right: calc(var(--sa-d) + 12px); background: linear-gradient(90deg, rgba(5, 8, 11, 0) 34%, rgba(5, 8, 11, .52) 78%); }',
-    '.qj-depart, .qj-fin { width: min(424px, calc(56% - var(--sa-d))); display: flex; flex-direction: column; gap: 10px; overflow: hidden; } .qj-carte .corps { min-height: 0; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; } .qj-depart > .sim-btn { flex: none; width: 100%; min-height: 56px !important; font-size: 20px !important; } .qj-depart .qj-obj { margin: 10px 0 0; } .qj-depart .conseil { color: #ffd9a0; } .sim-panneau .qj-depart .battre { margin: 8px 0 0; font-weight: 700; } #sim-plein.petit .qj-depart .conseil { display: none; }',
-    '.qj-pause { width: min(760px, calc(100% - var(--sa-g) - var(--sa-d) - 20px)); height: calc(100% - 12px); max-height: 420px; padding: 11px 18px 12px; display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1.25fr; gap: 10px 22px; overflow: hidden; } .qj-pause > div { min-width: 0; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; } .qj-pause .bas { grid-column: 1 / 3; display: flex; gap: 8px; overflow: visible; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .16); } .qj-pause .bas .sim-btn { flex: 1 1 0; } .qj-pause .bas .jeu { flex: 1.5 1 0; }',
-    '.qj-regle { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 3px; font-size: 15px; font-weight: 700; color: #dde6ed; } .qj-seg { display: flex; gap: 3px; padding: 0 2px; border-radius: 13px; background: rgba(255, 255, 255, .09); } #sim-plein .qj-seg button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 2px 3px; border: 0; border-radius: 10px; background: none; font: 700 14.5px/1.1 var(--f-texte, sans-serif); color: #dde6ed; touch-action: manipulation; } #sim-plein .qj-seg button.on { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
+    '.qj-depart, .qj-fin { width: min(424px, calc(56% - var(--sa-d))); display: flex; flex-direction: column; gap: 10px; overflow: hidden; } .qj-carte .corps { min-height: 0; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; } .qj-depart > .sim-btn { flex: none; width: 100%; min-height: 56px !important; font-size: 20px !important; } .sim-panneau .qj-depart .battre { margin: 0 0 4px; font-weight: 700; color: #ffd9a0; }',
+    '.qj-gestes { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 9px; } .qj-gestes li { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 11px; font-size: 16px; line-height: 1.26; color: #dde6ed; } .qj-gestes span b { color: #fff; } .qj-gestes i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff; background: rgba(255, 255, 255, .10); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .45); font: 700 20px/1 var(--f-titre, sans-serif); } .qj-gestes i svg { width: 23px; height: 23px; } .qj-gestes i b { color: #fff; } .serre .qj-gestes { gap: 5px; } .serre .qj-gestes li { font-size: 15px; line-height: 1.2; }',
+    '.qj-pause { width: min(760px, calc(100% - var(--sa-g) - var(--sa-d) - 20px)); height: calc(100% - 12px); max-height: 420px; padding: 11px 18px 12px; display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1.25fr; gap: 6px 22px; overflow: hidden; } .qj-pause > div { min-width: 0; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; } .qj-pause .bas { grid-column: 1 / 3; display: flex; gap: 8px; overflow: visible; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .16); } .qj-pause .bas .sim-btn { flex: 1 1 0; } .qj-pause .bas .jeu { flex: 1.5 1 0; }',
+    '.qj-regle { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 3px; font-size: 15px; font-weight: 700; color: #dde6ed; } .serre .qj-regle { margin-bottom: 1px; } .qj-regle:last-child { margin-bottom: 0; } .qj-seg { display: flex; gap: 3px; padding: 0 2px; border-radius: 13px; background: rgba(255, 255, 255, .09); } #sim-plein .qj-seg button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 2px 3px; border: 0; border-radius: 10px; background: none; font: 700 14.5px/1.1 var(--f-texte, sans-serif); color: #dde6ed; touch-action: manipulation; position: relative; } .qj-seg button::after { content: \'\'; position: absolute; inset: -2px 0; } #sim-plein .qj-seg button.on { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
+    /* une ligne coupée se voit : le bas s’efface, et l’on sait qu’il y a une suite */
+    '.qj-carte > .suite { padding-bottom: 14px; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), transparent); }',
     '.qj-note { min-height: 18px; margin: 0 !important; font-size: 14.5px !important; color: #ffd9a0 !important; }',
     '.qj-fin .bas { flex: none; display: flex; gap: 8px; } .qj-fin .bas .sim-btn { flex: 1 1 0; } .qj-fin .rang { display: flex; align-items: center; gap: 18px; margin: 2px 0 9px; } .qj-fin em { display: block; font-style: normal; font-size: 15px; line-height: 1.25; color: #cfdbe6; } .sim-panneau .qj-fin .faits { margin: 0; font-size: 15px; color: #b9c7d2; }',
     '.qj-etoiles { display: flex; gap: 5px; font-size: 46px; line-height: 1; } .qj-etoiles i { font-style: normal; color: rgba(255, 255, 255, .16); -webkit-text-stroke: 1.5px rgba(255, 255, 255, .5); } .qj-etoiles i.ok { color: #ffc23d; -webkit-text-stroke-color: #ffe5a3; animation: qjEtoile .42s backwards; animation-delay: calc(var(--i) * .16s + .1s); } .qj-etoiles i.deja { color: rgba(255, 194, 61, .35); } @keyframes qjEtoile { 0% { transform: scale(2.1) rotate(-25deg); opacity: 0; } }',
     '.qj-temps { font: 600 25px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-record { display: inline-block; margin-top: 6px; padding: 4px 11px; border-radius: 11px; font-size: 15px; font-weight: 800; color: #251500; background: #ffc23d; }',
-    '.qj-topo { width: calc(100% - var(--sa-g) - var(--sa-d) - 20px); height: calc(100% - 16px); max-height: none; padding: 0; overflow: hidden; position: relative; } .qj-topo canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } #sim-plein .qj-topo .cote { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; } #sim-plein .qj-topo .sim-btn { background: rgba(13, 19, 25, .88); } .qj-topo p { position: absolute; left: 12px; top: 12px; padding: 7px 12px; border-radius: 12px; background: rgba(13, 19, 25, .86); }',
+    '.qj-topo { width: calc(100% - var(--sa-g) - var(--sa-d) - 20px); height: calc(100% - 16px); max-height: none; padding: 0; overflow: hidden; position: relative; } .qj-topo canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } #sim-plein .qj-topo .cote { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; } #sim-plein .qj-topo .sim-btn { background: rgba(13, 19, 25, .88); } .qj-topo p { position: absolute; left: 12px; top: 12px; pointer-events: none; padding: 7px 12px; border-radius: 12px; background: rgba(13, 19, 25, .86); }',
     '#sim-plein.petit .qj-carte { padding: 11px 14px; } #sim-plein.petit .qj-carte h2 { font-size: 22px; } #sim-plein.petit .qj-carte p, #sim-plein.petit .qj-obj li { font-size: 15px; line-height: 1.26; } #sim-plein.petit .qj-etoiles { font-size: 40px; } #sim-plein.petit .qj-carte .sim-btn { min-height: 46px; font-size: 16px; } #sim-plein.mince .qj-regle { grid-template-columns: 74px minmax(0, 1fr); font-size: 14px; }'
   ].join('\n');
   function poserStyles() { var s = document.createElement('style'); s.id = 'qj-styles'; s.textContent = STYLES + '\n' + STYLES_MAINS; document.head.appendChild(s); return function () { if (s.parentNode) s.parentNode.removeChild(s); }; }
 
   /* ================================================================== 3. les messages : une ligne, une seule */
   /*
-   * M.toast(texte, genre). Ce qui arrive : '' | 'long' | 'or' (gagné) | 'mal' (mauvaise nouvelle : elle ne se laisse pas chasser tout de suite) | 'aide' (un conseil, une remarque :
-   * chacun son tour, jamais deux fois de suite) | 'compte' (trois, deux, un). La réponse à ce que le doigt vient de toucher : 'refus' (non, et pourquoi) | 'geste' (c’est fait) | 'etat' (la vue, le cran choisi).
-   * Un message prend la place du précédent. Dix appuis de suite ont une réponse, pas dix : tant que l’on insiste, un refus déjà lu ne revient pas (sept secondes) ; une
-   * réponse chassée avant d’avoir été lue revient une fois. Règle commune : docs/JEUX-3D.md, § 8.
+   * La règle est commune aux trois jeux (js/sim/messages.js : genres, file d’attente, refus que l’on ne répète pas). Ici, seulement la ligne à l’écran, et un genre de plus :
+   * 'compte' (trois, deux, un), qui ne fait pas la queue. toast(texte, genre, silence) rend vrai si le joueur va le lire.
    */
-  function creerMessages(racine, ligne, placer) {
-    var REPONSE = { refus: 1, geste: 1, etat: 1 }, mot = { t: '', g: '', debut: 0, fin: 0, suite: null }, dits = {}, nonLus = {}, vu = 0, minuterie = 0, M = {};
-    function redite(g) { return REPONSE[g] || g === 'aide'; }
-    function pasLu(h) { if (mot.t && REPONSE[mot.g] && h - mot.debut < 1) nonLus[mot.t] = true; }
-    function ecris(t, g, h) {
-      pasLu(h); nonLus[t] = false; if (redite(g)) dits[t] = h; vu = h;
-      mot.t = t; mot.g = g; mot.debut = h; mot.fin = h + borne(1.15 + t.length * 0.05, 1.7, 4.2) + (g === 'mal' || g === 'long' || g === 'aide' ? 0.6 : 0); mot.suite = null;
-      ligne.textContent = t; ligne.className = 'qj-mot ' + g; void ligne.offsetWidth; ligne.classList.add('neuf'); racine.classList.add('message'); placer(true);
-    }
-    /* le texte s’en va aussi, une fois fondu : le lecteur d’écran ne lit pas une nouvelle périmée */
-    function efface() { mot.t = ''; mot.fin = 0; mot.suite = null; racine.classList.remove('message'); clearTimeout(minuterie); minuterie = setTimeout(function () { if (!mot.t) ligne.textContent = ''; }, 250); }
-    M.toast = function (t, genre) {
-      var g = genre || '', h = heure(), avant;
-      t = t ? String(t) : ''; if (!t) return;
-      if (g === 'compte' || mot.g === 'compte' && !REPONSE[g] && g !== 'aide') { ecris(t, g, h); return; }      /* le compte à rebours ne fait pas la queue */
-      if (mot.t === t) { if (redite(g)) dits[t] = h; else mot.fin = max(mot.fin, h + 1.4); return; }
-      if (redite(g) && g !== 'etat') { avant = dits[t]; if (avant !== undefined && h - avant < 7 && !(nonLus[t] && (!mot.t || h - mot.debut >= 1.1))) { dits[t] = h; return; } }
-      /* chacun a le temps d’être lu : ce qui arrive trop tôt attend son tour ; la réponse à un bouton, elle, s’efface devant tout le reste */
-      if (mot.t && h - mot.debut < (REPONSE[mot.g] ? 0 : mot.g === 'mal' ? 2 : g === 'mal' ? 0 : 1.1)) { if (!REPONSE[g] && !(mot.suite && mot.suite.g === 'mal' && g !== 'mal')) mot.suite = { t: t, g: g, h: h }; return; }
-      ecris(t, g, h);
+  var TOUT = /^/, REPONSE = { refus: 1, geste: 1, etat: 1 };
+  function creerLigne(racine, ligne, placer) {
+    var minuterie = 0, m = GG.sim.messages.creer({
+      heure: heure,
+      montre: function (t, g) { clearTimeout(minuterie); ligne.textContent = t; ligne.className = 'qj-mot ' + g; void ligne.offsetWidth; ligne.classList.add('neuf'); racine.classList.add('message'); placer(true); },
+      /* le texte s’en va aussi, une fois fondu : le lecteur d’écran ne lit pas une nouvelle périmée */
+      cache: function () { racine.classList.remove('message'); clearTimeout(minuterie); minuterie = setTimeout(function () { if (!m.texte) ligne.textContent = ''; }, 250); }
+    });
+    return {
+      toast: function (t, g, silence) { if (g === 'compte' || m.genre === 'compte' && !REPONSE[g] && g !== 'aide') m.tait(TOUT); return m.dit(t, g, silence); },
+      obei: m.obei, tait: m.tait, maj: m.maj, neuf: m.neuf, dit: function () { return m.texte; }, detruire: function () { clearTimeout(minuterie); }
     };
-    /* la commande a fini par obéir : son refus n’a plus lieu d’être */
-    M.obei = function (quoi) { if (mot.t && mot.g === 'refus' && (!quoi || quoi.test(mot.t))) { pasLu(heure()); efface(); } };
-    /* ce texte n’est plus vrai : il s’en va, affiché ou dans la file, et le suivant passe */
-    M.tait = function (quoi) { var s = mot.suite; if (s && quoi.test(s.t)) s = mot.suite = null; if (mot.t && quoi.test(mot.t)) { efface(); if (s) ecris(s.t, s.g, heure()); } };
-    M.maj = function () {
-      if (!mot.t) return;
-      var h = heure(), s = mot.suite, d = h - vu;
-      vu = h; if (d > 0.5) { mot.debut += d; mot.fin += d; if (s) s.h += d; }                          /* la pause ne mange ni le temps de lecture, ni la mauvaise nouvelle qui attend */
-      if (s && h - mot.debut >= (mot.g === 'mal' ? 2 : 1.1)) { if (h - s.h < 5) ecris(s.t, s.g, h); else mot.suite = null; }
-      if (h > mot.fin) efface(); else placer(false);
-    };
-    M.neuf = function () { efface(); dits = {}; nonLus = {}; };
-    M.dit = function () { return mot.t; };
-    M.detruire = function () { clearTimeout(minuterie); };
-    return M;
   }
 
   /* ================================================================== 4. l’affichage */
@@ -235,14 +214,14 @@
       '<path class="a ax" d="M25 15V47"/><path class="a av" d="M12 15H38"/><path class="a ar on" d="M12 47H38"/><g class="dav"><circle class="d" cx="25" cy="15" r="5"/><path class="k" d="M22.4 12.4 27.6 17.6M27.6 12.4 22.4 17.6"/></g><g class="dar"><circle class="d" cx="25" cy="47" r="5"/><path class="k" d="M22.4 44.4 27.6 49.6M27.6 44.4 22.4 49.6"/></g>' +
       '<g class="w0"><rect class="r" x="2" y="5" width="10" height="20" rx="3"/></g><g class="w1"><rect class="r" x="38" y="5" width="10" height="20" rx="3"/></g><rect class="r w2" x="2" y="37" width="10" height="20" rx="3"/><rect class="r w3" x="38" y="37" width="10" height="20" rx="3"/></svg></div>' +
       '<div class="qj-incl rou"><svg viewBox="-33 -32 66 62"><path class="arc" d="' + arc(29, -58, 58, 0, 6) + '"/><path class="danger" d="' + arc(29, 0.8 * B[0], 58, 0, 6) + arc(29, -58, -0.8 * B[0], 0, 6) + '"/><g class="t"><path class="mark" d="M0-27.5-4.6-19H4.6z"/><g transform="translate(0 6) scale(.74)">' + DOS[genre] + '</g></g></svg><b>0°</b></div>' +
-      '<div class="qj-incl tan"><svg viewBox="-33 -32 66 62"><path class="arc" d="' + arc(29, -50, 50, 0, 0, true) + '"/><path class="danger" d="' + arc(29, 0.8 * B[1], 50, 0, 0, true) + arc(29, -50, -0.8 * B[1], 0, 0, true) + '"/><g class="t"><path class="mark" d="M27.5 0 19-4.6V4.6z"/><g transform="translate(-3 0) scale(.78)">' + PROFIL[genre] + '</g></g></svg><b>0°</b></div></div>' +
+      '<div class="qj-incl tan"><svg viewBox="-33 -32 66 62"><path class="arc" d="' + arc(29, -50, 50, 0, 0, true) + '"/><path class="danger" d="' + arc(29, 0.8 * B[1], 50, 0, 0, true) + arc(29, -50, -0.8 * B[1], 0, 0, true) + '"/><g class="t"><path class="mark" d="M27.5 0 19-4.6V4.6z"/><g transform="translate(-3 0) scale(.78)">' + PROFIL[genre] + '</g></g></svg><b>0°</b></div><div class="qj-incl tend"><svg viewBox="-33 -32 66 62"><path class="b" d="' + arc(29, -58, 12, 0, 6) + '"/><path class="o" d="' + arc(29, 12, 36, 0, 6) + '"/><path class="d" d="' + arc(29, 36, 58, 0, 6) + '"/><g class="t"><path class="mark" d="M0-23-2.6 6H2.6z"/></g><circle class="corps" cx="0" cy="6" r="4.4"/></svg><b>câble</b></div></div>' +
       '<div class="qj-ancre"><svg viewBox="0 0 34 44"><path d="M17 43 6 27A14 14 0 1 1 28 27Z" fill="#8fdcff" stroke="#0a1016" stroke-width="2"/><path d="M17 9v7m0 0a5 5 0 1 1-5 5" fill="none" stroke="#0a1016" stroke-width="3" stroke-linecap="round"/></svg></div>';
     function q(s) { return r.querySelector(s); }
     E.cap = q('.qj-cap'); E.fleche = q('.qj-fleche svg'); E.dist = q('.qj-cap-1 b'); E.chrono = q('.qj-cap-1 i'); E.etape = q('.qj-cap-2'); E.mot = q('.qj-mot'); E.bloc = q('.qj-bloc'); E.vit = q('.qj-vit b'); E.boite = q('.qj-boite'); E.rap = q('.qj-boite b'); E.mode = q('.qj-boite small');
-    E.w = [q('.w0 .r'), q('.w1 .r'), q('.w2'), q('.w3')]; E.g0 = q('.w0'); E.g1 = q('.w1'); E.ax = q('.ax'); E.av = q('.av'); E.ar = q('.ar'); E.dav = q('.dav'); E.dar = q('.dar'); E.rou = q('.qj-incl.rou'); E.tan = q('.qj-incl.tan'); E.rouT = q('.rou .t'); E.tanT = q('.tan .t'); E.rouB = q('.rou b'); E.tanB = q('.tan b'); E.ancre = q('.qj-ancre');
+    E.w = [q('.w0 .r'), q('.w1 .r'), q('.w2'), q('.w3')]; E.g0 = q('.w0'); E.g1 = q('.w1'); E.ax = q('.ax'); E.av = q('.av'); E.ar = q('.ar'); E.dav = q('.dav'); E.dar = q('.dar'); E.rou = q('.qj-incl.rou'); E.tan = q('.qj-incl.tan'); E.rouT = q('.rou .t'); E.tanT = q('.tan .t'); E.rouB = q('.rou b'); E.tanB = q('.tan b'); E.tendT = q('.tend .t'); E.tend = q('.qj-incl.tend'); E.ancre = q('.qj-ancre');
     if (!quatre) { E.dav.style.display = 'none'; E.ax.style.display = 'none'; } if (rigide) E.dar.style.display = 'none';
 
-    var S = H.etat = { vitesse: 0, rapport: 'H', mode: '2rm', ordre: '2rm', engage: 0, avant: false, arriere: false, braquage: 0, roulis: 0, tangage: 0, w0: 0, w1: 0, w2: 0, w3: 0, cible: false, distance: 0, chrono: -1, etape: '', titre: '' };
+    var S = H.etat = { vitesse: 0, rapport: 'H', mode: '2rm', ordre: '2rm', engage: 0, avant: false, arriere: false, braquage: 0, roulis: 0, tangage: 0, w0: 0, w1: 0, w2: 0, w3: 0, cible: false, distance: 0, chrono: -1, compte: '', ecart: 0, etape: '', titre: '', cable: -1 };      /* compte : « 3 sur 9 » ; ecart : l’avance (< 0) ou le retard sur la référence, quand on vient d’en franchir une (0 : rien) ; cable : sa tension, 1 là où il claque, −1 sans câble */
     function texte(cle, el, v) { if (cache[cle] !== v) { cache[cle] = v; el.textContent = v; return true; } return false; }
     function classe(cle, el, c, v) { v = !!v; if (cache[cle] !== v) { cache[cle] = v; el.classList.toggle(c, v); return true; } return false; }
     function tourne(cle, el, a, cx, cy) { if (cache[cle] !== a) { cache[cle] = a; el.setAttribute('transform', 'rotate(' + a + ' ' + cx + ' ' + cy + ')'); } }
@@ -261,7 +240,11 @@
       incl('rou', E.rou, E.rouT, E.rouB, S.roulis, B[0], 1); incl('tan', E.tan, E.tanT, E.tanB, S.tangage, B[1], -1);
       /* où aller */
       classe('vide', E.cap, 'vide', !S.cible && !S.etape && !S.titre && S.chrono < 0); classe('sans', E.cap, 'sanscible', !S.cible);
-      texte('dist', E.dist, S.cible ? metres(S.distance) : S.titre); texte('chr', E.chrono, S.chrono >= 0 ? duree(S.chrono, false) : ''); texte('eta', E.etape, S.etape);
+      texte('dist', E.dist, S.cible ? metres(S.distance) : S.titre); texte('chr', E.chrono, S.ecart ? (S.ecart < 0 ? '−' : '+') + virgule(abs(S.ecart), 1) + ESP + 's' : S.chrono >= 0 ? duree(S.chrono, false) : S.compte); texte('eta', E.etape, S.etape);
+      if (cache.etT !== S.etape || cache.etL !== e.l) { cache.etT = S.etape; cache.etL = e.l; w = E.etape.classList; w.remove('fin'); if (E.etape.scrollHeight > E.etape.clientHeight + 1) w.add('fin'); }      /* une consigne longue sur un petit téléphone : plus fine, sur trois lignes, mais entière */
+      classe('mie', E.chrono, 'mieux', S.ecart < 0); classe('moi', E.chrono, 'moins', S.ecart > 0);
+      classe('cab', E.bloc, 'cable', S.cable >= 0); if (S.cable >= 0) tourne('ten', E.tendT, rond(borne(S.cable, 0, 1.14) * 94 - 58), 0, 6);
+      if (mots.dit()) placer(false);
     };
     function incl(cle, el, g, b, v, limite, sens) {
       var a = rond(v), n = abs(a);
@@ -279,28 +262,30 @@
       if (oui) { x = rond(x); y = rond(y); if (cache.ax !== x || cache.ay !== y) { cache.ax = x; cache.ay = y; E.ancre.style.transform = 'translate(' + x + 'px,' + y + 'px)'; } }
     };
 
-    /* ---------- la place du message : entre le carton d’étape et les boutons ; s’il est trop long pour elle, juste au-dessous ---------- */
+    /* ---------- la place du message : entre le carton d’étape et les boutons, sur deux lignes s’il le faut, jamais plus bas que le carton : dessous, c’est la porte suivante ---------- */
     var cleP = '';
     function placer(force) {
-      var L = e.l, M = e.marges, u = borne(e.h / 400, 0.88, 1.25), c = E.cap, vu = !cache.vide, g = vu ? c.offsetLeft + c.offsetWidth + 9 : M.g + 12, d = L - M.d - 138 * u, cle = L + '/' + e.h + '/' + g + '/' + vu, w, y, x, st = E.mot.style;
+      var L = e.l, M = e.marges, u = borne(e.h / 400, 0.88, 1.25), c = E.cap, vu = !cache.vide, g = vu ? c.offsetLeft + c.offsetWidth + 9 : M.g + 12, d = L - M.d - 138 * u, cle = L + '/' + e.h + '/' + g + '/' + vu, w, y, st = E.mot.style;
       if (!force && cle === cleP) return;
-      cleP = cle; st.whiteSpace = 'nowrap'; st.width = ''; w = E.mot.offsetWidth; y = M.h + 14 * u;
-      if (w > d - g) {                                                                                  /* sous le carton et les boutons, sur toute la largeur */
-        y = max(vu ? c.offsetTop + c.offsetHeight : 0, M.h + 66 * u) + 4; g = M.g + 12; d = L - M.d - 12;
-        if (w > d - g) { st.whiteSpace = 'normal'; st.width = floor(min(d - g, w * 0.58 + 30)) + 'px'; w = E.mot.offsetWidth; }
+      cleP = cle; st.whiteSpace = 'nowrap'; st.width = ''; w = E.mot.offsetWidth; y = M.h + 14 * u; E.mot.classList.remove('deux');
+      if (w > d - g) {
+        E.mot.classList.add('deux'); w = E.mot.offsetWidth; y = M.h + 8 * u;
+        if (w > d - g) { st.whiteSpace = 'normal'; w = floor(min(d - g, w * 0.56 + 30)); st.width = w + 'px'; if (E.mot.offsetHeight > 54) { w = floor(d - g); st.width = w + 'px'; } }
       }
-      x = borne((L - w) / 2, g, max(g, d - w)); st.left = rond(x) + 'px'; st.top = rond(y) + 'px';
+      st.left = rond(borne((L - w) / 2, g, max(g, d - w))) + 'px'; st.top = rond(y) + 'px';
     }
-    var mots = creerMessages(r, E.mot, placer);
+    var mots = creerLigne(r, E.mot, placer);
     H.toast = mots.toast; H.obei = mots.obei; H.tait = mots.tait; H.dit = mots.dit;
 
     /* le bloc de la machine : au milieu de la place que laissent le pouce de direction et les pédales */
     H.placer = function () {
       var u = borne(e.h / 400, 0.88, 1.25), M = e.marges, pouce = (R.inclinaison ? 166 : 172) * u, pedales = 206 * u, g = M.g + (R.gaucher ? pedales : pouce), d = e.l - M.d - (R.gaucher ? pouce : pedales), l = d - g;
-      r.style.setProperty('--u', u.toFixed(3)); classe('ser', r, 'serre', l < 372 * u); classe('etr', r, 'etroit', l < 306 * u);
+      r.style.setProperty('--u', u.toFixed(3)); classe('ser', r, 'serre', l < 330 * u); classe('etr', r, 'etroit', l < 268 * u); classe('pet', r, 'court', e.l < 720);
       E.bloc.style.left = rond(borne(e.l / 2, g + E.bloc.offsetWidth / 2 + 4, max(g + E.bloc.offsetWidth / 2 + 4, d - E.bloc.offsetWidth / 2 - 4))) + 'px'; cleP = ''; placer(true);
+      u = E.bloc.offsetTop / max(1, e.h); H.bas = u > 0.6 && u < 1 ? u : 0.82;                          /* où il commence : la caméra garde la machine au-dessus */
     };
     H.neuf = function () { mots.neuf(); tT = 1; };
+    H.clin = function () { E.etape.classList.remove('clin'); void E.etape.offsetWidth; E.etape.classList.add('clin'); };      /* une pénalité : la ligne bat une fois */
     H.visible = function (oui) { classe('cac', r, 'cache', !oui); };
     H.el = r; H.detruire = function () { mots.detruire(); if (r.parentNode) r.parentNode.removeChild(r); };
     for (k in E) if (!E[k]) throw new Error('affichage : ' + k);
@@ -328,10 +313,12 @@
       return s + '#sim-plein .qj.penche .sim-rond[data-id="' + x + '"] { ' + d + ' right: auto !important; left: calc(var(--sa-g) + var(--u) * ' + b + 'px) !important; } #sim-plein .qj.penche.gaucher .sim-rond[data-id="' + x + '"] { left: auto !important; right: calc(var(--sa-d) + var(--u) * ' + b + 'px) !important; }\n';
     }, ''),
     '#sim-plein .qj.penche .sim-rond[data-id="centrer"] { width: calc(var(--u) * 66px) !important; height: calc(var(--u) * 66px) !important; }',
-    '#sim-plein .qj.penche .sim-rond[data-id="redresser"] { bottom: calc(var(--sa-b) + var(--u) * 160px) !important; }'      /* du côté des pédales : la place des boutons qui viennent de partir */
+    '#sim-plein .qj.penche .sim-rond[data-id="redresser"] { bottom: calc(var(--sa-b) + var(--u) * 160px) !important; }',      /* du côté des pédales : la place des boutons qui viennent de partir */
+    /* écran très bas (affichage agrandi) : « Relever » se range à côté du treuil, pas sous « Pause » */
+    '#sim-plein .qj.bas:not(.penche) .sim-rond[data-id="redresser"] { right: calc(var(--sa-d) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; } #sim-plein .qj.bas.gaucher:not(.penche) .sim-rond[data-id="redresser"] { right: auto !important; left: calc(var(--sa-g) + var(--u) * 232px) !important; }'
   ].join('\n');
 
-  /* Un conseil de la physique (§ 5.4) : le bouton qui bat, et sa raison. Le texte s’en va dès qu’il n’est plus vrai. */
+  /* Un conseil de la physique (§ 5.4) : le bouton qui bat, et sa raison (voir raison() pour ce qui dépend du moment). Le texte s’en va dès qu’il n’est plus vrai. */
   var CONSEILS = {
     '4rm': ['mode', 'Ça patine\u00a0: passez en 4RM'], bloque: ['mode', 'Une roue tourne à vide\u00a0: bloquez (BLOC)'], L: ['gamme', 'Ça force\u00a0: gamme courte (L)'], H: ['gamme', 'Terrain roulant\u00a0: gamme longue (H)'],
     '2rm': ['mode', 'Terrain roulant\u00a0: 2RM suffit'], treuil: ['treuil', 'Planté\u00a0: sortez le treuil'], balancer: ['', 'Planté\u00a0: balancez, avant puis arrière'], recule: ['', 'Reculez un peu, puis reprenez avec de l’élan'],
@@ -351,7 +338,7 @@
     var boutons = [
       { id: 'mode', icone: '', texte: '2RM', nom: 'Roues motrices et blocage', maintien: true, place: [18, 160, 64] }, { id: 'gamme', icone: '', texte: 'Longue', nom: 'Gamme longue ou courte', place: [92, 160, 58] },
       { id: 'rapport+', icone: '', texte: 'Monter', nom: 'Rapport supérieur', place: [18, 160, 64] }, { id: 'rapport-', icone: '', texte: 'Rétro', nom: 'Rapport inférieur', place: [92, 160, 58] },
-      { id: 'treuil', icone: '', texte: 'Treuil', nom: 'Treuil\u00a0: toucher pour accrocher, tenir pour enrouler', maintien: true, place: [160, 160, 58] }, { id: 'pousser', icone: '', texte: 'Pousser', nom: 'Descendre et pousser', place: [160, 160, 58] }, { id: 'redresser', icone: '', texte: 'Sur roues', nom: 'Se remettre sur ses roues', place: [15, 226, 70] },
+      { id: 'treuil', icone: '', texte: 'Treuil', nom: 'Treuil\u00a0: toucher pour accrocher, tenir pour enrouler', maintien: true, place: [160, 160, 58] }, { id: 'pousser', icone: '', texte: 'Pousser', nom: 'Descendre et pousser', place: [160, 160, 58] }, { id: 'redresser', icone: '', texte: 'Relever', nom: 'Se remettre en route', place: [15, 226, 70] },
       { id: 'camera', icone: 'camera', texte: 'Vue', nom: 'Changer de vue' }, { id: 'pause', icone: 'pause', texte: '' }
     ];
     var c = C.cmd = GG.sim.commandes.creer({ ecran: e, type: 'voiture', reglages: R, boutons: boutons }), el = c.el, B = {};
@@ -360,10 +347,11 @@
     boutons.forEach(function (b) { B[b.id] = el.querySelector('.sim-rond[data-id="' + b.id + '"]'); });
     [['mode', 'mode'], ['gamme', 'gamme'], ['treuil', 'treuil'], ['pousser', 'pousser'], ['redresser', 'redresser'], ['rapport+', 'plus'], ['rapport-', 'moins']].forEach(function (x) { B[x[0]].firstChild.innerHTML = PICTOS[x[1]]; });
     B.redresser.classList.add('secours');
+    retire.push(e.surTaille(function (l, h) { el.classList.toggle('bas', h < 328); }));
 
     /* ---------- les pédales : la hauteur du doigt dose ---------- */
     function pedale(nom) {
-      var q = { el: el.querySelector('.sim-pedale.' + nom), id: null, but: 0, v: 0, suite: false, cran: 0, dose: null, trait: null, vu: -1, dit: null };
+      var q = { el: el.querySelector('.sim-pedale.' + nom), id: null, doigts: [], but: 0, v: 0, suite: false, cran: 0, dose: null, trait: null, vu: -1, dit: null };
       q.dose = document.createElement('i'); q.dose.className = 'qj-dose'; q.trait = document.createElement('i'); q.trait.className = 'qj-trait'; q.dit = q.el.querySelector('span'); q.el.insertBefore(q.dose, q.dit); q.el.appendChild(q.trait);      /* devant : la réserve de commandes.js, qui n’est plus dessinée */
       return q;
     }
@@ -372,14 +360,34 @@
     function vise(q, ev) {                                                                              /* 8 % de la hauteur : un filet ; 85 % : à fond */
       var p = e.point(ev, pt), y = (p || pt).y, t = q.el, haut = 0;
       while (t && t !== e.el) { haut += t.offsetTop; t = t.offsetParent; }
-      q.but = borne(((haut + q.el.offsetHeight - y) / q.el.offsetHeight - 0.08) / 0.77, 0.06, 1);
+      p = borne(((haut + q.el.offsetHeight - y) / q.el.offsetHeight - 0.08) / 0.77, 0.06, 1); q.doigts.forEach(function (d) { if (d.id === ev.pointerId) d.but = p; });
+      if (q.id !== ev.pointerId) return; q.but = p;
       y = q.but >= 1 ? 2 : q.but <= 0.06 ? 1 : 0; if (y !== q.cran) { q.cran = y; if (y && ev.type === 'pointermove') vibre('light'); }      /* un petit coup en haut et en bas : on sent la course sans la regarder */
     }
-    ecoute(el, 'pointerdown', function (ev) { var q = quelle(ev); if (!q || q.id !== null || ev.pointerType === 'mouse' && ev.button !== 0) return; q.id = ev.pointerId; vise(q, ev); q.v = max(q.v, min(q.but, 0.10)); }, true);
-    ecoute(el, 'pointermove', function (ev) { var q = G.id === ev.pointerId ? G : P.id === ev.pointerId ? P : null; if (q) { ev.stopPropagation(); vise(q, ev); } }, true);      /* c’est nous qui dosons : commandes.js n’a pas à compter aussi */
-    function leve(ev) { if (G.id === ev.pointerId) { G.id = null; G.suite = true; } if (P.id === ev.pointerId) { P.id = null; P.suite = true; } }
+    /* Le dernier doigt posé commande ; levé, il rend la main à celui qui était là avant lui. Un doigt dont le lever ne nous est jamais arrivé (une alerte, un geste du téléphone) ne
+       garde pas les gaz ouverts : dès que l’écran ne compte plus qu’un doigt, ou aucun, les autres sont oubliés ; la pause aussi remet tout à zéro */
+    function lache(q) { q.doigts.length = 0; if (q.id !== null) { q.id = null; q.suite = true; } }
+    C.lacher = function () { lache(G); lache(P); tenues = 0; };
+    var dernier = null;
+    function seul(q) { q.doigts = q.doigts.filter(function (d) { return d.id === dernier; }); if (q.id !== null && q.id !== dernier) { q.id = null; q.suite = true; } }
+    ecoute(root, 'pointerdown', function (ev) { dernier = ev.pointerId; }, true);
+    ecoute(root, 'touchstart', function (ev) { if (ev.touches && ev.touches.length === 1) { seul(G); seul(P); } }, { capture: true, passive: true });
+    function sur(ev) { return G.doigts.some(function (d) { return d.id === ev.pointerId; }) ? G : P.doigts.some(function (d) { return d.id === ev.pointerId; }) ? P : null; }
+    ecoute(el, 'pointerdown', function (ev) {
+      var q = quelle(ev); if (!q || ev.pointerType === 'mouse' && ev.button !== 0) return;
+      q.doigts.push({ id: ev.pointerId, but: 0 }); q.id = ev.pointerId; vise(q, ev); q.v = max(q.v, min(q.but, 0.10));
+    }, true);
+    ecoute(el, 'pointermove', function (ev) { var q = sur(ev); if (q) { ev.stopPropagation(); vise(q, ev); } }, true);      /* c’est nous qui dosons : commandes.js n’a pas à compter aussi */
+    function leve(ev) {
+      var q = sur(ev), d; if (!q) return;
+      q.doigts = q.doigts.filter(function (x) { return x.id !== ev.pointerId; }); if (q.id !== ev.pointerId) return;
+      d = q.doigts[q.doigts.length - 1]; if (d) { q.id = d.id; q.but = d.but; } else { q.id = null; q.suite = true; }
+    }
     ecoute(el, 'pointerup', leve, true); ecoute(el, 'pointercancel', leve, true); ecoute(el, 'lostpointercapture', leve, true);
-    ecoute(root, 'blur', function () { G.id = P.id = null; tenues = 0; });
+    /* commandes.js garde aussi ses doigts : le cacher un instant les lui fait lâcher */
+    var voit = false, voile = c.visible; c.visible = function (oui) { voit = oui !== false; if (!voit) C.lacher(); return voile.call(c, oui); };
+    function toutLeve(ev) { if (!ev.touches || ev.touches.length) return; C.lacher(); if (voit) { voile.call(c, false); voile.call(c, true); } }
+    ecoute(root, 'touchend', toutLeve); ecoute(root, 'touchcancel', toutLeve); ecoute(root, 'blur', C.lacher);
     function dose(q, brut, dt) {
       if (q.id !== null) q.v = glisse(q.v, q.but, dt, 0.04);
       else if (q.suite) { q.v = max(0, q.v - 9 * dt); if (brut < 0.02) q.suite = false; }               /* la pédale de commandes.js redescend toute seule : on l’attend */
@@ -437,7 +445,7 @@
         case 'treuil': case 'pousser': if (F.treuil) { tTreuil = 0; tire = o.treuil.appui(); } else if (aPied) pousse(!j.pousser); break;
         case 'redresser': o.redresser(); break;
         case 'camera': o.vue(); break;
-        case 'centrer': H.toast('Neutre repris', 'geste'); break;
+        case 'centrer': H.toast(c.inclinaison && c.inclinaison.centrer() ? 'Neutre repris' : 'Tenez le téléphone moins de travers', 'geste'); break;
       }
     }
     C.passer = passe; C.changerGamme = gamme; C.agir = agir;                                            /* comme si l’on touchait le bouton : essais */
@@ -462,21 +470,39 @@
     };
 
     /* ---------- ce que montrent les boutons ---------- */
-    var bat = '', dit = null, vu = {};
+    var bat = '', dit = null, avis = null, vu = {}, DITS = [], iDit = 0, BUTE = { arbre: 'Un arbre vous retient\u00a0: reculez', mur: 'Un mur vous arrête\u00a0: reculez', rocher: 'Un rocher vous arrête\u00a0: reculez' };
     function montre(id, oui) { oui = !!oui; if (vu[id] !== oui) { vu[id] = oui; c.montrer(id, oui); } }
-    C.conseille = function (code, v) {                                                                 /* le bon bouton bat doucement, avec sa raison */
-      var q = code ? CONSEILS[code] : null, id = q ? q[0] : '', t = q ? q[1] : null;
-      if (code === 'L' && v && v.tangage < -8) t = 'Descente raide\u00a0: gamme courte (L)'; else if (code === '4rm' && j.mode === 'bloque') t = 'Terrain roulant\u00a0: 4RM suffit';
-      if (bat !== id) { if (bat) B[bat].classList.remove('bat'); bat = id && B[id] ? id : ''; if (bat) B[bat].classList.add('bat'); }
-      if (dit !== t) { if (dit) { var vieux = dit; H.tait({ test: function (x) { return x === vieux; } }); } dit = t; if (t) H.toast(t, 'aide'); }
+    function raison(code, v) {
+      var a = v ? abs(v.vitesse) : 0;
+      if (code === 'L') return a > 1.2 ? 'Arrêtez-vous, puis gamme courte (L)' : v && v.tangage < -8 ? 'Descente raide\u00a0: gamme courte (L)' : CONSEILS.L[1];
+      if (code === 'H') return a > 1.2 ? 'Arrêtez-vous, puis gamme longue (H)' : CONSEILS.H[1];
+      if (code === '4rm' && j.mode === 'bloque') return 'Terrain roulant\u00a0: 4RM suffit';
+      return code === 'recule' && v && BUTE[v.bute] || CONSEILS[code][1];
+    }
+    /* le bouton obéirait-il, là, maintenant ? Les mêmes seuils que ses refus */
+    function touchable(id, code, v) { var a = v ? abs(v.vitesse) : 0; return id === 'gamme' ? a <= 1.25 : id === 'pousser' ? a <= 1.1 : id !== 'mode' || code !== 'bloque' || a <= 8.2; }
+    /* déjà dit ici ? Au même endroit (vingt mètres), un conseil ne revient qu’une fois, trente secondes plus tard ; ensuite, plus un mot */
+    function redit(code, v) {
+      var h = heure(), i, q, x, z; if (!v) return false;
+      for (i = 0; i < DITS.length; i++) { q = DITS[i]; x = v.x - q.x; z = v.z - q.z; if (q.code !== code || x * x + z * z > 400) continue; if (q.n > 1 || h - q.h < 30) return true; q.n++; q.h = h; return false; }
+      DITS[iDit] = { code: code, x: v.x, z: v.z, h: h, n: 1 }; iDit = (iDit + 1) % 8; return false;
+    }
+    /* le bon bouton bat doucement, s’il peut obéir ; sa raison est choisie une fois, à l’apparition, et ne change plus de texte en route */
+    C.conseille = function (code, v) {
+      var q = code ? CONSEILS[code] : null, id = q && B[q[0]] && touchable(q[0], code, v) ? q[0] : '', vieux = dit;
+      if (bat !== id) { if (bat) B[bat].classList.remove('bat'); bat = id; if (bat) B[bat].classList.add('bat'); }
+      if ((code || null) === avis) return; avis = code || null;
+      if (dit) { dit = null; H.tait({ test: function (x) { return x === vieux; } }); }
+      if (q && !redit(code, v)) { dit = raison(code, v); H.toast(dit, 'aide', 30); }
     };
+    C.oublie = function () { DITS.length = iDit = 0; };
     C.montrer = function (v, choix) {
       var manuel = rapports && R.boite === 'manuelle' && R.aide !== 'assiste', t = o.treuil.pris(), ar;
       montre('mode', quatre); montre('gamme', courte); montre('rapport+', manuel); montre('rapport-', manuel);
       montre('treuil', !!F.treuil && (t || o.treuil.peut())); montre('pousser', aPied && (j.pousser || choix.plante || v.conseil === 'pousser')); montre('redresser', choix.secours);
       if (vu.m !== j.mode) { vu.m = j.mode; B.mode.setAttribute('data-m', j.mode); c.etat('mode', j.mode === '2rm' ? '2RM' : j.mode === '4rm' ? '4RM' : 'BLOC'); c.etat('mode', j.mode !== '2rm'); }
       if (vu.g !== j.gamme) { vu.g = j.gamme; B.gamme.firstChild.firstChild.textContent = j.gamme; c.etat('gamme', j.gamme === 'L' ? 'Courte' : 'Longue'); c.etat('gamme', j.gamme === 'L'); }
-      ar = t ? 'Tenir' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
+      ar = t ? choix.decroche ? 'Décrocher' : 'Tenir' : 'Treuil'; if (vu.t !== ar) { vu.t = ar; c.etat('treuil', ar); c.etat('treuil', t); }
       if (vu.tire !== j.treuil) { vu.tire = j.treuil; B.treuil.classList.toggle('tire', j.treuil > 0); }
       if (vu.p !== j.pousser) { vu.p = j.pousser; c.etat('pousser', j.pousser ? 'En selle' : 'Pousser'); c.etat('pousser', j.pousser); }
       if (vu.s !== choix.texte) { vu.s = choix.texte; c.etat('redresser', choix.texte); }
@@ -497,46 +523,52 @@
    *   L’azimut suit surtout le mouvement : en glisse, on voit la machine de travers, et l’on voit où elle va.
    *   Le regard prend les deux tiers de la pente qui vient, et le bras monte en descente : on voit par-dessus la crête, et le fond du ravin.
    *   Un ressort d’un tiers de seconde rend les chocs, jamais plus de douze centimètres.
-   *   Rien ne traverse : la terre et les murets la font monter ; un gros tronc, un buisson, une maison raccourcissent le bras, vite dans un sens, doucement dans l’autre.
+   *   Rien ne traverse : la terre et les murets la font monter ; un gros tronc, un feuillage, une maison : elle cherche d’abord le côté dégagé, à vingt puis quarante degrés,
+   *   ou monte ; ce n’est qu’ensuite que le bras raccourcit, vite dans un sens, doucement dans l’autre.
+   *   Une machine en remorque : elle recule, monte, et tient les deux machines et le câble dans l’image.
    *
-   * K.maj(dt, v)      K.choisir(nom)      K.suivante() → nom      K.tourner(da, db)      K.saut()      K.film(genre)      K.choc(force)
+   * K.maj(dt, v)      K.choisir(nom)      K.suivante() → nom      K.tourner(da, db)      K.saut()      K.film(genre)      K.choc(force)      K.vite() : la vue suivante se place en une demi-seconde
    * K.film : 'depart' et 'fin' (la machine de trois quarts, à gauche du carton), 'essai' (l’œil du pilote sur le guidon) ; K.carton : le bilan est ouvert ; K.libre : la part de l’image que le carton laisse
+   * K.bas : où commence le bloc des chiffres (part de la hauteur de l’image)
    * K.oeil : hauteur et recul derrière l’œil du pilote (m), regard vers le bas (rad), champ (°), plan proche (m) : assez loin pour ne pas voir l’intérieur de son col ;
    *          le guidon, les mains et l’écran tiennent juste au-dessus du bloc des chiffres. K.assis : part de la montée du bras rendue au regard
-   * K.nom : la vue choisie ('poursuite' : elle descend toute seule au ras des roues, au pas en gamme courte ; 'franchir' ; 'pilote')      K.vue : celle que l’on voit
+   * K.nom : la vue choisie ('poursuite' : elle descend toute seule au ras des roues, au pas en gamme courte, quand ça patine et dans l’eau ; 'franchir' ; 'pilote')      K.vue : celle que l’on voit
    */
   var VUES = ['poursuite', 'franchir', 'pilote'], NOMS_VUES = { poursuite: 'Vue de poursuite', franchir: 'Vue de franchissement', pilote: 'Vue du pilote' };
 
   function creerCameras(o) {
-    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.02, 0.05, 0.56, 80, 0.10], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
+    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.02, 0.05, 0.56, 80, 0.10], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
     var Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PT = { x: 0, y: 0, z: 0 }, TR = [], MU = [];
     var neuf = true, az = 0, vaz = 0, cible0 = 0, rCap = 0, el = 0.3, plat = 0.3, bras = 4, fov = 58, pen = 0, reg = 0, px = 0, py = 0, vy = 0, pz = 0, hp = 0.85, av = 0, pente = 0, acc = 0, vPrec = 0, haus = 0, court = 1, ch = 0, vch = 0, kp = 0, oy = 0, ovy = 0, ox = 0, oz = 0;
-    var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(5 * 48), tRug = 0, rugG = 0, rugD = 0, lat = 0;
+    var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(6 * 64), tRug = 0, tBasc = 9, tVite = 0, dev = 0, lev = 0, devV = 0, levV = 0, tVoie = 9, nLibre = 0, rx = 0, ry = 0, rz = 0, coteR = 0, pat = 0, assis = 0, rugG = 0, rugD = 0, lat = 0, kBas = 1;
 
     K.choisir = function (n) { if (VUES.indexOf(n) < 0) n = 'poursuite'; K.nom = n; basse = false; tAuto = 0; tournA = tournB = 0; return n; };
     K.suivante = function () { return K.choisir(VUES[(VUES.indexOf(K.nom) + 1) % VUES.length]); };
     K.film = function (g) { film = g || ''; K.carton = false; tFilm = 0; tournA = tournB = 0; };
     K.saut = function () { neuf = true; bx = 1e9; };
+    K.vite = function () { tVite = 0.9; };
     K.tourner = function (da, db) { tournA = angle(tournA + da); tournB = borne(tournB + db, -0.5, 1.0); tLache = 0; };
     K.tenir = function (oui) { tient = oui; tLache = 0; };
     K.choc = function (f) { vch -= borne(f, 0, 3.2) * 0.55; };                                             /* m/s : un coup sec vers le bas, puis le ressort ramène */
 
-    /* les buissons du voisinage : relus tous les trois mètres. Le feuillage bas des arbres compte aussi : on ne regarde pas à travers */
+    /* les buissons du voisinage, et le feuillage bas des arbres : relus tous les trois mètres. BAS : à quelle part de sa hauteur chaque essence commence à être touffue ; au-delà
+       de trois mètres et demi du sol, la caméra passe dessous */
+    var BAS = [0, 0.34, 0.42, 0.20, 0.26, 0.28, 0.04, 0.20];
     function buissons(x, z) {
-      var i, j, k, L, i0 = floor((x - 9 - S.x0) / 32), i1 = floor((x + 9 - S.x0) / 32), j0 = floor((z - 9 - S.z0) / 32), j1 = floor((z + 9 - S.z0) / 32), dx, dz, r;
+      var i, j, k, n, b, L, i0 = floor((x - 9 - S.x0) / 32), i1 = floor((x + 9 - S.x0) / 32), j0 = floor((z - 9 - S.z0) / 32), j1 = floor((z + 9 - S.z0) / 32), dx, dz, r;
       nBu = 0; bx = x; bz = z; if (!S.plantesDe) return;
       for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
         L = S.plantesDe(i, j); if (!L) continue;
-        for (k = 0; k < L.n && nBu < 48; k++) {
-          if (L.essence[k] < 8) continue;
+        for (k = 0; k < L.n && nBu < 64; k++) {
+          b = L.essence[k] < 8 ? BAS[L.essence[k]] * L.h[k] : -1; if (b > 3.5) continue;
           dx = L.x[k] - x; dz = L.z[k] - z; r = L.r[k]; if (dx * dx + dz * dz > (9 + r) * (9 + r) || L.h[k] < 0.5) continue;
-          BU[nBu * 5] = L.x[k]; BU[nBu * 5 + 1] = L.z[k]; BU[nBu * 5 + 2] = r * 0.78; BU[nBu * 5 + 3] = L.y[k] + L.h[k] * 0.92; BU[nBu * 5 + 4] = L.h[k]; nBu++;
+          n = nBu * 6; BU[n] = L.x[k]; BU[n + 1] = L.z[k]; BU[n + 2] = r * 0.78; BU[n + 3] = L.y[k] + L.h[k] * 0.92; BU[n + 4] = L.h[k]; BU[n + 5] = b < 0 ? -1e9 : L.y[k] + b; nBu++;
         }
       }
     }
     /* longueur permise, à plat, derrière le pivot, dans la direction (ux, uz) ; te : tangente de la montée du bras */
     function permise(ux, uz, te, L) {
-      var i, n, t, d, r, s, a, b, m, c, u, v, uu, vv, t0, t1, R = L;
+      var i, k, n, t, d, r, s, a, b, m, c, u, v, uu, vv, t0, t1, R = L;
       n = S.troncs ? S.troncs(px + ux * L / 2, pz + uz * L / 2, L / 2 + 0.6, TR) : 0;
       for (i = 0; i < n; i++) {
         a = TR[i].x - px; b = TR[i].z - pz; t = a * ux + b * uz; if (t < 0.9) continue;
@@ -544,10 +576,12 @@
         s = t - sqrt(r * r - d * d); if (TR[i].r > 0.15 ? s < R : s < R && t + r + 0.12 > L) R = max(s, 0);      /* un tronc mince entre deux passe ; dans l’œil, non */
       }
       for (i = 0; i < nBu; i++) {
-        a = BU[i * 5] - px; b = BU[i * 5 + 1] - pz; r = BU[i * 5 + 2]; if (a * a + b * b < r * r) continue;      /* la machine est dedans : elle le traverse */
-        t = a * ux + b * uz; d = abs(a * uz - b * ux); if (t < 0.6 || d >= r) continue;
-        s = t - sqrt(r * r - d * d); t1 = t + sqrt(r * r - d * d); if (s >= R || py + te * min(t1, L) > BU[i * 5 + 3] && py + te * s > BU[i * 5 + 3] - 0.35) continue;
-        if (t1 < L - 0.5 && BU[i * 5 + 4] < 1.3) continue;                                               /* un buisson bas, loin de l’objectif, ne cache que les roues */
+        k = i * 6; a = BU[k] - px; b = BU[k + 1] - pz; r = BU[k + 2]; t = a * ux + b * uz; d = abs(a * uz - b * ux);
+        if (a * a + b * b < r * r) { if (BU[k + 5] < -1e8 || t < 0) continue; }                          /* la machine est dans le buisson : elle le traverse */
+        if (t < 0.6 || d >= r) continue;
+        s = max(0.6, t - sqrt(r * r - d * d)); t1 = t + sqrt(r * r - d * d); if (s >= R || py + te * min(t1, L) > BU[k + 3] && py + te * s > BU[k + 3] - 0.35) continue;
+        if (py + te * min(t1, L) < BU[k + 5] - 0.15) continue;                                           /* on passe sous les branches */
+        if (t1 < L - 0.5 && BU[k + 4] < 1.3) continue;                                                   /* un buisson bas, loin de l’objectif, ne cache que les roues */
         R = max(s - 0.1, 0);
       }
       n = S.murs ? S.murs(px + ux * L / 2, pz + uz * L / 2, L / 2 + 0.6, MU) : 0;
@@ -560,7 +594,24 @@
       }
       return R;
     }
-    function sousTerre(x, z) { var h = S.hauteur(x, z, py + 1), e = o.eau ? o.eau(x, z) : -1e9; return e > h - 0.2 ? e - 0.2 : h; }
+    /* le sol, ou l’eau : elle passe trente centimètres plus haut qu’au-dessus de la terre, pour ne pas y tremper à la première vague */
+    function sousTerre(x, z) { var h = S.hauteur(x, z, py + 1), e = o.eau ? nb(o.eau(x, z), -1e9) : -1e9; return max(h, e + 0.3); }
+
+    /* Moins de trois mètres devant l’objectif : où mettre le bras ? Tout droit, sinon où l’on est déjà, sinon à vingt degrés, plus haut, à quarante degrés, plus haut encore. Cinq fois
+       par seconde, et l’on ne revient tout droit qu’une seconde après que c’est libre. Rend rien : écrit devV et levV, que la vue rejoint en douceur */
+    var ESSAIS = [0, 0, 0, 0, 0.35, 0, -0.35, 0, 0, 0.30, 0.70, 0, -0.70, 0, 0, 0.60];
+    function voie(A, B, L3) {
+      var i, a, b, c, d, m = -1, q = 0, s = devV < 0 ? -1 : 1;
+      ESSAIS[2] = devV; ESSAIS[3] = levV; py += hp;
+      for (i = 0; i < 16; i += 2) {
+        a = A + (i > 2 ? s : 1) * ESSAIS[i]; b = min(1.2, B + ESSAIS[i + 1]); c = bras * cos(b); d = permise(-sin(a), cos(a), tan(b), c);
+        if (d >= min(c - 0.01, L3)) { q = i; break; }
+        if (d > m + 0.5) { m = d; q = i; }
+      }
+      py -= hp;
+      if (!q && (devV || levV) && !neuf && ++nLibre < 5) return; nLibre = 0;
+      a = (q > 2 ? s : 1) * ESSAIS[q]; b = ESSAIS[q + 1]; devV = a; levV = b;
+    }
 
     /* de quel côté se mettre pour voir les roues chercher : là où le sol est le plus tourmenté ; dans un dévers, du côté bas */
     function choisirCote(v, dt) {
@@ -580,16 +631,19 @@
     }
 
     K.maj = function (dt, v, m, decor) {
-      var vit = v.vitesse, a = abs(vit), cap = v.cap * RAD, couche = v.retourne > 0.6, pilote, vue, x, y, z, k, t, om, but, e0, q0, l0, f0, p0, r0, h0, a0, tau, ux, uz, L, te, need, rl;
+      var vit = v.vitesse, a = abs(vit), cap = v.cap * RAD, couche = v.retourne > 0.6, w = K.remorque, rem, pilote, vue, x, y, z, k, t, om, but, e0, q0, l0, f0, p0, r0, h0, a0, tau, ux, uz, L, te, need, rl;
       /* ---- quelle vue */
+      tBasc += dt; pat = glisse(pat, max(v.roues[0].patine, v.roues[1].patine, v.roues[2].patine, v.roues[3].patine), dt, 0.3);
       if (K.nom === 'poursuite') {
-        if (v.boite.gamme === 'L' && a < 1.7) tAuto = min(1.2, tAuto + dt); else if (a > 2.7 || v.boite.gamme !== 'L') tAuto = max(0, tAuto - 2 * dt);
-        if (tAuto >= 1.2) basse = true; else if (tAuto <= 0) basse = false;
-        vue = basse ? 'franchir' : 'poursuite';
+        /* au ras des roues quand il y a quelque chose à y voir : au pas en courte, une roue qui patine, un gué. Une seconde pour se décider, trois au moins avant de changer d’avis */
+        if (a < 1.7 && v.boite.gamme === 'L' || a < 2 && pat > 0.35 || a < 4 && v.eau.profondeur > 0.25) tAuto = min(1.2, tAuto + dt);
+        else if (a > 2.7 && !(a < 5 && v.eau.profondeur > 0.12) || v.boite.gamme !== 'L' && pat < 0.2 && v.eau.profondeur < 0.12) tAuto = max(0, tAuto - 2 * dt);
+        if (basse ? tAuto <= 0 && tBasc > 3 : tAuto >= 1.2 && tBasc > 3) { basse = !basse; tBasc = 0; }
+        vue = basse && !w ? 'franchir' : 'poursuite';
       } else vue = K.nom;
       if (v.pilote && v.pilote.apied > 0.3) vue = 'franchir';                         /* il est descendu pousser : on le regarde faire */
       if (couche && !film) vue = 'couche'; if (film) vue = 'film';
-      K.vue = vue; pilote = vue === 'pilote' || film === 'essai'; tFilm += dt;
+      K.vue = vue; pilote = vue === 'pilote' || film === 'essai'; tFilm += dt; tVite = max(0, tVite - dt); rem = !!w && (vue === 'poursuite' || film === 'fin');
 
       /* ---- le pivot, la pente qui vient, l’accélération */
       auMonde(v, 0, 0.5, vue === 'franchir' ? -0.3 : 0, PT); px = PT.x; pz = PT.z; y = PT.y - 0.5;
@@ -601,17 +655,25 @@
       x = sin(cap); z = -cos(cap); t = atan((relief(S, v.x + x * 9, v.z + z * 9, v.y) - relief(S, v.x - x * 3, v.z - z * 3, v.y)) / 12) * DEG;
       pente = glisse(pente, couche ? 0 : 0.6 * borne(v.tangage, -50, 50) + 0.4 * t, dt, 0.5);
       if (vue === 'franchir') choisirCote(v, dt);
+      /* une machine en remorque : le pivot va vers elle, aux deux cinquièmes du câble */
+      x = rem ? 0.42 * (w.x - v.x) : 0; z = rem ? 0.42 * (w.z - v.z) : 0; y = rem ? borne(0.42 * (w.y - v.y), -2.5, 2.5) : 0; if (neuf) { rx = x; ry = y; rz = z; } else { rx = glisse(rx, x, dt, 0.45); ry = glisse(ry, y, dt, 0.45); rz = glisse(rz, z, dt, 0.45); }
+      px += rx; pz += rz;
 
       /* ---- les cibles de chaque vue : hauteur du bras, longueur, champ, regard, penchée, hauteur du pivot */
       p0 = pente * RAD; q0 = 0; tau = 0.35; om = 3.2 + 1.8 * lisse(3, 14, a);
-      if (vue === 'franchir') { a0 = cap + cote * 34 * RAD; e0 = 0.17; q0 = -0.55 * p0; l0 = 3.95 * taille; f0 = 52; r0 = 0.65 * p0 - 0.02; h0 = 0.55; rl = 0.15; om = 2.8; }
+      if (vue === 'franchir') { a0 = cap + cote * 34 * RAD; e0 = 0.17; q0 = -0.55 * p0; l0 = 3.95 * taille; f0 = 52; r0 = (p0 > 0 ? 0.65 : 0.40) * p0 - 0.10; h0 = 0.55; rl = 0.15; om = 2.8; }
       else if (vue === 'couche') { a0 = az; e0 = 0.42; l0 = 6 * taille; f0 = 52; r0 = 0; h0 = 0.5; rl = 0; tau = 0.8; }
       else if (vue === 'film') {
         a0 = film === 'fin' ? az + 0.24 * 2 / 2.2 : cap + (film === 'depart' ? 2.35 + 0.05 * tFilm : 2.2); e0 = film === 'fin' ? 0.20 : 0.15; l0 = (film !== 'fin' ? 6.3 : K.carton ? 5.9 : 5.0) * taille; f0 = 46; r0 = 0; h0 = 0.62; rl = 0; tau = 0.9; om = 2.2;
       } else {
         t = vit > 0 ? angle(atan2(v.v.x, -v.v.z) - cap) : 0; a0 = cap + borne(0.75 * lisse(1.2, 5, vit) * t, -0.6, 0.6);
-        e0 = vit < -0.5 ? 0.46 : 0.37; q0 = -(p0 > 0 ? 0.45 : 0.90) * p0; l0 = (4.2 + 1.0 * lisse(3, 22, a) + (vit < -0.5 ? 0.6 : 0)) * taille + borne(0.06 * acc, -0.5, 0.5); f0 = 58 + 12 * lisse(2, 24, a); r0 = 0.62 * p0; h0 = 0.85; rl = 0.25;
+        e0 = vit < -0.5 ? 0.46 : 0.37; q0 = -(p0 > 0 ? 0.45 : 0.90) * p0; l0 = (4.2 + 1.0 * lisse(3, 22, a) + (vit < -0.5 ? 0.6 : 0)) * taille + borne(0.06 * acc, -0.5, 0.5); f0 = 58 + 12 * lisse(2, 24, a); r0 = 0.62 * p0 - 0.05; h0 = 0.85; rl = 0.25;
       }
+      if (rem) {                                                                                         /* de plus loin, de plus haut, de trois quarts : les deux machines, et le câble entre elles */
+        if (!coteR) coteR = angle(az - cap) < 0 ? -1 : 1;
+        t = sqrt((w.x - v.x) * (w.x - v.x) + (w.z - v.z) * (w.z - v.z)); l0 = 6.2 + 0.42 * borne(t, 4, 15); q0 = -0.5 * max(0, p0); if (vue === 'film') e0 = 0.34; else { a0 = cap + coteR * 0.5; e0 = 0.44; f0 = 58; r0 = 0.5 * p0 - 0.02; }
+      } else coteR = 0;
+      if (tVite > 0 && vue !== 'film' && vue !== 'couche') { om = 11; tau = 0.11; }                       /* les gaz ouverts pendant le film du départ : derrière elle, tout de suite */
 
       /* ---- l’azimut : un ressort amorti juste ce qu’il faut, qui devine la moitié du virage */
       if (neuf) { az = a0; vaz = 0; cible0 = a0; plat = e0; el = e0 + q0; bras = l0; fov = f0; reg = r0; hp = h0; pen = rl * v.roulis * RAD; }
@@ -630,13 +692,21 @@
       var A = az + tournA, B = borne(el + tournB, -0.45, 1.25);
       if (kp < 1) {
         tBu += dt; if (tBu > 0.5 || abs(px - bx) + abs(pz - bz) > 3) { tBu = 0; buissons(px, pz); }
-        ux = -sin(A); uz = cos(A); y = py + hp; L = bras * cos(B); te = tan(B); need = -1;
+        tVoie += dt; if (tient || abs(tournA) + abs(tournB) > 0.05) devV = levV = 0; else if (neuf || tVoie > 0.2) { tVoie = 0; voie(A, B, rem ? 6 : 3); }
+        if (neuf) { dev = devV; lev = levV; } else { dev = glisse(dev, devV, dt, 0.35); lev = glisse(lev, levV, dt, 0.35); } A += dev; B = min(1.25, B + lev);
+        py += ry; ux = -sin(A); uz = cos(A); y = py + hp; L = bras * cos(B); te = tan(B); need = -1;
         for (k = 1; k <= 3; k++) { t = L * (k === 1 ? 0.4 : k === 2 ? 0.72 : 1); x = atan2(sousTerre(px + ux * t, pz + uz * t) + (k === 1 ? 0.30 : k === 2 ? 0.42 : 0.55) - y, t); if (x > need) need = x; }
         t = min(1.15, max(0, need - B)); haus = neuf ? t : glisse(haus, t, dt, t > haus ? 0.06 : 0.55); B += haus;
         L = bras * cos(B); te = tan(B); py += hp; t = permise(ux, uz, te, L) / L; py -= hp; t = max(t, min(1, 1.9 * taille / L)); court = neuf ? t : glisse(court, t, dt, t < court ? 0.07 : 0.7); L *= court;
         x = px + ux * L; z = pz + uz * L; y = max(y + te * L, sousTerre(x, z) + 0.32) + ch;
         V1.set(x, y, z);
-        t = reg - K.assis * (plat + tournB + haus);                                                      /* la machine reste à sa place dans l’image, au-dessus du bloc des chiffres */
+        py -= ry; t = reg - K.assis * (plat + tournB + haus + lev);
+        /* la machine reste au-dessus du bloc des chiffres : dans une forte pente, le regard descend juste assez pour que le bas des roues, du côté de l’objectif, n’y entre pas */
+        kBas = vers(kBas, vue === 'film' || vue === 'couche' || rem ? 0 : 1, dt / 0.6); if (neuf) kBas = vue === 'film' ? 0 : 1;
+        if (kBas > 0) {
+          x = cos(A - cap); k = borne(pente, -45, 45) * RAD; l0 = F.essieux[1] + 0.1; r0 = abs(x) * l0 * cos(k) - x * 0.5 * sin(k) + sqrt(1 - x * x) * F.gabarit.L / 2; e0 = py - x * l0 * sin(k) + 0.5 * (1 - cos(k));
+          t += kBas * min(0, atan((2 * K.bas - 1.04) * tan(fov * RAD / 2)) - atan2(y - e0, max(0.6, L - r0)) - t);
+        }
         E1.set(borne(t + ch * 0.25, -1.35, 0.9), -A, -pen); Q1.setFromEuler(E1);
       }
 
@@ -647,7 +717,8 @@
         if (oy > 1e8) { oy = PT.y; ovy = 0; }
         k = exp(-dt / 0.07); oy += ovy * dt; t = PT.y - oy; oy += (1 - k * k) * t; if (dt > 0) ovy += (1 - k) * (1 - k) * t / dt; oy = borne(oy, PT.y - 0.05, PT.y + 0.05);
         V2.set(PT.x, oy, PT.z); lat = glisse(lat, o.direction ? o.direction() : 0, dt, 0.25);
-        E1.set(0.5 * v.tangage * RAD - (film === 'essai' ? K.oeil[2] + 0.22 : K.oeil[2]) - tournB * 0.9, -(cap + 0.16 * lat + tournA), -0.5 * v.roulis * RAD); Q2.setFromEuler(E1);
+        assis = glisse(assis, v.pilote && v.pilote.debout ? 0.2 : 0, dt, 0.3);      /* debout, il baisse les yeux vers ses roues */
+        E1.set(0.5 * v.tangage * RAD - (film === 'essai' ? K.oeil[2] + 0.22 : K.oeil[2]) - assis - tournB * 0.9, -(cap + 0.16 * lat + tournA), -0.5 * v.roulis * RAD); Q2.setFromEuler(E1);
       }
       if (kp <= 0) { cam.position.copy(V1); cam.quaternion.copy(Q1); t = fov; } else if (kp >= 1) { cam.position.copy(V2); cam.quaternion.copy(Q2); t = K.oeil[3]; } else { k = kp * kp * (3 - 2 * kp); cam.position.lerpVectors(V1, V2, k); cam.quaternion.slerpQuaternions(Q1, Q2, k); t = fov + (K.oeil[3] - fov) * k; }
       if (m && m.vue && K.casque !== (kp > 0.55)) { K.casque = kp > 0.55; m.vue(K.casque ? 'pilote' : 'dehors'); }
@@ -671,7 +742,7 @@
    * accroché. On tient : il enroule. On lâche : il tient. Un appui bref : on décroche. Le câble est un tube de treize anneaux, qui pend quand il est mou et se pose par terre.
    */
   function creerTreuil(o) {
-    var S = o.sol, F = o.F, U = F.treuil, QP = GG.sim.quadPhysique, T = { ancre: null }, PORTE = { y: 0.5, z: -0.9, cable: 0 }, A = { x: 0, y: 0, z: 0, r: 0, tx: 0, tz: 0, vehicule: null, genre: '' }, B = { x: 0, y: 0, z: 0 }, P = { x: 0, y: 0, z: 0 }, TR = [], tCherche = 0, tLent = 0, tVu = 0, propose = false, tT = 0;
+    var S = o.sol, F = o.F, U = F.treuil, QP = GG.sim.quadPhysique, T = { ancre: null }, PORTE = { y: 0.5, z: -0.9, cable: 0 }, A = { x: 0, y: 0, z: 0, r: 0, tx: 0, tz: 0, vehicule: null, genre: '' }, B = { x: 0, y: 0, z: 0 }, P = { x: 0, y: 0, z: 0 }, TR = [], tCherche = 0, tVu = 0, propose = false, tT = 0;
     var N = 12, C = 5, pos = new Float32Array((N + 1) * C * 3), nor = new Float32Array((N + 1) * C * 3), idx = [], i, k;
     for (i = 0; i < N; i++) for (k = 0; k < C; k++) { var a = i * C + k, b = i * C + (k + 1) % C; idx.push(a, a + C, b, b, a + C, b + C); }
     var geo = new THREE.BufferGeometry(), aP = new THREE.BufferAttribute(pos, 3), aN = new THREE.BufferAttribute(nor, 3); aP.setUsage(THREE.DynamicDrawUsage); aN.setUsage(THREE.DynamicDrawUsage);
@@ -703,11 +774,11 @@
     }
     var c0 = 0;
     T.pris = function () { return !!o.v.treuil; };
-    /* proposé seulement quand il peut servir : à l’arrêt, en difficulté, ou parce que la mission le demande */
+    /* proposé seulement quand il sert : planté pour de bon, conseillé, ou parce que la mission le demande. Au clavier et à la manette, toujours */
     T.peut = function () { return propose; }; T.propose = T.peut;
     T.appui = function () {
       if (!U) return true; if (o.v.treuil) return false;
-      if ((T.ancre || chercher(o.v) && (T.ancre = A)) && QP.accrocher(o.v, A.vehicule ? { vehicule: A.vehicule } : { x: A.x, y: A.y, z: A.z })) { o.H.obei(/accrocher/); o.H.toast('Accroché\u00a0: tenez pour enrouler', 'geste'); vibre('medium'); if (o.surPrise) o.surPrise(A); }
+      if ((T.ancre || chercher(o.v) && (T.ancre = A)) && QP.accrocher(o.v, A.vehicule ? { vehicule: A.vehicule } : { x: A.x, y: A.y, z: A.z })) { o.H.obei(/accrocher/); o.H.toast(o.premier && o.premier() ? 'Tenez pour enrouler, touchez pour décrocher' : 'Accroché\u00a0: tenez pour enrouler', 'geste'); vibre('medium'); if (o.surPrise) o.surPrise(A); }
       else { o.refuse(); o.H.toast('Rien à quoi s’accrocher ici', 'refus'); vibre('warning'); }
       return true;
     };
@@ -717,9 +788,9 @@
       var v = o.v, w = U || PORTE, a = abs(v.vitesse), t = v.treuil, j, l, s, d, x, y, z, ux, uy, uz, nx, nz, bx, by, bz, r, f, c, h;
       tT += dt;
       if (!t) {
-        G.visible = false; tCherche -= dt; tLent = a < 0.6 ? tLent + dt : a > 2.8 ? 0 : max(0, tLent - dt);
+        G.visible = false; tCherche -= dt;
         if (tCherche <= 0) { tCherche = 0.5; T.ancre = a < 2.6 && !v.retourne && chercher(v) ? A : null; }
-        s = !!T.ancre && (tLent > 0.7 || v.conseil === 'treuil' || o.voulu && o.voulu() || a < 2 && abs(v.tangage) > 13);
+        s = !!T.ancre && (v.conseil === 'treuil' || o.voulu && o.voulu() || o.plante && o.plante());
         tVu = s ? min(0.6, tVu + dt) : max(-0.8, tVu - dt); if (tVu >= 0.3) propose = true; else if (tVu <= -0.5) propose = false;
         /* le câble d’un autre : celui que l’on dépanne l’a accroché à notre attelage ; bientôt, celui d’un ami */
         l = o.autres(); for (i = 1; i < l.length && !t; i++) if (l[i].v && l[i].v.treuil && l[i].role !== 'fantome') { v = l[i].v; t = v.treuil; w = l[i].F.treuil || PORTE; }
@@ -806,7 +877,7 @@
     for (k = 0; k < 3; k++) { var gm = modele(k), im = new THREE.InstancedMesh(gm, mat, MAX); im.frustumCulled = false; im.count = 0; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); G.groupe.add(im); maillages.push(im); }
     o.scene.add(G.groupe);
 
-    var n = [0, 0, 0], ETAT = { avenir: 0, prochaine: 1, passee: 2, manquee: 2, touchee: 3 };
+    var n = [0, 0, 0], qui = null, ETAT = { avenir: 0, prochaine: 1, passee: 2, manquee: 2, touchee: 3 };
     function plante(sorte, x, y, z, e, taille, penche) {
       var m = maillages[sorte], q = n[sorte], a = m.geometry.attributes.aFan; if (q >= MAX) return;
       M4.makeTranslation(x - G.groupe.position.x, y - 0.12 - G.groupe.position.y, z - G.groupe.position.z); m.setMatrixAt(q, M4); a.setXYZW(q, e, (x * 1.7 + z * 2.3) % 6.28, penche || 0, taille || 1); n[sorte] = q + 1;
@@ -815,12 +886,12 @@
     G.regler = function (M) {
       var P = M && M.passages || M && (M.portes || []).concat(M.zones || []) || [], q = M && M.passage || 0, s, p, a, t = '';
       for (s = max(0, q - 2); s < min(P.length, q + 11); s++) t += s + P[s].etat;
-      if (t === cle) return; cle = t; n[0] = n[1] = n[2] = 0;
+      if (t === cle && M === qui) return; cle = t; qui = M; n[0] = n[1] = n[2] = 0;                       /* en balade, chaque franchissement a les siens, et ils se replantent selon le côté d’où l’on vient */
       if (P.length) { p = P[min(q, P.length - 1)]; G.groupe.position.set(p.x, p.y, p.z); G.groupe.updateMatrixWorld(true); }
       for (s = max(0, q - 2); s < min(P.length, q + 11); s++) {
         p = P[s]; a = p.etat === 'touchee' ? 3 : s === q && M.etat !== 'gagne' ? 1 : nb(ETAT[p.etat], 0);
         if (p.a && p.b) { plante(0, p.a.x, p.a.y, p.a.z, a, 1, (p.cap - 90) * RAD); plante(1, p.b.x, p.b.y, p.b.z, a, 1, (p.cap - 90) * RAD); }
-        else for (i = 0; i < 4; i++) { t = (p.cap + 45 + i * 90) * RAD; k = p.rayon || 4; plante(2, p.x + sin(t) * k, o.sol.hauteur(p.x + sin(t) * k, p.z - cos(t) * k), p.z - cos(t) * k, a, 1, 0); }
+        else for (i = 0; i < 4; i++) { t = (p.cap + 45 + i * 90) * RAD; k = p.rayon || 4; plante(2, p.x + sin(t) * k, o.sol.hauteur(p.x + sin(t) * k, p.z - cos(t) * k, p.y + 1), p.z - cos(t) * k, a, 1, 0); }
       }
       for (k = 0; k < 3; k++) { maillages[k].count = n[k]; maillages[k].visible = n[k] > 0; maillages[k].instanceMatrix.needsUpdate = maillages[k].geometry.attributes.aFan.needsUpdate = true; }
     };
@@ -835,8 +906,17 @@
 
   /* ---------- ce que l’on porte : bottes de foin, auge d’eau, bidons, bornes ; sur le porte-bagages, ou par terre quand c’est tombé. Le colis, lui, est dans le sac du pilote : rien à poser ---------- */
   var PLATEAUX = {                                                                                      /* dessus des porte-bagages, dans le repère du véhicule : arrière, puis avant */
-    sanglier: [[0, 0.90, 0.70], [0, 0.90, -0.70]], grillon: [[0, 0.80, 0.60], [0, 0.80, -0.62]], sauterelle: [[0, 0.80, 0.56], [0, 0.80, 0.56]], tarasque: [[0, 0.93, 1.02], [0, 0.93, 1.02]]
-  };
+    sanglier: [[0, 0.90, 0.70], [0, 0.90, -0.70]], grillon: [[0, 0.80, 0.60], [0, 0.80, -0.62]], sauterelle: [[0, 0.80, 0.56], [0, 0.80, 0.56]], tarasque: [[0, 0.93, 1.02], [0, 0.93, 1.02], [0.64, 0.60, 0.39]]
+  };                                                                                                    /* en troisième, le bac d’eau qui tient dans la benne : entre ses nervures, et sous les tubes de la cage */
+  /*
+   * Ôter une pièce faite pour (§ 6.5 : la roue de secours). Elle suit d’ordinaire la caisse ; on lui fait suivre la dernière place de la table, toujours vide : douze zéros, donc un
+   * seul point, et rien à dessiner, ni de près, ni de loin, ni dans l’ombre. Rend de quoi la remettre : la table des pièces sert à toutes les machines du même nom.
+   */
+  function oter(m, nom) {
+    var t = m && m.interne, i = t && t.mec && t.mec.rang ? t.mec.rang[nom] : -1, vide = t && t.X ? t.X.length / 12 - 1 : -1, la;
+    if (!(i >= 0) || !(vide >= t.mec.n)) return null;
+    la = t.mec.par[i]; t.mec.par[i] = vide; return function () { t.mec.par[i] = la; };
+  }
   /* l’établi : des caisses et des sangles réunies en une seule géométrie, donc un seul appel ; la couleur est dans les sommets */
   function etabli() {
     var pos = [], nor = [], uv = [], col = [], idx = [], E = { idx: idx };
@@ -916,12 +996,12 @@
   }
   function creerCharge(o, C, def) {
     if (!/^(foin|eau|bidons|bornes)$/.test(C.genre)) return null;
-    var G = new THREE.Group(), jet = [], K = { groupe: G }, PL = PLATEAUX[o.F_id] || PLATEAUX.sanglier, m = o.modele, r = { x: 0, y: 0, z: 0 }, ar = PL[0], av = PL[1], bac = def && def.bac || C.bac, n = max(1, rond(C.plein || C.n || 1)), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), VV = new THREE.Vector3(), V3 = new THREE.Vector3(1, 1, 1), im = null, eau = null, c, g, i, k, t, places = [], restent = -1, tEau = 0;
-    if (repere(m, 'porteBagagesAr', o.v, r) || repere(m, 'plateau', o.v, r) || repere(m, 'charge', o.v, r)) ar = [r.x, r.y, r.z]; if (repere(m, 'porteBagagesAv', o.v, r)) av = [r.x, r.y, r.z];
+    var G = new THREE.Group(), jet = [], K = { groupe: G }, PL = PLATEAUX[o.F_id] || PLATEAUX.sanglier, m = o.modele, r = { x: 0, y: 0, z: 0 }, ar = PL[0], av = PL[1], bac = def && def.bac || C.bac, n = max(1, rond(C.plein || C.n || 1)), M4 = new THREE.Matrix4(), M5 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), VV = new THREE.Vector3(), V3 = new THREE.Vector3(1, 1, 1), im = null, eau = null, remets = null, c, g, i, k, t, places = [], restent = -1, tEau = 0;
+    if (C.genre === 'eau' && PL[2] && repere(m, 'plateau', o.v, r)) { ar = [r.x, r.y, r.z]; remets = oter(m, 'secours'); } else if (repere(m, 'porteBagagesAr', o.v, r) || repere(m, 'plateau', o.v, r) || repere(m, 'charge', o.v, r)) ar = [r.x, r.y, r.z]; if (repere(m, 'porteBagagesAv', o.v, r)) av = [r.x, r.y, r.z];
     function garde(x) { jet.push(x); return x; }
     function mat(p) { return garde(o.habiller(new THREE.MeshStandardMaterial(p))); }
     if (C.genre === 'eau') {
-      var L = bac && bac.L || 0.8, l = bac && bac.l || 0.6, H = min(0.5, (bac && bac.max || 120) / 1000 / (L * l)), cuve = new THREE.Mesh(garde(auge(L, l, H)), mat({ color: 0xc4cbcc, roughness: 0.46, metalness: 0.45, vertexColors: true })); cuve.castShadow = cuve.receiveShadow = true; G.add(cuve);
+      var T = remets && PL[2], L = T ? T[0] : bac && bac.L || 0.8, l = T ? T[1] : bac && bac.l || 0.6, H = T ? T[2] : min(0.5, (bac && bac.max || 120) / 1000 / (L * l)), cuve = new THREE.Mesh(garde(auge(L, l, H)), mat({ color: 0xc4cbcc, roughness: 0.46, metalness: 0.45, vertexColors: true })); cuve.castShadow = cuve.receiveShadow = true; G.add(cuve);
       eau = new THREE.Mesh(garde(new THREE.PlaneGeometry(L, l, 10, 10)), mat({ color: 0x2a4a48, roughness: 0.05, metalness: 0, envMapIntensity: 1.4 })); eau.geometry.rotateX(-PI / 2); eau.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage); eau.geometry.attributes.normal.setUsage(THREE.DynamicDrawUsage); eau.frustumCulled = false; G.add(eau); K.h = H; K.max = bac && bac.max || C.plein;
     } else {
       i = C.genre === 'foin' ? 256 : 128; c = toile(i, i); g = c.getContext('2d');
@@ -939,7 +1019,7 @@
       if (im) {
         for (q = 0; q < n; q++) {
           if (q < n1) { VV.set(places[q][0], places[q][1], places[q][2]).applyQuaternion(QQ); M4.compose(VV, QQ, V3); if (C.genre === 'bornes') { M5.makeRotationX(PI / 2 - 0.08); M4.multiply(M5); } else if (C.genre === 'foin') { M5.makeRotationY((q & 1 ? PI : 0) + (q - 1) * 0.022); M4.multiply(M5); } im.setMatrixAt(q, M4); }
-          else if (C.tombees && C.tombees[n - 1 - q]) { t = C.tombees[n - 1 - q]; if (t.y === undefined) t.y = o.sol.hauteur(t.x, t.z); M4.makeRotationY(-t.cap * RAD); M4.setPosition(t.x - v.x, t.y + 0.16 - v.y, t.z - v.z); im.setMatrixAt(q, M4); } else { M4.makeScale(0, 0, 0); im.setMatrixAt(q, M4); }
+          else if (C.tombees && C.tombees[n - 1 - q]) { t = C.tombees[n - 1 - q]; if (t.y === undefined) t.y = o.sol.hauteur(t.x, t.z, v.y + 1); M4.makeRotationY(-t.cap * RAD); M4.setPosition(t.x - v.x, t.y + 0.16 - v.y, t.z - v.z); im.setMatrixAt(q, M4); } else { M4.makeScale(0, 0, 0); im.setMatrixAt(q, M4); }
         }
         im.instanceMatrix.needsUpdate = true; restent = n1;
       } else {
@@ -954,7 +1034,7 @@
       }
     };
     K.recharge = function (x) { C = x; };                                                                 /* on recommence : la même charge, remise à neuf */
-    K.detruire = function () { o.scene.remove(G); jet.forEach(function (x) { if (x.dispose) x.dispose(); }); };
+    K.detruire = function () { if (remets) remets(); o.scene.remove(G); jet.forEach(function (x) { if (x.dispose) x.dispose(); }); };
     return K;
   }
 
@@ -1010,12 +1090,17 @@
 
   /* ================================================================== 9. les panneaux : départ, pause, carte, bilan */
   function panneau(e, classe, html, actions) {
-    var d = document.createElement('div'), arme = false;
+    var d = document.createElement('div'), arme = false, second = null, tSecond = -9;
     d.className = 'sim-panneau qj-panneau ' + classe; d.setAttribute('role', 'dialog'); d.innerHTML = html;
     /* le doigt qui vient d’appuyer sur « Pause » se relève sur le panneau tout juste ouvert : on n’écoute que les appuis commencés ici (ou au clavier, detail = 0) */
-    d.addEventListener('pointerdown', function () { arme = true; });
-    d.addEventListener('click', function (ev) { var b = ev.target.closest ? ev.target.closest('[data-a]') : null; if (!b || b.disabled || !arme && ev.detail !== 0) return; tape(); actions(b.getAttribute('data-a'), b); });
+    function lequel(ev) { var b = ev.target && ev.target.closest ? ev.target.closest('[data-a]') : null; return b && !b.disabled ? b : null; }
+    function fait(b) { tape(); actions(b.getAttribute('data-a'), b); }
+    d.addEventListener('pointerdown', function (ev) { arme = true; second = ev.isPrimary === false ? { id: ev.pointerId, b: lequel(ev) } : null; });
+    d.addEventListener('click', function (ev) { var b = lequel(ev); if (!b || !arme && ev.detail !== 0 || heure() - tSecond < 0.5) return; fait(b); });
+    /* l’autre pouce est resté posé, sur les gaz par exemple : le téléphone ne fait alors pas de « clic » pour ce doigt-ci. C’est son lever qui compte */
+    d.addEventListener('pointerup', function (ev) { var q = second, b = q && q.id === ev.pointerId ? q.b : null; second = null; if (b && lequel(ev) === b) { tSecond = heure(); fait(b); } });
     e.el.appendChild(d);
+    var h = d.querySelector('h2, .tx'); d.setAttribute('aria-label', h && h.textContent || 'Panneau'); d.setAttribute('aria-modal', 'true'); d.tabIndex = -1; d.style.outline = 'none'; d.focus({ preventScroll: true });
     return { el: d, fermer: function () { if (d.parentNode) d.parentNode.removeChild(d); } };
   }
   function bouton(a, texte, genre) { return '<button type="button" class="sim-btn ' + (genre || '') + '" data-a="' + a + '">' + texte + '</button>'; }
@@ -1024,23 +1109,37 @@
   }
   function objectifs(l, valeurs) { return '<ul class="qj-obj">' + l.map(function (q, i) { var t = typeof q === 'string' ? q : q.texte; return '<li class="' + (q.tenu === true ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + esc(t) + '</span>' + (valeurs && valeurs[i] ? '<b>' + esc(valeurs[i]) + '</b>' : '') + '</li>'; }).join('') + '</ul>'; }
 
-  /* avant de partir : où l’on est, ce qu’il y a à faire, les trois étoiles. On part en touchant n’importe où */
+  /*
+   * Avant de partir. L’histoire et les étoiles sont sur la fiche du menu, le conseil du moniteur sur le rideau : ici, les commandes dont cette mission-là a besoin, trois au plus,
+   * avec le dessin de leur bouton. On part en touchant n’importe où ; dès le deuxième essai, on part sans carton.
+   */
+  var PEDALES = picto('<rect x="4.500" y="3" width="6" height="18" rx="2"/><rect x="13.500" y="3" width="6" height="18" rx="2"/><path d="M13.500 13h6v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" fill="currentColor" stroke="none"/>');
+  function gestes(g) {
+    var M = g.M, F = g.F, l = [], t = '';
+    if (M) M.etapes.forEach(function (e) { t += ' ' + e.texte; }); if (g.fiche) t += ' ' + (g.fiche.conseil || '');
+    if (F.motrices === '4' && (/4RM|2RM|quatre roues|bloqu/i.test(t) || M && (M.genre === 'trial' || M.genre === 'franchir'))) l.push([PICTOS.mode, '2RM, 4RM, BLOC', 'un toucher pour changer, tenu pour revenir en 2RM']);
+    if (F.boite.gammeL > 1 && F.boite.genre === 'variateur' && /courte|longue/i.test(t)) l.push(['<b>L</b>', 'Longue ou courte', 'seulement à l’arrêt\u00a0; la courte pousse fort et retient en descente']);
+    if (F.treuil && /treuil/i.test(t)) l.push([PICTOS.treuil, 'Treuil', 'un toucher accroche, tenu il enroule, un toucher décroche']);
+    l.push([PEDALES, 'Pédales', 'plus le pouce est haut, plus elles poussent\u00a0; à l’arrêt, frein tenu\u00a0: marche arrière']);
+    if (l.length < 3) l.push([picto('<rect x="3" y="7" width="18" height="12.500" rx="3"/><path d="M8 7l1.500-2.500h5L16 7"/><circle cx="12" cy="13.200" r="3.600"/>'), 'Vue', 'trois caméras\u00a0; glissez sur l’image pour regarder autour']);
+    return '<ul class="qj-gestes">' + l.slice(0, 3).map(function (q) { return '<li><i aria-hidden="true">' + q[0] + '</i><span><b>' + q[1] + '</b>\u00a0: ' + q[2] + '</span></li>'; }).join('') + '</ul>';
+  }
   function htmlDepart(g, tour) {
-    var f = g.fiche || {}, o = f.objectifs && f.objectifs.length ? f.objectifs : g.M ? g.M.objectifs : [], haut = tour ? 'Au tour de ' + tour.nom + (tour.sur > 1 ? ' · passage ' + tour.rang + ' sur ' + tour.sur : '') : f.lieu || g.lieu || '';
-    return '<div class="qj-carte qj-depart" data-a="partir"><div class="corps sim-defile"><small>' + esc(haut) + '</small><h2>' + esc(f.nom || g.titre) + '</h2>' + (f.texte ? '<p>' + esc(f.texte) + '</p>' : '') + (f.conseil ? '<p class="conseil">' + esc(f.conseil) + '</p>' : '') + objectifs(o) + (g.etoilesTemps ? '<p class="battre">' + esc(g.etoilesTemps) + '</p>' : '') + '</div>' + bouton('partir', 'C’est parti', 'jeu') + '</div>';
+    var f = g.fiche || {}, haut = tour ? 'Au tour de ' + tour.nom + (tour.sur > 1 ? ' · passage ' + tour.rang + ' sur ' + tour.sur : '') : f.lieu || g.lieu || '';
+    return '<div class="qj-carte qj-depart" data-a="partir"><div class="corps sim-defile"><small>' + esc(haut) + '</small><h2>' + esc(f.nom || g.titre) + '</h2>' + (g.etoilesTemps ? '<p class="battre">' + esc(g.etoilesTemps) + '</p>' : '') + gestes(g) + '</div>' + bouton('partir', 'C’est parti', 'jeu') + '</div>';
   }
 
   function htmlPause(g, mot) {
     var R = g.R, M = g.M, F = g.F, f = g.fiche, l = M && M.objectifs && M.objectifs.length > 1 ? M.objectifs : [], manuel = F.boite.genre === 'rapports' && R.aide !== 'assiste';
     return '<div class="qj-carte qj-pause"><div class="sim-defile"><small>' + esc(mot || (f ? f.lieu || 'Pause' : 'Sortie libre')) + '</small><h2>' + esc(f ? f.nom : g.lieu || 'Pause') + '</h2>' + (l.length ? objectifs(l) : '') + (g.balade ? '<p>' + esc(g.balade.resume()) + '</p>' : '') + '<p class="qj-note" role="status"></p>' + (g.carte ? bouton('carte', 'Voir la carte') : '') + '</div><div class="sim-defile">' +
       segments('commande', 'Direction', [['incliner', 'En inclinant'], ['doigt', 'Au doigt']], R.inclinaison ? 'incliner' : 'doigt') +
+      segments('sonore', 'Sons', [['1', 'Forts'], ['0.5', 'Doux'], ['0', 'Coupés']], String(R.son <= 0 ? 0 : R.son < 0.75 ? 0.5 : 1)) +
       segments('aide', 'Conduite', [['assiste', 'Assistée'], ['normal', 'Normale'], ['realiste', 'Réaliste']], R.aide) +
       (manuel ? segments('boite', 'Boîte', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], R.boite) : '') +
       segments('vue', 'Vue', [['poursuite', 'Derrière'], ['franchir', 'Les roues'], ['pilote', 'Pilote']], g.K.nom) +
       segments('sensibilite', 'Guidon', [['0.75', 'Doux'], ['1', 'Normal'], ['1.3', 'Vif']], String(R.sensibilite <= 0.85 ? 0.75 : R.sensibilite >= 1.2 ? 1.3 : 1)) +
       segments('gaucher', 'Pédales', [['non', 'À droite'], ['oui', 'À gauche']], R.gaucher ? 'oui' : 'non') +
-      segments('sonore', 'Sons', [['1', 'Forts'], ['0.5', 'Doux'], ['0', 'Coupés']], String(R.son <= 0 ? 0 : R.son < 0.75 ? 0.5 : 1)) +
-      '</div><div class="bas">' + bouton('reprendre', 'Reprendre', 'jeu') + (g.libre ? bouton('passage', 'Me dégager') : M && M.passage > 0 ? bouton('passage', 'Dernier passage') : '') + bouton('recommencer', g.libre ? 'Au départ' : 'Recommencer') + bouton('quitter', 'Quitter') + '</div></div>';
+      '</div><div class="bas">' + bouton('reprendre', 'Reprendre', 'jeu') + (g.libre ? bouton('passage', 'Me dégager') : M && M.passage > 0 ? bouton('passage', 'Dernière porte') : '') + (g.tour ? '' : bouton('recommencer', g.libre ? 'Au départ' : 'Recommencer')) + bouton('quitter', 'Quitter') + '</div></div>';
   }
 
   /* ---------- la prise en main : la vraie machine, par les yeux du pilote ; le guidon et les mains suivent le téléphone. À droite, à gauche, et c’est tout ---------- */
@@ -1108,55 +1207,85 @@
       '<div class="bas">' + (gagne && note && note.suivante ? bouton('suivante', 'Suivante', 'jeu') : '') + bouton('recommencer', gagne ? 'Refaire' : 'Réessayer', gagne && note && note.suivante ? '' : 'jeu') + bouton('terminer', 'Terminer') + '</div></div>';
   }
 
-  /* ================================================================== 10. la balade : ce que l’on a fait de beau, sans fanfare */
+  /* ================================================================== 10. la balade : neuf franchissements à trouver, et ce que l’on a fait de beau en chemin */
   /*
-   * Chaque prouesse n’est dite que si elle dépasse nettement la précédente du même genre. Le carton du haut montre le franchissement le plus proche ; en approchant, il devient
-   * un but ; traversé de part en part, il est coché. Rien n’oblige : on peut passer à côté toute la journée.
+   * Il y a toujours un but : le franchissement non réussi le plus proche, son nom et sa flèche, où qu’il soit. En approchant, deux fanions marquent son entrée, deux sa sortie ;
+   * traversé d’un bord à l’autre, il est coché, et il le reste de sortie en sortie (« 3 sur 9 »). Rien n’oblige : on peut passer à côté toute la journée.
+   * Une prouesse n’est dite que si elle dépasse nettement la précédente du même genre ; une montée, seulement une fois en haut.
    */
-  /* les franchissements remarquables : nom, place (m depuis le coin nord-ouest), rayon de ce qu’il faut traverser (relevés du terrain : § 3 du cahier) */
-  var DEFIS = {
-    barnabe: [['Le lapiaz de la Lune', 768, 1582, 15], ['Les bancs de Colle Martine', 1454, 274, 9], ['La petite carrière', 1329, 256, 13], ['Le ressaut du chemin', 1396, 459, 8], ['Le dévers de Paoulo', 2140, 546, 12], ['La mare de boue', 2208, 400, 13], ['La montée d’Areno', 2076, 68, 10], ['Le talus de l’Adrech', 525, 609, 8], ['La montée calcaire', 1389, 651, 12]],
-    esterel: [['Le Rocher des Monges', 1786, 1948, 16], ['Le rocher de la Cadière', 1721, 1459, 12], ['Le pierrier rouge', 1585, 1304, 18], ['Le raccourci des lacets', 1135, 950, 14], ['La butte du col', 1579, 2148, 9], ['Les ressauts du pont', 600, 1033, 10], ['La mare Saint-Martin', 135, 738, 12], ['La montée du Roc Rouge', 649, 204, 12], ['La crête de la Californie', 1696, 824, 14]],
-    esteron: [['Le gué des Gravières', 2440, 1807, 12], ['Le grand gué', 2469, 2070, 15], ['Le gué rapide', 2006, 1233, 11], ['Le gué du pont', 1473, 357, 11], ['La grande vasière', 2102, 1922, 22], ['La butte des Iscles', 1752, 1015, 8], ['La vieille terrasse', 1761, 834, 8], ['La digue de pierres', 2056, 1814, 10], ['Le ressaut de galets', 2479, 1845, 8], ['L’épingle des Soubrans', 1175, 955, 9]]
-  };
-  function creerBalade(S, H, v) {
-    var B = { distance: 0, defi: null, d: 0, passes: 0, v: v }, meilleur = { devers: 22, saut: 3, montee: 22, descente: 24, gue: 0.3 }, pas = { devers: 3, saut: 1, montee: 3, descente: 3, gue: 0.1 }, tenu = { devers: 0, montee: 0, descente: 0 }, plancher = { devers: 0, montee: 0, descente: 0 }, faits = {},
-      x0 = 0, z0 = 0, vol = false, sx = 0, sz = 0, eau = 0, tDefi = 0, dans = null, ex = 0, ez = 0, pres = 0, l = (DEFIS[S.id] || []).map(function (q) { return { nom: q[0], x: S.x0 + q[1], z: S.z0 + q[2], r: q[3], fait: false, dit: false }; });
-    function note(cle, val, texte) { if (val < meilleur[cle] + (faits[cle] ? pas[cle] : 0)) return; meilleur[cle] = val; faits[cle] = texte; H.toast(texte, ''); }
-    /* un angle ne compte que tenu trois quarts de seconde, et pour ce que l’on a tenu tout du long */
-    function tient(cle, val, dt, texte) {
-      if (val < meilleur[cle]) { tenu[cle] = 0; return; }
-      plancher[cle] = tenu[cle] ? min(plancher[cle], val) : val; tenu[cle] += dt;
-      if (tenu[cle] > 0.75) { tenu[cle] = 0; val = floor(plancher[cle]); note(cle, val, texte + val + '°'); }
+  /* les franchissements remarquables d’un terrain, leur ligne et leur mare : une seule table, au menu (js/games/quad.js, FRANCHIS), qui les montre aussi sur sa carte */
+  function defisDe(carte) { var q = GG.byId && GG.byId.quad; return q && q.FRANCHIS && q.FRANCHIS[carte] || []; }
+  /* les mares à creuser pour les sorties libres, en coordonnées du monde : à joindre aux options du sol */
+  function mares(carte, x0, z0) { return defisDe(carte).filter(function (q) { return q[6]; }).map(function (q) { return { x: x0 + q[1], z: z0 + q[2], r: 2.6, L: q[6], cap: q[4] }; }); }
+  /* o : {sol, H, v, faits : « 0101… », ceux des sorties d’avant, garde(faits) : à retenir} */
+  function creerBalade(o) {
+    var S = o.sol, H = o.H, B = { distance: 0, defi: null, vise: null, d: 0, passes: 0, total: 0, v: o.v, fanions: null }, meilleur = { devers: 22, saut: 3, montee: 22, descente: 24, gue: 0.3 }, pas = { devers: 3, saut: 1, montee: 3, descente: 3, gue: 0.1 }, tenu = { devers: 0, montee: 0, descente: 0 }, plancher = { devers: 0, montee: 0, descente: 0 }, faits = {},
+      x0 = 0, z0 = 0, vol = false, sx = 0, sz = 0, eau = 0, tDefi = 0, dans = null, ex = 0, ez = 0, pres = 0, cote = 0, tHaut = 0, l = defisDe(S.id).map(function (q, i) { return { nom: q[0], x: S.x0 + q[1], y: 0, z: S.z0 + q[2], r: q[3], cap: q[4], sens: q[5], fait: (o.faits || '').charAt(i) === '1', portes: null, n: i + 1 }; });
+    B.liste = l; B.sur = l.length; l.forEach(function (q) { if (q.fait) B.total++; });
+    function note(cle, val, texte) { if (val < meilleur[cle] + (faits[cle] ? pas[cle] : 0)) return false; meilleur[cle] = val; faits[cle] = texte; H.toast(texte, ''); return true; }
+    /* un angle ne compte que tenu trois quarts de seconde, et pour ce que l’on a tenu tout du long ; rend l’angle, ou 0 */
+    function tient(cle, val, dt) {
+      if (val < meilleur[cle]) { tenu[cle] = 0; return 0; }
+      plancher[cle] = tenu[cle] ? min(plancher[cle], val) : val; tenu[cle] += dt; if (tenu[cle] < 0.75) return 0;
+      tenu[cle] = 0; return floor(plancher[cle]);
+    }
+    /* ses quatre fanions, le long de la ligne qui passe ; dans le sens où l’on arrive, sauf si elle ne se fait que dans un sens */
+    function planter(q, v) {
+      var r = S.pistePres ? S.pistePres(q.x, q.z, 3, {}) : null, dx = q.x - v.x, dz = q.z - v.z, c = atan2(dx, -dz) * DEG, k = q.cap, w = max(2.4, r && r.largeur ? r.largeur / 2 + 0.7 : 0), s, u, i, g;
+      if (!q.sens && cos((k - c) * RAD) < 0) k += 180; k = (k + 360) % 360; s = sin(k * RAD); u = cos(k * RAD); g = [];
+      function pied(x, z) { return { x: x, y: S.hauteur(x, z), z: z }; }
+      for (i = -1; i < 2; i += 2) { dx = q.x + s * i * q.r; dz = q.z - u * i * q.r; g.push({ x: dx, y: S.base(dx, dz), z: dz, cap: k, etat: 'avenir', a: pied(dx - u * w, dz - s * w), b: pied(dx + u * w, dz + s * w) }); }
+      q.portes = { passages: g, passage: 0, etat: 'encours', cap: k };
     }
     B.maj = function (dt) {
       var v = B.v, i, e, a = abs(v.vitesse), d = sqrt((v.x - x0) * (v.x - x0) + (v.z - z0) * (v.z - z0)), q, k;
       if (d < 4) B.distance += d; x0 = v.x; z0 = v.z;
-      if (v.retourne) { dans = null; return; }
-      if (a > 0.5 && v.auSol >= 2) { tient('devers', abs(v.roulis), dt, 'Dévers de '); tient('montee', v.vitesse > 0 ? v.tangage : 0, dt, 'Montée à '); tient('descente', v.vitesse > 0 ? -v.tangage : 0, dt, 'Descente à '); }
+      if (v.retourne) { dans = null; cote = 0; return; }
+      if (a > 0.5 && v.auSol >= 2) {
+        if ((k = tient('devers', abs(v.roulis), dt))) note('devers', k, 'Dévers de ' + k + '°');
+        if ((k = tient('descente', v.vitesse > 0 ? -v.tangage : 0, dt))) note('descente', k, 'Descente à ' + k + '°');
+        cote = max(cote, tient('montee', v.vitesse > 0 ? v.tangage : 0, dt));
+      }
+      /* la côte se fête en haut : la pente s’adoucit, et l’on roule encore ; redescendue en marche arrière, elle ne compte pas */
+      if (cote) { if (v.vitesse < -0.8) cote = 0; tHaut = v.tangage < 0.55 * cote && v.auSol >= 3 && v.vitesse > 0.4 ? tHaut + dt : 0; if (tHaut > 0.4) { note('montee', cote, 'Montée à ' + cote + '°'); cote = tHaut = 0; } }
       for (i = 0; i < v.evenements.length; i++) {
         e = v.evenements[i];
         if (e.t === 'saut') { vol = true; sx = v.x; sz = v.z; } else if (e.t === 'reception' && vol) { vol = false; q = sqrt((v.x - sx) * (v.x - sx) + (v.z - sz) * (v.z - sz)); if (q > 2 && q < 60) note('saut', rond(q * 2) / 2, 'Saut de ' + (q < 5 ? virgule(rond(q * 2) / 2, 1) : rond(q)) + ESP + 'm'); }
       }
       q = v.eau.profondeur; if (q > 0.2) eau = max(eau, q); else if (eau > 0 && q < 0.05) { if (v.moteur.marche) note('gue', eau, 'Gué passé\u00a0: ' + rond(eau * 100) + ESP + 'cm d’eau'); eau = 0; }
-      /* le franchissement voisin : dit une fois, montré par la flèche, coché quand on l’a traversé d’un bord à l’autre */
+      /* traversé d’un bord à l’autre, en passant près du milieu : coché, pour toujours */
       if (dans) {
         d = sqrt((v.x - dans.x) * (v.x - dans.x) + (v.z - dans.z) * (v.z - dans.z)); pres = min(pres, d);
-        if (d > dans.r + 0.5) { k = (ex * (v.x - dans.x) + ez * (v.z - dans.z)) / (dans.r * d); if (k < -0.2 && pres < 0.65 * dans.r) { dans.fait = true; B.passes++; H.tait(/franchissement/); H.toast('Franchi\u00a0: ' + dans.nom.charAt(0).toLowerCase() + dans.nom.slice(1), 'or'); vibre('success'); tDefi = 0; } dans = null; }
+        if (d > dans.r + 0.5) {
+          k = (ex * (v.x - dans.x) + ez * (v.z - dans.z)) / (dans.r * d);
+          if (k < -0.2 && pres < 0.65 * dans.r) { dans.fait = true; B.passes++; B.total++; H.toast(B.total === B.sur ? 'Les ' + B.sur + ' franchissements sont faits\u00a0!' : 'Franchi\u00a0: ' + dans.nom.charAt(0).toLowerCase() + dans.nom.slice(1), 'or'); vibre('success'); if (o.garde) o.garde(l.map(function (x) { return x.fait ? '1' : '0'; }).join('')); }
+          else if (dans.portes) dans.portes = null;                                                      /* ressorti par où l’on est entré : les fanions se replantent dans le bon sens */
+          dans = null; tDefi = 0;
+        }
       }
       tDefi -= dt;
       if (tDefi <= 0) {
-        tDefi = 0.4; B.defi = null; B.d = 260;
-        for (i = 0; i < l.length; i++) { q = l[i]; if (q.fait) continue; d = sqrt((v.x - q.x) * (v.x - q.x) + (v.z - q.z) * (v.z - q.z)); if (d < B.d) { B.d = d; B.defi = q; } if (d < q.r && dans !== q) { dans = q; pres = d; ex = (v.x - q.x) / d * q.r; ez = (v.z - q.z) / d * q.r; } }
-        if (B.defi && B.d < 130 && !B.defi.dit) { B.defi.dit = true; H.toast('Un franchissement tout près\u00a0: suivez la flèche', 'aide'); }
+        tDefi = 0.4; B.d = 1e9; q = null;
+        for (i = 0; i < l.length; i++) { e = l[i]; if (e.fait) continue; d = sqrt((v.x - e.x) * (v.x - e.x) + (v.z - e.z) * (v.z - e.z)); if (e === B.proche) d *= 0.85; if (d < B.d) { B.d = d; q = e; } }      /* celui que l’on suit garde l’avantage : la flèche n’hésite pas entre deux voisins */
+        B.proche = dans && !dans.fait ? dans : q; if (B.choisi && B.choisi.fait) B.choisi = null; B.vise = B.defi = B.choisi || B.proche; B.fanions = null;      /* les fanions, et ce que l’on traverse : le plus proche ; la flèche : celui que l’on a choisi */
+        if ((q = B.proche)) {
+          d = B.d = sqrt((v.x - q.x) * (v.x - q.x) + (v.z - q.z) * (v.z - q.z));
+          if (d < 130 && d > q.r + 3 && dans !== q) { k = atan2(q.x - v.x, v.z - q.z) * DEG; if (!q.portes || !q.sens && d < 45 && cos((k - q.portes.cap) * RAD) < -0.3) planter(q, v); }
+          if (d < q.r && dans !== q) { dans = q; pres = d; ex = (v.x - q.x) / d * q.r; ez = (v.z - q.z) / d * q.r; if (!q.portes) planter(q, v); }
+          if (d < 150 && q.portes) { B.fanions = q.portes; q.portes.passage = dans === q ? 1 : 0; q.portes.passages[0].etat = dans === q ? 'passee' : 'avenir'; e = q.portes.passages[1]; if (B.defi === q) B.vise = dans === q && ex * (e.x - q.x) + ez * (e.z - q.z) < 0 ? e : q.portes.passages[0]; }      /* tout près, la flèche montre l’entrée ; dedans, l’autre bord */
+        }
       }
     };
-    B.neuf = function () { x0 = B.v.x; z0 = B.v.z; vol = false; eau = 0; dans = null; };
-    B.resume = function () { var t = [metres(B.distance) + ' parcourus'], k; if (B.passes) t.push(B.passes + (B.passes > 1 ? ' franchissements' : ' franchissement')); for (k in faits) t.push(faits[k].charAt(0).toLowerCase() + faits[k].slice(1)); return t.join(', ') + '.'; };
+    /* touché sur la carte : c’est lui que montrent la flèche et les fanions, jusqu’à ce qu’il soit franchi ; null : de nouveau le plus proche */
+    B.choisi = null;
+    B.choisir = function (q) { B.choisi = q && !q.fait ? q : null; tDefi = 0; B.maj(0); };
+    B.neuf = function () { x0 = B.v.x; z0 = B.v.z; vol = false; eau = cote = tHaut = 0; dans = null; tDefi = 0; };
+    B.compte = function () { return B.sur ? B.total + ' sur ' + B.sur : ''; };
+    B.accueil = function () { var n = B.sur - B.total; return !B.sur || !n ? '' : B.total ? 'Encore ' + n + (n > 1 ? ' franchissements' : ' franchissement') + '\u00a0: suivez la flèche' : n + ' franchissements à trouver\u00a0: suivez la flèche'; };
+    B.resume = function () { var t = [metres(B.distance) + ' parcourus'], k; if (B.sur) t.push(B.total ? B.total + (B.total > 1 ? ' franchissements' : ' franchissement') + ' sur\u00a0' + B.sur : B.sur + ' franchissements à trouver'); for (k in faits) t.push(faits[k].charAt(0).toLowerCase() + faits[k].slice(1)); return t.join(', ') + '.'; };
     B.neuf();
     return B;
   }
-
   /* ================================================================== 11. la partie */
   var MOD = {}, jeu = null, refusDit = false, vibreur = true;
   function secoue(t) { if (vibreur) vibre(t); }
@@ -1165,6 +1294,8 @@
   var RES = { id: '', carte: null, formes: null, pret: null, suit: null, minuteur: 0 };
   function oublier() { clearTimeout(RES.minuteur); RES.id = ''; RES.carte = RES.formes = RES.pret = RES.suit = null; }
   MOD.oublier = oublier;
+  MOD.defis = function (carte) { return defisDe(carte).length; };                                  /* combien de franchissements à trouver : le menu les annonce */
+  MOD._defis = defisDe; MOD._mares = mares; MOD._balade = creerBalade;                                     /* pour tests/test_quad_jeu.js, qui roule chaque ligne */
   /* le chargement en cours, s’il y en a un : quitté avant la fin, il rend ce qu’il tenait avant que le suivant ne commence, derrière le rideau de celui-ci */
   var encours = null;
 
@@ -1188,13 +1319,14 @@
     var P = {
       phase: 'charge', libre: !!L && L.jeu !== 'chrono', fiche: L && L.jeu !== 'chrono' ? null : f, titre: L && L.jeu !== 'chrono' ? 'Sortie libre' : f ? f.nom : 'Chrono', lieu: f ? f.lieu : '', etoilesTemps: '', M: null, F: F, R: R, K: null, machines: [], charge: null,
       balade: null, fantome: null, rec: null, carte: !!sim.quadCarte, topo: null, but: null, regl: { niveau: R.aide, boite: R.boite }, ordres: undefined, forcer: null, ralenti: 1, tFin: 0, fige: null, panneau: null, pause: null, arret: false,
-      secours: false, note: null, noteFaite: false, res: null, sons: null, bruits: null, phare: false, allege: 0, mesure: { commandes: 0, physique: 0, sol: 0, mission: 0, camera: 0, machines: 0, nature: 0, decor: 0, sons: 0, affichage: 0, rendu: 0 }, mesurer: false
+      tour: !!o.tour, secours: false, note: null, noteFaite: false, res: null, sons: null, bruits: null, phare: false, allege: 0, mesure: { commandes: 0, physique: 0, sol: 0, mission: 0, camera: 0, machines: 0, nature: 0, decor: 0, sons: 0, affichage: 0, rendu: 0 }, mesurer: false
     };
     function quitte() { return erreur('annule', 'Partie quittée.'); }
-    function ouvert() { if (!vivant || !e.ouvert()) throw quitte(); }
+    function coupee() { var g = vivant && e.renderer && e.renderer.getContext(); return !!g && g.isContextLost(); }
+    function ouvert() { if (!vivant || !e.ouvert() || coupee()) throw quitte(); }
     function rend(fn) { if (vivant) { retire.push(fn); return; } try { fn(); } catch (x) { console.error(x); } }      /* arrivé après la sortie : rendu aussitôt */
     function ecoute(c, t, g, opt) { c.addEventListener(t, g, opt); rend(function () { c.removeEventListener(t, g, opt); }); }
-    function joue(nom, opt) { if (P.sons) P.sons.jouer(nom, opt); }
+    function joue(nom, opt) { var q = { volume: 1 }, k; if (!P.sons || !(R.son > 0)) return; for (k in opt) q[k] = opt[k]; q.volume *= R.son; P.sons.jouer(nom, q); }
 
     /* ---------------------------------------------------------------- la sortie : tout ce qui a été ouvert se referme, dans l’ordre inverse */
     function finir(res, enchaine) {
@@ -1219,34 +1351,52 @@
       if (P.libre && moi) { r = M ? M.resultat(true) : r; if (P.balade) r.distance = max(r.distance, rond(P.balade.distance)); r.mission = null; }
       return r;
     }
+    function passe() { var r; if (P.phase !== 'fin' || P.res || !M) return null; r = M.resultat(false); r.fantome = P.rec && r.reussi && !o.garde ? P.rec.texte() : ''; return r; }
     function quitter() {
-      var r = bilanDe(false);
-      if (P.res) { r.affiche = true; if (P.noteFaite) r.note = true; } else r.quitte = true;
+      var q = passe(), r = q || bilanDe(false);
+      if (P.res) { r.affiche = true; if (P.noteFaite) r.note = true; } else if (!q) { r.quitte = true; if (o.tour && P.phase === 'route' && M && M.parti) { r.quitte = r.reussi = false; r.cause = 'Pas arrivé'; } }      /* chacun son tour : parti, c’est parti ; un tour abandonné compte */
       finir(r);
     }
     /* image perdue en route : on referme tout, on rouvre un cran plus léger, sous le rideau ; dans le geste du bouton. Une sortie libre repart d’où elle était */
     function relancer() {
-      var x = {}, k;
+      var x = {}, k, avant = P.phase === 'charge' || P.phase === 'pret';                                    /* coupée avant d’avoir roulé : l’exposé reste à lire, et ce qu’une première coupure avait mis de côté reste gardé */
       for (k in o) x[k] = o[k];
-      x.allegee = true; x.reprise = P.libre && moi ? { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap } : null; x.qualite = moindre(e.qualite); x.dejaEssaye = true;
+      x.allegee = true;
+      if (!avant) {
+        x.dejaEssaye = true; x.garde = M && !P.libre && M.emporter ? M.emporter() : null;
+        x.reprise = P.libre && moi ? { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap, mode: C.joueur.mode, gamme: C.joueur.gamme, distance: P.balade.distance, franchis: P.balade.passes, but: P.but, choisi: P.balade.liste.indexOf(P.balade.choisi) } : x.garde ? x.garde.reprise : null;
+      }
       finir(null, true);
       sim.ecran.preparer({ titre: P.titre, sousTitre: P.lieu, surAnnuler: function () { if (x.surFin) x.surFin(resultatVide()); } });
       return MOD.lancer(x).then(null, function (z) { console.error(z); if (x.surFin) x.surFin(resultatVide()); });
     }
-    function moindre(q) { return q === 'haute' ? 'normale' : 'eco'; }
 
     /* ---------------------------------------------------------------- la barre : chaque étape a sa part ; pendant un long calcul elle avance encore, de moins en moins vite, sans jamais dépasser l’étape */
     var bar = { v: 0.55, a: 0.55, b: 0.6, t: 'Le relief se déplie…', m: 0 };
     function etape(a, b, t) { ouvert(); bar.v = max(bar.v, a); bar.a = a; bar.b = b; bar.t = t; e.chargement(bar.v, t); }
-    function avancement(p, t) { if (!vivant || !e.ouvert()) return; bar.v = max(bar.v, bar.a + (bar.b - bar.a) * borne(nb(p, 0), 0, 1)); if (t) bar.t = t; e.chargement(bar.v, bar.t); }
+    /* l’image vient de se couper : on fait taire le moteur, on arrête la jauge ; et que peut-on reprendre ? */
+    function aReprendre() {
+      if (P.bruits) P.bruits.pause(true); if (P.sons && P.sons.pause) P.sons.pause(true);
+      if (P.phase === 'charge' || P.phase === 'pret') clearInterval(bar.m);
+      return P.phase === 'bilan' || P.phase === 'fin' ? '' : P.phase === 'route' && (P.libre || M && M.emporter && M.emporter()) ? 'vol' : 'debut';
+    }
+    function avancement(p, t) { if (!vivant || !e.ouvert() || coupee()) return; bar.v = max(bar.v, bar.a + (bar.b - bar.a) * borne(nb(p, 0), 0, 1)); if (t) bar.t = t; e.chargement(bar.v, bar.t); }
 
     try {
       e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, allegee: o.allegee, surQuitter: function () { quitter(); }, surPause: surPause, surLent: alleger,
-        surReprendre: relancer, peutReprendre: function () { return P.phase === 'bilan' || P.phase === 'fin' ? '' : P.libre && P.phase === 'route' ? 'vol' : 'debut'; }, motReprise: 'Reprendre la sortie', motGarde: 'Votre sortie est gardée' });
+        surReprendre: relancer, peutReprendre: aReprendre, motReprise: P.libre ? 'Reprendre la sortie' : 'Reprendre à la dernière porte', motGarde: P.libre ? 'Votre sortie est gardée' : 'Votre mission est gardée' });
     } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true; P.e = e;
+    var fermeEcran = e.fermer, glEcran = e.renderer.getContext(), creeTexture = glEcran.createTexture, texturesFaites = [];
+    glEcran.createTexture = function () { var t = creeTexture.call(glEcran); texturesFaites.push(t); return t; };
+    e.fermer = function (x) {
+      if (vivant) { finir(null, x); return; }
+      if (e.renderer) { texturesFaites.forEach(function (t) { glEcran.deleteTexture(t); }); e.canvas.width = e.canvas.height = 1; }
+      texturesFaites.length = 0; fermeEcran.call(e, x);
+    };
     bar.m = setInterval(function () { bar.v += (bar.b - bar.v) * 0.05; if (e.ouvert()) e.chargement(bar.v, bar.t); }, 500);
     scene = P.scene = new THREE.Scene();
+    e.renderer.info.autoReset = false; rend(function () { e.renderer.info.autoReset = true; });                /* une image fait plusieurs rendus (ombres, reflets) : on les compte ensemble */
 
     /* ================================================================ le chargement */
     var prepSon = sim.quadSons && sim.quadSons.preparer ? Promise.resolve(sim.quadSons.preparer(idVeh)).then(null, function () { }) : null;
@@ -1256,38 +1406,46 @@
       return terrain();
     }).then(function () {
       var q = { humidite: meteo ? nb(meteo.humidite, 0) : 0, formes: RES.formes }, s = sim.quadMissions && sim.quadMissions.sol ? sim.quadMissions.sol(qui) : null, k, d;
-      ouvert(); for (k in s) q[k] = s[k];
+      ouvert(); for (k in s) q[k] = s[k]; if (L && !s) q.bourbiers = mares(idCarte, RES.carte.x0, RES.carte.z0);
       S = P.S = sim.quadSol.creer(RES.carte, q); rend(function () { if (S && S.detruire) S.detruire(); });
-      nouvelleMission();
+      return attends(0);
+    }).then(function () {
+      ouvert(); nouvelleMission();
       if (!M && !P.libre) throw erreur('mission', 'Cette mission n’est pas encore prête.');
-      d = o.reprise || depart(); S.fenetre.suivre(d.x, d.z, 1e9, 0, 0);
+      if (M && o.garde) M.retrouver(o.garde);
+      var d = o.reprise || depart();
+      return new Promise(function (ok, non) {
+        (function pas() { try { ouvert(); S.fenetre.suivre(d.x, d.z, 12, 0, 0); } catch (x) { non(x); return; } if (S.fenetre.reste) setTimeout(pas, 0); else ok(d); })();
+      });
+    }).then(function (d) {
+      ouvert();
       moi = P.moi = { role: 'moi', id: idVeh, nom: '', v: naitre(d), m: null, F: F }; P.machines.push(moi);
       if (o.reprise) QP.replacer(moi.v, d);
-      if (M) poser();
+      if (M) { poser(); if (prepSon) prepSon = Promise.resolve(sim.quadSons.preparer([idVeh].concat(M.autres.map(function (a) { return a.id; })))).then(null, function () { }); }
       if (P.libre) P.lieu = lieuDe(d);
       etape(0.64, 0.83, 'Le paysage s’installe…');
-      return sim.quadDecor.creer({ THREE: THREE, renderer: e.renderer, scene: scene, donnees: o.donnees, paquets: o.paquets, sol: S, carte: RES.carte, qualite: e.qualite, heure: heureJ, meteo: meteo, depart: { x: moi.v.x, z: moi.v.z }, progres: avancement });
+      return sim.quadDecor.creer({ THREE: THREE, renderer: e.renderer, scene: scene, donnees: o.donnees, paquets: o.paquets, sol: S, carte: RES.carte, qualite: e.qualite, heure: heureJ, meteo: meteo, depart: { x: moi.v.x, z: moi.v.z }, vivant: function () { return vivant; }, progres: avancement });
     }).then(function (d) {
       D = P.D = d; rend(function () { d.detruire(); }); ouvert();
       if (D.gabarit) D.gabarit(F.gabarit.L / 2, F.gabarit.l / 2, F.garde);
       etape(0.83, 0.92, 'La garrigue se prépare…');
-      return sim.quadNature.creer({ THREE: THREE, renderer: e.renderer, scene: scene, monde: D.monde, sol: S, paquets: o.paquets, habiller: D.habiller, qualite: e.qualite, fenetre: D.fenetre, x: moi.v.x, z: moi.v.z, progres: avancement });
+      return sim.quadNature.creer({ THREE: THREE, renderer: e.renderer, scene: scene, monde: D.monde, sol: S, paquets: o.paquets, habiller: D.habiller, qualite: e.qualite, fenetre: D.fenetre, x: moi.v.x, z: moi.v.z, vivant: function () { return vivant; }, progres: avancement });
     }).then(function (x) {
       var l, p = Promise.resolve();
-      n = P.n = x; D.nature = n; rend(function () { x.detruire(); }); ouvert();
+      n = P.n = x; rend(function () { x.detruire(); }); ouvert(); D.nature = n;
       etape(0.92, 0.95, 'On sort la machine du garage…');
       p = p.then(function () { return habit(moi, { couleur: couleur, pilote: true, passager: !!(L && L.passager) }); });
       l = M ? M.autres : [];
       l.forEach(function (a) { p = p.then(function () { var w = { role: a.role, id: a.id, nom: a.nom, v: a.v, m: null, F: QP.VEHICULES[a.id] }; P.machines.push(w); return habit(w, { couleur: a.couleur, pilote: a.pilote !== false, loin: a.role === 'rival' }); }); });
       return p.then(fantomeDe);
     }).then(function () { ouvert(); installer(); return chauffer(); }).then(function () { return prepSon ? Promise.race([prepSon, attends(4000)]) : null; }).then(function () {
-      ouvert(); jeu = P; P.phase = 'pret'; P.finir = finir; P.H = H; P.C = C; P.T = T; P.G = G; P.image = image; P.dessiner = dessiner; sim.test = TEST;
+      ouvert(); jeu = P; P.phase = 'pret'; glEcran.createTexture = creeTexture; texturesFaites.length = 0;      /* prête : chaque pièce rend désormais les siennes */ P.finir = finir; P.H = H; P.C = C; P.T = T; P.G = G; P.image = image; P.dessiner = dessiner; sim.test = TEST;
       return R.inclinaison ? Promise.race([Promise.resolve(o.accord || 'ok').then(null, function () { return 'refuse'; }), attends(20000)]) : '';
     }).then(function (accord) {
       ouvert(); clearInterval(bar.m); e.chargement(1, 'En route');
-      priseEnMain(accord || 'refuse', function () { if (P.libre || o.dejaEssaye) partir(); else exposer(); });
+      priseEnMain(accord || 'refuse', function () { if (P.libre || o.dejaEssaye || o.connue && !o.tour) partir(); else exposer(); });
       e.boucle(image);
-    }).then(null, function (x) { finir(null); throw x; });
+    }).then(null, function (x) { if (!vivant) return; if (coupee()) { clearInterval(bar.m); return; } finir(null); throw x; });
     }
 
     /* ---------- le terrain : ce qui attend le réseau d’abord, puis le calcul ; ou la réserve ---------- */
@@ -1301,7 +1459,7 @@
           function lire(relief, sol, fine) { return sim.quadSol.decoder({ id: idCarte, relief: relief, sol: sol, fin: fine }, { surPart: function (a, b) { if (RES.id === id && RES.suit) RES.suit(a, b); } }); }
           return lire(t[0], t[1], t[3]).then(null, function (x) {                                        /* la haute finesse n’est qu’un plus : illisible, elle s’en va, et l’on roule sans */
             if (!t[3] || RES.id !== id) throw x;
-            console.error(x); if (sim.quadCharge && sim.quadCharge.jeter) sim.quadCharge.jeter({ chemin: base + '-fin.bin' });
+            console.error(x); if (root.navigator.onLine !== false && sim.quadCharge && sim.quadCharge.jeter) sim.quadCharge.jeter({ chemin: base + '-fin.bin' });
             return Promise.all([p.tampon(base + '-relief.bin'), p.tampon(base + '-sol.bin')]).then(function (u) { return lire(u[0], u[1], null); });
           }).then(function (c) {
             if (RES.id === id) { RES.carte = c; RES.formes = sim.quadNature.formes ? sim.quadNature.formes(t[2]) : null; }
@@ -1318,7 +1476,7 @@
     }
     function nouvelleMission() {
       M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, ms: 0.6 }) : null;
-      P.etoilesTemps = M && M.or ? 'À battre\u00a0: ' + duree(M.or, false) : o.tour && o.tour.meilleur ? 'À battre\u00a0: ' + duree(o.tour.meilleur.t, true) + ', par ' + o.tour.meilleur.nom : '';
+      P.etoilesTemps = o.tour && o.tour.meilleur ? 'À battre\u00a0: ' + duree(o.tour.meilleur.t, true) + ', par ' + o.tour.meilleur.nom : M && M.or ? 'À battre\u00a0: ' + duree(M.or, false) : '';
     }
     function depart() {
       var l = S.departs, q = l[0], i;
@@ -1343,20 +1501,21 @@
 
     /* ---------- tout ce qui est à nous ---------- */
     function installer() {
-      var d = depart(), i;
+      var d = M && o.garde ? M.reprise : P.libre && o.reprise && o.reprise.mode ? o.reprise : depart(), i;
       etape(0.95, 0.955, 'Derniers réglages…');
       rend(poserStyles());
       H = creerAffichage(e, { vehicule: idVeh, reglages: R }); rend(H.detruire);
       C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige; } }); rend(C.detruire);
       K = P.K = creerCameras({ sol: S, F: F, eau: function (x, z) { return D.effets && D.effets.surfaceEau ? D.effets.surfaceEau(x, z) : S.eau(x, z); }, direction: function () { return C.joueur.direction; } });
       K.choisir(R.vue);
-      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function () { return !!(M && M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16); } };
+      OT = { sol: S, F: F, v: moi.v, H: H, scene: scene, habiller: D.habiller, autres: function () { return P.machines; }, ancres: function () { return M && M.ancres || null; }, refuse: function () { C.cmd.refuse('treuil'); }, voulu: function () { return !!M && !P.libre && (!!(M.cible && M.cible.genre === 'vehicule' && M.cible.distance < 16) || TREUIL.test(consigne())); }, plante: function () { return tPlante > 1.5; }, premier: function () { if (R.vus.treuil) return false; vu('treuil'); return true; } };
       T = creerTreuil(OT); rend(T.detruire);
       G = creerFanions({ habiller: D.habiller, scene: scene, sol: S }); rend(G.detruire); if (meteo && meteo.vent) G.vent(meteo.vent.de, meteo.vent.force);
       if (M && M.charge) { P.charge = creerCharge({ habiller: D.habiller, scene: scene, sol: S, modele: moi.m, F_id: idVeh, v: moi.v }, M.charge, M.def && M.def.charge); rend(function () { if (P.charge) P.charge.detruire(); }); }
       if (M && !P.libre && f && f.chrono) { P.rec = enregistreur(S, idVeh); P.rec.neuf(null); }
-      if (P.libre) P.balade = creerBalade(S, H, moi.v);
+      if (P.libre) { P.balade = creerBalade({ sol: S, H: H, v: moi.v, faits: o.franchis, garde: function (t) { o.franchis = t; if (o.regler) o.regler('franchis:' + idCarte, t); } }); if (o.reprise) { P.balade.distance = o.reprise.distance || 0; P.balade.passes = o.reprise.franchis || 0; P.but = o.reprise.but || null; if (o.reprise.choisi >= 0) P.balade.choisir(P.balade.liste[o.reprise.choisi]); } }
       if (sim.sons) {
+        try { if (root.navigator.audioSession) { root.navigator.audioSession.type = 'playback'; rend(function () { root.navigator.audioSession.type = 'auto'; }); } } catch (x) { /* iPhone plus ancien */ }
         P.sons = sim.sons.creer(); rend(function () { P.sons.detruire(); P.sons = null; });
         if (sim.quadSons) { P.bruits = sim.quadSons.creer({ sons: P.sons, vehicule: idVeh, passager: !!(L && L.passager), sol: S, heure: heureJ, meteo: meteo, volume: R.son }); rend(function () { P.bruits.detruire(); P.bruits = null; }); }
       }
@@ -1364,13 +1523,30 @@
       rend(function () { if (P.topo && P.topo.detruire) P.topo.detruire(); });
       C.neuf(d.mode, d.gamme); C.cmd.visible(false); H.visible(false);
       for (i = 0; i < P.machines.length; i++) if (P.machines[i].role === 'fantome') P.machines[i].m.groupe.visible = false;
-      rend(e.surTaille(function (l, h) { if (!vivant) return; K.cam.aspect = l / max(1, h); K.cam.updateProjectionMatrix(); H.placer(); cadrer(); if (P.volet) P.volet.taille(); }));
-      regardLibre();
+      rend(e.surTaille(function (l, h) { if (!vivant) return; K.cam.aspect = l / max(1, h); K.cam.updateProjectionMatrix(); H.placer(); K.bas = H.bas; cadrer(); if (P.volet) P.volet.taille(); }));
+      regardLibre(); ecoute(root, 'deviceorientation', capteurRevenu);
     }
 
     /* ---------- derrière le rideau : le sol autour de la machine, tous les nuanceurs, une première image ---------- */
     var EFFETS = ['poussiere', 'boue', 'eau', 'cailloux', 'fumee', 'vapeur', 'feuilles', 'etincelles'];
-    function pret(x, z) { return Promise.all([Promise.resolve(n.preparer ? n.preparer(x, z) : true), Promise.resolve(D.preparer(x, z, K.cam))]).then(null, function (y) { console.error(y); }); }
+    function pret(x, z) { return Promise.all([Promise.resolve(n.preparer ? n.preparer(x, z) : true), Promise.resolve(D.preparer(x, z, K.cam))]).then(null, function (y) { if (vivant && !(y && y.code === 'annule')) console.error(y); }); }      /* abandonnée (reparti ailleurs, ou jeu quitté) : ce n’est pas une faute */
+    /* la carte graphique ne prépare une matière qu’à son premier dessin : ici, une fois chacune, dans quatre pixels, même cachées ou hors de vue ; puis tout est remis */
+    function revue(r, scene, cam) {
+      var fait = [], vus = {}, v = r.getViewport(new THREE.Vector4()), c = r.getScissor(new THREE.Vector4()), t = r.getScissorTest(), k, q;
+      function mets(o, n, x) { if (o[n] !== x) { fait.push(o, n, o[n]); o[n] = x; } }
+      scene.traverse(function (ob) {
+        var g = ob.geometry, a = ob.material, p, b; if (!g || !g.attributes || !a || !a.uuid || !ob.layers.mask) return;
+        b = g.index || g.attributes.position; if (b && !b.count) return;
+        k = a.uuid + (ob.isInstancedMesh ? 'i' : '') + (ob.receiveShadow ? 'o' : ''); for (p in g.attributes) k += p + g.attributes[p].itemSize + (g.attributes[p].normalized ? 'n' : '');
+        if (vus[k]) return; vus[k] = 1;
+        for (p = ob; p; p = p.parent) mets(p, 'visible', true);
+        mets(ob, 'frustumCulled', false);
+        if (ob.isInstancedMesh) mets(ob, 'count', Math.max(1, ob.count)); else if (g.isInstancedBufferGeometry) mets(g, 'instanceCount', Math.max(1, g.instanceCount));
+        if (g.drawRange.count < 3) mets(g, 'drawRange', { start: 0, count: 3 });
+      });
+      try { r.setViewport(0, 0, 2, 2); r.setScissor(0, 0, 2, 2); r.setScissorTest(true); r.render(scene, cam); }
+      catch (x) { console.error(x); } finally { while (fait.length) { q = fait.pop(); k = fait.pop(); fait.pop()[k] = q; } r.setViewport(v); r.setScissor(c); r.setScissorTest(t); }
+    }
     function chauffer() {
       var v = moi.v, r = e.renderer, i;
       etape(0.955, 0.975, 'Le terrain se pose…');
@@ -1384,7 +1560,7 @@
         P.machines.forEach(function (w) { w.m.groupe.visible = true; });
         return Promise.race([Promise.all(P.machines.map(function (w) { return w.m.compiler ? w.m.compiler(K.cam, scene) : null; }).concat(r.compileAsync ? [r.compileAsync(scene, K.cam)] : [])), attends(8000)]).then(null, function (x) { console.error(x); });
       }).then(function () {
-        ouvert(); D.maj(0.016, K.cam, v); r.render(scene, K.cam);
+        ouvert(); D.maj(0.016, K.cam, v); revue(r, scene, K.cam); r.render(scene, K.cam);
         return attends(30);
       }).then(function () {
         ouvert(); if (D.effets && D.effets.vider) D.effets.vider();
@@ -1412,12 +1588,23 @@
     function vu(nom) { if (R.vus[nom]) return; R.vus[nom] = 1; if (o.regler) o.regler('vu:' + nom, true); }
     function garder(cle, val) { R[cle] = val; if (o.regler) o.regler(cle, val); }
     function auDoigt(texte) { R.inclinaison = false; C.cmd.regler({ inclinaison: false }); H.placer(); if (texte) P.mot = texte; }
-    var tMuet = 0, perdu = false;
+    var tMuet = 0, perdu = false, capDe = -9, capVu = -9, pouce = false, tTravers = 0;
     function veilleCapteur(dt) {
       var i = C.cmd.inclinaison;
       tMuet = R.inclinaison && i && i.muet() ? tMuet + dt : 0;
-      if (tMuet > 1.4) { tMuet = 0; perdu = true; secoue('medium'); auDoigt(''); H.toast('Capteur muet\u00a0: vous conduisez au doigt', 'mal'); }
+      if (tMuet > 1.4) { tMuet = 0; perdu = true; pouce = false; secoue('medium'); auDoigt(''); H.toast('Capteur muet\u00a0: vous conduisez au doigt', 'mal'); }
       if (R.inclinaison && i && i.pose && i.pose() && P.phase === 'route' && !P.forcer && abs(moi.v.vitesse) > 1) e.pause(true, 'pose');
+      tTravers = R.inclinaison && i && P.phase === 'route' && !i.muet() && !C.cmd.capteur.centre ? tTravers + dt : 0;
+      if (tTravers > 3) { tTravers = -60; H.toast('Tenez le téléphone moins de travers', 'aide'); }
+    }
+    /* le capteur reparle : une seconde de mesures suivies, et l’on reprend l’inclinaison, sauf si le joueur s’est mis au pouce entre-temps */
+    function capteurRevenu(ev) {
+      var t = heure();
+      if (!perdu || !vivant || e.enPause || P.phase !== 'route' || typeof ev.beta !== 'number') return;
+      if (t - capVu > 1.2) capDe = t; capVu = t; if (t - capDe < 1) return;
+      perdu = false;
+      if (pouce) { H.toast('L’inclinaison est revenue\u00a0: voyez la pause', 'long'); return; }
+      R.inclinaison = true; C.cmd.regler({ inclinaison: true }); P.neutre = P.arret = true; H.placer(); H.toast('L’inclinaison est revenue', 'long');
     }
 
     /* ================================================================ l’exposé, le départ */
@@ -1426,17 +1613,19 @@
       P.panneau = panneau(e, 'qj-p-depart', htmlDepart(P, o.tour), agir); cadrer();
     }
     /* le carton est posé : la machine se met au milieu de ce qu’il laisse */
-    function cadrer() { var c = P.panneau && P.panneau.el.querySelector('.qj-carte'); if (c && c.offsetWidth) K.libre = borne(c.offsetLeft / max(1, e.l), 0.36, 0.7); }
+    function cadrer() { var c = P.panneau && P.panneau.el.querySelector('.qj-carte'); if (c && c.offsetWidth) K.libre = borne(c.offsetLeft / max(1, e.l), 0.36, 0.7); suite(c && c.querySelector('.corps')); if (P.pause) { c = P.pause.el.querySelectorAll('.sim-defile'); suite(c[0]); suite(c[1]); } }
+    /* un carton trop long pour l’écran : le conseil s’en va d’abord ; s’il en reste, le bas s’efface, et l’on voit qu’il y a une suite */
+    function suite(q) { if (!q) return; q.classList.remove('serre'); q.classList.remove('suite'); if (q.scrollHeight > q.clientHeight + 2) q.classList.add('serre'); if (q.scrollHeight > q.clientHeight + 2) q.classList.add('suite'); }
     function partir() {
       fermePanneaux(); if (e.enPause) e.pause(false);
-      P.phase = 'route'; K.film(''); C.cmd.visible(true); C.cmd.calibrer(); H.visible(true); H.neuf(); joue('declic', { volume: 0.5 });
+      P.phase = 'route'; K.film(''); C.cmd.visible(true); P.neutre = P.arret = lance = true; H.visible(true); H.neuf(); joue('declic', { volume: 0.5 });
       if (P.rec) P.rec.neuf(null);
-      if (P.mot) { H.toast(P.mot, 'mal'); P.mot = ''; } else if (P.libre) H.toast(P.lieu || 'Bonne route', 'long');
-      lecon = R.vus.pedales ? 0 : 1;
+      if (P.mot) { H.toast(P.mot, 'mal'); P.mot = ''; } else if (P.libre) H.toast(P.balade.accueil() || P.lieu || 'Bonne route', 'long');
+      lecon = R.vus.pedales ? 0 : 1; references();
     }
 
     /* ================================================================ une image */
-    var PT = { x: 0, y: 0, z: 0 }, PU = { x: 0, y: 0, z: 0 }, V3 = new THREE.Vector3(), NO = { x: 0, y: 1, z: 0 }, tB = 0, tLent = 0, tVib = 0, tPlante = 0, tCouche = 0, couche = false, COUCHE = /Couché/, tBord = 0, pres = false, lecon = 0, tLecon = 0, choix = { secours: false, plante: false, texte: 'Sur roues', recule: false }, wAir = [0, 0, 0, 0], wPat = [0, 0, 0, 0];
+    var PT = { x: 0, y: 0, z: 0 }, PU = { x: 0, y: 0, z: 0 }, V3 = new THREE.Vector3(), NO = { x: 0, y: 1, z: 0 }, tB = 0, tLent = 0, tVib = 0, tPlante = 0, tCouche = 0, couche = false, selle = false, COUCHE = /Couché|en selle/, tBord = 0, bAvant = 1e9, pres = false, tRoute = 0, lance = false, lecon = 0, tLecon = 0, choix = { secours: false, plante: false, texte: 'Relever', recule: false, decroche: false }, wAir = [0, 0, 0, 0], wPat = [0, 0, 0, 0];
     var ARRET = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: true, neutre: false, boite: 'auto' };
     var MI = new Float64Array(24 * 4), nMi = 0, iMi = 0;                                                  /* les miettes : les derniers endroits où elle roulait bien, tous les deux mètres */
     var top = 0;
@@ -1445,26 +1634,41 @@
     function image(dt) {
       if (!vivant) return;
       if (P.gel) { if (P.gel !== e.echelle) { P.gel = e.echelle; dessiner(0); } return; }                 /* l’écran a changé de finesse : il s’est vidé */
-      if (dt > 0 && P.arret) { P.arret = false; if (C.cmd.inclinaison) C.cmd.inclinaison.garder(35); }      /* pause : le « tout droit » d’avant reste le bon, sauf si le téléphone n’est plus tenu pareil */
+      var k;
+      if (dt > 0 && P.arret) { P.arret = false; k = C.cmd.inclinaison; if (k && P.neutre) k.reprendre(); else if (k) k.garder(35); P.neutre = false; }      /* pause : le « tout droit » d’avant reste le bon, sauf si le téléphone n’est plus tenu pareil */
+      if (dt > 0 && P.reprend > 0) {
+        P.reprend -= dt; k = P.reprend > 0 ? Math.ceil(P.reprend * 2) : 0;
+        if (k !== P.nReprend) { P.nReprend = k; if (k) { H.toast(String(k), 'compte'); joue('bip', { volume: 0.4 }); } }
+        if (k) { C.lire(dt, moi.v); dessiner(0); return; }
+      }
       if (dt > 0) avance(dt, 2.2);
       if (vivant) dessiner(dt);
+      if (!vivant || !(dt > 0)) return;
+      peine(dt);
+      tCarton = P.panneau ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
     }
+    /* ce que l’étape demande, et quelques mots que l’on y cherche */
+    var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/;
+    function consigne() { var q = M && !P.libre && M.etapes[M.etape]; return q ? q.texte : ''; }
     /* commandes, conduite, sol, règles */
     function avance(dt, ms) {
       var v = moi.v, j, d = dt * P.ralenti, roule = P.phase === 'route' && !(M && M.compte > 0), q, i;
       if (P.mesurer) chrono('');
-      j = C.lire(dt, v);
+      j = C.lire(dt, v); if (perdu && abs(j.direction) > 0.08) pouce = true;
       if (P.forcer) { q = P.forcer(dt, j, v); if (q && q !== j) for (i in q) j[i] = q[i]; }                /* le conducteur du banc d’essai peut ne dire que ce qu’il change */
       if (P.mesurer) chrono('commandes');
       if (P.fige) return;                                                                                  /* pendant un fondu, le monde attend */
       if (P.phase === 'fin' || P.phase === 'bilan') { j.gaz = 0; j.treuil = 0; j.direction = 0; j.freins = 0.7; roule = v.vitesse > 0.8; }
       if (roule) { P.ordres = QP.aider(v, j, P.regl, d, P.ordres); contacts(); QP.pas(v, P.ordres, d); }
       else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; ARRET.neutre = P.phase === 'route'; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
+      v.feux = v.freins > 0.04;                                                                            /* le feu stop, tel que les autres téléphones le verront (§ 8.3) ; à l’écran, quad-modeles.js l’allume au même seuil */
       if (P.essai) P.essai.maj(dt);
       if (P.mesurer) chrono('physique');
       fenetres(v, ms);
       if (P.mesurer) chrono('sol');
       if (P.phase === 'route') {
+        tRoute += d;
+        if (lance && j.gaz > 0.05) { lance = false; K.vite(); if (C.cmd.inclinaison && C.cmd.inclinaison.garder) C.cmd.inclinaison.garder(20); }      /* premier coup de gaz : la caméra est derrière tout de suite, et le guidon est bien où sont les mains */
         if (M) { M.conduire(d, v); q = M.maj(v, j, d); annonce(); if (q !== 'encours') arrivee(q === 'gagne'); }
         if (P.balade) P.balade.maj(d);
         if (P.rec && M.parti) P.rec.maj(v, d);
@@ -1491,14 +1695,14 @@
         iFen++;
       }
     }
-    /* avant pas() : chacun est repoussé par ceux qui le touchent, deux à deux. Le fantôme passe au travers ; un ami, sur son téléphone, fait le même calcul de son côté */
+    /* avant pas() : chacun est repoussé par ceux qui le touchent, deux à deux. Le fantôme passe au travers ; les amis, eux, sont l’affaire de quadEnsemble.toucher (§ 8.3) */
     function contacts() {
       var l = P.machines, i, k, a, b;
-      for (i = 0; i < l.length; i++) for (a = l[i], k = i + 1; k < l.length; k++) { b = l[k]; if (a.role === 'fantome' || b.role === 'fantome' || !a.v || !b.v) continue; QP.toucher(a.v, b.v, b.retard || 0); if (!b.loin) QP.toucher(b.v, a.v, 0); }
+      for (i = 0; i < l.length; i++) for (a = l[i], k = i + 1; k < l.length; k++) { b = l[k]; if (a.role === 'fantome' || b.role === 'fantome' || a.role === 'ami' || b.role === 'ami' || !a.v || !b.v) continue; QP.toucher(a.v, b.v, 0); QP.toucher(b.v, a.v, 0); }
     }
     /* tout ce qui bouge à l’écran, sans dessiner */
     function anime(dt) {
-      var v = moi.v, i, w, r;
+      var v = moi.v, i, k, w, r;
       K.maj(dt, v, moi.m, D.monde);
       if (P.mesurer) chrono('camera');
       for (i = 0; i < P.machines.length; i++) { w = P.machines[i]; if (w.m && w.v && w.m.groupe.visible) w.m.maj(w.v, dt, K.cam); }
@@ -1506,6 +1710,10 @@
       phares(v); G.maj(dt);
       if (P.mesurer) chrono('machines');
       for (i = 0; i < 4; i++) { r = v.roues[i]; D.roue(i, r, v); if (r.contact && abs(v.vitesse) > 0.2 && n.pousser) n.pousser(r.px, r.pz, 0.24, 1); }
+      for (i = 1; n.pousser && i < P.machines.length; i++) {                                               /* ceux qui roulent tout près couchent l’herbe, eux aussi */
+        w = P.machines[i]; if (w.role === 'fantome' || !w.v || abs(w.v.vitesse) < 0.2 || abs(w.v.x - v.x) > 16 || abs(w.v.z - v.z) > 16) continue;
+        for (k = 0; k < 4; k++) { r = w.v.roues[k]; if (r.contact) n.pousser(r.px, r.pz, 0.24, 1); }
+      }
       n.maj(dt, K.cam, v);
       if (P.mesurer) chrono('nature');
       D.maj(dt, K.cam, v);
@@ -1514,7 +1722,7 @@
     function dessiner(dt) {
       var d = dt * P.ralenti;
       if (P.mesurer) chrono('');
-      anime(d);
+      e.renderer.info.reset(); anime(d);
       if (dt > 0 && P.bruits) { P.bruits.maj(moi.v, d, K.cam); if (P.bruits.autre) for (var i = 1, k = 0; i < P.machines.length; i++) if (P.machines[i].role !== 'fantome') P.bruits.autre(k++, P.machines[i].v, K.cam); }
       if (P.mesurer) chrono('sons');
       montrer(dt);
@@ -1530,20 +1738,21 @@
       /* une roue n’est dite en l’air, ou en train de patiner, que si cela dure un peu : sinon tout clignote dans les cailloux */
       for (i = 0; i < 4; i++) { r = v.roues[i]; wAir[i] = r.contact ? 0 : wAir[i] + dt; wPat[i] = r.patine > 0.35 && r.contact ? min(0.3, wPat[i] + dt) : max(0, wPat[i] - dt * 0.8); k = wAir[i] > 0.12 ? 2 : wPat[i] > 0.09 ? 1 : 0; if (i === 0) E.w0 = k; else if (i === 1) E.w1 = k; else if (i === 2) E.w2 = k; else E.w3 = k; }
       /* où aller : la mission, sinon l’endroit choisi sur la carte, sinon le franchissement voisin */
-      c = M && M.cible; E.cible = false; E.chrono = -1;
+      c = M && M.cible; E.cible = false;
       if (M && !c && !P.libre && P.phase === 'route') for (i = 1; i < P.machines.length; i++) if (P.machines[i].role === 'panne' && !P.machines[i].v.treuil) c = P.machines[i].v;      /* parti sans elle : la flèche ramène à la machine en panne */
       if (c && !P.libre) { E.cible = true; E.distance = c.distance || sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
       else if (P.but) { c = P.but; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); if (E.distance < 8) { P.but = null; H.toast('Vous y êtes', 'or'); } }
-      else if (P.balade && P.balade.defi) { c = P.balade.defi; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
+      else if (P.balade && P.balade.vise) { c = P.balade.vise; E.cible = true; E.distance = sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); }
       if (E.cible) H.fleche = angle(atan2(c.x - v.x, v.z - c.z) - K.azimut);
       tB -= dt;
       if (tB <= 0 || dt === 0) {
-        tB = 0.1;
-        if (P.libre) { E.titre = metres(P.balade ? P.balade.distance : 0); E.etape = P.but ? 'Votre repère' : P.balade && P.balade.defi ? P.balade.defi.nom : 'parcourus'; }
-        else if (M) { k = M.etapes[M.etape]; k = k ? k.texte : ''; E.etape = H.dit() === k ? balises() : k || balises(); E.titre = M.genre === 'trial' ? balises() : 'Objectif'; if (M.or || f && f.chrono) E.chrono = M.temps + (f && f.chrono ? M.penalites : 0); }
-        choix.secours = P.secours; choix.plante = tPlante > 1.5; choix.texte = v.retourne > 0 ? 'Sur roues' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere);
+        tB = 0.1; E.chrono = -1; E.compte = '';                          /* ici, avec ce qui les remplit : effacés à chaque image, le chronomètre et « 2 sur 9 » clignotaient */
+        if (P.libre) { E.titre = metres(P.balade.distance); E.compte = P.balade.compte(); E.etape = P.but ? P.but.nom || 'Votre repère' : P.balade.defi ? P.balade.defi.nom : 'parcourus'; }
+        else if (M) { suivreMission(E, dt === 0 ? 0 : 0.1); }
+        attelage(v, E);
+        choix.secours = P.secours; choix.plante = tPlante > 1.5; choix.texte = v.retourne > 0 ? 'Relever' : v.pilote.ejecte ? 'En selle' : 'Repartir'; choix.recule = !!(P.ordres && P.ordres.arriere); choix.decroche = !!v.treuil && /décroch/i.test(consigne());
         C.montrer(v, choix); C.conseille(conseil(v), v);
-        G.regler(P.libre ? null : M);
+        G.regler(P.libre ? P.balade.fanions : M);
         if (dt > 0) veilleCapteur(0.1);
       }
       /* l’ancre proposée, là où elle est dans l’image */
@@ -1552,7 +1761,48 @@
       P.ancre = !!c; H.ancre(!!c, x, y);
       H.image(dt);
     }
-    function balises() { var q = M.passages.length; return q > 1 ? (M.genre === 'trial' ? 'Porte ' : 'Passage ') + min(M.passage + 1, q) + ' sur ' + q : ''; }
+    function balises() { var q = M.passages.length; return q > 1 ? 'Porte ' + min(M.passage + 1, q) + ' sur ' + q : ''; }
+    /*
+     * Le cartouche d’une mission. Contre la montre : la porte et le chronomètre, toujours ; la consigne n’est qu’un message. En trial : la porte et les pénalités. Ailleurs : la
+     * consigne ; et, quand un message la dit déjà, la porte. Toutes les trois portes, une seconde et demie, l’écart avec la référence : le fantôme, sinon le temps à battre.
+     */
+    var nPas = 0, nPen = 0, tEcart = 0, REF = null;
+    function suivreMission(E, dt) {
+      var k = consigne(), c = !!(f && f.chrono), p = M.penalites, q;
+      tEcart = max(0, tEcart - dt); if (!tEcart) E.ecart = 0;
+      if (M.passage < nPas) nPas = M.passage;
+      if (M.passage > nPas) { nPas = M.passage; if (c && REF && M.genre !== 'trial' && nPas % 3 === 0 && REF[nPas - 1] > 0) { E.ecart = M.temps + p - REF[nPas - 1]; if (abs(E.ecart) < 0.05) E.ecart = -0.05; tEcart = 1.55; } }
+      if (M.genre === 'trial') { q = rond(p / nb(M.def && M.def.faute, 5)); E.etape = M.passage > 0 || q || H.dit() === k ? balises() + ' · ' + q + (q > 1 ? ' pénalités' : ' pénalité') : k; E.titre = 'Trial'; if (p > nPen) H.clin(); nPen = p; }
+      else { E.etape = c || H.dit() === k ? balises() || k : k || balises(); E.titre = 'Objectif'; }
+      if (M.or || c) E.chrono = M.temps + (c ? p : 0);
+    }
+    /* le temps de référence à chaque porte : celui du fantôme quand il y roule ; sinon le temps à battre, réparti selon l’allure que la piste permet (une épingle prend plus que sa longueur) */
+    function references() {
+      var L, V, T, i, k, p, q, d, b, R0, s, Q = sim.quadMissions; nPas = nPen = tEcart = 0; REF = null;
+      if (!M || !f || !f.chrono || M.genre === 'trial' || !M.passages.length) return;
+      REF = new Float32Array(M.passages.length);
+      if (P.fantome) {
+        R0 = P.fantome.releve;
+        for (i = 0, k = 0; i < REF.length; i++) {
+          p = M.passages[i]; b = 1e9; q = -1;
+          for (s = k; s < R0.n; s++) { d = (R0.L[s * 4] - p.x) * (R0.L[s * 4] - p.x) + (R0.L[s * 4 + 1] - p.z) * (R0.L[s * 4 + 1] - p.z); if (d < b) { b = d; q = s; } else if (b < 200 && d > b + 900) break; }
+          if (b < 200) { REF[i] = q * R0.pas; k = q; }
+        }
+      } else if (M.or && M.ligne && Q.allures) {
+        try {
+          L = M.ligne; V = Q.allures(S, L, idVeh, 1); T = new Float32Array(L.n); for (i = 1; i < L.n; i++) T[i] = T[i - 1] + 1 / max(1, V[i]);
+          p = M.passages[REF.length - 1]; k = T[borne(rond(p.s), 0, L.n - 1)]; q = T[borne(rond(M.reprise && M.reprise.s || 0), 0, L.n - 1)];
+          for (i = 0; i < REF.length; i++) REF[i] = M.or * (T[borne(rond(M.passages[i].s), 0, L.n - 1)] - q) / max(1, k - q);
+        } catch (x) { REF = null; console.error(x); }
+      }
+    }
+    /* une machine en remorque, ou notre treuil : la caméra recule pour montrer les deux, et l’aiguille dit la tension du câble (1 : là où il claque) */
+    function attelage(v, E) {
+      var i, w, r = null;
+      if (P.phase === 'fin' || P.phase === 'bilan') { E.cable = -1; return; }
+      for (i = 1; i < P.machines.length; i++) { w = P.machines[i]; if (w.role !== 'fantome' && w.v && w.v.treuil && w.v.treuil.tendu !== undefined && w.v.treuil.longueur < 25) r = w.v; }
+      K.remorque = r; i = r ? nb(r.treuil.force, 0) / 5200 : v.treuil ? nb(v.treuil.force, 0) / (F.treuil ? F.treuil.force : 11000) : -1; E.cable = i < 0 ? -1 : max(i, E.cable - 0.12, 0);      /* un à-coup reste lisible une demi-seconde */
+    }
 
     /* ---------- ce que dit la mission ---------- */
     function annonce() {
@@ -1565,15 +1815,17 @@
     function enseigner(dt, j) {
       var v = moi.v;
       if (lecon === 1) { tLecon += dt; if (j.gaz > 0.05 && tLecon > 1 || tLecon > 7) { if (!H.dit() || tLecon > 12) { lecon = 0; vu('pedales'); H.toast('Plus le pouce monte sur la pédale, plus elle pousse', 'aide'); } } }
+      else if (!R.vus.roue && !H.dit() && v.auSol > 1 && max(wAir[0], wAir[1], wAir[2], wAir[3]) > 0.35 && v.auSol < 4) { vu('roue'); H.toast('Pointillé\u00a0: cette roue est en l’air', 'aide'); }
       else if (!R.vus.reculer && !(P.ordres && P.ordres.arriere)) { tLent = abs(v.vitesse) < 0.15 && j.freins > 0.4 && j.gaz < 0.05 && v.auSol > 2 ? tLent + dt : 0; if (tLent > 2.2) { vu('reculer'); tLent = 0; H.toast('Pour reculer\u00a0: relâchez le frein, puis tenez-le', 'aide'); } }
     }
 
     /* ---------- les chocs : dans l’image, et dans la main ---------- */
+    var calme = !!(GG.fx && GG.fx.reduced && GG.fx.reduced());                                             /* « Réduire les animations » : la main sent le choc, l’image reste posée */
     function secousses(dt) {
       var l = moi.v.evenements, i, q, c = 0;
       tVib = max(0, tVib - dt);
       for (i = 0; i < l.length; i++) { q = l[i]; if (q.t === 'choc' || q.t === 'touche') c = max(c, q.force); else if (q.t === 'reception') c = max(c, 0.9 * q.force); else if (!M && q.t === 'cale') H.toast('Le moteur a calé', 'mal'); else if (!M && q.t === 'noye') H.toast('Le moteur a bu la tasse', 'mal'); }
-      if (c > 0.7) { K.choc(c); if (!tVib && c > 1.1) { tVib = 0.16; secoue(c > 3.5 ? 'heavy' : c > 2 ? 'medium' : 'light'); } }
+      if (c > 0.7) { if (!calme) K.choc(c); if (!tVib && c > 1.1) { tVib = 0.16; secoue(c > 3.5 ? 'heavy' : c > 2 ? 'medium' : 'light'); } }
     }
     function phares(v) {
       var k = lisse(0.12, 0.5, nb(D.monde.nuit, 0)), i, j = meteo && (meteo.pluie > 0.25 || meteo.visibilite < 2500) ? 0.7 : 0;
@@ -1588,15 +1840,19 @@
     /* le conseil de la physique, vu d’ici : rien où s’accrocher, ou dix secondes à pousser pour rien, et c’est « Repartir » qui bat */
     var tPied = 0, xPied = 0, zPied = 0;
     function conseil(v) {
-      if (P.phase !== 'route' || v.retourne || v.treuil) return null;
+      var c = v.conseil;
+      if (P.phase !== 'route' || v.retourne || v.treuil || M && M.compte > 0) return null;
       if (C.joueur.pousser) return P.secours && tPied > 10 ? 'vain' : null;
-      return v.conseil === 'treuil' && !T.ancre ? P.secours ? 'rien' : null : v.conseil;
+      /* la boîte et les ponts : c’est au pilote de choisir en trial, à la consigne quand elle en parle déjà ; et l’on ne touche à rien avec une machine au bout du câble */
+      if (BOITE.test(c) && (M && M.genre === 'trial' || K.remorque || DEJA.test(consigne()))) return null;
+      return c === 'treuil' && !T.ancre ? P.secours ? 'rien' : null : c;
     }
     function surveiller(dt, j) {
       var v = moi.v, a = abs(v.vitesse), k, dx, dz;
       traine();
-      tCouche = v.retourne > 0 ? tCouche + dt : 0;
-      if (v.retourne > 0) couche = true; else if (couche) { couche = false; H.tait(COUCHE); }              /* de nouveau sur ses roues : le conseil n’est plus vrai */
+      tCouche = v.retourne > 0 || v.pilote.ejecte ? tCouche + dt : 0;                                      /* la machine peut être retombée sur ses roues, et lui par terre */
+      if (tCouche > 0) couche = true; else if (couche) { couche = selle = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
+      if (tCouche > 1.2 && !(v.retourne > 0) && !selle) { selle = true; H.toast('Remettez-vous en selle', 'mal'); }
       if (v.treuil || a > 0.9) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
       P.secours = tCouche > 1.2 || tPlante > 3; if (tPlante > 9) tPlante = 9;
       if (!j.pousser) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
@@ -1609,7 +1865,7 @@
     P.trace = new Float32Array(2 * 1200); P.nTrace = 0; var pasT = 6;
     function traine() {
       var T = P.trace, k = P.nTrace, i, dx, dz, v = moi.v;
-      if (k) { dx = v.x - T[k - 2]; dz = v.z - T[k - 1]; if (dx * dx + dz * dz < pasT * pasT) return; }
+      if (k) { dx = v.x - T[k - 2]; dz = v.z - T[k - 1]; dx = dx * dx + dz * dz; if (dx < pasT * pasT) return; if (dx > (pasT + 30) * (pasT + 30)) k = 0; }     /* reposé loin de là : le chemin repart d’ici, sans trait en travers de la carte */
       if (k >= T.length) { for (i = 0, k = 0; i < T.length; i += 4, k += 2) { T[k] = T[i]; T[k + 1] = T[i + 1]; } pasT *= 2; }
       T[k] = v.x; T[k + 1] = v.z; P.nTrace = k + 2;
     }
@@ -1625,13 +1881,15 @@
     /* couché, là où le sol le permet : sur ses roues, sur place ; sinon, et planté : au dernier endroit où elle roulait bien */
     function degager() {
       var v = moi.v, ici, q;
-      S.normale(v.x, v.z, 0.7, NO); ici = v.retourne > 0 && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || voisine();
+      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || voisine();
       sauter(function () { if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); });
     }
     function bords(dt) {
       tBord -= dt; if (tBord > 0) return; tBord = 0.3;
-      var v = moi.v, b = S.bord(v.x, v.z), l = P.libre ? 45 : 16, gx, gz, q;                              /* quatre missions longent le bord à moins de trente mètres : elles savent où elles vont */
-      if (b < l && !pres) { pres = true; H.toast('Le terrain s’arrête ici\u00a0: faites demi-tour', 'long'); } else if (b > l + 25) pres = false;
+      var v = moi.v, b = S.bord(v.x, v.z), l = P.libre ? 20 : 16, gx, gz, q = P.libre ? P.but || P.balade.defi : M && M.cible;
+      /* on ne prévient que celui qui s’en va : le bord se rapproche, et le but n’est pas de ce côté-là. Quatre missions et trois franchissements le longent */
+      if (b < l && !pres && b < bAvant - 0.12 && tRoute > 10 && !(q && S.bord(q.x, q.z) < b)) { pres = true; H.toast('Le terrain s’arrête ici\u00a0: faites demi-tour', 'long'); } else if (b > l + 20) pres = false;
+      bAvant = b;
       if (b > 1.5) return;
       gx = S.bord(v.x + 3, v.z) - S.bord(v.x - 3, v.z); gz = S.bord(v.x, v.z + 3) - S.bord(v.x, v.z - 3); q = miette(9) || { x: v.x + gx * 2, z: v.z + gz * 2, cap: 0, vitesse: 0 };
       q.cap = (atan2(gx, -gz) * DEG + 360) % 360;                                                          /* tourné vers l’intérieur */
@@ -1641,17 +1899,17 @@
     /* un saut de place, sous un fondu de 0,35 s : le terrain est prêt avant que le voile ne se lève */
     function sauter(fn, apres) {
       if (P.fige) return P.fige.then(function () { return vivant ? sauter(fn, apres) : null; });          /* « Recommencer » touché pendant un fondu : son tour vient */
-      P.voile.classList.add('on');
+      P.reprend = 0; P.voile.textContent = ''; P.voile.classList.add('on'); var mot = setTimeout(function () { if (vivant && P.fige) P.voile.textContent = 'Le terrain se pose…'; }, 1300);
       P.fige = attends(170).then(function () {
         if (!vivant) return null;
         fn(); var v = moi.v;
-        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = 0; P.secours = false; T.ancre = null; T.maj(0);
-        return Promise.race([pret(v.x, v.z), attends(2500)]);
+        S.fenetre.suivre(v.x, v.z, 60, 0, 0); if (P.balade) P.balade.neuf(); tPlante = tCouche = 0; P.secours = selle = false; bAvant = 0; T.ancre = null; T.maj(0);
+        return Promise.race([pret(v.x, v.z), attends(12000)]);                                             /* une seconde d’habitude ; levé trop tôt, la nature finirait de se poser en roulant, par à-coups */
       }).then(function () {
-        if (!vivant) return;
+        clearTimeout(mot); if (!vivant) return;
         var i; K.saut(); for (i = 0; i < 2; i++) { S.fenetre.suivre(moi.v.x, moi.v.z, 8, 0, 0); anime(0.05); }
         P.fige = null; P.voile.classList.remove('on'); if (apres) apres();
-      });
+      }).then(null, function (x) { console.error(x); if (!vivant) return; P.fige = null; P.voile.classList.remove('on'); });
       return P.fige;
     }
     function reprendre() {
@@ -1660,15 +1918,17 @@
       sauter(function () { var q = M.reprendre(moi.v) || M.reprise; C.neuf(q.mode, q.gamme); H.neuf(); });
     }
     function recommencer() {
+      var q = passe(); if (q && o.noter && !o.tour) { P.res = q; P.note = o.noter(q); }
       fermePanneaux(); if (e.enPause) e.pause(false);
       sauter(function () {
-        var d, i, k = 1;
-        if (M) { M.detruire(); nouvelleMission(); }
-        d = depart(); S.fenetre.suivre(d.x, d.z, 60, 0, 0); moi.v = OT.v = naitre(d);
+        var d, i, k = 1, g = P.note && P.note.record && P.res ? P.res.fantome : '', t = g && P.fantome ? lireFantome(S, g) : null;
+        if (t && t.id === P.fantome.w.id) { P.fantome.releve = t; o.fantome = g; }
+        o.garde = null; if (M) { M.detruire(); nouvelleMission(); }
+        if (S.neuf) S.neuf(); d = depart(); S.fenetre.suivre(d.x, d.z, 60, 0, 0); moi.v = OT.v = naitre(d);      /* un essai neuf part d’un terrain sans ornières */
         if (M) { poser(); for (i = 0; i < M.autres.length; i++) P.machines[k++].v = M.autres[i].v; if (P.charge) P.charge.recharge(M.charge); }
-        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); }
+        if (P.balade) { P.balade.v = moi.v; P.balade.neuf(); } tRoute = 0; pres = false; C.oublie(); K.remorque = null;
         nMi = iMi = 0; P.nTrace = 0; pasT = 6; P.phase = 'route'; P.ralenti = 1; P.tFin = 0; P.res = P.note = null; P.noteFaite = false; P.ordres = undefined; P.but = null; tVib = 0;
-        K.film(''); K.choisir(K.nom); C.neuf(d.mode, d.gamme); C.cmd.visible(true); C.cmd.calibrer(); H.visible(true); H.neuf(); if (P.rec) P.rec.neuf(null); G.vider(); if (D.ombresFixes) D.ombresFixes();
+        K.film(''); K.choisir(K.nom); C.neuf(d.mode, d.gamme); C.cmd.visible(true); P.neutre = P.arret = true; H.visible(true); H.neuf(); if (P.rec) P.rec.neuf(null); G.vider(); if (D.ombresFixes) D.ombresFixes(); references();
       });
     }
 
@@ -1679,7 +1939,7 @@
     }
     function bilan() {
       var r = P.res = M.resultat(false), i, k = 0;
-      P.phase = 'bilan'; K.carton = !o.tour; H.visible(false); r.fantome = P.rec && r.reussi ? P.rec.texte() : '';
+      P.phase = 'bilan'; K.carton = !o.tour; H.visible(false); r.fantome = P.rec && r.reussi && !o.garde ? P.rec.texte() : '';
       if (o.tour) { finir(r); return; }                                                                  /* chacun son tour : le téléphone passe au suivant */
       P.note = o.noter ? o.noter(r) : null; P.noteFaite = !!o.noter;
       P.panneau = panneau(e, 'qj-p-fin', htmlFin(P, r, P.note), agir); cadrer();
@@ -1690,17 +1950,22 @@
     function surPause(oui, cause) {
       if (!vivant || !C) return;
       if (P.bruits) P.bruits.pause(oui); if (P.sons && P.sons.pause) P.sons.pause(oui);
+      lacheRegard(); C.cmd.visible(!oui && P.phase === 'route');                                           /* un doigt dont le lever se perd (une alerte, le bord de l’écran) ne garde ni les gaz ni le regard */
       if (P.essai) { P.arret = oui; P.essai.pause(oui); return; }
       if (oui) {
         P.arret = true; try { sim.sons.taire(); } catch (x) { /* rien */ }
         if (P.panneau) { if (P.phase === 'bilan' && cause === 'retour') setTimeout(quitter, 0); return; }     /* un panneau est déjà là : il sert de pause */
+        if (cause === 'pose') P.neutre = true;
         ouvrirPause(cause === 'pose' ? 'Téléphone posé' : '');
         if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: sa position deviendra le neutre.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
-      } else { fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } }
+      } else { P.reprend = P.phase === 'route' && !P.fige && abs(moi.v.vitesse) > 3 ? 1.5 : 0; P.nReprend = 0; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } }
     }
-    function ouvrirPause(mot) { if (P.pause) P.pause.fermer(); P.pause = panneau(e, 'qj-p-pause', htmlPause(P, mot), agir); }
-    function noter(t) { var q = P.pause && P.pause.el.querySelector('.qj-note'); if (q) q.textContent = t; }
+    function ouvrirPause(mot) { if (P.pause) P.pause.fermer(); P.pause = panneau(e, 'qj-p-pause', htmlPause(P, mot), agir); cadrer(); }
+    function noter(t) { var q = P.pause && P.pause.el.querySelector('.qj-note'); if (q) { q.textContent = t; cadrer(); } }
     function choisi(b, val) { var l = b.parentNode.children, i, on; for (i = 0; i < l.length; i++) { on = l[i].getAttribute('data-a').split(':')[1] === val; l[i].classList.toggle('on', on); l[i].setAttribute('aria-pressed', String(on)); } }
+    /* plus d’une minute de mission et un passage tenu : un doigt de travers ne doit pas tout effacer. Le bouton qui efface n’est jamais sous le doigt qui vient de toucher */
+    function longue() { return !!P.pause && !!M && !P.libre && M.passage > 0 && M.temps > 60; }
+    function demande(t, a, mot) { P.pause.el.querySelector('.bas').innerHTML = bouton(a, mot) + (P.tour ? bouton('reprendre', 'Continuer', 'jeu') : bouton('passage', 'Dernière porte', 'jeu') + bouton('non', 'Annuler')); noter(t); }
     function agir(a, b) {
       var i = a.indexOf(':'), val = i > 0 ? a.slice(i + 1) : '', r;
       if (i > 0) a = a.slice(0, i);
@@ -1708,8 +1973,11 @@
         case 'partir': partir(); break;
         case 'reprendre': e.pause(false); break;
         case 'passage': if (e.enPause) e.pause(false); reprendre(); break;
-        case 'recommencer': recommencer(); break;
-        case 'quitter': case 'terminer': quitter(); break;
+        case 'recommencer': if (longue()) { demande('Repartir du tout début\u00a0?', 'debut', 'Du tout début'); break; } recommencer(); break;
+        case 'debut': recommencer(); break;
+        case 'non': ouvrirPause(''); break;
+        case 'quitter': if (P.tour && P.phase === 'route' && M && M.parti && P.pause) { demande('Quitter\u00a0? Ce tour comptera comme «\u00a0pas arrivé\u00a0».', 'terminer', 'Quitter'); break; } if (longue()) { demande('Quitter\u00a0? Il faudra repartir du début.', 'terminer', 'Quitter'); break; } quitter(); break;
+        case 'terminer': quitter(); break;
         case 'suivante': r = bilanDe(true); r.affiche = true; r.note = P.noteFaite; r.suite = 'suivante'; finir(r); break;
         case 'carte': ouvrirCarte(); break;
         case 'carte-fermer': fermerCarte(); break;
@@ -1725,7 +1993,7 @@
           (C.cmd.inclinaison ? sim.inclinaison.demander() : Promise.resolve('absent')).then(function (x) {     /* dans le geste : l’iPhone l’exige */
             if (!vivant) return;
             if (x !== 'ok') { noter(pourquoiDoigt()); return; }
-            perdu = refusDit = false; H.tait(/Capteur|au doigt/); garder('inclinaison', true); C.cmd.regler({ inclinaison: true }); C.cmd.calibrer(); H.placer(); choisi(b, val); noter('Tenez le téléphone comme il vous plaît\u00a0: la position de reprise devient le neutre.');
+            perdu = refusDit = false; H.tait(/Capteur|au doigt/); garder('inclinaison', true); C.cmd.regler({ inclinaison: true }); P.neutre = true; H.placer(); choisi(b, val); noter('Tenez le téléphone comme il vous plaît\u00a0: la position de reprise devient le neutre.');
           });
           break;
       }
@@ -1740,30 +2008,38 @@
 
     /* la carte : les doigts (glisser, pincer, toucher) sont son affaire ; ici, seulement ce qu’elle montre. En sortie libre, un toucher pose un repère */
     var VC = { x: 0, z: 0, echelle: 1.6, densite: 2, cap: 0, vehicule: { x: 0, z: 0, cap: 0 }, cible: null, repere: null, portes: null, ligne: null, avance: 0, trace: null, nTrace: 0, autres: null, marges: { g: 30, d: 90, h: 30, b: 30 } };
+    /* en sortie libre, une phrase occupe le haut : on recule un peu et l’on descend d’autant, sans quoi, sur un petit iPhone, elle repousse la machine hors de sa propre carte */
     function ouvrirCarte() {
       var p, c, v = moi.v, topo, l;
       if (P.volet) return;
       try { topo = P.topo = P.topo || sim.quadCarte.creer({ sol: S, table: o.paquets.table }); } catch (x) { console.error(x); noter('La carte ne s’ouvre pas sur ce téléphone.'); return; }
-      p = P.volet = panneau(e, 'qj-p-carte', '<div class="qj-carte qj-topo"><canvas></canvas>' + (P.libre ? '<p>Touchez la carte pour poser un repère</p>' : '') + '<div class="cote">' + bouton('carte-fermer', 'Fermer') + bouton('carte-moi', 'Où suis-je') + '</div></div>', agir); c = p.el.querySelector('canvas');
+      p = P.volet = panneau(e, 'qj-p-carte', '<div class="qj-carte qj-topo"><canvas></canvas>' + (P.libre ? '<p>Touchez un losange, ou un endroit\u00a0: la flèche vous y mène</p>' : '') + '<div class="cote">' + bouton('carte-fermer', 'Fermer') + bouton('carte-moi', 'Où suis-je') + '</div></div>', agir); c = p.el.querySelector('canvas');
       function ou(ev) { var q = e.point(ev), t = c, X = q.x, Y = q.y; while (t && t !== e.el) { X -= t.offsetLeft; Y -= t.offsetTop; t = t.offsetParent; } return { x: X, y: Y }; }
       p.taille = function () { var q = VC.densite = min(2, root.devicePixelRatio || 1); c.width = rond(c.clientWidth * q); c.height = rond(c.clientHeight * q); if (p.doigts) p.doigts.redessiner(); };
       p.moi = function () { p.doigts.aller(v.x, v.z, 1.2); };
-      VC.x = v.x; VC.z = v.z; VC.vehicule.x = v.x; VC.vehicule.z = v.z; VC.vehicule.cap = VC.cap = v.cap; VC.portes = M && !P.libre ? M.passages : null; VC.ligne = M && M.ligne || null; VC.avance = M && M.avance || 0; VC.repere = P.but; VC.cible = P.but || M && M.cible || null;
+      VC.x = v.x; VC.z = v.z; VC.vehicule.x = v.x; VC.vehicule.z = v.z; VC.vehicule.cap = VC.cap = v.cap; VC.franchir = P.libre ? P.balade.liste : null; VC.portes = M && !P.libre ? M.passages : null; VC.ligne = M && M.ligne || null; VC.avance = M && M.avance || 0; VC.repere = P.but; VC.cible = P.but || (P.libre ? P.balade.defi : M && M.cible) || null;
       VC.trace = P.trace; VC.nTrace = P.nTrace; VC.autres = M && M.autres && M.autres.length ? M.autres.map(function (a) { var w = a.v || a; return { x: w.x, z: w.z, cap: w.cap, nom: a.nom, couleur: a.couleur }; }) : null;
-      p.taille(); if (VC.portes && VC.portes.length && topo.cadrer) { l = VC.portes.map(function (q) { return { x: q.x, z: q.z }; }); l.push({ x: v.x, z: v.z }); topo.cadrer(VC, l, c); }
-      p.doigts = topo.mener(c, VC, { point: ou, surPose: function (q) { if (!P.libre || !S.dedans(q.x, q.z, 0)) return; P.but = VC.cible = VC.repere = { x: q.x, y: S.base(q.x, q.z), z: q.z, genre: 'repere', distance: 0 }; joue('declic', { volume: 0.4 }); p.doigts.redessiner(); } });
+      VC.marges.h = P.libre ? 56 : 30; p.taille(); if (P.libre && topo.montrer) { topo.montrer(VC, c); VC.echelle *= 1.12; VC.z -= 13 * VC.echelle; } else if (VC.portes && VC.portes.length && topo.cadrer) { l = VC.portes.map(function (q) { return { x: q.x, z: q.z }; }); l.push({ x: v.x, z: v.z }); topo.cadrer(VC, l, c); }
+      p.doigts = topo.mener(c, VC, { point: ou, surPose: function (q) {      /* q : l’endroit touché, ou le franchissement tout proche (nom, franchir) ; deja : la flèche y mène, on l’éteint */
+        var f = q.franchir, B = P.balade, ote = q.deja && (P.but || B.choisi), mot = p.el.querySelector('p'); if (!P.libre || !S.dedans(q.x, q.z, 0)) return;
+        if (mot) { mot.remove(); VC.marges.h = 30; }                      /* compris : la phrase rend la place qu’elle prenait */
+        P.but = ote || f && !f.fait ? null : { x: q.x, y: S.base(q.x, q.z), z: q.z, genre: 'repere', distance: 0, nom: q.nom || '' };
+        B.choisir(ote || !f ? null : f); VC.repere = f ? null : P.but; VC.cible = P.but || B.defi || null; joue('declic', { volume: 0.4 }); p.doigts.redessiner();
+      } });
       if (topo.pret && topo.pret.then) topo.pret.then(function () { if (vivant && P.volet === p) p.doigts.redessiner(); });
     }
     function fermerCarte() { var p = P.volet; if (!p) return; P.volet = null; if (p.doigts) p.doigts.fermer(); if (P.topo && P.topo.reposer) P.topo.reposer(); p.fermer(); }
     rend(fermerCarte);
 
     /* ================================================================ regarder autour de soi : glisser sur l’image. Un toucher sur l’ancre proposée accroche le câble */
+    var lacheRegard = function () { };
     function regardLibre() {
       var id = null, x = 0, y = 0, x0 = 0, y0 = 0, t0 = 0, c = e.canvas;
-      function lache(ev) { if (ev.pointerId === id) { id = null; if (K) K.tenir(false); } }
-      ecoute(c, 'pointerdown', function (ev) { if (id !== null || e.enPause) return; var q = e.point(ev); id = ev.pointerId; x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tenir(true); try { c.setPointerCapture(id); } catch (z) { /* sans capture */ } });
+      lacheRegard = function () { id = null; if (K) { K.touche = false; K.tenir(false); } };
+      function lache(ev) { if (ev.pointerId === id) lacheRegard(); }
+      ecoute(c, 'pointerdown', function (ev) { if (e.enPause) return; if (id !== null) lacheRegard(); var q = e.point(ev); id = ev.pointerId; x = x0 = q.x; y = y0 = q.y; t0 = ev.timeStamp; K.tenir(true); try { c.setPointerCapture(id); } catch (z) { /* sans capture */ } });
       ecoute(c, 'pointermove', function (ev) { if (ev.pointerId !== id) return; var q = e.point(ev); if (abs(q.x - x0) + abs(q.y - y0) > 7 || K.touche) { K.touche = true; K.tourner(-(q.x - x) * 0.0062, (q.y - y) * 0.0045); } x = q.x; y = q.y; });
-      ecoute(c, 'pointerup', function (ev) { if (ev.pointerId === id) { K.touche = false; if (P.ancre && ev.timeStamp - t0 < 450 && abs(x0 - P.ax) < 46 && abs(y0 - P.ay + 18) < 50) T.appui(); } lache(ev); }); ecoute(c, 'pointercancel', lache);
+      ecoute(c, 'pointerup', function (ev) { if (ev.pointerId === id) { if (P.ancre && !K.touche && ev.timeStamp - t0 < 450 && abs(x0 - P.ax) < 46 && abs(y0 - P.ay + 18) < 50) T.appui(); } lache(ev); }); ecoute(c, 'pointercancel', lache); ecoute(c, 'lostpointercapture', lache);
     }
 
     /* ================================================================ trop lourd pour ce téléphone : la résolution a déjà baissé (écran commun) ; ensuite l’herbe, les arbres, les ombres. Jamais la conduite */
@@ -1771,7 +2047,9 @@
       P.allege++;
       if (n && n.alleger) n.alleger(P.allege); if (D && D.alleger) D.alleger(P.allege);
     }
-    P.avance = avance; P.anime = anime; P.sauter = sauter; P.redresser = redresser; P.recommencer = recommencer; P.reprendre = reprendre; P.quitter = quitter; P.partir = partir;
+    var tPeine = 0, nPeine = 0, tCarton = 0;
+    function peine(dt) { if (P.allege !== 1) return; tPeine += dt; nPeine++; if (tPeine > 18) { if (tPeine / nPeine > 0.036) alleger(); tPeine = nPeine = 0; } }
+    P.avance = avance; P.anime = anime; P.sauter = sauter; P.redresser = redresser; P.recommencer = recommencer; P.reprendre = reprendre; P.quitter = quitter; P.partir = partir; P.exposer = exposer;
     var tour = encours ? Promise.race([encours, attends(12000)]).then(charger) : charger(), rendu = tour.then(rendre, rendre);
     function rendre() { if (encours === rendu) encours = null; }
     encours = rendu;
@@ -1787,7 +2065,7 @@
         phase: P.phase, titre: P.titre, vehicule: P.moi.id, x: v.x, y: v.y, z: v.z, cap: v.cap, tangage: v.tangage, roulis: v.roulis, vitesse: v.vitesse, auSol: v.auSol, retourne: v.retourne, rapport: v.boite.rapport, gamme: v.boite.gamme, mode: v.transmission.mode, conseil: v.conseil, treuil: !!v.treuil, secours: P.secours,
         ordre: P.C.joueur.mode, arriere: !!(P.ordres && P.ordres.arriere), camera: P.K.nom, vue: P.K.vue, pause: P.e.enPause, panneau: !!(P.panneau || P.pause), fige: !!P.fige, message: P.H.dit(), cible: E.cible, distance: E.distance,
         mission: M ? { id: M.id, etat: M.etat, etape: M.etape, etapes: M.etapes.length, passage: M.passage, passages: M.passages.length, temps: M.temps, penalites: M.penalites, cause: M.cause } : null, machines: P.machines.length,
-        appels: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programmes: i.programs ? i.programs.length : 0, megaoctets: s.megaoctets, monde: s.monde, nature: q.mo, qualite: P.e.qualite, ips: P.e.ips, mesure: P.mesure
+        appels: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programmes: i.programs ? i.programs.length : 0, megaoctets: s.memoire ? s.memoire.total : s.megaoctets, monde: s.monde, nature: q.mo, qualite: P.e.qualite, ips: P.e.ips, mesure: P.mesure
       };
     },
     avancer: function (secondes, muet) {

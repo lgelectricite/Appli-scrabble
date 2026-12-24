@@ -329,7 +329,13 @@
     'float pCreux;',
     'float pTrait( const in float x, const in float l, const in float f ) { return ( 1.0 - smoothstep( l, l + f, abs( x ) ) ) * min( 1.0, 2.0 * l / f + 0.25 ); }',
     'float pHas( const in vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }',
-    'vec4 pBruit( const in vec2 u ) {', '#ifdef Q_COUCHES', '  return texture2D( uBruit, u );', '#else', '  return vec4( 0.5 );', '#endif', '}'
+    'vec4 pBruit( const in vec2 u ) {', '#ifdef Q_COUCHES', '  return texture2D( uBruit, u );', '#else', '  return vec4( 0.5 );', '#endif', '}',
+    /* le ciel qui manque sous les machines, comme sur le sol (qMachine, dans quad-decor.js) */
+    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];',
+    'float pContact( const in vec3 p ) {',
+    '  float o = 1.0; for ( int k = 0; k < 6; k ++ ) { vec4 C = uCorps[ k ], D = uCorpsD[ k ]; vec2 d = p.xz - C.xz; float hc = C.y - p.y; if ( C.w < 0.5 || hc < - 0.6 || dot( d, d ) > 9.0 ) continue;',
+    '    d = abs( vec2( d.x * D.x + d.y * D.y, d.y * D.x - d.x * D.y ) ) - D.zw * 0.72; o *= 1.0 - 0.72 * ( 1.0 - smoothstep( - 0.30, 0.62, length( max( d, 0.0 ) ) + min( max( d.x, d.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); }',
+    '  return o;', '}'
   ].join('\n');
   /* le soleil que la rivière renvoie sous le pont : un filet de lumière qui ondule ; les rides le serrent et le desserrent, il s’étale avec la distance */
   var MOIRE = [
@@ -355,7 +361,7 @@
     '  float as = floor( u.y / 0.42 ), x = u.x / 0.95 + 0.5 * mod( as, 2.0 ) + 0.13 * pHas( vec2( as, 3.0 ) ), bl = floor( x ); vec2 q = vec2( ( x - bl - 0.5 ) * 0.95, u.y - ( as + 0.5 ) * 0.42 ), e = vec2( 0.475, 0.21 ) - abs( q );',
     '  float pres = ( 1.0 - smoothstep( 0.05, 0.16, fv ) ), jo = max( pTrait( e.y, 0.004 + 0.006 * bg.z, fv ), pTrait( e.x, 0.003 + 0.006 * bg.y, fu ) ) * pres, id = pHas( vec2( bl, as ) );',
     '  alb = vec3( 0.405, 0.378, 0.318 ) * mix( vec3( 1.0 ), m.c, 0.75 ) * ( 0.80 + 0.36 * mix( 0.5, id, pres ) ) * ( 0.90 + 0.20 * br.y ); alb = mix( alb, alb * vec3( 1.06, 0.98, 0.86 ), fract( id * 7.3 ) * 0.7 ); alb = mix( alb, vec3( 0.250, 0.232, 0.195 ), 0.62 * jo ); pCreux = mix( 0.45 + 0.55 * m.a, 0.62, jo );',
-    '  vec2 ar = smoothstep( vec2( 0.045 ), vec2( 0.0 ), e ) * sign( q ) * pres; pente = m.s * 0.55 - ar * 0.40 * ( 1.0 - smoothstep( 0.004, 0.03, fv ) );',
+    '  vec2 ar = ( 1.0 - smoothstep( vec2( 0.0 ), vec2( 0.045 ), e ) ) * sign( q ) * pres; pente = m.s * 0.55 - ar * 0.40 * ( 1.0 - smoothstep( 0.004, 0.03, fv ) );',
     '}',
     /* béton de structure : planches du coffrage, reprises de coulage, trous des tiges, bullage */
     'else if ( ma == 2 ) {',
@@ -519,11 +525,11 @@
       mat = new THREE.MeshLambertMaterial({ color: 0xffffff }); mat.name = 'pont'; ch = [couche(11), couche(0), couche(10), couche(3)];
       if (o.habiller) mat.onBeforeCompile = function (s) {
         var k; if (D) for (k in D.uniformes) s.uniforms[k] = D.uniformes[k];
-        s.uniforms.uPontA = { value: new THREE.Vector4(P.ux, P.uz, P.nx, P.nz) }; s.uniforms.uPontD = { value: new THREE.Vector4(P.L, P.w, 0, (P.y2 - P.y1) / P.L) }; s.uniforms.uPontC = { value: new THREE.Vector4(ch[0], ch[1], ch[2], ch[3]) }; s.uniforms.uPontC2 = { value: niveau - P.y1 };
+        s.uniforms.uPontA = { value: new THREE.Vector4(P.ux, P.uz, P.nx, P.nz) }; s.uniforms.uPontD = { value: new THREE.Vector4(P.L, P.w, 0, (P.y2 - P.y1) / P.L) }; s.uniforms.uPontC = { value: new THREE.Vector4(ch[0], ch[1], ch[2], ch[3]) }; s.uniforms.uPontC2 = { value: niveau - P.y1 }; if (MQ.uniformes) { s.uniforms.uCorps = MQ.uniformes.uCorps; s.uniforms.uCorpsD = MQ.uniformes.uCorpsD; }
         if (lien.reseau) { s.uniforms.uReseau = lien.reseau; s.uniforms.uEauT = lien.temps; } s.uniforms.uPontE = { value: P.w > 6 ? new THREE.Vector4(-3.85, -7.15, -0.38, P.biais) : new THREE.Vector4(0, -P.w + 0.6, P.w - 0.6, P.biais) }; s.uniforms.uLumDir = (monde && monde.uniformes && monde.uniformes.uLumDir) || { value: new THREE.Vector3(0.4, 0.8, 0.4) }; s.uniforms.uLumCoul = (monde && monde.uniformes && monde.uniformes.uLumCoul) || { value: new THREE.Vector3() };
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SOMMET_T).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPu = aU; vPm = vec4( aM.x, aM.y / 255.0, aM.z / 20.0, aM.w / 255.0 ); vPn = normal;').replace('#include <fog_vertex>', '#include <fog_vertex>\n' + SOMMET_F);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPontC2;\n' + POINT_T.replace('GMATIERE', D ? D.glsl : '')).replace('#include <map_fragment>', POINT_C).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * np ); vec3 nonPerturbedNormal = normal;')
-          .replace('#include <lights_fragment_end>', '  irradiance += uLumCoul * vec3( 0.36, 0.335, 0.285 ) * vPm.w; irradiance *= 0.35 + 0.65 * pCreux;\n#ifdef MIROIR\n' + MOIRE + '\n#endif\n reflectedLight.directDiffuse *= mix( 0.6, 1.0, smoothstep( 0.2, 0.7, pCreux ) );\n#include <lights_fragment_end>');
+          .replace('#include <lights_fragment_end>', '  irradiance += uLumCoul * vec3( 0.36, 0.335, 0.285 ) * vPm.w; irradiance *= 0.35 + 0.65 * pCreux; if ( np.y > 0.7 ) irradiance *= pContact( vBrumeRel + uOeil );\n#ifdef MIROIR\n' + MOIRE + '\n#endif\n reflectedLight.directDiffuse *= mix( 0.6, 1.0, smoothstep( 0.2, 0.7, pCreux ) );\n#include <lights_fragment_end>');
       };
       if (lien.reseau) mat.defines = { MIROIR: 1 }; if (o.habiller) mat.customProgramCacheKey = function () { return 'pont|' + (D ? D.couches : 0); };
       m = new THREE.Mesh(g, o.habiller ? o.habiller(mat) : mat); m.name = 'pont'; m.position.set(P.x1, P.y1, P.z1); m.updateMatrix(); m.matrixAutoUpdate = false; m.updateMatrixWorld(true); m.userData.fixe = true; m.castShadow = false; m.receiveShadow = true; m.renderOrder = 2;

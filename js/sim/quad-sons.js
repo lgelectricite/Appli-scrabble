@@ -1,18 +1,20 @@
 /*
  * GGgames — Crampons (quads et buggys) : le son, entièrement fabriqué sur le téléphone. Aucun fichier audio. Cahier : docs/JEU-QUAD.md, § 7.1.
  *
- *   GG.sim.quadSons.preparer('sanglier' | [ids]) → Promise   fabrique les sons par tranches de quelques millisecondes (à lancer pendant le chargement)
+ *   GG.sim.quadSons.preparer('sanglier' | [ids]) → Promise   fabrique les sons par tranches de quelques millisecondes (à lancer pendant le chargement ; en roulant, un petit pas toutes les 40 ms)
  *   Q = GG.sim.quadSons.creer({sons, vehicule, passager, sol, heure, meteo, volume})
  *       sons       l'objet de GG.sim.sons.creer() : il a demandé le haut-parleur à l'appli ; ou directement un contexte audio (essais)
  *       vehicule   'sanglier' | 'grillon' | 'sauterelle' | 'tarasque'      passager   true : un peu de jeu dans le harnais et les sacoches
  *       sol        S (quad-sol.js), pour l'ambiance du lieu ; absent, il est lu dans v      heure 0..24, meteo {vent, pluie, nuages}      volume 0..1 (1)
  *   Q.maj(v, dt, camera)       une fois par image ; v : l'état de la physique (§ 5) ; camera : celle de THREE, ou {x, y, z, cap} (degrés), ou rien
+ *                              plus d'appel pendant une demi-seconde (image perdue, avarie, page figée) : le son se tait de lui-même ; l'appel suivant le rend
  *   Q.autre(k, w, camera)      le véhicule d'un autre joueur, k de 0 à 7, après maj ; w a la forme de v ; Q.autre(k, null) : il est parti
  *   Q.evenement(e)             un fait de la physique, si on veut le dire soi-même (maj lit déjà v.evenements : ne pas faire les deux)
  *   Q.jouer(nom, {volume, hauteur, pan, delai})      un bruit précis : voir GG.sim.quadSons.noms ('crabot', 'relais', 'porte', 'pierre', 'cloche'…)
  *   Q.reglages({heure, meteo, volume, ambiance})     en cours de partie ; volume et ambiance de 0 à 1
  *   Q.pause(oui) ; Q.detruire() ; Q.stats()
  *   GG.sim.quadSons.rendre(scene, secondes) → Promise<AudioBuffer>      le même graphe, hors ligne : essais et contrôle
+ *   GG.sim.quadSons.duree(), .pire()      millisecondes passées à fabriquer les sons, et le plus long bloc (essais)
  *
  * Comment c'est fait
  * ------------------
@@ -24,6 +26,7 @@
  * Le terrain est une pluie de petits chocs : chaque nature a ses grains (combien par seconde, de quelle taille, sur quoi ils tapent). Rien de tout cela ne
  * crée d'objet en roulant : ce sont des boucles dont on règle le niveau. Seuls lancent un bruit ponctuel les faits (un crabot, une jante, un plongeon) et le
  * pneu qui prend une arête (la vitesse des suspensions le dit). Ces coups passent à côté du limiteur : ils ressortent, si petit que soit le haut-parleur.
+ * Un coup franc est plus fort quand le moteur force, et creuse un court instant tout le reste (Graphe.creuser) : plein gaz, on l'entend encore.
  *
  * Un téléphone ne rend presque rien sous 300 Hz. Le grave du moteur est donc aussi donné par ses harmoniques (saturation douce et « renfort ») : on
  * entend le battement même là où il n'y a plus de basses.
@@ -524,7 +527,7 @@
   fait('cloche', 1.6, 0.4, function (y, fe, R) { choquer(y, fe, 0.002, [[640, 60, 0.7], [1010, 70, 0.6], [1490, 70, 0.4], [2230, 60, 0.2]], 0.7, R); choquer(y, fe, 0.19, [[640, 60, 0.5], [1010, 70, 0.45], [1490, 70, 0.3]], 0.5, R); eloigner(y, fe, 3400, 0.35); });
 
   /* ================================================================== 4. fabrication : à la demande, ou d'avance par tranches */
-  var GENRES = ['plein', 'retenue', 'admission', 'mecanique'], IDS = ['sanglier', 'grillon', 'sauterelle', 'tarasque'], brutes = {}, tampons = {}, aFaire = [], attentes = [], minuteur = 0, duree = 0;
+  var GENRES = ['plein', 'retenue', 'admission', 'mecanique'], IDS = ['sanglier', 'grillon', 'sauterelle', 'tarasque'], brutes = {}, tampons = {}, entames = {}, aFaire = [], attentes = [], prevu = false, duree = 0, pire = 0, tImage = -1e9;
   IDS.forEach(function (id) { MOTEURS[id].noeuds.forEach(function (tr, j) { TABLES[id + '/' + j] = { moteur: MOTEURS[id], tr: tr, fe: FM, eff: 0.2, boucle: true }; }); });
   TABLES.petarades = { s: 7.3, c: 1, eff: 0.2, fe: FM, boucle: true, f: function (y, fe, R) { petarades(y, fe, R); } };
   function maintenant() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
@@ -537,21 +540,25 @@
   function table(nom) {
     if (aCle(brutes, nom)) return brutes[nom];
     var d = TABLES[nom], L = [], c, y, e, n, k; if (!d) return null;
-    if (d.moteur) {
-      L.push(explosions(d.moteur, d.tr, true, hasard(graineDe(nom) + 1)), explosions(d.moteur, d.tr, false, hasard(graineDe(nom) + 2)));
-      L.push(aspirations(d.moteur, d.tr, hasard(graineDe(nom) + 3)), mecanique(d.moteur, d.tr, hasard(graineDe(nom) + 4)));
-      for (c = 2; c < 4; c++) multiplier(L[c], d.eff / efficace(L[c]));
-    } else {
-      n = round(d.s * d.fe); e = 0;
-      y = silence(n); d.f(y, d.fe, hasard(graineDe(nom))); L.push(y);
-      if (d.c > 1) { k = round(0.43 * n); y = silence(n); y.set(L[0].subarray(k)); y.set(L[0].subarray(0, k), n - k); L.push(y); }      /* l'autre oreille : la même boucle, prise presque à l'opposé ; large, et sans un calcul de plus */
-      if (TASSE[nom]) { tasser(y, TASSE[nom]); for (k = 0; k < 14; k++) y[k] *= sin(PI / 2 * (k + 0.5) / 14); }      /* une demi-milliseconde d'attaque : franche, sans le « tic » */
-      if (!d.boucle) { for (c = 0; c < d.c; c++) for (k = 1; k <= 200; k++) L[c][n - k] *= k / 200; }
-      for (c = 0; c < d.c; c++) e = max(e, d.boucle ? efficace(L[c]) : crete(L[c]));
-      for (c = 0; c < d.c; c++) { multiplier(L[c], (d.boucle ? d.eff : d.crete) / (e + 1e-9)); if (d.boucle) adoucir(L[c], 1.4); }
-    }
+    if (d.moteur) { while (!pas(nom)); return brutes[nom]; }
+    n = round(d.s * d.fe); e = 0;
+    y = silence(n); d.f(y, d.fe, hasard(graineDe(nom))); L.push(y);
+    if (d.c > 1) { k = round(0.43 * n); y = silence(n); y.set(L[0].subarray(k)); y.set(L[0].subarray(0, k), n - k); L.push(y); }      /* l'autre oreille : la même boucle, prise presque à l'opposé ; large, et sans un calcul de plus */
+    if (TASSE[nom]) { tasser(y, TASSE[nom]); for (k = 0; k < 14; k++) y[k] *= sin(PI / 2 * (k + 0.5) / 14); }      /* une demi-milliseconde d'attaque : franche, sans le « tic » */
+    if (!d.boucle) { for (c = 0; c < d.c; c++) for (k = 1; k <= 200; k++) L[c][n - k] *= k / 200; }
+    for (c = 0; c < d.c; c++) e = max(e, d.boucle ? efficace(L[c]) : crete(L[c]));
+    for (c = 0; c < d.c; c++) { multiplier(L[c], (d.boucle ? d.eff : d.crete) / (e + 1e-9)); if (d.boucle) adoucir(L[c], 1.4); }
     brutes[nom] = { fe: d.fe, canaux: L };
     return brutes[nom];
+  }
+  /* un pas de la fabrication d'un nom ; vrai quand sa table est faite. Un moteur se fait en quatre pas, un par canal : aucune image n'attend une table entière */
+  function pas(nom) {
+    var d = TABLES[nom], L, g, c, x; if (!d || aCle(brutes, nom)) return true;
+    if (!d.moteur) { table(nom); return true; }
+    L = entames[nom] || (entames[nom] = []); c = L.length; g = hasard(graineDe(nom) + 1 + c);
+    x = c < 2 ? explosions(d.moteur, d.tr, c === 0, g) : c === 2 ? aspirations(d.moteur, d.tr, g) : mecanique(d.moteur, d.tr, g); if (c > 1) multiplier(x, d.eff / efficace(x));
+    if (L.push(x) < 4) return false;
+    delete entames[nom]; brutes[nom] = { fe: d.fe, canaux: L }; return true;
   }
   function tampon(ctx, nom, calculer) {
     if (aCle(tampons, nom)) return tampons[nom];
@@ -568,12 +575,21 @@
     return L.concat(NOMS.pneus, NOMS.machine, ['petarades'], NOMS.faits, NOMS.lieu);
   }
   var contexteTampons = null;
+  /* la suite, dès que l'écran a eu son tour. Safari arrondit une minuterie à 4 ms, et à 30 ms en économie d'énergie : un message, non */
+  function ceder(f) {
+    if (typeof MessageChannel !== 'function' || !navigateur()) { setTimeout(f, 0); return; }
+    var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); f(); }; c.port2.postMessage(0);
+  }
+  /* derrière un écran de chargement : sept millisecondes d'affilée. En roulant (la machine d'un autre arrive) : un seul pas, une ou deux millisecondes, une image sur deux ou trois */
   function avancer() {
-    minuteur = 0;
-    var t0 = maintenant(), n;
-    while (aFaire.length && maintenant() - t0 < 7) { n = aFaire.shift(); try { if (contexteTampons) tampon(contexteTampons, n, true); else table(n); } catch (e) { /* un son de moins */ } }
-    duree += maintenant() - t0;
-    if (aFaire.length) { minuteur = setTimeout(avancer, 3); return; }
+    prevu = false;
+    var t0 = maintenant(), route = t0 - tImage < 400, n, fini, u = t0, w;
+    while (aFaire.length && u - t0 < 7) {
+      n = aFaire[0]; try { fini = pas(n); if (fini && contexteTampons) tampon(contexteTampons, n, true); } catch (e) { fini = true; /* un son de moins */ }
+      if (fini) aFaire.shift(); w = maintenant(); if (w - u > pire) pire = w - u; u = w; if (route) break;
+    }
+    duree += u - t0;
+    if (aFaire.length) { prevu = true; if (route) setTimeout(avancer, 40); else ceder(avancer); return; }
     BLANC = null;                                                             /* un mégaoctet rendu ; il se refait au besoin */
     var l = attentes, k; attentes = []; for (k = 0; k < l.length; k++) l[k]();
     oublierPlusTard(300);
@@ -581,13 +597,13 @@
   /* plus personne ne joue : les sons restent un moment (une autre partie tout de suite s'en resservira), puis on rend la mémoire */
   function oublierPlusTard(s) {
     clearTimeout(oubli); if (vivants || !navigateur()) return;
-    oubli = setTimeout(function () { if (!vivants && !aFaire.length) { tampons = {}; brutes = {}; contexteTampons = null; } }, s * 1000);
+    oubli = setTimeout(function () { if (!vivants && !aFaire.length) { tampons = {}; brutes = {}; entames = {}; contexteTampons = null; } }, s * 1000);
   }
   function preparer(ids) {
     if (!classeAudio() && !root.OfflineAudioContext && !root.webkitOfflineAudioContext) return Promise.resolve();      /* ni ici ni ailleurs on ne pourra les faire entendre */
     clearTimeout(oubli);
     nomsDe(ids).forEach(function (n) { if (!aCle(brutes, n) && !aCle(tampons, n) && aFaire.indexOf(n) < 0) aFaire.push(n); });
-    return new Promise(function (ok) { if (!aFaire.length) { oublierPlusTard(300); ok(); return; } attentes.push(ok); if (!minuteur) minuteur = setTimeout(avancer, 0); });
+    return new Promise(function (ok) { if (!aFaire.length) { oublierPlusTard(300); ok(); return; } attentes.push(ok); if (!prevu) { prevu = true; ceder(avancer); } });
   }
 
   /* ================================================================== 5. le graphe (le même en direct et hors ligne) */
@@ -709,6 +725,7 @@
   var LIEUX = NOMS.lieu, NL = LIEUX.length, RL = {}; LIEUX.forEach(function (n, k) { RL[n] = k; });
   /* bruits ponctuels : le plus court délai entre deux ; un coup plus fort arrivé trop tôt attend son tour */
   var ECART = { jante: 0.28, pneu: 0.085, butee: 0.24, detente: 0.35, pose: 0.4, caisse: 0.22, plastique: 0.30, pierre: 0.12, branche: 0.5, plouf: 1.4, ventouse: 0.42, crabot: 0.4, verrou: 0.4, levier: 0.3, rapport: 0.12, relais: 0.12, grince: 1.3, petard: 0.12 };
+  var FRAPPE = { pneu: 0.3, jante: 0.12, butee: 0.12, pose: 0.12, caisse: 0.12, plastique: 0.12 };              /* les chocs : ils montent avec la charge du moteur, qui les noierait ; au-dessus de ce volume, ils le creusent un instant */
   var PREMIER = { jante: 1, butee: 1, pose: 1, caisse: 1, plastique: 1, plouf: 1, crabot: 1, verrou: 1, rapport: 1, demarreur: 1, cale: 1, porte: 1, touche: 1 };      /* ceux qui prennent la place des autres s'il n'y en a plus */
 
   function Graphe(ctx, volume, differe, o) {
@@ -721,9 +738,9 @@
       renfort: courbe(1025, function (x) { return x > 0 ? th(2.2 * x) : 0.35 * th(2.2 * x); }),
       sortie: courbe(2049, function (x) { var a = abs(x); if (a > 0.55) a = 0.55 + 0.24 * (1 - exp(-(a - 0.55) / 0.24)); return x < 0 ? -a : a; })
     };
-    /* sortie : mélange → coupe l'inaudible → limiteur doux → arrondi des crêtes → volume */
+    /* sortie : mélange → coupe l'inaudible → limiteur doux → place faite aux chocs → arrondi des crêtes → volume */
     g.volume = gain(volume, ctx.destination); g.arrondi = ctx.createWaveShaper(); g.arrondi.curve = g.courbes.sortie; g.arrondi.connect(g.volume);
-    p = g.comp = ctx.createDynamicsCompressor(); p.threshold.value = -16; p.knee.value = 14; p.ratio.value = 4; p.attack.value = 0.004; p.release.value = 0.18; p.connect(g.arrondi);
+    p = g.comp = ctx.createDynamicsCompressor(); p.threshold.value = -16; p.knee.value = 14; p.ratio.value = 4; p.attack.value = 0.004; p.release.value = 0.18; g.place = gain(1, g.arrondi); g.tPlace = -1; p.connect(g.place);
     g.net = filtre('highpass', 46, 0.7, p); g.mix = gain(0.74, g.net);
     g.lpSol = filtre('lowpass', 9500, 0.5, g.mix); g.fSol = new Reglage(g.lpSol.frequency, 9500); g.bSol = gain(1, g.lpSol); g.nSol = new Reglage(g.bSol.gain, 1);
     g.bLieu = gain(1, g.mix); g.nLieu = new Reglage(g.bLieu.gain, 1);
@@ -759,11 +776,19 @@
     s.start(t); w.src = s; w.nom = nom; w.fin = t + b.duration / hauteur; g.crees++;
     return true;
   };
+  /*
+   * un vrai choc creuse le moteur d'un ou deux décibels (trois et demi pour les plus durs), un dixième de seconde : on l'entend sans l'avoir rendu plus fort.
+   * C'est ce que fait l'oreille, et toute caméra fixée sur une machine. Au plus six fois par seconde : sur un pierrier, le moteur ne se met pas à trembler
+   */
+  Graphe.prototype.creuser = function (t, volume) {
+    var p = this.place.gain; if (t < this.tPlace) return; this.tPlace = t + 0.16;
+    p.cancelScheduledValues(t); p.setTargetAtTime(1 - 0.34 * min(1, volume / 0.7), t, 0.006); p.setTargetAtTime(1, t + 0.07, 0.06);
+  };
   /* le même, sans rafale : au plus un par ECART ; entre-temps on garde le plus fort */
   Graphe.prototype.coup = function (nom, t, volume, hauteur, pan) {
-    var g = this, d = g.dernier[nom], e = ECART[nom] || 0.1; volume = min(1.4, volume); hauteur = (hauteur || 1) * (0.94 + 0.12 * g.R());
+    var g = this, d = g.dernier[nom], e = ECART[nom] || 0.1; volume = min(1.4, FRAPPE[nom] ? volume * (1 + 0.5 * g.machine.charge) : volume); hauteur = (hauteur || 1) * (0.94 + 0.12 * g.R());
     if (d !== undefined && t - d < e) { if (volume > 0.6 * (g.volumeDit || 0) && volume > (g.attente[nom] || 0)) { g.attente[nom] = volume; g.attH[nom] = hauteur; g.attP[nom] = pan || 0; } return false; }
-    g.dernier[nom] = t; g.volumeDit = volume; g.attente[nom] = 0;
+    g.dernier[nom] = t; g.volumeDit = volume; g.attente[nom] = 0; if (volume > FRAPPE[nom]) g.creuser(t, volume);
     return g.lancer(nom, t + 0.002, volume, hauteur, pan);
   };
   Graphe.prototype.retards = function (t) { var g = this, n; for (n in g.attente) if (g.attente[n] > 0 && t - g.dernier[n] >= ECART[n]) { g.dernier[n] = t; g.lancer(n, t + 0.002, g.attente[n], g.attH[n], g.attP[n]); g.attente[n] = 0; } };
@@ -998,7 +1023,7 @@
     var g = this, t = g.ctx.currentTime, k; g.couches.concat(g.lieux).forEach(function (c) { c.arreter(t); }); g.machine.fermer();
     for (k = 0; k < g.autres.length; k++) if (g.autres[k] && g.autres[k].m) g.autres[k].m.fermer();
     g.voix.forEach(function (w) { if (w.src) { try { w.src.stop(); } catch (e) { rien(); } } w.src = null; });
-    [g.volume, g.arrondi, g.comp, g.net, g.mix, g.lpSol, g.bSol, g.bLieu, g.lpCoups, g.bCoups].forEach(function (n) { try { n.disconnect(); } catch (e) { rien(); } });
+    [g.volume, g.arrondi, g.place, g.comp, g.net, g.mix, g.lpSol, g.bSol, g.bLieu, g.lpCoups, g.bCoups].forEach(function (n) { try { n.disconnect(); } catch (e) { rien(); } });
   };
 
   /* ================================================================== 8. en direct : branchement sur l'appli */
@@ -1021,7 +1046,7 @@
 
   function creer(o) {
     o = o || {};
-    var g = null, donne = o.sons && o.sons.createGain ? o.sons : null, sons = donne ? null : o.sons || null, enPause = false, mort = false, branche = true, coupure = 0, force = borne(nb(o.volume, 1), 0, 1), muet = !donne && !classeAudio(), avant = 0;
+    var g = null, donne = o.sons && o.sons.createGain ? o.sons : null, sons = donne ? null : o.sons || null, enPause = false, mort = false, branche = true, coupure = 0, force = borne(nb(o.volume, 1), 0, 1), muet = !donne && !classeAudio(), avant = 0, garde = 0, vu = false, rates = 0, absent = false;
     function fort() { return (donne ? 1 : gainVolume()) * force; }
     /* le graphe naît dès que l'audio est permis : son activé, et un premier geste */
     function assurer() {
@@ -1040,15 +1065,24 @@
       if (!branche) { g.volume.connect(g.ctx.destination); branche = true; }
       g.volume.gain.setTargetAtTime(fort(), g.ctx.currentTime, 0.08);
     }
+    /*
+     * la partie ne donne plus d'images et n'a pas dit « pause » (l'image s'est coupée, une avarie a mis son panneau) : le moteur ne tient pas sa note derrière. Deux coups
+     * d'œil de suite sans rien : silence, en moins d'une seconde. Un long hoquet n'y suffit pas (il retient aussi les coups d'œil). La première image d'après rend le son
+     */
+    function surveiller() { if (garde || mort || enPause || !navigateur()) return; vu = true; rates = 0; garde = setInterval(function () { if (vu) { vu = false; rates = 0; } else if (++rates === 2) { absent = true; relacher(); couper(false); } }, 250); }
+    function relacher() { clearInterval(garde); garde = 0; }
+    function revenir() { absent = false; g.t = max(0, g.ctx.currentTime - 0.03); g.dtCumul = 0; rendreLeSon(); }
     function surReglages(ev) {
       var cle = ev && ev.detail ? ev.detail.cle : ''; if (mort || (cle && cle !== 'son' && cle !== 'volume')) return;
       if (!sonActif()) { couper(false); return; }
-      if (g || assurer()) { if (!enPause) { contexte(true); rendreLeSon(); } }
+      if (g || assurer()) { if (!enPause) { contexte(true); if (!absent) rendreLeSon(); } }
     }
     function surGeste() { if (!mort && !enPause && !muet && sonActif()) { if (!g) assurer(); else if (!donne && !sons && g.ctx.state !== 'running') contexte(true); } }
     var ECOUTES = ['pointerup', 'touchend', 'keydown'], Q = {
       maj: function (v, dt, camera) {
-        if (mort || muet || enPause || !v || (!g && !assurer()) || !branche || g.ctx.state !== 'running') return;
+        if (mort || muet || enPause || !v || (!g && !assurer())) return;
+        vu = true; tImage = maintenant(); if (absent) revenir(); if (!garde) surveiller();
+        if (!branche || g.ctx.state !== 'running') return;
         try { g.maj(v, nb(dt, 1 / 60), camera, g.ctx.currentTime); } catch (e) { if (!avant++ && typeof console !== 'undefined') console.warn('quad-sons', e); }
       },
       autre: function (k, w, camera) { if (!g || mort || enPause || !branche || g.t < 0) return; try { g.autre(k, w, g.ctx.currentTime); } catch (e) { if (!avant++ && typeof console !== 'undefined') console.warn('quad-sons', e); } },
@@ -1057,14 +1091,14 @@
         if (!aCle(TABLES, nom) || TABLES[nom].boucle || mort || enPause || (!g && !assurer()) || g.ctx.state !== 'running') return false; p = p || {};
         return g.lancer(nom, g.ctx.currentTime + 0.003 + borne(nb(p.delai, 0), 0, 5), borne(nb(p.volume, 0.6), 0, 1.4), borne(nb(p.hauteur, 1), 0.25, 4), borne(nb(p.pan, 0), -1, 1));
       },
-      reglages: function (r) { r = r || {}; if (r.volume !== undefined) { force = borne(nb(+r.volume, 1), 0, 1); rendreLeSon(); } if (r.heure !== undefined) o.heure = r.heure; if (r.meteo) o.meteo = r.meteo; if (r.ambiance !== undefined) o.ambiance = r.ambiance; if (r.sol) o.sol = r.sol; if (g) { g.heure = nb(o.heure, g.heure); g.meteo = o.meteo || g.meteo; g.volumeLieu = borne(nb(+o.ambiance, 1), 0, 1); if (r.sol) g.sol = r.sol; } return Q; },
+      reglages: function (r) { r = r || {}; if (r.volume !== undefined) { force = borne(nb(+r.volume, 1), 0, 1); if (!absent) rendreLeSon(); } if (r.heure !== undefined) o.heure = r.heure; if (r.meteo) o.meteo = r.meteo; if (r.ambiance !== undefined) o.ambiance = r.ambiance; if (r.sol) o.sol = r.sol; if (g) { g.heure = nb(o.heure, g.heure); g.meteo = o.meteo || g.meteo; g.volumeLieu = borne(nb(+o.ambiance, 1), 0, 1); if (r.sol) g.sol = r.sol; } return Q; },
       volume: function (x) { return Q.reglages({ volume: x }); },
       pause: function (oui) {
-        oui = !!oui; if (mort || oui === enPause) return; enPause = oui;
+        oui = !!oui; if (mort || oui === enPause) return; enPause = oui; relacher(); absent = false;
         try { if (oui) { couper(false); if (g && !donne && !sons) contexte(false); } else if (g || assurer()) { if (!donne && !sons) contexte(true); g.t = max(0, g.ctx.currentTime - 0.03); g.dtCumul = 0; rendreLeSon(); } } catch (e) { rien(); }
       },
       detruire: function () {
-        if (mort) return; mort = true; clearTimeout(coupure); vivants--;
+        if (mort) return; mort = true; clearTimeout(coupure); relacher(); vivants--;
         if (navigateur()) { document.removeEventListener('gg-reglages', surReglages); ECOUTES.forEach(function (n) { document.removeEventListener(n, surGeste, true); }); }
         if (g) { var gg = g; g = null; try { gg.volume.gain.setTargetAtTime(0, gg.ctx.currentTime, 0.03); } catch (e) { rien(); } setTimeout(function () { gg.fermer(); }, 200); }
         if (!vivants) {
@@ -1072,7 +1106,7 @@
           oublierPlusTard(90);
         }
       },
-      stats: function () { return { actif: !!g && branche && !enPause, contexte: g ? g.ctx.state : 'absent', sources: g ? g.sources() : 0, crees: g ? g.crees : 0, rampes: compteur, preparation: aFaire.length, moteur: g ? g.machine.niveau : 0, id: g ? g.id : '' }; }
+      stats: function () { return { actif: !!g && branche && !enPause && !absent, contexte: g ? g.ctx.state : 'absent', sources: g ? g.sources() : 0, crees: g ? g.crees : 0, rampes: compteur, preparation: aFaire.length, moteur: g ? g.machine.niveau : 0, id: g ? g.id : '' }; }
     };
     clearTimeout(oubli); vivants++; preparer(o.vehicule || 'sanglier');
     if (navigateur()) { document.addEventListener('gg-reglages', surReglages); ECOUTES.forEach(function (n) { document.addEventListener(n, surGeste, true); }); }
@@ -1100,7 +1134,7 @@
 
   var MOD = GG.sim.quadSons = {
     creer: creer, preparer: preparer, rendre: rendre, table: table, noms: NOMS.faits.slice(), boucles: Object.keys(TABLES).filter(function (n) { return TABLES[n].boucle; }), MOTEURS: MOTEURS,
-    duree: function () { return duree; }, _Graphe: Graphe, _reponse: reponsePot, _dansLePot: dansLePot
+    duree: function () { return duree; }, pire: function () { return pire; }, _Graphe: Graphe, _reponse: reponsePot, _dansLePot: dansLePot
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = MOD;
 })(typeof self !== 'undefined' ? self : globalThis);

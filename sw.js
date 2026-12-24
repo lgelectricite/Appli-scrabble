@@ -89,6 +89,7 @@ var LEGERS = [
   'js/sim/quad-physique.js',
   'js/sim/quad-fenetre.js',
   'js/sim/quad-ponts.js',
+  'js/sim/quad-ciel.js',
   'js/sim/quad-decor.js',
   'js/sim/quad-effets.js',
   'js/sim/quad-nature.js',
@@ -96,6 +97,9 @@ var LEGERS = [
   'js/sim/quad-missions.js',
   'js/sim/quad-carte.js',
   'js/sim/quad-sons.js',
+  'js/sim/quad-ensemble.js',
+  'js/sim/quad-salon.js',
+  'js/sim/quad-finesse.js',
   'js/sim/quad-jeu.js'
 ];
 var DICO = 'gggames-dico-2';
@@ -144,6 +148,7 @@ var ASSETS = [
   'css/games/avion-console.css',
   'css/games/voiture.css',
   'css/games/quad.css',
+  'css/games/quad-salon.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
   'vendor/fonts/nunito-latin-var.woff2',

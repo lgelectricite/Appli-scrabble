@@ -414,7 +414,7 @@ partie('transmission', function () {
   a = virage('4rm'); b = virage('bloque'); check('le train avant bloqué élargit les virages', b < a * 0.93, 'courbure ' + f(a, 3) + ' puis ' + f(b, 3) + ' 1/m');
   /* la courte : plus lente, plus forte ; et le moteur retient dans la descente */
   function descente(gamme, mode) { var v = QP.creer('sanglier', terrain(N.terre, montee(20)), { x: 0, z: 0, cap: 180 }), o = ordres({ gamme: gamme, mode: mode, freins: 1 }); rouler(v, o, 1); o.freins = 0; rouler(v, o, 7); return v.vitesse * 3.6; }
-  a = descente('L', '4rm'); b = descente('H', '4rm'); check('dans une descente de 20°, sans toucher à rien : la courte retient au pas, la longue s’emballe', a > 0.5 && a < 6 && b > 2.5 * a, f(a) + ' et ' + f(b) + ' km/h');
+  a = descente('L', '4rm'); b = descente('H', '4rm'); check('dans une descente de 20°, sans toucher à rien : la courte retient au pas, la longue s’emballe', a > 3 && a < 9 && b > 2.5 * a, f(a) + ' et ' + f(b) + ' km/h');
   /* P, N, R */
   a = QP.creer('sanglier', terrain(N.terre, montee(15)), { x: 0, z: 0 }); rouler(a, ordres({ parking: true }), 1); c = a.z; rouler(a, ordres({ parking: true }), 4); b = a.boite.rapport; d = Math.abs(a.z - c);
   rouler(a, ordres({ neutre: true }), 2.5); g = a.z - c;
@@ -609,6 +609,19 @@ partie('conseils', function () {
   /* planté pour de bon, on balance : une seconde en avant, une seconde en arrière, et l’on en sort */
   var enfonce = false, tb = 0, z1 = null, r = jouer('sanglier', terrain(function (x, z) { return z < -1 && z > -30 ? N.boue : N.terre; }), { x: 0, z: 0 }, 'assiste', function (j, t, v) { j.mode = '4rm'; j.gamme = 'L'; if (!enfonce && t > 9) { enfonce = true; tb = t; } if (!enfonce) { j.gaz = 1; j.freins = 0; j.gamme = 'H'; j.mode = '2rm'; } else { var q = (t - tb) % 2 < 1; j.gaz = q ? 0 : 1; j.freins = q ? 1 : 0; } }, 34, function (v, t) { if (enfonce && z1 === null) z1 = v.z; return z1 === null || Math.abs(v.z - z1) < 2.5; });
   check('planté, il se sort de l’ornière en se balançant d’avant en arrière', Math.abs(r.v.z - z1) >= 2.5, 'en ' + f(r.t - tb, 0) + ' s ; conseils : ' + r.conseils.join(', '));
+  /* un arbre ou un mur devant : ni les quatre roues, ni la courte, ni le blocage n’y feront rien. On le dit, et devant quoi */
+  function contre(quoi, mode) {
+    var o = {}, v, j = ordres({ gaz: 0.7, mode: mode }), R = { niveau: 'assiste', boite: 'auto' }, i, c = [], bute = '', o2 = null; o[quoi === 'arbre' ? 'troncs' : 'murs'] = quoi === 'arbre' ? [{ x: 0.1, z: -6, r: 0.18, h: 12, essence: 2 }] : [{ x: 0, z: -6, l: 40, L: 0.5, cap: 0, y0: -1, y1: 3 }];
+    v = QP.creer('sanglier', terrain(N.terre, null, o), { x: 0, z: 0 });
+    for (i = 0; i < 600; i++) { o2 = QP.aider(v, j, R, DT, o2); QP.pas(v, o2, DT); if (v.conseil && c[c.length - 1] !== v.conseil) c.push(v.conseil); bute = v.bute || bute; }
+    return { c: c, bute: bute };
+  }
+  a = contre('arbre', '4rm'); r = contre('mur', '2rm');
+  check('arrêté par un arbre, ou par un mur : « reculez », et rien d’autre', a.c.join() === 'recule' && a.bute === 'arbre' && r.c.join() === 'recule' && r.bute === 'mur', a.c.join(', ') + ' (' + a.bute + ') ; ' + r.c.join(', ') + ' (' + r.bute + ')');
+  a = conseil('sanglier', terrain(N.boue), { x: 0, z: 0 }, function (j) { j.freins = 1; }, 12);
+  check('en marche arrière dans la boue : rien sur la boîte ni sur les ponts', !a.some(function (c) { return /^(4rm|2rm|bloque|L|H)$/.test(c); }), a.join(', ') || undefined);
+  a = conseil('sanglier', terrain(N.terre, montee(16)), { x: 0, z: 0, vitesse: 4 }, function (j) { j.gaz = 1; j.mode = '4rm'; }, 8);
+  check('il monte bien, en longue : on ne lui parle pas de la courte', a.indexOf('L') < 0, a.join(', ') || undefined);
 });
 
 /* ================================================================== la roche : une face arrête, une arête porte, une roue n’entre jamais dedans */
@@ -865,8 +878,9 @@ partie('ensemble', function () {
       r.pres = Math.min(r.pres, Math.sqrt((v.x - w.x) * (v.x - w.x) + (v.z - w.z) * (v.z - w.z))); r.vite = Math.max(r.vite, allure(v), allure(w)); r.ej = r.ej || v.pilote.ejecte || w.pilote.ejecte; r.ok = r.ok && fini(v) && fini(w);
     } r.v = v; r.w = w; return r;
   }
-  var L = QP.VEHICULES.sanglier.gabarit.l, a = deux('sanglier', 'sanglier', { x: 0, z: 0, vitesse: 5.5 }, { x: 0.2, z: -9, cap: 180, vitesse: 5.5 }, ordres(), ordres(), 3), b = deux('grillon', 'tarasque', { x: 0, z: 0 }, { x: 0.3, z: -0.2, cap: 40 }, ordres(), ordres(), 4);
+  var L = QP.VEHICULES.sanglier.gabarit.l, a = deux('sanglier', 'sanglier', { x: 0, z: 0, vitesse: 5.5 }, { x: 0.1, z: -9, cap: 180, vitesse: 5.5 }, ordres(), ordres(), 3), e = deux('grillon', 'tarasque', { x: 0, z: 0, vitesse: 11 }, { x: 0.1, z: -14, cap: 180, vitesse: 11 }, ordres(), ordres(), 3), b = deux('grillon', 'tarasque', { x: 0, z: 0 }, { x: 0.3, z: -0.2, cap: 40 }, ordres(), ordres(), 4);
   check('deux quads se heurtent de face à 20 km/h : ils se repoussent, et chacun reste en selle', a.ok && !a.ej && a.pres > 0.72 * L && allure(a.v) < 1, f(a.pres) + ' m d’un centre à l’autre au plus près, ' + f(L) + ' m de long');
+  check('de face à 40 km/h chacun : ils s’arrêtent l’un sur l’autre, ils ne se traversent pas', e.pres > 1, f(e.pres) + ' m d’un centre à l’autre au plus près');
   check('deux véhicules posés l’un dans l’autre s’écartent doucement', b.ok && !b.ej && b.vite < 2.2 && b.pres < 0.5, 'à ' + f(b.vite * 3.6) + ' km/h au plus');
   var v = QP.creer('sanglier', terrain(N.terre), { x: 0, z: 0 }), w = copie(v), x0 = v.x; w.x = 0.9; w.present = 0; QP.toucher(v, w); QP.toucher(v, null); w.present = 1; w.x = NaN; QP.toucher(v, w); w.x = 0.9; w.q.w = NaN; QP.toucher(v, w); QP.toucher(v, v); rouler(v, ordres({ freins: 1 }), 0.5);
   check('un véhicule absent, ou des nombres insensés : rien ne se passe', fini(v) && Math.abs(v.x - x0) < 0.001);

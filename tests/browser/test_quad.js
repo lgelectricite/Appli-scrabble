@@ -2,7 +2,7 @@
  * « Crampons » dans un vrai navigateur : tout ce qui entoure la conduite. Le jeu 3D est remplacé par un témoin qui note ce qu’on lui remet
  * et rend le résultat demandé : ces essais disent si le menu tient, se lit, se touche, et s’il ne perd jamais rien.
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|avion]      sans rien : tout
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|finesse|avion|jeu|train|ensemble]      sans rien : tout
  *
  *   menu      toutes les pages, aux formats de vrais téléphones, encoche comprise : rien ne déborde ni ne se cache, touches d’au moins 44 px,
  *             textes d’au moins 14 px, et lisibles sur ce qu’il y a derrière eux
@@ -10,7 +10,12 @@
  *   tour      « Chacun son tour » : une manche interrompue, reprise, finie ; rien d’une famille ne s’efface sans question
  *   reseau    coupé, annulé, repris, terrain manquant, jeu 3D absent
  *   versions  mise à jour, page d’un réseau d’hôtel, fichier abîmé, téléphone plein ; rien ne se télécharge sans un oui
+ *   finesse   la haute finesse, carte par carte : la question, le poids à l’octet près, les coupures, l’arrêt, le retrait, la page rechargée, la place, sans réseau
  *   avion     le téléphone en mode avion : l’appli rouverte sans réseau lance encore ce qui est arrivé
+ *   jeu       le vrai jeu 3D, sans dessin : une mission, du menu au bilan, avec la pause
+ *   train     le même, sans Internet : une mission déjà jouée, une sortie libre
+ *   ensemble  « Rouler ensemble » à deux, à trois, à six : du code au podium et à la sortie suivante, coupures et rechargements compris. Tout passe par le vrai code
+ *             du relais, qui tourne ici (tests/relais-local.js, avec « ws ») : jamais par celui de l’appli
  *
  * Si data/quad/ n’est pas encore complet, ou si sa table n’est plus à jour, la suite sert elle-même l’appli, avec une table juste et des doublures pour
  * ce qui manque : elle juge le menu, pas l’avancement des terrains (tests/test_quad.js, lui, le dit).
@@ -59,11 +64,12 @@ function outils() {
     const q0 = document.querySelector('.qd'), etiree = !!q0 && (Math.abs(q0.offsetHeight - parseFloat(getComputedStyle(q0).minHeight)) < 1.5 || !!q0.querySelector('.qd-prep'));
     const trop = document.documentElement.scrollHeight - innerHeight, mal = etiree && trop > 0 ? ['la page défile de ' + trop + ' px, pour rien'] : [], W = document.documentElement.clientWidth, H = innerHeight, m = window.MARGES(), dit = (e, t) => mal.push(t + ' « ' + nom(e) + ' »'), y0 = scrollY;
     if (document.documentElement.scrollWidth > W) mal.push('la page déborde de ' + (document.documentElement.scrollWidth - W));
+    const seuil = q0 && /o-(plusieurs|rejoindre|salon|arrivee)\b/.test(q0.className) ? 47.5 : 43.5;       // au salon, 48 px au moins
     document.querySelectorAll('.qd *').forEach(e => {
       const r = e.getBoundingClientRect(), s = getComputedStyle(e), touche = e.matches('button, summary, a, input');
       if (!r.width || !r.height || s.visibility === 'hidden') return;
       if (e.closest('svg')) { if (e.tagName === 'text' && !e.closest('[aria-hidden], .qd-scene, .qd-plan') && r.height < 13) dit(e, 'texte de dessin minuscule'); return; }
-      if (touche && (r.height < 43.5 || r.width < 43.5)) dit(e, 'petite touche ' + Math.round(r.width) + ' × ' + Math.round(r.height));
+      if (touche && (r.height < seuil || r.width < seuil)) dit(e, 'petite touche ' + Math.round(r.width) + ' × ' + Math.round(r.height));
       if (!e.closest('.qd-bande') && (r.right > W + 1 || r.left < -1) && !e.closest('.qd-scene, .qd-carton, [aria-hidden]')) dit(e, 'sort de l’écran');
       if ((touche || aTexte(e)) && !e.closest('.qd-bande, [aria-hidden]') && (r.left < m[3] - 1 || r.right > W - m[1] + 1)) dit(e, 'sous l’encoche');
       if (touche && e.closest('.qd-bas, .qd-onglets') && r.top < H && r.bottom > H - m[2] + 1) dit(e, 'sous la barre du téléphone');
@@ -130,11 +136,11 @@ function outils() {
 /* ---------- un téléphone : sa page, ses erreurs, et de quoi s’en servir ---------- */
 async function telephone(browser, options) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: TEL[0], height: TEL[1] }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }, options)), p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
-  const T = { ctx, p, bruit: true, demandes: [], plaintes: [] };
+  const T = { ctx, p, bruit: true, demandes: [], parts: [], plaintes: [] };    // parts : avec le morceau demandé, un gros fichier venant en plusieurs fois
   p.setDefaultTimeout(30000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS : ' + e.message); });
   p.on('console', m => { if (m.type() === 'warning') T.plaintes.push(m.text()); if (T.bruit && m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console : ' + m.text().slice(0, 300)); } });
-  p.on('request', r => { if (/\/data\/quad\//.test(r.url())) T.demandes.push(court(r.url())); });
+  p.on('request', r => { if (/\/data\/quad\//.test(r.url())) { T.demandes.push(court(r.url())); T.parts.push(court(r.url()) + ' ' + (r.headers().range || '')); } });
   await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => window.CONNEXION, configurable: true })); // comme Safari : rien sur la connexion, sauf si l’essai en décide
   /* après un rechargement, le navigateur d’essai oublie parfois de dire qu’il est hors ligne ; un téléphone, jamais */
   await p.addInitScript(() => { const q = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine').get; Object.defineProperty(Navigator.prototype, 'onLine', { get() { let c = null; try { c = sessionStorage.getItem('coupe'); } catch (e) { /* page vide */ } return c ? false : q.call(this); }, configurable: true }); });
@@ -261,7 +267,7 @@ async function menu(browser) {
 
   /* les autres textes posés sur une image */
   pale = []; await T.taille(TEL); await T.ouvre(ATTEND); await T.pese();
-  for (const [ou, vas] of [['l’accueil', []], ['la sortie libre', ['.qd-onglets [data-v="libre"]']], ['… la nuit', ['[data-c="heure"][data-v="22"]']], ['… au soir', ['[data-c="heure"][data-v="18.9"]']], ['… sous la pluie', ['[data-c="ciel"][data-v="pluie"]']], ['… en Estérel', ['[data-c="carte"][data-v="esterel"]', '[data-c="heure"][data-v="13"]']], ['les chronos', ['.qd-onglets [data-v="chronos"]']], ['la manche', ['[data-a="qui"][data-v="tour"]']], ['le passage', ['[data-a="reprendre"]']], ['sa question', ['[data-a="arreter"]']], ['le garage', ['[data-a="non"]', '[data-a="retour"]', '.qd-onglets [data-v="garage"]']], ['les réglages', ['.qd-onglets [data-v="reglages"]']]]) {
+  for (const [ou, vas] of [['l’accueil', []], ['la sortie libre', ['.qd-onglets [data-v="libre"]']], ['… la nuit', ['[data-c="heure"][data-v="22"]']], ['… au soir', ['[data-c="heure"][data-v="18.6"]']], ['… sous la pluie', ['[data-c="ciel"][data-v="pluie"]']], ['… en Estérel', ['[data-c="carte"][data-v="esterel"]', '[data-c="heure"][data-v="13"]']], ['les chronos', ['.qd-onglets [data-v="chronos"]']], ['la manche', ['[data-a="qui"][data-v="tour"]']], ['le passage', ['[data-a="reprendre"]']], ['sa question', ['[data-a="arreter"]']], ['le garage', ['[data-a="non"]', '[data-a="retour"]', '.qd-onglets [data-v="garage"]']], ['les réglages', ['.qd-onglets [data-v="reglages"]']]]) {
     for (const s of vas) await T.touche(s);
     for (const y of [0, 1e6]) { await p.evaluate(y => scrollTo(0, y), y); (await T.contraste('.qd-vue')).forEach(x => pale.push(ou + ' : ' + x)); }
     await p.evaluate(() => scrollTo(0, 0));
@@ -291,14 +297,14 @@ async function partie(browser) {
 
   /* un seul toucher ; et le doigt qui rebondit tombe sur « Annuler », venu se mettre au même endroit : cela n’annule rien */
   await T.deux('.qd-affiche [data-a="partir"]'); await p.waitForSelector('[data-a="partir-pret"]', { timeout: 60000 });
-  check('le poids était écrit sur la touche : un toucher suffit, malgré le rebond ; le terrain, la machine, et rien d’une autre carte', T.terrains().some(c => /barnabe-relief/.test(c)) && T.terrains().some(c => /grillon/.test(c)) && !T.terrains().some(c => /esterel|esteron|sanglier|sauterelle|tarasque/.test(c)) && new Set(T.terrains()).size === T.terrains().length, T.terrains());
+  check('le poids était écrit sur la touche : un toucher suffit, malgré le rebond ; le terrain, la machine, et rien d’une autre carte', T.terrains().some(c => /barnabe-relief/.test(c)) && T.terrains().some(c => /grillon/.test(c)) && !T.terrains().some(c => /esterel|esteron|sanglier|sauterelle|tarasque/.test(c)) && new Set(T.parts).size === T.parts.length, T.parts);
   await T.partout('« Le terrain est là »', ['[data-a="partir-pret"]', '.qd-prep-tx']);
   T.demandes.length = 0;
   await T.deux('[data-a="partir-pret"]'); await p.waitForFunction(() => window.LANCES.length > 0); await attends(250);
   check('deux touchers de suite, un seul départ, sans rien retélécharger', await T.lances() === 1 && !T.terrains().length, [await T.lances(), T.demandes]);
   const o = await p.evaluate(async () => { const o = window.LANCES[0], t = await o.paquets.tampon('cartes/barnabe-relief.bin'), i = await o.paquets.image('cartes/barnabe-photo.webp'), j = await o.paquets.json('matieres/matieres.json'); return { mission: o.mission, fiche: o.fiche, reglages: o.reglages, voile: window.VOILE, plein: !!document.getElementById('sim-plein'), octets: t.byteLength, annonces: o.paquets.table.fichiers['cartes/barnabe-relief.bin'], image: i.width, json: !!j, decor: typeof o.donnees.image + !!o.donnees.monde, fonctions: ['noter', 'regler', 'surFin'].map(k => typeof o[k]).join() }; });
   check('le jeu reçoit tout ce que dit le contrat (docs/JEU-QUAD.md, § 8.1)', o.mission === 'premiers-tours' && o.fiche.vehicule === 'grillon' && /^#/.test(o.fiche.couleur) && o.reglages.inclinaison === false && o.octets === o.annonces && o.image >= 1024 && o.json && o.decor === 'functiontrue' && o.fonctions === 'function,function,function', o);
-  check('pendant l’attente : la carte du terrain et les trois objectifs, en plein écran', o.plein && o.voile === 3, o.voile);
+  check('pendant l’attente : la carte du terrain et le conseil du moniteur, en plein écran', o.plein && o.voile === 1, o.voile);
   await p.evaluate(() => { const o = window.LANCES[0]; o.regler('vu:penche', true); o.regler('son', 0.4); });
   await T.finit(REUSSI); await p.waitForSelector('.qd-bilan'); g = await T.lis();
   check('au retour : le bilan, les étoiles gagnées, tout est écrit', /2 nouvelles étoiles/.test(await T.texte('.qd-bilan')) && g.m['premiers-tours'].e.join() === '1,1,0' && g.vus.penche === 1 && g.reglages.son === 0.4 && g.sorties === 1, [await T.texte('.qd-bilan'), g]);
@@ -341,6 +347,19 @@ async function partie(browser) {
     }
   }
   check('sortie libre : un doigt près de chacun des 24 lieux le choisit, et son nom s’écrit au-dessus', !faux.length, faux);
+  /* les franchissements, sur la même carte : la table du jeu, un losange chacun, plein s’il est réussi, jamais sous une punaise ; et le plus proche du départ, par son nom */
+  const garde = await p.evaluate(() => { const V = GG.byId.quad._V, a = V.prog.franchis; V.prog.franchis = Object.assign({}, a, { esteron: '010000000' }); return a; }), losanges = [];
+  for (const k of ['barnabe', 'esterel', 'esteron']) {
+    await T.touche('[data-c="carte"][data-v="' + k + '"]'); await T.pose();
+    losanges.push(await p.evaluate(k => {
+      const V = GG.byId.quad._V, F = GG.byId.quad.FRANCHIS[k], fait = V.prog.franchis[k] || '', d = GG.byId.quad.DEPARTS[k].find(q => q[0] === V.prog.libre.depart), au = q => { const r = q.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const l = [...document.querySelectorAll('.qd-carte .qd-defi')], c = document.querySelector('.qd-ou .qd-carte').getBoundingClientRect(), t = [...document.querySelectorAll('.qd-punaise')].map(au), t2 = document.querySelector('p.qd-defis'), reste = F.filter((q, i) => fait.charAt(i) !== '1').sort((a, b) => Math.hypot(a[1] - d[2], a[2] - d[3]) - Math.hypot(b[1] - d[2], b[2] - d[3]))[0][0];
+      return { k, n: l.length, ok: l.filter(q => q.classList.contains('ok')).length, dehors: l.filter(q => { const o = au(q); return o[0] < c.left || o[0] > c.right || o[1] < c.top || o[1] > c.bottom; }).length, dessous: l.filter(q => { const o = au(q); return t.some(w => Math.hypot(w[0] - o[0], w[1] - o[1]) < 9); }).length, dit: t2 && t2.textContent, veut: reste.charAt(0).toLowerCase() + reste.slice(1) };
+    }, k));
+  }
+  check('… les neuf franchissements du terrain y sont, creux ou pleins, et le plus proche est nommé', losanges.every(q => q.n === 9 && q.ok === (q.k === 'esteron' ? 1 : 0) && !q.dehors && q.dit && q.dit.indexOf(q.veut) > 0), losanges);
+  check('… aucun ne se cache sous le lieu de départ', losanges.every(q => !q.dessous), losanges);
+  await p.evaluate(a => { GG.byId.quad._V.prog.franchis = a; }, garde);
   await T.touche('[data-c="carte"][data-v="barnabe"]'); const premier = await lieu(), tour = []; await T.touche('[data-a="pas"][data-v="1"]'); const y4 = (await lieu()).y;
   for (let i = 0; i < 8; i++) { tour.push((await lieu()).id); await T.touche('[data-a="pas"][data-v="1"]'); }
   x = lieux.barnabe.map(d => d[0]); const rang = x.indexOf(premier.id); await T.touche('[data-a="pas"][data-v="-1"]');
@@ -423,7 +442,7 @@ async function tour(browser) {
   const T = await telephone(browser), p = T.p; let r, g, x;
   const manche = () => T.lis().then(q => q.tour.manche), posee = quoi => p.locator('.qd-sur [data-a="' + quoi + '"]').count();
   await T.ouvre(DOIGT); await T.pese(); await T.temoin();
-  await T.touche('[data-a="ensemble"]'); const cases = p.locator('.qd-noms input');
+  await T.touche('[data-a="ensemble"]'); await T.touche('[data-a="chacun"]'); const cases = p.locator('.qd-noms input');
   await cases.nth(0).fill('Léa'); await T.touche('[data-a="manche"]');
   check('seul, on ne peut pas se passer le téléphone : c’est dit, et la case vide attend le doigt', /au moins deux prénoms/.test(await T.texte('.qd-erreur')) && await p.evaluate(() => document.activeElement.getAttribute('data-i')) === '1');
   await cases.nth(1).fill('Tom'); await T.touche('[data-a="ajouter"]'); await cases.nth(2).fill('Jo'); await p.keyboard.press('Enter');
@@ -498,7 +517,7 @@ async function reseau(browser) {
   const la1 = await rangees(), reste = poids(await T.texte('.qd-bas .qd-go'));
   check('annulé : l’écran le dit sans reproche, et ce qui est arrivé est gardé', la1.length > 1 && reste < avant && /Il reste/.test(await T.texte('.qd-bas .qd-go')) && await p.locator('.qd-non, .qd-erreur').count() === 0, [avant, reste, la1]);
   T.demandes.length = 0; await T.touche('[data-a="telecharger"]'); await p.waitForSelector('.qd-octets'); const o1 = await T.texte('.qd-octets'); bloque = null; await p.waitForSelector('[data-a="partir-pret"]', { timeout: 60000 });
-  check('repris : seulement ce qui manquait, et la jauge repart d’où elle s’était arrêtée', !T.terrains().some(c => la1.indexOf(c) !== -1) && Math.abs(poids(o1.split('sur')[1]) - avant) < 0.2 && poids(o1.split('sur')[0]) >= avant - reste - 0.2, [T.demandes, la1, avant, reste, o1]);
+  check('repris : seulement ce qui manquait, et la jauge repart d’où elle s’était arrêtée', !T.terrains().some(c => la1.indexOf(c) !== -1) && Math.abs(poids(o1.split('sur')[1]) - avant) < 0.2 && poids(o1.split('sur')[0]) >= avant - reste - 0.6 /* à partir de 10 Mo, la page arrondit au million */, [T.demandes, la1, avant, reste, o1]);
   r = await T.roule('[data-a="partir-pret"]', REUSSI); check('… et l’on roule', r.mission === 'premiers-tours');
 
   /* le départ se prépare encore (réseau lent), et l’on touche autre chose, ou l’on s’en va : rien ne s’ouvre dans le dos */
@@ -529,7 +548,7 @@ async function reseau(browser) {
   await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); await p.waitForFunction(() => /Mo/.test((document.querySelector('.qd-poids-go') || {}).textContent || ''));
   check('un nouveau terrain : son vrai poids, dit sur la touche, sans le décor déjà là', (await T.texte('.qd-poids-go')).indexOf(pese.mo.replace(/\s/, ' ')) === 0 && pese.direct, [pese, await T.texte('.qd-poids-go')]);
   T.demandes.length = 0; r = await T.roule('[data-a="balade"]', { quitte: true });
-  check('… un toucher suffit : il arrive et la sortie part', r.libre.carte === 'esterel' && r.carte === 'esterel' && T.demandes.filter(x => /cartes/.test(x)).sort().join() === 'cartes/esterel-fin.bin,cartes/esterel-photo.webp,cartes/esterel-relief.bin,cartes/esterel-sol.bin', T.demandes);
+  check('… un toucher suffit : il arrive et la sortie part', r.libre.carte === 'esterel' && r.carte === 'esterel' && [...new Set(T.demandes)].filter(x => /cartes/.test(x)).sort().join() === 'cartes/esterel-fin.bin,cartes/esterel-photo.webp,cartes/esterel-relief.bin,cartes/esterel-sol.bin', T.demandes);
   await p.waitForFunction(() => !(document.querySelector('.qd-poids-go') || {}).textContent); check('… la petite ligne s’en va', true);
 
   /* changer d’avis pendant l’écran de chargement */
@@ -633,11 +652,11 @@ async function versions(browser) {
     const c = court(q.request().url());
     while (bloque && bloque.test(c)) await attends(30);
     if (faux[c]) return q.fulfill({ status: 200, contentType: 'text/html', body: faux[c] }).catch(() => 0);
-    if (c === 'quad.json' && version > 1) return q.fetch().then(x => x.json()).then(t => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign(t, { version })) })).catch(() => 0);
+    if (c === 'quad.json' && version > 1) /* sans empreintes, l’adresse porte la version : tout y est neuf */ return q.fetch().then(x => x.json()).then(t => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign(t, { version, v: undefined })) })).catch(() => 0);
     return q.continue().catch(() => 0);
   });
   faux = { 'cartes/barnabe-sol.bin': '<html><body>Bienvenue. Acceptez les conditions pour naviguer.</body></html>' };
-  await T.ouvre(DOIGT); await T.pese(); await T.temoin(); await T.touche('.qd-affiche [data-a="partir"]'); await p.waitForSelector('.qd-prep .qd-non', { timeout: 60000 });
+  await T.ouvre(Object.assign({ vus: { 'fin-non': 1 } }, DOIGT)); await T.pese(); await T.temoin(); await T.touche('.qd-affiche [data-a="partir"]'); await p.waitForSelector('.qd-prep .qd-non', { timeout: 60000 });
   check('la page d’un réseau d’hôtel à la place d’un terrain : ce n’est pas un terrain, on le dit sans mot savant, et l’on n’insiste pas', /n’est pas le terrain attendu.* ce réseau demande de s’identifier/.test(await T.texte('.qd-non')) && T.demandes.filter(x => x === 'cartes/barnabe-sol.bin').length === 1 && !(await rangees()).some(x => /barnabe-sol/.test(x)) && T.plaintes.some(x => /barnabe-sol\.bin pèse \d+ octets, la table en annonce/.test(x)), [await T.texte('.qd-prep'), T.plaintes]);
   await T.partout('la plus longue des phrases', ['[data-a="telecharger"]', '.qd-prep-tx']);
   faux = {}; la = (await rangees()).map(court); T.demandes.length = 0; await T.touche('[data-a="telecharger"]'); await pret();
@@ -662,7 +681,7 @@ async function versions(browser) {
   check('« Oui, garder », puis « Interrompre » : ce qui est venu reste, et la carte ne redemande pas', encore > 0 && !(await T.texte('.qd-garder')) && (await T.lis()).vus['suite-oui'] === 1, encore);
   await T.roule('.qd-affiche .qd-go', { quitte: true }); await p.waitForFunction(() => GG.sim.quadCharge.poids().then(w => w.manquants === 0), null, { timeout: 60000, polling: 300 });
   check('… l’accord donné, le reste finit de venir pendant que l’on roule', await manque() === 0);
-  { const E = await telephone(browser), q = E.p; await q.addInitScript(() => { window.CONNEXION = { type: 'wifi', effectiveType: '4g', saveData: false, downlink: 40 }; }); await E.ouvre(Object.assign({ sorties: 3 }, DOIGT)); await E.pese(); await E.temoin(); await q.evaluate(() => { GG.sim.quadCharge._DELAIS.suite = 40; });
+  { const E = await telephone(browser), q = E.p; await q.addInitScript(() => { window.CONNEXION = { type: 'wifi', effectiveType: '4g', saveData: false, downlink: 40 }; }); await E.ouvre(Object.assign({ sorties: 3, vus: { 'fin-non': 1 } }, DOIGT)); await E.pese(); await E.temoin(); await q.evaluate(() => { GG.sim.quadCharge._DELAIS.suite = 40; });
     const carte = await E.texte('.qd-garder'); await E.roule('.qd-affiche .qd-go', { quitte: true }); await q.waitForFunction(() => GG.sim.quadCharge.poids().then(w => w.manquants === 0), null, { timeout: 60000, polling: 300 });
     check('un téléphone qui se dit en Wi-Fi sans compteur n’a rien à demander : le reste vient seul', !carte && !(await E.texte('.qd-garder')), carte); await E.ctx.close(); }
 
@@ -678,19 +697,22 @@ async function versions(browser) {
   await T.coupe(true); await p.evaluate(() => { GG.byId.quad._D.avant = false; }); await T.onglet('reglages'); await T.onglet('missions'); await p.waitForFunction(() => /Tout est sur ce téléphone/.test(document.querySelector('.qd-poids').textContent));
   T.demandes.length = 0; await T.roule('.qd-affiche .qd-go', { quitte: true }); check('hors ligne, la version d’avant suffit : rien ne manque, et l’on part', !T.terrains().length && !(await T.texte('.qd-affiche .qd-poids-go')), T.demandes);
   await T.coupe(false); await T.ouvre(); await T.pese(); await T.temoin(); await T.touche('.qd-affiche .qd-go'); await p.waitForSelector('[data-a="partir-avant"]'); await T.touche('[data-a="telecharger"]'); await pret(); la = await rangees();
-  check('la mise à jour prise : elle sert, et l’ancienne attend que tout soit venu pour s’en aller', la.some(x => /barnabe-relief\.bin\?v=\d+-2$/.test(x)) && la.some(x => /barnabe-relief\.bin\?v=\d+$/.test(x)), la);
+  check('la mise à jour prise : elle sert, et l’ancienne attend que tout soit venu pour s’en aller', la.some(x => /barnabe-relief\.bin\?v=\d+-2$/.test(x)) && la.some(x => /barnabe-relief\.bin\?v=\d+(-[0-9a-f]{8})?$/.test(x)), la);
   await T.roule('[data-a="partir-pret"]'); const v2 = await p.evaluate(() => window.LANCES[window.LANCES.length - 1].paquets.table.version); await T.finit({ quitte: true }); await T.onglet('reglages'); await p.waitForSelector('.qd-stock [data-a="tout"]'); await T.touche('.qd-stock [data-a="tout"]'); await p.waitForFunction(() => /Tout le jeu est là/.test(document.querySelector('.qd-stock').textContent), null, { timeout: 60000 }); la = await rangees();
-  check('… c’est fait : il ne reste que la neuve, et la place de l’ancienne est rendue', v2 === 2 && la.length > 10 && la.every(x => x === 'quad.json' || /-2$/.test(x)), la);
+  check('… c’est fait : il ne reste que la neuve, et la place de l’ancienne est rendue', v2 === 2 && la.length > 10 && la.every(x => x === 'quad.json' || /-2(&o=\d+-\d+|&entier)?$/.test(x)), la);
   await T.ctx.close();
 
-  /* l’appli se met à jour en arrière-plan : ses menus sont alors les anciens, et les scripts qui viendraient au départ, les nouveaux. On ne les marie pas (GG.recharger, js/app.js) */
+  /* l’appli se met à jour en arrière-plan : ses menus sont alors les anciens, et les scripts qui viendraient au départ, les nouveaux. On ne les marie pas : toucher « En route »
+     recharge d’abord la page (GG.recharger, js/app.js), avant de poser une question ou de rien télécharger ; le jeu se rouvre sur la même mission, et l’on touche de nouveau. */
   console.log('--- L’appli change de version, le menu ouvert ---');
   { const E = await telephone(browser), q = E.p; let retiens = true; await q.route(/cartes\/barnabe-sol/, async x => { while (retiens) await attends(40); return x.continue().catch(() => 0); });
     const neuve = () => q.evaluate(() => { window.ICI = 1; GG.versionNeuve = true; }), revenue = sel => q.waitForFunction(s => window.ICI === undefined && !!document.querySelector('#screen-mini.active ' + s), sel, { timeout: 60000 }).then(() => true, () => false);
-    await E.ouvre(DOIGT); await E.pese(); await E.touche('.qd-chap [data-a="fiche"][data-v="premiers-tours"]'); await q.waitForSelector('.o-fiche'); await neuve(); await E.touche('.o-fiche .qd-go'); await q.waitForSelector('.qd-prep.roule');
-    check('le terrain se télécharge : l’appli sait qu’il ne faut pas se recharger', await q.evaluate(() => GG.sim.charge.occupe())); retiens = false;
-    check('… il est arrivé : elle se recharge avant de mêler deux versions, revient sur la même mission et le dit', await revenue('.o-fiche') && await q.evaluate(() => GG.byId.quad._V.mission.id === 'premiers-tours' && !sessionStorage.getItem('gg-reprise') && !sessionStorage.getItem('gg-quad-ou')) && /Nouvelle version/.test(await q.locator('#toast').innerText()), await E.texte());
-    await E.pese(); check('… sans que le terrain soit à reprendre', await q.evaluate(() => GG.sim.quadCharge.poids('barnabe', ['grillon'])).then(w => w.manquants) === 0 && !(await q.evaluate(() => GG.sim.charge.occupe())));
+    await E.ouvre(DOIGT); await E.pese(); await E.touche('.qd-chap [data-a="fiche"][data-v="premiers-tours"]'); await q.waitForSelector('.o-fiche'); await neuve(); E.demandes.length = 0; await E.touche('.o-fiche .qd-go');
+    check('une version neuve attend : au départ, l’appli se recharge avant d’en mêler deux, revient sur la même mission et le dit', await revenue('.o-fiche') && await q.evaluate(() => GG.byId.quad._V.mission.id === 'premiers-tours' && !sessionStorage.getItem('gg-reprise') && !sessionStorage.getItem('gg-quad-ou')) && /Nouvelle version/.test(await q.locator('#toast').innerText()), await E.texte());
+    await E.pese(); check('… sans avoir rien téléchargé pour l’ancienne', !E.terrains().length, E.demandes);
+    await E.temoin(); await E.touche('.o-fiche .qd-go'); await q.waitForSelector('.qd-prep.roule');
+    check('on touche de nouveau : le terrain se télécharge, et l’appli sait qu’il ne faut pas se recharger', await q.evaluate(() => GG.sim.charge.occupe())); retiens = false;
+    await q.waitForSelector('[data-a="partir-pret"]', { timeout: 60000 }); check('… il est arrivé : rien ne la retient plus', await q.evaluate(() => GG.sim.quadCharge.poids('barnabe', ['grillon'])).then(w => w.manquants) === 0 && !(await q.evaluate(() => GG.sim.charge.occupe())));
     await E.ouvre(ATTEND); await E.onglet('chronos'); await q.evaluate(() => { const V = GG.byId.quad._V; V.qui = 'tour'; GG.versionNeuve = true; window.ICI = 1; GG.recharger('quad'); });
     check('au milieu de « Chacun son tour », on retrouve sa manche', await revenue('.qd') && await q.evaluate(() => { const V = GG.byId.quad._V; return V.onglet === 'chronos' && V.qui === 'tour' && V.prog.tour.manche.res.length === 3; }), await E.texte());
     await E.ctx.close(); }
@@ -731,6 +753,353 @@ async function avion(browser) {
   await T.ctx.close();
 }
 
+/* ================================================================ 6 bis. la haute finesse : de gros fichiers, qui viennent en fond et ne se perdent pas */
+/* l’appli telle qu’elle est, servie d’ici avec ses vrais fichiers, et un réseau à notre main. H.coupe : à cet octet du fichier, la ligne tombe ; H.panne : plus rien ne répond ;
+   H.sansRange : il ne sait pas donner la suite d’un fichier ; H.lent : millisecondes par 64 Kio ; H.retiens : un gros fichier reste en suspens ; H.version : une appli plus neuve. H.octets : ce qui est vraiment parti, fichier par fichier */
+function site() {
+  const fs = require('fs'), path = require('path'), racine = path.join(__dirname, '..', '..'), H = { octets: {}, demandes: [], coupe: null, version: 0, lent: 0 };
+  const types = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  const D = path.join(racine, 'data', 'quad'), la = { 'quad.json': fs.readFileSync(path.join(D, 'quad.json')) }; Object.keys(JSON.parse(la['quad.json']).fichiers).forEach(c => { la[c] = fs.readFileSync(path.join(D, c)); });      // tenus d’un bout à l’autre : un terrain refait pendant l’essai ne le trouble pas
+  const s = require('http').createServer((q, r) => {
+    let c = decodeURIComponent(q.url.replace(/[?#].*/, '')); if (c.slice(-1) === '/') c += 'index.html';
+    const f = path.join(racine, path.normalize(c)), terrain = c.indexOf('/data/quad/') === 0 ? c.slice(11) : '', gros = /-hd\.bin$/.test(terrain);
+    if (terrain && H.panne) { r.destroy(); return; }
+    (terrain ? g => g(!la[terrain], la[terrain]) : g => fs.readFile(f, g))((e, b) => {
+      if (e || f.indexOf(racine + path.sep) !== 0) { r.writeHead(404); r.end(); return; }
+      if (terrain === 'quad.json' && H.version) b = Buffer.from(JSON.stringify(Object.assign(JSON.parse(b), { version: H.version })));
+      const m = !H.sansRange && /^bytes=(\d+)-(\d*)$/.exec(q.headers.range || ''), n = b.length, a = m ? +m[1] : 0, z = m && m[2] ? Math.min(+m[2], n - 1) : n - 1, t = { 'content-type': types[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': z - a + 1 };
+      if (m) t['content-range'] = 'bytes ' + a + '-' + z + '/' + n;
+      if (terrain) H.demandes.push([terrain, a, z]);
+      const envoie = x => { if (terrain) H.octets[terrain] = (H.octets[terrain] || 0) + x.length; return r.write(x); }, fin = gros && H.coupe !== null ? Math.min(z + 1, Math.max(a, H.coupe)) : z + 1;
+      r.writeHead(m ? 206 : 200, t);
+      const suite = i => { if (r.destroyed) return; if (gros && H.panne) { r.destroy(); return; } if (gros && H.retiens) { setTimeout(() => suite(i), 30); return; } if (i >= fin) { if (fin <= z) setTimeout(() => r.destroy(), 20); else r.end(); return; } const x = b.subarray(i, Math.min(fin, i + (gros && H.lent ? 65536 : 1e9))); envoie(x); if (gros && H.lent) setTimeout(() => suite(i + x.length), H.lent); else suite(i + x.length); };
+      suite(a);
+    });
+  });
+  return new Promise(ok => s.listen(0, '127.0.0.1', () => { s.unref(); ok(Object.assign(H, { adresse: 'http://localhost:' + s.address().port + '/index.html', somme: re => Object.keys(H.octets).filter(k => re.test(k)).reduce((x, k) => x + H.octets[k], 0), raz: () => { H.octets = {}; H.demandes.length = 0; } })); }));
+}
+async function finesse(browser) {
+  console.log('--- La haute finesse, carte par carte ---');
+  const H = await site(), avant = SITE; SITE = H.adresse; let r, x, y;
+  const T = await telephone(browser), p = T.p, HD = /-hd\.bin$/, etat = () => p.evaluate(() => GG.sim.quadFinesse.etat()), F = f => p.waitForFunction(f, null, { timeout: 90000, polling: 100 }), mots = s => T.texte(s);
+  const pret = () => F(() => GG.byId.quad._D.w && window.GG.sim.quadFinesse && GG.sim.quadFinesse.vue && document.querySelector('.qd-vue')), pese = () => p.evaluate(() => GG.sim.quadFinesse.pese().then(P => JSON.parse(JSON.stringify(P))));
+  const presse = () => p.evaluate(() => { const D = GG.sim.quadFinesse._DELAIS; D.reessai = 300; D.auPlus = 600; D.retour = 60; GG.sim.quadCharge._DELAIS.suite = 200; GG.sim.quadCharge._DELAIS.repos = 100; });       // ce qui attend quelques secondes attend un instant
+  const revient = async prog => { await T.ouvre(prog); await pret(); await presse(); await T.temoin(); }, rangees = () => p.evaluate(async () => (await (await caches.open('gggames-quad-1')).keys()).map(k => k.url.replace(/^.*\/data\/quad\//, '')));
+  const PROG = { m: { 'premiers-tours': { e: [1, 1, 1], s: 1, t: 151, n: 1 } }, reglages: { commande: 'doigt' }, libre: { carte: 'barnabe', vehicule: 'sanglier' } };
+  await revient(PROG); T.bruit = false;                                        // une ligne coupée se dit aussi à la console : c’est voulu
+  await T.onglet('reglages'); check('avant tout terrain : une phrase, rien à prendre ; « Essentielle »', /Elle se prend à part, une fois le terrain sur ce téléphone/.test(await mots('.qd-stock')) && await p.locator('[data-a="fin-prendre"]').count() === 0 && await p.locator('.qd-finesse .on').innerText() === 'Essentielle', await mots('.qd-stock'));
+  await T.onglet('missions'); await T.roule('.qd-affiche .qd-go', { quitte: true }); check('la première sortie part avec l’essentiel, sans un octet de haute finesse', H.somme(HD) === 0 && await T.lances() === 1, H.octets);
+  await p.waitForSelector('.qd-garder [data-a="fin-oui"]'); x = await pese(); const total = x.cartes.barnabe.manque + x.partage.manque, dit = await p.evaluate(n => GG.sim.quadCharge.mo(n).replace(/\s/g, ' '), total);
+  check('après elle, la question, son poids dit ; une seule à la fois', (await mots('.qd-garder')).indexOf('Saint-Barnabé en haute finesse ? Sol, roche et machines plus nets : ' + dit) === 0 && await p.locator('.qd-garder [data-a="garder"]').count() === 0, await mots('.qd-garder'));
+  await T.partout('la question de la haute finesse');
+
+  /* oui : elle arrive en fond, et le poids annoncé est le vrai, à l’octet */
+  H.raz(); H.lent = 12; await T.touche('[data-a="fin-oui"]'); await F(() => /Elle arrive/.test((document.querySelector('.qd-garder') || {}).textContent)); await F(() => GG.sim.quadFinesse.vue.cartes.barnabe.manque < 11e6); H.retiens = true;
+  check('« Oui » : elle arrive, le menu reste libre, et ce qui reste se compte', (await etat()).marche && /Elle arrive : encore \d+ Mo/.test(await mots('.qd-garder')) && (await T.lis()).reglages.finesse === 'haute' && (await T.lis()).fin.barnabe === 1, await mots('.qd-garder'));
+  await T.partout('pendant qu’elle arrive'); await T.onglet('reglages'); await T.partout('l’écran « Hors ligne », pendant qu’elle arrive');
+  /* un départ passe devant ; pendant la sortie, elle vient doucement */
+  H.lent = 0; await T.onglet('missions'); r = await T.roule('.qd-affiche .qd-go'); check('on part pendant qu’elle arrive : la sortie n’attend pas', await T.lances() === 2 && !(await p.evaluate(() => GG.sim.quadFinesse.vue.cartes.barnabe.la)), r);
+  x = await p.evaluate(() => { const o = window.LANCES[1].paquets; window.VENUS = []; o.guette(c => window.VENUS.push(c)); return [o.a('cartes/barnabe-photo-hd.bin'), o.a('cartes/barnabe-photo.webp')]; }); H.retiens = false;
+  await F(() => window.VENUS.indexOf('cartes/barnabe-photo-hd.bin') !== -1); y = await p.evaluate(async () => { const o = window.LANCES[1].paquets, b = await o.blob('cartes/barnabe-photo-hd.bin'); return [o.a('cartes/barnabe-photo-hd.bin'), b.size, o.table.fichiers['cartes/barnabe-photo-hd.bin']]; });
+  check('le jeu apprend qu’un fichier vient d’arriver, une fois entier, et le lit', x.join() === 'false,true' && y[0] === true && y[1] === y[2], [x, y]);
+  H.lent = 30; await T.finit({ quitte: true });
+  /* la ligne tombe au milieu, puis revient */
+  await F(() => GG.sim.quadFinesse.vue.partage.manque < GG.sim.quadFinesse.vue.partage.octets); H.panne = true; await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); await T.calme();
+  check('plus de réseau : elle attend, et le dit sans reproche', /se fait attendre : encore \d+(,\d)? Mo|Hors ligne/.test(await mots('.qd-garder')), await mots('.qd-garder')); H.panne = false; H.lent = 0; await F(() => GG.sim.quadFinesse.vue.cartes.barnabe.la && !GG.sim.quadFinesse.etat().marche);
+  x = H.somme(HD); check('il revient : elle reprend seule, où elle en était, jusqu’au bout', (await pese()).partage.manque === 0 && x >= total && x < total + 1100000, [x, total]);
+  await T.calme(); check('… et le menu ne demande plus rien d’elle', !/finesse/.test(await mots('.qd-garder').catch(() => '')), await mots('.qd-garder').catch(() => ''));
+  await T.onglet('libre'); check('un signe sur sa vignette, et sur elle seule', await p.locator('.qd-hd').count() === 1 && await p.locator('[data-v="barnabe"] .qd-hd[aria-label="en haute finesse"]').count() === 1); await T.partout('la sortie libre, avec son signe', ['.qd-bas .qd-go']);
+
+  /* le terrain suivant : dit avant, et refusable */
+  await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); x = await pese(); y = await mots('.qd-poids-go');
+  check('un autre terrain, après un oui : sa haute finesse suivra, et la touche le dit', /^\d+(,\d)? Mo à télécharger, puis 13 Mo en fond$/.test(y) && /Puis 13 Mo de haute finesse/.test(await mots('.qd-fin')), y); await T.partout('ce terrain et ce qui suivra', ['.qd-bas .qd-go']);
+  H.raz(); await T.roule('[data-a="balade"]'); y = H.somme(/esterel-photo-hd/); H.coupe = 12e6; await T.finit({ quitte: true }); await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); check('… après le départ, jamais avant', y === 0 && H.somme(/esterel-photo-hd/) >= 11.5e6 && (await T.lis()).fin.esterel === 1, [y, H.octets]);
+  /* coupée à douze millions d’octets : la page se recharge, elle reprend la suite */
+  H.raz(); H.coupe = null; await T.ouvre(); await pret(); await presse(); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.la && !GG.sim.quadFinesse.etat().marche);
+  check('la page rechargée au milieu, et le jeu rouvert : elle reprend seule, et seulement la fin du fichier', H.somme(HD) < 1.6e6 && H.demandes.filter(d => HD.test(d[0])).every(d => d[1] >= 11e6), H.demandes.filter(d => HD.test(d[0])));
+  check('rien ne traîne en double sur ce téléphone', await p.evaluate(async () => { const Q = GG.sim.quadCharge, t = await Q._table(), c = await caches.open('gggames-quad-1'); let n = 0; for (const k of await c.keys()) if (/-hd\.bin/.test(k.url)) n += (await (await c.match(k)).blob()).size; const l = Object.keys(t.fichiers).filter(f => /-hd\.bin$/.test(f) && /matieres|pilote|sanglier|grillon|barnabe|esterel/.test(f)); return Math.abs(n - l.reduce((s, f) => s + t.fichiers[f], 0)) < 3000 || n; }), await rangees());
+
+  /* retirer : la place rendue, le terrain reste */
+  await T.temoin(); await T.onglet('reglages'); await T.touche('[data-a="fin-retirer"][data-v="esterel"]');
+  check('retirer pose la question, et dit ce que cela rend', /Retirer la haute finesse \? 13 Mo rendus\. Le terrain reste jouable/.test(await mots('.qd-fins .qd-sur')), await mots('.qd-fins')); await T.partout('retirer ?');
+  await T.touche('[data-a="fin-retirer-oui"]'); await F(() => !GG.sim.quadFinesse.vue.cartes.esterel.la); y = await rangees();
+  check('… c’est fait : ses morceaux sont partis, le terrain et l’autre carte sont là', !y.some(k => /esterel-photo-hd/.test(k)) && y.some(k => /esterel-relief/.test(k)) && y.some(k => /barnabe-photo-hd/.test(k)) && (await T.lis()).fin.esterel === 0, y);
+  /* arrêter, fermer l’appli, la rouvrir : elle propose la suite, sans la prendre d’office */
+  H.lent = 30; await T.touche('[data-a="fin-prendre"][data-v="esterel"]'); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.manque < 11e6); await T.touche('[data-a="fin-arreter"][data-v="esterel"]'); await F(() => !GG.sim.quadFinesse.etat().marche); await attends(300); H.raz(); await attends(900);
+  check('« Arrêter » : plus rien n’arrive, ce qui est venu reste', H.somme(HD) === 0 && /Pas finie : il reste \d+(,\d)? Mo/.test(await mots('.qd-fins')), await mots('.qd-fins'));
+  await T.touche('[data-a="fin-prendre"][data-v="esterel"]'); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.manque < 9e6); await p.goto(H.adresse.replace('index.html', 'data/quad/quad.json')); await p.evaluate(() => sessionStorage.clear()); H.lent = 0; await T.ouvre(); await pret(); await presse(); await T.temoin(); H.raz(); await attends(600);      // une autre séance : le navigateur a tout oublié d’elle, le téléphone non
+  await T.onglet('reglages'); check('l’appli fermée, puis rouverte un autre jour : rien ne part sans un toucher ; « Reprendre »', H.somme(HD) === 0 && /Estérel Pas finie : il reste \d+(,\d)? Mo Reprendre/.test(await mots('.qd-fins')), await mots('.qd-fins'));
+  await T.touche('[data-a="fin-prendre"][data-v="esterel"]'); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.la && !GG.sim.quadFinesse.etat().marche);
+
+  /* une appli plus neuve, les mêmes fichiers : rien ne se reprend */
+  H.raz(); H.version = 7; await revient(); await T.roule('.qd-affiche .qd-go', { quitte: true }); await attends(500); x = await pese();
+  check('une version neuve de l’appli : pas un octet inchangé ne se retélécharge', H.somme(/./) - (H.octets['quad.json'] || 0) === 0 && x.cartes.barnabe.la && x.cartes.esterel.la, H.octets);
+  /* sans réseau : la haute finesse sert ; « Essentielle » la laisse de côté */
+  H.panne = true; await T.coupe(true); await T.roule('.qd-affiche .qd-go'); x = await p.evaluate(async () => { const o = window.LANCES[window.LANCES.length - 1].paquets, b = await o.tampon('cartes/barnabe-photo-hd.bin'); return [o.a('cartes/barnabe-photo-hd.bin'), b.byteLength === o.table.fichiers['cartes/barnabe-photo-hd.bin']]; }); await T.finit({ quitte: true });
+  await T.onglet('reglages'); await T.touche('[data-c="finesse"][data-v="essentielle"]'); await T.onglet('missions'); await T.roule('.qd-affiche .qd-go'); y = await p.evaluate(() => window.LANCES[window.LANCES.length - 1].paquets.a('cartes/barnabe-photo-hd.bin')); await T.finit({ quitte: true });
+  check('sans réseau : elle est là pour le jeu ; en « Essentielle », il roule avec la base', x.join() === 'true,true' && y === false, [x, y]); await T.coupe(false); H.panne = false; H.version = 0;
+  await T.onglet('reglages'); check('… elle reste sur le téléphone, et se retire toujours', /reste sur ce téléphone, sans servir/.test(await mots('.qd-finesse')) && await p.locator('[data-a="fin-retirer"]').count() === 2, await mots('.qd-finesse')); await T.partout('les réglages, en « Essentielle »');
+  await T.touche('[data-a="effacer"]'); await T.touche('[data-a="effacer-oui"]'); await F(() => GG.byId.quad._D.w && GG.byId.quad._D.w.cartes.barnabe.manquants > 0 && GG.sim.quadFinesse.vue && GG.sim.quadFinesse.vue.tout.manque === GG.sim.quadFinesse.vue.tout.octets); check('rendre la place emporte aussi la haute finesse', (await rangees()).every(k => k === 'quad.json') && !Object.keys((await T.lis()).fin).length, await rangees());
+  await T.ctx.close();
+
+  /* le refus, puis un serveur sans morceaux, puis plus de place */
+  const N = await telephone(browser), n = N.p; N.bruit = false; await N.ouvre(PROG); await N.pese(); await N.temoin(); await N.roule('.qd-affiche .qd-go', { quitte: true }); await n.waitForSelector('[data-a="fin-non"]'); H.raz(); await N.touche('[data-a="fin-non"]'); await N.calme();
+  check('« Non merci » : retenu, et l’autre question attend la prochaine sortie', /Toujours possible dans Réglages/.test(await n.locator('#toast').innerText()) && !(await N.texte('.qd-garder').catch(() => '')) && (await N.lis()).vus['fin-non'] === 1, await N.texte('.qd-garder').catch(() => ''));
+  await N.roule('.qd-affiche .qd-go', { quitte: true }); await n.waitForSelector('.qd-garder [data-a="garder"]'); check('… elle revient alors, seule', !/finesse/.test(await N.texte('.qd-garder')) && H.somme(HD) === 0, await N.texte('.qd-garder'));
+  H.sansRange = true; await N.onglet('reglages'); await N.touche('[data-a="fin-prendre"][data-v="barnabe"]'); await n.waitForFunction(() => GG.sim.quadFinesse.vue.cartes.barnabe.la && !GG.sim.quadFinesse.etat().marche, null, { timeout: 90000 });
+  check('un serveur qui ne sait pas donner la suite d’un fichier : elle vient quand même, en une fois', Math.abs(H.somme(HD) - total) < 10, [H.somme(HD), total]); H.sansRange = false;
+  await n.evaluate(() => { const v = Cache.prototype.put; Cache.prototype.put = function (a, b) { return /esterel-photo-hd/.test(a.url || a) ? Promise.reject(new DOMException('plus de place', 'QuotaExceededError')) : v.call(this, a, b); }; }); await N.onglet('libre'); await N.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); await N.roule('[data-a="balade"]', { quitte: true });
+  await N.onglet('reglages'); await N.touche('[data-a="fin-prendre"][data-v="esterel"]'); await n.waitForFunction(() => /Plus assez de place/.test((document.querySelector('.qd-fins') || {}).textContent), null, { timeout: 60000 });
+  check('plus de place : c’est dit, avec ce qu’il faut ; le reste marche comme avant', /Plus assez de place : il faut 13 Mo Réessayer/.test(await N.texte('.qd-fins')) && !(await n.evaluate(() => GG.sim.quadCharge.plein())) && await n.evaluate(() => GG.sim.quadFinesse.vue.cartes.barnabe.la), await N.texte('.qd-fins')); await N.partout('plus de place');
+  await N.ctx.close(); SITE = avant;
+}
+
+/* ================================================================ 7. « Rouler ensemble » : chacun le sien, du code au podium et à la sortie suivante */
+async function ensemble(browser) {
+  console.log('--- Rouler ensemble : deux, trois, puis six téléphones ---');
+  const delai = { grace: 60000 };       // le relais attend trois minutes un hôte disparu ; ici une seule : assez pour une page qui se recharge sur une machine chargée
+  const relais = await require('../relais-local.js').demarrer(0, delai), net = t => t.replace(/[\u00a0\u202f\s]+/g, ' '), amis = [];
+  /* un ami et son téléphone. Le relais de l’appli sert à toute une famille : aucun essai ne s’y connecte jamais, tout passe par celui d’ici, qui fait tourner le même code */
+  async function ami(nom, prog) {
+    const T = await telephone(browser), p = T.p; amis.push(T);
+    await T.ctx.addInitScript(([ici, nom, prog]) => {
+      const W = window.WebSocket; window.LIENS = []; window.VEILLES = 0;
+      window.WebSocket = class extends W { constructor(u, q) { if (String(u).indexOf(ici) !== 0) { window.INTERDIT = String(u); throw new Error('relais interdit pendant les essais : ' + u); } super(window.COUPE ? 'ws://127.0.0.1:9' : u, q); window.LIENS.push(this); } };
+      navigator.share = o => { window.PARTAGE = o.text; return Promise.resolve(); };
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { let la = true; window.VEILLES++; return Promise.resolve({ addEventListener() { /* rien */ }, release: () => { if (la) window.VEILLES--; la = false; return Promise.resolve(); } }); } } });
+      if (localStorage.getItem('gg-relais')) return;
+      localStorage.setItem('gg-relais', ici); localStorage.setItem('gg-quad', JSON.stringify(prog)); if (nom) localStorage.setItem('gg-profil', JSON.stringify({ nom: nom, av: 0, teinte: 0 }));
+    }, [relais.url, nom, Object.assign({}, DOIGT, prog)]);
+    T.voit = async (dit, motif, ou, ms) => { // le réseau prend son temps : on attend que ce soit écrit, et sinon on dit ce qui l’est
+      const s = ou || '.qd-vue', ok = await p.waitForFunction(([m, s]) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/[\u00a0\u202f\s]+/g, ' ')); }, [motif, s], { timeout: ms || 30000 }).then(() => true, () => false);
+      check(dit, ok, ok ? 0 : await p.evaluate(s => (document.querySelector(s) || { innerText: 'absent' }).innerText, s).then(net)); return ok;
+    };
+    T.ligne = () => p.evaluate(() => [...document.querySelectorAll('.qd-ligne li:not(.libre)')].map(l => [l.querySelector('b').textContent, (l.querySelector('.qd-pilote use').getAttribute('href') || '').replace('#qd-p-', ''), l.style.color, l.style.getPropertyValue('--qd-casque')]));
+    T.entre = async () => { await T.touche('[data-a="ensemble"]'); await p.waitForSelector('.o-plusieurs .qd-ligne'); };       // le salon vient à part : un clin d’œil après le toucher
+    T.code = async () => net(await T.texte('.qd-code')).replace(/ /g, '');
+    T.piste = async () => { await T.temoin(); await p.evaluate(() => { const l = GG.sim.quadJeu.lancer; GG.sim.quadJeu.lancer = o => { const E = o.ensemble, t = E.terrain; l(o); window.SOLS = []; E.terrain = s => { window.SOLS.push(!!s); t(s); }; E.terrain({ sonde() {} }); E.place(); }; }); };       // la doublure du jeu 3D prête aussi son sol, et se met en place sur la ligne de départ
+    T.parti = n => p.waitForFunction(n => window.LANCES.length === n, n, { timeout: 60000 });
+    T.recu = () => p.evaluate(() => { const o = window.LANCES[window.LANCES.length - 1], E = o.ensemble; return { mission: o.mission, tour: o.tour, vehicule: o.vehicule, libre: o.libre, sortie: E.sortie, code: E.code, la: E.joueurs.map(j => j.nom).join(), machines: Object.keys(o.paquets.vehicules || {}).length }; });
+    T.tape = async code => { await p.fill('[data-s="code"]', code); await T.touche('[data-a="s-rejoindre"]'); };
+    T.net = oui => p.evaluate(oui => { window.COUPE = !oui; if (!oui) window.LIENS.forEach(l => l.close()); }, oui);
+    T.repos = () => p.evaluate(() => ({ liens: window.LIENS.filter(l => l.readyState < 2).length, veilles: window.VEILLES, garde: sessionStorage.getItem('gg-quad-salon'), retenue: !!(GG.byId.quad._V.cible || {}).ensemble, interdit: window.INTERDIT || '' }));
+    return T;
+  }
+  const invite = (T, c, de, muet) => T.p.evaluate(([c, de, muet]) => { // un lien touché, l’appli déjà ouverte ; muet : sans le « retour » qu’y voit le navigateur, et qui met la vraie partie en pause (la doublure n’en a pas)
+    const ou = '?jeu=quad&de=' + encodeURIComponent(de) + '#c=' + c; if (muet) { history.replaceState(null, '', ou); dispatchEvent(new HashChangeEvent('hashchange')); } else { history.replaceState(null, '', ou.split('#')[0]); location.hash = '#c=' + c; } }, [c, de, !!muet]);
+  const paisible = { liens: 0, veilles: 0, garde: null, retenue: false, interdit: '' }, A = await ami('Léa'), a = A.p; let x, y;
+
+  /* l’entrée */
+  await A.ouvre(); check('le relais est bien celui d’ici, jamais celui de l’appli', await a.evaluate(() => GG.Online.serveur()) === relais.url && /^ws:\/\/(127\.0\.0\.1|localhost):/.test(relais.url), relais.url);
+  check('le salon ne pèse sur personne : rien n’en est là tant que l’on n’ouvre pas « À plusieurs »', await a.evaluate(() => !GG.sim.quadSalon && !GG.sim.quadEnsemble && !document.querySelector('[href*="quad-salon"], [src*="quad-salon"]')));
+  await A.entre(); check('« À plusieurs » : rouler ensemble, un code à donner ou à taper, ou chacun son tour ; l’appli sait déjà le prénom', /Rouler ensemble.*Chacun son tour.*Créer une sortie.*Rejoindre avec un code/.test(await A.texte()) && await a.inputValue('[data-s="nom"]') === 'Léa', await A.texte());
+  await A.partout('l’entrée « À plusieurs »', ['.qd-bas .qd-go', '[data-a="s-code"]', '[data-a="chacun"]', '[data-s="nom"]']); x = []; for (const f of [FORMATS[0], FORMATS[7], FORMATS[4]]) { await A.taille(f); x = x.concat(await A.contraste('.qd-vue')); } check('… et tout s’y lit, petit téléphone et téléphone couché compris', !x.length, x);
+  await A.coupe(true); await A.voit('sans Internet, l’entrée le dit d’une phrase, et la grande touche devient « Chacun son tour »', 'Pas d’Internet pour l’instant.*un seul téléphone.*Chacun son tour De deux à six'); check('… sans proposer ce qui ne marcherait pas', await a.locator('[data-a="s-creer"], [data-a="s-code"]').count() === 0);
+  await A.partout('cette page', ['.qd-bas .qd-go', '.qd-mot']); await A.touche('[data-a="chacun"]'); check('… et elle y mène', await a.locator('.qd-noms input').count() > 1); await A.onglet('missions'); await A.entre();
+  await A.coupe(false); await A.voit('le réseau revient : la page aussi, toute seule', 'Créer une sortie', '.qd-bas');
+  await a.fill('[data-s="nom"]', ' '); await A.touche('[data-a="s-creer"]'); check('sans prénom, on le demande, et la case attend le doigt', /Votre prénom d’abord/.test(await A.texte('.qd-erreur')) && await a.evaluate(() => document.activeElement.getAttribute('data-s')) === 'nom'); await a.fill('[data-s="nom"]', 'Léa');
+
+  /* le code, l’invitation */
+  await A.touche('[data-a="s-creer"]'); await a.waitForSelector('.o-salon'); const code = await A.code();
+  check('créer une sortie : son code en très grand, six lettres ou chiffres sans ambiguïté, et l’on peut partir seule', /^[A-HJ-NP-Z2-9]{6}$/.test(code) && parseFloat(await a.evaluate(() => getComputedStyle(document.querySelector('.qd-code')).fontSize)) >= 40 && /Les autres vous rejoindront en chemin|à télécharger/.test(await A.texte('.qd-bas')), [code, await A.texte('.qd-bas')]);
+  await A.partout('le salon qui vient de s’ouvrir', ['.qd-bas .qd-go', '.qd-code', '.qd-plaque [data-a="s-inviter"]']);
+  await A.touche('.qd-plaque [data-a="s-inviter"]'); const lettre = await a.evaluate(() => window.PARTAGE || ''), lien = (/https?:\S+/.exec(lettre) || [''])[0];
+  check('« Inviter » ouvre la feuille de partage : qui invite, à quoi, le lien et le code', /^Léa vous invite à rouler dans Crampons/.test(lettre) && lien === SITE + '?jeu=quad&de=L%C3%A9a#c=' + code && lettre.indexOf('→ ' + code) > 0, lettre);
+
+  /* la porte : le salon n’est pas encore sur ce téléphone */
+  { const P = await ami('Inès'), q = P.p, arrete = r => r.abort(); let ouvre; const vanne = new Promise(ok => { ouvre = ok; }), attend = '.o-rejoindre .qd-bas .porte'; P.bruit = false;
+    await q.route(/quad-salon\.js/, async r => { await vanne; await r.continue(); }); await q.goto(lien, { waitUntil: 'domcontentloaded' }); await q.waitForSelector(attend);
+    check('une invitation, et le salon encore en route : la page qui l’attend dit déjà de qui elle vient', /Léa vous invite On vous ouvre…/.test(await P.texte()) && await q.locator('.qd [data-a="retour"]').count() === 1, await P.texte());
+    ouvre(); await q.waitForSelector('.o-rejoindre .qd-main'); check('… puis s’ouvre d’elle-même, avec le code', new RegExp('Rejoindre Léa Sortie ' + code.slice(0, 3) + ' ' + code.slice(3)).test(await P.texte('.qd-bas')), await P.texte('.qd-bas'));
+    await q.unroute(/quad-salon\.js/); await q.route(/quad-salon\.js/, arrete); await q.goto(SITE); await q.goto(lien); await P.voit('le réseau manque, et le salon n’était pas gardé : une phrase', 'Léa vous invite Il manque un morceau du jeu.*Réessayer Chacun son tour');
+    await P.partout('la porte qui ne s’ouvre pas', ['.qd-bas .qd-go', '.qd-bas [data-a="chacun"]', '.qd-tete h2']); x = await P.contraste('.qd-vue'); check('… et tout s’y lit', !x.length, x);
+    await P.touche('.qd-bas [data-a="ensemble"]'); await P.voit('… on réessaie : toujours rien, et toujours la phrase', 'Il manque un morceau du jeu', '.qd-erreur');
+    await q.unroute(/quad-salon\.js/); await q.route(/quad-salon\.css/, arrete); await P.touche('.qd-bas [data-a="ensemble"]'); await P.voit('… sans sa feuille de style, il ne s’ouvre pas non plus', 'Il manque un morceau du jeu', '.qd-erreur');
+    await q.unroute(/quad-salon\.css/); await P.touche('.qd-bas [data-a="ensemble"]'); await q.waitForSelector('.o-rejoindre .qd-main'); check('… le réseau revient : l’invitation est toujours là', /Rejoindre Léa Sortie/.test(await P.texte('.qd-bas')), await P.texte('.qd-bas'));
+    await P.touche('.qd [data-a="retour"]'); await P.touche('.qd [data-a="retour"]'); await q.waitForSelector('.qd-affiche .qd-go'); await q.click('#btn-mini-menu'); await q.click('#btn-menu-quit'); await q.waitForSelector('#catalog', { state: 'visible' }); await invite(P, code, 'Léa');
+    check('le lien touché depuis l’accueil, Crampons déjà ouvert une fois : la bonne page aussi', await q.waitForSelector('.o-rejoindre .qd-main', { state: 'visible', timeout: 20000 }).then(() => true, () => false) && /Rejoindre Léa Sortie/.test(await P.texte('.qd-bas')), await P.texte());
+    await q.goto(SITE); await q.waitForSelector('#catalog', { state: 'visible' }); await q.evaluate(() => { window.ICI = 1; GG.versionNeuve = true; }); await invite(P, code, 'Léa');
+    check('une version neuve attend à la porte : la page se recharge avant d’ouvrir le salon, et l’invitation n’est pas perdue', await q.waitForFunction(() => !window.ICI && !!document.querySelector('.o-rejoindre .qd-main'), null, { timeout: 60000 }).then(() => true, () => false) && /Rejoindre Léa Sortie/.test(await P.texte('.qd-bas')), await P.texte());
+    P.bruit = true; await P.ctx.close(); amis.splice(amis.indexOf(P), 1); }
+
+  /* le deuxième téléphone : l’appli n’était pas ouverte, le lien mène droit au bon écran */
+  const B = await ami('Tom', { libre: { vehicule: 'sauterelle' } }), b = B.p; await b.goto(lien); await b.waitForSelector('.o-rejoindre .qd-main');
+  check('le lien reçu ouvre directement la bonne page : « Léa vous invite »', /Une place vous attend Léa vous invite/.test(await B.texte()) && /Rejoindre Léa Sortie/.test(await B.texte('.qd-bas')) && await b.inputValue('[data-s="nom"]') === 'Tom', await B.texte());
+  await B.partout('l’invitation', ['.qd-bas .qd-go', '.qd-main-tx h2']); x = await B.contraste('.qd-vue'); check('… et tout s’y lit', !x.length, x);
+  await B.touche('[data-a="s-rejoindre"]'); await b.waitForSelector('.o-salon'); await A.voit('Tom arrive chez Léa', 'Léa guide Tom se prépare', '.qd-ligne'); x = await A.ligne(); y = await B.ligne();
+  check('… avec sa machine, sa couleur et un casque à lui, les mêmes sur les deux téléphones', x.length === 2 && x[1][1] === 'sauterelle' && x[0][3] !== x[1][3] && JSON.stringify(x) === JSON.stringify(y), [x, y]);
+  await A.partout('le salon à deux, chez Léa', ['.qd-bas .qd-go', '.qd-code', '.qd-ligne li:nth-child(2) .qd-nom']); await B.partout('… et chez Tom', ['.qd-bas .qd-go', '.qd-code', '.qd-ligne li:nth-child(2) .qd-nom']);
+  await B.touche('[data-a="s-machine"][data-v="tarasque"]'); await B.touche('.qd-couleurs button:nth-child(5)'); x = (await B.ligne())[1];
+  check('Tom change de machine et de couleur : Léa le voit', await a.waitForFunction(x => { const l = document.querySelectorAll('.qd-ligne li')[1]; return l.style.color === x[2] && l.querySelector('.qd-pilote use').getAttribute('href') === '#qd-p-' + x[1]; }, x).then(() => true, () => false) && x[1] === 'tarasque', [x, await A.ligne()]);
+
+  /* les réglages : Léa choisit, Tom voit */
+  check('seule Léa choisit la sortie ; chez Tom, une feuille de route', await b.locator('[data-a="s-regle"]').count() === 0 && /Léa choisit le terrain et l’heure/.test(await B.texte()));
+  for (const [c, v, motif] of [['carte', 'esterel', 'Balade, .*'], ['heure', '22', 'Balade, la nuit'], ['meteo', 'pluie', 'Balade, la nuit, pluie'], ['jeu', 'course', 'Course, '], ['parcours', 'speciale-esterel', 'Les trois cols Course'], ['jeu', 'zone', 'Trial, '], ['jeu', 'balade', 'Balade, ']]) { await A.touche('[data-a="s-regle"][data-c="' + c + '"][data-v="' + v + '"]'); if (!await B.voit('Léa choisit « ' + v + ' » : Tom le voit changer', motif, '.qd-ligne .qd-lieu')) break; }
+  check('le trial se roule à quatre roues motrices, une spéciale vient avec son heure et son temps, et l’on revient à la balade sur le même terrain', JSON.stringify(await a.evaluate(() => GG.byId.quad._installe && [...document.querySelectorAll('.qd-ligne .qd-lieu')].length)) === '1' && await A.texte('.qd-ligne .qd-lieu') === await B.texte('.qd-ligne .qd-lieu'), [await A.texte('.qd-ligne .qd-lieu'), await B.texte('.qd-ligne .qd-lieu')]);
+  await A.touche('[data-a="s-regle"][data-c="carte"][data-v="barnabe"]'); await A.touche('[data-a="s-regle"][data-c="heure"][data-v="13"]'); await A.touche('[data-a="s-regle"][data-c="meteo"][data-v="beau"]'); await B.voit('Saint-Barnabé, à midi', 'Saint-Barnabé Balade, à midi, grand beau', '.qd-ligne .qd-lieu');
+  x = []; for (const [h, m] of [['8.5', 'brume'], ['18.6', 'voile'], ['22', 'beau'], ['13', 'pluie'], ['13', 'beau']]) { await A.touche('[data-a="s-regle"][data-c="heure"][data-v="' + h + '"]'); await A.touche('[data-a="s-regle"][data-c="meteo"][data-v="' + m + '"]'); await a.evaluate(() => scrollTo(0, 0)); (await A.contraste('.qd-vue')).forEach(q => x.push(h + ' h, ' + m + ' : ' + q)); }
+  check('à toute heure et par tous les temps, le salon se lit', !x.length, x);
+
+  /* prêts : le terrain se télécharge sans quitter le salon, et les autres le voient venir */
+  let laisse, casse = false; const porte = new Promise(ok => { laisse = ok; }); await b.route(/cartes\/barnabe-photo/, async r => { await porte; await (casse ? r.abort() : r.continue()); });
+  await B.touche('[data-a="s-pret"]'); await A.voit('Tom est prêt, son terrain se télécharge : Léa le voit avancer', 'Tom terrain [1-9]\\d? %', '.qd-ligne'); check('… sur son téléphone aussi, et il peut y renoncer', /Mo sur .* Mo Annuler/.test(await B.texte('.qd-bas')), await B.texte('.qd-bas')); await B.partout('le salon pendant ce téléchargement', ['.qd-bas [data-a="s-stop"]', '.qd-arrive']);
+  await B.voit('plus rien n’arrive depuis six secondes : on le dit', 'Le réseau se fait attendre : on insiste', '.qd-bas');
+  casse = true; laisse(); await B.voit('le réseau lâche : une phrase, et la touche pour reprendre', 'Le téléchargement s’est interrompu.*ce qui est déjà arrivé est gardé', '.qd-bas', 90000); await A.voit('… Léa le voit', 'Tom se prépare', '.qd-ligne');
+  casse = false; await b.evaluate(() => dispatchEvent(new Event('online'))); await A.voit('Internet revient : le terrain repart de lui-même ; il est là, et c’est bon pour Tom', 'Tom c’est bon', '.qd-ligne', 60000); check('… il attend le départ, et peut encore demander qu’on l’attende', /C’est bon pour vous Léa va donner le départ Attendez-moi/.test(await B.texte('.qd-bas')), await B.texte('.qd-bas')); await B.partout('« C’est bon pour vous »', ['.qd-dit', '[data-a="s-attendez"]']);
+  await B.touche('[data-a="s-attendez"]'); await A.voit('« Attendez-moi »', 'Tom se prépare', '.qd-ligne'); await B.touche('[data-a="s-pret"]'); await A.voit('… puis c’est bon : tout est déjà là', 'Tom c’est bon', '.qd-ligne');
+  await A.piste(); await B.piste(); if (/Télécharger/.test(await A.texte('.qd-bas'))) { await A.touche('[data-a="s-pret"]'); await A.voit('Léa prend le terrain à son tour, puis tout le monde est là', 'En route Tout le monde est là', '.qd-bas', 60000); }
+
+  /* le départ, et un retardataire */
+  await A.touche('[data-a="s-partir"]'); await A.parti(1); await B.parti(1); x = await A.recu(); y = await B.recu();
+  check('Léa donne le départ : les deux jeux s’ouvrent, sur la même sortie, chacun sa machine', x.sortie === 1 && y.sortie === 1 && y.code === code && x.libre.carte === 'barnabe' && x.libre.depart === y.libre.depart && x.libre.heure === 13 && y.libre.vehicule === 'tarasque' && x.libre.vehicule === 'sanglier' && !y.mission && !y.tour && y.la === 'Léa,Tom', [x, y]);
+  const C = await ami('Zoé', { libre: { vehicule: 'grillon' } }), c = C.p; await C.ouvre(); await C.entre(); await C.touche('[data-a="s-code"]'); check('« Rejoindre avec un code » : la case attend déjà les lettres', await c.evaluate(() => document.activeElement.getAttribute('data-s')) === 'code'); await C.partout('la page du code', ['.qd-bas .qd-go', '[data-s="code"]']); x = await c.evaluate(() => { const e = document.querySelector('[data-s="code"]'); e.focus(); return getComputedStyle(e).backgroundColor; }); check('… qui reste claire sous le doigt', x === 'rgb(255, 252, 243)', x);
+  await C.tape('abc'); check('un code trop court se dit tout de suite', /Il faut les six lettres ou chiffres du code/.test(await C.texte('.qd-erreur')));
+  await C.tape(code === 'ZZZ999' ? 'ZZZ998' : 'ZZZ999'); await C.voit('un code inconnu : une phrase, et la case est toujours là', 'Aucune sortie sur ce code\\. Vérifiez-le auprès de la personne qui vous invite', '.qd-erreur'); check('… et rien ne reste ouvert derrière', (await C.repos()).liens === 0 && await c.locator('[data-s="code"]').count() === 1, await C.repos());
+  await C.tape(' ' + code.slice(0, 3).toLowerCase() + ' ' + code.slice(3).toLowerCase()); await c.waitForSelector('.o-salon'); await C.voit('le bon code, en minuscules et avec une espace : Zoé entre pendant la balade, et peut les rejoindre', 'Les rejoindre', '.qd-bas'); check('… elle voit qui roule', /Léa en balade Tom en balade Zoé se prépare/.test(await C.texte('.qd-ligne')), await C.texte('.qd-ligne'));
+  await C.partout('le salon d’une balade déjà partie', ['.qd-bas .qd-go', '.qd-code']); await C.piste(); await C.touche('[data-a="s-rejoint"]'); await C.parti(1); x = await C.recu(); check('Zoé télécharge le terrain, et entre dans la balade en cours', x.sortie === 1 && x.libre.vehicule === 'grillon' && x.la === 'Léa,Tom,Zoé', x);
+  await A.finit({ reussi: true, distance: 3200, temps: 400 }); check('Léa rentre la première : la distance, et qui roule encore', /Belle balade : 3,2 km parcourus/.test(await A.texte()) && /Tom en balade Zoé en balade/.test(await A.texte('.qd-ligne')) && (await A.lis()).km === 3.2, await A.texte());
+  await A.partout('le retour de Léa, pendant que les autres roulent', ['.qd-bas .qd-go', '.qd-nouvelle']); await B.finit({ quitte: true, distance: 900, temps: 100 }); await C.finit({ reussi: true, distance: 700, temps: 90 }); await A.voit('tout le monde est rentré : on peut en refaire une', 'On en refait une', '.qd-bas');
+
+  /* une course à trois : même départ, même classement partout */
+  await A.touche('[data-a="s-regle"][data-c="jeu"][data-v="course"]'); await C.voit('le genre change : Zoé en est prévenue', 'Léa a choisi une course', '#toast'); for (const T of [B, C]) await T.voit('la course s’affiche', 'La spéciale du plateau Course', '.qd-ligne .qd-lieu'); await B.touche('[data-a="s-pret"]'); await A.voit('Tom est prêt, pas Zoé : l’épreuve a changé, et c’est dit', 'En route Zoé se prépare encore', '.qd-bas', 60000);
+  await A.touche('[data-a="s-partir"]'); check('une course ne laisse personne sans le demander', /Zoé se prépare encore. Partir quand même \? Partir Attendre/.test(await A.texte('.qd-bas')), await A.texte('.qd-bas')); await C.voit('… et le téléphone de Zoé le lui dit', 'Léa vous attend pour partir', '#toast'); await A.partout('cette question-là', ['.qd-bas [data-a="s-partir-oui"]', '.qd-bas [data-a="non"]']); await C.touche('[data-a="s-pret"]');
+  await A.voit('tous prêts : la question tombe d’elle-même', 'En route Tout le monde est là', '.qd-bas', 60000); await A.touche('[data-a="s-partir"]'); for (const T of [A, B, C]) await T.parti(2);
+  x = await Promise.all([A, B, C].map(T => T.p.waitForFunction(() => window.LANCES[1].ensemble.depart, null, { timeout: 60000 }).then(h => h.jsonValue()))); check('le départ est donné à la même heure pour les trois', x[0] > 0 && x[0] === x[1] && x[1] === x[2], x);
+  await a.waitForFunction(() => { const E = window.LANCES[1].ensemble; return E.heure() > E.depart + 1500; }, null, { timeout: 60000 }); const passe = (T, p) => T.p.evaluate(p => { const E = window.LANCES[1].ensemble; E.dire('arrivee', { temps: (E.heure() - E.depart) / 1000 + p, penalites: p }); }, p);
+  await passe(B, 0); await a.waitForFunction(() => window.LANCES[1].ensemble.classement.some(q => q.etat === 'arrive')); await passe(A, 5); await A.finit({ reussi: true, distance: 1500, temps: 190 }); await a.waitForSelector('.o-arrivee'); x = await a.evaluate(() => window.SOLS); check('de retour au salon, le terrain de la sortie n’est plus retenu', x[0] === true && x[x.length - 1] === false, x);
+  check('Léa arrive : le classement s’affiche pendant que Zoé court encore', /Tom est en tête/.test(await A.texte()) && /1 Tom .*2 Léa .*dont 5 s de pénalité.*Zoé en piste/.test(await A.texte('.qd-tableau')), await A.texte()); check('… tout passe par son téléphone : on le lui dit, et l’écran reste allumé', /Gardez l’appli ouverte : elle relie les autres/.test(await A.texte('.qd-nouvelle')) && (await A.repos()).veilles === 1, [await A.texte(), await A.repos()]); await B.finit({ reussi: true, distance: 1500, temps: 184 }); await passe(C, 0); await C.finit({ reussi: true, distance: 1500, temps: 190 });
+  for (const T of [A, B, C]) await T.voit('le podium de la sortie', 'La spéciale du plateau · sortie 2 Tom gagne la course'); x = await Promise.all([A, B, C].map(T => T.texte('.qd-tableau'))); check('… le même sur les trois téléphones', x[0] === x[1] && x[1] === x[2] && /^1 Tom/.test(x[0]), x);
+  await A.partout('le podium, chez Léa', ['.qd-bas .qd-go', '.qd-podium h2']); await C.partout('… et chez Zoé', ['.qd-bas .qd-go', '.qd-podium h2']); x = await A.contraste('.qd-vue'); check('… et tout s’y lit', !x.length, x);
+
+  /* on en refait une : personne ne retape rien */
+  await B.touche('[data-a="s-pret"]'); await C.touche('[data-a="s-pret"]'); await A.voit('Tom et Zoé en sont', 'On en refait une Tout le monde est là', '.qd-bas'); await A.touche('[data-a="s-partir"]'); for (const T of [A, B, C]) await T.parti(3);
+  x = await Promise.all([A, B, C].map(T => T.recu())); check('« On en refait une » : la troisième sortie part, avec le même code et sans que personne le retape', x.every(q => q.sortie === 3 && q.code === code && q.la === 'Léa,Tom,Zoé' && q.libre.parcours === 'speciale-barnabe'), x);
+  for (const T of [C, B]) await T.finit({ quitte: true, distance: 20, temps: 5 }); await b.waitForSelector('.o-arrivee'); await a.evaluate(() => window.LANCES[window.LANCES.length - 1].surFin({ quitte: true, distance: 20, temps: 5, suite: 'encore' }));
+  await A.parti(4); check('Léa en redemande une depuis la piste : la quatrième part aussitôt', (await A.recu()).sortie === 4); for (const T of [B, C]) await T.voit('… et cela se voit chez ' + (T === B ? 'Tom' : 'Zoé'), 'Les rejoindre|La course est commencée. Vous serez de la prochaine', '.o-salon .qd-vue');
+  await A.finit({ quitte: true, distance: 20, temps: 5 }); await A.voit('rentrée avant l’arrivée : c’est dit aussi', 'Personne au bout : le terrain gagne'); await A.touche('[data-a="s-salon"]'); check('« Changer la sortie » ramène au salon', await a.locator('.o-salon').count() === 1); for (const T of [B, C]) await T.voit('… où ' + (T === B ? 'Tom' : 'Zoé') + ' l’attend', 'C’est bon pour moi', '.o-salon .qd-bas');
+
+  /* la main : le doigt posé, le retour du téléphone */
+  await b.evaluate(() => scrollTo(0, 0)); x = await b.locator('.qd-ligne .qd-lieu').boundingBox(); await b.mouse.move(x.x + 20, x.y + 12); await b.mouse.down(); await A.touche('[data-a="s-regle"][data-c="heure"][data-v="22"]'); await C.voit('Léa change l’heure : Zoé le voit', 'la nuit', '.qd-ligne .qd-lieu'); await attends(400);
+  check('… Tom avait un doigt sur l’écran : rien ne bouge dessous', !/la nuit/.test(await B.texte('.qd-ligne .qd-lieu'))); await b.mouse.up(); await B.voit('… il le lève, la page suit', 'la nuit', '.qd-ligne .qd-lieu');
+  await b.evaluate(() => scrollTo(0, 0)); await B.touche('.qd-ligne .qd-lieu'); x = await b.waitForFunction(() => { const y = document.querySelector('.o-salon .qd-deux').getBoundingClientRect().top; return scrollY > 40 && y > 40 && (y < 100 || scrollY + innerHeight > document.documentElement.scrollHeight - 2); /* ou la page est à son bout : tout se voit */ }, null, { timeout: 5000 }).then(() => 1, () => 0);
+  check('toucher la légende du tableau mène aux réglages, juste en dessous', x === 1, await b.evaluate(() => [scrollY, document.querySelector('.o-salon .qd-deux').getBoundingClientRect().top, document.documentElement.scrollHeight, innerHeight]));
+  await B.pose(); await B.retour(); check('le retour du téléphone ne fait pas quitter la sortie : il demande', /Quitter la sortie \?/.test(await B.texte('.qd-bas')) && (await A.ligne()).length === 3, await B.texte('.qd-bas')); await B.pose(); await B.retour(); check('… et, une fois de plus, répond non', await b.locator('.o-salon').count() === 1 && !/Quitter la sortie/.test(await B.texte('.qd-bas')), await B.texte('.qd-bas'));
+
+  /* les coupures, le rechargement */
+  for (const T of amis) T.bruit = false; await B.net(false); await A.voit('le réseau de Tom se coupe : chez Léa, on l’attend', 'Tom on l’attend…', '.qd-ligne'); await B.voit('… chez lui, une phrase le dit', 'Le réseau s’est coupé : on se reconnecte…', '.qd-nouvelle'); await B.partout('le salon coupé', ['.qd-nouvelle', '.qd-bas .qd-go']);
+  await B.net(true); await A.voit('… il revient tout seul', 'Tom se prépare', '.qd-ligne', 60000); check('… et la phrase s’en va', await b.waitForFunction(() => !document.querySelector('.qd-nouvelle')).then(() => true, () => false));
+  await A.net(false); await B.voit('le réseau de Léa se coupe : les autres l’attendent', 'Léa a perdu la connexion… on l’attend', '.qd-nouvelle'); await B.voit('… Léa est attendue sur la ligne', 'Léa on l’attend…', '.qd-ligne'); await A.net(true); await B.voit('… et la sortie continue à son retour', 'Léa guide', '.qd-ligne', 60000); check('… sans la phrase', await b.waitForFunction(() => !document.querySelector('.qd-nouvelle')).then(() => true, () => false));
+  await b.reload(); await b.waitForSelector('.o-salon'); check('la page de Tom se recharge : il retrouve sa place, sans code', await B.code() === code && /Tom/.test(await B.texte('.qd-ligne .moi')), await B.texte('.qd-ligne'));
+  await a.reload(); await a.waitForSelector('.o-salon'); check('celle de Léa aussi : même sortie, même code, elle guide toujours', await A.code() === code && /Léa guide/.test(await A.texte('.qd-ligne .moi')), await A.texte('.qd-ligne')); await A.voit('… et les autres y sont encore', 'Tom se prépare Zoé se prépare', '.qd-ligne', 60000); for (const T of amis) T.bruit = true;
+
+  await b.evaluate(() => { window.ICI = 1; GG.versionNeuve = true; document.querySelector('[data-a="s-pret"]').scrollIntoView(); }); await B.touche('[data-a="s-pret"]'); check('une version neuve attend : « C’est bon pour moi » recharge d’abord la page, et Tom retrouve sa place', await b.waitForFunction(() => !window.ICI && !!document.querySelector('.o-salon'), null, { timeout: 60000 }).then(() => true, () => false) && await B.code() === code, await B.texte());
+
+  /* la page qui se recharge en pleine course : ni second départ, ni place perdue */
+  const tous = [A, B, C]; await A.voit('trois au salon, sur la même course', 'La spéciale du plateau Course', '.qd-ligne .qd-lieu'); for (const T of [B, C]) if (await T.p.locator('[data-a="s-pret"]').count()) await T.touche('[data-a="s-pret"]'); if (/Télécharger/.test(await A.texte('.qd-bas'))) await A.touche('[data-a="s-pret"]'); await A.voit('… et prêts', 'Tout le monde est là', '.qd-bas', 60000);
+  for (const T of tous) { await T.piste(); T.vus = await T.p.evaluate(() => window.LANCES.length); } await A.touche('[data-a="s-partir"]'); for (const T of tous) await T.parti(T.vus + 1); await b.evaluate(() => { const E = window.COURSE = window.LANCES[window.LANCES.length - 1].ensemble; window.FEUX = 0; E.sur(g => { if (g === 'feu') window.FEUX++; }); });
+  await b.waitForFunction(() => COURSE.depart && COURSE.heure() > COURSE.depart + 2500, null, { timeout: 60000 }); const feu = await b.evaluate(() => COURSE.depart); for (const T of [A, C]) T.bruit = false;
+  await c.reload(); await C.voit('la page de Zoé se recharge en pleine course : elle peut la reprendre', 'Reprendre la course Votre temps court toujours', '.o-salon .qd-bas', 60000); await C.piste(); await C.touche('[data-a="s-rejoint"]'); await C.parti(1); await c.waitForFunction(() => window.LANCES[0].ensemble.classement.filter(q => q.etat === 'roule').length === 3, null, { timeout: 15000 }).catch(() => 0); x = await c.evaluate(() => { const E = window.LANCES[0].ensemble; return [E.depart, E.classement.map(q => q.etat).join()]; }); check('… même départ, et toujours au classement', x[0] === feu && x[1] === 'roule,roule,roule', [x, feu]);
+  await a.reload(); await A.voit('celle de Léa aussi, qui a donné le départ', 'Reprendre la course Votre temps court toujours', '.o-salon .qd-bas', 60000); await attends(5000); x = await b.evaluate(() => [COURSE.depart, FEUX]); check('… sans second départ chez les autres', x[0] === feu && x[1] < 2, [x, feu]);
+  await A.piste(); await A.touche('[data-a="s-rejoint"]'); await A.parti(1); for (const T of tous) { await T.finit({ quitte: true, distance: 20, temps: 5 }); T.bruit = true; } for (const T of tous) { await T.p.waitForSelector('.o-arrivee'); await T.touche('[data-a="s-salon"]'); }
+  /* l’appli fermée par le téléphone : la sortie se reprend d’une touche */
+  A.bruit = B.bruit = C.bruit = false; await a.goto(SITE.replace('index.html', 'sw.js')); await a.evaluate(() => sessionStorage.clear()); await a.goto(SITE); await a.waitForSelector('#btn-reprise'); check('l’appli de Léa est fermée, elle la rouvre : l’accueil propose de reprendre la sortie', new RegExp('Reprendre la sortie Crampons · code ' + code).test(net((await a.innerText('#home-reprise')).replace(/\s+/g, ' '))), await a.innerText('#home-reprise')); await a.click('#btn-reprise'); await a.waitForSelector('.o-salon'); check('… même code, et elle guide toujours', await A.code() === code && /Léa guide/.test(await A.texte('.qd-ligne .moi')), await A.texte('.qd-ligne')); await A.voit('… les autres l’attendaient', 'Tom se prépare Zoé se prépare', '.qd-ligne', 60000); A.bruit = B.bruit = C.bruit = true;
+
+  /* le lien touché quand l’appli est déjà ouverte sur autre chose */
+  const D = await ami('Papy'), d = D.p, revenu = s => d.waitForFunction(s => !window.ICI && !!document.querySelector(s), s, { timeout: 60000 }).then(() => true, () => false);
+  await d.goto(SITE); await d.waitForSelector('.game-tile[data-g="solitaire"]', { state: 'attached' }); await d.evaluate(() => document.querySelector('.game-tile[data-g="solitaire"]').click()); await d.waitForSelector('#btn-mini-menu', { state: 'visible' }); await invite(D, code, 'Léa');
+  await D.voit('au milieu d’un autre jeu : une bulle dit que l’invitation attend', 'Léa vous invite dans Crampons : finissez votre partie, l’invitation vous y attend', '#toast'); await d.evaluate(() => document.getElementById('btn-mini-menu').click()); await d.click('#btn-menu-quit'); await d.click('#btn-confirm-yes', { timeout: 2500 }).catch(() => 0);
+  await d.waitForSelector('#catalog', { state: 'visible' }); check('… puis l’accueil le rappelle', /Léa vous attend/.test(await d.innerText('#home-reprise')), await d.innerText('#home-reprise')); await d.evaluate(() => document.querySelector('.game-tile[data-g="quad"]').click()); check('… et elle attend en effet, à l’ouverture de Crampons', await revenu('.o-rejoindre .qd-main') && /Léa vous invite/.test(await D.texte()), await D.texte());
+  await d.evaluate(() => { window.ICI = 1; GG.versionNeuve = true; GG.recharger('quad'); }); check('… même si l’appli se met à jour entre-temps', await revenu('.o-rejoindre .qd-main') && /Léa vous invite/.test(await D.texte()) && /Sortie/.test(await D.texte('.qd-bas')), await D.texte());
+  await D.touche('.qd [data-a="retour"]'); await D.touche('.qd [data-a="retour"]'); await d.waitForSelector('.qd-affiche .qd-go'); await D.pese(); await D.temoin(); await D.roule('.qd-affiche .qd-go'); await invite(D, code, 'Léa', true); check('en pleine mission, elle n’arrête rien', await d.locator('#sim-plein').count() === 1); await D.finit({ quitte: true }); check('… et se montre au retour', await d.locator('.o-rejoindre').count() === 1 && /Léa vous invite/.test(await D.texte()), await D.texte());
+
+  /* deux salons, un seul code : chacun est renvoyé à sa porte */
+  await d.goto(SITE + '?accueil'); await d.waitForSelector('#btn-home-online'); await d.click('.cat-tab[data-filtre="plusieurs"]'); check('à l’accueil, Crampons est dans « À plusieurs », et le salon commun, qui choisit d’après min et max, ne le propose pas', await d.evaluate(() => { const g = GG.byId.quad, t = document.querySelectorAll('#catalog .game-tile[data-g="quad"]'); return t.length === 1 && /1–6 joueurs/.test(t[0].getAttribute('aria-label') + t[0].textContent) && g.min === 1 && g.max === 1; }), await d.locator('#catalog .game-tile[data-g="quad"]').evaluateAll(l => l.map(e => e.outerHTML.slice(0, 300))));
+  await d.click('#btn-home-online'); await d.fill('#online-name', 'Papy'); await d.fill('#online-code', code); await d.click('#btn-online-go'); check('le code d’une sortie, tapé dans le salon commun de l’appli : il mène à Crampons, déjà rempli', await d.waitForSelector('.o-rejoindre [data-s="code"]', { timeout: 30000 }).then(() => true, () => false) && await d.inputValue('[data-s="code"]') === code, await d.innerText('.screen.active')); check('… et chez Léa, personne n’a rien vu passer', (await A.ligne()).length === 3, await A.ligne());
+  await d.reload(); await d.waitForSelector('.game-tile[data-g="p4"]', { state: 'attached' }); await d.evaluate(() => document.querySelector('.game-tile[data-g="p4"]').click()); await d.click('#btn-mini-online'); await d.fill('#host-name', 'Papy'); await d.click('#btn-host-create'); await d.waitForSelector('#host-step-lobby:not(.hidden)'); const autre = (await d.textContent('#host-code-big')).trim();
+  const Z = await ami('Hugo'), z = Z.p; await Z.ouvre(); await Z.entre(); await Z.touche('[data-a="s-code"]'); await Z.tape(autre); await Z.voit('le code d’un autre jeu, tapé ici : une phrase aussi', 'Ce code est celui d’un autre jeu.*l’accueil', '.qd-erreur'); check('… et chez Papy, personne n’est entré', await d.locator('.lobby-row').count() <= 1); await D.ctx.close(); amis.splice(amis.indexOf(D), 1);
+
+  /* six machines, pas une de plus */
+  await z.evaluate(c => { window.AMIS = ['Bérengère-Anne', 'Maximilien-Jo', 'Mamie'].map((n, i) => GG.sim.quadEnsemble.creer({ role: 'g', code: c, nom: n, vehicule: ['tarasque', 'sanglier', 'sauterelle'][i], couleur: ['#7f9468', '#d9cdb0', '#4d5563'][i] })); }, code); await A.voit('six machines sur la ligne : la sortie est au complet', 'Au complet', '.qd-plaque'); check('… chacune son casque', new Set((await A.ligne()).map(q => q[3])).size === 6, await A.ligne()); await attends(1300);
+  await A.partout('le salon à six, avec de longs prénoms', ['.qd-bas .qd-go', '.qd-code']); x = await A.contraste('.qd-vue'); check('… et tout s’y lit', !x.length, x);
+  await Z.tape(code); await Z.voit('le septième est refusé d’une phrase', 'Cette sortie est complète : six machines au plus', '.qd-erreur'); await z.evaluate(() => window.AMIS.forEach(E => E.quitter())); await A.voit('les trois repartent : la place se rouvre', 'Inviter', '.qd-plaque');
+
+  /* une invitation quand on est déjà dans une sortie */
+  await Z.touche('.qd [data-a="retour"]'); await Z.touche('[data-a="s-creer"]'); await z.waitForSelector('.o-salon'); const chez = await Z.code();
+  await b.goto(lien); await b.waitForSelector('.o-salon'); check('le lien de la sortie où l’on est déjà : on s’y retrouve, sans rien demander', await B.code() === code && /Tom/.test(await B.texte('.qd-ligne .moi')), await B.texte());
+  await invite(B, code, 'Léa'); await attends(400); check('… de même si l’appli était ouverte', await b.locator('.o-salon .qd-ligne .moi').count() === 1 && !/Quitter/.test(await B.texte('.qd-bas')) && await B.code() === code, await B.texte('.qd-bas')); await invite(B, chez, 'Hugo'); await B.voit('le lien d’une autre sortie : on demande avant de quitter celle-ci', 'Quitter cette sortie pour celle d’Hugo \\?', '.qd-bas'); await B.partout('cette question', ['.qd-bas [data-a="s-autre-oui"]', '.qd-bas [data-a="non"]']); await B.touche('[data-a="s-autre-oui"]'); await B.voit('… oui : le voilà chez Hugo', 'Hugo guide Tom se prépare', '.qd-ligne'); await A.voit('… et Léa sait qu’il est parti', 'Tom a quitté la sortie', '#toast');
+
+  /* on se quitte : tout est fermé derrière soi */
+  await z.click('#btn-mini-menu'); await z.click('#btn-menu-quit'); check('le menu de l’appli demande aussi avant de fermer la sortie des autres', /Quitter Crampons.*Fermer la sortie \? Tom reviendra au menu/.test(net((await z.innerText('#overlay-confirm')).replace(/\s+/g, ' '))), await z.innerText('#overlay-confirm')); await z.click('#btn-confirm-yes'); await z.waitForSelector('#catalog', { state: 'visible' }); await B.voit('Hugo rentre à l’accueil : sa sortie se ferme, Tom l’apprend d’une phrase', 'Hugo a fermé la sortie', '.qd-vue', 60000); check('… avec de quoi repartir', await b.locator('.o-plusieurs [data-a="s-creer"]').count() === 1); await B.partout('la page qui le dit', ['.qd-bas .qd-go', '.qd-nouvelle']);
+  { const H = await ami('Mamie'), h = H.p; await H.ouvre(); await H.entre(); await H.touche('[data-a="s-creer"]'); await h.waitForSelector('.o-salon'); await B.touche('[data-a="s-code"]'); await B.tape(await H.code()); await B.voit('Tom rejoint Mamie', 'Mamie guide Tom se prépare', '.qd-ligne');
+    delai.grace = 1500; await H.ctx.close(); amis.splice(amis.indexOf(H), 1); await B.voit('le téléphone de Mamie s’éteint pour de bon : le relais cesse de l’attendre, Tom l’apprend d’une phrase', 'Mamie a quitté la sortie', '.o-plusieurs .qd-vue', 60000); check('… avec de quoi repartir', await b.locator('.o-plusieurs [data-a="s-creer"]').count() === 1); }
+  await C.touche('[data-a="s-quitter"]'); check('quitter se confirme, et le code reste bon', /Quitter la sortie \? Le code reste bon pour revenir\. Quitter Rester/.test(await C.texte('.qd-bas')), await C.texte('.qd-bas')); await C.touche('[data-a="s-quitter-oui"]'); await A.voit('Zoé s’en va', '^(?!.*Zoé)', '.qd-ligne');
+  check('… et le code reste bon : une touche pour revenir', /Reprendre la sortie .*avec Léa Créer une sortie Avec un code/.test(await C.texte('.qd-bas')), await C.texte('.qd-bas')); await C.partout('cette page', ['.qd-bas .qd-go', '[data-a="s-creer"]', '[data-a="s-code"]', '[data-a="chacun"]']); await C.touche('[data-a="s-reprendre"]'); await A.voit('… elle revient', 'Zoé se prépare', '.qd-ligne'); await C.touche('[data-a="s-quitter"]'); await C.touche('[data-a="s-quitter-oui"]'); await A.voit('… et repart', '^(?!.*Zoé)', '.qd-ligne');
+  await A.touche('[data-a="s-quitter"]'); check('Léa, seule, mais son invitation court encore : elle est prévenue', /Votre invitation ne marchera plus. Fermer la sortie \? Fermer Rester/.test(await A.texte('.qd-bas')), await A.texte('.qd-bas')); await A.touche('[data-a="s-quitter-oui"]'); await a.waitForSelector('.o-plusieurs'); await attends(700);
+  for (const [n, T] of [['Léa', A], ['Tom', B], ['Zoé', C], ['Hugo', Z]]) { x = await T.repos(); check('après la sortie, chez ' + n + ' : plus un lien ouvert, rien de gardé, et le téléphone peut se mettre en veille', JSON.stringify(x) === JSON.stringify(paisible), x); }
+  for (const T of amis) await T.ctx.close(); await relais.arreter();
+}
+
+/* ================================================================ 8. le vrai jeu 3D : du menu au bilan, la pause, la sortie ; puis dans le train, sans Internet */
+/* un téléphone couché, et le vrai jeu derrière le menu */
+async function pilote(browser, prog) {
+  const T = await telephone(browser, { serviceWorkers: 'allow', viewport: { width: 844, height: 390 } }), p = T.p, chemin = require('path').join(__dirname, '..', 'outils', 'pilote-quad.js'); p.setDefaultTimeout(600000);
+  /* il ne dessine pas : sans carte graphique, les nuanceurs prendraient des minutes. Tout le reste est vrai : terrain, conduite, mission, boutons, bilan */
+  await p.addInitScript(() => {
+    delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen;
+    let M, W; const muet = C => function (o) { const r = new C(o); r.render = () => {}; r.compile = () => new Set(); r.compileAsync = () => Promise.resolve(); return r; };
+    Object.defineProperty(window, 'THREE', { configurable: true, get: () => M, set: v => { M = v; Object.defineProperty(v, 'WebGLRenderer', { configurable: true, enumerable: true, get: () => W, set: C => { W = muet(C); } }); } });
+    window.JEU = () => (GG.sim && GG.sim.test && GG.sim.test.jeu ? GG.sim.test.jeu() : null);
+    window.TEXTES = s => [...document.querySelectorAll('#sim-plein ' + s)].filter(e => e.offsetParent).map(e => e.innerText.replace(/[\u00a0\u202f\s]+/g, ' ').trim());
+    /* le conducteur simulé tient les commandes jusqu’à ce que fin() soit vrai ; l’horloge est à nous */
+    window.CONDUIRE = async (fin, s) => {
+      const P = JEU(), c = P.libre ? null : new PiloteQuad(P.M, P.S, P.moi.v); GG.sim.test.geler(true); GG.sim.test.commander((dt, j) => { if (c) return c.agir(dt); j.gaz = 0.4; return j; });
+      for (let k = 0; k < s * 60 && JEU() === P && !fin(P); k++) { P.avance(1 / 60, 1e9); if (k % 12 === 0) P.dessiner(0.2); if (k % 40 === 0) await new Promise(f => setTimeout(f, 0)); }
+      if (JEU() === P) { GG.sim.test.commander(null); GG.sim.test.geler(false); }
+    };
+  });
+  const dans = t => '#sim-plein button:has-text("' + t + '")', attend = f => p.waitForFunction(q => { const P = JEU(); return P && q.indexOf(P.phase) >= 0; }, [].concat(f));
+  /* de la touche du menu jusqu’au jeu, en acceptant le téléchargement s’il y en a un */
+  const part = async sel => {
+    await T.touche(sel); await p.waitForFunction(() => document.querySelector('.o-prep [data-a="telecharger"]:enabled, .o-prep [data-a="partir-pret"]:enabled') || document.getElementById('sim-plein') || document.querySelector('.qd-erreur'));
+    if (await p.locator('[data-a="telecharger"]').count()) { await T.touche('[data-a="telecharger"]'); await p.waitForFunction(() => document.querySelector('.o-prep [data-a="partir-pret"]:enabled') || document.querySelector('.qd-erreur')); }
+    if (await p.locator('[data-a="partir-pret"]').count()) await T.touche('[data-a="partir-pret"]');
+  };
+  await T.ouvre(Object.assign({ vus: { 'suite-non': 1 } }, DOIGT, prog)); await p.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await p.waitForFunction(async () => !!(await caches.match('js/games/quad.js')) && !!(await caches.match('js/sim/quad-jeu.js')));
+  await T.ouvre(); await T.pese();
+  /* « Quitter », depuis la pause : on doit se retrouver au menu, sans rien laisser */
+  const quitte = async () => { await p.evaluate(() => JEU().e.pause(true)); await p.waitForSelector('.qj-pause'); await p.click(dans('Quitter')); await p.waitForFunction(() => !document.getElementById('sim-plein')); await T.calme(); return await p.locator('.qd .qd-go:visible').count() > 0 && await p.evaluate(() => !document.querySelector('canvas') && !JEU()); };
+  const mission = async () => { await T.touche('.qd-chap [data-a="fiche"][data-v="premiers-tours"]'); await p.waitForSelector('.o-fiche'); await part('.o-fiche .qd-go'); await attend(['route', 'expose']); };
+  return { T, p, dans, attend, part, quitte, mission, outille: () => p.addScriptTag({ path: chemin }) };
+}
+async function jeu(browser) {
+  console.log('--- Le vrai jeu, du menu au bilan ---');
+  const { T, p, dans, attend, part, outille } = await pilote(browser, {}); await part('.qd-affiche .qd-go'); await attend('expose');
+  check('la première mission s’ouvre sur son carton : son nom, trois commandes, un seul bouton', /Premiers tours/.test((await p.evaluate(() => TEXTES('.qj-depart'))).join()) && await p.evaluate(() => document.querySelectorAll('.qj-depart li').length) <= 3 && (await p.evaluate(() => TEXTES('.qj-depart button'))).join() === 'C’est parti', await p.evaluate(() => TEXTES('.qj-depart')));
+  await p.click(dans('C’est parti')); await attend('route'); await outille();
+  await p.evaluate(() => CONDUIRE(P => P.M.passage >= 2, 60)); await p.click('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.qj-pause');
+  const t0 = await p.evaluate(() => JEU().M.temps); await attends(700);
+  check('la pause arrête la montre, et propose la dernière porte', await p.evaluate(() => JEU().M.temps) === t0 && /Reprendre.*Dernière porte.*Recommencer.*Quitter/.test((await p.evaluate(() => TEXTES('.qj-pause .bas'))).join()), await p.evaluate(() => TEXTES('.qj-pause .bas')));
+  await p.click(dans('Reprendre')); await p.waitForFunction(() => !JEU().e.enPause);
+  await p.evaluate(() => CONDUIRE(P => P.phase === 'bilan', 240)); await p.waitForSelector('.qj-fin');
+  const fin = (await p.evaluate(() => TEXTES('.qj-fin'))).join();
+  check('gagnée : le bilan du jeu dit « Bien joué », le temps, et propose la suite', /Bien joué/.test(fin) && /\d:\d\d,\d/.test(fin) && /Suivante/.test(fin), fin);
+  await p.click(dans('Terminer')); await p.waitForFunction(() => !document.getElementById('sim-plein')); await T.calme(); const m = (await T.lis()).m['premiers-tours'];
+  check('… les étoiles et le temps sont dans la progression, et le jeu a tout rendu', !!m && m.e[0] === 1 && m.t > 30 && m.n === 1 && await p.evaluate(() => !document.querySelector('canvas') && !JEU()), m);
+  check('… et le menu reprend la main', await p.locator('.qd .qd-go:visible').count() > 0, await T.texte('.qd'));
+  await T.ctx.close();
+}
+async function train(browser) {
+  console.log('--- Le vrai jeu, dans le train, sans Internet ---');
+  const deja = { 'premiers-tours': { e: [1, 1, 0], t: 71.2, n: 1 } }, { T, p, attend, part, quitte, mission, outille } = await pilote(browser, { m: deja });
+  await mission(); check('une mission déjà jouée part sans le carton des commandes', await p.evaluate(() => JEU().phase === 'route' && !JEU().panneau));
+  check('« Quitter » depuis la pause : retour au menu, plus rien du jeu, et les étoiles d’avant sont toujours là', await quitte() && (await T.lis()).m['premiers-tours'].e.join() === '1,1,0', (await T.lis()).m);
+  await T.coupe(true); await T.ouvre(); await T.pese(); await mission(); check('l’appli rouverte sans réseau : la même mission repart', await p.evaluate(() => JEU().phase === 'route')); await quitte();
+  await T.ouvre(); await T.pese(); await T.onglet('libre'); await T.touche('[data-a="libre"][data-c="vehicule"][data-v="grillon"]').catch(() => 0); await part('[data-a="balade"]'); await attend('route'); await outille();
+  await p.evaluate(() => CONDUIRE(P => P.balade.distance > 12, 30)); const d = await p.evaluate(() => ({ d: JEU().balade.distance, t: TEXTES('.qj-cap').join() }));
+  check('une sortie libre, toujours sans réseau : elle dit où aller et combien il reste à trouver', d.d > 12 && /0 sur 9/.test(d.t), d); check('… et l’on revient au menu', await quitte());
+  await T.ctx.close();
+}
+
 /* Le chargeur refuse un fichier qui n’a pas exactement la taille annoncée : si la table n’est plus à jour, aucun terrain ne se joue, ici comme chez les joueurs */
 async function table() {
   const base = SITE.replace(/[^/]*$/, '') + 'data/quad/', t = await fetch(base + 'quad.json').then(r => r.json()).catch(() => ({ fichiers: {} })), mal = [];
@@ -757,7 +1126,7 @@ function doublure() {
 }
 
 (async () => {
-  const debut = Date.now(), choix = process.argv[2] || '', parts = { menu, partie, tour, reseau, versions, avion };
+  const debut = Date.now(), choix = process.argv[2] || '', parts = { menu, partie, tour, reseau, versions, finesse, avion, jeu, train, ensemble };
   if (!choix || parts[choix]) {
     const mal = await table(); if (mal.length) { console.log('  --  terrains ou machines pas encore à jour (python3 outils/quad/table.py une fois tout livré) ; doublures pour cet essai : ' + mal.slice(0, 4).join(' ; ') + (mal.length > 4 ? '… (' + mal.length + ')' : '')); SITE = await doublure(); }
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

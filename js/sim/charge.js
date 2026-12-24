@@ -59,8 +59,8 @@
     voiture: ['outils', 'voiture-charge', 'inclinaison', 'ecran', 'commandes', 'messages', 'monde', 'decor', 'sons', 'cockpit-cadrans', 'cockpit', 'avion-meteo', 'voiture-route', 'voiture-conduite',
       'voiture-trafic', 'voiture-matieres', 'voiture-paysage', 'voiture-rue', 'voiture-modeles', 'voiture-missions', 'voiture-jeu'],
     // Crampons : ses terrains et ses véhicules viennent par quad-charge.js, chargé avec l'appli
-    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-images', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'messages', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-ponts', 'quad-decor',
-      'quad-effets', 'quad-nature', 'quad-modeles', 'quad-missions', 'quad-carte', 'quad-sons', 'quad-jeu']
+    quad: ['outils', 'inclinaison', 'quad-relief', 'quad-images', 'quad-sol', 'quad-physique', 'ecran', 'commandes', 'messages', 'monde', 'decor', 'sons', 'quad-fenetre', 'quad-ponts', 'quad-ciel', 'quad-decor',
+      'quad-effets', 'quad-nature', 'quad-modeles', 'quad-missions', 'quad-carte', 'quad-sons', 'quad-ensemble', 'quad-jeu']
   };
   function sansPostes(id) { return id === 'voiture' || id === 'quad'; } // les postes de pilotage ne servent qu'à l'avion
   // ce qu'un jeu n'attend pas : photos à plus de 18 km de sa zone. Elles arrivent plus tard, avec les tuiles fines ou au premier vol.
@@ -373,8 +373,8 @@
     'avion-urgences': 'urgences', 'avion-modeles': 'modeles', 'avion-console': 'console', 'avion-ralenti': 'ralenti', 'avion-jeu': 'avionJeu',
     'voiture-charge': 'chargeVoiture', 'voiture-route': 'route', 'voiture-conduite': 'conduite', 'voiture-trafic': 'trafic', 'voiture-matieres': 'matieres', 'voiture-paysage': 'paysage', 'voiture-rue': 'rue',
     'voiture-modeles': 'voitures', 'voiture-missions': 'missionsVoiture', 'voiture-jeu': 'voitureJeu',
-    'quad-relief': 'quadRelief', 'quad-images': 'quadImages', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-ponts': 'quadPonts', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
-    'quad-modeles': 'quadModeles', 'quad-missions': 'quadMissions', 'quad-carte': 'quadCarte', 'quad-sons': 'quadSons', 'quad-jeu': 'quadJeu' };
+    'quad-relief': 'quadRelief', 'quad-images': 'quadImages', 'quad-sol': 'quadSol', 'quad-physique': 'quadPhysique', 'quad-fenetre': 'quadFenetre', 'quad-ponts': 'quadPonts', 'quad-ciel': 'quadCiel', 'quad-decor': 'quadDecor', 'quad-effets': 'quadEffets', 'quad-nature': 'quadNature',
+    'quad-modeles': 'quadModeles', 'quad-missions': 'quadMissions', 'quad-carte': 'quadCarte', 'quad-sons': 'quadSons', 'quad-ensemble': 'quadEnsemble', 'quad-salon': 'quadSalon', 'quad-finesse': 'quadFinesse', 'quad-jeu': 'quadJeu' };
   function dejaLa(nom) { return !!(GLOBAL[nom] && GG.sim[GLOBAL[nom]]); }
   function absentsDe(noms) { return noms.filter(function (n) { return !dejaLa(n); }); }
   /* L'appli a changé de version pendant qu'on était dans un menu : ce qui est en mémoire est l'ancien, ce qui manque viendrait du nouveau.

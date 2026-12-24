@@ -24,7 +24,7 @@
  *   D.matieres = {uniformes, glsl, couche(n)}    les matières du sol, pour les roches (voir QUAD_MATIERE plus bas)
  *
  *   Objets posés dans la scène :
- *     mesh.userData.fixe = true et castShadow = false   projette dans la carte d’ombres proche, refaite tous les neuf mètres (arbres, roches, murs)
+ *     mesh.userData.fixe = true et castShadow = false   projette dans la carte d’ombres proche, refaite tous les neuf mètres, par morceaux (arbres, roches, murs)
  *     castShadow = true                                 projette à chaque image dans l’ombre fine du monde commun, à douze mètres du véhicule au plus (ce qui bouge)
  *     un groupe nommé « machine <id> » (quad-modeles.js)   posé dans la scène même : au-delà de ces douze mètres, et partout en économie, son ombre se calcule ; cinq au plus
  *
@@ -153,11 +153,11 @@
   ].join('\n');
   /*
    * La courbe de couleur. Celle du monde commun (ACES) est faite pour un paysage vu d’avion en plein jour : elle divise les tons sombres par trois à six, et un talus à l’ombre devient noir.
-   * La même ici, ombres relevées comme sur la photo d’un téléphone : deux fois plus de lumière dans le noir, rien de changé au-dessus d’un quart. three.js laisse une place libre pour cela
+   * La même ici, ombres relevées comme sur la photo d’un téléphone : deux fois plus de lumière dans le noir, rien de changé au-dessus d’un quart (1,1 et non plus 1,6 : regard() ouvre davantage au soleil, et l’ombre doit rester une ombre). three.js laisse une place libre pour cela
    * (« Custom »), dont personne d’autre dans l’appli ne se sert : les autres jeux gardent leur courbe, et la place est rendue en partant.
    */
   var TON_LIBRE = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
-  var TON = 'vec3 CustomToneMapping( vec3 color ) { return ACESFilmicToneMapping( color * ( 1.0 + 1.6 * exp( - 16.0 * toneMappingExposure / 0.6 * dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ) ); }';
+  var TON = 'vec3 CustomToneMapping( vec3 color ) { return ACESFilmicToneMapping( color * ( 1.0 + 1.1 * exp( - 16.0 * toneMappingExposure / 0.6 * dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ) ); }';
   /* deux phares, côte à côte, vus comme un seul pinceau large et bas */
   var G_PHARES_U = 'uniform vec4 uPhares;\nuniform vec3 uPharesD;';       // position dans le monde, force ; direction
   var G_PHARES = [
@@ -550,9 +550,22 @@
     '#endif',
     /* la piste, elle, se lit sur son tracé : bords d’un demi-mètre pour la terre, bande d’herbe au milieu */
     '      if ( P.d < 1.2 && P.c != Q_GOUDRON ) {',
-    '        float ff = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), h = smoothstep( - 0.30 - ff, 0.30 + ff, P.d - 0.14 - ( br.y - 0.5 ) * 0.34 - ( br.z - 0.5 ) * 0.24 );',
+    '        float ff = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), h = smoothstep( - 0.30 - ff, 0.30 + ff, P.d - 0.10 - ( br.x - 0.5 ) * 0.52 - ( br.y - 0.5 ) * 0.40 - ( br.z - 0.5 ) * 0.28 );',
     '        if ( h < 0.5 ) { b = a; a = P.c; t = h; large = 0.22; } else if ( h < 1.0 ) { b = P.c; t = 1.0 - h; large = 0.22; }',
-    '        if ( P.i == 1 && P.d < - 0.45 && br.w > 0.42 ) { b = Q_HERBE; t = 0.5 * ( 1.0 - smoothstep( 0.22, 0.62, abs( P.e ) + ( br.z - 0.5 ) * 0.36 ) ) * smoothstep( 0.42, 0.60, br.w ); }',
+    '      }',
+    '    }',
+    /*
+     * Une piste n’est pas un ruban. Le même bruit, lu en long (dix fois plus étiré que large, dans le sens de la marche) : deux bandes tassées, claires de poussière, où passent les roues ; un dos de gravier plus gros où la terre et l’herbe
+     * reviennent par plaques ; des bords que l’herbe mord. ba : bandes, dos : le milieu, fil : les traînées ; tout suit l’axe du tracé, à une demi-largeur de machine (0,76 m) de part et d’autre.
+     */
+    '    vec4 fil = vec4( 0.5 ); float ba = 0.0, dos = 0.0;',
+    '    if ( P.i > 0 && P.d < 0.9 && P.c != Q_GOUDRON ) {',
+    '      vec2 lo = vec2( P.n.y, - P.n.x ), e1 = vec2( 0.012, 0.105 ); fil = textureGrad( uBruit, vec2( P.s, P.e ) * e1, vec2( dot( lo, dx ), dot( P.n, dx ) ) * e1, vec2( dot( lo, dy ), dot( P.n, dy ) ) * e1 );',
+    '      float ae = abs( P.e + ( fil.x - 0.5 ) * 0.50 ), bo = P.d + ( br.x - 0.5 ) * 0.5; if ( P.l > 2.7 ) ae = abs( ae - P.l * 0.5 );',
+    '      ba = exp( - 9.0 * ( ae - 0.76 ) * ( ae - 0.76 ) ) * ( 1.0 - smoothstep( - 0.40, 0.05, bo ) ); dos = 1.0 - smoothstep( 0.12, 0.48, ae );',
+    '      if ( a == P.c && t < 0.40 ) {',
+    '        float te1 = max( dos * smoothstep( 0.38, 0.72, 0.55 * br.w + 0.45 * fil.y ), smoothstep( - 0.80, 0.10, bo ) * smoothstep( 0.30, 0.70, fil.z * 0.4 + br.y * 0.6 ) );',
+    '        if ( te1 * 0.5 > t ) { b = P.c == Q_TERRE || br.w > 0.62 ? Q_HERBE : Q_TERRE; t = te1 * 0.5; large = 0.22; }',
     '      }',
     '    }',
     /* le goudron a un bord : cassé, mordu par endroits, mais tranché, puis un demi-mètre d’accotement ; près des roues, la fenêtre fine dit s’il est bien là */
@@ -572,7 +585,7 @@
     '    mur = pl > 0.0 ? 0 : co > 0.0 ? 1 : 2; qPose( mur, p, vRel.y + uOeil.y, dx, dy, dh, u, ux, uy );',
     /* aux environs du seuil, on lit aussi l’autre pose : le dessin passe de l’une à l’autre au lieu de casser net */
     '#ifndef Q_ECO',
-    '    if ( dist < 24.0 ) { kb = 0.5 - abs( pl ) * 9.0; if ( pl > 0.0 ) autre = co > 0.0 ? 1 : 2; else if ( 0.5 - abs( co ) * 6.0 > kb ) { kb = 0.5 - abs( co ) * 6.0; autre = 3 - mur; } }',
+    '    if ( dist < 24.0 ) { kb = 0.5 - abs( pl ) * 4.2; if ( pl > 0.0 ) autre = co > 0.0 ? 1 : 2; else if ( 0.5 - abs( co ) * 6.0 > kb ) { kb = 0.5 - abs( co ) * 6.0; autre = 3 - mur; } }',
     '#endif',
     '    float loin = smoothstep( 11.0, 30.0, dist ) + smoothstep( 30.0, 130.0, dist ) - ( 1.0 - smoothstep( 1.4, 4.5, dist ) ), ep = 0.12 + 0.30 * smoothstep( 15.0, 60.0, dist ) + large;',
     '#ifndef Q_ECO',
@@ -586,19 +599,21 @@
     '      float k = smoothstep( - 0.28, 0.28, kb - 0.5 + ( m2.h - m.h ) * 0.6 * min( 1.0, 4.0 * kb ) );',
     '      pn = mix( pn, qPente( autre, m2.s, N.y ), k ); m.c = mix( m.c, m2.c, k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ); m.h = mix( m.h, m2.h, k );',
     '    }',
-    '    vec4 moy = uMatM[ a ]; float bu = uMatP[ a ].w, foi = uMatR[ a ].x, kv = 1.0 - smoothstep( 0.2, 0.9, P.d ), kg = a == Q_GOUDRON ? 1.0 : 0.0, gg = a == Q_GALETS ? 1.0 : 0.0;',
+    '    vec4 moy = uMatM[ a ]; float bu = uMatP[ a ].w, foi = uMatR[ a ].x, kv = 1.0 - smoothstep( 0.2, 0.9, P.d ), kg = a == Q_GOUDRON ? 1.0 : 0.0, gg = a == Q_GALETS ? 1.0 : 0.0, mi = uMatR[ a ].w;',
     '    if ( a == P.c ) { moy.rgb = mix( moy.rgb, P.t, kv ); foi *= 1.0 - kv; } else if ( P.c != Q_GOUDRON ) moy.rgb = mix( moy.rgb, P.t, 0.42 * kv * uMatR[ a ].y );',
     '#ifdef Q_ECO',
     '    if ( t > 0.20 ) {',
     '#else',
     '    if ( t > 0.12 ) {',
     '#endif',
+    '      qDev *= smoothstep( 0.2, 0.45, t );',                                  /* une matière à peine présente ne se creuse pas : six à douze lectures de moins */
     '      QMatiere m2; qMatiere( b, u, ux, uy, br.w, loin, m2 ); float ka = a == P.c ? 0.0 : 0.60 * kv * uMatR[ a ].y, kc = b == P.c ? 0.0 : 0.60 * kv * uMatR[ b ].y;',
     '      m.a = mix( m.a, 1.0, ka ); m.c = mix( m.c, vec3( 1.0 ), 0.5 * ka ); m2.a = mix( m2.a, 1.0, kc ); m2.c = mix( m2.c, vec3( 1.0 ), 0.5 * kc );',
-    '      float k = smoothstep( - ep, ep, 2.0 * t - 1.0 + ( m2.h - m.h ) * 1.1 * smoothstep( 0.10, 0.36, t ) ), dur = abs( uMatR[ a ].y - uMatR[ b ].y );',
+    /* l’herbe et la litière s’éclaircissent en approchant de la roche, brin à brin : pas de tache découpée */
+    '      float mo = min( mi, uMatR[ b ].w ), eq = ep + 0.20 * ( 1.0 - mo ), k = smoothstep( - eq, eq, 2.0 * t - 1.0 + ( m2.h - m.h ) * 1.1 * smoothstep( 0.10, 0.36, t ) ), dur = abs( uMatR[ a ].y - uMatR[ b ].y );',
     '      float kd = mix( k, smoothstep( 0.05, 0.95, t ), 0.55 * ( 1.0 - dur ) ), fb = uMatR[ b ].x; vec4 mb = uMatM[ b ]; if ( b == P.c ) { mb.rgb = mix( mb.rgb, P.t, kv ); fb *= 1.0 - kv; } else if ( P.c != Q_GOUDRON ) mb.rgb = mix( mb.rgb, P.t, 0.42 * kv * uMatR[ b ].y );',
     '      moy = mix( moy, mb, kd ); bu = mix( bu, uMatP[ b ].w, k ); foi = mix( foi, fb, kd ); kg = mix( kg, b == Q_GOUDRON ? 1.0 : 0.0, k ); gg = mix( gg, b == Q_GALETS ? 1.0 : 0.0, k );',
-    '      m.c = mix( m.c, m2.c, k ); pn = mix( pn, qPente( mur, m2.s, N.y ), k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ) * ( 1.0 - ( 1.6 - 1.4 * kv ) * dur * k * ( 1.0 - k ) ); m.h = mix( m.h, m2.h, k );',
+    '      m.c = mix( m.c, m2.c, k ); pn = mix( pn, qPente( mur, m2.s, N.y ), k ); m.r = mix( m.r, m2.r, k ); m.a = mix( m.a, m2.a, k ) * ( 1.0 - ( 1.6 - 1.4 * kv ) * ( 0.35 + 0.65 * mo ) * dur * k * ( 1.0 - k ) ); m.h = mix( m.h, m2.h, k ); mi = mix( mi, uMatR[ b ].w, k );',
     '    }',
     /* ---- la teinte : la photo, ou ce qu’elle montre des clairières voisines quand un arbre la cache ---- */
     '    float kp = smoothstep( 12.0, 120.0, dist ); vec3 tein = al;',
@@ -607,9 +622,11 @@
     /* du vert sur des cailloux : c’est une cime qui déborde, pas le chemin */
     '    float ve = smoothstep( 0.02, 0.16, ( 2.0 * tein.g - tein.r - tein.b ) / ( tein.r + tein.g + tein.b + 1e-4 ) ); foi *= 1.0 - 0.75 * uMatR[ a ].w * ve;',
     '    float lm = qClarte( moy.rgb ), lt = qClarte( tein ) + 1e-4;',
-    '    tein *= mix( clamp( lt, lm * 0.55, lm * 1.25 ) / lt, 1.0, kp );',
+    /* la photo garde l’ombre des arbres : elle assombrit la roche d’un tiers au plus, l’herbe d’un cinquième */
+    '    tein *= mix( clamp( lt, lm * mix( 0.80, 0.64, mi ), lm * 1.25 ) / lt, 1.0, kp );',
     '    tein = mix( moy.rgb, tein, mix( foi, 1.0, kp ) * ( 1.0 - 0.55 * so.a ) * ( 1.0 - 0.9 * kv * ve ) ) * ( 0.90 + 0.20 * br.x );',
     '    if ( P.c == Q_GOUDRON ) tein *= 1.0 - 0.24 * ( 1.0 - kg ) * kv;',
+    '    else if ( P.i > 0 ) { tein *= mix( 1.0, ( 0.88 + 0.24 * fil.z ) * ( 0.91 + 0.18 * fil.y ) * ( 0.97 + 0.20 * ba - 0.12 * dos ), kv ); pn *= 1.0 - 0.45 * ba; m.c = mix( m.c, vec3( 1.0 ), 0.38 * ba ); m.a = mix( m.a, 1.0, 0.45 * ba ); }',
     /* le goudron : bandes de roulement polies, reprises de bitume, ligne axiale usée */
     '    if ( kg > 0.0 && P.c == Q_GOUDRON ) {',
     '      float ae = abs( P.e ), e0 = P.l > 2.05 ? abs( ae - P.l * 0.5 ) : ae, fe = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), fs = abs( P.n.y * dx.x - P.n.x * dx.y ) + abs( P.n.y * dy.x - P.n.x * dy.y ), c7 = floor( P.s / 7.0 );',
@@ -632,6 +649,7 @@
     '#ifdef Q_ECO',
     '      pn *= 1.0 - 0.9 * gg; m.a = mix( m.a, 1.0, gg ) * ap;',
     '#else',
+    '      qDev = vec2( 0.0 );',
     '      QMatiere mp; qMatiere( Q_ROCHE, u, ux, uy, br.w, loin, mp ); tp *= 1.0 + ( mp.c - 1.0 ) * 0.55;',
     '      pn = mix( pn, qPente( mur, mp.s, N.y ) * 0.55, gg ); m.a = mix( m.a, 0.5 + 0.5 * mp.a, gg ) * ap;',
     '#endif',
@@ -643,11 +661,11 @@
     '    float cvt = smoothstep( 0.35, 1.3, te.a * 31.875 ) * smoothstep( 0.15, 1.4, P.d + ( br.x - 0.5 ) * 1.1 ) * mix( 0.62, 1.0, smoothstep( 14.0, 45.0, dist ) ) * ( 0.70 + 0.60 * br.w ) * pres * ( 1.0 - 0.7 * kp );',
     '    cvt = min( cvt, 1.0 ) * ( 1.0 - 0.55 * bois ); al *= mix( vec3( 1.0 ), vec3( 0.56, 0.58, 0.51 ), cvt ); ouvert *= 1.0 - 0.25 * cvt;',
     '    N = normalize( N + pn * pres );',
-    '    rug = mix( rug, m.r, pres ); creux = mix( 1.0, 0.30 + 0.70 * m.a, pres );',
+    '    rug = mix( rug, m.r, pres ); creux = mix( 1.0, 1.0 - mix( 0.42, 0.70, mi ) * ( 1.0 - m.a ), pres );',
     /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé ---- */
-    '    float cv = ( fl.y - 0.5 ) * 2.0, tr = max( eau.x, uReglage.y );',
-    '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.30 ), 0.0, 1.0 );',
-    '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.90, 0.985, Ng.y );',
+    '    float cv = ( fl.y - 0.5 ) * 2.0 + 0.62 * ba * smoothstep( 0.48, 0.80, fil.x ) * ( 1.0 - vJ.y ), tr = max( eau.x, uReglage.y );',
+    '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.55 ), 0.0, 1.0 );',
+    '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.955, 0.985, Ng.y );',
     '    al *= 1.0 - 0.40 * mouille * bu;',
     '    al = mix( al, mix( al * vec3( 0.60, 0.58, 0.54 ), mix( moy.rgb, vec3( 0.215, 0.180, 0.130 ), 0.55 ) * ( 0.62 + 0.10 * br.x ), max( kv * ( 1.0 - smoothstep( 0.86, 0.98, eau.x ) ), 1.0 - uMatR[ a ].w ) ), 0.88 * flaque );',
     '    ouvert *= ( 1.0 - 0.70 * eau.y ) * mix( clamp( 1.0 - cv * 0.62, 0.42, 1.10 ), 1.0, 0.85 * flaque ); micro = fl.x; grains = mix( 0.8, moy.w, pres );',
@@ -835,6 +853,12 @@
   function maintenant() { return root.performance && root.performance.now ? root.performance.now() : Date.now(); }
   function copie(o) { var r = {}, k; for (k in o) r[k] = o[k]; return r; }
   function fermer(i) { if (i && i.close) { try { i.close(); } catch (e) { /* image partagée */ } } }
+  /* rendre la main sans attendre : un message à soi-même (setTimeout imposerait 4 ms, 30 en économie d’énergie) */
+  function ceder(f) {
+    if (typeof setImmediate === 'function') { setImmediate(f); return; }
+    if (typeof MessageChannel === 'function') { var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); f(); }; c.port2.postMessage(0); return; }
+    setTimeout(f, 0);
+  }
   /* travaux {n, f(i)} faits l’un après l’autre, en rendant la main toutes les dix millisecondes */
   function derouler(liste, part) {
     return new Promise(function (ok, non) {
@@ -850,7 +874,7 @@
           }
           if (part) part(fait / Math.max(1, total));
         } catch (e) { non(e); return; }
-        if (t < liste.length) setTimeout(suite, 0); else ok();
+        if (t < liste.length) ceder(suite); else ok();
       })();
     });
   }
@@ -1042,9 +1066,9 @@
    */
   var TEINTES = {
     partout: { 8: [0.150, 0.120, 0.088] },
-    barnabe: { 0: [0.255, 0.243, 0.196], 2: [0.200, 0.190, 0.145], 6: [0.190, 0.160, 0.112], 7: [0.100, 0.097, 0.052], 13: [0.170, 0.122, 0.082] },
-    esterel: { 1: [0.200, 0.148, 0.108], 2: [0.180, 0.142, 0.104], 6: [0.172, 0.138, 0.098], 7: [0.098, 0.094, 0.048] },
-    esteron: { 0: [0.262, 0.254, 0.212], 2: [0.230, 0.220, 0.184], 6: [0.186, 0.170, 0.136], 7: [0.104, 0.102, 0.058] }
+    barnabe: { 0: [0.255, 0.243, 0.196], 2: [0.200, 0.190, 0.145], 6: [0.200, 0.170, 0.122], 7: [0.122, 0.116, 0.062], 13: [0.170, 0.122, 0.082] },
+    esterel: { 1: [0.200, 0.148, 0.108], 2: [0.180, 0.142, 0.104], 6: [0.172, 0.138, 0.098], 7: [0.122, 0.112, 0.062] },
+    esteron: { 0: [0.262, 0.254, 0.212], 2: [0.230, 0.220, 0.184], 6: [0.186, 0.170, 0.136], 7: [0.118, 0.114, 0.064] }
   };
 
   function creer(o) {
@@ -1054,7 +1078,10 @@
     var V2 = THREE.Vector2, V3 = THREE.Vector3, V4 = THREE.Vector4, M4 = THREE.Matrix4;
     function garder(x) { jetables.push(x); return x; }
     function poste(nom, octets) { postes[nom] = octets / 1048576; }
+    /* three.js compte ensemble les images lues par les deux étages et avertit au-delà de seize, à tort (seize par étage, trente-deux en tout) : quatre cents phrases par seconde, fabriquées pour rien */
+    var dire = root.console && root.console.warn, taire = function (a) { if (typeof a !== 'string' || a.indexOf('texture units while') < 0) dire.apply(root.console, arguments); }; if (dire) root.console.warn = taire;
     inscrire(sim.monde.qualites, MONDES); inscrire(sim.decor && sim.decor.QUALITES, DECORS);
+    var MQ0 = MONDES[nomQ], MQ = sim.monde.qualites[nomQ] = copie(MQ0);                   // la table que lira le monde commun est à cette partie : la borne y change la portée
 
     /* ---------------------------------------------------------------- uniformes partagés par le sol et par tout ce que l’on habille */
     function six() { var l = [], i; for (i = 0; i < 6; i++) l.push(new V4()); return l; }
@@ -1289,7 +1316,7 @@
         w = lisse(0.25, 1.8, r[3]) * (P.liste[q].nature === 10 ? 0.6 : 0.9); lm = 0.2126 * m.x + 0.7152 * m.y + 0.0722 * m.z; x = (0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2]) / r[3]; y = borne(x, lm * 0.62, lm * 1.45) / x;
         if (P.liste[q].nature === 10) { x = borne(x * 0.72, lm * 0.62, lm * 0.95) / lm; r = [m.x * x, m.y * x, m.z * x, 1]; y = 1; }        // le goudron reste gris : la photo n’en règle que la clarté
         mt = (listeC[(A[i + 3] >>> 24) & 15] || {}).moyennes; mt = mt && mt[S.id];
-        if (mt && r[3] > 1e-3) { np = moyP[P.liste[q].nature]; for (h = 0; h < 3; h++) r[h] = mt[h] * borne(r[h] / r[3] * np[3] / np[h], 0.62, 1.45); r[3] = 1; y = 1; }
+        if (mt && r[3] > 1e-3) { np = moyP[P.liste[q].nature]; for (h = 0; h < 3; h++) r[h] = 0.80 * mt[h] * borne(r[h] / r[3] * np[3] / np[h], 0.62, 1.45); r[3] = 1; y = 1; }        // 0,80 : un gravier sec, poussière comprise ; à 0,35, la route blanchissait au soleil et tout le reste avait l’air brun
         t[0] = m.x + (r[0] / r[3] * y - m.x) * w; t[1] = m.y + (r[1] / r[3] * y - m.y) * w; t[2] = m.z + (r[2] / r[3] * y - m.z) * w;
         A[i + 3] = (A[i + 3] | Math.round(Math.sqrt(borne(t[0], 0, 1)) * 255) | Math.round(Math.sqrt(borne(t[1], 0, 1)) * 255) << 8 | Math.round(Math.sqrt(borne(t[2], 0, 1)) * 255) << 16) >>> 0;
       }
@@ -1317,7 +1344,17 @@
       return t;
     }
     function teinteDe(n) { var T = TEINTES[S.id]; return (T && T[n]) || TEINTES.partout[n] || null; }
-    function assemblerMatieres(couleurs, reliefs) {
+    /*
+     * L’image des reliefs fait soixante mégaoctets une fois dépliée : elle s’ouvre seule, après les couleurs, et en économe (les téléphones les plus courts) par bandes de deux rangées, l’une refermée avant que la suivante ne s’ouvre.
+     */
+    function ouvrirRelief(y) {
+      var nom = 'matieres/relief.webp', h = 1040;
+      function entiere() { return paquets.image(nom).then(function (i) { return { i: i, y: 0, h: 1e9 }; }); }
+      if (!Q.eco || !paquets.blob || typeof createImageBitmap !== 'function') return entiere();
+      y = Math.floor(y / h) * h;
+      return paquets.blob(nom).then(function (b) { return createImageBitmap(b, 0, y, 4160, h, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }).then(function (i) { return { i: i, y: y, h: h }; }, entiere);
+    }
+    function assemblerMatieres(couleurs) {
       var c1 = document.createElement('canvas'), c2 = document.createElement('canvas'), g1, g2, t1, t2, ma, k, la = Q.matiere, i, lin;
       c1.width = c1.height = 512; c2.width = c2.height = 1024; g1 = c1.getContext('2d', { willReadFrequently: true }); g2 = c2.getContext('2d');
       function tx(c) { var t = new THREE.CanvasTexture(c); t.flipY = false; t.premultiplyAlpha = false; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; }
@@ -1325,10 +1362,17 @@
       matA = tableau(la); matB = tableau(la / 2);
       ma = matP(MAT_F, { uCoul: { value: t1 }, uGris: { value: t2 }, uPasM: { value: 1 }, uSeconde: { value: false } });
       k = 0;
-      return derouler([{ n: NC, f: function () {
+      function bande() {
+        if (k >= NC) return null; verifie();
+        return ouvrirRelief(listeC[k].donnees[0][1]).then(function (R) {
+          var n = 1, q; while (k + n < NC && (q = listeC[k + n].donnees[0][1]) >= R.y && q + 512 <= R.y + R.h) n++;
+          return Promise.resolve().then(function () { verifie(); return derouler([{ n: n, f: function () { couche(R.i, R.y); } }]); }).then(function () { fermer(R.i); }, function (x) { fermer(R.i); throw x; });
+        }).then(bande);
+      }
+      function couche(reliefs, y0) {
         var e = listeC[k], d, r = 0, v = 0, b = 0, n = 0, q, y, cl;
         g1.drawImage(couleurs, e.couleur[0], e.couleur[1], 512, 512, 0, 0, 512, 512);
-        for (q = 0; q < 4; q++) g2.drawImage(reliefs, e.donnees[q][0], e.donnees[q][1], 512, 512, (q & 1) * 512, (q >> 1) * 512, 512, 512);
+        for (q = 0; q < 4; q++) g2.drawImage(reliefs, e.donnees[q][0], e.donnees[q][1] - y0, 512, 512, (q & 1) * 512, (q >> 1) * 512, 512, 512);
         t1.needsUpdate = t2.needsUpdate = true;
         ma.uniforms.uPasM.value = 512 / la; ma.uniforms.uSeconde.value = false; passe(ma, matA, k);
         ma.uniforms.uPasM.value = 1024 / la; ma.uniforms.uSeconde.value = true; passe(ma, matB, k);
@@ -1341,7 +1385,8 @@
         U.uMatR.value.push(new V4(e.photo === undefined ? PHOTO[(e.natures || [])[0]] || 0.6 : e.photo, dure(e) ? 1 : 0, e.rugosite === undefined ? 0.9 : e.rugosite, minerale(e) ? 1 : 0));
         U.uMatG.value.push(new V4(Math.max(lin(r), 0.004), Math.max(lin(v), 0.004), Math.max(lin(b), 0.004), y));
         k++;
-      } }]).then(function () {
+      }
+      return Promise.resolve(bande()).then(function () {
         mipsTableau(matA); mipsTableau(matB); t1.dispose(); t2.dispose(); ma.dispose(); c1.width = c2.width = 1;
         U.uMatA.value = matA.texture; U.uMatB.value = matB.texture; poste('matières (' + NC + ')', NC * la * la * 4 * 1.3333 * 1.25);
       });
@@ -1438,7 +1483,7 @@
     /* ================================================================ le maillage : un arbre de carrés, un seul appel de dessin */
     var maille, geoS, matS, casesA, nC = 0, vieux, avantC = -1, MAXC = 1000, plans = new Float32Array(16), mvp = new M4(), ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, racines, ordreR;
     function creerSol() {
-      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
+      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_TERRE: coucheDe[6], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
       if (Q.eco) def.Q_ECO = 1; if (carte.natureFine) def.Q_FIN = 1;
       for (j = 0; j <= N; j++) for (i = 0; i <= N; i++) { p[k++] = i; p[k++] = j; p[k++] = 0; }
       for (j = 0, k = 0; j < N; j++) for (i = 0; i < N; i++) { a = j * (N + 1) + i; b = a + N + 1; ix[k++] = a; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a; ix[k++] = b + 1; ix[k++] = a + 1; }
@@ -1546,10 +1591,18 @@
     }
 
     /* ================================================================ ombres proches : ce qui ne bouge pas, dans une carte refaite tous les quelques mètres */
-    var lampe, rtFixe, fixeSale = true, fx = 1e9, fz = 1e9, fy = 0, dr = new V3(), ha = new V3(), ce = new V3(), trans = new M4(), fixes = [], coupes = [], nFixes = 0;
-    function carteOmbre(l, format, type) {
+    /*
+     * La refaire coûte de vingt à cent trente mille triangles (le maquis de l’Estérel), trop pour une image : elle se refait par morceaux, quelques images durant, dans une seconde carte, qui prend la place de la première une fois finie.
+     * Ce qui est d’un seul tenant (murs, obstacles) part avec le premier morceau ; les suites d’exemplaires (InstancedBufferGeometry : plantes et roches) se coupent où l’on veut. Un morceau tient dans ce que l’image laisse du budget.
+     * D’un coup la première fois, et quand on a sauté ailleurs ou à une autre heure (sous le rideau).
+     */
+    var lampe, rtFixe, rtSuivante, mFixe = new M4(), lFixe = new V3(), lCours = new V3(), fixeSale = true, fx = 1e9, fz = 1e9, fy = 0, dr = new V3(), ha = new V3(), ce = new V3(), trans = new M4(), fixes = [], coupes = [], nFixes = 0;
+    var sceneO = new THREE.Scene(), suites = [], nSuites = 0, rangS = 0, debutS = 0, enCours = false, BUDGET = 336000, OMBRE_MACHINE = 26000;
+    /* autre : une carte de même taille, dont on reprend la couleur ; elle ne sert à personne, une seule suffit */
+    function carteOmbre(l, format, type, autre) {
       var p = new THREE.DepthTexture(l, l, type); p.compareFunction = THREE.LessEqualCompare; p.minFilter = p.magFilter = THREE.LinearFilter;
       var rt = new THREE.WebGLRenderTarget(l, l, { format: format, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthTexture: p, depthBuffer: true, stencilBuffer: false });
+      if (autre) { rt.texture = autre.texture; renderer.info.memory.textures--; }
       renderer.setRenderTarget(rt); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.setRenderTarget(null);
       return rt;
     }
@@ -1557,39 +1610,80 @@
       var so = m.lumiereSoleil, t = so.shadow.mapSize.x, cc = new THREE.Color(), al = renderer.getClearAlpha(); renderer.getClearColor(cc);
       if (so.castShadow) {                                     // la carte du monde commun, avec une profondeur que la carte graphique sait comparer
         if (so.shadow.map) so.shadow.map.dispose();
-        so.shadow.map = carteOmbre(t, THREE.RGBAFormat, THREE.UnsignedIntType); so.shadow.map.texture.name = 'soleil.shadowMap';
-        U.uFine.value = so.shadow.map.depthTexture; U.uFineP.value.set(1 / t, 0.012 / 2999, 0, 0);
+        /* seize bits, sur deux cents mètres au lieu de trois mille : les iPhone d’avant l’A17 ne savent pas adoucir une profondeur plus fine, l’ombre y avançait par marches de deux centimètres. La couleur ne sert à personne */
+        so.shadow.map = carteOmbre(t, THREE.RedFormat, THREE.UnsignedShortType); so.shadow.map.texture.name = 'soleil.shadowMap'; poste('ombre des machines', t * t * 3);
+        U.uFine.value = so.shadow.map.depthTexture; U.uFineP.value.set(1 / t, 0.012 / 200, 0, 0);
       }
       if (Q.ombre) {
         lampe = new THREE.DirectionalLight(0xffffff, 1); lampe.castShadow = true; lampe.shadow.mapSize.set(Q.ombre, Q.ombre);
         var c = lampe.shadow.camera; c.left = c.bottom = -Q.demi; c.right = c.top = Q.demi; c.near = 1; c.far = 200; c.updateProjectionMatrix();
-        rtFixe = lampe.shadow.map = garder(carteOmbre(Q.ombre, THREE.RedFormat, THREE.UnsignedShortType));
+        rtFixe = garder(carteOmbre(Q.ombre, THREE.RedFormat, THREE.UnsignedShortType)); rtSuivante = lampe.shadow.map = garder(carteOmbre(Q.ombre, THREE.RedFormat, THREE.UnsignedShortType, rtFixe));
         matOmbres = garder(matP('void main() { gl_FragColor = vec4( 0.0 ); }', {})); rtOmbres = cible2(1, 1, THREE.RGBAFormat);
-        U.uFixe.value = rtFixe.depthTexture; U.uFixeP.value.set(1 / Q.ombre, 0.03 / 199, 0.12 / 199, 0); poste('ombres proches', Q.ombre * Q.ombre * 3);
+        U.uFixe.value = rtFixe.depthTexture; U.uFixeP.value.set(1 / Q.ombre, 0.03 / 199, 0.12 / 199, 0); poste('ombres proches', Q.ombre * Q.ombre * 5);
       }
       renderer.setClearColor(cc, al);
     }
     function trier(ob) {
       if (!ob.isMesh && !ob.isPoints && !ob.isLine) return;
-      if (ob.userData.fixe) { fixes[nFixes++] = ob; ob.castShadow = true; } else if (ob.castShadow) { coupes.push(ob); ob.castShadow = false; }
+      if (ob.userData.fixe) { if (ob.geometry.isInstancedBufferGeometry) couper(ob); else { fixes[nFixes++] = ob; ob.castShadow = true; } } else if (ob.castShadow) { coupes.push(ob); ob.castShadow = false; }
     }
-    function ombresProches(camera) {
+    /* une suite d’exemplaires, telle que la nature vient de la ranger : la même maille et la même matière, avec sa propre liste, où l’on recopie le morceau à dessiner */
+    function couper(ob) {
+      var d = ob.userData.morceau, s = ob.geometry, g, k, a, b, l;
+      if (!(ob.layers.mask & 1) || !s.instanceCount) return; for (a = ob; a; a = a.parent) if (!a.visible) return;
+      if (!d) {
+        g = garder(new THREE.InstancedBufferGeometry()); l = [];
+        for (k in s.attributes) {
+          a = b = s.attributes[k];
+          if (a.isInstancedBufferAttribute) { b = new THREE.InstancedBufferAttribute(new a.array.constructor(a.array.length), a.itemSize, a.normalized, a.meshPerAttribute); b.setUsage(THREE.DynamicDrawUsage); l.push([a, b, { start: 0, count: 0 }]); }
+          g.setAttribute(k, b);
+        }
+        if (s.index) g.setIndex(s.index);
+        d = ob.userData.morceau = new THREE.Mesh(g, ob.material); d.customDepthMaterial = ob.customDepthMaterial; d.castShadow = true; d.frustumCulled = d.matrixAutoUpdate = d.matrixWorldAutoUpdate = false; d.name = ob.name;
+        d.userData.listes = l; sceneO.add(d);
+      }
+      d.matrixWorld.copy(ob.matrixWorld); d.visible = false; d.userData.n = s.instanceCount; d.userData.tri = (s.index || s.attributes.position).count / 3; suites[nSuites++] = d;
+      ob.onAfterShadow();                                                                             // la nature n’allume ses suites que pour cette passe : les rendre éteintes, comme le ferait le moteur
+    }
+    function ombresProches(camera, tout) {
       if (!Q.ombre) return;
-      var L = fait, k, a, b, px, r = U.uFixeR.value;
-      if (!fixeSale && Math.abs(bx - fx) < 9 && Math.abs(bz - fz) < 9) return;
-      fixeSale = false; fx = bx; fz = bz; fy = by;
+      var k, r = U.uFixeR.value, saut = !r.w || Math.abs(bx - r.x) > 24 || Math.abs(bz - r.y) > 24 || (tout && Math.abs(fait.x - lFixe.x) + Math.abs(fait.y - lFixe.y) + Math.abs(fait.z - lFixe.z) > 0.03);
+      if (enCours && saut && Math.abs(bx - fx) + Math.abs(bz - fz) > 1) enCours = false;               // on a sauté pendant qu’elle se refaisait
+      if (!enCours) { if (!fixeSale && Math.abs(bx - fx) < 9 && Math.abs(bz - fz) < 9) return; commencer(); }
+      do morceau(camera, saut ? 1e9 : borne(BUDGET - OMBRE_MACHINE - picT, 12000, 60000)); while (saut && enCours);
+      if (enCours) return;
+      k = rtFixe; rtFixe = rtSuivante; rtSuivante = lampe.shadow.map = k; U.uFixe.value = rtFixe.depthTexture; mFixe.copy(lampe.shadow.matrix); lFixe.copy(lCours); r.set(fx, fz, Q.demi * Math.min(1, 0.55 + fait.y * 0.6), 1);
+    }
+    function commencer() {
+      var L = fait, k, a, b, px;
+      fixeSale = false; fx = bx; fz = bz; fy = by; lCours.copy(L);
       if (D.nature && D.nature.ombres) D.nature.ombres(bx + X0, bz + Z0, Q.demi);
       ce.set(fx + X0, fy, fz + Z0); ha.set(0, 1, 0); dr.crossVectors(ha, L).normalize(); ha.crossVectors(L, dr); px = 2 * Q.demi / Q.ombre;
       a = ce.dot(dr); b = ce.dot(ha); ce.addScaledVector(dr, Math.round(a / px) * px - a).addScaledVector(ha, Math.round(b / px) * px - b);
       lampe.target.position.copy(ce); lampe.position.copy(ce).addScaledVector(L, 100); lampe.target.updateMatrixWorld(); lampe.updateMatrixWorld();
       /* ce qui vient d’être posé n’a pas encore de matrice : le moteur ne les calcule qu’au rendu */
-      scene.updateMatrixWorld(); nFixes = 0; coupes.length = 0; scene.traverse(trier);
+      scene.updateMatrixWorld(); nFixes = nSuites = rangS = debutS = 0; coupes.length = 0; scene.traverse(trier);
+      enCours = true; premier = true;
+    }
+    var premier = false;
+    /* libre : les triangles que ce morceau peut dépenser. Les listes sont courtes (vingt-quatre kilo-octets au plus) : elles partent entières, dans leurs propres tampons */
+    function morceau(camera, libre) {
+      var k, i, n, d, q, a, b;
+      for (k = 0; k < nSuites; k++) suites[k].visible = false;
+      while (rangS < nSuites && libre > 0) {
+        d = suites[rangS]; q = d.userData; n = Math.min(q.n - debutS, Math.max(1, Math.floor(libre / q.tri)));
+        for (k = 0; k < q.listes.length; k++) {
+          a = q.listes[k][0]; b = q.listes[k][1]; i = n * a.itemSize; q.listes[k][2].count = i; if (!b.updateRanges.length) b.updateRanges.push(q.listes[k][2]); b.needsUpdate = true;
+          while (i--) b.array[i] = a.array[debutS * a.itemSize + i];
+        }
+        d.geometry.instanceCount = n; d.visible = true; libre -= n * q.tri; debutS += n; if (debutS < q.n) break; rangS++; debutS = 0;
+      }
       var au = renderer.shadowMap.autoUpdate, en = renderer.shadowMap.enabled; renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
       /* le moteur ne sait compiler un nuanceur d’ombre neuf (un feuillage, par exemple) que pendant un rendu : on s’abrite dans un dessin d’un seul point */
       cameraO = camera; matOmbres.colorWrite = false; toileOmbres = true; passe(matOmbres, rtOmbres); toileOmbres = false;
       renderer.shadowMap.autoUpdate = au; renderer.shadowMap.enabled = en;
-      for (k = 0; k < nFixes; k++) fixes[k].castShadow = false; for (k = 0; k < coupes.length; k++) coupes[k].castShadow = true;
-      coupes.length = 0; r.set(fx, fz, Q.demi * Math.min(1, 0.55 + L.y * 0.6), 1);
+      if (premier) { for (k = 0; k < nFixes; k++) fixes[k].castShadow = false; for (k = 0; k < coupes.length; k++) coupes[k].castShadow = true; coupes.length = 0; }
+      premier = false; enCours = rangS < nSuites;
     }
     /* ce qui bouge et projette une ombre (véhicules, pilotes), recensé toutes les deux secondes ; à chaque image, le rectangle que cela couvre dans la carte d’ombres fine */
     var mobiles = [], recense = 0, boule = new THREE.Sphere();
@@ -1638,7 +1732,12 @@
       }
     }
     var uneLampe = [], cameraO = null, matOmbres, rtOmbres, toileOmbres = false;
-    function dessinerOmbres() { if (toileOmbres) renderer.shadowMap.render(uneLampe, scene, cameraO); }
+    /* le moteur efface la carte avant chaque passe : il ne le faut que pour la première */
+    function dessinerOmbres() {
+      if (!toileOmbres) return;
+      var e = renderer.clear; if (premier) renderer.shadowMap.render(uneLampe, scene, cameraO);
+      renderer.clear = rien; try { renderer.shadowMap.needsUpdate = true; renderer.shadowMap.render(uneLampe, sceneO, cameraO); } finally { renderer.clear = e; }
+    }
 
     /* ================================================================ habiller : la même lumière et le même air pour tout ce qui est posé là */
     D.habiller = function (mat, opt) {
@@ -1692,17 +1791,28 @@
     function donneesMonde(d) {
       var r = copie(d), Z = d.monde.zone, R = d.relief, V = d.vegetation, K = d.rivage, i, j, k, l, h, y, v, a, b, x, vues = {};
       r.monde = copie(d.monde); r.monde.aero = {};             // les pistes d’aéroport sont à des lieues : leurs photos pèseraient 21 Mo l’une
+      r.pays = { x0: X0 - 5000, z0: Z0 - 5000, x1: X0 + COTE + 5000, z1: Z0 + COTE + 5000 };        // le monde commun garde alors ses hauteurs en demi-réels (4,4 Mo de moins ; 1 m près au-dessus de mille mètres, à plus d’un kilomètre d’ici). Élargi : les tuiles de cinq à dix kilomètres restent nettes
       /* relief : on creuse sous le carré, bord exclu */
       l = R.meta.l; y = new Int16Array(R.y); a = Math.round((X0 - Z.x0) / R.meta.pas); b = Math.round((Z0 - Z.z0) / R.meta.pas); k = Math.round(COTE / R.meta.pas); v = Math.round(BAS / R.meta.unite);
       for (j = 1; j < k; j++) for (i = 1; i < k; i++) y[(b + j) * l + a + i] -= v;
-      r.relief = { meta: R.meta, y: y };
+      r.relief = { meta: R.meta, y: y, jetable: true };        // le monde commun rend ce tableau une fois monté
       l = V.meta.l; v = new Uint8Array(V.v); a = Math.round((X0 - Z.x0) / V.meta.pas); b = Math.round((Z0 - Z.z0) / V.meta.pas); k = Math.round(COTE / V.meta.pas);
       for (j = 0; j < k; j++) for (i = 0; i < k; i++) v[(b + j) * l + a + i] = boisDe(i, j, V.meta.pas / 4);
       r.vegetation = { meta: V.meta, v: v };
       /* rivage deux fois moins fin : 7 Mo de moins sur la carte graphique ; la mer se voit de loin, jamais de près */
-      l = K.meta.l >> 1; h = K.meta.h >> 1; v = new Uint8Array(l * h); y = K.d; x = K.meta.l;
-      for (j = 0; j < h; j++) for (i = 0, k = j * 2 * x; i < l; i++, k += 2) v[j * l + i] = (y[k] + y[k + 1] + y[k + x] + y[k + x + 1] + 2) >> 2;
-      r.rivage = { meta: copie(K.meta), d: v }; r.rivage.meta.l = l; r.rivage.meta.h = h; r.rivage.meta.pas = K.meta.pas * 2;
+      function moitie(K) {
+        l = K.meta.l >> 1; h = K.meta.h >> 1; v = new Uint8Array(l * h); y = K.d; x = K.meta.l;
+        for (j = 0; j < h; j++) for (i = 0, k = j * 2 * x; i < l; i++, k += 2) v[j * l + i] = (y[k] + y[k + 1] + y[k + x] + y[k + x + 1] + 2) >> 2;
+        K = { meta: copie(K.meta), d: v }; K.meta.l = l; K.meta.h = h; K.meta.pas *= 2; return K;
+      }
+      /* ni mer ni lac de la carte commune à moins de cinq kilomètres du carré */
+      function eauLoin() {
+        var M = K.meta, i, j, x = (X0 - Z.x0 - 5000) / M.pas, z = (Z0 - Z.z0 - 5000) / M.pas, n = (COTE + 10000) / M.pas;
+        for (j = Math.max(0, Math.floor(z)); j < Math.min(M.h, z + n); j++) for (i = Math.max(0, Math.floor(x)); i < Math.min(M.l, x + n); i++) if (K.d[j * M.l + i] < M.zero) return false;
+        return true;
+      }
+      if (K.meta.pas < 32) K = d.rivage = moitie(K);            // elle remplace l’entier, qui ne sert plus à personne ici : 9 Mo de mémoire vive en moins, et les départs suivants la trouvent faite
+      r.rivage = eauLoin() ? moitie(K) : K;                     // de l’arrière-pays, la côte est à plus de cinq kilomètres : la moitié encore suffit
       /* horizon : au-delà de neuf kilomètres, le relief perd ses rugosités de 400 m (un pixel et demi) ; son maillage, qui se resserre sur elles, s’allège d’un tiers */
       K = d.loin; l = K.meta.l; h = K.meta.pas; y = K.y; v = new Int16Array(y); a = d.monde.loin.x0 - X0 - COTE / 2; b = d.monde.loin.z0 - Z0 - COTE / 2;
       for (j = 1; j < l - 1; j++) for (i = 1; i < l - 1; i++) {
@@ -1781,8 +1891,92 @@
       mat.customProgramCacheKey = function () { return cle.call(mat) + '|quad'; };
       mat.needsUpdate = true; montee = 0.6;
     }
+    /*
+     * Les maisons, de près. Le décor commun les dessine pour être vues d’avion : des boîtes peintes. À vingt mètres d’un guidon il leur manque ce que l’œil cherche : le grain et les coulures du crépi, un soubassement sali, des fenêtres
+     * en retrait sous l’ombre de leur linteau, avec cadre, montant, traverses et appui de pierre, les lames des volets, une porte par façade, des tuiles canal. Tout se peint dans le nuanceur, en mètres, filtré comme le reste, et s’éteint
+     * quand un point de l’image couvre plus de vingt centimètres. Comme pour les arbres : la matière du décor commun se retouche ici, avant sa première compilation ; decor.js reste intact, quad-ciel.js garde ses propres phrases.
+     */
+    var MAISONS = [
+      'vec3 murs(vec2 p, vec2 f) {', 'vec4 qW;\nvec3 murs(vec2 p, vec2 f) {\n  qW = vec4(0.);',
+      'float cy = creneau(y - yb, hl, fy);', 'float cy = creneau(y - yb, hl, fy); qW = vec4(wl * bx, hl * he, (fract(x) - .5) * bx, (fract(y) - yb) * he);',
+      'fen *= (1. - aveugle) * (1. - dansToit); vol *= (1. - aveugle) * (1. - dansToit);', ['fen *= (1. - aveugle) * (1. - dansToit); vol *= (1. - aveugle) * (1. - dansToit);',
+        '  float qG = max(f.x, f.y), qP = st < 1.6 ? 1. - smoothstep(.07, .22, qG) : 0.;',
+        '  if (qP > 0.) {',
+        '    float sb = .45 + .35 * fract(gr * 4.9), gn = dBruit(p * 11. + gr) * .6 + dBruit(p * 27.) * .4;',
+        '    c *= mix(1., .90 + .20 * gn, qP * (1. - smoothstep(.02, .10, qG))); c *= mix(1., .85 + .30 * dBruit(p * vec2(1.7, .45) + gr * 1.3), qP * .8);',
+        '    c = mix(c, c * vec3(.72, .70, .66), qP * (1. - bande(p.y, sb, 99., f.y))); c *= mix(1., .72 + .28 * smoothstep(-.2, .9, p.y + .5 * (gn - .5)), qP);',
+        '    if (st < .5 && lon > 5. && fract(gr * 1.37) < .75 && p.y < he && abs(cel.x - floor(fract(gr * 2.93) * nb)) < .1) {',
+        '      float dx = (fract(x) - .5) * bx, pl = bande(dx, -.48, .48, f.x) * bande(p.y, -9., 2.12, f.y), ca = bande(dx, -.62, .62, f.x) * bande(p.y, -9., 2.28, f.y) - pl; fen = vol = 0.; qW = vec4(0.);',
+        '      vec3 bo = mix(vC2 * .6, vec3(.17, .095, .05), step(.45, fract(gr * 6.1))) * (.75 + .5 * dBruit(vec2(dx * 30., p.y * 1.5))) * (1. - .45 * creneau(dx / .16, .10, f.x / .16)) * (.45 + .55 * smoothstep(0., .22, 2.12 - p.y));',
+        '      c = mix(mix(c, vec3(.50, .47, .40) * (.85 + .3 * gn), ca * .8), bo, pl);',
+        '    }',
+        '    if (qW.x > 0.) {',
+        '      float ax = abs(qW.z), dm = qW.x * .5, om = .38 + .62 * smoothstep(.02, .22, qW.y - qW.w), ap = (1. - aveugle) * (1. - dansToit) * (1. - rdc * step(.5, st)) * bande(ax, -1., dm + .09, f.x) * qP;',
+        '      c = mix(c, vec3(.52, .49, .43), ap * bande(qW.w, -.075, 0., f.y) * .85); c *= 1. - ap * (.42 * bande(qW.w, -.17, -.075, f.y) + .16 * smoothstep(-.95, -.1, qW.w) * step(qW.w, 0.) * dBruit(vec2(qW.z * 9., gr)));',
+        '      float ta = 1. - .5 * (1. - smoothstep(.02, .13, dm - ax)), me = fen * qP * (1. - smoothstep(.06, .14, qG)) * clamp(max(1. - bande(ax, -1., dm - .055, f.x) * bande(qW.w, .055, qW.y - .055, f.y), max(bande(qW.z, -.035, .035, f.x), creneau(qW.w * 3. / qW.y + .035, .07, f.y * 3. / qW.y))), 0., 1.);',
+        '      float vh = qW.w / qW.y, ri = step(.42, fract(h1 * 7.3)) * bande(ax, dm * (.50 + .12 * sin(p.y * 2.1 + h2 * 9.)), 9., f.x) * (.80 + .20 * creneau(ax / .085, .5, f.x / .085));',
+        '      vec3 vr = mix(vec3(.022, .026, .023), vec3(.150, .172, .190), smoothstep(.30, 1.15, vh + .5 * (dBruit(p * vec2(1.6, 1.1) + gr) - .5))); vr = mix(vr, vec3(.235, .225, .205), .62 * ri);',
+        '      verre = mix(verre, vr, qP) * mix(1., om * ta, qP); fen -= me; c = mix(c, vec3(.46, .43, .37) * om * ta, me / max(1. - fen, .001));',
+        '    }',
+        '  }'].join('\n'),
+      '\n  bVerre = fen;', '\n  if (qP > 0. && qW.x > 0.) { float u = mod(abs(qW.z), qW.x * .5), cd = bande(u, .06, qW.x * .5 - .06, f.x) * bande(qW.w, .09, qW.y - .09, f.y); c *= 1. - clamp(vol, 0., 1.) * qP * (.10 + .42 * creneau(qW.w / .085, .42, f.y / .085) * cd); }\n  bVerre = fen * (1. - .84 * qP);',
+      'float rang = creneau(p.y / .42, .5, f.y / .42), col = creneau(p.x / .30, .5, f.x / .30);', ['float rang = creneau(p.y / .42, .5, f.y / .42), col = creneau(p.x / .30, .5, f.x / .30);',
+        '    float qT = 1. - smoothstep(.035, .12, fm); if (qT > 0.) { float k = fract(p.x / .21), n = floor(p.x / .21), r = fract(p.y / .36 + .5 * dH(vec2(n, gr))); c *= mix(1., (.50 + .66 * 4. * k * (1. - k)) * (.78 + .30 * smoothstep(0., .16, r)) * (.84 + .32 * dH(vec2(n, floor(p.y / .36)) + gr)), qT); }'].join('\n')
+    ];
+    function maisons() {
+      var i, c = gDecor ? gDecor.children : jetables;
+      for (i = 0; i < c.length; i++) if (c[i].name === 'bati' && c[i].material && !c[i].material.userData.quadMaison) batir(c[i].material);
+    }
+    function batir(a) {
+      var avant = a.onBeforeCompile, cle = a.customProgramCacheKey; a.userData.quadMaison = true;
+      a.onBeforeCompile = function (s, r) {
+        avant.call(a, s, r); var f = s.fragmentShader, k;
+        for (k = 0; k < MAISONS.length; k += 2) { if (f.split(MAISONS[k]).length !== 2) { if (root.console) root.console.warn('quad-decor : maisons, repère absent', MAISONS[k].slice(0, 50)); return; } f = f.split(MAISONS[k]).join(MAISONS[k + 1]); }
+        s.fragmentShader = f;
+      };
+      a.customProgramCacheKey = function () { return cle.call(a) + '|porche'; }; a.needsUpdate = true;
+    }
+    /*
+     * Le relief commun, au loin. Sa maille la plus large (256 m) allait jusqu’au bout du pays : du bord de l’Estérel, plus de cent carreaux de 512 triangles dessinaient des collines à vingt kilomètres. Elle glisse ici sur une
+     * maille double entre quatorze et dix-neuf kilomètres (FONTE), comme les autres glissent entre elles, et au-delà une tuile se dessine d’un seul carreau (trierCarreaux). La bande qui coud le relief lointain au bord du pays
+     * en suivait les 32 m partout : elle prend le pas de la maille qu’elle touche. Tout se fait sur les objets de cette scène, avant leur première image ; monde.js reste intact. Une phrase manque : on n’y touche pas.
+     */
+    var FONTE = 19000, uFonte = { value: FONTE }, fondue = false;
+    function fondre() {
+      var g = scene.getObjectByName('monde'), Z = o.donnees.monde.zone, vus = [], P = null, rang = {}, V, i, k, c, a, v, I, n, x, z;
+      var A = ['uniform vec4 uGrille;', 'uniform vec4 uGrille;\nuniform float qFonte;', 'for ( int n = 0; n < 3; n ++ )', 'for ( int n = 0; n < 4; n ++ )', 'if ( s >= 8 ) break;', 'if ( s >= 16 ) break;', '/ ( uGrille.w * float( s ) )', '/ ( s == 8 ? qFonte : uGrille.w * float( s ) )'];
+      if (!g) return;
+      for (i = 0; i < g.children.length; i++) {
+        c = g.children[i]; a = c.material; if (!c.geometry || !c.geometry.attributes.aCase || vus.indexOf(a) >= 0) continue;
+        for (k = 0, v = a.vertexShader; k < A.length && v; k += 2) v = v.split(A[k]).length === 2 ? v.replace(A[k], A[k + 1]) : '';
+        if (!v) { if (root.console) root.console.warn('quad-decor : relief commun, repère absent'); return; }
+        a.uniforms.qFonte = uFonte; vus.push(a); a.userData.quad = v;
+      }
+      for (i = 0; i < vus.length; i++) { vus[i].vertexShader = vus[i].userData.quad; delete vus[i].userData.quad; vus[i].needsUpdate = true; }
+      fondue = vus.length > 0;
+      /* la bande : chaque sommet du bord rejoint le plus proche de ceux que la maille voisine garde ; deux fois le même, le triangle disparaît */
+      function cote(k) { x = P[k * 3]; z = P[k * 3 + 2]; return z === Z.z0 ? 0 : z === Z.z0 + Z.h ? 1 : x === Z.x0 ? 2 : x === Z.x0 + Z.l ? 3 : -1; }
+      function rejoindre(k) {
+        var s = cote(k), t, d, p = 32, q, y; if (s < 0) return k;
+        d = Math.sqrt(Math.pow(Math.max(X0 - x, x - X0 - COTE, 0), 2) + Math.pow(Math.max(Z0 - z, z - Z0 - COTE, 0), 2)); while (p < 256 && d > MQ0.portee * p / 32) p *= 2;
+        t = s < 2 ? x - Z.x0 : z - Z.z0; q = rang[s + '|' + Math.round(t / p) * p]; if (!q || q.length !== 2) return k;
+        y = rang[s + '|' + t]; return !y || y.length !== 2 ? k : q[P[k * 3 + 1] === P[y[0] * 3 + 1] ? 0 : 1];      // le haut avec le haut, le pied du mur avec le pied
+      }
+      for (i = 0; i < g.children.length; i++) {
+        c = g.children[i]; if (c.renderOrder !== 60 || !c.geometry || !c.geometry.index) continue;
+        if (!P) {
+          P = c.geometry.attributes.position.array; V = new Int32Array(P.length / 3);
+          for (k = 0; k < V.length; k++) { v = cote(k); if (v < 0) continue; a = v + '|' + (v < 2 ? x - Z.x0 : z - Z.z0); (rang[a] = rang[a] || []).push(k); }
+          for (a in rang) rang[a].sort(function (a, b) { return P[b * 3 + 1] - P[a * 3 + 1]; });
+          for (k = 0; k < V.length; k++) V[k] = rejoindre(k);
+        }
+        I = c.geometry.index.array; a = [];
+        for (n = 0; n < I.length; n += 3) { x = V[I[n]]; z = V[I[n + 1]]; v = V[I[n + 2]]; if (x !== z && z !== v && v !== x) a.push(x, z, v); }
+        if (a.length < I.length) c.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(a), 1));
+      }
+    }
     /* ce que l’horizon cache : tuiles du relief commun, relief lointain, maisons et arbres du décor. Le monde commun les remontre à chaque image ; on les éteint juste après lui */
-    var horizon = null, gKm = null, masques = [], vuDe = new V3(1e9, 0, 0), nCaches = 0, nCarreaux = 0;
+    var horizon = null, gKm = null, gNu = null, masques = [], vuDe = new V3(1e9, 0, 0), nCaches = 0, nCarreaux = 0;
     function creerHorizon() {
       var d = o.donnees, M = d.monde, Z = M.zone, R = d.relief, L = d.loin, Y = R.y, l = R.meta.l, h = R.meta.h, p = R.meta.pas, u = R.meta.unite, ax = X0 - Z.x0, az = Z0 - Z.z0;
       var YL = L.y, ll = L.meta.l, pl = L.meta.pas, ul = L.meta.unite, lx = X0 - M.loin.x0, lz = Z0 - M.loin.z0, H = hautB, nb = NB, e = NB / COTE, un = unite, ze = zero, g = scene.getObjectByName('monde'), k = 0, n, gL, i, c, q, a, b, x, z;
@@ -1794,7 +1988,8 @@
         i = Math.floor((x + lx) / pl); j = Math.floor((z + lz) / pl); if (i < 0 || j < 0 || i >= ll - 1 || j >= ll - 1) return 0;
         k = j * ll + i; return Math.min(YL[k], YL[k + 1], YL[k + ll], YL[k + ll + 1]) * ul;
       }
-      gKm = sommets(Y, l, h, p, u, -ax, -az, 1024, 35); gL = sommets(YL, ll, ll, pl, ul, -lx, -lz, 8000, 30); horizon = D.horizon = Horizon(haut, [gKm, gL]);
+      /* gKm porte ses maisons et ses arbres (35 m) ; gNu, le sol nu, cache mieux les carreaux du relief */
+      gKm = sommets(Y, l, h, p, u, -ax, -az, 1024, 35); gNu = { x0: gKm.x0, z0: gKm.z0, pas: gKm.pas, l: gKm.l, h: gKm.h, haut: gKm.haut.map(function (y) { return y - 31; }) }; gL = sommets(YL, ll, ll, pl, ul, -lx, -lz, 8000, 30); horizon = D.horizon = Horizon(haut, [gKm, gNu, gL]);
       for (i = 0; g && i < g.children.length; i++) {
         c = g.children[i]; q = c.isMesh && c.geometry.attributes; if (!q) continue;
         if (q.aCase) { x = k % M.colonnes * M.tuile - ax; z = Math.floor(k / M.colonnes) * M.tuile - az; masques.push({ m: c, g: gKm, x0: x, z0: z, x1: x + M.tuile, z1: z + M.tuile, cases: q.aCase, pas: p, cx: ax, cz: az, cote: p * Math.round(Math.sqrt(c.geometry.index.count / 6)), brut: 0, version: -1, n: -1, avant: new Float32Array(q.aCase.array.length) }); k++; }
@@ -1813,9 +2008,15 @@
     function trierCarreaux(q) {
       var g = q.m.geometry, A = q.cases, T = A.array, D = q.avant, n = 0, change = false, i, a, b, c, x, z, t;
       if (A.version !== q.version) q.brut = g.instanceCount;
+      /* une tuile tout entière au-delà de FONTE : ses carreaux ont tous glissé sur la maille de 512 m, un seul la dessine, sommet pour sommet */
+      x = Math.max(q.x0 - ax, ax - q.x1, 0); z = Math.max(q.z0 - az, az - q.z1, 0);
+      if (fondue && q.brut > 1 && x * x + z * z > uFonte.value * uFonte.value) {
+        a = Math.round((q.x0 + q.cx) / q.pas); b = Math.round((q.z0 + q.cz) / q.pas); if (q.n !== 1 || D[0] !== a || D[1] !== b || D[2] !== 16) A.needsUpdate = true;
+        T[0] = D[0] = a; T[1] = D[1] = b; T[2] = D[2] = 16; nCarreaux += q.brut - 1; q.n = g.instanceCount = 1; q.version = A.version; return;
+      }
       for (i = 0; i < q.brut; i++) {
         a = T[i * 3]; b = T[i * 3 + 1]; c = T[i * 3 + 2]; x = a * q.pas - q.cx; z = b * q.pas - q.cz; t = c * q.cote;
-        if ((horizon.actif && x > 0 && z > 0 && x + t < COTE && z + t < COTE) || horizon.cache(gKm, x, z, x + t, z + t)) continue;
+        if ((horizon.actif && x > 0 && z > 0 && x + t < COTE && z + t < COTE) || horizon.cache(gNu, x, z, x + t, z + t)) continue;
         if (D[n * 3] !== a || D[n * 3 + 1] !== b || D[n * 3 + 2] !== c) change = true;
         T[n * 3] = D[n * 3] = a; T[n * 3 + 1] = D[n * 3 + 1] = b; T[n * 3 + 2] = D[n * 3 + 2] = c; n++;
       }
@@ -1857,7 +2058,7 @@
      * Le ciel vu du sol. Moins de cumulus qu’en avion par beau temps : leur seuil monte un peu, ici et sur leurs ombres. La nuit, la table du ciel et de la brume est assombrie et presque
      * grise ; le monde la récrit en entier à chaque nouveau calcul, on la retouche une fois après lui.
      */
-    var vueLut = -1, demiF = THREE.DataUtils, cielPropre = !!(sim.quadCiel && sim.quadCiel.creer);           // quad-ciel.js présent : il refait ciel, nuages et pluie, on ne retouche rien
+    var vueLut = -1, demiF = THREE.DataUtils, cielPropre = !!(sim.quadCiel && sim.quadCiel.creer) && (!paquets || !paquets.a || paquets.a('ciel/nuages.webp')), ciel = null;           // quad-ciel.js et ses images présents : il refait ciel, nuages et pluie, on ne retouche rien
     function reglerCiel() {
       var mc = m.meteo; if (cielPropre) return;
       m.meteo = function (p) { var r = mc(p), u = m.uniformes.mNuagesB; if (!p) return r; u.value.x += 0.062 * (1 - lisse(0.45, 0.66, r.nuages)); if (m.decor && m.decor.meteo) m.decor.meteo(r); return r; };
@@ -1892,6 +2093,29 @@
         'smoothstep(6.5, 3.6, D)', '(1. - smoothstep(3.6 * ec, 6.5 * ec, D))', 'max(.006, .75 * D / dPx)', 'max(.0035, .62 * D / dPx)'], ['vK.z * .42', 'vK.z * .56']);
     }
 
+    /*
+     * La borne. Le budget du cahier (§ 6.1) se tient tout seul, sans réglage par endroit : après chaque image on compte ses triangles, et quand le compte passe CIBLE une gêne monte de 0 à 1 en quelques secondes. Le sol fin, puis le
+     * relief commun, perdent alors des mailles, et les maisons lointaines leurs dernières, par petits pas que leurs glissements effacent ; si cela ne suffit pas, la nature s’allège à son tour (nature.alleger). La vue se dégage, tout revient, plus lentement.
+     * CIBLE vaut pour l’image seule : les ombres en ajoutent vingt-six mille. Chaque autre machine proche a droit aux siens.
+     */
+    var CIBLE = 272000, gene = 0, vusT = 0, imageT = 0, picT = 0, debutT = 0, chaud = 0, dit = 0, calme = 0, presse = 0, avantR = null, apres = null, monOeil = null;
+    /* la partie peut laisser le compteur du moteur courir d’un rendu à l’autre (info.autoReset) : on part de ce qu’il disait avant cette image-ci */
+    function noter(r, sc, c, l) { if (avantR) avantR.call(scene, r, sc, c, l); debutT = r.info.autoReset ? 0 : r.info.render.triangles; }
+    function compter(r, sc, c) { if (apres) apres.call(scene, r, sc, c); if (c === monOeil && r.getRenderTarget() === null) vusT = r.info.render.triangles - debutT; }
+    function borner(dt, camera, tout) {
+      var k, x, n = 0; if (Q.eco) return;
+      if (!monOeil) { apres = scene.onAfterRender; scene.onAfterRender = compter; avantR = scene.onBeforeRender; scene.onBeforeRender = noter; } monOeil = camera; if (tout) presse = 2;
+      for (k = 1; k < 6; k++) if (U.uCorps.value[k].w > 0) n++;
+      /* après un saut (presse), elle doit être juste en trois ou quatre images, sous le rideau ; en roulant, en une ou deux secondes */
+      if (vusT) { imageT = vusT; picT = Math.max(vusT, picT - 2500); presse = Math.max(0, presse - dt); } x = vusT / (CIBLE + 12000 * Math.min(n, 3)); vusT = 0;
+      if (x > 1) gene = Math.min(1, gene + (presse > 0 ? borne((x - 1) * 3, 0.03, 0.4) : Math.min(dt, 0.1) * borne((x - 1) * 5, 0.05, 0.8))); else if (x > 0 && x < 0.92) gene = Math.max(0, gene - Math.min(dt, 0.1) * borne((0.92 - x) * 1.2, 0.01, 0.12));
+      /* la nature a trois crans : on monte tout de suite, on ne redescend qu’après huit secondes au large */
+      k = Math.max(chaud, gene > 0.95 ? 2 : gene > 0.55 ? 1 : 0); calme = k < dit && gene < (dit > 1 ? 0.6 : 0.2) ? calme + dt : 0;
+      if (k > dit || calme > 8) { dit = k > dit ? k : dit - 1; calme = 0; if (D.nature && D.nature.alleger) D.nature.alleger(dit); }
+      MQ.portee = MQ0.portee * (1 - 0.25 * gene); m.uniformes.uGrille.value.w = MQ.portee; if (DQ) { DQ.batiMax = MAISONS0 * (1 - 0.5 * gene); DQ.bati = PORTEE0 * (1 - 0.25 * gene); }
+    }
+    var DQ = sim.decor && sim.decor.QUALITES && sim.decor.QUALITES[nomQ], MAISONS0 = DQ ? DQ.batiMax : 0, PORTEE0 = DQ ? DQ.bati : 0;      // le décor commun relit ces deux nombres à chaque image ; ils sont à nous (DECORS), rendus à la fin
+
     /* ================================================================ à chaque image */
     var temps = 0, neuf = true, sj = { x: 0, y: 0, z: 0 }, msMaj = 0, msMonde = 0, ph = { f: 0 }, humide = 0, gabL = 0.6, gabl = 1.05;
     function lireCamera(camera) { var e; camera.updateMatrixWorld(); e = camera.matrixWorld.elements; ax = e[12] - X0; ay = e[13]; az = e[14] - Z0; U.uOeil.value.set(ax, ay, az); trans.makeTranslation(e[12], e[13], e[14]); }
@@ -1900,6 +2124,15 @@
      * devant ; expo : ce que le monde commun a choisi, qui se ferme aussi (un peu trop, si près du sol) face au soleil.
      */
     var LOIN = [0, 6, 14, 30], ouverture = 1, forceP = 0, sombre = 1;
+    /* la voûte : le ciel tire vers son zénith un quart de lumière en moins quand l’œil s’ouvre au soleil ; l’horizon et la brume restent d’accord. Le dôme est celui du monde commun, ou celui de quad-ciel.js : la même phrase les finit tous deux */
+    var uVoute = { value: 1 }, domes = 0;
+    function voute() {
+      scene.traverse(function (x) {
+        var a = x.material, t = '  gl_FragColor = vec4( col, 1.0 );', v = '  vec3 col = mCielDe( d );', f; if (!a || !a.isShaderMaterial || a.uniforms.uVoute) return; f = a.fragmentShader;
+        if (f.indexOf('vec3 d = normalize( vDir )') < 0 || f.split(t).length !== 2 || f.split('uniform vec3 uSoleil;').length !== 2) return;
+        a.fragmentShader = f.replace(t, '  col *= mix( 1.0, uVoute, smoothstep( 0.0, 0.32, d.y ) );\n' + t).replace('uniform vec3 uSoleil;', 'uniform vec3 uSoleil; uniform float uVoute;'); a.uniforms.uVoute = uVoute; a.needsUpdate = true; domes++;
+      });
+    }
     function regard(dt, camera, expo, tout) {
       var e = camera.matrixWorld.elements, x = -e[8], z = -e[10], h = Math.sqrt(x * x + z * z) || 1, k, i, j, s = 0, c = 0, u = m.uniformes, a = u.uLumCoul.value, b = u.uCielE.value, S0, C0;
       for (k = 0; k < 4; k++) {
@@ -1914,8 +2147,12 @@
       k = borne(Math.sqrt(1.1 / ((S0 + C0) * m.exposition + 1e-3)), 1, 1 + 0.5 * lisse(0.03, 0.11, C0));
       /* ciel couvert, en plein jour : l’œil s’ouvre d’une demi-valeur ; sans cela, la pluie de quinze heures a l’air d’un soir */
       k *= 1 + 0.45 * (1 - lisse(0.15, 0.45, S0 / (S0 + C0 + 1e-3))) * lisse(0.25, 0.45, C0);
-      /* soleil haut : les sols clairs brûlaient et la terre pâlissait ; l’œil se ferme d’un quart */
-      k *= 1 - 0.25 * lisse(0.55, 0.85, u.uLumDir.value.y) * lisse(0.30, 0.60, S0 / (S0 + C0 + 1e-3));
+      /*
+       * Plein soleil : un sol clair est, en vrai, plus lumineux que le bleu du ciel. Ici le ciel l’emportait du double, et le plateau de midi avait l’air brun. L’œil s’ouvre donc d’un tiers, moins quand le soleil est haut (les galets
+       * brûleraient), et la voûte retient ce qu’elle y gagnerait (uVoute, § voute). La nuit, il rend aux ombres ce que la courbe de couleur, moins relevée qu’avant, leur prend.
+       */
+      s = lisse(0.30, 0.60, S0 / (S0 + C0 + 1e-3)) * (1 - u.uNuit.value); k *= (1 + 0.33 * s * (1 - lisse(0.55, 0.85, u.uLumDir.value.y))) * (1 + 0.20 * u.uNuit.value);
+      uVoute.value = 1 - 0.24 * s;
       return expo * ouverture * k * Math.pow(borne(m.exposition / expo, 1, 1.7), 0.7);
     }
     function avancer(dt, camera, sujet, tout) {
@@ -1925,14 +2162,15 @@
       if (sujet) { sj.x = sujet.x; sj.y = sujet.y; sj.z = sujet.z; } else { sj.x = ax + X0; sj.z = az + Z0; sj.y = Math.min(ay, S.dedans(sj.x, sj.z, -40) ? S.hauteur(sj.x, sj.z) + 1 : ay); }
       bx = sj.x - X0; by = sj.y; bz = sj.z - Z0; U.uSujet.value.set(bx, by, bz);
       r = blocs(2, tout); rayonF = tout || r < rayonF ? r : Math.min(r, rayonF + dt * 24); U.uFenR.value.set(bx, bz, rayonF * 0.70, rayonF);
-      if (allege !== visee) { allege = tout ? visee : Math.max(visee, allege - dt * 0.12); finesse = U.uCarre.value.w = Q.maille * allege; U.uReglage.value.x = Q.detail * allege * allege; }
-      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); retoucherCiel(); planter(); masquer(tout); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
+      if (allege !== visee) { allege = tout ? visee : Math.max(visee, allege - dt * 0.12); U.uReglage.value.x = Q.detail * allege * allege; }
+      borner(dt, camera, tout); finesse = U.uCarre.value.w = Q.maille * allege * (1 - 0.25 * gene);
+      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); if (ciel) ciel.maj(dt, camera, sujet || sj); else retoucherCiel(); planter(); maisons(); masquer(tout); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
       renderer.toneMappingExposure = regard(dt, camera, renderer.toneMappingExposure, tout);
-      majSoleil(1.2, tout); ombresProches(camera);
+      majSoleil(1.2, tout); ombresProches(camera, tout);
       /* cartes d’ombres vues de la caméra */
-      if (Q.ombre) U.uFixeM.value.copy(lampe.shadow.matrix).multiply(trans);
+      if (Q.ombre) U.uFixeM.value.copy(mFixe).multiply(trans);
       so = m.lumiereSoleil;
-      if (U.uFine.value) { so.updateMatrixWorld(); so.target.updateMatrixWorld(); so.shadow.updateMatrices(so); U.uFineM.value.copy(so.shadow.matrix).multiply(trans); cadrerOmbres(so, tout ? 9 : dt); }
+      if (U.uFine.value) { c = so.shadow.camera; if (c.far !== 360) { c.near = 160; c.far = 360; c.updateProjectionMatrix(); so.shadow.bias = -0.006; } so.updateMatrixWorld(); so.target.updateMatrixWorld(); so.shadow.updateMatrices(so); U.uFineM.value.copy(so.shadow.matrix).multiply(trans); cadrerOmbres(so, tout ? 9 : dt); }
       /* humidité du jour : celle de la mission, et la pluie qui tombe */
       k = Math.max(S.humidite || 0, m.uniformes.uPluie.value * 0.9); humide += (k - humide) * (tout ? 1 : Math.min(1, dt * 0.05)); U.uVoile.value = 0.75 * lisse(0.12, 0.85, m.meteoActuelle.nuages); U.uReglage.value.y = humide;
       U.uReglage.value.z = 0.25 + 0.08 * Math.max(lisse(0.25, 0.45, humide), lisse(0.42, 0.18, m.uniformes.uLumDir.value.y));
@@ -1952,14 +2190,14 @@
     D.gabarit = function (l, L, garde) { gabL = l || 0.6; gabl = L || 1.05; };
     D.ombresFixes = function () { fixeSale = true; };
     /* le téléphone peine (surLent de l’écran commun) : un sol à mailles plus larges, des matières moins loin, en deux ou trois secondes et sans à-coup. n : 0, rien ; 1, un cinquième des triangles en moins ; 2, un tiers */
-    D.alleger = function (n) { visee = n > 1 ? 0.62 : n > 0 ? 0.80 : 1; if (visee > allege) allege = visee + 1e-6; };
+    D.alleger = function (n) { visee = n > 1 ? 0.62 : n > 0 ? 0.80 : 1; if (visee > allege) allege = visee + 1e-6; chaud = n > 1 ? 2 : n > 0 ? 1 : 0; };        // la nature suit par la borne : ne pas le lui redemander
     /* les arbres lointains : le décor commun relit ses photos, puis les plante tous d’un coup ; sans cela, ils pousseraient pendant les premières secondes de conduite */
     function bois(x, y, z) {
       var d = m.decor, c;
       if (!d || !d.maj || !d.attendre) return null;
       c = new THREE.PerspectiveCamera(60, 2, 0.1, 1000); c.position.set(x, y, z); c.updateMatrixWorld(); c.matrixWorldInverse.copy(c.matrixWorld).invert();
       d.maj(0.016, c, null);
-      return d.attendre().then(function () { if (mort) return; d.maj(0.016, c, null); planter(); });
+      return d.attendre().then(function () { if (mort) return; d.maj(0.016, c, null); planter(); maisons(); });
     }
     /*
      * Les nuanceurs, compilés avant que l’on voie quoi que ce soit : sans cela, la première image les compile tous et s’arrête plusieurs secondes. On ne prend que ce qui se dessine, et ce qui ne tardera
@@ -1999,25 +2237,28 @@
     D.preparer = function (x, z, camera) {
       var c = camera || null, ici = ++preparations, avant = images;
       /* un autre saut a pris la suite : ce point-ci n’intéresse plus personne */
-      function passee() { return mort || ici !== preparations; }
+      function passee() { return parti() || ici !== preparations; }
       /* la partie dessine pendant ce temps (elle garde sa boucle sous le fondu, ou n’a pas attendu) : ses images font l’affaire, et la nôtre, de quatre points, serait un éclair noir */
       function seule() { return !passee() && images === avant; }
       if (E && E.vider) E.vider();
       return new Promise(function (ok) {
         /* la nature aussi, si la partie nous l’a confiée : ses carreaux suivent le véhicule pas à pas, un saut les laisserait nus */
-        function eau() { Promise.race([Promise.all([E && E.prete, bois(x, by + 2, z), D.nature && D.nature.preparer ? D.nature.preparer(x, z) : null]), new Promise(function (r) { setTimeout(r, 12000); })]).then(fin, fin); }
+        function eau() { Promise.race([Promise.all([E && E.prete, ciel && ciel.prete, bois(x, by + 2, z), D.nature && D.nature.preparer ? D.nature.preparer(x, z) : null]), new Promise(function (r) { setTimeout(r, 12000); })]).then(fin, fin); }
         function fin() { if (passee()) { ok(); return; } try { compiler(x, z, c, seule).then(function () { if (!passee()) neuf = fixeSale = true; ok(); }, function () { ok(); }); } catch (e) { if (root.console) root.console.warn('quad-decor : compilation', e); ok(); } }
         (function suite() {
           if (passee()) { ok(); return; }
-          F.suivre(x, z, 14); if (F.reste) { setTimeout(suite, 0); return; }
+          F.suivre(x, z, 14); if (F.reste) { ceder(suite); return; }
           bx = x - X0; bz = z - Z0; by = S.hauteur(x, z); rayonF = blocs(1e9, true); fixeSale = true; neuf = true; recense = 0;
           m.preparer(x, by + 2, z, c).then(eau, eau);
         })();
       });
     };
     D.stats = function () {
-      var k, t = 0, r = renderer.info.render; for (k in postes) t += postes[k];
-      return { appels: r.calls, triangles: r.triangles, caches: nCaches, carreauxCaches: nCarreaux, carreaux: nC, trianglesSol: nC * N * N * 2, megaoctets: Math.round(t * 10) / 10, postes: copie(postes), monde: m ? m.stats().megaoctets : 0, ms: Math.round(msMaj * 100) / 100, msMonde: Math.round(msMonde * 100) / 100, rayon: Math.round(rayonF * 10) / 10, calculs: bal ? bal.reste() + (bande < 0 ? 0 : 8 - bande) : 0, effets: E && E.stats ? E.stats() : null };
+      var k, t = 0, r = renderer.info.render, q, M = {}; for (k in postes) t += postes[k];
+      /* tout ce que cette scène garde sur la carte graphique, machines exceptées : c’est à celui qui les crée d’ajouter leurs « octets ». Le monde commun compte aussi le décor commun et les effets, qui le lui disent */
+      M.decor = t; M.monde = m ? m.stats().megaoctets : 0; q = D.nature && D.nature.stats ? D.nature.stats() : null; M.nature = q ? q.mo || 0 : 0; q = ciel ? ciel.stats() : null; M.ciel = q ? q.megaoctets || 0 : 0;
+      for (k in M) M[k] = Math.round(M[k] * 10) / 10; M.total = Math.round((M.decor + M.monde + M.nature + M.ciel) * 10) / 10;
+      return { memoire: M, gene: Math.round(gene * 100) / 100, imageSeule: imageT, appels: r.calls, triangles: r.triangles, caches: nCaches, carreauxCaches: nCarreaux, carreaux: nC, trianglesSol: nC * N * N * 2, megaoctets: Math.round(t * 10) / 10, postes: copie(postes), monde: m ? m.stats().megaoctets : 0, ms: Math.round(msMaj * 100) / 100, msMonde: Math.round(msMonde * 100) / 100, rayon: Math.round(rayonF * 10) / 10, calculs: bal ? bal.reste() + (bande < 0 ? 0 : 8 - bande) : 0, effets: E && E.stats ? E.stats() : null, ciel: ciel ? ciel.stats() : null };
     };
     D.uniformes = U;
     function tons(oui) {
@@ -2025,19 +2266,21 @@
       C[k] = oui ? C[k].replace(TON_LIBRE, TON) : C[k].replace(TON, TON_LIBRE); if (oui && C[k].indexOf(TON) >= 0) renderer.toneMapping = THREE.CustomToneMapping;
     }
     D.detruire = function () {
-      if (mort) return; mort = true; tons(false);
+      if (mort) return; mort = true; if (DQ) { DQ.batiMax = MAISONS0; DQ.bati = PORTEE0; } if (monOeil && scene.onAfterRender === compter) scene.onAfterRender = apres; if (monOeil && scene.onBeforeRender === noter) scene.onBeforeRender = avantR; monOeil = null; if (dire && root.console.warn === taire) root.console.warn = dire; if (ciel) try { ciel.detruire(); } catch (e) { /* rien */ } tons(false);
       if (E && E.detruire) try { E.detruire(); } catch (e) { /* rien */ }
       if (D.ponts && D.ponts.detruire) try { D.ponts.detruire(); } catch (e) { /* rien */ }
       if (maille) scene.remove(maille);
       if (m) try { m.detruire(); } catch (e) { /* rien */ }
       if (W) W.detruire();
-      jetables.forEach(function (x) { if (x.depthTexture) x.depthTexture.dispose(); x.dispose(); }); jetables.length = 0; fixes.length = 0;
-      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gDecor = null; masques.length = engins.length = 0; D.nature = null;
+      jetables.forEach(function (x) { if (x.depthTexture) x.depthTexture.dispose(); x.dispose(); }); jetables.length = 0; fixes.length = suites.length = nSuites = 0;
+      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gNu = gDecor = null; masques.length = engins.length = 0; D.nature = null;
     };
 
     /* ================================================================ fabrication, dans l’ordre */
     var donM = null;
-    function verifie() { if (mort) throw new Error('terrain fermé'); }
+    /* o.vivant (facultatif) : faux dès que le joueur a touché « Annuler » ; la fabrication s’arrête à l’étape suivante */
+    function parti() { return mort || !!(o.vivant && !o.vivant()); }
+    function verifie() { if (parti()) { var x = new Error('terrain fermé'); x.code = 'annule'; throw x; } }
     progres(0, 'Le terrain prend forme…');
     return Promise.resolve().then(function () {
       var c = o.carte || S.carte, id;
@@ -2049,28 +2292,33 @@
     }).then(function () { verifie(); return paquets.json('matieres/matieres.json'); }).then(function (t) {
       table = Array.isArray(t) ? t : t.matieres; choisirCouches();
       return derouler(travauxNatures().concat(travauxPistes()));
-    }).then(function () { return Promise.all([paquets.image('matieres/couleur.webp'), paquets.image('matieres/relief.webp')]); }).then(function (i) {
-      verifie(); progres(0.2, 'La roche, la terre et la boue…');
-      return assemblerMatieres(i[0], i[1]).then(function () { fermer(i[0]); fermer(i[1]); });
+    }).then(function () { return paquets.image('matieres/couleur.webp'); }).then(function (i) {
+      function rendre() { fermer(i); }
+      return Promise.resolve().then(function () { verifie(); progres(0.2, 'La roche, la terre et la boue…'); return assemblerMatieres(i); }).then(rendre, function (x) { rendre(); throw x; });
     }).then(function () { return paquets.image('cartes/' + S.id + '-photo.webp'); }).then(function (img) {
-      verifie(); progres(0.26, 'La photo aérienne…'); preparerPhoto(img);
-      var n = 256, t = texture(bruit(n), n, n, THREE.RGBAFormat, THREE.UnsignedByteType, null, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; U.uBruit.value = envoyer(t); poste('bruit', n * n * 5.34);
-      n = Q.semis; t = garder(new THREE.DataArrayTexture(semis(n), n, n, 2)); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; renderer.initTexture(t); t.image = { data: null, width: n, height: n, depth: 2 }; U.uSemis.value = t; poste('cimes, pierres et touffes', n * n * 8 * 1.3333);
+      function leBruit() { var n = 256, t = texture(bruit(n), n, n, THREE.RGBAFormat, THREE.UnsignedByteType, null, true); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; U.uBruit.value = envoyer(t); poste('bruit', n * n * 5.34); }
+      function leSemis() {
+        var n = Q.semis, t = garder(new THREE.DataArrayTexture(semis(n), n, n, 2)); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = true; t.unpackAlignment = 1; t.anisotropy = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; renderer.initTexture(t); t.image = { data: null, width: n, height: n, depth: 2 }; U.uSemis.value = t; poste('cimes, pierres et touffes', n * n * 8 * 1.3333);
+      }
+      return Promise.resolve().then(function () { verifie(); progres(0.26, 'La photo aérienne…'); return derouler([{ n: 1, f: function () { preparerPhoto(img); } }, { n: 1, f: leBruit }, { n: 1, f: leSemis }]); }).then(null, function (x) { fermer(img); throw x; });
+    }).then(function () {
+      verifie();
       D.matieres = { uniformes: { uMatA: U.uMatA, uMatB: U.uMatB, uMatP: U.uMatP, uMatM: U.uMatM, uMatG: U.uMatG, uMatR: U.uMatR, uBruit: U.uBruit }, couches: NC, couche: function (n) { return coucheDe[n & 31]; }, glsl: '#define Q_COUCHES ' + NC + '\n' + (Q.eco ? '#define Q_ECO\n' : '') + G_MATIERE_U + '\n' + G_COULEUR + '\n' + G_MATIERE };
       donM = donneesMonde(o.donnees);
-      return sim.monde.creer({ donnees: donM, renderer: renderer, scene: scene, heure: o.heure, qualite: nomQ, sansDecor: true, depart: { x: (o.depart || {}).x || X0 + COTE / 2, z: (o.depart || {}).z || Z0 + COTE / 2, y: 0 }, progres: function (p, t) { progres(0.3 + 0.45 * p, t); } });
+      return sim.monde.creer({ donnees: donM, renderer: renderer, scene: scene, heure: o.heure, qualite: nomQ, sansDecor: true, depart: { x: (o.depart || {}).x || X0 + COTE / 2, z: (o.depart || {}).z || Z0 + COTE / 2, y: 0 }, progres: function (p, t) { verifie(); progres(0.3 + 0.45 * p, t); } });
     }).then(function (monde) {
-      if (mort) { monde.detruire(); throw new Error('terrain fermé'); }
-      m = D.monde = monde; tons(true); brancher(); reglerCiel(); m.meteo(o.meteo || {});
+      if (parti()) { monde.detruire(); verifie(); }
+      m = D.monde = monde; tons(true); brancher(); fondre(); reglerCiel(); m.meteo(o.meteo || {});
       if (nomQ === 'quad-eco') scene.traverse(function (g) { if (g.name === 'monde') g.traverse(function (x) { var a = x.material; if (a && a.isShaderMaterial && a.defines && a.uniforms.uLoinN && !a.defines.ECO) { a.defines.ECO = 1; a.needsUpdate = true; } }); });
       if (!sim.decor || !sim.decor.creer || o.sansDecor) return null;
-      return sim.decor.creer({ monde: mondeDecor(), donnees: donneesDecor(donM), renderer: renderer, scene: scene, qualite: nomQ, sans: 'aeroports,ombres,circulation,bateaux', progres: function (p) { progres(0.76 + 0.08 * p, 'Les villages et les forêts…'); } }).then(function (d) {
+      return sim.decor.creer({ monde: mondeDecor(), donnees: donneesDecor(donM), renderer: renderer, scene: scene, qualite: nomQ, sans: 'aeroports,ombres,circulation,bateaux' + (cielPropre ? ',nuages,pluie' : ''), progres: function (p) { progres(0.76 + 0.08 * p, 'Les villages et les forêts…'); } }).then(function (d) {
         m.decor = d; if (d.heure) d.heure(m.heureActuelle); if (d.meteo) d.meteo(m.meteoActuelle);
       }, function (e) { if (root.console) root.console.warn('quad-decor : décor commun indisponible', e); });
     }).then(function () {
       verifie(); progres(0.86, 'La lumière du jour…'); uneLampe.length = 0;
-      creerSoleil(); creerHorizon(); creerFenetre(); creerOmbres(); if (lampe) uneLampe.push(lampe);
+      if (cielPropre) try { ciel = D.ciel = sim.quadCiel.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, paquets: paquets, qualite: nomQ }); } catch (e) { if (root.console) root.console.warn('quad-decor : ciel indisponible', e); }
+      voute(); creerSoleil(); creerHorizon(); creerFenetre(); creerOmbres(); if (lampe) uneLampe.push(lampe);
       majSoleil(0, true); creerSol();
       if (!sim.quadEffets || !sim.quadEffets.creer) return null;
       return Promise.resolve(sim.quadEffets.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, habiller: D.habiller, fenetre: W, qualite: nomQ })).then(function (e) { E = D.effets = e; scene.traverse(function (x) { if (/^(eau|poussière|traces)/.test(x.name)) x.userData.bientot = true; }); }, function (e) { if (root.console) root.console.warn('quad-decor : effets indisponibles', e); });

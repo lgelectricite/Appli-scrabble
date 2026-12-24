@@ -161,7 +161,7 @@
   function vuePlusieurs() {
     var off = horsLigne() && !S, g = !S && mod._gardee('localStorage');
     return RETOUR + nouvelle(V.mot, true) + '<div class="qd-deux"><div>' +
-      ligne({ carte: 'esterel', heure: 18.9, meteo: meteoDe('beau') }, VITRINE, '<i class="qd-voile"></i><div class="qd-titre"><h2>Rouler ensemble</h2><p>Chacun sur son téléphone, jusqu’à\u00a0six, sur le même terrain.</p></div>') + '</div><div>' +
+      ligne({ carte: 'esterel', heure: 18.6, meteo: meteoDe('beau') }, VITRINE, '<i class="qd-voile"></i><div class="qd-titre"><h2>Rouler ensemble</h2><p>Chacun sur son téléphone, jusqu’à\u00a0six, sur le même terrain.</p></div>') + '</div><div>' +
       (off ? '<p class="qd-mot alerte">Pas d’Internet pour l’instant, et il en faut un peu pour rouler ensemble. À un seul téléphone, on s’en passe très bien.</p>' :
         champPrenom() + '<button type="button" class="qd-ensemble" data-a="chacun">' + ICONES.passer + '<span><b>Chacun son tour</b><small>Un seul téléphone pour tous.</small></span>' + ICONES.fleche + '</button>') + '</div></div>' +
       (S ? attente(S.reprise ? 'On retrouve votre sortie…' : 'On ouvre la sortie…') : off ? bas(go('Chacun son tour', 'chacun', '', 'De deux à six sur ce téléphone')) :
@@ -174,7 +174,7 @@
   }
   function vueRejoindre() { // le lien reçu dit déjà qui invite, et où
     var c = codePropre(V.code), qui = V.de;
-    return RETOUR + '<div class="qd-deux"><div>' + (qui ? '<div class="qd-carton qd-main">' + affiche({ carte: 'esterel', heure: 18.9, meteo: meteoDe('beau'), vehicule: 'sanglier', casque: CASQUES[2] }) + '<i class="qd-voile"></i><div class="qd-main-tx"><small>Une place vous attend</small><h2>' + esc(qui) + ' vous invite</h2></div></div>' :
+    return RETOUR + '<div class="qd-deux"><div>' + (qui ? '<div class="qd-carton qd-main">' + affiche({ carte: 'esterel', heure: 18.6, meteo: meteoDe('beau'), vehicule: 'sanglier', casque: CASQUES[2] }) + '<i class="qd-voile"></i><div class="qd-main-tx"><small>Une place vous attend</small><h2>' + esc(qui) + ' vous invite</h2></div></div>' :
       '<div class="qd-tete"><h2>Rejoindre</h2></div><label class="qd-plaque qd-saisie"><small>Le code de la sortie</small><input type="text" maxlength="400" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" data-s="code" value="' + esc(c) + '" placeholder="ABC234" aria-label="Le code de la sortie, six lettres ou chiffres"></label>' +
       '<p class="qd-note">Six lettres ou chiffres, écrits en grand chez la personne qui vous invite.</p>') + '</div><div>' + champPrenom() + '</div></div>' +
       (S ? attente('On cherche la sortie ' + codeDit(S.code) + '…') : bas(go(qui ? 'Rejoindre ' + esc(qui) : 'Rejoindre', 's-rejoindre', '', qui ? 'Sortie ' + codeDit(c) : '') + (qui ? liens(lien('Taper un autre code', 's-code')) : '')));

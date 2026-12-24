@@ -4,11 +4,12 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 
 | Fichiers | Donnée | Auteur | Licence | Adresse |
 |---|---|---|---|---|
-| `cartes/*-relief.bin`, `cartes/*-fin.bin` | LiDAR HD, modèle numérique de terrain (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
-| `cartes/*-sol.bin` (végétation, hauteur des constructions), `cartes/*-relief.bin` et `cartes/*-fin.bin` (rochers) | LiDAR HD, modèle numérique de hauteur (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
-| `cartes/*-photo.webp`, `cartes/*-sol.bin` (natures du sol, roche à nu, largeur des pistes, teinte des toits), `cartes/*-fin.bin` (natures) | Photographies aériennes BD ORTHO® (0,2 et 0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
-| `cartes/*-sol.bin` (natures, eau, essences), `cartes/*-fin.bin` (natures) | Photographies infrarouges BD ORTHO® IRC (0,2 et 0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
-| `cartes/*-sol.bin` (pistes, constructions, rivières, forêts, noms de lieux) | BD TOPO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdtopo |
+| `cartes/*-relief.bin`, `cartes/*-fin.bin`, `cartes/*-photo-hd.bin` (ombres) | LiDAR HD, modèle numérique de terrain (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
+| `cartes/*-sol.bin` (végétation, hauteur des constructions), `cartes/*-relief.bin` et `cartes/*-fin.bin` (rochers), `cartes/*-photo-hd.bin` (arbres et ombres) | LiDAR HD, modèle numérique de hauteur (0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
+| `cartes/*-relief.bin` et `cartes/*-fin.bin` (rochers distingués des arbres) | LiDAR HD, nuages de points classés | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/lidarhd |
+| `cartes/*-photo.webp`, `cartes/*-photo-hd.bin`, `cartes/*-sol.bin` (natures du sol, roche à nu, largeur des pistes, teinte des toits), `cartes/*-fin.bin` (natures) | Photographies aériennes BD ORTHO® (0,2 et 0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
+| `cartes/*-sol.bin` (natures, eau, essences), `cartes/*-fin.bin` (natures), `cartes/*-photo-hd.bin` (ombres et végétation) | Photographies infrarouges BD ORTHO® IRC (0,2 et 0,5 m) | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdortho |
+| `cartes/*-sol.bin` (pistes, constructions, rivières, forêts, noms de lieux), `cartes/*-photo-hd.bin` (pistes, constructions, ponts) | BD TOPO® | IGN | Licence Ouverte / Etalab 2.0 | https://geoservices.ign.fr/bdtopo |
 | `matieres/*` (calcaire) | Matière photographiée « Coral Mud 01 » | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/coral_mud_01 |
 | `matieres/*` (calcaire) | Matière photographiée « Lichen Rock » | Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/lichen_rock |
 | `matieres/*` (rhyolite) | Matière photographiée « Rock Pitted Mossy » | Dimitrios Savva, Rico Cilliers | CC0 1.0 | https://polyhaven.com/a/rock_pitted_mossy |
@@ -54,10 +55,17 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 | `nature/plantes.*` (troncs des pins maritimes et parasols, haut des pins sylvestres, arbousier) | Écorce photographiée « Pine Bark » | Dimitrios Savva | CC0 1.0 | https://polyhaven.com/a/pine_bark |
 | `nature/plantes.*` (troncs des chênes verts, de l’olivier, du cyprès, des buissons) | Écorce photographiée « Japanese Camphor Bark » | Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/japanese_camphor_bark |
 | `nature/plantes.*` (aiguilles des pins, genévrier, bruyères, romarin, thym, lavande, genêts) | Brins et rameaux : dessin original, calculé par `outils/quad/plantes.py`, sans donnée extérieure | le jeu | œuvre propre | — |
+| `ciel/*` | Cumulus, nappes d’altitude et Voie lactée : dessin original, calculé par `outils/quad/ciel.py` et `outils/quad/ciel.c` (nuages simulés, puis éclairés par lancer de rayons), sans donnée extérieure | le jeu | œuvre propre | — |
 | `vehicules/sanglier*`, `vehicules/grain.webp` | Formes, matières, grain, lettrage et étiquettes : dessin original, calculé par `outils/quad/sanglier.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
+| `vehicules/sauterelle*` | Formes, matières, lettrage, écran et étiquettes : dessin original, calculé par `outils/quad/sauterelle.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
+| `vehicules/tarasque*` | Formes, matières, lettrage, écrans et étiquettes : dessin original, calculé par `outils/quad/tarasque.py` et `outils/quad/atelier.py`, sans donnée extérieure | le jeu | œuvre propre | — |
 | `vehicules/pilote.*` | Mannequin sous les vêtements : corps masculin des « Human Base Meshes » v1.4.1 (casque, tenue, gants, bottes, sac : dessin original, calculé par `outils/quad/pilote.py`) | Fondation Blender | CC0 1.0 | https://download.blender.org/demo/asset-bundles/human-base-meshes/ |
 | aucun fichier livré (images de contrôle des véhicules) | Ciel photographié « Kloofendal 48d Partly Cloudy » | Greg Zaal | CC0 1.0 | https://polyhaven.com/a/kloofendal_48d_partly_cloudy |
 | aucun fichier livré (images de contrôle des véhicules) | Sol photographié « Rocky Trail » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/rocky_trail |
 
 Cartes : données téléchargées en décembre 2026 par la Géoplateforme (https://data.geopf.fr). Modifications : recalage des pistes sur le relief, lit des rivières creusé,
-sol reclassé, ombres relevées, ponts effacés de la photo, mise en paquets compacts.
+sol reclassé, ombres relevées, ponts effacés de la photo, mise en paquets compacts. Sur la photo fine (`*-photo-hd.bin`), arbres isolés, toits, voitures et câbles
+sont aussi effacés, et refaits d’après le sol voisin ; deux coins de l’Estérel y viennent de l’édition 2023 de la BD ORTHO®.
+
+Matières fines (`matieres/matieres-hd.bin`) : les mêmes photographies que la base (lignes `matieres/*`), à deux millimètres. Modifications : objets trop reconnaissables remplacés par un
+morceau ordinaire du même sol, contrastes égalisés, relief du sable et du goudron adouci, bois recomposé dans son fil, teintes ramenées à celles des photos aériennes, mise en blocs compressés.

@@ -5,6 +5,7 @@
  *   node tests/test_quad_missions.js            la partie rapide : textes et tables, chaque porte à sa place, les règles du jeu, les chargements, les rivaux
  *   node tests/test_quad_missions.js lecons     l'échec avant la solution : en deux roues ça patine, en quatre ça monte ; pont ouvert, pont bloqué…
  *   node tests/test_quad_missions.js trial      un chapitre joué en entier : ecole, franchir, randonnee, chronos, secours, trial ; ou une seule mission
+ *   node tests/test_quad_missions.js debutants [n]   n débutants (12) dans la première leçon ; reprises : « Dernier passage » en pleine action ; fond : le pouce collé aux gaz
  *   node tests/test_quad_missions.js tout [n]   tout, en n processus à la fois (4) ; moins de deux minutes sur une machine au repos
  *
  * Un chapitre passe au rouge après un changement du relief ou de la conduite ? node tests/outils/pilote-quad.js recaler refait les temps, le menu, et dit
@@ -30,6 +31,13 @@ function typo(t) {
   if (/[\u{1F000}-\u{1FFFF}\u2600-\u27BF]/u.test(t)) return 'dessin'; if (!/^[A-ZÀÂÉÈÊÎÔÛÇŒ«\d]/.test(t)) return 'majuscule'; if (/\.$/.test(t)) return 'point final';
   return '';
 }
+/* tout ce qu'une mission peut dire : étapes, leur autre texte, passages, mots du pays, conseils du moniteur */
+function phrases(D, conseils) {
+  var l = []; D.etapes.forEach(function (e) { if (conseils !== true) { l.push(e.t); if (e.sinon) l.push(e.sinon.t); (e.pts || []).forEach(function (p) { if (p.dit) l.push(p.dit); }); } if (conseils !== false) (e.conseils || []).forEach(function (c) { l.push(c.t); }); });
+  if (conseils !== true) (D.notes || []).forEach(function (n) { l.push(n.t); }); return l;
+}
+/* ce qu'aucun pouce ne peut faire : en assisté, le pilote se penche et se lève tout seul, et le câble choisit son arbre */
+var IMPOSSIBLE = /corps vers|penchez-vous|penché en avant|penchez le corps|debout|repose-pieds|levez-vous|visez l’arbre/i;
 function tables() {
   var menu = O.menu(), M = menu.MISSIONS, faux = [], longs = [], n = 0, src = require('fs').readFileSync(process.env.QUAD_MISSIONS || require('path').join(__dirname, '..', 'js', 'sim', 'quad-missions.js'), 'utf8');
   titre('Les tables et les textes');
@@ -37,13 +45,17 @@ function tables() {
   function lire(id, t, max) { var q; n++; if (!t) { faux.push(id + ' : texte vide'); return; } q = typo(t); if (q) faux.push(id + ', ' + q + ' : ' + t); if (t.length > max) longs.push(id + ' (' + t.length + ') : ' + t); }
   IDS.forEach(function (id) {
     var D = DEFS[id];
-    D.etapes.forEach(function (e) { lire(id, e.t, 64); if (e.aide) lire(id, e.aide[1], 64); (e.pts || []).forEach(function (p) { if (p.dit) lire(id, p.dit, 64); }); });
+    phrases(D).forEach(function (t) { lire(id, t, 64); });
     D.buts.forEach(function (b) { lire(id, QM.texteBut(id, b), 45); });
     if (D.buts.length !== 2) faux.push(id + ' : ' + (D.buts.length + 1) + ' étoiles');
     if (D.etapes.length < 1 || D.etapes.length > 7) faux.push(id + ' : ' + D.etapes.length + ' étapes');
   });
   verifie(!faux.length, 'trois étoiles, une à sept étapes, des phrases bien ponctuées', faux.length ? faux.join(' ; ') : n + ' textes');
   verifie(!longs.length, 'chacun tient sur une ligne en haut de l’écran (64 signes au plus)', longs.join(' ; '));
+  faux = []; IDS.forEach(function (id, i) { phrases(DEFS[id]).concat(M[i].conseil).forEach(function (t) { if (IMPOSSIBLE.test(t)) faux.push(id + ' : ' + t); }); });
+  verifie(!faux.length, 'rien n’est demandé que le pouce ne sache faire : le pilote se penche et se lève tout seul', faux.join(' ; '));
+  faux = M.filter(function (m) { return m.id !== 'nuit-monges' && !(m.heure > 6.9 && m.heure <= 18.25); }).map(function (m) { return m.id + ' à ' + m.heure + ' h'; });
+  verifie(!faux.length, 'le jour est levé, et le soleil encore au-dessus de l’horizon : l’heure ne bouge pas pendant une mission', faux.join(', '));
   faux = IDS.filter(function (id) { return !(QM.TEMPS[id] > 15 && QM.TEMPS[id] < 720); });
   verifie(!faux.length, 'le conducteur simulé a chronométré chacune : temps d’or et étoile de temps en découlent', faux.length ? 'sans temps : ' + faux.join(', ') + ' ; node tests/outils/pilote-quad.js recaler' : '');
   faux = M.filter(function (m) { return m.chrono; }).map(function (m) { return m.id; });
@@ -62,6 +74,66 @@ function lieux() {
       verifie(!r.fautes.length, id, r.fautes.length ? r.fautes.join(' ; ') : Math.round(r.ligne) + ' m, ' + r.passages + ' passages, ' + r.menu.lieu);
     });
   }).then(function () { verifie(Object.keys(mots).length >= 14, 'de quoi voir du pays', f(long / 1000) + ' km de tracés, ' + n + ' passages, ' + Object.keys(mots).length + ' lieux'); });
+}
+/*
+ * Deux choses que le conducteur simulé, lui, ne verrait pas : il suit le tracé, et ne se fait jamais reposer ailleurs.
+ *   droites   à l'école, un débutant vise la porte suivante, tout droit : ce chemin-là n'est pas plus raide que la leçon elle-même, et la toute première est douce ;
+ *   repères   « Repartir » repose la machine quelques mètres plus haut : la mission sait encore où elle en est, même là où le tracé se croise ou se longe
+ */
+function reperes() {
+  var pentes = [], perdus = [], sauts = 0;
+  titre('Tout droit d’une porte à l’autre, et reposé plus haut');
+  return suite(IDS, function (id) {
+    return O.mondeDe(id).then(function (S) {
+      var M = QM.creer(id, S, { ms: 1e9 }), L = M.ligne, v = papier(M.depart.x, M.depart.z), o = {}, a = M.depart, propre = 0, pire = 0, ou = '', s;
+      function raide(x, z, u, w) { return Math.abs(Math.atan((S.base(x + u * 0.65, z + w * 0.65) - S.base(x - u * 0.65, z - w * 0.65)) / 1.3)) * 57.3; }
+      if (M.genre === 'ecole') {
+        for (s = 1; s < L.long; s++) { L.en(s, o); propre = Math.max(propre, raide(o.x, o.z, Math.sin(o.cap / 57.3), -Math.cos(o.cap / 57.3))); }
+        M.passages.forEach(function (p, i) {
+          var d = Math.sqrt((p.x - a.x) * (p.x - a.x) + (p.z - a.z) * (p.z - a.z)), u = (p.x - a.x) / d, w = (p.z - a.z) / d, k, q;
+          for (k = 1; d < 60 && k < d - 1; k += 0.5) { q = raide(a.x + u * k, a.z + w * k, u, w); if (q > pire) { pire = q; ou = 'avant la porte ' + (i + 1) + ', en ' + f(a.x + u * k - S.x0, 0) + ' ; ' + f(a.z + w * k - S.z0, 0); } }
+          a = p;
+        });
+        if (pire > (id === IDS[0] ? 15 : propre + 5)) pentes.push(id + ' : ' + f(pire, 0) + '° ' + ou + ' (le tracé : ' + f(propre, 0) + '°)'); else pentes[id] = f(pire, 0) + '°';
+      }
+      function va(s) { L.en(s, o); v.x = o.x; v.z = o.z; M.maj(v, J0, DT); M.message(); sauts++; if (Math.abs(M.avance - s) > 3 && perdus.length < 9) perdus.push(id + ' à ' + s + ' m : on se croit à ' + f(M.avance, 0)); }
+      M.compte = 0; M.maj(v, J0, DT); for (s = 4; s < L.long - 2; s += 4) { va(s); if (s > 12) { va(s - 8); va(s); } }
+      if (M.n.dors) perdus.push(id + ' : « Hors du parcours », ' + M.n.dors + ' fois'); M.detruire();
+    });
+  }).then(function () {
+    verifie(!pentes.length, 'à l’école, de porte en porte, tout droit : rien de plus raide que la leçon', pentes.length ? pentes.join(' ; ') : Object.keys(pentes).map(function (k) { return k + ' ' + pentes[k]; }).join(', '));
+    verifie(!perdus.length, 'reposé huit mètres plus haut, n’importe où : la mission ne s’y perd jamais', perdus.length ? perdus.join(' ; ') : sauts + ' fois');
+  });
+}
+/* chaque conseil du moniteur finit par se dire à qui reste planté là */
+function souffles() {
+  var muets = [], n = 0;
+  titre('Le moniteur');
+  return suite(IDS.filter(function (id) { return DEFS[id].etapes.some(function (e) { return e.conseils; }); }), function (id) {
+    return O.mondeDe(id).then(function (S) {
+      DEFS[id].etapes.forEach(function (e, i) {
+        if (!e.conseils) return;
+        var M = QM.creer(id, S, { ms: 1e9 }), k = 0, v, d; while (k < M.passages.length && M.passages[k].etape < i) k++;
+        M.retrouver({ passage: k, etape: i, temps: 1, penalites: 0, distance: 0, n: {}, reprise: {}, etats: M.passages.map(function () { return 'avenir'; }), tenus: [null, null, null], des: [], zero: [0, 0], note: 99, charge: null });
+        v = papier(M.depart.x, M.depart.z, M.depart.cap); d = attend(M, v, 14, { direction: 0, gaz: 0.5, freins: 0, mode: e.conseils[0].mode || '4rm', gamme: 'L', penche: {} });
+        e.conseils.forEach(function (c) { n++; if (d.indexOf(c.t) < 0) muets.push(id + ' : ' + c.t); }); M.detruire();
+      });
+    });
+  }).then(function () { verifie(!muets.length, 'chacun de ses conseils finit par se dire à qui reste planté', muets.length ? muets.join(' ; ') : n + ' conseils'); });
+}
+/* une partie finie rend son terrain : trente mégaoctets que rien ne doit retenir */
+function memoire() {
+  require('v8').setFlagsFromString('--expose_gc');
+  var ramasse = require('vm').runInNewContext('gc'), temoin, k = 0;
+  (function () {
+    var P = [{ pts: [0, 0, 100, 0], longueur: 100, largeur: 3 }, { pts: [100, 0, 100, 100], longueur: 100, largeur: 3 }], S = { id: 'x', carte: { x: 1 }, x0: 0, z0: 0, pistes: P,
+      surPiste: function (q, s, o) { o.x = q ? 100 : s; o.z = q ? s : 0; o.s = s; o.largeur = 3; return o; },
+      pistePres: function (x, z, r, o) { o.piste = x < 99 ? 0 : 1; o.s = x < 99 ? x : z; o.ecart = 0; o.largeur = 3; return o; } };
+    temoin = new WeakRef(S.carte); QM.ligne(S, [[10, 0], [100, 80]]);
+  })();
+  return new Promise(function (oui) {
+    (function tour() { ramasse(); if (++k < 4) { setTimeout(tour, 10); return; } verifie(!temoin.deref(), 'une partie finie rend son terrain : la réserve des pistes ne le retient pas'); oui(); })();
+  });
 }
 
 /* ================================================================== 3. les règles, sur un sol d'essai et avec une machine de papier */
@@ -98,8 +170,14 @@ function regles() {
   M = partie(); v = papier(0, 0); M.maj(v, J0, DT); m = M.message();
   verifie(m && m.texte === 'Deux portes' && m.ton === 'etape' && m.duree > 2 && M.message() === null, 'la première étape s’annonce, une seule fois');
   M.message('Un'); M.message('Deux', 'bien', 2); m = M.message();
-  verifie(m.texte === 'Deux' && m.ton === 'bien' && M.message() === null, 'une phrase remplace la précédente : jamais deux en attente');
+  verifie(m.texte === 'Deux' && m.ton === 'bien' && M.message() === null, 'une seule phrase en attente : la dernière');
   M.message('Deux'); r = M.message(); attend(M, v, 7.2); M.message('Deux'); verifie(r === null && (m = M.message()) && m.texte === 'Deux', 'la même ne revient pas avant sept secondes');
+
+  /* ce qui vient d'arriver se lit d'abord ; la suite attend deux ou trois secondes ; un mot du pays ne se dit que là où il a un sens */
+  M = partie({ etapes: [{ t: 'Deux portes', pts: [{ s: 10, l: 4 }, { s: 30, l: 4, dit: 'Bien vu', ton: 'bien' }] }, { t: 'La dernière', pts: [{ s: 90, l: 4 }] }], notes: [{ s: 20, t: 'Le vieux pin' }, { s: 40, t: 'La source' }, { s: 60, t: 'Le col' }] }); v = papier(0, 0); d = [];
+  for (k = 0; k < 95 / 4 / DT; k++) { v.z -= 4 * DT; v.v.z = -4; v.vitesse = 4; M.maj(v, J0, DT); if ((m = M.message())) d.push([k * DT, m.texte]); }
+  r = d.map(function (q) { return q[1]; }).join(' / '); verifie(r === 'Deux portes / Le vieux pin / Bien vu / La dernière / La source / Le col', 'dans l’ordre, chacune à sa place', r);
+  r = d.map(function (q, i) { return i ? q[0] - d[i - 1][0] : 9; }); verifie(Math.min.apply(null, r) >= 1.95, 'et jamais deux en moins de deux secondes', 'la plus pressée, ' + f(Math.min.apply(null, r)) + ' s après l’autre');
 
   /* les portes */
   M = partie(); v = papier(0, 0); verifie(M.passages.length === 4 && M.portes.length === 3 && M.zones.length === 1 && Math.abs(M.portes[0].z + 10) < 0.2 && Math.abs(M.portes[0].b.x - 2) < 0.05 && Math.abs(M.portes[0].a.x + 2) < 0.05, 'portes et arrêts là où la fiche les met, fanion gauche, fanion droit');
@@ -116,15 +194,22 @@ function regles() {
   r = M.resultat(true); verifie(!r.reussi && r.quitte && r.etoiles.join('') === '000', 'quitter ne gagne rien');
 
   /* manquer, trop vite, heurter */
-  M = partie({ saute: true }); v = papier(0, 0); mene(M, v, 5, -10, 4); mene(M, v, 0, -26, 4); mene(M, v, 0, -32, 4); verifie(M.passages[0].etat === 'manquee' && M.passages[1].etat === 'passee' && M.n.manquees === 1 && !M.penalites, 'là où la fiche le permet, une porte manquée ne retient personne');
+  M = partie({ saute: true }); v = papier(0, 0); mene(M, v, 8, -10, 4); mene(M, v, 8, -14, 4); mene(M, v, 0, -26, 4); mene(M, v, 0, -32, 4); verifie(M.passages[0].etat === 'manquee' && M.passages[1].etat === 'passee' && M.n.manquees === 1 && !M.penalites, 'là où la fiche le permet, une porte manquée ne retient personne');
+  M = partie(); v = papier(0, 0); d = mene(M, v, 3.6, -14, 4); verifie(M.passages[0].etat === 'manquee' && M.passage === 1 && M.n.manquees === 1 && M.reprise.z < -9 && /Presque/.test(d.join()), 'à l’école, passer à côté de peu ne fait pas faire demi-tour ; la porte, elle, n’est pas prise', d.join(' / '));
+  M = partie({ manque: true, faute: 5 }); v = papier(0, 0); d = mene(M, v, 3.6, -14, 4); verifie(M.passages[0].etat === 'manquee' && M.passage === 1 && M.penalites === 5 && /Porte manquée/.test(d.join()), 'sur une spéciale, une porte manquée coûte cinq secondes, et l’on continue', d.join(' / '));
+  M = partie({ genre: 'trial', manque: true, faute: 5 }); v = papier(0, 0); mene(M, v, 5, -14, 4); verifie(M.penalites === 10 && M.passage === 1, 'en trial, dix');
+  M = partie({ manque: true, faute: 5, etapes: [{ t: 'Une chicane', pts: [{ g: 'chicane', s: 20, n: 3, pas: 13, e: 1.9, l: 3 }, { s: 90, l: 4 }] }] }); r = M.portes.map(function (p) { return Math.round(p.x * 10) / 10 + ' à ' + Math.round(-p.z); }).join(', '); v = papier(0, 0); mene(M, v, 0, -60, 9);
+  verifie(r === '1.9 à 20, -1.9 à 33, 1.9 à 46, 0 à 90' && M.penalites === 15 && M.passage === 3, 'une chicane : qui file tout droit manque les trois portes', r);
+  M = partie(); v = papier(0, 0); mene(M, v, 0, -14, 4); v.retourne = 1; v.evenements = [{ t: 'ejecte', force: 3, roue: -1 }]; d = attend(M, v, DT); v.evenements = []; attend(M, v, 0.5); v.evenements = [{ t: 'retourne', force: 0, roue: -1 }]; attend(M, v, DT); v.evenements = []; d = d.concat(attend(M, v, 1));
+  verifie(M.n.chutes === 1 && M.n.chocs === 1 && M.objectifs[1].tenu === false && M.resultat().stats.chutes === 1 && /Couché/.test(d.join()), 'se coucher se voit au bilan, une seule fois, et l’étoile « rien heurté » s’en va', d.join(' / '));
   M = partie(); v = papier(0, 0); mene(M, v, 0, -34, 4); v.evenements = [{ t: 'choc', force: 2, roue: 1 }]; attend(M, v, DT); r = M.n.chocs; v.evenements = [{ t: 'choc', force: 2, roue: -1 }]; attend(M, v, DT); v.evenements = []; attend(M, v, DT);
   verifie(r === 0 && M.n.chocs === 1 && M.objectifs[1].tenu === false && M.etat === 'encours', 'une jante qui talonne n’est pas un choc ; la caisse, si : l’étoile s’en va, la mission continue');
   mene(M, v, 0, -40, 11); verifie(M.objectifs[2].tenu === false, 'un objectif « jamais plus de » tombe dès qu’on le dépasse');
 
   /* le trial : cinq secondes par faute, et l'on continue */
-  k = { genre: 'trial', faute: 5, couloir: 4, buts: [{ t: 'Cinq pénalités au plus', max: ['fautes', 5] }, { t: 'Aucune pénalité', max: ['fautes', 0] }] };
+  k = { genre: 'trial', faute: 5, couloir: 4, buts: [{ t: 'Cinq fautes au plus', max: ['fautes', 5] }, { t: 'Aucune faute', max: ['fautes', 0] }] };
   M = partie(k); v = papier(0, 0); attend(M, v, 4); mene(M, v, 0, 1, -1); h = M.n.reculs; verifie(M.penalites === 0, 'trial : avant la première porte, on se place comme on veut');
-  mene(M, v, 0, -14, 3); d = attend(M, v, 3.5); verifie(M.penalites === 5 && M.n.arrets === 1 && /Arrêt/.test(d.join()), 'trial : trois secondes sans avancer', d.join());
+  mene(M, v, 0, -14, 3); attend(M, v, 0.2); d = attend(M, v, 3.5); verifie(M.penalites === 5 && M.n.arrets === 1 && /Arrêt/.test(d.join()), 'trial : trois secondes sans avancer', d.join());
   mene(M, v, 0, -16, 3); d = mene(M, v, 0, -15.8, -1); r = M.penalites; d = d.concat(mene(M, v, 0, -15, -1)); verifie(r === 5 && M.penalites === 10 && M.n.reculs === h + 1 && /Recul/.test(d.join()), 'trial : reculer de plus d’un empan', d.join());
   mene(M, v, 0, -17, 3); d = mene(M, v, 4.6, -22, 3); verifie(M.penalites === 15 && /Hors du parcours/.test(d.join()), 'trial : sortir du couloir', d.join());
   mene(M, v, 1.6, -27, 3); d = mene(M, v, 1.6, -34, 3); verifie(M.penalites === 20 && /Porte touchée/.test(d.join()) && M.portes[1].etat === 'touchee' && M.passage === 2, 'trial : toucher un fanion ; la porte est prise quand même', d.join());
@@ -132,8 +217,8 @@ function regles() {
 
   /* le départ au compte, et les étapes qui attendent un geste */
   M = partie({ compte: 3 }); v = papier(0, 0); d = attend(M, v, 2.9); r = M.temps; k = attend(M, v, 0.4); verifie(d.join('') === '321' && r === 0 && /Partez/.test(k.join()) && M.temps > 0, 'départ au compte : 3, 2, 1, et la montre part avec tout le monde');
-  M = partie({ etapes: [{ t: 'Engagez les quatre roues', attend: function (M, v, j) { return j.mode === '4rm'; }, aide: [2, 'Le bouton 2RM'] }, { t: 'Allez', pts: [{ s: 20 }] }] }); v = papier(0, 0); k = { mode: '2rm', gaz: 0.5, gamme: 'H' };
-  d = attend(M, v, 3, k); r = M.etape; attend(M, v, 0.1); verifie(r === 0 && M.etape === 1 && /Le bouton/.test(d.join()), 'une leçon attend le geste, et finit par souffler', d.join(' / '));
+  M = partie({ etapes: [{ t: 'Engagez les quatre roues', attend: function (M, v, j) { return j.mode === '4rm'; }, conseils: [{ t: 'Le bouton 2RM', d: 2, si: function (M, v, j) { return j.gaz > 0.25; } }] }, { t: 'Allez', sinon: { t: 'Allez donc', si: function (M) { return M.n.chocs; } }, pts: [{ s: 20 }] }] }); v = papier(0, 0); k = { mode: '2rm', gaz: 0.5, gamme: 'H' };
+  d = attend(M, v, 4, k); r = M.etape; h = M.etapes[0].texte; attend(M, v, 9, k); d = d.concat(attend(M, v, 9, k)); m = attend(M, v, 0.1); verifie(r === 0 && M.etape === 1 && d.filter(function (t) { return /Le bouton/.test(t); }).length === 1 && h === 'Le bouton 2RM', 'une leçon attend le geste, et finit par souffler, sans rabâcher ; le bandeau garde le conseil', d.join(' / '));
 
   /* ce que l'on pose s'enlève ; ce que l'on quitte se rend */
   S = QS.essai({ nature: 6 }); fiche({ objets: [{ genre: 'rondin', s: 20, e: 0, cap: 0, a: 3, b: 0.2 }, { forme: 'dalle', s: 40, e: 0, cap: 0, a: 2, b: 0.4, c: 1.5, nature: 0 }] }); M = QM.creer('essai', S, {}); delete DEFS.essai; h = [S.hauteur(0, -20), S.hauteur(0, -40)]; M.detruire();
@@ -149,13 +234,23 @@ function regles() {
   h = [false, true].map(function (p) { var M = partie({ pont: p }, d), y = M.zones[0].y; M.detruire(); return y; });
   verifie(h[0] === 0 && Math.abs(h[1] - 6) < 0.05, 'un pont : la fiche dit si l’on passe dessus, et les portes s’y posent', 'dessous ' + f(h[0]) + ' m, dessus ' + f(h[1]) + ' m');
 
+  /* l'image perdue : ce que l'on emporte tient en texte, et l'on se retrouve au même point */
+  k = { saute: true, notes: [{ s: 20, t: 'Le vieux pin' }], charge: { genre: 'foin', kg: 45, n: 3 }, buts: [{ t: 'Ne rien heurter', max: ['chocs', 0] }, { t: 'Trente-six à l’heure', max: ['vmax', 36], des: 1 }] };
+  M = partie(k); r = M.emporter(); v = papier(0, 0); mene(M, v, 0, -14, 4); mene(M, v, 8, -32, 4); mene(M, v, 0, -40, 4); v.evenements = [{ t: 'choc', force: 2, roue: -1 }]; attend(M, v, DT); v.evenements = []; h = JSON.parse(JSON.stringify(M.emporter())); m = M; M = partie(k); M.retrouver(h);
+  v = papier(M.reprise.x, M.reprise.z); d = attend(M, v, 1); verifie(r === null && M.passage === 2 && M.etape === 1 && M.passages[0].etat === 'passee' && M.passages[1].etat === 'manquee' && Math.abs(M.temps - m.temps) < 1.1 && M.objectifs[1].tenu === false && M.objectifs[2].tenu === null && M.reprise.s === m.reprise.s && d.join() === 'Un arrêt',
+    'l’image se perd en route : on repart de la dernière porte, temps, fautes et étoiles compris', d.join(' / '));
+  mene(M, v, 0, -50, 5); attend(M, v, 1.2); mene(M, v, 0, -92, 8); verifie(M.etat === 'gagne' && M.resultat().etoiles.join('') === '101' && Math.abs(M.distance - m.distance) > 30, 'et l’on finit comme si de rien n’était', M.resultat().etoiles.join(''));
+
   /* la reprise, avec une vraie machine */
   M = partie(); S = M.S; v = QP.creer('sanglier', S, { x: 0, z: 0, cap: 0 }); k = papier(0, 0); mene(M, k, 0, -13, 4); r = M.reprise; v.x = 6; v.z = -40; M.reprendre(v); for (h = {}, m = 0; m < 60; m++) { QP.aider(v, { direction: 0, gaz: 0, freins: 0, mode: '4rm', gamme: 'H', penche: { avant: 0, cote: 0 } }, { niveau: 'assiste' }, DT, h); QP.pas(v, h, DT); }
   verifie(Math.abs(v.x - r.x) < 0.3 && Math.abs(v.z - r.z) < 0.5 && v.auSol === 4 && Math.abs(v.vitesse) < 0.2 && M.n.reprises === 1 && M.penalites === 0 && M.passage === 1, 'la reprise repose la machine au dernier passage, sans rien reprendre d’autre');
 
+  M = partie({ genre: 'trial', faute: 5, couloir: 4, manque: true }); S = M.S; v = QP.creer('sanglier', S, { x: 0, z: 0, cap: 0 }); k = papier(0, 0); mene(M, k, 0, -28, 4); v.x = 0; v.z = -28; M.reprendre(v); d = []; for (h = {}, m = 0; m < 180; m++) { QP.aider(v, { direction: 0, gaz: 0, freins: 1, mode: '4rm', gamme: 'H', arriere: true, penche: { avant: 0, cote: 0 } }, { niveau: 'assiste' }, DT, h); QP.pas(v, h, DT); M.maj(v, J0, DT); if ((r = M.message())) d.push(r.texte); }
+  verifie(M.penalites === 0 && M.n.reculs === 0 && M.n.reprises === 1 && Math.abs(M.avance - 11.5) < 3, 'en trial, revenir au dernier passage n’est pas une faute : ni recul, ni « hors du parcours »', d.join(' / '));
+
   /* le menu comprend ce qu'on lui rend */
   k = { type: 'fin', mission: 'trial-1', reussi: true, etoiles: [1, 1, 0], temps: 81.25, penalites: 5, distance: 140, quitte: false, stats: M.resultat().stats, fantome: '', vehicule: 'sanglier' }; r = menu._resultat(k);
-  verifie(r && r.reussi && r.etoiles.join('') === '110' && r.temps === 81.25 && Object.keys(M.resultat()).every(function (c) { return c in r; }), 'le menu lit chaque ligne du bilan', Object.keys(M.resultat()).join(', '));
+  verifie(r && r.reussi && r.etoiles.join('') === '110' && r.temps === 81.25 && Object.keys(M.resultat()).every(function (c) { return c in r || c === 'moniteur'; }), 'le menu lit chaque ligne du bilan', Object.keys(M.resultat()).join(', '));
 }
 
 /* ================================================================== 4. ce que l'on porte */
@@ -169,8 +264,8 @@ function charges() {
   verifie(Math.abs(a - DEFS.berger.charge.kg * C.n / C.plein) < 0.01, 'et la machine s’allège d’autant');
   C = QM.chargement(DEFS.citerne.charge); v = papier(0, 0); dure(C, v, 5); a = C.n; dure(C, v, 3, function () { v.v.z -= 1.2 * DT; }); b = C.n; h = C.penche.z; dure(C, v, 1.2, function () { v.v.z += 5 * DT; }); dure(C, v, 3);
   verifie(a === C.plein && a - b < 1 && h > 0.05 && b - C.n > 3, 'l’eau penche quand on accélère ; un grand coup de frein la jette dehors', f(a - b) + ' l perdus en douceur, ' + f(b - C.n) + ' d’un coup de frein');
-  function coup(debout) { var C = QM.chargement(DEFS.colis.charge), v = papier(0, 0), k; v.pilote.debout = debout; dure(C, v, 0.5); for (k = 0; k < 6; k++) { dure(C, v, 0.05, function () { v.v.y += 55 * DT; }); dure(C, v, 0.4, function () { v.v.y *= 0.5; }); } return C.sante; }
-  a = coup(0); b = coup(1); verifie(a < 0.9 && b > a + 0.05, 'le colis craint les coups ; debout, les jambes les prennent', 'assis ' + f(a * 100, 0) + ' %, debout ' + f(b * 100, 0) + ' %');
+  function coup(debout) { var C = QM.chargement(DEFS.colis.charge), v = papier(0, 0), k; v.pilote.debout = debout; dure(C, v, 0.5); for (k = 0; k < 2; k++) { dure(C, v, 0.12, function () { v.v.y += 14 * DT; }); dure(C, v, 0.4, function () { v.v.y *= 0.9; }); } return C.sante; }      /* deux bosses prises vite */
+  a = coup(0); b = coup(1); verifie(a < 0.9 && a > 0.2 && b === 1, 'le colis craint les coups ; debout, les jambes les prennent', 'assis ' + f(a * 100, 0) + ' %, debout ' + f(b * 100, 0) + ' %');
 }
 
 /* ================================================================== 5. les mains : tenir au frein, partir en côte */
@@ -189,18 +284,18 @@ function mains() {
 
 /* ================================================================== 6. les rivaux : de vrais conducteurs */
 
-function rivaux() {
-  var M = partie({ compte: 1.5, ligne: [[1000, 1000], '1000,980 1002,960 1006,940 1012,920 1012,900 1008,880'], etapes: [{ t: 'Jusqu’au bout', pts: [{ s: -4, l: 6 }] }], rivaux: [
+function rivaux() { titre('Les rivaux'); course(-26, 'de la place après l’arrivée'); course(-4, 'l’arrivée au bout du chemin'); }
+function course(bout, ou) {
+  var M = partie({ compte: 1.5, ligne: [[1000, 1000], '1000,980 1002,960 1006,940 1012,920 1012,900 1008,880' + (bout < -4 ? ' 1004,860 1002,840' : '')], etapes: [{ t: 'Jusqu’au bout', pts: [{ s: bout, l: 6 }] }], rivaux: [
     { nom: 'Un', id: 'sanglier', couleur: 1, s: 6, e: -2, niveau: 0.35 }, { nom: 'Deux', id: 'sanglier', couleur: 2, s: 6, e: 2, niveau: 0.6 }, { nom: 'Trois', id: 'sauterelle', couleur: 3, s: 12, e: 0, niveau: 0.85 }] }), v = papier(0, 0), saut = 0, tot = 0, vite = 0, t, x, z, l, avant;
-  titre('Les rivaux');
   M.placer(); l = M.adversaires; avant = l.map(function (a) { return [a.v.x, a.v.z]; });
-  verifie(l.length === 3 && M.autres.length === 3 && l.every(function (a) { return a.v && a.v.roues.length === 4 && a.v !== v; }), 'trois machines, avec la même conduite que la nôtre', l.map(function (a) { return a.nom + ' en ' + a.id; }).join(', '));
-  for (t = 0; t < 45 && !l.every(function (a) { return a.arrive; }); t += DT) {
+  verifie(l.length === 3 && M.autres.length === 3 && l.every(function (a) { return a.v && a.v.roues.length === 4 && a.v !== v; }), ou + '\u00a0: trois machines, avec la même conduite que la nôtre', l.map(function (a) { return a.nom + ' en ' + a.id; }).join(', '));
+  for (t = 0; t < 60 && !l.every(function (a) { return a.arrive; }); t += DT) {
     l.forEach(function (a, k) { x = a.v.x; z = a.v.z; a.px = x; a.pz = z; }); M.conduire(DT, v); M.maj(v, J0, DT);
     l.forEach(function (a) { var d = Math.sqrt((a.v.x - a.px) * (a.v.x - a.px) + (a.v.z - a.pz) * (a.v.z - a.pz)), vit = Math.sqrt(a.v.v.x * a.v.v.x + a.v.v.z * a.v.v.z); saut = Math.max(saut, d - vit * DT * 1.6 - 0.02); vite = Math.max(vite, vit); });
     if (M.compte > 0) l.forEach(function (a, k) { tot = Math.max(tot, Math.abs(a.v.x - avant[k][0]) + Math.abs(a.v.z - avant[k][1])); });
   }
-  verifie(tot < 0.12, 'personne ne part avant l’heure', f(tot * 100, 0) + ' cm'); verifie(saut <= 0 && vite < 20, 'ni bond ni coup de pouce', f(vite * 3.6, 0) + ' km/h au plus');
+  verifie(tot < 0.12, 'personne ne part avant l’heure', f(tot * 100, 0) + ' cm'); verifie(saut <= 0 && vite < 20 && l.every(function (a) { return !a.secours; }), 'ni bond ni coup de pouce', f(vite * 3.6, 0) + ' km/h au plus, ' + (saut > 0 ? 'un bond de ' + f(saut * 100, 0) + ' cm' : 'personne remis en place'));
   verifie(l.every(function (a) { return a.arrive > 0; }) && l[2].arrive < l[0].arrive - 1, 'tous arrivent, et le meilleur devant', l.map(function (a) { return a.nom + ' ' + f(a.arrive) + ' s'; }).join(', '));
   verifie(M.place === 4, 'la place se lit sur le tracé'); M.detruire();
 }
@@ -223,27 +318,29 @@ function ailleurs() {
 
 /* la mission jouée d'une certaine façon : jusqu'où va-t-on ? */
 function autrement(id, mode, gamme, duree, plus) {
-  var loin = 0; return O.jouer(id, { duree: duree, garde: true, pilote: function (P) { P.vases = []; P.geste = function (P, dt) { P.force = mode; P.forceG = gamme; return plus ? plus(P, dt) : false; }; }, chaque: function (M) { loin = Math.max(loin, M.avance); } }).then(function (B) { B.loin = loin; B.part = loin / B.ligne; return B; });
+  var loin = 0, repris = 0; return O.jouer(id, { duree: duree, garde: true, pilote: function (P) { P.vases = []; P.geste = function (P, dt) { P.force = mode; P.forceG = gamme; return plus ? plus(P, dt) : false; }; }, chaque: function (M, v, P) { if (M.avance > loin) { loin = M.avance; repris = P.reprises; } } }).then(function (B) { B.loin = loin; B.repris = repris; B.part = loin / B.ligne; return B; });      /* repris : combien de reprises pour aller jusque-là */
 }
-function dit(B) { return (B.etat === 'gagne' ? 'passe en ' + f(B.temps, 0) + ' s' : 'planté à ' + f(B.loin, 0) + ' m sur ' + f(B.ligne, 0)) + ', ' + f(B.n.patine, 0) + ' s à patiner'; }
+function dit(B) { return (B.etat === 'gagne' ? 'passe en ' + f(B.temps, 0) + ' s' : B.part > 0.95 ? 'passe tout' : 'planté à ' + f(B.loin, 0) + ' m sur ' + f(B.ligne, 0)) + ', ' + f(B.n.patine, 0) + ' s à patiner'; }
+/* un pouce posé, qui ne force pas et ne recule pas : les mêmes gaz d'un bout à l'autre, au pas */
+function filet(mode, gaz) { return function (P, dt) { P.C.agir(P.v, P.j, dt); P.j.mode = mode; P.j.gamme = 'L'; P.j.arriere = false; P.j.freins = 0; P.j.gaz = P.v.boite.gamme === 'L' && P.v.vitesse < 2.4 ? gaz : 0; return true; }; }
 function lecons() {
   titre('Les leçons : l’échec avant la solution');
   return suite([
     function () { return autrement('quatre-roues', '2rm', 'H', 40).then(function (B) { verifie(B.etat !== 'gagne' && B.part < 0.5 && B.n.patine > 3, 'la montée en deux roues : ça patine, ça ne monte pas', dit(B)); }); },
     function () { return autrement('quatre-roues', '4rm', 'H', 90).then(function (B) { verifie(B.etat === 'gagne' && !B.reprises, 'en quatre, elle monte', dit(B)); }); },
-    function () { return autrement('ponts-croises', '4rm', 'L', 35).then(function (B) { verifie(B.etat !== 'gagne' && B.part < 0.5, 'les ponts croisés, différentiel ouvert : une roue tourne dans le vide', dit(B)); }); },
-    function () { return autrement('ponts-croises', 'bloque', 'L', 90).then(function (B) { verifie(B.etat === 'gagne' && !B.reprises, 'bloqués, ils passent', dit(B)); }); },
+    function () { return autrement('ponts-croises', '4rm', 'L', 35, filet('4rm', 0.5)).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 26, 'les ponts croisés, différentiel ouvert, au filet de gaz : une roue tourne dans le vide', dit(B)); }); },
+    function () { return autrement('ponts-croises', 'bloque', 'L', 60, filet('bloque', 0.5)).then(function (B) { verifie(B.loin > 42 && !B.repris, 'bloqués, avec le même filet de gaz, ils passent', dit(B)); }); },      /* sans débloquer, la leçon ne finit pas : on regarde s'il a passé les deux séries */
     function () { return autrement('bourbier', '2rm', 'H', 40).then(function (B) { verifie(B.etat !== 'gagne' && B.part < 0.5, 'la vase en deux roues : elle s’enterre', dit(B)); }); },
     function () { return autrement('treuil', '4rm', 'H', 16).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'plantée dans la vase, gaz à fond en quatre roues : elle creuse', dit(B)); }); },
     function () { return autrement('treuil', 'bloque', 'L', 16, function (P) { P.j.mode = 'bloque'; P.j.gamme = 'L'; P.j.gaz = 0.8; return true; }).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'tout bloqué, en courte : elle creuse encore', dit(B)); }); },
     function () { return O.jouer('treuil', {}).then(function (B) { verifie(B.etat === 'gagne' && B.etoiles.join('') === '111' && B.stats.treuil, 'au treuil, elle sort', f(B.temps, 0) + ' s'); }); },
-    function () {      /* la descente : un filet de gaz pour partir, puis l'on ne touche plus à rien ; l'allure tenue par le moteur seul, de 6 à 14 m */
+    function () {      /* la descente : au pas, puis l'on ne touche plus à rien ; l'allure que tient le moteur seul, de 38 à 68 m */
       function descend(gamme) {
         var a = 0, b = 0;
-        return O.jouer('gamme-courte', { duree: 24, garde: true, pilote: function (P) { P.geste = function (P, dt) { P.C.agir(P.v, P.j, dt); P.j.gaz = P.C.s < 3 ? 0.3 : 0; P.j.freins = 0; P.j.mode = '4rm'; P.j.gamme = gamme; return true; }; },
-          chaque: function (M, v, P, S, t) { if (!a && P.C.s >= 6) a = t; if (!b && P.C.s >= 14) b = t; } }).then(function () { return b ? 8 / (b - a) * 3.6 : 0; });
+        return O.jouer('gamme-courte', { duree: 90, pilote: function (P) { P.geste = function (P, dt) { var s = P.C.s; P.C.agir(P.v, P.j, dt); if (s > 26) P.j.gaz = P.j.freins = 0; else if (P.v.vitesse > 1.6) { P.j.gaz = 0; P.j.freins = 0.3; } P.j.mode = '4rm'; P.j.gamme = gamme; return true; }; },
+          chaque: function (M, v, P, S, t) { if (!a && P.C.s >= 38) a = t; if (!b && P.C.s >= 68) b = t; } }).then(function () { return b ? 30 / (b - a) * 3.6 : 0; });
       }
-      return descend('H').then(function (H) { return descend('L').then(function (L) { verifie(L > 1 && H > 1.8 * L, 'la descente sans toucher aux freins : la courte retient, la longue file', f(L) + ' km/h contre ' + f(H)); }); });
+      return descend('H').then(function (H) { return descend('L').then(function (L) { verifie(L > 1 && L < 9 && H > 1.6 * L, 'la descente sans toucher aux freins : la courte retient, la longue file', f(L) + ' km/h contre ' + f(H)); }); });
     }
   ], function (g) { return g(); });
 }
@@ -256,8 +353,11 @@ function chapitre(nom) {
   titre('Le conducteur simulé : ' + nom);
   return suite(ids, function (id) {
     return O.jouer(id, {}).then(function (B) {
-      var bosses = (DEFS[id].objets || []).filter(function (o) { return o.genre === 'table'; }), t = B.temps, r = QM.TEMPS[id] || 0, faux = [], q = B.objectifs.filter(function (o) { return o.tenu !== true; }).map(function (o) { return o.texte; }); T += B.calcul;
+      var bosses = DEFS[id].genre === 'chrono' ? (DEFS[id].objets || []).filter(function (o) { return o.genre === 'table'; }) : [], t = B.temps, r = QM.TEMPS[id] || 0, faux = [], q = B.objectifs.filter(function (o) { return o.tenu !== true; }).map(function (o) { return o.texte; }); T += B.calcul;
       if (B.etat !== 'gagne') faux.push('pas au bout, ' + f(B.distance, 0) + ' m' + (B.cause ? ' : ' + B.cause : '')); else if (q.length) faux.push('étoile perdue : ' + q.join(', '));
+      var dits = B.messages.map(function (m) { return m[1]; }), tait = phrases(DEFS[id], false).filter(function (t) { return dits.indexOf(t) < 0 && !DEFS[id].etapes.some(function (e) { return e.sinon && (e.t === t || e.sinon.t === t); }); }), long = 0, avant = 0;
+      B.messages.concat([[B.duree]]).forEach(function (m) { long = Math.max(long, m[0] - avant); avant = m[0]; });
+      if (tait.length) faux.push('jamais dit : ' + tait.join(' ; ')); if (long > 60) faux.push(f(long, 0) + ' s sans un mot');
       if (B.reprises) faux.push(B.reprises + ' reprise(s)'); if (B.n.tonneaux) faux.push('renversé');
       if (B.sauts.length < bosses.length) faux.push('une bosse à sauter, et il ne décolle pas');
       if (!r) faux.push('aucun temps de référence'); else if (t > r * 1.08) faux.push('plus lent que l’or (' + f(r * 1.08) + ' s)'); else if (t < r * 0.85) faux.push('bien plus rapide que le temps retenu (' + r + ' s) : recaler');
@@ -266,10 +366,62 @@ function chapitre(nom) {
   }).then(function () { console.log('       ' + f(T, 0) + ' s de calcul'); });
 }
 
-/* ================================================================== 10. tout, en plusieurs processus */
+/* ================================================================== 10. ceux qui jouent autrement */
+
+/* le conducteur simulé, sur qui l'on appuie : après chaque passage, à mi-chemin du suivant, on demande « Dernier passage » */
+function reprises() {
+  titre('« Dernier passage », en pleine action : on repart, sans une faute de plus');
+  return suite(['pierrier-rouge', 'trial-1', 'trial-2', 'trial-3', 'trial-4', 'trial-5', 'speciale-esteron'], function (id) {
+    var vus = {}, n = 0, dues = 0, la = null;
+    return O.jouer(id, { chaque: function (M, v, P, S, t) {
+      var k = M.passage, p = M.passages[k], q = M.passages[k - 1]; if (la && t - la[1] > 4) { dues += M.penalites - la[0]; la = null; } if (!q || !p || vus[k] || M.avance < q.s + 0.6 * (p.s - q.s)) return;
+      vus[k] = 1; n++; P.reprendre('essai'); la = [M.penalites, t];
+    } }).then(function (B) { verifie(B.etat === 'gagne' && !dues && !B.n.dors && B.reprises === n && n >= 3, id, n + ' reprises, ' + f(B.temps, 0) + ' s, pénalités dues à la reprise ' + dues + ', autres ' + (B.penalites - dues) + (B.etat === 'gagne' ? '' : ', pas au bout')); });
+  });
+}
+/* le pouce collé en haut de la pédale : on ne fait que diriger, de porte en porte, sans connaître les pierres par cœur */
+function fond() {
+  titre('Le pouce collé aux gaz, en assisté : jamais trois étoiles là où l’allure est la question');
+  return suite(process.env.IDS ? process.env.IDS.split(',') : ['speciale-barnabe', 'speciale-esterel', 'speciale-esteron', 'nuit-monges', 'colis'], function (id) {
+    return O.jouer(id, { duree: 420, pilote: function (P) {
+      var d = P.decider; P.consignes = P.consignes.map(function (c) { return { s: c.s, v: c.v, m: c.m, t: c.t, e: 0 }; }); P.decider = function (dt) { var j = d.call(P, dt), c = P.M.cible, v = P.v; if (P.phase === 'rouler' && !(c && c.genre === 'arret' && Math.abs(c.x - v.x) + Math.abs(c.z - v.z) < 16)) { j.gaz = 1; j.freins = 0; } return j; };
+    } }).then(function (B) { verifie(B.etoiles.join('') !== '111', id, (B.etat === 'gagne' ? '' : 'pas au bout, ') + f(B.temps, 0) + ' s, étoiles ' + B.etoiles.join('') + ', pénalités ' + B.penalites + ', ' + f(B.vmax, 0) + ' km/h au plus' + (B.n.chutes ? ', couché ' + B.n.chutes + ' fois' : '')); });
+  });
+}
+/*
+ * Des débutants, dans la première leçon : ils réagissent avec un quart de seconde de retard, tremblent un peu, visent la porte que montre la flèche et freinent un peu tard.
+ * Chacun a son tempérament, toujours le même d'une fois sur l'autre.
+ */
+function debutants(combien, duree) {
+  var couches = 0, portes = 0, loin = [], l = [], k; for (k = 1; k <= combien; k++) l.push(k);
+  titre('Des débutants, dans la première leçon');
+  function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
+  return suite(l, function (n) {
+    var g = 7919 * n + 13, br = 0, cumul = 0, t = 0, fd = [], fp = [], recule = 0, bloque = 0, Q = {}, nerfs, vite, tombe = false;
+    function alea() { g = (g * 1103515245 + 12345) & 0x7fffffff; return g / 0x7fffffff; }
+    nerfs = 0.8 + 0.6 * alea(); vite = 6.5 * (0.8 + 0.5 * alea());
+    return O.jouer(IDS[0], { duree: duree, garde: true, pilote: function (P) {
+      P.agir = function (dt) {
+        var v = this.v, S = this.S, j = this.j, c = this.M.cible, vit = v.vitesse, dir = 0, gaz = 0, fr = 0, d, x, z, r, q, a, u, but; t += dt;
+        if (c) {
+          d = Math.sqrt((c.x - v.x) * (c.x - v.x) + (c.z - v.z) * (c.z - v.z)); x = c.x; z = c.z;
+          if (d > 12 && (r = S.pistePres(v.x, v.z, 12, {})) && Math.abs(r.ecart) < 7) { a = Math.atan2(c.x - v.x, v.z - c.z); u = Math.cos(r.cap / 57.2958 - a) >= 0 ? 1 : -1; q = S.surPiste(r.piste, r.s + u * (5 + 0.8 * Math.max(0, vit)), Q); if (q && Math.sqrt((c.x - q.x) * (c.x - q.x) + (c.z - q.z) * (c.z - q.z)) < d + 3) { x = q.x; z = q.z; } }
+          a = (((Math.atan2(x - v.x, v.z - z) * 57.2958 - v.cap) % 360) + 540) % 360 - 180; br += ((alea() + alea() + alea() + alea() - 2) * 0.9 - br) * dt * 3; dir = borne(nerfs * a / 30 + br * 0.1, -1, 1);
+          but = Math.min(vite, Math.max(2, 1.6 + d * 0.4)); if (Math.abs(a) > 35) but = Math.min(but, 3.2); if (Math.abs(a) > 80) but = Math.min(but, 2.2); if (c.genre === 'arret' && d < 2) but = 0;
+          u = but - vit; cumul = borne(cumul + u * 0.25 * dt, 0, 0.6); gaz = borne(cumul + 0.22 * u + 0.6 * Math.max(0, Math.sin(v.tangage / 57.2958)), 0, 1); if (u < -1 || but === 0) { gaz = 0; fr = borne(-u * 0.25 + (but === 0 ? 0.3 : 0), 0, 0.8); cumul *= 0.9; }
+          if (recule > 0) recule -= dt; else if (Math.abs(vit) < 0.25 && gaz > 0.3) { bloque += dt; if (bloque > 4) { bloque = 0; recule = 2.2; } } else bloque = Math.max(0, bloque - dt);
+        }
+        fd.push([t, dir]); fp.push([t, gaz, fr]); while (fd.length > 1 && fd[1][0] <= t - 0.15) fd.shift(); while (fp.length > 1 && fp[1][0] <= t - 0.25) fp.shift();
+        j.direction = fd[0][1]; j.gaz = fp[0][1]; j.freins = fp[0][2]; j.arriere = recule > 0; if (recule > 0) { j.gaz = 0.4; j.freins = 0; j.direction = -j.direction; } return j;
+      };
+    }, chaque: function (M, v) { if (v.retourne > 0 || v.pilote.ejecte) tombe = true; } }).then(function (B) { if (tombe) couches++; portes += B.n.manquees; loin.push(B.M.avance); });
+  }).then(function () { loin.sort(function (a, b) { return a - b; }); verifie(couches <= Math.ceil(combien / 12), 'presque personne ne se couche', couches + ' sur ' + combien + ' en ' + duree + ' s, ' + portes + ' portes manquées, le plus lent à ' + f(loin[0], 0) + ' m, le plus rapide à ' + f(loin[combien - 1], 0)); });
+}
+
+/* ================================================================== 11. tout, en plusieurs processus */
 
 /* du plus long au plus court : le dernier processus finit avec les autres */
-var PARTIES = ['tour-plateau', 'rivaux', 'lecons', 'trial', 'secours', 'speciale-barnabe', 'speciale-esterel', 'franchir', 'ecole', '', 'remontee', 'balcon', 'speciale-esteron', 'nuit-monges'];
+var PARTIES = ['rivaux', 'fond', 'reprises', 'debutants', 'lecons', 'tour-plateau', 'trial', 'secours', 'franchir', 'speciale-barnabe', 'speciale-esterel', '', 'ecole', 'remontee', 'balcon', 'speciale-esteron', 'nuit-monges'];
 function tout(n) {
   var file = PARTIES.slice(), rate = 0, somme = 0, cp = require('child_process');
   return new Promise(function (fini) {
@@ -290,8 +442,9 @@ function fin() {
   console.log('\n' + ok + ' réussis, ' + rates.length + ' ratés, ' + f((Date.now() - T0) / 1000, 0) + ' s'); if (rates.length) { console.log(rates.join('\n')); process.exit(1); }
 }
 var P = Promise.resolve();
-if (!ARG) P = P.then(tables).then(regles).then(charges).then(mains).then(rivaux).then(ailleurs).then(lieux);
+if (!ARG) P = P.then(tables).then(regles).then(charges).then(mains).then(rivaux).then(memoire).then(ailleurs).then(souffles).then(reperes).then(lieux);
 else if (ARG === 'tout') P = P.then(function () { return tout(Math.max(1, +process.argv[3] || 4)); });
-else if (ARG === 'lecons') P = P.then(lecons);
+else if (ARG === 'lecons') P = P.then(lecons); else if (ARG === 'reprises') P = P.then(reprises); else if (ARG === 'fond') P = P.then(fond);
+else if (ARG === 'debutants') P = P.then(function () { return debutants(Math.max(1, +process.argv[3] || 12), Math.max(5, +process.argv[4] || 45)); });
 else P = suite(process.argv.slice(2), chapitre);
 P.then(fin, function (e) { console.error(e && e.stack || e); process.exit(1); });

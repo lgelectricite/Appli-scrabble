@@ -894,7 +894,7 @@
     var att = gl.getContextAttributes ? gl.getContextAttributes() : null, LISSE = !!(att && att.antialias);
     var V2 = THREE.Vector2, V4 = THREE.Vector4;
     function garder(x) { jetables.push(x); return x; }
-    function verifie() { if (mort) throw new Error('quad-nature : arrêtée pendant sa préparation'); }
+    function verifie() { if (mort || o.vivant && !o.vivant()) { var x = new Error('quad-nature : arrêtée pendant sa préparation'); x.code = 'annule'; throw x; } }
 
     /* ---------------------------------------------------------------- textures */
     /* mémoire de la carte graphique, par poste (Mo) */
@@ -1408,13 +1408,13 @@
     }
     function listerHerbe(fin) {
       var ex = F[0], ey = F[1], ez = F[2], ci = Math.floor(ex / 4), cj = Math.floor(ez / 4), k, a, b, s, x, y, z, d, n = 0;
-      hP.n = hL.n = 0; u.nGazon.value.x = Q.pres; u.nGazon.value.y = Q.gazon;
+      hP.n = hL.n = 0; u.nGazon.value.x = Q.pres * HER; u.nGazon.value.y = Q.gazon * HER;
       for (k = 0; k < nGz; k++) {
         a = ci + gzI[k]; b = cj + gzJ[k]; if (a < 0 || b < 0 || a >= COTE / 4 || b >= COTE / 4) continue;
         s = (b & 31) << 5 | (a & 31); if (mqQui[s] !== b * 1024 + a) { if (n && maintenant() > fin) continue; interdire(a, b, s); n++; }
         x = a * 4 + 2 - ex; z = b * 4 + 2 - ez; y = gzY[s] + 0.2 - ey; d = Math.sqrt(x * x + z * z); A[0] = x; A[1] = y; A[2] = z; A[3] = 3.6; if (d > 4 && hors()) continue;
-        if (d - 2.9 < Q.pres && hP.n < hP.cap) { hP.T[hP.n * 2] = a; hP.T[hP.n * 2 + 1] = b; hP.n++; }
-        if (d + 2.9 > Q.pres * 0.78 && hL.n < hL.cap) { hL.T[hL.n * 2] = a; hL.T[hL.n * 2 + 1] = b; hL.n++; }
+        if (d - 2.9 < Q.pres * HER && hP.n < hP.cap) { hP.T[hP.n * 2] = a; hP.T[hP.n * 2 + 1] = b; hP.n++; }
+        if (d + 2.9 > Q.pres * HER * 0.78 && d - 2.9 < Q.gazon * HER && hL.n < hL.cap) { hL.T[hL.n * 2] = a; hL.T[hL.n * 2 + 1] = b; hL.n++; }
       }
       publier(hP); publier(hL);
       F[10] = hP.n * 1024 + hL.n * 128;
@@ -1447,8 +1447,8 @@
       var k, s, n = Math.min(nSales, 24), x, y; if (!nSales) return;
       renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, renderer.properties.get(tTr).__webglTexture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 256);
-      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RED, gl.UNSIGNED_BYTE, tr8); }
-      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); renderer.state.unbindTexture();
+      for (k = 0; k < n; k++) { s = trListe[--nSales]; trSale[s] = 0; x = (s & 15) * 16; y = (s >> 4) * 16; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 16, 16, gl.RED, gl.UNSIGNED_BYTE, tr8, y * 256 + x); }
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); renderer.state.unbindTexture();
     }
 
     /* ================================================================ les obstacles des missions */
@@ -1573,7 +1573,9 @@
     }
 
     /* ================================================================ à chaque image, dans l’ordre */
-    var MS = 1.2, presse = false, mats = {}, noire = new THREE.PerspectiveCamera(60, 2, 0.1, 1000), couvX = MQ.couvert.x, couvY = MQ.couvert.y, ECHM = ECO ? 1 : 1.5, AISE = Q.budget * 0.82, neuf = true;
+    var MS = 1.2, presse = false, mats = {}, noire = new THREE.PerspectiveCamera(60, 2, 0.1, 1000), couvX = MQ.couvert.x, couvY = MQ.couvert.y, ECHM = ECO ? 1 : 1.5, neuf = true;
+    /* le téléphone a chaud (« alleger ») : l’herbe se clairsème d’abord, en une seconde ou deux, et le budget de triangles baisse */
+    var BUD = Q.budget, HER = 1, HERV = 1, AISE = BUD * 0.82;
     function vent(dt) {
       var v = monde.meteoActuelle && monde.meteoActuelle.vent, f = v ? v.force : 3, r = Math.max(v && v.rafales || 0, 0.35 * f), a = (v ? v.de : 230) * RAD;
       F[12] = (F[12] + dt) % 64; F[13] = (F[13] + dt * (2 + 1.2 * f)) % 1024;
@@ -1595,12 +1597,12 @@
       if (sujet) { x = sx - F[0]; y = sujet.y + 0.7 - F[1]; z = sz - F[2]; d = x * x + y * y + z * z; u.nSujet.value.set(x, y, z, d > 2.2 && d < 900 ? d : 0); } else u.nSujet.value.w = 0;
       vent(dt); if (!ECO) u.nInstant.value = 0.5 - u.nInstant.value; u.nMouille.value.x = u.nGazon.value.z = U.uReglage.value.y;
       vueA = vueC; vueC = vueC % 250 + 1; pasF = Math.max(1, Math.min(255, Math.round(255 * dt / FONDU))); fige = saut || neuf;
-      compter(saut ? 1e18 : t0 + MS + 0.8);
+      HER += (HERV - HER) * Math.min(1, dt); compter(saut ? 1e18 : t0 + MS + 0.8);
       /* le budget : trop de triangles, et les niveaux se rapprochent ; en terrain découvert, les mailles fines vont jusqu’à moitié plus loin */
-      if (saut || neuf) { neuf = false; F[3] = ECHM; compter(1e18); for (k = 0; k < 16 && F[7] > (F[3] > 1 ? AISE : Q.budget); k++) { F[3] = Math.max(0.3, F[3] * borne(Math.sqrt(Q.budget / F[7]), 0.72, 0.95)); compter(1e18); } }
-      else if (F[7] > Q.budget) F[3] = Math.max(0.3, F[3] * borne(Math.sqrt(Q.budget / F[7]), 0.9, 0.995));
+      if (saut || neuf) { neuf = false; F[3] = ECHM; compter(1e18); for (k = 0; k < 16 && F[7] > (F[3] > 1 ? AISE : BUD); k++) { F[3] = Math.max(0.3, F[3] * borne(Math.sqrt(BUD / F[7]), 0.72, 0.95)); compter(1e18); } }
+      else if (F[7] > BUD) F[3] = Math.max(0.3, F[3] * borne(Math.sqrt(BUD / F[7]), 0.9, 0.995));
       else if (F[3] > 1 && F[7] > AISE) F[3] *= 0.996;
-      else if (F[3] < 1 ? F[7] < Q.budget * 0.94 : F[7] < AISE * 0.92) F[3] = Math.min(ECHM, F[3] * 1.004);
+      else if (F[3] < 1 ? F[7] < BUD * 0.94 : F[7] < AISE * 0.92) F[3] = Math.min(ECHM, F[3] * 1.004);
       F[14] += (maintenant() - t0 - F[14]) * 0.05;
     }
     /* tout prêt autour d’un point, sans à-coup d’écran : à appeler derrière l’image de chargement */
@@ -1617,9 +1619,15 @@
     }
 
     /* ================================================================ préparation, dans l’ordre ; chaque étape laisse respirer l’écran */
-    function souffler() { return new Promise(function (ok) { setTimeout(ok, 0); }); }
+    /* rendre la main sans attendre : un message à soi-même (Safari arrondit setTimeout à 4 ms, et à 30 en économie d’énergie) */
+    function ceder(f) {
+      if (typeof setImmediate === 'function') { setImmediate(f); return; }
+      if (typeof MessageChannel === 'function') { var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); f(); }; c.port2.postMessage(0); return; }
+      setTimeout(f, 0);
+    }
+    function souffler() { return new Promise(ceder); }
     function tranches(f) {
-      return new Promise(function (ok, non) { (function un() { var fin = maintenant() + 12, r; try { verifie(); do r = f(); while (r && maintenant() < fin); } catch (e) { non(e); return; } if (r) setTimeout(un, 0); else ok(); })(); });
+      return new Promise(function (ok, non) { (function un() { var fin = maintenant() + 12, r; try { verifie(); do r = f(); while (r && maintenant() < fin); } catch (e) { non(e); return; } if (r) ceder(un); else ok(); })(); });
     }
     function fermer(img) { if (img && img.close) img.close(); }
     /* les mailles des plantes : une échelle par variante, et la silhouette de chacune pour cadrer ses portraits. On ne garde que celles qui poussent dans ce pays */
@@ -1756,9 +1764,14 @@
       verifie(); scene.add(groupe); progres(0.95, 'La forêt prend place…');
       /* les nuanceurs se compilent ici, pas au premier virage */
       if (!renderer.compileAsync) return null;
-      groupe.children.forEach(function (m) { m.visible = true; }); return renderer.compileAsync(groupe, noire, scene).then(function () {}, function () {});
+      groupe.children.forEach(function (m) { m.visible = true; });
+      /* jamais sans borne : « Annuler » à ce moment vide le registre des nuanceurs, et la promesse de three.js ne se réglerait plus */
+      var tFin = maintenant() + 6000;
+      return Promise.race([renderer.compileAsync(groupe, noire, scene), new Promise(function (ok) { (function voir() { if (gl.isContextLost() || maintenant() > tFin) ok(); else setTimeout(voir, 100); })(); })]).then(function () {}, function () {});
     }).then(function () {
-      verifie(); progres(1, ''); return { maj: maj, pousser: pousser, ombres: ombres, preparer: preparer, stats: stats, detruire: detruire, groupe: groupe };
+      verifie(); progres(1, ''); return { maj: maj, pousser: pousser, ombres: ombres, preparer: preparer, stats: stats, detruire: detruire, groupe: groupe,
+        /* 0 : comme au départ ; 1, 2 : le téléphone peine, l’herbe d’abord */
+        alleger: function (n) { HERV = n > 1 ? 0.55 : n > 0 ? 0.75 : 1; BUD = Q.budget * (n > 1 ? 0.6 : n > 0 ? 0.8 : 1); AISE = BUD * 0.82; } };
     }).catch(function (e) { detruire(); throw e; });
   }
 

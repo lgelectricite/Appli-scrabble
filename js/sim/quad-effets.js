@@ -48,6 +48,12 @@
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lisse(a, b, v) { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); }
   function maintenant() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  /* rendre la main sans attendre : un message à soi-même (setTimeout imposerait 4 ms, 30 en économie d’énergie) */
+  function ceder(f) {
+    if (typeof setImmediate === 'function') { setImmediate(f); return; }
+    if (typeof MessageChannel === 'function') { var c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); f(); }; c.port2.postMessage(0); return; }
+    setTimeout(f, 0);
+  }
   /* un hasard à soi : toujours la même suite, aucun objet créé */
   var graine = 20077;
   function al() { graine = (graine * 16807) % 2147483647; return graine / 2147483647; }
@@ -236,6 +242,7 @@
     'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform mat2 uVent; uniform float uPluie; uniform float uNuit; uniform sampler2D uReseau; uniform vec4 uDerive;', PHARES,
     'uniform vec3 uAbsorbe; uniform vec3 uLueur; uniform vec3 uProfond; uniform vec3 uLit;',
     'uniform vec4 uCorps; uniform vec4 uCorpsR;',                              /* le véhicule, pour son reflet : centre et cap ; demi-axes et présence */
+    'uniform vec4 uRoueP[ 4 ]; uniform vec4 uRoueD[ 4 ]; uniform vec4 uRoueV;', /* ses roues à la ligne d’eau : centre, demi-corde, demi-largeur ; direction, ce qui dépasse de l’eau ; l’eau qui vient sur elles : sens, force, et le moteur qui tremble */
     EAU_U,
     'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois; varying vec4 vBt; varying vec4 vBc;',
     '#ifdef LAC',
@@ -262,6 +269,15 @@
     '  vec3 a = q / uCorpsR.xyz, b = e / uCorpsR.xyz; float t = - dot( a, b ), n = dot( b, b ), k = t > 0.0 ? sqrt( max( dot( a, a ) - t * t / n, 0.0 ) ) : 9.0;',
     '  vec3 a2 = ( q - vec3( 0.0, 0.72, 0.10 ) ) / vec3( 0.27, 0.46, 0.27 ), b2 = e / vec3( 0.27, 0.46, 0.27 ); float t2 = - dot( a2, b2 ), n2 = dot( b2, b2 ), k2 = t2 > 0.0 ? sqrt( max( dot( a2, a2 ) - t2 * t2 / n2, 0.0 ) ) : 9.0;',
     '  return uCorpsR.w * max( 1.0 - smoothstep( 0.82, 1.18, k ), 1.0 - smoothstep( 0.75, 1.25, k2 ) );',
+    '}',
+    /* le pneu le plus proche, tranché au ras de l’eau : le sens qui s’en éloigne, la distance (m), et ce qui dépasse */
+    'vec4 roue( const in vec2 p ) {',
+    '  vec4 r = vec4( 0.0, 1.0, 9.0, 0.0 );',
+    '  for ( int i = 0; i < 4; i ++ ) {',
+    '    vec2 u = uRoueD[ i ].xy, w = vec2( - u.y, u.x ), q = p - uRoueP[ i ].xy, a = vec2( dot( q, u ), dot( q, w ) ), e = abs( a ) - uRoueP[ i ].zw + 0.03, m = max( e, 0.0 ); float n = length( m ), l = n + min( max( e.x, e.y ), 0.0 ) - 0.03;',
+    '    if ( l < r.z ) { m *= sign( a ) / max( n, 1e-3 ); r = vec4( u * m.x + w * m.y, l, uRoueD[ i ].z ); }',
+    '  }',
+    '  return r;',
     '}',
     /* une carte de rides à l’échelle t (m) : pente, carré de la pente, hauteur. La finesse se choisit à la main : on peut donc lire, ou s’en passer, selon la distance */
     'float fin0; vec4 vague( const in vec2 q, const in float t ) { return textureLod( uVagues, q / t, fin0 - log2( t ) ); }',
@@ -331,6 +347,13 @@
     '  reste += mf;',
     '#endif',
     '  s += o.xy;',
+    /* autour du pneu, l’eau monte un peu et tremble en rond ; un liseré jamais plus fin qu’un point de l’écran */
+    '  vec4 ro = vec4( 0.0, 1.0, 9.0, 0.0 ); float lisere = 0.0;',
+    '  if ( uCorpsR.w > 0.0 && dist < 30.0 ) { vec2 g = P.xz - uCorps.xz; if ( dot( g, g ) < 6.5 ) {',
+    '    ro = roue( p ); float r = max( ro.z, 0.0 ), face = dot( ro.xy, uRoueV.xy );',
+    '    s += ro.xy * ( ( 0.045 * uRoueV.w + 0.20 * uRoueV.z ) * exp( - r * 6.5 ) * sin( r * 88.0 - uEauT * 30.0 ) * ( 1.0 - smoothstep( 0.018, 0.045, f.z ) ) - 0.9 * exp( - r / max( 0.012, 0.6 * f.z ) ) );',
+    '    lisere = ( 0.34 + uRoueV.z * ( 0.30 + 0.45 * face ) ) * exp( - abs( ro.z ) / ( max( 0.014, 0.7 * f.z ) + 0.07 * uRoueV.z * ( 0.6 + 0.6 * face ) ) );',
+    '  } }',
     '  float ronds = 0.0; if ( uPluie > 0.02 ) { float kp = uPluie * ( 1.0 - smoothstep( 12.0, 42.0, dist ) ); if ( kp > 0.0 ) { vec2 sp = ( pluie( p * 2.6, uEauT ) + pluie( p.yx * 3.7 + 7.3, uEauT * 1.13 ) + pluie( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 3.1, uEauT * 0.93 ) ) * 0.60 * kp; s += sp; ronds = max( 0.0, dot( sp, V.xz ) ); } reste += 0.004 * uPluie; }',
     /* une facette qui tourne le dos est cachée par la ride de devant : on la redresse en douceur */
     '  float vh = max( length( V.xz ), 1e-3 ), t0 = - V.y / vh, q0 = dot( s, V.xz ) / vh + t0, kq = 0.25 * t0 + 0.012, xq = q0 - 0.55 * t0, q1 = 0.55 * t0 + 0.5 * ( xq + sqrt( xq * xq + kq * kq ) );',
@@ -360,6 +383,7 @@
     '  if ( uPontO.w > 0.0 ) { vec4 po = pont( P, R, flou, vJour ); refl = mix( refl, po.rgb, po.a * uPontO.w ); }',
     '#endif',
     '  if ( pres > 0.0 ) refl = mix( refl, vec3( 0.055, 0.050, 0.046 ) * ( uLumCoul * ( 0.15 + 0.6 * face ) + uCielE ) * RECIPROCAL_PI, 0.94 * corps( P, R ) );',
+    '  if ( ro.w > 0.0 ) { float k = - dot( rd, ro.xy ); refl = mix( refl, vec3( 0.036, 0.034, 0.032 ) * ( uLumCoul * ( 0.15 + 0.6 * face ) + uCielE ) * RECIPROCAL_PI, 0.92 * smoothstep( 0.05, 0.40, k ) * ( 1.0 - smoothstep( 0.72, 1.10, max( ro.z, 0.0 ) * R.y / ( rl * max( k, 0.2 ) * ro.w ) ) ) ); }',
     /* ---- éclats du soleil : de tout près, des rides d’un centimètre les brisent en paillettes ; sans elles, une vague entière s’allume d’un bloc */
     '  vec3 H = normalize( uLumDir - V ); vec2 dl = - H.xz / H.y - s; float va = reste + 0.00003, kg = ( 1.0 - smoothstep( 4.0, 14.0, dist ) );',
     '  if ( kg > 0.0 && dot( dl, dl ) < 0.10 + 9.0 * ( va + mg ) ) { vec4 e = frisson( p - uDerive.zw, 0.22857143, vec2( 0.8, - 0.6 ) ); dl -= e.xy * sqrt( mg * kg ); va += mg * ( kg * e.z + 0.05 ); } va += mg * ( 1.0 - kg );',
@@ -371,7 +395,7 @@
     '  vec3 lit = mix( uLit * vec3( 0.55, 0.75, 0.66 ), uLit * 0.66 * T, clair ) * E * RECIPROCAL_PI;',
     '  vec3 voulu = ( lit + lueur ) * ( 1.0 - F ) + refl * F + eclat + uCielE * ( 0.16 * ronds );',
     /* ---- l’écume : un filet de bulles que le courant emporte et déchire ; pleine là où l’eau se brise, en dentelle dès qu’elle se défait */
-    '  float mousse = 0.0, sou = o.z, bru = 0.5, bul = 0.5;',
+    '  float mousse = 0.0, sou = min( o.z + lisere, 1.1 ), bru = 0.5, bul = 0.5;',
     '  if ( blanc + sou > 0.01 ) {',
     '    vec2 e1 = p - c * 1.9 * ( ph.x - 0.5 ), e2 = p - c * 1.9 * ( ph.y - 0.5 );',
     '    bru = clamp( 0.5 + ( w.x * ( textureLod( uReseau, e1 / 1.9, fin0 - 0.93 ).g - 0.5 ) + w.y * ( textureLod( uReseau, e2 / 1.9 + 0.31, fin0 - 0.93 ).g - 0.5 ) ), 0.0, 1.0 );',
@@ -619,7 +643,7 @@
     };
 
     /* ---------------------------------------------------------------- à chaque image : quels carreaux, à quelle maille */
-    var signature = -1, portee = { start: 0, count: 0 }, echelle = 1;
+    var signature = -1, echelle = 1;                           /* la liste part entière (32 Ko au plus) : un morceau obligerait un iPhone à attendre sa carte graphique */
     E.choisir = function (cam, plans) {
       if (!E.pret) return;
       var k, c, d, l, n = 0, dx, dy, dz, s = 7, q, tot, r, essai, dm = 1e9;
@@ -641,11 +665,11 @@
       signature = s; r = idx.array;
       /* d’abord les carreaux proches, les seuls où l’on voit à travers l’eau : le premier passage s’arrête après eux */
       for (q = 0, tot = 0; q < 2; q++) { for (k = 0; k < car.length; k++) { c = car[k]; if (c.pas < 0 || c.pres !== !q || n + c.nu[c.pas] > capacite) continue; r.set(c.listes[c.pas], n); n += c.nu[c.pas]; } if (!q) tot = n; }
-      portee.count = n; idx.updateRanges[0] = portee; idx.needsUpdate = true; geo.setDrawRange(0, n); geoA.setDrawRange(0, tot); E.triangles = n / 3; E.proches = tot / 3;
+      idx.needsUpdate = true; geo.setDrawRange(0, n); geoA.setDrawRange(0, tot); E.triangles = n / 3; E.proches = tot / 3;
       mesS.visible = n > 0; mesA.visible = tot > 0;
     };
     /* image d’amorce : s’il n’y a pas d’eau en vue, un triangle réduit à un point, pour que la carte graphique ait tout préparé avant le premier gué */
-    E.amorcer = function () { if (!E.pret || E.triangles) return; var r = idx.array; r[0] = r[1] = r[2] = 0; portee.count = 3; idx.updateRanges[0] = portee; idx.needsUpdate = true; geo.setDrawRange(0, 3); geoA.setDrawRange(0, 3); mesA.visible = mesS.visible = true; signature = -1; };
+    E.amorcer = function () { if (!E.pret || E.triangles) return; var r = idx.array; r[0] = r[1] = r[2] = 0; idx.needsUpdate = true; geo.setDrawRange(0, 3); geoA.setDrawRange(0, 3); mesA.visible = mesS.visible = true; signature = -1; };
     E._car = function (x, z) { var k = ou[floor((z - Z0) / 32) * nCar + floor((x - X0) / 32)]; return k < 0 ? null : car[k]; };
     E.detruire = function () { taches.length = 0; if (!geo) return; A.scene.remove(mesA, mesS); geo.dispose(); geoA.dispose(); matA.dispose(); matS.dispose(); texT.dispose(); if (reseau) reseau.dispose(); geo = null; E.pret = false; car = []; };
     return E;
@@ -660,7 +684,12 @@
   function Ondes(A, eau) {
     var THREE = A.THREE, N = A.Q.ondes, M = N - 1, DX = 0.125, S = A.S, F = S.fenetre, X0 = S.x0, Z0 = S.z0, PAS = 1 / 30;
     var h = new Float32Array(N * N), p = new Float32Array(N * N), c2 = new Float32Array(N * N), ec = new Float32Array(N * N), out = new Float32Array(N * N * 4);
-    var tex = new THREE.DataTexture(out, N, N, THREE.RGBAFormat, THREE.FloatType); tex.internalFormat = 'RGBA16F'; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    var demis = new Uint16Array(N * N * 4), brut = new Uint32Array(out.buffer), tex = new THREE.DataTexture(demis, N, N, THREE.RGBAFormat, THREE.HalfFloatType); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+    /* les rides partent déjà en nombres courts : converties par la carte graphique d’un iPhone, elles l’arrêtaient trente fois par seconde */
+    function envoyer() {
+      for (var i = 0, n = demis.length, v, e; i < n; i++) { v = brut[i]; e = (v >>> 23 & 255) - 112; demis[i] = e <= 0 ? 0 : (v >>> 16 & 32768) | (e > 30 ? 31743 : e << 10 | v >>> 13 & 1023); }
+      tex.needsUpdate = true; if (A.renderer.initTexture) A.renderer.initTexture(tex);
+    }
     var O = { octets: N * N * 8, actif: false, pas: 0 }, U = A.U_eau, reste = 0, calme = 99, rang = 0, i0 = 0, j0 = 0, ox = 0, oz = 0, cx = 0, cz = 0, place = false, cv = { x: 0, z: 0 }, cour = { x: 0, z: 0 };
     var pierres = [], nP = 0, tP = 0, dedansEau = false, haute = new Float32Array(N);
     U.uOndes.value = tex; U.uOndesO.value.z = 1 / N; U.uOndesC.value.z = 1 / (N * DX * 0.5);
@@ -744,7 +773,7 @@
       calme += dt; dedansEau = y > SEC;
       if (!dedansEau || !F.pret(x, z)) { U.uOndesO.value.w = 0; place = false; O.actif = false; return; }
       if (!place || abs(x - cx) + abs(z - cz) > 12) {                         /* on arrive au bord de l’eau, ou d’un autre endroit */
-        ox = oz = 0; i0 = Math.round((x - X0) / DX) - (N >> 1); j0 = Math.round((z - Z0) / DX) - (N >> 1); h.fill(0); p.fill(0); ec.fill(0); out.fill(0); place = true; tP = 0; relirePierres(x, z); for (k = 0; k < N; k++) sonder(j0 + k); tex.needsUpdate = true; calme = 99;
+        ox = oz = 0; i0 = Math.round((x - X0) / DX) - (N >> 1); j0 = Math.round((z - Z0) / DX) - (N >> 1); h.fill(0); p.fill(0); ec.fill(0); out.fill(0); place = true; tP = 0; relirePierres(x, z); for (k = 0; k < N; k++) sonder(j0 + k); envoyer(); calme = 99;
       }
       cx = x; cz = z; S.courant(x, z, cour); cv.x += (cour.x - cv.x) * min(1, dt * 2); cv.z += (cour.z - cv.z) * min(1, dt * 2);
       tP += dt; if (tP > 0.5) { tP = 0; relirePierres(x, z); }
@@ -763,7 +792,7 @@
       }
       if (reste > PAS) reste = 0;
       O.actif = calme < 7;
-      if (n && O.actif) tex.needsUpdate = true;
+      if (n && O.actif) envoyer();
       a = floor(ox / N) * N; b = floor(oz / N) * N; U.uOndesO.value.x = ox - a; U.uOndesO.value.y = oz - b; U.uOndesO.value.w = O.actif ? 1 : 0; U.uOndesC.value.x = x - X0; U.uOndesC.value.y = z - Z0;
     };
     O.detruire = function () { tex.dispose(); };
@@ -799,12 +828,14 @@
     'float nap( vec2 u, float g ) {',
     '  float y = u.y * 0.5 + 0.5, x = u.x / mix( 0.40, 0.96, smoothstep( 0.0, 0.85, y ) ); vec2 w = vec2( bruit( vec3( u * 2.3, g ) ), bruit( vec3( u * 2.3, g + 5.0 ) ) ) - 0.5;',
     '  float doigt = 0.40 + 0.50 * bruit( vec3( x * 3.4 + g * 3.0, 0.5, g ) ) + 0.10 * ( bruit( vec3( x * 11.0, 1.5, g ) ) - 0.5 ) - 0.16 * x * x;',
-    '  float r1 = 1.0 - abs( 2.0 * bruit( vec3( x * 5.0 + w.x * 0.8, y * 0.95 + w.y * 0.5, g + 2.0 ) ) - 1.0 ), r2 = 1.0 - abs( 2.0 * bruit( vec3( x * 12.0 + w.x * 1.2, y * 1.5, g + 8.0 ) ) - 1.0 );',
-    '  float film = ( 0.20 + 0.26 * r1 * r1 + 0.12 * r2 ) * smoothstep( doigt + 0.04, doigt - 0.22, y ), fil = ( pow( r1, 5.0 ) * 0.34 + pow( r2, 7.0 ) * 0.24 ) * smoothstep( doigt + 0.20, doigt - 0.06, y ) * smoothstep( 0.32, 0.60, bruit( vec3( x * 8.0, y * 15.0, g + 6.0 ) ) + 0.35 * smoothstep( doigt, doigt - 0.35, y ) );',
-    '  float vide = mix( 0.90, 0.38, smoothstep( doigt - 0.35, doigt + 0.05, y ) ) + 0.55 * smoothstep( doigt + 0.10, doigt + 0.52, y ); vec2 q = vec2( x * 0.9, u.y * 0.86 ) + w * 0.06;',
-    '  float go = max( max( perles( q * 9.0 + g, vide + 0.25 ), perles( q * 13.0 + g * 3.0, vide + 0.08 ) * 0.92 ), perles( q * 20.0 + g * 5.0, vide ) * 0.84 );',
+    '  float r1 = 1.0 - abs( 2.0 * bruit( vec3( x * 5.0 + w.x * 0.8, y * 0.95 + w.y * 0.5, g + 2.0 ) ) - 1.0 );',
+    /* le film est mince et se troue de partout (strié, il laissait des griffures blanches sur l’eau en s’effaçant) ; dès le tiers de sa vie il ne reste que des gouttes */
+    '  vec2 q = vec2( x * 0.9, u.y * 0.86 ) + w * 0.06; float n1 = bruit( vec3( q * vec2( 6.4, 5.4 ) + w * 2.0, g + 6.0 ) ), n2 = bruit( vec3( q * vec2( 15.0, 13.0 ) + w * 3.0, g + 12.0 ) );',
+    '  float film = ( 0.10 + 0.24 * n1 + 0.20 * n2 + 0.04 * r1 ) * ( 1.0 - smoothstep( doigt - 0.24, doigt + 0.02, y ) ) * smoothstep( 0.30, 0.56, n1 * 0.6 + n2 * 0.4 + 0.40 * ( 1.0 - smoothstep( 0.02, 0.40, y ) ) );',
+    '  float vide = mix( 0.62, 0.26, smoothstep( doigt - 0.45, doigt, y ) ) - 0.16 * r1 * r1 + 0.62 * smoothstep( doigt + 0.08, doigt + 0.50, y );',
+    '  float go = max( max( perles( q * 11.0 + g, vide + 0.34 ), perles( q * 16.0 + g * 3.0, vide + 0.12 ) * 0.92 ), perles( q * 23.0 + g * 5.0, vide ) * 0.84 );',
     '  float bord = ( 1.0 - smoothstep( 0.66, 1.0, abs( x ) + 0.45 * ( bruit( vec3( y * 5.0, x * 1.5, g + 3.0 ) ) - 0.5 ) ) );',
-    '  return max( max( film, fil ) * bord, go * ( 1.0 - smoothstep( 0.85, 1.12, abs( x ) ) ) ) * smoothstep( 0.0, 0.07, y ) * ( 1.0 - smoothstep( 0.93, 1.0, y ) ) * ( 1.0 - smoothstep( 0.94, 1.0, abs( u.x ) ) ); }',
+    '  return max( film * bord, go * ( 1.0 - smoothstep( 0.85, 1.12, abs( x ) ) ) ) * smoothstep( 0.0, 0.07, y ) * ( 1.0 - smoothstep( 0.93, 1.0, y ) ) * ( 1.0 - smoothstep( 0.94, 1.0, abs( u.x ) ) ); }',
     /* gerbe : rien que des gouttes, serrées au milieu */
     'float ger( vec2 u ) { float r = length( u * vec2( 1.0, 0.92 ) ), v = mix( 0.12, 0.98, smoothstep( 0.10, 1.0, r ) ); vec2 w = ( vec2( bruit( vec3( u * 2.0, 3.0 ) ), bruit( vec3( u * 2.0, 8.0 ) ) ) - 0.5 ) * 0.5; u += w;',
     '  float b = 0.34 * ( bruit( vec3( u * 3.1, 1.0 ) ) - 0.5 ) + v; return max( max( perles( u * 6.5, b + 0.26 ), perles( u * 11.0 + 3.0, b + 0.06 ) * 0.93 ), perles( u * 18.0 + 9.0, b - 0.06 ) * 0.86 ) * ( 1.0 - smoothstep( 0.92, 1.0, r ) ); }',
@@ -823,7 +854,7 @@
     '      if ( q < 0.5 ) r = solide( w, 3.0, 0.42, vec2( 0.98, 0.80 ) );',
     '      else if ( q < 1.5 ) r = solide( w, 9.0, 0.85, vec2( 0.96, 0.90 ) );',
     '      else if ( q < 2.5 ) { float y = w.y, l = 0.52 * sqrt( max( 0.0, 1.0 - y * y ) ) * ( 1.0 - 0.25 * y ) + 0.05 * sin( y * 30.0 ) * step( abs( y ), 0.9 ), x = w.x - 0.10 * y * y; r = vec4( 0.5 + 0.35 * sign( x ) * min( 1.0, abs( x ) * 4.0 ), 0.5, 0.35 + 0.3 * ( 1.0 - smoothstep( 0.0, 0.05, abs( x ) ) ), ( 1.0 - smoothstep( l - 0.05, l, abs( x ) ) ) * step( abs( y ), 0.97 ) ); }',
-    '      else { float y = w.y * 0.5 + 0.5, a = 0.0; for ( int i = 0; i < 6; i ++ ) { float k = float( i ), e = ( k - 2.5 ) * 0.30 + 0.12 * sin( k * 5.1 ), c = 0.10 * sin( k * 2.7 + 1.0 ); a = max( a, ( 1.0 - smoothstep( 0.040, 0.085, abs( w.x - e * y - c * y * y ) ) ) * smoothstep( 1.02 - 0.22 * fract( k * 0.37 ), 0.86 - 0.22 * fract( k * 0.37 ), y ) ); } r = vec4( 0.5 + 0.2 * w.x, 0.5, 0.6, a * smoothstep( 0.0, 0.03, y ) ); }',
+    '      else { float y = w.y * 0.5 + 0.5, a = 0.0; for ( int i = 0; i < 6; i ++ ) { float k = float( i ), e = ( k - 2.5 ) * 0.30 + 0.12 * sin( k * 5.1 ), c = 0.10 * sin( k * 2.7 + 1.0 ); a = max( a, ( 1.0 - smoothstep( 0.040, 0.085, abs( w.x - e * y - c * y * y ) ) ) * ( 1.0 - smoothstep( 0.86 - 0.22 * fract( k * 0.37 ), 1.02 - 0.22 * fract( k * 0.37 ), y ) ) ); } r = vec4( 0.5 + 0.2 * w.x, 0.5, 0.6, a * smoothstep( 0.0, 0.03, y ) ); }',
     '    } else {',
     '      if ( q < 0.5 ) { float l = length( w ), z = sqrt( max( 0.0, 1.0 - l * l ) ); r = vec4( w * min( 1.0, 0.98 / max( l, 0.98 ) ) * 0.5 + 0.5, z, 1.0 - smoothstep( 0.80, 0.98, l ) ); }',
     '      else if ( q < 1.5 ) r = solide( w, 21.0, 1.25, vec2( 0.80, 0.98 ) );',
@@ -1080,7 +1111,7 @@
       sh.fragmentShader = 'uniform highp float uTr; varying vec4 vTr; varying vec4 vCo; varying vec2 vTu;\n' + sh.fragmentShader
         /* sculpture du pneu : des pavés en chevron ; vTr : naissance, terre, eau, largeur */
         .replace('#include <map_fragment>', [
-          ' float ag = uTr - vTr.x, fy = fract( vTu.y * 5.6 + 0.9 * abs( vTu.x - 0.5 ) ), px = fwidth( vTu.y ) * 5.6;',
+          ' float ag = uTr - vTr.x; if ( ag < -1.0 ) ag += 7200.0; float fy = fract( vTu.y * 5.6 + 0.9 * abs( vTu.x - 0.5 ) ), px = fwidth( vTu.y ) * 5.6;',
           ' float pav = mix( smoothstep( 0.10, 0.24, fy ) * ( 1.0 - smoothstep( 0.66, 0.80, fy ) ), 0.6, smoothstep( 0.25, 0.9, px ) ) * smoothstep( 0.0, 0.10, vTu.x ) * ( 1.0 - smoothstep( 0.90, 1.0, vTu.x ) );',
           ' float gr = fract( sin( dot( floor( vTu * vec2( 9.0, 42.0 ) ), vec2( 12.99, 78.23 ) ) ) * 43758.5 ); gr = mix( gr, 0.5, smoothstep( 0.02, 0.06, px * 0.2 ) );',
           ' float te = vTr.y * mix( 0.35, 1.0, pav ) * ( 0.62 + 0.76 * gr ) * ( 1.0 - smoothstep( 24.0, 60.0, ag ) );',
@@ -1178,7 +1209,7 @@
         if (Vw > 1.2) {
           /* au-delà de 5 m/s, tout grandit d’un coup ; et rien ne naît dans le plan de la roue : l’eau s’ouvre à côté du pneu */
           var fort = lisse(3.8, 7.0, Vw), bo = larg * 0.5 + 0.07;
-          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw) * (1 + 0.36 * fort); w.pe += dt * q * (i < 2 ? 1 : 0.6) * 58 * sqrt(e) * lisse(1.2, 2.6, Vw);
+          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw) * (1 + 0.36 * fort); w.pe += dt * q * (i < 2 ? 1 : 0.6) * 58 * sqrt(e) * lisse(1.6, 4.0, Vw);
           while (w.pe >= 1) {
             w.pe--; a = al(); k = al() < 0.66 ? cote : -cote; n = Vw * (0.26 + 0.30 * a) * (1 + 0.22 * fort); h = al() * dt; bx = bo + 0.10 * al();
             P.naitre(G.NAPPE, px + sx * k * bx + fx * ray * (0.15 + 0.5 * al()) - vv.x * h, yE + 0.01, pz + sz * k * bx + fz * ray * (0.15 + 0.5 * al()) - vv.z * h, vv.x * (0.34 + 0.16 * al()) + sx * k * n, u * (0.45 + 0.75 * al()), vv.z * (0.34 + 0.16 * al()) + sz * k * n, 0.36 + 0.28 * al() + 0.020 * Vw, 0.06 + 0.04 * pk, (0.16 + 0.046 * Vw) * (0.7 + 0.6 * al()) * (0.60 + 0.40 * pk) * (1 + 0.45 * fort), 0.93, 0.965, 0.975, 0.65 + 0.35 * e);
@@ -1390,7 +1421,8 @@
       /* eau claire des gorges calcaires : par mètre de chemin, le rouge s’éteint six fois plus vite que le vert */
       uAbsorbe: { value: new V3(0.400, 0.070, 0.132) }, uLueur: { value: new V3(0.010, 0.050, 0.041) }, uProfond: { value: new V3(0.013, 0.044, 0.048) }, uCaustique: { value: new V3(0, 0, 0) }, uReseau: { value: null },
       uLit: { value: new V3(0.34, 0.325, 0.275) }, uRive: { value: new V3(0.37, 0.345, 0.285) }, uFeuille: { value: new V3(0.050, 0.072, 0.030) },
-      uDerive: { value: new V4(0, 0, 0, 0) }, uCorps: { value: new V4(0, 0, 0, 0) }, uCorpsR: { value: new V4(0.62, 0.42, 1.0, 0) }
+      uDerive: { value: new V4(0, 0, 0, 0) }, uCorps: { value: new V4(0, 0, 0, 0) }, uCorpsR: { value: new V4(0.62, 0.42, 1.0, 0) },
+      uRoueP: { value: [new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0)] }, uRoueD: { value: [new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0)] }, uRoueV: { value: new V4(0, 0, 0, 0) }
     };
     ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uPixel', 'uVagues', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uVent', 'uMer', 'uPluie', 'uNuit'].forEach(function (n) { U[n] = mu[n]; });
     if (W && W.uniformes) ['uFenH', 'uFenO', 'uFenC'].forEach(function (n) { U[n] = W.uniformes[n]; });
@@ -1438,7 +1470,7 @@
     E.prete = new Promise(function (oui) {
       (function suite() {
         if (mort) { oui(false); return; }
-        if (eau.avancer(9)) { fini = true; compiler(oui); } else setTimeout(suite, 0);
+        if (eau.avancer(9)) { fini = true; compiler(oui); } else ceder(suite);
       })();
     });
     /* tous les nuanceurs se préparent ici, contre la vraie scène (ses lumières comptent) : le premier gué et le premier nuage de poussière ne figent plus l’image */
@@ -1472,6 +1504,16 @@
     }
 
     function tour16(v) { return v - 16 * floor(v / 16); }
+    /* les quatre pneus du joueur tranchés au ras de l’eau ; une roue au sec, ou noyée jusqu’en haut, est envoyée au loin */
+    function mouiller(s) {
+      var i, w, y, r, a, x, z, n, v = U.uRoueV.value, c = A.cour, d = s.v;
+      for (i = 0; i < 4; i++) {
+        w = s.roues[i]; r = 0; if (w.contact && w.px !== undefined) { x = w.x - w.px; y = w.y - w.py; z = w.z - w.pz; r = sqrt(x * x + y * y + z * z); } if (!(r > 0.18 && r < 0.55)) r = 0.32;
+        y = A.surfaceEau(w.x, w.z) - w.y; if (!(y > 0.012 - r && y < r - 0.012)) { U.uRoueP.value[i].set(-9, -9, 0, 0); U.uRoueD.value[i].z = 0; continue; }
+        a = (s.cap || 0) * PI / 180 + (w.braquage || 0); U.uRoueP.value[i].set(w.x - S.x0, w.z - S.z0, sqrt(r * r - y * y), i < 2 ? 0.10 : 0.125); U.uRoueD.value[i].set(sin(a), -cos(a), r - y, 0);
+      }
+      S.courant(s.x, s.z, c); x = (d ? d.x : 0) - c.x; z = (d ? d.z : 0) - c.z; n = sqrt(x * x + z * z); v.set(n > 0.01 ? x / n : 0, n > 0.01 ? z / n : 0, lisse(0.2, 2.6, n), s.moteur && s.moteur.marche ? 1 : 0);
+    }
     E.roue = function (i, etat, vehicule) { if (!mort && etat && vehicule) roues.roue(i, etat, vehicule); };
     E.effet = function (n, x, y, z, force, dx, dy, dz) { if (!mort) roues.effet(n, x, y, z, force, dx, dy, dz); };
 
@@ -1488,7 +1530,7 @@
         A.ondes.maj(dt, s.x, s.z);
         L = mu.uLumDir.value.y; U.uCaustique.value.x = 0.85 * lisse(0.12, 0.6, L) * lisse(0.4, 2.2, mu.uLumCoul.value.y);
         /* le véhicule du joueur se reflète dans l’eau et y porte son ombre */
-        e = U.uCorps.value; if (s.roues && s.y !== undefined) { var h = A.surfaceEau(s.x, s.z), r = s.roues, em = abs(r[0].z - r[2].z) + abs(r[0].x - r[2].x), em2 = sqrt((r[0].x - r[2].x) * (r[0].x - r[2].x) + (r[0].z - r[2].z) * (r[0].z - r[2].z)); em = max(em2, 0.8); e.set(s.x, (r[0].y + r[1].y + r[2].y + r[3].y) / 4 + 0.22, s.z, (s.cap || 0) * PI / 180); U.uCorpsR.value.set(em * 0.46, 0.44, em * 0.80, h > -1e8 && e.y - h < 4 ? 1 : 0); } else U.uCorpsR.value.w = 0;
+        e = U.uCorps.value; if (s.roues && s.y !== undefined) { var h = A.surfaceEau(s.x, s.z), r = s.roues, em = abs(r[0].z - r[2].z) + abs(r[0].x - r[2].x), em2 = sqrt((r[0].x - r[2].x) * (r[0].x - r[2].x) + (r[0].z - r[2].z) * (r[0].z - r[2].z)); em = max(em2, 0.8); e.set(s.x, (r[0].y + r[1].y + r[2].y + r[3].y) / 4 + 0.22, s.z, (s.cap || 0) * PI / 180); U.uCorpsR.value.set(em * 0.46, 0.44, em * 0.80, h > -1e8 && e.y - h < 4 ? 1 : 0); if (U.uCorpsR.value.w) mouiller(s); } else U.uCorpsR.value.w = 0;
       }
       A.grains.maj(dt, A.cam, avant, plans, temps, s);
       A.traces.maj();
