@@ -1,9 +1,10 @@
 /*
- * « Crampons » : les messages courts, dans un vrai navigateur. Une seule ligne, en haut de l’image : rien ne s’empile, rien ne se répète tant que l’on insiste,
- * le milieu de l’image reste au terrain. On martèle chaque bouton dans chaque vue, on vérifie qui passe avant qui, puis la place exacte à trois tailles.
+ * « Crampons » : les mains et les messages courts, dans un vrai navigateur. Les pédales dosent, le clavier et la manette commandent la machine. Puis les messages : une seule
+ * ligne, en haut de l’image ; rien ne s’empile, rien ne se répète tant que l’on insiste, le milieu de l’image reste au terrain. On martèle chaque bouton dans chaque vue, on
+ * vérifie qui passe avant qui, puis la place exacte à trois tailles.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_quad_messages.js
- *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court)
+ *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court) ; GG_SEUL=mains : seulement les mains
  *
  * La partie est lancée par le vrai menu, mais ne dessine pas : sans carte graphique, les nuanceurs prendraient des minutes, et seuls les boutons et les textes comptent ici.
  */
@@ -133,10 +134,11 @@ async function place([textes, penche, gaucher]) {
 
   await p.goto(URL);
   await p.evaluate(() => localStorage.setItem('gg-quad', JSON.stringify({ m: { 'premiers-tours': { e: [1, 1, 1] }, 'quatre-roues': { e: [1, 1, 1] } }, sorties: 3, reglages: { qualite: 'eco', commande: 'doigt', aide: 'assiste' }, vus: { 'suite-non': 1, 'prise-en-main': 1, pedales: 1, reculer: 1 }, libre: { carte: 'barnabe', vehicule: 'sanglier', depart: 'lune', heure: 11 } })));
-  await p.click('.game-tile[data-g="quad"]'); await p.click('[data-a="onglet"][data-v="libre"]'); await p.click('[data-a="balade"]');
+  await p.click('.game-tile[data-g="quad"]'); await p.click('[data-a="onglet"][data-v="libre"]');
+  await attends(450); await p.click('[data-a="balade"]');      /* le menu ignore un toucher arrivé moins d’un tiers de seconde après un changement de page : le doigt qui rebondit */
   await p.waitForFunction(() => document.querySelector('[data-a="telecharger"], [data-a="partir-pret"]') || document.getElementById('sim-plein'));
-  if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForFunction(() => document.querySelector('[data-a="partir-pret"]') || document.getElementById('sim-plein')); }
-  if (await p.locator('[data-a="partir-pret"]').count()) await p.click('[data-a="partir-pret"]');
+  await attends(450); if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForFunction(() => document.querySelector('[data-a="partir-pret"]') || document.getElementById('sim-plein')); }
+  await attends(450); if (await p.locator('[data-a="partir-pret"]').count()) await p.click('[data-a="partir-pret"]');
   await p.waitForFunction(() => window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat() && GG.sim.test.etat().phase === 'route', null, { timeout: 420000 }).catch(async x => {
     console.log('  la partie ne s’ouvre pas ; à l’écran : ' + await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 300)).catch(() => 'rien, la page est perdue')); throw x;
   });
@@ -144,6 +146,29 @@ async function place([textes, penche, gaucher]) {
 
   let g, q;
   if (process.env.GG_SEUL !== 'place') {
+    console.log('--- Les mains : pédales, clavier, manette ---');
+    /* on lit les ordres des mains, puis on les remplace : la machine reste où elle est */
+    await p.evaluate(() => { GG.sim.test.jeu().C.passer('2rm'); GG.sim.test.commander((dt, j) => { window.MAINS = { gaz: j.gaz, freins: j.freins, mode: j.mode, gamme: j.gamme }; return { direction: 0, gaz: 0, freins: 0 }; }); });      /* sans frein : tenu à l’arrêt, il engage la marche arrière */
+    const mains = () => p.evaluate(() => Object.assign({}, window.MAINS));
+    const pedale = await p.locator('.sim-pedale.gaz').boundingBox(), ou = k => [{ x: pedale.x + pedale.width / 2, y: pedale.y + pedale.height * (1 - k) }], doses = [];
+    await doigt('touchStart', ou(0.5)); await attends(400); doses.push(await mains()); await doigt('touchMove', ou(0.95)); await attends(400); doses.push(await mains());
+    q = await p.evaluate(() => [...document.querySelectorAll('.sim-pedale.gaz *')].map(e => { const s = getComputedStyle(e), r = e.getBoundingClientRect(); return s.position === 'absolute' && s.backgroundImage !== 'none' ? Math.round(100 * r.height / e.parentNode.getBoundingClientRect().height) : 0; }).filter(v => v));
+    await doigt('touchMove', ou(0.04)); await attends(400); doses.push(await mains()); await doigt('touchEnd', []); await attends(400); doses.push(await mains());
+    check('la hauteur du pouce dose les gaz : au milieu, à fond, un filet, puis plus rien', doses[0].gaz > 0.45 && doses[0].gaz < 0.65 && doses[1].gaz > 0.98 && doses[2].gaz > 0.03 && doses[2].gaz < 0.1 && doses[3].gaz === 0 && !doses[1].freins, doses);
+    check('… une seule réserve se dessine dans la pédale, pleine quand on est à fond', q.length === 1 && q[0] > 95, q);
+    const touche = async (k, n) => { for (let i = 0; i < (n || 1); i++) { await p.keyboard.press(k); await attends(160); } return mains(); };
+    const cl = [await touche('v'), await touche('v'), await touche('Shift+V'), await touche('Shift+V'), await touche('g'), await touche('g')].map(m => m.mode + ' ' + m.gamme);
+    check('au clavier : V passe les roues motrices, Maj le ramène, G change la gamme', cl.join() === '4rm H,bloque H,4rm H,2rm H,2rm L,2rm H', cl);
+    await p.keyboard.down('ArrowUp'); await attends(500); q = await mains(); await p.keyboard.up('ArrowUp'); await attends(300);
+    check('… la flèche du haut accélère, et relâche', q.gaz > 0.9 && (await mains()).gaz === 0, q);
+    await p.evaluate(() => { const b = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), g = { connected: true, axes: [0, 0, 0, 0], buttons: b }; window.MANETTE = b; navigator.getGamepads = () => [g]; dispatchEvent(new Event('gamepadconnected')); });
+    const presse = async (n, v) => { await p.evaluate(([n, v]) => { MANETTE[n].pressed = v > 0; MANETTE[n].value = v; }, [n, v]); await attends(180); return mains(); }, pad = [];
+    for (const n of [12, 13, 2, 2]) { pad.push(await presse(n, 1)); await presse(n, 0); }
+    q = await presse(7, 0.5); await presse(7, 0);
+    check('à la manette : la croix pour les roues motrices, X pour la gamme, la gâchette dose', pad.map(m => m.mode + ' ' + m.gamme).join() === '4rm H,2rm H,2rm L,2rm H' && q.gaz > 0.4 && q.gaz < 0.6, { pad, q });
+    await p.evaluate(() => { navigator.getGamepads = () => []; }); await attends(200);
+    if (process.env.GG_SEUL === 'mains') { await browser.close(); console.log(failures ? failures + ' ÉCHEC(S)' : '\nLes mains du quad : OK.'); process.exit(failures ? 1 : 0); }
+
     console.log('--- Marteler chaque bouton ---');
     await roule(6.5); await p.waitForFunction(() => GG.sim.test.etat().vitesse > 3.5);
     await remet(); await tape(bouton('gamme'), 9); g = await guet(); await image('gamme');

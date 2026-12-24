@@ -40,6 +40,8 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   /* waitForFunction n'attend pas une fonction asynchrone (sa promesse passe pour « vrai ») : on interroge la page d'ici, pour de bon */
   const jusqua = async (f, arg) => { for (const fin = Date.now() + 150000; Date.now() < fin; await attends(250)) { try { if (await p.evaluate(f, arg)) return; } catch (e) { /* la page se recharge */ } } throw new Error('attente dépassée : ' + String(f).slice(0, 100)); };
   const enPlace = v => jusqua(async n => { const k = (await caches.keys()).filter(x => /^gggames-v/.test(x)); return k.length === 1 && k[0] === 'gggames-v9000' + n; }, v);
+  /* le serveur s'est tu : au moins « mini » demandes vues (vingt secondes au plus), puis plus rien de neuf pendant deux secondes */
+  const silence = async (combien, mini) => { const fin = Date.now() + 20000; for (let vu = -1, calme = 0; calme < 8 || combien() < mini && Date.now() < fin; await attends(250)) { calme = vu === combien() ? calme + 1 : 0; vu = combien(); } };
   const marque = () => p.evaluate(() => { window.__marque = true; });
   const memePage = () => p.evaluate(() => window.__marque === true);
   /* on range le téléphone, on le ressort : « minutes » plus tard */
@@ -53,7 +55,7 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   await p.goto(url); await enPlace(1);
   await p.reload(); await p.waitForFunction(() => !!navigator.serviceWorker.controller);
   /* la recherche du lancement est partie : on attend que le serveur se taise avant de compter */
-  for (let vu = -1, calme = 0; calme < 8; await attends(250)) { calme = vu === demandes ? calme + 1 : 0; vu = demandes; }
+  await silence(() => demandes, 3);
   check('version 1 installée, la page est tenue par elle', true);
 
   let n = demandes;
@@ -90,17 +92,20 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
   await p.evaluate(() => { document.querySelector('.screen.active [data-back]').click(); document.querySelector('#overlay-rules').classList.remove('hidden'); });
   await p.waitForSelector('#screen-home.active', { state: 'attached' }); await attends(4500);
   check('une fenêtre ouverte à l’accueil : on attend qu’elle se ferme', await memePage());
-  await p.evaluate(() => { document.querySelector('#overlay-rules').classList.add('hidden'); });
+  await p.evaluate(() => { document.querySelector('#overlay-rules').classList.add('hidden'); document.querySelector('#toast').classList.remove('hidden'); });
+  await attends(6000);
+  check('un message à l’écran : on le laisse se lire jusqu’au bout', await memePage());
+  await p.evaluate(() => { document.querySelector('#toast').classList.add('hidden'); });
   check('… puis on recharge', await rechargee());
 
   /* sans réseau */
   await p.waitForFunction(() => !!navigator.serviceWorker.controller); await marque();
-  version = 5; n = demandes; coupe = '*'; await revient(40); await attends(3000); // (setOffline laisse passer la recherche du service worker : c'est le serveur qui coupe)
+  version = 5; n = demandes; coupe = '*'; await revient(40); await silence(() => coupees, 1); await attends(1000); // (setOffline laisse passer la recherche du service worker : c'est le serveur qui coupe)
   check('sans réseau, l’appli reste là, sans erreur', await memePage() && coupees > 0 && demandes === n, { coupees, demandes: demandes - n });
   /* le réseau revient, lent : on touche un jeu pendant que la page se recharge */
   coupe = ''; lente = 2000; await revient(1); await enPlace(5);
   await jusqua(() => document.body.style.pointerEvents === 'none' || window.__marque === undefined);
-  const pendant = await p.evaluate(() => { const e = document.querySelector('.game-tile[data-g="imposteur"]').getBoundingClientRect(), c = document.elementFromPoint(e.left + 20, e.top + 20); return window.__marque === true && !(c && c.closest('.game-tile')); }).catch(() => 'déjà rechargée');
+  const pendant = await p.evaluate(() => { if (window.__marque === undefined) return 'déjà rechargée'; const e = document.querySelector('.game-tile[data-g="imposteur"]').getBoundingClientRect(), c = document.elementFromPoint(e.left + 20, e.top + 20); return window.__marque === true && !(c && c.closest('.game-tile')); }).catch(() => 'déjà rechargée');
   check('pendant le rechargement, un jeu touché ne s’ouvre pas pour disparaître aussitôt', pendant === true || pendant === 'déjà rechargée', pendant);
   check('le réseau revenu, on redemande dès le retour suivant', await rechargee());
   lente = 0;

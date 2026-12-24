@@ -117,6 +117,8 @@
     /* le point d’ancrage proposé au treuil */
     '.qj-ancre { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .2s; } .qj-ancre.on { opacity: 1; } .qj-ancre svg { position: absolute; left: -17px; top: -44px; width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }',
 
+    /* au doigt : la direction ne va que de côté, le socle du pouce est une barre (la règle de la voiture, dans avion.css) */
+    '.qj .sim-manche::before { height: calc(var(--u) * 70px); top: calc(var(--u) * -35px); border-radius: 40px; }',
     /* les pédales dosent : le doigt monte, la réserve monte */
     '.qj .sim-pedale { overflow: hidden; background: rgba(9, 13, 18, .52); } .qj .sim-pedale.actif { background: rgba(9, 13, 18, .60); transform: none; } .qj .sim-pedale span { position: relative; z-index: 1; text-shadow: 0 0 5px #000, 0 0 3px #000; }',
     '.qj-dose { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%; transform: scaleY(0); background: linear-gradient(0deg, rgba(124, 211, 122, .42), rgba(124, 211, 122, .82)); } .frein .qj-dose { background: linear-gradient(0deg, rgba(255, 110, 90, .42), rgba(255, 110, 90, .82)); } .frein.recule .qj-dose { background: linear-gradient(0deg, rgba(255, 181, 46, .42), rgba(255, 181, 46, .85)); }',
@@ -316,12 +318,13 @@
   };
   var STYLES_MAINS = [
     '.qj .sim-rond[data-id="mode"] .qf { fill: none; } .qj .sim-rond[data-id="mode"][data-m="4rm"] .qf, .qj .sim-rond[data-id="mode"][data-m="bloque"] .qf { fill: currentColor; } .qj .sim-rond[data-id="mode"][data-m="bloque"] .qv, .qj .sim-rond[data-id="mode"][data-m="bloque"] .qr { stroke-width: 4.6; } .qj .sim-rond[data-id="mode"][data-m="2rm"] .qx { opacity: .35; }',
-    /* en inclinant, le pouce gauche ne tient plus le guidon : les boutons de la machine passent dessous */
-    ['mode', 16, 16, 'gamme', 98, 16, 'treuil', 98, 86, 'pousser', 16, 16, 'rapport+', 98, 86, 'rapport-', 98, 16].reduce(function (s, x, i, l) {
+    /* en inclinant, le pouce gauche ne tient plus le guidon : les boutons de la machine passent dessous, et « Centrer » avec eux (en haut, il est sur le chemin des messages) */
+    ['centrer', 16, 98, 'mode', 16, 16, 'gamme', 98, 16, 'treuil', 98, 86, 'pousser', 16, 16, 'rapport+', 98, 86, 'rapport-', 98, 16].reduce(function (s, x, i, l) {
       if (i % 3) return s;
-      var b = l[i + 1], h = l[i + 2], d = 'bottom: calc(var(--sa-b) + var(--u) * ' + h + 'px) !important;';
+      var b = l[i + 1], h = l[i + 2], d = 'top: auto !important; bottom: calc(var(--sa-b) + var(--u) * ' + h + 'px) !important;';
       return s + '#sim-plein .qj.penche .sim-rond[data-id="' + x + '"] { ' + d + ' right: auto !important; left: calc(var(--sa-g) + var(--u) * ' + b + 'px) !important; } #sim-plein .qj.penche.gaucher .sim-rond[data-id="' + x + '"] { left: auto !important; right: calc(var(--sa-d) + var(--u) * ' + b + 'px) !important; }\n';
     }, ''),
+    '#sim-plein .qj.penche .sim-rond[data-id="centrer"] { width: calc(var(--u) * 66px) !important; height: calc(var(--u) * 66px) !important; }',
     '#sim-plein .qj.penche .sim-rond[data-id="redresser"] { bottom: calc(var(--sa-b) + var(--u) * 160px) !important; }'      /* du côté des pédales : la place des boutons qui viennent de partir */
   ].join('\n');
 
@@ -349,7 +352,7 @@
       { id: 'camera', icone: 'camera', texte: 'Vue', nom: 'Changer de vue' }, { id: 'pause', icone: 'pause', texte: '' }
     ];
     var c = C.cmd = GG.sim.commandes.creer({ ecran: e, type: 'voiture', reglages: R, boutons: boutons }), el = c.el, B = {};
-    el.classList.add('qj');
+    el.classList.add('qj'); el.classList.remove('voiture');                                             /* cette classe habille aujourd’hui le jeu de voitures : son frein, sous l’autre pouce, tomberait sur nos boutons */
     function ecoute(cible, t, f, opt) { cible.addEventListener(t, f, opt); retire.push(function () { cible.removeEventListener(t, f, opt); }); }
     boutons.forEach(function (b) { B[b.id] = el.querySelector('.sim-rond[data-id="' + b.id + '"]'); });
     [['mode', 'mode'], ['gamme', 'gamme'], ['treuil', 'treuil'], ['pousser', 'pousser'], ['redresser', 'redresser'], ['rapport+', 'plus'], ['rapport-', 'moins']].forEach(function (x) { B[x[0]].firstChild.innerHTML = PICTOS[x[1]]; });
@@ -357,8 +360,8 @@
 
     /* ---------- les pédales : la hauteur du doigt dose ---------- */
     function pedale(nom) {
-      var q = { el: el.querySelector('.sim-pedale.' + nom), id: null, but: 0, v: 0, suite: false, dose: null, trait: null, vu: -1, dit: null };
-      q.dose = document.createElement('i'); q.dose.className = 'qj-dose'; q.trait = document.createElement('i'); q.trait.className = 'qj-trait'; q.el.insertBefore(q.dose, q.el.firstChild); q.el.appendChild(q.trait); q.dit = q.el.querySelector('span');
+      var q = { el: el.querySelector('.sim-pedale.' + nom), id: null, but: 0, v: 0, suite: false, cran: 0, dose: null, trait: null, vu: -1, dit: null };
+      q.dose = document.createElement('i'); q.dose.className = 'qj-dose'; q.trait = document.createElement('i'); q.trait.className = 'qj-trait'; q.dit = q.el.querySelector('span'); q.el.insertBefore(q.dose, q.dit); q.el.appendChild(q.trait);      /* devant : la réserve de commandes.js, qui n’est plus dessinée */
       return q;
     }
     var G = pedale('gaz'), P = pedale('frein'), pt = { x: 0, y: 0 };
@@ -367,31 +370,40 @@
       var p = e.point(ev, pt), y = (p || pt).y, t = q.el, haut = 0;
       while (t && t !== e.el) { haut += t.offsetTop; t = t.offsetParent; }
       q.but = borne(((haut + q.el.offsetHeight - y) / q.el.offsetHeight - 0.08) / 0.77, 0.06, 1);
+      y = q.but >= 1 ? 2 : q.but <= 0.06 ? 1 : 0; if (y !== q.cran) { q.cran = y; if (y && ev.type === 'pointermove') vibre('light'); }      /* un petit coup en haut et en bas : on sent la course sans la regarder */
     }
     ecoute(el, 'pointerdown', function (ev) { var q = quelle(ev); if (!q || q.id !== null || ev.pointerType === 'mouse' && ev.button !== 0) return; q.id = ev.pointerId; vise(q, ev); q.v = max(q.v, min(q.but, 0.10)); }, true);
-    ecoute(el, 'pointermove', function (ev) { if (G.id === ev.pointerId) vise(G, ev); else if (P.id === ev.pointerId) vise(P, ev); }, true);
+    ecoute(el, 'pointermove', function (ev) { var q = G.id === ev.pointerId ? G : P.id === ev.pointerId ? P : null; if (q) { ev.stopPropagation(); vise(q, ev); } }, true);      /* c’est nous qui dosons : commandes.js n’a pas à compter aussi */
     function leve(ev) { if (G.id === ev.pointerId) { G.id = null; G.suite = true; } if (P.id === ev.pointerId) { P.id = null; P.suite = true; } }
     ecoute(el, 'pointerup', leve, true); ecoute(el, 'pointercancel', leve, true); ecoute(el, 'lostpointercapture', leve, true);
     ecoute(root, 'blur', function () { G.id = P.id = null; tenues = 0; });
     function dose(q, brut, dt) {
       if (q.id !== null) q.v = glisse(q.v, q.but, dt, 0.04);
-      else if (q.suite) { q.v = max(0, q.v - 9 * dt); if (brut < 0.02) q.suite = false; }               /* la pédale tout ou rien de commandes.js redescend toute seule : on l’attend */
+      else if (q.suite) { q.v = max(0, q.v - 9 * dt); if (brut < 0.02) q.suite = false; }               /* la pédale de commandes.js redescend toute seule : on l’attend */
       else q.v = brut;
       var a = rond(q.v * 50);
       if (a !== q.vu) { q.vu = a; q.dose.style.transform = 'scaleY(' + (a / 50) + ')'; q.trait.style.bottom = (a * 2) + '%'; }
       return q.v;
     }
 
-    /* ---------- les touches et la manette que commandes.js ne connaît pas ---------- */
-    var tenues = 0, pad = false, A = { roulis: 0, tangage: 0, direction: 0, vivant: false, centre: false, brut: { roulis: 0, assiette: 0, tenue: 0 } };
+    /* ---------- les touches et la manette de la machine : commandes.js garde pour la voiture V, G, F, K et Espace (frein à main), X et la croix ----------
+     * V : roues motrices (avec Maj : dans l’autre sens), G : gamme, Espace ou T : treuil, ou descendre pousser, R : se remettre sur ses roues. À la manette : croix, X, A.
+     * Les rapports (A et E, gâchettes hautes), la vue et la pause arrivent de commandes.js */
+    var tenues = 0, A = { roulis: 0, tangage: 0, direction: 0, vivant: false, centre: false, brut: { roulis: 0, assiette: 0, tenue: 0 } };
     ecoute(root, 'keydown', function (ev) {
-      if (ev.ctrlKey || ev.altKey || ev.metaKey || e.enPause) return;
-      var k = String(ev.key).toLowerCase();
-      if (k === ' ' || k === 't') { if (!tenues && k === 't') agir('treuil'); tenues = 1; } else if (k === 'r' && !ev.repeat) o.redresser();
+      var k = String(ev.key).toLowerCase(), c2 = ev.target;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || e.enPause || c2 && /^(INPUT|TEXTAREA|SELECT)$/.test(c2.tagName)) return;
+      if (k === ' ' || k === 't') { if (!tenues && !ev.repeat) agir('treuil'); tenues = 1; }
+      else if (ev.repeat) return;
+      else if (k === 'v') agir(ev.shiftKey ? 'mode-' : 'mode+');
+      else if (k === 'g') agir('gamme');
+      else if (k === 'r') o.redresser();
     });
     ecoute(root, 'keyup', function (ev) { var k = String(ev.key).toLowerCase(); if (k === ' ' || k === 't') tenues = 0; });
+    var PADN = [0, 2, 12, 13], PADI = ['treuil', 'gamme', 'mode+', 'mode-'], Mb = [false, false, false, false], pad = !!manette();
     ecoute(root, 'gamepadconnected', function () { pad = true; });
-    function bouton0() { var g = navigator.getGamepads(), k; for (k = 0; k < g.length; k++) if (g[k] && g[k].connected && g[k].buttons[0]) return g[k].buttons[0].pressed; return false; }
+    function manette() { var g = navigator.getGamepads ? navigator.getGamepads() : null, k; for (k = 0; g && k < g.length; k++) if (g[k] && g[k].connected && g[k].axes.length >= 2) return g[k]; return null; }
+    function lirePad() { var g = manette(), k, b, on; for (k = 0; k < 4; k++) { b = g && g.buttons[PADN[k]]; on = !!b && b.pressed; if (on && !Mb[k]) agir(PADI[k]); Mb[k] = on; } }
 
     /* ---------- les ordres ---------- */
     var MODES = ['2rm', '4rm', 'bloque'], NOMS = { '2rm': 'Deux roues motrices', '4rm': 'Quatre roues motrices', bloque: 'Différentiels bloqués' }, tMode = -1, tTreuil = -1, tire = false, vit = 0;
@@ -414,11 +426,12 @@
     function agir(id) {
       if (!o.actif()) return;
       switch (id) {
-        case 'volets+': case 'volets-': if (rapports) { if (id === 'volets+') j.monter = true; else j.descendre = true; } else if (quatre) passe(MODES[(MODES.indexOf(j.mode) + (id === 'volets+' ? 1 : 2)) % 3]); break;
-        case 'gamme': case 'train': gamme(j.gamme === 'H' ? 'L' : 'H'); break;
+        case 'mode+': case 'mode-': passe(MODES[(MODES.indexOf(j.mode) + (id === 'mode+' ? 1 : 2)) % 3]); break;
+        case 'gamme': gamme(j.gamme === 'H' ? 'L' : 'H'); break;
         case 'rapport+': j.monter = true; break;
         case 'rapport-': j.descendre = true; break;
-        case 'treuil': case 'action': case 'pousser': if (F.treuil) { tTreuil = 0; tire = o.treuil.appui(); } else if (aPied) pousse(!j.pousser); break;
+        case 'monter': case 'descendre': if (rapports) j[id] = true; break;
+        case 'treuil': case 'pousser': if (F.treuil) { tTreuil = 0; tire = o.treuil.appui(); } else if (aPied) pousse(!j.pousser); break;
         case 'redresser': o.redresser(); break;
         case 'camera': o.vue(); break;
         case 'centrer': H.toast('Neutre repris', 'geste'); break;
@@ -430,13 +443,14 @@
       vit = v.vitesse; j.monter = j.descendre = false; if (j.pousser && (abs(vit) > 1.9 || v.retourne > 0)) { j.pousser = false; H.tait(/poussez/); }
       j.direction = s.direction; j.gaz = dose(G, s.gaz, dt); j.freins = dose(P, s.freins, dt);
       for (k = 0; k < a.length; k++) if (a[k] !== 'mode') agir(a[k]);
+      if (pad) lirePad();
       /* transmission : un appui passe au cran suivant, un appui long ramène en deux roues motrices */
       if (m.mode) { t = tMode < 0 ? 0 : tMode + dt; if (tMode < 0.5 && t >= 0.5 && o.actif()) passe('2rm'); tMode = t; }
       else if (tMode >= 0) { if (tMode < 0.5 && o.actif()) passe(MODES[(MODES.indexOf(j.mode) + 1) % 3]); tMode = -1; }
       /* treuil : le premier appui accroche ; tenir enroule ; un appui bref, une fois accroché, décroche */
       j.treuil = 0;
       if (tTreuil >= 0) {
-        t = m.treuil || tenues || pad && bouton0(); tTreuil += dt;
+        t = m.treuil || tenues || Mb[0]; tTreuil += dt;
         if (t) { if (tTreuil > 0.26 && o.treuil.pris()) { j.treuil = 1; tire = true; } } else { if (!tire && o.treuil.pris()) o.treuil.lacher(); tTreuil = -1; }
       }
       /* posture : seule, ou avec l’avant et l’arrière du téléphone */
@@ -1225,7 +1239,7 @@
 
     try {
       e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, allegee: o.allegee, surQuitter: function () { quitter(); }, surPause: surPause, surLent: alleger,
-        surReprendre: relancer, peutReprendre: function () { return P.phase === 'bilan' || P.phase === 'fin' ? '' : 'debut'; } });
+        surReprendre: relancer, peutReprendre: function () { return P.phase === 'bilan' || P.phase === 'fin' ? '' : P.libre && P.phase === 'route' ? 'vol' : 'debut'; }, motReprise: 'Reprendre la sortie', motGarde: 'Votre sortie est gardée' });
     } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true; P.e = e;
     bar.m = setInterval(function () { bar.v += (bar.b - bar.v) * 0.05; if (e.ouvert()) e.chargement(bar.v, bar.t); }, 500);
@@ -1428,7 +1442,7 @@
     function image(dt) {
       if (!vivant) return;
       if (P.gel) { if (P.gel !== e.echelle) { P.gel = e.echelle; dessiner(0); } return; }                 /* l’écran a changé de finesse : il s’est vidé */
-      if (dt > 0 && P.arret) { P.arret = false; if (C.cmd.inclinaison) C.cmd.inclinaison.reprendre(); }      /* pause : la main a bougé, sa nouvelle position devient le neutre */
+      if (dt > 0 && P.arret) { P.arret = false; if (C.cmd.inclinaison) C.cmd.inclinaison.garder(35); }      /* pause : le « tout droit » d’avant reste le bon, sauf si le téléphone n’est plus tenu pareil */
       if (dt > 0) avance(dt, 2.2);
       if (vivant) dessiner(dt);
     }

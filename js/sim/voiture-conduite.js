@@ -17,9 +17,10 @@
  *             et, posés par aider() : boite 'auto'|'manuelle', abs, asr, esp (bool ; absents = ceux de la voiture), calage (bool)
  *   joueur  = les mêmes ordres, tels que la main les donne (abs, asr, esp, boite et calage n'y sont pas lus)
  *   reglages = {niveau 'assiste'|'normal'|'realiste', autoGaz, boite 'auto'|'manuelle', guide 0..1, parcours P|null, limite (respecter la vitesse permise),
+ *              eco (autoGaz économe : on laisse filer, un filet de gaz seulement quand la voiture s'essouffle),
  *              devant {distance, vitesse, genre 'pieton'|'cycliste'|'auto' ou personne:true}|null, vitesse (m/s, plafond d'autoGaz), decale (m, à droite de la
  *              voie), aides {abs, asr, esp : false pour débrayer}, embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche
- *              arrière au frein), guideFort (le guide a toute autorité : réservé aux essais et aux démonstrations)}
+ *              arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle)}
  *   milieu  = {sol(x, z, y, s, k) → s, contacts(x, z, y, rayon, liste) → n, mouille 0..1, vent(x, y, z, t, s), t,
  *              Un segment de contacts() qui porte leger > 0 (kg), objet (nom) et sorte cède au choc : événement {t:'renverse', objet, sorte, x, y, z, vx, vz,
  *              force} ; au jeu de le coucher à l'écran et d'appeler GG.sim.route : r.renverser(objet).
@@ -311,7 +312,7 @@
     peser(S, v);
     /* un parcours peut passer deux fois au même endroit : on cherche autour de l'abscisse donnée, sinon de la dernière connue */
     v._a.q = nb(o.q, v._a.q); v._a.k = v._a.q >= 0 ? { vers: v._a.q } : {};
-    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.neuf = false; v._a.t = S.temps; v._a.gazI = 0;
+    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.neuf = false; v._a.pris = false; v._a.t = S.temps; v._a.gazI = 0;
     S.gx = S.x0 + tourneX(S, 0, S.h, S.zcg); S.gy = S.y0 + S.h; S.gz = S.z0 + tourneZ(S, 0, S.h, S.zcg);
     publier(v, 0);
   }
@@ -1171,7 +1172,7 @@
     info.marche = A.marche;
 
     /* ---- où est-on sur le parcours ? */
-    if (P !== A.P) { if (A.P) { A.k = {}; A.q = -1; } A.P = P; }             /* un autre parcours : tout est à retrouver */
+    if (P !== A.P) { if (A.P) { A.k = P && P.depuis >= 0 ? { vers: P.depuis } : {}; A.q = -1; } A.P = P; }             /* un autre parcours : tout est à retrouver */
     if (P && P.proche) {
       s = P.proche(v.x, v.z, v.y, A.s, A.k);
       if (s && abs(nb(s.d, 0)) < 18) { q = A.q = nb(s.q, 0); A.d = nb(s.d, 0); } else s = null;
@@ -1189,10 +1190,18 @@
     e = r.guide === undefined ? (assiste ? 1 : 0) : part(r.guide);
     if (e > 0 && s && A.marche > 0 && V > 1.5 && jm < 0.1) {
       a = regard(P, q, v, S, A, K, r, A.d);
-      c = a - delta; d = (r.guideFort ? 1 : 0.35) * max(lim, 3 * RAD) * e * (1 - glis);
-      /* le joueur garde la main : dès qu'il braque franchement à l'opposé de la route, le guide se tait ; s'il tourne dans le bon sens, un peu trop ou pas assez, il dose */
-      b = a * dir < 0 ? 1 - lisse(0.25, 0.5, abs(dir)) : 1;
-      c = borne(c, -d, d) * b;
+      /* Le geste du joueur s'ajoute toujours au travail du guide, il n'est jamais annulé. On sépare ce que la courbe demande (A.courbe) du reste du geste :
+         - tant qu'il braque dans le sens de la courbe sans en faire trop, le guide complète ce qui manque, aux quatre cinquièmes : la voiture suit sa voie, en se
+           décalant un peu vers l'extérieur si l'on ne tourne pas du tout ;
+         - ce qu'il fait de plus, ou à l'opposé, passe en entier dans les roues : la voiture part de ce côté tout de suite. Le guide la rappelle comme un ressort vers le milieu de
+           la voie : une petite inclinaison la décale un peu, une plus grande davantage, sans marche ni zone morte ;
+         - à mesure que ce geste grandit (d'un dixième aux trois quarts de la course), le ressort s'efface en continu, sans palier : le joueur a la main entière, pour doubler
+           ou tourner. Tant qu'il s'efface, ce qui reste ralentit seulement l'approche du bord de la chaussée (A.retient). */
+      d = (r.guideFort ? 1 : 0.35) * max(lim, 3 * RAD) * e * (1 - glis);
+      b = A.courbe > 0 ? borne(delta, 0, A.courbe) : borne(delta, A.courbe, 0);
+      i = abs(delta - b) / (lim || 1);
+      c = borne((r.guideFort ? 1 : 0.8) * (A.courbe - b), -d, d) + borne(a - A.courbe, -d, d);
+      if (r.guideFort) c = borne(c - 0.6 * (delta - b) * (1 - lisse(0.5, 0.9, i)), -d, d); else c = (c + borne(A.retient, -lim, lim)) * (1 - lisse(0.10, 0.75, i));
       delta += c; info.guide = c / (lim || 1);
       if (abs(delta) > lim && glis < 0.01 && abs(delta) > abs(dir) * lim) delta = delta > 0 ? max(lim, dir * lim) : min(-lim, dir * lim);
     }
@@ -1201,6 +1210,7 @@
     if (s && P.conseil) {
       vc = nb(P.conseil(q, adh, assiste ? 0.60 : 0.85), 1e3); info.conseil = vc;
       if (assiste && r.limite && P.limite) vc = min(vc, nb(P.limite(q), 1e3) + 0.3);
+      if (P.mur) vc = min(vc, sqrt(2 * 2.2 * max(0, P.long - 7 - q)));     /* rue fermée au bout : elle s'arrête devant la barrière */
     }
     var gazAuto = r.autoGaz && A.marche > 0;
     if (assiste && A.marche > 0) {
@@ -1230,7 +1240,7 @@
       if (r.vitesse) a = min(a, r.vitesse);
       if (s && P.long && !P.boucle) a = min(a, sqrt(2 * 1.8 * max(0, P.long - 3 - q)));
       allure(v, S, K, F, a, 2.4, 5);
-      if (jf > 0.05) { gaz = 0; freins = jf; } else { gaz = max(PED.gaz, 0); freins = PED.freins; }
+      if (jf > 0.05) { gaz = 0; freins = jf; } else { gaz = max(PED.gaz, 0); freins = PED.freins; if (r.eco && a > 4) gaz = min(gaz, borne((0.85 * a - V) / 3, 0, 0.35)); }
       info.ralentit = PED.freins > 0.02;
     } else if (assiste && A.marche > 0) {
       a = min(vc, but);
@@ -1249,8 +1259,9 @@
       if (av < 0.3) freins = 0.6;
     } else A.enSecours = false;
 
-    /* ---- à l'arrêt, elle se tient toute seule (boîte auto) */
-    if (auto && !reel && gaz < 0.03 && freins < 0.35 && av < 0.35) freins = 0.35;
+    /* ---- à l'arrêt, elle se tient toute seule ; en « Réaliste », seulement jusqu'au premier coup de gaz ou de frein : au départ d'une côte, elle attend son conducteur */
+    if (jg > 0.05 || jf > 0.05 || jm > 0.1) A.pris = true;
+    if ((!reel || !A.pris) && gaz < 0.03 && freins < 0.35 && av < 0.35) freins = 0.35;
     /* ---- frein à main : en assisté, il pivote sans arracher */
     if (assiste) jm *= 0.75;
 
@@ -1270,14 +1281,20 @@
    * (comme un ressort bien amorti, à une fréquence que la main ne remarque pas).
    */
   function regard(P, q, v, S, A, K, r, d) {
-    var V = max(4.5, v.vitesse), u = borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), p = P.lire(u, A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = 1.55, biais = 0, kv;
+    var V = max(4.5, v.vitesse), u = borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), p = P.lire(u, A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = 1.55, biais = 0, kv, i, r_d = nb(r.decale, 0);
     w = P.voie ? P.voie(borne(q, 0, P.long || 1e9), 0) : null;
     if (w) { w = nb(w.d, 0); x = P.voie(u, 0); biais = nb(x.biais, 0); kv = x.courbure; } else { l = nb(p.lg, 3) + nb(p.ld, 3); w = l < 4.6 ? (nb(p.ld, 3) - nb(p.lg, 3)) / 2 : nb(p.ld, 3) / 2; }
-    e = borne(d - w - nb(r.decale, 0), -2.5, 2.5);
+    e = borne(d - w - r_d, -2.5, 2.5);
     /* la voie a sa propre courbe : elle contourne les rétrécissements, elle coupe les carrefours */
     if (kv - kv === 0) x = kv; else { x = nb(p.courbure, 0); x /= max(0.3, 1 - x * (d - e)); }
     l = sqrt(p.tx * p.tx + p.tz * p.tz) || 1;
     l = asin(borne((sin(c) * -p.tz - cos(c) * p.tx) / l, -1, 1)) - atan(biais) + x * (V * 0.22 + 0.6);    /* travers par rapport à la voie, ici */
+    x = borne(x, -0.3, 0.3); A.courbe = atan(K.L * x) + borne(x * V * V / G, -1, 1) * (0.3 * RAD + sousvirage(S, 0.6 * S.adh * G));
+    /* tout près du bord de la chaussée (muret, voie d'en face), le ressort se raffermit */
+    i = max(0.25, nb(p.ld, 3) - w - r_d - K.demi - 0.15); i = e > 0 ? i : -max(0.25, nb(p.lg, 3) + w + r_d - K.demi - 0.15); if (abs(e) > 0.7 * abs(i)) e += 0.8 * (e - 0.7 * i);
+    /* la voiture file de travers vers le bord : on ralentit cette approche, d'autant plus qu'il est proche. Elle peut l'atteindre, mais doucement */
+    kv = V * sin(l); c = (kv > 0 ? nb(p.ld, 3) - d : nb(p.lg, 3) + d) - K.demi - 0.1; kv = kv > 0 ? max(0, kv - 0.35 - 1.1 * max(0, c)) : min(0, kv + 0.35 + 1.1 * max(0, c));
+    A.retient = -(K.L + 0.3 * RAD / G * V * V) * 4 * kv / (V * V);
     x -= (om * om * e + 1.8 * om * V * sin(l)) / (V * V);
     x = borne(x, -0.3, 0.3);
     return atan(K.L * x) + borne(x * V * V / G, -1, 1) * (0.3 * RAD + sousvirage(S, 0.6 * S.adh * G));

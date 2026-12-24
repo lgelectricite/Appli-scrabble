@@ -32,6 +32,8 @@ jobs:
         run: node tests/test_avion.js
       - name: Ciel d’Azur (les trente-trois missions, jouées jusqu’au bout)
         run: node tests/test_avion_missions.js
+      - name: Jeux 3D (messages courts, jamais empilés ni répétés)
+        run: node tests/test_sim_messages.js
       - name: Ciel d’Azur (pilotage en inclinant le téléphone)
         run: node tests/test_inclinaison.js
       - name: Ciel d’Azur (systèmes et pannes)
@@ -40,6 +42,14 @@ jobs:
         run: node tests/test_avion_pilote.js
       - name: Ciel d’Azur (météo, urgences, ralenti, postes de pilotage)
         run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js && node tests/test_cockpit_amphibie.js && node tests/test_cockpit_legers.js
+      - name: Corniche (routes et conduite)
+        run: node tests/test_voiture_route.js && node tests/test_voiture_conduite.js
+      - name: Corniche (circulation, paysage, chargeur)
+        run: node tests/test_voiture_trafic.js && node tests/test_voiture_paysage.js && node tests/test_voiture_rue.js && node tests/test_voiture_charge.js
+      - name: Corniche (missions, défi du jour, menu, progression)
+        run: node tests/test_voiture_missions.js && node tests/test_voiture.js
+      - name: Corniche (la partie assemblée, voitures et habitacles)
+        run: node tests/test_voiture_jeu.js && node tests/test_voiture_modeles.js && node tests/test_voiture_habitacles.js
       - name: Crampons (menu, progression, chargeur)
         run: node tests/test_quad.js
       - name: Crampons (terrains, sol et conduite)

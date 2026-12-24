@@ -3,7 +3,7 @@
  *
  *   var c = GG.sim.commandes.creer({ ecran, type:'avion'|'voiture', reglages, boutons, crans:{haut, bas} })
  *   c.lire(dt) → avion   : { tangage, roulis, lacet (−1..1), gaz 0..1, freins 0..1, actions:[ids], maintenus:{id:bool} }
- *                voiture : { direction (−1..1), gaz 0..1, freins 0..1, actions, maintenus }
+ *                voiture : { direction (−1..1), gaz 0..1, freins 0..1, freinMain 0|1, actions, maintenus }
  *       (toujours le même objet, réutilisé : à lire tout de suite ; tangage > 0 = nez vers le haut)
  *   c.regler({inclinaison, inverse, sensibilite, gaucher, realiste | assistance})   c.etat(id, bool | 'texte')
  *   c.visible(bool)   c.gaz(v)   c.calibrer()   c.montrer(id, bool)   c.detruire()
@@ -26,6 +26,12 @@
  * main gauche : les deux coins du bas sont échangés. Mode réaliste : palonnier en bas, au centre (190 × 44 px).
  * En inclinaison, coin de la main libre : « Centrer », et dessous les freins (assisté) ou le palonnier (réaliste ; les freins restent
  * alors sous le pouce des gaz, pour freiner et tenir l'axe en même temps) : ≈ 210 × 160 px. Le bas de l'image, au centre, est libre.
+ *
+ * VOITURE : deux pédales progressives, sous les pouces. On appuie n'importe où dessus : 60 % tout de suite ; le pouce monte : à fond ; il
+ * descend : un filet. En inclinaison, le frein passe sous le pouce de l'autre main (le volant au doigt, lui, a besoin de cette place) ; le
+ * frein à main se tient au-dessus du frein, les palettes + et − au-dessus des gaz. c.pedale(nom, bool) en retire une.
+ * Clavier : flèches ou ZQSD, Espace (frein à main), A et E (rapports), K (klaxon), F (phares), C, Échap. Manette : gâchettes, A (frein à
+ * main), gâchettes hautes (rapports), X (klaxon). Actions : 'monter', 'descendre', 'klaxon', 'phares', 'camera'.
  *
  * Clavier : flèches ou ZQSD (manche), A et E (palonnier), Page haut / Page bas (gaz), V et Maj+V (volets),
  * G (train), C (caméra), B (freins), Espace (action), Échap ou P (pause).
@@ -77,8 +83,12 @@
   var PLACES = {
     action: [84, 20, 72], freins: [164, 20, 56], train: [88, 104, 56],
     'volets-': [150, 82, 60], 'volets+': [150, 148, 60], aerofreins: [88, 168, 56], inverseurs: [228, 20, 56],
-    freinmain: [212, 22, 56]
+    freinmain: [124, 141, 56], klaxon: [192, 141, 56]
   };
+  /* voiture inclinée : ce qui suit le frein sous l'autre pouce */
+  var LIBRE_VOITURE = { freinmain: [16, 177, 56], klaxon: [110, 20, 56] };
+  /* et, côté accélérateur, les deux palettes de la boîte manuelle : contre la pédale, sous le compteur ; au doigt, où les deux pédales se suivent, contre la seconde */
+  var PALETTES = { monter: [104, 88, 56], descendre: [104, 24, 56] }, PALETTES_DOIGT = { monter: [206, 80, 56], descendre: [206, 18, 56] };
   /* en inclinaison, côté main libre : [distance au bord, distance au bas, diamètre] ; assisté, puis réaliste (palonnier dessous) */
   var LIBRE_MAIN = [{ centrer: [16, 98, 66], freins: [16, 18, 66] }, { centrer: [16, 84, 66] }];
   var CENTRER = { id: 'centrer', icone: '', texte: 'Centrer' };
@@ -115,7 +125,7 @@
     var files = [[], []], file = 0;
     var S = type === 'avion'
       ? { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: files[1], maintenus: tenus }
-      : { direction: 0, gaz: 0, freins: 0, actions: files[1], maintenus: tenus };
+      : { direction: 0, gaz: 0, freins: 0, freinMain: 0, actions: files[1], maintenus: tenus };
 
     var el = document.createElement('div');
     el.className = 'sim-cmd ' + type;
@@ -258,18 +268,24 @@
       }, function () { P.v = 0; P.actif = false; P.el.classList.remove('actif'); P.main.style.transform = ''; });
     } else {
       /* ---------- les pédales (voiture) ---------- */
-      V = { gaz: false, frein: false };
+      V = { gaz: 0, frein: 0, el: {} };
       [['gaz', 'Gaz'], ['frein', 'Frein']].forEach(function (x) {
-        var d = cree('sim-pedale ' + x[0]);
-        d.innerHTML = '<span>' + x[1] + '</span>';
-        suivi(d, function () { V[x[0]] = true; d.classList.add('actif'); }, function () {}, function () { V[x[0]] = false; d.classList.remove('actif'); });
+        var d = cree('sim-pedale ' + x[0]), y0 = 0, n0 = 0;
+        d.innerHTML = '<i></i><span>' + x[1] + '</span>';
+        V.el[x[0]] = d;
+        function dose(v) { // un petit coup sous le doigt à fond et en bas : on sent la course sans la regarder
+          var c = v >= 1 ? 2 : v <= 0.12 ? 1 : 0;
+          V[x[0]] = v; d.firstChild.style.transform = 'scaleY(' + v.toFixed(3) + ')';
+          if (c !== n0) { n0 = c; if (c) vibre('light'); }
+        }
+        suivi(d, function (p) { y0 = p.y; n0 = 0; d.classList.add('actif'); dose(0.6); }, function (p) { dose(borne(0.6 + (y0 - p.y) / (125 * u), 0.12, 1)); }, function () { n0 = 0; dose(0); d.classList.remove('actif'); });
       });
     }
 
     /* ---------- les boutons ronds ---------- */
     function poseBoutons() {
       var cote = R.gaucher ? 'left' : 'right', autre = R.gaucher ? 'right' : 'left', mg = R.gaucher ? 'var(--sa-g)' : 'var(--sa-d)', mlibre = R.gaucher ? 'var(--sa-d)' : 'var(--sa-g)';
-      var MAIN = penche() ? LIBRE_MAIN[R.realiste ? 1 : 0] : null;
+      var MAIN = penche() ? type === 'voiture' ? LIBRE_VOITURE : LIBRE_MAIN[R.realiste ? 1 : 0] : null;
       var libres = LIBRES.slice(), pris2 = {};
       Object.keys(boutons).forEach(function (id) { if (PLACES[id]) pris2[PLACES[id].join()] = 1; });
       libres = libres.filter(function (p) { return !pris2[p.join()]; });
@@ -287,7 +303,7 @@
           s[autre] = 'calc(' + mlibre + ' + ' + (p[0] * u).toFixed(1) + 'px)';
           s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';
         } else {
-          p = (b.d.place && b.d.place.length === 3 && b.d.place) || PLACES[id] || libres.shift() || [280, 20, 56];
+          p = (b.d.place && b.d.place.length === 3 && b.d.place) || type === 'voiture' && (penche() ? PALETTES : PALETTES_DOIGT)[id] || PLACES[id] || libres.shift() || [280, 20, 56];
           s[cote] = 'calc(' + mg + ' + ' + (p[0] * u).toFixed(1) + 'px)';
           s[autre] = '';
           s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';
@@ -296,7 +312,7 @@
       });
     }
     var listeB = (o.boutons || (type === 'avion' ? BOUTONS_AVION : BOUTONS_VOITURE)).filter(function (d) { return d.id !== 'centrer'; });
-    if (GG.sim.inclinaison) listeB.push(CENTRER);
+    if (GG.sim.inclinaison) { if (type === 'voiture') listeB.push({ id: 'centrer', icone: '', texte: 'Centrer', place: 'haut' }); else listeB.push(CENTRER); }
     listeB.forEach(function (d) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -349,6 +365,11 @@
       if (c && /^(INPUT|TEXTAREA|SELECT)$/.test(c.tagName) && c.type !== 'range') return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       var k = FLECHES[e.key] || CODES[e.code];
+      if (type === 'voiture') {
+        var a = k === 'palG' ? 'descendre' : k === 'palD' ? 'monter' : e.code === 'KeyK' ? 'klaxon' : e.code === 'KeyF' ? 'phares' : e.key === ' ' && !ecran.enPause ? 'freinmain' : '';
+        if (a) { e.preventDefault(); if (a === 'freinmain') { tenus.freinmain = bas; if (boutons.freinmain) boutons.freinmain.el.classList.toggle('appui', bas); } else if (bas && !e.repeat) agit(a); return; }
+        if (/^[bvg]$/i.test(e.key)) return;
+      }
       if (k) { touches[k] = bas; e.preventDefault(); return; }
       var t = String(e.key).toLowerCase(), id = null;
       if (t === 'b') { tenus.freins = bas; if (boutons.freins) boutons.freins.el.classList.toggle('appui', bas); if (!bas) return; id = 'freins'; }
@@ -369,6 +390,7 @@
     /* ---------- manette de jeu ---------- */
     var Mb = {}, axes = { x: 0, y: 0, l: 0, gaz: 0, frein: 0, la: false };
     var PADS = { 0: 'action', 2: 'train', 3: 'camera', 9: 'pause', 12: 'volets+', 13: 'volets-' };
+    var PADS_V = { 2: 'klaxon', 3: 'camera', 4: 'descendre', 5: 'monter', 9: 'pause', 12: 'phares' };
     function lireManette() {
       axes.x = axes.y = axes.l = axes.gaz = axes.frein = 0; axes.la = false;
       var gs = navigator.getGamepads ? navigator.getGamepads() : null, g = null, i;
@@ -381,6 +403,11 @@
       function v(n) { return b[n] ? b[n].value : 0; }
       axes.l = borne(courbe(g.axes[2] || 0, 0.15) + (v(5) - v(4)), -1, 1);
       axes.gaz = v(7); axes.frein = v(6);
+      if (type === 'voiture') { // A : frein à main ; X : klaxon ; gâchettes hautes : rapports ; Y, Start : comme partout
+        for (var q in PADS_V) { var vu = v(q) > 0.5, neuve = vu && !Mb[q]; Mb[q] = vu; if (neuve) agit(PADS_V[q]); }
+        if ((v(0) > 0.5) !== !!Mb.a) { Mb.a = v(0) > 0.5; tenus.freinmain = Mb.a; }
+        return;
+      }
       for (var n in PADS) {
         var on = v(n) > 0.5;
         var neuf = on && !Mb[n];
@@ -421,8 +448,8 @@
       K.l = vers(K.l, (touches.palD ? 1 : 0) - (touches.palG ? 1 : 0), 2.2, 5, dt);
       var filtre = false, t, r; // t > 0 : on tire (vers le bas de l'écran)
       if (M.actif) { t = M.dy; r = M.dx; }
-      else if (axes.x || axes.y) { t = axes.y; r = axes.x; }
-      else if (K.t || K.r) { t = K.t; r = K.r; }
+      else if (axes.x || (axes.y && type === 'avion')) { t = axes.y; r = axes.x; }
+      else if (K.r || (K.t && type === 'avion')) { t = K.t; r = K.r; } // au volant, les flèches des pédales ne prennent pas la direction
       else if (n && n.branche()) { filtre = true; t = R.inverse ? -SN.tangage : SN.tangage; r = SN.roulis; } else { t = 0; r = 0; }
       // un soupçon de lissage : ni tremblement du doigt, ni retard sensible
       var k = 1 - Math.exp(-dt / 0.045);
@@ -445,8 +472,9 @@
         S.freins = tenus.freins ? 1 : 0;
       } else {
         S.direction = lissR;
-        S.gaz = vers(S.gaz, V.gaz || touches.haut ? 1 : axes.gaz, 3.2, 6, dt);
-        S.freins = vers(S.freins, V.frein || touches.bas ? 1 : axes.frein, 4, 8, dt);
+        S.gaz = vers(S.gaz, touches.haut ? 1 : Math.max(V.gaz, axes.gaz), 5, 7, dt);
+        S.freins = vers(S.freins, touches.bas ? 1 : Math.max(V.frein, axes.frein), 6, 9, dt);
+        S.freinMain = tenus.freinmain ? 1 : 0;
       }
       S.actions = files[file];
       file = 1 - file;
@@ -487,6 +515,8 @@
       },
       gaz: function (v) { if (v === undefined) return G.v; G.cible = -1; changeGaz(v, false); return G.v; },
       calibrer: calibrer,
+      capteur: SN, // la dernière lecture de l'inclinaison (brut.roulis en degrés), pour tenir l'horizon dans la même image
+      pedale: function (nom, oui) { if (V && V.el[nom]) V.el[nom].classList.toggle('cache', !oui); },
       inclinaison: n, // pour essai(ecran, cmd.inclinaison), muet()…
       penche: penche,
       detruire: function () {

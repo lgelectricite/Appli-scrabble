@@ -25,7 +25,7 @@ function check(n, c, e) {
   await p.goto(URL_APP);
   await p.waitForSelector('#catalog .game-tile', { timeout: 15000 });
   const tuiles = await p.locator('#catalog .game-tile').count();
-  check('les autres jeux sont bien là (25 sur 26)', tuiles === 25, tuiles);
+  check('les autres jeux sont bien là (26 sur 27)', tuiles === 26, tuiles);
   check('le poker, lui, est absent de l’étagère',
     await p.locator('.game-tile[data-g="poker"]').count() === 0);
   check('l’application prévient qu’un jeu manque',
@@ -83,7 +83,7 @@ function check(n, c, e) {
   check('les caches ont été vidés', restants.indexOf('gggames-vTEST') === -1, restants);
   await p3.waitForSelector('#catalog .game-tile', { timeout: 15000 });
   check('l’application repart avec tous ses jeux',
-    await p3.locator('#catalog .game-tile').count() === 26);
+    await p3.locator('#catalog .game-tile').count() === 27);
   await ctx3.close();
 
   await browser.close();

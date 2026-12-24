@@ -1148,7 +1148,7 @@
     var h = '<button type="button" class="az-retour" data-a="retour">Retour</button><div class="az-prep"><div class="az-prep-im' + (D.occupe ? ' roule' : '') + '" style="background:' + ciel(10) + '">' +
       imageOu((V.cible || {}).avion || 'cigale', decorCiel(10, { nuages: 0.4, visibilite: 3e4 }) + '<div class="az-prep-avion">' + silhouette((V.cible || {}).avion || 'cigale') + '</div>') + '</div>';
     if (D.pret) {
-      h += '<h2>L’avion est prêt</h2><p>La Côte d’Azur est sur votre téléphone\u00a0: vous volerez désormais sans attendre, même sans Internet.</p>' +
+      h += '<h2>L’avion est prêt</h2><p>' + (D.plein ? 'Vous pouvez décoller maintenant, mais ce téléphone n’a plus la place de garder le décor\u00a0: il faudra le reprendre la prochaine fois. Faites un peu de place pour voler sans Internet.' : 'La Côte d’Azur est sur votre téléphone\u00a0: vous volerez désormais sans attendre, même sans Internet.') + '</p>' +
         '<button type="button" class="btn big jeu az-go" data-a="decoller">Décoller</button>';
     } else if (D.occupe) {
       h += '<h2>On prépare l’avion</h2><p class="az-etat" aria-live="polite">' + esc(D.txt) + '</p><div class="az-jauge grande" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i></div>' +
@@ -1297,7 +1297,7 @@
       if (o) { D.recu = o.octets; D.total = o.total; }
       majPrep();
     } }).then(function () {
-      D.occupe = false; D.pret = true; D.manquants = D.postes = 0;
+      D.occupe = false; D.pret = true; D.manquants = D.postes = 0; D.plein = !!(GG.sim.charge.plein && GG.sim.charge.plein());
       GG.sim.charge.hdAuto(20000, V.prog.reglages.fines);
       if (V.vue === 'prep') { son('notify'); vibre('success'); montre(true); }
     }, function (e) {

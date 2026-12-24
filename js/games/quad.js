@@ -390,7 +390,8 @@
       '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez un arbre, tendez le câble, un filet de gaz.</li></ul>' +
       '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater ne coûte rien\u00a0: on repart du dernier passage.</p>' +
       '<h4>Chacun son tour</h4><p>De deux à six, un seul téléphone\u00a0: chacun fait un passage, le classement se construit, et le fantôme du meilleur roule devant.</p>' +
-      '<h4>Clavier et manette</h4><p>Flèches ou ZQSD pour rouler, C pour la vue, Échap pour la pause. Les manettes de jeu sont reconnues.</p>' +
+      '<h4>Clavier et manette</h4><p>Flèches ou ZQSD pour rouler, V pour les roues motrices, G pour la gamme, Espace pour le treuil ou pour pousser, R pour se remettre sur ses roues, ' +
+      'A et E pour les rapports, C pour la vue, Échap pour la pause. Une manette de jeu convient aussi\u00a0: gâchettes pour les gaz et le frein, croix pour les roues motrices, X pour la gamme, A pour le treuil.</p>' +
       '<p><strong>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</strong></p>',
 
     create: function (noms) {
@@ -1503,7 +1504,7 @@
   }
 
   /* ---------- partir ---------- */
-  var PEU = 2.5e6;                                             // un terrain ou une machine de plus : le poids est dit sur la touche, et cela vient pendant l’écran de chargement
+  var PEU = 5e6;                                               // un terrain ou une machine de plus : le poids est dit sur la touche, et cela vient pendant l’écran de chargement
   function pris() { return !!(D.attend || D.occupe || D.lance); }  // un départ se prépare déjà : le second toucher ne compte pas
   function renonce() { if (D.attend) { D.attend = null; fige(false); } }  // le joueur a touché autre chose entre-temps : on ne l’emmène plus
   function attendu(c) { var la = D.attend === c; if (la) { if (!visible()) { renonce(); la = false; } D.attend = null; } return la; }

@@ -5,10 +5,12 @@
  *     id : nom d’un poste ('ligne', 'leger', …) ou d’un avion ('comete', 'zenith', …) ; moteurs : 2 ou 4 (déduit de l’avion)
  *     lire(fichier, 'bin'|'image') → Promise (facultatif ; sinon fetch de racine + fichier, racine = 'data/cockpits/')
  *     ecrans : {nom: {l, h, fond(c, X), cle(X), dessin(c, X)}} remplace un écran (même forme que dans avion-modeles.js)
+ *     vif : [clés] ces commandes suivent sans amorti (un volant, des pédales) ; vehicule : 'voiture' → aucun calcul d’avion :
+ *       c.maj(v, null, dt, bord), chaque pièce suit c.regler(sa clé ou son nom, 0..1), les écrans lisent X.v (état de la voiture) et X.bord
  *   c.groupe               à poser dans le repère de l’avion : position = œil de l’avion − c.oeil
  *   c.oeil                 {x, y, z, fov (vertical, degrés), tangage (degrés)} dans le repère du poste
  *   c.maj(etat, systemes, dt, pilote, guide)   à chaque image (etat §4.7, systemes §11.1 ; facultatifs : GG.sim.pilote et son guide())
- *   c.lumieres({plafond, tableau, ecrans})   rhéostats 0..1
+ *   c.lumieres({plafond, tableau, ecrans})   rhéostats 0..1 ; dehors (1) : part du jour qui entre, pour une voiture sous un tunnel
  *   c.toucher(rayon)       {origin, direction} dans le monde → clé de la commande touchée, ou null
  *   c.appuyer(cle)         le bouton s’enfonce un instant ; c.regler(cle, v) / c.valeur(cle) : commandes propres au poste (pare-soleil, essuie-glaces…)
  *   c.unites('metrique'|'aviation'), c.stats(), c.detruire()
@@ -192,14 +194,14 @@
     '  return r;',
     '}',
     /* reflets : panorama du poste, corrigé de la position (boîte), plus flou quand la matière est rugueuse */
-    'float gPart = 1.0, gNoir = 1.0;',
+    'float gPart = 1.0, gNoir = 1.0, gFen = 0.0;',
     'vec3 miroir( const in vec3 p, const in vec3 r, const in float rug ) {',
     '  vec3 a = ( vec3( 1.10, 0.62, 1.15 ) - p ) / r, b = ( vec3( -1.10, -1.15, -1.15 ) - p ) / r, c = max( a, b ); float t = min( min( c.x, c.y ), c.z );',
     '  vec3 d = normalize( p + r * max( t, 0.05 ) - uSonde );',
     '  float u = atan( d.x, - d.z ) * 0.15915494 + 0.5, v = acos( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989, l = rug * 6.0;',
     '  float m = 0.5 * exp2( l ) / 256.0; v = clamp( v, m, 1.0 - m ); u = clamp( u, 0.5 * m, 1.0 - 0.5 * m );',
     '  vec3 j = textureLod( tReflets, vec2( u * 0.5, v * 0.5 ), l ).rgb, n = textureLod( tReflets, vec2( u * 0.5, 0.5 + v * 0.5 ), l ).rgb;',
-    '  j *= j; j = uFenetre < 1.0 ? min( j, vec3( uFenetre ) ) : j * mix( vec3( 1.0 ), vec3( uFenetre ), smoothstep( 0.30, 0.95, j ) ); /* plafonné : pas de liseré clair autour des vitres reflétées */ return uJour * j * gPart + uNuit * ( n * n ) * gNoir;',
+    '  j *= j; gFen = max( j.x, max( j.y, j.z ) ); j = uFenetre < 1.0 ? min( j, vec3( uFenetre ) ) : j * mix( vec3( 1.0 ), vec3( uFenetre ), smoothstep( 0.30, 0.95, j ) ); /* plafonné : pas de liseré clair autour des vitres reflétées */ return uJour * j * gPart + uNuit * ( n * n ) * gNoir;',
     '}',
     'vec3 traces( const in vec2 p ) { vec2 k = vec2( 0.5, 1.0 ); return textureGrad( tReflets, vec2( 0.5, 0.0 ) + clamp( fract( p ), 0.004, 0.996 ) * k, dFdx( p ) * k, dFdy( p ) * k ).rgb; }',
     'vec3 fresnelLarge( const in vec3 f0, const in float rug, const in float nv ) {',
@@ -223,6 +225,15 @@
   var POSTE_F = [
     'uniform sampler2D tCouleur, tMatiere, tJour, tNuit; uniform vec3 uLampes; uniform float uRelief;',
     'in vec3 vP, vN, vLueur, vQ; in vec4 vUv, vJour, vNuit; flat in int vLampe;', G_LUMIERE,
+    /* voitures : là où le panorama montre une vitre, un chrome ou une laque renvoie le vrai ciel et le vrai sol, horizon compris */
+    '#ifdef CIEL_VRAI',
+    'uniform highp sampler2D mCielLut; uniform vec2 mAzSoleil; uniform mat3 uMonde; uniform vec3 uSolV; uniform float uDehors;',
+    'vec3 dehorsVrai( const in vec3 r, const in float rug ) {',
+    '  vec3 d = normalize( uMonde * r ); float h = max( d.y, 0.0 ), l = length( d.xz ), c = l > 1e-4 ? dot( d.xz, mAzSoleil ) / l : 1.0, u = sqrt( clamp( 0.5 - 0.5 * c, 0.0, 1.0 ) );',
+    '  vec3 e = textureLod( mCielLut, vec2( ( u * 63.0 + 0.5 ) / 64.0, ( sqrt( h ) * 48.0 + 15.5 ) / 64.0 ), 0.0 ).rgb; float w = 0.02 + rug * 0.5;',
+    '  return mix( uSolV * 0.30 + e * 0.05, e, smoothstep( - w, w, d.y - 0.03 ) );',
+    '}',
+    '#endif',
     '#ifdef RELIEF',
     /* grain au quart de millimètre, plaqué selon la face dominante : quatre tuiles (plastique, cuir, tissu, moquette) */
     'uniform sampler2D tGrain;',
@@ -251,7 +262,11 @@
     '  vec3 amb = ciel + nuit + uRebond * ( 0.25 + 0.75 * ouvert ) + uAlarme * k.y;',
     '  vec3 col = diff * amb;',
     '  vec3 F = fresnelLarge( f0, rug, nv ); float cache = clamp( ( j.x + j.y + j.z + k.x + k.y + k.z ) * 5.0, 0.0, 1.0 );',
-    '  col += F * ( miroir( vP, reflect( - v, nr ), rug ) * cache + amb * metal * 0.6 ) * uBrille;',
+    '  vec3 rf = reflect( - v, nr ), mi = miroir( vP, rf, rug ); float am = 0.6;',
+    '  #ifdef CIEL_VRAI',
+    '  if ( rug < 0.5 ) { float w = smoothstep( 0.45, 0.85, gFen ) * ( 1.0 - smoothstep( 0.30, 0.50, rug ) ); if ( w > 0.0 ) mi = mix( mi, dehorsVrai( rf, rug ) * uDehors, w ); am = mix( 0.12, 0.6, smoothstep( 0.2, 0.5, rug ) ); }',
+    '  #endif',
+    '  col += F * ( mi * cache + amb * metal * am ) * uBrille;',
     '  if ( uNb > 0 ) { float nl = dot( n, uS ); if ( nl > 0.0 && dot( normalize( vN ), uS ) > -0.05 ) { float s = soleil( vP, normalize( vN ) ); if ( s > 0.0 ) col += uSC * s * ( diff * nl * 0.31831 + eclat( f0, rug, n, v, uS ) ); } }',
     '  if ( vLampe == 3 ) col += vLueur * uVif * ( 0.55 + 0.45 * nv ); else if ( vLampe > 0 && vLampe < 3 ) col += ( vLampe == 1 ? uLampes.x : uLampes.y ) * vec3( 1.0, 0.86, 0.66 );',
     '  gl_FragColor = vec4( col, 1.0 );', FIN
@@ -293,7 +308,7 @@
   /* vitrages : reflet du poste, voile de poussière face au soleil, pluie */
   var VITRE_V = 'in vec3 aNor; in vec4 aUv; out vec3 vP, vN; out vec4 vUv; void main() { vP = position; vN = aNor; vUv = aUv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
   var VITRE_F = [
-    'uniform highp sampler2D mCielLut; uniform vec2 mAzSoleil; uniform mat3 uMonde; uniform float uPluie, uTemps, uVent; uniform vec4 uBalai; uniform float uVoile, uBulle, uSel, uEmbrun; in vec3 vP, vN; in vec4 vUv; float gEau = 0.0;', G_LUMIERE,
+    'uniform highp sampler2D mCielLut; uniform vec2 mAzSoleil; uniform mat3 uMonde; uniform float uPluie, uTemps, uVent; uniform vec4 uBalai, uBalai2; uniform float uVoile, uBulle, uSel, uEmbrun; in vec3 vP, vN; in vec4 vUv; float gEau = 0.0;', G_LUMIERE,
     'vec3 cielDe( const in vec3 d ) { float hz = length( d.xz ), c = hz > 1e-4 ? dot( d.xz, mAzSoleil ) / hz : 1.0, u = sqrt( clamp( 0.5 - 0.5 * c, 0.0, 1.0 ) ), v = d.y >= 0.0 ? sqrt( d.y ) * 48.0 : - sqrt( - d.y ) * 15.0; return textureLod( mCielLut, vec2( ( u * 63.0 + 0.5 ) / 64.0, ( v + 15.5 ) / 64.0 ), 0.0 ).rgb; }',
     'vec3 h3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }',
     /* gouttes : xy pente du bombé, z présence */
@@ -302,7 +317,9 @@
     '  float r = ( 0.10 + 0.24 * h.z * h.z ) * smoothstep( 0.0, 0.12, vie ) * ( 1.0 - smoothstep( 0.65, 1.0, vie ) ), l = length( d ), m = step( h.x, gEau * 1.1 ) * ( 1.0 - smoothstep( r * 0.86, r, l ) ); return vec3( d / max( r, 0.02 ) * m, m );',
     '}',
     /* secteur essuyé par les balais du pare-brise : 1 dedans */
-    'float essuye() { if ( vUv.z < 0.5 || uBalai.z <= 0.0 ) return 0.0; vec2 b = vUv.xy - uBalai.xy; float ag = atan( b.y, b.x ), r = length( b ); return smoothstep( 0.09, 0.11, r ) * ( 1.0 - smoothstep( 0.585, 0.60, r ) ) * smoothstep( -0.04, 0.02, ag ) * ( 1.0 - smoothstep( uBalai.z, uBalai.z + 0.06, ag ) ); }',
+    'float secteur( vec2 p, float r1 ) { vec2 b = vUv.xy - p; float ag = atan( b.y, b.x ), r = length( b ); return smoothstep( 0.09, 0.11, r ) * ( 1.0 - smoothstep( r1 - 0.015, r1, r ) ) * smoothstep( -0.04, 0.02, ag ) * ( 1.0 - smoothstep( uBalai.z, uBalai.z + 0.06, ag ) ); }',
+    /* uBalai2 : second balai d’un pare-brise de voiture (xy pivot, z portée ; 0 : absent) */
+    'float essuye() { if ( vUv.z < 0.5 || uBalai.z <= 0.0 ) return 0.0; float e = secteur( uBalai.xy, uBalai2.z > 0.0 ? uBalai2.z : 0.60 ); return uBalai2.z > 0.0 ? max( e, secteur( uBalai2.xy, uBalai2.z ) ) : e; }',
     'void main() {', '  gEau = max( uPluie, uEmbrun );',
     '  vec3 v = normalize( vP - uOeil ), n = normalize( vN ); float nv = abs( dot( n, v ) ), a = 0.0; vec3 col = vec3( 0.0 );',
     '  gPart = 0.30; gNoir = vUv.z > 0.5 ? 0.10 : 0.35; vec2 q = vUv.xy + vUv.w * 1.37; vec3 tr = traces( q * 1.7 ); float sale = tr.g * 0.55 + tr.b * 0.30 + tr.r * 0.10;',
@@ -323,7 +340,10 @@
     '  if ( gEau > 0.02 ) {',
     '    float sec = 1.0; if ( uBalai.w > 0.0 ) sec = 1.0 - 0.88 * uBalai.w * essuye();',
     '    vec3 g = gouttes( q, 0.016, 0.0, 1.0 ); vec3 g2 = gouttes( q + 0.37, 0.009, 0.0, 7.0 ), g3 = gouttes( q * vec2( 1.0, 0.45 ), 0.021, - uVent, 13.0 ); g = g.z > 0.0 ? g : g3.z > 0.0 ? g3 : g2; g *= sec;',
-    '    if ( g.z > 0.01 ) { vec3 w = uMonde * normalize( v - ( normalize( cross( n, vec3( 0.0, 1.0, 0.0 ) ) ) * g.x + vec3( 0.0, 1.0, 0.0 ) * g.y ) * 0.75 ); vec3 cg = cielDe( normalize( w ) ) * ( 0.70 + 0.5 * smoothstep( 0.5, 1.0, length( g.xy ) ) * g.y ); float k = g.z * 0.72; col = mix( col, cg, k ); a = mix( a, 1.0, k ); }',
+    '    if ( g.z > 0.01 ) { vec3 w = uMonde * normalize( v - ( normalize( cross( n, vec3( 0.0, 1.0, 0.0 ) ) ) * g.x + vec3( 0.0, 1.0, 0.0 ) * g.y ) * 0.75 ); vec3 cg = cielDe( normalize( w ) ) * ( 0.70 + 0.5 * smoothstep( 0.5, 1.0, length( g.xy ) ) * g.y ); float k = g.z * 0.72;',
+    /* voiture (deux balais), ciel de nuit : la route est éclairée par les phares, une goutte la laisse passer ; seul son bord reste sombre */
+    '      if ( uBalai2.z > 0.0 ) k *= mix( 0.22 + 0.34 * smoothstep( 0.55, 1.0, length( g.xy ) ), 1.0, smoothstep( 0.04, 0.22, dot( cg, vec3( 0.3333 ) ) ) );',
+    '      col = mix( col, cg, k ); a = mix( a, 1.0, k ); }',
     '    float buee = gEau * 0.05 * sec; col += cielDe( normalize( uMonde * v ) ) * buee; a += buee;',
     '  }',
     '  col *= uVoile; gl_FragColor = vec4( col, 1.0 );', '  #include <tonemapping_fragment>', '  #include <colorspace_fragment>',
@@ -561,7 +581,7 @@
   function monter(bin, id, moteurs, o) {
     var THREE = o.THREE || racine.THREE, monde = o.monde || null, q = o.qualite || 'normale', eco = q === 'eco', haute = q === 'haute';
     var paq = bin instanceof ArrayBuffer ? O.lirePaquet(bin) : bin, meta = paq.meta, D = deployer(paq, moteurs), V = preparerVitres(meta.vitres), np = meta.pieces.length, jeter = [], i, j, k;
-    var c = { id: id, poste: meta.nom, moteurs: moteurs, oeil: meta.oeil || { x: -0.53, y: 0, z: 0, fov: 47, tangage: -8.5 } };
+    var c = { meta: meta, id: id, poste: meta.nom, moteurs: moteurs, oeil: meta.oeil || { x: -0.53, y: 0, z: 0, fov: 47, tangage: -8.5 } };
     var fiche = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id] || { vitesses: {} };
     function jette(x) { jeter.push(x); return x; }
     var propre = GG.sim.postes && GG.sim.postes[meta.nom] || null;      // ce qu’un poste a de particulier (écrans, valeurs, pièces, voyants) : voir cockpit-amphibie.js
@@ -590,7 +610,7 @@
       tPieces: { value: tPieces }, uOeil: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3(0, 1, 0) }, uSC: { value: new THREE.Vector3() }, uRebond: { value: new THREE.Vector3() }, uAlarme: { value: new THREE.Vector3() }, uNb: { value: 0 }, uV: { value: mV }, uF: { value: vF },
       uJour: { value: new THREE.Matrix3() }, uNuit: { value: new THREE.Matrix3() }, tReflets: { value: tRefl }, uSonde: { value: new THREE.Vector3(meta.sonde[0], meta.sonde[1], meta.sonde[2]) }, uBrille: { value: 1 }, uFenetre: { value: 0.25 },
       tOmbre: { value: null }, uOmbre: { value: new THREE.Matrix4() }, uPasO: { value: 1 / 1024 }, tCouleur: { value: tCoul }, tMatiere: { value: tMat }, tJour: { value: tJour }, tNuit: { value: tNuit }, uLampes: { value: new THREE.Vector3() }, uRelief: { value: 1.5 },
-      tTexte: { value: tTexte }, tGrain: { value: tGrain }, uRetro: { value: new THREE.Vector3() }, tVif: { value: null }, tLent: { value: null }, uDalle: { value: 1 }, uMonde: { value: new THREE.Matrix3() }, uBalai: { value: new THREE.Vector4(0, 0, 0, 0) }, uSel: { value: nb(meta.sel, 0) }, uEmbrun: { value: 0 }, uVent: { value: 0 }, uVif: { value: 0.8 }, uVoile: { value: 1 }, uBulle: { value: 0 },
+      tTexte: { value: tTexte }, tGrain: { value: tGrain }, uRetro: { value: new THREE.Vector3() }, tVif: { value: null }, tLent: { value: null }, uDalle: { value: 1 }, uMonde: { value: new THREE.Matrix3() }, uBalai: { value: new THREE.Vector4(0, 0, 0, 0) }, uBalai2: { value: new THREE.Vector4(0, 0, 0, 0) }, uSel: { value: nb(meta.sel, 0) }, uEmbrun: { value: 0 }, uVent: { value: 0 }, uVif: { value: 0.8 }, uVoile: { value: 1 }, uDehors: { value: 1 }, uBulle: { value: 0 },
       mCielLut: UM.mCielLut || { value: lutSecours }, mAzSoleil: UM.mAzSoleil || { value: new THREE.Vector2(0, 1) }, uPluie: UM.uPluie || { value: 0 }, uTemps: UM.uTemps || { value: 0 }
     };
     var defs = {}; if (!eco) { defs.OMBRE = 1; defs.RELIEF = 1; }
@@ -602,7 +622,8 @@
 
     /* ---------- maillages ---------- */
     var g1 = jette(new THREE.BufferGeometry()); attribut(g1, 'position', D.pos, 3); attribut(g1, 'aNor', D.nor, 4, true); attribut(g1, 'aUv', D.uv, 4, true); attribut(g1, 'aJour', D.jour, 4, true); attribut(g1, 'aNuit', D.nuit, 4, true); attribut(g1, 'aPiece', D.piece, 2, false, true); g1.setIndex(new THREE.BufferAttribute(D.index, 1));
-    var poste = objet(g1, matiere(POSTE_V, POSTE_F, { side: THREE.FrontSide }), 0);
+    var dp2 = {}; for (k in defs) dp2[k] = defs[k]; if (o.vehicule === 'voiture' && !eco && UM.mCielLut) { dp2.CIEL_VRAI = 1; U.uSolV = UM.uSolE || { value: new THREE.Vector3(0.2, 0.2, 0.2) }; }
+    var poste = objet(g1, matiere(POSTE_V, POSTE_F, { side: THREE.FrontSide, defines: dp2 }), 0);
     var E = D.etiquettes, g2 = jette(new THREE.BufferGeometry()); attribut(g2, 'position', E.pos, 3); attribut(g2, 'aNor', E.nor, 4, true); attribut(g2, 'aUv', E.uv, 2, true); attribut(g2, 'aCoul', E.coul, 4, true); attribut(g2, 'aJour', E.jour, 4, true); attribut(g2, 'aNuit', E.nuit, 4, true); attribut(g2, 'aPiece', E.piece, 2, false, true); g2.setIndex(new THREE.BufferAttribute(E.index, 1));
     objet(g2, matiere(TEXTE_V, TEXTE_F, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 2);
     [E, D].forEach(function (x) { x.pos = x.nor = x.uv = x.jour = x.nuit = x.index = null; });
@@ -653,6 +674,7 @@
     /* vitres : un peu plus grandes que le jour des cadres, repère local en mètres pour la pluie et la poussière */
     var gv = jette(new THREE.BufferGeometry()), vp = [], vn = [], vu = [], vi = [];
     V.forEach(function (v, n) {
+      if (meta.verre && meta.verre.pare && (v.groupe === 'F' || meta.verre.ouvert)) return;      // pare-brise courbe à part ; ouvert : capote baissée, rien d’autre à dessiner
       var x = [v.p[3] - v.p[0], v.p[4] - v.p[1], v.p[5] - v.p[2]], l, y, b = vp.length / 3; if (abs(x[1]) > abs(x[0]) + abs(x[2])) x = [v.p[6] - v.p[3], v.p[7] - v.p[4], v.p[8] - v.p[5]]; l = Math.sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]); x = [x[0] / l, x[1] / l, x[2] / l];
       if (x[0] + (v.groupe === 'F' ? 0 : -x[2]) < 0) x = [-x[0], -x[1], -x[2]]; y = [v.n[1] * x[2] - v.n[2] * x[1], v.n[2] * x[0] - v.n[0] * x[2], v.n[0] * x[1] - v.n[1] * x[0]]; if (y[1] < 0) y = [-y[0], -y[1], -y[2]];
       if (v.groupe === 'F') {      /* pare-brise : x vers l’extérieur des deux côtés ; pivot et course de l’essuie-glace dans ce repère */
@@ -661,7 +683,16 @@
       }
       for (var e = 0; e < v.N; e++) { var p = [0, 1, 2].map(function (z) { return v.c[z] + (v.p[e * 3 + z] - v.c[z]) * 1.03 + v.n[z] * 0.004; }); vp.push(p[0], p[1], p[2]); vn.push(v.n[0], v.n[1], v.n[2]); vu.push((p[0] - v.c[0]) * x[0] + (p[1] - v.c[1]) * x[1] + (p[2] - v.c[2]) * x[2], (p[0] - v.c[0]) * y[0] + (p[1] - v.c[1]) * y[1] + (p[2] - v.c[2]) * y[2], v.groupe === 'F' ? 1 : 0, n); if (e > 1) vi.push(b, b + e - 1, b + e); }
     });
-    if (meta.verre) {      /* verrière bulle : une grille courbe (rangs × cols) remplace les quadrilatères, qui ne servent plus qu’à la lumière */
+    if (meta.verre && meta.verre.pare) {      /* pare-brise de voiture : une grille courbe à la place du quadrilatère ; mètres à plat (x à droite, y le long du verre) pour la pluie et les balais */
+      var pv = meta.verre, pR = pv.rangs, pC = pv.cols, pp = pv.p, b0 = vp.length / 3, yy = [0], w0, w1, w2, w3, ax, ay, az, bx, by, bz, wx, wy, wz, wl;
+      for (i = 1; i < pR; i++) { w0 = ((i - 1) * pC + (pC >> 1)) * 3; w1 = (i * pC + (pC >> 1)) * 3; yy.push(yy[i - 1] + Math.sqrt(Math.pow(pp[w1] - pp[w0], 2) + Math.pow(pp[w1 + 1] - pp[w0 + 1], 2) + Math.pow(pp[w1 + 2] - pp[w0 + 2], 2))); }
+      for (i = 0; i < pR; i++) for (k = 0; k < pC; k++) {
+        w0 = (i * pC + max(k - 1, 0)) * 3; w1 = (i * pC + min(k + 1, pC - 1)) * 3; w2 = (max(i - 1, 0) * pC + k) * 3; w3 = (min(i + 1, pR - 1) * pC + k) * 3; ax = pp[w1] - pp[w0]; ay = pp[w1 + 1] - pp[w0 + 1]; az = pp[w1 + 2] - pp[w0 + 2]; bx = pp[w3] - pp[w2]; by = pp[w3 + 1] - pp[w2 + 1]; bz = pp[w3 + 2] - pp[w2 + 2];
+        wx = by * az - bz * ay; wy = bz * ax - bx * az; wz = bx * ay - by * ax; wl = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1; w0 = (i * pC + k) * 3; vp.push(pp[w0], pp[w0 + 1], pp[w0 + 2]); vn.push(wx / wl, wy / wl, wz / wl); vu.push(pp[w0], yy[i], 1, 0);
+        if (i && k) { w0 = b0 + i * pC + k; vi.push(w0, w0 - 1, w0 - pC, w0 - 1, w0 - pC - 1, w0 - pC); }
+      }
+      if (pv.balais) { U.uBalai.value.set(pv.balais[0][0], pv.balais[0][1], pv.course || 1.45, 0); U.uBalai2.value.set(pv.balais[1][0], pv.balais[1][1], pv.portee || 0.56, 0); }
+    } else if (meta.verre) {      /* verrière bulle : une grille courbe (rangs × cols) remplace les quadrilatères, qui ne servent plus qu’à la lumière */
       var B = meta.verre, R0 = B.rangs, C0 = B.cols, q0, q1, q2, q3, dx, dy, dz, ex, ey, ez, nx, ny, nz, nl; vp = B.p; vn = []; vu = []; vi = [];
       for (i = 0; i < R0; i++) for (k = 0; k < C0; k++) {
         q0 = (i * C0 + max(k - 1, 0)) * 3; q1 = (i * C0 + min(k + 1, C0 - 1)) * 3; q2 = (max(i - 1, 0) * C0 + k) * 3; q3 = (min(i + 1, R0 - 1) * C0 + k) * 3; dx = vp[q1] - vp[q0]; dy = vp[q1 + 1] - vp[q0 + 1]; dz = vp[q1 + 2] - vp[q0 + 2]; ex = vp[q3] - vp[q2]; ey = vp[q3 + 1] - vp[q2 + 1]; ez = vp[q3 + 2] - vp[q2 + 2];
@@ -674,7 +705,7 @@
     var vitre = objet(gv, matiere(VITRE_V, VITRE_F, { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), 3);
 
     /* ---------- ombre du soleil dans le poste, relief : rendus à part, juste avant l’image ---------- */
-    var so = null, co = null, cible = null, nO = haute ? 1536 : 1024, ombreSale = true, reliefFait = eco, Rz = 1.32, CO = [0, -0.18, -0.30];
+    var so = null, co = null, cible = null, nO = haute && o.vehicule !== 'voiture' ? 1536 : 1024, ombreSale = true, reliefFait = eco, Rz = 1.32, CO = [0, -0.18, -0.30];
     if (!eco) {
       so = new THREE.Scene(); so.matrixWorldAutoUpdate = false; co = new THREE.OrthographicCamera(-Rz, Rz, Rz, -Rz, 0.1, 5); co.matrixAutoUpdate = false;
       cible = jette(new THREE.WebGLRenderTarget(nO, nO, { format: THREE.RedFormat, depthBuffer: true, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }));
@@ -751,7 +782,10 @@
     }
     function choisi(v, k) { return typeof v === 'number' ? v * k : null; }
     function mode(m, rien) { return m && m !== rien ? ('' + m).toUpperCase() : ''; }
+    var voiture = o.vehicule === 'voiture', vifs = {}; (o.vif || []).forEach(function (n) { vifs[n] = 1; });
+    function releverVoiture(v, dt, bord) { X.temps += dt; X.v = v; X.bord = bord || Z0; X.vi = abs(nb(v.vitesse, 0)) * (metrique ? 3.6 : 1.943844); X.tours = nb(v.regime, 0); X.essence = borne(nb(v.carburant, 1), 0, 1); X.cap = nb(v.cap, 0); X.sol = true; X.courant = 1; X.alertes = AUCUNE; if (monde && typeof monde.heureActuelle === 'number') X.heure = monde.heureActuelle; }
     function relever(e, s, dt, pil, gd) {
+      if (voiture) { releverVoiture(e, dt, pil); return; }
       var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils, i, se = s && s.etat, m, r, t; if (typeof e.temps === 'number') X.temps = e.temps; else X.temps += dt;
       X.vi = nb(e.vi, 0) * kv; X.vsol = nb(e.vsol, nb(e.vv, nb(e.vi, 0))) * kv; X.alt = nb(e.altitude, nb(e.y, 0)) * ka; X.haut = max(0, nb(e.hauteur, 9999)) * ka; X.vz = nb(e.vz, 0) * (metrique ? 1 : 1.9685); X.cap = nb(e.cap, 0); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol; X.mach = nb(e.mach, nb(e.vv, nb(e.vi, 0)) / 336); X.vit.vmax = nb(e.vmax, nb(ve.vne, 180)) * kv; X.x = nb(e.x, 0); X.z = nb(e.z, 0);
       X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.aero = borne(nb(e.aerofreins, e.commandes ? nb(+e.commandes.aerofreins, 0) : 0), 0, 1); X.inv = borne(+(e.inverseurs !== undefined && typeof e.inverseurs !== 'object' ? e.inverseurs : e.commandes ? e.commandes.inverseurs : 0) || 0, 0, 1); X.n1 = nb(e.regime, 0); X.jet = X.nm > 1 && !(fiche.moteur && fiche.moteur.helice); X.tours = nb(e.tours, X.n1 * 2700); X.chaleur = X.tours > 200 ? 0.62 : 0.1; X.moteurOk = X.tours > 200 || X.jet; X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.eau = nb(e.eau, 0); X.eauMax = fiche.eauMax || 0;
@@ -790,6 +824,7 @@
     function versNombre(v, p) { if (v === undefined || v === null) return null; if (v === true) return 1; if (v === false) return 0; if (v === 'auto') return 0; if (v === 'secours') return 1; return typeof v === 'number' ? v : null; }
     function sourceDe(p, i) {
       var n = p.nom, m = /^(gaz|inv|dem|robinet|feu)\d\.(\d)$/.exec(n), k = m ? +m[2] - 1 : 0, propre0 = propre && propre.source ? propre.source(p, X, lire) : null; if (propre0) return propre0;
+      if (voiture) { m = p.cle || n; return n.indexOf('essuie') === 0 && p.a > 20 || n === 'essuieG' || n === 'essuieD' ? function () { return com.essuie; } : function () { return versNombre(locales[m]); }; }
       if (m && m[1] === 'gaz') return function () { var e = com.e; return e.manettes ? nb(e.manettes[k], X.gaz) : X.gaz; };
       if (m && m[1] === 'inv') return function () { return X.inv; };
       if (m && m[1] === 'dem') return function () { return lire('moteur' + (k + 1) + '.demarrage') ? 1 : 0.5; };
@@ -811,6 +846,7 @@
     /* éclat d’un voyant : 0..1 */
     function feuDe(p) {
       var n = p.nom, m, k, cle = p.suit, propre0 = propre && propre.feu ? propre.feu(p, X, lire) : null; if (propre0) return propre0;
+      if (voiture) { m = p.cle || cle || n; return function () { return nb(+locales[m], 0); }; }
       if (/^alarme[GD]\.feu$/.test(n)) return function () { return com.alarme ? com.clig : 0; }; if (/^alerte[GD]\.feu$/.test(n)) return function () { return com.alerte ? 1 : 0; };
       if (/^train\.feu/.test(n)) { k = +n.charAt(9); return function () { var j = com.sys && com.sys.etat && com.sys.etat.train && com.sys.etat.train.jambes; return X.train > 0.98 && (!j || nb(j[k], 1) > 0.95) ? 1 : 0; }; }
       if (n === 'train.mouvement') return function () { return X.train > 0.02 && X.train < 0.98 ? 1 : 0; };
@@ -833,30 +869,30 @@
     D.boites = null;
 
     /* ---------- ciel vu de chaque côté ---------- */
-    var DIRS = [[-0.97, 0.22, -0.10, 0.34, -0.80, 0.55, -0.20, 0.30, -0.80, 0.18, -0.56, 0.24, -0.95, -0.30, 0.0, 0.12], [0.20, 0.10, -0.97, 0.36, -0.45, 0.35, -0.82, 0.28, 0.0, 0.62, -0.78, 0.24, 0.0, -0.30, -0.95, 0.12], [0.97, 0.22, -0.10, 0.34, 0.80, 0.55, -0.20, 0.30, 0.80, 0.18, -0.56, 0.24, 0.95, -0.30, 0.0, 0.12]], cl = [0, 0, 0], clarte = new Float32Array(9), clarteVue = false, nuitL = 0, adapt = 1, moyenne = 0.42, rheo = { plafond: 0, tableau: 0.75, ecrans: 1 }, rebond = [0, 0, 0];
+    var DIRS = [[-0.97, 0.22, -0.10, 0.34, -0.80, 0.55, -0.20, 0.30, -0.80, 0.18, -0.56, 0.24, -0.95, -0.30, 0.0, 0.12], [0.20, 0.10, -0.97, 0.36, -0.45, 0.35, -0.82, 0.28, 0.0, 0.62, -0.78, 0.24, 0.0, -0.30, -0.95, 0.12], [0.97, 0.22, -0.10, 0.34, 0.80, 0.55, -0.20, 0.30, 0.80, 0.18, -0.56, 0.24, 0.95, -0.30, 0.0, 0.12]], cl = [0, 0, 0], clarte = new Float32Array(9), clarteVue = false, nuitL = 0, adapt = 1, moyenne = 0.42, rheo = { plafond: 0, tableau: 0.75, ecrans: 1, dehors: 1 }, rebond = [0, 0, 0];
     function radiance(x, y, z, s) {
       var im = U.mCielLut.value.image, d = im.data, hz = Math.sqrt(x * x + z * z), az = U.mAzSoleil.value, q = hz > 1e-4 ? (x * az.x + z * az.y) / hz : 1, u = Math.sqrt(borne(0.5 - 0.5 * q, 0, 1)) * 63, v = borne((y >= 0 ? Math.sqrt(y) * 48 : -Math.sqrt(-y) * 15) + 15, 0, 63), k = (rond(v) * 64 + rond(u)) * 4, f = d instanceof Uint16Array;
       for (var i = 0; i < 3; i++) s[i] = f ? deDemi(d[k + i]) : d[k + i];
       if (y < 0 && UM.uSolE) { var g = lisse(0, -0.25, y), e = UM.uSolE.value; s[0] = mel(s[0], e.x / PI, g); s[1] = mel(s[1], e.y / PI, g); s[2] = mel(s[2], e.z / PI, g); }
     }
-    var QM = new THREE.Quaternion(), QI = new THREE.Quaternion(), PM = new THREE.Vector3(), EM = new THREE.Vector3(), soleilVu = new THREE.Vector3(), GAIN = 12;
+    var QM = new THREE.Quaternion(), QI = new THREE.Quaternion(), PM = new THREE.Vector3(), EM = new THREE.Vector3(), soleilVu = new THREE.Vector3(), GAIN = nb(meta.gain, 12);
     function eclairage(dt) {
       grp.updateWorldMatrix(true, false); grp.matrixWorld.decompose(PM, QM, EM); QI.copy(QM).invert(); U.uMonde.value.setFromMatrix4(grp.matrixWorld);
       nuitL = monde ? nb(monde.nuit, 0) : 0; var S = U.uS.value, L = UM.uLumDir ? UM.uLumDir.value : null, C = UM.uLumCoul ? UM.uLumCoul.value : null, i, j, k, w, n = nuitL, g = mel(GAIN, 3.0, n), t = clarteVue ? min(1, dt * 5) : 1;
       if (L) S.copy(L); else if (o.soleil) S.set(o.soleil.x, o.soleil.y, o.soleil.z).normalize(); else S.set(-0.45, 0.62, -0.64); S.applyQuaternion(QI);
-      if (C) U.uSC.value.set(C.x * 0.88, C.y * 0.90, C.z * 0.88); else U.uSC.value.set(3.0, 2.8, 2.5);
+      if (C) U.uSC.value.set(C.x * 0.88, C.y * 0.90, C.z * 0.88).multiplyScalar(meta.soleil || 1); else U.uSC.value.set(3.0, 2.8, 2.5); if (rheo.dehors < 1) U.uSC.value.multiplyScalar(rheo.dehors * rheo.dehors);
       var fort = U.uSC.value.y > 0.012, nv = fort ? eclairer(V, S.x, S.y, S.z, plans, faces) : 0; U.uNb.value = nv; for (i = 0; i < nv; i++) { mV[i].fromArray(plans, i * 16); vF[i].fromArray(faces, i * 4); }
       /* rebond : lumière du soleil entrée par les vitres, rendue par les parois */
       w = 0; if (nv) for (i = 0; i < V.length; i++) { k = V[i].n[0] * S.x + V[i].n[1] * S.y + V[i].n[2] * S.z; if (k > 0.03) w += k * V[i].aire; } w *= 0.0052; k = U.uSC.value; rebond[0] = k.x * w; rebond[1] = k.y * w * 0.96; rebond[2] = k.z * w * 0.90; U.uRebond.value.set(rebond[0], rebond[1], rebond[2]);
       var somme = 0; adapt += (borne(Math.pow(0.42 / max(0.02, moyenne), 0.62), 0.7, 2.6) - adapt) * t; g *= mel(adapt, 1, n);
       for (i = 0; i < 3; i++) {
         var r0 = 0, r1 = 0, r2 = 0, T = DIRS[i]; for (j = 0; j < 16; j += 4) { PM.set(T[j], T[j + 1], T[j + 2]).normalize().applyQuaternion(QM); radiance(PM.x, PM.y, PM.z, cl); w = T[j + 3]; r0 += cl[0] * w; r1 += cl[1] * w; r2 += cl[2] * w; }
-        w = meta.jour[i] * g; /* la balance des blancs de l’œil : on garde la moitié de la teinte du ciel */ k = (r0 + r1 + r2) / 3; r0 = mel(k, r0, 0.30) * 1.05; r1 = mel(k, r1, 0.30); r2 = mel(k, r2, 0.30) * 0.92; somme += k;
+        w = meta.jour[i] * g * rheo.dehors; /* la balance des blancs de l’œil : on garde la moitié de la teinte du ciel */ k = (r0 + r1 + r2) / 3; r0 = mel(k, r0, 0.30) * 1.05; r1 = mel(k, r1, 0.30); r2 = mel(k, r2, 0.30) * 0.92; somme += k;
         clarte[i * 3] += (r0 * w - clarte[i * 3]) * t; clarte[i * 3 + 1] += (r1 * w - clarte[i * 3 + 1]) * t; clarte[i * 3 + 2] += (r2 * w - clarte[i * 3 + 2]) * t;
       }
       moyenne = somme / 3; clarteVue = true; U.uFenetre.value = 1.7 / g; U.uJour.value.fromArray(clarte);
       /* nuit : écrans, tableau, plafonnier */
-      var e = U.uNuit.value.elements, N = meta.nuit, el = lisse(0.05, 0.8, n), cr = X.courant === undefined ? 1 : X.courant, f0 = rheo.ecrans * cr * mel(0.10, 1.5, el) * N[0], f1 = rheo.tableau * cr * mel(0.05, 5.5, el) * N[1], f2 = max(rheo.plafond, 0.10 * el) * mel(0.7, 2.6, el) * N[2];
+      var e = U.uNuit.value.elements, N = meta.nuit, el = lisse(0.05, 0.8, n), cr = X.courant === undefined ? 1 : X.courant, f0 = rheo.ecrans * cr * mel(0.10, voiture ? 3.4 : 1.5, el) * N[0], f1 = rheo.tableau * cr * mel(0.05, voiture ? 13 : 5.5, el) * N[1], f2 = max(rheo.plafond, (voiture ? 0.85 : 0.10) * el) * mel(0.7, 2.6, el) * N[2];
       e[0] = 0.55 * f0; e[1] = 0.72 * f0; e[2] = 1.0 * f0; e[3] = 1.0 * f1; e[4] = 0.80 * f1; e[5] = 0.56 * f1; e[6] = 1.0 * f2; e[7] = 0.86 * f2; e[8] = 0.66 * f2;
       U.uLampes.value.set(rheo.tableau * cr * mel(0.25, 0.9, el), rheo.plafond * 2.2, 0); w = rheo.tableau * cr * mel(0.02, 1.35, el); U.uRetro.value.set(w, w * 0.80, w * 0.52); U.uDalle.value = rheo.ecrans * cr * mel(1.05, 0.52, el);
       U.uVif.value = mel(0.8, 0.20, el); w = com.alarme ? com.clig * mel(0.25, 1.6, el) : 0; U.uAlarme.value.set(w, w * 0.05, w * 0.03);
@@ -883,18 +919,18 @@
       e = e || Z0; dt = borne(nb(dt, 0), 0, 0.1); if (abs(U.uTemps.value - vu) > 1) premier = true; vu = U.uTemps.value;      /* de retour au poste : tout se remet à l’heure d’un coup */ var g = e.gouvernes || Z0.gouvernes, i, v, n = 0, t = premier ? 1 : min(1, dt * 14), bouge = false; if (s !== sysVu) { sysVu = s; connues = {}; } com.sys = s || null; com.e = e;
       com.ail = borne(nb(g.aileron, 0), -1, 1); com.pro = borne(nb(g.profondeur, 0), -1, 1); com.dir = borne(nb(g.direction, 0), -1, 1); clig += dt; com.clig = clig % 0.9 < 0.5 ? 1 : 0.04;
       relever(e, s, dt, pil, gd); var avant = com.alarme; com.alarme = com.alerte = false; for (i = 0; i < X.alertes.length; i++) { if (X.alertes[i].niveau === 'alarme' && !X.alertes[i].acquit) com.alarme = true; if (X.alertes[i].niveau === 'alerte') com.alerte = true; } if (e.alarme !== undefined) com.alarme = !!e.alarme; if (com.alarme && !avant) { clig = 0; com.clig = 1; }
-      U.uEmbrun.value = nb(X.embrun, 0); var pl = max(U.uPluie.value, U.uEmbrun.value), mode = locales['essuie-glace']; if (mode === undefined) mode = pl > 0.12 ? (pl > 0.55 ? 1 : 0.5) : 0; if (parNom.essuieG === undefined) mode = 0; if (mode > 0 || phase > 0) { phase += dt * (mode > 0.7 ? 1.9 : 1.15); if (phase >= 1) phase = mode > 0 ? phase - 1 : 0; } com.essuie = 0.5 - 0.5 * cos(phase * 2 * PI); U.uBalai.value.w += ((mode > 0 ? 1 : 0) - U.uBalai.value.w) * min(1, dt * (mode > 0 ? 2.5 : 0.25)); U.uVent.value = borne(X.vi / (metrique ? 3.6 : 1.94) * 0.012, 0, 1.4);
+      U.uEmbrun.value = nb(X.embrun, 0); var pl = max(U.uPluie.value, U.uEmbrun.value), mode = locales['essuie-glace']; if (mode === undefined) mode = pl > 0.12 ? (pl > 0.55 ? 1 : 0.5) : 0; if (parNom.essuieG === undefined && !U.uBalai2.value.z) mode = 0; if (mode > 0 || phase > 0) { phase += dt * (mode > 0.7 ? 1.9 : 1.15); if (phase >= 1) phase = mode > 0 ? phase - 1 : 0; } com.essuie = 0.5 - 0.5 * cos(phase * 2 * PI); U.uBalai.value.w += ((mode > 0 ? 1 : 0) - U.uBalai.value.w) * min(1, dt * (mode > 0 ? 2.5 : 0.25)); U.uVent.value = borne(X.vi / (metrique ? 3.6 : 1.94) * 0.012, 0, 1.4);
       for (i = 0; i < np; i++) {
         if (feux[i]) { v = feux[i]() * (X.courant > 0.2 ? 1 : 0); if (v !== lumV[i]) { lumV[i] = v; lum[i] = v; var co2 = pieces[i].coul || [1, 1, 1], f = v * 1.5; dp[i * 16 + 12] = co2[0] * f; dp[i * 16 + 13] = co2[1] * f; dp[i * 16 + 14] = co2[2] * f; n++; } continue; }
         if (sources[i]) { v = sources[i](); if (v !== null && v !== undefined) but[i] = v; }
         var a0 = appui[i]; if (a0 > 0) { appui[i] = max(0, a0 - dt * 5); n++; }
-        v = etatP[i]; if (v !== but[i] || a0 > 0) { var rapide = pieces[i].etat || i === parNom.essuieG || i === parNom.essuieD ? 1 : t; v = abs(but[i] - v) < 0.0008 ? but[i] : v + (but[i] - v) * rapide; if (v !== etatP[i] || a0 > 0) { etatP[i] = v; matrice(i); n++; bouge = true; for (var k = 0; k < enfants[i].length; k++) matrice(enfants[i][k]); } }
+        v = etatP[i]; if (v !== but[i] || a0 > 0) { var rapide = pieces[i].etat || vifs[pieces[i].cle || pieces[i].nom] || i === parNom.essuieG || i === parNom.essuieD ? 1 : t; v = abs(but[i] - v) < 0.0008 ? but[i] : v + (but[i] - v) * rapide; if (v !== etatP[i] || a0 > 0) { etatP[i] = v; matrice(i); n++; bouge = true; for (var k = 0; k < enfants[i].length; k++) matrice(enfants[i][k]); } }
       }
       for (v in ouvert) if (ouvert[v] > 0) ouvert[v] -= dt;
       if (n) tPieces.needsUpdate = true; if (bouge) ombreSale = true;
       eclairage(dt); ecrans(dt);
     };
-    c.lumieres = function (l) { l = l || {}; if (l.plafond !== undefined) rheo.plafond = borne(+l.plafond, 0, 1); if (l.tableau !== undefined) rheo.tableau = borne(+l.tableau, 0, 1); if (l.ecrans !== undefined) rheo.ecrans = borne(+l.ecrans, 0, 1); };
+    c.lumieres = function (l) { l = l || {}; if (l.plafond !== undefined) rheo.plafond = borne(+l.plafond, 0, 1); if (l.tableau !== undefined) rheo.tableau = borne(+l.tableau, 0, 1); if (l.ecrans !== undefined) rheo.ecrans = borne(+l.ecrans, 0, 1); if (l.dehors !== undefined) { rheo.dehors = borne(+l.dehors, 0, 1); U.uDehors.value = rheo.dehors; } };
     var ro = new THREE.Vector3(), rd = new THREE.Vector3();
     c.toucher = function (rayon) {
       inverse.copy(grp.matrixWorld).invert(); ro.copy(rayon.origin).applyMatrix4(inverse); rd.copy(rayon.direction).transformDirection(inverse); var mieux = null, note = 1, i, z, b, x, y, w, t, d, k;

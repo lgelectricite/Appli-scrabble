@@ -7,6 +7,7 @@
  *   r.murs = { ox, oz, gx, gz, dx, dz, nx, nz }      pied des murs, bouts évasés et raccordés : par point (gauche g, droite d, relatifs à ox, oz) et par sommet de carrefour (nx, nz)
  *   r.lire(t, u, s) ; r.proche(x, z, y, s, k) ; r.sol(x, z, y, s, k) ; r.contacts(x, z, y, rayon, liste) → n
  *   r.troncon(t) ; r.noeud(n) ; r.carrefour(n) ; r.voie(t, sens, rang, u) ; r.sorties(noeud, code)
+ *   r.vivant(code) → la route continue toujours par là, sans demi-tour sur place ; r.fermees() → les rues fermées [{ t, u, x, y, z }]
  *   r.itineraire(id, uDebut, uFin, sens) | r.chemin(de, vers, {classes, eviter, par:[lieux à traverser]}) → P
  *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort), annonce(q) }
  *       k = mémoire de l’appelant ; après une remise sur la route, k = { vers: q } : un parcours peut passer deux fois au même endroit
@@ -183,7 +184,7 @@
 
     /* ---------- grille de recherche : mailles de 16 m, un repère tous les 4 points ---------- */
     var MA = 16, GL = Math.ceil(zone.l / MA), GH = Math.ceil(zone.h / MA), PASB = 4;
-    var gdeb = new Int32Array(GL * GH + 1), gpt, gtr, nbl = 0;
+    var gdeb = new (NP / PASB + NT < 65535 ? Uint16Array : Int32Array)(GL * GH + 1), gpt, gtr, nbl = 0;      // 16 bits suffisent aux 16 000 repères : 1 Mo de moins
     function maille(x, z) {
       var a = Math.floor((x - x0) / MA), c = Math.floor((z - z0) / MA);
       return a < 0 || c < 0 || a >= GL || c >= GH ? -1 : c * GL + a;
@@ -216,6 +217,14 @@
           (carres[cz * CL + cx] = carres[cz * CL + cx] || []).push(n);
         }
       }
+    }
+    /* boîte de chaque triangle de carrefour (x bas, x haut, z bas, z haut, en 5 cm, un rien élargie) : presque tous s’écartent en une comparaison */
+    var boites = new Int16Array(R.pi ? R.pi.length / 3 * 4 : 0);
+    if (R.pi) for (n = 0; n < NN; n++) for (i = tdeb[n]; i < tdeb[n + 1]; i++) {
+      var b0 = pdeb[n] + R.pi[i * 3], b1 = pdeb[n] + R.pi[i * 3 + 1], b3 = pdeb[n] + R.pi[i * 3 + 2];
+      ax = Math.min(R.px[b0], R.px[b1], R.px[b3]); bx = Math.max(R.px[b0], R.px[b1], R.px[b3]); az = Math.min(R.pz[b0], R.pz[b1], R.pz[b3]); bz = Math.max(R.pz[b0], R.pz[b1], R.pz[b3]);
+      var gras = 2 + Math.ceil((bx - ax + bz - az) * 0.005);
+      boites[i * 4] = ax - gras; boites[i * 4 + 1] = bx + gras; boites[i * 4 + 2] = az - gras; boites[i * 4 + 3] = bz + gras;
     }
     function carrefoursEn(x, z) { return carres[Math.floor((z - z0) / MC) * CL + Math.floor((x - x0) / MC)]; }
 
@@ -390,6 +399,21 @@
       delete poses[cle];
       for (var il = ILO.length - 1; il >= 0; il--) if (ILO[il].cle === cle) ILO.splice(il, 1);
     }
+    /* cases de 8 m de la tuile (i, j) à moins de 9 m d’un bâtiment : m (64 × 64) y reçoit 1. Pour le paysage : au pied des façades de ville, le sol est fait de main d’homme */
+    function bati(i, j, m) {
+      var c, l, B, b, o, k, qx, qz, ax, bx, az, bz, ox, oz, a, e, M = 9;
+      for (l = Math.floor((j - 1) / NC); l <= Math.floor((j + 1) / NC); l++) for (c = Math.floor((i - 1) / NC); c <= Math.floor((i + 1) / NC); c++) {
+        B = poses[c + '_' + l]; B = B && B.B; if (!B || !B.ns) continue;
+        ox = c * SEC - i * TUI; oz = l * SEC - j * TUI;
+        for (b = 0, o = 0; b < B.ns.length; b++) {
+          qx = ax = bx = B.bx[b]; qz = az = bz = B.bz[b];
+          for (k = 1; k < B.ns[b]; k++, o++) { qx += B.dx[o]; qz += B.dz[o]; if (qx < ax) ax = qx; else if (qx > bx) bx = qx; if (qz < az) az = qz; else if (qz > bz) bz = qz; }
+          ax = Math.max(0, Math.floor((ox + ax / 32 - M) / 8)); bx = Math.min(63, Math.floor((ox + bx / 32 + M) / 8)); az = Math.max(0, Math.floor((oz + az / 32 - M) / 8)); bz = Math.min(63, Math.floor((oz + bz / 32 + M) / 8));
+          for (e = az; e <= bz; e++) for (a = ax; a <= bx; a++) m[e * 64 + a] = 1;
+        }
+      }
+      return m;
+    }
     /* altitude du sol naturel ; terrain.nature reçoit le type de sol */
     var nature = 'terre', tnx = 0, tnz = 0;
     function terrain(x, z) {
@@ -411,15 +435,25 @@
     var PLEINS = { 0: 0.12, 1: 0.05, 2: 0.12, 3: 0.4, 4: 0.3, 5: 0.35, 6: 0.15, 7: 0.15, 8: 0.9, 9: 1.2, 10: 0.2, 11: 0.2, 12: 0.4, 13: 0.5, 14: 1.2, 15: 0.4, 16: 1, 17: 0.4, 18: 3, 20: 0.4, 21: 0.2 };
     /* ceux qui cèdent, et leur masse (kg) : un panneau casse à sa base, une poubelle vole. La voiture passe en perdant un peu d’élan ; r.renverser(id) les ôte des obstacles */
     var LEGERS = { 1: 22, 3: 55, 4: 25, 6: 14, 7: 3, 10: 40, 11: 35, 12: 18, 17: 110, 20: 6 }, tombes = {};
+    /* Les côtés sont rangés dans des tableaux serrés (jusqu’à 15 000 par secteur : en objets, ils pesaient 2 Mo et le ramasse-miettes les relisait tous). g : ax, az, bx, bz depuis le coin
+       du secteur, bas, haut ; t : sorte de mur ; num : rang de l’objet, −1 pour une maison ; dans la case c de 32 m, les côtés idx[deb[c]] à idx[deb[c + 1] − 1] */
+    var MURS_T = ['batiment', 'ilot', 'voiture', 'objet'], MURS_M = [0.05, 0.35, 0.2, 0.3], feuille = null;
     function obstacles(cle, B) {
       var p = cle.split('_'), ox = x0 + p[0] * SEC, oz = z0 + p[1] * SEC, M = 32, C = Math.ceil(SEC / M);
-      var seg = [], casse = {}, i, j, o = 0, qx, qz, x, z, px, pz, bas, haut, id = '', kg = 0, sorte = -1;
-      function ajoute(ax, az, bx, bz, b2, h2, type, mou) {
+      var n = 0, nc = 0, cap = 0, i, j, o = 0, qx, qz, x, z, px, pz, bas, haut, num = -1, F, ouest = 0, est = SEC, nord = 0, sud = SEC;      // une maison à cheval déborde de son secteur : on la heurte aussi de l’autre côté
+      if (B.ns) for (i = 0; i < B.ns.length; i++) cap += B.ns[i];
+      if (B.ox) for (i = 0; i < B.ox.length; i++) cap += B.ot[i] === 18 ? 16 : 4;
+      if (!feuille || feuille.t.length < cap) feuille = { g: new Float32Array(cap * 6), t: new Uint8Array(cap), num: new Int32Array(cap), k: new Uint8Array(cap * 4) };
+      F = feuille;
+      function rang(v) { return borne(Math.floor(v / M), 0, C - 1); }                    // ce qui déborde du secteur va dans la case du bord
+      function ajoute(ax, az, bx, bz, b2, h2, type) {
         if (!voisin((ax + bx) / 2, (az + bz) / 2)) return;
-        var e = seg.length, u0 = Math.floor((Math.min(ax, bx) - ox) / M), u1 = Math.floor((Math.max(ax, bx) - ox) / M);
-        var w0 = Math.floor((Math.min(az, bz) - oz) / M), w1 = Math.floor((Math.max(az, bz) - oz) / M), u, w;
-        seg.push([ax, az, bx, bz, b2, h2, type, mou, id, kg, sorte]);
-        for (w = w0; w <= w1; w++) for (u = u0; u <= u1; u++) (casse[w * C + u] = casse[w * C + u] || []).push(e);
+        var e = n * 6, k = n * 4;
+        ax -= ox; bx -= ox; az -= oz; bz -= oz;
+        F.g[e] = ax; F.g[e + 1] = az; F.g[e + 2] = bx; F.g[e + 3] = bz; F.g[e + 4] = b2; F.g[e + 5] = h2; F.t[n] = type; F.num[n++] = num;
+        ouest = Math.min(ouest, ax, bx); est = Math.max(est, ax, bx); nord = Math.min(nord, az, bz); sud = Math.max(sud, az, bz);
+        F.k[k] = rang(Math.min(ax, bx)); F.k[k + 1] = rang(Math.max(ax, bx)); F.k[k + 2] = rang(Math.min(az, bz)); F.k[k + 3] = rang(Math.max(az, bz));
+        nc += (F.k[k + 1] - F.k[k] + 1) * (F.k[k + 3] - F.k[k + 2] + 1);
       }
       /* inutile de garder un mur que personne ne peut toucher : rien à moins de 24 m */
       function voisin(x2, z2) {
@@ -432,30 +466,38 @@
         bas = B.bp[i] * 0.05 - 20; haut = bas + B.bh[i] * 0.1;
         for (j = 1; j < B.ns[i]; j++, o++) {
           qx += B.dx[o]; qz += B.dz[o];
-          ajoute(px, pz, ox + qx / 32, oz + qz / 32, bas - 2, haut, 'batiment', 0.05);
+          ajoute(px, pz, ox + qx / 32, oz + qz / 32, bas - 2, haut, 0);
           px = ox + qx / 32; pz = oz + qz / 32;
         }
-        ajoute(px, pz, x, z, bas - 2, haut, 'batiment', 0.05);
+        ajoute(px, pz, x, z, bas - 2, haut, 0);
       }
       if (B.ox) for (i = 0; i < B.ox.length; i++) {
         var ry = PLEINS[B.ot[i]];
         if (!ry) continue;
-        id = cle + ':' + i; sorte = B.ot[i]; kg = LEGERS[sorte] || 0;
+        num = i;
         x = ox + B.ox[i] / 32; z = oz + B.oz[i] / 32; bas = B.oy[i] * 0.05 - 20;
         /* rectangle orienté (demi-longueur dans l’axe du cap, demi-largeur) : voiture garée, portail et barrière sur toute leur largeur ; polygone pour un îlot ; carré sinon */
         var ty = B.ot[i], cp = B.oc[i] * Math.PI / 128, fx = Math.sin(cp), fz = -Math.cos(cp), op = B.op[i], dl, dg;
         if (ty === 18) {
           var ri = Math.max(0.4, op * 0.1), n8 = ri > 6 ? 16 : 8;
           if (ri <= ILOT) { ILO.push({ cle: cle, x: x, z: z, y: bas, r: ri, n: 0, a: 0, c: 0 }); continue; }                              // petit giratoire : son îlot bombé se franchit, comme sur la route ; il secoue, il n’arrête pas
-          for (j = 0; j < n8; j++) ajoute(x + ri * Math.cos(j * 2 * Math.PI / n8), z + ri * Math.sin(j * 2 * Math.PI / n8), x + ri * Math.cos((j + 1) * 2 * Math.PI / n8), z + ri * Math.sin((j + 1) * 2 * Math.PI / n8), bas - 0.5, bas + 1.2, 'ilot', 0.35);
+          for (j = 0; j < n8; j++) ajoute(x + ri * Math.cos(j * 2 * Math.PI / n8), z + ri * Math.sin(j * 2 * Math.PI / n8), x + ri * Math.cos((j + 1) * 2 * Math.PI / n8), z + ri * Math.sin((j + 1) * 2 * Math.PI / n8), bas - 0.5, bas + 1.2, 1);
           continue;
         }
         if (ty === 16) { dl = 2.05; dg = 0.86; } else if (ty === 8 || ty === 9) { dl = 0.12; dg = Math.max(0.8, op * 0.05); } else dl = dg = ry * 0.707;
         var X4 = [x + fx * dl - fz * dg, x + fx * dl + fz * dg, x - fx * dl + fz * dg, x - fx * dl - fz * dg], Z4 = [z + fz * dl + fx * dg, z + fz * dl - fx * dg, z - fz * dl - fx * dg, z - fz * dl + fx * dg];
-        for (j = 0; j < 4; j++) ajoute(X4[j], Z4[j], X4[(j + 1) & 3], Z4[(j + 1) & 3], bas - 0.5, bas + (ty === 16 ? 1.5 : 3), ty === 16 ? 'voiture' : 'objet', ty === 16 ? 0.2 : 0.3);
+        for (j = 0; j < 4; j++) ajoute(X4[j], Z4[j], X4[(j + 1) & 3], Z4[(j + 1) & 3], bas - 0.5, bas + (ty === 16 ? 1.5 : 3), ty === 16 ? 2 : 3);
       }
-      return { seg: seg, casse: casse, C: C, M: M, ox: ox, oz: oz };
+      /* rangement par case : on compte, puis on remplit */
+      var deb2 = new Uint32Array(C * C + 1), idx = new (n < 65536 ? Uint16Array : Uint32Array)(nc), suite2, u, w, k;
+      for (i = 0; i < n; i++) for (k = i * 4, w = F.k[k + 2]; w <= F.k[k + 3]; w++) for (u = F.k[k]; u <= F.k[k + 1]; u++) deb2[w * C + u + 1]++;
+      for (i = 0; i < C * C; i++) deb2[i + 1] += deb2[i];
+      suite2 = new Uint32Array(deb2);
+      for (i = 0; i < n; i++) for (k = i * 4, w = F.k[k + 2]; w <= F.k[k + 3]; w++) for (u = F.k[k]; u <= F.k[k + 1]; u++) idx[suite2[w * C + u]++] = i;
+      return { g: F.g.slice(0, n * 6), t: F.t.slice(0, n), num: F.num.slice(0, n), deb: deb2, idx: idx, ot: B.ot, noms: {}, cle: cle, C: C, M: M, ox: ox, oz: oz, ouest: ouest, est: est, nord: nord, sud: sud };
     }
+    /* « c_r:i » : écrit une seule fois par objet approché, jamais à chaque pas */
+    function nomObjet(P, i) { return P.noms[i] || (P.noms[i] = P.cle + ':' + i); }
 
     /* ================================================================== le sol sous une roue */
     var CLS = 0;                                               // 0 chaussée, 1 carrefour, 2 trottoir ou accotement, 3 terrain
@@ -498,6 +540,7 @@
         n = l[j];
         var lx = (x - NX[n]) * 20, lz = (z - NZ[n]) * 20;
         for (q = tdeb[n]; q < tdeb[n + 1]; q++) {
+          if (lx < boites[q * 4] || lx > boites[q * 4 + 1] || lz < boites[q * 4 + 2] || lz > boites[q * 4 + 3]) continue;
           a = pdeb[n] + R.pi[q * 3]; b2 = pdeb[n] + R.pi[q * 3 + 1]; c = pdeb[n] + R.pi[q * 3 + 2];
           ax = R.px[a]; az = R.pz[a]; bx = R.px[b2] - ax; bz = R.pz[b2] - az; cx = R.px[c] - ax; cz = R.pz[c] - az;
           dt = bx * cz - bz * cx;
@@ -553,7 +596,7 @@
       for (j = 0; j < l.length; j++) {
         n = l[j];
         var lx = (x - NX[n]) * 20, lz = (z - NZ[n]) * 20;
-        for (q = tdeb[n]; q < tdeb[n + 1]; q++) for (c = 0; c < 3; c++) {
+        for (q = tdeb[n]; q < tdeb[n + 1]; q++) if (lx > boites[q * 4] - 42 && lx < boites[q * 4 + 1] + 42 && lz > boites[q * 4 + 2] - 42 && lz < boites[q * 4 + 3] + 42) for (c = 0; c < 3; c++) {
           a = pdeb[n] + R.pi[q * 3 + c]; b2 = pdeb[n] + R.pi[q * 3 + (c + 1) % 3];
           ax = R.px[a]; az = R.pz[a]; dx = R.px[b2] - ax; dz = R.pz[b2] - az;
           f = dx * dx + dz * dz; f = f ? borne(((lx - ax) * dx + (lz - az) * dz) / f, 0, 1) : 0;
@@ -732,20 +775,19 @@
       for (var cle in poses) {
         if (routeSeule) break;
         var P = poses[cle].seg;
-        if (!P || x < P.ox - rayon || z < P.oz - rayon || x > P.ox + SEC + rayon || z > P.oz + SEC + rayon) continue;
-        var u0 = Math.floor((x - rayon - P.ox) / P.M), u1 = Math.floor((x + rayon - P.ox) / P.M), w0 = Math.floor((z - rayon - P.oz) / P.M), w1 = Math.floor((z + rayon - P.oz) / P.M);
-        var depart = m;
-        for (c = w0; c <= w1; c++) for (a = u0; a <= u1; a++) {
-          l2 = P.casse[c * P.C + a];
-          if (!l2) continue;
-          for (k = 0; k < l2.length; k++) {
-            q = P.seg[l2[k]];
-            if (y > q[5] || y + 2 < q[4] || (q[9] && tombes[q[8]]) || distSeg(x, z, q[0], q[1], q[2], q[3]) >= r2) continue;
-            for (i = depart; i < m; i++) if (liste[i].ax === q[0] && liste[i].az === q[1] && liste[i].bx === q[2] && liste[i].bz === q[3]) break;
-            if (i < m) continue;
-            met(o = place(liste, m++), q[0], q[1], q[2], q[3], q[4], q[5], x, z, q[6], q[7]);
-            o.objet = q[8]; o.leger = q[9]; o.sorte = q[10];
-          }
+        if (!P || x < P.ox + P.ouest - rayon || z < P.oz + P.nord - rayon || x > P.ox + P.est + rayon || z > P.oz + P.sud + rayon) continue;
+        var qx = x - P.ox, qz = z - P.oz, G = P.g, depart = m;
+        var u0 = borne(Math.floor((qx - rayon) / P.M), 0, P.C - 1), u1 = borne(Math.floor((qx + rayon) / P.M), 0, P.C - 1), w0 = borne(Math.floor((qz - rayon) / P.M), 0, P.C - 1), w1 = borne(Math.floor((qz + rayon) / P.M), 0, P.C - 1);
+        for (c = w0; c <= w1; c++) for (a = u0; a <= u1; a++) for (k = P.deb[c * P.C + a], fin = P.deb[c * P.C + a + 1]; k < fin; k++) {
+          q = P.idx[k]; p = q * 6;
+          if (y > G[p + 5] || y + 2 < G[p + 4] || distSeg(qx, qz, G[p], G[p + 1], G[p + 2], G[p + 3]) >= r2) continue;
+          t = P.num[q]; j = t < 0 ? 0 : LEGERS[P.ot[t]] || 0;
+          if (j && tombes[nomObjet(P, t)]) continue;
+          ax2 = P.ox + G[p]; az2 = P.oz + G[p + 1]; bx2 = P.ox + G[p + 2]; bz2 = P.oz + G[p + 3];
+          for (i = depart; i < m; i++) if (liste[i].ax === ax2 && liste[i].az === az2 && liste[i].bx === bx2 && liste[i].bz === bz2) break;
+          if (i < m) continue;
+          met(o = place(liste, m++), ax2, az2, bx2, bz2, G[p + 4], G[p + 5], x, z, MURS_T[P.t[q]], MURS_M[P.t[q]]);
+          if (t >= 0) { o.objet = nomObjet(P, t); o.leger = j; o.sorte = P.ot[t]; }
         }
       }
       for (i = 0; i < m; i++) liste[i].noeud = -1;
@@ -822,6 +864,44 @@
         listeS.push(o);
       }
       return listeS.sort(function (p, q) { return p.angle - q.angle; });
+    }
+
+    /*
+     * Un code « vivant » mène au grand réseau, celui d’où l’on va partout sans demi-tour sur place ; les autres finissent sur une rue fermée ou dans un sens unique sans suite.
+     * Calculé une fois, à la première question.
+     */
+    var VIFS = null, FERMEES = null;
+    function vivant(code) {
+      if (!VIFS) {
+        var n = NT * 2, av = [], ar = [], c, j, k, nd, a, b;
+        for (c = 0; c < n; c++) { av.push([]); ar.push([]); }
+        for (c = 0; c < n; c++) {
+          if (!permis(c)) continue;
+          for (nd = finCode(c), j = bdeb[nd]; j < bdeb[nd + 1]; j++) {
+            k = bouts[j]; if (!permis(k) || k >> 1 === c >> 1 || (R.ng[nd] !== 2 && Math.abs(angle180(capCode(k, 0) - capCode(c, 1))) > 165)) continue;
+            av[c].push(k); ar[k].push(c);
+          }
+        }
+        var gagne = function (depart, G) { var v = new Uint8Array(n), l = [depart], q, i; v[depart] = 1; while (l.length) { q = G[l.pop()]; for (i = 0; i < q.length; i++) if (!v[q[i]]) { v[q[i]] = 1; l.push(q[i]); } } return v; };
+        for (c = 0; c < n && !VIFS; c++) {
+          if (!av[c].length) continue;
+          a = gagne(c, av); b = gagne(c, ar);
+          for (k = 0, j = 0; j < n; j++) if (a[j] && b[j]) k++;
+          if (k > NT / 4) VIFS = b;
+        }
+        if (!VIFS) { VIFS = new Uint8Array(n); for (c = 0; c < n; c++) VIFS[c] = permis(c) ? 1 : 0; }
+      }
+      return VIFS[code] === 1;
+    }
+    /* là où la chaussée est barrée : un mètre et demi avant le bout */
+    function fermees() {
+      var j, b2, t, u, s;
+      if (!FERMEES) for (FERMEES = [], s = nouveau(), j = 0; j < NN; j++) {
+        if (R.ng[j] !== 5 || bdeb[j] === bdeb[j + 1]) continue;
+        b2 = bouts[bdeb[j]]; t = b2 >> 1; u = b2 & 1 ? lon[t] - Math.min(1.5, lon[t] / 3) : Math.min(1.5, lon[t] / 3);
+        lire(t, u, s); FERMEES.push({ t: t, u: u, x: s.x, y: s.y, z: s.z });
+      }
+      return FERMEES;
     }
 
     /*
@@ -1690,14 +1770,14 @@
       var o = 0, k, c, n2 = 0;
       for (k in R) if (R[k] && R[k].byteLength) o += R[k].byteLength;
       o += NP * (3 * 8 + 8 * 4) + nbl * 4 + gdeb.byteLength;
-      for (c in poses) { n2++; ['S', 'B'].forEach(function (q) { var P = poses[c][q]; for (k in P) if (P[k] && P[k].byteLength) o += P[k].byteLength; }); }
+      for (c in poses) { n2++; ['S', 'B', 'seg'].forEach(function (q) { var P = poses[c][q]; for (k in P) if (P[k] && P[k].byteLength && !(q === 'seg' && k === 'ot')) o += P[k].byteLength; }); }
       return { points: NP, troncons: NT, noeuds: NN, secteurs: n2, octets: o };
     }
 
-    r.poser = poser; r.retirer = retirer; r.pose = function (cle) { return !!poses[cle]; };
+    r.poser = poser; r.bati = bati; r.retirer = retirer; r.pose = function (cle) { return !!poses[cle]; };
     r.lire = lire; r.proche = proche; r.sol = sol; r.contacts = contacts; r.terrain = terrain;
     r.renverser = function (id) { tombes[id] = true; }; r.relever = function (id) { if (id) delete tombes[id]; else tombes = {}; }; r.renverse = function (id) { return !!tombes[id]; };
-    r.troncon = troncon; r.noeud = noeud; r.carrefour = carrefour; r.voie = voie; r.sorties = sorties; r.permis = permis; r.fin = finCode;
+    r.troncon = troncon; r.noeud = noeud; r.carrefour = carrefour; r.voie = voie; r.sorties = sorties; r.permis = permis; r.fin = finCode; r.vivant = vivant; r.fermees = fermees;
     r.itineraire = itineraire; r.chemin = chemin; r.parcours = parcours; r.lieu = lieu; r.secteurs = secteurs; r.stats = stats;
     r.nouveau = nouveau; r.index = index; r.reseau = R;
     r.brut = { debut: deb, pas: pas, x: X, y: Y, z: Z, tx: TX, tz: TZ, pente: PE, courbure: CO, suite: AUTRE };

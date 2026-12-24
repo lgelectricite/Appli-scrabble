@@ -17,14 +17,17 @@
      nouveaux fichiers et leur monde.json ; seuls ceux qui ont changé de
      taille sont repris (augmenter « version » dans monde.json pour tout
      reprendre). Ne changer le nom du cache que si sa forme change.
-   - Crampons (quads et buggys) : ses terrains et ses véhicules (data/quad/,
-     table quad.json) ont leur cache à eux, QUAD, rempli par
-     js/sim/quad-charge.js sur le même principe. */
+   - Corniche (data/corniche/) a le sien, CORNICHE, rempli de la même façon par
+     js/sim/voiture-charge.js, d'après data/corniche/corniche.json.
+   - Crampons (quads et buggys) aussi : ses terrains et ses véhicules (data/quad/,
+     table quad.json) vont dans QUAD, rempli par js/sim/quad-charge.js. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v65';
+var CACHE = 'gggames-v66';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
+var CORNICHE = 'gggames-corniche-1';
+var CORNICHE_RE = /\/data\/corniche\/.+/;
 var QUAD = 'gggames-quad-1';
 var QUAD_RE = /\/data\/quad\/.+$/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
@@ -37,6 +40,7 @@ var LEGERS = [
   'js/sim/decor.js',
   'js/sim/ecran.js',
   'js/sim/commandes.js',
+  'js/sim/messages.js',
   'js/sim/sons.js',
   'js/sim/avion-vol.js',
   'js/sim/avion-systemes.js',
@@ -50,6 +54,16 @@ var LEGERS = [
   'js/sim/avion-console.js',
   'js/sim/avion-ralenti.js',
   'js/sim/avion-jeu.js',
+  'js/sim/voiture-charge.js',
+  'js/sim/voiture-route.js',
+  'js/sim/voiture-conduite.js',
+  'js/sim/voiture-trafic.js',
+  'js/sim/voiture-matieres.js',
+  'js/sim/voiture-paysage.js',
+  'js/sim/voiture-rue.js',
+  'js/sim/voiture-modeles.js',
+  'js/sim/voiture-missions.js',
+  'js/sim/voiture-jeu.js',
   'img/avion-tuile.webp',
   'img/avion-haut.webp',
   'img/avion-titre.webp',
@@ -128,6 +142,7 @@ var ASSETS = [
   'css/games/chat.css',
   'css/games/avion.css',
   'css/games/avion-console.css',
+  'css/games/voiture.css',
   'css/games/quad.css',
   'vendor/fonts/fredoka-latin-var.woff2',
   'vendor/fonts/fredoka-latin-ext-var.woff2',
@@ -176,6 +191,7 @@ var ASSETS = [
   'js/games/chat.js',
   'js/sim/charge.js',
   'js/games/avion.js',
+  'js/games/voiture.js',
   'js/sim/quad-charge.js',
   'js/games/quad.js',
   'js/app.js',
@@ -241,7 +257,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== QUAD) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== QUAD) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -293,11 +309,11 @@ self.addEventListener('fetch', function (event) {
   }
   // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
   // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
-  var quad = QUAD_RE.test(url.pathname);
-  if (url.origin === self.location.origin && (quad || TROISD_RE.test(url.pathname))) {
+  var corniche = CORNICHE_RE.test(url.pathname), quad = QUAD_RE.test(url.pathname);
+  if (url.origin === self.location.origin && (corniche || quad || TROISD_RE.test(url.pathname))) {
     if (event.request.headers.get('x-gg-charge')) return;
-    event.respondWith(caches.open(quad ? QUAD : TROISD).then(function (cache) {
-      var table = /\/(monde|poids|quad)\.json$/.test(url.pathname);
+    event.respondWith(caches.open(corniche ? CORNICHE : quad ? QUAD : TROISD).then(function (cache) {
+      var table = /\/(monde|poids|corniche|quad)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {

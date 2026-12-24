@@ -9,7 +9,7 @@
  *   GG.sim.ecran.oublie()     oublie ce que l'on a mesuré du téléphone (le joueur vient de choisir lui-même une qualité)
  *   e.qualite   le budget : textures, relief, ombres, modèles ('eco' | 'normale' | 'haute')
  *   e.finesse   la netteté : points par image et lissage. Les deux vont ensemble, sauf sur iPhone et iPad en « Auto » (voir choisirImage)
- *   ouvrir({ surReprendre(), peutReprendre() → '' | 'vol' | 'debut' })   image perdue en route : un bouton pour repartir, en plus allégé
+ *   ouvrir({ surReprendre(), peutReprendre() → '' | 'vol' | 'debut' })   image perdue en route : un bouton pour repartir, en plus allégé ; motReprise, motGarde : les mots du jeu, à la place de « Reprendre le vol » et « Votre vol est gardé »
  *   GG.sim.ecran.preparer({titre, sousTitre, astuces, fond (HTML), surAnnuler}) → e   à appeler DANS le geste « Décoller » :
  *        plein écran + paysage tout de suite, avec l'écran de chargement ; le prochain ouvrir() reprend cet écran
  *   e.chargement(part 0..1, texte) / e.chargement(false)   le voile s'efface seul à la première image de boucle()
@@ -475,8 +475,8 @@
       if (!dort) apprend(e.gpu, 'memoire', dessous(e.qualite));
       if (opts.surReprendre) { try { quoi = opts.peutReprendre ? opts.peutReprendre() : 'debut'; } catch (x) { quoi = ''; } }
       panne('contexte', 'L’image s’est coupée', 'Le téléphone a repris la mémoire graphique (cela arrive quand beaucoup d’applis sont ouvertes). ' +
-        (quoi === 'vol' ? 'Votre vol est gardé' + (dort || !rang(e.qualite) ? '.' : '\u00a0: l’image sera un peu plus légère.') : 'Votre progression est gardée.'),
-        quoi ? { texte: quoi === 'vol' ? 'Reprendre le vol' : 'Réessayer', genre: 'jeu', action: function (p) { p.fermer(); try { opts.surReprendre(); } catch (x) { console.error(x); quitter('contexte'); } } } : null);
+        (quoi === 'vol' ? (opts.motGarde || 'Votre vol est gardé') + (dort || !rang(e.qualite) ? '.' : '\u00a0: l’image sera un peu plus légère.') : 'Votre progression est gardée.'),
+        quoi ? { texte: quoi === 'vol' ? opts.motReprise || 'Reprendre le vol' : 'Réessayer', genre: 'jeu', action: function (p) { p.fermer(); try { opts.surReprendre(); } catch (x) { console.error(x); quitter('contexte'); } } } : null);
     }
 
     /* ---- le rendu ---- */

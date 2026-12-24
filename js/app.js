@@ -2067,14 +2067,15 @@
     clearTimeout(sauveMinuteur);
     sauveMinuteur = setTimeout(function () { sauveMinuteur = null; sauveMaintenant(); }, 250);
   }
+  /* un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte, les simulateurs, qui gardent tout eux-mêmes) :
+     ni sauvegarde, ni « la partie en cours sera perdue » en quittant */
+  function rienAReprendre() {
+    if (!miniState || !miniMod || mode !== 'local' || !miniMod.aReprendre) return false;
+    try { return miniMod.aReprendre(miniState) === false; } catch (e) { return false; }
+  }
   function sauveMaintenant() {
     var sv = null;
-    // un jeu peut dire qu'il n'y a rien à reprendre (Bonbons sur sa carte)
-    if (miniState && miniMod && mode === 'local' && miniMod.aReprendre) {
-      var aReprendre = true;
-      try { aReprendre = miniMod.aReprendre(miniState) !== false; } catch (e) {}
-      if (!aReprendre) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
-    }
+    if (rienAReprendre()) { try { localStorage.removeItem(SAUVE_CLE); } catch (e) {} return; }
     if (miniState && miniMod && mode === 'local' && !miniMod.over(miniState)) {
       sv = { v: 2, type: 'mini', jeu: currentGame, bots: miniBots, state: miniState, me: miniMe, ts: Date.now() };
     } else if (state && (mode === 'solo' || mode === 'local') && currentGame === 'mots' && !state.over) {
@@ -2475,7 +2476,7 @@
     { id: 'classiques', titre: 'Grands classiques', ic: '🎲', jeux: ['p4', 'morpion', 'bataille', 'yams', 'cochon', 'memory'] },
     { id: 'reflexion', titre: 'Réflexion', ic: '🧩', jeux: ['sudoku', 'bonbons'] },
     { id: 'soiree', titre: 'Soirée entre amis', ic: '🎉', jeux: ['imposteur', 'manoir', 'quiz', 'proche', 'chat'] },
-    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion', 'quad'] }
+    { id: 'simulation', titre: 'Simulation', ic: '🏁', jeux: ['avion', 'voiture', 'quad'] }
   ];
   var FILTRES = [
     { id: 'tous', t: '✨ Tous' },
@@ -4578,20 +4579,23 @@
         .catch(function () { /* partage annulé : rien à signaler */ });
       return;
     }
-    copyText(textareaId);
-    toast('Copié : collez-le dans votre messagerie.');
+    copyText(textareaId, 'Copié : collez-le dans votre messagerie.');
   }
 
   /* ---------- copie dans le presse-papiers ---------- */
-  function copyText(textareaId) {
+  function copyText(textareaId, dit) {
     var el = $(textareaId);
+    function fait() { toast(dit || 'Code copié.'); }
+    /* le presse-papiers refuse parfois (autorisation, page à l’arrière-plan) : l’ancienne méthode, sinon on dit quoi faire */
+    function secours() {
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      if (ok) fait(); else toast('Copie refusée\u00a0: appuyez longuement sur le code, puis «\u00a0Copier\u00a0».');
+    }
     el.select();
     el.setSelectionRange(0, el.value.length);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(el.value).then(function () { toast('Code copié.'); });
-    } else {
-      try { document.execCommand('copy'); toast('Code copié.'); } catch (e) {}
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(fait, secours);
+    else secours();
   }
 
   /* ---------- écouteurs ---------- */
@@ -5049,6 +5053,7 @@
     });
     $('btn-menu-quit').addEventListener('click', function () {
       showOverlay('overlay-menu', false);
+      if (rienAReprendre()) { quitToHome(); return; }
       askConfirm('Quitter la partie', 'La partie en cours sera perdue. Continuer ?', quitToHome);
     });
 
@@ -5181,6 +5186,8 @@
           if (rechargee) return;
           // à l'accueil mais occupé (une fenêtre ouverte, un prénom qu'on tape) : un peu plus tard
           if (!auRepos()) { if ($('screen-home').classList.contains('active')) majAuRepos(4000); return; }
+          // un message à l'écran (« L'hôte a arrêté la partie ») se lit jusqu'au bout
+          if (!$('toast').classList.contains('hidden')) { majAuRepos(500); return; }
           recharge();
         }, delai === undefined ? 3000 : delai);
       };

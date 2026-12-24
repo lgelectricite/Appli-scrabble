@@ -631,13 +631,14 @@ const somme = l => l.reduce((s, k) => s + (TAILLES[k] || 11), 0), COMMUNS = ['ma
   await prend('avion'); const avecLui = la3d();
   check('l’avion ne reprend que ce qui lui manque', avecLui.some(x => /aero/.test(x)) && avecLui.some(x => /cigale/.test(x)) && !S.journal.some(j => /relief|sol\//.test(j.chemin)) && await charge.pret('avion'), S.journal.map(j => j.chemin));
   decor(2, 101, 901); await prend('quad');
-  check('un décor neuf venu pour Crampons ne prive pas l’avion du sien : l’ancien reste, entier', await gardee() === 1 && la3d().filter(x => /relief/.test(x)).length === 2 && await charge.pret('avion') && (await charge.poids('quad')).manquants === 0, [await gardee(), la3d()]);
-  await prend('avion'); await jusqua(async () => await gardee() === 2 && la3d().filter(x => /relief/.test(x)).length === 1);
-  check('… puis, l’avion mis à jour, il s’en va', await gardee() === 2 && la3d().filter(x => /relief|aero/.test(x)).length === 2 && await charge.pret('quad') && await charge.pret('avion'), la3d());
+  await jusqua(async () => await gardee() === 2);
+  check('un décor neuf venu pour Crampons ne prive pas l’avion du sien : ses pistes d’aérodrome viennent avec', S.journal.some(j => /aero/.test(j.chemin)) && await charge.pret('avion') && (await charge.poids('quad')).manquants === 0, [await gardee(), la3d(), S.journal.map(j => j.chemin)]);
+  await charge.garder('quad'); // le même rangement, sans le démarrage qui s’arrête ici faute de page (et qui rappelle alors l’ancien décor)
+  check('… et l’ancien s’en va', await gardee() === 2 && la3d().filter(x => /relief|aero/.test(x)).length === 2 && await charge.pret('quad') && await charge.pret('avion'), la3d());
   await neuf(); decor(1, 100, 900); await prend('quad'); await jusqua(async () => await gardee() === 1); decor(2, 101, 901); charge.oublier(); S.journal = [];
   const pese3 = (await charge.poids('quad')).manquants; await rate(charge.jeu('quad', { avant: true }));
   check('« avant » : on roule avec le décor que l’on a, sans rien prendre', pese3 === 151 && await charge.pret('quad') && !S.journal.some(j => /relief|sol\//.test(j.chemin)), [pese3, await charge.pret('quad'), la3d(), S.journal.map(j => j.chemin)]);
-  await prend('quad'); await jusqua(async () => await gardee() === 2);
+  await prend('quad'); await jusqua(async () => await gardee() === 2); await charge.garder('quad');
   check('Crampons seul sur ce téléphone : la version neuve remplace l’ancienne', await gardee() === 2 && la3d().filter(x => /relief/.test(x)).length === 1, la3d());
   { // plus de place : le décor reste en mémoire le temps de la séance, et le menu ne redemande pas dix millions d’octets
     const outils = GG.sim.outils; GG.sim.outils = { lirePaquet: () => ({}) }; global.THREE = {};

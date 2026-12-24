@@ -330,8 +330,8 @@
   }
 
   /* ---------- charger ---------- */
-  var enRoute = 0;                                             /* chargements en cours (charge.occupe, js/sim/charge.js) */
-  function compte(p) { function fini() { enRoute--; } enRoute++; p.then(fini, fini); return p; }
+  var enRoute = 0;                                             /* chargements en cours ; tenir : l’appli attend leur fin avant de se recharger (js/sim/charge.js) */
+  function compte(p) { function fini() { enRoute--; } var c = GG.sim.charge; enRoute++; p.then(fini, fini); return c && c.tenir ? c.tenir(p) : p; }
   function jeu(o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal, carte = o.carte, vehicules = o.vehicules;

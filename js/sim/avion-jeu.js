@@ -1807,9 +1807,9 @@
     }
     H.texteImage = function (dt) {
       tT += dt; if (tT > 0.1) { tT = 0; H.textes(); }
-      if (tR > 0 && !(mot.t && perche) && (tR -= dt) <= 0) { if (fileR.length) radioSuivante(); else parle(false); }
+      if (tR > 0 && !(mot.texte && perche) && (tR -= dt) <= 0) { if (fileR.length) radioSuivante(); else parle(false); }
       if (tA > 0 && (tA -= dt) <= 0) { E.titre.classList.remove('on'); racine.classList.remove('titree'); }
-      if (mot.t) majMessage();
+      if (mot.texte) { mot.maj(); if (mot.texte) placeMessage(); }
     };
     /* ---------- radio, annonces, points ---------- */
     /* la radio prend la place du compas le temps de parler : le ciel devant l’avion reste libre */
@@ -1817,45 +1817,21 @@
     function radioSuivante() { var t = fileR.shift(), nom = fileR.shift(); E.radioT.textContent = t; E.radioN.textContent = nom; E.radio.classList.remove('on'); void E.radio.offsetWidth; parle(true); tR = borne(2.4 + t.length * 0.062, 3.6, 10); }
     H.radio = function (t, vite, nom) { if (!t) return; t = dire(t); if (vite) fileR.length = 0; fileR.push(t, nom || ''); if (tR <= 0 || vite) radioSuivante(); };
     /*
-     * LES MESSAGES COURTS : une ligne, une seule, en haut de l’image. Un message prend la place du précédent, rien ne s’empile ; le milieu de l’image reste au paysage.
-     *   H.toast(texte, genre) : ce qui arrive : '' | 'long' | 'or' (gagné) | 'rate' (manqué) | 'mal' (mauvaise nouvelle : elle ne se laisse pas chasser tout de suite) ;
-     *                           la réponse à ce que le joueur vient de toucher : 'refus' (non, et pourquoi) | 'geste' (c’est fait, ou le copilote l’a fait) | 'etat' (la vue, le cran choisi).
-     * Dix appuis de suite ont une réponse, pas dix : tant que l’on insiste, un refus déjà lu ne revient pas. Le bouton, lui, dit non à chaque fois (cmd.refuse).
+     * LES MESSAGES COURTS (js/sim/messages.js) : une ligne, une seule, en haut de l’image ; le milieu reste au paysage. Un message prend la place du précédent, rien
+     * ne s’empile, et insister ne le répète pas. H.toast(texte, genre) : '' | 'long' | 'or' | 'rate' | 'mal' | 'aide' pour ce qui arrive, 'refus' | 'geste' | 'etat'
+     * pour la réponse à un bouton (qui, lui, dit non à chaque fois : cmd.refuse).
      */
-    var REPONSE = { refus: 1, geste: 1, etat: 1 }, PRESSE = /^(largue|arrondi|cisaille|relief|remise|tire|plane|freine)$/, mot = { t: '', g: '', debut: 0, fin: 0, suite: null }, dits = {}, nonLus = {}, cleM = '', perche = false, vuM = 0;
-    function heure() { return (root.performance && root.performance.now ? root.performance.now() : Date.now()) / 1000; }      /* le temps du joueur : le ralenti ne l’étire pas */
-    function redite(g) { return REPONSE[g] || g === 'aide'; }      /* « aide » : ce que fait le copilote ; chacun son tour, comme une nouvelle, mais jamais deux fois de suite */
-    function ecris(t, g, h) {
-      pasLu(h); nonLus[t] = false;
-      if (redite(g)) dits[t] = h;
-      vuM = h;
-      mot.t = t; mot.g = g; mot.debut = h; mot.fin = h + borne(1.15 + t.length * 0.05, 1.7, 4.2) + (g === 'mal' || g === 'long' ? 0.6 : 0); mot.suite = null;
-      E.toast.textContent = t; E.toast.className = 'av-toast ' + g; void E.toast.offsetWidth; E.toast.classList.add('neuf');
-      cleM = ''; racine.classList.add('message'); placeMessage();
-    }
-    function pasLu(h) { if (mot.t && REPONSE[mot.g] && h - mot.debut < 1) nonLus[mot.t] = true; }      /* partie avant d’avoir été lue, la réponse pourra revenir une fois, dès que la ligne a eu le temps de l’être */
-    /* le texte s’en va aussi, une fois fondu : VoiceOver ne lit pas une nouvelle périmée */
-    function efface() { mot.t = ''; mot.fin = 0; mot.suite = null; racine.classList.remove('message'); setTimeout(function () { if (!mot.t) E.toast.textContent = ''; }, 250); }
-    H.toast = function (t, genre) {
-      var g = genre || '', h = heure(), avant;
-      t = t ? dire(t) : ''; if (!t) return;
-      if (mot.t === t) { if (redite(g)) dits[t] = h; else mot.fin = max(mot.fin, h + 1.4); return; }
-      if (redite(g) && g !== 'etat') { avant = dits[t]; if (avant !== undefined && h - avant < 7 && !(nonLus[t] && (!mot.t || h - mot.debut >= 1.1))) { dits[t] = h; return; } }
-      /* chacun a le temps d’être lu : ce qui arrive trop tôt attend son tour ; la réponse à un bouton, elle, s’efface devant tout le reste */
-      if (mot.t && h - mot.debut < (REPONSE[mot.g] ? 0 : mot.g === 'mal' ? 2 : g === 'mal' ? 0 : 1.1)) { if (!REPONSE[g] && !(mot.suite && mot.suite.g === 'mal' && g !== 'mal')) mot.suite = { t: t, g: g, h: h }; return; }
-      ecris(t, g, h);
-    };
-    /* la commande a fini par obéir : le refus n’a plus lieu d’être. quoi (facultatif) : elle seule, celle dont parle le texte */
-    H.obei = function (quoi) { if (mot.t && mot.g === 'refus' && (!quoi || quoi.test(mot.t))) { pasLu(heure()); efface(); } };
-    /* ce texte n’est plus vrai : il s’en va, affiché ou dans la file, et le suivant passe */
-    H.tait = function (quoi) { var s = mot.suite; if (s && quoi.test(s.t)) s = mot.suite = null; if (mot.t && quoi.test(mot.t)) { efface(); if (s) ecris(s.t, s.g, heure()); } };
-    H.confirme = function () { H.tait(/touchez encore$/); };
-    function majMessage() {
-      var h = heure(), s = mot.suite, d = h - vuM;
-      vuM = h; if (d > 0.5) { mot.debut += d; mot.fin += d; if (s) s.h += d; }      /* la pause ne mange pas le temps de lecture, ni la mauvaise nouvelle qui attend */
-      if (s && h - mot.debut >= (mot.g === 'mal' ? 2 : 1.1)) { if (h - s.h < 5) ecris(s.t, s.g, h); else mot.suite = null; }
-      if (h > mot.fin) efface(); else placeMessage();
-    }
+    var PRESSE = /^(largue|arrondi|cisaille|relief|remise|tire|plane|freine)$/, cleM = '', perche = false;
+    var mot = GG.sim.messages.creer({
+      montre: function (t, g) {
+        E.toast.textContent = t; E.toast.className = 'av-toast ' + g; void E.toast.offsetWidth; E.toast.classList.add('neuf');
+        cleM = ''; racine.classList.add('message'); placeMessage();
+      },
+      /* le texte s’en va aussi, une fois fondu : VoiceOver ne lit pas une nouvelle périmée */
+      cache: function () { racine.classList.remove('message'); setTimeout(function () { if (!mot.texte) E.toast.textContent = ''; }, 250); }
+    });
+    H.toast = function (t, genre) { mot.dit(t ? dire(t) : '', genre); };
+    H.obei = mot.obei; H.tait = mot.tait; H.confirme = mot.confirme;
     /*
      * Sa place : sous le compas, ou sous la radio tant qu’elle parle ; tout en haut au poste et quand le tableau est ouvert. Entre l’étape et les boutons, au milieu si
      * possible. Un conseil qui presse ou qui porte un bouton reste : le message se range dessous ; un autre s’efface le temps de le lire. Et jamais plus bas que les deux
@@ -1883,7 +1859,7 @@
       S.top = Math.round(y) + 'px'; S.left = Math.round(borne((L - E.toasts.offsetWidth) / 2, g, max(g, d - E.toasts.offsetWidth))) + 'px';
     }
     H.titre = function (petit, gros, s) { E.titre.firstChild.textContent = petit; E.titre.lastChild.textContent = gros; E.titre.classList.add('on'); racine.classList.add('titree'); tA = s || 3.4; };
-    H.neuf = function () { fileR.length = 0; tR = 0; parle(false); E.titre.classList.remove('on'); racine.classList.remove('titree'); efface(); dits = {}; nonLus = {}; H.capL = P.a.cap > 270 ? P.a.cap - 360 : P.a.cap; H.geste(null); H.textes(); };
+    H.neuf = function () { fileR.length = 0; tR = 0; parle(false); E.titre.classList.remove('on'); racine.classList.remove('titree'); mot.neuf(); H.capL = P.a.cap > 270 ? P.a.cap - 360 : P.a.cap; H.geste(null); H.textes(); };
     H.visible = function (oui) { racine.classList.toggle('cache', !oui); };
     H.el = racine;
 
@@ -1900,7 +1876,7 @@
       place(E.geste, g.x, g.y);
       E.geste.style.setProperty('--c', (g.course || 46) + 'px');
     };
-    H.place = function () { racine.classList.toggle('realiste', !P.assiste); racine.classList.toggle('gaucher', !!R.gaucher); racine.classList.toggle('penche', !!R.inclinaison); racine.classList.toggle('etroit', ecran.l < 740); racine.classList.toggle('mini', ecran.l < 620); gA = undefined; H.geste(null); cleC = cleM = ''; if (mot.t) placeMessage(); };
+    H.place = function () { racine.classList.toggle('realiste', !P.assiste); racine.classList.toggle('gaucher', !!R.gaucher); racine.classList.toggle('penche', !!R.inclinaison); racine.classList.toggle('etroit', ecran.l < 740); racine.classList.toggle('mini', ecran.l < 620); gA = undefined; H.geste(null); cleC = cleM = ''; if (mot.texte) placeMessage(); };
     H.detruire = function () { if (racine.parentNode) racine.parentNode.removeChild(racine); };
     H.place();
     return H;

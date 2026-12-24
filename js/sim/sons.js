@@ -24,7 +24,7 @@
  *   s.pause(bool) ; s.detruire()
  *   s.stats()                                {actif, sources, noeuds, contexte}
  *
- *   GG.sim.sons.preparer(type) → Promise     calcule les boucles à l'avance, par petites tranches
+ *   GG.sim.sons.preparer(type[, sec]) → Promise     calcule les boucles à l'avance, par petites tranches ; sec (voitures) : sans la pluie ni le tonnerre
  *   GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>   rendu hors ligne (analyse, tests)
  *   GG.sim.sons.table(nom) → {fe, canaux}    une boucle ou un bruitage brut (marche dans Node)
  *   GG.sim.sons.dire(texte), GG.sim.sons.voix(bool)
@@ -445,6 +445,27 @@
       var s = prendre('blanc', n, 0.21); filtrer(s, 'bande', 1700, 0.9, FE, 0, true); niveler(s, 0.07); ajouter(d, s, 1);
       return { fe: FE, canaux: [d] };
     },
+    /* ---- la route sous une voiture (o.auto, voir « 4 bis ») */
+    'route': function () { return ecoulement('rose', [['haut', 60, 0.7], ['pic', 120, 0.9, 5], ['pic', 780, 1.0, 7], ['bas', 2100, 0.6]], [7, 0.1], 0.15, 611); },      // gomme sur l'enrobé : un chuintement plein, sans joint
+    'paves': function () { // chaque pavé frappe : soixante coups inégaux par boucle
+      var t = ecoulement('rose', [['haut', 45, 0.8], ['pic', 95, 1.1, 7], ['bas', 700, 0.6]], [8, 0.2], 0.10, 621), r = hasard(622), c, i, t0, a;
+      for (i = 0; i < 72; i++) {
+        t0 = (i + 0.35 * r()) * 4 / 72; a = 0.35 + 0.45 * r();
+        for (c = 0; c < 2; c++) { mode(t.canaux[c], FE, t0, 64 + r() * 20, 0.022, a, true); mode(t.canaux[c], FE, t0, 190 + r() * 60, 0.011, a * 0.7, true); mode(t.canaux[c], FE, t0, 620 + r() * 300, 0.004, a * 0.35, true); }
+      }
+      return t;
+    },
+    'gravier': function () { // grains qui roulent sous le pneu, quelques-uns frappent la tôle
+      var t = ecoulement('blanc', [['haut', 420, 0.7], ['pic', 1900, 0.8, 5], ['bas', 6200, 0.6]], [13, 0.35], 0.07, 631), r = hasard(632), c, i;
+      for (c = 0; c < 2; c++) { for (i = 0; i < 420; i++) mode(t.canaux[c], FE, r() * 4, 1100 + 3600 * r(), 0.0012 + 0.002 * r(), 0.25 + 0.7 * r() * r(), true); for (i = 0; i < 16; i++) mode(t.canaux[c], FE, r() * 4, 340 + 260 * r(), 0.012, 0.5 * r(), true); niveler(t.canaux[c], 0.13); }
+      return t;
+    },
+    'toit': function () { // la pluie sur la tôle : des gouttes rondes, graves, serrées
+      var t = ecoulement('rose', [['haut', 260, 0.6], ['pic', 900, 0.8, 4], ['bas', 3200, 0.6]], [5, 0.12], 0.05, 641), r = hasard(642), c, i, a;
+      for (c = 0; c < 2; c++) { for (i = 0; i < 700; i++) { a = 0.2 + 0.8 * r() * r() * r(); mode(t.canaux[c], FE, r() * 4, 380 + 900 * r(), 0.004 + 0.006 * r(), a, true); } niveler(t.canaux[c], 0.12); }
+      return t;
+    },
+    'gerbe': function () { return ecoulement('blanc', [['haut', 700, 0.6], ['pic', 2600, 0.6, 4], ['bas', 7000, 0.6]], [9, 0.2], 0.11, 651); },       // l'eau que les pneus soulèvent
     'verin': function () { // pompe hydraulique du train
       var d = vide(2), k;
       for (k = 1; k < 9; k++) raie(d, 196 * k * 2, [0, 0.5, 0.42, 0.5, 0.26, 0.2, 0.16, 0.08, 0.05][k], 0.25 * k, 0.18, 280 + k);
@@ -586,6 +607,17 @@
       t = 0.95;
       for (k = 0; k < 19 && t < 2.1; k++) { a = Math.min(0.8, 0.3 + k * 0.05); mode(d, FE, t, 84, 0.018, a, false); mode(d, FE, t, 162, 0.012, a * 0.8, false); mode(d, FE, t, 410, 0.007, a * 0.6, false); mode(d, FE, t, 980, 0.003, a * 0.3, false); bouffee(d, FE, t, a * 0.7, 0.001, 0.009, rose, k * 0.13, false); t += 0.16 / (1 + k * 0.32) + 0.02; }
     }],
+    'clignotant': [0.09, function (d) { toc(d, 0.002, 0.34, 900); toc(d, 0.006, 0.2, 2100); }],
+    'clignotant-fin': [0.09, function (d) { toc(d, 0.002, 0.28, 660); toc(d, 0.005, 0.12, 1500); }],
+    'klaxon': [0.62, function (d) { // deux trompes, une tierce mineure
+      var i, t, g, p = [392, 466.2], k, j;
+      for (i = 0; i < d.length; i++) { t = i / FE; g = Math.min(1, t * 70) * Math.min(1, (0.6 - t) * 26); if (g < 0) g = 0; for (k = 0; k < 2; k++) for (j = 1; j < 9; j++) d[i] += g * 0.16 / Math.pow(j, 0.62) * Math.sin(TOUR * p[k] * j * t + j * j * 0.7 + k); }
+    }],
+    'balai': [0.62, function (d) { balayage(d, FE, 0, 0.5, 0.5, bosse, 520, 1350, 1.1, 0.2); toc(d, 0.5, 0.12, 190); }],
+    'bordure': [0.42, function (d) { toc(d, 0.003, 0.9, 74); toc(d, 0.01, 0.5, 148); mode(d, FE, 0.075, 82, 0.04, 0.6, false); mode(d, FE, 0.004, 430, 0.008, 0.35, false); }],
+    'plastique': [0.5, function (d) { mode(d, FE, 0.002, 310, 0.02, 0.7, false); mode(d, FE, 0.002, 740, 0.01, 0.4, false); mode(d, FE, 0.16, 280, 0.018, 0.35, false); mode(d, FE, 0.29, 330, 0.014, 0.2, false); balayage(d, FE, 0, 0.12, 0.4, chute, 1500, 500, 0.8, 0.2); }],
+    'declencheur': [0.3, function (d) { toc(d, 0.002, 0.5, 1250); balayage(d, FE, 0.01, 0.07, 0.35, bosse, 2600, 1900, 1, 0.2); toc(d, 0.085, 0.42, 980); }],
+    'portiere': [0.5, function (d) { toc(d, 0.003, 0.9, 92); mode(d, FE, 0.003, 210, 0.02, 0.6, false); toc(d, 0.035, 0.35, 520); }],
     'rapport': [0.3, function (d) { toc(d, 0.003, 0.4, 150); toc(d, 0.045, 0.28, 300); }],
     'tonnerre': [5.2, function (d) { // le claquement, puis l'éclair tout entier qui arrive, morceau par morceau, de plus en plus loin
       var r = hasard(467), i, t;
@@ -900,6 +932,8 @@
     A.pluie.regler(part(o.pluie, 0) * (0.3 + 0.45 * Math.min(1, v / 70)) * (0.55 + 0.45 * E.interieur), 0.95 + 0.12 * Math.min(1, v / 100), t, 0.3);
     A.crisse.regler(part(o.glisse, 0) * 0.55 * dop, 0.86 + 0.2 * Math.min(1, vs / 40), t, 0.035);
 
+    if (o.auto) g.voiture(o, o.auto, t, dop, v, vs);
+
     /* décrochage : la cellule tremble, puis l'avertisseur chante (anche, ou vibreur de manche sur les gros) */
     var avert = lu(o, V, 'avertisseur', -1), gros = f && (f.genre === 'jet' || f.genre === 'turboprop');
     if (avert < 0) avert = sol > 0.5 ? 0 : lisse(0.2, 0.42, dec);
@@ -936,6 +970,50 @@
       g.volets = volets;
     }
     A.electro.regler(g.bougeVolets ? 0.34 * (0.4 + 0.6 * E.interieur) * dop : 0, gros ? 0.82 : 1, t, 0.045);
+  };
+
+  /*
+   * 4 bis. Une voiture (o.auto, absent en avion : rien de ceci n'existe alors)
+   *   auto : { route, paves, gravier, bosse (trottoir, terre), eau (0..1 : part de chaque sol sous les roues, chaussée mouillée),
+   *            toit (pluie sur la tôle), tunnel 0..1, autre : { tours, charge, distance, pan } (la voiture la plus proche) | null }
+   */
+  Graphe.prototype.voiture = function (o, a, t, dop, v, vs) {
+    var g = this, C = g.auto, n, i, x, y, e = E.interieur;
+    if (!C) {
+      C = g.auto = {};
+      ['route', 'paves', 'gravier', 'gerbe'].forEach(function (k) { C[k] = new Couche(g, k, g.lpAir); g.liste.push(C[k]); });
+      C.toit = new Couche(g, 'toit', g.mix); g.liste.push(C.toit);
+      /* l'autre voiture : un moteur de plus, filtré par la distance, placé à gauche ou à droite */
+      C.pan = g.ctx.createStereoPanner ? g.ctx.createStereoPanner() : null;
+      C.filtre = g.ctx.createBiquadFilter(); C.filtre.type = 'lowpass'; C.filtre.frequency.value = 2400;
+      if (C.pan) { C.filtre.connect(C.pan); C.pan.connect(g.mix); } else C.filtre.connect(g.mix);
+      C.autre = new Couche(g, 'a4-mi', C.filtre); C.souffle = new Couche(g, 'route', C.filtre); g.liste.push(C.autre, C.souffle);
+      /* le tunnel : un écho court et clair, fabriqué une fois */
+      try {
+        n = Math.round(g.ctx.sampleRate * 1.5); x = g.ctx.createBuffer(2, n, g.ctx.sampleRate);
+        for (i = 0; i < 2; i++) { var d = x.getChannelData(i), r = hasard(700 + i), k, bas = 0; for (k = 0; k < n; k++) { y = k / n; bas += ((r() * 2 - 1) - bas) * (0.5 - 0.38 * y); d[k] = bas * Math.pow(1 - y, 3.2) * (k < 260 ? k / 260 : 1); } }
+        C.echo = g.ctx.createConvolver(); C.echo.buffer = x; C.retour = g.ctx.createGain(); C.retour.gain.value = 0; C.echo.connect(C.retour); C.retour.connect(g.net);
+        C.fEcho = new Reglage(C.retour.gain, 0);
+      } catch (z) { C.echo = null; }
+    }
+    var u = Math.min(1.3, vs / 25), sol = vs < 0.3 ? 0 : dop, f = 0.5 + 0.62 * Math.min(1.3, vs / 28);
+    g.air.roule.regler(0, 1, t, 0.06); g.air.herbe.regler(sol * nb(a.bosse, 0) * Math.min(1, vs / 9) * 0.9, 0.5 + 0.6 * u, t, 0.05);
+    C.route.regler(sol * nb(a.route, 0) * (0.10 + 0.50 * Math.pow(u, 1.25)) * (1 - 0.22 * e), f, t, 0.07);
+    C.paves.regler(sol * nb(a.paves, 0) * Math.min(1, 0.25 + vs / 11) * 0.85, 0.35 + vs / 12, t, 0.05);
+    C.gravier.regler(sol * nb(a.gravier, 0) * Math.min(1, 0.2 + vs / 10) * 0.8, 0.55 + 0.5 * u, t, 0.05);
+    C.gerbe.regler(sol * nb(a.eau, 0) * Math.pow(u, 1.3) * (0.62 - 0.25 * e), 0.7 + 0.4 * u, t, 0.1);
+    g.air.pluie.regler(nb(a.toit, 0) * (e > 0.5 ? 0.16 : 0.3), 1, t, 0.3); C.toit.regler(nb(a.toit, 0) * e * 0.62, 0.95 + 0.06 * Math.sin(t * 0.7), t, 0.3);
+    x = a.autre;
+    if (x && x.distance < 70) {
+      y = 1 / (1 + x.distance * x.distance / 90); C.autre.regler(0.55 * y * (0.45 + 0.55 * nb(x.charge, 0.4)) * (1 - 0.5 * e), borne(nb(x.tours, 1800) / 2300, 0.3, 2.4), t, 0.07);
+      C.souffle.regler(0.5 * y * Math.min(1, nb(x.vitesse, 0) / 16) * (1 - 0.45 * e), 0.9, t, 0.07);
+      if (C.pan) C.pan.pan.setTargetAtTime(borne(nb(x.pan, 0), -1, 1), t, 0.08);
+    } else { C.autre.regler(0, 1, t, 0.2); C.souffle.regler(0, 1, t, 0.2); }
+    if (C.echo) {
+      y = nb(a.tunnel, 0);
+      if (y > 0.02 && !C.branche) { C.branche = true; g.lpMot.connect(C.echo); g.lpAir.connect(C.echo); } else if (y <= 0.02 && C.branche && C.fEcho.v < 0.003) { C.branche = false; try { g.lpMot.disconnect(C.echo); g.lpAir.disconnect(C.echo); } catch (z2) { /* déjà fait */ } }
+      C.fEcho.vers(y * (0.85 - 0.45 * e), t, 0.18, 0.01);
+    }
   };
 
   /* un bruitage : une source et son niveau, qui se débranchent tout seuls */
@@ -975,7 +1053,8 @@
    * ================================================================ */
 
   function bouclesDe(f) { return f ? f.boucles.concat(f.helice ? [f.helice] : [], f.petarade ? ['petarade'] : []) : []; }
-  var COMMUNES = ['vent', 'trainee', 'roule'], RARES = ['electro', 'verin', 'touche', 'cran', 'verrou', 'buffet', 'avertisseur', 'vibreur', 'anneau', 'radio', 'radio-fin', 'terrain', 'survitesse', 'herbe', 'pluie', 'ecume', 'crisse'].concat(Object.keys(BRUITAGES));
+  var VOITURE = ['route', 'paves', 'gravier', 'toit', 'gerbe', 'a4-mi', 'clignotant', 'clignotant-fin', 'klaxon', 'balai', 'bordure', 'plastique', 'declencheur', 'portiere'];         // propre aux voitures : l'avion ne les prépare pas
+  var COMMUNES = ['vent', 'trainee', 'roule'], RARES = ['electro', 'verin', 'touche', 'cran', 'verrou', 'buffet', 'avertisseur', 'vibreur', 'anneau', 'radio', 'radio-fin', 'terrain', 'survitesse', 'herbe', 'pluie', 'ecume', 'crisse'].concat(Object.keys(BRUITAGES).filter(function (n) { return VOITURE.indexOf(n) < 0; }));
   var file = [], minuteurFile = 0, attentes = [], contexteTampons = null;
 
   function pret(nom) { return aCle(tamponsAudio, nom) || aCle(tables, nom); }
@@ -999,8 +1078,11 @@
       for (var i = 0; i < l.length; i++) l[i]();
     }
   }
-  function preparer(type) {
+  var auSec = false;      // voiture : une mission sans pluie ne prépare ni l'averse ni le tonnerre (3 Mo de boucles)
+  function preparer(type, sec) {
+    if (sec !== undefined) auSec = !!sec;
     var f = fiche(type || null);
+    if (/^auto|^electrique$/.test(String(type))) { demander(bouclesDe(f).concat(COMMUNES, VOITURE, ['rapport', 'herbe', 'pluie', 'crisse', 'crissement', 'choc', 'declic', 'bip', 'etape', 'anneau', 'reussite', 'echec', 'radio', 'radio-fin', 'tonnerre', 'demarrage']).filter(function (n) { return !auSec || !/^(pluie|toit|gerbe|balai|tonnerre)$/.test(n); })); return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); }); }
     demander(bouclesDe(f).concat(COMMUNES, RARES));
     return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); });
   }
@@ -1083,7 +1165,7 @@
         try {
           choisi = fiche(type, options);
           if (mort || silence) return s;
-          demander(bouclesDe(choisi).concat(COMMUNES, RARES));
+          if (/^auto|^electrique$/.test(String(type))) preparer(type); else demander(bouclesDe(choisi).concat(COMMUNES, RARES));
           if (assurer()) g.moteur(choisi, g.ctx.currentTime);
         } catch (e) {}
         return s;

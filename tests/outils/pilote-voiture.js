@@ -242,7 +242,7 @@
       else { g = borne(0.18 + e * 0.35, 0, 1); if (e < 0) g = borne(0.18 + e * 0.5, 0, 1); b = e < -0.3 ? borne(0.12 - e * 0.20, 0.05, niveau === 'assiste' ? 1 : C.VOITURES[v.id].abs ? 0.8 : 0.52) * Math.sqrt(Math.max(0.05, 1 - Math.pow(a.alat / 0.9, 2))) : 0; if (Math.abs(a.derive) > 7) { g *= 0.4; b *= 0.4; } if (a.patine > 0.5) g *= 0.6; }
       if (o.arret !== undefined && q > o.arret - 0.6 && V < 2) { g = 0; b = 0.6; }
       /* coincé contre un mur, ou à l’envers : il recule en braquant de l’autre côté, puis repart */
-      if (Math.abs(v.vitesse) < 0.6 && lim > 1 && m.recule <= 0) { m.bloque += F.decide; if (m.bloque > 1.6) { m.recule = 1.8 + H(); m.bloque = 0; } } else if (m.recule <= 0) m.bloque = 0;
+      if (Math.abs(v.vitesse) < 0.6 && lim > 1 && m.recule <= 0) { m.bloque += j.gaz > 0.3 ? F.decide : 0; if (m.bloque > 2.4) { m.recule = 1.8 + H(); m.bloque = 0; } } else if (m.recule <= 0) m.bloque = 0;
       if (m.recule > 0) { m.recule -= F.decide; g = 0.7; b = 0; m.vise = -m.vise; if (m.recule <= 0) g = 0; }
       j.arriere = m.recule > 0;
       m.vg = g; m.vf = b;

@@ -529,7 +529,7 @@ async function reseau(browser) {
   await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); await p.waitForFunction(() => /Mo/.test((document.querySelector('.qd-poids-go') || {}).textContent || ''));
   check('un nouveau terrain : son vrai poids, dit sur la touche, sans le décor déjà là', (await T.texte('.qd-poids-go')).indexOf(pese.mo.replace(/\s/, ' ')) === 0 && pese.direct, [pese, await T.texte('.qd-poids-go')]);
   T.demandes.length = 0; r = await T.roule('[data-a="balade"]', { quitte: true });
-  check('… un toucher suffit : il arrive et la sortie part', r.libre.carte === 'esterel' && r.carte === 'esterel' && T.demandes.filter(x => /cartes/.test(x)).sort().join() === 'cartes/esterel-photo.webp,cartes/esterel-relief.bin,cartes/esterel-sol.bin', T.demandes);
+  check('… un toucher suffit : il arrive et la sortie part', r.libre.carte === 'esterel' && r.carte === 'esterel' && T.demandes.filter(x => /cartes/.test(x)).sort().join() === 'cartes/esterel-fin.bin,cartes/esterel-photo.webp,cartes/esterel-relief.bin,cartes/esterel-sol.bin', T.demandes);
   await p.waitForFunction(() => !(document.querySelector('.qd-poids-go') || {}).textContent); check('… la petite ligne s’en va', true);
 
   /* changer d’avis pendant l’écran de chargement */
