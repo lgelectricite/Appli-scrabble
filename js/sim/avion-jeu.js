@@ -230,7 +230,7 @@
       cran = cranVoulu = m; c.volets = C[m]; P.cran = m; P.nCrans = C.length - 1;
     }
     function placer(op) {
-      if (P.a) V.replacer(P.a, op); else P.a = V.creer(id, op);
+      if (P.a) V.replacer(P.a, op); else P.a = V.incassable(V.creer(id, op), mission.incassable);
       poseCrans(op.volets || 0);
       c.tangage = c.roulis = c.lacet = 0; c.gaz = P.a.gaz; c.freins = 0; c.train = P.a.train > 0.5; c.aerofreins = 0; P.aeroMain = P.aeroAuto = false; c.inverseurs = P.inverseMain = P.inverseChoix = false; c.largage = false; c.ecope = P.ecopeMain = null; P.parc = false; c.figure = null;
       largueT = 0; gratte = 0; sortie = 0; P.demiTour = false; P.alarme = null; P.conseil = null; P.visee.on = false; tLent = 1; precAuSol = P.a.auSol; P.contact = null;
@@ -995,7 +995,7 @@
     /* ---------- les commandes du joueur ---------- */
     function commander(k, dt) {
       var a = P.a, j, C = fiche.crans, id2, auto;
-      c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0);
+      c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0); c.pieds = true;      /* le pilote automatique, une fois engagé, a les siens */
       /* ce que veut le joueur, avant que le copilote ou le pilote automatique ne s’en mêlent. gazTenus : la manette suit toute seule, il n’y touche pas */
       if (PA && P.phase === 'vol') PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, dt);
       auto = !!(PA && PA.etat.engage);
@@ -1229,6 +1229,8 @@
     P.nomFigure = function (n) { return NOMS_FIG[n]; };
     P.surPasse = function (s) { return sensConnus(PISTES[s.id]); };
     /* réglages changés en vol */
+    /* vol libre : ni les g ni la vitesse ne cassent l’avion en l’air. mission.incassable absent (missions, urgences) : la question ne se pose pas */
+    P.solide = function (oui) { mission.incassable = !!oui; V.incassable(P.a, oui); };
     P.assister = function (oui) { P.assiste = !!oui; R.assistance = oui ? 'assiste' : 'realiste'; V.assistance(P.a, R.assistance); if (P.passages) P.passages.forEach(function (q) { if (q.op) q.op.assistance = R.assistance; }); };
     P.moteurCoupe = function () { return P.a.panne; };
     P.recommencer();
@@ -1925,8 +1927,8 @@
     return { el: d, fermer: function () { if (d.parentNode) d.parentNode.removeChild(d); } };
   }
   function bouton(a, texte, genre) { return '<button type="button" class="sim-btn ' + (genre || '') + '" data-a="' + a + '">' + texte + '</button>'; }
-  function segments(nom, titre, choix, actuel) {
-    return '<div class="av-regle"><span>' + titre + '</span><div class="av-seg" role="group" aria-label="' + titre + '">' + choix.map(function (c) { return '<button type="button" data-a="' + nom + ':' + c[0] + '" aria-pressed="' + (c[0] === actuel) + '" class="' + (c[0] === actuel ? 'on' : '') + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
+  function segments(nom, titre, choix, actuel, cache) {
+    return '<div class="av-regle" data-r="' + nom + '"' + (cache ? ' hidden' : '') + '><span>' + titre + '</span><div class="av-seg" role="group" aria-label="' + titre + '">' + choix.map(function (c) { return '<button type="button" data-a="' + nom + ':' + c[0] + '" aria-pressed="' + (c[0] === actuel) + '" class="' + (c[0] === actuel ? 'on' : '') + '">' + c[1] + '</button>'; }).join('') + '</div></div>';
   }
 
   /* « Mission 12 », ou l’urgence tirée au sort, qui n’a pas de numéro */
@@ -1938,6 +1940,7 @@
     return '<div class="av-pause"><div class="av-pause-g sim-defile"><small>' + esc(mot || (libre ? 'Vol libre' : numero(P.mission))) + '</small><h2>' + esc(libre ? P.mission.lieu : P.mission.nom) + '</h2>' + (obj ? '<ul class="av-obj">' + obj + '</ul>' : '') +
       (outils || '') + '</div><div class="av-pause-d sim-defile">' +
       segments('aide', 'Pilotage', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], P.assiste ? 'assiste' : 'realiste') +
+      (P.mission.incassable === undefined ? '' : segments('casse', 'Rupture en\u00a0vol', [['oui', 'Oui'], ['non', 'Non']], P.mission.incassable ? 'non' : 'oui', P.assiste)) +
       segments('vue', 'Caméra', [['poursuite', 'Dehors'], ['pilote', 'Poste'], ['aile', 'Aile'], ['tour', 'Film']], K.nom) +
       segments('main', 'Commande', [['doigt', 'Au doigt'], ['incline', 'En inclinant']], R.inclinaison ? 'incline' : 'doigt') +
       segments('unites', 'Unités', [['metrique', 'km/h, m'], ['aviation', 'nœuds, ft']], R.unites === 'aviation' ? 'aviation' : 'metrique') +
@@ -1947,13 +1950,14 @@
   }
 
   function htmlAccident(P, film, dire) {
-    var peut = P.reprisePossible();
-    return '<div class="av-carte-fin av-choc"><small>' + esc(P.mission.nom) + '</small><h2>' + esc(P.cause || 'Accident') + '</h2><p>' + esc((dire || String)(consolation(P))) + '</p><div class="sim-panneau-boutons">' +
-      (peut ? bouton('passage', 'Reprendre au dernier passage', 'jeu') : '') + bouton('recommencer', 'Recommencer', peut ? '' : 'jeu') + (film ? bouton('film', 'Revoir') : '') + bouton('quitter', 'Quitter') + '</div></div>';
+    var peut = P.reprisePossible(), casse = P.mission.incassable === false && /^(Trop de g|Survitesse)/.test(P.cause || '');
+    return '<div class="av-carte-fin av-choc"><small>' + esc(P.mission.nom) + '</small><h2>' + esc(P.cause || 'Accident') + '</h2><p>' + esc((dire || String)(consolation(P))) + '</p><div class="sim-panneau-boutons' + (peut && casse ? ' deux-rangs' : '') + '">' +
+      (peut ? bouton('passage', 'Reprendre au dernier passage', 'jeu') : '') + bouton('recommencer', 'Recommencer', peut ? '' : 'jeu') + (casse ? bouton('solide', 'Voler sans rupture') : '') + (film ? bouton('film', 'Revoir') : '') + bouton('quitter', 'Quitter') + '</div></div>';
   }
   function consolation(P) {
-    var t = P.cause || '', UR = GG.sim.urgences;
-    if (P.mission.conseils && UR) return UR.conseilEchec(P.mission, t, P);
+    var t = P.cause || '', UR = GG.sim.urgences, C = P.mission.conseils;
+    if (/^Trop de g/.test(t)) return 'Tout le monde est sain et sauf. À grande vitesse, un geste trop fort suffit à casser l’avion.';
+    if (C && UR && (C.survitesse || !/^Survitesse/.test(t))) return UR.conseilEchec(P.mission, t, P);      /* sinon, la phrase d’ici : le conseil de la mission parle d’autre chose */
     if (P.etape && P.etape.type === 'ecoper' && /mer|eau|retourn/i.test(t)) return 'Tout le monde est sain et sauf. Effleurez l’eau presque à plat, et gardez des gaz\u00a0: il faut plus de 120\u00a0km/h pour remplir les soutes.';
     if (/à côté de la piste|autre piste/.test(t)) return 'L’avion est entier, c’est l’essentiel. Alignez-vous plus tôt, et regardez le bout de la piste.';
     if (/région/.test(t)) return 'L’avion va très bien, mais la carte s’arrête là. Gardez la côte en vue, et repartez.';
@@ -2744,6 +2748,7 @@
       var l = b.parentNode.children, i;
       for (i = 0; i < l.length; i++) { var on = l[i].getAttribute('data-a').split(':')[1] === val; l[i].classList.toggle('on', on); l[i].setAttribute('aria-pressed', String(on)); }
     }
+    function montreCasse(oui) { var q = etat.pause && etat.pause.el.querySelector('[data-r="casse"]'); if (q) q.hidden = !oui; }      /* en assisté, rien ne casse en vol */
     function note(t) { var n = etat.pause && etat.pause.el.querySelector('.av-note'); if (n) n.textContent = H.dire(t); }
     function agir(a, b) {
       var i = a.indexOf(':'), val = i > 0 ? a.slice(i + 1) : '';
@@ -2756,9 +2761,11 @@
         case 'directeur': garder('directeur', R.directeur === false); b.classList.toggle('on', R.directeur); b.setAttribute('aria-pressed', String(R.directeur)); note(R.directeur ? 'En approche, amenez l’avion sur le croisement des deux barres roses.' : ''); break;
         case 'froid': mission.froid = !mission.froid; P.froid = !!mission.froid; ferme(); recommencer(); if (e.enPause) e.pause(false); break;
         case 'passage': ferme(); reprendre(); if (e.enPause) e.pause(false); break;
+        case 'solide': P.solide(true); garder('casse', false); ferme(); if (P.reprisePossible()) reprendre(); else recommencer(); if (e.enPause) e.pause(false); break;
+        case 'casse': P.solide(val === 'non'); garder('casse', val === 'oui'); choisi(b, val); note(val === 'non' ? 'Ni les g ni la vitesse ne cassent plus l’avion. Le sol, si.' : 'Trop de g ou trop de vitesse, et l’avion casse.'); break;
         case 'quitter': quitter(); break;
         case 'suivante': var r = P.resultat(); r.note = etat.note; r.affiche = true; r.suite = 'suivante'; finir(r); break;
-        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); note(val === 'realiste' ? 'Commandes directes\u00a0: décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
+        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); montreCasse(val === 'realiste'); note(val === 'realiste' ? 'Commandes directes\u00a0: décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
         case 'vue': K.choisir(val); choisi(b, val); dessiner(0); break;
         case 'unites': garder('unites', val); H.unites(val); v.unites(val); BO.regler({ unites: val }); choisi(b, val); break;
         case 'qualite': GG.sim.ecran.oublie(); garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain décollage.'); break;

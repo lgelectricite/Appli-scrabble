@@ -1013,6 +1013,7 @@
         }
         return s;
       }
+      s.pieds = false;                                        /* au roulage, il tient l’axe lui-même (voir tenirLigne, avion-vol.js) */
       mesurer(a, dt);
       if (M.approche && !Ap) ouvrirApproche(a, m);
       if (B.neuf) tenirCeQuOnFait(a);

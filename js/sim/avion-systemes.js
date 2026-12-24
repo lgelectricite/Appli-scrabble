@@ -51,7 +51,8 @@
  *
  * s.effets : comment GG.sim.vol le lit. Entre parenthèses, la valeur neutre : sans panne, le vol est exactement celui d’avant.
  *   moteurs[i]:{marche (true) : false = éteint ; gaz (1) : plafond de la manette ; poussee (1, 0..1.05) : facteur de la poussée ;
- *               trainee (0) : 0..1 × ½ρV² × surface frontale × 0,35 (réacteur) ou × 0,2 × disque (hélice pas en drapeau)}
+ *               trainee (0) : 0..1 × ½ρV² × surface frontale × 0,35 (réacteur) ou × 0,2 × disque (hélice pas en drapeau) ;
+ *               depart (0) : régime du réacteur pendant sa mise en route, 0..0,21}
  *   volets:{max (1), fige (false), asymetrie (0) : > 0 = l’aile droite porte moins, vitesse (1) : facteur du temps de sortie}
  *   train:{jambes:[1,1,1] avant, gauche, droite (0 = la jambe n’est pas là), bloque (false), secours (false : true = descend tout seul et ne remonte plus),
  *          roule:[0,0,0] frottement ajouté (pneu éclaté), freins:[1,1,1] part de freinage de chaque jambe}
@@ -249,7 +250,7 @@
       });
       I.genHS.push(false); I.genDur.push(false); e.elec.generatrices.push(!froid);
       I.c['generatrice' + (i + 1)] = true;
-      E.moteurs.push({ marche: !froid, gaz: 1, poussee: 1, trainee: 0 }); E.inverseurs.push(true);
+      E.moteurs.push({ marche: !froid, gaz: 1, poussee: 1, trainee: 0, depart: 0 }); E.inverseurs.push(true);
     }
     var s = { id: id, etat: e, effets: E, pannes: [], alertes: [], alarme: null, procedures: [], evenements: [], refus: null, attente: null, perte: null };
 
@@ -451,7 +452,7 @@
       if (!m.marche) x = 0;
       q.poussee = x < q.poussee ? max(x, q.poussee - h / 0.8) : min(x, q.poussee + h / 2);
       var M = E.moteurs[k];
-      M.marche = m.marche; M.gaz = m.gaz; M.poussee = q.poussee;
+      M.marche = m.marche; M.gaz = m.gaz; M.poussee = q.poussee; M.depart = F.jet && q.allume && !m.marche ? m.n1 / 100 : 0;
       x = m.marche ? 0 : F.jet ? (q.bloque ? 1 : 0.4) : F.piston ? (q.bloque ? 0.4 : 0) : 1 - m.drapeau;
       M.trainee = vers(M.trainee, x, h / 2);
     }

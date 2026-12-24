@@ -403,6 +403,64 @@ console.log('--- Décollage (piste en dur, niveau de la mer) ---');
   check('Cigale : la piste de montagne se décolle dans la descente', !bas.a.casse && bas.roulage < 560, 'roulage ' + f(bas.roulage, 0) + ' m sur 616');
 }
 
+/* ================= AVION DE LIGNE EN RÉALISTE : LA MISE DES GAZ ================= */
+console.log('--- Réaliste : à la mise des gaz, l’avion de ligne va droit ---');
+{
+  /* gaz à fond, jusqu’à la rotation ; joueur(a, c, t) : ce que fait la main, rien s’il est absent */
+  const gazer = (id, v, joueur, o) => {
+    const P = V.AVIONS[id], a = V.creer(id, Object.assign({ auSol: true, z: -60, volets: CRAN[id], assistance: 'realiste', graine: 3 }, o)), r = { a: a, xm: 0, cap: 0 };
+    voler(a, plat({ vent: v }), 60, (b, c, t) => {
+      c.gaz = Math.min(1, t * 4); c.lacet = 0; if (joueur) joueur(b, c, t);
+      r.xm = Math.max(r.xm, Math.abs(b.x)); r.cap = Math.abs(ecart(b.cap)) > Math.abs(r.cap) ? ecart(b.cap) : r.cap; return !b.casse && b.vi < P.vitesses.vr;
+    });
+    return r;
+  };
+  const vents = [['sans vent', vent(0)], ['brise de droite', vent(8, 0.5)], ['15 kt de gauche', vent(-15, 1.5)], ['25 kt de droite, rafales', vent(25, 2.5)]];
+  ['comete', 'zenith'].forEach(id => vents.forEach(v => {
+    const r = gazer(id, v[1]);
+    check(V.AVIONS[id].nom + ', ' + v[0] + ', pieds au plancher : reste sur l’axe jusqu’à la rotation', !r.a.casse && r.a.vi >= V.AVIONS[id].vitesses.vr && r.xm < 2.5 && Math.abs(r.cap) < 1.5, 'écart ' + f(r.xm, 2) + ' m, cap ' + f(r.cap, 2) + '°');
+  }));
+  /* un coup de palonnier d’une seconde à 60 kt : le même virage, que le vent vienne d’un côté, de l’autre, ou qu’il n’y en ait pas */
+  const coup = (v, sens) => { let t0 = null, x0 = 0, cap = 0, x1 = 0, c1 = 0; gazer('comete', v, (b, c, t) => {
+    if (t0 === null && b.vsol > 60 * KT) { t0 = t; x0 = b.x; }
+    if (t0 !== null && t < t0 + 1) c.lacet = 0.3 * sens; if (t0 !== null && t < t0 + 2) cap = ecart(b.cap); if (t0 !== null && t < t0 + 9) { x1 = b.x - x0; c1 = ecart(b.cap); }
+  }); return { cap: cap, x: x1, fin: c1 }; };
+  const coups = [vent(0), vent(20), vent(-20)].map(v => [coup(v, 1), coup(v, -1)]);
+  check('un coup de palonnier : l’avion tourne du côté demandé, pareil par 20 kt de travers, puis reprend une ligne parallèle à la piste', coups.every(k => k.every((q, i) => entre(q.cap * (i ? -1 : 1), 0.8, 2.5) && entre(q.x * (i ? -1 : 1), 0.4, 6) && Math.abs(q.fin) < 0.8)),
+    coups.map(k => k.map(q => f(q.cap) + '° ' + f(q.x) + ' m').join(' / ')).join(' ; '));
+  const petits = [coup(vent(20), 0.3), coup(vent(-20), -0.3)];
+  check('un tout petit coup de palonnier contre le vent ne rend pas l’avion au vent', petits.every((q, i) => entre(q.cap * (i ? -1 : 1), 0, 1) && Math.abs(q.x) < 1.5), petits.map(q => f(q.cap, 2) + '° ' + f(q.x) + ' m').join(' ; '));
+  /* moteur coupé pendant la course : là, il tire, et c’est au joueur de le tenir */
+  const panne = (pied) => { let coupe = false; return gazer('comete', vent(0), (b, c) => { if (!coupe && b.vsol > 125 * KT) { coupe = true; V.panne(b, true, 0); } if (coupe && pied) c.lacet = borne(-ecart(b.cap) * 0.15 + b.w.y * 1.2 - b.x * 0.02, -1, 1); }); };
+  const seul = panne(false), tenu = panne(true);
+  check('moteur gauche coupé à 125 kt : l’avion part à gauche si on ne fait rien, et se tient au palonnier', seul.cap < -4 && Math.abs(tenu.cap) < 4 && tenu.xm < 12, 'seul ' + f(seul.cap) + '°, au palonnier ' + f(tenu.cap) + '° et ' + f(tenu.xm) + ' m');
+  const sans = gazer('comete', vent(20), (b, c) => { c.pieds = false; });
+  check('commande « pieds » à faux (le pilote automatique tient lui-même l’axe) : rien ne s’en mêle', Math.abs(sans.cap) > 3, f(sans.cap) + '°');
+  /* roulé en réaliste, tourné en assisté, puis réaliste de nouveau : c’est la nouvelle direction qui est tenue, pas l’ancienne */
+  {
+    const a = V.creer('comete', { auSol: true, volets: CRAN.comete, assistance: 'realiste', graine: 3 }), m = plat({ vent: vent(0) }); let c0 = 0, pire = 0;
+    voler(a, m, 8, (b, c) => { c.gaz = 0.5; c.lacet = 0; }); const tenue = a._.ligne.on; V.assistance(a, 'assiste');
+    voler(a, m, 40, (b, c) => { c.gaz = b.vsol > 6 ? 0 : 0.3; c.lacet = 1; c.freins = 0; return Math.abs(ecart(b.cap)) < 60; });
+    voler(a, m, 20, (b, c) => { c.gaz = 0; c.lacet = 0; c.freins = 1; return b.vsol > 0.05; });
+    c0 = a.cap; V.assistance(a, 'realiste');
+    voler(a, m, 14, (b, c) => { c.gaz = 1; c.lacet = 0; c.freins = 0; pire = Math.max(pire, Math.abs(ecart(b.cap - c0))); });
+    check('ligne tenue, puis « Assisté », un virage, et « Réaliste » de nouveau : l’avion part droit devant lui', tenue && Math.abs(ecart(c0)) > 50 && a.vsol > 15 && pire < 1, 'cap ' + f(c0) + '°, écart ' + f(pire, 2) + '°');
+  }
+  /* l’effet d’hélice, lui, reste : c’est le charme des petits */
+  const h = gazer('cigale', vent(0));
+  check('Cigale réaliste : l’hélice tire toujours à gauche', h.a.x < -2, f(h.a.x) + ' m');
+  /* posé en crabe, plus personne au palonnier : le nez revient dans l’axe et l’avion reste sur la piste */
+  ['comete', 'zenith'].forEach(id => [[15, 5], [-15, -5], [25, 8]].forEach(k => {
+    const a = V.creer(id, { x: 0, y: V.preparer(id).hRepos + 3, z: -400, cap: k[1], vitesse: V.AVIONS[id].vitesses.vref, pente: -2, volets: 1, train: true, gaz: 0, assistance: 'realiste', graine: 3 }); let xm = 0, tp = null, c1 = 0;
+    const v = Math.hypot(a.v.x, a.v.z); a.v.x = 0; a.v.z = -v;
+    voler(a, plat({ vent: vent(k[0]) }), 80, (b, c, t) => {
+      if (tp === null && b.auSol) tp = t; c.volets = 1; c.gaz = 0; c.tangage = b.auSol ? 0 : borne((4 - b.tangage) * 0.08 - b.w.x, -0.5, 0.8); c.roulis = borne(-b.roulis * 0.06 + b.w.z * 0.3, -1, 1); c.freins = tp !== null && t - tp > 2 ? 0.5 : 0;
+      if (tp !== null) { xm = Math.max(xm, Math.abs(b.x)); if (t - tp > 5) c1 = Math.max(c1, Math.abs(ecart(b.cap))); } return !b.casse && !(tp !== null && b.vsol < 0.5);
+    });
+    check(V.AVIONS[id].nom + ' posé avec ' + Math.abs(k[1]) + '° de crabe par ' + Math.abs(k[0]) + ' kt de travers, palonnier lâché : reste sur la piste', !a.casse && xm < 20 && c1 < 3, a.casse || 'écart ' + f(xm) + ' m, cap tenu à ' + f(c1) + '°');
+  }));
+}
+
 /* ================= ATTERRISSAGE ================= */
 console.log('--- Atterrissage par un petit pilote d’essai ---');
 {
@@ -692,6 +750,23 @@ console.log('--- Accidents ---');
     vues.push(a.casse || '');
     check(k[0], a.casse && k[1].test(a.casse) && ev.filter(e => e.t === 'casse').length === 1 && a.vsol < 0.1 && ymin > -1, a.casse);
   });
+  /* vol libre, rupture coupée : ni les g ni la vitesse ne cassent l’avion en l’air ; le sol, toujours */
+  const solide = (id, o, c0, T) => { const a = V.incassable(V.creer(id, Object.assign({ cap: 0, assistance: 'realiste' }, o)), true); let g = 1, bas = 1, v = 0; voler(a, calme, T, (b, c) => { Object.assign(c, c0); g = Math.max(g, b.g); bas = Math.min(bas, b.g); v = Math.max(v, b.vi); return !b.casse; }); return { a: a, g: g, bas: bas, v: v }; };
+  const s1 = solide('comete', { y: 3000, vitesse: 210 }, { gaz: 0.6, tangage: -1, train: false }, 6), s2 = solide('comete', { y: 3000, vitesse: 210 }, { gaz: 0.6, tangage: 1, train: false }, 6), s3 = solide('cigale', { y: 3000, vitesse: 70, pente: -30 }, { gaz: 1, tangage: -0.22 }, 26);
+  check('rupture coupée : manche à fond à grande vitesse, dans les deux sens, l’avion tient', !s1.a.casse && !s2.a.casse && s2.g > V.AVIONS.comete.charge.max * 1.6 && s1.bas < V.AVIONS.comete.charge.min * 1.6, f(s2.g) + ' g en tirant, ' + f(s1.bas) + ' g en poussant');
+  check('rupture coupée : la survitesse ne casse rien', !s3.a.casse && s3.v > V.AVIONS.cigale.vitesses.vne * 1.1, f(s3.v / KT, 0) + ' kt pour ' + f(V.AVIONS.cigale.vitesses.vne / KT, 0));
+  voler(s3.a, calme, 60, (b, c) => { c.gaz = 1; c.tangage = -0.3; return !b.casse; });
+  check('rupture coupée : le sol, lui, casse toujours', /percuté le sol/.test(s3.a.casse || ''), s3.a.casse);
+  V.replacer(s3.a, { y: 3000, vitesse: 70, pente: -30, cap: 0, assistance: 'realiste' }); voler(s3.a, calme, 26, (b, c) => { c.gaz = 1; c.tangage = -0.22; return !b.casse; }); const garde = s3.a.casse;
+  V.incassable(s3.a, false); V.replacer(s3.a, { y: 3000, vitesse: 70, pente: -30, cap: 0, assistance: 'realiste' }); voler(s3.a, calme, 26, (b, c) => { c.gaz = 1; c.tangage = -0.22; return !b.casse; });
+  check('le choix est gardé quand on recommence, et se rend', !garde && /Survitesse/.test(s3.a.casse || ''), garde || s3.a.casse);
+  {
+    /* remise en pleine survitesse : les secondes passées sans rupture ne comptent pas, il reste le temps de ralentir */
+    const a = V.incassable(V.creer('cigale', { y: 3000, vitesse: 70, pente: -30, cap: 0, assistance: 'realiste' }), true); let q = 0;
+    voler(a, calme, 40, (b, c) => { c.gaz = 1; c.tangage = -0.22; return b.vi < V.AVIONS.cigale.vitesses.vne * 1.08 || ++q < 8 * 60; }); const avant = a.casse; V.incassable(a, false);
+    voler(a, calme, 3, (b, c) => { c.gaz = 1; c.tangage = -0.22; return !b.casse; }); const juste = a.casse; voler(a, calme, 8, (b, c) => { c.gaz = 1; c.tangage = -0.22; return !b.casse; });
+    check('rupture remise en pleine survitesse : elle repart de zéro', !avant && !juste && /Survitesse/.test(a.casse || ''), [avant, juste, a.casse].join(' / '));
+  }
   const j = V.creer('cigale', { y: 300 }); V.casser(j, 'Un pylône a arrêté l’avion'); V.casser(j, 'autre'); vues.push(j.casse); voler(j, calme, 40);
   check('accident décidé par le jeu : première cause gardée, l’avion finit posé et immobile', j.casse === 'Un pylône a arrêté l’avion' && j.vsol < 0.05 && j.y < 3, 'y ' + f(j.y));
   check('causes affichables : apostrophe typographique, espace insécable avant « : »', vues.every(s => !/'| :/.test(s) && s.length < 60));
