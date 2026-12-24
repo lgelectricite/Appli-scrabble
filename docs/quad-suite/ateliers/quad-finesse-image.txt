@@ -1,0 +1,85 @@
+export const meta = {
+  name: 'quad-finesse-image',
+  description: 'Haute finesse à l’écran : photo à 20 cm par carreaux, matières compressées, relief au demi-mètre, mémoire en baisse',
+  phases: [
+    { title: 'Écrire', detail: 'photo, matières et relief dans le sol' },
+    { title: 'Critiquer', detail: 'image et performance' },
+    { title: 'Reprendre', detail: 'corrections' },
+  ],
+}
+
+const TETE = `Tu fais partie d’une équipe qui fabrique un vrai simulateur de tout-terrain pour iPhone (quads et buggys 4×4), au rendu hyper réaliste, dans de vrais paysages de la Côte d’Azur.
+Lis d’abord /home/user/atelier/CONSIGNES.md et /home/user/atelier/RESTES.md en entier, puis docs/JEU-QUAD.md dans /home/user/appli-scrabble (surtout § 3.2, 3.4, 6 et 9), l’en-tête de js/sim/quad-images.js et celui d’outils/quad/images.py.
+Le propriétaire a porté la limite de téléchargement de 10 à 100 Mo pour gagner en finesse. La mémoire graphique (160 Mo) et la fluidité de l’iPhone, elles, ne bougent pas : la haute finesse doit
+être PLUS belle et MOINS lourde en mémoire que la base, grâce aux textures compressées (ASTC). Sans fichiers -hd, ou sur un appareil sans ASTC, le jeu marche avec la base, exactement comme avant.
+`
+const ACQUIS = `
+CE QUI EXISTE. Les fichiers font foi ; comptes rendus à lire en entier dans /home/user/atelier/rapports/ (ceux qui te concernent) :
+- rendu du terrain (js/sim/quad-decor.js, quad-effets.js, quad-ponts.js, quad-ciel.js) : decor-*.md, critique-image.md, critique-performance.md, ciel-*.md ;
+- nature (js/sim/quad-fenetre.js, quad-nature.js, outils/quad/matieres.py, roches.py, plantes.py) : nature-*.md, matieres-et-roches.md, plantes.md ;
+- menu et chargement (js/games/quad.js, js/sim/quad-charge.js) : menu-reprise.md ;
+- relief à 50 cm, photo à 20 cm (data/quad/cartes/<id>-fin.bin, <id>-photo-hd.bin, outils/quad/photo_hd.py), matières compressées (matieres/matieres-hd.bin), sol bâti dessus, téléchargement des fichiers -hd : finesse-*.md ;
+- partie et image reprises (js/sim/quad-jeu.js, quad-decor.js) : jeu-*.md ;
+- la nature est finie et déjà légère (12 à 14 Mo, textures ETC2 faites au chargement) : elle n’aura pas de fichier -hd, ne la touche pas.
+La mémoire, mesurée en qualité normale le 24 à 7 h 30 : 57 Mo pour le sol et le décor, 68 pour le monde commun, 13 pour la nature, 24 pour les machines, soit 162 pour 160 permis (l’atelier « image, reprise » a pu passer depuis : remesure). Vise 140 en tout avec la haute finesse. C’est ton premier devoir.
+`
+
+const SOLIMAGE = `
+TA MISSION : la haute finesse dans js/sim/quad-decor.js, et un fichier neuf js/sim/quad-photo.js → GG.sim.quadPhoto (mosaïques de la photo autour du joueur). Dossier : /home/user/atelier/finesse/decor/. Port : 8811.
+1. quadPhoto.creer({THREE, renderer, paquet (Q.lireBlob), x0, z0, qualite}) → {texture, uniformes, glsl, maj(x, z, vx, vz, ms), pret(x, z) → Promise, stats, detruire} : un tableau de trois ou quatre couches carrées en tore (20, 40, 80 cm par point), carreaux de 256² décodés au fil de l’eau (createImageBitmap), envoyés un ou deux par image au plus, en avance dans le sens de la marche ; réductions tenues à jour pour ne pas scintiller en vue rasante ; fondu doux quand un carreau arrive ; passage d’une finesse à l’autre invisible, la photo de base dessous. Jamais d’à-coup, jamais d’allocation par image hors des carreaux eux-mêmes ; tout tient dans 12 Mo de mémoire graphique.
+2. Le sol s’en sert : entre 8 et 300 m, la photo à 20 cm porte le vrai détail (dalles, ornières, touffes, bancs de galets) ; tout près, elle place et teinte les matières ; elle donne aussi, à mi-distance, du relief aux normales (micro-relief déduit de la clarté, léger) ; l’ombre de la photo ne doit pas doubler celle du soleil du jeu.
+3. Matières ASTC (matieres/matieres-hd.bin) quand elles sont là et lisibles : mêmes couches, même nuanceur ; la mémoire du sol doit DESCENDRE (chiffre-la poste par poste, avant et après). Photo de base et autres planches : fais de même si le gain vaut la peine.
+4. Le relief laser à 50 cm (carte.fin, § 3.4) : normales et creux à 50 cm dans un rayon de 200 m au moins (un tore calculé par petits morceaux), pour que rochers, murets et ravines se lisent à mi-distance.
+5. LES PISTES. C’est ce que le joueur regarde toute la partie, et ce qui trahit le plus : un ruban d’une seule matière, aux deux bords droits et parallèles (/home/user/atelier/ciel/captures/finale/esteron-12h-beau.jpg). Une vraie piste de l’arrière-pays : deux bandes de
+   roulement plus claires, tassées, un peu creusées, polies dans les virages ; un dos au milieu, plus grossier, avec de l’herbe rase et des touffes par places ; des bords mordus (± 30 à 50 cm, sur des longueurs de 1 à 8 m, jamais les mêmes à gauche et à droite), un bourrelet
+   de gravier repoussé, de la terre qui descend du talus, des touffes et des pierres qui débordent ; des nids-de-poule, des rigoles en travers dans les pentes, des plaques de roche à nu ; après la pluie, des flaques dans les bandes et un sol sombre et brillant. Tout se calcule dans le
+   nuanceur à partir du tracé (QPiste : d, e, s, l, i) et du bruit déjà lu, sans texture de plus ; chaque piste a son caractère (sa couche, son importance, sa pente, un tirage par piste). Ce que l’on voit creux doit l’être un peu sous les roues, ou ne pas en donner l’air : ne trahis pas
+   la physique (js/sim/quad-sol.js dit le vrai sol ; tu n’y touches pas). Juge en vue de poursuite, à 8, 30 et 100 m, le long de l’axe, sur les trois terrains.
+6. Les versants au-delà de 2,6 km, s’ils sont encore un tapis lisse (voir RESTES.md : le ciel a pu s’en charger).
+   RELECTURE « VRAI IPHONE » : dans /home/user/atelier/jeu/revue-iphone/puce.md et memoire.md, tout ce qui touche tes fichiers et n’est pas encore posé (node /home/user/atelier/controle/cles-iphone.js le dit), et trois points qui sont pour toi : photo20-un-seul-lecteur (un iPhone n’a que 16 lecteurs d’images par nuanceur, le sol en
+   prend déjà 15 : la photo fine tient dans UN lecteur, un tableau de couches ; compte-les dans le nuanceur final), matieres-ensemble (les planches des matières ouvertes l’une après l’autre, jamais 76 Mo d’un coup ; avec les matières compressées, ne télécharge ni n’ouvre plus les images de base), verdicts-contextes (quad-images.js, avant
+   de servir le premier fichier -hd). Mesure aussi tests/outils/memoire-safari.js : moins de 20 Mo d’indices réécrits et moins de 8 Mo de copies par image.
+7. Tout ce qui était mesuré reste vrai : appels, triangles (350 000 au plus par image en qualité haute, ombres comprises : le jeu en compte 356 800 sur le lapiaz, ramène-le à 300 000 avec une machine), lectures par point, temps, contact des roues, fuites.
+Contrôle : captures aux mêmes endroits que l’atelier du décor (ses listes de vues sont dans /home/user/atelier/decor/outils/), base contre haute finesse ; regarde, corrige jusqu’à ce que ce soit net sans être sale.`
+
+phase('Écrire')
+const jet = await agent(TETE + ACQUIS + SOLIMAGE, { label: 'finesse : photo et sol', phase: 'Écrire' })
+
+const CONSTAT = {
+  type: 'object',
+  properties: {
+    note: { type: 'number', description: 'Sur 10, sans complaisance' },
+    avis: { type: 'string' },
+    defauts: { type: 'array', items: { type: 'object', properties: {
+      quoi: { type: 'string' }, preuve: { type: 'string', description: 'image (chemin absolu), lieu, mesure, fichier:ligne' },
+      remede: { type: 'string' }, poids: { type: 'string', enum: ['décisif', 'visible', 'détail'] } }, required: ['quoi', 'preuve', 'remede', 'poids'] } },
+  },
+  required: ['note', 'avis', 'defauts'],
+}
+const RAPPORTS = `
+---
+${jet}
+---`
+
+phase('Critiquer')
+const avis = await parallel([
+  () => agent(TETE + `
+Tu es DIRECTEUR ARTISTIQUE, tu connais chaque caillou de l’arrière-pays niçois. Un atelier vient de brancher la haute finesse (photo à 20 cm, matières compressées, relief au demi-mètre). Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/finesse/critique/ (port 8815). Compte rendu :${RAPPORTS}
+Fais TES captures (844×390, échelle 2), base contre haute finesse, dans quinze lieux des trois cartes : poursuite, caméra basse, point haut ; matin, midi, soir, sous-bois, pluie ; en mouvement (rafales de dix images à 0,1 s : scintillement, carreaux qui apparaissent, coutures). Compare aux photos. Dis ce qui trahit encore le jeu vidéo, du plus décisif au plus petit, avec un remède précis.`, { label: 'finesse : critique image', phase: 'Critiquer', schema: CONSTAT }),
+  () => agent(TETE + `
+Tu es INGÉNIEUR DE PERFORMANCE WebGL sur iPhone. Ne modifie rien dans le dépôt ; travaille dans /home/user/atelier/finesse/perf/ (port 8816). Compte rendu :${RAPPORTS}
+Mesure : mémoire de textures poste par poste avec et sans haute finesse (objectif : moins de 150 Mo en tout, monde commun compris), appels, triangles, lectures par point, temps JavaScript, à-coups à 30 m/s quand la photo se renouvelle (temps des envois, image la plus longue), allocations, chargement, fuites sur trois parties, bascule sans ASTC (coupe l’extension), perte du contexte ; fichier -hd qui arrive au milieu d’une sortie, absent, ou retiré pendant qu’on joue ; essais existants du quad et de l’appli. Vérifie que rien des fichiers communs n’a changé hors de ce qui était permis.
+Fautes prouvées, remède, gain attendu.`, { label: 'finesse : critique performance', phase: 'Critiquer', schema: CONSTAT }),
+])
+
+phase('Reprendre')
+const defauts = JSON.stringify(avis.filter(Boolean).flatMap(a => a.defauts), null, 1)
+const generaux = avis.filter(Boolean).map(a => a.note + '/10 : ' + a.avis).join('\n')
+const fin = await agent(TETE + ACQUIS + SOLIMAGE + `
+---
+DEUXIÈME PASSE. Compte rendu de la première : ${jet}
+Avis généraux : ${generaux}
+Défauts à traiter : ${defauts}
+Lis le code, corrige tout ce qui est décisif ou visible et toutes les fautes prouvées, refais les mesures et les images aux mêmes endroits. Compte rendu final : interface réelle (cahier mis à jour), poids, mémoire avant et après, captures à regarder (chemins absolus), limites franches.`, { label: 'finesse : photo et sol, reprise', phase: 'Reprendre' })
+
+return { jet, avis, fin }
