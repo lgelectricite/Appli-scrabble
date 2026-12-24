@@ -887,13 +887,14 @@ def _crampon(D, c, rangs, pt, L, bouts=(True, True)):
 SCULPTURE = [('barre', [(-0.15, 0.05, 0.32), (0.42, 0.15, 0.42), (0.86, 0.39, 0.66)]), ('epaule', 0.52, (0.76, 1.02), (0.90, 1.17))]       # tout-terrain à longues barres : celle du Sanglier
 
 
-def pneu(r, l, jante, lj=None, pas=13, creux=0.019, sculpture=None, texte=('CRAMPON', '26-12  6 PLIS'), dens=1.35, nom='pneu', descente=0.040):
+def pneu(r, l, jante, lj=None, pas=13, creux=0.019, sculpture=None, texte=('CRAMPON', '26-12  6 PLIS'), dens=1.35, nom='pneu', descente=0.040, talon=True):
     """Pneu tout-terrain à crampons vraiment modelés. r : rayon hors tout, l : largeur hors tout, jante : diamètre, lj : largeur de jante,
     pas : motifs par tour, creux : hauteur des crampons. sculpture : liste de crampons d’un demi-motif ; x : 0 au milieu, 1 au bord, négatif s’il déborde de l’autre
     côté ; a : position dans le motif, 0 à 1 (les a croissants fuient vers l’arrière, vus sur le dessus du pneu), chacun
         ('barre', [(x, a0, a1), …2 à 4 rangs])     longue barre qui suit la couronne
         ('bloc', [(x, a), …4 à 6 points])          pavé
         ('epaule', x0, (a0, a1), (b0, b1))         crampon d’épaule, qui descend de « descente » sur le flanc en s’amincissant ; angles au départ puis au bord
+    talon : False, le pneu s’arrête à son cordon, 20 mm au-dessus du siège et 15 mm hors de la jante : le rebord de celle-ci doit monter jusque-là (400 triangles de moins par train).
     L’autre moitié est le reflet, décalé d’un demi-motif : le reflet du pneu entier est donc ce même pneu tourné, et il se pose SANS miroir à gauche (A.paire_pneu),
     pour que son texte se lise. Un demi-motif et un demi-tour de bandeau suffisent dans l’atlas : 1 500 triangles environ pour treize motifs."""
     w, rj, lj = l / 2, jante / 2, lj or l * 0.74; rc = r - creux; H = rc - rj; pa = 2 * math.pi / pas; wc = w * 0.965; kf = min(1.0, H / 0.158); L = r * pa          # kf : flancs bas, épaules ramassées
@@ -912,7 +913,7 @@ def pneu(r, l, jante, lj=None, pas=13, creux=0.019, sculpture=None, texte=('CRAM
             for k in ks:
                 f = [(j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k)]; nk = lambda b, a: tour_n((no[b] if b < 6 and not (b == 5 and k == 5) else ns[5]), a / 2); M.face([som_(u, v) for u, v in f][::-1], c, [(u * rm, s_[v]) for u, v in f][::-1], [nk(v, u) for u, v in f][::-1])
         return c
-    bande(D, (0, 1, 2), (0, 1)); bande(D, (4, 5), (0, 1), 0.85)
+    bande(D, (0, 1, 2), (0, 1)); bande(D, (4, 5) if talon else (4,), (0, 1), 0.85)
     for g in sculpture or SCULPTURE:
         c = D.carte('gomme')
         if g[0] == 'barre':

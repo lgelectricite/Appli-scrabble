@@ -392,6 +392,30 @@
     return { geo: g, lots: lots, pneus: G, feux: feux, octets: P.byteLength + A.byteLength + U.byteLength + I.byteLength + (B ? B.byteLength : O.byteLength + W.byteLength) };
   }
 
+  /*
+   * Ce que dessine l’ombre propre : la tôle, ses sommets réunis par grappes de g mètres au sein d’une même pièce (d, n : la plage d’indices), et les roues du modèle de loin, dont les crampons ne portent pas d’ombre qu’on lise.
+   * Moins de la moitié des triangles, la même ombre : sur les trois modèles, un centième de la caisse éclairée s’y trompe d’un point ou deux. Les sommets restent ceux du modèle : seule la liste d’indices est à elle.
+   */
+  function ombrable(THREE, R, pilote, d, n, g) {
+    var G = R.maille, a = G.geo.attributes, P = a.position.array, A = a.aqA.array, O = pilote ? a.aqO.array : null, W = pilote ? a.aqW.array : a.aqB.array, I = G.geo.index.array, b = R.meta.boite, V = new Int32Array(P.length / 4).fill(-1), T = new Map(), vus = new Set(), S = [], i, x, y, z, t, k, q;
+    if (G.ombres && G.ombres[d]) return G.ombres[d];
+    function grappe(i) {
+      var j = 4 * i, o = 0, k; if (V[i] >= 0) return V[i];
+      if (pilote) { for (k = 1; k < 4; k++) if (W[j + k] > W[j + o]) o = k; o = O[j + o]; } else o = A[j + 2];
+      for (k = 0; k < 3; k++) o = o * 512 + floor((b[1][k] - b[0][k]) * P[j + k] / 65535 / g);
+      k = T.get(o); if (k === undefined) T.set(o, k = i); return V[i] = k;
+    }
+    for (i = d; i < d + n; i += 3) {
+      if (!pilote && W[4 * I[i] + 3]) continue;
+      x = grappe(I[i]); y = grappe(I[i + 1]); z = grappe(I[i + 2]); if (x === y || y === z || x === z) continue;
+      t = min(x, y, z); k = max(x, y, z); t = (t * 65536 + (x + y + z - t - k)) * 65536 + k; if (vus.has(t)) continue; vus.add(t); S.push(x, y, z);
+    }
+    if (!pilote) for (t = G.lots.pleinL, i = t[0]; i < t[0] + t[1]; i += 3) if (W[4 * I[i] + 3]) S.push(I[i], I[i + 1], I[i + 2]);
+    q = new THREE.BufferGeometry(); for (k in a) q.setAttribute(k, a[k]); q.setIndex(new THREE.BufferAttribute(new I.constructor(S), 1));
+    q.userData.rendre = function () { var k; for (k in q.attributes) q.deleteAttribute(k); q.dispose(); };      /* ses sommets sont ceux du modèle : les rendre avec elle les lui ôterait */
+    G.ombres = G.ombres || {}; G.ombres[d] = q; return q;
+  }
+
   /* ================================================================== 5. images */
   function toile(THREE, geo, mat) { var m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; return m; }
   /* la planche grise des quatre quarts → une image RVBA (normale x, normale y, occlusion, rugosité) avec ses réductions ; la planche est rendue aussitôt */
@@ -556,11 +580,11 @@
         R.u.coul.value = t; R.cibles.push(t); R.octets += reductions(a, b, 4) + reductions(c, c, 4);
         /* sans moteur de rendu donné à creer, l’assemblage attend la première image */
         R.attente = function (renderer) { var rt; R.attente = null; if (R.mort) { if (I[1].close) I[1].close(); return; } rt = assembler(THREE, renderer, I[1], d); rt.texture.name = nom + ' : relief'; R.u.relief.value = rt.texture; R.cibles.push(rt); };
-        if (o.renderer) {
+        if (o.renderer) try {
           R.attente(o.renderer); o.renderer.initTexture(t);
           l = o.serrer === false ? null : serrer(THREE, o.renderer, V, t, a, b, R.u.relief.value, c, o.serrer);
           if (l) { R.cibles.forEach(function (x) { x.dispose(); }); R.cibles.length = 0; R.cibles.push({ dispose: l.rendre }); R.u.coul.value = l.coul; R.u.relief.value = l.relief; R.couches = true; R.octets += l.octets - reductions(a, b, 4) - reductions(c, c, 4); }
-        }
+        } catch (x) { I.forEach(function (i) { if (i.close) i.close(); }); throw x; }
       });
     }
     R.pret = Promise.all([o.paquets.tampon(B + '.bin'), images()]).then(function (r) {
@@ -575,9 +599,9 @@
   }
   function rendreReserve(V) { var i; if (V.usages > 0) return; if (V.bruit) { V.bruit.value.dispose(); V.bruit = null; } if (V.grain.value) { V.grain.value.dispose(); V.grain.value = null; } if (V.encres) { V.encres.forEach(function (m) { if (m) m.dispose(); }); V.encres = null; } i = RESERVES.indexOf(V); if (i >= 0) RESERVES.splice(i, 1); }
   function lacher(R) {
-    var V = R.reserve; if (R.usages <= 0 || --R.usages > 0) return;
+    var V = R.reserve, k; if (R.usages <= 0 || --R.usages > 0) return;
     if (!R.maille) { R.mort = true; return; }
-    R.cibles.forEach(function (t) { t.dispose(); }); R.cibles.length = 0; R.maille.geo.dispose(); R.u.coul.value = R.u.relief.value = null; R.mort = true;
+    R.cibles.forEach(function (t) { t.dispose(); }); R.cibles.length = 0; for (k in R.maille.ombres || {}) R.maille.ombres[k].userData.rendre(); R.maille.geo.dispose(); R.u.coul.value = R.u.relief.value = null; R.mort = true;
     if (V.table[R.cle] === R) { delete V.table[R.cle]; V.usages--; rendreReserve(V); }
   }
   var VEHICULES_ = 'vehicules/', OCTETS_BRUIT = 149796;
@@ -655,7 +679,7 @@
     '#endif',
     '#if defined( Q_PILOTE ) && ! defined( Q_OEIL )', '  if ( ! gl_FrontFacing && loin < 0.8 ) { c *= 0.7; qNt = vec2( 0.0 ); qAO = 0.6; qRug = 0.95; qMet = 0.0; return c; }', '#endif',       /* tranché par le plan proche d’une caméra qui le frôle : une coupe pleine, pas un trou */
     /* eau : ce qui trempe ou sèche ; ligne d’eau en hauteur dans le véhicule, bord irrégulier */
-    '  float mo = clamp( max( uqSale.z, smoothstep( uqEau.x + 0.05, uqEau.x - 0.03, vqN.w + 0.06 * ( b1.x - 0.5 ) ) * uqEau.y ), 0.0, 1.0 );',
+    '  float mo = clamp( max( uqSale.z, ( 1.0 - smoothstep( uqEau.x - 0.03, uqEau.x + 0.05, vqN.w + 0.06 * ( b1.x - 0.5 ) ) ) * uqEau.y ), 0.0, 1.0 );',
     /* poussière : sur le dessus et dans les creux */
     '  float po = uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 );',
     '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
@@ -755,9 +779,9 @@
     m.name = 'machine halo'; m.customProgramCacheKey = function () { return 'machine-halo'; }; q = new THREE.Mesh(g, habiller ? habiller(m, { additif: true }) : m); q.name = m.name; q.matrixAutoUpdate = false; q.renderOrder = 4; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 2.6); q.visible = false; q.userData.octets = C.byteLength + N.byteLength + K.byteLength + I.byteLength + 48 * n;
     return q;
   }
-  /* la même maille, vue du soleil : sa profondeur seule, dans la carte d’ombre propre */
+  /* la même maille, vue du soleil : sa profondeur seule, dans la carte d’ombre propre. uqRentre : ce dont on rentre les roues de loin (m), plus grossières que celles qu’elles ombrent */
   function matiereProfil(THREE, u, pilote) {
-    var m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: G_SOMMET.replace('void qPoser()', 'uniform mat4 uqVersO;\nvoid qPoser()') + '\nvoid main() { qPoser(); gl_Position = uqVersO * vec4( qPos, 1.0 ); }', fragmentShader: 'void main() { gl_FragColor = vec4( 1.0 ); }' });
+    var m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: G_SOMMET.replace('void qPoser()', 'uniform mat4 uqVersO;\nuniform float uqRentre;\nvoid qPoser()') + '\nvoid main() {\n  qPoser();\n#ifndef Q_PILOTE\n  if ( aqB.w > 0.5 ) qPos -= uqRentre * qNor;\n#endif\n  gl_Position = uqVersO * vec4( qPos, 1.0 );\n}', fragmentShader: 'void main() { gl_FragColor = vec4( 1.0 ); }' });
     m.defines = { Q_OMBRE: 1 }; if (pilote) m.defines.Q_PILOTE = 1; m.colorWrite = false; m.toneMapped = false; m.name = 'machine profil'; return m;
   }
   function matiereOmbre(THREE, u, pilote) {
@@ -784,7 +808,7 @@
   var ROUES_X = [184, 226, 184, 226], ROUES_Y = [100, 100, 138, 138];
   function creerEcran(THREE) {
     var L = 256, H = 160, doc = root.document, c, g, t, vu = new Float64Array(8), T = 9; if (!doc || !doc.createElement) return null;
-    c = doc.createElement('canvas'); c.width = L; c.height = H; g = c.getContext('2d', { alpha: false }) || c.getContext('2d'); if (!g) return null;
+    c = doc.createElement('canvas'); c.width = L; c.height = H; g = c.getContext('2d', { alpha: false, willReadFrequently: true }) || c.getContext('2d'); if (!g) return null;
     var POLICE = ' -apple-system, "Helvetica Neue", Arial, sans-serif', GROS = '700 104px' + POLICE, MOYEN = '700 56px' + POLICE, PETIT = '600 20px' + POLICE;
     t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.name = 'machines : écran'; vu.fill(-9);
     function peindre(vit, rap, gamme, mode, reg, patine) {
@@ -798,9 +822,9 @@
       if (mode === 2) { g.fillStyle = '#ffb13b'; g.fillRect(199, 93, 12, 12); g.fillRect(199, 131, 12, 12); }
       t.needsUpdate = true;
     }
-    return { texture: t, octets: reductions(L, H, 4), maj: function (v, dt) {
+    return { texture: t, octets: reductions(L, H, 4), maj: function (v, dt, pas) {                                /* pas : secondes entre deux envois ; de loin, personne ne le lit */
       var B = v.boite || vu, X = v.transmission || vu, r = B.rapport, vit = min(199, Math.round(abs(nb(v.vitesse, 0)) * 3.6)), mode = X.mode === '4rm' ? 1 : X.mode === '2rm' ? 0 : 2, reg = Math.round(24 * borne(nb(v.moteur && v.moteur.regime, 0), 0, 1)), code, p = 0, i;
-      T += dt; if (T < 0.2 && vu[0] >= 0) return; for (i = 0; i < 4; i++) if (nb(v.roues[i].patine, 0) > 0.35) p |= 1 << i;
+      T += dt; if (T < pas && vu[0] >= 0) return; for (i = 0; i < 4; i++) if (nb(v.roues[i].patine, 0) > 0.35) p |= 1 << i;
       code = typeof r === 'number' ? r : r === 'H' ? 20 : r === 'L' ? 21 : r === 'R' ? 22 : r === 'N' ? 23 : 24;
       if (vu[0] === vit && vu[1] === code && vu[2] === mode && vu[3] === reg && vu[4] === p && vu[5] === (B.gamme === 'L' ? 1 : 0)) return;
       T = 0; vu[0] = vit; vu[1] = code; vu[2] = mode; vu[3] = reg; vu[4] = p; vu[5] = B.gamme === 'L' ? 1 : 0; peindre(vit, r === undefined ? 'N' : r, B.gamme, mode, reg, p);
@@ -833,7 +857,7 @@
     var lampes = new THREE.Vector4(0, 0, 0, 0.6), sale = new THREE.Vector4(0, 0, 0, 1), eau = new THREE.Vector4(-9, 0, 0, 0), haut = new THREE.Vector3(0, 1, 0), terre = new THREE.Vector3(0.10, 0.062, 0.036), poudre = new THREE.Vector3(0.36, 0.28, 0.20), biais = { value: 0 }, bruit = R.reserve.bruit, ecran = !loinSeul && M.ecran ? creerEcran(THREE) : null;
     var essieux = new THREE.Vector4(0, 0, 0, 0); for (k = 0; k < 4; k++) if (mec.roues[k] >= 0) { i = 3 * mec.roues[k]; if (k < 2) essieux.x += mec.piv[i + 2] / 2; else essieux.y += mec.piv[i + 2] / 2; essieux.z += mec.piv[i + 1] / 4; essieux.w += W.rayons[k] / 4; }                      /* au repos : avant, arrière, hauteur, rayon */
     var uM = { uqOs: { value: OS }, uqBoite: { value: boite }, uqRoue: { value: roue }, uqAxe: { value: axe }, uqBas: { value: bas }, uqSol: { value: profil }, uqBiais: biais, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: bruit, uqGrain: R.reserve.grain, uqTeinte: { value: teinte(THREE, o.couleur || '#d8662c', M.gris || 0.61) },
-      uqVersO: { value: new THREE.Matrix4() }, uqOmbre: { value: null }, uqOmbreP: { value: new THREE.Vector4(1 / COTE_, 1 / COTE_, 0.005, 0) }, uqTolere: { value: 0 }, uqHalo: { value: new THREE.Vector4(0.003, 0.5, 0, 0) },
+      uqVersO: { value: new THREE.Matrix4() }, uqOmbre: { value: null }, uqOmbreP: { value: new THREE.Vector4(1 / COTE_, 1 / COTE_, 0.005, 0) }, uqTolere: { value: 0 }, uqRentre: { value: 0.02 }, uqHalo: { value: new THREE.Vector4(0.003, 0.5, 0, 0) },
       uqLampes: { value: lampes }, uqSale: { value: sale }, uqJets: { value: essieux }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } };
     var jeter = [], mailles = [], P = null, P2_ = null, auLoin = loinSeul, saute = true, taille = new THREE.Vector2(), dessine = 0, vueDe = null;
     /* ce qui vit d’une image à l’autre : des nombres rangés dans un tableau, pour que rien ne se crée en roulant */
@@ -850,9 +874,10 @@
       var r = o.renderer, p = new THREE.DepthTexture(COTE_, COTE_, THREE.UnsignedShortType), c, s = new THREE.Scene(), cc = new THREE.Color(), al = r.getClearAlpha(), av = r.getRenderTarget(); p.compareFunction = THREE.LessEqualCompare; p.minFilter = p.magFilter = THREE.LinearFilter;
       c = new THREE.WebGLRenderTarget(COTE_, COTE_, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthTexture: p, depthBuffer: true, stencilBuffer: false });
       r.getClearColor(cc); r.setRenderTarget(c); r.setClearColor(0xffffff, 1); r.clear(); r.setRenderTarget(av); r.setClearColor(cc, al); uM.uqOmbre.value = p; s.matrixWorldAutoUpdate = false;
-      return { cible: c, scene: s, oeil: new THREE.Camera(), octets: COTE_ * COTE_ * 3, mettre: function (res, u, pilote, vue) {
-        var mat = matiereProfil(THREE, u, pilote), q = new THREE.Mesh(res.maille.geo, mat); q.frustumCulled = false; q.matrixAutoUpdate = false; q.onBeforeRender = function () { var p = vue(); res.maille.geo.setDrawRange(p[0], p[1]); }; jeter.push(mat); s.add(q); return q;
-      } };
+      return { cible: c, scene: s, oeil: new THREE.Camera(), octets: COTE_ * COTE_ * 3, mettre: function (res, u, pilote, p) {
+        var mat = matiereProfil(THREE, u, pilote), g = res.maille.geo, q = new THREE.Mesh(ombrable(THREE, res, pilote, p[0], p[1], pilote ? 0.02 : 0.015), mat), f = new THREE.Mesh(g, mat);
+        q.frustumCulled = f.frustumCulled = q.matrixAutoUpdate = f.matrixAutoUpdate = f.visible = false; f.onBeforeRender = function () { g.setDrawRange(p[0], p[1]); }; jeter.push(mat); s.add(q, f);
+      }, entiere: function (k) { var i; for (i = 0; i < s.children.length; i++) s.children[i].visible = !(i & 1) !== k; uM.uqRentre.value = k ? 0 : 0.02; } };          /* dans les yeux du pilote, à soixante centimètres du guidon, la maille entière */
     })();
     function ombrer(dt) {
       var u = uM.uqOmbreP.value, r = o.renderer, l, i, k, a, b, c, t, h1, h2, h3, av, ef, w = 0, T;
@@ -906,7 +931,7 @@
     maille(EM, 0, R, fantome ? 'plein fantome' : 'plein', uM, f(vPres), f(loinSeul ? vLoin : vLoinP), !fantome);
     if (!fantome) maille(EM, 1, R, 'plein', uM, f(vPres), f(loinSeul ? vLoin : vLoinP), false);
     if (rival) maille(EM, 2, R, 'plein', uM, f(vPres), f(vLoin), false);
-    if (propre) propre.mettre(R, uM, false, f(vPlein));
+    if (propre) propre.mettre(R, uM, false, vPlein);
     if (!loinSeul) { maille(EM, 2, R, 'plein', uM, f(vPlein), f(vLoinP), false); if (vVerre[1]) verre = maille(EM, 0, R, 'verre', uM, f(vVerre), f([vLoinP[0], 0]), false); }
     var halo = fantome ? null : haloDe(THREE, R.maille.feux, uM, o.habiller); if (halo) { jeter.push(halo.geometry, halo.material); groupe.add(halo); }
 
@@ -1030,7 +1055,7 @@
       l = (e.braquage[0] + e.braquage[1]) / 2; if (mec.volant) { l *= VOLANT_; if (!saute) l = e.direction + borne(l - e.direction, -11 * dt, 11 * dt); } e.direction = l;              /* deux mains ne tournent pas un volant plus vite que cent tours à la minute */
       l = v.treuil ? nb(v.treuil.longueur, 0) : -1; if (l >= 0 && A[CABLE] >= 0) e.treuil = (e.treuil + borne(l - A[CABLE], -0.2, 0.2) / 0.032) % (2 * PI); A[CABLE] = l;
       vibrer(v, dt); poserPieces(mec, X, G, e); for (i = 0, k = 12 * mec.n; i < k; i++) OS[i] = X[i];
-      profiler(v); biais.value = 2.2 * lisse(14, 60, abs(nb(v.roues[2].omega, 0))); freiner(v, dt); salete(v, dt); if (ecran) ecran.maj(v, dt);
+      profiler(v); biais.value = 2.2 * lisse(14, 60, abs(nb(v.roues[2].omega, 0))); freiner(v, dt); salete(v, dt); if (ecran) ecran.maj(v, dt, A[PIX] > 250 ? 0.2 : 2);
       if (P) P.maj(v, dt, X, G, saute, m.reperes); if (P2_) P2_.maj(v, dt, X, G, saute, m.reperes);
       choisir(dt, v, camera); if (!fantome) ombrer(dt); A[VX] = v.v.x; A[VY] = v.v.y; A[VZ] = v.v.z; saute = false;
     };
@@ -1041,7 +1066,7 @@
     m.mouiller = function (k) { A[PLUIE] = borne(+k || 0, 0, 1); };
     m.phares = function (k) { A[PHARE] = borne(+k || 0, 0, 2); };
     m.freins = function (k) { A[FORCE] = k === null || k === undefined ? -1 : borne(+k, 0, 1); };
-    m.vue = function (q) { if (P) P.vue(q === 'pilote'); };
+    m.vue = function (q) { if (P) P.vue(q === 'pilote'); if (propre) propre.entiere(q === 'pilote'); };
     m.pousser = function (k) { if (P) P.pousser(k === true ? 1 : +k || 0); };
     m.compiler = function (camera, scene) { var r = o.renderer; return r && r.compileAsync ? r.compileAsync(groupe, camera, scene || null).then(function () { return m; }) : Promise.resolve(m); };
     m.octets = R.octets + (RP ? RP.octets : 0) + OCTETS_BRUIT + (R.grain ? R.reserve.grain.value.userData.octets : 0) + (ecran ? ecran.octets : 0) + (propre ? propre.octets : 0) + (halo ? halo.userData.octets : 0); m.triangles = (rival ? L.mi[1] / 3 : R.triangles[loinSeul ? 1 : 0]) + (P ? RP.triangles[loinSeul ? 1 : 0] : 0) + (P2_ ? RP.triangles[loinSeul ? 1 : 0] : 0);
@@ -1431,14 +1456,14 @@
     /* ================================ dessin */
     var B = M.boite, L = R.maille.lots, uM = outils.uniformes, E = outils.ensemble(), tout, yeux, loin, g = 'pilote' + (outils.fantome ? ' fantome' : '');
     var u = { uqBiais: uM.uqBiais, uqOeil: { value: new THREE.Vector4(0, 0, 0, S.T0[3][1]) }, uqBoite: { value: new Float32Array([B[0][0], B[0][1], B[0][2], B[1][0] - B[0][0], B[1][1] - B[0][1], B[1][2] - B[0][2]]) }, uqOs: { value: OS }, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: uM.uqBruit, uqFant: uM.uqFant,
-      uqTeinte: { value: teinte(THREE, (passager ? o.tenuePassager : o.tenue) || o.couleur || '#d8662c', M.gris || 0.567) }, uqLampes: uM.uqLampes, uqSale: uM.uqSale, uqEau: uM.uqEau, uqHaut: uM.uqHaut, uqTerre: uM.uqTerre, uqPoudre: uM.uqPoudre, uqVersO: uM.uqVersO, uqOmbre: uM.uqOmbre, uqOmbreP: uM.uqOmbreP, uqTolere: uM.uqTolere };
+      uqTeinte: { value: teinte(THREE, (passager ? o.tenuePassager : o.tenue) || o.couleur || '#d8662c', M.gris || 0.567) }, uqLampes: uM.uqLampes, uqSale: uM.uqSale, uqEau: uM.uqEau, uqHaut: uM.uqHaut, uqTerre: uM.uqTerre, uqPoudre: uM.uqPoudre, uqVersO: uM.uqVersO, uqRentre: uM.uqRentre, uqOmbre: uM.uqOmbre, uqOmbreP: uM.uqOmbreP, uqTolere: uM.uqTolere };
     function plage(a, b, s) { return [L[a + s][0], L[b + s][0] + L[b + s][1] - L[a + s][0]]; }
     tout = plage(baquet ? 'casque' : 'sac', 'corps', ''); yeux = L.corps; loin = plage(baquet ? 'corps' : 'sac', 'casque', 'L');
     var complet = !loinSeul; function pres() { return enVue ? yeux : complet ? tout : loin; } function auLoin() { return loin; }
     if (outils.fantome) outils.fond(E, R, u, true, auLoin);
     corps = outils.maille(E, 0, R, g, u, pres, auLoin, !outils.fantome); corps.name = passager ? 'passager' : 'pilote'; corps.boundingSphere.radius = 1.6; var matiere_ = corps.material;
     if (!outils.fantome) outils.maille(E, 1, R, g, u, pres, auLoin, false); if (!loinSeul || outils.rival) outils.maille(E, 2, R, g, u, pres, auLoin, false);
-    if (outils.propre) outils.propre.mettre(R, u, true, function () { return tout; });
+    if (outils.propre) outils.propre.mettre(R, u, true, tout);
     /* ce que l’ombre propre doit embrasser : lui aussi, tant qu’il est à moins de trois mètres et demi */
     function cadre(bas, haut) { var i, j, t = z.T[0], g; if (t[0] * t[0] + t[2] * t[2] > 12.2) return; for (i = 0; i < S.n; i++) for (j = 0, t = z.T[i], g = i === 4 ? 0.34 : 0.19; j < 3; j++) { if (t[j] - g < bas[j]) bas[j] = t[j] - g; if (t[j] + g > haut[j]) haut[j] = t[j] + g; } }
     /* avant chaque rendu, dans son œil : le plan proche de la caméra, et à quelle profondeur sont ses coudes */
@@ -1455,7 +1480,7 @@
   function creer(id, o) {
     var a, b, avec; if (!o || !o.THREE || !o.paquets) return Promise.reject(new Error('quad-modeles : THREE et paquets sont nécessaires'));
     avec = !!(o.pilote || o.passager); a = ressource(o, o.paquets.a && !o.paquets.a(VEHICULES_ + id + '.bin') ? 'sanglier' : id, false);      /* pas encore modélisée : elle emprunte la carrosserie du Sanglier */
-    b = avec ? ressource(o, 'pilote', true) : Promise.resolve(null);
+    b = avec ? a.then(function () { return ressource(o, 'pilote', true); }) : Promise.resolve(null);                                       /* l’un après l’autre : leurs images ouvertes ensemble, c’était le plus haut de tout le chargement */
     return Promise.all([a, b]).then(function (r) { return monter(id, o, r[0], r[1]); }, function (e) { a.then(lacher, rien); b.then(function (r) { if (r) lacher(r); }, rien); throw e; });
   }
   function rien() { /* déjà signalé */ }
