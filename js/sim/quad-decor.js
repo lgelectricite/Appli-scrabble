@@ -1738,7 +1738,9 @@
       var k, r = U.uFixeR.value, saut = !r.w || Math.abs(bx - r.x) > 24 || Math.abs(bz - r.y) > 24 || (tout && Math.abs(fait.x - lFixe.x) + Math.abs(fait.y - lFixe.y) + Math.abs(fait.z - lFixe.z) > 0.03);
       if (enCours && saut && Math.abs(bx - fx) + Math.abs(bz - fz) > 1) enCours = false;               // on a sauté pendant qu’elle se refaisait
       if (!enCours) { if (!fixeSale && Math.abs(bx - fx) < 9 && Math.abs(bz - fz) < 9) return; commencer(); }
-      do morceau(camera, saut ? 1e9 : borne(BUDGET - OMBRE_MACHINE - picT, 12000, 60000)); while (saut && enCours);
+      /* déjà dépensé dans cette image : la carte propre de la machine, 21 000 en poursuite, 38 000 en vue du pilote ; il reste l’ombre de la machine au sol, 4 200 */
+      k = renderer.info.autoReset ? OMBRE_MACHINE : borne(renderer.info.render.triangles + 4200, OMBRE_MACHINE, 60000);
+      do morceau(camera, saut ? 1e9 : borne(BUDGET - k - picT, 12000, 30000)); while (saut && enCours);
       if (enCours) return;
       k = rtFixe; rtFixe = rtSuivante; rtSuivante = lampe.shadow.map = k; U.uFixe.value = rtFixe.depthTexture; mFixe.copy(lampe.shadow.matrix); lFixe.copy(lCours); r.set(fx, fz, Q.demi * Math.min(1, 0.55 + fait.y * 0.6), 1);
     }

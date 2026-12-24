@@ -321,15 +321,15 @@ function autrement(id, mode, gamme, duree, plus) {
   var loin = 0, repris = 0; return O.jouer(id, { duree: duree, garde: true, pilote: function (P) { P.vases = []; P.geste = function (P, dt) { P.force = mode; P.forceG = gamme; return plus ? plus(P, dt) : false; }; }, chaque: function (M, v, P) { if (M.avance > loin) { loin = M.avance; repris = P.reprises; } } }).then(function (B) { B.loin = loin; B.repris = repris; B.part = loin / B.ligne; return B; });      /* repris : combien de reprises pour aller jusque-là */
 }
 function dit(B) { return (B.etat === 'gagne' ? 'passe en ' + f(B.temps, 0) + ' s' : B.part > 0.95 ? 'passe tout' : 'planté à ' + f(B.loin, 0) + ' m sur ' + f(B.ligne, 0)) + ', ' + f(B.n.patine, 0) + ' s à patiner'; }
-/* un pouce posé, qui ne force pas et ne recule pas : les mêmes gaz d'un bout à l'autre, au pas */
-function filet(mode, gaz) { return function (P, dt) { P.C.agir(P.v, P.j, dt); P.j.mode = mode; P.j.gamme = 'L'; P.j.arriere = false; P.j.freins = 0; P.j.gaz = P.v.boite.gamme === 'L' && P.v.vitesse < 2.4 ? gaz : 0; return true; }; }
+/* au pas, comme la leçon le demande : ni élan, ni recul, et le même filet de gaz dans les deux modes */
+function auPas(P) { P.vmax = 1.3; P.patient = true; P.pousse = 0.45; return false; }
 function lecons() {
   titre('Les leçons : l’échec avant la solution');
   return suite([
     function () { return autrement('quatre-roues', '2rm', 'H', 40).then(function (B) { verifie(B.etat !== 'gagne' && B.part < 0.5 && B.n.patine > 3, 'la montée en deux roues : ça patine, ça ne monte pas', dit(B)); }); },
     function () { return autrement('quatre-roues', '4rm', 'H', 90).then(function (B) { verifie(B.etat === 'gagne' && !B.reprises, 'en quatre, elle monte', dit(B)); }); },
-    function () { return autrement('ponts-croises', '4rm', 'L', 35, filet('4rm', 0.5)).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 26, 'les ponts croisés, différentiel ouvert, au filet de gaz : une roue tourne dans le vide', dit(B)); }); },
-    function () { return autrement('ponts-croises', 'bloque', 'L', 60, filet('bloque', 0.5)).then(function (B) { verifie(B.loin > 42 && !B.repris, 'bloqués, avec le même filet de gaz, ils passent', dit(B)); }); },      /* sans débloquer, la leçon ne finit pas : on regarde s'il a passé les deux séries */
+    function () { return autrement('ponts-croises', '4rm', 'H', 30, auPas).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 26, 'les ponts croisés au pas, différentiel ouvert : une roue tourne dans le vide', dit(B)); }); },
+    function () { return autrement('ponts-croises', 'bloque', 'L', 60, auPas).then(function (B) { verifie(B.loin > 42 && !B.repris, 'bloqués, à la même allure, ils passent', dit(B)); }); },      /* sans débloquer, la leçon ne finit pas : on regarde s'il a passé les deux séries */
     function () { return autrement('bourbier', '2rm', 'H', 40).then(function (B) { verifie(B.etat !== 'gagne' && B.part < 0.5, 'la vase en deux roues : elle s’enterre', dit(B)); }); },
     function () { return autrement('treuil', '4rm', 'H', 16).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'plantée dans la vase, gaz à fond en quatre roues : elle creuse', dit(B)); }); },
     function () { return autrement('treuil', 'bloque', 'L', 16, function (P) { P.j.mode = 'bloque'; P.j.gamme = 'L'; P.j.gaz = 0.8; return true; }).then(function (B) { verifie(B.etat !== 'gagne' && B.loin < 23.5, 'tout bloqué, en courte : elle creuse encore', dit(B)); }); },

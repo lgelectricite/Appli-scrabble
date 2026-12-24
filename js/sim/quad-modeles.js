@@ -1014,7 +1014,7 @@
         CT[0] = CT[1] = CT[2] = CP[0] = CP[1] = CP[2] = 0;
         if (N) for (k = 0; k < 4; k++) {
           w = v.roues[k]; n = w.contact ? N[w.nature] : null; if (!n) continue; a = min(abs(nb(w.omega, 0)) * W.rayons[k], 16);
-          g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(nb(w.enfonce, 0), 0.3)) / 4; b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
+          g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(nb(w.enfonce, 0), 0.3)) / 4; g += (n.id === 'boue' ? 1 : n.eclat * hum) * 0.20 * lisse(0.03, 0.18, nb(w.enfonce, 0)) * lisse(2.0, 8.0, min(a, vit)); /* lancé dans la vase, tout gicle d’un coup */ b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
           g = n.poussiere * (1 - hum) * min(a / 11, 1) * 0.020 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
         }
         if (b > 0) { a = min(1, 3 * b * dt / (A[BOUE] + 0.02)); terre.x += (CT[0] / b - terre.x) * a; terre.y += (CT[1] / b - terre.y) * a; terre.z += (CT[2] / b - terre.z) * a; A[SEC] -= A[SEC] * min(1, 5 * b * dt / (A[BOUE] + 0.05)); A[BOUE] = min(1, A[BOUE] + b * dt * (1 - 0.6 * A[BOUE])); }
