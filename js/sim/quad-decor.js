@@ -576,7 +576,8 @@
     '#endif',
     '    float loin = smoothstep( 11.0, 30.0, dist ) + smoothstep( 30.0, 130.0, dist ) - ( 1.0 - smoothstep( 1.4, 4.5, dist ) ), ep = 0.12 + 0.30 * smoothstep( 15.0, 60.0, dist ) + large;',
     '#ifndef Q_ECO',
-    '    if ( mur == 0 && dist < 12.0 ) qDev = vRel.xz * ( ( 1.0 - smoothstep( 7.0, 12.0, dist ) ) * smoothstep( 0.02, 0.14, pl ) / min( dot( vRel, Ng ), - 0.20 * dist ) );',
+    /* le regard ne descend dans les cailloux que s’il plonge assez : au ras du sol, six pas étireraient la pierre comme du marbre fondu */
+    '    if ( mur == 0 && dist < 12.0 ) { float ra = - dot( vRel, Ng ) / dist; qDev = - vRel.xz / dist * ( ( 1.0 - smoothstep( 7.0, 12.0, dist ) ) * smoothstep( 0.02, 0.14, pl ) * smoothstep( 0.16, 0.42, ra ) / max( ra, 0.34 ) ); }',
     '#endif',
     '    QMatiere m; qMatiere( a, u, ux, uy, br.w, loin, m ); vec3 pn = qPente( mur, m.s, N.y );',
     '    if ( kb > 0.02 ) {',
