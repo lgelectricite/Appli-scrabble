@@ -103,9 +103,12 @@ Ils pilotent l'application dans un vrai Chromium : catalogue, parties complètes
 en solo, à plusieurs sur un téléphone (écrans de passage) et en réseau
 (hôte + invités WebRTC sur la même page), QR d'invitation, et le test
 « mode avion » (chargement, coupure totale du réseau, re-lancement). Ils ne
-tournent pas en CI : lancez-les avant de livrer ce qu'ils couvrent. Le dessin
-3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien d'un
-téléphone.
+gardent pas la mise en ligne : lancez-les avant de livrer ce qu'ils couvrent,
+ici, ou sur les machines de GitHub (`.github/workflows/navigateur.yml`, une
+machine par suite) en poussant sur une branche `claude/…` un message de commit
+qui contient `[navigateur]`, ou `[navigateur: avion voiture]` pour quelques-unes.
+Le dessin 3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien
+d'un téléphone.
 
 ```bash
 npm i playwright                       # une fois
