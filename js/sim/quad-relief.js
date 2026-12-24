@@ -1,10 +1,11 @@
 /*
  * GGgames — Crampons (quads et buggys) : décodeur du relief laser (pur calcul, sans DOM ni WebGL, testé dans Node).
- * Cahier : docs/JEU-QUAD.md, § 3.2. Fabrication : outils/quad/ondelettes.js, qui se sert d’ici pour coder.
+ * Cahier : docs/JEU-QUAD.md, § 3.2 et 3.4. Fabrication : outils/quad/ondelettes.js (la base) et outils/quad/relief-fin.js (la haute finesse), qui se servent d’ici pour coder.
  *
- *   GG.sim.quadRelief.decoder(tampon, {surPart(0..1), tranche (ms)}) → Promise<{n, pas:1, unite, zero, h:Int16Array}>
+ *   GG.sim.quadRelief.decoder(tampon, {surPart(0..1), tranche (ms), fin}) → Promise<{n, pas:1, unite, zero, h:Int16Array, fin}>
  *                                                      hauteur (m) = zero + h × unite ; rangée par rangée, du nord au sud, d’ouest en est
- *   GG.sim.quadRelief.toutDeSuite(tampon) → le même objet, sans rendre la main (essais, ouvrier)
+ *        fin : tampon de « <carte>-fin.bin » ; la carte porte alors « fin = {n:5121, unite, e:Int8Array, nature:Uint8Array} » (§ 5 plus bas)
+ *   GG.sim.quadRelief.toutDeSuite(tampon, tamponFin) → le même objet, sans rendre la main (essais, ouvrier)
  *
  * Idées directrices :
  *   — une seule transformation pour toute la carte (2 561 = 5 × 2⁹ + 1 nœuds) : aucun carreau, donc aucun raccord ;
@@ -207,6 +208,221 @@
     return { n: T.n, pas: 1, unite: T.unite, zero: T.zero, h: this.h };
   };
 
+  /* ================================================================== 5. la haute finesse : relief à 50 cm et natures à 1 m */
+  /*
+   * Hauteur au nœud (i, j), tous les 50 cm : prévision + e[j·n + i] × unite. Prévision : le nœud de la base quand i et j sont pairs ; sinon l’interpolation
+   * (−1, 9, 9, −1) / 16 des nœuds de la base, axe par axe, bords recopiés. e est donc surtout ce que la base a dû laisser tomber, et un peu de vrai demi-mètre.
+   *
+   * Par rangées, du nord au sud. Quatre sortes de nœuds : P (i et j pairs), devinés d’après l’ouest et le nord ; H (entre deux P d’une rangée), V (entre deux P d’une
+   * colonne), par la même interpolation que la prévision ; D (au milieu), d’après ses deux H et ses deux V. Ce qui reste est divisé par un pas et codé.
+   * Carrés de 8 m (16 × 16 nœuds) de huit classes : 0, rien n’est dit (e = 0) ; sinon trois pas (P, H et V, D), en unités ; un pas nul : la prévision suffit.
+   *
+   * Codage par intervalles à tables (rANS, 11 bits) : dans chaque contexte, l’activité des voisins déjà lus, un tableau dit d’un coup la valeur et la suite. C’est ce qui
+   * permet de lire vingt millions de nœuds en un quart de seconde.
+   *
+   * « GQF1 », n u16, 0 u16, unite f32, somme de la base u32, somme de la suite u32, nombre de mots u32, octets des natures u32, puis : pas u8 × (8 × 3),
+   * fréquences u16 × (CTX × SYMB), mots u16 du relief, enfin les classes et les natures (codage binaire du § 1).
+   */
+  var ACT = [1, 2, 3, 4, 6, 8, 11, 15, 20, 28, 40], CAS = ACT.length + 1, CTX = 4 * CAS, SYMB = 18, FORT = 9, SAUT = 99, TETE = 28, CORPS = TETE + 24 + CTX * SYMB * 2;
+  var RG = [0, 1, 2, 3].map(function (g) { var t = new Int32Array(128), i, k = 0; for (i = 0; i < 128; i++) { while (k < ACT.length && i >= ACT[k]) k++; t[i] = (g * CAS + k) << 11; } return t; });
+
+  /* une somme sur des mots de 32 bits : un seul mot changé la change toujours */
+  function somme(octets, a, b, s) {
+    for (; a + 4 <= b; a += 4) { s = Math.imul(s ^ (octets[a] | (octets[a + 1] << 8) | (octets[a + 2] << 16) | (octets[a + 3] << 24)), 0x9E3779B1); s ^= s >>> 15; }
+    for (; a < b; a++) { s = Math.imul(s ^ octets[a], 0x9E3779B1); s ^= s >>> 15; }
+    return s;
+  }
+  /* tableau de lecture : par contexte et par case (11 bits), valeur (10 bits signés), fréquence (11), rang dans l’intervalle (11) */
+  function tableau(f) {
+    var T = new Int32Array(CTX * 2048), c, k, p, i, v, w, t;
+    for (c = 0; c < CTX; c++) {
+      p = c * 2048; t = 0;
+      for (k = 0; k < SYMB; k++) {
+        w = f[c * SYMB + k]; v = k === 17 ? SAUT : k & 1 ? (k + 1) >> 1 : -(k >> 1); t += w;
+        if (w > 2047 || t > 2048) throw new Error('relief fin illisible');
+        for (i = 0; i < w; i++) T[p++] = (v << 22) | (w << 11) | i;
+      }
+      if (t !== 2048) throw new Error('relief fin illisible');
+    }
+    return T;
+  }
+
+  function Fin(tampon, sommeBase) {
+    var d = new DataView(tampon), o = this.o = new Uint8Array(tampon), n, i, mots, nat;
+    if (tampon.byteLength < CORPS + 8 || d.getUint32(0, false) !== 0x47514631) throw new Error('relief fin illisible');
+    n = this.n = d.getUint16(4, true); this.unite = d.getFloat32(8, true);
+    mots = d.getUint32(20, true); nat = d.getUint32(24, true);
+    if ((n & 15) !== 1 || CORPS + 2 * mots + nat !== o.length) throw new Error('relief fin abîmé');
+    if (d.getUint32(12, true) !== sommeBase) throw new Error('ce relief fin ne va pas avec cette base');
+    this.attendu = d.getUint32(16, true) | 0; this.s = 0; this.lu = 20;                                   /* d’abord la somme : un fichier abîmé est refusé avant d’être lu */
+    this.pas3 = o.subarray(TETE, TETE + 24); this.freq = new Uint16Array(tampon, TETE + 24, CTX * SYMB); this.w = new Uint16Array(tampon, CORPS, mots); this.dn = CORPS + 2 * mots;
+    this.m = (n + 1) >> 1; this.nb = ((n - 1) >> 4) + 1; this.r = 0; this.j = 0; this.e = null; this.nature = null;
+    var L = this.m + 6, ligne = function () { return new Int16Array(L); }, petite = function () { return new Uint8Array(L); };
+    this.P = [ligne(), ligne(), ligne(), ligne()]; this.H = [ligne(), ligne(), ligne()];
+    this.V = ligne(); this.aP = [petite(), petite()]; this.aH = [petite(), petite(), petite()]; this.aV = [petite(), petite()]; this.aD = [petite(), petite()];
+    this.x = 0; this.p = 0; this.T = null; this.C = null; this.N = null; this.cl = null;
+  }
+  Fin.prototype.pas = function () {
+    var a, i;
+    if (this.lu < this.o.length) {
+      a = Math.min(this.o.length, this.lu + 262144); this.s = somme(this.o, this.lu, a, this.s); this.lu = a;
+      if (a === this.o.length && this.s !== this.attendu) throw new Error('relief fin abîmé');
+      return true;
+    }
+    if (!this.e) {
+      this.T = tableau(this.freq); this.e = new Int8Array(this.n * this.n); this.cl = new Uint8Array(this.nb * this.nb);
+      this.x = (this.w[1] << 16) | this.w[0]; this.p = 2;
+      this.C = new Lecteur(this.o, this.dn, NAT); carres(this.C, this.nb, this.cl);
+      return true;
+    }
+    if (this.r < this.n + 2) { this.rangees(); this.r += 2; if (this.r >= this.n + 2 && this.x !== 32768) throw new Error('relief fin abîmé'); return true; }
+    if (!this.nature) { this.T = null; this.nature = new Uint8Array(this.m * this.m); this.N = new Natures(this.C, this.m, null); return true; }
+    for (i = 0; i < 4 && this.j < this.m; i++) this.N.rangee(this.j++, this.nature);
+    return i > 0;
+  };
+  Fin.prototype.part = function () { return 0.8 * Math.min(1, this.r / (this.n + 2)) + 0.2 * this.j / this.m; };
+  Fin.prototype.fin = function () { return { n: this.n, unite: this.unite, e: this.e, nature: this.nature }; };
+
+  /* lit la rangée paire r (P puis H), puis la rangée impaire r − 3 (V puis D), dont les quatre rangées paires voisines sont alors connues */
+  Fin.prototype.rangees = function () {
+    var r = this.r, n = this.n, m = this.m, nb = this.nb, e = this.e, w = this.w, T = this.T, cl = this.cl, pas = this.pas3, x = this.x, p = this.p;
+    var A = this.P, B = this.H, a0 = A[0], a1 = A[1], a2 = A[2], a3 = A[3], h0 = B[0], h1 = B[1], h2 = B[2], b, c, k, f, i, t, d, q, v, o, lb, R;
+    var P = this.aP, H = this.aH, V = this.aV, D = this.aD, ap = P[0], ac, hp, hc, vp, vc, dp, dc, L = m + 1;
+    A[0] = a1; A[1] = a2; A[2] = a3; A[3] = a0; B[0] = h1; B[1] = h2; B[2] = h0;
+    if (r < n) {
+      /* P */
+      ac = P[1]; P[0] = ac; P[1] = ap; lb = (r >> 4) * nb; R = RG[0]; a0[1] = a3[2];
+      for (b = 0; b < nb; b++) {
+        c = cl[lb + b]; i = (b << 3) + 2; f = i + 8; if (f > L) f = L + 1;
+        if (!c) { for (; i < f; i++) { a0[i] = 0; ac[i] = 0; } continue; }
+        q = pas[c * 3];
+        for (; i < f; i++) {
+          t = T[R[3 * (ac[i - 1] + ap[i]) + ap[i - 1] + ap[i + 1] + ac[i - 2]] + (x & 2047)];
+          x = Math.imul((t >> 11) & 2047, x >>> 11) + (t & 2047); if (x < 32768) x = (x << 16) | w[p++];
+          d = t >> 22; if (d === SAUT) { d = (x & 255) - 128; x >>>= 8; if (x < 32768) x = (x << 16) | w[p++]; }
+          a0[i] = ((5 * (a0[i - 1] + a3[i]) - a3[i - 1] + 8) >> 4) + d * q;
+          d = d < 0 ? -d : d; ac[i] = d > FORT ? FORT : d;
+        }
+      }
+      a0[1] = a0[0] = a0[2]; a0[L + 1] = a0[L + 2] = a0[L];
+      if (r === 0) { a1.set(a0); a2.set(a0); a3.set(a0); }
+      /* H */
+      hp = H[2]; hc = H[0]; H[0] = H[1]; H[1] = hp; H[2] = hc; R = RG[1]; o = r * n;
+      for (b = 0; b < nb; b++) {
+        c = cl[lb + b]; i = (b << 3) + 2; f = i + 8; if (f > L) f = L;
+        if (!c) { for (; i < f; i++) { h0[i] = 0; hc[i] = 0; } continue; }
+        q = pas[c * 3 + 1]; k = o + (b << 4);
+        for (; i < f; i++) {
+          v = (9 * (a0[i] + a0[i + 1]) - a0[i - 1] - a0[i + 2] + 8) >> 4; v = v > 127 ? 127 : v < -127 ? -127 : v;
+          if (q) {
+            t = T[R[ac[i] + ac[i + 1] + 3 * (hc[i - 1] + hp[i]) + hp[i - 1] + hp[i + 1]] + (x & 2047)];
+            x = Math.imul((t >> 11) & 2047, x >>> 11) + (t & 2047); if (x < 32768) x = (x << 16) | w[p++];
+            d = t >> 22; if (d === SAUT) { d = (x & 255) - 128; x >>>= 8; if (x < 32768) x = (x << 16) | w[p++]; }
+            v += d * q; d = d < 0 ? -d : d; hc[i] = d > FORT ? FORT : d;
+          } else hc[i] = 0;
+          h0[i] = v; e[k] = a0[i]; e[k + 1] = v; k += 2;
+        }
+      }
+      if (cl[lb + nb - 1]) e[o + n - 1] = a0[L];
+      if (r === 0) { h1.set(h0); h2.set(h0); }
+    } else { a0.set(a3); H.push(H.shift()); }                                                        /* sous le bord sud, la dernière rangée recopiée */
+    if (r >= 4) {
+      /* les quatre rangées paires autour de y : r − 6, r − 4, r − 2, r */
+      var y = r - 3, l0 = a1, l1 = a2, l2 = a3, l3 = a0, u1 = h1, u2 = h2, g1 = H[0], g2 = H[1], z = this.V;
+      vp = V[0]; vc = V[1]; V[0] = vc; V[1] = vp; dp = D[0]; dc = D[1]; D[0] = dc; D[1] = dp; o = y * n; lb = (y >> 4) * nb; R = RG[2];
+      for (b = 0; b < nb; b++) {
+        c = cl[lb + b]; i = (b << 3) + 2; f = i + 8; if (f > L) f = L + 1;
+        if (!c) { for (; i < f; i++) { z[i] = 0; vc[i] = 0; } continue; }
+        q = pas[c * 3 + 1];
+        for (; i < f; i++) {
+          v = (9 * (l1[i] + l2[i]) - l0[i] - l3[i] + 8) >> 4; v = v > 127 ? 127 : v < -127 ? -127 : v;
+          if (q) {
+            t = T[R[g1[i - 1] + g1[i] + g2[i - 1] + g2[i] + 3 * vc[i - 1] + 2 * vp[i]] + (x & 2047)];
+            x = Math.imul((t >> 11) & 2047, x >>> 11) + (t & 2047); if (x < 32768) x = (x << 16) | w[p++];
+            d = t >> 22; if (d === SAUT) { d = (x & 255) - 128; x >>>= 8; if (x < 32768) x = (x << 16) | w[p++]; }
+            v += d * q; d = d < 0 ? -d : d; vc[i] = d > FORT ? FORT : d;
+          } else vc[i] = 0;
+          z[i] = v;
+        }
+      }
+      R = RG[3];
+      for (b = 0; b < nb; b++) {
+        c = cl[lb + b]; i = (b << 3) + 2; f = i + 8; if (f > L) f = L;
+        if (!c) { for (; i < f; i++) dc[i] = 0; continue; }
+        q = pas[c * 3 + 2]; k = o + (b << 4);
+        for (; i < f; i++) {
+          v = (7 * (z[i] + z[i + 1] + u1[i] + u2[i]) - 3 * (l1[i] + l1[i + 1] + l2[i] + l2[i + 1]) + 8) >> 4; v = v > 127 ? 127 : v < -127 ? -127 : v;
+          if (q) {
+            t = T[R[2 * (vc[i] + vc[i + 1] + g1[i] + g2[i] + dc[i - 1] + dp[i])] + (x & 2047)];
+            x = Math.imul((t >> 11) & 2047, x >>> 11) + (t & 2047); if (x < 32768) x = (x << 16) | w[p++];
+            d = t >> 22; if (d === SAUT) { d = (x & 255) - 128; x >>>= 8; if (x < 32768) x = (x << 16) | w[p++]; }
+            v += d * q; d = d < 0 ? -d : d; dc[i] = d > FORT ? FORT : d;
+          } else dc[i] = 0;
+          e[k] = z[i]; e[k + 1] = v; k += 2;
+        }
+      }
+      if (cl[lb + nb - 1]) e[o + n - 1] = z[L];
+    }
+    this.x = x; this.p = p;
+  };
+
+  /* contextes du codage binaire : même nature qu’à l’ouest (512), sinon celle d’un voisin (64 + 8), carreaux unis (8), nature en toutes lettres (14 × 16), classes (73) */
+  var AUTRE = 512, TIERS = 576, UNI = 584, LETTRES = 592, CARRE = 816, NAT = 896;
+
+  /* classes des carrés de 8 m : comme à l’ouest, sinon comme au nord, sinon en toutes lettres */
+  function carres(C, nb, cl) {
+    var i, j, k = 0, w, u, v;
+    for (j = 0; j < nb; j++) for (i = 0; i < nb; i++, k++) {
+      u = j ? cl[k - nb] : 0; w = i ? cl[k - 1] : u; v = cl[k];
+      if (!C.bit(CARRE + w * 8 + u, v !== w ? 1 : 0)) { cl[k] = w; continue; }
+      if (u !== w && !C.bit(CARRE + 64, v !== u ? 1 : 0)) { cl[k] = u; continue; }
+      w = C.bit(CARRE + 65, (v >> 2) & 1); w = w * 2 + C.bit(CARRE + 66 + w, (v >> 1) & 1); cl[k] = w * 2 + C.bit(CARRE + 68 + w, v & 1);
+    }
+  }
+  /*
+   * Natures à 1 m, une rangée par appel. Un carreau de 8 × 8 nœuds tout entier de la nature qui le précède ne coûte qu’un bit ; ailleurs, neuf voisins déjà lus disent si la
+   * tache continue. C : lecteur, ou codeur avec Q (les natures à coder).
+   */
+  function Natures(C, m, Q) {
+    this.C = C; this.m = m; this.Q = Q; this.nb = ((m - 1) >> 3) + 1; this.U = new Uint8Array(this.nb + 1);
+    this.l = [0, 1, 2].map(function () { return new Uint8Array(m + 4).fill(8); });
+  }
+  Natures.prototype.uni = function (j, t) {
+    var Q = this.Q, m = this.m, i0 = t << 3, i1 = Math.min(i0 + 8, m), j1 = Math.min(j + 8, m), v = t ? Q[j * m + i0 - 1] : j ? Q[(j - 1) * m] : 8, i;
+    for (; j < j1; j++) for (i = i0; i < i1; i++) if (Q[j * m + i] !== v) return 0;
+    return 1;
+  };
+  Natures.prototype.rangee = function (j, nat) {
+    var C = this.C, m = this.m, Q = this.Q, U = this.U, l = this.l, a = l[1], b = l[2], c = l[0], t, i, f, v = 8, w, ww, n, x, y, g, z = j * m - 2, haut = (j & 7) === 0;      /* a : deux rangées plus haut, b : celle du dessus, c : celle-ci */
+    l[0] = a; l[1] = b; l[2] = c;
+    if (haut) for (t = 0; t < this.nb; t++) U[t] = C.bit(UNI + (t ? U[t - 1] : 1) + 2 * U[t] + 4 * U[t + 1], Q ? this.uni(j, t) : 0);
+    c[0] = c[1] = b[2];
+    for (t = 0; t < this.nb; t++) {
+      i = (t << 3) + 2; f = i + 8 > m + 2 ? m + 2 : i + 8; w = c[i - 1];
+      if (U[t]) { if (haut) for (; i < f; i++) c[i] = w; else for (; i < f; i++) c[i] = b[i]; continue; }
+      ww = c[i - 2];
+      for (; i < f; i++) {
+        n = b[i]; x = b[i + 1]; y = b[i - 1];
+        g = (n === w ? 1 : 0) | (x === w ? 2 : 0) | (y === w ? 4 : 0) | (ww === w ? 8 : 0) | (a[i] === w ? 16 : 0) | (b[i + 2] === w ? 32 : 0) | (b[i - 2] === w ? 64 : 0) | (a[i + 1] === w ? 128 : 0) | (a[i - 1] === w ? 256 : 0);
+        if (Q) v = Q[z + i];
+        ww = w;
+        if (C.bit(g, v !== w ? 1 : 0)) w = this.autre(g, w, n, x, y, v);
+        c[i] = w;
+      }
+    }
+    c[m + 2] = c[m + 3] = c[m + 1];
+    if (nat) nat.set(c.subarray(2, m + 2), j * m);
+  };
+  /* autre nature que l’ouest : celle du nord, du nord-est ou du nord-ouest, sinon en toutes lettres */
+  Natures.prototype.autre = function (g, w, n, x, y, v) {
+    var C = this.C, p = n !== w ? n : x !== w ? x : y !== w ? y : -1, s, k, q;
+    if (p >= 0 && !C.bit(AUTRE + (g & 63), v !== p ? 1 : 0)) return p;
+    s = x !== w && x !== p ? x : y !== w && y !== p ? y : -1;
+    if (s >= 0 && !C.bit(TIERS + (g & 7), v !== s ? 1 : 0)) return s;
+    for (k = 1, q = 3; q >= 0; q--) k = k * 2 + C.bit(LETTRES + (w > 13 ? 13 : w) * 16 + k, (v >> q) & 1);
+    return k & 15;
+  };
+
   function maintenant() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
   /* rendre la main sans attendre : un message à soi-même (setTimeout imposerait 4 ms à chaque fois) */
   function ceder(f) {
@@ -215,26 +431,42 @@
     setTimeout(f, 0);
   }
 
+  /* la base, puis la haute finesse quand il y en a une : « partBase » de la durée pour la première */
   function decoder(tampon, options) {
-    var o = options || {}, tranche = o.tranche || 8;
+    var o = options || {}, tranche = o.tranche || 8, partBase = o.fin ? 0.55 : 1;
     return new Promise(function (ok, non) {
-      var W;
+      var W, F, carte;
       function avance() {
         var t = maintenant(), k = 0;
         try {
           if (!W) W = new Travail(tampon);
-          while (W.pas()) if ((++k & 1) === 0 && maintenant() - t > tranche) { if (o.surPart) o.surPart(W.part()); ceder(avance); return; }
+          if (!carte) {
+            while (W.pas()) if ((++k & 1) === 0 && maintenant() - t > tranche) { if (o.surPart) o.surPart(partBase * W.part()); ceder(avance); return; }
+            carte = W.fin();
+            if (o.fin) { F = new Fin(o.fin, W.T.somme); if (o.surPart) o.surPart(partBase); ceder(avance); return; }
+          }
+          if (F) {
+            while (F.pas()) if ((++k & 1) === 0 && maintenant() - t > tranche) { if (o.surPart) o.surPart(partBase + (1 - partBase) * F.part()); ceder(avance); return; }
+            carte.fin = F.fin();
+          }
           if (o.surPart) o.surPart(1);
-          ok(W.fin());
+          ok(carte);
         } catch (e) { non(e); }
       }
       avance();
     });
   }
-  function toutDeSuite(tampon) { var W = new Travail(tampon); while (W.pas()); return W.fin(); }
+  function toutDeSuite(tampon, tamponFin) {
+    var W = new Travail(tampon), r, F;
+    while (W.pas());
+    r = W.fin();
+    if (tamponFin) { F = new Fin(tamponFin, W.T.somme); while (F.pas()); r.fin = F.fin(); }
+    return r;
+  }
   function brut(tampon) { var W = new Travail(tampon); while (W.pas()); return { h: W.h, somme: ((W.b << 16) | W.a) >>> 0 }; }      /* pour le codeur : sans contrôle */
 
   var MOD = GG.sim.quadRelief = { decoder: decoder, toutDeSuite: toutDeSuite,
-    _pour: { Parcours: Parcours, classes: classes, NCTX: NCTX, POIDS: POIDS, RANG: RANG, CASES: CASES, K: [AL, BE, GA, DE, KA], entete: entete, brut: brut } };
+    _pour: { Parcours: Parcours, classes: classes, NCTX: NCTX, POIDS: POIDS, RANG: RANG, CASES: CASES, K: [AL, BE, GA, DE, KA], entete: entete, brut: brut },
+    _fin: { ACT: ACT, CAS: CAS, CTX: CTX, SYMB: SYMB, FORT: FORT, TETE: TETE, CORPS: CORPS, NAT: NAT, somme: somme, carres: carres, Natures: Natures, Fin: Fin } };
   if (typeof module !== 'undefined' && module.exports) module.exports = MOD;
 })(typeof self !== 'undefined' ? self : globalThis);

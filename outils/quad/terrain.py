@@ -4,11 +4,14 @@ Crampons : fabrication des trois cartes de data/quad/cartes/ (docs/JEU-QUAD.md, 
 
     ATELIER=/chemin/de/travail python3 outils/quad/terrain.py <carte|toutes> <etape> [...]
 
-Etapes, dans l'ordre : telecharger, pistes, eau, lieux, natures, vegetation, relief, affleure, photo, murs, ecrire (ou « tout »).
-Sources : IGN (LiDAR HD, BD ORTHO, BD ORTHO IRC, BD TOPO), Licence Ouverte 2.0. Tout le telecharge et les resultats intermediaires vivent dans
-ATELIER/terrain (hors du depot). Repere du jeu : x vers l'est, z vers le SUD, metres, origine Lambert 93 (1 038 672 ; 6 293 480).
+Etapes, dans l'ordre : telecharger, pistes, largeurs, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo
+(ou « tout »). « ecrire » refait la base (<carte>-relief.bin, <carte>-sol.bin) ; « fin », qui part d'elle, est toujours a relancer ensuite (<carte>-fin.bin).
+Sources : IGN (LiDAR HD : terrain et hauteurs ; BD ORTHO et BD ORTHO IRC a 50 et a 20 cm ; BD TOPO), Licence Ouverte 2.0. Tout le telecharge et les resultats
+intermediaires vivent dans ATELIER/terrain et ATELIER/finesse/ortho20 (hors du depot). Repere du jeu : x vers l'est, z vers le SUD, metres, origine Lambert 93
+(1 038 672 ; 6 293 480).
 
-Grilles de travail : le demi-metre (pixels du laser et des photos, 128 m de marge autour du carre) et le metre (noeuds, 64 m de marge).
+Grilles de travail : le demi-metre (pixels du laser et des photos, 128 m de marge autour du carre ; noeuds du relief fin), le metre (noeuds, 64 m de marge) et, pour les
+voies et les dalles, les pixels de 20 cm.
 """
 import io, json, math, os, struct, subprocess, sys, time, zlib
 import numpy as np
@@ -137,6 +140,25 @@ def telecharger(c):
                 a[q[2] * tu * 2:(q[2] + 1) * tu * 2, q[1] * tu * 2:(q[1] + 1) * tu * 2] = b
         garder(c, k, a)
         print(c, k, a.shape, flush=True)
+
+    def vingt(q):                                                                # la photo a 20 cm, par carres de 512 m
+        k, i, j = q
+        f = os.path.join(ORTHO20, '%s-%s-%d-%d.%s' % (c, k, i, j, {'rvb': 'png', 'irc': 'jpg'}[k]))
+        if os.path.exists(f):
+            return 0
+        x, z = x0 + CX + 512 * i, CY - z0 - 512 * j
+        r = demande(s, WMS, dict(SERVICE='WMS', VERSION='1.3.0', REQUEST='GetMap', LAYERS=COUCHES[{'rvb': 'ortho', 'irc': 'irc'}[k]], STYLES='', CRS='EPSG:2154', WIDTH=2560, HEIGHT=2560,
+                                 BBOX='%d,%d,%d,%d' % (x, z - 512, x + 512, z), FORMAT={'rvb': 'image/png', 'irc': 'image/jpeg'}[k]))
+        assert Image.open(io.BytesIO(r.content)).size == (2560, 2560)
+        with open(f + '.tmp', 'wb') as g:
+            g.write(r.content)
+        os.replace(f + '.tmp', f)
+        return 1
+    os.makedirs(ORTHO20, exist_ok=True)
+    with cf.ThreadPoolExecutor(3) as ex:
+        n = sum(ex.map(vingt, [(k, i, j) for k in ('rvb', 'irc') for j in range(COTE // 512) for i in range(COTE // 512)]))
+    if n:
+        print(c, 'photo a 20 cm :', n, 'carres', flush=True)
     f = f_travail('%s-topo.json' % c)
     if not os.path.exists(f):
         b = (x0 + CX - 64, CY - z0 - COTE - 64, x0 + COTE + CX + 64, CY - z0 + 64)
@@ -195,6 +217,24 @@ def noeuds(a, marge=0):
     if b.ndim == 3:
         return cv2.resize(b, (n, n), interpolation=cv2.INTER_AREA)
     return (b[0::2, 0::2] + b[1::2, 0::2] + b[0::2, 1::2] + b[1::2, 1::2]) * .25
+
+
+def noeuds_demi(a):
+    """tableau au demi-metre -> noeuds tous les 50 cm (moyenne des quatre pixels qui entourent le noeud) : un sur deux est un noeud du metre"""
+    o, n = 2 * MARGE, 2 * COTE + 1
+    b = np.asarray(a[o - 1:o + n, o - 1:o + n], np.float32)
+    return (b[:-1, :-1] + b[1:, :-1] + b[:-1, 1:] + b[1:, 1:]) * .25
+
+
+def monter(h):
+    """noeuds du metre -> noeuds tous les 50 cm : interpolation a quatre points (-1, 9, 9, -1) / 16, axe par axe, bords recopies (docs/JEU-QUAD.md, par. 3.4)"""
+    def un(a):
+        g = np.pad(a, ((0, 0), (1, 1)), mode='edge')
+        r = np.empty((a.shape[0], 2 * a.shape[1] - 1), np.float32)
+        r[:, ::2] = a
+        r[:, 1::2] = ((g[:, 1:-2] + g[:, 2:-1]) * 9 - (g[:, :-3] + g[:, 3:])) / 16
+        return r
+    return un(un(np.asarray(h, np.float32)).T).T
 
 
 def dessiner(forme, traits, pas, origine=0.0, valeur=1, epais=None, plein=False, fond=None):
@@ -1301,8 +1341,9 @@ def pistes(c):
             _, lon, dev = profil(I, np.array(p['pts']))
             if np.quantile(np.abs(lon), .95) < .30 and np.quantile(np.abs(dev), .95) < .33:
                 p['genre'] = 'Chemin'
-    with open(f_travail('%s-pistes.json' % c), 'w', encoding='utf8') as f:
-        json.dump(out, f, ensure_ascii=False)
+    for nom in ('axes', 'pistes'):               # l'etape « largeurs » repart des axes et refait les pistes
+        with open(f_travail('%s-%s.json' % (c, nom)), 'w', encoding='utf8') as f:
+            json.dump(out, f, ensure_ascii=False)
     print(c, 'pistes', len(out), {k: round(v, 1) for k, v in bilan.items()}, 'km', flush=True)
     for k, p in enumerate(out):                  # ce qui reste a voir
         q, w = np.array(p['pts']), np.array(p['larg'])
@@ -1318,6 +1359,359 @@ def pistes(c):
 def lire_pistes(c):
     with open(f_travail('%s-pistes.json' % c), encoding='utf8') as f:
         return json.load(f)
+
+
+# ================================================================== largeurs
+"""
+La largeur roulee, lue tous les metres sur la photo a 20 cm : la bande qui ressemble aux traces de roues, et pas a ce qui l'entoure, dans la vraie couleur et l'infrarouge.
+Sous les arbres et dans l'ombre, l'assise plate que montre le laser. Les deux bords sont cherches ensemble le long de la voie (programmation dynamique) : ils ne bougent
+que peu a peu. L'axe glisse au milieu de ce que l'on a vu, d'un metre au plus ; ni le nombre des voies, ni leur ordre, ni leurs jonctions ne changent.
+"""
+ORTHO20 = os.path.join(ATELIER, 'finesse', 'ortho20')         # <carte>-<rvb|irc>-<i>-<j>.<png|jpg> : carres de 512 m, 2 560 pixels, i vers l'est, j vers le sud
+LARGEURS = {'Sentier': (.6, 2.6, 1.0), 'Chemin': (1.2, 4.6, 2.0), 'Route empierrée': (1.8, 8.0, 3.2)}      # ce que l'on cherche : au moins, au plus, d'habitude
+PLANCHER = {'Sentier': 1.5, 'Chemin': 2.0, 'Route empierrée': 4.2, 'goudron': 3.4}                         # ce qu'il faut pour jouer
+PLAFOND = {'Sentier': 2.4, 'Chemin': 4.2, 'Route empierrée': 8.0, 'goudron': 15.0}
+# retouches d'axe faites a la main, au milieu de la plate-forme que montre le laser : un point de la voie, le releve
+AXES = {'esteron': [
+    ((1303, 232), [(1284, 227.3), (1288, 227.4), (1292, 227.9), (1295.9, 228.4), (1298.3, 228.6), (1300.6, 229.2), (1302.4, 230.1), (1304.1, 231.2), (1305.5, 232.8), (1306.4, 234.5), (1306.9, 236.3), (1307.2, 238.2),
+                   (1307.6, 240.1), (1308, 242), (1308.4, 244), (1308.8, 246), (1309.2, 248), (1309.9, 250), (1311, 251.7), (1312.4, 253.4), (1313.7, 254.9), (1315, 256.4), (1316.4, 257.8)]),      # Route de la Clave
+    ((1405, 748), [(1401.4, 747.3), (1404.5, 748.6), (1407.5, 749.4), (1411, 749.5), (1414, 749.0), (1416.4, 748.5)])]}      # le chemin qui debouche route du Pont Charles-Albert contourne le bout du mur
+
+
+class Photo20:
+    """l'orthophoto a 20 cm, lue par fenetres (pixels comptes depuis le coin de la carte) ; garde les derniers carres ouverts"""
+
+    def __init__(self, c, k, reserve=9):
+        self.nom, self.ext, self.reserve, self.carres = '%s-%s' % (c, k), {'rvb': 'png', 'irc': 'jpg'}[k], reserve, {}
+
+    def carre(self, i, j):
+        from PIL import Image
+        if (i, j) not in self.carres:
+            while len(self.carres) >= self.reserve:
+                self.carres.pop(next(iter(self.carres)))
+            with Image.open(os.path.join(ORTHO20, '%s-%d-%d.%s' % (self.nom, i, j, self.ext))) as im:
+                self.carres[i, j] = np.asarray(im.convert('RGB'))
+        return self.carres[i, j]
+
+    def fenetre(self, i0, i1, j0, j1):
+        n = 2560
+        out = np.empty((j1 - j0, i1 - i0, 3), np.uint8)
+        for j in range(j0 // n, (j1 - 1) // n + 1):
+            for i in range(i0 // n, (i1 - 1) // n + 1):
+                a, b, u, v = max(i0, i * n), min(i1, (i + 1) * n), max(j0, j * n), min(j1, (j + 1) * n)
+                out[u - j0:v - j0, a - i0:b - i0] = self.carre(i, j)[u - j * n:v - j * n, a - i * n:b - i * n]
+        return out
+
+    def en(self, X, Z):
+        """aux points (X, Z), en metres depuis le coin"""
+        i0, i1 = np.clip([int(X.min() * 5) - 3, int(X.max() * 5) + 4], 0, COTE * 5)
+        j0, j1 = np.clip([int(Z.min() * 5) - 3, int(Z.max() * 5) + 4], 0, COTE * 5)
+        a = self.fenetre(i0, max(i1, i0 + 1), j0, max(j1, j0 + 1))
+        return cv2.remap(a, (X * 5 - .5 - i0).astype(np.float32), (Z * 5 - .5 - j0).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def fermer(f, r):
+    """comble l'herbe entre deux traces de roues : le plus petit des deux maximums, a gauche et a droite, sur r colonnes (r pair)"""
+    m = lambda o: ndimage.maximum_filter1d(f, r + 1, axis=1, origin=o, mode='nearest')                 # noqa: E731
+    return np.minimum(m(r // 2), m(-(r // 2)))
+
+
+def note_photo(t, o, i, v, l0, pas, sentier):
+    """
+    Vraisemblance (-1 a 1) d'etre sur la voie, par comparaison locale de la voie et de ses cotes (axe discriminant de cinq grandeurs). La teinte de la voie est apprise
+    deux fois : au milieu, puis sur ce qui lui ressemble a portee de roues : l'herbe entre deux traces n'en fait plus partie. Rend aussi ce que vaut cette comparaison (0..1).
+    """
+    o, i = (cv2.GaussianBlur(a, (0, 0), sigmaX=1.0, sigmaY=.25 / pas + .01) for a in (o, i))
+    l = o.mean(-1)
+    F = np.stack([l / 90, (i[..., 0] - i[..., 1]) / (i[..., 0] + i[..., 1] + 8), np.log((o[..., 0] + 12) / (o[..., 1] + 12)), np.log((o[..., 0] + 12) / (o[..., 2] + 12)), i[..., 0] / 90], -1)
+    voit = (ndimage.maximum_filter1d(v, 9, axis=1) < 1.3) & (l > np.maximum(38, .42 * np.median(l)))
+    hors = voit & ((np.abs(t) > l0 / 2 + .9) & (np.abs(t) < l0 / 2 + 4.0))[None]
+    dans = voit & (np.abs(t) < (.35 if sentier else max(.45, .30 * l0)))[None]
+    if dans.sum() < 100 / pas or hors.sum() < 100 / pas:
+        return np.zeros(l.shape), np.zeros(len(l))
+    s = 10 / pas
+    hasard = np.random.default_rng(1)
+
+    def etat(m):
+        p = ndimage.gaussian_filter1d(m.sum(1).astype(float), s, mode='nearest') + 1e-3
+        return p, ndimage.gaussian_filter1d((F * m[..., None]).sum(1), s, axis=0, mode='nearest') / p[:, None]
+    _, m0 = etat(hors)
+    for tour in range(3):
+        p1, m1 = etat(dans)
+        R = np.concatenate([(F - m1[:, None])[dans], (F - m0[:, None])[hors]])
+        C = np.cov(R[hasard.integers(0, len(R), min(len(R), 150000))].T) + np.eye(5) * 2e-4
+        W = np.linalg.solve(C, (m1 - m0).T).T
+        d2 = (W * (m1 - m0)).sum(1)
+        g = ((F - ((m1 + m0) / 2)[:, None]) * W[:, None]).sum(-1) / np.maximum(d2, .05)[:, None]      # .5 sur la voie, -.5 a cote
+        if tour < 2:
+            cand = voit & (np.abs(t) < (.9 if sentier else max(1.3, l0 / 2 + .2)))[None]
+            h = ndimage.gaussian_filter1d(g, 1.5 / pas, axis=0, mode='nearest')
+            neuf = cand & (h > .45 * ndimage.gaussian_filter1d(np.where(cand, h, -9).max(1).clip(-1, 3), 3 / pas, mode='nearest')[:, None])
+            if neuf.sum() < 75 / pas:
+                break
+            dans = neuf
+    vu = voit[:, np.abs(t) < l0 / 2 + .8].mean(1)
+    return np.where(voit, np.tanh(2.4 * (g - .16)), 0), ndimage.gaussian_filter1d(vu, 2 / pas, mode='nearest') * np.clip(np.sqrt(np.maximum(d2, 0)) / 1.6, 0, 1) * np.clip(p1 / 3, 0, 1)
+
+
+def note_laser(t, z, pas):
+    """l'assise (-1 a .5) : ce qui reste a quelques centimetres du plan qui passe sous la voie ; et l'ecart a ce plan"""
+    dt = t[1] - t[0]
+    z = ndimage.gaussian_filter1d(z, .8 / pas, axis=0, mode='nearest')
+    k = np.abs(t) <= .8
+    zc = z[:, k].mean(1)
+    pente = ndimage.gaussian_filter1d(((z[:, k] - zc[:, None]) * t[k]).sum(1) / (t[k] ** 2).sum(), 1.5 / pas, mode='nearest')
+    e = z - zc[:, None] - pente[:, None] * t
+    g = np.abs(ndimage.uniform_filter1d(np.gradient(e, dt, axis=1), 5, axis=1, mode='nearest'))
+    return np.clip(1.6 - np.maximum(np.abs(e) / .11, g / .22), -1, .5), e
+
+
+def couloir(F, t, bornes, off=1.4):
+    """les deux bords qui enferment le plus de note, metre par metre : programmation dynamique sur le milieu et la largeur"""
+    lm, lM, l0 = bornes
+    n, dt = len(F), t[1] - t[0]
+    O, L = np.arange(-off, off + 1e-6, .1), np.arange(lm, lM + 1e-6, .1 if lM < 5 else .2)
+    S = np.concatenate([np.zeros((n, 1)), np.cumsum(F, 1)], 1) * dt
+    a, b = (np.clip(np.round((O[:, None] + g * L[None] / 2 - t[0]) / dt).astype(int), 0, len(t)) for g in (-1, 1))
+    G = S[:, b] - S[:, a] - .02 * (L - l0) ** 2 - .125 * (O ** 2)[None, :, None]
+    dep = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1)]
+    prix = [.19 * abs(u) + .105 * abs(v) for u, v in dep]
+    A, B = G[0].copy(), np.zeros(G.shape, np.int8)
+    for i in range(1, n):
+        Q = np.pad(A, 1, constant_values=-1e9)
+        V = np.stack([Q[1 + u:1 + u + len(O), 1 + v:1 + v + len(L)] - p for (u, v), p in zip(dep, prix)])
+        B[i] = V.argmax(0)
+        A = V.max(0) + G[i]
+    u, v = np.unravel_index(A.argmax(), A.shape)
+    o, l = np.zeros(n), np.zeros(n)
+    for i in range(n - 1, -1, -1):
+        o[i], l[i] = O[u], L[v]
+        if i:
+            du, dv = dep[B[i, u, v]]
+            u, v = u + du, v + dv
+    return o, l
+
+
+def mesurer(I, vraie, infra, p):
+    """tous les metres le long de la voie p : abscisse, decalage du milieu (dans le sens de normales()), largeur, part de ce que la photo a montre (0 : laser seul)"""
+    pas, dt, demi = .25, .1, 9.0
+    P = np.array(p['pts'])
+    q = reechantillonner(P, pas)
+    n, t = normales(q, 3.0), np.arange(-demi, demi + dt / 2, dt)
+    X, Z = q[:, :1] + n[:, :1] * t, q[:, 1:] + n[:, 1:] * t
+    o, i = (np.concatenate([im.en(X[k:k + 800], Z[k:k + 800]) for k in range(0, len(q), 800)]).astype(np.float32) for im in (vraie, infra))
+    genre = p['genre']
+    larg = float(np.median(np.interp(abscisses(q), abscisses(P), p['larg'])))
+    bornes = LARGEURS.get(genre, (2.4, 15.0, larg))
+    a, vu = note_photo(t, o, i, I.en(I.v, X, Z), min(max(.8 * larg, 1.2), {'Sentier': 1.2, 'Chemin': 2.2}.get(genre, 99)), pas, genre == 'Sentier')
+    b, e = note_laser(t, I.en(I.z, X, Z), pas)
+    a = ndimage.gaussian_filter1d(a, 1.2 / pas, axis=0, mode='nearest')
+    a = np.where(a < 0, np.maximum(a, np.minimum(fermer(a, 4 if genre == 'Sentier' else 14), .5)), a)
+    F = (a + .25 * np.minimum(b, 0)) * vu[:, None] + .6 * b * (1 - vu[:, None]) - 1.5 * (np.abs(e) > .35)
+    k = int(round(1 / pas))
+    m = max(1, len(q) // k)
+    F, vu = (np.stack([x[j * k:(j + 1) * k].mean(0) for j in range(m)]) for x in (F, vu))
+    return ((np.arange(m) + .5) * k * pas, *couloir(F, t, bornes), vu, *place(t, e))
+
+
+def place(t, e, haut=.22):
+    """de chaque cote de l'axe, tous les metres : jusqu'ou le sol reste a moins de « haut » metres du plan de la voie (au-dela : un talus, un mur, un ravin)"""
+    out = []
+    for sg in (1, -1):
+        k = t * sg >= 0
+        f = np.abs(e[:, k][:, ::sg]) > haut
+        f[:, -1] = True
+        d = np.abs(t[k][::sg])[f.argmax(1)]
+        out.append(np.array([d[j:j + 4].min() for j in range(0, max(1, len(d) // 4 * 4), 4)]))
+    return out
+
+
+def retoucher(c, P):
+    """les retouches d'axe faites a la main (AXES) : le releve prend la place de ce que la voie faisait entre ses deux bouts"""
+    faites = {}
+    for (x, z), g in AXES.get(c, []):
+        g = np.array(g, float)
+        k = min((k for k, p in enumerate(P) if len(p['pts']) > 2), key=lambda k: np.hypot(*(reechantillonner(P[k]['pts'], .5) - [x, z]).T).min())
+        q, l = np.array(P[k]['pts']), np.array(P[k]['larg'])
+        i, j = (int(np.hypot(*(q - b).T).argmin()) for b in (g[0], g[-1]))
+        if i > j:
+            g, i, j = g[::-1], j, i
+        i = i if np.hypot(*(q[i] - g[0])) > 1.5 and i + 1 < j else max(i - 1, 0)
+        j = len(q) if j == len(q) - 1 else j + 1
+        P[k] = dict(P[k], pts=np.concatenate([q[:i + 1], g, q[j:]]).tolist(), larg=np.concatenate([l[:i + 1], np.full(len(g), l[i:j].mean()), l[j:]]).tolist())
+        faites.setdefault(k, []).append(g)
+        print(c, 'axe retouche : #%d %s, %d points' % (k, P[k]['nom'], len(g)), flush=True)
+    return faites
+
+
+def pied_de(q, p):
+    """le point de la ligne q le plus proche de p : distance, abscisse, point, direction"""
+    e = np.diff(q, axis=0)
+    u = np.clip(((p - q[:-1]) * e).sum(1) / np.maximum((e * e).sum(1), 1e-9), 0, 1)
+    m = q[:-1] + e * u[:, None]
+    d = np.hypot(*(m - p).T)
+    k = int(d.argmin())
+    l = np.hypot(*e.T)
+    return float(d[k]), float(l[:k].sum() + u[k] * l[k]), m[k], e[k] / max(l[k], 1e-9)
+
+
+def nouer(P):
+    """a chaque bout de chaque voie : ('suite', [(voie, bout)]) quand d'autres bouts s'y trouvent, ('sur', voie, abscisse) quand il se pose sur l'axe d'une autre, ou None"""
+    E = {(k, b): np.array(p['pts'][-b]) for k, p in enumerate(P) for b in (0, 1)}
+    out = {}
+    for (k, b), e in E.items():
+        amis = [a for a, f in E.items() if a != (k, b) and np.hypot(*(f - e)) < .6]
+        sur = min(((*pied_de(np.array(p['pts']), e)[:2], j) for j, p in enumerate(P) if j != k and len(p['pts']) > 1 and (np.abs(np.array(p['pts']) - e).max(1) < 40).any()), default=(9, 0, 0))
+        long = abscisses(np.array(P[sur[2]]['pts']))[-1]
+        out[k, b] = ('sur', sur[2], sur[1]) if sur[0] < .6 and 1 < sur[1] < long - 1 else ('suite', amis) if amis else None
+    return out
+
+
+def courbure(a, k=3):
+    """de combien tourne une ligne au pas d'un metre (radians par metre), sur deux fois k metres"""
+    t = ndimage.gaussian_filter1d(np.gradient(a, axis=0), 1.0, axis=0, mode='nearest')
+    g = np.unwrap(np.arctan2(t[:, 1], t[:, 0]))
+    return np.pad(np.abs(g[2 * k:] - g[:-2 * k]) / (2 * k), k, mode='edge') if len(g) > 2 * k + 1 else np.zeros(len(g))
+
+
+def largeurs(c):
+    """les largeurs de toutes les voies, et leurs axes au milieu de la trace (voir plus haut) : axes.json -> pistes.json"""
+    f = f_travail('%s-axes.json' % c)
+    if not os.path.exists(f):                    # un dossier de travail d'avant cette etape
+        with open(f, 'w', encoding='utf8') as g:
+            json.dump(lire_pistes(c), g, ensure_ascii=False)
+    with open(f, encoding='utf8') as g:
+        P = json.load(g)
+    I, vraie, infra = Images(c), Photo20(c, 'rvb'), Photo20(c, 'irc')
+    faites = retoucher(c, P)
+    noeud = nouer(P)
+    M = [mesurer(I, vraie, infra, p) if abscisses(np.array(p['pts']))[-1] > 3 else None for p in P]
+    genre = lambda p: p['genre'] if p['genre'] in LARGEUR else 'goudron'                                # noqa: E731
+    usage = {}                                   # la largeur courante de chaque genre sur cette carte, la ou la photo la montre
+    for g in PLANCHER:
+        v = np.concatenate([m[2][m[3] > .6] for m, p in zip(M, P) if m and genre(p) == g] or [np.zeros(0)])
+        usage[g] = float(np.median(v)) if len(v) > 50 and g != 'Sentier' else PLANCHER[g]
+    D, S, Q = [], [], []
+    # ------------------------------------------------ l'axe au milieu de la trace
+    for k, p in enumerate(P):
+        q = np.array(p['pts'])
+        s = abscisses(q)
+        a = reechantillonner(q, 1.0)
+        sa = np.linspace(0, s[-1], len(a))
+        d = np.zeros((len(a), 2))
+        if M[k] is not None and len(a) > 5:
+            sm, o, _, vu = M[k][:4]
+            w = np.interp(sa, sm, lisse(.25, .55, vu))
+            o = ndimage.gaussian_filter1d(np.interp(sa, sm, o) * w, 4, mode='nearest') / np.maximum(ndimage.gaussian_filter1d(w, 4, mode='nearest'), .35)
+            for g in faites.get(k, []):
+                o = np.where(cKDTree(reechantillonner(g, .5)).query(a)[0] < 6, 0, o)
+            for x, z, *_ in [(b[1], b[2]) for b in PONTS.get(c, [])] + [(b[4], b[5]) for b in PONTS.get(c, [])]:      # les culees ne bougent pas
+                o = o * lisse(4, 24, np.hypot(a[:, 0] - x, a[:, 1] - z))
+            d = normales(a, 3.0) * np.clip(ndimage.gaussian_filter1d(o, 2, mode='nearest'), -1.0, 1.0)[:, None]
+        D.append(d); S.append(sa); Q.append(a)
+
+    def bout_a(k, b, vers):
+        """le bout b de la voie k bouge de « vers » ; le decalage rejoint le sien en vingt metres"""
+        s = np.abs(S[k] - S[k][-b])
+        D[k] += (np.asarray(vers) - D[k][-b]) * np.exp(-(s / 9.0) ** 2)[:, None]
+    for (k, b), n in noeud.items():              # deux bouts qui se suivent bougent ensemble ; un carrefour de bouts ne bouge pas
+        if n is None or n[0] == 'suite':
+            amis = n[1] if n else []
+            if len(amis) == 1 and (k, b) < amis[0]:
+                j, e = amis[0]
+                t = [Q[u][-v] - Q[u][min(6, len(Q[u]) - 1) if v == 0 else max(-7, -len(Q[u]))] for u, v in ((k, b), (j, e))]
+                droit = -(t[0] @ t[1]) / max(np.hypot(*t[0]) * np.hypot(*t[1]), 1e-6) > .8
+                m = (D[k][-b] + D[j][-e]) / 2 if droit else np.zeros(2)
+                bout_a(k, b, m)
+                bout_a(j, e, m)
+            elif len(amis) > 1 or not n:
+                bout_a(k, b, (0, 0))
+        else:
+            bout_a(k, b, (0, 0))
+    for tour in range(4):                        # jamais vers un mur, un talus ou un devers : la ou l'axe d'avant valait mieux, on y revient
+        change = 0
+        for k, p in enumerate(P):
+            if len(Q[k]) < 12 or not np.abs(D[k]).any():
+                continue
+            seuil = SEUIL_SENTIER if p['genre'] == 'Sentier' else SEUILS[p['nature'] if p['nature'] in SEUILS else TERRE]
+            l = np.interp(S[k], abscisses(np.array(p['pts'])), p['larg'])
+            u, v = (defauts(I, x, l, seuil)[2] for x in (Q[k], Q[k] + D[k]))
+            m = min(len(u), len(v))
+            e = ndimage.uniform_filter1d(v[:m] - u[:m], 21)
+            if e.max() > .012:
+                pire = np.interp(S[k], np.linspace(0, S[k][-1], m), ndimage.maximum_filter1d((e > .012).astype(float), 31))
+                D[k] = D[k] * (1 - ndimage.gaussian_filter1d(pire, 5, mode='nearest'))[:, None]
+                change += 1
+        if not change:
+            break
+    A = [q + d for q, d in zip(Q, D)]
+    for (k, b), n in noeud.items():              # et chaque branche se repose sur l'axe de la voie qu'elle rejoint
+        if n and n[0] == 'sur':
+            q = A[n[1]]
+            e = q[int(np.clip(np.abs(S[n[1]] - n[2]).argmin(), 0, len(q) - 1))]
+            e = pied_de(q, e)[2]
+            s = np.abs(S[k] - S[k][-b])
+            A[k] = A[k] + (e - A[k][-b]) * np.exp(-(s / 7.0) ** 2)[:, None]
+    # ------------------------------------------------ les largeurs
+    croise = {}                                  # sur chaque voie, les abscisses ou une autre debouche
+    for (k, b), n in noeud.items():
+        if n and n[0] == 'sur':
+            croise.setdefault(n[1], []).append((n[2], genre(P[k])))
+    out, bilan = [], {}
+    for k, p in enumerate(P):
+        q0 = np.array(p['pts'])
+        s0 = abscisses(q0)
+        g = genre(p)
+        bas, haut = PLANCHER[g], PLAFOND[g]
+        if g == 'Route empierrée' and c == 'barnabe':
+            bas = 2.6
+        sa, a = S[k], A[k]
+        if M[k] is None or len(sa) < 4:
+            w = np.maximum(np.interp(sa, s0, np.minimum(p['larg'], max(usage[g], bas))), bas)
+        else:
+            sm, _, l, vu, ga, dr = M[k]
+            # la ou la photo ne montre rien : l'assise du laser, mais guere plus que ce que l'on voit de la voie aux alentours ; un sentier cache reste un sentier
+            ok = vu > (.6 if g == 'Sentier' else .45)
+            pr = np.exp(-((sm[:, None] - sm[None]) / 30) ** 2) * ok[None]
+            pres = (pr @ l + .5 * usage[g]) / (pr.sum(1) + .5)
+            e = lisse(.45, .7, vu) if g == 'Sentier' else lisse(.2, .5, vu)
+            l = e * l + (1 - e) * np.minimum(l, pres + (.1 if g == 'Sentier' else .3))
+            l = ndimage.gaussian_filter1d(ndimage.median_filter(l, 9, mode='nearest'), 3.5, mode='nearest')
+            w = np.interp(sa, sm, l)
+            w = np.clip(w, bas, haut)
+            # virages serres
+            r = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(courbure(a), 5), 2, mode='nearest')
+            large = {'Sentier': .35, 'Chemin': .7}.get(g, 1.0) * np.clip(40 * r ** 2, 0, 1.2)
+            base = ndimage.gaussian_filter1d(ndimage.median_filter(w, 41, mode='nearest'), 4, mode='nearest')
+            w = np.maximum(w, base + large)
+        # carrefours : la voie qui debouche s'evase, celle qui la recoit s'elargit un peu
+        s = sa - sa[0]
+        for b in (0, 1):
+            n = noeud[k, b]
+            if n and n[0] == 'sur' and g != 'Sentier':
+                demi = float(np.median(P[n[1]]['larg'])) / 2
+                w = w + (1.4 if g == 'goudron' else 1.0) * (1 - lisse(demi, demi + 6, np.abs(s - s[-b])))
+        for x, qui in croise.get(k, []):
+            if g != 'goudron' and qui != 'Sentier':
+                w = w + .5 * (1 - lisse(1, 7, np.abs(s - x)))
+        for b, cul in enumerate(aux_culees(c, a, np.zeros(len(a), int))[2]):      # la chaussee s'elargit jusqu'au tablier
+            if cul and p['genre'] not in LARGEUR and abs(np.interp(s0[-1] * b, s0, p['larg']) - PONTS[c][cul[0]][7]) < .5:
+                l = PONTS[c][cul[0]][7]
+                w = np.maximum(w, w + (l - w) * (1 - lisse(3, 26, np.abs(s - s[-b]))))
+        libre = np.minimum(1, np.prod([1 - np.exp(-(np.abs(s - s[-b]) / 9.0) ** 2) for b in (0, 1) if noeud[k, b]] or [np.ones(len(s))], 0) * 1.5)
+        a2, w = ecarter(I, a, w, libre) if len(a) > 8 else (a, w)
+        # au pas d'origine : autant de points, dans le meme ordre
+        r = np.interp(s0, sa, np.arange(len(sa)))
+        q = np.stack([np.interp(r, np.arange(len(sa)), a2[:, j]) for j in (0, 1)], 1) + (q0 - np.stack([np.interp(r, np.arange(len(sa)), Q[k][:, j]) for j in (0, 1)], 1))
+        l = np.interp(s0, sa, w)
+        out.append(dict(p, pts=np.round(np.clip(q, 0, COTE), 2).tolist(), larg=np.round(l, 2).tolist()))
+        x = bilan.setdefault(g, [[], [], []])
+        x[0].append(np.interp(sa, s0, p['larg'])); x[1].append(w); x[2].append(np.hypot(*(a2 - Q[k]).T))
+    for g, x in bilan.items():
+        u, v, d = map(np.concatenate, x)
+        print(c, '%-16s %5.1f km : largeur mediane %.2f -> %.2f m (de %.2f a %.2f pour neuf sur dix) ; axe deplace de %.2f m en moyenne, %.2f au plus' % (g, len(u) / 1000, np.median(u), np.median(v), *np.quantile(v, [.05, .95]), d.mean(), d.max()), flush=True)
+    with open(f_travail('%s-pistes.json' % c), 'w', encoding='utf8') as g:
+        json.dump(out, g, ensure_ascii=False)
 
 
 # ================================================================== sol nu
@@ -1339,24 +1733,92 @@ def triangles(a):
     return cv2.GaussianBlur((m < .0015).astype(np.float32), (0, 0), 6.0)
 
 
+def sol_demi(c):
+    """releve laser au demi-metre (pixels, marges comprises), triangles lisses"""
+    a = np.array(mnt(c), np.float32)
+    p = triangles(a)
+    s = .55 * 3.0 / (1 - np.sqrt(np.clip(p, 0, .7))) * lisse(.004, .022, p)
+    s = cv2.GaussianBlur(np.minimum(s, 8).astype(np.float32), (0, 0), 4.0)
+    niv = [0, .8, 1.2, 1.7, 2.4, 3.3, 4.6, 6.4, 8.5]
+    b, avant = a.copy(), a
+    for u, v in zip(niv[:-1], niv[1:]):
+        g = cv2.GaussianBlur(a, (0, 0), v)
+        b += (g - avant) * np.clip((s - u) / (v - u), 0, 1)
+        avant = g
+    return a + BORNE * np.tanh((b - a) / BORNE), float((s > .4).mean())           # jamais a plus de trente centimetres du releve
+
+
 def sol_nu(c):
-    """releve laser aux noeuds, triangles lisses (garde dans <carte>-sol.npy)"""
-    f = f_travail('%s-sol.npy' % c)
-    if not os.path.exists(f):
-        a = np.array(mnt(c), np.float32)
-        p = triangles(a)
-        s = .55 * 3.0 / (1 - np.sqrt(np.clip(p, 0, .7))) * lisse(.004, .022, p)
-        s = cv2.GaussianBlur(np.minimum(s, 8).astype(np.float32), (0, 0), 4.0)
-        niv = [0, .8, 1.2, 1.7, 2.4, 3.3, 4.6, 6.4, 8.5]
-        b, avant = a.copy(), a
-        for u, v in zip(niv[:-1], niv[1:]):
-            g = cv2.GaussianBlur(a, (0, 0), v)
-            b += (g - avant) * np.clip((s - u) / (v - u), 0, 1)
-            avant = g
-        b = a + BORNE * np.tanh((b - a) / BORNE)                                  # jamais a plus de trente centimetres du releve
+    """le meme aux noeuds du metre (garde dans <carte>-sol.npy)"""
+    if not os.path.exists(f_travail('%s-sol.npy' % c)):
+        b, part = sol_demi(c)
         garder(c, 'sol', noeuds(b))
-        print(c, 'sol nu : lisse sur', round(float((s > .4).mean()), 3), flush=True)
+        print(c, 'sol nu : lisse sur', round(part, 3), flush=True)
     return lire(c, 'sol', 'r')
+
+
+# ================================================================== rochers
+"""
+Le modele de terrain de l'IGN prend les rochers raides pour des buissons, et les rabote : les barres de rhyolite du Rocher des Monges y perdent deux ou trois metres, les murets et les
+blocs du lapiaz quarante centimetres a un metre. Ils sont restes dans le modele des hauteurs (MNH), au milieu des vraies plantes. La photo les departage : ce qui depasse du
+sol, clair et sans rien de vivant dans l'infrarouge, est de la pierre. On la rend au relief, sauf au bord des voies et des batiments. A l'Esteron, les taches trouvees ainsi sont
+presque toutes des branches au-dessus d'un chemin clair : on n'y touche pas.
+"""
+# clarte (0 a 255) et verdeur du mineral ; hauteur au moins (m), au plus, en moyenne au plus ; surface d'un seul tenant (m2) ; ouverture (pixels : un branchage est troue, une barre non) ; lissage (pixels)
+ROCHERS = {'barnabe': (125, .04, .25, 3.0, 2.0, 1.5, 1, 0), 'esterel': (90, -.04, .5, 6.0, 4.2, 20, 3, .8)}
+PAS_UN_ROCHER = {'barnabe': [(83, 2101, 8)], 'esterel': [(819, 257, 16), (1379, 1254, 9), (1380, 1262, 9)]}      # un arbre au-dessus d'une dalle, un reservoir, un abri
+TOUT_ROCHER = {'esterel': [(1717, 1457, 9)]}     # a moitie dans son ombre
+
+
+def rochers(c):
+    """hauteur de roche a rendre au releve, au demi-metre (meme grille que lui), gardee dans <carte>-rochers.npy"""
+    n = 2 * (COTE + 2 * MARGE)
+    R = np.zeros((n, n), np.float32)
+    if c in ROCHERS:
+        l0, v0, bas, haut, moyen, aire, trou_, doux = ROCHERS[c]
+        h = np.maximum(np.asarray(lire(c, 'MNH', 'r')), 0).astype(np.float32)
+        i = cv2.GaussianBlur(np.asarray(image(c, 'irc')), (0, 0), 1.0).astype(np.float32)
+        vie = (i[..., 0] - i[..., 1]) / (i[..., 0] + i[..., 1] + 8)
+        l = cv2.GaussianBlur(np.asarray(image(c, 'ortho')), (0, 0), 1.0).astype(np.float32).mean(-1)
+        bon = pres_des_murs(c) > 1.5
+        g = (np.arange(n) + .5) / 2 - MARGE
+        for x, z, r in PAS_UN_ROCHER.get(c, []):
+            bon &= np.hypot(g[None] - x, g[:, None] - z) > r
+        z = bon & (l > l0) & (vie < v0) & (h > bas) & (h < haut)
+        for x, y, r in TOUT_ROCHER.get(c, []):
+            z |= (np.hypot(g[None] - x, g[:, None] - y) < r) & (h > bas) & (h < haut) & (vie < .1)
+        z = ndimage.binary_opening(z, np.ones((trou_, trou_))) if trou_ > 1 else z
+        e, k = ndimage.label(z)
+        q = np.bincount(e.ravel(), minlength=k + 1)
+        m = np.bincount(e.ravel(), weights=h.ravel(), minlength=k + 1) / np.maximum(q, 1)
+        ok = (q >= 4 * aire) & (m < moyen)
+        ok[0] = False
+        z = ok[e]
+        # le pied et les epaules du rocher, un peu moins francs sur la photo ; ses fentes et ses touffes
+        z = ndimage.binary_dilation(z, np.ones((3, 3)), iterations=3, mask=z | (bon & (l > .85 * l0) & (vie < v0 + .05) & (h > .06) & (h < haut)))
+        plein = ndimage.binary_closing(z, ndimage.generate_binary_structure(2, 1), iterations=2) | z
+        e, k = ndimage.label(~plein)
+        q = np.bincount(e.ravel(), minlength=k + 1)
+        plein |= (q < 60)[e]
+        # la ou la vegetation cache la suite du rocher, il descend jusqu'au sol en un metre et demi
+        d = cv2.distanceTransform((~plein).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * .5
+        cache = (d > 0) & (d < 1.75) & (h > .3)
+        R = np.where(z, flou_dans(h, z, doux) if doux else h, flou_dans(h, z, 1.2) * np.where(plein, 1, np.where(cache, 1 - d / 1.75, 0)))
+        R = np.minimum(R, np.where(z | plein, 99, h)).astype(np.float32)
+        # rien sur les voies
+        o, k = 2 * MARGE, 2 * COTE
+        d, _ = bande_pistes(c, 0.0, forme=k, pas=.5)
+        R[o:o + k, o:o + k] *= lisse(.8, 2.0, d + .2)
+        R[R < .03] = 0
+        dans = R[o:o + k, o:o + k][~dehors(c, k, .5)]
+        print(c, 'rochers rendus au relief :', int(ndimage.label(R > .2)[1]), ', %.0f m2 dans la limite, %.1f m au plus' % ((dans > .2).sum() / 4, dans.max()), flush=True)
+    garder(c, 'rochers', R.astype(np.float16))
+
+
+def hauteurs(c):
+    """hauteur des plantes et des batiments au-dessus du sol (MNH), sans les rochers"""
+    h, R = np.array(lire(c, 'MNH'), np.float32), lire(c, 'rochers', 'r')
+    return np.where(R > .15, np.maximum(h - R, 0) * (h - R > .5), h) if c in ROCHERS else h
 
 
 # ================================================================== eau
@@ -1462,7 +1924,7 @@ BASSINS = {'barnabe': [([(1487, 2216.3), (1498.6, 2215.2), (1499.6, 2219), (1499
 def eau(c):
     h = np.array(sol_nu(c))
     irc, o = noeuds(image(c, 'irc')), noeuds(image(c, 'ortho'))
-    veg = noeuds(np.clip(np.asarray(lire(c, 'MNH', 'r')), 0, 30))
+    veg = noeuds(np.clip(hauteurs(c), 0, 30))
     v, ir = irc[..., 2], irc[..., 0]
     ind = flou((v - ir) / (v + ir + 8), 1.0)
     riv = masque(c, ['surface_hydrographique'], lambda p: p['nature'] == 'Ecoulement naturel')
@@ -1675,13 +2137,13 @@ def traits(c):
     h = noeuds(mnt(c))
     t = {'l': o.mean(-1) / 255, 'rg': np.log((o[..., 0] + 12) / (o[..., 1] + 12)), 'rb': np.log((o[..., 0] + 12) / (o[..., 2] + 12)),
          'vie': (i[..., 0] - i[..., 1]) / (i[..., 0] + i[..., 1] + 8), 'eau': (i[..., 2] - i[..., 0]) / (i[..., 2] + i[..., 0] + 8),
-         'veg': noeuds(np.clip(np.asarray(lire(c, 'MNH', 'r')), 0, 40))}
+         'veg': noeuds(np.clip(hauteurs(c), 0, 40))}
     gz, gx = np.gradient(flou(h, 1.5))
     t['pente'], t['nord'] = np.hypot(gx, gz), gz
     r = h - flou(h, 2.0)
     t['rude'] = np.sqrt(np.maximum(flou(r * r, 2.2), 0))
     lum = np.asarray(image(c, 'ortho')).astype(np.float32) @ np.float32([.3, .59, .11]) / 255
-    ras = cv2.erode((np.asarray(lire(c, 'MNH', 'r')) < .8).astype(np.uint8), np.ones((5, 5), np.uint8))       # le grain du sol, pas celui des arbres
+    ras = cv2.erode((hauteurs(c) < .8).astype(np.uint8), np.ones((5, 5), np.uint8))       # le grain du sol, pas celui des arbres
     r = lum - flou_dans(lum, ras, 3)
     t['grain'] = noeuds(np.sqrt(np.maximum(flou_dans(r * r, ras, 3.5), 0)) * L_(flou(ras, 3.5)))
     t['h'] = h
@@ -1719,14 +2181,14 @@ def ruissellement(h):
     return np.array(q, np.float32).reshape(n, n)
 
 
-def bande_pistes(c, plus=0.0, genres=None, forme=N, pas=1.0):
-    """distance signee au bord de la piste la plus proche (negative dedans), et son numero"""
+def bande_pistes(c, plus=0.0, genres=None, forme=N, pas=1.0, mini=0.0):
+    """distance signee au bord de la piste la plus proche (negative dedans), et son numero ; bande elargie de « plus » metres de chaque cote, d'au moins « mini » metres de l'axe au bord"""
     d = np.full((forme, forme), 99.0, np.float32)
     q = np.full((forme, forme), -1, np.int16)
     for k, p in enumerate(lire_pistes(c)):
         if genres and p['genre'] not in genres:
             continue
-        P, W = np.array(p['pts']) / pas, np.array(p['larg']) / 2 + plus
+        P, W = np.array(p['pts']) / pas, np.maximum(np.array(p['larg']) / 2 + plus, mini)
         for a, b, u, v in zip(P[:-1], P[1:], W[:-1], W[1:]):
             r = (max(u, v) + 6) / pas
             i0, i1 = int(max(0, min(a[0], b[0]) - r)), int(min(forme, max(a[0], b[0]) + r + 2))
@@ -1778,11 +2240,15 @@ def ranger(A, beta, tours=14):
     return e
 
 
-def natures(c):
-    t = traits(c)
-    l, rg, rb, vie, veg, pente, rude, grain, h = (t[k] for k in ('l', 'rg', 'rb', 'vie', 'veg', 'pente', 'rude', 'grain', 'h'))
+def lit_naturel(c):
+    """le lit de la riviere et ses rives (1 m)"""
+    return ndimage.binary_dilation(masque(c, ['surface_hydrographique'], lambda p: p['nature'] in ('Ecoulement naturel', 'Lac')), iterations=5)
+
+
+def notes(c, t):
+    """ce que vaut chaque nature a chaque noeud (1 m), d'apres les images et le relief"""
+    l, rg, rb, vie, veg, pente, rude, grain = (t[k] for k in ('l', 'rg', 'rb', 'vie', 'veg', 'pente', 'rude', 'grain'))
     L = lisse
-    mou, prof = lire(c, 'mouille'), lire(c, 'profondeur')
     fond = lire(c, 'fond')
     arbre = L(1.1, 2.2, flou(veg, 1.2))
     nu = 1 - L(.7, 1.8, flou(veg, 1.0))
@@ -1807,8 +2273,7 @@ def natures(c):
                               .80 * L(.40, .33, l) * L(-.02, .08, vie) * L(.9, .3, flou(veg, 1.2)) * L(.40, .22, pente) * L(150, 110, fond))
         S[LITIERE] = .30 + .60 * L(1.6, 3.0, flou(veg, 1.2)) + .30 * L(.12, .24, vie)
     else:
-        riv = ndimage.binary_dilation(masque(c, ['surface_hydrographique'], lambda p: p['nature'] in ('Ecoulement naturel', 'Lac')), iterations=5)
-        lit = flou(riv, 2.0)
+        lit = flou(lit_naturel(c), 2.0)
         sous = flou(lire(c, 'pont'), 1.5) * lit
         S[GALETS] = np.maximum(1.3 * lit * L(.36, .55, l) * L(.10, -.02, vie) * L(1.4, .5, veg), 2 * sous)
         S[SABLE] = 1.45 * lit * L(.50, .66, flou(l, 1.5)) * L(.034, .021, flou(grain, 1.5)) * L(.06, -.04, vie) * nu
@@ -1820,6 +2285,17 @@ def natures(c):
         S[TERRE] = .86 * L(.16, .06, vie) * nu * L(.5, .25, pente)
         S[HERBE] = (.50 + .42 * L(.12, .28, vie) + .35 * L(.47, .40, l) * L(-.10, 0, vie) * L(.18, .08, vie)) * nu * L(.75, .45, pente)      # friche seche comprise
         S[LITIERE] = .30 + .80 * arbre
+    return S
+
+
+def natures(c):
+    t = traits(c)
+    l, rb, vie, veg, pente, rude = (t[k] for k in ('l', 'rb', 'vie', 'veg', 'pente', 'rude'))
+    L = lisse
+    mou, prof = lire(c, 'mouille'), lire(c, 'profondeur')
+    fond = lire(c, 'fond')
+    arbre = L(1.1, 2.2, flou(veg, 1.2))
+    S = notes(c, t)
     cles = sorted(S)
     n2 = COTE // 2 + 1
     A = np.stack([flou(np.clip(S[k], 0, 2), 1.2)[::2, ::2] for k in cles])
@@ -1872,7 +2348,7 @@ def natures(c):
     q[0] = 1 << 30
     nat[q[e2] < 30] = TERRE
     if c == 'esteron':
-        nat[(q[e2] < 30) & riv[::2, ::2]] = GALETS
+        nat[(q[e2] < 30) & lit_naturel(c)[::2, ::2]] = GALETS
     if c == 'barnabe':                                                    # au bord d'une mare a sec, l'ombre grise des arbres sur un sol plat et lisse n'est pas du rocher
         ombree = np.isin(nat, (CALC, PIERRIER)) & (flou(rude, 2)[::2, ::2] < .075) & pl2 & (haut[e] > .08) & (cu > 0)
         nat[ombree & (ndimage.distance_transform_edt(nat != BOUE) < 6)] = BOUE
@@ -1880,12 +2356,15 @@ def natures(c):
     e2, nb = ndimage.label(ndimage.binary_dilation(nat == LABOUR, iterations=2))      # une cour de ferme, le fond d'une mare : de la terre nue, pas des sillons
     q = np.bincount(e2.ravel(), weights=(nat == LABOUR).ravel(), minlength=nb + 1) * 4
     nat[(nat == LABOUR) & (q[e2] < 600)] = TERRE
+    if c in ROCHERS:                                                      # les rochers que le modele de l'IGN avait rabotes
+        nat[(flou(noeuds(lire(c, 'rochers', 'r')) > .2, .8) > .5)[::2, ::2] & ~m2] = CALC if c == 'barnabe' else RHYO
+    garder(c, 'nature-nue', nat)                                          # l'etape « fin » en repart
     # ------------------------------------------------ ce que l'on connait exactement
-    d, quel = bande_pistes(c, .35, forme=n2, pas=2.0)
+    d, quel = bande_pistes(c, .30, forme=n2, pas=2.0, mini=1.05)          # la voie telle qu'elle est, sans jamais s'interrompre entre deux noeuds
     P = lire_pistes(c)
     np_ = np.array([p['nature'] for p in P] + [0], np.uint8)
     route = np.array([p['nature'] == GOUDRON for p in P] + [False])
-    sur = (d < .45) & (quel >= 0)
+    sur = (d < 0) & (quel >= 0)
     nat[sur & ~m2] = np_[quel[sur & ~m2]]
     if c == 'barnabe':                                                    # murets de pierre seche ecroules : une trainee de cailloux
         mu = np.zeros((n2, n2), np.uint8)
@@ -1961,7 +2440,7 @@ def bruit(n, onde, graine):
 
 def vegetation(c):
     n4 = COTE // 4 + 1
-    mnh = np.clip(np.asarray(lire(c, 'MNH', 'r')), 0, 34).astype(np.float32)
+    mnh = np.clip(hauteurs(c), 0, 34).astype(np.float32)
     k = 2 * MARGE - 4 + 8 * np.arange(n4)                               # cases de 8 x 8 pixels centrees sur le noeud
     v = np.lib.stride_tricks.sliding_window_view(mnh, (8, 8))[np.ix_(k, k)].reshape(n4, n4, 64)
     a = np.partition(v, 54, -1)[..., 54]
@@ -2053,13 +2532,13 @@ metres ; ailleurs le profil est ramene, au plus pres du releve, a une pente que 
 PENTE_VOIE = {GOUDRON: (.30, .26), GRAVIER: (.38, .32), TERRE: (.41, .40)}           # au plus : pente en long, devers
 
 
-def sur_noeuds(h, p):
-    """h (noeuds au metre) aux points p (..., x z)"""
-    q = np.asarray(p, np.float32).reshape(len(p), -1, 2)
+def sur_noeuds(h, p, pas=1.0):
+    """h (noeuds tous les « pas » metres) aux points p (..., x z)"""
+    q = np.asarray(p, np.float32).reshape(len(p), -1, 2) / np.float32(pas)
     return cv2.remap(h, q[..., 0], q[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).reshape(np.shape(p)[:-1])
 
 
-def verser(h, q, n, w, F, e, plus, talus, pris):
+def verser(h, q, n, w, F, e, plus, talus, pris, pas):
     """ajoute au relief la surface F (une ligne tous les 50 cm le long de la voie, une colonne par ecart e) : entiere jusqu'a « plus » metres du bord, puis fondue sur « talus » metres ;
     jamais sur une voie plus importante, deja reglee (« pris »)"""
     g, _ = ndimage.label(ndimage.binary_dilation(np.abs(F).max(1) > .003, iterations=6))
@@ -2067,16 +2546,16 @@ def verser(h, q, n, w, F, e, plus, talus, pris):
         z = slice(max(0, z.start - 2), min(len(q), z.stop + 2))
         Q, M, L, G = q[z], n[z], w[z] / 2 + plus, F[z]
         r = L.max() + talus + 1.5
-        a, b = np.clip(np.floor(Q.min(0) - r), 0, COTE).astype(int), np.clip(np.ceil(Q.max(0) + r), 0, COTE).astype(int) + 1
+        a, b = np.clip(np.floor((Q.min(0) - r) / pas), 0, COTE / pas).astype(int), np.clip(np.ceil((Q.max(0) + r) / pas), 0, COTE / pas).astype(int) + 1
         Z, X = np.mgrid[a[1]:b[1], a[0]:b[0]]
-        v = np.stack([X.ravel(), Z.ravel()], 1).astype(float)
+        v = np.stack([X.ravel(), Z.ravel()], 1) * float(pas)
         d, i = cKDTree(Q).query(v, distance_upper_bound=r)
         k = np.where(np.isfinite(d))[0]
         i, d = i[k], v[k] - Q[i[k]]
         t, s = (d * M[i]).sum(1), d[:, 0] * M[i, 1] - d[:, 1] * M[i, 0]
         f = ndimage.map_coordinates(G, [i + s / .5, (np.clip(t, -L[i], L[i]) - e[0]) / .5], order=1, mode='nearest')
         f = np.where(np.abs(s) < .8, f * (1 - lisse(0, talus, np.abs(t) - L[i])), 0)
-        f *= 1 - np.clip(1.6 * flou(pris[a[1]:b[1], a[0]:b[0]].astype(np.float32), .8), 0, 1).ravel()[k]
+        f *= 1 - np.clip(1.6 * flou(pris[a[1]:b[1], a[0]:b[0]].astype(np.float32), .8 / pas), 0, 1).ravel()[k]
         h[Z.ravel()[k], X.ravel()[k]] += f.astype(np.float32)
 
 
@@ -2102,11 +2581,11 @@ def trou(z, a, b, n=6):
     return float(min(z[max(0, a - n):m + 1].max(), z[m:b + n].max()) - z[m])
 
 
-def passages(c, h):
-    """ponceaux combles et marches adoucies le long des voies (voir plus haut)"""
-    h, mou, pris = h.copy(), lire(c, 'mouille').astype(np.float32), np.zeros((N, N), np.uint8)
+def passages(c, h, pas=1.0):
+    """ponceaux combles et marches adoucies le long des voies (voir plus haut) ; h : noeuds tous les « pas » metres"""
+    h, mou, pris = h.copy(), lire(c, 'mouille').astype(np.float32), np.zeros(h.shape, np.uint8)
     dans = dessiner((N, N), [contour(c)], 1.0, plein=True) > 0
-    total = np.zeros(3)
+    total = np.zeros(4)
     for num, p in enumerate(lire_pistes(c)):
         P, W = np.array(p['pts']), np.array(p['larg'])
         if p['genre'] == 'Sentier' or len(P) < 3:
@@ -2121,7 +2600,7 @@ def passages(c, h):
         sec = sur_noeuds(mou, q) < .05
         along, travers = PENTE_VOIE[GOUDRON if p['nature'] == GOUDRON else GRAVIER if p['genre'] == 'Route empierrée' else TERRE]
         # ponceaux : la corde tendue au-dessus des creux de moins de douze metres
-        z = sur_noeuds(h, grille)
+        z = sur_noeuds(h, grille, pas)
         K = 24
         bord = np.pad(z, ((K, K), (0, 0)), mode='edge')
         corde = z.copy()
@@ -2144,11 +2623,35 @@ def passages(c, h):
                     print(c, '   ponceau comble : %s (%d, %d), %.1f m sur %d m' % (p['nom'] or '#%d' % num, *q[i], prof[o].max(), (o.stop - o.start) / 2), flush=True)
                 total[0] += 1
         if F.any():
-            verser(h, q, n, w, F, e, 1.0, 3.0, pris)
+            verser(h, q, n, w, F, e, 1.0, 3.0, pris, pas)
+        tenu = (sur_noeuds(pris.astype(np.float32), q, pas) > .5) | ~sec
+
+        def tailler(dire=False):
+            """la chaussee a vraiment sa largeur : le pied du talus qui la mord est taille, le bord qui s'ecroule est remblaye, a un quart de metre pres au bord ; l'assise se regle sur
+            le milieu, que le laser voit bien, et sur le moins penche de deux avis"""
+            x, z = np.abs(e)[None] * 2 / w[:, None], sur_noeuds(h, grille, pas)
+            z0 = ndimage.gaussian_filter1d(np.where(np.abs(e) < .8, z, 0).sum(1) / (np.abs(e) < .8).sum(), 1.0, mode='nearest')
+            avis = [ndimage.gaussian_filter1d(np.where(m, (z - z0[:, None]) * e[None], 0).sum(1) / np.where(m, e[None] ** 2, 0).sum(1), 2.0, mode='nearest')
+                    for m in (np.broadcast_to(np.abs(e)[None] < .8, z.shape), (x <= .6) | (np.abs(e)[None] < .8))]
+            q0 = np.where(np.abs(avis[0]) < np.abs(avis[1]), *avis)
+            plan = z0[:, None] + np.clip(q0, -travers, travers)[:, None] * e[None]
+            jeu = (.03 if p['nature'] == GOUDRON else .08) + .17 * x ** 2
+            F = np.where(x <= 1.15, np.clip(z, plan - jeu, plan + jeu) - z, 0)
+            k = np.clip(np.arange(len(e))[None], *(np.round(v[:, None]).astype(int) for v in (E - w, E + w)))             # au-dela du bord : la valeur du bord
+            F = ndimage.gaussian_filter1d(np.clip(np.take_along_axis(F, k, 1), -2, 2), 1.5, axis=0, mode='nearest') * ~tenu[:, None]
+            D = np.abs(np.where(roue, F, 0)).max(1)
+            if dire:
+                total[3] += (D > .05).sum() / 2
+                if dans[q[:, 1].astype(int), q[:, 0].astype(int)].any() and D.max() > .6:
+                    i = int(D.argmax())
+                    print(c, '   talus taille : %s (%d, %d), %.1f m' % (p['nom'] or '#%d' % num, *q[i], D[i]), flush=True)
+            if (D > .02).any():
+                verser(h, q, n, w, F, e, 0.0, 1.5, pris, pas)
+        tailler(True)
+        tailler()
         # marches : pente en long, puis devers ; deux fois, car l'un derange un peu l'autre
-        tenu = (sur_noeuds(pris.astype(np.float32), q) > .5) | ~sec
         for tour in (0, 1, 2, 3):
-            z = sur_noeuds(h, grille)
+            z = sur_noeuds(h, grille, pas)
             if tour % 2 == 0:
                 F = np.stack([borner_pente(v, along * .5, tenu) - v for v in z.T], 1)                     # chaque ligne de roue pour elle-meme
                 k = np.clip(np.arange(len(e))[None], *(np.round(x[:, None]).astype(int) for x in (E - np.maximum(w - .8, .6), E + np.maximum(w - .8, .6))))
@@ -2168,21 +2671,29 @@ def passages(c, h):
                     print(c, '   %s : %s (%d, %d), %+.2f m sur %d m' % (('marche adoucie', 'devers redresse')[tour % 2], p['nom'] or '#%d' % num, *q[i], D[i], (o.stop - o.start) / 2), flush=True)
             total[1 + tour % 2] += (np.abs(D) > .05).sum() / 2 * (tour < 2)
             if F.any():
-                verser(h, q, n, w, F, e, .5, 2.5, pris)
+                verser(h, q, n, w, F, e, .5, 2.5, pris, pas)
+        tailler()
         for a, b, u in zip(P[:-1], P[1:], W):
-            dessiner(None, [np.array([a, b])], 1.0, 0.0, 1, epais=u + 1, fond=pris)
-    # la rive reste au-dessus de l'eau
-    e = lire(c, 'eau')
-    k = np.isfinite(e) & (mou == 0)
+            dessiner(None, [np.array([a, b])], pas, 0.0, 1, epais=u + 1, fond=pris)
+    # la rive reste au-dessus de l'eau : les noeuds du metre d'abord ; ceux d'entre deux suivent leurs voisins, sans marche au bord du lit
+    e, u = np.where(mou == 0, lire(c, 'eau'), np.nan), int(round(1 / pas))
+    b = np.nan_to_num(np.maximum(e + .05 - h[::u, ::u], 0))
+    if u == 2:
+        e, b = doubler(e), doubler(b)
+    h += b
+    k = np.isfinite(e)
     h[k] = np.maximum(h[k], e[k] + .05)
-    print(c, 'passages :', int(total[0]), 'ponceaux ; adouci sur', int(total[1]), 'm, devers redresse sur', int(total[2]), 'm', flush=True)
+    print(c, 'passages :', int(total[0]), 'ponceaux ; adouci sur', int(total[1]), 'm, devers redresse sur', int(total[2]), 'm, bords tailles sur', int(total[3]), 'm', flush=True)
     return h
 
 
 def relief(c):
-    """le releve et le lit creuse sous l'eau (etape « eau »), les passages des voies ; classes de finesse par cases de 16 m : 0 la ou l'on roule surement, 3 la ou l'on ne va pas"""
-    h = passages(c, lire(c, 'fond').astype(np.float32))
-    garder(c, 'relief', h)
+    """le releve et le lit creuse sous l'eau (etape « eau »), les passages des voies, les rochers rendus, a 50 cm (relief50) et un noeud sur deux (relief) ; classes de finesse par cases de 16 m : 0 la ou l'on roule surement, 3 la ou l'on ne va pas"""
+    b, _ = sol_demi(c)
+    h = noeuds_demi(b) + monter(lire(c, 'fond') - noeuds(b))
+    del b
+    h = garder(c, 'relief50', passages(c, h, .5) + noeuds_demi(lire(c, 'rochers', 'r')))
+    h = garder(c, 'relief', h[::2, ::2].copy())
     nc = COTE // 16 + 1
     with open(f_travail('%s-lieux.json' % c), encoding='utf8') as f:
         L = json.load(f)
@@ -2339,6 +2850,108 @@ def murs(c):
     print(c, 'murs', len(out), 'dont', int((B[:, 7] == 0).sum()), 'du decor commun ;', len(caches), 'boites du decor a cacher', flush=True)
 
 
+# ================================================================== haute finesse : natures a 1 m
+"""
+A un metre, chaque dalle blanche du lapiaz est de la roche, et l'herbe ou la terre sont entre elles : c'est la photo a 20 cm qui le dit, pixel par pixel. Le reste vient des memes notes que la
+carte a 2 m, moins lissees, et tenues par elle ; les voies, les murs, l'eau sont redessines exactement.
+"""
+# le sol nu clair : clarte (0 a 255) ou il commence et ou il s'affirme, indice de vegetation ou il s'efface. A Saint-Barnabe c'est le calcaire (l'ocre d'une piste n'en est pas) ; dans
+# l'Esterel, tout ce qui perce entre les buissons : barres, eboulis, sentes
+DALLES = {'barnabe': (105, 135, .12, .03), 'esterel': (72, 98, .15, .05)}
+
+
+def dalles(c):
+    """dans le metre carre qui entoure chaque noeud, compte sur la photo a 20 cm : part de sol nu clair, puis, de ce qui n'en est pas, l'indice de vegetation, la clarte et la teinte (log rouge / bleu)"""
+    vraie, infra = Photo20(c, 'rvb', 5), Photo20(c, 'irc', 5)
+    k = np.float32([.5, 1, 1, 1, 1, .5]) / 5                                                            # un metre, centre sur le noeud, qui tombe entre deux pixels
+    out = np.zeros((4, N, N), np.float32)
+    for a in range(0, COTE, 256):
+        u, v = max(0, 5 * a - 3), min(5 * COTE, 5 * a + 1283)
+        o, i = (p.fenetre(0, 5 * COTE, u, v).astype(np.float32) for p in (vraie, infra))
+        l, g, r = o.mean(-1), (i[..., 0] - i[..., 1]) / (i[..., 0] + i[..., 1] + 8), np.log((o[..., 0] + 12) / (o[..., 2] + 12))
+        f = lisse(*DALLES[c][:2], l) * lisse(*DALLES[c][2:], g)
+        if c == 'barnabe':
+            f = f * (1 - lisse(.2, .32, r))
+        h, n0, b = 5 * a - u, 3 if u == 0 else 0, min(a + 256, COTE) + (a + 256 >= COTE)
+        for q, w in enumerate((f, g * (1 - f), l * (1 - f), r * (1 - f))):
+            w = cv2.sepFilter2D(np.pad(w.astype(np.float32), ((n0, 3), (3, 3)), mode='edge'), -1, k, k, anchor=(3, 3))
+            out[q, a:b] = w[h + n0:h + n0 + 5 * (b - a):5, 3:3 + 5 * N:5][:b - a]
+    out[1:] /= np.maximum(1 - out[0], .05)
+    return out
+
+
+def doubler(a):
+    """grille de n noeuds -> 2 n - 1 (interpolation droite)"""
+    a = np.asarray(a, np.float32)
+    b = np.empty((2 * a.shape[0] - 1, 2 * a.shape[1] - 1), np.float32)
+    b[::2, ::2] = a
+    b[1::2, ::2] = (a[1:] + a[:-1]) / 2
+    b[:, 1::2] = (b[:, :-2:2] + b[:, 2::2]) / 2
+    return b
+
+
+def natures_fines(c):
+    """natures a 1 m, gardees dans <carte>-nature1.npy (voir plus haut)"""
+    t = traits(c)
+    S = notes(c, t)
+    gros = lire(c, 'nature-nue')
+    mou, bat = lire(c, 'mouille'), masque(c, ['batiment'])
+    grands = [k for k in (LABOUR, SABLE, BOUE) if (gros == k).any()]                                       # ceux-la n'existent qu'en grand : la carte a 2 m les connait
+    cles = np.array([k for k in sorted(set(S) | set(np.unique(gros).tolist())) if k not in grands and k != PIERRE], np.uint8)
+    tenue = np.stack([flou(doubler(gros == k), .7) for k in cles])
+    A = np.stack([flou(np.clip(S[k], 0, 2), .55) if k in S else np.zeros((N, N), np.float32) for k in cles]) + .35 * tenue
+    R = noeuds(lire(c, 'rochers', 'r')) > .15
+    rang = lambda n: int(np.where(cles == n)[0][0])                                                         # noqa: E731
+    if c == 'barnabe':
+        i = rang(CALC)
+        f, v, l, r = dalles(c)
+        f = np.maximum(f, .95 * R)
+        garder(c, 'dalles', np.round(f * 255).astype(np.uint8))
+        # entre les dalles : de la terre la ou rien ne verdit et ou le sol est brun, sans prendre l'ombre d'un arbre pour de la terre
+        w = (1 - f) ** 2 + 1e-3
+        v, l, r = (flou(a * w, 1.0) / flou(w, 1.0) for a in (v, l, r))
+        terre = np.minimum(lisse(.06, -.01, v) + lisse(.1, .2, r) * lisse(.12, .05, v), 1) * lisse(56, 68, l)
+        h, g = rang(HERBE), rang(TERRE)
+        A[g] = np.where(A[h] > .15, np.maximum(A[g], A[h] + .9 * (terre - .55)), A[g])
+        autre = np.delete(A, i, 0).max(0)
+        A[i] = autre + 1.7 * (f - .55) + .27 * tenue[i]                    # dans le lapiaz, une dalle qui tient deux cinquiemes du metre carre ; ailleurs, plus de la moitie
+    elif c == 'esterel':
+        # ce qui se voit nu et clair n'est pas de la litiere : de la roche sur les barres et les pentes raides, de l'eboulis sur les autres, de la terre a plat
+        f = dalles(c)[0]
+        garder(c, 'dalles', np.round(f * 255).astype(np.uint8))
+        clair, p = lisse(.35, .65, f), t['pente']
+        A[rang(RHYO)] = np.maximum(A[rang(RHYO)], clair * (.75 * lisse(.42, .62, p) + .5 * lisse(.07, .13, t['rude']) + .6 * tenue[rang(RHYO)])) + 1.5 * R
+        A[rang(PIERRIER)] = np.maximum(A[rang(PIERRIER)], clair * (.25 + .5 * lisse(.16, .30, p) + .2 * tenue[rang(PIERRIER)]))
+        A[rang(TERRE)] = np.maximum(A[rang(TERRE)], clair * (.75 * lisse(.26, .14, p) + .2 * tenue[rang(TERRE)]))
+        A[rang(LITIERE)] *= 1 - .75 * lisse(.42, .68, f)
+    loin = dehors(c, N, 1.0)
+    nat = cles[ranger(A, np.where(loin, 2.0, .42).astype(np.float32))]
+    for k in grands:
+        nat[(flou(doubler(gros == k), .8) > .5) & ~R] = k
+    nat = miettes(nat, 3 if c == 'barnabe' else 5)
+    nat = np.where(loin, miettes(nat, 12), nat)
+    # l'eau, les murets, les batiments, les voies : au metre pres
+    sous = np.kron(gros, np.ones((2, 2), np.uint8))[:N, :N]
+    fonds = (GALETS, SABLE, BOUE) if c == 'esteron' else (TERRE, BOUE)
+    nat[mou] = np.where(np.isin(sous, fonds), sous, fonds[0])[mou]
+    d, quel = bande_pistes(c, 0.0, mini=.75)
+    P = lire_pistes(c)
+    np_ = np.array([p['nature'] for p in P] + [0], np.uint8)
+    sur = (d <= 0) & (quel >= 0)
+    if c == 'barnabe':
+        mu = np.zeros((N, N), np.uint8)
+        for q in topo(c)['construction_lineaire']:
+            if q['properties']['nature'] != 'Pont':
+                dessiner(None, [local(c, g) for g in lignes(q['geometry'])], 1.0, 0.0, 1, epais=1.6, fond=mu)
+        nat[(mu > 0) & np.isin(nat, (HERBE, TERRE)) & ~sur] = PIERRIER
+    nat[(bat | lire(c, 'bassin')) & ~(sur & (np_[quel] == GOUDRON))] = PIERRE
+    nat[sur & ~mou] = np_[quel[sur & ~mou]]
+    garder(c, 'nature1', nat)
+    ici = ~loin
+    print(c, 'natures a 1 m', {i: round(float(q), 3) for i, q in enumerate(np.bincount(nat[ici], minlength=14) / ici.sum()) if q > 0},
+          'comme la carte a 2 m sur', round(float((nat[::2, ::2] == lire(c, 'nature'))[ici[::2, ::2]].mean()), 3), flush=True)
+
+
 # ================================================================== lieux, departs, limite
 """
 Noms de la BD TOPO, choisis a la main parce qu'on y passe ou qu'on les voit ; positions en metres depuis le coin nord-ouest. Les quatre premiers departs de chaque
@@ -2465,12 +3078,11 @@ def difficulte(p, h):
     return int(np.clip(round(note), 5 if pire > .75 else 4 if pire > .50 else 3 if p['genre'] == 'Sentier' else 1, 5)), v
 
 
-FINESSE = {'barnabe': [.08, .12, .2, .24], 'esterel': [.07, .1, .2, .24], 'esteron': [.07, .1, .2, .26]}
+FINESSE = {'barnabe': [.085, .125, .21, .25], 'esterel': [.075, .105, .2, .24], 'esteron': [.075, .105, .2, .26]}
 POIDS_PHOTO = 425000
 
 
 def ecrire(c):
-    from PIL import Image
     os.makedirs(DST, exist_ok=True)
     h = lire(c, 'relief')
     assert h.shape == (N, N)
@@ -2510,6 +3122,78 @@ def ecrire(c):
                 ('pistes', P.T.ravel(), len(P)), ('murs', Mu.T.ravel(), max(1, len(Mu))),
                 ('toits', B[B[:, 7] > 0, 6].astype(np.uint16), 0), ('affleure', lire(c, 'affleure'), COTE // 8 + 1)])
     print(c, 'sol', os.path.getsize(os.path.join(DST, c + '-sol.bin')), t, flush=True)
+    table()
+
+
+# ================================================================== haute finesse : relief a 50 cm et natures a 1 m, <carte>-fin.bin
+"""
+Ce que l'on code (outils/quad/relief-fin.js) est l'ecart entre le relief voulu, refait a 50 cm par l'etape « relief », et la prevision tiree de la base DECODEE. Une classe par
+carre de 8 m dit avec quelle finesse : les octets vont la ou l'on roule et la ou le terrain est rude ; sous la foret fermee, ou le laser n'a presque rien vu du sol, on ne corrige
+que les grandes bosses de la base ; loin hors de la limite, seulement ses plus grosses fautes.
+"""
+# pas (en centimetres) des noeuds pairs, des noeuds intercales, des centres ; 0 : la prevision suffit
+PAS_FIN = [[0, 0, 0], [2, 2, 3], [2, 3, 4], [3, 4, 5], [4, 6, 8], [6, 0, 0], [8, 12, 16], [12, 0, 0]]
+
+
+def par_carre(a, f):
+    """une valeur par carre de 16 x 16 noeuds du demi-metre (8 m)"""
+    nb = COTE // 8 + 1
+    return f(np.pad(a, ((0, 16 * nb - len(a)),) * 2, mode='edge').reshape(nb, 16, nb, 16), axis=(1, 3))
+
+
+def base_decodee(c):
+    """les hauteurs que le telephone tire de <carte>-relief.bin, a 1 m"""
+    o = f_travail('%s-base.f32' % c)
+    r = subprocess.run(['node', os.path.join(ICI, 'ondelettes.js'), 'decoder', os.path.join(DST, c + '-relief.bin'), o], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-2000:])
+    return np.fromfile(o, '<f4').reshape(N, N)
+
+
+def carres(c, h, e):
+    """classe de chaque carre de 8 m ; h : relief voulu, e : son ecart a la prevision (noeuds du demi-metre)"""
+    nb, un = COTE // 8 + 1, lambda a: np.repeat(np.repeat(a, 2, 0), 2, 1)[:2 * COTE + 1, :2 * COTE + 1]
+    bord = -ndimage.distance_transform_edt(dessiner((nb, nb), [contour(c)], 8.0, plein=True) == 0) * 8            # metres hors de la limite
+    arbres = np.kron(lire(c, 'arbres'), np.ones((4, 4), np.uint8))[:N, :N] * .125
+    foret = par_carre(un((arbres > 2.4).astype(np.float32)), np.mean)
+    d, _ = bande_pistes(c, 0.0)
+    voie = par_carre(un(d.astype(np.float32)), np.min)
+    roche = par_carre(un(np.isin(lire(c, 'nature1'), (CALC, RHYO, PIERRIER, GALETS, PIERRE)).astype(np.float32)), np.mean)
+    detail = np.sqrt(par_carre((h - monter(h[::2, ::2])) ** 2, np.mean))                                           # ce que le metre ne peut pas dire : marches, murets, ravines
+    fautes = par_carre(np.abs(e), np.max)
+    rude = (detail > .022) | (fautes > .22)
+    cl = np.where(foret > .6, 5, np.where(foret > .25, 4, np.where(roche > .2, 2, 3)))
+    cl = np.where(rude, np.where((foret > .6) & (detail < .045) & (fautes < .35), 4, 2), cl)
+    cl = np.where(voie < 2.5, 1, cl)
+    loin = np.where(fautes > .30, 6, np.where(fautes > .18, 7, 0))
+    cl = np.where(bord < -40, loin, np.where(bord < 0, np.maximum(cl, 4), cl))
+    return cl.astype(np.uint8)
+
+
+def fin(c):
+    """<carte>-fin.bin : relief a 50 cm et natures a 1 m, au-dessus de la base que l'etape « ecrire » vient de poser"""
+    h, nat = lire(c, 'relief50'), lire(c, 'nature1')
+    e = h - monter(base_decodee(c))
+    cl = carres(c, h, e)
+    print(c, 'classes des carres de 8 m', np.round(np.bincount(cl.ravel(), minlength=8) / cl.size, 3), 'ecarts de plus de 1,27 m (bornes)', int((np.abs(e) > 1.27).sum()), flush=True)
+    f1, f2, f3 = (f_travail(c + q) for q in ('-relief50.f32', '-carres.u8', '-nature1.u8'))
+    h.astype('<f4').tofile(f1)
+    cl.tofile(f2)
+    nat.astype(np.uint8).tofile(f3)
+    del h, e
+    sortie = os.path.join(DST, c + '-fin.bin')
+    r = subprocess.run(['node', os.path.join(ICI, 'relief-fin.js'), 'coder', f1, os.path.join(DST, c + '-relief.bin'), f2, f3, sortie + '.tmp',
+                        json.dumps({'pas': PAS_FIN, 'unite': .01, 'lambda': .12})], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr[-2000:])
+    os.replace(sortie + '.tmp', sortie)
+    os.remove(f1)
+    print(c, 'fin', r.stdout.strip(), flush=True)
+    table()
+
+
+def ecrire_photo(c):
+    from PIL import Image
     bas, haut, photo_ = 15, 90, None
     while bas <= haut or photo_ is None:                                                                    # la meilleure qualite qui tient dans le poids
         q = max(1, (bas + haut) // 2)
@@ -2525,7 +3209,7 @@ def ecrire(c):
     table()
 
 
-ETAPES = [telecharger, pistes, eau, lieux, natures, vegetation, relief, affleure, photo, murs, ecrire]
+ETAPES = [telecharger, pistes, largeurs, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo]
 if __name__ == '__main__':
     if len(sys.argv) < 3:
         sys.exit(__doc__)

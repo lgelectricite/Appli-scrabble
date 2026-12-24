@@ -61,11 +61,14 @@ d’enfoncement), `n`, `roulement`, `creuse` 0..1 (facilité à creuser une orni
 - `cartes/<id>-relief.bin` : relief laser 2 561 × 2 561 nœuds (1 m, nœud 0 en `(x0, z0)`), ondelettes et codage arithmétique. Erreur visée 3 cm, plus fine
   près des pistes ; le lissage qui efface les triangles du sol sous la forêt n’écarte jamais le relief du laser de plus de 0,3 m hors du lit de la rivière. Sous les
   routes, les pistes et les chemins, les petits ponts et les buses sont remblayés (creux de moins de 12 m et de plus de 0,3 m sous la corde) et l’on ne dépasse jamais
-  45 % sur deux mètres, ni en long ni en dévers ; les sentiers, eux, gardent leurs marches. Décodé par `js/sim/quad-relief.js` : `GG.sim.quadRelief.decoder(tampon, {surPart(0..1)}) → Promise<{n:2561, pas:1, unite, zero, h:Int16Array}>`
+  45 % sur deux mètres, ni en long ni en dévers ; les sentiers, eux, gardent leurs marches. Une voie a sa largeur entière : le talus qui la mordrait est taillé, le bord qui
+  s’écroule remblayé. Les rochers que le modèle de terrain de l’IGN a rabotés sont rendus (modèle de hauteur et photo : jusqu’à 3 m à Saint-Barnabé, 5,8 m dans l’Estérel) : là, le
+  relief s’écarte exprès du laser. Décodé par `js/sim/quad-relief.js` : `GG.sim.quadRelief.decoder(tampon, {surPart(0..1), fin (§ 3.4)}) → Promise<{n:2561, pas:1, unite, zero, h:Int16Array}>`
   (hauteur = zero + h × unite), par tranches d’une dizaine de millisecondes, en rendant la main. Un fichier abîmé est refusé (somme de contrôle).
 - `cartes/<id>-sol.bin` (GGP1 ; le lecteur commun `outils.lirePaquet` ne connaît que u8, u16 et i16), sections : `nature` u8 1 281² (nœuds à 2 m, n° du § 3.1),
   `humide` u8 641² (4 m), `arbres` u8 641² (hauteur de la végétation, 0,125 m par pas), `famille` u8 641² (essence, § 3.3), `eau` i16 641² (altitude de l’eau en
-  5 cm, −32 768 : à sec), `courant` u8 641² × 2 (0,1 m/s par pas, 128 = nul), `pistes` u16 × 3 (x et z depuis le coin, largeur ; 5 cm par pas) avec
+  5 cm, −32 768 : à sec), `courant` u8 641² × 2 (0,1 m/s par pas, 128 = nul), `pistes` u16 × 3 (x et z depuis le coin, largeur ; 5 cm par pas ;
+  largeur : ce que l’on voit rouler sur la photo à 20 cm, au moins 1,5 m pour un sentier, 2 pour un chemin, 2,6 pour une piste à Saint-Barnabé et 4,2 ailleurs, 3,4 pour une route) avec
   `meta.pistes [{nom, nature, classe, difficulte, debut, n}]` (en points ; `classe` : `route`, `piste` empierrée, `chemin` ou `sentier` ; `difficulte` de 1, tout le
   monde y passe, à 5, franchissement, d’après les pentes, le dévers, la largeur et la rudesse, 3 au moins pour un sentier, 4 dès qu’un endroit dépasse 50 % : ne pas y faire passer un trajet facile ni un départ), `murs` u16 × 7 (x, z, cap en 0,01°, l, L, y0, y1 en 5 cm), `meta.lieux [{nom, x, z}]`,
   `meta.departs [{id, nom, x, z, cap}]`, `meta.limite [[x, z], …]` (contour roulable). Une section à plusieurs valeurs est rangée **par plans** (tous les x, puis
@@ -87,6 +90,8 @@ d’enfoncement), `n`, `roulement`, `creuse` 0..1 (facilité à creuser une orni
   hauteur, rugosité). Ordre et échelle dans `matieres/matieres.json` `[{id, natures:[n°], taille (m), moyenne:[r,g,b], …}]`. Avec v = octet / 255 : normale
   `n.xy = (2v − 1) × normale`, y vers le haut de l’image, `n.z = √(1 − n.x² − n.y²)` ; hauteur en mètres `(v − 0,5) × relief` ; rugosité v, moyenne `rugosite`.
   `couleur:[x, y]` et `donnees:[[x, y] × 4]` : coins des carreaux 512² dans les planches (à lire, jamais à supposer : une marge les sépare). `moyenne` : albédo moyen **linéaire** du carreau.
+  `moyennes {carte:[r, g, b]}`, facultatif : la même, pays par pays, là où l’empierrement change de couleur (gravier rose ocré de l’Estérel, crème ailleurs) ; elle passe avant `moyenne`,
+  et sur les pistes avant la teinte de la photo, qui y est surexposée et ne dit plus que les nuances de l’une à l’autre.
   Chaque carreau se raccorde à lui-même sur ses quatre bords. Le fil du bois suit x. La boue est déjà mouillée : ne pas la foncer deux fois.
 - `nature/roches.bin`, `nature/plantes.bin` et leurs images. `vehicules/`. `CREDITS.md`. Fichiers `…-fin.bin` et `…-hd.bin` : § 3.4.
 
@@ -99,7 +104,7 @@ occlusion) vont dans des planches grises, où WebP garde toute la finesse, et so
 grand maquis, 9 ciste et romarin, 10 genêt, 11 buis et genévrier, 12 herbes hautes, 13 roseau`. Jusqu’à 7 : un tronc, qui arrête un véhicule. Au-delà : un buisson,
 que l’on traverse en le couchant.
 
-Poids de la base (sans le § 3.4) : cartes 4,4 Mo ; matières 1,1 ; roches et plantes 1,1 ; véhicules 1,5 ; pilotes 0,35 ; planches 0,25. **Jamais plus de 9 Mo.**
+Poids de la base (sans le § 3.4) : cartes 4,4 Mo ; matières 1,1 ; roches et plantes 1,1 ; véhicules 1,5 ; pilotes 0,45 ; planches 0,25. **Jamais plus de 9 Mo.**
 
 ### 3.4 La haute finesse (décision du propriétaire, 23 décembre 2026)
 
@@ -111,6 +116,10 @@ qui ne bougent pas. Le jeu se charge en deux étages.
 relief laser à **50 cm** et natures à **1 m**. `quadRelief.decoder(relief, {fin: tampon, surPart})` ajoute à la carte décodée
 `fin = {n: 5121, unite, e: Int8Array}` : au nœud `(i, j)` compté tous les 50 cm, hauteur = prévision + `e[j·n + i] × unite`, où la prévision est le nœud à 1 m quand i et j sont pairs,
 et sinon l’interpolation à quatre points `(−1, 9, 9, −1) / 16` des nœuds à 1 m voisins, axe par axe (bords recopiés) ; `fin.nature` u8 2 561² (nœuds à 1 m).
+Codage « GQF1 » (écrit par `outils/quad/relief-fin.js`, lu par `quad-relief.js`, § 5) : huit classes de carrés de 8 m, de 2 cm de pas sur les voies et dans la roche à la seule prévision
+sous la forêt fermée. Il porte la somme de contrôle de sa base : **refaire `<id>-relief.bin` oblige à refaire `<id>-fin.bin`** (étapes « ecrire » puis « fin » de `terrain.py`), sinon il est refusé.
+Mesuré : 2,2, 2,0 et 1,3 Mo ; 0,35 à 0,55 s de calcul et 33 Mo de tableaux en plus de la base ; écart type au laser 0,7 cm sur les voies, 1 cm dans la roche, 2 cm sous la forêt.
+À 1 m, chaque dalle du lapiaz est de la roche, l’herbe et la terre sont entre elles (à 2 m, tout y est calcaire) : à Saint-Barnabé, 37 % des nœuds changent ; ailleurs, 2 %.
 `quad-sol.js` bâtit `S.base` et la fenêtre fine dessus ; sans `fin`, il se comporte comme avant.
 
 **La haute finesse, pour l’œil seulement.** Fichiers `…-hd.bin`, facultatifs, qui embellissent quand ils sont là ; sans eux, tout marche avec la base. Rien n’y touche à la physique.
@@ -140,19 +149,20 @@ Une image sans ASTC (certains ordinateurs) garde ses textures de base ; les mosa
 
 ```
 quadSol.NATURES[n], quadSol.N = {calcaire:0, …}
-quadSol.decoder({relief:ArrayBuffer, sol:ArrayBuffer}, {surPart, graine}) → Promise<carte>      par tranches, rend la main ; la graine (1 d’office) fixe tout le détail
+quadSol.decoder({relief:ArrayBuffer, sol:ArrayBuffer, fin:ArrayBuffer, id}, {surPart, graine}) → Promise<carte>      par tranches, rend la main ; la graine (1 d’office) fixe tout le détail
+                                        fin : « <id>-fin.bin » (§ 3.4). Facultatif pour les essais, jamais en jeu : le sol, donc les chronos et les fantômes, en dépend
 quadSol.creer(carte, {humidite 0..1, objets:[…], formes, degage, bourbiers, detail:bool}) → S      immédiat (5 à 20 ms) ; reprend la graine de la carte
-quadSol.essai({hauteur:function(x,z), nature:n|function(x,z), objets:[…], eau:altitude|null, detail:false}) → S      sol fabriqué pour les essais
+quadSol.essai({hauteur:function(x,z), nature:n|function(x,z), objets:[…], ponts:[…], eau:altitude|null, detail:false}) → S      sol fabriqué pour les essais
 ```
 
 `S` :
 
 ```
 S.x0, S.z0, S.cote ; S.dedans(x, z, marge) → bool        S.carte : la carte décodée (le décor la relit au lieu de redécoder les paquets) ; S.graine
-S.base(x, z) → m                        relief laser lissé, sans détail
-S.sonde(x, z, o) → o                    o = {h, t, m, tasse, objet}   dessus du sol (m), nature, humidité 0..1, tassement 0..1, n° d’objet ou −1
-S.hauteur(x, z) → m                     le même h, seul
-S.normale(x, z, pas, n) → n             normale lissée sur « pas » mètres
+S.base(x, z) → m                        relief laser sans détail : passe par chaque nœud (50 cm avec « fin », 1 m sans), pente continue
+S.sonde(x, z, o, y) → o                 o = {h, t, m, tasse, objet}   dessus du sol (m), nature, humidité 0..1, tassement 0..1, n° d’objet ou −1 ; y : voir « Les ponts »
+S.hauteur(x, z, y) → m                  le même h, seul
+S.normale(x, z, pas, n, y) → n          normale lissée sur « pas » mètres
 S.eau(x, z) → altitude de l’eau ou −1e9 ; S.courant(x, z, v) → v {x, z} m/s
 S.creuser(x, z, rayon, profondeur) → m  creuse une ornière (abaisse, tasse, pousse un bourrelet) ; rend ce qui a vraiment été creusé
 S.plantesDe(ci, cj) → P                 plantes du carreau de 32 m n° (ci, cj) compté depuis (x0, z0) : P = {n, x, y, z, h, r, cap, teinte, essence} en tableaux
@@ -179,7 +189,8 @@ ne met de boue dans les traces que là où la carte en met sur l’axe. Une part
 
 Un carreau ne porte jamais plus de 160 roches ni de 320 plantes. Sous les bois fermés, `plantesDe` donne aussi un sous-étage (essences 8, 10 et 11, jusqu’à 3,6 m de haut et
 2,3 m de rayon) : il cache le ciel sans ajouter de tronc. `carte.nature` est la grille du paquet ; `carte.natureSol`, la même sans les débords des chaussées (au pas de 2 m,
-elles dépassent leurs vrais bords en dents de scie) : c’est elle que suit le sol fin, et que le lointain a intérêt à suivre.
+elles dépassent leurs vrais bords en dents de scie) : c’est elle que suit le sol fin, et que le lointain a intérêt à suivre. Avec `fin`, le sol fin suit `carte.natureFine`,
+la même au mètre (2 561²). Une essence à tronc (1 à 7) de moins de 2,2 m est un rejet : il plie comme un buisson, et `S.troncs` l’ignore. Cinq genêts au plus sur cent buissons.
 
 **La fenêtre fine.** Autour du véhicule, 64 × 64 m de sol au pas de 12,5 cm (512 × 512), en blocs de 64 × 64 points (8 m), rangés en tore :
 le point entier `(i, j)` compté depuis `(S.x0, S.z0)` est à l’indice `((j & 511) << 9) | (i & 511)`.
@@ -198,11 +209,16 @@ Genres : `bloc` (boîte : a largeur, b hauteur, c longueur), `rondin` (cylindre 
 
 **Les ponts** (`S.ponts [{nom, x1, z1, y1, x2, z2, y2, largeur}]`, repris de `meta.ponts`). `S.sonde(x, z, o, y)` et `S.hauteur(x, z, y)` : `y`, facultatif, est l’altitude de ce qui demande (centre
 de la roue, point de la caisse, caméra) ; sur l’emprise d’un pont, le tablier ne compte que si `y` est au-dessus de lui, ou moins de 60 cm dessous ; sans `y`, il n’existe pas. Ses parapets et
-ses piles sont des boîtes de `S.murs`, avec leurs altitudes. La fenêtre fine garde le lit de la rivière : on creuse des ornières dessous, jamais dessus.
+ses piles sont des boîtes de `S.murs`, avec leurs altitudes (`pont: true` ; `air: true` pour un parapet, qui n’a pas de pied au sol ; les mêmes dans `S.ponts[k].murs`), aux cotes de `quad-ponts.js`.
+Les trottoirs et le séparateur du pont large (`marches`, 12 cm) comptent dans sa chaussée, avec une rampe d’un mètre vingt à chaque bout.
+La fenêtre fine garde le lit de la rivière : on creuse des ornières dessous, jamais dessus. Qui roule, filme, laisse une trace ou de la poussière sur un tablier donne donc son `y`, sinon il voit le lit.
 
 Le détail ajouté au relief laser dépend de la nature : dalles et fissures du calcaire (5 à 15 cm), autant que la photo en montre, pierres, ornières le long des
 chemins (17 cm au plus dans la terre), mottes, rides de sable, galets. Une route goudronnée est remise à plat, en long et en travers : elle s’écarte du relief
-laser (`S.base`), se fier à `S.hauteur`. Graine fixe : même endroit, même bosse, partout et toujours. La nature change dans la fenêtre (terre et herbe
+laser (`S.base`), se fier à `S.hauteur`. Graine fixe : même endroit, même bosse, partout et toujours.
+Avec `fin`, le laser montre déjà tout ce qui mesure plus d’un mètre : le détail n’ajoute que le plus court, à la hauteur que la rugosité mesurée au même endroit laisse attendre. Dans la roche, une
+marche de plus de 15 cm d’un nœud à l’autre redevient une arête franche, et aucune roche semée ne se pose en travers. Au-delà de 45°, la roche est nue et casse en bancs ;
+la terre et l’herbe n’y tiennent plus que sur les vires. La nature change dans la fenêtre (terre et herbe
 au fond des fissures, pierres prises dans le sol) ; au-delà de 42° de pente, terre et herbe deviennent roche nue.
 
 ## 5. La conduite : `js/sim/quad-physique.js` → `GG.sim.quadPhysique` (pur calcul)
@@ -213,12 +229,15 @@ v = quadPhysique.creer(id, sol, {x, z, cap, vitesse, pression:'normale'|'basse',
                                                                     moins de calcul ; rien n’est tiré au hasard, donc pas de graine
 quadPhysique.aider(v, joueur, reglages, dt, ordres) → ordres        une fois par image
 quadPhysique.pas(v, ordres, dt)                                     sous-pas fixes (1/240 s ou mieux), dt 0..0,1
-quadPhysique.replacer(v, {x, z, cap, vitesse}) ; .redresser(v)      sur ses roues, sans à-coup
+quadPhysique.replacer(v, {x, z, cap, vitesse, y}) ; .redresser(v)   sur ses roues, sans à-coup ; y, facultatif : sur un pont, ou dessous (sans y : du même côté du tablier) ; redresser
+                                                                    se pose à côté si l’on n’y tient pas
 quadPhysique.accrocher(v, {x, y, z} | {vehicule:w}) → bool ; .decrocher(v)      treuil (le câble tire aussi l’autre véhicule)
+quadPhysique.toucher(v, w, retard) → bool                           avant pas, pour chaque véhicule proche : contact doux (§ 8.3)
 ```
 
 `joueur` = `{direction −1..1 (+ droite), gaz 0..1, freins 0..1, arriere:bool, mode:'2rm'|'4rm'|'bloque', blocageAr:bool, gamme:'H'|'L', treuil −1|0|1,
-penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre}` ; `ordres` a la même forme, après les aides, plus `parking`, `neutre` (bool) et `boite`.
+penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre, pousser:bool (en quad : il descend et pousse)}` ; `ordres` a la même forme, après les aides, plus
+`parking`, `neutre` (bool), `boite` et `dosage` (part gardée du frein arrière, 0..1 ; −1 : selon ce que l’arrière porte).
 `pas(v, null, dt)` : personne aux commandes, le véhicule freine et se tient. Les objets rendus et publiés sont toujours les mêmes : les lire, ne pas les garder.
 `reglages` = `{niveau:'assiste'|'normal'|'realiste', boite:'auto'|'manuelle'}`.
 
@@ -228,16 +247,17 @@ penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre}` ; `ordres
 v.x v.y v.z           origine du repère du véhicule (§ 2)     v.q {x,y,z,w}   v.v {x,y,z} vitesse du centre de gravité   v.w {x,y,z} rotation, repère caisse
 v.cap v.tangage v.roulis v.vitesse (m/s, vers l’avant) v.auSol (nombre de roues) v.air (s depuis le décollage) v.retourne (s passées couché ou sur le toit)
 v.roues[i] = {x,y,z centre (monde), course (m, + = comprimée, 0 = repos), braquage (rad), angle (rad), omega, charge (N), glisse −1..1+, derive (rad),
-              enfonce (m), contact:bool, nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
+              enfonce (m, vraie profondeur sous le sol d’origine), contact:bool, nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
 v.moteur = {tours, regime 0..1, charge 0..1, marche, noye 0..1}   v.boite = {rapport:'P'|'R'|'N'|'L'|'H'|1..5, gamme, ratio}
 v.transmission = {mode, avant:bool bloqué, arriere:bool bloqué, engage 0..1}
-v.pilote = {avant, cote, debout, appui (m, < 0 : ses jambes fléchissent), ejecte:bool}   v.treuil = null | {x,y,z, longueur, force (N), sens, tendu:bool}
+v.pilote = {avant, cote, debout, appui (m, < 0 : ses jambes fléchissent), ejecte:bool, apied 0..1 (descendu, il pousse)}
+v.treuil = null | {x,y,z, longueur (à vol d’oiseau), cable (déroulé ; plus long : il pend), force (N), sens, tendu:bool}   v.freins 0..1 (après les aides : les feux)
 v.eau = {profondeur, flotte 0..1}   v.evenements = [{t:'choc'|'saut'|'reception'|'touche'|'cale'|'noye'|'ejecte'|'retourne'|'plante', force, x,y,z, roue, duree}]
 v.conseil (§ 5.4)   v.effort −1..1 (ce que le guidon renvoie dans les mains)   v.racle 0..1 (le ventre ou l’arceau frotte)
-v.allure (m/s, en assisté : l’allure qui passe les prochains virages de la piste ; 40 : rien devant, 0 : hors piste)
+v.allure (m/s, en assisté : l’allure qui passe les prochains virages et les bosses de la piste ; 40 : rien devant, 0 : hors piste)
 ```
 
-Événements, `force` en m/s : `choc` et `touche` (la caisse), vitesse absorbée ; `reception`, vitesse d’enfoncement à l’arrivée (`duree` : secondes en l’air) ; `saut`, vitesse
+Événements, `force` en m/s : `choc` et `touche` (la caisse), vitesse absorbée, la même contre un rocher, un mur ou un tronc ; `reception`, vitesse d’enfoncement à l’arrivée (`duree` : secondes en l’air) ; `saut`, vitesse
 verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une jante talonne ou reçoit, −1 sinon. Une roue avance quand `angle` croît : dans le modèle,
 `rotation.y = −braquage`, `rotation.x = −angle`.
 
@@ -300,21 +320,28 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
   et il se retourne en arrière quelque part avant 50°.
 - Table basculante : le Sanglier bascule sur le côté entre 33 et 42°, plus tard si le pilote se penche vers l’amont.
 - **Croisement de ponts** (bosses alternées de 35 cm sur une montée de 8°, herbe, au pas) : bloqué en 2RM, bloqué en 4RM ouvert, **passe** avec le blocage avant.
-- **Marche** de 25 cm au pas (pierre posée sur la terre) : 2RM échoue, 4RM passe ; à 60 cm, personne ne passe.
+- **Marche** de 25 cm au pas (pierre posée sur la terre) : 2RM échoue, 4RM passe ; à 60 cm, personne au pas (la Tarasque, tout bloqué et en courte, y monte en insistant).
 - **Bourbier** de 10 m : 2RM s’y plante, gaz à fond en 4RM on s’enterre, en courte et en douceur on passe ; planté, le treuil sort de là.
 - Gué de 60 cm : passe ; 1,1 m : le moteur se noie. Tonneau à 40 km/h dans un dévers : le véhicule finit immobile et le dit (`v.retourne`).
+- Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
+- À plat et au sec, gaz à fond, personne ne s’enterre. Arrêté dans les pierres ou garé en pente, rien ne bouge. Deux quads de face à 20 km/h se repoussent, pilotes en selle.
+- Assisté, le pouce enfoncé du départ à l’arrivée : il reste sur la piste, ralentit avant une marche ou un passage défoncé, et finit à 20 km/h environ au bout de celle qui ne mène nulle part.
 - Même résultat à 30, 60 ou 120 images par seconde ; mêmes ordres, même trajectoire. Moins de 0,6 ms de calcul par image pour un véhicule.
 
 ### 5.4 Aides (`aider`)
 
-`assiste` : le pilote se penche seul (vers l’amont, vers l’intérieur du virage, debout dans les chocs), direction filtrée selon la vitesse, gaz modérés quand une
-roue s’emballe, maintien en pente, retournement évité si possible ; vitesse conseillée sur les pistes (`v.allure` : au-delà, ou s’il élargit alors qu’il braque pour y
-rester, le pouce se relève). `normal` : posture automatique, maintien en pente, gaz et freins bruts. `realiste` : rien, sauf la posture automatique tant que le joueur ne la
-prend pas en main. À ces deux niveaux, le guidon tourne d’autant moins que l’on va vite, sans empêcher la faute, et suit un peu l’arrière qui part, comme sous des bras : à
+`assiste` : le pilote se penche seul (vers l’amont, vers l’intérieur du virage, debout dans les chocs), direction filtrée selon la vitesse, et qui s’ouvre quand deux roues
+vont se lever, gaz modérés quand une roue s’emballe, maintien en pente, retournement évité si possible ; vitesse conseillée sur les pistes, d’après les virages, les bosses et ce que le terrain secoue, mais jamais pour un tremplin posé par le jeu (`v.allure` : au-delà, ou s’il
+élargit alors qu’il braque pour y rester, le pouce se relève, et l’on freine pour lui) ; quatre degrés de guidon le ramènent quand une roue va mordre dehors ; un coup de frein
+au bord d’un tremplin ou en l’air est oublié. `normal` : posture automatique, maintien en pente, freins bruts, sauf une touche quand un quad va passer par-dessus ; gaz retenus
+seulement avant le tête-à-queue, le trou ou la culbute ; guidon lâché, il file droit.
+`realiste` : rien, sauf la posture automatique tant que le joueur ne la prend pas en main. À ces deux niveaux, le guidon tourne d’autant moins que l’on va vite, sans empêcher la faute, et suit un peu l’arrière qui part, comme sous des bras : à
 40 km/h quatre degrés suffisent à se coucher, un téléphone incliné n’a pas cette finesse.
-Marche arrière, partout : à l’arrêt, frein relâché puis tenu une demi-seconde (aussitôt si l’on est planté à plat) ; le frein devient les gaz, les gaz arrêtent puis repartent.
+Marche arrière, partout : à l’arrêt, frein relâché puis tenu 0,4 s (aussitôt si l’on est planté à plat) ; le frein devient les gaz, les gaz arrêtent puis repartent ; 22 km/h au plus.
+Demander l’autre sens en roulant (`arriere`), c’est d’abord freiner.
 Le mode de transmission et la gamme restent **toujours** au joueur ; en assisté, une phrase et un bouton qui bat les conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
-`'bloque'`, `'L'`, `'H'`, `'2rm'`, `'treuil'` ou `'balancer'` (gaz une seconde en avant, une seconde en arrière) ; il dure trois secondes au moins, sauf s’il est suivi.
+`'bloque'`, `'L'`, `'H'`, `'2rm'`, `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan) ou `'pousser'` (planté sans treuil :
+bouton qui tient `pousser`, avec un filet de gaz) ; il dure trois secondes au moins, sauf s’il est suivi.
 
 `pas` avance par sous-pas fixes et garde le reste ; les champs publiés (`v.x`, `v.q`, roues) sont interpolés entre les deux derniers sous-pas : l’image ne tremble pas,
 quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`, ses objets sont réutilisés.
@@ -342,11 +369,14 @@ On allège dans cet ordre : résolution, herbe, distance des arbres, ombres. **J
 
 `monde.js` et `decor.js` ne changent pas d’une ligne. `quad-decor.js` prépare une copie superficielle de `donnees` : nœuds du relief à 32 m abaissés de 30 m
 à l’intérieur du carré (le bord reste, pour le raccord), végétation du carré refaite d’après ses propres bois, photos lointaines réduites (`donnees.image` enveloppé).
-Les maisons restent : une pour une, ce sont les murs de `S.murs`.
+Les maisons restent : une pour une, ce sont les murs de `S.murs`, annexes comprises (celles d’après `meta.nMaisons` s’ajoutent aux bâtiments du décor, `meta.caches` s’en
+retirent) : aucun mur invisible.
 Il ajoute ses propres niveaux dans `GG.sim.monde.qualites` et `GG.sim.decor.QUALITES` (`quad-eco`, `quad-normale`, `quad-haute`), crée le monde avec `sansDecor`,
 remplace `m.hauteur`, `m.normale`, `m.sol` et `m.vent` par le terrain fin à l’intérieur du carré (raccord sur les 40 derniers mètres), puis crée le décor avec les parties utiles
 seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte des bois en a, à leur vraie hauteur. Après `monde.maj` et `decor.maj`, ce que l’horizon cache
 (relief, maisons, arbres) s’éteint : une vallée ne paie pas le pays qui est derrière ses crêtes.
+Le ciel du monde commun est retouché de même, en mémoire et pour le quad seulement : cumulus moins nombreux et à base plate, nuit plus sombre et presque grise, pluie en trois volumes
+emboîtés (13, 26 et 52 m). Dès que `GG.sim.quadCiel.creer` existe, `quad-decor.js` n’y touche plus.
 
 ### 6.3 `js/sim/quad-decor.js` → `GG.sim.quadDecor`
 
@@ -357,66 +387,106 @@ D.habiller(mat, options)    brume, ombres du relief, des nuages et des arbres : 
 D.maj(dt, camera, sujet)    une fois par image, après la physique et S.fenetre.suivre (à la charge de la partie) ; appelle monde.maj, W.maj et E.maj
 D.roue(i, etat, vehicule)   nourrit poussière, boue, eau, cailloux et traces d’après v.roues[i]
 D.effet(nom, x, y, z, force, dx, dy, dz)      'poussiere' | 'boue' | 'eau' | 'cailloux' | 'fumee' | 'feuilles' | 'etincelles'
-D.phares(x, y, z, dx, dy, dz, force)          force : 0 éteints, 14 pleins phares                       D.stats()     D.detruire()
-D.preparer(x, z) → Promise  tout est net autour de ce point (attend E.prete, appelle E.vider) : avant chaque fondu d’ouverture ou de reprise
+D.phares(x, y, z, dx, dy, dz, force)          force : 0 éteints, 14 pleins phares ; le plein jour les noie de lui-même      D.stats()     D.detruire()
+D.preparer(x, z, camera) → Promise            tout est prêt autour de ce point, nuanceurs compilés : avant chaque fondu d’ouverture ou de reprise (voir plus bas)
 D.nature = n                à poser par la partie après quadNature.creer ; n.ombres(x, z, r), facultatif, est appelé avant de refaire les ombres proches
 D.ombresFixes()             les refait (arbre abattu, obstacle posé)         D.gabarit(demi-largeur, demi-longueur)    ombre douce sous la caisse
+D.alleger(n)                le téléphone peine : 1, un cinquième des triangles du sol en moins et des matières moins loin ; 2, un tiers ; 0, comme avant. En deux ou trois secondes, sans à-coup
 D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour les roches : qMatiere(…), décrite dans le fichier
 ```
 
 - `carte` : celle de `quadSol.decoder` ; à défaut, `sol.carte` ; sans l’une ni l’autre, `quad-decor.js` la décode une seconde fois (environ 5 s de perdues au chargement).
 - `D.monde.hauteur` est celle du sol fin. Loin du véhicule, préférer `S.base` : la hauteur fine y fabrique un bloc de sol à chaque question (trois cents fois plus lent).
 - Ombres des objets : `mesh.userData.fixe = true` (arbres, roches, murs) : carte d’ombres proche, refaite tous les neuf mètres ; `castShadow = true` seul : ombre fine du monde
-  commun, à chaque image (ce qui bouge). Jamais les deux.
+  commun, à chaque image (ce qui bouge). Jamais les deux. Ce qui bouge et arrive en cours de partie projette la sienne sous deux secondes (aussitôt après `D.preparer`) ; sa
+  `boundingSphere` doit être juste : hors du rectangle que couvrent ces boules, le sol ne lit pas la carte d’ombres.
+- `D.preparer(x, z, camera)` attend la fenêtre fine, la lumière, `E.prete`, les arbres lointains et `n.preparer` (si `D.nature` est posé), appelle `E.vider`, compile les nuanceurs de tout ce qui
+  se dessine ou porte `userData.bientot = true` (encore caché, utile bientôt), puis rend une image de deux points de côté dans un coin de la toile. À appeler **derrière un rideau opaque**, véhicules
+  et pilote dans la scène, `D.nature` posé, caméra en place, avant l’ouverture et après toute reprise plus loin : trois secondes environ, dix-huit au plus. Sans lui, la première image compile tout.
+  La partie peut garder sa boucle sous le fondu (`D.maj` et le rendu à chaque image) : le travail se fait de même, et ses images remplacent celle de deux points. Un second saut prend la suite du premier.
+  Compté : 1 250 questions du moteur à la carte graphique sous le rideau, aucune ensuite, ni à la première image, ni à la première poussière, ni en roulant. Aucun programme ne reste à finir.
+- Contexte perdu : rien ne se rattrape sur place. Quand l’écran commun rend la main, `D.detruire()`, puis `quadDecor.creer(…)` un cran plus léger, nature et modèles recréés, `D.preparer`, sous le
+  rideau, comme le fait `avion-jeu.js`.
 - `D.monde.quad {uniformes, couvert, matieres, glsl}`, pour les nuanceurs maison. `couvert.x` et `couvert.y` (230 et 330 m) : entre ces distances, les bois passent des modèles
   de la nature au relief du sol et aux arbres lointains du décor commun ; `quad-nature.js` les règle (ces deux nombres seulement) sur la portée de ses arbres. Tant que
   `D.nature` n’est pas posé, les arbres lointains commencent dès soixante mètres.
 - Sol : un seul appel, des carreaux de 16 × 16 mailles choisis par un arbre de carrés ; pas de 12,5 cm autour du véhicule, 32 m au bord du carré ; hauteurs de la fenêtre fine
-  au centre, du relief à 1 m ensuite.
+  au centre, du relief à 1 m ensuite : cailloux et ornières ont leur vrai relief jusqu’à treize à dix-huit mètres du véhicule, puis seule la matière les rappelle. Décodée avec `fin` (§ 3.4), la carte
+  donne au lointain ses natures au mètre (`carte.natureFine`) et ses hauteurs mesurées : rien ne change plus de matière quand on approche ; sans `fin`, natures à 2 m et relief lissé.
 - Matières : textures photographiques CC0 en tableau, mélange par la hauteur, projection à deux axes sur les parois, teinte et grandes taches prises à la photo aérienne.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
+  La teinte moyenne de chaque nature est propre à chaque carte (`TEINTES`, dans le fichier, relevées sur la photo) : hors des pistes, le pays est deux à quatre fois plus sombre qu’elles.
+- Pistes : l’image les lit sur leur tracé (`carte.P`), jamais dans la grille des natures. Bord net à toute distance ; goudron au bord cassé, un demi-mètre d’accotement, bandes polies, reprises et
+  ligne axiale usée (chaussées de plus de 4,90 m) ; bande d’herbe au milieu des chemins de terre ; teinte prise à la photo le long de l’axe.
 - Lumière : la part éclairée d’une ombre est relevée comme le fait un téléphone (`qOeil`, `qCiel`), sur le sol et sur tout ce qui est habillé ; au-delà de 900 m, celle du monde commun.
+- Exposition : `D.maj` règle seule `renderer.toneMappingExposure`, d’après le lieu, l’heure et le temps (1,4 à 1,6 au soleil, 2 à 2,5 le soir et la nuit, 2,7 sous la pluie de l’après-midi, 3 au
+  crépuscule) : la partie n’y touche pas.
+- Économie : ni carte d’ombres proche, ni ombre fine du véhicule ; sa silhouette (caisse, châssis, roues, pilote ou arceaux) est calculée dans la matière du sol, d’après `D.gabarit` et le cap du `sujet`.
+- Autres machines : la carte d’ombres fine ne couvre que douze mètres autour du joueur. Au-delà, et partout en économie, l’ombre des cinq machines les plus proches de la caméra (à moins de 140 m) est
+  calculée de même, relais sans à-coup compris. Rien à appeler : il suffit que leur groupe, nommé `machine <id>` comme le fait `quad-modeles.js`, soit posé directement dans la scène. Un fantôme n’en a pas.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
-- Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {stats(), detruire()}`, créé par `quad-decor.js` (rien sans `meta.ponts`) : tabliers,
-  piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, ombre `fixe`, 6 appels et 6 000 triangles au plus pour les deux.
+- Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
+  normale, 36 à 89 appels, 170 000 à 362 000 triangles (sol : 57 000 à 70 000, 80 000 au plus en roulant), 56 à 58 et 66 à 68 Mo (le § 6.1 en prévoyait 45 et 60), 13 à 15 lectures de texture par point ;
+  économie, 34 à 50 appels, 151 000 à 192 000 triangles, 31 et 56 Mo, 10 lectures ; haute, 86 à 94 appels, 450 000 à 530 000 triangles, 72 et 101 Mo, 13 à 15 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+- Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {plans, objets, stats(), detruire()}`, créé par `quad-decor.js` après les effets (rien sans
+  `meta.ponts`) : tabliers, piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, raccordée au sol sur quatre mètres à chaque bout comme dans `S.sonde`. Un appel par
+  pont, 5 600 triangles pour les deux (6 000 au plus) ; ombre `fixe` de près, inscrite au loin dans la carte d’ombres du terrain. `quadPonts.plan(pont)` (calcul pur) donne piles, culées, baies, `murs` et
+  `marches` `[[d0, d1, hauteur]…]` : les trottoirs, 12 cm au-dessus de la chaussée, d mètres à droite de l’axe. Le fichier se charge avant `quad-decor.js` : listes de `charge.js` et de `sw.js`.
 - Eau, poussière, boue, gerbes, fumée : `js/sim/quad-effets.js` → `GG.sim.quadEffets.creer({THREE, renderer, scene, monde, sol, habiller, fenetre:W, qualite}) → E`
   (`E.maj(dt, camera, sujet)`, `E.roue(i, etat, vehicule)`, `E.effet(…)`, `E.stats()`, `E.detruire()`), créé et appelé par `quad-decor.js`. Eau : surface à la hauteur donnée
-  par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, gerbes et rides sous les roues. En plus : `E.prete` (Promise, à attendre avant de
-  lever l’écran de chargement : environ une seconde de préparation) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir 35 cm au moins
-  au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`.
+  par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, gerbes et rides sous les roues ; elle reflète ciel, rives, véhicule du joueur et pont le plus proche, et se
+  fond au bord de la carte dans la photo ou dans le lac commun. En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
+  nuanceurs de l’eau et des grains compilés ; faire suivre de trois images sous le rideau, ici comme après `E.vider()`) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir
+  35 cm au moins au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`. Traces, gravillons et
+  gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
 
 ### 6.4 La nature : `js/sim/quad-fenetre.js` et `js/sim/quad-nature.js`
 
 ```
 quadFenetre.creer({THREE, renderer, sol}) → W        la fenêtre fine sur la carte graphique, partagée par le sol et la nature
-W.tH (R32F 512², hauteur)  W.tN (RGBA8, comme F.N)  W.tT (R8, nature)     tores : texel (i & 511, j & 511) = point (i, j) compté depuis (x0, z0), pas 12,5 cm
-W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (coin i, j, validité)}   W.maj(ms) → blocs envoyés   W.detruire()
+W.tH (R32F 512², hauteur)  W.tN (RGBA8, comme F.N)  W.tT (RG8 : nature, tassement)     tores : texel (i & 511, j & 511) = point (i, j) compté depuis (x0, z0), pas 12,5 cm
+W.uniformes {uFenH, uFenN, uFenT, uFenO (x0, z0, pas, 512), uFenC (coin i, j, validité)}   W.maj(ms) → blocs envoyés (1 ms au plus ; ms ≥ 50 : tout, d’un coup)   W.octets   W.detruire()
 
-quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite, fenetre:W}) → Promise<n>
-n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (l’herbe et les buissons se couchent sous les roues)   n.stats()   n.detruire()
+quadNature.creer({THREE, renderer, scene, monde, sol, paquets, habiller, qualite, fenetre:W, x, z, progres}) → Promise<n>        x, z : départ (facultatif)
+n.maj(dt, camera, sujet)   n.pousser(x, z, r, force)  (à chaque image, une fois par roue : l’herbe et les buissons s’y couchent)   n.groupe   n.detruire()
+n.preparer(x, z) → Promise (tout ce qui est proche de ce point)   n.ombres(x, z, demi) (appelé par le décor)   quadNature.formes(tampon de nature/roches.bin) → `formes` de quadSol.creer
+n.stats() → {appels, triangles, detail, plantes, imposteurs, hauts, omis, caches, roches, herbe, ombres, attente, pagesLibres, perdues, echelle, ms, mo, detailMo, portrait}
+             triangles sans les ombres ; mo : textures, en Mo ; omis et perdues doivent rester à 0 (une liste ou la mémoire des plantes déborderait)
 ```
 
-Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, fondus sans saut ; au loin, des images
-(imposteurs) fabriquées au chargement à partir des mêmes modèles. Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de
-normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
+Ordre : `quadSol.creer` (avec `formes`), `S.objets` posés, `quadDecor.creer`, `quadNature.creer` (elle lit `D.monde.quad` et `D.fenetre`), `D.nature = n`. À chaque image, `n.maj` avant
+`D.maj`. Une reprise plus loin : `n.preparer` puis `D.preparer`. Des obstacles posés plus tard sont vus aussitôt (appeler `D.ombresFixes()`), mais leur bois n’a pas de photo.
+Mesuré (éco ; normale ; haute) : 9 appels au plus ; 9 000 à 43 000, 32 000 à 92 000 et 71 000 à 93 000 triangles ; 12,2, 13,2 et 13,6 Mo de textures. Les images des plantes, leurs portraits et le
+relief des roches sont serrés au chargement, sur le téléphone même (ETC2 et EAC, après un essai pour de vrai) : quatre fois moins de mémoire, rien de plus à télécharger. Sinon, les mêmes en clair : 28 Mo.
 
-- `nature/roches.bin` : `meta.roches [{id, nature, matiere, dessin, a, b, c (m), boite, niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2 (octaèdre d’axe z), `uv` u16×2,
+Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, puis des portraits (quatre de côté, huit en miroir, et un d’en haut)
+pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en 0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et entre l’œil et le véhicule, les feuillages s’ouvrent ; les troncs restent.
+Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
+Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort selon le massif, l’altitude et la taille (`PAYS`, en tête de quad-nature.js : une carte de plus y voudrait sa table).
+`CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
+En éco, sans carte d’ombres, l’ombre du véhicule sur l’herbe et les plantes se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor.
+
+- `nature/roches.bin` : `meta.roches [{id, forme, nature, matiere, dessin, a, b, c (m), boite, niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2 (octaèdre d’axe z), `uv` u16×2,
   `ix` u16 (compté depuis `v`), rangées par plans comme au § 3.2 ; `empreintes` u8 32² par roche (`empreinte` : son rang ; ligne = z, colonne = x ; 0 : hors de la roche ; 255 : sommet).
   `boite [x0, y0, z0, x1, y1, z1]` : ce que valent 0 et 65 535 de `pos`, en mètres, à la taille naturelle a × b × c. Le pied est à y = 0 ; le dessous, fermé et plat, descend un peu
   plus bas. Un objet `forme` de A × B × C se dessine à l’échelle (A/a, B/b, C/c), tourné de −cap autour de y. `formes[k] = {nature, a, b, c, n:32, h}`, dans l’ordre de `meta.roches`.
   `matiere` : la nature dont la roche porte le carreau (un galet, nature 4, porte le calcaire : couvert de l’image d’autres galets, il aurait l’air d’un béton).
-  `dessin` : part des écarts de couleur de ce carreau à garder autour de sa moyenne (1 ; galet 0,45 : au-delà, il paraît moisi).
+  `dessin` : part des écarts de couleur de ce carreau à garder autour de sa moyenne (calcaire 0,7, rhyolite 0,9, galet 0,45 : au-delà, il paraît moisi).
+  Vingt fiches pour seize roches : plusieurs fiches peuvent avoir les mêmes `niveaux` ; `forme` nomme la roche, `nature` dit de quel pays est la fiche. Leur **ordre** règle ce que l’on voit : le sol tire
+  une fiche au hasard, puis avance jusqu’à la première du pays. Les rangs 2, 3 et 4 (arrondie, usée, dalle) servent aux missions : ne pas les déplacer. Les lames du lapiaz (`lames-a`, `lames-b`,
+  `lame`) s’allongent le long de x : pour les coucher dans les diaclases, `cap` = direction des fentes − 90°.
   Image grise `nature/roches.webp`, 2 048² en quatre quarts : normale x, normale y ; dessous, creux (1 : ouvert) et hauteur. `uv` : dans un quart, depuis le coin haut gauche.
   Normale du repère (u, v, N) commune aux trois niveaux, y vers le **haut** de l’image, donc vers −v ; `n.xy = (2v − 1) × meta.image.normale` ; hauteur (m) = `(v − 0,5) × meta.image.relief × max(a, c)`.
-- `nature/plantes.bin` : `meta.plantes [{essence, variantes:[{nom, h, r (m), teinte:[r, v, b], boite, niveaux:[{v, nv, i, ni}]}]}]` ; `pos`, `nor`, `uv`, `ix`, `boite` : comme les roches,
-  pied du tronc en (0, 0, 0), y vers le haut, `uv` sur toute l’image ; `h`, `r` : cime et demi-largeur du feuillage visible, les mêmes aux trois niveaux. Prendre la variante dont `h` est la
-  plus proche ; échelle h voulue / h, en largeur aussi, ramenée vers r voulu / r sans étirer de plus de 20 % (serré à la largeur d’un sylvestre, un parasol n’en est plus un) ;
-  `vie` u8×2 par plans : souplesse au vent (0 au pied, 1 au bout des rameaux), ombre propre (part de ciel vue).
+- `nature/plantes.bin` : `meta.plantes [{essence, variantes:[{nom, h, r (m), teinte:[r, v, b], bois:[r, v, b], boite, niveaux:[{v, nv, i, ni}]}]}]` ; `pos`, `nor`, `uv`, `ix`, `boite` : comme les
+  roches, pied du tronc en (0, 0, 0), y vers le haut, `uv` sur toute l’image ; `h`, `r` : cime et demi-largeur du feuillage visible. Échelle : h voulue / h ; en largeur, r voulu / r, entre 0,65 et 1,5 fois
+  la hauteur. Les niveaux moyen et lointain des arbres et des buissons à rameaux n’ont que leur bois : `tailler`, dans quad-nature.js, y remet au chargement de vrais rameaux du niveau proche, moins
+  nombreux et plus grands. `vie` u8×2 par plans : souplesse au vent (0 au pied, 1 au bout des rameaux), ombre propre (part de ciel vue).
   Couleur `nature/plantes.webp`, 1 024 × 2 048 ; détourage `a = (alpha − p) / (1 − p)`, `p = meta.plancher` (0,25 : l’alpha n’est jamais nul, les couleurs étalées sous les bords survivent
-  à la prémultiplication). `nature/plantes-relief.webp`, grise, quatre quarts de 512 × 1 024 : normale x, normale y (vers le haut de l’image), translucidité (< 0,08 : bois ; `teinte` ne
-  colore que le reste), rugosité. `meta.carreaux {nom:[x, y, l, h]}` en points : réduire l’image carreau par carreau, en gardant la part de points où `a` > 0,5, sinon les pins fondent au loin
-  et les chênes tournent au carton. La normale des feuillages est celle du houppier : ne pas la retourner sur l’envers des plaques ; estomper une plaque vue par la tranche
-  (`a × smoothstep(0,18 ; 0,48 ; |n·v|)`, n : normale du triangle). r159 recopie `map`, `alphaTest` et `side` de la matière dans la matière d’ombre : lui donner un `alphaTest`, sinon l’ombre est pleine.
+  à la prémultiplication). `nature/plantes-relief.webp`, grise, quatre quarts de 512 × 1 024 : normale x, normale y (vers le haut de l’image), translucidité (< 0,08 : bois, que
+  `bois` colore ; `teinte` colore le reste), finesse (1 : aiguilles et brins ; 0 : larges feuilles ; aussi la liste `meta.doux`). `meta.carreaux {nom:[x, y, l, h]}` en points, `meta.metres` : largeur vraie des
+  écorces, `meta.moyennes` : couleur des herbes. Réduire l’image carreau par carreau, en gardant la part de points où `a` > 0,5 et en ravivant opacité et couleur (`reduire`), sinon les pins fondent au loin et
+  les chênes tournent au carton. La normale des feuillages est celle du houppier : ne pas la retourner sur l’envers des plaques ; une plaque vue par la tranche se clairsème feuille après feuille.
+  r159 recopie `map`, `alphaTest` et `side` de la matière dans la matière d’ombre : lui donner un `alphaTest`, sinon l’ombre est pleine.
   Aux niveaux moyen et lointain, lire dans la carte d’ombre l’ombre des autres, pas la sienne (de grandes plaques s’y ombreraient en polygones noirs ; l’ombre propre est déjà dans `vie`) :
   `vDirectionalShadowCoord[i].z -= 2 r / (far − near) × min(1, 3 × souplesse)` dans le nuanceur de sommets ; le tronc garde ainsi l’ombre du houppier.
   Leur feuillage garde alors `min(1, 0,3 + 0,8 × n·l)` du soleil direct : sans cela, il est 15 à 30 % plus clair qu’au niveau proche et le passage se voit.
@@ -424,15 +494,17 @@ normales et de creux. L’herbe rase est semée par la carte graphique, d’apr�
 ### 6.5 Modèles : `data/quad/vehicules/<id>.bin` (GGP1) et `js/sim/quad-modeles.js` → `GG.sim.quadModeles`
 
 ```
-quadModeles.creer(id, {THREE, paquets, habiller, qualite, couleur, pilote:bool, passager:bool, loin:bool}) → m
-m.groupe   m.maj(v, dt)   m.phares(k)   m.salir(boue 0..1, poussiere 0..1)   m.reperes {oeil, casque, treuil, phares…}   m.octets   m.detruire()
+quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote:bool, passager:bool, loin:bool, fantome:bool|'#rrggbb'}) → Promise<m>
+m.groupe   m.maj(v, dt, camera)   m.phares(k)   m.freins(k|null)   m.salir(boue 0..1, poussiere 0..1, terre [r, v, b])   m.mouiller(pluie 0..1)   m.vue('pilote'|'dehors')
+m.pousser(k)   m.reperes {oeil, casque, treuil, phareG, phareD…}   m.monde(nom, sortie)   m.regard   m.compiler(camera, scene) → Promise   m.octets   m.stats()   m.detruire()
 ```
+`sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. Le détail est en tête du fichier.
 
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
 (ou `bras_k`, ou `brasAr` pour un pont rigide), `amortoHaut_k`, `amortoBas_k`, `ressort_k`, `biellette_k`, `cardan_k` ; `treuil`.
 Sections : `pos` u16 ×3 (dans `meta.boite`), `nor` u8 ×2 (octaèdre), `uv` u16 ×2, `os` u8, `liv` u8 (part de la couleur de livrée), `met` u8 (métal),
-`lum` u8 (0 rien, 1 phares, 2 feux arrière, 3 écran), `ix` u16, et les mêmes suffixées `L` pour le modèle de loin.
+`lum` u8 (0 rien, 1 phares, 2 feux arrière, 3 écran), `ix` u16, et les mêmes suffixées `L` pour le modèle de loin ; de près seulement, `mat` u8 (le grain, ci-dessous).
 `meta` : `{id, boite, pieces:[{nom, parent, pivot:[x,y,z], axe:[x,y,z], bout:[x,y,z], sur}], reperes:{mainG, mainD, piedG, piedD, assise, oeil, treuil, phareG, phareD, feuG, feuD…},
 lots:[{materiau:'plein'|'verre', debut, n}]}`, tout dans le repère du véhicule au repos. `axe` : charnière ; `bout` : l’autre attache au repos (rotule d’un triangle, bas d’un
 amortisseur, croisillon extérieur d’un cardan) et `sur` la pièce qui la porte. L’image oriente chaque pièce de son pivot vers son bout : bras, amortisseurs et cardans suivent la roue.
@@ -446,24 +518,70 @@ des v, z reconstruit, repère tangent par dérivées (`perturbNormal2Arb`), piè
 `cinematique` `{av, ar}` : lignes `[course, dx, carrossage]` qui gardent les bras à leur longueur ; moyeu droit = déplacé de (dx, course), tourné de `carrossage` autour de z, puis
 braqué autour de son `axe` ; à gauche, dx et carrossage changent de signe. Les `axe` montrent la droite ou le haut : tourner de −`angle` (roues) et de −`braquage` (moyeux avant,
 guidon). `ecran` : centre et demi-côtés de l’afficheur. La règle écrite noir sur blanc : `poser()` dans `outils/quad/atelier.py`.
+Grain de près, commun à toutes les machines (sans lui, le modèle reste juste) : `vehicules/grain.webp`, planche grise de quatre colonnes (plastique, cuir, fonte, gomme) et trois
+rangs (normale x, normale y, rugosité ; repos à 128), un carreau = 80 mm. `mat` = 0 : lisse ; sinon colonne (mat − 1) mod 4, répétée 8 · 2^(⌊(mat − 1) / 4⌋ / 3) fois par unité d’`uv`.
+À lire dans une texture à couches qui se répète, avec ses réductions : normale xy += (v − 128) / 127, rugosité += (v − 128) / 254, fondu entre 3 et 7 m.
 Pilote : `pilote.bin`, maillage à 20 os (quatre poids par sommet), posé par cinématique inverse : mains aux poignées, pieds aux repose-pieds, bassin selon
-`v.pilote`, tête qui garde l’horizon. Triangles : quad 24 000, buggy 30 000, pilote 9 000 ; de loin 3 000 et 1 200.
+`v.pilote`, tête qui garde l’horizon. Triangles : Sanglier 29 000, petits quads 22 000, buggy 30 000, pilote 9 000 ; de loin 3 000 et 1 200.
 Ses sections et ses cartes se lisent comme celles d’un véhicule ; `os` et `poids` : u8 ×4 chacun, par plans (poids / 255, de somme 1). Repère du pilote : origine à l’assise, x à droite,
 y en haut, avant vers −z. `meta` : `{os:[{nom, parent, tete, bout, repos}], prises:{mainG, mainD:{p, axe}, piedG, piedD, oeil, casque:{p}}, lots:[corps, casque, sac]}`, dans la posture de
 référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quaternion [x, y, z, w] du repère de l’os (x charnière, y le long de l’os) ; `axe` : celui de la poignée, vers l’extérieur.
 Un os posé est (q, t) : sommet = Σ poids · (q · (x − tete) + t). Tout se dessine sur deux faces ; le lot `casque` (et tour de cou) se cache en vue du pilote, le lot `sac` dans un baquet.
-La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin) dans `outils/quad/pilote.py`.
+La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin, au buste et aux `coudes` : 0 ils tombent le long du
+corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py`. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
+`meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 5 cm en
+arrière de `oeil`, 32° vers le bas, champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col.
 
 ## 7. Commandes et affichage
 
 - Direction : téléphone incliné comme un guidon (réglage d’office) ou pouce gauche. Pièces communes `commandes.js` et `inclinaison.js`, type `voiture`.
 - **Gaz et frein progressifs** : le doigt posé sur la pédale commune dose par sa hauteur (`quad-jeu.js` lit la position du doigt sur l’élément de `commandes.js`).
 - Marche arrière : à l’arrêt, relâcher puis tenir le frein une demi-seconde.
-- Boutons (48 px au moins) : transmission `2RM → 4RM → BLOC`, gamme `H / L`, treuil (visible quand il sert), vue, pause. Le blocage arrière du buggy vient avec `BLOC`.
+- Boutons (48 px au moins) : transmission `2RM → 4RM → BLOC`, gamme `H / L`, treuil (visible quand il sert ; l’ancre proposée est à moins de 15 m, la portée du câble) ou, sans treuil, « Pousser »
+  (le pilote descend ; il remonte tout seul), vue, pause. Le blocage arrière du buggy vient avec `BLOC`.
 - Posture : automatique ; en réaliste, l’avant-arrière du téléphone peut la commander (réglage).
 - Affichage, verre sombre, coins et bords seulement : vitesse, rapport, mode ; **inclinomètre** (roulis, tangage, seuil qui rougit) ; **quatre roues** qui
   s’éclairent quand elles patinent ou décollent, avec les blocages dessinés ; flèche et distance du prochain passage ; un seul message à la fois, en haut.
-- Vues : poursuite, franchissement (basse, près des roues), pilote, dessus.
+- Vues : poursuite (au pas, en courte, elle descend d’elle-même près des roues), franchissement (basse, trois quarts arrière), pilote ; vue de dessus : la carte (§ 7.2), depuis la pause.
+
+### 7.1 Le son : `js/sim/quad-sons.js` → `GG.sim.quadSons` (tout est calculé, aucun fichier audio)
+
+```
+quadSons.preparer(id | [ids]) → Promise      fabrique les sons par tranches de quelques millisecondes : à lancer pendant le chargement
+Q = quadSons.creer({sons, vehicule, passager, sol, heure, meteo, volume})      sons : l’objet de GG.sim.sons.creer()
+Q.maj(v, dt, camera)      une fois par image ; lit tout dans l’état de la physique (§ 5), v.evenements compris (ne pas les redire par Q.evenement)
+Q.autre(k, w, camera)     moteur d’un autre joueur, k de 0 à 7, après maj ; w de la forme de v ; null : il est parti
+Q.jouer(nom, {volume, hauteur, pan, delai})   quadSons.noms : 'crabot', 'verrou', 'levier', 'relais', 'porte', 'pierre', 'cloche'…
+Q.reglages({heure, meteo, volume, ambiance})   Q.pause(oui)   Q.detruire()   quadSons.rendre(scene, secondes) → Promise<AudioBuffer> (essais)
+```
+
+Un moteur = des suites d’explosions calculées une à une, dans un pot fixe (filtre à convolution) : la hauteur monte avec les tours, pas la taille de l’échappement. Un sol = une
+pluie de grains propre à sa nature (colonne `son` de `NATURES`). En régime, aucun nœud n’est créé : seuls en lancent un les faits, le pneu qui prend une arête et la boucle qui se réveille. À allure constante le moteur s’efface peu à peu ; à
+l’arrêt, le lieu revient (vent, cigales, oiseaux, rivière selon sa distance, sonnailles sur le plateau). Un nouvel événement de la physique est ignoré sans erreur : l’ajouter dans `fait`.
+
+### 7.2 La carte : `js/sim/quad-carte.js` → `GG.sim.quadCarte`
+
+```
+C = quadCarte.creer({sol:S, table})   C.pret → Promise   C.avancement 0..1      le fond se calcule seul, par tranches ; on peut dessiner aussitôt
+C.dessiner(canevas, vue) → true si rien ne manque       vue {x, z, echelle, densite, cap, vehicule {x, z, cap}, cible, repere, portes, ligne, avance, trace, nTrace, autres, marges}
+C.toucher(px, py, canevas, vue) → {x, z}                C.cadrer(vue, points, canevas)      règle x, z et echelle pour tout montrer
+C.mener(canevas, vue, {point, surPose, surVue}) → {redessiner(), aller(x, z, echelle), fermer()}      les doigts : glisser avec élan, pincer, toucher bref = surPose({x, z})
+C.reposer()   (la carte se ferme : rend ses images)     C.detruire()
+```
+
+`echelle` : mètres par point d’écran, de 0,3 (de tout près) à 7 (le carré entier) ; `densite` : vrais points par point (2) ; `marges` {g, d, h, b} : bords pris par des boutons.
+`portes` = `M.passages`, `ligne` = `M.ligne`, `avance` = mètres faits dessus, `trace` = `[x, z, x, z…]` avec `nTrace` nombres. La dernière vue est redessinée d’elle-même tant que des feuilles
+manquent : modifier l’objet, puis rappeler `dessiner`. Courbes tous les 10 m, une sur cinq grasse et cotée ; les chevrons pointent vers le haut de la côte.
+
+### 7.3 La partie : `js/sim/quad-jeu.js` → `GG.sim.quadJeu` (`lancer(o)`, § 8.1 ; `oublier()` rend le terrain gardé quatre minutes en réserve)
+
+- Les machines sont dans une liste : `jeu().machines [{role:'moi'|'panne'|'rival'|'ami'|'fantome', id, nom, v, m, F}]`, la mienne d’abord ; `v` se lit comme au § 5, `m` comme au § 6.5. Ce que l’on y
+  ajoute est animé, entendu (`quadSons.autre`) et heurté : la partie appelle seule `quadPhysique.toucher`, deux à deux, avant `pas` (`retard`, `loin` : un ami, sur son téléphone).
+- Une image : commandes → `aider` → contacts → `pas` → fenêtres fines du sol → mission → caméra → modèles, nature, décor → sons → affichage → rendu. Un saut de place passe par `sauter` :
+  voile de 0,35 s, `D.preparer` et `n.preparer` avant de le lever. Les fenêtres se partagent un brouillon : une seule avance par image, la mienne d’abord, puis celles des autres machines.
+- Un conseil (§ 5.4) fait battre son bouton. Rien où accrocher le câble, ou dix secondes à pousser pour rien : c’est « Repartir » qui bat.
+- Tout message passe par `H.toast(texte, genre)`, genres `geste, etat, refus, aide, or, long, mal, compte` ; `H.obei(quoi)`, `H.tait(quoi)` retirent un texte qui n’est plus vrai.
+- Essais : `GG.sim.test` (`etat, avancer(s), commander(fn), camera(nom), aller(x, z, cap), geler(oui), jeu(), finir()`) et `tests/browser/test_quad_messages.js`.
 
 ## 8. Missions, sorties libres, progression
 
@@ -471,7 +589,13 @@ La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote
   phrases], minutes, conseil, lieu, ici:[x, z] (mètres depuis le coin nord-ouest : le point sur la carte du menu)}]`, plus `avec:[véhicules]` (à charger aussi), `chrono` et
   `permis:[véhicules]` (parcours ouverts aux chronos). Seuils, minutes et objectifs chiffrés s’y règlent d’après les vrais tracés.
 - Tracés, obstacles et règles dans `js/sim/quad-missions.js`, pur calcul, avec les mêmes identifiants, essayés dans Node par un pilote simulé
-  (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission**.
+  (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission** par les seules commandes d’un joueur. Son temps fait foi : l’or à 1,08 fois ce temps, l’étoile de temps à 1,3 fois.
+- **Le sol, la conduite, les roches ou une mission ont changé** : `node tests/outils/pilote-quad.js recaler -p2` (quelques minutes) revérifie lignes, portes et reprises, fait rouler le pilote, récrit
+  les temps (`TEMPS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
+- Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
+  `M = creer(id | {libre}, S, {vehicule})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
+- Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.
+- À l’arrêt, un frein tenu passe la marche arrière (§ 5.4). Qui conduit par programme passe son ordre à `quadMissions.tenir(v, joueur)` juste avant `aider`.
 - Trois étoiles = trois objectifs montrés avant de partir ; la première est toujours « Mission accomplie ». Échec doux, reprise immédiate au dernier passage.
 - Sortie libre : terrain, véhicule, couleur, départ, heure, temps ; chronos avec fantôme ; « Chacun son tour » pour jouer à plusieurs sur un seul téléphone.
 - `localStorage['gg-quad']` : `{m:{id:{e:[0|1,0|1,0|1], s (réussites), t, n}}, chronos:{parcours:{t, v, f, q (qui), d:{véhicule:t}}}, reglages, libre, couleurs:{véhicule:'#rrggbb'}, chrono,
@@ -480,7 +604,7 @@ La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote
 | Chapitre | Missions (id : nom, terrain, véhicule) |
 | --- | --- |
 | `ecole` École 4×4 | `premiers-tours` : Premiers tours, barnabe, grillon · `quatre-roues` : À quatre roues, barnabe, sanglier · `gamme-courte` : Courte et doucement, barnabe, sanglier · `ponts-croises` : Les ponts croisés, barnabe, sanglier · `treuil` : Au bout du câble, esteron, sanglier |
-| `franchir` Franchissement | `lapiaz` : Le lapiaz, barnabe, sanglier · `escalier` : L’escalier de pierre, barnabe, tarasque · `pierrier-rouge` : Le pierrier rouge, esterel, sanglier · `gue` : Le grand gué, esteron, sanglier · `bourbier` : Le bourbier des Iscles, esteron, tarasque |
+| `franchir` Franchissement | `lapiaz` : Le lapiaz, barnabe, sanglier · `escalier` : L’escalier de pierre, barnabe, tarasque · `pierrier-rouge` : Le pierrier rouge, esterel, sanglier · `gue` : Le grand gué, esteron, sanglier · `bourbier` : Les bourbiers du lac, esteron, tarasque |
 | `randonnee` Randonnée | `tour-plateau` : Le tour du plateau, barnabe, sanglier · `balcon` : Le balcon sur la mer, esterel, grillon · `remontee` : La remontée de l’Estéron, esteron, tarasque · `nuit-monges` : Nuit au col des Monges, esterel, sanglier |
 | `chronos` Chronos | `speciale-barnabe`, `speciale-esterel`, `speciale-esteron` : une spéciale par terrain, sauterelle ou tarasque · `rivaux` : Trois contre la montre, esterel, sauterelle |
 | `secours` Coups de main | `depannage` : Le buggy en panne, esteron, sanglier · `berger` : Le foin du berger, barnabe, sanglier · `citerne` : La citerne des pompiers, esterel, tarasque · `colis` : Le colis de Nougueiret, barnabe, sauterelle |
@@ -541,7 +665,8 @@ E.envoyer(v)              une fois par image ; n’écrit au réseau que quand i
 E.lire(id, w) → w         l’état à afficher maintenant pour ce joueur, de la même forme que v (§ 5) : modèles, effets, sons et contacts le lisent comme un véhicule ; w.present 0..1
 E.dire(genre, donnees)    'geste' | 'klaxon' | 'cable' | 'porte' | 'arrivee' | 'tour'      E.sur(f)   f(genre, id, donnees)
 E.classement [{id, nom, temps, penalites, etat}]   E.quitter()
-quadPhysique.toucher(v, w)                   avant `pas` : contact doux avec un autre véhicule (les deux caisses et les pneus) ; ne pousse que v
+quadPhysique.toucher(v, w, retard)           avant `pas` : contact doux avec un autre véhicule (les deux caisses et les pneus) ; ne pousse que v ; retard (s, facultatif) : l’âge de ce que
+                                             l’on sait de w (celui de l’affichage), rattrapé d’après sa vitesse
 quadPhysique.accrocher(v, {vehicule:w})      marche aussi quand w vient de E.lire : chaque téléphone calcule le même câble et n’applique que sa moitié
 ```
 
@@ -594,4 +719,4 @@ GG.sim.quadCharge.jeter({carte, vehicules, chemin}), .effacer() → Promise ; .p
 | `js/sim/quad-missions.js`, `js/sim/quad-jeu.js` (préfixe `qj-`), `js/sim/quad-carte.js`, `js/sim/quad-sons.js`, `js/sim/quad-charge.js` | partie, affichage, carte, sons, chargement |
 | `js/sim/quad-ensemble.js` | rouler à plusieurs, chacun sur son téléphone (§ 8.3) |
 | `outils/quad/` | fabrication des données (Python, Blender) |
-| `tests/test_quad.js`, `tests/test_quad_physique.js`, `tests/browser/test_quad.js`, `tests/outils/pilote-quad.js` | essais |
+| `tests/test_quad.js`, `tests/test_quad_physique.js`, `tests/test_quad_missions.js`, `tests/browser/test_quad.js`, `tests/outils/pilote-quad.js` | essais |

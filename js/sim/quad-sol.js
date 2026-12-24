@@ -2,13 +2,13 @@
  * GGgames — Crampons (quads et buggys) : le sol (pur calcul, sans DOM ni WebGL, testé dans Node). Cahier : docs/JEU-QUAD.md, § 3 et 4.
  *
  *   GG.sim.quadSol.NATURES[n], .N {calcaire:0, …}, .ESSENCES[n]
- *   GG.sim.quadSol.decoder({relief, sol, id}, {surPart, graine}) → Promise<carte>  les deux paquets d’une carte, par tranches courtes
+ *   GG.sim.quadSol.decoder({relief, sol, fin, id}, {surPart, graine}) → Promise<carte>  les paquets d’une carte, par tranches courtes ; fin, facultatif : relief à 50 cm, natures au mètre
  *   GG.sim.quadSol.creer(carte, {humidite, objets, formes, degage, bourbiers, detail}) → S
- *                                                    le vrai sol : le laser au mètre, et le détail inventé au pas de 12,5 cm (parties 6 à 9) ; S.carte : la carte, à partager
- *   GG.sim.quadSol.essai({hauteur(x, z), nature:n|function(x, z), humidite, objets, troncs, murs, eau, courant, creusable}) → S
+ *                                                    le vrai sol : le laser tous les 50 cm (au mètre sans « fin »), et le détail inventé au pas de 12,5 cm (parties 6 à 9) ; S.carte : la carte, à partager
+ *   GG.sim.quadSol.essai({hauteur(x, z), nature:n|function(x, z), humidite, objets, troncs, murs, ponts, eau, courant, creusable}) → S
  *                                                    un sol fabriqué, pour les essais de conduite ; même visage que le vrai
  *
- *   S.sonde(x, z, o) → o {h, t, m, tasse, objet}     dessus du sol et des objets
+ *   S.sonde(x, z, o, y) → o {h, t, m, tasse, objet}  dessus du sol et des objets ; y, facultatif : l’altitude de qui demande. Le tablier d’un pont ne compte que pour qui est dessus
  *   S.creuser(x, z, rayon, profondeur) → m           une ornière : ce qui a vraiment été creusé
  *
  * Unités : mètres, secondes, newtons ; angles des objets en degrés (cap : 0 = nord = −z, 90 = est = +x).
@@ -41,11 +41,11 @@
     /*  2 */ { id: 'pierrier', nom: 'Pierrier', dur: true, mu: 0.62, muG: 0.54, mouille: 0.90, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.055, creuse: 0.10, poussiere: 0.22, eclat: 0.05, couleur: [168, 160, 148], son: 'cailloux' },
     /*  3 */ { id: 'gravier', nom: 'Piste empierrée', dur: true, mu: 0.68, muG: 0.58, mouille: 0.92, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.034, creuse: 0.08, poussiere: 0.60, eclat: 0.10, couleur: [176, 162, 138], son: 'gravier' },
     /*  4 */ { id: 'galets', nom: 'Galets', dur: true, mu: 0.58, muG: 0.48, mouille: 0.72, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.060, creuse: 0.12, poussiere: 0.06, eclat: 0.10, couleur: [158, 156, 148], son: 'cailloux' },
-    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, mouille: 1.10, c: 1.0, phi: 29, K: 0.018, kz: 1500, n: 1.10, fond: 0.30, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
+    /*  5 */ { id: 'sable', nom: 'Sable', dur: false, mu: 0.55, muG: 0.90, mouille: 1.10, c: 1.0, phi: 29, K: 0.018, kz: 1500, n: 1.10, fond: 0.38, roule: 0.040, creuse: 0.85, poussiere: 0.55, eclat: 0.20, couleur: [196, 180, 148], son: 'sable' },
     /*  6 */ { id: 'terre', nom: 'Terre tassée', dur: false, mu: 0.70, muG: 0.86, mouille: 0.68, c: 3.5, phi: 27, K: 0.012, kz: 7000, n: 0.90, fond: 0.15, roule: 0.028, creuse: 0.20, poussiere: 1.00, eclat: 0.45, couleur: [150, 118, 88], son: 'terre' },
     /*  7 */ { id: 'herbe', nom: 'Herbe', dur: false, mu: 0.62, muG: 0.80, mouille: 0.62, c: 4.0, phi: 24, K: 0.015, kz: 3200, n: 0.80, fond: 0.15, roule: 0.040, creuse: 0.30, poussiere: 0.18, eclat: 0.35, couleur: [112, 112, 66], son: 'herbe' },
     /*  8 */ { id: 'litiere', nom: 'Sous-bois', dur: false, mu: 0.58, muG: 0.82, mouille: 0.74, c: 2.0, phi: 24.5, K: 0.020, kz: 2600, n: 0.90, fond: 0.12, roule: 0.044, creuse: 0.35, poussiere: 0.20, eclat: 0.25, couleur: [104, 80, 58], son: 'feuilles' },
-    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 70, n: 0.60, fond: 0.35, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
+    /*  9 */ { id: 'boue', nom: 'Boue', dur: false, mu: 0.26, muG: 0.85, mouille: 0.90, c: 3.0, phi: 8, K: 0.025, kz: 70, n: 0.60, fond: 0.42, roule: 0.060, creuse: 1.00, poussiere: 0, eclat: 1.00, couleur: [92, 70, 52], son: 'boue' },
     /* 10 */ { id: 'goudron', nom: 'Goudron', dur: true, mu: 0.86, muG: 0.70, mouille: 0.75, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.04, eclat: 0, couleur: [92, 92, 94], son: 'goudron' },
     /* 11 */ { id: 'pierre', nom: 'Pierre taillée', dur: true, mu: 0.80, muG: 0.68, mouille: 0.70, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.022, creuse: 0, poussiere: 0.08, eclat: 0, couleur: [172, 164, 148], son: 'roche' },
     /* 12 */ { id: 'bois', nom: 'Bois', dur: true, mu: 0.62, muG: 0.50, mouille: 0.52, c: 0, phi: 0, K: 0, kz: 0, n: 1, fond: 0, roule: 0.024, creuse: 0, poussiere: 0.02, eclat: 0, couleur: [122, 92, 62], son: 'bois' },
@@ -161,25 +161,26 @@
     var fh = o.hauteur || function () { return 0; };
     var fn = typeof o.nature === 'function' ? o.nature : null, n0 = fn ? 0 : o.nature === undefined ? N.terre : o.nature;
     var orn = null, cas = new Casier(2, 512, 0, 0), objets = cas.objets, humide = o.humidite || 0;
-    var troncs = o.troncs || [], murs = o.murs || [], suite = 1, creusable = o.creusable !== false, tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
+    var ponts = (o.ponts || []).map(batirPont), troncs = o.troncs || [], murs = ponts.reduce(function (l, p) { return l.concat(p.murs); }, o.murs || []), suite = 1, creusable = o.creusable !== false, tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
 
     var S = {
-      x0: -1000, z0: -1000, cote: 2000, objets: objets, pistes: [], lieux: [], departs: [], fenetre: null, humidite: humide,
+      x0: -1000, z0: -1000, cote: 2000, objets: objets, pistes: [], lieux: [], departs: [], ponts: ponts, fenetre: null, humidite: humide,
       dedans: function () { return true; },
       base: function (x, z) { return fh(x, z); },
-      sonde: function (x, z, r) {
+      sonde: function (x, z, r, y) {
         r.h = fh(x, z); r.t = fn ? fn(x, z) : n0; r.m = humide; r.tasse = 0; r.objet = -1;
         if (orn) { r.h += orn.interpole(x, z, false); r.tasse = orn.interpole(x, z, true); }
         var l = cas.en(x, z), i, h;
         if (l) for (i = 0; i < l.length; i++) {
-          h = dessus(objets[l[i]], x, z, S.formes);
+          h = y < objets[l[i]].y - 0.6 ? -1e9 : dessus(objets[l[i]], x, z, S.formes);
           if (h > r.h) { r.h = h; r.t = objets[l[i]].nature; r.objet = objets[l[i]].id; r.tasse = 0; }
         }
+        if (ponts.length && y > -1e8 && (h = surPont(ponts, x, z, y)) > r.h) { r.h = h; r.t = N.goudron; r.objet = -1; r.tasse = 0; }
         return r;
       },
-      hauteur: function (x, z) { return S.sonde(x, z, tmp).h; },
-      normale: function (x, z, pas, n) {
-        var e = pas || 0.5, gx = (S.hauteur(x + e, z) - S.hauteur(x - e, z)) / (2 * e), gz = (S.hauteur(x, z + e) - S.hauteur(x, z - e)) / (2 * e),
+      hauteur: function (x, z, y) { return S.sonde(x, z, tmp, y).h; },
+      normale: function (x, z, pas, n, y) {
+        var e = pas || 0.5, gx = (S.hauteur(x + e, z, y) - S.hauteur(x - e, z, y)) / (2 * e), gz = (S.hauteur(x, z + e, y) - S.hauteur(x, z - e, y)) / (2 * e),
           l = 1 / sqrt(1 + gx * gx + gz * gz);
         n.x = -gx * l; n.y = l; n.z = -gz * l;
         return n;
@@ -223,6 +224,67 @@
     };
     (o.objets || []).forEach(S.poser);
     return S;
+  }
+
+  /* ================================================================== 5 bis. les ponts */
+  /*
+   * Un pont : sa chaussée, une droite de (x1, y1, z1) à (x2, y2, z2) que S.sonde ne connaît que si on lui dit d'où l'on regarde (y), et des boîtes de S.murs (pont : true) : piles et
+   * becs, culées, parapets. OUVRAGES : les deux vrais ponts de l'Estéron, relevés au laser et sur la photo à 20 cm ; quad-ponts.js, qui les dessine, a les mêmes nombres (un
+   * essai compare). Piles : milieu, en mètres depuis le premier bout ; culées : leur face côté rivière ; biais : avance le long du pont par mètre vers la droite. Un pont
+   * inconnu reçoit des poutres, et une pile tous les trente-cinq mètres. Plus large que douze mètres, il a deux trottoirs et un séparateur : les bandes _m, de d à d, plus hautes de BORDURE.
+   */
+  var BORDURE = 0.12;
+  var OUVRAGES = [
+    { nom: /charles/i, arcs: true, piles: [37.6, 56.4, 73.6], culees: [20.2, 89.6], biais: 0, epais: 2.8, sous: 3.75, becs: [3.2, 7.5, 3.4, 6.0], parapet: 0.55 },
+    { nom: /nuc/i, arcs: false, piles: [39.65, 89.9], culees: [1.8, 126.4], biais: -0.135, epais: 1.8, sous: 2.5, becs: [1.3, 0, 1.7, 0], parapet: 1.08 }
+  ];
+  function batirPont(p) {
+    var dx = p.x2 - p.x1, dz = p.z2 - p.z1, l = sqrt(dx * dx + dz * dz) || 1, ux = dx / l, uz = dz / l, w = (p.largeur || 6) / 2, o = null, i, c, n, B = [], bas = min(p.y1, p.y2) - 14, b,
+      P = { nom: p.nom || '', x1: p.x1, z1: p.z1, y1: p.y1, x2: p.x2, z2: p.z2, y2: p.y2, largeur: 2 * w, murs: B, _l: l, _w: w, _ux: ux, _uz: uz, _x: (p.x1 + p.x2) / 2, _z: (p.z1 + p.z2) / 2, _r: (l / 2 + w) * (l / 2 + w), _a: null, _b: null, _m: null };
+    for (i = 0; i < OUVRAGES.length; i++) if (OUVRAGES[i].nom.test(P.nom)) o = OUVRAGES[i];
+    if (!o) { o = { arcs: false, piles: [], culees: [1.5, l - 1.5], biais: 0, epais: 1.8, sous: 2.5, becs: [1.3, 0, 1.7, 0], parapet: 1.08 }; n = ceil(l / 35); for (i = 1; i < n; i++) o.piles.push(l * i / n); }
+    if (!o.arcs && w > 6) P._m = new Float64Array([-w, -7.45, -0.10, 1.25, w - 4.75, w]);
+    function haut(t) { return p.y1 + (p.y2 - p.y1) * borne(t / l, 0, 1); }
+    /* milieu (t le long, d à droite), large en travers, long, altitudes ; air : pas de pied au sol */
+    function boite(t, d, large, long, y0, y1, biais, air) { B.push({ x: p.x1 + ux * t - uz * d, z: p.z1 + uz * t + ux * d, cap: (Math.atan2(ux, -uz) - Math.atan(biais)) / RAD, l: large, L: long, y0: y0, y1: y1, pont: true, air: !!air }); }
+    b = o.becs;
+    for (i = 0; i < o.piles.length; i++) {
+      c = o.piles[i];
+      if (o.arcs) {
+        boite(c, 0, 2 * w, o.epais, bas, haut(c) - o.sous, 0); boite(c, -w - b[0] * 0.4, b[0] * 0.8, o.epais * 0.72, bas, haut(c) - b[1], 0); boite(c, w + b[2] * 0.4, b[2] * 0.8, o.epais * 0.72, bas, haut(c) - b[3], 0);
+      } else boite(c + o.biais * (b[2] - b[0]) / 2, (b[2] - b[0]) / 2, 2 * w + b[0] + b[2], o.epais, bas, haut(c) - o.sous, o.biais);
+    }
+    if (o.arcs) { boite(o.culees[0] / 2, 0, 2 * w, o.culees[0], bas, haut(0) - 0.7, 0); boite((o.culees[1] + l) / 2, 0, 2 * w, l - o.culees[1], bas, haut(l) - 0.7, 0); }
+    else { boite(o.culees[0] - 1.1, 0, 2 * w, 2.2, bas, haut(0) - 0.5, 0); boite(o.culees[1] + 1.1, 0, 2 * w, 2.2, bas, haut(l) - 0.5, 0); }
+    /* parapets ; sur un pont large, la glissière et la rambarde du trottoir de droite. Par travées de vingt mètres au plus : elles suivent la pente */
+    n = ceil(l / 20); b = o.arcs ? [-w + 0.17, w - 0.17] : w > 6 ? [-w + 0.12, w - 4.85, w - 1.55] : [-w + 0.12, w - 0.12];
+    b.forEach(function (d) { for (var i = 0; i < n; i++) { var a = haut(l * i / n), e = haut(l * (i + 1) / n); boite(l * (i + 0.5) / n, d, o.arcs ? 0.36 : 0.14, l / n, min(a, e) - 0.3, max(a, e) + o.parapet, 0, true); } });
+    return P;
+  }
+  /* le dessus de la chaussée sous (x, z), en mètres du monde, pour qui est à l'altitude y ; −1e9 s'il n'y a pas de pont ici, ou s'il passe plus de 60 cm au-dessus de lui */
+  function surPont(ponts, x, z, y) {
+    var k, p, dx, dz, t, d, h, i, e;
+    for (k = 0; k < ponts.length; k++) {
+      p = ponts[k]; dx = x - p._x; dz = z - p._z; if (dx * dx + dz * dz > p._r) continue;
+      dx = x - p.x1; dz = z - p.z1; t = dx * p._ux + dz * p._uz; d = dz * p._ux - dx * p._uz;
+      if (t < 0 || t > p._l || d > p._w || d < -p._w) continue;
+      h = p.y1 + (p.y2 - p.y1) * t / p._l; if (y < h - 0.6) continue;
+      /* trottoirs et séparateur : un bord franc, quatre centimètres de chanfrein ; aux deux bouts du pont, une rampe d'un mètre vingt */
+      if (p._m) for (i = 0; i < 6; i += 2) { e = min(d - p._m[i], p._m[i + 1] - d); if (e > 0) { h += BORDURE * min(1, e * 25) * min(1, min(t, p._l - t) / 1.2); break; } }
+      /* aux deux bouts, la chaussée rejoint en quatre mètres le vrai sol de la culée, relevé en neuf points d'un bord à l'autre : aucune marche */
+      if (p._a && (t < 4 || t > p._l - 4)) {
+        d = (d / p._w + 1) * 4; i = d > 7 ? 7 : floor(d); d -= i;
+        if (t < 4) { t = 1 - t / 4; t *= t * (3 - 2 * t); h += (p._a[i] * (1 - d) + p._a[i + 1] * d) * t; } else { t = 1 - (p._l - t) / 4; t *= t * (3 - 2 * t); h += (p._b[i] * (1 - d) + p._b[i + 1] * d) * t; }
+      }
+      return h;
+    }
+    return -1e9;
+  }
+  /* à moins de r mètres de l'emprise d'un pont ? */
+  function presPont(ponts, x, z, r) {
+    var k, p, dx, dz, t, d;
+    for (k = 0; k < ponts.length; k++) { p = ponts[k]; dx = x - p.x1; dz = z - p.z1; t = dx * p._ux + dz * p._uz; d = dz * p._ux - dx * p._uz; if (t > -r && t < p._l + r && d < p._w + r && d > -p._w - r) return true; }
+    return false;
   }
 
   /* ================================================================== 6. hasard figé : une table de tirages, des carreaux de matière */
@@ -512,8 +574,8 @@
       var ht = min(0.17, r * (0.30 + 0.30 * h())), gu = (h() - 0.5) * 0.7 * ht;
       empreinte(this.H, x, z, r * 1.05, r * (0.60 + 0.35 * e), cap, function (u, v) { var q = max(abs(u), abs(v)) * 0.45 + sqrt(u * u + v * v) * 0.55; return q >= 1 ? -1 : (ht + gu * u) * min(1, (1 - q) * 3.2); }, floor(t * 63.9), this.TI);
     } }, true);
-    tache(function () { T.niveauC = niveaux(T, dessusCalcaire); });
-    tache(function () { T.niveauR = niveaux(T, dessusRhyolite); });
+    tache(function () { T.niveauC = niveaux(T, dessusCalcaire, CALCAIRE_GROS); T.niveauCF = niveaux(T, dessusCalcaire, CALCAIRE_FIN); T.niveauCM = niveaux(T, dessusCalcaire, CALCAIRE_MENU); });
+    tache(function () { T.niveauR = niveaux(T, dessusRhyolite, RHYOLITE_GROS); T.niveauRF = niveaux(T, dessusRhyolite, RHYOLITE_FIN); });
     tache(function () { T.taches = []; T.finies = true; });                    /* les brouillons s'en vont avec les tâches */
     return L;
   }
@@ -523,30 +585,36 @@
    * Dessus de la roche (m, par rapport au laser) au point (i, j) d'un carreau : casse 0..1 (dalles lisses … chaos), (gx, gz) pente du terrain. Le détail (partie 8) refait
    * le même calcul à sa façon ; ici, il ne sert qu'à mesurer la répartition des hauteurs.
    */
-  function dessusCalcaire(T, i, j, casse, gx, gz) {
-    var L = T.lapiaz, k = en(i, j), q4 = T.Q4[k] * QU, q8 = T.Q8[en(i + 97, j + 211)] * QU, d = L.D[k] * HU + (0.45 - casse) * 0.10 + 0.045 * q8 + 0.03 * q4, w = borne((gx * L.X[k] + gz * L.Z[k]) * DU, -0.22, 0.22), t, r = 0.29 - 0.12 * casse,
-      y = L.P[k] * HU * (0.35 + 1.05 * casse) - (0.25 + 0.55 * casse) * w + 0.016 * q8 + 0.010 * q4 + 0.03 * T.Q16[en(i + 307, j + 31)] * QU;
+  /*
+   * Parts des reliefs de la roche : [plan des dalles, dalle remise à plat dans la pente, usure en grand, lèvres, fissures, blocs ou dalles deux fois plus petits]. Sans la haute finesse, tout est inventé (GROS) ;
+   * avec elle, le laser montre déjà les marches et les croupes : il ne reste à ajouter que ce qui mesure moins d'un mètre (FIN). MENU : le même calcaire, en blocs deux ou trois fois plus petits (dernière part : 1).
+   */
+  var CALCAIRE_GROS = [1, 1, 1, 1, 1, 0], CALCAIRE_FIN = [0.34, 0.20, 0.4, 0.36, 0.58, 0.5], CALCAIRE_MENU = [0.34, 0.20, 0.4, 0.44, 0.62, 0, 1], RHYOLITE_GROS = [1, 1, 1, 1, 1, 1], RHYOLITE_FIN = [0.80, 0.20, 0.6, 0.9, 1, 0.8];
+  function dessusCalcaire(T, i, j, casse, gx, gz, K) {
+    var L = T.lapiaz, m = en(2 * i + 211, 2 * j + 53), k = K[6] ? m : en(i, j), q4 = T.Q4[en(i, j)] * QU, q8 = T.Q8[en(i + 97, j + 211)] * QU, d = L.D[k] * HU * (K[6] ? 0.72 : 1) + (0.45 - casse) * 0.10 + 0.045 * q8 + 0.03 * q4, w = borne((gx * L.X[k] + gz * L.Z[k]) * DU, -0.22, 0.22), t, r = 0.29 - 0.12 * casse,
+      y = L.P[k] * HU * (0.35 + 1.05 * casse) * K[0] - (0.25 + 0.55 * casse) * K[1] * w + 0.016 * q8 + 0.010 * q4 + 0.03 * K[2] * T.Q16[en(i + 307, j + 31)] * QU;
+    if (K[5]) y += K[5] * ((0.35 + 1.05 * casse) * 0.5 * L.P[m] * HU - max(0, 0.09 - L.D[m] * HU * 0.5) * (0.35 + 0.5 * casse));
     t = -0.46 - T.Q8[en(i + 300, j + 90)] * QU; if (t > 0) y -= min(0.042, t * 0.26);
-    if (d < r) { t = min(1, (r - d) / (r - 0.06)); y -= (0.045 + 0.060 * casse) * t * t; if (d < 0.03) y -= min((0.03 - d) * 3, 0.05 + 0.32 * casse); }
+    if (d < r) { t = min(1, (r - d) / (r - 0.06)); y -= (0.045 + 0.060 * casse) * K[3] * t * t; if (d < 0.03) y -= min((0.03 - d) * 3, 0.05 + 0.32 * casse) * K[4]; }
     return y;
   }
-  function dessusRhyolite(T, i, j, casse, gx, gz) {
+  function dessusRhyolite(T, i, j, casse, gx, gz, K) {
     var L = T.rhyolite, k = en(i, j), m = en(2 * i + 101, 2 * j + 37), q8 = T.Q8[en(i + 197, j + 61)] * QU, d = L.D[k] * HU + (0.4 - casse) * 0.05 + 0.02 * q8, t = 0.15 + 0.85 * casse,
-      y = L.P[k] * HU * (0.15 + 1.05 * casse) - (0.10 + 0.50 * casse) * borne((gx * L.X[k] + gz * L.Z[k]) * DU, -0.34, 0.34) + 0.05 * T.Q16[en(i + 7, j + 131)] * QU * (1 - casse) + 0.012 * q8 + 0.010 * T.Q4[k] * QU + (0.10 + 0.16 * casse) * T.blocs[en(i + 311, j + 97)] * HU;
-    y += t * (0.62 * L.P[m] * HU - 0.55 * borne((gx * L.X[m] + gz * L.Z[m]) * DU * 0.5, -0.17, 0.17)) - borne((0.15 - L.D[m] * HU * 0.5) * 10, 0, 1) * 0.045 * t;
-    if (d < 0.17) { y -= min(1, (0.17 - d) * 9) * (0.015 + 0.045 * casse); if (d < 0.05) y -= min((0.05 - d) * 3, 0.03 + 0.20 * casse); }
+      y = L.P[k] * HU * (0.15 + 1.05 * casse) * K[0] - (0.10 + 0.50 * casse) * K[1] * borne((gx * L.X[k] + gz * L.Z[k]) * DU, -0.34, 0.34) + 0.05 * K[2] * T.Q16[en(i + 7, j + 131)] * QU * (1 - casse) + 0.012 * q8 + 0.010 * T.Q4[k] * QU + (0.10 + 0.16 * casse) * K[5] * T.blocs[en(i + 311, j + 97)] * HU;
+    y += t * (0.62 * K[5] * L.P[m] * HU - 0.55 * K[1] * borne((gx * L.X[m] + gz * L.Z[m]) * DU * 0.5, -0.17, 0.17)) - borne((0.15 - L.D[m] * HU * 0.5) * 10, 0, 1) * 0.045 * t * K[3];
+    if (d < 0.17) { y -= min(1, (0.17 - d) * 9) * (0.015 + 0.045 * casse) * K[3]; if (d < 0.05) y -= min((0.05 - d) * 3, 0.03 + 0.20 * casse) * K[4]; }
     return y;
   }
   /*
    * À quelle hauteur doit monter la terre pour ne laisser dépasser que la part p de la roche ? Table : pente (0 ; 0,4 et plus) × casse (0, ¼ … 1) × p (0, 1/16 … 1), tirée de
    * 3 000 points au hasard ; lue par niveau(). Une onzième ligne range de même le bruit qui sème le cailloutis entre les dalles.
    */
-  function niveaux(T, dessusDe) {
+  function niveaux(T, dessusDe, K) {
     var F = new Float64Array(11 * 17), L = new Float64Array(3000), l, q, r, g;
     for (l = 0; l < 11; l++) {
       for (q = 0; q < 3000; q++) {
         r = floor(T.AL[(q * 7 + 1) & 65535] * NC2); g = l > 4 ? 0.4 : 0;
-        L[q] = l < 10 ? dessusDe(T, r & MC, r >> 9, (l % 5) / 4, g * T.CO[q & 1023], g * T.CO[(q + 256) & 1023]) : semisCailloutis(T.Q8, T.Q32, r & MC, r >> 9);
+        L[q] = l < 10 ? dessusDe(T, r & MC, r >> 9, (l % 5) / 4, g * T.CO[q & 1023], g * T.CO[(q + 256) & 1023], K) : semisCailloutis(T.Q8, T.Q32, r & MC, r >> 9);
       }
       L.sort();
       for (q = 0; q < 17; q++) F[l * 17 + q] = L[min(2999, floor((1 - q / 16) * 3000))];
@@ -554,20 +622,23 @@
     return F;
   }
   function semisCailloutis(Q8, Q32, i, j) { return (Q8[en(i + 171, j + 23)] + 0.6 * Q32[en(i + 5, j + 77)]) * QU; }
-  function niveau(F, pente, casse, p) {
-    var c = casse * 4, q = p * 16, i = c >= 4 ? 3 : floor(c), j = q >= 16 ? 15 : q <= 0 ? 0 : floor(q), k = i * 17 + j, u, v;
+  function niveau(F, X) {                                                     /* X : 0 casse, 4 pente, 5 part ; réponse en 6 */
+    var c = X[0] * 4, q = X[5] * 16, i = c >= 4 ? 3 : floor(c), j = q >= 16 ? 15 : q <= 0 ? 0 : floor(q), k = i * 17 + j, u, v;
     c -= i; q -= j; u = (F[k] * (1 - q) + F[k + 1] * q) * (1 - c) + (F[k + 17] * (1 - q) + F[k + 18] * q) * c;
-    if (pente <= 0) return u;
-    k += 85; v = (F[k] * (1 - q) + F[k + 1] * q) * (1 - c) + (F[k + 17] * (1 - q) + F[k + 18] * q) * c;
-    return u + (v - u) * pente;
+    if (X[4] > 0) { k += 85; v = (F[k] * (1 - q) + F[k + 1] * q) * (1 - c) + (F[k + 17] * (1 - q) + F[k + 18] * q) * c; u += (v - u) * X[4]; }
+    X[6] = u;
   }
   function tables(graine) { var L = tachesTables(graine), k; for (k = 0; k < L.length; k++) L[k](); return TABLES[graine]; }
 
   /* ================================================================== 7. la carte : lecture des paquets, préparation */
-  var CARTES = {                                                              /* les trois carrés (cahier, § 3) ; quad.json fait foi s'il est passé */
-    barnabe: { nom: 'Plateau de Saint-Barnabé', x0: -15360, z0: -12288, cote: 2560 },
-    esterel: { nom: 'Massif de l’Estérel', x0: -23040, z0: 16896, cote: 2560 },
-    esteron: { nom: 'Vallée de l’Estéron', x0: -4608, z0: -19968, cote: 2560 }
+  /*
+   * Les trois carrés (cahier, § 3) ; quad.json fait foi s'il est passé. tapis, avec la haute finesse : le relief de la terre, de l'herbe et de la litière, chaque fois au-dessus puis au-dessous de deux
+   * mètres, corrigé d'après le spectre du laser de cette carte (sous le maquis, le sol reste rugueux jusqu'à cinquante centimètres ; sur le plateau, l'herbe est rase).
+   */
+  var CARTES = {
+    barnabe: { nom: 'Plateau de Saint-Barnabé', x0: -15360, z0: -12288, cote: 2560, tapis: [1, 1, 1.25, 0.75, 1.2, 0.85] },
+    esterel: { nom: 'Massif de l’Estérel', x0: -23040, z0: 16896, cote: 2560, tapis: [1, 1, 1, 1, 1.5, 1.65] },
+    esteron: { nom: 'Vallée de l’Estéron', x0: -4608, z0: -19968, cote: 2560, tapis: [3.4, 1, 1.85, 2.3, 1.7, 1.3] }
   };
   function maintenant() { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); }
   function ceder(f) {
@@ -598,12 +669,12 @@
   }
 
   /*
-   * decoder({relief, sol, id, x0, z0, nom}, {surPart(0..1), graine}) → Promise<carte>
+   * decoder({relief, sol, fin, id, x0, z0, nom}, {surPart(0..1), graine}) → Promise<carte>
    * Relief, sections du sol, tables, puis préparation : la page garde la main, jamais plus de quelques dizaines de millisecondes d'affilée.
    */
   function decoder(paquets, options) {
     var o = options || {}, part = o.surPart || function () {};
-    return GG.sim.quadRelief.decoder(paquets.relief, { surPart: function (p) { part(0.55 * p); } }).then(function (relief) {
+    return GG.sim.quadRelief.decoder(paquets.relief, { fin: paquets.fin, surPart: function (p) { part(0.55 * p); } }).then(function (relief) {
       var p = ouvrirPaquet(paquets.sol), m = p.meta || {}, id = paquets.id || m.id, c = CARTES[id] || {}, carte, taches = [];
       carte = { id: id, nom: paquets.nom || m.nom || c.nom || '', relief: relief, meta: m, plans: {},
         x0: premier(paquets.x0, m.x0, c.x0, 0), z0: premier(paquets.z0, m.z0, c.z0, 0), cote: premier(m.cote, c.cote, (relief.n - 1) * relief.pas) };
@@ -635,15 +706,16 @@
   }
 
   /*
-   * Ce qui varie en grand, sur une grille de 8 m (un nœud par coin de bloc), douze valeurs par nœud :
+   * Ce qui varie en grand, sur une grille de 8 m (un nœud par coin de bloc), treize valeurs par nœud :
    *   0 casse  1 comblement  2 calibre  3 semis        bruits lents, 0..1
    *   4 rugosité mesurée par le laser, 0..1            là où le vrai terrain est haché à 1 ou 2 m, il l'est aussi en dessous
    *   5, 6 pente du relief lissé (vers x, vers z)      7 part de rocher autour, 0..1 (la roche perce aussi dans les pistes)
    *   8 part de roche nue dans le rocher, 0..1  9 part de verdure, 0..1, jusqu'à 2 sous les arbres : ce que montrent les photos (section « affleure »), sinon ce que
    *     laissent deviner les voisins
    *   10, 11 place dans le damier des régions, en cases (voir Detail)
+   *   12 rugosité mesurée par le laser, en mètres : l'écart ordinaire d'un nœud à ses quatre voisins, à un mètre, multiplié par quatre
    */
-  var NG = 12, REGION = 46, COSR = cos(0.42), SINR = sin(0.42);               /* une région : 46 m, un damier de biais, aux bords tordus */
+  var NG = 13, REGION = 46, COSR = cos(0.42), SINR = sin(0.42);               /* une région : 46 m, un damier de biais, aux bords tordus */
   /* tâches qui complètent une carte (décodée ou fabriquée) ; aucune si elle est déjà prête pour cette graine */
   function preparation(carte, graine) {
     var T, n = carte.cote / 8 + 1, n2 = carte.cote / 2 + 1, G, taches, rel = carte.relief, j;
@@ -652,12 +724,22 @@
     if (carte.G && carte.graine === graine) return [];
     taches = tachesTables(graine).slice();
     taches.push(function () { T = TABLES[graine]; completer(carte); G = new Float32Array(n * n * NG); preparerLieux(carte); });
-    if (!carte.raide) for (j = 0; j < n2; j += 160) taches.push(lignes(j, min(n2, j + 160), function (q) { rangeeRaide(carte, rel, n2, q); }));
+    function canaux(k) { return function () { canauxPistes(carte, T, k / 5, (k + 1) / 5); }; }
+    function raides(fine, m, pas, b, fin) { return function () { rangsRaides(carte, rel, fine ? rel.fin.nature : carte.nature, m, pas, b, fin); }; }
+    if (!carte.raide) {
+      for (j = 0; j < n2; j += 160) taches.push(raides(false, n2, 2, j, min(n2, j + 160)));
+      if (rel.fin && rel.fin.nature) for (j = 0; j < rel.n; j += 80) taches.push(raides(true, rel.n, 1, j, min(rel.n, j + 80)));
+    }
     for (j = 0; j < n; j += 14) taches.push(lignes(j, min(n, j + 14), function (q) { rangeeG(carte, T, G, n, rel, q); }));
     taches.push(function () { preparerChamps(carte); });
     taches.push(function () { preparerPistes(carte); });
-    taches.push(function () { sansDebords(carte); });
-    taches.push(function () { canauxPistes(carte, T); carte.G = G; carte.nG = n; carte.graine = graine; carte.raide = true; });
+    taches.push(function () { carte.natureSol = sansDebords(carte, carte.nature, carte.nature, n2, 2, N.goudron); carte.natureSol = sansDebords(carte, carte.nature, carte.natureSol, n2, 2, N.gravier); });
+    if (rel.fin && rel.fin.nature) {
+      taches.push(function () { carte.natureFine = sansDebords(carte, rel.fin.nature, rel.fin.nature, rel.n, 1, N.goudron); });
+      taches.push(function () { carte.natureFine = rel.fin.nature = sansDebords(carte, rel.fin.nature, carte.natureFine, rel.n, 1, N.gravier); });
+    }
+    for (j = 0; j < 5; j++) taches.push(canaux(j));
+    taches.push(function () { carte.G = G; carte.nG = n; carte.graine = graine; carte.raide = true; });
     return taches;
   }
   /* une carte fabriquée peut ne donner que le relief et les natures */
@@ -671,30 +753,47 @@
     if (!carte.eau) carte.eau = new Int16Array(n4 * n4).fill(-32768);
     if (!carte.courant) carte.courant = new Uint8Array(n4 * n4 * 2).fill(128);
   }
-  /* au-delà de 42°, la terre ne tient plus : la roche est nue */
-  function rangeeRaide(carte, rel, n2, q) {
-    var i, k, l, h = rel.h, N1 = rel.n, nat = carte.nature, gx, gz;
-    if (q < 1 || q >= n2 - 1) return;
-    for (i = 1; i < n2 - 1; i++) {
-      k = q * n2 + i; if (nat[k] < 5 || nat[k] === N.goudron || nat[k] === N.pierre || nat[k] === N.bois) continue;
-      l = q * 2 * N1 + i * 2; gx = (h[l + 2] - h[l - 2]) * rel.unite / 4; gz = (h[l + 2 * N1] - h[l - 2 * N1]) * rel.unite / 4;
-      if (gx * gx + gz * gz > 0.81) nat[k] = carte.roche;
+  /*
+   * Au-delà de 42° sur quatre mètres, la terre ne tient plus : la roche est nue, si trois nœuds voisins au moins sont aussi raides (un seul n'est qu'un muret, une erreur). La carte au mètre voit aussi
+   * les talus étroits d'une piste taillée dans la roche : au-delà de 48° sur deux mètres, ni terre, ni litière, ni éboulis ; de la roche encore, pourvu que la photo en ait vu à deux mètres de là (la
+   * berge raide d'une rivière, elle, est de terre et de galets). Rangs b à fin de la grille nat, un nœud tous les « pas » mètres.
+   */
+  function rangsRaides(carte, rel, nat, n, pas, b, fin) {
+    var R = new Uint8Array((fin - b + 2) * n), h = rel.h, N1 = rel.n, u = rel.unite / 4, q, i, k, l, m, gx, gz, bord = 2 / pas, v, c, d, e;
+    for (q = max(bord, b - 1); q <= min(n - 1 - bord, fin); q++) for (i = bord, k = (q - b + 1) * n + i, l = q * pas * N1 + i * pas; i < n - bord; i++, k++, l += pas) {
+      gx = (h[l + 2] - h[l - 2]) * u; gz = (h[l + 2 * N1] - h[l - 2 * N1]) * u; if (gx * gx + gz * gz > 0.81) R[k] = 1;
+      else if (pas === 1) { gx = (h[l + 1] - h[l - 1]) * u; gz = (h[l + N1] - h[l - N1]) * u; if (gx * gx + gz * gz > 0.31) R[k] = 2; }
+    }
+    for (q = max(1, b); q < min(n - 1, fin); q++) for (i = 1; i < n - 1; i++) {
+      m = (q - b + 1) * n + i; if (!R[m]) continue;
+      k = q * n + i; v = nat[k]; e = R[m] === 2; if (v < 5 && !(e && v === 2) || v === N.goudron || v === N.pierre || v === N.bois) continue;
+      c = 0; for (d = -1; d < 2; d++) { if (R[m + d - n]) c++; if (R[m + d + n]) c++; if (d && R[m + d]) c++; }
+      if (c < 3) continue;
+      if (e) {                                                                 /* la roche vue par la photo à deux mètres, sans compter celle que l'on vient de poser (R à 3) */
+        c = 0; if (q < 2 || q > n - 3 || i < 2 || i > n - 3) continue;
+        for (d = -2; d < 3; d++) for (l = -2; l < 3; l++) if (nat[k + d * n + l] < 2 && !(d < 1 && q + d >= b && R[m + d * n + l] === 3)) c++;
+        if (c < 3) continue;
+        R[m] = 3;
+      }
+      nat[k] = carte.roche;
     }
   }
   function rangeeG(carte, T, G, n, rel, b) {
-    var a, k, x, z, h = rel.h, N1 = rel.n, u = rel.unite, i, j, i0, j0, l, s, c, v, nat = carte.nature, n2 = carte.cote / 2 + 1, n4 = carte.cote / 4 + 1, p, q, e;
+    var a, k, x, z, h = rel.h, N1 = rel.n, u = rel.unite, fin = rel.fin, FE = fin ? fin.e : null, NF = fin ? 2 * fin.n : 0, uf = fin ? fin.unite : 0, FN = fin && fin.nature || null, i, j, i0, j0, l, s, c, v, nat = carte.nature, n2 = carte.cote / 2 + 1, n4 = carte.cote / 4 + 1, p, q, e;
     for (a = 0; a < n; a++) {
       k = (b * n + a) * NG; x = a * 8; z = b * 8;
       v = 0.62 * bruitLibre(T, x / 92, z / 92, 101) + 0.42 * bruitLibre(T, x / 37, z / 37, 102) + 0.25 * bruitLibre(T, x / 17, z / 17, 103); G[k] = lisse(-0.62, 0.62, v);
       v = 0.60 * bruitLibre(T, x / 61, z / 61, 111) + 0.45 * bruitLibre(T, x / 25, z / 25, 112); G[k + 1] = lisse(-0.6, 0.6, v);
       v = 0.65 * bruitLibre(T, x / 118, z / 118, 121) + 0.40 * bruitLibre(T, x / 43, z / 43, 122); G[k + 2] = lisse(-0.6, 0.6, v);
       v = 0.60 * bruitLibre(T, x / 49, z / 49, 131) + 0.45 * bruitLibre(T, x / 21, z / 21, 132); G[k + 3] = lisse(-0.6, 0.6, v);
-      s = 0; c = 0;
+      s = 0; c = 0; e = 0;
       for (j = z - 5; j <= z + 5; j += 1) for (i = x - 5 + ((j - z) & 1); i <= x + 5; i += 2) {
         if (i < 1 || j < 1 || i >= N1 - 1 || j >= N1 - 1) continue;
-        l = j * N1 + i; v = (h[l - 1] + h[l + 1] + h[l - N1] + h[l + N1] - 4 * h[l]) * u; s += v * v; c++;
+        l = j * N1 + i; v = (h[l - 1] + h[l + 1] + h[l - N1] + h[l + N1] - 4 * h[l]) * u;
+        if (FE) { l = j * NF + 2 * i; v += (FE[l - 2] + FE[l + 2] + FE[l - NF] + FE[l + NF] - 4 * FE[l]) * uf; }
+        s += v * v; e += v < 0 ? -v : v; c++;
       }
-      G[k + 4] = lisse(0.03, 0.30, c ? sqrt(s / c) : 0);
+      G[k + 4] = lisse(0.03, 0.30, c ? sqrt(s / c) : 0); G[k + 12] = c ? 1.25 * e / c : 0;
       i0 = max(0, x - 6); i = min(N1 - 1, x + 6); j0 = max(0, z - 6); j = min(N1 - 1, z + 6);
       G[k + 5] = (h[z * N1 + i] - h[z * N1 + i0] + h[j0 * N1 + i] - h[j0 * N1 + i0] + h[j * N1 + i] - h[j * N1 + i0]) * u / (3 * (i - i0));
       G[k + 6] = (h[j * N1 + x] - h[j0 * N1 + x] + h[j * N1 + i0] - h[j0 * N1 + i0] + h[j * N1 + i] - h[j0 * N1 + i]) * u / (3 * (j - j0));
@@ -705,6 +804,10 @@
       v /= l;                                                                 /* sans mesure : le cœur du rocher et des pierriers est nu, leurs abords sont enherbés, plus encore sous les arbres */
       G[k + 8] = borne(0.14 + 0.36 * s + 0.32 * (1 - G[k + 1]) - 0.12 * v, 0, 1); G[k + 9] = borne(0.80 - 0.85 * (s + e / c) + 0.30 * G[k + 1], 0, 1);
       if (carte.affleure) affleure(carte.affleure, a, b, n, G, k + 8);
+      if (FN) {                                                               /* la carte au mètre dit déjà où est la roche : ce qu'on en voit à huit mètres à la ronde se rapporte à ces seuls nœuds */
+        for (c = 0, l = 0, j = max(0, z - 5); j <= min(N1 - 1, z + 5); j++) for (i = max(0, x - 5); i <= min(N1 - 1, x + 5); i++) { c++; if (FN[j * N1 + i] < 2) l++; }
+        l /= c; if (l > 0) G[k + 8] = min(0.94, G[k + 8] / max(l, 0.12));
+      }
       e = lisse(0.65, 1.05, sqrt(G[k + 5] * G[k + 5] + G[k + 6] * G[k + 6]));  /* là où la terre ne tient plus (42°), le rocher est nu, quoi que montre la photo */
       G[k + 8] += (0.96 - G[k + 8]) * e * (G[k + 8] < 0.96 ? 1 : 0);
       G[k + 9] = min(2, G[k + 9] + 1.3 * v) * (1 - 0.6 * e);
@@ -827,45 +930,42 @@
     }
   }
   /*
-   * carte.natureSol : la grille des natures, sans les débords des chaussées. Au pas de 2 m, le goudron ou l'empierré d'une piste dépasse en dents ses vrais bords, que le
+   * La grille nat (n × n nœuds, un tous les « pas » mètres) sans les débords des chaussées → carte.natureSol, à 2 m, et carte.natureFine, au mètre. Au pas de 2 m, le goudron ou l'empierré d'une piste dépasse en dents ses vrais bords, que le
    * profil dessine au centimètre : à moins de trois mètres du bord, la grille prend la nature d'à côté. Un vrai parking, une cour, une route qui n'est pas dans la liste
-   * gardent la leur, et restent soudés à la chaussée.
+   * gardent la leur, et restent soudés à la chaussée. Une nature à la fois (quoi), le goudron d'abord ; nat est la grille d'origine, S où l'on en est (jamais retouchée : une copie est rendue).
    */
-  function sansDebords(carte) {
-    var P = carte.P, n2 = carte.cote / 2 + 1, nat = carte.nature, S = nat, pres = null, quoi, k, i, j, q, l, r, t, dx, dz, ux, uz, liste, neuf, tour, m, a, b, v;
-    for (quoi = N.goudron; quoi; quoi = quoi === N.goudron ? N.gravier : 0) {
-      liste = [];
-      for (k = 0; k < P.x.length - 1; k++) {
-        if (P.q[k] !== P.q[k + 1] || P.liste[P.q[k]].nature !== quoi) continue;
-        if (!pres) { pres = new Uint8Array(n2 * n2); S = nat.slice(); }
-        r = max(P.w[k], P.w[k + 1]) + 3; ux = P.x[k + 1] - P.x[k]; uz = P.z[k + 1] - P.z[k]; l = ux * ux + uz * uz + 1e-9;
-        for (j = max(0, ceil((min(P.z[k], P.z[k + 1]) - r) / 2)); j <= min(n2 - 1, floor((max(P.z[k], P.z[k + 1]) + r) / 2)); j++)
-          for (i = max(0, ceil((min(P.x[k], P.x[k + 1]) - r) / 2)); i <= min(n2 - 1, floor((max(P.x[k], P.x[k + 1]) + r) / 2)); i++) {
-            q = j * n2 + i; if (pres[q] === quoi || nat[q] !== quoi) continue;
-            dx = 2 * i - P.x[k]; dz = 2 * j - P.z[k]; t = borne((dx * ux + dz * uz) / l, 0, 1); dx -= t * ux; dz -= t * uz;
-            if (dx * dx + dz * dz < r * r) { pres[q] = quoi; liste.push(q); }
-          }
-      }
-      /* deux pas de proche en proche depuis ce qui est vraiment revêtu loin de la chaussée */
-      for (tour = 0; tour < 2; tour++) {
-        neuf = [];
-        for (m = 0; m < liste.length; m++) { q = liste[m]; if (pres[q] === quoi && voisine(q, function (v) { return nat[v] === quoi && pres[v] !== quoi; }) >= 0) neuf.push(q); }
-        for (m = 0; m < neuf.length; m++) pres[neuf[m]] = 0;
-      }
-      liste = liste.filter(function (q) { return pres[q] === quoi; });
-      /* de la rive vers l'axe, chaque nœud prend la nature d'un voisin déjà rendu au terrain */
-      for (tour = 0; tour < 9 && liste.length; tour++) {
-        neuf = []; b = [];
-        for (m = 0; m < liste.length; m++) {
-          q = liste[m]; v = voisine(q, function (v) { return pres[v] !== quoi && S[v] !== N.pierre && S[v] !== N.bois && S[v] !== N.goudron && (S[v] !== quoi || nat[v] === quoi); });
-          if (v >= 0) { neuf.push(q); b.push(S[v]); }
+  function sansDebords(carte, nat, S, n2, pas, quoi) {
+    var P = carte.P, pres = null, k, i, j, q, l, r, t, dx, dz, ux, uz, liste = [], neuf, tour, m, b, v;
+    for (k = 0; k < P.x.length - 1; k++) {
+      if (P.q[k] !== P.q[k + 1] || P.liste[P.q[k]].nature !== quoi) continue;
+      if (!pres) { pres = new Uint8Array(n2 * n2); S = S.slice(); }
+      r = max(P.w[k], P.w[k + 1]) + 3; ux = P.x[k + 1] - P.x[k]; uz = P.z[k + 1] - P.z[k]; l = ux * ux + uz * uz + 1e-9;
+      for (j = max(0, ceil((min(P.z[k], P.z[k + 1]) - r) / pas)); j <= min(n2 - 1, floor((max(P.z[k], P.z[k + 1]) + r) / pas)); j++)
+        for (i = max(0, ceil((min(P.x[k], P.x[k + 1]) - r) / pas)); i <= min(n2 - 1, floor((max(P.x[k], P.x[k + 1]) + r) / pas)); i++) {
+          q = j * n2 + i; if (pres[q] === quoi || nat[q] !== quoi) continue;
+          dx = pas * i - P.x[k]; dz = pas * j - P.z[k]; t = borne((dx * ux + dz * uz) / l, 0, 1); dx -= t * ux; dz -= t * uz;
+          if (dx * dx + dz * dz < r * r) { pres[q] = quoi; liste.push(q); }
         }
-        if (!neuf.length) break;
-        for (m = 0; m < neuf.length; m++) { S[neuf[m]] = b[m]; pres[neuf[m]] = 0; }
-        liste = liste.filter(function (q) { return pres[q] === quoi; });
-      }
     }
-    carte.natureSol = S;
+    /* quatre mètres de proche en proche depuis ce qui est vraiment revêtu loin de la chaussée */
+    for (tour = 0; tour < 4 / pas; tour++) {
+      neuf = [];
+      for (m = 0; m < liste.length; m++) { q = liste[m]; if (pres[q] === quoi && voisine(q, revetue) >= 0) neuf.push(q); }
+      for (m = 0; m < neuf.length; m++) pres[neuf[m]] = 0;
+    }
+    liste = liste.filter(encore);
+    /* de la rive vers l'axe, chaque nœud prend la nature d'un voisin déjà rendu au terrain */
+    for (tour = 0; tour < 18 / pas && liste.length; tour++) {
+      neuf = []; b = [];
+      for (m = 0; m < liste.length; m++) { q = liste[m]; v = voisine(q, rendue); if (v >= 0) { neuf.push(q); b.push(S[v]); } }
+      if (!neuf.length) break;
+      for (m = 0; m < neuf.length; m++) { S[neuf[m]] = b[m]; pres[neuf[m]] = 0; }
+      liste = liste.filter(encore);
+    }
+    return S;
+    function encore(q) { return pres[q] === quoi; }
+    function revetue(v) { return nat[v] === quoi && pres[v] !== quoi; }
+    function rendue(v) { return pres[v] !== quoi && S[v] !== N.pierre && S[v] !== N.bois && S[v] !== N.goudron && (S[v] !== quoi || nat[v] === quoi); }
     function voisine(q, bon) {
       var i = q % n2, j = (q - i) / n2;
       if (i > 0 && bon(q - 1)) return q - 1; if (j > 0 && bon(q - n2)) return q - n2; if (i < n2 - 1 && bon(q + 1)) return q + 1; if (j < n2 - 1 && bon(q + n2)) return q + n2;
@@ -882,38 +982,60 @@
   }
   function courbe(a, b, c, d, t) { return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); }
   /*
-   * L'humeur d'une piste change le long du chemin. Dix-sept canaux, un relevé tous les 50 cm, 0..255 (sel et longueur d'onde de chaque bruit) :
-   *   0, 1 bords gauche et droit  2 état  3 sinuosité des traces  4 tôle ondulée  5, 6 ornières gauche et droite  7 herbe au milieu  8, 9, 10 rigole : force,
+   * L'humeur d'une piste change le long du chemin. Vingt-deux canaux, un relevé tous les 50 cm, 0..255 (sel et longueur d'onde de chaque bruit) :
+   *   0, 1 bords gauche et droit (en grand : jamais de festons)  2 état  3 sinuosité des traces  4 tôle ondulée  5, 6 ornières gauche et droite  7 herbe au milieu  8, 9, 10 rigole : force,
    *   place, largeur  11 roche affleurante  12, 13 bourrelets  14 seconde voie des pistes larges
    * et deux que donne la carte, lissés sur trois mètres : les deux ornières sont donc dans le même état, et il ne change que peu à peu
    *   15 humidité du sol sur l'axe  16 bourbier : la grille des natures met de la boue sur l'axe même (jamais par hasard : une piste humide reste portante)
+   * puis   17 écart des deux ornières  18, 19 ornière gauche, ornière droite : creusée ou interrompue ; et, tirés du tracé :
+   *   20 virage (128 : droit ; plus : à droite)  21 point bas, où l'eau s'arrête
    */
-  var NK = 17, HUMIDE = 15, VASE = 16, ONDES = [3.3, 3.3, 41, 23, 36, 7, 7, 27, 31, 8.5, 5, 19, 5.5, 5.5, 47];
-  function canauxPistes(carte, T) {
-    var P = carte.P, n2 = carte.cote / 2 + 1, n4 = carte.cote / 4 + 1, q, l, n = 0, k, c, t, a, f, u, v, AL = T.AL, K, x, z, i, j, h = carte.humide, HB, MB, LA;
-    P.c0 = new Int32Array(P.liste.length);
-    for (q = 0; q < P.liste.length; q++) { P.c0[q] = n; n += ceil(P.liste[q].longueur * 2) + 2; }
-    K = P.canaux = new Uint8Array(n * NK);
-    for (q = 0; q < P.liste.length; q++) {
+  var NK = 22, HUMIDE = 15, VASE = 16, ECART = 17, CREUSE = 18, VIRAGE = 20, BAS = 21, ONDES = [17, 19, 41, 23, 36, 7, 7, 27, 31, 8.5, 5, 19, 5.5, 5.5, 47], ONDES2 = [11, 12, 9];
+  function canauxPistes(carte, T, debut, fin) {
+    var P = carte.P, n2 = carte.cote / 2 + 1, n4 = carte.cote / 4 + 1, q, l, n = 0, k, c, t, a, f, u, v, AL = T.AL, K, x, z, i, j, h = carte.humide, HB, MB, LA, LX, LZ;
+    if (debut === 0) {
+      P.c0 = new Int32Array(P.liste.length);
+      for (q = 0; q < P.liste.length; q++) { P.c0[q] = n; n += ceil(P.liste[q].longueur * 2) + 2; }
+      P.canaux = new Uint8Array(n * NK);
+    }
+    K = P.canaux;
+    for (q = ceil(P.liste.length * debut); q < P.liste.length * fin; q++) {
       l = ceil(P.liste[q].longueur * 2) + 2;
       for (c = 0; c < HUMIDE; c++) for (k = 0; k < l; k++) {
         t = k / 2 / ONDES[c]; a = floor(t); f = t - a; u = AL[rang(a, q, 401 + c)]; v = AL[rang(a + 1, q, 401 + c)]; u += (v - u) * f * f * (3 - 2 * f);
         if (c === 2) { t = k / 28; a = floor(t); f = t - a; v = AL[rang(a, q, 431)]; v += (AL[rang(a + 1, q, 431)] - v) * f * f * (3 - 2 * f); u = 0.62 * u + 0.38 * v; }
         K[(P.c0[q] + k) * NK + c] = u * 255 + 0.5;
       }
-      HB = new Float32Array(l); MB = new Float32Array(l); LA = P.liste[q].nature === N.goudron ? new Float64Array(l) : null;
+      for (c = 0; c < 3; c++) for (k = 0; k < l; k++) { t = k / 2 / ONDES2[c]; a = floor(t); f = t - a; u = AL[rang(a, q, 421 + c)]; v = AL[rang(a + 1, q, 421 + c)]; K[(P.c0[q] + k) * NK + ECART + c] = (u + (v - u) * f * f * (3 - 2 * f)) * 255 + 0.5; }
+      HB = new Float32Array(l); MB = new Float32Array(l); LA = new Float64Array(l); LX = new Float32Array(l); LZ = new Float32Array(l);
       for (c = P.liste[q].debut, k = 0; k < l; k++) {
         while (c < P.liste[q].fin - 1 && P.s[c + 1] < k / 2) c++;
         t = borne((k / 2 - P.s[c]) / (P.s[c + 1] - P.s[c] + 1e-9), 0, 1); x = P.x[c] + (P.x[c + 1] - P.x[c]) * t; z = P.z[c] + (P.z[c + 1] - P.z[c]) * t;
-        i = borne(Math.round(x / 2), 0, n2 - 1); j = borne(Math.round(z / 2), 0, n2 - 1); MB[k] = carte.nature[j * n2 + i] === N.boue ? 255 : 0; if (LA) LA[k] = assise(carte.relief, x, z) - carte.relief.zero;
+        i = borne(Math.round(x / 2), 0, n2 - 1); j = borne(Math.round(z / 2), 0, n2 - 1); MB[k] = carte.nature[j * n2 + i] === N.boue ? 255 : 0; LA[k] = assise(carte.relief, x, z) - carte.relief.zero; LX[k] = x; LZ[k] = z;
         i = borne(floor(x / 4), 0, n4 - 2); j = borne(floor(z / 4), 0, n4 - 2); u = borne(x / 4 - i, 0, 1); v = borne(z / 4 - j, 0, 1); i += j * n4;
         HB[k] = (h[i] * (1 - u) + h[i + 1] * u) * (1 - v) + (h[i + n4] * (1 - u) + h[i + n4 + 1] * u) * v;
       }
       for (k = 0; k < l; k++) {
         for (u = v = 0, a = -3; a <= 3; a++) { f = (4 - (a < 0 ? -a : a)) / 16; i = borne(k + a, 0, l - 1); u += f * HB[i]; v += f * MB[i]; }
         K[(P.c0[q] + k) * NK + HUMIDE] = u + 0.5; K[(P.c0[q] + k) * NK + VASE] = v + 0.5;
+        /* le virage : de combien le cap tourne en six mètres (rayon de 12 m : tout) ; le point bas : l'axe y passe sous ses abords à 6 m, ou bien il est à plat */
+        i = max(0, k - 6); j = min(l - 1, k + 6); u = LX[k] - LX[i]; v = LZ[k] - LZ[i]; x = LX[j] - LX[k]; z = LZ[j] - LZ[k]; t = Math.atan2(u * z - v * x, u * x + v * z + 1e-9) / 3;
+        K[(P.c0[q] + k) * NK + VIRAGE] = 128 + 127 * borne(t * 12, -1, 1);
+        i = max(0, k - 12); j = min(l - 1, k + 12); t = abs(LA[j] - LA[i]) / (0.5 * (j - i) + 1e-9); u = (LA[i] * (j - k) + LA[j] * (k - i)) / (j - i + 1e-9) - LA[k];
+        K[(P.c0[q] + k) * NK + BAS] = 255 * max(lisse(0.02, 0.14, u) * (1 - lisse(0.05, 0.12, t)), 0.55 * (1 - lisse(0.008, 0.028, t)));
       }
-      P.liste[q].assiette = LA ? adoucie(LA, l - 2) : null;
+      if (P.liste[q].nature === N.goudron) versLesPonts(carte, LX, LZ, LA, l - 2);
+      P.liste[q].assiette = P.liste[q].nature === N.goudron ? adoucie(LA, l - 2) : null;
+    }
+  }
+  /* une route qui finit à la culée d'un pont y arrive, en sept mètres, à la hauteur de sa chaussée : le laser, qui voit déjà le vide, la ferait plonger de vingt centimètres */
+  function versLesPonts(carte, X, Z, A, fin) {
+    var L = carte.meta.ponts || [], i, b, q, k, p, u, v, x, z, y, l, t;
+    for (i = 0; i < L.length; i++) for (b = 0; b < 4; b++) {
+      p = L[i]; u = p.x2 - p.x1; v = p.z2 - p.z1; l = sqrt(u * u + v * v) + 1e-9; u /= l; v /= l; y = (b > 1 ? p.y2 : p.y1) - carte.relief.zero; k = b & 1 ? fin : 0;
+      x = X[k] + carte.x0 - (b > 1 ? p.x2 : p.x1); z = Z[k] + carte.z0 - (b > 1 ? p.z2 : p.z1);
+      if (abs(x * u + z * v) > 1.5 || abs(z * u - x * v) > (p.largeur || 6) / 2) continue;
+      for (q = 0; q < 14 && q <= fin; q++) { k = b & 1 ? fin - q : q; t = 1 - q / 14; A[k] += (y - A[k]) * t * t * (3 - 2 * t); }
     }
   }
   /*
@@ -984,6 +1106,11 @@
     var t2 = t * t, t3 = t2 * t;
     w[o] = (1 - 3 * t + 3 * t2 - t3) / 6; w[o + 1] = (4 - 6 * t2 + 3 * t3) / 6; w[o + 2] = (1 + 3 * t + 3 * t2 - 3 * t3) / 6; w[o + 3] = t3 / 6;
   }
+  /* poids pour les nœuds à 50 cm (Catmull et Rom) : la surface passe par chaque mesure, sa pente est continue */
+  function poidsVifs(t, w, o) {
+    var t2 = t * t, t3 = t2 * t;
+    w[o] = (2 * t2 - t - t3) / 2; w[o + 1] = (2 - 5 * t2 + 3 * t3) / 2; w[o + 2] = (t + 4 * t2 - 3 * t3) / 2; w[o + 3] = (t3 - t2) / 2;
+  }
   /*
    * Detail(carte, T, options) → {point(i, j, R), base(x, z), …} : hauteur, nature, creux et humidité du point entier (i, j) compté depuis le coin.
    * R : 0 hauteur (m, arrondie au 1/4096 pour que les ornières s'y ajoutent sans reste), 1 nature, 2 creux 0..1 (fond de fissure, pied de pierre), 3 humidité.
@@ -993,24 +1120,31 @@
     var rel = carte.relief, h = rel.h, N1 = rel.n, U = rel.unite, H0 = rel.zero, nat = carte.natureSol, n2 = carte.cote / 2 + 1, G = carte.G, nG = carte.nG, P = carte.P, humide = carte.humide,
       n4 = carte.cote / 4 + 1, nCases = P.nc, ROCHE = carte.roche, avec = options.detail !== false, pluie = options.humidite || 0, troncs = options.troncs, DEP = carte.meta.departs || [], TROUS = options.bourbiers || [],
       CHAMP = carte.champ, KA = P.canaux;
+    /* la haute finesse : écarts à 50 cm (FE), natures au mètre (GN, de côté NN, PN nœuds par mètre). Sans elle, tout se passe comme avant, au mètre et à deux mètres */
+    var FINE = rel.fin || null, FE = FINE ? FINE.e : null, NF = FINE ? FINE.n : 0, UF = FINE ? FINE.unite : 0, GN = FINE && carte.natureFine || nat, NN = GN === nat ? n2 : N1, PN = GN === nat ? 0.5 : 1,
+      DEVIE = GN === nat ? [0.62, 0.75, 0.26, 0] : [0, 0.42, 0.28, 0.12], D32 = DEVIE[0], D16 = DEVIE[1], D8 = DEVIE[2], D4 = DEVIE[3], PORTE = GN === nat ? 2 : 1,
+      LEVRE = CALCAIRE_MENU[3], FENTE = CALCAIRE_MENU[4], KC = FINE ? CALCAIRE_FIN : CALCAIRE_GROS, CP = KC[0], CW = KC[1], CN = KC[2], CL = KC[3], CF = KC[4], CD = KC[5], KR = FINE ? RHYOLITE_FIN : RHYOLITE_GROS, HP = KR[0], HW = KR[1], HN = KR[2], HL2 = KR[3], HF = KR[4], HB = KR[5];
     var AL = T.AL, CO = T.CO, Q4 = T.Q4, Q8 = T.Q8, Q16 = T.Q16, Q32 = T.Q32, LD = T.lapiaz.D, LP = T.lapiaz.P, LX = T.lapiaz.X, LZ = T.lapiaz.Z, LR = T.lapiaz.R,
-      RD = T.rhyolite.D, RP = T.rhyolite.P, RX = T.rhyolite.X, RZ = T.rhyolite.Z, GALETS = T.galets, GROS = T.gros, CAILLOUX = T.cailloux, BLOCS = T.blocs, TOUFFES = T.touffes, PIERRES = T.pierres, TRACES = T.traces, BOIS = T.bois, NIVC = T.niveauC, NIVR = T.niveauR;
-    var WP = new Float64Array(32), WL = new Float64Array(32), wx = new Float64Array(8), k;
+      RD = T.rhyolite.D, RP = T.rhyolite.P, RX = T.rhyolite.X, RZ = T.rhyolite.Z, GALETS = T.galets, GROS = T.gros, CAILLOUX = T.cailloux, BLOCS = T.blocs, TOUFFES = T.touffes, PIERRES = T.pierres, TRACES = T.traces, BOIS = T.bois, NIVC = carte.relief.fin ? T.niveauCF : T.niveauC, NIVM = T.niveauCM, NIVR = carte.relief.fin ? T.niveauRF : T.niveauR;
+    var WP = new Float64Array(32), WL = new Float64Array(32), WV = new Float64Array(16), wx = new Float64Array(18), k;
     for (k = 0; k < 8; k++) { poids(k / 8, WP, k * 4); poidsLisses(k / 8, WL, k * 4); }
+    for (k = 0; k < 4; k++) poidsVifs(k / 4, WV, k * 4);
 
     /*
      * Une maille = un carré de 1 m du laser (8 × 8 points) ; les 1 024 dernières restent en mémoire.
-     *   A : 0 seize hauteurs du laser  LENT douze grandeurs lentes × 4 coefficients  MOUIL humidité × 4  TRONC trois troncs × {x, z, rayon, phase}  SAIL saillie × 4
+     *   A : 0 seize hauteurs du laser  LENT treize grandeurs lentes × 4 coefficients  MOUIL humidité × 4  TRONC trois troncs × {x, z, rayon, phase}  SAIL saillie × 4
+     *       DEMI quarante-neuf hauteurs à 50 cm  ARETE neuf nœuds × {bas, haut, force, pentes, paroi} (voir aretes)
      *   B : 0, 1 maille  2 nature (−1 : à départager)  3 nombre de tronçons de piste  4 sens du labour  5 nombre de troncs  6 départ proche
-     *       7, 8, 9 région : décalages et sens (0 : plusieurs à mêler)  10 bourbier voulu proche  11… numéros des tronçons
+     *       7, 8, 9 région : décalages et sens (0 : plusieurs à mêler)  10 bourbier voulu proche  11 une arête de roche passe ici  12… numéros des tronçons
      */
-    var NM = 1024, LENT = 16, PLACE = LENT + 40, MOUIL = LENT + 4 * NG, TRONC = MOUIL + 4, SAIL = TRONC + 12, MD = SAIL + 4, MT = 11, MI = 45, A = new Float64Array(NM * MD), B = new Int32Array(NM * MI).fill(0x7FFFFFFF);
-    /* au point courant : (pi, pj) sa place ; V grandeurs lentes, puis 10 saillie, 11 hauteur du laser ; D sortie d'une nature (hauteur, nature, creux, humidité…) ; E celle d'une piste ; sens : 1, ou −1 si le
-     * motif est retourné. Les nombres à virgule que l'on range à chaque point restent dans ces tableaux : une variable partagée coûterait un objet par rangement */
-    var V = new Float64Array(NG), D = new Float64Array(9), E = new Float64Array(10), VA = new Float64Array(NG), VB = new Float64Array(NG), mc = 0, sens = 1, pi = 0, pj = 0;
+    var NM = 1024, LENT = 16, PLACE = LENT + 40, MOUIL = LENT + 4 * NG, TRONC = MOUIL + 4, SAIL = TRONC + 12, DEMI = SAIL + 4, ARETE = DEMI + 49, MD = FINE ? ARETE + 54 : DEMI, MT = 12, MI = 46, A = new Float64Array(NM * MD), B = new Int32Array(NM * MI).fill(0x7FFFFFFF);
+    /* au point courant : (pi, pj) sa place ; V grandeurs lentes, puis 10 saillie, 11 hauteur du laser, 13 force de l'arête, 14 paroi (roche au-delà de 42°), 15 force de ses bancs, 16 ce que la terre y perd ; D sortie d'une nature (hauteur, nature, creux, humidité…) ; E celle d'une piste ; sens : 1, ou −1 si le
+     * motif est retourné. Les nombres à virgule que l'on range à chaque point restent dans ces tableaux : une variable partagée, un argument ou une réponse à virgule coûteraient un
+     * objet chacun dès que le moteur n'incorpore pas l'appel. X sert à ces échanges : 0 à 6 comblement et niveau, 7 et 8 les régions, 9 réponse des petites fonctions, 10 leur argument */
+    var V = new Float64Array(NG + 4), D = new Float64Array(9), E = new Float64Array(10), X = new Float64Array(16), VA = new Float64Array(NG), VB = new Float64Array(NG), mc = 0, sens = 1, pi = 0, pj = 0;
     /* rangée de points préparée d'avance (même maille, même j) : les mêmes opérations dans le même ordre, donc la même hauteur au bit près. VA, VB : grandeurs lentes, puis
-     * 10 saillie, 11 humidité ; HL : le laser, puis le laser lissé des pistes */
-    var lm = -1, lj = -1, HL = new Float64Array(8), kc = 0, kd = 0;
+     * 10 saillie, 11 humidité ; HL : le laser au mètre, puis le laser lissé des pistes, puis le laser à 50 cm */
+    var lm = -1, lj = -1, HL = new Float64Array(13), kc = 0, kd = 0;
 
     function maille(ci, cj) {
       var m = ((cj & 31) << 5) | (ci & 31), b = m * MI, a = m * MD, i, j, q, r, x, z, k, c, d, e, f, s, t, n;
@@ -1020,6 +1154,7 @@
         q = cj - 1 + j; q = (q < 0 ? 0 : q >= N1 ? N1 - 1 : q) * N1;
         for (i = 0; i < 4; i++) { r = ci - 1 + i; A[a++] = H0 + U * h[q + (r < 0 ? 0 : r >= N1 ? N1 - 1 : r)]; }
       }
+      if (FE) demis(ci, cj, m * MD + DEMI);
       /* grandeurs lentes : quatre coefficients chacune, exacts dans la maille */
       i = ci >> 3; j = cj >> 3; i = i < 0 ? 0 : i > nG - 2 ? nG - 2 : i; j = j < 0 ? 0 : j > nG - 2 ? nG - 2 : j; k = (j * nG + i) * NG;
       x = (ci - i * 8) / 8; z = (cj - j * 8) / 8; x = x < 0 ? 0 : x > 1 ? 1 : x; z = z < 0 ? 0 : z > 1 ? 1 : z;
@@ -1028,13 +1163,14 @@
         A[a++] = c + d * x + e * z + f * x * z; A[a++] = (d + f * z) / 64; A[a++] = (e + f * x) / 64; A[a++] = f / 4096;
       }
       /* natures à portée du gauchissement (1,6 m) : toutes pareilles, ou à départager */
-      i = max(0, (ci - 2) >> 1); r = min(n2 - 1, ((ci + 2) >> 1) + 1); j = max(0, (cj - 2) >> 1); s = min(n2 - 1, ((cj + 2) >> 1) + 1); i = min(i, n2 - 1); j = min(j, n2 - 1); n = nat[j * n2 + i];
-      for (q = j; q <= s && n >= 0; q++) for (k = i; k <= r; k++) if (nat[q * n2 + k] !== n) { n = -1; break; }
-      B[b + 2] = n; c = m * MD + SAIL;
-      if (n < 2) { e = saillant(ci, cj); d = saillant(ci + 1, cj) - e; f = saillant(ci, cj + 1) - e; t = saillant(ci + 1, cj + 1) - e - d - f; A[c] = e; A[c + 1] = d / 8; A[c + 2] = f / 8; A[c + 3] = t / 64; }
+      if (PORTE === 2) { i = (ci - 2) >> 1; r = ((ci + 2) >> 1) + 1; j = (cj - 2) >> 1; s = ((cj + 2) >> 1) + 1; } else { i = ci - 1; r = ci + 2; j = cj - 1; s = cj + 2; }
+      i = min(max(0, i), NN - 1); j = min(max(0, j), NN - 1); r = min(NN - 1, r); s = min(NN - 1, s); n = GN[j * NN + i]; f = n < 2 ? 1 : 0;
+      for (q = j; q <= s; q++) for (k = i; k <= r; k++) { t = GN[q * NN + k]; if (t !== n) n = -1; if (t < 2) f = 1; }
+      B[b + 2] = n; B[b + 11] = FE && f ? aretes(ci, cj, m * MD) : 0; c = m * MD + SAIL;
+      if (n < 2 || FE && n < 0) { saillant(ci, cj); e = X[9]; saillant(ci + 1, cj); d = X[9] - e; saillant(ci, cj + 1); f = X[9] - e; saillant(ci + 1, cj + 1); t = X[9] - e - d - f; A[c] = e; A[c + 1] = d / 8; A[c + 2] = f / 8; A[c + 3] = t / 64; }
       else A[c] = A[c + 1] = A[c + 2] = A[c + 3] = 0;
       B[b + 4] = CHAMP ? CHAMP[max(0, min(nCases - 1, cj >> 3)) * nCases + max(0, min(nCases - 1, ci >> 3))] : 0;
-      e = moiteur(ci, cj); d = moiteur(ci + 1, cj) - e; f = moiteur(ci, cj + 1) - e; t = moiteur(ci + 1, cj + 1) - e - d - f; A[a++] = e; A[a++] = d / 8; A[a++] = f / 8; A[a++] = t / 64;
+      moiteur(ci, cj); e = X[9]; moiteur(ci + 1, cj); d = X[9] - e; moiteur(ci, cj + 1); f = X[9] - e; moiteur(ci + 1, cj + 1); t = X[9] - e - d - f; A[a++] = e; A[a++] = d / 8; A[a++] = f / 8; A[a++] = t / 64;
       regionDe(m * MD + PLACE, b);
       /* pistes : branche par branche, les tronçons qui peuvent être les plus proches d'un point de la maille */
       n = 0; i = ci >> 3; j = cj >> 3;
@@ -1054,11 +1190,69 @@
       for (k = 0; k < TROUS.length; k++) { x = TROUS[k].x - carte.x0 - ci - 0.5; z = TROUS[k].z - carte.z0 - cj - 0.5; r = max(TROUS[k].r, (TROUS[k].L || 0) / 2) + 3; if (x * x + z * z < r * r) B[b + 10] = k + 1; }
       return m;
     }
-    /* humidité de la carte au coin (ci, cj) d'une maille, 0..1 ; ses paliers de 4 m prennent des contours tordus */
+    /*
+     * Hauteurs à 50 cm de la maille : les nœuds 2ci − 2 … 2ci + 4, autant vers le sud. Le relief au mètre les prévoit (−1, 9, 9, −1 seizièmes, axe par axe ; un nœud pair est
+     * le nœud au mètre lui-même), la finesse les corrige (cahier, § 3.4).
+     */
+    var LI = new Float64Array(6), PR = new Float64Array(42), TA = new Float64Array(FINE && CARTES[carte.id] && CARTES[carte.id].tapis || [1, 1, 1, 1, 1, 1]), BANC = ROCHE ? 0.80 : 0.62;
+    function demis(ci, cj, a) {
+      var i, j, q, r, b = N1 - 1, u;
+      for (j = 0; j < 6; j++) {
+        q = cj - 2 + j; q = (q < 0 ? 0 : q > b ? b : q) * N1;
+        if (ci > 1 && ci < b - 2) { q += ci - 2; LI[0] = h[q]; LI[1] = h[q + 1]; LI[2] = h[q + 2]; LI[3] = h[q + 3]; LI[4] = h[q + 4]; LI[5] = h[q + 5]; }
+        else for (i = 0; i < 6; i++) { r = ci - 2 + i; LI[i] = h[q + (r < 0 ? 0 : r > b ? b : r)]; }
+        r = j * 7; PR[r] = LI[1]; PR[r + 1] = (9 * (LI[1] + LI[2]) - LI[0] - LI[3]) * 0.0625; PR[r + 2] = LI[2]; PR[r + 3] = (9 * (LI[2] + LI[3]) - LI[1] - LI[4]) * 0.0625; PR[r + 4] = LI[3];
+        PR[r + 5] = (9 * (LI[3] + LI[4]) - LI[2] - LI[5]) * 0.0625; PR[r + 6] = LI[4];
+      }
+      for (j = 0; j < 7; j++, a += 7) {
+        q = 2 * cj - 2 + j; q = (q < 0 ? 0 : q >= NF ? NF - 1 : q) * NF; r = (j >> 1) * 7 + 7;
+        for (i = 0; i < 7; i++, r++) { u = 2 * ci - 2 + i; A[a + i] = H0 + U * (j & 1 ? (9 * (PR[r] + PR[r + 7]) - PR[r - 7] - PR[r + 14]) * 0.0625 : PR[r]) + UF * FE[q + (u < 0 ? 0 : u >= NF ? NF - 1 : u)]; }
+      }
+    }
+    /*
+     * Une marche que le laser a vue. Moyennée sur chaque nœud, puis lissée entre eux, elle tournerait à la dune. À chaque nœud de 50 cm, on retire la pente des abords, celle
+     * qui continue de part et d'autre ; il reste, parmi les neuf nœuds d'alentour, un bas et un haut. S'ils s'écartent de plus de 15 cm et que le sol est de roche, point()
+     * rejoint le bas ou le haut, selon le côté de la mi-hauteur où l'on se trouve : l'arête suit la courbe de niveau de la marche. Sur une pente régulière, rien ne bouge.
+     * Une paroi (roche au-delà de 40° sur un mètre, toute à 51°), vue d'en haut, n'a qu'un nœud du laser par mètre de haut, ou presque : un détail tiré en plan s'y étire en plis de
+     * tissu. La roche, elle, y casse en bancs, décalés d'un bloc à l'autre : bancs() les taille le long de la hauteur, par gradins de 80 cm au plus. Au-delà de 57° ils s'effacent (de 1 à 2) :
+     * tous les 12,5 cm, il n'y a plus assez de points pour les dessiner.
+     * Rend 1 s'il y a marche ou paroi.
+     */
+    function douce(a, b, c) { return a > 0 && b > 0 && c > 0 ? (a < b ? a < c ? a : c : b < c ? b : c) : a < 0 && b < 0 && c < 0 ? (a > b ? a > c ? a : c : b > c ? b : c) : 0; }
+    function aretes(ci, cj, a) {
+      var i, j, p, q, r, lo, hi, v, n, x, z, sx, sz, f = 0, d = a + ARETE;
+      for (j = 0; j < 3; j++) for (i = 0; i < 3; i++, d += 6) {
+        p = a + DEMI + (j + 2) * 7 + i + 2;
+        x = ci + ((i + 1) >> 1); z = cj + ((j + 1) >> 1); n = GN === nat ? nat[min(n2 - 1, (z + 1) >> 1) * n2 + min(n2 - 1, (x + 1) >> 1)] : GN[(z < 0 ? 0 : z >= NN ? NN - 1 : z) * NN + (x < 0 ? 0 : x >= NN ? NN - 1 : x)];
+        sx = douce(A[p - 1] - A[p - 2], A[p + 2] - A[p + 1], (A[p + 1] - A[p - 1]) * 0.5); sz = douce(A[p - 7] - A[p - 14], A[p + 14] - A[p + 7], (A[p + 7] - A[p - 7]) * 0.5);
+        lo = hi = A[p];
+        for (r = -1; r < 2; r++) for (q = -1; q < 2; q++) { v = A[p + r * 7 + q] - r * sz - q * sx; if (v < lo) lo = v; else if (v > hi) hi = v; }
+        v = n < 2 ? lisse(0.15, 0.42, hi - lo) : 0; A[d] = lo; A[d + 1] = hi; A[d + 2] = v; A[d + 3] = sx; A[d + 4] = sz; if (v > 0) f = 1;
+        sx = A[p + 1] - A[p - 1]; sz = A[p + 7] - A[p - 7]; sx = sx * sx + sz * sz; sx = sqrt(sx); A[d + 5] = v = n < 2 && sx > 0.85 ? lisse(0.85, 1.25, sx) + lisse(1.55, 2.4, sx) : 0; if (v > 0) f = 1;
+      }
+      return f;
+    }
+    /* la hauteur V[11] du point (fi, fj) de la maille rangée en a, son arête refaite ; V[13] : sa force ; V[14] : est-on dans une paroi ? */
+    function arete(a, fi, fj, i, j) {
+      var p = a + ARETE + ((fj >> 2) * 3 + (fi >> 2)) * 6, u = (fi & 3) * 0.25, v = (fj & 3) * 0.25, wa = (1 - u) * (1 - v), wb = u * (1 - v), wc = (1 - u) * v, wd = u * v, f = A[p + 2] * wa + A[p + 8] * wb + A[p + 20] * wc + A[p + 26] * wd, lo, hi, t;
+      t = A[p + 5] * wa + A[p + 11] * wb + A[p + 23] * wc + A[p + 29] * wd; if (t > 1) { V[15] = 1 - 0.9 * (t - 1); V[14] = 1; } else V[14] = V[15] = t;
+      V[13] = f; if (f <= 0) return;
+      f *= 1 - 0.42 * lisse(0.18, 0.45, V[12]);                               /* une falaise n'est faite que de marches : les aiguiser toutes grossirait son relief d'un tiers */
+      t = wa * (u * A[p + 3] + v * A[p + 4]) + wb * ((u - 1) * A[p + 9] + v * A[p + 10]) + wc * (u * A[p + 21] + (v - 1) * A[p + 22]) + wd * ((u - 1) * A[p + 27] + (v - 1) * A[p + 28]);
+      lo = A[p] * wa + A[p + 6] * wb + A[p + 18] * wc + A[p + 24] * wd + t; hi = A[p + 1] * wa + A[p + 7] * wb + A[p + 19] * wc + A[p + 25] * wd + t - lo;
+      t = (V[11] - lo) / hi + (0.08 * Q8[en(i + 23, j + 351)] + 0.06 * Q4[en(i + 381, j + 71)]) * QU; t = (t - 0.34) * 3.125; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      V[11] += f * (lo + hi * t * t * (3 - 2 * t) - V[11]);
+    }
+    function bancs(i, j) {                                                   /* change V[11] ; k : le bloc, une dalle de la même roche deux fois plus petite */
+      var k = en(2 * i + 57, 2 * j + 391), t = (V[11] + (0.26 * Q16[en(i + 211, j + 97)] + 0.12 * Q8[en(i + 77, j + 143)]) * QU + 2.2 * (ROCHE ? RP[k] : LP[k]) * HU) / BANC;
+      t -= floor(t); V[16] = t > 0.34 && t < 0.82 ? V[14] * (1 - V[15] * (t < 0.44 ? (t - 0.34) * 10 : t < 0.76 ? 1 : (0.82 - t) * 16.67)) : V[14];      /* les vires : la terre et l'herbe y tiennent */
+      t = t < 0.74 ? 0.21 - 0.56 * t : (t - 0.74) * 1.5938 - 0.2044; V[11] += BANC * t * V[15];
+    }
+    /* humidité de la carte au coin (ci, cj) d'une maille, 0..1 → X[9] ; ses paliers de 4 m prennent des contours tordus */
     function moiteur(ci, cj) {
       var k = en(ci * 8 + 57, cj * 8 + 311), x = ci / 4 + 0.42 * Q32[k] * QU, z = cj / 4 + 0.42 * Q32[en(ci * 8 + 291, cj * 8 + 33)] * QU, i = floor(x), j = floor(z);
       i = i < 0 ? 0 : i > n4 - 2 ? n4 - 2 : i; j = j < 0 ? 0 : j > n4 - 2 ? n4 - 2 : j; x = borne(x - i, 0, 1); z = borne(z - j, 0, 1); k = j * n4 + i;
-      return ((humide[k] * (1 - x) + humide[k + 1] * x) * (1 - z) + (humide[k + n4] * (1 - x) + humide[k + n4 + 1] * x) * z) / 255;
+      X[9] = ((humide[k] * (1 - x) + humide[k + 1] * x) * (1 - z) + (humide[k + n4] * (1 - x) + humide[k + n4 + 1] * x) * z) / 255;
     }
     /*
      * Les carreaux de matière se referment tous les 64 m. Pour que l'œil n'y retrouve jamais deux fois le même motif, la carte est découpée en régions de 46 m, un damier
@@ -1070,30 +1264,33 @@
       var u = A[a], u1 = u + 8 * A[a + 1], u2 = u + 8 * A[a + 2], u3 = u1 + u2 - u + 64 * A[a + 3], v = A[a + 4], v1 = v + 8 * A[a + 5], v2 = v + 8 * A[a + 6], v3 = v1 + v2 - v + 64 * A[a + 7], e = LISIERE + TREMBLE, p, q, d;
       B[b + 9] = 0; p = floor(min(min(v, v1), min(v2, v3)) - e); if (p !== floor(max(max(v, v1), max(v2, v3)) + e)) return;
       d = AL[rang(p, 7, 612)]; q = floor(min(min(u, u1), min(u2, u3)) + d - e); if (q !== floor(max(max(u, u1), max(u2, u3)) + d + e)) return;
-      nr = 0; region(q, p, 1); B[b + 7] = RI[0]; B[b + 8] = RJ[0]; B[b + 9] = RS[0];
+      nr = 0; X[8] = 1; region(q, p); B[b + 7] = RI[0]; B[b + 8] = RJ[0]; B[b + 9] = RS[0];
     }
-    function region(p, q, w) { var r = rang(p, q, 611); RI[nr] = AL[r] * LC; RJ[nr] = AL[r + 1] * LC; RS[nr] = AL[r + 2] < 0.5 ? -1 : 1; RW[nr++] = w; }
+    function region(p, q) { var r = rang(p, q, 611); RI[nr] = AL[r] * LC; RJ[nr] = AL[r + 1] * LC; RS[nr] = AL[r + 2] < 0.5 ? -1 : 1; RW[nr++] = X[8]; }
     /* les régions au point (i, j) et leurs parts → RI, RJ, RS, RW, nr */
     function regions(i, j, fi, fj) {
       var a = mc * MD + PLACE, e = (0.62 * Q16[en(i + 219, j + 147)] + 0.33 * Q8[en(i + 77, j + 301)]) * QU / REGION,
         v = A[a + 4] + fj * A[a + 6] + fi * (A[a + 5] + fj * A[a + 7]) + e, u = A[a] + fj * A[a + 2] + fi * (A[a + 1] + fj * A[a + 3]) - e, q = floor(v), f = v - q;
-      nr = 0;
-      if (f < LISIERE) { f = 0.5 - 0.5 * f / LISIERE; f = 2 * f * f; rangDe(q, u, 1 - f); rangDe(q - 1, u, f); }
-      else if (1 - f < LISIERE) { f = 0.5 - 0.5 * (1 - f) / LISIERE; f = 2 * f * f; rangDe(q, u, 1 - f); rangDe(q + 1, u, f); }
-      else rangDe(q, u, 1);
+      nr = 0; X[7] = u;
+      if (f < LISIERE) { f = 0.5 - 0.5 * f / LISIERE; f = 2 * f * f; X[8] = 1 - f; rangDe(q); X[8] = f; rangDe(q - 1); }
+      else if (1 - f < LISIERE) { f = 0.5 - 0.5 * (1 - f) / LISIERE; f = 2 * f * f; X[8] = 1 - f; rangDe(q); X[8] = f; rangDe(q + 1); }
+      else { X[8] = 1; rangDe(q); }
     }
-    function rangDe(q, u, w) {
-      var p, f;
-      u += AL[rang(q, 7, 612)]; p = floor(u); f = u - p;
-      if (f < LISIERE) { f = 0.5 - 0.5 * f / LISIERE; f = 2 * f * f; region(p, q, w * (1 - f)); region(p - 1, q, w * f); }
-      else if (1 - f < LISIERE) { f = 0.5 - 0.5 * (1 - f) / LISIERE; f = 2 * f * f; region(p, q, w * (1 - f)); region(p + 1, q, w * f); }
-      else region(p, q, w);
+    function rangDe(q) {                                                    /* X : 7 place dans le rang, 8 part du rang */
+      var u = X[7] + AL[rang(q, 7, 612)], w = X[8], p = floor(u), f = u - p;
+      if (f < LISIERE) { f = 0.5 - 0.5 * f / LISIERE; f = 2 * f * f; X[8] = w * (1 - f); region(p, q); X[8] = w * f; region(p - 1, q); }
+      else if (1 - f < LISIERE) { f = 0.5 - 0.5 * (1 - f) / LISIERE; f = 2 * f * f; X[8] = w * (1 - f); region(p, q); X[8] = w * f; region(p + 1, q); }
+      else region(p, q);
     }
-    /* de combien (m) le laser dépasse ici sa moyenne à 4 m à la ronde : la roche fait saillie, la terre et l'herbe remplissent les creux (vérifié sur les photos aériennes) */
+    /* de combien (m) le laser dépasse ici sa moyenne à 4 m à la ronde → X[9] : la roche fait saillie, la terre et l'herbe remplissent les creux (vérifié sur les photos aériennes) */
     function saillant(ci, cj) {
       var i, j, q, r, s = 0, b = N1 - 1;
+      if (FE && ci > 4 && cj > 4 && ci < b - 4 && cj < b - 4) {
+        for (j = -4; j <= 4; j += 2) { q = (cj + j) * N1 + ci; r = 2 * (cj + j) * NF + 2 * ci; s += (h[q - 4] + h[q - 2] + h[q] + h[q + 2] + h[q + 4]) * U + (FE[r - 8] + FE[r - 4] + FE[r] + FE[r + 4] + FE[r + 8]) * UF; }
+        X[9] = h[cj * N1 + ci] * U + FE[2 * cj * NF + 2 * ci] * UF - s / 25; return;
+      }
       for (j = -4; j <= 4; j += 2) { q = cj + j; q = (q < 0 ? 0 : q > b ? b : q) * N1; for (i = -4; i <= 4; i += 2) { r = ci + i; s += h[q + (r < 0 ? 0 : r > b ? b : r)]; } }
-      return (h[(cj < 0 ? 0 : cj > b ? b : cj) * N1 + (ci < 0 ? 0 : ci > b ? b : ci)] - s / 25) * U;
+      X[9] = (h[(cj < 0 ? 0 : cj > b ? b : cj) * N1 + (ci < 0 ? 0 : ci > b ? b : ci)] - s / 25) * U;
     }
     function distance(k, x, z) {
       var ax = P.x[k], az = P.z[k], ux = P.x[k + 1] - ax, uz = P.z[k + 1] - az, dx = x - ax, dz = z - az, t = (dx * ux + dz * uz) / (ux * ux + uz * uz + 1e-9);
@@ -1109,8 +1306,9 @@
         HL[4] = A[a] * u0 + A[a + 4] * u1 + A[a + 8] * u2 + A[a + 12] * u3; HL[5] = A[a + 1] * u0 + A[a + 5] * u1 + A[a + 9] * u2 + A[a + 13] * u3;
         HL[6] = A[a + 2] * u0 + A[a + 6] * u1 + A[a + 10] * u2 + A[a + 14] * u3; HL[7] = A[a + 3] * u0 + A[a + 7] * u1 + A[a + 11] * u2 + A[a + 15] * u3;
       }
+      if (FE) { p = (fj & 3) * 4; u0 = WV[p]; u1 = WV[p + 1]; u2 = WV[p + 2]; u3 = WV[p + 3]; for (q = 0, c = a + DEMI + (fj >> 2) * 7 + 8; q < 5; q++, c++) HL[8 + q] = A[c] * u0 + A[c + 7] * u1 + A[c + 14] * u2 + A[c + 21] * u3; }
       for (q = 0, c = a + LENT; q < 10; q++, c += 4) { VA[q] = A[c] + fj * A[c + 2]; VB[q] = A[c + 1] + fj * A[c + 3]; }
-      c = a + SAIL; VA[10] = A[c] + fj * A[c + 2]; VB[10] = A[c + 1] + fj * A[c + 3]; c = a + MOUIL; VA[11] = A[c] + fj * A[c + 2]; VB[11] = A[c + 1] + fj * A[c + 3];
+      c = a + LENT + 48; VA[12] = A[c] + fj * A[c + 2]; VB[12] = A[c + 1] + fj * A[c + 3]; c = a + SAIL; VA[10] = A[c] + fj * A[c + 2]; VB[10] = A[c + 1] + fj * A[c + 3]; c = a + MOUIL; VA[11] = A[c] + fj * A[c + 2]; VB[11] = A[c + 1] + fj * A[c + 3];
       lm = m; lj = fj;
     }
 
@@ -1122,18 +1320,18 @@
     }
 
     /*
-     * Ce qui comble les creux du rocher, → D[4] (hauteur) et D[5] (nature) ; rend de combien la roche s'enfonce. La part de roche nue p vient des photos (V[8]) : le relief la
+     * Ce qui comble les creux du rocher, → D[4] (hauteur) et D[5] (nature) ; X[9] : de combien la roche s'enfonce. X : 0 casse, 1 q8, 2 q16, 3 dessus de la roche. La part de roche nue p vient des photos (V[8]) : le relief la
      * déplace un peu (elle perce où il fait saillie, la terre s'amasse dans ses creux), un bruit de quatre mètres la groupe ; les dalles en donnent la plus grande part, le
      * cailloutis le reste. L'herbe ne pousse que là où l'infrarouge en montre (V[9]), les feuilles mortes sous les arbres ; ailleurs, la terre reste nue.
      */
     var seule = false;
-    function comblement(i, j, k, F, casse, q8, q16, fond, top) {
-      var p = V[8], t = V[10] * 10, c = Q32[en(i + 5, j + 77)] * QU, y, q, bas = 0, pente;
-      t = t < -1 ? -1 : t > 1 ? 1 : t; p += p * (1 - p) * (0.22 + 1.2 * t + 1.1 * c + 0.3 * q8); p = p < 0 ? 0 : p > 1 ? 1 : p;
+    function comblement(i, j, k, F, fond) {
+      var q8 = X[1], q16 = X[2], p = V[8], t = V[10] * 10, c = Q32[en(i + 5, j + 77)] * QU, y, q, bas = 0, pente;
+      t = t < -1 ? -1 : t > 1 ? 1 : t; p += p * (1 - p) * (0.22 + 1.2 * t + 1.1 * c + 0.3 * q8); p = p < 0 ? 0 : p > 1 ? 1 : p; if (V[16] > 0) p += (0.98 - p) * V[16];      /* la terre ne tient pas dans une paroi */
       pente = (V[5] * V[5] + V[6] * V[6]) * 6.25; pente = pente > 1 ? 1 : sqrt(pente);
-      y = niveau(F, pente, casse, 0.85 * p) + 0.012 * q8;
+      X[4] = pente; X[5] = 0.85 * p; niveau(F, X); y = X[6] * D[8] + 0.012 * q8 - 0.3 * V[16];
       if (y > 0.03) { bas = y - 0.03 - 0.02 * c; y -= bas; }                   /* peu de roche : c'est elle qui descend, la terre ne gonfle pas */
-      if (seule && top - bas > y + 0.13) { D[4] = y; return bas; }             /* le dessus d'une dalle : ce qu'il y a dessous ne se voit pas */
+      X[9] = bas; if (seule && X[3] - bas > y + 0.13) { D[4] = y; return; }            /* le dessus d'une dalle : ce qu'il y a dessous ne se voit pas */
       t = V[9] + 0.42 * q16 + 0.25 * q8;
       if (fond) D[5] = t > 1.35 ? 8 : t > 0.6 ? 7 : 6;
       else if (t > 1.35) { D[5] = 8; y += 0.01 * q8; }
@@ -1144,28 +1342,30 @@
         if (semisCailloutis(Q8, Q32, i, j) > F[q] + (F[q + 1] - F[q]) * c) { D[5] = 2; y += 0.38 * t; } else { D[5] = 6; y += 0.12 * t; }
       }
       D[4] = y;
-      return bas;
     }
 
     /* 0. lapiaz : dalles arrondies, fissures ouvertes, cuvettes */
     function calcaire(i, j, k) {
-      var casse = V[0] * 0.75 + V[4] * 0.55 - 0.10, w, d, top, t, rr, q4 = Q4[k] * QU, q8 = Q8[en(i + 97, j + 211)] * QU, q16 = Q16[en(i + 307, j + 31)] * QU;
+      var menu = false, casse = V[0] * 0.75 + V[4] * 0.55 - 0.10, w, d, top, t, rr, q4 = Q4[k] * QU, q8 = Q8[en(i + 97, j + 211)] * QU, q16 = Q16[en(i + 307, j + 31)] * QU;
       casse = casse < 0 ? 0 : casse > 1 ? 1 : casse;
-      d = LD[k] * HU + (0.45 - casse) * 0.10 + 0.045 * q8 + 0.03 * q4;
+      if (FINE) { t = V[2] + 0.22 * q16; if (t < 0.92) { menu = true; k = t < 0.28 ? en(3 * i + 97, 3 * j + 319) : en(2 * i + 211, 2 * j + 53); } }      /* sur la photo à 20 cm, des blocs de 40 cm à 1 m ; de grandes dalles, une fois sur dix */
+      d = LD[k] * HU * (menu ? 0.72 : 1) + (0.45 - casse) * 0.10 + 0.045 * q8 + 0.03 * q4;
       /* dessus de la dalle : son plan, à moitié remis à plat dans la pente, plus un peu d'usure */
       w = (V[5] * LX[k] + V[6] * LZ[k]) * DU * sens; w = w > 0.22 ? 0.22 : w < -0.22 ? -0.22 : w;
-      top = LP[k] * HU * (0.35 + 1.05 * casse) - (0.25 + 0.55 * casse) * w + 0.016 * q8 + 0.010 * q4 + 0.03 * q16;
+      top = LP[k] * HU * (0.35 + 1.05 * casse) * CP - (0.25 + 0.55 * casse) * CW * w + 0.016 * q8 + 0.010 * q4 + 0.03 * CN * q16;
+      if (CD && !menu) { t = en(2 * i + 211, 2 * j + 53); w = 0.09 - LD[t] * HU * 0.5; top += CD * ((0.35 + 1.05 * casse) * 0.5 * LP[t] * HU - (w > 0 ? w : 0) * (0.35 + 0.5 * casse)); }
       t = -0.46 - Q8[en(i + 300, j + 90)] * QU; if (t > 0) top -= t > 0.16 ? 0.042 : t * 0.26;
-      if (V[4] > 0.12) top += gradins(V[11] + 0.40 * LR[k] * QU + 0.06 * q16, 0.30 + 0.26 * LR[k] * QU, 0.35) * (V[4] - 0.12) * 0.45;
+      if (!FINE && V[4] > 0.12) top += gradins(V[11] + 0.40 * LR[k] * QU + 0.06 * q16, 0.30 + 0.26 * LR[k] * QU, 0.35) * (V[4] - 0.12) * 0.45;
       /* lèvres usées, puis la fissure : un sillon régulier si elle est fine, un vrai vide si elle est ouverte */
       rr = 0.29 - 0.12 * casse;
       if (d < rr) {
-        t = (rr - d) / (rr - 0.06); t = t > 1 ? 1 : t; top -= (0.045 + 0.060 * casse) * t * t;
-        if (d < 0.03) { t = (0.03 - d) * 3; w = 0.05 + 0.32 * casse; top -= t < w ? t : w; }
+        t = (rr - d) / (rr - 0.06); t = t > 1 ? 1 : t; top -= (0.045 + 0.060 * casse) * (menu ? LEVRE : CL) * t * t;
+        if (d < 0.03) { t = (0.03 - d) * 3; w = 0.05 + 0.32 * casse; top -= (t < w ? t : w) * (menu ? FENTE : CF); }
       }
-      top -= comblement(i, j, k, NIVC, casse, q8, q16, d < 0.02, top);
+      if (FINE) { t = V[12] * 8; t = (t < 0.45 ? 0.45 : t > 2 ? 2 : t) * (menu ? 0.70 : 1) * (1 - 0.5 * V[14]); top *= t; D[8] = t; } else D[8] = 1;
+      X[0] = casse; X[1] = q8; X[2] = q16; X[3] = top; comblement(i, j, k, menu ? NIVM : NIVC, d < 0.02); top -= X[9];
       D[6] = top; D[3] = 0;
-      if (top >= D[4]) { D[0] = top; D[1] = 0; D[2] = d < 0.10 ? (0.10 - d) * 2.0 : 0; return; }
+      if (top >= D[4]) { D[0] = top; D[1] = 0; if (menu) D[2] = d < 0.20 ? (0.20 - d) * 3.6 : 0; else D[2] = d < 0.10 ? (0.10 - d) * 2.0 : 0; return; }
       D[0] = D[4]; D[1] = D[5]; D[2] = d < 0.13 ? (0.13 - d) * 1.7 : 0; if (D[5] !== 2) D[3] = 0.08;
     }
 
@@ -1175,12 +1375,13 @@
       casse = casse < 0 ? 0 : casse > 1 ? 1 : casse;
       d = RD[k] * HU + (0.4 - casse) * 0.05 + 0.02 * q8;
       w = (V[5] * RX[k] + V[6] * RZ[k]) * DU * sens; w = w > 0.34 ? 0.34 : w < -0.34 ? -0.34 : w;
-      top = RP[k] * HU * (0.15 + 1.05 * casse) - (0.10 + 0.50 * casse) * w + 0.05 * q16 * (1 - casse) + 0.012 * q8 + 0.010 * q4 + (0.10 + 0.16 * casse) * BLOCS[en(i + 311, j + 97)] * HU;
+      top = RP[k] * HU * (0.15 + 1.05 * casse) * HP - (0.10 + 0.50 * casse) * HW * w + 0.05 * HN * q16 * (1 - casse) + 0.012 * q8 + 0.010 * q4 + (0.10 + 0.16 * casse) * HB * BLOCS[en(i + 311, j + 97)] * HU;
       t = 0.15 + 0.85 * casse;
       w = (V[5] * RX[m] + V[6] * RZ[m]) * DU * 0.5 * sens; w = w > 0.17 ? 0.17 : w < -0.17 ? -0.17 : w;
-      top += t * (0.62 * RP[m] * HU - 0.55 * w); w = (0.15 - RD[m] * HU * 0.5) * 10; if (w > 0) top -= (w > 1 ? 1 : w) * 0.045 * t;
-      if (d < 0.17) { t = (0.17 - d) * 9; top -= (t > 1 ? 1 : t) * (0.015 + 0.045 * casse); if (d < 0.05) { t = (0.05 - d) * 3; w = 0.03 + 0.20 * casse; top -= t < w ? t : w; } }
-      top -= comblement(i, j, k, NIVR, casse, q8, q16, d < 0.03, top);
+      top += t * (0.62 * HB * RP[m] * HU - 0.55 * HW * w); w = (0.15 - RD[m] * HU * 0.5) * 10; if (w > 0) top -= (w > 1 ? 1 : w) * 0.045 * t * HL2;
+      if (d < 0.17) { t = (0.17 - d) * 9; top -= (t > 1 ? 1 : t) * (0.015 + 0.045 * casse) * HL2; if (d < 0.05) { t = (0.05 - d) * 3; w = 0.03 + 0.20 * casse; top -= (t < w ? t : w) * HF; } }
+      if (FINE) { t = V[12] * 1.5; t = (t < 0.35 ? 0.35 : t > 0.90 ? 0.90 : t) * (1 - 0.55 * V[13]) * (1 - 0.5 * V[14]); top *= t; D[8] = t; } else D[8] = 1;
+      X[0] = casse; X[1] = q8; X[2] = q16; X[3] = top; comblement(i, j, k, NIVR, d < 0.03); top -= X[9];
       D[6] = top; D[3] = 0;
       if (top >= D[4]) { D[0] = top; D[1] = 1; D[2] = d < 0.08 ? (0.08 - d) * 2.4 : 0; return; }
       D[0] = D[4]; D[1] = D[5]; D[2] = d < 0.10 ? (0.10 - d) * 2 + 0.08 : 0.08; if (D[5] !== 2) D[3] = 0.05;
@@ -1190,6 +1391,7 @@
     function pierrier(i, j, k) {
       var q16 = Q16[en(i + 11, j + 311)] * QU, q32 = Q32[en(i + 141, j + 3)] * QU, g = lisse(0.40, 0.72, V[2] + 0.28 * Q32[en(i + 41, j + 9)] * QU), a = CAILLOUX[k] * HU, b = BLOCS[en(i + 71, j + 23)] * HU, e = a * (1 - g) + b * g * 0.85,
         t = V[1] * 0.10 - 0.04, y = -0.055 - 0.03 * g + 0.05 * q16 + 0.05 * q32, v = V[9] + 0.30 * q16 + 0.35 * q32;
+      if (FINE) { y = V[12]; y = y < 0.04 ? 0.04 : y > 0.22 ? 0.22 : y; y = -0.035 - 0.02 * g + y * (0.22 * q32 + 0.38 * q16 + 0.34 * Q8[en(i + 31, j + 257)] * QU); e *= 0.68; t *= 0.7; }
       if (v > 0.35) t += (v > 1 ? 0.65 : v - 0.35) * (0.20 + 0.10 * g);
       D[6] = y + e; D[4] = y + t - (t - e > 0 ? 0 : 0.02); D[5] = v > 1.35 ? 8 : v > 0.55 ? 7 : 6; D[3] = 0;
       if (e >= t) { D[0] = D[6]; D[1] = 2; D[2] = e < 0.03 ? (0.03 - e) * 5 : 0; return; }
@@ -1197,43 +1399,53 @@
       D[0] = D[4]; D[1] = D[5]; D[2] = t - e < 0.04 ? 0.12 : 0;
     }
 
-    /* pierres prises dans le sol, en troupeaux : leur hauteur (m), 0 si celle-ci n'est pas du semis ; combien : 0..64 */
-    function pierre(i, j, combien) {
+    /* pierres prises dans le sol, en troupeaux : leur hauteur (m) → X[9], 0 si celle-ci n'est pas du semis ; X[10] : combien, 0..64 */
+    function pierre(i, j) {
       var p = PIERRES[en(i, j)];
-      return p & 1023 && (p >> 10) < combien * (0.15 + 1.7 * lisse(-0.25, 0.65, Q32[en(i + 97, j + 181)] * QU)) ? (p & 1023) * EU : 0;
+      X[9] = p & 1023 && (p >> 10) < X[10] * (0.15 + 1.7 * lisse(-0.25, 0.65, Q32[en(i + 97, j + 181)] * QU)) ? (p & 1023) * EU : 0;
     }
 
     /* 3. empierré, hors du profil d'une piste : plate-forme tassée, pierres prises */
     function empierre(i, j, k) {
-      var e = pierre(i, j, 10 + 27 * V[3]);
-      D[0] = D[4] = 0.022 * Q32[en(i + 171, j + 87)] * QU + 0.010 * Q8[en(i + 19, j + 5)] * QU + 0.006 * Q4[k] * QU; D[1] = D[5] = 3; D[2] = 0; D[3] = 0; D[6] = -9;
+      var e; X[10] = 10 + 27 * V[3]; pierre(i, j); e = X[9];
+      if (FINE) { D[0] = V[12]; D[0] = D[4] = (D[0] < 0.02 ? 0.02 : D[0] > 0.10 ? 0.10 : D[0]) * (0.38 * Q32[en(i + 171, j + 87)] + 0.36 * Q16[en(i + 71, j + 187)] + 0.24 * Q8[en(i + 19, j + 5)]) * QU + 0.004 * Q4[k] * QU; }
+      else D[0] = D[4] = 0.022 * Q32[en(i + 171, j + 87)] * QU + 0.010 * Q8[en(i + 19, j + 5)] * QU + 0.006 * Q4[k] * QU;
+      D[1] = D[5] = 3; D[2] = 0; D[3] = 0; D[6] = -9;
       if (e > 0) { D[0] += min(0.05, e * 0.5); if (e > 0.05) { D[1] = ROCHE; D[6] = D[0]; } else D[4] = D[0]; }
     }
 
-    /* rides de courant ou de vent sur le sable, par nappes, au point courant du carré : −0,5..0,5 fois leur hauteur ; pente douce d'un côté, raide de l'autre. → hauteur (m), et leur creux dans D[7] */
+    /* rides de courant ou de vent sur le sable, par nappes, au point courant du carré : −0,5..0,5 fois leur hauteur ; pente douce d'un côté, raide de l'autre. → hauteur (m) dans X[9], et leur creux dans D[7] */
     function rides(i, j) {
       var a = lisse(-0.55, 0.05, Q32[en(i + 191, j + 401)] * QU + 0.35 * Q16[en(i + 91, j + 311)] * QU + 0.5 * V[3] - 0.25), t, f;
-      if (a <= 0) { D[7] = 0; return 0; }
+      if (a <= 0) { D[7] = 0; X[9] = 0; return; }
       t = (pi * PAS * 0.94 + pj * PAS * 0.34) / 0.66 + (1.05 * Q32[en(i + 31, j + 301)] + 0.35 * Q16[en(i + 9, j + 11)]) * QU; f = t - floor(t); f = f < 0.68 ? f / 0.68 : (1 - f) / 0.32;
-      D[7] = (1 - f) * a; return a * (0.014 + 0.026 * V[3]) * (f * f * (3 - 2 * f) - 0.5);
+      D[7] = (1 - f) * a; X[9] = a * (FINE ? 0.010 + 0.018 * V[3] : 0.014 + 0.026 * V[3]) * (f * f * (3 - 2 * f) - 0.5);
     }
 
     /* 4. galets : dômes serrés, bancs de gros et de petits ; du sable entre eux, puis par-dessus, ridé dès qu'il est assez épais */
     function galets(i, j, k) {
-      var q32 = Q32[en(i + 11, j + 57)] * QU, q16 = Q16[en(i + 133, j + 201)] * QU, g = lisse(0.38, 0.75, V[2] + 0.25 * q32), e = GALETS[k] * HU * (1 - g) + GROS[en(i + 211, j + 40)] * HU * g, s, y = -0.05 - 0.05 * g + 0.07 * q32 + 0.035 * q16;
-      s = -0.03 + 0.13 * lisse(0.58, 0.85, V[1] - 0.20 * g + 0.10 * q16); D[6] = y + e; D[5] = 5; D[3] = 0;
+      var q32 = Q32[en(i + 11, j + 57)] * QU, q16 = Q16[en(i + 133, j + 201)] * QU, g = lisse(0.38, 0.75, V[2] + 0.25 * q32), e = GALETS[k] * HU * (1 - g) + GROS[en(i + 211, j + 40)] * HU * g, s, y = -0.05 - 0.05 * g + 0.07 * q32 + 0.035 * q16, p = 0;
+      s = -0.03 + 0.13 * lisse(0.58, 0.85, V[1] - 0.20 * g + 0.10 * q16);
+      if (FINE) {                                                             /* le lit est tassé : les galets n'affleurent que d'un tiers, sauf un sur douze, vraiment posé dessus */
+        y = V[12]; y = y < 0.025 ? 0.025 : y > 0.14 ? 0.14 : y; y = -0.018 - 0.016 * g + y * (0.30 * q32 + 0.42 * q16 + 0.30 * Q8[en(i + 201, j + 37)] * QU);
+        e *= 0.36; s = -0.012 + (s + 0.03) * 0.6; p = V[12]; X[10] = 5 + 9 * V[3] + 150 * (p > 0.1 ? 0.1 : p); pierre(i + 210, j + 77); p = X[9] * (0.9 + 0.5 * g); if (p > e) e = p;
+      }
+      D[6] = y + e; D[5] = 5; D[3] = 0;
       if (e >= s) { D[4] = y + s; D[0] = D[6]; D[1] = 4; D[2] = e < 0.03 ? (0.03 - e) * 5 : 0; return; }
       D[2] = e < 0.03 ? (0.03 - e) * 2 : 0;
-      if (s > 0.03) { e = (s - 0.03) * 14; e = e > 1 ? 1 : e; s += e * rides(i, j); D[2] = D[2] * (1 - e) + D[7] * 0.10 * e; }
+      if (s > 0.03) { e = (s - 0.03) * 14; e = e > 1 ? 1 : e; rides(i, j); s += e * X[9]; D[2] = D[2] * (1 - e) + D[7] * 0.10 * e; }
       D[0] = D[4] = y + s; D[1] = 5; D[3] = 0.08;
     }
 
     /* 5. sable : bosses molles, rides */
     function sable(i, j, k) {
-      D[0] = 0.085 * Q32[en(i + 81, j + 7)] * QU + 0.035 * Q16[k] * QU + 0.006 * Q8[en(i + 63, j + 97)] * QU + rides(i, j); D[1] = 5; D[2] = D[7] * 0.10; D[3] = 0;
+      rides(i, j);
+      if (FINE) { D[0] = V[12]; D[0] = (D[0] < 0.012 ? 0.012 : D[0] > 0.10 ? 0.10 : D[0]) * (0.24 * Q32[en(i + 81, j + 7)] + 0.40 * Q16[k] + 0.30 * Q8[en(i + 63, j + 97)]) * QU + X[9]; }
+      else D[0] = 0.085 * Q32[en(i + 81, j + 7)] * QU + 0.035 * Q16[k] * QU + 0.006 * Q8[en(i + 63, j + 97)] * QU + X[9];
+      D[1] = 5; D[2] = D[7] * 0.10; D[3] = 0;
     }
 
-    /* ravines de pluie : des rigoles qui suivent la pente ; somme d'ondes locales, orientées par le terrain. Rend −1..1 (1 = fond) */
+    /* ravines de pluie : des rigoles qui suivent la pente ; somme d'ondes locales, orientées par le terrain. → X[9], −1..1 (1 = fond) */
     function ravine(pas, onde, sel) {
       var x = pi * PAS, z = pj * PAS, gx = V[5], gz = V[6], s = sqrt(gx * gx + gz * gz) + 1e-6, tx = -gz / s / onde * 1024, tz = gx / s / onde * 1024, u = x / pas, v = z / pas, cu = floor(u), cv = floor(v), a, b, r, dx, dz, w, sc = 0, sw = 1e-6;
       for (b = -1; b <= 1; b++) for (a = -1; a <= 1; a++) {
@@ -1241,9 +1453,9 @@
         if (w <= 0) continue;
         w *= w; sw += w; sc += w * CO[((dx * tx + dz * tz) * pas + AL[r + 2] * 1024) & 1023];
       }
-      return sc / sw;
+      X[9] = sc / sw;
     }
-    /* au pied d'un arbre : une butte, et quelques racines qui s'effilent en serpentant */
+    /* au pied d'un arbre : une butte, et quelques racines qui s'effilent en serpentant → X[9] */
     function racines(k) {
       var x = pi * PAS, z = pj * PAS, b = mc * MI, a = mc * MD + TRONC, n = B[b + 5], q, dx, dz, d, r, s = 0, t;
       for (q = 0; q < n; q++, a += 4) {
@@ -1255,46 +1467,54 @@
           if (b > 0) s += (0.035 + 0.13 * r) * min(1, b * 3.2) * t * t;
         }
       }
-      return s;
+      X[9] = s;
     }
 
     /* 6. terre nue : ravines dans la pente, vieilles traces de roues sur le plat, mottes, quelques pierres */
     function terre(i, j, k) {
-      var q8 = Q8[en(i + 121, j + 15)] * QU, q32 = Q32[en(i + 61, j + 171)] * QU, e = pierre(i, j, 3 + 22 * V[3]), r, f;
+      var q8 = Q8[en(i + 121, j + 15)] * QU, q32 = Q32[en(i + 61, j + 171)] * QU, e, r, f;
+      X[10] = 3 + 22 * V[3]; pierre(i, j); e = X[9];
       f = CAILLOUX[en(i + 401, j + 211)] * HU;
-      D[0] = 0.045 * q32 + 0.022 * Q16[en(i + 23, j + 41)] * QU + 0.012 * q8 + 0.007 * Q4[k] * QU + (f > 0 ? f * 0.30 * lisse(0.45, 0.85, V[2]) : 0); D[1] = 6; D[2] = 0; D[3] = 0;
+      if (FINE) { r = V[12]; r = r < 0.02 ? 0.02 : r > 0.13 ? 0.13 : r; D[0] = r * (TA[0] * (0.22 * q32 + 0.38 * Q16[en(i + 23, j + 41)] * QU) + TA[1] * (0.42 * q8 + 0.36 * Q4[k] * QU)) + (f > 0 ? f * 0.24 * lisse(0.45, 0.85, V[2]) : 0); }
+      else D[0] = 0.045 * q32 + 0.022 * Q16[en(i + 23, j + 41)] * QU + 0.012 * q8 + 0.007 * Q4[k] * QU + (f > 0 ? f * 0.30 * lisse(0.45, 0.85, V[2]) : 0);
+      D[1] = 6; D[2] = 0; D[3] = 0;
       f = lisse(0.0025, 0.05, V[5] * V[5] + V[6] * V[6]); r = (1 - f) * lisse(0.30, 0.65, V[1] + 0.2 * q32);
-      if (r > 0.02) { f = TRACES[en(i + 77, j + 203)] * HU + 0.05 * q8; if (f < 0.20) { D[0] -= r * 0.055 * (1 - lisse(0.02, 0.20, f)); D[2] = f < 0.1 ? 0.2 * r : 0; } else if (f < 0.42) D[0] += r * 0.016 * (1 - abs(f - 0.31) / 0.11); }
+      if (r > 0.02) { f = TRACES[en(i + 77, j + 203)] * HU + 0.05 * q8; if (f < 0.20) { D[0] -= r * (FINE ? 0.022 : 0.055) * (1 - lisse(0.02, 0.20, f)); D[2] = f < 0.1 ? 0.2 * r : 0; } else if (f < 0.42) D[0] += r * (FINE ? 0.007 : 0.016) * (1 - abs(f - 0.31) / 0.11); }
       f = lisse(0.0025, 0.05, V[5] * V[5] + V[6] * V[6]) * lisse(0.10, 0.60, V[0] + 0.25 * q32);
-      if (f > 0.02) { r = (ravine(4.4, 2.9, 311) + 0.35 * q8 - 0.12) * 1.15; r = r > 0 ? r > 1 ? 1 : r * r * (3 - 2 * r) : 0; D[0] += f * (0.03 - 0.20 * r); D[2] = r * f * 0.5; D[3] = r * f * 0.12; }
-      if (B[mc * MI + 5]) D[0] += racines(k);
+      if (f > 0.02) { ravine(4.4, 2.9, 311); r = (X[9] + 0.35 * q8 - 0.12) * 1.15; r = r > 0 ? r > 1 ? 1 : r * r * (3 - 2 * r) : 0; D[0] += f * (FINE ? 0.010 - 0.065 * r : 0.03 - 0.20 * r); D[2] = r * f * 0.5; D[3] = r * f * 0.12; }
+      if (B[mc * MI + 5]) { racines(k); D[0] += X[9]; }
       if (e > 0) { D[0] += e * 0.85; if (e > 0.04) { D[1] = ROCHE; D[2] = 0; } }
     }
 
     /* 7. herbe rase : le sol moutonne, l'herbe fait des mottes inégales, des pierres percent près de la roche */
     function herbe(i, j, k) {
-      var q32 = Q32[en(i + 251, j + 19)] * QU, q8 = Q8[en(i + 21, j + 105)] * QU, b = 0.62 * q8 + 0.40 * Q4[en(i + 43, j + 9)] * QU + 0.30 * Q16[en(i + 200, j + 330)] * QU + 0.60 * V[3] - 0.28, p = TOUFFES[k], e = p & 1023;
-      D[0] = 0.055 * q32 + 0.035 * Q16[en(i + 401, j + 71)] * QU + 0.005 * Q4[k] * QU; D[1] = 7; D[2] = 0; D[3] = 0;
-      if (b > 0) D[0] += (b > 0.7 ? 0.7 : b) * (0.055 + 0.07 * V[2]); else { D[2] = b < -0.4 ? 0.10 : -0.25 * b; if (b < -0.62 && q32 > 0.05) D[1] = 6; }
-      if (e && (p >> 10) < 4 + 40 * V[3]) D[0] += e * EU * (0.55 + 0.65 * V[2]);
-      if (B[mc * MI + 5]) D[0] += racines(k) * 0.7;
-      e = pierre(i + 130, j + 260, 2 + 46 * V[7]);
+      var q32 = Q32[en(i + 251, j + 19)] * QU, q8 = Q8[en(i + 21, j + 105)] * QU, b = 0.62 * q8 + 0.40 * Q4[en(i + 43, j + 9)] * QU + 0.30 * Q16[en(i + 200, j + 330)] * QU + 0.60 * V[3] - 0.28, p = TOUFFES[k], e = p & 1023, c;
+      if (FINE) { c = V[12]; c = c < 0.02 ? 0.02 : c > 0.12 ? 0.12 : c; D[0] = c * (TA[2] * (0.21 * q32 + 0.37 * Q16[en(i + 401, j + 71)] * QU) + TA[3] * (0.30 * Q8[en(i + 321, j + 191)] + 0.16 * Q4[k]) * QU); c = 0.018 + 0.34 * c + 0.020 * V[2]; }
+      else { D[0] = 0.055 * q32 + 0.035 * Q16[en(i + 401, j + 71)] * QU + 0.005 * Q4[k] * QU; c = 0.055 + 0.07 * V[2]; }
+      D[1] = 7; D[2] = 0; D[3] = 0;
+      if (b > 0) D[0] += (b > 0.7 ? 0.7 : b) * c; else { D[2] = b < -0.4 ? 0.10 : -0.25 * b; if (b < -0.62 && q32 > 0.05) D[1] = 6; }
+      if (e && (p >> 10) < 4 + 40 * V[3]) D[0] += e * EU * (FINE ? 0.35 + 0.45 * V[2] : 0.55 + 0.65 * V[2]);
+      if (B[mc * MI + 5]) { racines(k); D[0] += X[9] * 0.7; }
+      X[10] = 2 + 46 * V[7]; pierre(i + 130, j + 260); e = X[9];
       if (e > 0) { e = e * 1.15 - 0.02; if (e > 0) { D[0] = max(D[0], 0.04 * q32 + e); if (e > 0.025) { D[1] = ROCHE; D[2] = 0; } } }
     }
 
     /* 8. sous-bois : sol souple, creux et bosses, racines, bois mort, quelques pierres */
     function litiere(i, j, k) {
-      var q16 = Q16[en(i + 91, j + 171)] * QU, q32 = Q32[en(i + 351, j + 219)] * QU, e = pierre(i + 330, j + 60, 2 + 24 * V[7] + 7 * V[3]), c;
-      D[0] = 0.075 * q32 + 0.050 * q16 + 0.024 * Q8[en(i + 221, j + 35)] * QU + 0.007 * Q4[k] * QU; D[1] = 8; D[3] = 0;
+      var q16 = Q16[en(i + 91, j + 171)] * QU, q32 = Q32[en(i + 351, j + 219)] * QU, e, c;
+      X[10] = 2 + 24 * V[7] + 7 * V[3]; pierre(i + 330, j + 60); e = X[9];
+      if (FINE) { c = V[12]; c = c < 0.03 ? 0.03 : c > 0.15 ? 0.15 : c; D[0] = c * (TA[4] * (0.27 * q32 + 0.42 * q16) + TA[5] * (0.42 * Q8[en(i + 221, j + 35)] + 0.29 * Q4[k]) * QU); }
+      else D[0] = 0.075 * q32 + 0.050 * q16 + 0.024 * Q8[en(i + 221, j + 35)] * QU + 0.007 * Q4[k] * QU;
+      D[1] = 8; D[3] = 0;
       c = q16 + q32 * 0.6; D[2] = c < -0.4 ? (-0.4 - c) * 0.4 : 0; D[0] += BOIS[en(i + 61, j + 411)] * HU;
-      if (B[mc * MI + 5]) D[0] += racines(k);
+      if (B[mc * MI + 5]) { racines(k); D[0] += X[9]; }
       if (e > 0.02) { D[0] += e - 0.02; if (e > 0.05) D[1] = ROCHE; }
     }
 
     /* 9. boue : bosses molles, vieilles ornières qui se croisent, trous de pas, flaques à niveau */
     function boue(i, j, k) {
       var q8 = Q8[en(i + 141, j + 85)] * QU, q32 = Q32[en(i + 271, j + 131)] * QU, d = TRACES[k] * HU + 0.05 * q8, y, f = lisse(0.15, 0.55, V[3] + 0.15 * q32);
-      y = 0.060 * q32 + 0.050 * Q16[en(i + 121, j + 301)] * QU + 0.024 * q8 + 0.008 * Q4[k] * QU - (PIERRES[en(i + 30, j + 160)] & 1023) * EU * 0.4;
+      y = (FINE ? 0.015 : 0.060) * q32 + (FINE ? 0.024 : 0.050) * Q16[en(i + 121, j + 301)] * QU + 0.024 * q8 + 0.008 * Q4[k] * QU - (PIERRES[en(i + 30, j + 160)] & 1023) * EU * 0.4;
       if (d < 0.20) y -= f * 0.15 * (1 - lisse(0.03, 0.20, d)); else if (d < 0.46) y += f * 0.045 * (1 - abs(d - 0.32) / 0.14);
       f = -0.075 + 0.085 * V[1];                                                                          /* niveau des flaques */
       D[1] = 9; D[2] = d < 0.12 ? 0.25 : 0; D[3] = 0.75;
@@ -1305,7 +1525,7 @@
     function labour() {
       var i = pi, j = pj, x = i * PAS, z = j * PAS, k = en(i, j), a = B[mc * MI + 4] / 1000, q32 = Q32[en(i + 311, j + 27)] * QU, t = (x * cos(a) + z * sin(a)) / 0.62 + 0.20 * q32 + 0.10 * Q8[k] * QU, f = t - floor(t), e = CAILLOUX[en(i + 311, j + 27)] * HU;
       f = f < 0.5 ? f * 2 : 2 - f * 2; f = f * f * (3 - 2 * f);
-      D[0] = 0.115 * (f - 0.5) + (e > 0 ? e : 0) * (0.10 + 0.22 * V[0]) + 0.03 * Q32[k] * QU; D[1] = 13; D[2] = (1 - f) * 0.3; D[3] = (1 - f) * 0.1;
+      D[0] = 0.115 * (f - 0.5) + (e > 0 ? e : 0) * (0.10 + 0.22 * V[0]) + (FINE ? 0.008 : 0.03) * Q32[k] * QU; D[1] = 13; D[2] = (1 - f) * 0.3; D[3] = (1 - f) * 0.1;
     }
 
     /*
@@ -1326,22 +1546,23 @@
       case 3: empierre(i, j, k); return;
       case 4: galets(i, j, k); return;
       default:                                                                                            /* goudron : lisse, à peine ondulé ; toujours le carreau d'origine */
-        k = en(pi, pj); D[0] = D[6] = n === 10 ? 0.008 * Q32[k] * QU + 0.002 * Q8[k] * QU : 0.003 * Q8[k] * QU; D[1] = n; D[2] = D[3] = 0; D[4] = -9; return;
+        k = en(pi, pj); D[0] = D[6] = n === 10 ? (FINE ? 0.003 : 0.008) * Q32[k] * QU + 0.002 * Q8[k] * QU : 0.003 * Q8[k] * QU; D[1] = n; D[2] = D[3] = 0; D[4] = -9; return;
       }
       D[4] = D[0]; D[5] = D[1]; D[6] = -9;
     }
 
     /* ------------------------------------------------------------------ pistes */
-    /* l'humeur n de la piste, à l'abscisse retenue par profil, 0..1 */
-    function humeur(n) { return (KA[kc + n] + (KA[kc + NK + n] - KA[kc + n]) * E[9]) * 0.00392156862745098; }
+    /* HM : les humeurs de la piste à l'abscisse retenue par profil, 0..1 ; PF, ce que profil confie aux suivantes : 0 bord, 1 part de sol mou, 2 de vase, 3 écart aux traces, 4 pente en long, 5 la même sans signe */
+    var HM = new Float64Array(NK), PF = new Float64Array(6);
     /*
      * Profil en travers à l'abscisse s, e mètres à droite de l'axe, a mètres du tracé, demi-largeur l ; c : pente en long. Écrit E : 0 hauteur, 1 part de la piste
      * 0..1, 2 nature, 3 creux, 4 humidité. Tout suit l'axe : bombé, traces de roues, bourrelets, saignées ; l'état change en chemin (bon, creusé, raviné, ondulé). Là où le
      * terrain est humide, l'eau dort dans les ornières, mais la terre y reste portante : jamais plus de 17 cm de creux. La vraie boue, où l'on s'enlise, est réservée aux
-     * bourbiers que la carte met sur l'axe.
+     * bourbiers que la carte met sur l'axe. Quatre fonctions courtes plutôt qu'une longue : trop longue, un navigateur n'y fond plus les petits calculs, et chaque nombre
+     * passé de l'un à l'autre lui coûte un objet.
      */
     function profil(q, i, j, k) {
-      var e = Y[1], a = Y[2], s = Y[8], l = Y[9], c = V[5] * Y[5] + V[6] * Y[6], n = P.liste[q].nature, nn = n, cote = e < 0 ? 0 : 1, q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, bout, bord, m, etat, y, t, r, d, w, p, ec, raide = c < 0 ? -c : c, sentier = P.liste[q].sentier, mou, hum, vase, creux = 0;
+      var e = Y[1], a = Y[2], s = Y[8], l = Y[9], c = V[5] * Y[5] + V[6] * Y[6], n = P.liste[q].nature, cote = e < 0 ? 0 : 1, q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, q16 = Q16[en(i + 251, j + 71)] * QU, bout, bord, m, t, r, vase;
       t = s * 2; kd = floor(t); E[9] = t - kd; kc = (P.c0[q] + kd) * NK;
       m = P.liste[q]; bout = m.bout0 > 0 && s < m.bout0 ? lisse(0, m.bout0, s) : 1; t = m.longueur - s; if (m.bout1 > 0 && t < m.bout1) bout *= lisse(0, m.bout1, t);      /* les bouts s'effacent (voir fondu) */
       E[8] = bout * (1 - lisse(l - 0.1, l + 0.95, a));
@@ -1350,35 +1571,60 @@
         E[0] = m * (0.020 * (1 - e * e / (l * l + 0.01)) + 0.004 * Q32[k] * QU) + (1 - m) * (-0.035 + 0.012 * q8 + 0.006 * q4); E[2] = a < l + 0.03 * q8 ? 10 : 3; E[3] = 0; E[4] = 0;
         return;
       }
-      bord = l + 0.36 * (humeur(cote) - 0.5) + 0.10 * q8; m = bout * (1 - lisse(bord - 0.14, bord + 0.46, a)); E[1] = m;
-      if (m <= 0) return;
-      etat = humeur(2); mou = lisse(0.50, 0.80, humeur(HUMIDE)); hum = mou * 0.4; vase = n === 3 ? 0 : humeur(VASE); if (vase > 0) vase = lisse(0.12, 0.80, vase);
-      ec = e - 0.34 * (humeur(3) - 0.5) * (l < 1.6 ? l - 0.6 : 1) + 0.05 * q8 + 0.012 * q4; d = ec < 0 ? -ec : ec;      /* les traces serpentent un peu */
-      if (sentier) {
-        t = ec / (l * 0.95); t = t * t; y = t < 1 ? -(0.02 + 0.08 * etat) * (1 - t) * (1 - t) : 0; creux = t < 1 ? 0.10 : 0; y += 0.012 * q8 + 0.006 * q4;
-      } else if (n === 3) {
-        y = 0.022 * (1 - e * e / (l * l)) + 0.004 * q8; t = (d - 0.76) / 0.30; t = t * t;
-        if (t < 1) { t = 1 - t; y -= (0.012 + 0.050 * etat) * t * t * (3 - 2 * t); } else if (d < 0.46) y += 0.014 * etat;
-        if (l > 2.1) { t = e - (humeur(14) - 0.5) * 2 * (l - 1.1); t = t < 0 ? -t : t; t = (t - 0.74) / 0.28; t = t * t; if (t < 1) { t = 1 - t; y -= 0.022 * (l - 2.1 < 0.8 ? (l - 2.1) / 0.8 : 1) * t * t * (3 - 2 * t); } }
-        t = lisse(0.64, 0.84, humeur(4)) * (1 - lisse(0.05, 0.10, raide)); if (t > 0) y += t * 0.017 * CO[floor(s * 1422) & 1023] * lisse(0.15, 0.7, l - d);      /* tôle ondulée : 72 cm */
-        /* nids-de-poule, en chapelets */
-        r = floor(s / 2.3); p = floor((ec + 40) / 1.25); w = rang(r, p + q * 64, 446);
-        if (AL[w] < 0.04 + 0.75 * lisse(0.50, 0.90, etat)) {
-          t = (s / 2.3 - r - 0.30 - 0.40 * AL[w + 1]) * 2.3; d = ((ec + 40) / 1.25 - p - 0.36 - 0.28 * AL[w + 2]) * 1.25; p = 0.20 + 0.28 * AL[w + 3];
-          t = sqrt(t * t * 0.7 + d * d * 1.2) / p + 0.22 * q8 + 0.12 * q4; if (t < 1) { t = min(1, (1 - t) * 1.9); y -= (0.025 + 0.055 * AL[w + 4]) * t * t * (3 - 2 * t); creux += t * 0.35; hum += 0.12 * t; }
-        }
-      } else {
-        /* terre : deux ornières au profil franc, bourrelet refoulé, bande d'herbe au milieu */
-        w = (0.035 + 0.115 * etat) * (0.70 + 0.6 * humeur(ec < 0 ? 5 : 6)) + 0.04 * mou; w = w > 0.17 ? 0.17 : w; w += (0.15 - w) * vase; t = (d - 0.76) / 0.29; t = t < 0 ? -t : t; y = 0.010;
-        if (t < 1) { y -= w * (1 - lisse(0.42, 1, t)); creux = 0.30 * (1 - t); hum += mou * 0.6 * (1 - t * t); } else if (t < 1.9) { t = (t - 1) / 0.9; y += (0.012 + 0.22 * w) * t * (1 - t) * 4 * (t < 0.5 ? 1 : 0.8); }
-        if (d < 0.40 + 0.08 * q4 && humeur(7) > 0.40 + 0.22 * q8) { y += 0.016 + 0.6 * (TOUFFES[k] & 1023) * EU + 0.012 * q4; nn = 7; }
-        y += 0.010 * q8 + 0.005 * q4;
+      t = 0;
+      if (FE && l < 1.25) {      /* le relief à 50 cm montre le vrai rebord d'un sentier taillé dans la pente : côté aval, son assise s'élargit de dix centimètres, pour que les roues y gardent leur place */
+        t = V[6] * Y[5] - V[5] * Y[6]; t = 0.10 * lisse(0.06, 0.30, e < 0 ? t : -t); if (l > 1.1) t *= (1.25 - l) / 0.15;
       }
+      bord = l + t + 0.34 * ((KA[kc + cote] + (KA[kc + NK + cote] - KA[kc + cote]) * E[9]) * 0.00392156862745098 - 0.5) + 0.04 * q8 + 0.03 * q4; m = bout * (1 - lisse(bord - 0.14, bord + 0.46, a)); E[1] = m;
+      if (m <= 0) return;
+      for (r = 0, t = E[9]; r < NK; r++) HM[r] = (KA[kc + r] + (KA[kc + NK + r] - KA[kc + r]) * t) * 0.00392156862745098;
+      PF[0] = bord; PF[1] = lisse(0.50, 0.80, HM[HUMIDE]); vase = n === 3 ? 0 : HM[VASE]; if (vase > 0) vase = lisse(0.12, 0.80, vase); PF[2] = vase; PF[4] = c; PF[5] = c < 0 ? -c : c;
+      PF[3] = e - 0.34 * (HM[3] - 0.5) * (l < 1.6 ? l - 0.6 : 1) + 0.05 * q8 + 0.012 * q4 + 0.06 * q16;      /* les traces serpentent un peu */
+      E[2] = n; E[3] = 0; E[4] = PF[1] * 0.4;
+      if (P.liste[q].sentier) {
+        t = PF[3] / (l * 0.95); t = t * t; r = t < 1 ? -(0.02 + 0.08 * HM[2]) * (1 - t) * (1 - t) : 0; r += 0.012 * q8 + 0.006 * q4; E[0] = r; E[3] = t < 1 ? 0.10 : 0;
+      } else if (n === 3) cheminEmpierre(q, i, j, k);
+      else cheminDeTerre(i, j, k);
+      parure(q, i, j, k);
+    }
+    /* chemin empierré : bombé, deux bandes de roulement à peine creusées, la tôle ondulée, les nids-de-poule en chapelets */
+    function cheminEmpierre(q, i, j, k) {
+      var e = Y[1], s = Y[8], l = Y[9], ec = PF[3], d = ec < 0 ? -ec : ec, etat = HM[2], q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, y, t, r, w, p;
+      y = 0.022 * (1 - e * e / (l * l)) + 0.004 * q8; t = (d - 0.76) / 0.30; t = t * t;
+      if (t < 1) { t = 1 - t; y -= (0.012 + 0.050 * etat) * t * t * (3 - 2 * t); } else if (d < 0.46) y += 0.014 * etat;
+      if (l > 2.1) { t = e - (HM[14] - 0.5) * 2 * (l - 1.1); t = t < 0 ? -t : t; t = (t - 0.74) / 0.28; t = t * t; if (t < 1) { t = 1 - t; y -= 0.022 * (l - 2.1 < 0.8 ? (l - 2.1) / 0.8 : 1) * t * t * (3 - 2 * t); } }
+      t = lisse(0.64, 0.84, HM[4]) * (1 - lisse(0.05, 0.10, PF[5])); if (t > 0) y += t * 0.017 * CO[floor(s * 1422) & 1023] * lisse(0.15, 0.7, l - d);      /* tôle ondulée : 72 cm */
+      r = floor(s / 2.3); p = floor((ec + 40) / 1.25); w = rang(r, p + q * 64, 446);
+      if (AL[w] < 0.04 + 0.75 * lisse(0.50, 0.90, etat)) {
+        t = (s / 2.3 - r - 0.30 - 0.40 * AL[w + 1]) * 2.3; d = ((ec + 40) / 1.25 - p - 0.36 - 0.28 * AL[w + 2]) * 1.25; p = 0.20 + 0.28 * AL[w + 3];
+        t = sqrt(t * t * 0.7 + d * d * 1.2) / p + 0.22 * q8 + 0.12 * q4; if (t < 1) { t = min(1, (1 - t) * 1.9); y -= (0.025 + 0.055 * AL[w + 4]) * t * t * (3 - 2 * t); E[3] += t * 0.35; E[4] += 0.12 * t; }
+      }
+      E[0] = y;
+    }
+    /*
+     * Chemin de terre : deux ornières, de profondeur inégale, à l'écart changeant ; un tiers s'efface sur sol dur, d'autres s'y ajoutent dans les virages, où chacun coupe à sa
+     * façon. Leurs bords sont ronds ; ils ne sont francs que dans la vase. Le bourrelet refoulé, la bande d'herbe au milieu
+     */
+    function cheminDeTerre(i, j, k) {
+      var ec = PF[3], d = ec < 0 ? -ec : ec, mou = PF[1], vase = PF[2], q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, q16 = Q16[en(i + 251, j + 71)] * QU, y, t, r, w, p, g;
+      p = ec < 0 ? 0 : 1; g = mou > vase ? mou : vase; r = lisse(0.33, 0.47, HM[CREUSE + p]); r = 0.15 + 0.85 * r; r += (1 - r) * g;
+      w = (0.032 + 0.112 * HM[2]) * (0.5 + HM[5 + p]) * (1 + 0.35 * q16) * r + 0.04 * mou; w = w > 0.17 ? 0.17 : w; w += (0.15 - w) * vase;
+      p = 0.76 + 0.12 * (HM[ECART] - 0.5); t = (d - p) / (0.34 - 0.05 * vase); t = t < 0 ? -t : t; y = 0.010;
+      if (t < 1) { g = 1 - t * t; g *= g; if (vase > 0) g += (1 - lisse(0.42, 1, t) - g) * vase; y -= w * g; E[3] = 0.26 * (1 - t) * r; E[4] += mou * HM[BAS] * 0.9 * (1 - t * t); }
+      else if (t < 1.9) { t = (t - 1) / 0.9; y += (0.006 + (0.13 + 0.09 * vase) * w) * t * (1 - t) * 4 * (t < 0.5 ? 1 : 0.8); }
+      g = HM[VIRAGE] * 2 - 1; r = g < 0 ? -g : g;
+      if (r > 0.22) { t = ec + (g < 0 ? -0.38 : 0.38); t = ((t < 0 ? -t : t) - p) / 0.30; t *= t; if (t < 1) { t = 1 - t; y -= 0.5 * w * lisse(0.22, 0.60, r) * t * t; E[3] += 0.08 * t; } }
+      t = (TOUFFES[k] & 1023) * EU; if (d < 0.32 + 0.12 * q8 + 0.12 * q4 && (HM[7] - 0.62) * 1.7 + 0.45 * q8 + 0.40 * q4 + 4 * t > 0.10) { y += 0.010 + 0.6 * t + 0.012 * q4; E[2] = 7; }      /* par touffes, jamais en ruban */
+      E[0] = y + (0.010 * q8 + 0.005 * q4);
+    }
+    /* ce que le temps ajoute à toute piste qui n'est pas goudronnée : la vase, la rigole et les revers d'eau, les pierres, la roche du dessous, le bourrelet du bord */
+    function parure(q, i, j, k) {
+      var e = Y[1], a = Y[2], s = Y[8], l = Y[9], c = PF[4], raide = PF[5], n = P.liste[q].nature, sentier = P.liste[q].sentier, q8 = Q8[en(i + 51, j + 151)] * QU, q4 = Q4[k] * QU, vase = PF[2], y = E[0], nn = E[2], creux = E[3], hum = E[4], t, r, d, w, p;
       if (vase > 0) { y -= 0.05 * vase * (1 - lisse(l * 0.7, l + 0.2, a)) + 0.025 * vase * q8; if (vase > 0.5 + 0.22 * q8 + 0.16 * q4) { nn = 9; hum = 1; creux *= 0.5; } }
       /* l'eau de pluie : une rigole qui divague dans la pente, plus fort là où c'est raide */
-      t = lisse(0.045, 0.17, raide) * lisse(0.36, 0.72, humeur(8));
+      t = lisse(0.045, 0.17, raide) * lisse(0.36, 0.72, HM[8]);
       if (t > 0.02) {
-        r = e - l * 0.70 * (2 * humeur(9) - 1) - 0.12 * Q16[k] * QU; d = r / (0.17 + 0.13 * humeur(10)); d = d * d;
+        r = e - l * 0.70 * (2 * HM[9] - 1) - 0.12 * Q16[k] * QU; d = r / (0.17 + 0.13 * HM[10]); d = d * d;
         if (d < 1) { d = 1 - d; y -= t * (0.040 + 0.085 * V[0]) * d * d * (3 - 2 * d); creux += 0.4 * t * d; } else if (d < 3.2) y += t * 0.010;
       }
       /* revers d'eau : une bosse en biais tous les 45 m dans les fortes pentes, sa saignée côté amont */
@@ -1388,15 +1634,16 @@
       }
       /* pierres prises dans le sol : petites sur la bande de roulement, plus grosses au bord */
       p = PIERRES[en(i + 200, j + 300)]; r = (p & 1023) * EU;
-      if (r > 0 && vase < 0.3 && (p >> 10) < (n === 3 ? 5 : 3) + 22 * V[3] * etat + 10 * V[7]) { d = lisse(l * 0.6, l, a); w = r * (0.34 + 0.4 * d); t = 0.036 + 0.05 * d; y += w > t ? t : w; if (w > 0.022) { nn = ROCHE; hum = mou * 0.2; } }
-      /* la roche du dessous affleure : usée par les roues, jamais une marche */
+      if (r > 0 && vase < 0.3 && (p >> 10) < (n === 3 ? 5 : 3) + 22 * V[3] * HM[2] + 10 * V[7] + 9 * lisse(l - 0.35, l + 0.15, a)) { d = lisse(l * 0.6, l, a); w = r * (0.34 + 0.4 * d); t = 0.036 + 0.05 * d; y += w > t ? t : w; if (w > 0.022) { nn = ROCHE; hum = PF[1] * 0.2; } }
+      /* la roche du dessous affleure, par éclats au contour cassé : usée par les roues, jamais une marche ; la terre de la piste la voile tant qu'elle ne dépasse pas de trois centimètres */
       if (V[7] > 0.10 && (n !== 3 || l < 2.6)) {
-        w = (ROCHE ? RP[k] : LP[k]) * HU + 0.02 * q8; d = (ROCHE ? RD[k] : LD[k]) * HU;
-        w = w * 0.62 + 0.035 - (1 - lisse(0.10, 0.55, V[7])) * 0.10 - 0.10 * humeur(11); if (d < 0.16) w -= (0.16 - d) * 0.55; if (n === 3) w -= 0.25 * lisse(1.9, 2.6, l);
-        if (w > y) { t = w - y; y += t < 0.045 ? t : 0.045 + (t - 0.045) * 0.22; if (t > 0.012) { nn = ROCHE; hum = 0; } creux *= 0.3; }
+        p = en(2 * i + 29, 2 * j + 151); w = (ROCHE ? RP[p] : LP[p]) * HU + 0.050 * q8 + 0.045 * q4; d = (ROCHE ? RD[p] : LD[p]) * HU * 0.5;
+        w = w * 0.62 + 0.035 - (1 - lisse(0.10, 0.55, V[7])) * 0.10 - 0.10 * HM[11]; if (d < 0.10) w -= (0.10 - d) * 0.8; if (n === 3) w -= 0.25 * lisse(1.9, 2.6, l);
+        p = en(4 * i + 171, 4 * j + 61); w += (ROCHE ? RP[p] : LP[p]) * HU * 0.38; d = (ROCHE ? RD[p] : LD[p]) * HU * 0.25; if (d < 0.045) w -= (0.045 - d) * 1.3;      /* des éclats de 40 cm, plus ou moins enfoncés */
+        if (w > y) { t = w - y; p = w - (y < 0 ? 0.3 * y : y); y += t < 0.045 ? t : 0.045 + (t - 0.045) * 0.22; if (p > 0.030 + 0.014 * q4) { nn = ROCHE; hum = 0; } creux *= 0.3; }
       }
       /* bourrelet du bord, rejeté par les roues et la lame */
-      t = (a - bord - 0.12) / 0.42; t = t * t; if (t < 1 && !sentier) { t = 1 - t; y += (0.015 + 0.075 * humeur(12 + cote)) * t * t; }
+      t = (a - PF[0] - 0.12) / 0.42; t = t * t; if (t < 1 && !sentier) { t = 1 - t; y += (0.015 + 0.075 * HM[e < 0 ? 12 : 13]) * t * t; }
       E[0] = y; E[2] = nn; E[3] = creux; E[4] = hum;
     }
     /*
@@ -1460,15 +1707,19 @@
         if (nr === 1) { seule = true; sens = RS[0]; i2 = sens * i + RI[0]; j2 = sens * j + RJ[0]; nature(n, i2, j2, en(i2, j2)); return; }
         NM4[0] = n; PM[0] = 1; PM[1] = PM[2] = PM[3] = 0; wm = 1;
       } else {
-      u = (i * PAS + (0.62 * Q32[en(i + 401, j + 301)] + 0.75 * Q16[en(i + 163, j + 13)] + 0.26 * Q8[en(i + 33, j + 77)]) * QU) * 0.5;
-      v = (j * PAS + (0.62 * Q32[en(i + 201, j + 101)] + 0.75 * Q16[en(i + 63, j + 263)] + 0.26 * Q8[en(i + 133, j + 177)]) * QU) * 0.5;
-      q = floor(u); t = floor(v); u -= q; v -= t; q = q < 0 ? 0 : q > n2 - 2 ? n2 - 2 : q; t = t < 0 ? 0 : t > n2 - 2 ? n2 - 2 : t; t = t * n2 + q;
+      u = (i * PAS + (D32 * Q32[en(i + 401, j + 301)] + D16 * Q16[en(i + 163, j + 13)] + D8 * Q8[en(i + 33, j + 77)] + D4 * Q4[en(i + 7, j + 419)]) * QU) * PN;
+      v = (j * PAS + (D32 * Q32[en(i + 201, j + 101)] + D16 * Q16[en(i + 63, j + 263)] + D8 * Q8[en(i + 133, j + 177)] + D4 * Q4[en(i + 319, j + 55)]) * QU) * PN;
+      q = floor(u); t = floor(v); u -= q; v -= t; q = q < 0 ? 0 : q > NN - 2 ? NN - 2 : q; t = t < 0 ? 0 : t > NN - 2 ? NN - 2 : t; t = t * NN + q;
       u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
-      NM4[0] = nat[t]; NM4[1] = nat[t + 1]; NM4[2] = nat[t + n2]; NM4[3] = nat[t + n2 + 1]; wa = (1 - u) * (1 - v); wb = u * (1 - v); wc = (1 - u) * v; wd = u * v;
+      NM4[0] = GN[t]; NM4[1] = GN[t + 1]; NM4[2] = GN[t + NN]; NM4[3] = GN[t + NN + 1]; wa = (1 - u) * (1 - v); wb = u * (1 - v); wc = (1 - u) * v; wd = u * v;
       if (NM4[1] === NM4[0]) { wa += wb; wb = 0; } if (NM4[2] === NM4[0]) { wa += wc; wc = 0; } else if (NM4[2] === NM4[1]) { wb += wc; wc = 0; }
       if (NM4[3] === NM4[0]) { wa += wd; wd = 0; } else if (NM4[3] === NM4[1]) { wb += wd; wd = 0; } else if (NM4[3] === NM4[2]) { wc += wd; wd = 0; }
       if (nr === 1 && wb === 0 && wc === 0 && wd === 0) { seule = true; sens = RS[0]; i2 = sens * i + RI[0]; j2 = sens * j + RJ[0]; nature(NM4[0], i2, j2, en(i2, j2)); return; }
       wm = wa > wb ? wa : wb; if (wc > wm) wm = wc; if (wd > wm) wm = wd; PM[0] = wa; PM[1] = wb; PM[2] = wc; PM[3] = wd;
+      }
+      if (FE && n < 0) {                                                      /* la roche gagne là où le laser la voit en saillie, l'herbe et les feuilles dans les creux */
+        t = V[10] * 5; t = t < -0.6 ? -0.6 : t > 0.6 ? 0.6 : t; wm = 0;
+        for (q = 0; q < 4; q++) if (PM[q] > 0) { p = NM4[q]; PM[q] *= p < 3 ? 1 + t : p === 7 || p === 8 ? 1 - t : 1; if (PM[q] > wm) wm = PM[q]; }
       }
       seule = false; wm *= wr; s = 0.42 / wm; d = 0.3 * wm;                                  /* moins que cela : trop enfoncée pour dépasser */
       for (p = 0; p < nr; p++) for (q = 0; q < 4; q++) {
@@ -1519,17 +1770,20 @@
     function point(i, j, R) {
       var m = maille(i >> 3, j >> 3), a = m * MD, b = m * MI, fi = i & 7, fj = j & 7, o = fi * 4, y, k = en(i, j), x = i * PAS, z = j * PAS, u, v, c, w = 0, hm, nm, cm, um;
       if (m !== lm || fj !== lj) rangee(m, fj);
-      y = HL[0] * WP[o] + HL[1] * WP[o + 1] + HL[2] * WP[o + 2] + HL[3] * WP[o + 3];
+      if (FE) { c = 8 + (fi >> 2); w = (fi & 3) * 4; y = HL[c] * WV[w] + HL[c + 1] * WV[w + 1] + HL[c + 2] * WV[w + 2] + HL[c + 3] * WV[w + 3]; w = 0; }
+      else y = HL[0] * WP[o] + HL[1] * WP[o + 1] + HL[2] * WP[o + 2] + HL[3] * WP[o + 3];
       um = VA[11] + fi * VB[11]; um = (um < 0 ? 0 : um > 1 ? 1 : um) * 0.8;
       if (!avec) { R[0] = floor(y * ARRONDI + 0.5) / ARRONDI; R[1] = carte.nature[borne((j + 8) >> 4, 0, n2 - 1) * n2 + borne((i + 8) >> 4, 0, n2 - 1)]; R[2] = 0; R[3] = min(1, um + pluie * 0.7); return; }
       V[0] = VA[0] + fi * VB[0]; V[1] = VA[1] + fi * VB[1]; V[2] = VA[2] + fi * VB[2]; V[3] = VA[3] + fi * VB[3];
-      V[4] = VA[4] + fi * VB[4]; V[5] = VA[5] + fi * VB[5]; V[6] = VA[6] + fi * VB[6]; V[7] = VA[7] + fi * VB[7]; V[8] = VA[8] + fi * VB[8]; V[9] = VA[9] + fi * VB[9]; V[10] = VA[10] + fi * VB[10];
+      V[4] = VA[4] + fi * VB[4]; V[5] = VA[5] + fi * VB[5]; V[6] = VA[6] + fi * VB[6]; V[7] = VA[7] + fi * VB[7]; V[8] = VA[8] + fi * VB[8]; V[9] = VA[9] + fi * VB[9]; V[10] = VA[10] + fi * VB[10]; V[12] = VA[12] + fi * VB[12];
       mc = m; pi = i; pj = j; V[11] = y;
+      if (B[b + 11]) { arete(a, fi, fj, i, j); if (V[14] > 0) bancs(i, j); else V[16] = 0; y = V[11]; } else V[13] = V[14] = V[16] = 0;
       if (B[b + 3]) { pistes(B[b + 3], b, o, i, j, k); w = F[1]; }
       if (w < 1) { melange(B[b + 2], i, j); hm = y + D[0]; nm = D[1]; cm = D[2]; um += D[3]; } else { hm = F[0]; nm = F[2]; cm = 0; }
       if (w > 0) {
         hm += (F[0] - hm) * w;
-        if (w > 0.5 + (0.20 * Q8[en(i + 109, j + 9)] + 0.24 * Q4[en(i + 39, j + 409)]) * QU) { nm = F[2]; cm = F[3]; um = um * 0.5 + F[4]; } else cm *= 1 - w;
+        c = (0.07 * Q8[en(i + 109, j + 9)] + 0.17 * Q4[en(i + 39, j + 409)]) * QU; if (nm === 7 || nm === 8) c += (TOUFFES[en(i + 87, j + 219)] & 1023) * EU * 3.2;      /* l'herbe mord, touffe par touffe */
+        if (w > 0.5 + (c > 0.42 ? 0.42 : c)) { nm = F[2]; cm = F[3]; um = um * 0.5 + F[4]; } else cm *= 1 - w;
       }
       if (B[b + 10]) {                                                                                    /* un bourbier voulu par la partie */
         c = TROUS[B[b + 10] - 1]; w = (c.cap || 0) * RAD; u = x + carte.x0 - c.x; v = z + carte.z0 - c.z; w = sqrt(u * u + v * v) > 0 ? trou(c, u * cos(w) + v * sin(w), v * cos(w) - u * sin(w), i, j) : 1;
@@ -1546,12 +1800,27 @@
       return 1 - lisse(-0.7, 0.5, (d - 1) * t.r + (0.45 * Q16[en(i + 99, j + 77)] + 0.20 * Q8[en(i + 7, j + 177)]) * QU);
     }
     function natureBrute(i, j) {
-      var a = (i + 8) >> 4, b = (j + 8) >> 4;
-      return nat[(b < 0 ? 0 : b >= n2 ? n2 - 1 : b) * n2 + (a < 0 ? 0 : a >= n2 ? n2 - 1 : a)];
+      var a = PORTE === 2 ? (i + 8) >> 4 : (i + 4) >> 3, b = PORTE === 2 ? (j + 8) >> 4 : (j + 4) >> 3;
+      return GN[(b < 0 ? 0 : b >= NN ? NN - 1 : b) * NN + (a < 0 ? 0 : a >= NN ? NN - 1 : a)];
+    }
+    /* la même surface que point(), en un lieu quelconque : poids des nœuds à 50 cm (wx, 0..3 et 4..7), reportés sur les cinq nœuds au mètre qui les prévoient (8..12 et 13..17) */
+    function reporte(t, o, p) {
+      var c = t < 0.5 ? 0 : 1, a, b, d, e;
+      poidsVifs(2 * t - c, wx, o); a = wx[o]; b = wx[o + 1]; d = wx[o + 2]; e = wx[o + 3];
+      if (c) { wx[p] = -b * 0.0625; wx[p + 1] = a + (9 * b - e) * 0.0625; wx[p + 2] = d + 9 * (b + e) * 0.0625; wx[p + 3] = (9 * e - b) * 0.0625; wx[p + 4] = -e * 0.0625; }
+      else { wx[p] = -a * 0.0625; wx[p + 1] = (9 * a - d) * 0.0625; wx[p + 2] = b + 9 * (a + d) * 0.0625; wx[p + 3] = e + (9 * d - a) * 0.0625; wx[p + 4] = -d * 0.0625; }
+      return c;
+    }
+    function baseFine(x, z, ci, cj) {
+      var a = reporte(x - ci, 0, 8), b = reporte(z - cj, 4, 13), j, q, y = 0, e = 0;
+      for (j = 0, q = (cj - 2 + b) * N1 + ci - 2 + a; j < 5; j++, q += N1) y += (h[q] * wx[8] + h[q + 1] * wx[9] + h[q + 2] * wx[10] + h[q + 3] * wx[11] + h[q + 4] * wx[12]) * wx[13 + j];
+      for (j = 0, q = (2 * cj - 1 + b) * NF + 2 * ci - 1 + a; j < 4; j++, q += NF) e += (FE[q] * wx[0] + FE[q + 1] * wx[1] + FE[q + 2] * wx[2] + FE[q + 3] * wx[3]) * wx[4 + j];
+      return H0 + U * y + UF * e;
     }
     /* relief laser, en mètres depuis le coin */
     function base(x, z) {
       var ci = floor(x), cj = floor(z), j, q, r, y = 0, i0 = ci - 1, i1 = ci, i2 = ci + 1, i3 = ci + 2;
+      if (FE && ci > 1 && cj > 1 && ci < N1 - 4 && cj < N1 - 4) return baseFine(x, z, ci, cj);
       poids(x - ci, wx, 0); poids(z - cj, wx, 4);
       if (i0 < 0 || i3 >= N1) { i0 = i0 < 0 ? 0 : i0 >= N1 ? N1 - 1 : i0; i1 = i1 < 0 ? 0 : i1 >= N1 ? N1 - 1 : i1; i2 = i2 < 0 ? 0 : i2 >= N1 ? N1 - 1 : i2; i3 = i3 < 0 ? 0 : i3 >= N1 ? N1 - 1 : i3; }
       for (j = 0; j < 4; j++) {
@@ -1787,7 +2056,7 @@
       }
       return d;
     }
-    var MURS = carte.lesMurs, nM = COTE / 16, mTete = new Int32Array(nM * nM + 1), mCorps, mVu = new Int32Array(MURS.length), mTour = 0;
+    var PONTS = (carte.meta.ponts || []).map(batirPont), MURS = PONTS.reduce(function (l, p) { return l.concat(p.murs); }, carte.lesMurs), nM = COTE / 16, mTete = new Int32Array(nM * nM + 1), mCorps, mVu = new Int32Array(MURS.length), mTour = 0;
     (function () {
       var t, k, m, r, a, b, d = new Int32Array(nM * nM);
       for (t = 0; t < 2; t++) {
@@ -1820,7 +2089,7 @@
       return n;
     }
     var voisins = [];
-    function presMur(x, z, r) { var n = lesMurs(x + X0, z + Z0, r, voisins), k; for (k = 0; k < n; k++) if (versMur(voisins[k], x + X0, z + Z0) < r) return true; return false; }
+    function presMur(x, z, r) { var n = lesMurs(x + X0, z + Z0, r, voisins), k; for (k = 0; k < n; k++) if (!voisins[k].air && versMur(voisins[k], x + X0, z + Z0) < r) return true; return false; }
     var DEPARTS = carte.meta.departs || [], DEGAGE = (o.degage || []).concat((o.bourbiers || []).map(function (t) { return { x: t.x, z: t.z, r: max(t.r, (t.L || 0) / 2) + 0.5 }; }));
     function degage(x, z, r) {
       var k, dx, dz, q;
@@ -1854,12 +2123,12 @@
       r = rang(gi, gj, 501); x = (gi + 0.05 + 0.90 * AL[r]) * 4; z = (gj + 0.05 + 0.90 * AL[r + 1]) * 4;
       l = Math.round(z / 4) * n4 + Math.round(x / 4); e = FAM[l]; h = HAUT[l] * 0.125 * (0.78 + 0.32 * AL[r + 2]);
       if (e < 1 || e > 7 || h < 2.2) return k;
-      if (horsPiste(x, z) < 0.95 || route < 1.6 || degage(x, z, 2) || natureDure(x, z, 1.6) || presMur(x, z, 1.5) || eau(x, z) > DET.base(x, z) - 0.15) return k;
+      if (horsPiste(x, z) < 0.95 || route < 1.6 || degage(x, z, 2) || natureDure(x, z, 1.6) || presMur(x, z, 1.5) || eau(x, z) > DET.base(x, z) - 0.15 || presPont(PONTS, x + X0, z + Z0, 2.5)) return k;
       aD[q] = x; aD[q + 1] = z; aD[q + 2] = h; l = massif(x, z); aD[q + 3] = min(4.6 + 1.2 * l, (COURONNE[e] * h + 0.35) * (1 + 0.28 * l)); aD[q + 4] = h * (0.6 + 0.8 * AL[r + 3]) + 1e-4 * AL[r + 4]; aD[q + 5] = max(0.06, ESSENCES[e].tronc * h); aE[k] = e;
       return k;
     }
     /* goudron, dallage, plancher à moins de r mètres : rien n'y pousse, et leur bord divague de plus d'un mètre */
-    function natureDure(x, z, r) { return dur(x, z) || r > 0 && (dur(x - r, z - r) || dur(x + r, z - r) || dur(x - r, z + r) || dur(x + r, z + r)); }
+    function natureDure(x, z, r) { return dur(x, z) || r > 0 && (dur(x - r, z - r) || dur(x + r, z - r) || dur(x - r, z + r) || dur(x + r, z + r) || dur(x - 1.2 * r, z) || dur(x + 1.2 * r, z) || dur(x, z - 1.2 * r) || dur(x, z + 1.2 * r)); }
     function dur(x, z) { var n = DET.natureBrute(floor(x * 8), floor(z * 8)); return n === N.goudron || n === N.pierre || n === N.bois; }
     /* 1 au cœur d'un bois fermé, 0 pour un arbre isolé, d'après la hauteur mesurée au laser tout autour : les couronnes y sont plus larges et se touchent */
     function massif(x, z) {
@@ -1957,8 +2226,10 @@
      * Roches : au plus quatre par case de 4 m. Leur nombre suit la nature, se resserre en traînées dans la pente (on regarde ce qu'il y a plus haut) et au
      * pied des ressauts ; leur taille suit une loi de puissance : beaucoup de petites, peu de grosses.
      *   par nature : nombre moyen par case, exposant de la loi, plus grande (m)
+     * Avec le laser à 50 cm, les vraies grosses pierres sont déjà dans le relief : les plus grandes semées sont moins grosses, et aucune ne se pose en travers d'une dalle. Sur les
+     * galets, leur nombre suit la rugosité du laser, comme sur la photo à 20 cm : de 3 à 15 pierres de plus de 35 cm pour 100 m².
      */
-    var SEMIS = [[0.30, 2.0, 3.2], [0.42, 1.8, 4.0], [1.70, 2.1, 2.6], [0.02, 3.0, 0.5], [0.55, 1.75, 3.0], [0.07, 2.0, 1.6], [0.13, 2.4, 1.4], [0.13, 2.3, 2.6], [0.14, 2.2, 3.0], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]];
+    var fine = !!carte.relief.fin, SEMIS = fine ? [[0.26, 2.1, 2.2], [0.36, 1.9, 2.8], [1.60, 2.1, 2.2], [0.02, 3.0, 0.5], [0.55, 1.9, 1.6], [0.07, 2.0, 1.4], [0.11, 2.2, 1.6], [0.12, 2.1, 2.4], [0.14, 2.2, 2.6], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]] : [[0.30, 2.0, 3.2], [0.42, 1.8, 4.0], [1.70, 2.1, 2.6], [0.02, 3.0, 0.5], [0.55, 1.75, 3.0], [0.07, 2.0, 1.6], [0.13, 2.4, 1.4], [0.13, 2.3, 2.6], [0.14, 2.2, 3.0], [0.05, 2.4, 1.0], [0, 2, 1], [0, 2, 1], [0, 2, 1], [0.012, 2.6, 0.6]];
     /* combien par case de 4 m → t.f ; t.u : tout près du pied d'une barre, 0..1 */
     function densites(t, ci, cj) {
       var gi, gj, x, z, nat, f, u, p, pente, haut, e, m, k, a, b, c = 0;
@@ -1970,7 +2241,7 @@
         grand(x + u * 9 * k, z + p * 9 * k); b = max(b, 0.94 * W[3]); haut = max(haut, sqrt(W[5] * W[5] + W[6] * W[6])); a = W[4]; e = max(e, W[7]);
         grand(x + u * 18 * k, z + p * 18 * k); b = max(b, 0.86 * W[3]); a = max(a, W[4]);
         if (nat > 5 && nat !== 9) f += 0.55 * e * e;                         /* la roche est tout près : elle perce ou elle a roulé */
-        f *= 0.10 + 2.7 * lisse(0.46, 0.86, b);
+        f *= 0.10 + 2.7 * lisse(0.46, 0.86, b); if (fine && nat === N.galets) { grand(x, z); f = 0.29 + 20 * min(W[12], 0.115); }
         t.u[c] = u = lisse(0.45, 1.1, haut) * lisse(0.10, 0.7, haut - pente + 0.25) * lisse(0.25, 0.8, max(a, m)); f += 1.5 * u;      /* pied d'une barre */
         /* le plus serré des pierriers se tasse à deux roches par case : un carreau entier n'atteint jamais le plafond, donc aucun n'est coupé en route */
         f = min(f, 3.6); t.f[c] = 1.12 * f / (1 + f / 4);
@@ -1993,6 +2264,7 @@
             d = 0.17 + 0.11 * AL[r + 5];
           }
           if (natureDure(x, z, 0.5) || degage(x, z, d) || presMur(x, z, 0.4 + d * 0.6) || presTronc(x, z, d * 0.55 + 0.1)) continue;
+          if (fine && d > 0.45 && enTravers(x, z, d * 0.5 + 0.25) > 0.04 + 0.06 * d) continue;      /* une vraie dalle, ou un vrai bloc, est déjà là */
           for (k = 0; k < n; k++) { o = tout[k]; u = o.x - X0 - x; p = o.z - Z0 - z; a = 0.42 * (d + max(o.a, o.c)); if (d > 0.45 && u * u + p * p < a * a) break; }
           if (k < n) continue;
           tout[n] = tout[n] || { id: 0, genre: 'dome', x: 0, y: 0, z: 0, cap: 0, a: 1, b: 1, c: 1, forme: -1, nature: 0, fixe: true, _s: 0, _c: 1, _r: 1, _haut: 0 };
@@ -2025,6 +2297,12 @@
       }
       return false;
     }
+    /* le relief du laser, sans détail, fait-il une marche ou une dalle sous un disque de rayon r ? L'écart au plan moyen de neuf points le dit */
+    function enTravers(x, z, r) {
+      var c = DET.base(x, z), a = DET.base(x - r, z), b = DET.base(x + r, z), d = DET.base(x, z - r), e = DET.base(x, z + r), q = r * 0.7071, f = DET.base(x - q, z - q), g = DET.base(x + q, z + q), h = DET.base(x + q, z - q), i = DET.base(x - q, z + q),
+        m = (a + b + d + e + f + g + h + i + c) / 9, u = ((b - a) + 0.7071 * (g + h - f - i)) / 4, v = ((e - d) + 0.7071 * (g + i - f - h)) / 4, w = 0.7071;
+      return max(abs(c - m), max(max(max(abs(a - m + u), abs(b - m - u)), max(abs(d - m + v), abs(e - m - v))), max(max(abs(f - m + w * (u + v)), abs(g - m - w * (u + v))), max(abs(h - m - w * (u - v)), abs(i - m + w * (u - v))))));
+    }
     /* une roche de taille d : forme réelle s'il y en a une pour ce sol, sinon un dôme ; enfoncée d'un quart, davantage dans la pente. Rend faux, et ne pose rien, là où le sol
      * se dérobe sous elle de presque toute sa hauteur : au bord d'un à-pic, elle pendrait dans le vide */
     function poserRoche(t, x, z, d, r, nat, plafond) {
@@ -2047,41 +2325,55 @@
     }
 
     /*
-     * Plantes : les arbres d'abord, puis au plus un buisson par case de 2 m, plus serrés en lisière et dans les landes, plus rares sous les arbres. Dans un bois fermé, un
-     * sous-étage de deux à quatre mètres remplit les trous entre les couronnes : que des buissons, sans tronc qui arrête.
-     *   cortège de chaque pays (essences, tirées au sort) : sous le couvert, puis à découvert, puis dans les trous d'un bois
+     * Plantes : les arbres d'abord, puis un buisson au plus par case de 2 m, plus serrés en lisière et dans les landes, plus rares sous les arbres. Dans un bois fermé, un
+     * sous-étage de deux à quatre mètres remplit les trous entre les couronnes : que des buissons, sans tronc qui arrête. Le long d'une piste, là où le laser voit de la
+     * végétation, une lisière basse : jusqu'à quatre buissons par case. Densités réglées sur la part du sol que le laser trouve couverte, nature par nature.
+     *   cortège de chaque pays (essences, tirées au sort) : sous le couvert, puis à découvert, puis dans les trous d'un bois ; RIVE : au bord des rivières
+     *     Estérel : bruyère, arbousier, lentisque, ciste. Barnabé : buis, genévrier, aubépine (un rejet de chêne blanc en a le port). Estéron : buis et genévrier, quelques arbousiers ;
+     *     sur ses galets, jeunes peupliers, saules bas (le buis en a le gris-vert), roseaux les pieds au frais
+     *   une essence à tronc de moins de 2,2 m est un rejet : il plie comme un buisson, et S.troncs l'ignore
      */
-    var CORTEGE = carte.roche === N.rhyolite ? [[8, 9, 9, 8, 10], [9, 9, 10, 8, 12], [8, 8, 8, 8]] : carte.id === 'esteron' ? [[11, 10, 8, 12], [10, 10, 11, 12], [11, 8, 10, 11]] : [[11, 11, 10, 12], [11, 10, 12, 11, 10], [11, 11, 8, 11]];
-    var TAILLE = [0, 0, 0, 0, 0, 0, 0, 0, 2.3, 0.75, 1.15, 1.25, 0.55, 2.6];
+    var CORTEGE = carte.roche === N.rhyolite ? [[8, 8, 9, 8, 9], [9, 9, 8, 9, 12, 8], [8]] : carte.id === 'esteron' ? [[11, 8, 11, 12, 11], [11, 12, 11, 11, 12], [11, 8, 11, 11]] : [[11, 11, 12, 11, 4], [11, 12, 11, 4, 11, 12, 11], [11, 11, 8, 11]], RIVE = [7, 11, 7, 11, 13, 12];
+    var TAILLE = [0, 1.5, 1.5, 1.4, 1.75, 1.5, 1.5, 1.7, 2.3, 0.75, 1.15, 1.25, 0.55, 2.6], REJET = 2.1;
+    /* là où la carte ne donne pas de famille : part des cases plantées, selon la nature */
+    var LIBRE = [0.015, 0.03, 0.03, 0.05, 0.015, 0.012, 0.06, 0.012, 0.22, 0, 0, 0, 0, 0];
     function semerArbres(t, ci, cj, rangee) {
       var Q = kPlantes[t.s], gi, gj = cj * 8 + rangee, k;
       if (!rangee) Q.n = 0;
       for (gi = ci * 8; gi < ci * 8 + 8; gi++) { k = arbre(gi, gj); if (k >= 0 && Q.n < MP) ajouter(Q, Q.n++, aD[k * 6], aD[k * 6 + 1], aD[k * 6 + 2], aD[k * 6 + 3], rang(gi, gj, 502), aE[k]); }
     }
     function semerBuissons(s, ci, cj, part) {
-      var Q = kPlantes[s], gi, gj = part >> 1, k, r, x, z, x0 = ci * CARREAU, z0 = cj * CARREAU, l, e, h, p, f, i, j, plein, nat, t, L = kListe[s], trou;
+      var Q = kPlantes[s], gi, gj = part >> 1, k, q, r, x, z, x0 = ci * CARREAU, z0 = cj * CARREAU, l, e, h, p, f, i, j, plein, vert, nat, t, d, L = kListe[s], trou, haie;
       for (gi = (part & 1) * 8; gi < (part & 1) * 8 + 8; gi++) {
-        i = (ci * 16 + gi) >> 1; j = (cj * 16 + gj) >> 1; l = j * n4 + i; trou = false;
+        i = (ci * 16 + gi) >> 1; j = (cj * 16 + gj) >> 1; l = j * n4 + i;
         plein = (HAUT[l] > 16 ? 1 : 0) + (HAUT[l + 1] > 16 ? 1 : 0) + (HAUT[l + n4] > 16 ? 1 : 0) + (HAUT[l + n4 + 1] > 16 ? 1 : 0);
-        r = rang(ci * 16 + gi, cj * 16 + gj, 540); x = x0 + (gi + AL[r]) * 2; z = z0 + (gj + AL[r + 1]) * 2;
-        l = min(n4 - 1, Math.round(z / 4)) * n4 + min(n4 - 1, Math.round(x / 4)); e = FAM[l]; h = HAUT[l] * 0.125; nat = DET.natureBrute(floor(x * 8), floor(z * 8));
-        t = grand(x, z)[3];
-        if (e > 7) { p = e === 12 ? 0.42 : 0.62; }                            /* lande, herbes hautes, roseaux : la carte le dit */
-        else if (e) {
-          trou = plein === 4 && !couvert(x, z, 0.90); p = trou ? 0.46 : plein === 4 ? 0.07 + 0.15 * t : 0.40;
-          l = CORTEGE[trou ? 2 : 0]; e = l[floor(AL[r + 2] * l.length)]; h = trou ? min(h * 0.6, (e === 8 ? 3.6 : e === 11 ? 2.8 : 2.2) * (0.7 + 0.3 * AL[r + 4])) : 0;
-        } else {
-          p = nat === N.herbe || nat === N.terre || nat === N.litiere ? 0.012 + 0.10 * t * t * t + (plein ? 0.22 : 0) : nat === N.calcaire || nat === N.rhyolite || nat === N.pierrier ? 0.015 + 0.03 * t : nat === N.galets || nat === N.sable ? 0.012 + 0.07 * t * t * t : 0;
-          e = CORTEGE[1][floor(AL[r + 2] * CORTEGE[1].length)]; h = 0;
-          if (nat === N.galets || nat === N.sable) e = AL[r + 2] < 0.6 ? 10 : 12;
+        vert = (HAUT[l] > 2 ? 1 : 0) + (HAUT[l + 1] > 2 ? 1 : 0) + (HAUT[l + n4] > 2 ? 1 : 0) + (HAUT[l + n4 + 1] > 2 ? 1 : 0);
+        d = vert ? horsPiste(x0 + gi * 2 + 1, z0 + gj * 2 + 1) : 9; haie = d > -1.3 && d < 3;
+        for (q = 0; q < (haie ? 4 : 1); q++) {
+          r = rang(ci * 16 + gi, cj * 16 + gj, 540 + q); x = x0 + (gi + AL[r]) * 2; z = z0 + (gj + AL[r + 1]) * 2; d = horsPiste(x, z);
+          if (q && !(d > 0.3 && d < 2.1)) continue;
+          l = min(n4 - 1, Math.round(z / 4)) * n4 + min(n4 - 1, Math.round(x / 4)); e = FAM[l]; h = HAUT[l] * 0.125; nat = DET.natureBrute(floor(x * 8), floor(z * 8)); trou = false;
+          t = grand(x, z)[3];
+          if (e > 7) { p = e === 12 ? 0.55 : 0.58 + 0.22 * lisse(0.5, 1.6, h); }      /* lande, herbes hautes, roseaux : la carte le dit */
+          else if (e) {
+            trou = plein === 4 && !couvert(x, z, 0.90); p = trou ? 0.50 : plein === 4 ? 0.12 + 0.15 * t : e === 2 ? 0.55 : 0.42;
+            f = CORTEGE[trou ? 2 : 0]; if (e === 7) f = RIVE; e = f[floor(AL[r + 2] * f.length)]; h = trou && e > 7 ? min(h * 0.6, (e === 8 ? 3.6 : e === 11 ? 2.8 : 2.2) * (0.7 + 0.3 * AL[r + 4])) : 0;
+          } else { p = LIBRE[nat]; if (p > 0 && nat !== N.galets && nat !== N.sable) p += 0.10 * t * t * t + (plein ? 0.20 : 0); f = CORTEGE[1]; e = f[floor(AL[r + 2] * f.length)]; h = 0; }
+          if (nat === N.galets || nat === N.sable) { e = RIVE[floor(AL[r + 2] * RIVE.length)]; h = 0; trou = false; }
+          if (e === 10 ? AL[r + 7] > 0.12 : false) { f = CORTEGE[1]; e = f[floor(AL[r + 2] * f.length)]; } else if (e > 8 && e < 12 && AL[r + 7] > 0.975) e = 10;      /* de rares genêts */
+          if (d > 0.3 && d < 2.1 && vert) { p = max(p, 0.22 * vert * (1 - lisse(1.5, 2.1, d))); if (q) p *= 0.75; } else if (q) continue;
+          if (AL[r + 3] >= p || Q.n >= MP) continue;
+          if (e === 13 && eau(x, z) < DET.base(x, z) - 0.9) e = 11;            /* un roseau veut de l'eau à moins d'un mètre sous lui */
+          f = TAILLE[e] * (0.55 + 0.75 * AL[r + 4] * AL[r + 5] + 0.25 * AL[r + 6]);
+          if (trou) h = max(h, f); else h = h > 0.3 ? min(h * (0.62 + 0.5 * AL[r + 4]), TAILLE[e] * 1.7) : f;
+          if (d < 2.1 && !trou) h = min(h, (0.42 + 0.30 * max(d, 0)) * (0.8 + 0.8 * AL[r + 4]) * (e === 13 ? 2.2 : 1));      /* la lisière d'une piste : basse au bord, puis elle monte */
+          if (e < 8) h = min(h, REJET);
+          t = trou ? min(2.3, COURONNE[e] * h * 1.4 + 0.2) : min(1.9, COURONNE[e] * h * (e > 7 && e < 12 ? 1.25 : 1) + 0.10);
+          if (d < 0.20 + 0.55 * t || route < 0.9 + 0.55 * t || nat === N.labour || natureDure(x, z, 1.4) || degage(x, z, t) || presMur(x, z, 0.3 + 0.5 * t) || presPont(PONTS, x + X0, z + Z0, 0.3 + t) || eau(x, z) > DET.base(x, z) + (e === 13 ? 0.05 : -0.10)) continue;
+          for (k = 0; k < L.length; k++) if (L[k].a > 0.5 && (L[k].x - X0 - x) * (L[k].x - X0 - x) + (L[k].z - Z0 - z) * (L[k].z - Z0 - z) < L[k].a * L[k].a * 0.2) break;
+          if (k < L.length) continue;
+          ajouter(Q, Q.n++, x, z, h, t, r, e);
         }
-        if (AL[r + 3] >= p || Q.n >= MP) continue;
-        f = TAILLE[e] * (0.55 + 0.75 * AL[r + 4] * AL[r + 5] + 0.25 * AL[r + 6]); if (trou) h = max(h, f); else h = h > 0.3 ? min(h * (0.62 + 0.5 * AL[r + 4]), TAILLE[e] * 1.7) : f;
-        t = trou ? min(2.3, COURONNE[e] * h * 1.4 + 0.2) : min(1.9, COURONNE[e] * h + 0.10);
-        if (horsPiste(x, z) < 0.12 + 0.55 * t || route < 0.9 + 0.55 * t || nat === N.labour || natureDure(x, z, 1.4) || degage(x, z, t) || presMur(x, z, 0.3 + 0.5 * t) || eau(x, z) > DET.base(x, z) + 0.05) continue;
-        for (k = 0; k < L.length; k++) if (L[k].a > 0.5 && (L[k].x - X0 - x) * (L[k].x - X0 - x) + (L[k].z - Z0 - z) * (L[k].z - Z0 - z) < L[k].a * L[k].a * 0.2) break;
-        if (k < L.length) continue;
-        ajouter(Q, Q.n++, x, z, h, t, r, e);
       }
     }
     function ajouter(Q, n, x, z, h, r, t, e) {
@@ -2117,12 +2409,13 @@
         k = arbre(i, j); if (k >= 0) ombrer(aD[k * 6], aD[k * 6 + 1], aD[k * 6 + 5], aD[k * 6 + 5], 1, 0, false, 0.22 + aD[k * 6 + 5], 0.55);
       }
       m = lesMurs(x0 + X0 + 4, z0 + Z0 + 4, 7, voisins);
-      for (k = 0; k < m; k++) { t = voisins[k]; ombrer(t.x - X0, t.z - Z0, t.l / 2, t.L / 2, t._c, t._s, true, 0.9, 0.55); }
+      for (k = 0; k < m; k++) { t = voisins[k]; if (!t.air) ombrer(t.x - X0, t.z - Z0, t.l / 2, t.L / 2, t._c, t._s, true, 0.9, 0.55); }
     }
 
     /* ------------------------------------------------------------------ S : ce que tout le monde lit */
-    var tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 }, nPoints = nBlocs * BLOC;
-    function sonde(x, z, r) {
+    var tmp = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 }, nPoints = nBlocs * BLOC, nPonts = PONTS.length, RONDS = new Float64Array(3 * nPonts);      /* RONDS : le cercle de chaque pont, centre et rayon au carré */
+    PONTS.forEach(function (p, k) { RONDS[3 * k] = p._x; RONDS[3 * k + 1] = p._z; RONDS[3 * k + 2] = p._r; });
+    function sonde(x, z, r, y) {
       var gx = (x - X0) * 8, gz = (z - Z0) * 8, i = floor(gx), j = floor(gz), a = i >> 6, b = j >> 6, f, F, k, k2, m, d, c, s, t, h, i1 = i + 1, j1 = j + 1, l;
       gx -= i; gz -= j;
       m = (gz < 0.5 ? j : j1); c = (gx < 0.5 ? i : i1); F = null;
@@ -2145,11 +2438,15 @@
         c = (j >> 8) * nCar + (i >> 8); s = kOu[c]; if (s < 0) s = carreau(i >> 8, j >> 8);
         k = s * 257 + (((j >> 4) & 15) << 4) + ((i >> 4) & 15); f = kTete[k]; m = kTete[k + 1];
         for (; f < m; f++) { t = kTout[s][kCorps[s * MC2 + f]]; h = dessus(t, x, z, formes); if (h > r.h) { r.h = h; r.t = t.nature; r.objet = t.id; r.tasse = 0; } }
-        if (nPoses[c] && (l = poses[(j >> 4) * 1280 + (i >> 4)])) for (f = 0; f < l.length; f++) { t = l[f]; h = dessus(t, x, z, formes); if (h > r.h) { r.h = h; r.t = t.nature; r.objet = t.id; r.tasse = 0; } }
+        if (nPoses[c] && (l = poses[(j >> 4) * 1280 + (i >> 4)])) for (f = 0; f < l.length; f++) { t = l[f]; if (y < t.y - 0.6) continue; h = dessus(t, x, z, formes); if (h > r.h) { r.h = h; r.t = t.nature; r.objet = t.id; r.tasse = 0; } }
+      }
+      if (nPonts > 0 && y > -1e8) for (f = 0; f < nPonts; f++) {                 /* surPont ne s'appelle que tout près : ailleurs, deux distances */
+        gx = x - RONDS[3 * f]; gz = z - RONDS[3 * f + 1]; if (gx * gx + gz * gz > RONDS[3 * f + 2]) continue;
+        h = surPont(PONTS, x, z, y); if (h > r.h) { r.h = h; r.t = N.goudron; r.m = humidite; r.objet = -1; r.tasse = 0; } break;
       }
       return r;
     }
-    function hauteur(x, z) { return sonde(x, z, tmp).h; }
+    function hauteur(x, z, y) { return sonde(x, z, tmp, y).h; }
     /* le sol sans ses objets, ornières comprises */
     function brut(i, j) { return pH[isole(i, j)] + delta(i, j); }
     function nu(x, z) {
@@ -2221,8 +2518,8 @@
     S.bord = bord;
     S.base = function (x, z) { return DET.base(x - X0, z - Z0); };
     S.sonde = sonde; S.hauteur = hauteur;
-    S.normale = function (x, z, pas, n) {
-      var e = pas || 0.5, gx = (hauteur(x + e, z) - hauteur(x - e, z)) / (2 * e), gz = (hauteur(x, z + e) - hauteur(x, z - e)) / (2 * e), l = 1 / sqrt(1 + gx * gx + gz * gz);
+    S.normale = function (x, z, pas, n, y) {
+      var e = pas || 0.5, gx = (hauteur(x + e, z, y) - hauteur(x - e, z, y)) / (2 * e), gz = (hauteur(x, z + e, y) - hauteur(x, z - e, y)) / (2 * e), l = 1 / sqrt(1 + gx * gx + gz * gz);
       n.x = -gx * l; n.y = l; n.z = -gz * l;
       return n;
     };
@@ -2253,7 +2550,12 @@
       }
       return n;
     };
-    S.murs = lesMurs;
+    S.murs = lesMurs; S.ponts = PONTS;
+    /* le sol des culées, relevé un quart de mètre avant chaque bout : la chaussée du pont le rejoint (surPont) */
+    PONTS.forEach(function (p) {
+      p._a = new Float64Array(9); p._b = new Float64Array(9);
+      for (var i = 0; i < 9; i++) { var d = p._w * (i / 4 - 1) * 0.98; p._a[i] = borne(nu(p.x1 - p._ux * 0.05 - p._uz * d, p.z1 - p._uz * 0.05 + p._ux * d) - p.y1, -0.5, 0.5); p._b[i] = borne(nu(p.x2 + p._ux * 0.05 - p._uz * d, p.z2 + p._uz * 0.05 + p._ux * d) - p.y2, -0.5, 0.5); }
+    });
     S.poser = function (t) {
       if (t.y === undefined) t.y = nu(t.x, t.z);
       prepareObjet(t); t.id = suite++; S.objets.push(t);

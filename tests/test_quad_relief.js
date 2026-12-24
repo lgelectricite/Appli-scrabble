@@ -1,6 +1,7 @@
 /*
  * Crampons — les trois cartes telles qu’elles sont livrées (data/quad/cartes) : le décodeur js/sim/quad-relief.js, puis ce que contient chaque paquet
- * de sol (docs/JEU-QUAD.md, § 3.2). Rien n’est comparé aux tableaux de fabrication : seulement au relevé laser, en quelques points notés ici.
+ * de sol (docs/JEU-QUAD.md, § 3.2) et la haute finesse (relief à 50 cm et natures à 1 m, § 3.4). Rien n’est comparé aux tableaux de fabrication : seulement au
+ * relevé laser, en quelques points notés ici.
  *
  *   node tests/test_quad_relief.js [carte]
  */
@@ -35,6 +36,21 @@ var RELEVE = {
     terrain: [[567, 1107, 380.44], [560, 1866, 482.11], [529, 2442, 514.57], [363, 249, 341.06], [1964, 2007, 98.09], [643, 567, 381.95]]
   }
 };
+/* et tous les 50 cm, entre les nœuds de la base : sur les pistes, puis là où le terrain est le plus rude (barres, marches, lapiaz, ravines) */
+var FIN = {
+  barnabe: {
+    pistes: [[233.5, 2256, 947.39], [85.5, 765.5, 987.87], [1544.5, 2014.5, 943.09], [1524, 1191.5, 976.57], [2418.5, 2205, 967.49], [767, 230.5, 1126.08], [858.5, 2137.5, 940.76], [853.5, 80.5, 1135.08]],
+    rude: [[188.5, 1545.5, 1004.41], [477, 2211.5, 939.91], [65.5, 505, 1014.64], [1512.5, 1172.5, 983.84], [1742.5, 1860.5, 956.1], [1535.5, 238.5, 1157.12], [273.5, 2395.5, 949.19], [2025.5, 1079.5, 1021.67], [1575.5, 2029.5, 947.86], [2379.5, 760.5, 1132.92]]
+  },
+  esterel: {
+    pistes: [[1695.5, 1759, 229.62], [365.5, 2337, 208.37], [2002.5, 1643, 171.62], [865.5, 1854, 153.67], [1120.5, 979, 137.16], [620, 260.5, 104.72], [319.5, 671.5, 45.22], [569.5, 1954.5, 146.28]],
+    rude: [[1144.5, 194.5, 132.74], [2253, 914.5, 157.47], [1912.5, 599.5, 234.11], [209.5, 1470.5, 247.61], [1682.5, 526.5, 157.14], [1700.5, 1705, 226.05], [1527.5, 876.5, 230.61], [2154.5, 1197.5, 133.99], [1651, 151.5, 53.1], [731, 2319.5, 252.36]]
+  },
+  esteron: {
+    pistes: [[422.5, 2237, 540.78], [2327.5, 2247, 101.66], [480, 2473.5, 530.17], [1928.5, 1554, 114.95], [1734.5, 970.5, 117.67], [427.5, 995.5, 396.96], [1984.5, 1016, 125.05], [106.5, 773, 367.35]],
+    rude: [[1909, 1004.5, 112.36], [2366.5, 1880.5, 105.07], [2483.5, 2477, 99.01], [1881.5, 1246.5, 115.38], [2115.5, 1426.5, 109.85], [466.5, 1819.5, 500.65], [1006, 433.5, 286.37], [416.5, 828.5, 430.12], [486.5, 2478.5, 527.82], [273.5, 977.5, 382.69]]
+  }
+};
 /* départs promis par le cahier (§ 8.2), les premiers de chaque liste */
 var PROMIS = {
   barnabe: { hameau: [1762, 1256], lune: [702, 1208], martine: [1774, 572], eynesi: [524, 626] },
@@ -42,6 +58,8 @@ var PROMIS = {
   esteron: { iscles: [1761, 1003], gravieres: [1983, 1887], plan: [740, 519], germaine: [878, 1325] }
 };
 var CLASSES = ['route', 'piste', 'chemin', 'sentier'];
+/* le nombre de bouts de pistes, et la largeur au moins de chaque classe (m ; piste empierrée : 4,2 hors de Saint-Barnabé) */
+var NOMBRE = { barnabe: 92, esterel: 75, esteron: 85 }, PLANCHER = { route: 3.4, piste: 2.6, chemin: 2, sentier: 1.5 };
 /* gués de l’Estéron : un point au milieu de l’eau, d’amont en aval */
 var GUES = [[1239, 156], [1607, 660], [1733, 879], [1872, 1071], [1992, 1219], [2241, 1521], [2372, 1669], [2436, 1803]];
 
@@ -135,6 +153,18 @@ function sol(id, D, T) {
   });
   verifie(bon && somme === np, 'les pistes se suivent dans la section', m.pistes.length + ' bouts, ' + rond(km, 1) + ' km');
   verifie(saut < 12 && etroit >= 0.85 && large <= 18.6, 'points serrés, largeurs plausibles (18,5 m : la culée du pont Louis Nucéra)', 'pas ≤ ' + rond(saut, 1) + ' m, de ' + rond(etroit, 1) + ' à ' + rond(large, 1) + ' m de large');
+  verifie(m.pistes.length === NOMBRE[id], 'autant de bouts qu’avant : leurs numéros servent ailleurs', String(m.pistes.length));
+  /* la largeur est celle que l’on voit rouler sur la photo, avec un plancher jouable */
+  var parClasse = {}, etroite = '';
+  m.pistes.forEach(function (p, r) {
+    for (k = p.debut; k < p.debut + p.n; k++) {
+      v = P.pistes[2 * np + k] / 20; (parClasse[p.classe] = parClasse[p.classe] || []).push(v);
+      if (v < (p.classe === 'piste' && id !== 'barnabe' ? 4.2 : PLANCHER[p.classe]) - 0.03) etroite = (p.nom || 'piste ' + r) + ', ' + rond(v, 1) + ' m';
+    }
+  });
+  var medianes = CLASSES.map(function (q) { return parClasse[q].sort(function (x, y) { return x - y; })[parClasse[q].length >> 1]; });
+  verifie(!etroite, 'aucune piste plus étroite que le jeu ne le permet', etroite);
+  verifie(medianes[0] < 5.6 && medianes[1] < 4.6 && medianes[2] < 3.4 && medianes[3] < 2.3, 'ni avenue ni autoroute : largeurs médianes', CLASSES.map(function (q, i) { return q + ' ' + rond(medianes[i], 1) + ' m'; }).join(', '));
   verifie(haies / tot < 0.02, 'pas d’arbre au milieu des pistes', rond(100 * haies / tot, 2) + ' %');
   verifie(sec / tot > 0.85, 'la carte des natures connaît les pistes', rond(100 * sec / tot, 1) + ' %');
   /* classes : une route, une piste ou un chemin se montent partout où l’on a le droit d’aller ; les ravins et les marches sont l’affaire des sentiers */
@@ -247,6 +277,74 @@ function sol(id, D, T) {
   verifie(sens === GUES.length, 'le courant va vers l’aval', sens + ' sur ' + GUES.length);
 }
 
+/* la haute finesse : relief à 50 cm et natures à 1 m */
+function fin(id, D, suite) {
+  var b = tampon('cartes/' + id + '-relief.bin'), f = tampon('cartes/' + id + '-fin.bin'), t0 = calcul(), E = Relief.toutDeSuite(b), t1 = calcul(), G = Relief.toutDeSuite(b, f), t2 = calcul(), F = G.fin, n = 5121, m = 2561, i, j, k, d = 0;
+  console.log('--- ' + id + ' : haute finesse');
+  verifie(F.n === n && F.e instanceof Int8Array && F.e.length === n * n && F.nature instanceof Uint8Array && F.nature.length === m * m && F.unite > 0.004 && F.unite < 0.021, '5 121² nœuds à 50 cm, 2 561² natures à 1 m', 'unité ' + rond(F.unite * 100, 2) + ' cm');
+  for (i = 0; i < D.h.length; i++) if (G.h[i] !== D.h[i] || E.h[i] !== D.h[i]) d++;
+  verifie(!d && G.zero === D.zero && E.fin === undefined, 'la base ne change pas, et se passe du reste');
+  verifie(t2 - t1 - (t1 - t0) < 1500, 'décodée en moins de 1,5 s de plus (0,7 s au calme)', Math.round(t2 - t1 - (t1 - t0)) + ' ms de calcul');
+  verifie(F.e.byteLength + F.nature.byteLength < 35e6, 'en moins de 35 Mo', rond((F.e.byteLength + F.nature.byteLength) / 1e6, 1) + ' Mo rendus');
+  /* hauteur au nœud (i, j) du demi-mètre : la règle du cahier */
+  function b1(i, j) { return D.h[Math.max(0, Math.min(m - 1, j)) * m + Math.max(0, Math.min(m - 1, i))]; }
+  function ligne(i, j) { return i & 1 ? (9 * (b1(i >> 1, j) + b1((i >> 1) + 1, j)) - b1((i >> 1) - 1, j) - b1((i >> 1) + 2, j)) / 16 : b1(i >> 1, j); }
+  function h(x, z) { var i = Math.round(2 * x), j = Math.round(2 * z), v = j & 1 ? (9 * (ligne(i, j >> 1) + ligne(i, (j >> 1) + 1)) - ligne(i, (j >> 1) - 1) - ligne(i, (j >> 1) + 2)) / 16 : ligne(i, j >> 1); return D.zero + v * D.unite + F.e[j * n + i] * F.unite; }
+  function ecart(l) { var s = 0, q = 0, i, e; for (i = 0; i < l.length; i++) { e = Math.abs(h(l[i][0], l[i][1]) - l[i][2]); s += e * e; q = Math.max(q, e); } return [Math.sqrt(s / l.length), q]; }
+  var p = ecart(FIN[id].pistes), q = ecart(FIN[id].rude);
+  verifie(p[0] < 0.015 && p[1] < 0.03, 'fidèle au laser sur les pistes', 'écart type ' + rond(p[0] * 100, 1) + ' cm, au plus ' + rond(p[1] * 100, 1));
+  verifie(q[0] < 0.03 && q[1] < 0.08, 'fidèle au laser là où le terrain est rude', 'écart type ' + rond(q[0] * 100, 1) + ' cm, au plus ' + rond(q[1] * 100, 1));
+  /* aux nœuds communs, la haute finesse ne fait que corriger la base : de quelques centimètres */
+  var s = 0, w = 0;
+  for (j = 0; j < n; j += 2) for (i = 0; i < n; i += 2) { k = F.e[j * n + i] * F.unite; s += k * k; w++; }
+  s = Math.sqrt(s / w);
+  verifie(s > 0.005 && s < 0.06, 'aux nœuds communs, elle s’accorde avec la base', rond(s * 100, 1) + ' cm d’écart type');
+  /* natures */
+  var P = O.lirePaquet(tampon('cartes/' + id + '-sol.bin')), np = P.pistes.length / 3, mauvaises = 0, seules = 0, pareil = 0, sur = 0, tot = 0, large = 0, voulu = 0, noye = 0, eaux = 0, N = F.nature, x, z, u, v;
+  for (i = 0; i < N.length; i++) if (N[i] > 13) mauvaises++;
+  verifie(!mauvaises, 'natures de 0 à 13');
+  for (j = 1; j < m - 1; j++) for (i = 1; i < m - 1; i++) { k = j * m + i; v = N[k]; if (v !== N[k - 1] && v !== N[k + 1] && v !== N[k - m] && v !== N[k + m]) seules++; }
+  verifie(seules / N.length < 0.002, 'ni poivre ni sel : presque aucun nœud seul de sa nature', rond(100 * seules / N.length, 3) + ' %');
+  for (j = 0; j < 1281; j++) for (i = 0; i < 1281; i++) if (P.nature[j * 1281 + i] === N[2 * j * m + 2 * i]) pareil++;
+  pareil /= 1281 * 1281;
+  verifie(id === 'barnabe' ? pareil > 0.5 && pareil < 0.8 : pareil > 0.95, id === 'barnabe' ? 'dans le lapiaz, l’herbe et la terre reprennent leur place entre les dalles' : 'd’accord avec les natures à 2 m', rond(100 * pareil, 1) + ' % de nœuds pareils');
+  P.meta.pistes.forEach(function (p) {
+    for (k = p.debut; k < p.debut + p.n - 1; k++) {
+      x = P.pistes[k] / 20; z = P.pistes[np + k] / 20; i = Math.round(z / 4) * 641 + Math.round(x / 4);
+      if (P.eau[i] > -32768) continue;
+      tot++; if (N[Math.round(z) * m + Math.round(x)] === p.nature) sur++;
+      if (p.nature !== 10) continue;                                       /* la chaussée a sa vraie largeur : on compte, en travers, ce qui est du goudron */
+      u = P.pistes[k + 1] / 20 - x; v = P.pistes[np + k + 1] / 20 - z; d = Math.hypot(u, v) || 1; voulu += Math.max(1.5, P.pistes[2 * np + k] / 20);
+      for (i = -40; i <= 40; i++) if (N[Math.min(m - 1, Math.max(0, Math.round(z + u / d * i / 5))) * m + Math.min(m - 1, Math.max(0, Math.round(x - v / d * i / 5)))] === 10) large += 0.2;
+    }
+  });
+  verifie(sur / tot > 0.97, 'elles connaissent les pistes', rond(100 * sur / tot, 1) + ' %');
+  verifie(large / voulu > 0.9 && large / voulu < 1.35, 'le goudron a la largeur de sa chaussée', rond(large / voulu) + ' fois');
+  for (j = 0; j < 641; j++) for (i = 0; i < 641; i++) { k = j * 641 + i; if (P.eau[k] === -32768 || P.eau[k] * 0.05 - h(4 * i, 4 * j) < 0.15) continue; eaux++; v = N[4 * j * m + 4 * i]; if (v === 7 || v === 8 || v === 10) noye++; }
+  verifie(noye <= 0.01 * eaux, 'ni herbe ni litière sous l’eau', noye + ' nœuds sur ' + eaux);
+  /* un fichier abîmé, tronqué, ou celui d’une autre carte : refusé */
+  function refuse(t, base) { try { Relief.toutDeSuite(base || b, t); return false; } catch (e) { return true; } }
+  function gate(o, bit) { var c = new Uint8Array(f.slice(0)); c[o] ^= bit; return c.buffer; }
+  verifie(refuse(gate(f.byteLength >> 1, 64)) && refuse(gate(f.byteLength - 3, 1)) && refuse(gate(60, 2)) && refuse(gate(6000, 128)), 'un octet abîmé, où qu’il soit : refusé');
+  verifie(refuse(f.slice(0, f.byteLength - 1000)) && refuse(f.slice(0, 40)) && refuse(new ArrayBuffer(0 + 4)), 'un fichier tronqué : refusé');
+  verifie(refuse(f, tampon('cartes/' + (id === 'barnabe' ? 'esterel' : 'barnabe') + '-relief.bin')), 'la haute finesse d’une autre base : refusée');
+  /* par tranches */
+  var long = [], t = 0, vivant = true, derniere = 0, parts = 0;
+  function battre() { var k = calcul(); if (t) long.push(k - t); t = k; if (vivant) setImmediate(battre); }
+  battre();
+  Relief.decoder(b, { fin: f, surPart: function (v) { parts++; if (v < derniere) derniere = 9; else if (derniere < 9) derniere = v; } }).then(function (H) {
+    var i, d = 0, A = H.fin.e, B = F.e;
+    vivant = false;
+    for (i = 0; i < A.length; i++) if (A[i] !== B[i]) d++;
+    for (i = 0; i < N.length; i++) if (H.fin.nature[i] !== N[i]) d++;
+    verifie(!d, 'par tranches : exactement le même sol');
+    long.sort(function (x, y) { return x - y; });
+    verifie(long[Math.floor(long.length * 0.95)] <= 14, 'la page garde la main', long.length + ' tranches, 95 % sous ' + rond(long[Math.floor(long.length * 0.95)], 1) + ' ms, la pire ' + rond(long[long.length - 1], 1) + ' ms');
+    verifie(parts > 20 && derniere === 1, 'l’avancement monte jusqu’au bout', parts + ' pas, dernier ' + derniere);
+    suite();
+  }).catch(function (e) { vivant = false; verifie(false, 'décodage par tranches', String(e && e.stack || e)); suite(); });
+}
+
 function photo(id) {
   var b = fs.readFileSync(path.join(DATA, 'cartes', id + '-photo.webp')), t = b.toString('latin1', 12, 16), l = 0, h = 0;
   if (t === 'VP8 ') { l = b.readUInt16LE(26) & 16383; h = b.readUInt16LE(28) & 16383; }
@@ -255,21 +353,25 @@ function photo(id) {
 }
 
 (function () {
-  var T = JSON.parse(fs.readFileSync(path.join(DATA, 'quad.json'), 'utf8')), ids = process.argv[2] ? [process.argv[2]] : Object.keys(RELEVE), poids = 0, faux = [];
+  var T = JSON.parse(fs.readFileSync(path.join(DATA, 'quad.json'), 'utf8')), ids = process.argv[2] ? [process.argv[2]] : Object.keys(RELEVE), poids = 0, lourd = 0, faux = [];
   console.log('--- table des matières');
   Object.keys(T.fichiers).forEach(function (f) {
     var q = path.join(DATA, f);
     if (!fs.existsSync(q) || fs.statSync(q).size !== T.fichiers[f]) faux.push(f);
-    if (f.indexOf('cartes/') === 0) poids += T.fichiers[f];
+    if (/^cartes\/.*-fin\.bin$/.test(f)) lourd = Math.max(lourd, T.fichiers[f]);
+    else if (f.indexOf('cartes/') === 0 && !/-hd\.bin$/.test(f)) poids += T.fichiers[f];
   });
   verifie(!faux.length, 'quad.json pèse juste', faux.length ? 'à refaire (outils/quad/table.py) : ' + faux.join(', ') : Object.keys(T.fichiers).length + ' fichiers');
-  verifie(poids <= 4.4e6, 'les trois cartes en 4,4 Mo au plus', rond(poids / 1e6, 2) + ' Mo');
+  verifie(poids <= 4.4e6, 'la base des trois cartes en 4,4 Mo au plus', rond(poids / 1e6, 2) + ' Mo');
+  verifie(lourd > 0 && lourd <= 3.5e6, 'et chaque relief fin en 3,5 Mo au plus', rond(lourd / 1e6, 2) + ' Mo pour le plus lourd');
   (function suivant() {
     var id = ids.shift();
     if (!id) {
       console.log(rates.length ? '\n' + rates.length + ' ÉCHEC(S) : ' + rates.join(' ; ') : '\nCartes de Crampons OK (' + ok + ' vérifications).');
       process.exit(rates.length ? 1 : 0);
     }
-    relief(id, function (D) { try { sol(id, D, T); photo(id); } catch (e) { verifie(false, id + ' : lecture du sol', String(e && e.stack || e)); } suivant(); });
+    relief(id, function (D) {
+      try { sol(id, D, T); photo(id); fin(id, D, suivant); } catch (e) { verifie(false, id + ' : lecture du sol', String(e && e.stack || e)); suivant(); }
+    });
   })();
 })();
