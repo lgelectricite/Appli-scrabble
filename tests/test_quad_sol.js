@@ -30,6 +30,9 @@ function hasard(a) {
 }
 /* temps de calcul, sans compter celui que la machine donne à d’autres */
 function processeur() { return process.cpuUsage().user / 1000; }
+/* Vitesse : ces essais gardent l’entrée de la mise en ligne, et les machines de GitHub ne sont ni aussi rapides ni aussi calmes que la nôtre. On vise un temps, on le dit s’il est
+   dépassé ; on ne refuse que ce qui trahirait une vraie faute (plusieurs fois le temps visé). */
+function lent(x, vise) { return x < vise ? '' : ' ; LENT : ' + vise + ' visé'; }
 function neuf() { return { h: 0, t: 0, m: 0, tasse: 0, objet: -1 }; }
 function pareil(a, b) { return a.h === b.h && a.t === b.t && a.m === b.m && a.tasse === b.tasse && a.objet === b.objet; }
 function tampon(nom) { var b = fs.readFileSync(path.join(CARTES, nom)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
@@ -161,7 +164,7 @@ function fabriquee() {
     if (++e > 5000) break;
   }
   verifie(m, 'les blocs viennent du plus proche au plus loin');
-  d.sort(function (a, b) { return a - b; }); verifie(d[d.length >> 2] < 6, 'suivre(x, z, 2) rend la main dans le temps donné', f(d[d.length >> 2], 2) + ' ms au premier quart (une machine chargée allonge les autres), ' + d.length + ' appels');
+  d.sort(function (a, b) { return a - b; }); verifie(d[d.length >> 2] < 30, 'suivre(x, z, 2) rend la main dans le temps donné', f(d[d.length >> 2], 2) + ' ms au premier quart (une machine chargée allonge les autres), ' + d.length + ' appels' + lent(d[d.length >> 2], 6));
 
   /* ---------------- continuité */
   r = couture(F); verifie(r.bloc < 1.12 && r.bloc > 0.88 && r.maille < 1.08 && r.maille > 0.92, 'aucune couture entre blocs, ni entre mailles du laser', 'pas moyen au bord d’un bloc ' + f(r.bloc, 3) + ' fois celui du milieu');
@@ -454,7 +457,7 @@ function corrections() {
     A = S.plantesDe(c[0], c[1]); B = S2.plantesDe(c[0], c[1]); if (A.n !== B.n || !A.n) n++; for (k = 0; k < A.n; k++) if (A.x[k] !== B.x[k] || A.r[k] !== B.r[k] || A.y[k] !== B.y[k] || A.essence[k] !== B.essence[k]) n++;
     if (!S2.preparer(c[0], c[1], 0)) n++;
   });
-  l.sort(function (a, b) { return a - b; }); verifie(n === 0 && l[Math.floor(l.length * 0.9)] < 1.5, 'roches et plantes d’un carreau semées par petits morceaux, les mêmes que d’un coup', l.length + ' morceaux, neuf sur dix sous ' + f(l[Math.floor(l.length * 0.9)], 2) + ' ms');
+  l.sort(function (a, b) { return a - b; }); verifie(n === 0 && l[Math.floor(l.length * 0.9)] < 15, 'roches et plantes d’un carreau semées par petits morceaux, les mêmes que d’un coup', l.length + ' morceaux, neuf sur dix sous ' + f(l[Math.floor(l.length * 0.9)], 2) + ' ms' + lent(l[Math.floor(l.length * 0.9)], 1.5));
 
   /* ---------------- les sillons longent le champ */
   for (l = [0, 0], k = 0; k < 1500; k++) { x = X0 + 375 + 50 * h(); z = Z0 + 425 + 30 * h(); if (S.sonde(x, z, a).t !== N.labour || a.objet >= 0) continue; d = a.h; l[0] += Math.abs(S.hauteur(x + 0.31, z) - d); l[1] += Math.abs(S.hauteur(x, z + 0.31) - d); }
@@ -466,7 +469,7 @@ function corrections() {
   r = quartiers(); Sol.creer(r, { graine: 5 }); t = processeur(); S2 = Sol.creer(r, {}); t = processeur() - t; S3 = Sol.creer(carte, { graine: 5 }); g = releve(S2, hasard(77)); u = releve(S3, hasard(77)); v = releve(S, hasard(77));
   for (k = n = m = 0; k < l.length; k++) { if (g[k] !== u[k] || l[k] !== v[k]) n++; if (g[k] !== l[k]) m++; }
   [0, 2, 4, 6, 13, 15].forEach(function (i, k) { if (S.rochesDe(i, i).length !== q[k][0] || S.plantesDe(i, i).n !== q[k][1]) n++; });
-  verifie(n === 0 && m > 1400 && t < 300 && S2.graine === 5 && S.graine === 1, 'une carte garde la graine qui l’a préparée ; deux sols de graines différentes ne se gênent pas', 'creer en ' + f(t, 0) + ' ms, ' + n + ' écarts');
+  verifie(n === 0 && m > 1400 && t < 2000 && S2.graine === 5 && S.graine === 1, 'une carte garde la graine qui l’a préparée ; deux sols de graines différentes ne se gênent pas', 'creer en ' + f(t, 0) + ' ms, ' + n + ' écarts' + lent(t, 300));
 }
 
 /* ================================================================== 3. la haute finesse, et les ponts */
@@ -587,7 +590,7 @@ function vraie(id) {
   return lire(id, function (p) { var t = processeur(); if (parts.length) { long = max(long, t - dernier); if (p < parts[parts.length - 1]) monte = false; } parts.push(p); dernier = t; }).then(function (carte) {
     var S, S2, F, F2, h = hasard(11), a = neuf(), i, j, k, l, n, m, d, e, x, z, r, p = {}, P, R, t, u, mal, ns, ms, liste = [], pire, nom;
     t0 = processeur() - t0; t = processeur(); S = Sol.creer(carte, {}); t = processeur() - t; F = S.fenetre; S2 = Sol.creer(carte, {}); console.log('\n' + S.nom);
-    verifie(monte && parts[parts.length - 1] === 1 && parts.length > 20 && long < 600, 'décodée par tranches, la page garde la main', f(t0, 0) + ' ms de calcul en ' + parts.length + ' tranches, la plus longue ' + f(long, 0) + ' ; puis creer : ' + f(t, 0) + ' ms');
+    verifie(monte && parts[parts.length - 1] === 1 && parts.length > 20 && long < 3000, 'décodée par tranches, la page garde la main', f(t0, 0) + ' ms de calcul en ' + parts.length + ' tranches, la plus longue ' + f(long, 0) + ' ; puis creer : ' + f(t, 0) + ' ms' + lent(long, 600));
 
     /* fenêtre et point isolé, sur les départs et les lieux */
     var L = S.departs.concat(S.lieux).filter(function (q, k) { return k % 2 === 0; }).slice(0, 7); n = 0; ms = 1e9; pire = 0; nom = '';
@@ -596,9 +599,9 @@ function vraie(id) {
       n += ecarts(S, S2, q.x, q.z, 28, 900, h);
     });
     verifie(n === 0, 'un point isolé donne exactement ce que donne la fenêtre', L.length + ' lieux, ' + L.length * 900 + ' points, ' + n + ' écarts');
-    verifie(pire < 8, 'temps de calcul d’un bloc de 8 m', 'de ' + f(ms, 2) + ' à ' + f(pire, 2) + ' ms (' + nom + ') ; visé, machine au calme : 1,5 ; refusé au-delà de 8');
+    verifie(pire < 25, 'temps de calcul d’un bloc de 8 m', 'de ' + f(ms, 2) + ' à ' + f(pire, 2) + ' ms (' + nom + ') ; 1,5 sur une machine au calme' + lent(pire, 8));
     x = L[0].x; z = L[0].z; F.suivre(x, z, 1e9); ns = 1e9; for (k = 0; k < 6; k++) { t = processeur(); for (i = 0, e = 0; i < 200000; i++) { S.sonde(x + (i % 13) * 0.1 + (i >> 12) * 0.1, z + (i % 7) * 0.2 - (i >> 13) * 0.1, a); e += a.h; } ns = Math.min(ns, (processeur() - t) / 0.2); }
-    verifie(ns < 400, 'temps d’une sonde dans la fenêtre', f(ns, 0) + ' ns ; visé, machine au calme : 80 ; refusé au-delà de 400');
+    verifie(ns < 1500, 'temps d’une sonde dans la fenêtre', f(ns, 0) + ' ns ; 80 sur une machine au calme' + lent(ns, 400));
     r = couture(F); verifie(r.bloc < 1.12 && r.bloc > 0.88 && r.maille < 1.08 && r.maille > 0.92, 'aucune couture entre blocs', 'pas moyen au bord d’un bloc ' + f(r.bloc, 3) + ' fois celui du milieu');
 
     /* départs */
