@@ -62,7 +62,7 @@ jobs:
       - name: Crampons (menu, progression, chargeur)
         run: node tests/test_quad.js
       - name: Crampons (terrains, sol et conduite)
-        run: node tests/test_quad_relief.js && node tests/test_quad_sol.js && node tests/test_quad_physique.js
+        run: node tests/test_quad_relief.js && node tests/test_quad_sol.js && node tests/test_quad_physique.js && node tests/test_quad_missions.js
       - name: Adversaires IA
         run: node tests/test_bots.js
       - name: Relais des parties en ligne

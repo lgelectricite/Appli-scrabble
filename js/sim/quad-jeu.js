@@ -505,7 +505,7 @@
   var VUES = ['poursuite', 'franchir', 'pilote'], NOMS_VUES = { poursuite: 'Vue de poursuite', franchir: 'Vue de franchissement', pilote: 'Vue du pilote' };
 
   function creerCameras(o) {
-    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.10, 0.27, 0.43, 80, 0.33], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
+    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.02, 0.05, 0.56, 80, 0.10], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
     var Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PT = { x: 0, y: 0, z: 0 }, TR = [], MU = [];
     var neuf = true, az = 0, vaz = 0, cible0 = 0, rCap = 0, el = 0.3, plat = 0.3, bras = 4, fov = 58, pen = 0, reg = 0, px = 0, py = 0, vy = 0, pz = 0, hp = 0.85, av = 0, pente = 0, acc = 0, vPrec = 0, haus = 0, court = 1, ch = 0, vch = 0, kp = 0, oy = 0, ovy = 0, ox = 0, oz = 0;
     var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(5 * 48), tRug = 0, rugG = 0, rugD = 0, lat = 0;
@@ -655,7 +655,7 @@
       if (abs(cam.fov - t) > 0.02 || abs(cam.near - x) > 0.004 || abs(cam.far - y) > 0.02 * y) { cam.fov = t; cam.near = x; cam.far = y; cam.updateProjectionMatrix(); }
       /* avant le départ et à l’arrivée, le carton est à droite : la machine se tient au milieu de ce qui reste */
       t = glisse(K.decale, vue === 'film' && (film === 'depart' || K.carton) ? 0.5 - K.libre / 2 : 0, dt, 0.35); if (neuf) t = film === 'depart' ? 0.5 - K.libre / 2 : 0; if (t < 0.002) t = 0;
-      if (t !== K.decale) { K.decale = t; if (t) cam.setViewOffset(1, 1, t, 0, 1, 1); else cam.clearViewOffset(); }
+      if (t !== K.decale) { K.decale = t; x = cam.aspect; if (t) cam.setViewOffset(x, 1, t * x, 0, x, 1); else cam.clearViewOffset(); }      /* setViewOffset change aussi les proportions : on lui rend les vraies */
       cam.updateMatrixWorld(); neuf = false;
     };
     K.enPilote = function () { return kp > 0.55; };

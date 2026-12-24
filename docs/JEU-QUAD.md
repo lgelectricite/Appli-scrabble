@@ -421,6 +421,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - Lumière : la part éclairée d’une ombre est relevée comme le fait un téléphone (`qOeil`, `qCiel`), sur le sol et sur tout ce qui est habillé ; au-delà de 900 m, celle du monde commun.
 - Exposition : `D.maj` règle seule `renderer.toneMappingExposure`, d’après le lieu, l’heure et le temps (1,4 à 1,6 au soleil, 2 à 2,5 le soir et la nuit, 2,7 sous la pluie de l’après-midi, 3 au
   crépuscule) : la partie n’y touche pas.
+- Courbe de couleur : celle du monde commun (ACES), aux ombres relevées (`TON`) : deux fois plus de lumière dans le noir, rien de changé au-dessus d’un quart. Elle tient dans la place libre de
+  three.js (`CustomToneMapping`), prise à l’arrivée du monde commun, rendue par `D.detruire()` : l’avion et la voiture gardent la leur. Un nuanceur maison passe par `toneMapping(…)`, jamais par ACES nommé.
 - Économie : ni carte d’ombres proche, ni ombre fine du véhicule ; sa silhouette (caisse, châssis, roues, pilote ou arceaux) est calculée dans la matière du sol, d’après `D.gabarit` et le cap du `sujet`.
 - Autres machines : la carte d’ombres fine ne couvre que douze mètres autour du joueur. Au-delà, et partout en économie, l’ombre des cinq machines les plus proches de la caméra (à moins de 140 m) est
   calculée de même, relais sans à-coup compris. Rien à appeler : il suffit que leur groupe, nommé `machine <id>` comme le fait `quad-modeles.js`, soit posé directement dans la scène. Un fantôme n’en a pas.
@@ -495,13 +497,18 @@ Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur)
 ### 6.5 Modèles : `data/quad/vehicules/<id>.bin` (GGP1) et `js/sim/quad-modeles.js` → `GG.sim.quadModeles`
 
 ```
-quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote:bool, passager:bool, loin:bool, fantome:bool|'#rrggbb'}) → Promise<m>
+quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote:bool, passager:bool, loin:bool, fantome:bool|'#rrggbb', serrer:bool}) → Promise<m>
 m.groupe   m.maj(v, dt, camera)   m.phares(k)   m.freins(k|null)   m.salir(boue 0..1, poussiere 0..1, terre [r, v, b])   m.mouiller(pluie 0..1)   m.vue('pilote'|'dehors')
 m.pousser(k)   m.reperes {oeil, casque, treuil, phareG, phareD…}   m.monde(nom, sortie)   m.regard   m.compiler(camera, scene) → Promise   m.octets   m.stats()   m.detruire()
 ```
-`sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. Le détail est en tête du fichier.
+`sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. `terre` : le sol tel que la table le
+peint ; claire, elle est prise pour sèche et sa boue est plus sombre. Le détail est en tête du fichier.
 
-Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin.
+Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin. Compté, pilote et ombre du monde compris : 5 appels et
+42 000 triangles, un appel de plus feux allumés (leur halo). S’y ajoute, dans `m.maj` et pour la seule machine du joueur hors économie, une carte d’ombre à elle, la seule assez fine pour ce qu’elle se
+porte à elle-même (1 024², 2 appels, 38 000 triangles en profondeur) : d’où `renderer`, et `m.maj` avant le rendu de l’image. Adversaire (`loin`) : 2 appels, 4 100 triangles ; les deux plus grands à
+l’écran retrouvent leurs vraies roues (4 appels, 16 600), et le premier, en qualité haute, toute la machine. Les images sont serrées au chargement par la carte graphique (ETC2 et EAC), relues et
+comparées : 13 Mo au lieu de 29. Rien de tel avec les `-hd.bin`, ni sur un rendu logiciel (navigateur d’essai), où `serrer: true` l’impose.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
 (ou `bras_k`, ou `brasAr` pour un pont rigide), `amortoHaut_k`, `amortoBas_k`, `ressort_k`, `biellette_k`, `cardan_k` ; `treuil`.
 Sections : `pos` u16 ×3 (dans `meta.boite`), `nor` u8 ×2 (octaèdre), `uv` u16 ×2, `os` u8, `liv` u8 (part de la couleur de livrée), `met` u8 (métal),
@@ -596,6 +603,9 @@ manquent : modifier l’objet, puis rappeler `dessiner`. Courbes tous les 10 m, 
 - Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
   `M = creer(id | {libre}, S, {vehicule})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
 - Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.
+- Une bosse à sauter se pose : `{genre:'table', s, a, b, c, plat, nature}` dans `objets` (une montée, un dessus plat, une descente, calés sur le sol). En assisté, la conduite ralentit devant une
+  bosse du terrain, jamais devant un objet posé.
+- Une mission qui roule sur un pont le dit dans sa fiche, `pont: true` ; sinon ses portes se posent dessous. `verifier` le réclame.
 - À l’arrêt, un frein tenu passe la marche arrière (§ 5.4). Qui conduit par programme passe son ordre à `quadMissions.tenir(v, joueur)` juste avant `aider`.
 - Trois étoiles = trois objectifs montrés avant de partir ; la première est toujours « Mission accomplie ». Échec doux, reprise immédiate au dernier passage.
 - Sortie libre : terrain, véhicule, couleur, départ, heure, temps ; chronos avec fantôme ; « Chacun son tour » pour jouer à plusieurs sur un seul téléphone.

@@ -142,7 +142,7 @@
       'Ne pas sortir de la piste', 'Ne toucher aucun rocher', 'Les ombres longues sont des pierres ou des creux\u00a0: ralentissez avant, pas dessus.'),
 
     mission('chronos', 'speciale-barnabe', 'La spéciale du plateau', 'barnabe', 'sauterelle', 10, 'beau', 'Saint-Barnabé', 1547, 1200, 6,
-      'Herbe rase, terre rouge et quelques bosses pour décoller. La Sauterelle adore. Restez propre\u00a0: une balise manquée coûte cinq secondes.',
+      'Herbe rase, terre rouge et deux bosses pour décoller. La Sauterelle adore. Restez propre\u00a0: une balise manquée coûte cinq secondes.',
       'En moins de 3\u00a0min\u00a040', ZERO, 'Un saut se prépare avant la bosse\u00a0: gaz réguliers, et les roues droites à l’arrivée.', { chrono: true, permis: QUATRE }),
     mission('chronos', 'speciale-esterel', 'Les trois cols', 'esterel', 'tarasque', 17, 'beau', 'Col du Trayas', 1182, 2344, 6,
       'Le Trayas, les Monges, la Cadière\u00a0: d’un col à l’autre, la piste rouge serpente au-dessus de la mer. Large dans les bouts droits, traîtresse dans les épingles.',

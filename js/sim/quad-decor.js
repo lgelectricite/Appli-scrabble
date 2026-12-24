@@ -151,6 +151,13 @@
     '  return mix( mix( vec3( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) ), e, 0.5 ) * vec3( 1.26, 1.20, 1.14 ), e, smoothstep( 250.0, 900.0, l ) );',
     '}'
   ].join('\n');
+  /*
+   * La courbe de couleur. Celle du monde commun (ACES) est faite pour un paysage vu d’avion en plein jour : elle divise les tons sombres par trois à six, et un talus à l’ombre devient noir.
+   * La même ici, ombres relevées comme sur la photo d’un téléphone : deux fois plus de lumière dans le noir, rien de changé au-dessus d’un quart. three.js laisse une place libre pour cela
+   * (« Custom »), dont personne d’autre dans l’appli ne se sert : les autres jeux gardent leur courbe, et la place est rendue en partant.
+   */
+  var TON_LIBRE = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+  var TON = 'vec3 CustomToneMapping( vec3 color ) { return ACESFilmicToneMapping( color * ( 1.0 + 1.6 * exp( - 16.0 * toneMappingExposure / 0.6 * dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ) ); }';
   /* deux phares, côte à côte, vus comme un seul pinceau large et bas */
   var G_PHARES_U = 'uniform vec4 uPhares;\nuniform vec3 uPharesD;';       // position dans le monde, force ; direction
   var G_PHARES = [
@@ -2010,8 +2017,12 @@
       return { appels: r.calls, triangles: r.triangles, caches: nCaches, carreauxCaches: nCarreaux, carreaux: nC, trianglesSol: nC * N * N * 2, megaoctets: Math.round(t * 10) / 10, postes: copie(postes), monde: m ? m.stats().megaoctets : 0, ms: Math.round(msMaj * 100) / 100, msMonde: Math.round(msMonde * 100) / 100, rayon: Math.round(rayonF * 10) / 10, calculs: bal ? bal.reste() + (bande < 0 ? 0 : 8 - bande) : 0, effets: E && E.stats ? E.stats() : null };
     };
     D.uniformes = U;
+    function tons(oui) {
+      var C = THREE.ShaderChunk, k = 'tonemapping_pars_fragment'; if (!C || !C[k]) return;
+      C[k] = oui ? C[k].replace(TON_LIBRE, TON) : C[k].replace(TON, TON_LIBRE); if (oui && C[k].indexOf(TON) >= 0) renderer.toneMapping = THREE.CustomToneMapping;
+    }
     D.detruire = function () {
-      if (mort) return; mort = true;
+      if (mort) return; mort = true; tons(false);
       if (E && E.detruire) try { E.detruire(); } catch (e) { /* rien */ }
       if (D.ponts && D.ponts.detruire) try { D.ponts.detruire(); } catch (e) { /* rien */ }
       if (maille) scene.remove(maille);
@@ -2048,7 +2059,7 @@
       return sim.monde.creer({ donnees: donM, renderer: renderer, scene: scene, heure: o.heure, qualite: nomQ, sansDecor: true, depart: { x: (o.depart || {}).x || X0 + COTE / 2, z: (o.depart || {}).z || Z0 + COTE / 2, y: 0 }, progres: function (p, t) { progres(0.3 + 0.45 * p, t); } });
     }).then(function (monde) {
       if (mort) { monde.detruire(); throw new Error('terrain fermé'); }
-      m = D.monde = monde; brancher(); reglerCiel(); m.meteo(o.meteo || {});
+      m = D.monde = monde; tons(true); brancher(); reglerCiel(); m.meteo(o.meteo || {});
       if (nomQ === 'quad-eco') scene.traverse(function (g) { if (g.name === 'monde') g.traverse(function (x) { var a = x.material; if (a && a.isShaderMaterial && a.defines && a.uniforms.uLoinN && !a.defines.ECO) { a.defines.ECO = 1; a.needsUpdate = true; } }); });
       if (!sim.decor || !sim.decor.creer || o.sansDecor) return null;
       return sim.decor.creer({ monde: mondeDecor(), donnees: donneesDecor(donM), renderer: renderer, scene: scene, qualite: nomQ, sans: 'aeroports,ombres,circulation,bateaux', progres: function (p) { progres(0.76 + 0.08 * p, 'Les villages et les forêts…'); } }).then(function (d) {

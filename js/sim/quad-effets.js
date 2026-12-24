@@ -288,7 +288,7 @@
     'vec2 pluie( const in vec2 p, const in float t ) {',
     '  vec2 c = floor( p ), f = p - c - 0.5; vec3 h = fract( sin( vec3( dot( c, vec2( 127.1, 311.7 ) ), dot( c, vec2( 269.5, 183.3 ) ), dot( c, vec2( 419.2, 371.9 ) ) ) ) * 43758.5453 );',
     '  float a = fract( t * ( 0.9 + 0.5 * h.z ) + h.x ); f += ( h.yz - 0.5 ) * 0.4; float l = length( f ) + 1e-4, x = ( l - a * 0.42 ) * 26.0;',
-    '  return f / l * sin( x * 2.2 ) * exp( - x * x * 0.5 ) * ( 1.0 - a ) * ( 1.0 - a ) * smoothstep( 0.48, 0.36, l );',
+    '  return f / l * sin( x * 2.2 ) * exp( - x * x * 0.5 ) * ( 1.0 - a ) * ( 1.0 - a ) * ( 1.0 - smoothstep( 0.36, 0.48, l ) );',
     '}',
     /* le pont le plus proche, vu dans l’eau : sa face, puis son dessous. Une bande droite percée de baies (js/sim/quad-ponts.js) ; rgb et part de l’image cachée */
     '#ifdef PONT',
@@ -326,7 +326,7 @@
     '  float mf = ( 0.0012 + 0.0026 * vit + 0.013 * remous ) * ( 0.4 + 0.6 * peu ) + 0.12 * m3, mg = 0.0008 + 0.0026 * vit + 0.010 * remous + 0.12 * min( dot( o.xy, o.xy ), 0.04 );',
     '  vec2 s = A.xy * sqrt( m1 ) + B.xy * sqrt( m2 ) + C.xy * sqrt( m3 ); float reste = 0.00002 + m1 * A.z + m2 * B.z + m3 * C.z;',
     '#ifdef FIN',
-    '  float kf = smoothstep( 16.0, 5.0, dist ); if ( kf > 0.0 ) { vec4 e = frisson( p - uDerive.xy, 0.53333333, vec2( 0.6, 0.8 ) ); s += e.xy * sqrt( mf * kf ); reste += mf * kf * e.z; } reste += mf * ( 1.0 - kf );',
+    '  float kf = ( 1.0 - smoothstep( 5.0, 16.0, dist ) ); if ( kf > 0.0 ) { vec4 e = frisson( p - uDerive.xy, 0.53333333, vec2( 0.6, 0.8 ) ); s += e.xy * sqrt( mf * kf ); reste += mf * kf * e.z; } reste += mf * ( 1.0 - kf );',
     '#else',
     '  reste += mf;',
     '#endif',
@@ -361,7 +361,7 @@
     '#endif',
     '  if ( pres > 0.0 ) refl = mix( refl, vec3( 0.055, 0.050, 0.046 ) * ( uLumCoul * ( 0.15 + 0.6 * face ) + uCielE ) * RECIPROCAL_PI, 0.94 * corps( P, R ) );',
     /* ---- éclats du soleil : de tout près, des rides d’un centimètre les brisent en paillettes ; sans elles, une vague entière s’allume d’un bloc */
-    '  vec3 H = normalize( uLumDir - V ); vec2 dl = - H.xz / H.y - s; float va = reste + 0.00003, kg = smoothstep( 14.0, 4.0, dist );',
+    '  vec3 H = normalize( uLumDir - V ); vec2 dl = - H.xz / H.y - s; float va = reste + 0.00003, kg = ( 1.0 - smoothstep( 4.0, 14.0, dist ) );',
     '  if ( kg > 0.0 && dot( dl, dl ) < 0.10 + 9.0 * ( va + mg ) ) { vec4 e = frisson( p - uDerive.zw, 0.22857143, vec2( 0.8, - 0.6 ) ); dl -= e.xy * sqrt( mg * kg ); va += mg * ( kg * e.z + 0.05 ); } va += mg * ( 1.0 - kg );',
     '  float pr = exp( - dot( dl, dl ) / va ) / ( PI * va ), FH = 0.02 + 0.98 * pow( 1.0 - max( dot( H, uLumDir ), 0.0 ), 5.0 );',
     '  vec3 eclat = Es * ( 1.0 - 0.6 * uNuit ) * min( FH * pr / ( 4.0 * H.y * H.y * H.y * H.y * max( - V.y + 0.35 * sg, 0.05 ) ), 60.0 );',
@@ -786,7 +786,7 @@
     'vec3 vor( vec2 p ) { vec2 n = floor( p ), f = fract( p ); float a = 9.0, b = 9.0, id = 0.0; for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) { vec2 g = vec2( float( i ), float( j ) ); vec3 q = vec3( n + g, 3.1 ); vec2 o = vec2( h1( q ), h1( q + 7.7 ) ); float d = length( g + o - f ); if ( d < a ) { b = a; a = d; id = h1( q + 3.3 ); } else if ( d < b ) b = d; } return vec3( a, b, id ); }',
     /* densité d’une volute : une boule rongée par un bruit replié sur lui-même */
     'float dens( vec3 p, float g, float mou ) { vec3 q = p * mix( vec3( 1.25, 2.05, 1.75 ), vec3( 1.75 ), mou ) + g * 11.3; q += 0.55 * ( vec3( bruit( q * 1.3 + 4.1 ), bruit( q * 1.3 + 9.7 ), bruit( q * 1.3 + 1.9 ) ) - 0.5 );',
-    '  float n = fb( q * 1.45, 5 ) - 0.48, r = length( p * vec3( 1.0, 1.12, 1.15 ) ); return clamp( ( 0.60 - r ) * mix( 1.75, 1.25, mou ) + n * mix( 3.0, 1.9, mou ), 0.0, 1.0 ) * smoothstep( 0.98, 0.70, r ); }',
+    '  float n = fb( q * 1.45, 5 ) - 0.48, r = length( p * vec3( 1.0, 1.12, 1.15 ) ); return clamp( ( 0.60 - r ) * mix( 1.75, 1.25, mou ) + n * mix( 3.0, 1.9, mou ), 0.0, 1.0 ) * ( 1.0 - smoothstep( 0.70, 0.98, r ) ); }',
     'vec4 volute( vec2 u, float g, float mou ) {',
     '  float tau = 0.0, w; vec3 nn = vec3( 0.0 ); const float D = 0.075;',
     '  for ( int i = 0; i < 26; i ++ ) { vec3 p = vec3( u, 0.95 - float( i ) * D ); float d = dens( p, g, mou ); if ( d <= 0.002 ) continue; w = exp( - tau * 2.4 ) * d;',
@@ -803,11 +803,11 @@
     '  float film = ( 0.20 + 0.26 * r1 * r1 + 0.12 * r2 ) * smoothstep( doigt + 0.04, doigt - 0.22, y ), fil = ( pow( r1, 5.0 ) * 0.34 + pow( r2, 7.0 ) * 0.24 ) * smoothstep( doigt + 0.20, doigt - 0.06, y ) * smoothstep( 0.32, 0.60, bruit( vec3( x * 8.0, y * 15.0, g + 6.0 ) ) + 0.35 * smoothstep( doigt, doigt - 0.35, y ) );',
     '  float vide = mix( 0.90, 0.38, smoothstep( doigt - 0.35, doigt + 0.05, y ) ) + 0.55 * smoothstep( doigt + 0.10, doigt + 0.52, y ); vec2 q = vec2( x * 0.9, u.y * 0.86 ) + w * 0.06;',
     '  float go = max( max( perles( q * 9.0 + g, vide + 0.25 ), perles( q * 13.0 + g * 3.0, vide + 0.08 ) * 0.92 ), perles( q * 20.0 + g * 5.0, vide ) * 0.84 );',
-    '  float bord = smoothstep( 1.0, 0.66, abs( x ) + 0.45 * ( bruit( vec3( y * 5.0, x * 1.5, g + 3.0 ) ) - 0.5 ) );',
-    '  return max( max( film, fil ) * bord, go * smoothstep( 1.12, 0.85, abs( x ) ) ) * smoothstep( 0.0, 0.07, y ) * smoothstep( 1.0, 0.93, y ) * smoothstep( 1.0, 0.94, abs( u.x ) ); }',
+    '  float bord = ( 1.0 - smoothstep( 0.66, 1.0, abs( x ) + 0.45 * ( bruit( vec3( y * 5.0, x * 1.5, g + 3.0 ) ) - 0.5 ) ) );',
+    '  return max( max( film, fil ) * bord, go * ( 1.0 - smoothstep( 0.85, 1.12, abs( x ) ) ) ) * smoothstep( 0.0, 0.07, y ) * ( 1.0 - smoothstep( 0.93, 1.0, y ) ) * ( 1.0 - smoothstep( 0.94, 1.0, abs( u.x ) ) ); }',
     /* gerbe : rien que des gouttes, serrées au milieu */
     'float ger( vec2 u ) { float r = length( u * vec2( 1.0, 0.92 ) ), v = mix( 0.12, 0.98, smoothstep( 0.10, 1.0, r ) ); vec2 w = ( vec2( bruit( vec3( u * 2.0, 3.0 ) ), bruit( vec3( u * 2.0, 8.0 ) ) ) - 0.5 ) * 0.5; u += w;',
-    '  float b = 0.34 * ( bruit( vec3( u * 3.1, 1.0 ) ) - 0.5 ) + v; return max( max( perles( u * 6.5, b + 0.26 ), perles( u * 11.0 + 3.0, b + 0.06 ) * 0.93 ), perles( u * 18.0 + 9.0, b - 0.06 ) * 0.86 ) * smoothstep( 1.0, 0.92, r ); }',
+    '  float b = 0.34 * ( bruit( vec3( u * 3.1, 1.0 ) ) - 0.5 ) + v; return max( max( perles( u * 6.5, b + 0.26 ), perles( u * 11.0 + 3.0, b + 0.06 ) * 0.93 ), perles( u * 18.0 + 9.0, b - 0.06 ) * 0.86 ) * ( 1.0 - smoothstep( 0.92, 1.0, r ) ); }',
     /* solide : un relief de boule cabossée */
     'vec4 solide( vec2 u, float g, float bosse, vec2 al ) { u /= al; float an = atan( u.y, u.x ), r = length( u ) / ( 0.80 + bosse * ( bruit( vec3( cos( an ) * 1.6, sin( an ) * 1.6, g ) ) - 0.5 ) ); float z = sqrt( max( 0.0, 1.0 - r * r ) );',
     '  vec3 n = vec3( u, z ) + bosse * 1.3 * ( vec3( bruit( vec3( u * 3.2, g ) ), bruit( vec3( u * 3.2, g + 4.0 ) ), 0.5 ) - 0.5 ); n = normalize( n ); return vec4( n.xy * 0.5 + 0.5, 0.45 + 0.55 * z * ( 0.6 + 0.8 * fb( vec3( u * 5.0, g ), 3 ) ), 1.0 - smoothstep( 0.90, 1.0, r ) ); }',
@@ -822,13 +822,13 @@
     '    if ( n < 6.5 ) {',
     '      if ( q < 0.5 ) r = solide( w, 3.0, 0.42, vec2( 0.98, 0.80 ) );',
     '      else if ( q < 1.5 ) r = solide( w, 9.0, 0.85, vec2( 0.96, 0.90 ) );',
-    '      else if ( q < 2.5 ) { float y = w.y, l = 0.52 * sqrt( max( 0.0, 1.0 - y * y ) ) * ( 1.0 - 0.25 * y ) + 0.05 * sin( y * 30.0 ) * step( abs( y ), 0.9 ), x = w.x - 0.10 * y * y; r = vec4( 0.5 + 0.35 * sign( x ) * min( 1.0, abs( x ) * 4.0 ), 0.5, 0.35 + 0.3 * smoothstep( 0.05, 0.0, abs( x ) ), ( 1.0 - smoothstep( l - 0.05, l, abs( x ) ) ) * step( abs( y ), 0.97 ) ); }',
+    '      else if ( q < 2.5 ) { float y = w.y, l = 0.52 * sqrt( max( 0.0, 1.0 - y * y ) ) * ( 1.0 - 0.25 * y ) + 0.05 * sin( y * 30.0 ) * step( abs( y ), 0.9 ), x = w.x - 0.10 * y * y; r = vec4( 0.5 + 0.35 * sign( x ) * min( 1.0, abs( x ) * 4.0 ), 0.5, 0.35 + 0.3 * ( 1.0 - smoothstep( 0.0, 0.05, abs( x ) ) ), ( 1.0 - smoothstep( l - 0.05, l, abs( x ) ) ) * step( abs( y ), 0.97 ) ); }',
     '      else { float y = w.y * 0.5 + 0.5, a = 0.0; for ( int i = 0; i < 6; i ++ ) { float k = float( i ), e = ( k - 2.5 ) * 0.30 + 0.12 * sin( k * 5.1 ), c = 0.10 * sin( k * 2.7 + 1.0 ); a = max( a, ( 1.0 - smoothstep( 0.040, 0.085, abs( w.x - e * y - c * y * y ) ) ) * smoothstep( 1.02 - 0.22 * fract( k * 0.37 ), 0.86 - 0.22 * fract( k * 0.37 ), y ) ); } r = vec4( 0.5 + 0.2 * w.x, 0.5, 0.6, a * smoothstep( 0.0, 0.03, y ) ); }',
     '    } else {',
     '      if ( q < 0.5 ) { float l = length( w ), z = sqrt( max( 0.0, 1.0 - l * l ) ); r = vec4( w * min( 1.0, 0.98 / max( l, 0.98 ) ) * 0.5 + 0.5, z, 1.0 - smoothstep( 0.80, 0.98, l ) ); }',
     '      else if ( q < 1.5 ) r = solide( w, 21.0, 1.25, vec2( 0.80, 0.98 ) );',
-    '      else if ( q < 2.5 ) { vec3 v = vor( w * 2.7 + 4.0 ); float a = 1.0 - smoothstep( 0.14, 0.30, v.x / ( 0.35 + v.z ) ); r = vec4( 0.5, 0.5, a, a * smoothstep( 1.0, 0.72, length( w ) ) ); }',
-    '      else { float l = length( w ); r = vec4( 0.5, 0.5, 1.0, exp( - l * l * 7.0 ) * smoothstep( 1.0, 0.8, l ) ); }',
+    '      else if ( q < 2.5 ) { vec3 v = vor( w * 2.7 + 4.0 ); float a = 1.0 - smoothstep( 0.14, 0.30, v.x / ( 0.35 + v.z ) ); r = vec4( 0.5, 0.5, a, a * ( 1.0 - smoothstep( 0.72, 1.0, length( w ) ) ) ); }',
+    '      else { float l = length( w ); r = vec4( 0.5, 0.5, 1.0, exp( - l * l * 7.0 ) * ( 1.0 - smoothstep( 0.8, 1.0, l ) ) ); }',
     '    } }',
     '  gl_FragColor = r;',
     '}'
@@ -1081,10 +1081,10 @@
         /* sculpture du pneu : des pavés en chevron ; vTr : naissance, terre, eau, largeur */
         .replace('#include <map_fragment>', [
           ' float ag = uTr - vTr.x, fy = fract( vTu.y * 5.6 + 0.9 * abs( vTu.x - 0.5 ) ), px = fwidth( vTu.y ) * 5.6;',
-          ' float pav = mix( smoothstep( 0.10, 0.24, fy ) * smoothstep( 0.80, 0.66, fy ), 0.6, smoothstep( 0.25, 0.9, px ) ) * smoothstep( 0.0, 0.10, vTu.x ) * smoothstep( 1.0, 0.90, vTu.x );',
+          ' float pav = mix( smoothstep( 0.10, 0.24, fy ) * ( 1.0 - smoothstep( 0.66, 0.80, fy ) ), 0.6, smoothstep( 0.25, 0.9, px ) ) * smoothstep( 0.0, 0.10, vTu.x ) * ( 1.0 - smoothstep( 0.90, 1.0, vTu.x ) );',
           ' float gr = fract( sin( dot( floor( vTu * vec2( 9.0, 42.0 ) ), vec2( 12.99, 78.23 ) ) ) * 43758.5 ); gr = mix( gr, 0.5, smoothstep( 0.02, 0.06, px * 0.2 ) );',
           ' float te = vTr.y * mix( 0.35, 1.0, pav ) * ( 0.62 + 0.76 * gr ) * ( 1.0 - smoothstep( 24.0, 60.0, ag ) );',
-          ' float bo = smoothstep( 0.0, 0.16, vTu.x ) * smoothstep( 1.0, 0.84, vTu.x ), ea = vTr.z * bo * ( 0.70 + 0.30 * pav ) * exp( - ag * 0.028 ) * ( 1.0 - smoothstep( 60.0, 95.0, ag ) );',
+          ' float bo = smoothstep( 0.0, 0.16, vTu.x ) * ( 1.0 - smoothstep( 0.84, 1.0, vTu.x ) ), ea = vTr.z * bo * ( 0.70 + 0.30 * pav ) * exp( - ag * 0.028 ) * ( 1.0 - smoothstep( 60.0, 95.0, ag ) );',
           ' te = clamp( te, 0.0, 0.85 ); ea = clamp( ea * 0.56, 0.0, 0.60 );',
           ' diffuseColor = vec4( vCo.rgb * vCo.rgb, te + ea - te * ea );', ' float partT = te / max( diffuseColor.a, 1e-3 );'].join('\n'))
         /* l’eau assombrit (noir), la terre recouvre */

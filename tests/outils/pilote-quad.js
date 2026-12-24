@@ -175,12 +175,13 @@
   }
   /*
    * o : {vehicule, niveau, ecart, duree, aide:'assiste'|…, ciel, pilote(P) (pour changer sa façon de faire), chaque(M, v, P, S, t), dit(texte), releve (s)}
-   * bilan : {id, etat, temps, penalites, distance, etoiles, objectifs, n, reprises, journal, messages, pire (m/s), vmax, ouVmax, penche (degrés), ouPenche, calcul (s)}
+   * bilan : {id, etat, temps, penalites, distance, etoiles, objectifs, n, reprises, journal, messages, pire (m/s), vmax, ouVmax, penche (degrés), ouPenche, calcul (s),
+   *          sauts [[où (m), longueur (m), roulis à l’arrivée]]}
    */
   function jouer(id, o) {
     o = o || {};
     return mondeDe(id, o.ciel).then(function (S) {
-      var M = QM.creer(id, S, { vehicule: o.vehicule, ms: 1e9 }), dt = 1 / 60, ordres = {}, reg = { niveau: o.aide || 'assiste', boite: 'auto' }, t = 0, tr = 0, v, P, m, r, i, e, B = { id: id, etat: '', pire: 0, vmax: 0, ouVmax: '', penche: 0, ouPenche: '', messages: [], fin: null }, cpu = process.cpuUsage();
+      var M = QM.creer(id, S, { vehicule: o.vehicule, ms: 1e9 }), dt = 1 / 60, ordres = {}, reg = { niveau: o.aide || 'assiste', boite: 'auto' }, t = 0, tr = 0, v, P, m, r, i, e, B = { id: id, etat: '', pire: 0, vmax: 0, ouVmax: '', penche: 0, ouPenche: '', messages: [], sauts: [], fin: null }, vol = null, cpu = process.cpuUsage();
       S.fenetre.suivre(M.depart.x, M.depart.z, 1e9, 0, 0);
       v = QP.creer(M.vehicule, S, { x: M.depart.x, z: M.depart.z, cap: M.depart.cap, charge: M.charge ? M.charge.kg : 0 }); M.placer();
       P = new PiloteQuad(M, S, v, o); if (o.pilote) o.pilote(P);
@@ -191,6 +192,8 @@
           e = v.evenements[i]; if (e.t !== 'choc' && e.t !== 'retourne' && e.t !== 'ejecte' || e.t === 'choc' && e.roue >= 0) continue;
           B.pire = max(B.pire, e.force); if (e.force > 0.8 || e.t !== 'choc') P.dire(e.t + ' ' + e.force.toFixed(1) + ' m/s à ' + P.ici() + ', à ' + v.vitesse.toFixed(1) + ' m/s');
         }
+        for (i = 0; i < 4 && !v.roues[i].contact; i++) { }      /* les quatre roues en l’air : un saut, mesuré du dernier appui au premier */
+        if (i === 4) { if (!vol) vol = { s: M.avance, x: v.x, z: v.z }; } else if (vol) { r = sqrt((v.x - vol.x) * (v.x - vol.x) + (v.z - vol.z) * (v.z - vol.z)); if (r > 2) B.sauts.push([+vol.s.toFixed(0), +r.toFixed(1), +v.roulis.toFixed(0)]); vol = null; }
         if ((m = M.message())) { B.messages.push([+t.toFixed(1), m.texte, m.ton]); P.dire('« ' + m.texte + ' » [' + m.ton + ']'); }
         if (abs(v.roulis) > abs(B.penche)) { B.penche = v.roulis; B.ouPenche = 'à ' + M.avance.toFixed(0) + ' m, ' + P.ici(); }
         if (abs(v.vitesse) * 3.6 > B.vmax) { B.vmax = abs(v.vitesse) * 3.6; B.ouVmax = 'à ' + M.avance.toFixed(0) + ' m, ' + P.ici(); }
@@ -215,6 +218,7 @@
     if (B.penalites) l.push('pénalités ' + B.penalites); if (B.reprises) l.push('reprises ' + B.reprises);
     [['chocs', n.chocs], ['ventre', n.ventre], ['reculs', n.reculs], ['arrêts', n.arrets], ['portes touchées', n.portes], ['manquées', n.manquees], ['sorties de piste', n.hors], ['cales', n.cales], ['tonneaux', n.tonneaux], ['à-coups', n.accoups]].forEach(function (t) { if (t[1]) l.push(t[0] + ' ' + t[1]); });
     if (B.charge) l.push('il reste ' + B.charge.n + ' sur ' + B.charge.plein + ', en état ' + B.charge.sante); if (B.rivaux) l.push('place ' + n.place + ' (' + B.rivaux.map(function (r) { return r.nom + (r.arrive ? ' ' + r.arrive + ' s' : ' à ' + r.avance + ' m'); }).join(', ') + ')');
+    if (B.sauts && B.sauts.length) l.push((B.sauts.length > 1 ? 'sauts ' : 'saut ') + B.sauts.map(function (s) { return s[1].toFixed(1) + ' m à ' + s[0] + ' m'; }).join(', '));
     l.push(B.vmax.toFixed(0) + ' km/h au plus ' + B.ouVmax, 'penche de ' + abs(B.penche).toFixed(0) + '° au plus ' + B.ouPenche, 'patine ' + n.patine.toFixed(1) + ' s', 'calcul ' + B.calcul.toFixed(1) + ' s');
     return l.join(', ');
   }
@@ -259,6 +263,9 @@
       for (i = 0, t = ''; L && i < L.n; i++) {                                 /* la ligne elle-même : de quoi passer, avec un peu de marge */
         q = QM.versMur(S, L.x[i], L.z[i], F.gabarit.L / 2 + 0.35) < 2 ? 'un mur' : S.troncs(L.x[i], L.z[i], F.gabarit.L / 2 + 0.2, l) ? 'un arbre' : '';
         if (q && q !== t) faute(q + ' frôle la ligne à ' + i + ' m, (' + (L.x[i] - S.x0).toFixed(1) + ' ; ' + (L.z[i] - S.z0).toFixed(1) + ')'); t = q;
+      }
+      if (L && S.ponts && S.ponts.length && !D.pont) for (i = 1; i < L.n; i++) {      /* de la route au tablier, à moins d’un mètre et demi près : elle passe dessus */
+        q = S.hauteur(L.x[i], L.z[i], 1e9); if (q - S.hauteur(L.x[i], L.z[i]) > 0.3 && q - S.hauteur(L.x[i - 1], L.z[i - 1]) < 1.5) { faute('la ligne monte sur un pont à ' + i + ' m : il faut « pont: true », sinon ses portes sont dans la rivière'); break; }
       }
       if (L && D.genre === 'ecole' && !D.objets && L.long < 300) for (i = 1, t = -9; i < L.n; i++) {      /* à l’école, pas de grosse pierre sous une roue : la leçon est ailleurs */
         L.en(i, o); S.fenetre.suivre(o.x, o.z, 1e9, 0, 0); q = max(pierre(S, o, F.voies[0]), pierre(S, o, -F.voies[0]));

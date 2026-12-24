@@ -1,9 +1,11 @@
 /*
  * GGgames — Crampons (quads et buggys) : l’affichage articulé des véhicules et du pilote. Cahier : docs/JEU-QUAD.md, § 6.5.
  *
- *   GG.sim.quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote, passager, loin, fantome}) → Promise<m>
+ *   GG.sim.quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote, passager, loin, fantome, serrer}) → Promise<m>
  *        qualite 'eco' | 'normale' | 'haute' ; couleur '#rrggbb' : la carrosserie ; tenue, tenuePassager : leurs combinaisons (d’office, la couleur de la machine)
- *        pilote : bool ; passager : bool, buggy seulement ; loin : bool, un adversaire : le modèle allégé seul
+ *        pilote : bool ; passager : bool, buggy seulement ; loin : bool, un adversaire : le modèle allégé. Les deux plus grands
+ *        à l’écran retrouvent leurs vraies roues dès cent trente pixels de haut (et le premier, en qualité haute, tout son modèle)
+ *        serrer (facultatif) : false : jamais d’images serrées au chargement ; true : toujours. D’office : oui, sauf rendu sans carte graphique ou carte trop lente. Sans objet avec les -hd.bin
  *        sol (facultatif) : S du § 4. Avec lui les pneus épousent la roche, le pilote tombé se pose pour de bon, et ce qui est loin suit le relief que le décor y montre ; sans lui, le plan d’appui publié par la physique
  *        fantome : true | '#rrggbb' : translucide, d’une seule teinte, sans ombre
  *   m.groupe                       à mettre dans la scène ; placé par m.maj (qui ne touche pas à groupe.visible)
@@ -17,7 +19,7 @@
  *   m.reperes {oeil, casque, treuil, phareG, phareD, feuG, feuD, …}  Vector3 dans le repère du véhicule ; oeil et casque suivent le pilote (oeilP, casqueP : le passager)
  *   m.monde(nom, sortie) → sortie  le même repère, dans le monde     m.regard : quaternion de la tête, dans le repère du véhicule
  *   m.compiler(camera, scene) → Promise   tous ses nuanceurs, y compris ceux qui ne servent qu’aux fondus : derrière le rideau
- *   m.octets, m.triangles, m.stats()      mémoire de la carte graphique (ressources partagées comprises), dernier modèle dessiné
+ *   m.octets, m.triangles, m.stats()      mémoire de la carte graphique (ressources partagées et carte d’ombre comprises), triangles du véhicule et de ses occupants au plus fin, dernier modèle dessiné
  *   m.detruire()                   rend tout ; une ressource partagée part avec son dernier véhicule
  *
  * Idées directrices
@@ -29,6 +31,9 @@
  *   — LE PILOTE se pose par cinématique inverse, la même que outils/quad/pilote.py : mains et pieds d’abord, le corps suit. Tout se calcule dans le repère du véhicule, à deux pas de
  *     l’origine : le monde est à vingt kilomètres, les nombres courts de la carte graphique y perdraient deux millimètres.
  *   — LA SALETÉ est une affaire de nuanceur : bruit pris dans un petit cube de 32 points de côté, dans le repère de la pièce au repos ; elle colle donc aux roues qui tournent.
+ *   — L’OMBRE PROPRE. La carte d’ombre du monde est faite pour des collines : la machine et son pilote ont la leur, ajustée à eux seuls, sans quoi rien ne touche rien. Eux seuls la lisent ; le sol
+ *     garde celle du monde. Il y faut le moteur de rendu ; ni en qualité eco, ni pour un adversaire.
+ *   — LES IMAGES SONT SERRÉES PAR LA CARTE GRAPHIQUE ELLE-MÊME, au chargement (ETC2 et EAC, que lisent toutes les puces d’iPhone), puis relues et comparées : la moitié de la mémoire, rien de plus à charger.
  *   — LE GRAIN DE PRÈS (vehicules/grain.webp, commun à toutes les machines) n’est lu que si le paquet porte mat, et jamais pour un adversaire ni en qualité eco ; sans lui, un bruit le remplace.
  *   — rien n’est créé en roulant : ni vecteur, ni tableau, ni fermeture.
  *
@@ -106,7 +111,7 @@
   function preparerPieces(meta) {
     var P = meta.pieces, n = P.length, M, i, k, r = {}, vu = [], q, c, l;
     if (n > NOS) throw new Error('quad-modeles : trop de pièces');
-    M = { n: n, noms: [], rang: r, genre: new Uint8Array(n), par: new Int8Array(n), sur: new Int8Array(n), roue: new Int8Array(n), cote: new Int8Array(n), etire: new Uint8Array(n), tourne: new Int8Array(n), ordre: [],
+    M = { n: n, noms: [], rang: r, genre: new Uint8Array(n), par: new Int8Array(n), sur: new Int8Array(n), roue: new Int8Array(n), cote: new Int8Array(n), etire: new Uint8Array(n), tourne: new Int8Array(n), arbre: new Uint8Array(n), ordre: [],
       piv: f64(3 * n), axe: f64(3 * n), bout: f64(3 * n), cine: [null, null], roues: new Int8Array(4), moyeux: new Int8Array(4), direction: -1, treuil: -1, bras: f64(3), volant: false };
     for (i = 0; i < n; i++) { r[P[i].nom] = i; M.noms.push(P[i].nom); }
     ['av', 'ar'].forEach(function (e, j) { var t = (meta.cinematique || {})[e]; if (t) M.cine[j] = { n: t.length, c: Float64Array.from(t, function (x) { return x[0]; }), x: Float64Array.from(t, function (x) { return x[1]; }), a: Float64Array.from(t, function (x) { return x[2]; }) }; });
@@ -121,7 +126,7 @@
       else if (/^roue_/.test(q.nom)) M.genre[i] = ROUE;
       else if (q.nom === 'guidon' || q.nom === 'volant') { M.genre[i] = TOURNE; M.tourne[i] = 0; M.direction = i; M.volant = q.nom === 'volant'; }
       else if (q.nom === 'treuil') { M.genre[i] = TOURNE; M.tourne[i] = 1; M.treuil = i; }
-      else if (q.bout) M.genre[i] = TENDUE;
+      else if (q.bout) { M.genre[i] = TENDUE; M.arbre[i] = c && /^cardan_/.test(q.nom) ? 1 : 0; }
       else if (/^bras/.test(q.nom)) M.genre[i] = BRAS;                                        /* bras oscillant d’un pont rigide : il porte les deux roues */
     }
     function passer(i) { if (i < 0 || vu[i]) return; vu[i] = 1; passer(M.par[i]); if (M.genre[i] === TENDUE) passer(M.sur[i]); M.ordre.push(i); }
@@ -135,7 +140,7 @@
     var j = 0, a = t.c, f; while (j < t.n - 2 && c > a[j + 1]) j++;
     f = (c - a[j]) / (a[j + 1] - a[j]); f = f < 0 ? 0 : f > 1 ? 1 : f; return col[j] + (col[j + 1] - col[j]) * f;
   }
-  var R9 = f64(9), S9 = f64(9);
+  var R9 = f64(9), S9 = f64(9), T9 = f64(9);
   function rotAxe(o, x, y, z, a) {
     var c = cos(a), s = sin(a), t = 1 - c;
     o[0] = c + x * x * t; o[1] = x * y * t - z * s; o[2] = x * z * t + y * s; o[3] = x * y * t + z * s; o[4] = c + y * y * t; o[5] = y * z * t - x * s; o[6] = x * z * t - y * s; o[7] = y * z * t + x * s; o[8] = c + z * z * t;
@@ -193,8 +198,9 @@
           /* rotation la plus courte de la direction portée (PD) vers la vraie (PB) */
           a = PD[1] * PB[2] - PD[2] * PB[1]; b = PD[2] * PB[0] - PD[0] * PB[2]; c = PD[0] * PB[1] - PD[1] * PB[0]; t = 1 / max(1e-6, 1 + scal(PD, PB));
           S9[0] = 1 - t * (b * b + c * c); S9[1] = t * a * b - c; S9[2] = t * a * c + b; S9[3] = t * a * b + c; S9[4] = 1 - t * (a * a + c * c); S9[5] = t * b * c - a; S9[6] = t * a * c - b; S9[7] = t * b * c + a; S9[8] = 1 - t * (a * a + b * b);
-          if (p < 0) ecrire(X, G, i, -1, S9, x, y, z, PA[0], PA[1], PA[2]);
-          else { for (j = 0; j < 9; j++) G[9 * i + j] = S9[j]; for (j = 0; j < 9; j++) R9[j] = G[9 * p + j]; ecrire(X, G, i, 9 * i, R9, x, y, z, PA[0], PA[1], PA[2]); }
+          for (j = 0; j < 9; j++) { G[9 * i + j] = S9[j]; R9[j] = p < 0 ? +(j % 4 === 0) : G[9 * p + j]; }
+          if (M.arbre[i]) { rotAxe(T9, PC[0], PC[1], PC[2], PC[0] > 0 ? -e.angle[k] : e.angle[k]); for (j = 0; j < 9; j += 3) { a = R9[j]; b = R9[j + 1]; c = R9[j + 2]; for (g = 0; g < 3; g++) R9[j + g] = a * T9[g] + b * T9[3 + g] + c * T9[6 + g]; } }         /* un cardan tourne avec sa roue */
+          ecrire(X, G, i, 9 * i, R9, x, y, z, PA[0], PA[1], PA[2]);
           if (M.etire[i]) for (j = 0, l = d / l - 1; j < 3; j++) { t = 12 * i + 4 * j; X[t] += l * PB[j] * PC[0]; X[t + 1] += l * PB[j] * PC[1]; X[t + 2] += l * PB[j] * PC[2]; X[t + 3] = PA[j] - (X[t] * x + X[t + 1] * y + X[t + 2] * z); }
       }
     }
@@ -221,9 +227,9 @@
     return S;
   }
   function creerPose(n) { var z = { q: f64(4 * n), t: f64(3 * n), de: f64(3), tours: 0 }, i; z.Q = vues(z.q, 4); z.T = vues(z.t, 3); for (i = 0; i < n; i++) z.Q[i][3] = 1; return z; }
-  /* e : ce que l’on veut. mains[k] : la poignée (p, axe ; tour : angle imposé autour d’elle, NaN : celui du bras), ou libre (poignet, dir dans l’avant-bras). poles : côté des coudes et des genoux, si actif */
+  /* e : ce que l’on veut. mains[k] : la poignée (p, axe ; tour : angle imposé autour d’elle, NaN : celui du bras), ou libre (poignet, dir dans l’avant-bras) ; part < 1 : en route de l’un vers l’autre. poles : côté des coudes et des genoux, si actif */
   function creerVoeu() {
-    function main() { return { libre: false, p: f64(3), axe: f64(3), poignet: f64(3), dir: Float64Array.from(REPOS), tour: NaN }; }
+    function main() { return { libre: false, p: f64(3), axe: f64(3), poignet: f64(3), dir: Float64Array.from(REPOS), tour: NaN, part: 1 }; }
     function pole() { return { actif: false, v: f64(3) }; }
     return { assise: f64(3), decale: f64(3), tangage: 0, roulis: 0, lacet: 0, coudes: 0, souple: false, mains: [main(), main()], pieds: [{ p: f64(3), q: Float64Array.from(REPOS) }, { p: f64(3), q: Float64Array.from(REPOS) }], regard: Float64Array.from(REPOS), bras: [pole(), pole()], cuisse: [pole(), pole()], suite: 1, cote: [f64(3), f64(3), f64(3), f64(3)] };
   }
@@ -269,6 +275,7 @@
         else {                                                 /* la main tourne autour de la poignée pour suivre l’épaule */
           qentre(Q1, S.axeMain[k], m.axe); unit(VA, m.axe); vmoins(V1, S.T0[ie + 1], S.main[k]); perp(V1, qrot(V1, Q1, V1), VA); vmoins(V2, T[ie + 1], m.p); perp(V2, V2, VA); vect(V3, V1, V2); a = atan2(scal(V3, VA), scal(V1, V2));
           qaxe(Q2, VA[0], VA[1], VA[2], m.tour === m.tour ? m.tour : borne(a * 0.85, -1.1, 1.1)); qmul(QMAIN[k], Q2, Q1); vmoins(V1, S.T0[ie + 3], S.main[k]); vplus(POIGNET[k], m.p, qrot(V1, QMAIN[k], V1), 1);
+          if (m.part < 1) for (i = 0; i < 3; i++) POIGNET[k][i] = melange(m.poignet[i], POIGNET[k][i], m.part);
         }
         vmoins(V1, S.T0[ie + 3], S.T0[ie + 1]); qrot(V1, Q[2], V1); vmoins(V2, POIGNET[k], T[ie + 1]); qentre(Q3, V1, V2); a = 2 * acos(borne(Q3[3], -1, 1));                    /* l’épaule accompagne : un quart de l’angle, 25° au plus */
         qmel(Q3, REPOS, Q3, a > 1e-6 ? min(0.25, 0.44 / a) : 0); qmul(Q3, Q3, Q[2]); suit(S, z, ie, Q3); suit(S, z, ie + 1);
@@ -282,7 +289,7 @@
     for (k = 0; k < 2; k++) {
       ie = S.epaule[k] + 1; ic = S.jambe[k]; m = e.mains[k];
       if (!e.bras[k].actif && e.coudes > 0) { x = k ? 1 : -1; unit(VP, S.coude[ie]); VP[0] += (x * SORTI[0] - VP[0]) * e.coudes; VP[1] += (SORTI[1] - VP[1]) * e.coudes; VP[2] += (SORTI[2] - VP[2]) * e.coudes; qrot(VP, Q[2], VP); }
-      membre(S, z, ie, POIGNET[k], e.bras[k].actif ? e.bras[k].v : e.coudes > 0 ? VP : null, Q[2], e.souple ? e.cote[k] : null, e.suite); tordre(S, z, ie, m.libre ? qmul(Q3, Q[ie + 1], m.dir) : QMAIN[k]);
+      membre(S, z, ie, POIGNET[k], e.bras[k].actif ? e.bras[k].v : e.coudes > 0 ? VP : null, Q[2], e.souple ? e.cote[k] : null, e.suite); if (m.libre || m.part < 1) qmul(Q3, Q[ie + 1], m.dir); tordre(S, z, ie, m.libre ? Q3 : m.part < 1 ? qmel(Q3, Q3, QMAIN[k], m.part) : QMAIN[k]);
       suit(S, z, ic); qmel(Q3, Q[0], e.pieds[k].q, 0.5); membre(S, z, ic, CHEVILLE[k], e.cuisse[k].actif ? e.cuisse[k].v : null, Q3, e.souple ? e.cote[2 + k] : null, e.suite); tordre(S, z, ic, e.pieds[k].q);
     }
     qcop(QI, e.regard); qinv(Q1, Q[2]); qmul(Q1, Q1, QI); if (Q1[3] < 0) { Q1[0] = -Q1[0]; Q1[1] = -Q1[1]; Q1[2] = -Q1[2]; Q1[3] = -Q1[3]; }
@@ -335,9 +342,15 @@
     var a = lisse(0.05, -0.45, pos[1]), d = borne(nor[2], 0, 1) * lisse(0.75, 0.1, pos[1]); return borne(0.10 + 0.75 * a + 0.42 * d, 0, 1);
   }
 
+  /* les lampes, d’après la maille : une par côté et par pièce. Milieu, direction, demi-taille */
+  function lampe(L, genre, piece, po, no) {
+    var k = genre + (po[0] < -0.05 ? 'G' : po[0] > 0.05 ? 'D' : 'C') + piece + (po[2] < 0 ? 'v' : 'r'), q = L[k] = L[k] || { genre: genre, piece: piece, n: 0, c: f64(3), d: f64(3), bas: [9, 9, 9], haut: [-9, -9, -9] }, i;
+    q.n++; for (i = 0; i < 3; i++) { q.c[i] += po[i]; q.d[i] += no[i]; q.bas[i] = min(q.bas[i], po[i]); q.haut[i] = max(q.haut[i], po[i]); }
+  }
+
   function mailler(THREE, p, pilote, mec) {
     var M = p.meta, a = M.boite[0], b = M.boite[1], n0 = p.liv.length, n1 = p.livL.length, n = n0 + n1, P = new Uint16Array(4 * n), A = new Uint8Array(4 * n), B = pilote ? null : new Uint8Array(4 * n), U = new Uint16Array(2 * n), O = pilote ? new Uint8Array(4 * n) : null, W = pilote ? new Uint8Array(4 * n) : null;
-    var s, S, i, j, k, m, x, y, z, q, po = f64(3), no = f64(3), G = { rayon: 0.33, talon: 0.16, large: 0.14, rayons: f64(4), larges: f64(4), barre: f64(3) }, os, c, r, lots, I, E = M.ecran, ec, h, o = 0;
+    var s, S, i, j, k, m, x, y, z, q, po = f64(3), no = f64(3), G = { rayon: 0.33, talon: 0.16, large: 0.14, rayons: f64(4), larges: f64(4), barre: f64(3) }, os, c, r, lots, I, E = M.ecran, ec, h, o = 0, feux = {};
     function lire(S, i, m) {
       for (k = 0; k < 3; k++) po[k] = a[k] + (b[k] - a[k]) * p['pos' + S][i + k * m] / 65535;
       x = (p['nor' + S][i] - 128) / 127; y = (p['nor' + S][i + m] - 128) / 127; z = 1 - abs(x) - abs(y); q = max(-z, 0); no[0] = x + (x >= 0 ? -q : q); no[1] = y + (y >= 0 ? -q : q); no[2] = z; unit(no, no);
@@ -355,7 +368,7 @@
         if (pilote) { A[4 * j + 2] = p['liv' + S][i]; A[4 * j + 3] = p['met' + S][i]; for (k = 0; k < 4; k++) { O[4 * j + k] = p['os' + S][i + k * m]; W[4 * j + k] = p['poids' + S][i + k * m]; } P[4 * j + 3] = Math.round(65535 * exposerPilote(po, no)); continue; }
         os = p['os' + S][i]; A[4 * j + 2] = os; A[4 * j + 3] = p['lum' + S][i] + 4 * (p['mat' + S] ? min(63, p['mat' + S][i]) : 0); B[4 * j] = p['liv' + S][i]; B[4 * j + 1] = p['met' + S][i]; k = mec.roues.indexOf(os); q = k;
         if (k >= 0) { c = 3 * mec.roues[k]; r = sqrt(pow2(po[1] - mec.piv[c + 1]) + pow2(po[2] - mec.piv[c + 2])); P[4 * j + 3] = Math.round(65535 * borne((r - G.talon) / (G.rayons[k] - G.talon), 0, 1)); B[4 * j + 3] = k + 1; }
-        B[4 * j + 2] = Math.round(255 * exposer(M, mec, po, no, os, G));
+        B[4 * j + 2] = Math.round(255 * exposer(M, mec, po, no, os, G)); if (!s && (p.lum[i] === 1 || p.lum[i] === 2)) lampe(feux, p.lum[i], os, po, no);
         if (p['lum' + S][i] === 3 && h >= 0) {                 /* l’écran a sa propre image, vivante : ses coordonnées remplacent celles de la planche */
           ec = E.droite; x = ((po[0] - E.centre[0]) * ec[0] + (po[1] - E.centre[1]) * ec[1] + (po[2] - E.centre[2]) * ec[2]) / scal(ec, ec); ec = E.haut; y = ((po[0] - E.centre[0]) * ec[0] + (po[1] - E.centre[1]) * ec[1] + (po[2] - E.centre[2]) * ec[2]) / scal(ec, ec);
           U[2 * j] = Math.round(65535 * borne(0.5 + 0.5 * x, 0, 1)); U[2 * j + 1] = Math.round(65535 * borne(0.5 - 0.5 * y, 0, 1));
@@ -363,16 +376,20 @@
       }
     }
     /* indices : proche puis loin, chaque lot d’un seul tenant. Pilote, de près : sac, casque, corps ; avec ou sans sac, ou le corps seul quand on est dans ses yeux, c’est toujours une seule plage */
-    I = new (n > 65535 ? Uint32Array : Uint16Array)(p.ix.length + p.ixL.length); lots = {};
+    /* entre les deux, pour un adversaire tout proche : la caisse de loin sur les vraies roues ; les vrais feux aussi si elle n’en a pas, sinon les siens : son bloc rouge cacherait les autres */
+    var siens = !pilote && Array.prototype.indexOf.call(p.lumL, 2) >= 0; function fin(S, i) { var j = p['ix' + S][i]; return mec.roues.indexOf(p['os' + S][j]) >= 0 || !siens && p['lum' + S][j] === 2; }
+    k = 0; if (!pilote) { for (i = 0; i < p.ix.length; i += 3) if (fin('', i)) k += 3; for (i = 0; i < p.ixL.length; i += 3) if (!fin('L', i)) k += 3; }
+    I = new (n > 65535 ? Uint32Array : Uint16Array)(p.ix.length + p.ixL.length + k); lots = {};
     for (s = 0; s < 2; s++) (pilote ? s ? ['sac', 'corps', 'casque'] : ['sac', 'casque', 'corps'] : ['plein', 'verre']).forEach(function (nom) {
       var S = s ? 'L' : '', t = p['ix' + S], d = o, i;
       (M['lots' + S] || []).forEach(function (l) { if ((l.materiau || l.nom) !== nom) return; for (i = l.debut; i < l.debut + l.n; i++) I[o++] = t[i] + s * n0; });
       lots[nom + S] = [d, o - d];
     });
+    if (!pilote) { k = o; for (s = 0; s < 2; s++) { S = s ? 'L' : ''; c = p['ix' + S]; for (i = 0; i < c.length; i += 3) if (fin(S, i) !== !!s) for (j = 0; j < 3; j++) I[o++] = c[i + j] + s * n0; } lots.mi = [k, o - k]; }
     var g = new THREE.BufferGeometry(), t = new THREE.BufferAttribute(P, 4, true); g.setAttribute('position', t); g.setAttribute('aqP', t); g.setAttribute('aqA', new THREE.BufferAttribute(A, 4)); g.setAttribute('aqUv', new THREE.BufferAttribute(U, 2, true));
     if (pilote) { g.setAttribute('aqO', new THREE.BufferAttribute(O, 4)); g.setAttribute('aqW', new THREE.BufferAttribute(W, 4, true)); } else g.setAttribute('aqB', new THREE.BufferAttribute(B, 4));
     g.setIndex(new THREE.BufferAttribute(I, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.2); g.boundingBox = new THREE.Box3(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(b[0], b[1], b[2]));
-    return { geo: g, lots: lots, pneus: G, octets: P.byteLength + A.byteLength + U.byteLength + I.byteLength + (B ? B.byteLength : O.byteLength + W.byteLength) };
+    return { geo: g, lots: lots, pneus: G, feux: feux, octets: P.byteLength + A.byteLength + U.byteLength + I.byteLength + (B ? B.byteLength : O.byteLength + W.byteLength) };
   }
 
   /* ================================================================== 5. images */
@@ -391,6 +408,97 @@
     return cible;
   }
   function reductions(l, h, parPoint) { var n = 0; while (l > 1 || h > 1) { n += l * h; l = max(1, l >> 1); h = max(1, h >> 1); } return (n + 1) * parPoint; }
+
+  /*
+   * ---- images serrées par la carte graphique elle-même, au chargement : la couleur en ETC2, le relief en deux couches d’EAC à deux canaux (normale | creux, rugosité). Toutes les puces d’iPhone les
+   * lisent. Un modèle tient alors en trois mégaoctets et demi au lieu de onze, sans rien télécharger de plus et sans que le fil principal y passe du temps. On relit ensuite l’image serrée à côté de
+   * l’originale : au moindre écart, ou si la machine ne les connaît pas, on garde les octets ordinaires. Écriture : norme OpenGL ES 3.0, annexe C.
+   */
+  var SERRE_TETE = 'precision highp float; precision highp int; precision highp sampler2D;\nuniform sampler2D t; uniform ivec4 z; out uvec4 o;\n' +
+    'uint be( uint x ) { return x >> 24 | ( x >> 8 & 0xff00u ) | ( x << 8 & 0xff0000u ) | x << 24; }\n';
+  /* deux moitiés, chacune une couleur et huit pas de clarté ; ou un plan, pour les dégradés */
+  var SERRE_COULEUR = SERRE_TETE + [
+    'const ivec2 PAS[ 8 ] = ivec2[ 8 ]( ivec2( 2, 8 ), ivec2( 5, 17 ), ivec2( 9, 29 ), ivec2( 13, 42 ), ivec2( 18, 60 ), ivec2( 24, 80 ), ivec2( 33, 106 ), ivec2( 47, 183 ) );', 'vec3 P[ 16 ];',
+    'vec3 pas( vec3 c, vec3 p, vec2 a ) { float d = dot( p - c, vec3( 1.0 / 3.0 ) ), k = abs( d ) < 0.5 * ( a.x + a.y ) ? a.x : a.y; return clamp( c + ( d < 0.0 ? - k : k ), 0.0, 255.0 ); }',
+    'int moitie( int f, int i ) { return f == 0 ? i >> 3 : ( i & 3 ) >> 1; }',
+    'uvec2 bloc( ivec2 b ) {', '  ivec2 n = textureSize( t, z.x ) - 1; vec3 m = vec3( 0.0 ), gx = m, gy = m;',
+    '  for ( int i = 0; i < 16; i ++ ) { vec3 c = texelFetch( t, min( b * 4 + ivec2( i >> 2, i & 3 ), n ), z.x ).rgb; c = mix( 1.055 * pow( max( c, 1e-5 ), vec3( 1.0 / 2.4 ) ) - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) ); P[ i ] = c * 255.0; m += c * 15.9375; gx += c * 12.75 * ( float( i >> 2 ) - 1.5 ); gy += c * 12.75 * ( float( i & 3 ) - 1.5 ); }',
+    '  float pire = 1e18; uvec2 r = uvec2( 0u ); ivec3 q0, q1; vec3 c0, c1; int f0 = 0, t0 = 0, t1 = 0; bool diff = true;',
+    '  for ( int f = 0; f < 2; f ++ ) {', '    vec3 a0 = vec3( 0.0 ), a1 = a0, d0, d1; for ( int i = 0; i < 16; i ++ ) if ( moitie( f, i ) == 0 ) a0 += P[ i ] / 8.0; else a1 += P[ i ] / 8.0;',
+    '    ivec3 u = ivec3( a0 * 31.0 / 255.0 + 0.5 ), v = ivec3( a1 * 31.0 / 255.0 + 0.5 ), e = v - u; bool d = all( greaterThanEqual( e, ivec3( - 4 ) ) ) && all( lessThanEqual( e, ivec3( 3 ) ) );',
+    '    if ( d ) { d0 = vec3( u << 3 | u >> 2 ); d1 = vec3( v << 3 | v >> 2 ); } else { u = ivec3( a0 / 17.0 + 0.5 ); v = ivec3( a1 / 17.0 + 0.5 ); d0 = vec3( u * 17 ); d1 = vec3( v * 17 ); }',
+    '    vec2 mieux = vec2( 1e18 ); ivec2 k = ivec2( 0 ); for ( int j = 0; j < 8; j ++ ) { vec2 s = vec2( 0.0 ); for ( int i = 0; i < 16; i ++ ) { int h = moitie( f, i ); vec3 x = pas( h == 0 ? d0 : d1, P[ i ], vec2( PAS[ j ] ) ) - P[ i ]; if ( h == 0 ) s.x += dot( x, x ); else s.y += dot( x, x ); } if ( s.x < mieux.x ) { mieux.x = s.x; k.x = j; } if ( s.y < mieux.y ) { mieux.y = s.y; k.y = j; } }',
+    '    if ( mieux.x + mieux.y < pire ) { pire = mieux.x + mieux.y; f0 = f; t0 = k.x; t1 = k.y; diff = d; q0 = u; q1 = v; c0 = d0; c1 = d1; }', '  }',
+    '  uvec3 a = uvec3( q0 ), b1 = uvec3( q1 ); if ( diff ) { b1 = uvec3( ( q1 - q0 ) & 7 ); r.x = a.r << 27 | b1.r << 24 | a.g << 19 | b1.g << 16 | a.b << 11 | b1.b << 8 | 2u; } else r.x = a.r << 28 | b1.r << 24 | a.g << 20 | b1.g << 16 | a.b << 12 | b1.b << 8;',
+    '  r.x |= uint( t0 ) << 5 | uint( t1 ) << 2 | uint( f0 );',
+    '  for ( int i = 0; i < 16; i ++ ) { bool h = moitie( f0, i ) == 0; ivec2 p = PAS[ h ? t0 : t1 ]; float d = dot( P[ i ] - ( h ? c0 : c1 ), vec3( 1.0 / 3.0 ) ); if ( d < 0.0 ) r.y |= 1u << ( 16 + i ); if ( abs( d ) >= 0.5 * float( p.x + p.y ) ) r.y |= 1u << i; }',
+    /* le plan : une couleur au coin, une à droite, une en bas (6, 7 et 6 bits) */
+    '  vec3 N = vec3( 63.0, 127.0, 63.0 ) / 255.0, L = N * 255.0; ivec3 O = ivec3( clamp( ( m - 1.5 * ( gx + gy ) ) * N + 0.5, vec3( 0.0 ), L ) ), H = ivec3( clamp( ( m + 2.5 * gx - 1.5 * gy ) * N + 0.5, vec3( 0.0 ), L ) ), V = ivec3( clamp( ( m - 1.5 * gx + 2.5 * gy ) * N + 0.5, vec3( 0.0 ), L ) ), g = ivec3( 2, 1, 2 ), h = ivec3( 4, 6, 4 );',
+    '  vec3 o8 = vec3( O << g | O >> h ), h8 = vec3( H << g | H >> h ), v8 = vec3( V << g | V >> h ); float e = 0.0; for ( int i = 0; i < 16; i ++ ) { vec3 x = clamp( floor( ( float( i >> 2 ) * ( h8 - o8 ) + float( i & 3 ) * ( v8 - o8 ) + 4.0 * o8 + 2.0 ) * 0.25 ), 0.0, 255.0 ) - P[ i ]; e += dot( x, x ); }',
+    '  if ( e < pire ) { uvec3 A = uvec3( O ), B = uvec3( H ), C = uvec3( V ); uint b2 = A.b >> 3 & 3u, b3 = A.b & 7u, x = b3 >> 1;',
+    '    r.x = ( A.r >> 1 & 1u ) << 31 | A.r << 25 | ( A.g >> 6 ) << 24 | ( A.g >> 1 & 1u ) << 23 | ( A.g & 63u ) << 17 | ( A.b >> 5 ) << 16 | ( b2 + x >= 4u ? 7u << 13 : 1u << 10 ) | b2 << 11 | b3 << 7 | ( B.r >> 1 ) << 2 | 2u | ( B.r & 1u );',
+    '    r.y = B.g << 25 | B.b << 19 | C.r << 13 | C.g << 6 | C.b; }', '  return uvec2( be( r.x ), be( r.y ) );', '}',
+    'void main() { ivec2 b = ivec2( gl_FragCoord.xy ) - ivec2( 0, z.y ); o = uvec4( bloc( ivec2( b.x * 2, b.y ) ), bloc( ivec2( b.x * 2 + 1, b.y ) ) ); }'].join('\n');
+  /* un canal : une base, un pas, une table de huit écarts */
+  var SERRE_RELIEF = SERRE_TETE + [
+    'const ivec4 A[ 16 ] = ivec4[ 16 ]( ivec4( 3, 6, 9, 15 ), ivec4( 3, 7, 10, 13 ), ivec4( 2, 5, 8, 13 ), ivec4( 2, 4, 6, 13 ), ivec4( 3, 6, 8, 12 ), ivec4( 3, 7, 9, 11 ), ivec4( 4, 7, 8, 11 ), ivec4( 3, 5, 8, 11 ), ivec4( 2, 6, 8, 10 ), ivec4( 2, 5, 8, 10 ), ivec4( 2, 4, 8, 10 ), ivec4( 2, 5, 7, 10 ), ivec4( 3, 4, 7, 10 ), ivec4( 1, 2, 3, 10 ), ivec4( 4, 6, 8, 9 ), ivec4( 3, 5, 7, 9 ) );', 'vec2 P[ 16 ];',
+    /* les écarts positifs d’une table sont ses négatifs, moins un */
+    'int rang( float d, vec4 a ) { bool s = d < - 0.5; a = s ? a : a - 1.0; d = abs( d ); int k = d < 0.5 * ( a.x + a.y ) ? 0 : d < 0.5 * ( a.y + a.z ) ? 1 : d < 0.5 * ( a.z + a.w ) ? 2 : 3; return s ? k : k + 4; }',
+    'float ecart( int k, vec4 a ) { return k < 4 ? - a[ k ] : a[ k - 4 ] - 1.0; }',
+    'uvec2 canal( int c ) {', '  float a = 1e9, b = - 1e9, pire = 1e18; for ( int i = 0; i < 16; i ++ ) { a = min( a, P[ i ][ c ] ); b = max( b, P[ i ][ c ] ); }', '  float base = clamp( floor( 0.5 * ( a + b ) + 0.5 ), 0.0, 255.0 ), pas = 1.0; int table = 13;',
+    '  if ( b - a > 0.6 ) for ( int k = 0; k < 16; k ++ ) { vec4 q = vec4( A[ k ] ); float p = clamp( floor( ( b - a ) / ( 2.0 * q.w - 1.0 ) + 0.5 ), 1.0, 15.0 ), s = clamp( floor( 0.5 * ( a + b + p ) + 0.5 ), 0.0, 255.0 ), e = 0.0; for ( int i = 0; i < 16 && e < pire; i ++ ) { float d = P[ i ][ c ] - s, x = ecart( rang( d / p, q ), q ) * p - d; e += x * x; } if ( e < pire ) { pire = e; base = s; pas = p; table = k; } }',
+    '  uvec2 r = uvec2( uint( base ) << 24 | uint( pas ) << 20 | uint( table ) << 16, 0u ); vec4 q = vec4( A[ table ] );',
+    '  for ( int i = 0; i < 16; i ++ ) { uint k = uint( rang( ( P[ i ][ c ] - base ) / pas, q ) ); int s = 45 - 3 * i; if ( s >= 32 ) r.x |= k << ( s - 32 ); else { r.y |= k << s; if ( s > 29 ) r.x |= k >> ( 32 - s ); } }', '  return uvec2( be( r.x ), be( r.y ) );', '}',
+    'void main() { ivec2 b = ivec2( gl_FragCoord.xy ) - ivec2( 0, z.y ), n = textureSize( t, z.x ) - 1; for ( int i = 0; i < 16; i ++ ) { vec4 v = texelFetch( t, min( b * 4 + ivec2( i >> 2, i & 3 ), n ), z.x ); P[ i ] = ( z.z == 0 ? v.xy : v.zw ) * 255.875 - 0.5; } o = uvec4( canal( 0 ), canal( 1 ) ); }'].join('\n');
+  /* les deux nuanceurs du serrage, compilés une fois pour toutes les machines ; ils partent avec la dernière */
+  function encre(THREE, V, genre) {
+    var i = genre ? 1 : 0; if (!V.encres) V.encres = [null, null];
+    return V.encres[i] || (V.encres[i] = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { t: { value: null }, z: { value: new THREE.Vector4() } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position, 1.0 ); }', fragmentShader: genre ? SERRE_RELIEF : SERRE_COULEUR }));
+  }
+  /* un rendu sans carte graphique (navigateur d’essai) : il n’y a rien à y gagner, et douze secondes à y perdre */
+  function logicielle(gl) { var x = gl.getExtension('WEBGL_debug_renderer_info'); return !!x && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL))); }
+  /* une image déjà sur la carte (l, h : sa taille) → ses niveaux, blocs prêts à lui être rendus. genre : 0 couleur, 1 et 2 les deux couches du relief */
+  function blocs(THREE, renderer, V, texture, l, h, genre, force) {
+    var gl = renderer.getContext(), N = [], W, H = 0, k = 0, w = l, x = h, bl, bh, cible, geo, mat = encre(THREE, V, genre), lu, octets, S = [], pasB = genre ? 16 : 8, u = mat.uniforms, cam = new THREE.Camera(), q, j, n; u.t.value = texture;
+    for (;;) { bl = Math.ceil(w / 4); bh = Math.ceil(x / 4); N.push({ width: w, height: x, bl: bl, bh: bh, y: H, tl: genre ? bl : Math.ceil(bl / 2) }); H += bh; if (w <= 1 && x <= 1) break; w = max(1, w >> 1); x = max(1, x >> 1); } W = N[0].tl;
+    cible = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAIntegerFormat, type: THREE.UnsignedIntType, internalFormat: 'RGBA32UI', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false });
+    geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    q = toile(THREE, geo, mat);
+    function niveau(k) { cible.viewport.set(0, N[k].y, N[k].tl, N[k].bh); renderer.setRenderTarget(cible); u.z.value.set(k, N[k].y, genre - 1, 0); renderer.render(q, cam); }
+    try {
+      lu = new Uint32Array(4); niveau(N.length - 1); gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, lu); x = montre(); k = min(2, N.length - 1); niveau(k); gl.readPixels(0, N[k].y, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, lu);
+      if (!force && montre() - x > LENT_) return null;                                                                      /* le seizième du travail prend déjà trop de temps : cette carte n’est pas faite pour cela */
+      for (k = 0; k < N.length; k++) niveau(k);
+      lu = new Uint32Array(4 * W * H); gl.readPixels(0, 0, W, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, lu); octets = new Uint8Array(lu.buffer);
+      for (k = 0; k < N.length; k++) { n = N[k]; x = new Uint8Array(n.bl * n.bh * pasB); for (j = 0; j < n.bh; j++) x.set(octets.subarray(16 * W * (n.y + j), 16 * W * (n.y + j) + n.bl * pasB), j * n.bl * pasB); S.push({ data: x, width: n.width, height: n.height }); }
+    } finally { cible.dispose(); geo.dispose(); u.t.value = null; }
+    return S;
+  }
+  /* → {coul, relief, octets, rendre()}, ou null si la carte ne sait pas, ou si ce qu’elle relit n’est pas ce qu’on lui a donné. coul et relief : les images ordinaires, réductions comprises */
+  var LENT_ = 35; function montre() { return root.performance && root.performance.now ? root.performance.now() : Date.now(); }
+  function serrer(THREE, renderer, V, coul, cl, ch, relief, cr, force) {
+    var gl = renderer.getContext(), x = renderer.capabilities.isWebGL2 ? gl.getExtension('WEBGL_compressed_texture_etc') : null, avant = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), niv = renderer.getActiveMipmapLevel(), efface = renderer.autoClear, A = gl.TEXTURE_2D_ARRAY, a, c = null, g = null, r = null, N, k, j, n = 0, S = { coul: null, relief: null, octets: 0, rendre: function () { if (c) c.dispose(); if (g) gl.deleteTexture(g); c = g = null; } };
+    if (!x || THREE.RGB_ETC2_Format === undefined || (!force && logicielle(gl))) return null;
+    try {
+      renderer.autoClear = false; N = blocs(THREE, renderer, V, coul, cl, ch, 0, force); if (!N) { renderer.setRenderTarget(avant, face, niv); renderer.autoClear = efface; return null; } N.forEach(function (q) { n += q.data.length; });
+      c = new THREE.CompressedTexture(N, cl, ch, THREE.RGB_ETC2_Format, THREE.UnsignedByteType); c.colorSpace = THREE.SRGBColorSpace; c.minFilter = THREE.LinearMipmapLinearFilter; c.magFilter = THREE.LinearFilter; c.anisotropy = coul.anisotropy; c.needsUpdate = true; renderer.initTexture(c); c.mipmaps = [];
+      g = gl.createTexture(); renderer.state.activeTexture(gl.TEXTURE0); N = [blocs(THREE, renderer, V, relief, cr, cr, 1, true), blocs(THREE, renderer, V, relief, cr, cr, 2, true)]; renderer.state.bindTexture(A, g); gl.texStorage3D(A, N[0].length, x.COMPRESSED_RG11_EAC, cr, cr, 2);
+      for (j = 0; j < 2; j++) for (k = 0; k < N[j].length; k++) { n += N[j][k].data.length; gl.compressedTexSubImage3D(A, k, 0, 0, j, N[j][k].width, N[j][k].height, 1, x.COMPRESSED_RG11_EAC, N[j][k].data); }
+      gl.texParameteri(A, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(A, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(A, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(A, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); a = gl.getExtension('EXT_texture_filter_anisotropic'); if (a) gl.texParameterf(A, a.TEXTURE_MAX_ANISOTROPY_EXT, min(4, renderer.capabilities.getMaxAnisotropy())); renderer.state.unbindTexture();
+      r = new THREE.DataArrayTexture(null, cr, cr, 2); renderer.properties.get(r).__webglTexture = g; r.name = 'machines : relief serré';                     /* sa version reste à 0 : le moteur la prend telle qu’elle est */
+      S.coul = c; S.relief = r; S.octets = n; if (!fidele(THREE, renderer, coul, c, relief, r)) { S.rendre(); S = null; }
+    } catch (e) { S.rendre(); S = null; if (root.console) root.console.warn('quad-modeles : images serrées refusées (' + (e && e.message) + ')'); }
+    renderer.setRenderTarget(avant, face, niv); renderer.autoClear = efface; return S;
+  }
+  /* mille vingt-quatre places prises au hasard des deux images : l’écart moyen et le pire doivent rester ceux d’un bon serrage */
+  function fidele(THREE, renderer, c0, c1, r0, r1) {
+    var cible = new THREE.WebGLRenderTarget(32, 32, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false }), geo = new THREE.BufferGeometry(), lu = new Uint8Array(4096), i, a = 0, b = 0, mat;
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { a: { value: c0 }, b: { value: c1 }, c: { value: r0 }, d: { value: r1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position, 1.0 ); }',
+      fragmentShader: 'precision highp float; precision highp sampler2DArray; uniform sampler2D a, b, c; uniform sampler2DArray d; out vec4 o;\nvoid main() { vec2 p = fract( gl_FragCoord.xy * vec2( 0.7548777, 0.5698403 ) + gl_FragCoord.yx * vec2( 0.03117, 0.03771 ) ); vec4 x = abs( textureLod( c, p, 1.0 ) - vec4( textureLod( d, vec3( p, 0.0 ), 1.0 ).rg, textureLod( d, vec3( p, 1.0 ), 1.0 ).rg ) ); vec3 y = abs( sqrt( textureLod( a, p, 1.0 ).rgb ) - sqrt( textureLod( b, p, 1.0 ).rgb ) ); o = vec4( max( y.r, max( y.g, y.b ) ), max( max( x.x, x.y ), max( x.z, x.w ) ), 0.0, 1.0 ); }' });
+    renderer.setRenderTarget(cible); renderer.render(toile(THREE, geo, mat), new THREE.Camera()); renderer.readRenderTargetPixels(cible, 0, 0, 32, 32, lu); cible.dispose(); geo.dispose(); mat.dispose();
+    for (i = 0; i < 4096; i += 4) { a += lu[i] / 1024; b += lu[i + 1] / 1024; } serrer.ecarts = [a, b]; return a < 7 && b < 7;
+  }
 
   /* bruit commun : un cube de 32 points qui se répète. r : large (4 vagues), v : moyen (8), b : fin (16), a : large, d’un autre tirage. Cent trente et un kilo-octets, une fois pour toutes les machines */
   function cubeBruit(THREE) {
@@ -443,12 +551,16 @@
         R.u.coul.value = c; R.u.relief.value = r; R.cibles.push(c, r); R.octets += c.userData.octets + r.userData.octets; R.fin = true;
       }).catch(function (e) { fin = false; if (root.console) root.console.warn('quad-modeles : ' + hd + ' illisible, images de base (' + (e && e.message) + ')'); return images(); });
       return Promise.all([o.paquets.image(B + '-couleur.webp'), o.paquets.image(B + '-relief.webp')]).then(function (I) {
-        var t = new THREE.Texture(I[0]), d = sobre ? 2 : 1, c = I[1].width / 2 / d; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.name = nom + ' : couleur';
+        var l, t = new THREE.Texture(I[0]), d = sobre ? 2 : 1, a = I[0].width, b = I[0].height, c = I[1].width / 2 / d; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.name = nom + ' : couleur';
         t.onUpdate = function () { t.onUpdate = null; if (I[0].close) I[0].close(); };
-        R.u.coul.value = t; R.cibles.push(t); R.octets += reductions(I[0].width, I[0].height, 4) + reductions(c, c, 4);
+        R.u.coul.value = t; R.cibles.push(t); R.octets += reductions(a, b, 4) + reductions(c, c, 4);
         /* sans moteur de rendu donné à creer, l’assemblage attend la première image */
         R.attente = function (renderer) { var rt; R.attente = null; if (R.mort) { if (I[1].close) I[1].close(); return; } rt = assembler(THREE, renderer, I[1], d); rt.texture.name = nom + ' : relief'; R.u.relief.value = rt.texture; R.cibles.push(rt); };
-        if (o.renderer) { R.attente(o.renderer); o.renderer.initTexture(t); }
+        if (o.renderer) {
+          R.attente(o.renderer); o.renderer.initTexture(t);
+          l = o.serrer === false ? null : serrer(THREE, o.renderer, V, t, a, b, R.u.relief.value, c, o.serrer);
+          if (l) { R.cibles.forEach(function (x) { x.dispose(); }); R.cibles.length = 0; R.cibles.push({ dispose: l.rendre }); R.u.coul.value = l.coul; R.u.relief.value = l.relief; R.couches = true; R.octets += l.octets - reductions(a, b, 4) - reductions(c, c, 4); }
+        }
       });
     }
     R.pret = Promise.all([o.paquets.tampon(B + '.bin'), images()]).then(function (r) {
@@ -461,7 +573,7 @@
     R.pret.catch(function () { if (V.table[cle] === R) { delete V.table[cle]; V.usages--; R.cibles.forEach(function (t) { t.dispose(); }); R.cibles.length = 0; rendreReserve(V); } });
     return R.pret;
   }
-  function rendreReserve(V) { var i; if (V.usages > 0) return; if (V.bruit) { V.bruit.value.dispose(); V.bruit = null; } if (V.grain.value) { V.grain.value.dispose(); V.grain.value = null; } i = RESERVES.indexOf(V); if (i >= 0) RESERVES.splice(i, 1); }
+  function rendreReserve(V) { var i; if (V.usages > 0) return; if (V.bruit) { V.bruit.value.dispose(); V.bruit = null; } if (V.grain.value) { V.grain.value.dispose(); V.grain.value = null; } if (V.encres) { V.encres.forEach(function (m) { if (m) m.dispose(); }); V.encres = null; } i = RESERVES.indexOf(V); if (i >= 0) RESERVES.splice(i, 1); }
   function lacher(R) {
     var V = R.reserve; if (R.usages <= 0 || --R.usages > 0) return;
     if (!R.maille) { R.mort = true; return; }
@@ -475,7 +587,8 @@
     'attribute vec4 aqP;', 'attribute vec4 aqA;', 'attribute vec2 aqUv;', 'uniform vec3 uqBoite[ 2 ];', 'uniform vec3 uqHaut;',
     '#ifdef Q_PILOTE', '  attribute vec4 aqO;', '  attribute vec4 aqW;', '  uniform vec4 uqOs[ 72 ];', '  #ifdef Q_OEIL', '  uniform vec4 uqOeil;', '  #endif',
     '#else', '  attribute vec4 aqB;', '  uniform vec4 uqOs[ 192 ];', '  uniform vec4 uqRoue[ 4 ];', '  uniform vec4 uqAxe[ 4 ];', '  uniform vec4 uqBas[ 4 ];', '  uniform vec3 uqSol[ 36 ];', '#endif',
-    '#ifndef Q_OMBRE', '  varying vec2 vqUv;', '  varying vec4 vqM;', '  varying vec4 vqR;', '  varying vec4 vqN;', '#endif',
+    '#ifndef Q_OMBRE', '  uniform float uqTolere;', '  varying vec2 vqUv;', '  varying vec4 vqM;', '  varying vec4 vqR;', '  varying vec4 vqN;', '#endif',
+    '#ifdef Q_PROPRE', '  uniform mat4 uqVersO;', '  varying vec3 vqO;', '  varying vec3 vqOn;', '#endif',
     'vec3 qPos;', 'vec3 qNor;',
     '#ifndef Q_PILOTE',
     /* le sol sous le moyeu, mesuré vers le bas dans le plan de la roue ; s : place en long, a : en travers, −1..1 */
@@ -509,20 +622,27 @@
     '  #else',
     '  float m = floor( aqA.w / 4.0 + 0.01 ); vqM = vec4( aqB.x / 255.0, aqB.y / 255.0, aqA.w - 4.0 * m, q > 0 ? uqBiais : 0.0 ); vqR = vec4( p.xyz, aqB.z / 255.0 ); vqN = vec4( q > 0 ? ( aqP.w > 0.0 ? 0.35 : 0.9 ) : qNor.y, q > 0 ? aqP.w : 0.0, m, dot( qPos, uqHaut ) );',
     '  #endif', '#endif',
+    '#ifdef Q_PROPRE', '  vqO = ( uqVersO * vec4( qPos, 1.0 ) ).xyz * 0.5 + 0.5; vqOn = mat3( uqVersO ) * qNor * 0.5;', '#endif',
     '}'
   ].join('\n').replace('uniform vec3 uqBoite[ 2 ];', 'uniform vec3 uqBoite[ 2 ];\nuniform float uqBiais;');
 
   var G_FOND = [
-    'uniform sampler2D uqCoul;', 'uniform sampler2D uqRelief;', 'uniform mediump sampler3D uqBruit;', 'uniform vec3 uqTeinte;', 'uniform vec4 uqLampes;', 'uniform vec4 uqSale;', 'uniform vec4 uqEau;', 'uniform vec3 uqTerre;', 'uniform vec3 uqPoudre;',
-    '#ifndef Q_PILOTE', '  uniform sampler2D uqEcran;', '#endif', '#ifdef Q_GRAIN', '  uniform mediump sampler2DArray uqGrain;', '#endif', '#ifdef Q_FONDU', '  uniform vec3 uqFondu;', '#endif', '#ifdef Q_FANTOME', '  uniform vec4 uqFant;', '#endif',
+    'uniform sampler2D uqCoul;', '#ifdef Q_COUCHES', '  uniform mediump sampler2DArray uqRelief;', '#else', '  uniform sampler2D uqRelief;', '#endif', 'uniform mediump sampler3D uqBruit;', 'uniform vec3 uqTeinte;', 'uniform vec4 uqLampes;', 'uniform vec4 uqSale;', 'uniform vec4 uqEau;', 'uniform vec3 uqTerre;', 'uniform vec3 uqPoudre;',
+    '#ifndef Q_PILOTE', '  uniform sampler2D uqEcran;', '  uniform vec4 uqJets;', '#endif', '#ifdef Q_GRAIN', '  uniform mediump sampler2DArray uqGrain;', '#endif', '#ifdef Q_FONDU', '  uniform vec3 uqFondu;', '#endif', '#ifdef Q_FANTOME', '  uniform vec4 uqFant;', '#endif',
     'varying vec2 vqUv;', 'varying vec4 vqM;', 'varying vec4 vqR;', 'varying vec4 vqN;',
-    'float qAO; float qRug; float qMet; vec2 qNt; float qBosse; float qLum;',
-    'vec3 qBosseler( vec3 n, vec3 x, vec3 y, float h ) { vec3 a = cross( y, n ), b = cross( n, x ); float d = dot( x, a ), hx = dFdx( h ), hy = dFdy( h ), k = max( abs( hx ) / length( x ), abs( hy ) / length( y ) ); k = k > 0.7 ? 0.7 / k : 1.0; return normalize( abs( d ) * n - sign( d ) * k * ( hx * a + hy * b ) ); }',
+    /* l’ombre que la machine et son pilote se portent, lue dans leur carte à eux ; un point de lecture en vaut quatre. cote : 1 pour l’endroit d’une tôle, −1 pour son envers */
+    '#ifdef Q_PROPRE', 'uniform highp sampler2DShadow uqOmbre;', 'uniform vec4 uqOmbreP;', 'varying vec3 vqO;', 'varying vec3 vqOn;',
+    'float qPropre( float cote ) {', '  vec3 o = vqO + vqOn * ( cote * uqOmbreP.z ); vec2 d = abs( o.xy - 0.5 ), e = uqOmbreP.xy; if ( uqOmbreP.w <= 0.0 || max( d.x, d.y ) > 0.495 || abs( o.z - 0.5 ) > 0.499 ) return 1.0;',
+    '  return mix( 1.0, 0.25 * ( texture( uqOmbre, vec3( o.xy + vec2( -0.42, -0.95 ) * e, o.z ) ) + texture( uqOmbre, vec3( o.xy + vec2( 0.95, -0.42 ) * e, o.z ) ) + texture( uqOmbre, vec3( o.xy + vec2( 0.42, 0.95 ) * e, o.z ) ) + texture( uqOmbre, vec3( o.xy + vec2( -0.95, 0.42 ) * e, o.z ) ) ), uqOmbreP.w );',
+    '}', '#endif',
+    'float qAO; float qRug; float qMet; vec2 qNt; float qBosse; float qLum; float qRel;', 'float qNoir( vec3 c ) { return ( 1.0 - smoothstep( 0.03, 0.16, dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ) ) * ( 1.0 - qMet ); }',
+    'vec3 qBosseler( vec3 n, vec3 x, vec3 y, float h ) { vec3 a = cross( y, n ), b = cross( n, x ); float d = dot( x, a ), hx = dFdx( h ), hy = dFdy( h ), k = max( abs( hx ) / length( x ), abs( hy ) / length( y ) ); k = 0.45 / max( k, 0.45 ); return normalize( abs( d ) * n - sign( d ) * k * ( hx * a + hy * b ) ); }',
     /* couleur, rugosité, métal, creux, saleté : tout ce qui se décide avant la lumière */
     'vec3 qMatiere() {',
-    '#ifdef Q_FANTOME', '  qNt = vec2( 0.0 ); qAO = 1.0; qRug = 1.0; qMet = 0.0; qBosse = 0.0; qLum = 0.0; return vec3( 0.0 );', '#else',
-    '  vec4 r = texture2D( uqRelief, vqUv, vqM.w ); vec3 c = texture2D( uqCoul, vqUv, vqM.w ).rgb * mix( vec3( 1.0 ), uqTeinte, vqM.x );',
+    '#ifdef Q_FANTOME', '  qNt = vec2( 0.0 ); qAO = 1.0; qRug = 1.0; qMet = 0.0; qBosse = 0.0; qLum = 0.0; qRel = 1.0; return vec3( 0.0 );', '#else',
+    '#ifdef Q_COUCHES', '  vec4 r = vec4( texture( uqRelief, vec3( vqUv, 0.0 ), vqM.w ).rg, texture( uqRelief, vec3( vqUv, 1.0 ), vqM.w ).rg );', '#else', '  vec4 r = texture2D( uqRelief, vqUv, vqM.w );', '#endif', '  vec3 c = texture2D( uqCoul, vqUv, vqM.w ).rgb * mix( vec3( 1.0 ), uqTeinte, vqM.x );',
     '  qNt = ( r.xy * 255.0 - 128.0 ) / 127.0; qAO = r.z; qRug = r.w; qMet = vqM.y; qBosse = 0.0; qLum = floor( vqM.z + 0.5 );',
+    '  c = mix( c, c * 1.22 + 0.002, qNoir( c ) ); qRel = 1.0;',                 /* un plastique noir renvoie quatre centièmes de la lumière, une gomme cinq */
     '#ifndef Q_VERRE',
     '  float loin = length( vViewPosition ), pres = 1.0 - smoothstep( 3.0, 7.0, loin );',
     '  vec3 q = vqR.xyz; float ex = vqR.w, creux = 1.0 - qAO;',
@@ -537,25 +657,36 @@
     /* eau : ce qui trempe ou sèche ; ligne d’eau en hauteur dans le véhicule, bord irrégulier */
     '  float mo = clamp( max( uqSale.z, smoothstep( uqEau.x + 0.05, uqEau.x - 0.03, vqN.w + 0.06 * ( b1.x - 0.5 ) ) * uqEau.y ), 0.0, 1.0 );',
     /* poussière : sur le dessus et dans les creux */
-    '  float po = uqSale.y * ( 0.30 + 0.70 * smoothstep( - 0.15, 0.85, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 );',
-    /* boue : voile, éclaboussures, paquets */
-    '  float bo = uqSale.x, cv = 1.0 - exp( - bo * ( 0.20 + 3.0 * ex ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045;',
+    '  float po = uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 );',
+    '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
+    /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul */
+    '  float bo = uqSale.x, cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ex ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
     '#ifdef Q_PILOTE',                                                                                                       /* sur le tissu, des gouttes et des traînées qui s’imbibent ; sur la machine, des paquets */
     '  float n1 = 0.24 * b1.x + 0.18 * b1.y + 0.28 * b2.x + 0.30 * b2.y; flou = 0.10;',
     '#else', '  float n1 = 0.40 * b1.x + 0.24 * b1.y + 0.20 * b2.x + 0.16 * b2.y;',
-    '  if ( vqN.y > 0.0 ) cv *= mix( 1.0, 0.30, smoothstep( 0.955, 0.99, vqN.y ) );',                                     /* le sommet des crampons se nettoie en roulant, le fond se charge */
+    '  if ( vqN.y > 0.0 ) { bas = mix( 0.42, 0.30, smoothstep( 0.80, 0.93, vqN.y ) ); cv *= mix( 1.0, 0.60, smoothstep( 0.90, 1.0, vqN.y + 0.09 * ( b1.x - 0.5 ) ) ); }',                 /* la gomme : le flanc se couvre aux deux tiers, le fond des sculptures se charge, le sommet des crampons se nettoie en roulant */
+    /* la caisse : la roue voisine y jette la boue en éventail. Un bruit étiré le long du rayon qui part de son essieu, un peu vrillé ; plus on s’éloigne, plus c’est rare */
+    '  else { float ct = q.z - 0.5 * ( uqJets.x + uqJets.y ), rr, th; vec2 dv = vec2( q.z - ( ct < 0.0 ? uqJets.x : uqJets.y ), q.y - uqJets.z ); rr = length( dv ) / uqJets.w; th = atan( dv.x, dv.y ) + 0.35 * log( max( rr, 0.2 ) );',
+    '    vec4 j1 = texture( uqBruit, vec3( q.x * 3.0, th * 2.6, rr * 0.40 ) ), j2 = texture( uqBruit, vec3( q.x * 9.0, th * 8.0, rr * 1.0 + 0.3 ) ); n1 = mix( n1, 0.18 * b1.x + 0.40 * j1.x + 0.28 * j2.x + 0.14 * b2.y, smoothstep( 0.0, 0.14, abs( ct ) ) * smoothstep( 0.7, 1.0, rr ) ); haut = 0.70; bas = mix( 0.36, 0.45, smoothstep( 1.1, 2.0, rr ) ); }',
     '#endif',
-    '  float oui = step( 0.004, bo ), m = n1 - mix( 0.80, 0.23, cv ), ep = smoothstep( - 0.3 * flou, flou, m ) * oui, gr = clamp( m * 4.0, 0.0, 1.0 );',
-    '  float gt = smoothstep( 0.0, 0.035, 0.62 * b2.z + 0.38 * b2.y - ( 0.90 - 0.36 * cv ) ) * oui, vo = clamp( cv * ( 0.16 + 0.56 * b1.y ) + 0.45 * smoothstep( - 0.11, 0.0, m ) * b2.x, 0.0, 0.85 ) * oui, cb = max( ep, gt );',
+    '  float sm = clamp( uqSale.w * 1.5 - 0.5, 0.0, 1.0 ) * ( 1.0 - mo ), m = n1 - mix( haut, bas, cv ), gr = clamp( m * 4.0, 0.0, 1.0 );',
+    /* des gouttes de trois à dix millimètres ; sèche, la pâte se fendille, et des plaques se décollent en laissant leur voile */
+    '#ifdef Q_PILOTE', '  float ng = 0.62 * b2.z + 0.38 * b2.y - ( 0.90 - 0.36 * cv );', '#else',
+    '  vec4 b3 = texture( uqBruit, q * 24.0 + 0.3 * b2.xyz ); float ng = b3.x - mix( 0.86, 0.63, cv ), fente = 0.0, fin = 1.0 - smoothstep( 0.0008, 0.0024, length( fwidth( q ) ) );',
+    '  if ( sm > 0.0 ) { m -= sm * 0.30 * smoothstep( 0.60, 0.63, 0.50 * b1.w + 0.38 * b2.w + 0.12 * b3.y ); if ( fin > 0.0 ) { vec4 b4 = texture( uqBruit, q * 10.0 + 0.35 * b1.xyz ); fente = ( 1.0 - smoothstep( 0.02, 0.08, abs( b4.y - 0.5 ) ) ) * sm * fin * smoothstep( 0.03, 0.10, m ); } }', '#endif',
+    '  float fm = fwidth( m ), fg = fwidth( ng ), ep = smoothstep( - 0.3 * flou - fm, flou + fm, m );',                      /* un bord n’est jamais plus fin qu’un point de l’écran : sinon la boue scintille en roulant */
+    '  float gt = smoothstep( - fg, 0.05 + fg, ng ), vo = clamp( cv * ( 0.16 + 0.56 * b1.y ) * ( 1.0 + 0.7 * sm ) + 0.45 * smoothstep( - 0.11, 0.0, m ) * b2.x, 0.0, 0.85 ); cb = max( ep, gt );',
     '  float sec = clamp( uqSale.w * 1.5 - 0.5 * gr, 0.0, 1.0 ) * ( 1.0 - mo );',                                             /* les bords sèchent d’abord, les paquets ensuite */
-    '  vec3 tb = uqTerre * mix( 0.95, 2.35, sec ) * ( 0.76 + 0.48 * b2.x ); float rb = mix( 0.28 + 0.26 * b2.y, 0.95, sec );',
-    '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
+    '  vec3 tb = mix( uqTerre * 0.95, mix( uqTerre, vec3( 1.10, 1.0, 0.80 ) * dot( uqTerre, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.55 ) * 2.2, sec ) * ( 0.76 + 0.48 * b2.x ); float rb = mix( 0.28 + 0.26 * b2.y, 0.95, sec );',            /* en séchant, la terre s’éclaircit et grisonne */
+    '#ifndef Q_PILOTE', '  tb *= 1.0 - 0.45 * fente;', '#endif',
     '  c = mix( c, tb, vo ); qRug = mix( qRug, mix( 0.5, 0.92, sec ), vo ); qMet *= 1.0 - vo;',
     '  c = mix( c, tb, cb ); qRug = mix( qRug, rb, cb ); qMet *= 1.0 - cb; qNt *= 1.0 - 0.85 * ep; qAO = mix( qAO, min( 1.0, qAO + 0.12 ), ep );',
-    '  qBosse = ( ep * ( 0.35 + 0.65 * gr ) * ( 0.65 + 0.7 * b2.x ) + 0.35 * gt * ( 1.0 - ep ) ) * 0.0045 * oui;',
+    '  qBosse = ( ep * ( 0.35 + 0.65 * gr ) * ( 0.65 + 0.7 * b2.x ) + 0.35 * gt * ( 1.0 - ep ) * ( 1.0 - smoothstep( 0.03, 0.14, fg ) ) ) * 0.0045;',
+    '#ifndef Q_PILOTE', '  qBosse -= 0.0012 * fente * ep;', '#endif', '  }',
     /* mouillé : les matières poreuses foncent, tout brille */
     '  float px = clamp( max( max( cb, po ), qRug * qRug ), 0.0, 1.0 ) * ( 1.0 - qMet ); c *= 1.0 - 0.42 * mo * px; qRug = mix( qRug, 0.10 + 0.22 * px + 0.10 * b2.w, 0.82 * mo );',
     '  if ( qLum > 0.5 ) { qLum *= step( 0.5, 1.0 - cb ); }',
+    '  qRel = 1.0 + 0.58 * qNoir( c );',                                                                       /* à l’ombre, un œil s’habitue et lit encore le noir ; l’image, non : la lumière du ciel y compte davantage, celle du soleil reste juste */
     '#endif',
     '  return c;', '#endif', '}'
   ].join('\n');
@@ -566,15 +697,16 @@
     '#ifdef Q_FANTOME', '  { float f = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); f *= f; totalEmissiveRadiance = uqFant.rgb * ( 0.16 + 0.95 * f ); diffuseColor.a = ( 0.20 + 0.62 * f ) * uqFant.a; }', '#endif',
     '#ifndef Q_PILOTE',
     '  if ( qLum > 2.5 ) { vec3 e = texture2D( uqEcran, vqUv ).rgb; diffuseColor.rgb = vec3( 0.012 ); totalEmissiveRadiance += e * uqLampes.w; roughnessFactor = 0.16; metalnessFactor = 0.0; }',
-    '  else if ( qLum > 1.5 ) totalEmissiveRadiance += ( diffuseColor.rgb * 0.7 + vec3( 0.30, 0.012, 0.008 ) ) * uqLampes.y;',
-    '  else if ( qLum > 0.5 ) totalEmissiveRadiance += ( diffuseColor.rgb * 0.8 + vec3( 0.2, 0.19, 0.17 ) ) * uqLampes.x;',
+    '  else if ( qLum > 0.5 ) { float e = 0.70 + 0.45 * smoothstep( 0.0, 0.30, max( diffuseColor.r, diffuseColor.g ) ); totalEmissiveRadiance += ( qLum > 1.5 ? vec3( 1.0, 0.012, 0.006 ) * uqLampes.y : vec3( 1.0, 0.94, 0.84 ) * uqLampes.x ) * e; }',
     '#endif'
   ].join('\n');
   var G_TRAME = '#ifdef Q_FONDU\n  { float qt = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( ( qt - uqFondu.x ) * uqFondu.y > 0.0 ) discard;\n    if ( uqFondu.z > 0.0 ) { float qd = ( vViewPosition.z - uqFondu.z ) / ( 0.08 + 0.25 * uqFondu.z ); if ( qt > smoothstep( 0.0, 1.0, qd ) || ( ! gl_FrontFacing && qd < 1.6 ) ) discard; } }\n#endif\n';
 
   /* le soleil n’entre ni dans une couture ni au fond d’un pli, que la carte d’ombre ne voit pas : un creux ne reçoit que ce qui vient de face. Et une tôle qui tourne le dos au soleil ne s’allume pas parce que
      la carte de relief y penche ses normales */
-  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) ); reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#endif\n';
+  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#endif\n';
+  /* un métal ne montre que ce qu’il reflète : au fond d’un fût de jante, c’est du caoutchouc et de la terre, pas le bleu du ciel que la carte de reflets y met */
+  var G_METAL = '  { vec3 qr = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix( qr, vec3( dot( qr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.55 * metalnessFactor ) * mix( 1.0, 0.25 + 0.75 * qAO * qAO, metalnessFactor ); }\n';
   /*
    * Dans l’œil du pilote. uqOeil : plan proche de la caméra (0 : on le voit du dehors), profondeur de son coude gauche, du droit, hauteur de la base du cou au repos.
    * Ce qui est plus près que ses coudes plonge et quitte l’image par le bas, le col d’abord : il voit ses mains, ses avant-bras, ses cuisses, son blouson s’il baisse les yeux, jamais l’intérieur de son col.
@@ -582,23 +714,51 @@
    */
   var G_OEIL = '#ifdef Q_OEIL\n  if ( uqOeil.x > 0.0 ) {\n    float qd = - mvPosition.z, qe = max( 0.0, mix( max( uqOeil.y, uqOeil.z ), qPos.x < 0.0 ? uqOeil.y : uqOeil.z, smoothstep( 0.10, 0.24, abs( qPos.x ) ) ) - qd ), qb = 1.3 * uqOeil.x; mvPosition.y -= 5.0 * qe * qe + 0.28 * smoothstep( uqOeil.w - 0.17, uqOeil.w, vqR.y ) * ( 1.0 - smoothstep( 0.10, 0.24, abs( vqR.x ) ) ); gl_Position = projectionMatrix * mvPosition;\n    if ( uqOeil.x > 0.06 && qd < qb ) { vec4 qz = projectionMatrix * vec4( 0.0, 0.0, - qb, 1.0 ); gl_Position.z = mix( - 0.999, qz.z / qz.w, clamp( ( qd - 0.05 ) / ( qb - 0.05 ), 0.0, 1.0 ) ) * gl_Position.w; }\n  }\n#endif\n';
   /* genre : 'plein' | 'verre' | 'pilote' ; variante : fondu */
-  function matiere(THREE, u, genre, fondu, habiller, grain) {
+  function matiere(THREE, u, genre, fondu, habiller, grain, propre, couches) {
     var verre = genre === 'verre', fant = genre.indexOf('fantome') > 0, m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: verre ? THREE.FrontSide : THREE.DoubleSide, transparent: verre || fant, opacity: verre ? 0.22 : 1, depthWrite: !verre && !fant });
-    m.defines.Q_GENRE = 1; if (genre.indexOf('pilote') === 0) m.defines.Q_PILOTE = 1; if (verre) m.defines.Q_VERRE = 1; if (fondu) m.defines.Q_FONDU = 1; if (fant) m.defines.Q_FANTOME = 1; if (grain) m.defines.Q_GRAIN = 1; if (fondu && genre === 'pilote') m.defines.Q_OEIL = 1;
+    m.defines.Q_GENRE = 1; if (genre.indexOf('pilote') === 0) m.defines.Q_PILOTE = 1; if (verre) m.defines.Q_VERRE = 1; if (fondu) m.defines.Q_FONDU = 1; if (fant) m.defines.Q_FANTOME = 1; if (grain) m.defines.Q_GRAIN = 1; if (propre) m.defines.Q_PROPRE = 1; if (couches) m.defines.Q_COUCHES = 1; if (fondu && genre === 'pilote') m.defines.Q_OEIL = 1;
     m.name = 'machine ' + genre + (fondu ? ' fondu' : ''); if (fant) m.forceSinglePass = true;                                      /* sinon three dessine le dos, puis la face */
     m.onBeforeCompile = function (s) {
       var n, f; for (n in u) s.uniforms[n] = u[n]; if (fondu) s.uniforms.uqFondu = { value: fondu };
-      s.vertexShader = G_SOMMET + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'qPoser();\n  vec3 objectNormal = qNor;').replace('#include <begin_vertex>', 'vec3 transformed = qPos;').replace('#include <project_vertex>', '#include <project_vertex>\n' + G_OEIL);
+      s.vertexShader = G_SOMMET + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'qPoser();\n  vec3 objectNormal = qNor;').replace('#include <begin_vertex>', 'vec3 transformed = qPos;').replace('#include <project_vertex>', '#include <project_vertex>\n' + G_OEIL)
+        .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].z += uqTolere;\n#endif');          /* la tolérance de la carte du monde (1,20 m) ramenée à la nôtre */
       f = s.fragmentShader.replace('#include <map_fragment>', G_TRAME + '  diffuseColor.rgb = qMatiere();')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ' + (verre ? '0.05' : 'qRug') + ';').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = qMet;')
         .replace('#include <normal_fragment_maps>', G_CADRE).replace('#include <emissivemap_fragment>', G_LUEUR)
         .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + G_CREUX)            /* avant que le décor n’ajoute ses phares */
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= qAO; reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), qAO, material.roughness );' + (fant ? ' reflectedLight.directDiffuse = reflectedLight.indirectDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );' : ''));
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= qAO * qRel; reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), qAO, material.roughness );\n' + G_METAL + (fant ? ' reflectedLight.directDiffuse = reflectedLight.indirectDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );' : ''));
       if (verre) f = f.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp( diffuseColor.a + 0.6 * dot( totalSpecular + totalEmissiveRadiance, vec3( 0.33 ) ), 0.0, 1.0 );\n  #include <opaque_fragment>');
       s.fragmentShader = f.replace('#include <common>', '#include <common>\nprecision mediump sampler3D;').replace('#include <packing>', '#include <packing>\n' + G_FOND);
     };
-    m.customProgramCacheKey = function () { return 'machine-' + genre + (fondu ? '-f' : '') + (grain ? '-g' : ''); };
+    m.customProgramCacheKey = function () { return 'machine-' + genre + (fondu ? '-f' : '') + (grain ? '-g' : '') + (propre ? '-o' : '') + (couches ? '-c' : ''); };
     return habiller ? habiller(m) : m;
+  }
+  /*
+   * Le halo des lampes : ce qu’un œil et un objectif ajoutent autour d’une lumière vive. Un petit carré par lampe, tourné vers la caméra, tous dans un seul appel ; plus fort quand on est dans l’axe, éteint de dos.
+   * De loin il garde quelques points de large : la nuit, un feu se voit d’un kilomètre. uqHalo : mètres par point à un mètre, part de nuit
+   */
+  function haloDe(THREE, feux, u, habiller) {
+    var L = Object.keys(feux).map(function (k) { return feux[k]; }).filter(function (q) { return q.n > 3; }), n = L.length, C = new Float32Array(16 * n), N = new Float32Array(12 * n), K = new Float32Array(16 * n), I = new Uint16Array(6 * n), g, m, q; if (!n) return null;
+    L.forEach(function (q, i) {
+      var j, d, t = 0.25 * (q.haut[0] - q.bas[0] + q.haut[1] - q.bas[1]), e = borne((q.haut[0] - q.bas[0] + 0.12) / (q.haut[1] - q.bas[1] + 0.12), 1, 1.5); unit(q.d, q.d);
+      for (j = 0; j < 4; j++) { for (d = 0; d < 3; d++) { C[16 * i + 4 * j + d] = q.c[d] / q.n; N[12 * i + 3 * j + d] = q.d[d]; } C[16 * i + 4 * j + 3] = q.piece; K[16 * i + 4 * j] = j & 1 ? e : -e; K[16 * i + 4 * j + 1] = j & 2 ? 1 : -1; K[16 * i + 4 * j + 2] = q.genre; K[16 * i + 4 * j + 3] = (q.genre === 2 ? 0.13 : 0.24) + t; }
+      I.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3], 6 * i);
+    });
+    g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * n), 3)); g.setAttribute('aqC', new THREE.BufferAttribute(C, 4)); g.setAttribute('aqN', new THREE.BufferAttribute(N, 3)); g.setAttribute('aqK', new THREE.BufferAttribute(K, 4)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uqOs: u.uqOs, uqLampes: u.uqLampes, uqHalo: u.uqHalo },
+      vertexShader: ['attribute vec4 aqC;', 'attribute vec3 aqN;', 'attribute vec4 aqK;', 'uniform vec4 uqOs[ 192 ];', 'uniform vec4 uqLampes;', 'uniform vec4 uqHalo;', 'varying vec2 vC;', 'varying vec3 vT;', 'void main() {',
+        '  int i = int( aqC.w + 0.5 ) * 3; vec4 p = vec4( aqC.xyz, 1.0 ), a = uqOs[ i ], b = uqOs[ i + 1 ], c = uqOs[ i + 2 ]; vec3 n = vec3( dot( a.xyz, aqN ), dot( b.xyz, aqN ), dot( c.xyz, aqN ) );',
+        '  vec4 mvPosition = modelViewMatrix * vec4( dot( a, p ), dot( b, p ), dot( c, p ), 1.0 ); float d = length( mvPosition.xyz ); vec3 o = - mvPosition.xyz / d; float f = dot( normalize( normalMatrix * n ), o ), r = max( aqK.w, 3.0 * uqHalo.x * d );',
+        '  bool rouge = aqK.z > 1.5; float e = ( rouge ? uqLampes.y * mix( 0.062, 0.49, uqHalo.y ) : uqLampes.x * mix( 0.022, 0.10, uqHalo.y ) ) * smoothstep( 0.0, mix( 0.75, 0.35, uqHalo.y ), f ) * mix( 0.45, 1.0, pow( max( f, 0.0 ), 6.0 ) ) * aqK.w * aqK.w / ( r * r ) * min( 8.0, 1.0 + 0.035 * d );',
+        '  vC = sign( aqK.xy ); vT = ( rouge ? vec3( 1.0, 0.045, 0.02 ) : vec3( 1.0, 0.90, 0.74 ) ) * e; mvPosition.xyz += o * min( 0.12, 0.2 * d ); mvPosition.xy += aqK.xy * ( e > 0.0 ? r : 0.0 ); gl_Position = projectionMatrix * mvPosition;', '  #include <fog_vertex>', '}'].join('\n'),
+      fragmentShader: 'varying vec2 vC;\nvarying vec3 vT;\nvoid main() {\n  float r = dot( vC, vC ); if ( r > 1.0 ) discard; float b = 1.0 - r; b *= b; gl_FragColor = vec4( vT * ( 0.8 * exp( - 13.0 * r ) + 0.45 * b * b * exp( - 4.5 * r ) ), 1.0 );\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
+    m.name = 'machine halo'; m.customProgramCacheKey = function () { return 'machine-halo'; }; q = new THREE.Mesh(g, habiller ? habiller(m, { additif: true }) : m); q.name = m.name; q.matrixAutoUpdate = false; q.renderOrder = 4; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 2.6); q.visible = false; q.userData.octets = C.byteLength + N.byteLength + K.byteLength + I.byteLength + 48 * n;
+    return q;
+  }
+  /* la même maille, vue du soleil : sa profondeur seule, dans la carte d’ombre propre */
+  function matiereProfil(THREE, u, pilote) {
+    var m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: G_SOMMET.replace('void qPoser()', 'uniform mat4 uqVersO;\nvoid qPoser()') + '\nvoid main() { qPoser(); gl_Position = uqVersO * vec4( qPos, 1.0 ); }', fragmentShader: 'void main() { gl_FragColor = vec4( 1.0 ); }' });
+    m.defines = { Q_OMBRE: 1 }; if (pilote) m.defines.Q_PILOTE = 1; m.colorWrite = false; m.toneMapped = false; m.name = 'machine profil'; return m;
   }
   function matiereOmbre(THREE, u, pilote) {
     var m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.defines = { Q_OMBRE: 1 }; if (pilote) m.defines.Q_PILOTE = 1; m.name = 'machine ombre';
@@ -652,26 +812,70 @@
    * plus loin il montre le relief de base, quatre à cinq centimètres à côté d’ordinaire, trente au pire. Machines lointaines et pilotes à terre se posent donc sur ce qu’on voit.
    * Les rochers et les ponts, dessinés partout à leur vraie place, n’y changent rien. La machine suivie : la plus proche de la caméra parmi celles qui ne sont ni de loin ni fantômes.
    */
+  /* le soleil de la scène : la lampe directionnelle qui porte ombre */
+  function soleilDe(ob) { var s = null; while (ob.parent) ob = ob.parent; ob.traverse(function (x) { if (!s && x.isDirectionalLight && x.castShadow) s = x; }); return s; }
+  var COTE_ = 1024, NEZ = f64(3), CIEL = f64(3); NEZ[2] = 1; CIEL[1] = 1;                                                       /* points de côté de la carte d’ombre propre */
+
   var NET = 17.5, FLOU = 25, SUIVIE = { qui: null, x: 0, z: 0, d: 0 }, SONDE = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
+
+  /* les adversaires tout proches : deux au plus à la fois ont de vraies roues ; le premier, en qualité haute, a tout du modèle proche. Par machine : hauteur à l’écran */
+  var PROCHES = [null, null], HAUTS = f64(2), VRAI = 130, FAUX = 110;
+  function guichet(m, h) {                                     /* → la place de m, ou −1 */
+    var i; for (i = 0; i < 2; i++) if (PROCHES[i] === m) { HAUTS[i] = h; if (h >= FAUX) return i; PROCHES[i] = null; return -1; }
+    if (h < VRAI) return -1; i = !PROCHES[0] ? 0 : !PROCHES[1] ? 1 : HAUTS[0] < HAUTS[1] ? 0 : 1; if (PROCHES[i] && h < 1.4 * HAUTS[i]) return -1;
+    PROCHES[i] = m; HAUTS[i] = h; return i;
+  }
 
   function monter(id, o, R, RP) {
     var THREE = o.THREE, M = R.meta, mec = R.mec, fantome = o.fantome ? new THREE.Color(o.fantome === true ? '#9fdcff' : o.fantome) : null, loinSeul = !!o.loin || !!fantome, sol = o.sol || null, mort = false, m = { id: id }, groupe = new THREE.Group(), k, i;
     var OS = new Float32Array(12 * NOS), X = f64(12 * NOS), G = f64(9 * NOS), e = etatPieces(), roue = new Float32Array(16), axe = new Float32Array(16), bas = new Float32Array(16), profil = new Float32Array(108), W = R.maille.pneus;
     var boite = new Float32Array([M.boite[0][0], M.boite[0][1], M.boite[0][2], M.boite[1][0] - M.boite[0][0], M.boite[1][1] - M.boite[0][1], M.boite[1][2] - M.boite[0][2]]);
     var lampes = new THREE.Vector4(0, 0, 0, 0.6), sale = new THREE.Vector4(0, 0, 0, 1), eau = new THREE.Vector4(-9, 0, 0, 0), haut = new THREE.Vector3(0, 1, 0), terre = new THREE.Vector3(0.10, 0.062, 0.036), poudre = new THREE.Vector3(0.36, 0.28, 0.20), biais = { value: 0 }, bruit = R.reserve.bruit, ecran = !loinSeul && M.ecran ? creerEcran(THREE) : null;
+    var essieux = new THREE.Vector4(0, 0, 0, 0); for (k = 0; k < 4; k++) if (mec.roues[k] >= 0) { i = 3 * mec.roues[k]; if (k < 2) essieux.x += mec.piv[i + 2] / 2; else essieux.y += mec.piv[i + 2] / 2; essieux.z += mec.piv[i + 1] / 4; essieux.w += W.rayons[k] / 4; }                      /* au repos : avant, arrière, hauteur, rayon */
     var uM = { uqOs: { value: OS }, uqBoite: { value: boite }, uqRoue: { value: roue }, uqAxe: { value: axe }, uqBas: { value: bas }, uqSol: { value: profil }, uqBiais: biais, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: bruit, uqGrain: R.reserve.grain, uqTeinte: { value: teinte(THREE, o.couleur || '#d8662c', M.gris || 0.61) },
-      uqLampes: { value: lampes }, uqSale: { value: sale }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } };
+      uqVersO: { value: new THREE.Matrix4() }, uqOmbre: { value: null }, uqOmbreP: { value: new THREE.Vector4(1 / COTE_, 1 / COTE_, 0.005, 0) }, uqTolere: { value: 0 }, uqHalo: { value: new THREE.Vector4(0.003, 0.5, 0, 0) },
+      uqLampes: { value: lampes }, uqSale: { value: sale }, uqJets: { value: essieux }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } };
     var jeter = [], mailles = [], P = null, P2_ = null, auLoin = loinSeul, saute = true, taille = new THREE.Vector2(), dessine = 0, vueDe = null;
     /* ce qui vit d’une image à l’autre : des nombres rangés dans un tableau, pour que rien ne se crée en roulant */
     var A = f64(32), AX = 0, AY = 1, AZ = 2, VX = 3, VY = 4, VZ = 5, PHA = 6, PHB = 7, CABLE = 8, PHARE = 9, FORCE = 10, FREIN = 11, PIX = 12, FOND = 13, HVUE = 14, BOUE = 15, POUDRE = 16, SEC = 17, LIGNE = 18, TREMPE = 19, PLUIE = 20, EXPO = 21, BRA = 22, PIXV = 26, DECAL = 27;
     A[FOND] = 1; A[CABLE] = -1; A[FORCE] = -1; A[SEC] = 1; A[LIGNE] = -9; A[EXPO] = 1;
     groupe.name = 'machine ' + id; groupe.rotation.order = 'YXZ';
 
+    /*
+     * ---- l’ombre propre. La carte du monde couvre vingt-quatre mètres et pardonne 1,20 m : elle ne sait rien d’un guidon, d’un bras ou d’un pare-buffle. La machine et son pilote ont donc la leur, ajustée
+     * à eux seuls : deux à trois millimètres par point, dans leur propre repère. Eux seuls la lisent, le sol garde celle du monde. Dessinée par m.maj, avant l’image : jamais de changement de cible au milieu d’un rendu.
+     */
+    var propre = null, soleil_ = null, cherche = 0, LS = f64(3), U1 = f64(3), U2 = f64(3), BAS_ = f64(3), HAUT_ = f64(3);
+    if (o.renderer && !loinSeul && o.qualite !== 'eco') propre = (function () {
+      var r = o.renderer, p = new THREE.DepthTexture(COTE_, COTE_, THREE.UnsignedShortType), c, s = new THREE.Scene(), cc = new THREE.Color(), al = r.getClearAlpha(), av = r.getRenderTarget(); p.compareFunction = THREE.LessEqualCompare; p.minFilter = p.magFilter = THREE.LinearFilter;
+      c = new THREE.WebGLRenderTarget(COTE_, COTE_, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthTexture: p, depthBuffer: true, stencilBuffer: false });
+      r.getClearColor(cc); r.setRenderTarget(c); r.setClearColor(0xffffff, 1); r.clear(); r.setRenderTarget(av); r.setClearColor(cc, al); uM.uqOmbre.value = p; s.matrixWorldAutoUpdate = false;
+      return { cible: c, scene: s, oeil: new THREE.Camera(), octets: COTE_ * COTE_ * 3, mettre: function (res, u, pilote, vue) {
+        var mat = matiereProfil(THREE, u, pilote), q = new THREE.Mesh(res.maille.geo, mat); q.frustumCulled = false; q.matrixAutoUpdate = false; q.onBeforeRender = function () { var p = vue(); res.maille.geo.setDrawRange(p[0], p[1]); }; jeter.push(mat); s.add(q); return q;
+      } };
+    })();
+    function ombrer(dt) {
+      var u = uM.uqOmbreP.value, r = o.renderer, l, i, k, a, b, c, t, h1, h2, h3, av, ef, w = 0, T;
+      cherche -= dt; if (!soleil_ || !soleil_.parent) { soleil_ = null; if (cherche <= 0 && groupe.parent) { soleil_ = soleilDe(groupe); cherche = 2; } }
+      l = soleil_; k = l ? 1 - lisse(0.55, 1.1, l.intensity * (l.color.r + l.color.g + l.color.b) / 3 * A[EXPO]) : 0.5;                         /* la pleine lune donne 0,53 à l’image, la pluie de l’après-midi 1,1, le soleil 4 */
+      uM.uqHalo.value.y = k; if (!l || !(l.intensity * (l.color.r + l.color.g + l.color.b) > 0.01)) { u.w = 0; uM.uqTolere.value = 0; return; }
+      if (propre) w = auLoin ? 1 - A[FOND] : A[FOND];
+      a = l.shadow.camera; uM.uqTolere.value = -l.shadow.bias - melange(0.07, 1.2, w) / (a.far - a.near); u.w = w; if (!(w > 0)) return;             /* de loin, la carte du monde suffit, à sept centimètres près ; de près, elle ne garde que les ombres des autres */
+      LS[0] = l.position.x - l.target.position.x; LS[1] = l.position.y - l.target.position.y; LS[2] = l.position.z - l.target.position.z; versCaisse(LS, RV, LS); unit(LS, LS);
+      vect(U1, NEZ, LS); if (norme(U1) < 0.25) vect(U1, CIEL, LS); unit(U1, U1); vect(U2, LS, U1);
+      for (i = 0; i < 3; i++) { BAS_[i] = M.boite[0][i] - 0.06; HAUT_[i] = M.boite[1][i] + 0.06; } BAS_[1] -= 0.16;                                /* roues pendantes comprises */
+      if (P) P.cadre(BAS_, HAUT_); if (P2_) P2_.cadre(BAS_, HAUT_);
+      a = (BAS_[0] + HAUT_[0]) / 2; b = (BAS_[1] + HAUT_[1]) / 2; c = (BAS_[2] + HAUT_[2]) / 2; h1 = h2 = h3 = 0.01; for (i = 0; i < 3; i++) { t = (HAUT_[i] - BAS_[i]) / 2; h1 += abs(U1[i]) * t; h2 += abs(U2[i]) * t; h3 += abs(LS[i]) * t; }
+      uM.uqVersO.value.set(U1[0] / h1, U1[1] / h1, U1[2] / h1, -(U1[0] * a + U1[1] * b + U1[2] * c) / h1, U2[0] / h2, U2[1] / h2, U2[2] / h2, -(U2[0] * a + U2[1] * b + U2[2] * c) / h2, -LS[0] / h3, -LS[1] / h3, -LS[2] / h3, (LS[0] * a + LS[1] * b + LS[2] * c) / h3, 0, 0, 0, 1);
+      u.z = 0.0015 + 3 * max(h1, h2) / COTE_;                                                                                    /* on lit un point et demi au-dessus de la tôle : juste ce qu’il faut pour qu’elle ne s’ombre pas elle-même */
+      av = r.getRenderTarget(); ef = r.autoClear; r.autoClear = true; r.setRenderTarget(propre.cible); r.render(propre.scene, propre.oeil); r.setRenderTarget(av); r.autoClear = ef;
+    }
+
     /* ---- mailles : le même tableau de sommets, d’autres plages d’indices. Un ensemble : la maille ordinaire, et ses doubles tramés (0 ordinaire, 1 proche ou partielle, 2 de loin) */
     function plage(L, a, b, fin) { var d = L[a + fin], f = b ? L[b + fin] : d; return [d[0], f[0] + f[1] - d[0]]; }
     function ensemble() { return { liste: [null, null, null], proche: new THREE.Vector3(1, 1, 0), loin: new THREE.Vector3(0, -1, 0), viser: null, entier: true, partiel: false, fant: null }; }
     function maille(E, role, res, genre, u, pres, loin, ombre) {
-      var mat = matiere(THREE, u, genre, role === 1 ? E.proche : role === 2 ? E.loin : null, o.habiller, res.grain && genre === 'plein' && role < 2), q = new THREE.Mesh(res.maille.geo, mat), g = res.maille.geo, d;
+      var mat = matiere(THREE, u, genre, role === 1 ? E.proche : role === 2 ? E.loin : null, o.habiller, res.grain && genre === 'plein' && role < 2, !!propre && genre !== 'verre', !!res.couches), q = new THREE.Mesh(res.maille.geo, mat), g = res.maille.geo, d;
       q.name = mat.name; q.matrixAutoUpdate = false; q.receiveShadow = genre !== 'verre' && !fantome; q.castShadow = !!ombre; q.renderOrder = genre === 'verre' ? 1 : fantome ? 3 : 0; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.9);
       if (ombre) { d = matiereOmbre(THREE, u, genre.slice(0, 6) === 'pilote'); q.customDepthMaterial = d; jeter.push(d); q.onBeforeShadow = function () { var p = loin(); g.setDrawRange(p[0], p[1]); }; }
       q.onBeforeRender = function (renderer, scene, camera) {
@@ -688,7 +892,7 @@
     }
     function mesurer(renderer, camera) {                       /* points réels par mètre, à la distance de la machine */
       var rt = renderer.getRenderTarget(), c = camera.matrixWorld.elements, x = c[12] - A[AX], y = c[13] - A[AY], z = c[14] - A[AZ]; if (!camera.isPerspectiveCamera || (vueDe ? camera !== vueDe : camera.fov === 90 && camera.aspect === 1)) return;                   /* pas les faces d’un cube de reflets */
-      A[HVUE] = rt ? rt.height : renderer.getDrawingBufferSize(taille).y; A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z)); A[EXPO] = max(0.05, nb(renderer.toneMappingExposure, 1)); lampes.w = 0.62 / A[EXPO];
+      A[HVUE] = rt ? rt.height : renderer.getDrawingBufferSize(taille).y; uM.uqHalo.value.x = 2 / (camera.projectionMatrix.elements[5] * A[HVUE]); A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z)); A[EXPO] = max(0.05, nb(renderer.toneMappingExposure, 1)); lampes.w = 0.62 / A[EXPO];
       x = A[PIX] * (P ? 1.75 : 1.2); if (!loinSeul && A[FOND] >= 1 && (auLoin ? x > 1.5 * PRES_ : x < LOIN_ / 1.5)) auLoin = !auLoin;                               /* la vue vient de changer d’un coup : tout de suite le bon modèle */
     }
     /* montrer un ensemble : entier, en passage d’un modèle à l’autre, ou en train de paraître (présence 0..1) */
@@ -696,19 +900,22 @@
       var l = E.liste, f = A[FOND], fondu = f < 1 && !!l[2]; E.partiel = la < 0.999; E.entier = !E.partiel && !fondu; E.proche.x = E.partiel ? la : E.entier ? 1 : auLoin ? 1 - f : f; E.loin.x = E.proche.x;
       l[0].visible = la > 0.02; l[0].castShadow = !fantome && la > 0.5 && (!loinSeul || !A[HVUE] || A[PIX] > 40); if (l[1]) l[1].visible = la > 0.02 && !E.entier; if (l[2]) l[2].visible = !E.partiel && fondu; if (E.fant) E.fant.visible = la > 0.02;
     }
-    var L = R.maille.lots, vPlein = plage(L, 'plein', null, ''), vVerre = plage(L, 'verre', null, ''), vLoin = plage(L, 'plein', 'verre', 'L'), vLoinP = plage(L, 'plein', null, 'L'), EM = ensemble(), verre = null;
+    var L = R.maille.lots, vPlein = plage(L, 'plein', null, ''), vVerre = plage(L, 'verre', null, ''), vLoin = plage(L, 'plein', 'verre', 'L'), vLoinP = plage(L, 'plein', null, 'L'), rival = loinSeul && !fantome && o.qualite !== 'eco', vPres = rival ? L.mi.slice() : vPlein, EM = ensemble(), verre = null;
     function f(p) { return function () { return p; }; }
     if (fantome) fond(EM, R, uM, false, f(vLoin));
-    maille(EM, 0, R, fantome ? 'plein fantome' : 'plein', uM, f(vPlein), f(loinSeul ? vLoin : vLoinP), !fantome);
-    if (!fantome) maille(EM, 1, R, 'plein', uM, f(vPlein), f(loinSeul ? vLoin : vLoinP), false);
+    maille(EM, 0, R, fantome ? 'plein fantome' : 'plein', uM, f(vPres), f(loinSeul ? vLoin : vLoinP), !fantome);
+    if (!fantome) maille(EM, 1, R, 'plein', uM, f(vPres), f(loinSeul ? vLoin : vLoinP), false);
+    if (rival) maille(EM, 2, R, 'plein', uM, f(vPres), f(vLoin), false);
+    if (propre) propre.mettre(R, uM, false, f(vPlein));
     if (!loinSeul) { maille(EM, 2, R, 'plein', uM, f(vPlein), f(vLoinP), false); if (vVerre[1]) verre = maille(EM, 0, R, 'verre', uM, f(vVerre), f([vLoinP[0], 0]), false); }
+    var halo = fantome ? null : haloDe(THREE, R.maille.feux, uM, o.habiller); if (halo) { jeter.push(halo.geometry, halo.material); groupe.add(halo); }
 
     /* ---- repères */
     m.reperes = {}; Object.keys(M.reperes || {}).forEach(function (n) { var p = M.reperes[n]; m.reperes[n] = new THREE.Vector3(p[0], p[1], p[2]); });
     ['oeil', 'casque'].forEach(function (n) { if (!m.reperes[n]) m.reperes[n] = new THREE.Vector3(0, 1.6, 0.1); });
     m.monde = function (nom, s) { return s.copy(m.reperes[nom]).applyQuaternion(groupe.quaternion).add(groupe.position); };
 
-    var outils = { RV: RV, etat: e, uniformes: uM, maille: maille, fond: fond, ensemble: ensemble, montrer: montrer, loin: loinSeul, fantome: !!fantome, barre: W.barre, passager: false, solVu: solVu };
+    var outils = { RV: RV, etat: e, uniformes: uM, maille: maille, fond: fond, ensemble: ensemble, montrer: montrer, loin: loinSeul, fantome: !!fantome, rival: rival, barre: W.barre, passager: false, solVu: solVu, propre: propre };
     if (RP && o.pilote !== false) { P = creerPilote(THREE, o, RP, R, outils); m.regard = P.regard; }
     if (RP && o.passager && mec.volant) { if (!m.reperes.oeilP) { m.reperes.oeilP = m.reperes.oeil.clone(); m.reperes.casqueP = m.reperes.casque.clone(); } P2_ = creerPilote(THREE, o, RP, R, Object.assign({}, outils, { passager: true })); if (!P) m.regard = P2_.regard; }
     if (!m.regard) m.regard = new THREE.Quaternion();
@@ -761,7 +968,7 @@
     /* ---- petites choses qui vivent : moteur, treuil, feux */
     var tremble = f64(12); tremble[0] = tremble[5] = tremble[10] = 1; e.caisse = tremble;
     function vibrer(v, dt) {
-      var q = v.moteur, a = 0, s, c, r; if (q && q.marche !== false && !loinSeul) a = 0.0011 * (1 - 0.65 * lisse(1200, 4500, nb(q.tours, 1500))) * (1 + 0.6 * nb(q.charge, 0));
+      var q = v.moteur, a = 0, s, c, r; if (q && q.marche !== false && !loinSeul) a = 0.0021 * (1 - 0.72 * lisse(1200, 4500, nb(q.tours, 1500))) * (1 + 0.6 * nb(q.charge, 0));
       A[PHA] = (A[PHA] + dt * 2 * PI * 12.7) % (2 * PI); A[PHB] = (A[PHB] + dt * 2 * PI * 19.3) % (2 * PI);
       r = a * (0.7 * sin(A[PHA]) + 0.5 * sin(A[PHB])); s = sin(r); c = cos(r); tremble[0] = c; tremble[1] = -s; tremble[3] = 0.42 * s; tremble[4] = s; tremble[5] = c; tremble[7] = 0.42 * (1 - c) + 0.28 * a * sin(A[PHA] + A[PHB]);
     }
@@ -770,7 +977,8 @@
         f = typeof v.freins === 'number' ? v.freins : s && s.o && typeof s.o.freins === 'number' ? (s.o.parking ? 0 : s.o.freins) : -1;
         if (f < 0) { a = dt > 0 ? (sqrt(A[VX] * A[VX] + A[VZ] * A[VZ]) - sqrt(v.v.x * v.v.x + v.v.z * v.v.z)) / dt : 0; f = a > 2.2 && v.auSol ? 1 : 0; }
       }
-      A[FREIN] += ((f > 0.04 ? 1 : 0) - A[FREIN]) * part(dt, 0.045); lampes.x = 9 * A[PHARE]; lampes.y = 0.9 * min(1, A[PHARE]) + 7 * A[FREIN]; lampes.z = A[FREIN];                          /* une ampoule met quelques centièmes à s’allumer */
+      A[FREIN] += ((f > 0.04 ? 1 : 0) - A[FREIN]) * part(dt, 0.045); f = 1 / A[EXPO]; lampes.x = 3.2 * A[PHARE] * f; lampes.y = (0.30 * min(1, A[PHARE]) + 0.78 * A[FREIN]) * f; lampes.z = A[FREIN];                          /* une ampoule met quelques centièmes à s’allumer ; à l’image, toutes les heures lui donnent le même éclat : plus fort, un rouge vire au rose puis au blanc */
+      if (halo) halo.visible = lampes.x + lampes.y > 0.02 * f && (v.present === undefined || v.present === null || v.present === true || v.present > 0.5);
     }
 
     /* ---- saleté : la boue vient des roues qui tournent dans la terre mouillée, la poussière des pistes sèches ; l’eau lave jusqu’où elle monte, le soleil sèche */
@@ -799,9 +1007,13 @@
 
     /* ---- modèle proche ou modèle de loin ; passage tramé de l’un à l’autre */
     function choisir(dt, v, camera) {
-      var h, but = auLoin, pr = v.present === undefined || v.present === null ? 1 : v.present === true ? 1 : borne(+v.present, 0, 1), c, x, y, z;
+      var h, k, q, but = auLoin, pr = v.present === undefined || v.present === null ? 1 : v.present === true ? 1 : borne(+v.present, 0, 1), c, x, y, z;
       if (camera && camera.isPerspectiveCamera && A[HVUE]) { c = camera.matrixWorld.elements; x = c[12] - A[AX]; y = c[13] - A[AY]; z = c[14] - A[AZ]; A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z)); }
       if (!loinSeul && A[PIX] > 0) { h = A[PIX] * (P ? 1.75 : 1.2); but = auLoin ? h < PRES_ : h < LOIN_; }
+      else if (rival && A[PIX] > 0) {
+        k = guichet(m, pr > 0.02 ? A[PIX] * (P ? 1.75 : 1.2) : 0); but = k < 0; if (!but && auLoin && A[FOND] >= 1) { k = k === 0 && o.qualite === 'haute'; q = k ? vPlein : L.mi; vPres[0] = q[0]; vPres[1] = q[1]; if (P) P.entier(k); }
+        if (but !== auLoin && A[FOND] < 1) but = auLoin;                                                                   /* on finit un passage avant d’en commencer un autre */
+      }
       if (but !== auLoin) { auLoin = but; A[FOND] = saute || A[PIX] > 1.5 * A[PIXV] || A[PIXV] > 1.5 * A[PIX] ? 1 : 1 - A[FOND]; }      /* changer de vue ou de place n’est pas s’approcher : là, pas de fondu */
       A[PIXV] = A[PIX];
       if (A[FOND] < 1) A[FOND] = min(1, A[FOND] + dt / FONDU_);
@@ -815,16 +1027,16 @@
       A[AX] = v.x; A[AY] = v.y; A[AZ] = v.z; q = v.q; groupe.position.set(v.x, v.y, v.z); groupe.quaternion.set(q.x, q.y, q.z, q.w); rotation(RV, q.x, q.y, q.z, q.w); decaler(v, dt, camera);
       i = saute ? 1 : part(dt, 0.018);                     /* le guidon et ses roues, deux fois adoucis (36 ms) : l’aide à la conduite braque par à-coups que des bras ne suivraient pas */
       for (k = 0; k < 4; k++) { w = v.roues[k]; e.course[k] = w.course; e.angle[k] = w.angle % (2 * PI); if (k < 2) { A[BRA + 2 * k] += (w.braquage - A[BRA + 2 * k]) * i; A[BRA + 2 * k + 1] += (A[BRA + 2 * k] - A[BRA + 2 * k + 1]) * i; e.braquage[k] = A[BRA + 2 * k + 1]; } else e.braquage[k] = w.braquage; }
-      e.direction = (e.braquage[0] + e.braquage[1]) / 2 * (mec.volant ? VOLANT_ : 1);
+      l = (e.braquage[0] + e.braquage[1]) / 2; if (mec.volant) { l *= VOLANT_; if (!saute) l = e.direction + borne(l - e.direction, -11 * dt, 11 * dt); } e.direction = l;              /* deux mains ne tournent pas un volant plus vite que cent tours à la minute */
       l = v.treuil ? nb(v.treuil.longueur, 0) : -1; if (l >= 0 && A[CABLE] >= 0) e.treuil = (e.treuil + borne(l - A[CABLE], -0.2, 0.2) / 0.032) % (2 * PI); A[CABLE] = l;
       vibrer(v, dt); poserPieces(mec, X, G, e); for (i = 0, k = 12 * mec.n; i < k; i++) OS[i] = X[i];
       profiler(v); biais.value = 2.2 * lisse(14, 60, abs(nb(v.roues[2].omega, 0))); freiner(v, dt); salete(v, dt); if (ecran) ecran.maj(v, dt);
       if (P) P.maj(v, dt, X, G, saute, m.reperes); if (P2_) P2_.maj(v, dt, X, G, saute, m.reperes);
-      choisir(dt, v, camera); A[VX] = v.v.x; A[VY] = v.v.y; A[VZ] = v.v.z; saute = false;
+      choisir(dt, v, camera); if (!fantome) ombrer(dt); A[VX] = v.v.x; A[VY] = v.v.y; A[VZ] = v.v.z; saute = false;
     };
 
-    m.salir = function (b, p, t) {                             /* pose l’état du moment ; en roulant, il évolue de lui-même à partir de là. t : couleur de la terre [r, v, b] 0..255 */
-      A[BOUE] = borne(+b || 0, 0, 1); A[POUDRE] = borne(+p || 0, 0, 1); if (!A[BOUE] && !A[POUDRE]) A[TREMPE] = 0; if (t) { terre.set(pow22(t[0] / 255), pow22(t[1] / 255), pow22(t[2] / 255)); poudre.copy(terre); } sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]);
+    m.salir = function (b, p, t) {                             /* pose l’état du moment ; en roulant, il évolue de lui-même à partir de là. t : couleur de la terre [r, v, b] 0..255 ; claire, elle est sèche, et sa boue plus sombre, comme dans la table du sol */
+      A[BOUE] = borne(+b || 0, 0, 1); A[POUDRE] = borne(+p || 0, 0, 1); if (!A[BOUE] && !A[POUDRE]) A[TREMPE] = 0; if (t) { terre.set(pow22(t[0] / 255), pow22(t[1] / 255), pow22(t[2] / 255)); terre.multiplyScalar(1 - 0.58 * lisse(0.08, 0.20, 0.2126 * terre.x + 0.7152 * terre.y + 0.0722 * terre.z)); poudre.copy(terre).multiplyScalar(1 / 0.42); } sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]);
     };
     m.mouiller = function (k) { A[PLUIE] = borne(+k || 0, 0, 1); };
     m.phares = function (k) { A[PHARE] = borne(+k || 0, 0, 2); };
@@ -832,11 +1044,11 @@
     m.vue = function (q) { if (P) P.vue(q === 'pilote'); };
     m.pousser = function (k) { if (P) P.pousser(k === true ? 1 : +k || 0); };
     m.compiler = function (camera, scene) { var r = o.renderer; return r && r.compileAsync ? r.compileAsync(groupe, camera, scene || null).then(function () { return m; }) : Promise.resolve(m); };
-    m.octets = R.octets + (RP ? RP.octets : 0) + OCTETS_BRUIT + (R.grain ? R.reserve.grain.value.userData.octets : 0) + (ecran ? ecran.octets : 0); m.triangles = R.triangles[loinSeul ? 1 : 0] + (P ? RP.triangles[loinSeul ? 1 : 0] : 0) + (P2_ ? RP.triangles[loinSeul ? 1 : 0] : 0);
+    m.octets = R.octets + (RP ? RP.octets : 0) + OCTETS_BRUIT + (R.grain ? R.reserve.grain.value.userData.octets : 0) + (ecran ? ecran.octets : 0) + (propre ? propre.octets : 0) + (halo ? halo.userData.octets : 0); m.triangles = (rival ? L.mi[1] / 3 : R.triangles[loinSeul ? 1 : 0]) + (P ? RP.triangles[loinSeul ? 1 : 0] : 0) + (P2_ ? RP.triangles[loinSeul ? 1 : 0] : 0);
     m.stats = function () { return { triangles: dessine, loin: auLoin, pixels: A[PIX], fondu: A[FOND], tours: P ? P.tours() : 0, pilote: P ? P.mode() : -1, finesse: !!R.fin, boue: A[BOUE], poussiere: A[POUDRE], sec: A[SEC], trempe: A[TREMPE], frein: A[FREIN] }; };
     m.interne = { X: X, G: G, mec: mec, etat: e, nombres: A, profil: profil, roue: roue, axe: axe, bas: bas, sale: sale, eau: eau, lampes: lampes, pilote: P, passager: P2_, uniformes: uM, mailles: mailles, ecran: ecran };
     m.detruire = function () {
-      if (mort) return; mort = true; if (SUIVIE.qui === m) SUIVIE.qui = null; if (groupe.parent) groupe.parent.remove(groupe); jeter.forEach(function (x) { x.dispose(); }); jeter.length = 0; if (ecran) ecran.texture.dispose(); groupe.clear(); lacher(R); if (RP) lacher(RP);
+      if (mort) return; mort = true; if (SUIVIE.qui === m) SUIVIE.qui = null; for (k = 0; k < 2; k++) if (PROCHES[k] === m) PROCHES[k] = null; if (groupe.parent) groupe.parent.remove(groupe); jeter.forEach(function (x) { x.dispose(); }); jeter.length = 0; if (ecran) ecran.texture.dispose(); if (propre) { propre.cible.dispose(); propre.cible.depthTexture.dispose(); propre.scene.clear(); uM.uqOmbre.value = null; } groupe.clear(); lacher(R); if (RP) lacher(RP);
     };
     return m;
   }
@@ -847,7 +1059,15 @@
    * Une pose vit dans le repère du véhicule ; celles du sol (chute, marche) se calculent dans celui du monde et s’y ramènent. À chaque changement d’état on garde la pose du moment, et
    * la nouvelle en part : jamais de saut. Trois sources : posture et cinématique inverse à bord ; un corps mou de quinze points pour la chute ; un marcheur qui plante ses pieds.
    */
-  var BORD = 0, CHUTE = 1, RELEVE = 2, PIED = 3;
+  var BORD = 0, CHUTE = 1, RELEVE = 2, PIED = 3, MONTE = 4;
+  /* monter en selle, en cinq temps (part du mouvement) : le pied qui enjambe l’arrière de la selle, et l’assise. Entre deux, une courbe sans arrêt */
+  var T_JAMBE = [0.22, 0.46, 0.62, 0.78, 0.95], T_ASSISE = [0, 0.26, 0.50, 0.72, 1];
+  function courbe(o, T, P, u) {                                /* passe par les P aux instants T, arrêt aux deux bouts */
+    var n = T.length, i = 0, j, h, t, a, b, t2, t3; if (u <= T[0]) return vcop(o, P[0]); if (u >= T[n - 1]) return vcop(o, P[n - 1]); while (u > T[i + 1]) i++;
+    h = T[i + 1] - T[i]; t = (u - T[i]) / h; t2 = t * t; t3 = t2 * t;
+    for (j = 0; j < 3; j++) { a = i ? (P[i + 1][j] - P[i - 1][j]) / (T[i + 1] - T[i - 1]) : 0; b = i < n - 2 ? (P[i + 2][j] - P[i][j]) / (T[i + 2] - T[i]) : 0; V1[j] = P[i][j] * (2 * t3 - 3 * t2 + 1) + a * h * (t3 - 2 * t2 + t) + P[i + 1][j] * (3 * t2 - 2 * t3) + b * h * (t3 - t2); }
+    return vcop(o, V1);
+  }
   var ART = [0, 3, 4, 6, 10, 7, 11, 8, 12, 13, 16, 14, 17, 15, 18];                                                           /* l’os dont la tête est ce point du corps mou : bassin, cou, tête, épaules, coudes, poignets, hanches, genoux, chevilles */
   var GROS = [0.13, 0.10, 0.155, 0.09, 0.09, 0.055, 0.055, 0.05, 0.05, 0.11, 0.11, 0.07, 0.07, 0.085, 0.085];               /* leur épaisseur (m) */
   var LIENS = [0, 1, 1, 0, 3, 1, 0, 4, 1, 1, 3, 1, 1, 4, 1, 3, 4, 1, 9, 10, 1, 0, 9, 1, 0, 10, 1, 1, 9, 0.6, 1, 10, 0.6, 3, 9, 0.5, 4, 10, 0.5, 3, 10, 0.5, 4, 9, 0.5, 1, 2, 1, 2, 3, 0.25, 2, 4, 0.25,
@@ -857,10 +1077,10 @@
   function creerPilote(THREE, o, R, RM, outils) {
     var S = R.mec, M = R.meta, mec = RM.mec, mv = RM.meta.reperes, baquet = mec.volant, passager = !!outils.passager, F_ = passager ? 'P' : '', loinSeul = outils.loin, sol = o.sol || null, k, i;
     var zB = creerPose(S.n), zP = creerPose(S.n), zD = creerPose(S.n), zW = creerPose(S.n), z = creerPose(S.n), e = creerVoeu(), eP = creerVoeu(), OS = new Float32Array(12 * 24);
-    var neuf = true, st = f64(64), corps = null, enVue = false, C = f64(45), CV = f64(45), CA = f64(45), SOL = f64(60), LIBRE = new Uint8Array(15), n0 = LIENS.length / 3, L0 = f64(n0), pas_ = { plante: [f64(3), f64(3)], dest: [f64(3), f64(3)], de: [f64(3), f64(3)], u: f64(2), cap: f64(2) }, tete = f64(4), hasard = passager ? 7919 : 104729;
+    var neuf = true, st = f64(80), eM = creerVoeu(), pJ = vues(f64(15), 3), pA = vues(f64(15), 3), corps = null, enVue = false, C = f64(45), CV = f64(45), CA = f64(45), CD = f64(45), SOL = f64(60), LIBRE = new Uint8Array(15), n0 = LIENS.length / 3, L0 = f64(n0), pas_ = { plante: [f64(3), f64(3)], dest: [f64(3), f64(3)], de: [f64(3), f64(3)], u: f64(2), cap: f64(2) }, tete = f64(4), hasard = passager ? 7919 : 104729;
     var pris = null, W1 = f64(3), W2 = f64(3), W3 = f64(3), W4 = f64(3), W5 = f64(3), QA = f64(4), QB = f64(4), QC = f64(4), QVi = f64(4), F0b = f64(4), F0t = f64(4), H1 = f64(3), H2 = f64(3), H3 = f64(3), POLE = f64(3);
     /* places dans st */
-    var MODE = 0, TEMPS = 1, FONDU = 2, DUREE = 3, SP = 4, SPV = 5, SR = 6, SRV = 7, SX = 8, SXV = 9, REG = 10, TAN = 11, ROU = 12, CAP = 13, COUP = 14, TCOUP = 15, SOUFFLE = 16, AX = 17, AY = 18, AZ = 19, MX = 20, MY = 21, MZ = 22, MCAP = 23, CALME = 24, FORCE = 25, ACC = 26, PENTE = 27, VX = 28, VY = 29, VZ = 30, MV = 31, RACINE = 32, VAL = 33, PORTE = 34, GAZ = 35, BASM = 36, OUI = 37, PMOI = 38, PRES = 42, EFF = 43, DETOUR = 44, FL = 48, MWX = 56, MWZ = 57; st[PRES] = 1;
+    var MODE = 0, TEMPS = 1, FONDU = 2, DUREE = 3, SP = 4, SPV = 5, SR = 6, SRV = 7, SX = 8, SXV = 9, REG = 10, TAN = 11, ROU = 12, CAP = 13, COUP = 14, TCOUP = 15, SOUFFLE = 16, AX = 17, AY = 18, AZ = 19, MX = 20, MY = 21, MZ = 22, MCAP = 23, CALME = 24, FORCE = 25, ACC = 26, PENTE = 27, VX = 28, VY = 29, VZ = 30, MV = 31, RACINE = 32, VAL = 33, PORTE = 34, GAZ = 35, BASM = 36, OUI = 37, PMOI = 38, PRES = 42, EFF = 43, FL = 48, MWX = 56, MWZ = 57, VEUT = 64, COTE = 65, U_ = 66, SENS = 67, PREC = 68, DOS = 69, ENER = 70, REPOS_ = 72; st[PRES] = 1;
 
     /* ---- où l’on se tient */
     function rep(n, d) { var p = mv[n + F_] || mv[n]; return Float64Array.from(p || d); }
@@ -884,12 +1104,7 @@
     function memeCote(c, q, debut, ref) { var r = debut ? ref : c, s = r[0] * q[0] + r[1] * q[1] + r[2] * q[2] + r[3] * q[3] < 0 ? -1 : 1; c[0] = s * q[0]; c[1] = s * q[1]; c[2] = s * q[2]; c[3] = s * q[3]; return c; }
     function meler(o_, a, b, t, racine, saut, debut, cote) { var i, p, q, d, x, y; for (i = 0; i < S.n; i++) { p = memeCote(CHEMIN[0].Q[i], a.Q[i], debut, a.Q[i]); q = memeCote(CHEMIN[1].Q[i], b.Q[i], debut, p); d = acos(borne(p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3], -1, 1)); if (d < 0.02 || d > 3.1) { x = 1 - t; y = t; } else { x = sin((1 - t) * d); y = sin(t * d); } o_.Q[i][0] = p[0] * x + q[0] * y; o_.Q[i][1] = p[1] * x + q[1] * y; o_.Q[i][2] = p[2] * x + q[2] * y; o_.Q[i][3] = p[3] * x + q[3] * y; qnorme(o_.Q[i], o_.Q[i]); } for (i = 0; i < 3; i++) o_.T[0][i] = melange(a.T[0][i], b.T[0][i], racine); o_.T[0][1] += saut; o_.T[0][0] += cote; for (i = 1; i < S.n; i++) { qrot(V4, o_.Q[S.par[i]], S.D[i]); vplus(o_.T[i], o_.T[S.par[i]], V4, 1); } }
     function hauteur(x, zz, y) { return sol ? outils.solVu(x, zz, y + 0.6) : st[BASM]; }
-    function changer(mode, duree) { copier(zD, zW); st[MODE] = mode; st[TEMPS] = 0; st[DUREE] = duree; st[FONDU] = duree > 0 ? 0 : 1; st[RACINE] = 1; st[DETOUR] = 0; }
-    /* il remonte en selle : resté devant ou derrière la machine, il en fait le tour par son côté le plus proche au lieu de passer à travers le porte-bagages */
-    function remonter(v, duree) {
-      changer(BORD, duree); W1[0] = zW.T[0][0] - v.x; W1[1] = zW.T[0][1] - v.y; W1[2] = zW.T[0][2] - v.z; versCaisse(W2, outils.RV, W1);
-      st[DETOUR] = (W2[0] > 0.05 ? 1 : -1) * lisse(0.7, 1.3, abs(W2[2])) * max(0, 1 - 0.6 * abs(W2[0])); st[DUREE] += 0.3 * abs(st[DETOUR]);
-    }
+    function changer(mode, duree) { copier(zD, zW); st[MODE] = mode; st[TEMPS] = 0; st[DUREE] = duree; st[FONDU] = duree > 0 ? 0 : 1; st[RACINE] = 1; }
     function alea() { hasard = (hasard * 16807) % 2147483647; return hasard / 2147483647; }
 
     /* ================================ à bord */
@@ -951,59 +1166,95 @@
         if (t[k] >= 1 && t[1 - k] >= 1 && (b < -0.75 || b > 2.75 || (abs(a) < 0.25 && abs(g - repos[k]) > 0.35))) { de[k] = g; va[k] = abs(a) < 0.25 ? repos[k] : b < -0.75 ? s * 1.75 - a : s * 0.35 - a; t[k] = 0; }
         if (t[k] < 1) { t[k] = min(1, t[k] + dt / 0.24); q = lisse(0, 1, t[k]); g = de[k] + (va[k] - de[k]) * q; l = 0.055 * sin(PI * q); tient[k] = t[k] >= 1 ? va[k] : tient[k]; h = g + a; }
         c = cos(h); q = sin(h); for (b = 0; b < 3; b++) { D[b] = W[b] * c + U[b] * q; T[b] = U[b] * c - W[b] * q; P[b] = O[b] + D[b] * r + N[b] * l; }
-        point(m.p, X, 0, P[0], P[1], P[2]); for (b = 0; b < 3; b++) m.axe[b] = T[b] * (k ? -1 : 1);                          /* la paume enveloppe la jante, le pouce vers midi */
+        point(m.p, X, 0, P[0], P[1], P[2]); for (b = 0; b < 3; b++) m.axe[b] = T[b] * (k ? 1 : -1);                          /* la paume enveloppe la jante, le pouce vers midi */
       } };
     }
 
     /* ================================ chute : quinze points, leurs liens, le sol et la machine */
     function lireCorps(o_, p, v) { var i, j; for (i = 0; i < 15; i++) { j = ART[i]; if (i === 2) { vmoins(W1, S.casque, S.T0[4]); qrot(W1, p.Q[4], W1); vplus(W1, W1, p.T[4], 1); } else vcop(W1, p.T[j]); versMonde(W1, outils.RV, W1); o_[3 * i] = W1[0] + v.x; o_[3 * i + 1] = W1[1] + v.y; o_[3 * i + 2] = W1[2] + v.z; } }
     function lancer(v, dt) {
-      var i, a, b, c, n; lireCorps(C, z, v); n = st[PMOI] > 0 && dt > 0 ? 1 / dt : 0;
-      a = st[VX]; b = st[VY]; c = st[VZ];                                                                                      /* l’élan d’avant le choc, plus un peu de ce que la machine lui donne en se dérobant : il part du côté de la selle */
-      for (i = 0; i < 15; i++) { LIBRE[i] = 0; CV[3 * i] = borne(n * (C[3 * i] - CA[3 * i]), -25, 25) * 0.4 + a * 0.6 + 1.5 * outils.RV[1]; CV[3 * i + 1] = borne(n * (C[3 * i + 1] - CA[3 * i + 1]), -9, 9) * 0.4 + b * 0.6 + 1.2 * max(0.3, outils.RV[4]); CV[3 * i + 2] = borne(n * (C[3 * i + 2] - CA[3 * i + 2]), -25, 25) * 0.4 + c * 0.6 + 1.5 * outils.RV[7]; }
+      var i, a, b, c, n, cote = outils.RV[3] > 0.04 ? -1 : outils.RV[3] < -0.04 ? 1 : alea() < 0.5 ? -1 : 1; lireCorps(C, z, v); n = st[PMOI] > 0 && dt > 0 ? 1 / dt : 0; cote *= 1.3 * lisse(0.5, 0.95, outils.RV[4]);
+      a = st[VX]; b = st[VY]; c = st[VZ];                                                                                      /* l’élan d’avant le choc, plus un peu de ce que la machine lui donne en se dérobant : il part du côté de la selle, et de celui où elle penche */
+      for (i = 0; i < 15; i++) { LIBRE[i] = 0; CV[3 * i] = borne(n * (C[3 * i] - CA[3 * i]), -25, 25) * 0.4 + a * 0.6 + 1.5 * outils.RV[1] + cote * outils.RV[0]; CV[3 * i + 1] = borne(n * (C[3 * i + 1] - CA[3 * i + 1]), -9, 9) * 0.4 + b * 0.6 + 1.8 * max(0.2, outils.RV[4]); CV[3 * i + 2] = borne(n * (C[3 * i + 2] - CA[3 * i + 2]), -25, 25) * 0.4 + c * 0.6 + 1.5 * outils.RV[7] + cote * outils.RV[6]; }
       if (n > 0) for (i = 0; i < 45; i++) C[i] = CA[i];                                                                        /* on repart de l’image d’avant : la chute avance d’elle-même jusqu’à celle-ci */
-      st[CALME] = 0;
+      /* il passe par-dessus le guidon : une bascule vers l’avant, deux tiers de tour par seconde à trente-six à l’heure */
+      b = sqrt(a * a + c * c); if (b > 1) { n = 2 * PI * min(0.066 * b, 0.95) / b; for (i = 0; i < 15; i++) { CV[3 * i] += a * n * (C[3 * i + 1] - C[1]); CV[3 * i + 1] -= n * (a * (C[3 * i] - C[0]) + c * (C[3 * i + 2] - C[2])); CV[3 * i + 2] += c * n * (C[3 * i + 1] - C[1]); } }
+      st[ENER] = 1e9; st[CALME] = 0; st[REPOS_] = 0.25 + 0.45 * alea();
+    }
+    /* un homme garde du ressort dans les jambes : elles se rallongent d’elles-mêmes, hanches et genoux à peine pliés. a et b s’éloignent ou se rapprochent, sans rien donner au reste du corps */
+    function tendre(a, b, l, h) {
+      var x = C[b] - C[a], y = C[b + 1] - C[a + 1], zz = C[b + 2] - C[a + 2], d = sqrt(x * x + y * y + zz * zz) || 1e-6, f; x /= d; y /= d; zz /= d;
+      f = 0.5 * h * borne(70 * (l - d) - 7 * ((CV[b] - CV[a]) * x + (CV[b + 1] - CV[a + 1]) * y + (CV[b + 2] - CV[a + 2]) * zz), -30, 30); x *= f; y *= f; zz *= f; CV[b] += x; CV[b + 1] += y; CV[b + 2] += zz; CV[a] -= x; CV[a + 1] -= y; CV[a + 2] -= zz;
+    }
+    /* il se protège : les mains cherchent le sol, devant lui, dès qu’il a quitté la machine */
+    function parer(h) {
+      if (st[TEMPS] > 0.12) { tendre(27, 39, 0.86 * LJ, h); tendre(30, 42, 0.80 * LJ, h); tendre(9, 33, TRONC_, h); tendre(12, 36, 0.94 * TRONC_, h); }
+      var x = CV[0], z_ = CV[2], d = sqrt(x * x + z_ * z_), g = lisse(0.04, 0.14, st[TEMPS]) * (1 - lisse(0.9, 1.3, st[TEMPS])), k, j, a, b, c; if (!(g > 0)) return; x = d > 0.3 ? x / d : 0; z_ = d > 0.3 ? z_ / d : 0;
+      for (k = 0; k < 2; k++) { j = 21 + 3 * k; a = C[3] + 0.36 * x + (k ? -z_ : z_) * 0.17 - C[j]; b = C[4] - 0.40 - C[j + 1]; c = C[5] + 0.36 * z_ + (k ? x : -x) * 0.17 - C[j + 2]; CV[j] += (70 * a - 9 * (CV[j] - CV[3])) * h * g; CV[j + 1] += (70 * b - 9 * (CV[j + 1] - CV[4])) * h * g; CV[j + 2] += (70 * c - 9 * (CV[j + 2] - CV[5])) * h * g; }
+    }
+    /* un corps n’est pas un ressort : ce qui le déforme s’amortit, pas ce qui le porte ni ce qui le fait tourner */
+    function amollir(h) {
+      var i, j, x = 0, y = 0, z_ = 0, vx = 0, vy = 0, vz = 0, a, b, c, p, q, r_, l1 = 0, l2 = 0, l3 = 0, xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0, D, w1, w2, w3, k = 1 - exp(-3 * h), f = 1 - 0.35 * h;
+      for (i = 0; i < 45; i += 3) { x += C[i] / 15; y += C[i + 1] / 15; z_ += C[i + 2] / 15; vx += CV[i] / 15; vy += CV[i + 1] / 15; vz += CV[i + 2] / 15; }
+      for (i = 0; i < 45; i += 3) { a = C[i] - x; b = C[i + 1] - y; c = C[i + 2] - z_; p = CV[i] - vx; q = CV[i + 1] - vy; r_ = CV[i + 2] - vz; l1 += b * r_ - c * q; l2 += c * p - a * r_; l3 += a * q - b * p; xx += b * b + c * c; yy += a * a + c * c; zz += a * a + b * b; xy -= a * b; xz -= a * c; yz -= b * c; }
+      xx += 1e-3; yy += 1e-3; zz += 1e-3; a = yy * zz - yz * yz; b = xz * yz - xy * zz; c = xy * yz - xz * yy; D = xx * a + xy * b + xz * c;
+      w1 = f * (a * l1 + b * l2 + c * l3) / D; w2 = f * (b * l1 + (xx * zz - xz * xz) * l2 + (xy * xz - xx * yz) * l3) / D; w3 = f * (c * l1 + (xy * xz - xx * yz) * l2 + (xx * yy - xy * xy) * l3) / D;
+      for (i = 0; i < 45; i += 3) { a = C[i] - x; b = C[i + 1] - y; c = C[i + 2] - z_; CV[i] += (vx + w2 * c - w3 * b - CV[i]) * k; CV[i + 1] += (vy + w3 * a - w1 * c - CV[i + 1]) * k; CV[i + 2] += (vz + w1 * b - w2 * a - CV[i + 2]) * k; }
     }
     function tomber(v, dt) {
-      var n = max(1, Math.ceil(dt * 110)), h = dt / n, s, i, j, a, b, d, x, y, zz, l, k, w, g, nx, ny, nz, RV = outils.RV, B = RM.meta.boite, bx = B[1][0] - 0.16, bz = B[1][2] - 0.08, by0 = 0.34, by1 = 0.98, vmoy = 0, q;
+      var n = max(1, Math.ceil(dt * 110)), h = dt / n, s, i, j, a, b, d, x, y, zz, l, k, w, g, nx, ny, nz, RV = outils.RV, B = RM.meta.boite, bx = B[1][0] - 0.16, bz = B[1][2] - 0.08, by0 = 0.34, by1 = 0.98, vmoy = 0, q, pousse, w0; for (i = 0; i < 45; i++) CD[i] = C[i];
       for (s = 0; s < n; s++) {
-        a = 1 - 0.5 * h; for (i = 0; i < 45; i++) CA[i] = C[i]; for (i = 0; i < 15; i++) { CV[3 * i + 1] -= 9.81 * h; for (j = 0; j < 3; j++) { CV[3 * i + j] *= a; C[3 * i + j] += CV[3 * i + j] * h; } }
+        parer(h); pousse = false; a = 1 - 0.25 * h; for (i = 0; i < 45; i++) CA[i] = C[i]; for (i = 0; i < 15; i++) { CV[3 * i + 1] -= 9.81 * h; for (j = 0; j < 3; j++) { CV[3 * i + j] *= a; C[3 * i + j] += CV[3 * i + j] * h; } }
         for (i = 0; i < 15; i++) {                             /* le sol sous chaque point : un petit plan, relevé une fois par sous-pas */
           j = 3 * i; y = hauteur(C[j], C[j + 2], C[j + 1]); nx = 0; nz = 0; if (sol && C[j + 1] - y < GROS[i] + 0.12) { nx = (y - hauteur(C[j] + 0.08, C[j + 2], C[j + 1])) / 0.08; nz = (y - hauteur(C[j], C[j + 2] + 0.08, C[j + 1])) / 0.08; }
           ny = 1 / sqrt(1 + nx * nx + nz * nz); SOL[4 * i] = nx * ny; SOL[4 * i + 1] = ny; SOL[4 * i + 2] = nz * ny; SOL[4 * i + 3] = (C[j] * nx + y + C[j + 2] * nz) * ny;
         }
         for (k = 0; k < 7; k++) {
           for (i = 0; i < n0; i++) { a = 3 * LIENS[3 * i]; b = 3 * LIENS[3 * i + 1]; x = C[b] - C[a]; y = C[b + 1] - C[a + 1]; zz = C[b + 2] - C[a + 2]; d = sqrt(x * x + y * y + zz * zz) || 1e-6; l = 0.5 * LIENS[3 * i + 2] * (d - L0[i]) / d; x *= l; y *= l; zz *= l; C[a] += x; C[a + 1] += y; C[a + 2] += zz; C[b] -= x; C[b + 1] -= y; C[b + 2] -= zz; }
-          for (i = 0; i < ECARTS.length; i += 3) { a = 3 * ECARTS[i]; b = 3 * ECARTS[i + 1]; x = C[b] - C[a]; y = C[b + 1] - C[a + 1]; zz = C[b + 2] - C[a + 2]; d = sqrt(x * x + y * y + zz * zz) || 1e-6; if (d >= ECARTS[i + 2]) continue; l = 0.4 * (d - ECARTS[i + 2]) / d; x *= l; y *= l; zz *= l; C[a] += x; C[a + 1] += y; C[a + 2] += zz; C[b] -= x; C[b + 1] -= y; C[b + 2] -= zz; }
-          plier(9, 11, 13, 1, 0, 0); plier(10, 12, 14, 1, 0, 0); plier(3, 5, 7, -0.7, -0.45, 0); plier(4, 6, 8, -0.7, 0.45, 0);
+          for (i = 0; i < ECARTS.length; i += 3) { a = 3 * ECARTS[i]; b = 3 * ECARTS[i + 1]; x = C[b] - C[a]; y = C[b + 1] - C[a + 1]; zz = C[b + 2] - C[a + 2]; d = sqrt(x * x + y * y + zz * zz) || 1e-6; if (d >= ECARTS[i + 2]) continue; l = max(0.4 * (d - ECARTS[i + 2]), -0.35 * h) / d; ecarter(a, b, x * l, y * l, zz * l); }
+          hanche(27, 33); hanche(30, 36); plier(9, 11, 13, 1, 0, h); plier(10, 12, 14, 1, 0, h); plier(3, 5, 7, -0.7, -0.45, h); plier(4, 6, 8, -0.7, 0.45, h);
           for (i = 0; i < 15; i++) {
             j = 3 * i; g = GROS[i];
             /* la machine, comme une grosse boîte : on en ressort par le côté le plus proche, sans élan */
             W1[0] = C[j] - v.x; W1[1] = C[j + 1] - v.y; W1[2] = C[j + 2] - v.z; versCaisse(W2, RV, W1); x = bx + g - abs(W2[0]); zz = bz + g - abs(W2[2]); y = by1 + g - W2[1]; w = W2[1] - by0 + g;
             if (!(x > 0 && zz > 0 && y > 0 && w > 0)) LIBRE[i] = 1; else if (LIBRE[i]) {                                       /* à califourchon au départ : la machine ne le repousse qu’une fois quittée */
               if (y < 0.24 && RV[4] > 0.3) q = 1; else q = x < zz ? 0 : 2; W3[0] = W3[1] = W3[2] = 0; W3[q] = q === 1 ? 1 : W2[q] < 0 ? -1 : 1; versMonde(W3, RV, W3);
-              l = min(q === 1 ? y : q ? zz : x, 0.75 * h);                                                                     /* cinq mètres par seconde au plus */ for (q = 0; q < 3; q++) C[j + q] += W3[q] * l; d = (C[j] - CA[j]) * W3[0] + (C[j + 1] - CA[j + 1]) * W3[1] + (C[j + 2] - CA[j + 2]) * W3[2] - (v.v.x * W3[0] + v.v.y * W3[1] + v.v.z * W3[2]) * h; for (q = 0; q < 3; q++) CA[j + q] += W3[q] * d;
+              pousse = true; l = min(q === 1 ? y : q ? zz : x, 0.75 * h);                                                                     /* cinq mètres par seconde au plus */ for (q = 0; q < 3; q++) C[j + q] += W3[q] * l; d = (C[j] - CA[j]) * W3[0] + (C[j + 1] - CA[j + 1]) * W3[1] + (C[j + 2] - CA[j + 2]) * W3[2] - (v.v.x * W3[0] + v.v.y * W3[1] + v.v.z * W3[2]) * h; for (q = 0; q < 3; q++) CA[j + q] += W3[q] * d;
             }
             nx = SOL[4 * i]; ny = SOL[4 * i + 1]; nz = SOL[4 * i + 2]; y = SOL[4 * i + 3] + g - (C[j] * nx + C[j + 1] * ny + C[j + 2] * nz);
             if (y > 0) {
               y = min(y, 0.2); C[j] += nx * y; C[j + 1] += ny * y; C[j + 2] += nz * y; x = C[j] - CA[j]; w = C[j + 1] - CA[j + 1]; zz = C[j + 2] - CA[j + 2]; d = x * nx + w * ny + zz * nz; x -= d * nx; w -= d * ny; zz -= d * nz;
               if (d > 0.004) { d -= 0.004; CA[j] += nx * d; CA[j + 1] += ny * d; CA[j + 2] += nz * d; }                       /* le sol arrête, il ne relance pas */
-              d = sqrt(x * x + w * w + zz * zz); l = d > 1e-7 ? min(1, (0.75 * y + 0.0004) / d) : 0; C[j] -= x * l; C[j + 1] -= w * l; C[j + 2] -= zz * l;      /* frottement */
+              d = sqrt(x * x + w * w + zz * zz); w0 = 1 - lisse(0.4, 2.2, d / h); l = d > 1e-7 ? min(1, (melange(0.34, 0.70, w0) * y + 0.0004 * w0) / d) : 0; C[j] -= x * l; C[j + 1] -= w * l; C[j + 2] -= zz * l;      /* frottement */
             }
           }
         }
-        x = y = zz = 0; for (i = 0; i < 15; i++) { for (j = 0; j < 3; j++) CV[3 * i + j] = (C[3 * i + j] - CA[3 * i + j]) / h; x += CV[3 * i] / 15; y += CV[3 * i + 1] / 15; zz += CV[3 * i + 2] / 15; }
-        a = 1 - exp(-1.8 * h); for (i = 0; i < 15; i++) { CV[3 * i] += (x - CV[3 * i]) * a; CV[3 * i + 1] += (y - CV[3 * i + 1]) * a; CV[3 * i + 2] += (zz - CV[3 * i + 2]) * a; vmoy += abs(CV[3 * i]) + abs(CV[3 * i + 1]) + abs(CV[3 * i + 2]); }                       /* un corps n’est pas un ressort */
+        for (i = 0; i < 45; i++) CV[i] = (C[i] - CA[i]) / h; amollir(h); apaiser(pousse);
       }
-      st[CALME] = vmoy / (15 * n) < 0.45 ? st[CALME] + dt : 0; for (i = 0; i < 45; i++) if (C[i] - C[i] !== 0) { lireCorps(C, zB, v); CV.fill(0); st[CALME] = 9; break; }
+      for (i = 0; i < 45; i++) vmoy += abs(C[i] - CD[i]);                                                                      /* le chemin fait depuis l’image d’avant : un point coincé contre la machine peut trembler sans que le corps bouge */
+      st[CALME] = vmoy / (15 * dt) < 0.45 ? st[CALME] + dt : 0; for (i = 0; i < 45; i++) if (C[i] - C[i] !== 0) { lireCorps(C, zB, v); CV.fill(0); st[CALME] = 9; break; }
     }
     /* un genou ne plie que vers l’avant, un coude vers l’arrière et le dehors */
-    function plier(a, b, c, av, dr) {
+    function plier(a, b, c, av, dr, h) {
       var f1, f2, f3, r1, r2, r3, u1, u2, u3, d, x; r1 = C[30] - C[27]; r2 = C[31] - C[28]; r3 = C[32] - C[29]; u1 = C[3] - C[0]; u2 = C[4] - C[1]; u3 = C[5] - C[2]; f1 = u2 * r3 - u3 * r2; f2 = u3 * r1 - u1 * r3; f3 = u1 * r2 - u2 * r1;
       d = sqrt(f1 * f1 + f2 * f2 + f3 * f3) || 1; x = sqrt(r1 * r1 + r2 * r2 + r3 * r3) || 1; f1 = av * f1 / d + dr * r1 / x; f2 = av * f2 / d + dr * r2 / x; f3 = av * f3 / d + dr * r3 / x; a *= 3; b *= 3; c *= 3;
-      d = (C[b] - (C[a] + C[c]) / 2) * f1 + (C[b + 1] - (C[a + 1] + C[c + 1]) / 2) * f2 + (C[b + 2] - (C[a + 2] + C[c + 2]) / 2) * f3 - 0.03; if (d >= 0) return; d *= -0.4;
-      C[b] += f1 * d; C[b + 1] += f2 * d; C[b + 2] += f3 * d; d *= 0.5; C[a] -= f1 * d; C[a + 1] -= f2 * d; C[a + 2] -= f3 * d; C[c] -= f1 * d; C[c + 1] -= f2 * d; C[c + 2] -= f3 * d;
+      d = (C[b] - (C[a] + C[c]) / 2) * f1 + (C[b + 1] - (C[a + 1] + C[c + 1]) / 2) * f2 + (C[b + 2] - (C[a + 2] + C[c + 2]) / 2) * f3 - 0.03; if (d >= 0) return; d = min(-0.2 * d, 0.2 * h); ecarter(b, a, f1 * d, f2 * d, f3 * d); ecarter(b, c, f1 * d, f2 * d, f3 * d);
     }
+    /* une cuisse va de vingt-cinq degrés en arrière du tronc à cent vingt en avant ; au-delà elle l’entraîne : le corps roule d’un bloc au lieu de se replier sur lui-même */
+    function hanche(a, b) {
+      var r1 = C[30] - C[27], r2 = C[31] - C[28], r3 = C[32] - C[29], u1 = C[3] - C[0], u2 = C[4] - C[1], u3 = C[5] - C[2], f1 = u2 * r3 - u3 * r2, f2 = u3 * r1 - u1 * r3, f3 = u1 * r2 - u2 * r1, x = C[b] - C[a], y = C[b + 1] - C[a + 1], zz = C[b + 2] - C[a + 2], t = sqrt(u1 * u1 + u2 * u2 + u3 * u3) || 1, d = sqrt(f1 * f1 + f2 * f2 + f3 * f3) || 1, p, q, l, g;
+      u1 /= t; u2 /= t; u3 /= t; f1 /= d; f2 /= d; f3 /= d; p = x * f1 + y * f2 + zz * f3; q = x * u1 + y * u2 + zz * u3; l = sqrt(p * p + q * q); if (l < 0.08) return; g = atan2(p, -q); if (g >= -0.45 && g <= 2.1) return;
+      d = 0.3 * borne(g < -0.45 && g > -2.31 ? -0.45 - g : (g > 0 ? 2.1 : 2.1 - 2 * PI) - g, -0.6, 0.6); x = f1 * -q / l + u1 * p / l; y = f2 * -q / l + u2 * p / l; zz = f3 * -q / l + u3 * p / l; g = d * l * l / t; d *= l;
+      C[b] += x * d; C[b + 1] += y * d; C[b + 2] += zz * d; C[a] -= x * d + f1 * g; C[a + 1] -= y * d + f2 * g; C[a + 2] -= zz * d + f3 * g; C[3] += f1 * g; C[4] += f2 * g; C[5] += f3 * g;
+    }
+    /* deux points s’écartent, de (x, y, z) chacun : leur place change, pas leur élan. Sans quoi un corps replié se détendrait comme un ressort */
+    function ecarter(a, b, x, y, zz) { C[a] += x; C[a + 1] += y; C[a + 2] += zz; CA[a] += x; CA[a + 1] += y; CA[a + 2] += zz; C[b] -= x; C[b + 1] -= y; C[b + 2] -= zz; CA[b] -= x; CA[b + 1] -= y; CA[b + 2] -= zz; }
+    /* et rien ne lui rend l’énergie perdue, sinon la machine qui le pousse */
+    function apaiser(pousse) {
+      var i, c = 0, p = 0, k; for (i = 0; i < 45; i += 3) { c += CV[i] * CV[i] + CV[i + 1] * CV[i + 1] + CV[i + 2] * CV[i + 2]; p += C[i + 1]; } c /= 30; p *= 9.81 / 15;
+      if (!pousse && c + p > st[ENER] && c > 1e-6) { k = max(0, st[ENER] - p) / c; k = sqrt(k); for (i = 0; i < 45; i++) CV[i] *= k; c *= k * k; } st[ENER] = c + p;
+    }
+    var TRONC_ = 0.95 * distance0(3, 11);                       /* de l’épaule au genou, presque droit */
     function pt(o_, i) { o_[0] = C[3 * i]; o_[1] = C[3 * i + 1]; o_[2] = C[3 * i + 2]; return o_; }
     /* des quinze points aux vingt os, dans le repère du monde (à l’origine près : on retranche la place du bassin pour garder la finesse) */
     function poserMou(p) {
@@ -1021,14 +1272,14 @@
     eP.cuisse[0].actif = eP.cuisse[1].actif = eP.bras[0].actif = eP.bras[1].actif = true;
     function poserMarcheur(x, zz, cap, y) { var k; st[MX] = x; st[MZ] = zz; st[MCAP] = cap; st[MY] = hauteur(x, zz, y); for (k = 0; k < 2; k++) { neutre(W1, k, 0, 0); vcop(pas_.plante[k], W1); vcop(pas_.dest[k], W1); vcop(pas_.de[k], W1); pas_.u[k] = 1; pas_.cap[k] = cap; } st[MV] = st[MWX] = st[MWZ] = 0; }
     function neutre(o_, k, av, ecart) { var s = k ? 1 : -1, c = cos(st[MCAP]), n = sin(st[MCAP]), a = s * (0.105 + ecart); o_[0] = st[MX] + a * c - av * n; o_[2] = st[MZ] - a * n - av * c; o_[1] = hauteur(o_[0], o_[2], st[MY]); return o_; }
-    /* avancer jusqu’à (x, z, cap) ; prise : 0 bras ballants, 1 mains sur la barre ; bas : 0 debout, 1 accroupi */
-    function marcher(v, dt, x, zz, cap, vmax, prise_, bas) {
+    /* avancer jusqu’à (x, z, cap) ; prise : 0 bras ballants, 1 mains sur la barre ; bas : 0 debout, 1 un genou à terre ; quatre : à quatre pattes ; assis : par terre, appuyé sur les mains */
+    function marcher(v, dt, x, zz, cap, vmax, prise_, bas, quatre, assis) {
       var dx = x - st[MX], dz = zz - st[MZ], d = sqrt(dx * dx + dz * dz), vit, k, a, b, b2, c, s, t, h, autre, loinP, u, pl, w, da, ax_ = 0, az_ = 0;
       if (dt > 0) { a = d > 1e-5 ? min(vmax, 5 * d) / d : 0; b = part(dt, 0.10); st[MWX] += (dx * a - st[MWX]) * b; st[MWZ] += (dz * a - st[MWZ]) * b; st[MX] += st[MWX] * dt; st[MZ] += st[MWZ] * dt; st[MV] = sqrt(st[MWX] * st[MWX] + st[MWZ] * st[MWZ]); da = ((cap - st[MCAP]) % (2 * PI) + 3 * PI) % (2 * PI) - PI; st[MCAP] += da * part(dt, 0.14); }
-      h = hauteur(st[MX], st[MZ], st[MY]); st[MY] += (h - st[MY]) * part(dt || 0.001, 0.10); vit = st[MV]; if (vit > 1e-4) { ax_ = st[MWX] / vit; az_ = st[MWZ] / vit; } t = lisse(0.25, 0.85, prise_);
+      h = hauteur(st[MX], st[MZ], st[MY]); st[MY] += (h - st[MY]) * part(dt, 0.10); vit = st[MV]; if (vit > 1e-4) { ax_ = st[MWX] / vit; az_ = st[MWZ] / vit; } t = lisse(0.25, 0.85, prise_);
       for (k = 0; k < 2; k++) {                                /* le pied le plus en retard se lève quand l’autre porte */
         autre = 1 - k; b = melange(bas * (k ? 0.24 : -0.22), k ? 0.02 : -0.26, t); b2 = melange(bas * (k ? -0.22 : 0.24), k ? -0.26 : 0.02, t); c = 0.42 - 0.05 * min(vit, 2.4); a = 0.5 * (0.30 + 0.20 * min(vit, 2.4));      /* durée d’un pas levé, demi-longueur du pas */
-        if (pas_.u[k] >= 1 && dt > 0) {
+        if (pas_.u[k] >= 1 && dt > 0 && !(assis > 0 || quatre > 0.8)) {
           neutre(W1, k, b, 0); vmoins(W2, W1, pas_.plante[k]); W2[1] = 0; loinP = W2[0] * ax_ + W2[2] * az_; s = norme(W2);
           vmoins(W3, neutre(W3, autre, b2, 0), pas_.plante[autre]); W3[1] = 0;
           if (pas_.u[autre] > 0.86 && (vit > 0.15 ? loinP > a * 0.8 || s > 0.5 : s > 0.07) && s >= norme(W3) - 0.03) { pas_.u[k] = 0; vcop(pas_.de[k], pas_.plante[k]); vcop(pas_.dest[k], pas_.plante[k]); }
@@ -1036,29 +1287,67 @@
         if (pas_.u[k] >= 1) pas_.plante[k][1] = hauteur(pas_.plante[k][0], pas_.plante[k][2], st[MY]); else {
           pas_.u[k] = min(1, pas_.u[k] + dt / c); neutre(W1, k, b, 0); s = a * lisse(0.05, 0.4, vit) + vit * c * (1 - pas_.u[k]); b2 = part(dt, 0.035);          /* où il se posera : le point neutre à venir, un demi-pas devant */
           pas_.dest[k][0] += (W1[0] + ax_ * s - pas_.dest[k][0]) * b2; pas_.dest[k][2] += (W1[2] + az_ * s - pas_.dest[k][2]) * b2; pas_.dest[k][1] = hauteur(pas_.dest[k][0], pas_.dest[k][2], st[MY]);
-          u = lisse(0, 1, pas_.u[k]); for (h = 0; h < 3; h++) pas_.plante[k][h] = melange(pas_.de[k][h], pas_.dest[k][h], u); pas_.plante[k][1] += (0.05 + 0.03 * min(vit, 2)) * sin(PI * pas_.u[k]); da = ((st[MCAP] - pas_.cap[k]) % (2 * PI) + 3 * PI) % (2 * PI) - PI; pas_.cap[k] += da * u;
+          u = lisse(0, 1, pas_.u[k]); for (h = 0; h < 3; h++) pas_.plante[k][h] = melange(pas_.de[k][h], pas_.dest[k][h], u); pas_.plante[k][1] += (0.05 + 0.03 * min(vit, 2)) * sin(PI * pas_.u[k]); da = ((st[MCAP] - pas_.cap[k]) % (2 * PI) + 3 * PI) % (2 * PI) - PI; pas_.cap[k] += da * part(dt, 0.07);
         }
       }
       /* le corps, dans le repère du marcheur : origine au sol sous lui, nez vers −z */
       c = cos(st[MCAP]); s = sin(st[MCAP]); a = 0; for (k = 0; k < 2; k++) a += 0.5 * (min(pas_.plante[k][1], st[MY] + 0.35) - st[MY]);
-      eP.assise[0] = 0; eP.assise[1] = STAT - 0.045 - 0.42 * bas - 0.15 * prise_ + 0.6 * a - 0.03 * min(1, vit); eP.assise[2] = 0.05 * prise_; eP.decale[0] = eP.decale[1] = eP.decale[2] = 0; eP.tangage = (-7 + 34 * prise_ + 40 * bas + 3 * vit) * RAD; eP.roulis = 0; eP.lacet = 0;
+      eP.assise[0] = 0; eP.assise[1] = melange(melange(STAT - 0.045 - 0.42 * bas - 0.15 * prise_ + 0.6 * a - 0.03 * min(1, vit), S.lon[S.jambe[0]] + 0.05 - HANCHE, quatre), 0.03, assis); eP.assise[2] = 0.05 * prise_ - 0.10 * quatre; eP.decale[0] = eP.decale[1] = eP.decale[2] = 0; eP.tangage = melange(melange(-7 + 34 * prise_ + 40 * bas + 3 * vit, 76, quatre), -20, assis) * RAD; eP.roulis = 0; eP.lacet = 0;
+      loinP = (pas_.plante[1][0] - pas_.plante[0][0]) * s + (pas_.plante[1][2] - pas_.plante[0][2]) * c;                      /* de combien le pied droit est derrière le gauche : le bras balance à l’opposé */
       for (k = 0; k < 2; k++) {
         pl = pas_.plante[k]; w = eP.pieds[k]; dx = pl[0] - st[MX]; dz = pl[2] - st[MZ]; w.p[0] = dx * c - dz * s; w.p[1] = pl[1] - st[MY]; w.p[2] = dx * s + dz * c; u = pas_.u[k]; da = pas_.cap[k] - st[MCAP]; qaxe(QA, 0, 1, 0, da);
-        t = u < 1 ? -34 * sin(PI * min(1, u * 1.7)) * (1 - u) + 14 * sin(PI * max(0, u * 2 - 1)) : 0; t = t * min(1, 0.4 + vit) - (bas > 0.3 && k === 0 ? 38 * bas : 0) - prise_ * (k === 0 ? 16 : 0) * (u >= 1 ? 1 : 0); qaxe(QC, 1, 0, 0, t * RAD); qmul(w.q, QA, QC); w.p[1] += abs(sin(t * RAD)) * 0.10;
-        eP.cuisse[k].v[0] = k ? 0.22 : -0.22; eP.cuisse[k].v[1] = 0; eP.cuisse[k].v[2] = -1;
-        w = eP.mains[k]; w.libre = true; a = borne((eP.pieds[1 - k].p[2] - eP.pieds[k].p[2]) * 0.42, -0.22, 0.22); w.poignet[0] = (k ? 1 : -1) * (0.27 - 0.05 * bas); w.poignet[1] = eP.assise[1] + 0.05 + 0.6 * abs(a) - 0.12 * bas; w.poignet[2] = -0.08 + a - 0.30 * bas; qaxe(w.dir, 1, 0, 0, 0.12);
+        t = u < 1 ? -34 * sin(PI * min(1, u * 1.7)) * (1 - u) + 14 * sin(PI * max(0, u * 2 - 1)) : 0; t = t * min(1, 0.4 + vit) - (k === 0 ? 38 * lisse(0.2, 0.8, bas) * (1 - quatre) * (1 - assis) : 0) - prise_ * (k === 0 ? 16 : 0) * (u >= 1 ? 1 : 0) - 64 * quatre * (u >= 1 ? 1 : 1 - lisse(0, 0.6, u)); qaxe(QC, 1, 0, 0, t * RAD); qmul(w.q, QA, QC); w.p[1] += abs(sin(t * RAD)) * 0.10;
+        eP.cuisse[k].v[0] = k ? 0.22 : -0.22; eP.cuisse[k].v[1] = assis - 0.8 * quatre; eP.cuisse[k].v[2] = -1;
+        w = eP.mains[k]; w.libre = true; w.part = 1; a = borne((k ? -loinP : loinP) * 0.42, -0.22, 0.22); w.poignet[0] = (k ? 1 : -1) * (0.27 - 0.05 * bas); w.poignet[1] = eP.assise[1] + 0.05 + 0.6 * abs(a) - 0.12 * bas; w.poignet[2] = -0.08 + a - 0.30 * bas; qaxe(w.dir, 1, 0, 0, 0.12);
         eP.bras[k].v[0] = (k ? 1 : -1) * 0.45; eP.bras[k].v[1] = -0.25 * prise_; eP.bras[k].v[2] = 1 - 0.55 * prise_;
-        if (prise_ > 0) {                                      /* les mains sur la barre du porte-bagages, en repère du marcheur */
-          W1[0] = (k ? 1 : -1) * min(0.30, outils.barre[0] * 0.8); W1[1] = outils.barre[1] + 0.045; W1[2] = outils.barre[2] + 0.085; versMonde(W1, outils.RV, W1); dx = W1[0] + v.x - st[MX]; b = W1[1] + v.y - st[MY]; dz = W1[2] + v.z - st[MZ]; t = lisse(0, 1, prise_);
-          w.poignet[0] = melange(w.poignet[0], dx * c - dz * s, t); w.poignet[1] = melange(w.poignet[1], b, t); w.poignet[2] = melange(w.poignet[2], dx * s + dz * c, t); qaxe(QC, 1, 0, 0, 0.55 * t); qcop(w.dir, QC);
+        if (quatre > 0 || assis > 0) {                         /* les mains au sol : devant lui à quatre pattes, derrière lui assis */
+          t = max(quatre, assis); a = quatre >= assis ? -0.60 : 0.26; b = k ? 0.21 : -0.21; if (assis > quatre) b *= 1.5; dx = st[MX] + b * c + a * s; dz = st[MZ] - b * s + a * c; b2 = hauteur(dx, dz, st[MY]) - st[MY] + 0.075;
+          w.poignet[0] = melange(w.poignet[0], b, t); w.poignet[1] = melange(w.poignet[1], b2, t); w.poignet[2] = melange(w.poignet[2], a, t); qaxe(QC, 1, 0, 0, (quatre >= assis ? 1.15 : 1.05) * t); qcop(w.dir, QC); eP.bras[k].v[1] = melange(eP.bras[k].v[1], 0.3, t);
+        }
+        if (prise_ > 0) {                                      /* les mains se ferment sur la barre du porte-bagages, comme sur le guidon */
+          b = (k ? 1 : -1) * min(0.30, outils.barre[0] * 0.8); W1[0] = b; W1[1] = outils.barre[1] - 0.012; W1[2] = outils.barre[2]; versMonde(W1, outils.RV, W1); dx = W1[0] + v.x - st[MX]; dz = W1[2] + v.z - st[MZ];
+          w.p[0] = dx * c - dz * s; w.p[1] = W1[1] + v.y - st[MY]; w.p[2] = dx * s + dz * c; W1[0] = k ? 1 : -1; W1[1] = W1[2] = 0; versMonde(W1, outils.RV, W1); w.axe[0] = W1[0] * c - W1[2] * s; w.axe[1] = W1[1]; w.axe[2] = W1[0] * s + W1[2] * c; w.libre = false; w.part = lisse(0, 1, prise_);
         }
       }
       /* il regarde la machine, ou droit devant */
-      qaxe(eP.regard, 1, 0, 0, (-14 + 6 * prise_ - 10 * bas) * RAD); eP.suite = part(dt, 0.05); poserPilote(S, eP, zP); qaxe(QA, 0, 1, 0, st[MCAP]);
+      qaxe(eP.regard, 1, 0, 0, (-14 + 6 * prise_ - 10 * bas - 14 * quatre + 12 * assis) * RAD); eP.suite = part(dt, 0.05); poserPilote(S, eP, zP); qaxe(QA, 0, 1, 0, st[MCAP]);
       for (k = 0; k < S.n; k++) { qmul(zP.Q[k], QA, zP.Q[k]); W1[0] = zP.T[k][0]; W1[1] = zP.T[k][1]; W1[2] = zP.T[k][2]; zP.T[k][0] = st[MX] + W1[0] * c + W1[2] * s; zP.T[k][1] = st[MY] + W1[1]; zP.T[k][2] = st[MZ] - W1[0] * s + W1[2] * c; }
     }
     /* un point du véhicule, au sol : (x, z) dans son repère à plat → W5 */
     function autour(v, x, zz) { var c = cos(st[CAP]), s = sin(st[CAP]); W5[0] = v.x + x * c + zz * s; W5[2] = v.z - x * s + zz * c; return W5; }
+
+    /*
+     * ================================ monter et descendre : trois appuis, jamais de vol plané
+     * u : 0, debout à côté, 1, en selle. La main de ce côté prend sa poignée, le pied se pose sur le marchepied et porte tout ; le bassin s’élève au-dessus de lui ; l’autre jambe
+     * enjambe l’arrière de la selle ; il s’assied, puis le second pied et la seconde main trouvent leur place. L’arrivée est la pose en selle elle-même : rien à raccorder.
+     */
+    var ECART_ = 0.66, RECUL_ = 0.12;
+    function autourDe(v) { return autour(v, (st[COTE] || -1) * ECART_, RECUL_); }
+    function posee(w) { w[1] = hauteur(w[0], w[2], st[MY]); return w; }
+    function auSol(o_, v, x, zz) { autour(v, x, zz); W1[0] = W5[0] - v.x; W1[1] = hauteur(W5[0], W5[2], v.y + 0.3) - v.y; W1[2] = W5[2] - v.z; return versCaisse(o_, outils.RV, W1); }
+    function bouge(q, o_, a, b, c) { q[0] = o_[0] + a; q[1] = o_[1] + b; q[2] = o_[2] + c; }
+    function monte(v, dt, X, G, u) {
+      var s = st[COTE], k = s > 0 ? 1 : 0, j = 1 - k, haut, i, m, t, a, w, ic, H = max(e.assise0[1], outils.barre[1]) + 0.17;
+      aBord(v, dt, X, G); auSol(W2, v, s * ECART_, RECUL_); haut = STAT - 0.045;
+      /* l’assise : debout au sol, debout sur le marchepied, au-dessus de la selle, en selle */
+      vcop(pA[0], W2); pA[0][1] += haut; bouge(pA[1], W2, -s * 0.10, haut + 0.02, 0); bouge(pA[2], e.pieds[k].p, -s * 0.05, min(haut - 0.04, e.assise[1] + 0.27 - e.pieds[k].p[1]), 0.10); bouge(pA[3], e.assise, s * 0.10, 0.17, 0.02); vcop(pA[4], e.assise); courbe(eM.assise, T_ASSISE, pA, u);
+      t = lisse(0.55, 0.97, u); for (i = 0; i < 3; i++) eM.decale[i] = e.decale[i] * t; a = sin(PI * borne((u - 0.15) / 0.75, 0, 1)); eM.tangage = melange(6 * RAD, e.tangage, lisse(0.6, 1, u)) + 27 * RAD * a * (1 - 0.35 * t); eM.roulis = e.roulis * t + s * 11 * RAD * sin(PI * borne((u - 0.25) / 0.6, 0, 1)); eM.lacet = e.lacet * t + s * 17 * RAD * (1 - lisse(0.45, 0.85, u)); eM.coudes = 0;
+      /* le pied d’appui */
+      auSol(W2, v, s * (ECART_ - 0.09), RECUL_ - 0.10); t = lisse(0.01, 0.25, u); m = eM.pieds[k]; for (i = 0; i < 3; i++) m.p[i] = melange(W2[i], e.pieds[k].p[i], t); m.p[1] += 0.13 * sin(PI * t); qaxe(QA, 1, 0, 0, 16 * RAD * sin(PI * t)); qmul(m.q, e.pieds[k].q, QA);
+      /* la jambe qui enjambe */
+      auSol(pJ[0], v, s * (ECART_ + 0.12), RECUL_ + 0.10); pJ[1][0] = s * 0.46; pJ[1][1] = H - 0.10; pJ[1][2] = e.assise0[2] + 0.62; pJ[2][0] = -s * 0.04; pJ[2][1] = H + 0.05; pJ[2][2] = e.assise0[2] + 0.50; pJ[3][0] = -s * 0.50; pJ[3][1] = e.assise0[1] - 0.12; pJ[3][2] = e.assise0[2] + 0.22; vcop(pJ[4], e.pieds[j].p); courbe(eM.pieds[j].p, T_JAMBE, pJ, u);
+      qaxe(QA, 1, 0, 0, -48 * RAD * sin(PI * borne((u - 0.14) / 0.78, 0, 1))); qmul(eM.pieds[j].q, e.pieds[j].q, QA);
+      /* les mains : l’une ne lâche plus sa poignée, l’autre balance puis la rejoint */
+      for (i = 0; i < 2; i++) { m = eM.mains[i]; w = e.mains[i]; vcop(m.p, w.p); vcop(m.axe, w.axe); m.libre = false; m.part = i === k ? lisse(0, 0.20, u) : lisse(0.60, 0.92, u); a = i ? 1 : -1; m.poignet[0] = eM.assise[0] + a * 0.29; m.poignet[1] = eM.assise[1] + 0.16 + 0.22 * lisse(0.1, 0.5, u); m.poignet[2] = eM.assise[2] - 0.10 - 0.24 * lisse(0.1, 0.5, u); qaxe(m.dir, 1, 0, 0, 0.12); }
+      /* coudes et genoux : de la pose debout à celle du siège, sans changer de côté */
+      for (i = 0; i < 2; i++) {
+        a = i ? 1 : -1; w = eM.bras[i]; w.actif = true; ic = S.epaule[i] + 1; coudeDe(W3, ic); t = lisse(0.35, 0.95, u); w.v[0] = melange(a * 0.5, W3[0], t); w.v[1] = melange(-0.2, W3[1], t); w.v[2] = melange(0.8, W3[2], t);
+        w = eM.cuisse[i]; w.actif = true; coudeDe(W3, S.jambe[i]); t = i === k ? lisse(0.2, 0.9, u) : lisse(0.70, 0.95, u); a = i === k ? 0 : lisse(0.20, 0.42, u); w.v[0] = melange(melange(i ? 0.22 : -0.22, -s * 0.75, a), W3[0], t); w.v[1] = melange(-0.55 * a, W3[1], t); w.v[2] = melange(melange(-1, -0.45, a), W3[2], t);
+      }
+      qaxe(QA, 1, 0, 0, -0.42); qaxe(QC, 0, 1, 0, s * 0.45); qmul(QA, QC, QA); qmel(eM.regard, QA, e.regard, lisse(0.45, 0.85, u)); eM.souple = true; eM.suite = part(dt, 0.045); poserPilote(S, eM, zB);
+    }
+    /* de quel côté pointe un coude ou un genou de la pose en selle */
+    function coudeDe(o_, i) { var a = zB.T[i], b = zB.T[i + 1], c = zB.T[i + 2], j; for (j = 0; j < 3; j++) o_[j] = b[j] - 0.5 * (a[j] + c[j]); return unit(o_, o_); }
 
     /* ================================ d’un état à l’autre */
     function maj(v, dt, X, G, saute, reperes) {
@@ -1072,40 +1361,64 @@
         st[39] = v.v.x; st[40] = v.v.y; st[41] = v.v.z; a = part(dt, 0.11); if (st[MODE] === BORD) { st[VX] += (v.v.x - st[VX]) * a; st[VY] += (v.v.y - st[VY]) * a; st[VZ] += (v.v.z - st[VZ]) * a; }
       }
       a = -RV[2]; b = -RV[8]; if (a * a + b * b > 0.03) st[CAP] = atan2(-a, -b);
-      apied = st[FORCE] > 0 ? 1 : p.apied > 0.02 ? 1 : 0; if (passager || baquet) apied = 0;
+      apied = st[FORCE] > 0 ? 1 : p.apied > 0.02 && !(p.apied < st[PREC] - 1e-5) ? 1 : 0; st[PREC] = nb(p.apied, 0); if (passager || baquet) apied = 0;                      /* dès que la physique le rappelle, il lâche la barre */
       /* ---- ce qui change d’état */
-      mode = st[MODE];
-      if (ejecte && mode === BORD) { lancer(v, dt); changer(CHUTE, 0.16); st[RACINE] = 0; }
-      else if (ejecte && mode === PIED && st[OUI] > 0) { st[OUI] = 0; }
-      else if (!ejecte && (mode === CHUTE || mode === RELEVE || mode === PIED && !apied && st[OUI] <= 0)) { d = abs(zW.T[0][0] - v.x) + abs(zW.T[0][2] - v.z); if (d < 4.5) remonter(v, 0.45 + 0.12 * d); else { changer(BORD, 0); st[EFF] = 1; } }      /* trop loin pour sauter en selle : il s’efface là-bas et reparaît à bord */
-      else if (apied && mode === BORD && !ejecte) { autour(v, -0.86, 0.45); poserMarcheur(W5[0], W5[2], st[CAP], v.y); changer(PIED, 0.62); st[OUI] = 1; st[PORTE] = 0; st[VAL] = 0; }
-      else if (!apied && mode === PIED && st[OUI] > 0) { remonter(v, 0.7); st[OUI] = 0; }
+      mode = st[MODE]; x = sqrt(v.v.x * v.v.x + v.v.z * v.v.z);
+      if (ejecte && (mode === BORD || mode === MONTE)) { lancer(v, dt); changer(CHUTE, 0.16); st[RACINE] = 0; }
+      else if (apied && mode === BORD && !ejecte) { st[COTE] = -1; st[U_] = 1; st[SENS] = -1; changer(MONTE, 0.12); }
+      else if (!ejecte && !apied && mode === MONTE && st[SENS] < 0) st[SENS] = 1;
+      else if (!ejecte && (mode === CHUTE || mode === RELEVE || mode === PIED) && !apied) {                                         /* on le rappelle en selle */
+        if (st[VEUT] <= 0) { W1[0] = st[MX] - v.x; W1[2] = st[MZ] - v.z; st[COTE] = W1[0] * cos(st[CAP]) - W1[2] * sin(st[CAP]) > 0.05 ? 1 : -1; } autourDe(v); d = sqrt(pow2(st[MX] - W5[0]) + pow2(st[MZ] - W5[2]));
+        if (mode !== PIED || d > 4.5 || x > 1.6 || st[OUI] <= 0 && st[VEUT] <= 0 && d > 1.1) {                          /* à terre, trop loin, ou la machine s’en va : il s’efface là-bas et reparaît, un pied sur le marchepied */
+          if (mode !== PIED) { W1[0] = zW.T[0][0] - v.x; W1[1] = 0; W1[2] = zW.T[0][2] - v.z; versCaisse(W2, RV, W1); st[COTE] = W2[0] < 0 ? -1 : 1; } st[U_] = x > 1.6 ? 1 : 0.12; st[SENS] = 1; changer(x > 1.6 ? BORD : MONTE, 0); st[EFF] = 1; st[VEUT] = st[OUI] = 0;
+        } else if (st[VEUT] <= 0) { st[VEUT] = 1; st[OUI] = 0; st[TEMPS] = 0; }
+        else if (d < 0.10 || d < 0.35 && st[TEMPS] > 1.3) { st[U_] = 0; st[SENS] = 1; st[VEUT] = 0; changer(MONTE, 0.20); }
+      } else if (ejecte && mode === PIED) st[OUI] = st[VEUT] = 0;
+      else if (apied && mode === PIED && !ejecte && st[OUI] <= 0) { st[OUI] = 1; st[VEUT] = st[PORTE] = st[VAL] = 0; }
       mode = st[MODE]; st[TEMPS] += dt;
       /* ---- la pose visée */
+      if (mode === MONTE) {
+        st[U_] += dt * (st[SENS] > 0 ? (1 + 0.8 * min(x, 3)) / 1.15 : -1 / 0.95); if (st[U_] >= 1) { st[U_] = 1; changer(BORD, 0.12); mode = BORD; }
+        else if (st[U_] <= 0) { autour(v, st[COTE] * ECART_, RECUL_); poserMarcheur(W5[0], W5[2], st[CAP], v.y); autour(v, st[COTE] * (ECART_ + 0.12), RECUL_ + 0.10); vcop(pas_.plante[st[COTE] > 0 ? 0 : 1], posee(W5)); autour(v, st[COTE] * (ECART_ - 0.09), RECUL_ - 0.10); vcop(pas_.plante[st[COTE] > 0 ? 1 : 0], posee(W5)); changer(PIED, 0.20); st[OUI] = apied; st[VEUT] = 1 - apied; st[PORTE] = st[VAL] = 0; mode = PIED; }
+        else monte(v, dt, X, G, st[U_]);
+      }
       if (mode === BORD) aBord(v, dt, X, G);
-      else {
+      else if (mode !== MONTE) {
         if (mode === CHUTE) {
-          tomber(v, dt); poserMou(zP);
-          if (st[CALME] > 0.35 && st[TEMPS] > 0.9 || st[TEMPS] > 4.5) { a = C[3] - C[0]; b = C[5] - C[2]; a = a * a + b * b > 0.02 ? atan2(-a, -b) : st[CAP]; poserMarcheur(C[0], C[2], a, C[1]); changer(RELEVE, 0.75); mode = RELEVE; }
+          if (dt > 0) tomber(v, dt); poserMou(zP);
+          if (st[CALME] > st[REPOS_] && st[TEMPS] > 0.9 || st[TEMPS] > 5) {                                                /* il se relève : à quatre pattes s’il est sur le ventre, assis d’abord s’il est sur le dos */
+            W1[0] = W1[1] = 0; W1[2] = -1; qrot(W1, zP.Q[0], W1); st[DOS] = W1[1] > 0.12 ? 1 : 0; a = C[3] - C[0]; b = C[5] - C[2]; if (a * a + b * b < 0.02) { a = -sin(st[CAP]); b = -cos(st[CAP]); } if (st[DOS]) { a = -a; b = -b; }
+            /* tout contre la machine, il s’en écarte en se ramassant */
+            W1[0] = C[0] - v.x; W1[1] = 0; W1[2] = C[2] - v.z; c = cos(st[CAP]); d = sin(st[CAP]); x = W1[0] * c - W1[2] * d; y = W1[0] * d + W1[2] * c; k = RM.meta.boite[1]; W2[0] = k[0] + 0.40 - abs(x); W2[2] = k[2] + 0.45 - abs(y); W2[1] = 0;
+            if (W2[0] > 0 && W2[2] > 0) { if (W2[0] < W2[2]) x += (x < 0 ? -1 : 1) * min(0.5, W2[0]); else y += (y < 0 ? -1 : 1) * min(0.5, W2[2]); } W3[0] = v.x + x * c + y * d; W3[2] = v.z - x * d + y * c;
+            poserMarcheur(W3[0], W3[2], atan2(-a, -b), C[1]); for (k = 0; k < 2; k++) { neutre(W1, k, st[DOS] ? 0.46 : -0.40, 0.02); vcop(pas_.plante[k], W1); vcop(pas_.dest[k], W1); vcop(pas_.de[k], W1); } changer(RELEVE, 0.70); mode = RELEVE;
+          }
         }
-        if (mode === RELEVE) { a = 1 - lisse(0.55, 1.35, st[TEMPS]); marcher(v, dt, st[MX], st[MZ], st[MCAP], 0, 0, a); if (st[TEMPS] > 1.4) { st[MODE] = PIED; st[TEMPS] = 0; st[OUI] = 0; } }
+        if (mode === RELEVE) {
+          a = st[TEMPS]; b = 1 - lisse(0.80, 1.35, a); c = 1 - lisse(1.40, 2.25, a); if (st[DOS] && a > 0.85 && a < 1.5 && dt > 0) { d = 0.62 * dt * sin(PI * (a - 0.85) / 0.65); st[MX] -= sin(st[MCAP]) * d; st[MZ] -= cos(st[MCAP]) * d; }              /* assis, il bascule par-dessus ses pieds */
+          marcher(v, dt, st[MX], st[MZ], st[MCAP], 0, 0, c, st[DOS] ? 0 : b, st[DOS] ? b : 0); if (a > 2.3) { st[MODE] = PIED; st[TEMPS] = 0; st[OUI] = 0; }
+        }
         if (mode === PIED) {
           if (st[OUI] > 0) {                                   /* faire le tour par la gauche, puis pousser */
             c = outils.barre[2]; if (st[PORTE] < 1) { autour(v, -0.80, c + 0.25); a = W5[0] - st[MX]; b = W5[2] - st[MZ]; if (a * a + b * b < 0.06) st[PORTE] = 1; }
-            if (st[PORTE] >= 1) { autour(v, 0, c + 0.62); a = W5[0] - st[MX]; b = W5[2] - st[MZ]; if (a * a + b * b < 0.05) st[VAL] = min(1, st[VAL] + dt / 0.32); }
-            marcher(v, dt, W5[0], W5[2], st[CAP] - 0.85 * (1 - st[VAL]), 2.4 * lisse(0.18, 0.6, st[TEMPS]), st[VAL], 0);              /* tourné vers la machine, puis face à elle */
+            if (st[PORTE] >= 1) { autour(v, 0, c + 0.60); a = W5[0] - st[MX]; b = W5[2] - st[MZ]; if (a * a + b * b < 0.05) st[VAL] = min(1, st[VAL] + dt / 0.38); }
+            marcher(v, dt, W5[0], W5[2], st[CAP] - 0.85 * (1 - st[VAL]), 2.8 * lisse(0.02, 0.35, st[TEMPS]), st[VAL], 0, 0, 0);              /* tourné vers la machine, puis face à elle */
+          } else if (st[VEUT] > 0) {                           /* il revient se mettre en selle : le tour par son côté le plus proche, puis tout contre elle */
+            st[VAL] = max(0, st[VAL] - dt / 0.2); W1[0] = st[MX] - v.x; W1[2] = st[MZ] - v.z; c = cos(st[CAP]); d = sin(st[CAP]); x = W1[0] * c - W1[2] * d; y = W1[0] * d + W1[2] * c; a = st[COTE];
+            if (y > 0.95 && a * x < 0.70) autour(v, a * 0.98, max(1.35, y - 0.25)); else autourDe(v); a = W5[0] - st[MX]; b = W5[2] - st[MZ]; d = sqrt(a * a + b * b);
+            marcher(v, dt, W5[0], W5[2], d > 0.45 ? atan2(-a, -b) : st[CAP], 2.8 * lisse(0, 0.25, st[TEMPS]), st[VAL], 0, 0, 0);
           } else {                                             /* éjecté : il revient à côté de la machine, sans la traverser, et l’attend */
             W1[0] = st[MX] - v.x; W1[1] = 0; W1[2] = st[MZ] - v.z; c = cos(st[CAP]); d = sin(st[CAP]); x = W1[0] * c - W1[2] * d; y = W1[0] * d + W1[2] * c; a = x < 0 ? -1.12 : 1.12;
             if (abs(y) > 1.35 && abs(x) < 0.95) autour(v, a, y * 0.98); else autour(v, a, 0.25); a = W5[0] - st[MX]; b = W5[2] - st[MZ]; d = sqrt(a * a + b * b); c = d > 0.35 ? atan2(-a, -b) : atan2(st[MX] - v.x, st[MZ] - v.z);
-            marcher(v, dt, d < 14 ? W5[0] : st[MX], d < 14 ? W5[2] : st[MZ], c, 1.45 * lisse(0, 0.5, st[TEMPS]), 0, 0);
+            marcher(v, dt, d < 14 ? W5[0] : st[MX], d < 14 ? W5[2] : st[MZ], c, 1.45 * lisse(0, 0.5, st[TEMPS]), 0, 0, 0, 0);
           }
         }
         versCaisseP(zB, zP, v);
       }
       /* ---- fondu depuis la pose gardée */
       if (st[FONDU] < 1) {
-        k = st[FONDU] <= 0; st[FONDU] = st[DUREE] > 0 ? min(1, st[FONDU] + dt / st[DUREE]) : 1; a = lisse(0, 1, st[FONDU]); versCaisseP(zP, zD, v); d = abs(zP.T[0][0] - zB.T[0][0]) + abs(zP.T[0][2] - zB.T[0][2]);
-        meler(z, zP, zB, a, st[RACINE] > 0 ? a : 1, st[RACINE] > 0 ? sin(PI * a) * min(0.34, 0.30 * d) : 0, k, sin(PI * a) * st[DETOUR]);
+        k = st[FONDU] <= 0; st[FONDU] = st[DUREE] > 0 ? min(1, st[FONDU] + dt / st[DUREE]) : 1; a = lisse(0, 1, st[FONDU]); versCaisseP(zP, zD, v);
+        meler(z, zP, zB, a, st[RACINE] > 0 ? a : 1, 0, k, 0);
       } else copier(z, zB);
       if (st[EFF] > 0) { versCaisseP(z, zD, v); st[PRES] = max(0, st[PRES] - dt / 0.16); if (st[PRES] <= 0) st[EFF] = 0; } else if (st[PRES] < 1) st[PRES] = min(1, st[PRES] + dt / 0.22);
       versMondeP(zW, z, v); if (dt > 0 && st[MODE] !== CHUTE) { lireCorps(CA, z, v); st[PMOI] = 1; }
@@ -1118,20 +1431,23 @@
     /* ================================ dessin */
     var B = M.boite, L = R.maille.lots, uM = outils.uniformes, E = outils.ensemble(), tout, yeux, loin, g = 'pilote' + (outils.fantome ? ' fantome' : '');
     var u = { uqBiais: uM.uqBiais, uqOeil: { value: new THREE.Vector4(0, 0, 0, S.T0[3][1]) }, uqBoite: { value: new Float32Array([B[0][0], B[0][1], B[0][2], B[1][0] - B[0][0], B[1][1] - B[0][1], B[1][2] - B[0][2]]) }, uqOs: { value: OS }, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: uM.uqBruit, uqFant: uM.uqFant,
-      uqTeinte: { value: teinte(THREE, (passager ? o.tenuePassager : o.tenue) || o.couleur || '#d8662c', M.gris || 0.567) }, uqLampes: uM.uqLampes, uqSale: uM.uqSale, uqEau: uM.uqEau, uqHaut: uM.uqHaut, uqTerre: uM.uqTerre, uqPoudre: uM.uqPoudre };
+      uqTeinte: { value: teinte(THREE, (passager ? o.tenuePassager : o.tenue) || o.couleur || '#d8662c', M.gris || 0.567) }, uqLampes: uM.uqLampes, uqSale: uM.uqSale, uqEau: uM.uqEau, uqHaut: uM.uqHaut, uqTerre: uM.uqTerre, uqPoudre: uM.uqPoudre, uqVersO: uM.uqVersO, uqOmbre: uM.uqOmbre, uqOmbreP: uM.uqOmbreP, uqTolere: uM.uqTolere };
     function plage(a, b, s) { return [L[a + s][0], L[b + s][0] + L[b + s][1] - L[a + s][0]]; }
     tout = plage(baquet ? 'casque' : 'sac', 'corps', ''); yeux = L.corps; loin = plage(baquet ? 'corps' : 'sac', 'casque', 'L');
-    function pres() { return enVue ? yeux : tout; } function auLoin() { return loin; }
+    var complet = !loinSeul; function pres() { return enVue ? yeux : complet ? tout : loin; } function auLoin() { return loin; }
     if (outils.fantome) outils.fond(E, R, u, true, auLoin);
     corps = outils.maille(E, 0, R, g, u, pres, auLoin, !outils.fantome); corps.name = passager ? 'passager' : 'pilote'; corps.boundingSphere.radius = 1.6; var matiere_ = corps.material;
-    if (!outils.fantome) outils.maille(E, 1, R, g, u, pres, auLoin, false); if (!loinSeul) outils.maille(E, 2, R, g, u, pres, auLoin, false);
+    if (!outils.fantome) outils.maille(E, 1, R, g, u, pres, auLoin, false); if (!loinSeul || outils.rival) outils.maille(E, 2, R, g, u, pres, auLoin, false);
+    if (outils.propre) outils.propre.mettre(R, u, true, function () { return tout; });
+    /* ce que l’ombre propre doit embrasser : lui aussi, tant qu’il est à moins de trois mètres et demi */
+    function cadre(bas, haut) { var i, j, t = z.T[0], g; if (t[0] * t[0] + t[2] * t[2] > 12.2) return; for (i = 0; i < S.n; i++) for (j = 0, t = z.T[i], g = i === 4 ? 0.34 : 0.19; j < 3; j++) { if (t[j] - g < bas[j]) bas[j] = t[j] - g; if (t[j] + g > haut[j]) haut[j] = t[j] + g; } }
     /* avant chaque rendu, dans son œil : le plan proche de la caméra, et à quelle profondeur sont ses coudes */
     if (!passager && E.liste[1]) E.viser = function (camera) {
       var o = u.uqOeil.value, c = camera.matrixWorld.elements, w = corps.matrixWorld.elements, k, t; o.x = enVue && !(camera.fov === 90 && camera.aspect === 1) ? camera.near : 0; E.proche.z = o.x > 0 ? 0.05 : 0; if (!o.x) return;
       for (k = 0; k < 2; k++) { t = z.T[k ? 11 : 7]; t = c[8] * (c[12] - w[12] - w[0] * t[0] - w[4] * t[1] - w[8] * t[2]) + c[9] * (c[13] - w[13] - w[1] * t[0] - w[5] * t[1] - w[9] * t[2]) + c[10] * (c[14] - w[14] - w[2] * t[0] - w[6] * t[1] - w[10] * t[2]); if (k) o.z = t; else o.y = t; }
     };
     E.liste.concat([E.fant]).forEach(function (q) { if (q) q.boundingSphere = corps.boundingSphere; });
-    var moi = { pose: z, voeu: e, voeuP: eP, pas: pas_, etat: st, corps: corps, points: C, regard: new THREE.Quaternion(), maj: maj, tours: function () { return st[ACC]; }, vue: function (q) { enVue = !!q && !passager; if (E.liste[1]) corps.material = enVue ? E.liste[1].material : matiere_; },     /* dans son œil, une matière que le plan proche ne tranche pas */ pousser: function (q) { st[FORCE] = q > 0 ? 1 : 0; }, mode: function () { return st[MODE]; }, montrer: function (la) { outils.montrer(E, la * st[PRES]); } };
+    var moi = { pose: z, voeu: e, voeuP: eP, pas: pas_, etat: st, corps: corps, points: C, cadre: cadre, entier: function (k) { complet = k; }, regard: new THREE.Quaternion(), maj: maj, tours: function () { return st[ACC]; }, vue: function (q) { enVue = !!q && !passager; if (E.liste[1]) corps.material = enVue ? E.liste[1].material : matiere_; },     /* dans son œil, une matière que le plan proche ne tranche pas */ pousser: function (q) { st[FORCE] = q > 0 ? 1 : 0; }, mode: function () { return st[MODE]; }, montrer: function (la) { outils.montrer(E, la * st[PRES]); } };
     return moi;
   }
 

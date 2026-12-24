@@ -67,7 +67,9 @@
    *             l: largeur, r: rayon, d: durée d’arrêt, dit: phrase au passage, rep: [x, z, cap] pour une reprise ailleurs qu’ici}
    *   buts      les deuxième et troisième étoiles : {t, temps | max: [compteur, n] | min: [compteur, n] | test(M, fin), des: compté à partir de cette étape}
    *             temps: true, l’étoile de temps (1,3 fois le temps du conducteur simulé ; le texte s’écrit tout seul)
-   *   objets    ce que l’on ajoute au terrain, le long de la ligne : {genre, ou forme : le nom d’une roche, s, e (m à droite), cap, a, b, c, nature}
+   *   objets    ce que l’on ajoute au terrain, le long de la ligne : {genre, ou forme : le nom d’une roche, s, e (m à droite), cap, a, b, c, nature} ;
+   *             une bosse à sauter : {genre: 'table', s, a, b, c, plat, nature}
+   *   pont      true : la ligne passe sur les ponts (portes et objets se posent sur leur tablier) ; sinon, dessous
    *   genre     'ecole' | 'franchir' | 'randonnee' | 'chrono' | 'course' | 'secours' | 'trial' ; en trial, un arrêt, un recul, un piquet coûtent chacun « faute » secondes
    *   ciel, mode, gamme     le ciel du jour (celui du menu ; 'beau' si rien n’est dit), et les réglages au départ
    *   faute     secondes par faute         couloir   on ne s’écarte pas de la ligne de plus de tant de mètres
@@ -81,9 +83,9 @@
   /* TEMPS : ce que met le conducteur simulé (s). Écrit par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
     'premiers-tours': 94.3, 'quatre-roues': 43.3, 'gamme-courte': 98.6, 'ponts-croises': 38.5, treuil: 51.4, lapiaz: 61.9, escalier: 129.4,
-    'pierrier-rouge': 124, gue: 129.6, bourbier: 35.7, 'tour-plateau': 557.1, balcon: 159.3, remontee: 247.9, 'nuit-monges': 127.7,
-    'speciale-barnabe': 165.6, 'speciale-esterel': 169.6, 'speciale-esteron': 135.4, rivaux: 230, depannage: 139.4, berger: 71.9, citerne: 232.2, colis: 147,
-    'trial-1': 68.1, 'trial-2': 59.7, 'trial-3': 70.6, 'trial-4': 59.4, 'trial-5': 127.3
+    'pierrier-rouge': 124, gue: 129.6, bourbier: 35.6, 'tour-plateau': 599.7, balcon: 159.3, remontee: 247.9, 'nuit-monges': 127.7,
+    'speciale-barnabe': 165.7, 'speciale-esterel': 169.6, 'speciale-esteron': 135.4, rivaux: 230, depannage: 139.3, berger: 71.7, citerne: 232.2,
+    colis: 147.1, 'trial-1': 68.1, 'trial-2': 59.7, 'trial-3': 70.6, 'trial-4': 59.4, 'trial-5': 127.6
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -230,7 +232,7 @@
   /* ---------------------------------------------------------------- randonnées */
 
   def('tour-plateau', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'randonnee', mode: '2rm', saute: true,
+    carte: 'barnabe', vehicule: 'sanglier', genre: 'randonnee', mode: '2rm', saute: true, allure: 9,
     ligne: [[1763, 1259], [1547, 1200], [1236, 1060], [878, 894], [702, 1205], [539, 1544], [350, 1869], [445, 2092], [825, 2078], [1166, 1905], [1435, 1630], [1386, 1253], [1478, 1183], [1763, 1259]],
     etapes: [
       { t: 'Prenez la piste d’Eynesi, vers l’ouest', pts: [{ g: 'semis', pas: 210 }, { p: [762, 1078], g: 'arret', r: 5, d: 1.5, dit: 'Toute la côte, de l’Estérel à Nice' }] },
@@ -279,9 +281,10 @@
   def('speciale-barnabe', {
     carte: 'barnabe', vehicule: 'sauterelle', genre: 'chrono', faute: 5, manque: true, niveau: 0.8,
     ligne: [[1547, 1200], [1236, 1060], [878, 894], [702, 1205], [539, 1544]],
+    objets: [{ genre: 'table', s: 460, a: 2.7, b: 0.75, c: 5, plat: 1, nature: 6 }, { genre: 'table', s: 1050, a: 2.6, b: 0.75, c: 5, plat: 1, nature: 6 }],
     etapes: [
-      { t: 'Sept cents mètres jusqu’au carrefour des Baous', pts: [{ g: 'semis', pas: 70 }, { p: [840, 905] }] },
-      { t: 'Plein sud, le long du Serre', pts: [{ g: 'semis', pas: 70 }, { s: -4 }] }
+      { t: 'Sept cents mètres jusqu’au carrefour des Baous', pts: [{ g: 'semis', pas: 70 }, { s: 424, dit: 'Une bosse\u00a0: bien droit, les gaz réguliers', ton: 'etape' }, { g: 'semis', pas: 70 }, { p: [840, 905] }] },
+      { t: 'Plein sud, le long du Serre', pts: [{ g: 'semis', pas: 70 }, { s: 1014, dit: 'Encore une bosse, en descente', ton: 'etape' }, { g: 'semis', pas: 70 }, { s: -4 }] }
     ],
     buts: [{ temps: true }, { t: 'Aucune pénalité', max: ['fautes', 0] }]
   });
@@ -629,11 +632,11 @@
   function passage(S, L, p, s, etape) {
     var o = L.en(s, {}), P = { genre: p.g || 'porte', x: o.x, y: 0, z: o.z, cap: nb(p.cap, o.cap), largeur: nb(p.l, 0), rayon: nb(p.r, 0), duree: nb(p.d, 0), etat: 'avenir', s: s, etape: etape, n: 0, a: null, b: null, dit: p.dit || '', ton: p.ton || 'bien', def: p, reprise: null }, c, u, w;
     if (p.p && p.la) { P.x = S.x0 + p.p[0]; P.z = S.z0 + p.p[1]; }
-    P.y = S.hauteur(P.x, P.z);
+    P.y = S.hauteur(P.x, P.z, L.haut);
     if (P.genre === 'porte') {
       if (!P.largeur) P.largeur = max(3, 2 * o.w + 0.8);
       c = P.cap * RAD; u = cos(c) * P.largeur / 2; w = sin(c) * P.largeur / 2;
-      P.a = { x: P.x - u, y: 0, z: P.z - w }; P.b = { x: P.x + u, y: 0, z: P.z + w }; P.a.y = S.hauteur(P.a.x, P.a.z); P.b.y = S.hauteur(P.b.x, P.b.z);
+      P.a = { x: P.x - u, y: 0, z: P.z - w }; P.b = { x: P.x + u, y: 0, z: P.z + w }; P.a.y = S.hauteur(P.a.x, P.a.z, L.haut); P.b.y = S.hauteur(P.b.x, P.b.z, L.haut);
     } else if (!P.rayon) P.rayon = 4;
     return P;
   }
@@ -673,14 +676,23 @@
   /*
    * Les obstacles ajoutés, là où le terrain ne suffit pas : [{genre | forme (le nom d’une roche), p:[x, z] | s, e, cap, dy, a, b, c, nature}…]. p : depuis le coin de la
    * carte ; s, e : le long de la ligne et à droite d’elle (cap : alors relatif à la ligne). dy : enfoncé (< 0) ou relevé. Les hauteurs sont lues avant de rien poser.
+   * genre 'table', la bosse à sauter des terrains de motocross : une montée, un dessus plat, une descente. Au pas, on passe par-dessus sans piquer du nez ; lancé, on
+   * s’envole. a : largeur, b : hauteur, c : longueur de chaque pan, plat : longueur du dessus. Le bas des deux pans se cale sur le sol, si penché soit-il.
    */
+  function table(S, t, x, z, cap, T) {
+    var C = cos(cap * RAD), N = sin(cap * RAD), H = S.hauteur(x, z) + t.b, p = nb(t.plat, 1) / 2, d = p + t.c / 2;
+    function bas(d) { var m = 1e9, e; for (e = -0.5; e <= 0.5; e += 0.25) m = min(m, S.hauteur(x + N * d + C * t.a * e, z - C * d + N * t.a * e)); return m - 0.03; }
+    function piece(genre, d, l, y, c) { T.push({ genre: genre, x: x + N * d, y: y, z: z - C * d, cap: (c % 360 + 360) % 360, a: t.a, b: H - y, c: l, nature: t.nature }); }
+    piece('rampe', -d, t.c, bas(-p - t.c), cap); if (p > 0) piece('bloc', 0, 2 * p + 0.04, bas(0), cap); piece('rampe', d, t.c, bas(p + t.c), cap + 180);
+  }
   function poser(S, L, l, poses) {
     var i, t, o = {}, c, T = [], k;
     for (i = 0; i < l.length; i++) {
       t = l[i]; c = nb(t.cap, 0);
       if (t.s !== undefined) { L.en(t.s < 0 ? L.long + t.s : t.s, o); c += o.cap; o.x += cos(o.cap * RAD) * nb(t.e, 0); o.z += sin(o.cap * RAD) * nb(t.e, 0); } else { o.x = S.x0 + t.p[0]; o.z = S.z0 + t.p[1]; }
+      if (t.genre === 'table') { table(S, t, o.x, o.z, c, T); continue; }
       k = t.forme ? roche(S, t.forme) : -1;
-      T.push({ genre: t.forme ? (k < 0 ? 'dome' : 'forme') : t.genre, x: o.x, y: S.hauteur(o.x, o.z) + nb(t.dy, 0), z: o.z, cap: (c % 360 + 360) % 360, a: t.a, b: t.b, c: t.c, forme: k, nature: t.nature });
+      T.push({ genre: t.forme ? (k < 0 ? 'dome' : 'forme') : t.genre, x: o.x, y: S.hauteur(o.x, o.z, L ? L.haut : undefined) + nb(t.dy, 0), z: o.z, cap: (c % 360 + 360) % 360, a: t.a, b: t.b, c: t.c, forme: k, nature: t.nature });
     }
     for (i = 0; i < T.length; i++) poses.push(S.poser(T[i]));
   }
@@ -891,7 +903,7 @@
     var poses = [], fins = [], px = 0, pz = 0, neuf = true, horloge = 0, tHors = 0, tPiste = 0, tArret = 0, tRecul = 0, dRecul = 0, enRecul = false, tRacle = 0, tLeve = 0, tChoc = 0, tDuree = 0, tEtape = 0, aide = false, sArret = 0, dehors = false, immobile = false, PI = {}, PV = {}, quand = -99, dernier = '', boite = null, DES = [], ZERO = [0, 0], MSG = { texte: '', ton: '', duree: 0 }, vu = 0, contact = 0;
 
     /* ---- la ligne, les obstacles posés, les passages */
-    if (D.ligne) L = ligne(S, D.ligne);
+    if (D.ligne) { L = ligne(S, D.ligne); L.haut = D.pont ? 1e9 : undefined; }      /* sans altitude, le sol rend la rivière, sous le tablier : juste pour qui passe dessous */
     if (D.objets) poser(S, L, D.objets, poses);
     s = 0;
     for (i = 0; L && i < D.etapes.length; i++) {

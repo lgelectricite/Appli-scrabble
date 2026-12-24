@@ -139,6 +139,16 @@ function regles() {
   S = QS.essai({ nature: 6 }); fiche({ objets: [{ genre: 'rondin', s: 20, e: 0, cap: 0, a: 3, b: 0.2 }, { forme: 'dalle', s: 40, e: 0, cap: 0, a: 2, b: 0.4, c: 1.5, nature: 0 }] }); M = QM.creer('essai', S, {}); delete DEFS.essai; h = [S.hauteur(0, -20), S.hauteur(0, -40)]; M.detruire();
   verifie(h[0] > 0.2 && h[1] > 0.2 && S.hauteur(0, -20) === 0 && S.hauteur(0, -40) === 0, 'les obstacles posés disparaissent avec elle', h.map(function (x) { return f(x * 100, 0) + ' cm'; }).join(', '));
 
+  /* la bosse à sauter, sur un sol penché : on y monte, on en descend, sans marche nulle part */
+  S = QS.essai({ hauteur: function (x, z) { return 0.05 * x - 0.04 * z; }, nature: 6 }); fiche({ objets: [{ genre: 'table', s: 30, a: 2.6, b: 0.75, c: 5, plat: 1, nature: 6 }] }); M = QM.creer('essai', S, {}); delete DEFS.essai;
+  for (h = [0, 0], k = -7; k < 7; k += 0.05) for (m = -1; m <= 1; m += 0.5) { d = S.hauteur(m, -30 + k) - 0.05 * m + 0.04 * (-30 + k); h[0] = Math.max(h[0], d); h[1] = Math.max(h[1], Math.abs(S.hauteur(m, -30 + k + 0.05) - S.hauteur(m, -30 + k))); } M.detruire();
+  verifie(h[0] > 0.7 && h[0] < 0.95 && h[1] < 0.10 && S.hauteur(0, -30) === 0.04 * 30, 'une bosse à sauter : posée sur la pente, sans marche au pied ni au sommet', f(h[0] * 100, 0) + ' cm, la plus haute arête ' + f(h[1] * 100, 0) + ' cm');
+
+  /* un pont : dessous, les portes sont dans le lit ; dessus, sur le tablier */
+  d = { hauteur: function (x, z) { return z > -20 || z < -80 ? 6 : 0; }, nature: 6, ponts: [{ nom: 'essai', x1: 0, z1: -20, y1: 6, x2: 0, z2: -80, y2: 6, largeur: 5 }] };
+  h = [false, true].map(function (p) { var M = partie({ pont: p }, d), y = M.zones[0].y; M.detruire(); return y; });
+  verifie(h[0] === 0 && Math.abs(h[1] - 6) < 0.05, 'un pont : la fiche dit si l’on passe dessus, et les portes s’y posent', 'dessous ' + f(h[0]) + ' m, dessus ' + f(h[1]) + ' m');
+
   /* la reprise, avec une vraie machine */
   M = partie(); S = M.S; v = QP.creer('sanglier', S, { x: 0, z: 0, cap: 0 }); k = papier(0, 0); mene(M, k, 0, -13, 4); r = M.reprise; v.x = 6; v.z = -40; M.reprendre(v); for (h = {}, m = 0; m < 60; m++) { QP.aider(v, { direction: 0, gaz: 0, freins: 0, mode: '4rm', gamme: 'H', penche: { avant: 0, cote: 0 } }, { niveau: 'assiste' }, DT, h); QP.pas(v, h, DT); }
   verifie(Math.abs(v.x - r.x) < 0.3 && Math.abs(v.z - r.z) < 0.5 && v.auSol === 4 && Math.abs(v.vitesse) < 0.2 && M.n.reprises === 1 && M.penalites === 0 && M.passage === 1, 'la reprise repose la machine au dernier passage, sans rien reprendre d’autre');
@@ -246,11 +256,12 @@ function chapitre(nom) {
   titre('Le conducteur simulé : ' + nom);
   return suite(ids, function (id) {
     return O.jouer(id, {}).then(function (B) {
-      var t = B.temps, r = QM.TEMPS[id] || 0, faux = [], q = B.objectifs.filter(function (o) { return o.tenu !== true; }).map(function (o) { return o.texte; }); T += B.calcul;
+      var bosses = (DEFS[id].objets || []).filter(function (o) { return o.genre === 'table'; }), t = B.temps, r = QM.TEMPS[id] || 0, faux = [], q = B.objectifs.filter(function (o) { return o.tenu !== true; }).map(function (o) { return o.texte; }); T += B.calcul;
       if (B.etat !== 'gagne') faux.push('pas au bout, ' + f(B.distance, 0) + ' m' + (B.cause ? ' : ' + B.cause : '')); else if (q.length) faux.push('étoile perdue : ' + q.join(', '));
       if (B.reprises) faux.push(B.reprises + ' reprise(s)'); if (B.n.tonneaux) faux.push('renversé');
+      if (B.sauts.length < bosses.length) faux.push('une bosse à sauter, et il ne décolle pas');
       if (!r) faux.push('aucun temps de référence'); else if (t > r * 1.08) faux.push('plus lent que l’or (' + f(r * 1.08) + ' s)'); else if (t < r * 0.85) faux.push('bien plus rapide que le temps retenu (' + r + ' s) : recaler');
-      verifie(!faux.length, id + ' : ' + f(t) + ' s, ' + B.distance + ' m, étoiles ' + B.etoiles.join(''), faux.length ? faux.join(' ; ') : 'or ' + f(r * 1.08) + ', ' + f(B.vmax, 0) + ' km/h au plus, penche de ' + f(Math.abs(B.penche), 0) + '°');
+      verifie(!faux.length, id + ' : ' + f(t) + ' s, ' + B.distance + ' m, étoiles ' + B.etoiles.join(''), faux.length ? faux.join(' ; ') : 'or ' + f(r * 1.08) + ', ' + f(B.vmax, 0) + ' km/h au plus, penche de ' + f(Math.abs(B.penche), 0) + '°' + (bosses.length ? ', sauts de ' + B.sauts.map(function (s) { return f(s[1]); }).join(' et ') + ' m' : ''));
     });
   }).then(function () { console.log('       ' + f(T, 0) + ' s de calcul'); });
 }

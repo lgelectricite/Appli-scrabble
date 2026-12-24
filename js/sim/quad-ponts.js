@@ -370,13 +370,13 @@
     '  alb = vec3( 0.178, 0.178, 0.172 ) * m.c * ( 0.90 + 0.20 * br.w ) * ( 1.0 - 0.10 * ( 0.5 + 0.5 * cos( ( u.y - uPontE.x ) * 3.40 ) ) ); alb = mix( alb, vec3( 0.56, 0.56, 0.53 ), l ); alb = mix( alb, vec3( 0.30, 0.30, 0.29 ), j * 0.8 ); alb *= 1.0 - 0.7 * pTrait( abs( jl - uPontD.x * 0.5 ) - uPontD.x * 0.5 + 4.1, 0.02, fu ); pente = m.s * 0.8 * ( 1.0 - l );',
     '}',
     /* vieille chaussée : le goudron sous la poussière et les graviers, deux traces plus nettes */
-    'else if ( ma == 4 ) { float tr = smoothstep( 0.55, 0.15, abs( abs( u.y ) - 0.75 ) ), gr = smoothstep( 0.18, 0.80, br.w * 0.5 + bg.x * 0.40 + bg.z * 0.2 + 0.40 * smoothstep( 1.0, 2.2, abs( u.y ) ) - 0.28 * tr ); alb = mix( vec3( 0.232, 0.224, 0.204 ) * ( 0.88 + 0.24 * bg.x ) * mix( vec3( 1.0 ), m.c, 0.35 ), vec3( 0.315, 0.292, 0.240 ) * m.c, gr ); pente = m.s * gr; pCreux = mix( 1.0, 0.4 + 0.6 * m.a, gr ); }',
+    'else if ( ma == 4 ) { float tr = ( 1.0 - smoothstep( 0.15, 0.55, abs( abs( u.y ) - 0.75 ) ) ), gr = smoothstep( 0.18, 0.80, br.w * 0.5 + bg.x * 0.40 + bg.z * 0.2 + 0.40 * smoothstep( 1.0, 2.2, abs( u.y ) ) - 0.28 * tr ); alb = mix( vec3( 0.232, 0.224, 0.204 ) * ( 0.88 + 0.24 * bg.x ) * mix( vec3( 1.0 ), m.c, 0.35 ), vec3( 0.315, 0.292, 0.240 ) * m.c, gr ); pente = m.s * gr; pCreux = mix( 1.0, 0.4 + 0.6 * m.a, gr ); }',
     'else if ( ma == 5 ) { alb = vec3( 0.265, 0.280, 0.275 ) * ( 0.85 + 0.30 * bg.x ); }',
     /* béton clair des corniches et des trottoirs : panneaux de deux mètres */
     'else { float jp = pTrait( ( fract( u.x / 2.0 ) - 0.5 ) * 2.0, 0.007, fu ) * ( 1.0 - smoothstep( 0.05, 0.16, fu ) ); alb = vec3( 0.440, 0.410, 0.345 ) * mix( vec3( 1.0 ), m.c, 0.38 ) * ( 0.86 + 0.28 * br.w ) * ( 1.0 - 0.55 * jp ); pente = m.s * 0.45; }',
     /* ce qui coule : noir de mousse sous les arêtes, blanc de calcaire sous les voûtes et la dalle */
     'if ( ma < 3 || ma == 6 ) {',
-    '  float fi = ma < 2 ? smoothstep( 0.64, 0.94, bf.z * 0.55 + bf.x * 0.55 ) : smoothstep( 0.52, 0.86, bf.z * 0.55 + bf.x * 0.55 ), lg = 0.5 + 3.6 * bf.y * bf.y, co = fi * exp( - sous / lg ) * smoothstep( 13.0, 9.0, sous ) * ( ma == 6 ? 0.45 : ma < 2 ? 0.55 : 0.80 ); alb = mix( alb, vec3( 0.070, 0.068, 0.058 ) + alb * 0.18, co );',
+    '  float fi = ma < 2 ? smoothstep( 0.64, 0.94, bf.z * 0.55 + bf.x * 0.55 ) : smoothstep( 0.52, 0.86, bf.z * 0.55 + bf.x * 0.55 ), lg = 0.5 + 3.6 * bf.y * bf.y, co = fi * exp( - sous / lg ) * ( 1.0 - smoothstep( 9.0, 13.0, sous ) ) * ( ma == 6 ? 0.45 : ma < 2 ? 0.55 : 0.80 ); alb = mix( alb, vec3( 0.070, 0.068, 0.058 ) + alb * 0.18, co );',
     '  float ne = smoothstep( 0.60, 0.80, br.z * 0.45 + br.w * 0.60 ) * smoothstep( 0.0, 1.0, np.y * 0.5 + 0.55 ); alb *= 1.0 - ( ma < 2 ? 0.22 : 0.30 ) * ne;',
     '  if ( np.y < - 0.55 ) { float su = smoothstep( 0.66, 0.90, bg.y * 0.45 + br.x * 0.62 ); alb = mix( alb, vec3( 0.52, 0.50, 0.44 ) * ( 0.8 + 0.4 * bg.x ), su * 0.42 ); alb *= 1.0 - 0.38 * smoothstep( 0.55, 0.85, br.w * 0.6 + bg.z * 0.4 ); }',
     '}',
