@@ -112,23 +112,23 @@ function installe(source) {
     return R;
   });
   /* incliné ou au doigt, gaucher ou droitier, avec ou sans pédale de gaz, au volant ou de près : panneaux, boutons et pédales ne se recouvrent jamais */
-  /* cas : 'voix', 'message' ou les deux, avec les phrases les plus longues ; sur un écran étroit, l’une s’efface devant l’autre */
+  /* cas : 'voix', 'message' ou les deux, avec les phrases les plus longues ; sur un écran étroit, l’une s’efface devant l’autre. « bulle » : le mot posé près du frein, « palettes » : la boîte manuelle */
   const tenues = cas => p.evaluate(async cas => {
-    const j = GG.sim.test.jeu(), R = [], mot = j.H.toast; j.H.toast = () => false;      /* pendant la mesure, le jeu ne glisse pas un message à lui */
+    const j = GG.sim.test.jeu(), R = [], mot = j.H.toast, geste = j.H.geste; j.H.toast = () => false; j.H.geste = () => {};      /* pendant la mesure, le jeu ne glisse pas un message à lui */
     const met = (i, g, a, v) => { j.R.inclinaison = i; j.R.gaucher = g; j.P.regl.autoGaz = a; j.cmd.regler({ inclinaison: i, gaucher: g }); j.cmd.pedale('gaz', !a); j.K.choisir(v); j.H.place(); j.dessiner(0); };
     const voit = x => { for (let y = x; y && y.id !== 'sim-plein'; y = y.parentElement) { const s = getComputedStyle(y); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false; } return true; };
     await window.DeviceOrientationEvent.requestPermission();
     for (const i of [true, false]) for (const g of [false, true]) for (const a of [false, true]) for (const v of ['conducteur', 'proche']) {
       met(i, g, a, v); j.H.vider(); if (/voix/.test(cas)) j.H.voix('Marcel', 'De la gare, un sentier grimpe jusqu’au village. Nietzsche y montait à pied, et il dit y avoir composé un morceau de son Zarathoustra. Moi, j’y perdais surtout mon souffle.');
-      j.H.maj(0.11); if (/message/.test(cas)) mot('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal');
+      j.H.maj(0.11); geste(/bulle/.test(cas) ? 'frein' : a ? '' : 'gaz', /bulle/.test(cas) ? 'Appuyez de nouveau\u00a0: elle recule' : a ? '' : 'Appuyez pour avancer'); if (/palettes/.test(cas)) { j.cmd.montrer('monter', !a); j.cmd.montrer('descendre', !a); j.H.classe('palettes', !a); } if (/message/.test(cas)) mot('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal');
       await new Promise(ok => setTimeout(ok, 420)); document.querySelector('.vj-vite b').textContent = '108';
-      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-toast, .vj-vite, .vj-plan.on, .vj-jauges > div, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || 'jauge', b: x.getBoundingClientRect() })).filter(x => x.b.width);
+      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-toast, .vj-vite, .vj-plan.on, .vj-jauges > div, .vj-geste.on span, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || (x.closest('.vj-geste') ? 'bulle' : 'jauge'), b: x.getBoundingClientRect() })).filter(x => x.b.width);
       L.forEach((c, n) => L.slice(n + 1).forEach(d => {
         const l = Math.min(c.b.right, d.b.right) - Math.max(c.b.left, d.b.left), h = Math.min(c.b.bottom, d.b.bottom) - Math.max(c.b.top, d.b.top);
         if (l > 2 && h > 2) R.push([innerWidth, cas, i ? 'incliné' : 'au doigt', g ? 'gaucher' : 'droitier', a ? 'sans gaz' : 'gaz', v, ':', c.n, '/', d.n, Math.round(l) + '×' + Math.round(h)].join(' '));
       }));
     }
-    j.H.toast = mot; j.H.vider(); met(false, false, false, 'conducteur'); return R;
+    j.H.toast = mot; j.H.geste = geste; geste('', ''); j.H.vider(); met(false, false, false, 'conducteur'); return R;
   }, cas);
   const VOITURE = async (reglages) => {
     await p.evaluate(r => { const m = {}; 'cles marche creneau oeufs boulanger taxi glaces noces album cap goutte cinema guide sprint dixsept gomme cones cousin orage freins lune reserve rochers bateau regularite tour'.split(' ').forEach(x => { m[x] = { e: [1, 0, 0], s: 100, t: 100, n: 1 }; }); localStorage.setItem('gg-voiture', JSON.stringify({ m: r.neuf ? {} : m, reglages: Object.assign({ qualite: 'eco', commande: 'doigt', essaiFait: true }, r.reglages || {}), libre: {} })); }, reglages);
@@ -142,7 +142,7 @@ function installe(source) {
   }
   async function demarre() {
     await p.locator('[data-a="demarrer"]').last().click();
-    await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
+    await p.waitForFunction(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'))); // un booléen : une poignée sur l’écran garderait toute la partie en mémoire
     if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="demarrer"]', { timeout: 240000 }); await p.locator('[data-a="demarrer"]').last().click(); }
     await p.waitForFunction(() => GG.sim.test && GG.sim.test.etat && GG.sim.test.etat() && GG.sim.test.etat().mission, null, { timeout: 180000 });
   }
@@ -274,8 +274,21 @@ function installe(source) {
   await dessine(false); l = (await tenues('voix')).concat(await tenues('message'));
   const taille = (l, h) => cdp.send('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
   await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('voix et message')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
+  /* boîte manuelle, de nuit : quatre boutons en haut, deux palettes contre la pédale, et la bulle du frein */
+  await quitte(); await VOITURE({ reglages: { niveau: 'normal', boite: 'manuelle' } }); await choisis('lune'); await demarre(); await phase('route'); await dessine(false);
+  l = l.concat(await tenues('voix, bulle, palettes')); await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('message, bulle, palettes')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
   await dessine(true); check('dans les seize tenues, petit et grand iPhone : voix, message, vitesse, jauges, plan, boutons et pédales ne se recouvrent pas', l.length === 0, l);
   await quitte();
+
+  /* ---------- les pédales et les palettes ---------- */
+  console.log('--- Se garer quand on ne fait que tourner ---');
+  await VOITURE({ reglages: { autoGaz: true, boite: 'manuelle' } }); await choisis('creneau'); await demarre(); await phase('route');
+  const la = () => p.evaluate(() => { const vu = s => [...document.querySelectorAll(s)].some(x => x.getBoundingClientRect().width > 0 && getComputedStyle(x).visibility !== 'hidden'); return { gaz: vu('.sim-pedale.gaz'), plus: vu('.sim-cmd [data-id="monter"]'), moins: vu('.sim-cmd [data-id="descendre"]') }; });
+  s = await la(); check('se garer rend la pédale de gaz à qui ne fait que tourner', s.gaz && !s.plus && !s.moins, s);
+  f = await etat(); await p.evaluate(() => GG.sim.test.commander(() => ({ direction: 0, gaz: 0.6, freins: 0, freinMain: 0 }))); s = await avance(2); check('… et la voiture lui obéit', Math.hypot(s.x - f.x, s.z - f.z) > 1, [s.x - f.x, s.z - f.z, s.vitesse, s.rapport]);     // sur un parking, pas de « distance sur la route » : on mesure le chemin fait
+  await p.evaluate(() => GG.sim.test.commander(null)); await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause');
+  await p.locator('.vj-pause [data-a="auto:non"]').click(); await p.locator('.vj-pause [data-a="niveau:normal"]').click(); await p.locator('.vj-pause [data-a="reprendre"]').click(); await p.waitForSelector('.vj-pause', { state: 'detached' });
+  await avance(0.2); s = await la(); check('conduite « Normale », boîte manuelle : les deux palettes arrivent en route', s.gaz && s.plus && s.moins, s); await quitte();
 
   /* ---------- la balade ---------- */
   console.log('--- La balade ---');
@@ -304,7 +317,7 @@ function installe(source) {
     await p.click('.game-tile[data-g="voiture"]:visible'); await choisis('cles'); await demarre(); await phase('route'); await avance(3); s = await etat();
     check('voiture, tour ' + (tour + 1), s.mission === 'cles' && s.surRoute, s.mission); await quitte(); await accueil();
     await p.click('.game-tile[data-g="avion"]:visible'); await p.waitForSelector('.az-mission[data-v="envol"]'); await p.click('.az-mission[data-v="envol"]'); await p.waitForSelector('[data-a="decoller"]'); await p.click('[data-a="decoller"]');
-    await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
+    await p.waitForFunction(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'))); // un booléen : une poignée sur l’écran garderait toute la partie en mémoire
     if (await p.locator('[data-a="telecharger"]').count()) { await p.click('[data-a="telecharger"]'); await p.waitForSelector('[data-a="decoller"]', { timeout: 240000 }); await p.click('[data-a="decoller"]'); }
     await p.waitForFunction(() => GG.sim.test && GG.sim.test.etat && GG.sim.test.etat() && GG.sim.test.etat().avion, null, { timeout: 180000 }); await avance(3); s = await etat();
     check('avion, tour ' + (tour + 1), s.mission === 'envol', s.mission); await quitte(); await accueil(); f = await fuites(); check('rien ne reste', propre(f, toiles), f); mem.push(await memoire());

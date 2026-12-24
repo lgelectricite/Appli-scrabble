@@ -32,9 +32,10 @@ let m2 = JP.joue(par.marche, { profil: 'moyen', graine: 1 });
 check('« Jour de marché » dans la circulation : menée au bout', m2.P.fini === 'gagne' && m2.P.remises === 0, [m2.P.fini, m2.P.remises, Math.round(m2.t)]);
 check('jamais une personne parmi les obstacles', m2.personnes === 0 && m2.pris > 500, [m2.personnes, m2.pris]);
 /* le cycliste de la mission compte comme les autres : le guide laisse la place, l’étoile du mètre se gagne en conduisant bien */
+const metre = b => b.details.find(d => /cycliste/.test(d.txt));
 [['enfant', true], ['debutant', false], ['moyen', false]].forEach(([profil, auto]) => {
   const x = JP.joue(par.marche, { profil, autoGaz: auto, graine: 2 }), a = x.P.g.acteurs.find(q => q.role === 'cycliste');
-  check('le cycliste du marché, ' + profil + ' en « Assistée » : à ' + (a.passe ? a.ecart.toFixed(2) + ' m' : 'rester derrière'), x.P.fini === 'gagne' && a.passe && a.ecart >= 0.95 && x.b.details[1].ok, [x.P.fini, a.passe, a.ecart, x.b.details[1]]);
+  check('le cycliste du marché, ' + profil + ' en « Assistée » : à ' + (a.passe ? a.ecart.toFixed(2) + ' m' : 'rester derrière'), x.P.fini === 'gagne' && a.passe && a.ecart >= 0.95 && metre(x.b).ok, [x.P.fini, a.passe, a.ecart, metre(x.b)]);
 });
 let m3 = JP.joue(par.orage, { profil: 'enfant', autoGaz: true, graine: 5 });
 check('« Orage » : les rochers se contournent, même en ne faisant que tourner', m3.P.fini === 'gagne' && m3.P.chocs === 0, [m3.P.fini, m3.P.chocs, Math.round(m3.t)]);
@@ -88,6 +89,55 @@ check('la route continue devant soi, et le carnet compte les rues', P.v.distance
 C.replacer(P.v, { x: belle.x, y: belle.y, z: belle.z, cap: belle.cap, q: 0, vitesse: 0 }); l = tourne(P, 2, { direction: 0, gaz: 0, freins: 1 });
 check('s’arrêter devant la vue : une carte postale', l.indexOf('carte') >= 0 && P.cartes.length === 1, [l, P.cartes]);
 
+/* une balade ne finit jamais dans une rue fermée : la route annoncée continue toujours, depuis chaque lieu ; et qui s’y engage exprès repart dans l’autre sens */
+const genent = [];
+const partout = lieux.map(q => {
+  const Q = partie(Object.assign({}, balade, { depart: { lieu: q.id } }), { lieux }).fil, S = r.nouveau(), l = [];
+  for (let m = 4; m < Q.long - 4; m += 2) {                                          // le milieu de la voie, et ce qu’il y a autour
+    Q.lire(m, S); const w = Q.voie(m, 0).d, x = S.x - S.tz * w, z = S.z + S.tx * w, n = r.contacts(x, z, S.y, 1.2, l);
+    for (let i = 0; i < n; i++) { const o = l[i], dx = o.bx - o.ax, dz = o.bz - o.az, h = Math.max(0, Math.min(1, ((x - o.ax) * dx + (z - o.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(o.ax + dx * h - x, o.az + dz * h - z) < 0.85) genent.push([q.id, Math.round(m), o.type]); }
+  }
+  return [q.id, Q.mur, Math.round(Q.long)];
+});
+check('de tous les lieux, la route proposée continue sur trois kilomètres', partout.length > 40 && partout.every(q => !q[1] && q[2] >= 3000), partout.filter(q => q[1] || q[2] < 3000));
+check('… et sa voie est libre d’un bout à l’autre : ni voiture garée, ni mur, ni poteau', genent.length === 0, genent.slice(0, 5));
+function conduit(P, s, o) {                                                          // suit la route annoncée ; pédales au conducteur, ou à la voiture
+  const S = r.nouveau(), k2 = { direction: 0, gaz: 0, freins: 0, freinMain: 0 }, l = []; let km = 0, plusCourt = 1e9;
+  for (let t = 0; t < s && !(o && o.jusque && o.jusque(P)); t += dt) {
+    const Q = P.fil, v = P.v; Q.lire(Math.min(Q.long, P.q + 5 + v.vitesse * 0.75), S); const w = Q.voie(Math.min(Q.long, P.q + 5), 0).d, a = Math.atan2(S.x - S.tz * w - v.x, -(S.z + S.tx * w - v.z)) * 180 / Math.PI;
+    k2.direction = Math.max(-1, Math.min(1, (((a - v.cap) % 360 + 540) % 360 - 180) / 26)); k2.gaz = o && o.auto ? 0 : v.vitesse < Math.min(9, P.limite || 9) ? 0.5 : 0; km += Math.abs(v.vitesse) * dt; if (t > 3) plusCourt = Math.min(plusCourt, Q.long - P.q);
+    P.pas(dt, k2); P.evenements.forEach(e => l.push(e.t + (e.cause ? ':' + e.cause : ''))); P.evenements.length = 0;
+  }
+  return { l, km, plusCourt };
+}
+[['col-eze', true], ['port-nice', false]].forEach(([lieu, auto]) => {
+  const Q = partie(Object.assign({}, balade, { voiture: 'pitchoun', depart: { lieu } }), { voiture: 'pitchoun', lieux, reglages: { niveau: 'assiste', autoGaz: auto } }), x = conduit(Q, 150, { auto });
+  check('balade depuis ' + lieu + (auto ? ', sans toucher aux pédales' : '') + ' : jamais bloqué, toujours de la route devant', Q.remises === 0 && x.km > 900 && x.plusCourt > 600, [Q.remises, Math.round(x.km), Math.round(x.plusCourt), x.l.filter(e => /remis|impasse/.test(e))]);
+});
+const fermee = r.fermees().find(q => { const c = q.t * 2 + (q.u > 5 ? 0 : 1); return r.troncon(q.t).long > 60 && r.permis(c) && !r.vivant(c); });
+[true, false].forEach(auto => {
+  const T3 = r.troncon(fermee.t), bout = fermee.u > 5, u = bout ? fermee.u - 50 : fermee.u + 50, S = r.lire(fermee.t, u, r.nouveau()), cap = bout ? S.cap : S.cap + 180;
+  const Q = partie(Object.assign({}, balade, { voiture: 'pitchoun', depart: { t: fermee.t, u } }), { voiture: 'pitchoun', lieux, reglages: { niveau: 'assiste', autoGaz: auto } });
+  Q.reposer({ x: S.x, y: S.y, z: S.z, cap, q: 0 }); Q.fil = null; const dedans = partie(Object.assign({}, balade, { depart: { t: fermee.t, u } }), { lieux });
+  check('rue fermée (' + (T3.rue || 'sans nom') + ') : on n’en part que par le côté ouvert', !dedans.fil.mur, dedans.fil.mur);
+  Q.fil = r.parcours([fermee.t * 2 + (bout ? 0 : 1)], u); Q.fil.mur = true; Q.fil.depuis = 0;
+  const x = conduit(Q, 30, { auto, jusque: P2 => P2.remises > 0 }), y = conduit(Q, 40, { auto });
+  check('… engagé dedans' + (auto ? ', sans pédales' : '') + ' : prévenu, arrêté avant la barrière, et reparti dans l’autre sens', x.l.indexOf('impasse') >= 0 && x.l.indexOf('remis:impasse') > x.l.indexOf('impasse') && Q.chocs === 0 && Q.remises === 1 && y.km > 150 && !Q.fil.mur, [x.l.filter(e => /remis|impasse|choc/.test(e)), Q.chocs, Q.remises, Math.round(y.km)]);
+});
+
+/* ============ dans la pente, sans toucher à rien ============ */
+console.log('--- À l’arrêt dans la pente ---');
+[['normal', 'manuelle'], ['normal', 'auto'], ['realiste', 'manuelle'], ['realiste', 'auto']].forEach(([niveau, boite]) => {
+  const Q = partie(par.sprint, { reglages: { niveau, boite } }), x0 = Q.v.x, z0 = Q.v.z; tourne(Q, 12);
+  const calme = Math.hypot(Q.v.x - x0, Q.v.z - z0); tourne(Q, 2.5, { direction: 0, gaz: 0.8, freins: 0 });
+  check(niveau + ', boîte ' + boite + ' : elle attend son conducteur, puis part', calme < 0.3 && Q.v.vitesse > 4, [calme, Q.v.vitesse]);
+});
+/* « Je ne fais que tourner » : la voiture garde les pédales sur la route, et les rend pour se garer */
+let G2 = partie(par.creneau, { reglages: { niveau: 'assiste', autoGaz: true } }); tourne(G2, 0.5);
+check('se garer : les pédales reviennent au conducteur', G2.regl.autoGaz === false);
+G2 = partie(par.cles, { reglages: { niveau: 'assiste', autoGaz: true } }); tourne(G2, 0.5);
+check('… et la voiture les garde sur la route', G2.regl.autoGaz === true);
+
 /* ============ le fantôme ============ */
 console.log('--- Le fantôme ---');
 const F = VJ.fantome;
@@ -98,6 +148,87 @@ pts.forEach(q => { L.maj(q[0], { x: 0, y: 0, z: 0 }, dt); pire = Math.max(pire, 
 check('le passage relu colle au vrai à 60 cm, 3° et un dixième de seconde près', sp.P.fini === 'gagne' && pts.length > 10 && pire < 0.6 && pireC < 3 && pireE < 0.1, [pire, pireC, pireE, pts.length]);
 check('un passage tient en ' + Math.round(f.s.length / 1024) + ' Ko', f.s.length < 30000);
 check('on garde le meilleur', F.garde('sprint', f) && !F.garde('sprint', Object.assign({}, f, { t: f.t + 1 })) && F.garde('sprint', Object.assign({}, f, { t: f.t - 1 })) && F.lit('sprint').t === f.t - 1 && F.lit('cles') === null);
+
+/* ============ un tournant manqué, puis on recommence ============ */
+console.log('--- Un tournant manqué, puis on recommence ---');
+const CM = require('./outils/conducteur-missions.js'), I = global.GG.sim.inclinaison || require(path.join(ROOT, 'js/sim/inclinaison.js')), loin = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+/* on conduit jusqu’à `q`, on se retrouve dans une rue voisine, à contre-itinéraire : « Nouvel itinéraire » */
+function manque(M, q, apres) {
+  const o = { route: r, mission: M, voiture: M.voiture, reglages: { niveau: 'assiste' }, graine: 2, trafic: false }, P = VJ.partie(o), f2 = CM.conduis({ partie: P, mission: M, route: r, profil: 'moyen', graine: 2, niveau: 'assiste', inclinaison: I }), Q0 = P.g.parcours, codes = {}, s = r.nouveau();
+  let garde = null, ok = false, t = 0;
+  Q0.codes.forEach(c => { codes[c >> 1] = 1; }); P.partir();
+  for (; t < 300 && P.q < q; t += dt) { P.pas(dt, f2(dt)); P.evenements.length = 0; }
+  garde = P.g.passage();
+  for (let q2 = P.q + apres; q2 < Q0.long - 150 && !ok; q2 += 40) {
+    const c = Q0.lire(q2, r.nouveau()); let pose = null;
+    for (let k = 0; k < r.stats().troncons && !pose; k++) {
+      if (codes[k]) continue; const T2 = r.troncon(k); if (!T2 || T2.long < 60 || !r.permis(k * 2)) continue;
+      r.lire(k, T2.long / 2, s); if (Math.hypot(s.x - c.x, s.z - c.z) < 90 && Math.abs(s.y - c.y) < 15 && Q0.proche(s.x, s.z, s.y, r.nouveau(), {}).dist > 18) pose = { x: s.x, y: s.y, z: s.z, cap: s.cap, q: 0, vitesse: 4 };
+    }
+    if (!pose) continue; C.replacer(P.v, pose);
+    for (let u = 0; u < 12 && !ok; u += dt) { P.pas(dt, { direction: 0, gaz: 0.35, freins: 0 }); P.evenements.forEach(e => { if (e.t === 'replanifie') ok = true; }); P.evenements.length = 0; }
+  }
+  return { o, P, Q0, garde, ok };
+}
+{
+  const x = manque(par.marche, 90, 300), P = x.P, ici = { x: P.v.x, z: P.v.z };
+  check('un nouvel itinéraire part de la voiture, celui de la mission reste à part', x.ok && P.g.parcours !== x.Q0 && P.g.origine === x.Q0 && P.g.parcours.proche(ici.x, ici.z, P.v.y, r.nouveau(), {}).dist < 25, x.ok);
+  const n = VJ.partie(Object.assign({}, x.o, { graine: 7, parcours: P.g.origine }));
+  check('« Recommencer » repart du vrai départ', loin(n.depart, P.depart) < 1 && n.g.parcours.long === x.Q0.long, [loin(n.depart, P.depart), n.g.parcours.long, x.Q0.long]);
+  const e2 = P.g.emporter(P.v), coupe = VJ.partie(Object.assign({}, x.o, { graine: 5, reprise: JSON.parse(JSON.stringify(e2)) }));
+  check('l’image s’est coupée après le détour : on reprend où l’on était', loin(coupe.depart, ici) < 30, [loin(coupe.depart, ici), e2 && e2.q]);
+  const g2 = P.g.passage(), p2 = P.g.reprendre(P.v);
+  check('« Dernier passage » ramène au dernier passage', g2 && loin(p2, g2) < 15 && P.g.parcours === x.Q0, [g2 && loin(p2, g2), g2 && g2.etape]);
+  /* l’image se coupe derrière le cycliste, puis après l’avoir doublé : il est devant, puis il est passé, et l’étoile du mètre reste gagnée */
+  let suit = null, passe = null; const lit = Q => Q.g.bilan().details.find(d => /cycliste/.test(d.txt)).valeur;
+  JP.joue(par.marche, { profil: 'enfant', autoGaz: true, graine: 1, chaque: Q => {      // le guide laisse toujours le mètre : la suite n’en dépend pas
+    const a = Q.g.acteurs.find(y => y.role === 'cycliste'); if (!a) return;
+    if (!suit && !a.passe && a.v > 2 && a.q - Q.q < 30 && a.q - Q.q > 6) suit = { r: Q.g.emporter(Q.v), q: Q.q };
+    if (!passe && a.passe && Q.q > a.q + 40) passe = { r: Q.g.emporter(Q.v), lu: lit(Q) };
+  } });
+  const repart = c => { const Q = VJ.partie({ route: r, mission: par.marche, voiture: 'pitchoun', reglages: { niveau: 'assiste' }, graine: 1, trafic: false, reprise: JSON.parse(JSON.stringify(c.r)) }), ev = []; Q.partir(); for (let u = 0; u < 3; u += dt) { Q.pas(dt, { direction: 0, gaz: 0, freins: 1, freinMain: 0 }); Q.evenements.forEach(e => ev.push(e.t)); Q.evenements.length = 0; } return { Q, ev, a: Q.g.acteurs.find(y => y.role === 'cycliste') }; };
+  const s1 = suit && repart(suit), s2 = passe && repart(passe);
+  check('l’image s’est coupée derrière le cycliste : il est toujours devant', s1 && s1.a.actif && !s1.a.passe && s1.a.q > s1.Q.q + 10 && s1.ev.indexOf('serre') < 0, s1 && [s1.a.q, s1.Q.q, s1.a.passe, s1.ev]);
+  check('… et après l’avoir doublé : l’étoile du mètre est gardée (' + (s2 && lit(s2.Q)) + ')', s2 && lit(s2.Q) === passe.lu && s2.ev.indexOf('serre') < 0 && s2.Q.g.compteurs.propres === 1 && !s2.Q.g.compteurs.sales, s2 && [lit(s2.Q), passe.lu, s2.ev]);
+  const no = manque(par.noces, 250, 60), file = no.P.g.acteurs.filter(a => a.role === 'convoi');
+  check('le cortège des mariés ne se dédouble pas', no.ok && file.length === par.noces.etapes.find(e => e.type === 'convoi').nombre, [no.ok, file.length]);
+}
+
+/* ============ au rendez-vous ============ */
+console.log('--- Au rendez-vous ---');
+{
+  /* quelqu’un attend sur le trottoir : il monte (le taxi), ou il regarde partir ses cageots (le marché) ; chaque réplique ne se dit qu’une fois, et le client ne parle qu’une fois à bord */
+  const suis = (M, fin) => {
+    const R = { radios: [], arret: 0, apres: 0, chaussee: 0, vus: {}, monte: -1 };
+    R.x = JP.joue(M, { profil: 'moyen', graine: 3, chaque(P) {
+      if (fin && P.temps > fin) { P.fini = P.fini || 'arret'; return; }
+      const e = M.etapes[P.g.etape], l = P.c.pietons.filter(p => p.actif && p.fixe && !p.efface), pres = l.filter(p => loin(p, P.v) < 12).length;
+      P.evenements.forEach(v => { if (v.t === 'radio') R.radios.push([+P.temps.toFixed(1), v.txt]); if (v.t === 'embarque' && R.monte < 0) { R.monte = P.temps; R.arret = R.pres; } });
+      R.pres = pres; if (R.monte >= 0 && P.temps > R.monte + 1.5 && P.temps < R.monte + 2.5) R.apres = Math.max(R.apres, pres);
+      if (e && e.type === 'livrer' && P.g.cible && pres) R.vus[Math.round(P.g.cible.q)] = 1;
+      l.forEach(p => { const s = r.proche(p.x, p.z, p.y, r.nouveau(), {}); if (Math.abs(s.d) < (s.d < 0 ? s.lg : s.ld) - 0.05) R.chaussee++; });
+    } });
+    return R;
+  };
+  const taxi = suis(par.taxi, 45), mot = par.taxi.etapes[0].dit, dits = taxi.radios.filter(q => q[1] === mot);
+  check('le client du taxi attend sur le trottoir, puis il monte', taxi.monte > 2 && taxi.arret === 1 && taxi.apres === 0 && taxi.chaussee === 0, [taxi.monte, taxi.arret, taxi.apres, taxi.chaussee]);
+  check('il ne parle qu’une fois à bord, et qu’une seule fois', dits.length === 1 && dits[0][0] >= taxi.monte - 0.1, taxi.radios);
+  const marche = suis(par.marche, 40);
+  check('le primeur, lui, reste devant ses cageots', marche.monte > 2 && marche.arret === 1 && marche.apres === 1 && marche.chaussee === 0, [marche.monte, marche.arret, marche.apres, marche.chaussee]);
+  const pain = suis(par.boulanger);
+  check('cinq portes, quelqu’un devant chacune', pain.x.P.fini === 'gagne' && Object.keys(pain.vus).length === 5 && pain.chaussee === 0, [pain.x.P.fini, pain.vus, pain.chaussee]);
+}
+
+/* ============ ce que disent les compteurs ============ */
+console.log('--- Les compteurs disent vrai ---');
+{
+  const P = VJ.partie({ route: r, mission: par.taxi, voiture: 'nacre', reglages: { niveau: 'normal' }, graine: 2 }); P.partir(); for (let i = 0; i < 30; i++) P.pas(dt, rien);
+  const A = P.g.compteurs, avant = A.respTot; P.c.evenements.push({ t: 'rouge', id: 1 }); P.pas(dt, rien);
+  check('un feu grillé se paie sur le respect de la route', A.respTot - avant > 10, [avant, A.respTot]);
+  const S0 = JP.MISSIONS.find(m => m.etapes.some(e => e.type === 'chrono' && !e.moyenne && (e.controles || []).length)), l = [];
+  JP.joue(S0, { profil: 'bon', graine: 1, chaque: Q => { Q.evenements.forEach(e => { if (e.t === 'controle') l.push(e); }); if (l.length) Q.fini = Q.fini || 'arret'; } });
+  check('« ' + S0.nom + ' », un passage sans moyenne imposée : pas d’écart inventé', l.length > 0 && l[0].ecart === undefined && l[0].temps > 1, l[0]);
+}
 
 console.log('\nTemps d’une image de calcul : ' + JP.msParImage().toFixed(3) + ' ms');
 console.log(failures ? failures + ' échec(s)' : 'Tout est bon.');

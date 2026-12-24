@@ -525,6 +525,7 @@
   var chargeVoiture = {
     // tant que l’un des deux dure, l’appli ne se recharge pas pour changer de version
     jeu: function (o) { return ch().tenir(jeu(o)); }, toutGarder: function (o) { return ch().tenir(toutGarder(o)); },
+    plein: function () { return M.plein || !!(ch().plein && ch().plein()); },
     index: index, poids: poids, pret: pret, ouvrir: ouvrir, auCalme: auCalme, etat: etat, liberer: liberer, oublier: oublier, CACHE: CACHE, AUTOS: AUTOS,
     _besoins: besoins, _commun: commun, _trace: trace, _toute: toute, _total: total, _adresse: adresse
   };

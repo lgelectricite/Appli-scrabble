@@ -2557,10 +2557,16 @@
 
     /* ---------------------------------------------------------------- route fermée */
     p.fermeture = function (l) {
-      var i2, id;
-      barrages = l ? l.slice(0, LIBRES) : [];
+      var i2, j2, id, veut = l ? l.slice(0, LIBRES) : [];
+      for (i2 = 0; i2 < LIBRES; i2++) {                            // celles qui y sont déjà ne bougent pas
+        if (!barrages[i2]) continue;
+        for (j2 = 0; j2 < veut.length && !(veut[j2].t === barrages[i2].t && Math.abs(veut[j2].u - barrages[i2].u) < 0.01); j2++);
+        if (j2 < veut.length) veut.splice(j2, 1); else { barrages[i2] = null; id = F0 + i2; if (mV[id] >= 0) liberer(id); mX[id] = 1e9; mE[id] = 3; }
+      }
       for (i2 = 0; i2 < LIBRES; i2++) {
+        if (barrages[i2]) continue;
         id = F0 + i2; if (mV[id] >= 0) liberer(id);
+        barrages[i2] = veut.shift() || null;
         if (barrages[i2]) { r.lire(barrages[i2].t, barrages[i2].u, ss); mT[id] = i2; mX[id] = ss.x; mY[id] = ss.y; mZz[id] = ss.z; mE[id] = 0; } else { mX[id] = 1e9; mE[id] = 3; }
       }
       choixX = 1e9;

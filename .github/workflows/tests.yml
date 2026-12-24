@@ -32,6 +32,8 @@ jobs:
         run: node tests/test_avion.js
       - name: Ciel d’Azur (les trente-trois missions, jouées jusqu’au bout)
         run: node tests/test_avion_missions.js
+      - name: Jeux 3D (messages courts, jamais empilés ni répétés)
+        run: node tests/test_sim_messages.js
       - name: Ciel d’Azur (pilotage en inclinant le téléphone)
         run: node tests/test_inclinaison.js
       - name: Ciel d’Azur (systèmes et pannes)

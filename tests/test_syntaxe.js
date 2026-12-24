@@ -41,5 +41,31 @@ fichiers.forEach(function (f) {
 });
 
 if (!failures) console.log('  OK  les ' + fichiers.length + ' fichiers se parsent');
+
+/*
+ * Une valeur donnée après le « return » de sa fonction ne l'est jamais : le nom existe (il est remonté en tête de la fonction), mais il vaut
+ * undefined. Les fonctions, elles, sont bien remontées : le piège ne se voit donc qu'en jouant. On se fie au retrait des lignes.
+ */
+function jamaisPosees(texte) {
+  const l = texte.split('\n'), R = {}, trouve = [];
+  l.forEach(function (x, i) {
+    const t = x.trim(), n = x.length - x.trimStart().length;
+    if (!t) return;
+    Object.keys(R).forEach(function (k) { if (+k > n) delete R[k]; });
+    if (/^\};?$/.test(t) || /^(case |default:)/.test(t)) delete R[n];
+    else if (/^return\b/.test(t)) R[n] = i + 1;
+    else if (R[n] && /^(var|let|const)\s[^;]*=/.test(t)) trouve.push('ligne ' + (i + 1) + ', après le return de la ligne ' + R[n] + ' : ' + t.slice(0, 80));
+  });
+  return trouve;
+}
+const piege = 'function a() {\n  return new Promise(function (ok) {\n    ok();\n  });\n  function b() { return x.t; }\n  var x = { t: 0 };\n}\n';
+const sain = 'function a(q) {\n  if (q) {\n    return 1;\n  }\n  var x = 2;\n  return x;\n}\nvar y = a(0);\n';
+if (jamaisPosees(piege).length !== 1 || jamaisPosees(sain).length) { failures++; console.log('  FAIL le chercheur de valeurs jamais posées ne voit plus son exemple'); }
+let perdues = 0;
+fichiers.forEach(function (f) {
+  if (/[\\/]vendor[\\/]/.test(f)) return;
+  jamaisPosees(fs.readFileSync(f, 'utf8')).forEach(function (x) { perdues++; failures++; console.log('  FAIL ' + path.relative(ROOT, f) + ' → ' + x); });
+});
+if (!perdues) console.log('  OK  aucune valeur posée après le return de sa fonction');
 console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nSyntaxe OK.');
 process.exit(failures ? 1 : 0);

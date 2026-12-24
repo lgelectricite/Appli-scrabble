@@ -72,6 +72,7 @@
   ];
 
   function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales || 0 }; }
+  function avec(m, nappe) { m.nappe = nappe; return m; }      // une nappe de brouillard, au-dessus d’une altitude
   function ciel(nom, nuages, base, visibilite, v, pluie, houle) { return { nom: nom, nuages: nuages, base: base, visibilite: visibilite, vent: v, pluie: pluie, houle: houle }; }
   function fini() { return { txt: 'Mission accomplie', test: { type: 'fini' } }; }
   function T(type, valeur, limite) { var t = { type: type, valeur: valeur }; if (limite) t.limite = limite; return t; }
@@ -104,9 +105,9 @@
       trajet: { par: ['beaulieu-fourmis', 'saint-jean-port'], apres: 45 },
       decor: { velos: [{ a: { f: 0.27 }, jusque: { f: 0.62 }, vitesse: 17, attend: 120 }] },
       etapes: [
-        { type: 'embarquer', a: { q: 70 }, long: 16, txt: 'Chargez les cageots devant le primeur.', qui: 'Le primeur', dit: 'Six kilos de citrons, tous de Menton. Serrez à droite, laissez passer, et pas de coup de frein\u00a0: ça roule, un citron.', passage: true },
+        { type: 'embarquer', colis: true, a: { q: 70 }, long: 16, txt: 'Chargez les cageots devant le primeur.', qui: 'Le primeur', dit: 'Six kilos de citrons, tous de Menton. Serrez à droite, laissez passer, et pas de coup de frein\u00a0: ça roule, un citron.', passage: true },
         { type: 'rouler', a: { f: 0.65 }, txt: 'En ville, un cycliste se double à un mètre au moins. Sinon, on reste derrière.', passage: true },
-        { type: 'arreter', a: 'saint-jean-port', long: 22, txt: 'Tante Lise vous attend devant l’étal, au port.', dit: 'L’étal, au bout du port\u00a0? Je suis celle qui fait de grands signes.' }],
+        { type: 'arreter', a: 'saint-jean-port', long: 22, attend: true, txt: 'Tante Lise vous attend devant l’étal, au port.', dit: 'L’étal, au bout du port\u00a0? Je suis celle qui fait de grands signes.' }],
       objectifs: [fini(), { txt: 'Rouler comme il faut, 95\u00a0% du trajet', test: T('respect', 95) }, { txt: 'Dépasser le cycliste à un mètre au moins', test: T('propres', 1) }], montre: ['respect'] },
 
     { id: 'creneau', n: 3, nom: 'Une place au soleil', chapitre: 'volant', voiture: 'pitchoun', lieu: 'Port de Saint-Jean', duree: 4, niveau: 2,
@@ -125,9 +126,9 @@
       brief: 'Cent quarante-quatre œufs et pas une boîte fermée. La route descend. Bonne chance.', fin: 'Le chef a compté deux fois. L’omelette attendra, et c’est tant mieux.',
       trajet: { par: ['col-eze', 'eze-village'], apres: 60 }, fragile: { objet: 'oeufs', nombre: 144 },
       etapes: [
-        { type: 'embarquer', a: { q: 45 }, long: 18, txt: 'Avancez jusqu’à la fermière pour charger.', qui: 'La fermière', dit: 'Ils sont du matin. Freinez avant le virage, jamais dedans, et ils ne sentiront rien.', passage: true },
+        { type: 'embarquer', colis: true, a: { q: 45 }, long: 18, txt: 'Avancez jusqu’à la fermière pour charger.', qui: 'La fermière', dit: 'Ils sont du matin. Freinez avant le virage, jamais dedans, et ils ne sentiront rien.', passage: true },
         { type: 'rouler', a: { f: 0.8 }, txt: 'Descendez en douceur\u00a0: l’épingle d’abord, le village ensuite.', passage: true },
-        { type: 'arreter', a: 'eze-village', long: 24, txt: 'Arrêtez-vous devant les cuisines, au village.', qui: 'Le chef', dit: 'Je vous vois arriver\u00a0! Tout doux, les derniers mètres sont les pires.' }],
+        { type: 'arreter', a: 'eze-village', long: 24, attend: true, txt: 'Arrêtez-vous devant les cuisines, au village.', qui: 'Le chef', dit: 'Je vous vois arriver\u00a0! Tout doux, les derniers mètres sont les pires.' }],
       objectifs: [fini(), { txt: 'Au moins 80\u00a0% des œufs intacts', test: T('intact', 80) }, { txt: 'Au moins 92\u00a0% des œufs intacts', test: T('intact', 92) }],
       limites: [{ type: 'fragile', valeur: 5, txt: 'Il ne reste qu’une grande omelette. La fermière en a d’autres\u00a0: on recommence\u00a0?' }], montre: ['fragile'] },
 
@@ -293,23 +294,23 @@
 
     /* ---------------------------------------------------------------- Sang-froid */
     { id: 'orage', n: 19, nom: 'L’orage du col', chapitre: 'sangfroid', voiture: 'nacre', lieu: 'Du col d’Èze à La Turbie', duree: 7, niveau: 4,
-      heure: 21, meteo: ciel('Orage', 1, 600, 3500, vent(90, 11, 6), 1, 0.7), mouille: 1, orage: true, ferme: false, trafic: 0.05, qui: 'Madame Vial',
+      heure: 21, meteo: avec(ciel('Orage', 1, 600, 3500, vent(90, 11, 6), 1, 0.7), { visibilite: 110, dessus: 495, epaisseur: 30 }), mouille: 1, orage: true, ferme: false, trafic: 0.05, qui: 'Madame Vial',
       brief: 'Le ciel est tombé sur la Grande Corniche. On vous attend à La Turbie, entier.', fin: 'Trempé, entier, à l’heure de la soupe. Le ciel, lui, se demande encore ce qui s’est passé.',
       trajet: { it: 'grande', de: { lieu: 'col-eze', plus: 10 }, a: { fin: 40 }, apres: 30 },
       decor: { rochers: [{ a: { f: 0.21 }, d: 2.3, long: 1.6, large: 0.5, haut: 0.5, tourne: 70 }, { a: { f: 0.47 }, d: 2.4, long: 1.9, large: 0.5, haut: 0.5, tourne: 60 }, { a: { f: 0.72 }, d: 2.4, long: 1.6, large: 0.5, haut: 0.5, tourne: 80 }] },
       etapes: [
         { type: 'rouler', a: { f: 0.35 }, txt: 'Il pleut à verse\u00a0: ralentissez, freinez deux fois plus tôt.', dit: 'La soupe est au chaud, prenez votre temps. Et attention aux branches sur la droite.', passage: true },
         { type: 'rouler', a: { f: 0.7 }, txt: 'Le brouillard va et vient. Gardez une vue sur le bord de la route.', dit: 'On ne voit plus le clocher. Vous voyez le bord\u00a0? Alors tout va bien.', passage: true },
-        { type: 'arreter', a: { fin: 45 }, long: 34, txt: 'La Turbie, enfin. Arrêtez-vous sous les lampadaires.' }],
+        { type: 'arreter', a: { fin: 45 }, long: 34, attend: true, txt: 'La Turbie, enfin. Arrêtez-vous sous les lampadaires.' }],
       objectifs: [fini(), { txt: 'Sans aucun choc', test: T('soin') }, { txt: 'Confort d’au moins 80\u00a0%', test: T('confort', 80) }], montre: ['confort'] },
 
     { id: 'freins', n: 20, nom: 'Plus de freins', chapitre: 'sangfroid', voiture: 'bastidon', lieu: 'Descente de la Tête de Chien', duree: 5, niveau: 5,
       heure: 15, meteo: ciel('Beau temps', 0.2, 1900, 35000, vent(180, 2, 0), 0, 0.15), ferme: true, trafic: 0, qui: 'Le mécano', charge: 150,
-      brief: 'La pédale est molle\u00a0? Rétrogradez. Le lit de gravier est au bout, et les gendarmes ont vidé la route.', fin: 'Arrêté pile. Le mécano a regardé dessous, puis il vous a regardé, puis il a enlevé sa casquette.',
+      brief: 'La pédale est molle\u00a0? Levez le pied, le moteur la retiendra. Le lit de gravier est au bout, et les gendarmes ont vidé la route.', fin: 'Arrêté pile. Le mécano a regardé dessous, puis il vous a regardé, puis il a enlevé sa casquette.',
       trajet: { it: 'm37', de: { q: 60 }, a: { q: 4300 }, apres: 20 },
       etapes: [
-        { type: 'panne', quoi: 'freins', de: { q: 180 }, jusque: { q: 900 }, lit: { q: 4205 }, long: 40, reste: 0, txt: 'Restez en deuxième, tirez le frein à main par petites touches.', dit: 'Descendez-la-moi au garage, j’écoute les freins par téléphone.',
-          dit1: 'Je n’aime pas ce bruit. Rétrogradez, tout de suite. Laissez le moteur la retenir.', dit2: 'Il n’y a plus de freins. On respire\u00a0: deuxième, frein à main par petites touches, et le gravier au bout.' }],
+        { type: 'panne', quoi: 'freins', de: { q: 180 }, jusque: { q: 900 }, lit: { q: 4205 }, long: 40, reste: 0, txt: 'Pied levé, et le frein à main par petites touches.', dit: 'Descendez-la-moi au garage, j’écoute les freins par téléphone.',
+          dit1: 'Je n’aime pas ce bruit. Levez le pied, tout de suite. Si c’est vous qui passez les vitesses\u00a0: en deuxième, et le moteur la retient.', dit2: 'Il n’y a plus de freins. On respire\u00a0: pied levé, frein à main par petites touches, et le gravier au bout.' }],
       objectifs: [fini(), { txt: 'Jamais au-dessus de 60\u00a0km/h', test: T('vitesse', 60) }, { txt: 'Arrêt au milieu du gravier', test: T('gravier', 9) }], montre: ['freins'] },
 
     { id: 'lune', n: 21, nom: 'Sans lune', chapitre: 'sangfroid', voiture: 'farandole', lieu: 'D’Èze au Jardin exotique', duree: 7, niveau: 3,
@@ -329,8 +330,8 @@
       etapes: [
         { type: 'rouler', a: { f: 0.5 }, txt: 'Laissez descendre\u00a0: en roue libre, elle ne boit presque rien.', dit: 'Je suis ouvert jusqu’à treize heures trente. Enfin, si vous arrivez.', passage: true },
         { type: 'rouler', a: { fin: 60 }, txt: 'Presque plat\u00a0: gardez l’élan, sans gêner derrière.', passage: true },
-        { type: 'arreter', a: { fin: 25 }, long: 34, txt: 'La pompe est là. Laissez-la glisser jusqu’au bout.' }],
-      objectifs: [fini(), { txt: 'Garder au moins 0,05\u00a0l au fond', test: T('conso', 0.05) }, { txt: 'Garder au moins 0,1\u00a0l au fond', test: T('conso', 0.1) }],
+        { type: 'arreter', a: { fin: 25 }, long: 34, attend: true, txt: 'La pompe est là. Laissez-la glisser jusqu’au bout.' }],
+      objectifs: [fini(), { txt: 'Garder au moins 0,05\u00a0L au fond', test: T('conso', 0.05) }, { txt: 'Garder au moins 0,1\u00a0L au fond', test: T('conso', 0.1) }],
       limites: [{ type: 'panne', txt: 'Plus une goutte. On vous pousse jusqu’en haut, et vous retentez\u00a0?' }], montre: ['carburant'] },
 
     { id: 'rochers', n: 23, nom: 'La route a bougé', chapitre: 'sangfroid', voiture: 'bastidon', lieu: 'Basse Corniche, cap Estel', duree: 7, niveau: 4,
@@ -355,7 +356,7 @@
       etapes: [
         { type: 'rouler', a: { f: 0.6 }, txt: 'Le port Hercule avant le départ. La route est à votre choix.', dit: 'Ici la navette. Dix-neuf heures cinquante-six, c’est dix-neuf heures cinquante-six.', passage: true },
         { type: 'rouler', a: { fin: 140 }, txt: 'Monaco. Laissez passer, le temps est de votre côté.', dit: 'Je vois des phares sur la corniche. Si c’est vous, continuez comme ça.', passage: true },
-        { type: 'arreter', a: 'port-hercule', long: 30, txt: 'L’embarcadère est au bord de l’eau.' }],
+        { type: 'arreter', a: 'port-hercule', long: 30, attend: true, txt: 'L’embarcadère est au bord de l’eau.' }],
       objectifs: [fini(), { txt: 'Rouler comme il faut, 90\u00a0% du trajet', test: T('respect', 90) }, { txt: 'Embarquer avec 2\u00a0min d’avance', test: T('avance', 120, 1200) }],
       limites: [{ type: 'temps', valeur: 1200, txt: 'La navette s’éloigne, tous feux allumés. Il y en a une autre dans une minute, si vous repartez d’Èze.' }], montre: ['temps', 'respect'] },
 
@@ -603,7 +604,7 @@
   var LIEUX = [
     { id: 'port-nice', nom: 'Port de Nice', sous: 'les barques, les quais' }, { id: 'villefranche-darse', nom: 'La Darse', sous: 'Villefranche, au ras de l’eau' },
     { id: 'saint-jean-port', nom: 'Saint-Jean', sous: 'le port, puis le cap Ferrat' }, { id: 'quatre-chemins', nom: 'Quatre Chemins', sous: 'Grande Corniche, côté Nice' },
-    { id: 'eze-village', nom: 'Èze village', sous: 'Moyenne Corniche' }, { id: 'col-eze', nom: 'Col d’Èze', sous: 'à 507\u00a0mètres, tout en haut' },
+    { id: 'eze-village', nom: 'Èze village', sous: 'Moyenne Corniche' }, { id: 'col-eze', nom: 'Col d’Èze', sous: 'à 507\u00a0mètres d’altitude' },
     { id: 'eze-gare', nom: 'Èze, au bord de l’eau', sous: 'Basse Corniche' }, { id: 'turbie', nom: 'La Turbie', sous: 'le départ des épingles' },
     { id: 'mala', nom: 'Cap-d’Ail', sous: 'au-dessus de la plage Mala' }, { id: 'place-casino', nom: 'Monaco', sous: 'les jardins, puis les rampes' }
   ];
@@ -759,7 +760,8 @@
     regles:
       '<p>On joue à l’arrêt, à la maison ou côté passager. <strong>Jamais en conduisant une vraie voiture.</strong></p>' +
       '<h4>Conduire en une minute</h4><p>Le téléphone est votre <strong>volant</strong>\u00a0: inclinez-le, la voiture tourne. Pouce droit\u00a0: l’<strong>accélérateur</strong>, plus haut, plus fort. ' +
-      'Pouce gauche\u00a0: le <strong>frein</strong>. À l’arrêt, gardez le frein appuyé\u00a0: la voiture recule. Un doigt qui glisse sur l’image fait regarder autour de soi.</p>' +
+      'Pouce gauche\u00a0: le <strong>frein</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi.</p>' +
+      '<p>Pour <strong>reculer</strong>\u00a0: arrêtez-vous, lâchez le frein, puis appuyez de nouveau dessus et gardez-le. Un coup d’accélérateur, et elle repart en avant.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un volant naît sous votre pouce. Pour les plus jeunes\u00a0: «\u00a0Je ne fais que tourner\u00a0», la voiture s’occupe des pédales.</p>' +
       '<h4>Bien passer un virage</h4><p>Freinez avant, tournez ensuite, accélérez en sortant. Dans une épingle, levez le pied très tôt\u00a0: elle se referme toujours plus qu’on ne croit.</p>' +
       '<h4>Sur la vraie route, on respecte les limites</h4><p>Aucune étoile ne récompense la vitesse sur une route ouverte. Les chronomètres ont lieu route fermée, sans personne en face.</p>' +
@@ -1077,10 +1079,7 @@
       '<p class="co-brief">' + a.txt + '</p><div class="co-fiche-t">' + a.fiche.map(function (f) { return '<div><small>' + f[0] + '</small><b>' + f[1] + '</b></div>'; }).join('') + '</div>' +
       '<div class="co-notes">' + Object.keys(a.notes).map(function (k) { var s = '', i; for (i = 0; i < 5; i++) s += '<i class="' + (i < a.notes[k] ? 'ok' : '') + '"></i>'; return '<div><small>' + k + '</small><span aria-label="' + a.notes[k] + ' sur 5">' + s + '</span></div>'; }).join('') + '</div>' +
       '<h3>Teinte</h3><div class="co-teintes">' + a.teintes.map(function (t, i) { return '<button type="button" class="' + (i === Math.min(g.teinte, n - 1) ? 'on' : '') + '" data-a="teinte" data-v="' + i + '"' + (i < n ? '' : ' aria-disabled="true"') + '><i style="background:' + t[0] + '">' + (i < n ? '' : '🔒') + '</i>' + t[1] + '</button>'; }).join('') + '</div>' +
-      '<h3>Autocollant</h3><div class="co-choix co-collants"><button type="button" class="' + (g.collant ? '' : 'on') + '" data-a="collant" data-v=""><span>🚫</span>Aucun</button>' + CHAPITRES.map(function (c) {
-        var la = p.reglages.cles || chapitrePlein(p, c.id);
-        return '<button type="button" class="' + (g.collant === c.id ? 'on' : '') + '" data-a="collant" data-v="' + c.id + '"' + (la ? '' : ' aria-disabled="true"') + '><span>' + (la ? c.ic : '🔒') + '</span>' + AUTOCOLLANTS[c.id] + '</button>';
-      }).join('') + '</div><p class="co-petit">Un chapitre terminé à trois étoiles partout offre une teinte et son autocollant.</p>';
+      '<p class="co-petit">Un chapitre terminé à trois étoiles partout offre une teinte.</p>';
   }
 
   /* ---------- les réglages ---------- */
@@ -1095,7 +1094,7 @@
     else {
       la = e.octets - e.manquants;
       h = '<p class="' + (e.complet ? 'co-ok' : '') + '">' + (la ? e.texte.replace(/([^.!])$/, '$1.') + (e.complet ? ' Vous pouvez rouler partout, même sans réseau.' : ' Le reste s’ajoute quand vous roulez' + (seul() ? ', petit à petit.' : ', là où vous passez.')) : 'Aucune route sur ce téléphone pour l’instant\u00a0: elle se télécharge au premier départ, une seule fois.') + '</p>' +
-        (e.complet ? '' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(e.manquants + e.socle.manquants) + ')</button>' + (libreAcces() ? '' : bascule('cote', 'Compléter la côte en roulant', 'Le reste arrive tout seul pendant vos trajets, et compte dans votre forfait hors Wi-Fi.', V.prog.reglages.cote)));
+        (e.complet ? '' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(e.manquants + e.socle.manquants) + ')</button>' + (libreAcces() ? '' : '<p class="co-forfait">Hors Wi-Fi, cela compte dans votre forfait.</p>' + bascule('cote', 'Compléter la côte en roulant', 'Le reste arrive tout seul pendant vos trajets, et compte dans votre forfait hors Wi-Fi.', V.prog.reglages.cote)));
       if (la) h += V.libere ? '<div class="co-conseil"><p>Retirer les routes de ce téléphone\u00a0? Vos étoiles restent, Ciel d’Azur aussi. Il faudra Internet pour repartir.</p><button type="button" class="btn" data-a="liberer-oui">Oui, libérer la place</button><button type="button" class="btn link" data-a="liberer-non">Non, je les garde</button></div>' :
         '<button type="button" class="btn" data-a="liberer">Libérer la place (' + mo(la) + ')</button>';
     }
@@ -1112,7 +1111,7 @@
     try { voix = GG.reglages.get('voixTour') !== false; } catch (e) {}
     return '<h3>Conduite</h3>' + commande() + '<div class="co-regle"><b>Aides</b></div>' + conduite(null) +
       '<div class="co-regle"><b>Sensibilité du volant</b>' + segments('sensibilite', [[0.7, 'Douce'], [1, 'Normale'], [1.35, 'Vive']], r.sensibilite) + '</div>' +
-      '<div class="co-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + (r.boite === 'manuelle' ? '<p>Deux palettes au-dessus de l’accélérateur\u00a0: plus, moins.</p>' : '') + '</div>' +
+      '<div class="co-regle"><b>Boîte de vitesses</b>' + segments('boite', [['auto', 'Automatique'], ['manuelle', 'Manuelle']], r.boite) + (r.boite === 'manuelle' ? '<p>' + ((r.niveau === 'normal' || r.niveau === 'realiste') && !r.autoGaz ? 'Deux palettes à côté de l’accélérateur\u00a0: plus, moins.' : 'Avec ces aides, la voiture passe les vitesses elle-même. Les palettes viennent en conduite Normale ou Réaliste, pédales en main.') + '</p>' : '') + '</div>' +
       '<div class="co-regle"><b>Accélérateur</b>' + segments('gaucher', [['non', 'À droite'], ['oui', 'À gauche']], r.gaucher ? 'oui' : 'non') + '<p>Le frein passe sous l’autre pouce.</p></div>' +
       '<h3>Affichage</h3><div class="co-regle"><b>Vue au départ</b>' + segments('vue', [['conducteur', 'Volant'], ['capot', 'Capot'], ['proche', 'Derrière'], ['large', 'De loin']], r.vue) + '</div>' +
       bascule('calme', 'Caméra calme', 'L’horizon reste posé, sans secousse. Pour ceux que la route rend malades.', r.calme) + bascule('carte', 'Petite carte', 'La route qui vient, dans un coin de l’écran.', r.carte) + bascule('fleches', 'Flèches et conseils', 'Prochain virage, direction à prendre, limite de vitesse.', r.fleches) +
@@ -1134,7 +1133,7 @@
     h = '<button type="button" class="co-retour" data-a="retour">' + m.nom + '</button><div class="co-tour"><small>Chacun son tour</small><h2>' + (fait === t.n.length ? 'Le tableau final' : fait ? 'À ' + esc(t.n[i]) + ' de conduire' : m.nom) + '</h2>';
     if (!fait) {
       h += '<p>Même route, même voiture, même ciel. Chacun conduit une fois, puis on compare.</p><div class="co-noms">' + t.n.map(function (n, k) {
-        return '<label><span>' + (k + 1) + '</span><input type="text" maxlength="16" autocomplete="off" enterkeyhint="done" data-nom="' + k + '" value="' + esc(n) + '" aria-label="Prénom ' + (k + 1) + '">' + (t.n.length > 2 ? '<button type="button" data-a="tour-moins" data-v="' + k + '" aria-label="Retirer">✕</button>' : '') + '</label>';
+        return '<label><span>' + (k + 1) + '</span><input type="text" maxlength="16" autocomplete="off" enterkeyhint="done" data-nom="' + k + '" value="' + (/^Joueur \d$/.test(n) ? '' : esc(n)) + '" placeholder="Joueur ' + (k + 1) + '" aria-label="Prénom ' + (k + 1) + '">' + (t.n.length > 2 ? '<button type="button" data-a="tour-moins" data-v="' + k + '" aria-label="Retirer">✕</button>' : '') + '</label>';
       }).join('') + '</div>' + (t.n.length < 6 ? '<button type="button" class="btn" data-a="tour-plus">Ajouter quelqu’un</button>' : '');
     } else {
       rang = t.n.map(function (n, k) { return { n: n, r: t.r[k], k: k }; }).sort(function (a, b) { return !a.r || !b.r ? (a.r ? 0 : 1) - (b.r ? 0 : 1) || a.k - b.k : somme(b.r.e) - somme(a.r.e) || b.r.s - a.r.s || (m.ferme ? a.r.t - b.r.t : 0) || a.k - b.k; }); // le temps ne départage que sur route fermée
@@ -1159,7 +1158,7 @@
   function vuePrep() {
     var c = V.cible || {}, p = D.poids, oct = p ? p.manquants : 0, reste = p ? Math.max(0, p.suite - p.enRoute) : 0, loin = D.pret && D.loin[D.pret], h;
     h = '<button type="button" class="co-retour" data-a="retour">Retour</button><div class="co-prep"><div class="co-prep-im' + (D.occupe ? ' roule' : '') + '">' + maScene(c.voiture || 'pitchoun', 10, { nuages: 0.3, visibilite: 3e4, pluie: 0 }) + '</div>';
-    if (D.pret) h += '<h2>La route est prête</h2><p>' + (loin ? 'Le départ est sur votre téléphone. La suite du trajet (' + mo(loin) + ') arrive pendant que vous roulez\u00a0: gardez du réseau cette fois-ci.' : 'Elle est sur votre téléphone\u00a0: vous roulerez désormais ici sans attendre, même sans Internet.') + '</p><button type="button" class="btn big jeu co-go" data-a="demarrer">Démarrer</button>';
+    if (D.pret) h += '<h2>La route est prête</h2><p>' + (D.plein ? 'Vous pouvez rouler maintenant, mais ce téléphone n’a plus la place de garder la route\u00a0: il faudra la reprendre la prochaine fois. Faites un peu de place pour rouler sans Internet.' : loin ? 'Le départ est sur votre téléphone. La suite du trajet (' + mo(loin) + ') arrive pendant que vous roulez\u00a0: gardez du réseau cette fois-ci.' : 'Elle est sur votre téléphone\u00a0: vous roulerez désormais ici sans attendre, même sans Internet.') + '</p><button type="button" class="btn big jeu co-go" data-a="demarrer">Démarrer</button>';
     else if (D.occupe) h += '<h2>On cherche les clés</h2><p class="co-etat" aria-live="polite">' + esc(D.txt) + '</p><div class="co-jauge grande" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i style="transform:scaleX(' + D.part.toFixed(3) + ')"></i></div><p class="co-octets"></p><p class="co-astuce"></p><button type="button" class="btn" data-a="annuler">Annuler</button>';
     else h += '<h2>Avant de partir</h2><p>La route\u00a0: <b>' + mo(oct) + '</b> à télécharger, une seule fois.' + suiteTxt(p) + '</p>' +
       (libreAcces() ? '' : '<p class="co-forfait">' + (GG.sim.charge.connexionLente && GG.sim.charge.connexionLente() ? 'Votre connexion semble lente ou limitée\u00a0: le Wi-Fi sera plus confortable. ' : '') + 'Hors Wi-Fi, cela compte dans votre forfait.</p>' + (reste ? bascule('cote', 'Garder aussi toute la côte', mo(reste) + ' de plus, qui arrivent tout seuls pendant que vous roulez. Ensuite, tout marche sans réseau.', V.prog.reglages.cote) : '')) +
@@ -1332,7 +1331,7 @@
       majPrep();
     };
     k = cleDe(cible);
-    chargeur().then(function (C) { return C.jeu(o); }).then(function () {
+    chargeur().then(function (C) { return C.jeu(o).then(function () { D.plein = !!(C.plein && C.plein()); }); }).then(function () {
       D.occupe = false; D.pret = k; D.prets = {}; D.prets[k] = 0;
       if (V.vue === 'prep') { son('notify'); vibre('success'); montre(true); }
     }, function (e) {

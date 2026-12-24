@@ -7,6 +7,7 @@
  *   r.murs = { ox, oz, gx, gz, dx, dz, nx, nz }      pied des murs, bouts évasés et raccordés : par point (gauche g, droite d, relatifs à ox, oz) et par sommet de carrefour (nx, nz)
  *   r.lire(t, u, s) ; r.proche(x, z, y, s, k) ; r.sol(x, z, y, s, k) ; r.contacts(x, z, y, rayon, liste) → n
  *   r.troncon(t) ; r.noeud(n) ; r.carrefour(n) ; r.voie(t, sens, rang, u) ; r.sorties(noeud, code)
+ *   r.vivant(code) → la route continue toujours par là, sans demi-tour sur place ; r.fermees() → les rues fermées [{ t, u, x, y, z }]
  *   r.itineraire(id, uDebut, uFin, sens) | r.chemin(de, vers, {classes, eviter, par:[lieux à traverser]}) → P
  *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort), annonce(q) }
  *       k = mémoire de l’appelant ; après une remise sur la route, k = { vers: q } : un parcours peut passer deux fois au même endroit
@@ -863,6 +864,44 @@
         listeS.push(o);
       }
       return listeS.sort(function (p, q) { return p.angle - q.angle; });
+    }
+
+    /*
+     * Un code « vivant » mène au grand réseau, celui d’où l’on va partout sans demi-tour sur place ; les autres finissent sur une rue fermée ou dans un sens unique sans suite.
+     * Calculé une fois, à la première question.
+     */
+    var VIFS = null, FERMEES = null;
+    function vivant(code) {
+      if (!VIFS) {
+        var n = NT * 2, av = [], ar = [], c, j, k, nd, a, b;
+        for (c = 0; c < n; c++) { av.push([]); ar.push([]); }
+        for (c = 0; c < n; c++) {
+          if (!permis(c)) continue;
+          for (nd = finCode(c), j = bdeb[nd]; j < bdeb[nd + 1]; j++) {
+            k = bouts[j]; if (!permis(k) || k >> 1 === c >> 1 || (R.ng[nd] !== 2 && Math.abs(angle180(capCode(k, 0) - capCode(c, 1))) > 165)) continue;
+            av[c].push(k); ar[k].push(c);
+          }
+        }
+        var gagne = function (depart, G) { var v = new Uint8Array(n), l = [depart], q, i; v[depart] = 1; while (l.length) { q = G[l.pop()]; for (i = 0; i < q.length; i++) if (!v[q[i]]) { v[q[i]] = 1; l.push(q[i]); } } return v; };
+        for (c = 0; c < n && !VIFS; c++) {
+          if (!av[c].length) continue;
+          a = gagne(c, av); b = gagne(c, ar);
+          for (k = 0, j = 0; j < n; j++) if (a[j] && b[j]) k++;
+          if (k > NT / 4) VIFS = b;
+        }
+        if (!VIFS) { VIFS = new Uint8Array(n); for (c = 0; c < n; c++) VIFS[c] = permis(c) ? 1 : 0; }
+      }
+      return VIFS[code] === 1;
+    }
+    /* là où la chaussée est barrée : un mètre et demi avant le bout */
+    function fermees() {
+      var j, b2, t, u, s;
+      if (!FERMEES) for (FERMEES = [], s = nouveau(), j = 0; j < NN; j++) {
+        if (R.ng[j] !== 5 || bdeb[j] === bdeb[j + 1]) continue;
+        b2 = bouts[bdeb[j]]; t = b2 >> 1; u = b2 & 1 ? lon[t] - Math.min(1.5, lon[t] / 3) : Math.min(1.5, lon[t] / 3);
+        lire(t, u, s); FERMEES.push({ t: t, u: u, x: s.x, y: s.y, z: s.z });
+      }
+      return FERMEES;
     }
 
     /*
@@ -1738,7 +1777,7 @@
     r.poser = poser; r.bati = bati; r.retirer = retirer; r.pose = function (cle) { return !!poses[cle]; };
     r.lire = lire; r.proche = proche; r.sol = sol; r.contacts = contacts; r.terrain = terrain;
     r.renverser = function (id) { tombes[id] = true; }; r.relever = function (id) { if (id) delete tombes[id]; else tombes = {}; }; r.renverse = function (id) { return !!tombes[id]; };
-    r.troncon = troncon; r.noeud = noeud; r.carrefour = carrefour; r.voie = voie; r.sorties = sorties; r.permis = permis; r.fin = finCode;
+    r.troncon = troncon; r.noeud = noeud; r.carrefour = carrefour; r.voie = voie; r.sorties = sorties; r.permis = permis; r.fin = finCode; r.vivant = vivant; r.fermees = fermees;
     r.itineraire = itineraire; r.chemin = chemin; r.parcours = parcours; r.lieu = lieu; r.secteurs = secteurs; r.stats = stats;
     r.nouveau = nouveau; r.index = index; r.reseau = R;
     r.brut = { debut: deb, pas: pas, x: X, y: Y, z: Z, tx: TX, tz: TZ, pente: PE, courbure: CO, suite: AUTRE };

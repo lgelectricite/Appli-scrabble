@@ -312,7 +312,7 @@
     peser(S, v);
     /* un parcours peut passer deux fois au même endroit : on cherche autour de l'abscisse donnée, sinon de la dernière connue */
     v._a.q = nb(o.q, v._a.q); v._a.k = v._a.q >= 0 ? { vers: v._a.q } : {};
-    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.neuf = false; v._a.t = S.temps; v._a.gazI = 0;
+    v._a.marche = S.rapport < 0 ? -1 : 1; v._a.tFrein = 0; v._a.neuf = false; v._a.pris = false; v._a.t = S.temps; v._a.gazI = 0;
     S.gx = S.x0 + tourneX(S, 0, S.h, S.zcg); S.gy = S.y0 + S.h; S.gz = S.z0 + tourneZ(S, 0, S.h, S.zcg);
     publier(v, 0);
   }
@@ -1172,7 +1172,7 @@
     info.marche = A.marche;
 
     /* ---- où est-on sur le parcours ? */
-    if (P !== A.P) { if (A.P) { A.k = {}; A.q = -1; } A.P = P; }             /* un autre parcours : tout est à retrouver */
+    if (P !== A.P) { if (A.P) { A.k = P && P.depuis >= 0 ? { vers: P.depuis } : {}; A.q = -1; } A.P = P; }             /* un autre parcours : tout est à retrouver */
     if (P && P.proche) {
       s = P.proche(v.x, v.z, v.y, A.s, A.k);
       if (s && abs(nb(s.d, 0)) < 18) { q = A.q = nb(s.q, 0); A.d = nb(s.d, 0); } else s = null;
@@ -1210,6 +1210,7 @@
     if (s && P.conseil) {
       vc = nb(P.conseil(q, adh, assiste ? 0.60 : 0.85), 1e3); info.conseil = vc;
       if (assiste && r.limite && P.limite) vc = min(vc, nb(P.limite(q), 1e3) + 0.3);
+      if (P.mur) vc = min(vc, sqrt(2 * 2.2 * max(0, P.long - 7 - q)));     /* rue fermée au bout : elle s'arrête devant la barrière */
     }
     var gazAuto = r.autoGaz && A.marche > 0;
     if (assiste && A.marche > 0) {
@@ -1258,8 +1259,9 @@
       if (av < 0.3) freins = 0.6;
     } else A.enSecours = false;
 
-    /* ---- à l'arrêt, elle se tient toute seule (boîte auto) */
-    if (auto && !reel && gaz < 0.03 && freins < 0.35 && av < 0.35) freins = 0.35;
+    /* ---- à l'arrêt, elle se tient toute seule ; en « Réaliste », seulement jusqu'au premier coup de gaz ou de frein : au départ d'une côte, elle attend son conducteur */
+    if (jg > 0.05 || jf > 0.05 || jm > 0.1) A.pris = true;
+    if ((!reel || !A.pris) && gaz < 0.03 && freins < 0.35 && av < 0.35) freins = 0.35;
     /* ---- frein à main : en assisté, il pivote sans arracher */
     if (assiste) jm *= 0.75;
 

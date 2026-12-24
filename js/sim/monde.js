@@ -1581,7 +1581,7 @@
       var ts = (heure + 11.5) * 15 * RAD, ct = Math.cos(ts), st = Math.sin(ts), cl = Math.cos(LAT), sl = Math.sin(LAT);
       /* X' = vers le point sud de l'équateur, Y' = vers l'est, Z' = pôle ; monde : est = +x, sud = +z */
       U.uTourne.value.set(-st, 0, ct, ct * cl, sl, st * cl, ct * sl, -cl, st * sl);
-      etoiles.visible = m.nuit > 0.15;
+      etoiles.visible = m.nuit > 0.15 && !(met.nuages > 0.85);      /* ciel bouché : pas d’étoiles */
     }
     function preparerCiel() {
       atm.preparer({ y0: Math.max(cam.y, 4), sel: sol3.y, visibilite: met.visibilite, nuages: met.nuages, base: met.base, nuit: m.nuit, lune: borne(lune3.y * 1.6, 0, 1) });

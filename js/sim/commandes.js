@@ -83,10 +83,12 @@
   var PLACES = {
     action: [84, 20, 72], freins: [164, 20, 56], train: [88, 104, 56],
     'volets-': [150, 82, 60], 'volets+': [150, 148, 60], aerofreins: [88, 168, 56], inverseurs: [228, 20, 56],
-    freinmain: [124, 152, 56], monter: [30, 184, 56], descendre: [30, 246, 56], klaxon: [192, 152, 56]
+    freinmain: [124, 141, 56], klaxon: [192, 141, 56]
   };
   /* voiture inclinée : ce qui suit le frein sous l'autre pouce */
-  var LIBRE_VOITURE = { freinmain: [16, 180, 56], klaxon: [110, 20, 56] };
+  var LIBRE_VOITURE = { freinmain: [16, 177, 56], klaxon: [110, 20, 56] };
+  /* et, côté accélérateur, les deux palettes de la boîte manuelle : contre la pédale, sous le compteur ; au doigt, où les deux pédales se suivent, contre la seconde */
+  var PALETTES = { monter: [104, 88, 56], descendre: [104, 24, 56] }, PALETTES_DOIGT = { monter: [206, 80, 56], descendre: [206, 18, 56] };
   /* en inclinaison, côté main libre : [distance au bord, distance au bas, diamètre] ; assisté, puis réaliste (palonnier dessous) */
   var LIBRE_MAIN = [{ centrer: [16, 98, 66], freins: [16, 18, 66] }, { centrer: [16, 84, 66] }];
   var CENTRER = { id: 'centrer', icone: '', texte: 'Centrer' };
@@ -301,7 +303,7 @@
           s[autre] = 'calc(' + mlibre + ' + ' + (p[0] * u).toFixed(1) + 'px)';
           s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';
         } else {
-          p = (b.d.place && b.d.place.length === 3 && b.d.place) || PLACES[id] || libres.shift() || [280, 20, 56];
+          p = (b.d.place && b.d.place.length === 3 && b.d.place) || type === 'voiture' && (penche() ? PALETTES : PALETTES_DOIGT)[id] || PLACES[id] || libres.shift() || [280, 20, 56];
           s[cote] = 'calc(' + mg + ' + ' + (p[0] * u).toFixed(1) + 'px)';
           s[autre] = '';
           s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';

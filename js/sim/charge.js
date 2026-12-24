@@ -488,6 +488,15 @@
     p.then(fin, fin);
     return p;
   }
+  /* d.image, gardée d'une partie à l'autre : faite ici, elle ne retient ni l'écran ni la scène de la partie qui a ouvert le décor (50 Mo) */
+  function lecteur(id, monde) {
+    return function (chemin) {
+      if (!PLUS_TARD[id] || !PLUS_TARD[id].test(chemin) || chemin.indexOf('sol/') !== 0) return image(monde, chemin);
+      return rayon().then(function (la) { // une photo lointaine remise à plus tard : le monde se contente de l'horizon
+        return la[versionne(monde, chemin)] ? image(monde, chemin) : Promise.reject(erreur('absent', 'Photo lointaine remise à plus tard\u00a0: ' + chemin));
+      });
+    };
+  }
   function chargeJeu(id, o) {
     o = o || {};
     var progres = o.progres || function () {}, signal = o.signal;
@@ -545,12 +554,7 @@
           var d = r[2];
           d.monde = monde;
           d.absents = absents;
-          d.image = function (chemin) {
-            if (!PLUS_TARD[id] || !PLUS_TARD[id].test(chemin) || chemin.indexOf('sol/') !== 0) return image(monde, chemin);
-            return rayon().then(function (la) { // une photo lointaine remise à plus tard : le monde se contente de l'horizon
-              return la[versionne(monde, chemin)] ? image(monde, chemin) : Promise.reject(erreur('absent', 'Photo lointaine remise à plus tard\u00a0: ' + chemin));
-            });
-          };
+          d.image = lecteur(id, monde);
           d.cockpit = cockpit;
           memoire.donnees[id] = d;
           donc(1, 'Prêt');
@@ -639,6 +643,7 @@
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     garder: garder, tenir: tenir,
+    plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
     _telecharge: insiste, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour GG.sim.chargeVoiture, qui range ailleurs mais télécharge pareil
     _liste: liste, _requis: requis, _postes: listePostes, _SCRIPTS: SCRIPTS, _GLOBAL: GLOBAL, _manque: manque, _total: total, CACHE: CACHE, TROIS: TROIS

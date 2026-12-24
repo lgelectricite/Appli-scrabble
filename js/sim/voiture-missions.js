@@ -43,7 +43,7 @@
   GG.sim = GG.sim || {};
 
   var RAD = Math.PI / 180, DEG = 180 / Math.PI, G = 9.81;
-  var RESPECT_MINI = 85;
+  var RESPECT_MINI = 85, FEU = 14;                               // un feu grillé pèse quatorze secondes sur le respect de la route
   /* longueur, largeur, avant (du point suivi au pare-chocs avant), arrière : les mêmes que GG.sim.conduite.VOITURES[…].gabarit (vérifié par le test) */
   var GABARITS = { pitchoun: [3.55, 1.62, 1.83, 1.72], farandole: [3.95, 1.55, 1.875, 2.075], girelle: [4.25, 1.83, 2.175, 2.075], nacre: [4.55, 1.86, 2.25, 2.30], bastidon: [4.15, 1.75, 2.10, 2.05] };
   /* véhicules des autres : long, large, haut, masse */
@@ -142,7 +142,7 @@
   /* ================================================================== une partie */
 
   function creer(o) {
-    var M = o.mission, r = o.route, H = hasard(nb(o.graine, 1) * 2654435761 + 7), P = o.parcours || trajet(M, r), GB = GABARITS[M.voiture] || GABARITS.pitchoun;
+    var M = o.mission, r = o.route, H = hasard(nb(o.graine, 1) * 2654435761 + 7), P = o.parcours || trajet(M, r), P0 = P, GB = GABARITS[M.voiture] || GABARITS.pitchoun;
     var S = r.nouveau(), S2 = r.nouveau(), S3 = r.nouveau(), SC = r.nouveau(), K = {}, KC = {}, i, E = M.etapes || [], e = null, g, der = null, essaiP = 0;
     var DL = GB[1] / 2, AV = GB[2], AR = GB[3];
     /* tout ce qui se compte : des nombres, rien d’autre ; un passage en est la copie */
@@ -156,7 +156,7 @@
     var Z = zone(M.zone);
 
     g = {
-      mission: M, etape: 0, etapes: E.length, consigne: '', detail: '', cible: null, points: 0, ecart: 0, fini: null, raison: '', chrono: false, guide: true, parcours: P, q: 0, d: 0,
+      mission: M, etape: 0, etapes: E.length, consigne: '', detail: '', cible: null, points: 0, ecart: 0, fini: null, raison: '', chrono: false, guide: true, parcours: P, origine: P, q: 0, d: 0,
       jauges: { confort: 100, fragile: 100, respect: 100, energie: 0, temps: 0, carburant: 1, freins: 1, limite: 0 }, montre: M.montre || [], evenements: [], acteurs: [], objets: [], viseur: null, question: null,
       phares: M.phares === undefined ? 1 : M.phares, compteurs: A, depart: null, zone: Z,
       maj: maj, agir: agir, passage: function () { return der ? JSON.parse(JSON.stringify(der)) : null; }, emporter: emporter, reprendre: reprendre, preparer: preparer, bilan: bilan, sol: sol, contacts: contacts, mobiles: mobiles, devant: devant, replanifier: replanifier
@@ -309,10 +309,10 @@
     };
     /* un arrêt, une personne ou un colis */
     T.embarquer = {
-      entre: function (e2) { T.arreter.entre({ a: e2.a, long: nb(e2.long, 18) }); e.fait = 0; cible.genre = 'client'; if (g.q >= e.qa - e.long && demarre === false) e.fait = 0; },
+      entre: function (e2) { T.arreter.entre({ a: e2.a, long: nb(e2.long, 18) }); e.fait = 0; g.monte = false; cible.genre = 'client'; if (g.q >= e.qa - e.long && demarre === false) e.fait = 0; },
       maj: function (e2, v, dt) {
         if (e.fait > 0) { e.fait += dt; return e.fait > nb(e2.duree, 1.6); }
-        if (T.arreter.maj({ duree: 0.5, long: e2.long }, v, dt)) { e.fait = 0.001; if (e2.dit) radio(e2.qui, e2.dit); dis('embarque'); }
+        if (T.arreter.maj({ duree: 0.5, long: e2.long }, v, dt)) { e.fait = 0.001; if (e2.dit) radio(e2.qui, e2.dit); g.monte = true; dis('embarque', { colis: !!e2.colis }); }
         return false;
       }
     };
@@ -397,6 +397,7 @@
           if (s) { e.par += Math.abs(v.vitesse) * dt; if (s !== e.sens) { if (e.sens === 0 || e.par > 0.4) e.man++; e.sens = s; e.par = 0; } }
         }
         g.detail = e.man > 1 ? e.man + '\u00a0manœuvres' : '';
+        cible.derriere = a * gx + b * gz > 1.5;                              // la place est dépassée : c’est le moment de reculer
         if (ma < 0.08 && mb < 0.08 && Math.abs(ec) < 9 && Math.abs(v.vitesse) < 0.12) { e.dedans += dt; if (e.dedans > 0.4) { p.etat = 1; A.manoeuvres += e.man; A.pireManoeuvres = Math.max(A.pireManoeuvres, e.man); dis('gare', { n: e.man }); g.detail = ''; return true; } } else e.dedans = 0;
         return false;
       }
@@ -442,11 +443,12 @@
     };
     /* ouvrir la marche : n voitures derrière, que l’on ne doit pas semer */
     T.convoi = {
-      entre: function (e2) { var k; e.qa = abscisse(P, r, e2.a, P.long); e.file = []; for (k = 0; k < e2.nombre; k++) { e.file.push(acteur('convoi', e2.genres ? e2.genres[k % e2.genres.length] : 'berline', { q: Math.max(2, g.q - 10 - 9 * (k + 1)), teinte: k, ordre: k })); e.file[k].dv = P.voie(e.file[k].q, 0).d; roule(e.file[k], 0, 0); } viseQ('passage', e.qa); },
+      entre: function (e2) { var k; e.qa = abscisse(P, r, e2.a, P.long); if (e.file) g.acteurs = g.acteurs.filter(function (a) { return e.file.indexOf(a) < 0; }); e.file = []; for (k = 0; k < e2.nombre; k++) { e.file.push(acteur('convoi', e2.genres ? e2.genres[k % e2.genres.length] : 'berline', { q: Math.max(2, g.q - 10 - 9 * (k + 1)), teinte: k, ordre: k })); e.file[k].dv = P.voie(e.file[k].q, 0).d; roule(e.file[k], 0, 0); if (g.q - 10 - 9 * (k + 1) < 2) e.file[k].actif = false; } viseQ('passage', e.qa); },
       maj: function (e2, v, dt) {
         var k, a, qd = g.q - AR, vd = Math.max(0, v.vitesse), gap, s, but, acc;
         for (k = 0; k < e.file.length; k++) {
-          a = e.file[k]; gap = qd - a.q - a.long / 2;
+          a = e.file[k]; if (!a.actif) { if (qd - 3 < 2 + a.long / 2) break; a.actif = true; a.v = 0; }      /* après un nouvel itinéraire, la file se reforme derrière lui, une voiture après l’autre */
+          gap = qd - a.q - a.long / 2;
           but = Math.min(P.conseil(a.q, 0.9, 0.34), 19); s = 3 + 1.1 * a.v + a.v * (a.v - vd) / 5.3;
           acc = 1.6 * (1 - Math.pow(a.v / Math.max(1, but), 4) - Math.pow(Math.max(0, s) / Math.max(0.5, gap), 2));
           but = Math.max(0, a.v + borne(acc, -6, 1.6) * dt); a.dv += (P.voie(a.q, 0).d - a.dv) * Math.min(1, dt * 1.5);
@@ -507,7 +509,7 @@
         if (e2.moyenne) { id = (g.q - e.q0) / (e2.moyenne / 3.6); g.ecart = id - t; g.detail = Math.abs(g.ecart) < 1 ? 'À l’heure' : Math.round(Math.abs(g.ecart)) + '\u00a0s ' + (g.ecart > 0 ? 'd’avance' : 'de retard'); } else g.detail = duree(A.chrono + A.penal);
         if (g.q >= e.c[e.i] - (e.i === e.c.length - 1 ? 1 : 0)) {
           if (e2.moyenne) { id = (e.c[e.i] - e.q0) / (e2.moyenne / 3.6); A.reguler += Math.max(0, Math.abs(id - t) - 0.5); A.controles++; }
-          dis('controle', { i: e.i, ecart: e2.moyenne ? id - t : 0, temps: A.chrono + A.penal }); e.i++;
+          dis('controle', { i: e.i, ecart: e2.moyenne ? id - t : undefined, temps: A.chrono + A.penal }); e.i++;
           if (e.i >= e.c.length) { g.chrono = false; g.detail = ''; return true; }
           if (e2.passages) garde(v);
           viseQ(e2.moyenne ? 'controle' : 'passage', e.c[e.i]);
@@ -592,7 +594,7 @@
     /* un passage : de quoi reprendre ici */
     function garde(v, muet) {
       var k, c = {}; for (k in A) c[k] = A[k];
-      der = { mission: M.id, etape: g.etape, i: e ? nb(e.i, 0) : 0, q: g.q, x: v.x, y: v.y, z: v.z, cap: v.cap, carburant: v.carburant, a: c, phares: g.phares };
+      der = { mission: M.id, etape: g.etape, i: e ? nb(e.i, 0) : 0, q: P === P0 || !P0 ? g.q : P0.proche(v.x, v.z, v.y, S3, {}).q, x: v.x, y: v.y, z: v.z, cap: v.cap, carburant: v.carburant, a: c, phares: g.phares };
       if (!muet) dis('passage', { n: g.etape });
     }
     /* de quoi reprendre à l’endroit même (l’image s’est coupée) : là où l’étape se refait sans rien perdre ; ailleurs, le dernier passage. Ne touche pas à la place gardée */
@@ -609,13 +611,17 @@
       var k, s, w, lu = der;
       if (!lu) return null;
       for (k in lu.a) if (typeof A[k] === 'number') A[k] = nb(lu.a[k], A[k]);
-      g.fini = null; g.raison = ''; g.acteurs.length = 0; g.objets.length = 0; murs.length = 0; lits.length = 0; K = {}; f1 = f2 = jerk = 0; en = null; g.phares = lu.phares; g.points = Math.round(A.points); monde();
+      g.fini = null; g.raison = ''; g.acteurs.length = 0; g.objets.length = 0; murs.length = 0; lits.length = 0; K = {}; if (P0) P = g.parcours = P0; f1 = f2 = jerk = 0; en = null; g.phares = lu.phares; g.points = Math.round(A.points); monde();
       g.q = lu.q; if (v) { v.effets.freins = 1; if (M.reservoir !== undefined) v.carburant = nb(lu.carburant, v.carburant); }
+      /* les cyclistes déjà doublés sont loin derrière ; celui que l’on suivait est devant, il n’est pas retourné à son point de départ */
+      k = A.propres + A.sales; g.acteurs.forEach(function (a) { if (a.role !== 'cycliste') return; if (k-- > 0) { a.passe = true; a.actif = false; } else if (a.q < g.q + 25) { a.q = g.q + 25; if (a.q >= a.q1) a.actif = false; } });
       commence(borne(lu.etape | 0, 0, E.length - 1));
       if (e && lu.i && e.c) { e.i = Math.min(lu.i, e.c.length - 1); viseQ('passage', e.c[e.i]); }
       demarre = false; e0 = null;
       if (Z || !P) return { x: lu.x, y: lu.y, z: lu.z, cap: lu.cap, q: -1, vitesse: 0 };
-      s = P.lire(borne(lu.q, 2, P.long - 2), S3); w = P.voie(lu.q, 0).d; K.vers = lu.q;
+      s = P.lire(borne(lu.q, 2, P.long - 2), S3);
+      if (!M.ferme && Math.abs(s.x - lu.x) + Math.abs(s.z - lu.z) > 40 && replanifier({ x: lu.x, y: lu.y, z: lu.z, cap: lu.cap })) return { x: lu.x, y: lu.y, z: lu.z, cap: lu.cap, q: g.q, vitesse: 0 };
+      w = P.voie(lu.q, 0).d; K.vers = lu.q;
       return { x: s.x - s.tz * w, y: s.y, z: s.z + s.tx * w, cap: s.cap, q: K.vers, vitesse: 0 };
     }
     /* tout ce qui est posé dans le décor dès le départ */
@@ -686,6 +692,8 @@
         if (ok !== joue) { joue = ok; if (!ok) dis('limite'); }
       }
     }
+    /* le feu était rouge (la circulation le dit au jeu, qui le dit ici) */
+    g.grille = function () { if (!g.fini && !M.ferme) A.respTot += FEU; };
     function depasse() { var k, a; for (k = 0; k < g.acteurs.length; k++) { a = g.acteurs[k]; if (a.actif && a.role === 'cycliste' && Math.abs(a.q - g.q) < 28) return true; } return false; }
     /* cyclistes et croisements : ils vivent toute la mission, quelle que soit l’étape */
     function figurants(v, dt) {
@@ -762,7 +770,7 @@
         case 'respect': return { ok: 100 * A.respOk / A.respTot >= t.valeur, v: Math.floor(100 * A.respOk / A.respTot) + '\u00a0%' };
         case 'precision': return { ok: A.precision >= 0 && A.precision <= t.valeur, v: A.precision < 0 ? '—' : virgule(comble(A.precision, 1), 1) + '\u00a0m' };
         case 'manoeuvres': return { ok: A.pireManoeuvres > 0 && A.pireManoeuvres <= t.valeur, v: A.pireManoeuvres + '\u00a0manœuvre' + (A.pireManoeuvres > 1 ? 's' : '') };
-        case 'conso': return { ok: A.carburant * nb(M.litres, 35) >= t.valeur, v: virgule(plein(A.carburant * nb(M.litres, 35), 2), 2) + '\u00a0l' };
+        case 'conso': return { ok: A.carburant * nb(M.litres, 35) >= t.valeur, v: virgule(plein(A.carburant * nb(M.litres, 35), 2), 2) + '\u00a0L' };
         case 'energie': return { ok: -A.energie >= t.valeur, v: virgule(plein(-A.energie, 2), 2) + '\u00a0kWh' };
         case 'photos': return { ok: moy >= t.valeur, v: virgule(plein(moy, 1), 1) + '\u00a0/\u00a05' };
         case 'regularite': return { ok: A.controles > 0 && A.reguler <= t.valeur, v: Math.ceil(A.reguler - 1e-6) + '\u00a0s d’écart' };
@@ -814,7 +822,7 @@
       if (P) P.proche(g.depart.x, g.depart.z, g.depart.y, S, K);
       if (lisible(o.reprise)) { der = JSON.parse(JSON.stringify(o.reprise)); s = reprendre(null); if (s) g.depart = s; } else commence(0);
       g.evenements.length = 0;
-      if (E[0] && E[0].dit) radio(E[0].qui, E[0].dit);
+      s = E[g.etape]; if (s && s.dit && s.type !== 'embarquer') radio(s.qui, s.dit);      // le mot de l’étape où l’on est ; le client, lui, parle une fois monté
     })();
     return g;
   }
