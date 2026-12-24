@@ -21,22 +21,23 @@ Dans la branche et essayé : conduite tout-terrain (4 roues motrices, blocages, 
 menu, quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque), salon « Rouler ensemble » et réseau jusqu’à six.
 
 ### Ce qui reste, dans l’ordre conseillé
-L’ancienne session s’est arrêtée net le 24 décembre à 18 h 48 : plusieurs ateliers étaient en plein travail. Rien n’est perdu : ce qui n’était pas fini est dans `en-cours/`, en retouches à appliquer sur les fichiers du dépôt (`git apply`).
+L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a pris la main à 19 h (heure de Greenwich, comme partout ici) et tient la branche. Ce qui n’est pas fini est dans `en-cours/`, en retouches à appliquer sur les fichiers du dépôt (`git apply`).
+**Fait depuis** : les matières compressées sont lues par le jeu et les paquets de haute finesse sont dans `data/quad/` (90,7 Mo en tout) ; le Grillon de la seconde passe roule dans le jeu.
+**En chantier dans cette session** (rien à reprendre ailleurs) : 2, 3, 3 ter, 4 et 7.
 
 | Ordre | Sujet | Où ça en est | À prendre |
 |---|---|---|---|
 | 1 | **Vrai iPhone** | jamais essayé : fluidité, chaleur, mémoire, inclinaison, son. Le propriétaire a eu un lien d’essai, sans réponse à ce jour | réglage « Compteur d’images » |
 | 2 | **Rouler ensemble en 3D** (les amis à l’écran, course, trial à tour de rôle, treuil entre amis) | salon et réseau finis et essayés ; la partie 3D est écrite (`09-ensemble`, 60 Ko dans la retouche), se lance sur un banc, **jamais essayée en vrai**. Ensuite : la faire jouer par deux à six téléphones, corriger | `en-cours/ensemble-3d.quad-jeu.diff`, `en-cours/ensemble-outils/` (chemins à adapter), consigne `ateliers/quad-ensemble-2.txt` |
-| 3 | **Haute finesse à l’image** (photo aérienne à 20 cm, matières compressées) | les paquets sont prêts, le jeu ne les lit pas encore. Le téléchargement, lui, est fait (`js/sim/quad-finesse.js`, `rapports/finesse-telechargement.md`) et essayé par son auteur seulement | `paquets-hd/`, `matieres-hd/appliquer.py`, `ateliers/quad-finesse-image.txt` |
+| 3 | **Haute finesse à l’image** | matières compressées : fait. Restent la photo aérienne à 20 cm et le relief à 50 cm dans l’image du sol, puis des pistes moins « rubans » | `ateliers/quad-finesse-image.txt`, cahier § 3.4 |
 | 1 bis | **Estérel trop lourd au premier point de mesure** : 384 500 triangles pour 350 000 (416 000 avec les anciens arbres) | tout le reste tient : Barnabé 259 000 et 289 000, Estéron 276 000 et 268 000, les deux autres points de l’Estérel 279 000 et 303 000. Une mesure antérieure donnait 334 000, sans doute parce que la machine d’essai, surchargée, n’avait pas fini de planter la forêt. La scène principale en prend 290 000 : le levier est `Q.budget` dans `quad-nature.js`, à relier à ce que l’image a déjà dépensé | `node tests/browser/test_quad_image.js esterel`, sur une machine calme ; critique dans `rapports/nature-critique.md` |
 | 3 ter | Sol : moins de tonneaux sur les pistes étroites (11 → 3 sur 48 passages) | une ligne, 27 missions bonnes, mais « La mare de boue » de Barnabé ne passe plus au cap 120 (`node tests/test_quad_jeu.js barnabe`) : déplacer ou recreuser cette mare en même temps | `en-cours/sol-moins-de-tonneaux.quad-sol.diff` |
-| 4 | Machines : seconde passe (Grillon, Sauterelle, Tarasque) | les trois roulent dans le jeu avec leur première version. Le **Grillon de la seconde passe est cuit** (`en-cours/grillon-cuit/`) : il reste à le poser dans `data/quad/vehicules/`, refaire la table, le regarder et essayer ses missions. Pour la Sauterelle et la Tarasque, les programmes Blender sont écrits, pas cuits (compter plusieurs heures de calcul) ; critiques dans `rapports/*-critique.md` | `en-cours/machine-*.diff` |
+| 4 | Machines : seconde passe (Sauterelle, Tarasque) | le Grillon est fait. Pour les deux autres, les programmes Blender sont écrits, pas cuits (compter plusieurs heures de calcul) ; critiques dans `rapports/*-critique.md` | `en-cours/machine-*.diff` |
 | 5 | Photo de l’Estérel | celles de Barnabé et de l’Estéron sont en seconde passe ; l’Estérel est resté à la première | `en-cours/photo-hd.diff` |
 | 6 | Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko chacune, prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
 | 7 | Missions | temps d’or à remesurer sur le relief définitif ; objectifs annexes de `rivaux` et `depannage` à vérifier | `RESTES.md` |
 
-**Paquets de haute finesse** : ils attendent dans `docs/quad-suite/paquets-hd/`, exprès hors de `data/quad/`. Dès qu’un fichier `*-hd.bin` est dans `data/quad/` et dans la table, le menu propose aux joueurs de le télécharger. Les déplacer (`git mv`) seulement quand
-le jeu sait s’en servir, puis `python3 outils/quad/table.py`. Le dossier `docs/quad-suite/` peut être effacé à la fin du chantier.
+**Paquets de haute finesse** : ils sont dans `data/quad/` et dans la table ; le menu propose de les télécharger, carte par carte. Le dossier `docs/quad-suite/` peut être effacé à la fin du chantier.
 
 `RESTES.md` donne le détail par fichier, `revue-iphone/` les 72 points d’une relecture « vrai iPhone » (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données à chaque atelier.
 
