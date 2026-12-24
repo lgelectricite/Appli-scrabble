@@ -1164,7 +1164,7 @@
     }
     /* mémoire par véhicule et par roue : débits en attente, eau et terre collées, dernière trace */
     var qui = new Array(DV), vu = new Float64Array(DV), W = [], evs = [];
-    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pe: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, so: {} }); }
+    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pe: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, vase: 0, so: {} }); }
     var ech = new Float32Array(DV), frot = new Float32Array(DV), seche = new Float32Array(DV), nEv = new Uint8Array(DV);
 
     function place(v) {
@@ -1172,7 +1172,7 @@
       for (k = 0; k < DV; k++) if (qui[k] === v) { vu[k] = t; return k; }
       for (k = 1; k < DV; k++) if (qui[j] && (!qui[k] || vu[k] < vu[j])) j = k;                          /* une place libre, sinon la plus ancienne */
       qui[j] = v; vu[j] = t; ech[j] = frot[j] = seche[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
-      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pe = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = 0; w.pose = false; w.dernier = -1; }
+      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pe = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = w.vase = 0; w.pose = false; w.dernier = -1; }
       return j;
     }
     /* repère du véhicule, tiré de son quaternion : avant (−z), droite (+x), haut */
@@ -1235,9 +1235,11 @@
 
       /* ---- la poussière : ce que la roue tasse en roulant, et bien plus ce qu’elle gratte en glissant. Deux temps : un jet serré au ras de la roue,
          puis le nuage qui s’ouvre, traîne et part au vent. Quand il emplit déjà l’image, on en fait moins */
+      /* un pneu qui sort de la vase en garde sur lui une dizaine de mètres : il colle, il ne poudroie pas */
+      var vase = NAT[t].id === 'boue'; if (vase) w.vase = 1; else w.vase *= exp(-V * dt / 6); sec *= 1 - 0.92 * w.vase;
       var pp = (pous[t] + (dur[t] ? 0.22 * w.terre : 0)) * sec;
       /* le remous des deux trains balaie toute la largeur de la piste : derrière, la plus poussiéreuse des natures traversées compte pour 70 % */
-      if (i === 0) seche[s] *= exp(-dt / 0.3); if (pp > seche[s]) seche[s] = pp; if (i > 1 && prof < 0.01) pp = max(pp, 0.7 * seche[s]);
+      if (i === 0) seche[s] *= exp(-dt / 0.3); if (pp > seche[s]) seche[s] = pp; if (i > 1 && prof < 0.01) pp = max(pp, 0.7 * seche[s] * (1 - w.vase));
       if (pp > 0.012 && prof < 0.01) {
         e = 1.25 * pp * (0.95 * lisse(1.6, 12, V) * (0.55 + 0.45 * min(1.4, V / 11)) + 0.95 * min(1, gl / 4.5)) * (0.45 + 0.55 * min(1.3, ch)) * (i < 2 ? 0.40 : 1);
         a = min(1, e * 1.25); n = min(5.5, gl * 0.36); k = 1 / (1 + 0.30 * max(0, P.surface - 3.0));
@@ -1269,13 +1271,31 @@
         while (w.pb >= 1) { w.pb--; a = 0.45 + 0.35 * al(); jet(G.MOTTE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.008 + 0.026 * al() * al(), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); }
       }
       /* ---- la boue : des paquets lourds et des gouttes, jetés par la bande de roulement ; un peu même sans patiner */
-      e = ecl[t] * lisse(0.30, 0.85, hum); if (NAT[t].id === 'boue') e = max(e, 0.75);
+      e = ecl[t] * lisse(0.30, 0.85, hum); if (vase) e = max(e, 0.75);
       if (e > 0.02 && prof < 0.10) {
         a = e * (0.9 * lisse(0.8, 6, gl) + 0.30 * lisse(3, 12, abs(ban))) * (0.4 + 0.6 * min(1.4, ch)); w.pm += dt * q * (i < 2 ? 100 : 145) * a;
         while (w.pm >= 1) {
           w.pm--; n = al() * al(); a = 0.60 + 0.35 * al(); k = al();
           if (gl > 0.8) { if (k < 0.45) gerbe(px, py, pz, gx, gy, gz, gl, sx, sz, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv, 1); else if (k < 0.86) jet(G.BOUE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.006 + 0.030 * n * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); else jet(G.MOTTE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.012 + 0.024 * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); }
           else couronne(G.BOUE, r, ray, larg, vv, fx, fy, fz, ban, 0.005 + 0.013 * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a);
+        }
+      }
+      /* ---- la vase franchie vite s’ouvre en deux, même sans patiner : une nappe brune de chaque côté de la roue, des paquets par-dessus, des gouttes plus loin. L’enfoncement et la vitesse la nourrissent */
+      e = vase && prof < 0.10 ? lisse(0.03, 0.14, r.enfonce || 0) * lisse(2.0, 7.5, V) * (i < 2 ? 1 : 0.55) : 0;
+      if (e > 0.02) {
+        var vh = 0.8 + 0.36 * V;
+        w.pe += dt * q * 64 * e; w.pv += dt * q * 84 * e; w.pg += dt * q * 110 * e;
+        while (w.pe >= 1) {
+          w.pe--; a = 0.75 + 0.35 * al(); k = al() < 0.66 ? cote : -cote; n = V * (0.20 + 0.32 * al()); h = al() * dt; bx = larg * 0.5 + 0.04 + 0.10 * al(); u = ray * (0.1 + 0.5 * al());
+          P.naitre(G.NAPPE, px + sx * k * bx + fx * u - vv.x * h, py + 0.06, pz + sz * k * bx + fz * u - vv.z * h, vv.x * (0.30 + 0.20 * al()) + sx * k * n, vh * (0.40 + 0.70 * al()), vv.z * (0.30 + 0.20 * al()) + sz * k * n, 0.34 + 0.26 * al(), 0.07, (0.13 + 0.032 * V) * (0.7 + 0.6 * al()), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 0.97);
+        }
+        while (w.pv >= 1) {
+          w.pv--; a = 0.60 + 0.35 * al(); k = al() < 0.62 ? cote : -cote; n = V * (0.14 + 0.44 * al()); h = al() * dt; bx = larg * 0.5 + 0.05 + 0.12 * al();
+          P.naitre(G.ECLATS, px + sx * k * bx + fx * ray * 0.2 - vv.x * h, py + 0.08, pz + sz * k * bx + fz * ray * 0.2 - vv.z * h, vv.x * (0.25 + 0.30 * al()) + sx * k * n, vh * (0.45 + 0.85 * al()), vv.z * (0.25 + 0.30 * al()) + sz * k * n, 0.50 + 0.45 * al(), 0.07 + 0.04 * al(), (0.14 + 0.026 * V) * (0.6 + 0.8 * al()), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 1);
+        }
+        while (w.pg >= 1) {
+          w.pg--; a = 0.60 + 0.35 * al(); k = al() < 0.6 ? cote : -cote; n = V * (0.16 + 0.60 * al()); u = al();
+          P.naitre(G.BOUE, px + sx * k * larg * 0.6, py + 0.05, pz + sz * k * larg * 0.6, vv.x * (0.2 + 0.4 * al()) + sx * k * n, vh * (0.5 + 0.95 * al()), vv.z * (0.2 + 0.4 * al()) + sz * k * n, 1.4, 0.005 + 0.022 * u * u, 0, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 1);
         }
       }
       /* ---- feuilles et aiguilles, soulevées par le passage */
