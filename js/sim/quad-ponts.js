@@ -531,7 +531,7 @@
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPontC2;\n' + POINT_T.replace('GMATIERE', D ? D.glsl : '')).replace('#include <map_fragment>', POINT_C).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * np ); vec3 nonPerturbedNormal = normal;')
           .replace('#include <lights_fragment_end>', '  irradiance += uLumCoul * vec3( 0.36, 0.335, 0.285 ) * vPm.w; irradiance *= 0.35 + 0.65 * pCreux; if ( np.y > 0.7 ) irradiance *= pContact( vBrumeRel + uOeil );\n#ifdef MIROIR\n' + MOIRE + '\n#endif\n reflectedLight.directDiffuse *= mix( 0.6, 1.0, smoothstep( 0.2, 0.7, pCreux ) );\n#include <lights_fragment_end>');
       };
-      if (lien.reseau) mat.defines = { MIROIR: 1 }; if (o.habiller) mat.customProgramCacheKey = function () { return 'pont|' + (D ? D.couches : 0); };
+      if (lien.reseau) mat.defines = { MIROIR: 1 }; if (o.habiller) mat.customProgramCacheKey = function () { return 'pont|' + (D ? D.couches + (D.fines ? 'f' : '') : 0); };
       m = new THREE.Mesh(g, o.habiller ? o.habiller(mat) : mat); m.name = 'pont'; m.position.set(P.x1, P.y1, P.z1); m.updateMatrix(); m.matrixAutoUpdate = false; m.updateMatrixWorld(true); m.userData.fixe = true; m.castShadow = false; m.receiveShadow = true; m.renderOrder = 2;
       om = { P: P, V: volumes(P, lit), base: base, lit: lit, compte: 0, vu: -1e9, quand: 0, ombre: null, touche: null, M: M, moire: g.attributes.aR || null }; om.ombre = Ombre(P, base, om.V, lit); suites.push(om); m.onBeforeRender = function (r) { if (!mort) suivre(r, om); };
       /* l’ombre portée au loin peut se voir quand le pont, lui, est juste hors champ */

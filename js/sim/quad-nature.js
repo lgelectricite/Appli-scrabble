@@ -947,7 +947,7 @@
         s.fragmentShader = '#undef USE_SHADOWMAP\n#ifdef Q_FINE\nvarying vec3 vFine;\n#endif\n#ifdef N_CORPS\nvarying float vOmbre;\n#endif\n' + s.fragmentShader.replace('#include <common>', '#include <common>\n' + compter1(x.f).replace('GMATIERE', D_MAT)).replace('#include <map_fragment>', x.fc).replace('#include <normal_fragment_begin>', x.fn)
           .replace('#include <lights_fragment_end>', x.fl).replace('#include <opaque_fragment>', x.sortie || '#include <opaque_fragment>').replace('#include <lights_fragment_begin>', LAMPE_F);
       };
-      m.customProgramCacheKey = function () { return 'quad-nature|' + nom + '|' + (MQ.matieres ? MQ.matieres.couches : 0) + '|' + varis.length + '|' + rocs.length + '|' + JSON.stringify(def); };
+      m.customProgramCacheKey = function () { return 'quad-nature|' + nom + '|' + (MQ.matieres ? MQ.matieres.couches + (MQ.matieres.fines ? 'f' : '') : 0) + '|' + varis.length + '|' + rocs.length + '|' + JSON.stringify(def); };
       return habiller(m, { sommet: true });
     }
     function ombreuse(vs, fs, uu) { var m = garder(new THREE.ShaderMaterial({ uniforms: uu, vertexShader: vs, fragmentShader: fs, side: THREE.DoubleSide })); m.name = 'nature-ombre'; return m; }

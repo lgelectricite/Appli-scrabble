@@ -7,7 +7,8 @@
  *        P.corps(debut, octets)     Uint8Array sur le tampon, sans copie (paquet en mémoire seulement)
  *        P.morceau(debut, octets, type) → Blob
  *   GG.sim.quadImages.gere(THREE, renderer) → bool          ce téléphone sait-il vraiment lire ces textures ? Un essai réel, une fois par contexte
- *   GG.sim.quadImages.texture(THREE, renderer, P, nom, { repete, aniso, envoyer }) → THREE.CompressedTexture ou CompressedArrayTexture
+ *   GG.sim.quadImages.texture(THREE, renderer, P, nom, { repete, aniso, envoyer, couches, depuis }) → THREE.CompressedTexture ou CompressedArrayTexture
+ *        couches : [numéros] ne prend que ces couches du tableau, dans cet ordre ; depuis : n saute les n plus grandes tailles
  *        userData.octets : son poids dans la carte graphique, réductions comprises
  *   GG.sim.quadImages.carreau(P, nom, i, j) → Promise<ImageBitmap|null>    un carreau d’une mosaïque ; null : pas de carreau ici (la réduction suivante suffit)
  *
@@ -94,9 +95,19 @@
     return t;
   }
   function texture(THREE, renderer, P, nom, o) {
-    var f = (P.fiche.images || {})[nom], t; o = o || {};
+    var f = (P.fiche.images || {})[nom], t, c, n; o = o || {};
     if (!f) throw new Error('image absente : ' + nom);
-    t = fabrique(THREE, f, function (i) { return P.corps(f.niveaux[i][0], f.niveaux[i][1]); });
+    c = f.couches ? o.couches : null; n = Math.min(o.depuis || 0, f.niveaux.length - 1);
+    if (c || n) {
+      if (c && c.some(function (k) { return !(k >= 0 && k < f.couches); })) throw new Error('couche absente : ' + nom);
+      f = { bloc: f.bloc, srgb: f.srgb, l: Math.max(1, f.l >> n), h: Math.max(1, f.h >> n), couches: c ? c.length : f.couches, toutes: f.couches, niveaux: f.niveaux.slice(n) };
+    }
+    t = fabrique(THREE, f, function (i) {
+      var d = P.corps(f.niveaux[i][0], f.niveaux[i][1]), q, r, k; if (!c) return d;
+      q = d.length / f.toutes; r = new Uint8Array(q * c.length);
+      for (k = 0; k < c.length; k++) r.set(d.subarray(c[k] * q, (c[k] + 1) * q), k * q);
+      return r;
+    });
     t.wrapS = t.wrapT = o.repete === false ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     t.anisotropy = Math.min(o.aniso || 4, renderer.capabilities.getMaxAnisotropy());
     t.name = nom; t.needsUpdate = true;
