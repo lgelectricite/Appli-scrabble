@@ -503,6 +503,7 @@ m.pousser(k)   m.reperes {oeil, casque, treuil, phareG, phareD…}   m.monde(nom
 ```
 `sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. `terre` : le sol tel que la table le
 peint ; claire, elle est prise pour sèche et sa boue est plus sombre. Le détail est en tête du fichier.
+Une machine absente de la table (`vehicules/<id>.bin`) prend la carrosserie du Sanglier, et sa propre conduite : le chargeur (`carrosseries`) et `creer` font le même choix, le jeu reste jouable en entier.
 
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin. Compté, pilote et ombre du monde compris : 5 appels et
 42 000 triangles, un appel de plus feux allumés (leur halo). S’y ajoute, dans `m.maj` et pour la seule machine du joueur hors économie, une carte d’ombre à elle, la seule assez fine pour ce qu’elle se

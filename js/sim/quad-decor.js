@@ -1913,6 +1913,8 @@
       k = borne(Math.sqrt(1.1 / ((S0 + C0) * m.exposition + 1e-3)), 1, 1 + 0.5 * lisse(0.03, 0.11, C0));
       /* ciel couvert, en plein jour : l’œil s’ouvre d’une demi-valeur ; sans cela, la pluie de quinze heures a l’air d’un soir */
       k *= 1 + 0.45 * (1 - lisse(0.15, 0.45, S0 / (S0 + C0 + 1e-3))) * lisse(0.25, 0.45, C0);
+      /* soleil haut : les sols clairs brûlaient et la terre pâlissait ; l’œil se ferme d’un quart */
+      k *= 1 - 0.25 * lisse(0.55, 0.85, u.uLumDir.value.y) * lisse(0.30, 0.60, S0 / (S0 + C0 + 1e-3));
       return expo * ouverture * k * Math.pow(borne(m.exposition / expo, 1, 1.7), 0.7);
     }
     function avancer(dt, camera, sujet, tout) {

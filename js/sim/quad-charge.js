@@ -102,8 +102,11 @@
     m = /^vehicules\/([a-z0-9]+)[-.]/.exec(c);
     return m && VEHICULES.indexOf(m[1]) !== -1 ? 'machine:' + m[1] : '';
   }
+  /* une machine dont le modèle n’est pas encore au catalogue roule sous la carrosserie du Sanglier : js/sim/quad-modeles.js fait de même */
+  function carrosseries(t, vehicules) { return vehicules && vehicules.map(function (v) { return t.fichiers['vehicules/' + v + '.bin'] ? v : 'sanglier'; }); }
   /* tout, sauf les cartes et les véhicules que l’on n’a pas demandés, et la haute finesse sans « hd » ; le relief d’abord, les gros avant les petits */
   function liste(t, carte, vehicules, hd) {
+    vehicules = carrosseries(t, vehicules);
     return Object.keys(t.fichiers).filter(function (c) {
       var q = famille(c).split(':');
       if (fine(c) && !hd) return false;
@@ -116,6 +119,7 @@
   /* la version d’avant (v) suffit-elle, seule, à ce départ ? Pas si la neuve (t) apporte une carte ou une machine que l’ancienne ignore */
   function suffit(v, t, carte, vehicules, deja) {
     if (!v || pareilles(v, t)) return false;
+    vehicules = carrosseries(t, vehicules);
     function connait(x, q) { return Object.keys(x.fichiers).some(function (c) { return famille(c) === q; }); }
     return (carte ? [carte] : Object.keys(t.cartes)).every(function (c) { return v.cartes[c] && connait(v, 'carte:' + c); }) &&
       (vehicules || VEHICULES).every(function (m) { return connait(v, 'machine:' + m) || !connait(t, 'machine:' + m); }) && !manque(liste(v, carte, vehicules), deja).length;

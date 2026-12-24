@@ -98,6 +98,9 @@
     '.qj-cap-t { min-width: 0; } .qj-cap-1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font: 600 20px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-cap-1 i { font-style: normal; font-size: 17px; color: #ffe2a6; } .qj-cap-1 i:empty { display: none; }',
     '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2:empty { display: none; }',
 
+    /* le compteur d’images, pour qui le demande : sous le cartouche, jamais sur les chiffres de la machine */
+    '.sim-ips { left: calc(var(--sa-g) + 14px); top: calc(var(--sa-h) + 90px); bottom: auto; transform: none; }',
+
     /* la ligne des messages : une seule, en haut */
     '.qj-mot { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 6px 15px 7px; border-radius: 16px; font-size: 16px; line-height: 1.2; text-align: center; background: rgba(9, 13, 18, .82); box-shadow: inset 0 0 0 1px var(--bord); opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .22s; }',
     '.message .qj-mot { opacity: 1; transform: none; } .qj-mot.or { color: #ffd877; } .qj-mot.mal { background: rgba(116, 22, 14, .90); } .qj-mot.refus { color: #ffe0b0; } .qj-mot.compte { padding: 4px 24px 6px; font-size: 38px; font-weight: 800; } .qj-mot.neuf { animation: qjNeuf .28s ease-out; } @keyframes qjNeuf { 0% { box-shadow: inset 0 0 0 2px #fff; } }',

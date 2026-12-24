@@ -1454,7 +1454,8 @@
   /* ================================================================== 10. porte d’entrée */
   function creer(id, o) {
     var a, b, avec; if (!o || !o.THREE || !o.paquets) return Promise.reject(new Error('quad-modeles : THREE et paquets sont nécessaires'));
-    avec = !!(o.pilote || o.passager); a = ressource(o, id, false); b = avec ? ressource(o, 'pilote', true) : Promise.resolve(null);
+    avec = !!(o.pilote || o.passager); a = ressource(o, o.paquets.a && !o.paquets.a(VEHICULES_ + id + '.bin') ? 'sanglier' : id, false);      /* pas encore modélisée : elle emprunte la carrosserie du Sanglier */
+    b = avec ? ressource(o, 'pilote', true) : Promise.resolve(null);
     return Promise.all([a, b]).then(function (r) { return monter(id, o, r[0], r[1]); }, function (e) { a.then(lacher, rien); b.then(function (r) { if (r) lacher(r); }, rien); throw e; });
   }
   function rien() { /* déjà signalé */ }

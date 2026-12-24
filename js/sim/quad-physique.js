@@ -1014,7 +1014,7 @@
       S.pgap[i] -= va; if (S.pgap[i] > 0.01) continue;
       if (i === K.casque && (!S.pilote || S.pied > 0.5)) continue;
       x = K.cx[i]; y = K.cy[i]; z = K.cz[i];
-      if (i === K.casque) { x += 0.36 * S.lc; y += 0.20 * S.ld; z -= 0.34 * S.la; }                /* la tête suit le pilote */
+      if (i === K.casque) { x += 0.24 * S.lc; y += 0.13 * S.ld; z -= 0.16 * S.ld + (S.la > 0 ? 0.30 : 0.17) * S.la; }      /* la tête suit le pilote, aux cotes de celui que l’on voit */
       X = r[0] * x + r[1] * y + r[2] * z; Y = r[3] * x + r[4] * y + r[5] * z; Z = r[6] * x + r[7] * y + r[8] * z;
       f = point(S, X, Y, Z, K.cm[i] ? 0.55 * k0 : k0, K.cm[i] ? 0.5 : 0.42, S.ptx, S.pty, S.ptz, i, r, h);
       S.pgap[i] = S.tGap > 0.10 ? 0.10 : S.tGap;                              /* haut au-dessus du sol, mais peut-être à deux pas d'une paroi : on y regarde tous les dix centimètres */

@@ -191,7 +191,7 @@
    * 2. La progression
    * ================================================================ */
   var CLE = 'gg-quad', FANTOME = 24000;
-  var REGLAGES = { commande: 'incliner', sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'auto', vue: 'poursuite', gaucher: false, son: 0.8, musique: true, vibre: true, unite: 'kmh' };
+  var REGLAGES = { commande: 'incliner', sensibilite: 1, aide: 'assiste', boite: 'auto', posture: 'auto', qualite: 'auto', vue: 'poursuite', gaucher: false, son: 0.8, musique: true, vibre: true, unite: 'kmh', compteur: false };
   var PERMIS = { commande: ['incliner', 'doigt'], aide: ['assiste', 'normal', 'realiste'], boite: ['auto', 'manuelle'], posture: ['auto', 'incliner'], qualite: ['auto', 'eco', 'normale', 'haute'],
     vue: ['poursuite', 'franchir', 'pilote'], unite: ['kmh'] };
   var BORNES = { sensibilite: [0.5, 1.6], son: [0, 1] };
@@ -1269,6 +1269,7 @@
       '<h3>Image et son</h3><div class="qd-regle"><b>Vue au départ</b>' + segments('vue', [['poursuite', 'Poursuite'], ['franchir', 'Près des roues'], ['pilote', 'Pilote']], r.vue) + '<p>' + vues[r.vue] + '</p></div>' +
       '<div class="qd-regle"><b>Qualité de l’image</b>' + segments('qualite', [['auto', 'Auto'], ['eco', 'Économe'], ['normale', 'Normale'], ['haute', 'Haute']], r.qualite) + '<p>' + (r.qualite === 'auto' ? 'Choisie selon le téléphone, puis ajustée pour rester fluide.' : r.qualite === 'eco' ? 'Moins d’herbe et de reflets, plus d’autonomie.' : r.qualite === 'normale' ? 'Le bon équilibre sur un téléphone récent.' : 'Pour les téléphones les plus rapides.') + '</p></div>' +
       '<div class="qd-regle"><b>Moteur et bruits</b>' + curseur('son', 0, 1, 0.1, r.son, 'Coupé', 'Fort') + '</div>' + bascule('musique', 'Musique', 'Dans les menus du jeu et à l’arrivée.', r.musique) + bascule('vibre', 'Vibrations', 'Les chocs et les pierres, dans la main.', r.vibre) +
+      bascule('compteur', 'Compteur d’images', 'Affiche les images par seconde, et la finesse du moment.', r.compteur) +
       '<h3>Hors ligne</h3><div class="qd-stock">' + blocStock() + '</div><details class="qd-plus"><summary>Sources et crédits</summary><div><p>Relief laser LiDAR HD et RGE ALTI, photographies BD ORTHO, pistes, rivières et bâtiments BD TOPO\u00a0: <b>IGN</b> (Géoplateforme), Licence Ouverte Etalab 2.0, décembre 2026, puis assemblés, réduits et retouchés.</p>' +
       '<p>Horizon et mer\u00a0: le décor de Ciel d’Azur, avec ses propres sources (IGN, Copernicus, EOX).</p><p>Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT. Matières photographiées sous licence CC0.</p><p>Machines, missions, dessins et sons sont des créations originales\u00a0: aucun constructeur n’est représenté.</p>' +
       '<p><b>Dans la vraie vie, on ne roule que sur les pistes autorisées, casqué, et jamais dans une rivière.</b></p></div></details></div></div></div>';
