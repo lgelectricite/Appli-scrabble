@@ -4,14 +4,15 @@ Crampons : fabrication des trois cartes de data/quad/cartes/ (docs/JEU-QUAD.md, 
 
     ATELIER=/chemin/de/travail python3 outils/quad/terrain.py <carte|toutes> <etape> [...]
 
-Etapes, dans l'ordre : telecharger, pistes, largeurs, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo
-(ou « tout »). « ecrire » refait la base (<carte>-relief.bin, <carte>-sol.bin) ; « fin », qui part d'elle, est toujours a relancer ensuite (<carte>-fin.bin).
-Sources : IGN (LiDAR HD : terrain et hauteurs ; BD ORTHO et BD ORTHO IRC a 50 et a 20 cm ; BD TOPO), Licence Ouverte 2.0. Tout le telecharge et les resultats
+Etapes, dans l'ordre : telecharger, pistes, largeurs, echos, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo
+(ou « tout »). « ecrire » refait la base (<carte>-relief.bin, <carte>-sol.bin) ; « fin », qui part d'elle, est toujours a relancer ensuite (<carte>-fin.bin). Changer les rochers oblige a
+reprendre a « natures ».
+Sources : IGN (LiDAR HD : terrain, hauteurs et nuage de points classe ; BD ORTHO et BD ORTHO IRC a 50 et a 20 cm ; BD TOPO), Licence Ouverte 2.0. Tout le telecharge et les resultats
 intermediaires vivent dans ATELIER/terrain et ATELIER/finesse/ortho20 (hors du depot). Repere du jeu : x vers l'est, z vers le SUD, metres, origine Lambert 93
 (1 038 672 ; 6 293 480).
 
-Grilles de travail : le demi-metre (pixels du laser et des photos, 128 m de marge autour du carre ; noeuds du relief fin), le metre (noeuds, 64 m de marge) et, pour les
-voies et les dalles, les pixels de 20 cm.
+Grilles de travail : le demi-metre (noeuds memes du laser pour le relief fin et les rochers ; pixels pour le reste ; 128 m de marge autour du carre), le metre (noeuds, 64 m de marge) et,
+pour les voies et les dalles, les pixels de 20 cm.
 """
 import io, json, math, os, struct, subprocess, sys, time, zlib
 import numpy as np
@@ -49,7 +50,10 @@ def lire(c, k, mode=None):
 
 
 def garder(c, k, a):
-    np.save(f_travail('%s-%s.npy' % (c, k)), a)
+    f = f_travail('%s-%s.npy' % (c, k))
+    with open(f + '.tmp', 'wb') as g:            # a cote, puis d'un coup : d'autres outils lisent ici (photo_hd.py)
+        np.save(g, a)
+    os.replace(f + '.tmp', f)
     return a
 
 
@@ -91,7 +95,11 @@ def lisse(a, b, v):
 WMS = 'https://data.geopf.fr/wms-r/wms'
 WFS = 'https://data.geopf.fr/wfs/ows'
 LIDAR = 'IGNF_LIDAR-HD_%s_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93'
-COUCHES = {'MNT': LIDAR % 'MNT', 'MNH': LIDAR % 'MNH', 'ortho': 'ORTHOIMAGERY.ORTHOPHOTOS', 'irc': 'ORTHOIMAGERY.ORTHOPHOTOS.IRC'}
+COUCHES = {'MNT': LIDAR % 'MNT', 'MNT50': LIDAR % 'MNT', 'MNH': LIDAR % 'MNH', 'ortho': 'ORTHOIMAGERY.ORTHOPHOTOS', 'irc': 'ORTHOIMAGERY.ORTHOPHOTOS.IRC'}
+LASER = ('MNT', 'MNT50', 'MNH')
+# Les mesures du laser tombent sur les multiples de 50 cm. Demande au centre de nos pixels, le serveur rend pour le sol (MNT) la moyenne des quatre mesures voisines : c'est ce qu'il faut
+# aux etapes qui cherchent une assise, mais une marche y perd la moitie de sa raideur. MNT50 est la meme couche demandee au droit des mesures, telle quelle ; l'element (j, i) y est le noeud
+# (i / 2 - MARGE ; j / 2 - MARGE). Le modele des hauteurs (MNH), lui, est toujours rendu au plus proche : il a deja les noeuds de MNT50.
 TOPO = ('troncon_de_route', 'batiment', 'surface_hydrographique', 'troncon_hydrographique', 'plan_d_eau', 'zone_de_vegetation', 'construction_lineaire',
         'lieu_dit_non_habite', 'zone_d_habitation', 'detail_orographique')
 
@@ -124,17 +132,18 @@ def telecharger(c):
     def une(q):
         k, i, j = q
         x, z = x0 - MARGE + i * tu, z0 - MARGE + j * tu
+        d = .25 if k == 'MNT50' else 0
         p = dict(SERVICE='WMS', VERSION='1.3.0', REQUEST='GetMap', LAYERS=COUCHES[k], STYLES='', CRS='EPSG:2154', WIDTH=tu * 2, HEIGHT=tu * 2,
-                 BBOX='%d,%d,%d,%d' % (x + CX, CY - z - tu, x + tu + CX, CY - z), FORMAT='image/x-bil;bits=32' if k in ('MNT', 'MNH') else 'image/jpeg')
+                 BBOX='%.2f,%.2f,%.2f,%.2f' % (x + CX - d, CY - z - tu + d, x + tu + CX - d, CY - z + d), FORMAT='image/x-bil;bits=32' if k in LASER else 'image/jpeg')
         r = demande(s, WMS, p)
-        if k in ('MNT', 'MNH'):
+        if k in LASER:
             return q, np.frombuffer(r.content, '<f4').reshape(tu * 2, tu * 2)
         return q, np.asarray(Image.open(io.BytesIO(r.content)).convert('RGB'))
     for k in COUCHES:
         if os.path.exists(f_travail('%s-%s.npy' % (c, k))):
             continue
         n = cote * 2
-        a = np.zeros((n, n), np.float32) if k in ('MNT', 'MNH') else np.zeros((n, n, 3), np.uint8)
+        a = np.zeros((n, n), np.float32) if k in LASER else np.zeros((n, n, 3), np.uint8)
         with cf.ThreadPoolExecutor(6) as ex:
             for q, b in ex.map(une, [(k, i, j) for j in range(nt) for i in range(nt)]):
                 a[q[2] * tu * 2:(q[2] + 1) * tu * 2, q[1] * tu * 2:(q[1] + 1) * tu * 2] = b
@@ -217,13 +226,6 @@ def noeuds(a, marge=0):
     if b.ndim == 3:
         return cv2.resize(b, (n, n), interpolation=cv2.INTER_AREA)
     return (b[0::2, 0::2] + b[1::2, 0::2] + b[0::2, 1::2] + b[1::2, 1::2]) * .25
-
-
-def noeuds_demi(a):
-    """tableau au demi-metre -> noeuds tous les 50 cm (moyenne des quatre pixels qui entourent le noeud) : un sur deux est un noeud du metre"""
-    o, n = 2 * MARGE, 2 * COTE + 1
-    b = np.asarray(a[o - 1:o + n, o - 1:o + n], np.float32)
-    return (b[:-1, :-1] + b[1:, :-1] + b[:-1, 1:] + b[1:, 1:]) * .25
 
 
 def monter(h):
@@ -431,15 +433,15 @@ def boites(c):
     return np.array(out, float).reshape(-1, 9), caches
 
 
-def pres_des_murs(c):
-    """distance (m) au batiment le plus proche, au demi-metre, negative a l'interieur : boites et vrais contours reunis"""
+def pres_des_murs(c, centre=.25):
+    """distance (m) au batiment le plus proche, au demi-metre (pixels ; « centre » nul : noeuds), negative a l'interieur : boites et vrais contours reunis"""
     n = 2 * (COTE + 2 * MARGE)
     m = np.ones((n, n), np.uint8)
     for b in boites(c)[0]:
-        dessiner(None, [coins(b)], .5, -MARGE + .25, 0, plein=True, fond=m)
+        dessiner(None, [coins(b)], .5, -MARGE + centre, 0, plein=True, fond=m)
     for t in topo(c)['batiment']:
         for p in polygones(t['geometry']):
-            dessiner(None, [local(c, p[0])], .5, -MARGE + .25, 0, plein=True, fond=m)
+            dessiner(None, [local(c, p[0])], .5, -MARGE + centre, 0, plein=True, fond=m)
     return (cv2.distanceTransform(m, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) - cv2.distanceTransform(1 - m, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)) * .5
 
 
@@ -472,12 +474,12 @@ def tendre(a, m):
     return out
 
 
-def mnt(c):
-    """le sol releve par le laser, au demi-metre, une fois arases les tas qui barraient une piste que la photo montre libre"""
-    a = np.asarray(lire(c, 'MNT', 'r'))
+def mnt(c, natif=False):
+    """le sol releve par le laser, au demi-metre (pixels ; « natif » : les mesures elles-memes, a leurs noeuds), une fois arases les tas qui barraient une piste que la photo montre libre"""
+    a = np.asarray(lire(c, 'MNT50' if natif else 'MNT', 'r'))
     for axe, l in ARASER.get(c, []):
         a = np.array(a, np.float32)
-        q = (reechantillonner(np.array(axe, float), .5) + MARGE) * 2 - .5
+        q = (reechantillonner(np.array(axe, float), .5) + MARGE) * 2 - (0 if natif else .5)
         u, v = (np.floor(q.min(0) - 2 * l) - 3).astype(int), (np.ceil(q.max(0) + 2 * l) + 4).astype(int)
         Z, X = np.mgrid[u[1]:v[1], u[0]:v[0]]
         d, _ = cKDTree(q).query(np.stack([X.ravel(), Z.ravel()], 1))
@@ -1379,10 +1381,13 @@ AXES = {'esteron': [
 
 
 class Photo20:
-    """l'orthophoto a 20 cm, lue par fenetres (pixels comptes depuis le coin de la carte) ; garde les derniers carres ouverts"""
+    """l'orthophoto a 20 cm, lue par fenetres (pixels comptes depuis le coin de la carte) ; garde les derniers carres ouverts. « calee » : deplacee comme l'atelier de la photo la deplace, la
+    ou elle tombe a cote du laser (quelques versants de Saint-Barnabe, d'un metre a un metre et demi)"""
 
-    def __init__(self, c, k, reserve=9):
+    def __init__(self, c, k, reserve=9, calee=False):
         self.nom, self.ext, self.reserve, self.carres = '%s-%s' % (c, k), {'rvb': 'png', 'irc': 'jpg'}[k], reserve, {}
+        f = os.path.join(ATELIER, 'finesse', 'photo', 'etapes', '%s-calage10.npy' % c)                      # (vers l'est, vers le sud), en metres, par cases de dix metres
+        self.glisse = np.load(f).astype(np.float32) if calee and os.path.exists(f) else None
 
     def carre(self, i, j):
         from PIL import Image
@@ -1394,6 +1399,18 @@ class Photo20:
         return self.carres[i, j]
 
     def fenetre(self, i0, i1, j0, j1):
+        out, m = self.brute(i0, i1, j0, j1), 5 * COTE
+        for i in range(i0, i1, 1280) if self.glisse is not None else ():
+            k = min(i + 1280, i1)
+            X, Y = np.meshgrid(np.arange(i, k, dtype=np.float32), np.arange(j0, j1, dtype=np.float32))
+            d = 5 * cv2.remap(self.glisse, (X + .5) / 50 - .5, (Y + .5) / 50 - .5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            t = int(np.ceil(np.abs(d).max())) + 2
+            if t > 3:
+                a, b = max(0, i - t), max(0, j0 - t)
+                out[:, i - i0:k - i0] = cv2.remap(self.brute(a, min(m, k + t), b, min(m, j1 + t)), X - a + d[..., 0], Y - b + d[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        return out
+
+    def brute(self, i0, i1, j0, j1):
         n = 2560
         out = np.empty((j1 - j0, i1 - i0, 3), np.uint8)
         for j in range(j0 // n, (j1 - 1) // n + 1):
@@ -1733,9 +1750,8 @@ def triangles(a):
     return cv2.GaussianBlur((m < .0015).astype(np.float32), (0, 0), 6.0)
 
 
-def sol_demi(c):
-    """releve laser au demi-metre (pixels, marges comprises), triangles lisses"""
-    a = np.array(mnt(c), np.float32)
+def sans_triangles(a):
+    """le releve, ses triangles lisses ; et la part du carre qui en a eu besoin"""
     p = triangles(a)
     s = .55 * 3.0 / (1 - np.sqrt(np.clip(p, 0, .7))) * lisse(.004, .022, p)
     s = cv2.GaussianBlur(np.minimum(s, 8).astype(np.float32), (0, 0), 4.0)
@@ -1748,6 +1764,28 @@ def sol_demi(c):
     return a + BORNE * np.tanh((b - a) / BORNE), float((s > .4).mean())           # jamais a plus de trente centimetres du releve
 
 
+def sol_demi(c):
+    """releve laser au demi-metre (pixels, marges comprises), triangles lisses"""
+    return sans_triangles(np.array(mnt(c), np.float32))
+
+
+GRAIN = (.016, .010)             # le grain du laser, en metres : dans l'herbe et sur les voies, dans la roche
+TIERS = np.float32([.25, .5, .25])
+
+
+def sol_50(c):
+    """le sol nu a 50 cm, aux noeuds memes du laser (le carre, sans marge) : ses marches y gardent leur arete. Ce qu'un noeud a de different de ses voisins (moins de deux metres de large) est
+    garde entier la ou il depasse le grain du laser, un a deux centimetres ; la ou il n'est que ce grain (chaussee, pre), et sous l'eau, il s'efface"""
+    a, _ = sans_triangles(np.array(mnt(c, True), np.float32))
+    m = cv2.sepFilter2D(a, -1, TIERS, TIERS, borderType=cv2.BORDER_REPLICATE)
+    o, n = 2 * MARGE, 2 * COTE + 1
+    a, m = a[o:o + n, o:o + n] - m[o:o + n, o:o + n], m[o:o + n, o:o + n]
+    g = GRAIN[0] + (GRAIN[1] - GRAIN[0]) * doubler(doubler(flou(np.isin(lire(c, 'nature'), (CALC, RHYO, PIERRIER)), .7)))
+    a *= np.clip(1 - g * g / np.maximum(flou(a * a, 1.5), 1e-9), 0, 1)
+    a *= 1 - np.clip(2 * doubler(flou(lire(c, 'mouille'), 1.0)), 0, 1)
+    return m + a
+
+
 def sol_nu(c):
     """le meme aux noeuds du metre (garde dans <carte>-sol.npy)"""
     if not os.path.exists(f_travail('%s-sol.npy' % c)):
@@ -1757,68 +1795,254 @@ def sol_nu(c):
     return lire(c, 'sol', 'r')
 
 
+# ================================================================== echos
+"""
+Un buisson laisse passer une partie du faisceau laser : il rend souvent plusieurs echos pour un seul tir ; une pierre n'en rend jamais qu'un. Le nuage de points du LiDAR HD le dit, point par
+point. On en tire, aux noeuds de 50 cm, ce qui depasse du sol de plus de vingt-cinq centimetres : combien de points, combien d'entre eux etaient seuls de leur tir, et leur eclat dans
+l'infrarouge, combien l'IGN a ranges parmi les constructions. Les dalles d'un kilometre (200 Mo) se lisent en memoire, une par une : il n'en reste sur le disque que ces quatre nombres.
+"""
+
+
+def echos(c):
+    """<carte>-echos.npy : quatre grilles d'octets (points hauts, dont seuls, eclat moyen, dont construits), un element par noeud de 50 cm du carre ; demande laspy et lazrs (pip install --target
+    ATELIER/terrain/outils-py)"""
+    import laspy
+    import requests
+    s = requests.Session()
+    s.headers['User-Agent'] = 'map-fetch/1.0'
+    ox, oy, n = CX + CARTES[c]['x0'], CY - CARTES[c]['z0'], 2 * COTE + 1
+    D = demande(s, WFS, dict(SERVICE='WFS', VERSION='2.0.0', REQUEST='GetFeature', TYPENAMES='IGNF_LIDAR-HD_METADONNEE:metadata', OUTPUTFORMAT='application/json', SRSNAME='EPSG:2154', COUNT=100,
+                             CQL_FILTER="BBOX(geom,%d,%d,%d,%d,'EPSG:2154')" % (ox, oy - COTE, ox + COTE, oy))).json()['features']
+    z0 = np.array(mnt(c, True)[2 * MARGE:2 * MARGE + n, 2 * MARGE:2 * MARGE + n])
+    E = np.zeros((4, n, n), np.uint8)
+    os.makedirs(f_travail('echos'), exist_ok=True)
+    quoi = laspy.DecompressionSelection
+    quoi = quoi.XY_RETURNS_CHANNEL | quoi.Z | quoi.CLASSIFICATION | quoi.INTENSITY
+    for d in sorted((d['properties'] for d in D), key=lambda d: d['coordonnees_nw']):
+        a, b = map(int, d['coordonnees_nw'].split('-'))                                                      # coin nord-ouest de la dalle, en kilometres
+        i0, j0, i1, j1 = max(0, (1000 * a - ox) * 2), max(0, (oy - 1000 * b) * 2), min(n, (1000 * a + 1000 - ox) * 2 + 1), min(n, (oy - 1000 * b + 1000) * 2 + 1)
+        if i1 - i0 < 4 or j1 - j0 < 4:
+            continue
+        f, t = f_travail('echos', '%s-%d-%d.npy' % (c, a, b)), time.time()
+        if not os.path.exists(f):
+            r = demande(s, d['url_npl'], None)
+            w = i1 - i0
+            l = w * (j1 - j0)
+            G = np.zeros((4, l))
+            with laspy.open(io.BytesIO(r.content), laz_backend=laspy.LazBackend.Lazrs, decompression_selection=quoi) as g:
+                for q in g.chunk_iterator(1500000):
+                    x, z, t_ = (np.asarray(q.x) - ox) * 2, (oy - np.asarray(q.y)) * 2, np.asarray(q.classification)
+                    k = (x > max(i0 - .5, 0)) & (x < min(i1 - .5, n - 1)) & (z > max(j0 - .5, 0)) & (z < min(j1 - .5, n - 1)) & ~np.isin(t_, (7, 18, 65, 66))
+                    x, z = x[k], z[k]
+                    h = np.asarray(q.z)[k] - ndimage.map_coordinates(z0, [z, x], order=1)
+                    m = (h > .25) & (h < 8)
+                    k, m = np.where(k)[0][m], (np.round(z[m]).astype(int) - j0) * w + np.round(x[m]).astype(int) - i0
+                    G += [np.bincount(m, v, l) for v in (np.ones(len(m)), np.asarray(q.number_of_returns)[k] == 1, np.asarray(q.intensity)[k] / 257, np.isin(t_[k], (6, 17, 64)))]
+            G[2] /= np.maximum(G[0], 1)
+            G = np.clip(np.round(G), 0, 255).astype(np.uint8).reshape(4, j1 - j0, w)
+            with open(f + '.tmp', 'wb') as g:
+                np.save(g, G)
+            os.replace(f + '.tmp', f)
+            print(c, '   dalle %d-%d : %.0f Mo, %.0f s' % (a, b, len(r.content) / 1e6, time.time() - t), flush=True)
+            del r
+        G, e = np.load(f), E[:, j0:j1, i0:i1]
+        k = G[0] > e[0]                                                                                     # au bord commun de deux dalles : celle qui a le plus de points
+        e[:, k] = G[:, k]
+    garder(c, 'echos', E)
+    print(c, 'echos : %.0f %% des noeuds ont quelque chose de haut ; un seul echo par tir : %.0f %% des points' % (100 * (E[0] > 0).mean(), 100 * E[1].sum(dtype=float) / E[0].sum(dtype=float)), flush=True)
+
+
 # ================================================================== rochers
 """
 Le modele de terrain de l'IGN prend les rochers raides pour des buissons, et les rabote : les barres de rhyolite du Rocher des Monges y perdent deux ou trois metres, les murets et les
-blocs du lapiaz quarante centimetres a un metre. Ils sont restes dans le modele des hauteurs (MNH), au milieu des vraies plantes. La photo les departage : ce qui depasse du
-sol, clair et sans rien de vivant dans l'infrarouge, est de la pierre. On la rend au relief, sauf au bord des voies et des batiments. A l'Esteron, les taches trouvees ainsi sont
-presque toutes des branches au-dessus d'un chemin clair : on n'y touche pas.
+blocs du lapiaz quarante centimetres a un metre. Ils sont restes dans le modele des hauteurs (MNH), au milieu des vraies plantes, des toits et des bateaux. On les y reprend, aux noeuds
+memes du laser, sans rien adoucir : le sol et la hauteur reunis redonnent la surface relevee, arete comprise.
+Tout se juge par sommet : une bosse, ce sont les noeuds dont la plus grande pente mene au meme point haut. Un buisson pousse sur une dalle claire, et son pied se confond avec elle ; mais
+son tiers le plus haut, lui, verdit dans l'infrarouge et rend plusieurs echos par tir. A l'Esteron, les taches trouvees ainsi sont presque toutes des branches au-dessus d'un chemin
+clair : on n'y touche pas.
 """
-# clarte (0 a 255) et verdeur du mineral ; hauteur au moins (m), au plus, en moyenne au plus ; surface d'un seul tenant (m2) ; ouverture (pixels : un branchage est troue, une barre non) ; lissage (pixels)
-ROCHERS = {'barnabe': (125, .04, .25, 3.0, 2.0, 1.5, 1, 0), 'esterel': (90, -.04, .5, 6.0, 4.2, 20, 3, .8)}
-PAS_UN_ROCHER = {'barnabe': [(83, 2101, 8)], 'esterel': [(819, 257, 16), (1379, 1254, 9), (1380, 1262, 9)]}      # un arbre au-dessus d'une dalle, un reservoir, un abri
-TOUT_ROCHER = {'esterel': [(1717, 1457, 9)]}     # a moitie dans son ombre
+# Combien une bosse a de chances d'etre de la pierre (en logarithme : 0, une sur deux ; 1, trois sur quatre ; 2, neuf sur dix), d'apres la clarte et l'indice vert de son tiers le plus haut, et la
+# part des tirs a un seul echo, qui compte d'autant plus que la bosse est haute. Regle ajustee sur les bosses de chaque carte, sans rien etiqueter a la main : les pierres sures (tres claires, sans
+# vert) et les plantes (vertes, ou grises) ont chacune leur loi d'echos ; la part de chacune dans une case (vert, clarte) s'en deduit au maximum de vraisemblance. La rhyolite est plus sombre que
+# le calcaire, et le maquis bas, si serre, rend lui aussi un seul echo : a l'Esterel, les echos ne parlent qu'au-dessus de deux metres.
+# clair, pente, plafond : clarte qui fait pencher vers la pierre, poids d'un point de clarte, clarte au-dela de laquelle on ne gagne plus ; vert : poids de l'indice vert ; echos : part de tirs seuls qui
+# ne dit rien, a + b / hauteur, poids au-dessus et au-dessous ; des : hauteurs (m) entre lesquelles les echos se mettent a compter ; haut : hauteur du sommet, au plus (m) ; aire : au moins (m2)
+ROCHERS = {'barnabe': dict(clair=148.5, pente=.055, plafond=190, vert=14, echos=(.57, .21, 17, 12), des=(0, .1), haut=6.0, aire=1.5),
+           'esterel': dict(clair=124.8, pente=.10, plafond=108, vert=26, echos=(.45, .75, 12, 12), des=(1.2, 2.4), haut=8.0, aire=3.0)}
+# ce que la photo ne distingue pas d'une pierre : toits, bateaux, reservoirs, depots, abris ; un arbre au-dessus d'une dalle (x, z, rayon, en metres depuis le coin nord-ouest)
+PAS_UN_ROCHER = {
+    'barnabe': [(83, 2101, 8), (1939, 1197, 10), (1727, 1332, 10), (2411, 1306, 8), (1479, 2295, 8), (2304, 2005, 8), (1891, 1287, 8), (2094, 1167, 7), (1838, 1256, 6), (2466, 1219, 8),
+                (1415, 1696, 7), (1207, 1560, 8), (491, 621, 5), (1407, 1525, 8), (2393, 1491, 8), (1049, 1087, 9), (2455, 1235, 5), (1939, 1114, 6), (1895, 1571, 5), (1138, 2475, 7),
+                (1452, 1471, 7), (570, 575, 5), (1211, 982, 6), (1174, 1140, 12)],
+    'esterel': [(819, 257, 16), (1379, 1254, 9), (1380, 1262, 9), (842, 585, 10), (844, 528, 8), (840, 622, 13), (883, 524, 8), (885, 502, 9), (1382, 1273, 6)]}
+ROCHER_QUAND_MEME = {'esterel': [(169, 1453, 9)]}                 # une falaise que l'IGN a rangee parmi les constructions, a neuf cents metres de la premiere maison
+
+
+def ronds(n, lieux):
+    """masque des noeuds de 50 cm du carre a moins de r metres de (x, z), pour chaque (x, z, r)"""
+    m, g = np.zeros((n, n), np.uint8), np.arange(n) / 2
+    for x, z, r in lieux:
+        u, v = (slice(max(0, int(2 * (q - r))), int(2 * (q + r)) + 2) for q in (x, z))
+        m[v, u] |= np.hypot(g[None, u] - x, g[v, None] - z) < r
+    return m
+
+
+def construits(c, E):
+    """aux noeuds de 50 cm, nombre de points que l'IGN dit construits, sauf la ou il s'est trompe"""
+    return np.asarray(E[3]) * (1 - ronds(E.shape[1], ROCHER_QUAND_MEME.get(c, [])))
+
+
+def aux_noeuds(c, k, f, bande=640):
+    """f(photo a 20 cm), en moyenne sur une soixantaine de centimetres autour de chaque noeud de 50 cm du carre"""
+    P, n, m, out = Photo20(c, k, 12, True), 2 * COTE + 1, 5 * COTE, []
+    for j in range(0, n, bande):
+        l = min(bande, n - j)
+        u, v = max(0, 5 * j // 2 - 12), min(m, 5 * (j + l) // 2 + 12)
+        a = cv2.GaussianBlur(f(P.fenetre(0, m, u, v).astype(np.float32)).astype(np.float32), (0, 0), 1.25, borderType=cv2.BORDER_REPLICATE)
+        out.append(cv2.warpAffine(a, np.float32([[2.5, 0, -.5], [0, 2.5, 2.5 * j - .5 - u]]), (n, l), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE))
+    return np.concatenate(out)
+
+
+def bosses(h, seuil, bande=640):
+    """numero de bosse de chaque noeud ou h depasse le seuil (0 ailleurs) : celui du sommet ou mene sa plus grande pente"""
+    n, l = h.shape
+    g = np.where(h > seuil, cv2.GaussianBlur(h, (0, 0), .8), -1).astype(np.float32)
+    vers = np.arange(n * l, dtype=np.int32).reshape(n, l)
+    for j in range(0, n, bande):
+        k = min(bande, n - j)
+        a = np.pad(g[max(0, j - 1):j + k + 1], ((int(j == 0), int(j + k == n)), (1, 1)), constant_values=-2)
+        mieux = a[1:-1, 1:-1].copy()
+        for dj, di in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
+            b = a[1 + dj:1 + dj + k, 1 + di:1 + di + l]
+            m = b > mieux
+            mieux[m] = b[m]
+            vers[j:j + k][m] = (np.arange(j * l, (j + k) * l, dtype=np.int32).reshape(k, l) + dj * l + di)[m]
+    p, m = vers.ravel(), g.ravel() >= 0
+    while True:
+        q = p[p]
+        if np.array_equal(q, p):
+            break
+        p = q
+    cime = np.zeros(n * l, np.int32)
+    s = np.unique(p[m])
+    cime[s] = np.arange(1, len(s) + 1)
+    return np.where(m, cime[p], 0).reshape(n, l)
+
+
+def sommets(c):
+    """les bosses du modele des hauteurs de 25 cm a 8 m, et ce que l'on sait de chacune : hauteurs, surface, puis, de son tiers le plus haut, l'indice vert, la clarte et la part de couleurs que la
+    nature n'a pas ici, enfin la part des tirs a un seul echo et celle que l'IGN dit construite. Gardees dans <carte>-bosses.npy et <carte>-sommets.npy"""
+    o, n = 2 * MARGE, 2 * COTE + 1
+    h = np.clip(np.asarray(lire(c, 'MNH', 'r')[o:o + n, o:o + n], np.float32), 0, 30)
+    b = bosses(h, .06)
+    k = b.max() + 1
+    haut = np.zeros(k, np.float32)
+    np.maximum.at(haut, b.ravel(), h.ravel())
+    ok = (haut > .25) & (haut < 8)
+    ok[0] = False
+    no = np.zeros(k, np.int32)
+    no[ok] = np.arange(1, ok.sum() + 1)
+    b = garder(c, 'bosses', no[b])
+    k = int(ok.sum()) + 1
+    i = np.flatnonzero(b)
+    e, H = b.ravel()[i], h.ravel()[i]
+    nb = np.bincount(e, minlength=k)
+    T = np.zeros((k, 9), np.float32)
+    T[1:, 0], T[:, 1], T[:, 2] = haut[ok], np.bincount(e, H, k) / np.maximum(nb, 1), nb / 4
+    r = np.lexsort((-H, e))
+    rang = np.arange(len(r)) - np.concatenate([[0], np.cumsum(nb)])[e[r]]
+    r = r[rang < np.ceil(.3 * nb[e[r]])]                       # le tiers le plus haut de chacune
+    i, e = i[r], e[r]
+    nh = np.bincount(e, minlength=k)
+    milieu = np.concatenate([[0], np.cumsum(nh)])[:-1] + nh // 2
+    vif = lambda a: (a.min(-1) > 232) | ((a[..., 2] - a[..., 0] > 22) & (a[..., 2] >= a[..., 1] - 4) & (a.max(-1) > 105)) | ((a[..., 1] - a[..., 0] > 25) & (a[..., 2] - a[..., 0] > 25) & (a.max(-1) > 120))     # noqa: E731
+    v = aux_noeuds(c, 'irc', lambda a: (a[..., 0] - a[..., 1]) / (a[..., 0] + a[..., 1] + 8)).ravel()[i]
+    w = aux_noeuds(c, 'rvb', lambda a: np.stack([a.mean(-1), vif(a)], -1)).reshape(-1, 2)[i]
+    for q, v in ((3, v), (4, w[:, 0])):
+        T[1:, q] = v[np.lexsort((v, e))][milieu[1:]]
+    T[:, 5] = np.bincount(e, w[:, 1], k) / np.maximum(nh, 1)
+    E = lire(c, 'echos', 'r')
+    total, seuls, bati = (np.bincount(b.ravel(), np.asarray(a).ravel(), k) for a in (E[0], E[1], construits(c, E)))
+    T[:, 6], T[:, 7], T[:, 8] = seuls / np.maximum(total, 1), bati / np.maximum(total, 1), total
+    garder(c, 'sommets', T)
+    print(c, 'sommets :', k - 1, 'bosses de 25 cm a 8 m', flush=True)
+
+
+def pierre(c, T):
+    """logarithme des chances que chaque bosse soit de la pierre (voir ROCHERS)"""
+    q = ROCHERS[c]
+    a, b, plus, moins = q['echos']
+    e = np.where(T[:, 8] >= 6, T[:, 6] - a - b / np.maximum(T[:, 0], .3), 0)
+    return q['pente'] * (np.minimum(T[:, 4], q['plafond']) - q['clair']) - q['vert'] * np.clip(T[:, 3], -.2, .3) + lisse(*q['des'], T[:, 0]) * np.clip(np.where(e > 0, plus, moins) * e, -2.2, 4.5)
 
 
 def rochers(c):
-    """hauteur de roche a rendre au releve, au demi-metre (meme grille que lui), gardee dans <carte>-rochers.npy"""
-    n = 2 * (COTE + 2 * MARGE)
-    R = np.zeros((n, n), np.float32)
+    """hauteur de roche a rendre au releve, aux noeuds de 50 cm (meme grille que MNH), gardee dans <carte>-rochers.npy"""
+    m = 2 * (COTE + 2 * MARGE)
+    R = np.zeros((m, m), np.float32)
     if c in ROCHERS:
-        l0, v0, bas, haut, moyen, aire, trou_, doux = ROCHERS[c]
-        h = np.maximum(np.asarray(lire(c, 'MNH', 'r')), 0).astype(np.float32)
-        i = cv2.GaussianBlur(np.asarray(image(c, 'irc')), (0, 0), 1.0).astype(np.float32)
-        vie = (i[..., 0] - i[..., 1]) / (i[..., 0] + i[..., 1] + 8)
-        l = cv2.GaussianBlur(np.asarray(image(c, 'ortho')), (0, 0), 1.0).astype(np.float32).mean(-1)
-        bon = pres_des_murs(c) > 1.5
-        g = (np.arange(n) + .5) / 2 - MARGE
-        for x, z, r in PAS_UN_ROCHER.get(c, []):
-            bon &= np.hypot(g[None] - x, g[:, None] - z) > r
-        z = bon & (l > l0) & (vie < v0) & (h > bas) & (h < haut)
-        for x, y, r in TOUT_ROCHER.get(c, []):
-            z |= (np.hypot(g[None] - x, g[:, None] - y) < r) & (h > bas) & (h < haut) & (vie < .1)
-        z = ndimage.binary_opening(z, np.ones((trou_, trou_))) if trou_ > 1 else z
-        e, k = ndimage.label(z)
-        q = np.bincount(e.ravel(), minlength=k + 1)
-        m = np.bincount(e.ravel(), weights=h.ravel(), minlength=k + 1) / np.maximum(q, 1)
-        ok = (q >= 4 * aire) & (m < moyen)
+        sommets(c)
+        o, n = 2 * MARGE, 2 * COTE + 1
+        ici = (slice(o, o + n), slice(o, o + n))
+        haut, aire = ROCHERS[c]['haut'], ROCHERS[c]['aire']
+        h = np.clip(np.asarray(lire(c, 'MNH', 'r')[ici], np.float32), 0, 30)
+        b, T = lire(c, 'bosses'), lire(c, 'sommets')
+        ok = (T[:, 7] < .3) & (T[:, 5] < .3) & (T[:, 0] < haut) & (T[:, 0] > .3) & ((T[:, 6] > .35) | (T[:, 8] < 6))      # presque aucun tir seul : une branche, un fil au-dessus du sol
+        # ce qui n'en est pas : la liste ci-dessus, ce que l'atelier de la photo a efface, et toute tache qui touche un batiment
+        sur, non = pierre(c, T), ronds(n, PAS_UN_ROCHER.get(c, []))
+        import photo_hd
+        dessiner(None, [coins((x, z, cap, l, L)) for x, z, L, l, cap in photo_hd.OBJETS[c]] + photo_hd.AIRES.get(c, []) +
+                 [coins((x, z, 0, 18, 18)) for t in photo_hd.LIGNES.get(c, []) for x, z in t], .5, plein=True, fond=non)
+        ok &= np.bincount(b.ravel(), non.ravel(), len(T)) < .2 * 4 * T[:, 2]
         ok[0] = False
-        z = ok[e]
-        # le pied et les epaules du rocher, un peu moins francs sur la photo ; ses fentes et ses touffes
-        z = ndimage.binary_dilation(z, np.ones((3, 3)), iterations=3, mask=z | (bon & (l > .85 * l0) & (vie < v0 + .05) & (h > .06) & (h < haut)))
-        plein = ndimage.binary_closing(z, ndimage.generate_binary_structure(2, 1), iterations=2) | z
-        e, k = ndimage.label(~plein)
-        q = np.bincount(e.ravel(), minlength=k + 1)
-        plein |= (q < 60)[e]
-        # la ou la vegetation cache la suite du rocher, il descend jusqu'au sol en un metre et demi
-        d = cv2.distanceTransform((~plein).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * .5
-        cache = (d > 0) & (d < 1.75) & (h > .3)
-        R = np.where(z, flou_dans(h, z, doux) if doux else h, flou_dans(h, z, 1.2) * np.where(plein, 1, np.where(cache, 1 - d / 1.75, 0)))
-        R = np.minimum(R, np.where(z | plein, 99, h)).astype(np.float32)
+        # une bosse douteuse suit celle dont on est sur, si elle la touche
+        z = seuil_double(np.where(ok, sur - .5 * lisse(1.0, 1.6, T[:, 0]), -9)[b], 0, .85, True, 1)
+        mur = np.pad(pres_des_murs(c, 0.0), ((0, 1), (0, 1)), mode='edge')[ici]
+        E = lire(c, 'echos', 'r')
+        mur = np.minimum(mur, .5 * ndimage.distance_transform_edt(~ndimage.binary_opening((np.asarray(E[0]) > 1) & (construits(c, E) > .5 * np.asarray(E[0])), np.ones((5, 5)))))
+        e, k = ndimage.label(z & (h > .15) & (mur < 15))
+        touche = np.bincount(e.ravel(), (mur < 3).ravel(), k + 1) > 0
+        touche[0] = False
+        z &= ~touche[e] & (mur > 2)
+        e, k = ndimage.label(z & (h > .15))
+        petit = np.bincount(e.ravel(), minlength=k + 1) < 4 * aire
+        petit[0] = False
+        z &= ~petit[e]
+        # la hauteur relevee, telle quelle ; la ou une plante cache la suite du rocher, il descend jusqu'au sol en un metre
+        d, (J, I) = ndimage.distance_transform_edt(~z, return_indices=True)
+        r = np.where(z, h, np.where((d < 2.5) & (h > .3), np.minimum(h, h[J, I]) * np.clip(1 - d / 2.5, 0, 1), 0))
         # rien sur les voies
-        o, k = 2 * MARGE, 2 * COTE
-        d, _ = bande_pistes(c, 0.0, forme=k, pas=.5)
-        R[o:o + k, o:o + k] *= lisse(.8, 2.0, d + .2)
-        R[R < .03] = 0
-        dans = R[o:o + k, o:o + k][~dehors(c, k, .5)]
-        print(c, 'rochers rendus au relief :', int(ndimage.label(R > .2)[1]), ', %.0f m2 dans la limite, %.1f m au plus' % ((dans > .2).sum() / 4, dans.max()), flush=True)
+        d, _ = bande_pistes(c, 0.0, forme=n, pas=.5)
+        r *= lisse(.8, 2.0, d + .2)
+        r[r < .03] = 0
+        R[ici] = r
+        dans = r[~dehors(c, n, .5)]
+        print(c, 'rochers rendus au relief :', int(ndimage.label(r > .2)[1]), ', %.0f m2 dans la limite, %.1f m au plus' % ((dans > .2).sum() / 4, dans.max()), flush=True)
     garder(c, 'rochers', R.astype(np.float16))
+
+
+def rendus(c):
+    """les rochers aux noeuds de 50 cm du carre"""
+    o, n = 2 * MARGE, 2 * COTE + 1
+    return np.asarray(lire(c, 'rochers', 'r')[o:o + n, o:o + n], np.float32)
 
 
 def hauteurs(c):
     """hauteur des plantes et des batiments au-dessus du sol (MNH), sans les rochers"""
     h, R = np.array(lire(c, 'MNH'), np.float32), lire(c, 'rochers', 'r')
     return np.where(R > .15, np.maximum(h - R, 0) * (h - R > .5), h) if c in ROCHERS else h
+
+
+def choses(c):
+    """noeuds de 50 cm du carre dont la hauteur n'est ni une plante ni un rocher (bateau, voiture, cabane) : rien de vert, et a moins de soixante metres d'une maison ou les tirs
+    du laser ne traversent rien, ou dans la liste PAS_UN_ROCHER"""
+    E = np.asarray(lire(c, 'echos', 'r')[:2], np.float32)
+    tous, seuls = (cv2.boxFilter(a, -1, (3, 3)) for a in E)
+    vert = aux_noeuds(c, 'irc', lambda a: (a[..., 0] - a[..., 1]) / (a[..., 0] + a[..., 1] + 8))
+    pres = np.repeat(np.repeat(ndimage.distance_transform_edt(~masque(c, ['batiment'])) < 60, 2, 0), 2, 1)[:len(vert), :len(vert)]
+    m = (vert < .05) & ((pres & (tous > .5) & (seuls > .8 * tous)) | (ronds(len(vert), PAS_UN_ROCHER.get(c, [])) > 0))
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    return (cv2.dilate(m, np.ones((5, 5), np.uint8)) > 0) & (vert < .1)
 
 
 # ================================================================== eau
@@ -2357,7 +2581,7 @@ def natures(c):
     q = np.bincount(e2.ravel(), weights=(nat == LABOUR).ravel(), minlength=nb + 1) * 4
     nat[(nat == LABOUR) & (q[e2] < 600)] = TERRE
     if c in ROCHERS:                                                      # les rochers que le modele de l'IGN avait rabotes
-        nat[(flou(noeuds(lire(c, 'rochers', 'r')) > .2, .8) > .5)[::2, ::2] & ~m2] = CALC if c == 'barnabe' else RHYO
+        nat[(flou(rendus(c)[::2, ::2] > .2, .8) > .5)[::2, ::2] & ~m2] = CALC if c == 'barnabe' else RHYO
     garder(c, 'nature-nue', nat)                                          # l'etape « fin » en repart
     # ------------------------------------------------ ce que l'on connait exactement
     d, quel = bande_pistes(c, .30, forme=n2, pas=2.0, mini=1.05)          # la voie telle qu'elle est, sans jamais s'interrompre entre deux noeuds
@@ -2441,6 +2665,9 @@ def bruit(n, onde, graine):
 def vegetation(c):
     n4 = COTE // 4 + 1
     mnh = np.clip(hauteurs(c), 0, 34).astype(np.float32)
+    if c in ROCHERS:
+        ici = slice(2 * MARGE, 2 * MARGE + 2 * COTE + 1)
+        mnh[ici, ici][choses(c)] = 0
     k = 2 * MARGE - 4 + 8 * np.arange(n4)                               # cases de 8 x 8 pixels centrees sur le noeud
     v = np.lib.stride_tricks.sliding_window_view(mnh, (8, 8))[np.ix_(k, k)].reshape(n4, n4, 64)
     a = np.partition(v, 54, -1)[..., 54]
@@ -2687,13 +2914,35 @@ def passages(c, h, pas=1.0):
     return h
 
 
+def base_du_metre(h, voie):
+    """la base, tiree du relief a 50 cm et adoucie a son pas (elle doit tenir seule). La haute finesse ne corrige pas plus de 1,27 m : au pied et au bord des falaises, la base se rapproche
+    du relief jusqu'a ce que sa prevision n'en soit plus qu'a un metre ; jamais sur une voie, ou elle doit rester plate"""
+    b = cv2.sepFilter2D(h, -1, TIERS, TIERS, borderType=cv2.BORDER_REPLICATE)[::2, ::2].copy()
+    k = np.float32([-1, 0, 9, 16, 9, 0, -1]) / 16                                   # la transposee de « monter »
+    loin = cv2.dilate((np.abs(h - monter(b)) > 1).astype(np.uint8), np.ones((9, 9), np.uint8))
+    for s in ndimage.find_objects(ndimage.label(loin)[0]):
+        s = tuple(slice(max(0, q.start // 2 - 8), min(N, q.stop // 2 + 9)) for q in s)
+        g, avant = h[s[0].start * 2:s[0].stop * 2 - 1, s[1].start * 2:s[1].stop * 2 - 1], b[s].copy()
+        w, libre = avant.copy(), ~voie[s][4:-4, 4:-4]
+        for _ in range(600):
+            e = g - monter(w)
+            e -= np.clip(e, -1, 1)
+            e[:3] = e[-3:] = e[:, :3] = e[:, -3:] = 0
+            if not e.any():
+                break
+            p = w.copy()
+            p[4:-4, 4:-4] += .25 * cv2.sepFilter2D(e, -1, k, k)[::2, ::2][4:-4, 4:-4] * libre
+            w, avant = p + .8 * (p - avant), p
+        b[s] = avant
+    return b
+
+
 def relief(c):
-    """le releve et le lit creuse sous l'eau (etape « eau »), les passages des voies, les rochers rendus, a 50 cm (relief50) et un noeud sur deux (relief) ; classes de finesse par cases de 16 m : 0 la ou l'on roule surement, 3 la ou l'on ne va pas"""
-    b, _ = sol_demi(c)
-    h = noeuds_demi(b) + monter(lire(c, 'fond') - noeuds(b))
-    del b
-    h = garder(c, 'relief50', passages(c, h, .5) + noeuds_demi(lire(c, 'rochers', 'r')))
-    h = garder(c, 'relief', h[::2, ::2].copy())
+    """le releve et le lit creuse sous l'eau (etape « eau »), les passages des voies, les rochers rendus, a 50 cm (relief50) ; la base au metre (relief), dont la haute finesse corrige chaque
+    noeud ; classes de finesse par cases de 16 m : 0 la ou l'on roule surement, 3 la ou l'on ne va pas"""
+    h = sol_50(c) + monter(lire(c, 'fond') - sol_nu(c))
+    h = garder(c, 'relief50', passages(c, h, .5) + rendus(c))
+    h = garder(c, 'relief', base_du_metre(h, bande_pistes(c, 0.0)[0] < .5))
     nc = COTE // 16 + 1
     with open(f_travail('%s-lieux.json' % c), encoding='utf8') as f:
         L = json.load(f)
@@ -2862,7 +3111,7 @@ DALLES = {'barnabe': (105, 135, .12, .03), 'esterel': (72, 98, .15, .05)}
 
 def dalles(c):
     """dans le metre carre qui entoure chaque noeud, compte sur la photo a 20 cm : part de sol nu clair, puis, de ce qui n'en est pas, l'indice de vegetation, la clarte et la teinte (log rouge / bleu)"""
-    vraie, infra = Photo20(c, 'rvb', 5), Photo20(c, 'irc', 5)
+    vraie, infra = Photo20(c, 'rvb', 5, True), Photo20(c, 'irc', 5, True)
     k = np.float32([.5, 1, 1, 1, 1, .5]) / 5                                                            # un metre, centre sur le noeud, qui tombe entre deux pixels
     out = np.zeros((4, N, N), np.float32)
     for a in range(0, COTE, 256):
@@ -2900,7 +3149,7 @@ def natures_fines(c):
     cles = np.array([k for k in sorted(set(S) | set(np.unique(gros).tolist())) if k not in grands and k != PIERRE], np.uint8)
     tenue = np.stack([flou(doubler(gros == k), .7) for k in cles])
     A = np.stack([flou(np.clip(S[k], 0, 2), .55) if k in S else np.zeros((N, N), np.float32) for k in cles]) + .35 * tenue
-    R = noeuds(lire(c, 'rochers', 'r')) > .15
+    R = rendus(c)[::2, ::2] > .15
     rang = lambda n: int(np.where(cles == n)[0][0])                                                         # noqa: E731
     if c == 'barnabe':
         i = rang(CALC)
@@ -3209,7 +3458,7 @@ def ecrire_photo(c):
     table()
 
 
-ETAPES = [telecharger, pistes, largeurs, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo]
+ETAPES = [telecharger, pistes, largeurs, echos, rochers, eau, lieux, natures, vegetation, relief, affleure, photo, murs, natures_fines, ecrire, fin, ecrire_photo]
 if __name__ == '__main__':
     if len(sys.argv) < 3:
         sys.exit(__doc__)

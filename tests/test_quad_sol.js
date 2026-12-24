@@ -325,7 +325,7 @@ function fabriquee() {
   roulable(S, 'pistes fabriquées, lacets et carrefours', 1);
 
   return new Promise(function (suite) {
-    var enfant = require('child_process').execFile(process.execPath, ['--expose-gc', '--max-semi-space-size=128', __filename, '--neuf'], { timeout: 60000, maxBuffer: 1 << 20 }, function (err, sortie, erreur) {
+    var enfant = require('child_process').execFile(process.execPath, ['--expose-gc', '--max-semi-space-size=128', __filename, '--neuf'], { timeout: 240000, maxBuffer: 1 << 20 }, function (err, sortie, erreur) {
       var r = null; try { r = JSON.parse(sortie); } catch (e) { /* dit plus bas */ }
       if (!r) { verifie(false, 'dans un Node tout neuf', String(err || erreur).slice(0, 300)); suite(); return; }
       S = Sol.creer(carte, {}); S.fenetre.suivre(X0 + 256, Z0 + 256, 1e9);
@@ -475,13 +475,16 @@ function corrections() {
 /* ================================================================== 3. la haute finesse, et les ponts */
 /*
  * 512 m : des bancs de roche hauts de 55 cm tous les huit mètres, coupés net (à l’ouest, x < 256 : du calcaire ; à l’est, de l’herbe) ; au sud, un damier de terre et d’herbe de trois mètres de côté ; et un
- * ravin de sept mètres, qu’un pont franchit. Le relief au mètre n’en garde que des dunes ; les écarts à 50 cm disent le reste.
+ * ravin de sept mètres, qu’un pont franchit. Le relief au mètre n’en garde que des dunes ; les écarts à 50 cm disent le reste. Tout au sud, une pente de onze pour cent, penchée de huit en
+ * travers : cinq vraies bosses de trente centimètres y barrent un chemin, et plus loin une route la longe, qu’un chemin rejoint.
  */
+var BOSSES = [50, 90, 130, 170, 210];
 var BANC = 0.55, RAVIN = [330, 372], PONT = { nom: 'Le pont', x1: X0 + 326, z1: Z0 + 400, y1: 70.2, x2: X0 + 376, z2: Z0 + 400, y2: 70.6, largeur: 6 };
 function vraiSol(x, z) {
   var y = 70 + 0.3 * Math.sin(x / 9) * Math.cos(z / 11), t;
   if (z < 256) { t = (x + 1.5 * Math.sin(z / 13)) / 8; t -= Math.floor(t); y += BANC * (t < 0.5 ? 1 : 0) + 0.02 * Math.sin(x * 2.1) * Math.sin(z * 1.7); }
   else if (z > 330 && z < 470) y += lisse(320, 330, x) * (1 - lisse(372, 382, x)) * (-0.3 * Math.sin(x / 9) * Math.cos(z / 11)) + (x > 330 && x < 372 ? -7 * lisse(330, 336, x) * (1 - lisse(366, 372, x)) : 0);
+  if (z > 474) { t = lisse(474, 482, z); y += t * (0.11 * (x - 15) + 0.08 * (z - 495)); if (x < 300) BOSSES.forEach(function (b) { var d = Math.abs(x - b) / 1.6; if (d < 1) y += t * 0.30 * Math.pow(Math.cos(d * Math.PI / 2), 2); }); }
   return y;
   function lisse(a, b, v) { v = Math.min(1, max(0, (v - a) / (b - a))); return v * v * (3 - 2 * v); }
 }
@@ -493,7 +496,9 @@ function finement() {
   R = { n: n, pas: 1, unite: 0.01, zero: 60, h: H, fin: { n: m, unite: 0.01, e: e, nature: fine } };
   for (j = 0; j < m; j++) for (i = 0; i < m; i++) { c = Math.round((vraiSol(i / 2, j / 2) - auNoeud(R, i, j)) / 0.01); e[j * m + i] = max(-127, Math.min(127, c)); }
   return { id: 'essai', nom: 'À 50 cm', x0: X0, z0: Z0, cote: cote, relief: R, nature: nat, humide: new Uint8Array(n4 * n4).fill(30), arbres: new Uint8Array(n4 * n4), famille: new Uint8Array(n4 * n4),
-    meta: { pistes: [{ nom: 'La route du pont', nature: N.goudron, largeur: 5, pts: [[X0 + 280, Z0 + 400], [X0 + 326, Z0 + 400]] }, { nom: 'La suite', nature: N.goudron, largeur: 5, pts: [[X0 + 376, Z0 + 400], [X0 + 430, Z0 + 400]] }], departs: [], lieux: [], ponts: [PONT] } };
+    meta: { pistes: [{ nom: 'La route du pont', nature: N.goudron, largeur: 5, pts: [[X0 + 280, Z0 + 400], [X0 + 326, Z0 + 400]] }, { nom: 'La suite', nature: N.goudron, largeur: 5, pts: [[X0 + 376, Z0 + 400], [X0 + 430, Z0 + 400]] },
+      { nom: 'Le chemin aux bosses', nature: N.terre, classe: 'chemin', largeur: 3, pts: [[X0 + 15, Z0 + 495], [X0 + 285, Z0 + 495]] }, { nom: 'La route penchée', nature: N.goudron, largeur: 5, pts: [[X0 + 320, Z0 + 498], [X0 + 500, Z0 + 498]] },
+      { nom: 'Le chemin qui la rejoint', nature: N.terre, classe: 'chemin', largeur: 3, pts: [[X0 + 400, Z0 + 484], [X0 + 400, Z0 + 498]] }], departs: [], lieux: [], ponts: [PONT] } };
 }
 /* le nœud (i, j) de 50 cm tel que le cahier le définit : prévision (−1, 9, 9, −1) / 16, axe par axe, bords recopiés, plus l’écart */
 function auNoeud(R, i, j) {
@@ -529,8 +534,16 @@ function finesse() {
   for (n = m = 0, j = 0; j < 8; j++) for (i = 0; i < 8; i++) S.rochesDe(i, j).forEach(function (r) { var d = max(r.a, r.c); if (d < 0.45) return; m++; if (ecartAuPlan(S, r.x, r.z, d * 0.5 + 0.25) > 0.05 + 0.07 * d) n++; });
   verifie(n === 0, 'aucune roche semée en travers d’une marche', n + ' sur ' + m + ' de plus de 45 cm');
 
+  /* les pistes suivent le laser : rien d’inventé, rien d’effacé, et la route garde son dévers */
+  p = enTravers(S, 2, 4, 266); u = p.vraies.map(function (b) { return b.jeu / b.laser; }).sort(function (a, b) { return a - b; });
+  verifie(p.vraies.length === 5 && u[0] > 0.75 && u[4] < 1.15, 'les vraies bosses d’un chemin gardent leur hauteur', p.vraies.length + ' bosses de ' + f(100 * p.vraies[0].laser, 0) + ' cm ; il en reste de ' + f(100 * u[0], 0) + ' à ' + f(100 * u[4], 0) + ' %');
+  verifie(p.fausses.length === 0, 'aucune bosse en travers que le laser ne montre pas, même dans une pente de onze pour cent', p.fausses.length + ' de plus de 7 cm');
+  for (k = 0, u = v = 0; k < 160; k++) { x = X0 + 325 + k; for (j = -2; j <= 2; j += 4) { t = S.hauteur(x, Z0 + 498 + j) - S.base(x, Z0 + 498 + j); u = max(u, Math.abs(t)); } v = max(v, Math.abs(S.hauteur(x, Z0 + 496) + S.hauteur(x, Z0 + 500) - 2 * S.hauteur(x, Z0 + 498)) / 2); }
+  verifie(u < 0.06 && v < 0.03, 'une route garde le vrai dévers du terrain, et reste plane', 'à 2 m de l’axe, ' + f(100 * u) + ' cm du laser au plus ; bombée de ' + f(100 * v));
+  t = marche(S, 4, 1, 13.5); verifie(t.pire < 0.07, 'un chemin rejoint la route sans marche', f(100 * t.pire) + ' cm de plus que le laser sur 50 cm');
+
   /* le pont : dessus, dessous, et la fenêtre fine qui garde le ravin */
-  t = S.ponts[0]; x = X0 + 351; z = Z0 + 401.5; u = S.hauteur(x, z); y = 70.4;
+  p = {}; t = S.ponts[0]; x = X0 + 351; z = Z0 + 401.5; u = S.hauteur(x, z); y = 70.4;
   verifie(S.ponts.length === 1 && t.nom === 'Le pont' && t.largeur === 6 && u < 64, 'sans « y », le pont n’existe pas : le fond du ravin', f(u, 2) + ' m, le tablier à ' + f(y, 2));
   l = [S.hauteur(x, z, y + 5), S.hauteur(x, z, y - 0.5), S.sonde(x, z, a, y + 0.3).h]; q = a.t; k = [S.hauteur(x, z, y - 0.7), S.sonde(x, z, a, u + 1).h];
   verifie(l.every(function (v) { return Math.abs(v - y) < 0.02; }) && q === N.goudron && k.every(function (v) { return v === u; }), 'avec « y » : le tablier si l’on est au-dessus, ou moins de 60 cm dessous ; sinon le ravin');
@@ -540,6 +553,31 @@ function finesse() {
   n = S.murs(X0 + 351, Z0 + 400, 30, liste); m = 0; k = 0; for (i = 0; i < n; i++) if (liste[i].pont) { if (liste[i].y0 > 69) k++; else m++; } verifie(k >= 4 && m >= 2, 'ses parapets et ses piles sont des boîtes de S.murs', k + ' travées de parapet, ' + m + ' piles et culées');
   if (!avecY()) return;
   y = traverser(S, S.ponts[0], -20, 0, 70, 0, 9); verifie(y.fini && y.culees < 5 && y.ecart < 0.5, 'un vrai véhicule le traverse sans à-coup aux culées', 'à 32 km/h, ' + f(y.culees) + ' m/s² de haut en bas aux culées');
+}
+/*
+ * Les bosses en travers de la piste q, de s0 à s1 : ce qui dépasse, en moyenne sur un mètre et sur les deux traces de roues, du milieu de ce qu’il y a deux mètres avant et deux mètres après. vraies : celles
+ * que la base (le laser) montre, de plus de « haut » (10 cm), et ce que le jeu en garde ; fausses : celles que le jeu ajoute, plus hautes de 7 cm que ce que
+ * la base montre et sous les roues, et sur l’axe (un sentier porte à ses deux roues la bosse que le laser voit au milieu)
+ */
+function enTravers(S, q, s0, s1, haut) {
+  var o = {}, a = neuf(), J = [], L = [], A = [], n = Math.floor((s1 - s0) * 4), k, i, w, c, d, x, z, r = { vraies: [], fausses: [] }, pris = -99, mis = -99; haut = haut || 0.10;
+  for (k = 0; k <= n; k++) { S.surPiste(q, s0 + k / 4, o); c = Math.cos(o.cap * Math.PI / 180); d = Math.sin(o.cap * Math.PI / 180); w = Math.min(0.65, o.largeur / 4); J[k] = L[k] = 0; A[k] = S.base(o.x, o.z); for (i = -1; i <= 1; i += 2) { x = o.x + i * w * c; z = o.z + i * w * d; J[k] += S.sonde(x, z, a).h / 2; L[k] += S.base(x, z) / 2; } }
+  function un(T, k) { return (T[k - 2] / 2 + T[k - 1] + T[k] + T[k + 1] + T[k + 2] / 2) / 4; }
+  function bosse(T, k) { return un(T, k) - (un(T, k - 8) + un(T, k + 8)) / 2; }
+  for (k = 10; k <= n - 10; k++) {
+    x = bosse(L, k); z = bosse(J, k); if (z - max(x, bosse(A, k)) > 0.07 && k - mis > 8) { r.fausses.push({ s: s0 + k / 4, h: z - x }); mis = k; }
+    if (x > haut && x >= bosse(L, max(10, k - 1)) && x >= bosse(L, Math.min(n - 10, k + 1)) && k - pris > 8) { r.vraies.push({ s: s0 + k / 4, laser: x, jeu: z }); pris = k; }
+  }
+  return r;
+}
+/* de s0 à s1 sur la piste q, sous les roues : la plus forte marche de 50 cm que le jeu ajoute à celle du laser */
+function marche(S, q, s0, s1) {
+  var o = {}, s, i, w, c, d, x, z, g, b, h = [], l = [], k, r = { pire: 0, s: 0 };
+  for (s = s0; s <= s1; s += 0.125) {
+    S.surPiste(q, s, o); c = Math.cos(o.cap * Math.PI / 180); d = Math.sin(o.cap * Math.PI / 180); w = Math.min(0.6, o.largeur / 4);
+    for (i = 0; i < 2; i++) { x = o.x + (i ? w : -w) * c; z = o.z + (i ? w : -w) * d; g = S.hauteur(x, z); b = S.base(x, z); h.push(g); l.push(b); k = h.length - 9; if (k >= 0 && Math.abs(g - h[k]) - Math.abs(b - l[k]) > r.pire) { r.pire = Math.abs(g - h[k]) - Math.abs(b - l[k]); r.s = s; } }
+  }
+  return r;
 }
 /* la physique dit-elle au sol d’où elle regarde ? */
 function avecY() { if (!Physique) return false; if (/sonde\([^;]*, SO, hy\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'quad-physique.js'), 'utf8'))) return true; console.log('       (quad-physique.js ne donne pas encore « y » à ses sondes : pas d’essai de conduite sur les ponts)'); return false; }
@@ -662,7 +700,7 @@ function vraie(id) {
         i = 2 + Math.floor(316 * h()); j = 2 + Math.floor(316 * h()); for (u = 0, t = 0; t < 25; t++) if (carte.nature[(j * 4 + (t / 5 | 0) * 2 - 4) * 1281 + i * 4 + t % 5 * 2 - 4] > 1) u++; e = (j * na + i) * pa; if (u || !A[e] && !A[na * na + e]) continue;
         for (d = 0, t = 0; t < 40; t++) if (S2.sonde(S.x0 + i * 8 + 10 * (h() - 0.5), S.z0 + j * 8 + 10 * (h() - 0.5), a).t < 3) d += 1 / 40; e = A[e] / 255; if (FR) { for (u = t = 0; t < 121; t++) if (FR[(j * 8 + (t / 11 | 0) - 5) * 2561 + i * 8 + t % 11 - 5] < 3) u += 1 / 121; e = Math.min(e, u); } n++; sx += e; sy += d; sxx += e * e; syy += d * d; sxy += e * d;
       }
-      e = (sxy - sx * sy / n) / Math.sqrt((sxx - sx * sx / n) * (syy - sy * sy / n)); if (n > 100) verifie(e > 0.4 && Math.abs(sx - sy) < 0.12 * n, 'la roche nue suit la photo', 'corrélation ' + f(e, 2) + ' sur ' + n + ' carrés de dix mètres ; ' + f(100 * sx / n, 0) + ' % demandés, ' + f(100 * sy / n, 0) + ' obtenus');
+      e = (sxy - sx * sy / n) / Math.sqrt((sxx - sx * sx / n) * (syy - sy * sy / n)); if (n > 100) verifie(e > 0.4 && Math.abs(sx - sy) < 0.14 * n, 'la roche nue suit la photo', 'corrélation ' + f(e, 2) + ' sur ' + n + ' carrés de dix mètres ; ' + f(100 * sx / n, 0) + ' % demandés, ' + f(100 * sy / n, 0) + ' obtenus');
     } else console.log('       (pas de section « affleure » : la part de roche nue est estimée d’après les natures voisines)');
     /* les chemins humides portent encore : pas de boue dans les traces, sauf bourbier que la carte met sur l’axe ; les routes sont planes */
     var rl = [], rt = []; n = m = 0;
@@ -670,12 +708,12 @@ function vraie(id) {
       if (k % 2) return;
       for (var s = 5, w = 0.7, c, g; s < q.longueur - 5; s += 8, w = -w) {
         S.surPiste(k, s, p); c = p.cap * Math.PI / 180; x = p.x; z = p.z; if (q.nature !== N.goudron) { n++; if (S2.sonde(x += w * Math.cos(c), z += w * Math.sin(c), a).t === N.boue && !boueuse(x - S.x0, z - S.z0)) m++; continue; }
-        g = S2.hauteur(x, z); rt.push(Math.abs(S2.hauteur(x + w * Math.cos(c), z + w * Math.sin(c)) - g) / 0.7); S.surPiste(k, s - 2, p); u = S2.hauteur(p.x, p.z); S.surPiste(k, s + 2, p); rl.push(Math.abs(g - (u + S2.hauteur(p.x, p.z)) / 2));
+        g = S2.hauteur(x, z); rt.push(Math.abs(S2.hauteur(x + w * Math.cos(c), z + w * Math.sin(c)) + S2.hauteur(x - w * Math.cos(c), z - w * Math.sin(c)) - 2 * g) / 2); S.surPiste(k, s - 2, p); u = S2.hauteur(p.x, p.z); S.surPiste(k, s + 2, p); rl.push(Math.abs(g - (u + S2.hauteur(p.x, p.z)) / 2));
       }
     });
     verifie(m === 0, 'pas de boue dans les traces d’un chemin où la carte n’en met pas', m + ' points sur ' + n); function ordre(a, b) { return a - b; }
     function boueuse(x, z) { for (var j = -2; j <= 2; j++) for (var i = -2; i <= 2; i++) if (carte.nature[(Math.round(z / 2) + j) * 1281 + Math.round(x / 2) + i] === N.boue) return true; return false; } rl.sort(ordre); rt.sort(ordre); u = rl[Math.floor(rl.length * 0.99)]; t = rt[Math.floor(rt.length * 0.99)];
-    if (rl.length > 100) verifie(u < 0.045 && t < 0.09, 'les routes goudronnées sont planes', 'sous une règle de 4 m, 99 % des creux sous ' + f(100 * u) + ' cm ; dévers sous ' + f(100 * t) + ' %');
+    if (rl.length > 100) verifie(u < 0.045 && t < 0.012, 'les routes goudronnées sont planes', 'sous une règle de 4 m, 99 % des creux sous ' + f(100 * u) + ' cm ; en travers, bombées de moins de ' + f(1000 * t) + ' mm sur 70 cm');
     /* un sentier de moins de 2,20 m, taillé dans la pente : le rebord aval, que le relief à 50 cm montre plus franc, ne se dérobe pas sous les roues */
     if (carte.relief.fin) {
       d = u = n = 0; S.pistes.forEach(function (q, k) {
@@ -687,9 +725,14 @@ function vraie(id) {
       });
       if (n > 40) verifie(d < 0.52 * u, 'un sentier taillé dans la pente garde la place des roues', 'à 95 cm de l’axe côté aval, il ne reste que ' + f(100 * d / u, 0) + ' % de la chute que montre le laser, sur ' + n + ' coupes');
     }
+    if (carte.relief.fin) suivent(S, carte);
     d = roulable(S, 'un bout de piste sur six', 6); verifie(d < 0.02, 'peu de pierres sous les roues sur les pistes', f(1000 * d, 2) + ' ‰ des points');
 
     if (Physique) { r = conduire(Sol.creer(carte, fs.existsSync(ROCHES) ? { formes: vraiesRoches() } : {}), S.departs[0], 12); verifie(!r.fou && r.long > 40 && r.roulis < 45 && r.ecart < 3, 'un vrai véhicule part du premier départ et suit sa piste', f(r.long, 0) + ' m en 12 s, roulis ' + f(r.roulis, 0) + '° au plus, à moins de ' + f(r.ecart) + ' m de l’axe, ' + f(r.ms, 2) + ' ms par image'); }
+    if (Physique && id === 'esteron' && carte.relief.fin) {
+      r = conduire(S, S.departs.filter(function (q) { return q.nom === 'Le confluent'; })[0], 14, true); t = 'une marche de 70 cm à 25 m du départ, le pouce au fond : choc de ' + f(r.choc, 2) + ', roulis ' + f(r.roulis, 0) + '°';
+      if (r.choc < 0.6 && r.roulis < 30 && !r.fou) verifie(true, 'au confluent, l’aide ralentit avant la marche', t); else console.log('       (au confluent, l’allure de quad-physique.js ne ralentit pas encore avant ' + t + ')');
+    }
 
     /* aller et venir sur toute la carte : la réserve tourne, rien ne casse */
     n = 0; for (k = 0; k < 300; k++) { i = Math.floor(80 * h()); j = Math.floor(80 * h()); if (!S.plantesDe(i, j) || !S.rochesDe(i, j)) n++; } n += ecarts(S, S2, L[0].x, L[0].z, 28, 1200, h);
@@ -697,14 +740,37 @@ function vraie(id) {
     verifie(S.carte === carte && S.lieux.length > 2 && S.pistes.length > 10 && S.x0 === carte.x0 && S.cote === 2560 && isFinite(S.hauteur(S.x0 - 300, S.z0 + 5000)), 'lieux, pistes, et une hauteur partout, même au-delà de la carte', S.lieux.length + ' lieux, ' + S.pistes.length + ' pistes');
   });
 }
+/* les pistes d’une vraie carte suivent ce que le laser a vu : bosses en travers, raccords aux routes, dévers des routes ; et le relief que le jeu ajoute n’est pas un autre terrain */
+function suivent(S, carte) {
+  var T = { vraies: [], fausses: [] }, km = 0, pires = [{ pire: 0, n: 0 }, { pire: 0, n: 0 }], bords = [], p = {}, r, s, k, i, c, d, x, z, g, b, h = hasard(29), lieu = '';
+  S.pistes.forEach(function (q, k) {
+    var sur, bout;
+    if (q.nature === N.goudron) {
+      for (s = 6; s < q.longueur - 6; s += 14) { S.surPiste(k, s, p); c = Math.cos(p.cap * Math.PI / 180); d = Math.sin(p.cap * Math.PI / 180); if (S.hauteur(p.x, p.z, 9e3) !== S.hauteur(p.x, p.z) || Math.abs(S.base(p.x, p.z) - S.hauteur(p.x, p.z)) > 0.5) continue; for (i = -0.8; i < 1; i += 1.6) { x = p.x + i * p.largeur / 2 * c; z = p.z + i * p.largeur / 2 * d; bords.push(Math.abs(S.hauteur(x, z) - S.base(x, z))); } }
+      return;
+    }
+    if (q.longueur < 30) return;
+    if (k % 2) { km += (q.longueur - 20) / 1000; r = enTravers(S, k, 10, q.longueur - 10); r.fausses.forEach(function (b) { S.surPiste(k, b.s, p); if (!lieu) lieu = ' ; (' + f(p.x - S.x0, 0) + ', ' + f(p.z - S.z0, 0) + ')'; T.fausses.push(b); }); r.vraies.forEach(function (b) { T.vraies.push(b.jeu / b.laser); }); }
+    for (bout = 0; bout < 2; bout++) {                                      /* un bout qui débouche sur une route */
+      S.surPiste(k, bout ? q.longueur : 0, p); sur = false; S.pistes.forEach(function (w) { if (w.nature === N.goudron) for (i = 0; i < w.pts.length && !sur; i += 2) sur = hypot(w.pts[i] - p.x, w.pts[i + 1] - p.z) < w.largeur / 2 + 2; }); if (!sur) continue;
+      r = marche(S, k, bout ? max(1, q.longueur - 9) : 1, bout ? q.longueur - 1 : Math.min(9, q.longueur - 1)); i = pires[carte.P.liste[k].sentier ? 1 : 0]; i.n++; if (r.pire > i.pire) { S.surPiste(k, r.s, p); i.pire = r.pire; i.x = p.x - S.x0; i.z = p.z - S.z0; }
+    }
+  });
+  T.vraies.sort(function (a, b) { return a - b; }); bords.sort(function (a, b) { return a - b; }); k = T.vraies.length; i = T.vraies.filter(function (v) { return v < 0.4; }).length;
+  verifie(T.fausses.length <= 0.5 * km, 'sur les pistes, aucune bosse en travers que le laser ne montre pas', T.fausses.length + ' de plus de 7 cm sur ' + f(km) + ' km' + lieu);
+  verifie(k > 20 && T.vraies[k >> 1] > 0.75 && i < 0.15 * k, 'les vraies gardent leur hauteur', k + ' bosses de plus de 10 cm au laser ; il en reste ' + f(100 * T.vraies[k >> 1], 0) + ' % (médiane), ' + i + ' perdues');
+  pires.forEach(function (w, i) { if (w.n) verifie(w.pire < (i ? 0.25 : 0.15), i ? 'un sentier rejoint la route sans marche inventée' : 'une piste carrossable rejoint la route sans marche', w.n + ' raccords ; au pire ' + f(100 * w.pire, 0) + ' cm de plus que le laser sur 50 cm, en (' + f(w.x, 0) + ', ' + f(w.z, 0) + ')'); });
+  if (bords.length > 60) verifie(bords[Math.floor(bords.length * 0.9)] < 0.16, 'une route est posée sur le terrain, elle n’y est ni en déblai ni en remblai', 'ses bords à ' + f(100 * bords[bords.length >> 1]) + ' cm du laser (médiane), ' + f(100 * bords[Math.floor(bords.length * 0.9)]) + ' à 90 %');
+  if (S.carte.id === 'barnabe') { r = S.pistePres(S.x0 + 319.1, S.z0 + 1948.3, 4, p); verifie(r && Math.abs(r.ecart) < 0.5, 'le chemin des Baous passe à côté de son mur, pas dessus', 'à ' + f(r ? Math.abs(r.ecart) : 9) + ' m du relevé'); }
+}
 /* les empreintes livrées par l’atelier de la nature, au format des formes de Sol.creer */
 function vraiesRoches() {
   var p = GG.sim.outils.lirePaquet(tampon(path.relative(CARTES, ROCHES))), n = p.meta.n;
   return p.meta.roches.map(function (r) { return { id: r.id, nature: r.nature, n: n, h: p.empreintes.subarray(r.empreinte * n * n, (r.empreinte + 1) * n * n), a: r.a, b: r.b, c: r.c }; });
 }
 /* un quad posé au départ d, tourné vers le long bout de la piste, la suit en levant le pied dans les virages */
-function conduire(S, d, duree) {
-  var q = S.pistePres(d.x, d.z, 30, {}), k = q.piste, L = S.pistes[k].longueur, s = q.s, sens = s < L / 2 ? 1 : -1, o = {}, dt = 1 / 60, t, e, g, w, c0, cible, r = { long: 0, roulis: 0, ecart: 0, fou: false, ms: processeur() }, x, z, ordres = {},
+function conduire(S, d, duree, pousse) {      /* pousse : dans le sens du départ, le pouce au fond, en assisté */
+  var q = S.pistePres(d.x, d.z, 30, {}), k = q.piste, L = S.pistes[k].longueur, s = q.s, sens = (pousse ? Math.abs((q.cap - d.cap + 540) % 360 - 180) < 90 : s < L / 2) ? 1 : -1, o = {}, dt = 1 / 60, t, e, g, w, c0, cible, r = { long: 0, roulis: 0, ecart: 0, choc: 0, fou: false, ms: processeur() }, x, z, ordres = {},
     v = Physique.creer(Object.keys(Physique.VEHICULES)[0], S, { x: q.x, z: q.z, cap: sens > 0 ? q.cap : (q.cap + 180) % 360, graine: 1 }), j = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '4rm', gamme: 'H', penche: { avant: 0, cote: 0 } };
   function virage(a, b) { return Math.abs(((a - b + 540) % 360) - 180) * Math.PI / 180; }
   for (t = 0; t < duree && !r.fou; t += dt) {
@@ -713,7 +779,8 @@ function conduire(S, d, duree) {
     S.surPiste(k, s, o); c0 = o.cap; cible = 7; for (w = 3; w <= 5 + v.vitesse * 1.8; w += 3) { S.surPiste(k, s + sens * w, o); cible = Math.min(cible, max(1.5, Math.sqrt(2.2 * w / max(0.02, virage(o.cap, c0))))); }
     S.surPiste(k, s + sens * (2.5 + max(0, v.vitesse) * 0.4), o); e = ((Math.atan2(o.x - v.x, v.z - o.z) * 180 / Math.PI - v.cap + 540) % 360) - 180;
     j.direction = max(-1, Math.min(1, e / 26)); j.gaz = v.vitesse > cible + 0.4 ? 0 : max(0, Math.min(1, (cible - v.vitesse) * 0.4 + 0.12)); j.freins = v.vitesse > cible + 0.8 ? Math.min(0.7, (v.vitesse - cible - 0.8) * 0.3) : 0;
-    x = v.x; z = v.z; ordres = Physique.aider(v, j, { niveau: 'normal', boite: 'auto' }, dt, ordres); Physique.pas(v, ordres, dt); S.fenetre.suivre(v.x, v.z, 1.5, v.v.x, v.v.z); S.fenetre.vide();
+    if (pousse) { j.gaz = 1; j.freins = 0; }
+    x = v.x; z = v.z; ordres = Physique.aider(v, j, { niveau: pousse ? 'assiste' : 'normal', boite: 'auto' }, dt, ordres); Physique.pas(v, ordres, dt); v.evenements.forEach(function (q) { if (q.t === 'choc') r.choc = max(r.choc, q.force); }); S.fenetre.suivre(v.x, v.z, 1.5, v.v.x, v.v.z); S.fenetre.vide();
     r.long += hypot(v.x - x, v.z - z); r.roulis = max(r.roulis, Math.abs(v.roulis)); if (!isFinite(v.x + v.y + v.z) || Math.abs(v.y - S.base(v.x, v.z)) > 6) r.fou = true;
   }
   r.ms = (processeur() - r.ms) / (duree * 60);

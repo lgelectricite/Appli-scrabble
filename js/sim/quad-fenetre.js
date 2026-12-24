@@ -73,10 +73,11 @@
           m = fait; for (k = fait + 1; k < q; k++) if (ordre[k] < ordre[m]) m = k;
           s = L[m]; r = ordre[m]; L[m] = L[fait]; ordre[m] = ordre[fait]; L[fait] = s; ordre[fait] = r;
           x = (s % nb) * BLOC; y = ((s / nb) | 0) * BLOC;
-          gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
-          lier(W.tH); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, BLOC, BLOC, gl.RED, gl.FLOAT, F.H);
-          lier(W.tN); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, BLOC, BLOC, gl.RGBA, gl.UNSIGNED_BYTE, F.N);
-          gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+          /* le premier point donné par son rang, non par des octets à sauter : Safari les recopierait aussi, trente fois le bloc */
+          gl.pixelStorei(gl.UNPACK_ROW_LENGTH, n);
+          lier(W.tH); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, BLOC, BLOC, gl.RED, gl.FLOAT, F.H, y * n + x);
+          lier(W.tN); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, BLOC, BLOC, gl.RGBA, gl.UNSIGNED_BYTE, F.N, (y * n + x) * 4);
+          gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
           meler(x, y, duo, BLOC, 0, 0); lier(W.tT); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, BLOC, BLOC, gl.RG, gl.UNSIGNED_BYTE, duo);
           F.sale[s] = 0; fait++;
           if (maintenant() >= fin) break;
