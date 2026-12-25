@@ -51,8 +51,8 @@
   /* les franchissements remarquables des sorties libres, dans l'ordre où la progression les garde */
   var NOMS = {
     barnabe: ['Le lapiaz de la Lune', 'Les bancs de Colle Martine', 'La petite carrière', 'Le ressaut du chemin', 'Le dévers de Paoulo', 'La mare de boue', 'La montée d’Areno', 'Le talus de l’Adrech', 'La montée calcaire'],
-    esterel: ['Le Rocher des Monges', 'Le rocher de la Cadière', 'Le pierrier rouge', 'Le raccourci des lacets', 'La butte du col', 'Les ressauts du pont', 'La mare Saint-Martin', 'La montée du Roc Rouge', 'La crête de la Californie'],
-    esteron: ['Le gué des Gravières', 'Le grand gué', 'Le gué rapide', 'Le gué du pont', 'La grande vasière', 'La butte des Iscles', 'La vieille terrasse', 'La digue de pierres', 'Le ressaut de galets', 'L’épingle des Soubrans']
+    esterel: ['Le Rocher des Monges', 'Le rocher de la Cadière', 'Le pierrier rouge', 'Le raccourci des lacets', 'La butte du col', 'Les ressauts du pont', 'Le bourbier de Saint-Martin', 'La montée du Roc Rouge', 'La crête de la Californie'],
+    esteron: ['Le gué des Gravières', 'Le grand gué', 'Le gué rapide', 'Le gué du pont', 'Le bourbier du lac', 'La butte des Iscles', 'La vieille terrasse', 'La digue de pierres', 'Le ressaut de galets']
   };
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
