@@ -4145,6 +4145,8 @@
   }
 
   function quitToHome() {
+    // un jeu gourmand (la carte d'Europe de l'avion) rend sa mémoire
+    if (miniMod && miniMod.quitte) { try { miniMod.quitte(); } catch (e) {} }
     // on quitte une table à jetons : la pile du joueur retourne dans sa cagnotte
     if (miniMod && miniMod.cashout && miniState) {
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}

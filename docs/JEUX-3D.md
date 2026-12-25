@@ -85,10 +85,11 @@ Lecture : `GG.sim.outils.lirePaquet(ArrayBuffer)`.
 
 ### 4.1 `GG.sim.charge` (js/sim/charge.js)
 ```
-GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}}) → Promise<donnees>
+GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}, signal, loin}) → Promise<donnees>
+   loin : ce vol d’Europe part loin de la Côte d’Azur, ses photos ne sont pas attendues (s’il y va quand même, image() les demande une par une)
    donnees = { monde: monde.json, relief, rivage, vegetation, batiments, routes, loin   (paquets lus),
                image: function (chemin) → Promise<ImageBitmap | HTMLImageElement> }
-GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes, vide, hd, hdManquants}>   (pour annoncer le téléchargement ;
+GG.sim.charge.poids('avion', {loin}) → Promise<{octets, manquants, postes, vide, hd, hdManquants}>   (pour annoncer le téléchargement ;
    postes : la part des postes de pilotage dans « manquants » ; vide : rien du décor n’est là)
 GG.sim.charge.hd({progres, signal, force}) → Promise             (garde les tuiles HD hors ligne)
 GG.sim.charge.hdAuto(ms, accord)                                 (les mêmes, une par une et au calme ; sans accord : seulement si connexionLibre())
@@ -160,7 +161,8 @@ Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe 
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
-en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant. Sur `.av-hud` :
+en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant, `panne-dite`
+quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va). Sur `.av-hud` :
 `etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse. Sur `.vj-hud` : `etroit`,
 `mince` et `bas`, d’après la place entre les encoches (`e.marges`), pas d’après l’écran : sur un iPhone couché, la barre du bas prend 21 points et les
@@ -269,6 +271,7 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
     coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`). En inclinant, le neutre se prend quand le rideau se lève.
     Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
     seconde, faisait tomber la page (version 68).
+    En vol libre, quand l’Europe est à portée, ce bord n’en est plus un : la partie propose d’y continuer (`docs/EUROPE.md`, § 5.9).
 Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 
 ## 7. Les missions de Ciel d’Azur
@@ -329,7 +332,7 @@ de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 
-Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles, ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
+Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
 aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
 pixel CSS). Premier lancement : 16 Mo obligatoires (10,5 de décor et de bibliothèque 3D, 5,2 de postes de pilotage),
 puis 16 Mo de photos fines au plus, facultatives.

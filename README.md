@@ -223,6 +223,17 @@ Actions, dépôt public requis). Essai local : `python3 -m http.server 8080`.
     and Space GmbH 2014-2018, fourni par COPERNICUS (Union européenne et ESA) ;
   - [Sentinel-2 cloudless 2016](https://s2maps.eu) par EOX IT Services GmbH (contient des
     données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.
+- Toute l'Europe dans Ciel d'Azur (`data/europe/`, détails dans son `CREDITS.md`, format dans
+  `docs/EUROPE.md`) :
+  - photos et nature du sol © ESA WorldCover project / Contains modified Copernicus Sentinel data
+    (2021) processed by ESA WorldCover consortium, CC BY 4.0 ;
+  - relief Copernicus DEM, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018,
+    fourni sous COPERNICUS par l'Union européenne et l'ESA ;
+  - voies et bâtiments des aéroports, tracé des pistes, villes et sommets © les contributeurs
+    d'[OpenStreetMap](https://www.openstreetmap.org/copyright), par Overture Maps, ODbL
+    (`base.bin` et `a/`, qui en sont tirés, sont sous la même licence) ;
+  - aéroports [OurAirports](https://ourairports.com/data/), pays, frontières et mers
+    [Natural Earth](https://www.naturalearthdata.com), domaine public.
 - Routes, décor et voitures de Corniche (`data/corniche/`, détails dans son `CREDITS.md`) :
   © IGN — BD TOPO, RGE ALTI, LiDAR HD, BD ORTHO (Géoplateforme), données téléchargées en
   décembre 2026, Licence Ouverte Etalab 2.0 ; matières [Poly Haven](https://polyhaven.com) et
