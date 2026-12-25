@@ -108,7 +108,7 @@ occlusion) vont dans des planches grises, où WebP garde toute la finesse, et so
 grand maquis, 9 ciste et romarin, 10 genêt, 11 buis et genévrier, 12 herbes hautes, 13 roseau`. Jusqu’à 7 : un tronc, qui arrête un véhicule. Au-delà : un buisson,
 que l’on traverse en le couchant.
 
-Poids de la base (sans le § 3.4) : cartes 4,4 Mo ; matières 1,1 ; roches et plantes 1,1 ; véhicules 1,5 ; pilotes 0,45 ; planches 0,25. **Jamais plus de 10 Mo** (9,5 le 24 décembre, avec le ciel et les trois autres machines).
+Poids de la base (sans le § 3.4) : cartes 4,4 Mo ; matières 1,1 ; roches et plantes 1,1 ; véhicules 1,5 ; pilote 0,54 ; planches 0,25. **Jamais plus de 10 Mo** (9,9 le 25 décembre, avec le ciel et les trois autres machines).
 
 ### 3.4 La haute finesse (décision du propriétaire, 23 décembre 2026)
 
@@ -606,8 +606,8 @@ Grain de près, commun à toutes les machines (sans lui, le modèle reste juste)
 rangs (normale x, normale y, rugosité ; repos à 128), un carreau = 80 mm. `mat` = 0 : lisse ; sinon colonne (mat − 1) mod 4, répétée 8 · 2^(⌊(mat − 1) / 4⌋ / 3) fois par unité d’`uv`.
 À lire dans une texture à couches qui se répète, avec ses réductions : normale xy += (v − 128) / 127, rugosité += (v − 128) / 254, fondu entre 3 et 7 m.
 Pilote : `pilote.bin`, maillage à 20 os (quatre poids par sommet), posé par cinématique inverse : mains aux poignées, pieds aux repose-pieds, bassin selon
-`v.pilote`, tête qui garde l’horizon. Le jeu y coud, sans appel de plus, un index articulé par main, sur le levier de frein des quads, et le harnais du buggy, qui suit le buste ; de près, celui que le modèle
-pose sur le siège n’est alors plus dessiné. Triangles : Sanglier 29 000, petits quads 25 000, buggy 32 000, pilote 9 000 ; de loin 3 000 et 1 200.
+`v.pilote`, tête qui garde l’horizon. Le jeu y coud, sans appel de plus, ses gants et le harnais du buggy, qui suit le buste ; de près, celui que le modèle pose sur le siège n’est alors plus
+dessiné. Triangles : Sanglier 29 000, petits quads 25 000, buggy 32 000, pilote 9 000 (12 000 dans ses yeux, 14 000 à moins de deux mètres) ; de loin 3 000 et 1 200.
 Ses sections et ses cartes se lisent comme celles d’un véhicule ; `os` et `poids` : u8 ×4 chacun, par plans (poids / 255, de somme 1). Repère du pilote : origine à l’assise, x à droite,
 y en haut, avant vers −z. `meta` : `{os:[{nom, parent, tete, bout, repos}], prises:{mainG, mainD:{p, axe}, piedG, piedD, oeil, casque:{p}}, lots:[corps, casque, sac]}`, dans la posture de
 référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quaternion [x, y, z, w] du repère de l’os (x charnière, y le long de l’os) ; `axe` : celui de la poignée, vers l’extérieur.
@@ -616,6 +616,11 @@ La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote
 corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
 `meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 5 cm en
 arrière de `oeil`, 32° vers le bas, champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col.
+Gants : sections `…G`, la main droite seule, dont la gauche est le reflet, en deux finesses (`meta.gants.triangles`) : 3 100 par main dans les yeux du pilote et de tout près, 520 en poursuite. `osG` : place
+sur la chaîne avant-bras → main → index, en soixante-troisièmes ; `livG` : 255 teinté, 1 l’ourlet de la manche, taillé à part pour le bras gauche (`posO`, `norO`) ; `posP`, `norP` : le pouce droit, derrière
+la palette des gaz. Sept os de plus : trois phalanges par index (20 à 25) et ce pouce (26). Sur un quad, l’index serre le levier de frein et le pouce pousse la palette, que le jeu détache du guidon au
+chargement (`detacher`) ; `LEVIER` et `PALETTE` : le point touché, par machine, à revoir si un guidon change. Au volant, la main roule autour de la jante pour garder le poignet à vingt degrés vers le
+dos, et reprend plus loin avant de cacher le compteur ou d’entrer dans la cuisse. Image des gants : 1,35 mm par point en moyenne, 0,7 en haute finesse. Les refaire sans toucher au reste du pilote : `gants_fins`, `greffer`, `greffer_hd`.
 
 ## 7. Commandes et affichage
 
