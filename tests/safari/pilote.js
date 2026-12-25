@@ -30,11 +30,11 @@ exports.incidents = function (t0, vers) {
   return l;
 };
 
-/* l’iPhone simulé : celui que l’on demande, à défaut le plus récent qui soit là ; allumé, prêt à recevoir Safari */
+/* l’iPhone simulé : celui que l’on demande, à défaut un Pro Max (440 × 956 points, l’écran de notre joueur), le plus récent qui soit là ; allumé, prêt à recevoir Safari */
 exports.telephone = function (nom) {
   const l = JSON.parse(sh('xcrun simctl list -j devices available', 120000).replace(/^[^{]*/, '')).devices, tous = [];
   Object.keys(l).filter(k => /iOS/.test(k)).sort().reverse().forEach(k => l[k].forEach(a => { if (/^iPhone/.test(a.name)) tous.push({ id: a.udid, nom: a.name, ios: k.replace(/^.*iOS-/, '').replace(/-/g, '.') }); }));
-  const a = tous.find(q => q.nom === nom) || tous.find(q => /^iPhone \d+$/.test(q.nom)) || tous[0]; if (!a) throw new Error('aucun iPhone simulé sur cette machine');
+  const a = tous.find(q => q.nom === nom) || tous.find(q => /^iPhone \d+ Pro Max$/.test(q.nom)) || tous.find(q => /^iPhone \d+$/.test(q.nom)) || tous[0]; if (!a) throw new Error('aucun iPhone simulé sur cette machine');
   a.demarre = sh('xcrun simctl boot ' + a.id + '; xcrun simctl bootstatus ' + a.id + ' -b | tail -1', 600000);
   return a;
 };

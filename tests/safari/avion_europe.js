@@ -40,7 +40,7 @@ async function marseille(tour) {
 }
 
 (async () => {
-  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(860, 480); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
+  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(956, 530); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
   await ouvre(); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio]))); mem('menu');
   for (let tour = 1; tour <= TOURS; tour++) {
     try { await marseille(tour); console.log('  OK  ' + tour + ' de Nice à Marseille, ' + sec()); } catch (e) {

@@ -55,7 +55,7 @@ const conducteur = async () => W.evp(async () => {
 const releve = () => W.ev(() => { const e = GG.sim.test.etat(), j = GG.sim.test.jeu(); return e && j ? { vie: window.__vie, phase: e.phase, km: e.km, tours: Math.round(e.regime), v: Math.round(e.vitesse * 3.6), secteurs: e.secteurs, appels: e.appels, qualite: e.qualite, son: j.son ? j.son.stats() : null, vrais: j.son && j.son.vrais ? j.son.vrais() : '', refus: GG.sim.sons.vrais ? GG.sim.sons.vrais.refus : '-', niveau: window.ENTEND ? ENTEND() : -1, images: window.__images } : { vie: window.__vie }; });
 
 (async () => {
-  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(860, 480); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
+  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(956, 530); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
   await ouvre(); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio]))); mem('menu');
   for (let tour = 1; tour <= TOURS; tour++) for (const id of JEUX) {
     let etape = 'la fiche'; parties++;

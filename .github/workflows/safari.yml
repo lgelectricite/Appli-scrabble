@@ -2,7 +2,8 @@ name: Essais dans Safari
 
 # Les jeux 3D dans le vrai Safari : celui du Mac, et celui d'un iPhone simulé (machines macOS de GitHub, gratuites pour un dépôt public).
 #   - à la main (« Run workflow »), avec ou sans liste d'essais ;
-#   - en poussant sur une branche claude/… un message de commit qui contient [safari] (tous) ou [safari: sonde corniche] (ceux-là).
+#   - en poussant sur une branche claude/… un message de commit qui contient [safari] (tous) ou [safari: sonde corniche] (ceux-là) ;
+#   - [safari@macos-15: corniche] : sur cette machine-là plutôt que macos-26 (une étape qui attend plus d'un quart d'heure est abandonnée par GitHub).
 # Un essai = tests/safari/<nom>.js, joué une fois sur le Mac et une fois sur l'iPhone. Captures et sortie : dans les fichiers joints à l'essai.
 on:
   workflow_dispatch:
@@ -11,6 +12,10 @@ on:
         description: 'Essais, séparés par une espace (vide : tous), par exemple : sonde'
         required: false
         default: ''
+      machine:
+        description: 'Machine : macos-26, macos-15…'
+        required: false
+        default: 'macos-26'
   push:
     branches: ['claude/**']
 
@@ -24,6 +29,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       essais: ${{ steps.liste.outputs.essais }}
+      machine: ${{ steps.liste.outputs.machine }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,18 +38,20 @@ jobs:
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
           DEMANDE: ${{ inputs.essais }}
+          MACHINE: ${{ inputs.machine }}
         run: |
           node - <<'JS' >> "$GITHUB_OUTPUT"
           const la = require('fs').readdirSync('tests/safari').map(f => (/^(\w+)\.js$/.exec(f) || [])[1]).filter(n => n && !['pilote', 'serveur'].includes(n));
-          const mots = (process.env.DEMANDE || (/\[safari *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
+          const mots = (process.env.DEMANDE || (/\[safari(?:@[\w-]+)? *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
           console.log('essais=' + JSON.stringify(mots.length ? la.filter(n => mots.includes(n)) : la));
+          console.log('machine=' + ((/\[safari@(macos-\w+)/.exec(process.env.MESSAGE || '') || [])[1] || process.env.MACHINE || 'macos-26'));
           JS
 
   essai:
     name: ${{ matrix.essai }} (${{ matrix.sur }})
     needs: liste
     if: needs.liste.outputs.essais != '[]'
-    runs-on: macos-26
+    runs-on: ${{ needs.liste.outputs.machine }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
