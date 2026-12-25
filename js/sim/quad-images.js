@@ -29,7 +29,7 @@
   GG.sim = GG.sim || {};
 
   var BLOCS = { 4: 'RGBA_ASTC_4x4_Format', 5: 'RGBA_ASTC_5x5_Format', 6: 'RGBA_ASTC_6x6_Format', 8: 'RGBA_ASTC_8x8_Format' };
-  var verdicts = [];                                                       /* [renderer, contexte, oui ou non] : un essai par contexte graphique */
+  var verdicts = new WeakMap();                                            /* contexte → oui ou non : un essai par contexte graphique, et rien ne retient ceux qui sont fermés */
 
   function entete(o) {
     if (o.length < 8 || o[0] !== 71 || o[1] !== 71 || o[2] !== 84 || o[3] !== 49) throw new Error('paquet d’images illisible');
@@ -144,12 +144,11 @@
     return oui;
   }
   function gere(THREE, renderer) {
-    var gl = renderer.getContext(), i;
-    for (i = 0; i < verdicts.length; i++) if (verdicts[i][0] === gl) return verdicts[i][1];
+    var gl = renderer.getContext();
+    if (verdicts.has(gl)) return verdicts.get(gl);
     if (gl.isContextLost && gl.isContextLost()) return false;              /* on ne retient rien d’un contexte perdu */
-    verdicts.push([gl, essaie(THREE, renderer)]);
-    if (verdicts.length > 4) verdicts.shift();
-    return gere(THREE, renderer);
+    verdicts.set(gl, essaie(THREE, renderer));
+    return verdicts.get(gl);
   }
 
   function carreau(P, nom, i, j) {
