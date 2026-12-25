@@ -1037,10 +1037,29 @@
       trait2(x + u * r / d, y + v * r / d, x + u, y + v, 'rgba(' + ENCRE + ', .6)', 5); trait2(x + u * r / d, y + v * r / d, x + u, y + v, coul, 2);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
+    /* la place k de la distance d’une étape, dont on voit la part m : de 0 à 10, sur la route ; de 11 à 16, tout contre elle, d’un côté ou de l’autre, si elle y tient */
+    var LE_LONG = [.5, .38, .62, .26, .74, .44, .56, .32, .68, .2, .8];
+    function placeTroncon(l, m, k) {
+      var e = m[1] - m[0], d = m[0] + e * LE_LONG[k < 11 ? k : k - 11 >> 1], q = surRoute(d), a, b, x = q[0], y = q[1], n, c;
+      if (k > 10) {
+        a = surRoute(d - e * .02); b = surRoute(d + e * .02); n = hyp(b[0] - a[0], b[1] - a[1]) || 1; e = (b[0] - a[0]) / n; d = (b[1] - a[1]) / n;
+        n = (k & 1 ? 1 : -1) * (Math.abs(d) * l.w / 2 + Math.abs(e) * l.h / 2 + 5); x -= d * n; y += e * n;
+      }
+      c = [x - l.w / 2, y - l.h / 2, x + l.w / 2, y + l.h / 2]; c.k = k / 2;                      // dix places et plus diraient un autre texte : voir etiquette()
+      return k > 10 && (c[0] < marges.g + 6 || c[1] < marges.h + 6 || c[2] > L - marges.d - 6 || c[3] > H - marges.b - 6) ? null : c;
+    }
+    /* cette étiquette cacherait-elle un aéroport que la carte montre à ce palier ? */
+    function couvreAero(c) {
+      for (var p = palier(), R = etage(p), k = 0, i, d; k < actifs.length; k++) {
+        i = actifs[k]; if (O.type[i] !== AERO || R[i] < 2 || surplus.indexOf(B.aeroports[O.ref[i]].id) >= 0) continue;
+        d = rayon(genre(i), p) + 1; if (hyp(Math.max(c[0] - 2 - ex(O.x[i]), 0, ex(O.x[i]) - c[2] - 2), Math.max(c[1] - 2 - ey(O.z[i]), 0, ey(O.z[i]) - c[3] - 2)) < d) return true;
+      }
+      return false;
+    }
     var EPINGLE = { g: 17, d: 17, h: 42, b: 7, y: -23 }, ROND = { g: 15, d: 15, h: 15, b: 15, y: 0 }, ANNEAU = { g: 19, d: 19, h: 19, b: 19, y: 0 }, AVION = { g: 18, d: 18, h: 18, b: 18 };
     /* tout ce qui se pose par-dessus les noms : on en retient la place d’abord, pour que les noms l’évitent ; le dessin vient après */
     function prepare(t, dt) {
-      var encore = false, k, a, b, c, q, u, v, x, y, l, m, dep, arr, choisi, signes = [], P = etat.position, etapes, ou;
+      var encore = false, k, a, b, c, q, u, v, x, y, l, m, dep, arr, choisi, signes = [], P = etat.position, etapes, ou, n;
       fixes.length = cibles.length = devant.length = dessus.length = plumes.length = surplus.length = numerote.length = 0; trait = [];
       function boiteFixe(x, y, m) { var b = [x - m.g + 3, y - m.h + 3, x + m.d - 3, y + (m.b < 10 ? 4 : m.b - 3)]; fixes.push(b); devant.push(b); return b; }
       if (route) { trait = tendRoute(); ou = P && route.l.length > 1 ? avancement() : null; route.ou = ou; route.e = gele || calme ? 1 : doux((t - routeT) / 900); if (route.e < 1) encore = true; }
@@ -1075,9 +1094,10 @@
       for (k = 1; k < etapes.length && !gele; k++) {
         a = route.l[etapes[k - 1]]; b = route.l[etapes[k]]; if (ou && ou.d >= b.d || !(b.d - a.d > 100)) continue;
         u = ou ? Math.max(a.d, ou.d) : a.d; l = plaque(km(b.d - u) + (route.temps ? ' · ' + duree(ou && P.vsol > 15 ? (b.d - u) / P.vsol : (b.t - a.t) * (b.d - u) / (b.d - a.d)) : ''), '', OR, true); c = null;
-        for (m = visible(u, b.d), y = cote['btroncon' + k], v = -1; m && m[2] > l.w * .8 && !c && v < 5; v++) {
-          x = v < 0 ? y ? y.k : 0 : v; q = surRoute(m[0] + (m[1] - m[0]) * [.5, .38, .62, .26, .74][x]); c = [q[0] - l.w / 2, q[1] - l.h / 2, q[0] + l.w / 2, q[1] + l.h / 2]; c.k = x;
+        for (m = visible(u, b.d), y = cote['btroncon' + k], n = P || elan || anim || geste && geste.glisse ? 1 : 0; n < 2 && !c; n++) for (v = -1; m && m[2] > l.w * .8 && !c && v < (n ? 5 : 17); v++) {
+          c = placeTroncon(l, m, v < 0 ? y && (n || y.k < 5.5) ? 2 * y.k : 0 : v);
           for (x = 0; x < fixes.length && c; x++) if (chevauche(c, fixes[x])) c = null;
+          if (c && !n && couvreAero(c)) c = null;                                     // carte arrêtée : plutôt là où elle ne cache aucun aéroport, que le doigt ne trouverait plus
         }
         if (etiquette('troncon' + k, [l], c, dt)) encore = true;
       }
@@ -1281,8 +1301,8 @@
       if (G.vz && t - G.tz < 90 && !calme && Math.abs(G.vz) > 5e-4) { elan = { x: 0, y: 0, z: borne(G.vz, -.006, .006), cx: G.c.x, cy: G.c.y }; demande(); return; }
       if (G.glisse) {
         c = { x: vitesse(G.h, 1, t), y: vitesse(G.h, 2, t) }; d = hyp(c.x, c.y);
-        if (!G.double && !calme && d > .06) { e = Math.min(1, 4 / d); elan = { x: c.x * e, y: c.y * e, z: 0 }; demande(); }
-        return;
+        if (!G.double && !calme && d > .06) { e = Math.min(1, 4 / d); elan = { x: c.x * e, y: c.y * e, z: 0 }; }
+        demande(); return;
       }
       if (G.double) { dernier = null; glisseZoom(2, suit ? centreX() : d.x0, suit ? centreY() : d.y0); return; }
       if (G.arrete || t - G.t0 > 700) return;                                        // toucher une carte qui file l’arrête, rien de plus
@@ -1453,7 +1473,7 @@
     /* pour les essais : l’état de la mémoire, et chaque texte dessiné avec la boîte qu’il occupe */
     C._etat = function () { return { image: image, repos: !raf, enCours: nCours, tuiles: Object.keys(tuiles).length, octets: octets, octetsTimbres: octetsT, posees: posees, niveau: L ? niveau(V.mpp) : -1, palier: palier(), actifs: actifs.length, bulle: bulle ? bulle.n : 0 }; };
     C._textes = function () { return poses.filter(function (q) { return q[4] >= 0 && O.type[q[4]] !== AERO; }).map(function (q) { return { nom: nomDe(q[4]), type: O.type[q[4]], b: q.slice(0, 4), alpha: alpha[q[4]] }; }); };
-    C._aeros = function () { return actifs.filter(function (i) { return O.type[i] === AERO && alpha[i] > .3; }).map(function (i) { var a = B.aeroports[O.ref[i]]; return { a: a, x: ex(a.x), y: ey(a.z) }; }); };
+    C._aeros = function (tous) { var R = etage(palier()); return actifs.filter(function (i) { return O.type[i] === AERO && (alpha[i] > .3 || tous && R[i] > 1); }).map(function (i) { var a = B.aeroports[O.ref[i]]; return { a: a, x: ex(a.x), y: ey(a.z) }; }); };
     C.taille();
     return C;
   }
