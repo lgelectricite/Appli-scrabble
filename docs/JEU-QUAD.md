@@ -384,11 +384,11 @@ Chaque autre machine proche a droit à 12 000 de plus. `D.stats().gene` (0 à 1)
 ### 6.2 Le monde commun sous le terrain fin
 
 `monde.js` et `decor.js` ne changent pas d’une ligne. `quad-decor.js` prépare une copie superficielle de `donnees` : nœuds du relief à 32 m abaissés de 30 m
-à l’intérieur du carré (le bord reste, pour le raccord), végétation du carré refaite d’après ses propres bois, photos lointaines réduites (`donnees.image` enveloppé).
+à l’intérieur du carré, végétation refaite d’après nos propres bois, dans le carré et, reflétés, autour (l’ourlet, § 6.3), photos lointaines réduites (`donnees.image` enveloppé).
 Les maisons restent : une pour une, ce sont les murs de `S.murs`, annexes comprises (celles d’après `meta.nMaisons` s’ajoutent aux bâtiments du décor, `meta.caches` s’en
 retirent) : aucun mur invisible.
 Il ajoute ses propres niveaux dans `GG.sim.monde.qualites` et `GG.sim.decor.QUALITES` (`quad-eco`, `quad-normale`, `quad-haute`), crée le monde avec `sansDecor`,
-remplace `m.hauteur`, `m.normale`, `m.sol` et `m.vent` par le terrain fin à l’intérieur du carré (raccord sur les 40 derniers mètres), puis crée le décor avec les parties utiles
+remplace `m.hauteur`, `m.normale`, `m.sol` et `m.vent` par le terrain fin à l’intérieur du carré (les hauteurs de l’ourlet, autour), puis crée le décor avec les parties utiles
 seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte des bois en a, à leur vraie hauteur. Après `monde.maj` et `decor.maj`, ce que l’horizon cache
 (relief, maisons, arbres) s’éteint : une vallée ne paie pas le pays qui est derrière ses crêtes.
 Au-delà de 14 à 19 km, le relief commun glisse sur une maille de 512 m et une tuile n’est plus qu’un carreau (`fondre`). Au-delà de 5 km du carré, ses photos sont en 256 et ses hauteurs en demi-réels (`pays`) ;
@@ -403,7 +403,7 @@ créé sans ses parties `nuages` et `pluie`. Si ce fichier manque, `quad-decor.j
 ```
 quadDecor.creer({THREE, renderer, scene, donnees, paquets, sol, carte, qualite, heure, meteo, depart, progres}) → Promise<D>
 D.monde                     le monde commun, tel que rendu par monde.js      D.fenetre   W du § 6.4      D.effets   E ci-dessous
-D.habiller(mat, options)    brume, ombres du relief, des nuages et des arbres : à passer à tout matériau posé dans la scène
+D.habiller(mat, options)    brume, ombres du relief, des nuages et des arbres : à passer à tout matériau posé dans la scène ; dehors : vrai s’il s’en pose au-delà du carré
 D.maj(dt, camera, sujet)    une fois par image, après la physique et S.fenetre.suivre (à la charge de la partie) ; appelle monde.maj, W.maj et E.maj
 D.roue(i, etat, vehicule)   nourrit poussière, boue, eau, cailloux et traces d’après v.roues[i]
 D.effet(nom, x, y, z, force, dx, dy, dz)      'poussiere' | 'boue' | 'eau' | 'cailloux' | 'fumee' | 'feuilles' | 'etincelles'
@@ -429,12 +429,20 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Compté : 1 250 questions du moteur à la carte graphique sous le rideau, aucune ensuite, ni à la première image, ni à la première poussière, ni en roulant. Aucun programme ne reste à finir.
 - Contexte perdu : rien ne se rattrape sur place. Quand l’écran commun rend la main, `D.detruire()`, puis `quadDecor.creer(…)` un cran plus léger, nature et modèles recréés, `D.preparer`, sous le
   rideau, comme le fait `avion-jeu.js`.
-- `D.monde.quad {uniformes, couvert, matieres, glsl}`, pour les nuanceurs maison. `couvert.x` et `couvert.y` (230 et 330 m) : entre ces distances, les bois passent des modèles
-  de la nature au relief du sol et aux arbres lointains du décor commun ; `quad-nature.js` les règle (ces deux nombres seulement) sur la portée de ses arbres. Tant que
-  `D.nature` n’est pas posé, les arbres lointains commencent dès soixante mètres.
+- `D.monde.quad {uniformes, couvert, matieres, glsl, ourlet, bas, autreI, grimpe}`, pour les nuanceurs maison (les quatre derniers : au-delà du carré, voir plus bas). `couvert.x` et `couvert.y` (230
+  et 330 m) : entre ces distances, les bois passent des modèles de la nature au relief du sol et aux arbres lointains du décor commun ; `quad-nature.js` les règle (ces deux nombres seulement) sur la
+  portée de ses arbres. Tant que `D.nature` n’est pas posé, les arbres lointains commencent dès soixante mètres.
 - Sol : un seul appel, des carreaux de 16 × 16 mailles choisis par un arbre de carrés ; pas de 12,5 cm autour du véhicule, 32 m au bord du carré ; hauteurs de la fenêtre fine
   au centre, du relief à 1 m ensuite : cailloux et ornières ont leur vrai relief jusqu’à treize à dix-huit mètres du véhicule, puis seule la matière les rappelle. Décodée avec `fin` (§ 3.4), la carte
   donne au lointain ses natures au mètre (`carte.natureFine`) et ses hauteurs mesurées : rien ne change plus de matière quand on approche ; sans `fin`, natures à 2 m et relief lissé.
+- **Au-delà du carré** (l’ourlet), le terrain fin continue sur 512 m, plié sur le bord : chaque point y prend la photo, les bois, les matières, les roches et les plantes du point du carré qui lui
+  fait face. Les grandes formes restent vraies : hauteur = relief commun + a × (laser − relief commun, au reflet), a allant de 1 au bord à 0 au bout, et au ras de la mer ; ni marche au bord, ni
+  couture au bout, où sa couleur rejoint aussi celle de la photo commune (`teindre`). Mêmes carreaux, même matière, même appel de dessin. La lumière cuite dans la photo y est corrigée pour la pente
+  d’ici (`penteDehors`), et l’ombre des versants s’y cherche vers le soleil (`qVersant`) : elle rejoint au bord celle du dedans. Dessous, le relief commun descend aussi de 30 m, dans sa texture
+  seulement ; `D.monde.hauteur` dit ce que l’on voit. L’eau y est une couleur du sol, celle que la rivière et le lac ont au bord même (`eauDehors`), avec leurs rides, et le reflet des rives, puis des
+  montagnes (`uLoin`, huit directions). Une rivière ne grimpe pas : où son lit reflété monterait sur un versant, l’ourlet montre un autre coin du pays, boisé (`lits`, `uAutre`). La physique n’en sait
+  rien : on fait demi-tour à 40 m du bord. Une carte de plus n’a rien à régler. Prix, sur 8 350 images le long du bord, en normale : deux appels et 0,3 Mo de plus au pire, 3 % de triangles en plus en
+  moyenne, 288 000 au pire ; un dixième de seconde au chargement. Nuanceurs : `glsl.bord` contient `glsl.jour`, plus `qDehors(g)`, `qReflet(g)` et `qTerre(g)`.
 - Matières : textures photographiques CC0 en tableau, mélange par la hauteur, projection à deux axes sur les parois, teinte et grandes taches prises à la photo aérienne.
   Paroi ou sol : c’est la plus raide de la pente et de la facette de la maille qui choisit ; à la seule pente, la matière filait en stries au sommet et au pied des talus.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
@@ -496,7 +504,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - Eau, poussière, boue, gerbes, fumée : `js/sim/quad-effets.js` → `GG.sim.quadEffets.creer({THREE, renderer, scene, monde, sol, habiller, fenetre:W, qualite}) → E`
   (`E.maj(dt, camera, sujet)`, `E.roue(i, etat, vehicule)`, `E.effet(…)`, `E.stats()`, `E.detruire()`), créé et appelé par `quad-decor.js`. Eau : surface à la hauteur donnée
   par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, contact sombre, rides et sillage autour des pneus et du ventre ; elle reflète ciel, rives, véhicule du joueur et pont le plus proche, et se
-  fond au bord de la carte dans la photo ou dans le lac commun. En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
+  fond au bord de la carte dans celle de l’ourlet (plus haut). En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
   nuanceurs de l’eau et des grains compilés ; faire suivre de trois images sous le rideau, ici comme après `E.vider()`) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir
   35 cm au moins au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`. Traces, gravillons et
   gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Ce qui vole tient en deux appels : les grains, et les lames (§ 6 bis du fichier), rubans d’eau ou de
@@ -521,9 +529,10 @@ Ordre : `quadSol.creer` (avec `formes`), `S.objets` posés, `quadDecor.creer`, `
 Mesuré (éco ; normale ; haute) : 9 appels au plus ; 9 000 à 43 000, 32 000 à 92 000 et 71 000 à 93 000 triangles ; 12,2, 13,2 et 13,6 Mo de textures. Les images des plantes, leurs portraits et le
 relief des roches sont serrés au chargement, sur le téléphone même (ETC2 et EAC, après un essai pour de vrai) : quatre fois moins de mémoire, rien de plus à télécharger. Sinon, les mêmes en clair : 28 Mo.
 
-Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, puis des portraits (quatre de côté, huit en miroir, et un d’en haut)
-pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en 0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et
-les branches s’ouvrent, piqués de points ; les troncs restent, et l’herbe autour des roues.
+Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Au-delà du carré, un carreau de 32 m prend en miroir les plantes et les roches de celui qui
+lui fait face (`regarder`). Trois niveaux de détail, puis des portraits (quatre de côté, huit en miroir, et un d’en haut) pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en
+0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et les branches s’ouvrent, piqués de points ; les troncs restent, et l’herbe autour des
+roues.
 Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
 Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort selon le massif, l’altitude et la taille (`PAYS`, en tête de quad-nature.js : une carte de plus y voudrait sa table).
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.

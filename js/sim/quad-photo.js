@@ -49,24 +49,23 @@
     for (i = T >> 1; i > 3; i >>= 1) R.push(new Uint8ClampedArray(i * i * 4));
 
     /*
-     * Les retouches de la photo de base, au même endroit de la chaîne, pour que l’on passe de l’une à l’autre sans rien voir : les ombres un peu relevées, le vert rendu aux prés (sauf près du bord du carré, où la
-     * photo continue dans le pays d’à côté), l’olive des feuillages dans les tons sombres. Et comme elle, un peu ravivée : pierres et touffes s’y détachent. La clarté garde tous ses points ; la teinte, elle, se lisse sur
-     * des pavés de 80 cm : au point près, l’image compressée n’y a que des taches roses et vertes. x, z : coin du carreau (m) ; pas : mètres par point ; cote : côté du carré
+     * Les retouches de la photo de base, au même endroit de la chaîne, pour que l’on passe de l’une à l’autre sans rien voir : les ombres un peu relevées, le vert rendu aux prés, l’olive des feuillages dans les tons
+     * sombres. Et comme elle, un peu ravivée : pierres et touffes s’y détachent. La clarté garde tous ses points ; la teinte, elle, se lisse sur des pavés de 80 cm : au point près, l’image compressée n’y a que des
+     * taches roses et vertes. pas : mètres par point
      */
     var W = new Int16Array(T * T), P1 = new Float32Array(130 * 130 * 2), P2 = new Float32Array(130 * 130 * 2), nP = 0, cP = 0;
-    function peser(d, x, z, pas, cote) {
-      var c = pas < 0.3 ? 4 : 2, n = T / c, l = n + 2, i, j, k = 0, p, q, y, h, v, s, e, ez, f = 1 / (c * c); nP = l; cP = c; P1.fill(0); P2.fill(0);
+    function peser(d, pas) {
+      var c = pas < 0.3 ? 4 : 2, n = T / c, l = n + 2, i, j, k = 0, p, q, y, h, v, s, f = 1 / (c * c); nP = l; cP = c; P1.fill(0); P2.fill(0);
       for (j = 0, q = 0; j < T; j++) for (i = 0; i < T; i++, k += 4, q++) { y = W[q] = d[k] + 2 * d[k + 1] + d[k + 2]; p = (((j / c | 0) + 1) * l + (i / c | 0) + 1) * 2; P1[p] += d[k] - d[k + 2]; P1[p + 1] += d[k + 1] - y * 0.25; P2[p] += y; }
       for (j = 1; j <= n; j++) for (i = 1; i <= n; i++) { p = (j * l + i) * 2; P1[p] *= 0.5 * f; P1[p + 1] *= f; }
       function bords(A) { for (var u, i = 1, t = l * 2; i <= n; i++) for (u = 0; u < 2; u++) { A[i * t + u] = A[i * t + 2 + u]; A[i * t + (n + 1) * 2 + u] = A[i * t + n * 2 + u]; } for (i = 0; i < t; i++) { A[i] = A[t + i]; A[(n + 1) * t + i] = A[n * t + i]; } }
       bords(P1);
       for (j = 1; j <= n; j++) {
-        ez = z + (j - 0.5) * c * pas; ez = ez < cote - ez ? ez : cote - ez;
         for (i = 1; i <= n; i++) {
           p = (j * l + i) * 2; y = P2[p] * f; v = l * 2;
           h = (4 * P1[p] + 2 * (P1[p - 2] + P1[p + 2] + P1[p - v] + P1[p + v]) + P1[p - v - 2] + P1[p - v + 2] + P1[p + v - 2] + P1[p + v + 2]) * 0.0625; p++;
           v = (4 * P1[p] + 2 * (P1[p - 2] + P1[p + 2] + P1[p - v] + P1[p + v]) + P1[p - v - 2] + P1[p - v + 2] + P1[p + v - 2] + P1[p + v + 2]) * 0.0625; s = SOMBRE[y | 0];
-          if (v > 5.1 && h > -20.4 && h < 0.6 * v) { e = x + (i - 0.5) * c * pas; e = e < cote - e ? e : cote - e; if (ez < e) e = ez; h += (0.6 * v - h) * lisse(5.1, 12.24, v) * lisse(-20.4, -11.475, h) * lisse(20, 160, e); }
+          if (v > 5.1 && h > -20.4 && h < 0.6 * v) h += (0.6 * v - h) * lisse(5.1, 12.24, v) * lisse(-20.4, -11.475, h);
           if (s > 0) { if (h < 3.58) h += (3.58 - h) * s; if (v < 2.56) v += (2.56 - v) * s; }
           P2[p - 1] = h; P2[p] = v;
         }
@@ -143,11 +142,11 @@
       d[p + 3] = ta | (dif ? 2 : 0) | f; d[p + 4] = hi >> 8; d[p + 5] = hi & 255; d[p + 6] = lo >> 8; d[p + 7] = lo & 255;
     }
     /* tout un carreau, par étapes d’une fraction de milliseconde : rend une fonction à rappeler tant qu’elle ne dit pas vrai */
-    function tache(px, sortie, x, z, pas, cote) {
+    function tache(px, sortie, pas) {
       var e = 0, n = 0, l = T, a = px, k = 0, p = 0;
       return function () {
         var i, m;
-        if (e === 0) { peser(px, x, z, pas, cote); e++; return false; }
+        if (e === 0) { peser(px, pas); e++; return false; }
         if (e < 9) { tons(px, e * 32 - 32, e * 32); e++; return false; }
         if (e === 9) { for (i = 0, m = T; i < R.length; i++, m >>= 1) moitie(i ? R[i - 1] : px, m, R[i]); e++; return false; }
         for (i = 0; i < 256; i++) {
@@ -163,7 +162,7 @@
   function ouvrage(A) {
     var self_ = self, toile = null, g = null, file = [], libre = true, O = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
     try { toile = new OffscreenCanvas(256, 256); g = toile.getContext('2d', { willReadFrequently: true }); if (!g || typeof createImageBitmap !== 'function') toile = null; } catch (e) { toile = null; }
-    function rend(m, px) { var o = new Uint8Array(m.t), f = A.tache(px, o, m.x, m.z, m.pas, m.cote); while (!f()); self_.postMessage({ n: m.n, t: m.t }, [m.t]); }
+    function rend(m, px) { var o = new Uint8Array(m.t), f = A.tache(px, o, m.pas); while (!f()); self_.postMessage({ n: m.n, t: m.t }, [m.t]); }
     function rate(m, e) { self_.postMessage({ n: m.n, t: m.t, e: String(e && e.message || e) }, [m.t]); }
     function suite() {
       var m = file.shift(); if (!m) { libre = true; return; } libre = false;
@@ -374,15 +373,15 @@
         d = Math.abs((id % m.nx + 0.5) * b - X); e = Math.abs(((id / m.nx | 0) + 0.5) * b - Z); if (e > d) d = e; d /= Q.portees[l * 2 + 1]; if (d < best) { best = d; bc = c; }
       }
       if (bc < 0) { aFaire = 0; return false; }
-      l = bc / N2 | 0; id = voulu[bc]; m = MO[l]; b = P.morceau(m.debuts[id], m.poids[id], m.type); v = { c: bc, id: id, l: l, t: null, n: ++numero, x: (id % m.nx) * T * m.pas, z: (id / m.nx | 0) * T * m.pas, pas: m.pas, cote: m.nx * T * m.pas };
+      l = bc / N2 | 0; id = voulu[bc]; m = MO[l]; b = P.morceau(m.debuts[id], m.poids[id], m.type); v = { c: bc, id: id, l: l, t: null, n: ++numero, pas: m.pas };
       etat[bc] = 2; aFaire--; enVol[v.n] = v; nVol++;
-      if (moyen === 2) { W.postMessage({ n: v.n, b: b, x: v.x, z: v.z, pas: v.pas, cote: v.cote, t: d = tampons.pop() || new ArrayBuffer(OCTETS) }, [d]); return true; }
+      if (moyen === 2) { W.postMessage({ n: v.n, b: b, pas: v.pas, t: d = tampons.pop() || new ArrayBuffer(OCTETS) }, [d]); return true; }
       createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then(null, function () { return createImageBitmap(b); }).then(function (i) {
         if (mort || enVol[v.n] !== v) { if (i.close) i.close(); return; }
         if (!toile) { toile = document.createElement('canvas'); toile.width = toile.height = T; encre = toile.getContext('2d', { willReadFrequently: true }); }
         encre.drawImage(i, 0, 0); if (i.close) i.close(); var px = encre.getImageData(0, 0, T, T).data, t = tampons.pop() || new ArrayBuffer(OCTETS);
-        if (W) { W.postMessage({ n: v.n, px: px.buffer, x: v.x, z: v.z, pas: v.pas, cote: v.cote, t: t }, [px.buffer, t]); return; }
-        v.t = t; at = at || atelier(); v.f = at.tache(px, new Uint8Array(t), v.x, v.z, v.pas, v.cote); seule = v;
+        if (W) { W.postMessage({ n: v.n, px: px.buffer, pas: v.pas, t: t }, [px.buffer, t]); return; }
+        v.t = t; at = at || atelier(); v.f = at.tache(px, new Uint8Array(t), v.pas); seule = v;
       }).then(null, function () { if (enVol[v.n] === v) { delete enVol[v.n]; nVol--; rates++; perdre(v); } });
       return true;
     }

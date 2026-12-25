@@ -38,7 +38,8 @@
  *   — les ombres sont d’autres mailles, réservées à la carte d’ombres proche, à un niveau plus grossier : on ne les voit jamais. Hors de cette carte, une ombre douce au pied
  *     des buissons ; les arbres lointains ont la leur dans la lumière du décor. Celle du véhicule (uFine) tombe aussi sur l’herbe, les roches et les planches ;
  *   — ce qui touche le sol en prend la couleur : terre au pied des roches et des obstacles, mousse au nord et au frais, et rien ne flotte dans une pente ;
- *   — au bord du carré (40 m, hors des limites du jeu), le décor raccorde le terrain fin au relief commun : plantes et roches suivent le sol que l’on voit ;
+ *   — AU-DELÀ DU CARRÉ, où le décor continue le terrain en miroir (voir creerOurlet, quad-decor.js), chaque carreau prend les plantes et les roches de celui qui lui fait face, posées sur le sol que l’on voit :
+ *     la forêt ne s’arrête plus au bord de la carte ;
  *   — rien n’est créé en roulant ; detruire() rend tout.
  */
 (function (root) {
@@ -58,6 +59,7 @@
   };
   var CARREAU = 32, GRILLE = 64;                               /* m ; carreaux gardés en tore : 64 × 64 */
   var PETIT = 24, GROS = 96;                                   /* triangles par paquet */
+  var CRANS = 72, RECUL = 540;                                 /* une place se range sur 18 bits : 72 crans au mètre (14 mm), comptés depuis 540 m avant le coin du carré, jusqu’à 540 m après l’autre bord */
   var PAGE = 32;                                               /* plantes par page de la texture */
   var RENTRE = 0.14;                                           /* au bout de sa portée, sur cette part de la distance, une plante rentre sous terre */
   var FONDU = 0.30;                                            /* s : un changement de niveau */
@@ -128,7 +130,7 @@
   /*
    * nSo : un sommet par point (position et normale, image, vie), voir « ranger » ; puis, à partir de la ligne nDeb, les numéros de sommets, quatre par point, trois par triangle, par paquets
    * entiers de 24 triangles. Une seule texture pour les deux : un téléphone n’en lit que seize à la fois.
-   * nPl : un point par plante ou par roche, quatre mots de 32 bits (voir « serrerPlante » et « serrerRoche ») : la place au centimètre (l’altitude à 2 cm, au-dessus de nBase), la hauteur à 0,6 %
+   * nPl : un point par plante ou par roche, quatre mots de 32 bits (voir « serrerPlante » et « serrerRoche ») : la place à 14 mm (l’altitude à 2 cm, au-dessus de nBase), la hauteur à 0,6 %
    * près. assise : de combien (cm, 128 : rien) le relief au mètre, seul montré hors de la fenêtre fine, y passe au-dessus du vrai sol ; une plante au loin repose sur ce que l’on voit. rang
    * (0..255), tiré au sort : les plus petits restent au loin. Un mot de paquet : numéro de la plante, + 2^24 × niveau (0..2 ; pour un portrait, 1 : vu d’en haut), + 2^26 × part du fondu (0..63 ;
    * 63 : entière).
@@ -148,7 +150,7 @@
     '  return s;',
     '}',
     'NPlante nPlante( const in int id ) {',
-    '  NPlante q; uvec4 v = texelFetch( nPl, ivec2( id & 1023, id >> 10 ), 0 ); q.o = vec3( float( v.x & 262143u ) * 0.01, float( v.z & 65535u ) * 0.02 + nBase, float( v.y & 262143u ) * 0.01 );',
+    '  NPlante q; uvec4 v = texelFetch( nPl, ivec2( id & 1023, id >> 10 ), 0 ); q.o = vec3( float( v.x & 262143u ) / ' + CRANS + '.0 - ' + RECUL + '.0, float( v.z & 65535u ) * 0.02 + nBase, float( v.y & 262143u ) / ' + CRANS + '.0 - ' + RECUL + '.0 );',
     '  q.h = 0.1 * exp( float( ( v.z >> 16 ) & 1023u ) * ' + (LOG_H / 1023).toExponential(7) + ' ); float a = float( ( v.y >> 18 ) & 255u ) * 0.02454369; q.w = q.h * ( 0.6 + float( v.w & 255u ) / 255.0 ) * vec2( cos( a ), sin( a ) );',
     '  q.teinte = vec3( v.y >> 26, v.z >> 26, ( v.w >> 18 ) & 63u ) / 31.5; q.va = int( ( v.x >> 18 ) & 63u ); q.genre = int( ( v.w >> 16 ) & 3u ); q.assise = float( ( v.w >> 8 ) & 255u ) * 0.01 - 1.28; q.rang = float( v.x >> 24 ) / 255.0;',
     '  return q;',
@@ -210,6 +212,9 @@
     'float nFin( const in ivec2 p ) { return texelFetch( uFenH, p & 511, 0 ).r; }',
     /* rend la hauteur, et la pente dans d */
     'float nSol( const in vec2 g, out vec2 d ) {',
+    '#ifdef N_DEHORS',
+    '  if ( qDehors( g ) > 0.0 ) { d = vec2( qTerre( g + vec2( 0.5, 0.0 ) ) - qTerre( g - vec2( 0.5, 0.0 ) ), qTerre( g + vec2( 0.0, 0.5 ) ) - qTerre( g - vec2( 0.0, 0.5 ) ) ); return qTerre( g ); }',
+    '#endif',
     '  float k = nDans( g ), h = 0.0; d = vec2( 0.0 );',
     '  if ( k < 1.0 ) { vec2 b = floor( g ), f = g - b; ivec2 n = ivec2( b ); float a = qNoeud( n ), e = qNoeud( n + ivec2( 1, 0 ) ), c = qNoeud( n + ivec2( 0, 1 ) ), q = qNoeud( n + 1 ); h = mix( mix( a, e, f.x ), mix( c, q, f.x ), f.y ); d = vec2( e - a + q - c, c - a + q - e ) * 0.5; }',
     '  if ( k > 0.0 ) { vec2 w = g * 8.0, b = floor( w ), f = w - b; ivec2 n = ivec2( b ); float a = nFin( n ), e = nFin( n + ivec2( 1, 0 ) ), c = nFin( n + ivec2( 0, 1 ) ), q = nFin( n + 1 ); h = mix( h, mix( mix( a, e, f.x ), mix( c, q, f.x ), f.y ), k ); d = mix( d, vec2( e - a + q - c, c - a + q - e ) * 4.0, k ); }',
@@ -446,8 +451,9 @@
     '}'].join('\n');
 
   /* ---- au-delà de la carte d’ombres proche : au pied de chaque buisson, une ombre douce, couchée du bon côté ; en éco, où il n’y a pas de carte, celle des arbres proches aussi, tronc compris ---- */
-  var PIED_V = ['attribute uint aPlante;', 'uniform vec4 nCase[ N_CASES ];', 'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec4 nPortee;', 'varying vec4 vO;', 'varying vec4 vT;',
+  var PIED_V = ['attribute uint aPlante;', 'uniform vec4 nCase[ N_CASES ];', 'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec4 nPortee;', 'uniform highp sampler2D uPhoto;', 'varying vec4 vO;', 'varying vec4 vT;',
     G_LIRE.replace(/uniform highp usampler2D nSo;/, '').replace(/NSommet nLire[\s\S]*?\n}\n/, ''), G_SOL,
+    'float soleilSur( const in vec2 g ) { return max( ( uLumDir.y - dot( g, uLumDir.xz ) ) / length( vec3( g, 1.0 ) ), 0.0 ); }',
     'void main() {',
     '  NPlante q = nPlante( int( aPlante ) ); int i = int( position.x + 0.5 ); vec2 c = vec2( i == 1 || i == 2 || i == 4 ? 1.0 : - 1.0, i == 2 || i == 4 || i == 5 ? 1.0 : - 1.0 ), pe; bool ar = q.genre == 0;',
     '  float d = length( q.o - uOeil ), r = length( q.w ) * nCase[ q.va * 3 + 1 ].z * ( ar ? 0.80 : 0.95 ), hz = length( uLumDir.xz ), lo, l0, l1;',
@@ -455,12 +461,20 @@
     '  vec2 e = hz > 0.02 ? - uLumDir.xz / hz : vec2( 1.0, 0.0 ); nSol( q.o.xz, pe ); float co = 1.0 / max( uLumDir.y / max( hz, 0.02 ) + dot( pe, e ), ar ? 0.30 : 0.22 );',
     '  if ( ar ) { l0 = 0.42 * q.h * co - r; l1 = 0.86 * q.h * co + 0.55 * r; } else { lo = max( 0.0, q.h * 0.85 * co - 0.45 * r ); l0 = - r; l1 = r + lo; }',
     '  float a0 = ar ? min( l0, - 0.3 ) : l0, me = 0.5 * ( l0 + l1 ), de = 0.5 * ( l1 - l0 ), s = c.x < 0.0 ? ( ar ? a0 : me - de * 1.2 ) : me + de * 1.2, t = c.y * r * 1.2; vec2 p = q.o.xz + e * s + vec2( e.y, - e.x ) * t;',
-    /* ce que l’ombre retire à un sol clair, œil compris (voir qOeil) */
-    '  vec3 lu = vec3( 0.2126, 0.7152, 0.0722 ); float ci = dot( uCielE, lu ), so = dot( uLumCoul, lu ) * max( uLumDir.y, 0.0 ), k = 0.85 * ( 1.0 - pow( ci / max( ci + so, 1e-4 ), 0.67 ) ), fin = ar ? 62.0 : nPortee.y * 0.86;',
-    '  k *= ( 1.0 - qPres( q.o.xz ) ) * ( 1.0 - smoothstep( fin * 0.72, fin, d ) ) * step( 40.0, min( min( q.o.x, q.o.z ), uCarre.z - max( q.o.x, q.o.z ) ) );',      // au bord du carré, le sol montré n’est plus celui-ci
+    /*
+     * Ce que l’ombre retire au sol, œil compris (voir qOeil) : ce que lui donne le soleil. Donc peu de chose sur une pente qui lui tourne le dos, et rien là où la photo, éclairement cuit (JOUR_F), est déjà à
+     * l’ombre du relief ou des bois : deux ombres l’une sur l’autre faisaient un trou noir. Au-delà du carré, la photo et sa pente se lisent au reflet.
+     */
+    '  vec2 pm = pe, mi = q.o.xz + e * me;',
+    '  if ( qDehors( mi ) > 0.0 ) { mi = qReflet( mi ); pm = 0.5 * vec2( qRelief( mi + vec2( 1.0, 0.0 ) ) - qRelief( mi - vec2( 1.0, 0.0 ) ), qRelief( mi + vec2( 0.0, 1.0 ) ) - qRelief( mi - vec2( 0.0, 1.0 ) ) ); }',
+    '  float cu = textureLod( uPhoto, mi * uRelU.w, 1.0 ).g, au = min( cu * cu / max( mix( uLumDir.y, soleilSur( pm ), 0.7 ), 0.03 ), 1.0 );',
+    '  vec3 lu = vec3( 0.2126, 0.7152, 0.0722 ); float ci = dot( uCielE, lu ), so = dot( uLumCoul, lu ) * soleilSur( pe ) * au, k = 0.95 * ( 1.0 - pow( ci / max( ci + so, 1e-4 ), 0.41 ) ), fin = ar ? 62.0 : nPortee.y * 0.86;',
+    '  k *= ( 1.0 - qPres( q.o.xz ) ) * ( 1.0 - smoothstep( fin * 0.72, fin, d ) ) * ( 1.0 - smoothstep( 0.9, 1.7, length( pe ) ) );',
     '  if ( k > 0.02 ) k *= qJour( q.o + vec3( 0.0, ar ? 0.5 * q.h : 0.6, 0.0 ) ).x;',
     '  vO = vec4( 0.0 ); vT = vec4( 0.0 ); if ( k < 0.02 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }',
-    '  vec3 v = vec3( p.x, nSol( p, pe ) + 0.05 + 0.0025 * d, p.y ) - uOeil; k *= dot( mTraverse( v, uOeil.y ), vec3( 0.3334 ) ); vO = vec4( ( s - me ) / de, t / r, k * ( ar ? 0.72 : 1.0 ), ar ? 1.0 : 0.0 ); vT = vec4( s, t, max( 0.05, 0.016 * q.h ), max( 0.0, l0 + r ) );',
+    /* où le sol quitte la pente du pied, paroi ou talus, elle s’éteint : une plante au pied d’une falaise y dessinait une grotte */
+    '  vec2 g = p - q.o.xz, pf; float h = nSol( p, pf ); k *= 1.0 - smoothstep( 0.4, 1.0, abs( h - q.o.y - dot( pe, g ) ) / max( length( g ), 0.6 ) );',
+    '  vec3 v = vec3( p.x, h + 0.05 + 0.0025 * d, p.y ) - uOeil; k *= dot( mTraverse( v, uOeil.y ), vec3( 0.3334 ) ); vO = vec4( ( s - me ) / de, t / r, k * ( ar ? 0.72 : 1.0 ), ar ? 1.0 : 0.0 ); vT = vec4( s, t, max( 0.05, 0.016 * q.h ), max( 0.0, l0 + r ) );',
     '  gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * v, 1.0 );',
     '}'].join('\n');
   var PIED_F = ['varying vec4 vO;', 'varying vec4 vT;', 'uniform sampler2D uBruit;',
@@ -521,8 +535,8 @@
     '#else',
     '  nTa = smoothstep( nGazon.x * 0.78, nGazon.x * 0.90, nD ) * ( 1.0 - smoothstep( nGazon.y * ( 0.50 + 0.38 * r.z ), nGazon.y * ( 0.62 + 0.38 * r.z ), nD ) );',
     '#endif',
-    /* au bord du carré, le sol montré rejoint le relief commun : plus d’herbe */
-    'nTa *= smoothstep( 33.0, 39.0, min( min( nP.x, nP.y ), uCarre.z - max( nP.x, nP.y ) ) );',
+    /* sa portée s’arrête avant le bord du carré, où l’on ne va pas */
+    'nTa *= step( 0.5, min( min( nP.x, nP.y ), uCarre.z - max( nP.x, nP.y ) ) );',
     /* la nature du sol, et s’il est tassé */
     'int na; float tas = 0.0, dans = nDans( nP );',
     '#ifndef N_PRES', 'if ( dans > 0.5 )', '#endif', '{ vec2 q = texelFetch( uFenT, ivec2( floor( nP * 8.0 + 0.5 ) ) & 511, 0 ).rg; na = int( q.r * 255.0 + 0.5 ); tas = q.g; }',
@@ -589,7 +603,7 @@
   var G_ROCHE = [
     'struct NRoche { vec3 o; vec3 e; float cap; int forme; float ha; float mousse; float assise; int couche; };',
     'NRoche nRoche( const in int id ) {',
-    '  NRoche q; uvec4 v = texelFetch( nPl, ivec2( id & 1023, id >> 10 ), 0 ); q.o = vec3( float( v.x & 262143u ) * 0.01, float( v.z & 65535u ) * 0.02 + nBase, float( v.y & 262143u ) * 0.01 );',
+    '  NRoche q; uvec4 v = texelFetch( nPl, ivec2( id & 1023, id >> 10 ), 0 ); q.o = vec3( float( v.x & 262143u ) / ' + CRANS + '.0 - ' + RECUL + '.0, float( v.z & 65535u ) * 0.02 + nBase, float( v.y & 262143u ) / ' + CRANS + '.0 - ' + RECUL + '.0 );',
     '  q.e = 0.02 * exp( vec3( ( v.z >> 16 ) & 1023u, v.w & 1023u, ( v.w >> 10 ) & 1023u ) * ' + (LOG_R / 1023).toExponential(7) + ' ); q.cap = float( ( v.y >> 18 ) & 4095u ) * 1.5339808e-3;',
     '  q.forme = int( ( v.x >> 18 ) & 31u ); q.ha = float( ( v.x >> 23 ) & 31u ) / 31.0; q.couche = int( v.x >> 28 ); q.mousse = float( v.y >> 30 ); q.assise = float( ( v.w >> 20 ) & 255u ) * 0.01 - 1.28;',
     '  return q;',
@@ -603,7 +617,7 @@
     'float nTa = max( q.e.x, max( q.e.y, q.e.z ) ), nD = length( nO ); float nFi = nNiv == 2 ? nRentre( nD, min( nSeuilR.z * nTa, nSeuilR.w ) ) : 1.0;',
     'vP = nS.p * q.e; vNl = nS.n / q.e; vec2 cs = vec2( cos( q.cap ), sin( q.cap ) ); vec3 nL = nTourner( vP, cs ) * nFi; vec3 objectNormal = nTourner( normalize( vNl ), cs );',
     /* le dessous est plat, le terrain ne l’est pas : du côté de la pente, le pied descend jusqu’au sol */
-    'vec2 nG = q.o.xz + nL.xz, nPe; float nHs = nSol( nG, nPe ); if ( nS.p.y < - 0.004 ) { float bas = clamp( nHs - 0.07 - q.o.y - nL.y, - 1.5 * nTa, 0.0 ) * nFi; nL.y += bas; vP.y += bas; } vI = vec4( cs, float( nFo ) + 0.25 * q.mousse, q.ha ); vUv = vec4( nS.uv, q.o.y + nL.y - nHs, nTa ); vSo = vec4( nTeinteSol( nG ), nD ); vTs = vec4( nTerre( nG, min( q.couche, Q_COUCHES - 1 ) ), nFi < 0.02 ? 0.0 : float( aBloc.x >> 26 ) / 63.0 );'
+    'vec2 nG = q.o.xz + nL.xz, nPe; float nHs = nSol( nG, nPe ); if ( nS.p.y < - 0.004 ) { float bas = clamp( nHs - 0.07 - q.o.y - nL.y, - 1.5 * nTa, 0.0 ) * nFi; nL.y += bas; vP.y += bas; } vI = vec4( cs, float( nFo ) + 0.25 * q.mousse, q.ha ); vUv = vec4( nS.uv, q.o.y + nL.y - nHs, nTa ); nG = qReflet( nG ); vSo = vec4( nTeinteSol( nG ), nD ); vTs = vec4( nTerre( nG, min( q.couche, Q_COUCHES - 1 ) ), nFi < 0.02 ? 0.0 : float( aBloc.x >> 26 ) / 63.0 );'
   ].join('\n');
   var ROCHE_F = ['uniform mediump sampler2DArray nRoches;', 'uniform sampler2D mGrain;', 'uniform vec4 nRocF[ N_ROCHES ];', 'uniform vec4 nMouille;', 'varying vec3 vP;', 'varying vec3 vNl;', 'varying vec4 vUv;', 'varying vec4 vSo;', 'varying vec4 vI;', 'varying vec4 vTs;',
     'float nCreux; float nEau;', G_BRUIT_F, 'GMATIERE',
@@ -1019,7 +1033,7 @@
           .replace('#include <lights_fragment_end>', x.fl).replace('#include <opaque_fragment>', x.sortie || '#include <opaque_fragment>').replace('#include <lights_fragment_begin>', LAMPE_F);
       };
       m.customProgramCacheKey = function () { return 'quad-nature|' + nom + '|' + (MQ.matieres ? MQ.matieres.couches + (MQ.matieres.fines ? 'f' : '') : 0) + '|' + varis.length + '|' + rocs.length + '|' + JSON.stringify(def); };
-      return habiller(m, { sommet: true });
+      return habiller(m, { sommet: true, dehors: !!x.dehors });
     }
     function ombreuse(vs, fs, uu) { var m = garder(new THREE.ShaderMaterial({ uniforms: uu, vertexShader: vs, fragmentShader: fs, side: THREE.DoubleSide })); m.name = 'nature-ombre'; return m; }
 
@@ -1090,8 +1104,8 @@
     function rangDe(x, z) { return Math.floor(255.99 * hasard(x, z, 13)); }
     function six(v) { return borne(Math.round(v * 31.5), 0, 63); }
     function dix(v, bas, etendue) { return borne(Math.round(Math.log(v / bas) / etendue * 1023), 0, 1023); }
-    /* la place : 18 bits au centimètre, l’altitude sur 16 bits à 2 cm */
-    function serrerPlace(j, x, y, z) { PU[j] = borne(Math.round(x * 100), 0, 262143); PU[j + 1] = borne(Math.round(z * 100), 0, 262143); PU[j + 2] = borne(Math.round((y - BASE) * 50), 0, 65535); }
+    /* la place : 18 bits (voir CRANS), l’altitude sur 16 bits à 2 cm */
+    function serrerPlace(j, x, y, z) { PU[j] = borne(Math.round((x + RECUL) * CRANS), 0, 262143); PU[j + 1] = borne(Math.round((z + RECUL) * CRANS), 0, 262143); PU[j + 2] = borne(Math.round((y - BASE) * 50), 0, 65535); }
     function serrerPlante(id, x, y, z, h, l, cap, t, a, b, v, g) {
       var j = id * 4, c = 0.84 + 0.30 * a, d = (b - 0.5) * 0.17; serrerPlace(j, x, y, z);
       PU[j] |= v << 18 | rangDe(x, z) << 24; PU[j + 1] |= (Math.round(cap * 40.743665) & 255) << 18 | six(t[0] * c * (1 + d)) << 26; PU[j + 2] |= dix(h, 0.1, LOG_H) << 16 | six(t[1] * c) << 26;
@@ -1100,8 +1114,34 @@
     /* assise : relief au mètre moins vrai sol, à l’endroit de la plante qu’on écrit */
     var assise = 0;
     function centimetres(d) { return borne(Math.round(d * 100) + 128, 0, 255); }
-    /* sur les quarante derniers mètres du carré, le décor fait rejoindre au terrain fin le relief commun : plantes et roches suivent le sol que l’on voit */
-    function raccord(x, z) { var a = Math.min(x, COTE - x), b = Math.min(z, COTE - z); return a < 40 || b < 40 ? monde.hauteur(x + X0, z + Z0) - S.hauteur(x + X0, z + Z0) : 0; }
+    /*
+     * Au-delà du carré, un carreau (ci, cj) prend les plantes et les roches de celui qui lui fait face (fI, fJ), en miroir : la place x devient pX · x + qX. Elles reposent sur le sol que l’on y voit, et ce que le hasard décide se
+     * tire à la place d’ici : une autre variante, un autre cap. Rien ne pousse dans la mer, ni dans les murs des maisons du pays. Où le lit d’une rivière grimperait (quad-decor.js, lits), le carreau se sème en deux fois : ce qui
+     * lui fait face là où on le voit, puis, ailleurs, ce que porte l’autre coin du pays, MQ.autreI carreaux plus loin (viser).
+     */
+    var AU = Math.floor((MQ.ourlet || 0) / CARREAU), pX = 1, pZ = 1, qX = 0, qZ = 0, fI = 0, fJ = 0, ailleurs = false, murs = new Float32Array(64 * 6), nMurs = 0, muX = 0, muZ = 0, semis = 1, vise = 0;
+    function numero(ci, cj) { return (cj + 16) * 128 + ci + 16; }
+    function existe(ci, cj) { return ci >= -AU && cj >= -AU && ci < NC + AU && cj < NC + AU; }
+    function enFace(c) { return c < 0 ? -1 - c : c < NC ? c : 2 * NC - 1 - c; }
+    function mele(ci, cj) { for (var k = 0; k < 9; k++) if (MQ.grimpe(ci * CARREAU + 0.5 + 15.5 * (k % 3), cj * CARREAU + 0.5 + 15.5 * ((k / 3) | 0))) return true; return false; }
+    function viser(t) { if (t === vise) return; var d = t ? MQ.autreI : -MQ.autreI; vise = t; fI += d; qX -= pX * d * CARREAU; }
+    function regarder(ci, cj) {
+      var B = monde.decor && monde.decor.atelier && monde.decor.atelier.bati, x = X0 + ci * CARREAU, z = Z0 + cj * CARREAU; fI = enFace(ci); fJ = enFace(cj); ailleurs = fI !== ci || fJ !== cj; nMurs = 0;
+      pX = fI === ci ? 1 : -1; qX = ci < NC ? 0 : 2 * COTE; pZ = fJ === cj ? 1 : -1; qZ = cj < NC ? 0 : 2 * COTE; muX = x + 16; muZ = z + 16;
+      if (ailleurs && B && B.parcourir) B.parcourir(x, z, x + CARREAU, z + CARREAU, mur);
+      vise = 0; semis = ailleurs && MQ.autreI && mele(ci, cj) ? 2 : 1;
+    }
+    function mur(x, z, a, b, cap) {
+      var q = nMurs * 6; if (nMurs >= 64 || Math.abs(x - muX) > 19 + a + b || Math.abs(z - muZ) > 19 + a + b) return;
+      murs[q] = x - X0; murs[q + 1] = z - Z0; murs[q + 2] = Math.cos(cap); murs[q + 3] = Math.sin(cap); murs[q + 4] = a + 2.5; murs[q + 5] = b + 2.5; nMurs++;
+    }
+    function libre(x, z, y) {
+      var k, q, a, b; if (y < 1 || semis > 1 && MQ.grimpe(x, z) !== (vise === 1)) return false;
+      for (k = 0; k < nMurs; k++) { q = k * 6; a = x - murs[q]; b = z - murs[q + 1]; if (Math.abs(a * murs[q + 2] - b * murs[q + 3]) < murs[q + 4] && Math.abs(a * murs[q + 3] + b * murs[q + 2]) < murs[q + 5]) return false; }
+      return true;
+    }
+    /* de combien le sol montré en (x, z) passe celui de son reflet (a, b), pris dans le monde */
+    function raccord(x, z, a, b) { return monde.hauteur(x + X0, z + Z0) - S.base(a, b); }
     /* un pin sur trente, un feuillu ou un buisson sur cinquante a soif, ou meurt : il brunit, plus ou moins */
     var roux = [1, 1, 1];
     function roussir(t, e, s) { if (s > (e < 3 ? 0.034 : 0.02)) return t; var k = 0.60 + s * 12, m = e < 3 ? 0.92 : 0.80; roux[0] = t[0] * (1 + k * 0.85) * m; roux[1] = t[1] * (1 - k * 0.18) * m; roux[2] = t[2] * (1 - k * 0.05) * m; return roux; }
@@ -1125,30 +1165,30 @@
     function dansRoche(L, x, z) { var k, r, d, t; for (k = 0; k < L.length; k++) { r = L[k]; t = 0.38 * Math.min(r.a, r.c); if (t < 0.3) continue; d = x - r.x; if (d > t || d < -t) continue; d = d * d + (z - r.z) * (z - r.z); if (d < t * t) return true; } return false; }
     /* les arbres qui resteront au loin d’abord, les autres ensuite, dans les mêmes pages ; puis les buissons, dans les leurs */
     function remplir(ci, cj, s, besoin) {
-      var L, i, k, id, x, z, h, e, x0 = ci * CARREAU, z0 = cj * CARREAU, ma = 0, mb = 0, y, r, passe, m, R0, sol = 1e9, cime = 0, y0 = 1e9, y1 = -1e9;
+      var L, i, k, id, x, z, h, e, x0, z0, t, ma = 0, mb = 0, y, r, passe, m, R0, sol = 1e9, cime = 0, y0 = 1e9, y1 = -1e9;
       if (qui[s] >= 0) oublier(s);
-      qui[s] = cj * 128 + ci; etat[s] = besoin; cA[s] = cB[s] = cM[s] = 0; rang = 0; bas = 1e9; haut = -1e9; ray = 0;
+      regarder(ci, cj); z0 = fJ * CARREAU;
+      qui[s] = numero(ci, cj); etat[s] = besoin; cA[s] = cB[s] = cM[s] = 0; rang = 0; bas = 1e9; haut = -1e9; ray = 0;
       assise = -0.03; if (besoin === 1) {
-        m = S.troncs(x0 + 16 + X0, z0 + 16 + Z0, 22.7, liste);
-        for (passe = 0; passe < 2; passe++) for (i = 0; i < m; i++) {
-          L = liste[i]; x = L.x - X0; z = L.z - Z0; e = L.essence; h = L.h; if (x < x0 || z < z0 || x >= x0 + CARREAU || z >= z0 + CARREAU || e < 1 || e > 7 || h < REJET || (rangDe(x, z) > RM) !== (passe === 1)) continue;
-          y = S.base(L.x, L.z) - 0.05 + raccord(x, z); id = place(s); if (id < 0) break;
+        for (passe = 0; passe < 2; passe++) for (t = 0; t < semis; t++) { viser(t); x0 = fI * CARREAU; if (!passe || semis > 1) m = S.troncs(x0 + 16 + X0, z0 + 16 + Z0, 22.7, liste); for (i = 0; i < m; i++) {
+          L = liste[i]; x = L.x - X0; z = L.z - Z0; e = L.essence; h = L.h; if (x < x0 || z < z0 || x >= x0 + CARREAU || z >= z0 + CARREAU || e < 1 || e > 7 || h < REJET) continue;
+          x = pX * x + qX; z = pZ * z + qZ; if ((rangDe(x, z) > RM) !== (passe === 1)) continue;
+          y = S.base(L.x, L.z) - 0.05; if (ailleurs) { y += raccord(x, z, L.x, L.z); if (!libre(x, z, y)) continue; } id = place(s); if (id < 0) break;
           r = ecrire(id, e, x, y, z, h, 0, 6.2832 * hasard(x, z, 1), hasard(x, z, 2)); borner(y, h, r); if (cle[id] > ma) ma = cle[id]; cA[s]++; if (!passe) cM[s]++; cime += y + 0.6 * h; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        }
+        } }
       } else {
-        L = S.plantesDe(ci, cj); R0 = S.rochesDe(ci, cj) || VIDE;
-        for (passe = 0; L && passe < 3; passe++) {
-          if (passe === 2) rang = 0;
-          for (i = 0; i < L.n; i++) {
+        for (passe = 0; passe < 3; passe++) for (t = 0; t < semis; t++) {
+          viser(t); L = S.plantesDe(fI, fJ); R0 = S.rochesDe(fI, fJ) || VIDE; if (passe === 2 && !t) rang = 0;
+          for (i = 0; L && i < L.n; i++) {
             e = L.essence[i]; h = L.h[i]; if (e < 1 || e > 13 || (e <= 7 && h >= REJET) !== (passe < 2)) continue;
-            x = L.x[i] - X0; z = L.z[i] - Z0; if (passe < 2 && (rangDe(x, z) > RM) !== (passe === 1)) continue;
-            y = L.y[i]; if (R0.length && dansRoche(R0, L.x[i], L.z[i])) continue; id = place(s); if (id < 0) break; assise = S.base(L.x[i], L.z[i]) - y - 0.11; y += raccord(x, z);
+            x = pX * (L.x[i] - X0) + qX; z = pZ * (L.z[i] - Z0) + qZ; if (passe < 2 && (rangDe(x, z) > RM) !== (passe === 1)) continue;
+            y = L.y[i]; if (R0.length && dansRoche(R0, L.x[i], L.z[i])) continue; assise = S.base(L.x[i], L.z[i]) - y - 0.11; if (ailleurs) { y += raccord(x, z, L.x[i], L.z[i]); if (!libre(x, z, y)) continue; } id = place(s); if (id < 0) break;
             r = ecrire(id, e, x, y, z, h, L.r[i], passe === 2 ? L.cap[i] * RAD : 6.2832 * hasard(x, z, 1), passe === 2 ? L.teinte[i] : hasard(x, z, 2)); borner(y, h, r);
             if (passe === 2) { cB[s]++; if (cle[id] > mb) mb = cle[id]; } else { cA[s]++; if (!passe) cM[s]++; if (cle[id] > ma) ma = cle[id]; cime += y + 0.6 * h; if (y < y0) y0 = y; if (y > y1) y1 = y; }
           }
         }
       }
-      for (k = 0; k < 9; k++) { x = x0 + 0.5 + 15.5 * (k % 3); z = z0 + 0.5 + 15.5 * ((k / 3) | 0); r = S.base(x + X0, z + Z0) + raccord(x, z); if (r < sol) sol = r; }
+      for (k = 0; k < 9; k++) { x = X0 + ci * CARREAU + 0.5 + 15.5 * (k % 3); z = Z0 + cj * CARREAU + 0.5 + 15.5 * ((k / 3) | 0); r = ailleurs ? monde.hauteur(x, z) : S.base(x, z); if (r < sol) sol = r; }
       if (haut < bas) bas = haut = sol;
       cH[s] = haut; cSol[s] = sol - 0.5; cC[s] = cA[s] ? cime / cA[s] - 0.35 * (y1 - y0) : -1e9;
       cY[s] = (bas + haut) / 2; cR[s] = Math.sqrt(512 + (haut - bas) * (haut - bas) / 4) + ray; cMa[s] = ma; cMb[s] = mb;
@@ -1157,24 +1197,26 @@
     /* la nature du sol à 2 m près, telle que la carte la donne : 4 bits de couche pour la couleur de la terre au pied, et la fraîcheur de l’endroit pour la mousse (0..3) */
     var NATS = S.carte && (S.carte.natureSol || S.carte.nature), NN = Math.round(COTE / 2) + 1, FRAIS = [0, 0, 0, 0, 1, 0, 1, 2, 3, 2, 0, 0, 0, 0];
     function natureA(x, z) { return NATS ? NATS[Math.round(borne(z / 2, 0, NN - 1)) * NN + Math.round(borne(x / 2, 0, NN - 1))] & 31 : 6; }
-    /* une roche prend la forme que le sol lui a donnée, ou la plus ressemblante de son pays */
+    /* une roche prend la forme que le sol lui a donnée, ou la plus ressemblante de son pays ; fixe : un obstacle de mission, à sa hauteur */
     function ecrireRoche(id, r, fixe) {
-      var f = r.forme, q, x = r.x - X0, z = r.z - Z0, i = id * 4, h = hasard(x, z, 4), a, b, c, m, n = natureA(x, z), w = FRAIS[n] || 0;
+      var f = r.forme, q, x = r.x - X0, z = r.z - Z0, i = id * 4, n = natureA(x, z), h, a, b, c, m, w = FRAIS[n] || 0, y = r.y, cap = r.cap;
+      if (ailleurs && !fixe) { x = pX * x + qX; z = pZ * z + qZ; y += raccord(x, z, r.x, r.z); if (!libre(x, z, y)) return -1; if (pX * pZ < 0) cap = 360 - cap; }
+      h = hasard(x, z, 4);
       if (!(f >= 0 && f < rocs.length)) { m = parN[r.nature] || parN[S.carte && S.carte.roche] || parN[0]; f = m[Math.floor(h * 0.999 * m.length)]; }
-      q = rocs[f]; if (w && w < 3 && hasard(x, z, 9) < 0.35) w++; P[i] = x; P[i + 1] = r.y + (fixe ? 0 : raccord(x, z)); P[i + 2] = z;
+      q = rocs[f]; if (w && w < 3 && hasard(x, z, 9) < 0.35) w++; P[i] = x; P[i + 1] = y; P[i + 2] = z;
       a = r.a / q.a * q.ref; b = r.b / q.b * q.ref; c = r.c / q.c * q.ref; m = Math.max(a, b, c); P[i + 3] = b; serrerPlace(i, x, P[i + 1], z);
-      PU[i] |= f << 18 | Math.floor(hasard(x, z, 6) * 31.9) << 23 | coucheDe(n) << 28; PU[i + 1] |= (Math.round(r.cap * RAD * 651.8986) & 4095) << 18 | w << 30; PU[i + 2] |= dix(a, 0.02, LOG_R) << 16;
+      PU[i] |= f << 18 | Math.floor(hasard(x, z, 6) * 31.9) << 23 | coucheDe(n) << 28; PU[i + 1] |= (Math.round(cap * RAD * 651.8986) & 4095) << 18 | w << 30; PU[i + 2] |= dix(a, 0.02, LOG_R) << 16;
       PU[i + 3] = dix(b, 0.02, LOG_R) | dix(c, 0.02, LOG_R) << 10 | centimetres(fixe ? 0 : Math.min(0, S.base(r.x, r.z) - 0.25 * r.b - r.y)) << 20; vari[id] = f; gen[id] = 9; vuI[id] = 0; cle[id] = m;
       return m;
     }
     function oublierR(s) { var k; for (k = 0; k < rNp[s]; k++) rendre(rP[s * 8 + k]); rNp[s] = 0; rN[s] = 0; rqui[s] = -1; }
     function remplirR(ci, cj, s) {
-      var L = S.rochesDe(ci, cj) || VIDE, i, k, page = -1, n = 0, m = 0, t; bas = 1e9; haut = -1e9;
-      if (rqui[s] >= 0) oublierR(s); rqui[s] = cj * 128 + ci;
+      var L, i, k, page = -1, n = 0, m = 0, t; bas = 1e9; haut = -1e9;
+      if (rqui[s] >= 0) oublierR(s); rqui[s] = numero(ci, cj); regarder(ci, cj); L = S.rochesDe(fI, fJ) || VIDE;
       for (i = 0; i < L.length; i++) {
         if (L[i].genre !== 'forme' && L[i].genre !== 'dome') continue;
-        if (n % PAGE === 0) { if (rNp[s] >= 8 || (page = prendre()) < 0) break; rP[s * 8 + rNp[s]++] = page; }
-        t = ecrireRoche(page * PAGE + n % PAGE, L[i]); if (t > m) m = t; t = P[(page * PAGE + n % PAGE) * 4 + 1]; if (t < bas) bas = t; if (t > haut) haut = t; n++;
+        if (n === rNp[s] * PAGE) { if (rNp[s] >= 8 || (page = prendre()) < 0) break; rP[s * 8 + rNp[s]++] = page; }
+        t = ecrireRoche(page * PAGE + n % PAGE, L[i]); if (t < 0) continue; if (t > m) m = t; t = P[(page * PAGE + n % PAGE) * 4 + 1]; if (t < bas) bas = t; if (t > haut) haut = t; n++;
       }
       if (haut < bas) bas = haut = 0; rN[s] = n; rY[s] = (bas + haut) / 2; rR[s] = Math.sqrt(512 + (haut - bas) * (haut - bas) / 4) + m; rM[s] = m;
       for (k = 0; k < rNp[s]; k++) envoyerPage(rP[s * 8 + k]);
@@ -1189,22 +1231,25 @@
     /* l’œil a changé de carreau : les plus lointains partent, et l’on reprend la file au début */
     function recentrer(ci, cj) {
       var s, a, b, d; if (ci === cc && cj === cd) return; cc = ci; cd = cj; curseur = 0;
-      for (s = 0; s < NG; s++) if (qui[s] >= 0) { a = (qui[s] & 127) - ci; b = (qui[s] >> 7) - cj; d = Math.sqrt(a * a + b * b) * CARREAU; if (d > RA + 40) oublier(s); else if (etat[s] === 2 && d > RB + 40) alleger(s); }
-      for (s = 0; s < 256; s++) if (rqui[s] >= 0) { a = (rqui[s] & 127) - ci; b = (rqui[s] >> 7) - cj; if (Math.sqrt(a * a + b * b) * CARREAU > RR + 40) oublierR(s); }
+      for (s = 0; s < NG; s++) if (qui[s] >= 0) { a = (qui[s] & 127) - 16 - ci; b = (qui[s] >> 7) - 16 - cj; d = Math.sqrt(a * a + b * b) * CARREAU; if (d > RA + 40) oublier(s); else if (etat[s] === 2 && d > RB + 40) alleger(s); }
+      for (s = 0; s < 256; s++) if (rqui[s] >= 0) { a = (rqui[s] & 127) - 16 - ci; b = (rqui[s] >> 7) - 16 - cj; if (Math.sqrt(a * a + b * b) * CARREAU > RR + 40) oublierR(s); }
     }
     function charger(fin, jusque) {
       var k, ci, cj, s, b, n = 0;
       while (curseur < nOff && offD[curseur] <= jusque) {
         k = curseur; ci = cc + offI[k]; cj = cd + offJ[k];
-        if (ci >= 0 && cj >= 0 && ci < NC && cj < NC) {
+        if (existe(ci, cj)) {
           b = offD[k] <= RB ? 2 : 1; s = (cj & 63) << 6 | (ci & 63);
-          if (qui[s] !== cj * 128 + ci || etat[s] < b) {
+          if (qui[s] !== numero(ci, cj) || etat[s] < b) {
             if (n && maintenant() >= fin) return n;
-            if (b === 2 && S.preparer && !S.preparer(ci, cj, Math.max(0.1, fin - maintenant()))) return n + 1;
+            if (b === 2 && S.preparer) {
+              if (!S.preparer(enFace(ci), enFace(cj), Math.max(0.1, fin - maintenant()))) return n + 1;
+              if (MQ.autreI && (ci !== enFace(ci) || cj !== enFace(cj)) && mele(ci, cj) && !S.preparer(enFace(ci) + MQ.autreI, enFace(cj), Math.max(0.1, fin - maintenant()))) return n + 1;
+            }
             remplir(ci, cj, s, b); n++;
           }
           s = (cj & 15) << 4 | (ci & 15);
-          if (offD[k] <= RR && rqui[s] !== cj * 128 + ci) { if (n && maintenant() >= fin) return n; remplirR(ci, cj, s); n++; }
+          if (offD[k] <= RR && rqui[s] !== numero(ci, cj)) { if (n && maintenant() >= fin) return n; remplirR(ci, cj, s); n++; }
         }
         curseur++;
       }
@@ -1378,8 +1423,8 @@
       for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) { a = SEUILS[k][j] * f; sT[k * 3 + j] = a * a; }
       F[4] = oG ? 300 : 0; F[6] = Q.buissons * 0.86; F[5] = F[6] * F[6]; sG.n = sP.n = sI.n = sS.n = 0; nVues = nPort = nCaches = nHauts = nOmis = 0; hS.fill(-1e9); h1.fill(-1e9); h2.fill(-1e9); h3.fill(-1e9);
       for (k = 0; k < nOff; k++) {
-        ci = cc + offI[k]; cj = cd + offJ[k]; if (ci < 0 || cj < 0 || ci >= NC || cj >= NC) continue;
-        s = (cj & 63) << 6 | (ci & 63); if (qui[s] !== cj * 128 + ci) continue;
+        ci = cc + offI[k]; cj = cd + offJ[k]; if (!existe(ci, cj)) continue;
+        s = (cj & 63) << 6 | (ci & 63); if (qui[s] !== numero(ci, cj)) continue;
         dx = ci * CARREAU + 16 - ex; dz = cj * CARREAU + 16 - ez; dy = cY[s] - ey; r = cR[s]; d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         A[0] = dx; A[1] = dy; A[2] = dz; A[3] = r; if (d > r && hors() || cache(s)) continue;
         nA = cA[s]; nB = cB[s]; if (nA + nB === 0) continue; loin = d - r;
@@ -1412,8 +1457,8 @@
       rG.n = rPe.n = 0; nRoches = 0;
       for (j = 0; j < nObj; j++) roche(objPage * PAGE + j);
       for (k = 0; k < nOff && offD[k] <= RR; k++) {
-        ci = cc + offI[k]; cj = cd + offJ[k]; if (ci < 0 || cj < 0 || ci >= NC || cj >= NC) continue;
-        s = (cj & 15) << 4 | (ci & 15); if (rqui[s] !== cj * 128 + ci || !rN[s]) continue;
+        ci = cc + offI[k]; cj = cd + offJ[k]; if (!existe(ci, cj)) continue;
+        s = (cj & 15) << 4 | (ci & 15); if (rqui[s] !== numero(ci, cj) || !rN[s]) continue;
         dx = ci * CARREAU + 16 - F[0]; dz = cj * CARREAU + 16 - F[2]; dy = rY[s] - F[1]; r = rR[s]; d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         A[0] = dx; A[1] = dy; A[2] = dz; A[3] = r; if (d - r > Q.roches || d - r > SEUILS_R[2] * f * rM[s] || d > r && hors()) continue;
         for (j = 0; j < rN[s]; j += PAGE) { id = rP[s * 8 + (j / PAGE | 0)] * PAGE; n = Math.min(PAGE, rN[s] - j); for (q = 0; q < n; q++) roche(id + q); }
@@ -1430,11 +1475,11 @@
       l = Math.sqrt(L.x * L.x + L.z * L.z) || 1; rx = -L.z / l; rz = L.x / l; ux = -L.x * L.y / l; uy = l; uz = -L.z * L.y / l;      // droite et haut de la lampe
       long = Math.min(90, 14 * l / Math.max(0.08, L.y)); ci = Math.floor(gx / CARREAU); cj = Math.floor(gz / CARREAU);
       for (k = 0; k < nOff && offD[k] <= demi * 1.42 + long + 23; k++) {
-        c0 = ci + offI[k]; c1 = cj + offJ[k]; if (c0 < 0 || c1 < 0 || c0 >= NC || c1 >= NC) continue;
+        c0 = ci + offI[k]; c1 = cj + offJ[k]; if (!existe(c0, c1)) continue;
         s = (c1 & 63) << 6 | (c0 & 63);
         dx = c0 * CARREAU + 16 - gx; dz = c1 * CARREAU + 16 - gz; if (Math.abs(dx * rx + dz * rz) > demi + 27) continue;
-        if (qui[s] !== c1 * 128 + c0) vides++;
-        if (qui[s] === c1 * 128 + c0) for (j = 0, m = cA[s] + cB[s], p = 0; j < m; p++) {
+        if (qui[s] !== numero(c0, c1)) vides++;
+        if (qui[s] === numero(c0, c1)) for (j = 0, m = cA[s] + cB[s], p = 0; j < m; p++) {
           id = cP[s * PC + p] * PAGE; n = Math.min(PAGE, (j < cA[s] ? cA[s] : m) - j); j += n;
           for (q = 0; q < n; q++) {
             i = (id + q) * 4; h = P[i + 3]; r = h * 0.55; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; a = dx * rx + dz * rz; if (a > demi + r || a < -demi - r) continue;
@@ -1445,7 +1490,7 @@
           }
         }
         s = (c1 & 15) << 4 | (c0 & 15);
-        if (rqui[s] === c1 * 128 + c0) for (j = 0; j < rN[s]; j++) {
+        if (rqui[s] === numero(c0, c1)) for (j = 0; j < rN[s]; j++) {
           i = rP[s * 8 + (j / PAGE | 0)] * PAGE + j % PAGE; m = cle[i]; if (m < 0.35) continue; id = i; i *= 4; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; a = dx * rx + dz * rz; b = dx * ux + dy * uy + dz * uz;
           if (Math.abs(a) > demi + m || Math.abs(b) > demi + m || oG.n * GROS + oP.n * PETIT + oI.n * 2 + oRG.n * GROS + oRP.n * PETIT > OMBRES) continue; d = dx * dx + dz * dz; morceaux(tableR, vari[id] * 9 + (d < 150 * m ? 3 : 6), id, 0, 0, oRG, oRP); nOmbres++;
         }
@@ -1817,11 +1862,11 @@
     function fabriquer() {
       var com = joindre(u, communs(['uPhoto', 'uSolT', 'uFenH', 'uFenR', 'uFenT', 'uNat', 'uBruit'])), M = MQ.matieres ? MQ.matieres.uniformes : {}, uc = { uCarre: U.uCarre }, uh = joindre(com, { nImg: uP.nImg }), cH = nGz + 8;
       var FN0 = 'vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;';
-      mats.plantes = matiere('plantes', { feuille: true, fine: 1, u: joindre(com, uP), v: PLANTE_V, vm: PLANTE_VM, pos: 'vec3 transformed = nO + nL;', vf: PLANTE_VF, f: PLANTE_F, fc: PLANTE_FC, fn: PLANTE_FN, fl: eclairer('( nR.b * ( 1.0 - 0.55 * nR.a ) )', 'vA.w', '( vNiv.x < 0.5 ? vec2( 1.0, 0.0 ) : vNiv.w > 0.1 && vNiv.w < 0.5 ? mix( mix( vec2( 0.34, 0.46 ), vec2( 0.44, 0.32 ), nR.a ), mix( vec2( 0.50, 0.41 ), vec2( 0.56, 0.38 ), nR.a ), vJour.z ) : vec2( 0.3, 0.8 ) )', 'nG0'), sortie: SORTIE_F });
-      mats.portraits = matiere('portraits', { feuille: true, def: { N_PORTRAIT: MELANGE }, u: joindre(com, uI), v: PORTRAIT_V, vm: PORTRAIT_VM, pos: 'vec3 transformed = nO + nL;', f: PORTRAIT_F, fc: PORTRAIT_FC, fn: PORTRAIT_FN, fl: eclairer('nR.a', 'nR.b', 'vec2( 0.5, 0.3 )', 'normal'), sortie: SORTIE_F });
+      mats.plantes = matiere('plantes', { feuille: true, dehors: true, fine: 1, u: joindre(com, uP), v: PLANTE_V, vm: PLANTE_VM, pos: 'vec3 transformed = nO + nL;', vf: PLANTE_VF, f: PLANTE_F, fc: PLANTE_FC, fn: PLANTE_FN, fl: eclairer('( nR.b * ( 1.0 - 0.55 * nR.a ) )', 'vA.w', '( vNiv.x < 0.5 ? vec2( 1.0, 0.0 ) : vNiv.w > 0.1 && vNiv.w < 0.5 ? mix( mix( vec2( 0.34, 0.46 ), vec2( 0.44, 0.32 ), nR.a ), mix( vec2( 0.50, 0.41 ), vec2( 0.56, 0.38 ), nR.a ), vJour.z ) : vec2( 0.3, 0.8 ) )', 'nG0'), sortie: SORTIE_F });
+      mats.portraits = matiere('portraits', { feuille: true, dehors: true, def: { N_PORTRAIT: MELANGE }, u: joindre(com, uI), v: PORTRAIT_V, vm: PORTRAIT_VM, pos: 'vec3 transformed = nO + nL;', f: PORTRAIT_F, fc: PORTRAIT_FC, fn: PORTRAIT_FN, fl: eclairer('nR.a', 'nR.b', 'vec2( 0.5, 0.3 )', 'normal'), sortie: SORTIE_F });
       mats.pres = matiere('herbe-pres', { feuille: true, fine: 1, def: { N_PRES: 1 }, u: uh, v: HERBE_V, vm: HERBE_VM, pos: '', f: HERBE_F, fc: HERBE_FC, fn: FN0, fl: eclairer('0.30 * vUv.z', '( vUv.w * mix( 0.50, 1.0, vUv.z ) )', 'vec2( 1.0, 0.0 )', 'geometryViewDir'), sortie: SORTIE_F });
       mats.loin = matiere('herbe-loin', { feuille: true, fine: 3, u: uh, v: HERBE_V, vm: HERBE_VM, pos: '', f: HERBE_F, fc: HERBE_FC, fn: FN0, fl: eclairer('0.30 * vUv.z', '( vUv.w * mix( 0.50, 1.0, vUv.z ) )', 'vec2( 1.0, 0.0 )', 'geometryViewDir'), sortie: SORTIE_F });
-      mats.roches = matiere('roches', { recto: true, fine: 2, u: joindre(com, uR, M), v: ROCHE_V, vm: ROCHE_VM, pos: 'vec3 transformed = nO + nL;', f: ROCHE_F, fc: ROCHE_FC, fn: ROCHE_FN, fl: ROCHE_FL.replace('N_REBOND', REBOND) });
+      mats.roches = matiere('roches', { recto: true, dehors: true, def: { N_DEHORS: 1 }, fine: 2, u: joindre(com, uR, M), v: ROCHE_V, vm: ROCHE_VM, pos: 'vec3 transformed = nO + nL;', f: ROCHE_F, fc: ROCHE_FC, fn: ROCHE_FN, fl: ROCHE_FL.replace('N_REBOND', REBOND) });
       mats.objets = matiere('obstacles', { recto: true, fine: 2, u: joindre(com, uP, M), v: OBJET_V, vm: OBJET_VM, pos: 'vec3 transformed = nW;', f: OBJET_F, fc: OBJET_FC, fn: OBJET_FN, fl: ROCHE_FL.replace('N_REBOND', '') });
       /* du plus proche au plus lointain, l’opaque d’abord : ce qui est caché ne se calcule pas */
       rG = suite('roches', numG, 900, mats.roches, 2, 2); rPe = suite('roches-bouts', numP, 5000, mats.roches, 2, 2);
@@ -1831,7 +1876,7 @@
       /* les ombres au pied des buissons : du noir, à peine, par-dessus le sol */
       (function () {
         var g = monde.glsl, uu = joindre(monde.uniformes, { nPl: u.nPl, nBase: u.nBase, nPortee: u.nPortee, nCase: uI.nCase }), k, m; for (k in U) uu[k] = U[k];
-        m = garder(new THREE.ShaderMaterial({ uniforms: uu, vertexShader: '#include <common>\n' + [g.uniformes, g.brume, g.ombreUniformes, g.ombre, G.jourUniformes, G.jour].join('\n') + '\n' + compter1(PIED_V), fragmentShader: PIED_F, transparent: true, depthWrite: false })); m.name = 'nature-pieds';
+        m = garder(new THREE.ShaderMaterial({ uniforms: uu, defines: { N_DEHORS: 1 }, vertexShader: '#include <common>\n' + [g.uniformes, g.brume, g.ombreUniformes, g.ombre, G.jourUniformes, G.bord].join('\n') + '\n' + compter1(PIED_V), fragmentShader: PIED_F, transparent: true, depthWrite: false })); m.name = 'nature-pieds';
         mats.pieds = m; sS = suite('pieds', num6, 1800, m, 3, 1);
       })();
       if (MQ.uniformes.uFixeP && MQ.uniformes.uFixe && MQ.uniformes.uFixe.value) {      // le décor a une carte d’ombres proche

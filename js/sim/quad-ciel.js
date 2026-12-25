@@ -409,11 +409,12 @@
   ];
 
   /*
-   * Les arbres lointains du monde commun : à l’ombre et la nuit, ils ne recevaient presque rien du ciel (des points noirs sur un versant plus clair qu’eux) ; au soleil, d’un vert de jouet.
+   * Les arbres lointains du monde commun : à l’ombre et la nuit, ils ne recevaient presque rien du ciel (des points noirs sur un versant plus clair qu’eux) ; au soleil, d’un vert de jouet. À contre-jour, d’un
+   * bleu nuit : la lumière du ciel s’y adoucit comme sur le sol, et le soleil traverse un peu le feuillage du côté de l’ombre.
    */
   var ARBRES_F = [
-    'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; }', 'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .76) * vec3(1.05, 1., .94); }',
-    '(dCiel * .42 + dTerre * .25 + dSolC', '(dCiel * 1.05 + dTerre * .60 + dSolC', '* (1. - .6 * dNuit); }', '* (1. + 1.5 * dNuit); }'
+    'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; }', 'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .58) * vec3(1.02, .94, .80); }',
+    '(dCiel * .42 + dTerre * .25 + dSolC * (.10', '((vec3(dot(dCiel, vec3(.3, .6, .1))) + dCiel) * vec3(.66, .63, .60) + dTerre * .60 + dSolC * (.25 - .15 * dot(vA, mat3(viewMatrix) * dSolDir)', '* (1. - .6 * dNuit); }', '* (1. + 1.5 * dNuit); }'
   ];
   /*
    * Les versants au-delà d’un kilomètre et demi. Le sol commun, fait pour l’avion, y perd son grain : vu de la piste, un tapis vert. Ici les cimes gardent leur relief et leur côté au soleil jusque
@@ -421,7 +422,9 @@
    * soleil est entier (de l’avion, la photo portait déjà ses ombres). Deux lectures de plus au loin, aucune de près.
    */
   var SOL_V = ['varying float vHaut;', 'varying float vHaut; varying float vCreux;',
-    '  vHaut = h;', '  vHaut = h; vCreux = 0.0; if ( distance( monde, cameraPosition ) > 1200.0 ) { int e = max( s, 4 ); vCreux = ( 0.25 * ( lire( p + ivec2( e, 0 ) ) + lire( p - ivec2( e, 0 ) ) + lire( p + ivec2( 0, e ) ) + lire( p - ivec2( 0, e ) ) ) - h ) / ( float( e ) * uGrille.z ); }'];
+    /* sous le terrain fin, le relief commun est descendu de quelques dizaines de mètres (quad-decor.js, creerOurlet) : on les lui rend, sinon son bord passerait pour une crête */
+    'void main() {', 'float entier( const in ivec2 p ) { float h = lire( p ); vec2 w = abs( vec2( p ) * uGrille.z + mZone.xy - QCENTRE ); return max( w.x, w.y ) < QDEMI && abs( h + 0.05 ) > 0.01 ? h + QBAS : h; }\nvoid main() {',
+    '  vHaut = h;', '  vHaut = h; vCreux = 0.0; if ( distance( monde, cameraPosition ) > 1200.0 ) { int e = max( s, 4 ); vCreux = ( 0.25 * ( entier( p + ivec2( e, 0 ) ) + entier( p - ivec2( e, 0 ) ) + entier( p + ivec2( 0, e ) ) + entier( p - ivec2( 0, e ) ) ) - h ) / ( float( e ) * uGrille.z ); }'];
   var SOL_F = ['varying float vHaut;', 'varying float vHaut;\n#ifndef LOIN\nvarying float vCreux;\n#endif',
     '  return a2 * mix( vec3( 1.0 ), vec3( 1.10, 1.08, 0.66 ), veg ) * max( 0.18, 1.0 + mo );',
     ['#ifndef LOIN',
@@ -994,10 +997,11 @@
     }
     /* les versants : la matière du sol commun, une par tuile, toutes nées avec le monde et pas encore compilées */
     (function () {
-      var g = scene.getObjectByName('monde'), v = {}, f = {}, i, a, x;
+      var g = scene.getObjectByName('monde'), q = m.quad || {}, d = S ? S.cote / 2 : 0, v = {}, f = {}, i, a, x;
+      var SV = SOL_V.map(function (t) { return t.replace('QCENTRE', 'vec2( ' + (S ? S.x0 + d : 0).toFixed(1) + ', ' + (S ? S.z0 + d : 0).toFixed(1) + ' )').replace('QDEMI', (d + (q.ourlet || 0) - 1).toFixed(1)).replace('QBAS', (q.bas || 0).toFixed(1)); });
       for (i = 0; g && i < g.children.length; i++) {
         a = g.children[i].material; if (!a || !a.isShaderMaterial || !a.defines || a.defines.LOIN || a.fragmentShader.indexOf('vec3 graine(') < 0) continue;
-        x = a.userData.versants = a.userData.versants || { v: a.vertexShader, f: a.fragmentShader }; if (v[x.v] === undefined) { v[x.v] = phrases(x.v, SOL_V, 'versants'); f[x.f] = phrases(x.f, SOL_F, 'versants'); }
+        x = a.userData.versants = a.userData.versants || { v: a.vertexShader, f: a.fragmentShader }; if (v[x.v] === undefined) { v[x.v] = phrases(x.v, SV, 'versants'); f[x.f] = phrases(x.f, SOL_F, 'versants'); }
         if (v[x.v] && f[x.f]) { a.vertexShader = v[x.v]; a.fragmentShader = f[x.f]; a.needsUpdate = true; }
       }
     })();
