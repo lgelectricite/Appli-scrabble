@@ -87,12 +87,17 @@ exports.ouvrir = async function (o) {
   W.attends = async (f, delai, ...a) => { const t = Date.now(); for (;;) { const v = await W.ev(f, ...a); if (v) return v; if (Date.now() - t > (delai || 60000)) throw new Error('attente trop longue : ' + String(f).replace(/\s+/g, ' ').slice(0, 200)); await attends(200); } };
   W.trouve = async sel => { const e = await demande('POST', B + '/element', { using: 'css selector', value: sel }); return e[Object.keys(e)[0]]; };
   /* Sur l’iPhone simulé, la bulle de bienvenue de Safari (« View Bookmarks… ») avale les appuis du pilote : c’est la page qui appuie, comme le ferait un doigt */
-  W.clique = async sel => iphone ? W.ev(TOUCHE, sel) : demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
+  W.clique = async sel => {
+    if (iphone) return W.ev(TOUCHE, sel);
+    const va = async () => demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
+    try { return await va(); } catch (e) { if (!/intercept/.test(e.message)) throw e; await W.ev(sel => { document.querySelector(sel).scrollIntoView({ block: 'center' }); return 1; }, sel); await attends(400); return va(); }      // il était sous l’en-tête
+  };
   /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms */
   W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
   W.image = async f => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises
+    sh('screencapture -x ' + JSON.stringify(f.replace(/\.png$/, '-ecran.png')), 20000);                  // le vrai écran : sur l’image du pilote, ce que dessine la carte graphique manque
     fs.writeFileSync(f, Buffer.from(await demande('GET', B + '/screenshot'), 'base64'));
   };
   /* à poser une fois la page chargée ; fautes() les rend et les oublie, avec le message que le joueur lirait */
