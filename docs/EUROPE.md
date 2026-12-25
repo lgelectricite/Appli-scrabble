@@ -321,9 +321,9 @@ C : { maj({plan: vol | plan enregistré | null, position: {x, z, cap, vsol}, sui
 
 ## 8. Fabrication (`outils/europe/`)
 
-`sources.py` (lecture à distance), `aeroports.py`, `details.py`, `approches.py`, `carte.py`, `tuile.py` (une tuile), `fabriquer.py` (toutes ; reprise possible), `base.py` (l’index), `verifier.py` (relit tout). Aucun fichier brut dans le dépôt. Détail : `outils/europe/LISEZ-MOI.md`.
+`telecharger.py` (les listes et les extraits), `sources.py` (lecture à distance), `aeroports.py`, `details.py`, `approches.py`, `carte.py`, `tuile.py` (une tuile), `fabriquer.py` (toutes ; reprise possible), `base.py` (l’index), puis `degager.js` et `degager.py` (chaque plan de descente relu sur le sol définitif ; `base.py` de nouveau), `verifier.py` (relit tout). Aucun fichier brut dans le dépôt. Détail : `outils/europe/LISEZ-MOI.md`.
 
-Sources et licences, citées dans l’appli :
+Sources et licences, citées dans l’appli et dans `data/europe/CREDITS.md` :
 
 - Photos et occupation du sol : © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0.
 - Relief : Copernicus DEM, © DLR e.V. 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni sous COPERNICUS par l’Union européenne et l’ESA.

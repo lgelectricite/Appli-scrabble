@@ -85,10 +85,11 @@ Lecture : `GG.sim.outils.lirePaquet(ArrayBuffer)`.
 
 ### 4.1 `GG.sim.charge` (js/sim/charge.js)
 ```
-GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}}) → Promise<donnees>
+GG.sim.charge.jeu('avion', {progres: function (part 0..1, texte) {}, signal, loin}) → Promise<donnees>
+   loin : ce vol d’Europe part loin de la Côte d’Azur, ses photos ne sont pas attendues (s’il y va quand même, image() les demande une par une)
    donnees = { monde: monde.json, relief, rivage, vegetation, batiments, routes, loin   (paquets lus),
                image: function (chemin) → Promise<ImageBitmap | HTMLImageElement> }
-GG.sim.charge.poids('avion') → Promise<{octets, manquants, postes, vide, hd, hdManquants}>   (pour annoncer le téléchargement ;
+GG.sim.charge.poids('avion', {loin}) → Promise<{octets, manquants, postes, vide, hd, hdManquants}>   (pour annoncer le téléchargement ;
    postes : la part des postes de pilotage dans « manquants » ; vide : rien du décor n’est là)
 GG.sim.charge.hd({progres, signal, force}) → Promise             (garde les tuiles HD hors ligne)
 GG.sim.charge.hdAuto(ms, accord)                                 (les mêmes, une par une et au calme ; sans accord : seulement si connexionLibre())
