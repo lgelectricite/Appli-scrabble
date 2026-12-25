@@ -2100,7 +2100,7 @@
     if (assiste) {
       a = av; i = S.nature[0]; A.sol = tend(A.sol, S.touche[0] && NAT.dur[i] ? lisse(0.55, 0.85, NAT.mu[i]) : 0, dt, 0.35);      /* 1 : dur et accrocheur ; 0 : meuble ou glissant */
       b = K.quad ? 0.55 * K.ssf + 0.04 * A.sol : 0.45 + 0.10 * A.sol; A.marge = (3.8 - 1.3 * A.sol) * RAD;
-      x = min(K.braquage, atan(K.L * max(0.14, b - (K.quad ? 0.9 * abs(sin(tang)) + 0.6 * abs(sin(v.roulis * RAD)) : 0)) * G / (a * a + 0.8)) + A.marge * (K.quad ? lisse(4, 10, a) : lisse(2, 8, a)));                  /* au-delà, l'avant glisse ou l'on se couche : inutile d'y aller */
+      x = min(K.braquage, atan(K.L * max(0.14, b - (K.quad ? 0.3 * abs(sin(tang)) + 0.3 * abs(sin(v.roulis * RAD)) : 0)) * G / (a * a + 0.8)) + A.marge * (K.quad ? lisse(4, 10, a) : lisse(2, 8, a)));                  /* au-delà, l'avant glisse ou l'on se couche : inutile d'y aller */
       c = dir * x;
       b = abs(c) < abs(A.dir) || c * A.dir < 0 ? 0.055 : 0.075 + 0.07 * lisse(5, 18, a);                  /* le retour au centre est plus vif que le braquage */
       A.dir = tend(A.dir, c, dt, b); c = A.dir;

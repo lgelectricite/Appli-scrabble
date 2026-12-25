@@ -61,10 +61,10 @@ body[data-jeu="quad"]:has(.qd-bas .qd-liens, .qd-bas .qd-second, .qd-bas .qd-sur
 .qd-mot b { color: #dfe9ca; } .qd-mot.alerte { background: rgba(229, 138, 78, .16); border-color: rgba(245, 155, 99, .5); }
 
 /* la grande touche : la même partout, la seule de cette couleur */
-.qd .qd-go { position: relative; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 1px; width: 100%; min-height: 62px; padding: 6px 16px; border: 0; border-radius: 20px; color: #2b1206; text-shadow: 0 1px 0 rgba(255, 236, 214, .4);
+.qd .qd-go { position: relative; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 1px; width: 100%; min-height: 62px; padding: 6px 13px; border: 0; border-radius: 20px; color: #2b1206; text-shadow: 0 1px 0 rgba(255, 236, 214, .4);
   background: linear-gradient(180deg, #ffb27a 0%, #ee8344 52%, #d5602a 100%); box-shadow: 0 5px 0 #87340f, 0 14px 26px rgba(8, 6, 3, .5), inset 0 2px 0 rgba(255, 240, 220, .6); }
 .qd-go b { font-family: var(--f-titre); font-size: 23px; font-weight: 600; line-height: 1.1; letter-spacing: .2px; }
-.qd-go small { font-size: 14.5px; font-weight: 800; line-height: 1.2; } .qd-go small:empty { display: none; }
+.qd-go small { font-size: 14.5px; font-weight: 800; line-height: 1.2; text-wrap: balance; } .qd-go small:empty { display: none; }
 .qd .qd-go:active { transform: translateY(4px); box-shadow: 0 1px 0 #87340f, 0 6px 14px rgba(8, 6, 3, .5), inset 0 2px 0 rgba(255, 240, 220, .5); }
 /* le départ se prépare : la touche s’assombrit et, si cela dure, un fil de lumière y court */
 .qd .qd-go:disabled { opacity: 1; filter: saturate(.75) brightness(.84); }
@@ -143,7 +143,7 @@ body[data-jeu="quad"]:has(.qd-bas .qd-liens, .qd-bas .qd-second, .qd-bas .qd-sur
 .qd-affiche-bas > p { margin: 5px 0 13px; font-size: 16px; font-weight: 600; line-height: 1.38; color: #efe7d5; } .qd-affiche-bas > .qd-erreur { margin: 9px 0 13px; font-size: 15px; color: #fff; }
 .qd-pied { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; font-size: 15px; font-weight: 700; color: var(--q-doux); }
 .qd-pied button { min-height: 48px; padding: 0 2px 0 14px; border: 0; background: none; font-size: 15.5px; font-weight: 800; color: #ffc79c; text-decoration: underline; text-underline-offset: 4px; }
-.qd-affiche-bas > .qd-poids { margin: 0; font-size: 14.5px; line-height: 1.35; color: var(--q-doux); } .qd-poids:empty { display: none; } .qd-poids b { color: #fff; }
+.qd-affiche-bas > .qd-poids { margin: 0; font-size: 14.5px; line-height: 1.35; color: var(--q-doux); text-wrap: balance; } .qd-poids:empty { display: none; } .qd-poids b { color: #fff; }
 .qd-pluie, .qd-brume { position: absolute; inset: 0; pointer-events: none; }
 .qd-pluie { background: repeating-linear-gradient(103deg, rgba(226, 236, 240, 0) 0 9px, rgba(226, 236, 240, .3) 9px 10px, rgba(226, 236, 240, 0) 10px 23px); }
 .qd-brume { background: linear-gradient(180deg, rgba(222, 224, 216, .2), rgba(222, 224, 216, .62) 55%, rgba(222, 224, 216, .1)); }
@@ -309,6 +309,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
   .qd-marches { height: 224px; } .qd-marches .m1 i { height: 118px; } .qd-marches .m2 i { height: 80px; } .qd-marches .m3 i { height: 50px; padding-top: 7px; }
 }
 @media (max-width: 379px) {
+  .qd-etape { gap: 9px; padding-right: 7px; }   /* « Sanglier · Saint-Barnabé · 2 min » tient sur sa ligne */
   .qd-onglets button { font-size: 14px; letter-spacing: -.2px; } .qd-machines span { font-size: 14px; } .qd-seg button { font-size: 14px; } .qd-transmission { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 11px; } .qd-barres li { grid-template-columns: 98px 1fr 68px; gap: 8px; }
   .qd-monture .qd-profil { width: 100px; } .qd-bilan .qd-carton .qd-scene { left: 41%; bottom: -62px; width: 59%; }
 }
@@ -350,10 +351,11 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 }
 @media (orientation: landscape) and (max-height: 380px) {   /* les plus petits : l’astuce la plus longue tient encore au-dessus de la touche */
   .qd-prep-tx { padding-top: 3px; } .qd-prep h2 { font-size: 22px; } .qd-prep-tx p { line-height: 1.3; } .o-prep .qd-bas { padding-top: 5px; }
+  .qd-affiche-bas > .qd-poids { margin-top: -10px; pointer-events: none; }   /* sur deux lignes, elle tient encore ; le doigt la traverse : « Voir la mission » garde ses 48 px */
   .qd-couleurs { max-width: none; margin-left: -9px; margin-right: -9px; } .qd-couleurs .on { box-shadow: inset 0 0 0 3px #cfdab5; } .qd-seg button { padding: 4px 0; font-size: 14px; }   /* six pastilles de 48 px dans 268 : elles prennent un peu sur les marges */
 }
 @media (orientation: portrait) and (max-width: 340px) {   /* le plus étroit : le casque reste à droite du titre */
-  .qd-titre h2 { font-size: 30px; } .qd-titre p { font-size: 14px; } .qd-affiche .qd-scene { right: -9%; }
+  .qd-titre h2 { font-size: 30px; } .qd-titre p { font-size: 14px; } .qd-affiche .qd-scene { right: -9%; } .qd-affiche.panne .qd-scene { bottom: 216px; }   /* la phrase sous la touche y prend deux lignes */
   .qd-couleurs { gap: 0; margin-left: -3px; margin-right: -3px; } .qd-fosse-dessin text { font-size: 19px; }
   .qd-releve { flex-basis: 84px; min-height: 84px; } .qd-prep-tx { min-height: 0; }   /* téléchargement : la carte se tasse, le texte jamais */
 }
