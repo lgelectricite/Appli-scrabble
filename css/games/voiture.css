@@ -368,7 +368,7 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
    ================================================================ */
 .vj-hud { --vj-verre: rgba(20, 18, 28, .58); --vj-trait: rgba(255, 236, 214, .16); --vj-or: #ffcf7a; --vj-vif: #ff9a4d; position: absolute; inset: 0; z-index: 6; pointer-events: none; color: #fff7ec; transition: opacity .3s; }
 .vj-hud.cache { opacity: 0; } .vj-hud.cache * { pointer-events: none !important; }
-.en-pause .vj-hud { opacity: .12; }
+.en-pause .vj-hud { opacity: .12; } .en-pause .vj-hud.cache { opacity: 0; }
 .vj-gauche { position: absolute; left: calc(var(--sa-g) + 10px); top: calc(var(--sa-h) + 8px); width: 262px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .vj-carte { width: 242px; box-sizing: border-box; display: grid; grid-template-columns: 50px 1fr; align-items: center; gap: 0 9px; padding: 7px 12px 8px 8px; border-radius: 18px; background: var(--vj-verre); border: 1px solid var(--vj-trait); box-shadow: 0 6px 20px rgba(0, 0, 0, .22); transition: opacity .25s, transform .25s; }
 .vj-carte.vide, .sobre .vj-carte, .sobre .vj-jauges, .sobre .vj-vite, .sobre .vj-plan { opacity: 0; transform: translateY(-6px); }
