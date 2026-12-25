@@ -566,7 +566,7 @@ porte à elle-même (1 024², 2 appels, 21 400 triangles en profondeur) : d’o�
 l’écran retrouvent leurs vraies roues (4 appels, 16 600), et le premier, en qualité haute, toute la machine. Les images sont serrées au chargement par la carte graphique (ETC2 et EAC), relues et
 comparées : 13 Mo au lieu de 29. Rien de tel avec les `-hd.bin`, ni sur un rendu logiciel (navigateur d’essai), où `serrer: true` l’impose.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
-(ou `bras_k`, ou `brasAr` pour un pont rigide), `amortoHaut_k`, `amortoBas_k`, `ressort_k`, `biellette_k`, `cardan_k` ; `treuil`.
+(ou `bras_k`, ou `brasAr` pour un pont rigide), `amortoHaut_k`, `amortoBas_k`, `ressort_k`, `biellette_k`, `cardan_k` ; `treuil` ; `chaine` (Sauterelle : du pignon à l’essieu, `sur: 'brasAr'`, `etire: 1`).
 La Tarasque y ajoute `rampe` (optique de toit) et `secours` (la roue de secours et ses sangles, qu’on peut ôter quand la benne porte autre chose) ; ses repères du passager portent le suffixe P
 (`assiseP`, `mainDP`, `piedGP`, `piedDP`), `porteBagagesAr` dit où poser la charge (sur la roue de secours ; `plateau` : au fond de la benne, `secours` ôtée), et `meta.demultiplication` combien de fois le volant tourne pour un tour de roue.
 Sections : `pos` u16 ×3 (dans `meta.boite`), `nor` u8 ×2 (octaèdre), `uv` u16 ×2, `os` u8, `liv` u8 (part de la couleur de livrée), `met` u8 (métal),
@@ -579,7 +579,7 @@ Cartes cuites par véhicule : `<id>-couleur.webp` (1 024² opaque ; les zones de
 Lecture : une section à k composantes est rangée **par plans** (tous les x, puis tous les y… ; `pas` = nombre de sommets). Position = a + (b − a) · v / 65 535, `boite` = `[a, b]` ;
 `nor` : (v − 128) / 127, octaèdre replié sur z ; `uv` = v / 65 535, v vers le bas de l’image (`flipY = false`). Relief : normale x en haut à gauche, y en haut à droite,
 occlusion en bas à gauche, rugosité en bas à droite. Normale des cartes : (v − 128) / 127, x le long des u, y le long
-des v, z reconstruit, repère tangent par dérivées (`perturbNormal2Arb`), pièces en miroir comprises. Le gris de livrée vaut 0,61 en linéaire : teinte = couleur voulue / 0,61.
+des v, z reconstruit, repère tangent par dérivées (`perturbNormal2Arb`), pièces en miroir comprises. Le gris de livrée vaut 0,61 en linéaire : teinte = couleur voulue / 0,61 (Grillon 0,37 et Sauterelle 0,34 : plus sombres à dessein, la couleur choisie y sort plus profonde).
 `lots` et `lotsL` : `debut` et `n` en indices ; `plein` se dessine sur ses **deux faces** (`DoubleSide` : les coques n’ont pas d’envers), `verre` sur une seule. `etire: 1` : la pièce s’allonge le long de pivot → bout pour toucher exactement. `antiroulis_k` : levier de barre, comme un bras. `brasAr` (pont rigide) se déclare
 comme un bras ordinaire : `bout` sur l’essieu, `sur: 'moyeu_arD'`, `etire: 1` ; les deux `moyeu_ar*` tiennent à la caisse, jamais à lui (chacun attendrait l’autre, et le pont se poserait de travers).
 `cinematique` `{av, ar}` : lignes `[course, dx, carrossage]` qui gardent les bras à leur longueur ; moyeu droit = déplacé de (dx, course), tourné de `carrossage` autour de z, puis
@@ -589,7 +589,7 @@ Grain de près, commun à toutes les machines (sans lui, le modèle reste juste)
 rangs (normale x, normale y, rugosité ; repos à 128), un carreau = 80 mm. `mat` = 0 : lisse ; sinon colonne (mat − 1) mod 4, répétée 8 · 2^(⌊(mat − 1) / 4⌋ / 3) fois par unité d’`uv`.
 À lire dans une texture à couches qui se répète, avec ses réductions : normale xy += (v − 128) / 127, rugosité += (v − 128) / 254, fondu entre 3 et 7 m.
 Pilote : `pilote.bin`, maillage à 20 os (quatre poids par sommet), posé par cinématique inverse : mains aux poignées, pieds aux repose-pieds, bassin selon
-`v.pilote`, tête qui garde l’horizon. Triangles : Sanglier 29 000, petits quads 22 000, buggy 30 000, pilote 9 000 ; de loin 3 000 et 1 200.
+`v.pilote`, tête qui garde l’horizon. Triangles : Sanglier 29 000, petits quads 25 000, buggy 32 000, pilote 9 000 ; de loin 3 000 et 1 200.
 Ses sections et ses cartes se lisent comme celles d’un véhicule ; `os` et `poids` : u8 ×4 chacun, par plans (poids / 255, de somme 1). Repère du pilote : origine à l’assise, x à droite,
 y en haut, avant vers −z. `meta` : `{os:[{nom, parent, tete, bout, repos}], prises:{mainG, mainD:{p, axe}, piedG, piedD, oeil, casque:{p}}, lots:[corps, casque, sac]}`, dans la posture de
 référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quaternion [x, y, z, w] du repère de l’os (x charnière, y le long de l’os) ; `axe` : celui de la poignée, vers l’extérieur.
