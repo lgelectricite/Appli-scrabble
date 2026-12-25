@@ -161,7 +161,7 @@
   /* ---------- ce que l’on peut lui demander ---------- */
   function veut(l) {
     file.voulues = l.filter(function (c, i) { return l.indexOf(c) === i; });
-    if (file.famille !== null && (!l.length || file.famille.indexOf('carte:') === 0 && !enFile(file.famille.slice(6)))) coupe();      /* ce qui arrive n’est plus demandé */
+    if (!l.length || file.famille === null || file.famille.indexOf('carte:') === 0 && !enFile(file.famille.slice(6))) coupe();      /* ce qui arrive, ou allait partir, n’est plus demandé */
   }
   function va(plusTard) {                                      /* plusTard : une sortie se prépare, on lui laisse le temps de se construire */
     ecouteLeTelephone();
