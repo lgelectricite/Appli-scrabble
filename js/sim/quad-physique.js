@@ -177,7 +177,7 @@
   /* ================================================================== 2. constantes déduites */
 
   var NST = 15;                                                         /* points du profil sous chaque tranche de pneu (9 pour les véhicules lointains) */
-  var PRETS = {}, NUS = {};                                             /* NUS : la fiche sans rien dessus, rendue sans refabriquer sa clé (un contact la demande à chaque image) */
+  var PRETS = {}, PAR_ID = {};                                          /* PAR_ID : la fiche sans rien dessus, rendue sans rien créer, ni objet ni clé : un contact la demande à chaque image */
 
   /* appui d'une tranche de pneu de rayon r dont le moyeu est à la hauteur h, pour une raideur unité : ∫ (r − h/cos a)·cos a da */
   function appui(r, h) { if (h >= r) return 0; return 2 * (sqrt(r * r - h * h) - h * acos(h / r)); }
@@ -187,7 +187,7 @@
    * contact de la caisse. Les ressorts sont réglés pour le pilote seul ; une charge ou un passager les enfonce.
    */
   function preparer(id, o) {
-    if (!o) return NUS[id] || (NUS[id] = preparer(id, {}));
+    if (!o) return PAR_ID[id] || (PAR_ID[id] = preparer(id, {}));
     var F = VEHICULES[id], cle, K, i, j, a, b, c;
     if (!F) throw new Error('véhicule inconnu : ' + id);
     var charge = borne(nb(o.charge, 0), 0, 400), passager = !!o.passager && F.genre === 'buggy', basse = o.pression === 'basse', leger = o.detail === 'leger';

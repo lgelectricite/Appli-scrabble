@@ -1,12 +1,13 @@
 /*
  * Crampons : le conducteur simulé. Il joue les missions de bout en bout avec la vraie physique et le vrai sol, par les commandes d’un joueur et rien d’autre : guidon,
- * gaz, freins, boutons. Son temps fixe l’or et l’étoile de temps ; là où il ne passe pas, on n’envoie personne. Cahier : docs/JEU-QUAD.md, § 8.
+ * gaz, freins, boutons. Son temps fixe l’étoile de temps, et, quand il s’applique (« vif »), le temps d’or ; là où il ne passe pas, on n’envoie personne. Cahier : docs/JEU-QUAD.md, § 8.
  *
  *   node tests/outils/pilote-quad.js verifier [ids…]      sans rouler : lignes, départs, portes, reprises, vase, obstacles posés, accord avec le menu
  *   node tests/outils/pilote-quad.js jouer [ids…] [-b] [-t0.5] [-n0.4] [-e0.3] [-d600] [-v grillon] [-anormal] [-p2]
  *                                                         il roule et raconte ; -b : ce qui arrive en route ; -t : un relevé toutes les 0,5 s ; -n : son niveau, de 0 à 1 ;
  *                                                         -e : à 0,3 m à droite de la ligne (une mission qui n’y survit pas est trop étroite : essayer aussi -e-0.3) ;
- *                                                         -d : durée au plus ; -v : une autre machine ; -a : l’aide (assiste, normal, realiste) ; -p : en tant de processus
+ *                                                         -d : durée au plus ; -v : une autre machine ; -a : l’aide (assiste, normal, realiste) ; -p : en tant de processus ;
+ *                                                         --vif : le bon joueur qui s’applique, celui des temps d’or
  *   node tests/outils/pilote-quad.js recaler [ids…] [-p2]   vérifie, roule, puis écrit les temps dans js/sim/quad-missions.js et ce qui en découle dans js/games/quad.js
  *                                                         (phrases des objectifs, minutes, départs). À lancer dès que le sol, la conduite ou une mission a changé.
  *   node tests/outils/pilote-quad.js menu [ids…]          sans rouler : remet le menu d’accord avec les temps déjà écrits (phrases des objectifs, minutes, départs)
@@ -28,19 +29,24 @@
 
   /* ================================================================== le conducteur */
 
-  /* o : {niveau 0..1, plafond (m/s), ecart : mètres à droite de la ligne, dit(texte)} */
+  /*
+   * o : {niveau 0..1, plafond (m/s), ecart : mètres à droite de la ligne, vif, dit(texte)}
+   * vif : le bon joueur qui s’applique. Il connaît le tracé, et va plus vite que la fiche là où elle ménage la machine : 1,4 fois son allure, un peu moins dans les passages où elle
+   * donne une consigne, et il conduit au niveau 0,7 au moins ; ou ce qu’en dit la fiche (vif : {allure : fois, niveau, allant}). Chargé, il n’est pas plus brusque pour autant.
+   * C’est lui qui fixe le temps d’or.
+   */
   function PiloteQuad(M, S, v, o) {
-    var P = this, QM = sim().quadMissions, L = M.def.ligne ? QM.ligne(S, M.def.ligne) : null;      /* sa ligne à lui : s’il cherchait où il en est sur celle de la mission, il lui cacherait ses fautes */
+    var P = this, QM = sim().quadMissions, L = M.def.ligne ? QM.ligne(S, M.def.ligne) : null, D = M.def, q = o && o.vif ? D.vif || {} : null, vif = q ? q.allure || 1.4 : 1;      /* L, sa ligne à lui : s’il cherchait où il en est sur celle de la mission, il lui cacherait ses fautes */
     if (L) L.haut = M.ligne.haut;
     P.M = M; P.S = S; P.v = v; P.L = L; P.o = o || {}; P.quatre = sim().quadPhysique.VEHICULES[v.id].motrices === '4';
     P.j = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: M.depart.mode, blocageAr: false, gamme: M.depart.gamme, treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, pousser: false };
-    P.niveau = P.o.niveau !== undefined ? P.o.niveau : M.def.niveau || 0.55; P.geste = GESTES[M.id] || null;
-    if (L) P.C = QM.conducteur(S, L, v.id, { s: L.proche(v.x, v.z, 0, 0, 1e9), ecart: P.o.ecart, V: QM.allures(S, L, v.id, P.niveau, P.o.plafond || M.def.allure, M.def.allant), doux: M.def.doux });
+    P.niveau = P.o.niveau !== undefined ? P.o.niveau : q ? q.niveau || max(0.7, D.niveau || 0) : D.niveau || 0.55; P.geste = GESTES[M.id] || null;
+    if (L) P.C = QM.conducteur(S, L, v.id, { s: L.proche(v.x, v.z, 0, 0, 1e9), ecart: P.o.ecart, V: QM.allures(S, L, v.id, P.niveau, P.o.plafond || D.allure && D.allure * vif, q ? q.allant || D.allant && max(D.allant, min(1, D.allant * vif)) : D.allant), doux: D.doux && (D.charge ? D.doux : D.doux * vif) });
     /* les consignes de la fiche : à partir d’ici, telle allure, tel mode, telle gamme */
-    P.consignes = []; M.passages.forEach(function (p, i) { var d = p.def; if (d.chicane) { if (d.chicane === 1) P.consignes.push({ s: p.s - 18, v: d.v }); if (!(M.passages[i + 1] || p).def.chicane || M.passages[i + 1].def.chicane === 1) P.consignes.push({ s: p.s + 2, v: 99 }); } else if (d.v || d.m || d.t) P.consignes.push({ s: p.s + (d.apres || 0), v: d.v, m: d.m, t: d.t }); });
-    (M.def.conduite || []).forEach(function (c) { P.consignes.push(c); }); P.consignes.sort(function (a, b) { return a.s - b.s; });
+    P.consignes = []; M.passages.forEach(function (p, i) { var d = p.def; if (d.chicane) { if (d.chicane === 1) P.consignes.push({ s: p.s - 25, v: d.v }); if (!(M.passages[i + 1] || p).def.chicane || M.passages[i + 1].def.chicane === 1) P.consignes.push({ s: p.s + 2, v: 99 }); } else if (d.v || d.m || d.t) P.consignes.push({ s: p.s + (d.apres || 0), v: d.v, m: d.m, t: d.t }); });
+    (D.conduite || []).forEach(function (c) { P.consignes.push({ s: c.s, v: c.v && c.v < 90 ? c.v * (1 + 0.6 * (vif - 1)) : c.v, m: c.m, t: c.t, e: c.e }); }); P.consignes.sort(function (a, b) { return a.s - b.s; });
     P.decale = P.consignes.some(function (c) { return c.e; }) || M.passages.some(function (p) { return p.def.e; });
-    /* la vase : tout bloqué, en courte, des gaz constants d’un bord à l’autre */
+    /* la vase : tout bloqué, lancé, des gaz constants d’un bord à l’autre */
     P.vases = !L || GESTES[M.id] ? [] : ((QM.sol(M.id) || {}).bourbiers || []).map(function (t) { var s = L.proche(t.x, t.z, 0, 0, 1e9); return [s - t.L / 2, s + t.L / 2]; });
     P.phase = 'rouler'; P.sp = P.sMax = P.C ? P.C.s : 0; P.t = P.tp = P.essais = P.reprises = P.pente = P.tPente = P.fait = P.duree = P.assez = 0; P.vmax = 0; P.gene = 99; P.force = P.forceG = null; P.patient = false; P.journal = []; P.a = {}; P.b = {};
   }
@@ -55,10 +61,23 @@
   PiloteQuad.prototype.reculer = function (d) { this.phase = 'reculer'; this.assez = d; this.fait = this.duree = 0; };
   PiloteQuad.prototype.reprendre = function (pourquoi) {
     this.reprises++; this.dire('REPRISE, ' + pourquoi + ', à ' + this.ici()); this.M.reprendre(this.v); this.essais = this.tp = 0; this.phase = 'rouler';
-    if (this.C) { this.C.s = this.sp = this.sMax = this.L.proche(this.v.x, this.v.z, this.M.reprise.s, 8, 8); this.C.ecart = this.o.ecart || 0; }
+    if (this.C) { this.C.s = this.sp = this.sMax = this.L.proche(this.v.x, this.v.z, this.M.avance, 8, 8); this.C.ecart = this.o.ecart || 0; }
   };
   /* ce qu’il fait de ses mains pendant dt secondes : rend l’objet « joueur », toujours le même */
-  PiloteQuad.prototype.agir = function (dt) { return sim().quadMissions.tenir(this.v, this.decider(dt)); };
+  PiloteQuad.prototype.agir = function (dt) { var j = this.decider(dt); if (this.o.aide === 'realiste' && !this.o.lourd) this.doser(dt); return sim().quadMissions.tenir(this.v, j); };
+  /*
+   * Sans antipatinage, on dose. Il lui faut deux dixièmes de seconde pour sentir que ça patine : il rend alors un cinquième des gaz (la moitié si l’arrière part de côté),
+   * attend de voir, puis remet peu à peu. C’est ce que l’on demande à qui choisit « réaliste » : le même, le pouce collé en haut (« lourd »), part en tête-à-queue. Au pas, en
+   * courte, il garde de quoi monter : une roue qui gratte sur la pierre n’est pas un tête-à-queue, et qui rend tout s’arrête au pied de chaque marche. Dans un gué, il tient les gaz,
+   * comme on le lui a dit : l’eau freine, et qui les rend s’y arrête.
+   */
+  PiloteQuad.prototype.doser = function (dt) {
+    var v = this.v, w = v.roues, r = this.retards = this.retards || [], p = 0, i, c = v.cap * RAD, d = this.dose || 0.45, q = this.phase === 'rouler' ? min(d, this.j.gaz) : d;
+    for (i = 0; i < 4; i++) if (w[i].contact && w[i].patine > p) p = w[i].patine;
+    r.push(abs(v.v.x * cos(c) + v.v.z * sin(c)) > 0.16 * abs(v.vitesse) + 0.5 ? 0.5 : p > 0.3 ? 0.8 : 1); i = r.length > 12 ? r.shift() : 1; this.repos = (this.repos || 0) - dt;
+    if (i < 1) { if (this.repos <= 0) { d = max(this.phase !== 'rouler' ? 0.2 : v.eau.profondeur > 0.12 ? 0.5 : v.boite.gamme === 'L' && abs(v.vitesse) < 1.2 ? 0.4 : 0.2, i * q); this.repos = 0.4; } } else if (this.repos <= 0) d = min(1, d + (0.08 + 0.1 * abs(v.vitesse)) * dt);
+    this.dose = d; if (this.phase === 'rouler') this.j.gaz = min(this.j.gaz, d);
+  };
   PiloteQuad.prototype.decider = function (dt) {
     var P = this, M = P.M, v = P.v, j = P.j, C = P.C, L = P.L, vit = v.vitesse, p = M.passages[M.passage], G = P.geste, o = P.a, c, d, e, i, but;
     P.t += dt; j.treuil = 0; j.arriere = false; j.pousser = false; j.debout = 0; j.penche.avant = j.penche.cote = 0;
@@ -66,9 +85,9 @@
     if (G && G(P, dt)) return j;
     if (!C) return P.attendre();
     if (v.retourne > 2 || v.pilote.ejecte && abs(vit) < 0.3) { P.reprendre('renversé'); return j; }
-    /* une porte décalée, un rocher sur la piste : il se déporte à temps ; un rival devant : il choisit son côté, et sa patience */
+    /* une porte décalée, un rocher sur la piste : il se déporte à temps ; dans une chicane, il use toute la longueur d’une porte à l’autre, sans coup de guidon ; un rival devant : il choisit son côté, et sa patience */
     c = P.consigne(C.s + 1); d = (P.o.ecart || 0) + (p && p.def.e && p.s - C.s < 15 ? p.def.e : c.e);
-    if (M.adversaires.length) P.gene = C.doubler(v, M.adversaires, d, dt); else if (!P.essais && P.decale) C.ecart += borne(d - C.ecart, -2.4 * dt, 2.4 * dt);
+    if (M.adversaires.length) P.gene = C.doubler(v, M.adversaires, d, dt); else if (!P.essais && P.decale) { e = p && p.def.chicane && p.s - C.s < 15 ? borne(abs(d - C.ecart) * max(2, vit) / max(1.5, p.s - C.s - 3), 0.5, 2.4) : 2.4; C.ecart += borne(d - C.ecart, -e * dt, e * dt); }
 
     /* ce qu’il s’autorise, en plus de ce que permet la ligne : l’allure, le mode, la gamme */
     but = min(c.v, P.vmax || 99, P.gene);
@@ -81,10 +100,10 @@
     if ((P.tPente -= dt) <= 0) { P.tPente = 0.25; e = 0; L.en(C.s, o); d = P.S.base(o.x, o.z); for (i = 3; i <= 12; i += 3) { L.en(C.s + i, o); e = min(e, (P.S.base(o.x, o.z) - d) / i); } P.pente = e; }
     /* un arrêt demandé : on freine à temps, et l’on attend */
     if (p && p.etape === M.etape && p.genre === 'arret') { d = max(0, sqrt((p.x - v.x) * (p.x - v.x) + (p.z - v.z) * (p.z - v.z)) - max(0.4, p.rayon - 2)); but = d < 0.3 ? 0 : min(but, sqrt((C.doux ? 0.9 : 2.2) * d) + 0.4); }
-    /* la vase : tout bloqué, en courte, les gaz tenus d’un bord à l’autre */
-    e = false; for (i = 0; i < P.vases.length; i++) if (C.s > P.vases[i][0] - 12 && C.s < P.vases[i][1] + 2) { j.mode = 'bloque'; j.gamme = 'L'; if (C.s > P.vases[i][0] - 4) { but = 3.5; e = true; } else but = min(but, 3); }
+    /* la vase : tout bloqué, en longue (la courte n’a pas l’allure), lancé, les gaz tenus d’un bord à l’autre */
+    e = false; for (i = 0; i < P.vases.length; i++) if (C.s > P.vases[i][0] - 12 && C.s < P.vases[i][1] + 2) { j.mode = 'bloque'; j.gamme = 'H'; but = 5; e = C.s > P.vases[i][0] - 2.5; }
 
-    C.agir(v, j, dt, but); but = C.but; if (e) { j.gaz = 0.55; j.freins = 0; }
+    C.agir(v, j, dt, but); but = C.but; if (e) { j.gaz = 0.7; j.freins = 0; }
     if (L.d > 5) C.s = L.proche(v.x, v.z, C.s, 40, 40);
     if (p && p.etape === M.etape && p.genre === 'porte' && C.s > p.s + 7 && !M.def.manque && !M.def.saute) { P.reprendre('porte manquée'); return j; }
 
@@ -135,16 +154,16 @@
       P.C.agir(P.v, P.j, 1 / 60); P.j.direction = 0; P.j.freins = 0; P.j.gaz = P.v.vitesse > -1 ? 0.3 : 0; P.j.arriere = true; return true;
     },
     'quatre-roues': function (P, dt) {                                       /* en deux roues d’abord, jusqu’à ce que ça patine ; puis les quatre, sans reculer */
-      var e = P.M.etape, lit = e === 2 && (P.tm = (P.tm || 0) + dt) < 2.6; P.force = e < 2 || lit ? '2rm' : '4rm'; P.forceG = 'H'; P.patient = e < 3; if (!lit) return false;
+      var e = P.M.etape, lit = e === 2 && (P.tm = (P.tm || 0) + dt) < 2.6; P.force = e < 2 || lit ? '2rm' : '4rm'; P.forceG = 'H'; P.patient = e === 1 || e === 2; if (!lit) return false;
       P.C.agir(P.v, P.j, dt); P.attendre(); P.j.mode = '2rm'; P.j.gamme = 'H'; return true;      /* le temps de lire, au frein */
     },
-    'gamme-courte': function (P) {                                           /* dans la pente, en courte : pas de gaz, c’est le moteur qui retient */
-      var e = P.M.etape; P.forceG = e < 1 ? 'H' : 'L'; if (e === 1) { P.attendre(); P.j.gamme = 'L'; return true; }
+    'gamme-courte': function (P) {                                           /* en courte, dans la pente : ni gaz, ni frein, c’est le moteur qui retient ; en bas, on s’arrête, et l’on remonte d’un filet de gaz */
+      var e = P.M.etape; P.forceG = e < 1 ? 'H' : 'L'; P.vmax = e === 4 ? 2.2 : 0; if (e === 1) { P.attendre(); P.j.gamme = 'L'; return true; }
       if (e !== 2 && e !== 3) return false;
-      P.C.agir(P.v, P.j, 1 / 60); P.j.mode = '4rm'; P.j.gamme = 'L'; P.j.arriere = false; P.j.gaz = P.v.vitesse < 2 ? 0.28 : 0; P.j.freins = P.v.vitesse > 3.4 ? 0.3 : 0; return true;
+      P.C.agir(P.v, P.j, 1 / 60); P.j.mode = '4rm'; P.j.gamme = 'L'; P.j.arriere = false; P.j.gaz = P.v.vitesse < 1.2 ? 0.28 : 0; P.j.freins = 0; return true;
     },
-    'ponts-croises': function (P, dt) {
-      var e = P.M.etape; P.force = e < 1 || e === 1 && (P.tm = (P.tm || 0) + dt) < 2.6 || e > 2 ? '4rm' : 'bloque'; P.forceG = P.force === 'bloque' ? 'L' : 'H'; P.patient = e < 2 || e === 2 && (P.tn = (P.tn || 0) + dt) < 8; P.vmax = e < 3 ? 1.3 : 4; P.pousse = e === 2 ? 0.45 : 0; return false;
+    'ponts-croises': function (P, dt) {                                      /* au pas, ouvert, jusqu’à ce qu’une roue tourne dans le vide ; le temps de lire ; puis bloqué, sans reculer */
+      var e = P.M.etape; P.force = e < 2 || e === 2 && (P.tm = (P.tm || 0) + dt) < 2.6 || e > 3 ? '4rm' : 'bloque'; P.forceG = 'L'; P.patient = e < 3 || e === 3 && (P.tn = (P.tn || 0) + dt) < 8; P.vmax = e < 1 ? 2 : e < 4 ? 1.3 : 4; P.pousse = e === 3 ? 0.45 : 0; return false;
     },
     'treuil': function (P, dt) {
       var e = P.M.etape, j = P.j, v = P.v, a; P.patient = e < 4; P.force = 'bloque'; P.forceG = e < 4 ? 'L' : null; if (e > 3) P.force = '4rm';
@@ -186,7 +205,7 @@
     for (var i = -1, k, a, b; i < autres.length; i++) for (a = i < 0 ? v : autres[i].v, k = i + 1; k < autres.length; k++) { b = autres[k].v; if (a && b && QP.toucher) { QP.toucher(a, b, 0); QP.toucher(b, a, 0); } }
   }
   /*
-   * o : {vehicule, niveau, ecart, duree, aide:'assiste'|…, ciel, pilote(P) (pour changer sa façon de faire), chaque(M, v, P, S, t), dit(texte), releve (s)}
+   * o : {vehicule, niveau, ecart, duree, aide:'assiste'|…, lourd (en réaliste : le pouce ne dose rien), ciel, pilote(P) (pour changer sa façon de faire), chaque(M, v, P, S, t), dit(texte), releve (s)}
    * bilan : {id, etat, duree (s, du premier instant au dernier), temps, penalites, distance, etoiles, objectifs, n, reprises, journal, messages, pire (m/s), vmax, ouVmax, penche (degrés), ouPenche, calcul (s),
    *          sauts [[où (m), longueur (m), roulis à l’arrivée]]}
    */
@@ -216,7 +235,7 @@
         if (o.chaque) o.chaque(M, v, P, S, t);
       }
       cpu = process.cpuUsage(cpu); r = M.resultat();
-      B.etat = M.etat; B.duree = t; B.temps = r.temps; B.penalites = r.penalites; B.distance = r.distance; B.etoiles = r.etoiles; B.stats = r.stats; B.objectifs = M.objectifs.map(function (o) { return { texte: o.texte, tenu: o.tenu }; });
+      B.etat = M.etat; B.duree = t; B.temps = r.temps; B.penalites = r.penalites; B.distance = r.distance; B.etoiles = r.etoiles; B.or = r.moniteur; B.stats = r.stats; B.objectifs = M.objectifs.map(function (o) { return { texte: o.texte, tenu: o.tenu }; });
       B.n = M.n; B.reprises = P.reprises; B.journal = P.journal; B.calcul = (cpu.user + cpu.system) / 1e6; B.fin = [v.x - S.x0, v.z - S.z0]; B.passages = M.passages.length; B.ligne = M.ligne ? M.ligne.long : 0;
       if (M.charge) B.charge = { n: Math.round(M.charge.n * 10) / 10, plein: M.charge.plein, sante: Math.round(M.charge.sante * 100) / 100 };
       if (M.adversaires.length) B.rivaux = M.adversaires.map(function (a) { return { nom: a.nom, arrive: Math.round(a.arrive * 10) / 10, avance: Math.round(a.C.s) }; });
@@ -226,7 +245,7 @@
   }
   function nom(id) { return typeof id === 'string' ? id : id.libre.parcours + ' (' + id.libre.vehicule + ')'; }
   function resume(B) {
-    var n = B.n, l = [nom(B.id).padEnd(18) + (B.etat === 'gagne' ? 'réussie' : 'MANQUÉE'), B.temps.toFixed(1).padStart(6) + ' s', B.distance + ' m', 'étoiles ' + B.etoiles.join('')];
+    var n = B.n, l = [nom(B.id).padEnd(18) + (B.etat === 'gagne' ? 'réussie' : 'MANQUÉE'), B.temps.toFixed(1).padStart(6) + ' s', B.distance + ' m', 'étoiles ' + B.etoiles.join('') + (B.or ? ', or' : '')];
     if (B.penalites) l.push('pénalités ' + B.penalites); if (B.reprises) l.push('reprises ' + B.reprises);
     [['chocs', n.chocs], ['ventre', n.ventre], ['reculs', n.reculs], ['arrêts', n.arrets], ['portes touchées', n.portes], ['manquées', n.manquees], ['sorties de piste', n.hors], ['cales', n.cales], ['tonneaux', n.tonneaux], ['à-coups', n.accoups]].forEach(function (t) { if (t[1]) l.push(t[0] + ' ' + t[1]); });
     if (B.charge) l.push('il reste ' + B.charge.n + ' sur ' + B.charge.plein + ', en état ' + B.charge.sante); if (B.rivaux) l.push('place ' + n.place + ' (' + B.rivaux.map(function (r) { return r.nom + (r.arrive ? ' ' + r.arrive + ' s' : ' à ' + r.avance + ' m'); }).join(', ') + ')');
@@ -250,6 +269,12 @@
   }
   /* ce qui dépasse du terrain là où passe une roue, à e mètres à droite de la ligne */
   function pierre(S, o, e) { var c = cos(o.cap * RAD), s = sin(o.cap * RAD), k, r = 0, x, z; for (k = -0.12; k < 0.2; k += 0.12) { x = o.x + c * (e + k); z = o.z + s * (e + k); r = max(r, S.hauteur(x, z) - S.base(x, z)); } return r; }
+  /* une porte de chicane : de combien le sol monte ou descend, de la ligne au piquet du dehors, trois mètres avant et trois mètres après */
+  function talus(S, L, p) {
+    var o = {}, r = 0, e = p.def.e, k, u, c, s, h;
+    for (k = -3; k <= 3; k++) { L.en(p.s + k, o); S.fenetre.suivre(o.x, o.z, 1e9, 0, 0); c = cos(o.cap * RAD) * (e < 0 ? -1 : 1); s = sin(o.cap * RAD) * (e < 0 ? -1 : 1); h = S.hauteur(o.x, o.z); for (u = 0; u < abs(e) + p.largeur / 2 + 0.2; u += 0.25) r = max(r, abs(S.hauteur(o.x + c * u, o.z + s * u) - h)); }
+    return r;
+  }
   /* le menu, lu à part : son registre remplacerait notre GG */
   function menu() {
     var vm = require('vm'), rien = function () { return null; }, bac = vm.createContext({ console: console, module: { exports: {} }, localStorage: { getItem: rien, setItem: rien, removeItem: rien } });
@@ -292,12 +317,14 @@
         if (S.troncs(p.x, p.z, 0.75, l)) faute(q + 'un arbre au milieu'); if (QM.versMur(S, p.x, p.z, 0.8) < 2) faute(q + 'un mur au milieu');
         if (p.genre === 'porte') {
           if (p.largeur < F.gabarit.L + 0.9) faute(q + 'large de ' + p.largeur.toFixed(1) + ' m pour une machine de ' + F.gabarit.L);
+          if (p.def.chicane && (t = talus(S, L, p)) > 0.105 * (abs(p.def.e) + p.largeur / 2)) faute(q + 'cette chicane envoie dans le talus : ' + (100 * t).toFixed(0) + ' cm d’écart de la ligne au piquet du dehors');      /* dix pour cent : trente centimètres sur trois mètres */
+          if (p.def.chicane && abs(p.def.e) < p.largeur / 2 + 0.18) faute(q + 'cette chicane se prend tout droit, sans tourner le guidon');
           [p.a, p.b].forEach(function (a, k) { t = S.troncs(a.x, a.z, 0.12, l) ? 'dans un arbre' : QM.versMur(S, a.x, a.z, 0.1) < 2 ? 'dans un mur' : S.eau(a.x, a.z) - a.y > 0.8 ? 'dans l’eau profonde' : abs(a.y - p.y) > 0.62 * p.largeur ? 'à ' + (a.y - p.y).toFixed(1) + ' m de hauteur' : ''; if (t) faute(q + 'piquet ' + (k ? 'droit' : 'gauche') + ' ' + t); });
         }
         if ((t = place(S, F, p.reprise.x, p.reprise.z, p.reprise.cap, D.genre === 'franchir' || D.genre === 'trial' ? 38 : 30))) faute(q + 'reprise, ' + t);
       }
       (sol.bourbiers || []).forEach(function (b, k) { var s = L.proche(b.x, b.z, 0, 0, 1e9); L.en(s, o); if (L.d > 0.8 || min(abs(cap180(o.cap - b.cap)), 180 - abs(cap180(o.cap - b.cap))) > 14) faute('bourbier ' + (k + 1) + ' : à ' + L.d.toFixed(1) + ' m de la ligne, tourné de ' + cap180(o.cap - b.cap).toFixed(0) + '°, qui passe en ' + (o.x - S.x0).toFixed(1) + ' ; ' + (o.z - S.z0).toFixed(1) + ', cap ' + o.cap.toFixed(0)); });
-      M.etapes.forEach(function (e) { if (e.texte.length > 64) faute('étape trop longue à l’écran (' + e.texte.length + ' signes) : ' + e.texte); });
+      M.etapes.forEach(function (e) { if (e.texte.length > 58) faute('étape trop longue pour la fiche (' + e.texte.length + ' signes) : ' + e.texte); });
       M.detruire(); if (S.objets.filter(function (o) { return o; }).length) faute('elle laisse des objets derrière elle');
       return { id: id, fautes: f, passages: M.passages.length, ligne: L ? L.long : 0, menu: m };
     });
@@ -305,11 +332,15 @@
 
   /* ================================================================== recaler : les temps, et ce qui en découle au menu */
 
-  function ecrireTemps(T) {
-    var s = fs.readFileSync(SRC, 'utf8'), a = s.indexOf('  TEMPS = {'), b = s.indexOf('/* FIN DES TEMPS */'), l = [], li = '';
-    if (a < 0 || b < a) throw new Error('la table des temps est introuvable');
+  function table(nom, T) {
+    var l = [], li = '';
     Object.keys(QM.DEFS).forEach(function (id) { if (!T[id]) return; var t = (/-/.test(id) ? '\'' + id + '\'' : id) + ': ' + T[id]; if (li.length + t.length > 150) { l.push(li + ','); li = ''; } li += (li ? ', ' : '') + t; }); if (li) l.push(li);
-    fs.writeFileSync(SRC, s.slice(0, a) + '  TEMPS = {' + (l.length ? '\n    ' + l.join('\n    ') + '\n  ' : '') + '};\n  ' + s.slice(b));
+    return '  ' + nom + ' = {' + (l.length ? '\n    ' + l.join('\n    ') + '\n  ' : '') + '};\n';
+  }
+  function ecrireTemps(T, O) {
+    var s = fs.readFileSync(SRC, 'utf8'), a = s.indexOf('  TEMPS = {'), b = s.indexOf('/* FIN DES TEMPS */');
+    if (a < 0 || b < a) throw new Error('la table des temps est introuvable');
+    fs.writeFileSync(SRC, s.slice(0, a) + table('TEMPS', T) + table('ORS', O) + '  ' + s.slice(b));
   }
   /* change des arguments de mission(…) dans js/games/quad.js, sans toucher au reste : {rang: texte JavaScript} */
   function ecrireMenu(source, id, neufs) {
@@ -406,7 +437,7 @@
     file.sort(function (a, b) { a = QM.DEFS[a].carte; b = QM.DEFS[b].carte; return a < b ? -1 : a > b ? 1 : 0; }).forEach(function (id) { D = lots.reduce(function (m, l) { return l.t < m.t ? l : m; }); D.ids.push(id); D.t += QM.TEMPS[id] || 100; });
     return Promise.all(lots.filter(function (l) { return l.ids.length; }).map(function (l) {
       return new Promise(function (oui, non) {
-        var q = cp.spawn(process.execPath, [__filename, 'jouer', '--json'].concat(l.ids, options.duree ? ['-d' + options.duree] : [], options.niveau ? ['-n' + options.niveau] : [], options.ecart ? ['-e' + options.ecart] : [], options.vehicule ? ['-v', options.vehicule] : [], options.aide ? ['-a' + options.aide] : []), { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] }), reste = '';
+        var q = cp.spawn(process.execPath, [__filename, 'jouer', '--json'].concat(l.ids, options.duree ? ['-d' + options.duree] : [], options.niveau ? ['-n' + options.niveau] : [], options.ecart ? ['-e' + options.ecart] : [], options.vehicule ? ['-v', options.vehicule] : [], options.aide ? ['-a' + options.aide] : [], options.vif ? ['--vif'] : []), { env: process.env, stdio: ['ignore', 'pipe', 'inherit'] }), reste = '';
         q.stdout.on('data', function (d) { reste += d; var t = reste.split('\n'); reste = t.pop(); t.forEach(function (x) { if (x[0] === '{') { x = JSON.parse(x); faits.push(x); if (recu) recu(x); } }); });
         q.on('close', function (c) { if (c) non(new Error('un processus s’est arrêté : ' + l.ids.join(', '))); else oui(); });
       });
@@ -416,6 +447,7 @@
     console.log(resume(B)); B.objectifs.forEach(function (o, i) { if (i) console.log('      ' + (o.tenu ? '+ ' : '- ') + o.texte); }); if (complet || B.etat !== 'gagne') B.journal.slice(complet ? 0 : -6).forEach(function (t) { console.log('      ' + t); });
   }
 
+  var MARGE = 1.08;                                                          /* le temps d’or : celui du conducteur vif, et de quoi rater un virage */
   /* il est arrivé, mais est-ce bien raisonnable ? VERSE : l’angle où chaque machine se couche, sur un plan (tests/test_quad_physique.js) */
   var VERSE = { grillon: 32, sanglier: 35, sauterelle: 37, tarasque: 46 };
   function aRegarder(B) {
@@ -431,7 +463,7 @@
   var A = process.argv.slice(2), quoi = A.shift() || 'verifier', opt = {}, ids = [], json = false, proc = 1, attend = '';
   A.forEach(function (x) {
     if (attend) { opt[attend] = attend === 'vehicule' ? x : +x; attend = ''; }
-    else if (x === '--json') json = true; else if (x === '-b') opt.dit = function (t) { console.log('      ' + t); };
+    else if (x === '--json') json = true; else if (x === '--vif') opt.vif = true; else if (x === '-b') opt.dit = function (t) { console.log('      ' + t); };
     else if (/^-t/.test(x)) { opt.releve = +x.slice(2) || 1; opt.dit = opt.dit || function (t) { console.log('      ' + t); }; }
     else if (/^-n[\d.]/.test(x)) opt.niveau = +x.slice(2); else if (/^-e-?[\d.]/.test(x)) opt.ecart = +x.slice(2); else if (/^-d\d/.test(x)) opt.duree = +x.slice(2); else if (/^-p\d/.test(x)) proc = +x.slice(2); else if (/^-a\w/.test(x)) opt.aide = x.slice(2);
     else if (x === '-v') attend = 'vehicule'; else if (/^-v/.test(x)) opt.vehicule = x.slice(2); else ids.push(x);
@@ -446,9 +478,14 @@
   else if (quoi === 'jouer') suite = repartir(toutes(), proc, opt, function (B) { if (json) { delete B.M; console.log(JSON.stringify(B)); } else raconte(B, false); }).then(function (l) { process.exitCode = l.every(function (B) { return B.etat === 'gagne'; }) || json ? 0 : 1; });
   else if (quoi === 'menu') suite = recalerMenu(toutes()).then(function (m) { console.log(m ? 'menu mis à jour' : 'menu inchangé'); });
   else if (quoi === 'recaler') suite = repartir(toutes(), proc, opt, function (B) { raconte(B, false); }).then(function (l) {
-    var T = {}, k, rates = [], change = [], vus = []; for (k in QM.TEMPS) T[k] = QM.TEMPS[k];
-    l.forEach(function (B) { var t = Math.round(B.temps * 10) / 10, q = aRegarder(B); if (q.length) vus.push(B.id + ' : ' + q.join(', ')); if (B.etat !== 'gagne') { rates.push(B.id); return; } if (!T[B.id] || abs(T[B.id] - t) > 0.05) change.push(B.id + ' ' + (T[B.id] || '–') + ' → ' + t); T[B.id] = t; });
-    ecrireTemps(T); for (k in T) QM.TEMPS[k] = T[k];
+    /* puis le même, vif : là où le temps compte, c’est lui qui fixe l’or. Il y laisse la deuxième étoile, ou une porte ? Alors son temps ne vaut rien : c’est « vif » qu’il faut baisser */
+    var c = toutes().filter(function (id) { return QM.chronometre(QM.DEFS[id]); }); if (c.length) console.log('et le bon joueur, pour l’or :');
+    return (c.length ? repartir(c, proc, { vif: true, duree: opt.duree }, function (B) { raconte(B, false); }) : Promise.resolve([])).then(function (v) { return [l, v]; });
+  }).then(function (l) {
+    var T = {}, O = {}, k, rates = [], change = [], vus = []; for (k in QM.TEMPS) T[k] = QM.TEMPS[k]; for (k in QM.ORS) O[k] = QM.ORS[k];
+    l[0].forEach(function (B) { var t = Math.round(B.temps * 10) / 10, q = aRegarder(B); if (q.length) vus.push(B.id + ' : ' + q.join(', ')); if (B.etat !== 'gagne') { rates.push(B.id); return; } if (!T[B.id] || abs(T[B.id] - t) > 0.05) change.push(B.id + ' ' + (T[B.id] || '–') + ' → ' + t); T[B.id] = t; });
+    l[1].forEach(function (B) { var t = Math.round(B.temps * MARGE * 10) / 10; if (B.etat !== 'gagne' || !B.etoiles[1] || B.n.manquees) { rates.push(B.id); vus.push(B.id + ', vif : ' + (aRegarder(B).join(', ') || 'une porte manquée')); return; } if (!O[B.id] || abs(O[B.id] - t) > 0.05) change.push('or de ' + B.id + ' ' + (O[B.id] || '–') + ' → ' + t); O[B.id] = t; });
+    ecrireTemps(T, O); for (k in T) QM.TEMPS[k] = T[k]; for (k in O) QM.ORS[k] = O[k];
     return recalerMenu(toutes()).then(function (m) { console.log(change.length ? 'temps changés : ' + change.join(' ; ') : 'temps inchangés'); console.log(m ? 'menu mis à jour' : 'menu inchangé'); vus.forEach(function (t) { console.log('À REGARDER  ' + t); }); return controle(toutes()); }).then(function (n) { process.exitCode = n || rates.length ? 1 : 0; });
   });
   else if (quoi === 'voie') {

@@ -3,7 +3,8 @@
  *
  *   GG.sim.quadMissions.DEFS[id]           la fiche d'une mission : tracé, passages, règles (§ 1) ; mêmes identifiants que js/games/quad.js
  *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
- *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, ms})      null si la mission n'est pas de cette carte
+ *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, ms, aide})      null si la mission n'est pas de cette carte ;
+ *                                          aide : 'assiste' (sans rien dire), 'normal' ou 'realiste', celle du joueur ; ses rivaux roulent avec la même
  *                                          sortie libre sans parcours : une balade, sans étape ni but ; ms : temps par image pour le sol des autres véhicules
  *
  *   Dans l'ordre, à chaque image :  quadPhysique.aider → quadPhysique.pas → M.conduire(dt, v) → M.maj(v, joueur, dt).  Rien pendant l'exposé ni en pause.
@@ -22,15 +23,19 @@
  *   M.message() → {texte, ton 'etape'|'bien'|'info'|'attention'|'compte', duree (s)} | null      une seule phrase en attente, prise une seule fois. Ce qui vient d'arriver
  *                                          (une porte manquée, un choc) passe devant ; ce qu'il faut faire ensuite attend que l'on ait lu (deux à trois secondes) ; un mot du
  *                                          pays (notes) ne se dit que s'il reste de la place. La même ne revient pas avant sept secondes.  M.message(texte, ton, duree) en pose une.
- *   M.reprise {x, z, cap, vitesse, mode, gamme, s}      le dernier passage ;  M.reprendre(v) y repose la machine (câble lâché) : au milieu du fondu ; jamais de punition
+ *   M.reprise {x, z, cap, vitesse, mode, gamme, s}      le dernier passage ;  M.reprendre(v) y repose la machine (câble lâché) : au milieu du fondu. Cela compte comme un recul,
+ *                                          et coûte une faute en trial ; rien de plus juste après une chute. « Repartir », qui repose sur place, compte de même : M.maj le voit
  *   M.emporter() → un objet à garder, ou null (rien de passé encore, ou d'autres machines sur le parcours) ;  M.retrouver(objet) dans une mission neuve, puis reprendre(v) :
  *                                          pour une image perdue en route. Que des nombres et des mots : il supporte JSON
  *   M.temps, M.penalites                   secondes ; le temps court dès que l'on touche aux gaz, ou au bout de M.compte (secondes avant le départ, course)
- *   M.or, M.argent                         le temps d'or, celui du moniteur (1,08 fois celui du conducteur simulé ; 0 là où le temps ne compte pas) ; l'étoile de temps
- *                                          (1,30 fois ; 1,15 sur les spéciales) ; 0 : pas encore mesuré
+ *   M.or, M.argent                         le temps d'or, celui du moniteur : ce que met un bon conducteur qui connaît le tracé et s'applique, plus huit pour cent (0 là où le temps
+ *                                          ne compte pas ; il faut aussi le premier objectif et toutes les portes) ; l'étoile de temps (1,30 fois le temps du conducteur simulé ;
+ *                                          1,15 sur les spéciales) ; 0 : pas encore mesuré
  *   M.ancres [{x, y, z}] | null            des points d'ancrage pour le treuil, en plus des arbres
+ *   M.sansSecours                          vrai là où l'on ne sort qu'au câble : « Repartir » n'y dépanne pas, il ramène au dernier passage
  *   M.avance, M.ligne                      mètres faits sur le tracé ; le tracé {n, long, x[], z[], cap[]} (un point par mètre), utile à la carte
- *   M.n                                    ce qui est compté : chocs, chutes, ventre, reculs, arrets, cales, hors, manquees, patine (s), fond (s), vmax…
+ *   M.fait                                 les mêmes, mais vraiment roulés : qui a coupé n'a pas avancé, ni pour les portes, ni pour la place en course
+ *   M.n                                    ce qui est compté : chocs, chutes, ventre, reculs, arrets, cales, eau (arrêts dans l'eau), hors, manquees, patine (s), fond (s), frein (s, en roulant), vmax…
  *   M.autre                                la machine à dépanner {nom, id, couleur, x, z, cap, v} | null       M.autres : elle et les rivaux
  *   M.adversaires [{nom, id, couleur, v, arrive (s)}], M.place                       trois vrais conducteurs : la même physique, en détail léger. Ils partent devant ;
  *                                          celui que l'on suit de près une seconde se range à droite et lève le pied : c'est la règle des rallyes-raids
@@ -48,8 +53,13 @@
  * sont posées là où leurs piquets tiennent, les reprises là où la machine tient. Si le relief ou un chemin bouge d'un mètre, tout suit ; un essai refait tout
  * (node tests/outils/pilote-quad.js recaler).
  *
- * Rien n'est décidé d'avance : pas de pente où l'on glisserait « exprès », pas de rival attaché au joueur. Ce qui rate en deux roues motrices rate parce que la
+ * Rien n'est décidé d'avance : pas de pente où l'on glisserait « exprès », pas de rival attaché au joueur (dépassé, il s'accroche, mais jamais au-delà de ce qu'il
+ * sait faire, et sans rien gagner sur la physique). Ce qui rate en deux roues motrices rate parce que la
  * physique le dit ; ce qui passe bloqué passe de même. Une faute se compte sans interrompre : on n'est jamais renvoyé au départ.
+ *
+ * Et rien ne se gagne à côté : une porte ne se laisse derrière soi qu'après avoir roulé vingt mètres de plus que là où elle est, deux de suite au plus, jamais en trial ni à la
+ * porte d'un gué ; là où le temps compte elle coûte dix secondes, quinze dans une chicane, plus que ce que l'on gagne à l'éviter. Se faire reposer se compte. Arriver les mains vides
+ * n'est pas livrer.
  */
 (function (root) {
   'use strict';
@@ -70,29 +80,38 @@
    *             passage : {p: [x, z] sur la ligne, ou s (m ; négatif : depuis l’arrivée), g: 'porte' | 'zone' | 'arret' | 'semis' (des portes tous les « pas » mètres)
    *             | 'chicane' (n portes tous les « pas » mètres, à « e » mètres à droite puis à gauche de la ligne), e: à tant de mètres à droite de la ligne,
    *             loin: à chercher plus loin que ces mètres-là, quand la ligne passe deux fois au même endroit,
-   *             l: largeur, r: rayon, d: durée d’arrêt, dit: phrase au passage, rep: [x, z, cap] pour une reprise ailleurs qu’ici}
+   *             l: largeur, r: rayon, d: durée d’arrêt, dit: phrase au passage, rep: [x, z, cap] pour une reprise ailleurs qu’ici, oblige: true, on n’ira pas plus loin sans elle}
    *   buts      les deuxième et troisième étoiles : {t, temps | max: [compteur, n] | min: [compteur, n] | test(M, fin), des: compté à partir de cette étape,
-   *             jusqu: acquis en arrivant à celle-ci}      temps: true, l’étoile de temps (1,3 fois le temps du conducteur simulé, 1,15 sur les spéciales ; le texte s’écrit tout seul)
+   *             jusqu: acquis en arrivant à celle-ci}      temps: true, l’étoile de temps (1,3 fois le temps du conducteur simulé, 1,15 sur les spéciales ; le texte s’écrit tout
+   *             seul, ou « % » dans t le reçoit) ; minute : ce que l’on dit une minute avant qu’elle ne se perde
    *   notes     [{s (m), t, ton}] : ce que dirait quelqu’un du pays en passant là ; jamais plus d’une minute sans rien
    *   objets    ce que l’on ajoute au terrain, le long de la ligne : {genre, ou forme : le nom d’une roche, s, e (m à droite), cap, a, b, c, nature} ;
    *             une bosse à sauter : {genre: 'table', s, a, b, c, plat, nature}
    *   pont      true : la ligne passe sur les ponts (portes et objets se posent sur leur tablier) ; sinon, dessous
-   *   genre     'ecole' | 'franchir' | 'randonnee' | 'chrono' | 'course' | 'secours' | 'trial' ; en trial, un arrêt, un recul, un piquet coûtent chacun « faute » secondes
+   *   genre     'ecole' | 'franchir' | 'randonnee' | 'chrono' | 'course' | 'secours' | 'trial' ; en trial, un arrêt, un recul, un piquet, une reprise coûtent chacun « faute » secondes
    *   ciel, mode, gamme     le ciel du jour (celui du menu ; 'beau' si rien n’est dit), et les réglages au départ
    *   faute     secondes par faute         couloir   on ne s’écarte pas de la ligne de plus de tant de mètres
-   *   manque    une porte manquée coûte une faute, et l’on continue          saute     elle est seulement comptée ; sans l’un ni l’autre, on revient la prendre
-   *   compte    secondes avant le départ (course)        rivaux    [{nom, id, couleur, s, e : où ils partent, niveau, allant : comme ci-dessous}]
+   *   manque    une porte manquée coûte deux fautes, trois dans une chicane, et l’on continue          saute     elle est seulement comptée ; sans l’un ni l’autre, on revient la prendre
+   *   pierres   true : une roue montée sur un objet de la fiche compte comme un choc          ancres    [{s, e, dy}] : des points d’ancrage le long de la ligne
+   *   sansSecours   n : jusqu’à la n-ième étape, « Repartir » ne remplace pas le treuil
+   *   compte    secondes avant le départ (course)        rivaux    [{nom, id, couleur, s, e : où ils partent, niveau, allant : comme ci-dessous,
+   *             fond : l’allant dont il est capable, et qu’il prend une fois dépassé}]
    *   autre     la machine que l’on dépanne          charge    ce que l’on porte (§ 4)          sol       ce que le terrain doit savoir avant de naître
    *   pour le conducteur simulé seulement (sans effet sur le joueur) : allure (m/s au plus), niveau (0 promeneur … 1 pilote), allant (part de l’allure permise
-   *             qu’il s’autorise), doux (m/s² au plus : charge ou remorque), conduite [{s, v, m, t, e}] (à partir de là, l’allure, le mode, la gamme, l’écart à droite)
+   *             qu’il s’autorise), doux (m/s² au plus : charge ou remorque), conduite [{s, v, m, t, e}] (à partir de là, l’allure, le mode, la gamme, l’écart à droite), vif {allure :
+   *             fois celle-ci, niveau, allant} : le même, quand il s’applique, pour le temps d’or (1,4 fois l’allure et le niveau 0,7 si rien n’est dit)
    */
-  var DEFS = {}, TEMPS = {};
-  /* TEMPS : ce que met le conducteur simulé (s). Écrit par : node tests/outils/pilote-quad.js recaler */
+  var DEFS = {}, TEMPS = {}, ORS = {};
+  /* TEMPS : ce que met le conducteur simulé (s) ; ORS : les temps d’or, ce que met le même quand il s’applique (« vif »), plus huit pour cent. Écrits par : node tests/outils/pilote-quad.js recaler */
   TEMPS = {
-    'premiers-tours': 59.6, 'quatre-roues': 27.9, 'gamme-courte': 66.7, 'ponts-croises': 52.3, treuil: 43.3, lapiaz: 75.9, escalier: 109.3,
-    'pierrier-rouge': 118.8, gue: 129.2, bourbier: 36, 'tour-plateau': 326.3, balcon: 159.9, remontee: 247.7, 'nuit-monges': 129.2,
-    'speciale-barnabe': 173.5, 'speciale-esterel': 174.4, 'speciale-esteron': 138.3, rivaux: 244.5, depannage: 175.3, berger: 72.7, citerne: 232.1,
-    colis: 173.6, 'trial-1': 72, 'trial-2': 61.9, 'trial-3': 71.6, 'trial-4': 59, 'trial-5': 126.6
+    'premiers-tours': 59.6, 'quatre-roues': 24.3, 'gamme-courte': 56.4, 'ponts-croises': 51.1, treuil: 45.3, lapiaz: 75.6, escalier: 109.3,
+    'pierrier-rouge': 118.8, gue: 129.2, bourbier: 33.1, 'tour-plateau': 326.3, balcon: 159.9, remontee: 247.7, 'nuit-monges': 129.4,
+    'speciale-barnabe': 171.6, 'speciale-esterel': 172.2, 'speciale-esteron': 134.9, rivaux: 243.3, depannage: 158, berger: 72.7, citerne: 232.1,
+    colis: 173.6, 'trial-1': 72, 'trial-2': 61.7, 'trial-3': 71.6, 'trial-4': 59, 'trial-5': 126.2
+  };
+  ORS = {
+    treuil: 45.6, balcon: 151.8, remontee: 155.2, 'speciale-barnabe': 184, 'speciale-esterel': 186, 'speciale-esteron': 125.2, depannage: 150.7,
+    citerne: 230.1, colis: 171.1, 'trial-1': 57.1, 'trial-2': 50.8, 'trial-3': 57.6, 'trial-4': 47.2, 'trial-5': 100.7
   };
   /* FIN DES TEMPS */
   function def(id, d) { d.id = id; DEFS[id] = d; }
@@ -100,15 +119,33 @@
   /* des gaz, et rien n’avance : le moment où l’on comprend */
   function patine(v) { var w = v.roues, i, f = 0; for (i = 0; i < 4; i++) if (w[i].contact && w[i].patine > f) f = w[i].patine; return f; }
   function essaye(M, v, j, duree) { if ((j.gaz > 0.25 || patine(v) > 0.3) && abs(v.vitesse) < 0.6) M.n.essai += M.dt; return M.n.essai > duree; }
-  /* des gaz, on ne gagne plus un pas depuis « duree » secondes, et une roue vient de quitter le sol : c’est elle qui prend toute la force */
+  /* des gaz, on ne gagne plus un pas depuis « duree » secondes, et une roue, en l’air ou presque, tourne seule quand sa voisine d’essieu ne bouge pas : c’est elle qui prend toute la force */
   function enLair(M, v, j, duree) {
     var n = M.n, w = v.roues, i;
-    n.leve = max(0, n.leve - M.dt); for (i = 0; i < 4; i++) if (!w[i].contact) n.leve = 1;
+    n.leve = max(0, n.leve - M.dt); for (i = 0; i < 4; i += 2) if (!w[i].contact || !w[i + 1].contact || abs(w[i].patine - w[i + 1].patine) > 0.4) n.leve = 1;
     if (M.avance > n.loin + 0.4) { n.loin = M.avance; n.essai = 0; } else if (j.gaz > 0.25) n.essai += M.dt;
     return n.essai > duree && n.leve > 0.4;
   }
-  /* planté pour de bon, dans une côte : des gaz, et pas d’élan */
+  /* planté pour de bon, dans une côte : des gaz, et l’on n’avance pas. Si les pneus ne tournent pas, il en faut plus ; s’ils tournent dans le vide, il en faut moins */
   function planteEnCote(M, v, j) { return j.gaz > 0.25 && abs(v.vitesse) < 0.5; }
+  var PLUS = function (t) { return { t: t, d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && patine(v) < 0.4; } }; }, MOINS = { t: 'Moins de gaz\u00a0: laissez les pneus mordre', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && patine(v) >= 0.4; } };
+
+  /* planté dans les pierres : d’abord le réglage qui manque, puis le geste */
+  var COINCE = [
+    { t: 'Arrêtez-vous, et passez en courte\u00a0: touchez H', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } },
+    { t: 'Bloquez tout\u00a0: les quatre roues tireront ensemble', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && j.mode !== 'bloque'; } }, MOINS
+  ];
+
+  /* à moins de « loin » mètres du bord d’un bourbier que l’on a devant soi (0 : dedans) */
+  function vase(M, v, S) {
+    var l = M.def.sol.bourbiers, i, dx, dz, u, d = 99, c = v.cap * RAD;
+    for (i = 0; i < l.length; i++) { dx = S.x0 + l[i].x - v.x; dz = S.z0 + l[i].z - v.z; u = dx * sin(c) - dz * cos(c); if (u > -l[i].L / 2 && abs(dx * cos(c) + dz * sin(c)) < l[i].r + 1) d = min(d, max(0, u - l[i].L / 2)); }
+    return d;
+  }
+  var VASE = [
+    { t: 'Trop lent\u00a0: reculez, et reprenez de l’élan', d: 0.3, si: function (M, v, j, S) { var d = vase(M, v, S); return d > 1 && d < 6 && v.vitesse > 0.5 && v.vitesse < 4; } },
+    { t: 'Planté\u00a0: touchez Treuil, le câble ira au bloc devant vous', d: 2, si: function (M, v, j, S) { return vase(M, v, S) < 0.1 && planteEnCote(M, v, j); } }
+  ];
 
   /* ---------------------------------------------------------------- l’école */
 
@@ -130,52 +167,57 @@
   /* arrêté au milieu d’une côte de 16° sur l’herbe mouillée : les roues arrière seules n’y repartent jamais, les quatre toujours */
   def('quatre-roues', {
     carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', saute: true, ciel: 'humide', mode: '2rm', allure: 5,
-    ligne: ['1705,1885 1703.5,1879 1703.5,1873 1706.5,1866.5 1712,1862.5 1720,1860.5 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
+    ligne: ['1698,1861.6 1702,1861.4 1706,1861 1712,1860.5 1720,1860.2 1728,1860 1736,1859.5 1744,1858 1752,1860 1760,1866'],
     etapes: [
-      { t: 'Montez, puis arrêtez-vous entre les fanions', pts: [{ p: [1716.5, 1861.2], g: 'arret', r: 5, d: 0.5 }], conseils: [{ t: 'Un peu d’élan\u00a0: reculez, et reprenez plus fort', d: 2, si: planteEnCote }] },
-      { t: 'Et maintenant, repartez', attend: function (M, v, j) { return j.mode !== '2rm' || essaye(M, v, j, 1.4) || M.avance > 44; } },
-      { t: 'Ça patine\u00a0: touchez 2RM, l’avant tirera aussi', attend: function (M, v, j) { return j.mode !== '2rm'; } },
-      { t: 'Gardez les gaz\u00a0: les quatre roues tirent', pts: [{ p: [1746, 1858.3], l: 5 }], conseils: [{ t: 'Plus de gaz\u00a0: les quatre roues accrochent', d: 2, si: planteEnCote }] },
+      { t: 'Montez, puis arrêtez-vous entre les fanions', pts: [{ s: 19.5, g: 'arret', r: 3.5, d: 0.5 }], conseils: [{ t: MOINS.t, d: 1.5, si: function (M, v, j) { return j.gaz > 0.4 && patine(v) > 0.4 && v.vitesse < 1.2; } }, { t: 'Reculez jusqu’en bas, et reprenez avec de l’élan', d: 2, si: planteEnCote }] },
+      { t: 'Et maintenant, repartez', attend: function (M, v, j) { return j.mode !== '2rm' || essaye(M, v, j, 1.4) || M.avance > 33; } },
+      { t: 'Ça patine\u00a0: touchez 2RM, l’avant tirera aussi', sinon: { t: 'Passé à l’élan\u00a0! Touchez 2RM\u00a0: l’avant tirera aussi', si: function (M) { return M.avance > 33; } }, attend: function (M, v, j) { return j.mode !== '2rm'; } },
+      { t: 'Gardez les gaz\u00a0: les quatre roues tirent', pts: [{ p: [1746, 1858.3], l: 5 }], conseils: [PLUS('Plus de gaz\u00a0: les quatre roues accrochent'), MOINS] },
       { t: 'Voilà le plateau\u00a0: roulez jusqu’aux derniers fanions', pts: [{ s: -2, l: 5 }] }
     ],
-    buts: [{ t: 'Repartir du premier coup', max: ['reculs', 0], des: 3, jusqu: 4 }, { t: 'Patiner moins de douze secondes', max: ['patine', 12] }]
+    buts: [{ t: 'Repartir du premier coup', max: ['reculs', 0], des: 3, jusqu: 4 }, { t: 'Patiner moins de quinze secondes', max: ['patine', 15] }]
   });
 
+  /* on descend l’adrech, de dix à vingt degrés avec deux ressauts à trente, on remonte l’ubac, en face, à dix-huit : sans rien toucher, la longue arrive en bas à 18 ou 20 km/h, la courte à 9 ; et, d’un filet de gaz, la longue ne repart pas */
   def('gamme-courte', {
     carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', allure: 4,
-    ligne: ['534,518 532.5,526 531.3,535 531.3,545 531,553 529.5,561 527,568 525.3,575 523.5,583 520.5,590 518,596 517,602 516.4,607 516.3,612 516.3,616.5 515.7,620 513.6,622.6 511.6,621.6 510.6,618.6 510.4,615 510.4,611 510.4,607 510.4,602'],
+    ligne: ['1548,1427 1546.6,1433 1545.2,1439 1544.3,1445 1543.8,1451 1543.2,1457 1542.5,1463 1541.8,1469 1541.2,1475 1540.2,1480.5 1538.4,1485.5 1537.9,1490.5 1538.2,1495.5 1539.4,1500.5 1541.6,1505.5 1544.6,1510 1548.4,1513.6'],
     etapes: [
-      { t: 'Descendez en longue, puis arrêtez-vous entre les fanions', pts: [{ p: [531.3, 546], g: 'arret', r: 4, d: 0.3 }] },
+      { t: 'Descendez en longue, puis arrêtez-vous entre les fanions', pts: [{ p: [1544.6, 1442.5], g: 'arret', r: 4, d: 0.3 }] },
       { t: 'À l’arrêt, touchez H\u00a0: passez en courte', attend: function (M, v) { return v.boite.gamme === 'L'; } },
-      { t: 'Lâchez les gaz\u00a0: le moteur retient la machine', pts: [{ p: [529, 562], l: 4 }, { p: [525.3, 577], l: 4 }, { p: [518, 596], l: 4 }], conseils: [{ t: 'Trop retenue\u00a0? Un filet de gaz, et elle descend', d: 3, si: function (M, v) { return v.vitesse < 0.35; } }] },
-      { t: 'Le talus plonge\u00a0: bien en face, et laissez faire le moteur', pts: [{ p: [516.3, 608], l: 3.8, v: 1.5 }, { p: [516.6, 617], l: 3.8 }] },
-      { t: 'Tournez en bas, et remontez-le, sans élan', pts: [{ p: [513.6, 622.6], l: 4.5 }, { p: [510.5, 617.5], l: 3.8, v: 1.5 }, { s: -2, l: 3.8 }] }
+      { t: 'Ni gaz, ni frein\u00a0: le moteur retient la machine', pts: [{ p: [1543.4, 1455], l: 4 }], conseils: [{ t: 'Passez en 4RM\u00a0: l’avant retient aussi', d: 1, si: function (M, v, j) { return j.mode === '2rm' && v.vitesse > 2; } }, { t: 'Trop retenue\u00a0? Un filet de gaz, et elle descend', d: 3, si: function (M, v) { return v.vitesse < 0.35; } }] },
+      { t: 'Ça plonge\u00a0: bien en face, et ne touchez à rien', pts: [{ p: [1542.3, 1465], l: 4 }, { p: [1541, 1476.5], l: 4 }] },
+      { t: 'Au fond, arrêtez-vous entre les pins', pts: [{ p: [1538.2, 1487], g: 'arret', r: 3.6, d: 0.4 }] },
+      { t: 'L’ubac, en face\u00a0: un filet de gaz, et sans élan', pts: [{ p: [1538.7, 1498], l: 4, v: 1.5 }, { s: -2, l: 4 }], conseils: [{ t: 'En longue, il faudrait tous les gaz\u00a0: passez en courte', d: 2, si: function (M, v, j) { return planteEnCote(M, v, j) && v.boite.gamme === 'H'; } }, PLUS('Un peu plus de gaz\u00a0: elle va mordre'), MOINS] }
     ],
-    buts: [{ t: 'Rester sous 15 km/h en courte', max: ['vmax', 15], des: 2, jusqu: 4 }, { t: 'Remonter le talus du premier coup', max: ['reculs', 0], des: 4 }]
+    buts: [{ t: 'Descendre sans toucher au frein', max: ['frein', 1], des: 2, jusqu: 4 }, { t: 'Rester sous 11 km/h dans la descente', max: ['vmax', 11], des: 2, jusqu: 4 }]
   });
 
   /*
-   * Une croupe lisse, à quinze pour cent, et deux séries des mêmes bosses, en montant, à l’empattement de la machine et hors de portée de son ventre : une roue de chaque diagonale quitte le sol. Le pont arrière, rigide,
-   * pousse alors tout seul, et il ne suffit pas ; bloqué, l’avant tire aussi, et elle passe. La première série en quatre roues, la seconde bloqué : on compare.
-   * Des dos d’âne à pentes droites de vingt degrés, comme les modules d’un terrain d’école : arrondis ou plus raides, c’est une marche, et elle arrête tout le monde.
+   * Une croupe d’herbe à dix ou douze degrés, et des dos d’âne en quinconce, presque à l’empattement du buggy : à chaque bout, une roue quitte le sol. Différentiels ouverts, toute la force
+   * s’en va par là, et l’on s’arrête, quels que soient les gaz ; bloqué, les deux roues posées tirent, et l’on passe au pas. Il faut deux différentiels ouverts pour l’apprendre : le Sanglier a
+   * un pont arrière rigide, qui pousse toujours. Sans aide à la conduite, il arrive qu’en rebondissant à grands gaz on traverse sans bloquer (une fois sur trois, et sans
+   * ses étoiles) : la seconde série est là pour comparer.
    */
   def('ponts-croises', {
-    carte: 'barnabe', vehicule: 'sanglier', genre: 'ecole', allure: 3,
+    carte: 'barnabe', vehicule: 'tarasque', genre: 'ecole', gamme: 'L', allure: 3,
     ligne: ['421,1284 418.5,1272 415.5,1260 413.5,1248 413,1236 412.5,1224'],
-    objets: (function () { var l = [], i; for (i = 0; i < 18; i++) l.push({ genre: 'table', s: 11 + 1.3 * i + (i > 10 ? 3.9 : 0), e: i & 1 ? 0.66 : -0.66, a: 0.8, b: i > 10 ? 0.22 : 0.26, c: i > 10 ? 0.8 : 0.9, plat: 0, nature: 6 }); return l; })(),
+    objets: (function () { var l = [], i; for (i = 0; i < 11; i++) l.push({ genre: 'table', s: 13 + 2.1 * i + (i > 6 ? 4.6 : 0), e: i & 1 ? 0.75 : -0.75, a: 1.3, b: 0.48, c: 1.35, plat: 0, nature: 6 }); return l; })(),
     etapes: [
-      { t: 'Avancez dans les bosses, au pas', pts: [{ s: 7, l: 4 }], attend: function (M, v, j) { M.n.force = M.avance > 26.5 ? 1 : 0; return j.mode === 'bloque' || M.n.force || enLair(M, v, j, 1.8); } },
-      { t: 'La roue en l’air prend tout\u00a0: touchez 4RM, et bloquez', sinon: { t: 'Elle passe en force\u00a0: touchez 4RM, bloquez, comparez', si: function (M) { return M.n.force; } }, attend: function (M, v, j) { return j.mode === 'bloque'; } },
-      { t: 'Un filet de gaz, et elle passe', pts: [{ s: 39.5, l: 4 }], conseils: [{ t: 'Un peu plus de gaz\u00a0: les quatre roues poussent', d: 2, si: planteEnCote }] },
+      { t: 'Montez au pas, jusqu’au pied des bosses', pts: [{ s: 10, l: 4 }] },
+      { t: 'Entrez dans les bosses, puis arrêtez-vous au milieu', attend: function (M, v, j) { M.n.force = M.avance > 28 ? 1 : 0; return j.mode === 'bloque' || M.n.force || enLair(M, v, j, 1.8); }, conseils: [{ t: 'Et maintenant, repartez', d: 0.6, si: function (M, v, j) { return M.avance > 12.5 && abs(v.vitesse) < 0.2 && !(j.gaz > 0.1); } }] },
+      { t: 'La roue en l’air prend tout\u00a0: touchez 4RM, et bloquez', sinon: { t: 'Passé en force\u00a0! Touchez 4RM, bloquez, et comparez', si: function (M) { return M.n.force; } }, attend: function (M, v, j) { return j.mode === 'bloque'; } },
+      { t: 'Un filet de gaz, et elle passe', pts: [{ s: 43, l: 4 }], conseils: [PLUS('Un peu plus de gaz\u00a0: les quatre roues poussent'), MOINS] },
       { t: 'Débloquez\u00a0: la direction redevient légère', attend: function (M, v, j) { return j.mode !== 'bloque'; }, pts: [{ s: -2, l: 4 }] }
     ],
-    buts: [{ t: 'Rester sous 10 km/h dans les bosses', max: ['vmax', 10], jusqu: 3 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 2, jusqu: 3 }]
+    buts: [{ t: 'Rester sous 12 km/h dans les bosses', max: ['vmax', 12], des: 1, jusqu: 4 }, { t: 'Repartir sans reculer', max: ['reculs', 0], des: 3, jusqu: 4 }]
   });
 
   /* on commence planté au milieu de la vase, et rien n’en sort sans câble : ni les gaz, dans aucun mode, ni la marche arrière, ni le balancement */
   def('treuil', {
     carte: 'esteron', vehicule: 'sanglier', genre: 'ecole', ciel: 'humide', allure: 6, depart: [1882.8, 1171.1, 146],
     sol: { bourbiers: [{ x: 1881.5, z: 1169.1, r: 2.6, L: 9.6, cap: 146 }] },
+    sansSecours: 3,
     ligne: [[1870, 1152], [1927, 1236]],
     objets: [{ genre: 'rampe', p: [1883.9, 1172.7], cap: 146, a: 2.6, b: 0.42, c: 2.2, nature: 6, dy: -0.38 }],      /* noyée sous la vase, à la sortie : les deux côtés remontent ensemble */
     etapes: [
@@ -190,22 +232,26 @@
 
   /* ---------------------------------------------------------------- franchissement */
 
-  /* on monte par le sud, de dalle en dalle ; en haut, vingt-cinq mètres de calcaire fendu : au milieu, des lames basses où passe le châssis ; de part et d’autre, des lames hautes où il se pose */
+  /*
+   * On monte par le sud, de dalle en dalle ; en haut, vingt mètres de calcaire fendu : au milieu, des lames un peu plus hautes que la garde au sol (29 cm), que l’on passe au pas, en courte et
+   * tout bloqué, une roue après l’autre ; de part et d’autre, de plus hautes. En longue et en deux roues motrices, on y recule dix fois. Lancé, on passe en sautant de l’une à l’autre : cela ne
+   * s’empêche pas, mais on y laisse l’étoile de l’allure, et le plus souvent celle des reculs avec.
+   */
   def('lapiaz', {
     carte: 'barnabe', vehicule: 'sanglier', genre: 'franchir', gamme: 'L', mode: 'bloque', allure: 1.6,
     ligne: ['747,1592 747,1588 747,1584 749,1580 750.5,1576 751.7,1572 753.3,1568 754,1564 754.3,1560 755.2,1556 757,1552 759,1548 761,1544 762.6,1540 763.4,1536 763.4,1532 762.8,1528.5 761.2,1525.6 758.4,1522.8 753,1521.4 748,1519 742.6,1518 737.5,1515.6 732.5,1513.8'],
     objets: (function () {
       var l = [], i, k, h = [0, 7, 3, 9, 1, 6, 8, 2, 5, 4];      /* de quoi ne jamais répéter la même pierre */
-      for (i = 0; i < 14; i++) for (k = -1; k < 2; k++) l.push({ forme: (i + k) & 1 ? 'lames-a' : 'lames-b', s: 69.7 + 1.7 * i + 0.1 * (h[(i + 3) % 10] - 4) * k, e: 2.45 * k, cap: (h[(i * 3 + k + 1) % 10] - 4.5) * 3 + (h[(i + k + 1) % 10] & 1 ? 180 : 0), a: 2.5, b: (k ? 0.43 + 0.008 * h[(i + 5) % 10] : 0.29 + 0.005 * h[i % 10]) * (k && (i < 2 || i > 11) ? 0.65 : 1), c: 1.65, nature: 0, dy: k ? -0.03 : -0.05 });
+      for (i = 0; i < 12; i++) for (k = -1; k < 2; k++) l.push({ forme: (i + k) & 1 ? 'lames-a' : 'lames-b', s: 69.7 + 1.7 * i + 0.1 * (h[(i + 3) % 10] - 4) * k, e: 2.45 * k, cap: (h[(i * 3 + k + 1) % 10] - 4.5) * 3 + (h[(i + k + 1) % 10] & 1 ? 180 : 0), a: 2.5, b: (k ? 0.45 + 0.008 * h[(i + 5) % 10] : 0.40 + 0.005 * h[i % 10]) * (k && (i < 2 || i > 9) ? i > 10 ? 0.45 : 0.65 : 1), c: 1.65, nature: 0, dy: k ? -0.03 : -0.05 });
       return l;
     })(),
     conduite: [{ s: 0, m: 'bloque', t: 'L' }],
     etapes: [
-      { t: 'Montez par les dalles, une roue après l’autre', pts: [{ s: 14, l: 4 }, { s: 31, l: 4 }, { s: 47, l: 4 }] },
-      { t: 'Les lames\u00a0: roulez sur leur tranche, entre les plus hautes', pts: [{ s: 67.7, l: 3.6 }, { s: 77.7, l: 3 }, { s: 85.7, l: 3 }, { s: 95.2, l: 3.6 }] },
+      { t: 'Montez par les dalles, une roue après l’autre', pts: [{ s: 14, l: 4 }, { s: 31, l: 4 }, { s: 47, l: 4 }], conseils: COINCE },
+      { t: 'Les lames\u00a0: roulez sur leur tranche, entre les plus hautes', pts: [{ s: 67.7, l: 3.6 }, { s: 77.7, l: 3 }, { s: 85.7, l: 3 }, { s: 95.2, l: 3.6 }], conseils: COINCE },
       { t: 'Arrêtez-vous au bout des dalles', pts: [{ s: -1.5, g: 'arret', r: 4, d: 0.8 }] }
     ],
-    buts: [{ t: 'Ne jamais poser le châssis', max: ['ventre', 0] }, { t: 'Reculer une fois au plus', max: ['reculs', 1] }]
+    buts: [{ t: 'Au pas\u00a0: jamais plus de 12 km/h', max: ['vmax', 12] }, { t: 'Reculer une fois au plus', max: ['reculs', 1] }]
   });
 
   /* trente-cinq mètres de dénivelé en ligne droite, par-dessus deux pistes. Au-dessus de la seconde, un mètre de talus : il s’abaisse huit mètres à gauche, et c’est là qu’il faut lire le terrain */
@@ -214,10 +260,10 @@
     ligne: ['2176,374 2166,370 2158,362 2154.5,352 2154,342 2154,334 2154.5,324 2155.5,314 2156.5,304 2156.5,294 2155.8,286 2154,281.5 2150.8,279 2148.3,276 2147.4,271 2147.8,264 2150,257.5 2153.8,251.5 2158.3,246 2162,239 2165,232'],
     conduite: [{ s: 0, m: 'bloque', t: 'L' }],
     etapes: [
-      { t: 'La première volée\u00a0: bien en face, au pas', pts: [{ p: [2156, 356], l: 5 }, { p: [2154, 336], l: 5 }] },
-      { t: 'La grande volée\u00a0: une marche après l’autre', pts: [{ p: [2155.5, 313], l: 5 }, { p: [2156, 289], l: 5 }] },
-      { t: 'Le talus est trop haut ici\u00a0: le passage est à gauche', pts: [{ p: [2147.5, 272], l: 4.5 }] },
-      { t: 'Encore quelques bancs, et arrêtez-vous là-haut', pts: [{ p: [2153.8, 251.5], l: 5 }, { s: -2, g: 'arret', r: 4, d: 0.8 }] }
+      { t: 'La première volée\u00a0: bien en face, au pas', pts: [{ p: [2156, 356], l: 5 }, { p: [2154, 336], l: 5 }], conseils: COINCE },
+      { t: 'La grande volée\u00a0: une marche après l’autre', pts: [{ p: [2155.5, 313], l: 5 }, { p: [2156, 289], l: 5 }], conseils: COINCE },
+      { t: 'Le talus est trop haut ici\u00a0: le passage est à gauche', pts: [{ p: [2147.5, 272], l: 4.5 }], conseils: COINCE },
+      { t: 'Encore quelques bancs, et arrêtez-vous là-haut', pts: [{ p: [2153.8, 251.5], l: 5 }, { s: -2, g: 'arret', r: 4, d: 0.8 }], conseils: COINCE }
     ],
     buts: [{ t: 'Ne jamais dépasser 12 km/h', max: ['vmax', 12] }, { t: 'Reculer deux fois au plus', max: ['reculs', 2] }]
   });
@@ -228,11 +274,11 @@
     conduite: [{ s: 50, m: 'bloque', t: 'L', v: 1.5 }, { s: 85, v: 1.1 }, { s: 97, v: 1.4 }, { s: 103, v: 1.1 }, { s: 116, v: 1.4 }, { s: 122, v: 3 }],
     etapes: [
       { t: 'Suivez le sentier jusqu’à l’éboulis', pts: [{ p: [1622, 1224] }, { p: [1650, 1238], l: 4.5 }] },
-      { t: 'Descendez en biais, au pas\u00a0: les cailloux roulent', pts: [{ p: [1659.5, 1249], l: 4.5 }, { p: [1668.4, 1259.3], l: 4 }] },
-      { t: 'Zigzaguez\u00a0: si ça penche trop, braquez vers le bas', pts: [{ p: [1678.6, 1252.4], l: 4 }, { p: [1689, 1258.5], l: 4 }, { p: [1698.5, 1250.4], l: 4.5 }] },
+      { t: 'En L et au pas, descendez en biais\u00a0: ça roule', pts: [{ p: [1659.5, 1249], l: 4.5 }, { p: [1668.4, 1259.3], l: 4 }], conseils: [{ t: 'Arrêtez-vous, et passez en L\u00a0: le moteur retient', d: 1.5, si: function (M, v) { return v.boite.gamme === 'H'; } }] },
+      { t: 'Zigzaguez\u00a0: si ça penche trop, braquez vers le bas', pts: [{ p: [1678.6, 1252.4], l: 4 }, { p: [1689, 1258.5], l: 4 }, { p: [1698.5, 1250.4], l: 4.5 }], conseils: COINCE },
       { t: 'Reprenez le sentier', pts: [{ s: -4 }] }
     ],
-    buts: [{ t: 'Rester dans le couloir', max: ['dors', 0] }, { t: 'Ne pas se retourner', max: ['tonneaux', 0] }]
+    buts: [{ t: 'Rester dans le couloir', max: ['dors', 0] }, { t: 'Ne pas se retourner', max: ['chutes', 0] }]
   });
 
   def('gue', {
@@ -240,22 +286,30 @@
     notes: [{ s: 238, t: 'Au bout du banc, l’épingle\u00a0: large, et au pas' }],
     ligne: [[2330, 1742], [2370, 1787], [2436, 1803], [2447, 1868], [2471, 1917], [2484, 1870], [2460, 1824], '2457.5,1817 2453,1811.5 2448,1806 2443,1801 2432,1790 2421,1779 2412,1773.8 2405,1770.4'],
     etapes: [
-      { t: 'D’abord le petit gué, pour sentir le courant', pts: [{ g: 'semis', pas: 45, l: 5 }, { p: [2424, 1800], l: 5 }, { p: [2446, 1807], l: 5 }] },
+      { t: 'D’abord le petit gué, pour sentir le courant', pts: [{ g: 'semis', pas: 45, l: 5 }, { p: [2424, 1800], l: 5, oblige: true }, { p: [2446, 1807], l: 5, oblige: true }] },
       { t: 'Faites le tour du banc de galets', pts: [{ g: 'semis', pas: 45 }, { p: [2461, 1826], l: 4.6 }] },
-      { t: 'Le grand gué\u00a0: quatre roues, gaz constants', pts: [{ p: [2443, 1801], l: 5 }, { p: [2421, 1779], l: 4.6 }] },
+      { t: 'Le grand gué\u00a0: quatre roues, gaz constants', pts: [{ p: [2443, 1801], l: 5, oblige: true }, { p: [2421, 1779], l: 4.6, oblige: true }] },
       { t: 'Remontez au sec, sur le banc de galets', pts: [{ s: -2, l: 5 }] }
     ],
-    buts: [{ t: 'Ne pas caler dans l’eau', max: ['cales', 0] }, { t: 'Sortir entre les balises', max: ['manquees', 0] }]
+    buts: [{ t: 'Passer les gués sans s’arrêter', max: ['eau', 0] }, { t: 'Sortir entre les balises', max: ['manquees', 0] }]
   });
 
+  /*
+   * Ce qui passe la vase, c’est l’élan : sous quatre mètres par seconde on y reste, dans tous les modes ; au-delà de six, on traverse, même en deux roues motrices ; entre les deux, bloquer
+   * fait la différence. Planté, il reste le câble : après chaque bourbier, un bloc au bord de la piste, à portée.
+   */
   def('bourbier', {
     carte: 'esteron', vehicule: 'tarasque', genre: 'franchir', ciel: 'pluie', mode: '4rm', allure: 5,
     sol: { bourbiers: [{ x: 2064.8, z: 1821.6, r: 2.5, L: 5, cap: 33 }, { x: 2048.3, z: 1846.6, r: 2.5, L: 6, cap: 34 }, { x: 2028.3, z: 1875.3, r: 2.5, L: 7, cap: 37 }] },
     ligne: [[2085, 1797.6], [1997.3, 1918.3]],
+    objets: [
+      { forme: 'bloc', s: 42.5, e: -3.4, cap: 25, a: 1.3, b: 0.95, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 73, e: -3.5, cap: 200, a: 1.4, b: 0.9, c: 1.3, nature: 4, dy: -0.15 }, { forme: 'bloc', s: 108.5, e: -3.4, cap: 110, a: 1.3, b: 1.0, c: 1.4, nature: 4, dy: -0.15 }
+    ],
+    ancres: [{ s: 42.5, e: -3.4, dy: 0.5 }, { s: 73, e: -3.5, dy: 0.5 }, { s: 108.5, e: -3.4, dy: 0.5 }],
     etapes: [
       { t: 'La pluie a noyé la piste\u00a0: trois bourbiers vous attendent', pts: [{ p: [2074.5, 1807], l: 4.6 }] },
-      { t: 'Bloquez tout, en courte, et des gaz constants', pts: [{ p: [2057, 1833.5], l: 4.6 }, { p: [2039, 1860], l: 4.6 }] },
-      { t: 'Le dernier est le plus long\u00a0: gardez votre élan', pts: [{ p: [2019, 1888], l: 4.6 }] },
+      { t: 'Entrez lancé, bien droit, et gardez vos gaz', pts: [{ p: [2057, 1833.5], l: 4.6 }, { p: [2039, 1860], l: 4.6 }], conseils: VASE },
+      { t: 'Le dernier est le plus long\u00a0: gardez votre élan', pts: [{ p: [2019, 1888], l: 4.6 }], conseils: VASE },
       { t: 'Roulez jusqu’à la grève', pts: [{ s: -3 }] }
     ],
     buts: [{ t: 'Sans le treuil', max: ['treuil', 0] }, { t: 'Sans s’arrêter au milieu', max: ['arrets', 0] }]
@@ -292,33 +346,40 @@
       { t: 'Remontez la crête jusqu’au carrefour', pts: [{ g: 'semis', pas: 90 }, { p: [1516, 1072] }] },
       { t: 'Prenez le balcon, vers la mer', pts: [{ g: 'semis', pas: 90 }, { s: -4, g: 'arret', r: 5, d: 1 }] }
     ],
-    buts: [{ t: 'Arriver avant le coucher du soleil', temps: true }, { t: 'Ne pas quitter la piste', max: ['hors', 0] }]
+    buts: [{ t: 'Avant le coucher du soleil, dans %', temps: true, minute: 'Encore une minute avant le coucher du soleil' }, { t: 'Ne pas quitter la piste', max: ['hors', 0] }]
   });
 
   def('remontee', {
-    carte: 'esteron', vehicule: 'tarasque', genre: 'randonnee', ciel: 'voile', saute: true, allure: 9,
-    notes: [{ s: 225, t: 'Sur les galets, une allure régulière\u00a0: les pneus flottent' }, { s: 625, t: 'Restez entre les balises\u00a0: ailleurs, l’eau est plus profonde' }, { s: 930, t: 'Les iscles\u00a0: ici, la rivière s’étale' }, { s: 1075, t: 'Encore deux cents mètres' }],
+    carte: 'esteron', vehicule: 'tarasque', genre: 'randonnee', ciel: 'voile', saute: true, allure: 9, vif: { allure: 2, allant: 2.4 },      /* le lit est large et sans piège : qui ose y roule deux fois plus vite */
+    notes: [{ s: 225, t: 'Sur les galets, une allure régulière\u00a0: les pneus flottent' }, { s: 625, t: 'Restez entre les balises\u00a0: ailleurs, l’eau est profonde' }, { s: 930, t: 'Les iscles\u00a0: ici, la rivière s’étale' }, { s: 1075, t: 'Encore deux cents mètres' }],
     ligne: [[2470, 1885], [2436, 1803], [2360, 1780], '2360,1774 2358,1768 2355,1762 2352,1756 2349,1750 2345,1744 2340.5,1739 2336.5,1733 2334,1727 2333,1721 2331.5,1715 2328.5,1709 2323.5,1704 2318.5,1699 2313.5,1694 2309.5,1686 2306.5,1680 2303.5,1674 2300.5,1668 2299,1662 2299,1656 2298,1650 2296,1644 2295,1638 2292,1632 2289,1626 2286,1620 2283.5,1614 2282.5,1608 2282.5,1602 2282.5,1592 2289,1556 2265,1527 2235,1480 2200,1410 2150,1385 2106,1368 2089,1351 2075,1334 2068,1306 2055,1230 2010,1170 1950,1105 1900,1060 1850,990 1800,915'],
     etapes: [
-      { t: 'Premier gué, à la sortie du banc', pts: [{ p: [2424, 1800], l: 6 }] },
-      { t: 'Longez la digue jusqu’au bras mort', pts: [{ g: 'semis', pas: 60, l: 6 }, { p: [2288, 1628], l: 6 }] },
-      { t: 'Traversez la rivière sous le pont', pts: [{ p: [2262, 1523], l: 6 }] },
-      { t: 'Deux bras à passer, autour de l’îlot', pts: [{ g: 'semis', pas: 60, l: 6 }, { p: [2106, 1368], l: 6 }, { p: [2065, 1290], l: 6 }] },
+      { t: 'Premier gué, à la sortie du banc', pts: [{ p: [2424, 1800], l: 6, oblige: true }] },
+      { t: 'Longez la digue jusqu’au bras mort', pts: [{ g: 'semis', pas: 60, l: 6 }, { p: [2288, 1628], l: 6, oblige: true }] },
+      { t: 'Traversez la rivière sous le pont', pts: [{ p: [2262, 1523], l: 6, oblige: true }] },
+      { t: 'Deux bras à passer, autour de l’îlot', pts: [{ g: 'semis', pas: 60, l: 6 }, { p: [2106, 1368], l: 6, oblige: true }, { p: [2065, 1290], l: 6, oblige: true }] },
       { t: 'Tout droit jusqu’au Moulin Noù', pts: [{ g: 'semis', pas: 60, l: 6 }, { s: -3, l: 6 }] }
     ],
-    buts: [{ t: 'Quatre gués sans caler', max: ['cales', 0] }, { temps: true }]
+    buts: [{ t: 'Passer les gués sans s’arrêter', max: ['eau', 0] }, { temps: true }]
   });
 
-  /* six pierres tombées sur la piste, d’un côté puis de l’autre : à vitesse de phares, on les voit à temps ; à cinquante à l’heure, non */
+  /*
+   * Des pierres tombées sur la piste, d’un côté puis de l’autre, assez près du milieu pour qu’il faille s’écarter. À vitesse de phares, on les voit à temps. Vers la fin, il y en a deux à dix
+   * mètres l’une de l’autre, à droite puis à gauche : à fond, on prend la seconde, même en sachant qu’elle est là. D’autres paires, plus tôt, mettaient par terre jusqu’aux prudents : le vide est à droite.
+   */
   def('nuit-monges', {
-    carte: 'esterel', vehicule: 'sanglier', genre: 'randonnee', saute: true, allure: 6.5,
+    carte: 'esterel', vehicule: 'sanglier', genre: 'randonnee', saute: true, allure: 6.5, pierres: true,
     ligne: [[1381, 2461], [1591, 2141], [1604, 2106], [1552, 1977], [1611, 1933]],
     objets: [
-      { forme: 'bloc', s: 158, e: 1.15, cap: 20, a: 1.1, b: 0.75, c: 1.3, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 238, e: -1.15, cap: 75, a: 1.2, b: 0.65, c: 1.1, nature: 1, dy: -0.1 },
-      { forme: 'bloc', s: 334, e: 1.15, cap: 130, a: 1.0, b: 0.7, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'plaque', s: 426, e: -1.1, cap: 40, a: 1.3, b: 0.6, c: 1.2, nature: 1, dy: -0.08 },
-      { forme: 'bloc', s: 604, e: 1.2, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 666, e: -1.2, cap: 10, a: 1.2, b: 0.7, c: 1.2, nature: 1, dy: -0.1 }
+      { forme: 'bloc', s: 158, e: 0.9, cap: 20, a: 1.1, b: 0.75, c: 1.3, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 238, e: -0.9, cap: 75, a: 1.2, b: 0.65, c: 1.1, nature: 1, dy: -0.1 },
+      { forme: 'bloc', s: 334, e: 0.9, cap: 130, a: 1.0, b: 0.7, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'plaque', s: 426, e: -0.9, cap: 40, a: 1.3, b: 0.6, c: 1.2, nature: 1, dy: -0.08 },
+      { forme: 'bloc', s: 604, e: 0.9, cap: 60, a: 1.2, b: 0.8, c: 1.2, nature: 1, dy: -0.12 }, { forme: 'chaos', s: 614.5, e: -0.9, cap: 110, a: 1.2, b: 0.6, c: 1.1, nature: 1, dy: -0.1 },
+      { forme: 'chaos', s: 666, e: -0.9, cap: 10, a: 1.2, b: 0.7, c: 1.2, nature: 1, dy: -0.1 }
     ],
-    conduite: [{ s: 136, e: -0.8 }, { s: 164, e: 0 }, { s: 216, e: 0.8 }, { s: 244, e: 0 }, { s: 312, e: -0.8 }, { s: 340, e: 0 }, { s: 404, e: 0.8 }, { s: 432, e: 0 }, { s: 582, e: -0.8 }, { s: 610, e: 0 }, { s: 644, e: 0.8 }, { s: 672, e: 0 }],
+    conduite: [
+      { s: 136, e: -0.9 }, { s: 164, e: 0 }, { s: 216, e: 0.95 }, { s: 244, e: 0 }, { s: 312, e: -0.9 }, { s: 340, e: 0 }, { s: 404, e: 0.95 }, { s: 432, e: 0 }, { s: 582, e: -0.9 }, { s: 605.4, e: 0.95 }, { s: 620.5, e: 0 },
+      { s: 644, e: 0.95 }, { s: 672, e: 0 }
+    ],
     notes: [{ s: 95, t: 'Des pierres sont tombées sur la piste\u00a0: ouvrez l’œil', ton: 'etape' }, { s: 285, t: 'Une ombre longue\u00a0: c’est une pierre' }, { s: 545, t: 'Les pierres, encore\u00a0: d’un côté, puis de l’autre' }],
     etapes: [
       { t: 'Ne roulez jamais plus vite que vos phares n’éclairent', pts: [{ g: 'semis', pas: 70 }, { p: [1592, 2124] }] },
@@ -330,14 +391,16 @@
   /* ---------------------------------------------------------------- chronos */
 
   def('speciale-barnabe', {
-    carte: 'barnabe', vehicule: 'sauterelle', genre: 'chrono', faute: 5, manque: true, niveau: 0.8,
+    carte: 'barnabe', vehicule: 'sauterelle', genre: 'chrono', faute: 5, manque: true, niveau: 0.65,
+    /* les deux chicanes sortent des ornières : on y a ôté les pierres du bas-côté (l’une dépassait de trente centimètres), qui couchaient surtout le Sanglier */
+    sol: { degage: [[830, 931], [828, 937], [826, 942], [823, 948], [821, 953], [818, 959], [815, 964], [813, 970], [811, 975], [807, 980], [782, 1036], [779, 1041], [777, 1047], [774, 1052], [772, 1058], [770, 1063], [768, 1069], [764, 1074], [762, 1079], [759, 1085]].map(function (p) { return { x: p[0], z: p[1], r: 4.4 }; }) },
     ligne: [[1547, 1200], [1236, 1060], [878, 894], [702, 1205], [539, 1544]],
     objets: [{ genre: 'table', s: 460, a: 2.7, b: 0.75, c: 5, plat: 1, nature: 6 }, { genre: 'table', s: 1050, a: 2.6, b: 0.75, c: 5, plat: 1, nature: 6 }],
-    notes: [{ s: 200, t: 'Des bouts droits, des virages larges\u00a0: regardez loin' }, { s: 560, t: 'Gardez de l’élan\u00a0: ça monte jusqu’au carrefour' }, { s: 735, t: 'À gauche au carrefour\u00a0: freinez tôt' }, { s: 1178, t: 'La chicane\u00a0: ralentir, c’est gagner du temps', ton: 'attention' }],
+    notes: [{ s: 200, t: 'Des bouts droits, des virages larges\u00a0: regardez loin' }, { s: 560, t: 'Gardez de l’élan\u00a0: ça monte jusqu’au carrefour' }, { s: 735, t: 'À gauche au carrefour\u00a0: freinez tôt' }, { s: 786, t: 'Juste après le virage, une chicane\u00a0: levez le pied', ton: 'attention' }, { s: 908, t: 'Une autre chicane\u00a0: ralentir, c’est gagner du temps', ton: 'attention' }, { s: 1160, t: 'À flanc de colline\u00a0: restez dans la trace' }],
     etapes: [
       { t: 'Huit cents mètres jusqu’au carrefour des Baous', pts: [{ g: 'semis', pas: 70 }, { s: 424, dit: 'Une bosse\u00a0: bien droit, les gaz réguliers', ton: 'etape' }, { g: 'semis', pas: 70 }, { p: [840, 905] }] },
-      { t: 'Une chicane\u00a0: levez le pied, trois portes décalées', pts: [{ g: 'chicane', s: 864, n: 3, pas: 13, e: 1.9, l: 3, v: 7.5 }] },
-      { t: 'Plein sud, le long du Serre', pts: [{ g: 'semis', pas: 70 }, { s: 1014, dit: 'Encore une bosse, en descente', ton: 'etape' }, { g: 'semis', pas: 70 }, { g: 'chicane', s: 1230, n: 3, pas: 13, e: -1.9, l: 3, v: 7.5 }, { g: 'semis', pas: 70 }, { s: -4 }] }
+      { t: 'Une chicane\u00a0: levez le pied, trois portes décalées', pts: [{ g: 'chicane', s: 856, n: 3, pas: 18, e: 1.6, l: 2.8, v: 6.5 }] },      /* moins écartées, on filait tout droit en couchant les six fanions ; à quinze mètres l’une de l’autre, le Grillon et le Sanglier s’y couchaient dès que l’aide baissait */
+      { t: 'Plein sud, le long du Serre', pts: [{ g: 'chicane', s: 972, n: 3, pas: 18, e: -1.6, l: 2.8, v: 7.5 }, { s: 1014, dit: 'Encore une bosse, en descente', ton: 'etape' }, { g: 'semis', pas: 70 }, { s: -4 }] }
     ],
     buts: [{ temps: true }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
@@ -346,23 +409,25 @@
     carte: 'esterel', vehicule: 'tarasque', genre: 'chrono', faute: 5, manque: true, niveau: 0.8,
     ligne: [[1182, 2344], [1604, 2106], [1591, 1954], [1698, 1798], [1629, 1616], [1747, 1459], [1606, 1294], [1517, 1123], [1481, 1033]],
     etapes: [
-      { t: 'Du Trayas au col des Monges', pts: [{ g: 'semis', pas: 75 }, { g: 'chicane', s: 262, n: 3, pas: 14, e: 1.6, l: 2.8, v: 7.5 }, { g: 'semis', pas: 75 }, { p: [1604, 2106] }] },
+      { t: 'Du Trayas au col des Monges', pts: [{ g: 'semis', pas: 75 }, { g: 'chicane', s: 454, n: 3, pas: 16, e: 1.6, l: 2.8, v: 7.5 }, { p: [1604, 2106] }] },      /* tous les seize mètres : à quatorze, sans l’aide complète, un bon joueur manquait trois portes sur six */
       { t: 'Vers la crête\u00a0: la piste serpente', pts: [{ g: 'semis', pas: 75 }, { p: [1747, 1459] }] },
-      { t: 'La crête, jusqu’à la Cadière', pts: [{ g: 'chicane', s: 1326, n: 3, pas: 14, e: -1.6, l: 2.8, v: 7.5 }, { g: 'semis', pas: 75 }, { s: -4 }] }
+      { t: 'La crête, jusqu’à la Cadière', pts: [{ g: 'chicane', s: 1326, n: 3, pas: 16, e: -1.6, l: 2.8, v: 7.5 }, { g: 'semis', pas: 75 }, { s: -4 }] }
     ],
-    notes: [{ s: 198, t: 'Une chicane\u00a0: levez le pied, trois portes décalées', ton: 'attention' }, { s: 600, t: 'Épingle à droite, puis la crête' }, { s: 765, t: 'Virage serré à gauche\u00a0: freinez en ligne' }, { s: 1040, t: 'La piste plonge\u00a0: laissez filer, sans freiner dedans' }, { s: 1256, t: 'La chicane\u00a0: ralentir, c’est gagner du temps', ton: 'attention' }, { s: 1660, t: 'Les deux cents derniers mètres' }],
+    notes: [{ s: 390, t: 'Une chicane\u00a0: levez le pied, trois portes décalées', ton: 'attention' }, { s: 600, t: 'Épingle à droite, puis la crête' }, { s: 765, t: 'Virage serré à gauche\u00a0: freinez en ligne' }, { s: 1040, t: 'La piste plonge\u00a0: laissez filer, sans freiner dedans' }, { s: 1256, t: 'La chicane\u00a0: ralentir, c’est gagner du temps', ton: 'attention' }, { s: 1660, t: 'Les deux cents derniers mètres' }],
     buts: [{ temps: true }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
 
   def('speciale-esteron', {
-    carte: 'esteron', vehicule: 'tarasque', genre: 'chrono', ciel: 'voile', faute: 5, manque: true, niveau: 0.8,
-    ligne: [[2262, 1648], [2360, 1783], [2436, 1803], [2447, 1868], [2471, 1917], [2484, 1870], [2460, 1824], '2457.5,1817 2453,1811.5 2447,1808.5 2441,1806.3', [2400, 1796], '2380,1750 2350,1715 2312,1665 2290,1642 2282,1610 2262,1575'],
+    carte: 'esteron', vehicule: 'tarasque', genre: 'chrono', ciel: 'voile', faute: 5, manque: true, niveau: 0.8, vif: { niveau: 0.8, allant: 1.4 },
+    /* la chicane est hors piste : on y a ôté les galets, comme sous la ligne elle-même */
+    sol: { degage: [[2374, 1741], [2371, 1738], [2367, 1734], [2364, 1730], [2360, 1727], [2357, 1723], [2354, 1719], [2350, 1716], [2347, 1712], [2344, 1708], [2341, 1704], [2338, 1700], [2335, 1696], [2332, 1692], [2329, 1688]].map(function (p) { return { x: p[0], z: p[1], r: 4.4 }; }) },
+    ligne: [[2262, 1648], [2283.7, 1671.3], '2286.7,1674.3 2289.5,1677.2 2292.2,1680.3 2294.4,1683.6 2296.5,1687 2298.5,1690.5 2300.4,1694 2302,1697.7 2303.3,1701.6 2304.3,1705.6 2305.6,1709.4', [2360, 1783], [2436, 1803], [2447, 1868], [2471, 1917], [2484, 1870], [2460, 1824], '2457.5,1817 2453,1811.5 2447,1808.5 2441,1806.3',      /* sur la rampe, la trace longe un ressaut de soixante centimètres : on passe trois mètres à gauche, à plat */ [2400, 1796], '2380,1750 2350,1715 2312,1665 2290,1642 2282,1610 2262,1575'],
     etapes: [
       { t: 'La rampe, puis le gué sans lever le pied', pts: [{ g: 'semis', pas: 60 }, { p: [2446, 1807] }] },
       { t: 'Le tour du banc, et retour par le gué', pts: [{ g: 'semis', pas: 60 }, { p: [2422, 1800], dans: 400 }] },
-      { t: 'Par les galets jusqu’au grand banc de sable', pts: [{ g: 'semis', pas: 55, l: 5.5 }, { g: 'chicane', s: 664, n: 4, pas: 13, e: 2.2, l: 3.4, v: 7.5 }, { g: 'semis', pas: 55, l: 5.5 }, { s: -3, l: 5.5 }] }
+      { t: 'Par les galets jusqu’au grand banc de sable', pts: [{ g: 'semis', pas: 55, l: 5.5 }, { g: 'chicane', s: 655, n: 4, pas: 16, e: 2.2, l: 3.4, v: 7 }, { g: 'semis', pas: 55, l: 5.5 }, { s: -3, l: 5.5 }] }      /* ici, pas ailleurs : dix mètres plus tôt, un talus à droite ; et à seize mètres l’une de l’autre : à treize, on en manquait une */
     ],
-    notes: [{ s: 325, t: 'L’épingle est au bout du banc\u00a0: large, et tôt' }, { s: 608, t: 'Une chicane\u00a0: levez le pied, quatre portes décalées', ton: 'attention' }],
+    notes: [{ s: 325, t: 'L’épingle est au bout du banc\u00a0: large, et tôt' }, { s: 598, t: 'Une chicane\u00a0: levez le pied, quatre portes décalées', ton: 'attention' }],
     buts: [{ temps: true }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
 
@@ -370,16 +435,16 @@
     carte: 'esterel', vehicule: 'sauterelle', genre: 'course', compte: 3, saute: true, niveau: 0.85,
     ligne: [[505, 770], [600, 870], [651, 1291], [690, 1420], [770, 1275], [750, 807], [560, 846]],
     rivaux: [
-      { nom: 'Malo', id: 'sauterelle', couleur: '#c8462b', s: 170, e: 0.7, niveau: 0.25, allant: 0.75 },
-      { nom: 'Inès', id: 'sauterelle', couleur: '#2f6f9e', s: 95, e: -0.7, niveau: 0.45, allant: 0.81 },
-      { nom: 'Bastien', id: 'sauterelle', couleur: '#d8a021', s: 35, e: -0.7, niveau: 0.65, allant: 0.87 }
+      { nom: 'Malo', id: 'sauterelle', couleur: '#c8462b', s: 140, e: 0.7, niveau: 0.25, allant: 0.66, fond: 0.88 },
+      { nom: 'Inès', id: 'sauterelle', couleur: '#2f6f9e', s: 85, e: -0.7, niveau: 0.45, allant: 0.7, fond: 0.93 },
+      { nom: 'Bastien', id: 'sauterelle', couleur: '#d8a021', s: 35, e: -0.7, niveau: 0.65, allant: 0.7, fond: 0.97 }
     ],
     etapes: [
       { t: 'Par le Pont Sarrazin, puis le vallon', pts: [{ g: 'semis', pas: 90 }, { p: [690, 1420] }] },
       { t: 'Remontez par la Rague', pts: [{ g: 'semis', pas: 90 }, { p: [750, 807] }] },
       { t: 'La descente en épingles, et l’arrivée', pts: [{ g: 'semis', pas: 70 }, { s: -22 }] }
     ],
-    notes: [{ s: 330, t: 'Le Pont Sarrazin\u00a0: quatre cents mètres tout droit, à fond' }, { s: 752, t: 'Épingle à gauche\u00a0: freinez en ligne' }, { s: 1003, t: 'Deux virages serrés, à gauche' }, { s: 1325, t: 'La piste se resserre\u00a0: patience avant de doubler' }, { s: 1706, t: 'Ça secoue, et le talus est à gauche\u00a0: serrez à droite', ton: 'attention' }],
+    notes: [{ s: 330, t: 'Le Pont Sarrazin\u00a0: tout droit, mais gardez de quoi freiner' }, { s: 752, t: 'Épingle à gauche\u00a0: freinez en ligne' }, { s: 1003, t: 'Deux virages serrés, à gauche' }, { s: 1325, t: 'La piste se resserre\u00a0: patience avant de doubler' }, { s: 1706, t: 'Ça secoue, et le talus est à gauche\u00a0: serrez à droite', ton: 'attention' }],
     conduite: [{ s: 1555, v: 7, e: 0.3 }, { s: 1600, v: 99, e: 0 }, { s: 1722, v: 5, e: 0.3 }, { s: 1755, v: 4, e: 0.4 }, { s: 1795, v: 99, e: 0 }],      /* à flanc, le vide à gauche */
     buts: [{ t: 'Finir premier', test: function (M, fin) { return fin ? M.place === 1 : null; } }, { t: 'Ne toucher personne', max: ['contacts', 0] }]
   });
@@ -395,20 +460,20 @@
       { t: 'Au bord de la route, un buggy attend de l’aide', vers: 'autre', pts: [{ s: 79, g: 'arret', r: 3, d: 0.5 }] },
       { t: 'On vous accroche par l’arrière. Tendez le câble doucement', attend: function (M) { return M.n.crochet > 0 && abs(M.autre.v.vitesse) > 0.6; } },      /* jusqu’à ce qu’il suive */
       { t: 'Emmenez-le vers la ferme du Plan, sans à-coup', pts: [{ s: 112, l: 5 }, { s: 148, l: 5 }] },
-      { t: 'Ça descend\u00a0: au pas, il ne faut pas qu’il vous rattrape', pts: [{ s: 168, l: 5 }, { s: 188, l: 5 }, { g: 'semis', pas: 60, l: 5 }, { s: 262, l: 4.6 }] },
+      { t: 'Ça descend\u00a0: au pas, et gardez le câble tendu', pts: [{ s: 168, l: 5 }, { s: 188, l: 5 }, { g: 'semis', pas: 60, l: 5 }, { s: 262, l: 4.6 }] },
       { t: 'La route plonge\u00a0: passez en courte, le moteur retient', pts: [{ s: 288, l: 5 }, { s: 312, l: 5 }] },
       { t: 'À droite dans le pré\u00a0: large, il coupe derrière vous', pts: [{ s: 326, l: 5 }] },
       { t: 'Le Plan\u00a0: arrêtez-vous au plat, sous la ferme', pts: [{ s: -4, g: 'arret', r: 4, d: 0.8 }] }
     ],
     notes: [{ s: 196, t: 'Suivez la route, au-dessus des prés de la ferme' }],
-    conduite: [{ s: 48, e: -1 }, { s: 74, e: 0 }, { s: 148, v: 1.7 }, { s: 186, v: 3 }, { s: 258, v: 1, t: 'L' }, { s: 318, v: 1.4 }],
+    conduite: [{ s: 48, e: -1 }, { s: 74, e: 0 }, { s: 148, v: 2.05 }, { s: 186, v: 3.7 }, { s: 258, v: 1.25, t: 'L' }, { s: 318, v: 1.75 }],
     remorque: remorquer, reprise: reprendreRemorque,
     buts: [{ t: 'Sans à-coup sur le câble', max: ['accoups', 0] }, { temps: true }]
   });
 
   def('berger', {
     carte: 'barnabe', vehicule: 'sanglier', genre: 'secours', ciel: 'brume', allure: 4,
-    charge: { genre: 'foin', kg: 66, n: 3 },
+    charge: { genre: 'foin', kg: 66, n: 3, rien: 'Plus une botte à livrer' },
     ligne: [[470, 2097], [380, 2079.5], '376,2077.5 373.5,2074 372,2070 371.5,2066 370.5,2062 370.5,2058 369.8,2054 370.5,2050 373,2046 374.7,2042 376.3,2038 377,2034 377.7,2030 379.5,2026 382.5,2022.5 386.5,2019.7 389.5,2016 392,2012 392.5,2008 391.7,2004 391.7,2000 393,1996 393,1988 391.5,1980 391,1976 391,1968 392.5,1964 395,1960 396,1956 396,1936 396,1932 394,1928 391.5,1924'],
     etapes: [
       { t: 'Trois bottes à l’arrière\u00a0: longez le champ, en douceur', pts: [{ p: [420, 2089] }, { p: [370.7, 2063], l: 4.5 }] },
@@ -420,8 +485,8 @@
   });
 
   def('citerne', {
-    carte: 'esterel', vehicule: 'tarasque', genre: 'secours', ciel: 'voile', saute: true, allure: 7, doux: 0.7, niveau: 0.1, allant: 0.72,
-    charge: { genre: 'eau', kg: 225, n: 200, bac: { max: 330, L: 1.05, l: 0.95 } },
+    carte: 'esterel', vehicule: 'tarasque', genre: 'secours', ciel: 'voile', saute: true, allure: 7, doux: 0.7, niveau: 0.1, allant: 0.72, vif: { allure: 1.1, niveau: 0.1, allant: 0.72 },      /* plus vite dans les virages, l’eau s’en va */
+    charge: { genre: 'eau', kg: 225, n: 200, bac: { max: 330, L: 1.05, l: 0.95 }, rien: 'La citerne arrive vide' },
     ligne: [[1002, 445], [939, 533], [1113, 1086], [1365, 1246]],
     etapes: [
       { t: 'La benne est pleine\u00a0: partez en douceur', pts: [{ g: 'semis', pas: 100 }, { p: [1113, 1086] }] },
@@ -434,7 +499,7 @@
   /* huit renvois d’eau en travers de la piste, comme en ont les vraies pistes en pente : à quinze à l’heure on les arrondit, à trente on décolle, et le colis avec */
   def('colis', {
     carte: 'barnabe', vehicule: 'sauterelle', genre: 'secours', saute: true, allure: 9,
-    charge: { genre: 'colis', kg: 6, n: 1, supporte: 0.92 },
+    charge: { genre: 'colis', kg: 6, n: 1, supporte: 0.92, rien: 'Le colis arrive en miettes' },
     ligne: [[2433, 1153], [1765, 1260]],
     objets: [234, 258, 282, 450, 586, 604, 692, 712].map(function (s) { return { genre: 'table', s: s, a: s > 650 ? 4.6 : 3.4, b: 0.28, c: 1.3, plat: 0.5, nature: 6 }; }),
     conduite: [{ s: 220, v: 3.8 }, { s: 286, v: 99 }, { s: 436, v: 3.8 }, { s: 454, v: 99 }, { s: 572, v: 3.8 }, { s: 608, v: 99 }, { s: 678, v: 3.8 }, { s: 716, v: 99 }],
@@ -447,7 +512,7 @@
       { s: 420, t: 'Encore une bosse\u00a0: levez le pied avant, jamais dessus' }, { s: 556, t: 'Deux bosses, coup sur coup', ton: 'etape' }, { s: 660, t: 'Les deux dernières, dans la descente', ton: 'etape' },
       { s: 724, t: 'Virage serré à droite\u00a0: tout en douceur' }, { s: 880, t: 'Les maisons du hameau\u00a0: presque arrivé' }
     ],
-    buts: [{ t: 'Colis intact', test: function (M, fin) { return M.charge.sante < 0.98 ? false : fin ? true : null; } }, { temps: true }]
+    buts: [{ t: 'Colis intact', test: function (M, fin) { return M.charge.sante < 0.95 ? false : fin ? true : null; } }, { temps: true }]
   });
 
   /* ---------------------------------------------------------------- trial : cinq secondes par faute, quoi qu’il arrive on continue */
@@ -466,11 +531,11 @@
     ligne: [[2450, 1842], '2452,1848 2454,1852.5 2457,1855.8 2460.3,1856.8 2464,1857.2 2468,1858.8 2471.6,1861.6 2473,1866 2472.4,1871 2467,1875 2459,1873.5 2453.5,1879 2456,1886 2463,1888.5 2469,1884 2473,1878.6 2477,1875.6 2484,1875'],
     objets: [
       { forme: 'arrondie', s: 12, e: -2.1, cap: 30, a: 1.5, b: 0.95, c: 1.5, nature: 4, dy: -0.12 }, { forme: 'usee', s: 12.5, e: 2.2, cap: 80, a: 2.0, b: 0.90, c: 1.2, nature: 4, dy: -0.12 },
-      { genre: 'rondin', s: 26.6, e: 0.2, cap: -8, a: 3.8, b: 0.12, dy: -0.03 },
+      { genre: 'rondin', s: 26.6, e: 0.2, cap: -8, a: 3.8, b: 0.10, dy: -0.03 },
       { forme: 'usee', s: 29, e: 1.7, cap: 10, a: 1.7, b: 0.75, c: 1.2, nature: 4, dy: -0.12 }, { forme: 'arrondie', s: 33, e: -1.8, cap: 140, a: 1.6, b: 0.85, c: 1.5, nature: 4, dy: -0.12 },
       { forme: 'dalle', s: 43, e: -0.6, cap: 15, a: 2.1, b: 0.24, c: 1.7, nature: 4, dy: -0.04 }, { forme: 'dalle', s: 44.6, e: 0.65, cap: 190, a: 2.1, b: 0.22, c: 1.7, nature: 4, dy: -0.04 },
       { forme: 'arrondie', s: 55, e: 1.8, cap: 60, a: 1.5, b: 0.8, c: 1.4, nature: 4, dy: -0.12 }, { forme: 'usee', s: 60, e: -1.8, cap: 100, a: 1.9, b: 0.8, c: 1.2, nature: 4, dy: -0.12 },
-      { genre: 'rondin', s: 69, e: 0.1, cap: 10, a: 3.8, b: 0.13, dy: -0.03 }, { genre: 'rondin', s: 70.6, e: -0.2, cap: -7, a: 3.4, b: 0.10, dy: -0.03 }
+      { genre: 'rondin', s: 69, e: 0.1, cap: 10, a: 3.8, b: 0.13, dy: -0.03 }, { genre: 'rondin', s: 71.6, e: -0.2, cap: -7, a: 3.4, b: 0.10, dy: -0.03 }
     ],
     notes: [{ s: 22, t: 'Un rondin entre deux blocs\u00a0: bien en face' }, { s: 63, t: 'Deux rondins de suite\u00a0: gardez l’élan' }],
     etapes: [{ t: 'Sept portes entre les blocs\u00a0: au ralenti', pts: [{ s: 12, l: 2.8 }, { s: 22.8, l: 2.8 }, { s: 36, l: 2.8 }, { s: 47, l: 2.8 }, { s: 57.5, l: 2.8 }, { s: 74, l: 2.8 }, { s: -2, l: 2.8 }] }],
@@ -481,8 +546,8 @@
     carte: 'barnabe', vehicule: 'sanglier', genre: 'trial', manque: true, ciel: 'voile', faute: 5, allure: 1.7, couloir: 4.5, gamme: 'L', mode: 'bloque',
     ligne: [[742, 1284], '734,1283.5 730,1284 722,1284 718,1285 714,1285.5 706,1285.5 702,1284.5 698,1282.5 694,1282 691.5,1286 693,1290 695,1294 694.5,1298 694.5,1306 696.5,1310 698.5,1314 700,1318 701.5,1322 704.5,1325 707.5,1328 711.5,1331'],
     conduite: [{ s: 0, m: 'bloque', t: 'L' }],
-    notes: [{ s: 14, t: 'La dalle monte\u00a0: une roue va se lever, gardez l’allure' }, { s: 76, t: 'Ça descend en penchant\u00a0: braquez un peu vers le haut' }],
-    etapes: [{ t: 'Sept portes dans les dalles\u00a0: lisez loin', pts: [{ p: [718, 1285], l: 2.8 }, { p: [702, 1284.5], l: 2.8 }, { p: [692.7, 1289], l: 2.8 }, { p: [694.5, 1302], l: 2.8 }, { p: [698.5, 1314], l: 2.8 }, { p: [703, 1323.5], l: 2.8 }, { s: -2, l: 2.8 }] }],
+    notes: [{ s: 14, t: 'La dalle monte\u00a0: une roue va se lever, gardez l’allure' }, { s: 76, t: 'Ça descend en penchant\u00a0: braquez un peu vers le haut' }],      /* la première porte est au milieu de la dalle : arrêté là, on n’en repart pas ; on reprend donc à son pied */
+    etapes: [{ t: 'Sept portes dans les dalles\u00a0: lisez loin', pts: [{ p: [718, 1285], l: 2.8, rep: [726, 1284, 271] }, { p: [702, 1284.5], l: 2.8 }, { p: [694, 1291.8], l: 3.2 }, { p: [694.5, 1302], l: 2.8 }, { p: [698.5, 1314], l: 2.8 }, { p: [703, 1323.5], l: 2.8 }, { s: -2, l: 2.8 }] }],
     buts: [{ t: 'Cinq fautes au plus', max: ['fautes', 5] }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
 
@@ -499,7 +564,7 @@
     ],
     conduite: [{ s: 0, m: 'bloque', t: 'L' }],
     notes: [{ s: 46, t: 'Entre deux blocs\u00a0: visez avec la roue avant' }],
-    etapes: [{ t: 'Six portes sur le rocher rouge\u00a0: montez en face', pts: [{ s: 11, l: 2.9 }, { p: [1549.6, 2176.7], l: 3 }, { s: 33, l: 2.9 }, { s: 52.5, l: 2.9 }, { s: 70, l: 3 }, { s: -1.5, l: 3 }] }],
+    etapes: [{ t: 'Six portes sur le rocher rouge\u00a0: montez en face', pts: [{ s: 11, l: 2.9 }, { p: [1549.6, 2176.7], l: 3 }, { s: 33, e: -0.1, l: 3.1 }, { s: 52.5, l: 2.9 }, { s: 70, l: 3 }, { s: -1.5, l: 3 }] }],
     buts: [{ t: 'Cinq fautes au plus', max: ['fautes', 5] }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
 
@@ -507,9 +572,9 @@
     carte: 'barnabe', vehicule: 'tarasque', genre: 'trial', manque: true, faute: 5, allure: 1.9, couloir: 5, gamme: 'L', mode: 'bloque',
     ligne: [[2043, 682], '2051,678 2059,674 2067,670 2074,663.5 2073.5,655.5 2067.5,649.5 2063,643 2055,648 2048.5,646 2048.5,638 2049,630 2057,630 2065,632.5 2073,630 2081,633.5 2084.5,641.5 2090,649.5 2091.5,657.5 2090.5,665.5 2085,672.5 2079,678.5 2072,684 2064,686 2056,690'],
     objets: [
-      { forme: 'usee', s: 25.5, e: 0.8, cap: 90, a: 1.7, b: 0.5, c: 1.2, nature: 0, dy: -0.06 }, { forme: 'usee', s: 27.8, e: -0.8, cap: 270, a: 1.7, b: 0.5, c: 1.2, nature: 0, dy: -0.06 },
-      { forme: 'dalle', s: 100, e: 0, cap: 3, a: 2.6, b: 0.40, c: 1.7, nature: 0, dy: -0.03 }, { forme: 'dalle', s: 103.4, e: 0.1, cap: 184, a: 2.6, b: 0.46, c: 1.7, nature: 0, dy: -0.03 },
-      { forme: 'usee', s: 178, e: -0.8, cap: 80, a: 1.7, b: 0.55, c: 1.2, nature: 0, dy: -0.06 }, { forme: 'usee', s: 194, e: 0.8, cap: 95, a: 1.7, b: 0.42, c: 1.2, nature: 0, dy: -0.06 }
+      { forme: 'usee', s: 25.5, e: 1.0, cap: 90, a: 1.7, b: 0.44, c: 1.2, nature: 0, dy: -0.06 }, { forme: 'usee', s: 27.8, e: -1.0, cap: 270, a: 1.7, b: 0.44, c: 1.2, nature: 0, dy: -0.06 },
+      { forme: 'dalle', s: 100, e: 0, cap: 3, a: 3.6, b: 0.40, c: 1.7, nature: 0, dy: -0.03 }, { forme: 'dalle', s: 103.4, e: -0.35, cap: 184, a: 3.6, b: 0.42, c: 1.7, nature: 0, dy: -0.03 },
+      { forme: 'usee', s: 178, e: -1.15, cap: 80, a: 1.5, b: 0.5, c: 1.2, nature: 0, dy: -0.06 }, { forme: 'usee', s: 194, e: 0.8, cap: 95, a: 1.7, b: 0.42, c: 1.2, nature: 0, dy: -0.06 }
     ],
     notes: [
       { s: 20, t: 'Deux blocs décalés\u00a0: ça va pencher d’un coup' }, { s: 94, t: 'Deux marches à descendre\u00a0: au pas, sur le moteur' },
@@ -517,8 +582,8 @@
     ],
     conduite: [{ s: 0, m: 'bloque', t: 'L' }],
     etapes: [
-      { t: 'Entrez dans le chaos, au pas', pts: [{ p: [2059, 674], l: 3 }, { p: [2074, 663.5], l: 3 }, { p: [2067.5, 649.5], l: 3 }, { p: [2055, 648], l: 3 }] },
-      { t: 'La moitié est faite. Le plus raide arrive', pts: [{ p: [2049, 630], l: 3 }, { p: [2065, 632.5], l: 3 }, { p: [2084.5, 641.5], l: 3 }, { p: [2090.5, 665.5], l: 3 }, { p: [2079, 678.5], l: 3 }, { s: -2, l: 3 }] }
+      { t: 'Entrez dans le chaos, au pas', pts: [{ p: [2059, 674], l: 3.3 }, { p: [2074, 663.5], l: 3.3 }, { p: [2067.5, 649.5], l: 3.3 }, { p: [2055, 648], l: 3.3 }] },
+      { t: 'La moitié est faite. Le plus raide arrive', pts: [{ p: [2048.5, 637.5], l: 3.3 }, { p: [2065, 632.5], l: 3.3 }, { p: [2084.5, 641.5], l: 3.3 }, { p: [2090.5, 665.5], l: 3.3 }, { p: [2079, 678.5], l: 3.3 }, { s: -2, l: 3.3 }] }
     ],
     buts: [{ t: 'Cinq fautes au plus', max: ['fautes', 5] }, { t: 'Aucune faute', max: ['fautes', 0] }]
   });
@@ -541,11 +606,14 @@
     /* un bon conducteur de remorquée garde le câble tendu : un peu de frein dès qu’il mollit, davantage s’il rattrape celui qui le tire */
     a.frein = borne((a.frein || 0) + borne((300 - f) / 300, -2.5, 1) * 0.30 * dt, 0, 0.22); o.freins = borne((v.vitesse < 0.12 && w.vitesse < 0.12 ? (f > 450 ? 0 : 0.5) : a.frein) + 0.7 * max(0, e - 0.05), 0, 0.9);
     /* un à-coup : le câble claque */
-    M.n.force = max(f, (M.n.force || 0) - 6000 * dt); if (f > 5200) { if (!(M.n.sec > 0)) { M.n.accoups++; M.message('Le câble a claqué\u00a0: plus doucement', 'attention', 3); } M.n.sec = 1.2; } else M.n.sec = (M.n.sec || 0) - dt;
+    M.n.force = max(f, (M.n.force || 0) - 6000 * dt); if (f > 5200) { if (!(M.n.sec > 0)) { M.n.accoups++; M.message('Le câble a claqué\u00a0: tendez-le au pas, puis tirez', 'attention', 3); } M.n.sec = 1.2; } else M.n.sec = (M.n.sec || 0) - dt;
   }
+  /* reposés ensemble : lui derrière nous, dans nos traces, tourné vers nous, et le câble presque tendu */
   function reprendreRemorque(M, v, S) {
-    var a = M.autre, Q = GG.sim.quadPhysique, c = v.cap * RAD; if (!a.v || !M.n.crochet) return;
-    Q.decrocher(a.v); Q.replacer(a.v, { x: v.x - sin(c) * 6.2, z: v.z + cos(c) * 6.2, cap: v.cap, vitesse: 0 }); if (a.fenetre) a.fenetre.suivre(a.v.x, a.v.z, 1e9, 0, 0); Q.accrocher(a.v, { vehicule: v });
+    var a = M.autre, Q = GG.sim.quadPhysique, L = M.ligne, o, c, e, x, z; if (!a.v || !M.n.crochet) return;
+    o = L.en(M.avance, {}); c = o.cap * RAD; e = borne((v.x - o.x) * cos(c) + (v.z - o.z) * sin(c), -1.2, 1.2);
+    L.en(M.avance - 6.2, o); c = o.cap * RAD; x = o.x + cos(c) * e; z = o.z + sin(c) * e; a.frein = 0; M.n.force = 0; M.n.sec = 0;
+    Q.decrocher(a.v); if (a.fenetre) a.fenetre.suivre(x, z, 1e9, 0, 0); Q.replacer(a.v, { x: x, z: z, cap: capVers(v.x - x, v.z - z), vitesse: 0 }); Q.accrocher(a.v, { vehicule: v });
   }
   /* ================================================================== 2. la géométrie : pistes, carrefours, lignes */
 
@@ -735,7 +803,7 @@
   function pointDeReprise(S, L, P) {
     var s, best = 1e9, bs = P.s, o = {}, c, a, b, e, r = P.def.rep;
     if (r) return { x: S.x0 + r[0], z: S.z0 + r[1], cap: r[2], s: P.s };
-    for (s = P.s; s <= min(L.long, P.s + 6); s += 1) {
+    for (s = P.s; s <= min(nb(P.max, L.long), P.s + 6); s += 1) {
       L.en(s, o); c = o.cap * RAD;
       a = S.base(o.x + cos(c), o.z + sin(c)) - S.base(o.x - cos(c), o.z - sin(c)); b = S.base(o.x + sin(c) * 1.2, o.z - cos(c) * 1.2) - S.base(o.x - sin(c) * 1.2, o.z + cos(c) * 1.2);
       e = S.eau(o.x, o.z); e = abs(a) * 1.4 + abs(b) + (s - P.s) * 0.02 + (e > -1e8 && e - S.base(o.x, o.z) > 0.2 ? 2 : 0) + S.troncs(o.x, o.z, 0.8, TR) * 3;
@@ -774,6 +842,7 @@
       T.push({ genre: t.forme ? (k < 0 ? 'dome' : 'forme') : t.genre, x: o.x, y: S.hauteur(o.x, o.z, L ? L.haut : undefined) + nb(t.dy, 0), z: o.z, cap: (c % 360 + 360) % 360, a: t.a, b: t.b, c: t.c, forme: k, nature: t.nature });
     }
     for (i = 0; i < T.length; i++) poses.push(S.poser(T[i]));
+    return T;
   }
 
   /* ================================================================== 4. ce que l’on porte : foin, eau, colis fragile */
@@ -831,6 +900,8 @@
       }
       return dit;
     };
+    C.vide = function () { return d.genre === 'eau' ? C.n < 0.1 * C.plein : d.genre === 'foin' ? !C.n : C.sante < 0.05; };      /* plus rien qui vaille d’être livré */
+    C.neuve = function () { C.rendre({ n: d.n, kg: d.kg, sante: 1, tombees: [], glisse: 0 }); };
     C.garder = function () { return { n: C.n, kg: C.kg, sante: C.sante, tombees: C.tombees.slice(), glisse: glisse }; };
     C.rendre = function (g) { C.n = g.n; C.kg = g.kg; C.sante = g.sante; C.tombees = g.tombees.slice(); glisse = g.glisse; neuf = true; ax = az = wx = wz = choc = pic = 0; };
     return C;
@@ -895,7 +966,7 @@
    */
   function conducteur(S, L, id, o) {
     o = o || {};
-    var F = GG.sim.quadPhysique.VEHICULES[id], Fl = F.gabarit.L, Fg = F.gabarit.l, E = F.essieux[1] - F.essieux[0], B = F.braquage * RAD, p = {}, C = { rang: nb(o.niveau, 0.6), s: nb(o.s, 0), ecart: nb(o.ecart, 0), V: o.V || allures(S, L, id, nb(o.niveau, 0.6), o.plafond, o.allant), cumul: 0.1, but: 0, err: 0, vit: 0, elan: 0, cote: 0, suivi: 0, courtois: !!o.courtois, doux: nb(o.doux, 0), pied: 0, frein: 0, prise: 0 };
+    var F = GG.sim.quadPhysique.VEHICULES[id], Fl = F.gabarit.L, Fg = F.gabarit.l, E = F.essieux[1] - F.essieux[0], B = F.braquage * RAD, p = {}, C = { rang: nb(o.niveau, 0.6), s: nb(o.s, 0), ecart: nb(o.ecart, 0), V: o.V || allures(S, L, id, nb(o.niveau, 0.6), o.plafond, o.allant), cumul: 0.1, but: 0, err: 0, vit: 0, elan: 0, cote: 0, suivi: 0, courtois: !!o.courtois, doux: nb(o.doux, 0), pied: 0, frein: 0, prise: 0, part: 1 };      /* part : ce qu’il prend, en ce moment, de l’allure que donne V */
     /* de l’angle de roue voulu à la place du guidon : la conversion inverse de l’aide à la conduite */
     C.volant = function (a, vit) { var x = min(B, atan(E * 0.45 * G / (vit * vit + 0.8)) + 3.2 * RAD * lisse(2, 8, abs(vit))); return borne((a < 0 ? -1 : 1) * pow(min(1, abs(a) / x), 0.8), -1, 1); };
     C.viser = function (v, x, z) { var e = cap180(capVers(x - v.x, z - v.z) - v.cap), d = max(1.2, sqrt((x - v.x) * (x - v.x) + (z - v.z) * (z - v.z))); C.err = e; return C.volant(atan2(2 * E * sin(borne(e, -90, 90) * RAD), d), v.vitesse); };
@@ -910,7 +981,7 @@
         j.gaz = C.pied; j.freins = C.frein;
         if (v.vitesse > 1) C.prise = 0;
         if (but > 0.3 && v.vitesse < 0.12) {                                 /* en côte, on ne lâche le frein que lorsqu’elle tire */
-          if (v.vitesse < -0.06 && j.freins < 0.5) C.prise = C.pied + 0.10;
+          if (v.vitesse < -0.06 && j.freins < 0.5) C.prise = min(0.7, C.pied + 0.10);      /* jamais plus que ce que donne le pied, sans quoi il garderait les deux pédales pour toujours */
           if (C.pied < max(C.prise, 0.12 + 3 * max(0, sin(v.tangage * RAD)))) { j.freins = 0.7; C.pied += 0.25 * dt; }
         }
         return q;
@@ -930,7 +1001,7 @@
      */
     function cote(v, s) { L.en(s, p); var k = p.cap * RAD; return (v.x - p.x) * cos(k) + (v.z - p.z) * sin(k); }      /* à combien de mètres à droite de la ligne */
     C.doubler = function (v, autres, ou, dt) {
-      var vit = max(0, v.vitesse), i, b, u, q, e = cote(v, C.s), l = false, k = false, d = 99, eb = 0, vb = 0, mg = 9, md = 9, bg = 9, bd = 9, but = ou, suivi = false, droit = true, g = Fl + 0.5, r = 99;
+      var vit = max(0, v.vitesse), i, b, u, q, e = cote(v, C.s), l = false, k = false, d = 99, eb = 0, vb = 0, mg = 9, md = 9, bg = 9, bd = 9, but = ou, suivi = false, droit = true, epingle = false, g = Fl + 0.5, r = 99;
       C.attend = false; if (!L.bg) bords(S, L);
       for (i = 0; i < autres.length; i++) {
         b = autres[i]; if (!b.v || b.v === v) continue;
@@ -938,7 +1009,11 @@
         q = cote(b.v, b.s); if (abs(q) > (p.w > 0 ? p.w : 2.5) + 1.2) continue;      /* sorti de la piste : il ne gêne personne, et l’on ne le suit pas */
         if (u < 0.6 && !(b.C && b.C.rang < C.rang)) suivi = true; if (u > -3.4 && u < d) { d = u; eb = q; vb = b.v.vitesse; }      /* passée d’une longueur et demie, pas avant : on ne se rabat pas sur elle */
       }
-      for (i = 0; i <= 6 + 1.4 * vit; i += 3) { L.en(C.s + i, p); if (i < 13) { q = floor(p.s); mg = min(mg, p.w > 0 ? p.w : 2.5); bg = min(bg, L.bg[q]); bd = min(bd, L.bd[q]); } if (abs(p.k) * vit * vit > 2.6 || abs(p.k) > 0.11) droit = false; }      /* jamais dans une épingle */
+      for (i = -3; i <= max(15, 6 + 1.4 * vit); i += 3) {                      /* jamais dans une épingle, ni juste avant : on n’y tient pas à deux de front, et l’on s’y emmêlerait */
+        L.en(C.s + i, p); if (i >= 0 && i < 13) { q = floor(p.s); mg = min(mg, p.w > 0 ? p.w : 2.5); bg = min(bg, L.bg[q]); bd = min(bd, L.bd[q]); }
+        if (abs(p.k) > 0.11) epingle = true; else if (i >= 0 && i <= 6 + 1.4 * vit && abs(p.k) * vit * vit > 2.6) droit = false;
+      }
+      if (epingle) { droit = suivi = false; if (C.suivi > 0) C.suivi = 0; }
       md = max(0.15, mg - Fl / 2 - 0.05); mg = min(md, max(0.15, bg)); md = min(md, max(0.15, bd)); bg = max(mg, bg); bd = max(md, bd);      /* mg, md : en restant sur la piste ; bg, bd : le bas-côté compris */
       q = min(bd, max(md, g + 0.3 - mg));                                      /* là où il se range : de quoi laisser passer une machine à sa gauche */
       C.suivi = !C.courtois ? 0 : suivi ? C.suivi + dt : C.suivi > 0 ? max(0, C.suivi - 2 * dt) : min(0, C.suivi + dt); if (C.suivi > 7) C.suivi = -4;      /* il ne passe pas ? tant pis, on repart */
@@ -950,7 +1025,9 @@
         but = C.cote ? eb + C.cote * (g + 0.2) : C.courtois ? md : 0;
       }
       C.ecart += borne(borne(but, -bg, bd) - C.ecart, -1.4 * dt, 1.4 * dt);      /* sans coup de volant : lancé en travers, on finit dans le talus d’en face */
-      if (d < 90 && d > 0.6 && (!C.cote || abs(eb - e) < g - 0.15)) r = max(0, vb + 0.7 * (d - Fg - 1 - 0.2 * vit)); C.attend = r < 0.8;
+      if (d < 90 && d > 0.6 && (!C.cote || abs(eb - e) < g - 0.15)) r = max(0, vb + 0.7 * (d - Fg - 1 - 0.2 * vit));
+      if (epingle && d > 0 && d < 2.6) r = min(r, max(0, 0.6 * vb));           /* de front à l’entrée d’une épingle : le dernier des deux laisse passer l’autre */
+      C.attend = r < 0.8;
       if (C.suivi > 1 && q + mg > g) r = min(r, max(2.6, 0.55 * C.but));
       return r;
     };
@@ -961,7 +1038,7 @@
       L.en(C.s, p); c = p.cap * RAD; k = (v.x - p.x) * cos(c) + (v.z - p.z) * sin(c) - C.ecart;      /* de combien on est à droite de là où l’on voudrait être : en dévers, on vise au-dessus */
       L.en(C.s + d, p); c = p.cap * RAD; k = C.ecart - borne(0.8 * k, -0.9, 0.9); j.direction = C.viser(v, p.x + cos(c) * k, p.z + sin(c) * k);
       d = min(L.n - 1, floor(C.s + 0.2 * vit)); c = C.V[d]; for (k = min(L.n - 1, floor(C.s + 0.7 * vit)); k > d; k--) c = min(c, C.V[k]); if (abs(C.err) > 28) c = min(c, 3.2);
-      C.gaz(v, j, min(c, nb(plafond, 99)), dt);
+      C.gaz(v, j, min(max(min(c, 1.5), c * C.part), nb(plafond, 99)), dt);
       j.arriere = false;
       return j;
     };
@@ -994,24 +1071,23 @@
   }
   /* l’étoile de temps : 1,3 fois le temps du conducteur simulé, 1,15 sur les spéciales, arrondi à la dizaine de secondes ; et ce qu’on en dit */
   function argent(id) { return TEMPS[id] ? ceil(TEMPS[id] * (DEFS[id].genre === 'chrono' ? 0.115 : 0.13)) * 10 : 0; }
-  /* là où le temps compte : une étoile de temps, une spéciale, une zone. Ailleurs, pas de chrono à l’écran */
+  /* là où le temps compte : une étoile de temps, une spéciale, une zone. Ailleurs, pas de chrono à l’écran, et pas de temps d’or */
   function chronometre(D) { return D.genre === 'chrono' || D.genre === 'trial' || D.buts.some(function (b) { return b.temps; }); }
   function texteBut(id, b) {
-    if (b.t) return b.t;
-    var s = argent(id), m = floor(s / 60); s -= m * 60;
-    return 'En moins de ' + (m ? m + (s ? '\u00a0min\u00a0' + s : m > 1 ? ' minutes' : ' minute') : s + ' secondes');
+    var s = argent(id), m = floor(s / 60); s -= m * 60; s = m ? m + (s ? '\u00a0min\u00a0' + s : m > 1 ? ' minutes' : ' minute') : s + ' secondes';
+    return b.t ? b.t.replace('%', s) : 'En moins de ' + s;
   }
   function creer(qui, S, o) {
     o = o || {};
     var li = qui && typeof qui === 'object' ? qui.libre || qui : null, D = li ? (li.parcours && li.jeu !== 'balade' ? DEFS[li.parcours] : BALADE) : DEFS[qui];
     if (!D || D.carte && D.carte !== S.id) return null;
     var id = o.vehicule || li && li.vehicule || D.vehicule || 'sanglier', F = GG.sim.quadPhysique.VEHICULES[id], FL = F.gabarit.L / 2, Fl = F.gabarit.l / 2, P = [], L = null, i, j, k, e, p, q, s, x, z;
-    var poses = [], fins = [], px = 0, pz = 0, neuf = true, horloge = 0, tHors = 0, tPiste = 0, tArret = 0, tRecul = 0, dRecul = 0, enRecul = false, tRacle = 0, tLeve = 0, tChoc = 0, tChute = 0, tDuree = 0, tEtape = 0, tLoin = 0, tOubli = 0, dehors = false, immobile = false, PI = {}, PV = {}, quand = -99, parole = 0, dernier = '', boite = null, SUITE = '', DES = [], ZERO = [0, 0], MSG = { texte: '', ton: '', duree: 0 }, vu = 0, contact = 0;
-    var NOTES = [], iNote = 0, CONSEILS = [], TEXTE = D.etapes.length ? D.etapes[0].t : '';
+    var poses = [], pierres = [], px = 0, pz = 0, neuf = true, coupees = 0, loin = 0, aTerre = false, dTerre = 0, sChute = -99, memes = 0, tEau = 0, enEau = false, tPierre = 0, prevenu = false, horloge = 0, tHors = 0, tPiste = 0, tArret = 0, tRecul = 0, dRecul = 0, enRecul = false, tRacle = 0, tLeve = 0, tChoc = 0, tChute = 0, tDuree = 0, tEtape = 0, tLoin = 0, tOubli = 0, dehors = false, immobile = false, PI = {}, PV = {}, quand = -99, parole = 0, dernier = '', boite = null, SUITE = '', DES = [], ZERO = [0, 0], MSG = { texte: '', ton: '', duree: 0 }, vu = 0, contact = 0, pousse = 0, VERS = [0, 0];
+    var TROP = D.genre === 'trial' ? 3 : 2, NOTES = [], iNote = 0, CONSEILS = [], TEXTE = D.etapes.length ? D.etapes[0].t : '';
 
     /* ---- la ligne, les obstacles posés, les passages */
     if (D.ligne) { L = ligne(S, D.ligne); L.haut = D.pont ? 1e9 : undefined; }      /* sans altitude, le sol rend la rivière, sous le tablier : juste pour qui passe dessous */
-    if (D.objets) poser(S, L, D.objets, poses);
+    if (D.objets) pierres = poser(S, L, D.objets, poses);
     s = 0;
     for (i = 0; L && i < D.etapes.length; i++) {
       e = D.etapes[i];
@@ -1030,14 +1106,14 @@
     var M = {
       id: D.id, carte: S.id, genre: D.genre, vehicule: id, libre: !!li, ligne: L,
       depart: null, reprise: null, etat: 'encours', cause: '', etapes: [], etape: 0, portes: [], zones: [], passages: P, passage: 0, cible: null, objectifs: [], or: 0, argent: 0,
-      temps: 0, penalites: 0, distance: 0, parti: false, dt: 0, ancres: null, compte: nb(D.compte, 0), avance: 0,
-      n: { chocs: 0, talons: 0, touches: 0, ventre: 0, racle: 0, reculs: 0, arrets: 0, cales: 0, tonneaux: 0, hors: 0, levees: 0, fond: 0, patine: 0, air: 0, vmax: 0, treuil: 0, reprises: 0, portes: 0, manquees: 0, fautes: 0, contacts: 0, accoups: 0, place: 1, vues: 0, dors: 0, chutes: 0, essai: 0, leve: 0, loin: 0 },
+      temps: 0, penalites: 0, distance: 0, parti: false, dt: 0, ancres: null, compte: nb(D.compte, 0), avance: 0, fait: 0, sansSecours: D.sansSecours > 0,
+      n: { chocs: 0, talons: 0, touches: 0, ventre: 0, racle: 0, reculs: 0, arrets: 0, cales: 0, tonneaux: 0, hors: 0, levees: 0, fond: 0, frein: 0, patine: 0, air: 0, vmax: 0, treuil: 0, reprises: 0, portes: 0, manquees: 0, fautes: 0, contacts: 0, accoups: 0, place: 1, vues: 0, dors: 0, chutes: 0, essai: 0, leve: 0, loin: 0, eau: 0 },
       charge: D.charge ? chargement(D.charge) : null, autres: [], autre: null, adversaires: [], place: 1
     }, N0 = M.n, CIBLE = { x: 0, y: 0, z: 0, genre: '', distance: 0 };
-    if (TEMPS[D.id]) { M.argent = argent(D.id); if (chronometre(D)) M.or = Math.round(TEMPS[D.id] * 1.08 * 10) / 10; }
+    if (D.id) { M.argent = argent(D.id); if (chronometre(D)) M.or = ORS[D.id] || 0; }
     if (L && D.notes) for (i = 0, s = 0; i < D.notes.length; i++) { q = D.notes[i]; if (q.p) { L.d = 99; s = L.proche(S.x0 + q.p[0], S.z0 + q.p[1], s + nb(q.loin, 0), 0, nb(q.dans, 1e9)); } else s = q.s; NOTES.push({ s: s, t: q.t, ton: q.ton, d: q.p ? L.d : 0 }); }
     M.notes = NOTES;
-    if (D.ancres) M.ancres = D.ancres.map(function (t) { return { x: S.x0 + t[0], y: S.base(S.x0 + t[0], S.z0 + t[1]) + nb(t[2], 0.5), z: S.z0 + t[1] }; });
+    if (D.ancres) M.ancres = D.ancres.map(function (t) { var q = L.en(t.s, {}), c = q.cap * RAD, x = q.x + cos(c) * t.e, z = q.z + sin(c) * t.e; return { x: x, y: S.base(x, z) + nb(t.dy, 0.5), z: z }; });
     for (i = 0; i < P.length; i++) {
       p = P[i]; if (p.genre === 'porte') M.portes.push(p); else M.zones.push(p);
       p.n = p.genre === 'porte' ? M.portes.length : M.zones.length; p.reprise = pointDeReprise(S, L, p);
@@ -1054,7 +1130,7 @@
     else { q = S.departs[0]; for (i = 0; i < S.departs.length; i++) if (S.departs[i].id === (li && li.depart)) q = S.departs[i]; x = q.x; z = q.z; k = q.cap; }
     M.depart = { x: x, z: z, cap: k, mode: F.motrices === '4' ? D.mode || '4rm' : '2rm', gamme: D.gamme || 'H' };
     M.reprise = { x: x, z: z, cap: k, vitesse: 0, mode: M.depart.mode, gamme: M.depart.gamme, etape: 0, s: 0 };
-    if (L && (D.depart || D.grille)) M.reprise.s = M.avance = L.proche(x, z, 0, 0, 60);
+    if (L && (D.depart || D.grille)) M.reprise.s = M.avance = M.fait = loin = L.proche(x, z, 0, 0, 60);
 
     /* ---- les autres véhicules : celui qu’on dépanne, ceux que l’on court */
     if (D.autre) {
@@ -1064,7 +1140,7 @@
     if (D.rivaux) for (i = 0; i < D.rivaux.length; i++) {
       q = D.rivaux[i]; L.en(q.s, PI); k = PI.cap * RAD;
       p = { role: 'rival', nom: q.nom, id: q.id || id, couleur: q.couleur, devant: true, vu: false, x: PI.x + cos(k) * q.e, z: PI.z + sin(k) * q.e, cap: PI.cap, detail: 'leger', charge: 0, v: null, fenetre: null, niveau: q.niveau, C: null, arrive: 0, rang: 0, coince: 0, secours: 0, ordres: {}, joueur: { direction: 0, gaz: 0, freins: 1, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: false } };
-      p.C = conducteur(S, L, p.id, { niveau: q.niveau, allant: q.allant, s: q.s, ecart: q.e, courtois: true }); p.e0 = q.e; p.s = q.s; M.autres.push(p); M.adversaires.push(p);
+      p.C = conducteur(S, L, p.id, { niveau: q.niveau, allant: q.fond || q.allant, s: q.s, ecart: q.e, courtois: true }); p.e0 = q.e; p.s = q.s; p.tenue = p.C.part = q.fond ? q.allant / q.fond : 1; M.autres.push(p); M.adversaires.push(p);
     }
 
     /* ================= ce que l’on dit : une phrase à la fois, jamais deux fois la même en sept secondes. Ce qu’il faut faire ensuite laisse le temps de lire ce qui vient d’être dit */
@@ -1087,8 +1163,16 @@
     }
     /* une chute : elle se compte une fois, comme un choc, et coûte ce que coûte une faute */
     function chute() {
-      if (tChute <= 0) { N0.chocs++; tChoc = 2; N0.chutes++; if (D.faute) { N0.fautes++; M.penalites += D.faute; } dire(D.faute ? 'Couché, + ' + D.faute + ' s\u00a0: remettez-vous sur vos roues' : 'Couché\u00a0: remettez-vous sur vos roues', 'attention', 4); }
-      tChute = 5;
+      if (tChute <= 0) {
+        N0.chocs++; tChoc = 2; N0.chutes++; if (D.faute) { N0.fautes++; M.penalites += D.faute; } dire(D.faute ? 'Couché, + ' + D.faute + ' s\u00a0: remettez-vous sur vos roues' : 'Couché\u00a0: remettez-vous sur vos roues', 'attention', 4);
+        if (abs(M.avance - sChute) < 12) memes++; else { memes = 1; sChute = M.avance; }
+      }
+      tChute = 5; aTerre = true; dTerre = M.distance;
+    }
+    /* se faire reposer, c’est reculer : cela se compte comme un recul, et coûte une faute en trial. Pas deux fois : juste après une chute, c’est la chute qui a coûté */
+    function payer() {
+      var du = aTerre; aTerre = false; tChute = 0;                           /* sur ses roues : la prochaine chute en sera une autre */
+      if (D.genre !== 'trial') N0.reculs++; else if (!du && M.passage > 0) fauter('reculs', 'Reprise');
     }
     function prochaine() {
       var p = P[M.passage], e = D.etapes[M.etape];
@@ -1098,9 +1182,9 @@
     }
     /* presque : à côté, mais de peu ; on continue, et l’on repartira d’ici */
     function franchir(p, etat, v, j, presque) {
-      p.etat = etat; M.passage++; vu = 0; tDuree = tOubli = 0;
+      p.etat = etat; M.passage++; vu = coupees = 0; tDuree = tOubli = 0;
       if (etat !== 'manquee' || presque) { q = p.reprise; M.reprise.x = q.x; M.reprise.z = q.z; M.reprise.cap = q.cap; M.reprise.s = q.s; M.reprise.etape = M.etape; if (j) { M.reprise.mode = j.mode; M.reprise.gamme = j.gamme; } }
-      if (etat !== 'manquee') { if (p.genre === 'arret') N0.vues++; dire(p.dit, p.ton, p.genre === 'arret' ? 4 : 2.5); }
+      if (etat !== 'manquee') { if (p.genre === 'arret' && p.dit) N0.vues++; dire(p.dit, p.ton, p.genre === 'arret' ? 4 : 2.5); }      /* un point de vue est un arrêt qui a quelque chose à dire ; l’arrivée n’en est pas un */
       avancer(v, j);
     }
     /* l’étape est-elle finie ? la suivante commence, et le dit */
@@ -1109,7 +1193,7 @@
       while (M.etape < D.etapes.length && n++ < 9) {
         e = D.etapes[M.etape]; if (M.passage < M.etapes[M.etape].fin || e.attend && !(v && e.attend(M, v, j || {}, S, tEtape))) break;
         if (e.fin) e.fin(M, v, j);
-        M.etapes[M.etape].texte = e.t; M.etape++; tEtape = dRecul = 0; CONSEILS.length = 0; e = D.etapes[M.etape]; TEXTE = e ? e.sinon && e.sinon.si(M) ? e.sinon.t : e.t : ''; if (e) M.etapes[M.etape].texte = TEXTE; SUITE = TEXTE;
+        M.etapes[M.etape].texte = e.t; M.etape++; tEtape = dRecul = 0; CONSEILS.length = 0; M.sansSecours = D.sansSecours > M.etape; e = D.etapes[M.etape]; TEXTE = e ? e.sinon && e.sinon.si(M) ? e.sinon.t : e.t : ''; if (e) M.etapes[M.etape].texte = TEXTE; SUITE = TEXTE;
       }
       if (M.etape >= D.etapes.length && D.etapes.length) finir('gagne');
       else prochaine();
@@ -1134,33 +1218,41 @@
         else if (b.max) r = N0[b.max[0]] - ZERO[i] > b.max[1] ? false : fin ? true : null;
         else if (b.min) r = N0[b.min[0]] >= b.min[1] ? true : fin ? false : null;
         else r = b.test(M, fin);
-        if (b.jusqu && M.etape >= b.jusqu && r === null) r = true;             /* ce qui comptait est passé : c’est acquis */
+        if (b.jusqu && M.etape >= b.jusqu && r === null) r = !b.min;           /* ce qui comptait est passé : c’est acquis ; ou perdu, s’il fallait l’avoir fait */
         k[i + 1].tenu = r;
+        /* l’étoile de temps va se perdre : on le dit une fois, une minute avant, quand la sortie est longue */
+        if (b.temps && r === null && !prevenu && M.argent > 150 && t > M.argent - 60) { prevenu = true; dire(b.minute || 'Encore une minute pour l’étoile du temps', 'info', 3.5); }
       }
     }
+    /* le temps d’or : dans les règles de la sortie, par toutes les portes et son premier objectif tenu (les litres, le colis, cinq fautes au plus) ; le temps seul ne suffit pas */
+    function battu() { var k = M.objectifs[1]; return M.etat === 'gagne' && M.or > 0 && M.temps + M.penalites <= M.or && (!k || !!k.tenu) && !N0.manquees; }
     function finir(etat, cause) {
       if (M.etat !== 'encours') return;
+      if (etat === 'gagne' && M.charge && M.charge.vide()) { etat = 'perdu'; cause = D.charge.rien; }      /* on est arrivé, mais les mains vides */
       M.etat = etat; M.cause = cause || ''; M.objectifs[0].tenu = etat === 'gagne'; M.cible = null; juger(true);
       if (etat !== 'gagne') for (var i = 1; i < M.objectifs.length; i++) M.objectifs[i].tenu = false;
+      else if (battu()) M.objectifs[0].texte = 'Mission accomplie, temps d’or battu';
     }
     M.abandonner = function (cause) { finir('perdu', cause); };
 
     /* ================= une fois par image, après pas() */
     function piquet(v, q) { var dx = q.x - v.x, dz = q.z - v.z, c = cos(v.cap * RAD), s = sin(v.cap * RAD); return abs(dx * c + dz * s) < FL + 0.03 && abs(dz * c - dx * s) < Fl && abs(v.y - q.y) < 1.4; }
-    function manquer(p, v, j) { if (D.manque) fauter('manquees', 'Porte manquée', D.genre === 'trial' ? 2 : 1); else N0.manquees++; franchir(p, 'manquee', v, j); }
+    /* une porte que l’on n’a pas prise : là où le temps compte, dix secondes, quinze dans une chicane, plus que l’on n’en gagne jamais à l’éviter ; ailleurs, elle est seulement comptée */
+    function prix(p) { return p.def.chicane ? 3 : 2; }
+    function manquer(p, v, j) { if (D.manque) fauter('manquees', 'Porte manquée', prix(p)); else N0.manquees++; franchir(p, 'manquee', v, j); }
     function passages(v, j, saute, dt) {
-      var p = P[M.passage], c, a0, a1, l, i, k;
+      var p = P[M.passage], c, a0, a1, l, i, k, passe;
       if (p && p.etape === M.etape) {
         CIBLE.distance = sqrt((p.x - v.x) * (p.x - v.x) + (p.z - v.z) * (p.z - v.z) + (p.y - v.y) * (p.y - v.y));
         if (p.genre === 'porte') {
           c = p.cap * RAD; a1 = (v.x - p.x) * sin(c) - (v.z - p.z) * cos(c); l = (v.x - p.x) * cos(c) + (v.z - p.z) * sin(c); a0 = (px - p.x) * sin(c) - (pz - p.z) * cos(c); k = abs(l) - p.largeur / 2;      /* k : de combien on passe à côté */
           if (!saute && a0 < 0 && a1 >= 0 && k <= 0.1) { franchir(p, p.etat === 'touchee' ? 'touchee' : 'passee', v, j); return; }
           if (!saute && a0 < 0 && a1 >= 0 && abs(l) < 14 && !vu && (!L || abs(M.avance - p.s) < 25)) {
-            vu = 1;
-            if (D.manque) { manquer(p, v, j); return; }
+            vu = 1; passe = !p.def.oblige;
+            if (D.manque && passe) { manquer(p, v, j); return; }
             /* de peu : à l’école, trois mètres ; ailleurs, un. Pas de demi-tour pour si peu, mais la porte n’est pas prise */
             if (k < (D.genre === 'ecole' ? 3 : 1)) { N0.manquees++; dire('Presque\u00a0: visez entre les fanions', 'info', 2.5); franchir(p, 'manquee', v, j, true); return; }
-            if (D.saute) { manquer(p, v, j); return; }
+            if (D.saute && passe) { manquer(p, v, j); return; }
             dire('À côté de la porte\u00a0: revenez la prendre', 'attention', 3.5);
           }
           if (!saute && a0 >= 0 && a1 < 0 && abs(l) <= p.largeur / 2) dire('Prenez-la dans l’autre sens', 'attention', 3);
@@ -1171,9 +1263,13 @@
           tDuree = 0; c = p.cap * RAD; a1 = (v.x - p.x) * sin(c) - (v.z - p.z) * cos(c);
           if (p.genre === 'arret' && !vu && v.vitesse > 0.5 && a1 > p.rayon + 1.5 && a1 < 40 && (!L || abs(M.avance - p.s) < 40)) { vu = 1; dire('Arrêt dépassé\u00a0: revenez', 'attention', 3.5); }
         }
-        /* une porte passée loin à côté, par un autre chemin ; un point de vue où l’on ne s’est pas arrêté */
-        if (L && (D.manque || D.saute) && M.passage < P.length - 1 && M.avance > p.s + (p.genre === 'arret' ? 60 : 22)) { if (p.genre === 'arret') dire('Point de vue manqué\u00a0: la piste continue', 'info', 3); manquer(p, v, j); return; }
-        if (L && !D.manque && !D.saute && M.avance > p.s + 15 && L.d < 8 && (tOubli += dt) > 3) { tOubli = -12; dire(p.genre === 'porte' ? 'Il manque une porte, derrière vous' : 'Arrêt dépassé\u00a0: revenez', 'attention', 3.5); }
+        /*
+         * Une porte passée loin à côté, par un autre chemin ; un point de vue où l’on ne s’est pas arrêté : on continue, à condition d’avoir vraiment fait le chemin (M.fait), et deux fois
+         * de suite au plus. Qui a coupé revient à la porte : la flèche la montre, et « Dernière porte » y ramène. En trial, et aux portes d’un gué, on y revient toujours.
+         */
+        passe = L && (D.manque || D.saute) && D.genre !== 'trial' && !p.def.oblige && coupees < 2 && M.passage < P.length - 1; k = p.s + (!passe ? 15 : p.genre === 'arret' ? 60 : 22);
+        if (passe && M.fait > k) { if (p.genre === 'arret') dire('Point de vue manqué\u00a0: la piste continue', 'info', 3); i = coupees + 1; manquer(p, v, j); coupees = i; return; }
+        if (L && M.avance > k && L.d < 8 && (tOubli += dt) > 3) { tOubli = -27; dire(p.genre !== 'porte' ? 'Arrêt dépassé\u00a0: revenez' : M.avance > M.fait + 20 ? 'Vous avez coupé\u00a0: revenez à la porte que montre la flèche' : 'Il manque une porte, derrière vous', 'attention', 3.5); }
       } else if (M.cible) { if (CIBLE.genre === 'vehicule' && M.autre.v) { CIBLE.x = M.autre.v.x; CIBLE.y = M.autre.v.y; CIBLE.z = M.autre.v.z; } CIBLE.distance = sqrt((CIBLE.x - v.x) * (CIBLE.x - v.x) + (CIBLE.z - v.z) * (CIBLE.z - v.z)); }
       /* les piquets : ceux de la porte que l’on prend, ceux de la dernière prise */
       for (i = max(0, M.passage - 1); i <= M.passage && i < P.length; i++) {
@@ -1181,6 +1277,7 @@
         if (piquet(v, p.a) || piquet(v, p.b)) { p.etat = 'touchee'; if (D.genre === 'trial') fauter('portes', 'Porte touchée'); else N0.portes++; }
       }
     }
+    function surPierre(w) { for (var i = 0, t, r; i < pierres.length; i++) { t = pierres[i]; r = 0.5 * max(t.a, t.c) + 0.25; if ((t.x - w.px) * (t.x - w.px) + (t.z - w.pz) * (t.z - w.pz) < r * r) return true; } return false; }
     function compter(v, j, dt, d) {
       var i, e, f = 0, w = v.roues, vit = v.vitesse, a = abs(vit);
       M.distance += d; if (a * 3.6 > N0.vmax) N0.vmax = a * 3.6;
@@ -1194,12 +1291,16 @@
         else if (e.t === 'retourne') { N0.tonneaux++; chute(); }
         else if (e.t === 'ejecte') chute();
       }
-      tChute -= dt; if (v.retourne > 0 || v.pilote && v.pilote.ejecte) { tArret = dRecul = 0; }      /* à terre, plus rien d’autre ne se compte */
+      tChute -= dt; if (v.retourne > 0 || v.pilote && v.pilote.ejecte) { tArret = dRecul = 0; dTerre = M.distance; } else if (aTerre && M.distance > dTerre + 3) aTerre = false;      /* à terre, plus rien d’autre ne se compte */
       if (v.racle > 0.2) { tRacle += dt; N0.racle += dt; if (tRacle > 0.35 && tRacle - dt <= 0.35) N0.ventre++; } else tRacle = max(0, tRacle - 2 * dt);
       for (i = 0; i < 4; i++) if (w[i].contact && w[i].patine > f) f = w[i].patine;
       if (f > 0.45) N0.patine += dt;
       if (v.treuil && v.treuil.force > 80) N0.treuil += dt;
-      if (j && j.gaz > 0.96) N0.fond += dt;
+      /* une roue sur une pierre posée là : on l’a touchée, même sans choc ; un caillou du bas-côté, lui, ne compte pas */
+      if (D.pierres) { tPierre -= dt; for (i = 0; i < 4; i++) if (w[i].contact && w[i].py - S.base(w[i].px, w[i].pz) > 0.12 && surPierre(w[i])) { if (tPierre <= 0) { N0.chocs++; dire('Une roue est montée sur une pierre', 'attention', 2.5); } tPierre = 2; break; } }
+      /* arrêté dans l’eau, plus d’une seconde */
+      if (v.eau.profondeur > 0.12 && a < 0.25) { tEau += dt; if (tEau > 1 && !enEau) { enEau = true; N0.eau++; } } else if (a > 0.6 || v.eau.profondeur < 0.04) { tEau = 0; enEau = false; }
+      if (j && j.gaz > 0.96) N0.fond += dt; if (j && j.freins > 0.1 && v.vitesse > 0.3) N0.frein += dt;
       /* l’avant qui se lève */
       if (!w[0].contact && !w[1].contact && v.auSol > 0 && v.tangage > 4) { tLeve += dt; if (tLeve > 0.35 && tLeve - dt <= 0.35) N0.levees++; } else tLeve = 0;
       /* un recul : plus de 35 cm en arrière, d’une traite */
@@ -1218,7 +1319,7 @@
     M.maj = function (v, j, dt) {
       if (M.etat !== 'encours') return M.etat;
       dt = M.dt = borne(nb(dt, 0), 0, 0.1); horloge += dt;
-      var dx = v.x - px, dz = v.z - pz, d = sqrt(dx * dx + dz * dz), i, e, saute = neuf || d > 1 + 1.6 * sqrt(v.v.x * v.v.x + v.v.z * v.v.z) * max(dt, 1 / 60);
+      var dx = v.x - px, dz = v.z - pz, d = sqrt(dx * dx + dz * dz), i, e, saute = neuf || d > 1 + 1.6 * sqrt(v.v.x * v.v.x + v.v.z * v.v.z) * max(dt, 1 / 60), pose = saute && !neuf;
       if (neuf) { neuf = false; px = v.x; pz = v.z; prochaine(); SUITE = TEXTE; }
       if (M.compte > 0) {
         e = ceil(M.compte); M.compte = max(0, M.compte - dt); if (M.compte === 0) { M.parti = true; dire('Partez\u00a0!', 'bien', 1.5); } else if (ceil(M.compte) !== e || M.compte + dt >= D.compte) dire(String(ceil(M.compte)), 'compte', 1);
@@ -1226,8 +1327,8 @@
       }
       if (!M.parti && (j && j.gaz > 0.15 || abs(v.vitesse) > 0.4 || d > 0.02 && !saute && sqrt((v.x - M.depart.x) * (v.x - M.depart.x) + (v.z - M.depart.z) * (v.z - M.depart.z)) > 0.8)) M.parti = true;
       if (M.parti) { M.temps += dt; tEtape += dt; compter(v, j, dt, saute ? 0 : d); }
-      if (L) situer(v, saute, d, dt);
-      if (M.charge) { e = M.charge.maj(v, saute ? 0 : dt); if (e) dire(e, 'attention', 3); }
+      e = L ? L.d : 0; if (L) situer(v, saute, d, dt); if (pose && M.parti) reposer(v, e);
+      if (M.charge) { i = M.charge.vide(); e = M.charge.maj(v, saute ? 0 : dt); if (!i && M.charge.vide()) dire('Plus rien à livrer\u00a0: en pause, touchez «\u00a0' + (M.passage ? 'Dernière porte' : 'Recommencer') + '\u00a0»', 'attention', 5); else if (e && !i) dire(e, 'attention', 3); }
       if (M.etape < D.etapes.length) {
         passages(v, j, saute, dt);
         if (M.etat === 'encours' && M.etape < D.etapes.length && D.etapes[M.etape].attend) avancer(v, j);
@@ -1245,30 +1346,75 @@
      */
     function chercher(v, seuil, r) { var e; for (;; r *= 3) { e = L.proche(v.x, v.z, M.avance, r, r); if (L.d < seuil || r > L.long) return e; } }
     function situer(v, saute, d, dt) {
-      var e;
-      if (saute) { M.avance = chercher(v, 15, 40); tLoin = 0; return; }
-      M.avance = L.proche(v.x, v.z, M.avance, 4, 12 + d); tLoin = L.d > 15 ? tLoin + dt : 0;
-      if (tLoin > 1) { tLoin = 0.5; e = L.d; d = chercher(v, 6, 40); if (L.d < 6) { M.avance = d; tLoin = 0; } else L.d = e; }
+      var e, s;
+      if (saute) { M.avance = chercher(v, 15, 40); tLoin = d = 0; }
+      else {
+        M.avance = L.proche(v.x, v.z, M.avance, 4, 12 + d); tLoin = L.d > 15 ? tLoin + dt : 0;
+        if (tLoin > 1) { tLoin = 0.5; e = L.d; s = chercher(v, 6, 40); if (L.d < 6) { M.avance = s; tLoin = 0; } else L.d = e; }
+      }
+      M.fait = min(M.avance, M.fait + 1.4 * d); loin = max(loin, M.fait);      /* le chemin vraiment fait : couper ne rapproche pas de l’arrivée ; l’intérieur d’un virage est plus court que son milieu */
+    }
+    /*
+     * « Repartir » et le demi-tour du bord de la carte reposent la machine sans passer par ici : on le voit, et on le compte. Jamais plus loin que là où l’on était arrivé, jamais ailleurs que
+     * près du tracé, jamais hors de ce dont on ne sort qu’au câble : sinon, c’est au dernier passage. Tombé deux fois au même endroit (trois en trial) : de l’autre côté.
+     */
+    function reposer(v, d) {
+      payer(); tArret = -3; enRecul = immobile = false; dRecul = 0;
+      if (!L || !M.sansSecours && memes < TROP && M.avance < loin + 5 && (L.d < 20 || L.d < d + 5)) { if (M.autre && D.reprise) D.reprise(M, v, S); return; }      /* ce que l’on tire revient avec nous */
+      if (M.sansSecours) dire('Ici, seul le câble vous sortira', 'attention', 3.5);
+      remettre(v, true);
+    }
+    /*
+     * La machine au dernier passage ; ou, si l’on est tombé deux fois au même endroit (trois en trial), un peu plus loin que lui, et c’est de là que l’on repartira : personne ne reste
+     * prisonnier d’un trou. La porte qui est dans le trou, ou juste derrière, y reste : elle est manquée, et coûte ce que coûte une porte manquée. L’arrivée, elle, ne se manque pas.
+     */
+    function remettre(v, seul) {
+      var q = M.reprise, p = P[M.passage], n = 0, e, Q = GG.sim.quadPhysique;
+      function bord() { return p ? p.s - (p.genre === 'porte' ? 3 : 0) : L.long - 3; }
+      if (memes >= TROP && L && !M.sansSecours) {
+        for (; p && bord() < sChute + 2 && M.passage < P.length - 1; p = P[M.passage]) { n += prix(p); if (D.manque) fauter('manquees', 'Porte manquée', prix(p)); else N0.manquees++; franchir(p, 'manquee', v, null, true); }
+        if (bord() > sChute) {
+          e = pointDeReprise(S, L, { s: min(sChute + 7, bord()), max: bord() + 1, def: {} }); q.x = e.x; q.z = e.z; q.cap = e.cap; q.s = e.s;
+          dire('Ça ne passe pas\u00a0: on vous pose plus loin' + (n && D.manque ? ', + ' + n * D.faute + ' s' : ''), 'info', 3.5);
+        }
+        memes = 0;
+      }
+      if (seul && S.fenetre) S.fenetre.suivre(q.x, q.z, 60, 0, 0);
+      Q.decrocher(v); Q.replacer(v, q); px = v.x; pz = v.z; if (L) M.avance = M.fait = L.proche(v.x, v.z, q.s, 8, 8);
+      if (M.autre && D.reprise) D.reprise(M, v, S);
+      return q;
     }
 
     /* ================= la course : qui est devant, qui touche qui */
-    function touchent(a, FA, b, FB) {                                         /* deux caisses vues de dessus */
-      var i, u, w, c, s, dx = b.x - a.x, dz = b.z - a.z, ca = cos(a.cap * RAD), sa = sin(a.cap * RAD), cb = cos(b.cap * RAD), sb = sin(b.cap * RAD), A, B;
+    function touchent(a, FA, b, FB) {                                         /* deux caisses vues de dessus ; VERS : de a vers b, par où elles se touchent */
+      var i, u, w, c, s, dx = b.x - a.x, dz = b.z - a.z, ca = cos(a.cap * RAD), sa = sin(a.cap * RAD), cb = cos(b.cap * RAD), sb = sin(b.cap * RAD), A, B, moins = 99;
       for (i = 0; i < 4; i++) {
         c = i < 2 ? ca : cb; s = i < 2 ? sa : sb; if (i & 1) { u = -s; w = c; } else { u = c; w = s; }
-        A = abs(u * ca + w * sa) * FA.L / 2 + abs(w * ca - u * sa) * FA.l / 2; B = abs(u * cb + w * sb) * FB.L / 2 + abs(w * cb - u * sb) * FB.l / 2;
-        if (abs(dx * u + dz * w) > A + B) return false;
+        A = abs(u * ca + w * sa) * FA.L / 2 + abs(w * ca - u * sa) * FA.l / 2; B = abs(u * cb + w * sb) * FB.L / 2 + abs(w * cb - u * sb) * FB.l / 2; c = dx * u + dz * w; A += B - abs(c);
+        if (A < 0) return false; if (A < moins) { moins = A; VERS[0] = c < 0 ? -u : u; VERS[1] = c < 0 ? -w : w; }
       }
       return true;
     }
+    /*
+     * Qui a touché qui : celui des deux qui allait vers l’autre. Rattraper quelqu’un, serrer sur lui, c’est notre faute ; se faire pousser par derrière, non. Un frôlement (moins de
+     * deux kilomètres à l’heure de l’un vers l’autre) n’est rien, sauf à pousser du nez une seconde durant. Tant que l’on se touche, c’est le même choc.
+     */
+    function heurter(v, a, dt) {
+      var n = v.v.x * VERS[0] + v.v.z * VERS[1], l = -a.v.v.x * VERS[0] - a.v.v.z * VERS[1], nez = VERS[0] * sin(v.cap * RAD) - VERS[1] * cos(v.cap * RAD) > 0.7;
+      if (contact > 0) { contact = max(contact, 0.6); return; }
+      pousse = nez && v.vitesse > 0.3 ? pousse + dt : 0; if (n + l < 0.55 && pousse < 1) return;
+      contact = 1.5; pousse = 0;
+      if (n >= l) { N0.contacts++; dire('Vous avez touché ' + a.nom, 'attention', 2.5); } else dire(a.nom + ' vous a touché\u00a0: ça ne compte pas', 'info', 2.5);
+    }
     function course(v, dt) {
-      var i, a, r = 1, u, q = null, w = null, k = null; contact = max(0, contact - dt);
+      var i, a, r = 1, u, q = null, w = null, k = null, pres = false; contact = max(0, contact - dt);
       for (i = 0; i < M.adversaires.length; i++) {
-        a = M.adversaires[i]; if (a.arrive || a.C.s > M.avance) r++;
-        u = a.C.s - M.avance; if (a.devant && u < -3 && !a.arrive) { a.devant = false; q = a; } else if (!a.devant && u > 3) { a.devant = true; w = a; }
+        a = M.adversaires[i]; if (a.arrive || a.C.s > M.fait) r++;
+        u = a.C.s - M.fait; if (a.devant && u < -3 && !a.arrive) { a.devant = false; q = a; } else if (!a.devant && u > 3) { a.devant = true; w = a; }
         if (a.devant && !a.vu && u < 30 && !a.arrive) { a.vu = true; k = a; }
-        if (a.v && contact <= 0 && abs(a.v.x - v.x) + abs(a.v.z - v.z) < 5 && touchent(v, F.gabarit, a.v, GG.sim.quadPhysique.VEHICULES[a.id].gabarit)) { contact = 1.5; N0.contacts++; }
+        if (a.v && abs(a.v.x - v.x) + abs(a.v.z - v.z) < 5 && touchent(v, F.gabarit, a.v, GG.sim.quadPhysique.VEHICULES[a.id].gabarit)) { pres = true; heurter(v, a, dt); }
       }
+      if (!pres) pousse = 0;
       M.place = N0.place = r;
       if (q) dire('Vous passez ' + q.nom + '\u00a0: ' + (r === 1 ? 'vous voilà en tête' : r === 2 ? 'plus qu’un devant' : 'plus que deux devant'), 'bien', 2.5); else if (w) dire(w.nom + ' vous repasse', 'info', 2.5);
       else if (k) dire(k.nom + ' est devant\u00a0: restez dans ses roues', 'info', 3);
@@ -1291,7 +1437,7 @@
         if (a.role === 'panne') { if (D.remorque) D.remorque(M, a, v, dt); }
         else {
           if (M.compte > 0 || !M.parti && D.compte) { a.joueur.gaz = 0; a.joueur.freins = 1; a.joueur.arriere = false; } else rival(a, dt);
-          Q.aider(a.v, tenir(a.v, a.joueur), ASSISTE, dt, a.ordres);
+          Q.aider(a.v, tenir(a.v, a.joueur), a.role === 'rival' && o.aide && o.aide !== 'assiste' ? NORMAL : ASSISTE, dt, a.ordres);
         }
         Q.pas(a.v, a.ordres, dt);
       }
@@ -1300,6 +1446,9 @@
     function rival(a, dt) {
       var w = a.v, j = a.joueur, m; a.s = a.C.s;
       if (a.arrive) { m = L.long - 4 - 4.5 * a.rang; a.C.ecart = a.e0 * 1.6; a.C.agir(w, j, dt, a.C.s > m - 1 ? 0 : 3); if (a.C.s > m) { j.gaz = 0; j.freins = 1; } return; }      /* passé la ligne, il laisse la place : le premier s’arrête au bout, les suivants derrière lui */
+      if (a.tenue < 1) {                                                     /* loin devant, il ménage sa machine ; suivi, il tient son allure ; dépassé, il s’accroche, jusqu’à tout ce qu’il sait faire, jamais plus. Il y met quinze secondes : on ne le voit pas changer */
+        m = M.fait - a.C.s; m = a.tenue * (m < 0 ? 1 - 0.06 * lisse(60, 130, -m) : 1) + (1 - a.tenue) * lisse(8, 30, m); a.C.part += borne(m - a.C.part, -0.012 * dt, 0.012 * dt);
+      }
       m = a.C.doubler(w, VOISINS, a.e0 * 0.35, dt); a.C.agir(w, j, dt, m);
       if (abs(w.vitesse) < 0.5) a.coince += a.C.attend ? dt * 0.25 : dt; else a.coince = max(0, a.coince - dt);      /* arrêté derrière un autre : il attend, il n’est pas coincé */
       if (a.coince > 3.5 || w.retourne > 2.5) { a.coince = 0; a.secours++; L.en(a.C.s + 1.5, PV); GG.sim.quadPhysique.replacer(w, { x: PV.x, z: PV.z, cap: PV.cap, vitesse: 2 }); }      /* il repart comme repart un joueur, mais lancé : on ne le voit pas naître à l’arrêt */
@@ -1307,14 +1456,11 @@
     }
 
     /* ================= reprise, bilan, sortie */
-    /* repose la machine au dernier passage : à appeler au milieu du fondu */
+    /* repose la machine au dernier passage : à appeler au milieu du fondu. Le chargement perdu en route y attend, tout neuf ; son étoile, non */
     M.reprendre = function (v) {
-      N0.reprises++; enRecul = immobile = dehors = false; dRecul = tArret = tHors = tDuree = tLoin = tOubli = vu = 0; N0.dehors = 0;
-      GG.sim.quadPhysique.decrocher(v); GG.sim.quadPhysique.replacer(v, M.reprise); px = v.x; pz = v.z;
-      if (L) M.avance = L.proche(v.x, v.z, M.reprise.s, 8, 8);
-      if (D.genre !== 'trial') N0.reculs++;
-      if (M.autre && D.reprise) D.reprise(M, v, S);
-      return M.reprise;
+      N0.reprises++; enRecul = immobile = dehors = false; dRecul = tHors = tDuree = tLoin = tOubli = vu = 0; tArret = -3; N0.dehors = 0;      /* trois secondes de plus pour se remettre en route */
+      payer(); if (M.charge && M.charge.vide()) M.charge.neuve();
+      return remettre(v);
     };
     /*
      * L’image perdue (un téléphone qui change d’appli peut la reprendre) : on emporte où l’on en était, on rebâtit tout, on retrouve. null : pas encore de porte passée, ou
@@ -1334,13 +1480,13 @@
       for (i = 0; i < P.length; i++) P[i].etat = g.etats[i];
       for (i = 0; i < M.objectifs.length; i++) M.objectifs[i].tenu = g.tenus[i];
       if (M.charge && g.charge) M.charge.rendre(g.charge);
-      neuf = false; px = M.reprise.x; pz = M.reprise.z; M.avance = M.reprise.s; if (L) L.proche(px, pz, M.avance, 8, 8); N0.dehors = 0; CONSEILS.length = 0; prochaine(); SUITE = TEXTE = D.etapes[M.etape].t; parole = horloge;
+      neuf = false; px = M.reprise.x; pz = M.reprise.z; M.avance = M.fait = loin = M.reprise.s; M.sansSecours = D.sansSecours > M.etape; if (L) L.proche(px, pz, M.avance, 8, 8); N0.dehors = 0; CONSEILS.length = 0; prochaine(); SUITE = TEXTE = D.etapes[M.etape].t; parole = horloge;
     };
     M.resultat = function (quitte) {
       var g = M.etat === 'gagne' && !quitte, k = M.objectifs, r = function (x) { return Math.round(x * 100) / 100; };
       return {
         mission: M.id, reussi: g, etoiles: [g ? 1 : 0, g && k[1] && k[1].tenu ? 1 : 0, g && k[2] && k[2].tenu ? 1 : 0], temps: r(M.temps + M.penalites), penalites: r(M.penalites), distance: Math.round(M.distance), quitte: !!quitte,
-        stats: { vmax: Math.round(N0.vmax), air: r(N0.air), tonneaux: N0.tonneaux, chutes: N0.chutes, treuil: N0.treuil > 0, patine: r(N0.patine) }, fantome: '', cause: M.cause, moniteur: g && M.or > 0 && M.temps + M.penalites <= M.or
+        stats: { vmax: Math.round(N0.vmax), air: r(N0.air), tonneaux: N0.tonneaux, chutes: N0.chutes, treuil: N0.treuil > 0, patine: r(N0.patine) }, fantome: '', cause: M.cause, moniteur: g && battu()
       };
     };
     M.detruire = function () {
@@ -1351,8 +1497,8 @@
     M.def = D; prochaine();
     return M;
   }
-  var ASSISTE = { niveau: 'assiste', boite: 'auto' };
+  var ASSISTE = { niveau: 'assiste', boite: 'auto' }, NORMAL = { niveau: 'normal', boite: 'auto' };      /* un rival roule avec l’aide du joueur ; sans aucune, il ne saurait pas doser : il garde celle du milieu */
 
-  var MOD = GG.sim.quadMissions = { DEFS: DEFS, TEMPS: TEMPS, sol: sol, creer: creer, ligne: ligne, chemin: chemin, conducteur: conducteur, tenir: tenir, allures: allures, chargement: chargement, libre: libre, versMur: versMur, argent: argent, texteBut: texteBut };
+  var MOD = GG.sim.quadMissions = { DEFS: DEFS, TEMPS: TEMPS, ORS: ORS, chronometre: chronometre, sol: sol, creer: creer, ligne: ligne, chemin: chemin, conducteur: conducteur, tenir: tenir, allures: allures, chargement: chargement, libre: libre, versMur: versMur, argent: argent, texteBut: texteBut };
   if (typeof module !== 'undefined' && module.exports) module.exports = MOD;
 })(typeof self !== 'undefined' ? self : globalThis);

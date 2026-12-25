@@ -4,15 +4,17 @@
  *   - ce que Safari réserverait à chaque image reste petit (tests/outils/memoire-safari.js ; le piège est raconté dans docs/JEUX-3D.md, § 4.4) ;
  *   - on voit vraiment quelque chose, aucune erreur, et tout est rangé quand on quitte.
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute]
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3]
  *
- * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. Sans carte graphique, compter cinq à dix minutes par terrain. Les chiffres, eux, ne
- * dépendent pas de la vitesse de la machine.
+ * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
+ * terrain sans carte graphique. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
+ * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
+ * Le 24 décembre 2026, 50,8 km de l’Estérel : 333 838 triangles et 104 appels au pire, 232 000 en moyenne.
  */
 const path = require('path');
 const { chromium } = require('playwright');
 const SITE = process.env.GG_URL || 'http://localhost:8642/index.html', demande = process.argv.slice(2);
-const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale';
+const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale', MACHINE = demande.find(q => /^(sanglier|grillon|sauterelle|tarasque)$/.test(q)), PARTOUT = /^partout(?:=(\d+)\/(\d+))?$/.exec(demande.find(q => /^partout/.test(q)) || '');
 /* x, z (repère du monde), cap : là où l’image coûte le plus */
 const LIEUX = {
   barnabe: { heure: 8.5, vehicule: 'sanglier', l: [['le lapiaz', -14572.5, -10721.5, 240], ['le hameau', -13917, -11092, 200]] },
@@ -26,18 +28,57 @@ function check(n, c, e) {
 }
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 
+/* dans la page : une horloge que l’on ralentit. Ce qui se prépare « tant de millisecondes par image » (les plantes, le sol) a alors toute la place qu’il lui faut, même sur une machine d’essai surchargée */
+function horloge() {
+  const vrai = performance.now.bind(performance); let t = vrai(), b = t, k = 1;
+  performance.now = () => b + (vrai() - t) * k;
+  window.__allure = q => { const n = performance.now(); t = vrai(); b = n; k = q; };
+}
+/* dans la page : une image comptée, toutes passes et toutes ombres ensemble. Le jeu remet le compteur du moteur à zéro au début de chaque image, jamais entre deux passes (info.autoReset = false) :
+ * après chaque passe, le moteur dit donc le total depuis le début de l’image. Les additionner compterait plusieurs fois les premières */
+function compteur() {
+  const P = GG.sim.test.jeu(), R = P.e.renderer, rend = R.render, I = R.info; let a = 0, t = 0, d = [];
+  R.render = function () { const n = rend.apply(R, arguments), i = I.render; d.push((i.calls - a) + '/' + (i.triangles - t)); a = i.calls; t = i.triangles; return n; };
+  window.__image = dt => { a = t = 0; d = []; P.dessiner(dt); window.__safari.clore(); return { appels: a, triangles: t, passes: d.join(' + '), cumul: !I.autoReset }; };
+  window.__image.fin = () => { R.render = rend; };
+}
+
+async function partout(p, part, parts) {
+  return p.evaluate(async ([part, parts]) => {
+    const T = GG.sim.test, P = T.jeu(), QP = GG.sim.quadPhysique, S = P.S, hauts = [], o = { images: 0, metres: 0, trop: 0, appels: 0, triangles: 0, somme: 0 };
+    window.__muet = true; window.__allure(0.1);
+    try {
+      for (const [k, q] of S.pistes.entries()) {
+        if (k % parts !== part - 1) continue;
+        const l = q.pts, n = l.length / 2, cap = i => { const a = Math.max(0, Math.min(n - 2, i)); return (Math.atan2(l[2 * a + 2] - l[2 * a], l[2 * a + 1] - l[2 * a + 3]) * 180 / Math.PI + 360) % 360; };
+        T.geler(false); await T.aller(l[0], l[1], cap(0)); T.geler(true);
+        for (let i = 0; i < 4; i++) window.__image(0.1);
+        for (let i = 0; i < n; i++) {
+          QP.replacer(P.moi.v, { x: l[2 * i], z: l[2 * i + 1], cap: cap(i), vitesse: 20 }); S.fenetre.suivre(l[2 * i], l[2 * i + 1], 4, 0, 0);
+          const r = window.__image(0.1); o.images++; o.metres += 2; o.somme += r.triangles; if (r.triangles > 350000) o.trop++; o.appels = Math.max(o.appels, r.appels); o.triangles = Math.max(o.triangles, r.triangles);
+          if (r.triangles > 320000 && (!hauts.length || r.triangles > hauts[hauts.length - 1].triangles || hauts.length < 40)) { hauts.push(Object.assign(r, { piste: q.nom, x: Math.round(l[2 * i]), z: Math.round(l[2 * i + 1]), cap: Math.round(cap(i)) })); hauts.sort((a, b) => b.triangles - a.triangles); hauts.length = Math.min(hauts.length, 40); }
+          if (i % 12 === 0) await new Promise(f => setTimeout(f, 0));
+        }
+      }
+    } finally { window.__muet = false; window.__allure(1); }
+    o.moyenne = Math.round(o.somme / Math.max(1, o.images)); o.hauts = hauts; return o;
+  }, [part, parts]);
+}
+
 async function terrain(b, carte) {
   const L = LIEUX[carte];
   console.log('--- ' + carte + ', qualité ' + QUALITE + ' ---');
   const ctx = await b.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), erreurs = [];
   p.setDefaultTimeout(900000);
   p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erreurs.push(m.text().slice(0, 300)); });
+  await p.addInitScript(horloge);
+  await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'dessin-muet.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'memoire-safari.js')));
   await p.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
   await p.route(/open-meteo\.com/, r => r.abort());
   await p.goto(SITE);
   await p.evaluate(([carte, qualite, L]) => localStorage.setItem('gg-quad', JSON.stringify({ m: { 'premiers-tours': { e: [1, 1, 1] }, 'quatre-roues': { e: [1, 1, 1] } }, sorties: 3, reglages: { qualite, commande: 'doigt', son: 0 },
-    libre: { carte, vehicule: L.vehicule, heure: L.heure, ciel: 'beau' } })), [carte, QUALITE, L]);
+    libre: { carte, vehicule: L.vehicule, heure: L.heure, ciel: 'beau' } })), [carte, QUALITE, Object.assign({}, L, MACHINE ? { vehicule: MACHINE } : {})]);
   await p.reload(); await p.click('.game-tile[data-g="quad"]'); await p.click('[data-a="onglet"][data-v="libre"]'); await attends(400);
   const toiles = await p.evaluate(() => document.querySelectorAll('canvas').length);
   await p.click('[data-a="balade"]');
@@ -52,31 +93,36 @@ async function terrain(b, carte) {
   const charge = await p.evaluate(() => { window.__safari.clore(); return window.__safari.lis(); });
   check('pendant le chargement, chaque image réserve peu (' + charge.reecrit + ' Mo d’indices, ' + charge.copies + ' Mo de copies au pire)', charge.reecrit < 20 && charge.copies < 40, charge);
 
+  await p.evaluate(compteur);
   for (const [nom, x, z, cap] of L.l) {
     const r = await p.evaluate(async ([x, z, cap]) => {
-      const T = GG.sim.test, P = T.jeu(), S = window.__safari, R = P.e.renderer, rend = R.render, o = { appels: 0, triangles: 0, images: 0, passes: '' };
+      const T = GG.sim.test, P = T.jeu(), S = window.__safari, R = P.e.renderer, o = { appels: 0, triangles: 0, images: 0, passes: '', cumul: true };
       T.geler(false); await T.aller(x, z, cap); T.geler(true); T.commander(() => ({ direction: 0, gaz: 0.5, freins: 0 }));
-      for (let i = 0; i < 24; i++) { T.avancer(0.1, true); await new Promise(f => setTimeout(f, 20)); }                                  // le paysage se remplit autour de la machine
-      let a = 0, t = 0, d = [];
-      R.render = function () { const n = rend.apply(R, arguments); a += R.info.render.calls; t += R.info.render.triangles; d.push(R.info.render.calls + '/' + R.info.render.triangles); return n; };
+      window.__muet = true; window.__allure(0.1);
       try {
-        for (let i = 0; i < 3; i++) { P.dessiner(1 / 30); S.clore(); } S.vider();
-        for (let i = 0; i < 24; i++) {                                                                                                  // et l’on roule, image par image
-          a = t = 0; d = []; P.avance(1 / 30, 40); P.dessiner(1 / 30); S.clore();
-          if (t > o.triangles) { o.triangles = t; o.passes = d.join(' + '); } o.appels = Math.max(o.appels, a); o.images++;
-          if (i % 4 === 0) await new Promise(f => setTimeout(f, 5));
+        for (let i = 0; i < 24; i++) { T.avancer(0.1, true); window.__image(0.1); }                                                     // le paysage se remplit autour de la machine
+        o.reste = P.n.stats().attente; S.vider();
+        for (let i = 0; i < 48; i++) {                                                                                                  // et l’on roule, image par image
+          P.avance(1 / 30, 40); const q = window.__image(1 / 30);
+          if (q.triangles > o.triangles) { o.triangles = q.triangles; o.passes = q.passes; } o.appels = Math.max(o.appels, q.appels); o.cumul = o.cumul && q.cumul; o.images++;
+          if (i % 8 === 0) await new Promise(f => setTimeout(f, 0));
         }
-      } finally { R.render = rend; }
+      } finally { window.__muet = false; window.__allure(1); }
       P.dessiner(0);
       const c = document.createElement('canvas'); c.width = 160; c.height = 80; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(R.domElement, 0, 0, 160, 80);
       const px = g.getImageData(0, 0, 160, 80).data, teintes = new Set(); for (let i = 0; i < px.length; i += 28) teintes.add((px[i] >> 3) << 10 | (px[i + 1] >> 3) << 5 | px[i + 2] >> 3);
       o.teintes = teintes.size; o.safari = S.lis(); return o;
     }, [x, z, cap]);
     check(nom + ' : l’image n’est pas vide (' + r.teintes + ' teintes)', r.teintes > 60, r.teintes);
-    check('  ' + r.appels + ' appels sur 180, ' + r.triangles + ' triangles sur 350 000', r.appels <= 180 && r.triangles <= 350000, r.passes);
+    check('  ' + r.appels + ' appels sur 180, ' + r.triangles + ' triangles sur 350 000 (' + r.passes + ' ; ' + r.reste + ' plantes en attente)', r.cumul && r.appels > 10 && r.triangles > 50000 && r.appels <= 180 && r.triangles <= 350000, r);
     check('  sur un iPhone, chaque image réserve peu (' + r.safari.reecrit + ' Mo d’indices, ' + r.safari.copies + ' Mo de copies au pire)', r.safari.images >= 24 && r.safari.reecrit < 20 && r.safari.copies < 8, r.safari);
   }
-  await p.evaluate(() => { GG.sim.test.geler(false); GG.sim.test.jeu().quitter(); });
+  if (PARTOUT) {
+    const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);
+    check((PARTOUT[2] ? 'les pistes, part ' + PARTOUT[1] + ' sur ' + PARTOUT[2] + ', ' : 'toutes les pistes, ') + Math.round(o.metres / 100) / 10 + ' km : ' + o.appels + ' appels et ' + o.triangles + ' triangles au pire, ' + o.moyenne + ' en moyenne, ' + o.trop + ' images de trop sur ' + o.images, o.images > 500 && o.trop === 0 && o.appels <= 180, o.hauts.slice(0, 8));
+    if (process.env.HAUTS) require('fs').writeFileSync(process.env.HAUTS, JSON.stringify(o, null, 1));
+  }
+  await p.evaluate(() => { window.__image.fin(); GG.sim.test.geler(false); GG.sim.test.jeu().quitter(); });
   await p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.ecran.actuel && GG.sim.ecran.actuel()));
   const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length }));
   check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0, [toiles, apres]);
