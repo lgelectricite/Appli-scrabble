@@ -1075,7 +1075,7 @@
   function chronometre(D) { return D.genre === 'chrono' || D.genre === 'trial' || D.buts.some(function (b) { return b.temps; }); }
   function texteBut(id, b) {
     var s = argent(id), m = floor(s / 60); s -= m * 60; s = m ? m + (s ? '\u00a0min\u00a0' + s : m > 1 ? ' minutes' : ' minute') : s + ' secondes';
-    return b.t ? b.t.replace('%', s) : 'En moins de ' + s;
+    return (b.t ? b.t.replace('%', s) : 'En moins de ' + s).replace('de 1 minute', 'd’une minute');
   }
   function creer(qui, S, o) {
     o = o || {};

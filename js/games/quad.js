@@ -13,7 +13,7 @@
  *   Les tracés, les obstacles et les règles de chaque mission sont dans js/sim/quad-missions.js, sous les mêmes identifiants.
  *
  * PROGRESSION : localStorage « gg-quad », toujours relue avec méfiance (assainit) :
- *   { v, m:{id:{e:[0|1,0|1,0|1] étoiles cumulées, s réussites, t meilleur temps (s), n essais}}, chronos:{parcours:{t, v véhicule, f fantôme, q qui, d:{véhicule: t}}},
+ *   { v, m:{id:{e:[0|1,0|1,0|1] étoiles cumulées, s réussites, t meilleur temps (s), n essais, o : 1 si le temps d’or est battu}}, chronos:{parcours:{t, v véhicule, f fantôme, q qui, d:{véhicule: t}}},
  *     reglages, libre, couleurs:{véhicule: '#rrggbb'}, chrono:{parcours, vehicule, fantome}, tour:{noms, parcours, vehicule, manche}, ouverts:{chapitre:1},
  *     vus:{nom:1}, sorties, km }
  *
@@ -110,7 +110,7 @@
       'Rester sous 12 km/h dans les bosses', 'Repartir sans reculer', 'BLOC oblige les deux roues d’un même essieu à tourner ensemble. La direction devient lourde\u00a0: débloquez dès que c’est passé.'),
     mission('ecole', 'treuil', 'Au bout du câble', 'esteron', 'sanglier', 10, 'humide', 'Les Iscles', 1883, 1171, 2,
       'Planté dans la vase jusqu’au châssis. Plus on patine, plus on s’enterre. Tirez le câble jusqu’à un arbre et laissez le treuil travailler.',
-      'Sortir sans gaz à fond', 'En moins de 1 minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
+      'Sortir sans gaz à fond', 'En moins d’une minute', 'Un toucher tire le câble jusqu’à l’arbre. Ensuite, tenez le bouton\u00a0: le treuil enroule tant que votre pouce reste dessus.'),
 
     mission('franchir', 'lapiaz', 'Le lapiaz', 'barnabe', 'sanglier', 9, 'beau', 'Serre de la Lune', 747, 1592, 3,
       'Un champ de calcaire fendu par l’eau, tout en lames plus hautes que le châssis. Posez les roues sur leur tranche, jamais entre\u00a0: le ventre frotte, mais il passe.',
@@ -226,6 +226,7 @@
       var x = objet(p.m)[m.id];
       if (!x || !Array.isArray(x.e)) return;
       r.m[m.id] = { e: [x.e[0] ? 1 : 0, x.e[0] && x.e[1] ? 1 : 0, x.e[0] && x.e[2] ? 1 : 0], s: Math.round(nombre(x.s, 0, 1e6)), t: centieme(nombre(x.t, 0, 7200)), n: Math.round(nombre(x.n, 0, 1e6)) };
+      if (x.o && r.m[m.id].e[0]) r.m[m.id].o = 1;
     });
     PARCOURS.forEach(function (m) {
       var c = objet(p.chronos)[m.id], d = {};
@@ -307,7 +308,7 @@
     if (a.mission && !m || a.parcours && !c) return null;
     var fini = a.quitte !== true, ok = fini && a.reussi === true, v = possede(MACHINES, a.vehicule) ? a.vehicule : m ? m.vehicule : LIBRE.vehicule;
     return {
-      mission: m ? m.id : null, parcours: c && c.permis.indexOf(v) !== -1 ? c.id : null, vehicule: v, qui: propre(a.qui, 14), quitte: !fini, reussi: ok,
+      mission: m ? m.id : null, parcours: c && c.permis.indexOf(v) !== -1 ? c.id : null, vehicule: v, qui: propre(a.qui, 14), quitte: !fini, reussi: ok, moniteur: ok && a.moniteur === true,
       etoiles: m && ok ? [1, e[1] ? 1 : 0, e[2] ? 1 : 0] : [0, 0, 0],
       temps: centieme(nombre(a.temps, 0, 7200)), penalites: centieme(nombre(a.penalites, 0, 7200)), distance: Math.round(nombre(a.distance, 0, 2e5)), cause: propre(a.cause, 160),
       stats: { vmax: Math.round(nombre(q.vmax, 0, 250)), air: centieme(nombre(q.air, 0, 600)), tonneaux: Math.round(nombre(q.tonneaux, 0, 999)), treuil: Math.round(nombre(q.treuil, 0, 999)), patine: Math.round(nombre(q.patine, 0, 7200)) },
@@ -324,7 +325,7 @@
       x.n++;
       for (i = 0; i < 3; i++) if (r.etoiles[i] && !x.e[i]) { x.e[i] = 1; n++; }
       if (r.reussi) {
-        x.s++;
+        x.s++; if (r.moniteur) x.o = 1;
         if (r.temps && (!x.t || r.temps < x.t)) { avant = x.t; record = x.t > 0; x.t = r.temps; }
       }
     }
@@ -1116,7 +1117,7 @@
       '<span class="qd-lieu">' + m.lieu + '<small>' + CARTES[m.carte].nom + '</small></span><span class="qd-echelle" style="width:' + (125 / 300 * 100).toFixed(1) + '%">500 m</span></div>');
     h.push('<div class="qd-entete"><small>' + q.nom + ', ' + (l.indexOf(m) + 1) + ' sur ' + l.length + '</small><h2>' + m.nom + '</h2><p>' + m.texte + '</p></div></div><div>');
     h.push('<ul class="qd-obj">' + m.objectifs.map(function (t, i) { return '<li class="' + (e[i] ? 'ok' : '') + '"><i aria-hidden="true">★</i><span>' + t + '</span>' + (e[i] ? '<small>gagnée</small>' : '') + '</li>'; }).join('') + '</ul>' +
-      (x && x.t ? '<p class="qd-mieux">Votre meilleur temps\u00a0: <b>' + chrono(x.t) + '</b></p>' : ''));
+      (x && x.t ? '<p class="qd-mieux">Votre meilleur temps\u00a0: <b>' + chrono(x.t) + '</b>' + (x.o ? ', temps d’or battu' : '') + '</p>' : ''));
     h.push('<div class="qd-monture">' + profil(m.vehicule, teinteDe(m.vehicule)) + '<span><b>' + c.nom + '</b><small>' + c.genre + '</small><small>' + heureTxt(m.heure) + ', ' + CIELS[m.ciel].nom.toLowerCase() + '</small></span></div>');
     h.push(blocAide() + '</div></div>');                        // le conseil du moniteur se lit pendant le chargement (fondVoile)
     return h.join('') + bas(go('En route', 'partir', m.id, sousGo()));
@@ -1212,7 +1213,7 @@
               (r.f ? bascule('fantome', 'Rouler avec le fantôme', 'Le meilleur passage' + (r.q ? ', celui ' + de(esc(r.q)) + ',' : '') + ' roule devant vous.', h.fantome, 'fantome') : '') : '<p class="qd-note">Le premier passage fera le record. Son fantôme roulera ensuite avec vous.</p>') + '</div>') + '</section>';
       }).join('') + '</div>';
     }
-    return '<p class="qd-note">Ici, tout est ouvert. Une pénalité ajoute cinq secondes.</p><div class="qd-deux"><div>' + liste('Spéciales', function (x) { return x.chapitre === 'chronos'; }) + '</div><div>' + liste('Zones de trial', function (x) { return x.chapitre === 'trial'; }) + '</div></div></div>' +
+    return '<p class="qd-note">Ici, tout est ouvert. Une faute ajoute cinq secondes, une porte manquée dix, quinze dans une chicane.</p><div class="qd-deux"><div>' + liste('Spéciales', function (x) { return x.chapitre === 'chronos'; }) + '</div><div>' + liste('Zones de trial', function (x) { return x.chapitre === 'trial'; }) + '</div></div></div>' +
       bas(go('En route', 'chronometrer', '', sousGo(c ? 'À battre\u00a0: ' + chrono(c.t) : m.nom)));
   }
   function noms() {

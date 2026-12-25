@@ -1187,7 +1187,7 @@ PRES = (8, 1)                                                            # là o
 # des pistes. Une mission qui bouge de vingt mètres n'y change rien ; une nouvelle, loin des pistes, est à ajouter ici, puis : raccord, peser, juger, ecrire.
 PASSAGES = {
     'barnabe': [[(1430, 1210), (1454, 1258), (1453, 1271), (1431, 1283), (1422, 1260), (1414, 1224)],                  # premiers tours de roue
-                [(1652, 1894), (1700, 1869), (1746, 1854)], [(867, 1588), (867, 1614), (841, 1676), (812, 1660)],      # les quatre roues ; la gamme courte
+                [(1652, 1894), (1700, 1869), (1746, 1854)], [(1548, 1427), (1544, 1451), (1541, 1475), (1538, 1490), (1540, 1502), (1548, 1514)],      # les quatre roues ; la gamme courte (déplacée aux Crotes ; les paquets livrés datent d’avant)
                 [(448, 1248), (434, 1217), (442, 1194)], [(792, 1592), (790, 1568), (740, 1544)],                      # les ponts croisés ; le lapiaz
                 [(1442, 286), (1460, 302), (1497, 291), (1500, 258)], [(371, 2063), (392, 2010), (392, 1925)],         # l'escalier ; le berger
                 [(1432, 1466), (1393, 1460), (1379, 1484), (1397, 1532)], [(742, 1284), (697, 1282)],                  # les zones de trial

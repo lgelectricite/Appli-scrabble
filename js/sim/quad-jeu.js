@@ -1236,7 +1236,7 @@
     for (k = 0; k < 3; k++) h += '<i class="' + (res.etoiles[k] ? 'ok' : deja && deja[k] ? 'deja' : '') + '" style="--i:' + k + '">★</i>';
     if (s.vmax) faits.push(s.vmax + ESP + 'km/h au plus'); if (s.air > 0.5) faits.push(virgule(s.air, 1) + ESP + 's en l’air'); if (s.tonneaux) faits.push(s.tonneaux + (s.tonneaux > 1 ? ' tonneaux' : ' tonneau'));
     return '<div class="qj-carte qj-fin' + (gagne ? ' gagne' : '') + '"><div class="corps sim-defile"><small>' + esc(g.titre) + '</small><h2>' + (gagne ? 'Bien joué' : esc(res.cause || 'À refaire')) + '</h2><div class="rang"><div class="qj-etoiles" role="img" aria-label="' + (res.etoiles[0] + res.etoiles[1] + res.etoiles[2]) + ' étoiles sur 3">' + h + '</div>' +
-      '<div><div class="qj-temps">' + duree(res.temps, true) + '</div>' + (res.penalites ? '<em>dont ' + virgule(res.penalites, 0) + ESP + 's de pénalité</em>' : '') + (note && note.record && gagne ? '<div class="qj-record">Votre meilleur temps</div>' : or ? '<em>' + esc(or) + '</em>' : '') + '</div></div>' +
+      '<div><div class="qj-temps">' + duree(res.temps, true) + '</div>' + (res.penalites ? '<em>dont ' + virgule(res.penalites, 0) + ESP + 's de pénalité</em>' : '') + (res.moniteur ? '<div class="qj-record">Temps d’or battu</div>' : note && note.record && gagne ? '<div class="qj-record">Votre meilleur temps</div>' : or ? '<em>' + esc(gagne && !g.tour && M && M.or && res.temps <= M.or ? 'Pour l’or\u00a0: la deuxième étoile, et toutes les portes' : or) + '</em>' : '') + '</div></div>' +
       objectifs(l) + (faits.length ? '<p class="faits">' + esc(faits.join(' · ')) + '</p>' : '') + '</div>' +
       '<div class="bas">' + (gagne && note && note.suivante ? bouton('suivante', 'Suivante', 'jeu') : '') + bouton('recommencer', gagne ? 'Refaire' : 'Réessayer', gagne && note && note.suivante ? '' : 'jeu') + bouton('terminer', 'Terminer') + '</div></div>';
   }
@@ -1547,7 +1547,7 @@
       return RES.pret;
     }
     function nouvelleMission() {
-      M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, ms: 0.6 }) : null;
+      M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, ms: 0.6, aide: P.regl.niveau }) : null;      /* ses rivaux roulent avec la même aide que lui */
       P.etoilesTemps = o.tour && o.tour.meilleur ? 'À battre\u00a0: ' + duree(o.tour.meilleur.t, true) + ', par ' + o.tour.meilleur.nom : M && M.or ? 'À battre\u00a0: ' + duree(M.or, false) : '';
     }
     function depart() {
@@ -1950,7 +1950,7 @@
       if (tCouche > 0) couche = true; else if (couche) { couche = selle = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
       if (tCouche > 1.2 && !(v.retourne > 0) && !selle) { selle = true; H.toast('Remettez-vous en selle', 'mal'); }
       if (v.treuil || a > 0.9) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
-      P.secours = tCouche > 1.2 || tPlante > 3; if (tPlante > 9) tPlante = 9;
+      P.secours = tCouche > 1.2 || tPlante > 3 && !(M && M.sansSecours); if (tPlante > 9) tPlante = 9;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
       if (!j.pousser) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
       if (v.auSol > 3 && !v.retourne && a > 0.6 && abs(v.tangage) < 22 && abs(v.roulis) < 17 && v.eau.profondeur < 0.3) {
         k = (iMi + 23) % 24 * 4; dx = MI[k] - v.x; dz = MI[k + 1] - v.z;
@@ -1974,11 +1974,12 @@
       k = cos((r.cap - v.cap) * RAD) >= 0 ? 1 : -1; q = abs(r.ecart) < 5 ? S.surPiste(r.piste, r.s + 8 * k, {}) : r; if (!q) return null;
       return { x: q.x, z: q.z, cap: (q.cap + (k > 0 ? 0 : 180)) % 360, vitesse: 0 };
     }
-    /* couché, là où le sol le permet : sur ses roues, sur place ; sinon, et planté : au dernier endroit où elle roulait bien */
+    /* couché, là où le sol le permet : sur ses roues, sur place ; sinon, et planté : au dernier endroit où elle roulait bien ; en mission, faute de mieux, au dernier passage. La mission le voit
+       sous le voile : si elle repose la machine ailleurs (deux chutes au même endroit), cela ne se remarque pas */
     function degager() {
       var v = moi.v, ici, q;
-      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || voisine();
-      sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); });
+      S.normale(v.x, v.z, 0.7, NO); ici = (v.retourne > 0 || v.pilote.ejecte) && NO.y > 0.905 && S.profondeur(v.x, v.z) < 0.5; q = ici ? null : miette(4) || miette(2) || (M ? M.reprise : voisine());
+      sauter(function () { if (X) X.lacher(v); else if (v.treuil) QP.decrocher(v); if (q) QP.replacer(v, q); else QP.redresser(v); if (M) M.maj(v, C.joueur, 0); });
     }
     /* à plusieurs : ma machine ailleurs, le câble lâché des deux bouts, le chemin neuf */
     function poserLa(q) { X.lacher(moi.v); QP.replacer(moi.v, q); nMi = iMi = 0; pres = false; }
@@ -1991,7 +1992,7 @@
       if (b > 1.5) return;
       gx = S.bord(v.x + 3, v.z) - S.bord(v.x - 3, v.z); gz = S.bord(v.x, v.z + 3) - S.bord(v.x, v.z - 3); q = miette(9) || { x: v.x + gx * 2, z: v.z + gz * 2, cap: 0, vitesse: 0 };
       q.cap = (atan2(gx, -gz) * DEG + 360) % 360;                                                          /* tourné vers l’intérieur */
-      sauter(function () { if (X) X.lacher(v); QP.replacer(v, q); }); H.toast('Demi-tour', 'long');
+      sauter(function () { if (X) X.lacher(v); QP.replacer(v, q); if (M) M.maj(v, C.joueur, 0); }); H.toast('Demi-tour', 'long');
     }
 
     /* un saut de place, sous un fondu de 0,35 s : le terrain est prêt avant que le voile ne se lève */

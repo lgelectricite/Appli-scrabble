@@ -236,7 +236,7 @@ function consignes() {
       P.e.pause(true); await B.dort(200); B.touche(/^Quitter$/); await B.dort(100); o.demande = B.textes('.qj-note').join() + ' | ' + B.textes('.qj-pause .bas button').join(', '); B.touche(/^Quitter$/); await B.dort(500); o.res = B.res; o.ferme = !document.getElementById('sim-plein'); return o;
     });
     check('« Chacun son tour » : la pause ne propose pas de recommencer', r.boutons.length > 1 && !r.boutons.some(t => /Recommencer/.test(t)), r.boutons);
-    check('« Dernière porte » : on repart de la dernière porte franchie, dans son mode et sa gamme, sans pénalité de plus', Math.hypot(r.apres.x - r.reprise.x, r.apres.z - r.reprise.z) < 2 && r.apres.passage === r.loin.passage && r.apres.penalites === r.loin.penalites && r.apres.mode === r.reprise.mode && r.apres.gamme === r.reprise.gamme, r);
+    check('« Dernière porte » : on repart de la dernière porte franchie, dans son mode et sa gamme ; en trial, cela coûte une faute', Math.hypot(r.apres.x - r.reprise.x, r.apres.z - r.reprise.z) < 2 && r.apres.passage === r.loin.passage && r.apres.penalites === r.loin.penalites + 5 && r.apres.mode === r.reprise.mode && r.apres.gamme === r.reprise.gamme, r);
     check('« Quitter » demande d’abord, et dit ce qu’il en coûte', /pas arrivé/.test(r.demande), r.demande);
     check('… puis le tour compte comme « pas arrivé »', r.res.length === 1 && !r.res[0].quitte && !r.res[0].reussi && r.res[0].cause === 'Pas arrivé' && r.ferme, r.res); await p.context().close();
   }
