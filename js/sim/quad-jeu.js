@@ -1562,7 +1562,7 @@
     function habit(w, q) { return monte(w.id, q).then(function (m) { w.m = m; rend(function () { w.m = null; m.detruire(); }); }); }
     function monte(id, q) {
       ouvert(); q.THREE = THREE; q.renderer = e.renderer; q.paquets = o.paquets; q.habiller = D.habiller; q.qualite = e.qualite; q.sol = S; if (q.pilote === undefined) q.pilote = true;
-      return Promise.resolve(sim.quadModeles.creer(id, q)).then(function (m) { if (!vivant) { m.detruire(); throw quitte(); } scene.add(m.groupe); if (m.mouiller && meteo && meteo.pluie) m.mouiller(min(1, meteo.pluie)); else if (m.salir && !q.fantome) m.salir(0, 0.14, piste()); if (m.groupe.parent === null) scene.add(m.groupe); return m; });
+      return Promise.resolve(sim.quadModeles.creer(id, q)).then(function (m) { if (!vivant) { m.detruire(); throw quitte(); } scene.add(m.groupe); if (m.mouiller && meteo && meteo.pluie) m.mouiller(min(1, meteo.pluie)); else if (m.salir && !q.fantome) m.salir(0, 0.05, piste()); if (m.groupe.parent === null) scene.add(m.groupe); return m; });
     }
     function piste() { var l = sim.quadSol.NATURES, n = l[S.sonde(moi.v.x, moi.v.z, {}).t]; return (n && n.poussiere > 0.5 ? n : l[3]).couleur; }      /* elle est venue par la piste : un voile de sa poussière au bas de caisse */
     /* le fantôme : une machine de loin, translucide, menée par son relevé */

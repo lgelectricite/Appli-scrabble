@@ -298,11 +298,11 @@
     return z;
   }
 
-  /* du siège au bassin : v.pilote → e.decale, e.tangage, e.roulis, e.lacet, e.coudes. Debout, c’est la position d’attaque : bassin en arrière, buste plongé, coudes sortis, genoux souples */
+  /* du siège au bassin : v.pilote → e.decale, e.tangage, e.roulis, e.lacet, e.coudes. Debout, c’est la position d’attaque : bassin en arrière, buste plongé, coudes sortis, genoux pliés (plus couché que la règle d’outils/quad/pilote.py, où il se tenait au garde-à-vous) */
   function posture(e, avant, cote, debout, appui) {
     var a = borne(avant, -1, 1), c = borne(cote, -1, 1), d = borne(debout, 0, 1), f = max(a, 0), r = max(-a, 0), m = abs(c);
-    e.decale[0] = 0.15 * c * (1 - 0.2 * f); e.decale[1] = max(-0.03, 0.24 * d + (0.10 * f + 0.03 * m) * (1 - 0.6 * d) + appui); e.decale[2] = -0.15 * f * (1 - 0.3 * d) + 0.20 * r * (1 - 0.5 * d) + 0.06 * d;
-    e.tangage = RAD * (26 * d + 18 * f * (1 - 0.6 * d) + 2 * r + 2 * m * (1 - 0.5 * f)); e.roulis = RAD * 15 * c * (1 - 0.3 * f); e.lacet = RAD * -10 * c; e.coudes = max(d, 0.5 * f);
+    e.decale[0] = 0.15 * c * (1 - 0.2 * f); e.decale[1] = max(-0.03, 0.17 * d + (0.10 * f + 0.03 * m) * (1 - 0.6 * d) + appui); e.decale[2] = -0.15 * f * (1 - 0.3 * d) + 0.20 * r * (1 - 0.5 * d) + 0.13 * d;
+    e.tangage = RAD * (35 * d + 18 * f * (1 - 0.6 * d) + 2 * r + 2 * m * (1 - 0.5 * f)); e.roulis = RAD * 15 * c * (1 - 0.3 * f); e.lacet = RAD * -10 * c; e.coudes = max(d, 0.5 * f);
     return e;
   }
 
@@ -351,13 +351,13 @@
   /*
    * Ce que le pilote porte en plus de son modèle, dans la même maille. L’index de chaque main, qui se pose sur le levier de frein : deux phalanges dessinées droites, le long de y, à l’origine ; les os 20 à 23 les mettent en place, 24 et 25 rentrent dans le poing celui du gant.
    * Et le harnais du buggy : des rubans tendus sur le blouson assis, ramenés à la pose du modèle. Par point, x, y, z (mm) et sa place le long du tronc (0 bassin, 100 lombes, 200 thorax), dont il suit les deux os voisins ;
-   * un point par bord, dix pas de bretelle, sept de ventrale, puis quatre coins de boucle. C’est la moitié droite : la gauche est son reflet.
+   * un point par bord, dix pas de bretelle, sept de ventrale, puis quatre coins de boucle. La bretelle monte du dossier, coiffe l’épaule et suit le blouson sans le quitter. C’est la moitié droite : la gauche est son reflet.
    */
   var INDEX = { os: 20, poing: 0.096, l1: 0.044, l2: 0.038, y: [-0.008, 0.036, 0.052, 0.076], r: [0.0120, 0.0110, 0.0102, 0.0074], part: [0, 0.25, 0.75, 1] };
   var HARNAIS = [
-    51, 605, 89, 200, 100, 605, 89, 200, 53, 649, 25, 200, 102, 647, 22, 200, 64, 713, -101, 200, 113, 696, -98, 200, 64, 666, -141, 200,
-    113, 686, -155, 200, 63, 613, -204, 200, 112, 605, -180, 200, 59, 469, -199, 197, 108, 465, -208, 197, 53, 411, -211, 187, 102, 411, -210, 187,
-    45, 335, -225, 170, 94, 345, -200, 170, 28, 237, -192, 111, 77, 242, -177, 111, 14, 212, -134, 76, 63, 211, -138, 76,
+    51, 605, 89, 200, 100, 605, 89, 200, 60, 644, 8, 200, 108, 641, 8, 200, 74, 697, -101, 200, 119, 682, -101, 200, 72, 669, -141, 200,
+    108, 668, -139, 200, 56, 616, -195, 200, 111, 602, -173, 200, 59, 469, -194, 197, 108, 465, -205, 197, 56, 407, -206, 187, 102, 412, -210, 187,
+    42, 338, -218, 170, 92, 349, -195, 170, 26, 241, -190, 111, 72, 244, -173, 111, 14, 213, -130, 76, 63, 216, -131, 76,
     36, 180, -102, 59, 40, 215, -147, 59, 94, 177, -102, 80, 110, 213, -142, 80, 152, 177, -86, 97, 185, 213, -118, 97, 196, 171, -70, 102,
     212, 215, -77, 102, 220, 171, -29, 104, 214, 219, -17, 104, 215, 157, 80, 98, 215, 202, 93, 98, 211, 108, 178, 77, 200, 146, 199, 77,
     31, 189, -94, 60, 31, 230, -136, 60, 26, 199, -116, 60, 26, 231, -149, 60];
@@ -414,10 +414,10 @@
         A[4 * j] = p['nor' + S][i]; A[4 * j + 1] = p['nor' + S][i + m]; U[2 * j] = p['uv' + S][i]; U[2 * j + 1] = p['uv' + S][i + m];
         if (pilote) {
           for (q = 0, k = 0; k < 4; k++) { O[4 * j + k] = p['os' + S][i + k * m]; W[4 * j + k] = p['poids' + S][i + k * m]; if (W[4 * j + k] > W[4 * j + q]) q = k; } os = O[4 * j + q]; c = os === mec.rang.mainG || os === mec.rang.mainD;
-          q = os === mec.rang.tete || p['met' + S][i] || po[1] < -0.1 ? DUR : c ? GANT : TISSU; A[4 * j + 2] = p['liv' + S][i] > 127 ? 255 - q : q; A[4 * j + 3] = p['met' + S][i]; P[4 * j + 3] = Math.round(65535 * exposerPilote(po, no)); if (c && !s && estIndex(os)) for (k = 0; k < 4; k++) if (O[4 * j + k] === os) O[4 * j + k] = INDEX.os + (os === mec.rang.mainD ? 5 : 4); continue;
+          q = os === mec.rang.tete || p['met' + S][i] || po[1] < -0.1 ? DUR : c ? GANT : TISSU; A[4 * j + 2] = p['liv' + S][i] > 127 ? 255 - q : q; A[4 * j + 3] = p['met' + S][i] || (os === mec.rang.sac ? 40 : 0); P[4 * j + 3] = Math.round(65535 * exposerPilote(po, no)); if (c && !s && estIndex(os)) for (k = 0; k < 4; k++) if (O[4 * j + k] === os) O[4 * j + k] = INDEX.os + (os === mec.rang.mainD ? 5 : 4); continue;      /* le sac se dit de la même toile noire que ses sangles */
         }
-        os = p['os' + S][i]; A[4 * j + 2] = os; A[4 * j + 3] = p['lum' + S][i] + 4 * (p['mat' + S] ? min(63, p['mat' + S][i]) : 0); B[4 * j] = p['liv' + S][i]; B[4 * j + 1] = p['met' + S][i]; k = mec.roues.indexOf(os); q = k;
-        if (k >= 0) { c = 3 * mec.roues[k]; r = sqrt(pow2(po[1] - mec.piv[c + 1]) + pow2(po[2] - mec.piv[c + 2])); P[4 * j + 3] = Math.round(65535 * borne((r - G.talon) / (G.rayons[k] - G.talon), 0, 1)); B[4 * j + 3] = k + 1; } else if (os === mec.rang.chaine) P[4 * j + 3] = 65535;
+        os = p['os' + S][i]; A[4 * j + 2] = os; A[4 * j + 3] = p['lum' + S][i] + 4 * (p['mat' + S] ? min(63, p['mat' + S][i]) : 0); B[4 * j] = p['liv' + S][i] > 200 ? 255 : p['liv' + S][i]; B[4 * j + 1] = p['met' + S][i]; k = mec.roues.indexOf(os); q = k;      /* peint aux six septièmes, le Grillon gardait du gris de sa planche */
+        if (k >= 0) { c = 3 * mec.roues[k]; r = sqrt(pow2(po[1] - mec.piv[c + 1]) + pow2(po[2] - mec.piv[c + 2])); P[4 * j + 3] = Math.round(65535 * borne((r - G.talon) / (G.rayons[k] - G.talon), 0, 1)); B[4 * j + 3] = k + 1; } else if (os === mec.rang.chaine) P[4 * j + 3] = 65535; else if (os === mec.rang.secours && !s && p.mat[i] === 32) P[4 * j + 3] = 20000;      /* la roue de secours : de la gomme aussi */
         B[4 * j + 2] = Math.round(255 * exposer(M, mec, po, no, os, G)); if (!s && (p.lum[i] === 1 || p.lum[i] === 2)) lampe(feux, p.lum[i], os, po, no);
         if (p['lum' + S][i] === 3 && h >= 0) {                 /* l’écran a sa propre image, vivante : ses coordonnées remplacent celles de la planche */
           ec = E.droite; x = ((po[0] - E.centre[0]) * ec[0] + (po[1] - E.centre[1]) * ec[1] + (po[2] - E.centre[2]) * ec[2]) / scal(ec, ec); ec = E.haut; y = ((po[0] - E.centre[0]) * ec[0] + (po[1] - E.centre[1]) * ec[1] + (po[2] - E.centre[2]) * ec[2]) / scal(ec, ec);
@@ -706,7 +706,7 @@
     '  #ifdef Q_PILOTE',
     '  float l = step( 127.5, aqA.z ); vqM = vec4( l, aqA.w / 255.0, 0.0, 0.0 ); vqR = vec4( p.xyz, aqP.w ); vqN = vec4( qNor.y, 0.0, mix( aqA.z, 255.0 - aqA.z, l ), dot( qPos, uqHaut ) );',
     '  #else',
-    '  bool ch = q == 0 && aqP.w > 0.5; if ( ch ) vqUv.x += uqChaine; float m = floor( aqA.w / 4.0 + 0.01 ); vqM = vec4( aqB.x / 255.0, aqB.y / 255.0, aqA.w - 4.0 * m, q > 0 || ch ? uqBiais : 0.0 ); vqR = vec4( p.xyz, aqB.z / 255.0 ); vqN = vec4( q > 0 ? ( aqP.w > 0.0 ? 0.35 : 0.9 ) : qNor.y, q > 0 ? aqP.w : 0.0, m, dot( qPos, uqHaut ) );',
+    '  bool ch = q == 0 && aqP.w > 0.5; if ( ch ) vqUv.x += uqChaine; float m = floor( aqA.w / 4.0 + 0.01 ); vqM = vec4( aqB.x / 255.0, aqB.y / 255.0, aqA.w - 4.0 * m, q > 0 || ch ? uqBiais : 0.0 ); vqR = vec4( p.xyz, aqB.z / 255.0 ); vqN = vec4( q > 0 ? ( aqP.w > 0.0 ? 0.35 : 0.9 ) : qNor.y, ch ? 0.0 : aqP.w, m, dot( qPos, uqHaut ) );',
     '  #endif', '#endif',
     '#ifdef Q_PROPRE', '  vqO = ( uqVersO * vec4( qPos, 1.0 ) ).xyz * 0.5 + 0.5; vqOn = mat3( uqVersO ) * qNor * 0.5;', '#endif',
     '}'
@@ -728,8 +728,10 @@
     'vec3 qMatiere() {',
     '#ifdef Q_FANTOME', '  qNt = vec2( 0.0 ); qAO = 1.0; qRug = 1.0; qMet = 0.0; qBosse = 0.0; qLum = 0.0; qRel = 1.0; return vec3( 0.0 );', '#else',
     '#ifdef Q_COUCHES', '  vec4 r = vec4( texture( uqRelief, vec3( vqUv, 0.0 ), vqM.w ).rg, texture( uqRelief, vec3( vqUv, 1.0 ), vqM.w ).rg );', '#else', '  vec4 r = texture2D( uqRelief, vqUv, vqM.w );', '#endif', '  vec3 bl = texture2D( uqCoul, vqUv, vqM.w ).rgb, c = bl * mix( vec3( 1.0 ), uqTeinte, vqM.x );',
-    '  qNt = ( r.xy * 255.0 - 128.0 ) / 127.0; qAO = r.z; qRug = r.w; qMet = vqM.y; qBosse = 0.0; qLum = floor( vqM.z + 0.5 );',
-    '  c = mix( c, c * 1.22 + 0.002, qNoir( c ) ); qRel = 1.0;',                 /* un plastique noir renvoie quatre centièmes de la lumière, une gomme cinq */
+    '  qNt = ( r.xy * 255.0 - 128.0 ) / 127.0; qAO = r.z; qRug = r.w; qMet = vqM.y * smoothstep( 0.05, 0.18, dot( bl, vec3( 0.2126, 0.7152, 0.0722 ) ) ); qBosse = 0.0; qLum = floor( vqM.z + 0.5 );',      /* une peinture noire sur du métal n’en est plus : prise pour un miroir noir, elle trouait les tubes */
+    '#ifdef Q_PILOTE', '  if ( vqM.y > 0.1 && vqM.y < 0.2 ) { qMet = 0.0; c *= 0.30; } if ( vqR.y < 0.72 ) qAO = max( qAO, 0.36 );',      /* les sangles et le sac : une toile noire. Le creux cuit vaut pour la pose du modèle, pas pour les autres : au fond des plis, il faisait des taches d’encre */
+    '#else', '  if ( qLum > 2.5 ) { qNt = vec2( 0.0 ); qAO = 1.0; } qRug *= 1.0 - 0.5 * vqM.x;', '#endif',      /* l’écran a ses coordonnées à lui : ici, il lirait le relief d’une autre pièce. La peinture est vernie */
+    '  c = mix( c, c * 1.22 + 0.002, qNoir( c ) ); qRel = 1.0;', '#ifndef Q_PILOTE', '  if ( vqN.y > 0.0 ) { c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 0.4 ) * 0.62; qAO = max( qAO, 0.4 ); }', '#endif',                 /* un plastique noir renvoie quatre centièmes de la lumière ; une gomme un peu moins, et grise : le brun de sa planche est de la terre, qui vient en roulant */
     '#ifndef Q_VERRE',
     '  float loin = length( vViewPosition ), pres = 1.0 - smoothstep( 3.0, 7.0, loin );',
     '  vec3 q = vqR.xyz; float ex = vqR.w, creux = 1.0 - qAO;',
@@ -740,14 +742,14 @@
     '#else',
     '  vec3 g1 = dFdx( q ) * 33.0, g2 = dFdy( q ) * 33.0; if ( pres > 0.0 && qLum < 0.5 ) { vec4 b3 = textureGrad( uqBruit, q * 33.0, g1, g2 ); float g = ( b3.z + 0.5 * b3.y - 0.75 ) * pres; qRug = clamp( qRug + 0.10 * g, 0.03, 1.0 ); c *= 1.0 + 0.07 * g; }',
     '#endif',
-    /* le pilote. vqN.z : sa matière. Un tissu technique : des plis plus francs, une couleur que le soleil et les lavages ont passée, une trame à carreaux de six millimètres et ses fils, qui s’effacent avant de scintiller. Le harnais : une sangle à chevrons, deux coutures, et sa boucle */
+    /* le pilote. vqN.z : sa matière. Un tissu technique : ses plis sont déjà dans la planche, une couleur à peine passée ; des bottes grises, des gants sombres ; une trame à carreaux de six millimètres et ses fils, qui s’effacent avant de scintiller. Le harnais : une sangle à chevrons, deux coutures, et sa boucle */
     '#ifdef Q_PILOTE', '  { const vec3 LU = vec3( 0.2126, 0.7152, 0.0722 ); vec2 fu = fwidth( vqUv ); float ff = max( fu.x, fu.y );',
     '  if ( vqN.z > 2.5 ) { float v = abs( 2.0 * vqUv.y - 1.0 ), fin = 1.0 - smoothstep( 0.2, 0.6, fu.x * 440.0 ); qNt = vec2( 0.0 ); qMet = 0.0;',
     '    if ( vqM.y < 0.1 ) { float t = abs( fract( vqUv.x * 440.0 + 2.0 * abs( fract( v * 2.0 ) - 0.5 ) ) - 0.5 ), k = ( 1.0 - smoothstep( 0.0, 0.05, abs( v - 0.72 ) - fu.y ) ) * mix( 0.6, step( 0.35, fract( vqUv.x * 500.0 ) ), fin );',
     '      c = mix( vec3( 0.258, 0.140, 0.033 ) * ( 1.0 + fin * ( 0.5 * t - 0.12 ) ), vec3( 0.42, 0.30, 0.13 ), 0.5 * k ) * ( 0.86 + 0.28 * b1.x ); qRug = 0.88; qAO = 1.0 - 0.45 * smoothstep( 0.80, 1.0, v ); }',
     '    else { float d = length( ( vqUv - 0.5 ) * vec2( 0.052, 0.040 ) ), a = 0.0006 + 0.05 * ff; c = mix( vec3( 0.030 ), vec3( 0.42, 0.014, 0.010 ), 1.0 - smoothstep( 0.0098 - a, 0.0098 + a, d ) ); qMet = 0.9 - 0.9 * smoothstep( 0.0, 0.0009 + a, abs( d - 0.0112 ) ); c = mix( c, vec3( 0.56 ), qMet ); qRug = 0.42; qAO = 1.0; }',
     '  } else {',
-    '    float li = vqM.x * min( vqN.z, 1.0 ), ts = clamp( vqN.z - 1.0, 0.0, 1.0 ); c *= mix( 1.0, clamp( 1.0 + 0.8 * ( dot( bl, LU ) / 0.70 - 1.0 ), 0.25, 1.2 ), li ); c = mix( c, vec3( dot( c, LU ) ), 0.16 * li ) * ( 1.0 - 0.28 * li ); qNt *= 1.0 + 0.4 * ts;',
+    '    float li = vqM.x * min( vqN.z, 1.0 ), ts = clamp( vqN.z - 1.0, 0.0, 1.0 ); c *= mix( 1.0, clamp( 1.0 + 0.3 * ( dot( bl, LU ) / 0.70 - 1.0 ), 0.25, 1.2 ), li ); c = mix( c, vec3( dot( c, LU ) ), 0.10 * li ) * ( 1.0 - 0.08 * li ); qNt *= 1.0 - 0.25 * ts; c *= mix( vec3( 1.0 ), vec3( 0.36, 0.38, 0.42 ), ( 1.0 - smoothstep( 0.2, 0.5, vqN.z ) ) * ( 1.0 - smoothstep( - 0.14, - 0.10, vqR.y ) ) ) * mix( 1.0, 0.55, 1.0 - smoothstep( 0.2, 0.45, abs( vqN.z - 1.0 ) ) );',
     '    c *= 1.0 + ts * ( 0.16 * ( b1.x + b1.y - 1.0 ) + 0.06 * ( b2.x - 0.5 ) ); qRug = mix( qRug, 0.90, 0.5 * ts );',
     '    vec2 w = vqUv * 384.0; float f1 = ts * ( 1.0 - smoothstep( 0.20, 0.55, ff * 384.0 ) ), f2 = ts * ( 1.0 - smoothstep( 0.25, 0.60, ff * 2688.0 ) );',
     '    if ( f1 > 0.0 ) { vec2 x = fract( w ) - 0.5, d = ( 0.5 - abs( x ) ) * sign( - x ), k = exp( - d * d / 0.006 ); c *= 1.0 - f1 * 0.13 * max( k.x, k.y ); qNt += f1 * 3.0 * d * k; if ( f2 > 0.0 ) { x = sin( w * 21.99 ); c *= 1.0 + 0.10 * f2 * x.x * x.y; } }',
@@ -755,9 +757,9 @@
     '#if defined( Q_PILOTE ) && ! defined( Q_OEIL )', '  if ( ! gl_FrontFacing && loin < 0.8 ) { c *= 0.7; qNt = vec2( 0.0 ); qAO = 0.6; qRug = 0.95; qMet = 0.0; return c; }', '#endif',       /* tranché par le plan proche d’une caméra qui le frôle : une coupe pleine, pas un trou */
     /* eau : ce qui trempe ou sèche ; ligne d’eau en hauteur dans le véhicule, bord irrégulier */
     '  float mo = clamp( max( uqSale.z, ( 1.0 - smoothstep( uqEau.x - 0.03, uqEau.x + 0.05, vqN.w + 0.06 * ( b1.x - 0.5 ) ) ) * uqEau.y ), 0.0, 1.0 );',
-    /* poussière : un voile se pose d’abord au bas de caisse et dans les creux, où il reste après un lavage ; le dessus blanchit ensuite. Le sommet des crampons se nettoie en roulant ; la cuvette d’un phare est close */
-    '  float pb = 0.15 + 0.9 * b1.w + 0.5 * b2.y, bk = clamp( 0.80 * ex + 1.2 * smoothstep( 0.10, 0.75, creux ), 0.0, 1.0 ); if ( vqN.y > 0.0 ) bk = mix( 0.55, 0.12, smoothstep( 0.90, 1.0, vqN.y ) ) + 0.35 * creux; bk *= 1.0 - 0.85 * qMet;',
-    '  float po = max( uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ), 0.85 * sqrt( uqSale.y ) * bk * pb ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 );',
+    /* poussière : un voile se pose d’abord au bas de caisse et dans les creux, où il reste après un lavage ; le dessus blanchit ensuite. Le sommet des crampons se nettoie en roulant ; la cuvette d’un phare est close, une peinture vernie en retient moitié moins */
+    '  float pb = 0.15 + 0.9 * b1.w + 0.5 * b2.y, bk = clamp( 0.80 * ex + 1.2 * smoothstep( 0.10, 0.75, creux ), 0.0, 1.0 ); if ( vqN.y > 0.0 ) bk = mix( 0.40, 0.06, smoothstep( 0.90, 1.0, vqN.y ) ) + 0.35 * creux; bk *= 1.0 - 0.85 * qMet;',
+    '  float po = max( uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ), 0.85 * uqSale.y * ( 2.0 - uqSale.y ) * bk * pb ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 ) * ( 1.0 - 0.55 * vqM.x * ( 1.0 - smoothstep( 0.25, 0.75, creux ) ) );',
     '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
     /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul ; uqEau.z et w : ce qu’un gué en a lavé, et jusqu’à quelle hauteur ; un pneu, qui tourne, y passe tout entier. Ce qui a giclé retombe : le dessus des ailes, les genoux et les épaules en reçoivent les gouttes */
     '  float bo = uqSale.x * ( 1.0 - uqEau.z * ( vqN.y > 0.0 ? 0.85 : 1.0 - smoothstep( uqEau.w - 0.05, uqEau.w + 0.09, vqN.w + 0.10 * ( b1.y - 0.5 ) ) ) ), cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ex + 0.60 * smoothstep( 0.30, 0.90, vqN.x ) ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
@@ -797,17 +799,18 @@
     '#ifdef Q_FANTOME', '  { float f = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); f *= f; totalEmissiveRadiance = uqFant.rgb * ( 0.16 + 0.95 * f ); diffuseColor.a = ( 0.20 + 0.62 * f ) * uqFant.a; }', '#endif',
     '#ifndef Q_PILOTE',
     '  if ( qLum > 2.5 ) { vec3 e = texture2D( uqEcran, vqUv ).rgb; diffuseColor.rgb = vec3( 0.012 ); totalEmissiveRadiance += e * uqLampes.w; roughnessFactor = 0.16; metalnessFactor = 0.0; }',
-    '  else if ( qLum > 0.5 ) { float e = 0.70 + 0.45 * smoothstep( 0.0, 0.30, max( diffuseColor.r, diffuseColor.g ) ); totalEmissiveRadiance += ( qLum > 1.5 ? vec3( 1.0, 0.012, 0.006 ) * uqLampes.y : vec3( 1.0, 0.94, 0.84 ) * uqLampes.x ) * e; }',
+    '  else if ( qLum > 0.5 ) { float e = 0.70 + 0.45 * smoothstep( 0.0, 0.30, max( diffuseColor.r, diffuseColor.g ) ); if ( qLum < 1.5 ) { float f = 1.0 - clamp( uqLampes.x, 0.0, 1.0 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86 ), f ); metalnessFactor = mix( metalnessFactor, 0.92, f ); roughnessFactor = mix( roughnessFactor, 0.16, f ); } totalEmissiveRadiance += ( qLum > 1.5 ? vec3( 1.0, 0.012, 0.006 ) * uqLampes.y : vec3( 1.0, 0.94, 0.84 ) * uqLampes.x ) * e; }',
     '#endif'
   ].join('\n');
   var G_TRAME = '#ifdef Q_FONDU\n  { float qt = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( ( qt - uqFondu.x ) * uqFondu.y > 0.0 ) discard;\n    if ( uqFondu.z > 0.0 ) { float qd = ( vViewPosition.z - uqFondu.z ) / ( 0.08 + 0.25 * uqFondu.z ); if ( qt > smoothstep( 0.0, 1.0, qd ) || ( ! gl_FrontFacing && qd < 1.6 ) ) discard; } }\n#endif\n';
 
   /* le soleil n’entre ni dans une couture ni au fond d’un pli, que la carte d’ombre ne voit pas : un creux ne reçoit que ce qui vient de face. Et une tôle qui tourne le dos au soleil ne s’allume pas parce que
-     la carte de relief y penche ses normales. Une vitre, elle, laisse passer le soleil : sans cela l’ombre à gros grains de la carte du monde s’y dessinait en plaques grises */
-  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#elif defined( Q_VERRE )\n  reflectedLight.directDiffuse *= 0.06;\n#endif\n';
+     la carte de relief y penche ses normales. Une vitre, elle, laisse passer le soleil : sans cela l’ombre à gros grains de la carte du monde s’y dessinait en plaques grises.
+     Sans ombre propre (de loin, en économie), le creux cuit en tient lieu : le dessous d’une machine n’est pas au soleil */
+  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#else\n  if ( vqN.y <= 0.0 ) qo *= smoothstep( 0.2, 1.0, qAO );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#elif defined( Q_VERRE )\n  reflectedLight.directDiffuse *= 0.06;\n#endif\n';
   /* un métal ne montre que ce qu’il reflète : au fond d’un fût de jante, c’est du caoutchouc et de la terre, pas le bleu du ciel que la carte de reflets y met.
      Un noir satiné non plus : à l’ombre, tubes, élargisseurs et porte-bagages viraient au bleu marine */
-  var G_METAL = '  { vec3 qr = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix( qr, vec3( dot( qr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), mix( 0.6, 0.85, metalnessFactor ) ) * mix( 1.0, 0.25 + 0.75 * qAO * qAO, metalnessFactor ); }\n';
+  var G_METAL = '  { vec3 qr = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix( qr, vec3( dot( qr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), mix( 0.6, 0.85, metalnessFactor ) ) * mix( 1.0, 0.25 + 0.75 * qAO * qAO, metalnessFactor ); vec3 qd = reflectedLight.indirectDiffuse; reflectedLight.indirectDiffuse = mix( qd, vec3( dot( qd, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.6 * qNoir( diffuseColor.rgb ) ); }\n';
   /*
    * Dans l’œil du pilote. uqOeil : plan proche de la caméra (0 : on le voit du dehors), profondeur de son coude gauche, du droit, hauteur de la base du cou au repos.
    * Ce qui est plus près que ses coudes plonge et quitte l’image par le bas, le col d’abord : il voit ses mains, ses avant-bras, ses cuisses, son blouson s’il baisse les yeux, jamais l’intérieur de son col.
@@ -817,7 +820,7 @@
   var G_OEIL = '#ifdef Q_OEIL\n  if ( uqOeil.x > 0.0 ) {\n    float qd = - mvPosition.z, qe = max( 0.0, mix( max( uqOeil.y, uqOeil.z ), qPos.x < 0.0 ? uqOeil.y : uqOeil.z, smoothstep( 0.10, 0.24, abs( qPos.x ) ) ) - qd ), qb = 1.3 * uqOeil.x; mvPosition.y -= 5.0 * qe * qe + 0.28 * smoothstep( uqOeil.w - 0.17, uqOeil.w, vqR.y ) * ( 1.0 - smoothstep( 0.10, 0.24, abs( vqR.x ) ) ); gl_Position = projectionMatrix * mvPosition;\n    if ( uqOeil.x > 0.06 && qd < qb ) { vec4 qz = projectionMatrix * vec4( 0.0, 0.0, - qb, 1.0 ); gl_Position.z = mix( - 0.999, qz.z / qz.w, clamp( ( qd - 0.05 ) / ( qb - 0.05 ), 0.0, 1.0 ) ) * gl_Position.w; }\n  }\n#endif\n';
   /* une tôle lisse vue par la tranche : le triangle du pli tourne déjà le dos, sa normale lissée pas encore. Retournée comme celle d’un vrai dos, elle ne prenait que le ciel : un filet clair, en pointillé, le long des arêtes.
      Et le vrai dos d’une tôle, à l’abri dessous, ne reçoit qu’un peu plus de la moitié du jour : le creux cuit est celui de l’endroit, en plein ciel */
-  var G_TRANCHE = '#include <normal_fragment_begin>\n  if ( ! gl_FrontFacing && dot( normal, vViewPosition ) < 0.0 ) { normal = - normal; nonPerturbedNormal = normal; faceDirection = 1.0; }\n#ifndef Q_PILOTE\n  if ( faceDirection < 0.0 ) qAO *= 0.6;\n#endif';
+  var G_TRANCHE = '#include <normal_fragment_begin>\n  if ( ! gl_FrontFacing && dot( normal, vViewPosition ) < 0.0 ) { normal = - normal; nonPerturbedNormal = normal; faceDirection = 1.0; }\n#ifndef Q_PILOTE\n  if ( faceDirection < 0.0 ) qAO = 0.30 + 0.35 * qAO;\n#endif';
   /* genre : 'plein' | 'verre' | 'pilote' ; variante : fondu */
   function matiere(THREE, u, genre, fondu, habiller, grain, propre, couches) {
     var verre = genre === 'verre', fant = genre.indexOf('fantome') > 0, m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: verre ? THREE.FrontSide : THREE.DoubleSide, transparent: verre || fant, opacity: verre ? 0.22 : 1, depthWrite: !verre && !fant });
@@ -883,7 +886,9 @@
   function versMonde(o, r, v) { var x = v[0], y = v[1], z = v[2]; o[0] = r[0] * x + r[1] * y + r[2] * z; o[1] = r[3] * x + r[4] * y + r[5] * z; o[2] = r[6] * x + r[7] * y + r[8] * z; return o; }
   function versCaisse(o, r, v) { var x = v[0], y = v[1], z = v[2]; o[0] = r[0] * x + r[3] * y + r[6] * z; o[1] = r[1] * x + r[4] * y + r[7] * z; o[2] = r[2] * x + r[5] * y + r[8] * z; return o; }
   function pow22(x) { return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }
-  function teinte(THREE, c, gris) { var k = new THREE.Color(c); return new THREE.Vector3(k.r / gris, k.g / gris, k.b / gris); }
+  /* la couleur choisie au menu, telle qu’on doit la voir en plein soleil : divisée par le gris moyen des panneaux de la planche (celui de deux machines est à part), et tenue sous un, sans quoi l’image la blanchit */
+  var GRIS = { grillon: 0.39, sauterelle: 0.33 };
+  function teinte(THREE, c, gris) { var k = new THREE.Color(c), l = 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b, g = 0.56 / gris; function t(x) { return g * max(0, l + 1.04 * (x - l)); } return new THREE.Vector3(t(k.r), t(k.g), t(k.b)); }
 
   /* ---- l’écran du guidon : une petite toile, repeinte cinq fois par seconde au plus, et seulement si ce qu’elle montre a changé */
   var CHIFFRES = []; (function () { for (var i = 0; i < 200; i++) CHIFFRES.push(String(i)); })();
@@ -920,7 +925,7 @@
    */
   /* le soleil de la scène : la lampe directionnelle qui porte ombre */
   function soleilDe(ob) { var s = null; while (ob.parent) ob = ob.parent; ob.traverse(function (x) { if (!s && x.isDirectionalLight && x.castShadow) s = x; }); return s; }
-  var COTE_ = 1024, NEZ = f64(3), CIEL = f64(3); NEZ[2] = 1; CIEL[1] = 1;                                                       /* points de côté de la carte d’ombre propre */
+  var NEZ = f64(3), CIEL = f64(3); NEZ[2] = 1; CIEL[1] = 1;                                                       /* points de côté de la carte d’ombre propre */
 
   var NET = 17.5, FLOU = 25, SUIVIE = { qui: null, x: 0, z: 0, d: 0 }, SONDE = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
 
@@ -934,12 +939,12 @@
   }
 
   function monter(id, o, R, RP) {
-    var THREE = o.THREE, M = R.meta, mec = R.mec, fantome = o.fantome ? new THREE.Color(o.fantome === true ? '#9fdcff' : o.fantome) : null, loinSeul = !!o.loin || !!fantome, sol = o.sol || null, mort = false, m = { id: id }, groupe = new THREE.Group(), k, i;
+    var THREE = o.THREE, M = R.meta, mec = R.mec, COTE_ = o.qualite === 'haute' ? 2048 : 1024, fantome = o.fantome ? new THREE.Color(o.fantome === true ? '#9fdcff' : o.fantome) : null, loinSeul = !!o.loin || !!fantome, sol = o.sol || null, mort = false, m = { id: id }, groupe = new THREE.Group(), k, i;
     var OS = new Float32Array(12 * NOS), X = f64(12 * NOS), G = f64(9 * NOS), e = etatPieces(), roue = new Float32Array(16), axe = new Float32Array(16), bas = new Float32Array(16), profil = new Float32Array(108), W = R.maille.pneus;
     var boite = new Float32Array([M.boite[0][0], M.boite[0][1], M.boite[0][2], M.boite[1][0] - M.boite[0][0], M.boite[1][1] - M.boite[0][1], M.boite[1][2] - M.boite[0][2]]);
     var lampes = new THREE.Vector4(0, 0, 0, 0.6), sale = new THREE.Vector4(0, 0, 0, 1), eau = new THREE.Vector4(-9, 0, 0, 0), haut = new THREE.Vector3(0, 1, 0), terre = new THREE.Vector3(0.10, 0.062, 0.036), poudre = new THREE.Vector3(0.36, 0.28, 0.20), biais = { value: 0 }, chaine = { value: 0 }, bruit = R.reserve.bruit, ecran = !loinSeul && M.ecran ? creerEcran(THREE) : null;
     var essieux = new THREE.Vector4(0, 0, 0, 0); for (k = 0; k < 4; k++) if (mec.roues[k] >= 0) { i = 3 * mec.roues[k]; if (k < 2) essieux.x += mec.piv[i + 2] / 2; else essieux.y += mec.piv[i + 2] / 2; essieux.z += mec.piv[i + 1] / 4; essieux.w += W.rayons[k] / 4; }                      /* au repos : avant, arrière, hauteur, rayon */
-    var uM = { uqOs: { value: OS }, uqBoite: { value: boite }, uqRoue: { value: roue }, uqAxe: { value: axe }, uqBas: { value: bas }, uqSol: { value: profil }, uqBiais: biais, uqChaine: chaine, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: bruit, uqGrain: R.reserve.grain, uqTeinte: { value: teinte(THREE, o.couleur || '#d8662c', M.gris || 0.61) },
+    var uM = { uqOs: { value: OS }, uqBoite: { value: boite }, uqRoue: { value: roue }, uqAxe: { value: axe }, uqBas: { value: bas }, uqSol: { value: profil }, uqBiais: biais, uqChaine: chaine, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: bruit, uqGrain: R.reserve.grain, uqTeinte: { value: teinte(THREE, o.couleur || '#d8662c', M.gris || GRIS[M.id] || 0.61) },
       uqVersO: { value: new THREE.Matrix4() }, uqOmbre: { value: null }, uqOmbreP: { value: new THREE.Vector4(1 / COTE_, 1 / COTE_, 0.005, 0) }, uqTolere: { value: 0 }, uqRentre: { value: 0.04 }, uqHalo: { value: new THREE.Vector4(0.003, 0.5, 0, 0) },
       uqLampes: { value: lampes }, uqSale: { value: sale }, uqJets: { value: essieux }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } };
     var jeter = [], mailles = [], P = null, P2_ = null, auLoin = loinSeul, saute = true, taille = new THREE.Vector2(), dessine = 0, vueDe = null;
@@ -1090,7 +1095,7 @@
     }
 
     /* ---- saleté : la boue vient des roues qui tournent dans la terre mouillée, la poussière des pistes sèches ; l’eau lave jusqu’où elle monte, le soleil sèche */
-    var CT = f64(3), CP = f64(3), LIMON = { esteron: [1.06, 1.0, 0.90], esterel: [1.62, 0.87, 0.72] };                  /* la table du sol a la terre brune ; les marnes de l’Estéron sont grises, leur boue et leur poussière aussi ; la boue de l’Estérel est rouge */
+    var CT = f64(3), CP = f64(3), SALIE = 0.35 /* le voile de poussière ne monte pas plus haut, et met plus de deux minutes de piste sèche à y venir : au-delà, une machine perdait sa couleur */, LIMON = { esteron: [1.06, 1.0, 0.90], esterel: [1.62, 0.87, 0.72] };                  /* la table du sol a la terre brune ; les marnes de l’Estéron sont grises, leur boue et leur poussière aussi ; la boue de l’Estérel est rouge */
     function grisonner(C, t) { var l = 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2], j; for (j = 0; j < 3; j++) C[j] += (l * t[j] - C[j]) * 0.6; }
     function salete(v, dt) {
       var N = GG.sim.quadSol && GG.sim.quadSol.NATURES, hum = max(A[PLUIE], sol ? borne(nb(sol.humidite, 0), 0, 1) : 0), b = 0, p = 0, k, w, n, a, g, j, prof, y, enf, vit = abs(nb(v.vitesse, 0));
@@ -1102,11 +1107,11 @@
           g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(enf, 0.3)) / 4;
           g += (n.id === 'boue' ? 0.28 * lisse(1.5, 7.5, vit) : 0.20 * n.eclat * hum * lisse(2.0, 8.0, min(a, vit))) * lisse(0.03, 0.18, enf);      /* lancé dans la vase, même sans patiner, tout gicle d’un coup : une mare franchie à 28 km/h crépit la machine */
           b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
-          g = n.poussiere * (1 - lisse(0.15, 0.55, hum)) * min(a / 11, 1) * 0.020 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
+          g = n.poussiere * (1 - lisse(0.15, 0.55, hum)) * min(a / 11, 1) * 0.005 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
         }
         n = sol && LIMON[sol.id]; if (n) { grisonner(CT, n); if (sol.id === 'esteron') grisonner(CP, n); }
         if (b > 0) { a = min(1, 3 * b * dt / (A[BOUE] + 0.02)); terre.x += (CT[0] / b - terre.x) * a; terre.y += (CT[1] / b - terre.y) * a; terre.z += (CT[2] / b - terre.z) * a; A[SEC] -= A[SEC] * min(1, 5 * b * dt / (A[BOUE] + 0.05)); A[BOUE] = min(1, A[BOUE] + b * dt * (1 - 0.6 * A[BOUE])); A[LAVE] *= exp(-6 * b * dt); }
-        if (p > 0) { a = min(1, 3 * p * dt / (A[POUDRE] + 0.02)); poudre.x += (CP[0] / p - poudre.x) * a; poudre.y += (CP[1] / p - poudre.y) * a; poudre.z += (CP[2] / p - poudre.z) * a; A[POUDRE] = min(0.9, A[POUDRE] + p * dt * (1 - A[POUDRE])); }
+        if (p > 0) { a = min(1, 3 * p * dt / (A[POUDRE] + 0.02)); poudre.x += (CP[0] / p - poudre.x) * a; poudre.y += (CP[1] / p - poudre.y) * a; poudre.z += (CP[2] / p - poudre.z) * a; if (A[POUDRE] < SALIE) A[POUDRE] += p * dt * (1 - A[POUDRE] / SALIE); }
         prof = v.eau ? nb(v.eau.profondeur, 0) : 0; for (k = 0; k < 4; k++) prof = max(prof, 0.1 * nb(v.roues[k].eau, 0));
         if (prof > 0.03) {
           y = sol && sol.eau ? sol.eau(v.x, v.z) - v.y : NaN; if (!(y > -1.2 && y < 2.5)) { y = 1e9; for (k = 0; k < 4; k++) y = min(y, v.roues[k].y - W.rayons[k] - v.y); y += prof; } y += 0.14 * lisse(0.6, 5, vit);
@@ -1198,7 +1203,7 @@
     var neuf = true, st = f64(80), eM = creerVoeu(), pJ = vues(f64(15), 3), pA = vues(f64(15), 3), corps = null, enVue = false, C = f64(45), CV = f64(45), CA = f64(45), CD = f64(45), SOL = f64(60), LIBRE = new Uint8Array(15), n0 = LIENS.length / 3, L0 = f64(n0), pas_ = { plante: [f64(3), f64(3)], dest: [f64(3), f64(3)], de: [f64(3), f64(3)], u: f64(2), cap: f64(2) }, tete = f64(4), hasard = passager ? 7919 : 104729;
     var pris = null, W1 = f64(3), W2 = f64(3), W3 = f64(3), W4 = f64(3), W5 = f64(3), QA = f64(4), QB = f64(4), QC = f64(4), QVi = f64(4), F0b = f64(4), F0t = f64(4), H1 = f64(3), H2 = f64(3), H3 = f64(3), POLE = f64(3);
     /* places dans st */
-    var MODE = 0, TEMPS = 1, FONDU = 2, DUREE = 3, SP = 4, SPV = 5, SR = 6, SRV = 7, SX = 8, SXV = 9, REG = 10, TAN = 11, ROU = 12, CAP = 13, COUP = 14, TCOUP = 15, SOUFFLE = 16, AX = 17, AY = 18, AZ = 19, MX = 20, MY = 21, MZ = 22, MCAP = 23, CALME = 24, FORCE = 25, ACC = 26, PENTE = 27, VX = 28, VY = 29, VZ = 30, MV = 31, RACINE = 32, VAL = 33, PORTE = 34, GAZ = 35, BASM = 36, OUI = 37, PMOI = 38, PRES = 42, EFF = 43, FL = 48, MWX = 56, MWZ = 57, VEUT = 64, COTE = 65, U_ = 66, SENS = 67, PREC = 68, DOS = 69, ENER = 70, REPOS_ = 72, DOIGT = 73; st[PRES] = 1;
+    var MODE = 0, TEMPS = 1, FONDU = 2, DUREE = 3, SP = 4, SPV = 5, SR = 6, SRV = 7, SX = 8, SXV = 9, REG = 10, TAN = 11, ROU = 12, CAP = 13, COUP = 14, TCOUP = 15, SOUFFLE = 16, AX = 17, AY = 18, AZ = 19, MX = 20, MY = 21, MZ = 22, MCAP = 23, CALME = 24, FORCE = 25, ACC = 26, PENTE = 27, VX = 28, VY = 29, VZ = 30, MV = 31, RACINE = 32, VAL = 33, PORTE = 34, GAZ = 35, BASM = 36, OUI = 37, PMOI = 38, PRES = 42, EFF = 43, FL = 48, MWX = 56, MWZ = 57, VEUT = 64, COTE = 65, U_ = 66, SENS = 67, PREC = 68, DOS = 69, ENER = 70, REPOS_ = 72, DOIGT = 73, RECUL = 74, TORSE = 75; st[PRES] = 1;
 
     /* ---- où l’on se tient */
     function rep(n, d) { var p = mv[n + F_] || mv[n]; return Float64Array.from(p || d); }
@@ -1206,13 +1211,13 @@
     for (k = 0; k < 2; k++) {
       vcop(axes[k], S.axeMain[k]); if (mv['axe' + (k ? 'D' : 'G') + F_]) unit(axes[k], mv['axe' + (k ? 'D' : 'G') + F_]);
       /* sur un quad, on se tient sur l’avant du pied : le repère du modèle est sous la voûte. Et le poing, plus long vers le pouce, ne paraît au milieu de la poignée que décalé vers son bout ; à droite, le pouce ne quitte pas la gâchette */
-      vcop(levier[k], prise[k]); levier[k][0] += LEV_X[k]; levier[k][1] += -0.008; levier[k][2] += -0.074;
-      if (!baquet) { pied0[k][1] -= 0.004; pied0[k][2] += 0.075; vplus(prise[k], prise[k], axes[k], k ? 0.012 : 0.020); }
+      vcop(levier[k], prise[k]); levier[k][0] += LEV_X[k]; levier[k][1] += -0.018; levier[k][2] += -0.074;
+      if (!baquet) { pied0[k][1] -= RM.maille.pneus.chaine ? 0.013 : 0.007; pied0[k][2] += 0.075; vplus(prise[k], prise[k], axes[k], k ? 0.012 : 0.020); }
       e.pieds[k].p.set(pied0[k]);
     }
     /* volant : le cercle que tiennent les mains */
     var vol = null; if (baquet && !passager && mec.direction >= 0) vol = creerVolant(); if (vol) { e.cuisse[0].actif = true; e.cuisse[0].v.set([-0.5, 0.87, 0]); }      /* le genou gauche s’ouvre : la jante lui entrait dans la cuisse */
-    qaxe(qPied, 1, 0, 0, (baquet ? 32 : 6) * RAD);
+    qaxe(qPied, 1, 0, 0, (baquet ? 32 : RM.maille.pneus.chaine ? 1 : 9.5) * RAD);
     for (i = 0; i < n0; i++) L0[i] = distance0(LIENS[3 * i], LIENS[3 * i + 1]);
     function point0(o_, p) { vcop(o_, p === 2 ? S.casque : S.T0[ART[p]]); return o_; }
     function distance0(a, b) { vmoins(W1, point0(W1, a), point0(W2, b)); return norme(W1); }
@@ -1237,7 +1242,7 @@
         if (t < 0.02) { OS.fill(0, 12 * (INDEX.os + 2 * k), 12 * (INDEX.os + 2 * k + 2)); continue; }
         x = 0.8 * min(1, 4 * t); d = scal(DE[k], S.T0[m]) + INDEX.poing; qrot(W1, z.Q[m], DE[k]); for (j = 0; j < 12; j += 4) { y = x * W1[j / 4]; OS[c + j] -= y * DE[k][0]; OS[c + j + 1] -= y * DE[k][1]; OS[c + j + 2] -= y * DE[k][2]; OS[c + j + 3] += y * d; }
         vplus(H1, z.T[m], qrot(H1, z.Q[m], DK[k]), 1); vplus(H2, z.T[m], qrot(H2, z.Q[m], DT[k]), 1); point(H3, X, mec.direction, levier[k][0], levier[k][1], levier[k][2]); for (j = 0; j < 3; j++) H2[j] = melange(H2[j], H3[j], t);
-        vmoins(W1, H2, H1); d = borne(norme(W1), 0.4 * a, 0.985 * (a + b)); unit(W1, W1); perp(W2, qrot(W2, z.Q[m], DP[k]), W1); unit(W2, W2); x = (a * a - b * b + d * d) / (2 * d); vect(W3, W2, W1);
+        vmoins(W1, H2, H1); d = borne(norme(W1), 0.4 * a, 0.88 * (a + b)); unit(W1, W1); perp(W2, qrot(W2, z.Q[m], DP[k]), W1); unit(W2, W2); x = (a * a - b * b + d * d) / (2 * d); vect(W3, W2, W1);
         vplus(H2, H1, W1, d); vplus(H3, H1, W1, x); vplus(H3, H3, W2, sqrt(max(0, a * a - x * x))); vmoins(W4, H3, H1); unit(W4, W4); phalange(INDEX.os + 2 * k, W4, W3, H1, 0); vmoins(W4, H2, H3); unit(W4, W4); phalange(INDEX.os + 2 * k + 1, W4, W3, H3, a);
       }
     }
@@ -1264,12 +1269,13 @@
         ressort(SP, a * (borne(0.016 * W2[2], -0.17, 0.24) + borne(0.006 * W2[1], -0.05, 0.12)), 10.5, 0.48, dt); ressort(SR, a * (borne(-0.014 * W2[0], -0.16, 0.16) + borne(0.075 * v.w.z, -0.14, 0.14)), 9.5, 0.46, dt); ressort(SX, a * (borne(-0.0035 * W2[0], -0.03, 0.03) + borne(0.014 * v.w.z, -0.03, 0.03)), 11, 0.5, dt);
         st[SOUFFLE] = (st[SOUFFLE] + dt * (0.27 + 0.02 * min(vit, 10))) % 1; st[GAZ] += (nb(v.moteur && v.moteur.charge, 0) - st[GAZ]) * part(dt, 0.08);
       }
-      e.tangage += st[SP] + 0.010 * sin(2 * PI * st[SOUFFLE]) - (enVue && !baquet ? 20 * RAD : 0); e.roulis += st[SR]; e.decale[0] += st[SX];
+      e.tangage += st[SP] + 0.010 * sin(2 * PI * st[SOUFFLE]) - (enVue && !baquet ? 20 * RAD : 0); e.roulis += st[SR]; e.decale[0] += st[SX]; e.lacet += (baquet ? 0.15 : 0.42) * st[TORSE];
       /* la tête : à l’horizon, dans le virage, et sur les roues quand il franchit au pas */
       a = -RV[2]; b = -RV[8]; if (a * a + b * b > 0.03) st[CAP] = atan2(-a, -b); x = borne(-RV[5], -1, 1); y = Math.asin(x); r = atan2(-RV[3], RV[4]);                                                  /* cap, assiette, roulis du véhicule */
       if (dt > 0) {
         c = lisse(2.6, 0.7, vit) * (sol ? 1 : 0.4); st[TCOUP] -= dt; if (st[TCOUP] <= 0) { st[TCOUP] = 0.9 + 2.2 * alea(); g = alea(); st[COUP] = g < 0.34 ? -0.45 : g < 0.68 ? 0.45 : 0; }
-        s = borne(-1.05 * dir + 0.22 * v.w.y + c * (st[COUP] - 0.25 * dir), -0.75, 0.75); st[REG] += (s - st[REG]) * part(dt, 0.19); st[TAN] += (0.45 * y - (0.10 + 0.24 * c) - st[TAN]) * part(dt, 0.16); st[ROU] += (0.22 * r - st[ROU]) * part(dt, 0.12);
+        g = nb(v.vitesse, 0); if (g < -0.6 && !enVue) st[RECUL] = st[RECUL] || (dir > (baquet ? -0.15 : 0) ? -1 : 1); else if (g > -0.15 || enVue) st[RECUL] = 0; st[TORSE] += (st[RECUL] - st[TORSE]) * part(dt, 0.25);
+        s = st[RECUL] ? 1.25 * st[RECUL] : borne(-1.05 * dir + 0.22 * v.w.y + c * (st[COUP] - 0.25 * dir), -0.75, 0.75); st[REG] += (s - st[REG]) * part(dt, 0.19); st[TAN] += (0.45 * y - (0.10 + 0.24 * c) - st[TAN]) * part(dt, 0.16); st[ROU] += (0.22 * r - st[ROU]) * part(dt, 0.12);
       }
       qaxe(QA, 0, 1, 0, st[CAP] + st[REG]); qaxe(QC, 1, 0, 0, st[TAN]); qmul(QA, QA, QC); qaxe(QC, 0, 0, 1, -st[ROU]); qmul(QA, QA, QC); qmul(e.regard, QVi, QA);
       /* l’assise et les pieds suivent la caisse ; les mains, le guidon */
