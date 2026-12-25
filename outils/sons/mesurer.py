@@ -484,10 +484,14 @@ def croisements(T, R):
         # au ralenti, c'est 12 % de hauteur de plus : le meme son, joue plus vite, y change bien davantage qu'a 2 500 tr/min ; on ramene tout a ce pas-la
         j = int(np.argmax(dist))
         c[liste] = dict(croisements=bosses, timbre_max=round(float(dist.max()), 2), timbre_median=round(float(np.median(dist)), 2), ou=int(pal[j]))
-        if dist.max() > max(1.5, 4 * np.median(dist)):
+        seule = len({q['s'] for q in L}) == 1      # une seule boucle ne change pas de timbre : la marche, c'est sa premiere raie qui entre dans les bandes mesurees
+        if not seule and dist.max() > max(1.5, 4 * np.median(dist)):
             fautes.append('%s : marche de timbre vers %d tr/min (%.1f dB par pas, mediane %.1f)' % (liste, pal[j], dist.max(), np.median(dist)))
         vues.append((liste, x, rs, lv, fin, pal, dist, L, duree, bas))
     R.donnees['passages'] = c
+    if not fautes and not any(v['croisements'] for v in c.values()):
+        R.verdict(3, 'passages', True, 'une seule boucle a tous les regimes : rien ne se croise')
+        return vues
     R.verdict(3, 'passages', not fautes, '; '.join(fautes) if fautes else 'creux ou bosse aux croisements : %.1f dB au plus ; timbre : %.1f dB au plus d’un palier au suivant' % (
         max([abs(b[1]) for v in c.values() for b in v['croisements']] or [0]), max(v['timbre_max'] for v in c.values())))
     for p, v in c.items():
@@ -555,9 +559,9 @@ def interdits(rc):
     """les plages de la recette qui touchent des secondes a eviter (voix, chocs)"""
     if not rc:
         return []
-    L = [e for l in (rc.get('charge', []), rc.get('leve', []), rc.get('souffle', []), rc.get('autre', {}).get('moteur', []), rc.get('autre', {}).get('roulement', [])) for e in l if 'meme' not in e]
+    L = [e for l in (rc.get('charge', []), rc.get('leve', []), rc.get('souffle', []), rc.get('repos', []), rc.get('autre', {}).get('moteur', []), rc.get('autre', {}).get('roulement', [])) for e in l if 'meme' not in e]
     L += [dict(b, plages=[[b['de'], b['a']]]) for l in rc.get('bruits', {}).values() for b in l if 'de' in b]
-    L += [dict(b, plages=[[t, t + b.get('apres', 0.08)] for t in at.battements(b)]) for l in rc.get('bruits', {}).values() for b in l if b['type'] == 'moyenne']
+    L += [dict(b, plages=[[t, t + b.get('apres', 0.08)] for t in at.battements(b)]) for l in rc.get('bruits', {}).values() for q in l if q['type'] == 'moyenne' for b in [q] + ([dict(q['corps'], s=q['s'])] if 'corps' in q else [])]
     return ['%s : la plage touche %.1f-%.1f s, a eviter' % (e['s'], x0, x1) for e in L for z in [e] + ([e['souffle']] if isinstance(e.get('souffle'), dict) else [])
             for x0, x1 in rc['prises'][z['prise']].get('a_eviter', []) if any(p < x1 and q > x0 for p, q in z['plages'])]
 
@@ -565,7 +569,7 @@ def interdits(rc):
 def fonds(P, R, rc, L, nom, dossier):
     """roulement, air : la boucle se referme, rien n'y revient, et c'est bien la prise"""
     fautes, c = [], {}
-    rec = {e['s']: dict(e, grain=e.get('grain', 0.12)) for e in ((rc or {}).get('souffle', []) + (rc or {}).get('autre', {}).get('roulement', []))}
+    rec = {e['s']: dict(e, grain=e.get('grain', 0.12)) for e in ((rc or {}).get('souffle', []) + (rc or {}).get('repos', []) + (rc or {}).get('autre', {}).get('roulement', []))}
     for q in L:
         y, e = P.sons[q['s']], rec.get(q['s'])
         cps = 1 / (e['grain'] if e else 0.12)
@@ -764,7 +768,7 @@ def planches(P, T, dossier, vues, courbes, jeu, pan_bruits):
     if pan_bruits:
         dessin.planche(la('-9-bruits.png'), P.nom + ' : bruits ponctuels', pan_bruits)
     pan = []
-    for s in list(T.entrees if T else []) + [q['s'] for q in (P.meta.get('moteur') or {}).get('souffle', []) + (P.meta.get('autre') or {}).get('roulement', [])]:
+    for s in list(T.entrees if T else []) + [q['s'] for q in (P.meta.get('moteur') or {}).get('souffle', []) + (P.meta.get('moteur') or {}).get('repos', []) + (P.meta.get('autre') or {}).get('roulement', [])]:
         y, q = P.sons[s], (T.entrees if T else {}).get(s)
         pan.append(dict(genre='spectre', titre='%s : %s%.2f s ; la boucle, puis son retour au debut' % (s, '%.0f tr/min, ' % q['tr'] if q else '', len(y) / P.fe), x=np.concatenate([y, y[:int(0.4 * len(y))]]),
                         fe=P.fe, fmin=60, fmax=11000, haut=190, fen=0.03, traits=[(len(y) / P.fe, 'retour')]))
@@ -818,7 +822,7 @@ def juger(P, a):
         ref = dans_la_prise(T, dossier) if dossier and T.recettes else {}
         justesse(T, R)
         couture(T, R, ref)
-    for nom, L in (('souffle', (M or {}).get('souffle')), ('roulement', A.get('roulement'))):
+    for nom, L in (('souffle', (M or {}).get('souffle')), ('repos', (M or {}).get('repos')), ('roulement', A.get('roulement'))):
         if L:
             fonds(P, R, rc, L, nom, dossier)
     if T:

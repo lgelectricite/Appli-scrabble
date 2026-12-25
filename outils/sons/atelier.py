@@ -54,9 +54,10 @@ def lire_recette(chemin):
         for nom in [k for k in c['bruits'] if k not in B]:
             B[nom] = c['bruits'][nom]
             for b in B[nom]:
-                if b['s'] in pris or P.get(b['prise'], c['prises'][b['prise']]) != c['prises'][b['prise']]:
-                    raise ValueError('%s : « %s » ou sa prise porte deja ce nom dans la recette de %s' % (n, b['s'], rc['id']))
-                P[b['prise']] = c['prises'][b['prise']]
+                for p in [b['prise']] + ([b['corps']['prise']] if 'corps' in b else []):
+                    if b['s'] in pris or P.get(p, c['prises'][p]) != c['prises'][p]:
+                        raise ValueError('%s : « %s » ou sa prise porte deja ce nom dans la recette de %s' % (n, b['s'], rc['id']))
+                    P[p] = c['prises'][p]
                 R.pop(b['s'], None)            # un bruit commun se regle dans sa recette commune
                 if b['s'] in c.get('reglage', {}).get('bruits', {}):
                     R[b['s']] = c['reglage']['bruits'][b['s']]
@@ -141,6 +142,68 @@ def isoler(x, ph, p):
     g = reste * (0.5 - 0.5 * np.cos(np.pi * np.clip(e - 1, 0, 1)))
     y = np.fft.irfft(np.fft.rfft(y, m) * 10 ** (g / 20), m)[:n]
     return ndimage.map_coordinates(y, [np.interp(ph, c, np.arange(n))], order=3, mode='nearest')
+
+
+def tenir(y, fe, hz, raies, part, large=0.3):
+    """d'une boucle electrique, le tremblement des raies (hz et ses multiples « raies ») reduit de « part » (0 : rien, 1 : des notes parfaitement fixes).
+    La prise garde les secousses du vehicule : jouees cinq fois plus lentement, en ville, elles feraient battre le niveau de plusieurs decibels.
+    large : jusqu'ou, de part et d'autre d'une raie, en parts de hz ; plus loin, c'est le bruit du vehicule, on n'y touche pas"""
+    n, Y = len(y), np.fft.rfft(y)
+    for k in raies:
+        c, l = int(round(k * hz * n / fe)), int(large * hz * n / fe)                # la raie tombe juste : la boucle compte un nombre entier de periodes
+        w = np.clip((l - np.abs(np.arange(-l, l + 1))) / (0.25 * l), 0, 1)
+        Z = np.zeros(n, complex)
+        Z[np.arange(-l, l + 1) % n] = Y[c - l:c + l + 1] * w                      # la raie ramenee a zero : ce qu'elle a de vivant, c'est sa lente derive
+        z = np.fft.ifft(Z)
+        a, m = np.abs(z), np.sqrt(np.mean(np.abs(z) ** 2))
+        p = np.angle(np.mean(z))
+        v = (m * (np.maximum(a, 1e-3 * m) / m) ** (1 - part)) * np.exp(1j * (p + (1 - part) * np.angle(z * np.exp(-1j * p))))
+        v *= m / np.sqrt(np.mean(np.abs(v) ** 2))
+        Y[c - l:c + l + 1] = Y[c - l:c + l + 1] * (1 - w) + np.fft.fft(v)[np.arange(-l, l + 1) % n] * w
+    return np.fft.irfft(Y, n)
+
+
+def adoucir(y, cycles, ordres):
+    """change la force de quelques raies d'une boucle fermee ; ordres : [[multiple du cycle, dB], ...]. Sur un six-cylindres, 3, 9 et 15 sont ce qui
+    distingue une rangee de cylindres de l'autre"""
+    Y, h = np.fft.rfft(y), np.arange(len(y) // 2 + 1) / cycles
+    for o, d in ordres:
+        Y *= 1 + (10 ** (d / 20) - 1) * np.clip((0.4 - np.abs(h - o)) / 0.15, 0, 1)
+    return np.fft.irfft(Y, len(y))
+
+
+def egaliser_coups(y, cycles, cylindres, fe, limite):
+    """une explosion ratee, ou bien trop forte, passe inapercue dans une prise ; dans une boucle, elle revient a chaque tour et l'on n'entend plus qu'elle.
+    Chacune est ramenee a « limite » dB, au plus, de ce que donne d'habitude son cylindre (l'inegalite des cylindres entre eux, elle, reste)"""
+    n, q = len(y), cycles * cylindres
+    z = np.fft.irfft(np.fft.rfft(y) * poids_a(np.fft.rfftfreq(n, 1 / fe)), n) ** 2
+    z = ndimage.uniform_filter1d(z, int(0.005 * fe), mode='wrap')
+    p0 = int(np.argmin(ndimage.uniform_filter1d(z[:n // q * q].reshape(q, -1).mean(0), 5, mode='wrap')))      # on coupe dans le creux entre deux explosions
+    b = np.round(p0 + np.arange(q + 1) * n / q).astype(int)
+    e = np.array([10 * np.log10(np.take(z, np.arange(u, v), mode='wrap').max() + 1e-15) for u, v in zip(b[:-1], b[1:])])
+    m = np.array([np.median(e[i::cylindres]) for i in range(cylindres)])[np.arange(q) % cylindres]
+    g = np.clip(e, m - limite, m + limite) - e
+    c = (b[:-1] + b[1:]) / 2
+    x = np.concatenate([c - n, c, c + n])
+    return y * 10 ** (interpolate.PchipInterpolator(x, np.tile(g, 3))(np.arange(n)) / 20)
+
+
+def tourner(y, cycles, de, jusqu_a):
+    """avance de « de » cycle le grave d'une boucle fermee (ses raies sous « jusqu_a » fois la cadence des cycles), sans toucher au reste. Le grave de deux
+    boucles peut etre a contretemps alors que leurs explosions tombent ensemble : entre les deux, il s'annule"""
+    Y, k = np.fft.rfft(y), np.arange(len(y) // 2 + 1)
+    return np.fft.irfft(Y * np.where(k < jusqu_a * cycles, np.exp(2j * np.pi * k * de / cycles), 1), len(y))
+
+
+def meler(L, nc, fe, de):
+    """plusieurs chaines tirees de la meme courte reserve, melees a force egale au-dessus de « de » Hz : ce que tous les cycles ont en commun reste entier,
+    et le reste, le bruit, n'est plus jamais deux fois le meme (seule, chaque chaine rejouerait sa reserve a chaque tour). En dessous, la premiere chaine
+    seule : les raies du moteur, d'une chaine a l'autre, ne tombent pas pareil, et battraient"""
+    n = len(L[0])
+    c = np.mean([y.reshape(-1, nc).mean(0) for y in L], 0)
+    m = np.tile(c, n // nc) + sum(y - np.tile(c, n // nc) for y in L) / math.sqrt(len(L))
+    x = np.clip(np.log2(np.maximum(np.fft.rfftfreq(n, 1 / fe), 1e-3) / de) * 1.5 + 0.5, 0, 1)
+    return np.fft.irfft(np.fft.rfft(L[0]) * np.cos(np.pi / 2 * x) ** 2 + np.fft.rfft(m) * np.sin(np.pi / 2 * x) ** 2, n)
 
 
 def poids_a(f):
@@ -558,14 +621,20 @@ def _aplanir(morceaux, nc, fe, secondes, limite, cible):
     return sortie
 
 
-def etirer(r, nc2, cylindres):
+def etirer(r, nc2, cylindres, grave=None):
     """change l'ecart entre les explosions (nc -> nc2 echantillons par cycle) sans changer leur timbre : chaque explosion est decoupee
-    en fondu, puis reposee a sa nouvelle place. C'est ainsi qu'un vrai moteur change de regime : les resonances ne bougent pas."""
+    en fondu, puis reposee a sa nouvelle place. C'est ainsi qu'un vrai moteur change de regime : les resonances ne bougent pas.
+    grave (Hz) : au-dessus, le bruit du moteur ne s'interrompt pas entre deux explosions : chacune garde en entier ce qui l'entoure dans la prise,
+    et ce qui manque jusqu'a la suivante se prend entre deux explosions d'un autre cycle. Sinon l'on entend des coups detaches sur du silence"""
     nc, P, Q = r.nc, r.nc / cylindres, nc2 / cylindres
     m = r.moyen()
     e = ndimage.gaussian_filter1d((egaliser(m, r.fe, [[f, 20 * math.log10(poids_a(f))] for f in (60, 120, 250, 500, 1000, 2000, 4000, 8000)], True) ** 2), P / 10, mode='wrap')
     e = e.reshape(cylindres, -1).sum(0) if nc % cylindres == 0 else np.interp(np.arange(int(P)), np.arange(nc), e)
     centre = float(np.argmax(e))               # le plus fort de l'explosion tombe au milieu de sa fenetre
+    plein = 0
+    if grave and Q > P * 1.05:
+        r, haut = [r.pareil(v) for v in partager(r.y, r.fe, (grave,))]
+        plein = _combler(haut, nc2, cylindres, centre)
     out = np.zeros(int(round(len(r.y) / nc)) * nc2)
     demi, n = min(P, Q), int(round(len(r.y) / P))   # jamais plus large qu'une explosion : la voisine ne doit pas s'y entendre
     for k in range(n):
@@ -574,7 +643,32 @@ def etirer(r, nc2, cylindres):
         i = i[(i >= 0) & (i < len(out))]
         w = 0.5 + 0.5 * np.cos(np.pi * (i - d) / demi)
         out[i] += w * ndimage.map_coordinates(r.y, [s + (i - d)], order=3, mode='nearest')
-    return r.pareil(out, nc2)
+    return r.pareil(out + plein, nc2)
+
+
+def _combler(r, nc2, cylindres, centre):
+    """les explosions ecartees (P -> Q echantillons), sans trou : une periode entiere autour de chacune, puis de courts morceaux de l'entre-deux, a puissance constante"""
+    P, Q, alea = r.nc / cylindres, nc2 / cylindres, np.random.default_rng(7)
+    e = ndimage.gaussian_filter1d(r.y ** 2, P / 10, mode='wrap')
+    e = np.array([np.mean(ndimage.map_coordinates(e, [np.arange(int(len(e) / P)) * P + x], order=1, mode='wrap')) for x in np.arange(int(P))])
+    creux = float(np.argmin(e))
+    n, long = int(round(len(r.y) / P)), int(round(len(r.y) / r.nc)) * nc2
+    vide = Q - P                                                       # ce qu'il faut remplir apres chaque explosion
+    m = max(1, int(np.ceil(vide / (0.36 * P))))                        # en morceaux d'un tiers de periode au plus : le morceau ne va pas jusqu'aux explosions voisines
+    pas, f = vide / m, min(0.12 * P, vide / m / 2)                       # f : demi-fondu
+    out = np.zeros(long)
+
+    def poser(d0, d1, s0):                                             # de d0 a d1 dans la boucle, pris a partir de s0 dans la prise
+        i = np.arange(int(np.ceil(d0 - f)), int(np.floor(d1 + f)) + 1)
+        w = np.minimum(np.clip((i - d0 + f) / (2 * f), 0, 1), np.clip((d1 + f - i) / (2 * f), 0, 1))
+        out[i % long] += np.sin(np.pi / 2 * w) * ndimage.map_coordinates(r.y, [s0 + (i - d0)], order=3, mode='wrap')
+    for k in range(n):
+        d, s = k * Q + centre * Q / P, k * P + centre
+        poser(d - P / 2, d + P / 2, s - P / 2)
+        for j in range(m):
+            q = (k + alea.integers(-6, 7) if m > 1 or alea.random() < 0.5 else k) * P + creux + (alea.random() - 0.5) * 0.12 * P
+            poser(d + P / 2 + j * pas, d + P / 2 + (j + 1) * pas, q - pas / 2)
+    return out
 
 
 # ------------------------------------------------------------------ la mosaique
@@ -590,11 +684,12 @@ def choisir_coupe(r, L):
     return int(np.argmin(e[r.nc // 2 - q:r.nc // 2 + q])) - q
 
 
-def choisir_suite(r, n, blocs=(3, 8), graine=1, ecart=4.0, essais=1000, fondu=0.5):
+def choisir_suite(r, n, blocs=(3, 8), graine=1, ecart=4.0, essais=1000, fondu=0.5, chaine=(0, 1)):
     """La suite de blocs [[premier cycle, longueur], ...] qui remplit n cycles, boucle fermee.
     Chaque couture coute : manque de ressemblance, saut de niveau, saut de regime ; reprendre un cycle joue il y a moins de « ecart » seconde
     (ou, dans une reserve trop courte pour cela, des trois quarts de la reserve) coute aussi, retour au debut compris. On tire « essais » suites
-    au hasard, en preferant les bonnes coutures, et l'on garde la meilleure."""
+    au hasard, en preferant les bonnes coutures, et l'on garde la meilleure. chaine (k, N) : la k-ieme de N mosaiques que l'on melera, prise ailleurs que
+    les autres."""
     nc, K = r.nc, len(r.debut)
     L = int(fondu * nc)
     o = choisir_coupe(r, L)
@@ -610,8 +705,10 @@ def choisir_suite(r, n, blocs=(3, 8), graine=1, ecart=4.0, essais=1000, fondu=0.
     par_s = r.fe / nc                          # cycles par seconde
     recul = max(1.0, min(ecart * par_s, 0.75 * K))                       # au-dela de la reserve, tout serait « trop recent », et une reprise immediate comme les autres
     # assez de cycles d'affilee ? un seul bloc, une seule couture
-    meilleur = None
-    for s in range(K):
+    meilleur, long = None, [s for s in range(K) if r.reste[s] >= n]
+    if chaine[1] > 1 and long:                 # chacune son tiers, loin des autres ; trop serre, seule la premiere y a droit
+        long = np.array_split(long, chaine[1])[chaine[0]].tolist() if len(long) >= n // 6 * chaine[1] else [] if chaine[0] else long
+    for s in long:
         if r.reste[s] >= n:
             c = J[s + n - 1, s]
             if meilleur is None or c < meilleur[0]:

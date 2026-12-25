@@ -551,6 +551,11 @@ console.log('--- Les bruits ---');
     const y = joue(im, t => (t > 0.5 && t < 39 ? 'd' : ''));
     check('chaque tic sur l’image où le voyant s’allume, chaque tac sur celle où il s’éteint, ' + nom, y.v.length > 100 && y.tics.length === y.v.length && y.v.every((q, i) => q[1] === y.tics[i][1] && (q[0] ? 'clignotant' : 'clignotant-fin') === y.tics[i][0]), [y.v.length, y.tics.length]);
   });
+  /* un clic qui part avec l’image boite : l’oreille entend dix millisecondes d’écart. Chacun attend donc un peu, et tous battent sur l’horloge */
+  [['à 60 images par seconde', reg(1 / 60, 40), 1], ['à 30', reg(1 / 30, 40), 1], ['à 45', reg(1 / 45, 40), 1], ['même une fois sur deux quand l’image hoquette à 90 ms', hache(40), 0.5]].forEach(([nom, im, part]) => {
+    const y = joue(im, t => (t > 0.5 && t < 39 ? 'd' : '')), ecart = q => { const l = y.tics.slice(0, -1).filter(z => z[0] === q).map(z => z[1] + z[2]), pas = l.slice(1).map((v, i) => Math.abs(v - l[i] - +bat[1])); return pas.filter(v => v < 0.002).length / pas.length; }, l = [ecart('clignotant'), ecart('clignotant-fin')];
+    check('le relais bat régulier, à 2 ms près, ' + nom + ', et jamais plus de 35 ms après le voyant', Math.min(...l) >= part && y.tics.every(z => z[2] >= 0 && z[2] < 0.035), l);
+  });
   x = joue(reg(1 / 60, 6), t => (t < 1 ? '' : t < 3 ? 'g' : t < 5 ? 'd' : ''));
   const apres = x.l.filter(q => q[1] > 2.95 && q[1] < 3.2).map(q => q[0]);
   check('de gauche à droite sans s’arrêter : on repasse par le levier', apres.indexOf('comodo') >= 0 && apres.indexOf('clignotant') > apres.indexOf('comodo') && x.l.filter(q => q[0] === 'comodo').length === 2 && x.l.filter(q => q[0] === 'comodo-fin').length === 1, x.l.filter(q => q[1] > 2.8 && q[1] < 3.4));
@@ -561,8 +566,14 @@ console.log('--- Les bruits ---');
   check('elle vient en face : plus aigu d’un demi-ton ; on la suit à la même allure : juste ; garée : la moitié', Math.abs(D(de(180, 14)) - 1.085) < 0.01 && Math.abs(D(de(0, 14)) - 1) < 1e-9 && Math.abs(D(de(90, 0)) - 1.041) < 0.005, [D(de(180, 14)), D(de(0, 14)), D(de(90, 0))]);
   check('une voiture de mission ne dit que son cap et son allure : le même effet', [[180, 14], [0, 14], [90, 9], [237, 11]].every(q => Math.abs(D({ cap: q[0], v: q[1] }) - D(de(q[0], q[1]))) < 1e-9) && D({}) > 0, [D({ cap: 0, v: 14 }), D({ cap: 180, v: 14 })]);
 
+  /* celle que l’on entend est la plus proche ; quand une autre le devient, on ne saute pas de l’une à l’autre */
+  { const V = VJ.voisine(), un = { actif: true }, deux = { actif: true }, suite = []; for (let i = 0; i < 90; i++) { const q = V.maj(i < 30 ? un : deux, 1 / 60); suite.push([q === un ? 1 : q === deux ? 2 : 0, V.part]); }
+    const saut = Math.max(...suite.slice(1).map((q, i) => Math.abs(q[1] - suite[i][1]))), i2 = suite.findIndex(q => q[0] === 2);
+    check('une autre voiture devient la plus proche : la première s’efface avant que l’autre ne vienne, en moins d’une demi-seconde', suite[29][1] === 1 && i2 > 35 && suite[i2 - 1][1] < 0.1 && suite[i2][1] < 0.1 && suite[58][1] === 1 && saut < 0.12, [i2, saut, suite[58]]);
+    deux.actif = false; check('celle qu’on entendait a disparu : on n’attend pas ; personne à côté : personne', V.maj(un, 1 / 60) === un && V.part < 0.1 && (() => { for (let i = 0; i < 30; i++) V.maj(null, 1 / 60); return V.maj(null, 1 / 60) === null; })(), [V.part]); }
+
   /* les enregistrements : la voiture et la circulation, une fois ; jamais une erreur */
-  const vrais0 = global.GG.sim.sons, essaie = async (index, lire, deja) => { const lus = [], ranges = []; global.GG.sim.sons = { vrais: (id, p) => (p === undefined ? (deja || []).indexOf(id) >= 0 : (ranges.push([id, p]), !!p)) }; let mal = null; await VJ.vraisSons({ index, lire: (f, g) => { lus.push(f + ' ' + g); return lire(f); } }, 'girelle').catch(e => { mal = e; }); global.GG.sim.sons = vrais0; return { lus, ranges, mal }; };
+  const vrais0 = global.GG.sim.sons, essaie = async (index, lire, deja, encore) => { const lus = [], ranges = []; global.GG.sim.sons = { vrais: (id, p) => (p === undefined ? (deja || []).indexOf(id) >= 0 : (ranges.push([id, p]), !!p)) }; let mal = null; await VJ.vraisSons({ index, lire: (f, g) => { lus.push(f + ' ' + g); return lire(f); } }, 'girelle', encore).catch(e => { mal = e; }); global.GG.sim.sons = vrais0; return { lus, ranges, mal }; };
   const IDX = { fichiers: { 'voitures/girelle-sons.bin': 9, 'voitures/circulation-sons.bin': 9, 'voitures/nacre-sons.bin': 9 } };
   Promise.resolve().then(async () => {
     let y = await essaie(IDX, f => Promise.resolve({ f }));
@@ -570,6 +581,7 @@ console.log('--- Les bruits ---');
     y = await essaie(IDX, f => Promise.resolve({ f }), ['girelle', 'circulation']); check('déjà en mémoire : rien à relire', y.lus.length === 0 && !y.mal, y);
     y = await essaie({ fichiers: {} }, () => { throw new Error('non'); }); check('absents de l’index : on ne les demande pas', y.lus.length === 0 && !y.mal, y);
     y = await essaie(IDX, f => (/girelle/.test(f) ? Promise.reject(new Error('coupé')) : Promise.resolve({ f }))); check('le réseau lâche sur l’un : l’autre se range, et personne ne s’en plaint', y.ranges.map(q => q[0]).join() === 'circulation' && !y.mal, y);
+    y = await essaie(IDX, f => Promise.resolve({ f }), null, () => false); check('on a quitté la partie avant qu’ils n’arrivent : ils ne prennent pas la mémoire de la suivante', y.lus.length === 2 && y.ranges.length === 0 && !y.mal, y);
     y = await essaie(IDX, () => { throw new Error('refus net'); }); check('un refus immédiat non plus n’arrête rien', !y.mal && y.ranges.length === 0, y);
     finit();
   }).catch(e => { check('les bruits', false, String(e && e.stack || e)); finit(); });

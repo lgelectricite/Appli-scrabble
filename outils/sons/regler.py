@@ -6,9 +6,9 @@ les reprend, sans navigateur. Le paquet lu n'est pas modifie. Une vingtaine de s
   boucles du moteur   a seize regimes, pied au plancher et pied leve, dehors et dedans : au plus pres de la version 69 (criteres 6 et 7), avec 7 a
                       8,5 dB entre les deux pedales (critere 5). « dedans » rend dans la cabine ce qu'elle retire a chaque boucle
   demarrage, arret    au niveau du ralenti, la ou le jeu passe de l'un a l'autre (critere 9)
-  clignotant, levier  aussi forts que les clics de la version 69, au casque comme au telephone ; le levier, 5 dB de moins
+  clignotant, levier  sous les clics de la version 69, au casque comme au telephone : 3 dB pour le tic, 1 pour le tac, 5 pour le levier (CLICS)
   circulation         le moteur puis le roulement de la voiture d'a cote, au niveau de la version 69
-Le « souffle » d'une electrique et les autres bruits gardent le niveau de leur recette.
+Le « souffle » et le « repos » d'une electrique, et les autres bruits, gardent le niveau de leur recette.
 
 --voiture    la voiture du jeu dont on parle, si le nom du paquet ne le dit pas (essais)
 --tel-quel   ne joue rien : recopie dans la recette les niveaux que le paquet porte deja (regle autrement)
@@ -31,7 +31,8 @@ import commun
 import fabriquer as F
 import mesurer as M
 
-LEVIER = -5.0                                  # dB : le levier du clignotant, sous le tic
+CLICS = {'clignotant': -3.0, 'clignotant-fin': -1.0, 'comodo': -5.0, 'comodo-fin': -5.0}      # dB par rapport aux clics de la version 69 : un vrai declic, plus
+# sec, perce davantage qu'un clic calcule du meme niveau ; a l'arret, il couvrait le ralenti
 PEDALE = (7.0, 8.5)                            # dB entre pied au plancher et pied leve (de 5 a 7 dans la version 69)
 REF = commun.lire_json(os.path.join(ICI, 'reference-v69.json'))
 
@@ -148,7 +149,7 @@ def clics(E):
             x, fe = E.jouer(dict(secondes=1.2, points=[[0, dict(tours=0, charge=0, interieur=1, distance=0, vitesse=0, marche=0)]], sons=[dict(t=0.3, nom=nom, volume=v['volume'])]), dict(E.meta, bruits=dict(B, **{nom: [q]})))
             f = np.fft.rfftfreq(len(x), 1 / fe)
             a, t = M.crete50(x, fe), M.crete50(np.fft.irfft(np.fft.rfft(x) * M.telephone(f), len(x)), fe)
-            d = (a - v['a'] + t - v['tel']) / 2 - (LEVIER if nom.startswith('comodo') else 0)
+            d = (a - v['a'] + t - v['tel']) / 2 - CLICS[nom]
             if tour:
                 print('  %-14s %-12s %.1f dB A, au telephone %.1f (version 69 : %.1f et %.1f)' % (nom, q['s'], a, t, v['a'], v['tel']))
             else:
@@ -180,7 +181,7 @@ def recopier(recette, meta, sons):
     """les niveaux, ecrits dans la recette : seul « reglage » change, le reste du fichier garde sa forme"""
     fe, m, a = meta.get('fe', 24000), meta.get('moteur', {}), meta.get('autre', {})
     niv = lambda q, n: [round(n + float(at.db(q.get('gain', 1))), 2), q.get('dedans', 1)]
-    r = {n: {F.nom_reglage(q): niv(q, at.niveau_a(sons[q['s']], fe)) for q in l} for n, l in (('charge', m.get('charge')), ('leve', m.get('leve')), ('souffle', m.get('souffle')), ('autre', a.get('moteur')), ('roulement', a.get('roulement'))) if l}
+    r = {n: {F.nom_reglage(q): niv(q, at.niveau_a(sons[q['s']], fe)) for q in l} for n, l in (('charge', m.get('charge')), ('leve', m.get('leve')), ('souffle', m.get('souffle')), ('repos', m.get('repos')), ('autre', a.get('moteur')), ('roulement', a.get('roulement'))) if l}
     with open(recette, encoding='utf8') as f:
         texte = f.read()
     avant = json.loads(texte)

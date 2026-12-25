@@ -9,13 +9,13 @@
  },
  "bruits": {
   "clignotant": [
-   { "s": "tic1", "type": "moyenne", "prise": "bord-moderne", "instants": [289.895, 290.695, 291.495, 292.295, 293.095, 293.895, 294.695, 295.494, 296.294, 297.095, 297.894, 298.694, 299.494, 300.300, 302.694], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -23.9 },
-   { "s": "tic2", "type": "moyenne", "prise": "bord-moderne", "instants": [509.296, 510.096, 510.896, 511.696, 512.496, 513.296, 518.095, 518.895, 519.695, 520.496], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -23.9 },
-   { "s": "tic3", "type": "moyenne", "prise": "bord-moderne", "instants": [532.595, 534.195, 534.995, 538.995, 539.804, 540.604, 541.404, 542.204, 543.804, 546.009, 546.809, 547.609], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -23.9 } ],
+   { "s": "tic1", "type": "moyenne", "prise": "bord-moderne", "instants": [289.895, 290.695, 291.495, 292.295, 293.095, 293.895, 294.695, 295.494, 296.294, 297.095, 297.894, 298.694, 299.494, 300.300, 302.694], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -26.9 },
+   { "s": "tic2", "type": "moyenne", "prise": "bord-moderne", "instants": [509.296, 510.096, 510.896, 511.696, 512.496, 513.296, 518.095, 518.895, 519.695, 520.496], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -26.9 },
+   { "s": "tic3", "type": "moyenne", "prise": "bord-moderne", "instants": [532.595, 534.195, 534.995, 538.995, 539.804, 540.604, 541.404, 542.204, 543.804, 546.009, 546.809, 547.609], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -26.9 } ],
   "clignotant-fin": [
-   { "s": "tac1", "type": "moyenne", "prise": "bord-moderne", "instants": [290.295, 291.094, 291.894, 292.695, 293.494, 294.294, 295.095, 295.894, 296.694, 297.494, 298.294, 302.294, 303.094, 303.894], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -27.9 },
-   { "s": "tac2", "type": "moyenne", "prise": "bord-moderne", "instants": [509.696, 510.496, 511.296, 512.096, 512.896, 513.696, 517.695, 518.496, 519.295, 520.095, 520.895], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -27.9 },
-   { "s": "tac3", "type": "moyenne", "prise": "bord-moderne", "instants": [532.989, 538.604, 539.404, 541.004, 541.804, 542.604, 543.404, 544.204, 547.209, 548.009, 548.809], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -27.9 } ],
+   { "s": "tac1", "type": "moyenne", "prise": "bord-moderne", "instants": [290.295, 291.094, 291.894, 292.695, 293.494, 294.294, 295.095, 295.894, 296.694, 297.494, 298.294, 302.294, 303.094, 303.894], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -28.9 },
+   { "s": "tac2", "type": "moyenne", "prise": "bord-moderne", "instants": [509.696, 510.496, 511.296, 512.096, 512.896, 513.696, 517.695, 518.496, 519.295, 520.095, 520.895], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -28.9 },
+   { "s": "tac3", "type": "moyenne", "prise": "bord-moderne", "instants": [532.989, 538.604, 539.404, 541.004, 541.804, 542.604, 543.404, 544.204, 547.209, 548.009, 548.809], "poids": true, "nettoyer": true, "calage": 0.015, "apres": 0.045, "niveau": -28.9 } ],
   "comodo": [
    { "s": "levier1", "type": "extrait", "prise": "levier-moderne", "de": 206.335, "a": 206.4, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 },
    { "s": "levier2", "type": "extrait", "prise": "levier-moderne", "de": 89.295, "a": 89.36, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 } ],
@@ -24,6 +24,6 @@
    { "s": "retour2", "type": "extrait", "prise": "levier-moderne", "de": 548.915, "a": 549.05, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.04], "fe": 32000, "niveau": -28.9 } ]
  },
  "reglage": {
-  "bruits": { "tic1": [-24.25, 1], "tic2": [-24.26, 1], "tic3": [-24.41, 1], "tac1": [-28.56, 1], "tac2": [-28.51, 1], "tac3": [-28.58, 1], "levier1": [-29.49, 1], "levier2": [-29.46, 1], "retour1": [-33.56, 1], "retour2": [-33.58, 1] }
+  "bruits": { "tic1": [-27.25, 1], "tic2": [-27.26, 1], "tic3": [-27.41, 1], "tac1": [-29.56, 1], "tac2": [-29.51, 1], "tac3": [-29.58, 1], "levier1": [-29.49, 1], "levier2": [-29.46, 1], "retour1": [-33.56, 1], "retour2": [-33.58, 1] }
  }
 }

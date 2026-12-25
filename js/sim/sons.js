@@ -762,10 +762,11 @@
       if (C[0].tr < L[0].tr * 0.95) L.unshift(sourd(C[0]));
       h = C[C.length - 1]; if (h.tr > L[L.length - 1].tr * 1.4) L.push(sourd(h));
     }
-    r = { electrique: elec, ralenti: nb(m.ralenti, elec ? 0 : 850), maxi: nb(m.maxi, elec ? 16000 : 6500), brins: brins, charge: C, leve: ranger(L), souffle: null };
+    r = { electrique: elec, ralenti: nb(m.ralenti, elec ? 0 : 850), maxi: nb(m.maxi, elec ? 16000 : 6500), brins: brins, charge: C, leve: ranger(L), souffle: null, repos: null };
     if (!(r.maxi > r.ralenti)) throw 'moteur\u00a0: ralenti et régime maximal';
     e = m.souffle && m.souffle.length ? entree(p, m.souffle[0], fe) : null;
     if (e) { e.v = Math.max(1, nb(m.souffle[0].v, 14)); r.souffle = e; }
+    if (elec && m.repos && m.repos.length) r.repos = entree(p, m.repos[0], fe); // pompes et ventilateurs : tant que le contact est mis
     return r;
   }
   /* vrais(id) : ce paquet est-il là ? vrais(id, paquet) : le ranger ; vrais(id, null) : l'oublier.
@@ -1057,9 +1058,10 @@
   function moteurEnregistre(g, P) {
     var M = P.moteur, V = cabine(g), s = g.ctx.createGain(), m;
     s.gain.value = 1; s.connect(V.corps);
-    m = { sortie: s, couches: null, petarade: null, a: new Attelage(g, P, M.brins, s), souffle: null, tourne: false, tRouge: -9, prise: -9, dem: null };
+    m = { sortie: s, couches: null, petarade: null, a: new Attelage(g, P, M.brins, s), souffle: null, repos: null, tourne: false, tRouge: -9, coupe: false, prise: -9, dem: null };
     m.couches = m.a.l.slice();
     if (M.souffle) { m.souffle = new Brin(g, P, M.souffle, s); m.couches.push(m.souffle); }
+    if (M.repos) { m.repos = new Brin(g, P, M.repos, s); m.couches.push(m.repos); }
     return m;
   }
   /* couper le démarreur ; « abréger » : il accélère avant la fin, on ne le fait pas attendre, le moteur tourne tout de suite */
@@ -1076,12 +1078,13 @@
     var m = g.m, M = f.vrai.moteur, A = m.a, V = g.cab, n = part((tr - M.ralenti) / (M.maxi - M.ralenti), 0), tau = 0.03, x, w, niv;
     if (m.dem) { if (t >= m.prise) m.dem = null; else if (marche < 0.5 || (!m.dem.court || t >= m.dem.lance) && (c > 0.2 || tr > M.ralenti * 1.3 + 200)) abreger(m, t); }
     if (marche >= 0.5) m.tourne = true;
-    else if (m.tourne) { m.tourne = false; if (!M.electrique && t >= m.prise && tr < M.ralenti * 1.6 && t > g.prend) duMoteur(g, 'arret', t, e.interieur, 0); }
-    if (M.electrique) niv = marche * Math.min(1, tr / 1200); // plus vite, elle siffle plus aigu : c'est ce qui la fait paraître plus forte
+    else if (m.tourne) { m.tourne = false; if (!M.electrique && t >= m.prise && tr < M.ralenti * 1.6 && t > g.prend) duMoteur(g, 'arret', t, e.interieur, tr < M.ralenti * 0.75 ? 0.25 : 0); }
+    if (M.electrique) niv = marche * Math.min(1, tr / 500); // elle s'entend dès six kilomètres à l'heure ; plus vite, elle siffle plus aigu, et c'est ce qui la fait paraître plus forte
     else {
       niv = marche * lisse(M.ralenti * 0.3, M.ralenti * 0.8, tr);
-      if (tr > M.maxi * 0.97) { // zone rouge : l'allumage se coupe et revient, sec, vingt fois par seconde
-        if (c > 0.5) m.tRouge = t; else if (c < 0.1 && t - m.tRouge < 0.1) { niv *= 0.5; tau = 0.012; }
+      if (tr > M.maxi * 0.97) { // zone rouge, pied au plancher : l'allumage se coupe et revient, sec, une quinzaine de fois par seconde (maj passe une trentaine de fois)
+        if (c > 0.5) m.tRouge = t;
+        if (t - m.tRouge < 0.4) { c = 1; m.coupe = !m.coupe; if (m.coupe) niv *= 0.52; tau = 0.009; }
       }
     }
     if (marche < 0.5) tau = 0.02;
@@ -1092,9 +1095,10 @@
     A.mener(Math.max(tr, M.electrique ? 40 : M.ralenti * 0.25) * x * e.doppler, niv * dop * RENDU, t, tau);
     A.reposer(t, 4); // moteur coupé, électrique arrêtée : les boucles ne tournent pas pour rien
     if (m.souffle) { x = v / M.souffle.v; m.souffle.regler(M.souffle.gain * RENDU * Math.pow(Math.min(1.4, x), 1.4) * (0.5 + 0.5 * e.interieur) * dop, 0.85 + 0.15 * Math.min(1.6, x), t, 0.1); }
+    if (m.repos) m.repos.regler(marche * M.repos.gain * (1 + e.interieur * (M.repos.dedans - 1)) * RENDU * dop, 1, t, 0.25);
     x = e.interieur;
     V.fPasse.vers(borne((x * (4500 + 3000 * c) + (1 - x) * 11000) / (1 + dist / 160), 300, 11000), t, 0.07, 0.02);
-    V.fAigu.vers(x * (3 * c - 10) + (1 - x) * (1.5 * c - 1.5), t, 0.07, 0.03);
+    V.fAigu.vers(x * (3 * c - 10) + (1 - x) * (1.5 * c - 1.5) + (M.electrique ? 2.5 * c - 2.5 : 0), t, 0.07, 0.03); // une électrique n'a qu'une boucle : pied levé, elle s'adoucit ici
     V.fCorps.vers(3 * x, t, 0.07, 0.03);
   }
 
@@ -1235,7 +1239,7 @@
     A.survitesse.regler(surv && !terrain ? 1.25 : 0, 1, t, 0.015);
 
     // le reste s'efface un peu sous une alarme, beaucoup sous la voix de la tour
-    g.fMix.vers(MELANGE * (g.parle ? 0.45 : terrain || surv || avert > 0.5 ? 0.72 : 1), t, 0.12, 0);
+    g.fMix.vers(MELANGE * (g.parle ? g.voix() : terrain || surv || avert > 0.5 ? 0.72 : 1), t, 0.12, 0);
 
     /* train et volets : on entend les vérins tant que la position bouge, puis le verrou */
     if (lu(o, V, 'train', -1) >= 0) {
@@ -1264,7 +1268,7 @@
   /*
    * 4 bis. Une voiture (o.auto, absent en avion : rien de ceci n'existe alors)
    *   auto : { route, paves, gravier, bosse (trottoir, terre), eau (0..1 : part de chaque sol sous les roues, chaussée mouillée),
-   *            toit (pluie sur la tôle), tunnel 0..1, autre : { tours, charge, distance, pan } (la voiture la plus proche) | null }
+   *            toit (pluie sur la tôle), tunnel 0..1, autre : { tours, charge, distance, pan, vitesse, doppler, part (0..1, 1 : son fondu) } (la voiture la plus proche) | null }
    */
   Graphe.prototype.voiture = function (o, a, t, dop, v, vs) {
     var g = this, C = g.auto, n, i, x, y, e = E.interieur;
@@ -1293,17 +1297,17 @@
     C.gerbe.regler(sol * nb(a.eau, 0) * Math.pow(u, 1.3) * (0.62 - 0.25 * e), 0.7 + 0.4 * u, t, 0.1);
     g.air.pluie.regler(nb(a.toit, 0) * (e > 0.5 ? 0.16 : 0.3), 1, t, 0.3); C.toit.regler(nb(a.toit, 0) * e * 0.62, 0.95 + 0.06 * Math.sin(t * 0.7), t, 0.3);
     x = a.autre;
-    if (!C.vrai && x && x.distance < 70 && aCle(PAQUETS, 'circulation') && PAQUETS.circulation.autre) try { voisine(g, C, PAQUETS.circulation); } catch (z3) { PAQUETS.circulation.autre = null; } // refusée par le téléphone : la voiture calculée
+    if (!C.vrai && x && x.distance < 70 && aCle(PAQUETS, 'circulation') && PAQUETS.circulation.autre) try { voisine(g, C, PAQUETS.circulation); } catch (z3) { PAQUETS.circulation.autre = null; demander(['a4-mi']); } // refusée par le téléphone : la voiture calculée
     if (C.vrai) { if (C.autre.src) C.autre.regler(0, 1, t, 0.2); if (C.souffle.src) C.souffle.regler(0, 1, t, 0.2); majVoisine(C, x && x.distance < 70 ? x : null, e, t); }
     else if (x && x.distance < 70) {
-      y = 1 / (1 + x.distance * x.distance / 90); C.autre.regler(0.55 * y * (0.45 + 0.55 * nb(x.charge, 0.4)) * (1 - 0.5 * e), borne(nb(x.tours, 1800) / 2300, 0.3, 2.4), t, 0.07);
+      y = part(x.part, 1) / (1 + x.distance * x.distance / 90); C.autre.regler(0.55 * y * (0.45 + 0.55 * nb(x.charge, 0.4)) * (1 - 0.5 * e), borne(nb(x.tours, 1800) / 2300, 0.3, 2.4), t, 0.07);
       C.souffle.regler(0.5 * y * Math.min(1, nb(x.vitesse, 0) / 16) * (1 - 0.45 * e), 0.9, t, 0.07);
       if (C.pan) C.pan.pan.setTargetAtTime(borne(nb(x.pan, 0), -1, 1), t, 0.08);
     } else { C.autre.regler(0, 1, t, 0.2); C.souffle.regler(0, 1, t, 0.2); }
     if (C.echo) {
       y = nb(a.tunnel, 0);
-      if (y > 0.02 && !C.branche) { C.branche = true; g.lpMot.connect(C.echo); g.lpAir.connect(C.echo); if (g.cab) g.cab.passe.connect(C.echo); } else if (y <= 0.02 && C.branche && C.fEcho.v < 0.003) { C.branche = false; try { g.lpMot.disconnect(C.echo); g.lpAir.disconnect(C.echo); if (g.cab) g.cab.passe.disconnect(C.echo); } catch (z2) { /* déjà fait */ } }
-      C.fEcho.vers(y * (0.85 - 0.45 * e), t, 0.18, 0.01);
+      if (y > 0.02 && !C.branche) { C.branche = true; g.lpMot.connect(C.echo); g.lpAir.connect(C.echo); if (g.cab) g.cab.passe.connect(C.echo); } else if (y <= 0.02 && C.branche && C.fEcho.v < 0.003 && !g.differe) { C.branche = false; try { g.lpMot.disconnect(C.echo); g.lpAir.disconnect(C.echo); if (g.cab) g.cab.passe.disconnect(C.echo); } catch (z2) { /* déjà fait */ } }
+      C.fEcho.vers(y * (0.85 - 0.25 * e), t, 0.18, 0.01);
     }
   };
 
@@ -1315,7 +1319,7 @@
   function majVoisine(C, x, e, t) {
     var q = C.vrai, A = q.A, y = 0, d, v;
     if (!x) { q.a.mener(1500, 0, t, 0.2); q.a.reposer(t, 2.5); if (q.passe) q.passe.regler(0, 1, t, 0.2); return; }
-    d = x.distance; v = nb(x.vitesse, 0); y = RENDU * (1 - 0.5 * e) / (1 + d * d / 90);
+    d = x.distance; v = nb(x.vitesse, 0); y = RENDU * part(x.part, 1) * (1 - 0.5 * e) / (1 + d * d / 90);
     q.a.peser(A.piste, nb(x.tours, 1800), 1, 0);
     q.a.mener(Math.max(500, nb(x.tours, 1800)) * borne(nb(x.doppler, 1), 0.8, 1.25), y * (0.45 + 0.55 * nb(x.charge, 0.4)), t, 0.07);
     if (q.passe) q.passe.regler(A.roulement.gain * y * Math.min(1.5, Math.pow(v / A.roulement.v, 1.3)), 0.8 + 0.2 * Math.min(1.8, v / A.roulement.v), t, 0.07);
@@ -1325,9 +1329,9 @@
 
   /* un enregistrement du moteur lui-même (démarrage, arrêt) suit le chemin des boucles : même cabine, même échelle de niveau.
      « lance » : quand les cylindres prennent ; « prise » : quand la boucle du ralenti peut entrer. « court » : le démarreur ne tourne que ce
-     temps-là avant que le moteur prenne */
+     temps-là avant que le moteur prenne ; pour un arrêt, elle a calé : le moteur s'éteignait déjà, on prend le bruit un peu plus loin, et plus bas */
   function duMoteur(g, nom, t, dedans, court) {
-    var P = porteur(g.fiche.sons, nom), e, b, v, prise = 0, lance = 0, saut = 0;
+    var P = porteur(g.fiche.sons, nom), e, b, v, prise = 0, lance = 0, saut = 0, k = RENDU;
     if (!P) return null;
     e = variante(P.bruits[nom], g.alea);
     try { b = tamponVrai(g.ctx, P, e); } catch (x) { delete P.bruits[nom]; return null; }
@@ -1335,8 +1339,8 @@
       prise = e.prise >= 0 && e.prise < b.duration ? e.prise : Math.max(0, b.duration - 0.35);
       lance = e.lance >= 0 && e.lance < prise ? e.lance : prise;
       if (court > 0 && lance > court) { saut = lance - court; lance = court; prise -= saut; }
-    }
-    v = g.emettre(b, t, e.gain * RENDU * (1 + dedans * (e.dedans - 1)), 1, 0, g.cab.corps, saut);
+    } else if (court > 0) { saut = Math.min(court, b.duration / 3); k *= 0.5; }
+    v = g.emettre(b, t, e.gain * k * (1 + dedans * (e.dedans - 1)), 1, 0, g.cab.corps, saut);
     v.prise = t + prise; v.lance = t + lance; v.fondu = e.fondu; v.court = court > 0;
     return v;
   }
@@ -1345,7 +1349,7 @@
   Graphe.prototype.demarrer = function (t, delai, volume, dedans, court) {
     var g = this, f = g.fiche, m = g.m, v = null, s;
     if (!f || !m) return 0;
-    if (f.genre === 'electrique' || f.vrai && f.vrai.moteur.electrique) { // une électrique n'a pas de démarreur : un petit bruit de mise en route si on l'a enregistré, ou rien
+    if (f.genre === 'electrique' || f.vrai && f.vrai.moteur.electrique) { // une électrique n'a pas de démarreur : le contacteur de sa batterie s'il est enregistré, ou rien
       if (porteur(f.sons, 'demarrage')) g.jouer('demarrage', t + delai, volume, 1, 0);
       return 0;
     }
@@ -1358,6 +1362,9 @@
     m.dem = v; m.prise = v.prise;
     return v.prise - t;
   };
+
+  /* sous la voix, le moteur s'efface, mais pas son démarreur : il se lance d'abord, et baisse quand le ralenti prend le relais */
+  Graphe.prototype.voix = function () { return this.m && this.m.dem ? 1 : 0.45; };
 
   /* un bruitage : l'enregistrement de la voiture s'il existe, sinon le calcul */
   Graphe.prototype.jouer = function (nom, t, volume, hauteur, pan) {
@@ -1588,7 +1595,7 @@
         return { actif: !!g && branche && !pause, contexte: g ? g.ctx.state : 'absent', sources: g ? g.sources() : 0, vrai: !!(g && g.fiche && g.fiche.vrai),
           noeuds: g ? g.fixes + g.sources() * 2 + (g.m ? 1 : 0) + g.ponctuels.length * 2 : 0, crees: g ? g.crees : 0, preparation: file.length };
       },
-      ecarter: function (oui) { if (g) { g.parle = !!oui; g.fMix.vers(oui ? MELANGE * 0.45 : MELANGE, g.ctx.currentTime, 0.12, 0); } } // le moteur s'efface pendant qu'on parle
+      ecarter: function (oui) { if (g) { g.parle = !!oui; g.fMix.vers(MELANGE * (oui ? g.voix() : 1), g.ctx.currentTime, 0.12, 0); } } // le moteur s'efface pendant qu'on parle
     };
     if (!silence) {
       vivants.push(s);

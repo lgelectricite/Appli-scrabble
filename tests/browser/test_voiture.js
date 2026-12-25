@@ -33,8 +33,14 @@ function telephone() {
     window.dispatchEvent(new E('deviceorientation', { alpha: 0, beta, gamma }));
   }, 1000 / 60);
 }
-/* dans la page : une oreille à la sortie du son. ENTEND() : le niveau efficace du dernier sixième de seconde (1 : le plus fort possible) */
+/* dans la page : une oreille à la sortie du son. ENTEND() : le niveau efficace du dernier sixième de seconde (1 : le plus fort possible).
+   BRUITS : ce que le jeu fait jouer, [nom, ce qu’on lui a répondu], et 'demarrer' avec le temps que met le moteur à prendre */
 function oreille() {
+  window.BRUITS = [];
+  const guet = setInterval(() => {
+    const S = window.GG && GG.sim && GG.sim.sons; if (!S || !S.creer) return; clearInterval(guet); const creer = S.creer;
+    S.creer = function () { const s = creer.apply(S, arguments); ['jouer', 'demarrer'].forEach(k => { const f = s[k]; s[k] = function (a) { const r = f.apply(s, arguments); BRUITS.push([k === 'jouer' ? a : k, r]); return r; }; }); return s; };
+  }, 10);
   if (!window.AudioContext || !window.ConstantSourceNode) return;
   const relie = AudioNode.prototype.connect; let micro = null;
   AudioNode.prototype.connect = function (d) {
@@ -69,10 +75,11 @@ function installe(source) {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 331, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
 
   /* ---------- le réseau, tenu par le test ---------- */
-  const net = { coupe: false, apres: Infinity, vus: {}, n: 0 };
+  const net = { coupe: false, apres: Infinity, vus: {}, n: 0, tard: null };          // tard : une promesse que les bruits attendent avant de venir
   await ctx.route('**/data/corniche/**', async route => {
     const u = route.request().url().split('?')[0], nom = u.split('/data/corniche/')[1];
     if (net.coupe || net.n >= net.apres) { await route.abort('internetdisconnected'); return; }
+    if (net.tard && /-sons\.bin$/.test(nom)) await net.tard;
     if (nom !== 'corniche.json') { net.n++; net.vus[nom] = (net.vus[nom] || 0) + 1; }
     await route.continue();
   });
@@ -287,6 +294,8 @@ function installe(source) {
   check('le conducteur automatique la mène au belvédère', s.phase === 'fin' && s.issue === 'gagne' && s.chocs === 0, { phase: s.phase, issue: s.issue, chocs: s.chocs, q: s.q });
   await p.waitForSelector('.vj-fin'); await attends(1500); await image('bilan'); l = await lisible();
   check('le bilan : étoiles, points, mot de Marcel, lisible', await p.locator('.vj-fin .av-etoiles .ok').count() >= 2 && await p.locator('.vj-mot').count() === 1 && l.length === 0, l);
+  /* elle est garée, contact coupé : le moteur se tait sous le bilan */
+  { await p.waitForFunction(() => !GG.sim.test.jeu() || !GG.sim.test.jeu().son || GG.sim.test.jeu().etat.tFin > 9, null, { timeout: 60000 }).catch(() => {}); const b = await p.evaluate(() => { const j = GG.sim.test.jeu(); return { vrai: j.son.stats().vrai, tFin: j.etat.tFin, vitesse: j.P.v.vitesse, niveau: window.ENTEND() }; }); console.log('       au bilan : ' + JSON.stringify(b)); check('garée devant le bilan, son moteur s’est arrêté', b.niveau < 0.002, b); }
   check('les étoiles sont déjà gardées', await p.evaluate(() => { const m = JSON.parse(localStorage.getItem('gg-voiture')).m.cles; return m && m.e.filter(Boolean).length >= 2; }));
   await p.locator('.vj-fin [data-a="quitter"]').click(); await ferme();
   let f = await fuites(); check('retour à la carte, rien ne reste', propre(f, toiles), f);
@@ -298,6 +307,7 @@ function installe(source) {
   /* ses vrais bruits viennent aussi du téléphone ; et si Safari reprend la mémoire graphique, le moteur ne ronronne pas sous le panneau */
   { const son = () => p.evaluate(() => { const j = GG.sim.test.jeu(); return { vrai: !!j && j.son.stats().vrai, niveau: window.ENTEND() }; });
     await dessine(false); await attends(3000); let b = await son(); check('hors ligne, le moteur enregistré de la Pitchoun tourne au ralenti', b.vrai && b.niveau > 0.004, b);
+    b = await p.evaluate(() => BRUITS.filter(x => x[0] === 'demarrer')); check('elle a démarré avec son vrai démarreur : plus d’une seconde avant que le moteur prenne', b.length === 1 && b[0][1] > 1 && b[0][1] < 5, b);
     await p.evaluate(() => { GG.sim.test.jeu().marque = 1; GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
     await p.waitForSelector('.sim-panneau'); await attends(1500); b = await son(); check('l’image se coupe : plus un bruit', /L’image s’est coupée/.test(await p.locator('.sim-panneau').textContent()) && b.niveau < 0.0003, b);
     await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; });
@@ -318,6 +328,21 @@ function installe(source) {
     /* repartie du tout début, puis quittée avant le premier passage : l’ancienne place tient toujours, comme le dit la fiche */
     await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); await p.locator('.vj-pause [data-a="recommencer"]').click(); await p.locator('.vj-pause [data-a="debut"]').click(); await phase('route'); await avance(4); s = await etat(); await quitte();
     check('repartie du tout début et quittée aussitôt : l’ancienne place est gardée', s.q < 60 && Math.abs(await gardee() - q1) < 3, [s.q, await gardee(), q1]); }
+
+  /* ---------- ses bruits arrivent après le départ ; ses clignotants ---------- */
+  console.log('--- Les bruits en retard ---');
+  { let lache; net.tard = new Promise(ok => { lache = ok; }); const son = () => p.evaluate(() => { const j = GG.sim.test.jeu(); return { vrai: j.son.stats().vrai, niveau: window.ENTEND() }; });
+    await p.evaluate(async () => { for (const n of await caches.keys()) { const c = await caches.open(n); for (const k of await c.keys()) if (/-sons\.bin/.test(k.url)) await c.delete(k); } });
+    await VOITURE({ reglages: { vue: 'conducteur' } });
+    /* une machine chargée met plus d’une minute à ouvrir la partie, et charge.js renonce à un fichier après trois fois 25 s sans rien recevoir : ici, il patiente */
+    await p.evaluate(() => { const f = window.setTimeout; window.setTimeout = (g, d, ...x) => f(g, d === 25000 ? 900000 : d, ...x); });
+    await choisis('cles'); await demarre(); await phase('route'); await dessine(false); await attends(1500);
+    let b = await son(); check('ses bruits n’arrivent pas : on roule quand même, avec le moteur calculé', !b.vrai && b.niveau > 0.002, b);
+    lache(); net.tard = null; await p.waitForFunction(() => GG.sim.test.jeu().son.stats().vrai, null, { timeout: 40000 }).catch(() => {}); await attends(1000);
+    b = await son(); check('ils arrivent enfin : elle prend son vrai moteur sans que l’on s’arrête', b.vrai && b.niveau > 0.004, b);
+    await p.evaluate(() => { BRUITS.length = 0; const e = GG.sim.test.jeu().etat; e.clign = 'g'; e.tClign = 3; }); await attends(5000); b = await p.evaluate(() => BRUITS.filter(x => /^c(lign|omodo)/.test(x[0])));
+    check('le clignotant s’entend de sa place : le levier, tic, tac, et le levier qui revient', b.length > 5 && b[0][0] === 'comodo' && b[1][0] === 'clignotant' && b[2][0] === 'clignotant-fin' && b.some(x => x[0] === 'comodo-fin') && b.every(x => x[1] === true), b);
+    await dessine(true); await quitte(); }
 
   /* ---------- le fantôme ---------- */
   console.log('--- Le fantôme ---');

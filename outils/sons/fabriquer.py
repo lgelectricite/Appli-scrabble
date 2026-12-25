@@ -25,19 +25,30 @@ LA RECETTE (JSON ; un nom de champ inconnu est ignore : « note » sert de comme
       tr       regime de la boucle (electrique : regime du jeu ou la raie a la hauteur « hz ») ; cycles ou secondes : sa longueur
       garder   [bas, haut] : dans les plages, seulement les cycles de cette tranche de regime (une chute ou une montee fait ainsi une boucle)
       etirer   true : change l'ecart des explosions sans changer leur timbre (gros ecart de regime entre la prise et la boucle)
+               350 : pareil, mais au-dessus de 350 Hz le bruit du moteur continue entre deux explosions ecartees (sans cela, des coups sur du silence)
       blocs    [3, 8] : longueur en cycles des morceaux de la mosaique ; ecart (4 s, ou les trois quarts de la reserve) avant de reprendre un
                cycle : mieux vaut une grande reserve ; graine (1) : une autre donne une autre mosaique
+      chaines  3 : reserve trop courte pour la longueur voulue : trois mosaiques differentes melees au-dessus de « meler_de » (1500 Hz ; plus bas, les
+               raies du moteur battraient d'une mosaique a l'autre), et l'on ne reconnait plus un morceau qui revient
       aplanir  0.25 : duree (s) au-dela de laquelle une variation de niveau est effacee, harmonique par harmonique
       souffle  { prise, plages, garder, au_dessus (Hz), niveau (dB) } : les aigus d'une autre prise, cales sur les explosions de celle-ci ;
-               caler: true : chaque plage pour son compte (la bouffee de bruit n'y tombe pas au meme endroit du cycle : on l'entend deriver)
+               caler: true : chaque plage pour son compte (la bouffee de bruit n'y tombe pas au meme endroit du cycle : on l'entend deriver) ;
+               chaines 3 : reserve plus courte que la boucle, donc rejouee : on mele trois mosaiques differentes, et rien ne revient ; blocs : les leurs
       decale   0.4 : retarde la boucle de 0,4 explosion. Les boucles se calent sur leurs graves ; si l'aigu (le claquement d'un diesel) tombe alors
                a un autre moment que chez la voisine, on entendrait deux coups par explosion entre les deux
-      timbre   [[Hz, dB], ...] : la couleur voulue (en charge : 600 a 2 500 Hz releves...) ; libre: true : pas de correction vers la cible commune }
+      timbre   [[Hz, dB], ...] : la couleur voulue (en charge : 600 a 2 500 Hz releves...) ; libre: true : pas de correction vers la cible commune
+      coups    2.5 : aucune explosion a plus de 2,5 dB de ce que fait d'habitude son cylindre (une seule ratee reviendrait a chaque tour)
+      fixer    [[24, 0.7], ...] : la note que l'on suit a l'oreille (ce multiple du cycle) ne faiblit plus une fois par tour de boucle : son tremblement
+               est reduit de 70 %
+      ordres   [[3, -6], ...] : change la force de quelques raies (multiples du cycle) ; tourner [0.625, 8.5] : avance de 0,625 cycle le grave seul,
+               sous le multiple 8,5 (deux boucles calees sur leurs explosions, mais dont le grave s'annule entre les deux)
+      tenir    [0.6, 0.08] (electrique) : reduit de 60 % le tremblement des raies, en force et en hauteur, jusqu'a 8 % de « hz » de part et d'autre }
     ou { meme: 'c0820' }        dans leve : reprend une boucle de charge, a un autre niveau, sans la ranger deux fois
     ou { meme: 's6200', tr }    electrique : la meme boucle, jouee a cet autre regime : un point de plus sur sa courbe de niveau. Une seule boucle
                                 peut ainsi tout faire, sans battement entre deux sifflements ; sans ces points, son niveau ne bouge pas
   souffle (electrique) : le fond de l'habitacle, qui suit la vitesse : [ { s, prise, plages, secondes, v (m/s de la prise), niveau (dB A),
                          grain (0.12 s : la longueur d'un « cycle » quand il n'y a rien a suivre), blocs, aplanir, timbre } ]
+  repos (electrique)   : ce que l'on entend contact mis, meme a l'arret (pompes, ventilateurs) : [ { s, prise, plages, secondes, niveau, grain, ... } ]
   autre (circulation)  : { moteur: [ comme charge, une a trois boucles ], roulement: [ comme souffle ] }
   cible  : { limite: 4, degre: 1 }    chaque bande suit une droite en logarithme du regime a travers toutes les boucles d'une liste ; chaque
                                       boucle en est rapprochee, de « limite » dB au plus (0 : jamais ; au-dela de 4, on s'eloigne trop de la prise)
@@ -48,12 +59,13 @@ LA RECETTE (JSON ; un nom de champ inconnu est ignore : « note » sert de comme
              niveau (dB A des 50 ms les plus fortes ; avec « repere » [de, a] : dB A que vaut ce passage de la prise). type :
      extrait    de, a (s) ; gains [[s, dB], ...] ; avant (s) : recale le debut, ce temps avant le premier coup ; seuil (0.12) : le premier
                coup est le premier son qui depasse cette part du maximum (a relever si un bruit le precede ; vaut aussi pour « moyenne »)
-                nettoyer: true : ote le fond de la prise, mesure dans les 0,3 s qui precedent « de » (un clic sur du bruit de route)
+               nettoyer: true : ote le fond de la prise, mesure dans les 0,3 s qui precedent « de » (un clic sur du bruit de route)
      moyenne    battements recales puis moyennes, le fond s'efface : premier (s), periode (s), nombre ou choix [rangs] (deux variantes = deux
                 choix), avant (0.002), apres (0.08), bande [Hz, Hz] et calage (0.03 s) pour les recaler ; ou, au lieu de la periode,
                 instants [s, ...], un par battement. poids: true : chaque battement pese, bande par bande, selon le bruit qui l'entoure ;
                 nettoyer: true : ote ce qui reste du fond ; seul: rang, au_dessus (Hz) : plus haut que cette frequence, on garde ce
-                battement-la seul (un vrai contact rebondit chaque fois autrement : la moyenne l'emousserait)
+                battement-la seul (un vrai contact rebondit chaque fois autrement : la moyenne l'emousserait) ; corps : { prise, instants, apres,
+                fondus, bande_corps [Hz, Hz], repere [Hz, Hz] } : la bande grave que la route cachait, moyenne de bien plus de battements
      demarrage  de, a : le demarreur et le moteur qui prend ; lance : la seconde de la prise ou les cylindres prennent (quand la voiture a cale,
                 le jeu ne joue que la demi-seconde de demarreur qui la precede) ; descente [[s, tr/min], ...] jouee ensuite par les boucles
                 « leve » de la voiture ; fondu (de la prise aux boucles), niveau (dB, relatif aux boucles, au croisement), gains,
@@ -117,13 +129,14 @@ def tronc(rc, dossier, e, tourne=0.0):
     r = reserve(nc)
     if not e.get('etirer'):
         return at.aplanir(r, plat)
-    return at.etirer(at.aplanir(reserve(int(round(120 * fe / np.median(r.regime)))), plat), nc, k)   # a son regime a elle, puis les explosions s'ecartent
+    grave = e['etirer'] if not isinstance(e['etirer'], bool) else None
+    return at.etirer(at.aplanir(reserve(int(round(120 * fe / np.median(r.regime)))), plat), nc, k, grave)   # a son regime a elle, puis les explosions s'ecartent
 
 
 def souffle(rc, dossier, e, base, nc):
     """les aigus d'une autre prise, cales sur les explosions de celle-ci : rend (reserve des aigus, frequence de partage)"""
     fe, cyl, s = rc['fe'], rc['cylindres'], e['souffle']
-    r = tronc(rc, dossier, dict(s=e['s'], prise=s['prise'], plages=s['plages'], tr=e['tr'], cycles=1, garder=s.get('garder'), etirer=True))
+    r = tronc(rc, dossier, dict(s=e['s'], prise=s['prise'], plages=s['plages'], tr=e['tr'], cycles=1, garder=s.get('garder'), etirer=s.get('etirer', e['etirer'] if e.get('etirer') else True)))
     fc = s['au_dessus']
 
     def profil(q, bas, haut, plage=None):      # ou, dans une explosion, le bruit de cette bande est-il le plus fort ?
@@ -152,19 +165,40 @@ def boucle(rc, dossier, e, tourne, rap):
     fe, n = rc['fe'], cadence(rc, e)[2]
     r = tronc(rc, dossier, e, tourne)
     par = dict(blocs=tuple(e.get('blocs', (3, 8))), graine=e.get('graine', 1), ecart=e.get('ecart', 4.0))
-    suite, info = at.choisir_suite(r, n, **par)
+    suite, info = at.choisir_suite(r, n, chaine=(0, e.get('chaines', 1)), **par)
     brut = r
+
+    def tisser(q):                             # une mosaique, ou « chaines » mosaiques melees
+        L = [at.assembler(q, suite, n, info['coupe'])]
+        for k in range(1, e.get('chaines', 1)):
+            s2, i2 = at.choisir_suite(q, n, chaine=(k, e['chaines']), **dict(par, graine=par['graine'] + 10 * k))
+            L.append(at.assembler(q, s2, n, i2['coupe']))
+        return at.meler(L, r.nc, fe, e.get('meler_de', 1500)) if len(L) > 1 else L[0]
+
     if e.get('souffle'):
         h, fc = souffle(rc, dossier, e, r, r.nc)
         bas, haut = at.partager(r.y, fe, (fc,))[0], at.partager(h.y, fe, (fc,))[1]
-        y = at.assembler(r.pareil(bas), suite, n, info['coupe'])
-        s2, i2 = at.choisir_suite(h.pareil(haut), n, blocs=par['blocs'], graine=par['graine'] + 7, ecart=par['ecart'])
-        y = y + at.assembler(h.pareil(haut), s2, n, i2['coupe'], coupures=(2 * fc,))
+        y = tisser(r.pareil(bas))
+        z = []
+        for k in range(e['souffle'].get('chaines', 1)):
+            s2, i2 = at.choisir_suite(h.pareil(haut), n, blocs=tuple(e['souffle'].get('blocs', par['blocs'])), graine=par['graine'] + 7 + 10 * k, ecart=par['ecart'], chaine=(k, e['souffle'].get('chaines', 1)))
+            z.append(at.assembler(h.pareil(haut), s2, n, i2['coupe'], coupures=(2 * fc,)))
+        y = y + (at.meler(z, r.nc, fe, e['souffle'].get('meler_de', 1500)) if len(z) > 1 else z[0])
         rap['souffle'] = dict(cycles=len(h.regime), coutures=[round(c, 3) for c in i2['coutures']], retour=round(i2.get('retour', 0), 2))
     else:
-        y = at.assembler(r, suite, n, info['coupe'])
+        y = tisser(r)
     if len(suite) > 1 or e.get('aplanir'):     # des morceaux d'origines diverses : on egalise encore, d'un morceau a l'autre
         y = at.aplanir_boucle(y, r.nc, fe, e.get('aplanir', 0.25))
+    if e.get('coups'):
+        y = at.egaliser_coups(y, n, rc['cylindres'], fe, e['coups'])
+    if e.get('ordres'):
+        y = at.adoucir(y, n, e['ordres'])
+    for o, part in e.get('fixer', []):
+        y = at.tenir(y, fe, fe * n / len(y), [o], part, 0.45)
+    if e.get('tourner'):
+        y = at.tourner(y, n, *e['tourner'])
+    if e.get('tenir'):
+        y = at.tenir(y, fe, e['hz'], rc['prises'][e['prise']].get('raies', [1]), *(e['tenir'] if isinstance(e['tenir'], list) else [e['tenir']]))
     rap.update(reserve=len(r.regime), regimes=[float(r.regime.min()), float(np.median(r.regime)), float(r.regime.max())], suite=suite, seul=info['seul'],
                coutures=[round(c, 3) for c in info['coutures']], cout=round(info['cout'], 3), retour=round(info.get('retour', 0), 2),
                secondes=[[round(float(r.seconde[i]), 3), round(float(r.seconde[i + l - 1]), 3)] for i, l in suite])
@@ -271,10 +305,11 @@ def extrait(rc, dossier, b, fe):
     return mettre_au_niveau(rc, dossier, b, y, fe), {}
 
 
-def moyenne(rc, dossier, b, fe):
-    """des battements recales l'un sur l'autre (au centieme d'echantillon) puis moyennes : le declic reste, le fond s'efface"""
+def rassembler(rc, dossier, b):
+    """les battements d'une prise, cales l'un sur l'autre au centieme d'echantillon : (les battements, un par ligne ; ceux que l'on garde ; leurs
+    ressemblances ; leurs decalages ; l'echantillon ou l'attaque est attendue)"""
     p, F = rc['prises'][b['prise']], at.FE
-    av, ap = b.get('avant', 0.002), b.get('apres', 0.08)
+    ap = b.get('apres', 0.08)
     m, n, d = int(0.05 * F), int((ap + 0.03) * F), int(0.012 * F)         # marge devant, longueur utile, decalage cherche
     seg = []
     for t in at.battements(b):
@@ -299,18 +334,45 @@ def moyenne(rc, dossier, b, fe):
         ref = np.mean([ndimage.shift(z[i], -dec[i], order=3, mode='nearest') for i in np.where(bons)[0]], axis=0)
     if 'seul' in b:
         bons[b['seul']] = True
-    cale, net = np.array([ndimage.shift(seg[i], -dec[i], order=3, mode='nearest') for i in np.where(bons)[0]]), b.get('nettoyer')
+    return np.array([ndimage.shift(seg[i], -dec[i], order=3, mode='nearest') for i in np.where(bons)[0]]), bons, notes, dec, m
+
+
+def corps(rc, dossier, b, y, m):
+    """b['corps'] : ce que le bruit de la route cachait sous le declic. La moyenne de tous les battements de la prise (bien plus que n'en garde
+    l'attaque) laisse voir une bande plus grave ; on la glisse a sa place et a son niveau, lus tous deux dans une bande que les deux moyennes ont en
+    commun (« repere »). Le fond de la route, lui, ne se moyenne jamais tout a fait : « fondus » ferme la bande des que le bruit s'est tu"""
+    c, F, d, l = dict(b, **b['corps']), at.FE, int(0.012 * at.FE), int(0.02 * at.FE)
+    c.pop('seul', None)
+    A, _, _, _, k = rassembler(rc, dossier, c)
+    bande = lambda v, q: at.signal.sosfiltfilt(at.signal.butter(3, q, 'bandpass', fs=F, output='sos'), v)
+    z = np.pad(at.peser(A, F, k, int(c['apres'] * F)), 2 * d)
+    a, g = bande(y, c['repere'])[m:m + l], bande(z, c['repere'])
+    t = int(np.argmax([(a * g[k + d + t:k + d + t + l]).sum() for t in range(2 * d + 1)]))       # la ou les deux attaques se recouvrent
+    return bande(z, c['bande_corps'])[k + d + t - m:] * math.sqrt((a ** 2).sum() / (g[k + d + t:k + d + t + l] ** 2).sum())
+
+
+def moyenne(rc, dossier, b, fe):
+    """des battements recales l'un sur l'autre puis moyennes : le declic reste, le fond s'efface"""
+    F, av, ap, d = at.FE, b.get('avant', 0.002), b.get('apres', 0.08), int(0.012 * at.FE)
+    cale, bons, notes, dec, m = rassembler(rc, dossier, b)
+    net, sous = b.get('nettoyer'), None
     y = at.peser(cale, F, m, int(ap * F)) if b.get('poids') else np.mean(cale, axis=0)
     if net:
         y = at.effacer_fond(y, F, m)
     if 'seul' in b:                            # le grave et le medium de la moyenne, les aigus d'un seul battement
         u = cale[int(bons[:b['seul']].sum())]
         y = at.partager(y, F, (b['au_dessus'],))[0] + at.partager(at.effacer_fond(u, F, m, cale) if net else u, F, (b['au_dessus'],))[1]
+    if b.get('corps'):
+        sous = ramener(corps(rc, dossier, b, y, m), fe, b.get('vitesse', 1.0))
     y = ramener(y, fe, b.get('vitesse', 1.0))
     j = int((m - d) / F / b.get('vitesse', 1.0) * fe) if 'instants' in b else 0    # chaque instant dit l'attaque a quelques millisecondes pres
     i = max(0, j + attaque(y[j:], fe, b.get('seuil', 0.12)) - int(av * fe))
     y = at.egaliser(y, fe, b.get('timbre'))[i:i + int((av + ap) * fe)]
     y = gagner(fondre(y, fe, *b.get('fondus', [av * 0.8, ap * 0.4])), fe, b.get('gains'))
+    if sous is not None:
+        sous = fondre(sous[i:i + int((av + b['corps']['apres']) * fe)], fe, *b['corps']['fondus'])
+        sous[:len(y)] += y
+        y = sous
     return mettre_au_niveau(rc, dossier, b, y, fe), dict(ressemblances=[round(float(v), 2) for v in notes], gardes=int(bons.sum()), decalages_ms=[round(float(v) / F * 1000, 2) for v in dec])
 
 
@@ -347,7 +409,7 @@ def fabriquer(rc, dossier, vers, rapports=None):
     fe = rc.setdefault('fe', 24000)
     elec, autre = rc.get('genre') == 'electrique', rc.get('autre', {})
     listes = [(n, l) for n, l in (('charge', rc.get('charge', [])), ('leve', rc.get('leve', [])), ('autre', autre.get('moteur', []))) if l]
-    fonds = [(n, l) for n, l in (('souffle', rc.get('souffle', [])), ('roulement', autre.get('roulement', []))) if l]
+    fonds = [(n, l) for n, l in (('souffle', rc.get('souffle', [])), ('repos', rc.get('repos', [])), ('roulement', autre.get('roulement', []))) if l]
     rap = dict(id=rc['id'], boucles={}, bruits={})
     sons, faites = {}, []                      # faites : (liste, recette de la boucle, echantillons, regime)
 
@@ -392,6 +454,8 @@ def fabriquer(rc, dossier, vers, rapports=None):
         q = dict(s=s, gain=1)
         if n in ('souffle', 'roulement'):
             q['v'] = e['v']
+        elif n == 'repos':
+            pass                               # toujours le meme, tant que le contact est mis
         else:
             q['tr'] = round(tr, 3)
             o = next(x for _, x in propres if x['s'] == s)
@@ -452,7 +516,7 @@ def fabriquer(rc, dossier, vers, rapports=None):
     # 5. le paquet
     meta = dict(v=1, fe=fe)
     if 'charge' in L:
-        meta['moteur'] = dict(genre=rc['genre'], ralenti=rc['ralenti'], maxi=rc['maxi'], **{n: L[n] for n in ('charge', 'leve', 'souffle') if n in L})
+        meta['moteur'] = dict(genre=rc['genre'], ralenti=rc['ralenti'], maxi=rc['maxi'], **{n: L[n] for n in ('charge', 'leve', 'souffle', 'repos') if n in L})
     if autre:
         meta['autre'] = {k: L[n] for k, n in (('moteur', 'autre'), ('roulement', 'roulement')) if n in L}
     if bruits:
@@ -479,7 +543,7 @@ def dire(chemin, taille, sons, A0, L, bruits, rap, fe):
         for e in L[nom]:
             r = rap['boucles'].get(e['s'], {})
             print('  %-10s%-8s %s  %.2f s  gain %.3f  accord %.2f | reserve %s cycles, %s | %s blocs, coutures %s%s | correction maxi %.1f dB' % (
-                nom, e['s'], '%7.1f tr/min' % e['tr'] if 'tr' in e else '%7.1f m/s   ' % e['v'], len(sons[e['s']]) / fe, e['gain'], e.get('accord', 0), r.get('reserve', '-'),
+                nom, e['s'], '%7.1f tr/min' % e['tr'] if 'tr' in e else '%7.1f m/s   ' % e['v'] if 'v' in e else 'a l’arret    ', len(sons[e['s']]) / fe, e['gain'], e.get('accord', 0), r.get('reserve', '-'),
                 ' a '.join('%.0f' % v for v in r.get('regimes', [0, 0, 0])[::2]), len(r.get('suite', [])),
                 '%.2f a %.2f' % (min(r.get('coutures', [0])), max(r.get('coutures', [0]))),
                 ', repris au bout de %.2f s' % r['retour'] if r.get('retour') else '', max(np.abs(r.get('correction', [0])))))

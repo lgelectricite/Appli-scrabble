@@ -17,7 +17,7 @@
  *              secteur('c_r') → Promise<{ s, b }>       paquets dépliés, hors du fil principal si possible (b : null s’il n’y a rien à poser) }
  *   C.auCalme(ms)                 à appeler une fois la partie lancée : un fichier à la fois, le trajet et ses alentours, puis toute la côte si le joueur l’a permis (o.toute) ; C.auCalme(-1) l’arrête
  *   C.toutGarder({progres, signal, force}) → Promise<{ faits, total }>        en secteurs, socle compris ; force : même si la connexion est lente
- *   C.etat() → Promise<{ secteurs:{faits, total}, voitures:{id: bool}, octets, manquants, socle:{octets, manquants}, complet, texte }>        texte : « Hors ligne : 14 secteurs sur 19 »
+ *   C.etat() → Promise<{ secteurs:{faits, total}, voitures:{id: bool}, octets, manquants, socle:{octets, manquants}, complet, texte }>        texte : « Hors ligne : 14 secteurs sur 19 » ; toutes les routes là, il dit ce qui manque encore
  *        octets, manquants : Corniche seule ; complet : le socle aussi est là, on roule partout sans réseau
  *   C.liberer() → Promise<bool>             retire Corniche du téléphone ; le socle, partagé avec l’avion, reste
  *   C.index() → Promise<corniche.json> ; C.oublier()
@@ -401,7 +401,10 @@
         if (!s.length) return lot(idx, l, 4, o(0));
         tard = lot(idx, s, 2, o(1)); tard.catch(rien);
         return lot(idx, l.filter(function (c) { return !bruits(c); }), 3, o(0)).then(function () {
-          return Promise.race([tard, new Promise(function (oui) { setTimeout(oui, PATIENCE); })]);
+          return Promise.race([tard, new Promise(function (oui) {
+            var t0 = Date.now(), vu = t0, n = recu[1], h = setInterval(function () { var t = Date.now(); if (recu[1] !== n) { n = recu[1]; vu = t; } if (parti || t - t0 >= PATIENCE || t - vu >= Math.min(3000, PATIENCE)) { clearInterval(h); oui(); } }, 100);
+            tard.then(function () { clearInterval(h); }, function () { clearInterval(h); });
+          })]);
         }).then(function () { parti = true; s.forEach(function (c) { if (!la[c] && absents.indexOf(c) === -1) absents.push(c); }); });
       }
       return rayon().then(function (r) {
@@ -496,7 +499,8 @@
       var idx = x[0], deja = x[1], socle = { octets: x[2].octets, manquants: x[2].manquants }, tous = Object.keys(idx.fichiers), m = manque(idx, tous, deja), n = Object.keys(idx.secteurs).length, f = secteursFaits(idx, deja), v = {};
       AUTOS.forEach(function (a) { var l = tous.filter(function (c) { return auto(c) === a; }); v[a] = l.length > 0 && !manque(idx, l, deja).length; });
       return { secteurs: { faits: f, total: n }, voitures: v, octets: total(idx, tous), manquants: total(idx, m), socle: socle, complet: !m.length && !socle.manquants,
-        texte: m.length || socle.manquants ? 'Hors ligne\u00a0: ' + f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'Toute la côte est sur ce téléphone.' };
+        // « 19 secteurs sur 19 » laisserait croire que tout est là, quand il manque des voitures ou, après une mise à jour, leurs bruits
+        texte: !m.length && !socle.manquants ? 'Toute la côte est sur ce téléphone.' : 'Hors ligne\u00a0: ' + (f < n || !m.length ? f + (f > 1 ? ' secteurs sur ' : ' secteur sur ') + n : 'toutes les routes, mais ' + (m.every(bruits) ? 'pas encore les vrais bruits de toutes les voitures' : 'pas encore toutes les voitures')) };
     });
   }
   function toutGarder(o) {

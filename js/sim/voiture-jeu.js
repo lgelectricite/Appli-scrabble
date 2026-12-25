@@ -1202,8 +1202,9 @@
   var SOL4 = [0, 0, 0, 0], MOTEUR = { pitchoun: 'auto4', farandole: 'auto4', girelle: 'auto6', nacre: 'electrique', bastidon: 'auto4' };
 
   /* le levier des clignotants et son relais. On pousse le levier, et le voyant s’allume avec le premier « tic » un rien après ; « tac » quand il
-     s’éteint ; à la fin le levier revient, et le relais se tait. Même horloge que le voyant (voiture-modeles.js) : ils ne se décalent jamais */
-  var LEVIER = 0.09, CYCLE = 0.72, ALLUME = 0.38;
+     s’éteint ; à la fin le levier revient, et le relais se tait. Même horloge que le voyant (voiture-modeles.js) : ils ne se décalent jamais.
+     L’image arrive toujours un peu après l’instant juste, tantôt plus, tantôt moins : le clic attend le reste de RETARD (s), et bat régulier à toute cadence */
+  var LEVIER = 0.09, CYCLE = 0.72, ALLUME = 0.38, RETARD = 0.034;
   MOD.clignotant = function (bruit) {
     var X = { g: false, d: false, allume: false }, cote = '', attente = 0, t = 0;
     X.maj = function (dt, voulu) {
@@ -1218,7 +1219,7 @@
       if (attente > 0) { attente -= dt; if (attente > 0) return; }
       X.g = cote === 'g'; X.d = cote === 'd';
       t += dt; la = t % CYCLE < ALLUME;
-      if (la !== X.allume) { X.allume = la; bruit(la ? 'clignotant' : 'clignotant-fin', 0); }
+      if (la !== X.allume) { X.allume = la; bruit(la ? 'clignotant' : 'clignotant-fin', max(0, RETARD - t % CYCLE + (la ? 0 : ALLUME))); }
     };
     return X;
   };
@@ -1228,27 +1229,37 @@
     var x = b.vx === undefined ? sin(nb(b.cap, 0) * RAD) * nb(b.v, 0) : nb(b.vx, 0), z = b.vz === undefined ? -cos(nb(b.cap, 0) * RAD) * nb(b.v, 0) : nb(b.vz, 0);
     return 1 / (1 + ((x - vx) * dx + (z - vz) * dz) / (d + 1) / 340);
   };
+  /* la voiture d’à côté que l’on entend : la plus proche. Quand ce n’est plus la même, l’une s’efface et l’autre vient, en moins d’une demi-seconde ; part : 0 à 1 */
+  MOD.voisine = function () {
+    var X = { b: null, part: 0 };
+    X.maj = function (b, dt) {
+      if (X.b && X.b !== b && X.b.actif && X.part > 0) X.part = max(0, X.part - dt / 0.2);
+      else { if (X.b !== b) { X.b = b; X.part = 0; } X.part = min(1, X.part + dt / 0.25); }
+      return X.b;
+    };
+    return X;
+  };
   /* les vrais bruits de la voiture et de la circulation : lus et dépliés par l’ouvrier pendant que le paysage se prépare. Jamais une erreur : sans eux, les sons calculés */
-  MOD.vraisSons = function (d, id) {
+  MOD.vraisSons = function (d, id, encore) {
     var S = GG.sim.sons, I = d.index && d.index.fichiers || {};
     return Promise.all([id, 'circulation'].map(function (k) {
       var f = 'voitures/' + k + '-sons.bin';
       if (!S || !S.vrais || S.vrais(k) || !I[f]) return null;
-      return Promise.resolve().then(function () { return d.lire(f, 'paquet'); }).then(function (p) { S.vrais(k, p); }).then(null, rien);
+      return Promise.resolve().then(function () { return d.lire(f, 'paquet'); }).then(function (p) { if (!encore || encore()) S.vrais(k, p); }).then(null, rien);
     }));
   };
 
   MOD.lancer = function (o) {
     THREE = root.THREE;
     var M = o.mission, R = o.reglages || {}, d = o.corniche, r = d.route, id = o.voiture || M.voiture, vivant = true, e, scene, P = null, T = null, K = null, H = null, a = null, c2 = null, retro = null, cmd = null, son = null, retire = [];
-    var etat = { voile: 0, tFin: 0, bilan: null, note: false, panneau: null, pause: null, forcer: null, essai: null, muet: 0, perdu: false, noir: null, klaxon: 0, clign: '', tClign: 0, tCloc: 0, tActe: 0, choix: -1, feux: 0, veut: -1, tour: o.tour || null, eclair: 0, tEclair: 9, tonnerre: 0, balai: 0, roulis: 0, parti: false, depart: 0, geste: '', tMuet: 0, degrade: 0, heure: nb(M.heure, 15), tHeure: 0, bip: 0, recul: 0, crisse: 0, tApprend: 0, lent: 0 };
+    var etat = { voile: 0, tFin: 0, bilan: null, note: false, panneau: null, pause: null, forcer: null, essai: null, muet: 0, perdu: false, noir: null, klaxon: 0, clign: '', tClign: 0, tActe: 0, choix: -1, feux: 0, veut: -1, tour: o.tour || null, eclair: 0, tEclair: 9, tonnerre: 0, balai: 0, roulis: 0, parti: false, depart: 0, geste: '', tMuet: 0, degrade: 0, heure: nb(M.heure, 15), tHeure: 0, bip: 0, recul: 0, crisse: 0, tApprend: 0, lent: 0 };
     var place = o.reprise ? 1 : o.gardee ? 2 : 0;      /* la place gardée sur le téléphone : aucune (0), celle de ce départ (1), celle d’un départ d’avant (2) */
     var DIRE_C = { camera: null, nuit: 0, pluie: 0, heure: 15, tunnel: 0, route: { hg: 0, hd: 0, dg: 4, dd: 4, ng: 0, nd: 0, nu: 0 }, bati: 0, croises: [], lumieres: [], carte: { points: new Float32Array(160), n: 0, distance: 0, sens: 0, texte: '', limite: 0, metres: 420 } };
     var MURS = [], MAISONS = [{ d: 0, h: 0 }, { d: 0, h: 0 }], horsRoute = 9;      // ce qui borde la route : bords()
     var gar = { x: 1e9, z: 0, no: 0, l: [], n: 0, brut: [], a: [], vue: { autos: [], cyclistes: [], pietons: null } }, FORMES = { citadine: 'petite', cabriolet: 'vieille', berline: 'break', coupe: 'compacte', camera: 'break', fourgon: 'camionnette', agents: 'camionnette', velo: 'velo' }, GENRES = ['compacte', 'petite', 'compacte', 'petite', 'vieille', 'compacte', 'petite'], SG = {};
     var barres = { t: 0, l: [], cle: '' };
     var fant = { t: 0, trace: null, lu: null, meilleur: null }, suj = { x: 0, y: 0, z: 0 }, FEUX = { phares: 0, stop: undefined, recul: undefined, g: false, d: false, detresse: false }, CAM = { x: 0, y: 0, z: 0, dx: 0, dz: -1 }, S = r.nouveau(), pluieV = 0;
-    var AUTO = { route: 1, paves: 0, gravier: 0, bosse: 0, eau: 0, toit: 0, tunnel: 0, autre: null }, AUTRE = { tours: 1500, charge: 0.4, distance: 99, pan: 0, vitesse: 0, doppler: 1 };
+    var AUTO = { route: 1, paves: 0, gravier: 0, bosse: 0, eau: 0, toit: 0, tunnel: 0, autre: null }, AUTRE = { tours: 1500, charge: 0.4, distance: 99, pan: 0, vitesse: 0, doppler: 1, part: 1 }, voisin = MOD.voisine();
     var ES = { tours: 0, charge: 0, vitesse: 0, vitesseSol: 0, interieur: 0, distance: 0, doppler: 1, surface: 'piste', sol: 1, glisse: 0, freins: 0, pluie: 0, rapport: 0, marche: 1, auto: AUTO };
     var cligne = MOD.clignotant(function (n, delai) { if (K.dedans || K.nom === 'capot') joue(n, { volume: 0.42, delai: delai }); }), coupe = false;          /* on les entend de sa place, pas du dehors. coupe : le contact l’est */
     if (jeu) jeu.finir(null);
@@ -1308,7 +1319,7 @@
     /* les vrais sons se lisent pendant que le reste se calcule ; s’ils tardent plus de quatre secondes, on part avec les sons calculés, et ils prendront leur place en arrivant */
     var sec = !(M.orage || M.meteo && (M.meteo.pluie > 0 || M.meteo.type === 'orage') || M.mouille), VRAIS = { vrais: id }, prepSon = GG.sim.sons ? preparerSons() : Promise.resolve();
     function preparerSons() {
-      var lus = MOD.vraisSons(d, id), S1 = GG.sim.sons;
+      var lus = MOD.vraisSons(d, id, function () { return vivant; }), S1 = GG.sim.sons;
       S1.preparer(MOTEUR[id], sec, { vrais: id, attendu: true });
       return attendre(lus, 4000).then(function (l) { if (!l) lus.then(function () { if (vivant && son && S1.vrais(id)) son.moteur(MOTEUR[id], VRAIS); }); return S1.preparer(MOTEUR[id], sec, VRAIS); }).then(null, rien);
     }
@@ -1549,15 +1560,15 @@
 
     /* ---------- ce qui arrive */
     function joue(n, x) { if (son) son.jouer(n, x); }
-    function demarreur(x) { if (son) son.demarrer(x); }          /* le moteur prend quand le démarreur le dit ; une électrique, elle, ne dit rien */
+    function demarreur(x) { if (son) son.demarrer(x); }          /* le moteur prend quand le démarreur le dit ; une électrique : un contacteur, et c’est tout */
     function patine(w) { return w.contact && abs(w.vrot) > 1.5; }
     function vibre(t) { try { GG.haptic(t); } catch (x) { /* pas de vibreur */ } }
     function evenement(q) {
       var v = P.v, l;
       switch (q.t) {
         case 'choc': if (q.force < 0.6) break; joue('choc', { volume: borne(0.18 + q.force * 0.13, 0.2, 1), hauteur: 1.15 - 0.05 * min(5, q.force) }); vibre(q.force > 3 ? 'heavy' : 'medium'); K.choc(borne(q.force * 0.16, 0.1, 1)); a.salir(min(0.6, 0.12 + 0.05 * P.chocs)); break;
-        case 'bordure': joue('bordure', { volume: borne(0.3 + v.vitesse * 0.03, 0.3, 0.9) }); vibre('medium'); K.choc(0.25); break;
-        case 'rapport': if (id !== 'nacre') joue('rapport', { volume: K.dedans ? 0.32 : 0.16 }); break;
+        case 'bordure': joue('bordure', { volume: borne(0.36 + abs(v.vitesse) * 0.045, 0.36, 1.1) }); vibre('medium'); K.choc(0.25); break;
+        case 'rapport': if (id !== 'nacre') joue('rapport', { volume: K.dedans ? 0.5 : 0.2 }); break;
         case 'cale': H.toast('Calé. Elle redémarre toute seule.', 'long'); break;          /* sons() l’entend s’arrêter, puis repartir */
         case 'saut': if (q.h > 0.12 || q.duree > 0.25) { joue('bordure', { volume: 0.7 }); K.choc(0.4); } break;
         case 'surchauffe': if (H.toast('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal', 25)) joue('bip', { volume: 0.5 }); break;
@@ -1800,7 +1811,8 @@
       AUTO.route = n[0]; AUTO.paves = n[1]; AUTO.gravier = n[2]; AUTO.bosse = n[3]; AUTO.eau = P.mouille * (n[0] + n[1]); AUTO.toit = pluieV * (1 - DIRE_C.tunnel); AUTO.tunnel = DIRE_C.tunnel;
       etat.crisse += (borne((gl - 0.55) * 1.6, 0, 1) * (1 - 0.7 * P.mouille) - etat.crisse) * (1 - exp(-dt / 0.07));
       for (l = gar.vue.autos, i = 0; i < l.length; i++) if (l[i].actif && !l[i].vide && l[i].role !== 'fantome') { dx = l[i].x - D.x; dz = l[i].z - D.z; t = dx * dx + dz * dz; if (t < m) { m = t; b = l[i]; } }
-      if (b && m < 4900) { AUTRE.distance = sqrt(m); AUTRE.tours = 850 + 95 * b.v; AUTRE.vitesse = b.v; AUTRE.charge = b.v > 1 ? 0.55 : 0.2; dx = b.x - D.x; dz = b.z - D.z; AUTRE.pan = borne((dx * -CAM.dz + dz * CAM.dx) / (AUTRE.distance + 3), -0.9, 0.9); AUTO.autre = AUTRE; } else AUTO.autre = null;
+      b = voisin.maj(m < 4900 ? b : null, dt);
+      if (b) { dx = b.x - D.x; dz = b.z - D.z; AUTRE.part = voisin.part; AUTRE.distance = sqrt(dx * dx + dz * dz); AUTRE.vitesse = abs(b.v); AUTRE.tours = 850 + 95 * AUTRE.vitesse; AUTRE.charge = AUTRE.vitesse > 1 ? 0.55 : 0.2; AUTRE.pan = borne((dx * -CAM.dz + dz * CAM.dx) / (AUTRE.distance + 3), -0.9, 0.9); AUTO.autre = AUTRE; } else AUTO.autre = null;
       ES.tours = v.regime; ES.charge = borne(nb(v.gaz, 0), 0, 1); ES.vitesse = abs(v.vitesse); ES.vitesseSol = abs(v.vitesse); ES.interieur = K.dedans ? 1 : 0; ES.distance = K.dedans || K.nom === 'capot' ? 0 : 2; ES.sol = v.enLair ? 0 : 1; ES.glisse = etat.crisse; ES.freins = v.freins; ES.pluie = pluieV; ES.rapport = v.rapport; ES.marche = v.moteur === false || etat.depart && K.intro > 0.86 ? 0 : 1; ES.surface = 'piste';
       if (AUTO.autre) AUTRE.doppler = MOD.doppler(b, v.v.x, v.v.z, dx, dz, AUTRE.distance);
       /* le contact : coupé quand elle cale, en panne sèche, ou garée devant le bilan ; elle repart d’un court coup de démarreur */

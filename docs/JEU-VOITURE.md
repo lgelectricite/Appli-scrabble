@@ -246,7 +246,8 @@ Millions d’octets, comme le téléphone et le forfait les comptent. `mat/arbre
 **Première partie** **[mesuré, téléphone vide]** : de 12,4 à 14,9 Mo selon la mission (13,5 pour la première), voiture, circulation et leurs bruits (0,7 à 1,2) compris, dont 7,6 de décor commun (déjà là si l’on a volé ; ses photos à plus de 18 km attendent).
 Les longs trajets partent avec cinq kilomètres d’avance, la suite arrive en roulant, et le menu le dit ; la mission d’après ne demande que ce qui lui manque.
 **Le poids est annoncé avant de télécharger, et juste** : tant que `reseau.bin` n’est pas là, le menu donne au chargeur le trait de la carte (`trace`) ; écart ≤ 0,5 Mo sur les 26 missions et tous les terrains du défi du jour, test bloquant (en ligne droite : jusqu’à 2,3 Mo).
-**Les bruits enregistrés ne retiennent personne** : hors ligne, on ne les réclame pas ; réseau qui traîne, ils ont dix secondes une fois le reste arrivé, puis on part ; ils se rangent en arrivant et prennent leur place en roulant.
+**Les bruits enregistrés ne retiennent personne** : hors ligne, on ne les réclame pas ; réseau qui traîne, ils ont dix secondes une fois le reste arrivé, trois si plus un octet ne vient, puis on part ; ils se rangent en arrivant et prennent leur place en roulant.
+Toutes les routes gardées mais pas tous les bruits (après une mise à jour, par exemple) : le menu l’écrit, « toutes les routes, mais pas encore les vrais bruits de toutes les voitures », et « Tout garder hors ligne » va les chercher.
 **Hors ligne** : une partie lancée, les alentours du trajet arrivent seuls, au calme, un fichier à la fois. **Le reste de la côte (14 Mo) seulement si le joueur l’accepte**, ou si le téléphone dit lui-même qu’il est sur une connexion sans compteur : Safari ne le dit jamais.
 « Tout garder hors ligne » prend aussi le décor commun ; « Libérer la place » retire Corniche et laisse le décor commun, les étoiles et l’avion. Tant qu’il en manque, le menu l’écrit : « Hors ligne : 14 secteurs sur 19 », et
 chaque mission dit si elle est prête sans réseau. Un secteur absent en roulant : on garde le relief à 32 m et la route (toujours en mémoire), jamais d’écran noir ni de chute.
@@ -845,8 +846,9 @@ crédits dans l’appli et dans `data/corniche/CREDITS.md`). Une commande refait
 { v:1, fe:24000,
   moteur: { genre:'explosion'|'electrique', ralenti, maxi,                          tr/min, ceux de voiture-conduite.js
      charge:  [{ s, tr, cycles, gain, dedans, accord }, …]   4 à 7 boucles          pied au plancher, du ralenti à la zone rouge
-     leve:    [{ s, tr, cycles, gain, dedans, accord }, …]   jusqu’à 4              pied levé ; peut reprendre une section de « charge ». Huit sections en tout, pas plus
-     souffle: [{ s, gain, v }] },                            facultatif             l’électrique : ce qui suit la vitesse (v, en m/s, celle de la prise) et non le régime
+     leve:    [{ s, tr, cycles, gain, dedans, accord }, …]   jusqu’à 4 ou 7         pied levé ; peut reprendre une section de « charge ». Huit sections en tout, pas plus
+     souffle: [{ s, gain, v }],                              facultatif             l’électrique : ce qui suit la vitesse (v, en m/s, celle de la prise) et non le régime
+     repos:   [{ s, gain }] },                               facultatif             l’électrique : ce qui tourne contact mis, même à l’arrêt (pompes, ventilateurs)
   bruits: { demarrage:[{ s, gain, dedans, lance, prise, fondu }], arret:[…], clignotant:[…], 'clignotant-fin':[…], comodo:[…], 'comodo-fin':[…] }        plusieurs lignes = des variantes
   autre:  { moteur:[{ s, tr, cycles, gain }, … 1 à 3], roulement:[{ s, gain, v }] } }        dans circulation-sons.bin seulement : la voiture d’à côté
 ```
@@ -861,8 +863,9 @@ crédits dans l’appli et dans `data/corniche/CREDITS.md`). Une commande refait
 - `demarrage` : `lance`, la seconde où les cylindres prennent ; `prise`, celle où la boucle du ralenti entre ; `fondu`, en combien de temps. Une ligne abîmée laisse sa place au bruit calculé ; un moteur abîmé fait refuser le paquet, et `GG.sim.sons.vrais.refus` dit pourquoi.
 
 **Dans le jeu.** `voiture-jeu.js` lit les deux paquets pendant que le paysage se prépare (`lire(f, 'paquet')`, dépliés par l’ouvrier), quatre secondes au plus ; en retard, ils remplacent les sons calculés en pleine route. Le régime choisit deux boucles voisines, en fondu
-à puissance constante ; la pédale passe de « levé » à « charge » en moins d’un dixième de seconde ; un rapport qui passe coupe les gaz un instant ; dans le rouge, l’allumage saute. La cabine adoucit l’aigu sans éteindre : un téléphone ne rend presque rien sous 400 Hz.
-Clignotants : le levier, puis « tic » sur l’image où le voyant s’allume, « tac » sur celle où il s’éteint, et le levier qui revient ; on ne les entend que de sa place. Elle cale : bruit d’arrêt, puis un demi-coup de démarreur, celui qui précède `lance`. Une électrique n’a pas de démarreur.
+à puissance constante ; la pédale passe de « levé » à « charge » en moins d’un dixième de seconde ; un rapport qui passe coupe les gaz un instant ; au rupteur, l’allumage saute une quinzaine de fois par seconde. La cabine adoucit l’aigu sans éteindre : un téléphone ne rend presque rien sous 400 Hz.
+Clignotants : le levier, puis « tic » quand le voyant s’allume, « tac » quand il s’éteint (34 ms après l’instant juste, pour battre régulier à toute cadence d’image), et le levier qui revient ; on ne les entend que de sa place. Elle cale : bruit d’arrêt, puis un demi-coup de démarreur, celui qui précède `lance`. Une électrique n’a pas de démarreur : un contacteur claque, et ses pompes tournent tout bas ; pied levé, sa seule boucle s’adoucit.
+La voiture d’à côté est la plus proche : quand ce n’est plus la même, l’une s’efface et l’autre vient, en moins d’une demi-seconde (`MOD.voisine`).
 
 **Le secours** : paquet absent, abîmé, perdu en route ou refusé par le téléphone, le moteur calculé joue, sans erreur ni silence. **Rien d’inutile** : ce que les enregistrements remplacent n’est pas calculé ; un son ne devient un tampon audio que quand on s’en sert ;
 seules la voiture que l’on conduit et la circulation restent en mémoire, et tout s’en va une minute et demie après la dernière partie.

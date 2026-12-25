@@ -209,7 +209,7 @@ G train, C caméra, B freins, Espace action, Échap pause. Manette de jeu : API 
 var s = GG.sim.sons.creer() → s     (branché sur les réglages Sons / volume de l’appli, muet si coupé)
 s.moteur(type:'piston'|'turboprop'|'jet'|'auto4'|'auto6'|'electrique'[, { vrais: id }]) ; s.maj({regime, charge, vitesse, interieur, volets, train, sol, pluie, decrochage…})
 s.jouer('train'|'volets'|'touche'|'crissement'|'alarme'|'decrochage'|'largage'|'eau'|'anneau'|'radio'|'choc'|'reussite'…)
-s.demarrer({ volume, delai, interieur, court }) → secondes avant que le moteur prenne (0 : une électrique)
+s.demarrer({ volume, delai, interieur, court }) → secondes avant que le moteur prenne (0 : une électrique, qui n’a qu’un contacteur)
 s.vrais() → l’identifiant de la voiture dont on entend les enregistrements, ou '' ; s.pause(bool) ; s.detruire()
 GG.sim.sons.vrais(id, paquet) → bool     range les enregistrements d’une voiture, ou 'circulation' ; vrais(id) : sont-ils là ? ; vrais(id, null) : les oublier
 GG.sim.sons.preparer(type, sec, { vrais, attendu }) → Promise     calcule d’avance ce que les enregistrements ne remplacent pas ; attendu : on ne sait pas encore s’ils seront là

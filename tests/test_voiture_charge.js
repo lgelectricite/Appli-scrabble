@@ -18,7 +18,7 @@ function verifie(cond, nom, detail) {
 function mo(o) { return (o / MO).toFixed(2).replace('.', ',') + ' Mo'; }
 
 /* ================================================================== un navigateur de poche */
-var net = { enLigne: true, connexion: undefined, recu: 0, demandes: [], coupeApres: Infinity, change: {}, alteres: {}, lent: {} };          // change : contenu servi à la place du vrai fichier ; lent : ms avant qu’il commence à venir
+var net = { enLigne: true, connexion: undefined, recu: 0, demandes: [], coupeApres: Infinity, change: {}, alteres: {}, lent: {}, goutte: {} };          // change : contenu servi à la place du vrai fichier ; lent : ms avant qu’il commence à venir ; goutte : ms entre deux morceaux
 var magasin = {}, plein = false;
 function pose(nom, v) { Object.defineProperty(globalThis, nom, { value: v, configurable: true, writable: true }); }
 function url(u) { return typeof u === 'string' ? new URL(u, SITE).href : u.url; }
@@ -46,7 +46,9 @@ pose('fetch', function (u, o) {
       if (signal && signal.aborted) { c.error(new Error('abort')); return; }
       if (!net.enLigne || net.recu > net.coupeApres) { net.enLigne = false; c.error(new TypeError('network error')); return; }
       if (i >= corps.length) { c.close(); return; }
-      var m = corps.subarray(i, i + 65536); i += m.length; net.recu += m.length; c.enqueue(new Uint8Array(m));
+      var m = corps.subarray(i, i + 65536); i += m.length; net.recu += m.length;
+      if (net.goutte[nom]) return pause(net.goutte[nom]).then(function () { c.enqueue(new Uint8Array(m)); });
+      c.enqueue(new Uint8Array(m));
     }
   }), { headers: { 'content-length': String(corps.length) } }); }
   return net.lent[nom] ? new Promise(function (oui) { setTimeout(function () { oui(rend()); }, net.lent[nom]); }) : Promise.resolve(rend());
@@ -68,7 +70,7 @@ var IDX = JSON.parse(fs.readFileSync(path.join(RACINE, 'data/corniche/corniche.j
 var NS = Object.keys(IDX.secteurs).length;
 var CLES = { id: 'cles', voiture: 'pitchoun', trajet: { it: 'grande', de: { lieu: 'col-eze', plus: -2400 }, a: 'col-eze', apres: 200 } };
 var TOUR = { id: 'tour', voiture: 'farandole', trajet: { it: 'basse' } };
-function neuf() { magasin = {}; plein = false; net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; net.change = {}; net.lent = {}; net.connexion = undefined; charge.oublier(); C.oublier(); }
+function neuf() { magasin = {}; plein = false; net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; net.change = {}; net.lent = {}; net.goutte = {}; net.connexion = undefined; charge.oublier(); C.oublier(); }
 function relance() { net.enLigne = true; net.recu = 0; net.demandes = []; net.coupeApres = Infinity; charge.oublier(); C.oublier(); }        // l’appli fermée puis rouverte
 function noms() { return Array.from((magasin[C.CACHE] || new Map()).keys()).map(function (u) { return u.replace(SITE + 'data/corniche/', ''); }); }
 /* on attend ce que l’on veut voir, jamais une durée : une machine lente finit aussi */
@@ -187,6 +189,11 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   neuf(); await C.jeu({ mission: CLES }); n = 0; x = await C.toutGarder({ force: true, progres: function (part) { if (part >= n) n = part; else n = 9; } });
   verifie(x.faits === NS && x.total === NS && Math.abs(n - 1) < 1e-6, 'toutGarder : ' + NS + ' secteurs sur ' + NS, mo(total(noms())));
   x = await C.etat(); verifie(x.complet && x.manquants === 0, 'état', x.texte);
+  /* une mise à jour apporte les bruits : toutes les routes sont là, mais pas eux. Le menu ne dit pas « 19 secteurs sur 19 » : il dit ce qui manque, et propose de le prendre */
+  t = magasin[C.CACHE]; var gardes = Array.from(t.entries()); Array.from(t.keys()).forEach(function (u) { if (/-sons\.bin/.test(u)) t.delete(u); });
+  x = await C.etat(); verifie(!x.complet && x.manquants > MO && x.secteurs.faits === NS && !/secteurs/.test(x.texte) && /vrais bruits/.test(x.texte), 'toutes les routes, mais pas les bruits : on le dit', x.texte + ', ' + mo(x.manquants));
+  Array.from(t.keys()).forEach(function (u) { if (/voitures\/nacre/.test(u)) t.delete(u); }); x = await C.etat(); verifie(!x.complet && /pas encore toutes les voitures/.test(x.texte) && !x.voitures.nacre, 'toutes les routes, mais pas toutes les voitures : on le dit aussi', x.texte);
+  t.clear(); gardes.forEach(function (q) { t.set(q[0], q[1]); });
   net.enLigne = false; verifie(await C.pret({ mission: TOUR }), 'toutes les missions sont prêtes sans réseau');
   /* « Tout garder » d’abord, sur un téléphone neuf : le socle doit venir avec, sinon rien ne s’ouvre sans réseau */
   neuf(); x = await C.etat(); verifie(!x.complet && x.manquants > 15 * MO && x.socle.manquants > 6 * MO, 'téléphone neuf : ce qui manque, socle compté à part', mo(x.manquants) + ' et ' + mo(x.socle.manquants));
@@ -269,9 +276,15 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   relance(); n = (await C.poids({ mission: CLES })).manquants; net.enLigne = false; C.oublier(); p = await C.poids({ mission: CLES }); d = await erreurDe(C.jeu({ mission: CLES }));
   verifie(n === 2 * corps.length && p.manquants === 0 && d === null, 'il ne manque que les bruits, et pas de réseau : rien à réclamer, on part', n + ' puis ' + p.manquants + (d ? ', ' + d.message : ''));
   relance(); C._patience(400); net.lent['data/corniche/voitures/pitchoun-sons.bin'] = 3500; t = Date.now(); x = (await C.jeu({ mission: CLES })).corniche; t = Date.now() - t;
-  verifie(t < 2500 && x.absents.join() === 'voitures/pitchoun-sons.bin', 'des bruits qui traînent ne retiennent pas le départ', t + ' ms, absents : ' + x.absents);
+  verifie(t < 3400 && x.absents.join() === 'voitures/pitchoun-sons.bin', 'des bruits qui traînent ne retiennent pas le départ', t + ' ms, absents : ' + x.absents);
   p = await x.lire('voitures/pitchoun-sons.bin', 'paquet'); n = net.demandes.filter(function (q) { return /pitchoun-sons/.test(q.nom); }).length;
   verifie(p.meta.v === 1 && n === 1 && noms().filter(function (c) { return /pitchoun-sons/.test(c); }).length === 1, '… et se prennent en arrivant, sans les redemander', n + ' demande'); C._patience(10000);
+  /* rien ne vient : trois secondes suffisent ; ils viennent, mais goutte à goutte : on leur en laisse dix */
+  function sansBruits() { var m = magasin[C.CACHE]; Array.from(m.keys()).forEach(function (u) { if (/-sons\.bin/.test(u)) m.delete(u); }); relance(); net.lent = {}; net.goutte = {}; }
+  sansBruits(); net.lent['data/corniche/voitures/pitchoun-sons.bin'] = 9000; t = Date.now(); x = (await C.jeu({ mission: CLES })).corniche; t = Date.now() - t;
+  verifie(t > 2800 && t < 7000 && x.absents.join() === 'voitures/pitchoun-sons.bin', 'pas un octet de ses bruits en trois secondes : on part sans eux', t + ' ms');
+  sansBruits(); net.goutte['data/corniche/voitures/pitchoun-sons.bin'] = Math.ceil(4000 / Math.ceil(corps.length / 65536)); t = Date.now(); x = (await C.jeu({ mission: CLES })).corniche; t = Date.now() - t;
+  verifie(t > 3500 && !x.absents.length, 'ils arrivent, lentement : on les attend, au lieu de partir avec le moteur calculé', t + ' ms'); net.goutte = {};
 
   /* l’avion et la voiture se partagent le décor, sur le téléphone comme en mémoire */
   neuf(); await charge.garder('avion'); x = await C.poids({ mission: CLES }); verifie(x.socle.manquants === 0 && x.manquants < 6 * MO, 'qui a déjà volé ne reprend que Corniche', mo(x.manquants));

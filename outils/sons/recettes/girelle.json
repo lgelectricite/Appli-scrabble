@@ -47,25 +47,25 @@
    "passe_bas": 6000,
    "ronflement": [60, 120, 180]
   },
-  "manta": {
-   "fichier": "demarrage-essence_opel-manta-gsi-1984.wav",
+  "saab": {
+   "fichier": "demarrage-essence_saab-9-3-2000.wav",
    "regime": [[0, 800]],
    "passe_haut": 55
   }
  },
  "charge": [
-  { "s": "c0900", "prise": "porsche", "plages": [[10.64, 12.93]], "tr": 900, "cycles": 21, "etirer": true, "souffle": {"prise": "r20", "plages": [[24.9, 28.9]], "au_dessus": 350, "niveau": 7, "caler": true}, "timbre": [[130, -2.0], [250, -1.0], [300, 0.2], [350, 1.5], [450, 3.1], [600, 4.2], [1200, 4.3], [2500, 3.3], [3000, 3.3]], "decale": 0.078, "note": "un ralenti à 1 265 tr/min, d’un seul morceau, explosions écartées ; au-dessus de 350 Hz, le six-cylindres au banc : le vrai ralenti est trop sourd pour un téléphone" },
-  { "s": "c1400", "prise": "r20", "plages": [[24.82, 28.92]], "tr": 1400, "cycles": 32, "etirer": true, "timbre": [[250, -0.4], [300, -0.2], [450, 1.5], [1200, 1.7], [2000, 0.5]], "decale": 0.38, "note": "soixante-quatre cycles à la suite à 1 900 tr/min, explosions écartées" },
+  { "s": "c0900", "prise": "porsche", "plages": [[10.64, 12.93]], "tr": 900, "cycles": 21, "etirer": true, "timbre": [[110, -4], [160, -2], [250, -1], [330, 0], [420, 2.5], [600, 6.5], [1200, 7.5], [2500, 6], [5000, 2], [8000, -3]], "decale": -1.0, "note": "un vrai ralenti à 1 265 tr/min, d’un seul morceau, explosions écartées. Rien d’autre dessous : un bruit de banc écarté de même faisait des coups sur du silence" },
+  { "s": "c1400", "prise": "porsche", "plages": [[10.64, 12.93]], "tr": 1400, "cycles": 22, "timbre": [[110, -6], [160, -6], [220, -1], [330, -2], [420, 3], [600, 9], [1000, 9], [1600, 7], [2200, 5], [3200, 2], [4200, -1], [5500, -4], [8000, -7]], "decale": 2.5, "note": "le même ralenti, joué 11 % plus vite ; médium relevé vers celui du banc, qui prend la suite" },
   { "s": "c2080", "prise": "r20", "plages": [[8.0, 14.8]], "tr": 2080, "cycles": 50, "timbre": [[200, -1], [300, 0], [500, 1.7], [1200, 1.7], [2000, 0.5]], "note": "cent vingt cycles à la suite à 2 120 tr/min" },
-  { "s": "c3200", "prise": "r20", "plages": [[8.0, 14.8]], "tr": 3200, "cycles": 60, "blocs": [6, 14], "aplanir": 0.12, "souffle": {"prise": "passage", "plages": [[11.05, 12.08]], "au_dessus": 270, "niveau": 0, "caler": true}, "timbre": [[160, -1.5], [320, -4.0], [430, 1.0], [480, 3.5], [700, 3.7], [890, 2.9], [900, 1.5], [930, -2.5], [990, -2.2], [1040, 3.5], [1400, 4.0], [1600, 3.8], [2000, 2.9], [3000, 2.5], [6000, 2.5]], "decale": 0.19, "note": "le même banc, joué plus haut, pour le grave ; au-dessus de 270 Hz, la voiture qui passe plein gaz ; creux du timbre à 960 Hz : l’ordre 36, seul, sifflait" },
-  { "s": "c4700", "prise": "course", "plages": [[118.25, 120.95]], "tr": 4700, "cycles": 88, "aplanir": 0.12, "souffle": {"prise": "porsche", "plages": [[6.1, 6.4], [6.55, 7.0], [7.04, 7.52]], "au_dessus": 290, "niveau": 10, "caler": true}, "timbre": [[117, 0], [235, -4], [320, -2], [480, 2], [1000, 2.5], [2000, 1]], "decale": -2.875, "note": "le grave d’une course (cent quatre cycles à la suite), le hurlement au-dessus de 290 Hz" },
-  { "s": "c6600", "prise": "course", "plages": [[18.34, 18.99], [19.0, 19.66]], "garder": [5900, 7060], "tr": 6600, "cycles": 116, "blocs": [10, 24], "aplanir": 0.12, "souffle": {"prise": "porsche", "plages": [[6.1, 6.4], [6.55, 7.0], [7.04, 7.52]], "au_dessus": 900, "niveau": 3, "caler": true}, "timbre": [[165, -1], [330, -1], [480, 0]], "decale": 2.06, "note": "deux moitiés d’une montée de 5 900 à 7 060 tr/min ; aigus du hurlement" }
+  { "s": "c3200", "prise": "r20", "plages": [[8.0, 14.8]], "tr": 3200, "cycles": 60, "blocs": [6, 14], "aplanir": 0.12, "souffle": {"prise": "passage", "plages": [[11.05, 12.08]], "au_dessus": 270, "niveau": 0, "caler": true, "chaines": 4, "blocs": [4, 9]}, "timbre": [[160, -3.0], [320, -4.0], [430, 1.0], [480, 3.5], [700, 3.7], [890, 2.9], [900, 1.5], [930, -2.5], [990, -2.2], [1040, 4.3], [1400, 4.8], [1600, 4.6], [2000, 3.7], [3000, 3.1], [6000, 2.5]], "decale": 0.19, "note": "le même banc, joué plus haut, pour le grave ; au-dessus de 270 Hz, la voiture qui passe plein gaz ; creux du timbre à 960 Hz : l’ordre 36, seul, sifflait" },
+  { "s": "c4700", "prise": "course", "plages": [[118.25, 120.95]], "tr": 4700, "cycles": 88, "aplanir": 0.12, "fixer": [[18, 0.7]], "souffle": {"prise": "porsche", "plages": [[6.1, 6.4], [6.55, 7.0], [7.04, 7.52]], "au_dessus": 290, "niveau": 10, "caler": true, "chaines": 4, "blocs": [4, 9]}, "ordres": [[3, -7], [9, -7], [15, -7]], "timbre": [[117, 0], [235, -4], [320, -2], [480, 2], [1000, 2.5], [2000, 1]], "decale": -2.875, "note": "le grave d’une course (cent quatre cycles à la suite), le hurlement au-dessus de 290 Hz ; ordres 3, 9 et 15 du cycle baissés : ils faisaient entendre la moitié de l’allumage, une octave trop bas" },
+  { "s": "c6600", "prise": "course", "plages": [[18.34, 18.99], [19.0, 19.66]], "garder": [5900, 7060], "tr": 6600, "cycles": 116, "blocs": [10, 24], "aplanir": 0.12, "souffle": {"prise": "porsche", "plages": [[6.1, 6.4], [6.55, 7.0], [7.04, 7.52]], "au_dessus": 900, "niveau": 3, "caler": true, "chaines": 4, "blocs": [4, 9]}, "ordres": [[3, -4], [9, -4], [15, -4]], "timbre": [[165, -1], [330, -1], [480, 0]], "decale": 2.06, "note": "deux moitiés d’une montée de 5 900 à 7 060 tr/min ; aigus du hurlement" }
  ],
  "leve": [
   { "meme": "c0900" },
   { "meme": "c1400" },
-  { "s": "l3000", "prise": "r20", "plages": [[8.0, 14.8]], "tr": 3000, "cycles": 62, "aplanir": 0.15, "souffle": {"prise": "passage", "plages": [[8.2, 11.0]], "au_dessus": 270, "niveau": 0, "caler": true}, "timbre": [[150, -3.0], [300, -1.0], [450, 1.5], [900, 1.1], [1000, 0.6], [1600, 0.5], [2500, 2.0], [4000, 3.0], [6300, 3.0], [8000, 1.0]], "decale": 0.063, "note": "le même grave ; au-dessus de 270 Hz, la même voiture en approche, adoucie" },
-  { "s": "l5400", "prise": "course", "plages": [[11.15, 13.3]], "garder": [5200, 6500], "tr": 5400, "cycles": 94, "blocs": [10, 24], "aplanir": 0.12, "souffle": {"prise": "passage", "plages": [[8.2, 11.0]], "au_dessus": 620, "niveau": 4, "caler": true}, "timbre": [[120, -9.5], [140, -9.5], [150, -9.4], [270, -4.1], [280, -3.7], [400, 2.6], [420, 3.0], [800, 3.4], [1000, 2.6], [1300, -0.5], [1600, -1.7], [2500, -2.0], [4000, -1.5], [6300, -1.5], [8000, -2.5]], "decale": -1.891, "note": "un long relâché de course ; mêmes aigus ; niveau remonté à la main de 0,4 dB après regler.py (-24,9), pour garder de la marge au téléphone vers 4 800 tr/min" }
+  { "s": "l3000", "prise": "r20", "plages": [[8.0, 14.8]], "tr": 3000, "cycles": 62, "aplanir": 0.15, "fixer": [[24, 0.6], [18, 0.6], [30, 0.6]], "souffle": {"prise": "passage", "plages": [[9.3, 10.75]], "au_dessus": 270, "niveau": 0, "caler": true, "chaines": 3, "blocs": [5, 12]}, "timbre": [[150, -3.0], [300, -1.0], [450, 1.5], [900, 1.1], [1000, 0.6], [1600, 0.5], [2500, 2.0], [4000, 3.0], [6300, 3.0], [8000, 1.0]], "decale": 0.063, "note": "le même grave ; au-dessus de 270 Hz, la même voiture en approche, adoucie" },
+  { "s": "l5400", "prise": "course", "plages": [[11.15, 13.3]], "garder": [5200, 6500], "tr": 5400, "cycles": 94, "blocs": [10, 24], "aplanir": 0.12, "souffle": {"prise": "passage", "plages": [[9.3, 10.75]], "au_dessus": 620, "niveau": 4, "caler": true, "chaines": 4, "blocs": [4, 9]}, "ordres": [[3, -7], [9, -7], [15, -7]], "timbre": [[120, -9.5], [140, -9.5], [150, -9.4], [270, -4.1], [280, -3.7], [400, 2.6], [420, 3.0], [800, 3.4], [1000, 2.6], [1300, -0.5], [1600, -1.7], [2500, -2.0], [4000, -1.5], [6300, -1.5], [8000, -2.5]], "decale": -1.891, "note": "un long relâché de course ; mêmes aigus ; niveau relevé à la main de 0,4 dB après regler.py, pour garder de la marge au téléphone vers 4 800 tr/min" }
  ],
  "cible": {
   "limite": 4,
@@ -77,15 +77,15 @@
  },
  "bruits": {
   "demarrage": [
-   { "s": "demarrage", "type": "demarrage", "prise": "manta", "de": 1.17, "lance": 2.06, "a": 2.42, "vitesse": 1.12, "fondu": 0.24, "niveau": 0, "gains": [[0, 7], [0.75, 7], [0.95, 1], [1.1, 0]], "timbre": [[100, 3], [250, 3], [500, 0], [2500, -2], [5000, -4], [8000, -9], [11000, -12]], "descente": [[0, 1250], [0.22, 1950], [0.42, 2150], [0.75, 1850], [1.15, 1300], [1.55, 985], [1.85, 900]], "force": [[0, 2], [0.45, 3], [1.2, 0]], "tenue": 0.2, "sortie": 0.3 }
+   { "s": "demarrage", "type": "demarrage", "prise": "saab", "de": 0.822, "lance": 1.34, "a": 1.78, "fondu": 0.34, "entree": 0.006, "niveau": 0, "gains": [[0, 0.5], [0.46, 0.5], [0.62, -1.5], [0.8, 0]], "timbre": [[100, 3], [250, 3], [500, 0], [2500, 0], [5000, -3], [8000, -8], [11000, -12]], "descente": [[0, 1250], [0.22, 1950], [0.42, 2150], [0.75, 1850], [1.15, 1300], [1.55, 985], [1.85, 900]], "force": [[0, 2], [0.45, 3], [1.2, 0]], "tenue": 0.2, "sortie": 0.3 }
   ],
   "arret": [
-   { "s": "arret", "type": "extrait", "prise": "relache", "de": 12.88, "a": 13.62, "vitesse": 0.7115, "fondus": [0.03, 0.3], "niveau": -33.2, "repere": [12.2, 12.9], "timbre": [[50, -4], [63, -12], [79, -24], [100, -14], [126, 0], [159, -4], [200, -6], [252, -7], [317, 4], [400, 11], [504, 13], [635, 9], [800, 4], [1270, 6], [2000, 3], [3200, 3], [5000, 6]] }
+   { "s": "arret", "type": "extrait", "prise": "relache", "de": 12.78, "a": 13.62, "vitesse": 0.7115, "fondus": [0.03, 0.45], "niveau": -33.2, "repere": [12.2, 12.9], "timbre": [[50, -2], [63, -7], [79, -22], [100, -14], [126, 6], [159, -2], [200, -5], [252, -10], [317, 5], [400, 8], [504, 10], [635, 5], [800, 1], [1000, 8], [1270, 8], [1600, 3], [2000, 3], [3200, 5], [4000, 10], [5000, 14], [6300, 14]] }
   ]
  },
  "reglage": {
-  "charge": {"c0900": [-27.07, 0.96], "c1400": [-23.9, 1.0], "c2080": [-19.28, 0.928], "c3200": [-14.5, 1.528], "c4700": [-16.96, 1.042], "c6600": [-15.74, 1.033]},
-  "leve": {"c0900": [-33.91, 0.96], "c1400": [-31.21, 0.93], "l3000": [-24.84, 1.002], "l5400": [-24.5, 0.956]},
-  "bruits": {"demarrage": [-34.11, 0.96], "arret": [-32.23, 0.95]}
+  "charge": { "c0900": [-26.29, 0.955], "c1400": [-23.1, 0.886], "c2080": [-18.62, 0.931], "c3200": [-13.95, 1.67], "c4700": [-18.16, 1.157], "c6600": [-14.78, 1.037] },
+  "leve": { "c0900": [-33.43, 0.902], "c1400": [-30.9, 0.854], "l3000": [-24.01, 0.914], "l5400": [-24.87, 0.935] },
+  "bruits": { "demarrage": [-33.4, 0.928], "arret": [-31.13, 0.95] }
  }
 }
