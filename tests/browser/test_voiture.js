@@ -336,7 +336,7 @@ function installe(source) {
   console.log('--- Le cousin devant ---');
   await VOITURE({}); await choisis('cousin'); await demarre(); await phase('route'); await seul('moyen'); await avance(8);
   { const e = await p.evaluate(() => {
-      const j = GG.sim.test.jeu(), a = j.P.g.acteurs[0], l = []; for (let i = 0; i < 8; i++) j.dessiner(1 / 30);
+      const j = GG.sim.test.jeu(), a = j.P.g.acteurs[0], l = []; for (let i = 0; i < 8; i++) j.image(1 / 30);      /* une image entière : c’est elle qui écrit la carte, « dessiner » seul ne le fait pas */
       j.c2.groupe.children.forEach(m => { const t = m.geometry.attributes.iA; if (t && !/nappe/.test(m.name)) for (let i = 0; i < m.geometry.instanceCount; i++) if (Math.hypot(t.array[4 * i] - a.x, t.array[4 * i + 2] - a.z) < 0.5) l.push([m.name, +(t.array[4 * i + 1] - a.y).toFixed(2)]); });
       return { role: a.role, devant: Math.round(a.q - j.P.q), vu: l, carte: document.querySelector('.vj-ou b').textContent, dit: document.querySelector('.vj-ou span').textContent, jauge: document.querySelector('.vj-jauges').textContent };
     });
