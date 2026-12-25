@@ -956,7 +956,7 @@
     '  else {',                                                                 /* éclats : boue, gravier fin ; opaques, éclairés comme le sol */
     '    a = smoothstep( vG.y, vG.y + 0.14, t.a ) * vCol.a * smoothstep( - 0.03, 0.05, vY.x );',
     /* si menus que leur relief se perd : même face au soleil, chacun garde un côté clair ; sans cela, une volée d’éclats à contre-jour ressemble à un essaim de mouches */
-    '    c = vCol.rgb * ( 0.80 + 0.46 * t.a ) * ( vSun * ( 0.21 + 0.50 * max( df + 0.30, 0.0 ) ) + ( vAmb * PI ) * ( 0.86 + 0.30 * n.y ) ) * RECIPROCAL_PI + vAmb * ( 0.015 + 0.16 * pow( 1.0 - n.z, 3.0 ) ) + vSun * ( 0.018 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 26.0 ) );',
+    '    c = vCol.rgb * ( 0.80 + 0.46 * t.a ) * ( vSun * ( 0.21 + 0.50 * max( df + 0.30, 0.0 ) ) + ( vAmb * PI ) * ( 0.42 + 0.45 * t.a + 0.42 * n.y ) ) * RECIPROCAL_PI + vAmb * ( 0.015 + 0.16 * pow( 1.0 - n.z, 3.0 ) ) + vSun * ( 0.018 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 26.0 ) );',
     '  }',
     '  bool feu = vG.x > 2.5 && vG.x < 3.5; gl_FragColor = vec4( c * vBt + vBc, clamp( a, 0.0, 1.0 ) );',
     '  #include <tonemapping_fragment>',
@@ -1383,16 +1383,16 @@
     /* la table du sol, relue ici une fois : couleurs linéaires et débits */
     var coul = new Float32Array(nN * 3), semelle = new Float32Array(nN * 3), pous = new Float32Array(nN), ecl = new Float32Array(nN), pier = new Float32Array(nN), mot = new Float32Array(nN), feu = new Float32Array(nN), sab = new Float32Array(nN), dur = new Uint8Array(nN);
     /* la table a la terre brune. Les marnes de l’Estéron sont grises, et tout ce qui en vole ; la vase de l’Estérel est rouge, comme ses rochers (la saleté fait de même, quad-modeles.js) */
-    var gris = S.id === 'esteron', limon = gris ? [1.06, 1.0, 0.90] : S.id === 'esterel' ? [1.62, 0.87, 0.72] : null, e;
+    var gris = S.id === 'esteron', limon = gris ? [1.06, 1.0, 0.90] : S.id === 'esterel' ? [1.62, 0.87, 0.72] : null, e, iB = 0, voie = {};
     for (k = 0; k < nN; k++) {
-      var n = NAT[k], c = n.couleur || [150, 130, 100]; for (i = 0; i < 3; i++) coul[k * 3 + i] = lin(c[i]);
+      var n = NAT[k], c = n.couleur || [150, 130, 100]; if (n.id === 'boue') iB = k; for (i = 0; i < 3; i++) coul[k * 3 + i] = lin(c[i]);
       i = 0.2126 * coul[k * 3] + 0.7152 * coul[k * 3 + 1] + 0.0722 * coul[k * 3 + 2]; if (limon && (gris || n.id === 'boue')) for (e = 0; e < 3; e++) coul[k * 3 + e] += (i * limon[e] - coul[k * 3 + e]) * (gris ? 0.6 : 1);
       semelle[k * 3] = 0.5 * (coul[k * 3] + i * 1.10); semelle[k * 3 + 1] = 0.5 * (coul[k * 3 + 1] + i); semelle[k * 3 + 2] = 0.5 * (coul[k * 3 + 2] + i * 0.80);   /* ce que le pneu en garde : plus terne */
       pous[k] = n.poussiere || 0; ecl[k] = n.eclat || 0; dur[k] = n.dur ? 1 : 0; pier[k] = PIERRES[n.id] === undefined ? (n.dur ? 0.2 : 0.1) : PIERRES[n.id]; mot[k] = MOTTES[n.id] === undefined ? (n.dur ? 0 : 0.3) : MOTTES[n.id]; feu[k] = FEUILLES[n.id] || 0; sab[k] = SABOT[n.id] === undefined ? (n.dur ? 0.4 : 0) : SABOT[n.id];
     }
     /* mémoire par véhicule et par roue : débits en attente, eau et terre collées, dernière trace */
     var qui = new Array(DV), vu = new Float64Array(DV), W = [], evs = [];
-    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, vase: 0, hy: 0, chute: 0, vol: 0, ray: 0.32, so: {} }); }
+    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, vase: 0, hy: 0, chute: 0, vol: 0, mare: 0, ray: 0.32, so: {} }); }
     var ech = new Float32Array(DV), frot = new Float32Array(DV), seche = new Float32Array(DV), moite = new Float32Array(DV), nEv = new Uint8Array(DV);
 
     function place(v) {
@@ -1400,7 +1400,7 @@
       for (k = 0; k < DV; k++) if (qui[k] === v) { vu[k] = t; return k; }
       for (k = 1; k < DV; k++) if (qui[j] && (!qui[k] || vu[k] < vu[j])) j = k;                          /* une place libre, sinon la plus ancienne */
       qui[j] = v; vu[j] = t; ech[j] = frot[j] = seche[j] = moite[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
-      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = w.vase = w.hy = w.chute = w.vol = 0; w.pose = false; w.dernier = -1; w.ray = fiche(v).rayon[k >> 1] - 0.012; }
+      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = w.vase = w.hy = w.chute = w.vol = w.mare = 0; w.pose = false; w.dernier = -1; w.ray = fiche(v).rayon[k >> 1] - 0.012; }
       return j;
     }
     /* repère du véhicule, tiré de son quaternion : avant (−z), droite (+x), haut */
@@ -1428,6 +1428,13 @@
       var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = borne((r.charge || 0) / 1000, 0, 2.2), larg = fiche(v).largeur[i >> 1], q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
       var yE = A.surfaceEau(px, pz), prof = yE > -1e8 ? yE - py : -1, u, h, bx; if (prof <= 0 && r.eau > 0) prof = r.eau * 2 * ray;
       w.th -= dt; if (w.th <= 0 && touche) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so, py); w.hum = humide(w.so);
+        /* la flaque que dessine le sol (quad-decor.js, flaque) : même creux, sur deux cercles à 30 et à 81 cm, et même humidité ; hors des pistes, il lui faut un sol plus plat */
+        w.mare = 0; h = S.humidite || 0; u = max(w.hum, h);
+        if (V > 2 && u > 0.36 && ny > 0.955) {
+          for (a = 0, n = 0; n < 8; n++) { e = n < 4 ? 0.30 : 0.81; bx = n * 1.5708 + (n < 4 ? 0 : 0.7854); S.sonde(px + cos(bx) * e, pz + sin(bx) * e, A.so, py); a += (A.so.h - w.so.h) * (n < 4 ? 1.5 : 0.8); }
+          a = lisse(0.24, 0.36, a + (u - 0.56) * 0.5) * lisse(0.36, 0.56, u) * max(lisse(0.62, 0.75, w.so.m), lisse(0.15, 0.35, h));
+          if (a > 0) w.mare = a * (S.pistePres(px, pz, 4, voie) && abs(voie.ecart) < voie.largeur * 0.5 + 0.2 ? lisse(0.955, 0.985, ny) : lisse(0.990, 0.998, ny));
+        }
         /* au bord d’une mare ou d’un gué, la piste a bu : elle ne poudroie plus trois mètres avant, et guère mieux six mètres après */
         if (i < 2 && V > 1) { a = px + vv.x / V * 3.4; e = pz + vv.z / V * 3.4; n = A.so; S.sonde(a, e, n, py); if (NAT[n.t | 0] && NAT[n.t | 0].id === 'boue' || A.surfaceEau(a, e) > n.h + 0.02) moite[s] = 1; }
       }
@@ -1519,9 +1526,9 @@
       /* ---- la vase franchie vite s’ouvre en deux, même sans patiner : une nappe brune de chaque côté de la roue, des paquets par-dessus, des gouttes plus loin. L’enfoncement et la vitesse la nourrissent */
       if (vase && prof < 0.10 && w.vol > 0.05) tomber(px, py + 0.7 * enf, pz, lisse(0.3, 2.4, w.chute), vv, V, coul[t * 3] * 1.2, coul[t * 3 + 1] * 1.2, coul[t * 3 + 2] * 1.2);
       w.vol = 0; w.hy = r.y;
-      e = vase && prof < 0.10 ? lisse(0.03, 0.14, enf) * lisse(1.8, 7.0, V) * (i < 2 ? 1 : 0.6) : 0;
+      e = prof < 0.10 ? max(vase ? lisse(0.03, 0.14, enf) : 0, touche ? 0.5 * w.mare : 0) * lisse(1.8, 7.0, V) * (i < 2 ? 1 : 0.6) : 0;
       if (e > 0.02) {
-        var vh = 0.8 + 0.36 * V, br = coul[t * 3] * 1.2, bv = coul[t * 3 + 1] * 1.2, bb = coul[t * 3 + 2] * 1.2;
+        k = vase ? t : iB; var vh = 0.8 + 0.36 * V, br = coul[k * 3] * 1.2, bv = coul[k * 3 + 1] * 1.2, bb = coul[k * 3 + 2] * 1.2;
         fendre(s, i, cote, px + vv.x / V * ray * 0.5, py + 0.7 * enf, pz + vv.z / V * ray * 0.5, sx, sz, larg * 0.5 + 0.03, vv, 0.26, 0.30 + 0.40 * V, 0.50 + 0.50 * V, e, 0.50 + 0.085 * V, 1); B.vase.value.set(br, bv, bb);
         w.pv += dt * q * 34 * e; w.pg += dt * q * 80 * e;
         while (w.pv >= 1) {

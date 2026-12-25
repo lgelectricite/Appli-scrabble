@@ -706,7 +706,7 @@
     '  #ifdef Q_PILOTE',
     '  float l = step( 127.5, aqA.z ); vqM = vec4( l, aqA.w / 255.0, 0.0, 0.0 ); vqR = vec4( p.xyz, aqP.w ); vqN = vec4( qNor.y, 0.0, mix( aqA.z, 255.0 - aqA.z, l ), dot( qPos, uqHaut ) );',
     '  #else',
-    '  bool ch = q == 0 && aqP.w > 0.5; if ( ch ) vqUv.x += uqChaine; float m = floor( aqA.w / 4.0 + 0.01 ); vqM = vec4( aqB.x / 255.0, aqB.y / 255.0, aqA.w - 4.0 * m, q > 0 || ch ? uqBiais : 0.0 ); vqR = vec4( p.xyz, aqB.z / 255.0 ); vqN = vec4( q > 0 ? ( aqP.w > 0.0 ? 0.35 : 0.9 ) : qNor.y, ch ? 0.0 : aqP.w, m, dot( qPos, uqHaut ) );',
+    '  bool ch = q == 0 && aqP.w > 0.5; if ( ch ) vqUv.x += uqChaine; float m = floor( aqA.w / 4.0 + 0.01 ); vqM = vec4( aqB.x / 255.0, aqB.y / 255.0, aqA.w - 4.0 * m, q > 0 || ch ? uqBiais : 0.0 ); vqR = vec4( p.xyz, aqB.z / 255.0 ); vqN = vec4( q > 0 ? ( aqP.w > 0.0 ? 0.35 : 1.9 ) : qNor.y, ch ? 0.0 : aqP.w, m, dot( qPos, uqHaut ) );',                 /* x : ce qui regarde en haut ; la gomme et la jante tournent, elles s’en font une moyenne. Au-delà de 1,5, c’est une jante */
     '  #endif', '#endif',
     '#ifdef Q_PROPRE', '  vqO = ( uqVersO * vec4( qPos, 1.0 ) ).xyz * 0.5 + 0.5; vqOn = mat3( uqVersO ) * qNor * 0.5;', '#endif',
     '}'
@@ -734,8 +734,9 @@
     '  c = mix( c, c * 1.22 + 0.002, qNoir( c ) ); qRel = 1.0;', '#ifndef Q_PILOTE', '  if ( vqN.y > 0.0 ) { c = mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, 0.4 ) * 0.62; qAO = max( qAO, 0.4 ); }', '#endif',                 /* un plastique noir renvoie quatre centièmes de la lumière ; une gomme un peu moins, et grise : le brun de sa planche est de la terre, qui vient en roulant */
     '#ifndef Q_VERRE',
     '  float loin = length( vViewPosition ), pres = 1.0 - smoothstep( 3.0, 7.0, loin );',
-    '  vec3 q = vqR.xyz; float ex = vqR.w, creux = 1.0 - qAO;',
-    '  vec4 b1 = texture( uqBruit, q * 2.3 ), b2 = texture( uqBruit, q * 9.7 + 0.13 * b1.xyz );',
+    /* une roue (ro) : le cube de bruit se répète le long de ses axes, et la boue faisait sur le flanc un semis régulier. Pris de travers, et plus large, il n’y revient jamais au même */
+    '  bool ro = vqN.y > 0.0 || vqN.x > 1.5; vec3 q = ro ? mat3( 0.80, 0.36, 0.48, - 0.60, 0.48, 0.64, 0.0, - 0.80, 0.60 ) * vqR.xyz : vqR.xyz; float ex = vqR.w, creux = 1.0 - qAO;',
+    '  vec4 b1 = texture( uqBruit, q * ( ro ? 1.5 : 2.3 ) ), b2 = texture( uqBruit, q * 9.7 + 0.13 * b1.xyz );',
     /* grain de la matière : rien que de près. Avec un numéro de matière par sommet, la carte commune ; sinon un grain de bruit */
     '#ifdef Q_GRAIN',
     '  vec2 g1 = dFdx( vqUv ), g2 = dFdy( vqUv ); if ( pres > 0.0 && vqN.z > 0.5 ) { float m = floor( vqN.z + 0.5 ) - 1.0, k = floor( m * 0.25 + 0.01 ), f = 8.0 * exp2( k / 3.0 ), d = f * exp2( vqM.w ); vec3 g = ( textureGrad( uqGrain, vec3( vqUv * f, m - 4.0 * k ), g1 * d, g2 * d ).xyz * 255.0 - 128.0 ) * pres; qNt += g.xy / 127.0; qRug = clamp( qRug + g.z / 254.0, 0.03, 1.0 ); }',
@@ -761,12 +762,12 @@
     '  float pb = 0.15 + 0.9 * b1.w + 0.5 * b2.y, bk = clamp( 0.80 * ex + 1.2 * smoothstep( 0.10, 0.75, creux ), 0.0, 1.0 ); if ( vqN.y > 0.0 ) bk = mix( 0.40, 0.06, smoothstep( 0.90, 1.0, vqN.y ) ) + 0.35 * creux; bk *= 1.0 - 0.85 * qMet;',
     '  float po = max( uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ), 0.85 * uqSale.y * ( 2.0 - uqSale.y ) * bk * pb ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 ) * ( 1.0 - 0.55 * vqM.x * ( 1.0 - smoothstep( 0.25, 0.75, creux ) ) );',
     '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
-    /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul ; uqEau.z et w : ce qu’un gué en a lavé, et jusqu’à quelle hauteur ; un pneu, qui tourne, y passe tout entier. Ce qui a giclé retombe : le dessus des ailes, les genoux et les épaules en reçoivent les gouttes */
-    '  float bo = uqSale.x * ( 1.0 - uqEau.z * ( vqN.y > 0.0 ? 0.85 : 1.0 - smoothstep( uqEau.w - 0.05, uqEau.w + 0.09, vqN.w + 0.10 * ( b1.y - 0.5 ) ) ) ), cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ex + 0.60 * smoothstep( 0.30, 0.90, vqN.x ) ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
+    /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul ; uqEau.z et w : ce qu’un gué en a lavé, et jusqu’à quelle hauteur ; une roue, qui tourne, y passe tout entière. La roue est dans la boue bien avant la caisse : elle s’en couvre aux premiers tours, et la perd en roulant quand elle sèche. Ce qui a giclé retombe : le dessus des ailes, les genoux et les épaules en reçoivent les gouttes */
+    '  float bo = ( ro ? mix( 1.0 - exp( - 20.0 * uqSale.x ), uqSale.x, smoothstep( 0.3, 0.8, uqSale.w ) ) : uqSale.x ) * ( 1.0 - uqEau.z * ( ro ? 0.94 * ( 2.0 - uqEau.z ) : 1.0 - smoothstep( uqEau.w - 0.05, uqEau.w + 0.09, vqN.w + 0.10 * ( b1.y - 0.5 ) ) ) ), cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ( ro ? max( ex, 0.55 ) : ex ) + 0.60 * smoothstep( 0.30, 0.90, vqN.x ) ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
     '#ifdef Q_PILOTE',                                                                                                       /* sur le tissu, des gouttes et des traînées qui s’imbibent ; sur la machine, des paquets */
     '  float n1 = 0.24 * b1.x + 0.18 * b1.y + 0.28 * b2.x + 0.30 * b2.y; flou = 0.10;',
     '#else', '  float n1 = 0.40 * b1.x + 0.24 * b1.y + 0.20 * b2.x + 0.16 * b2.y;',
-    '  if ( vqN.y > 0.0 ) { bas = mix( 0.42, 0.30, smoothstep( 0.80, 0.93, vqN.y ) ); cv *= mix( 1.0, 0.60, smoothstep( 0.90, 1.0, vqN.y + 0.09 * ( b1.x - 0.5 ) ) ); }',                 /* la gomme : le flanc se couvre aux deux tiers, le fond des sculptures se charge, le sommet des crampons se nettoie en roulant */
+    '  if ( ro ) { bas = vqN.y > 0.0 ? mix( 0.42, 0.30, smoothstep( 0.80, 0.93, vqN.y ) ) : 0.32; cv *= mix( 1.0, 0.60, smoothstep( 0.90, 1.0, vqN.y + 0.09 * ( b1.x - 0.5 ) ) ); }',                 /* la gomme : le flanc se couvre aux deux tiers, comme la jante, le fond des sculptures se charge, le sommet des crampons se nettoie en roulant */
     /* la caisse : la roue voisine y jette la boue en éventail. Un bruit étiré le long du rayon qui part de son essieu, un peu vrillé ; plus on s’éloigne, plus c’est rare */
     '  else { float ct = q.z - 0.5 * ( uqJets.x + uqJets.y ), rr, th; vec2 dv = vec2( q.z - ( ct < 0.0 ? uqJets.x : uqJets.y ), q.y - uqJets.z ); rr = length( dv ) / uqJets.w; th = atan( dv.x, dv.y ) + 0.35 * log( max( rr, 0.2 ) );',
     '    vec4 j1 = texture( uqBruit, vec3( q.x * 3.0, th * 2.6, rr * 0.40 ) ), j2 = texture( uqBruit, vec3( q.x * 9.0, th * 8.0, rr * 1.0 + 0.3 ) ); n1 = mix( n1, 0.18 * b1.x + 0.40 * j1.x + 0.28 * j2.x + 0.14 * b2.y, smoothstep( 0.0, 0.14, abs( ct ) ) * smoothstep( 0.7, 1.0, rr ) ); haut = 0.70; bas = mix( 0.36, 0.45, smoothstep( 1.1, 2.0, rr ) ); }',
@@ -783,7 +784,7 @@
     '#ifndef Q_PILOTE', '  tb *= 1.0 - 0.45 * fente;', '#endif',
     '  c = mix( c, tb, vo ); qRug = mix( qRug, mix( 0.5, 0.92, sec ), vo ); qMet *= 1.0 - vo;',
     '  c = mix( c, tb, cb ); qRug = mix( qRug, rb, cb ); qMet *= 1.0 - cb; qNt *= 1.0 - 0.85 * ep; qAO = mix( qAO, min( 1.0, qAO + 0.12 ), ep );',
-    '  qBosse = ( ep * ( 0.35 + 0.65 * gr ) * ( 0.65 + 0.7 * b2.x ) + 0.35 * gt * ( 1.0 - ep ) * ( 1.0 - smoothstep( 0.03, 0.14, fg ) ) ) * 0.0045;',
+    '  qBosse = ( ep * ( 0.35 + 0.65 * gr ) * ( 0.65 + 0.7 * b2.x ) * ( ro ? 1.0 - 0.7 * smoothstep( 0.002, 0.007, length( fwidth( q ) ) ) : 1.0 ) + 0.35 * gt * ( 1.0 - ep ) * ( 1.0 - smoothstep( 0.03, 0.14, fg ) ) ) * 0.0045;',
     '#ifndef Q_PILOTE', '  qBosse -= 0.0012 * fente * ep;', '#endif', '  }',
     /* mouillé : les matières poreuses foncent, tout brille */
     '  float px = clamp( max( max( cb, po ), qRug * qRug ), 0.0, 1.0 ) * ( 1.0 - qMet ); c *= 1.0 - 0.42 * mo * px; qRug = mix( qRug, 0.10 + 0.22 * px + 0.10 * b2.w, 0.82 * mo );',
@@ -858,7 +859,7 @@
       vertexShader: ['attribute vec4 aqC;', 'attribute vec3 aqN;', 'attribute vec4 aqK;', 'uniform vec4 uqOs[ 192 ];', 'uniform vec4 uqLampes;', 'uniform vec4 uqHalo;', 'varying vec2 vC;', 'varying vec3 vT;', 'void main() {',
         '  int i = int( aqC.w + 0.5 ) * 3; vec4 p = vec4( aqC.xyz, 1.0 ), a = uqOs[ i ], b = uqOs[ i + 1 ], c = uqOs[ i + 2 ]; vec3 n = vec3( dot( a.xyz, aqN ), dot( b.xyz, aqN ), dot( c.xyz, aqN ) );',
         '  vec4 mvPosition = modelViewMatrix * vec4( dot( a, p ), dot( b, p ), dot( c, p ), 1.0 ); float d = length( mvPosition.xyz ); vec3 o = - mvPosition.xyz / d; float f = dot( normalize( normalMatrix * n ), o ), w = aqK.w * ( aqK.z > 1.5 ? mix( 0.62, 1.0, uqHalo.y ) : 1.0 ), r = max( min( w, 0.13 * d ), 3.0 * uqHalo.x * d );',          /* en plein jour, le halo rouge ne déborde pas de son feu : il rosissait la croupe */
-        '  bool rouge = aqK.z > 1.5; float e = ( rouge ? uqLampes.y * mix( 0.030, 0.49, uqHalo.y ) : uqLampes.x * mix( 0.022, 0.10, uqHalo.y ) ) * smoothstep( mix( 0.0, 0.25, uqHalo.y ), mix( 0.75, 0.55, uqHalo.y ), f ) * mix( 0.45, 1.0, pow( max( f, 0.0 ), 6.0 ) ) * min( 1.0, w * w / ( r * r ) ) * min( 8.0, 1.0 + 0.035 * d );',
+        '  bool rouge = aqK.z > 1.5; float e = ( rouge ? uqLampes.y * mix( 0.030, 0.49, uqHalo.y ) : uqLampes.x * mix( 0.022, mix( 0.10, 0.50, smoothstep( 0.80, 0.98, f ) ), uqHalo.y ) ) * smoothstep( mix( 0.0, 0.25, uqHalo.y ), mix( 0.75, 0.55, uqHalo.y ), f ) * mix( 0.45, 1.0, pow( max( f, 0.0 ), 6.0 ) ) * min( 1.0, w * w / ( r * r ) ) * min( 8.0, 1.0 + 0.035 * d );',
         '  vC = sign( aqK.xy ); vT = ( rouge ? vec3( 1.0, 0.045, 0.02 ) : vec3( 1.0, 0.90, 0.74 ) ) * e; float t = min( mix( 0.12, 0.45, uqHalo.y ), 0.4 * d ); mvPosition.xyz += o * t; mvPosition.xy += aqK.xy * ( e > 0.0 ? r * ( 1.0 - t / d ) : 0.0 ); gl_Position = projectionMatrix * mvPosition;', '  #include <fog_vertex>', '}'].join('\n'),
       fragmentShader: 'varying vec2 vC;\nvarying vec3 vT;\nvoid main() {\n  float r = dot( vC, vC ); if ( r > 1.0 ) discard; float b = 1.0 - r; b *= b; gl_FragColor = vec4( vT * ( 0.8 * exp( - 13.0 * r ) + 0.45 * b * b * exp( - 4.5 * r ) ), 1.0 );\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     m.name = 'machine halo'; m.customProgramCacheKey = function () { return 'machine-halo'; }; q = new THREE.Mesh(g, habiller ? habiller(m, { additif: true }) : m); q.name = m.name; q.matrixAutoUpdate = false; q.renderOrder = 4; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 2.6); q.visible = false; q.userData.octets = C.byteLength + N.byteLength + K.byteLength + I.byteLength + 48 * n;
@@ -1099,7 +1100,7 @@
     var CT = f64(3), CP = f64(3), SALIE = 0.35 /* le voile de poussière ne monte pas plus haut, et met plus de deux minutes de piste sèche à y venir : au-delà, une machine perdait sa couleur */, LIMON = { esteron: [1.06, 1.0, 0.90], esterel: [1.62, 0.87, 0.72] };                  /* la table du sol a la terre brune ; les marnes de l’Estéron sont grises, leur boue et leur poussière aussi ; la boue de l’Estérel est rouge */
     function grisonner(C, t) { var l = 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2], j; for (j = 0; j < 3; j++) C[j] += (l * t[j] - C[j]) * 0.6; }
     function salete(v, dt) {
-      var N = GG.sim.quadSol && GG.sim.quadSol.NATURES, hum = max(A[PLUIE], sol ? borne(nb(sol.humidite, 0), 0, 1) : 0), b = 0, p = 0, k, w, n, a, g, j, prof, y, enf, vit = abs(nb(v.vitesse, 0));
+      var N = GG.sim.quadSol && GG.sim.quadSol.NATURES, hum = max(A[PLUIE], sol ? borne(nb(sol.humidite, 0), 0, 1) : 0), b = 0, p = 0, k, w, n, a, g, j, prof, y, enf, pris = 0, vit = abs(nb(v.vitesse, 0));
       if (dt > 0 && !fantome) {
         CT[0] = CT[1] = CT[2] = CP[0] = CP[1] = CP[2] = 0;
         if (N) for (k = 0; k < 4; k++) {
@@ -1107,6 +1108,7 @@
           if (!n) continue; a = min(abs(nb(w.omega, 0)) * W.rayons[k], 16);
           g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(enf, 0.3)) / 4;
           g += (n.id === 'boue' ? 0.28 * lisse(1.5, 7.5, vit) : 0.20 * n.eclat * hum * lisse(2.0, 8.0, min(a, vit))) * lisse(0.03, 0.18, enf);      /* lancé dans la vase, même sans patiner, tout gicle d’un coup : une mare franchie à 28 km/h crépit la machine */
+          if (n.id === 'boue') { y = lisse(0.04, 0.14, enf); pris = max(pris, y); g += 2 * max(0, 0.06 * y - A[BOUE]); }           /* prise dans la vase, même à l’arrêt, elle a déjà les roues chargées, et rien n’y sèche */
           b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
           g = n.poussiere * (1 - lisse(0.15, 0.55, hum)) * min(a / 11, 1) * 0.005 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
         }
@@ -1120,7 +1122,7 @@
           /* l’eau lave ce qu’elle touche, plus vite quand elle court ; plus haut, elle ne fait que mouiller, et les gerbes en rincent un peu */
           if (A[LAVE] < 0.05 || y > A[LAVY]) A[LAVY] = y; a = 0.25 + 0.75 * min(vit / 3, 1); A[LAVE] += (1 - A[LAVE]) * part(dt, 3 / a); g = max(lisse(0.05, 0.8, y), 0.16) * a; A[BOUE] *= exp(-dt * g / 6); A[POUDRE] *= exp(-dt * g / 2.5);
         } else A[TREMPE] = max(0, A[TREMPE] - dt / 50);
-        A[SEC] = min(1, A[SEC] + dt / 90 * (1 - hum) * (1 - A[TREMPE])); if (A[PLUIE] > 0) { A[POUDRE] *= exp(-dt * A[PLUIE] / 30); A[BOUE] *= exp(-dt * A[PLUIE] / 240); }
+        A[SEC] = min(1, A[SEC] + dt / 90 * (1 - hum) * (1 - A[TREMPE]) * (1 - pris)); if (A[PLUIE] > 0) { A[POUDRE] *= exp(-dt * A[PLUIE] / 30); A[BOUE] *= exp(-dt * A[PLUIE] / 240); }
       }
       sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]); eau.x = A[LIGNE]; eau.y = A[TREMPE]; eau.z = A[LAVE]; eau.w = A[LAVY];
     }

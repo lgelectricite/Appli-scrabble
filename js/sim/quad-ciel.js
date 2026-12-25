@@ -453,7 +453,7 @@
     '    nl = mix( plat, nl, uModele );', '    nl = mix( plat, nl, mix( uModele, 1.0, 0.8 * smoothstep( 900.0, 2600.0, dist ) ) );',
     /* à l’ombre, un versant ne reçoit pas que le bleu du ciel : les pentes d’en face, au soleil, lui renvoient un peu de leur chaleur */
     '    vec3 E = uLumCoul * nl * lum * 1.12 + mix( uSolE, uCielE, 0.5 + 0.5 * N.y );',
-    '    vec3 E = mix( uSolE, uCielE, 0.5 + 0.5 * N.y ); E = mix( E, dot( E, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.55 * smoothstep( 500.0, 2500.0, dist ) ) + uLumCoul * nl * lum * 1.12;'];
+    '    vec3 E = mix( uSolE, uCielE, 0.5 + 0.5 * N.y ); E = mix( E, dot( E, vec3( 0.3, 0.6, 0.1 ) ) * vec3( 1.06, 1.0, 0.90 ), 0.55 * smoothstep( 0.0, 400.0, dist ) ) + uLumCoul * nl * lum * 1.12;'];
   /* remplace des phrases d’un nuanceur ; rend null si l’une manque (il a changé : on n’y touche pas) */
   function phrases(src, l, quoi) {
     for (var k = 0; k < l.length; k += 2) { if (src.indexOf(l[k]) < 0) { if (root.console) root.console.warn('quad-ciel : ' + quoi + ', repère absent', l[k].slice(0, 60)); return null; } src = src.replace(l[k], function () { return l[k + 1]; }); }

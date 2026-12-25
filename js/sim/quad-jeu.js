@@ -779,7 +779,7 @@
     for (i = 0; i < N; i++) for (k = 0; k < C; k++) { var a = i * C + k, b = i * C + (k + 1) % C; idx.push(a, a + C, b, b, a + C, b + C); }
     var geo = new THREE.BufferGeometry(), aP = new THREE.BufferAttribute(pos, 3), aN = new THREE.BufferAttribute(nor, 3); aP.setUsage(THREE.DynamicDrawUsage); aN.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', aP); geo.setAttribute('normal', aN); geo.setIndex(idx);
-    var mat = o.habiller(new THREE.MeshStandardMaterial({ color: 0xb9bcb8, roughness: 0.6, metalness: 0.1 })), sangleM = o.habiller(new THREE.MeshStandardMaterial({ color: 0xd8791e, roughness: 0.85, metalness: 0 }));
+    var mat = o.habiller(new THREE.MeshStandardMaterial({ color: 0x6f7472, roughness: 0.55, metalness: 0.35 })), sangleM = o.habiller(new THREE.MeshStandardMaterial({ color: 0xd8791e, roughness: 0.85, metalness: 0 }));
     var cable = new THREE.Mesh(geo, mat), sangleG = new THREE.TorusGeometry(1, 0.05, 5, 16), sangle = new THREE.Mesh(sangleG, sangleM), crocG = new THREE.TorusGeometry(0.045, 0.014, 5, 10), croc = new THREE.Mesh(crocG, sangleM), G = new THREE.Group();
     sangleG.rotateX(PI / 2); cable.frustumCulled = false; cable.castShadow = true; G.add(cable, sangle, croc); o.scene.add(G);
     G.visible = false; T.groupe = G;
@@ -836,7 +836,7 @@
       for (i = 0; i <= N; i++) {
         r = i / N; c = 4 * r * (1 - r); P.x = B.x + x * r + nx * h * sin(tT * 90 + i) * c; P.y = B.y + y * r - s * c; P.z = B.z + z * r + nz * h * sin(tT * 90 + i) * c;
         if (s > 0.05 && i && i < N) { l = S.hauteur(P.x, P.z, P.y + 0.3) + 0.015; if (P.y < l) P.y = l; }
-        for (k = 0; k < C; k++) { j = (i * C + k) * 3; l = k / C * 2 * PI; c = cos(l); r = sin(l); nor[j] = nx * c + bx * r; nor[j + 1] = by * r; nor[j + 2] = nz * c + bz * r; pos[j] = P.x - v.x + nor[j] * 0.012; pos[j + 1] = P.y - v.y + nor[j + 1] * 0.012; pos[j + 2] = P.z - v.z + nor[j + 2] * 0.012; r = i / N; }
+        for (k = 0; k < C; k++) { j = (i * C + k) * 3; l = k / C * 2 * PI; c = cos(l); r = sin(l); nor[j] = nx * c + bx * r; nor[j + 1] = by * r; nor[j + 2] = nz * c + bz * r; pos[j] = P.x - v.x + nor[j] * 0.006; pos[j + 1] = P.y - v.y + nor[j + 1] * 0.006; pos[j + 2] = P.z - v.z + nor[j + 2] * 0.006; r = i / N; }
       }
       aP.needsUpdate = aN.needsUpdate = true;
       croc.position.set(t.x - v.x, t.y - v.y, t.z - v.z);
@@ -857,13 +857,13 @@
    * passée amène ses couleurs ; un piquet touché se couche. Les zones d’arrêt : quatre petits fanions jaunes à damier. Le vent est celui du ciel.
    */
   function creerFanions(o) {
-    var MAX = 28, G = { groupe: new THREE.Group() }, c = toile(256, 128), g = c.getContext('2d'), i, k, UT = { value: 0 }, UV = { value: new THREE.Vector3(1, 0.5, 0) }, tex, mat, maillages = [], cle = '', M4 = new THREE.Matrix4();
+    var MAX = 28, G = { groupe: new THREE.Group() }, c = toile(512, 256), g = c.getContext('2d'), i, k, UT = { value: 0 }, UV = { value: new THREE.Vector3(1, 0.5, 0) }, tex, mat, maillages = [], cle = '', M4 = new THREE.Matrix4();
     /* à gauche, des barres penchées, blanches sur bleu ; à droite, des chevrons noirs sur orange : on les distingue par la forme autant que par la couleur */
     function bande(x, fond, trait, sens) {
       g.save(); g.beginPath(); g.rect(x, 0, 64, 128); g.clip(); g.fillStyle = fond; g.fillRect(x, 0, 64, 128); g.strokeStyle = trait; g.lineWidth = sens ? 17 : 21;
       for (i = -1; i < 4; i++) { g.beginPath(); if (sens) { g.moveTo(x + 6 + i * 30, -6); g.lineTo(x + 34 + i * 30, 64); g.lineTo(x + 6 + i * 30, 134); } else { g.moveTo(x - 20, 14 + i * 58); g.lineTo(x + 84, -48 + i * 58); } g.stroke(); } g.restore();
     }
-    bande(64, '#1c62c0', '#f6f8f9', 0); bande(128, '#ff6a13', '#2a1204', 1);
+    g.scale(2, 2); bande(64, '#1c62c0', '#f6f8f9', 0); bande(128, '#ff6a13', '#2a1204', 1);
     g.fillStyle = '#f5f5ee'; g.fillRect(0, 0, 64, 128); g.fillStyle = '#e8591a'; for (i = 0; i < 4; i++) g.fillRect(0, i * 32 + 6, 64, 11);
     g.fillStyle = '#ffd21f'; g.fillRect(192, 0, 64, 128); g.fillStyle = '#1b1b1b'; for (i = 0; i < 4; i++) for (k = 0; k < 4; k++) if ((i + k) % 2) g.fillRect(192 + i * 16, k * 32, 16, 32);
     tex = texture(c); tex.generateMipmaps = true;
@@ -1949,7 +1949,7 @@
       if (c > 0.7) { if (!calme) K.choc(c); if (!tVib && c > 1.1) { tVib = 0.16; secoue(c > 3.5 ? 'heavy' : c > 2 ? 'medium' : 'light'); } }
     }
     function phares(v, m) {
-      var k = lisse(0.12, 0.5, nb(D.monde.nuit, 0)), i, j = meteo && (meteo.pluie > 0.25 || meteo.visibilite < 2500) ? 0.7 : 0;
+      var k = lisse(0, 0.16, nb(D.monde.nuit, 0)), i, j = meteo && (meteo.pluie > 0.25 || meteo.visibilite < 2500) ? 0.7 : 0;
       j = max(k, j); if (P.feux !== j) { P.feux = j; for (i = 0; i < P.machines.length; i++) if (P.machines[i].m && P.machines[i].m.phares && P.machines[i].role !== 'fantome') P.machines[i].m.phares(j); }
       if (k > 0.01 && D.phares) {
         if (!m || !repere(m, 'phareG', v, PT)) { PT.y = F.gabarit.h * 0.62; PT.z = F.essieux[0] - 0.3; } PT.x = 0;
