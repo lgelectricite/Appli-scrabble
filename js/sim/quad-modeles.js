@@ -939,7 +939,7 @@
   }
 
   function monter(id, o, R, RP) {
-    var THREE = o.THREE, M = R.meta, mec = R.mec, COTE_ = o.qualite === 'haute' ? 2048 : 1024, fantome = o.fantome ? new THREE.Color(o.fantome === true ? '#9fdcff' : o.fantome) : null, loinSeul = !!o.loin || !!fantome, sol = o.sol || null, mort = false, m = { id: id }, groupe = new THREE.Group(), k, i;
+    var THREE = o.THREE, M = R.meta, mec = R.mec, COTE_ = o.qualite === 'haute' ? 1536 : 1024, fantome = o.fantome ? new THREE.Color(o.fantome === true ? '#9fdcff' : o.fantome) : null, loinSeul = !!o.loin || !!fantome, sol = o.sol || null, mort = false, m = { id: id }, groupe = new THREE.Group(), k, i;
     var OS = new Float32Array(12 * NOS), X = f64(12 * NOS), G = f64(9 * NOS), e = etatPieces(), roue = new Float32Array(16), axe = new Float32Array(16), bas = new Float32Array(16), profil = new Float32Array(108), W = R.maille.pneus;
     var boite = new Float32Array([M.boite[0][0], M.boite[0][1], M.boite[0][2], M.boite[1][0] - M.boite[0][0], M.boite[1][1] - M.boite[0][1], M.boite[1][2] - M.boite[0][2]]);
     var lampes = new THREE.Vector4(0, 0, 0, 0.6), sale = new THREE.Vector4(0, 0, 0, 1), eau = new THREE.Vector4(-9, 0, 0, 0), haut = new THREE.Vector3(0, 1, 0), terre = new THREE.Vector3(0.10, 0.062, 0.036), poudre = new THREE.Vector3(0.36, 0.28, 0.20), biais = { value: 0 }, chaine = { value: 0 }, bruit = R.reserve.bruit, ecran = !loinSeul && M.ecran ? creerEcran(THREE) : null;
@@ -956,6 +956,7 @@
     /*
      * ---- l’ombre propre. La carte du monde couvre vingt-quatre mètres et pardonne 1,20 m : elle ne sait rien d’un guidon, d’un bras ou d’un pare-buffle. La machine et son pilote ont donc la leur, ajustée
      * à eux seuls : deux à trois millimètres par point, dans leur propre repère. Eux seuls la lisent, le sol garde celle du monde. Dessinée par m.maj, avant l’image : jamais de changement de cible au milieu d’un rendu.
+     * En « haute », 1 536 points de côté (7 Mo) : à 2 048, douze, et six machines à l’Estérel passeraient les 160 Mo.
      */
     var propre = null, soleil_ = null, cherche = 0, LS = f64(3), U1 = f64(3), U2 = f64(3), BAS_ = f64(3), HAUT_ = f64(3);
     if (o.renderer && !loinSeul && o.qualite !== 'eco') propre = (function () {

@@ -569,7 +569,7 @@ Une machine absente de la table (`vehicules/<id>.bin`) prend la carrosserie du S
 
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin. Compté, pilote et ombre du monde compris : 5 appels et
 42 000 triangles, un appel de plus feux allumés (leur halo). S’y ajoute, dans `m.maj` et pour la seule machine du joueur hors économie, une carte d’ombre à elle, la seule assez fine pour ce qu’elle se
-porte à elle-même (1 024², 2 048² en qualité haute, 2 appels, 21 400 triangles en profondeur) : d’où `renderer`, et `m.maj` avant le rendu de l’image. Adversaire (`loin`) : 2 appels, 4 100 triangles ; les deux plus grands à
+porte à elle-même (1 024², 1 536² en qualité haute, 2 appels, 21 400 triangles en profondeur) : d’où `renderer`, et `m.maj` avant le rendu de l’image. Adversaire (`loin`) : 2 appels, 4 100 triangles ; les deux plus grands à
 l’écran retrouvent leurs vraies roues (4 appels, 16 600), et le premier, en qualité haute, toute la machine. Les images sont serrées au chargement par la carte graphique (ETC2 et EAC), relues et
 comparées : 13 Mo au lieu de 29. Rien de tel avec les `-hd.bin`, ni sur un rendu logiciel (navigateur d’essai), où `serrer: true` l’impose.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
