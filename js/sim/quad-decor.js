@@ -722,10 +722,8 @@
     '    }',
     '#endif',
     /* rien de meuble ne tient à soixante degrés : dessous, c’est la roche qui se voit */
-    '    float ro = 0.0;', '#ifdef Q_PAROI',
-    '    ro = 1.0 - smoothstep( 0.50, 0.68, Ng.y + ( br.x - 0.5 ) * 0.20 + ( br.z - 0.5 ) * 0.08 );',
+    '    float ro = 1.0 - smoothstep( 0.50, 0.68, Ng.y + ( br.x - 0.5 ) * 0.20 + ( br.z - 0.5 ) * 0.08 );',
     '    if ( ro > 0.02 && P.d > 0.2 && a != Q_GOUDRON && uMatR[ a ].y < 0.5 ) { if ( ro > 0.5 ) { b = a; a = Q_ROCHE; t = 1.0 - ro; } else if ( t < ro ) { b = Q_ROCHE; t = ro; } }',
-    '#endif',
     /* ---- sol ou paroi : la matière se pose à plat, ou contre le mur ---- */
     /* au sommet et au pied d’un talus, les facettes de la maille sont plus raides que la pente lue au point : posée à plat, la matière s’y étirerait en stries. C’est la plus raide des deux qui choisit la pose */
     '    vec2 u, ux, uy; fa *= sign( fa.y ) / max( length( fa ), 1e-12 );',
@@ -781,8 +779,8 @@
      * ---- une paroi de roche ---- : de vraies falaises, photographiées sur sept à huit mètres de large, y mettent leurs bancs, leurs cassures et leurs coulures ; le carreau de deux mètres n’y garde que son grain.
      * Au-delà de quarante mètres, les mêmes, trois fois plus grandes : la maille y est trop large pour montrer les bancs. La photo aérienne, qui n’a vu la paroi que par la tranche, n’y dit presque plus rien.
      */
-    '#ifdef Q_PAROI',
     '    pr = ro * ( 1.0 - smoothstep( 0.48, 0.76, Ng.y + ( br.x - 0.5 ) * 0.16 ) ) * ( 1.0 - smoothstep( 0.80, 0.96, fa.y ) );',        /* la pente lissée, pas celle des facettes : le bord ne se découpe pas en dents de scie */
+    '#ifdef Q_PAROI',
     '    if ( pr > 0.02 ) {',
     '      float cl = abs( fa.x ) - abs( fa.z ), cm = 4.0 * vMur + 14.0 * sign( cl ) * max( 0.0, abs( cl ) - 0.6 ) + ( br.y - 0.5 ) * 0.3; vec2 v, vx, vy; int cote = cm > 0.0 ? 1 : 2; qPose( cote, p, vRel.y + uOeil.y, dx, dy, dh, v, vx, vy );',
     '      qDev = vec2( 0.0 ); QMatiere mp; qMatiere( Q_PAROI, v, vx, vy, textureLod( uBruit, v * 0.0037, 0.0 ).a, 0.0, mp ); vec3 pp = qPente( cote, mp.s, N.y );',
@@ -800,6 +798,8 @@
     '      m.c = mix( vec3( 1.0 ), m.c, 1.0 - 0.55 * pr ) * mix( vec3( 1.0 ), mp.c, pr ); m.a = mix( 1.0, m.a, 1.0 - 0.5 * pr ) * mix( 1.0, mp.a, pr ); m.r = mix( m.r, mp.r, 0.5 * pr ); moy.rgb = mix( moy.rgb, uMatM[ Q_PAROI ].rgb, pr );',
     '      pn = pn * ( 1.0 - 0.5 * pr ) + pp * pr; cime *= mix( 1.0, clamp( 1.0 + dot( pp, L ) / max( dot( Ng, L ), 0.30 ), 0.12, 2.2 ), pr );',
     '    }',
+    '#else',
+    '    moy.rgb = mix( moy.rgb, Q_TEINTEP, pr );',
     '#endif',
     /* ---- la teinte : la photo, ou ce qu’elle montre des clairières voisines quand un arbre la cache ---- */
     '    float kp = smoothstep( 12.0, 120.0, dist ) * ( 1.0 - 0.85 * pr ); vec3 tein = base; foi *= 1.0 - 0.7 * pr;',
@@ -884,7 +884,7 @@
     '    N = normalize( N + pn * pres );',
     '    rug = mix( rug, m.r, pres ); creux = mix( 1.0, 1.0 - mix( 0.42, 0.70, mi ) * ( 1.0 - m.a ), pres );',
     /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé ---- */
-    '    float cv = ( fl.y - 0.5 ) * 2.0 + 0.62 * mare, tr = max( eau.x, uReglage.y );',
+    '    float cv = ( fl.y - 0.5 ) * 2.0 * smoothstep( 0.45, 0.80, Ng.y ) + 0.62 * mare, tr = max( eau.x, uReglage.y );',
     '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.55 ), 0.0, 1.0 );',
     '    mouille = min( 1.0, mouille + 0.35 * tr * min( poli, 1.0 ) );',        /* tassées, les bandes d’une piste ne boivent plus : un film d’eau y reste */
     '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.955, 0.985, Ng.y );',
@@ -892,6 +892,8 @@
     '    al = mix( al, mix( al * vec3( 0.60, 0.58, 0.54 ), mix( moy.rgb, vec3( 0.215, 0.180, 0.130 ), 0.55 ) * ( 0.62 + 0.10 * br.x ), max( kv * ( 1.0 - smoothstep( 0.86, 0.98, eau.x ) ), 1.0 - uMatR[ a ].w ) ), 0.88 * flaque );',
     '    ouvert *= ( 1.0 - 0.70 * eau.y ) * mix( clamp( 1.0 - cv * 0.62, 0.42, 1.10 ), 1.0, 0.85 * flaque ); micro = fl.x; grains = mix( 0.8, moy.w, pres ) * ( 1.0 - pr );',
     '  }',
+    /* là où les matières s’arrêtent, une paroi garde la couleur de sa roche : la photo, prise d’en haut, n’en montre que le pied et le sommet */
+    '  { float mr = ( 1.0 - smoothstep( 0.50, 0.72, Ng.y ) ) * ( 1.0 - pres ) * ( 1.0 - 0.6 * bois ); if ( mr > 0.01 ) al = mix( al, Q_TEINTEP * mix( 0.70, 1.25, s.b ), 0.85 * mr ); }',
     /* ---- le semis de mi-distance : modelé et ton ---- */
     '  if ( ks > 0.0 ) {',
     '    if ( haut ) {',
@@ -1404,7 +1406,7 @@
     }
 
     /* ================================================================ natures → couches de matières */
-    var coucheDe = new Int32Array(32), coucheF = new Int32Array(32), listeC = [], NC = 0, coucheP = -1;
+    var coucheDe = new Int32Array(32), coucheF = new Int32Array(32), listeC = [], NC = 0, coucheP = -1, teinteP = [0.24, 0.20, 0.16];
     function choisirCouches() {
       var vu = [], i, k, N = carte.nature, t = sim.quadSol.N || {}, PR = {}, dispo = {}, L = carte.P ? carte.P.liste : [];
       for (i = 0; i < N.length; i++) vu[N[i]] = 1; if ((N = carte.natureFine)) for (i = 0; i < N.length; i++) vu[N[i]] = 1;
@@ -1417,7 +1419,7 @@
       if (!listeC.length) { listeC.push(table[0]); }
       for (i = 0; i < 32; i++) if (coucheDe[i] < 0) { k = 0; (PR[i] || []).some(function (n) { if (coucheDe[n] >= 0) { k = coucheDe[n]; return true; } return false; }); coucheDe[i] = k; }
       /* la paroi de ce pays (« paroi » dans matieres.json) : une couche de plus, qu’aucune nature n’appelle ; le nuanceur la pose sur la roche raide */
-      table.some(function (e) { if ((e.paroi || []).indexOf(carte.roche || 0) < 0) return false; coucheP = listeC.length; listeC.push(e); return true; });
+      table.some(function (e) { if ((e.paroi || []).indexOf(carte.roche || 0) < 0) return false; coucheP = listeC.length; teinteP = e.moyenne; listeC.push(e); return true; });
       NC = listeC.length; for (i = 0; i < 32; i++) coucheF[i] = coucheDe[i] | (dure(listeC[coucheDe[i]]) ? 16 : 0);
     }
     function travauxNatures() {
@@ -1785,7 +1787,7 @@
     var maille, geoS, matS, casesA, nC = 0, vieux, avantC = -1, MAXC = 1000, plans = new Float32Array(16), mvp = new M4(), ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, racines, ordreR;
     function creerSol() {
       var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_TERRE: coucheDe[6], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
-      if (coucheP >= 0) def.Q_PAROI = coucheP;
+      if (coucheP >= 0) def.Q_PAROI = coucheP; def.Q_TEINTEP = 'vec3( ' + teinteP.map(function (v) { return v.toFixed(3); }).join(', ') + ' )';
       if (Q.eco) def.Q_ECO = 1; if (fines) def.Q_FINES = 1; if (photo) def.Q_PHOTO = 1; if (carte.natureFine) def.Q_FIN = 1;
       for (j = 0; j <= N; j++) for (i = 0; i <= N; i++) { p[k++] = i; p[k++] = j; p[k++] = 0; }
       for (j = 0, k = 0; j < N; j++) for (i = 0; i < N; i++) { a = j * (N + 1) + i; b = a + N + 1; ix[k++] = a; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a; ix[k++] = b + 1; ix[k++] = a + 1; }
