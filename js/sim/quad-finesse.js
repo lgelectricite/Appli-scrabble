@@ -89,6 +89,7 @@
   function octets(n) {                                         /* n : arrivés ; négatif : un morceau coupé, à reprendre */
     var P = F.vue, q = file.famille, x;
     if (q === null || !P) return;
+    if (n > 0 && file.cause) { file.cause = ''; dit('etat'); }      /* le réseau est revenu quand quelque chose arrive, pas quand on réessaie */
     x = q.indexOf('carte:') === 0 ? P.cartes[q.slice(6)] : P.partage;
     x.manque = Math.max(0, x.manque - n); P.tout.manque = Math.max(0, P.tout.manque - n);
     if (Date.now() - file.dit > DELAIS.dit) { file.dit = Date.now(); dit('octets'); }
@@ -110,12 +111,11 @@
         if (!oui) throw QC._erreur('place', '');
         if (stop.signal.aborted) throw QC._erreur('annule', '');
         moi.famille = QC._famille(f.chemin);
-        if (moi.cause) { moi.cause = ''; dit('etat'); }
         return QC._contenu(f, stop.signal, octets, true);
       }).then(function () { return true; });
     }).then(function (encore) {
       if (moi !== file) return;
-      moi.stop = null; moi.famille = null; moi.essais = 0;
+      moi.stop = null; moi.famille = null; moi.essais = 0; moi.cause = '';
       if (!encore) { QC._adopte(t0); finit(''); return; }
       return pese().then(function () { dit('fichier', f.chemin); avance(); });
     }).catch(function (e) {

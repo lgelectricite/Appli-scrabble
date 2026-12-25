@@ -167,7 +167,7 @@ async function telephone(browser, options) {
   T.temoin = () => p.evaluate(() => {
     const c = GG.sim.charge; window.LANCES = [];
     c._SCRIPTS.quad.forEach(n => { if (/^quad-/.test(n)) GG.sim[c._GLOBAL[n]] = GG.sim[c._GLOBAL[n]] || {}; });
-    GG.sim.quadJeu = { lancer: o => { const v = document.querySelector('.sim-voile, #sim-plein'); window.VOILE = !!(v && v.querySelector('.qd-fond .qd-plan')) && v.querySelectorAll('.qd-fond li').length; window.LANCES.push(o); } };
+    GG.sim.quadJeu = { lancer: o => { const v = document.querySelector('.sim-voile, #sim-plein'); window.VOILE = !!(v && v.querySelector('.qd-fond .qd-plan')) && v.querySelectorAll('.qd-fond li').length; window.PARTI = Date.now(); window.LANCES.push(o); } };
   });
   T.lances = () => p.evaluate(() => window.LANCES.length);
   T.dernier = () => p.evaluate(() => { const o = window.LANCES[window.LANCES.length - 1]; return { mission: o.mission, fiche: o.fiche, libre: o.libre, tour: o.tour, reglages: o.reglages, fantome: o.fantome, qualite: o.qualite, voile: window.VOILE, plein: !!document.getElementById('sim-plein'), donnees: Object.keys(o.donnees || {}), paquets: Object.keys(o.paquets || {}).filter(k => typeof o.paquets[k] === 'function'), carte: o.paquets.carte, fonctions: ['noter', 'regler', 'surFin'].map(k => typeof o[k]).join() }; });
@@ -578,7 +578,7 @@ async function reseau(browser) {
 
   /* tout est effacé : de nouveau la page de téléchargement. Le retour du téléphone, puis une coupure */
   await p.evaluate(async () => { await GG.sim.quadCharge.effacer(); await caches.delete(GG.sim.charge.CACHE); GG.sim.charge.oublier(); GG.byId.quad._D.w = null; });
-  bloque = /esteron-sol/; await T.touche('[data-a="balade"]'); await p.waitForSelector('[data-a="telecharger"]'); T.demandes.length = 0; await T.touche('[data-a="telecharger"]'); await p.waitForFunction(() => +(document.querySelector('.qd-octets') || { getAttribute: () => 0 }).getAttribute('aria-valuenow') > 3); await T.retour(); bloque = null; await attends(500); const n1 = T.demandes.length; await attends(500);
+  bloque = /esteron-sol|matieres|nature/; await T.touche('[data-a="balade"]'); await p.waitForSelector('[data-a="telecharger"]'); T.demandes.length = 0; await T.touche('[data-a="telecharger"]'); await p.waitForFunction(() => +(document.querySelector('.qd-octets') || { getAttribute: () => 0 }).getAttribute('aria-valuenow') > 3); await T.retour(); bloque = null; await attends(500); const n1 = T.demandes.length; await attends(500);
   check('le bouton retour arrête le téléchargement et ramène à la sortie libre', await p.locator('.o-prep').count() === 0 && await p.locator('.qd-onglets .on').getAttribute('data-v') === 'libre' && T.demandes.length === n1 && !T.demandes.some(x => /vehicules/.test(x)), T.demandes);
   await p.evaluate(() => { GG.byId.quad._D.w = null; }); panne = /esteron-sol/; await T.touche('[data-a="balade"]'); await p.waitForSelector('[data-a="telecharger"]'); await T.touche('[data-a="telecharger"]'); await p.waitForSelector('.qd-prep .qd-non', { timeout: 20000 });
   check('coupé au milieu : dit simplement, et « Réessayer » sous le pouce', /arrêté Vérifiez votre connexion/.test(await T.texte('.qd-prep-tx')) && /^Réessayer Il reste/.test(await T.texte('[data-a="telecharger"]')), await T.texte());
@@ -774,7 +774,7 @@ function site() {
       if (terrain === 'quad.json' && H.version) b = Buffer.from(JSON.stringify(Object.assign(JSON.parse(b), { version: H.version })));
       const m = !H.sansRange && /^bytes=(\d+)-(\d*)$/.exec(q.headers.range || ''), n = b.length, a = m ? +m[1] : 0, z = m && m[2] ? Math.min(+m[2], n - 1) : n - 1, t = { 'content-type': types[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': z - a + 1 };
       if (m) t['content-range'] = 'bytes ' + a + '-' + z + '/' + n;
-      if (terrain) H.demandes.push([terrain, a, z]);
+      if (terrain) H.demandes.push([terrain, a, z, Date.now()]);
       const envoie = x => { if (terrain) H.octets[terrain] = (H.octets[terrain] || 0) + x.length; return r.write(x); }, fin = gros && H.coupe !== null ? Math.min(z + 1, Math.max(a, H.coupe)) : z + 1;
       r.writeHead(m ? 206 : 200, t);
       const suite = i => { if (r.destroyed) return; if (gros && H.panne) { r.destroy(); return; } if (gros && H.retiens) { setTimeout(() => suite(i), 30); return; } if (i >= fin) { if (fin <= z) setTimeout(() => r.destroy(), 20); else r.end(); return; } const x = b.subarray(i, Math.min(fin, i + (gros && H.lent ? 65536 : 1e9))); envoie(x); if (gros && H.lent) setTimeout(() => suite(i + x.length), H.lent); else suite(i + x.length); };
@@ -820,7 +820,8 @@ async function finesse(browser) {
   /* le terrain suivant : dit avant, et refusable */
   await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); x = await pese(); y = await mots('.qd-poids-go');
   check('un autre terrain, après un oui : sa haute finesse suivra, et la touche le dit', /^\d+(,\d)? Mo à télécharger, puis 13 Mo en fond$/.test(y) && /Puis 13 Mo de haute finesse/.test(await mots('.qd-fin')), y); await T.partout('ce terrain et ce qui suivra', ['.qd-bas .qd-go']);
-  H.raz(); await T.roule('[data-a="balade"]'); y = H.somme(/esterel-photo-hd/); H.coupe = 12e6; await T.finit({ quitte: true }); await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); check('… après le départ, jamais avant', y === 0 && H.somme(/esterel-photo-hd/) >= 11.5e6 && (await T.lis()).fin.esterel === 1, [y, H.octets]); y = await rangees();
+  H.raz(); H.coupe = 12e6; await T.roule('[data-a="balade"]'); y = await p.evaluate(() => window.PARTI); await T.finit({ quitte: true }); await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); x = H.demandes.filter(d => /esterel-photo-hd/.test(d[0]));
+  check('… après le départ, jamais avant', x.length > 1 && x.every(d => d[3] >= y) && H.somme(/esterel-photo-hd/) >= 11.5e6 && (await T.lis()).fin.esterel === 1, [y, x, H.octets]); y = await rangees();
   /* coupée à douze millions d’octets : la page se recharge, elle reprend la suite */
   H.raz(); H.coupe = null; await T.ouvre(); await pret(); await presse(); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.la && !GG.sim.quadFinesse.etat().marche);
   check('la page rechargée au milieu, et le jeu rouvert : elle reprend seule, et seulement la fin du fichier', !redemande(y, 0).length && H.demandes.filter(d => HD.test(d[0])).every(d => d[1] > 0), [redemande(y, 0), H.demandes.filter(d => HD.test(d[0]))]);
