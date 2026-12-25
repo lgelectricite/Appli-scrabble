@@ -12,7 +12,7 @@ exports.attends = attends; exports.sh = sh;
 
 /* le serveur de l’essai, à part pour que rien ne l’arrête ; sans : motif des adresses qui manquent (serveur.js) */
 exports.serveur = async function (sans) {
-  if (process.env.GG_URL) return process.env.GG_URL;
+  if (process.env.GG_URL) return process.env.GG_URL;                       // le site en ligne, par exemple : pour comparer
   const port = 8642, e = Object.assign({}, process.env); if (sans) e.GG_SANS = sans;
   const x = spawn(process.execPath, [path.join(__dirname, 'serveur.js'), String(port)], { env: e, stdio: 'ignore' }); process.on('exit', () => x.kill()); await attends(1000);
   return 'http://localhost:' + port + '/index.html';
@@ -39,6 +39,23 @@ exports.telephone = function (nom) {
   return a;
 };
 
+/* un appui fait par la page : un sélecteur, ou un point de la fenêtre */
+const TOUCHE = quoi => {
+  const e = typeof quoi === 'string' ? document.querySelector(quoi) : document.elementFromPoint(quoi[0], quoi[1]); if (!e) throw new Error('rien à toucher : ' + quoi);
+  const b = e.getBoundingClientRect(), x = typeof quoi === 'string' ? b.left + b.width / 2 : quoi[0], y = typeof quoi === 'string' ? b.top + b.height / 2 : quoi[1];
+  const o = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 77, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 };
+  e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o, { buttons: 0 }))); e.dispatchEvent(new MouseEvent('click', o)); return true;
+};
+/* qui a levé une erreur dans la page, et par où l’on y était venu : Safari ne dit souvent que « The object is in an invalid state. » */
+const GUETTE = () => {
+  if (window.__fautes) return 0; const l = window.__fautes = [], note = (ou, e) => { if (l.length < 40) l.push(ou + ' : ' + (e && (e.name + ' ' + e.message)) + ' | ' + String(e && e.stack || '').split('\n').slice(0, 9).map(x => x.replace(/https?:\/\/[^/]*\//, '')).join(' < ')); };
+  const dis = a => { if (!a || typeof a !== 'object') return String(a).slice(0, 60); return (a.constructor && a.constructor.name || 'objet') + (a.width !== undefined ? ' ' + a.width + '×' + a.height : ''); };
+  const enveloppe = (o, k, nom) => { const f = o[k]; if (typeof f !== 'function' || f.guette) return; const g = function () { let r; try { r = f.apply(this, arguments); } catch (e) { note(nom + '.' + k + '(' + [].map.call(arguments, dis).join(', ') + ')', e); throw e; } if (r && typeof r.then === 'function') r.then(null, e => note(nom + '.' + k + '(' + [].map.call(arguments, dis).join(', ') + '), promesse', e)); return r; }; g.guette = true; try { o[k] = g; } catch (e) { /* tant pis */ } };
+  ['CanvasRenderingContext2D', 'AudioContext', 'BaseAudioContext', 'AudioScheduledSourceNode', 'AudioBufferSourceNode', 'AudioParam', 'AudioNode', 'Animation', 'Element', 'HTMLElement', 'HTMLCanvasElement', 'Document', 'WakeLock', 'ScreenOrientation', 'Cache', 'CacheStorage', 'Response', 'Blob', 'ServiceWorkerRegistration', 'IDBObjectStore'].forEach(n => { const P = window[n] && window[n].prototype; if (P) Object.getOwnPropertyNames(P).forEach(k => { const d = Object.getOwnPropertyDescriptor(P, k); if (k !== 'constructor' && d && typeof d.value === 'function' && d.writable) enveloppe(P, k, n); }); });
+  ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'readPixels', 'bufferData', 'bufferSubData', 'compileShader', 'linkProgram'].forEach(k => window.WebGL2RenderingContext && enveloppe(WebGL2RenderingContext.prototype, k, 'WebGL2'));
+  enveloppe(window, 'createImageBitmap', 'window'); addEventListener('unhandledrejection', e => note('promesse sans suite', e.reason)); addEventListener('error', e => note('erreur', e.error || e)); return 1;
+};
+exports.interne = { TOUCHE, GUETTE };
 exports.ouvrir = async function (o) {
   const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
   if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); }
@@ -69,14 +86,18 @@ exports.ouvrir = async function (o) {
   W.evp = async (f, ...a) => { const r = await demande('POST', B + '/execute/async', { script: 'var A = [].slice.call(arguments), fin = A.pop(); Promise.resolve().then(function () { return (' + f + ').apply(null, A); }).then(function (v) { fin({ v: v === undefined ? null : v }); }, function (e) { fin({ e: String(e && e.stack || e) }); });', args: a }); if (r && r.e) throw new Error(r.e); return r && r.v; };
   W.attends = async (f, delai, ...a) => { const t = Date.now(); for (;;) { const v = await W.ev(f, ...a); if (v) return v; if (Date.now() - t > (delai || 60000)) throw new Error('attente trop longue : ' + String(f).replace(/\s+/g, ' ').slice(0, 200)); await attends(200); } };
   W.trouve = async sel => { const e = await demande('POST', B + '/element', { using: 'css selector', value: sel }); return e[Object.keys(e)[0]]; };
-  W.clique = async sel => demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
+  /* Sur l’iPhone simulé, la bulle de bienvenue de Safari (« View Bookmarks… ») avale les appuis du pilote : c’est la page qui appuie, comme le ferait un doigt */
+  W.clique = async sel => iphone ? W.ev(TOUCHE, sel) : demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
   /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms */
-  W.doigt = (x, y, ms) => demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
+  W.doigt = (x, y, ms) => iphone ? W.ev(TOUCHE, [x, y]) : demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
   W.image = async f => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises
     fs.writeFileSync(f, Buffer.from(await demande('GET', B + '/screenshot'), 'base64'));
   };
+  /* à poser une fois la page chargée ; fautes() les rend et les oublie, avec le message que le joueur lirait */
+  W.guette = () => W.ev(GUETTE);
+  W.fautes = async () => { try { return await W.ev(() => { const l = (window.__fautes || []).splice(0), e = document.querySelector('.az-erreur, .co-erreur, .error'); if (e && e.textContent) l.push('à l’écran : ' + e.textContent.trim().slice(0, 200)); return l; }); } catch (e) { return ['page muette : ' + e.message.slice(0, 120)]; } };
   W.taille = (l, h) => demande('POST', B + '/window/rect', { x: 0, y: 0, width: l, height: h });
   W.fermer = async () => { try { await demande('DELETE', B, undefined, 20000); } catch (e) { /* déjà tombée */ } if (D) D.kill(); };
   return W;

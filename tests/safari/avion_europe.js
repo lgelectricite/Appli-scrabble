@@ -12,13 +12,14 @@ const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') th
 async function accueil() {
   await W.va(U);
   await W.ev(() => { localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { commande: 'doigt', assistance: 'realiste' }, libre: { avion: 'comete', depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme' }, vus: {} })); localStorage.setItem('essai-oreille', '1'); return 1; });
-  await W.va(U); await P.entre(W, 'avion', '[data-a="onglet"][data-v="libre"]', path.join(C, 'accueil.png'));
+  await W.va(U); await W.attends(() => !!(window.GG && GG.sim && GG.sim.charge)); await W.guette(); await P.entre(W, 'avion', '[data-a="onglet"][data-v="libre"]', path.join(C, 'accueil.png'));
 }
 async function decolle() {
   await W.clique('[data-a="onglet"][data-v="libre"]'); await W.attends(() => !!document.querySelector('[data-a="libre"][data-c="avion"]')); await P.attends(500);
   await W.clique('[data-a="decoller"]'); await W.attends(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein')), 60000);
   if (await W.ev(() => !!document.querySelector('[data-a="telecharger"]'))) { await W.clique('[data-a="telecharger"]'); await W.attends(() => !!document.querySelector('[data-a="decoller"]'), 240000); await P.attends(300); await W.clique('[data-a="decoller"]'); }
-  await W.attends(() => !!(window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()), 180000);
+  await W.attends(() => !!(window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()) || !document.getElementById('sim-plein') && !!document.querySelector('.az-erreur'), 180000);
+  if (await W.ev(() => !(GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()))) throw new Error('le vol n’a pas pu partir');
 }
 const lis = () => W.ev(() => { const j = GG.sim.test.jeu(); if (!j) return null; const P = j.P, a = P.a, o = j.m.origine || { x: 0, z: 0 }; return { europe: !!P.europe, phase: P.phase, cause: P.cause, X: Math.round(a.x + o.x), Z: Math.round(a.z + o.z), y: Math.round(a.y), vi: Math.round(a.vi), auSol: a.auSol, qualite: j.e.qualite, niveau: window.ENTEND ? +ENTEND().toFixed(4) : -1, images: window.__images }; });
 /* en temps réel, dessin et son compris */
@@ -40,10 +41,11 @@ async function marseille(tour) {
 }
 
 (async () => {
-  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(956, 530); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
+  U = await P.serveur(process.env.GG_SANS); console.log('essayé : ' + U); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(956, 530); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
   await ouvre(); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio]))); mem('menu');
   for (let tour = 1; tour <= TOURS; tour++) {
     try { await marseille(tour); console.log('  OK  ' + tour + ' de Nice à Marseille, ' + sec()); } catch (e) {
+      (await W.fautes()).forEach(f => console.log('    faute : ' + f.slice(0, 1100)));
       const vie = await W.ev(() => window.__vie).catch(x => 'session perdue (' + x.message.slice(0, 80) + ')'), tombe = vie !== 'debout'; if (tombe) tombees++; else erreurs.add(e.message.slice(0, 300));
       console.log('  FAIL ' + tour + ' : ' + (tombe ? 'LA PAGE EST TOMBÉE' : 'arrêt') + ', ' + sec() + ' : ' + e.message.slice(0, 300) + ' [' + vie + ']'); await W.image(path.join(C, 'arret-' + tour + '.png')).catch(() => {}); await W.fermer(); await P.attends(4000); if (tour < TOURS) await ouvre();
     }
