@@ -24,6 +24,10 @@
  *   d.pluieVitre({force, vitesse, givre, q, essuie})  gouttes, ruissellement, givre sur le pare-brise ; les modèles l’appellent seuls en vue du poste
  *   d.traces(roue, x, z, demiLargeur, force)          gomme laissée au sol ; les modèles l’appellent seuls ; d.effacerTraces()
  *   d.particules.naitre(…)           bouffées, flammes, étincelles : un seul appel de dessin pour toutes (partie « particules »)
+ *
+ * Europe (monde.europe ; contrat : docs/EUROPE.md, § 5.4) : d.deplacer(dx, dz) quand l’origine glisse. Ce qui n’existe que sur la Côte d’Azur
+ * (bâtiments, routes, lampes, circulation, bateaux, ses cinq pistes) vit dans son propre repère et dort dès que l’origine n’est plus (0, 0) ;
+ * ailleurs, les pistes et les aérogares viennent de decor-aeroports.js, les maisons de decor-quartiers.js.
  * La piste se mouille avec met.pluie (reflets du ciel, des feux et des phares) et sèche ensuite ; navettes et avions circulent à Nice.
  */
 (function (root) {
@@ -84,7 +88,13 @@
     A.qualite = QUALITES[o.qualite] ? o.qualite : 'normale';
     A.q = QUALITES[A.qualite];
     A.groupe = new THREE.Group(); A.groupe.name = 'decor';
-    A.zone = o.donnees.monde.zone; A.pistes = o.donnees.monde.pistes || [];
+    A.zoneAbs = o.donnees.monde.zone; A.pistesZone = o.donnees.monde.pistes || [];
+    /* en Europe : l’origine du repère (même objet que celui du monde), et la zone vue de là. « eveil » : on est chez nous, la zone vit */
+    A.europe = !!o.monde.europe; A.origine = A.europe && o.monde.origine || { x: 0, z: 0 }; A.eveil = !A.origine.x && !A.origine.z;
+    A.zone = { x0: A.zoneAbs.x0 - A.origine.x, z0: A.zoneAbs.z0 - A.origine.z, l: A.zoneAbs.l, h: A.zoneAbs.h };
+    A.pistes = A.europe ? o.monde.pistes || [] : A.pistesZone;
+    A.mondeZone = A.europe ? solDeLaZone(o.monde, A.origine) : o.monde; A.azur = A.groupe;
+    if (A.europe) { A.azur = new THREE.Group(); A.azur.name = 'azur'; A.azur.visible = A.eveil; A.groupe.add(A.azur); }
     A.t = 0; A.nuit = 0; A.vent = { x: 0, y: 0, z: 0 }; A.met = { nuages: .2, base: 1300, visibilite: 40000, pluie: 0, houle: .2, vent: { de: 230, force: 3 } };
     A.cam = new THREE.Vector3(); A.poubelle = [];
     A.u = {                                    // uniformes partagés par tous les nuanceurs du décor
@@ -94,8 +104,14 @@
       dBrumeC: { value: new THREE.Color(.6, .7, .8) }, dExt: { value: .00004 }, dFen: { value: .35 }, dVent: { value: new THREE.Vector2() }
     };
   }
+  /* le monde tel que le voit ce qui n’existe que sur la Côte d’Azur : le même, mais son sol se lit toujours en absolu */
+  function solDeLaZone(M, O) {
+    var m = Object.create(M);
+    ['hauteur', 'distRivage'].forEach(function (n) { m[n] = function (X, Z) { return M[n](X - O.x, Z - O.z); }; });
+    return m;
+  }
   Atelier.prototype.garder = function (x) { this.poubelle.push(x); return x; };
-  Atelier.prototype.ajouter = function (o) { this.groupe.add(o); return o; };
+  Atelier.prototype.ajouter = function (o, groupe) { (groupe || this.groupe).add(o); return o; };
 
   /* Matériau Three standard + morceaux de nuanceur. « p » : { vs, vn, vp, vz, fs, fc, fn, fe, u, cle }
      vs/fs : déclarations ; vn : calcul au début (doit poser objectNormal) ; vp : pose transformed ; vz : après projection ;
@@ -214,8 +230,8 @@
         '  float n = exp(-r2 * mix(3.2, 34., g)), h = exp(-r2 * 4.2) * (1. - r2) * .26 * g; vec3 c = vC.rgb; float m = max(c.r, max(c.g, c.b));',
         '  gl_FragColor = vec4(mix(c, vec3(m), .62 * n * g + .18) * n + c * h, 1.); }'].join('\n') });
   };
-  Atelier.prototype.piste = function (x, z, marge, bout) {      // le point est-il sur une piste (avec marges) ?
-    var l = this.pistes, i, p, dx, dz, L, s, t;
+  Atelier.prototype.piste = function (x, z, marge, bout, liste) {      // le point est-il sur une piste (avec marges) ?
+    var l = liste || this.pistes, i, p, dx, dz, L, s, t;
     for (i = 0; i < l.length; i++) {
       p = l[i]; dx = p.b.x - p.a.x; dz = p.b.z - p.a.z; L = Math.sqrt(dx * dx + dz * dz); dx /= L; dz /= L;
       s = (x - p.a.x) * dx + (z - p.a.z) * dz;
@@ -390,8 +406,8 @@
   ].join('\n');
 
   function Batiments(A) {
-    var THREE = A.THREE, B = A.donnees.batiments, M = A.monde, S = B.meta.carre, NX = B.meta.nx, NZ = B.meta.nz, nc = NX * NZ;
-    var x0 = A.zone.x0, z0 = A.zone.z0, debut = new Uint32Array(nc + 1), i;
+    var THREE = A.THREE, B = A.donnees.batiments, M = A.mondeZone, S = B.meta.carre, NX = B.meta.nx, NZ = B.meta.nz, nc = NX * NZ;
+    var x0 = A.zoneAbs.x0, z0 = A.zoneAbs.z0, debut = new Uint32Array(nc + 1), i;
     for (i = 0; i < nc; i++) debut[i + 1] = debut[i] + B.nb[i];
     var N = debut[nc], base = geomBati(A), carres = [], loin = [];
     var uK = { value: A.q.bati }, BANDE = 5200, T_LOIN = 14.5, LC = 4;
@@ -418,7 +434,7 @@
       var L = B.L[k], l = B.l[k], h = B.h[k] / 2, a = B.a[k] * Math.PI / 256, ca = Math.cos(a) * L / 2, sa = Math.sin(a) * L / 2, cb = Math.cos(a) * l / 2, sb = Math.sin(a) * l / 2;
       var y0, y1, y2, y3, y4, bas, ht;
       if (exclu[k]) return false;
-      if (A.piste(wx, wz, Math.max(12, l * .5 + 6), 60 + L * .5) || M.distRivage(wx, wz) < -14) { exclu[k] = 1; nExclus++; return false; }
+      if (A.piste(wx, wz, Math.max(12, l * .5 + 6), 60 + L * .5, A.pistesZone) || M.distRivage(wx, wz) < -14) { exclu[k] = 1; nExclus++; return false; }
       y0 = M.hauteur(wx, wz); y1 = M.hauteur(wx + ca + sb, wz - sa + cb); y2 = M.hauteur(wx + ca - sb, wz - sa - cb); y3 = M.hauteur(wx - ca + sb, wz + sa + cb); y4 = M.hauteur(wx - ca - sb, wz + sa - cb);
       bas = Math.min(y0, y1, y2, y3, y4); ht = Math.max(y0, y1, y2, y3, y4);
       /* le pied part du point le plus bas ; les murs dépassent d’au moins un étage le point le plus haut */
@@ -451,7 +467,7 @@
       var g = A.instances(base, [['iA', a, 4, 1], ['iB', b, 4, 1], ['iC', c, 4, 1]], n);
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cote / 2, (sortie.bas + sortie.haut) / 2, cote / 2), Math.sqrt(cote * cote / 2 + Math.pow((sortie.haut - sortie.bas) / 2, 2)) + 40);
       var m = new THREE.Mesh(g, mt); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false;
-      m.receiveShadow = true; m.name = 'bati'; A.ajouter(m); m.visible = false;
+      m.receiveShadow = true; m.name = 'bati'; A.ajouter(m, A.azur); m.visible = false;
       return { m: m, n: n, nb: nb, b: b, naiss: 0 };
     }
     /* un carré se construit en plusieurs images (900 boîtes à la fois), sauf si une collision le réclame tout de suite */
@@ -493,8 +509,8 @@
       return a;
     }
     function dCarre(cx, cz, t) {
-      var c = A.cam, dx = Math.max(x0 + cx * t - c.x, 0, c.x - x0 - cx * t - t), dz = Math.max(z0 + cz * t - c.z, 0, c.z - z0 - cz * t - t);
-      return Math.sqrt(dx * dx + dz * dz);
+      var c = A.cam, dx = Math.max(x0 + cx * t - c.x, 0, c.x - x0 - cx * t - t), dz = Math.max(z0 + cz * t - c.z, 0, c.z - z0 - cz * t - t), dy = A.europe ? Math.max(0, c.y - 1300) : 0;
+      return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
     var frustum = new THREE.Frustum(), mt4 = new THREE.Matrix4();
     var api = { total: 0 };
@@ -506,8 +522,8 @@
     }
     api.maj = function (dt, camera, tout) {
       var cx, cz, c, d, vu = 0, tours = 0, meilleur, md, t = S * LC, nl = NX / LC, nzl = NZ / LC, portee = Math.min(BANDE, uK.value * 60);
-      if (tout) dt = 2;
-      do {                                          // un carré construit par image, le plus proche d’abord (tous au premier passage)
+      tout = tout || A.rapide > 0; if (tout) dt = 2;
+      do {                                          // un carré construit par image, le plus proche d’abord (tous au premier passage, ou rideau baissé)
         meilleur = -1; md = portee + 1100;
         for (cz = 0, c = 0; cz < NZ; cz++) for (cx = 0; cx < NX; cx++, c++) if (!carres[c] && B.nb[c] && (d = dCarre(cx, cz, S)) < md) { md = d; meilleur = c; }
         if (ch.c >= 0) meilleur = ch.c; if (meilleur >= 0) construire(meilleur, tout ? 0 : 900);
@@ -762,7 +778,7 @@
 
   /* ================================================================== routes : index par maille de 256 m (arbres, lampes, circulation) */
   function Routes(A) {
-    var R = A.donnees.routes, Z = A.zone, n = R.nb.length, i, j, k, np = R.x.length, seg = 0, C = 256, W = Math.ceil(Z.l / C), H = Math.ceil(Z.h / C);
+    var R = A.donnees.routes, Z = A.zoneAbs, n = R.nb.length, i, j, k, np = R.x.length, seg = 0, C = 256, W = Math.ceil(Z.l / C), H = Math.ceil(Z.h / C);
     for (i = 0; i < n; i++) seg += R.nb[i] - 1;
     var P = { xa: new Float32Array(seg), za: new Float32Array(seg), xb: new Float32Array(seg), zb: new Float32Array(seg), imp: new Uint8Array(seg), larg: new Uint8Array(seg), n: 0, troncon: new Uint32Array(seg) };
     var tete = new Int32Array(W * H).fill(-1), suiv = [], qui = [];
@@ -807,39 +823,115 @@
     '  float lod = max(0., .5 * log2(max(dot(dx, dx), dot(dy, dy)))); arA = c.a; if (c.a * (1. + lod * .28) < .46) discard;',
     '  diffuseColor.rgb = dLin(c.rgb / c.a) * vT; }'
   ].join('\n');
+  /* en Europe la teinte du lieu peut être forte (Provence bleutée) : elle est pour le feuillage ; l’écorce, plus rouge que verte, n’en prend que la clarté */
+  var ARBRE_FCE = ARBRE_FC.replace('dLin(c.rgb / c.a) * vT;', 'dLin(c.rgb / c.a) * 1.5625 * mix(vT, vec3(dot(vT, vec3(.3, .6, .1))), smoothstep(-.03, .03, c.r / max(c.g, .001) - 1.)); diffuseColor.rgb = mix(diffuseColor.rgb, vPh.rgb * (.37 + .68 * vPh.w * dot(dLin(c.rgb / c.a), vec3(.2126, .7152, .0722))), vSol.w);');
   var ARBRE_FN = '{ vec4 n = mix(texture2D(uTexN, vU0), texture2D(uTexN, vU1), vF); vec3 q = n.rgb / max(n.a, .01) * 2. - 1.; normal = normalize(vR * q.x + vH * q.y + vA * q.z); }';
+  /* en Europe, plus un arbre est loin, plus il prend la couleur et la lumière du sol où, au-delà, la forêt n’est que peinte : sa couleur vue de loin (iC : racine du rouge, du vert, du bleu, puis ce qui
+     ramène l’essence à la clarté moyenne de sa planche), la pente du terrain pour normale, plus de lumière à lui. Sinon une forêt claire avancerait avec l’avion sur une forêt sombre, trois fois plus
+     sombre par soleil bas. vSol : pente du terrain (x, z), part de sa normale, part du sol. Dans la zone (uChez), les cimes regardent seulement le ciel ; on passe de l’un à l’autre sur ses 2,5 derniers
+     kilomètres */
+  var ARBRE_VSE = ARBRE_VS + '\nattribute vec4 iC; flat varying vec4 vSol; flat varying vec4 vPh; flat varying float vJour; uniform vec4 uChez; uniform highp sampler2D uHaut; uniform vec4 uGrille; uniform float uMouille; float aPied;';
+  var ARBRE_VNE = ARBRE_VN.replace('objectNormal = vec3(0., 1., 0.); }', [
+    '{ vec2 s = b.xz + modelMatrix[3].xz, m = min(s - uChez.xy, uChez.zw - s), q = clamp((s - mZone.xy) / uGrille.z, vec2(0.), max(uGrille.xy - 1.001, 0.));',
+    '    ivec2 j = ivec2(q); float h0 = texelFetch(uHaut, j, 0).r, h1 = texelFetch(uHaut, j + ivec2(1, 0), 0).r, h2 = texelFetch(uHaut, j + ivec2(0, 1), 0).r, h3 = texelFetch(uHaut, j + ivec2(1, 1), 0).r;',
+    '    float l = 1. - smoothstep(0., 2500., min(m.x, m.y)); vJour = l * smoothstep(.35, .85, d / uArb);',
+    '    vSol = vec4(vec2(h1 + h3 - h0 - h2, h2 + h3 - h0 - h1) * (.5 * vJour / max(uGrille.z, 1.)), mix(.55 * smoothstep(150., 800., d), 1., vJour), l * smoothstep(.20, .85, d / uArb));',
+    '    vPh = vec4(iC.rgb * iC.rgb / 65025. * mix(vec3(1.), vec3(.66, .68, .72), uMouille), iC.w * .1926); aPied = vJour * max(aPos.y * g - b.y - 2., 0.); }',
+    '  objectNormal = vec3(0., 1., 0.); }'
+  ].join('\n'));
+  var ARBRE_FSE = ARBRE_FS + ' flat varying vec4 vSol; flat varying vec4 vPh; flat varying float vJour;';
+  var ARBRE_FNE = ARBRE_FN + ' diffuseColor.rgb *= 1. + vJour * (.56 * max(dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz), 0.) - .30); normal = normalize(mix(normal, (viewMatrix * vec4(-vSol.x, 1., -vSol.y, 0.)).xyz, vSol.z));';      // les flancs d’une cime restent plus sombres que son sommet
 
   /* le feuillage laisse passer de la lumière : l’ombre propre n’est jamais noire, et le contre-jour l’allume */
   var ARBRE_FE = '{ float cj = pow(max(dot(-vA, mat3(viewMatrix) * dSolDir), 0.), 2.); totalEmissiveRadiance += diffuseColor.rgb * (dCiel * .42 + dTerre * .25 + dSolC * (.10 + .30 * cj * (1. - arA * .3))) * (1. - .6 * dNuit); }';
+  var ARBRE_FEE = ARBRE_FE.replace('(1. - .6 * dNuit)', '(1. - .6 * dNuit) * (1. - vJour)');
 
   function Arbres(A) {
-    var THREE = A.THREE, M = A.monde, V = A.donnees.vegetation, vg = V.v, VL = V.meta.l, VH = V.meta.h, Z = A.zone, TC = 512, CAP = 3400;
+    var THREE = A.THREE, M = A.monde, V = A.donnees.vegetation || { v: [], meta: { l: 0, h: 0 } }, vg = V.v, VL = V.meta.l, VH = V.meta.h, Z = A.zone, TC = 512, CAP = 3400;
+    /* un carré se nomme par son rang depuis le coin de la zone ; en Europe il y en a de tous côtés */
+    var RANG = A.europe ? 32768 : 512, DEC = A.europe ? 16384 : 0, NXC = Z.l / TC, NZC = Z.h / TC;
+    function cleDe(bx, bz) { return (bz + DEC) * RANG + bx + DEC; }
+    function deLaZone(bx, bz) { return bx >= 0 && bz >= 0 && bx < NXC && bz < NZC; }
     var tex = A.texArbre = planche(A), photo = A.photo = new Photo(A), routes = A.routes, bati = A.bati;
     var base = new THREE.BufferGeometry(); A.attributs(base, [['position', new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3]]); base.setIndex([0, 1, 2, 0, 2, 3]);
-    var uArb = { value: A.q.arbres };
-    var mat = A.materiau(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { cle: 'arbre', fe: ARBRE_FE, vs: ARBRE_VS, vn: ARBRE_VN, vp: 'transformed = aPos;', fs: ARBRE_FS, fc: ARBRE_FC, fn: ARBRE_FN,
-      u: { uArb: uArb, uTexC: { value: tex[0] }, uTexN: { value: tex[1] }, uDim: { value: new THREE.Vector2(VUES * A.q.atlas, ESSENCES * A.q.atlas) } } });
+    var uArb = { value: A.q.arbres }, uChez = { value: new THREE.Vector4() }, um = M.uniformes || {};
+    var uniformes = { uArb: uArb, uTexC: { value: tex[0] }, uTexN: { value: tex[1] }, uDim: { value: new THREE.Vector2(VUES * A.q.atlas, ESSENCES * A.q.atlas) } };
+    if (A.europe) { uniformes.uChez = uChez; uniformes.uHaut = um.uHaut || { value: null }; uniformes.uGrille = um.uGrille || { value: new THREE.Vector4() }; uniformes.uMouille = um.uPluie || { value: 0 }; }
+    var mat = A.materiau(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { cle: A.europe ? 'arbre-eu' : 'arbre', fe: A.europe ? ARBRE_FEE : ARBRE_FE, vs: A.europe ? ARBRE_VSE : ARBRE_VS, vn: A.europe ? ARBRE_VNE : ARBRE_VN, vp: 'transformed = aPos;',
+      fs: A.europe ? ARBRE_FSE : ARBRE_FS, fc: A.europe ? ARBRE_FCE : ARBRE_FC, fn: A.europe ? ARBRE_FNE : ARBRE_FN, u: uniformes, opt: A.europe ? { pied: 'aPied' } : undefined });
     var libres = [], actifs = {}, nb = 0, MQ = 128, masque = new Uint8Array(MQ * MQ), pasM = TC / MQ, api = { total: 0 };
     /* teinte moyenne de chaque essence sur la planche : l’écart avec la photo sert à colorer */
     var TEINTE = [[126, 126, 118], [122, 122, 122], [122, 120, 118], [124, 124, 114], [128, 127, 126], [120, 122, 120], [126, 126, 118], [118, 122, 126]];
 
     function morceau() {
       if (libres.length) return libres.pop();
-      var a = new Uint16Array(CAP * 4), b = new Uint8Array(CAP * 4), g = A.instances(base, [['iA', a, 4, 1], ['iB', b, 4, 1]], 0), m = new THREE.Mesh(g, mat);
-      g.attributes.iA.setUsage(THREE.DynamicDrawUsage); g.attributes.iB.setUsage(THREE.DynamicDrawUsage);
+      var a = new Uint16Array(CAP * 4), b = new Uint8Array(CAP * 4), c = A.europe ? new Uint8Array(CAP * 4) : null, l = [['iA', a, 4, 1], ['iB', b, 4, 1]], g = A.instances(base, c ? l.concat([['iC', c, 4, 1]]) : l, 0), m = new THREE.Mesh(g, mat);
+      l.forEach(function (n) { g.attributes[n[0]].setUsage(THREE.DynamicDrawUsage); }); if (c) g.attributes.iC.setUsage(THREE.DynamicDrawUsage);
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); m.matrixAutoUpdate = false; m.name = 'arbres'; m.receiveShadow = true; m.visible = false; A.ajouter(m);
-      return { m: m, a: a, b: b, n: 0, naiss: 0, x: 0, z: 0 };
+      return { m: m, a: a, b: b, c: c, n: 0, naiss: 0, x: 0, z: 0 };
     }
     var ox = 0, oz = 0, cour = null, bas = 0, haut = 0;
-    function poser(x, z, t, sp, co, h1, h2) {
-      if (cour.n >= CAP) return;
-      var y = M.hauteur(x, z), n = cour.n++ * 4, T = TEINTE[sp], r = 1, v = 1, b = 1, l, k = .84 + .32 * h1;
-      if (co >= 0) {                                   // la photo donne la nuance du lieu (vert sombre, sec, bleuté)
-        r = (co >> 11) / 31; v = ((co >> 5) & 63) / 63; b = (co & 31) / 31; l = Math.max(.12, .3 * r + .6 * v + .1 * b);
-        k *= borne(.72 + l * .85, .78, 1.12); r = borne(r / l, .8, 1.25); v = borne(v / l, .85, 1.2); b = borne(b / l, .6, 1.2); r = .55 + .45 * r; v = .55 + .45 * v; b = .55 + .45 * b;
+    /* une composante de la photo (sa part de la clarté, entre mini et maxi) nuance celle de l’arbre ; là où la photo montre une forêt (f), elle la remplace presque, et la clarté suit à demi : la forêt
+       en volume et celle qui est peinte au sol se confondent, en Provence bleutée comme dans les Landes. moyen : la même part, pour cette essence, sur la planche (PARTS : rouge, vert, bleu, clarté) */
+    var PARTS = [[.90, 1.14, .48, .20], [.91, 1.11, .60, .19], [.92, 1.11, .56, .16], [.93, 1.13, .46, .22], [.98, 1.05, .77, .26], [.84, 1.15, .61, .14], [.91, 1.12, .56, .27], [.79, 1.14, .80, .13]];
+    /* en Europe, ce qui rend à une forêt la clarté qu’elle a vue du ciel, ses ombres comprises : 1,12, et davantage pour les pins et les sapins, dont le rouge et le bleu restent
+       entre deux parts du vert (ni bleutés, ni bruns comme le sol) */
+    var ECLATS = {}; ECLATS[PIN] = [1.24, 1, 1.08, .90, 1]; ECLATS[SAPIN] = [1.22, 1.24, 1.34, .80, .90];
+    /* en Europe, ce qu’un arbre est de loin. En forêt (f), la couleur des bois d’alentour, telle que mTerre la peint dans monde.js ; dans un pré ou un jardin, la moyenne de sa planche à sa propre teinte */
+    var MOYENNES = [[.049, .078, .017], [.041, .060, .0185], [.0285, .042, .0122], [.051, .0755, .0162], [.068, .0795, .0438], [.020, .035, .0112], [.0532, .0832, .024], [.0125, .024, .0114]];
+    var CLARTES = MOYENNES.map(function (m) { return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; }), BOIS = [0, 0, 0], LINEAIRE = new Float32Array(128), VUS = new Int32Array(8), PART = new Float32Array(8), AUTOUR = [24, 8, -30, 52, -66, -22, 12, -84, 92, 40, -20, 118, -112, 60, 70, -96];
+    for (var li = 0; li < 128; li++) LINEAIRE[li] = li < 6 ? li / 1653.8 : Math.pow((li / 128 + .055) / 1.055, 2.4);
+    function clarte(c) { return .3 * ((c >> 11) + .5) / 32 + .6 * ((c >> 5 & 63) + .5) / 64 + .1 * ((c & 31) + .5) / 32; }
+    /* cette couleur de la photo est-elle celle d’un bois ? sombre, et d’autant plus verte qu’elle l’est moins */
+    function duBois(c) {
+      var l = clarte(c), v = ((c >> 5 & 63) + .5) / (2 * (c >> 11) + 1);
+      return lisse(.84, .96, v - 1.2 * Math.max(0, l - .30)) * (1 - lisse(.38, .48, l));
+    }
+    /* la couleur des bois à 140 m à la ronde (BOIS, linéaire), d’après huit points de la photo : ni les prés ni les toits n’y comptent, et les plus sombres comptent plus que ceux où la photo mêle au bois
+       le chemin ou le pré voisin. Une lisière n’a donc pas la couleur du champ, ni un rang d’arbres celle d’une ombre de la photo. Rend la part de ces points qui sont du bois */
+    function alentour(x, z, h1, h2) {
+      var i, c, p, s = 0, t = 0, m = 1, a = .6 + .6 * h1, b = .6 + .6 * h2; BOIS[0] = BOIS[1] = BOIS[2] = 0;
+      for (i = 0; i < 8; i++) {
+        c = VUS[i] = M.couleurSol(x + AUTOUR[2 * i] * a, z + AUTOUR[2 * i + 1] * b); p = PART[i] = c < 0 ? 0 : duBois(c); s += p;
+        if (p > .3) m = Math.min(m, clarte(c));
       }
+      for (i = 0; i < 8; i++) if (PART[i]) {
+        c = VUS[i]; p = PART[i] * (1 - lisse(.06, .18, clarte(c) - m)); t += p;
+        BOIS[0] += p * LINEAIRE[(c >> 11) * 4 + 2]; BOIS[1] += p * LINEAIRE[(c >> 5 & 63) * 2 + 1]; BOIS[2] += p * LINEAIRE[(c & 31) * 4 + 2];
+      }
+      for (i = 0; i < 3 && t; i++) BOIS[i] /= t;
+      return t ? s / 8 : 0;
+    }
+    /* co : la photo de la zone (−1, sans elle), qui passe peu à peu à celle de l’Europe (suit) */
+    function lointain(n, sp, x, z, co, suit, h1, h2, foret) {
+      var q = BOIS, f = M.couleurSol && suit && foret ? lisse(0, .4, alentour(x, z, h1, h2)) : 0, k = .84 + .32 * h1, y, i, t;
+      if (co >= 0) {
+        if (!f) suit = 0; q[0] = melange(LINEAIRE[(co >> 11) * 4 + 2], q[0], suit); q[1] = melange(LINEAIRE[(co >> 5 & 63) * 2 + 1], q[1], suit); q[2] = melange(LINEAIRE[(co & 31) * 4 + 2], q[2], suit);
+        f = melange(duBois(co), f, suit);
+      }
+      f *= foret; for (i = 0; i < 3; i++) q[i] /= 1 + 1.15 * q[i];
+      y = .30 * q[0] + .59 * q[1] + .11 * q[2];
+      for (i = 0; i < 3; i++) { t = cour.b[n + i] / 128; cour.c[n + i] = Math.min(255, .5 + 255 * Math.sqrt(melange(1.5625 * t * t * MOYENNES[sp][i], k * 1.10 * Math.max(0, y + (q[i] - y) * 1.16), f))); }
+      cour.c[n + 3] = 250 * CLARTES[SAPIN] / CLARTES[sp];
+    }
+    function suivre(x, mini, maxi, moyen, f) { return melange(.55 + .45 * borne(x, mini, maxi), .25 + .75 * borne(x / moyen, .5, 2), f); }
+    function poser(x, z, t, sp, co, h1, h2, foret) {         // foret : 0, un arbre isolé, à 1, en plein bois
+      if (cour.n >= CAP) return;
+      var y = M.hauteur(x, z), n = cour.n++ * 4, T = TEINTE[sp], q = PARTS[sp], r = 1, v = 1, b = 1, l, f, k = .84 + .32 * h1, suit = ch.suit, eu = (suit || ch.bord) && M.couleurSol ? M.couleurSol(x, z, true) : -1;
+      if (co >= 0) { r = (co >> 11) / 31; v = ((co >> 5) & 63) / 63; b = (co & 31) / 31; }
+      if (eu >= 0) {                                   // la photo d’Europe ; dans la zone, vers le bord, on passe de l’une à l’autre
+        if (ch.bord) suit = 1 - lisse(0, 2500, Math.min(x - Z.x0, Z.x0 + Z.l - x, z - Z.z0, Z.z0 + Z.h - z));
+        f = co < 0 ? 1 : suit; r = melange(r, (eu >> 16) / 255, f); v = melange(v, (eu >> 8 & 255) / 255, f); b = melange(b, (eu & 255) / 255, f);
+      }
+      if (co >= 0 || eu >= 0) {                        // la photo donne la nuance du lieu (vert sombre, sec, bleuté)
+        l = Math.max(.12, .3 * r + .6 * v + .1 * b); f = suit ? suit * lisse(.98, 1.06, v / Math.max(r, .01)) * (1 - lisse(.36, .46, l)) : 0;
+        k *= melange(borne(.72 + l * .85, .78, 1.12), .87 * l / q[3], .6 * f); r = suivre(r / l, .8, 1.25, q[0], f); v = suivre(v / l, .85, 1.2, q[1], f); b = suivre(b / l, .6, 1.2, q[2], f);
+      }
+      if (suit) { q = ECLATS[sp] || [1.12]; k *= 1 + suit * (q[0] - 1); if (q[1]) { r = melange(r, borne(r, q[1] * v, q[2] * v), suit); b = melange(b, borne(b, q[3] * v, q[4] * v), suit); } k = Math.min(k, 300 / (Math.max(r, v, b) * T[1])); }
+      if (A.europe) k /= 1.25;                         // l’octet ne va pas assez haut pour un sapin en plein soleil : le nuanceur d’Europe rend le reste
       cour.a[n] = (x - ox) * 64; cour.a[n + 1] = (z - oz) * 64; cour.a[n + 2] = Math.max(0, y * 8 - 1); cour.a[n + 3] = t * 256;
       cour.b[n] = borne(T[0] * r * k * (.96 + .1 * h2), 0, 255); cour.b[n + 1] = borne(T[1] * v * k, 0, 255); cour.b[n + 2] = borne(T[2] * b * k * (1.04 - .1 * h2), 0, 255); cour.b[n + 3] = sp * 16 + Math.floor(h2 * 15.9);
+      if (cour.c && (suit || ch.bord)) lointain(n, sp, x, z, co, suit, h1, h2, foret);
       if (y < bas) bas = y; if (y + t > haut) haut = y + t;
     }
     function boucher(x, z, L, l, a) {                 // rectangle orienté interdit
@@ -851,21 +943,24 @@
     }
     function interdit(x, z) { var i = ((x - ox) / pasM) | 0, j = ((z - oz) / pasM) | 0; return i < 0 || j < 0 || i >= MQ || j >= MQ || masque[j * MQ + i]; }
     /* le semis d’un carré se fait en plusieurs images : préparation (masque, alignements), puis quelques rangées à la fois */
-    var ch = { k: -1, cx: 0, cz: 0, j: 0, occ: 0, pres: false, h: null };
+    var ch = { k: -1, cx: 0, cz: 0, j: 0, occ: 0, pres: false, h: null, suit: 0, bord: false };
     function commencer(cle, cx, cz) {
       var c = cour = morceau(), i, p;
       ch.k = cle; ch.cx = cx; ch.cz = cz; ch.j = 0; ch.h = suite((cx + 1000) * 7349 + (cz + 1000) * 9151);
       ox = Z.x0 + cx * TC; oz = Z.z0 + cz * TC; c.x = ox; c.z = oz; c.n = 0; c.naiss = 0; bas = 1e9; haut = -1e9;
       masque.fill(0); photo.oublier();
-      var occ = 0, pres = false;
+      var occ = 0, pres = false; ch.zone = deLaZone(cx, cz); ch.pistes = null;
+      /* hors de la zone, les arbres suivent la photo du sol ; dans la zone, ils la suivent peu à peu sur ses 2,5 derniers kilomètres, là où son sol prend les couleurs d’Europe (bordure, dans monde.js) */
+      ch.suit = A.europe && !ch.zone ? 1 : 0; ch.bord = A.europe && ch.zone && !!M.couleurSol && Math.min(cx, NXC - 1 - cx, cz, NZC - 1 - cz) * TC < 2500;
       if (bati) bati.parcourir(ox, oz, ox + TC, oz + TC, function (x, z, L, l, a) { occ++; boucher(x, z, L + 2.2, l + 2.2, a); });
-      if (routes) routes.parcourir(ox, oz, ox + TC, oz + TC, function (s, a, b) {
+      if (routes && A.eveil) routes.parcourir(ox, oz, ox + TC, oz + TC, function (s, a, b) {
         var xa = routes.xa[s], za = routes.za[s], xb = routes.xb[s], zb = routes.zb[s], L = Math.sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za));
         boucher((xa + xb) / 2, (za + zb) / 2, L / 2 + 2, routes.larg[s] / 20 + 3, -Math.atan2(zb - za, xb - xa));
       });
-      for (i = 0; i < A.pistes.length; i++) { p = A.pistes[i]; if (Math.max(ox - Math.max(p.a.x, p.b.x), Math.min(p.a.x, p.b.x) - ox - TC, oz - Math.max(p.a.z, p.b.z), Math.min(p.a.z, p.b.z) - oz - TC) < 450) pres = true; }
+      if (A.europe) ch.pistes = [];
+      for (i = 0; i < A.pistes.length; i++) { p = A.pistes[i]; if (Math.max(ox - Math.max(p.a.x, p.b.x), Math.min(p.a.x, p.b.x) - ox - TC, oz - Math.max(p.a.z, p.b.z), Math.min(p.a.z, p.b.z) - oz - TC) < 450) { pres = true; if (ch.pistes) ch.pistes.push(p); } }
       /* palmiers d’alignement : les routes du bord de mer */
-      if (routes) routes.parcourir(ox, oz, ox + TC, oz + TC, function (s, a, b) {
+      if (routes && A.eveil) routes.parcourir(ox, oz, ox + TC, oz + TC, function (s, a, b) {
         if (Math.floor((Math.min(routes.xa[s], routes.xb[s]) - 12 - Z.x0) / 256) !== a && a !== Math.floor((ox - Z.x0) / 256) || routes.imp[s] > 4) return;
         var xa = routes.xa[s], za = routes.za[s], dx = routes.xb[s] - xa, dz = routes.zb[s] - za, L = Math.sqrt(dx * dx + dz * dz), t, w = routes.larg[s] / 20 + 4.2, sg, x, z, h1, d;
         dx /= L; dz /= L;
@@ -874,9 +969,9 @@
           if (d > 125 || d < 9 || M.hauteur(x, z) > 14) continue;
           for (sg = -1; sg <= 1; sg += 2) {
             var X = x - dz * w * sg, Y = z + dx * w * sg;
-            if (X < ox || Y < oz || X >= ox + TC || Y >= oz + TC || interdit(X, Y) || M.distRivage(X, Y) < 7 || A.piste(X, Y, 50, 120)) continue;
+            if (X < ox || Y < oz || X >= ox + TC || Y >= oz + TC || interdit(X, Y) || M.distRivage(X, Y) < 7 || A.piste(X, Y, 50, 120, ch.pistes)) continue;
             h1 = hache(X * 4, Y * 4); if (h1 < .16) continue;
-            poser(X, Y, 8.5 + 4.5 * h1, PALMIER, -1, h1, hache(Y * 4, X * 4)); boucher(X, Y, 3, 3, 0);
+            poser(X, Y, 8.5 + 4.5 * h1, PALMIER, -1, h1, hache(Y * 4, X * 4), 0); boucher(X, Y, 3, 3, 0);
           }
         }
       });
@@ -895,7 +990,7 @@
           else { x = ((k * .7548776662 + h() * .22 + gx * .37) % 1) * 32; z = ((k * .5698402910 + h() * .22 + gz * .61) % 1) * 32; }
           x += ox + i * 32; z += oz + j * 32; t = h(); s = h();
           if (interdit(x, z)) continue;
-          ri = M.distRivage(x, z); if (ri < 6 || pres && A.piste(x, z, 55, 330)) continue;
+          ri = M.distRivage(x, z); if (ri < 6 || pres && A.piste(x, z, 55, 330, ch.pistes)) continue;
           co = photo.lire(x, z);
           if (co >= 0) {
             r = (co >> 11) / 31; v = ((co >> 5) & 63) / 63; b = (co & 31) / 31; l = .3 * r + .6 * v + .1 * b;
@@ -911,17 +1006,54 @@
             p = t < .14 + .12 * bord ? PIN_PARASOL : t < .34 ? CHENE : t < .56 ? FEUILLU : t < .68 ? CYPRES : t < .74 + .20 * bord ? PALMIER : t < .90 ? OLIVIER : PIN;
             b = p === CYPRES ? 7 + 6 * s : p === PALMIER ? 6 + 6 * s : p === OLIVIER ? 4 + 2.5 * s : p === PIN_PARASOL ? 8 + 6 * s : 6 + 6 * s;
           } else { p = t < .52 ? CHENE : t < .80 ? FEUILLU : t < .93 ? PIN : t < .96 ? CYPRES : PIN_PARASOL; b = p === CHENE ? 6 + 4.5 * s : 8 + 6 * s; }
-          poser(x, z, b, p, co, h(), h());
+          poser(x, z, b, p, co, h(), h(), lisse(.05, .30, cov));
         }
       }
-      ch.j = fin; if (fin < TC / 32) return null;
+      ch.j = fin; return fin < TC / 32 ? null : finir();
+    }
+    /* hors de la zone : les bois de la carte, tirés arbre par arbre (la lisière n’est jamais une marche d’escalier), des essences
+       selon le climat et l’altitude, la nuance de la photo du sol ; ailleurs un arbre isolé de loin en loin, des jardins entre les maisons */
+    function essence(c, h, t, u, typ) {                 // c : climat 0…1 ; h : altitude, en part de la limite des arbres ; t, u : hasard ; typ : 0 feuillus, 1 conifères (la carte), autre : on ne sait pas
+      var con = typ === 1 ? .90 : typ === 0 ? .10 : Math.max(lisse(.50, 1, c) * .75, lisse(.40, .80, h) * .88, .12);
+      if (typ < 0 && c < .30) return t < .42 ? OLIVIER : t < .52 ? CYPRES : t < .70 ? PIN_PARASOL : t < .84 ? PIN : CHENE;
+      if (t < con) return u < Math.max(lisse(.22, .62, c), lisse(.4, .8, h) * .85) ? SAPIN : c < .35 && t < con * .4 ? PIN_PARASOL : PIN;
+      if (u < lisse(.45, .12, c)) return t < con + .10 ? PIN_PARASOL : t < con + .20 ? PIN : t < con + .26 ? CYPRES : t < con + .34 ? OLIVIER : t < con + .5 ? FEUILLU : CHENE;
+      return (t - con) / (1 - con) < .30 ? CHENE : FEUILLU;
+    }
+    var HAUTEURS = [[8, 6], [10, 9], [7, 7], [9, 9], [4, 2.5], [7, 6], [6, 6], [11, 12]];           // par essence : au moins, et jusqu’à tant de plus
+    /* ni sur une rue, ni sur une route de campagne : le sol n’en peint pas dans les pentes, la forêt n’y est pas ouverte */
+    function surRoute(x, z, ville) {
+      return A.quartiers && A.quartiers.rue && A.quartiers.rue(x, z) < 1.5 && (ville || Math.abs(M.hauteur(x + 8, z) - M.hauteur(x - 8, z)) + Math.abs(M.hauteur(x, z + 8) - M.hauteur(x, z - 8)) < 4.5);
+    }
+    function rangeesEurope(nb) {
+      var h = ch.h, i, j, k, x, z, y, q, cov, typ, ri, cl, lim, t, u, s, p, b, dens = A.q.densite, jardin = ch.occ > 25, fin = Math.min(TC / 32, ch.j + nb), T = A.terrains;
+      for (j = ch.j; j < fin; j++) for (i = 0; i < TC / 32; i++) for (k = 0; k < dens; k++) {
+        x = ox + (i + (k * .7548776662 + h() * .22 + i * .37) % 1) * 32; z = oz + (j + (k * .5698402910 + h() * .22 + j * .61) % 1) * 32; t = h(); u = h(); s = h();
+        q = M.vegetation(x + (h() - .5) * 72, z + (h() - .5) * 72); cov = (q & 63) / 63; typ = q >> 6; b = h();
+        if (b > cov * (typ === 3 ? .55 : typ === 2 ? .7 : 1) && b < 1 - (jardin ? .16 : hache(Math.floor((x + A.origine.x) / 384), Math.floor((z + A.origine.z) / 384)) > .62 ? .012 : .0015) || interdit(x, z)) continue;
+        ri = M.distRivage(x, z); if (ri < 6 || (T && T.emprise ? T.emprise(x, z, 9, true) : ch.pres && A.piste(x, z, 45, 330, ch.pistes)) || surRoute(x, z, jardin)) continue;
+        y = M.hauteur(x, z); cl = M.climat ? M.climat(x, z) : .5; lim = 2250 - 1500 * Math.max(0, cl - y / 2600); if (y > lim - 260 * u) continue;
+        if (typ === 3 && cov > .1) { p = t < .55 + .3 * (1 - cl) ? CHENE : essence(cl, y / lim, t, u); b = 1.8 + 2.6 * s; }                  // landes, maquis
+        else if (typ === 2 && cov > .1) { p = cl < .33 ? OLIVIER : FEUILLU; b = 3.4 + 2.4 * s; }                                     // vergers
+        else { p = jardin && cl < .15 && t > .93 ? PALMIER : essence(cl, y / lim, t, u, cov > .1 ? typ : -1); b = (HAUTEURS[p][0] + HAUTEURS[p][1] * s) * (jardin ? .72 : 1) * (1 - .35 * lisse(.72, 1, y / lim)); }
+        poser(x, z, b, p, -1, h(), h(), lisse(.05, .30, cov));
+      }
+      ch.j = fin; return fin < TC / 32 ? null : finir();
+    }
+    function finir() {
       var c = cour, g = c.m.geometry; g.instanceCount = c.n; ch.k = -1; g.attributes.iA.needsUpdate = g.attributes.iB.needsUpdate = true;
-      A.envoi(g.attributes.iA, Math.max(4, c.n * 4)); A.envoi(g.attributes.iB, Math.max(4, c.n * 4));
+      A.envoi(g.attributes.iA, Math.max(4, c.n * 4)); A.envoi(g.attributes.iB, Math.max(4, c.n * 4)); if (c.c) A.envoi(g.attributes.iC, Math.max(4, c.n * 4));
       if (c.n) { g.boundingSphere.center.set(TC / 2, (bas + haut) / 2, TC / 2); g.boundingSphere.radius = Math.sqrt(TC * TC / 2 + (haut - bas) * (haut - bas) / 4) + 12; }
       c.m.matrix.makeTranslation(ox, 0, oz); c.m.matrixWorldNeedsUpdate = true;
       return c;
     }
     api.semis = 0;
+    /* tout ce qu’il faut savoir pour semer un carré est-il là ? la photo dans la zone ; ailleurs le sol, les maisons, les voies des aéroports */
+    function pret(bx, bz) {
+      var x = Z.x0 + bx * TC, z = Z.z0 + bz * TC;
+      if (deLaZone(bx, bz)) return photo.pret(x + TC / 2, z + TC / 2);
+      return (!M.solPret || M.solPret(x + TC / 2, z + TC / 2)) && (!bati || !bati.pret || bati.pret(x, z, x + TC, z + TC)) && (!A.terrains || !A.terrains.pret || A.terrains.pret(x, z, x + TC, z + TC));
+    }
     api.maj = function (dt, camera, tout) {
       var cam = A.cam, R = uArb.value, sol = M.hauteur(cam.x, cam.z), hs = Math.max(0, cam.y - sol), k, c, cx, cz, d, dx, dz, meilleur, md, bx, bz, tot = 0, n, tours = 0;
       var r2 = Math.sqrt(Math.max(0, R * R - Math.pow(Math.max(0, hs - 400), 2)));          // en altitude, le disque utile se resserre
@@ -931,27 +1063,30 @@
         if (c.naiss < 1) { c.naiss = Math.min(1, c.naiss + (tout ? 1 : dt * .8)); c.m.matrix.elements[5] = Math.max(.002, c.naiss * (2 - c.naiss)); c.m.matrixWorldNeedsUpdate = true; }
         c.m.visible = c.n > 0 && d < r2 + 10; if (c.m.visible) tot += c.n;
       }
-      api.total = tot;
+      api.total = tot; uChez.value.set(Z.x0, Z.z0, Z.x0 + Z.l, Z.z0 + Z.h);
       if (r2 <= 0) return;
       cx = Math.floor((cam.x - Z.x0) / TC); cz = Math.floor((cam.z - Z.z0) / TC); n = Math.ceil(R / TC) + 1;
+      var bx0 = cx - n, bx1 = cx + n, bz0 = cz - n, bz1 = cz + n; if (!A.europe) { bx0 = Math.max(0, bx0); bz0 = Math.max(0, bz0); bx1 = Math.min(NXC - 1, bx1); bz1 = Math.min(NZC - 1, bz1); }
       do {
         if (ch.k < 0) {
           meilleur = null; md = r2 + 160;
-          for (bz = Math.max(0, cz - n); bz <= Math.min(Z.h / TC - 1, cz + n); bz++) for (bx = Math.max(0, cx - n); bx <= Math.min(Z.l / TC - 1, cx + n); bx++) {
-            k = bz * 512 + bx; if (actifs[k]) continue;
+          for (bz = bz0; bz <= bz1; bz++) for (bx = bx0; bx <= bx1; bx++) {
+            k = cleDe(bx, bz); if (actifs[k]) continue;
             dx = Math.max(Z.x0 + bx * TC - cam.x, 0, cam.x - Z.x0 - bx * TC - TC); dz = Math.max(Z.z0 + bz * TC - cam.z, 0, cam.z - Z.z0 - bz * TC - TC); d = Math.sqrt(dx * dx + dz * dz);
-            if (d < md && photo.pret(Z.x0 + (bx + .5) * TC, Z.z0 + (bz + .5) * TC)) { md = d; meilleur = k; }
+            if (d < md && pret(bx, bz)) { md = d; meilleur = k; }
           }
           if (meilleur === null) break;
-          commencer(meilleur, meilleur % 512, (meilleur / 512) | 0); if (!(tout || A.rapide)) break;
+          commencer(meilleur, meilleur % RANG - DEC, ((meilleur / RANG) | 0) - DEC); if (!(tout || A.rapide)) break;
         }
-        k = ch.k; c = rangees(tout || A.rapide ? 99 : 3);
+        k = ch.k; c = (A.europe && !ch.zone ? rangeesEurope : rangees)(tout || A.rapide ? 99 : A.presse ? 16 : 3);
         if (c) { actifs[k] = c; nb++; api.semis++; if (tout || A.rapide) { c.naiss = 1; c.m.visible = c.n > 0; } }
       } while ((tout || A.rapide) && ++tours < 200);
     };
+    /* ce qui pousse dans ce rectangle se sème à nouveau : le plan d’un aéroport vient d’y changer */
+    api.refaire = function (xa, za, xb, zb) { for (var k in actifs) { var c = actifs[k]; if (c.x < xb && c.x + TC > xa && c.z < zb && c.z + TC > za) { c.m.visible = false; libres.push(c); delete actifs[k]; nb--; } } };
     var resA = { type: 'arbre', haut: 0 };
     api.obstacle = function (x, y, z, r) {
-      var c = actifs[Math.floor((z - Z.z0) / TC) * 512 + Math.floor((x - Z.x0) / TC)], i, a, lx, lz, dx, dz, t, y0, sp, rc;
+      var c = actifs[cleDe(Math.floor((x - Z.x0) / TC), Math.floor((z - Z.z0) / TC))], i, a, lx, lz, dx, dz, t, y0, sp, rc;
       if (!c) return null;
       a = c.a; lx = (x - c.x) * 64; lz = (z - c.z) * 64; rc = (r + 6) * 64;
       for (i = 0; i < c.n * 4; i += 4) {
@@ -963,27 +1098,45 @@
       }
       return null;
     };
-    api.octets = function () { return (nb + libres.length) * CAP * 12; };
+    api.octets = function () { return (nb + libres.length) * CAP * (A.europe ? 16 : 12); };
     api.detruire = function () { var k; for (k in actifs) actifs[k].m.geometry.dispose(); libres.forEach(function (c) { c.m.geometry.dispose(); }); base.dispose(); photo.detruire(); };
     api.morceaux = function (xa, za, xb, zb, f) { var k, c; for (k in actifs) { c = actifs[k]; if (c.n && c.x < xb && c.x + TC > xa && c.z < zb && c.z + TC > za) f(c.m.geometry, c.x, c.z); } };
     api.uArb = uArb; api.tex = tex;
+    /* les photos de la zone dont les carrés d’ici ont besoin : on les demande, et on les attend */
+    api.attendre = function () {
+      var R = uArb.value + TC, x, z; if (A.eveil) for (x = -R; x <= R; x += TC) for (z = -R; z <= R; z += TC) photo.pret(A.cam.x + x, A.cam.z + z);
+      return Promise.all(photo.attente);
+    };
+    api.deplacer = function (dx, dz) {
+      function recule(c) { c.x -= dx; c.z -= dz; c.m.matrix.elements[12] -= dx; c.m.matrix.elements[14] -= dz; c.m.matrixWorldNeedsUpdate = true; }
+      for (var k in actifs) recule(actifs[k]);
+      if (ch.k >= 0) { ox -= dx; oz -= dz; cour.x = ox; cour.z = oz; }                    // le carré en train d’être semé
+    };
     return api;
   }
 
   /* sol lu par la carte graphique : altitude exacte (mêmes triangles que le terrain) et part de soleil laissée par le relief
      et les nuages ; sert à draper cercles, taches et ombres. Sans les textures du monde : tout est à plat. */
+  var ALT_SOL = ['uniform highp sampler2D uHaut; uniform vec4 uGrille;',
+    'float altSol(vec2 q, float defaut) { vec2 g = clamp((q - mZone.xy) / uGrille.z, vec2(0.), uGrille.xy - .001), f = fract(g); ivec2 i = ivec2(g); float a = texelFetch(uHaut, i, 0).r, b = texelFetch(uHaut, i + ivec2(1, 0), 0).r, c = texelFetch(uHaut, i + ivec2(0, 1), 0).r, e = texelFetch(uHaut, i + ivec2(1, 1), 0).r;',
+    '  float h = f.x > f.y ? a + (b - a) * f.x + (e - b) * f.y : a + (e - c) * f.x + (c - a) * f.y; return max(h, 0.); }'].join('\n');
   function solGL(A) {
     if (A.glSol) return A.glSol;
     var um = A.monde.uniformes || {}, g = A.monde.glsl, src, u = {}, k;
     if (um.uHaut && um.uGrille && um.mZone) {
-      src = (g && g.ombre ? g.ombreUniformes : 'uniform vec4 mZone;') + '\n' + ['uniform highp sampler2D uHaut; uniform vec4 uGrille;',
-        'float altSol(vec2 q, float defaut) { vec2 g = clamp((q - mZone.xy) / uGrille.z, vec2(0.), uGrille.xy - .001), f = fract(g); ivec2 i = ivec2(g); float a = texelFetch(uHaut, i, 0).r, b = texelFetch(uHaut, i + ivec2(1, 0), 0).r, c = texelFetch(uHaut, i + ivec2(0, 1), 0).r, e = texelFetch(uHaut, i + ivec2(1, 1), 0).r;',
-        '  float h = f.x > f.y ? a + (b - a) * f.x + (e - b) * f.y : a + (e - c) * f.x + (c - a) * f.y; return max(h, 0.); }'].join('\n') + '\n' +
+      src = (g && g.ombre ? g.ombreUniformes : 'uniform vec4 mZone;') + '\n' + ALT_SOL + '\n' +
         (g && g.ombre ? g.ombre + '\nfloat soleilRestant(vec3 p) { return mOmbreRelief(p) * mOmbreNuages(p); }' : 'float soleilRestant(vec3 p) { return 1.; }');
       for (k in um) if (src.indexOf(k) >= 0) u[k] = um[k];
       A.drape = true;
     } else src = 'float altSol(vec2 q, float defaut) { return defaut; } float soleilRestant(vec3 p) { return 1.; }';
     return (A.glSol = { src: src, u: u });
+  }
+
+  /* altSol seule, pour les sommets d’un matériau que le monde habille (mZone y est déjà déclarée, avec les ombres) */
+  function altSolGL(A) {
+    var um = A.monde.uniformes || {}, g = A.monde.glsl; solGL(A);
+    if (!A.drape) return { src: 'float altSol(vec2 q, float defaut) { return defaut; }', u: {} };
+    return { src: (g && g.ombre && A.monde.habiller ? '' : 'uniform vec4 mZone;\n') + ALT_SOL, u: { uHaut: um.uHaut, uGrille: um.uGrille, mZone: um.mZone } };
   }
 
   /* ================================================================== ombres portées sur le sol
@@ -1013,14 +1166,16 @@
     /* un arbre : l’ombre de sa couronne, celle de son tronc, et le sombre qu’il garde à son pied */
     var mA = mat(['attribute vec4 iA; attribute vec4 iB; varying vec4 vK; flat varying vec4 vE;',
       'const vec3 F[8] = vec3[8](vec3(.42, .84, .10), vec3(.27, .62, .34), vec3(.42, .55, .42), vec3(.36, .58, .40), vec3(.40, .55, .40), vec3(.095, .52, .47), vec3(.24, .90, .10), vec3(.17, .50, .46));',
-      'void main() { float T = iA.w / 256.; vec3 f = F[int(floor(iB.w / 16.) + .5)]; vec2 s = fuite() * T; float lg = max(length(s), .01); vec2 u = s / lg, v = vec2(-u.y, u.x); float w = f.x * T;',
+      /* en Europe, bien des arbres sont seuls sur un champ clair : l’ombre rapetisse avec l’arbre qui s’efface au loin (ARBRE_VN) */
+      A.europe ? 'uniform float uArb; float taille(float T) { vec3 b = vec3(modelMatrix[3].x + iA.x / 64., iA.z * .125, modelMatrix[3].z + iA.y / 64.); return T * (1. - smoothstep(.78, 1., distance(dCam, b) / (uArb * (.60 + .40 * fract(iA.x * .0137 + iA.y * .0071)) * (.45 + .55 * smoothstep(2., 9., T))))); }' : 'float taille(float T) { return T; }',
+      'void main() { float T = taille(iA.w / 256.); vec3 f = F[int(floor(iB.w / 16.) + .5)]; vec2 s = fuite() * T; float lg = max(length(s), .01); vec2 u = s / lg, v = vec2(-u.y, u.x); float w = f.x * T;',
       '  vec2 q = vec2(mix(-w, lg * (f.y + f.z) + w, position.y + .5), position.x * 2. * w); vK = vec4(q, lg, w); vE = vec4(f.y * lg, f.z * lg * .8 + w, T, f.x); surCarte(modelMatrix[3].xz + iA.xy / 64. + u * q.x + v * q.y); }'].join('\n'),
       ['varying vec4 vK; flat varying vec4 vE; void main() { float r = length(vec2((vK.x - vE.x) / vE.y, vK.y / vK.w)), v = .85 * smoothstep(1., .72, r); if (vK.x > 0. && vK.x < vE.x) v = max(v, .8 * (1. - smoothstep(.02 * vE.z, .05 * vE.z, abs(vK.y))));',
-        '  v = max(v, .5 * smoothstep(1., .2, length(vK.xy) / vK.w)); gl_FragColor = vec4(v, 0., 0., 1.); }'].join('\n'), {});
+        '  v = max(v, .5 * smoothstep(1., .2, length(vK.xy) / vK.w)); gl_FragColor = vec4(v, 0., 0., 1.); }'].join('\n'), A.europe && A.arbres ? { uArb: A.arbres.uArb } : {});
     /* maquettes : leurs propres triangles, couchés au sol dans le sens du soleil */
-    var mI = mat('attribute vec4 iP; attribute vec4 iE; void main() { vec3 q = position * iE.x; float c = cos(iP.w), s = sin(iP.w); surCarte(iP.xz + vec2(q.x * c - q.z * s, q.x * s + q.z * c) + fuite() * q.y); }', 'void main() { gl_FragColor = vec4(.96, 0., 0., 1.); }', {});
-    var mS = mat(sg.src + '\nvoid main() { surCarte(position.xz + fuite() * max(position.y - altSol(position.xz, position.y), 0.)); }', 'void main() { gl_FragColor = vec4(.96, 0., 0., 1.); }', sg.u);
-    var pool = [], np = 0;
+    var mI = mat('attribute vec4 iP; attribute vec4 iE; void main() { vec3 q = position * iE.x; float c = cos(iP.w), s = sin(iP.w); surCarte(modelMatrix[3].xz + iP.xz + vec2(q.x * c - q.z * s, q.x * s + q.z * c) + fuite() * q.y); }', 'void main() { gl_FragColor = vec4(.96, 0., 0., 1.); }', {});
+    var mS = mat(sg.src + '\nvoid main() { vec2 q = position.xz + modelMatrix[3].xz; surCarte(q + fuite() * max(position.y - altSol(q, position.y), 0.)); }', 'void main() { gl_FragColor = vec4(.96, 0., 0., 1.); }', sg.u);
+    var pool = [], np = 0, nDessin = 0;
     function poser(g, m, x, z) { var o = pool[np]; if (!o) { o = pool[np] = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; sc.add(o); } o.geometry = g; o.material = m; o.matrix.elements[12] = x; o.matrix.elements[14] = z; o.matrixWorldNeedsUpdate = true; o.visible = true; np++; return o; }
     var gB2 = new Map();                                                    // géométries dérivées des carrés de bâtiments (mêmes instances)
 
@@ -1039,13 +1194,16 @@
     var faitX = 1e9, faitZ = 1e9, lx = 9, lz = 9, ly = 9, attente = 0, semis = -1, nouveau = 0, vieux = { value: 0 };
     void vieux;
     function dessiner(x, z) {
-      np = 0; uC.value.x = x; uC.value.y = z; var R = COTE / 2 + 60, o, k;
+      np = 0; nDessin++; uC.value.x = x; uC.value.y = z; var R = COTE / 2 + 60, o, k;
       if (A.bati) A.bati.carres(x - R, z - R, x + R, z + R, function (g, gx, gz, nb) {
         var h = gB2.get(g), kk; if (!h) { h = new THREE.InstancedBufferGeometry(); for (kk in gB.attributes) h.setAttribute(kk, gB.attributes[kk]); h.setIndex(gB.index); ['iA', 'iB', 'iC'].forEach(function (n) { h.setAttribute(n, g.attributes[n]); }); gB2.set(g, h); }
-        h.instanceCount = nb; poser(h, mB, gx, gz);
+        h.instanceCount = nb; h.vu = nDessin; poser(h, mB, gx, gz);
       });
+      if (A.europe) gB2.forEach(function (h, g) { if (nDessin - h.vu < 12) return; for (var kk in h.attributes) h.deleteAttribute(kk); h.setIndex(null); h.dispose(); gB2.delete(g); });      // ses sommets et ses instances sont à d’autres
       if (A.arbres) A.arbres.morceaux(x - R, z - R, x + R, z + R, function (g, gx, gz) { poser(g, mA, gx, gz); });
-      if (A.aero) A.aero.ombres(x, z, R, function (g, inst) { poser(g, inst ? mI : mS, 0, 0); });
+      if (A.aero && A.eveil) A.aero.ombres(x, z, R, function (g, inst) { poser(g, inst ? mI : mS, 0, 0); });
+      if (A.terrains) A.terrains.ombres(x, z, R, function (g, inst, gx, gz) { poser(g, inst ? mI : mS, gx, gz); });
+      if (A.quartiers && A.quartiers.ombres) A.quartiers.ombres(x, z, R, function (g, inst, gx, gz) { poser(g, inst ? mI : mS, gx, gz); });
       for (k = np; k < pool.length; k++) pool[k].visible = false;
       photographier(A, sc, cam, [cible], rien);
     }
@@ -1055,11 +1213,12 @@
       sol = (.21 * S.r + .72 * S.g + .07 * S.b) * Math.max(L.y, 0); ciel = .21 * C.r + .72 * C.g + .07 * C.b; uD.uPart.value = .92 * sol / (sol + ciel + 1e-4) * lisse(.05, .16, L.y);
       uC.value.w = lisse(1500, 1000, h); drap.visible = uC.value.w > .01 && uD.uPart.value > .04; if (!drap.visible) return;
       x = Math.round((c.x + fx / n * COTE * .30 - A.zone.x0) / 32) * 32 + A.zone.x0; z = Math.round((c.z + fz / n * COTE * .30 - A.zone.z0) / 32) * 32 + A.zone.z0;
-      attente -= dt; if (A.arbres && A.arbres.semis !== semis) { nouveau = 1; semis = A.arbres.semis; }
+      attente -= dt; var pose = (A.arbres ? A.arbres.semis : 0) + (A.quartiers && A.quartiers.semis || 0); if (pose !== semis) { nouveau = 1; semis = pose; }
       bouge = Math.abs(x - faitX) + Math.abs(z - faitZ) > 110; if (Math.abs(L.x - lx) + Math.abs(L.z - lz) + Math.abs(L.y - ly) > .012) nouveau = 1;
       if (tout || bouge && attente < .35 || nouveau && (attente <= 0 || A.rapide)) { faitX = x; faitZ = z; lx = L.x; ly = L.y; lz = L.z; nouveau = 0; attente = .5; dessiner(x, z); }
     };
     api.octets = function () { return RES * RES * 1.33; };
+    api.deplacer = function (dx, dz) { faitX -= dx; faitZ -= dz; uC.value.x -= dx; uC.value.y -= dz; };
     api.detruire = function () { gB.dispose(); gM.dispose(); gB2.forEach(function (g) { g.dispose(); }); gB2.clear(); };
     return api;
   }
@@ -1183,7 +1342,7 @@
     '  vec2 u = p / t; if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) return 0.;',
     '  return textureGrad(uChif, vec2((q + .12 + u.x * .76) / 12., .06 + u.y * .88), dx / t * vec2(.76 / 12., .88), dy / t * vec2(.76 / 12., .88)).r; }'
   ].join('\n');
-  var PISTE_FC = [
+  var PISTE_BITUME = [
     'float mouil = uMouille, flaque = 0.; { float L = vDim.x, W = vDim.y, s = vST.x, t = vST.y; vec2 f = fwidth(vST); float cote = step(L * .5, s), s1 = mix(s, L - s, cote), t1 = mix(t, -t, cote), av = mix(vDim.z, vDim.w, cote), at = abs(t);',
     '  vec2 dx = dFdx(vec2(t1, s1)), dy = dFdy(vec2(t1, s1)); float fs = f.x, ft = f.y, fm = max(fs, ft);',
     /* bitume : bandes de pose de teintes différentes, joints, reprises, fissures colmatées ; de tout près, le gravillon */
@@ -1193,7 +1352,9 @@
     '  float pres = 1. - smoothstep(.02, .16, fm); if (pres > 0.) {',
     '    float fi = abs(dBruit(vec2(s / 13., t / 4.2) + 31.) - .5), fj = abs(dBruit(vec2(s / 3.6, t / 9.) + 71.) - .5); c = mix(c, vec3(.045, .043, .042), pres * .75 * max(smoothstep(.0042 + fm * .06, .0012, fi), .6 * smoothstep(.0050 + fm * .06, .0015, fj)) * smoothstep(.35, .6, b2));',
     '    float g1 = dBruit(vST * 13.), g2 = dBruit(vST * 4.1 + 5.); c *= 1. + pres * (.42 * (g1 - .5) + .30 * (g2 - .5));',
-    '    float tp = 1. - smoothstep(.004, .022, fm); if (tp > 0.) { vec2 pg = mat2(.8, .6, -.6, .8) * vST; float gr = dBruit(pg * 41.), gs = dBruit(pg * 97. + 3.), gt = dBruit(vST * 23. + 9.); c *= 1. + tp * (.60 * (gs - .5) + .85 * smoothstep(.68, .90, gr) - .55 * smoothstep(.34, .12, gt)); } }',
+    '    float tp = 1. - smoothstep(.004, .022, fm); if (tp > 0.) { vec2 pg = mat2(.8, .6, -.6, .8) * vST; float gr = dBruit(pg * 41.), gs = dBruit(pg * 97. + 3.), gt = dBruit(vST * 23. + 9.); c *= 1. + tp * (.60 * (gs - .5) + .85 * smoothstep(.68, .90, gr) - .55 * smoothstep(.34, .12, gt)); } }'
+  ].join('\n');
+  var PISTE_FC = [PISTE_BITUME,
     '  float cible = L >= 2400. ? 400. : L >= 1200. ? 300. : L >= 800. ? 250. : 150.;',
     /* gomme : des milliers de touchers superposés, chacun une trace fine et longue */
     '  float go = exp(-pow((s1 - cible * .95) / (cible * .62), 2.)) + .35 * exp(-pow((s1 - cible * 1.8) / (cible * 1.1), 2.));',
@@ -1252,10 +1413,10 @@
     '  diffuseColor.a = (1. - smoothstep(W * .5 - 1., W * .5 + 7., at + 5. * (n1 - .5) + 2. * (n2 - .5))) * smoothstep(0., 22., bout + 10. * (n2 - .5)); }'
   ].join('\n');
 
-  /* chiffres de piste, tracés à la main (aucune police) : 0-9, L, R */
-  function textureChiffres(A) {
-    var c = document.createElement('canvas'), x, i, E = 30;
-    c.width = 1536; c.height = 256; x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1536, 256); x.strokeStyle = '#fff'; x.lineWidth = E; x.lineJoin = 'miter'; x.lineCap = 'butt';
+  /* chiffres de piste, tracés à la main (aucune police) : 0-9, L, R ; et C, W si l’on demande quatorze cases */
+  function textureChiffres(A, cases) {
+    var c = document.createElement('canvas'), x, i, E = 30; cases = cases || 12;
+    c.width = cases * 128; c.height = 256; x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, cases * 128, 256); x.strokeStyle = '#fff'; x.lineWidth = E; x.lineJoin = 'miter'; x.lineCap = 'butt';
     /* boîte utile de chaque case : x 15…113, y 15…241 */
     function t(k, f) { x.save(); x.translate(k * 128, 0); x.beginPath(); f(); x.stroke(); x.restore(); }
     var g = 30, d = 98, h = 30, b = 226, m = 124;
@@ -1272,18 +1433,48 @@
     t(9, function () { x.moveTo(g, 182); x.quadraticCurveTo(g, b, 64, b); x.quadraticCurveTo(d, b, d, 166); x.lineTo(d, 84); x.quadraticCurveTo(d, h, 64, h); x.quadraticCurveTo(g, h, g, 86); x.quadraticCurveTo(g, 140, 64, 140); x.quadraticCurveTo(d, 140, d, 96); });
     t(10, function () { x.moveTo(34, 15); x.lineTo(34, b); x.lineTo(113, b); });
     t(11, function () { x.moveTo(32, 241); x.lineTo(32, h); x.lineTo(64, h); x.quadraticCurveTo(d, h, d, 82); x.quadraticCurveTo(d, 134, 64, 134); x.lineTo(32, 134); x.moveTo(62, 134); x.lineTo(100, 241); });
+    if (cases > 12) {
+      t(12, function () { x.moveTo(d, 80); x.quadraticCurveTo(d, h, 64, h); x.quadraticCurveTo(g, h, g, 82); x.lineTo(g, 174); x.quadraticCurveTo(g, b, 64, b); x.quadraticCurveTo(d, b, d, 176); });
+      x.lineWidth = 21; t(13, function () { x.moveTo(24, 15); x.lineTo(42, 226); x.lineTo(64, 90); x.lineTo(86, 226); x.lineTo(104, 15); }); x.lineWidth = E;
+    }
     var T = new A.THREE.CanvasTexture(c); T.generateMipmaps = true; T.minFilter = A.THREE.LinearMipmapLinearFilter; T.anisotropy = 8; T.colorSpace = A.THREE.NoColorSpace; return A.garder(T);
   }
 
+  /* seuils décalés des pistes de la zone : mètres de chaussée avant chaque seuil */
+  var AVANT = { 'cannes-17': [123, 350] };
+  /* tour de contrôle : fût évasé, vigie vitrée, toit plat, antennes ; dessinée dans la maquette m */
+  function tourDeControle(m, x, y, z, H, cap) {
+    m.poser(x, y, z, cap);
+    m.boite(0, 0, 9, 22, 6.5, 14, '#d9d4c8', 0, '#a8a59c'); m.boite(0, 2.6, 16.05, 20, 1.6, .1, '#27323c', .5);
+    m.tour(0, 0, 0, [[0, 3.6], [H * .3, 3.0], [H * .72, 2.9], [H * .80, 4.6], [H * .84, 5.4]], 12, 'y', '#e6e2d8');
+    m.tour(0, 0, 0, [[H * .84, 5.4, '#b7b9ba'], [H * .87, 5.6, '#b7b9ba'], [H * .87, 4.9, '#1d2c38', .07], [H * .97, 5.7, '#2b4252', .05], [H * .97, 6.3, '#e6e2d8'], [H, 6.3, '#e6e2d8'], [H, .3, '#c9c9c4']], 12, 'y', '#e6e2d8');
+    m.boite(1.5, H, 0, .18, 6, .18, '#d8d8d8'); m.boite(-1.4, H, 1, .14, 4.2, .14, '#d8d8d8'); m.tour(-.2, H, -1.6, [[0, .9], [1.2, .9], [1.7, .2]], 8, 'y', '#f4f4f4');
+  }
+  /* manche à air : mât fixe, manche orienté et tendu par le vent (dans le nuanceur) ; une instance par manche, iP : x, y, z, hauteur du mât ; uV : direction du vent et sa force */
+  function mancheAAir(A) {
+    var THREE = A.THREE, mm = new Maq(), i2; mm.boite(0, 0, 0, .16, 1, .16, '#e8e8e8');
+    for (i2 = 0; i2 < 5; i2++) mm.tour(0, 0, 0, [[i2 / 5, .5 - i2 * .055], [(i2 + 1) / 5, .5 - (i2 + 1) * .055]], 8, 'z', i2 % 2 ? '#f4f4f4' : '#e4401f');
+    for (i2 = 0; i2 < mm.k; i2++) mm.c[i2 * 4 + 3] = i2 < 20 ? 0 : .35;
+    var gm = mm.geometrie(A), uV = { value: new THREE.Vector3(1, 0, .5) };
+    var am = new Float32Array(mm.k); for (i2 = 20; i2 < mm.k; i2++) am[i2] = 1; gm.setAttribute('aMan', new THREE.BufferAttribute(am, 1));
+    var matM = A.materiau(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { cle: 'manche', u: { uV: uV }, vs: 'attribute vec4 aCo; attribute float aMan; attribute vec4 iP; varying vec4 vCo; uniform vec3 uV; vec3 mPos;',
+      vn: ['{ vCo = aCo; float H = iP.w; vec3 q = position; if (aMan < .5) { mPos = iP.xyz + vec3(q.x, q.y * H, q.z); } else {',
+        '  float te = clamp(uV.z / 7., .12, 1.), l = q.z * 3.6, o = sin(dTemps * (3. + uV.z * .5) - q.z * 4. + iP.x) * .10 * q.z, chute = mix(1.35, .12, te) * q.z; vec2 v = uV.xy; vec2 w = vec2(-v.y, v.x);',
+        '  mPos = iP.xyz + vec3(v.x * l * cos(chute) + w.x * (q.x + o * 3.), H - .3 - l * sin(chute) * .85 + q.y * (.6 + .4 * te), v.y * l * cos(chute) + w.y * (q.x + o * 3.));',
+        '  objectNormal = normalize(vec3(w.x * normal.x, normal.y, w.y * normal.x)); } }'].join('\n'),
+      vp: 'transformed = mPos;', fs: 'varying vec4 vCo;', fc: 'diffuseColor.rgb = vCo.rgb;', fe: 'totalEmissiveRadiance += vCo.rgb * vCo.a * dNuit;' });
+    return { base: gm, mat: matM, uV: uV };
+  }
+
   function Aeroports(A, d) {
-    var THREE = A.THREE, M = A.monde, api = {}, dur = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 }, herbe = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 };
-    var feux = { p: [], c: [], d: [] }, statique = new Maq(), manches = [], obst = [], AVANT = { 'cannes-17': [123, 350] };
+    var THREE = A.THREE, M = A.mondeZone, PISTES = A.pistesZone, api = {}, dur = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 }, herbe = { p: [], st: [], di: [], nu: [], dr: [], ix: [], n: 0 };
+    var feux = { p: [], c: [], d: [] }, statique = new Maq(), manches = [], obst = [];
     var BLANC = [1, .90, .72], VERT = [.25, 1, .45], ROUGE = [1, .16, .10], BLEU = [.20, .38, 1];
     /* genres : 0 fixe visible de partout ; 1 dirigé (dx, dz : vers où il éclaire) ; 2 PAPI (phase = angle en degrés) ; 3 éclat (phase) ; 4 obstacle clignotant */
     function feu(x, y, z, c, t, genre, dx, dz, phase) { feux.p.push(x, y, z); feux.c.push(c[0], c[1], c[2], t); feux.d.push(dx || 0, dz || 0, genre || 0, phase || 0); }
     function codeNum(n) { var m = /^(\d+)([LCR]?)$/.exec(n) || [0, '0', '']; return [+m[1], m[2] === 'L' ? 1 : m[2] === 'R' ? 2 : 0]; }
 
-    A.pistes.forEach(function (p) {
+    PISTES.forEach(function (p) {
       var dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, L = Math.sqrt(dx * dx + dz * dz), W = p.largeur, av = p.avant || AVANT[p.id] || [0, 0], h = p.surface === 'herbe', G = h ? herbe : dur, i, j, s, t, n, k, y;
       dx /= L; dz /= L;
       var rx = -dz, rz = dx, demi = W / 2 + (h ? 9 : W > 30 ? 13.5 : 7), s0 = -av[0] - (h ? 25 : 6), s1 = L + av[1] + (h ? 25 : 6);
@@ -1311,9 +1502,9 @@
         for (i = 0, n = Math.round(W / 3); i <= n; i++) { k = P(S - dir * 1.5, -W / 2 + i * W / n); feu(k[0], k[1] + .3, k[2], VERT, .42, 1, -dx * dir, -dz * dir); }
         for (i = 0, n = Math.round(W / 7); i <= n; i++) { k = P(S - dir * (av[e] || 0) - dir * 2.5, -W / 2 + i * W / n); feu(k[0], k[1] + .3, k[2], ROUGE, .40, 1, dx * dir, dz * dir); }
         if (!grand) continue;
-        /* PAPI, à gauche de la piste ; le boîtier le plus proche de la piste est réglé le plus haut */
+        /* PAPI, à gauche de la piste ; le boîtier le plus proche de la piste est réglé le plus haut. En Europe, decor-aeroports.js le pose au point visé de l’avion */
         var sp = L >= 2400 ? 400 : L >= 1000 ? 290 : 200, pente = p.papi ? p.papi[e] : 3;
-        for (i = 0; i < 4; i++) {
+        if (!A.europe || !(GG.sim.decorAeroports || {}).creer) for (i = 0; i < 4; i++) {
           k = P(S + dir * sp, -dir * (W / 2 + 15 + i * 9)); y = Math.max(k[1], M.hauteur(k[0], k[2])); feu(k[0], y + .9, k[2], [-rx * dir * (i - 1.5) * 9, 0, -rz * dir * (i - 1.5) * 9], .95, 2, -dx * dir, -dz * dir, pente + [.5, .17, -.17, -.5][i]);
           statique.poser(k[0], y, k[2], p.cap); statique.boite(0, .35, 0, 1.6, .7, 1.1, '#e8892b');
         }
@@ -1328,72 +1519,53 @@
         }
         if (!longue) for (j = -1; j <= 1; j += 2) { k = P(S, j * (W / 2 + 9)); feu(k[0], k[1] + .8, k[2], [.9, .95, 1], .9, 3, -dx * dir, -dz * dir, 0); }
         /* manche à air et panneaux près du seuil */
-        k = P(S + dir * 230, dir * (W / 2 + 62)); if (M.distRivage(k[0], k[2]) > 12 && !A.piste(k[0], k[2], 25, 0)) manches.push(k[0], M.hauteur(k[0], k[2]), k[2], 7);
-        for (i = 0; i < 3; i++) { k = P(S + dir * (20 + i * (L > 2000 ? 620 : 330)), -dir * (W / 2 + 26)); if (M.distRivage(k[0], k[2]) > 6 && !A.piste(k[0], k[2], 6, 0)) { statique.poser(k[0], M.hauteur(k[0], k[2]), k[2], p.cap); statique.boite(0, .3, 0, 3.4, 1.2, .3, '#1c1d1f'); [1, -1].forEach(function (f) { function pan(a, b, c, e, z, co) { statique.face([a * f, b, z * f], [c * f, b, z * f], [c * f, e, z * f], [a * f, e, z * f], co, .45); } pan(-1.6, .4, 1.6, 1.4, .17, i ? '#d9ac25' : '#a8221a'); pan(-1.1, .65, -.45, 1.15, .18, i ? '#17181a' : '#f2f2f0'); pan(-.2, .65, .5, 1.15, .18, i ? '#17181a' : '#f2f2f0'); pan(.75, .65, 1.1, 1.15, .18, i ? '#17181a' : '#f2f2f0'); }); } }
+        k = P(S + dir * 230, dir * (W / 2 + 62)); if (M.distRivage(k[0], k[2]) > 12 && !A.piste(k[0], k[2], 25, 0, PISTES)) manches.push(k[0], M.hauteur(k[0], k[2]), k[2], 7);
+        for (i = 0; i < 3; i++) { k = P(S + dir * (20 + i * (L > 2000 ? 620 : 330)), -dir * (W / 2 + 26)); if (M.distRivage(k[0], k[2]) > 6 && !A.piste(k[0], k[2], 6, 0, PISTES)) { statique.poser(k[0], M.hauteur(k[0], k[2]), k[2], p.cap); statique.boite(0, .3, 0, 3.4, 1.2, .3, '#1c1d1f'); [1, -1].forEach(function (f) { function pan(a, b, c, e, z, co) { statique.face([a * f, b, z * f], [c * f, b, z * f], [c * f, e, z * f], [a * f, e, z * f], co, .45); } pan(-1.6, .4, 1.6, 1.4, .17, i ? '#d9ac25' : '#a8221a'); pan(-1.1, .65, -.45, 1.15, .18, i ? '#17181a' : '#f2f2f0'); pan(-.2, .65, .5, 1.15, .18, i ? '#17181a' : '#f2f2f0'); pan(.75, .65, 1.1, 1.15, .18, i ? '#17181a' : '#f2f2f0'); }); } }
       }
       /* feux bleus de la voie de circulation parallèle */
       var cote = p.id === 'nice-04l' ? -1 : p.id === 'cannes-17' ? 1 : 0, ec = p.id === 'nice-04l' ? 182 : 118;
       if (cote) for (s = 20; s < L; s += 45) for (j = -1; j <= 1; j += 2) { k = P(s, -cote * (ec + j * 12)); if (M.distRivage(k[0], k[2]) > 8) feu(k[0], M.hauteur(k[0], k[2]) + .35, k[2], BLEU, .26); }
     });
 
-    /* tours de contrôle : fût évasé, vigie vitrée, toit plat, antennes */
-    function tourDeControle(x, z, H, cap) {
-      var y = M.hauteur(x, z) - .5; statique.poser(x, y, z, cap);
-      statique.boite(0, 0, 9, 22, 6.5, 14, '#d9d4c8', 0, '#a8a59c'); statique.boite(0, 2.6, 16.05, 20, 1.6, .1, '#27323c', .5);
-      statique.tour(0, 0, 0, [[0, 3.6], [H * .3, 3.0], [H * .72, 2.9], [H * .80, 4.6], [H * .84, 5.4]], 12, 'y', '#e6e2d8');
-      statique.tour(0, 0, 0, [[H * .84, 5.4, '#b7b9ba'], [H * .87, 5.6, '#b7b9ba'], [H * .87, 4.9, '#1d2c38', .07], [H * .97, 5.7, '#2b4252', .05], [H * .97, 6.3, '#e6e2d8'], [H, 6.3, '#e6e2d8'], [H, .3, '#c9c9c4']], 12, 'y', '#e6e2d8');
-      statique.boite(1.5, H, 0, .18, 6, .18, '#d8d8d8'); statique.boite(-1.4, H, 1, .14, 4.2, .14, '#d8d8d8'); statique.tour(-.2, H, -1.6, [[0, .9], [1.2, .9], [1.7, .2]], 8, 'y', '#f4f4f4');
-      feu(x, y + H + 6.4, z, ROUGE, .9, 4, 0, 0, 0); obst.push([x, y, z, 6.4, H + 2]);
-    }
-    if (A.pistes.some(function (p) { return p.aero === 'nice'; })) tourDeControle(826, -187, 42, 42);
-    if (A.pistes.some(function (p) { return p.aero === 'cannes'; })) tourDeControle(-19266, 13166, 26, 80);
+    function tour(x, z, H, cap) { var y = M.hauteur(x, z) - .5; tourDeControle(statique, x, y, z, H, cap); feu(x, y + H + 6.4, z, ROUGE, .9, 4, 0, 0, 0); obst.push([x, y, z, 6.4, H + 2]); }
+    if (PISTES.some(function (p) { return p.aero === 'nice'; })) tour(826, -187, 42, 42);
+    if (PISTES.some(function (p) { return p.aero === 'cannes'; })) tour(-19266, 13166, 26, 80);
 
     /* mâts d’éclairage des aires de trafic : quatre projecteurs, et la nappe de lumière qu’ils posent au sol */
     var MATS = [748, -432, 60, 748, -200, 60, 660, -470, 60, 560, -340, 60, 600, -170, 60, 672, -20, 55, 830, -480, 55, 960, -500, 65, 1080, -560, 60, 1180, -600, 65, 1290, -690, 65, 1370, -760, 65, 1460, -820, 60, 1250, -450, 55, -19235, 13480, 45, -19290, 12960, 45, -19060, 13560, 40, -18950, 13450, 40, -18830, 13320, 40], im, nappes = [];
     for (im = 0; im < MATS.length; im += 3) {
-      if (!A.pistes.some(function (p) { return Math.abs(p.a.x - MATS[im]) < 4000; })) continue; var ym = M.hauteur(MATS[im], MATS[im + 1]), hm = MATS[im + 2] * .38;
+      if (!PISTES.some(function (p) { return Math.abs(p.a.x - MATS[im]) < 4000; })) continue; var ym = M.hauteur(MATS[im], MATS[im + 1]), hm = MATS[im + 2] * .38;
       statique.poser(MATS[im], ym, MATS[im + 1], hache(im, 1) * 90); statique.boite(0, 0, 0, .42, hm, .42, '#a9afb4'); statique.boite(0, hm - .3, 0, 3.6, .5, .5, '#8d9398');
       feu(MATS[im] - 1.4, ym + hm + .1, MATS[im + 1], [1, .93, .78], 1.2, 0); feu(MATS[im] + 1.4, ym + hm + .1, MATS[im + 1], [1, .93, .78], 1.2, 0); nappes.push([MATS[im], ym, MATS[im + 1], MATS[im + 2] * 1.5]);
     }
     function lien(G) { var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(G.p), 3], ['normal', new Float32Array(G.p.map(function (v, i) { return i % 3 === 1 ? 1 : 0; })), 3], ['aST', new Float32Array(G.st), 2], ['aDim', new Float32Array(G.di), 4], ['aNum', new Float32Array(G.nu), 4], ['aDir', new Float32Array(G.dr), 2]]); g.setIndex(G.ix); g.computeBoundingSphere(); return g; }
     var chif = textureChiffres(A), uMouille = { value: 0 }, UM = M.uniformes || {};
     function matP(fc, cle) {
-      return A.materiau(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), { cle: cle, vs: PISTE_VS, vn: 'vST = aST; vDim = aDim; vNum = aNum; { vec3 e = dCam - position; vCamS = vec3(aST.x + dot(e.xz, aDir), aST.y + dot(e.xz, vec2(-aDir.y, aDir.x)), e.y); }', opt: { colle: .002 }, vz: M.faux ? 'gl_Position = projectionMatrix * vec4(mvPosition.xyz * .998, 1.);' : '', fs: PISTE_FS, fc: fc,
+      /* en Europe, chaque nappe est au pied de son feu : bords tous les 60 m depuis 30 m du seuil, axe tous les 30 m depuis 45 m */
+      if (A.europe) fc = fc.replace(/float m = mod\(s \+ 30\..*/, 'float m = mod(s, 60.) - 30., g = mod(s, 30.) - 15., e = at - W * .5; pEcl = exp(-(m * m) / 60. - e * e / 34.) * .9 * step(0., s) * step(s - m, L) + .2 * exp(-(g * g) / 7. - t * t / 6.) * step(1000., L) * step(30., s) * step(s - g, L - 20.); }');
+      return A.materiau(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), { cle: A.europe ? cle + '-e' : cle, vs: PISTE_VS, vn: 'vST = aST; vDim = aDim; vNum = aNum; { vec3 e = dCam - position; vCamS = vec3(aST.x + dot(e.xz, aDir), aST.y + dot(e.xz, vec2(-aDir.y, aDir.x)), e.y); }', opt: { colle: .002 }, vz: M.faux ? 'gl_Position = projectionMatrix * vec4(mvPosition.xyz * .998, 1.);' : '', fs: PISTE_FS, fc: fc,
         fe: 'totalEmissiveRadiance += vec3(1., .82, .58) * diffuseColor.rgb * pEcl * dNuit * .9;' + (cle === 'piste' ? '\n' + PISTE_FE : ''), u: { uChif: { value: chif }, uMouille: uMouille, uPhare: UM.uPhare || { value: new THREE.Vector4() }, uPhareDir: UM.uPhareDir || { value: new THREE.Vector3(0, 0, -1) } } });
     }
-    if (dur.n) { var m1 = new THREE.Mesh(lien(dur), matP(PISTE_FC, 'piste')); m1.receiveShadow = true; m1.renderOrder = -5; m1.name = 'pistes'; A.ajouter(m1); }
-    if (herbe.n) { var m2 = new THREE.Mesh(lien(herbe), matP(HERBE_FC, 'piste-herbe')); m2.receiveShadow = true; m2.renderOrder = -5; A.ajouter(m2); }
-    var gStat = null; if (statique.k) { var m3 = new THREE.Mesh(statique.geometrie(A), matMaq(A, false)); m3.receiveShadow = m3.castShadow = true; m3.frustumCulled = false; A.ajouter(m3); gStat = m3.geometry; }
+    if (dur.n) { var m1 = new THREE.Mesh(lien(dur), matP(PISTE_FC, 'piste')); m1.receiveShadow = true; m1.renderOrder = -5; m1.name = 'pistes'; A.ajouter(m1, A.azur); }
+    if (herbe.n) { var m2 = new THREE.Mesh(lien(herbe), matP(HERBE_FC, 'piste-herbe')); m2.receiveShadow = true; m2.renderOrder = -5; A.ajouter(m2, A.azur); }
+    var gStat = null; if (statique.k) { var m3 = new THREE.Mesh(statique.geometrie(A), matMaq(A, false)); m3.receiveShadow = m3.castShadow = true; m3.frustumCulled = false; A.ajouter(m3, A.azur); gStat = m3.geometry; }
 
     if (nappes.length) {
       var gn = new THREE.RingGeometry(.001, 1, 28, 6), fn; gn.rotateX(-Math.PI / 2); A.garder(gn);
       fn = new Float32Array(nappes.length * 4); nappes.forEach(function (q, i) { fn.set(q, i * 4); });
       var mn = new THREE.Mesh(A.instances(gn, [['iP', fn, 4, 1]], nappes.length), A.nuanceur({ additif: true, u: solGL(A).u, vs: [solGL(A).src, 'attribute vec4 iP; varying vec2 vQ; varying float vA;', 'void main() { vec3 p = vec3(iP.x + position.x * iP.w, 0., iP.z + position.z * iP.w); p.y = altSol(p.xz, iP.y); vQ = position.xz; vA = mTraverse(p - dCam, dCam.y).g; vec4 m = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * m; vec4 c = projectionMatrix * vec4(m.xyz * .9975, 1.); gl_Position.z = c.z / c.w * gl_Position.w; if (dNuit < .02) gl_Position = vec4(2., 2., 2., 1.); }'].join('\n'),
         fs: 'varying vec2 vQ; varying float vA; void main() { float r = length(vQ), i = pow(max(0., 1. - r), 1.7) * .55; gl_FragColor = vec4(vec3(1., .84, .58) * i * vA * dNuit, 1.); }' }));
-      mn.frustumCulled = false; mn.renderOrder = -4; mn.name = 'nappes'; A.ajouter(mn); api.nappes = mn;
+      mn.frustumCulled = false; mn.renderOrder = -4; mn.name = 'nappes'; A.ajouter(mn, A.azur); api.nappes = mn;
     }
 
     /* avions garés */
     [0, 1].forEach(function (f) {
       var P = [], E = [], i, c, x, z; for (i = 0; i < GARES.length; i += 5) if (GARES[i + 4] === f) { x = GARES[i]; z = GARES[i + 1]; c = coul(DERIVES[Math.floor(hache(x, z) * DERIVES.length)]); P.push(x, M.hauteur(x, z) + .02, z, GARES[i + 2] * RAD); E.push(GARES[i + 3], c[0], c[1], c[2]); if (!f) obst.push([x, M.hauteur(x, z), z, 9 * GARES[i + 3], 7 * GARES[i + 3]]); }
       var g = A.instances(f ? maqLeger(A) : maqLigne(A), [['iP', new Float32Array(P), 4, 1], ['iE', new Float32Array(E), 4, 1]], P.length / 4), m = new THREE.Mesh(g, api.matI || (api.matI = matMaq(A, true)));
-      m.frustumCulled = false; m.receiveShadow = m.castShadow = true; A.ajouter(m); (api.avions = api.avions || []).push(m);
+      m.frustumCulled = false; m.receiveShadow = m.castShadow = true; A.ajouter(m, A.azur); (api.avions = api.avions || []).push(m);
     });
 
-    /* manches à air : mât fixe, manche orienté et tendu par le vent (dans le nuanceur) */
-    var mm = new Maq(), i2; mm.boite(0, 0, 0, .16, 1, .16, '#e8e8e8');
-    for (i2 = 0; i2 < 5; i2++) mm.tour(0, 0, 0, [[i2 / 5, .5 - i2 * .055], [(i2 + 1) / 5, .5 - (i2 + 1) * .055]], 8, 'z', i2 % 2 ? '#f4f4f4' : '#e4401f');
-    for (i2 = 0; i2 < mm.k; i2++) mm.c[i2 * 4 + 3] = i2 < 20 ? 0 : .35;
-    var gm = mm.geometrie(A), pM = new Float32Array(manches), uV = { value: new THREE.Vector3(1, 0, .5) };
-    var am = new Float32Array(mm.k); for (i2 = 20; i2 < mm.k; i2++) am[i2] = 1; gm.setAttribute('aMan', new THREE.BufferAttribute(am, 1));
-    var gmi = A.instances(gm, [['iP', pM, 4, 1]], manches.length / 4);
-    var matM = A.materiau(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), { cle: 'manche', u: { uV: uV }, vs: 'attribute vec4 aCo; attribute float aMan; attribute vec4 iP; varying vec4 vCo; uniform vec3 uV; vec3 mPos;',
-      vn: ['{ vCo = aCo; float H = iP.w; vec3 q = position; if (aMan < .5) { mPos = iP.xyz + vec3(q.x, q.y * H, q.z); } else {',
-        '  float te = clamp(uV.z / 7., .12, 1.), l = q.z * 3.6, o = sin(dTemps * (3. + uV.z * .5) - q.z * 4. + iP.x) * .10 * q.z, chute = mix(1.35, .12, te) * q.z; vec2 v = uV.xy; vec2 w = vec2(-v.y, v.x);',
-        '  mPos = iP.xyz + vec3(v.x * l * cos(chute) + w.x * (q.x + o * 3.), H - .3 - l * sin(chute) * .85 + q.y * (.6 + .4 * te), v.y * l * cos(chute) + w.y * (q.x + o * 3.));',
-        '  objectNormal = normalize(vec3(w.x * normal.x, normal.y, w.y * normal.x)); } }'].join('\n'),
-      vp: 'transformed = mPos;', fs: 'varying vec4 vCo;', fc: 'diffuseColor.rgb = vCo.rgb;', fe: 'totalEmissiveRadiance += vCo.rgb * vCo.a * dNuit;' });
-    var mma = new THREE.Mesh(gmi, matM); mma.frustumCulled = false; if (manches.length) A.ajouter(mma);
+    var ma = mancheAAir(A), uV = ma.uV, mma = new THREE.Mesh(A.instances(ma.base, [['iP', new Float32Array(manches), 4, 1]], manches.length / 4), ma.mat); mma.frustumCulled = false; if (manches.length) A.ajouter(mma, A.azur);
 
     /* tous les feux : un seul nuage de points */
     var gf = new THREE.BufferGeometry(); A.attributs(gf, [['position', new Float32Array(feux.p), 3], ['aL', new Float32Array(feux.c), 4], ['aD', new Float32Array(feux.d), 4]]);
@@ -1404,7 +1576,7 @@
       '  else if (aD.z > 2.5) { float ph = fract(dTemps * 1.6 + aD.w); e = smoothstep(.045, .0, abs(ph - .5) - .02) * smoothstep(.0, .35, or) * mix(1.1, 3.0, dNuit); t *= 1.35; }',
       '  else if (aD.z > 1.5) { p += aL.rgb * clamp(6.5 * dh / (9. * dPx) - 1., 0., 2.6); float a = degrees(atan(d.y, dot(d.xz, aD.xy))); float b = smoothstep(aD.w - .03, aD.w + .03, a); c = mix(vec3(1., .09, .05), vec3(1., .97, .90), b); e = smoothstep(.05, .4, or) * mix(1.6, 2.2, dNuit); }',
       '  else if (aD.z > .5) { e *= smoothstep(.02, .35, or) * 1.25; } }'].join('\n'), uFeu);
-    var mf = new THREE.Points(gf, matF); mf.frustumCulled = false; mf.renderOrder = 6; A.ajouter(mf); api.nFeux = feux.p.length / 3;
+    var mf = new THREE.Points(gf, matF); mf.frustumCulled = false; mf.renderOrder = 6; A.ajouter(mf, A.azur); api.nFeux = feux.p.length / 3;
 
     api.maj = function (dt, camera, premier) {
       var v = A.vent, f = Math.sqrt(v.x * v.x + v.z * v.z);
@@ -1421,7 +1593,7 @@
       var i, o, dx, dz; for (i = 0; i < obst.length; i++) { o = obst[i]; dx = x - o[0]; dz = z - o[2]; if (dx * dx + dz * dz < (o[3] + r) * (o[3] + r) && y - r < o[1] + o[4]) { resT.haut = o[1] + o[4]; return resT; } }
       return null;
     };
-    var centres = A.pistes.map(function (p) { return [(p.a.x + p.b.x) / 2, (p.a.z + p.b.z) / 2, p.longueur || 1500]; });
+    var centres = PISTES.map(function (p) { return [(p.a.x + p.b.x) / 2, (p.a.z + p.b.z) / 2, p.longueur || 1500]; });
     api.ombres = function (x, z, R, f) {
       for (var i = 0, pres = false; i < centres.length; i++) if (Math.abs(centres[i][0] - x) + Math.abs(centres[i][1] - z) < R + centres[i][2] + 1200) pres = true;
       if (!pres) return; if (gStat) f(gStat, false); if (api.avions) for (i = 0; i < api.avions.length; i++) f(api.avions[i].geometry, true);
@@ -1430,9 +1602,12 @@
     return api;
   }
 
+  /* en Europe, on vole au-dessus du couvert et des nuages (rangs 38 à 40) : les lumières du sol se dessinent avant eux, qui les cachent */
+  function rangFeu(A, n) { return A.europe ? n - 25 : n; }
+
   /* ================================================================== lumières de la ville (la nuit) : réverbères, maisons, reflets */
   function Lumieres(A) {
-    var THREE = A.THREE, M = A.monde, Z = A.zone, B = A.donnees.batiments, routes = A.routes, bati = A.bati, T = 8192, nx = Math.ceil(Z.l / T), nz = Math.ceil(Z.h / T), tuiles = [], api = { total: 0 }, refl = [];
+    var THREE = A.THREE, M = A.mondeZone, Z = A.zoneAbs, B = A.donnees.batiments, routes = A.routes, bati = A.batiments, T = 8192, nx = Math.ceil(Z.l / T), nz = Math.ceil(Z.h / T), tuiles = [], api = { total: 0 }, refl = [];
     var mat = A.points('lampes', 'attribute vec4 aL; void feu(out vec3 p, out vec3 c, out float t, out float e) { p = position * .125; c = aL.rgb; t = aL.a * 2.55; e = dNuit; }', {}, true);
     function ville(x, z) { return bati && bati.densite ? bati.densite(x, z) : 0; }
     /* une tuile de 8 km se prépare en 48 pas : 32 bandes de routes, puis 16 carrés de bâtiments */
@@ -1470,7 +1645,7 @@
       var n48 = P.length / 3, g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Uint16Array(P), 3], ['aL', new Uint8Array(C), 4, 0, 1]]);
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(T / 2, (bas + haut) / 2, T / 2), Math.sqrt(T * T / 2 + (haut - bas) * (haut - bas) / 4));
       g.boundingBox = new THREE.Box3(new THREE.Vector3(0, bas, 0), new THREE.Vector3(T, haut, T));
-      var m = new THREE.Points(g, mat); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = 60; m.name = 'lampes'; A.ajouter(m); m.updateMatrixWorld();
+      var m = new THREE.Points(g, mat); m.position.set(ox, 0, oz); m.updateMatrix(); m.matrixAutoUpdate = false; m.renderOrder = rangFeu(A, 60); m.name = 'lampes'; A.ajouter(m, A.azur); m.updateMatrixWorld();
       tuiles[k] = { m: m, n: n48 }; api.total += n48; P.length = C.length = 0;
     }
     /* reflets : rubans posés sur l’eau, étirés vers la caméra, brisés par les vagues */
@@ -1480,7 +1655,7 @@
       for (i = 0; i < n; i++) for (j = 0; j < 4; j++) { a[i * 4 + j] = refl[i * 8 + j]; b[i * 4 + j] = refl[i * 8 + 4 + j]; }
       var base = new THREE.BufferGeometry(); A.attributs(base, [['position', new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3]]); base.setIndex([0, 1, 2, 0, 2, 3]);
       var g = A.instances(base, [['iR', a, 4, 1], ['iC', b, 4, 1]], n);
-      if (mr) { A.groupe.remove(mr); mr.geometry.dispose(); }
+      if (mr) { A.azur.remove(mr); mr.geometry.dispose(); }
       mr = new THREE.Mesh(g, reflets.mat || (reflets.mat = A.nuanceur({ additif: true, side: THREE.DoubleSide,
         vs: ['attribute vec4 iR; attribute vec4 iC; varying vec4 vC; varying vec3 vL;', 'void main() { vec2 v = dCam.xz - iR.xz; float D = length(v), Hc = max(dCam.y, 1.); v /= max(D, .1); vec2 w = vec2(-v.y, v.x);',
           '  float th = Hc / D, a = iR.w * 1.25, l0 = max(a, iR.y / (th + .26)), l1 = min(th > .27 ? iR.y / (th - .25) * 1.6 : 1e4, min(D * .9, 420.)); float ok = step(l0 + 4., l1) * step(D, 5200.) * dNuit;',
@@ -1489,7 +1664,7 @@
           '  gl_Position = ok < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p, 1.); gl_Position.z -= .0012 * gl_Position.w; }'].join('\n'),
         fs: ['varying vec4 vC; varying vec3 vL;', 'void main() { float n = dBruit(vec2(vL.x * 1.3 + vC.a, vL.y * .42 - dTemps * .9)), k = smoothstep(.32, .75, n) * (1. - vL.x * vL.x) * smoothstep(0., .08, vL.z) * pow(1. - vL.z, 1.6);',
           '  gl_FragColor = vec4(vC.rgb * k * .62, 1.); }'].join('\n') })));
-      mr.frustumCulled = false; mr.renderOrder = 58; mr.name = 'reflets'; A.ajouter(mr); nr = refl.length;
+      mr.frustumCulled = false; mr.renderOrder = rangFeu(A, 58); mr.name = 'reflets'; A.ajouter(mr, A.azur); nr = refl.length;
     }
     api.maj = function (dt, camera, tout) {
       var on = A.nuit > .02, k, m = -1, md = 26000, cx, cz, d, dx, dz; api.visible = on;
@@ -1507,13 +1682,14 @@
       if (mr) mr.visible = true;
     };
     api.octets = function () { return api.total * 10; };
+    api.reveiller = function () { api.debut = true; };                       // au retour chez nous : une tuile à la fois, jamais tout d’un coup
     api.detruire = function () { tuiles.forEach(function (t) { if (t && t.m) t.m.geometry.dispose(); }); if (mr) mr.geometry.dispose(); };
     return api;
   }
 
   /* ================================================================== circulation : des voitures qui suivent vraiment les routes */
   function Circulation(A) {
-    var THREE = A.THREE, M = A.monde, R = A.donnees.routes, Z = A.zone, N = A.q.autos, nt = R.nb.length, deb = new Uint32Array(nt + 1), i, api = { total: 0 };
+    var THREE = A.THREE, M = A.mondeZone, R = A.donnees.routes, Z = A.zoneAbs, N = A.q.autos, nt = R.nb.length, deb = new Uint32Array(nt + 1), i, api = { total: 0 };
     for (i = 0; i < nt; i++) deb[i + 1] = deb[i] + R.nb[i];
     /* carrefours : tronçons qui partagent un bout */
     var bouts = {}; function noeud(k) { return R.x[k] * 65536 + R.z[k]; }
@@ -1525,11 +1701,11 @@
     var P = new Float32Array(N * 4), E = new Float32Array(N * 4), Pn = new Float32Array(N * 4), En = new Float32Array(N * 4), RAYON = 3600, tour = 0;
     var COUL = ['#e9e9e6', '#d8d9da', '#8d9196', '#3b3f45', '#17191c', '#7c1f1f', '#27466b', '#c9c2b2'].map(coul);
     var m = new Maq(); m.boite(0, .28, 0, 1.78, .62, 4.2, [1, 1, 1], -1); m.boite(0, .90, .25, 1.55, .52, 2.2, '#1b2126', 0); m.boite(0, 1.42, .25, 1.45, .03, 1.9, [1, 1, 1], -1);
-    var gb = m.geometrie(A), g = A.instances(gb, [['iP', P, 4, 1], ['iE', E, 4, 1]], 0), me = new THREE.Mesh(g, matMaq(A, true, {}, { cle: 'auto' })); me.frustumCulled = false; me.name = 'autos'; A.ajouter(me);
+    var gb = m.geometrie(A), g = A.instances(gb, [['iP', P, 4, 1], ['iE', E, 4, 1]], 0), me = new THREE.Mesh(g, matMaq(A, true, {}, { cle: 'auto' })); me.frustumCulled = false; me.name = 'autos'; A.ajouter(me, A.azur);
     g.attributes.iP.setUsage(THREE.DynamicDrawUsage); g.attributes.iE.setUsage(THREE.DynamicDrawUsage);
     var gn = new THREE.BufferGeometry(); A.attributs(gn, [['position', new Float32Array(N * 3), 3], ['aD', Pn, 4]]); var pos = gn.attributes.position; pos.setUsage(THREE.DynamicDrawUsage); gn.attributes.aD.setUsage(THREE.DynamicDrawUsage);
     var mn = new THREE.Points(gn, A.points('phares', ['attribute vec4 aD; void feu(out vec3 p, out vec3 c, out float t, out float e) { p = position; vec3 d = dCam - p; float o = dot(normalize(d.xz + 1e-3), aD.xy);',
-      '  c = o > 0. ? vec3(1., .95, .84) : vec3(1., .10, .05); t = o > 0. ? .30 + .55 * smoothstep(.55, 1., o) : .30; e = dNuit * (o > 0. ? .95 : .8); }'].join('\n'), {})); mn.frustumCulled = false; mn.renderOrder = 61; mn.name = 'phares'; A.ajouter(mn);
+      '  c = o > 0. ? vec3(1., .95, .84) : vec3(1., .10, .05); t = o > 0. ? .30 + .55 * smoothstep(.55, 1., o) : .30; e = dNuit * (o > 0. ? .95 : .8); }'].join('\n'), {})); mn.frustumCulled = false; mn.renderOrder = rangFeu(A, 61); mn.name = 'phares'; A.ajouter(mn, A.azur);
 
     function naitre(k, loin) {
       var a, r, x, z, c, l, t, e;
@@ -1639,7 +1815,10 @@
 
   /* ================================================================== nuages bas */
   function Nuages(A, d) {
-    var THREE = A.THREE, M = A.monde, UM = M.uniformes || {}, q = A.q, NB = q.nuages, NP = q.bouffees, MAXP = NB * NP + 260, CEL = 8, PORTEE = 17000;
+    var THREE = A.THREE, M = A.monde, UM = M.uniformes || {}, q = A.q, NP = q.bouffees, MAXP = q.nuages * NP + 260, CEL = 8, PORTEE = 17000;
+    /* en Europe, ceux que l’on regarde d’abord, et eux seuls sont dessinés : ils peuvent être bien plus nombreux, un sur chaque ombre ; vus de haut (plongee : 0 à 1), jusqu’à LOIN,
+       et leurs ombres s’arrêtent avec eux */
+    var uPortee = A.europe && UM.mNuagesP, NB = Math.round(q.nuages * (uPortee ? 2.6 : 1)), LOIN = 34000, plongee = 0, portee = PORTEE, manque = 1e9, VP = new THREE.Matrix4();
     A.texNuage = A.texNuage || plancheVolutes(A);
     /* un nuage : cellule, place dans l’espace du bruit des ombres (il suit donc son ombre au sol), forme, bouffées */
     var liste = [], libre = [], parCle = new Map(), i;
@@ -1674,7 +1853,7 @@
       if (!gd) { var a = Math.floor(x * 16), b = Math.floor(z * 16), f = x * 16 - a, h = z * 16 - b; return .25 + .5 * melange(melange(hache(a & 15, b & 15), hache(a + 1 & 15, b & 15), f), melange(hache(a & 15, b + 1 & 15), hache(a + 1 & 15, b + 1 & 15), f), h); }
       x = Math.floor((x - Math.floor(x)) * gn); z = Math.floor((z - Math.floor(z)) * gn); return gd[(z * gn + x) * 4 + 3] / 255;
     }
-    var bord = Math.sqrt(NB / Math.PI) * 9300 / CEL, der = [0, 0], tour = [0, 0], ech = 9300, dec = [0, 0], plein = 0, couv = 0, seuil = .6, sale = true, cx0 = 1e9, cz0 = 1e9;
+    var bord = Math.sqrt(q.nuages / Math.PI) * 9300 / CEL, der = [0, 0], tour = [0, 0], ech = 9300, dec = [0, 0], plein = 0, couv = 0, seuil = .6, sale = true, cx0 = 1e9, cz0 = 1e9;
     function former(n, cx, cz, valeur) {               // dessine le nuage d’une cellule : cœur, couronne, tourelles
       var al = suite((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0), i, r, a, e, p = n.p, bas = A.met.base, s = lisse(seuil - .02, seuil + .22, valeur), R, H, nb;
       R = melange(260, 900, Math.pow(s, .8)) * (.8 + .5 * al()); H = R * melange(.45, 1.05, al() * (.4 + .6 * s)); if (plein > .5) { R = 900 + 420 * al(); H = R * (.22 + .22 * al()); }
@@ -1689,34 +1868,55 @@
         p[i * 6] = (ox * c - oz * si) * R; p[i * 6 + 1] = h * H; p[i * 6 + 2] = (ox * si + oz * c) * R; p[i * 6 + 3] = rr * R; p[i * 6 + 4] = Math.floor(al() * 8) + al() * .999; p[i * 6 + 5] = al();
       }
     }
+    function rendre(i) { var n = liste[i]; n.on = false; parCle.delete(n.cle); libre.push(i); }
+    /* un nuage de cette place dans le bruit est-il hors de la vue, un peu élargie ? */
+    function ailleurs(qx, qz) {
+      var e = VP.elements, x = (qx - dec[0]) * ech, y = A.met.base + 300, z = (qz - dec[1]) * ech, w = e[3] * x + e[7] * y + e[11] * z + e[15], m = 1.25 * w + 1500;
+      return w < 0 || Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > m || Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > m;
+    }
     function recenser(tout) {                            // quelles cellules portent un nuage autour de la caméra ?
-      var pas = 1 / CEL, qx = A.cam.x / ech + dec[0], qz = A.cam.z / ech + dec[1], c0 = Math.floor(qx / pas), c1 = Math.floor(qz / pas), R = Math.ceil(PORTEE / (ech * pas)), r, a, b, k, n, i;
-      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vu = false; } }
-      for (r = 0; r <= R; r++) for (a = -r; a <= r; a++) for (b = -r; b <= r; b += (Math.abs(a) === r ? 1 : 2 * r || 1)) {
-        var x = c0 + a, z = c1 + b, h = hache(x + 5000, z - 3000), jx = x + .2 + .6 * h, jz = z + .2 + .6 * (h * 7.13 % 1), v = champ(jx * pas, jz * pas), actif = couv > .02 && (plein > .5 || v > seuil + .05 * (hache(x, z) - .3));
-        k = (x & 8191) * 8192 + (z & 8191); i = parCle.get(k);
-        if (!actif) continue;
-        if (i !== undefined) { liste[i].vu = true; continue; }
-        if (!libre.length) continue;
+      var pas = 1 / CEL, qx = A.cam.x / ech + dec[0], qz = A.cam.z / ech + dec[1], c0 = Math.floor(qx / pas), c1 = Math.floor(qz / pas), R = Math.ceil((plongee ? LOIN : PORTEE) / (ech * pas)), cachees = [], derriere = [], r, a, b, n, i;
+      function placer(x, z, jx, jz, v, vu) {
+        var k = (x & 8191) * 8192 + (z & 8191), i = parCle.get(k), n;
+        if (i !== undefined) { liste[i].vu = true; return; }
+        if (!libre.length && vu && cachees.length) rendre(cachees.pop());
+        if (!libre.length) { if (vu) manque = Math.min(manque, Math.sqrt(Math.pow(jx * pas - qx, 2) + Math.pow(jz * pas - qz, 2)) * ech); return; }
         i = libre.pop(); n = liste[i]; n.on = true; n.cle = k; n.qx = jx * pas; n.qz = jz * pas; n.vu = true; parCle.set(k, i); former(n, x, z, v); if (tout) n.k = 1;
       }
-      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vise = n.vu ? 1 : 0; if (!n.vu && (n.k <= 0 || n.d > PORTEE)) { n.on = false; parCle.delete(n.cle); libre.push(i); } } }
+      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vu = false; if (uPortee && ailleurs(n.qx, n.qz)) cachees.push(i); } }
+      manque = 1e9;
+      for (r = 0; r <= R; r++) for (a = -r; a <= r; a++) for (b = -r; b <= r; b += (Math.abs(a) === r ? 1 : 2 * r || 1)) {
+        var x = c0 + a, z = c1 + b, h = hache(x + 5000, z - 3000), jx = x + .2 + .6 * h, jz = z + .2 + .6 * (h * 7.13 % 1), v = champ(jx * pas, jz * pas), actif = couv > .02 && (plein > .5 || v > seuil + .05 * (hache(x, z) - .3));
+        if (!actif) continue;
+        if (uPortee && ailleurs(jx * pas, jz * pas)) derriere.push([x, z, jx, jz, v]); else placer(x, z, jx, jz, v, true);
+      }
+      derriere.forEach(function (q) { placer(q[0], q[1], q[2], q[3], q[4], false); });
+      for (i = 0; i < NB; i++) { n = liste[i]; if (n.on) { n.vise = n.vu ? 1 : 0; if (!n.vu && (n.k <= 0 || n.d > portee)) rendre(i); } }
     }
 
-    /* couche continue par temps couvert : un dessous gris et un dessus cotonneux */
+    /* couche continue par temps couvert : un dessous gris et un dessus cotonneux. En Europe, on la voit de 11 000 m : elle va jusqu’à l’horizon et suit la rondeur
+       de la Terre ; ses détails s’effacent quand un point de l’écran en couvre plusieurs, et de longues ondulations (houle) les remplacent à mesure que l’on monte */
     var hz = UM.uHaut && UM.uGrille && UM.mZone, uS = { uAlt: { value: 0 }, uFace: { value: 0 }, uCouv: { value: 0 }, uDerive: { value: new THREE.Vector2() }, uCime: uN.uCime };
     if (hz) { uS.uHaut = UM.uHaut; uS.uGrille = UM.uGrille; uS.mZone = UM.mZone; }
-    var gs = new THREE.RingGeometry(1, 60000, 48, 22), pp = gs.attributes.position, k0; gs.rotateX(-Math.PI / 2);
-    for (k0 = 0; k0 < pp.count; k0++) { var rx = pp.getX(k0), rz = pp.getZ(k0), rr = Math.sqrt(rx * rx + rz * rz), nr = 1 + 60000 * Math.pow(rr / 60000, 3); pp.setX(k0, rx / rr * nr); pp.setZ(k0, rz / rr * nr); }
+    if (A.europe) uS.mCourbe = UM.mCourbe || { value: new THREE.Vector2(40000, 0) };
+    var RN = A.europe ? 330000 : 60000, gs = new THREE.RingGeometry(1, RN, 48, 22), pp = gs.attributes.position, k0; gs.rotateX(-Math.PI / 2);
+    for (k0 = 0; k0 < pp.count; k0++) { var rx = pp.getX(k0), rz = pp.getZ(k0), rr = Math.sqrt(rx * rx + rz * rz), nr = 1 + RN * Math.pow(rr / RN, 3); pp.setX(k0, rx / rr * nr); pp.setZ(k0, rz / rr * nr); }
     A.garder(gs);
     function couche(face, ordre) {
       var u = {}, k; for (k in uS) u[k] = uS[k]; u.uFace = { value: face }; u.uAlt = { value: 0 };
-      var m = new THREE.Mesh(gs, A.nuanceur({ side: THREE.DoubleSide, u: u, vs: 'uniform float uAlt; varying vec3 vP; void main() { vP = vec3(position.x + dCam.x, uAlt, position.z + dCam.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
-        fs: ['varying vec3 vP; uniform float uFace; uniform float uCouv; uniform vec2 uDerive; uniform vec3 uCime;' + (hz ? 'uniform highp sampler2D uHaut; uniform vec4 uGrille; uniform vec4 mZone;' : ''),
+      var m = new THREE.Mesh(gs, A.nuanceur({ side: THREE.DoubleSide, u: u, vs: A.europe ?
+        'uniform float uAlt; uniform vec2 mCourbe; varying vec3 vP; void main() { float d = max(length(position.xz) - mCourbe.x, 0.); vP = vec3(position.x + dCam.x, uAlt - d * d * mCourbe.y, position.z + dCam.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }' :
+        'uniform float uAlt; varying vec3 vP; void main() { vP = vec3(position.x + dCam.x, uAlt, position.z + dCam.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
+        fs: ['varying vec3 vP; uniform float uFace; uniform float uCouv; uniform vec2 uDerive; uniform vec3 uCime;' + (hz ? 'uniform highp sampler2D uHaut; uniform vec4 uGrille; uniform vec4 mZone;' : '') + (A.europe ? 'uniform float uAlt; vec4 fin;' : ''),
+          A.europe ? 'float ouate(vec2 p) { return dot(mix(vec4(.5), vec4(dBruit(p), dBruit(p * 2.3 + 7.), dBruit(p * 5.1 + 3.), dBruit(p * 11. + 1.)), fin), vec4(.5, .28, .14, .08)); }\n' +
+            'float houle(vec2 p) { return .62 * dBruit(p * .29 + 2.) + .38 * dBruit(p * .071 + 9.); }' +
+            /* le relief sous la nappe : au point le plus proche de loin, en pente douce de près, sans quoi le bord du nuage se découpe en carrés sur les versants */
+            (hz ? '\nfloat sol(vec2 g, float D) { if (D > 4000.) return texelFetch(uHaut, ivec2(g + .5), 0).r; ivec2 i = ivec2(g), u = ivec2(1, 0); vec2 f = g - vec2(i); return mix(mix(texelFetch(uHaut, i, 0).r, texelFetch(uHaut, i + u, 0).r, f.x), mix(texelFetch(uHaut, i + u.yx, 0).r, texelFetch(uHaut, i + u.xx, 0).r, f.x), f.y); }' : '') :
           'float ouate(vec2 p) { return .5 * dBruit(p) + .28 * dBruit(p * 2.3 + 7.) + .14 * dBruit(p * 5.1 + 3.) + .08 * dBruit(p * 11. + 1.); }',
+          A.europe ? 'void main() { vec3 r = vP - dCam; float D = length(r); vec2 q = (vP.xz + uDerive) / 1500.; fin = 1. - smoothstep(.25, .9, D / dPx * sqrt(D / max(abs(r.y), 1.)) / vec4(1500., 652., 294., 136.)); float n = ouate(q), e = .16; float gx = ouate(q + vec2(e, 0.)) - n, gz = ouate(q + vec2(0., e)) - n;' :
           'void main() { vec3 r = vP - dCam; float D = length(r); vec2 q = (vP.xz + uDerive) / 1500.; float n = ouate(q), e = .16; float gx = ouate(q + vec2(e, 0.)) - n, gz = ouate(q + vec2(0., e)) - n;',
           '  float al = smoothstep(.62 - .62 * uCouv, .80 - .50 * uCouv, n + .12) * smoothstep(20., 260., abs(r.y) + D * .12);',
-          hz ? '  { vec2 g = (vP.xz - mZone.xy) / uGrille.z; if (g.x > 0. && g.y > 0. && g.x < uGrille.x && g.y < uGrille.y) { float h = texelFetch(uHaut, ivec2(g + .5), 0).r; al *= smoothstep(0., 70., abs(vP.y - h)); } }' : '',
+          (hz ? '  { vec2 g = (vP.xz - mZone.xy) / uGrille.z; if (g.x > 0. && g.y > 0. && g.x < uGrille.x && g.y < uGrille.y) { float h = ' + (A.europe ? 'sol(g, D)' : 'texelFetch(uHaut, ivec2(g + .5), 0).r') + '; al *= smoothstep(0., 70., abs(' + (A.europe ? 'uAlt' : 'vP.y') + ' - h)); } }' : '') + (!A.europe ? '' : '\n  float k = smoothstep(1200., 7000., abs(r.y)), h = houle(q); n = .5 + (n - .5) * (1. - .55 * k) + (h - .5) * (.3 + .5 * k); gx = gx * (1. - .55 * k) + (houle(q + vec2(.8, 0.)) - h) * .5 * k; gz = gz * (1. - .55 * k) + (houle(q + vec2(0., .8)) - h) * .5 * k;'),
           '  vec3 N = normalize(vec3(-gx * 3.2, 1., -gz * 3.2)); vec3 c = uFace > .5 ? uCime * (.30 + .75 * max(dot(N, dSolDir), 0.)) * (.55 + .6 * n) + dCiel * (.55 + .4 * n) : (uCime * .14 + dCiel * .52 + dTerre * .18) * (.55 + .75 * (1. - n)) ;',
           '  gl_FragColor = vec4(mBrume(c, r, dCam.y), al);', FIN_OPACITE, '}'].join('\n') }));
       m.frustumCulled = false; m.renderOrder = ordre; m.visible = false; A.ajouter(m); return m;
@@ -1737,25 +1937,33 @@
     };
     api.maj = function (dt, camera, tout) {
       var nu = UM.mNuages && UM.mNuages.value, i, j, n, k, o, c = A.cam, dx, dy, dz, D, np = 0, v, dn = 0;
-      if (nu) { ech = 1 / nu.z; for (k = 0; k < 2; k++) { v = k ? nu.y : nu.x; if (v - der[k] > .5) tour[k]--; else if (v - der[k] < -.5) tour[k]++; der[k] = v; dec[k] = v + tour[k]; } }
+      if (nu) { ech = 1 / nu.z; for (k = 0; k < 2; k++) { v = k ? nu.y : nu.x; tour[k] -= Math.round(v - der[k]); der[k] = v; dec[k] = v + tour[k]; } }
       else { dec[0] -= A.vent.x * dt / ech; dec[1] -= A.vent.z * dt / ech; }
       if (UM.uCimeS && UM.uSoleil && UM.uSoleil.value.y > -.06) uN.uCime.value.setRGB(UM.uCimeS.value.x, UM.uCimeS.value.y, UM.uCimeS.value.z).multiplyScalar(lisse(-.06, .02, UM.uSoleil.value.y) / Math.PI).lerp(A.u.dSolC.value, lisse(.10, .30, UM.uSoleil.value.y)); else uN.uCime.value.copy(A.u.dSolC.value);
       uN.uCime.value.multiplyScalar(1 - .75 * plein * lisse(A.met.base + 400, A.met.base, A.cam.y)); uN.uGris.value = lisse(.35, .8, A.met.nuages);
       if (couv <= .02) { me.visible = dessous.visible = dessus.visible = voile.visible = false; d.dansNuage = 0; api.total = 0; return; }
-      if (api.image % 20 === 0 || sale) { recenser(sale || tout); sale = false; } api.image++;
+      if (uPortee) {
+        tout = tout || A.rapide > 0;                      // derrière le rideau : chaque nuage est entier dès la première image
+        plongee = plein > .5 ? 0 : lisse(A.met.base + 1500, A.met.base + 4000, c.y); v = melange(PORTEE, borne(manque, .7 * PORTEE, LOIN), plongee);
+        portee += tout ? v - portee : borne(v - portee, -4000 * dt, 4000 * dt); uPortee.value.set(portee * .8, portee, plongee);
+        VP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      }
+      if (api.image % (plongee ? 8 : 20) === 0 || sale || tout) { recenser(sale || tout); sale = false; } api.image++;
       for (i = 0; i < NB; i++) {
         n = liste[i]; if (!n.on) continue;
         n.x = (n.qx - dec[0]) * ech; n.z = (n.qz - dec[1]) * ech; dx = n.x - c.x; dz = n.z - c.z; D = n.d = Math.sqrt(dx * dx + dz * dz);
         if (n.sol === undefined || (api.image + i) % 60 === 0 || n.cleSol !== n.cle) { n.cleSol = n.cle; n.sol = Math.max(M.hauteur(n.x, n.z), M.hauteur(n.x + n.R * .6, n.z), M.hauteur(n.x - n.R * .6, n.z), M.hauteur(n.x, n.z + n.R * .6), M.hauteur(n.x, n.z - n.R * .6)); }
         var y0 = Math.max(n.y, n.sol + 280); n.yy = n.yy === undefined || n.k <= 0 ? y0 : n.yy + borne(y0 - n.yy, -20 * dt, 20 * dt);
-        n.k = borne(n.k + (n.vise ? dt * .35 : -dt * .35), 0, 1); v = n.k * lisse(PORTEE, PORTEE * .86, D); if (plein > .5) v *= lisse(bord, bord * .55, D); if (v <= .003) continue;
-        var garde = D > 9000 ? .45 : D > 5500 ? .7 : 1;
+        /* un nuage tout proche qui arrive : c’est la caméra qui vient de tourner vers lui, il ne traîne pas */
+        n.k = tout ? n.vise : borne(n.k + (n.vise ? dt : -dt) * (plongee || uPortee && D < .8 * portee ? 1.2 : .35), 0, 1); v = n.k * lisse(portee, portee * .86, D); if (plein > .5) v *= lisse(bord, bord * .55, D); if (v <= .003 || uPortee && D > 3000 && ailleurs(n.qx, n.qz)) continue;
+        /* au loin, moins de bouffées ; en Europe elles viennent une à une, à mesure que l’on approche, au lieu de changer d’un coup la forme du nuage */
+        var garde = uPortee ? .3 + .77 / (1 + Math.pow(D / 8500, 3)) : D > 17000 ? .3 : D > 9000 ? .45 : D > 5500 ? .7 : 1;
         for (j = 0; j < n.n && np < MAXP; j++) {
           k = j * 6; var f = 1, r = n.p[k + 3];
-          if (j / n.n > garde && D > 5500) continue;                          // au loin, moins de bouffées, un peu plus grosses
-          if (D > 5500) r *= 1 + .22 * lisse(5500, 9000, D);
+          if (j / n.n > garde && (uPortee || D > 5500)) continue;
+          if (D > 5500) r *= 1 + .22 * lisse(5500, 9000, D);                  // un peu plus grosses
           var x = n.x + n.p[k], y = n.yy + n.p[k + 1], z = n.z + n.p[k + 2]; dx = x - c.x; dy = y - c.y; dz = z - c.z; o = Math.sqrt(dx * dx + dy * dy + dz * dz);
-          f = v * lisse(r * .55, r * 1.25, o);
+          f = v * lisse(r * .55, r * 1.25, o); if (uPortee) f *= Math.min(1, (garde - j / n.n) * 16);
           if (o < r * 1.05 && c.y > n.yy - 30) dn += (1 - o / (r * 1.05)) * v * lisse(-30, 40, c.y - n.yy);
           if (f < .004) continue;
           i = i; o = np * 4; cen[o] = x; cen[o + 1] = y; cen[o + 2] = z; cen[o + 3] = r * 1.18;
@@ -1784,6 +1992,11 @@
     };
     A.tmpD = new THREE.Color();
     api.octets = function () { return MAXP * 48; };
+    /* le monde a déjà décalé mNuages : on en repart, chaque nuage garde sa cellule et sa place au-dessus du sol */
+    api.deplacer = function (dx, dz) {
+      var nu = UM.mNuages && UM.mNuages.value, k, v; dec[0] += dx / ech; dec[1] += dz / ech;
+      if (nu) for (k = 0; k < 2; k++) { v = k ? nu.y : nu.x; der[k] = v; tour[k] = Math.round(dec[k] - v); }
+    };
     api.detruire = function () { base.dispose(); g.dispose(); gv.dispose(); };
     return api;
   }
@@ -1846,6 +2059,7 @@
       n = nb * 4; g.instanceCount = nb; A.envoi(g.attributes.iC, n); A.envoi(g.attributes.iT, n); A.envoi(g.attributes.iX, n);
     };
     api.vider = function () { nb = 0; };
+    api.deplacer = function (dx, dz) { for (var i = 0; i < nb; i++) { D[i * C] -= dx; D[i * C + 2] -= dz; } };
     api.octets = function () { return N * (48 + C * 4); };
     api.detruire = function () { base.dispose(); g.dispose(); };
     return api;
@@ -1864,6 +2078,7 @@
       o.rang = -1; f.sale = true;
     };
     f.maj = function () { if (!f.sale) return; f.sale = false; f.m.visible = f.n > 0; f.g.instanceCount = f.n; attributs.forEach(function (a) { A.envoi(f.g.attributes[a], Math.max(4, f.n * 4)); }); };
+    f.deplacer = function (dx, dz) { for (var t = f.d[0], i = 0; i < f.n; i++) { t[i * 4] -= dx; t[i * 4 + 2] -= dz; } if (f.n) f.sale = true; };      // le premier attribut porte la place
     f.detruire = function () { f.g.dispose(); };
     return f;
   }
@@ -1926,8 +2141,8 @@
     }
 
     /* ---- gerbes, poussières, explosion */
-    d.eclabousse = function (x, z, force) {
-      var f = borne(force === undefined ? 1 : force, .1, 3), n = Math.round(12 + 14 * f), k, a, r, y = .2;
+    d.eclabousse = function (x, z, force, y) {              // y : le niveau de l’eau (un lac), 0 par défaut
+      var f = borne(force === undefined ? 1 : force, .1, 3), n = Math.round(12 + 14 * f), k, a, r; y = (y || 0) + .2;
       for (k = 0; k < n; k++) {                        // une gerbe : jets serrés et hauts au centre, plus bas et plus larges autour
         a = al() * 6.28; r = al(); P.naitre(x + Math.cos(a) * r * .9 * f, y, z + Math.sin(a) * r * .9 * f, Math.cos(a) * (.6 + 3.6 * r) * f, (12 - 8 * r) * (.6 + .5 * al()) * Math.sqrt(f), Math.sin(a) * (.6 + 3.6 * r) * f, 1.0 + .8 * al(), .35 * f, (1.3 + 1.5 * al()) * f, .86, .91, .95, .62, 0, 0, .6, -9.8, .3);
       }
@@ -1988,7 +2203,7 @@
       mv.boite(0, 0, 0, 1.25, 1.0, 1.25, '#8a5a2b', 0, '#a06a35'); mv.boite(0, -.02, 0, .22, 1.06, 1.29, '#e9e4d6'); mv.boite(0, -.02, 0, 1.29, 1.06, .22, '#e9e4d6');
     })();
     var gPara = mv.geometrie(A), nVoile = mv.k; void nVoile;
-    var voiles = Famille(A, gPara, ['iP', 'iE'], 12, matMaq(A, true, {}, { double: true, cle: 'para', vm: ' float dehors = step(1.2, position.y); q.xz = mix(q.xz, q.xz * iE.y, dehors); q.y = mix(q.y, 1.1 + (q.y - 1.1) * iE.z, dehors); q.x += dehors * sin(dTemps * 1.7 + iP.x) * .02 * q.y;' }));
+    var voiles = Famille(A, gPara, ['iP', 'iE'], 12, matMaq(A, true, {}, { double: true, cle: A.europe ? 'para-e' : 'para', vm: ' float dehors = step(1.2, position.y); q.xz = mix(q.xz, q.xz * iE.y, dehors); q.y = mix(q.y, 1.1 + (q.y - 1.1) * iE.z, dehors); q.x += dehors * sin(dTemps * 1.7 + ' + phase(A, 'iP.x') + ') * .02 * q.y;' }));
     d.parachute = function (o) {
       var p = { pos: v3(o.x, o.y, o.z), vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, pose: false, t: 0, aLaMain: false, cap: al() * 6.28 };
       p.rang0 = voiles.ajouter({});
@@ -1998,12 +2213,12 @@
       paras.push(p); return p;
     };
     function avancerPara(p, dt) {
-      p.t += dt; var ou = lisse(.9, 2.6, p.t), v = A.vent, y = sol(p.pos.x, p.pos.z), fr, vt;
+      p.t += dt; var ou = lisse(.9, 2.6, p.t), v = A.vent, y = sol(p.pos.x, p.pos.z), fr, vt, eau;
       if (!p.pose) {
         fr = Math.exp(-(.10 + 1.5 * ou) * dt); vt = melange(-60, -5.6, ou); p.vx = v.x * ou + (p.vx - v.x * ou) * fr; p.vz = v.z * ou + (p.vz - v.z * ou) * fr;
         p.vy = ou > .02 ? vt + (p.vy - vt) * Math.exp(-(.3 + 2.4 * ou) * dt) : p.vy - 9.8 * dt;
         p.pos.x += p.vx * dt; p.pos.y += p.vy * dt; p.pos.z += p.vz * dt;
-        if (p.pos.y <= y) { p.pos.y = y; p.pose = true; p.tp = p.t; p.eau = !!M.sol && M.sol(p.pos.x, p.pos.z).type === 'mer'; if (p.eau) d.eclabousse(p.pos.x, p.pos.z, .5); else d.poussiere(p.pos.x, y, p.pos.z, .7); }
+        if (p.pos.y <= y) { p.pos.y = y; p.pose = true; p.tp = p.t; eau = M.sol && M.sol(p.pos.x, p.pos.z); p.eau = !!eau && eau.type === 'mer'; if (p.eau) d.eclabousse(p.pos.x, p.pos.z, .5, A.europe && eau.y); else d.poussiere(p.pos.x, y, p.pos.z, .7); }
       }
       var ch = p.pose ? lisse(0, 2.4, p.t - p.tp) : 0;
       voiles.poser(p.rang0, 0, p.pos.x, p.pos.y, p.pos.z, p.cap); voiles.poser(p.rang0, 1, 1, melange(.10, 1, ou) * (1 + .35 * ch), melange(.75, 1, ou) * (1 - .86 * ch), 0);
@@ -2036,7 +2251,7 @@
     /* ---- pylônes gonflables : cône souple à bandes, tenu par trois sangles, qui ploie un peu dans le vent */
     var mp = new Maq(), bandes = 7; (function () { var k, r0, r1; for (k = 0; k < bandes; k++) { r0 = melange(.155, .045, Math.pow(k / bandes, .8)); r1 = melange(.155, .045, Math.pow((k + 1) / bandes, .8)); mp.tour(0, 0, 0, [[k / bandes, r0 * .97], [(k + .15) / bandes, r0 * 1.02], [(k + .85) / bandes, r1 * 1.03], [(k + 1) / bandes, r1 * .97]], 14, 'y', k & 1 ? '#f5f5f2' : [1, 1, 1]); if (!(k & 1)) for (r0 = mp.k - 60; r0 < mp.k; r0++) mp.c[r0 * 4 + 3] = -1; }
       mp.tour(0, 0, 0, [[.97, .046, '#f5f5f2'], [1.01, .030, '#f5f5f2'], [1.02, .002, '#f5f5f2']], 14, 'y', '#f5f5f2'); mp.tour(0, 0, 0, [[0, .19, '#33373c'], [.02, .19, '#33373c'], [.022, .15, '#33373c']], 14, 'y', '#33373c'); })();
-    var pylones = Famille(A, mp.geometrie(A), ['iP', 'iE'], 48, matMaq(A, true, {}, { cle: 'pylone', vm: ' q.xz += q.y * q.y / iE.x * vec2(sin(dTemps * 1.3 + iP.x), cos(dTemps * 1.1 + iP.z)) * .018;' })), listeP = [];
+    var pylones = Famille(A, mp.geometrie(A), ['iP', 'iE'], 48, matMaq(A, true, {}, { cle: A.europe ? 'pylone-e' : 'pylone', vm: ' q.xz += q.y * q.y / iE.x * vec2(sin(dTemps * 1.3 + ' + phase(A, 'iP.x') + '), cos(dTemps * 1.1 + ' + phase(A, 'iP.z') + ')) * .018;' })), listeP = [];
     d.pylone = function (o) {
       var c = coul(o.couleur || '#e8322a'), h = o.hauteur || 25, p = { x: o.x, z: o.z, y: sol(o.x, o.z), hauteur: h };
       p.rang0 = pylones.ajouter({}); pylones.poser(p.rang0, 0, p.x, p.y - .1, p.z, hache(o.x, o.z) * 6); pylones.poser(p.rang0, 1, h, c[0], c[1], c[2]);
@@ -2098,6 +2313,13 @@
     };
     Object.defineProperty(api, 'total', { enumerable: true, get: function () { return P.nombre(); } });
     api.octets = P.octets; api.particules = P; A.particules = P; d.particules = P;
+    api.deplacer = function (dx, dz) {
+      function recule(o) { o.x -= dx; o.z -= dz; }
+      emetteurs.forEach(recule); feux.forEach(recule); listeAnneaux.forEach(recule); listeP.forEach(recule); fusees.forEach(recule);
+      paras.forEach(function (p) { recule(p.pos); }); listeR.forEach(function (r) { recule(r.pos); });         // r.x, r.z : la phase de sa houle
+      largages.forEach(function (l) { recule(l); l.x0 -= dx; l.z0 -= dz; if (l.impact) { recule(l.impact); l.impact.x0 -= dx; l.impact.z0 -= dz; } });
+      [solBrule, voiles, anneaux, pylones, balises, radeaux].forEach(function (f) { f.deplacer(dx, dz); }); P.deplacer(dx, dz);
+    };
     api.detruire = function () { P.detruire(); [solBrule, voiles, anneaux, pylones, balises, radeaux].forEach(function (f) { f.detruire(); }); gfu.dispose(); tore.dispose(); gBal.dispose(); emetteurs.length = feux.length = largages.length = paras.length = fusees.length = 0; };
     /* disque plat à anneaux, à draper sur le relief */
     function disque() { var p = [0, 0, 0], ix = [], n = 24, m = 4, k, j; for (j = 1; j <= m; j++) for (k = 0; k < n; k++) p.push(Math.cos(k / n * 6.2832) * j / m, 0, Math.sin(k / n * 6.2832) * j / m); for (k = 0; k < n; k++) ix.push(0, 1 + (k + 1) % n, 1 + k); for (j = 0; j < m - 1; j++) for (k = 0; k < n; k++) { var a = 1 + j * n + k, b = 1 + j * n + (k + 1) % n; ix.push(a, b, a + n, b, b + n, a + n); } var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(p), 3]]); g.setIndex(ix); return A.garder(g); }
@@ -2270,7 +2492,7 @@
   }
 
   function Bateaux(A, d) {
-    var THREE = A.THREE, M = A.monde, Z = A.zone, s = atob(AMARRES), n = s.length / 6, ax = new Float32Array(n), az = new Float32Array(n), al = new Float32Array(n), ac = new Float32Array(n), at = new Uint8Array(n), i, api = { total: 0 };
+    var THREE = A.THREE, M = A.mondeZone, Z = A.zoneAbs, s = atob(AMARRES), n = s.length / 6, ax = new Float32Array(n), az = new Float32Array(n), al = new Float32Array(n), ac = new Float32Array(n), at = new Uint8Array(n), i, api = { total: 0 };
     for (i = 0; i < n; i++) {
       ax[i] = Z.x0 + (s.charCodeAt(i * 2) | s.charCodeAt(i * 2 + 1) << 8); az[i] = Z.z0 + (s.charCodeAt((n + i) * 2) | s.charCodeAt((n + i) * 2 + 1) << 8); al[i] = s.charCodeAt(n * 4 + i); ac[i] = s.charCodeAt(n * 5 + i) / 256 * Math.PI + (hache(i, 3) < .5 ? Math.PI : 0);
       at[i] = al[i] > 19 ? 1 : al[i] < 7.5 ? (hache(i, 7) < .7 ? 2 : 1) : hache(i, 7) < .56 ? 0 : hache(i, 7) < .9 ? 1 : 2;
@@ -2280,7 +2502,7 @@
     var CAP = A.q.bateaux, types = ['voilier', 'yacht', 'pointu', 'voiles', 'ferry'], F = {};
     types.forEach(function (t) {
       var nb = t === 'ferry' ? 8 : t === 'voiles' ? 40 : Math.round(CAP * .6), g0 = maqBateau(A, t), P = new Float32Array(nb * 4), E = new Float32Array(nb * 4), g = A.instances(g0, [['iP', P, 4, 1], ['iE', E, 4, 1]], 0), m = new THREE.Mesh(g, api.mat || (api.mat = matMaq(A, true, u, { cle: 'bateau', vm: vagues.vm, double: true })));
-      g.attributes.iP.setUsage(THREE.DynamicDrawUsage); g.attributes.iE.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.receiveShadow = true; m.name = 'bateaux'; A.ajouter(m); F[t] = { P: P, E: E, g: g, m: m, n: 0, fixe: 0, max: nb };
+      g.attributes.iP.setUsage(THREE.DynamicDrawUsage); g.attributes.iE.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.receiveShadow = true; m.name = 'bateaux'; A.ajouter(m, A.azur); F[t] = { P: P, E: E, g: g, m: m, n: 0, fixe: 0, max: nb };
     });
     function poser(f, x, y, z, cap, L, c) { if (f.n >= f.max) return; var o = f.n++ * 4; f.P[o] = x; f.P[o + 1] = y; f.P[o + 2] = z; f.P[o + 3] = cap; f.E[o] = L; f.E[o + 1] = c[0]; f.E[o + 2] = c[1]; f.E[o + 3] = c[2]; }
 
@@ -2307,12 +2529,12 @@
         '  float arr = smoothstep(vE.w * .30, vE.w * .55, l), rem = arr * exp(-pow(a / (vE.w * .11 + l * .020), 2.)) * exp(-l / (vE.y * .42)), bras = exp(-pow((a - w * .80) / (w * .13 + .35), 2.)) * (1. - vK.y) * smoothstep(0., .04, vK.y);',
         '  float f = clamp(rem * (.75 + .7 * n) + bras * (.25 + .75 * n) * .75, 0., 1.) * smoothstep(1.5, 7., vE.x); f = smoothstep(.10, .75, f + (n - .5) * .35 * det * step(.02, f)); if (f < .01) discard;',
         '  vec3 c = vec3(.86, .90, .92) * (dSolC * max(dSolDir.y, 0.) + dCiel); gl_FragColor = vec4(mBrume(c, vR, dCam.y), f * .85); ', FIN_OPACITE, '}'].join('\n') }));
-    ms.frustumCulled = false; ms.renderOrder = -3; ms.name = 'sillages'; ms.visible = false; A.ajouter(ms);
+    ms.frustumCulled = false; ms.renderOrder = -3; ms.name = 'sillages'; ms.visible = false; A.ajouter(ms, A.azur);
     function sillage(x, z, cap, L, v, courbe) { if (ns >= NS || v < 1.5) return; var o = ns++ * 4, k = v * (L > 60 ? 38 : 14); sP[o] = x; sP[o + 1] = z; sP[o + 2] = cap; sP[o + 3] = L; sE[o] = v; sE[o + 1] = k; sE[o + 2] = Math.min(L * .10 + k * .17, L > 60 ? 70 : 30); sE[o + 3] = courbe || 0; }
 
     /* feux de mouillage et de route, la nuit */
     var NF = 260, fp = new Float32Array(NF * 3), fa = new Float32Array(NF * 4), gf = new THREE.BufferGeometry(); A.attributs(gf, [['position', fp, 3], ['aL', fa, 4]]); gf.attributes.position.setUsage(THREE.DynamicDrawUsage); gf.attributes.aL.setUsage(THREE.DynamicDrawUsage);
-    var mf = new THREE.Points(gf, A.points('feux-bateaux', 'attribute vec4 aL; void feu(out vec3 p, out vec3 c, out float t, out float e) { p = position; c = aL.rgb; t = aL.a; e = dNuit; }', {})), nf = 0; mf.frustumCulled = false; mf.renderOrder = 62; mf.visible = false; A.ajouter(mf);
+    var mf = new THREE.Points(gf, A.points('feux-bateaux', 'attribute vec4 aL; void feu(out vec3 p, out vec3 c, out float t, out float e) { p = position; c = aL.rgb; t = aL.a; e = dNuit; }', {})), nf = 0; mf.frustumCulled = false; mf.renderOrder = rangFeu(A, 62); mf.visible = false; A.ajouter(mf, A.azur);
     function feu(x, y, z, r, v, b, t) { if (nf >= NF) return; var o = nf * 3; fp[o] = x; fp[o + 1] = y; fp[o + 2] = z; o = nf++ * 4; fa[o] = r; fa[o + 1] = v; fa[o + 2] = b; fa[o + 3] = t; }
 
     var places = [], mx = 1e9, mz = 1e9, my = 1e9, fixes = 0, vis = 260, proches = [];
@@ -2368,6 +2590,7 @@
       return null;
     };
     api.octets = function () { var o = n * 17, k; for (k in F) o += F[k].max * 32; return o + NF * 28 + NS * 32; };
+    api.deplacer = function (dx, dz) { places.forEach(function (b) { b.pos.x -= dx; b.pos.z -= dz; }); };
     api.detruire = function () { for (var k in F) F[k].g.dispose(); gs.dispose(); gf.dispose(); };
     return api;
   }
@@ -2391,6 +2614,7 @@
       dep.x = (dep.x + cible.x * dt / BX) % 1; dep.y = (dep.y + cible.y * dt / BX) % 1; dep.z = (dep.z + cible.z * dt / BX) % 1;
     };
     api.octets = function () { return N * 16; };
+    api.deplacer = function (dx, dz) { av.x -= dx; av.z -= dz; };
     api.detruire = function () { g.dispose(); base.dispose(); };
     return api;
   }
@@ -2514,15 +2738,15 @@
     }
 
     /* ---- vie de l’aéroport : navettes et tracteurs qui font la noria sur l’aire de trafic, un avion de ligne qui rejoint la piste */
-    var ronde = A.pistes.some(function (p) { return p.aero === 'nice'; }) ? [700, -395, 1010, -505, 1130, -560, 1300, -668, 1410, -742, 1500, -830, 1488, -846, 1392, -764, 1290, -690, 1118, -580, 1000, -526, 700, -415] : null, lr = 0, lrs = [], nav = [];
+    var ronde = A.pistesZone.some(function (p) { return p.aero === 'nice'; }) ? [700, -395, 1010, -505, 1130, -560, 1300, -668, 1410, -742, 1500, -830, 1488, -846, 1392, -764, 1290, -690, 1118, -580, 1000, -526, 700, -415] : null, lr = 0, lrs = [], nav = [];
     if (ronde) {
       for (i = 0; i < ronde.length; i += 2) { var j = (i + 2) % ronde.length, l0 = Math.sqrt(Math.pow(ronde[j] - ronde[i], 2) + Math.pow(ronde[j + 1] - ronde[i + 1], 2)); lrs.push(l0); lr += l0; }
       for (i = 0; i < (A.qualite === 'eco' ? 4 : 9); i++) { var cn = coul(['#e9ecef', '#f0c419', '#e9ecef', '#2b7bd1', '#e4602a', '#e9ecef', '#f0c419', '#dfe3e6', '#2b7bd1'][i]), nv = navettes.ajouter({}); nav.push({ r: nv, s: i / 9 * lr + 40 * al(), v: 5.5 + 3.5 * al(), c: cn, e: [1, .55, .62, 1, .55, .62, .5, 1, .6][i] }); }
     }
-    var taxi = null, p4 = null; A.pistes.forEach(function (p) { if (p.id === 'nice-04l') p4 = p; });
+    var taxi = null, p4 = null; A.pistesZone.forEach(function (p) { if (p.id === 'nice-04l') p4 = p; });
     if (p4) { var tl = Math.sqrt(Math.pow(p4.b.x - p4.a.x, 2) + Math.pow(p4.b.z - p4.a.z, 2)), tx = (p4.b.x - p4.a.x) / tl, tz = (p4.b.z - p4.a.z) / tl; taxi = [0, 1].map(function (k) { var c = coul(DERIVES[k ? 4 : 0]), r = ligneT.ajouter({}); ligneT.poser(r, 1, k ? .92 : 1, c[0], c[1], c[2]); return { r: r, s: k ? tl * .62 : tl * .22 }; }); }
     function majTrafic(dt) {
-      var k, n, s, i0, f, x, z, c; if (Math.abs(A.cam.x - 1100) + Math.abs(A.cam.z + 200) > 9000) return false;
+      var k, n, s, i0, f, x, z, c; if (!A.eveil || Math.abs(A.cam.x - 1100) + Math.abs(A.cam.z + 200) > 9000) return false;
       for (k = 0; k < nav.length; k++) { n = nav[k]; n.s = (n.s + n.v * dt) % lr; s = n.s; for (i0 = 0; s > lrs[i0] && i0 < lrs.length - 1; i0++) s -= lrs[i0]; f = s / lrs[i0]; i = i0 * 2; var i1 = (i + 2) % ronde.length; x = melange(ronde[i], ronde[i1], f); z = melange(ronde[i + 1], ronde[i1 + 1], f); c = Math.atan2(ronde[i1] - ronde[i], -(ronde[i1 + 1] - ronde[i + 1])); if (n.cap === undefined) n.cap = c; c = ((c - n.cap + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI; n.cap += borne(c, -1.2 * dt, 1.2 * dt); navettes.poser(n.r, 0, x, M.hauteur(x, z) + .03, z, n.cap); navettes.poser(n.r, 1, n.e, n.c[0], n.c[1], n.c[2]); }
       if (taxi) for (k = 0; k < taxi.length; k++) { n = taxi[k]; n.s -= 7.5 * dt; if (n.s < tl * .06) n.s = tl * .92; x = p4.a.x + tx * n.s - tz * 182; z = p4.a.z + tz * n.s + tx * 182; if (!p4.cote) { p4.cote = M.distRivage(x, z) > 40 ? 1 : -1; } if (p4.cote < 0) { x = p4.a.x + tx * n.s + tz * 182; z = p4.a.z + tz * n.s - tx * 182; } f = M.hauteur(x, z); ligneT.poser(n.r, 0, x, f + .02, z, Math.atan2(-tx, tz)); if (ng < NG) { gp[ng * 3] = x; gp[ng * 3 + 1] = f + 6.2; gp[ng * 3 + 2] = z; ga[ng * 4] = 1; ga[ng * 4 + 1] = .08; ga[ng * 4 + 2] = .05; ga[ng * 4 + 3] = .37 * k; ng++; } }
       return true;
@@ -2559,7 +2783,7 @@
      */
     var gc = (function () { var p = [], ix = [], n = 28, m = 7, k, q; for (q = 0; q <= m; q++) for (k = 0; k <= n; k++) p.push(k / n, q / m, 0); for (q = 0; q < m; q++) for (k = 0; k < n; k++) { var a = q * (n + 1) + k; ix.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); } for (k = 0; k <= n; k++) for (q = 0; q < 4; q++) p.push(k / n, q / 3, 1); var o = (m + 1) * (n + 1); for (k = 0; k < n; k++) for (q = 0; q < 3; q++) { a = o + k * 4 + q; ix.push(a, a + 4, a + 1, a + 4, a + 5, a + 1); } var g = new THREE.BufferGeometry(); A.attributs(g, [['position', new Float32Array(p), 3]]); g.setIndex(ix); return A.garder(g); })();
     var rideaux = Famille(A, gc, ['iP', 'iE'], 10, A.nuanceur({ side: THREE.DoubleSide, u: sg.u, vs: [sg.src, 'uniform vec2 dVent; attribute vec4 iP; attribute vec4 iE; varying vec3 vK; varying vec3 vR; flat varying vec4 vE; varying float vF;',
-      'void main() { float a = position.x * 6.2832, y = position.y; vec2 u = vec2(cos(a), sin(a)); vec3 p; vE = iE; vK = position; if (position.z < .5) { float r = iP.w * (1. + .45 * iE.y * pow(1. - y, 6.) + .10 * sin(a * 3. + iP.x)); p = vec3(iP.x + u.x * r, 0., iP.z + u.y * r); float so = altSol(p.xz, 0.); p.y = mix(so - 5., iE.z, y); p.xz += dVent * (1. - y) * 9.; }',
+      'void main() { float a = position.x * 6.2832, y = position.y; vec2 u = vec2(cos(a), sin(a)); vec3 p; vE = iE; vK = position; if (position.z < .5) { float r = iP.w * (1. + .45 * iE.y * pow(1. - y, 6.) + .10 * sin(a * 3. + ' + phase(A, 'iP.x') + ')); p = vec3(iP.x + u.x * r, 0., iP.z + u.y * r); float so = altSol(p.xz, 0.); p.y = mix(so - 5., iE.z, y); p.xz += dVent * (1. - y) * 9.; }',
       '  else { float r = iP.w * (1.15 + .55 * fract(dTemps * .045)), g = sin(y * 3.1416); r += (y - .5) * 380. * (1. - .4 * y); p = vec3(iP.x + u.x * r, 0., iP.z + u.y * r); p.y = altSol(p.xz, 0.) + 4. + g * (70. + 90. * dBruit(vec2(a * 2., iP.z))) ; }',
       '  vR = p - dCam; vec2 v = normalize(vR.xz); vF = position.z < .5 ? abs(dot(v, u)) : 1.; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }'].join('\n'),
       fs: ['varying vec3 vK; varying vec3 vR; flat varying vec4 vE; varying float vF;', 'void main() { float al; vec3 c; float dp = smoothstep(30., 420., length(vR)); if (vK.z < .5) { float ch = .35 + .5 * vE.y, a = vK.x * 60.; float n = .5 * dBruit(vec2(a, vK.y * 5. + dTemps * ch)) + .3 * dBruit(vec2(a * 2.9 + vK.y * 2., vK.y * 9. + dTemps * ch * 1.7)) + .2 * dBruit(vec2(a * .31, 3.));',
@@ -2613,34 +2837,74 @@
     api.obstacle = function (x, y, z, r) { var k, v; if (S) for (k = 0; k < S.v.length; k++) { v = S.v[k]; if (y - r < v.y + 3.4 && (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < (4 + r) * (4 + r)) { resS.haut = v.y + 3.4; return resS; } } return null; };
     var resS = { type: 'vehicule', haut: 0 };
     api.octets = function () { return NT * 80 + NE * 160; };
+    api.deplacer = function (dx, dz) {
+      var k, i; for (k = 0; k < tmax * 12; k += 3) { tp[k] -= dx; tp[k + 2] -= dz; }
+      for (k in roues) { i = roues[k]; i.x -= dx; i.z -= dz; i.ax -= dx; i.az -= dz; i.bx -= dx; i.bz -= dz; }
+      api.sale = true; if (S) { S.r.x -= dx; S.r.z -= dz; S.v.forEach(function (v) { v.x -= dx; v.z -= dz; }); }
+      E.x -= dx; E.z -= dz; for (k = 0; k < E.ns * 12; k += 3) { ep[k] -= dx; ep[k + 2] -= dz; eq[k] -= dx; eq[k + 2] -= dz; }
+      ge.attributes.position.needsUpdate = ge.attributes.aB.needsUpdate = true;
+      [pompes, ambus, navettes, ligneT, halos, rideaux].forEach(function (f) { f.deplacer(dx, dz); });
+    };
     api.detruire = function () { [pompes, ambus, navettes, ligneT, halos, rideaux].forEach(function (f) { f.detruire(); }); [gt, ge, gg, gq, gPompe, gAmbu, gNavette].forEach(function (g) { g.dispose(); }); };
     return api;
   }
 
+  /* une phase tirée de la place d’un objet : en Europe, 4 096 m font un nombre entier de tours, et l’origine peut glisser sans que rien ne sursaute */
+  function phase(A, v) { return A.europe ? v + ' * ' + (652 * 2 * Math.PI / 4096).toFixed(9) : v; }
+
+  /* ce que decor-aeroports.js et decor-quartiers.js empruntent ici (A.outils) */
+  var OUTILS = {
+    RAD: RAD, borne: borne, lisse: lisse, melange: melange, hache: hache, suite: suite, coul: coul, Maq: Maq, matMaq: matMaq, maqLigne: maqLigne, maqLeger: maqLeger, DERIVES: DERIVES, solGL: solGL, altSolGL: altSolGL, AVANT: AVANT, tourDeControle: tourDeControle, mancheAAir: mancheAAir, GL_COMMUN: GL_COMMUN, FIN_OPACITE: FIN_OPACITE,
+    geomBati: geomBati, BATI: { VS: BATI_VS, VN: BATI_VN, FS: BATI_FS, FC: BATI_FC, FE: BATI_FE }, PISTE: { VS: PISTE_VS, FS: PISTE_FS, BITUME: PISTE_BITUME, FE: PISTE_FE }, textureChiffres: textureChiffres
+  };
+
   /* ================================================================== assemblage */
   function creer(o) {
     var A = new Atelier(o), THREE = A.THREE, d = { groupe: A.groupe, dansNuage: 0 }, sans = String(o.sans || '').split(','), parties = [], bati;
-    function part(nom, F) { if (sans.indexOf(nom) >= 0 || !F) return null; var p = F(A, d); p.nom = nom; parties.push(p); A[nom] = A[nom] || p; return p; }
-    o.scene.add(A.groupe);
+    /* azur : la partie n’existe que sur la Côte d’Azur ; elle dort quand on en est loin */
+    function part(nom, F, azur) { if (sans.indexOf(nom) >= 0 || !F) return null; var p = F(A, d); p.nom = nom; p.azur = !!azur && A.europe; parties.push(p); A[nom] = A[nom] || p; return p; }
+    /* les bâtiments de la zone pour les ombres et les arbres : rien quand elle dort */
+    function veille(p) { return p && { carres: function (a, b, c, e, f) { if (A.eveil) p.carres(a, b, c, e, f); }, parcourir: function (a, b, c, e, f) { if (A.eveil) p.parcourir(a, b, c, e, f); }, densite: function (x, z) { return A.eveil ? p.densite(x, z) : 0; } }; }
+    o.scene.add(A.groupe); A.outils = OUTILS;
     /* la pose se fait morceau par morceau, en rendant la main entre deux : l’écran de chargement reste vivant */
     var ETAPES = [
-      function () { A.bati = bati = part('batiments', Batiments); }, function () { A.routes = new Routes(A); A.arbres = part('arbres', Arbres); },
-      function () { A.aero = part('aeroports', Aeroports); }, function () { part('ombres', Ombres); part('lumieres', Lumieres); }, function () { part('circulation', Circulation); part('bateaux', Bateaux); },
+      function () { A.bati = bati = part('batiments', Batiments, true); }, function () { A.routes = A.europe && !A.donnees.routes ? null : new Routes(A); A.arbres = part('arbres', Arbres); },
+      function () { A.aero = part('aeroports', Aeroports, true); }, function () { part('ombres', Ombres); part('lumieres', Lumieres, true); }, function () { part('circulation', Circulation, true); part('bateaux', Bateaux, true); },
       function () { part('nuages', Nuages); }, function () { part('pluie', Pluie); part('effets', Effets); part('spectacle', Spectacle); }
     ], mort = false, collisions = [];
-    var premier = true, fov = new THREE.Vector2();
+    if (A.europe) {                                       // les pièces d’Europe, chacune à son étape
+      ETAPES.splice(3, 0, function () { part('terrains', (GG.sim.decorAeroports || {}).creer); });
+      ETAPES.splice(1, 0, function () { A.bati = veille(bati); A.bati = part('quartiers', (GG.sim.decorQuartiers || {}).creer) || A.bati; });
+    }
+    var premier = true, fov = new THREE.Vector2(), vuX = 1e9, vuZ = 0;
+    /* un saut (départ, étape suivante, film) : pendant deux cents images, arbres et aéroports se posent plus vite que ce que l’on s’accorde en vol */
+    function sauter() {
+      var X = A.cam.x + A.origine.x, Z = A.cam.z + A.origine.z; if (Math.abs(X - vuX) + Math.abs(Z - vuZ) > 3000) A.presse = 200; else if (A.presse) A.presse--;
+      vuX = X; vuZ = Z;
+    }
     d.maj = function (dt, camera, sujet) {
       var i; if (mort) return;
       A.t += dt; A.u.dTemps.value = A.t % 3600;
-      A.cam.setFromMatrixPosition(camera.matrixWorld); A.sujet = sujet || A.cam;
+      A.cam.setFromMatrixPosition(camera.matrixWorld); A.sujet = sujet || A.cam; if (A.europe) sauter();
       o.renderer.getDrawingBufferSize(fov); A.u.dPx.value = fov.y / (2 * Math.tan((camera.fov || 60) * RAD / 2));
       A.lireLumiere(); A.monde.vent(A.cam.x, Math.max(30, A.cam.y), A.cam.z, A.t, A.vent);
-      for (i = 0; i < parties.length; i++) parties[i].maj(dt, camera, premier);
+      for (i = 0; i < parties.length; i++) if (A.eveil || !parties[i].azur) parties[i].maj(dt, camera, premier);
       premier = false; if (A.rapide && --A.rapide < 1) A.rapide = 0;
     };
-    /* tout est prêt autour de la caméra (tuiles de la photo comprises) : pour l’écran de chargement et les essais */
-    d.attendre = function () { A.rapide = 1e9; return Promise.all(A.photo ? A.photo.attente : []).then(function () { A.rapide = 4; }); };
+    /* tout est prêt autour de la caméra, ou du point donné (repère local) : tuiles de la photo, aéroports ; pour l’écran de chargement et les essais */
+    var attentes = 0;
+    d.attendre = function (x, y, z) {
+      var moi = ++attentes; if (x !== undefined) A.cam.set(x, y, z); A.rapide = 1e9;
+      return Promise.race([Promise.all(parties.map(function (p) { return p.attendre ? p.attendre() : null; })), new Promise(function (ok) { setTimeout(ok, 10000); })]).then(function () { if (moi === attentes) A.rapide = 4; });
+    };
     d.atelier = A; d.parties = parties;
+    /* l’origine du repère vient d’avancer de (dx, dz) (multiples de 4 096 m ; monde.origine et ses uniformes ont déjà changé) : tout recule d’autant */
+    d.deplacer = function (dx, dz) {
+      var avant = A.eveil; if (mort) return;
+      A.zone.x0 = A.zoneAbs.x0 - A.origine.x; A.zone.z0 = A.zoneAbs.z0 - A.origine.z; A.eveil = !A.origine.x && !A.origine.z;
+      A.cam.x -= dx; A.cam.z -= dz; A.azur.visible = A.eveil;
+      parties.forEach(function (p) { if (p.deplacer) p.deplacer(dx, dz); if (A.eveil && !avant && p.reveiller) p.reveiller(); });
+    };
     /* fenêtres allumées selon l’heure : beaucoup en soirée, quelques veilleurs au cœur de la nuit */
     var FEN = [[0, .22], [1.5, .11], [4.5, .08], [6.5, .30], [8, .30], [16, .30], [18, .44], [20, .52], [22, .44], [24, .22]];
     d.heure = function (h) {
@@ -2652,7 +2916,7 @@
     /* premier objet touché par une sphère : null, ou { type: 'immeuble' | 'tour' | 'pylone' | 'arbre' | 'bateau', haut } (objet réutilisé) */
     d.obstacle = function (x, y, z, r) {
       var i, q; r = r || 1; if (mort) return null;
-      for (i = 0; i < collisions.length; i++) if ((q = collisions[i].obstacle(x, y, z, r))) return q;
+      for (i = 0; i < collisions.length; i++) if ((A.eveil || !collisions[i].azur) && (q = collisions[i].obstacle(x, y, z, r))) return q;
       return null;
     };
     d.detruire = function () {
@@ -2666,10 +2930,11 @@
       var i = 0;
       (function etape() {
         if (mort) { ok(d); return; }
-        try { ETAPES[i++](); } catch (e) { non(e); return; }
+        /* en Europe, une pièce ou une donnée absente n’emporte pas le reste */
+        try { ETAPES[i++](); } catch (e) { if (!A.europe) { non(e); return; } if (root.console) root.console.warn('décor : étape ' + i + ' sautée', e); }
         if (o.progres) o.progres(i / ETAPES.length);
         if (i < ETAPES.length) { setTimeout(etape, 0); return; }
-        [A.aero, A.effets, A.spectacle, bati, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
+        [A.aero, A.terrains, A.effets, A.spectacle, bati, A.quartiers, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
         if (A.monde.charge) A.monde.charge('decor', octetsTextures(A.poubelle));
         ok(d);
       })();

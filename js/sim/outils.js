@@ -146,6 +146,12 @@
     return res;
   }
 
+  /* altitude d'une piste d'Europe à t mètres du seuil a, vers b : pente exacte sur toute la chaussée (et 60 m au-delà), constante ensuite */
+  function altPiste(q, t) {
+    var l = q.longueur, av = q.avant || [0, 0], d = -(av[0] || 0) - 60, f = l + (av[1] || 0) + 60;
+    return q.a.y + (q.b.y - q.a.y) * (t < d ? d : t > f ? f : t) / l;
+  }
+
   function hasard(graine) {
     var a = graine >>> 0;
     return function () {
@@ -162,7 +168,7 @@
   function angle180(d) { d = angle360(d); return d > 180 ? d - 360 : d; }
 
   GG.sim.outils = {
-    degonfle: degonfle, lirePaquet: lirePaquet, hasard: hasard,
+    degonfle: degonfle, lirePaquet: lirePaquet, altPiste: altPiste, hasard: hasard,
     borne: borne, melange: melange, lisse: lisse, angle360: angle360, angle180: angle180
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.outils;

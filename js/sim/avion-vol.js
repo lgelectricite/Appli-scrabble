@@ -10,12 +10,18 @@
  *                     amerrir (avion sans coque : posé à plat, lentement, train rentré, il flotte au lieu de se briser),
  *                     figure : null | 'dos' | 'vol-tranche' | 'renversement' (assisté : la figure que l’élève prépare, que l’aide finit de tenir),
  *                     figures : false = manche à fond, l’avion s’incline mais ne part jamais en tonneau ni en boucle (assisté),
- *                     presse : vrai = le relief arrive, tirer franchement lève le nez deux fois plus vite (assisté)}
+ *                     presse : vrai = le relief arrive, tirer franchement lève le nez deux fois plus vite (assisté),
+ *                     pieds : false = au roulage en « réaliste », personne ne tient l’axe de l’avion de ligne (voir tenirLigne)}
  *        milieu    : {sol(x, z), vent(x, y, z, t, sortie), pistes (facultatif : aide d’axe)}
+ *                    sol → {y, nx, ny, nz, type, piste, surface} ; type : 'piste' | 'voie' (taxiway, parking) | 'herbe' | 'terre' | 'ville' |
+ *                    'foret' | 'mer' = de l’eau, y en est le niveau (0 pour la mer, l’altitude d’un lac) ;
+ *                    surface d’une piste : 'dur' | 'herbe' | 'terre' | 'neige' (à défaut, celle de sa fiche dans pistes)
  *   GG.sim.vol.trimer(id, {altitude, vitesse, pente, volets, train, masse}) → {alpha, tangage, gaz, profondeur, …}
  *   GG.sim.vol.panne(a, bool, numero)         moteur(s) coupé(s) par la mission : numero de 0 (à gauche) à 3, tous si absent
  *   GG.sim.vol.casser(a, cause)               accident décidé par le jeu (immeuble, arbre, pylône…)
+ *   GG.sim.vol.incassable(a, bool) → a        vol libre : ni les g ni la vitesse ne cassent plus l’avion en l’air (le sol, si) ; gardé par replacer
  *   GG.sim.vol.decrochageA(a) → m/s           vitesse indiquée de décrochage à 1 g, dans la configuration du moment
+ *   GG.sim.vol.deplacer(a, dx, dz)            l’origine du monde a glissé de (dx, dz) (docs/EUROPE.md, § 1) : l’avion recule d’autant
  *
  * Pannes : si a.effets existe (rempli par GG.sim.systemes, js/sim/avion-systemes.js), chaque pas en tient compte (moteurs, volets,
  * train, gouvernes, givre, masse…). S’il est absent, le vol est exactement celui d’un avion en parfait état.
@@ -437,6 +443,8 @@
         /* corps haute pression : lent à partir du ralenti, vif ensuite */
         var but = vivant ? 0.22 + 0.78 * pow(gaz, 0.62) : 0.06 * min(1, V / 100), nn = I.n[i];
         nn = vers(nn, but, h * (but > nn ? 0.05 + 0.42 * max(0, nn - 0.2) : (vivant ? 0.24 : 0.12)));
+        /* mise en route au sol : les systèmes l’amènent au ralenti (depart), et il l’a donc quand ils le disent en marche. Sinon, des gaz mis aussitôt poussaient d’un seul côté */
+        if (em && a.auSol && nn < 0.22) nn = vivant ? 0.22 : max(nn, em.depart || 0);
         I.n[i] = nn;
         var ch = nn <= 0.22 ? 0 : pow((nn - 0.22) / 0.78, 1 / 0.62);
         I.u[i] = ch;
@@ -483,25 +491,27 @@
   var GO = { da: 0, de: 0, dr: 0, roue: 0 };                          /* ordres aux gouvernes */
   var SOL_PLAT = { y: 0, nx: 0, ny: 1, nz: 0, type: 'terre', piste: null };
 
-  /* frottement de roulement, adhérence, freinage possible */
+  /* frottement de roulement, adhérence, freinage possible ; nom : ce que les roues ont sous elles (a._.revetement) */
   var SOLS = {
-    piste: { roule: 0.018, adhere: 0.80, frein: 1 }, ville: { roule: 0.022, adhere: 0.75, frein: 1 },
-    herbe: { roule: 0.062, adhere: 0.50, frein: 0.75 }, terre: { roule: 0.095, adhere: 0.50, frein: 0.75 },
-    foret: { roule: 0.35, adhere: 0.60, frein: 0.75 }, mer: { roule: 0.35, adhere: 0.3, frein: 0 }
+    piste: { nom: 'dur', roule: 0.018, adhere: 0.80, frein: 1 }, ville: { nom: 'dur', roule: 0.022, adhere: 0.75, frein: 1 },
+    herbe: { nom: 'herbe', roule: 0.062, adhere: 0.50, frein: 0.75 }, terre: { nom: 'terre', roule: 0.095, adhere: 0.50, frein: 0.75 },
+    foret: { nom: 'foret', roule: 0.35, adhere: 0.60, frein: 0.75 }, mer: { nom: 'mer', roule: 0.35, adhere: 0.3, frein: 0 }
   };
-  /* piste « dure » ou en herbe : la surface vient de la fiche de piste si le jeu la donne */
-  function typeSol(I, m, so) {
-    var t = so.type;
-    if (t === 'piste' && so.piste) {
-      if (so.surface) return so.surface === 'herbe' ? SOLS.herbe : SOLS.piste;
-      var p = piste(m, so.piste);
-      if (p && p.surface === 'herbe') return SOLS.herbe;
-    }
-    return SOLS[t] || SOLS.terre;
+  SOLS.voie = SOLS.piste;                                             /* voies de circulation et aires de stationnement */
+  /* les pistes : la terre y est damée ; sur la neige tassée on roule presque aussi bien, mais on freine et on tourne trois fois moins */
+  var PISTES = { dur: SOLS.piste, herbe: SOLS.herbe, terre: { nom: 'terre', roule: 0.040, adhere: 0.60, frein: 0.85 }, neige: { nom: 'neige', roule: 0.050, adhere: 0.28, frein: 0.32 } };
+  function typeSol(m, so) {
+    if (so.type !== 'piste' || !so.piste) return SOLS[so.type] || SOLS.terre;
+    var s = so.surface, p = s ? null : piste(m, so.piste);
+    return PISTES[p ? p.surface : s] || SOLS.piste;
   }
+  /* chaque roue le demande à chaque petit pas : on regarde d’abord la dernière case trouvée (la liste vit, son identifiant fait foi) */
+  var CASE = 0;
   function piste(m, id) {
     var l = m.pistes, i;
-    if (l) for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    if (!l) return null;
+    if (CASE < l.length && l[CASE].id === id) return l[CASE];
+    for (i = 0; i < l.length; i++) if (l[i].id === id) { CASE = i; return l[i]; }
     return null;
   }
 
@@ -536,11 +546,11 @@
         so = m.sol ? m.sol(a.x + rx, a.z + rz) : SOL_PLAT;
         e = (so.y - a.y - ry) * so.ny;
         if (roue) { var ro = a.roues[i]; ro.x = a.x + rx; ro.y = a.y + ry + max(0, e); ro.z = a.z + rz; }
-        if (e > 0 && so.type === 'mer') { if (!P.coque) S.noyade = true; e = 0; }
+        if (e > 0 && so.type === 'mer') { if (!P.coque) { S.noyade = true; I.yEau = so.y; } e = 0; }
       }
       if (e > 0) {
         touche = true;
-        var nx = so.nx, ny = so.ny, nz = so.nz, mat = typeSol(I, m, so), ts = so.type, idp = so.piste;
+        var nx = so.nx, ny = so.ny, nz = so.nz, mat = typeSol(m, so), ts = so.type, idp = so.piste;
         var vx = a.v.x + oy * rz - oz * ry, vy = a.v.y + oz * rx - ox * rz, vz = a.v.z + ox * ry - oy * rx;
         var vn = vx * nx + vy * ny + vz * nz;
         if (!I.tch[i]) {
@@ -575,7 +585,7 @@
         var libre = sqrt(max(0, adh * adh - 0.7 * ft * ft));
         if (abs(fs) > libre) { fs = fs > 0 ? libre : -libre; I.bl[i] = borne(I.bl[i], -libre / c.kt, libre / c.kt); }
         pousse(N * nx + ft * tx + fs * sx, N * ny + ft * ty + fs * sy, N * nz + ft * tz + fs * sz, rx, ry, rz);
-        if (roue) { if (c.dirige === 0) { S.contact++; I.piste = idp; I.typeSol = ts; } else S.avant = 1; }
+        if (roue) { if (c.dirige === 0) { S.contact++; I.piste = idp; I.typeSol = ts; I.revetement = mat.nom; } else S.avant = 1; }
         if (ts === 'foret' && S.vSol > 14) { casser(a, 'L’avion a fini dans les arbres'); return; }
       } else { I.bl[i] = 0; I.bt[i] = 0; }
       I.tch[i] = touche ? 1 : 0;
@@ -601,7 +611,7 @@
       if (e <= 0) continue;
       if (so.type === 'mer') {
         if (P.coque) { if (d[3] === 'aile' && S.vSol > 15) { casser(a, 'Une aile a touché l’eau'); return; } continue; }
-        S.noyade = true; continue;
+        S.noyade = true; I.yEau = so.y; continue;
       }
       var vx = a.v.x + oy * rz - oz * ry, vy = a.v.y + oz * rx - ox * rz, vz = a.v.z + ox * ry - oy * rx;
       var vn = -(vx * so.nx + vy * so.ny + vz * so.nz);
@@ -718,7 +728,7 @@
     S.regime = I.n[0]; S.tours = S.regime * P.moteur.tours; S.charge = 0;
     S.ySol = so.y; S.mer = mer; S.h = max(0, a.y - so.y - K.hRepos); S.nzTot = 1; S.lat = 0;
     S.V = S.vSol = sqrt(a.v.x * a.v.x + a.v.y * a.v.y + a.v.z * a.v.z); S.vi = S.V; S.alpha = S.beta = 0; S.X = 1; S.ax = 0;
-    S.contact = 0; S.flotte = mer && a.y < 1;
+    S.contact = 0; S.flotte = mer && a.y < so.y + 1;
   }
 
   /* ================================================================== le petit pas */
@@ -847,8 +857,8 @@
       cellule(a, m, P, K, I, ox, oy, oz); if (a.casse) return;
       if (P.coque && S.mer) { flotter(a, m, P, K, I, ox, oy, oz, h); if (a.casse) return; }
       if (S.noyade && !I.flotteur && c.amerrir && -a.v.y <= 3.2 && abs(S.phi) < 6 * RAD && S.theta > 1 * RAD && S.theta < 15 * RAD && a.train < 0.1) { I.flotteur = true; I.choc = max(I.choc, -a.v.y); }
-      if (S.noyade && I.flotteur) { porter(a, P, I, ma); S.noyade = false; S.flotte = true; } else if (I.flotteur && a.y < 6) S.flotte = true;
-      if (S.noyade) { casser(a, S.vSol > 45 || a.v.y < -5 ? 'L’avion est tombé à la mer' : 'Cet avion ne flotte pas : il a fini dans l’eau'); return; }
+      if (S.noyade && I.flotteur) { porter(a, P, I, ma); S.noyade = false; S.flotte = true; } else if (I.flotteur && a.y < I.yEau + 6) S.flotte = true;
+      if (S.noyade) { casser(a, S.vSol > 45 || a.v.y < -5 ? (I.yEau > 1 ? 'L’avion est tombé dans l’eau' : 'L’avion est tombé à la mer') : 'Cet avion ne flotte pas : il a fini dans l’eau'); return; }
     } else for (i = 0; i < K.nRoues; i++) { a.roues[i].contact = false; a.roues[i].tasse = 0; I.tch[i] = 0; }
     if (P.eauMax) eau(a, P, K, I, h);
 
@@ -905,10 +915,10 @@
     /* --- limites de la cellule --- */
     var ex = S.vi / vitesseLimite(P, S.sig);
     I.tVne = ex > 1.06 ? I.tVne + h * (ex > 1.2 ? 4 : 1) : max(0, I.tVne - h);
-    if (I.tVne > 5 && !I.assiste) casser(a, 'Survitesse : la structure a lâché');      // en assisté, l’alarme suffit : on n’arrache pas les ailes d’un débutant
+    if (I.tVne > 5 && !I.assiste && !I.incassable) casser(a, 'Survitesse : la structure a lâché');      // en assisté, l’alarme suffit : on n’arrache pas les ailes d’un débutant
     if (!I.assiste && !pose) {
       I.tG = S.nzTot > P.charge.max * 1.5 || S.nzTot < P.charge.min * 1.5 ? I.tG + h : 0;
-      if (I.tG > 0.15) casser(a, 'Trop de g : les ailes ont lâché');
+      if (I.tG > 0.15 && !I.incassable) casser(a, 'Trop de g : les ailes ont lâché');
     }
     if (S.X < 0.64 && V > 10 && !pose) { if (!I.decr) { I.decr = true; evenement(a, { t: 'decroche' }); } } else if (S.X > 0.85) I.decr = false;
   }
@@ -917,7 +927,7 @@
 
   /* la coque improvisée : l’eau porte le ventre, freine fort, redresse l’assiette et les ailes */
   function porter(a, P, I, ma) {
-    var W = ma * G, d = borne((P.forme.ventre * -1 - a.y + 0.6) / 1.2, 0, 2.4), v = max(1, S.vSol);
+    var W = ma * G, d = borne((P.forme.ventre * -1 - (a.y - I.yEau) + 0.6) / 1.2, 0, 2.4), v = max(1, S.vSol);
     S.fy += W * d * 0.9 - ma * 1.6 * a.v.y;
     var f = W * min(0.34, 0.10 + v * 0.0035) * min(1, d * 2) * min(1, v / 3);
     S.fx -= f * a.v.x / v; S.fz -= f * a.v.z / v;
@@ -1224,7 +1234,44 @@
     if (P.amortiLacet && vol) GO.dr += P.amortiLacet * borne((G / max(S.V, 30) * -S.r10 - S.r) * 2.5, -0.4, 0.4);
     if (K.classique && !vol && S.vi < 0.5 * P.vitesses.vr) GO.de = max(GO.de, 0.35);
     GO.roue = c.lacet;
+    if (P.amortiLacet && !vol && c.pieds && !boite(a, P)) tenirLigne(a, m, P, K, I, Il); else I.ligne.on = false;
     a.protege = false;
+  }
+
+  /*
+   * Avion de ligne en « réaliste », au roulage, palonnier lâché : l’équipage tient des pieds la ligne où l’avion roule. Sans cela, le moindre vent de travers le
+   * faisait tourner comme une girouette dès la mise des gaz. Un coup de palonnier fait tourner comme par temps calme ; en le lâchant, c’est la nouvelle ligne qui est tenue.
+   * Posé en crabe, le nez est remis dans l’axe et l’avion revient sur la ligne où ses roues ont touché, au lieu de filer dans l’herbe.
+   * Une panne d’un seul côté, elle, tire toujours : au joueur de la contrer. Et le pilote automatique a ses propres pieds (c.pieds : false).
+   */
+  function tenirLigne(a, m, P, K, I, Il) {
+    var L = I.ligne, A = P.assiste, V = S.vSol, route = atan2(a.v.x, -a.v.z), rC = 0, p, d, e;
+    if (a.v.x * sin(S.cap) - a.v.z * cos(S.cap) < -0.3) { L.on = false; return; }                        /* il recule (inverseurs restés ouverts) : rien à tenir */
+    if (abs(I.c.lacet) >= 0.02) { L.on = false; if (V > 6) GO.dr = borne(GO.dr - S.N0 / max(S.Ndr, 1), -1, 1); return; }      /* le pied du joueur s’ajoute à celui qui tient le vent */
+    if (!L.on && (abs(S.r) < 0.012 || V < 1 || I.tSol < 1)) {                                            /* une fois le virage fini, ou dès que les roues touchent */
+      L.on = true; L.fixe = false; L.piste = null; L.cap = V > 12 ? route : S.cap;
+    }
+    if (L.on && a.piste && a.piste !== L.piste) {                                                        /* à peu près dans le sens de la piste : parallèle à elle. Posé en crabe, on en est plus loin */
+      p = piste(m, a.piste);
+      if (p) {
+        d = angleRad(atan2(p.b.x - p.a.x, p.a.z - p.b.z) - L.cap); if (abs(d) > PI / 2) d = angleRad(d + PI);
+        if (abs(d) < (V > 30 && !L.piste ? 0.2 : 0.07)) { L.cap += d; L.fixe = false; }
+      }
+      L.piste = a.piste;
+    }
+    if (L.on) {
+      d = angleRad(L.cap - S.cap);
+      if (!L.fixe) { L.x = a.x; L.z = a.z; L.fixe = I.tSol < 1.5 || abs(d) < 0.02 && abs(S.r) < 0.02; }  /* la ligne passe où les roues ont touché ; sinon, là où le nez est redressé */
+      e = (a.x - L.x) * cos(L.cap) + (a.z - L.z) * sin(L.cap);                                          /* > 0 : à droite de la ligne */
+      rC = borne((d - borne(e * 0.35 / max(V, 18) + angleRad(route - L.cap) * borne((V - 15) / 10, 0, 1), -0.12, 0.12)) * min(1.1, A.kR * 0.24), -0.2, 0.2);
+    }
+    GO.roue = V < 0.3 ? 0 : borne((Math.atan(rC * K.empattement / max(V, 1.5)) * (1 + V * V / K.vRoue2) + 0.35 * (rC - S.r)) / (P.braquage * RAD), -1, 1);
+    if (V > 6) GO.dr = borne((Il * A.kR * 0.8 * (rC - S.r) - S.N0) / max(S.Ndr, 1), -1, 1);
+  }
+  /* l’avion boite : poussée d’un seul côté, pneu éclaté ou jambe absente */
+  function boite(a, P) {
+    var T = a.effets && a.effets.train;
+    return abs(S.Ty) > 0.05 * P.moteur.poussee0 || !!T && (abs(T.roule[1] - T.roule[2]) > 0.01 || abs(T.jambes[1] - T.jambes[2]) > 0.05);
   }
 
   /*
@@ -1233,19 +1280,21 @@
    */
   function aideAxe(a, m, P, K, I) {
     var ax = I.axe, l = m.pistes, i, s, mieux = 1e9;
-    ax.actif = false; ax.piste = null;
+    ax.actif = false; ax.piste = ax.seuil = null;
     if (!I.assiste || !l || a.casse) return;
     var vx = a.v.x, vz = a.v.z, vs = sqrt(vx * vx + vz * vz), haut = a.y - S.ySol;
     if (haut > 260) return;
     var route = vs > 3 ? atan2(vx, -vz) : S.cap;
     for (i = 0; i < l.length; i++) for (s = 0; s < 2; s++) {
-      var p = l[i], d = s ? p.b : p.a, f = s ? p.a : p.b, dx = f.x - d.x, dz = f.z - d.z, lg = sqrt(dx * dx + dz * dz);
+      var p = l[i], d = s ? p.b : p.a, f = s ? p.a : p.b, dx = f.x - d.x, dz = f.z - d.z, lg = sqrt(dx * dx + dz * dz), loin = 3600 + lg + p.largeur;
+      if (!(lg > 1) || abs(a.x - d.x) > loin || abs(a.z - d.z) > loin) break;            /* ni par un bout ni par l’autre */
       dx /= lg; dz /= lg;
       var le = (a.x - d.x) * dx + (a.z - d.z) * dz, tr = -(a.x - d.x) * dz + (a.z - d.z) * dx, cap = atan2(dx, -dz), ec = angleRad(route - cap);
       if (abs(ec) > 25 * RAD || le < -3200 || le > lg - 60) continue;
       var large = p.largeur * 0.5 + 25 + max(0, -le) * 0.10;
       if (abs(tr) > large || abs(tr) > mieux) continue;
       mieux = abs(tr); ax.piste = p.id; ax.cap = cap; ax.ecart = tr; ax.reste = lg - le;
+      ax.seuil = p.pentes ? d.y : null; ax.avant = -le; ax.pente = (f.y - d.y) / lg;
       if (I.solF > 0.5 || I.montee || (a.train < 0.5) || a.v.y > 2 || abs(I.c.roulis) > 0.05) continue;
       if (I.c.gaz > 0.9) continue;
       var L = max(160, vs * 5.5), but = -borne(Math.atan(tr / L), -0.21, 0.21);
@@ -1322,13 +1371,13 @@
     for (i = 0; i < K.nRoues; i++) a.roues.push({ contact: false, tasse: 0, x: 0, y: 0, z: 0 });
     a._ = {
       P: P, t: 0, tick: 0, tour: 0, assiste: true, asym: 0, base: 0, verin: P.masse < 5000 ? (id === 'mistral' ? 9 : 6) : P.masse < 30000 ? 3.2 : 2.6,
-      c: { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true, presse: false },
-      marche: true, panne: [false, false, false, false], u: new Float64Array(4), n: new Float64Array(4), t1: new Float64Array(4), flotteur: false, inv: 0,
+      c: { tangage: 0, roulis: 0, lacet: 0, pieds: true, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true, presse: false },
+      marche: true, panne: [false, false, false, false], u: new Float64Array(4), n: new Float64Array(4), t1: new Float64Array(4), flotteur: false, yEau: 0, inv: 0,
       X: new Float64Array(4), bl: new Float64Array(nc), bt: new Float64Array(nc), tch: new Uint8Array(nc), che: new Uint8Array(8),
       da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
-      tient: false, montee: false, dos: false, cabre: false, figR: false, figP: false, tenue: 0, tTenue: 0, coteR: 1, capRef: null, pres: true, poser: false, neuf: true, surPiste: false, piste: null, typeSol: 'terre',
+      tient: false, montee: false, dos: false, cabre: false, figR: false, figP: false, tenue: 0, tTenue: 0, coteR: 1, capRef: null, pres: true, poser: false, neuf: true, surPiste: false, piste: null, typeSol: 'terre', revetement: 'terre',
       penteSol: 0, pl: 0, pt: 0, tAir: 0, tSol: 0, tEau: 0, tEco: 0, auto: 0, plafond: 1, tVne: 0, tG: 0, tCasse: 0, decr: false, ecopait: false, largue: false,
-      axe: { actif: false, piste: null, cap: 0, ecart: 0, reste: 0, phi: 0 }
+      axe: { actif: false, piste: null, cap: 0, ecart: 0, reste: 0, phi: 0, seuil: null, avant: 0, pente: 0 }, ligne: { on: false, fixe: false, x: 0, z: 0, cap: 0, piste: null }, incassable: false
     };
     return replacer(a, o);
   }
@@ -1353,7 +1402,7 @@
     a.volets = P.crans.length > 1 ? borne(nb(o.volets, 0), 0, 1) : 0;
     a.train = P.trainRentrant ? (o.train === undefined ? (a.auSol ? 1 : 0) : borne(+o.train, 0, 1)) : 1;
     a.aerofreins = 0; I.inv = 0;
-    I.marche = o.moteur !== false; I.panne[0] = I.panne[1] = I.panne[2] = I.panne[3] = false; a.panne = false; I.flotteur = false;
+    I.marche = o.moteur !== false; I.panne[0] = I.panne[1] = I.panne[2] = I.panne[3] = false; a.panne = false; I.flotteur = false; I.yEau = 0;
     a.casse = null; a.evenements.length = 0; a.protege = false; a.automanette = false; a.decrochage = 0; a.debitEau = 0; a.ecope = false;
     a.x = nb(o.x, 0); a.y = nb(o.y, a.auSol || a.flotte ? 0 : 500); a.z = nb(o.z, 0);
     var cap = nb(o.cap, 0) * RAD, pose = a.auSol || a.flotte, V = nb(o.vitesse, pose ? 0 : vit.croisiere * 0.85), gaz = nb(o.gaz, -1);
@@ -1390,9 +1439,9 @@
     c.tangage = c.roulis = c.lacet = 0; c.freins = pose && V < 1 ? 1 : 0; c.volets = a.volets; c.train = a.train > 0.5; c.aerofreins = 0; c.inverse = false; c.ecope = null; c.largage = false; c.figure = null; I.tenue = 0;
     I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.vPhi = I.vF = I.mT = I.mR = 0; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
     I.dos = I.cabre = I.figR = I.figP = false; I.capRef = null; I.g = 1; I.bille = 0; I.mSol = I.nSol = 0; I.capVol = null; I.tick = 0; I.t = nb(o.temps, 0);
-    I.poser = pose; I.neuf = true; I.pres = true; I.piste = null; I.typeSol = 'terre'; I.surPiste = false;
+    I.poser = pose; I.neuf = true; I.pres = true; I.piste = null; I.typeSol = I.revetement = 'terre'; I.surPiste = false;
     I.plafond = 1; I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
-    I.axe.actif = false; I.axe.piste = null;
+    I.axe.actif = false; I.axe.piste = null; I.ligne.on = false;
     S.nz = 1; S.vSol = V; S.V = V; S.vi = V * sqrt(densite(a.y) / RHO0); S.ySol = pose ? a.y - (a.flotte ? K.hEau : K.hRepos) : 0; S.nx = S.nz2 = 0; S.ny = 1; S.mer = a.flotte; S.h = pose ? 0 : a.y;
     S.ax = S.az = S.lat = 0; S.nzTot = 1; S.beta = 0; S.X = 1; S.T = 0; S.regime = I.n[0]; S.tours = I.n[0] * P.moteur.tours; S.charge = I.u[0]; S.vs = decrochageA(a);
     S.alpha = 0; S.rho = densite(a.y); S.sig = S.rho / RHO0;
@@ -1421,13 +1470,13 @@
     d.gaz = borne(nb(c.gaz, d.gaz), 0, 1); d.freins = borne(nb(c.freins, 0), 0, 1); d.volets = borne(nb(c.volets, d.volets), 0, 1);
     if (c.train !== undefined && c.train !== null) d.train = !!c.train;
     d.aerofreins = borne(nb(c.aerofreins, 0), 0, 1); d.inverse = !!c.inverseurs;
-    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.presse = !!c.presse; d.amerrir = !!c.amerrir;
+    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.presse = !!c.presse; d.amerrir = !!c.amerrir; d.pieds = c.pieds !== false;
     a.gaz = d.gaz;
   }
 
   /* ce qui n’a pas besoin d’être refait 120 fois par seconde : relief devant l’avion, aide d’axe (tous les 4 petits pas) */
   function guet(a, m, P, K, I) {
-    var so = m.sol ? m.sol(a.x, a.z) : SOL_PLAT, haut, vh = sqrt(a.v.x * a.v.x + a.v.z * a.v.z);
+    var so = m.sol ? m.sol(a.x, a.z) : SOL_PLAT, haut, vh = sqrt(a.v.x * a.v.x + a.v.z * a.v.z), ax = I.axe;
     S.ySol = so.y; S.nx = so.nx; S.ny = so.ny; S.nz2 = so.nz; S.mer = so.type === 'mer';
     I.surPiste = so.type === 'piste'; a.piste = I.surPiste ? so.piste : null;
     haut = a.y - S.ySol;
@@ -1440,6 +1489,10 @@
       so = m.sol(a.x + a.v.x * 1.3, a.z + a.v.z * 1.3);
       var devant = (so.y - S.ySol) / 1.3;
       ici = I.solF > 0.5 ? ici : 0.35 * ici + 0.65 * devant;
+      /* en Europe, piste droit devant, au bout d’un sol plus bas qu’elle (falaise, talus, vallon) : la descente passe déjà par-dessus, seule compte la pente de la piste */
+      if (ax.seuil !== null && ax.avant > 0 && so.y < ax.seuil + max(0, vh * 1.3 - ax.avant) * ax.pente + 2) ici = min(ici, max(0, ax.pente * vh));
+      /* et un sol qui retombe vers elle (bosse, terrain plus haut que la piste) ne l’entraîne pas avec lui : il n’aurait plus la place d’arrondir */
+      if (ax.seuil !== null && ax.avant > 0) ici = max(ici, min(0, ax.pente * vh));
     }
     I.penteSol += (borne(ici, -12, 12) - I.penteSol) * 0.25;
     aideAxe(a, m, P, K, I);
@@ -1501,17 +1554,26 @@
     return a;
   }
   function moteur(a, oui) { a._.marche = !!oui; return a; }
+  /* vol libre : ni les g ni la vitesse ne cassent plus l’avion en l’air (le sol, si). Gardé d’un replacer à l’autre ; remis en cours de route, on repart de zéro */
+  function incassable(a, oui) { var I = a._; I.incassable = !!oui; I.tG = I.tVne = 0; return a; }
   function assistance(a, mode) {          /* changer d’aide en vol, sans à-coup */
     var I = a._, r = mode === 'realiste';
     if (r === !I.assiste) return a;
     I.assiste = !r; a.assistance = r ? 'realiste' : 'assiste';
-    if (r) { I.mT = I.mR = 0; I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
+    if (r) { I.mT = I.mR = 0; I.ligne.on = false; I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
     else { I.asym = 0; I.phiC = S.phi; I.vPhi = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.tient = false; I.altC = a.y; I.capRef = I.capVol = null; }
     return a;
   }
 
+  /* l’origine du monde a glissé : rien d’autre dans l’état de vol n’est une position du plan (ligne : celle que l’avion de ligne tient au roulage) */
+  function deplacer(a, dx, dz) {
+    a.x -= dx; a.z -= dz; a._.ligne.x -= dx; a._.ligne.z -= dz;
+    a.roues.forEach(function (r) { r.x -= dx; r.z -= dz; });
+    return a;
+  }
+
   GG.sim.vol = {
-    AVIONS: AVIONS, creer: creer, replacer: replacer, pas: pas, trimer: trimer, panne: panne, moteur: moteur, casser: casser, assistance: assistance,
+    AVIONS: AVIONS, creer: creer, replacer: replacer, pas: pas, deplacer: deplacer, trimer: trimer, panne: panne, moteur: moteur, casser: casser, incassable: incassable, assistance: assistance,
     manche: manche, mancheInverse: mancheInverse, effort: effort, effortRoulis: effortRoulis,
     decrochageA: decrochageA, preparer: function (id) { return preparer(AVIONS[id]); }, KT: KT,
     pousseeJet: pousseeJet, dosage: dosage, son: son, trainOnde: trainOnde, vitesseLimite: vitesseLimite, densite: densite

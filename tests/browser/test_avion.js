@@ -161,6 +161,8 @@ async function menu(browser) {
   await p.click('[data-a="panne"]'); await p.waitForSelector('[data-a="decoller"]');
   o = await vole('[data-a="decoller"]');
   check('une panne au choix : la bonne, avec le bon avion', o.m.tirage && o.m.sensation === 'feu' && o.m.avion === 'comete', [o.m.sensation, o.m.avion]);
+  await p.locator('.azur [data-a="tirer"]').last().click(); await attends(80); o = await vole('[data-a="decoller"]');
+  check('« Une autre urgence » reste dans le vol libre : même avion, et la rupture en vol réglée pareil', o.m.tirage && o.m.avion === 'comete' && o.m.incassable === false, [o.m.sensation, o.m.avion, o.m.incassable]);
   await p.click('[data-a="retour"]');
   check('le retour ramène au vol libre', await p.locator('.az-onglets .on').getAttribute('data-v') === 'libre');
   o = await vole('[data-a="demo"]');
@@ -313,6 +315,19 @@ async function menu(browser) {
   s = await etat();
   check('on repart aussitôt, cause effacée', s.phase === 'vol' && !s.cause && s.temps < 3, { phase: s.phase, cause: s.cause, etape: s.etape, temps: s.temps });
 
+  /* rupture en vol libre, un passage derrière soi : la carte a cinq boutons, sur deux rangs, et chaque mot tient dans le sien */
+  const cinq = await p.evaluate(() => {
+    const T = GG.sim.test, P = T.jeu().P, V = GG.sim.vol, ou = (x, z) => V.replacer(P.a, { x, y: 1200, z, cap: 120, vitesse: P.fiche.vitesses.croisiere, pente: 0, gaz: 0.6, volets: 0, train: false, assistance: 'assiste' });
+    P.mission.incassable = false; ou(0, 12000); T.avancer(0.2, true); P.emporter(); ou(4000, 14000); for (let i = 0; i < 9; i++) T.avancer(1, true);
+    const reprise = P.reprisePossible(); V.casser(P.a, 'Trop de g\u00a0: les ailes ont lâché'); for (let i = 0; i < 8; i++) T.avancer(1, true); return { reprise, phase: P.phase, cause: P.cause };
+  });
+  await p.waitForSelector('.av-choc');
+  const carte = await p.evaluate(() => ({ dit: document.querySelector('.av-choc p').textContent, b: [...document.querySelectorAll('.av-choc button')].map(b => { const z = b.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(); return [b.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left))]; }) }));
+  check('rupture en vol libre, un passage derrière soi : « Voler sans rupture » est proposé, et chaque mot tient dans son bouton', cinq.reprise && carte.b.length >= 4 && carte.b.some(b => b[0] === 'Voler sans rupture') && carte.b.every(b => b[1] >= 4), [cinq, carte.b]);
+  check('la carte explique la rupture', /geste trop fort/.test(carte.dit), carte.dit);
+  await p.evaluate(() => { delete GG.sim.test.jeu().P.mission.incassable; });
+  await p.locator('.av-choc [data-a="recommencer"]').click(); await p.waitForSelector('.av-choc', { state: 'detached' });
+
   /* ---------- fin de mission ---------- */
   console.log('--- Fin de mission ---');
   await p.addScriptTag({ path: PILOTE });
@@ -463,7 +478,7 @@ async function menu(browser) {
   await p.waitForFunction(() => !!(GG.sim.test && GG.sim.test.etat() && GG.sim.test.jeu().P));
   const zr = await etat();
   check('… et l’avion repart où il était', zr.avion === 'zenith' && zr.phase === 'vol' && Math.hypot(zr.x - s.x, zr.z - s.z) < 2500 && Math.abs(zr.y - s.y) < 400, { avant: [s.x, s.y, s.z], apres: [zr.x, zr.y, zr.z] });
-  await p.evaluate(() => { localStorage.removeItem('gg-sim-mesure'); });
+  await p.evaluate(() => { localStorage.removeItem('gg-sim-mesure-2'); });
   await quitte();
   f = await fuites();
   check('l’écran est rangé après chacun de ces vols', f.toiles === toilesAvant && f.sim === 0 && !f.actuel && await p.locator('.sk, .av-film, .av-ellipse').count() === 0, f);
@@ -493,6 +508,30 @@ async function menu(browser) {
       if (lv.n) { await p.waitForTimeout(150); await p.touchscreen.tap(lv.x, lv.y); await p.waitForTimeout(400); }
       const ec = await p.evaluate(() => { const j = GG.sim.test.jeu(), R = j.e.renderer; R.render = R.vrai; return { main: j.P.ecopeMain, commande: j.P.c.ecope, levier: j.bord.poste && j.bord.poste.valeur('ecope') }; });
       check('un doigt sur le levier jaune descend l’écope', lv.n > 3 && lv.avant === null && ec.main === true && ec.commande === true, { lv, ec });
+    }
+    if (id === 'comete') {
+      /* le vol d’un joueur, le 24 décembre : cap sur Marseille en réaliste, il continue après « Vous quittez la région ». La carte de fin s’ouvrait à chaque
+         image, par-dessus la précédente : soixante par seconde, jusqu’à faire tomber la page. Ici le jeu tourne à son rythme, comme sur le téléphone */
+      /* sans l’Europe (pas de réseau) : avec elle, le vol continue, et c’est tests/browser/test_avion_europe.js qui le joue */
+      await p.evaluate(() => { const C = GG.sim.europe.charge; C.vraie = C.base; C.base = () => Promise.reject(new Error('sans réseau, pour l’essai')); GG.sim.test.jeu().P.suite = false; });
+      const dehors = () => p.evaluate(() => {
+        const T = GG.sim.test, P = T.jeu().P, a = P.a, L = P.limites; P.assister(false); T.commander(() => ({ tangage: 0, roulis: 0, lacet: 0, gaz: 0.7, freins: 0, actions: [] }));
+        GG.sim.vol.replacer(a, { x: L.x0 - 11800, y: 2400, z: 6000, cap: 262, vitesse: 160, pente: 0, gaz: 0.7, carburant: a.carburant, assistance: 'realiste' }); P.c.train = false; T.avancer(3, true);
+        return { phase: P.phase, cause: P.cause };
+      });
+      const compte = async () => { const l = []; for (let i = 0; i < 6; i++) { await p.waitForTimeout(400); l.push(await p.locator('.sim-panneau').count()); } return l; };
+      const ou = () => p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P, a = P.a, L = P.limites; return { phase: P.phase, cause: P.cause, dedans: Math.round(Math.min(a.x - L.x0, L.x1 - a.x, a.z - L.z0, L.z1 - a.z)), y: Math.round(a.y), auSol: a.auSol, cartes: document.querySelectorAll('.sim-panneau').length, rideau: !!document.querySelector('.av-ellipse.on'), bord: !!document.querySelector('.av-hud') && getComputedStyle(document.querySelector('.av-hud')).display !== 'none' }; });
+      s = await dehors(); await p.waitForSelector('.av-choc');
+      const n1 = await compte(), mots = await p.evaluate(() => ({ dit: document.querySelector('.av-choc p').textContent, b: [...document.querySelectorAll('.av-choc button')].map(b => { const z = b.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(); return [b.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left))]; }) }));
+      check('sorti de la région en réaliste : une carte, une seule, et le jeu répond', s.phase === 'fini' && s.cause === 'Vous avez quitté la région' && n1.every(n => n === 1), [s, n1]);
+      check('… elle propose de faire demi-tour, et chaque mot tient dans son bouton', mots.b[0][0] === 'Faire demi-tour' && mots.b.length >= 3 && mots.b.every(b => b[1] >= 4) && /le vol continue/.test(mots.dit), mots);
+      await tape('.av-choc [data-a="revenir"]'); await p.waitForSelector('.av-choc', { state: 'detached' });
+      await p.waitForFunction(() => !document.querySelector('.av-ellipse.on')); await p.evaluate(() => GG.sim.test.avancer(2, true)); s = await ou();
+      check('« Faire demi-tour » : de retour dans la zone, en vol, à la même altitude, sans carte à l’écran', s.phase === 'vol' && !s.cause && s.dedans > 2500 && Math.abs(s.y - 2400) < 150 && !s.cartes && !s.rideau && s.bord, s);
+      await dehors(); await p.waitForSelector('.av-choc'); await compte();
+      await tape('.av-choc [data-a="recommencer"]'); await p.waitForTimeout(500); s = await ou();
+      check('« Recommencer » repart du début, sans laisser de carte derrière lui', s.phase === 'vol' && !s.cartes && s.dedans > 5000, s);
+      await p.evaluate(() => { const C = GG.sim.europe.charge; C.base = C.vraie; delete C.vraie; GG.sim.test.commander(null); GG.sim.test.jeu().P.assister(true); });
     }
     await tape('.sim-cmd [data-id="pause"]');
     await p.locator('.av-pause [data-a="quitter"]').click();

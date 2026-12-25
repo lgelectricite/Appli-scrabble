@@ -17,6 +17,7 @@
  *   e.surTaille(fn(l, h))   e.marges {h, d, b, g}  encoches en pixels, dans le repère paysage
  *        (et en CSS : var(--sa-h), var(--sa-d), var(--sa-b), var(--sa-g))
  *   e.ips  images par seconde mesurées
+ *   e.sansMesure(oui)   ces images-là ne disent rien du téléphone (une carte par-dessus la 3D, le temps accéléré) : la netteté ne bouge pas
  *
  * Toute la 3D vit dans #sim-plein, par-dessus l'appli. Toujours en paysage : plein
  * écran + verrou d'orientation quand le téléphone l'accepte, sinon le contenu est
@@ -48,7 +49,10 @@
     haute: { min: 1, max: 2, points: 3.2e6 }
   };
   var ORDRE = ['eco', 'normale', 'haute'];
-  var CLE = 'gg-sim-mesure', TEMOIN = 'gg-sim-temoin', JOUR = 864e5;
+  /* « -2 » : ce qu'un téléphone avait appris avant la version 67 ne compte plus. Le jeu de voitures faisait tomber la page par sa faute (voir
+     premierSommet), et l'image en restait allégée pour un mois, celle de l'avion comprise */
+  var CLE = 'gg-sim-mesure-2', TEMOIN = 'gg-sim-temoin-2', JOUR = 864e5;
+  try { localStorage.removeItem('gg-sim-mesure'); localStorage.removeItem('gg-sim-temoin'); } catch (e) { /* stockage fermé : rien à oublier */ }
   var essai = null, courant = null;
 
   function lis(cle) { try { return JSON.parse(localStorage.getItem(cle) || 'null'); } catch (e) { return null; } }
@@ -134,6 +138,18 @@
     return true;
   }
   function poseTemoin(t) { if (t) ecris(TEMOIN, t); else try { localStorage.removeItem(TEMOIN); } catch (e) {} }
+
+  /*
+   * Safari dessine avec Metal, qui prend les valeurs « flat » au premier sommet d'un triangle ; WebGL les veut au dernier. Safari réécrit donc
+   * les indices de chaque dessin « flat », et réserve à chaque fois la place du dessin plus tout ce qui le précède dans son tampon. Avec les
+   * centaines de morceaux de la route, cela faisait plus d'un gigaoctet par image : l'iPhone fermait la page. En lui disant que le premier
+   * sommet convient, plus rien n'est réécrit. Règle qui va avec : une valeur « flat » est la même aux trois sommets du triangle.
+   */
+  function premierSommet(gl) {
+    var x = null;
+    try { x = gl && gl.getExtension('WEBGL_provoking_vertex'); if (x) x.provokingVertexWEBGL(x.FIRST_VERTEX_CONVENTION_WEBGL); } catch (e) { x = null; }
+    return !!x;
+  }
 
   function div(cls, parent) {
     var d = document.createElement('div');
@@ -504,6 +520,7 @@
         essai = null;
         throw new Error('L’affichage 3D n’a pas pu démarrer. Fermez les autres applications, puis réessayez.');
       }
+      premierSommet(e.renderer.getContext());
       temoin(document.hidden);
       /* relire chaque nuanceur compilé oblige la carte graphique à finir tout de suite : utile à l'atelier, une saccade en vol */
       if (e.renderer.debug && !/^(localhost|127\.0\.0\.1)$/.test(root.location ? root.location.hostname : '')) e.renderer.debug.checkShaderErrors = false;
@@ -543,7 +560,8 @@
       var ms = now - dernier;
       if (ms > 0 && ms < 10) return; // écrans à 120 ou 144 Hz : une image sur deux suffit, et la batterie tient
       dernier = now;
-      if (regul && !opts.echelleFixe && regul.image(ms)) {
+      if (aPart > 0) aPart--;
+      else if (regul && !opts.echelleFixe && regul.image(ms)) {
         e.echelle = regul.v;
         e.renderer.setPixelRatio(e.echelle);
       }
@@ -565,6 +583,8 @@
     }
     function arrete() { if (image) cancelAnimationFrame(image); image = 0; }
     function relance() { if (!image && fn && ouvert && !e.enPause && !mort) { dernier = 0; image = requestAnimationFrame(tic); } }
+    var aPart = 0; // images encore laissées de côté ; après, trois de plus : la première image de retour coûte cher
+    e.sansMesure = function (oui) { aPart = oui ? 1e9 : aPart ? 3 : 0; };
     /* appelés par n.lire() (js/sim/inclinaison.js) à chaque image */
     e.tenir = function (oui) { if (ori && ori.tenu !== !!oui) { ori.tenir(oui); mesurePlusTard(); } };
     e.gravite = function (x, y) { if (ori && ori.gravite(x, y, horloge())) mesure(); };

@@ -1046,14 +1046,33 @@
 
   /* ================================================================== 8. nuanceurs */
   var NE = 25;                                                   // éléments de façade et images seules
+  /*
+   * Jamais de « flat » dans les dessins de la réserve (murs, arbres) : voir RESERVE_V dans js/sim/voiture-paysage.js. Les entiers voyagent donc en valeurs
+   * ordinaires, arrondies à l’arrivée. Sur un long mur qui passe au ras de l’œil, l’interpolation peut se tromper de trois millièmes : aucun ne dépasse 255,
+   * et les trois grands (travées et étages ; case ; rez-de-chaussée, volets et style) partent en huit morceaux.
+   */
+  var ENVOI = [
+    'varying vec4 vFl;', 'varying vec4 vGl;', 'varying vec4 vGm;',
+    'void envoie( const in vec4 g ) {',
+    '  vGl = vec4( mod( g.x, 64.0 ), mod( g.y, 128.0 ), mod( g.z, 64.0 ), g.w );',
+    '  vGm = vec4( floor( g.x / 64.0 ), mod( floor( g.y / 128.0 ), 64.0 ), mod( floor( g.z / 64.0 ), 64.0 ), floor( g.y / 8192.0 ) ); vFl.w = floor( g.z / 4096.0 );',
+    '}'
+  ].join('\n');
+  var RECU = [
+    'varying vec4 vFl;', 'varying vec4 vGl;', 'varying vec4 vGm;', 'vec4 vF, vG2;',
+    'void recoit() {',
+    '  vec3 g = floor( vGl.xyz + 0.5 ); vec4 h = floor( vGm + 0.5 ); vF = floor( vFl + 0.5 );',
+    '  vG2 = vec4( g.x + 64.0 * h.x, g.y + 128.0 * h.y + 8192.0 * h.w, g.z + 64.0 * h.z + 4096.0 * vF.w, vGl.w );',
+    '}'
+  ].join('\n');
   var BATI_V = [
     'attribute vec4 aP, aV, aN, aC, aD;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform float uPixel;', 'uniform highp sampler2D uMurs;', 'uniform vec4 uBouge;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', ENVOI,
     'vec4 lampe( const in vec4 l ) { return vec4( l.x - uOrigine.x - uOrigine.z, l.y - uCamY, l.z - uOrigine.y - uOrigine.w, l.w ); }',
     'void main() {',
     '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; vUV = vec4( aP.w, aV.xy / 256.0, aD.x * 2.0 ); vC = aC; vJ = vec2( aD.y, aD.w );',
-    '  float z = floor( aN.w * 127.0 + 0.5 ); vF = vec4( z, aV.z, aV.w, floor( aD.z * 255.0 + 0.5 ) ); vG1 = vG2 = vL1 = vL2 = vec4( 0.0 );',
-    '  if ( z < 2.5 && aV.z >= 0.0 ) { int i = int( aV.z ); ivec2 q = ivec2( ( i & 255 ) * 4, i >> 8 ); vG1 = texelFetch( uMurs, q, 0 ); vG2 = texelFetch( uMurs, q + ivec2( 1, 0 ), 0 ); vL1 = lampe( texelFetch( uMurs, q + ivec2( 2, 0 ), 0 ) ); vL2 = lampe( texelFetch( uMurs, q + ivec2( 3, 0 ), 0 ) ); }',
+    '  float z = floor( aN.w * 127.0 + 0.5 ); vFl = vec4( z, aV.z, aV.w, 0.0 ); vG1 = vGl = vGm = vL1 = vL2 = vec4( 0.0 );',
+    '  if ( z < 2.5 && aV.z >= 0.0 ) { int i = int( aV.z ); ivec2 q = ivec2( ( i & 255 ) * 4, i >> 8 ); vG1 = texelFetch( uMurs, q, 0 ); envoie( texelFetch( uMurs, q + ivec2( 1, 0 ), 0 ) ); vL1 = lampe( texelFetch( uMurs, q + ivec2( 2, 0 ), 0 ) ); vL2 = lampe( texelFetch( uMurs, q + ivec2( 3, 0 ), 0 ) ); }',
     /* un fil : jamais plus mince qu’un pixel ; vUV.w dit alors combien il en couvre */
     '  if ( z == 25.0 ) { float r = aV.z * 0.0001, l = max( r, length( vRel ) * uPixel * 0.6 ); vRel.y += vUV.y * l; vUV.w = r / l; }',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * aN.xyz;',
@@ -1065,24 +1084,24 @@
   /* bâtiments lointains : une boîte par exemplaire, dont on ne dessine que les deux murs vus et le toit */
   var LOIN_V = [
     'attribute vec4 aCoin;', 'attribute float aNum;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform highp sampler2D uBoites;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', ENVOI,
     'vec3 deballer( const in float c ) { return vec3( floor( c / 65536.0 ), mod( floor( c / 256.0 ), 256.0 ), mod( c, 256.0 ) ) / 255.0; }',
     'void main() {',
     '  int n = int( aNum + 0.5 ); ivec2 q = ivec2( ( n & 255 ) * 3, n >> 8 ); vec4 A = texelFetch( uBoites, q, 0 ), B = texelFetch( uBoites, q + ivec2( 1, 0 ), 0 ), C = texelFetch( uBoites, q + ivec2( 2, 0 ), 0 );',
     '  vec3 o = vec3( A.x - uOrigine.x - uOrigine.z, A.y - uCamY, A.z - uOrigine.y - uOrigine.w ); float H = A.w, a = B.x, b = B.y, co = B.z, si = B.w, st = floor( C.z / 1024.0 ), tt = floor( mod( C.z, 1024.0 ) / 256.0 ), gr = mod( C.z, 256.0 );',
-    '  vec3 T = vec3( co, 0.0, si ), N = vec3( - si, 0.0, co ); float genre = aCoin.x, L = 0.0; vL1 = vL2 = vec4( 0.0 ); vJ = vec2( 1.0 ); vG1 = vG2 = vec4( 0.0 );',
+    '  vec3 T = vec3( co, 0.0, si ), N = vec3( - si, 0.0, co ); float genre = aCoin.x, L = 0.0; vL1 = vL2 = vec4( 0.0 ); vJ = vec2( 1.0 ); vG1 = vGl = vGm = vFl = vec4( 0.0 );',
     '  if ( genre < 1.5 ) {',
     '    vec3 n0 = genre < 0.5 ? N : T; n0 *= dot( n0, o ) < 0.0 ? 1.0 : - 1.0; float d = genre < 0.5 ? b : a, h = genre < 0.5 ? a : b; vec3 t = vec3( n0.z, 0.0, - n0.x ); L = 2.0 * h;',
     '    vRel = o + n0 * d + t * ( h * aCoin.y ) + vec3( 0.0, H * aCoin.z, 0.0 ); vNor = n0; vUV = vec4( ( aCoin.y * 0.5 + 0.5 ) * L, H * aCoin.z, H * aCoin.z - 0.3, 0.0 ); vC = vec4( deballer( C.x ), gr / 255.0 );',
     '    float he = st == 1.0 ? 3.15 : 2.95, hr = 3.3, nf = 1.0 + max( 0.0, floor( ( H - 0.8 - hr ) / he + 0.4 ) ), k = clamp( ( H - 0.8 ) / ( hr + he * ( nf - 1.0 ) ), 0.8, 1.25 ), pas = st == 0.0 ? 4.0 : 3.1, nt = max( 1.0, floor( ( L - 0.6 ) / pas ) );',
-    '    if ( nf < 1.5 ) k = 1.0; vG1 = vec4( 0.3, ( L - 0.6 ) / nt, 0.3, he * k ); vG2 = vec4( nt + 64.0 * nf, float( n * 7 + int( genre ) * 3 ), 64.0 * floor( fract( gr * 0.37 ) * 12.0 ), hr * k );',
-    '    vF = vec4( L < 2.0 || H < 2.4 || st == 6.0 ? 2.0 : 1.0, st, 0.0, 0.0 );',
+    '    if ( nf < 1.5 ) k = 1.0; vG1 = vec4( 0.3, ( L - 0.6 ) / nt, 0.3, he * k ); envoie( vec4( nt + 64.0 * nf, float( n * 7 + int( genre ) * 3 ), 64.0 * floor( fract( gr * 0.37 ) * 12.0 ), hr * k ) );',
+    '    vFl.xy = vec2( L < 2.0 || H < 2.4 || st == 6.0 ? 2.0 : 1.0, st );',
     '  } else {',
     '    float de = tt > 0.5 ? 0.35 : 0.0, pe = tt > 0.5 ? 0.34 : 0.0, rh = ( b + de ) * pe, ry = tt > 1.5 ? max( a - b, 0.0 ) : a + de, y = H - de * pe; float s = aCoin.y; vec3 p;',
     '    if ( genre < 2.5 ) { bool f = aCoin.w > 0.5; p = N * ( f ? 0.0 : s * ( b + de ) ) + T * ( f ? aCoin.z * ry : aCoin.z * ( a + de ) ); p.y = f ? y + rh : y; vNor = normalize( N * s * pe + vec3( 0.0, 1.0, 0.0 ) ); vUV = vec4( aCoin.z * a, f ? b * 1.06 : 0.0, 5.0, 0.0 ); }',
     '    else { bool f = aCoin.w > 0.5; p = T * ( f ? s * ry : s * ( a + de ) ) + N * ( f ? 0.0 : aCoin.z * ( b + de ) ); p.y = f ? y + rh : y; vNor = normalize( T * s * ( tt > 1.5 ? pe : 6.0 * pe ) + vec3( 0.0, 1.0, 0.0 ) ); vUV = vec4( aCoin.z * b, f ? b : 0.0, 5.0, 0.0 ); }',
     '    vRel = o + p; vC = vec4( deballer( tt > 0.5 || st < 1.5 || st == 4.0 ? C.y : 11577248.0 ), gr / 255.0 ); if ( genre > 2.5 && tt > 0.5 && tt < 1.5 ) vC = vec4( deballer( C.x ), gr / 255.0 );',
-    '    vF = vec4( tt > 0.5 ? ( genre > 2.5 && tt < 1.5 ? 2.0 : 3.0 ) : 4.0, gr, 0.0, 0.0 ); if ( tt < 0.5 ) vUV.xy = vec2( dot( p, T ), dot( p, N ) );',
+    '    vFl.xy = vec2( tt > 0.5 ? ( genre > 2.5 && tt < 1.5 ? 2.0 : 3.0 ) : 4.0, gr ); if ( tt < 0.5 ) vUV.xy = vec2( dot( p, T ), dot( p, N ) );',
     '  }',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * vNor;',
     '  #include <shadowmap_vertex>',
@@ -1091,7 +1110,7 @@
   ].join('\n');
 
   var BATI_F = [
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', RECU,
     'uniform sampler2DArray uFacC;', 'uniform sampler2DArray uFacN;', 'uniform vec4 uEl[ ' + NE * 3 + ' ];', 'uniform vec3 uVolets[ 12 ];', 'uniform float uHeure;',
     '#ifndef LOIN', 'uniform highp usampler2D uCases;', 'uniform sampler2D uObjets;', 'uniform sampler2D uTextes;', 'uniform vec4 uPan[ 24 ];', '#endif',
     'vec3 lin( const in vec3 c ) { return c * ( c * ( c * 0.305306011 + 0.682171111 ) + 0.012522878 ); }',
@@ -1101,6 +1120,7 @@
     'float allumee( const in vec2 h ) { float t = uHeure < 12.0 ? uHeure + 24.0 : uHeure, a = 17.3 + 3.4 * h.x, b = 20.6 + 4.8 * h.y * h.y + 1.2 * h.x; float v = step( a, t ) * step( t, b ) * step( fract( h.x * 13.7 + h.y * 5.1 ), 0.60 ); return max( v, step( fract( h.x * 31.0 ), 0.025 ) ) * smoothstep( 0.05, 0.45, uNuit ); }',
     'vec4 image( const in float c, const in vec2 uv, const in vec2 dx, const in vec2 dy ) { return textureGrad( uFacC, vec3( uv, c ), dx, dy ); }',
     'void main() {',
+    '  recoit();',
     '  mxDx = dFdx( vRel ); mxDy = dFdy( vRel ); float dist = length( vRel ), px = dist * uPixel; vec3 P = cameraPosition + vRel, Ng = normalize( vNor ), N = Ng, V = vRel / dist;',
     '  float zone = vF.x, u = vUV.x, v = vUV.y, w = vUV.z, jour = vJ.x, graine = floor( vC.a * 255.0 + 0.5 ); vec2 d1 = dFdx( vUV.xy ), d2 = dFdy( vUV.xy ); float fu = length( vec2( d1.x, d2.x ) ), fv = length( vec2( d1.y, d2.y ) );',
     '  float so = vSoleil( P ) * getShadowMask(); vec3 T = abs( Ng.y ) < 0.95 ? normalize( vec3( Ng.z, 0.0, - Ng.x ) ) : vec3( 1.0, 0.0, 0.0 ), B = cross( Ng, T ), te = lin( vC.rgb );',
@@ -1194,7 +1214,6 @@
     '    float m = vF.z; vec4 g3 = dist < 30.0 ? texture2D( mGrain, ( abs( Ng.y ) > 0.5 ? P.xz : vec2( dot( P.xz, T.xz ), P.y ) ) / 1.1 ) : vec4( 0.5 );',
     '    if ( m < 0.5 ) { alb *= 0.84 + 0.30 * g1.a; rug = 0.85; } else if ( m < 1.5 ) { alb *= 0.90 + 0.18 * g3.a; rug = 0.38; f0 = 0.045; } else if ( m < 2.5 ) { alb = te * ( 0.62 + 0.35 * g3.a ); rug = 0.52; f0 = 0.16; } else if ( m < 3.5 ) { alb *= 0.92 + 0.14 * g3.a; rug = 0.50; } else if ( m < 4.5 ) { float fi = texture2D( mGrain, vec2( u * 0.45, v * 6.0 ) ).a; alb *= 0.62 + 0.75 * fi; rug = 0.62; } else if ( m < 5.5 ) { alb *= 0.94; retro = 0.9; rug = 0.5; } else if ( m < 6.5 ) { alb *= 0.8 + 0.4 * g3.a; rug = 0.75; } else if ( m < 7.5 ) { alb *= 0.75 + 0.5 * g3.a; rug = 0.50; f0 = 0.06; } else if ( m < 8.5 ) { vMatiere1( 9, vec2( u, v ) * 1.3, c, r ); alb *= mix( vec3( 1.0 ), vGrain( 9, c ), 0.8 ) * ( 0.80 + 0.36 * g3.a ); rug = 0.85; }',
     '    else if ( m < 9.5 ) { alb = vec3( 0.03, 0.06, 0.06 ); rug = 0.06; f0 = 0.05; vec2 g = vGouttes( P.xz * 0.35, uTemps ) * 0.05; N = normalize( vec3( g.x, 1.0, g.y ) ); } else { couv = 0.20 + 0.08 * sin( uTemps * 2.2 ); retro = 0.5; }',
-    '    if ( vF.w > 0.5 && m < 0.5 ) alb *= 1.0;',
     '  } else if ( zone < 10.5 ) { alb = te * ( 0.70 + 0.4 * g1.a ); rug = 0.40; f0 = 0.20;',
     '  } else if ( zone < 11.5 ) {',
     /* enseigne ou nom de lieu : trente-deux lignes de deux cases… */
@@ -1264,9 +1283,9 @@
   ].join('\n');
   var ARBRE_V = [
     'attribute vec4 aP, aV, aN, aC, aD;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform vec4 uVent;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'varying vec3 vFl;',
     'void main() {',
-    '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; float z = floor( aN.w * 127.0 + 0.5 ); vF = vec3( z, aV.z, floor( aD.z * 255.0 + 0.5 ) ); vUV = vec4( aP.w, aV.x / 256.0, aV.w / 256.0, aD.x * 2.0 );',
+    '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; float z = floor( aN.w * 127.0 + 0.5 ); vFl = vec3( z, aV.z, floor( aD.z * 255.0 + 0.5 ) ); vUV = vec4( aP.w, aV.x / 256.0, aV.w / 256.0, aD.x * 2.0 );',
     /* le vent : l’arbre entier ploie, chaque rameau tremble */
     '  float s = max( aV.y / 256.0, 0.0 ), ph = dot( floor( aP.xz / 6.0 ), vec2( 0.7, 1.3 ) ), t = uTemps; vec2 b = uVent.xy * ( 0.55 + 0.45 * sin( t * 0.9 + ph ) ) * s * s * 0.16; b += uVent.z * s * 0.035 * vec2( sin( t * 3.1 + aP.x * 1.7 + aP.y ), cos( t * 2.7 + aP.z * 1.9 ) ); vRel.xz += b; vRel.y += uVent.z * s * 0.02 * sin( t * 3.7 + aP.x * 2.3 + aP.z ) * step( 0.5, z );',
     '  vC = vec4( aC.rgb * 2.0, aC.a ); vJ = vec3( aD.y, aD.w, 1.0 );',
@@ -1287,7 +1306,7 @@
     '}'
   ].join('\n');
   var ARBRE_F = [
-    'uniform vec4 uDegage;', 'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;', ARBRE_C, FEUILLAGE,
+    'uniform vec4 uDegage;', 'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'varying vec3 vFl;', '#define vF floor( vFl + 0.5 )', ARBRE_C, FEUILLAGE,
     'void main() {',
     '  float rug, dist = length( vRel ); vec3 FN = cross( dFdx( vRel ), dFdy( vRel ) ); vec4 t = matiereArbre( vF.x, vF.y, vUV.xy, vF.z, vC.rgb, rug ); float a = t.a;',
     '  if ( vF.x > 0.5 && vF.x < 2.5 ) { float n = max( fwidth( a ), 1e-3 ); a = clamp( ( a - 0.44 ) / n + 0.5, 0.0, 1.0 ); if ( vF.x < 1.5 ) { a *= smoothstep( 0.10, 0.34, abs( dot( normalize( FN + 1e-9 ), vRel ) ) / dist );','    vec4 g = texture2D( mGrain, ( cameraPosition.xz + vRel.xz ) * 0.21 + ( cameraPosition.y + vRel.y ) * vec2( 0.17, - 0.13 ) ); t.rgb *= 0.62 + 0.76 * smoothstep( 0.22, 0.78, g.a ) + 0.2 * ( g.g - 0.5 ); } }',
@@ -1614,8 +1633,14 @@
 
     /* ---------------------------------------------------------------- la réserve et les tables */
     var E = Brouillon(26000), CV = Q.sommets, CI = Q.indices, tasV = Tas(CV), tasI = Tas(CI), tasM = Tas(NMUR), tasC = Tas(NCASE), tasB = Tas(NBAT), tasA = Tas(NARB), tasO = Tas(NOBJ);
-    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: { aP: 'f32', aV: 'i16', aN: 'i8', aC: 'u8', aD: 'u8' } }), geo = garder(new THREE.BufferGeometry());
-    geo.setAttribute('position', res0.attributs.aP); ['aP', 'aV', 'aN', 'aC', 'aD'].forEach(function (n) { geo.setAttribute(n, res0.attributs[n]); }); geo.setIndex(res0.indices); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    var FORME = { aP: 'f32', aV: 'i16', aN: 'i8', aC: 'u8', aD: 'u8' };
+    function geometrie(res) {
+      var g = garder(new THREE.BufferGeometry()), n; g.setAttribute('position', res.attributs.aP); for (n in FORME) g.setAttribute(n, res.attributs[n]);
+      g.setIndex(res.indices); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); return g;
+    }
+    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: FORME }), geo = geometrie(res0);
+    /* le train change à chaque image : il a sa petite réserve à lui, sinon la puce devrait finir chaque image avant qu’on écrive la suivante */
+    var NVT = 2400, NIT = 6000, resT = mx.reserve({ sommets: NVT, indices: NIT, attributs: FORME, vive: true }), geoT = geometrie(resT);
     var pM = plan(renderer, THREE, { l: 1024, h: NMUR / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NMUR * 16) }), pC = plan(renderer, THREE, { l: 1024, h: NCASE / 1024, interne: gl.R8UI, format: gl.RED_INTEGER, type: gl.UNSIGNED_BYTE, comp: 1, octets: 1, tab: new Uint8Array(NCASE) });
     var pB = plan(renderer, THREE, { l: 768, h: NBAT / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NBAT * 12) }), pA = plan(renderer, THREE, { l: 1024, h: NARB / 512, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NARB * 8) });
     var TB = pB.tab, TA = pA.tab;
@@ -1628,12 +1653,12 @@
     var oV = new Int32Array(NOBJ).fill(-1), oNv = new Int32Array(NOBJ), oI = new Int32Array(NOBJ), oNi = new Int32Array(NOBJ), oX = new Float32Array(NOBJ), oY = new Float32Array(NOBJ), oZ = new Float32Array(NOBJ), oC = new Float32Array(NOBJ), oT = new Uint8Array(NOBJ), oP = new Uint8Array(NOBJ), oE = new Uint8Array(NOBJ), oNom = new Uint8Array(NOBJ), oFeu = new Uint8Array(NOBJ), oVx = new Float32Array(NOBJ), oVz = new Float32Array(NOBJ), oB = new Float32Array(NOBJ);
     var S = [], secs = {}, pleine = false, serre = 1;
 
-    function ecrireReserve(E2, v, i0) {
-      var n = E2.n; res0.ecrire('aP', v, E2.P, n); res0.ecrire('aV', v, E2.V, n); res0.ecrire('aN', v, E2.N, n); res0.ecrire('aC', v, E2.C, n); res0.ecrire('aD', v, E2.D, n);
-      if (i0 >= 0) res0.indicer(i0, E2.I, E2.ni, v);
+    function ecrireReserve(res, E2, v, i0) {
+      var n = E2.n; res.ecrire('aP', v, E2.P, n); res.ecrire('aV', v, E2.V, n); res.ecrire('aN', v, E2.N, n); res.ecrire('aC', v, E2.C, n); res.ecrire('aD', v, E2.D, n);
+      if (i0 >= 0) res.indicer(i0, E2.I, E2.ni, v);
     }
     var posV = -1, posI = -1;
-    function ranger(E2) { posV = tasV.prendre(E2.n); posI = posV < 0 ? -1 : tasI.prendre(E2.ni); if (posI < 0) { if (posV >= 0) tasV.rendre(posV, E2.n); pleine = true; return false; } ecrireReserve(E2, posV, posI); return true; }
+    function ranger(E2) { posV = tasV.prendre(E2.n); posI = posV < 0 ? -1 : tasI.prendre(E2.ni); if (posI < 0) { if (posV >= 0) tasV.rendre(posV, E2.n); pleine = true; return false; } ecrireReserve(res0, E2, posV, posI); return true; }
 
     /* ---------------------------------------------------------------- lampadaires (repère de la zone) */
     var LA = new Float32Array(NOBJ * 4), nLA = 0;                    // x, y, z, force
@@ -1821,7 +1846,7 @@
     }
 
     /* ---------------------------------------------------------------- voie ferrée : morceaux de quarante mètres hors tunnel */
-    var VF = voieFerree(0, 0), RA = [], ET = Brouillon(4000), pt = {}, tV = -1, tI = -1;
+    var VF = voieFerree(0, 0), RA = [], ET = Brouillon(4000), pt = {};
     (function () { var j = 1, a, s0, s2, n, q; while (j < VF.n) { a = j; while (j < VF.n - 1 && VF.F[j + 1] === VF.F[a]) j++; if (VF.F[a] >= 0) { s0 = VF.S[a - 1]; s2 = VF.S[j]; n = Math.max(1, Math.round((s2 - s0) / 42)); for (q = 0; q < n; q++) { VF.lire(s0 + (s2 - s0) * (q + 0.5) / n, pt); RA.push({ s0: s0 + (s2 - s0) * q / n, s1: s0 + (s2 - s0) * (q + 1) / n, x: pt.x, y: pt.y, z: pt.z, v: -1, nv: 0, i: 0, ni: 0, r: 26 + (s2 - s0) / n / 2 }); } } j++; } })();
     function libererR(q) { if (q.v >= 0) { tasV.rendre(q.v, q.nv); tasI.rendre(q.i, q.ni); q.v = -1; } }
     function batirR(j) { var q = RA[j]; if (q.v >= 0) return true; vider(E); batirVoie(E, VF, q.s0, q.s1, sol); redresser(E, 0); if (!ranger(E)) return false; q.v = posV; q.nv = E.n; q.i = posI; q.ni = E.ni; return true; }
@@ -1832,10 +1857,9 @@
       var q, i0, d, c; TR.vu = false;
       if (!TR.actif) { TR.attente -= dt; if (TR.attente < 0) { TR.actif = true; TR.sens = TR.sens > 0 ? -1 : 1; TR.s = TR.sens > 0 ? 0 : VF.long; TR.attente = 300 + 240 * hache(Math.floor(MU.uTemps.value), 3, 5); } return; }
       TR.s += TR.vit * TR.sens * dt; if (TR.s < -60 || TR.s > VF.long + 60) { TR.actif = false; return; }
-      VF.lire(TR.s, pt); TR.x = pt.x + X0; TR.y = pt.y; TR.z = pt.z + Z0; d = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz); if (d > 1.7e6) return;
+      VF.lire(TR.s, pt); TR.x = pt.x + X0; TR.y = pt.y; TR.z = pt.z + Z0; d = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz); if (d > 1.7e6 || d > 3600 && !boule(pt.x - cx, pt.y - cy, pt.z - cz, 45)) return;
       vider(ET); for (q = -1; q < 2; q++) { d = TR.s + q * 25.9 * TR.sens; if (d < 14 || d > VF.long - 14) continue; VF.lire(d, pt); if (pt.f < 0) { VF.lire(d + 13, pt); c = pt.f; VF.lire(d - 13, pt); if (c < 0 && pt.f < 0) continue; } i0 = ET.ni; batirTrain(ET, VF, d, TR.sens, TR.sens * 1.95, q, sol); redresser(ET, i0); }
-      if (!ET.n) return; if (tV < 0) { tV = tasV.prendre(2400); tI = tV < 0 ? -1 : tasI.prendre(6000); if (tI < 0) { if (tV >= 0) tasV.rendre(tV, 2400); tV = -1; pleine = true; return; } }
-      if (ET.n > 2400 || ET.ni > 6000) return; ecrireReserve(ET, tV, tI); TR.ni = ET.ni; TR.vu = true;
+      if (!ET.n || ET.n > NVT || ET.ni > NIT) return; ecrireReserve(resT, ET, 0, 0); TR.ni = ET.ni; TR.vu = true;
     }
 
     /* ---------------------------------------------------------------- objets posés par le jeu */
@@ -1890,15 +1914,15 @@
     var mSilh = mx.nuanceur({ sommets: SILH_V, fragments: SILH_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uArbres', 'uEss', 'uFondu', 'uSilC', 'uSilN'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
     var mHalo = mx.nuanceur({ sommets: HALO_V, fragments: HALO_F, uniformes: pris('uOrigine', 'uCamY'), transparent: true, profondeur: false, melange: THREE.AdditiveBlending, lumieres: false });
     var oBati = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam'), vertexShader: OMBRE_B_V, fragmentShader: OMBRE_B_F })), oArbre = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam', 'uVent', 'uTemps', 'uGrappes'), vertexShader: OMBRE_A_V, fragmentShader: OMBRE_A_F, side: THREE.DoubleSide }));
-    function nappe(mat, ombre, ordre, nom) {
-      var m = new THREE.Mesh(geo, mat), l = { mesh: m, deb: new Int32Array(LMAX), nb: new Int32Array(LMAX), n: 0, od: new Int32Array(LMAX), on: new Int32Array(LMAX), no: 0 };
-      m.isBatchedMesh = true; m._matricesTexture = null; m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.castShadow = !eco; m.customDepthMaterial = ombre; m.renderOrder = ordre; m.name = nom; groupe.add(m);
+    function nappe(g, mat, ombre, ordre, nom) {
+      var m = new THREE.Mesh(g, mat), l = { mesh: m, deb: new Int32Array(LMAX), nb: new Int32Array(LMAX), n: 0, od: new Int32Array(LMAX), on: new Int32Array(LMAX), no: 0 };
+      m.isBatchedMesh = true; m._matricesTexture = null; m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.castShadow = !eco && !!ombre; if (ombre) m.customDepthMaterial = ombre; m.renderOrder = ordre; m.name = nom; groupe.add(m);
       m.onBeforeShadow = function () { m._multiDrawStarts = l.od; m._multiDrawCounts = l.on; m._multiDrawCount = l.no; }; m.onAfterShadow = function () { m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = l.n; };
       l.ajouter = function (d, n) { if (l.n < LMAX && n) { l.deb[l.n] = d * 4; l.nb[l.n++] = n; } }; l.ombrer = function (d, n) { if (l.no < LMAX && n) { l.od[l.no] = d * 4; l.on[l.no++] = n; } };
       l.fermer = function () { m._multiDrawCount = l.n; m.visible = l.n > 0 || l.no > 0; };
       return l;
     }
-    var nB = nappe(mBati, oBati, 0, 'rue.volumes'), nA = nappe(mArbre, oArbre, 2, 'rue.arbres');
+    var nB = nappe(geo, mBati, oBati, 0, 'rue.volumes'), nA = nappe(geo, mArbre, oArbre, 2, 'rue.arbres'), nT = nappe(geoT, mBati, null, 0, 'rue.train');
     function instances(coins, ind, max, mat, ordre, nom, taille, attr) {
       var g = garder(new THREE.InstancedBufferGeometry()), a = new THREE.InstancedBufferAttribute(new Float32Array(max * (attr || 1)), attr || 1), m; a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(coins.length / taille * 3), 3)); g.setAttribute('aCoin', new THREE.BufferAttribute(new Float32Array(coins), taille)); g.setAttribute(attr ? 'aLampe' : 'aNum', a); g.setIndex(ind); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
       m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.renderOrder = ordre; m.visible = false; m.name = nom; groupe.add(m); return { mesh: m, g: g, a: a, t: a.array, n: 0, max: max, tri: ind.length / 3, fermer: function () { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.a._updateRange.count = this.n * (attr || 1); this.a.needsUpdate = true; } } };
@@ -1929,7 +1953,7 @@
       cx = m[12] - X0; cy = m[13]; cz = m[14] - Z0; lirePlans(camera); ax = Math.floor(cx / 16) * 16; az = Math.floor(cz / 16) * 16;
       U.uOrigine.value.set(ax, az, cx - ax, cz - az); U.uCamY.value = cy; U.uCam.value.set(m[12], cy, m[14]); sx = sujet ? sujet.x - X0 : cx; sz = sujet ? sujet.z - Z0 : cz;
       dx = sx - cx; dz = sz - cz; d = sujet ? sujet.y + 0.8 - cy : 0; s = Math.sqrt(dx * dx + d * d + dz * dz); if (s > 2.6 && s < 30) U.uDegage.value.set(dx / s, d / s, dz / s, s); else U.uDegage.value.w = 0;
-      nV = 0; iB.n = iA.n = iH.n = 0; nB.no = nA.no = nA.n = 0; triB = triO = triA = triL = 0;
+      nV = 0; iB.n = iA.n = iH.n = 0; nB.no = nA.no = nA.n = nT.n = 0; triB = triO = triA = triL = 0;
       seuil = 0.0032 / Math.max(0.35, aiseB) * (eco ? 1.6 : 1);
       for (s = 0; s < S.length; s++) {
         k2 = S[s]; if (!k2) continue;
@@ -1961,13 +1985,13 @@
         for (j = k2.o0; j < k2.o0 + k2.no; j++) { if (oV[j] < 0) continue; dx = oX[j] - cx; dz = oZ[j] - cz; d = Math.sqrt(dx * dx + dz * dz); a = oT[j] === 0 ? 8 : oT[j] === O_ILOT ? oP[j] * 0.1 + 1 : 3; if (d < PORTEE[oT[j]] * Q.objets * (oT[j] ? aiseO : 1) && boule(dx, oY[j] + 1 - cy, dz, a)) { voirBloc(d, oI[j], oNi[j]); triL += oNi[j] / 3; } if (!eco && d < 60) { nB.ombrer(oI[j], oNi[j]); triO += oNi[j] / 3; } }
       }
       for (j = 0; j < RA.length; j++) { k2 = RA[j]; if (k2.v < 0) continue; dx = k2.x - cx; dz = k2.z - cz; if (boule(dx, k2.y - cy + 3, dz, k2.r)) { voirBloc(Math.max(0, Math.sqrt(dx * dx + dz * dz) - 20), k2.i, k2.ni); triL += k2.ni / 3; } }
-      if (TR.vu) { voirBloc(30, tI, TR.ni); triL += TR.ni / 3; }
+      if (TR.vu) { nT.ajouter(0, TR.ni); triL += TR.ni / 3; }
       for (j = 0; j < OM.length; j++) { k2 = OM[j]; if (k2.v < 0) continue; dx = k2.x - X0 - cx; dz = k2.z - Z0 - cz; d = Math.sqrt(dx * dx + dz * dz); if (d < 260 && boule(dx, k2.y + 1 - cy, dz, 4 + Math.max(k2.large, k2.long))) { voirBloc(d, k2.i, k2.ni); triL += k2.ni / 3; if (!eco && d < 60) { nB.ombrer(k2.i, k2.ni); triO += k2.ni / 3; } } }
       /* halos des lampes */
       if (ln) for (j = 0; j < nLA && iH.n < iH.max; j++) { o2 = j * 4; dx = LA[o2] - cx; dz = LA[o2 + 2] - cz; d = dx * dx + dz * dz; if (d > 4e6 || !boule(dx, LA[o2 + 1] - cy, dz, 2)) continue; a = iH.n++ * 4; iH.t[a] = LA[o2]; iH.t[a + 1] = LA[o2 + 1] - 0.1; iH.t[a + 2] = LA[o2 + 2]; iH.t[a + 3] = LA[o2 + 3]; }
       seaux.fill(0); for (j = 0; j < nV; j++) { a = Math.min(63, Math.floor(Math.sqrt(vD[j]) * 2.4)); seaux[a + 1]++; } for (j = 0; j < 64; j++) seaux[j + 1] += seaux[j]; for (j = 0; j < nV; j++) { a = Math.min(63, Math.floor(Math.sqrt(vD[j]) * 2.4)); vO[seaux[a]++] = j; }
       nB.n = 0; for (j = 0; j < nV; j++) nB.ajouter(vA[vO[j]], vN[vO[j]]);
-      nB.fermer(); nA.fermer(); iB.fermer(); iA.fermer(); iH.fermer(); pM.envoyer(); pC.envoyer(); pB.envoyer(); pA.envoyer();
+      nB.fermer(); nA.fermer(); nT.fermer(); iB.fermer(); iA.fermer(); iH.fermer(); pM.envoyer(); pC.envoyer(); pB.envoyer(); pA.envoyer();
       d = triB + iB.n * 10 * 0.5; if (d > Q.tri * 1.02) aiseB = Math.max(0.35, aiseB - 0.02); else if (d < Q.tri * 0.82 && aiseB < 1) aiseB = Math.min(1, aiseB + 0.004);
       if (triL > (eco ? 7000 : 9500)) aiseO = Math.max(0.4, aiseO - 0.02); else if (triL < (eco ? 5500 : 7600) && aiseO < 1) aiseO = Math.min(1, aiseO + 0.004);
       d = triA + iA.n * 2; if (d > Q.triA) aiseA = Math.max(0.25, aiseA - 0.03); else if (d < Q.triA * 0.8 && aiseA < 1) aiseA = Math.min(1, aiseA + 0.006);
@@ -2045,11 +2069,11 @@
       return true;
     };
     b.stats = function () {
-      return { appels: (nB.n ? 1 : 0) + (nA.n ? 1 : 0) + (iB.n ? 1 : 0) + (iA.n ? 1 : 0) + (iH.n ? 1 : 0), triangles: Math.round(triB + iB.n * 10 + triL + triA + iA.n * 2 + iH.n * 2), batiments: Math.round(triB), loin: iB.n * 10, boites: iB.n, mobilier: Math.round(triL), arbres: Math.round(triA), silhouettes: iA.n, ombre: Math.round(triO), morceaux: nB.n, batis: nBatis, aFaire: nF, reste: reste, serre: +serre.toFixed(2), aise: [+aiseB.toFixed(2), +aiseA.toFixed(2)], sommets: tasV.pris(), indices: tasI.pris(), murs: tasM.pris(), cases: tasC.pris(), reserve: [CV, CI],
-        octets: CV * 36 + CI * 4 + fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + pM.octets + pC.octets + pB.octets + pA.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333), octetsGeometrie: CV * 36 + CI * 4, octetsImages: fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333) };
+      return { appels: (nB.n ? 1 : 0) + (nA.n ? 1 : 0) + (nT.n ? 1 : 0) + (iB.n ? 1 : 0) + (iA.n ? 1 : 0) + (iH.n ? 1 : 0), triangles: Math.round(triB + iB.n * 10 + triL + triA + iA.n * 2 + iH.n * 2), batiments: Math.round(triB), loin: iB.n * 10, boites: iB.n, mobilier: Math.round(triL), arbres: Math.round(triA), silhouettes: iA.n, ombre: Math.round(triO), morceaux: nB.n, batis: nBatis, aFaire: nF, reste: reste, serre: +serre.toFixed(2), aise: [+aiseB.toFixed(2), +aiseA.toFixed(2)], sommets: tasV.pris(), indices: tasI.pris(), murs: tasM.pris(), cases: tasC.pris(), reserve: [CV, CI],
+        octets: CV * 36 + CI * 4 + resT.octets + fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + pM.octets + pC.octets + pB.octets + pA.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333), octetsGeometrie: CV * 36 + CI * 4 + resT.octets, octetsImages: fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333) };
     };
     b.detruire = function () { if (mort) return; mort = true; scene.remove(groupe); [fac.c, fac.n, grappes, sil.c, sil.n, pM, pC, pB, pA].forEach(function (x) { x.detruire(); }); if (txt) txt.tex.dispose(); jetables.forEach(function (x) { x.dispose(); }); jetables.length = 0; [mBati, mLoin, mArbre, mSilh, mHalo].forEach(function (x) { x.dispose(); }); A.forEach(function (x) { if (x && x.close) x.close(); }); };
-    b.groupe = groupe; b.interne = { nappes: [nB, nA], loin: iB, silh: iA, halos: iH, sil: sil, U: U, S: S, TA: TA, TB: TB, bE: bE, prog: prog, RA: RA, OM: OM, travailler: travailler };
+    b.groupe = groupe; b.interne = { nappes: [nB, nA, nT], loin: iB, silh: iA, halos: iH, sil: sil, U: U, S: S, TA: TA, TB: TB, bE: bE, prog: prog, RA: RA, OM: OM, travailler: travailler };
     return b;
   }
 

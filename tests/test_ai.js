@@ -66,16 +66,15 @@ for (const m of moves) {
 check('tous les coups trouvés sont légaux', allValid);
 check('tous les mots formés (y compris croisés) sont au dictionnaire', allInDict);
 
-// ---- 3. Niveaux : difficile ≥ moyen ≥ facile (en moyenne) ----
+// ---- 3. Niveaux : difficile ≥ moyen ≥ facile, en moyenne de cinq coups (chaque niveau a sa part de hasard) ----
 function scoreOf(level) {
   const a = AI.chooseAction(S, g, 1, dict, level);
   return a.kind === 'move' ? a.total : 0;
 }
-const best = scoreOf('difficile');
-let sumEasy = 0, sumMed = 0;
-for (let i = 0; i < 5; i++) { sumEasy += scoreOf('facile'); sumMed += scoreOf('moyen'); }
-check('difficile = meilleur coup (' + best + ' pts)', best >= sumMed / 5 && best >= sumEasy / 5,
-  { best, moyen: sumMed / 5, facile: sumEasy / 5 });
+let sumHard = 0, sumEasy = 0, sumMed = 0;
+for (let i = 0; i < 5; i++) { sumHard += scoreOf('difficile'); sumEasy += scoreOf('facile'); sumMed += scoreOf('moyen'); }
+check('difficile ≥ moyen et facile en moyenne (' + (sumHard / 5).toFixed(1) + ' pts)', sumHard >= sumMed && sumHard >= sumEasy,
+  { difficile: sumHard / 5, moyen: sumMed / 5, facile: sumEasy / 5 });
 check('facile ≤ moyen en moyenne (facile ' + (sumEasy / 5).toFixed(1) + ' / moyen ' + (sumMed / 5).toFixed(1) + ')',
   sumEasy <= sumMed + 10, { facile: sumEasy / 5, moyen: sumMed / 5 });
 

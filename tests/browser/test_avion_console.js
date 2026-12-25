@@ -183,7 +183,7 @@ function cibles() {
   m = await milieu(p, '.sk-corps button[aria-label^="Altitude"]'); await touche(p, m); q = await vol(1); check('la touche ALTITUDE ne lâche plus l’altitude tenue', q.m.altitude !== null && /reste tenue/.test(await lit(() => document.querySelector('.sk-bulle').textContent)), q);
   /* automanette coupée, gaz trop faibles : c’est dit ; reprendre un taux de montée rend les moteurs au pilote */
   await lit(() => { J.p.mode({ vitesse: null }); J.c.gaz = 0.35; J.p.mode({ vz: 2000 / 196.85 }); }); q = await vol(25);
-  check('automanette coupée et gaz trop faibles : la vitesse est gardée et c’est dit', q.kt > 150 && await lit(() => J.p.etat.limite === 'gaz' && /poussez la manette/.test(J.p.etat.message)), q);
+  check('automanette coupée et gaz trop faibles : la vitesse est gardée et c’est dit', q.kt > 150 && await lit(() => J.p.etat.limite === 'gaz' && /^Gaz trop faibles.*(poussez|VITESSE)/.test(J.p.etat.message) && J.p.etat.message.length <= 50), q);
   m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse verticale"]'); await glisse(p, m, 24, 0, 6); q = await vol(40);
   check('tourner MONTÉE rend les gaz à l’automanette, et l’avion monte au taux choisi', q.m.gazManuel === false && typeof q.m.vitesse === 'number' && Math.abs(q.vz - q.m.vz * FM) < 150 && q.m.vz * FM > 2000, q);
   m = await milieu(p, '.sk-corps [role=slider][aria-label^="Vitesse choisie"]'); for (let i = 0; i < 3; i++) await glisse(p, m, 260, 0, 40); q = await vol(1);

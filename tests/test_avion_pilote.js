@@ -348,6 +348,11 @@ SCENARIOS.divers = function (quoi) {
     const r = approche({ id: 'mistral', mode, sens: 'cipieres-07/07', kt: 14, de: 180, carb: 1 }), q = approche({ id: 'mistral', mode, sens: 'cipieres-07/07', kt: 14, de: 0, carb: 1 });
     L.push(['piste de montagne, mistral ' + mode + ' : vent arrière « ' + (r.raison || '—') + ' », vent de face arrêté à ' + f(q.arret, 0) + ' m sur ' + f(q.S.lg, 0), /courte/.test(r.raison || '') && !r.a.casse && !r.a.auSol && q.pose]);
   });
+  if (quoi === 'nez') [['nice-04r/22L', 8], ['nice-04r/22L', 16], ['cannes-17/35', 14]].forEach(([sens, kt]) => {
+    /* en réaliste, la marge de vitesse prise pour le vent de face se rend avant le sol : le train principal touche le premier */
+    let premier = ''; const r = approche({ id: 'pelican', mode: 'realiste', sens, kt, de: 0, fn: (a) => { if (!premier && a.roues.some(w => w.contact)) premier = a.roues[1].contact || a.roues[2].contact ? 'train principal' : 'roue avant'; } });
+    L.push(['Pélican réaliste, ' + kt + ' nœuds de face, piste ' + sens.split('/')[1] + ' : ' + premier + ' d’abord, ' + f(r.vz, 2) + ' m/s', r.pose && premier === 'train principal' && r.vz < 1.5]);
+  });
   if (quoi === 'images') {
     const R = [20, 30, 60, 120].map(h => approche({ id: 'comete', mode: 'realiste', sens: 'nice-04r/22L', d: 9000, kt: 15, de: 90, raf: 4, dt: 1 / h })), v = R.map(r => r.vz), c = R.map(r => r.c);
     L.push(['20, 30, 60 et 120 images par seconde : toucher ' + v.map(x => f(x, 2)).join(' / ') + ' m/s, axe ' + c.map(x => f(x)).join(' / ') + ' m', R.every(r => r.pose) && Math.max(...c) - Math.min(...c) < 2 && Math.max(...v) - Math.min(...v) < 1]);
@@ -359,6 +364,263 @@ SCENARIOS.guide = function (o) {
   const r = aLaMain(o.id, o.mode, o), g = r.g;
   return [['à la main en suivant les barres, ' + (o.id + ' ' + o.mode).padEnd(17) + (o.kt ? 'vent ' + o.kt + ' kt' : 'calme').padEnd(11) + ' : à 45 m, ' + f(g.ecartLateral) + ' m de l’axe, ' + f(g.ecartVertical) + ' m du plan (au pire ' + f(r.A) + '/' + f(r.G) + ' m sous 200 m), cadres traversés ' + r.traverses + '/' + (r.traverses + r.rates),
     !r.a.casse && !r.nan && r.a.hauteur < 46 && Math.abs(g.ecartLateral) < 14 && Math.abs(g.ecartVertical) < 12 && r.A < 36 && r.G < 36 && r.cadres >= 1 && r.traverses > 0 && r.rates === 0]];
+};
+
+/* --- en Europe : une route tracée par la navigation, une piste de la base, au-dessus d’une plaine --- */
+/* piste au cap 90, seuils à y = 100 m ; o : {pentes, portees, lg, id, x} */
+function pisteEurope(o) {
+  const lg = o.lg || 3000, x = o.x || 0;
+  return { id: o.id || 'ESSAI-09-27', aero: 'ESSAI', noms: ['09', '27'], a: { x: x - lg / 2, y: 100, z: 0 }, b: { x: x + lg / 2, y: 100, z: 0 }, largeur: 45, longueur: lg, surface: 'dur', pentes: o.pentes || [3, 3], portees: o.portees || [24000, 24000] };
+}
+/* vole en suivant la route jusqu’à ce que le pilote rende la main ; o : {id, mode, q, x, z, y, cap, route, vent: {x, z}, T, chaque(a, p, t, r), volets : ceux du départ, relief(X, Z), pret(X, Z) : relief détaillé arrivé, monte(X, Z, y) : l’air qui monte} */
+function enEurope(o) {
+  const a = V.creer(o.id, { x: o.x, z: o.z, y: o.y, cap: o.cap, vitesse: o.vitesse || 0.9 * V.AVIONS[o.id].vitesses.croisiere, assistance: o.mode || 'assiste', graine: 3, train: 0, volets: o.volets || 0, gaz: o.volets ? 1 : 0.5 }), p = PA.creer(o.id, { autoland: true }), c = ordres(a), r = { a, p, t: 0, ev: [], O: { x: 0, z: 0 } }, w = o.vent || { x: 0, z: 0 };
+  const h = o.pas || 1 / 30; let l = [o.q];
+  const m = {
+    sol: (x, z, s) => { s = s || {}; const X = x + r.O.x, Z = z + r.O.z; s.y = o.relief ? o.relief(X, Z) : 100; const nx = o.relief ? (o.relief(X - 1, Z) - o.relief(X + 1, Z)) / 2 : 0, nz = o.relief ? (o.relief(X, Z - 1) - o.relief(X, Z + 1)) / 2 : 0; s.ny = 1 / Math.hypot(1, nx, nz); s.nx = nx * s.ny; s.nz = nz * s.ny; const sur = Math.abs(X - (o.q.a.x + o.q.b.x) / 2) < o.q.longueur / 2 && Math.abs(Z) < 22; s.type = sur ? 'piste' : 'herbe'; s.surface = sur ? 'dur' : 'herbe'; s.piste = sur ? o.q.id : null; return s; },
+    vent: (x, y, z, t, s) => { s = s || {}; s.x = r.w.x; s.y = o.monte ? o.monte(x + r.O.x, z + r.O.z, y) : 0; s.z = r.w.z; return s; }, get pistes() { return l; }
+  };
+  if (o.pret) m.solPret = (x, z) => o.pret(x + r.O.x, z + r.O.z);
+  r.w = w; r.glisser = (dx, dz) => { a.x -= dx; a.z -= dz; r.O.x += dx; r.O.z += dz; l = l.map(q => Object.assign({}, q, { a: { x: q.a.x - dx, y: q.a.y, z: q.a.z - dz }, b: { x: q.b.x - dx, y: q.b.y, z: q.b.z - dz } })); };
+  r.pistes = (x) => { l = x; };
+  p.engager(true, a); p.mode({ route: o.route, approche: o.approche, altitude: null, vz: null, vitesse: 'auto' });
+  while (r.t < o.T) {
+    p.pas(a, m, h, c); V.pas(a, c, m, h); r.t += h; a.evenements.length = 0;
+    while (p.evenements.length) { const e = p.evenements.shift(); if (e.t !== 'point') r.ev.push(Object.assign({ a: r.t }, e)); }
+    if (o.chaque) o.chaque(a, p, r.t, r);
+    if (a.casse || !p.engage) break;
+  }
+  r.dit = r.ev.map(e => e.t + (e.quoi ? ' ' + e.quoi : '') + (e.raison ? ' (' + e.raison + ')' : '') + (e.txt ? ' (' + e.txt + ')' : '') + (e.piste ? ' ' + e.piste : '') + ' à ' + f(e.a, 0) + ' s').join(', ');
+  r.a_eu = (t, x) => r.ev.some(e => e.t === t && (!x || x.test((e.quoi || '') + (e.raison || '') + (e.txt || '') + (e.piste || ''))));
+  return r;
+}
+const pt = (nom, x, z, alt, vitesse) => ({ nom, x, z, alt, vitesse });
+/* une vallée fermée par une crête ; le vent de travers y rabat l’avion du côté le plus large et le porte de l’autre */
+function enVallee(id, mode, q, chaque) {
+  const mur = (d) => 1100 * Math.pow(Math.min(1, Math.max(0, d) / 2600), 1.3), relief = (X, Z) => 100 + Math.max(mur(Z < 0 ? -Z - 700 : Z - 450), mur(X + 26000)), monte = (X, Z, y) => Math.max(-1, Math.min(1, Z / 300)) * 3.4 * Math.exp(-Math.max(0, y - relief(X, Z)) / 600);
+  return enEurope({ id, mode, q, x: -30500, z: 0, y: 240, cap: 90, vitesse: 1.15 * V.AVIONS[id].vitesses.vy, vent: { x: 0, z: 8 }, relief, monte, route: { points: [pt('La crête', -22000, 0, 1700, 50), pt('Après', -8000, 0, 1700, 50)], k: 0 }, T: 1100, chaque });
+}
+SCENARIOS.europe = function (quoi) {
+  const q = pisteEurope({}), K = V.AVIONS.comete.vitesses, base = [pt('Un', -90000, -20000, 3000, 250 * KT), pt('Axe', -13500, 0, 750, 190 * KT)], posee = (r) => r.a.auSol && r.a.vsol < 0.6 && /arrêté/.test(r.p.debraye || '') && Math.abs(r.a.z + r.O.z) < 8;
+  if (quoi === 'glissements') {
+    /* le repère glisse deux fois en route : même trajectoire absolue ; et si l’on oublie de le dire au pilote, il se perd */
+    const vol = (mode) => { let n = 0; return enEurope({ id: 'comete', q, x: -130000, z: -60000, y: 3000, cap: 135, route: { points: base, k: 0, piste: q.id + '/09' }, T: 1500, chaque: (a, p, t, r) => { if (mode && n < 3 && t > [60, 200, 560][n]) { n++; r.glisser(8192, -4096 * n); if (mode === 1) p.deplacer(8192, -4096 * n); } } }); };
+    const x = vol(0), y = vol(1), z = vol(2), d = Math.hypot(x.a.x - y.a.x - y.O.x, x.a.z - y.a.z - y.O.z);
+    return [['le repère glisse trois fois : même vol, à ' + d.toExponential(1) + ' m près', posee(x) && posee(y) && d < 1e-3 && x.dit === y.dit, x.dit + ' / ' + y.dit], ['sans deplacer, il se perdrait (contre-essai)', !posee(z), z.dit]];
+  }
+  if (quoi === 'glissements en tournant') {
+    /* il glisse aussi pendant que l’avion cherche où tourner, monte, descend ou attend en tournant : les cercles restent au même endroit du sol */
+    const essai = (nom, vole, actif) => {
+      const [x, y] = [0, 1].map(mode => { let t0 = 0, n = 0; const r = vole((a, p, t, R) => { if (mode && t > t0 + 9 && actif(p._.get())) { t0 = t; const d = n++ & 1 ? -1 : 1; R.glisser(8192 * d, -4096 * d); p.deplacer(8192 * d, -4096 * d); } }); r.n = n; return r; }), d = Math.hypot(x.a.x - y.a.x - y.O.x, x.a.z - y.a.z - y.O.z);
+      return [nom + ' : ' + y.n + ' glissements, même vol à ' + d.toExponential(1) + ' m près', y.n > 2 && d < 1e-3 && x.dit === y.dit && !x.a.casse, x.dit + ' / ' + y.dit];
+    };
+    const arrive = (sansRoute, x, cap) => (chaque) => { let mis = !sansRoute; const v = 1.4 * V.AVIONS.cigale.vitesses.vref; return enEurope({ id: 'cigale', q, x: x || -9000, z: 4000, y: 1500, cap: cap || 90, vitesse: v, vent: { x: 3, z: 6 }, route: { points: [pt('Axe', -9000, 0, 600, v)], k: 0, piste: q.id + '/09' }, T: 900, chaque: (a, p, t, R) => { if (!mis) { mis = true; p.mode({ route: null, approche: q.id + '/09' }); } chaque(a, p, t, R); } }); };
+    return [essai('monter en tournant', (f) => enVallee('cigale', 'assiste', q, f), (e) => e.Tm.on || e.Tm.n > 0), essai('descendre en tournant', arrive(false), (e) => e.Ap && e.Ap.phase === 'spirale'), essai('attendre en tournant', arrive(true), (e) => e.Ap && !!e.Ap.attend),
+      essai('s’éloigner pour revenir', arrive(true, 3000, 270), (e) => e.Ap && e.Ap.phase === 'eloignement' && !e.Ap.attend), essai('tourner au bout du plan', (f) => enEurope({ id: 'pelican', q, x: -40000, z: 0, y: 1500, cap: 90, vent: { x: 3, z: 6 }, route: { points: [pt('Le cap', -20000, 0, 1500, 65)], k: 0 }, T: 700, chaque: f }), (e) => !!e.Rt.attente)];
+  }
+  if (quoi === 'armement') {
+    /* la piste n’arrive dans le paysage qu’en route, et l’approche attend d’en être à moins de 60 km */
+    const loin = pt('Loin', -100000, 0, 3000, 250 * KT); let mis = 0, arme = 0;
+    const r = enEurope({ id: 'comete', q, x: -150000, z: 0, y: 3000, cap: 90, route: { points: [loin, base[1]], k: 0, piste: q.id + '/09' }, T: 1600, chaque: (a, p, t, R) => { if (!mis) { mis = 1; R.pistes([]); } if (mis === 1 && a.x > -80000) { mis = 2; R.pistes([q]); } if (!arme && R.ev.some(e => e.t === 'arme')) arme = a.x; } });
+    return [['la piste du plan s’arme seule, à ' + f(-arme / 1000) + ' km, et l’avion s’y pose', posee(r) && arme < -55000 && arme > -61500 && !r.a_eu('refus') && !r.a_eu('remise'), r.dit]];
+  }
+  if (quoi === 'altitudes') {
+    /* ROUTE pressé en palier : l’altitude et la vitesse du plan reprennent la main ; k : on reprend au bon point, jamais en arrière */
+    let haut = 0, i0 = null; const r = enEurope({ id: 'comete', q, x: -300000, z: 0, y: 3000, cap: 90, route: { points: [pt('Derrière', -320000, 0, 3000, 200 * KT), pt('Un', -260000, 0, 6000, 270 * KT), pt('Deux', -60000, 0, 6000, 270 * KT)], k: 1 }, T: 560, chaque: (a, p, t) => { if (i0 === null) i0 = p.etat.iPoint; if (t > 420) haut = Math.max(haut, Math.abs(a.y - 6000)); } });
+    return [['ROUTE : de 3 000 à 6 000 m tout seul, à ' + f(haut) + ' m près, ' + f(r.a.vi / KT, 0) + ' nœuds', haut < 15 && Math.abs(r.a.vi / KT - 270) < 4 && i0 === 1 && r.a.z < 50 && r.a.z > -50, r.dit]];
+  }
+  if (quoi === 'refus') {
+    const v = (piste, o) => enEurope(Object.assign({ id: 'cigale', q, x: -14000, z: 0, y: 600, cap: 90, vitesse: 50, route: { points: [pt('Axe', -9000, 0, 500, 45)], k: 0, piste }, T: 60 }, o));
+    const a = v('ESSAI-09-27/09', { q: pisteEurope({ pentes: [0, 3] }) }), b = v('RIEN-01-19/01', { T: 400 }), c = v('ESSAI-09-27/09', { q: pisteEurope({ portees: [2000, 24000] }), T: 700 });
+    const pente = pisteEurope({ lg: 1200 }), rend = (r) => !r.p.engage && /à vous/.test(r.p.debraye) && r.a.hauteur > 30 && r.a.hauteur < 80 && Math.abs(r.a.z) < 15; pente.b.y -= 36; const d = v('ESSAI-09-27/09', { q: pente, mode: 'realiste', T: 700 }), e = v('ESSAI-09-27/09', { q: pente, T: 700 });
+    return [['un axe barré par le relief se refuse', a.a_eu('refus', /^Relief dans l’axe/) && a.p.engage, a.dit], ['une piste qui n’existe pas : il attend en tournant, et le dit', b.a_eu('fin') && b.p.engage && b.p.etat.lateral === 'ATTENTE', b.dit], ['guidage dégagé sur 2 km seulement : il rend la main avant le sol', !c.p.engage && /à vous/.test(c.p.debraye) && c.a.hauteur > 30 && c.a.hauteur < 260 && -c.a.x - 1500 < 5000 && Math.abs(c.a.z) < 15, c.p.debraye + ' à ' + f(c.a.hauteur, 0) + ' m ; ' + c.dit],
+      ['en réaliste, une piste qui descend de 3 % : il la laisse au joueur à ' + f(d.a.hauteur, 0) + ' m ; en assisté, il s’y pose', rend(d) && !rend(e) && e.a.auSol, d.p.debraye + ' ; ' + d.dit + ' / ' + e.dit]];
+  }
+  if (quoi === 'attente') {
+    let loin = 0, bas = 1e9; const r = enEurope({ id: 'pelican', q, x: -40000, z: 0, y: 1500, cap: 90, route: { points: [pt('Le cap', -20000, 0, 1500, 65)], k: 0 }, T: 900, chaque: (a, p, t) => { if (t > 500) { loin = Math.max(loin, Math.hypot(a.x + 20000, a.z)); bas = Math.min(bas, a.y); } } });
+    return [['au bout du plan, sans piste, il tourne à ' + f(loin / 1000) + ' km du dernier point et le dit', r.a_eu('fin') && r.p.engage && r.p.etat.lateral === 'ATTENTE' && loin < 5000 && bas > 1450, r.dit]];
+  }
+  if (quoi === 'trop haut') {
+    /* arrivé dans l’axe bien au-dessus du plan : descente raide s’il y a de quoi, cercles sinon, jamais de remise de gaz */
+    return [['comete', 16000, 800, 0], ['zenith', 17000, 850, 0], ['cigale', 7000, 1500, 1], ['pelican', 12000, 2200, 1]].filter(e => V.AVIONS[e[0]]).map(([id, d, plus, tours]) => {
+      let vz = 0; const S = PA.sensPiste(q, 0, V.AVIONS[id]), y = S.y + (d + S.vise) * S.tan + plus, r = enEurope({ id, q, x: S.x - d, z: 0, y, cap: 90, vitesse: 1.3 * V.AVIONS[id].vitesses.vref / Math.sqrt(V.densite(y) / 1.225), route: { points: [pt('Axe', S.x - d + 500, 0, y, 1.4 * V.AVIONS[id].vitesses.vref)], k: 0, piste: q.id + '/09' }, T: 1500, chaque: (a) => { if (!a.auSol) vz = Math.min(vz, a.vz); } }), n = r.ev.filter(e => e.t === 'tour').length;
+      return [id + ', ' + plus + ' m au-dessus du plan à ' + d / 1000 + ' km : ' + (tours ? n + ' cercle(s)' : 'descente raide') + ', ' + f(-vz) + ' m/s au plus, posé', posee(r) && !r.a_eu('remise') && (tours ? n > 0 && n < 3 : !n) && -vz < 16, r.dit];
+    });
+  }
+  if (quoi === 'talus') {
+    /* un talus de 45 m juste avant le seuil soulève l’avion assisté pendant son arrondi : il sait d’avance où il touchera, et se pose du premier coup */
+    const arrive = (id, o) => { const P = V.AVIONS[id], q = pisteEurope(o), S = PA.sensPiste(q, 0, P), xs = q.a.x, creux = o.creux, d = o.d || 6000, y = S.y + (d + S.vise) * S.tan + 5; let prevu = 0, touche = null, haut = 1e9, bas = 1e9, sous = 0, vz = 0;
+      const e = enEurope({ id, q, x: xs - d, z: 0, y, cap: 90, vitesse: (o.v || 1.25) * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 420, relief: o.relief || ((X) => X < xs - o.pied ? 100 - creux : X < xs - o.pied + 140 ? 100 - creux * (xs - o.pied + 140 - X) / 140 : X > q.b.x + 60 ? 100 - creux : 100),
+        route: { points: [pt('Axe', xs - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: q.id + '/09' }, chaque: (a, p) => { const g = p._.get().Ap; if (g && g.vertical === 'plan') { prevu = g.touche; if (g.d > 600) { bas = Math.min(bas, g.d > 2000 ? a.hauteur : 1e9); sous = Math.max(sous, -g.ev); } } if (g && g.haut < 60 && !a.auSol) vz = Math.max(vz, -a.vz); if (a.auSol && touche === null) touche = a.x - xs; if (!haut || p.evenements.some(v => v.t === 'remise')) haut = Math.min(haut, a.y - 100); } });
+      return Object.assign(e, { prevu, touche, haut, bas, sous, vz, ok: e.a.auSol && e.a.vsol < 0.6 && /arrêté/.test(e.p.debraye || '') && e.a.x < q.b.x && Math.abs(e.a.z) < 8 && !e.a_eu('remise') }); };
+    const l = Object.keys(V.AVIONS).map(id => [id, arrive(id, { creux: 45, pied: id === 'comete' || id === 'zenith' ? 240 : 200, lg: 2400 })]), court = arrive('comete', { creux: 60, pied: 270, lg: 1000 }), dessous = arrive('comete', { d: 15000, v: 1.4, relief: (X) => Math.max(100, 100 + (-X - 1200) * 0.0524 - 85 - Math.max(0, Math.abs(X + 6300) - 700) * 0.2) });
+    /* le sol plus haut que la piste où l’on va : ni arrondi au-dessus de lui, ni plongeon derrière */
+    const bosse = arrive('comete', { lg: 1900, pentes: [3.7, 3.7], relief: (X) => 100 + 107 * Math.pow(Math.cos(Math.min(1, Math.abs(X + 3250) / 650) * Math.PI / 2), 2) }), tranchee = arrive('zenith', { lg: 1950, relief: (X) => 100 + Math.min(10, Math.max(0, (-X - 975) / 15)) });
+    return [['un talus de 45 m juste avant le seuil : les cinq avions se posent du premier coup', l.every(x => x[1].ok), l.map(x => x[0] + ' ' + x[1].dit).join(' / ')],
+      ['et touchent où c’était prévu : ' + l.map(x => x[0] + ' ' + f(x[1].touche, 0) + ' m (' + f(x[1].prevu, 0) + ')').join(', '), l.every(x => Math.abs(x[1].touche - x[1].prevu) < (x[0] === 'zenith' ? 140 : 60)), ''],
+      ['sur 1 000 m avec un ravin aux deux bouts, il remonte de loin au lieu d’y finir', !court.a.casse && court.a_eu('remise', /trop courte/) && !court.a.auSol, court.dit], ['du relief 85 m sous le plan, à 5 km : volets et train sortent à temps, il n’arrive pas trop vite', dessous.ok, dessous.dit],
+      ['une colline de 107 m à 2 km sous un plan de 3,7° : il passe à ' + f(bosse.bas, 0) + ' m et reste sur le plan, à ' + f(bosse.sous) + ' m près', bosse.ok && bosse.bas > 40 && bosse.sous < 6, bosse.dit], ['une piste 10 m plus bas que le terrain d’avant : il s’y pose sans plonger, ' + f(tranchee.vz) + ' m/s au plus', tranchee.ok && tranchee.vz < 8, tranchee.dit]];
+  }
+  if (quoi === 'versant') {
+    /* le sol est plat avant et après la piste, et la suit entre les deux */
+    const N = require(process.env.NAVIGATION ? path.resolve(process.env.NAVIGATION) : ROOT + '/js/sim/navigation.js'), arrive = (id, mode, lg, monte, o) => {
+      const P = V.AVIONS[id], x = pisteEurope({ lg, pentes: o.pentes }); x.b.y += lg * monte; const S = PA.sensPiste(x, 0, P), d = 6500, y = S.y + (d + S.vise) * S.tan, vent = { x: -(o.face || 0), z: 0 }; let nez = 0;
+      const e = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vent, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 500, relief: (X) => 100 + Math.max(0, Math.min(lg, X + lg / 2)) * monte + (o.bosse ? o.bosse(-X - lg / 2) : 0), route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' }, chaque: (a) => { if (a.roues[0].contact && !a.roues[1].contact && !a.roues[2].contact) nez += 1 / 30; } }); return Object.assign(e, { lg, nez });
+    }, pose = (r) => r.a.auSol && r.a.vsol < 0.6 && !r.a.casse && r.a.x < r.lg / 2 && !r.a_eu('remise');
+    let lg = 300; const bas = (l) => arrive('pelican', 'realiste', l, -0.019, { face: 8 }), P = V.AVIONS.pelican; while (N.utilisable('pelican', Object.assign(pisteEurope({ lg }), { b: { x: lg / 2, y: 100 - 0.019 * lg, z: 0 } }), 0, { realiste: true, masse: P.masse, vent: { de: 90, force: 8 } }).raison && lg < 1500) lg += 5;
+    const r = bas(lg), c = arrive('cigale', 'assiste', 300, 0.07, { pentes: [4.5, 4.5], bosse: (d) => 40 * Math.pow(Math.cos(Math.min(1, Math.abs(d - 560) / 190) * Math.PI / 2), 0.5) });
+    return [['en réaliste, une piste qui descend de 1,9 %, vent de face, longue de ce qu’il demande (' + lg + ' m) : arrêté ' + f(lg / 2 - r.a.x, 0) + ' m avant le bout, ' + f(r.nez) + ' s sur la seule roue avant', pose(r) && r.nez < 1, r.dit], ['une piste de montagne derrière une bosse de 40 m : il passe la bosse et se pose en montant', pose(c), c.dit]];
+  }
+  if (quoi === 'relief tardif') {
+    /* le relief détaillé n’arrive qu’en finale : une bosse encore floue ne compte pas, une vraie se voit dès qu’elle paraît */
+    const vole = (avant, apres) => { let net = false; const P = V.AVIONS.comete, S = PA.sensPiste(q, 0, P), d = 6500, y = S.y + (d + S.vise) * S.tan, dos = (X, h) => h * Math.pow(Math.cos(Math.min(1, Math.abs(X - S.x + 1300) / 300) * Math.PI / 2), 2);
+      return enEurope({ id: 'comete', q, x: S.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref, T: 260, relief: (X) => 100 + dos(X, net ? apres : avant), pret: () => net, route: { points: [pt('Axe', S.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: q.id + '/09' }, chaque: (a) => { if (a.y < 235) net = true; } }); };
+    const a = vole(110, 30), b = vole(30, 110);
+    return [['une bosse floue dans l’axe, qui s’efface quand le relief arrive : il se pose', posee(a) && !a.a_eu('remise'), a.dit], ['une vraie bosse qui n’apparaît qu’à 135 m de haut : il remonte', !b.a.casse && !b.a.auSol && b.a_eu('remise', /relief dans l’axe/), b.dit]];
+  }
+  if (quoi === 'remise en vallée') {
+    /* une remise de gaz près d’une arête que ne voit pas qui regarde au loin, puis au fond d’un cirque ; puis dans une vallée fermée, le vent dans le dos : il se présente par l’autre bout sans tourner sans fin */
+    const arete = (X, Z) => 100 + Math.max(700 * Math.max(0, 1 - Math.abs(Z + 1500) / 300), Z > -1500 ? Math.min(350, 0.05 * Math.max(0, Math.hypot(Math.max(X, X < -9000 ? -9000 - X : 0), Z) - 4000)) : 0);
+    const cirque = (X, Z) => 100 + (X < -2500 && Math.abs(Z) < 1000 - 0.2 * X ? 330 * Math.max(0, 1 - Math.abs(X + 5000) / 900) : Math.min(1300, 0.6 * Math.max(0, Math.hypot(Math.max(0, X, -X - 2500), Z) - 1500)));
+    const vallee = (X, Z) => 100 + Math.min(1500, Math.max(0.5 * Math.max(0, Math.abs(Z) - 1300), 0.4 * Math.max(0, X - 7000)));
+    return [['cigale', 'arete', arete, {}], ['pelican', 'arete', arete, {}], ['cigale', 'cirque', cirque, { pentes: [6, 3] }], ['cigale', 'vallee', vallee, { lg: 1200, portees: [24000, 6000] }, 12]].map(([id, nom, relief, o, vent]) => {
+      const Q = pisteEurope(o), P = V.AVIONS[id], S = PA.sensPiste(Q, 0, P), y = S.y + (6500 + S.vise) * S.tan, v = 1.25 * P.vitesses.vref; let bas = 1e9, dit = !!vent;
+      const r = enEurope({ id, mode: 'realiste', q: Q, x: S.x - 6500, z: 0, y, cap: 90, vitesse: v, T: vent ? 900 : 1500, relief, vent: { x: vent || 0, z: 0 }, route: { points: [pt('Axe', S.x - 5200, 0, y, v)], k: 0, piste: Q.id + '/09' }, chaque: (a, p, t) => { if (!dit && a.y < 150) dit = p.remise(); if (dit && t > 12 && a.y > 200) bas = Math.min(bas, a.hauteur); } });
+      return ['remise de gaz entre des montagnes (' + { arete: 'une arête à côté', cirque: 'un cirque', vallee: 'une vallée fermée, le vent dans le dos' }[nom] + '), ' + id + ' : jamais à moins de ' + f(bas, 0) + ' m du sol, puis posé en ' + f(r.t / 60) + ' min', posee(r) && bas > 60 && r.ev.filter(e => e.t === 'remise').length === 1, r.dit + ' ' + (r.a.casse || '')];
+    });
+  }
+  if (quoi === 'paroi') {
+    /* une remise de gaz demandée, puis le demi-tour : une paroi à gauche, la place à droite, le vent qui rabat vers la paroi. Le virage se vole d’avance avec sa vraie vitesse */
+    const Q = pisteEurope({ lg: 1200, pentes: [4.9, 5.3], portees: [4700, 6500] }), P = V.AVIONS.mistral, S = PA.sensPiste(Q, 0, P), y = S.y + (4500 + S.vise) * S.tan, v = 1.25 * P.vitesses.vref; let bas = 1e9, dit = 0;
+    const r = enEurope({ id: 'mistral', mode: 'realiste', q: Q, x: S.x - 4500, z: 0, y, cap: 90, vitesse: v, T: 1500, relief: (X, Z) => 100 + Math.min(1600, 1.2 * Math.max(0, -Z - 1000, Z - 2600)), vent: { x: 0, z: -7 }, route: { points: [pt('Axe', S.x - 4000, 0, y, v)], k: 0, piste: Q.id + '/09' }, chaque: (a, p, t) => { if (!dit && a.y < 220) dit = p.remise() ? t : 0; if (dit && t > dit + 40 && t < dit + 150) bas = Math.min(bas, a.hauteur); } });
+    return [['demi-tour après une remise de gaz, une paroi d’un côté : jamais à moins de ' + f(bas, 0) + ' m du sol, et il se pose', posee(r) && bas > 200, r.dit + ' ' + (r.a.casse || '')]];
+  }
+  if (quoi === 'axe lointain') {
+    /* l’axe pris à 27 km, dégagé sur 13 km seulement : une crête de 1 100 m entre les deux. Il garde son altitude jusqu’à elle, le plan de descente ne commence qu’après */
+    return [['cigale', 'assiste'], ['comete', 'assiste']].map(([id, mode]) => {
+      const Q = pisteEurope({ portees: [13000, 24000] }), P = V.AVIONS[id], S = PA.sensPiste(Q, 0, P), v = 1.4 * P.vitesses.vref; let bas = 1e9;
+      const r = enEurope({ id, mode, q: Q, x: S.x - 30000, z: 0, y: 1480, cap: 90, vitesse: v, T: 1500, relief: (X) => 100 + 1100 * Math.pow(Math.max(0, 1 - Math.abs(X - S.x + 15000) / 2500), 2), route: { points: [pt('Axe', S.x - 27000, 0, 1480, v)], k: 0, piste: Q.id + '/09' }, chaque: (a, p, t, R) => { if (a.x + R.O.x < S.x - 9000) bas = Math.min(bas, a.hauteur); } });
+      return ['une crête sous l’axe, avant sa partie dégagée, ' + id + ' : il la passe à ' + f(bas, 0) + ' m et se pose', posee(r) && bas > 90, r.dit + ' ' + (r.a.casse || '')];
+    });
+  }
+  if (quoi === 'tour court') {
+    /* l’axe n’est dégagé que sur 9,7 km : le tour de piste d’un réacteur tourne avant, il ne va pas au-dessus des montagnes */
+    return ['comete', GROS].map((id) => {
+      const Q = pisteEurope({ portees: [9700, 24000] }), S = PA.sensPiste(Q, 0, V.AVIONS[id]); let loin = 0;
+      const r = enEurope({ id, q: Q, x: 2000, z: 3800, y: 700, cap: 270, vitesse: 1.35 * V.AVIONS[id].vitesses.vref, T: 1000, approche: Q.id + '/09', chaque: (a, p, t, R) => { loin = Math.max(loin, S.x - a.x - R.O.x); } });
+      return ['tour de piste devant des montagnes, ' + id + ' : pas plus loin que ' + f(loin / 1000) + ' km pour 9,7 dégagés, et il se pose', posee(r) && loin < 11500, r.dit + ' ' + (r.a.casse || '')];
+    });
+  }
+  if (quoi === 'longueur') {
+    /* la navigation et le pilote comptent pareil : la plus courte piste dont elle ne dit rien suffit, et sur les deux tiers il remonte de loin au lieu d’essayer */
+    const N = require(process.env.NAVIGATION ? path.resolve(process.env.NAVIGATION) : ROOT + '/js/sim/navigation.js');
+    return Object.keys(V.AVIONS).map(id => {
+      const P = V.AVIONS[id], bon = [], dit = [];
+      MODES.forEach(mode => {
+        let lg = 200; while (N.utilisable(id, pisteEurope({ lg }), 0, { realiste: mode === 'realiste', masse: P.masse }).raison && lg < 4000) lg += 10;
+        const arrive = (long) => { const x = pisteEurope({ lg: long }), S = PA.sensPiste(x, 0, P), d = 6500, y = S.y + (d + S.vise) * S.tan; return enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } }); };
+        const r = arrive(lg), c = arrive(Math.round(0.66 * lg)), reste = r.a.auSol ? lg / 2 - r.a.x : 0;
+        bon.push(posee(r) && !r.a_eu('remise') && reste > 0.4 * P.envergure && reste < 0.3 * lg, !c.a.casse && !c.a.auSol && c.a_eu('remise', /trop courte/)); dit.push(mode + ' ' + lg + ' m, ' + f(reste, 0) + ' de reste', r.dit, c.dit);
+      });
+      return ['piste de la longueur demandée, ' + id + ' : ' + dit[0] + ' ; ' + dit[3] + ' ; sur les deux tiers, il remonte', bon.every(Boolean), dit.join(' / ')];
+    });
+  }
+  if (quoi === 'volets') {
+    /* départ, volets encore sortis, dans une vallée dont le fond monte plus fort que l’avion : il voit venir la pente et monte en tournant */
+    return [['cigale', 'assiste', 1], ['comete', 'assiste', 3], ['zenith', 'realiste', 3]].map(([id, mode, k]) => {
+      const P = V.AVIONS[id], mur = (d) => 1300 * Math.pow(Math.min(1, Math.max(0, d) / (2600 * k)), 1.2); let bas = 1e9;
+      const r = enEurope({ id, mode, q: pisteEurope({ x: -60000 }), x: 0, z: 0, y: 220, cap: 90, vitesse: 1.15 * P.vitesses.vr, volets: P.crans[1], T: 600, relief: (X, Z) => 100 + Math.max(mur(Math.abs(Z) - 900 * k), Math.min(1500, 0.18 * Math.max(0, X - 600))), route: { points: [pt('La crête', 16000, 0, 2200, P.vitesses.vy)], k: 0 }, chaque: (a) => { bas = Math.min(bas, a.hauteur); } });
+      return ['départ volets sortis devant un versant, ' + id + ' ' + mode + ' : jamais à moins de ' + f(bas, 0) + ' m du sol', r.p.engage && !r.a.casse && bas > 45, r.dit + ' ' + (r.a.casse || r.p.debraye || '')];
+    });
+  }
+  if (quoi === 'cadence') {
+    /* le même versant devant l’avion, sur un téléphone à la peine et sur un autre : il se décide aussi vite */
+    const P = V.AVIONS.zenith, mur = (d) => 1300 * Math.pow(Math.min(1, Math.max(0, d) / 7800), 1.2);
+    const t = [60, 12].map(n => { const r = enEurope({ id: 'zenith', mode: 'assiste', q: pisteEurope({ x: -60000 }), x: 0, z: 0, y: 220, cap: 90, vitesse: 1.15 * P.vitesses.vr, volets: P.crans[1], T: 90, pas: 1 / n, relief: (X, Z) => 100 + Math.max(mur(Math.abs(Z) - 2700), Math.min(1500, 0.18 * Math.max(0, X - 600))), route: { points: [pt('La crête', 16000, 0, 2200, P.vitesses.vy)], k: 0 } }), e = r.ev.find(x => x.t === 'tour'); return e ? e.a : 1e9; });
+    return [['relief devant : il se met à tourner à ' + f(t[0], 1) + ' s à 60 images par seconde, à ' + f(t[1], 1) + ' s à 12', t[0] < 90 && Math.abs(t[1] - t[0]) < 0.7, '']];
+  }
+  if (quoi === 'vallées') {
+    /* des vallées étroites qui tournent, où la route coupe un versant et où le fond monte : largeur et pente de chaque côté, hauteur, coude (degrés, m), fond (pente, m), deux points de route, vent */
+    const lisse = (x) => x < 0 ? 0 : x < 200 ? x * x / 400 : x - 100;
+    return [['zenith', 730, 483, 0.98, 0.78, 1795, 44, 3378, 0.079, 1733, 8934, 4558, 18653, -18682, 198, 8.4], ['zenith', 428, 871, 0.49, 0.91, 1681, 45, 2194, 0.19, 3490, 7058, -1993, 13111, -15066, 268, 6.7],
+      ['comete', 1587, 1058, 1.04, 0.73, 2025, -2, 3214, 0.23, 3560, 9356, 468, 7896, -16771, 183, 5.3], ['comete', 1878, 904, 0.74, 0.72, 2149, 2, 3580, 0.271, 2355, 6543, 1427, 16558, 3266, 181, 0.5]].map(([id, lg, ld, pg, pd, H, coude, xc, fond, xf, x1, z1, x2, z2, de, force]) => {
+      const v = V.AVIONS[id].vitesses, b = Math.tan(coude / DEG), w = { x: -Math.sin(de / DEG) * force, z: Math.cos(de / DEG) * force }; let bas = 1e9;
+      const relief = (X, Z) => { const d = Z - b * lisse(X - xc); return 100 + Math.min(H, Math.max(pg * lisse(-d - lg), pd * lisse(d - ld), fond * lisse(X - xf), 0.4 * lisse(-X - 3000))); };
+      const monte = (X, Z, y) => Math.max(-3, Math.min(3, w.x * (relief(X + 60, Z) - relief(X - 60, Z)) / 120 + w.z * (relief(X, Z + 60) - relief(X, Z - 60)) / 120)) * Math.exp(-Math.max(0, y - relief(X, Z)) / 600);
+      const r = enEurope({ id, mode: 'assiste', q: pisteEurope({ x: -90000 }), x: 0, z: 0, y: 220, cap: 90, vitesse: 1.15 * v.vr, volets: V.AVIONS[id].crans[1], T: 200, pas: 1 / 20, vent: w, relief, monte, route: { points: [pt('Un', x1, z1, 3500, v.vy), pt('Deux', x2, z2, 3500, v.vy)], k: 0 }, chaque: (a) => { bas = Math.min(bas, a.hauteur); } });
+      return ['départ dans une vallée de ' + (lg + ld) + ' m, coude de ' + coude + ' degrés, ' + id + ' : jamais à moins de ' + f(bas, 0) + ' m du sol', r.p.engage && !r.a.casse && bas > 70, r.dit + ' ' + (r.a.casse || r.p.debraye || '')];
+    });
+  }
+  if (quoi === 'crête') {
+    /* une crête juste avant la partie dégagée de l’axe : l’avion de ligne descend derrière elle en tournant court, et se pose sans tourner longtemps */
+    return [['zenith', 11000, 1700, 5000], ['comete', 13500, 1700, 5000], ['comete', 13500, 1300, 2500]].map(([id, ou, h, cote]) => {
+      const P = V.AVIONS[id], Q = pisteEurope({ portees: [ou - 2500, 9000] }), S = PA.sensPiste(Q, 0, P), v = 1.4 * P.vitesses.vref, y = h + 700, relief = (X, Z) => 100 + Math.min(2200, Math.max(h * Math.pow(Math.max(0, 1 - Math.abs(X - S.x + ou) / 3000), 1.3), 0.35 * Math.max(0, Math.abs(Z) - cote), 0.05 * Math.max(0, S.x - ou - X))); let bas = 1e9;
+      const r = enEurope({ id, q: Q, x: S.x - ou - 25000, z: 0, y, cap: 90, vitesse: 1.2 * v, relief, vent: { x: -6, z: 0 }, route: { points: [pt('Axe', S.x - ou, 0, y, v)], k: 0, piste: Q.id + '/09' }, T: 1500, chaque: (a) => { if (a.x < S.x - 4000) bas = Math.min(bas, a.hauteur); } });
+      return ['une crête de ' + h + ' m sous l’axe à ' + ou / 1000 + ' km, ' + id + ' : il la passe à ' + f(bas, 0) + ' m, descend derrière elle et se pose en ' + f(r.t / 60) + ' min', posee(r) && bas > 60 && r.t < 900, r.dit + ' ' + (r.a.casse || '')];
+    });
+  }
+  if (quoi === 'dépassée') {
+    /* soulevé de mille mètres à 3 km du seuil, une montagne derrière la piste : il tourne tout de suite au lieu de descendre au-delà, puis se pose */
+    return [['comete', 'assiste'], ['zenith', 'realiste']].map(([id, mode]) => {
+      const P = V.AVIONS[id], Q = pisteEurope({ portees: [15000, 15000] }), S = PA.sensPiste(Q, 0, P), d = 9000, y = S.y + (d + S.vise) * S.tan; let haut = false, bas = 1e9;
+      const r = enEurope({ id, mode, q: Q, x: S.x - d, z: 0, y, cap: 90, vitesse: 1.3 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), relief: (X) => 100 + Math.min(1500, 0.4 * Math.max(0, X - 6500)), route: { points: [pt('Axe', S.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: Q.id + '/09' }, T: 1500, chaque: (a) => { if (!haut && a.x > S.x - 3000) { haut = true; a.y += 1000; } if (haut && !a.auSol && a.x > Q.b.x) bas = Math.min(bas, a.hauteur); } });
+      return ['bien trop haut près du seuil, ' + id + ' ' + mode + ' : ' + (bas < 1e9 ? 'passé la piste, jamais à moins de ' + f(bas, 0) + ' m de la montagne' : 'il tourne avant de dépasser la piste') + ', et il se pose', posee(r) && bas > 200, r.dit + ' ' + (r.a.casse || '')];
+    });
+  }
+  if (quoi === 'conseil') {
+    /* une cuvette où l’avion de ligne ne peut pas descendre : le conseil qu’il donne en renonçant mène quelque part */
+    const vole = (convient, retour) => {
+      const id = 'zenith', Q = pisteEurope({ portees: [9000, 9000], pentes: [4, 4] }), S = PA.sensPiste(Q, 0, V.AVIONS[id]), v = 1.4 * V.AVIONS[id].vitesses.vref; let mis = !retour;
+      return enEurope({ id, q: Q, x: S.x - 30000, z: 0, y: 2600, cap: 90, vitesse: 1.2 * v, relief: (X, Z) => 100 + Math.min(1900, Math.max(0.9 * Math.max(0, Math.abs(Z) - 1300), 0.22 * Math.max(0, S.x - 9000 - X), 0.22 * Math.max(0, X - Q.b.x - 9000))), route: { points: [pt('Axe', S.x - 9000, 0, 2600, v)], k: 0, piste: Q.id + '/09' }, T: retour ? 1600 : 500,
+        chaque: (a, p, t, r) => { p.convient = () => convient; if (!mis && r.ev.some(e => e.t === 'refus')) { mis = true; p.mode({ route: null, approche: Q.id + '/27', altitude: null, vz: null, vitesse: 'auto' }); } } }).ev.filter(e => e.t === 'refus').map(e => e.txt).join(' ; ');
+    }, a = vole(true), b = vole(false), c = vole(true, true), autre = 'Piste 09\u00a0: trop haut, essayez l’autre sens';
+    return [['trop haut entre des montagnes : « ' + a + ' »', a === autre, a], ['l’autre bout ne convient pas à cet avion : « ' + b + ' »', b === 'Piste 09\u00a0: trop haut, changez d’aéroport', b], ['l’autre bout essayé aussi : « ' + c.split(' ; ').pop() + ' »', c === autre + ' ; Piste 27\u00a0: trop haut, changez d’aéroport', c]];
+  }
+  if (quoi === 'ailleurs') {
+    /* « Y aller » vers un aéroport encore hors du paysage, touché pendant une remise de gaz : c’est là qu’il va ensuite, sans rien demander */
+    return [['comete', 2], ['zenith', 40]].map(([id, quand]) => {
+      const P = V.AVIONS[id], S = PA.sensPiste(q, 0, P), d = 6000, y = S.y + (d + S.vise) * S.tan, v = 1.3 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), loin = Object.assign(pisteEurope({ id: 'AUTRE-09-27' }), { a: { x: 70000, y: 100, z: 45000 }, b: { x: 73000, y: 100, z: 45000 } }); let t0 = 0, mis = false, la = false;
+      const r = enEurope({ id, q, x: S.x - d, z: 0, y, cap: 90, vitesse: v, route: { points: [pt('Axe', S.x - 0.8 * d, 0, y, v)], k: 0, piste: q.id + '/09' }, T: 1500, chaque: (a, p, t, R) => {
+        if (!t0 && a.y < 220) { p.remise(); t0 = t; }
+        if (t0 && !mis && t > t0 + quand) { mis = true; p.mode({ route: { points: [pt('Axe 2', 55000, 45000, 900, 1.2 * v)], k: 0, piste: 'AUTRE-09-27/09' }, altitude: null, vz: null, vitesse: 'auto' }); }
+        if (mis && !la && Math.hypot(a.x - loin.a.x, a.z - loin.a.z) < 58000) { la = true; R.pistes([loin]); } } });
+      return ['un autre aéroport choisi ' + quand + ' s après une remise de gaz, ' + id + ' : il y va et s’y pose', r.a.auSol && r.a.vsol < 0.6 && !r.a.casse && Math.abs(r.a.z - 45000) < 8 && !r.a_eu('refus'), r.dit + ' ' + (r.a.casse || '')];
+    }).concat([['comete', 'assiste', 6], ['zenith', 'realiste', 5]].map(([id, mode, h]) => {
+      /* le même geste juste avant de toucher le sol : il remet d’abord les gaz */
+      const P = V.AVIONS[id], S = PA.sensPiste(q, 0, P), d = 5000, y = S.y + (d + S.vise) * S.tan, v = 1.25 * P.vitesses.vref; let mis = 0, gaz = 0;
+      const r = enEurope({ id, mode, q, x: S.x - d, z: 0, y, cap: 90, vitesse: v, route: { points: [pt('Axe', S.x - 0.8 * d, 0, y, v)], k: 0, piste: q.id + '/09' }, T: 420, chaque: (a, p, t) => {
+        if (!mis && a.hauteur < h) { mis = t; p.mode({ route: { points: [pt('Axe 2', 55000, 45000, 900, 1.2 * v)], k: 0, piste: 'AUTRE-09-27/09' }, altitude: null, vz: null, vitesse: 'auto' }); } if (mis && t > mis + 5 && t < mis + 6) gaz = a.gaz; } });
+      return ['un autre aéroport choisi à ' + h + ' m du sol, ' + id + ' ' + mode + ' : gaz à ' + f(100 * gaz, 0) + ' % cinq secondes après, puis il y va', r.a_eu('remise', /demandée/) && gaz > 0.85 && r.p.engage && !r.a.casse && r.a.hauteur > 400 && r.a.z > 3000, r.dit + ' ' + (r.a.casse || r.p.debraye || '') + ' h ' + f(r.a.hauteur, 0) + ' z ' + f(r.a.z, 0)];
+    }));
+  }
+  if (quoi === 'juste') {
+    /* la plus courte piste que le plan accepte, avec un avertissement : elle ne se refuse pas en vol, il s’y pose et s’y arrête */
+    const N = require(process.env.NAVIGATION ? path.resolve(process.env.NAVIGATION) : ROOT + '/js/sim/navigation.js');
+    return Object.keys(V.AVIONS).map(id => {
+      const P = V.AVIONS[id], bon = [], dit = [], tout = [];
+      MODES.forEach(mode => {
+        const u = (lg) => N.utilisable(id, pisteEurope({ lg }), 0, { realiste: mode === 'realiste', masse: P.masse }); let lg = 200; while (!u(lg).ok && lg < 4000) lg += 5;
+        const x = pisteEurope({ lg }), S = PA.sensPiste(x, 0, P), d = 6500, y = S.y + (d + S.vise) * S.tan, r = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } });
+        bon.push(u(lg).juste && posee(r) && !r.a_eu('remise') && r.a.x < lg / 2); dit.push(mode + ' ' + lg + ' m, ' + f(lg / 2 - r.a.x, 0) + ' de reste'); tout.push(r.dit);
+      });
+      return ['la plus courte piste acceptée au départ, ' + id + ' : ' + dit.join(' ; '), bon.every(Boolean), tout.join(' / ')];
+    });
+  }
+  if (quoi === 'au vent') {
+    /* il tourne sur place dans 13 m/s de vent : la vitesse sol change à chaque quart de tour, celle de l’avion dans l’air non */
+    let n = 0, somme = 0, bas = 1e9; const r = enEurope({ id: 'cigale', mode: 'realiste', q, x: -20000, z: 0, y: 1500, cap: 90, vent: { x: 0, z: 13 }, route: { points: [pt('Le cap', -16000, 0, 1500, 45)], k: 0 }, T: 700, chaque: (a, p, t) => { if (t > 300) { n++; somme += a.vi - p.etat.vitesse; bas = Math.min(bas, a.vi - p.etat.vitesse); } } });
+    return [['en tournant dans le vent, il garde sa vitesse : ' + f(somme / n / KT) + ' nœud en moyenne, ' + f(bas / KT) + ' au pire', r.p.engage && r.p.etat.lateral === 'ATTENTE' && Math.abs(somme / n) < 1 && bas > -4, r.dit]];
+  }
+  if (quoi === 'vallée') {
+    /* il monte en tournant, du côté où l’air le porte, et passe la crête */
+    return [['cigale', 'realiste'], ['cigale', 'assiste'], ['pelican', 'realiste']].map(([id, mode]) => {
+      let bas = 1e9, vs = 9, z = 0, n = 0, haut = 0; const r = enVallee(id, mode, q, (a, p, t, R) => { bas = Math.min(bas, a.hauteur); if (t > 5) vs = Math.min(vs, a.vi / a.vs); if (p.etat.lateral === 'ATTENTE' && a.y < 900) { n++; z += a.z; } haut = Math.max(haut, a.x); });
+      return ['vallée fermée, ' + id + ' ' + mode + ' : ' + f(bas, 0) + ' m du sol au plus bas, ' + f(vs, 2) + ' fois le décrochage, il passe la crête', r.p.engage && !r.a.casse && r.a_eu('tour', /montee/) && bas > 45 && vs > 1.08 && haut > -20000, r.dit + ' ; fin ' + (r.p.debraye || '') + ' x ' + f(r.a.x, 0) + ' y ' + f(r.a.y, 0) + ' z moyen ' + f(z / Math.max(1, n), 0)];
+    });
+  }
+  /* 'vent arrière' : le vent a tourné depuis que la piste a été choisie ; il remet les gaz une fois et se présente par l’autre bout */
+  const r = enEurope({ id: 'comete', q, x: -60000, z: 0, y: 1800, cap: 90, vent: { x: 13, z: 0 }, route: { points: [pt('Axe', -13500, 0, 750, 190 * KT)], k: 0, piste: q.id + '/09' }, T: 1800 }), g = r.ev.filter(e => e.t === 'nouvelle-approche');
+  return [['13 m/s dans le dos : une remise de gaz, puis il se pose par l’autre bout', posee(r) && r.ev.filter(e => e.t === 'remise').length === 1 && g.length === 1 && g[0].piste === 'ESSAI-09-27/27' && ecart(r.a.cap - 270) < 5 && ecart(r.a.cap - 270) > -5, r.dit]];
 };
 
 /* ================================================================== répartition */
@@ -384,7 +646,8 @@ ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: '
 ajoute('relief', { id: 'mistral', mode: 'assiste' }); ajoute('relief', { id: 'cigale', mode: 'realiste' }); ajoute('relief', { id: 'comete', mode: 'realiste' }); ajoute('relief', { id: 'pelican', mode: 'assiste' });
 ajoute('route', { id: 'comete', mode: 'assiste', demo: 'monaco', kt: 0 }); ajoute('route', { id: 'mistral', mode: 'realiste', demo: 'cannes-nice', kt: 20 }); ajoute('route', { id: GROS, mode: 'realiste', demo: 'sud', kt: 20 }); ajoute('route', { id: 'pelican', mode: 'assiste', demo: { de: 'nice', vers: 'cannes' }, kt: 0 }); ajoute('route', { id: 'cigale', mode: 'realiste', demo: { de: 'sud', vers: 'nice-04r/22L' }, kt: 10 });
 MODES.forEach(mode => { ajoute('reprise', { id: 'comete', mode }); ajoute('reprise', { id: 'cigale', mode }); });
-['refus', 'gouvernes', 'courte', 'images'].forEach(q => ajoute('divers', q));
+['refus', 'gouvernes', 'courte', 'nez', 'images'].forEach(q => ajoute('divers', q));
+['glissements', 'glissements en tournant', 'armement', 'altitudes', 'refus', 'attente', 'talus', 'versant', 'relief tardif', 'remise en vallée', 'paroi', 'axe lointain', 'tour court', 'longueur', 'juste', 'volets', 'cadence', 'vallées', 'crête', 'dépassée', 'conseil', 'ailleurs', 'au vent', 'vallée', 'trop haut', 'vent arrière'].forEach(q => ajoute('europe', q));
 MODES.forEach(mode => { ajoute('guide', { id: 'comete', mode, sens: 'nice-04r/04R', kt: 12, raf: 4 }); ajoute('guide', { id: 'cigale', mode, sens: 'cannes-17/35', kt: 0 }); ajoute('guide', { id: GROS, mode, sens: 'nice-04r/04R', kt: 0 }); ajoute('guide', { id: 'pelican', mode, sens: 'cannes-17/35', kt: 12, raf: 4 }); });
 
 if (process.argv[2] === '--ouvrier') {
@@ -441,7 +704,7 @@ async function principal() {
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */
-  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2 };
+  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
   const file = TACHES.map((t, i) => i).filter(i => !filtre || TACHES[i].nom.includes(filtre)).sort((x, y) => poids[TACHES[y].nom] - poids[TACHES[x].nom] || x - y), res = [];
   const N = Math.max(2, Math.min(8, require('os').cpus().length, file.length));
   await Promise.all(Array.from({ length: N }, () => new Promise((fin) => {
@@ -451,7 +714,7 @@ async function principal() {
     o.on('exit', () => { if (tache >= 0) { res[tache] = { l: [[TACHES[tache].nom + ' : le processus s’est arrêté', false]], ms: 0 }; } fin(); });
   })));
 
-  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol' };
+  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
   Object.keys(TITRES).forEach(nom => {
     const l = TACHES.map((t, i) => t.nom === nom && res[i] ? res[i] : null).filter(Boolean); if (!l.length) return;
     console.log('\n— ' + TITRES[nom] + ' —');

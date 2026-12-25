@@ -9,7 +9,9 @@
  *   c.visible(bool)   c.gaz(v)   c.calibrer()   c.montrer(id, bool)   c.detruire()
  *   c.bute(id, bool)   au bout de sa course (volets sortis à fond…), le bouton pâlit      c.refuse(id)   il secoue la tête : non, rien à faire
  *
- * boutons : [{ id, icone, texte, nom, bascule, maintien, place }] — icone : un nom de ICONES, ou un emoji ; nom : ce que dit le lecteur d'écran.
+ * boutons : [{ id, icone, texte, nom, bascule, maintien, place, fixe, lever }] — icone : un nom de ICONES, ou un emoji ; nom : ce que dit le lecteur d'écran.
+ *   place : 'haut' (à la suite de caméra et pause), 'sous' (juste dessous le dernier de cette rangée) ou [côté des gaz, bas, diamètre] ; fixe : sa place ne
+ *   change pas, même au poste de pilotage ; lever : il agit quand le doigt se lève, comme « Pause » (ce qui s'ouvre ne reçoit pas cet appui).
  * Sans `boutons`, un avion reçoit BOUTONS_AVION. Identifiants d'actions, communs aux boutons, au clavier
  * et à la manette : 'train', 'volets+', 'volets-', 'freins' (maintien), 'camera', 'action', 'aerofreins',
  * 'inverseurs'. 'pause' ne passe pas par `actions` : il appelle ecran.pause() directement.
@@ -34,7 +36,7 @@
  * main), gâchettes hautes (rapports), X (klaxon). Actions : 'monter', 'descendre', 'klaxon', 'phares', 'camera'.
  *
  * Clavier : flèches ou ZQSD (manche), A et E (palonnier), Page haut / Page bas (gaz), V et Maj+V (volets),
- * G (train), C (caméra), B (freins), Espace (action), Échap ou P (pause).
+ * G (train), C (caméra), B (freins), Espace (action), M (carte, si le bouton existe), Échap ou P (pause).
  * Manette : stick gauche (manche), stick droit ou gâchettes hautes (palonnier), gâchettes (gaz),
  * A action, B freins, X train, Y caméra, croix haut / bas (volets), Start (pause).
  */
@@ -62,6 +64,8 @@
     colis: ic('<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'),
     phares: ic('<path d="M10 6c5 0 6 3 6 6s-1 6-6 6z"/><path d="M2.500 8.500l4.500.8M2.500 12H7M2.500 15.500L7 14.700"/>'),
     klaxon: ic('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16.500 9a4.500 4.500 0 010 6"/>'),
+    carte: ic('<path d="M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500z"/><path d="M9 4v13.500M15 6.500V20"/>'),
+    allure: ic('<path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/>'),
     frein: ic('<path d="M7 20l2-11h6l2 11"/><path d="M9.200 13h5.600"/>'),
     calibrer: ic('<circle cx="12" cy="12" r="7"/><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5"/>')
   };
@@ -293,10 +297,11 @@
       Object.keys(boutons).forEach(function (id) {
         var b = boutons[id], s = b.el.style, p;
         s.left = s.right = s.top = s.bottom = '';
-        if (id === 'pause' || id === 'camera' || b.d.place === 'haut') {
-          var rang = id === 'pause' ? 0 : id === 'camera' ? 1 : 2 + haut++;
-          s.top = 'calc(var(--sa-h) + ' + (10 * u) + 'px)';
+        if (id === 'pause' || id === 'camera' || b.d.place === 'haut' || b.d.place === 'sous') {
+          var sous = b.d.place === 'sous', rang = id === 'pause' ? 0 : id === 'camera' ? 1 : sous ? 1.13 + haut : 2 + haut++; // « sous » laisse sa place au bouton du tableau
+          s.top = 'calc(var(--sa-h) + ' + ((sous ? 72 : 10) * u) + 'px)';
           s.right = 'calc(var(--sa-d) + ' + ((14 + rang * 62) * u).toFixed(1) + 'px)';
+          if (b.d.fixe) { s.setProperty('top', s.top, 'important'); s.setProperty('right', s.right, 'important'); s.setProperty('bottom', 'auto', 'important'); s.setProperty('left', 'auto', 'important'); }
           p = [0, 0, 54];
         } else if (MAIN && MAIN[id]) { // sous le pouce de la main libre
           p = MAIN[id];
@@ -329,11 +334,11 @@
       suivi(b, function () {
         b.classList.add('appui');
         vibre('light');
-        if (d.maintien) { tenus[d.id] = true; agit(d.id); } else if (d.id !== 'pause') agit(d.id);
+        if (d.maintien) { tenus[d.id] = true; agit(d.id); } else if (d.id !== 'pause' && !d.lever) agit(d.id);
       }, function () {}, function (annule) {
         b.classList.remove('appui');
         if (d.maintien) tenus[d.id] = false;
-        if (d.id === 'pause' && !annule) agit('pause'); // au lever : le doigt ne traverse pas la fenêtre qui s'ouvre
+        if ((d.id === 'pause' || d.lever) && !annule) agit(d.id); // au lever : le doigt ne traverse pas la fenêtre qui s'ouvre
       });
     });
 
@@ -377,6 +382,7 @@
       if (t === 'v') id = e.shiftKey ? 'volets-' : 'volets+';
       else if (t === 'g') id = 'train';
       else if (t === 'c') id = 'camera';
+      else if (t === 'm' && boutons.carte) id = 'carte';
       else if (t === ' ' && !(ecran.enPause && c && c.tagName === 'BUTTON')) id = 'action';
       else if (t === 'escape' || t === 'p') id = 'pause';
       if (!id) return;

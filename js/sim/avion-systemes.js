@@ -51,7 +51,8 @@
  *
  * s.effets : comment GG.sim.vol le lit. Entre parenthèses, la valeur neutre : sans panne, le vol est exactement celui d’avant.
  *   moteurs[i]:{marche (true) : false = éteint ; gaz (1) : plafond de la manette ; poussee (1, 0..1.05) : facteur de la poussée ;
- *               trainee (0) : 0..1 × ½ρV² × surface frontale × 0,35 (réacteur) ou × 0,2 × disque (hélice pas en drapeau)}
+ *               trainee (0) : 0..1 × ½ρV² × surface frontale × 0,35 (réacteur) ou × 0,2 × disque (hélice pas en drapeau) ;
+ *               depart (0) : régime du réacteur pendant sa mise en route, 0..0,21}
  *   volets:{max (1), fige (false), asymetrie (0) : > 0 = l’aile droite porte moins, vitesse (1) : facteur du temps de sortie}
  *   train:{jambes:[1,1,1] avant, gauche, droite (0 = la jambe n’est pas là), bloque (false), secours (false : true = descend tout seul et ne remonte plus),
  *          roule:[0,0,0] frottement ajouté (pneu éclaté), freins:[1,1,1] part de freinage de chaque jambe}
@@ -228,7 +229,7 @@
       m: [], genHS: [], genDur: [], busHS: false, apuHS: false, tEolienne: 0, eolienne: false, tNoir: 0,
       hyd: { A: { fuite: 0, pompe: true }, B: { fuite: 0, pompe: true }, C: { fuite: 0, pompe: true } },
       pompe: { gauche: !froid, droite: !froid, centre: !froid, secours: false }, pompeHS: { gauche: false, droite: false, centre: false }, centreBloque: false, reservoir: 'deux', dispo: [true, true], gravite: false,
-      tSoif: [0, 0], fuite: null, brule: 0, repandu: 0, vidange: 0, debit: [0, 0],
+      tSoif: [0, 0], fuite: null, brule: 0, repandu: 0, vidange: 0, debit: [0, 0], soif60: 0,
       c: { batterie: !froid, delestage: false, 'degivrage.ailes': false, 'degivrage.moteurs': false, 'degivrage.sondes': false, 'sonde.secours': false, pressurisation: 'auto', 'volets.secours': false, rechauffe: false, magnetos: 'deux', cabine: false, detresse: false },
       cabine: { regulateur: false, trou: 0, t: 0 }, tVitre: 0, vitreFinie: false,
       fumee: null, tFumee: 0, tOxygene: 900,
@@ -249,7 +250,7 @@
       });
       I.genHS.push(false); I.genDur.push(false); e.elec.generatrices.push(!froid);
       I.c['generatrice' + (i + 1)] = true;
-      E.moteurs.push({ marche: !froid, gaz: 1, poussee: 1, trainee: 0 }); E.inverseurs.push(true);
+      E.moteurs.push({ marche: !froid, gaz: 1, poussee: 1, trainee: 0, depart: 0 }); E.inverseurs.push(true);
     }
     var s = { id: id, etat: e, effets: E, pannes: [], alertes: [], alarme: null, procedures: [], evenements: [], refus: null, attente: null, perte: null };
 
@@ -451,7 +452,7 @@
       if (!m.marche) x = 0;
       q.poussee = x < q.poussee ? max(x, q.poussee - h / 0.8) : min(x, q.poussee + h / 2);
       var M = E.moteurs[k];
-      M.marche = m.marche; M.gaz = m.gaz; M.poussee = q.poussee;
+      M.marche = m.marche; M.gaz = m.gaz; M.poussee = q.poussee; M.depart = F.jet && q.allume && !m.marche ? m.n1 / 100 : 0;
       x = m.marche ? 0 : F.jet ? (q.bloque ? 1 : 0.4) : F.piston ? (q.bloque ? 0.4 : 0) : 1 - m.drapeau;
       M.trainee = vers(M.trainee, x, h / 2);
     }
@@ -550,6 +551,7 @@
       c.utilisable = c.total - (I.centreBloque || (F.ligne && !I.pompe.centre) ? c.centre : 0);
       c.desequilibre = F.reservoirs.gauche ? c.droite - c.gauche : 0;
       q = c.debit / 3600 + c.fuite; c.autonomie = q > 1e-6 ? min(359999, c.utilisable / q) : 359999;
+      I.soif60 = I.soif60 > 0 ? I.soif60 + (q - I.soif60) * min(1, h / 60) : q;      // sur une minute : une remise de gaz n’allume pas l’alerte
     }
 
     /* ================================================================ électricité et groupe auxiliaire */
@@ -1085,7 +1087,7 @@
       for (k = 0; k < 3; k++) voir(AH[CIRCUITS[k]], !!F.hydro && F.hydro.indexOf(CIRCUITS[k]) >= 0 && !court && vol && force(CIRCUITS[k]) < 0.5 && !AL.hydroNulle._on);
       voir(AL.noir, !F.piston && !court && x.alternatif === 0 && (vol || I.enVol && L.vsol > 15));
       voir(AL.batterie, !court && x.essentiel < 80 && x.batterie < 0.2);
-      voir(AL.fuelMin, vol && c.autonomie < 420 && c.debit > 0); voir(AL.fuelBas, vol && c.autonomie < 1500 && c.debit > 0 && !AL.fuelMin._on);
+      q = I.soif60 > 1e-6 ? c.utilisable / I.soif60 : 359999; voir(AL.fuelMin, vol && q < 420 && c.debit > 0); voir(AL.fuelBas, vol && q < (AL.fuelBas._on ? 1800 : 1500) && c.debit > 0 && !AL.fuelMin._on);
       voir(AL.fuite, !!I.fuite && c.fuite > 0 && I.fuite.perdu > F.capacite * 0.004);
       q = false; for (k = 0; k < N; k++) if (I.m[k].soif > 0.3 && !court) q = true;
       voir(AL.soif, (q || I.tSoif[0] + I.tSoif[1] > 3) && !AL.fuelMin._on && !court);

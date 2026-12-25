@@ -165,13 +165,29 @@ en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le 
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse.
 
 **Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
-finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure`) : trop lent, un cran de moins pendant sept
+finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure-2`) : trop lent, un cran de moins pendant sept
 jours ; image coupée faute de mémoire, un cran de moins pendant trente jours, même sur « Max » ; rechoisir sa qualité dans le menu efface tout.
 
 **Quand Safari coupe.** Deux cas. L’image seule est perdue (`webglcontextlost`) : le jeu referme tout, rouvre plus léger et remet le joueur où il en
-était (`P.emporter()` puis `P.retrouver()`, dans avion-jeu.js). La page entière tombe : un témoin (`gg-sim-temoin`), redaté toutes les huit secondes en
+était (`P.emporter()` puis `P.retrouver()`, dans avion-jeu.js). La page entière tombe : un témoin (`gg-sim-temoin-2`), redaté toutes les huit secondes en
 vol, reste derrière elle ; au lancement suivant, une page née moins de 25 s après lui veut dire que Safari l’a rechargée. Plus tard, c’est peut-être le
-joueur qui a balayé l’appli : il en faut alors deux de suite pour alléger.
+joueur qui a balayé l’appli : il en faut alors deux de suite pour alléger. (« -2 » : ce qui avait été retenu avant la version 67 ne compte plus, voir
+juste dessous.)
+
+**Le piège des dessins par morceaux sur iPhone (version 66 de Corniche, la page tombait).** Safari dessine avec Metal, qui prend les valeurs `flat` d’un
+triangle à son premier sommet ; WebGL les veut au dernier. Il réécrit donc les indices de **chaque** dessin dont le programme a une variable `flat`, dans
+un tampon qui va du début des indices jusqu’à la fin du morceau. Avec une grande réserve dessinée en centaines de morceaux (`_multiDrawStarts`,
+`BatchedMesh`), cela faisait jusqu’à 1 357 Mo réservés par image. Quatre règles, pour tous les jeux 3D :
+1. **jamais de `flat varying` dans un programme dessiné par morceaux** : une `varying` ordinaire, arrondie dans le nuanceur de fragments
+   (`#define vF floor( vFl + 0.5 )`) ; `tests/test_syntaxe.js` refuse le reste. Une puce qui interpole en simple précision se trompe de trois millièmes
+   sur un long mur vu au ras de l’œil : pas d’entier au-dessus de 255, un plus grand part en morceaux (`ENVOI`, `RECU` dans voiture-rue.js) ;
+2. ailleurs, une valeur `flat` est **la même aux trois sommets du triangle** : `ecran.js` demande à Safari la convention du premier sommet
+   (`WEBGL_provoking_vertex`), ce qui supprime la réécriture ;
+3. on n’écrit pas dans un grand tampon que la carte graphique lit encore (`bufferSubData` : Safari en copie la totalité) : `matieres.reserve` attend la
+   fin des dessins, une fois par image au plus. Cette attente peut coûter une image : ce qui change à chaque image (le train) a ses petits tampons à lui
+   (`vive: true`), sans attente, et rien ne s’écrit pour ce qui est hors champ ;
+4. chaque jeu 3D passe la mesure de `tests/outils/memoire-safari.js` dans sa suite de navigateur : par image, moins de 20 Mo d’indices réécrits et de
+   8 Mo de copies.
 
 ### 4.5 `GG.sim.commandes` (js/sim/commandes.js)
 ```
@@ -197,7 +213,7 @@ s.pause(bool) ; s.detruire()
 GG.sim.vol.AVIONS[id] = { nom, type, masse, envergure, surface, … , vitesses:{vs0, vs1, vr, vref, vne, croisiere} (m/s) , … }
 var a = GG.sim.vol.creer(id, {x,y,z,cap,vitesse,pente,auSol,moteur:true,gaz,volets,train, assistance:'assiste'|'realiste', graine})
 GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), stable de 5 à 120 images/s
-   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs}
+   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds (voir § 6)}
    milieu = { sol(x,z) → comme monde.sol, vent(x,y,z,t,sortie) }
 ```
 État lisible `a` : `x,y,z`, `q`, `v:{x,y,z}`, `w:{x,y,z}` (rad/s, repère corps), `vi` (vitesse indiquée m/s), `vv` (vraie), `vz`,
@@ -217,7 +233,7 @@ complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, ca
 
 ### 4.9 `GG.sim.avionJeu` (js/sim/avion-jeu.js)
 ```
-GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo}), reglages, donnees, surFin }) 
+GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo, froid?, incassable?}), reglages, donnees, surFin }) 
    surFin({ issue:'gagne'|'perdu'|'quitte', etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] })
 ```
 
@@ -235,6 +251,21 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 - **Assisté** (par défaut) : le manche commande une inclinaison (jusqu’à 55°) et une pente ; à plat quand on lâche ; palonnier
   automatique ; protection de décrochage et de vitesse ; volets/train rappelés. Un enfant de 8 ans doit réussir le premier vol.
 - **Réaliste** : commandes directes, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+  - *Au roulage*, l’avion de ligne va droit tout seul : palonnier lâché, l’équipage tient des pieds la ligne où il roule, quel que soit le vent de travers
+    (`tenirLigne`, avion-vol.js ; demande du joueur du 24/12/2026). Le pied du joueur s’ajoute à celui qui tient le vent, donc un coup de palonnier donne le même
+    virage par tous les vents. Une panne d’un seul côté (moteur, pneu, jambe) tire toujours, et l’hélice des petits avions aussi. Le pilote automatique a ses
+    propres pieds : il envoie `pieds: false`. Posé en crabe, l’avion remet son nez dans l’axe et revient sur la ligne où ses roues ont touché (la piste sert de
+    direction si elle est à moins de 11°, 4° en dessous de 110 km/h) ; en marche arrière, rien n’est tenu. Pendant une mise en route au sol, le régime de chaque réacteur
+    est celui de `GG.sim.systemes` (`effets.moteurs[i].depart`) : dès que tous sont « en marche », des gaz mis aussitôt poussent partout en même temps.
+  - *Rupture en vol* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
+    pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
+    ne se pose pas). Le sol, lui, casse toujours.
+  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul. En réaliste, une alarme
+    prévient et, douze kilomètres plus loin, la carte s’arrête : en mission c’est un échec ; en vol libre la carte propose « Faire demi-tour » (`P.peutRevenir()`,
+    `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse, carburant, pannes, chronomètre).
+    Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
+    seconde, faisait tomber la page (version 68).
+    En vol libre, quand l’Europe est à portée, ce bord n’en est plus un : la partie propose d’y continuer (`docs/EUROPE.md`, § 5.9).
 Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 
 ## 7. Les missions de Ciel d’Azur
