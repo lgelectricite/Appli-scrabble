@@ -7,12 +7,14 @@
  * « dessin » pose ce qui bouge. X rassemble les valeurs du moment dans les unités affichées (voir relever dans cockpit.js).
  * centre : origine au milieu, rayon utile 126. passif : cadran imprimé, éclairé par la cabine et le soleil, qui n’émet rien.
  * Les échelles viennent des cadrans dessinés d’avion-modeles.js ; faces, aiguilles et ombres sont refaites pour être vues de près.
+ * Un ILS choisi (X.ilsNom : voir relever dans cockpit.js) : son cadran, à défaut le conservateur de cap, devient un petit écran rond qui en
+ * écrit le nom, la distance et la fréquence autour des aiguilles ; sans lui, les cadrans d’origine.
  */
 (function (racine) {
   'use strict';
   var GG = racine.GG = racine.GG || {}; GG.sim = GG.sim || {};
   var PI = Math.PI, RAD = PI / 180, sin = Math.sin, cos = Math.cos, min = Math.min, max = Math.max, abs = Math.abs, rond = Math.round;
-  var BLANC = '#efece0', DOUX = '#b9b7ad', NOIR = '#0b0c0d', ORANGE = '#f08a24', JAUNE = '#e8b420', VERT = '#2f9e4c', ROUGE = '#d8281e', AMBRE = '#ff9a2e';
+  var BLANC = '#efece0', DOUX = '#b9b7ad', NOIR = '#0b0c0d', ORANGE = '#f08a24', JAUNE = '#e8b420', VERT = '#2f9e4c', ROUGE = '#d8281e', AMBRE = '#ff9a2e', ROSE = '#ff86f0';
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
   function mel(a, b, t) { return a + (b - a) * t; }
@@ -85,6 +87,22 @@
   /* petit instrument double : deux secteurs face à face */
   function secteur(c, cote, de, a, n, r, l) { for (var i = 0; i <= n; i++) rayon(c, cote * mel(de, a, i / n), r, r - (i % 2 ? l * 0.6 : l), i % 2 ? 2.6 : 5, BLANC); }
 
+  /*
+   * Guidage écrit gros, pour un cadran de quarante pixels : le bout de piste, les deux aiguilles, la distance, la fréquence.
+   * cy : milieu des aiguilles ; l, h : leur course ; t : corps du texte ; f : celui de la fréquence.
+   */
+  function guidage(c, X, cy, l, h, t, f) {
+    var i, d = X.ilsDist, s = d < 99.95 ? d.toFixed(1).replace('.', ',') : '' + rond(d), u = t * 0.62, w, x;
+    txt(c, X.ilsNom, 0, cy - h - t * 0.62, t, X.ils ? ROSE : BLANC, 700);
+    if (X.ils) {
+      for (i = -2; i <= 2; i++) if (i) { c.fillStyle = BLANC; c.beginPath(); c.arc(l * i / 2, cy, 4, 0, 7); c.fill(); if (X.ilsPlan) { c.beginPath(); c.arc(0, cy + h * i / 2, 4, 0, 7); c.fill(); } }
+      c.beginPath(); c.arc(0, cy, 8, 0, 7); c.lineWidth = 3; c.strokeStyle = BLANC; c.stroke(); x = borne(X.ilsLoc, -1, 1) * l; w = cy - borne(X.ilsPente, -1, 1) * h;
+      trait(c, x, cy - h - 4, x, cy + h + 4, 8, ROSE); if (X.ilsPlan) trait(c, -l - 8, w, l + 8, w, 8, ROSE);
+    } else { c.fillStyle = ROUGE; c.fillRect(-l - 8, cy - t * 0.36, l * 2 + 16, t * 0.76); txt(c, 'PAS REÇU', 0, cy + 1, l * 0.38, '#fff', 700); }
+    c.font = police(t, 700); w = c.measureText(s).width; c.font = police(u, 700); x = c.measureText(X.ud).width; d = (w + t * 0.16 + x) / 2; i = cy + h + t * 0.62;
+    txt(c, s, -d, i, t, BLANC, 700, 'left'); txt(c, X.ud, d, i + t * 0.11, u, BLANC, 700, 'right'); txt(c, X.ilsFreq, 0, i + t * 0.62 + f * 0.42, f, AMBRE, 700);
+  }
+
   var E = {};
   function rondDe(nom, cleFond, fond, cle, dessin) { E['cadran_' + nom] = { l: 256, h: 256, centre: true, passif: true, fond: face(nom, cleFond, fond), cle: cle, dessin: function (c, X) { dessin(c, X); bord(c); } }; }
 
@@ -133,8 +151,12 @@
     }
   };
 
-  rondDe('cap', une, function (c) { noir(c); }, function (X) { return rond(X.cap * 2); }, function (c, X) {
-    var i, L = ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'O', '30', '33']; c.save(); c.rotate(-X.cap * RAD); for (i = 0; i < 72; i++) { c.save(); c.rotate(i * 5 * RAD); trait(c, 0, -112, 0, i % 2 ? -104 : -98, i % 2 ? 2.2 : 3.6, BLANC); if (i % 6 === 0) txt(c, L[i / 6], 0, -80, i % 18 ? 23 : 29, BLANC, 700); c.restore(); } c.restore();
+  rondDe('cap', function (X) { return X.ilsNom && X.sansIls ? 'ils' : ''; }, function (c, X) { noir(c); if (X.ilsNom && X.sansIls) { c.beginPath(); c.arc(0, 0, 91, 0, 7); c.fillStyle = '#060708'; c.fill(); c.lineWidth = 2; c.strokeStyle = '#3b3d41'; c.stroke(); } }, function (X) { return rond(X.cap * 2) + (X.ilsNom && X.sansIls ? X.cleIls : ''); }, function (c, X) {
+    var i, L = ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'O', '30', '33'];
+    if (X.ilsNom && X.sansIls) {
+      c.save(); c.rotate(-X.cap * RAD); for (i = 0; i < 36; i++) { c.save(); c.rotate(i * 10 * RAD); if (i % 3) trait(c, 0, -125, 0, -118, 3.4, BLANC); else txt(c, L[i / 3], 0, -106, i % 9 ? 25 : 31, BLANC, 700); c.restore(); } c.restore();
+      poly(c, [0, -94, -9, -127, 9, -127], ORANGE); guidage(c, X, -12, 54, 24, 40, 28); return;
+    } c.save(); c.rotate(-X.cap * RAD); for (i = 0; i < 72; i++) { c.save(); c.rotate(i * 5 * RAD); trait(c, 0, -112, 0, i % 2 ? -104 : -98, i % 2 ? 2.2 : 3.6, BLANC); if (i % 6 === 0) txt(c, L[i / 6], 0, -80, i % 18 ? 23 : 29, BLANC, 700); c.restore(); } c.restore();
     poly(c, [0, -99, -8, -124, 8, -124], ORANGE); for (i = 1; i < 8; i++) { c.save(); c.rotate(i * PI / 4); trait(c, 0, -125, 0, -115, i % 2 ? 3 : 5, ORANGE); c.restore(); }
     for (i = 0; i < 2; i++) { c.save(); if (!i) c.translate(3, 5); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = i ? ORANGE : 'rgba(0,0,0,0.4)'; c.beginPath(); c.moveTo(0, -46); c.lineTo(0, 42); c.moveTo(-40, -4); c.lineTo(40, -4); c.moveTo(-15, 36); c.lineTo(15, 36); c.lineWidth = 6; c.stroke(); c.restore(); } txt(c, 'GYRO', 40, 26, 11, DOUX, 700);
   });
@@ -146,10 +168,11 @@
   });
 
   /* radioalignement : deux barres croisées, drapeaux rouges quand rien n’est reçu */
-  rondDe('ils', une, function (c) {
-    noir(c); var i; for (i = 0; i < 36; i++) { rayon(c, i * 10 * RAD, 122, i % 3 ? 114 : 108, i % 3 ? 2 : 3.4, BLANC); if (i % 3 === 0) { c.save(); c.rotate(i * 10 * RAD); txt(c, i ? '' + i : 'N', 0, -95, 17, BLANC, 700); c.restore(); } } poly(c, [0, -106, -8, -126, 8, -126], ORANGE);
+  rondDe('ils', function (X) { return X.ilsNom ? 'ils' : ''; }, function (c, X) {
+    noir(c); var i; if (X.ilsNom) { c.beginPath(); c.arc(0, 0, 112, 0, 7); c.fillStyle = '#060708'; c.fill(); for (i = 0; i < 24; i++) rayon(c, i * 15 * RAD, 124, 115, i % 6 ? 2.4 : 5, DOUX); return; } for (i = 0; i < 36; i++) { rayon(c, i * 10 * RAD, 122, i % 3 ? 114 : 108, i % 3 ? 2 : 3.4, BLANC); if (i % 3 === 0) { c.save(); c.rotate(i * 10 * RAD); txt(c, i ? '' + i : 'N', 0, -95, 17, BLANC, 700); c.restore(); } } poly(c, [0, -106, -8, -126, 8, -126], ORANGE);
     for (i = -4; i <= 4; i++) if (i) { c.beginPath(); c.arc(i * 14, 0, 3, 0, 7); c.fillStyle = BLANC; c.fill(); c.beginPath(); c.arc(0, i * 14, 3, 0, 7); c.fill(); } c.beginPath(); c.arc(0, 0, 9, 0, 7); c.lineWidth = 2.5; c.strokeStyle = BLANC; c.stroke();
   }, function (X) { return X.cleIls || 'non'; }, function (c, X) {
+    if (X.ilsNom) { guidage(c, X, -20, 78, 34, 48, 36); return; }
     var l = X.ils ? borne(X.ilsLoc, -1, 1) * 56 : 0, p = X.ils ? -borne(X.ilsPente, -1, 1) * 56 : -40; c.save(); c.beginPath(); c.arc(0, 0, 76, 0, 7); c.clip(); trait(c, l * 0.72 + 3, -78, l + 3, 82, 5, 'rgba(0,0,0,0.4)'); trait(c, -78, p + 4, 82, p + 4, 5, 'rgba(0,0,0,0.4)'); trait(c, l * 0.72, -78, l, 78, 4.6, BLANC); trait(c, -78, p, 78, p, 4.6, BLANC);
     if (!X.ils) { c.fillStyle = ROUGE; c.fillRect(-58, 26, 34, 18); c.fillRect(26, 26, 34, 18); txt(c, 'NAV', -41, 35.5, 13, '#fff', 700); txt(c, 'GS', 43, 35.5, 13, '#fff', 700); } c.restore();
   });
@@ -191,13 +214,15 @@
   function nombre(c, s, x, y, l, h, k) { var i, p = x, e = 'rgba(255,120,30,0.05)'; for (i = 0; i < s.length; i++) { var q = s.charAt(i); if (q === ',' || q === '.') { c.beginPath(); c.arc(p - l * 0.13, y + h - 1.5, l * 0.11, 0, 7); c.fillStyle = k; c.fill(); p += l * 0.14; } else { chiffre(c, q, p, y, l, h, k, e); p += l * 1.26; } } return p; }
   function noirEcran(l, h) { return function (c) { var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0a0503'); g.addColorStop(1, '#050302'); c.fillStyle = g; c.fillRect(0, 0, l, h); }; }
   function navcom(i, com, nav) {
-    return { l: 500, h: 100, fond: noirEcran(500, 100), cle: function (X) { return X.ils && i === 1 ? 'i' + rond(X.ilsDist * 10) : 'n'; }, dessin: function (c, X) {
+    return { l: 500, h: 100, fond: noirEcran(500, 100), cle: function (X) { return X.ilsFreq && i === 1 ? 'f' + X.ilsFreq : X.ils && i === 1 ? 'i' + rond(X.ilsDist * 10) : 'n'; }, dessin: function (c, X) {
+      if (X.ilsFreq && i === 1) { nombre(c, com[0], 16, 19, 34, 62, 'rgba(255,140,40,0.62)'); nombre(c, X.ilsFreq, 268, 19, 34, 62, AMBRE); trait(c, 250, 10, 250, 90, 2, 'rgba(255,140,40,0.18)'); return; }
       nombre(c, com[0], 14, 32, 18, 44, AMBRE); nombre(c, com[1], 148, 40, 14, 36, 'rgba(255,140,40,0.62)'); nombre(c, nav[0], 274, 32, 18, 44, AMBRE); if (X.ils && i === 1) { nombre(c, X.ilsDist.toFixed(1), 404, 40, 14, 36, AMBRE); txt(c, X.ud.toUpperCase(), 482, 68, 14, AMBRE, 700); } else nombre(c, nav[1], 404, 40, 14, 36, 'rgba(255,140,40,0.62)');
       txt(c, 'COM', 30, 14, 14, 'rgba(255,150,50,0.8)', 700); txt(c, 'ATTENTE', 180, 14, 12, 'rgba(255,150,50,0.6)', 700); txt(c, 'NAV', 290, 14, 14, 'rgba(255,150,50,0.8)', 700); txt(c, X.ils && i === 1 ? 'DISTANCE ILS' : 'ATTENTE', 436, 14, 12, 'rgba(255,150,50,0.6)', 700); trait(c, 258, 10, 258, 90, 2, 'rgba(255,140,40,0.18)');
     } };
   }
   E.navcom1 = navcom(1, ['118.70', '121.70'], ['110.70', '113.40']); E.navcom2 = navcom(2, ['120.85', '129.35'], ['115.20', '109.55']);
-  E.radio_simple = { l: 380, h: 90, fond: noirEcran(380, 90), cle: function (X) { return X.ils ? 'i' + rond(X.ilsDist * 10) : 'n'; }, dessin: function (c, X) { nombre(c, '123.50', 16, 26, 24, 50, AMBRE); txt(c, 'COM', 34, 12, 13, 'rgba(255,150,50,0.8)', 700); if (X.ils) { nombre(c, X.ilsDist.toFixed(1), 222, 32, 18, 42, AMBRE); txt(c, 'DISTANCE ILS', 280, 12, 12, 'rgba(255,150,50,0.7)', 700); txt(c, X.ud.toUpperCase(), 352, 64, 16, AMBRE, 700); } else { nombre(c, '121.50', 222, 32, 18, 42, 'rgba(255,140,40,0.62)'); txt(c, 'ATTENTE', 276, 12, 12, 'rgba(255,150,50,0.6)', 700); } } };
+  E.radio_simple = { l: 380, h: 90, fond: noirEcran(380, 90), cle: function (X) { return X.ilsFreq ? 'f' + X.ilsFreq : X.ils ? 'i' + rond(X.ilsDist * 10) : 'n'; }, dessin: function (c, X) {
+    if (X.ilsFreq) { nombre(c, '123.50', 14, 16, 25, 56, 'rgba(255,140,40,0.62)'); nombre(c, X.ilsFreq, 200, 16, 25, 56, AMBRE); return; } nombre(c, '123.50', 16, 26, 24, 50, AMBRE); txt(c, 'COM', 34, 12, 13, 'rgba(255,150,50,0.8)', 700); if (X.ils) { nombre(c, X.ilsDist.toFixed(1), 222, 32, 18, 42, AMBRE); txt(c, 'DISTANCE ILS', 280, 12, 12, 'rgba(255,150,50,0.7)', 700); txt(c, X.ud.toUpperCase(), 352, 64, 16, AMBRE, 700); } else { nombre(c, '121.50', 222, 32, 18, 42, 'rgba(255,140,40,0.62)'); txt(c, 'ATTENTE', 276, 12, 12, 'rgba(255,150,50,0.6)', 700); } } };
   E.transpondeur = { l: 320, h: 80, fond: noirEcran(320, 80), cle: function (X) { return rond(X.alt / 100); }, dessin: function (c, X) { nombre(c, '7000', 14, 16, 25, 50, AMBRE); txt(c, 'ALT', 172, 24, 17, AMBRE, 700); txt(c, 'R', 172, 56, 17, 'rgba(255,150,50,0.8)', 700); var n = '00' + max(0, rond(X.alt * (X.metrique ? 3.28084 : 1) / 100)); nombre(c, n.slice(-3), 206, 20, 22, 42, AMBRE); } };
   E.horametre = { l: 220, h: 60, passif: true, fond: noirEcran(220, 60), cle: function (X) { return rond(X.temps / 36); }, dessin: function (c, X) { rouleaux(c, 0, 0, 220, 60, 18473 + X.temps / 360, 5, 46); } };
   E.compas = {

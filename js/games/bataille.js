@@ -318,8 +318,8 @@
       norm(state);
       var t = action.t;
       if (t === 'fin') {
-        if (state.fini) return player === -1 ? { ok: true } : { ok: false, error: 'La partie est finie.' };
-        if (!state.serieGagnee) return player === -1 ? { ok: true } : { ok: false, error: 'La série continue.' };
+        if (state.fini) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'La partie est finie.' };
+        if (!state.serieGagnee) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'La série continue.' };
         state.fini = true;
         return { ok: true };
       }
@@ -327,7 +327,7 @@
         // fin de l’affichage du résultat : la main passe
         if (!state.attente || state.finished || state.fini ||
             (player === -1 && action.n !== undefined && action.n !== state.nTirs)) {
-          return player === -1 ? { ok: true } : { ok: false, error: 'Rien à passer.' };
+          return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'Rien à passer.' };
         }
         if (player !== -1 && player !== state.current) return { ok: false, error: 'Ce n’est pas votre tour.' };
         state.attente = false;

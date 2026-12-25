@@ -50,10 +50,10 @@ Le simulateur « Ciel d’Azur » (durées sur une machine à quatre cœurs ; co
 ```bash
 node tests/test_avion.js            #  2 s   missions, progression, réglages, décor, chargeur, service worker
 node tests/test_avion_vol.js        # 10 s   modèle de vol des cinq avions : performances, vrille, pannes, amerrissage
-node tests/test_avion_missions.js   # 30 s   les 33 missions jouées par un pilote simulé sur le vrai relief
+node tests/test_avion_missions.js   # 40 s   les 33 missions jouées par un pilote simulé sur le vrai relief, puis accidents, reprises, sortie de la région (l’avion rendu tel quel), carnet
 node tests/test_inclinaison.js      # 11 s   capteur de l’iPhone : filtre, tenues, et des mains simulées qui se posent (17 sur 20 au moins en réaliste)
 node tests/test_avion_systemes.js   # 40 s   moteurs, carburant, électricité, hydraulique, feu, alarmes, effets sur le vol
-node tests/test_avion_pilote.js     # 25 s   pilote automatique : tenues, approches et atterrissages par vent de travers
+node tests/test_avion_pilote.js     # 55 s   pilote automatique : tenues, approches et atterrissages par vent de travers
 node tests/test_avion_meteo.js      #  5 s   orages, vent, givre, visibilité
 node tests/test_avion_urgences.js   #  7 s   missions d’urgence, mission du jour, barème
 node tests/test_avion_ralenti.js    #  2 s   caméra du ralenti
@@ -63,6 +63,22 @@ node tests/test_cockpit_amphibie.js #  1 s   poste du Pélican : écope, largage
 node tests/test_cockpit_legers.js   #  1 s   postes de la Cigale et du Mistral : cadrans, sélecteurs, visée du doigt
 ```
 
+L’Europe entière du même simulateur (aucune ne lit les tuiles `data/europe/t` ni les aéroports `data/europe/a` : un échantillon est dans `tests/donnees/europe`) :
+
+```bash
+node tests/test_europe.js           # 20 s   base des aéroports, tuiles, téléchargement, hors ligne, sol et eau
+node tests/test_europe_sol.js       #  5 s   le sol affiché : ni trou ni recouvrement, places tenues
+node tests/test_monde_europe.js     # 35 s   le monde qui suit l’avion : relief, soleil, vent, zone de Nice qui dort et se réveille
+node tests/test_decor.js            # 15 s   aéroports bâtis, arbres, collisions
+node tests/test_quartiers.js        # 20 s   villes et villages, ponts, monuments, lumières
+node tests/test_deplacer.js         # 40 s   un vol est le même quand l’origine du monde glisse sous l’avion
+node tests/test_navigation.js       # 45 s   plans de vol, routes, reliefs franchis, ILS de chaque piste
+node tests/test_cockpit_nav.js      #  7 s   carte et ILS aux postes, page NAV de la console
+node tests/test_carte.js            # 32 s   la carte : aéroports, noms, route, doigts
+node tests/test_avion_plan.js       #  5 s   le menu du plan de vol, la recherche, la fiche d’un aéroport
+node tests/test_avion_europe.js     # 30 s   la partie assemblée : départ, croisière, approche, escale, reprise
+```
+
 Le jeu de voitures « Corniche » :
 
 ```bash
@@ -70,9 +86,9 @@ node tests/test_voiture.js            # 10 s   menu, progression, chapitres, rep
 node tests/test_voiture_charge.js     # 35 s   téléchargement : poids annoncé, coupure, hors ligne, mise à jour, place à libérer (faux réseau, vrais fichiers)
 node tests/test_voiture_route.js      # 30 s   les 95 km de routes, contrôlés tronçon par tronçon
 node tests/test_voiture_conduite.js   # 80 s   les cinq voitures : fiches techniques, glisse, chocs, aides, mains simulées sur un téléphone incliné
-node tests/test_voiture_trafic.js     # 30 s   circulation, piétons, cyclistes, feux
-node tests/test_voiture_paysage.js    # 10 s   bords de route, sol fin, tunnels
-node tests/test_voiture_rue.js        #  6 s   maisons, arbres, objets, voie ferrée
+node tests/test_voiture_trafic.js     #  2 min circulation, piétons, cyclistes, feux, passages étroits, accidents, embouteillages
+node tests/test_voiture_paysage.js    # 20 s   bords de route, sol fin, tunnels ; avec « tout » : la voiture passe sur tout le réseau (une minute de plus)
+node tests/test_voiture_rue.js        # 20 s   maisons, arbres, objets, voie ferrée, phare
 node tests/test_voiture_missions.js   # 25 s   les 26 missions face aux vraies routes, un échantillon joué pour de bon, 400 défis du jour
 node tests/test_voiture_jeu.js        # 35 s   la partie entière, sans image : missions, circulation, reprises, balade, fantôme
 node tests/test_voiture_modeles.js    #  3 s   carrosseries et circulation : budgets, pièces mobiles
@@ -97,10 +113,11 @@ node tests/test_quad_ensemble.js    # 40 s   « Rouler ensemble » : jusqu’à 
 node tests/test_quad_jeu.js         # 90 s   les sorties libres : chaque franchissement se franchit pour de bon, au conducteur simulé ; à plusieurs, les six places de chaque départ, et « Rejoindre »
 ```
 
-Une partie tourne en CI à chaque push (`.github/workflows/tests.yml`), et les
-mêmes, `test_ai.js` excepté, doivent passer avant chaque mise en ligne
-(`.github/workflows/pages.yml`). Une suite de ces deux listes ne doit dépendre
-ni du hasard ni de la vitesse de la machine :
+GitHub les joue par lots, côte à côte, à chaque push (`.github/workflows/tests.yml`)
+et avant chaque mise en ligne (`.github/workflows/pages.yml`). La liste des lots
+est dans `tests/lot.js` (`node tests/lot.js europe` en joue un) ; `test_syntaxe.js`
+refuse une suite qui n’est rangée nulle part. Une suite de ces lots ne doit
+dépendre ni du hasard ni de la vitesse de la machine :
 
 - hasard à graine fixe, ou `Math.random` remplacé ;
 - un temps de calcul se juge sur la meilleure de plusieurs mesures, ou sur le
@@ -115,9 +132,12 @@ Ils pilotent l'application dans un vrai Chromium : catalogue, parties complètes
 en solo, à plusieurs sur un téléphone (écrans de passage) et en réseau
 (hôte + invités WebRTC sur la même page), QR d'invitation, et le test
 « mode avion » (chargement, coupure totale du réseau, re-lancement). Ils ne
-tournent pas en CI : lancez-les avant de livrer ce qu'ils couvrent. Le dessin
-3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien d'un
-téléphone.
+gardent pas la mise en ligne : lancez-les avant de livrer ce qu'ils couvrent,
+ici, ou sur les machines de GitHub (`.github/workflows/navigateur.yml`, une
+machine par suite) en poussant sur une branche `claude/…` un message de commit
+qui contient `[navigateur]`, ou `[navigateur: avion voiture]` pour quelques-unes.
+Le dessin 3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien
+d'un téléphone.
 
 ```bash
 npm i playwright                       # une fois
@@ -160,10 +180,12 @@ node tests/browser/test_avion_inclinaison.js  # en inclinant : faux capteur et q
 node tests/browser/test_avion_console.js      # le tableau de commandes tactile
 node tests/browser/test_avion_messages.js     # les messages courts : chaque bouton martelé, une seule ligne, en haut, jamais répétée
 node tests/browser/test_sim_sons.js           # les sons des jeux 3D
+node tests/browser/test_avion_europe.js       # de Nice à Marseille sans se poser : le bord de la Côte d’Azur, la carte en vol, « Y aller », l’ILS, et le même bord sans réseau
 
 # Corniche (six minutes)
 node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement coupé puis repris, prise en main en inclinant, mission 1, pause, bilan,
-                                       # hors ligne, fantôme, balade, allers et retours avec l’avion (GG_CAPTURES=dossier garde les images)
+                                       # hors ligne, place gardée en quittant, fantôme, autocollant gagné, voiture à suivre, balade, allers et
+                                       # retours avec l’avion (GG_CAPTURES=dossier garde les images)
 # Crampons
 node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|finesse|avion|ensemble]      # du menu au bilan, à neuf formats de téléphone ; réseau coupé, mise à jour, haute finesse, mode avion ; « Rouler ensemble » à six, par le relais local (« ws », comme test_v2_reseau.js)
 node tests/browser/test_quad_messages.js   # les mains (pédales, clavier, manette) et les messages courts : chaque bouton martelé dans chaque vue, une seule ligne, en haut, jamais répétée

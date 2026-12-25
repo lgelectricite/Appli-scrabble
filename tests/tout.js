@@ -40,7 +40,14 @@ function serveur() {
         rep.end(data);
       });
     });
-    srv.on('error', () => res(null)); // port déjà servi (serveur lancé à la main) : on s'en sert
+    srv.on('error', () => { // port déjà servi (serveur lancé à la main) : on s'en sert, si c'est bien cet arbre-ci
+      http.get('http://localhost:' + PORT + '/js/app.js', rep => {
+        const l = []; rep.on('data', d => l.push(d)); rep.on('end', () => {
+          if (Buffer.concat(l).equals(fs.readFileSync(path.join(RACINE, 'js', 'app.js')))) return res(null);
+          console.error('Le port ' + PORT + ' sert une autre version de l’application : choisissez-en un autre (GG_PORT).'); process.exit(2);
+        });
+      }).on('error', () => res(null));
+    });
     srv.listen(PORT, '127.0.0.1', () => res(srv));
   });
 }

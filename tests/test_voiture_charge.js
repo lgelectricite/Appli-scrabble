@@ -242,9 +242,53 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(n === 'voitures/circulation-peau.webp,voitures/circulation.bin,voitures/pitchoun.bin' && x.absents.join() === 'voitures/pitchoun-poste.bin', 'voitures : la sienne et la circulation d’abord ; un poste qui manque est signalé, pas bloquant');
   verifie((await x.lire('pitchoun.bin', 'bin')).byteLength === 4 && (await C.etat()).voitures.nacre === false, 'lire(« pitchoun.bin ») la trouve dans voitures/');
 
+  /* une voiture refaite : son ancien poste sert tant que le nouveau n’est pas arrivé. Sans lui et sans réseau, on roulerait dans une caisse vide */
+  neuf();
+  var v5 = JSON.parse(JSON.stringify(IDX)), PP = 'voitures/pitchoun-poste.bin', PB = 'voitures/bastidon-poste.bin';
+  [PP, PB].forEach(function (c) { net.change['data/corniche/' + c] = Buffer.from('celui d’hier, ' + c); v5.fichiers[c] = net.change['data/corniche/' + c].length; });
+  net.change['data/corniche/corniche.json'] = Buffer.from(JSON.stringify(v5));
+  await C.jeu({ mission: CLES }); await C.jeu({ mission: CLES, voiture: 'bastidon' });
+  function poste(d2, c) { return d2.lire(c, 'bin').then(function (o) { return o.byteLength; }, function (z) { return z && z.code; }); }
+  function hier(c) { return noms().indexOf(c + '?v=' + v5.version + '-' + v5.fichiers[c]) >= 0; }
+  relance(); net.change = {}; d = (await C.jeu({ mission: CLES })).corniche; await jusqua(function () { return !hier(PP); });      // la table d’aujourd’hui, avec du réseau, au volant de la Pitchoun
+  net.enLigne = false;
+  verifie(await poste(d, PP) === IDX.fichiers[PP] && !hier(PP), 'une voiture refaite arrive : l’ancienne s’en va');
+  verifie(await poste(d, PB) === v5.fichiers[PB], 'une autre n’est pas encore arrivée, et plus de réseau : l’ancienne sert toujours', String(await poste(d, PB)));
+  relance(); net.enLigne = false; d = (await C.jeu({ mission: CLES, voiture: 'bastidon' })).corniche; n = await poste(d, PB); net.enLigne = true; net.coupeApres = -1; x = await poste(d, PB);
+  verifie(n === v5.fichiers[PB] && x === n, 'même en rouvrant l’appli, ou si le réseau coupe en chemin', n + ', ' + x);
+  relance(); d = (await C.jeu({ mission: CLES, voiture: 'bastidon' })).corniche; verifie(await poste(d, PB) === IDX.fichiers[PB], 'le réseau revient : on a la nouvelle');
+
   /* l’avion et la voiture se partagent le décor, sur le téléphone comme en mémoire */
   neuf(); await charge.garder('avion'); x = await C.poids({ mission: CLES }); verifie(x.socle.manquants === 0 && x.manquants < 6 * MO, 'qui a déjà volé ne reprend que Corniche', mo(x.manquants));
   x = await charge.jeu('voiture'); verifie(await charge.jeu('voiture') === x, 'une seconde partie ne redéplie rien'); await charge.jeu('avion'); verifie(await charge.jeu('voiture') !== x, 'l’autre jeu a pris la place : un seul décor déplié en mémoire');
+
+  console.log('--- L’avion en Europe, loin de la Côte d’Azur : sans ses photos ---');
+  function photosDici() { return net.demandes.map(function (q) { return q.nom; }).filter(function (c) { return /cote-azur\/(aero|sol|loin\.webp)/.test(c); }); }
+  neuf(); p = await charge.poids('avion'); p2 = await charge.poids('avion', { loin: true }); vus = {};
+  verifie(p.manquants - p2.manquants > 5e6 && p2.manquants > 3e6 && p2.vide, 'un vol lointain attend bien moins', mo(p2.manquants) + ' au lieu de ' + mo(p.manquants));
+  net.demandes = []; net.recu = 0; d = await charge.jeu('avion', { loin: true, progres: function (part, texte) { vus[texte] = 1; } });
+  verifie(!photosDici().length && Math.abs(net.recu - p2.manquants) < 2e5 && d.partiel && d.monde && d.loin && !/décor…|photo/i.test(Object.keys(vus)[1]), 'aucune photo d’ici n’est demandée, et le poids annoncé était le bon', mo(net.recu) + ' ; « ' + Object.keys(vus)[1] + ' »');
+  x = await d.image('sol/2_2.webp'); verifie(x && x.width && photosDici().join() === 'data/cote-azur/sol/2_2.webp', 'si le joueur vient quand même jusqu’ici, chaque photo arrive à la demande');
+  verifie(await charge.jeu('avion', { loin: true }) === d, 'un second vol lointain ne redéplie rien');
+  relance(); net.enLigne = false; verifie((await charge.poids('avion', { loin: true })).manquants === 0 && !!(await charge.jeu('avion', { loin: true })).monde, 'le lendemain, sans réseau : il repart');
+  e = await erreurDe(charge.jeu('avion')); verifie(e && e.code === 'hors-ligne', 'un vol au-dessus d’ici, lui, le dit poliment', e && e.message);
+  neuf(); net.enLigne = false; magasin['gggames-3d-1'] = new Map([[SITE + 'data/cote-azur/monde.json', new Blob([JSON.stringify(monde)])], [SITE + 'data/cockpits/poids.json', new Blob(['{}'])]]);
+  e = await erreurDe(charge.jeu('avion', { loin: true })); verifie(e && e.code === 'hors-ligne' && /le simulateur \(/.test(e.message) && !/décor|partout/.test(e.message), 'hors ligne, sans le simulateur : le vol lointain dit ce qui lui manque', e && e.message);
+  /* un Wi-Fi sans Internet : le téléphone se croit en ligne, la demande échoue. Le menu s’en sert pour dire « Pas de réseau » */
+  neuf(); await charge.jeu('avion', { loin: true }); relance(); vus = [charge.sourd()];
+  vraiFetch = globalThis.fetch; globalThis.fetch = function () { return Promise.reject(new TypeError('Load failed')); };
+  await charge.poids('avion'); vus.push(charge.sourd()); globalThis.fetch = vraiFetch;
+  await charge.poids('avion'); vus.push(charge.sourd()); net.enLigne = false; vus.push(charge.sourd());
+  verifie(vus.join() === 'false,true,false,true', 'un Wi-Fi sans Internet se reconnaît, et s’oublie dès que le réseau répond', vus.join());
+  neuf(); await charge.jeu('avion', { loin: true }); relance();
+  net.enLigne = true; p = await charge.poids('avion'); net.demandes = []; net.recu = 0; x = await charge.jeu('avion');
+  verifie(!x.partiel && !p.vide && Math.abs(net.recu - p.manquants) < 1e5 && photosDici().length > 20 && await charge.jeu('avion', { loin: true }) === x, 'avec du réseau, il ne prend que les photos qui manquaient ; ensuite, tout sert à tous les vols', mo(net.recu));
+  /* un décor plus récent, un vol lointain : il se contente du nécessaire, et l’ancien décor entier reste sur le téléphone tant que le nouveau ne l’est pas */
+  var m2 = JSON.parse(JSON.stringify(monde)); m2.version = (monde.version || 1) + 1; net.change['data/cote-azur/monde.json'] = Buffer.from(JSON.stringify(m2));
+  relance(); x = await charge.jeu('avion', { loin: true }); await pause(300); verifie(x.monde.version === m2.version && x.partiel && !photosDici().length, 'décor mis à jour : le vol lointain ne prend pas les nouvelles photos', mo(net.recu));
+  relance(); net.enLigne = false; x = await charge.jeu('avion'); verifie(x.monde.version === monde.version && !x.partiel, '… et l’on vole toujours ici sans réseau, avec l’ancien');
+  relance(); x = await charge.jeu('avion'); n = 0; await jusqua(function () { return Array.from(magasin['gggames-3d-1'].keys()).every(function (k) { return !/cote-azur\/.+\?v=/.test(k) || k.indexOf('?v=' + m2.version + '-') > 0; }) || n++ > 200; });
+  verifie(x.monde.version === m2.version && n <= 200, 'le nouveau arrive en entier au premier vol d’ici, et l’ancien s’en va');
 
   console.log('--- Une nouvelle version de l’appli, pendant que l’on est dans le menu ---');
   var R = GG.sim.route, pas = [];

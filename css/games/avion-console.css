@@ -5,7 +5,7 @@
 
 .sk { --sk-u: 1; --sk-g: 1; position: absolute; inset: 0; z-index: 6; pointer-events: none; color: #fff; font-family: var(--f-texte); font-size: 15px; font-weight: 700; line-height: 1.2; transition: opacity .25s; }
 .sk.cache { opacity: 0; } .sk.cache * { pointer-events: none !important; }
-.en-pause .sk { opacity: .25; }
+.en-pause .sk { opacity: .25; } .en-pause .sk.cache { opacity: 0; }
 #sim-plein .sk button { touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* ---------------- le panneau ---------------- */
@@ -102,7 +102,7 @@
 .avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 96px); right: calc(var(--sa-d) + 143px); }
 .avec-console.console-ouverte .av-hud .av-alarme { left: 0; right: 0; }
 .console-ouverte .av-hud .av-alarme.on ~ .av-bas .av-conseil { opacity: 0; }
-.console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 37%; }
+.console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 28%; }
 
 @media (prefers-reduced-motion: reduce) {
   .sk-panneau, .sk.ouverte .sk-panneau, .sk-dock, .sk-mot, .sk-bulle { transition-duration: .01s; }

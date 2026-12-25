@@ -2,7 +2,7 @@
  * Corniche — le paysage au bord des routes : tout ce que js/sim/voiture-paysage.js calcule avant de dessiner.
  * Pas d’écran ici : on vérifie la géométrie bâtie sur les vraies routes (aucun trou, rien sur la chaussée, le sol fin sous le bitume, les tunnels couverts).
  *
- *   node tests/test_voiture_paysage.js
+ *   node tests/test_voiture_paysage.js          avec « tout » : le gabarit de la voiture sur tout le réseau, et non aux seuls endroits serrés (une minute de plus)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -69,11 +69,11 @@ var surRoute = {}, nSur = 0, SOL_MAX = 0;
         z = E.N[i * 4 + 3]; if (z !== 0 && (z < 10 || z === 20)) continue;
         if (z === 0 ? i % 5 : i % 2) continue;
         x = xm(E, i); zz = zm(E, i); y = E.P[i * 4 + 1];
-        if (z === 0) { if (r.proche(x, zz, y, s, k0) && s.t === t && Math.abs(s.d) < 9) { vus++; h = Math.abs(y - s.y - s.d * s.devers); if (h > ecart) ecart = h; } continue; }
+        if (z === 0) { if (r.proche(x, zz, y, s, k0) && s.t === t && Math.abs(s.d) < 9 && s.dist * s.dist - s.d * s.d < 0.004) { vus++; h = Math.abs(y - s.y - s.d * s.devers); if (h > ecart) ecart = h; } continue; }      // passé son bout, le ruban s’enfonce sous l’embouchure
         /* tout ce qui n’est pas à plat : jamais au-dessus d’une chaussée, entre 15 cm et la hauteur d’un camion */
         k0.t = -1; if (!r.proche(x, zz, y, s, k0)) continue;
         w = (s.d < 0 ? s.lg : s.ld) - Math.abs(s.d); h = y - s.y;
-        if (w > 0.6 && s.dist < 12 && h > 0.15 && h < 3.6) { nSur++; surRoute[t + '→' + s.t] = 1; }
+        if (w > 0.6 && s.dist * s.dist - s.d * s.d < 0.01 && h > 0.15 && h < 3.6) { nSur++; surRoute[t + '→' + s.t + '@' + Math.round(s.u) + ' (' + z + ')'] = 1; }
       }
       /* le bitume regarde le ciel */
       for (i = 0; i < E.nI[0]; i += 3) {
@@ -87,7 +87,7 @@ var surRoute = {}, nSur = 0, SOL_MAX = 0;
   verifie(ecart < 0.03 && vus > 10000, 'le bitume dessiné suit la route de la physique à 3 cm près', rond(ecart * 100, 1) + ' cm au pire, ' + vus + ' points');
   verifie(retourne < dessus * 0.001, 'le bitume regarde le ciel', retourne + ' triangles à l’envers sur ' + dessus + (retourne ? ', tronçons ' + Object.keys(envers).slice(0, 8).join(', ') : ''));
   verifie(tris[0] / n < 1100, 'triangles par morceau de 32 m', tris.map(function (v) { return Math.round(v / n); }).join(' / ') + ' selon la finesse');
-  verifie(nSur < 60 && Object.keys(surRoute).length <= 10, 'rien ne se dresse sur une chaussée', nSur + ' points sur ' + Object.keys(surRoute).join(', '));
+  verifie(!nSur, 'rien ne se dresse sur une chaussée', nSur ? nSur + ' points : ' + Object.keys(surRoute).slice(0, 8).join(', ') : undefined);
   for (t = 0, n = 0, mal = []; t < NT; t++) for (m = R.nb[t] - 1, a = 0; a < m; a += 64) { M.loin(E, t, a, Math.min(m, a + 64)); n++; e = sain(E); if (e) mal.push(t + '/' + a + ' ' + e); }
   verifie(!mal.length, n + ' morceaux lointains sains', mal.slice(0, 3).join(' ; ') || undefined);
 })();
@@ -125,15 +125,140 @@ var surRoute = {}, nSur = 0, SOL_MAX = 0;
   }
   verifie(pire < 0.01 && n > 400, 'raccord entre morceaux voisins', rond(pire * 1000, 1) + ' mm au pire (' + ou + '), ' + n + ' points');
 })();
+/* la terre du bord de route prend la lumière de sa pente jusqu’à sa lisière : la jupe cachée qui la prolonge sous le sol n’y tire pas de trait sombre */
+(function () {
+  var t, a, m, g, I, N, j, k, o, p, u, ax, ay, az, bx, by, bz, nx, ny, nz, l, n = 0, faux = 0;
+  for (t = 0; t < NT; t += 12) for (m = R.nb[t] - 1, a = 0; a < m; a += 16) {
+    M.proche(E, t, a, Math.min(m, a + 16));
+    for (g = 0; g < 9; g += 3) for (I = E.I[g], N = E.nI[g], j = 0; j < N; j += 3) {
+      o = I[j]; p = I[j + 1]; u = I[j + 2]; if (E.N[o * 4 + 3] !== 30 || E.N[p * 4 + 3] !== 30 || E.N[u * 4 + 3] !== 30) continue;
+      ax = xm(E, p) - xm(E, o); ay = E.P[p * 4 + 1] - E.P[o * 4 + 1]; az = zm(E, p) - zm(E, o); bx = xm(E, u) - xm(E, o); by = E.P[u * 4 + 1] - E.P[o * 4 + 1]; bz = zm(E, u) - zm(E, o);
+      nx = ay * bz - az * by; ny = az * bx - ax * bz; nz = ax * by - ay * bx; l = Math.sqrt(nx * nx + ny * ny + nz * nz); if (ny < l * 0.5 || l < 0.1) continue; n++;
+      for (k = 0; k < 3; k++) { o = I[j + k] * 4; if ((E.N[o] * nx + E.N[o + 1] * ny + E.N[o + 2] * nz) / Math.hypot(E.N[o], E.N[o + 1], E.N[o + 2]) < l * 0.7) { faux++; break; } }
+    }
+  }
+  verifie(n > 20000 && faux < n * 0.03, 'talus et bas-côtés éclairés selon leur pente, jusqu’à la lisière', rond(faux / n * 100, 1) + ' % de travers sur ' + n + ' triangles');
+})();
 (function () {
   var n, q = 0, mal = [], e;
   for (n = 0; n < R.nxm.length; n++) if (R.np[n]) { M.carrefour(E, n); q++; e = sain(E); if (e) mal.push(n + ' ' + e); }
   verifie(!mal.length, q + ' carrefours sains', mal.slice(0, 3).join(' ; ') || undefined);
+  /* sous terre, l’embouchure reçoit le même jour et les mêmes lampes que les galeries qui y arrivent (celles du plus grand nombre) : sinon le sol change de ton d’un pas à l’autre */
+  var E2 = P.Brouillon(20000), nj = 0, faux = [], i, j, c, k, t, g, x, z, L;
+  for (n = 0; n < R.nxm.length; n++) if (R.np[n]) {
+    c = r.noeud(n).codes; L = c.map(function (k2) { var q2 = R.tu[k2 >> 1]; return q2 ? index.tunnels[q2 - 1].lampes : ''; }); if (!L.some(Boolean)) continue; M.carrefour(E, n);
+    for (k = 0; k < c.length; k++) {
+      if (L.filter(function (l) { return l === L[k]; }).length * 2 < L.filter(Boolean).length) continue;
+      t = c[k] >> 1; g = (c[k] & 1) ? R.nb[t] - 1 : 0; M.proche(E2, t, Math.max(0, g - 8), Math.min(R.nb[t] - 1, g + 8));
+      for (i = 0; i < E.n; i++) if (E.N[i * 4 + 3] === 1 && E.B[i * 4 + 2] & 1) for (x = xm(E, i), z = zm(E, i), j = 0; j < E2.n; j++) if (E2.N[j * 4 + 3] === 0 && E2.B[j * 4 + 2] & 1 && Math.abs(xm(E2, j) - x) < 0.1 && Math.abs(zm(E2, j) - z) < 0.1) {
+        nj++; if (Math.abs(E.B[i * 4] - E2.B[j * 4]) > 40 || (E.B[i * 4 + 2] ^ E2.B[j * 4 + 2]) & 8) faux.push('nœud ' + n + ' tronçon ' + t); break;
+      }
+    }
+  }
+  verifie(nj > 40 && !faux.length, 'un carrefour souterrain est éclairé comme ses galeries', faux.length + ' raccords faux sur ' + nj + (faux.length ? ' : ' + faux.slice(0, 5).join(', ') : ''));
   var b = P.bouches(r), o = P.ouvrages(r), nt = 0; mal = [];
   b.forEach(function (x, i) { M.bouche(E, x); e = sain(E); if (e) mal.push('bouche ' + i + ' ' + e); });
   o.forEach(function (x, i) { if (M.ouvrage(E, x)) { nt++; e = sain(E); if (e) mal.push('ouvrage ' + i + ' ' + e); } });
   verifie(!mal.length && b.length > 40 && nt > 0, b.length + ' bouches de tunnel, ' + nt + ' ouvrages', mal.slice(0, 3).join(' ; ') || undefined);
   M.barrage(E, 100, 20); verifie(!sain(E), 'barrage de déviation');
+})();
+/*
+ * Le gabarit : là où deux parties couvertes, deux murs de coin, un talus et une route se touchent de plus près, aucun triangle (dalle, voûte, mur, haie, garde-corps, talus)
+ * n’entre dans le passage de la voiture : toute la chaussée, à douze centimètres de ses bords, de 35 cm à 2,60 m de haut ; dans un carrefour, au-dessus de chaque triangle de son bitume.
+ * Le mètre et demi que ferme la barrière d’une rue coupée ne compte pas. Sur tout le réseau, il reste la rue 1165, un lacet qui se chevauche lui-même dans les données.
+ */
+var DIFFICILES = [[17160, -9350], [17003, -8894], [17109, -9443], [17821, -10617], [17191, -9285], [16804, -8494], [16643, -8915], [17234, -9684], [13879, -7555], [17494, -9076], [17097, -8995], [17793, -10445],
+  [15645, -10385], [6827, -4646], [17076, -9611], [6848, -4873], [17707, -9668], [7449, -6378], [10117, -4635], [17770, -10744], [9541, -6241], [10333, -5955], [10602, -4021], [10688, -3903], [14372, -8271], [8777, -5744]];
+(function () {
+  var A = new Float64Array(48), C = new Float64Array(48), nA = 0, CASE = 6, BAS = 0.35, HAUT = 2.6, JEU = 0.12, somme = 0, nT = 0, mal = {}, bouches = P.bouches(r), ouvrages = P.ouvrages(r), l;
+  var TOUT = process.argv[2] === 'tout', barre = {}; r.fermees().forEach(function (f) { barre[f.t] = f.u; });
+  /* les carrés de 52 m où passe une route */
+  function partout() { var l = [], vu = {}, i, a, c; for (i = 0; i < B.x.length; i++) { a = Math.floor(B.x[i] / 52); c = Math.floor(B.z[i] / 52); if (!vu[a + '_' + c]) { vu[a + '_' + c] = true; l.push([a * 52 + 26, c * 52 + 26]); } } return l; }
+  function couper(a, b, c, w) {                                   // garde la part du polygone où a·x + b·y + c·z + w ≥ 0
+    var i, j, k, m = 0, d0, d1, f, T;
+    for (i = 0; i < nA; i++) {
+      j = (i + 1) % nA; d0 = A[i * 3] * a + A[i * 3 + 1] * b + A[i * 3 + 2] * c + w; d1 = A[j * 3] * a + A[j * 3 + 1] * b + A[j * 3 + 2] * c + w;
+      if (d0 >= 0) { for (k = 0; k < 3; k++) C[m * 3 + k] = A[i * 3 + k]; m++; }
+      if ((d0 >= 0) !== (d1 >= 0)) { f = d0 / (d0 - d1); for (k = 0; k < 3; k++) C[m * 3 + k] = A[i * 3 + k] + (A[j * 3 + k] - A[i * 3 + k]) * f; m++; }
+    }
+    T = A; A = C; C = T; nA = m; return m > 2;
+  }
+  function aire() { var i, x = 0, y = 0, z = 0, a, b, c, d, e, f; for (i = 1; i < nA - 1; i++) { a = A[i * 3] - A[0]; b = A[i * 3 + 1] - A[1]; c = A[i * 3 + 2] - A[2]; d = A[i * 3 + 3] - A[0]; e = A[i * 3 + 4] - A[1]; f = A[i * 3 + 5] - A[2]; x += b * f - c * e; y += c * d - a * f; z += a * e - b * d; } return Math.sqrt(x * x + y * y + z * z) / 2; }
+  (TOUT ? partout() : DIFFICILES).forEach(function (L) {
+    var G = {}, V = [], t, i, k, n, c, m, l, p, X, Y, Z, e, f, g, D;
+    function pres(x, z, ray) { return Math.abs(x - L[0]) < ray && Math.abs(z - L[1]) < ray; }
+    function volume(v, x0, x1, z0, z1) { v.vu = -1; V.push(v); for (var a = Math.floor(x0 / CASE); a <= Math.floor(x1 / CASE); a++) for (var b = Math.floor(z0 / CASE); b <= Math.floor(z1 / CASE); b++) (G[a + '_' + b] = G[a + '_' + b] || []).push(v); }
+    /* un volume : ses plans (vers l’intérieur) */
+    for (t = 0; t < NT; t++) for (i = 0; i < R.nb[t] - 1; i++) {
+      p = B.debut[t] + i; if (!pres(B.x[p], B.z[p], 26)) continue; r.lire(t, (i + 0.5) * B.pas[t], s); l = Math.hypot(s.tx, s.tz); m = B.pas[t] / 2; if (barre[t] > (R.nb[t] - 1) * m ? s.u > barre[t] : s.u < barre[t]) continue; X = s.tx / l; Z = s.tz / l; g = -s.lg + JEU; e = s.ld - JEU; D = Math.max(s.lg, s.ld) + 1;
+      /* au-dessus du bitume : y − y0 − pente·long − devers·travers */
+      f = [-s.pente * X + s.devers * Z, 1, -s.pente * Z - s.devers * X]; f.push(-(f[0] * s.x + s.y + f[2] * s.z));
+      volume({ n: t + '@' + Math.round(s.u), y0: s.y - 1, y1: s.y + HAUT + 1, p: [X, 0, Z, m - X * s.x - Z * s.z, -X, 0, -Z, m + X * s.x + Z * s.z, -Z, 0, X, Z * s.x - X * s.z - g, Z, 0, -X, -Z * s.x + X * s.z + e, f[0], 1, f[2], f[3] - BAS, -f[0], -1, -f[2], HAUT - f[3]] }, s.x - D, s.x + D, s.z - D, s.z + D);
+    }
+    for (n = 0; n < R.nxm.length; n++) {
+      if (!R.np[n]) continue; c = r.noeud(n); if (!pres(c.x, c.z, TOUT ? 26 : 40)) continue; c = r.carrefour(n);
+      for (i = 0; i < c.triangles.length; i += 3) {
+        X = []; Y = []; Z = []; for (k = 0; k < 3; k++) { p = c.triangles[i + k] * 3; X.push(c.sommets[p]); Y.push(c.sommets[p + 1]); Z.push(c.sommets[p + 2]); }
+        D = (X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]); if (Math.abs(D) < 0.02) continue;
+        e = ((Y[1] - Y[0]) * (Z[2] - Z[0]) - (Y[2] - Y[0]) * (Z[1] - Z[0])) / D; f = ((X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])) / D; if (Math.abs(e) > 0.4 || Math.abs(f) > 0.4) continue;
+        p = []; for (k = 0; k < 3; k++) { g = (k + 1) % 3; l = Math.hypot(X[g] - X[k], Z[g] - Z[k]) * (D > 0 ? 1 : -1); p.push(-(Z[g] - Z[k]) / l, 0, (X[g] - X[k]) / l, ((Z[g] - Z[k]) * X[k] - (X[g] - X[k]) * Z[k]) / l - JEU); }
+        g = Y[0] - e * X[0] - f * Z[0]; p.push(-e, 1, -f, -g - BAS, e, -1, f, g + HAUT);
+        volume({ n: 'n' + n, y0: Math.min(Y[0], Y[1], Y[2]), y1: Math.max(Y[0], Y[1], Y[2]) + HAUT, p: p }, Math.min(X[0], X[1], X[2]), Math.max(X[0], X[1], X[2]), Math.min(Z[0], Z[1], Z[2]), Math.max(Z[0], Z[1], Z[2]));
+      }
+    }
+    function essayer(quoi) {
+      var g, i, I, a, b, c, q, v, k, x0, x1, z0, z1, y0, y1, T = [], h;
+      for (g = 0; g < 3; g++) for (I = E.I[g * 3], i = 0; i < E.nI[g * 3]; i += 3) {
+        for (k = 0; k < 3; k++) { q = I[i + k]; T[k * 3] = xm(E, q); T[k * 3 + 1] = E.P[q * 4 + 1]; T[k * 3 + 2] = zm(E, q); }
+        x0 = Math.min(T[0], T[3], T[6]); x1 = Math.max(T[0], T[3], T[6]); z0 = Math.min(T[2], T[5], T[8]); z1 = Math.max(T[2], T[5], T[8]); if (x1 < L[0] - 30 || x0 > L[0] + 30 || z1 < L[1] - 30 || z0 > L[1] + 30) continue;
+        y0 = Math.min(T[1], T[4], T[7]); y1 = Math.max(T[1], T[4], T[7]); nT++;
+        for (a = Math.floor(x0 / CASE); a <= Math.floor(x1 / CASE); a++) for (b = Math.floor(z0 / CASE); b <= Math.floor(z1 / CASE); b++) {
+          v = G[a + '_' + b]; if (v) for (c = 0; c < v.length; c++) {
+            q = v[c]; if (q.vu === nT || y1 < q.y0 || y0 > q.y1) continue; q.vu = nT; for (k = 0; k < 9; k++) A[k] = T[k]; nA = 3;
+            for (k = 0; k < q.p.length && couper(q.p[k], q.p[k + 1], q.p[k + 2], q.p[k + 3]); k += 4) ;
+            if (k < q.p.length) continue; h = aire(); if (h < 0.002) continue; somme += h; h = quoi + ' (matière ' + E.N[I[i] * 4 + 3] + ') → ' + q.n; mal[h] = (mal[h] || 0) + 1;
+          }
+        }
+      }
+    }
+    for (t = 0; t < NT; t++) for (m = R.nb[t] - 1, i = 0; i < m; i += 16) { p = B.debut[t] + Math.min(m, i + 8); if (pres(B.x[p], B.z[p], 50)) { M.proche(E, t, i, Math.min(m, i + 16)); essayer('route ' + t); } }
+    for (n = 0; n < R.nxm.length; n++) if (R.np[n]) { c = r.noeud(n); if (pres(c.x, c.z, 50) && M.carrefour(E, n)) essayer('carrefour ' + n); }
+    bouches.forEach(function (b) { if (pres(B.x[b.i], B.z[b.i], 50) && M.bouche(E, b)) essayer('bouche ' + b.t); });
+    ouvrages.forEach(function (o) { p = B.debut[o.t] + o.i0; if (pres(B.x[p], B.z[p], 160) && M.ouvrage(E, o)) essayer('ouvrage ' + o.t); });
+  });
+  l = Object.keys(mal).sort(function (a, b) { return mal[b] - mal[a]; });
+  verifie(nT > 100000 && somme < (TOUT ? 0.3 : 0.02), 'rien n’entre dans le passage de la voiture ' + (TOUT ? 'sur tout le réseau' : 'aux ' + DIFFICILES.length + ' endroits les plus serrés'), rond(somme, 2) + ' m² sur ' + nT + ' triangles' + (l.length ? ' ; ' + l.slice(0, 6).join(', ') : ''));
+  /* et ce que l’on heurte se voit : à moins de 1,60 m du trait que la physique donne à un muret, un parapet, une glissière, un garde-corps, un mur ou un rocher, quelque chose est dessiné entre 20 et 90 cm de haut */
+  var nus = {}, nP = 0;
+  [[11107.8, -8699.1], [11559.5, -7959.5], [11926.9, -9235.8], [12297.9, -8446.7], [7514.7, -3959.3], [14705.0, -9077.8], [12431.1, -7746.8], [10094.3, -7323.8], [8134.4, -5495.1], [16356.7, -8518.7]].forEach(function (L) {
+    var Q = [], t, i, c, v, n, K, f, k, p, m, D0 = 0, w = r.murs;
+    function pres(x, z, ray) { return Math.abs(x - L[0]) < ray && Math.abs(z - L[1]) < ray; }
+    function point(x, y, z, ou) { if (pres(x, z, 30)) Q.push({ x: x, y: y, z: z, ou: ou, vu: 0 }); }
+    for (t = 0; t < NT; t++) for (i = 0; i < R.nb[t] - 1; i++) {
+      p = B.debut[t] + i; if (!pres(B.x[p], B.z[p], 45)) continue; r.lire(t, (i + 0.5) * B.pas[t], s);
+      for (c = 0; c < 2; c++) { v = (c ? R.bd : R.bg)[p]; if (v < 3 || v > 10 || v === 9) continue; f = c ? s.ld + s.ad : -s.lg - s.ag; k = c ? w.dx : w.gx; m = c ? w.dz : w.gz; point((k[p] + k[p + 1]) / 2 + w.ox, s.y + s.devers * f, (m[p] + m[p + 1]) / 2 + w.oz, 'route ' + t); }
+    }
+    for (n = 0; n < R.nxm.length; D0 += R.np[n++]) if (R.np[n]) {
+      K = r.noeud(n); if (!pres(K.x, K.z, 60)) continue; K = r.carrefour(n);
+      K.contours.forEach(function (C) { C.forEach(function (a, q) { var b = C[(q + 1) % C.length], x0 = w.nx[D0 + a], z0 = w.nz[D0 + a], x1 = w.nx[D0 + b], z1 = w.nz[D0 + b], e, g; v = K.bords[a]; if (v < 3 || v > 10 || v === 9) return; g = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5)); for (e = 0.5; e < g; e++) point(x0 + (x1 - x0) * e / g, K.sommets[a * 3 + 1] + (K.sommets[b * 3 + 1] - K.sommets[a * 3 + 1]) * e / g, z0 + (z1 - z0) * e / g, 'carrefour ' + n); }); });
+    }
+    function chercher() {
+      var g, i, j, k, q, I, T = [];
+      for (g = 0; g < 3; g++) for (I = E.I[g * 3], i = 0; i < E.nI[g * 3]; i += 3) {
+        for (k = 0; k < 3; k++) { q = I[i + k]; T[k * 3] = xm(E, q); T[k * 3 + 1] = E.P[q * 4 + 1]; T[k * 3 + 2] = zm(E, q); }
+        for (j = 0; j < Q.length; j++) {
+          q = Q[j]; if (q.vu || Math.min(T[0], T[3], T[6]) > q.x + 1.6 || Math.max(T[0], T[3], T[6]) < q.x - 1.6 || Math.min(T[2], T[5], T[8]) > q.z + 1.6 || Math.max(T[2], T[5], T[8]) < q.z - 1.6 || Math.max(T[1], T[4], T[7]) < q.y + 0.2 || Math.min(T[1], T[4], T[7]) > q.y + 0.9) continue;
+          for (k = 0; k < 9; k++) A[k] = T[k]; nA = 3; if (couper(1, 0, 0, 1.6 - q.x) && couper(-1, 0, 0, 1.6 + q.x) && couper(0, 0, 1, 1.6 - q.z) && couper(0, 0, -1, 1.6 + q.z) && couper(0, 1, 0, -q.y - 0.2) && couper(0, -1, 0, q.y + 0.9)) q.vu = 1;
+        }
+      }
+    }
+    for (t = 0; t < NT; t++) for (m = R.nb[t] - 1, i = 0; i < m; i += 16) { p = B.debut[t] + Math.min(m, i + 8); if (pres(B.x[p], B.z[p], 60)) { M.proche(E, t, i, Math.min(m, i + 16)); chercher(); } }
+    for (n = 0; n < R.nxm.length; n++) if (R.np[n]) { K = r.noeud(n); if (pres(K.x, K.z, 60) && M.carrefour(E, n)) chercher(); }
+    bouches.forEach(function (b) { if (pres(B.x[b.i], B.z[b.i], 60) && M.bouche(E, b)) chercher(); });
+    ouvrages.forEach(function (o) { p = B.debut[o.t] + o.i0; if (pres(B.x[p], B.z[p], 160) && M.ouvrage(E, o)) chercher(); });
+    nP += Q.length; Q.forEach(function (q) { if (!q.vu) nus[q.ou] = (nus[q.ou] || 0) + 1; });
+  });
+  l = Object.keys(nus); verifie(nP > 200 && !l.length, 'ce que l’on heurte au bord de la route se voit', nP + ' points de mur' + (l.length ? ' ; rien de dessiné : ' + l.map(function (k) { return k + ' ' + nus[k]; }).join(', ') : ''));
 })();
 /* petits giratoires : l’îlot bombé est dessiné à la hauteur où la voiture le franchit */
 (function () {
@@ -193,6 +318,20 @@ console.log('--- Sol');
   }
   verifie(nc > 1000 && pc < nc * 0.002, 'ni les embouchures des carrefours', pc + ' points sur ' + nc + ' ' + oc.slice(0, 6).join(', '));
   verifie(!decouvert, 'les tunnels sont recouverts, ou leur sol percé', couvert + ' points');
+  /* … ni la peau des murs amont et des rochers : cinq centimètres devant le milieu de chacune de leurs faces (les murs aval, en béton, ont le pied dans la pente) */
+  var nf = 0, pf = 0, of = [], m, o1, o2, o3, nx, nz, l;
+  for (t = 0; t < NT; t++) for (m = R.nb[t] - 1, a = 0; a < m; a += 16) {
+    i = B.debut[t] + Math.min(m, a + 8); if ((R.dr[i] & TUNNEL) || !faites[Math.floor((B.x[i] - zone.x0) / T) + '_' + Math.floor((B.z[i] - zone.z0) / T)]) continue;
+    M.proche(E, t, a, Math.min(m, a + 16));
+    for (q = 0; q < E.nI[3]; q += 3) {
+      o1 = E.I[3][q]; o2 = E.I[3][q + 1]; o3 = E.I[3][q + 2]; g = E.N[o1 * 4 + 3]; if (g !== 10 && g !== 11 && g !== 14) continue;
+      nx = E.N[o1 * 4]; nz = E.N[o1 * 4 + 2]; l = Math.sqrt(nx * nx + nz * nz); if (l < 45) continue;
+      x = (xm(E, o1) + xm(E, o2) + xm(E, o3)) / 3 + nx / l * 0.05; z = (zm(E, o1) + zm(E, o2) + zm(E, o3)) / 3 + nz / l * 0.05; y = (E.P[o1 * 4 + 1] + E.P[o2 * 4 + 1] + E.P[o3 * 4 + 1]) / 3;
+      ij = [Math.floor((x - zone.x0) / T), Math.floor((z - zone.z0) / T)]; tu = faites[ij[0] + '_' + ij[1]]; if (!tu || y < B.y[i] - 1.5 || y > B.y[i] + 4) continue;
+      nf++; h = haut(tu, ij[0], ij[1], x, z); if (h > y + 0.25 && h < y + 4) { pf++; if (of.indexOf(t) < 0) of.push(t); }
+    }
+  }
+  verifie(nf > 5000 && pf < nf * 0.002, 'ni les murs et les rochers qui bordent la route', pf + ' faces sur ' + nf + (pf ? ', tronçons ' + of.slice(0, 6).join(', ') : ''));
   /* deux tuiles voisines ont le même bord */
   var ecart = 0, nb = 0, nom, v, q, rab = 0; for (nom in faites) rab += faites[nom].rabattus || 0;
   for (nom in faites) {
@@ -241,6 +380,32 @@ console.log('--- Raccord avec le décor');
   verifie(a.loin === 1024 && a.dpres === 0 && b.loin === M.haute.loin && b.dpres === M.haute.dpres && P.qualitesSocle('eco').monde === 'eco', 'hors haute, les photos du lointain restent petites : 10,7 Mo que le socle ne reprend pas');
 })();
 
+/* ================================================================== les arbres du décor commun */
+console.log('--- Arbres du décor');
+/* le semis du décor commun évite les cases bouchées d’une grille de quatre mètres : toutes celles de nos chaussées à l’air libre le sont, et pas plus loin que leurs abords */
+(function () {
+  var TC = 512, N = 128, pas = TC / N, X0 = index.zone.x0, Z0 = index.zone.z0, faire = P.chaussees(r), C = {}, t, p, k, d, n = 0, nus = [], loin = 0, trop = 0, tmp = process.cpuUsage().user, m = 0;
+  function carre(a, b) {
+    var c = new Uint8Array(N * N), ox = X0 + a * TC, oz = Z0 + b * TC; m++;
+    faire(ox, oz, TC, function (x, z, L, l, an) {
+      var ca = Math.cos(an), sa = Math.sin(an), ex = Math.abs(ca) * L + Math.abs(sa) * l, ez = Math.abs(sa) * L + Math.abs(ca) * l, i, j, u, w;
+      for (j = Math.max(0, Math.floor((z - ez - oz) / pas)); j <= Math.min(N - 1, Math.floor((z + ez - oz) / pas)); j++) for (i = Math.max(0, Math.floor((x - ex - ox) / pas)); i <= Math.min(N - 1, Math.floor((x + ex - ox) / pas)); i++) {
+        u = ox + (i + 0.5) * pas - x; w = oz + (j + 0.5) * pas - z; if (Math.abs(u * ca - w * sa) < L && Math.abs(u * sa + w * ca) < l) c[j * N + i] = 1;
+      }
+    });
+    return c;
+  }
+  function bouche(x, z) { var a = Math.floor((x - X0) / TC), b = Math.floor((z - Z0) / TC), c = C[a + '_' + b] || (C[a + '_' + b] = carre(a, b)); return c[Math.floor((z - Z0 - b * TC) / pas) * N + Math.floor((x - X0 - a * TC) / pas)]; }
+  for (t = 0; t < NT; t++) for (p = B.debut[t]; p < B.debut[t + 1]; p += 3) {
+    if (R.dr[p] & TUNNEL) continue;
+    for (k = -2; k < 3; k++) { d = k * (k < 0 ? R.lg[p] : R.ld[p]) * 0.025; n++; if (!bouche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d)) nus.push(t + ':' + (p - B.debut[t]) + ' ' + rond(d, 1)); }
+    for (k = -1; k < 2; k += 2) { d = k * ((k < 0 ? R.lg[p] : R.ld[p]) * 0.05 + 9); c0 = r.terrain(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d); if (c0 !== c0 || r.proche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d, 1e6, s) && Math.abs(s.d) - (s.d > 0 ? s.ld : s.lg) < 8.5) continue; loin++; if (bouche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d)) trop++; }
+  }
+  verifie(typeof P.retailler({}, { route: r, index: index }).chaussees === 'function' && /A\.donnees\.chaussees\(ox, oz, TC, boucher\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'decor.js'), 'utf8')), 'le décor commun reçoit nos chaussées, et ferme son masque avec');
+  verifie(n > 80000 && !nus.length, 'aucun arbre du décor ne peut pousser sur nos chaussées', n + ' points, ' + nus.length + ' libres' + (nus.length ? ' : ' + nus.slice(0, 5).join(', ') : ''));
+  verifie(loin > 1000 && trop < loin * 0.02, 'à neuf mètres du bord, il garde ses arbres', trop + ' case(s) bouchée(s) sur ' + loin + ', ' + rond((process.cpuUsage().user - tmp) / 1000 / m, 1) + ' ms par carré de 512 m, contrôle compris');
+})();
+
 /* ================================================================== le sol de ville */
 console.log('--- Sol de ville');
 (function () {
@@ -274,12 +439,43 @@ function matieres(qualite) {
     return { mo: mx.octets() / 1e6, fermees: fermees, images: MX.NOMS.length * 2, envois: envois, toiles: toiles.filter(function (c) { return c.width || c.height; }).length, niveaux: Object.keys(etats).every(function (k) { return etats[k][2] === Math.log(etats[k][0]) / Math.LN2 + 1; }) };
   });
 }
+/* La vraie pièce, arrêtée au plus dense de Monaco, sur une réserve factice qui compte. Pleine, elle rend et réécrit sans fin les mêmes morceaux : le jeu attend la carte graphique presque à chaque image */
+function arret(qualite, x, z, rayon) {
+  function rien() {}
+  var ecrits = 0, unis = new Proxy({}, { get: function (o, k) { if (!o[k]) { o[k] = { value: new THREE.Vector4(0, 0, 0, 1) }; o[k].value.r = o[k].value.g = o[k].value.b = 0; } return o[k]; } });
+  var pinceau = new Proxy(rien, { get: function () { return pinceau; }, apply: function () { return pinceau; }, set: function () { return true; } });
+  var mx = { nuanceur: function () { return new THREE.ShaderMaterial(); }, maj: rien, tunnel: rien, octets: function () { return 0; }, uniformes: unis, eau: {}, tableau: function () { return { tex: { dispose: rien }, octets: 0, envoyer: rien, detruire: rien }; },
+    reserve: function (p) { var R2 = { attributs: {}, indices: new THREE.BufferAttribute(new Uint32Array(3), 1), octets: 0, ecrire: function () { ecrits++; }, indicer: rien }, k; for (k in p.attributs) R2.attributs[k] = new THREE.BufferAttribute(new Float32Array(4), 4); return R2; } };
+  var renderer = { getContext: function () { return new Proxy({}, { get: function (o, k) { return typeof k === 'string' && k !== k.toUpperCase() ? rien : k; } }); }, capabilities: { getMaxAnisotropy: function () { return 4; } }, info: { render: { frame: 0 } }, properties: { get: function () { return {}; } }, state: { bindTexture: rien } };
+  globalThis.document = { createElement: function () { return { width: 0, height: 0, getContext: function () { return pinceau; } }; } };
+  return Promise.resolve(P.creer({ THREE: THREE, route: r, renderer: renderer, scene: new THREE.Scene(), monde: { uniformes: unis, glsl: {}, hauteur: function () { return 0; } }, qualite: qualite, matieres: mx, image: function () { return Promise.reject(new Error('pas de photo ici')); } })).then(function (p) {
+    delete globalThis.document;
+    var cam = new THREE.PerspectiveCamera(60, 844 / 390, 0.2, 6000), lu = r.nouveau(), i;
+    Object.keys(S).forEach(function (c) { p.poser(c, S[c]); });
+    r.proche(x, z, 1e3, lu, { t: -1, i: 0 }); cam.position.set(x, lu.y + 1.4, z);
+    return p.preparer(x, z, lu.y).then(function () {
+      for (i = 0; i < 120; i++) p.maj(1 / 60, cam, lu, 0);
+      ecrits = 0; for (i = 0; i < 240; i++) p.maj(1 / 60, cam, lu, 0);
+      var e = p.stats(), absentes = p.interne.manque(x, z, rayon) % 100;            // les tuiles du sol comptent par cent
+      p.detruire();
+      return { ecrits: ecrits, absentes: absentes, dit: qualite + ' : ' + e.sommets + ' sommets sur ' + e.reserve[0] + ', ' + ecrits + ' écritures en 4 s, ' + absentes + ' routes absentes à moins de ' + rayon + ' m' };
+    });
+  });
+}
 Promise.all([]).then(function () { return matieres('normale'); }).then(function (n) {
   return matieres('eco').then(function (e) { return matieres('haute').then(function (h) {
     verifie(n.mo < 21.5 && e.mo < 9 && h.mo < 34, 'poids des matières tenu', [e.mo, n.mo, h.mo].map(function (x) { return rond(x, 1); }).join(' / ') + ' Mo en eco, normale, haute');
     verifie([n, e, h].every(function (q) { return q.fermees === q.images && !q.toiles && q.niveaux; }), 'chaque image est refermée, chaque toile rendue, jusqu’au dernier niveau de réduction', n.fermees + ' images sur ' + n.images);
   }); });
 }).catch(function (e) { verifie(false, 'matières', e && e.stack); }).then(function () {
+  console.log('--- Place en mémoire, au plus dense de Monaco');
+  return arret('normale', 17258, -9394, 1350);
+}).then(function (n) {
+  return arret('haute', 17157, -9338, 1350).then(function (h) { return arret('eco', 17404, -9550, 700).then(function (e) {
+    verifie(!n.ecrits && !n.absentes && !h.ecrits && !h.absentes, 'à l’arrêt, tout ce qui se voit tient dans la réserve : plus rien à réécrire', n.dit + ' ; ' + h.dit);
+    verifie(!e.ecrits && !e.absentes, 'en « eco », seules les routes du lointain manquent', e.dit);
+  }); });
+}).catch(function (e) { verifie(false, 'réserve de sommets', e && e.stack); }).then(function () {
   console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
   if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
 });

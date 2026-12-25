@@ -150,10 +150,18 @@
     quitToHome();
   }
 
+  var passArme = 0;
   function showOverlay(id, visible) {
     var el = $(id);
     var avant = !el.classList.contains('hidden');
     el.classList.toggle('hidden', !visible);
+    // l'écran de passage arrive parfois tout seul, sous un doigt qui visait autre chose :
+    // son bouton attend un instant, sinon il montrerait le jeu du suivant
+    if (id === 'overlay-pass' && visible && !avant) {
+      $('btn-pass-ready').disabled = true;
+      clearTimeout(passArme);
+      passArme = setTimeout(function () { $('btn-pass-ready').disabled = false; }, 450);
+    }
     if (visible && !avant) window.GG.sfx.play(el.classList.contains('sheet') ? 'open' : 'pop');
     if (id === 'overlay-end') {
       var retourFin = $('btn-fin-retour');
@@ -3037,6 +3045,9 @@
       else toast(res.error);
       return false;
     }
+    // un minuteur qui arrive après la bataille n'a rien changé : redessiner l'écran
+    // avalerait le toucher du joueur suivant
+    if (res.rien) return true;
     if (res.timer) {
       clearTimeout(miniTimer);
       miniTimer = setTimeout(function () {
@@ -4163,6 +4174,8 @@
   }
 
   function quitToHome() {
+    // un jeu gourmand (la carte d'Europe de l'avion) rend sa mémoire
+    if (miniMod && miniMod.quitte) { try { miniMod.quitte(); } catch (e) {} }
     // on quitte une table à jetons : la pile du joueur retourne dans sa cagnotte
     if (miniMod && miniMod.cashout && miniState) {
       try { miniMod.cashout(miniState, miniViewer()); } catch (e) {}

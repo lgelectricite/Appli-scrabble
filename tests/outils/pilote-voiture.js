@@ -124,15 +124,15 @@
       long: long, lire: lire, proche: proche, boucle: false,
       limite: function () { return nb(o.limite, 90) / 3.6; },
       voie: function () { V.d = o.sensUnique ? 0 : demi / 2; V.largeur = o.sensUnique ? 2 * demi : demi; return V; },
-      conseil: function (q, adherence, confort) { return conseil(K, pas, n - 1, q, adherence, confort); },
+      conseil: function (q, adherence, confort, frein) { return conseil(K, pas, n - 1, q, adherence, confort, frein); },
       annonce: function (q) { return { distance: Math.max(0, long - q), genre: 'arrivee', sortie: 0, rue: '' }; }
     }, V = { d: 0, largeur: 0 };
     return { parcours: P, long: long, axe: lire, milieu: { sol: sol, contacts: contacts, mouille: nb(o.mouille, 0), t: 0 } };
   }
-  /* la même règle que GG.sim.route : assez lent pour le pire des 200 m qui viennent, en freinant à 3,5 m/s² */
-  function conseil(K, pas, n, q, adherence, confort) {
+  /* la même règle que GG.sim.route : assez lent pour le pire des 200 m qui viennent, en freinant à 3,5 m/s² (ou à « frein ») */
+  function conseil(K, pas, n, q, adherence, confort, frein) {
     var j = Math.max(0, Math.floor(q / pas)), fin = Math.min(n, j + Math.round(200 / pas)), a2 = G * nb(adherence, 1) * nb(confort, 0.4), m = 8100, i, c, w;
-    for (i = j; i < fin; i++) { c = Math.abs(K[i]); if (c < 0.0008) continue; w = a2 / c + 7 * (i - j) * pas; if (w < m) m = w; }
+    for (i = j; i < fin; i++) { c = Math.abs(K[i]); if (c < 0.0008) continue; w = a2 / c + 2 * nb(frein, 3.5) * (i - j) * pas; if (w < m) m = w; }
     return Math.sqrt(m);
   }
   /* un parcours complet à partir d’une simple fonction axe(q, s) → {x, z[, y, tx, tz, courbure]} */
@@ -151,7 +151,7 @@
       lire(q, s); s.d = -(x - s.x) * s.tz + (z - s.z) * s.tx; s.dist = Math.abs(s.d); if (k) k.q = q;
       return s;
     }
-    return { long: long, lire: lire, proche: proche, boucle: !!o.boucle, limite: function () { return nb(o.limite, 90) / 3.6; }, conseil: function (q, ad, co) { return conseil(K, pas, n, q, ad, co); } };
+    return { long: long, lire: lire, proche: proche, boucle: !!o.boucle, limite: function () { return nb(o.limite, 90) / 3.6; }, conseil: function (q, ad, co, fr) { return conseil(K, pas, n, q, ad, co, fr); } };
   }
 
   /* ================================================================== le conducteur */
@@ -277,6 +277,8 @@
       },
       /* après un replacement : ce qu’il voyait n’a plus cours */
       oublier: function (q) { vus.length = 0; k = q >= 0 ? { vers: q } : {}; m.bloque = m.recule = m.trim = 0; j.arriere = false; },
+      /* un autre chemin, la même main : le retard, l’erreur et le tremblement continuent */
+      suivre: function (P2) { P = P2; k = {}; m.recule = 0; j.arriere = false; },
       effort: function () { return { angle: Math.sqrt(m.a2 / Math.max(1, m.nb)), vitesse: m.vit / Math.max(1, m.nb) }; }
     };
     return p;

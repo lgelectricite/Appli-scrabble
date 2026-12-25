@@ -416,6 +416,28 @@ function vraies() {
   for (q0 = 5; q0 < P0.long; q0 += 45) { P0.lire(q0, s0); if (Math.abs(P0.proche(s0.x, s0.z, s0.y, s0, { vers: q0 + 12 }).q - q0) > 3) saute++; }
   for (q0 = 5; q0 < P0.long; q0 += 3) { P0.lire(q0, s0); if (Math.abs(P0.proche(s0.x, s0.z, s0.y, s0, m0).q - q0) > 3) saute++; }
   verifie(!saute, 'une route parcourue deux fois : on reste sur le bon passage', saute + ' erreurs');
+  /* le conseil laisse à la main le temps de passer d’un côté à l’autre, et de la place dans une rue juste */
+  var S7 = [], J7 = [], L7 = [];
+  function moyen(l) { return l.reduce(function (n7, x7) { return n7 + x7; }, 0) / Math.max(1, l.length); }
+  for (t6 = 0; t6 < res.nb.length; t6++) for (c6 = 0; c6 < 2; c6++) {
+    if (r.troncon(t6).long < 30 || res.ng[r.fin(t6 * 2 + c6)] === 2) continue;
+    r.sorties(r.fin(t6 * 2 + c6), t6 * 2 + c6).forEach(function (o7) {
+      var P7 = r.parcours([t6 * 2 + c6, o7.code]), m7 = P7.bornes[1], K7 = [], q7, i7, j7, k7, x7, autre; if (P7.long - m7 < 24) return;
+      for (q7 = m7 - 22; q7 < m7 + 22; q7++) K7.push(P7.voie(q7, 0).courbure);
+      for (i7 = 1; i7 < K7.length - 1; i7++) {
+        k7 = Math.abs(K7[i7]); if (k7 < 0.07 || k7 < Math.abs(K7[i7 - 1]) || k7 < Math.abs(K7[i7 + 1])) continue;                       // le plus serré du virage
+        for (j7 = i7 - 1, autre = 0; j7 >= 0 && i7 - j7 < 11; j7--) if (K7[j7] * K7[i7] < 0) autre = Math.max(autre, Math.abs(K7[j7]));
+        q7 = m7 - 22 + i7; P7.lire(q7, s0); x7 = P7.conseil(q7, 0.9, 0.3) / Math.sqrt(9.81 * 0.27 / k7);                                // 1 : ce que permettrait ce virage, seul et au large
+        if (autre > 0.12 && k7 > 0.12) S7.push(x7); else if (s0.lg + s0.ld < 3.6) J7.push(x7); else if (s0.lg + s0.ld > 4.8 && autre < 0.03) L7.push(x7);
+      }
+    });
+  }
+  verifie(L7.length > 200 && moyen(L7) > 0.9, 'un virage seul, au large : le conseil est celui de sa courbure', L7.length + ' virages, ' + rond(moyen(L7) * 100, 0) + ' %');
+  verifie(S7.length > 10 && moyen(S7) < 0.75, 'à gauche puis aussitôt à droite : il ralentit davantage', S7.length + ' endroits, ' + rond(moyen(S7) * 100, 0) + ' %');
+  verifie(J7.length > 50 && moyen(J7) < 0.8, 'un virage dans une rue juste aussi', J7.length + ' endroits, ' + rond(moyen(J7) * 100, 0) + ' %');
+  /* deux rues larges qui se suivent presque tout droit, où l’on se croise : la voie ne coupe pas par celle d’en face */
+  var P9 = r.parcours([278, 250]), m9 = 9, q9; for (q9 = P9.bornes[1] - 14; q9 < P9.bornes[1] + 14; q9 += 0.5) m9 = Math.min(m9, P9.voie(q9, 0).d);
+  verifie(m9 > 0.4, 'à un raccord presque droit, la voie ne mord pas sur celle d’en face', rond(m9, 2) + ' m du milieu au plus près');
   vitesse(r, r.itineraire('basse'), 'réel');
   voies(r, ix);
   roule(r, ix);
@@ -487,6 +509,31 @@ function voies(r, ix) {
   }
   verifie(comptes > 5000 && !manque, 'murs et objets : le même compte à moins de 1,5 m, que l’on cherche à 1,5 ou à 14 m, maisons à cheval sur deux secteurs comprises', manque + ' points en désaccord, ' + comptes + ' murs');
   verifie(r.evases > 1000, 'glissières et murets : leurs bouts s’écartent de la chaussée', r.evases + ' bouts, ' + r.raccords + ' murs raccordés, ' + r.pointes + ' pointes émoussées');
+  tourner(r);
+}
+
+/*
+ * En tournant là où deux rues se mordent, ce que sentent les roues : tous les mouvements permis de ces carrefours, la voie du jeu, quatre traces, un point tous
+ * les 20 cm. Une marche, c’est une hauteur qui change de 5 cm de plus que ne le disent les pentes.
+ */
+function tourner(r) {
+  var s = r.nouveau(), S = r.nouveau(), route = /chaussee|marquage/, haute = 0, ou = '', marches = 0, mouvements = 0, durs = {}, b;
+  [249, 431, 216, 98, 978, 92, 642, 107, 500, 22, 637, 90].forEach(function (n) { durs[n] = true; });
+  function pire(P, m) {
+    var avant = [], k = [], w = 0, q, d, l;
+    function trace(e, i) {
+      var x = S.x - S.tz / l * (d + e), z = S.z + S.tx / l * (d + e), a = avant[i]; k[i] = k[i] || { t: -1, i: 0 }; r.sol(x, z, S.y + 1, s, k[i]);
+      if (a && route.test(a.type) && route.test(s.type)) w = Math.max(w, Math.abs(s.y - a.y + (s.nx / s.ny + a.gx) / 2 * (x - a.x) + (s.nz / s.ny + a.gz) / 2 * (z - a.z)));
+      avant[i] = { x: x, z: z, y: s.y, gx: s.nx / s.ny, gz: s.nz / s.ny, type: s.type };
+    }
+    for (q = Math.max(0.2, m - 14); q < Math.min(P.long - 0.2, m + 14); q += 0.2) { d = P.voie(q, 0).d; P.lire(q, S); l = Math.hypot(S.tx, S.tz) || 1; [-1.5, -0.8, 0.8, 1.5].forEach(trace); }
+    return w;
+  }
+  for (b = 0; b < r.brut.suite.length; b++) if (durs[r.fin(b)]) r.sorties(r.fin(b), b).forEach(function (o) {
+    var P = r.parcours([b, o.code]), h = pire(P, P.bornes[1]); mouvements++;
+    if (h > 0.05) marches++; if (h > haute) { haute = h; ou = 'n' + r.fin(b) + ', de t' + (b >> 1) + ' à t' + (o.code >> 1); }
+  });
+  verifie(mouvements > 80 && haute < 0.15 && marches < mouvements * 0.1, 'carrefours où deux rues se mordent : les roues tournent sans sauter de marche', marches + ' marches de plus de 5 cm en ' + mouvements + ' mouvements, la plus haute ' + rond(haute * 100, 0) + ' cm (' + ou + ')');
 }
 
 /* ------------------------------------------------------------------ une vraie voiture, un conducteur maladroit : il arrive, sans rester coincé */

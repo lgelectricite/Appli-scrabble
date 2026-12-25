@@ -447,7 +447,10 @@ check('rangé avec les simulateurs', /id: 'simulation'[^}]*jeux: \[[^\]]*'quad'/
 check('« Rouler ensemble » a son propre salon : dans le filtre « À plusieurs », jamais proposé par le salon commun, et les invitations lui arrivent', mod.min === 1 && mod.max === 1 && mod.ensemble === 6 && typeof mod.invite === 'function' && typeof mod.sortieGardee === 'function' && /filtre === 'plusieurs'\) return \(m\.ensemble \|\| m\.max\) > 1/.test(appli) && /hote\.invite\(court, invit\.de\)/.test(appli));
 const credits = nu(de('neuf reglages')), licences = index.slice(index.indexOf('class="licences"'), index.indexOf('Tout le reste'));
 check('sources citées dans le jeu, et en résumé à l’accueil', ['LiDAR HD', 'BD ORTHO', 'BD TOPO', 'IGN', 'Etalab 2.0', 'CC0', 'Three.js'].every(x => credits.indexOf(x) !== -1) && /Crampons/.test(licences) && ['IGN', 'Etalab 2.0', 'CC0', 'Three.js'].every(x => licences.indexOf(x) !== -1), [credits.slice(-900), licences.slice(-500)]);
-check('les deux chaînes de vérification jouent ces essais', ['.github/workflows/tests.yml', '.github/workflows/pages.yml'].every(f => /node tests\/test_quad\.js/.test(lisTexte(f))));
+{ // GitHub joue les suites par lots (tests/lot.js), à chaque envoi et avant chaque mise en ligne
+  const lot = require('./lot.js').LOTS.quad || [], suites = fs.readdirSync(__dirname).map(f => (/^test_(quad\w*)\.js$/.exec(f) || [])[1]).filter(Boolean), oubli = suites.filter(s => lot.indexOf(s) < 0);
+  check('les deux chaînes de vérification jouent ces essais : un lot de ' + lot.length + ' suites', suites.length > 6 && !oubli.length && ['.github/workflows/tests.yml', '.github/workflows/pages.yml'].every(f => /lot: \[[^\]]*\bquad\b[^\]]*\]/.test(lisTexte(f)) && /node tests\/lot\.js \$\{\{ matrix\.lot \}\}/.test(lisTexte(f))), oubli);
+}
 const TABLE = existe('data/quad/quad.json') ? JSON.parse(lisTexte('data/quad/quad.json')) : null;
 if (TABLE) {
   const t = QC._saine(TABLE), tailles = Object.keys(t.fichiers).filter(f => !existe('data/quad/' + f) || fs.statSync(path.join(ROOT, 'data/quad', f)).size !== t.fichiers[f]), lourd = Object.keys(t.cartes).map(k => QC._total(QC._liste(t, k, ['sanglier'])));

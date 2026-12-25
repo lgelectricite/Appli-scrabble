@@ -4,7 +4,7 @@
  *   var r = GG.sim.ralenti.creer({ secondes: 180, hz: 25, monde, cameras, tours })
  *        monde    { hauteur(x, z), obstacle(x, y, z, rayon) facultatif } : pour ne jamais filmer sous terre ni dans un immeuble
  *        cameras  v.camera de GG.sim.modeles (facultatif : une géométrie de secours existe pour chaque avion)
- *        tours    [{x, z, h}] tours de contrôle (celles de Nice et de Cannes par défaut)
+ *        tours    [{x, z, h}] tours de contrôle (celles de Nice et de Cannes par défaut) ; r.tours(liste) les change en cours de vol
  *
  * Enregistrer (pendant le vol, à chaque image)
  *   r.noter(a, s, temps, fumee)     a : état de vol ; s : systèmes (ou null) ; temps du jeu (sinon a.temps) ; fumee : voltige.
@@ -14,9 +14,10 @@
  *   r.evenements                    [{t, temps, x, y, z, moteur, vz, txt, poids}] triés. t : 'decollage' 'touche' 'amerrissage' 'arret'
  *                                   'casse' 'panne' 'feu' 'feu-eteint' 'largage' 'ecope' 'train' 'decroche' 'inverseurs' 'voltige'
  *   r.debut, r.fin, r.duree, r.octets, r.vider()
+ *   r.deplacer(dx, dz)              l’origine du monde a glissé (docs/EUROPE.md, § 1) : tout ce qui est noté recule d’autant
  *
  * Relire (vol terminé ou en pause)
- *   r.lire(temps, sortie)           → état de vol complet, à donner à v.maj, à GG.sim.sons… ; sortie.systemes = {etat, effets} : le
+ *   r.lire(temps, sortie)           → état de vol complet (a.nord compris), à donner à v.maj, à GG.sim.sons… ; sortie.systemes = {etat, effets} : le
  *                                   miroir de s.etat et de s.effets, tel que GG.sim.systemes les range ; sortie.fumee
  *   r.camera(temps, plan, sortie)   → { x, y, z, cible:{x,y,z}, haut:{x,y,z}, fov (verticale, °), vue:'pilote'|'exterieur', proche,
  *                                   plan (celui qu’on voit vraiment), numero (change à chaque coupe) }
@@ -76,14 +77,14 @@
 
   /* ================================================================== 1. création */
 
-  var NC = 60, NR = 8, NM = 4;          /* canaux rapides ; roues et moteurs au plus */
+  var NC = 61, NR = 8, NM = 4;          /* canaux rapides ; roues et moteurs au plus */
   var B_SOL = 1, B_FLOTTE = 2, B_AVERT = 4, B_PROTEGE = 8, B_AUTO = 16, B_ECOPE = 32, B_LARGUE = 64, B_PANNE = 128, B_CASSE = 256, B_ILS = 512, B_TRAIN = 1024, B_FUMEE = 2048, B_COUPE = 4096, B_ROUE = 65536;
   var CENT = { secondes: 180, hz: 25 };
 
   function etatVide(id) {
     var e = {
       id: id || '', nom: '', x: 0, y: 0, z: 0, q: { x: 0, y: 0, z: 0, w: 1 }, v: { x: 0, y: 0, z: 0 }, w: { x: 0, y: 0, z: 0 },
-      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, mach: 0, vmax: 0, cap: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
+      vi: 0, vv: 0, vz: 0, vsol: 0, vs: 0, mach: 0, vmax: 0, cap: 0, nord: 0, route: 0, tangage: 0, roulis: 0, alpha: 0, beta: 0, pente: 0, g: 1, bille: 0, accel: { x: 0, y: 0, z: 0 },
       altitude: 0, hauteur: 0, regime: 0, tours: 0, charge: 0, poussee: 0, gaz: 0, inverseurs: 0, regimes: [0, 0],
       volets: 0, train: 1, aerofreins: 0, decrochage: 0, avertisseur: false, survitesse: 0, protege: false, automanette: false, auSol: false, flotte: false,
       roues: [], gouvernes: { aileron: 0, profondeur: 0, direction: 0, roulette: 0 }, compensateur: 0, vitesseRoue: 0,
@@ -151,7 +152,7 @@
       e = a.ils; D[c + 44] = e && e.loc || 0; D[c + 45] = e && e.pente || 0; D[c + 46] = e && e.distance || 0;
       e = a.regimes; for (j = 0; j < NM; j++) D[c + 47 + j] = e && j < e.length ? e[j] : 0;
       for (j = 0; j < NR; j++) D[c + 51 + j] = j < nRoues && R[j] ? R[j].tasse : 0;
-      D[c + 59] = nb(a.altitude, a.y);
+      D[c + 59] = nb(a.altitude, a.y); D[c + 60] = nb(a.nord, 0);
       noterLent(a, s, t);
       version++; bornes(); purger();
     }
@@ -294,7 +295,7 @@
       e.tangage = Math.asin(borne(-2 * (y * z - x * w), -1, 1)) * DEG; e.roulis = Math.atan2(-2 * (x * y + z * w), 1 - 2 * (x * x + z * z)) * DEG; e.cap = (Math.atan2(-2 * (x * z + y * w), 1 - 2 * (x * x + y * y)) * DEG + 360) % 360; e.route = vh > 1 ? (Math.atan2(E[3], -E[5]) * DEG + 360) % 360 : e.cap;
       e.vi = L(10); e.vv = L(11); e.vs = L(12); e.mach = L(13); e.alpha = L(14); e.beta = L(15); e.g = L(16); e.bille = L(17); e.hauteur = L(18); e.regime = L(19); e.tours = L(20); e.gaz = L(21); e.inverseurs = L(22); e.volets = L(23); e.train = L(24);
       e.aerofreins = L(25); e.decrochage = L(26); e.charge = L(27); e.poussee = L(28); e.survitesse = L(29); e.gouvernes.aileron = L(30); e.gouvernes.profondeur = L(31); e.gouvernes.direction = L(32); e.gouvernes.roulette = L(33);
-      e.compensateur = L(34); e.vitesseRoue = L(35); e.carburant = L(36); e.eau = L(37); e.debitEau = L(38); e.fret = L(39); e.masse = L(40); e.accel.x = L(41); e.accel.y = L(42); e.accel.z = L(43); e.ils.loc = L(44); e.ils.pente = L(45); e.ils.distance = L(46); e.altitude = L(59);
+      e.compensateur = L(34); e.vitesseRoue = L(35); e.carburant = L(36); e.eau = L(37); e.debitEau = L(38); e.fret = L(39); e.masse = L(40); e.accel.x = L(41); e.accel.y = L(42); e.accel.z = L(43); e.ils.loc = L(44); e.ils.pente = L(45); e.ils.distance = L(46); e.altitude = L(59); e.nord = L(60);
       while (e.regimes.length < nMot) e.regimes.push(0); for (j = 0; j < nMot; j++) e.regimes[j] = L(47 + j);
       while (e.roues.length < nRoues) e.roues.push({ contact: false, tasse: 0, x: 0, y: 0, z: 0 });
       var P = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[idAvion], o_, rx, ry, rz;
@@ -441,7 +442,9 @@
     /* ---------------------------------------------------------------- caméras posées au sol ou en l’air */
     var MAXP = 200, PT0 = new Float64Array(MAXP), PT1 = new Float64Array(MAXP), PXX = new Float64Array(MAXP), PYY = new Float64Array(MAXP), PZZ = new Float64Array(MAXP), PRF = new Float64Array(MAXP), PG = new Uint8Array(MAXP), PC = new Int8Array(MAXP), PMO = new Uint8Array(MAXP), nP = 0;
     var MOM = [], TUI = [], FI = { x: 0, y: 0, z: 0, ref: 1, note: 0 };
-    var TOURS = o.tours || [{ x: 826, z: -187, h: 42 }, { x: -19266, z: 13166, h: 26 }];
+    var TOURS = [], OX = 0, OZ = 0;          /* OX, OZ : ce dont l’origine a glissé depuis la création */
+    r.tours = function (l) { TOURS = (l || []).map(function (q) { return { x: q.x, z: q.z, h: q.h }; }); version++; return r; };
+    r.tours(o.tours || [{ x: 826, z: -187, h: 42 }, { x: -19266, z: 13166, h: 26 }]);
 
     /* 0 si l’avion ne s’approche jamais à moins de d ; vers 1 s’il fonce sur la caméra */
     function frole(cx, cy, cz, t0, t1, d) {
@@ -511,7 +514,7 @@
         t0 = max(k * W, ST0[segT]); t1 = min(k * W + W, ST1[segT]); q = { g: genre, k: m };
         if (genre === ITOUR) poserTour(t0, t1); else poserPassage(t0, t1, k % 2 ? 1 : -1);
       }
-      q.x = FI.x; q.y = FI.y; q.z = FI.z; q.ref = FI.ref; q.numero = genre * 1000000 + Math.round(FI.x * 7 + FI.z * 13) % 1000000;
+      q.x = FI.x; q.y = FI.y; q.z = FI.z; q.ref = FI.ref; q.numero = genre * 1000000 + Math.round((FI.x + OX) * 7 + (FI.z + OZ) * 13) % 1000000;
       TUI.push(q);
       return q;
     }
@@ -708,6 +711,16 @@
     r.poser = function (cam, s) {
       s = s || r.vue; cam.position.set(s.x, s.y, s.z); cam.up.set(s.haut.x, s.haut.y, s.haut.z); cam.lookAt(s.cible.x, s.cible.y, s.cible.z);
       cam.fov = cam.aspect < 1.7 ? 2 * Math.atan(Math.tan(s.fov * RAD / 2) * 1.7 / max(0.4, cam.aspect)) * DEG : s.fov; if (cam.fov > 100) cam.fov = 100; cam.near = s.proche; cam.updateProjectionMatrix(); return cam;
+    };
+    r.deplacer = function (dx, dz) {
+      var k;
+      for (k = 0; k < CAP; k++) { X[k] -= dx; Z[k] -= dz; }
+      for (k = 0; k < EV.length; k++) { EV[k].x -= dx; EV[k].z -= dz; }
+      for (k = 0; k < TOURS.length; k++) { TOURS[k].x -= dx; TOURS[k].z -= dz; }
+      H[10] -= dx; H[12] -= dz;
+      OX += dx; OZ += dz;
+      version++;          /* les prises de vues se recalculent à la prochaine image du film */
+      return r;
     };
     peser();
     return r;

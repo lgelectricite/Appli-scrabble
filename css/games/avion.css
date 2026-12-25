@@ -206,6 +206,78 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-vrai { margin-top: 9px; padding: 11px 14px; border-radius: 15px; background: rgba(76, 195, 255, .14); border: 1px solid rgba(127, 214, 255, .34); } .az-vrai p { margin: 0; font-size: 15px; line-height: 1.45; } .az-vrai small { display: block; margin-top: 4px; font-size: 14px; color: var(--txt-2); }
 .az-pluie { position: absolute; inset: 0; opacity: .5; background: repeating-linear-gradient(101deg, transparent 0 9px, rgba(255, 255, 255, .5) 9px 10px, transparent 10px 17px); }
 
+/* ---------------- l’Europe : l’invitation, le plan de vol ---------------- */
+.az-ou { display: grid; gap: 11px; margin: 2px 0 13px; } .az-ou .az-seg button { min-height: 50px; font-size: 16.5px; }
+.az-reprise { margin: 0; padding: 12px 15px 13px; background: linear-gradient(135deg, rgba(255, 215, 106, .22), rgba(255, 166, 43, .08)); border-color: rgba(255, 215, 106, .5); } .az-reprise b { font-family: var(--f-titre); font-weight: 600; font-size: 19px; line-height: 1.15; } .az-reprise p { margin: 2px 0 10px; }
+.az-reprise div { display: flex; flex-wrap: wrap; gap: 6px 10px; } .azur .az-reprise .btn { width: auto; min-height: 46px; padding: 8px 18px; font-size: 16px; }
+
+.az-invite { text-align: center; } .az-invite h2 { margin: 16px 0 6px; font-size: 26px; line-height: 1.12; } .az-invite p { margin: 0 6px 14px; font-size: 16.5px; line-height: 1.45; } .az-invite .hint { margin: 0 6px; font-size: 15px; } .azur .az-invite .az-go { flex-direction: column; gap: 0; }
+.az-invite-im { position: relative; height: 250px; height: clamp(104px, calc(100dvh - 460px), 270px); overflow: hidden; border-radius: 24px; background: linear-gradient(180deg, #1b74ab, #0f5485); box-shadow: var(--ombre-2), inset 0 0 0 1.5px rgba(255, 255, 255, .2); }
+.az-eu-svg { position: absolute; inset: 0; width: 100%; height: 100%; } .az-eu-terre { filter: drop-shadow(1.5px 2.5px 0 rgba(6, 40, 74, .6)); }
+.azur .az-go small { display: block; margin-top: 1px; font-family: var(--f-texte); font-size: 15.5px; font-weight: 800; line-height: 1.2; }
+
+/* le plan, en résumé */
+.az-planc { padding-bottom: 14px; border-radius: 24px; overflow: hidden; background: var(--glass); box-shadow: var(--ombre-1), inset 0 0 0 1px var(--stroke-2); } .az-planc > p { margin: 9px 15px 0; font-size: 15.5px; font-weight: 600; line-height: 1.42; }
+.az-planc-im { position: relative; display: block; width: 100%; height: 200px; padding: 0; overflow: hidden; text-align: left; border: 0; background: #0e2b40; isolation: isolate; }
+.az-planc-im::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(5, 13, 40, .92) 0%, rgba(5, 13, 40, .5) 30%, rgba(5, 13, 40, 0) 56%); } .az-planc-im b { display: block; font-family: var(--f-titre); font-weight: 600; font-size: 27px; line-height: 1.08; }
+.az-vig { position: absolute; inset: 0; } .az-vig canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.az-chiffres { margin: 12px 13px 0; } .az-chiffres span { font-size: 15.5px; font-weight: 800; }
+.az-planc-im .az-eu-svg { background: linear-gradient(180deg, #1b74ab, #0f5485); }
+.az-planc-b { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 8px; margin: 13px 13px 0; } .azur .az-planc-b .btn { min-height: 50px; padding: 6px 8px; font-size: 16px; }
+.az-voyages { margin-bottom: 2px; } .az-voyages button { width: 178px; height: 162px; } .az-voyages button::after { background: linear-gradient(0deg, rgba(5, 13, 40, .95) 0%, rgba(5, 13, 40, .74) 32%, rgba(5, 13, 40, 0) 62%); }
+.az-voyages .az-vig { z-index: -2; } .az-voy { position: absolute; left: 12px; right: 8px; bottom: 9px; } .az-voyages b { font-size: 17.5px; }
+.az-genre { margin: 9px 4px 0; font-size: 15px; font-weight: 600; color: var(--txt-2); }
+.az-alertes { margin: 12px 13px 0; padding: 11px 14px 12px; border-radius: 15px; background: rgba(255, 176, 60, .17); border: 1px solid rgba(255, 196, 110, .5); }
+.az-alertes p { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.4; } .az-alertes p + p { margin-top: 5px; } .az-alertes .btn { width: auto; margin-top: 9px; font-size: 15.5px; }
+
+/* la page « Plan de vol » : la carte en haut, les deux bouts du voyage, puis tout ce qu’il faut savoir */
+.az-plan { display: flex; flex-direction: column; gap: 10px; }
+.az-plan-tete { display: flex; align-items: center; gap: 4px; margin-top: -4px; } .az-plan-tete .az-retour { flex: none; margin: 0 0 0 -4px; }
+.az-champ { position: relative; flex: 1 1 auto; min-width: 0; }
+.az-champ::before { content: ''; position: absolute; left: 14px; top: 13px; width: 13px; height: 13px; border: 2.5px solid var(--txt-2); border-radius: 50%; pointer-events: none; } .az-champ::after { content: ''; position: absolute; left: 27px; top: 28px; width: 8px; height: 2.5px; border-radius: 2px; background: var(--txt-2); transform: rotate(45deg); pointer-events: none; }
+.az-champ .az-cherche { display: block; width: 100%; height: 48px; margin: 0; padding: 0 14px 0 43px; border-radius: 16px; font-size: 17px; -webkit-appearance: none; appearance: none; } .az-cherche::-webkit-search-cancel-button { display: none; }
+.az-champ button { position: absolute; right: 2px; top: 2px; display: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 13px; background: none; font-size: 18px; color: var(--txt-2); } .cherche .az-champ button { display: block; } .cherche .az-champ .az-cherche { padding-right: 46px; } .cherche .az-retour { display: none; }
+.az-trouve:empty, .az-plan.cherche > .az-plan-carte, .az-plan.cherche > .az-plan-corps, .az-plan.cherche > .az-bas { display: none; }
+.az-trouve .az-conseil { margin-top: 2px; } .az-trouve h3 { margin: 16px 2px 2px; font-size: 17.5px; } .az-res { margin-top: 8px; min-height: 62px; padding: 8px 14px 8px 8px; } .az-res:first-child { margin-top: 0; }
+.az-res em { flex: none; width: 58px; padding: 9px 0; border-radius: 12px; text-align: center; font: 600 16px/1.2 var(--f-titre); color: #ffd98a; background: rgba(0, 0, 0, .28); } .az-res span { min-width: 0; } .az-mots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .az-mots button { min-height: 46px; padding: 6px 16px; border: 1px solid var(--stroke-2); border-radius: 15px; background: var(--glass-2); font-size: 16px; font-weight: 800; } .az-res b { line-height: 1.2; }
+.az-plan-carte { position: relative; z-index: 4; height: 330px; height: clamp(224px, calc(100vh - 480px), 440px); height: clamp(224px, calc(100dvh - 480px), 440px); overflow: hidden; border-radius: 22px; background: #0e2b40; box-shadow: var(--ombre-1); isolation: isolate; }
+.az-plan-carte::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .24); pointer-events: none; }
+.az-toile-z, .az-toile { position: absolute; inset: 0; } .az-toile canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.az-toile-z > p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px 60px; text-align: center; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.az-consigne { position: absolute; left: 50%; top: 10px; max-width: calc(100% - 20px); margin: 0; padding: 8px 17px 9px; border-radius: 999px; transform: translateX(-50%); text-align: center; white-space: nowrap; font-family: var(--f-titre); font-size: 17px; font-weight: 600; line-height: 1.2; color: #3a1c00; background: linear-gradient(180deg, #ffe27a, #ffbf35); box-shadow: 0 4px 14px rgba(3, 10, 34, .5); pointer-events: none; }
+.az-consigne:empty { display: none; }
+.az-zoom { position: absolute; right: 8px; bottom: 8px; display: grid; gap: 6px; } .azur .az-zoom button { width: 46px; height: 46px; padding: 0; border: 1px solid rgba(255, 255, 255, .3); border-radius: 14px; background: rgba(8, 20, 52, .78); font: 600 25px/1 var(--f-titre); color: #fff; } .azur .az-zoom button:last-child { font-size: 21px; }
+.az-bouts { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); gap: 7px; }
+.az-bout { min-width: 0; min-height: 68px; padding: 7px 11px 8px; text-align: left; border: 2px solid var(--stroke-2); border-radius: 17px; background: var(--glass); }
+.az-bout small, .az-bout em { display: block; font-size: 14px; font-weight: 800; line-height: 1.2; } .az-bout.de small { color: #74e8a9; } .az-bout.vers small { color: #ffb285; } .az-bout em { font-style: normal; font-weight: 700; color: var(--txt-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.az-bout b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--f-titre); font-weight: 600; font-size: 18.5px; line-height: 1.2; } .az-bout.vide b { font-size: 16.5px; color: var(--txt-2); }
+.az-bout.actif { border-color: #ffcf4d; background: rgba(255, 207, 77, .16); } .az-bout.actif.vide b { color: #ffe39a; }
+.az-bout.hors > * { opacity: .45; }
+.az-inv { padding: 0; border: 1.5px solid var(--stroke-2); border-radius: 15px; background: var(--glass-2); font-size: 22px; line-height: 1; } .az-inv:disabled { opacity: .35; }
+.az-etapes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; } .az-etapes small { font-size: 14.5px; font-weight: 800; color: var(--txt-2); } .az-etapes button { min-height: 44px; padding: 5px 6px 5px 13px; border: 1px solid var(--stroke-2); border-radius: 14px; background: var(--glass-2); font-size: 15px; font-weight: 800; } .az-etapes i { display: inline-block; width: 28px; font-style: normal; text-align: center; color: var(--txt-2); }
+.az-aero { margin-top: 10px; padding: 12px 12px 13px; border-radius: 20px; background: linear-gradient(180deg, rgba(64, 110, 214, .3), rgba(30, 58, 138, .2)); border: 1px solid rgba(143, 190, 255, .34); }
+.az-aero-t { display: flex; align-items: flex-start; gap: 10px; } .az-aero-t > div { flex: 1; min-width: 0; } .azur .az-aero-t h3 { margin: 0; font-size: 20px; line-height: 1.15; overflow-wrap: anywhere; } .az-aero-t p { margin: 3px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.3; color: #ccd8f5; }
+.az-aero-t em { flex: none; font: 600 18px/1.15 var(--f-titre); text-align: right; color: #ffd98a; } .az-aero-t em small { display: block; font: 700 14px/1.2 var(--f-texte); color: var(--txt-2); } .az-x { flex: none; width: 44px; height: 44px; margin: -9px -9px 0 -6px; padding: 0; border: 0; background: none; font-size: 18px; color: #ccd8f5; }
+.az-aero-b { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 11px; } .az-aero-b button { min-height: 50px; padding: 5px 6px; border: 1.5px solid var(--stroke-2); border-radius: 15px; background: var(--glass-3); font-size: 15.5px; font-weight: 800; line-height: 1.15; } .az-aero-b button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.az-aero-b .de.on { color: #04301a; border-color: transparent; background: linear-gradient(180deg, #7df0b1, #2fd67b); } .az-aero-b .vers.on { color: #3d1500; border-color: transparent; background: linear-gradient(180deg, #ffc39c, #ff8b47); } .az-aero-b .ils.on { color: #06203f; border-color: transparent; background: linear-gradient(180deg, #bfeaff, #6fd0ff); }
+.az-pistes { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; } .az-pistes li { display: grid; grid-template-columns: 82px minmax(0, 1fr) 82px; overflow: hidden; border-radius: 15px; background: rgba(4, 10, 34, .42); box-shadow: inset 0 0 0 1px var(--stroke); }
+.az-bt { min-height: 58px; padding: 4px 3px; border: 0; background: rgba(255, 255, 255, .09); } .az-bt b { display: block; font-family: var(--f-titre); font-weight: 600; font-size: 20px; line-height: 1.1; } .az-bt small { display: block; font-size: 14px; font-weight: 800; line-height: 1.1; color: #7be8ff; } .az-bt.barre small { color: #ffb4a4; font-size: 14px; letter-spacing: -.3px; }
+.az-bt.de { box-shadow: inset 0 -4px 0 #2fd67b; } .az-bt.vers { box-shadow: inset 0 -4px 0 #ff7a2f; } .az-bt.on { background: rgba(76, 195, 255, .34); }
+.az-ruban { position: relative; display: grid; justify-items: center; align-content: start; padding-top: 6px; } .az-ruban b { font-size: 16.5px; line-height: 1.2; } .az-ruban small { font-size: 14px; font-weight: 600; line-height: 1.15; color: var(--txt-2); }
+.az-ruban::after { content: ''; position: absolute; left: 0; right: 0; bottom: 5px; height: 8px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .85) 0 9px, transparent 9px 18px) 5px 3px / 100% 2px no-repeat, #626a80; } .az-ruban.herbe::after { background: #5d9a4a; } .az-ruban.terre::after { background: #b08d5c; } .az-ruban.neige::after { background: #e8f1fa; }
+.az-pistes li p { grid-column: 1 / -1; margin: 0; padding: 7px 12px 8px; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: #cfe6ff; } .az-pistes .courte .az-ruban b, .az-pistes .courte p:not(.az-freq) { color: #ffc9a0; }
+.az-autres { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 11px 2px 0; font-size: 14.5px; font-weight: 700; color: var(--txt-2); } .az-autres button { min-height: 44px; padding: 5px 13px; border: 1px solid var(--stroke-2); border-radius: 14px; background: var(--glass-2); font-size: 14.5px; font-weight: 800; }
+.az-resume { margin-top: 12px; } .az-resume .az-chiffres, .az-resume .az-alertes { margin: 0 0 9px; } .az-resume > p { margin: 0 3px 9px; font-size: 15.5px; font-weight: 600; line-height: 1.42; } .az-resume .az-debut { margin: 9px 4px 0; color: var(--txt-2); } .az-chiffres:empty { display: none; } .azur .az-vite { width: auto; margin: 0 0 11px; font-size: 15.5px; }
+.az-quand { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 9px; padding: 8px 8px 9px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--stroke); } .az-quand p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.42; } .az-quand .az-vrai { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; } .azur .az-quand .btn { flex: none; width: auto; min-height: 46px; margin: 0; padding: 8px 14px; font-size: 15.5px; }
+.az-eu-b { display: flex; flex-wrap: wrap; gap: 8px; }
+.az-eu-poids:empty { display: none; } .az-eu-poids, .az-eu { padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--stroke); } .az-eu-poids p, .az-eu p { margin: 0 0 10px; font-size: 15px; line-height: 1.42; } .az-eu-poids > :last-child, .az-eu > :last-child { margin-bottom: 0; } .azur .az-eu-poids .btn, .azur .az-eu .btn { width: auto; min-height: 46px; padding: 8px 16px; font-size: 15.5px; } .az-eu .az-seg { margin-bottom: 11px; }
+.az-plan .az-bas { margin-top: 4px; padding-top: 14px; background: linear-gradient(0deg, var(--bg-1) calc(100% - 12px), transparent); } .az-bas-tx { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0 4px 8px; font-size: 15.5px; font-weight: 800; line-height: 1.25; } .az-bas-tx b { font-family: var(--f-titre); font-weight: 600; font-size: 18px; } .az-bas-tx span { color: #d5dff7; } .az-bas-tx.non { display: block; margin: 0 0 8px; padding: 9px 13px 10px; border-radius: 13px; background: #6b1830; font-weight: 700; }
+.az-plan .az-bas:empty { display: none; }
+@media (max-width: 379px) { .az-invite h2 { font-size: 22.5px; } .az-invite p { font-size: 16px; } .az-consigne { padding: 7px 14px 8px; font-size: 15.5px; } .az-bout { padding: 7px 9px 8px; } .az-bout.vide b { font-size: 15px; } .az-bout em span { display: none; } }
+@media (orientation: portrait) and (max-height: 620px) { /* un petit téléphone : la fiche de l’aéroport touché doit se voir sous la carte */
+  .az-plan { gap: 8px; } .az-plan-carte { height: 196px; } .az-plan .az-bas { padding-top: 10px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); } .az-plan .az-bas-tx { margin-bottom: 5px; } .azur .az-plan .az-go { min-height: 54px; font-size: 21px; }
+}
+
 /* le carnet de vol */
 .az-rang { display: grid; gap: 5px; margin-top: 8px; padding: 16px 17px 17px; border-radius: 22px; background: linear-gradient(135deg, #1b2f66, #0f1a40); box-shadow: var(--ombre-1), inset 0 0 0 1.5px rgba(255, 215, 106, .34); }
 .az-rang > b { font-family: var(--f-titre); font-weight: 600; font-size: 25px; line-height: 1.1; } .az-rang p { margin: 0 0 5px; font-size: 15.5px; line-height: 1.42; color: #d5dff7; } .az-rang small { font-size: 14.5px; font-weight: 600; line-height: 1.35; color: #d5dff7; }
@@ -259,9 +331,14 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 @media (orientation: landscape) and (max-width: 760px) {     /* cinq difficultés sur une demi-largeur : chaque mot entier */
   .az-seg button:first-child:nth-last-child(5), .az-seg button:first-child:nth-last-child(5) ~ button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
 }
+@media (orientation: landscape) and (max-width: 900px) {     /* deux colonnes à l’étroit : « piste 08R », « Comète » et « Brouillard » se lisent en entier */
+  .az-bout em span { display: none; } .az-planc-im b { font-size: 21px; }
+  .az-avions button { padding-left: 0; padding-right: 0; } .az-avions .az-av { margin-left: 4px; margin-right: 4px; } .az-avions b { letter-spacing: -.4px; }
+  .az-choix.quatre button { padding-left: 1px; padding-right: 1px; letter-spacing: -.5px; }
+}
 /* téléphone couché : la barre des onglets à gauche, la photo sur toute la largeur, deux colonnes */
 @media (orientation: landscape) and (max-height: 520px) {
-  body[data-jeu="avion"] #screen-mini { max-width: 960px; padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+  body[data-jeu="avion"] #screen-mini { max-width: 960px; padding-left: 8px; padding-right: 8px; } /* l’encoche est déjà comptée par body */
   .azur { max-width: none; --az-tete: calc(62px + env(safe-area-inset-top)); } .azur.a-nav { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 12px; align-items: start; min-height: 0; }
   .a-nav .az-vue { grid-column: 2; grid-row: 1; }
   .az-onglets { grid-column: 1; grid-row: 1; top: calc(var(--az-tete) + 4px); bottom: auto; grid-template-columns: 1fr; margin: 0; padding: 4px; border: 1px solid var(--stroke); border-radius: 18px; box-shadow: none; }
@@ -273,6 +350,11 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-liste { grid-template-columns: 1fr 1fr; } .az-bas { width: calc(50% - 8px); margin: 0 auto 0 0; padding: 14px 0 calc(8px + env(safe-area-inset-bottom)); } .a-nav .az-bas { bottom: 0; margin-bottom: 0; padding-bottom: 8px; } .az-bas .az-go { min-height: 56px; }
   .az-jour:not(.court) { min-height: 222px; }
   .az-tete { height: 132px; border-radius: 20px; } .az-tete-tx { bottom: 9px; } .az-retour { margin-top: -8px; }
+  .az-invite { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: center; } .az-invite > * { grid-column: 2; } .az-invite .az-invite-im { align-self: start; grid-column: 1; grid-row: 1 / 9; height: 232px; height: clamp(150px, calc(100dvh - var(--az-tete) - 92px), 300px); } .az-invite h2 { margin-top: 0; font-size: 23px; } .az-invite p { margin-bottom: 10px; font-size: 15.5px; } .az-invite .az-bas { width: auto; margin: 0; padding-top: 6px; } .azur .az-invite > .btn { justify-self: center; }
+  .az-plan { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 8px 14px; align-items: start; } .az-plan > * { grid-column: 2; }
+  .az-plan > .az-plan-carte { position: sticky; top: calc(var(--az-tete) + 4px); grid-column: 1; grid-row: 1 / 5; height: calc(100vh - var(--az-tete) - 14px); height: calc(100dvh - var(--az-tete) - 14px); }
+  .az-plan .az-bas { display: flex; align-items: center; gap: 12px; width: auto; margin: 0; padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); } .az-plan .az-bas > * { flex: 1 1 0; min-width: 0; } .az-plan .az-bas-tx { display: block; margin: 0 0 0 4px; } .azur .az-plan .az-bas .az-go { padding: 6px 10px; font-size: 20.5px; } .az-bas-tx span { display: block; } .az-plan .az-bas-tx.non { margin: 0; } .az-planc-im { height: 150px; }
+  .az-saisie #screen-mini > header { position: static; } .az-plan.cherche { display: block; } .az-plan.cherche .az-plan-tete { margin-bottom: 8px; } .az-plan.cherche .az-trouve { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .az-plan.cherche .az-trouve > * { margin-top: 0; } .az-plan.cherche .az-trouve h3, .az-plan.cherche .az-trouve .az-conseil, .az-plan.cherche .az-mots { grid-column: 1 / -1; }
   .az-prep { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: center; } .az-prep > * { grid-column: 2; } .az-prep .az-prep-im { grid-column: 1; grid-row: 1 / 9; height: 250px; } .az-prep h2 { margin-top: 0; }
 }
 
@@ -329,7 +411,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 /* ---------------- les commandes ---------------- */
 .sim-cmd { --u: 1; position: absolute; inset: 0; z-index: 5; pointer-events: none; transition: opacity .25s; }
 .sim-cmd.cache { opacity: 0; } .sim-cmd.cache * { pointer-events: none !important; }
-.en-pause .sim-cmd { opacity: .25; }
+.en-pause .sim-cmd { opacity: .25; } .en-pause .sim-cmd.cache { opacity: 0; }
 .sim-zone { position: absolute; left: 0; top: 24%; bottom: 0; width: 46%; pointer-events: auto; touch-action: none; }
 .gaucher .sim-zone { left: auto; right: 0; }
 .sim-manche { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: .5; transition: opacity .2s; }
@@ -388,7 +470,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
  * ================================================================ */
 .av-hud { position: absolute; inset: 0; --verre: rgba(6, 18, 44, .56); --bord: rgba(255, 255, 255, .16); --a: #6fd2ff; font-family: var(--f-texte); font-size: 15px; font-weight: 700; line-height: 1.2; color: #fff; transition: opacity .3s; }
 .av-hud.cache { opacity: 0; }
-.en-pause .av-hud { opacity: .22; }
+.en-pause .av-hud { opacity: .22; } .en-pause .av-hud.cache { opacity: 0; }
 .av-hud small, .av-hud em { font-style: normal; font-size: 14px; font-weight: 700; color: #c3d8f1; }
 .av-hud svg { display: block; }
 
@@ -446,6 +528,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-conseil.on { opacity: 1; transform: none; } .av-conseil.on.haut { transform: translateY(var(--ch, -150px)); } .titree .av-conseil.on.haut, .av-conseil.on.tait { opacity: 0; } .av-conseil.fort { background: linear-gradient(180deg, #ffb02e, #ee7a10); }
 .etroit .av-barre > div { width: 78px; } .etroit .av-barre b { font-size: 21px; } .etroit .av-conseil { font-size: 16px; padding: 7px 14px 8px; } .etroit .av-cap { width: 168px; } .etroit .av-cap-r, .etroit .av-cap-c { left: 84px; } .etroit .av-etape { width: 196px; } .etroit .av-radio { left: calc(var(--sa-g) + 218px); }
 .mini .av-etape { width: 184px; } .mini .av-barre { position: relative; left: -20px; } .gaucher.mini .av-barre { left: 20px; } .mini .av-barre > div { width: 66px; } .mini .av-barre b { font-size: 18px; } .mini .av-conseil { font-size: 14.5px; padding-left: 10px; padding-right: 10px; }     /* 568 px de large */
+.mini.realiste.penche .av-barre { left: -6px; } .mini.realiste.penche.gaucher .av-barre { left: 6px; } .mince .avion.realiste.penche .sim-palonnier { left: calc(var(--sa-g) + 8px); } .mince .avion.realiste.penche.gaucher .sim-palonnier { left: auto; right: calc(var(--sa-d) + 8px); }     /* le palonnier et les chiffres côte à côte */
 
 /* la lunette de largage */
 .av-lunette { display: none; position: relative; width: 104px; height: 104px; margin-left: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(6, 18, 44, .45) 0 30%, rgba(6, 18, 44, .72)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .34); }
@@ -464,7 +547,11 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-fleche svg { width: 42px; height: 42px; margin: -21px 0 0 -21px; fill: var(--a); stroke: #06214a; stroke-width: 2; stroke-linejoin: round; }
 .av-fleche-d { width: 80px; margin-left: -40px; margin-top: -10px; text-align: center; }
 .av-visee svg { width: 80px; height: 80px; margin: -40px 0 0 -40px; fill: none; stroke: #fff; stroke-width: 4; filter: drop-shadow(0 0 2px rgba(0, 14, 44, .9)); } .av-visee.bon svg { stroke: #ffb52e; stroke-width: 6; }
-.av-ils { position: absolute; left: 0; top: 0; right: 0; bottom: 0; visibility: hidden; filter: drop-shadow(0 0 1.5px rgba(0, 14, 44, .95)); } .av-loc, .av-gs { position: absolute; } .av-loc { left: 50%; top: 31%; } .av-gs { left: calc(50% + 124px); top: 53%; }
+.av-ils { position: absolute; left: 0; top: 0; right: 0; bottom: 0; visibility: hidden; filter: drop-shadow(0 0 1.5px rgba(0, 14, 44, .95)); } .av-loc, .av-gs { position: absolute; } .av-loc { left: 50%; top: 31%; } .av-gs { left: calc(50% + 124px); top: min(53%, calc(100% - var(--sa-b) - 175px)); } .etroit .av-gs { transform: scale(.82); } .mini .av-gs { left: calc(50% + 84px); top: 38%; }     /* au-dessus du conseil ; à 568 px, à gauche des volets */
+/* le bandeau de panne du gaucher est à droite, là où se lit l’échelle de pente : elle se range contre lui (--sk-mb : jusqu’où il va, avion-console.js), et de l’autre côté à 568 px */
+#sim-plein .panne-dite:not(.console-ouverte) .gaucher .av-gs { left: min(calc(50% + 124px), calc(100% - var(--sa-d) - var(--sk-mb, 256px) - 16px)); } #sim-plein.mince .panne-dite:not(.console-ouverte) .gaucher .av-gs { left: calc(50% - 48px); }
+/* réaliste au doigt, le palonnier relève les chiffres et le conseil : l’échelle reste au-dessus d’eux */
+#sim-plein .sim-cadre:not(.console-ouverte) .realiste:not(.penche) .av-gs { top: min(38%, calc(100% - var(--sa-b) - 222px)); }
 .av-ils u { position: absolute; width: 7px; height: 7px; margin: -4.5px; box-sizing: content-box; border: 1.5px solid #fff; border-radius: 50%; } .av-ils s { position: absolute; background: #fff; }
 .av-loc u:nth-child(1) { left: -74px; } .av-loc u:nth-child(2) { left: -37px; } .av-loc u:nth-child(4) { left: 37px; } .av-loc u:nth-child(5) { left: 74px; } .av-loc s { left: -1px; top: -11px; width: 2px; height: 22px; }
 .av-gs u:nth-child(1) { top: -56px; } .av-gs u:nth-child(2) { top: -28px; } .av-gs u:nth-child(4) { top: 28px; } .av-gs u:nth-child(5) { top: 56px; } .av-gs s { left: -11px; top: -1px; width: 22px; height: 2px; }
@@ -547,7 +634,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-radio p { margin: 0; } .av-hud .av-radio small { font-size: inherit; line-height: inherit; color: var(--a); } .av-hud .av-radio small::after { content: '\00a0: '; } .av-hud .av-radio small:empty { display: none; }
 /* le bandeau de conseil et son bouton : « Montrer », « Faire », « Reprendre » */
 #sim-plein .av-conseil-b { display: none; flex: none; pointer-events: auto; touch-action: manipulation; cursor: pointer; min-height: 44px; min-width: 92px; margin: -2px -12px -3px 0; padding: 0 16px; border: 0; border-radius: 99px; background: linear-gradient(180deg, #fff, #cfe8fb); color: #0b3266; font: 600 17px/1 var(--f-titre); box-shadow: 0 2px 6px rgba(4, 20, 60, .35); }
-.av-conseil.avec { display: flex; align-items: center; gap: 14px; padding-top: 4px; padding-bottom: 5px; border-radius: 26px; } .gaucher .av-conseil.avec { flex-direction: row-reverse; padding-left: 6px; } .gaucher .av-conseil.avec .av-conseil-b { margin: -2px 0 -3px 0; }
+.av-conseil.avec { display: flex; align-items: center; gap: 14px; padding-top: 4px; padding-bottom: 5px; border-radius: 26px; } .gaucher .av-conseil.avec { flex-direction: row-reverse; padding-left: 6px; } #sim-plein .gaucher .av-conseil.avec .av-conseil-b { margin: -2px 0 -3px 0; }
 #sim-plein .av-conseil.avec.on .av-conseil-b { display: block; } #sim-plein .av-conseil-b:active { transform: scale(.95); }
 /* au tableau de bord : jamais deux fois le même bouton */
 #sim-plein .console-ouverte .av-conseil.avec .av-conseil-b, #sim-plein .av-conseil.avec.on.sansb .av-conseil-b { display: none; } .console-ouverte .av-conseil.avec { display: block; padding: 8px 18px 9px; } .av-hud .av-conseil.avec.sansb { display: block; padding: 7px 14px 8px; } .av-hud.mini .av-conseil.avec.sansb { padding: 7px 10px 8px; }
@@ -560,7 +647,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 
 /* un saut dans le temps */
 .av-ellipse { position: absolute; inset: 0; z-index: 19; display: grid; place-items: center; padding: 0 12%; box-sizing: border-box; background: #050b18; color: #eaf3ff; font: 600 25px/1.3 var(--f-titre); text-align: center; text-wrap: balance; opacity: 0; visibility: hidden; transition: opacity .5s, visibility 0s .5s; }
-.av-ellipse.on { opacity: 1; visibility: visible; transition: opacity .12s; }
+.av-ellipse.on { opacity: 1; visibility: visible; transition: opacity .12s; } .av-ellipse:not(.on) { pointer-events: none; }
 
 /* les petits plus de la pause */
 .av-outils { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }

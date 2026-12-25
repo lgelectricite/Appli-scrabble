@@ -4,7 +4,7 @@
  *     profil : moyen (défaut), bon, debutant, enfant        niveau : normal (défaut), assiste, realiste        style : normal (défaut), or (cherche la troisième étoile)
  *   exemple : node tests/outils/joue-missions.js cles,marche enfant assiste normal 3 autoGaz
  * Une ligne par mission : étoiles, temps, valeur mesurée pour chaque étoile, chocs, replacements. Les seuils de temps du cahier (§ 7.1) sortent de là :
- * profil moyen en « normal », × 1,30 pour la deuxième étoile, × 1,08 pour la troisième (missionsVoiture.seuils).
+ * profil moyen en « normal », × 1,15 pour la deuxième étoile, × 0,98 pour la troisième (missionsVoiture.seuils).
  */
 'use strict';
 var path = require('path'), RAC = path.join(__dirname, '..', '..');

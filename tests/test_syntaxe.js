@@ -79,5 +79,11 @@ fichiers.forEach(function (f) {
   texte.split('\n').forEach(function (l, i) { if (/['"`;]\s*flat\s+(varying|in|out)\s/.test(l)) { plats++; failures++; console.log('  FAIL ' + path.relative(ROOT, f) + ' → ligne ' + (i + 1) + ' : « flat » dans un fichier qui dessine par morceaux'); } });
 });
 if (!plats) console.log('  OK  aucune valeur « flat » là où l’on dessine par morceaux');
+
+/* chaque suite de logique est rangée dans un lot : une suite que personne ne joue ne prouve rien */
+const { LOTS, AILLEURS } = require('./lot.js'), rangees = [].concat(AILLEURS, ...Object.keys(LOTS).map(function (l) { return LOTS[l]; }));
+const suites = fs.readdirSync(__dirname).filter(function (f) { return /^test_.*\.js$/.test(f); }).map(function (f) { return f.slice(5, -3); });
+const mal = suites.filter(function (x) { return rangees.indexOf(x) < 0; }).concat(rangees.filter(function (x, i) { return suites.indexOf(x) < 0 || rangees.indexOf(x) !== i; }));
+if (mal.length) { failures++; console.log('  FAIL tests/lot.js → suites oubliées, absentes ou en double : ' + mal.join(', ')); } else console.log('  OK  les ' + suites.length + ' suites de logique sont rangées par lots');
 console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nSyntaxe OK.');
 process.exit(failures ? 1 : 0);

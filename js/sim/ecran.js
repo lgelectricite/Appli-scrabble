@@ -17,6 +17,7 @@
  *   e.surTaille(fn(l, h))   e.marges {h, d, b, g}  encoches en pixels, dans le repère paysage
  *        (et en CSS : var(--sa-h), var(--sa-d), var(--sa-b), var(--sa-g))
  *   e.ips  images par seconde mesurées
+ *   e.sansMesure(oui)   ces images-là ne disent rien du téléphone (une carte par-dessus la 3D, le temps accéléré) : la netteté ne bouge pas
  *
  * Toute la 3D vit dans #sim-plein, par-dessus l'appli. Toujours en paysage : plein
  * écran + verrou d'orientation quand le téléphone l'accepte, sinon le contenu est
@@ -480,6 +481,7 @@
       e.enPause = true;
       e.chargement(false);
       if (panneauPause) { panneauPause.fermer(); panneauPause = null; }
+      [].forEach.call(el.querySelectorAll('.sim-panneau'), function (q) { q.parentNode.removeChild(q); }); // la pause ou la carte du jeu : ses boutons ne mènent plus nulle part
       poseTemoin(null);
       e.panneau({ titre: titre, texte: texte, boutons: (plus ? [plus] : []).concat([{ texte: 'Revenir au menu', genre: plus ? '' : 'jeu', action: function (p) { p.fermer(); quitter(cause); } }]) });
     }
@@ -559,7 +561,8 @@
       var ms = now - dernier;
       if (ms > 0 && ms < 10) return; // écrans à 120 ou 144 Hz : une image sur deux suffit, et la batterie tient
       dernier = now;
-      if (regul && !opts.echelleFixe && regul.image(ms)) {
+      if (aPart > 0) aPart--;
+      else if (regul && !opts.echelleFixe && regul.image(ms)) {
         e.echelle = regul.v;
         e.renderer.setPixelRatio(e.echelle);
       }
@@ -581,12 +584,14 @@
     }
     function arrete() { if (image) cancelAnimationFrame(image); image = 0; }
     function relance() { if (!image && fn && ouvert && !e.enPause && !mort) { dernier = 0; image = requestAnimationFrame(tic); } }
+    var aPart = 0; // images encore laissées de côté ; après, trois de plus : la première image de retour coûte cher
+    e.sansMesure = function (oui) { aPart = oui ? 1e9 : aPart ? 3 : 0; };
     /* appelés par n.lire() (js/sim/inclinaison.js) à chaque image */
     e.tenir = function (oui) { if (ori && ori.tenu !== !!oui) { ori.tenir(oui); mesurePlusTard(); } };
     e.gravite = function (x, y) { if (ori && ori.gravite(x, y, horloge())) mesure(); };
     e.boucle = function (f) {
       fn = f;
-      attente = false;
+      attente = false; opts.surAnnuler = null;
       if (document.hidden) { pause(true, 'cache'); return; }
       relance();
     };
@@ -659,6 +664,7 @@
       root.scrollTo(defil.x, defil.y);
       try { if (avantFocus && avantFocus.focus && avantFocus !== document.body) avantFocus.focus({ preventScroll: true }); } catch (x5) {}
       if (courant === e) courant = null;
+      opts = {}; // plus rien à appeler : ces fonctions tiendraient en mémoire toute la partie, et celle d'avant avec elle
       musique(document.body.getAttribute('data-jeu') || 'accueil');
     };
 
