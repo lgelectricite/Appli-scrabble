@@ -533,6 +533,50 @@ console.log('--- Le mot de fin ---');
   check('personne ne parle de soi comme d’un autre', !/^<b>/.test(dit('reserve', oui)) && /^<b>Marcel<\/b> /.test(dit('cles', oui)), [dit('reserve', oui), dit('cles', oui)]);
 }
 
+/* ============ les bruits : le levier des clignotants, les enregistrements ============ */
+console.log('--- Les bruits ---');
+{
+  /* le voyant, tel que voiture-modeles.js le fait battre (la même ligne, relue dans le fichier) */
+  const src = require('fs').readFileSync(path.join(ROOT, 'js/sim/voiture-modeles.js'), 'utf8'), bat = /bat = clign % ([\d.]+) < ([\d.]+) \? 1 : 0/.exec(src);
+  check('l’horloge du voyant se retrouve dans voiture-modeles.js', !!bat && /if \(det \|\| f\.g \|\| f\.d\) clign \+= dt; else clign = 0;/.test(src));
+  const joue = (images, voulu) => { // images : les durées d’image ; voulu(t) : ce que demande le conducteur
+    const l = [], v = []; let t = 0, clign = 0, avant = 0; const X = VJ.clignotant((nom, delai) => l.push([nom, t, delai || 0]));
+    images.forEach(d => { t += d; X.maj(d, voulu(t)); if (X.g || X.d) clign += d; else clign = 0; const on = (X.g || X.d) && clign % +bat[1] < +bat[2] ? 1 : 0; if (on !== avant) v.push([on, t]); avant = on; });
+    return { l, v, X, tics: l.filter(q => /^clignotant/.test(q[0])) };
+  };
+  const reg = (d, s) => Array(Math.round(s / d)).fill(d), hache = s => { const l = []; let t = 0, i = 0; while (t < s) { const d = [0.017, 0.033, 0.016, 0.09, 0.021][i++ % 5]; l.push(d); t += d; } return l; };
+  let x = joue(reg(1 / 60, 6), t => (t > 1 && t < 4.75 ? 'g' : ''));
+  check('le levier que l’on pousse, un rien après le premier tic, puis tac, tic… et le levier qui revient', x.l[0][0] === 'comodo' && x.l[1][0] === 'clignotant' && x.l[2][0] === 'clignotant-fin' && x.l[1][1] - x.l[0][1] > 0.06 && x.l[1][1] - x.l[0][1] < 0.13 && x.l.filter(q => q[0] === 'comodo-fin').length === 1 && !x.X.g, x.l);
+  [['à 60 images par seconde', reg(1 / 60, 40)], ['à 30', reg(1 / 30, 40)], ['par à-coups', hache(40)]].forEach(([nom, im]) => {
+    const y = joue(im, t => (t > 0.5 && t < 39 ? 'd' : ''));
+    check('chaque tic sur l’image où le voyant s’allume, chaque tac sur celle où il s’éteint, ' + nom, y.v.length > 100 && y.tics.length === y.v.length && y.v.every((q, i) => q[1] === y.tics[i][1] && (q[0] ? 'clignotant' : 'clignotant-fin') === y.tics[i][0]), [y.v.length, y.tics.length]);
+  });
+  x = joue(reg(1 / 60, 6), t => (t < 1 ? '' : t < 3 ? 'g' : t < 5 ? 'd' : ''));
+  const apres = x.l.filter(q => q[1] > 2.95 && q[1] < 3.2).map(q => q[0]);
+  check('de gauche à droite sans s’arrêter : on repasse par le levier', apres.indexOf('comodo') >= 0 && apres.indexOf('clignotant') > apres.indexOf('comodo') && x.l.filter(q => q[0] === 'comodo').length === 2 && x.l.filter(q => q[0] === 'comodo-fin').length === 1, x.l.filter(q => q[1] > 2.8 && q[1] < 3.4));
+  x = joue(reg(1 / 60, 4), () => ''); check('sans rien demander : pas un bruit', x.l.length === 0);
+
+  /* l’effet Doppler de la voiture d’à côté : elle est à vingt mètres au nord (z = -20) ; on roule vers elle à 14 m/s */
+  const D = b => VJ.doppler(b, 0, -14, 0, -20, 20), de = (cap, v) => ({ vx: Math.sin(cap * Math.PI / 180) * v, vz: -Math.cos(cap * Math.PI / 180) * v, cap, v });
+  check('elle vient en face : plus aigu d’un demi-ton ; on la suit à la même allure : juste ; garée : la moitié', Math.abs(D(de(180, 14)) - 1.085) < 0.01 && Math.abs(D(de(0, 14)) - 1) < 1e-9 && Math.abs(D(de(90, 0)) - 1.041) < 0.005, [D(de(180, 14)), D(de(0, 14)), D(de(90, 0))]);
+  check('une voiture de mission ne dit que son cap et son allure : le même effet', [[180, 14], [0, 14], [90, 9], [237, 11]].every(q => Math.abs(D({ cap: q[0], v: q[1] }) - D(de(q[0], q[1]))) < 1e-9) && D({}) > 0, [D({ cap: 0, v: 14 }), D({ cap: 180, v: 14 })]);
+
+  /* les enregistrements : la voiture et la circulation, une fois ; jamais une erreur */
+  const vrais0 = global.GG.sim.sons, essaie = async (index, lire, deja) => { const lus = [], ranges = []; global.GG.sim.sons = { vrais: (id, p) => (p === undefined ? (deja || []).indexOf(id) >= 0 : (ranges.push([id, p]), !!p)) }; let mal = null; await VJ.vraisSons({ index, lire: (f, g) => { lus.push(f + ' ' + g); return lire(f); } }, 'girelle').catch(e => { mal = e; }); global.GG.sim.sons = vrais0; return { lus, ranges, mal }; };
+  const IDX = { fichiers: { 'voitures/girelle-sons.bin': 9, 'voitures/circulation-sons.bin': 9, 'voitures/nacre-sons.bin': 9 } };
+  Promise.resolve().then(async () => {
+    let y = await essaie(IDX, f => Promise.resolve({ f }));
+    check('ses bruits et ceux de la circulation se lisent, dépliés, et se rangent', y.lus.join() === 'voitures/girelle-sons.bin paquet,voitures/circulation-sons.bin paquet' && y.ranges.map(q => q[0]).join() === 'girelle,circulation' && !y.mal, y);
+    y = await essaie(IDX, f => Promise.resolve({ f }), ['girelle', 'circulation']); check('déjà en mémoire : rien à relire', y.lus.length === 0 && !y.mal, y);
+    y = await essaie({ fichiers: {} }, () => { throw new Error('non'); }); check('absents de l’index : on ne les demande pas', y.lus.length === 0 && !y.mal, y);
+    y = await essaie(IDX, f => (/girelle/.test(f) ? Promise.reject(new Error('coupé')) : Promise.resolve({ f }))); check('le réseau lâche sur l’un : l’autre se range, et personne ne s’en plaint', y.ranges.map(q => q[0]).join() === 'circulation' && !y.mal, y);
+    y = await essaie(IDX, () => { throw new Error('refus net'); }); check('un refus immédiat non plus n’arrête rien', !y.mal && y.ranges.length === 0, y);
+    finit();
+  }).catch(e => { check('les bruits', false, String(e && e.stack || e)); finit(); });
+}
+
+function finit() {
 console.log('\nTemps d’une image de calcul : ' + JP.msParImage().toFixed(3) + ' ms');
 console.log(failures ? failures + ' échec(s)' : 'Tout est bon.');
 process.exit(failures ? 1 : 0);
+}

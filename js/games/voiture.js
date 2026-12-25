@@ -1145,7 +1145,7 @@
       '<p>Images satellite lointaines\u00a0: Sentinel-2 cloudless 2016, s2maps.eu, par <b>EOX</b> IT Services GmbH (contient des données Copernicus Sentinel modifiées 2016 et 2017), CC BY 4.0.</p>' +
       '<p>Ciel «\u00a0Le vrai\u00a0»\u00a0: données Open-Meteo.com, CC BY 4.0, demandées seulement quand vous choisissez ce ciel.</p>' +
       '<p>Matières\u00a0: ambientCG et Poly Haven, CC0. Affichage 3D\u00a0: Three.js r159, © 2010-2023 les auteurs de Three.js, licence MIT.</p>' +
-      '<p>Voitures, missions, personnages et sons sont des créations originales. Ce jeu n’apprend pas le code de la route\u00a0: sur la vraie, les panneaux ont toujours raison. Et l’on n’y joue jamais en conduisant.</p></div>';
+      '<p>Voitures et missions inventées, vrais bruits de moteur (crédits dans les réglages de l’appli). Ce jeu n’apprend pas le code\u00a0: les vrais panneaux ont toujours raison. N’y jouez jamais en conduisant.</p></div>';
   }
 
   /* ---------- chacun son tour ---------- */

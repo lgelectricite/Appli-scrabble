@@ -14,7 +14,7 @@ const LOTS = {
   pilote: ['avion_pilote', 'navigation', 'avion_plan', 'carte', 'cockpit', 'cockpit_amphibie', 'cockpit_legers', 'cockpit_nav'],
   europe: ['europe', 'europe_sol', 'monde_europe', 'decor', 'quartiers', 'avion_europe'],
   route: ['voiture_route', 'voiture_conduite', 'voiture_charge', 'voiture'],
-  corniche: ['voiture_trafic', 'voiture_paysage', 'voiture_rue', 'voiture_missions', 'voiture_jeu', 'voiture_modeles', 'voiture_habitacles'],
+  corniche: ['sim_sons', 'voiture_trafic', 'voiture_paysage', 'voiture_rue', 'voiture_missions', 'voiture_jeu', 'voiture_modeles', 'voiture_habitacles'],
 };
 /* jouées par tests/tout.js seulement : longues, ou mesurées au hasard des tirages */
 const AILLEURS = ['casino_v2', 'grilles', 'mots_ia', 'mots_regles', 'soiree_contenu', 'v2_cartes_bac', 'v2_classiques', 'v2_mots', 'v2_solo'];

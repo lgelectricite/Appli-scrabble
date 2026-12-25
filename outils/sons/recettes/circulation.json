@@ -1,0 +1,20 @@
+{
+ "id": "circulation", "fe": 24000, "cylindres": 4,
+ "note": "la voiture d’à côté, entendue de dehors : un utilitaire diesel que la Bastidon n’emploie pas pour rouler (même moteur du ralenti à 3 000 tr/min), et de vrais passages sur l’asphalte pour le roulement",
+ "prises": {
+  "boxer": { "fichier": "moteur-diesel4_peugeot-boxer-1998.wav", "regime": [[13.1, 1845], [13.3, 1892], [13.42, 2029], [15.22, 2322], [15.74, 2393], [15.98, 2516], [16.14, 2528], [16.18, 2658], [16.94, 3119], [17.18, 3135], [17.26, 2503], [17.38, 2503], [22.5, 1586], [23.9, 1626], [26.9, 1634], [28.2, 1014], [31.4, 1014], [32.48, 1014]], "passe_haut": 90 },
+  "passages": { "fichier": "autre-roulement_linkoping-2019.wav", "passe_haut": 120 }
+ },
+ "autre": {
+  "moteur": [
+   { "s": "a1000", "prise": "boxer", "plages": [[28.35, 32.25]], "tr": 1000, "cycles": 17, "timbre": [[250, 0], [1500, 0], [1800, -5], [2150, 0]] },
+   { "s": "a1630", "prise": "boxer", "plages": [[22.9, 26.65]], "tr": 1630, "cycles": 25, "timbre": [[250, 0], [1500, 0], [1800, -5], [2150, 0]] },
+   { "s": "a2650", "prise": "boxer", "plages": [[13.6, 17.1]], "garder": [2225, 2540], "tr": 2650, "cycles": 28, "aplanir": 0.12, "timbre": [[250, 0], [1500, 0], [1800, -5], [2150, 0]] } ],
+  "roulement": [ { "s": "passe", "prise": "passages", "plages": [[38, 46]], "secondes": 2.8, "v": 14, "niveau": -33, "aplanir": 0.4 } ]
+ },
+ "niveau": { "autre": [[850, -45.4], [1040, -41], [1230, -39.6], [1610, -37.7], [1990, -36.1], [2370, -35.1], [2750, -34], [3225, -33.3], [3700, -32.6]] },
+ "reglage": {
+  "autre": { "a1000": [-32.92, 1], "a1630": [-28.42, 1], "a2650": [-25.33, 1] },
+  "roulement": { "passe": [-30.76, 1] }
+ }
+}

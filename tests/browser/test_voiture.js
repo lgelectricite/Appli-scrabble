@@ -33,6 +33,17 @@ function telephone() {
     window.dispatchEvent(new E('deviceorientation', { alpha: 0, beta, gamma }));
   }, 1000 / 60);
 }
+/* dans la page : une oreille à la sortie du son. ENTEND() : le niveau efficace du dernier sixième de seconde (1 : le plus fort possible) */
+function oreille() {
+  if (!window.AudioContext || !window.ConstantSourceNode) return;
+  const relie = AudioNode.prototype.connect; let micro = null;
+  AudioNode.prototype.connect = function (d) {
+    if (!(d instanceof AudioDestinationNode) || this.context instanceof OfflineAudioContext) return relie.apply(this, arguments);
+    const c = this.context; if (!c.oreille) { const zero = new ConstantSourceNode(c, { offset: 0 }); c.oreille = new AnalyserNode(c, { fftSize: 8192 }); relie.call(zero, c.oreille); zero.start(); relie.call(c.oreille, d); }
+    micro = c.oreille; return relie.call(this, micro);
+  };
+  window.ENTEND = () => { if (!micro || micro.context.state !== 'running') return 0; const d = new Float32Array(8192); micro.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length); };
+}
 /* dans la page : le conducteur automatique des tests, posé sur la vraie partie */
 function installe(source) {
   const m = { exports: {} }, req = n => n === 'path' ? { join: (...a) => a.join('/') } : /conduite/.test(n) ? GG.sim.conduite : /missions/.test(n) ? GG.sim.missionsVoiture : window.PiloteVoiture;
@@ -54,7 +65,7 @@ function installe(source) {
   p.setDefaultTimeout(180000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
-  await p.addInitScript(telephone); await p.addInitScript(require(path.join(OUTILS, 'memoire-safari.js')));
+  await p.addInitScript(telephone); await p.addInitScript(oreille); await p.addInitScript(require(path.join(OUTILS, 'memoire-safari.js')));
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 331, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
 
   /* ---------- le réseau, tenu par le test ---------- */
@@ -284,6 +295,13 @@ function installe(source) {
   console.log('--- Sans réseau ---');
   net.coupe = true; net.n = 0;
   await VOITURE({ reglages: { vue: 'conducteur' } }); await choisis('cles'); await demarre(); await phase('route'); n = await couleurs(); s = await etat();
+  /* ses vrais bruits viennent aussi du téléphone ; et si Safari reprend la mémoire graphique, le moteur ne ronronne pas sous le panneau */
+  { const son = () => p.evaluate(() => { const j = GG.sim.test.jeu(); return { vrai: !!j && j.son.stats().vrai, niveau: window.ENTEND() }; });
+    await dessine(false); await attends(3000); let b = await son(); check('hors ligne, le moteur enregistré de la Pitchoun tourne au ralenti', b.vrai && b.niveau > 0.004, b);
+    await p.evaluate(() => { GG.sim.test.jeu().marque = 1; GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
+    await p.waitForSelector('.sim-panneau'); await attends(1500); b = await son(); check('l’image se coupe : plus un bruit', /L’image s’est coupée/.test(await p.locator('.sim-panneau').textContent()) && b.niveau < 0.0003, b);
+    await p.locator('.sim-panneau button').first().click(); await p.waitForFunction(() => { const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!j && !j.marque && GG.sim.test.etat().phase === 'route'; });
+    await dessine(false); await attends(3000); b = await son(); check('elle revient, et son vrai moteur avec elle', b.vrai && b.niveau > 0.004, b); await dessine(true); }
   check('la mission repart sans rien demander au réseau (' + n + ' teintes)', s.mission === 'cles' && n > 60 && net.n === 0, [s.mission, n, net.n]);
   /* un habitacle qui n’est jamais arrivé sur ce téléphone : on regarde du capot, pas depuis une caisse vide */
   s = await p.evaluate(() => { const t = GG.sim.test, j = t.jeu(), poste = j.a.poste, l = [t.camera()]; j.a.poste = null; l.push(t.camera('conducteur'), j.K.suivante(), j.K.suivante(), j.K.suivante()); j.a.poste = poste; l.push(t.camera('conducteur')); return l; });

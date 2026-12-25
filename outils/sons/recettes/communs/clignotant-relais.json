@@ -1,0 +1,29 @@
+{
+ "id": "clignotant-relais", "fe": 24000,
+ "pour": ["farandole"],
+ "note": "le vrai relais d'une berline des années soixante-dix qui roule. Sous 4,6 kHz, la résonance se répète d'un battement à l'autre : on la moyenne ; au-dessus, le contact rebondit chaque fois autrement : chaque variante garde les aigus d'un seul battement, nettoyés du bruit de la route. Sa résonance de 2,65 kHz est baissée de 5 dB : il cogne plus qu'il ne chante, et pique moins.",
+ "prises": {
+  "relais-lada": { "fichier": "clignotant-relais_lada-1200.wav", "voie": "gauche", "passe_haut": 1700, "timbre": [[1700, 0], [2650, -5], [3500, -2], [5000, -3], [9000, -12]],
+    "a_eviter": [[70.86, 70.96], [79.8, 79.85], [84.0, 84.1], [88.66, 88.78], [92.48, 92.54], [97.38, 97.46]] },
+  "levier-lada": { "fichier": "clignotant-relais_lada-1200.wav", "voie": "gauche", "passe_haut": 700 }
+ },
+ "bruits": {
+  "clignotant": [
+   { "s": "tic1", "type": "moyenne", "prise": "relais-lada", "instants": [88.959, 89.711, 90.470, 91.232, 91.995, 92.756, 93.524, 94.287, 95.812], "seul": 1, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.032, "fondus": [0.0016, 0.012], "fe": 32000, "niveau": -23.9 },
+   { "s": "tic2", "type": "moyenne", "prise": "relais-lada", "instants": [88.959, 89.711, 90.470, 91.232, 91.995, 92.756, 93.524, 94.287, 95.812], "seul": 2, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.032, "fondus": [0.0016, 0.012], "fe": 32000, "niveau": -23.9 },
+   { "s": "tic3", "type": "moyenne", "prise": "relais-lada", "instants": [88.959, 89.711, 90.470, 91.232, 91.995, 92.756, 93.524, 94.287, 95.812], "seul": 3, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.032, "fondus": [0.0016, 0.012], "fe": 32000, "niveau": -23.9 } ],
+  "clignotant-fin": [
+   { "s": "tac1", "type": "moyenne", "prise": "relais-lada", "instants": [89.463, 90.219, 90.976, 91.742, 93.270], "seul": 0, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.027, "seuil": 0.3, "fondus": [0.0016, 0.011], "fe": 32000, "niveau": -27.9 },
+   { "s": "tac2", "type": "moyenne", "prise": "relais-lada", "instants": [89.463, 90.219, 90.976, 91.742, 93.270], "seul": 1, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.027, "seuil": 0.3, "fondus": [0.0016, 0.011], "fe": 32000, "niveau": -27.9 },
+   { "s": "tac3", "type": "moyenne", "prise": "relais-lada", "instants": [89.463, 90.219, 90.976, 91.742, 93.270], "seul": 3, "au_dessus": 4600, "bande": [2000, 3500], "calage": 0.012, "poids": true, "nettoyer": true, "apres": 0.027, "seuil": 0.3, "fondus": [0.0016, 0.011], "fe": 32000, "niveau": -27.9 } ],
+  "comodo": [
+   { "s": "levier1", "type": "extrait", "prise": "levier-lada", "de": 70.875, "a": 70.93, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 },
+   { "s": "levier2", "type": "extrait", "prise": "levier-lada", "de": 10.765, "a": 10.82, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 } ],
+  "comodo-fin": [
+   { "s": "retour1", "type": "extrait", "prise": "levier-lada", "de": 97.395, "a": 97.44, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 },
+   { "s": "retour2", "type": "extrait", "prise": "levier-lada", "de": 29.67, "a": 29.72, "avant": 0.002, "nettoyer": true, "fondus": [0.0015, 0.02], "fe": 32000, "niveau": -28.9 } ]
+ },
+ "reglage": {
+  "bruits": { "tic1": [-24.29, 1], "tic2": [-24.25, 1], "tic3": [-24.24, 1], "tac1": [-28.44, 1], "tac2": [-28.47, 1], "tac3": [-28.47, 1], "levier1": [-28.94, 1], "levier2": [-29.2, 1], "retour1": [-33.3, 1], "retour2": [-32.98, 1] }
+ }
+}

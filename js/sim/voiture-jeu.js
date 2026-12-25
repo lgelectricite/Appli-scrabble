@@ -1201,6 +1201,43 @@
   }
   var SOL4 = [0, 0, 0, 0], MOTEUR = { pitchoun: 'auto4', farandole: 'auto4', girelle: 'auto6', nacre: 'electrique', bastidon: 'auto4' };
 
+  /* le levier des clignotants et son relais. On pousse le levier, et le voyant s’allume avec le premier « tic » un rien après ; « tac » quand il
+     s’éteint ; à la fin le levier revient, et le relais se tait. Même horloge que le voyant (voiture-modeles.js) : ils ne se décalent jamais */
+  var LEVIER = 0.09, CYCLE = 0.72, ALLUME = 0.38;
+  MOD.clignotant = function (bruit) {
+    var X = { g: false, d: false, allume: false }, cote = '', attente = 0, t = 0;
+    X.maj = function (dt, voulu) {
+      var la;
+      if (voulu !== cote) {
+        if (cote && !voulu) bruit('comodo-fin', 0);
+        if (X.allume) { X.allume = false; bruit('clignotant-fin', 0.03); }
+        if (voulu) { bruit('comodo', 0); attente = LEVIER; }
+        cote = voulu; t = 0; X.g = X.d = false;
+      }
+      if (!cote) return;
+      if (attente > 0) { attente -= dt; if (attente > 0) return; }
+      X.g = cote === 'g'; X.d = cote === 'd';
+      t += dt; la = t % CYCLE < ALLUME;
+      if (la !== X.allume) { X.allume = la; bruit(la ? 'clignotant' : 'clignotant-fin', 0); }
+    };
+    return X;
+  };
+  /* de combien le moteur d’une autre voiture sonne plus aigu (elle vient), ou plus grave (elle s’éloigne). b : l’autre ; vx, vz : ma vitesse ; dx, dz : d’ici à elle, à d mètres.
+     Une voiture de mission ne dit pas sa vitesse par axe, seulement son cap et son allure */
+  MOD.doppler = function (b, vx, vz, dx, dz, d) {
+    var x = b.vx === undefined ? sin(nb(b.cap, 0) * RAD) * nb(b.v, 0) : nb(b.vx, 0), z = b.vz === undefined ? -cos(nb(b.cap, 0) * RAD) * nb(b.v, 0) : nb(b.vz, 0);
+    return 1 / (1 + ((x - vx) * dx + (z - vz) * dz) / (d + 1) / 340);
+  };
+  /* les vrais bruits de la voiture et de la circulation : lus et dépliés par l’ouvrier pendant que le paysage se prépare. Jamais une erreur : sans eux, les sons calculés */
+  MOD.vraisSons = function (d, id) {
+    var S = GG.sim.sons, I = d.index && d.index.fichiers || {};
+    return Promise.all([id, 'circulation'].map(function (k) {
+      var f = 'voitures/' + k + '-sons.bin';
+      if (!S || !S.vrais || S.vrais(k) || !I[f]) return null;
+      return Promise.resolve().then(function () { return d.lire(f, 'paquet'); }).then(function (p) { S.vrais(k, p); }).then(null, rien);
+    }));
+  };
+
   MOD.lancer = function (o) {
     THREE = root.THREE;
     var M = o.mission, R = o.reglages || {}, d = o.corniche, r = d.route, id = o.voiture || M.voiture, vivant = true, e, scene, P = null, T = null, K = null, H = null, a = null, c2 = null, retro = null, cmd = null, son = null, retire = [];
@@ -1211,8 +1248,9 @@
     var gar = { x: 1e9, z: 0, no: 0, l: [], n: 0, brut: [], a: [], vue: { autos: [], cyclistes: [], pietons: null } }, FORMES = { citadine: 'petite', cabriolet: 'vieille', berline: 'break', coupe: 'compacte', camera: 'break', fourgon: 'camionnette', agents: 'camionnette', velo: 'velo' }, GENRES = ['compacte', 'petite', 'compacte', 'petite', 'vieille', 'compacte', 'petite'], SG = {};
     var barres = { t: 0, l: [], cle: '' };
     var fant = { t: 0, trace: null, lu: null, meilleur: null }, suj = { x: 0, y: 0, z: 0 }, FEUX = { phares: 0, stop: undefined, recul: undefined, g: false, d: false, detresse: false }, CAM = { x: 0, y: 0, z: 0, dx: 0, dz: -1 }, S = r.nouveau(), pluieV = 0;
-    var AUTO = { route: 1, paves: 0, gravier: 0, bosse: 0, eau: 0, toit: 0, tunnel: 0, autre: null }, AUTRE = { tours: 1500, charge: 0.4, distance: 99, pan: 0, vitesse: 0 };
+    var AUTO = { route: 1, paves: 0, gravier: 0, bosse: 0, eau: 0, toit: 0, tunnel: 0, autre: null }, AUTRE = { tours: 1500, charge: 0.4, distance: 99, pan: 0, vitesse: 0, doppler: 1 };
     var ES = { tours: 0, charge: 0, vitesse: 0, vitesseSol: 0, interieur: 0, distance: 0, doppler: 1, surface: 'piste', sol: 1, glisse: 0, freins: 0, pluie: 0, rapport: 0, marche: 1, auto: AUTO };
+    var cligne = MOD.clignotant(function (n, delai) { if (K.dedans || K.nom === 'capot') joue(n, { volume: 0.42, delai: delai }); }), coupe = false;          /* on les entend de sa place, pas du dehors. coupe : le contact l’est */
     if (jeu) jeu.finir(null);
 
     function ferme() { if (etat.panneau) { etat.panneau.fermer(); etat.panneau = null; } if (etat.pause) { etat.pause.fermer(); etat.pause = null; } }
@@ -1231,6 +1269,7 @@
     }
     /* le téléphone a repris l’image : la même mission repart de l’endroit même quand c’est possible, du dernier passage, ou du début ; en balade, de la rue où l’on était */
     function gardeIci() {
+      if (son) son.pause(true);          /* la partie s’arrête là : rien ne ronronne sous le panneau */
       etat.garde = o.reprise || null; if (!P || !jeu) return etat.garde ? 'vol' : 'debut'; if (etat.bilan) return ''; etat.garde = null;
       if (P.g) etat.garde = P.g.emporter(P.v); else if (P.v.route && P.v.route.t >= 0) etat.garde = { t: P.v.route.t, u: P.v.route.u };
       return etat.garde ? 'vol' : 'debut';
@@ -1266,7 +1305,13 @@
     e._annuleJeu = true; var partie0 = null;
     if (GG.sim.test !== MOD.test) { etat.testAvant = GG.sim.test; GG.sim.test = MOD.test; }      /* l’avion a la sienne, du même nom : on la lui rend en partant */
     scene = new THREE.Scene();
-    var prepSon = GG.sim.sons ? GG.sim.sons.preparer(MOTEUR[id], !(M.orage || M.meteo && (M.meteo.pluie > 0 || M.meteo.type === 'orage') || M.mouille)).then(null, rien) : Promise.resolve();
+    /* les vrais sons se lisent pendant que le reste se calcule ; s’ils tardent plus de quatre secondes, on part avec les sons calculés, et ils prendront leur place en arrivant */
+    var sec = !(M.orage || M.meteo && (M.meteo.pluie > 0 || M.meteo.type === 'orage') || M.mouille), VRAIS = { vrais: id }, prepSon = GG.sim.sons ? preparerSons() : Promise.resolve();
+    function preparerSons() {
+      var lus = MOD.vraisSons(d, id), S1 = GG.sim.sons;
+      S1.preparer(MOTEUR[id], sec, { vrais: id, attendu: true });
+      return attendre(lus, 4000).then(function (l) { if (!l) lus.then(function () { if (vivant && son && S1.vrais(id)) son.moteur(MOTEUR[id], VRAIS); }); return S1.preparer(MOTEUR[id], sec, VRAIS); }).then(null, rien);
+    }
     function part(p, t) { if (e.ouvert()) e.chargement(0.6 + 0.4 * p, t); }
     function vit() { return vivant && e.ouvert(); }
     /* d.lire pour le modèle : nom court → voitures/… */
@@ -1308,7 +1353,7 @@
       cmd.regler({ inclinaison: !!R.inclinaison && !!cmd.inclinaison, realiste: P.realiste, assistance: P.realiste ? 'realiste' : 'assiste', sensibilite: nb(R.sensibilite, 1), gaucher: !!R.gaucher });
       H = creerHud(e, P, K, R, function () { return cmd; }); H.surActe = acte; H.surReponse = function (n) { etat.choix = n; if (P.g) P.g.agir('reponse', n); }; H.surVoix = function (t) { if (son && !son.dire(t)) joue('radio', { volume: 0.35 }); };
       pedales();
-      if (GG.sim.sons) { son = GG.sim.sons.creer(); son.moteur(MOTEUR[id]); }
+      if (GG.sim.sons) son = GG.sim.sons.creer();
       if (e.qualite === 'haute' && GG.sim.voitures.retro) retro = GG.sim.voitures.retro({ THREE: THREE, renderer: e.renderer, scene: scene, qualite: e.qualite, cacher: [], portee: 260 });
       ambiance(true); regards(); if (o.suite) etat.veut = nb(o.suite.veut, -1);
       ecoute(root, 'online', function () { if (T) T.reseau(); }); ecoute(root, 'deviceorientation', capteurRevenu);
@@ -1322,6 +1367,7 @@
       return Promise.all([T.preparer(suj.x, suj.y, suj.z, K.cam, suj), attendre(prepSon, 9000)]);
     }).then(function () {
       if (!P || !vit()) { finir(null); return null; }
+      if (son) son.moteur(MOTEUR[id], VRAIS);          /* maintenant seulement : on sait si ses vrais bruits sont là */
       part(0.95, 'Le moteur tourne'); barrer();
       dessiner(0.03);
       return e.renderer.compileAsync ? attendre(e.renderer.compileAsync(scene, K.cam).then(null, rien), 6000) : null;
@@ -1330,7 +1376,7 @@
       dessiner(0.03);
       jeu = { P: P, T: T, K: K, H: H, a: a, c2: c2, e: e, cmd: cmd, son: son, etat: etat, R: R, scene: scene, pas: pas, image: image, dessiner: dessiner, finir: finir, ambiance: ambiance, evenement: evenement, degrade: degrade, dire: DIRE_C };
       part(1, 'En route'); cmd.visible(false); H.visible(false);
-      e.boucle(image); presente();
+      e.boucle(function (dt, t) { try { image(dt, t); } catch (x) { if (son) son.pause(true); throw x; } }); presente();
       try { GG.sim.chargeVoiture.auCalme(6000); } catch (x) { /* pas de suite à charger */ }
     }).then(null, function (x) { finir(null); throw x; });
 
@@ -1378,7 +1424,7 @@
       K.intro = 1; etat.depart = 1;
       H.visible(true); H.classe('sobre', true);
       H.titre(P.libre ? 'Balade' : etat.tour ? 'Au tour de ' + etat.tour.nom : M.quotidien ? 'Défi du jour' : 'Mission ' + M.n, P.libre ? M.lieu : M.nom, GG.sim.conduite.VOITURES[id].nom ? 'En ' + GG.sim.conduite.VOITURES[id].nom : '', 3.4);
-      joue('demarrage', { volume: 0.7, delai: 0.25 });
+      demarreur({ volume: 0.7, delai: 0.25, interieur: 0 });          /* la caméra tourne autour : on l’entend de dehors */
       if (!P.libre && M.brief) H.voix(M.qui || 'Marcel', M.brief);
     }
     function apres() {
@@ -1503,6 +1549,8 @@
 
     /* ---------- ce qui arrive */
     function joue(n, x) { if (son) son.jouer(n, x); }
+    function demarreur(x) { if (son) son.demarrer(x); }          /* le moteur prend quand le démarreur le dit ; une électrique, elle, ne dit rien */
+    function patine(w) { return w.contact && abs(w.vrot) > 1.5; }
     function vibre(t) { try { GG.haptic(t); } catch (x) { /* pas de vibreur */ } }
     function evenement(q) {
       var v = P.v, l;
@@ -1510,7 +1558,7 @@
         case 'choc': if (q.force < 0.6) break; joue('choc', { volume: borne(0.18 + q.force * 0.13, 0.2, 1), hauteur: 1.15 - 0.05 * min(5, q.force) }); vibre(q.force > 3 ? 'heavy' : 'medium'); K.choc(borne(q.force * 0.16, 0.1, 1)); a.salir(min(0.6, 0.12 + 0.05 * P.chocs)); break;
         case 'bordure': joue('bordure', { volume: borne(0.3 + v.vitesse * 0.03, 0.3, 0.9) }); vibre('medium'); K.choc(0.25); break;
         case 'rapport': if (id !== 'nacre') joue('rapport', { volume: K.dedans ? 0.32 : 0.16 }); break;
-        case 'cale': H.toast('Calé. Elle redémarre toute seule.', 'long'); joue('demarrage', { volume: 0.6, delai: 0.7 }); break;
+        case 'cale': H.toast('Calé. Elle redémarre toute seule.', 'long'); break;          /* sons() l’entend s’arrêter, puis repartir */
         case 'saut': if (q.h > 0.12 || q.duree > 0.25) { joue('bordure', { volume: 0.7 }); K.choc(0.4); } break;
         case 'surchauffe': if (H.toast('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal', 25)) joue('bip', { volume: 0.5 }); break;
         case 'panne-seche': H.toast('Panne sèche', 'mal'); break;
@@ -1637,8 +1685,7 @@
       var v = P.v, an = P.annonce(), g = '', auto;
       if (an && an.distance < 16 + v.vitesse * 3.2 && P.pret && !P.fini) { if (an.coin) g = an.cote < 0 ? 'g' : 'd'; else if (an.genre === 'giratoire' && (an.sortie === 1 || an.reste < 26)) g = 'd'; }      /* dans l’anneau, seulement pour en sortir */
       if (g) { etat.clign = g; etat.tClign = 1.1; } else if (etat.tClign > 0) { etat.tClign -= dt; if (etat.tClign <= 0) etat.clign = ''; }
-      FEUX.g = etat.clign === 'g'; FEUX.d = etat.clign === 'd';
-      if (etat.clign && v.moteur !== false) { etat.tCloc -= dt; if (etat.tCloc <= 0) { etat.tCloc = 0.36; etat.cloc = !etat.cloc; if (K.dedans || K.nom === 'capot') joue(etat.cloc ? 'clignotant' : 'clignotant-fin', { volume: 0.42 }); } } else { etat.tCloc = 0; etat.cloc = false; }
+      cligne.maj(dt, etat.clign); FEUX.g = cligne.g; FEUX.d = cligne.d;
       auto = T.m.nuit > 0.03 || T.m.soleil.y < 0.15 || DIRE_C.tunnel > 0.35 || pluieV > 0.2 || M.meteo && M.meteo.visibilite < 1500 ? 1 : 0;
       if (P.g && nb(P.g.phares, 0) && etat.veut < 0) auto = P.g.phares;
       etat.feux = etat.veut >= 0 ? etat.veut : auto; FEUX.phares = etat.feux; a.feux(FEUX); cmd.etat('phares', etat.feux === 2 ? 'Phares' : 'Codes'); cmd.etat('phares', etat.feux === 2);
@@ -1755,6 +1802,11 @@
       for (l = gar.vue.autos, i = 0; i < l.length; i++) if (l[i].actif && !l[i].vide && l[i].role !== 'fantome') { dx = l[i].x - D.x; dz = l[i].z - D.z; t = dx * dx + dz * dz; if (t < m) { m = t; b = l[i]; } }
       if (b && m < 4900) { AUTRE.distance = sqrt(m); AUTRE.tours = 850 + 95 * b.v; AUTRE.vitesse = b.v; AUTRE.charge = b.v > 1 ? 0.55 : 0.2; dx = b.x - D.x; dz = b.z - D.z; AUTRE.pan = borne((dx * -CAM.dz + dz * CAM.dx) / (AUTRE.distance + 3), -0.9, 0.9); AUTO.autre = AUTRE; } else AUTO.autre = null;
       ES.tours = v.regime; ES.charge = borne(nb(v.gaz, 0), 0, 1); ES.vitesse = abs(v.vitesse); ES.vitesseSol = abs(v.vitesse); ES.interieur = K.dedans ? 1 : 0; ES.distance = K.dedans || K.nom === 'capot' ? 0 : 2; ES.sol = v.enLair ? 0 : 1; ES.glisse = etat.crisse; ES.freins = v.freins; ES.pluie = pluieV; ES.rapport = v.rapport; ES.marche = v.moteur === false || etat.depart && K.intro > 0.86 ? 0 : 1; ES.surface = 'piste';
+      if (AUTO.autre) AUTRE.doppler = MOD.doppler(b, v.v.x, v.v.z, dx, dz, AUTRE.distance);
+      /* le contact : coupé quand elle cale, en panne sèche, ou garée devant le bilan ; elle repart d’un court coup de démarreur */
+      t = v.moteur === false || etat.bilan && etat.tFin > 2.3 && ES.vitesse < 0.3; ES.marche = t ? 0 : 1;
+      if (coupe && !t) demarreur({ volume: 0.6, court: 0.45, interieur: ES.interieur }); coupe = t;
+      if (v.v.x * v.v.x + v.v.z * v.v.z < 0.16 && !v.roues.some(patine)) ES.glisse = etat.crisse = 0;          /* arrêtée au frein à main, une roue se dit encore en glissade : sans mouvement, rien ne crisse */
       son.maj(ES);
       if (pluieV > 0.05 && K.dedans && DIRE_C.tunnel < 0.5) { etat.balai -= dt; if (etat.balai <= 0) { etat.balai = pluieV > 0.6 ? 0.78 : 1.5; joue('balai', { volume: 0.2, hauteur: pluieV > 0.6 ? 1.2 : 1 }); } }
     }

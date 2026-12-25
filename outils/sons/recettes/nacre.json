@@ -1,0 +1,28 @@
+{
+ "id": "nacre", "genre": "electrique", "ralenti": 0, "maxi": 16000, "fe": 24000,
+ "note": "les raies de la navette et celles du bus tombent toutes sur les multiples d’une même note (80 Hz à 1 000 tr/min) : d’une pédale à l’autre, rien ne détonne. En ville la navette chante à l’octave du dessus, sinon le téléphone n’en rendrait rien",
+ "prises": {
+  "navette": { "fichier": "electrique-sifflement_kavalir.wav", "periodes": 32, "raies": [1, 2, 3], "isoler": [0.03, -12],
+   "regime": [[99.44, 328.9], [100.76, 378.1], [101.44, 416.1], [102.96, 436.3], [104.52, 452.2], [105.12, 475.9], [105.32, 488.1], [108.82, 496.0], [111.22, 496.0], [113.62, 498.6], [113.9, 494.0], [116.3, 501.0], [117.74, 497.6]],
+   "passe_haut": 250, "passe_bas": 5000, "a_eviter": [[0, 99.5], [100.85, 101.05], [105.58, 105.72], [106.25, 106.4]] },
+  "bus": { "fichier": "electrique-ralentissement_solaris-bus.wav", "periodes": 32, "raies": [3, 7], "isoler": [0.03, -18],
+   "regime": [[126.06, 455.0], [128.54, 439.0], [129.7, 421.5], [131.1, 378.0], [131.58, 351.2], [132.26, 314.6], [132.86, 276.4], [132.94, 261.1], [133.36, 253.6], [133.44, 237.8], [134.0, 198.0], [134.2, 181.7], [134.32, 178.8]],
+   "passe_haut": 600, "passe_bas": 5000, "a_eviter": [[17, 35], [44, 45], [63, 78], [126.8, 127.95], [129.45, 129.75], [133.1, 133.7]] },
+  "cabine": { "fichier": "electrique-habitacle_bmw-i3.mp3", "passe_haut": 150, "a_eviter": [[0.2, 0.35], [2.7, 3.05], [4.35, 4.55]] }
+ },
+ "charge": [
+  { "s": "c3100", "prise": "navette", "plages": [[107.4, 112.45]], "hz": 497, "tr": 3100, "secondes": 3.0, "aplanir": 0.05, "timbre": [[497, -3], [994, 0], [1491, 3]] },
+  { "s": "c6200", "prise": "navette", "plages": [[112.0, 117.6]], "hz": 497, "tr": 6200, "secondes": 3.4, "aplanir": 0.05, "timbre": [[497, -2], [994, 0], [1491, 3]] },
+  { "meme": "c3100", "tr": 1000 }, { "meme": "c3100", "tr": 1800 }, { "meme": "c6200", "tr": 10000 }, { "meme": "c6200", "tr": 16000 } ],
+ "leve": [
+  { "s": "l4600", "prise": "bus", "plages": [[129.8, 133.05]], "hz": 368.7, "tr": 4600, "secondes": 2.6, "aplanir": 0.06, "timbre": [[1106, 0], [1800, -2], [2581, -4], [5000, -4]] },
+  { "s": "l8000", "prise": "navette", "plages": [[107.4, 117.6]], "hz": 641.3, "tr": 8000, "secondes": 3.0, "graine": 5, "aplanir": 0.05, "timbre": [[641, 2], [1282, -4], [1923, -9], [4000, -8]] },
+  { "meme": "l4600", "tr": 1000 }, { "meme": "l4600", "tr": 2100 }, { "meme": "l8000", "tr": 16000 } ],
+ "souffle": [ { "s": "habitacle", "prise": "cabine", "plages": [[6.5, 10.05]], "secondes": 3.2, "v": 22, "niveau": -36, "aplanir": 0.4 } ],
+ "niveau": { "charge": [[0, -50], [2000, -29.7], [6000, -21.6], [16000, -17]], "leve": [[0, -50], [2000, -37.9], [6000, -28.9], [16000, -21]] },
+ "reglage": {
+  "charge": { "c3100": [-26.3, 1.393], "c6200": [-21.79, 1.473], "c3100@1000": [-31.08, 0.84], "c3100@1800": [-29.51, 0.969], "c6200@10000": [-19.33, 1.856], "c6200@16000": [-16.79, 1.877] },
+  "leve": { "l4600": [-30.23, 1.647], "l8000": [-26.19, 1.249], "l4600@1000": [-36.52, 0.805], "l4600@2100": [-36.07, 1.141], "l8000@16000": [-22.43, 1.692] },
+  "souffle": { "habitacle": [-36.0, 1] }
+ }
+}

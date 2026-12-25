@@ -13,10 +13,10 @@
 module.exports = function () {
   const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!P || window.__safari) return;
   const Mo = 1048576, OCTETS = { 5121: 1, 5123: 2, 5125: 4 }, INDICES = 0x8893, SOMMETS = 0x8892;
-  let img = { r: 0, c: 0 }, serie = 1, fini = 0, file = [], bloc = 65535, prog = null, vao = null, elNul = null, E;
+  let img = { r: 0, c: 0 }, serie = 1, fini = 0, file = [], bloc = 65535, prog = null, vao = null, elNul = null, toile = null, E;
   const plats = new WeakMap(), sources = new WeakMap(), ele = new WeakMap(), infos = new WeakMap(), sert = new WeakMap(), lie = {};
   const vide = () => { E = { images: 0, dessins: 0, reecrit: 0, copies: 0, enVol: 0 }; }; vide();
-  const avant = (nom, f) => { const g = P[nom]; if (g) P[nom] = function () { f(arguments); return g.apply(this, arguments); }; };
+  const avant = (nom, f) => { const g = P[nom]; if (g) P[nom] = function () { toile = this; f(arguments); return g.apply(this, arguments); }; };
   const tampon = c => c === INDICES ? (vao ? ele.get(vao) : elNul) : lie[c];
   const flat = s => /(^|[^\w])flat\s/m.test(s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
   avant('shaderSource', a => sources.set(a[0], flat(String(a[1]))));
@@ -34,10 +34,14 @@ module.exports = function () {
   avant('drawElementsInstanced', a => { employe(); if (a[0]) reserve(a[1] * OCTETS[a[2]] + a[3]); });
   avant('drawArrays', a => { employe(); if (a[0]) reserve(a[2] * 4); });
   avant('drawArraysInstanced', a => { employe(); if (a[0]) reserve(a[2] * 4); });
+  /* une partie qui se ferme rend sa toile (loseContext) : on lâche tout ce qui venait d’elle. Un seul programme gardé ici retiendrait la toile, et par elle la partie
+     entière, une cinquantaine de Mo : selon que le menu dessinait ou non une vignette juste après, « la mémoire ne monte pas » mesurait l’outil, pas le jeu */
+  const oublie = () => { prog = vao = elNul = toile = null; for (const k in lie) delete lie[k]; sert.delete(P); };
   const ge = P.getExtension;
   P.getExtension = function (n) {
     if (n === 'WEBGL_provoking_vertex') return null;
     const x = ge.apply(this, arguments);
+    if (n === 'WEBGL_lose_context' && x && !x.vu) { x.vu = true; const f = x.loseContext, moi = this; x.loseContext = function () { if (toile === moi) oublie(); return f.apply(this, arguments); }; }
     if (n === 'WEBGL_multi_draw' && x && !x.vu) { x.vu = true; const f = x.multiDrawElementsWEBGL; x.multiDrawElementsWEBGL = function (mode, nb, i0, type, dec, j0, n2) { employe(); for (let i = 0; i < n2; i++) reserve(nb[i0 + i] * OCTETS[type] + dec[j0 + i]); return f.apply(this, arguments); }; }
     return x;
   };

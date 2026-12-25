@@ -1,7 +1,8 @@
 /*
  * GGgames — jeux 3D : le son (moteurs, vent, roulement, alarmes, radio).
  *
- * Aucun fichier audio : tout est calculé. Deux étages :
+ * Tout est calculé, sauf les voitures de « Corniche » : leurs moteurs et leurs clignotants sont de VRAIS
+ * enregistrements (voir vrais() et le § 3 bis), et le calcul n'y sert que de secours. Deux étages :
  *  1. des TABLES (boucles et bruitages) fabriquées en JavaScript pur, une fois,
  *     à partir de la physique du bruit — explosions des cylindres dans les
  *     résonances de l'échappement, passages de pales, raies de soufflante,
@@ -16,6 +17,9 @@
  *                                            muet (et sans erreur) si coupé, absent, ou dans Node
  *   s.moteur(type, options)                  'piston' | 'turboprop' | 'jet' | 'auto4' | 'auto6' | 'electrique'
  *                                            ou un avion : 'cigale' | 'mistral' | 'pelican' | 'comete' | 'zenith' ; null = aucun
+ *                                            options.vrais = id d'une voiture : son moteur enregistré s'il est là, sinon le calculé
+ *   s.demarrer({volume, delai, interieur, court}) → secondes   le démarreur, puis le moteur qui prend (rien pour une électrique, sauf un vrai bruit de mise
+ *                                            en route) ; court : le démarreur ne tourne que ce temps-là (elle repart après avoir calé)
  *   s.maj(etat)                              à chaque image, voir ETAT ci-dessous
  *   s.jouer(nom, {volume, hauteur, pan, delai})   → true si le son part ; noms : GG.sim.sons.noms
  *                                            ('train' et 'volets' : sans effet si maj() reçoit leur position, le
@@ -24,7 +28,11 @@
  *   s.pause(bool) ; s.detruire()
  *   s.stats()                                {actif, sources, noeuds, contexte}
  *
- *   GG.sim.sons.preparer(type[, sec]) → Promise     calcule les boucles à l'avance, par petites tranches ; sec (voitures) : sans la pluie ni le tonnerre
+ *   GG.sim.sons.vrais(id, paquet) → bool     range les enregistrements d'une voiture (ou 'circulation'), dépliés par GG.sim.outils.lirePaquet ;
+ *                                            vrais(id) : sont-ils là ? vrais.refus : pourquoi un paquet a été refusé
+ *   GG.sim.sons.preparer(type[, sec[, options]]) → Promise     calcule les boucles à l'avance, par petites tranches ; sec (voitures) : sans la pluie ni le tonnerre ;
+ *                                            options comme pour s.moteur : ce que les vrais sons remplacent n'est pas calculé ; options.attendu : ni ce qu'ils
+ *                                            remplaceront peut-être (rappeler preparer sans « attendu » quand on sait s'ils sont là)
  *   GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>   rendu hors ligne (analyse, tests)
  *   GG.sim.sons.table(nom) → {fe, canaux}    une boucle ou un bruitage brut (marche dans Node)
  *   GG.sim.sons.dire(texte), GG.sim.sons.voix(bool)
@@ -41,7 +49,8 @@
  *   sol 0..1 (roues au sol), surface ('piste' | 'herbe' | 'terre'…), freins 0..1, glisse 0..1 (pneus),
  *   flotte (sur l'eau), ecope 0..1, pluie 0..1, decrochage 0..1, avertisseur (force l'alarme),
  *   survitesse (bool), terrain (bool), ou alarme : null | 'terrain' | 'survitesse',
- *   rapport (voiture : un changement fait claquer la boîte).
+ *   rapport (voiture : un changement coupe les gaz un instant, et fait claquer la boîte calculée),
+ *   auto (voiture : le sol, le toit, le tunnel, la voiture d'à côté ; voir Graphe.voiture).
  */
 (function (root) {
   'use strict';
@@ -683,7 +692,159 @@
     type = String(type);
     if (aCle(AVIONS, type)) type = AVIONS[type];
     if (type === 'piston' && options && options.cylindres >= 6) type = 'voltige';
-    return aCle(MOTEURS, type) ? MOTEURS[type] : MOTEURS.piston;
+    var f = aCle(MOTEURS, type) ? MOTEURS[type] : MOTEURS.piston, P = options && options.vrais && aCle(PAQUETS, options.vrais) ? PAQUETS[options.vrais] : null, k, r;
+    if (!P) return f; // pas de vrai son : le moteur calculé
+    if (!P.fiches[type]) {
+      r = P.fiches[type] = {}; for (k in f) r[k] = f[k];
+      r.sons = P;     // ses bruits enregistrés
+      r.secours = f;  // si le téléphone refuse ses boucles
+      if (P.moteur && f.genre === (P.moteur.electrique ? 'electrique' : 'explosion')) { r.genre = 'enregistre'; r.vrai = P; r.ralenti = P.moteur.ralenti; r.maxi = P.moteur.maxi; r.boucles = []; r.petarade = 0; }
+    }
+    return P.fiches[type];
+  }
+
+  /* ================================================================
+   * 3 bis. Les vrais sons : des enregistrements, un paquet par voiture
+   *    (fabriqués par outils/sons/ ; la forme de « meta » est dans docs/JEU-VOITURE.md)
+   *    Chaque boucle compte un nombre entier de cycles du moteur et commence à la même phase
+   *    de l'allumage. Parties au même instant, menées à une vitesse proportionnelle au régime,
+   *    elles restent en phase : on passe de l'une à l'autre sans battement.
+   * ================================================================ */
+  var PAQUETS = {}, BOUCLES_MAX = 8; // huit boucles de moteur au plus en même temps
+  var SANS_GAZ = 0.42;               // ce qu'il reste d'une boucle en charge, pied levé, là où le paquet n'a pas mieux
+  /* dans un paquet, « échantillon × gain » est ce que l'on entend au bout du compte, volume à fond, vu de dehors. Ces deux facteurs rendent ce que
+     la suite du graphe en retire : le mélange et le limiteur ; pour un petit bruit, le volume de 0,42 que lui donne le jeu */
+  var RENDU = 1.3, RENDU_BRUIT = 2.76;
+
+  function entree(p, e, fe) { // une ligne de « meta » : { s, fe, gain, dedans } → { s, fe, n, gain, dedans }, ou null si elle ne tient pas debout
+    var d = e && typeof e.s === 'string' && e.s !== 'meta' && aCle(p, e.s) ? p[e.s] : null, f = nb(e && e.fe, fe), k = nb(e && e.gain, 1), i, pas;
+    if (Object.prototype.toString.call(d) !== '[object Int16Array]' || d.length < 32 || !(f >= 8000 && f <= 96000) || !(k > 0 && k <= 32)) return null;
+    pas = Math.max(1, Math.floor(d.length / 997));
+    for (i = 0; i < d.length; i += pas) if (d[i]) return { s: e.s, fe: f, n: d.length, gain: k, dedans: borne(nb(e.dedans, 1), 0.2, 5) }; // dedans : ce que la cabine lui rend de niveau
+    return null; // rien que du silence
+  }
+  /* une suite de boucles ; « brins » : les sections employées, chacune une fois */
+  function piste(p, l, fe, electrique, brins, quoi) {
+    var r = [], i, k, e, tr;
+    if (!Array.isArray(l) || !l.length) throw quoi + '\u00a0: aucune boucle';
+    for (i = 0; i < l.length; i++) {
+      e = entree(p, l[i], fe);
+      if (!e) throw quoi + '\u00a0: la boucle ' + (i + 1) + ' manque, est vide ou mal réglée';
+      tr = nb(l[i].tr, 0);
+      if (!electrique) { // le régime se recalcule : 0,05 % d'erreur, et deux boucles se décaleraient d'un cycle en quarante secondes
+        k = nb(l[i].cycles, 0);
+        if (!(k >= 1) || k !== Math.floor(k)) throw quoi + '\u00a0: ' + e.s + ' n’a pas un nombre entier de cycles';
+        k = k * 120 * e.fe / e.n;
+        if (l[i].tr !== undefined && !(Math.abs(tr / k - 1) < 0.002)) throw quoi + '\u00a0: ' + e.s + ' annonce ' + tr + ' tr/min, sa longueur en dit ' + k.toFixed(1);
+        tr = k;
+      }
+      if (!(tr > 0)) throw quoi + '\u00a0: ' + e.s + ' n’a pas de régime';
+      for (k = 0; k < brins.length; k++) if (brins[k].s === e.s) break;
+      if (k === brins.length) { e.tr = tr; brins.push(e); }
+      r.push({ i: k, tr: tr, p: e.gain * e.gain, d: e.dedans * e.dedans, ec: 0, ac: 2 * borne(nb(l[i].accord, 0), -0.5, 1) }); // p : puissance dehors ; d : dedans par rapport à dehors
+    }
+    return ranger(r);
+  }
+  function ranger(T) { // du plus bas au plus haut régime, et l'écart (logarithme) d'une boucle à la suivante. « accord » (-0,5 à 1) dit si elles se ressemblent, en phase
+    T.sort(function (a, b) { return a.tr - b.tr; });
+    for (var i = 0; i + 1 < T.length; i++) T[i].ec = Math.max(1e-6, Math.log(T[i + 1].tr / T[i].tr));
+    return T;
+  }
+  function moteurVrai(p, m, fe) {
+    var elec = m.genre === 'electrique', brins = [], C, L, r, e, h;
+    if (!elec && m.genre !== 'explosion') throw 'moteur\u00a0: genre inconnu';
+    C = piste(p, m.charge, fe, elec, brins, 'charge');
+    L = m.leve && m.leve.length ? piste(p, m.leve, fe, elec, brins, 'pied levé') : [];
+    if (brins.length > BOUCLES_MAX) throw 'moteur\u00a0: ' + brins.length + ' boucles, ' + BOUCLES_MAX + ' au plus';
+    function sourd(c) { return { i: c.i, tr: c.tr, p: c.p * SANS_GAZ * SANS_GAZ, d: c.d, ec: 0, ac: 0 }; } // pied levé, là où rien n'est prévu : le moteur en charge, moins fort
+    if (!L.length) L = C.map(sourd);
+    else if (!elec) {
+      if (C[0].tr < L[0].tr * 0.95) L.unshift(sourd(C[0]));
+      h = C[C.length - 1]; if (h.tr > L[L.length - 1].tr * 1.4) L.push(sourd(h));
+    }
+    r = { electrique: elec, ralenti: nb(m.ralenti, elec ? 0 : 850), maxi: nb(m.maxi, elec ? 16000 : 6500), brins: brins, charge: C, leve: ranger(L), souffle: null };
+    if (!(r.maxi > r.ralenti)) throw 'moteur\u00a0: ralenti et régime maximal';
+    e = m.souffle && m.souffle.length ? entree(p, m.souffle[0], fe) : null;
+    if (e) { e.v = Math.max(1, nb(m.souffle[0].v, 14)); r.souffle = e; }
+    return r;
+  }
+  /* vrais(id) : ce paquet est-il là ? vrais(id, paquet) : le ranger ; vrais(id, null) : l'oublier.
+     Rien n'est calculé ici : un son devient un AudioBuffer quand on s'en sert. */
+  function vrais(id, paquet) {
+    var P, m, fe, k, l, i, e;
+    id = String(id);
+    if (paquet === undefined) { if (!aCle(PAQUETS, id)) return false; PAQUETS[id].vu = Date.now(); return true; }
+    if (paquet === null) { delete PAQUETS[id]; return false; }
+    vrais.refus = '';
+    try {
+      m = paquet.meta;
+      if (!m || m.v !== 1) throw 'version inconnue';
+      fe = nb(m.fe, 24000); P = { id: id, moteur: null, autre: null, bruits: {}, sons: {}, tampons: {}, fiches: {}, vu: Date.now() };
+      if (m.moteur) P.moteur = moteurVrai(paquet, m.moteur, fe);
+      if (m.autre) {
+        P.autre = { brins: [], piste: null, roulement: null };
+        P.autre.piste = piste(paquet, m.autre.moteur, fe, false, P.autre.brins, 'autre');
+        if (P.autre.brins.length > 3) throw 'autre\u00a0: trois boucles au plus';
+        e = m.autre.roulement && m.autre.roulement.length ? entree(paquet, m.autre.roulement[0], fe) : null;
+        if (e) { e.v = Math.max(1, nb(m.autre.roulement[0].v, 14)); P.autre.roulement = e; }
+      }
+      for (k in m.bruits || {}) if (aCle(m.bruits, k) && Array.isArray(m.bruits[k])) { // un bruit abîmé laisse sa place au bruit calculé ; le reste sert
+        l = [];
+        for (i = 0; i < m.bruits[k].length; i++) {
+          e = entree(paquet, m.bruits[k][i], fe);
+          if (!e) { vrais.refus = k + '\u00a0: variante ' + (i + 1) + ' écartée'; continue; }
+          e.prise = nb(m.bruits[k][i].prise, -1); e.lance = nb(m.bruits[k][i].lance, -1); e.fondu = borne(nb(m.bruits[k][i].fondu, 0.3), 0.05, 2); l.push(e);
+        }
+        if (l.length) P.bruits[k] = { l: l, dernier: -1 };
+      }
+      if (!P.moteur && !P.autre && !Object.keys(P.bruits).length) throw 'rien d’utilisable';
+    } catch (x) { vrais.refus = typeof x === 'string' ? x : 'paquet illisible'; return false; }
+    l = Object.keys(paquet); for (i = 0; i < l.length; i++) if (l[i] !== 'meta') P.sons[l[i]] = paquet[l[i]];
+    PAQUETS[id] = P;
+    if (id !== 'circulation') alleger(id);
+    return true;
+  }
+  vrais.refus = '';
+  /* place prise en mémoire (octets) : les 16 bits du paquet, puis les tampons du téléphone */
+  vrais.memoire = function () {
+    var o = 0, i, k;
+    for (i in PAQUETS) { for (k in PAQUETS[i].sons) o += PAQUETS[i].sons[k] ? PAQUETS[i].sons[k].length * 2 : 0; for (k in PAQUETS[i].tampons) o += PAQUETS[i].tampons[k].length * 4; }
+    return o;
+  };
+  /* on ne garde que la voiture que l'on conduit et la circulation : les autres rendent leur mémoire. Sans « garde » (une minute et demie
+     après une partie), tout ce qui ne sert plus s'en va, sauf ce qu'une partie en préparation vient de demander */
+  var OUBLI = 90000, minuteurOubli = 0;
+  function alleger(garde) {
+    var l = Object.keys(PAQUETS), i, k, x, pris, encore = !!garde, neuf = false;
+    for (k = 0; k < vivants.length; k++) if (vivants[k].vrais()) encore = true;
+    for (i = 0; i < l.length; i++) {
+      x = l[i]; pris = x === garde || x === 'circulation' && encore;
+      for (k = 0; k < vivants.length; k++) if (vivants[k].vrais() === x) pris = true;
+      if (!pris && !garde && Date.now() - PAQUETS[x].vu < OUBLI - 5000) pris = neuf = true;
+      if (!pris) delete PAQUETS[x];
+    }
+    if (neuf) oublierPlusTard();
+  }
+  function oublierPlusTard() { clearTimeout(minuteurOubli); minuteurOubli = setTimeout(alleger, OUBLI, null); }
+  /* l'AudioBuffer d'un son enregistré, converti une seule fois ; les 16 bits d'origine ne servent plus */
+  function tamponVrai(ctx, P, e) {
+    if (aCle(P.tampons, e.s)) return P.tampons[e.s];
+    var d = P.sons[e.s], b = ctx.createBuffer(1, d.length, e.fe), v = b.getChannelData(0), i;
+    for (i = 0; i < d.length; i++) v[i] = d[i] / 32768;
+    P.sons[e.s] = null;
+    return (P.tampons[e.s] = b);
+  }
+  /* qui a ce bruit ? la voiture, sinon la circulation (bruits communs), sinon personne : ce sera le bruit calculé */
+  function porteur(P, nom) {
+    if (!P) return null;
+    if (aCle(P.bruits, nom)) return P;
+    return aCle(PAQUETS, 'circulation') && aCle(PAQUETS.circulation.bruits, nom) ? PAQUETS.circulation : null;
+  }
+  function variante(b, alea) { // au hasard, jamais deux fois de suite la même
+    var n = b.l.length, i = 0;
+    if (n > 1) { i = Math.floor(alea() * (b.dernier < 0 ? n : n - 1)); if (b.dernier >= 0 && i >= b.dernier) i++; }
+    b.dernier = i;
+    return b.l[i];
   }
 
   /* ================================================================
@@ -746,6 +907,66 @@
     this.src = null; this.vide = -1;
   };
 
+  /* un brin = une boucle enregistrée et son niveau ; un attelage = des brins menés ensemble, donc toujours en phase */
+  function Brin(g, P, e, dest) {
+    this.g = g; this.P = P; this.e = e; this.src = null; this.vide = -1; this.taux = null;
+    this.gain = g.ctx.createGain(); this.niv = new Reglage(this.gain.gain, 0); this.gain.connect(dest);
+    tamponVrai(g.ctx, P, e); // converti maintenant, pas au premier tour de roue
+  }
+  Brin.prototype.lancer = function (taux, t) {
+    var s = this.g.ctx.createBufferSource();
+    s.buffer = tamponVrai(this.g.ctx, this.P, this.e); s.loop = true;
+    this.taux = new Reglage(s.playbackRate, taux);
+    s.connect(this.gain); s.start(t);
+    this.src = s; this.vide = -1; this.g.crees += 1;
+  };
+  Brin.prototype.arreter = Couche.prototype.arreter;
+  /* un brin qui suit autre chose que le régime (l'air, le roulement) : comme une couche, il ne tourne que si on l'entend */
+  Brin.prototype.regler = function (niveau, taux, t, tau) {
+    if (niveau < 0.0012) niveau = 0;
+    if (!this.src) { if (!niveau) return; this.lancer(taux, t); }
+    this.niv.vers(niveau, t, tau, 0.012); this.taux.vers(taux, t, 0.1, 0.004);
+    if (niveau) this.vide = -1; else if (this.vide < 0) this.vide = t; else if (t - this.vide > 1 + tau * 8) this.arreter(t);
+  };
+  var AVANCE = 0.02; // départ et vitesses se programment un rien à l'avance : ainsi toutes les boucles changent au même échantillon, même si le téléphone calcule du son pendant qu'on écrit
+  function Attelage(g, P, brins, dest) {
+    this.g = g; this.l = []; this.k = 0; this.vide = -1; this.p = new Float64Array(brins.length); // p : puissance voulue pour chaque brin
+    for (var i = 0; i < brins.length; i++) this.l.push(new Brin(g, P, brins[i], dest));
+  }
+  /* la part w (en puissance) d'une piste au régime x : les deux boucles qui l'encadrent, en fondu régulier ; e : 1 dans la cabine, 0 dehors.
+     Le niveau, lui, va tout droit (en décibels) de celui d'une boucle à celui de la suivante, et monte encore un peu après la dernière */
+  Attelage.prototype.peser = function (T, x, w, e) {
+    var p = this.p, n = T.length, i = 0, a, u, q0, q1;
+    if (!(w > 0)) return;
+    if (x <= T[0].tr || n < 2) { p[T[0].i] += w * T[0].p * (1 + e * (T[0].d - 1)); return; }
+    while (i < n - 2 && x > T[i + 1].tr) i++;
+    q0 = T[i].p * (1 + e * (T[i].d - 1)); q1 = T[i + 1].p * (1 + e * (T[i + 1].d - 1));
+    u = Math.log(x / T[i].tr) / T[i].ec;
+    if (u >= 1) { p[T[i + 1].i] += w * q1 * (q1 > q0 ? Math.min(2, Math.pow(q1 / q0, (u - 1) / 2)) : 1); return; } // la moitié de la pente (plus aiguë, elle porte déjà mieux), et 3 dB au plus
+    a = u * u * (3 - 2 * u);
+    w *= q0 * Math.pow(q1 / q0, u);
+    if (T[i].ac) w /= 1 + T[i].ac * Math.sqrt(a * (1 - a)); // deux boucles qui se ressemblent s'ajoutent, au lieu de se mélanger : sans cela, une bosse au milieu du fondu
+    p[T[i].i] += w * (1 - a); p[T[i + 1].i] += w * a;
+  };
+  /* k : le régime que l'on entend ; niv : le niveau d'ensemble ; tau : la durée du fondu. Toutes les vitesses changent au même instant */
+  Attelage.prototype.mener = function (k, niv, t, tau) {
+    var i, L = this.l, n = L.length, p = this.p, e;
+    if (niv < 0.0004) niv = 0;
+    if (!L[0].src && niv) { this.k = k; for (i = 0; i < n; i++) L[i].lancer(k / L[i].e.tr, t + AVANCE); } // départ groupé
+    if (L[0].src) {
+      e = k - this.k; if (e < 0) e = -e;
+      if (e > this.k * 0.0015) { this.k = k; for (i = 0; i < n; i++) L[i].taux.p.setTargetAtTime(k / L[i].e.tr, t + AVANCE, 0.035); }
+      for (i = 0; i < n; i++) L[i].niv.vers(niv * Math.sqrt(p[i]), t, tau, 0.012);
+      if (niv) this.vide = -1; else if (this.vide < 0) this.vide = t;
+    }
+    for (i = 0; i < n; i++) p[i] = 0;
+  };
+  Attelage.prototype.reposer = function (t, delai) { // plus rien à entendre depuis un moment : elles s'arrêtent toutes ensemble
+    if (this.vide < 0 || t - this.vide < delai) return;
+    for (var i = 0; i < this.l.length; i++) this.l[i].arreter(t);
+    this.vide = -1;
+  };
+
   function th2(x) { var a = Math.exp(x), b = Math.exp(-x); return (a - b) / (a + b); } // tangente hyperbolique
   function courbeMoteur() { // saturation douce et un peu dissymétrique : harmoniques paires, le grave s'entend sur un petit haut-parleur
     var n = 1025, c = new Float32Array(n), i, x, z = th2(0.22), k = 1 / (th2(1.9 + 0.22) - z);
@@ -793,18 +1014,25 @@
     g.dernier = -1;
     // mémoire d'une image à l'autre (positions, détection de mouvement)
     g.train = -1; g.tTrain = -9; g.volets = -1; g.tVolets = -9; g.bougeTrain = 0; g.bougeVolets = 0; g.rapport = -99; g.coupe = -9; g.parle = false;
+    g.cab = null; g.prend = -9; g.alea = Math.random; // vrais sons : la cabine, le démarrage en cours, le hasard des variantes
   }
 
   Graphe.prototype.moteur = function (f, t) {
     var g = this, i;
     if (f === g.fiche) return;
     if (g.m) { // l'ancien moteur s'éteint en fondu
+      if (g.m.a) g.m.sortie.gain.cancelScheduledValues(t); // vrai moteur : son démarrage était peut-être en route
       g.m.sortie.gain.setTargetAtTime(0, t, 0.08);
       for (i = 0; i < g.m.couches.length; i++) g.m.couches[i].arreter(t + 0.6);
       g.m = null;
     }
     g.fiche = f;
     if (!f) return;
+    if (f.vrai) {
+      try { g.m = moteurEnregistre(g, f.vrai); return; } catch (x) { // le téléphone refuse ces boucles : le moteur calculé, plutôt que rien
+        vrais.refus = 'moteur\u00a0: refusé par le téléphone'; f.vrai.moteur = null; f.vrai.fiches = {}; f = g.fiche = f.secours; if (!g.differe) demander(bouclesDe(f));
+      }
+    }
     var sortie = g.ctx.createGain(); sortie.gain.value = 1; sortie.connect(g.moteurs);
     var noms = f.boucles.concat(f.helice ? [f.helice] : []), m = { sortie: sortie, couches: [], petarade: null };
     for (i = 0; i < noms.length; i++) m.couches.push(new Couche(g, noms[i], sortie));
@@ -812,6 +1040,63 @@
     if (m.petarade) m.couches.push(m.petarade);
     g.m = m;
   };
+
+  /* la cabine d'un vrai son : on ne l'étouffe pas, on l'adoucit. L'aigu baisse d'une dizaine de décibels au-dessus de 1 300 Hz (il reste
+     de quoi l'entendre sur le haut-parleur d'un téléphone, qui ne rend presque rien sous 400 Hz), la caisse résonne un peu ; le niveau
+     perdu est rendu par « dedans », boucle par boucle. Le son calculé garde, lui, son filtre et sa saturation. */
+  function cabine(g) {
+    var V = g.cab, c = g.ctx;
+    if (V) return V;
+    V = g.cab = {}; g.fixes += 3;
+    V.passe = c.createBiquadFilter(); V.passe.type = 'lowpass'; V.passe.Q.value = -3; V.fPasse = new Reglage(V.passe.frequency, 9000); V.passe.connect(g.mix);
+    V.aigu = c.createBiquadFilter(); V.aigu.type = 'highshelf'; V.aigu.frequency.value = 1300; V.fAigu = new Reglage(V.aigu.gain, 0); V.aigu.connect(V.passe);
+    V.corps = c.createBiquadFilter(); V.corps.type = 'peaking'; V.corps.frequency.value = 220; V.corps.Q.value = 0.8; V.fCorps = new Reglage(V.corps.gain, 0); V.corps.connect(V.aigu);
+    if (g.auto && g.auto.branche) V.passe.connect(g.auto.echo);
+    return V;
+  }
+  function moteurEnregistre(g, P) {
+    var M = P.moteur, V = cabine(g), s = g.ctx.createGain(), m;
+    s.gain.value = 1; s.connect(V.corps);
+    m = { sortie: s, couches: null, petarade: null, a: new Attelage(g, P, M.brins, s), souffle: null, tourne: false, tRouge: -9, prise: -9, dem: null };
+    m.couches = m.a.l.slice();
+    if (M.souffle) { m.souffle = new Brin(g, P, M.souffle, s); m.couches.push(m.souffle); }
+    return m;
+  }
+  /* couper le démarreur ; « abréger » : il accélère avant la fin, on ne le fait pas attendre, le moteur tourne tout de suite */
+  function taireDemarreur(m, t) {
+    var d = m.dem; m.dem = null;
+    d.gain.gain.cancelScheduledValues(t); d.gain.gain.setTargetAtTime(0, t, 0.05); try { d.src.stop(t + 0.4); } catch (e) {}
+  }
+  function abreger(m, t) {
+    taireDemarreur(m, t); m.prise = -9;
+    m.sortie.gain.cancelScheduledValues(t); m.sortie.gain.setTargetAtTime(1, t, 0.05);
+  }
+  /* un moteur enregistré : la boucle du régime, en charge ou pied levé */
+  function majEnregistre(g, f, e, tr, c, marche, dop, t, dist, v) {
+    var m = g.m, M = f.vrai.moteur, A = m.a, V = g.cab, n = part((tr - M.ralenti) / (M.maxi - M.ralenti), 0), tau = 0.03, x, w, niv;
+    if (m.dem) { if (t >= m.prise) m.dem = null; else if (marche < 0.5 || (!m.dem.court || t >= m.dem.lance) && (c > 0.2 || tr > M.ralenti * 1.3 + 200)) abreger(m, t); }
+    if (marche >= 0.5) m.tourne = true;
+    else if (m.tourne) { m.tourne = false; if (!M.electrique && t >= m.prise && tr < M.ralenti * 1.6 && t > g.prend) duMoteur(g, 'arret', t, e.interieur, 0); }
+    if (M.electrique) niv = marche * Math.min(1, tr / 1200); // plus vite, elle siffle plus aigu : c'est ce qui la fait paraître plus forte
+    else {
+      niv = marche * lisse(M.ralenti * 0.3, M.ralenti * 0.8, tr);
+      if (tr > M.maxi * 0.97) { // zone rouge : l'allumage se coupe et revient, sec, vingt fois par seconde
+        if (c > 0.5) m.tRouge = t; else if (c < 0.1 && t - m.tRouge < 0.1) { niv *= 0.5; tau = 0.012; }
+      }
+    }
+    if (marche < 0.5) tau = 0.02;
+    // un moteur n'est jamais parfaitement rond, surtout au ralenti
+    x = 1 + (Math.sin(t * 5.3) + Math.sin(t * 8.9 + 1) * 0.7 + Math.sin(t * 2.17 + 2)) * (M.electrique ? 0.0003 : 0.0005 + 0.0036 * (1 - n) * (1 - n));
+    w = c * c * (3 - 2 * c); // la pédale : du moteur retenu au moteur qui pousse, à puissance constante
+    A.peser(M.charge, tr, w, e.interieur); A.peser(M.leve, tr, 1 - w, e.interieur);
+    A.mener(Math.max(tr, M.electrique ? 40 : M.ralenti * 0.25) * x * e.doppler, niv * dop * RENDU, t, tau);
+    A.reposer(t, 4); // moteur coupé, électrique arrêtée : les boucles ne tournent pas pour rien
+    if (m.souffle) { x = v / M.souffle.v; m.souffle.regler(M.souffle.gain * RENDU * Math.pow(Math.min(1.4, x), 1.4) * (0.5 + 0.5 * e.interieur) * dop, 0.85 + 0.15 * Math.min(1.6, x), t, 0.1); }
+    x = e.interieur;
+    V.fPasse.vers(borne((x * (4500 + 3000 * c) + (1 - x) * 11000) / (1 + dist / 160), 300, 11000), t, 0.07, 0.02);
+    V.fAigu.vers(x * (3 * c - 10) + (1 - x) * (1.5 * c - 1.5), t, 0.07, 0.03);
+    V.fCorps.vers(3 * x, t, 0.07, 0.03);
+  }
 
   /* moteurs à explosion : les trois boucles tournent en phase, le fondu suit le régime */
   function majExplosion(g, f, e, tr, c, marche, dop, t) {
@@ -898,10 +1183,14 @@
       else if (V && o.marche === undefined) marche = lisse(0.004, 0.014, nb(V.charge, 1)) * (V.panne ? 0.7 : 1); // panne : plus rien n'arrive aux cylindres
       c = c < 0 ? n : Math.min(1, c);
       if (o.rapport !== undefined && o.rapport !== null && o.rapport !== g.rapport) {
-        if (g.rapport !== -99) { g.coupe = t; g.jouer('rapport', t, 0.35 + 0.25 * n, 1, 0); }
+        if (g.rapport !== -99) { g.coupe = t; if (!f.vrai) g.jouer('rapport', t, 0.35 + 0.25 * n, 1, 0); }
         g.rapport = o.rapport;
       }
       if (t - g.coupe < 0.12) c *= 0.15; // coupure d'allumage au passage du rapport
+      if (t < g.prend) marche = 0;       // le démarreur tourne encore
+    }
+    if (f && f.vrai) majEnregistre(g, f, E, tr, c, marche, dop, t, dist, v);
+    else if (f) {
       // un moteur n'est jamais parfaitement rond, surtout au ralenti
       x = 1 + (Math.sin(t * 5.3) + Math.sin(t * 8.9 + 1) * 0.7 + Math.sin(t * 2.17 + 2)) * (0.0012 + 0.0045 * (1 - n) * (f.genre === 'explosion' ? 1 : 0.15));
       tr *= x;
@@ -987,7 +1276,7 @@
       C.pan = g.ctx.createStereoPanner ? g.ctx.createStereoPanner() : null;
       C.filtre = g.ctx.createBiquadFilter(); C.filtre.type = 'lowpass'; C.filtre.frequency.value = 2400;
       if (C.pan) { C.filtre.connect(C.pan); C.pan.connect(g.mix); } else C.filtre.connect(g.mix);
-      C.autre = new Couche(g, 'a4-mi', C.filtre); C.souffle = new Couche(g, 'route', C.filtre); g.liste.push(C.autre, C.souffle);
+      C.autre = new Couche(g, 'a4-mi', C.filtre); C.souffle = new Couche(g, 'route', C.filtre); g.liste.push(C.autre, C.souffle); C.vrai = null;
       /* le tunnel : un écho court et clair, fabriqué une fois */
       try {
         n = Math.round(g.ctx.sampleRate * 1.5); x = g.ctx.createBuffer(2, n, g.ctx.sampleRate);
@@ -1004,33 +1293,93 @@
     C.gerbe.regler(sol * nb(a.eau, 0) * Math.pow(u, 1.3) * (0.62 - 0.25 * e), 0.7 + 0.4 * u, t, 0.1);
     g.air.pluie.regler(nb(a.toit, 0) * (e > 0.5 ? 0.16 : 0.3), 1, t, 0.3); C.toit.regler(nb(a.toit, 0) * e * 0.62, 0.95 + 0.06 * Math.sin(t * 0.7), t, 0.3);
     x = a.autre;
-    if (x && x.distance < 70) {
+    if (!C.vrai && x && x.distance < 70 && aCle(PAQUETS, 'circulation') && PAQUETS.circulation.autre) try { voisine(g, C, PAQUETS.circulation); } catch (z3) { PAQUETS.circulation.autre = null; } // refusée par le téléphone : la voiture calculée
+    if (C.vrai) { if (C.autre.src) C.autre.regler(0, 1, t, 0.2); if (C.souffle.src) C.souffle.regler(0, 1, t, 0.2); majVoisine(C, x && x.distance < 70 ? x : null, e, t); }
+    else if (x && x.distance < 70) {
       y = 1 / (1 + x.distance * x.distance / 90); C.autre.regler(0.55 * y * (0.45 + 0.55 * nb(x.charge, 0.4)) * (1 - 0.5 * e), borne(nb(x.tours, 1800) / 2300, 0.3, 2.4), t, 0.07);
       C.souffle.regler(0.5 * y * Math.min(1, nb(x.vitesse, 0) / 16) * (1 - 0.45 * e), 0.9, t, 0.07);
       if (C.pan) C.pan.pan.setTargetAtTime(borne(nb(x.pan, 0), -1, 1), t, 0.08);
     } else { C.autre.regler(0, 1, t, 0.2); C.souffle.regler(0, 1, t, 0.2); }
     if (C.echo) {
       y = nb(a.tunnel, 0);
-      if (y > 0.02 && !C.branche) { C.branche = true; g.lpMot.connect(C.echo); g.lpAir.connect(C.echo); } else if (y <= 0.02 && C.branche && C.fEcho.v < 0.003) { C.branche = false; try { g.lpMot.disconnect(C.echo); g.lpAir.disconnect(C.echo); } catch (z2) { /* déjà fait */ } }
+      if (y > 0.02 && !C.branche) { C.branche = true; g.lpMot.connect(C.echo); g.lpAir.connect(C.echo); if (g.cab) g.cab.passe.connect(C.echo); } else if (y <= 0.02 && C.branche && C.fEcho.v < 0.003) { C.branche = false; try { g.lpMot.disconnect(C.echo); g.lpAir.disconnect(C.echo); if (g.cab) g.cab.passe.disconnect(C.echo); } catch (z2) { /* déjà fait */ } }
       C.fEcho.vers(y * (0.85 - 0.45 * e), t, 0.18, 0.01);
     }
   };
 
-  /* un bruitage : une source et son niveau, qui se débranchent tout seuls */
+  /* la voiture d'à côté, enregistrée du bord de la route : son moteur, et l'air qu'elle déplace */
+  function voisine(g, C, P) {
+    var A = P.autre, q = C.vrai = { A: A, a: new Attelage(g, P, A.brins, C.filtre), passe: A.roulement ? new Brin(g, P, A.roulement, C.filtre) : null, f: new Reglage(C.filtre.frequency, 5000) };
+    g.liste = g.liste.concat(q.a.l, q.passe ? [q.passe] : []);
+  }
+  function majVoisine(C, x, e, t) {
+    var q = C.vrai, A = q.A, y = 0, d, v;
+    if (!x) { q.a.mener(1500, 0, t, 0.2); q.a.reposer(t, 2.5); if (q.passe) q.passe.regler(0, 1, t, 0.2); return; }
+    d = x.distance; v = nb(x.vitesse, 0); y = RENDU * (1 - 0.5 * e) / (1 + d * d / 90);
+    q.a.peser(A.piste, nb(x.tours, 1800), 1, 0);
+    q.a.mener(Math.max(500, nb(x.tours, 1800)) * borne(nb(x.doppler, 1), 0.8, 1.25), y * (0.45 + 0.55 * nb(x.charge, 0.4)), t, 0.07);
+    if (q.passe) q.passe.regler(A.roulement.gain * y * Math.min(1.5, Math.pow(v / A.roulement.v, 1.3)), 0.8 + 0.2 * Math.min(1.8, v / A.roulement.v), t, 0.07);
+    q.f.vers(borne(9000 / (1 + d / 9) * (1 - 0.45 * e), 700, 9000), t, 0.08, 0.03); // l'aigu se perd avec la distance, et derrière la vitre
+    if (C.pan) C.pan.pan.setTargetAtTime(borne(nb(x.pan, 0), -1, 1), t, 0.08);
+  }
+
+  /* un enregistrement du moteur lui-même (démarrage, arrêt) suit le chemin des boucles : même cabine, même échelle de niveau.
+     « lance » : quand les cylindres prennent ; « prise » : quand la boucle du ralenti peut entrer. « court » : le démarreur ne tourne que ce
+     temps-là avant que le moteur prenne */
+  function duMoteur(g, nom, t, dedans, court) {
+    var P = porteur(g.fiche.sons, nom), e, b, v, prise = 0, lance = 0, saut = 0;
+    if (!P) return null;
+    e = variante(P.bruits[nom], g.alea);
+    try { b = tamponVrai(g.ctx, P, e); } catch (x) { delete P.bruits[nom]; return null; }
+    if (nom === 'demarrage') {
+      prise = e.prise >= 0 && e.prise < b.duration ? e.prise : Math.max(0, b.duration - 0.35);
+      lance = e.lance >= 0 && e.lance < prise ? e.lance : prise;
+      if (court > 0 && lance > court) { saut = lance - court; lance = court; prise -= saut; }
+    }
+    v = g.emettre(b, t, e.gain * RENDU * (1 + dedans * (e.dedans - 1)), 1, 0, g.cab.corps, saut);
+    v.prise = t + prise; v.lance = t + lance; v.fondu = e.fondu; v.court = court > 0;
+    return v;
+  }
+  /* le démarreur, puis le moteur qui prend : la boucle du ralenti entre pendant que l'enregistrement s'éteint.
+     t : maintenant, le moteur se tait ; le démarreur part « delai » plus tard. Rend le temps, en secondes, avant que le moteur tourne (0 : rien à attendre) */
+  Graphe.prototype.demarrer = function (t, delai, volume, dedans, court) {
+    var g = this, f = g.fiche, m = g.m, v = null, s;
+    if (!f || !m) return 0;
+    if (f.genre === 'electrique' || f.vrai && f.vrai.moteur.electrique) { // une électrique n'a pas de démarreur : un petit bruit de mise en route si on l'a enregistré, ou rien
+      if (porteur(f.sons, 'demarrage')) g.jouer('demarrage', t + delai, volume, 1, 0);
+      return 0;
+    }
+    if (f.vrai) v = duMoteur(g, 'demarrage', t + delai, dedans, court);
+    if (!v) { g.jouer('demarrage', t + delai, volume, 1, 0); g.prend = t + delai + 0.25; return delai + 0.25; } // le bruit calculé : le moteur s'y devine dès les premiers coups de démarreur
+    if (m.dem) taireDemarreur(m, t);
+    s = m.sortie.gain; s.cancelScheduledValues(t);
+    if (m.tourne) s.setTargetAtTime(0, t, 0.02); else s.setValueAtTime(0, t);
+    s.setTargetAtTime(1, v.prise, v.fondu / 3);
+    m.dem = v; m.prise = v.prise;
+    return v.prise - t;
+  };
+
+  /* un bruitage : l'enregistrement de la voiture s'il existe, sinon le calcul */
   Graphe.prototype.jouer = function (nom, t, volume, hauteur, pan) {
-    var g = this, ctx = g.ctx, b = tamponAudio(ctx, nom, true), P = g.ponctuels, v, i;
-    if (!b) return false;
+    var g = this, P = porteur(g.fiche && g.fiche.sons, nom), e, b = null;
+    if (P) { e = variante(P.bruits[nom], g.alea); try { b = tamponVrai(g.ctx, P, e); volume *= e.gain * RENDU_BRUIT; } catch (x) { delete P.bruits[nom]; } }
+    if (!b) b = tamponAudio(g.ctx, nom, true);
+    return b ? g.emettre(b, t, volume, hauteur, pan, g.dedans, 0) : false;
+  };
+  /* une source et son niveau, qui se débranchent tout seuls */
+  Graphe.prototype.emettre = function (b, t, volume, hauteur, pan, dest, saut) {
+    var g = this, ctx = g.ctx, P = g.ponctuels, v, i;
     if (!g.differe) {
       for (i = P.length - 1; i >= 0; i--) if (P[i].fin < t) { P[i].gain.disconnect(); P.splice(i, 1); }
       if (P.length >= 8) { v = P.shift(); v.gain.gain.setTargetAtTime(0, t, 0.02); try { v.src.stop(t + 0.15); } catch (e) {} }
     }
     v = { src: ctx.createBufferSource(), gain: ctx.createGain(), fin: t + b.duration / hauteur + 0.1 };
-    v.src.buffer = b; v.src.playbackRate.value = hauteur; v.gain.gain.value = volume;
+    v.src.buffer = b; v.src.playbackRate.value = hauteur; v.gain.gain.value = saut ? 0 : volume;
     v.src.connect(v.gain);
-    if (pan && ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = borne(pan, -1, 1); v.gain.connect(p); p.connect(g.dedans); } else v.gain.connect(g.dedans);
-    v.src.start(t);
+    if (pan && ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = borne(pan, -1, 1); v.gain.connect(p); p.connect(dest); } else v.gain.connect(dest);
+    if (saut) { v.src.start(t, saut); v.gain.gain.setTargetAtTime(volume, t, 0.012); } else v.src.start(t);
     P.push(v); g.crees += 2;
-    return true;
+    return v;
   };
 
   Graphe.prototype.sources = function () {
@@ -1079,10 +1428,17 @@
     }
   }
   var auSec = false;      // voiture : une mission sans pluie ne prépare ni l'averse ni le tonnerre (3 Mo de boucles)
-  function preparer(type, sec) {
+  /* ce que les vrais sons remplacent ne se calcule plus : ni le temps, ni la mémoire du téléphone */
+  function remplace(f, n) {
+    if (n === 'a4-mi') return aCle(PAQUETS, 'circulation') && !!PAQUETS.circulation.autre && f.boucles.indexOf(n) < 0; // la voiture d'à côté
+    if (n === 'demarrage' && (f.genre === 'electrique' || f.vrai && f.vrai.moteur.electrique)) return true; // une électrique n'a pas de démarreur
+    return !!porteur(f.sons, n);
+  }
+  var ATTENDUS = /^(a4-mi|petarade|demarrage|clignotant|clignotant-fin)$/;       // options.attendu : les vrais sons sont en route, on ne calcule pas encore ce qu'ils remplacent
+  function preparer(type, sec, options) {
     if (sec !== undefined) auSec = !!sec;
-    var f = fiche(type || null);
-    if (/^auto|^electrique$/.test(String(type))) { demander(bouclesDe(f).concat(COMMUNES, VOITURE, ['rapport', 'herbe', 'pluie', 'crisse', 'crissement', 'choc', 'declic', 'bip', 'etape', 'anneau', 'reussite', 'echec', 'radio', 'radio-fin', 'tonnerre', 'demarrage']).filter(function (n) { return !auSec || !/^(pluie|toit|gerbe|balai|tonnerre)$/.test(n); })); return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); }); }
+    var f = fiche(type || null, options), plusTard = options && options.attendu;
+    if (/^auto|^electrique$/.test(String(type))) { demander((plusTard ? [] : bouclesDe(f)).concat(COMMUNES, VOITURE, ['rapport', 'herbe', 'pluie', 'crisse', 'crissement', 'choc', 'declic', 'bip', 'etape', 'anneau', 'reussite', 'echec', 'radio', 'radio-fin', 'tonnerre', 'demarrage']).filter(function (n) { return (!auSec || !/^(pluie|toit|gerbe|balai|tonnerre)$/.test(n)) && !remplace(f, n) && !(plusTard && ATTENDUS.test(n)); })); return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); }); }
     demander(bouclesDe(f).concat(COMMUNES, RARES));
     return new Promise(function (ok) { if (!file.length) ok(); else attentes.push(ok); });
   }
@@ -1165,7 +1521,7 @@
         try {
           choisi = fiche(type, options);
           if (mort || silence) return s;
-          if (/^auto|^electrique$/.test(String(type))) preparer(type); else demander(bouclesDe(choisi).concat(COMMUNES, RARES));
+          if (/^auto|^electrique$/.test(String(type))) preparer(type, undefined, options); else demander(bouclesDe(choisi).concat(COMMUNES, RARES));
           if (assurer()) g.moteur(choisi, g.ctx.currentTime);
         } catch (e) {}
         return s;
@@ -1178,14 +1534,22 @@
       jouer: function (nom, o) {
         try {
           if (mort || silence || !sonActif() || pause || !assurer() || g.ctx.state !== 'running') return false;
-          nom = nomBruitage(nom);
+          var vrai = porteur(choisi && choisi.sons, String(nom)) ? String(nom) : null;
+          nom = vrai || nomBruitage(nom);
           if (!nom) return false;
           // la position du train et des volets passe par maj() : le mouvement s'entend déjà, il ne manque que le levier
           if ((nom === 'train' && g.train >= 0) || (nom === 'volets' && g.volets >= 0)) return true;
           var v = 1, h = 1, pan = 0, delai = 0;
           if (o) { v = borne(nb(o.volume, 1), 0, 2); h = borne(nb(o.hauteur, nb(o.pitch, 1)), 0.25, 4); pan = nb(o.pan, 0); delai = borne(nb(o.delai, 0), 0, 5); }
-          return g.jouer(nom, g.ctx.currentTime + 0.003 + delai, v * 0.8, h * (1 + (Math.random() - 0.5) * 0.03), pan);
+          return !!g.jouer(nom, g.ctx.currentTime + 0.003 + delai, v * 0.8, h * (1 + (Math.random() - 0.5) * 0.03), pan);
         } catch (e) { return false; }
+      },
+      /* le contact, le démarreur, le moteur qui prend ; rend le temps (s) avant qu'il tourne, 0 si l'on n'entend rien */
+      demarrer: function (o) {
+        try {
+          if (mort || silence || !sonActif() || pause || !assurer() || g.ctx.state !== 'running') return 0;
+          return g.demarrer(g.ctx.currentTime + 0.003, borne(nb(o && o.delai, 0), 0, 5), borne(nb(o && o.volume, 1), 0, 2) * 0.8, part(o && o.interieur, 1), nb(o && o.court, 0));
+        } catch (e) { return 0; }
       },
       dire: function (texte, o) { return !mort && !pause && dire(texte, o); },
       pause: function (oui) {
@@ -1208,7 +1572,7 @@
         }
         if (gg) {
           try { gg.volume.gain.setTargetAtTime(0, gg.ctx.currentTime, 0.03); } catch (e) {}
-          setTimeout(function () { try { gg.fermer(); } catch (e) {} }, 200);
+          setTimeout(function () { try { gg.fermer(); } catch (e) {} gg = null; }, 200); // le minuteur du dessous partage ces variables : sans cela, il tiendrait tout ce son une minute et demie
         }
         g = null;
         if (!vivants.length && navigateur()) {
@@ -1216,10 +1580,12 @@
           // les boucles servent à la partie suivante ; sans nouvelle partie, on rend la mémoire
           setTimeout(function () { if (!vivants.length) { tamponsAudio = {}; tables = {}; bruits = {}; } }, 90000);
         }
+        if (navigateur() && Object.keys(PAQUETS).length) oublierPlusTard(); // les vrais sons aussi, même si un avion a pris l'air entre-temps
       },
+      vrais: function () { return !mort && choisi && choisi.sons ? choisi.sons.id : ''; }, // la voiture dont on joue les enregistrements
       /* petits plus, pour les tests et l'intégration */
       stats: function () {
-        return { actif: !!g && branche && !pause, contexte: g ? g.ctx.state : 'absent', sources: g ? g.sources() : 0,
+        return { actif: !!g && branche && !pause, contexte: g ? g.ctx.state : 'absent', sources: g ? g.sources() : 0, vrai: !!(g && g.fiche && g.fiche.vrai),
           noeuds: g ? g.fixes + g.sources() * 2 + (g.m ? 1 : 0) + g.ponctuels.length * 2 : 0, crees: g ? g.crees : 0, preparation: file.length };
       },
       ecarter: function (oui) { if (g) { g.parle = !!oui; g.fMix.vers(oui ? MELANGE * 0.45 : MELANGE, g.ctx.currentTime, 0.12, 0); } } // le moteur s'efface pendant qu'on parle
@@ -1290,7 +1656,9 @@
   /* ================================================================
    * 8. Rendu hors ligne (analyse et tests) : le même graphe
    *    scenario = { moteur, options, etat: objet ou function (t) → etat,
-   *                 sons: [{t, nom, volume, hauteur, pan}], volume, pas }
+   *                 sons: [{t, nom, volume, hauteur, pan}], volume, pas,
+   *                 demarrer: seconde du coup de démarreur (rien avant), interieur: 0 ou 1 pour lui,
+   *                 repart: seconde où il redémarre après s'être arrêté, graine: hasard des variantes }
    * ================================================================ */
   function rendre(scenario, secondes) {
     var C = root.OfflineAudioContext || root.webkitOfflineAudioContext, sc = scenario || {};
@@ -1298,9 +1666,11 @@
     if (!C) return Promise.resolve(null);
     try {
       var fe = sc.fe || 44100, ctx = new C(2, Math.ceil(fe * secondes), fe), g = new Graphe(ctx, nb(sc.volume, 1), true), t, pas = sc.pas || 1 / 60, i, l = sc.sons || [], n;
+      g.alea = hasard(nb(sc.graine, 1));
       if (sc.moteur) g.moteur(fiche(sc.moteur, sc.options), 0);
-      for (i = 0; i < l.length; i++) { n = nomBruitage(l[i].nom); if (n) g.jouer(n, l[i].t || 0, nb(l[i].volume, 1) * 0.8, nb(l[i].hauteur, 1), nb(l[i].pan, 0)); }
-      if (sc.etat) for (t = 0; t < secondes; t += pas) g.maj(typeof sc.etat === 'function' ? sc.etat(t) : sc.etat, t);
+      if (sc.demarrer !== undefined) g.demarrer(0, nb(sc.demarrer, 0), 0.56, part(sc.interieur, 1), 0);
+      for (i = 0; i < l.length; i++) { n = porteur(g.fiche && g.fiche.sons, l[i].nom) ? l[i].nom : nomBruitage(l[i].nom); if (n) g.jouer(n, l[i].t || 0, nb(l[i].volume, 1) * 0.8, nb(l[i].hauteur, 1), nb(l[i].pan, 0)); }
+      if (sc.etat) for (t = 0; t < secondes; t += pas) { if (sc.repart !== undefined && t >= sc.repart && t < sc.repart + pas) g.demarrer(t, 0, 0.48, part(sc.interieur, 1), 0.45); g.maj(typeof sc.etat === 'function' ? sc.etat(t) : sc.etat, t); }
       return new Promise(function (ok, ko) {
         ctx.oncomplete = function (e) { ok(e.renderedBuffer); };
         var p = ctx.startRendering();
@@ -1310,7 +1680,7 @@
   }
 
   GG.sim.sons = {
-    creer: creer, rendre: rendre, preparer: preparer, table: table, dire: dire, taire: taire,
+    creer: creer, rendre: rendre, preparer: preparer, vrais: vrais, table: table, dire: dire, taire: taire,
     voix: function (oui) { // sans argument : la voix peut-elle parler ?
       if (oui !== undefined) { if (GG.reglages) GG.reglages.set('voixTour', !!oui); if (!oui) taire(); return !!oui; }
       try { return voixPossible() && reglage('voixTour', true) !== false && !!voixFrancaise(); } catch (e) { return false; }

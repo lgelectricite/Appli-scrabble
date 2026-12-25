@@ -12,7 +12,7 @@
  *   C.ouvrir(o + {progres, signal}) → Promise<d>          le nécessaire de Corniche seul ; ce qui est loin sur le trajet arrive pendant que l’on roule
  *        d = { index, reseau, relief32, mat (mat.json), matieres:{nom: image} (« enrobe », « enrobe-r », « facades »…),
  *              route (GG.sim.route déjà créée, si la pièce est là), parcours (celui de la mission, ou null), absents:[fichiers facultatifs non reçus],
- *              lire(chemin, 'bin'|'image'|'json') → Promise     « sol/7_5.webp », ou un nom de voitures/ : « pitchoun-poste.bin »
+ *              lire(chemin, 'bin'|'image'|'json'|'paquet') → Promise     « sol/7_5.webp », ou un nom de voitures/ : « pitchoun-poste.bin » ; « paquet » : déplié, hors du fil principal
  *              image(chemin) → Promise        raccourci de lire(chemin, 'image')
  *              secteur('c_r') → Promise<{ s, b }>       paquets dépliés, hors du fil principal si possible (b : null s’il n’y a rien à poser) }
  *   C.auCalme(ms)                 à appeler une fois la partie lancée : un fichier à la fois, le trajet et ses alentours, puis toute la côte si le joueur l’a permis (o.toute) ; C.auCalme(-1) l’arrête
@@ -42,6 +42,7 @@
   var DEVANT = 500;                       // m : le jeu cherche ses secteurs autour d’un point pris devant la voiture (T.maj, voiture-jeu.js)
   var MUSIQUE = { 'airport-lounge': 1385172, 'bossa-antigua': 1392498 };                 // octets : les morceaux du menu (ambiance « azur » de js/sfx.js)
   var INDEX = 'corniche.json';
+  var PATIENCE = 10000;                   // ms laissées aux bruits enregistrés (…-sons.bin) une fois tout le reste arrivé
   var INUTILES = ['mat/arbres-n.webp'];   // livré avec les données, lu par aucune pièce : ni téléchargé, ni compté
 
   var M = null, calme = null, urgents = 0, ouvrierP = null, attentes = {}, numero = 0;
@@ -258,6 +259,7 @@
     });
   }
   function facultatif(c) { return c.indexOf('voitures/') === 0; }        // sans elle, la pièce des voitures a son repli : on roule quand même
+  function bruits(c) { return /^voitures\/.+-sons\.bin$/.test(c); }
   function parties(idx, cle) {
     return ['s/' + cle + '.bin', 'b/' + cle + '.bin'].filter(function (c) { return idx.fichiers[c]; });
   }
@@ -359,7 +361,8 @@
       return rayon().then(function (deja) {
         return moteurSiLa(idx, deja).then(function (mt) {
           var b = besoins(idx, trace(idx, o, mt && mt.route).points), l = commun(idx, o.voiture || (o.mission && o.mission.voiture) || AUTOS[0]).concat(b.depart);
-          var c = { octets: total(idx, l), manquants: total(idx, manque(idx, l, deja)) }, loin = total(idx, manque(idx, b.chemin, deja));
+          // sans réseau, ce dont on peut se passer ne se réclame pas : une route entière sur le téléphone se prend tout de suite
+          var c = { octets: total(idx, l), manquants: total(idx, manque(idx, horsLigne() ? l.filter(function (n) { return !facultatif(n); }) : l, deja)) }, loin = total(idx, manque(idx, b.chemin, deja));
           return { octets: socle.octets + c.octets, manquants: socle.manquants + c.manquants, socle: { octets: socle.octets, manquants: socle.manquants }, corniche: c,
             chemin: loin, enRoute: loin + total(idx, manque(idx, b.suite, deja)), suite: total(idx, manque(idx, Object.keys(idx.fichiers), deja)) - c.manquants, musique: x[2], estime: !(mt && mt.route) };
         });
@@ -390,6 +393,17 @@
     function avec(idx, tel) {
       var absents = [], l1 = commun(idx, voiture), manquants = 0, premier = 0, mt, b, tr, deja, coupe;
       function barre(recu) { donc(coupe * Math.min(1, (premier + recu) / Math.max(1, manquants)), manquants ? 'La route se télécharge…' : 'On déplie la carte…', manquants ? { octets: Math.min(premier + recu, manquants), total: manquants } : undefined); }
+      /* les bruits enregistrés ne retiennent personne : le reste là, ils ont encore PATIENCE pour finir ; ensuite on part sans eux. Ils se rangent en
+         arrivant, et la voiture les prend en roulant (voiture-jeu.js) */
+      function avecBruits(l) {
+        var s = l.filter(bruits), recu = [0, 0], la = {}, parti = false, tard;
+        function o(i) { return { signal: signal, facultatif: facultatif, absents: absents, surUn: function (c) { la[c] = true; }, surOctets: function (n) { recu[i] = n; if (!parti) barre(recu[0] + recu[1]); } }; }
+        if (!s.length) return lot(idx, l, 4, o(0));
+        tard = lot(idx, s, 2, o(1)); tard.catch(rien);
+        return lot(idx, l.filter(function (c) { return !bruits(c); }), 3, o(0)).then(function () {
+          return Promise.race([tard, new Promise(function (oui) { setTimeout(oui, PATIENCE); })]);
+        }).then(function () { parti = true; s.forEach(function (c) { if (!la[c] && absents.indexOf(c) === -1) absents.push(c); }); });
+      }
       return rayon().then(function (r) {
         deja = r;
         // en premier le réseau routier : lui seul dit exactement ce qu’il faut d’autre. En attendant, le poids est estimé
@@ -408,7 +422,7 @@
         if (!l.length) coupe = Math.min(coupe, 0.3);
         if (!l.length) return null;
         if (tel) { l = l.filter(function (c) { return !facultatif(c); }); if (l.length) throw manqueReseau(total(idx, l)); return null; }
-        return lot(idx, l, 4, { signal: signal, surOctets: barre, facultatif: facultatif, absents: absents });
+        return avecBruits(l);
       }).then(function () {
         var noms = l1.filter(function (c) { return /^mat\/.+\.webp$/.test(c); }), res = {}, faits = 0, i = 0;
         verifieArret(signal);
@@ -448,7 +462,7 @@
     function nomme(f) { return idx.fichiers[f] ? f : 'voitures/' + f; }
     var d = {
       index: idx, reseau: mt.reseau, route: mt.route, relief32: relief32, mat: mat, matieres: matieres, parcours: parcours, absents: [],
-      lire: function (chemin, genre) { return presse(lu(idx, nomme(chemin), genre === 'image' ? 'image' : genre === 'json' ? 'json' : 'bin')); },
+      lire: function (chemin, genre) { return presse(lu(idx, nomme(chemin), genre === 'image' || genre === 'json' || genre === 'paquet' ? genre : 'bin')); },        // « paquet » : déplié hors du fil principal
       image: function (chemin) { return d.lire(chemin, 'image'); },
       secteur: function (cle) {
         if (M.secteurs[cle]) return M.secteurs[cle];
@@ -548,6 +562,7 @@
   }
 
   var chargeVoiture = {
+    _patience: function (ms) { PATIENCE = ms; },          // pour les essais
     // tant que l’un des deux dure, l’appli ne se recharge pas pour changer de version
     jeu: function (o) { return ch().tenir(jeu(o)); }, toutGarder: function (o) { return ch().tenir(toutGarder(o)); },
     plein: function () { return M.plein || !!(ch().plein && ch().plein()); },
