@@ -1663,7 +1663,7 @@
       if (objPage < 0) { objPage = prendre(); if (objPage < 0) return; }
       nObj = 0; plagesO.length = 0; mqQui.fill(-1);            // l’herbe leur laisse la place
       for (i = 0; i < L.length; i++) {
-        q = L[i]; if (q.genre === 'forme') { if (nObj < PAGE) ecrireRoche(objPage * PAGE + nObj++, q, true); continue; }
+        q = L[i]; if (q.noye) continue; if (q.genre === 'forme') { if (nObj < PAGE) ecrireRoche(objPage * PAGE + nObj++, q, true); continue; }
         o = { gx: q.x - X0, gz: q.z - Z0, y: q.y, cos: Math.cos((q.cap || 0) * RAD), sin: Math.sin((q.cap || 0) * RAD), a: q.a, b: q.b, c: q.c, nature: q.nature, couche: coucheObjet(q.nature === undefined ? 11 : q.nature), alea: hasard(q.x - X0, q.z - Z0, 11), sol: coucheDe(natureA(q.x - X0, q.z - Z0)) };
         deb = b.x.length;
         if (q.genre === 'rondin') rondin(b, o); else if (q.genre === 'dome') dome(b, o); else if (q.genre === 'rampe') rampe(b, o);

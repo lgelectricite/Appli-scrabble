@@ -336,6 +336,7 @@ verticale au départ ; `ejecte`, vitesse du véhicule. `roue` : 0 à 3 quand une
 - Face de rocher, mur ou tronc plus haut que les roues : on s’arrête net, jamais catapulté (moins de 40 cm à 60 km/h) ; c’est la violence du choc qui éjecte, pas la nature de l’obstacle.
 - À plat et au sec, gaz à fond, personne ne s’enterre. Arrêté dans les pierres ou garé en pente, rien ne bouge. Deux quads de face à 20 km/h se repoussent, pilotes en selle.
 - Assisté, le pouce enfoncé du départ à l’arrivée : il reste sur la piste, ralentit avant une marche ou un passage défoncé, et finit à 20 km/h environ au bout de celle qui ne mène nulle part.
+- Assisté, guidon à fond dans une côte de 20° : un quart de tour en moins de 7,5 m. Trois vraies épingles en pente, le pouce enfoncé : 1,5 à 3 m de l’axe au plus, en moyenne des quads.
 - Même résultat à 30, 60 ou 120 images par seconde ; mêmes ordres, même trajectoire. Moins de 0,6 ms de calcul par image pour un véhicule.
 
 ### 5.4 Aides (`aider`)
@@ -352,7 +353,7 @@ Demander l’autre sens en roulant (`arriere`), c’est d’abord freiner.
 Le mode de transmission et la gamme restent **toujours** au joueur ; en assisté, une phrase et un bouton qui bat les conseillent au bon moment : `v.conseil` vaut `null`, `'4rm'`,
 `'bloque'`, `'L'`, `'H'`, `'2rm'`, `'treuil'`, `'balancer'` (gaz une seconde en avant, une seconde en arrière), `'recule'` (prendre de l’élan) ou `'pousser'` (planté sans treuil :
 bouton qui tient `pousser`, avec un filet de gaz) ; il dure trois secondes au moins, sauf s’il est suivi. La partie tait ceux de la boîte et des ponts en trial, avec une machine au bout du câble,
-et quand la consigne du moment en parle déjà.
+et quand la consigne du moment en parle déjà ; à l’école, quand la consigne nomme la touche, `balancer`, `recule` et `treuil` se taisent aussi, et « Repartir » attend douze secondes.
 
 `pas` avance par sous-pas fixes et garde le reste ; les champs publiés (`v.x`, `v.q`, roues) sont interpolés entre les deux derniers sous-pas : l’image ne tremble pas,
 quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`, ses objets sont réutilisés.
@@ -662,9 +663,9 @@ C.reposer()   (la carte se ferme : rend ses images)     C.detruire()
 manquent : modifier l’objet, puis rappeler `dessiner`. Courbes tous les 10 m, une sur cinq grasse et cotée ; les chevrons pointent vers le haut de la côte.
 `franchir` = la liste d’une sortie libre `[{nom, x, z, r, fait}]`, relue à chaque dessin : un losange par franchissement, creux à faire, plein réussi, et leur compte au-dessus de l’échelle. Celui où
 est `cible` est cerclé et nommé. Le nom des autres paraît quand le doigt approche ; le lever choisit, glisser y renonce ; `deja` : la flèche y mène déjà, le toucher de nouveau l’éteint.
-`autres` = `[{x, z, cap, nom, couleur}]`, les amis : une pointe à la teinte de chacun, son nom dessous ; serrés, les noms se rangent en colonne à côté du groupe ; hors de la vue,
+`autres` = `[{x, z, cap, nom, couleur}]`, les amis : une pointe à la teinte de chacun, son nom dessous, sur un petit fond clair ; serrés, les noms se rangent en colonne à côté du groupe ; hors de la vue,
 une pastille au bord, avec son nom et sa distance (le dessin pose alors sur l’élément `bord`, `bx`, `bz` : l’endroit du monde qui est sous elle). `montrer` cadre tout le monde d’abord, les franchissements ensuite.
-Donnée dans `portes` et sans `cap`, la même liste se montre de même (noms repris par leur rang, `NOMS` : à tenir dans l’ordre de la table du jeu).
+Donnée dans `portes` et sans `cap`, la même liste se montre de même (noms repris par leur rang : `NOMS`, mot pour mot ceux de `FRANCHIS`, dans le même ordre ; l’essai compare).
 De tout près (moins de 0,75 m par point), le relief est celui où l’on roule, à 50 cm. Essais : `tests/browser/test_quad_carte.js`.
 
 ### 7.3 La partie : `js/sim/quad-jeu.js` → `GG.sim.quadJeu` (`lancer(o)`, § 8.1 ; `oublier()` rend le terrain gardé quatre minutes en réserve)
@@ -724,10 +725,14 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   Dans une épingle, on ne se double pas. Un contact se compte à qui l’a causé : à qui rattrape l’autre, ou se rabat sur lui ; un frôlement n’est rien, un rival qui nous pousse
   le dit (« ça ne compte pas »), et rester une seconde collé à son pare-chocs, c’est pousser.
 - Page fermée ou image coupée : `M.emporter()` rend un petit objet (JSON), `M.retrouver(o)` remet la mission où elle en était, sa charge comprise
-  (`null` : rien à garder ; le dépannage et les rivaux, eux, repartent du début).
+  (`null` : rien à garder ; le dépannage et les rivaux, eux, repartent du début). Seul en mission, la partie range à chaque porte `localStorage['gg-quad-mission']`, `{t (quand), m (id), a (aide), n (portes),
+  g (le petit objet)}` : une heure durant, l’accueil propose « Reprendre » ou « Oublier ». Effacé à l’arrivée, à « Quitter », à « Recommencer », ou si le parcours n’a plus autant de portes ; gardé quand
+  l’image se perd : si l’affichage refuse de revenir, un panneau le dit, avec « Réessayer » et « Revenir au menu ».
 - Une mission qui roule sur un pont le dit dans sa fiche, `pont: true` ; sinon ses portes se posent dessous. `verifier` le réclame.
 - À l’arrêt, un frein tenu passe la marche arrière (§ 5.4). Qui conduit par programme passe son ordre à `quadMissions.tenir(v, joueur)` juste avant `aider`.
-- Trois étoiles = trois objectifs montrés avant de partir ; la première est toujours « Mission accomplie ». Échec doux, reprise immédiate au dernier passage.
+- Trois étoiles = trois objectifs montrés avant de partir ; la première est toujours « Mission accomplie ». Échec doux, reprise immédiate au dernier passage. Une étoile perdue se dit une fois, et s’éteint
+  à la pause. « Temps d’or » : celui de la mission ; « À battre » : celui d’un autre joueur, en « Chacun son tour ».
+- L’eau d’une benne a un fond (`bac`) : une secousse en renverse, elle ne s’y vide plus toute seule en pente. Ce qui reste s’affiche en litres ; vide, `M.vide()` rend la phrase à montrer.
 - Sortie libre : terrain, véhicule, couleur, départ, heure, temps ; chronos avec fantôme ; « Chacun son tour » pour jouer à plusieurs sur un seul téléphone.
 - `localStorage['gg-quad']` : `{m:{id:{e:[0|1,0|1,0|1], s (réussites), t, n}}, chronos:{parcours:{t, v, f, q (qui), d:{véhicule:t}}}, reglages, libre, couleurs:{véhicule:'#rrggbb'}, chrono,
   tour (la manche en cours comprise, avec son parcours `c` et sa machine `v`), ouverts:{chapitre:1}, vus:{nom:1}, franchis:{carte:'0100…'}, sorties:n, km:n}`, toujours relu avec méfiance.
@@ -751,6 +756,7 @@ GG.sim.quadJeu.lancer({
   ensemble: E | null,                                                       « Rouler ensemble » (§ 8.3) : `libre` porte les réglages de la sortie, le reste se lit dans E
   sortie, epreuve, prochaine,                                               avec elle : le numéro de la sortie que l’on lance, son jeu ('course'…, même si l’hôte règle déjà la suivante), et prochaine() → « trial, La combe (Estérel) » | ''
   reglages, donnees (décor commun, par charge.js), paquets (par quad-charge.js), accord (inclinaison), fantome, qualite, echelleFixe, allegee,
+  garde (ce qu’a rendu `M.emporter()`), reprise (`garde.reprise` : où poser la machine), dejaEssaye (bool : ni carton, ni présentation),      pour reprendre une mission interrompue
   franchis ('0100…' : les endroits déjà franchis de ce terrain), connue (bool : déjà jouée, on part sans le carton des commandes),
   noter(res), regler(cle, valeur), surFin(res) })
 res = {mission, reussi, etoiles:[0|1,0|1,0|1], temps (s), penalites, distance (m), quitte:bool, stats:{vmax (km/h), air (s), tonneaux, chutes, treuil, patine (s)}, fantome,
@@ -851,9 +857,10 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,
   chacun valide ses portes et son temps, classement en direct. **Zone** : trial à tour de rôle, les autres regardent avec la caméra du spectateur ; le classement va au moins de pénalités, le temps départage. Au départ, chacun se pose à la case de son
   `casque` (0 à 5) : elle n’est qu’à lui, et la même sur tous les téléphones.
-- **Une arrivée se vérifie.** L’hôte n’admet qu’une porte toutes les 2 s, l’arrivée après la dernière seulement, et un temps qui colle à son chronomètre à 2 s près ; sinon, c’est le sien qui compte.
+- **Une arrivée se vérifie.** L’hôte n’admet qu’une porte toutes les 2 s, l’arrivée après la dernière seulement, et un temps qui colle à son chronomètre à 2 s près ; sinon, c’est le sien qui compte. En zone,
+  il compte depuis le départ de ce passage-là, même si l’on a perdu le réseau en route et qu’il est passé au suivant.
 - **Un téléphone dort.** Muet 12 s, il est dit absent (`la` faux) : personne ne l’attend plus de 20 s, sa place l’attend. Le même prénom sur une page neuve reprend sa place vide, sauf en pleine course ; la même
-  place ouverte sur deux écrans reste au dernier. L’hôte parti envoyer le code : l’invité patiente trois minutes. Un `souvenir` ne se rend qu’à une page : jamais à deux onglets à la fois.
+  place ouverte sur deux écrans reste au dernier. Coupé lui-même, et quatre secondes après son retour, l’hôte ne juge personne : ni absence, ni tour passé. L’hôte parti envoyer le code : l’invité patiente trois minutes. Un `souvenir` ne se rend qu’à une page : jamais à deux onglets à la fois.
 - L’hôte s’en va : les autres continuent leur balade, chacun de son côté. Coupure : on roule sans s’en apercevoir, on se retrouve au retour. Rien de ce qui vient du réseau n’est cru sur parole :
   nombres bornés, textes passés par `GG.esc`, tailles limitées ; un visiteur qui n’est pas une partie de Crampons est éconduit d’une phrase (`{t:'adieu', msg}`, comme le reste de l’appli).
 
@@ -865,7 +872,8 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **« Pause » n’arrête que ma machine** (`jeu().halte`) : l’image, les amis et mes nouvelles continuent, sans décompte au retour. Ce qu’elle montre vit aussi : les distances, et « À vous ! » si mon tour ou le feu
   vient pendant ce temps, même carte ouverte. Seul un téléphone verrouillé arrête l’écran ; au retour, la pause est là, et les amis.
 - **Un tout premier départ** passe par la prise en main de l’inclinaison pendant que les autres attendent (40 s au plus). Rien ne commence derrière cet écran : le feu, le tour, l’ami à regarder se rattrapent en le quittant.
-- **Le câble entre deux amis tire les deux bouts.** Celui qui n’est pas planté tient donc ses freins tout seul (« Assisté », « Normal ») ; un doigt sur les gaz les rend.
+- **Le câble entre deux amis tire les deux bouts.** Celui qui n’est pas planté tient donc ses freins tout seul (« Assisté », « Normal ») ; un doigt sur les gaz les rend. Suspendu moins de trois secondes par un trou du
+  réseau, il ne s’annonce pas. Un ami à moins de 3,5 m n’est pas « en panne » : il nous pousse.
 - **Percuté à l’arrêt par un ami**, on freine tout seul quatre dixièmes de seconde après le choc, sauf en « Réaliste » (`X.tient`) : on finit à 5 ou 10 m, au lieu de 15 à 30. Une poussée au pas ne le déclenche pas.
 - **Regarder un ami** (zone, et course une fois arrivé) : `K.film('spectateur', fiche)`, de côté, à six ou huit mètres. Un arbre peut passer devant ; elle ne se met jamais dans un buisson ou derrière un mur, monte
   si la vue est bouchée, et change de bord d’un coup, comme à la télévision.
@@ -874,7 +882,7 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
   pas depuis trente secondes, ou n’a plus de réseau.
 - **Une coupure se dit avec un prénom**, et le bon (`E.panne`) : la mienne, celle de l’hôte, celle d’un ami muet depuis six secondes ; jamais dans les quatre secondes qui suivent un retour. La course continue. L’arrivée
   franchie sans réseau compte : elle est au podium, « À confirmer quand Papi sera de retour », et l’hôte la lit en revenant (une arrivée se tient, comme les portes).
-- **L’hôte s’en va en course ou en zone**, même avant le feu : on finit son parcours seul, l’arrivée compte et le podium la montre. Pendant que je charge : la piste est à moi, et on me le dit.
+- **L’hôte s’en va en course ou en zone**, même avant le feu : on finit son parcours seul, l’arrivée compte et le podium la montre, avec les temps déjà faits, et eux seuls. Pendant que je charge : la piste est à moi, et on me le dit.
 - **Le podium** vit : qui roule encore, qui en est pour la suivante (« J’en suis ! »), et ce que l’hôte a réglé entre-temps (`prochaine`). S’il donne le départ, l’écran se referme et le salon enchaîne.
 - **Les mots.** D’un prénom on ne sait pas s’il est d’un garçon ou d’une fille : aucune phrase ne s’accorde (« fait la culbute », « est hors d’affaire ! ») ; `deNom` écrit « d’Hugo ». Un temps s’arrondit partout par `dix`
   (`dixieme` au salon) : au centième, comme l’hôte, puis au dixième ; l’arrivée, le podium et le salon disent donc le même.

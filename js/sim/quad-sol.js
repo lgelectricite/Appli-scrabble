@@ -2624,6 +2624,7 @@
       }
     }
     function ombrerObjet(t) {
+      if (t.noye) return;                                                     /* sous la vase : on ne le voit pas */
       var r = max(t.a, t.genre === 'rondin' ? 0 : t.c), p = 0.06 + 0.22 * min(1.2, r);
       if (t.genre === 'rondin') ombrer(t.x - X0, t.z - Z0, t.a / 2, t.b * 0.8, t._c, t._s, true, 0.10 + t.b, 0.62);
       else ombrer(t.x - X0, t.z - Z0, t.a * 0.47, t.c * 0.47, t._c, t._s, t.genre === 'bloc' || t.genre === 'rampe', p, 0.60);

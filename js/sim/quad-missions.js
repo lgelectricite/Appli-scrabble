@@ -219,7 +219,7 @@
     sol: { bourbiers: [{ x: 1881.5, z: 1169.1, r: 2.6, L: 9.6, cap: 146 }] },
     sansSecours: 3,
     ligne: [[1870, 1152], [1927, 1236]],
-    objets: [{ genre: 'rampe', p: [1883.9, 1172.7], cap: 146, a: 2.6, b: 0.42, c: 2.2, nature: 6, dy: -0.38 }],      /* noyée sous la vase, à la sortie : les deux côtés remontent ensemble */
+    objets: [{ genre: 'rampe', p: [1883.9, 1172.7], cap: 146, a: 2.6, b: 0.42, c: 2.2, nature: 6, dy: -0.38, noye: true }],      /* sous la vase, à la sortie, et l’on ne la voit pas : les deux côtés remontent ensemble */
     etapes: [
       { t: 'Vous voilà planté. Essayez d’en sortir aux gaz', attend: function (M, v, j) { return !!v.treuil || essaye(M, v, j, 2.2); } },
       { t: 'Touchez Treuil\u00a0: le câble va à l’arbre devant vous', attend: function (M, v) { return !!v.treuil; } },
@@ -839,7 +839,7 @@
       if (t.s !== undefined) { L.en(t.s < 0 ? L.long + t.s : t.s, o); c += o.cap; o.x += cos(o.cap * RAD) * nb(t.e, 0); o.z += sin(o.cap * RAD) * nb(t.e, 0); } else { o.x = S.x0 + t.p[0]; o.z = S.z0 + t.p[1]; }
       if (t.genre === 'table') { table(S, t, o.x, o.z, c, T); continue; }
       k = t.forme ? roche(S, t.forme) : -1;
-      T.push({ genre: t.forme ? (k < 0 ? 'dome' : 'forme') : t.genre, x: o.x, y: S.hauteur(o.x, o.z, L ? L.haut : undefined) + nb(t.dy, 0), z: o.z, cap: (c % 360 + 360) % 360, a: t.a, b: t.b, c: t.c, forme: k, nature: t.nature });
+      T.push({ genre: t.forme ? (k < 0 ? 'dome' : 'forme') : t.genre, x: o.x, y: S.hauteur(o.x, o.z, L ? L.haut : undefined) + nb(t.dy, 0), z: o.z, cap: (c % 360 + 360) % 360, a: t.a, b: t.b, c: t.c, forme: k, nature: t.nature, noye: t.noye });
     }
     for (i = 0; i < T.length; i++) poses.push(S.poser(T[i]));
     return T;

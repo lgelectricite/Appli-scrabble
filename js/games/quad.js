@@ -885,12 +885,12 @@
 
   /* la machine au mur du garage, à l’échelle : carreaux de 50 cm, et quelqu’un d’un mètre soixante-quinze debout derrière */
   function fosse(id, couleur) {
-    var m = COTES[id], q = MACHINES[id], s = '', x, x0 = m.l[0], x1 = m.l[1], g = id === 'tarasque' ? 8 : -140, c;
+    var m = COTES[id], q = MACHINES[id], s = '', x, x0 = m.l[0], x1 = m.l[1], g = id === 'tarasque' ? 8 : -136, c;
     for (x = -150; x <= 150; x += 50) s += 'M' + x + ' 0V-212';
     for (x = 50; x <= 200; x += 50) s += 'M-186 ' + (-x) + 'H186';
     c = 'M' + (x0 + 2) + ' 24V31H' + (x1 - 2) + 'V24';
     return '<svg class="qd-fosse-dessin" viewBox="-180 -208 360 246" aria-hidden="true"><path fill="#ece3cf" d="M-200-240h400V0h-400z"/><path d="' + s + '" stroke="#6b4a33" stroke-opacity=".2" fill="none"/>' +
-      '<g fill="#c9b995" transform="translate(' + g + ' 0)"><circle cy="-162" r="12.5"/><path d="M-8-146h16q15 2 16 17l2 42q0 6-5 6t-6-6l-3-32v30l-2 84q0 5-7 5t-8-5l-3-66-3 66q-1 5-8 5t-7-5l-2-84v-30l-3 32q-1 6-6 6t-5-6l2-42q1-15 16-17z"/></g><path d="M' + (g + (id === 'tarasque' ? -138 : 20)) + ' -174.5h' + (id === 'tarasque' ? 118 : 42) + '" stroke="#8a7350" stroke-width="1.6" stroke-dasharray="4 4"/><text x="' + (id === 'tarasque' ? -172 : g + 64) + '" y="' + (id === 'tarasque' ? -182 : -169) + '">1,75\u00a0m</text>' +
+      '<g fill="#c9b995" transform="translate(' + g + ' 0)"><circle cx="-8" cy="-162" r="12.5"/><path d="M-8-146h16q15 2 16 17l2 42q0 6-5 6t-6-6l-3-32v30l-2 84q0 5-7 5t-8-5l-3-66-3 66q-1 5-8 5t-7-5l-2-84v-30l-3 32q-1 6-6 6t-5-6l2-42q1-15 16-17z"/></g><path d="M' + (g + (id === 'tarasque' ? -138 : 20)) + ' -174.5h' + (id === 'tarasque' ? 118 : 42) + '" stroke="#8a7350" stroke-width="1.6" stroke-dasharray="4 4"/><text x="' + (id === 'tarasque' ? -172 : g + 64) + '" y="' + (id === 'tarasque' ? -182 : -169) + '">1,75\u00a0m</text>' +
       '<path fill="#bca986" d="M-200 0h400v60h-400z"/><path fill="#d3c3a0" d="M-200 0h400v3h-400z"/><g style="color:' + couleur + '"><use href="#qd-m-' + id + '"/></g><path d="' + c + '" fill="none" stroke="#3a2413" stroke-width="2"/><text class="cote" x="' + (x0 + x1) / 2 + '" y="23" text-anchor="middle">' + (q.long / 100).toFixed(2).replace('.', ',') + '\u00a0m</text></svg>';
   }
 
