@@ -349,11 +349,11 @@
   }
 
   /*
-   * Ce que le pilote porte en plus de son modèle, dans la même maille. L’index de chaque main, qui se pose sur le levier de frein : deux phalanges dessinées droites, le long de y, à l’origine ; les os 20 à 23 les mettent en place, 24 et 25 rentrent dans le poing celui du gant.
+   * Ce que le pilote porte en plus de son modèle, dans la même maille. Ses gants : le paquet n’a que le droit, dans deux finesses ; le gauche est son reflet. Sur un quad, le pouce droit est derrière la palette des gaz, et l’index se pose sur le levier de frein : ses trois phalanges suivent trois os de plus.
    * Et le harnais du buggy : des rubans tendus sur le blouson assis, ramenés à la pose du modèle. Par point, x, y, z (mm) et sa place le long du tronc (0 bassin, 100 lombes, 200 thorax), dont il suit les deux os voisins ;
    * un point par bord, dix pas de bretelle, sept de ventrale, puis quatre coins de boucle. C’est la moitié droite : la gauche est son reflet.
    */
-  var INDEX = { os: 20, poing: 0.096, l1: 0.044, l2: 0.038, y: [-0.008, 0.036, 0.052, 0.076], r: [0.0120, 0.0110, 0.0102, 0.0074], part: [0, 0.25, 0.75, 1] };
+  var INDEX = 20;                                              /* ses os : 20 à 22 à gauche, 23 à 25 à droite */
   var HARNAIS = [
     51, 605, 89, 200, 100, 605, 89, 200, 53, 649, 25, 200, 102, 647, 22, 200, 64, 713, -101, 200, 113, 696, -98, 200, 64, 666, -141, 200,
     113, 686, -155, 200, 63, 613, -204, 200, 112, 605, -180, 200, 59, 469, -199, 197, 108, 465, -208, 197, 53, 411, -211, 187, 102, 411, -210, 187,
@@ -361,18 +361,21 @@
     36, 180, -102, 59, 40, 215, -147, 59, 94, 177, -102, 80, 110, 213, -142, 80, 152, 177, -86, 97, 185, 213, -118, 97, 196, 171, -70, 102,
     212, 215, -77, 102, 220, 171, -29, 104, 214, 219, -17, 104, 215, 157, 80, 98, 215, 202, 93, 98, 211, 108, 178, 77, 200, 146, 199, 77,
     31, 189, -94, 60, 31, 230, -136, 60, 26, 199, -116, 60, 26, 231, -149, 60];
-  var DUR = 0, GANT = 1, TISSU = 2, SANGLE = 3;                /* la matière d’un sommet du pilote ; DUR : casque, bottes, boucles */
-  function accessoires() {                                     /* → V : sommets [place, normale, premier os, part du suivant, u, v, matière, métal] ; triangles des doigts, du harnais */
-    var V = [], D = [], H = [], T = D, k, i, j, a, y, l, q, n = f64(3), t = f64(3), w = f64(3), NUL = f64(3);
-    function mettre(p, os, part, u, v, mat, met) { V.push([p[0], p[1], p[2], n[0], n[1], n[2], os, part, u, v, mat, met]); return V.length - 1; }
+  var DUR = 0, TISSU = 2, SANGLE = 3;                          /* la matière d’un sommet du pilote ; DUR : casque, bottes, boucles, gants */
+  function accessoires(p, mec) {                               /* → V : sommets [place, normale, premier os, part du second, u, v, matière, métal, second os] ; triangles des gants (de près, puis en plus simple ; les mêmes, le pouce droit aux gaz), du harnais */
+    var V = [], D = [[], [], [], []], H = [], T = H, G = p.meta.gants, N = p.osG.length, M = G.pouce, A = p.meta.boite, k, i, j, a, b, c, l, q, n = f64(3), t = f64(3), w = f64(3), NUL = f64(3);
+    function mettre(p, os, part, u, v, mat, met, second) { V.push([p[0], p[1], p[2], n[0], n[1], n[2], os, part, u, v, mat, met, second || os + 1]); return V.length - 1; }
     function tri(a, b, c) { var A = V[a], B = V[b], C = V[c]; vmoins(t, B, A); vmoins(w, C, A); vect(t, t, w); if (t[0] * (A[3] + B[3] + C[3]) + t[1] * (A[4] + B[4] + C[4]) + t[2] * (A[5] + B[5] + C[5]) < 0) T.push(a, c, b); else T.push(a, b, c); }
     function carre(a, b, c, d) { tri(a, b, c); tri(a, c, d); }
-    for (k = 0; k < 2; k++) {                                  /* un doigt : cinq pans, et sur le dos la plaque cousue de ceux du gant */
-      for (l = V.length, i = 0; i < 4; i++) for (j = 0; j < 6; j++) { a = (j - 2.5) * 0.4 * PI; y = INDEX.y[i]; n[0] = sin(a); n[1] = 0; n[2] = -cos(a); mettre([INDEX.r[i] * n[0], y, INDEX.r[i] * n[2]], INDEX.os + 2 * k, INDEX.part[i], (1841 + 10 * sin(a / 2)) / 2048, (1795 - 32 * abs(y / INDEX.l1 - 1)) / 2048, GANT, 0); }
-      n[0] = n[2] = 0; n[1] = 1; q = mettre([0, INDEX.l1 + INDEX.l2, 0], INDEX.os + 2 * k, 1, 1841 / 2048, 1767 / 2048, GANT, 0);
-      for (i = 0; i < 4; i++) for (j = 0; j < 5; j++) { a = l + 6 * i + j; if (i < 3) carre(a, a + 1, a + 7, a + 6); else tri(a, a + 1, q); }
+    /* un sommet de gant : sa place sur la chaîne avant-bras, main, trois phalanges, en soixante-troisièmes. Les M derniers sont ceux du pouce : k vaut 0 pour la main gauche, 1 pour la droite, 2 pour le pouce droit aux gaz */
+    for (k = 0; k < 3; k++) for (i = k > 1 ? N - M : 0; i < N; i++) {
+      q = k > 1 ? 'P' : 'G'; l = k > 1 ? M : N; j = i - (k > 1 ? N - M : 0); for (a = 0; a < 3; a++) w[a] = A[0][a] + (A[1][a] - A[0][a]) * p['pos' + q][j + a * l] / 65535;
+      a = (p['nor' + q][j] - 128) / 127; b = (p['nor' + q][j + l] - 128) / 127; n[2] = 1 - abs(a) - abs(b); c = max(-n[2], 0); n[0] = a + (a >= 0 ? -c : c); n[1] = b + (b >= 0 ? -c : c); if (!k) { w[0] = -w[0]; n[0] = -n[0]; }
+      c = p.osG[i] / 63; b = min(floor(c), 3); q = INDEX + (k ? 1 : -2); l = k ? mec.rang.mainD : mec.rang.mainG; mettre(w, b > 1 ? q + b : l + b - 1, c - b, p.uvG[i] / 65535, p.uvG[i + N] / 65535, p.livG[i] ? 255 - DUR : DUR, 0, b === 1 ? q + 2 : 0);
     }
-    T = H;
+    for (i = 0; i < p.ixG.length; i += 3) {
+      q = i < 3 * G.triangles[0] ? 0 : 1; a = p.ixG[i]; b = p.ixG[i + 1]; c = p.ixG[i + 2]; for (k = q; k < 4; k += 2) { l = k > 1 ? M : 0; D[k].push(a, c, b, N + a + (a < N - M ? 0 : l), N + b + (b < N - M ? 0 : l), N + c + (c < N - M ? 0 : l)); }
+    }
     function bord(i, s) { return [s * HARNAIS[4 * i] / 1000, HARNAIS[4 * i + 1] / 1000, HARNAIS[4 * i + 2] / 1000]; }
     function milieu(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
     function ruban(c, d, s, y, z) {                            /* d pas à partir du point c ; (y, z) : le milieu du corps, que son envers regarde. u : sa longueur en doubles mètres ; v : d’un bord à l’autre */
@@ -388,18 +391,16 @@
       a = milieu(milieu(c[0], c[2]), milieu(c[1], c[3])); vmoins(t, a, milieu(milieu(bord(34, 1), bord(37, 1)), milieu(bord(34, -1), bord(37, -1)))); if (scal(t, n) < 0) vmoins(n, NUL, n);
       a = c.map(function (p, j) { return mettre(p, 0, k, i ? 0 : j === 1 || j === 2 ? 1 : 0, i ? 0 : j > 1 ? 1 : 0, SANGLE, 200); }); carre(a[0], a[1], a[2], a[3]);
     });
-    return { V: V, doigts: D, harnais: H };
+    return { V: V, gants: D, harnais: H };
   }
 
   function mailler(THREE, p, pilote, mec) {
-    var M = p.meta, a = M.boite[0], b = M.boite[1], n0 = p.liv.length, n1 = p.livL.length, plus = pilote ? accessoires() : null, n = n0 + n1 + (plus ? plus.V.length : 0), P = new Uint16Array(4 * n), A = new Uint8Array(4 * n), B = pilote ? null : new Uint8Array(4 * n), U = new Uint16Array(2 * n), O = pilote ? new Uint8Array(4 * n) : null, W = pilote ? new Uint8Array(4 * n) : null;
+    var M = p.meta, a = M.boite[0], b = M.boite[1], n0 = p.liv.length, n1 = p.livL.length, plus = pilote ? accessoires(p, mec) : null, n = n0 + n1 + (plus ? plus.V.length : 0), P = new Uint16Array(4 * n), A = new Uint8Array(4 * n), B = pilote ? null : new Uint8Array(4 * n), U = new Uint16Array(2 * n), O = pilote ? new Uint8Array(4 * n) : null, W = pilote ? new Uint8Array(4 * n) : null;
     var s, S, i, j, k, m, x, y, z, q, po = f64(3), no = f64(3), G = { rayon: 0.33, talon: 0.16, large: 0.14, rayons: f64(4), larges: f64(4), barre: f64(3) }, os, c, r, lots, I, E = M.ecran, ec, h, o = 0, feux = {}, vide = null;
     function lire(S, i, m) {
       for (k = 0; k < 3; k++) po[k] = a[k] + (b[k] - a[k]) * p['pos' + S][i + k * m] / 65535;
       x = (p['nor' + S][i] - 128) / 127; y = (p['nor' + S][i + m] - 128) / 127; z = 1 - abs(x) - abs(y); q = max(-z, 0); no[0] = x + (x >= 0 ? -q : q); no[1] = y + (y >= 0 ? -q : q); no[2] = z; unit(no, no);
     }
-    /* l’index du gant est fermé avec les autres doigts. Il suit un os à lui, qui le rentre dans le poing quand celui qui bouge le remplace */
-    function estIndex(os) { var c = os === mec.rang.mainG ? -1 : 1, i = mec.rang.mainD, v = f64(3); v[0] = c * po[0]; v[1] = po[1]; v[2] = po[2]; vmoins(v, v, mec.T0[i]); qrot(v, mec.inv[i], v); return v[0] <= 0.002 && v[1] >= INDEX.poing && v[2] <= 0.025; }
     function ranger(j) { for (k = 0; k < 3; k++) P[4 * j + k] = Math.round(65535 * borne((po[k] - a[k]) / (b[k] - a[k]), 0, 1)); }
     if (!pilote) {                                             /* les pneus se mesurent sur la maille : rayon aux crampons, demi-largeur ; le talon, sur la jante de la fiche */
       for (i = 0; i < n0; i++) { k = mec.roues.indexOf(p.os[i]); if (k < 0) continue; j = k; lire('', i, n0); k = j; c = 3 * mec.roues[k]; r = sqrt(pow2(po[1] - mec.piv[c + 1]) + pow2(po[2] - mec.piv[c + 2])); if (r > G.rayons[k]) G.rayons[k] = r; if (abs(po[0] - mec.piv[c]) > G.larges[k]) G.larges[k] = abs(po[0] - mec.piv[c]); }
@@ -414,7 +415,7 @@
         A[4 * j] = p['nor' + S][i]; A[4 * j + 1] = p['nor' + S][i + m]; U[2 * j] = p['uv' + S][i]; U[2 * j + 1] = p['uv' + S][i + m];
         if (pilote) {
           for (q = 0, k = 0; k < 4; k++) { O[4 * j + k] = p['os' + S][i + k * m]; W[4 * j + k] = p['poids' + S][i + k * m]; if (W[4 * j + k] > W[4 * j + q]) q = k; } os = O[4 * j + q]; c = os === mec.rang.mainG || os === mec.rang.mainD;
-          q = os === mec.rang.tete || p['met' + S][i] || po[1] < -0.1 ? DUR : c ? GANT : TISSU; A[4 * j + 2] = p['liv' + S][i] > 127 ? 255 - q : q; A[4 * j + 3] = p['met' + S][i]; P[4 * j + 3] = Math.round(65535 * exposerPilote(po, no)); if (c && !s && estIndex(os)) for (k = 0; k < 4; k++) if (O[4 * j + k] === os) O[4 * j + k] = INDEX.os + (os === mec.rang.mainD ? 5 : 4); continue;
+          q = os === mec.rang.tete || p['met' + S][i] || po[1] < -0.1 || c ? DUR : TISSU; A[4 * j + 2] = p['liv' + S][i] > 127 ? 255 - q : q; A[4 * j + 3] = p['met' + S][i]; P[4 * j + 3] = Math.round(65535 * exposerPilote(po, no)); continue;
         }
         os = p['os' + S][i]; A[4 * j + 2] = os; A[4 * j + 3] = p['lum' + S][i] + 4 * (p['mat' + S] ? min(63, p['mat' + S][i]) : 0); B[4 * j] = p['liv' + S][i]; B[4 * j + 1] = p['met' + S][i]; k = mec.roues.indexOf(os); q = k;
         if (k >= 0) { c = 3 * mec.roues[k]; r = sqrt(pow2(po[1] - mec.piv[c + 1]) + pow2(po[2] - mec.piv[c + 2])); P[4 * j + 3] = Math.round(65535 * borne((r - G.talon) / (G.rayons[k] - G.talon), 0, 1)); B[4 * j + 3] = k + 1; } else if (os === mec.rang.chaine) P[4 * j + 3] = 65535;
@@ -427,7 +428,7 @@
     }
     if (plus) plus.V.forEach(function (q, i) {
       var j = n0 + n1 + i, d = abs(q[3]) + abs(q[4]) + abs(q[5]), x = q[3] / d, y = q[4] / d; vcop(po, q); ranger(j); if (q[5] < 0) { d = (1 - abs(y)) * (x < 0 ? -1 : 1); y = (1 - abs(x)) * (y < 0 ? -1 : 1); x = d; } A[4 * j] = Math.round(128 + 127 * x); A[4 * j + 1] = Math.round(128 + 127 * y); A[4 * j + 2] = q[10]; A[4 * j + 3] = q[11];
-      P[4 * j + 3] = 13000; O[4 * j] = q[6]; O[4 * j + 1] = q[6] + 1; W[4 * j + 1] = Math.round(255 * q[7]); W[4 * j] = 255 - W[4 * j + 1]; U[2 * j] = Math.round(65535 * borne(q[8], 0, 1)); U[2 * j + 1] = Math.round(65535 * q[9]);
+      P[4 * j + 3] = q[10] === SANGLE ? 13000 : 0; O[4 * j] = q[6]; O[4 * j + 1] = q[12]; W[4 * j + 1] = Math.round(255 * q[7]); W[4 * j] = 255 - W[4 * j + 1]; U[2 * j] = Math.round(65535 * borne(q[8], 0, 1)); U[2 * j + 1] = Math.round(65535 * q[9]);
     });
     /* le harnais de chaque siège, celui d’une machine vide : ses sangles de devant et sa boucle. Rangé au bord du lot, 1 le conducteur au début, 2 le passager à la fin : quand quelqu’un le porte, la plage dessinée ne le prend plus */
     if (!pilote && mec.volant && p.mat) for (vide = new Uint8Array(n0), s = 0; s < 2; s++) {
@@ -436,22 +437,23 @@
       for (q = 1; q;) for (q = 0, i = 0; i < p.ix.length; i += 3) { x = p.ix[i]; y = p.ix[i + 1]; z = p.ix[i + 2]; if (h[x] + h[y] + h[z] > 0 && h[x] + h[y] + h[z] < 3) h[x] = h[y] = h[z] = 0, q = 1; }                          /* par morceaux entiers */
       for (i = 0; i < n0; i++) if (h[i]) vide[i] = s + 1;
     }
-    /* indices : proche puis loin, chaque lot d’un seul tenant. Pilote, de près : sac, casque, corps, harnais ; avec ou sans sac ou harnais, ou sans la tête quand on est dans ses yeux, c’est toujours une seule plage */
+    /* indices : proche puis loin, chaque lot d’un seul tenant. Pilote, de près, sur un quad : gants simples, sac, casque, corps, gants fins ; dans un buggy (B) : le harnais, et pas de sac. En poursuite, dans ses yeux ou à deux pas de lui, c’est toujours une seule plage */
     /* entre les deux, pour un adversaire tout proche : la caisse de loin sur les vraies roues ; les vrais feux aussi si elle n’en a pas, sinon les siens : son bloc rouge cacherait les autres */
     var siens = !pilote && Array.prototype.indexOf.call(p.lumL, 2) >= 0; function fin(S, i) { var j = p['ix' + S][i]; return mec.roues.indexOf(p['os' + S][j]) >= 0 || !siens && p['lum' + S][j] === 2; }
     k = 0; if (!pilote) { for (i = 0; i < p.ix.length; i += 3) if (fin('', i)) k += 3; for (i = 0; i < p.ixL.length; i += 3) if (!fin('L', i)) k += 3; }
-    I = new (n > 65535 ? Uint32Array : Uint16Array)(p.ix.length + p.ixL.length + k + (plus ? plus.doigts.length + 2 * plus.harnais.length : 0)); lots = {};
-    for (s = 0; s < 2; s++) (pilote ? s ? ['sac', 'corps', 'casque', 'harnais'] : ['sac', 'casque', 'corps', 'harnais'] : ['plein', 'verre']).forEach(function (nom) {
-      var S = s ? 'L' : '', t = p['ix' + S], d = o, i; function suite(l) { for (i = 0; i < l.length; i++) I[o++] = n0 + n1 + l[i]; }
-      (M['lots' + S] || []).forEach(function (l) { if ((l.materiau || l.nom) !== nom) return; for (i = l.debut; i < l.debut + l.n; i++) I[o++] = t[i] + s * n0; });
+    I = pilote ? [] : new (n > 65535 ? Uint32Array : Uint16Array)(p.ix.length + p.ixL.length + k); lots = {};
+    for (s = pilote ? -1 : 0; s < 2; s++) (pilote ? s < 0 ? ['gants', 'casque', 'corps', 'harnais', 'mains'] : s ? ['sac', 'corps', 'casque', 'harnais'] : ['gants', 'sac', 'casque', 'corps', 'mains'] : ['plein', 'verre']).forEach(function (nom) {
+      var S = s > 0 ? 'L' : '', t = p['ix' + S], d = o, i; function suite(l) { for (i = 0; i < l.length; i++) I[o++] = n0 + n1 + l[i]; }
+      (M['lots' + S] || []).forEach(function (l) { if ((l.materiau || l.nom) !== nom) return; for (i = l.debut; i < l.debut + l.n; i++) I[o++] = t[i] + (s > 0 ? n0 : 0); });
       if (nom === 'plein' && !s && vide) { c = [[], [], []]; for (i = d; i < o; i += 3) c[[1, 0, 2][vide[I[i]]]].push(I[i], I[i + 1], I[i + 2]); I.set(c[0].concat(c[1], c[2]), d); lots.sieges = [c[0].length, c[2].length]; }
-      if (nom === 'corps' && !s) suite(plus.doigts); if (nom === 'harnais') suite(plus.harnais); lots[nom + S] = [d, o - d];
+      if (nom === 'gants') suite(plus.gants[s ? 1 : 3]); if (nom === 'mains') suite(plus.gants[s ? 0 : 2]); if (nom === 'harnais') suite(plus.harnais); lots[nom + (s < 0 ? 'B' : S)] = [d, o - d];
     });
     if (!pilote) { k = o; for (s = 0; s < 2; s++) { S = s ? 'L' : ''; c = p['ix' + S]; for (i = 0; i < c.length; i += 3) if (fin(S, i) !== !!s) for (j = 0; j < 3; j++) I[o++] = c[i + j] + s * n0; } lots.mi = [k, o - k]; }
+    if (pilote) I = new Uint16Array(I);
     var g = new THREE.BufferGeometry(), t = new THREE.BufferAttribute(P, 4, true); g.setAttribute('position', t); g.setAttribute('aqP', t); g.setAttribute('aqA', new THREE.BufferAttribute(A, 4)); g.setAttribute('aqUv', new THREE.BufferAttribute(U, 2, true));
     if (pilote) { g.setAttribute('aqO', new THREE.BufferAttribute(O, 4)); g.setAttribute('aqW', new THREE.BufferAttribute(W, 4, true)); } else g.setAttribute('aqB', new THREE.BufferAttribute(B, 4));
     g.setIndex(new THREE.BufferAttribute(I, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.2); g.boundingBox = new THREE.Box3(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(b[0], b[1], b[2]));
-    return { geo: g, lots: lots, plus: plus ? [(plus.doigts.length + plus.harnais.length) / 3, plus.harnais.length / 3] : [0, 0], pneus: G, feux: feux, octets: P.byteLength + A.byteLength + U.byteLength + I.byteLength + (B ? B.byteLength : O.byteLength + W.byteLength) };
+    return { geo: g, lots: lots, plus: plus ? [(plus.gants[0].length + plus.harnais.length) / 3, plus.harnais.length / 3] : [0, 0], pneus: G, feux: feux, octets: P.byteLength + A.byteLength + U.byteLength + I.byteLength + (B ? B.byteLength : O.byteLength + W.byteLength) };
   }
 
   /*
@@ -1023,7 +1025,7 @@
     ['oeil', 'casque'].forEach(function (n) { if (!m.reperes[n]) m.reperes[n] = new THREE.Vector3(0, 1.6, 0.1); });
     m.monde = function (nom, s) { return s.copy(m.reperes[nom]).applyQuaternion(groupe.quaternion).add(groupe.position); };
 
-    var outils = { RV: RV, etat: e, uniformes: uM, maille: maille, fond: fond, ensemble: ensemble, montrer: montrer, loin: loinSeul, fantome: !!fantome, rival: rival, barre: W.barre, passager: false, solVu: solVu, propre: propre };
+    var outils = { RV: RV, etat: e, uniformes: uM, maille: maille, fond: fond, ensemble: ensemble, montrer: montrer, loin: loinSeul, fantome: !!fantome, rival: rival, barre: W.barre, passager: false, solVu: solVu, propre: propre, finesse: function () { return A[PIX]; } };
     if (RP && o.pilote !== false) { P = creerPilote(THREE, o, RP, R, outils); m.regard = P.regard; }
     if (RP && o.passager && mec.volant) { if (!m.reperes.oeilP) { m.reperes.oeilP = m.reperes.oeil.clone(); m.reperes.casqueP = m.reperes.casque.clone(); } P2_ = creerPilote(THREE, o, RP, R, Object.assign({}, outils, { passager: true })); if (!P) m.regard = P2_.regard; }
     if (!m.regard) m.regard = new THREE.Quaternion();
@@ -1176,7 +1178,7 @@
    * Une pose vit dans le repère du véhicule ; celles du sol (chute, marche) se calculent dans celui du monde et s’y ramènent. À chaque changement d’état on garde la pose du moment, et
    * la nouvelle en part : jamais de saut. Trois sources : posture et cinématique inverse à bord ; un corps mou de quinze points pour la chute ; un marcheur qui plante ses pieds.
    */
-  var LEV_X = [-0.006, -0.014];                                /* le bout de l’index, en travers, depuis la prise du modèle : à gauche, à droite */
+  var LEVIER = { sanglier: 0.056, grillon: 0.0535, sauterelle: 0.063 };                      /* devant la prise du modèle : là où la pulpe de l’index touche le levier de frein */
   var BORD = 0, CHUTE = 1, RELEVE = 2, PIED = 3, MONTE = 4;
   /* monter en selle, en cinq temps (part du mouvement) : le pied qui enjambe l’arrière de la selle, et l’assise. Entre deux, une courbe sans arrêt */
   var T_JAMBE = [0.22, 0.46, 0.62, 0.78, 0.95], T_ASSISE = [0, 0.26, 0.50, 0.72, 1];
@@ -1192,6 +1194,7 @@
     3, 5, 1, 5, 7, 1, 4, 6, 1, 6, 8, 1, 9, 11, 1, 11, 13, 1, 10, 12, 1, 12, 14, 1];                                          /* deux points, raideur */
   var ECARTS = [3, 7, 0.23, 4, 8, 0.23, 9, 13, 0.36, 10, 14, 0.36, 11, 12, 0.17, 13, 14, 0.15, 7, 0, 0.24, 8, 0, 0.24, 7, 2, 0.22, 8, 2, 0.22, 7, 8, 0.10];                          /* deux points, distance qu’ils gardent au moins */
 
+  var DEUX_PAS = 600;                                          /* points réels par mètre au-delà desquels les gants fins se voient : à deux mètres environ sur un téléphone */
   function creerPilote(THREE, o, R, RM, outils) {
     var S = R.mec, M = R.meta, mec = RM.mec, mv = RM.meta.reperes, baquet = mec.volant, passager = !!outils.passager, F_ = passager ? 'P' : '', loinSeul = outils.loin, sol = o.sol || null, k, i;
     var zB = creerPose(S.n), zP = creerPose(S.n), zD = creerPose(S.n), zW = creerPose(S.n), z = creerPose(S.n), e = creerVoeu(), eP = creerVoeu(), OS = new Float32Array(12 * 26);
@@ -1206,7 +1209,7 @@
     for (k = 0; k < 2; k++) {
       vcop(axes[k], S.axeMain[k]); if (mv['axe' + (k ? 'D' : 'G') + F_]) unit(axes[k], mv['axe' + (k ? 'D' : 'G') + F_]);
       /* sur un quad, on se tient sur l’avant du pied : le repère du modèle est sous la voûte. Et le poing, plus long vers le pouce, ne paraît au milieu de la poignée que décalé vers son bout ; à droite, le pouce ne quitte pas la gâchette */
-      vcop(levier[k], prise[k]); levier[k][0] += LEV_X[k]; levier[k][1] += -0.008; levier[k][2] += -0.074;
+      vcop(levier[k], prise[k]); levier[k][0] += k ? -0.0114 : 0.0036; levier[k][1] -= 0.0138; levier[k][2] -= LEVIER[RM.meta.id] || 0.056;
       if (!baquet) { pied0[k][1] -= 0.004; pied0[k][2] += 0.075; vplus(prise[k], prise[k], axes[k], k ? 0.012 : 0.020); }
       e.pieds[k].p.set(pied0[k]);
     }
@@ -1224,22 +1227,28 @@
     function versCaisseP(o_, a, v) { var i; for (i = 0; i < S.n; i++) { qmul(o_.Q[i], QVi, a.Q[i]); W1[0] = a.T[i][0] - v.x; W1[1] = a.T[i][1] - v.y; W1[2] = a.T[i][2] - v.z; versCaisse(o_.T[i], outils.RV, W1); } }
     function copier(o_, a) { o_.q.set(a.q); o_.t.set(a.t); }
     /* o_ = de a vers b, part t : les rotations se mêlent, le bassin glisse, et tout le reste suit la chaîne ; rien ne se détache. Le chemin choisi au départ (le plus court) se garde jusqu’au bout, même si le but bouge : sinon un bras à demi-tour de sa pose changerait de côté en route */
-    /* l’index de chaque main : une jointure, deux phalanges, et leur pli vers le dos de la main. En conduisant un quad, son bout passe par-dessus le levier de frein ; ailleurs, il se referme, et laisse la place à celui du gant */
-    var DK = [f64(3), f64(3)], DT = [f64(3), f64(3)], DP = [f64(3), f64(3)], DE = [f64(3), f64(3)]; qinv(QA, S.inv[S.epaule[1] + 3]);
-    [[DK, -0.012, 0.092, 0.020], [DT, -0.012, 0.100, -0.040], [DP, 0, 0.6, 0.8], [DE, 0, 1, 0]].forEach(function (d) { W1[0] = d[1]; W1[1] = d[2]; W1[2] = d[3]; qrot(d[0][1], QA, W1); vcop(d[0][0], d[0][1]); d[0][0][0] *= -1; });
-    function phalange(i, y, x, o_, l) {                        /* os i : l’axe y le long du doigt, x celui de sa charnière ; o_ : où va le point (0, l, 0) */
-      var j, c; vect(W5, x, y); i *= 12; for (j = 0; j < 3; j++) { c = i + 4 * j; OS[c] = x[j]; OS[c + 1] = y[j]; OS[c + 2] = W5[j]; OS[c + 3] = o_[j] - y[j] * l; }
-    }
+    /* l’index de chaque main : trois phalanges sur trois charnières parallèles. En conduisant un quad, sa pulpe se pose sur le levier de frein ; ailleurs, il se ferme avec les autres doigts */
+    var DG = M.gants.index, DS = { n: 6, T0: [] }, DZ = creerPose(6), DO = OS.subarray(12 * INDEX), DA = [], DU = [], DV = [], DF = f64(3), DQ = f64(4), DL, DM, DB, DC;      /* DU, DV : le plan du doigt, depuis sa première jointure ; DL, DM : jusqu’à la deuxième, puis d’elle à la pulpe ; DB, DC : leurs angles dans le modèle */
+    (function () {
+      var c, i, a, u, v, p = f64(4); for (c = -1; c < 2; c += 2) { for (i = 0; i < 3; i++) DS.T0.push(Float64Array.of(c * DG.tetes[i][0], DG.tetes[i][1], DG.tetes[i][2])); a = Float64Array.of(DG.axe[0], c * DG.axe[1], c * DG.axe[2]); vmoins(W1, [c * DG.bout[0], DG.bout[1], DG.bout[2]], DS.T0[DS.T0.length - 3]); u = unit(f64(3), perp(W1, W1, a)); v = vect(f64(3), a, u); DA.push(a); DU.push(u); DV.push(v); }
+      vmoins(W1, DS.T0[4], DS.T0[3]); vmoins(W2, DS.T0[5], DS.T0[3]); vmoins(W3, DG.bout, DS.T0[5]); qrot(W3, qaxe(p, a[0], a[1], a[2], DG.dernier), W3); vplus(W2, W2, W3, 1); vmoins(W2, W2, W1);
+      DL = sqrt(pow2(scal(W1, u)) + pow2(scal(W1, v))); DM = sqrt(pow2(scal(W2, u)) + pow2(scal(W2, v))); DB = atan2(scal(W1, v), scal(W1, u)); DC = atan2(scal(W2, v), scal(W2, u));
+    })();
     function plierDoigts(X, dt) {
-      var k, j, m, c, d, x, y, t, a = INDEX.l1, b = INDEX.l2; st[DOIGT] += ((st[MODE] === BORD && !baquet && mec.direction >= 0 ? 1 : 0) - st[DOIGT]) * (neuf ? 1 : part(dt, 0.07)); t = st[DOIGT];
+      var k, i, j, m, x, y, r, t; st[DOIGT] += ((st[MODE] === BORD && !baquet && mec.direction >= 0 ? 1 : 0) - st[DOIGT]) * (neuf ? 1 : part(dt, 0.07)); t = st[DOIGT];
       for (k = 0; k < 2; k++) {
-        m = S.epaule[k] + 3; c = 12 * (INDEX.os + 4 + k); for (j = 0; j < 12; j++) OS[c + j] = OS[12 * m + j];
-        if (t < 0.02) { OS.fill(0, 12 * (INDEX.os + 2 * k), 12 * (INDEX.os + 2 * k + 2)); continue; }
-        x = 0.8 * min(1, 4 * t); d = scal(DE[k], S.T0[m]) + INDEX.poing; qrot(W1, z.Q[m], DE[k]); for (j = 0; j < 12; j += 4) { y = x * W1[j / 4]; OS[c + j] -= y * DE[k][0]; OS[c + j + 1] -= y * DE[k][1]; OS[c + j + 2] -= y * DE[k][2]; OS[c + j + 3] += y * d; }
-        vplus(H1, z.T[m], qrot(H1, z.Q[m], DK[k]), 1); vplus(H2, z.T[m], qrot(H2, z.Q[m], DT[k]), 1); point(H3, X, mec.direction, levier[k][0], levier[k][1], levier[k][2]); for (j = 0; j < 3; j++) H2[j] = melange(H2[j], H3[j], t);
-        vmoins(W1, H2, H1); d = borne(norme(W1), 0.4 * a, 0.985 * (a + b)); unit(W1, W1); perp(W2, qrot(W2, z.Q[m], DP[k]), W1); unit(W2, W2); x = (a * a - b * b + d * d) / (2 * d); vect(W3, W2, W1);
-        vplus(H2, H1, W1, d); vplus(H3, H1, W1, x); vplus(H3, H3, W2, sqrt(max(0, a * a - x * x))); vmoins(W4, H3, H1); unit(W4, W4); phalange(INDEX.os + 2 * k, W4, W3, H1, 0); vmoins(W4, H2, H3); unit(W4, W4); phalange(INDEX.os + 2 * k + 1, W4, W3, H3, a);
+        m = S.epaule[k] + 3; for (i = 0; i < 3; i++) DF[i] = DG.poing[i];
+        if (t > 0.002) {                                       /* le but, ramené dans le modèle, puis dans le plan du doigt */
+          point(H1, X, mec.direction, levier[k][0], levier[k][1], levier[k][2]); vmoins(H1, H1, z.T[m]); qrot(H1, qinv(DQ, z.Q[m]), H1); vplus(H1, H1, S.T0[m], 1); vmoins(H1, H1, DS.T0[3 * k]); x = scal(H1, DU[k]); y = scal(H1, DV[k]);
+          r = acos(borne((x * x + y * y - DL * DL - DM * DM) / (2 * DL * DM), -0.6, 0.999)); x = atan2(y, x) - DB - atan2(DM * sin(r), DL + DM * cos(r)); x = borne(atan2(sin(x), cos(x)), -0.9, 0.6);      /* tendu ou plié, jamais plus qu’un doigt */
+          DF[0] = melange(DF[0], x, t); DF[1] = melange(DF[1], r - DC + DB, t); DF[2] = melange(DF[2], DG.dernier, t);
+        }
+        for (vcop(H2, DS.T0[3 * k]), r = 0, i = 0; i < 3; i++) {
+          j = 3 * k + i; if (i) { vmoins(H3, DS.T0[j], DS.T0[j - 1]); vplus(H2, H2, qrot(H3, DQ, H3), 1); } r += DF[i]; qaxe(DQ, DA[k][0], DA[k][1], DA[k][2], r);
+          vmoins(H3, H2, S.T0[m]); vplus(DZ.T[j], z.T[m], qrot(H3, z.Q[m], H3), 1); qmul(DZ.Q[j], z.Q[m], DQ);
+        }
       }
+      ecrireOs(DS, DZ, DO);
     }
     var CHEMIN = [creerPose(S.n), creerPose(S.n)];
     function memeCote(c, q, debut, ref) { var r = debut ? ref : c, s = r[0] * q[0] + r[1] * q[1] + r[2] * q[2] + r[3] * q[3] < 0 ? -1 : 1; c[0] = s * q[0]; c[1] = s * q[1]; c[2] = s * q[2]; c[3] = s * q[3]; return c; }
@@ -1570,16 +1579,16 @@
     }
 
     /* ================================ dessin */
-    var B = M.boite, L = R.maille.lots, uM = outils.uniformes, E = outils.ensemble(), tout, yeux, loin, g = 'pilote' + (outils.fantome ? ' fantome' : '');
+    var B = M.boite, L = R.maille.lots, uM = outils.uniformes, E = outils.ensemble(), tout, yeux, fin, loin, g = 'pilote' + (outils.fantome ? ' fantome' : '');
     var u = { uqBiais: uM.uqBiais, uqOeil: { value: new THREE.Vector4(0, 0, 0, S.T0[3][1]) }, uqBoite: { value: new Float32Array([B[0][0], B[0][1], B[0][2], B[1][0] - B[0][0], B[1][1] - B[0][1], B[1][2] - B[0][2]]) }, uqOs: { value: OS }, uqCoul: R.u.coul, uqRelief: R.u.relief, uqBruit: uM.uqBruit, uqFant: uM.uqFant,
       uqTeinte: { value: teinte(THREE, (passager ? o.tenuePassager : o.tenue) || o.couleur || '#d8662c', M.gris || 0.567) }, uqLampes: uM.uqLampes, uqSale: uM.uqSale, uqEau: uM.uqEau, uqHaut: uM.uqHaut, uqTerre: uM.uqTerre, uqPoudre: uM.uqPoudre, uqVersO: uM.uqVersO, uqRentre: uM.uqRentre, uqOmbre: uM.uqOmbre, uqOmbreP: uM.uqOmbreP, uqTolere: uM.uqTolere };
     function plage(a, b, s) { return [L[a + s][0], L[b + s][0] + L[b + s][1] - L[a + s][0]]; }
-    tout = baquet ? plage('casque', 'harnais', '') : plage('sac', 'corps', ''); yeux = baquet ? plage('corps', 'harnais', '') : L.corps; loin = baquet ? plage('corps', 'harnais', 'L') : plage('sac', 'casque', 'L');
-    var complet = !loinSeul; function pres() { return enVue ? yeux : complet ? tout : loin; } function auLoin() { return loin; }
+    tout = baquet ? plage('gants', 'harnais', 'B') : plage('gants', 'corps', ''); yeux = plage('corps', 'mains', baquet ? 'B' : ''); fin = baquet ? plage('casque', 'mains', 'B') : plage('sac', 'mains', ''); loin = baquet ? plage('corps', 'harnais', 'L') : plage('sac', 'casque', 'L');
+    var complet = !loinSeul; function pres() { return enVue ? yeux : !complet ? loin : outils.finesse() > DEUX_PAS ? fin : tout; } function auLoin() { return loin; }
     if (outils.fantome) outils.fond(E, R, u, true, auLoin);
     corps = outils.maille(E, 0, R, g, u, pres, auLoin, !outils.fantome); corps.name = passager ? 'passager' : 'pilote'; corps.boundingSphere.radius = 1.6; var matiere_ = corps.material;
     if (!outils.fantome) outils.maille(E, 1, R, g, u, pres, auLoin, false); if (!loinSeul || outils.rival) outils.maille(E, 2, R, g, u, pres, auLoin, false);
-    if (outils.propre) outils.propre.mettre(R, u, true, baquet ? plage('casque', 'corps', '') : tout);                       /* le harnais, collé au blouson, n’y ferait que des taches */
+    if (outils.propre) outils.propre.mettre(R, u, true, baquet ? plage('gants', 'corps', 'B') : tout);                       /* le harnais, collé au blouson, n’y ferait que des taches */
     /* ce que l’ombre propre doit embrasser : lui aussi, tant qu’il est à moins de trois mètres et demi */
     function cadre(bas, haut) { var i, j, t = z.T[0], g; if (t[0] * t[0] + t[2] * t[2] > 12.2) return; for (i = 0; i < S.n; i++) for (j = 0, t = z.T[i], g = i === 4 ? 0.34 : 0.19; j < 3; j++) { if (t[j] - g < bas[j]) bas[j] = t[j] - g; if (t[j] + g > haut[j]) haut[j] = t[j] + g; } }
     /* avant chaque rendu, dans son œil : le plan proche de la caméra, et à quelle profondeur sont ses coudes */
