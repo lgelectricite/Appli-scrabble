@@ -352,6 +352,7 @@ li.suite .qd-etape { border-color: var(--q-orange); background: rgba(238, 131, 6
 @media (orientation: portrait) and (max-width: 340px) {   /* le plus étroit : le casque reste à droite du titre */
   .qd-titre h2 { font-size: 30px; } .qd-titre p { font-size: 14px; } .qd-affiche .qd-scene { right: -9%; }
   .qd-couleurs { gap: 0; margin-left: -3px; margin-right: -3px; } .qd-fosse-dessin text { font-size: 19px; }
+  .qd-releve { flex-basis: 84px; min-height: 84px; } .qd-prep-tx { min-height: 0; }   /* téléchargement : la carte se tasse, le texte jamais */
 }
 /* deux boutons des styles communs, à la taille du doigt ici seulement */
 body[data-jeu="quad"] #sim-plein .sim-voile-annule { min-height: 48px; }
