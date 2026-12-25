@@ -43,8 +43,9 @@ async function menu(browser) {
     await p.evaluate(q => { if (q) localStorage.setItem('gg-avion', JSON.stringify(q)); else localStorage.removeItem('gg-avion'); }, prog || null);
     await p.click('.game-tile[data-g="avion"]'); await p.waitForSelector('.az-hero');
   };
-  /* tout tient en largeur, se touche du pouce et se lit : jamais plus petit que 44 points ni que 14 pixels */
-  const mesure = () => p.evaluate(() => {
+  /* tout tient en largeur, se touche du pouce et se lit : jamais plus petit que 44 points ni que 14 pixels. L’écran qui entre est un peu plus petit que nature : on attend qu’il soit posé */
+  const pose = () => p.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => 0))).then(() => 0));
+  const mesure = () => pose().then(() => p.evaluate(() => {
     const mal = [], W = document.documentElement.clientWidth; if (document.documentElement.scrollWidth > W) mal.push('déborde de ' + (document.documentElement.scrollWidth - W));
     document.querySelectorAll('.azur *').forEach(e => {
       const r = e.getBoundingClientRect(), s = getComputedStyle(e); if (!r.width || e.closest('svg, .az-carte')) return;
@@ -53,7 +54,7 @@ async function menu(browser) {
       if ([...e.childNodes].some(q => q.nodeType === 3 && q.textContent.trim()) && parseFloat(s.fontSize) < 14 && !e.closest('[aria-hidden]')) mal.push('texte minuscule ' + e.textContent.slice(0, 20));
     });
     return [...new Set(mal)].slice(0, 8);
-  });
+  }));
 
   /* le tout premier « Décoller », réseau coupé : le bouton répond, là où l’on a touché */
   await p.route(/\/data\/(cote-azur\/monde|cockpits\/index)\.json/, r => r.abort());
