@@ -25,7 +25,7 @@
  *   5. Un échec ne punit pas : un fondu de 0,35 s, et l’on repart du dernier passage.
  *   6. Rien ne se crée en roulant : ni objet, ni nuanceur. Tout ce qui est ouvert est refermé, dans l’ordre inverse.
  *
- * LA RÉSERVE. Décoder un terrain prend une à deux secondes. Le dernier reste en mémoire (25 à 30 Mo) quatre minutes après la partie : « Recommencer » depuis le menu, ou
+ * LA RÉSERVE. Décoder un terrain prend une à deux secondes. Le dernier reste en mémoire (60 Mo environ, relief fin compris) quatre minutes après la partie : « Recommencer » depuis le menu, ou
  * changer de machine sur la même carte, repart sans l’attendre. Ensuite, ou dès qu’une autre carte se charge, il est rendu.
  */
 (function (root) {
@@ -162,7 +162,7 @@
     '.qj-etoiles { display: flex; gap: 5px; font-size: 46px; line-height: 1; } .qj-etoiles i { font-style: normal; color: rgba(255, 255, 255, .16); -webkit-text-stroke: 1.5px rgba(255, 255, 255, .5); } .qj-etoiles i.ok { color: #ffc23d; -webkit-text-stroke-color: #ffe5a3; animation: qjEtoile .42s backwards; animation-delay: calc(var(--i) * .16s + .1s); } .qj-etoiles i.deja { color: rgba(255, 194, 61, .35); } @keyframes qjEtoile { 0% { transform: scale(2.1) rotate(-25deg); opacity: 0; } }',
     '.qj-temps { font: 600 25px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-record { display: inline-block; margin-top: 6px; padding: 4px 11px; border-radius: 11px; font-size: 15px; font-weight: 800; color: #251500; background: #ffc23d; }',
     '.qj-topo { width: calc(100% - var(--sa-g) - var(--sa-d) - 20px); height: calc(100% - 16px); max-height: none; padding: 0; overflow: hidden; position: relative; } .qj-topo canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } #sim-plein .qj-topo .cote { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 8px; } #sim-plein .qj-topo .sim-btn { background: rgba(13, 19, 25, .88); } .qj-topo p { position: absolute; left: 12px; top: 12px; pointer-events: none; padding: 7px 12px; border-radius: 12px; background: rgba(13, 19, 25, .86); }',
-    '#sim-plein.petit .qj-carte { padding: 11px 14px; } #sim-plein.petit .qj-carte h2 { font-size: 22px; } #sim-plein.petit .qj-carte p, #sim-plein.petit .qj-obj li { font-size: 15px; line-height: 1.26; } #sim-plein.petit .qj-etoiles { font-size: 40px; } #sim-plein.petit .qj-carte .sim-btn { min-height: 46px; font-size: 16px; } #sim-plein.mince .qj-regle { grid-template-columns: 74px minmax(0, 1fr); font-size: 14px; }'
+    '#sim-plein.petit .qj-carte { padding: 11px 14px; } #sim-plein.petit .qj-carte h2 { font-size: 22px; } #sim-plein.petit .qj-carte p, #sim-plein.petit .qj-obj li { font-size: 15px; line-height: 1.26; } #sim-plein.petit .qj-etoiles { font-size: 40px; } #sim-plein.petit .qj-carte .sim-btn { min-height: 48px; font-size: 16px; } #sim-plein.mince .qj-regle { grid-template-columns: 74px minmax(0, 1fr); font-size: 14px; }'
   ].join('\n');
   function poserStyles() { var s = document.createElement('style'); s.id = 'qj-styles'; s.textContent = STYLES + '\n' + STYLES_MAINS + '\n' + STYLES_ENSEMBLE; document.head.appendChild(s); return function () { if (s.parentNode) s.parentNode.removeChild(s); }; }
 
@@ -447,7 +447,7 @@
         case 'redresser': o.redresser(); break;
         case 'klaxon': if (o.klaxon) o.klaxon(); break;                                                  /* à plusieurs : la touche K */
         case 'camera': o.vue(); break;
-        case 'centrer': H.toast(c.inclinaison && c.inclinaison.centrer() ? 'Neutre repris' : 'Tenez le téléphone moins de travers', 'geste'); break;
+        case 'centrer': H.toast(c.inclinaison && c.inclinaison.centrer() ? 'Direction recentrée' : 'Tenez le téléphone moins de travers', 'geste'); break;
       }
     }
     C.passer = passe; C.changerGamme = gamme; C.agir = agir;                                            /* comme si l’on touchait le bouton : essais */
@@ -1400,7 +1400,6 @@
       if (ENS && o.sortie && ENS.sortie !== o.sortie && ENS.etat !== 'fini') { encore(); return Promise.resolve(null); }      /* l’hôte a ouvert une autre sortie pendant ce temps : on la rejoint, sans rien y emporter de celle-ci */
                                                                                                            /* coupée avant d’avoir roulé : l’exposé reste à lire, et ce qu’une première coupure avait mis de côté reste gardé */
       for (k in o) x[k] = o[k];
-      x.allegee = true;
       if (!avant) {
         x.dejaEssaye = true; x.garde = M && !P.libre && M.emporter ? M.emporter() : null;
         x.reprise = P.libre && moi ? { x: moi.v.x, y: moi.v.y, z: moi.v.z, cap: moi.v.cap, mode: C.joueur.mode, gamme: C.joueur.gamme, distance: P.balade.distance, franchis: P.balade.passes, but: P.but, choisi: P.balade.liste.indexOf(P.balade.choisi) } : x.garde ? x.garde.reprise : null;
@@ -1422,7 +1421,7 @@
     function avancement(p, t) { if (!vivant || !e.ouvert() || coupee()) return; bar.v = max(bar.v, bar.a + (bar.b - bar.a) * borne(nb(p, 0), 0, 1)); if (t) bar.t = t; e.chargement(bar.v, bar.t); }
 
     try {
-      e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, allegee: o.allegee, surQuitter: function () { quitter(); }, surPause: surPause, surLent: alleger,
+      e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(); }, surPause: surPause, surLent: alleger,
         surReprendre: relancer, peutReprendre: aReprendre, motReprise: P.libre ? 'Reprendre la sortie' : 'Reprendre à la dernière porte', motGarde: P.libre ? 'Votre sortie est gardée' : 'Votre mission est gardée' });
     } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true; P.e = e;
@@ -1454,7 +1453,7 @@
       P.halte = oui; lacheRegard(); C.cmd.visible(!oui && P.phase === 'route' && !P.panneau); X.visible(!oui && P.phase !== 'podium');
       if (!oui) { P.arret = true; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } return; }
       C.conseille(null); if (cause === 'pose') P.neutre = true; ouvrirPause(cause === 'pose' ? 'Téléphone posé' : '');
-      if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: sa position deviendra le neutre.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
+      if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: cette position sera la ligne droite.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
     }
     function reveille() { if (e.enPause || P.halte) e.pause(false); }
 
@@ -1516,7 +1515,7 @@
     }).then(function (accord) {
       ouvert(); clearInterval(bar.m); e.chargement(1, 'En route');
       priseEnMain(accord || 'refuse', function () { if (X || P.libre || o.dejaEssaye || o.connue && !o.tour) partir(); else exposer(); });
-      e.boucle(image);
+      e.boucle(function (dt) { try { image(dt); } catch (x) { aReprendre(); throw x; } });      /* une avarie : le moteur se tait avant que l’écran ne le dise */
     }).then(null, function (x) { if (!vivant) return; if (coupee()) { clearInterval(bar.m); return; } finir(null); throw x; });
     }
 
@@ -1729,7 +1728,7 @@
       if (vivant) dessiner(dt);
       if (!vivant || !(dt > 0)) return;
       peine(dt);
-      tCarton = P.panneau && !X ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
+      tCarton = (P.panneau || P.essai) && !X ? tCarton + dt : 0; if (tCarton > 60) { tCarton = 0; e.pause(true, 'carton'); }
     }
     /* ce que l’étape demande, et quelques mots que l’on y cherche */
     var TREUIL = /treuil|accrochez/i, DEJA = /2RM|4RM|bloqu|gamme|courte|longue|touchez [HL]\b/i, BOITE = /^(4rm|2rm|bloque|L|H)$/;
@@ -1866,7 +1865,7 @@
       tEcart = max(0, tEcart - dt); if (!tEcart) E.ecart = 0;
       if (M.passage < nPas) nPas = M.passage;
       if (M.passage > nPas) { nPas = M.passage; if (c && REF && M.genre !== 'trial' && nPas % 3 === 0 && REF[nPas - 1] > 0) { E.ecart = M.temps + p - REF[nPas - 1]; if (abs(E.ecart) < 0.05) E.ecart = -0.05; tEcart = 1.55; } }
-      if (M.genre === 'trial') { q = rond(p / nb(M.def && M.def.faute, 5)); E.etape = M.passage > 0 || q || H.dit() === k ? balises() + ' · ' + q + (q > 1 ? ' pénalités' : ' pénalité') : k; E.titre = 'Trial'; if (p > nPen) H.clin(); nPen = p; }
+      if (M.genre === 'trial') { q = rond(p / nb(M.def && M.def.faute, 5)); E.etape = M.passage > 0 || q || H.dit() === k ? balises() + ' · ' + q + (q > 1 ? ' fautes' : ' faute') : k; E.titre = 'Trial'; if (p > nPen) H.clin(); nPen = p; }
       else { E.etape = c || H.dit() === k ? balises() || k : k || balises(); E.titre = 'Objectif'; }
       if (M.or || c) E.chrono = M.temps + (c ? p : 0);
     }
@@ -2062,7 +2061,7 @@
         if (P.panneau) { if (P.phase === 'bilan' && cause === 'retour') setTimeout(quitter, 0); return; }     /* un panneau est déjà là : il sert de pause */
         if (cause === 'pose') P.neutre = true;
         ouvrirPause(cause === 'pose' ? 'Téléphone posé' : '');
-        if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: sa position deviendra le neutre.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
+        if (cause === 'pose') noter('Reprenez le téléphone en main\u00a0: cette position sera la ligne droite.'); else if (!R.inclinaison && perdu) noter(pourquoiDoigt());
       } else { P.reprend = P.phase === 'route' && !X && !P.fige && abs(moi.v.vitesse) > 3 ? 1.5 : 0; P.nReprend = 0; fermerCarte(); if (P.pause) { P.pause.fermer(); P.pause = null; } }
     }
     function ouvrirPause(mot) { motPause = mot; quand = ''; if (P.pause) P.pause.fermer(); P.pause = panneau(e, 'qj-p-pause', htmlPause(P, mot), agir); cadrer(); }
@@ -2093,8 +2092,8 @@
         case 'carte': ouvrirCarte(); break;
         case 'carte-fermer': fermerCarte(); break;
         case 'carte-moi': if (P.volet) P.volet.moi(); break;
-        case 'aide': garder('aide', val); P.regl.niveau = val; R.realiste = val === 'realiste'; C.cmd.regler({ realiste: R.realiste }); ouvrirPause(''); noter(val === 'assiste' ? 'La machine retient vos excès, le pilote se penche tout seul.' : val === 'normal' ? 'Gaz et freins sans filet. Le pilote se penche tout seul.' : 'Aucune aide\u00a0: tout ce que fait la machine vient de vos mains.'); break;
-        case 'boite': garder('boite', val); P.regl.boite = val; choisi(b, val); noter(val === 'manuelle' ? 'Deux boutons de plus\u00a0: monter, descendre un rapport.' : ''); break;
+        case 'aide': garder('aide', val); P.regl.niveau = val; R.realiste = val === 'realiste'; C.cmd.regler({ realiste: R.realiste }); ouvrirPause(''); noter(val === 'assiste' ? 'La machine retient vos excès, le pilote se penche tout seul.' : val === 'normal' ? 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute.' : 'Gaz et freins bruts\u00a0: c’est la vraie machine, avec ses colères.'); break;
+        case 'boite': garder('boite', val); P.regl.boite = val; choisi(b, val); noter(val !== 'manuelle' ? '' : P.regl.niveau === 'assiste' ? 'En conduite assistée, elle reste automatique.' : 'Deux boutons de plus\u00a0: monter, descendre un rapport.'); break;
         case 'vue': noter(''); K.choisir(val); garder('vue', val); choisi(b, val); break;
         case 'sensibilite': noter(''); garder('sensibilite', +val); C.cmd.regler({ sensibilite: +val }); choisi(b, val); break;
         case 'gaucher': noter(''); garder('gaucher', val === 'oui'); C.cmd.regler({ gaucher: R.gaucher }); H.placer(); choisi(b, val); break;
@@ -2104,7 +2103,7 @@
           (C.cmd.inclinaison ? sim.inclinaison.demander() : Promise.resolve('absent')).then(function (x) {     /* dans le geste : l’iPhone l’exige */
             if (!vivant) return;
             if (x !== 'ok') { noter(pourquoiDoigt()); return; }
-            perdu = refusDit = false; H.tait(/Capteur|au doigt/); garder('inclinaison', true); C.cmd.regler({ inclinaison: true }); P.neutre = true; H.placer(); choisi(b, val); noter('Tenez le téléphone comme il vous plaît\u00a0: la position de reprise devient le neutre.');
+            perdu = refusDit = false; H.tait(/Capteur|au doigt/); garder('inclinaison', true); C.cmd.regler({ inclinaison: true }); P.neutre = true; H.placer(); choisi(b, val); noter('Tenez le téléphone comme il vous plaît\u00a0: à la reprise, cette position sera la ligne droite.');
           });
           break;
       }
@@ -2245,7 +2244,7 @@
     '.qj-liste { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 94px); display: grid; justify-items: start; gap: 3px; } .qj-liste > div { display: flex; align-items: center; gap: 6px; height: 21px; padding: 0 10px 0 7px; border-radius: 11px; white-space: nowrap; background: rgba(9, 13, 18, .54); } .qj-liste > div.non { display: none; } .qj-liste svg { width: 15px; height: 15px; overflow: visible; } .qj-liste u { min-width: 10px; text-align: center; text-decoration: none; color: #ffe2a6; font-variant-numeric: tabular-nums; } .qj-liste u:empty { display: none; } .qj-liste span { font-weight: 600; color: #dbe6ef; font-variant-numeric: tabular-nums; } .qj-liste .la { background: rgba(142, 70, 12, .80); } .qj-liste .pale { opacity: .55; } .qj-liste .sans svg { display: none; } .qj-liste .ligne { background: rgba(116, 22, 14, .82); } #sim-plein.petit .qj-liste.dense { gap: 1px; } #sim-plein.petit .qj-liste.dense > div { height: 18px; }',
     '#sim-plein .qj-signe { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); display: grid; place-items: center; width: calc(var(--u) * 52px); height: calc(var(--u) * 52px); min-width: 48px; min-height: 48px; padding: 0; border: 1.5px solid rgba(255, 255, 255, .32); border-radius: 50%; color: #fff; background: rgba(9, 13, 18, .52); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; } #sim-plein .qj-signe svg { width: 25px; height: 25px; pointer-events: none; } #sim-plein .qj-signe.appui { transform: scale(.93); background: rgba(233, 122, 47, .85); } #sim-plein .qj-signe.non { display: none; } #sim-plein .qj-signe.gris { opacity: .42; }',
     '#sim-plein .qj-signe[data-s="klaxon"] { right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="signe"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); } #sim-plein .qj-signe[data-s="pause"], #sim-plein .qj-signe[data-s="autre"] { top: calc(var(--sa-h) + var(--u) * 10px); right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="autre"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); }',
-    '.qj-mots { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); right: calc(var(--sa-d) + 14px + var(--u) * 122px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity .14s; } .qj-mots.on { opacity: 1; visibility: visible; } #sim-plein .qj-mots button { min-height: calc(var(--u) * 52px); padding: 0 15px; border: 1.5px solid rgba(255, 255, 255, .38); border-radius: 26px; font: 700 16px/1.1 var(--f-texte, sans-serif); color: #fff; background: rgba(9, 13, 18, .82); white-space: nowrap; pointer-events: auto; touch-action: none; } #sim-plein .qj-mots button.sur { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
+    '.qj-mots { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); right: calc(var(--sa-d) + 14px + var(--u) * 122px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity .14s; } .qj-mots.on { opacity: 1; visibility: visible; } #sim-plein .qj-mots button { min-height: max(48px, calc(var(--u) * 52px)); padding: 0 15px; border: 1.5px solid rgba(255, 255, 255, .38); border-radius: 26px; font: 700 16px/1.1 var(--f-texte, sans-serif); color: #fff; background: rgba(9, 13, 18, .82); white-space: nowrap; pointer-events: auto; touch-action: none; } #sim-plein .qj-mots button.sur { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
     /* « Relever », d’ordinaire sous « Pause », se range à côté du treuil : sa place est prise par le klaxon */
     '#sim-plein .qj.ensemble:not(.penche) .sim-rond[data-id="redresser"] { right: calc(var(--sa-d) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; } #sim-plein .qj.ensemble.gaucher:not(.penche) .sim-rond[data-id="redresser"] { right: auto !important; left: calc(var(--sa-g) + var(--u) * 232px) !important; }',
     /* le feu : trois lampes qui s’allument, puis tout au vert */
@@ -2487,7 +2486,7 @@
         if (n > plus || n === plus && a.d < q.d) { plus = n; q = a; }
       }
       tAccueil = 0;
-      if (!tous.length) dit('Vous êtes en tête\u00a0: les autres vous rejoindront ici', 'long');
+      if (!tous.length) dit('Personne encore\u00a0: les autres vous rejoindront ici', 'long');
       else if (pres && pres.d > 60 && !o.repris) X.rejoindre(q.qui);
       else if (!pres || pres.d > 25) dit(pres ? pres.nom + ' est à ' + metres(pres.d) + '\u00a0: «\u00a0Pause\u00a0», puis «\u00a0Rejoindre\u00a0»' : gens(tous) + (tous.length > 1 ? ' roulent déjà' : ' roule déjà') + '\u00a0: «\u00a0Pause\u00a0», puis «\u00a0Rejoindre\u00a0»', 'long');
       else dit(l.length > 1 && l.length === E.joueurs.length - 1 ? 'Tout le monde est là' : gens(l) + (l.length > 1 ? ' sont là' : ' est là'), 'long');
@@ -2949,7 +2948,7 @@
         if (!a.qui || !a.j) return ''; var ici = a.ou === 'sortie' && a.v.present > 0.3, l = ligne(a.qui);
         return '<div><i style="--c:' + (CASQUES[a.j.casque] || CASQUES[0]) + '"></i><span><b>' + esc(a.nom) + '</b><small>' + (coupe(a, 3) ? 'sans réseau' : a.ou !== 'sortie' ? 'au salon' : !chrono ? (ici ? 'à ' + metres(a.d) : cause ? 'en balade' : 'arrive…') : l && l.etat === 'arrive' ? (jeu === 'zone' ? compteFautes(l.penalites) + ', en ' : 'à l’arrivée, ') + duree(brut(l), true) : l && l.etat === 'abandon' ? 'a abandonné' :
           jeu === 'zone' && !(E.tour && E.tour.id === a.qui) ? (E.tour && E.tour.puis === a.qui ? 'passe ensuite' : 'attend son tour') : l && l.portes ? porte(l) : 'en piste') + '</small></span>' + (!chrono && ici && a.d > 25 ? bouton('rejoindre:' + a.qui, 'Rejoindre') : '') + '</div>';
-      }).join('') || (X.seul ? '<p><b>' + esc(motFin()) + '.</b> La piste est à vous.</p>' : '<p>Personne d’autre pour l’instant. Le code du salon : <b>' + esc(E.code || '') + '</b></p>')) + '</div>';
+      }).join('') || (X.seul ? '<p><b>' + esc(motFin()) + '.</b> La piste est à vous.</p>' : '<p>Personne d’autre pour l’instant. Le code du salon\u00a0: <b>' + esc(E.code || '') + '</b></p>')) + '</div>';
     };
     X.fini = function () { var l = ligne(E.moi); return !!l && l.etat === 'arrive'; };
     /* ce que le salon attend au retour : reussi et temps, même si l’hôte est parti */

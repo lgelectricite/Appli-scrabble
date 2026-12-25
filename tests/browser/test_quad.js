@@ -4,7 +4,7 @@
  *
  *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|finesse|avion|jeu|train|ensemble]      sans rien : tout
  *
- *   menu      toutes les pages, aux formats de vrais téléphones, encoche comprise : rien ne déborde ni ne se cache, touches d’au moins 44 px,
+ *   menu      toutes les pages, aux formats de vrais téléphones, encoche comprise : rien ne déborde ni ne se cache, touches d’au moins 48 px,
  *             textes d’au moins 14 px, et lisibles sur ce qu’il y a derrière eux
  *   partie    du premier toucher au bilan : école, sortie libre, chronos, retour du téléphone, capteur, réglages, clavier
  *   tour      « Chacun son tour » : une manche interrompue, reprise, finie ; rien d’une famille ne s’efface sans question
@@ -23,13 +23,13 @@
 const { chromium } = require('playwright');
 let SITE = process.env.GG_URL || 'http://localhost:8642/index.html';
 /* largeur et hauteur de la page, puis ce que le téléphone se réserve : en haut, à droite, en bas, à gauche. 390 × 664 : un iPhone dans l’onglet de
-   Safari ; 390 × 797 : l’appli installée ; les deux derniers : couché, encoche d’un côté, barre en bas */
-const FORMATS = [[360, 640], [390, 664], [390, 797, 0, 0, 34, 0], [390, 844], [412, 780], [430, 932], [844, 390], [852, 393, 0, 59, 21, 59], [812, 375, 0, 50, 21, 50]], TEL = FORMATS[3], TABLETTES = [[768, 1024], [1024, 768]];
+   Safari ; 390 × 797 : l’appli installée ; 852 × 393 et 812 × 375 : couché, encoche d’un côté, barre en bas ; les deux derniers : un iPhone à bouton, couché, et le plus petit de tous, debout */
+const FORMATS = [[360, 640], [390, 664], [390, 797, 0, 0, 34, 0], [390, 844], [412, 780], [430, 932], [844, 390], [852, 393, 0, 59, 21, 59], [812, 375, 0, 50, 21, 50], [667, 375], [320, 568]], TEL = FORMATS[3], TABLETTES = [[768, 1024], [1024, 768]];
 const cote = f => f[0] + ' × ' + f[1] + (f[4] ? ' (encoche)' : '');
 let failures = 0;
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
-  else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e).slice(0, 900) : '')); }
+  else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e).slice(0, 3000) : '')); }
 }
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 const court = u => u.replace(/^.*\/data\/quad\//, '').replace(/\?.*/, '');
@@ -64,10 +64,11 @@ function outils() {
     const q0 = document.querySelector('.qd'), etiree = !!q0 && (Math.abs(q0.offsetHeight - parseFloat(getComputedStyle(q0).minHeight)) < 1.5 || !!q0.querySelector('.qd-prep'));
     const trop = document.documentElement.scrollHeight - innerHeight, mal = etiree && trop > 0 ? ['la page défile de ' + trop + ' px, pour rien'] : [], W = document.documentElement.clientWidth, H = innerHeight, m = window.MARGES(), dit = (e, t) => mal.push(t + ' « ' + nom(e) + ' »'), y0 = scrollY;
     if (document.documentElement.scrollWidth > W) mal.push('la page déborde de ' + (document.documentElement.scrollWidth - W));
-    const seuil = q0 && /o-(plusieurs|rejoindre|salon|arrivee)\b/.test(q0.className) ? 47.5 : 43.5;       // au salon, 48 px au moins
+    const seuil = 47.5;                                                          // 48 px au moins, partout
     document.querySelectorAll('.qd *').forEach(e => {
       const r = e.getBoundingClientRect(), s = getComputedStyle(e), touche = e.matches('button, summary, a, input');
       if (!r.width || !r.height || s.visibility === 'hidden') return;
+      if (e.matches('.qd-fosse-dessin text')) { const t = parseFloat(s.fontSize) * e.getScreenCTM().a; if (t < 13.9) dit(e, 'cote écrite en ' + t.toFixed(1) + ' px'); }
       if (e.closest('svg')) { if (e.tagName === 'text' && !e.closest('[aria-hidden], .qd-scene, .qd-plan') && r.height < 13) dit(e, 'texte de dessin minuscule'); return; }
       if (touche && (r.height < seuil || r.width < seuil)) dit(e, 'petite touche ' + Math.round(r.width) + ' × ' + Math.round(r.height));
       if (!e.closest('.qd-bande') && (r.right > W + 1 || r.left < -1) && !e.closest('.qd-scene, .qd-carton, [aria-hidden]')) dit(e, 'sort de l’écran');
@@ -246,11 +247,15 @@ async function menu(browser) {
         onglet('missions');
         if (tout) g.MISSIONS.forEach(m => { if (!la('.qd-chap [data-a="fiche"][data-v="' + m.id + '"]')) touche('.qd-chap [data-a="chapitre"][data-v="' + m.chapitre + '"]'); touche('.qd-chap [data-a="fiche"][data-v="' + m.id + '"]'); note('fiche ' + m.id, '.qd-bas .qd-go'); touche('.qd [data-a="retour"]'); });
         return { pages, mal };
-      }, nom === 'tout réussi' && [0, 2, 7].indexOf(FORMATS.indexOf(f)) !== -1); // les vingt-sept fiches : au plus petit format, sur l’iPhone, et couché
+      }, nom === 'tout réussi' && [0, 2, 7, 9, 10].indexOf(FORMATS.indexOf(f)) !== -1); // les vingt-sept fiches : aux plus petits formats, sur l’iPhone, et couché
       pages += r.pages; r.mal.forEach(x => mal.push(cote(f) + ', ' + x));
     }
-    check('joueur « ' + nom + ' » : ' + pages + ' pages tiennent, se lisent et se touchent', !mal.length && pages > 14 * FORMATS.length, mal.slice(0, 10));
+    check('joueur « ' + nom + ' » : ' + pages + ' pages tiennent, se lisent et se touchent', !mal.length && pages > 14 * FORMATS.length, mal.slice(0, 40));
   }
+
+  /* les boutons ronds de la barre viennent des styles communs, plus petits : ici, leur zone touchable déborde du dessin */
+  { const petits = await p.evaluate(() => [...document.querySelectorAll('#screen-mini .icon-btn')].filter(e => e.offsetWidth).map(e => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, la = (a, b) => { const d = document.elementFromPoint(a, b); return !!d && e.contains(d); }; let g = 0, h = 0; while (la(x - g - 1, y)) g++; while (la(x, y + h + 1)) h++; return [e.id || e.className, 2 * g, 2 * h]; }));
+    check('les boutons ronds de la barre se touchent sur 48 px', petits.length > 0 && petits.every(b => b[1] >= 46 && b[2] >= 46), petits); }
 
   /* l’affiche change avec la mission proposée : son heure, son ciel, son terrain, sa machine */
   const affiche = i => p.evaluate(i => { const g = GG.byId.quad, V = g._V, q = { m: {}, ouverts: {}, sorties: 5, km: 3, vus: { 'suite-non': 1 }, reglages: { commande: 'doigt' } }; g.MISSIONS.slice(0, i).forEach(m => { q.m[m.id] = { e: [1, 1, 1], s: 1, t: 100, n: 1 }; }); g.CHAPITRES.forEach(c => { q.ouverts[c.id] = 1; }); localStorage.setItem('gg-quad', JSON.stringify(q)); V.erreur = ''; g.render(V.el, V.ctx); scrollTo(0, 0); return document.querySelector('.qd-affiche-bas > b').textContent === g.MISSIONS[i].nom; }, i);
