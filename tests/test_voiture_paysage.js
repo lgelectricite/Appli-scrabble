@@ -403,6 +403,17 @@ console.log('--- Arbres du décor');
   }
   verifie(typeof P.retailler({}, { route: r, index: index }).chaussees === 'function' && /A\.donnees\.chaussees\(ox, oz, TC, boucher\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'decor.js'), 'utf8')), 'le décor commun reçoit nos chaussées, et ferme son masque avec');
   verifie(n > 80000 && !nus.length, 'aucun arbre du décor ne peut pousser sur nos chaussées', n + ' points, ' + nus.length + ' libres' + (nus.length ? ' : ' + nus.slice(0, 5).join(', ') : ''));
+  /* le milieu des carrefours n’est à aucun tronçon : on le parcourt triangle par triangle ; sous terre, la colline garde ses arbres */
+  var sous = P.souterrains(r), T, V, q, i, j, a, b, c, libres = [], dessous = 0; n = 0;
+  for (k = 0; k < sous.length; k++) {
+    if (!R.np[k]) continue; if (sous[k]) { dessous++; continue; }
+    d = r.carrefour(k); T = d.triangles; V = d.sommets;
+    for (q = 0; q < T.length; q += 3) for (i = 0; i <= 12; i++) for (j = 0; j <= 12 - i; j++) {
+      a = T[q] * 3; b = T[q + 1] * 3; c = T[q + 2] * 3; n++;
+      if (!bouche((V[a] * (12 - i - j) + V[b] * i + V[c] * j) / 12, (V[a + 2] * (12 - i - j) + V[b + 2] * i + V[c + 2] * j) / 12) && libres[libres.length - 1] !== k) libres.push(k);
+    }
+  }
+  verifie(n > 100000 && dessous > 0 && !libres.length, '… ni au milieu d’un carrefour', n + ' points, ' + libres.length + ' carrefour(s) ouvert(s)' + (libres.length ? ' : ' + libres.slice(0, 8).join(', ') : '') + ', ' + dessous + ' sous terre');
   verifie(loin > 1000 && trop < loin * 0.02, 'à neuf mètres du bord, il garde ses arbres', trop + ' case(s) bouchée(s) sur ' + loin + ', ' + rond((process.cpuUsage().user - tmp) / 1000 / m, 1) + ' ms par carré de 512 m, contrôle compris');
 })();
 

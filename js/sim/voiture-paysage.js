@@ -1898,7 +1898,21 @@
   /* Le décor commun sème ses arbres sans connaître nos rues : on les lui montre. Pour un carré de terrain (coin x0, z0, côté c), boucher(x, z, demi-longueur, demi-largeur, angle)
      ferme des rectangles de son masque ; les mailles en font quatre mètres, d’où la marge. Au-dessus d’un tunnel, la colline garde ses pins */
   function chaussees(r) {
-    var R = r.reseau, B = r.brut, n = R.nb.length, C = new Float32Array(n * 4), t, p;
+    var R = r.reseau, B = r.brut, n = R.nb.length, C = new Float32Array(n * 4), t, p, sous = null;
+    /* le milieu des grands carrefours n’est à aucun tronçon : on y ferme un carré tous les deux mètres, triangle par triangle */
+    function milieux(x0, z0, c, boucher) {
+      var k, i, j, q, o, T, V, a, b, d, u, v, m, w, f, g;
+      sous = sous || souterrains(r);
+      for (k = 0; k < sous.length; k++) {
+        o = r.noeud(k); if (sous[k] || !R.np[k] || o.x < x0 - 32 || o.z < z0 - 32 || o.x > x0 + c + 32 || o.z > z0 + c + 32) continue;
+        o = r.carrefour(k); T = o.triangles; V = o.sommets;
+        for (q = 0; q < T.length; q += 3) {
+          a = T[q] * 3; b = T[q + 1] * 3; d = T[q + 2] * 3;
+          m = Math.ceil(Math.sqrt(Math.pow(V[b] - V[a], 2) + Math.pow(V[b + 2] - V[a + 2], 2)) / 2) || 1; w = Math.ceil(Math.sqrt(Math.pow(V[d] - V[a], 2) + Math.pow(V[d + 2] - V[a + 2], 2)) / 2) || 1;
+          for (i = 0; i <= m; i++) for (j = 0, f = i / m; j <= w; j++) { g = j / w * (1 - f); u = V[a] + (V[b] - V[a]) * f + (V[d] - V[a]) * g; v = V[a + 2] + (V[b + 2] - V[a + 2]) * f + (V[d + 2] - V[a + 2]) * g; boucher(u, v, 3.5, 3.5, 0); }
+        }
+      }
+    }
     for (t = 0; t < n; t++) {
       C[t * 4] = C[t * 4 + 1] = 1e9; C[t * 4 + 2] = C[t * 4 + 3] = -1e9;
       for (p = B.debut[t]; p < B.debut[t + 1]; p++) { C[t * 4] = Math.min(C[t * 4], B.x[p] - 12); C[t * 4 + 1] = Math.min(C[t * 4 + 1], B.z[p] - 12); C[t * 4 + 2] = Math.max(C[t * 4 + 2], B.x[p] + 12); C[t * 4 + 3] = Math.max(C[t * 4 + 3], B.z[p] + 12); }
@@ -1914,6 +1928,7 @@
           boucher((B.x[p] + B.x[q]) / 2 - dz * e, (B.z[p] + B.z[q]) / 2 + dx * e, l / 2 + 3.5, (g + d) * 0.025 + 3.5, -Math.atan2(dz, dx));
         }
       }
+      milieux(x0, z0, c, boucher);
     };
   }
   function retailler(donnees, o) {
