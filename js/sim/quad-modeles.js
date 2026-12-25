@@ -106,7 +106,32 @@
    * Une pièce est une matrice 3 × 4 « du repos à la pose », dans le repère du véhicule ; douze nombres à la suite dans X (r00 r01 r02 tx, r10…). La règle est celle de poser(),
    * dans outils/quad/atelier.py. G garde la rotation seule : une pièce étirée n’étire pas celles qu’elle porte.
    */
-  var SUIT = 0, MOYEU = 1, ROUE = 2, TOURNE = 3, TENDUE = 4, BRAS = 5;
+  var SUIT = 0, MOYEU = 1, ROUE = 2, TOURNE = 3, TENDUE = 4, BRAS = 5, DOIGT = 6;
+
+  /*
+   * Ce que les doigts poussent. Les générateurs livrent le guidon d’un seul tenant, mais les deux leviers de frein et la palette des gaz y sont des morceaux à part : on les reconnaît au chargement, à leur place devant la prise ou dessous,
+   * et chacun devient une pièce, qui pivote à son bout de dedans. Un levier se tient ouvert, et revient vers la poignée quand on freine, jusqu’à frôler les autres doigts ; la palette part avec le pouce. Le modèle de loin n’en sait rien.
+   */
+  var LEVIER = { sanglier: 0.056, grillon: 0.0535, sauterelle: 0.063 };                      /* devant la prise du modèle : là où la pulpe de l’index touche le levier de frein */
+  var PALETTE = { sanglier: [-0.0678, -0.0244, 0.0303], grillon: [-0.0747, -0.0217, 0.0219], sauterelle: [-0.0702, -0.0191, 0.0285] };                      /* depuis la prise droite : là où celle du pouce pousse les gaz */
+  function detacher(p) {
+    var M = p.meta, D = LEVIER[M.id], g = M.pieces.map(function (q) { return q.nom; }).indexOf('guidon'), n = p.liv.length, a = M.boite[0], b = M.boite[1], u = f64(3), w = f64(3), axe = f64(3), cle = f64(n), I = [], T = [], i; if (!D || g < 0) return;
+    function place(i) { return [0, 1, 2].map(function (k) { return a[k] + (b[k] - a[k]) * p.pos[i + k * n] / 65535; }); }
+    for (i = 0; i < n; i++) if (p.os[i] === g) { I.push(i); cle[i] = (p.pos[i] * 65536 + p.pos[i + n]) * 65536 + p.pos[i + 2 * n]; }                      /* le guidon : ses sommets, et la place de chacun */
+    for (i = 0; i < p.ix.length; i += 3) if (p.os[p.ix[i]] === g) T.push(cle[p.ix[i]], cle[p.ix[i + 1]], cle[p.ix[i + 2]]);
+    [['levierG', M.reperes.mainG, 0.0036, -0.0138, -D], ['levierD', M.reperes.mainD, -0.0114, -0.0138, -D], ['palette', M.reperes.mainD, -0.067, -0.023, 0.023]].forEach(function (c, j) {
+      var S = new Set(), L, m = 9, k, q, x;
+      function bout(f) { var o = f64(3), n = 0, t = 9; L.forEach(function (q) { t = min(t, f(q)); }); L.forEach(function (q) { if (f(q) < t + 0.007) { vplus(o, o, q, 1); n++; } }); return vplus(o, [0, 0, 0], o, 1 / n); }
+      I.forEach(function (i) { q = place(i); x = pow2(q[0] - c[1][0] - c[2]) + pow2(q[1] - c[1][1] - c[3]) + pow2(q[2] - c[1][2] - c[4]); if (x < m) { m = x; k = i; } }); if (m > 4e-4) return;
+      S.add(cle[k]); do { k = S.size; for (i = 0; i < T.length; i += 3) if (S.has(T[i]) || S.has(T[i + 1]) || S.has(T[i + 2])) S.add(T[i]).add(T[i + 1]).add(T[i + 2]); } while (S.size > k);
+      k = I.filter(function (i) { return S.has(cle[i]); }); L = k.map(place); if (k.length > 90) return;                                                              /* pas un morceau à part */
+      q = bout(j < 2 ? function (q) { return abs(q[0]); } : function (q) { return q[2]; }); if (j < 2) {
+        x = bout(function (q) { return -abs(q[0]); }); I.forEach(function (i) { if (!S.has(cle[i]) && norme(vmoins(w, place(i), x)) < 0.011) k.push(i); });                      /* la boule de son bout, un morceau de plus */
+        vmoins(u, x, q); vmoins(w, c[1], q); unit(axe, vect(axe, u, w));
+      } else { if (!axe[1]) return; vplus(axe, [0, 0, 0], axe, -1); }
+      M.pieces.push({ nom: c[0], parent: 'guidon', pivot: Array.from(q), axe: Array.from(axe), doigt: j < 2 ? [-0.10, 0.10] : [0, 0.35] }); k.forEach(function (i) { p.os[i] = M.pieces.length - 1; });
+    });
+  }
 
   function preparerPieces(meta) {
     var P = meta.pieces, n = P.length, M, i, k, r = {}, vu = [], q, c, l;
@@ -127,6 +152,7 @@
       else if (q.nom === 'guidon' || q.nom === 'volant') { M.genre[i] = TOURNE; M.tourne[i] = 0; M.direction = i; M.volant = q.nom === 'volant'; }
       else if (q.nom === 'treuil') { M.genre[i] = TOURNE; M.tourne[i] = 1; M.treuil = i; }
       else if (q.bout) { M.genre[i] = TENDUE; M.arbre[i] = c && /^cardan_/.test(q.nom) ? 1 : 0; }
+      else if (q.doigt) { M.genre[i] = DOIGT; M.tourne[i] = q.nom === 'palette' ? 1 : 0; M.bout[3 * i] = q.doigt[0]; M.bout[3 * i + 1] = q.doigt[1]; }      /* son angle au repos, et ce que le doigt y ajoute */
       else if (/^bras/.test(q.nom)) M.genre[i] = BRAS;                                        /* bras oscillant d’un pont rigide : il porte les deux roues */
     }
     function passer(i) { if (i < 0 || vu[i]) return; vu[i] = 1; passer(M.par[i]); if (M.genre[i] === TENDUE) passer(M.sur[i]); M.ordre.push(i); }
@@ -134,7 +160,7 @@
     return M;
   }
 
-  function etatPieces() { return { course: f64(4), braquage: f64(4), angle: f64(4), direction: 0, treuil: 0, caisse: null }; }
+  function etatPieces() { return { course: f64(4), braquage: f64(4), angle: f64(4), direction: 0, treuil: 0, frein: 0, gaz: 0, caisse: null }; }
 
   function table(t, c, col) {                                  /* lecture dans meta.cinematique */
     var j = 0, a = t.c, f; while (j < t.n - 2 && c > a[j + 1]) j++;
@@ -185,6 +211,9 @@
           break;
         case TOURNE:
           rotAxe(R9, a, b, c, M.tourne[i] ? e.treuil : -e.direction); point(PA, X, p, x, y, z); ecrire(X, G, i, p < 0 ? -1 : 9 * p, R9, x, y, z, PA[0], PA[1], PA[2]);
+          break;
+        case DOIGT:
+          rotAxe(R9, a, b, c, M.bout[s] + M.bout[s + 1] * (M.tourne[i] ? e.gaz : e.frein)); point(PA, X, p, x, y, z); ecrire(X, G, i, 9 * p, R9, x, y, z, PA[0], PA[1], PA[2]);
           break;
         case BRAS:                                             /* pont rigide : le bras tourne jusqu’à ce que l’essieu soit monté de la course */
           t = M.roues[3] >= 0 ? 3 * M.roues[3] : 0; j = M.piv[t + 1] - y; l = M.piv[t + 2] - z; d = sqrt(j * j + l * l) || 1;
@@ -349,11 +378,11 @@
   }
 
   /*
-   * Ce que le pilote porte en plus de son modèle, dans la même maille. Ses gants : le paquet n’a que le droit, dans deux finesses ; le gauche est son reflet. Sur un quad, le pouce droit est derrière la palette des gaz, et l’index se pose sur le levier de frein : ses trois phalanges suivent trois os de plus.
+   * Ce que le pilote porte en plus de son modèle, dans la même maille. Ses gants : le paquet n’a que le droit, dans deux finesses ; le gauche est son reflet. Sur un quad, le pouce droit est derrière la palette des gaz et l’index se pose sur le levier de frein : ses trois phalanges suivent trois os de plus, et ce pouce-là en a un, à sa jointure.
    * Et le harnais du buggy : des rubans tendus sur le blouson assis, ramenés à la pose du modèle. Par point, x, y, z (mm) et sa place le long du tronc (0 bassin, 100 lombes, 200 thorax), dont il suit les deux os voisins ;
    * un point par bord, dix pas de bretelle, sept de ventrale, puis quatre coins de boucle. La bretelle monte du dossier, coiffe l’épaule et suit le blouson sans le quitter. C’est la moitié droite : la gauche est son reflet.
    */
-  var INDEX = 20;                                              /* ses os : 20 à 22 à gauche, 23 à 25 à droite */
+  var INDEX = 20, POUCE = 26;                                  /* leurs os : 20 à 22 à gauche, 23 à 25 à droite ; le pouce aux gaz */
   var HARNAIS = [
     51, 605, 89, 200, 100, 605, 89, 200, 60, 644, 8, 200, 108, 641, 8, 200, 74, 697, -101, 200, 119, 682, -101, 200, 72, 669, -141, 200,
     108, 668, -139, 200, 56, 616, -195, 200, 111, 602, -173, 200, 59, 469, -194, 197, 108, 465, -205, 197, 56, 407, -206, 187, 102, 412, -210, 187,
@@ -363,15 +392,16 @@
     31, 189, -94, 60, 31, 230, -136, 60, 26, 199, -116, 60, 26, 231, -149, 60];
   var DUR = 0, TISSU = 2, SANGLE = 3;                          /* la matière d’un sommet du pilote ; DUR : casque, bottes, boucles, gants */
   function accessoires(p, mec) {                               /* → V : sommets [place, normale, premier os, part du second, u, v, matière, métal, second os] ; triangles des gants (de près, puis en plus simple ; les mêmes, le pouce droit aux gaz), du harnais */
-    var V = [], D = [[], [], [], []], H = [], T = H, G = p.meta.gants, N = p.osG.length, M = G.pouce, A = p.meta.boite, k, i, j, a, b, c, l, q, n = f64(3), t = f64(3), w = f64(3), NUL = f64(3);
+    var V = [], D = [[], [], [], []], H = [], T = H, G = p.meta.gants, N = p.osG.length, M = G.pouce, A = p.meta.boite, k, i, j, a, b, c, l, q, o = 0, n = f64(3), t = f64(3), w = f64(3), NUL = f64(3), DP = unit(f64(3), vmoins(f64(3), G.gaz.bout, G.gaz.tete));
     function mettre(p, os, part, u, v, mat, met, second) { V.push([p[0], p[1], p[2], n[0], n[1], n[2], os, part, u, v, mat, met, second || os + 1]); return V.length - 1; }
     function tri(a, b, c) { var A = V[a], B = V[b], C = V[c]; vmoins(t, B, A); vmoins(w, C, A); vect(t, t, w); if (t[0] * (A[3] + B[3] + C[3]) + t[1] * (A[4] + B[4] + C[4]) + t[2] * (A[5] + B[5] + C[5]) < 0) T.push(a, c, b); else T.push(a, b, c); }
     function carre(a, b, c, d) { tri(a, b, c); tri(a, c, d); }
-    /* un sommet de gant : sa place sur la chaîne avant-bras, main, trois phalanges, en soixante-troisièmes. Les M derniers sont ceux du pouce : k vaut 0 pour la main gauche, 1 pour la droite, 2 pour le pouce droit aux gaz */
+    /* un sommet de gant : sa place sur la chaîne avant-bras, main, trois phalanges, en soixante-troisièmes. Les M derniers sont ceux du pouce : k vaut 0 pour la main gauche, 1 pour la droite, 2 pour le pouce droit aux gaz. Livrée 1 : l’ourlet de la manche, taillé à part pour chaque bras */
     for (k = 0; k < 3; k++) for (i = k > 1 ? N - M : 0; i < N; i++) {
-      q = k > 1 ? 'P' : 'G'; l = k > 1 ? M : N; j = i - (k > 1 ? N - M : 0); for (a = 0; a < 3; a++) w[a] = A[0][a] + (A[1][a] - A[0][a]) * p['pos' + q][j + a * l] / 65535;
+      q = k > 1 ? 'P' : 'G'; l = k > 1 ? M : N; j = i - (k > 1 ? N - M : 0); if (!k && p.livG[i] === 1) { q = 'O'; l = p.posO.length / 3; j = o++; } for (a = 0; a < 3; a++) w[a] = A[0][a] + (A[1][a] - A[0][a]) * p['pos' + q][j + a * l] / 65535;
       a = (p['nor' + q][j] - 128) / 127; b = (p['nor' + q][j + l] - 128) / 127; n[2] = 1 - abs(a) - abs(b); c = max(-n[2], 0); n[0] = a + (a >= 0 ? -c : c); n[1] = b + (b >= 0 ? -c : c); if (!k) { w[0] = -w[0]; n[0] = -n[0]; }
-      c = p.osG[i] / 63; b = min(floor(c), 3); q = INDEX + (k ? 1 : -2); l = k ? mec.rang.mainD : mec.rang.mainG; mettre(w, b > 1 ? q + b : l + b - 1, c - b, p.uvG[i] / 65535, p.uvG[i + N] / 65535, p.livG[i] ? 255 - DUR : DUR, 0, b === 1 ? q + 2 : 0);
+      c = p.osG[i] / 63; b = min(floor(c), 3); q = INDEX + (k ? 1 : -2); l = k ? mec.rang.mainD : mec.rang.mainG; a = k > 1 && c === 1 ? lisse(-0.010, 0.014, scal(vmoins(t, w, G.gaz.tete), DP)) : 0;
+      mettre(w, b > 1 ? q + b : l + b - 1, a || c - b, p.uvG[i] / 65535, p.uvG[i + N] / 65535, p.livG[i] > 1 ? 255 - DUR : p.livG[i] ? TISSU : DUR, 0, a ? POUCE : b === 1 ? q + 2 : 0);
     }
     for (i = 0; i < p.ixG.length; i += 3) {
       q = i < 3 * G.triangles[0] ? 0 : 1; a = p.ixG[i]; b = p.ixG[i + 1]; c = p.ixG[i + 2]; for (k = q; k < 4; k += 2) { l = k > 1 ? M : 0; D[k].push(a, c, b, N + a + (a < N - M ? 0 : l), N + b + (b < N - M ? 0 : l), N + c + (c < N - M ? 0 : l)); }
@@ -652,7 +682,7 @@
       });
     }
     R.pret = Promise.all([o.paquets.tampon(B + '.bin'), images()]).then(function (r) {
-      var p = GG.sim.outils.lirePaquet(r[0]); R.meta = p.meta; R.mec = pilote ? preparerOs(p.meta) : preparerPieces(p.meta); R.maille = mailler(THREE, p, pilote, R.mec); R.octets += R.maille.octets;
+      var p = GG.sim.outils.lirePaquet(r[0]); R.meta = p.meta; if (!pilote) detacher(p); R.mec = pilote ? preparerOs(p.meta) : preparerPieces(p.meta); R.maille = mailler(THREE, p, pilote, R.mec); R.octets += R.maille.octets;
       R.triangles = [p.ix.length / 3 + R.maille.plus[0], p.ixL.length / 3 + R.maille.plus[1]]; if (p.mat && !sobre) return grainDe(V, o).then(function () { R.grain = !!V.grain.value; });
     }).then(function () {
       if (R.mort) { R.usages = 1; lacher(R); throw new Error('quad-modeles : détruit avant d’être prêt'); }
@@ -673,7 +703,7 @@
   /* ================================================================== 7. nuanceurs */
   var G_SOMMET = [
     'attribute vec4 aqP;', 'attribute vec4 aqA;', 'attribute vec2 aqUv;', 'uniform vec3 uqBoite[ 2 ];', 'uniform vec3 uqHaut;',
-    '#ifdef Q_PILOTE', '  attribute vec4 aqO;', '  attribute vec4 aqW;', '  uniform vec4 uqOs[ 78 ];', '  #ifdef Q_OEIL', '  uniform vec4 uqOeil;', '  #endif',
+    '#ifdef Q_PILOTE', '  attribute vec4 aqO;', '  attribute vec4 aqW;', '  uniform vec4 uqOs[ 81 ];', '  #ifdef Q_OEIL', '  uniform vec4 uqOeil;', '  #endif',
     '#else', '  attribute vec4 aqB;', '  uniform vec4 uqOs[ 192 ];', '  uniform vec4 uqRoue[ 4 ];', '  uniform vec4 uqAxe[ 4 ];', '  uniform vec4 uqBas[ 4 ];', '  uniform vec3 uqSol[ 36 ];', '  uniform float uqChaine;', '#endif',
     '#ifndef Q_OMBRE', '  uniform float uqTolere;', '  varying vec2 vqUv;', '  varying vec4 vqM;', '  varying vec4 vqR;', '  varying vec4 vqN;', '#endif',
     '#ifdef Q_PROPRE', '  uniform mat4 uqVersO;', '  varying vec3 vqO;', '  varying vec3 vqOn;', '#endif',
@@ -1093,6 +1123,7 @@
         f = typeof v.freins === 'number' ? v.freins : s && s.o && typeof s.o.freins === 'number' ? (s.o.parking ? 0 : s.o.freins) : -1;
         if (f < 0) { a = dt > 0 ? (sqrt(A[VX] * A[VX] + A[VZ] * A[VZ]) - sqrt(v.v.x * v.v.x + v.v.z * v.v.z)) / dt : 0; f = a > 2.2 && v.auSol ? 1 : 0; }
       }
+      a = saute ? 1 : part(dt, 0.05); e.frein += (1 - pow2(1 - borne(f, 0, 1)) - e.frein) * a; e.gaz += (borne(nb(v.moteur && v.moteur.charge, 0), 0, 1) - e.gaz) * a;      /* ce que montrent les doigts ; un levier fait l’essentiel de sa course avant de serrer fort */
       A[FREIN] += ((f > 0.04 ? 1 : 0) - A[FREIN]) * part(dt, 0.045); f = 1 / A[EXPO]; lampes.x = 3.2 * A[PHARE] * f; lampes.y = (0.30 * min(1, A[PHARE]) + 0.78 * A[FREIN]) * f; lampes.z = A[FREIN];                          /* une ampoule met quelques centièmes à s’allumer ; à l’image, toutes les heures lui donnent le même éclat : plus fort, un rouge vire au rose puis au blanc */
       if (halo) halo.visible = lampes.x + lampes.y > 0.02 * f && (v.present === undefined || v.present === null || v.present === true || v.present > 0.5);
     }
@@ -1184,7 +1215,6 @@
    * Une pose vit dans le repère du véhicule ; celles du sol (chute, marche) se calculent dans celui du monde et s’y ramènent. À chaque changement d’état on garde la pose du moment, et
    * la nouvelle en part : jamais de saut. Trois sources : posture et cinématique inverse à bord ; un corps mou de quinze points pour la chute ; un marcheur qui plante ses pieds.
    */
-  var LEVIER = { sanglier: 0.056, grillon: 0.0535, sauterelle: 0.063 };                      /* devant la prise du modèle : là où la pulpe de l’index touche le levier de frein */
   var BORD = 0, CHUTE = 1, RELEVE = 2, PIED = 3, MONTE = 4;
   /* monter en selle, en cinq temps (part du mouvement) : le pied qui enjambe l’arrière de la selle, et l’assise. Entre deux, une courbe sans arrêt */
   var T_JAMBE = [0.22, 0.46, 0.62, 0.78, 0.95], T_ASSISE = [0, 0.26, 0.50, 0.72, 1];
@@ -1203,7 +1233,7 @@
   var DEUX_PAS = 600;                                          /* points réels par mètre au-delà desquels les gants fins se voient : à deux mètres environ sur un téléphone */
   function creerPilote(THREE, o, R, RM, outils) {
     var S = R.mec, M = R.meta, mec = RM.mec, mv = RM.meta.reperes, baquet = mec.volant, passager = !!outils.passager, F_ = passager ? 'P' : '', loinSeul = outils.loin, sol = o.sol || null, k, i;
-    var zB = creerPose(S.n), zP = creerPose(S.n), zD = creerPose(S.n), zW = creerPose(S.n), z = creerPose(S.n), e = creerVoeu(), eP = creerVoeu(), OS = new Float32Array(12 * 26);
+    var zB = creerPose(S.n), zP = creerPose(S.n), zD = creerPose(S.n), zW = creerPose(S.n), z = creerPose(S.n), e = creerVoeu(), eP = creerVoeu(), OS = new Float32Array(12 * 27);
     var neuf = true, st = f64(80), eM = creerVoeu(), pJ = vues(f64(15), 3), pA = vues(f64(15), 3), corps = null, enVue = false, C = f64(45), CV = f64(45), CA = f64(45), CD = f64(45), SOL = f64(60), LIBRE = new Uint8Array(15), n0 = LIENS.length / 3, L0 = f64(n0), pas_ = { plante: [f64(3), f64(3)], dest: [f64(3), f64(3)], de: [f64(3), f64(3)], u: f64(2), cap: f64(2) }, tete = f64(4), hasard = passager ? 7919 : 104729;
     var pris = null, W1 = f64(3), W2 = f64(3), W3 = f64(3), W4 = f64(3), W5 = f64(3), QA = f64(4), QB = f64(4), QC = f64(4), QVi = f64(4), F0b = f64(4), F0t = f64(4), H1 = f64(3), H2 = f64(3), H3 = f64(3), POLE = f64(3);
     /* places dans st */
@@ -1211,7 +1241,7 @@
 
     /* ---- où l’on se tient */
     function rep(n, d) { var p = mv[n + F_] || mv[n]; return Float64Array.from(p || d); }
-    e.assise.set(rep('assise', [0, 0.85, 0.2])); var pied0 = [rep('piedG', [-0.36, 0.4, 0]), rep('piedD', [0.36, 0.4, 0])], prise = [rep('mainG', [-0.36, 1.1, -0.2]), rep('mainD', [0.36, 1.1, -0.2])], axes = [f64(3), f64(3)], levier = [f64(3), f64(3)], qPied = f64(4); qPied[3] = 1;
+    e.assise.set(rep('assise', [0, 0.85, 0.2])); var pied0 = [rep('piedG', [-0.36, 0.4, 0]), rep('piedD', [0.36, 0.4, 0])], prise = [rep('mainG', [-0.36, 1.1, -0.2]), rep('mainD', [0.36, 1.1, -0.2])], axes = [f64(3), f64(3)], levier = [f64(3), f64(3)], gachette = f64(3), qPied = f64(4); qPied[3] = 1; if (PALETTE[RM.meta.id]) vplus(gachette, prise[1], PALETTE[RM.meta.id], 1);
     for (k = 0; k < 2; k++) {
       vcop(axes[k], S.axeMain[k]); if (mv['axe' + (k ? 'D' : 'G') + F_]) unit(axes[k], mv['axe' + (k ? 'D' : 'G') + F_]);
       /* sur un quad, on se tient sur l’avant du pied : le repère du modèle est sous la voûte. Et le poing, plus long vers le pouce, ne paraît au milieu de la poignée que décalé vers son bout ; à droite, le pouce ne quitte pas la gâchette */
@@ -1233,10 +1263,10 @@
     function versCaisseP(o_, a, v) { var i; for (i = 0; i < S.n; i++) { qmul(o_.Q[i], QVi, a.Q[i]); W1[0] = a.T[i][0] - v.x; W1[1] = a.T[i][1] - v.y; W1[2] = a.T[i][2] - v.z; versCaisse(o_.T[i], outils.RV, W1); } }
     function copier(o_, a) { o_.q.set(a.q); o_.t.set(a.t); }
     /* o_ = de a vers b, part t : les rotations se mêlent, le bassin glisse, et tout le reste suit la chaîne ; rien ne se détache. Le chemin choisi au départ (le plus court) se garde jusqu’au bout, même si le but bouge : sinon un bras à demi-tour de sa pose changerait de côté en route */
-    /* l’index de chaque main : trois phalanges sur trois charnières parallèles. En conduisant un quad, sa pulpe se pose sur le levier de frein ; ailleurs, il se ferme avec les autres doigts */
-    var DG = M.gants.index, DS = { n: 6, T0: [] }, DZ = creerPose(6), DO = OS.subarray(12 * INDEX), DA = [], DU = [], DV = [], DF = f64(3), DQ = f64(4), DL, DM, DB, DC;      /* DU, DV : le plan du doigt, depuis sa première jointure ; DL, DM : jusqu’à la deuxième, puis d’elle à la pulpe ; DB, DC : leurs angles dans le modèle */
+    /* l’index de chaque main : trois phalanges sur trois charnières parallèles. En conduisant un quad, sa pulpe se pose sur le levier de frein, et le suit ; ailleurs, il se ferme avec les autres doigts. Le pouce droit tourne à sa jointure, et garde la sienne sur la palette des gaz */
+    var LEV = [mec.rang.levierG, mec.rang.levierD], PAL = mec.rang.palette, DG = M.gants.index, DP = M.gants.gaz, DS = { n: 7, T0: [] }, DZ = creerPose(7), DO = OS.subarray(12 * INDEX), DA = [], DU = [], DV = [], DF = f64(3), DQ = f64(4), DL, DM, DB, DC;      /* DU, DV : le plan du doigt, depuis sa première jointure ; DL, DM : jusqu’à la deuxième, puis d’elle à la pulpe ; DB, DC : leurs angles dans le modèle */
     (function () {
-      var c, i, a, u, v, p = f64(4); for (c = -1; c < 2; c += 2) { for (i = 0; i < 3; i++) DS.T0.push(Float64Array.of(c * DG.tetes[i][0], DG.tetes[i][1], DG.tetes[i][2])); a = Float64Array.of(DG.axe[0], c * DG.axe[1], c * DG.axe[2]); vmoins(W1, [c * DG.bout[0], DG.bout[1], DG.bout[2]], DS.T0[DS.T0.length - 3]); u = unit(f64(3), perp(W1, W1, a)); v = vect(f64(3), a, u); DA.push(a); DU.push(u); DV.push(v); }
+      var c, i, a, u, v, p = f64(4); for (c = -1; c < 2; c += 2) { for (i = 0; i < 3; i++) DS.T0.push(Float64Array.of(c * DG.tetes[i][0], DG.tetes[i][1], DG.tetes[i][2])); a = Float64Array.of(DG.axe[0], c * DG.axe[1], c * DG.axe[2]); vmoins(W1, [c * DG.bout[0], DG.bout[1], DG.bout[2]], DS.T0[DS.T0.length - 3]); u = unit(f64(3), perp(W1, W1, a)); v = vect(f64(3), a, u); DA.push(a); DU.push(u); DV.push(v); } DS.T0.push(Float64Array.from(DP.tete));
       vmoins(W1, DS.T0[4], DS.T0[3]); vmoins(W2, DS.T0[5], DS.T0[3]); vmoins(W3, DG.bout, DS.T0[5]); qrot(W3, qaxe(p, a[0], a[1], a[2], DG.dernier), W3); vplus(W2, W2, W3, 1); vmoins(W2, W2, W1);
       DL = sqrt(pow2(scal(W1, u)) + pow2(scal(W1, v))); DM = sqrt(pow2(scal(W2, u)) + pow2(scal(W2, v))); DB = atan2(scal(W1, v), scal(W1, u)); DC = atan2(scal(W2, v), scal(W2, u));
     })();
@@ -1245,7 +1275,7 @@
       for (k = 0; k < 2; k++) {
         m = S.epaule[k] + 3; for (i = 0; i < 3; i++) DF[i] = DG.poing[i];
         if (t > 0.002) {                                       /* le but, ramené dans le modèle, puis dans le plan du doigt */
-          point(H1, X, mec.direction, levier[k][0], levier[k][1], levier[k][2]); vmoins(H1, H1, z.T[m]); qrot(H1, qinv(DQ, z.Q[m]), H1); vplus(H1, H1, S.T0[m], 1); vmoins(H1, H1, DS.T0[3 * k]); x = scal(H1, DU[k]); y = scal(H1, DV[k]);
+          point(H1, X, LEV[k] === undefined ? mec.direction : LEV[k], levier[k][0], levier[k][1], levier[k][2]); vmoins(H1, H1, z.T[m]); qrot(H1, qinv(DQ, z.Q[m]), H1); vplus(H1, H1, S.T0[m], 1); vmoins(H1, H1, DS.T0[3 * k]); x = scal(H1, DU[k]); y = scal(H1, DV[k]);
           r = acos(borne((x * x + y * y - DL * DL - DM * DM) / (2 * DL * DM), -0.6, 0.999)); x = atan2(y, x) - DB - atan2(DM * sin(r), DL + DM * cos(r)); x = borne(atan2(sin(x), cos(x)), -0.9, 0.6);      /* tendu ou plié, jamais plus qu’un doigt */
           DF[0] = melange(DF[0], x, t); DF[1] = melange(DF[1], r - DC + DB, t); DF[2] = melange(DF[2], DG.dernier, t);
         }
@@ -1254,6 +1284,10 @@
           vmoins(H3, H2, S.T0[m]); vplus(DZ.T[j], z.T[m], qrot(H3, z.Q[m], H3), 1); qmul(DZ.Q[j], z.Q[m], DQ);
         }
       }
+      if (t > 0.002 && PAL !== undefined) {                    /* m : la main droite */
+        point(H1, X, PAL, gachette[0], gachette[1], gachette[2]); vmoins(H1, H1, z.T[m]); qrot(H1, qinv(DQ, z.Q[m]), H1); vplus(H1, H1, S.T0[m], 1); vmoins(H1, H1, DP.tete); vmoins(H2, DP.bout, DP.tete); qentre(DQ, H2, H1); qmel(DQ, REPOS, DQ, t * min(1, 0.22 / max(acos(borne(DQ[3], -1, 1)), 1e-6)));
+      } else qcop(DQ, REPOS);
+      vmoins(H3, DP.tete, S.T0[m]); vplus(DZ.T[6], z.T[m], qrot(H3, z.Q[m], H3), 1); qmul(DZ.Q[6], z.Q[m], DQ);
       ecrireOs(DS, DZ, DO);
     }
     var CHEMIN = [creerPose(S.n), creerPose(S.n)];
@@ -1302,28 +1336,32 @@
     /* passager : une main sur la poignée de maintien, l’autre sur la cuisse */
     function tenir(k, m, X) {
       if (k === 1) { point(m.p, X, 0, prise[1][0], prise[1][1], prise[1][2]); vcop(m.axe, axes[1]); return; }
-      m.libre = true; point(m.poignet, X, 0, e.assise0[0] - 0.155, e.assise0[1] + 0.215, e.assise0[2] - 0.315); qaxe(m.dir, 1, 0, 0, -8 * RAD);
+      m.libre = true; point(m.poignet, X, 0, e.assise0[0] - 0.155, e.assise0[1] + 0.280, e.assise0[2] - 0.315); qaxe(m.dir, 1, 0, 0, -8 * RAD);
     }
     if (passager) { axes[1][0] = 0.10; axes[1][1] = -1; axes[1][2] = 0.25; unit(axes[1], axes[1]); [[-0.55, -0.6, 0.55], [0.65, -0.65, 0.35]].forEach(function (p, k) { e.bras[k].actif = true; e.bras[k].v.set(p); }); }
 
     /*
-     * Le volant : chaque main tient la jante et tourne avec elle ; quand le bras arrive au bout, elle lâche, passe un peu au-dessus et reprend plus loin, pendant que l’autre tient.
-     * Angles d’horloge vus du siège : 0 en haut, + dans le sens des aiguilles.
+     * Le volant : chaque main tient la jante et tourne avec elle ; au bout de sa course, elle lâche, passe un peu au-dessus et reprend plus loin, pendant que l’autre tient. b : l’angle d’horloge de la main vu du siège,
+     * compté vers son côté ; 0 à midi. Sa course : d’une heure et demie, où elle cacherait le compteur, à quatre heures, où elle entrerait dans la cuisse. Elle reprend au milieu, ou plus loin si le volant tourne vite :
+     * de petites corrections, même en plein virage, ne la font pas lâcher.
+     * Le poignet : l’avant-bras vient toujours d’en bas. Si la main suivait l’épaule, comme sur un guidon, il casserait vers la paume ; elle roule donc autour de la jante de ce qu’il faut, à chaque place, pour rester pliée de vingt degrés vers le dos.
      */
     function creerVolant() {
-      var i = mec.direction, O = f64(3), A = f64(3), U = f64(3), W = f64(3), r, repos = [-1.36, 1.36], tient = f64(2), va = f64(2), de = f64(2), t = f64(2), D = f64(3), T = f64(3), P = f64(3), c, N = f64(3), dernier = 0;
+      var i = mec.direction, O = f64(3), A = f64(3), U = f64(3), W = f64(3), r, tient = f64(2), va = f64(2), de = f64(2), t = f64(2), D = f64(3), T = f64(3), P = f64(3), c, N = f64(3), avant = 0, vit = 0, droit = 0, REP = 1.62;
       O.set([mec.piv[3 * i], mec.piv[3 * i + 1], mec.piv[3 * i + 2]]); A.set([mec.axe[3 * i], mec.axe[3 * i + 1], mec.axe[3 * i + 2]]);
       vmoins(D, prise[1], O); vplus(O, O, A, scal(D, A)); perp(D, D, A); r = norme(D); if (r < 0.08) r = 0.17;                /* le plan de la jante, d’après les prises */
       W[1] = 1; perp(W, W, A); unit(W, W); vect(U, W, A); if (U[0] < 0) { U[0] = -U[0]; U[1] = -U[1]; U[2] = -U[2]; }        /* W : midi ; U : trois heures */
       vcop(N, A); if (N[2] < 0) { N[0] = -N[0]; N[1] = -N[1]; N[2] = -N[2]; }                                                /* vers le conducteur */
-      tient[0] = repos[0]; tient[1] = repos[1]; t[0] = t[1] = 1;
+      tient[0] = -REP; tient[1] = REP; t[0] = t[1] = 1;
       return { main: function (k, m, X, G, dt) {
-        var a = outils.etat.direction, s = k ? 1 : -1, g = tient[k], h = g + a, l = 0, q, b;
-        b = s * h;                                                                                                          /* angle de la main, compté vers son côté : 78° au repos */
-        if (t[k] >= 1 && t[1 - k] >= 1 && (b < -0.75 || b > 2.75 || (abs(a) < 0.25 && abs(g - repos[k]) > 0.35))) { de[k] = g; va[k] = abs(a) < 0.25 ? repos[k] : b < -0.75 ? s * 1.75 - a : s * 0.35 - a; t[k] = 0; }
-        if (t[k] < 1) { t[k] = min(1, t[k] + dt / 0.24); q = lisse(0, 1, t[k]); g = de[k] + (va[k] - de[k]) * q; l = 0.055 * sin(PI * q); tient[k] = t[k] >= 1 ? va[k] : tient[k]; h = g + a; }
-        c = cos(h); q = sin(h); for (b = 0; b < 3; b++) { D[b] = W[b] * c + U[b] * q; T[b] = U[b] * c - W[b] * q; P[b] = O[b] + D[b] * r + N[b] * l; }
-        point(m.p, X, 0, P[0], P[1], P[2]); for (b = 0; b < 3; b++) m.axe[b] = T[b] * (k ? 1 : -1);                          /* la paume enveloppe la jante, le pouce vers midi */
+        var a = outils.etat.direction, s = k ? 1 : -1, b = s * (tient[k] + a), v = abs(vit), l = 0, q, h, calme;
+        if (!k && dt > 0) { vit += ((a - avant) / dt - vit) * part(dt, 0.05); avant = a; droit = abs(a) < 0.25 && v < 1 ? droit + dt : 0; }
+        calme = droit > 0.8 && abs(tient[k] - s * REP) > 0.35;                                                               /* droit depuis un moment : elles reviennent à leur place */
+        if (t[k] >= 1 && t[1 - k] >= 1 && (calme || b < 0.85 || b > 2.08)) { de[k] = b; va[k] = calme ? REP + s * a : 1.3 + (b < REP ? 1 : -1) * min(0.075 * v, 0.3); t[k] = 0; }
+        if (t[k] < 1) { t[k] = min(1, t[k] + dt * (1 + 0.12 * v) / 0.24); q = lisse(0, 1, t[k]); b = melange(de[k], va[k], q); l = 0.055 * sin(PI * q); tient[k] = s * b - a; }
+        h = s * b; c = cos(h); q = sin(h); for (h = 0; h < 3; h++) { D[h] = W[h] * c + U[h] * q; T[h] = U[h] * c - W[h] * q; P[h] = O[h] + D[h] * r + N[h] * l; }
+        point(m.p, X, 0, P[0], P[1], P[2]); for (h = 0; h < 3; h++) m.axe[h] = T[h] * s;                                      /* la paume enveloppe la jante, le pouce vers midi */
+        q = max(0, 2.45 - b); m.tour = -s * max(-0.8, 0.85 - 0.30 * q * q);
       } };
     }
 
@@ -1617,6 +1655,6 @@
   }
   function rien() { /* déjà signalé */ }
 
-  GG.sim.quadModeles = { creer: creer, interne: { preparerPieces: preparerPieces, etatPieces: etatPieces, poserPieces: poserPieces, preparerOs: preparerOs, creerPose: creerPose, creerVoeu: creerVoeu, poserPilote: poserPilote, posture: posture, ecrireOs: ecrireOs, reserves: RESERVES, guichet: guichet } };
+  GG.sim.quadModeles = { creer: creer, interne: { detacher: detacher, preparerPieces: preparerPieces, etatPieces: etatPieces, poserPieces: poserPieces, preparerOs: preparerOs, creerPose: creerPose, creerVoeu: creerVoeu, poserPilote: poserPilote, posture: posture, ecrireOs: ecrireOs, reserves: RESERVES, guichet: guichet } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.quadModeles;
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);

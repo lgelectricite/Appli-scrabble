@@ -78,8 +78,15 @@ function roues() {
   const mal = l.map(([m, h, vu, veut], i) => [i, q(m, h, vu), veut]).filter(x => x[1] !== x[2]); check('de vraies roues pour les deux amis les plus grands de ceux que l’on voit : personne de derrière ne les leur prend', !mal.length, mal.length ? JSON.stringify(mal) : l.length + ' demandes');
 }
 
+/* le frein et les gaz se voient aux mains : les deux leviers et la palette, livrés dans le guidon, s’en détachent au chargement. Un guidon refait : revoir LEVIER et PALETTE (js/sim/quad-modeles.js) */
+function mains() {
+  const lire = id => { const b = require('fs').readFileSync(path.join(RACINE, 'data/quad/vehicules', id + '.bin')); return GG.sim.outils.lirePaquet(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }; de('js/sim/outils.js');
+  const l = ['sanglier', 'grillon', 'sauterelle', 'tarasque'].map(id => { const p = lire(id), n = p.meta.pieces.length; de('js/sim/quad-modeles.js').interne.detacher(p); return id + ' : ' + (p.meta.pieces.slice(n).map(q => q.nom).join(', ') || 'rien'); }), bon = l.filter(q => / : levierG, levierD, palette$/.test(q)).length === 3 && l[3] === 'tarasque : rien';
+  check('sur chaque quad, l’index a ses leviers et le pouce sa palette', bon, bon ? '' : l.join(' ; ')); const p = lire('pilote'), ras = ['posG', 'posP', 'posO'].map(k => Array.from(p[k]).filter(x => x === 0 || x === 65535).length); check('les gants tiennent dans la boîte de leur paquet : rien n’en est raboté', !ras[0] && !ras[1] && !ras[2], ras.join(' ') + ' points au bord');
+}
+
 (async () => {
-  sons(); roues();
+  sons(); roues(); mains();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));
