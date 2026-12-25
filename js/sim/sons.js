@@ -1058,7 +1058,7 @@
   function moteurEnregistre(g, P) {
     var M = P.moteur, V = cabine(g), s = g.ctx.createGain(), m;
     s.gain.value = 1; s.connect(V.corps);
-    m = { sortie: s, couches: null, petarade: null, a: new Attelage(g, P, M.brins, s), souffle: null, repos: null, tourne: false, tRouge: -9, coupe: false, prise: -9, dem: null };
+    m = { sortie: s, couches: null, petarade: null, a: new Attelage(g, P, M.brins, s), souffle: null, repos: null, tourne: false, tRouge: -9, tZero: -9, tPlein: -9, coupe: false, prise: -9, dem: null };
     m.couches = m.a.l.slice();
     if (M.souffle) { m.souffle = new Brin(g, P, M.souffle, s); m.couches.push(m.souffle); }
     if (M.repos) { m.repos = new Brin(g, P, M.repos, s); m.couches.push(m.repos); }
@@ -1073,6 +1073,15 @@
     taireDemarreur(m, t); m.prise = -9;
     m.sortie.gain.cancelScheduledValues(t); m.sortie.gain.setTargetAtTime(1, t, 0.05);
   }
+  /* zone rouge : le limiteur coupe les gaz quelques images, puis les rend sans que le régime soit retombé. C'est à ce retour qu'on le reconnaît, à chaque image : la boîte
+     automatique, elle, monte aussi jusque-là avant de passer son rapport, mais les gaz ne reviennent qu'une fois le régime tombé */
+  function guetter(g, o, t) {
+    var m = g.m, c = nb(o.charge, -1);
+    if (nb(o.tours, 0) < g.fiche.maxi * 0.97) m.tZero = -9;
+    else if (c > 0.5) { if (t - m.tZero < 0.15) m.tRouge = t; m.tPlein = t; }
+    else if (c < 0.1 && t - m.tPlein < 0.1) m.tZero = t;
+  }
+
   /* un moteur enregistré : la boucle du régime, en charge ou pied levé */
   function majEnregistre(g, f, e, tr, c, marche, dop, t, dist, v) {
     var m = g.m, M = f.vrai.moteur, A = m.a, V = g.cab, n = part((tr - M.ralenti) / (M.maxi - M.ralenti), 0), tau = 0.03, x, w, niv;
@@ -1082,10 +1091,7 @@
     if (M.electrique) niv = marche * Math.min(1, tr / 500); // elle s'entend dès six kilomètres à l'heure ; plus vite, elle siffle plus aigu, et c'est ce qui la fait paraître plus forte
     else {
       niv = marche * lisse(M.ralenti * 0.3, M.ralenti * 0.8, tr);
-      if (tr > M.maxi * 0.97) { // zone rouge, pied au plancher : l'allumage se coupe et revient, sec, une quinzaine de fois par seconde (maj passe une trentaine de fois)
-        if (c > 0.5) m.tRouge = t;
-        if (t - m.tRouge < 0.4) { c = 1; m.coupe = !m.coupe; if (m.coupe) niv *= 0.52; tau = 0.009; }
-      }
+      if (t - m.tRouge < 0.4 && tr > M.maxi * 0.97) { c = 1; m.coupe = !m.coupe; if (m.coupe) niv *= 0.52; tau = 0.009; } // l'allumage se coupe et revient, sec, une quinzaine de fois par seconde (maj passe une trentaine de fois)
     }
     if (marche < 0.5) tau = 0.02;
     // un moteur n'est jamais parfaitement rond, surtout au ralenti
@@ -1097,7 +1103,8 @@
     if (m.souffle) { x = v / M.souffle.v; m.souffle.regler(M.souffle.gain * RENDU * Math.pow(Math.min(1.4, x), 1.4) * (0.5 + 0.5 * e.interieur) * dop, 0.85 + 0.15 * Math.min(1.6, x), t, 0.1); }
     if (m.repos) m.repos.regler(marche * M.repos.gain * (1 + e.interieur * (M.repos.dedans - 1)) * RENDU * dop, 1, t, 0.25);
     x = e.interieur;
-    V.fPasse.vers(borne((x * (4500 + 3000 * c) + (1 - x) * 11000) / (1 + dist / 160), 300, 11000), t, 0.07, 0.02);
+    // à 140 km/h, la boucle d'une électrique tourne deux fois plus vite : son souffle monterait avec elle, et l'on entendrait un avion
+    V.fPasse.vers(borne(Math.min(M.electrique ? 3500 : 11000, x * (4500 + 3000 * c) + (1 - x) * 11000) / (1 + dist / 160), 300, 11000), t, 0.07, 0.02);
     V.fAigu.vers(x * (3 * c - 10) + (1 - x) * (1.5 * c - 1.5) + (M.electrique ? 2.5 * c - 2.5 : 0), t, 0.07, 0.03); // une électrique n'a qu'une boucle : pied levé, elle s'adoucit ici
     V.fCorps.vers(3 * x, t, 0.07, 0.03);
   }
@@ -1168,6 +1175,7 @@
 
   Graphe.prototype.maj = function (o, t) {
     var g = this, A = g.air, f = g.fiche, x;
+    if (f && f.vrai) guetter(g, o, t);
     if (t - g.dernier < 0.026 && g.dernier >= 0) return; // une image sur deux suffit à 60 images par seconde
     g.dernier = t;
 

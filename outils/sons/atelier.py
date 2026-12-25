@@ -172,20 +172,32 @@ def adoucir(y, cycles, ordres):
     return np.fft.irfft(Y, len(y))
 
 
-def egaliser_coups(y, cycles, cylindres, fe, limite):
+def sources_aigus(e):
+    """d'ou viennent les aigus d'une boucle quand ce n'est pas de sa propre prise : une source (« souffle »), ou deux (« et »)"""
+    s = e.get('souffle')
+    return ([s] + ([s['et']] if s.get('et') else [])) if isinstance(s, dict) else []
+
+
+def egaliser_coups(y, cycles, cylindres, fe, limite, coupures=(500, 1200, 2000, 3500)):
     """une explosion ratee, ou bien trop forte, passe inapercue dans une prise ; dans une boucle, elle revient a chaque tour et l'on n'entend plus qu'elle.
-    Chacune est ramenee a « limite » dB, au plus, de ce que donne d'habitude son cylindre (l'inegalite des cylindres entre eux, elle, reste)"""
+    Chacune est ramenee a « limite » dB, au plus, de ce que donne d'habitude son cylindre (l'inegalite des cylindres entre eux, elle, reste). Bande par
+    bande : c'est dans l'aigu qu'elle depasse, et le niveau d'ensemble, que fait le grave, n'en dit rien"""
     n, q = len(y), cycles * cylindres
     z = np.fft.irfft(np.fft.rfft(y) * poids_a(np.fft.rfftfreq(n, 1 / fe)), n) ** 2
     z = ndimage.uniform_filter1d(z, int(0.005 * fe), mode='wrap')
     p0 = int(np.argmin(ndimage.uniform_filter1d(z[:n // q * q].reshape(q, -1).mean(0), 5, mode='wrap')))      # on coupe dans le creux entre deux explosions
     b = np.round(p0 + np.arange(q + 1) * n / q).astype(int)
-    e = np.array([10 * np.log10(np.take(z, np.arange(u, v), mode='wrap').max() + 1e-15) for u, v in zip(b[:-1], b[1:])])
-    m = np.array([np.median(e[i::cylindres]) for i in range(cylindres)])[np.arange(q) % cylindres]
-    g = np.clip(e, m - limite, m + limite) - e
     c = (b[:-1] + b[1:]) / 2
-    x = np.concatenate([c - n, c, c + n])
-    return y * 10 ** (interpolate.PchipInterpolator(x, np.tile(g, 3))(np.arange(n)) / 20)
+    x, r = np.concatenate([c - n, c, c + n]), np.zeros(n)
+    for v in partager(np.tile(y, 3), fe, coupures):
+        v = v[n:2 * n]                                      # la boucle est fermee : le tour du milieu
+        for _ in range(4):                                  # le coup ne tombe pas au milieu de sa place : on s'en approche en quelques fois
+            z = ndimage.uniform_filter1d(v ** 2, int(0.005 * fe), mode='wrap')
+            e = np.array([10 * np.log10(np.take(z, np.arange(d, f), mode='wrap').max() + 1e-15) for d, f in zip(b[:-1], b[1:])])
+            m = np.array([np.median(e[i::cylindres]) for i in range(cylindres)])[np.arange(q) % cylindres]
+            v = v * 10 ** (interpolate.PchipInterpolator(x, np.tile(np.clip(e, m - limite, m + limite) - e, 3))(np.arange(n)) / 20)
+        r += v
+    return r
 
 
 def tourner(y, cycles, de, jusqu_a):

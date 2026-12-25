@@ -34,10 +34,12 @@ LA RECETTE (JSON ; un nom de champ inconnu est ignore : « note » sert de comme
       souffle  { prise, plages, garder, au_dessus (Hz), niveau (dB) } : les aigus d'une autre prise, cales sur les explosions de celle-ci ;
                caler: true : chaque plage pour son compte (la bouffee de bruit n'y tombe pas au meme endroit du cycle : on l'entend deriver) ;
                chaines 3 : reserve plus courte que la boucle, donc rejouee : on mele trois mosaiques differentes, et rien ne revient ; blocs : les leurs
+               et : { ... } une seconde source, melee a la premiere a parts egales. Pleins gaz, une acceleration seule ne fait que souffler ; un regime
+               tenu seul, trop regulier, sonne comme un clavier : au-dessus de 1 kHz, une vraie prise a ses raies 1 a 6 dB au-dessus de son bruit
       decale   0.4 : retarde la boucle de 0,4 explosion. Les boucles se calent sur leurs graves ; si l'aigu (le claquement d'un diesel) tombe alors
                a un autre moment que chez la voisine, on entendrait deux coups par explosion entre les deux
       timbre   [[Hz, dB], ...] : la couleur voulue (en charge : 600 a 2 500 Hz releves...) ; libre: true : pas de correction vers la cible commune
-      coups    2.5 : aucune explosion a plus de 2,5 dB de ce que fait d'habitude son cylindre (une seule ratee reviendrait a chaque tour)
+      coups    1 : dans chaque bande, aucune explosion a plus de 1 dB de ce que fait d'habitude son cylindre (une seule ratee reviendrait a chaque tour)
       fixer    [[24, 0.7], ...] : la note que l'on suit a l'oreille (ce multiple du cycle) ne faiblit plus une fois par tour de boucle : son tremblement
                est reduit de 70 %
       ordres   [[3, -6], ...] : change la force de quelques raies (multiples du cycle) ; tourner [0.625, 8.5] : avance de 0,625 cycle le grave seul,
@@ -176,15 +178,16 @@ def boucle(rc, dossier, e, tourne, rap):
         return at.meler(L, r.nc, fe, e.get('meler_de', 1500)) if len(L) > 1 else L[0]
 
     if e.get('souffle'):
-        h, fc = souffle(rc, dossier, e, r, r.nc)
-        bas, haut = at.partager(r.y, fe, (fc,))[0], at.partager(h.y, fe, (fc,))[1]
-        y = tisser(r.pareil(bas))
-        z = []
-        for k in range(e['souffle'].get('chaines', 1)):
-            s2, i2 = at.choisir_suite(h.pareil(haut), n, blocs=tuple(e['souffle'].get('blocs', par['blocs'])), graine=par['graine'] + 7 + 10 * k, ecart=par['ecart'], chaine=(k, e['souffle'].get('chaines', 1)))
-            z.append(at.assembler(h.pareil(haut), s2, n, i2['coupe'], coupures=(2 * fc,)))
-        y = y + (at.meler(z, r.nc, fe, e['souffle'].get('meler_de', 1500)) if len(z) > 1 else z[0])
-        rap['souffle'] = dict(cycles=len(h.regime), coutures=[round(c, 3) for c in i2['coutures']], retour=round(i2.get('retour', 0), 2))
+        sources = at.sources_aigus(e)
+        y, rap['souffle'] = tisser(r.pareil(at.partager(r.y, fe, (e['souffle']['au_dessus'],))[0])), []
+        for s in sources:
+            h, fc = souffle(rc, dossier, dict(e, souffle=s), r, r.nc)
+            haut, z = h.pareil(at.partager(h.y, fe, (fc,))[1]), []
+            for k in range(s.get('chaines', 1)):
+                s2, i2 = at.choisir_suite(haut, n, blocs=tuple(s.get('blocs', par['blocs'])), graine=par['graine'] + 7 + 10 * k, ecart=par['ecart'], chaine=(k, s.get('chaines', 1)))
+                z.append(at.assembler(haut, s2, n, i2['coupe'], coupures=(2 * fc,)))
+            y = y + (at.meler(z, r.nc, fe, s.get('meler_de', 1500)) if len(z) > 1 else z[0]) / len(sources) ** 0.5
+            rap['souffle'].append(dict(cycles=len(h.regime), coutures=[round(c, 3) for c in i2['coutures']], retour=round(i2.get('retour', 0), 2)))
     else:
         y = tisser(r)
     if len(suite) > 1 or e.get('aplanir'):     # des morceaux d'origines diverses : on egalise encore, d'un morceau a l'autre

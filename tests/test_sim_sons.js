@@ -200,6 +200,8 @@ const OREILLE = (function () {
   }
   const bosse = Math.max(...ecarts) - Math.min(...ecarts); check('d’une boucle à la suivante, le niveau va tout droit : ni creux, ni bosse', bosse < 0.5, bosse);
   /* le limiteur, tel que voiture-conduite.js le fait battre : une image de gaz, deux sans, vingt fois par seconde ; puis on lève vraiment le pied */
+  const pousse = []; X.roule(1, { tours: 6100, charge: 1 }); X.roule(0.8, () => { pousse.push(niveau(X, P0, X.t())); return { tours: Math.min(6390, 6150 + pousse.length * 15), charge: 1 }; }, 1 / 30);
+  const hache = Math.max(...pousse.slice(1).map((x, i) => 20 * Math.log10(pousse[i] / x))); check('la boîte automatique pousse jusqu’au rouge avant de passer : le son ne se hache pas', hache < 0.3, hache);
   let k0 = 0; const rouge = []; X.roule(1, { tours: 6380, charge: 0 }); const pied = niveau(X, P0, X.t());
   X.roule(1.2, () => { if (k0 > 6) rouge.push(niveau(X, P0, X.t())); return { tours: 6380, charge: k0++ % 3 ? 0 : 1 }; }, 1 / 30);
   const milieu = (Math.max(...rouge) + Math.min(...rouge)) / 2, creux = 20 * Math.log10(Math.max(...rouge) / Math.min(...rouge)), fois = rouge.filter((x, i) => i && x < milieu && rouge[i - 1] >= milieu).length / (rouge.length / 30);
@@ -268,6 +270,10 @@ const OREILLE = (function () {
   await X.finir();
   S.vrais('nacre', electrique()); X = partie('electrique', { vrais: 'nacre' }); X.roule(2, { tours: 680, charge: 0.5, interieur: 1 }); const lent = niveau(X, sifflet, X.t()); X.roule(2, { tours: 6200, charge: 0.5, interieur: 1 });
   check('à sept kilomètres à l’heure, on l’entend déjà, à pleine force', lent > 0.95 * niveau(X, sifflet, X.t()), [lent, niveau(X, sifflet, X.t())]); await X.finir();
+  /* lancée, sa boucle tourne deux fois plus vite, et son souffle monterait avec elle : au-dessus de 3 500 Hz, on le retient (un moteur à explosion, dehors, garde tout) */
+  const passeBas = X1 => { let n = cabine(X1.boucles()[0].vers[0]); while (n && n.type !== 'lowpass') n = n.vers[0]; return n ? A.valeur(n.frequency, X1.t()) : 0; }, hauts = [];
+  for (const [type, id, tours] of [['electrique', 'nacre', 12000], ['auto4', 'pitchoun', 5000]]) for (const interieur of [0, 1]) { S.vrais(id, id === 'nacre' ? electrique() : paquet()); X = partie(type, { vrais: id }); X.roule(2, { tours, charge: 1, interieur }); hauts.push(Math.round(passeBas(X))); await X.finir(); }
+  check('une électrique lancée siffle sans souffler comme un avion : ' + hauts.slice(0, 2).join(' et ') + ' Hz dehors et dedans, pour ' + hauts.slice(2).join(' et ') + ' à une voiture à essence', hauts[0] > 3000 && hauts[0] < 4000 && hauts[1] > 3000 && hauts[1] < 4000 && hauts[2] > 9000 && hauts[3] > 6000, hauts);
   /* une seule boucle, citée à plusieurs régimes : autant de points sur sa courbe de niveau, mais elle ne joue qu’une fois, à la vitesse de sa première citation */
   const points = [[6200, 0.5], [2500, 0.2], [12000, 0.9]]; S.vrais('nacre', change(electrique(), q => { q.meta.moteur.charge = points.map(x => ({ s: 'siffle', tr: x[0], gain: x[1] })); }));
   X = partie('electrique', { vrais: 'nacre' }); X.roule(1, { tours: 2500, charge: 1, interieur: 0 }); M = X.boucles(sifflet); const tenu = [];

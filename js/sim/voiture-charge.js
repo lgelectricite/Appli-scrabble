@@ -566,7 +566,7 @@
   }
 
   var chargeVoiture = {
-    _patience: function (ms) { PATIENCE = ms; },          // pour les essais
+    _patience: function (ms) { var a = PATIENCE; PATIENCE = ms; return a; },          // pour les essais ; rend celle d’avant
     // tant que l’un des deux dure, l’appli ne se recharge pas pour changer de version
     jeu: function (o) { return ch().tenir(jeu(o)); }, toutGarder: function (o) { return ch().tenir(toutGarder(o)); },
     plein: function () { return M.plein || !!(ch().plein && ch().plein()); },

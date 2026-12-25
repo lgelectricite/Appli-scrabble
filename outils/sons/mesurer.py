@@ -362,7 +362,7 @@ def comparer(T, dossier, e, q):
         a, b = [ndimage.uniform_filter1d(v, 3, mode='nearest') for v in (a, b)]
     b = b + np.mean((a - b)[m])
     des = []                                   # le desordre, sur le meme nombre de cycles ; les aigus viennent parfois d'une autre prise : ses passages comptent aussi
-    for L in [L] + ([passages(T.rc, dossier, e['souffle'], T.cyl)] if isinstance(e.get('souffle'), dict) else []):
+    for L in [L] + [passages(T.rc, dossier, q, T.cyl) for q in at.sources_aigus(e)]:
         x, ph, r = max(L, key=lambda v: v[1][-1])
         n = int(min(ph[-1] - 1, cyc))
         if n >= 8:
@@ -386,8 +386,8 @@ def dans_la_prise(T, dossier):
             C = C / np.sqrt(ndimage.uniform_filter1d(C ** 2, 6 * nca, mode='nearest') + 1e-12)
             v, ju = motif(C, n, r)[1], [float(m.max()) for _, m in jumeaux(sans_raies(C, n, T.allures(T.entrees[s])[0]) if T.elec else C, nca * r, n)]
         cl, g = claquements(x, T.fe, False), gazouillis(x, T.fe)
-        if isinstance(e.get('souffle'), dict):       # les aigus de la boucle viennent de cette autre prise : c'est a elle aussi qu'on les compare
-            g = max([g] + [gazouillis(signal.resample_poly(z, T.fe // 1000, at.FE // 1000), T.fe) for z, _, _ in passages(T.rc, dossier, e['souffle'], T.cyl) if len(z) > 0.3 * at.FE])
+        for q in at.sources_aigus(e):                # les aigus de la boucle viennent de cette autre prise : c'est a elle aussi qu'on les compare
+            g = max([g] + [gazouillis(signal.resample_poly(z, T.fe // 1000, at.FE // 1000), T.fe) for z, _, _ in passages(T.rc, dossier, q, T.cyl) if len(z) > 0.3 * at.FE])
         ref[s] = dict(claquement=cl[0], coups=cl[1], relief=relief(x, T.fe, False), motif=float(v[2:].max()) if len(v) > 2 else float('nan'), jumeaux=[round(q, 3) for q in ju], gazouillis=g)
     return ref
 
@@ -562,7 +562,7 @@ def interdits(rc):
     L = [e for l in (rc.get('charge', []), rc.get('leve', []), rc.get('souffle', []), rc.get('repos', []), rc.get('autre', {}).get('moteur', []), rc.get('autre', {}).get('roulement', [])) for e in l if 'meme' not in e]
     L += [dict(b, plages=[[b['de'], b['a']]]) for l in rc.get('bruits', {}).values() for b in l if 'de' in b]
     L += [dict(b, plages=[[t, t + b.get('apres', 0.08)] for t in at.battements(b)]) for l in rc.get('bruits', {}).values() for q in l if q['type'] == 'moyenne' for b in [q] + ([dict(q['corps'], s=q['s'])] if 'corps' in q else [])]
-    return ['%s : la plage touche %.1f-%.1f s, a eviter' % (e['s'], x0, x1) for e in L for z in [e] + ([e['souffle']] if isinstance(e.get('souffle'), dict) else [])
+    return ['%s : la plage touche %.1f-%.1f s, a eviter' % (e['s'], x0, x1) for e in L for z in [e] + at.sources_aigus(e)
             for x0, x1 in rc['prises'][z['prise']].get('a_eviter', []) if any(p < x1 and q > x0 for p, q in z['plages'])]
 
 

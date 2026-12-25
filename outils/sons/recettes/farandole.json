@@ -36,7 +36,7 @@
  "leve": [
   { "meme": "c0850" },
   { "meme": "c1400" },
-  { "s": "l2450", "prise": "buggy", "plages": [[49.86, 51.62]], "garder": [2280, 2860], "tr": 2450, "cycles": 41, "etirer": true, "aplanir": 0.12, "coups": 2.5, "graine": 2, "timbre": [[350, 0], [500, 3.5], [600, 4], [2000, 4], [2500, 3], [6000, 0]], "decale": -0.656, "note": "un seul long lever de pied" },
+  { "s": "l2450", "prise": "buggy", "plages": [[49.86, 51.62]], "garder": [2280, 2860], "tr": 2450, "cycles": 41, "etirer": true, "aplanir": 0.12, "coups": 1, "graine": 2, "timbre": [[350, 0], [500, 3.5], [600, 4], [2000, 4], [2500, 3], [6000, 0]], "decale": -0.656, "note": "un seul long lever de pied" },
   { "s": "l4000", "prise": "buggy", "plages": [[96.46, 97.32], [74.52, 75.06], [93.93, 94.19], [80.24, 80.52]], "garder": [3300, 3960], "tr": 4000, "cycles": 75, "blocs": [6, 18], "aplanir": 0.1, "tourner": [0.625, 8], "graine": 9, "timbre": [[110, -3.5], [190, -3], [350, 0], [500, 3], [600, 3.5], [2000, 3.2], [2500, 2], [6000, 0]], "decale": 0.939, "note": "quatre levers de pied" }
  ],
  "cible": {
