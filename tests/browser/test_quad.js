@@ -152,8 +152,9 @@ async function telephone(browser, options) {
   T.texte = sel => p.locator(sel || '.qd-vue').first().innerText().then(t => t.replace(/[\u00a0\u202f\s]+/g, ' '));
   /* un toucher voulu : ni un rebond, ni un doigt en avance sur l’écran (ces gardes ont leurs propres essais, avec de vrais doubles touchers) */
   T.pose = () => p.evaluate(() => { const V = GG.byId.quad._V; V.quand = 0; V.touche = null; });
-  T.touche = async sel => { await T.pose(); await p.click(sel); };
-  T.deux = async sel => { await T.pose(); await p.locator(sel).dblclick({ delay: 20 }); };
+  const parue = sel => p.locator(sel).first().waitFor({ state: 'visible' });      // d’abord la page qui porte la touche : elle remet la garde en arrivant
+  T.touche = async sel => { await parue(sel); await T.pose(); await p.click(sel); };
+  T.deux = async sel => { await parue(sel); await T.pose(); await p.locator(sel).dblclick({ delay: 20 }); };
   T.onglet = v => T.touche('.qd-onglets [data-v="' + v + '"]');
   T.retour = async () => { await p.goBack(); await T.calme(); };
   T.calme = () => p.evaluate(() => new Promise(ok => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(ok)), 60)));
