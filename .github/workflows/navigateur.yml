@@ -53,6 +53,13 @@ jobs:
         suite: ${{ fromJSON(needs.liste.outputs.suites) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # les tuiles et les aéroports d’Europe (des centaines de Mo) ne servent qu’aux suites de l’avion
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            ${{ startsWith(matrix.suite, 'avion') && '/data/europe/t/' || '!/data/europe/t/' }}
+            ${{ startsWith(matrix.suite, 'avion') && '/data/europe/a/' || '!/data/europe/a/' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
