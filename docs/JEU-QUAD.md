@@ -190,8 +190,8 @@ S.objet(id) → objet posé ou roche       S.profondeur(x, z) → profondeur d�
 ```
 
 `creer` accepte aussi `degage:[{x, z, r}]` (ni roche ni plante à cet endroit), `ornieres` (blocs d’ornières gardés, 256 par défaut) et `bourbiers:[{x, z, r, L, cap}]` :
-une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante. **Un chemin humide reste portant** : de lui-même, le sol
-ne met de boue dans les traces que là où la carte en met sur l’axe. Une partie qui veut un passage boueux le demande. La graine se donne à `decoder` ; en donner une autre
+une mare de boue de 2 r de large sur L de long, dans le sens du cap, creuse de 14 à 18 cm, sans roche ni plante ; la vase y a 42 cm au large et finit en mince, 15 au bord. **Un chemin humide reste portant** :
+de lui-même, le sol ne met de boue dans les traces que là où la carte en met sur l’axe. Une partie qui veut un passage boueux le demande. La graine se donne à `decoder` ; en donner une autre
 à `creer` refait toute la préparation d’un bloc (près d’une seconde) : jamais en jeu.
 
 Un carreau ne porte jamais plus de 160 roches ni de 320 plantes. Sous les bois fermés, `plantesDe` donne aussi un sous-étage (essences 8, 10 et 11, jusqu’à 3,6 m de haut et
@@ -663,22 +663,37 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   phrases], minutes, conseil, lieu, ici:[x, z] (mètres depuis le coin nord-ouest : le point sur la carte du menu)}]`, plus `avec:[véhicules]` (à charger aussi), `chrono` et
   `permis:[véhicules]` (parcours ouverts aux chronos). Seuils, minutes et objectifs chiffrés s’y règlent d’après les vrais tracés.
 - Tracés, obstacles et règles dans `js/sim/quad-missions.js`, pur calcul, avec les mêmes identifiants, essayés dans Node par un pilote simulé
-  (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission** par les seules commandes d’un joueur. Son temps fait foi : l’or à 1,08 fois ce temps, l’étoile de temps à 1,3 fois (1,15 pour les trois spéciales : là, il faut piloter).
+  (`tests/outils/pilote-quad.js`) qui doit **réussir chaque mission** par les seules commandes d’un joueur. Son temps fait foi : l’étoile de temps à 1,3 fois (1,15 pour les trois spéciales : là, il faut piloter).
+  Le temps d’or (`ORS`, là où le temps compte) est celui du même quand il s’applique (« vif », plus vite que la fiche là où elle ménage la machine) plus 8 %, et toujours moins que `TEMPS`,
+  spéciales à part ; il se gagne dans les règles : toutes les portes, et la deuxième étoile. Battu, le premier objectif le dit et `res.moniteur` est vrai.
 - **Le sol, la conduite, les roches ou une mission ont changé** : `node tests/outils/pilote-quad.js recaler -p2` (quelques minutes) revérifie lignes, portes et reprises, fait rouler le pilote, récrit
-  les temps (`TEMPS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
+  les temps (`TEMPS`, `ORS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
 - Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
-  `M = creer(id | {libre}, S, {vehicule})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
+  `M = creer(id | {libre}, S, {vehicule, aide})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
+  `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire).
 - Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.
 - Une leçon fait sentir l’échec avant la solution : `attend(M, v, joueur)` clôt une étape sans porte ; `conseils:[{t, d, si}]` se disent à qui reste planté `d` secondes, sans jamais remplacer
   la consigne ; `sinon:{t, si}` donne l’autre phrase quand la machine a passé en force ; `notes:[{s, t}]` parlent en route (jamais plus d’une minute de silence). Tout ce qui est écrit doit se dire :
   l’essai le vérifie. Une phrase ne demande jamais un geste que l’écran n’offre pas (le pilote se penche et se lève tout seul).
-- `{g:'chicane', s, n, pas, e, l, v}` dans `pts` : `n` portes décalées de `e` m, à droite puis à gauche. C’est ce qui oblige à lever le pied : pouce collé aux gaz, on n’a pas trois étoiles.
-- Porte manquée : `saute:true` (école, randonnées) la laisse derrière et continue, sans pénalité si l’on est passé de peu ; `manque:true` (chronos, trials) coûte 5 s, 10 en trial. « Dernier passage »
-  ne coûte jamais rien ; « Repartir », quelques mètres plus haut, ne perd ni la porte ni la progression.
+- `{g:'chicane', s, n, pas, e, l, v}` dans `pts` : `n` portes décalées de `e` m, à droite puis à gauche (`e` négatif : l’inverse). C’est ce qui oblige à lever le pied : pouce collé aux gaz, on n’a pas trois étoiles. `verifier` refuse celle qui envoie dans un talus, se prend tout droit ou finit devant un ressaut de plus de 30 cm.
+  Seize à dix-huit mètres d’une porte à l’autre : plus serrées, le Grillon et le Sanglier s’y couchent dès que l’aide baisse. Elle se pose là où le bas-côté est plat jusqu’au-delà des piquets :
+  sur une voie de deux mètres taillée à flanc, elle envoie dans le talus (`verifier` refuse plus de 10 % de pente entre la ligne et le piquet du dehors, et des portes si peu décalées qu’on les
+  prend tout droit). On ôte les pierres de ses bas-côtés (`sol.degage`).
+- Porte manquée : `saute:true` (école, randonnées) la laisse derrière et continue, sans pénalité si l’on est passé de peu ; `manque:true` (chronos, trials) coûte 10 s, 15 dans une chicane, plus
+  que l’on n’en gagne à l’éviter. Rien ne se gagne à côté : on ne laisse une porte derrière soi qu’après avoir vraiment roulé 22 m de plus qu’elle (`M.fait`), deux de suite au plus, jamais en
+  trial ni à une porte `oblige:true` (les gués) ; qui a coupé, la flèche et un mot l’y ramènent. Arriver les mains vides n’est pas livrer (`charge.rien`) ; « Dernière porte » rend le chargement,
+  pas son étoile.
+- « Dernier passage » et « Repartir » comptent comme un recul, et coûtent une faute (5 s) en trial, sauf juste après une chute, qui a déjà coûté. « Repartir » ne perd ni la porte ni la
+  progression, mais ne mène jamais plus loin que là où l’on était arrivé ; à moins de cinq mètres du départ, il y ramène ; là où la leçon est le treuil (`sansSecours`, `M.sansSecours`), il ramène
+  au dernier passage. Deux chutes au même endroit (trois en trial) : on est remis de l’autre côté, et c’est de là que l’on repart ; la porte qui était au pied du trou reste derrière, manquée. Ce que
+  l’on tire revient avec nous (`reprise`).
 - Une bosse à sauter se pose : `{genre:'table', s, a, b, c, plat, nature}` dans `objets` (une montée, un dessus plat, une descente, calés sur le sol). En assisté, la conduite ralentit devant une
   bosse du terrain, jamais devant un objet posé.
-- Rivaux : `rivaux:[{nom, id, couleur, s, e, niveau}]`, le plus lent devant, le plus vif juste devant nous. De vrais conducteurs, avec notre conduite. Suivi de près par plus rapide que lui,
+- Rivaux : `rivaux:[{nom, id, couleur, s, e, niveau, allant, fond}]`, le plus lent devant, le plus vif juste devant nous. De vrais conducteurs, avec notre conduite. Chacun va à son `allant`
+  (part de l’allure permise) ; dépassé, il s’accroche et monte jusqu’à son `fond`, ce dont il est capable, jamais au-delà : ni élastique, ni coup de pouce. Suivi de près par plus rapide que lui,
   un rival se range à droite, jusque sur le bas-côté s’il est libre (ni tronc, ni pierre, ni mur, moins de 13° de dévers), et lève le pied ; sorti de la piste, il ne gêne plus personne.
+  Dans une épingle, on ne se double pas. Un contact se compte à qui l’a causé : à qui rattrape l’autre, ou se rabat sur lui ; un frôlement n’est rien, un rival qui nous pousse
+  le dit (« ça ne compte pas »), et rester une seconde collé à son pare-chocs, c’est pousser.
 - Page fermée ou image coupée : `M.emporter()` rend un petit objet (JSON), `M.retrouver(o)` remet la mission où elle en était, sa charge comprise
   (`null` : rien à garder ; le dépannage et les rivaux, eux, repartent du début).
 - Une mission qui roule sur un pont le dit dans sa fiche, `pont: true` ; sinon ses portes se posent dessous. `verifier` le réclame.
@@ -690,7 +705,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 
 | Chapitre | Missions (id : nom, terrain, véhicule) |
 | --- | --- |
-| `ecole` École 4×4 | `premiers-tours` : Premiers tours, barnabe, grillon · `quatre-roues` : À quatre roues, barnabe, sanglier · `gamme-courte` : Courte et doucement, barnabe, sanglier · `ponts-croises` : Les ponts croisés, barnabe, sanglier · `treuil` : Au bout du câble, esteron, sanglier |
+| `ecole` École 4×4 | `premiers-tours` : Premiers tours, barnabe, grillon · `quatre-roues` : À quatre roues, barnabe, sanglier · `gamme-courte` : Courte et doucement, barnabe, sanglier · `ponts-croises` : Les ponts croisés, barnabe, tarasque · `treuil` : Au bout du câble, esteron, sanglier |
 | `franchir` Franchissement | `lapiaz` : Le lapiaz, barnabe, sanglier · `escalier` : L’escalier de pierre, barnabe, tarasque · `pierrier-rouge` : Le pierrier rouge, esterel, sanglier · `gue` : Le grand gué, esteron, sanglier · `bourbier` : Les bourbiers du lac, esteron, tarasque |
 | `randonnee` Randonnée | `tour-plateau` : La traversée du plateau, barnabe, sanglier · `balcon` : Le balcon sur la mer, esterel, grillon · `remontee` : La remontée de l’Estéron, esteron, tarasque · `nuit-monges` : Nuit au col des Monges, esterel, sanglier |
 | `chronos` Chronos | `speciale-barnabe`, `speciale-esterel`, `speciale-esteron` : une spéciale par terrain, sauterelle ou tarasque · `rivaux` : Trois devant vous, esterel, sauterelle |

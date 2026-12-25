@@ -409,6 +409,15 @@ function corrections() {
   l = [0, 0, 0, 0]; for (k = 0; k < 6000; k++) { u = 9 * (2 * h() - 1); v = 9 * (2 * h() - 1); r = t.cap * Math.PI / 180; e = hypot((u * Math.cos(r) + v * Math.sin(r)) / 2, (u * Math.sin(r) - v * Math.cos(r)) / 3.5); S2.sonde(t.x + u, t.z + v, a); S.sonde(t.x + u, t.z + v, b); if (e < 0.6) { l[0]++; if (a.t === N.boue) l[1]++; } else if (e > 2.1) { l[2]++; if (a.objet < 0 && b.objet < 0 && (a.h !== b.h || a.t !== b.t)) l[3]++; } }
   n = ecarts(S2, S3, t.x, t.z, 8, 4000, h); S2.rochesDe(Math.floor((t.x - X0) / 32), Math.floor((t.z - Z0) / 32)).forEach(function (o) { if (hypot(o.x - t.x, o.z - t.z) < 2.5) n++; });
   verifie(n === 0 && l[1] > 0.95 * l[0] && l[3] === 0, 'un bourbier voulu : de la boue là où on le demande, rien de changé autour', f(100 * l[1] / l[0], 0) + ' % de boue dedans, ' + l[3] + ' points changés dehors');
+  /* on y roule vingt-quatre fois du dehors au milieu : toute l'épaisseur au large, un gros tiers au bord, et pas de marche en chemin */
+  l = [9, 0, 0]; [0, 1].forEach(function (long) {
+    var ux = long ? Math.sin(r) : Math.cos(r), uz = long ? -Math.cos(r) : Math.sin(r), R = long ? 3.5 : 2, avant = [], dessus = [], w = [];
+    for (u = 0; u < R + 1; u += 0.125) { avant.push(S2.hauteur(t.x + ux * u, t.z + uz * u)); dessus.push(S2.sonde(t.x + ux * u, t.z + uz * u, a).t); }
+    for (k = 0; k < 24; k++) for (u = R + 1; u > 0; u -= 0.1) S2.creuser(t.x + ux * u, t.z + uz * u, 0.17, 0.03);
+    for (k = 4; k < avant.length; k++) { w[k] = avant[k] - S2.hauteur(t.x + ux * k / 8, t.z + uz * k / 8); if (dessus[k] === N.boue) i = k; if (k > 4) l[2] = max(l[2], Math.abs(w[k] - w[k - 1])); }
+    l[0] = Math.min(l[0], w[4]); l[1] = max(l[1], w[i]);
+  });
+  verifie(l[0] > 0.4 && l[1] < 0.22 && l[2] < 0.12, 'la vase finit en mince : on en sort par une pente, pas contre un mur', f(100 * l[0], 0) + ' cm au milieu, ' + f(100 * l[1], 0) + ' au plus au bord, ' + f(100 * l[2], 0) + ' au plus d’un pas de 12 cm à l’autre');
 
   /* ---------------- la roche nue suit la photo */
   function parts(S, x0, x1, z0, z1) { var n = [0, 0, 0], k; for (k = 0; k < 2500; k++) { S.sonde(X0 + x0 + (x1 - x0) * h(), Z0 + z0 + (z1 - z0) * h(), a); if (a.objet >= 0) continue; n[0]++; if (a.t < 3) n[1]++; else if (a.t === N.herbe) n[2]++; } return [n[1] / n[0], n[2] / max(1, n[0] - n[1])]; }
