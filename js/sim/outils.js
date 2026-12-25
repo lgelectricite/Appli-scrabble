@@ -108,6 +108,10 @@
       }
     }
     if (o !== taille) throw new Error('données incomplètes');
+    var a = 1, b = 0, i = 0, k;                       // la somme de contrôle (adler-32) qui ferme le flux : un octet faux passe rarement inaperçu, mais il passe
+    while (i < taille) { for (k = Math.min(i + 3800, taille); i < k; i++) { a += out[i]; b += a; } a %= 65521; b %= 65521; }
+    p -= nb >> 3;
+    if ((b * 65536 + a) !== src[p] * 16777216 + src[p + 1] * 65536 + src[p + 2] * 256 + src[p + 3]) throw new Error('données abîmées');
     return out;
   }
 

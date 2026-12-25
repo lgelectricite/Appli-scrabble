@@ -286,6 +286,26 @@ function pic(d, fe, a, b, pas) {
       return r;
     });
     check('aucun clic quand le régime et la caméra sautent', Object.values(pires).every(v => v < 14), pires);
+
+    console.log('--- Les vrais enregistrements des voitures ---');
+    await p.addScriptTag({ url: new URL('js/sim/outils.js', URL_APP).href });
+    const la = await p.evaluate(async () => {
+      const f = Object.keys((await (await fetch('data/corniche/corniche.json')).json()).fichiers).filter(n => /-sons\.bin$/.test(n)), r = [];
+      for (const n of f) { const id = /(\w+)-sons/.exec(n)[1], q = GG.sim.outils.lirePaquet(await (await fetch('data/corniche/' + n)).arrayBuffer()), v = window.PAQ = window.PAQ || {}; v[id] = q; r.push({ id, ok: GG.sim.sons.vrais(id, q), refus: GG.sim.sons.vrais.refus, moteur: q.meta.moteur && { genre: q.meta.moteur.genre, ralenti: q.meta.moteur.ralenti, maxi: q.meta.moteur.maxi } }); }
+      return r;
+    });
+    check('les paquets livrés s’ouvrent : ' + la.map(x => x.id).join(', '), la.length > 0 && la.every(x => x.ok), la);
+    for (const x of la.filter(y => y.moteur)) {
+      // une voiture à la fois reste en mémoire : on la range à nouveau avant de l'entendre
+      const joue = async (etat, sec) => { await p.evaluate(id => GG.sim.sons.vrais(id, PAQ[id]), x.id); const g = await p.evaluate(async ([id, type, etat, sec]) => { const b = await GG.sim.sons.rendre({ moteur: type, options: { vrais: id }, etat }, sec), d = Array.from(b.getChannelData(0)); return d; }, [x.id, { girelle: 'auto6', nacre: 'electrique' }[x.id] || 'auto4', etat, sec]); return Float32Array.from(g).subarray(D); };
+      const haut = Math.round(x.moteur.maxi * 0.9), mi = Math.round(x.moteur.maxi * 0.55);
+      if (x.moteur.genre === 'electrique') { const s = await joue({ tours: haut, charge: 0.7, interieur: 1, vitesse: 0 }, 1.5), z = await joue({ tours: 0, charge: 0, interieur: 1, vitesse: 0 }, 1.5), c = await joue({ tours: 0, charge: 0, interieur: 1, vitesse: 0, marche: 0 }, 1.5), N3 = [s, z, c].map(d => dB(eff(d))); check(x.id + ' : électrique, elle chante en roulant, ses pompes murmurent à l’arrêt, et plus rien contact coupé', N3[0] > -48 && N3[1] > -56 && N3[1] < Math.min(-38, N3[0] - 15) && N3[2] < -70, N3); continue; }
+      const h = await joue({ tours: haut, charge: 1, interieur: 0, vitesse: 0 }, 2.5), l = await joue({ tours: haut, charge: 0, interieur: 0, vitesse: 0 }, 2.5), m = await joue({ tours: mi, charge: 1, interieur: 1, vitesse: 0 }, 2.5), r = await joue({ tours: x.moteur.ralenti, charge: 0, interieur: 1, vitesse: 0 }, 2.5);
+      const ordre = x.id === 'girelle' ? 3 : 2, juste = (d, tr) => { const v = tr / 60 * ordre; return pic(d, 44100, v * 0.96, v * 1.04, v / 2000) / v; }, e = [juste(h, haut), juste(m, mi)], N2 = [r, m, l, h].map(d => dB(eff(d)));
+      check(x.id + ' : à ' + mi + ' et ' + haut + ' tr/min, les explosions tombent juste (à 0,5 % près)', e.every(v => Math.abs(v - 1) < 0.005), e);
+      check(x.id + ' : ralenti, mi-régime, pied levé, à fond : ' + N2.join(', ') + ' dB', N2[3] - N2[2] > 3 && N2[3] - N2[0] > 8 && N2[0] > -48 && N2[3] < -10, N2);
+      check(x.id + ' : jamais saturée', crete(h) < 0.85, crete(h));
+    }
     await p.context().close();
   }
 

@@ -84,6 +84,13 @@
   function aVille(n) { return /^Le /.test(n) ? 'au ' + n.slice(3) : /^Les /.test(n) ? 'aux ' + n.slice(4) : 'à ' + n; }
   /* le cap que montrent les instruments : celui du quadrillage, plus l’écart du nord d’ici (a.nord ; docs/EUROPE.md, § 1), nul sur la Côte d’Azur */
   function capVu(c, a) { return a.nord ? cap360(c + a.nord) : c; }
+  /* là où finit la croisière d’un plan : au début de la descente ; quand il n’en a pas (un petit avion arrive presque sans descendre, ou la descente part d’un point de la route), au dernier point encore en haut */
+  function finCroisiere(l) {
+    var haut = 0, q = null, k;
+    for (k = 0; k < l.length; k++) { if (l[k].genre === 'descente') return l[k]; haut = max(haut, l[k].alt); }
+    for (k = 0; k < l.length; k++) if (l[k].alt >= haut - 300) q = l[k];
+    return q;
+  }
 
   /* ================================================================
    * 1. Ce que l’on sait de chaque avion, côté jeu
@@ -1603,7 +1610,7 @@
     return P;
   }
 
-  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _berceau: berceau, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
+  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _finCroisiere: finCroisiere, _berceau: berceau, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
 
   /* ================================================================
    * 3. L’image : ce que la mission ajoute au décor
@@ -3313,7 +3320,7 @@
     function presse() {
       var a = P.a, s = P.suivi, M = P.pilote && P.pilote.modes;
       if (!lui()) return 'D’abord le pilote automatique';
-      if (a.auSol || a.flotte || a.hauteur < 300) return 'Trop près du sol';
+      if (a.auSol || a.flotte || a.hauteur < (VO.passe ? 120 : 300)) return 'Trop près du sol';          /* croisière passée : un petit avion frôle les 300 m au-dessus des sommets, on ne s’arrête pas pour si peu */
       if (BO.alerte()) return 'Une alerte réclame le pilote';
       return s && s.reste < 30000 || !s && M && M.approche && P.ils.id && P.ils.dme < 30000 ? PRES : '';
     }
@@ -3336,10 +3343,8 @@
     /* ---------- « Passer la croisière » : le vol se fait pour de bon, sans image, jusqu’à vingt kilomètres de la descente ---------- */
     /* ce qu’il reste avant de descendre, en mètres ; 0 : rien à passer */
     function avantDescente() {
-      var V = P.vol, k;
-      if (!V || !P.suivi || presse()) return 0;
-      for (k = 0; k < V.points.length; k++) if (V.points[k].genre === 'descente') return max(0, V.points[k].dist - V.longueur + P.suivi.reste);
-      return 0;
+      var q = P.vol && P.suivi && !presse() && finCroisiere(P.vol.points);
+      return q ? max(0, q.dist - P.vol.longueur + P.suivi.reste) : 0;
     }
     function passer() {
       var d = avantDescente(), r;
@@ -3365,7 +3370,7 @@
       if ((q.t += dt) > 0.25) { q.t = 0; K.neuf = true; K.maj(0); P.a.nord = m.nord(); m.maj(0.25, K.cam, P.a); rideau(d); }
       if (encore) return;
       VO.passe = null; m.croisiere(false); FI.r.vider(); majHeure(); noterVol();
-      if (P.phase === 'vol') ellipse(d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
+      if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(arrivee|base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
     }
 
     /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ---------- */

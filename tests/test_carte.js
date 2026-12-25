@@ -540,6 +540,19 @@ const PARIS = lonlat(2.35, 48.85), NICE = lonlat(7.2, 43.6);
       q.C.detruire();
     }
     verifie(n > 15 && sur.length < 3, 'la bulle « 9 autres ici » ne couvre ni un nom ni une distance', n + ' bulles ' + sur.join(' ; '));
+    /* « 724 km · 3 h 41 », au milieu de la route : carte arrêtée, jamais sur un aéroport, que le doigt ne trouverait plus (vu le 25/12 : Lyon, sous la distance de Paris → Nice) */
+    const caches = []; let distances = 0, muettes = 0;
+    for (const [L, H] of [[423, 314], [374, 317]]) for (const [de, vers] of [['LFPG', 'LFMN'], ['EGLL', 'LFPG'], ['LFBO', 'LFLL'], ['EHAM', 'LFPG'], ['EDDF', 'LSZH'], ['LIRF', 'LIMC'], ['LFLL', 'LFRB'], ['LEMD', 'LEBL']]) {
+      const V = N.preparer({ plan: { de, vers, par: [], debut: 'piste' }, avion: 'comete', vent: { de: 270, force: 5 }, base: B, realiste: false }).vol, q = ouvre(L, H, { options: { marges: { h: 26, d: 60, b: 8, g: 8 } } });
+      q.C.maj({ plan: V, depart: de, arrivee: vers, sens: V.approche, avion: 'comete' }); q.C.cadrer([V.depart].concat(V.points), 34); await passe(3000, null, 48);
+      for (const [dx, dy] of [[0, 0], [38, 21]]) {
+        if (dx) { await q.glisse(L / 2 - 30, H / 2, L / 2 - 30 + dx, H / 2 + dy, 220); await passe(200); q.doigt('pointerup', L / 2 - 30 + dx, H / 2 + dy); } await passe(600, null, 48); await q.calme();
+        const e = q.etiquettes().find(e => e.alpha > .9 && /\u00a0km/.test(e.t) && /·/.test(e.t)), vus = q.C._aeros().map(e => e.a.id); if (!e) { muettes++; continue; } distances++;
+        q.C._aeros(true).filter(p => vus.indexOf(p.a.id) < 0 && p.x > e.b[0] - 9 && p.x < e.b[2] + 9 && p.y > e.b[1] - 7 && p.y < e.b[3] + 7).forEach(p => caches.push(L + ' px ' + de + '→' + vers + ' : ' + p.a.id));
+      }
+      q.C.detruire();
+    }
+    verifie(distances > 27 && caches.length < 2, 'la distance écrite sur la route ne cache pas d’aéroport', distances + ' distances, ' + muettes + ' sans place, cachés : ' + (caches.join(' ; ') || 'aucun'));
     /* le téléphone tourne : la carte se recadre tant que personne ne l’a bougée */
     const q = ouvre(374, 300, { options: { marges: { h: 8, d: 60, b: 8, g: 8 } } }), brest = aero('LFRB'), stras = aero('LFST'), dedans = () => [brest, stras].map(q.ecran).every(e => e.x > 7 && e.x < q.L - 59 && e.y > 7 && e.y < q.H - 7);
     q.C.cadrer([brest, stras], 20); await q.calme(); const avant = [q.C.cadree(), dedans()]; q.toile.clientWidth = q.L = 264; q.toile.clientHeight = q.H = 330; q.C.taille(); await q.calme(); const tourne = [q.C.cadree(), dedans()];
