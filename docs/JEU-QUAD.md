@@ -563,13 +563,13 @@ m.groupe   m.maj(v, dt, camera)   m.phares(k)   m.freins(k|null)   m.salir(boue 
 m.pousser(k)   m.reperes {oeil, casque, treuil, phareG, phareD…}   m.monde(nom, sortie)   m.regard   m.compiler(camera, scene) → Promise   m.octets   m.stats()   m.detruire()
 ```
 `sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. `terre` : le sol tel que la table le
-peint ; claire, elle est prise pour sèche et sa boue est plus sombre. La poussière prend d’abord au bas de caisse et dans les creux, puis blanchit le dessus ; `quad-jeu.js` en pose un voile au départ
-(0,14, couleur de la piste ; rien sous la pluie ni pour un fantôme). Le détail est en tête du fichier.
+peint ; claire, elle est prise pour sèche et sa boue est plus sombre. La poussière prend d’abord au bas de caisse et dans les creux ; en roulant, elle tend vers 0,35, en plus de deux minutes de piste sèche. `quad-jeu.js`
+en pose un voile au départ (0,05, couleur de la piste ; rien sous la pluie ni pour un fantôme). Le détail est en tête du fichier.
 Une machine absente de la table (`vehicules/<id>.bin`) prend la carrosserie du Sanglier, et sa propre conduite : le chargeur (`carrosseries`) et `creer` font le même choix, le jeu reste jouable en entier.
 
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin. Compté, pilote et ombre du monde compris : 5 appels et
 42 000 triangles, un appel de plus feux allumés (leur halo). S’y ajoute, dans `m.maj` et pour la seule machine du joueur hors économie, une carte d’ombre à elle, la seule assez fine pour ce qu’elle se
-porte à elle-même (1 024², 2 appels, 21 400 triangles en profondeur) : d’où `renderer`, et `m.maj` avant le rendu de l’image. Adversaire (`loin`) : 2 appels, 4 100 triangles ; les deux plus grands à
+porte à elle-même (1 024², 2 048² en qualité haute, 2 appels, 21 400 triangles en profondeur) : d’où `renderer`, et `m.maj` avant le rendu de l’image. Adversaire (`loin`) : 2 appels, 4 100 triangles ; les deux plus grands à
 l’écran retrouvent leurs vraies roues (4 appels, 16 600), et le premier, en qualité haute, toute la machine. Les images sont serrées au chargement par la carte graphique (ETC2 et EAC), relues et
 comparées : 13 Mo au lieu de 29. Rien de tel avec les `-hd.bin`, ni sur un rendu logiciel (navigateur d’essai), où `serrer: true` l’impose.
 Pièces (os), mêmes noms partout : `caisse`, `guidon` ou `volant`, et pour chaque roue k = `avG avD arG arD` : `roue_k`, `moyeu_k`, `triHaut_k`, `triBas_k`
@@ -586,7 +586,7 @@ Cartes cuites par véhicule : `<id>-couleur.webp` (1 024² opaque ; les zones de
 Lecture : une section à k composantes est rangée **par plans** (tous les x, puis tous les y… ; `pas` = nombre de sommets). Position = a + (b − a) · v / 65 535, `boite` = `[a, b]` ;
 `nor` : (v − 128) / 127, octaèdre replié sur z ; `uv` = v / 65 535, v vers le bas de l’image (`flipY = false`). Relief : normale x en haut à gauche, y en haut à droite,
 occlusion en bas à gauche, rugosité en bas à droite. Normale des cartes : (v − 128) / 127, x le long des u, y le long
-des v, z reconstruit, repère tangent par dérivées (`perturbNormal2Arb`), pièces en miroir comprises. Le gris de livrée vaut 0,61 en linéaire : teinte = couleur voulue / 0,61 (Grillon 0,37 et Sauterelle 0,34 : plus sombres à dessein, la couleur choisie y sort plus profonde).
+des v, z reconstruit, repère tangent par dérivées (`perturbNormal2Arb`), pièces en miroir comprises. Le gris de livrée vaut 0,61 en linéaire (Grillon 0,39, Sauterelle 0,33) : teinte = 0,56 × couleur voulue / gris, un peu plus vive ; plus claire, le plein soleil la blanchissait.
 `lots` et `lotsL` : `debut` et `n` en indices ; `plein` se dessine sur ses **deux faces** (`DoubleSide` : les coques n’ont pas d’envers), `verre` sur une seule. `etire: 1` : la pièce s’allonge le long de pivot → bout pour toucher exactement. `antiroulis_k` : levier de barre, comme un bras. `brasAr` (pont rigide) se déclare
 comme un bras ordinaire : `bout` sur l’essieu, `sur: 'moyeu_arD'`, `etire: 1` ; les deux `moyeu_ar*` tiennent à la caisse, jamais à lui (chacun attendrait l’autre, et le pont se poserait de travers).
 `cinematique` `{av, ar}` : lignes `[course, dx, carrossage]` qui gardent les bras à leur longueur ; moyeu droit = déplacé de (dx, course), tourné de `carrossage` autour de z, puis
@@ -603,7 +603,7 @@ y en haut, avant vers −z. `meta` : `{os:[{nom, parent, tete, bout, repos}], pr
 référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quaternion [x, y, z, w] du repère de l’os (x charnière, y le long de l’os) ; `axe` : celui de la poignée, vers l’extérieur.
 Un os posé est (q, t) : sommet = Σ poids · (q · (x − tete) + t). Tout se dessine sur deux faces ; le lot `casque` (et tour de cou) se cache en vue du pilote, le lot `sac` dans un baquet.
 La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin, au buste et aux `coudes` : 0 ils tombent le long du
-corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py`. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
+corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
 `meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 5 cm en
 arrière de `oeil`, 32° vers le bas, champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col.
 
