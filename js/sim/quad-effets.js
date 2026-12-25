@@ -30,11 +30,13 @@
  *   À l’approche du bord de la carte, l’eau prend la couleur de la photo, ou celle du lac que le monde commun continue : pas de coupure.
  *   Elle reflète le ciel, les rives, le véhicule du joueur et le pont le plus proche (js/sim/quad-ponts.js, s’il est chargé avant).
  *
- * CE QUI VOLE, EN UN SEUL APPEL
+ * CE QUI VOLE, EN DEUX APPELS
  *   Une réserve, une planche d’images calculées au chargement (volume, relief, épaisseur, détourage), triée du fond vers l’avant. Rien ne naît au hasard :
  *   chaque grain a pour cause une roue qui glisse, qui tasse ou qui traverse l’eau, un choc, un moteur. La poussière est un voile qui s’additionne, pas des boules ;
  *   elle prend la couleur du sol d’où elle part ; à contre-jour elle renvoie la lumière vers l’avant. L’air que la machine entraîne la porte un moment derrière elle, puis la
  *   lâche : au freinage, le nuage rattrape le véhicule. Rien n’est dessiné plus fin qu’un pixel : cela pâlit au lieu de clignoter. Une goutte vue de près est de verre.
+ *   La poussière se fond contre le vrai sol, lu dans la fenêtre fine ; elle s’éteint dès que la roue avant touche la vase ou l’eau.
+ *   Second appel, les lames (§ 6 bis) : l’eau ou la vase qu’une roue ouvre en deux est une nappe d’un seul tenant, que la carte graphique fait voler et se défaire ; les grains n’en font que les gouttes.
  *
  * AVEC LE TERRAIN DE CRAMPONS (monde.quad, posé par js/sim/quad-decor.js), l’eau et les grains prennent son jour, ses ombres proches, ses teintes, ses phares et son œil
  * (l’ombre éclaircie près du sol). Sans lui, ou s’il change de forme, ils se contentent du monde commun (js/sim/monde.js).
@@ -63,11 +65,12 @@
   /*
    * reserve : grains au plus ; planche : côté d’une case de la planche d’images ; triangles : pour l’eau ; pas1..3 : portée (m) des mailles de 4, 8 et 16 m
    * ondes : côté de la grille de vagues ; traces : segments du ruban ; fin : rides orientées par le courant, caustiques
+   * lames : nappes d’eau et de vase tenues à la fois ; rangs : points de leur hauteur ; bandes : tranches dessinées au plus ; lame : côté de leur image
    */
   var QUALITES = {
-    eco:     { reserve: 420, planche: 128, triangles: 3000, pas1: 45, pas2: 130, pas3: 380, ondes: 64, traces: 240, fin: 0, debit: 0.55 },
-    normale: { reserve: 760, planche: 192, triangles: 4600, pas1: 64, pas2: 190, pas3: 560, ondes: 128, traces: 420, fin: 1, debit: 0.85 },
-    haute:   { reserve: 900, planche: 224, triangles: 5400, pas1: 80, pas2: 240, pas3: 700, ondes: 128, traces: 520, fin: 1, debit: 1 }
+    eco:     { reserve: 420, lames: 8, rangs: 6, bandes: 170, lame: 256, planche: 128, triangles: 3000, pas1: 45, pas2: 130, pas3: 380, ondes: 64, traces: 240, fin: 0, debit: 0.55 },
+    normale: { reserve: 760, lames: 10, rangs: 9, bandes: 260, lame: 512, planche: 192, triangles: 4600, pas1: 64, pas2: 190, pas3: 560, ondes: 128, traces: 420, fin: 1, debit: 0.85 },
+    haute:   { reserve: 900, lames: 16, rangs: 11, bandes: 400, lame: 512, planche: 224, triangles: 5400, pas1: 80, pas2: 240, pas3: 700, ondes: 128, traces: 520, fin: 1, debit: 1 }
   };
 
   /* ce que le crampon arrache, d’après la nature du sol ; une nature inconnue prend la valeur de secours */
@@ -227,9 +230,9 @@
     '      vec2 q = vL.xy + V.xz / max( - V.y, 0.2 ) * d * 0.55; float t = uEauT, fl = d * 1.4;',
     '      float a = texture2D( uReseau, q / 2.6 + t * vec2( 0.041, 0.016 ), fl ).r, b = texture2D( uReseau, vec2( - q.y, q.x ) / 1.9 - t * vec2( 0.047, - 0.031 ), fl ).r;',
     '      k *= 1.0 + ca * ( min( 2.6, 4.6 * min( a, b ) + 0.9 * a * b * 4.0 ) - 1.02 ) * 0.42;',
-    /* une vague est une lentille : la lumière se serre sous sa crête et déserte son creux */
-    '      float foc = ondes().w; if ( foc != 0.0 ) k *= 1.0 + min( ca, 0.8 ) * ( pow( 1.0 / max( 0.26, 1.0 + 0.27 * min( d, 0.6 ) * foc ), 0.45 ) - 1.0 );',
     '    }',
+    /* une vague est une lentille : la lumière se serre sous sa crête et déserte son creux ; sous le ciel seul, à peine */
+    '    float foc = uOndesO.w > 0.0 && dist < 26.0 ? ondes().w : 0.0; if ( foc != 0.0 ) k *= 1.0 + max( min( ca, 0.8 ), 0.60 * ( 1.0 - smoothstep( 7.0, 26.0, dist ) ) ) * ( pow( 1.0 / max( 0.26, 1.0 + 0.27 * min( d, 0.6 ) * foc ), 0.45 ) - 1.0 );',
     '#endif',
     '    k = mix( vec3( 1.0 ), k, loin * smoothstep( 0.0, 0.03 + 0.03 * f.z, f.x ) );',
     '  }',
@@ -242,7 +245,7 @@
     'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform mat2 uVent; uniform float uPluie; uniform float uNuit; uniform sampler2D uReseau; uniform vec4 uDerive;', PHARES,
     'uniform vec3 uAbsorbe; uniform vec3 uLueur; uniform vec3 uProfond; uniform vec3 uLit;',
     'uniform vec4 uCorps; uniform vec4 uCorpsR;',                              /* le véhicule, pour son reflet : centre et cap ; demi-axes et présence */
-    'uniform vec4 uRoueP[ 4 ]; uniform vec4 uRoueD[ 4 ]; uniform vec4 uRoueV;', /* ses roues à la ligne d’eau : centre, demi-corde, demi-largeur ; direction, ce qui dépasse de l’eau ; l’eau qui vient sur elles : sens, force, et le moteur qui tremble */
+    'uniform vec4 uRoueP[ 5 ]; uniform vec4 uRoueD[ 5 ]; uniform vec4 uRoueV;', /* ce que l’eau tranche de lui, ses quatre pneus et son ventre : centre, demi-corde, demi-largeur ; direction, ce qui dépasse de l’eau ; l’eau qui vient dessus : sens, force, et le moteur qui tremble */
     EAU_U,
     'varying vec4 vS0; varying vec4 vS1; varying vec4 vA0; varying vec4 vA1; varying float vJour; varying vec3 vRive; varying vec3 vBois; varying vec4 vBt; varying vec4 vBc;',
     '#ifdef LAC',
@@ -270,10 +273,10 @@
     '  vec3 a2 = ( q - vec3( 0.0, 0.72, 0.10 ) ) / vec3( 0.27, 0.46, 0.27 ), b2 = e / vec3( 0.27, 0.46, 0.27 ); float t2 = - dot( a2, b2 ), n2 = dot( b2, b2 ), k2 = t2 > 0.0 ? sqrt( max( dot( a2, a2 ) - t2 * t2 / n2, 0.0 ) ) : 9.0;',
     '  return uCorpsR.w * max( 1.0 - smoothstep( 0.82, 1.18, k ), 1.0 - smoothstep( 0.75, 1.25, k2 ) );',
     '}',
-    /* le pneu le plus proche, tranché au ras de l’eau : le sens qui s’en éloigne, la distance (m), et ce qui dépasse */
+    /* le pneu (ou le ventre) le plus proche, tranché au ras de l’eau : le sens qui s’en éloigne, la distance (m), et ce qui dépasse */
     'vec4 roue( const in vec2 p ) {',
     '  vec4 r = vec4( 0.0, 1.0, 9.0, 0.0 );',
-    '  for ( int i = 0; i < 4; i ++ ) {',
+    '  for ( int i = 0; i < 5; i ++ ) {',
     '    vec2 u = uRoueD[ i ].xy, w = vec2( - u.y, u.x ), q = p - uRoueP[ i ].xy, a = vec2( dot( q, u ), dot( q, w ) ), e = abs( a ) - uRoueP[ i ].zw + 0.03, m = max( e, 0.0 ); float n = length( m ), l = n + min( max( e.x, e.y ), 0.0 ) - 0.03;',
     '    if ( l < r.z ) { m *= sign( a ) / max( n, 1e-3 ); r = vec4( u * m.x + w * m.y, l, uRoueD[ i ].z ); }',
     '  }',
@@ -347,12 +350,14 @@
     '  reste += mf;',
     '#endif',
     '  s += o.xy;',
-    /* autour du pneu, l’eau monte un peu et tremble en rond ; un liseré jamais plus fin qu’un point de l’écran */
-    '  vec4 ro = vec4( 0.0, 1.0, 9.0, 0.0 ); float lisere = 0.0;',
+    /* autour du pneu, l’eau monte un peu et se ride en rond ; contre lui, un liseré sombre (il la prive de ciel) ; de l’écume seulement si l’eau arrive vite. Jamais plus fin qu’un point de l’écran */
+    '  vec4 ro = vec4( 0.0, 1.0, 9.0, 0.0 ); float lisere = 0.0, ourle = 0.0;',
     '  if ( uCorpsR.w > 0.0 && dist < 30.0 ) { vec2 g = P.xz - uCorps.xz; if ( dot( g, g ) < 6.5 ) {',
     '    ro = roue( p ); float r = max( ro.z, 0.0 ), face = dot( ro.xy, uRoueV.xy );',
-    '    s += ro.xy * ( ( 0.045 * uRoueV.w + 0.20 * uRoueV.z ) * exp( - r * 6.5 ) * sin( r * 88.0 - uEauT * 30.0 ) * ( 1.0 - smoothstep( 0.018, 0.045, f.z ) ) - 0.9 * exp( - r / max( 0.012, 0.6 * f.z ) ) );',
-    '    lisere = ( 0.34 + uRoueV.z * ( 0.30 + 0.45 * face ) ) * exp( - abs( ro.z ) / ( max( 0.014, 0.7 * f.z ) + 0.07 * uRoueV.z * ( 0.6 + 0.6 * face ) ) );',
+    '    float vif = smoothstep( 0.50, 1.0, uRoueV.z ), ri = r * 76.0 - uEauT * 27.0 + 1.3 * sin( ro.x * 3.0 + ro.y * 2.0 );',
+    '    s += ro.xy * ( ( 0.060 * uRoueV.w + 0.17 * uRoueV.z ) * exp( - r * 3.6 ) * smoothstep( 0.0, 0.03, r ) * ( sin( ri ) + 0.35 * sin( ri * 0.47 + 1.0 ) ) * ( 1.0 - smoothstep( 0.018, 0.045, f.z ) ) - 0.9 * exp( - r / max( 0.012, 0.6 * f.z ) ) );',
+    '    ourle = exp( - r / max( 0.022, 0.9 * f.z ) );',
+    '    lisere = vif * ( 0.42 + 0.50 * face ) * exp( - abs( ro.z ) / ( max( 0.012, 0.7 * f.z ) + 0.06 * uRoueV.z * ( 0.6 + 0.6 * face ) ) );',
     '  } }',
     '  float ronds = 0.0; if ( uPluie > 0.02 ) { float kp = uPluie * ( 1.0 - smoothstep( 12.0, 42.0, dist ) ); if ( kp > 0.0 ) { vec2 sp = ( pluie( p * 2.6, uEauT ) + pluie( p.yx * 3.7 + 7.3, uEauT * 1.13 ) + pluie( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 3.1, uEauT * 0.93 ) ) * 0.60 * kp; s += sp; ronds = max( 0.0, dot( sp, V.xz ) ); } reste += 0.004 * uPluie; }',
     /* une facette qui tourne le dos est cachée par la ride de devant : on la redresse en douceur */
@@ -427,7 +432,7 @@
     /* ---- l’écart à ajouter à l’image ; reste : part de l’image d’avant que l’on garde */
     '  float le = dot( voulu, vec3( 0.2126, 0.7152, 0.0722 ) ) + 0.003, ll = dot( lit, vec3( 0.2126, 0.7152, 0.0722 ) ) + 0.003;',
     '  float garde = ( 1.0 - F ) * ( 1.0 - mousse ) * ( 1.0 - lait * ( 1.0 - F ) ) * clamp( pow( ll / le, 0.52 ), 0.0, 1.0 );',
-    '  garde *= mien * ( 1.0 - 0.75 * smoothstep( uPortee.y, uPortee.y * 3.0, dist ) );',
+    '  garde *= mien * ( 1.0 - 0.75 * smoothstep( uPortee.y, uPortee.y * 3.0, dist ) ); ourle *= 0.62 * ( 1.0 - mousse ); garde *= 1.0 - ourle; voulu *= 1.0 - ourle;',
     '  gl_FragColor = vec4( max( ecran( voulu ) - garde * ecran( lit ), 0.0 ), 1.0 - garde ) * bord;',
     '}'
   ].join('\n');
@@ -716,11 +721,12 @@
         for (k = 0; k < l.length && nP < 48; k++) { o = l[k]; if (abs(o.x - x) > R || abs(o.z - z) > R || o._r < 0.10) continue; pierres[nP * 4] = o.x; pierres[nP * 4 + 1] = o.z; pierres[nP * 4 + 2] = o._r * o._r * 0.42; pierres[nP * 4 + 3] = o._haut; nP++; }
       }
     }
-    /* pousser l’eau : une bosse devant, un creux derrière ; ecume : ce que cela blanchit */
-    O.pousser = function (x, z, dx, dz, force, rayon, ecume) {
+    /* pousser l’eau : une bosse devant, un creux derrière ; ecume : ce que cela blanchit ; lim : la hauteur (m) que cette vitesse ne peut dépasser */
+    O.pousser = function (x, z, dx, dz, force, rayon, ecume, lim) {
       if (!place) return;
       var gx = (x - X0) / DX - ox, gz = (z - Z0) / DX - oz, r = rayon / DX, i, j, k, a, b, d, w, R2 = 1 / (r * r), e = Math.ceil(r * 1.9);
       if (gx < i0 + e || gz < j0 + e || gx > i0 + N - 1 - e || gz > j0 + N - 1 - e) return;
+      if (lim) { k = (Math.round(gz + dz * r * 0.6) & M) * N + (Math.round(gx + dx * r * 0.6) & M); force *= max(0, 1 - abs(h[k]) / lim); }                /* on retient toute la poussée, bosse et creux : rien ne se perd, rien ne se gagne */
       for (j = Math.ceil(gz - e); j <= gz + e; j++) for (i = Math.ceil(gx - e); i <= gx + e; i++) {
         a = i - gx; b = j - gz; d = (a * a + b * b) * R2; if (d > 3.4) continue; k = (j & M) * N + (i & M); if (!c2[k]) continue;
         w = exp(-1.4 * d); if (h[k] < 0.20 && h[k] > -0.20) h[k] += force * w * (a * dx + b * dz) / r; if (h[k] > 0.20) h[k] = 0.20; else if (h[k] < -0.20) h[k] = -0.20; ec[k] = min(1.1, ec[k] + ecume * w * (0.25 + 1.5 * al()));
@@ -802,9 +808,8 @@
 
   /* ================================================================== 5. la planche d’images de ce qui vole, calculée au chargement */
   /*
-   * 4 × 2 cases. Rouge et vert : relief apparent (normale), bleu : épaisseur traversée, alpha : détourage ; pour les nappes d’eau, alpha est une hauteur
-   * que l’érosion ronge : le film disparaît d’abord, puis les filaments ; restent les gouttes.
-   *   0 1  volutes de poussière      2  gerbe de gouttes      3  fumée, vapeur, bruine      4 5  nappes d’eau      6  caillou, motte / feuille, aiguilles      7  goutte, paquet de boue / gouttes, étincelle
+   * 4 × 2 cases. Rouge et vert : relief apparent (normale), bleu : épaisseur traversée, alpha : détourage ; pour les gouttes et les éclats, alpha est une hauteur que l’âge ronge.
+   *   0 1  volutes de poussière      2  gerbe de gouttes      3  fumée, vapeur, bruine      4 5  éclats de vase      6  caillou, motte / feuille, aiguilles      7  goutte, paquet de boue / gouttes, étincelle
    */
   var PLANCHE_F = [
     'uniform vec2 uCases; varying vec2 vUv;',
@@ -824,21 +829,16 @@
     '}',
     /* gouttes rondes, une par case au plus ; seuil : la part des cases qui restent vides */
     'float perles( vec2 p, float seuil ) { vec3 v = vor( p ); float r = 0.11 + 0.23 * fract( v.z * 7.31 ); return step( seuil, v.z ) * ( 1.0 - smoothstep( r * 0.45, r, v.x ) ) * ( 0.60 + 0.40 * fract( v.z * 13.7 ) ); }',
-    /* nappe : un film qui s’ouvre en éventail depuis l’eau (en bas), se plisse en filaments et finit en doigts d’où partent les gouttes */
-    'float nap( vec2 u, float g ) {',
-    '  float y = u.y * 0.5 + 0.5, x = u.x / mix( 0.40, 0.96, smoothstep( 0.0, 0.85, y ) ); vec2 w = vec2( bruit( vec3( u * 2.3, g ) ), bruit( vec3( u * 2.3, g + 5.0 ) ) ) - 0.5;',
-    '  float doigt = 0.40 + 0.50 * bruit( vec3( x * 3.4 + g * 3.0, 0.5, g ) ) + 0.10 * ( bruit( vec3( x * 11.0, 1.5, g ) ) - 0.5 ) - 0.16 * x * x;',
-    '  float r1 = 1.0 - abs( 2.0 * bruit( vec3( x * 5.0 + w.x * 0.8, y * 0.95 + w.y * 0.5, g + 2.0 ) ) - 1.0 );',
-    /* le film est mince et se troue de partout (strié, il laissait des griffures blanches sur l’eau en s’effaçant) ; dès le tiers de sa vie il ne reste que des gouttes */
-    '  vec2 q = vec2( x * 0.9, u.y * 0.86 ) + w * 0.06; float n1 = bruit( vec3( q * vec2( 6.4, 5.4 ) + w * 2.0, g + 6.0 ) ), n2 = bruit( vec3( q * vec2( 15.0, 13.0 ) + w * 3.0, g + 12.0 ) );',
-    '  float film = ( 0.10 + 0.24 * n1 + 0.20 * n2 + 0.04 * r1 ) * ( 1.0 - smoothstep( doigt - 0.24, doigt + 0.02, y ) ) * smoothstep( 0.30, 0.56, n1 * 0.6 + n2 * 0.4 + 0.40 * ( 1.0 - smoothstep( 0.02, 0.40, y ) ) );',
-    '  float vide = mix( 0.62, 0.26, smoothstep( doigt - 0.45, doigt, y ) ) - 0.16 * r1 * r1 + 0.62 * smoothstep( doigt + 0.08, doigt + 0.50, y );',
-    '  float go = max( max( perles( q * 11.0 + g, vide + 0.34 ), perles( q * 16.0 + g * 3.0, vide + 0.12 ) * 0.92 ), perles( q * 23.0 + g * 5.0, vide ) * 0.84 );',
-    '  float bord = ( 1.0 - smoothstep( 0.66, 1.0, abs( x ) + 0.45 * ( bruit( vec3( y * 5.0, x * 1.5, g + 3.0 ) ) - 0.5 ) ) );',
-    '  return max( film * bord, go * ( 1.0 - smoothstep( 0.85, 1.12, abs( x ) ) ) ) * smoothstep( 0.0, 0.07, y ) * ( 1.0 - smoothstep( 0.93, 1.0, y ) ) * ( 1.0 - smoothstep( 0.94, 1.0, abs( u.x ) ) ); }',
-    /* gerbe : rien que des gouttes, serrées au milieu */
-    'float ger( vec2 u ) { float r = length( u * vec2( 1.0, 0.92 ) ), v = mix( 0.12, 0.98, smoothstep( 0.10, 1.0, r ) ); vec2 w = ( vec2( bruit( vec3( u * 2.0, 3.0 ) ), bruit( vec3( u * 2.0, 8.0 ) ) ) - 0.5 ) * 0.5; u += w;',
-    '  float b = 0.34 * ( bruit( vec3( u * 3.1, 1.0 ) ) - 0.5 ) + v; return max( max( perles( u * 6.5, b + 0.26 ), perles( u * 11.0 + 3.0, b + 0.06 ) * 0.93 ), perles( u * 18.0 + 9.0, b - 0.06 ) * 0.86 ) * ( 1.0 - smoothstep( 0.92, 1.0, r ) ); }',
+    /* gerbe : rien que des gouttes rondes, serrées au milieu. Un bruit en serre et en éclaircit la foule ; il ne tord pas les gouttes, qui feraient des griffures */
+    'float ger( vec2 u ) { float r = length( u * vec2( 1.0, 0.92 ) ), b = 0.34 * ( bruit( vec3( u * 3.1, 1.0 ) ) - 0.5 ) + mix( 0.12, 0.98, smoothstep( 0.10, 1.0, r ) );',
+    '  return max( max( perles( u * 6.5, b + 0.26 ), perles( u * 11.0 + 3.0, b + 0.06 ) * 0.93 ), perles( u * 18.0 + 9.0, b - 0.06 ) * 0.86 ) * ( 1.0 - smoothstep( 0.92, 1.0, r ) ); }',
+    /* éclats de vase : une gerbe qui s’ouvre dans le sens où elle vole (v), faite de paquets bosselés de toutes tailles, dont certains tiennent encore par un fil */
+    'float ecl( vec2 u, float g ) {',
+    '  float y = u.y * 0.5 + 0.5, q = abs( u.x - 0.66 * y * ( bruit( vec3( u.y * 1.5, g, 9.1 ) ) - 0.5 ) ) / ( mix( 0.20, 0.74, y ) * ( 0.65 + 0.70 * bruit( vec3( u.y * 2.3, g, 1.7 ) ) ) );',
+    '  float r = max( abs( u.x ), abs( u.y ) ), v = mix( 0.24, 1.04, smoothstep( 0.0, 1.2, q ) ) + 0.24 * smoothstep( 0.55, 1.0, abs( u.y ) ) + 0.66 * ( bruit( vec3( u * vec2( 3.1, 2.2 ), g ) ) - 0.5 ), a = 0.0, n = 3.4; vec2 w = u + 0.10 * ( vec2( bruit( vec3( u * 4.0, g + 2.0 ) ), bruit( vec3( u * 4.0, g + 6.0 ) ) ) - 0.5 );',
+    '  for ( int i = 0; i < 4; i ++ ) { float k = float( i ); vec2 p = w * n + g * 3.1 + k * 5.7; vec3 c = vor( p ); float ra = 0.17 + 0.30 * fract( c.z * 7.31 ), d = ( c.x + 0.34 * ra * ( bruit( vec3( p * 3.1, g + k ) ) - 0.5 ) * 2.0 ) / ra;',
+    '    a = max( a, step( v + 0.20 - 0.13 * k, c.z ) * ( 1.0 - d * d ) ); if ( i == 1 ) a = max( a, 0.42 * step( v + 0.05, fract( c.z * 3.7 ) ) * ( 1.0 - smoothstep( 0.02, 0.10, c.y - c.x ) ) ); n *= 1.75; }',
+    '  return a * ( 1.0 - smoothstep( 0.90, 1.0, r ) ); }',
     /* solide : un relief de boule cabossée */
     'vec4 solide( vec2 u, float g, float bosse, vec2 al ) { u /= al; float an = atan( u.y, u.x ), r = length( u ) / ( 0.80 + bosse * ( bruit( vec3( cos( an ) * 1.6, sin( an ) * 1.6, g ) ) - 0.5 ) ); float z = sqrt( max( 0.0, 1.0 - r * r ) );',
     '  vec3 n = vec3( u, z ) + bosse * 1.3 * ( vec3( bruit( vec3( u * 3.2, g ) ), bruit( vec3( u * 3.2, g + 4.0 ) ), 0.5 ) - 0.5 ); n = normalize( n ); return vec4( n.xy * 0.5 + 0.5, 0.45 + 0.55 * z * ( 0.6 + 0.8 * fb( vec3( u * 5.0, g ), 3 ) ), 1.0 - smoothstep( 0.90, 1.0, r ) ); }',
@@ -848,7 +848,7 @@
     '  if ( n < 1.5 ) r = volute( u, n + 1.0, 0.0 );',
     '  else if ( n < 2.5 ) { float f = ger( u ), e = 0.018; r = vec4( clamp( vec2( ger( u - vec2( e, 0.0 ) ) - ger( u + vec2( e, 0.0 ) ), ger( u - vec2( 0.0, e ) ) - ger( u + vec2( 0.0, e ) ) ) * 1.1, -0.9, 0.9 ) * 0.5 + 0.5, f, f ); }',
     '  else if ( n < 3.5 ) r = volute( u, 7.0, 1.0 );',
-    '  else if ( n < 5.5 ) { float g = n; float f = nap( u, g ), e = 0.02; r = vec4( clamp( vec2( nap( u - vec2( e, 0.0 ), g ) - nap( u + vec2( e, 0.0 ), g ), nap( u - vec2( 0.0, e ), g ) - nap( u + vec2( 0.0, e ), g ) ) * 1.6, -0.9, 0.9 ) * 0.5 + 0.5, f, f ); }',
+    '  else if ( n < 5.5 ) { float g = n * 2.3, f = ecl( u, g ), e = 0.012; r = vec4( clamp( vec2( ecl( u - vec2( e, 0.0 ), g ) - ecl( u + vec2( e, 0.0 ), g ), ecl( u - vec2( 0.0, e ), g ) - ecl( u + vec2( 0.0, e ), g ) ) * 1.3, -0.9, 0.9 ) * 0.5 + 0.5, f, f ); }',
     '  else { vec2 d = floor( ( u * 0.5 + 0.5 ) * 2.0 ), w = ( fract( clamp( u * 0.5 + 0.5, 0.0, 0.9999 ) * 2.0 ) * 2.0 - 1.0 ) * 1.06; float q = d.x + 2.0 * d.y;',
     '    if ( n < 6.5 ) {',
     '      if ( q < 0.5 ) r = solide( w, 3.0, 0.42, vec2( 0.98, 0.80 ) );',
@@ -874,10 +874,11 @@
   }
 
   /* ================================================================== 6. la réserve de grains */
+  var DV = 8;                                                                 /* véhicules suivis à la fois */
   var GRAIN_V = [
     'attribute vec4 iP; attribute vec4 iV; attribute vec4 iC; attribute vec4 iE; attribute vec4 iS;',
     'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform vec3 uSolE; uniform float uPixel; uniform float uNuit;', PHARES,
-    'varying vec4 vUvD; varying vec4 vCol; varying vec4 vG; varying vec3 vSun; varying vec3 vAmb; varying vec3 vLs; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc; varying vec2 vY;',
+    'varying vec4 vUvD; varying vec4 vCol; varying vec4 vG; varying vec3 vSun; varying vec3 vAmb; varying vec3 vLs; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc; varying vec2 vY; varying vec4 vM;', 'uniform vec4 uFenO; uniform vec3 uFenC;',
     'float hg( float c, float g ) { return ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * c, 1.5 ) * 0.0795775; }',
     'void main() {',
     '  vec3 rel = iP.xyz - cameraPosition; float dist = max( length( rel ), 0.01 ); vec3 vue = rel / dist;',
@@ -898,6 +899,8 @@
     '  if ( iE.x > 6.5 && iE.z > 0.5 && iE.z < 1.5 ) vCol.a *= sqrt( ry / lo );',
     '  vG = vec4( iE.z, iE.w, iS.x, iE.z < 0.5 ? 0.6 + 7.0 * iE.w : 0.0 );',
     '  vY = vec2( iP.y + ( X.y * co.x * ry + Y.y * co.y * lo ) - iS.x, max( 0.05, min( 0.20, iP.w * 0.30 ) ) );',
+    /* la poussière touche le vrai sol : vM, où lire sa hauteur dans la fenêtre fine (en points de 12,5 cm), le sol sous le grain, et si la fenêtre y est */
+    '  vM = vec4( 0.0 ); if ( iE.z < 0.5 && uFenC.z > 0.0 ) { vec2 g = ( p.xz + ( cameraPosition.xz - uFenO.xy ) ) / uFenO.z, w = g - uFenC.xy; float b = min( min( w.x, w.y ), min( uFenO.w - 1.0 - w.x, uFenO.w - 1.0 - w.y ) ); vM = vec4( g, iS.x, min( uFenC.z, 1.0 ) * smoothstep( 2.0, 26.0, b ) ); }',
     '  vCol.rgb = abs( iC.rgb );',
     '#ifdef TERRAIN',
     /* même jour et même terre que le terrain : soleil entre les arbres, ouverture du ciel, teinte du sol d’où le grain est parti (relue dans la photo) */
@@ -905,23 +908,23 @@
     '#ifdef Q_FIXE',
     '  float pr = qPres( pc.xz ); if ( pr > 0.0 && om > 0.0 ) { vec3 o = ( uFixeM * vec4( p, 1.0 ) ).xyz; vec2 e2 = abs( o.xy - 0.5 ); if ( max( e2.x, e2.y ) < 0.497 && o.z < 1.0 ) om *= mix( 1.0, textureLod( uFixe, vec3( o.xy, o.z - uFixeP.y ), 0.0 ), pr ); }',
     '#endif',
-    '  float ocre = 0.0; if ( iC.r < 0.0 ) {',
-    '    vec4 so = textureLod( uSolT, uv, 0.0 ); vec3 te = mix( qCourbe( qRvb( textureLod( uPhoto, uv, 1.0 ).r, textureLod( uTeinte, uv, 0.0 ).rg ) ), qCourbe( qRvb( so.r, so.gb ) ), so.a );',
+    '  float ocre = 0.0; vec3 tt = vec3( 1.09, 1.0, 0.84 ); if ( iC.r < 0.0 ) {',
+    '    vec4 so = textureLod( uSolT, uv, 0.0 ); vec3 te = mix( qCourbe( qRvb( textureLod( uPhoto, uv, 1.0 ).r, textureLod( uTeinte, uv, 0.0 ).rg ) ), qCourbe( qRvb( so.r, so.gb ) ), 0.5 );',
     /* l’herbe de la photo ne vole pas : on n’en garde que la clarté et la terre qui est dessous */
     '    const vec3 W = vec3( 0.2126, 0.7152, 0.0722 ); float lt = dot( te, W ) + 1e-4, lc = dot( vCol.rgb, W ), vert = smoothstep( 0.0, 0.10, ( 2.0 * te.g - te.r - te.b ) / ( 3.0 * lt ) ); te.g = min( te.g, dot( te.rb, vec2( 0.62, 0.41 ) ) );',
-    /* un sol pâle donne une poussière presque blanche ; un sol d’ocre garde sa chaleur jusque dans le nuage */
-    '    ocre = smoothstep( 0.36, 0.47, 1.0 - te.b / max( te.r, 1e-3 ) ); vec3 c2 = iE.z < 0.5 ? mix( te * 0.70 + vec3( 0.27, 0.245, 0.205 ), te * 0.95 + vec3( 0.200, 0.172, 0.135 ), ocre ) : te;',
-    '    c2 *= mix( lc, iE.z < 0.5 ? lt * 0.70 + 0.25 : lt * 0.8, 0.5 * ( 1.0 - vert ) ) / dot( c2, W ); vCol.rgb = mix( vCol.rgb, c2, iE.z < 0.5 ? 0.8 - 0.2 * vert : 0.6 * ( 1.0 - vert ) );',
+    /* un sol pâle donne une poussière presque blanche ; un sol d’ocre garde sa chaleur jusque dans le nuage : ses poudres les plus fines sont les plus rouges */
+    '    tt = mix( tt, te / dot( te, W ), 0.75 ); ocre = smoothstep( 0.27, 0.42, 1.0 - te.b / max( te.r, 1e-3 ) ); vec3 c2 = iE.z < 0.5 ? mix( te * 0.70 + tt * 0.245, te * ( 0.35 + 0.65 * te / lt ), ocre ) : te;',
+    '    c2 *= ( iE.z < 0.5 ? mix( mix( lc, lt * 0.70 + 0.25, 0.5 * ( 1.0 - vert ) ), lt * 0.80 + 0.10, 0.8 * ocre ) : mix( lc, lt * 0.8, 0.15 * ( 1.0 - vert ) ) ) / dot( c2, W ); vCol.rgb = mix( vCol.rgb, c2, iE.z < 0.5 ? 0.8 - 0.2 * vert + 0.16 * ocre : 0.55 );',
     '  }',
     /* la terre en suspension est plus pâle et moins colorée que la terre au sol */
-    '  if ( iC.r < 0.0 && iE.z < 0.5 ) vCol.rgb = mix( dot( vCol.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 1.09, 1.0, 0.84 ), vCol.rgb, 0.62 + 0.26 * ocre );',
+    '  if ( iC.r < 0.0 && iE.z < 0.5 ) vCol.rgb = mix( dot( vCol.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * tt, vCol.rgb, 0.62 + 0.36 * ocre );',
     '#else',
     '  float om = mOmbreRelief( iP.xyz ) * mOmbreNuages( iP.xyz ), ouvert = 1.0;',
     '#endif',
     '  vSun = uLumCoul * om; vLs = vec3( dot( uLumDir, X ), dot( uLumDir, Y ), - dot( uLumDir, vue ) ); if ( iS.z > 0.5 ) vLs.x = - vLs.x;',
     /* la poussière renvoie surtout vers l’avant (contre-jour), mais un nuage épais renvoie aussi vers le soleil : dans le dos, il est plus clair que le sol */
     '  float cs = dot( vue, uLumDir ); vPh = vec2( 0.55 * hg( cs, 0.70 ) + 0.45 * hg( cs, 0.15 ) + 0.30 * hg( cs, - 0.40 ), hg( cs, 0.82 ) );',
-    '  vAmb = eCiel( uCielE * 0.62 + uSolE * 0.38, dist ) * ouvert; { float oe = eOeil( vSun * max( uLumDir.y, 0.22 ) + vAmb, dist ); vSun *= oe; vAmb *= oe * RECIPROCAL_PI; } if ( iE.z > 0.5 && iE.z < 1.5 ) { float nu = 1.0 - 0.62 * uNuit; vSun *= nu; vAmb *= nu; }',
+    '  vAmb = eCiel( mix( uCielE * 0.62 + uSolE * 0.38, uCielE * 0.36 + uSolE * 0.84, step( 1.5, iE.z ) * ( 1.0 - feu ) ), dist ) * ouvert; { float oe = eOeil( vSun * max( uLumDir.y, 0.22 ) + vAmb, dist ); vSun *= oe; vAmb *= oe * RECIPROCAL_PI; } if ( iE.z > 0.5 && iE.z < 1.5 ) { float nu = 1.0 - 0.62 * uNuit; vSun *= nu; vAmb *= nu; }',
     '  if ( uPhare.w > 0.0 ) { vec3 q = rel - uPhare.xyz; float d = length( q ); vAmb += vec3( 1.0, 0.95, 0.86 ) * phares( q, d ) * ( 0.05 + hg( - dot( q / max( d, 0.01 ), vue ), 0.35 ) ); }',
     '  vBt = mTraverse( rel, cameraPosition.y ); vBc = mCielDe( vue ) * ( 1.0 - vBt );',
     /* le voile bas : la poussière où baigne l’œil lui-même, collée au bas de l’image ; iP.w : sa hauteur (part de la demi-image) */
@@ -929,15 +932,15 @@
     '}'
   ].join('\n');
   var GRAIN_F = [
-    'uniform sampler2D uPlanche; uniform float uCote;',
+    'uniform sampler2D uPlanche; uniform float uCote; uniform highp sampler2D uFenH; varying highp vec4 vM;',
     'varying vec4 vUvD; varying vec4 vCol; varying vec4 vG; varying vec3 vSun; varying vec3 vAmb; varying vec3 vLs; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc; varying vec2 vY;',
     'void main() {',
     '  vec4 t = texture2D( uPlanche, vUvD.xy, vG.w ); vec3 n; n.xy = t.xy * 2.0 - 1.0; n.z = sqrt( max( 0.0, 1.0 - dot( n.xy, n.xy ) ) );',
     '  float a, df = dot( n, vLs ); vec3 c;',
     '  if ( vG.x < 0.5 || vG.x > 4.5 ) {',
     /* volume : un voile. vG.y : ce que l’âge a déjà rongé ; au contraire d’une boule, il n’a pas de bord */
-    '    float dt = texture2D( uPlanche, vUvD.zw ).r;',
-    '    a = vG.x > 4.5 ? vCol.a * ( 1.0 - vY.x ) * ( 1.0 - vY.x * vY.x ) * ( 0.45 + 1.10 * dt ) : smoothstep( vG.y, vG.y + 0.80, t.a * ( 0.50 + 1.00 * dt ) ) * 1.12 * vCol.a * smoothstep( 0.0, vY.y, vY.x ) * ( 0.90 + 0.45 * exp( - 2.2 * max( vY.x, 0.0 ) ) );',
+    '    float dt = texture2D( uPlanche, vUvD.zw ).r, y = vY.x; if ( vM.w > 0.0 && y < 1.2 ) y = mix( y, y + vM.z - texelFetch( uFenH, ivec2( floor( vM.xy + 0.5 ) ) & 511, 0 ).r, vM.w );',
+    '    a = vG.x > 4.5 ? vCol.a * ( 1.0 - vY.x ) * ( 1.0 - vY.x * vY.x ) * ( 0.45 + 1.10 * dt ) : smoothstep( vG.y, vG.y + 0.80, t.a * ( 0.50 + 1.00 * dt ) ) * 1.12 * vCol.a * smoothstep( 0.0, vY.y, y ) * ( 0.90 + 0.45 * exp( - 2.2 * max( y, 0.0 ) ) );',
     '    float w = 0.5 + 0.5 * df; c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * mix( 0.50, 0.86, w ) * 0.80 + vPh.x * mix( 0.42, 1.0, exp( - 1.6 * t.z ) ) ) + vAmb * ( 0.92 + 0.22 * n.y ) );',
     '  } else if ( vG.x < 1.5 ) {',
     /* eau en l’air : blanche parce qu’elle est faite de mille gouttes ; très brillante face au soleil. Une goutte assez grosse à l’écran (net) est de verre : creuse au milieu, le ciel en bas */
@@ -947,12 +950,13 @@
     '    float br = pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 24.0 ); c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * ( 0.34 + mix( 0.34, - 0.26, net ) * df ) * ( 0.55 + 0.75 * t.a ) + vPh.y * ( 0.35 + 0.9 * t.a ) + br * mix( 0.55, 1.4, net ) ) + vAmb * ( 0.50 + mix( 0.34, - 0.40, net ) * n.y + 0.36 * t.a ) );',
     '  } else if ( vG.x < 2.5 ) {',
     /* vG.y négatif : une feuille, que le soleil traverse */
-    '    float fe = step( vG.y, - 0.5 ); a = t.a * vCol.a; c = vCol.rgb * mix( t.z, 1.0, 0.5 * fe ) * ( vSun * mix( max( df * 0.94 + 0.06, 0.0 ), 0.50 + 0.35 * abs( df ), fe ) + ( vAmb * PI ) * ( 0.80 + 0.35 * n.y ) ) * RECIPROCAL_PI;',
-    '    if ( vG.y > 0.0 ) c += vG.y * ( vSun * 0.6 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 40.0 ) + vAmb * 0.10 );',
+    '    float fe = step( vG.y, - 0.5 ); a = t.a * vCol.a; c = vCol.rgb * ( vG.y > 0.0 ? 0.60 + 0.45 * t.z : mix( t.z, 1.0, 0.5 * fe ) ) * ( vSun * mix( vG.y > 0.0 ? 0.15 + 0.65 * max( df + 0.25, 0.0 ) : max( df * 0.94 + 0.06, 0.0 ), 0.50 + 0.35 * abs( df ), fe ) + ( vAmb * PI ) * ( 0.80 + 0.35 * n.y ) ) * RECIPROCAL_PI;',
+    '    if ( vG.y > 0.0 ) c += vG.y * ( vSun * mix( 0.6, 0.10, smoothstep( 1.0, 6.0, max( length( dFdx( vUvD.xy ) ), length( dFdy( vUvD.xy ) ) ) * uCote ) ) * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 40.0 ) + vAmb * ( 0.05 + 0.55 * pow( 1.0 - n.z, 3.0 ) ) );',
     '  } else if ( vG.x < 3.5 ) { a = min( 1.0, t.a * 1.3 ) * vCol.a; c = mix( vec3( 1.0, 0.36, 0.07 ), vec3( 1.0, 0.80, 0.46 ), t.a * vCol.a ); }',
     '  else {',                                                                 /* éclats : boue, gravier fin ; opaques, éclairés comme le sol */
     '    a = smoothstep( vG.y, vG.y + 0.14, t.a ) * vCol.a * smoothstep( - 0.03, 0.05, vY.x );',
-    '    c = vCol.rgb * ( 0.55 + 0.60 * t.a ) * ( vSun * max( df * 0.80 + 0.20, 0.0 ) + ( vAmb * PI ) * ( 0.80 + 0.30 * n.y ) ) * RECIPROCAL_PI + vAmb * 0.05;',
+    /* si menus que leur relief se perd : même face au soleil, chacun garde un côté clair ; sans cela, une volée d’éclats à contre-jour ressemble à un essaim de mouches */
+    '    c = vCol.rgb * ( 0.80 + 0.46 * t.a ) * ( vSun * ( 0.21 + 0.50 * max( df + 0.30, 0.0 ) ) + ( vAmb * PI ) * ( 0.86 + 0.30 * n.y ) ) * RECIPROCAL_PI + vAmb * ( 0.015 + 0.16 * pow( 1.0 - n.z, 3.0 ) ) + vSun * ( 0.018 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 26.0 ) );',
     '  }',
     '  bool feu = vG.x > 2.5 && vG.x < 3.5; gl_FragColor = vec4( c * vBt + vBc, clamp( a, 0.0, 1.0 ) );',
     '  #include <tonemapping_fragment>',
@@ -963,22 +967,29 @@
   ].join('\n');
 
   /* genres : poids (part de g), frein de l’air (1/s), prise au vent, matière (0 voile, 1 eau, 2 solide, 3 feu, 4 éclats : une gerbe opaque), rebond (−1 : meurt en touchant ; 0 : se pose) */
-  var G = { POUSSIERE: 0, FUMEE: 1, BRUINE: 2, NAPPE: 3, GOUTTE: 4, CAILLOU: 5, MOTTE: 6, BOUE: 7, FEUILLE: 8, ETINCELLE: 9, GERBE: 10, ECLATS: 11 };
+  var G = { POUSSIERE: 0, FUMEE: 1, BRUINE: 2, GERBE: 3, GOUTTE: 4, CAILLOU: 5, MOTTE: 6, BOUE: 7, FEUILLE: 8, ETINCELLE: 9, ECLATS: 10 };
   var LOIS = [
     /* poids, frein, vent, matière, rebond, étirement (s) */
     [0.004, 2.6, 1.0, 0, -2, 0],
     [-0.035, 2.2, 1.0, 0, -2, 0],
     [0.05, 2.4, 0.9, 0, -2, 0],
-    [1.0, 0.55, 0.1, 1, -1, 0.10],
+    [1.0, 0.80, 0.15, 1, -1, 0.012],
     [1.0, 0.28, 0.1, 1, -1, 0.011],
     [1.0, 0.05, 0.0, 2, 0.34, 0],
     [1.0, 0.10, 0.0, 2, 0.12, 0],
     [1.0, 0.16, 0.0, 2, -1, 0.012],
     [0.32, 2.8, 0.8, 2, 0, 0],
     [0.7, 0.9, 0.1, 3, 0.45, 0.034],
-    [1.0, 0.80, 0.15, 1, -1, 0.012],
-    [1.0, 0.30, 0.0, 4, -1, 0.045]
+    [1.0, 0.30, 0.0, 4, -1, 0.022]
   ];
+
+  /* ce que lisent tous les nuanceurs de ce qui vole : le jour du monde, celui du terrain de Crampons s’il est là, les phares */
+  function commun(A) {
+    var U = {}, mu = A.monde.uniformes, M = A.monde.glsl, R = A.terrain, tete = '', def = {}, k;
+    ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPixel', 'uNuit'].forEach(function (n) { U[n] = mu[n]; }); U.uPhare = A.U_eau.uPhare; U.uPhareDir = A.U_eau.uPhareDir;
+    if (R) { def.TERRAIN = 1; if (R.fixe) def.Q_FIXE = 1; for (k in R.u) U[k] = R.u[k]; tete = R.glsl.jourUniformes + '\n' + R.glsl.jour + '\n' + R.glsl.couleur + '\nuniform sampler2D uSolT; uniform highp sampler2D uPhoto;\n#ifdef Q_FIXE\nuniform highp sampler2DShadow uFixe; uniform vec4 uFixeP; uniform mat4 uFixeM;\n#endif\n'; }
+    return { U: U, def: def, tete: '#include <common>\n' + M.uniformes + '\n' + M.brume + '\n' + M.ombreUniformes + '\n' + M.ombre + '\n' + tete + A.oeil(tete) + '\n' };
+  }
 
   function Grains(A) {
     var THREE = A.THREE, N = A.Q.reserve, S = A.S, F = S.fenetre, monde = A.monde, X0 = S.x0, Z0 = S.z0, P = { n: 0, naissances: 0, refus: 0 };
@@ -989,11 +1000,8 @@
     ibuf.setUsage(THREE.DynamicDrawUsage);
     var geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
     ['iP', 'iV', 'iC', 'iE', 'iS'].forEach(function (nom, i) { geo.setAttribute(nom, new THREE.InterleavedBufferAttribute(ibuf, 4, i * 4)); }); geo.instanceCount = 0;
-    var cible = cuirePlanche(A), M = monde.glsl, U = {}, mu = monde.uniformes;
-    ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPixel', 'uNuit'].forEach(function (n) { U[n] = mu[n]; }); U.uPhare = A.U_eau.uPhare; U.uPhareDir = A.U_eau.uPhareDir; U.uPlanche = { value: cible.texture }; U.uCote = { value: A.Q.planche * 3 };
-    var R = A.terrain, tete = '', def = {};
-    if (R) { def.TERRAIN = 1; if (R.fixe) def.Q_FIXE = 1; for (k in R.u) U[k] = R.u[k]; tete = R.glsl.jourUniformes + '\n' + R.glsl.jour + '\n' + R.glsl.couleur + '\nuniform sampler2D uSolT; uniform highp sampler2D uPhoto;\n#ifdef Q_FIXE\nuniform highp sampler2DShadow uFixe; uniform vec4 uFixeP; uniform mat4 uFixeM;\n#endif\n'; }
-    var mat = new THREE.ShaderMaterial({ uniforms: U, defines: def, vertexShader: '#include <common>\n' + M.uniformes + '\n' + M.brume + '\n' + M.ombreUniformes + '\n' + M.ombre + '\n' + tete + A.oeil(tete) + '\n' + GRAIN_V, fragmentShader: '#include <common>\n' + GRAIN_F, transparent: true, depthWrite: false,
+    var cible = cuirePlanche(A), C = commun(A); C.U.uPlanche = { value: cible.texture }; C.U.uCote = { value: A.Q.planche * 3 }; C.U.uFenH = A.U_eau.uFenH; C.U.uFenO = A.U_eau.uFenO; C.U.uFenC = A.U_eau.uFenC;
+    var mat = new THREE.ShaderMaterial({ uniforms: C.U, defines: C.def, vertexShader: C.tete + GRAIN_V, fragmentShader: '#include <common>\n' + GRAIN_F, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     var mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 300; mesh.visible = false; mesh.name = 'poussière, boue et gouttes'; A.scene.add(mesh);
     P.octets = Math.round(A.Q.planche * A.Q.planche * 8 * 4 * 4 / 3);
@@ -1015,7 +1023,7 @@
       k = libres[--nL]; ordre[P.n++] = k; P.naissances++;
       g[k] = ge; x[k] = px; y[k] = py; z[k] = pz; vx[k] = ux; vy[k] = uy; vz[k] = uz; age[k] = 0; vie[k] = duree; r0[k] = ra; r1[k] = rb; cr[k] = r; cg[k] = v; cb[k] = b; op[k] = o; sol[k] = solEn(px, pz, py);
       an[k] = ge < 3 ? al2() * 0.55 + (al() < 0.5 ? PI : 0) : al() * 6.283; da[k] = al2() * (ge < 3 ? 0.16 : ge > 4 && ge < 8 ? 14 : ge > 9 ? 0.6 : 5); mir[k] = al() < 0.5 ? 0 : 1; ap[k] = 1; tr[k] = al(); ax[k] = az[k] = 0;
-      caz[k] = ge === G.POUSSIERE ? floor(al() * 1.999) : ge === G.GERBE || ge === G.ECLATS ? 2 : ge === G.FUMEE || ge === G.BRUINE ? 3 : ge === G.NAPPE ? (al() < 0.5 ? 4 : 5) : ge === G.CAILLOU || ge === G.MOTTE || ge === G.FEUILLE ? 6 : 7;
+      caz[k] = ge === G.POUSSIERE ? floor(al() * 1.999) : ge === G.GERBE ? 2 : ge === G.FUMEE || ge === G.BRUINE ? 3 : ge === G.ECLATS ? (al() < 0.5 ? 4 : 5) : ge === G.CAILLOU || ge === G.MOTTE || ge === G.FEUILLE ? 6 : 7;
       qrt[k] = ge === G.CAILLOU ? 0 : ge === G.MOTTE ? 1 : ge === G.FEUILLE ? (al() < 0.4 ? 2 : 3) : ge === G.GOUTTE ? 0 : ge === G.BOUE ? 1 : ge === G.ETINCELLE ? 3 : -1;
       return k;
     };
@@ -1039,7 +1047,7 @@
         else if (vy[k] < 0 || (k + passe) % 4 === 0) {
           if (y[k] - sol[k] < 0.5 - vy[k] * dt * 4 || ((k + passe) & 3) === 0) sol[k] = solEn(x[k], z[k], y[k]);
           h = A.surfaceEau(x[k], z[k]);
-          if (h > sol[k] + 0.01 && y[k] < h) { if (vy[k] < 0) { if (al() < 0.6) A.goutte(x[k], z[k], ge === G.GOUTTE ? 0.004 : ge === G.NAPPE || ge > 9 ? 0.006 : 0.018); libres[nL++] = k; continue; } }
+          if (h > sol[k] + 0.01 && y[k] < h) { if (vy[k] < 0) { if (al() < 0.6) A.goutte(x[k], z[k], ge === G.GOUTTE ? 0.004 : ge === G.GERBE || ge > 9 ? 0.006 : 0.018); libres[nL++] = k; continue; } }
           else if (y[k] < sol[k] + r0[k] * 0.4 && vy[k] < 0) {
             if (L[4] === -1) { libres[nL++] = k; continue; }
             if (L[4] === 0 || vy[k] > -0.7) { vx[k] = vy[k] = vz[k] = 0; da[k] = 0; y[k] = sol[k] + r0[k] * 0.35; if (vie[k] - age[k] > 1.6) vie[k] = age[k] + 1.6; }
@@ -1058,9 +1066,9 @@
         if (i < 4) continue;
         ge = g[k]; L = LOIS[ge]; a = age[k] / vie[k]; v = ge < 4 || ge > 9 ? r0[k] + (r1[k] - r0[k]) * (1 - (1 - a) * (1 - a)) : r0[k];
         d[o] = x[k]; d[o + 1] = y[k]; d[o + 2] = z[k]; d[o + 3] = v;
-        e = L[5]; if (e) { d[o + 4] = vx[k] * e; d[o + 5] = (ge === G.NAPPE ? vy[k] + 4.9 * age[k] : vy[k]) * e; d[o + 6] = vz[k] * e; } else d[o + 4] = d[o + 5] = d[o + 6] = 0; d[o + 7] = an[k];
+        e = L[5]; if (e) { d[o + 4] = vx[k] * e; d[o + 5] = vy[k] * e; d[o + 6] = vz[k] * e; } else d[o + 4] = d[o + 5] = d[o + 6] = 0; d[o + 7] = an[k];
         /* montée rapide, longue fin */
-        e = ge < 3 ? min(1, age[k] / 0.10) * (1 - a) * (1 - a * 0.4) * (ge === G.FUMEE ? 1 : sqrt(r0[k] / v)) : ge === G.NAPPE || ge > 9 ? min(1, age[k] / 0.05) * min(1, (1 - a) * 2.2) : ge === G.ETINCELLE ? min(1, (1 - a) * 1.6) : min(1, (vie[k] - age[k]) * 2.5);
+        e = ge < 3 ? min(1, age[k] / 0.10) * (1 - a) * (1 - a * 0.4) * (ge === G.FUMEE ? 1 : sqrt(r0[k] / v)) : ge === G.GERBE || ge > 9 ? min(1, age[k] / 0.05) * min(1, (1 - a) * 2.2) : ge === G.ETINCELLE ? min(1, (1 - a) * 1.6) : min(1, (vie[k] - age[k]) * 2.5);
         if (ge < 3) {
           h = prof[k] - v * 0.3;
           /* tout contre l’œil, un voile ne se dessine plus : il compte dans le voile bas de l’objectif */
@@ -1070,8 +1078,8 @@
           if (sl && ge !== G.FUMEE) { i = x[k] - cam.x; j = y[k] - cam.y; f = z[k] - cam.z; h = i * sx + j * sy + f * sz; if (h < sl) e *= 0.60 + 0.40 * lisse(0.25, 1.0, sqrt(max(0, i * i + j * j + f * f - h * h))); }
         }
         d[o + 8] = ge === G.POUSSIERE || ge > 4 && ge < 8 || ge === G.ECLATS ? -cr[k] : cr[k]; d[o + 9] = cg[k]; d[o + 10] = cb[k]; d[o + 11] = op[k] * e;
-        d[o + 12] = caz[k]; d[o + 13] = qrt[k]; d[o + 14] = L[3]; d[o + 15] = ge < 3 ? 0.02 + 0.30 * a : ge === G.NAPPE ? 0.06 + 0.66 * a : ge > 9 ? 0.10 + 0.62 * a * a : ge === G.GOUTTE ? 0.10 : ge === G.BOUE ? 0.35 : ge === G.FEUILLE ? -1 : 0;
-        d[o + 16] = sol[k]; d[o + 17] = ge < 3 ? 1 + (0.22 + 0.60 * tr[k]) * min(1, a * 3) : ge === G.NAPPE ? 0.75 + 0.5 * tr[k] : ge === G.ECLATS ? 0.55 + 0.4 * tr[k] : ge === G.FEUILLE ? abs(cos(an[k] * 1.7)) * 0.8 + 0.2 : ge > 4 ? 0.62 + 0.38 * tr[k] : 1; d[o + 18] = ge < 5 || ge > 9 ? mir[k] * 0.6 + tr[k] * 0.4 : 0; d[o + 19] = L[5] ? 1 : 0;
+        d[o + 12] = caz[k]; d[o + 13] = qrt[k]; d[o + 14] = L[3]; d[o + 15] = ge < 3 ? 0.02 + 0.30 * a : ge === G.GERBE || ge > 9 ? 0.10 + 0.62 * a * a : ge === G.GOUTTE ? 0.10 : ge === G.BOUE ? 0.35 : ge === G.FEUILLE ? -1 : 0;
+        d[o + 16] = sol[k]; d[o + 17] = ge < 3 ? 1 + (0.22 + 0.60 * tr[k]) * min(1, a * 3) : ge === G.GERBE || ge > 9 ? 0.80 + 0.4 * tr[k] : ge === G.FEUILLE ? abs(cos(an[k] * 1.7)) * 0.8 + 0.2 : ge > 4 ? 0.62 + 0.38 * tr[k] : 1; d[o + 18] = ge < 5 || ge > 9 ? mir[k] * 0.6 + tr[k] * 0.4 : 0; d[o + 19] = L[5] ? 1 : 0;
         surf += min(0.7, v * v / max(0.5, prof[k] * prof[k])); o += 20;
       }
       /* le voile bas : monte vite, retombe un peu moins vite */
@@ -1090,6 +1098,221 @@
     P.detruire = function () { A.scene.remove(mesh); geo.dispose(); mat.dispose(); cible.dispose(); };
     P.cible = cible;
     return P;
+  }
+
+  /* ================================================================== 6 bis. les lames : l’eau et la vase que chaque roue ouvre en deux */
+  /*
+   * Une roue qui fend l’eau ou la vase en jette de chaque côté une lame d’un seul tenant, qui s’ouvre, se plisse, se troue, puis finit en filets et en gouttes. Des images posées
+   * côte à côte n’en faisaient pas une : elles se lisaient comme une écriture. Ici, chaque flanc de chaque roue sème une colonne tous les quinze centimètres de chemin ; deux
+   * colonnes voisines bordent une bande, et la carte graphique fait voler chaque point de la bande comme une goutte lancée de là : la crête part la première, plus vite et plus
+   * à plat ; le pied la suit et retombe d’abord. Un seul appel pour toutes les lames.
+   */
+  /* leur matière, cuite une fois : en travers le chemin de la roue (elle se répète), en hauteur du pied à la crête. Rouge et vert : relief ; bleu : bulles ; alpha : l’ordre dans lequel
+     la lame se défait, du film au milieu (il se troue le premier) aux filets, à l’ourlet des doigts et aux gouttes */
+  var LAME_CUITE = [
+    'varying vec2 vUv;',
+    'float h1( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }',
+    'float br( vec2 u, vec2 n, float g ) { vec2 p = u * n, c = floor( p ), f = p - c; f = f * f * ( 3.0 - 2.0 * f ); vec2 a = mod( c, n ) + g, b = mod( c + 1.0, n ) + g; return mix( mix( h1( a ), h1( vec2( b.x, a.y ) ), f.x ), mix( h1( vec2( a.x, b.y ) ), h1( b ), f.x ), f.y ); }',
+    'float doigt( float x ) { return 0.40 + 0.27 * br( vec2( x, 0.0 ), vec2( 6.0, 1.0 ), 3.0 ) + 0.19 * br( vec2( x, 0.0 ), vec2( 17.0, 1.0 ), 57.0 ) + 0.08 * br( vec2( x, 0.0 ), vec2( 43.0, 1.0 ), 71.0 ); }',
+    /* des gouttes rondes, serrées au bout des doigts, rares ailleurs */
+    'float perles( vec2 u, vec2 n, float part, float g ) {',
+    '  vec2 p = u * n, c = floor( p ), f = p - c; float r = 0.0;',
+    '  for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) {',
+    '    vec2 k = vec2( float( i ), float( j ) ), m = mod( c + k, n ) + g, o = vec2( h1( m + 3.7 ), h1( m + 9.1 ) ), l = ( c + k + o ) / n; float t = h1( m );',
+    '    if ( l.y < 0.05 || l.y > 0.97 || t > part * ( 0.10 + 0.90 * ( 1.0 - smoothstep( 0.0, 0.32, abs( l.y - doigt( l.x ) - 0.06 ) ) ) ) ) continue;',
+    '    vec2 d = ( k + o - f ) * vec2( 1.0, 0.74 ); float ra = 0.15 + 0.27 * fract( t * 91.7 ); r = max( r, 1.0 - dot( d, d ) / ( ra * ra ) );',
+    '  }',
+    '  return r;',
+    '}',
+    /* un film se perce d’un trou par maille ; entre les trous restent des fils, plus gros aux nœuds. Rend la distance au fil, le sort de la maille, celui du fil */
+    'vec3 maille( vec2 u, vec2 n, float g ) {',
+    '  vec2 p = u * n, c = floor( p ), f = p - c, b = vec2( 0.0 ), r0 = b; float m = 9.0, id = 0.0, e = 9.0, fi = 0.0;',
+    '  for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) { vec2 k = vec2( float( i ), float( j ) ), q = mod( c + k, n ) + g, r = k + vec2( h1( q + 3.7 ), h1( q + 9.1 ) ) - f; float d = dot( r, r ); if ( d < m ) { m = d; r0 = r; b = k; id = h1( q ); } }',
+    '  for ( int j = -1; j <= 1; j ++ ) for ( int i = -1; i <= 1; i ++ ) { vec2 k = b + vec2( float( i ), float( j ) ), q = mod( c + k, n ) + g, r = k + vec2( h1( q + 3.7 ), h1( q + 9.1 ) ) - f, w = r - r0; float l = dot( w, w ); if ( l > 1e-5 ) { float d = 0.5 * dot( r0 + r, w ) / sqrt( l ); if ( d < e ) { e = d; fi = fract( id + h1( q ) ); } } }',
+    '  return vec3( e, id, fi );',
+    '}',
+    'float champ( vec2 u ) {',
+    '  float y = u.y; vec2 q = vec2( u.x + y * ( 0.060 * ( br( u, vec2( 5.0, 3.0 ), 11.0 ) - 0.5 ) + 0.024 * ( br( u, vec2( 13.0, 5.0 ), 17.0 ) - 0.5 ) ), y );',
+    '  vec2 w = q + vec2( 0.020 * ( br( q, vec2( 23.0, 14.0 ), 5.0 ) - 0.5 ), 0.030 * ( br( q, vec2( 19.0, 17.0 ), 7.0 ) - 0.5 ) ); float D = doigt( q.x ), pe = br( q, vec2( 60.0, 38.0 ), 53.0 ), strie = br( q, vec2( 83.0, 5.0 ), 31.0 );',
+    '  vec3 A = maille( w, vec2( 13.0, 6.0 ), 61.0 ), B = maille( w, vec2( 34.0, 15.0 ), 67.0 ); float pied = 1.0 - smoothstep( 0.0, 0.42, y );',
+    '  float film = 0.07 + 0.12 * strie + 0.20 * pied + 0.05 * pe + mix( 0.30, 0.30 * A.y + 0.12 * B.y, smoothstep( 0.0, 0.26, A.x ) );',
+    '  float fil = max( ( 0.50 + 0.30 * A.z ) * ( 1.0 - smoothstep( 0.02, 0.085, A.x ) ), ( 0.34 + 0.32 * B.z ) * ( 1.0 - smoothstep( 0.04, 0.15, B.x ) ) ) * ( 0.62 + 0.58 * pe );',
+    '  float ou = ( y - D + 0.012 ) / 0.013, ourlet = 0.74 * exp( - ou * ou ) * ( 0.45 + 0.65 * pe );',
+    '  film = max( film * ( 1.0 - smoothstep( D - 0.03, D, y ) ), max( fil * ( 1.0 - smoothstep( D, D + 0.07 * A.z, y ) ), ourlet ) );',
+    '  float go = max( 0.97 * perles( q, vec2( 44.0, 31.0 ), 0.44, 61.0 ), max( 0.86 * perles( q, vec2( 78.0, 55.0 ), 0.70, 67.0 ), 0.76 * perles( q, vec2( 128.0, 90.0 ), 0.85, 71.0 ) ) );',
+    '  return clamp( max( film, go ), 0.0, 1.0 );',
+    '}',
+    'void main() {',
+    '  float a = champ( vUv ); gl_FragColor = vec4( clamp( - vec2( dFdx( a ), dFdy( a ) ) * 4.5, - 0.95, 0.95 ) * 0.5 + 0.5, 0.55 * br( vUv, vec2( 97.0, 71.0 ), 83.0 ) + 0.45 * br( vUv, vec2( 41.0, 23.0 ), 89.0 ), a );',
+    '}'
+  ].join('\n');
+  function cuireLame(A) {
+    var THREE = A.THREE, T = A.Q.lame, r = A.renderer, c = new THREE.WebGLRenderTarget(T, T, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, depthBuffer: false, stencilBuffer: false });
+    var m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: LAME_CUITE, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false });
+    var g = new THREE.BufferGeometry(), q, sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt = r.getRenderTarget(), ac = r.autoClear, so = r.shadowMap.autoUpdate, xr = r.xr && r.xr.enabled;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); q = new THREE.Mesh(g, m); q.frustumCulled = false; sc.add(q);
+    r.shadowMap.autoUpdate = false; if (r.xr) r.xr.enabled = false; r.setRenderTarget(c); r.render(sc, cam); r.setRenderTarget(rt); r.autoClear = ac; r.shadowMap.autoUpdate = so; if (r.xr) r.xr.enabled = xr;
+    g.dispose(); m.dispose(); c.texture.anisotropy = 2; return c;
+  }
+
+  /* une bande entre deux colonnes, a et b. P : le pied (m), l’âge (s) ; V : vitesse de la crête (m/s), force 0..1 ; M : chemin (m), durée (s), hasard, libre ; C : où va la bande à mi-hauteur, vase */
+  var LAME_V = [
+    'attribute vec4 aP; attribute vec4 aV; attribute vec4 aM; attribute vec4 aC; attribute vec4 bP; attribute vec4 bV; attribute vec4 bM; attribute vec4 bC;',
+    'uniform vec3 uLumDir; uniform vec3 uLumCoul; uniform vec3 uCielE; uniform vec3 uSolE; uniform float uNuit; uniform vec3 uVase;', PHARES,
+    'varying vec3 vRel; varying vec2 vUvL; varying vec4 vCol; varying vec4 vE; varying vec3 vNor; varying vec3 vSun; varying vec3 vAmb; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc;',
+    'float hg( float c, float g ) { return ( 1.0 - g * g ) / pow( 1.0 + g * g - 2.0 * g * c, 1.5 ) * 0.0795775; }',
+    'void main() {',
+    '  float c = position.x, q = position.y; vec4 P = mix( aP, bP, c ), V = mix( aV, bV, c ), M = mix( aM, bM, c ), C = mix( aC, bC, c );',
+    /* chaque point vole comme une goutte : lancé, freiné par l’air, repris par son poids ; le pied part un peu après la crête. MI, plus bas, fait le même calcul à mi-hauteur */
+    '  float t = max( P.w - 0.06 * ( 1.0 - q ), 0.0 ), k = mix( 1.25, 0.55, C.w ), e = exp( - k * t ), f = ( 1.0 - e ) / k, l = q * ( 0.40 + 0.60 * q ), h = q * ( 1.80 - 0.80 * q );',
+    '  vec3 d = vec3( V.x * l * f, ( V.y * h + 9.81 / k ) * f - 9.81 / k * t, V.z * l * f );',
+    '  vec2 dq = vec2( ( 0.40 + 1.20 * q ) * f + l * e * 0.06, ( 1.80 - 1.60 * q ) * f + h * e * 0.06 ) + 1e-4; vNor = cross( C.xyz, vec3( V.x * dq.x, V.y * dq.y + 9.81 / k * ( e - 1.0 ) * 0.06, V.z * dq.x ) );',
+    /* elle flotte : ce n’est pas une planche */
+    '  float on = 0.65 * sin( M.x * 6.0 + q * 4.0 + M.z * 6.283 ) + 0.35 * sin( M.x * 13.0 - q * 9.0 + M.z * 17.0 ); d.xz += normalize( V.xz + vec2( 1e-4, 0.0 ) ) * ( on * 0.10 * q * min( 1.0, t * 3.5 ) );',
+    '  vec3 p = P.xyz + d, rel = p - cameraPosition; float dist = max( length( rel ), 0.01 ); vec3 vue = rel / dist; vRel = rel;',
+    '  gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );',
+    '  vUvL = vec2( M.x / 1.4 + M.z * 7.3, q ); vE = vec4( P.w / M.y, V.w, d.y, smoothstep( 0.35, 1.2, dist ) ); vCol = vec4( mix( vec3( 0.93, 0.965, 0.975 ), uVase, C.w ), C.w );',
+    '#ifdef TERRAIN',
+    '  vec3 pc = vec3( P.x - uCarre.x, P.y, P.z - uCarre.y ); vec2 jo = qJour( pc ), uv = pc.xz * uRelU.w; float om = jo.x, ouvert = mix( 1.0, jo.y, 0.8 );',
+    '#ifdef Q_FIXE',
+    '  float pr = qPres( pc.xz ); if ( pr > 0.0 && om > 0.0 ) { vec3 o = ( uFixeM * vec4( rel, 1.0 ) ).xyz; vec2 e2 = abs( o.xy - 0.5 ); if ( max( e2.x, e2.y ) < 0.497 && o.z < 1.0 ) om *= mix( 1.0, textureLod( uFixe, vec3( o.xy, o.z - uFixeP.y ), 0.0 ), pr ); }',
+    '#endif',
+    /* la vase a la couleur de la terre d’où elle sort, en plus sombre : elle est gorgée d’eau */
+    '  if ( C.w > 0.5 ) { vec4 so = textureLod( uSolT, uv, 0.0 ); vec3 te = mix( qCourbe( qRvb( textureLod( uPhoto, uv, 1.0 ).r, textureLod( uTeinte, uv, 0.0 ).rg ) ), qCourbe( qRvb( so.r, so.gb ) ), so.a ); te.g = min( te.g, dot( te.rb, vec2( 0.62, 0.41 ) ) ); vCol.rgb = mix( uVase, te * ( dot( uVase, vec3( 0.2126, 0.7152, 0.0722 ) ) / max( dot( te, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.02 ) ), 0.55 ); }',
+    '#else',
+    '  float om = mOmbreRelief( P.xyz ) * mOmbreNuages( P.xyz ), ouvert = 1.0;',
+    '#endif',
+    '  vSun = uLumCoul * om; float cs = dot( vue, uLumDir ); vPh = vec2( 0.6 * hg( cs, 0.55 ) + 0.4 * hg( cs, - 0.2 ), hg( cs, 0.80 ) );',
+    '  vAmb = eCiel( mix( uCielE * 0.62 + uSolE * 0.38, uCielE * 0.36 + uSolE * 0.84, C.w ), dist ) * ouvert; { float oe = eOeil( vSun * max( uLumDir.y, 0.22 ) + vAmb, dist ); vSun *= oe; vAmb *= oe * RECIPROCAL_PI; } { float nu = 1.0 - 0.62 * uNuit; vSun *= nu; vAmb *= nu; }',
+    '  if ( uPhare.w > 0.0 ) { vec3 g = rel - uPhare.xyz; float l = length( g ); vAmb += vec3( 1.0, 0.95, 0.86 ) * phares( g, l ) * ( 0.05 + hg( - dot( g / max( l, 0.01 ), vue ), 0.35 ) ); }',
+    '  vBt = mTraverse( rel, cameraPosition.y ); vBc = mCielDe( vue ) * ( 1.0 - vBt );',
+    '}'
+  ].join('\n');
+  var LAME_F = [
+    'uniform sampler2D uLame; uniform vec3 uLumDir;',
+    'varying vec3 vRel; varying vec2 vUvL; varying vec4 vCol; varying vec4 vE; varying vec3 vNor; varying vec3 vSun; varying vec3 vAmb; varying vec2 vPh; varying vec3 vBt; varying vec3 vBc;',
+    'void main() {',
+    /* s : ce qui a déjà cédé. À peine jaillie, la crête n’est que fils et gouttes : sans cela, le bord qui naît contre la roue serait un arc lisse, découpé aux ciseaux */
+    '  vec4 t = texture2D( uLame, vUvL ); float q = vUvL.y, s = 0.05 + 0.08 * q + vE.x * ( 0.62 + 0.22 * q ) + 0.44 * q * ( 1.0 - smoothstep( 0.02, 0.20, vE.x ) ) + 0.98 * ( 1.0 - smoothstep( 0.0, 0.6, vE.y ) ) + 0.46 * vCol.w * ( 1.0 - smoothstep( 0.0, 0.16, vE.z ) );',
+    /* co : ce qui reste ; ep : son épaisseur */
+    '  float co = smoothstep( s, s + mix( 0.12, 0.07, vCol.w ), t.a ) * smoothstep( - 0.02, 0.03, vE.z ) * ( 1.0 - smoothstep( 0.80, 1.0, vE.x ) ) * vE.w, ep = smoothstep( s, s + 0.45, t.a );',
+    /* le relief : celui de la lame, celui des fils et des gouttes, et de menues bosses (la clarté des bulles, prise pour une hauteur) */
+    '  vec3 dx = dFdx( vRel ), dy = dFdy( vRel ), v = normalize( vRel ), g = normalize( vNor + vec3( 0.0, 1e-7, 0.0 ) ); if ( dot( g, v ) > 0.0 ) g = - g;',
+    '  vec2 ux = dFdx( vUvL ), uy = dFdy( vUvL ), nt = t.xy * 2.0 - 1.0; float si = ux.x * uy.y < ux.y * uy.x ? - 1.0 : 1.0; vec3 T = ( dx * uy.y - dy * ux.y ) * si, B = ( dy * ux.x - dx * uy.x ) * si;',
+    '  vec3 r1 = cross( dy, g ), r2 = cross( g, dx ); float de = dot( dx, r1 ); vec3 bo = ( r1 * dFdx( t.b ) + r2 * dFdy( t.b ) ) * sign( de ) / max( abs( de ), 1e-9 );',
+    '  vec3 n = normalize( g + T * ( nt.x / max( length( T ), 1e-9 ) ) + B * ( nt.y / max( length( B ), 1e-9 ) ) - bo * ( mix( 0.010, 0.006, vCol.w ) / max( 1.0, 0.012 * length( bo ) ) ) );',
+    '  float df = dot( n, uLumDir ), br = max( dot( n, normalize( uLumDir - v ) ), 0.0 ), fr = 1.0 - max( dot( n, - v ), 0.0 ), a; vec3 c; fr *= fr * fr;',
+    '  if ( vCol.w < 0.5 ) {',
+    /* l’eau : un film presque clair, blanc là où il est plissé, brassé de bulles ou réduit en gouttes ; il s’allume à contre-jour */
+    '    float bl = clamp( 0.10 + 0.42 * vE.y + 0.40 * ep + 0.45 * ( t.b - 0.5 ) + 0.25 * vE.x, 0.0, 1.0 ); a = co * mix( 0.22, 0.94, bl );',
+    '    c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * ( 0.26 + 0.44 * abs( df ) ) * ( 0.70 + 0.45 * t.b ) + vPh.y * ( 0.45 + 0.85 * ep ) ) + vAmb * ( 0.66 + 0.30 * n.y + 0.22 * ( t.b - 0.5 ) ) ) + vSun * ( 1.3 * pow( br, 60.0 ) ) + vAmb * ( 0.5 * fr );',
+    '  } else {',
+    /* la vase : opaque, brune, luisante ; un peu de jour passe au travers de son film */
+    '    a = co * 0.985; c = vCol.rgb * ( vSun * ( RECIPROCAL_PI * ( 0.10 + 0.90 * max( df, 0.0 ) ) + 0.40 * vPh.x * ( 1.0 - ep ) ) + vAmb * ( 0.80 + 0.36 * n.y ) ) * ( 0.70 + 0.36 * t.b + 0.26 * ep ) + vSun * ( 0.10 * pow( br, 42.0 ) * smoothstep( 0.40, 0.80, t.b ) ) + vAmb * ( 0.02 + 0.10 * fr );',
+    '  }',
+    '  gl_FragColor = vec4( c * vBt + vBc, clamp( a, 0.0, 1.0 ) );',
+    '  #include <tonemapping_fragment>',
+    '  #include <colorspace_fragment>',
+    '  gl_FragColor.rgb *= gl_FragColor.a;',
+    '}'
+  ].join('\n');
+
+  function Lames(A) {
+    var THREE = A.THREE, NR = A.Q.lames, NC = 48, RG = A.Q.rangs, E = 16, MX = A.Q.bandes, L = { n: 0, triangles: 0, octets: 0 };
+    var D = new Float32Array(NR * NC * E), ne = new Float32Array(NR * NC), lie = new Uint8Array(NR * NC), cle = new Int32Array(NR), de = new Int8Array(DV * 8), tete = new Int16Array(NR), nb = new Int16Array(NR), sm = new Float32Array(NR), s0 = new Float32Array(NR), ha = new Float32Array(NR), clos = new Uint8Array(NR), loin = new Float32Array(NR), rang = new Int8Array(NR), vive = new Uint8Array(NR);
+    var d = new Float32Array(MX * E * 2), ibuf = new THREE.InstancedInterleavedBuffer(d, E * 2), portee = { start: 0, count: 0 }, geo = new THREE.InstancedBufferGeometry(), i, j, p = [], ix = [];
+    for (i = 0; i < NR; i++) { cle[i] = -1; rang[i] = i; } de.fill(-1);
+    for (j = 0; j < RG; j++) p.push(0, j / (RG - 1), 0, 1, j / (RG - 1), 0);
+    for (j = 0; j < RG - 1; j++) ix.push(j * 2, j * 2 + 1, j * 2 + 3, j * 2, j * 2 + 3, j * 2 + 2);
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); geo.setIndex(ix); ibuf.setUsage(THREE.DynamicDrawUsage);
+    ['aP', 'aV', 'aM', 'aC', 'bP', 'bV', 'bM', 'bC'].forEach(function (n, k) { geo.setAttribute(n, new THREE.InterleavedBufferAttribute(ibuf, 4, k * 4)); }); geo.instanceCount = 0;
+    var cible = cuireLame(A), C = commun(A), mat, mesh, mx = new Float32Array(NC), my = new Float32Array(NC), mz = new Float32Array(NC); C.U.uLame = { value: cible.texture }; C.U.uVase = L.vase = { value: new THREE.Vector3(0.14, 0.085, 0.05) };
+    mat = new THREE.ShaderMaterial({ uniforms: C.U, defines: C.def, vertexShader: C.tete + LAME_V, fragmentShader: '#include <common>\n' + LAME_F, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); mat.forceSinglePass = true;
+    mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 299; mesh.visible = false; mesh.name = 'eau et vase (lames)'; A.scene.add(mesh);
+    L.octets = Math.round(A.Q.lame * A.Q.lame * 4 * 4 / 3); L.objet = mesh;
+
+    /* un bruit doux le long du chemin : la crête n’est jamais une ligne */
+    function va(n) { n = Math.imul(n | 0, 0x2c1b3c6d); n ^= n >>> 15; n = Math.imul(n, 0x297a2d39); n ^= n >>> 15; return (n >>> 0) / 4294967296; }
+    function onde(x) { var a = floor(x), f = x - a; f = f * f * (3 - 2 * f); return va(a) * (1 - f) + va(a + 1) * f; }
+    function libre(c) {
+      for (var j = 0; j < NR; j++) if (cle[j] < 0) { cle[j] = c; if (c < DV * 8) de[c] = j; nb[j] = 0; sm[j] = 0; ha[j] = al(); clos[j] = 1; return j; }
+      return -1;
+    }
+    function ecrire(k, i, x, y, z, ux, uy, uz, e, vie, boue, t) {
+      var o = (k * NC + i) * E, s = sm[k], a = (0.62 + 0.52 * onde(s * 2.3 + ha[k] * 97) + 0.24 * onde(s * 7.1 + ha[k] * 41)) * (0.94 + 0.12 * va(i * 7 + k)), l = 0.80 + 0.40 * onde(s * 1.7 + ha[k] * 63), n = lisse(-0.05, 0.40, s - s0[k]);
+      if (boue && a > 1) { e *= 1 - 1.3 * (a - 1); a = 1 + 0.45 * (a - 1); }                       /* une pointe de vase trop étirée ferait un tronc d’arbre : elle monte moins, et part en lambeaux */
+      e *= n; a *= 0.35 + 0.65 * n; l *= 0.6 + 0.4 * n; if (!(e > 0)) { a *= 0.5; l *= 0.7; }
+      D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 4] = ux * l; D[o + 5] = uy * a; D[o + 6] = uz * l; D[o + 7] = e; D[o + 8] = s; D[o + 9] = vie; D[o + 10] = ha[k]; D[o + 15] = boue; ne[k * NC + i] = t;
+    }
+    /*
+     * Le bord vif de la lame « c » (véhicule, roue, flanc) est ici, maintenant : (x, y, z) la ligne d’eau contre le pneu, (ux, uy, uz) la vitesse de la crête, e sa force, vie en secondes. À appeler à
+     * chaque image tant que la roue fend ; dès que l’on n’appelle plus, le bord se ferme.
+     */
+    L.pousser = function (c, x, y, z, ux, uy, uz, e, vie, boue) {
+      var t = A.temps.value + A.dt, k = de[c], o, dx, dz, s, h, v;                 /* l’heure de l’image qui vient : le bord naît quand on le voit */
+      if (k < 0 || cle[k] !== c) { k = libre(c); if (k < 0) return; }
+      h = tete[k];
+      if (nb[k] && !clos[k]) { o = (k * NC + h) * E; dx = x - D[o]; dz = z - D[o + 2]; s = sqrt(dx * dx + dz * dz); if (s > 1.4 || D[o + 15] !== boue) clos[k] = 1; }
+      if (clos[k]) {                                                          /* une nouvelle lame : un bord sans force, puis le bord vif */
+        s0[k] = sm[k]; h = nb[k] ? (h + 1) % NC : 0; ecrire(k, h, x, y, z, ux, uy, uz, 0, vie, boue, t); lie[k * NC + h] = 0; h = (h + 1) % NC; lie[k * NC + h] = 1; nb[k] = min(NC, nb[k] + 2); clos[k] = 0; s = 0;
+      }
+      sm[k] += s; ecrire(k, h, x, y, z, ux, uy, uz, e, vie, boue, t);
+      v = (k * NC + (h + NC - 1) % NC) * E; dx = x - D[v]; dz = z - D[v + 2];
+      if (dx * dx + dz * dz > 0.0225) { h = (h + 1) % NC; ecrire(k, h, x, y, z, ux, uy, uz, e, vie, boue, t); lie[k * NC + h] = 1; nb[k] = min(NC, nb[k] + 1); }
+      tete[k] = h; vive[k] = 1;
+    };
+    /* un choc sur l’eau (une roue qui retombe, une pierre) : la même lame, d’un coup et en rond. ray : son rayon au départ ; (dx, dz) : ce qui l’emporte ; dehors, haut : vitesses de la crête (m/s) */
+    L.couronne = function (x, y, z, ray, dx, dz, dehors, haut, e, vie, boue) {
+      var k = libre(DV * 8), i, a, c, s, f = 1, r = ray, a0 = boue ? Math.atan2(-dz, -dx) : 0, t = A.temps.value + A.dt; if (k < 0) return;
+      s0[k] = -9; clos[k] = 1; nb[k] = 23; tete[k] = 22;
+      for (i = 0; i < 23; i++) {
+        a = a0 + i / 22 * 2 * PI; c = cos(a); s = sin(a); sm[k] = i * (0.286 * ray + 0.02);
+        if (boue) { f = sqrt(sin(i / 22 * PI)); r = ray * (0.70 + 0.60 * onde(i * 0.55 + ha[k] * 71)); }                    /* la vase ne s’ouvre pas en rond : un fer à cheval bosselé, fermé devant la roue, ouvert derrière */
+        ecrire(k, i, x + c * r, y, z + s * r, c * dehors + dx, haut * (0.35 + 0.65 * f), s * dehors + dz, e * f, vie, boue, t); lie[k * NC + i] = i ? 1 : 0;
+      }
+    };
+    L.maj = function (cam) {
+      var t = A.temps.value, k, i, j, q, q0, o = 0, n, a, a0, u, v, h, l, x, y, z, vif, tx = 0, ty = 0, tz = 1;
+      for (k = 0; k < NR; k++) { if (cle[k] < 0) { loin[k] = -1; continue; } u = (k * NC + tete[k]) * E; a = D[u] - cam.x; q = D[u + 2] - cam.z; loin[k] = a * a + q * q; }
+      /* du fond vers l’avant ; l’ordre change peu */
+      for (i = 1; i < NR; i++) { k = rang[i]; a = loin[k]; j = i - 1; while (j >= 0 && loin[rang[j]] < a) { rang[j + 1] = rang[j]; j--; } rang[j + 1] = k; }
+      for (q = 0; q < NR; q++) {
+        k = rang[q]; if (cle[k] < 0) continue;
+        if (!vive[k] && !clos[k]) {                                          /* la roue ne fend plus rien : le bord s’amincit sur trois colonnes */
+          clos[k] = 1; for (i = 0; i < 3 && i < nb[k]; i++) { u = (k * NC + (tete[k] - i + NC) % NC) * E; a = i * 0.36; D[u + 7] *= a; D[u + 5] *= 0.4 + 0.6 * a; }
+        }
+        vive[k] = 0;
+        /* MI : où est chaque colonne à mi-hauteur (q = 0,62), comme le fait le nuanceur ; la bande va de la colonne d’avant à celle d’après */
+        n = nb[k]; vif = false; j = -1; a0 = 9; v = D[(k * NC + tete[k]) * E + 15] > 0.5 ? 0.55 : 1.25;
+        for (i = 0; i < n; i++) {
+          u = k * NC + (tete[k] - n + 1 + i + NC * 2) % NC; a = t - ne[u]; if (a < 0) a = a < -9 ? a + 7200 : 0; a = max(0, a - 0.023); q0 = (1 - exp(-v * a)) / v; u *= E;
+          mx[i] = D[u] + D[u + 4] * 0.4786 * q0; my[i] = D[u + 1] + (D[u + 5] * 0.8085 + 9.81 / v) * q0 - 9.81 / v * a; mz[i] = D[u + 2] + D[u + 6] * 0.4786 * q0;
+        }
+        for (i = 0; i < n; i++) {
+          u = k * NC + (tete[k] - n + 1 + i + NC * 2) % NC; a = t - ne[u]; if (a < 0) a = a < -9 ? a + 7200 : 0;
+          h = i && lie[u] ? i - 1 : i; l = i < n - 1 && lie[k * NC + (u % NC + 1) % NC] ? i + 1 : i; x = mx[l] - mx[h]; y = my[l] - my[h]; z = mz[l] - mz[h]; q0 = x * x + y * y + z * z;
+          if (q0 > 1e-6) { q0 = 1 / sqrt(q0); tx = x * q0; ty = y * q0; tz = z * q0; }
+          D[u * E + 12] = tx; D[u * E + 13] = ty; D[u * E + 14] = tz;
+          if (a < D[u * E + 9]) {
+            vif = true;
+            if (i && lie[u] && o < MX) { v = o * E * 2; d.set(vue(j), v); d[v + 3] = a0; d.set(vue(u), v + E); d[v + E + 3] = a; o++; }
+          }
+          j = u; a0 = a;
+        }
+        if (!vif) { if (cle[k] < DV * 8) de[cle[k]] = -1; cle[k] = -1; nb[k] = 0; }
+      }
+      L.n = o; L.triangles = o * (RG - 1) * 2; geo.instanceCount = o; mesh.visible = o > 0;
+      if (o) { portee.count = o * E * 2; ibuf.updateRanges[0] = portee; ibuf.needsUpdate = true; }
+    };
+    /* une fenêtre sur chaque colonne, taillée une fois : rien à créer en roulant */
+    var vues = []; for (i = 0; i < NR * NC; i++) vues.push(D.subarray(i * E, i * E + E));
+    function vue(i) { return vues[i]; }
+    L.amorcer = function () { if (geo.instanceCount) return; for (var k = 0; k < E * 2; k++) d[k] = 0; d[9] = d[E + 9] = 1; portee.count = E * 2; ibuf.updateRanges[0] = portee; ibuf.needsUpdate = true; geo.instanceCount = 1; mesh.visible = true; };      /* une bande sans largeur */
+    L.vider = function () { for (var k = 0; k < NR; k++) { cle[k] = -1; nb[k] = 0; } de.fill(-1); L.n = L.triangles = 0; geo.instanceCount = 0; mesh.visible = false; };
+    L.detruire = function () { A.scene.remove(mesh); geo.dispose(); mat.dispose(); cible.dispose(); };
+    L.cible = cible;
+    return L;
   }
 
   /* ================================================================== 7. les traces sur le sol dur : un ruban, un appel */
@@ -1152,27 +1375,32 @@
   }
 
   /* ================================================================== 8. ce que fait chaque roue */
-  var DV = 8;                                                                 /* véhicules suivis à la fois */
+  /* les cotes de la machine, d’après sa fiche (quad-physique.js) ; sans fiche, celles d’un quad utilitaire */
+  var FICHE = { rayon: [0.33, 0.33], largeur: [0.205, 0.255], gabarit: { l: 2.12, L: 1.20 }, garde: 0.29 };
+  function fiche(v) { var F = GG.sim.quadPhysique && GG.sim.quadPhysique.VEHICULES; return F && F[v.id] || FICHE; }
   function Roues(A) {
-    var S = A.S, NAT = GG.sim.quadSol.NATURES, nN = NAT.length, Q = A.Q, P = A.grains, T = A.traces, O = A.ondes, R = {}, k, i;
+    var S = A.S, NAT = GG.sim.quadSol.NATURES, nN = NAT.length, Q = A.Q, P = A.grains, T = A.traces, O = A.ondes, B = A.lames, R = {}, k, i;
     /* la table du sol, relue ici une fois : couleurs linéaires et débits */
     var coul = new Float32Array(nN * 3), semelle = new Float32Array(nN * 3), pous = new Float32Array(nN), ecl = new Float32Array(nN), pier = new Float32Array(nN), mot = new Float32Array(nN), feu = new Float32Array(nN), sab = new Float32Array(nN), dur = new Uint8Array(nN);
+    /* la table a la terre brune. Les marnes de l’Estéron sont grises, et tout ce qui en vole ; la vase de l’Estérel est rouge, comme ses rochers (la saleté fait de même, quad-modeles.js) */
+    var gris = S.id === 'esteron', limon = gris ? [1.06, 1.0, 0.90] : S.id === 'esterel' ? [1.62, 0.87, 0.72] : null, e;
     for (k = 0; k < nN; k++) {
       var n = NAT[k], c = n.couleur || [150, 130, 100]; for (i = 0; i < 3; i++) coul[k * 3 + i] = lin(c[i]);
-      i = 0.2126 * coul[k * 3] + 0.7152 * coul[k * 3 + 1] + 0.0722 * coul[k * 3 + 2]; semelle[k * 3] = 0.5 * (coul[k * 3] + i * 1.10); semelle[k * 3 + 1] = 0.5 * (coul[k * 3 + 1] + i); semelle[k * 3 + 2] = 0.5 * (coul[k * 3 + 2] + i * 0.80);   /* ce que le pneu en garde : plus terne */
+      i = 0.2126 * coul[k * 3] + 0.7152 * coul[k * 3 + 1] + 0.0722 * coul[k * 3 + 2]; if (limon && (gris || n.id === 'boue')) for (e = 0; e < 3; e++) coul[k * 3 + e] += (i * limon[e] - coul[k * 3 + e]) * (gris ? 0.6 : 1);
+      semelle[k * 3] = 0.5 * (coul[k * 3] + i * 1.10); semelle[k * 3 + 1] = 0.5 * (coul[k * 3 + 1] + i); semelle[k * 3 + 2] = 0.5 * (coul[k * 3 + 2] + i * 0.80);   /* ce que le pneu en garde : plus terne */
       pous[k] = n.poussiere || 0; ecl[k] = n.eclat || 0; dur[k] = n.dur ? 1 : 0; pier[k] = PIERRES[n.id] === undefined ? (n.dur ? 0.2 : 0.1) : PIERRES[n.id]; mot[k] = MOTTES[n.id] === undefined ? (n.dur ? 0 : 0.3) : MOTTES[n.id]; feu[k] = FEUILLES[n.id] || 0; sab[k] = SABOT[n.id] === undefined ? (n.dur ? 0.4 : 0) : SABOT[n.id];
     }
     /* mémoire par véhicule et par roue : débits en attente, eau et terre collées, dernière trace */
     var qui = new Array(DV), vu = new Float64Array(DV), W = [], evs = [];
-    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pe: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, vase: 0, so: {} }); }
-    var ech = new Float32Array(DV), frot = new Float32Array(DV), seche = new Float32Array(DV), nEv = new Uint8Array(DV);
+    for (k = 0; k < DV; k++) { qui[k] = null; evs.push(new Float64Array(12)); for (i = 0; i < 4; i++) W.push({ pj: 0, pw: 0, ps: 0, pv: 0, pd: 0, pc: 0, pb: 0, pg: 0, pf: 0, pm: 0, eau: 0, terre: 0, tr: 0.4, tg: 0.3, tb: 0.2, tx: 0, ty: 0, tz: 0, ts: 0, pose: false, dernier: -1, te: 0, tt: 0, le: 0, lt: 0, hum: 0.2, th: 0, vase: 0, hy: 0, chute: 0, vol: 0, ray: 0.32, so: {} }); }
+    var ech = new Float32Array(DV), frot = new Float32Array(DV), seche = new Float32Array(DV), moite = new Float32Array(DV), nEv = new Uint8Array(DV);
 
     function place(v) {
       var k, j = 0, t = A.temps.value, w;
       for (k = 0; k < DV; k++) if (qui[k] === v) { vu[k] = t; return k; }
       for (k = 1; k < DV; k++) if (qui[j] && (!qui[k] || vu[k] < vu[j])) j = k;                          /* une place libre, sinon la plus ancienne */
-      qui[j] = v; vu[j] = t; ech[j] = frot[j] = seche[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
-      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pe = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = w.vase = 0; w.pose = false; w.dernier = -1; }
+      qui[j] = v; vu[j] = t; ech[j] = frot[j] = seche[j] = moite[j] = 0; for (k = 0; k < 12; k++) evs[j][k] = 0;
+      for (k = 0; k < 4; k++) { w = W[j * 4 + k]; w.pj = w.pw = w.ps = w.pv = w.pd = w.pc = w.pb = w.pg = w.pf = w.pm = w.eau = w.terre = w.th = w.le = w.lt = w.vase = w.hy = w.chute = w.vol = 0; w.pose = false; w.dernier = -1; w.ray = fiche(v).rayon[k >> 1] - 0.012; }
       return j;
     }
     /* repère du véhicule, tiré de son quaternion : avant (−z), droite (+x), haut */
@@ -1190,31 +1418,36 @@
       if (loin) { w.pose = false; w.dernier = -1; return; }
       var c = cos(r.braquage || 0), b = sin(r.braquage || 0), fx = av.x * c + dr.x * b, fy = av.y * c + dr.y * b, fz = av.z * c + dr.z * b;      /* direction de la roue */
       var nx = r.nx || 0, ny = r.ny === undefined ? 1 : r.ny, nz = r.nz || 0, px = r.px, py = r.py, pz = r.pz, t = r.nature | 0, vv = v.v || av, V = sqrt(vv.x * vv.x + vv.z * vv.z), n, a, e, k;
-      if (px === undefined || !r.contact) { px = r.x; py = r.y - 0.32; pz = r.z; }                    /* en l’air, le point publié est l’ancien */
+      if (px === undefined || !r.contact) { px = r.x; py = r.y - w.ray; pz = r.z; }                    /* en l’air, le point publié est l’ancien */
       if (t < 0 || t >= nN) t = 0;
-      var ray = sqrt((r.x - px) * (r.x - px) + (r.y - py) * (r.y - py) + (r.z - pz) * (r.z - pz)); if (!(ray > 0.18 && ray < 0.55)) ray = 0.32;
+      var ray = sqrt((r.x - px) * (r.x - px) + (r.y - py) * (r.y - py) + (r.z - pz) * (r.z - pz)); if (!(ray > 0.18 && ray < 0.55)) ray = w.ray;
+      /* dans la vase, une roue flotte d’un appui à l’autre : la physique ne la dit posée qu’une image sur deux, alors que son bas reste à vingt centimètres sous la surface. C’est la hauteur du moyeu qui dit si elle la fend */
+      var touche = r.contact, enf = r.enfonce || 0; if (touche) w.ray = ray;
+      else { n = A.so; S.sonde(r.x, r.z, n, r.y); if (NAT[n.t | 0] && NAT[n.t | 0].id === 'boue' && (a = ray - r.y + n.h) > 0.015) { touche = true; t = n.t | 0; enf = a + (S.profondeur ? max(0, S.profondeur(r.x, r.z)) : 0); } }
       var ban = (r.omega || 0) * ray;                                         /* vitesse de la bande de roulement */
       /* glissement du crampon sur le sol : vitesse de la roue moins celle de la bande */
       var gx = vv.x - ban * fx, gy = vv.y - ban * fy, gz = vv.z - ban * fz, gn = gx * nx + gy * ny + gz * nz; gx -= gn * nx; gy -= gn * ny; gz -= gn * nz;
-      var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = borne((r.charge || 0) / 1000, 0, 2.2), larg = i < 2 ? 0.205 : 0.25, q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
+      var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = touche && !r.contact ? 1 : borne((r.charge || 0) / 1000, 0, 2.2), larg = fiche(v).largeur[i >> 1], q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
       var yE = A.surfaceEau(px, pz), prof = yE > -1e8 ? yE - py : -1, u, h, bx; if (prof <= 0 && r.eau > 0) prof = r.eau * 2 * ray;
-      w.th -= dt; if (w.th <= 0 && r.contact) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so, py); w.hum = humide(w.so); }
+      w.th -= dt; if (w.th <= 0 && touche) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so, py); w.hum = humide(w.so);
+        /* au bord d’une mare ou d’un gué, la piste a bu : elle ne poudroie plus trois mètres avant, et guère mieux six mètres après */
+        if (i < 2 && V > 1) { a = px + vv.x / V * 3.4; e = pz + vv.z / V * 3.4; n = A.so; S.sonde(a, e, n, py); if (NAT[n.t | 0] && NAT[n.t | 0].id === 'boue' || A.surfaceEau(a, e) > n.h + 0.02) moite[s] = 1; }
+      }
+      if (i === 0) { moite[s] *= exp(-V * dt / 6); a = lisse(0.15, 0.55, S.humidite || 0); if (moite[s] < a) moite[s] = a; }      /* après la pluie, plus rien ne poudroie, pas même une piste empierrée, si vite égouttée */
       var hum = w.hum, sec = 1 - lisse(0.22, 0.62, hum); if (prof > 0) sec = 0;
 
       /* ---- dans l’eau */
       if (prof > 0.012) {
         var pk = min(1, prof / (1.3 * ray)), Vw, ux, uz, cz = A.cour; S.courant(px, pz, cz); ux = vv.x - cz.x; uz = vv.z - cz.z; Vw = sqrt(ux * ux + uz * uz);
-        if (O) { if (Vw > 0.15) O.pousser(px + ux / Vw * ray * 0.55, pz + uz / Vw * ray * 0.55, ux / Vw, uz / Vw, min(0.17, 0.034 * Vw) * (0.35 + 0.65 * pk) * (dt * 30), 0.21, min(0.55, max(0, Vw - 0.5) * 0.10) * (0.35 + 0.65 * pk) * (dt * 30)); if (gl > 0.8) O.pousser(px - fx * 0.2, pz - fz * 0.2, -fx * (ban > 0 ? 1 : -1), -fz * (ban > 0 ? 1 : -1), min(0.05, gl * 0.008) * (dt * 30), 0.26, min(0.4, gl * 0.07) * (dt * 30)); }
+        if (O) { if (Vw > 0.15) O.pousser(px + ux / Vw * ray * 0.55, pz + uz / Vw * ray * 0.55, ux / Vw, uz / Vw, min(0.17, 0.034 * Vw) * (0.35 + 0.65 * pk) * (dt * 30), 0.21, min(0.50, 0.034 * max(0, Vw - 1.2) * max(0, Vw - 1.2)) * (0.35 + 0.65 * pk) * (dt * 30), min(0.15, 0.030 * Vw * Vw)); if (gl > 0.8) O.pousser(px - fx * 0.2, pz - fz * 0.2, -fx * (ban > 0 ? 1 : -1), -fz * (ban > 0 ? 1 : -1), min(0.05, gl * 0.008) * (dt * 30), 0.26, min(0.4, gl * 0.07) * (dt * 30)); }
         /* le pneu fend l’eau et la jette de côté, en avant et vers le haut : des nappes nées à la ligne d’eau, puis des gerbes, puis des gouttes */
         if (Vw > 1.2) {
           /* au-delà de 5 m/s, tout grandit d’un coup ; et rien ne naît dans le plan de la roue : l’eau s’ouvre à côté du pneu */
           var fort = lisse(3.8, 7.0, Vw), bo = larg * 0.5 + 0.07;
-          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw) * (1 + 0.36 * fort); w.pe += dt * q * (i < 2 ? 1 : 0.6) * 58 * sqrt(e) * lisse(1.6, 4.0, Vw);
-          while (w.pe >= 1) {
-            w.pe--; a = al(); k = al() < 0.66 ? cote : -cote; n = Vw * (0.26 + 0.30 * a) * (1 + 0.22 * fort); h = al() * dt; bx = bo + 0.10 * al();
-            P.naitre(G.NAPPE, px + sx * k * bx + fx * ray * (0.15 + 0.5 * al()) - vv.x * h, yE + 0.01, pz + sz * k * bx + fz * ray * (0.15 + 0.5 * al()) - vv.z * h, vv.x * (0.34 + 0.16 * al()) + sx * k * n, u * (0.45 + 0.75 * al()), vv.z * (0.34 + 0.16 * al()) + sz * k * n, 0.36 + 0.28 * al() + 0.020 * Vw, 0.06 + 0.04 * pk, (0.16 + 0.046 * Vw) * (0.7 + 0.6 * al()) * (0.60 + 0.40 * pk) * (1 + 0.45 * fort), 0.93, 0.965, 0.975, 0.65 + 0.35 * e);
-          }
-          w.pv += dt * q * (i < 2 ? 1 : 0.7) * 52 * sqrt(e) * lisse(1.2, 3, Vw) * (1 + 0.25 * fort);
+          e = pk * lisse(1.2, 6.5, Vw); u = (0.60 + 0.40 * pk) * (1.0 + 0.40 * Vw) * (1 + 0.36 * fort);
+          h = sqrt(max(0.004, prof * (2 * ray - prof))) * 0.6 / Vw;                  /* l’eau s’ouvre là où l’avant du pneu la touche */
+          fendre(s, i, cote, px + ux * h, yE, pz + uz * h, sx, sz, larg * 0.5 + 0.02, vv, 0.30, 0.25 + 0.52 * Vw, (0.62 + 0.38 * pk) * (0.30 + 0.80 * Vw), (0.45 + 0.55 * pk) * lisse(1.0, 4.5, Vw) * (i < 2 ? 1 : 0.75), 0.42 + 0.115 * Vw, 0);
+          w.pv += dt * q * (i < 2 ? 1 : 0.7) * 40 * sqrt(e) * lisse(1.2, 3, Vw) * (1 + 0.25 * fort);
           while (w.pv >= 1) {
             w.pv--; k = al() < 0.62 ? cote : -cote; n = Vw * (0.16 + 0.48 * al()) * (1 + 0.22 * fort); h = al() * dt; bx = bo + 0.14 * al();
             P.naitre(G.GERBE, px + sx * k * bx + fx * ray * 0.2 - vv.x * h, yE + 0.06, pz + sz * k * bx + fz * ray * 0.2 - vv.z * h, vv.x * (0.22 + 0.35 * al()) + sx * k * n, u * (0.55 + 0.85 * al()), vv.z * (0.22 + 0.35 * al()) + sz * k * n, 0.50 + 0.45 * al(), 0.07 + 0.04 * al(), (0.22 + 0.042 * Vw) * (0.7 + 0.7 * al()) * (1 + 0.45 * fort), 0.93, 0.965, 0.975, 0.70 + 0.30 * e);
@@ -1231,21 +1464,21 @@
         w.eau = 1; w.terre *= exp(-dt * 3); w.pose = false; w.dernier = -1;
         if (gl > 1.2) eclabousse(w, px, max(py + 0.05, yE), pz, fx, fz, sx, sz, ban, gl, dt * q * 40 * min(1, gl / 6) * pk);
       }
-      if (!r.contact) { w.pose = false; w.dernier = -1; if (w.eau > 0.3 && prof < 0) egoutte(w, r, ray, larg, vv, fx, fy, fz, ban, dt); return; }
+      if (!touche) { w.vol += dt; w.chute = w.hy ? borne((w.hy - r.y) / dt, 0, 5) : 0; w.hy = r.y; w.pose = false; w.dernier = -1; if (w.eau > 0.3 && prof < 0) egoutte(w, r, ray, larg, vv, fx, fy, fz, ban, dt); return; }
 
       /* ---- la poussière : ce que la roue tasse en roulant, et bien plus ce qu’elle gratte en glissant. Deux temps : un jet serré au ras de la roue,
          puis le nuage qui s’ouvre, traîne et part au vent. Quand il emplit déjà l’image, on en fait moins */
-      /* un pneu qui sort de la vase en garde sur lui une dizaine de mètres : il colle, il ne poudroie pas */
-      var vase = NAT[t].id === 'boue'; if (vase) w.vase = 1; else w.vase *= exp(-V * dt / 6); sec *= 1 - 0.92 * w.vase;
+      /* un pneu qui sort de la vase en garde sur lui une vingtaine de mètres, et de l’eau une dizaine : il colle, il ne poudroie pas */
+      var vase = NAT[t].id === 'boue'; if (vase) w.vase = 1; else w.vase *= exp(-V * dt / 11); var colle = 1 - lisse(0.20, 0.55, w.vase); sec *= colle * (1 - 0.88 * lisse(0.05, 0.6, w.eau)) * (1 - lisse(0.12, 0.50, moite[s]));
       var pp = (pous[t] + (dur[t] ? 0.22 * w.terre : 0)) * sec;
       /* le remous des deux trains balaie toute la largeur de la piste : derrière, la plus poussiéreuse des natures traversées compte pour 70 % */
-      if (i === 0) seche[s] *= exp(-dt / 0.3); if (pp > seche[s]) seche[s] = pp; if (i > 1 && prof < 0.01) pp = max(pp, 0.7 * seche[s] * (1 - w.vase));
+      if (i === 0) seche[s] *= exp(-dt / 0.3); if (pp > seche[s]) seche[s] = pp; if (i > 1 && prof < 0.01) pp = max(pp, 0.7 * seche[s] * colle);
       if (pp > 0.012 && prof < 0.01) {
         e = 1.25 * pp * (0.95 * lisse(1.6, 12, V) * (0.55 + 0.45 * min(1.4, V / 11)) + 0.95 * min(1, gl / 4.5)) * (0.45 + 0.55 * min(1.3, ch)) * (i < 2 ? 0.40 : 1);
         a = min(1, e * 1.25); n = min(5.5, gl * 0.36); k = 1 / (1 + 0.30 * max(0, P.surface - 3.0));
         bx = ban >= 0 ? -fx : fx;
         var gu = gl > 0.4 ? 1 / gl : 0, bz = ban >= 0 ? -fz : fz, cr = coul[t * 3] * 0.70 + 0.27, cv = coul[t * 3 + 1] * 0.70 + 0.245, cb = coul[t * 3 + 2] * 0.70 + 0.205, jx = gx * gu * n * 0.8 + bx * 0.7, jz = gz * gu * n * 0.8 + bz * 0.7, ra;
-        w.pd += dt * q * (d2 > 60 * 60 ? 0.45 : 1) * 42 * sqrt(e) * k; w.pj += dt * q * (d2 > 45 * 45 ? 0 : 1) * 38 * sqrt(e) * k;
+        k *= lisse(0.015, 0.14, e); w.pd += dt * q * (d2 > 60 * 60 ? 0.45 : 1) * 42 * sqrt(e) * k; w.pj += dt * q * (d2 > 45 * 45 ? 0 : 1) * 38 * sqrt(e) * k;
         while (w.pj >= 1) {
           w.pj--; u = al() * dt; ra = 0.12 + 0.08 * al(); h = 0.52 + 0.26 * al();
           P.porter(P.naitre(G.POUSSIERE, px + bx * 0.16 + sx * al2() * larg * 0.6 - vv.x * u, py + 0.06 + 0.10 * al(), pz + bz * 0.16 + sz * al2() * larg * 0.6 - vv.z * u, jx * (0.5 + al()) + vv.x * h + al2() * 0.6, 0.35 + 1.1 * al() * (0.4 + a) + 0.12 * n, jz * (0.5 + al()) + vv.z * h + al2() * 0.6,
@@ -1270,32 +1503,36 @@
         while (w.pc >= 1) { w.pc--; a = al(); a = a < 0.6 ? 0.0025 + 0.0045 * al() : 0.006 + 0.014 * al() * al() + 0.004 * pier[t]; k = 0.75 + 0.4 * al(); jet(G.CAILLOU, px, py, pz, gx, gy, gz, gl, sx, sz, a, coul[t * 3] * k, coul[t * 3 + 1] * k, coul[t * 3 + 2] * k, larg, vv); }
         while (w.pb >= 1) { w.pb--; a = 0.45 + 0.35 * al(); jet(G.MOTTE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.008 + 0.026 * al() * al(), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); }
       }
+      /* lancé, le pneu fait sauter les graviers même sans patiner : quelques-uns, bas, qui retombent derrière lui */
+      else if (V > 5 && prof < 0 && pier[t] > 0.2 && d2 < 40 * 40) {
+        k = lisse(5, 15, V); w.pc += dt * q * 36 * pier[t] * k * (i < 2 ? 0.5 : 1) * (1 - 0.6 * hum);
+        while (w.pc >= 1) { w.pc--; a = al(); u = 0.75 + 0.4 * al(); n = 0.03 + 0.24 * al(); P.naitre(G.CAILLOU, px + sx * al2() * larg * 0.5, py + 0.02, pz + sz * al2() * larg * 0.5, vv.x * n + al2() * 1.1, 0.7 + 4.0 * a * a * k, vv.z * n + al2() * 1.1, 1.2 + 0.5 * al(), 0.0035 + 0.0110 * al() * al(), 0, coul[t * 3] * u, coul[t * 3 + 1] * u, coul[t * 3 + 2] * u, 1); }
+      }
       /* ---- la boue : des paquets lourds et des gouttes, jetés par la bande de roulement ; un peu même sans patiner */
       e = ecl[t] * lisse(0.30, 0.85, hum); if (vase) e = max(e, 0.75);
       if (e > 0.02 && prof < 0.10) {
         a = e * (0.9 * lisse(0.8, 6, gl) + 0.30 * lisse(3, 12, abs(ban))) * (0.4 + 0.6 * min(1.4, ch)); w.pm += dt * q * (i < 2 ? 100 : 145) * a;
         while (w.pm >= 1) {
-          w.pm--; n = al() * al(); a = 0.60 + 0.35 * al(); k = al();
-          if (gl > 0.8) { if (k < 0.45) gerbe(px, py, pz, gx, gy, gz, gl, sx, sz, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv, 1); else if (k < 0.86) jet(G.BOUE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.006 + 0.030 * n * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); else jet(G.MOTTE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.012 + 0.024 * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); }
+          w.pm--; n = al() * al(); a = vase ? 1.0 + 0.45 * al() : 0.60 + 0.35 * al(); k = al();
+          if (gl > 0.8) { if (k < 0.45) gerbe(px, py, pz, gx, gy, gz, gl, sx, sz, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv, 1); else if (k < 0.86) jet(G.BOUE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.004 + 0.018 * n * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); else jet(G.MOTTE, px, py, pz, gx, gy, gz, gl, sx, sz, 0.008 + 0.018 * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, larg, vv); }
           else couronne(G.BOUE, r, ray, larg, vv, fx, fy, fz, ban, 0.005 + 0.013 * n, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a);
         }
       }
       /* ---- la vase franchie vite s’ouvre en deux, même sans patiner : une nappe brune de chaque côté de la roue, des paquets par-dessus, des gouttes plus loin. L’enfoncement et la vitesse la nourrissent */
-      e = vase && prof < 0.10 ? lisse(0.03, 0.14, r.enfonce || 0) * lisse(2.0, 7.5, V) * (i < 2 ? 1 : 0.55) : 0;
+      if (vase && prof < 0.10 && w.vol > 0.05) tomber(px, py + 0.7 * enf, pz, lisse(0.3, 2.4, w.chute), vv, V, coul[t * 3] * 1.2, coul[t * 3 + 1] * 1.2, coul[t * 3 + 2] * 1.2);
+      w.vol = 0; w.hy = r.y;
+      e = vase && prof < 0.10 ? lisse(0.03, 0.14, enf) * lisse(1.8, 7.0, V) * (i < 2 ? 1 : 0.6) : 0;
       if (e > 0.02) {
-        var vh = 0.8 + 0.36 * V;
-        w.pe += dt * q * 64 * e; w.pv += dt * q * 84 * e; w.pg += dt * q * 110 * e;
-        while (w.pe >= 1) {
-          w.pe--; a = 0.75 + 0.35 * al(); k = al() < 0.66 ? cote : -cote; n = V * (0.20 + 0.32 * al()); h = al() * dt; bx = larg * 0.5 + 0.04 + 0.10 * al(); u = ray * (0.1 + 0.5 * al());
-          P.naitre(G.NAPPE, px + sx * k * bx + fx * u - vv.x * h, py + 0.06, pz + sz * k * bx + fz * u - vv.z * h, vv.x * (0.30 + 0.20 * al()) + sx * k * n, vh * (0.40 + 0.70 * al()), vv.z * (0.30 + 0.20 * al()) + sz * k * n, 0.34 + 0.26 * al(), 0.07, (0.13 + 0.032 * V) * (0.7 + 0.6 * al()), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 0.97);
-        }
+        var vh = 0.8 + 0.36 * V, br = coul[t * 3] * 1.2, bv = coul[t * 3 + 1] * 1.2, bb = coul[t * 3 + 2] * 1.2;
+        fendre(s, i, cote, px + vv.x / V * ray * 0.5, py + 0.7 * enf, pz + vv.z / V * ray * 0.5, sx, sz, larg * 0.5 + 0.03, vv, 0.26, 0.30 + 0.40 * V, 0.50 + 0.50 * V, e, 0.50 + 0.085 * V, 1); B.vase.value.set(br, bv, bb);
+        w.pv += dt * q * 34 * e; w.pg += dt * q * 80 * e;
         while (w.pv >= 1) {
-          w.pv--; a = 0.60 + 0.35 * al(); k = al() < 0.62 ? cote : -cote; n = V * (0.14 + 0.44 * al()); h = al() * dt; bx = larg * 0.5 + 0.05 + 0.12 * al();
-          P.naitre(G.ECLATS, px + sx * k * bx + fx * ray * 0.2 - vv.x * h, py + 0.08, pz + sz * k * bx + fz * ray * 0.2 - vv.z * h, vv.x * (0.25 + 0.30 * al()) + sx * k * n, vh * (0.45 + 0.85 * al()), vv.z * (0.25 + 0.30 * al()) + sz * k * n, 0.50 + 0.45 * al(), 0.07 + 0.04 * al(), (0.14 + 0.026 * V) * (0.6 + 0.8 * al()), coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 1);
+          w.pv--; a = 0.75 + 0.4 * al(); k = al() < 0.62 ? cote : -cote; n = V * (0.14 + 0.40 * al()); h = al() * dt; bx = larg * 0.5 + 0.05 + 0.12 * al();
+          P.naitre(G.ECLATS, px + sx * k * bx + fx * ray * 0.2 - vv.x * h, py + 0.08, pz + sz * k * bx + fz * ray * 0.2 - vv.z * h, vv.x * (0.25 + 0.30 * al()) + sx * k * n, vh * (0.40 + 0.62 * al()), vv.z * (0.25 + 0.30 * al()) + sz * k * n, 0.50 + 0.40 * al(), 0.06 + 0.04 * al(), (0.10 + 0.015 * V) * (0.6 + 0.8 * al()), br * a, bv * a, bb * a, 1);
         }
         while (w.pg >= 1) {
-          w.pg--; a = 0.60 + 0.35 * al(); k = al() < 0.6 ? cote : -cote; n = V * (0.16 + 0.60 * al()); u = al();
-          P.naitre(G.BOUE, px + sx * k * larg * 0.6, py + 0.05, pz + sz * k * larg * 0.6, vv.x * (0.2 + 0.4 * al()) + sx * k * n, vh * (0.5 + 0.95 * al()), vv.z * (0.2 + 0.4 * al()) + sz * k * n, 1.4, 0.005 + 0.022 * u * u, 0, coul[t * 3] * a, coul[t * 3 + 1] * a, coul[t * 3 + 2] * a, 1);
+          w.pg--; a = 0.75 + 0.4 * al(); k = al() < 0.6 ? cote : -cote; n = V * (0.16 + 0.60 * al()); u = al();
+          P.naitre(G.BOUE, px + sx * k * larg * 0.6, py + 0.05, pz + sz * k * larg * 0.6, vv.x * (0.2 + 0.4 * al()) + sx * k * n, vh * (0.5 + 0.95 * al()), vv.z * (0.2 + 0.4 * al()) + sz * k * n, 1.4, 0.0035 + 0.013 * u * u * u, 0, br * a, bv * a, bb * a, 1);
         }
       }
       /* ---- feuilles et aiguilles, soulevées par le passage */
@@ -1323,6 +1560,17 @@
       } else { w.pose = false; w.dernier = -1; w.le = w.lt = 0; }
     };
 
+    /* les deux flancs d’une roue qui fend l’eau ou la vase : dehors en plein ; dedans, pour les roues avant seulement, un peu moins (le ventre arrête le reste) */
+    function fendre(s, i, cote, x, y, z, sx, sz, l, vv, porte, dehors, haut, e, vie, boue) {
+      for (var k = 0, q = cote, f = 1; k < (i < 2 ? 2 : 1); k++, q = -cote, f = 0.72) B.pousser(s * 8 + i * 2 + k, x + sx * q * l, y, z + sz * q * l, vv.x * porte + sx * q * dehors * f, haut * f, vv.z * porte + sz * q * dehors * f, e * f, vie, boue);
+    }
+    /* une roue qui retombe dans la vase l’écrase d’un coup : une couronne brune qui part avec elle, des paquets en tous sens. f : 0 (elle se pose) à 1 (elle claque) */
+    function tomber(x, y, z, f, vv, V, r, g, b) {
+      var n, k, a, c, d, u, h, e = f * lisse(1.0, 5.0, V + 3 * f), j = vv.x * 0.34, l = vv.z * 0.34; if (!(e > 0.06)) return;
+      B.vase.value.set(r, g, b); B.couronne(x, y, z, 0.20 + 0.06 * f, j, l, 1.0 + 1.1 * f + 0.09 * V, 1.0 + 1.4 * f + 0.10 * V, 0.35 + 0.60 * e, 0.42 + 0.22 * f, 1);
+      for (n = Math.ceil(12 * e * Q.debit), k = 0; k < n; k++) { a = al() * 6.283; c = cos(a); d = sin(a); u = (0.7 + 2.6 * al()) * (0.6 + 0.6 * f); h = 0.75 + 0.4 * al(); P.naitre(G.ECLATS, x + c * 0.2, y + 0.05, z + d * 0.2, c * u + j, (1.0 + 2.2 * al()) * (0.6 + 0.6 * f), d * u + l, 0.50 + 0.40 * al(), 0.06 + 0.04 * al(), 0.12 + 0.16 * al(), r * h, g * h, b * h, 1); }
+      for (n = Math.ceil(30 * e * Q.debit), k = 0; k < n; k++) { a = al() * 6.283; c = cos(a); d = sin(a); u = (0.6 + 3.4 * al()) * (0.6 + 0.6 * f); h = 0.75 + 0.4 * al(); P.naitre(G.BOUE, x + c * 0.18, y + 0.04, z + d * 0.18, c * u + j, (1.0 + 3.4 * al()) * (0.6 + 0.6 * f), d * u + l, 1.4, 0.0035 + 0.014 * al() * al() * al(), 0, r * h, g * h, b * h, 1); }
+    }
     /* un grain arraché au contact : la bande de roulement l’emporte dans le sens où elle racle le sol (derrière une roue qui patine, devant une roue bloquée) */
     function jet(ge, px, py, pz, gx, gy, gz, gl, sx, sz, ra, r, g, b, larg, vv) {
       var a = al(), n = gl * (0.34 + 0.62 * a), mo = 0.16 + 0.62 * al() * al(), l = al2(), h = n * mo + 0.6 + 0.8 * al();
@@ -1349,8 +1597,7 @@
       w.pc += n;
       while (w.pc >= 1) {
         w.pc--; l = al2(); u = min(9, gl) * (0.25 + 0.5 * al()); a = al(); x = px + fx * s * 0.2; z = pz + fz * s * 0.2;
-        if (a < 0.30) P.naitre(G.NAPPE, x, y, z, fx * s * u + sx * l * 1.2, 0.8 + 0.45 * u, fz * s * u + sz * l * 1.2, 0.38 + 0.25 * al(), 0.06, 0.18 + 0.20 * al(), 0.93, 0.96, 0.97, 0.75);
-        else if (a < 0.62) P.naitre(G.GERBE, x, y, z, fx * s * u + sx * l * 1.6, 1.0 + 0.7 * u * (0.5 + 0.6 * al()), fz * s * u + sz * l * 1.6, 0.55 + 0.4 * al(), 0.07, 0.24 + 0.22 * al(), 0.93, 0.96, 0.97, 0.85);
+        if (a < 0.55) P.naitre(G.GERBE, x, y, z, fx * s * u + sx * l * 1.6, 1.0 + 0.7 * u * (0.5 + 0.6 * al()), fz * s * u + sz * l * 1.6, 0.55 + 0.4 * al(), 0.07, 0.24 + 0.22 * al(), 0.93, 0.96, 0.97, 0.85);
         else P.naitre(G.GOUTTE, x, y, z, fx * s * u + sx * l * 2, 1.0 + 0.8 * u * al() + 0.6, fz * s * u + sz * l * 2, 1.3, 0.0032 + 0.0085 * al() * al(), 0, 0.95, 0.975, 0.985, 0.80);
       }
     }
@@ -1368,7 +1615,8 @@
     /* chocs, frottements du sabot, réceptions. La physique vide sa liste à chaque pas et réemploie ses objets : on reconnaît un évènement à ses valeurs, pour
        qu’une image répétée (pause, écran plus rapide que la partie) ne le rejoue pas. force : la vitesse perdue dans le contact, en m/s */
     function evenements(s, v) {
-      var l = v.evenements, k, j, e, m = evs[s], f, t, h, o = A.so, vx, vz; if (!l || !l.length) return;
+      var l = v.evenements, k, j, e, m = evs[s], f, t, h, o = A.so, vx, vz, colle = 0; if (!l || !l.length) return;
+      for (k = 0; k < 4; k++) { j = W[s * 4 + k]; colle = max(colle, lisse(0.20, 0.55, j.vase), 0.88 * lisse(0.05, 0.6, j.eau)); } colle = 1 - colle;      /* des pneus enduits de vase, ou qui ruissellent, ne lèvent pas de poussière en retombant */
       for (k = 0; k < l.length; k++) {
         e = l[k]; if (!e || !(e.x === e.x) || e.x === undefined) continue;
         h = e.x * 7.13 + e.z * 3.71 + (e.y || 0) * 1.37 + (e.force || 0) * 11.9 + (e.t ? e.t.length : 0) * 0.77;
@@ -1379,12 +1627,12 @@
         S.sonde(e.x, e.z, o, e.y); t = o.t | 0; if (t < 0 || t >= nN) t = 0; h = A.surfaceEau(e.x, e.z);
         if (e.t === 'reception' || e.t === 'retourne') {
           if (h > o.h + 0.05) R.effet('eau', e.x, h, e.z, 0.5 + f, vx * 0.4, 0, vz * 0.4);
-          else { if (pous[t] * (1 - lisse(0.22, 0.62, humide(o))) > 0.04) R.effet('poussiere', e.x, o.h, e.z, min(2, 0.35 + f) * pous[t] * 1.5, vx * 0.35, 0, vz * 0.35, t); if (pier[t] > 0.2 && f > 0.4) R.effet('cailloux', e.x, o.h, e.z, f * pier[t] * 0.7, vx * 0.3, 0, vz * 0.3, t); }
+          else { j = pous[t] * colle * (1 - lisse(0.22, 0.62, humide(o))) * (1 - 0.95 * moite[s]); if (j > 0.04) R.effet('poussiere', e.x, o.h, e.z, min(2, 0.35 + f) * j * 1.5, vx * 0.35, 0, vz * 0.35, t); if (pier[t] > 0.2 && f > 0.4) R.effet('cailloux', e.x, o.h, e.z, f * pier[t] * 0.7, vx * 0.3, 0, vz * 0.3, t); }
         } else if (e.t === 'choc' || e.t === 'touche') {
           if (h > o.h + 0.05) continue;
           if (e.roue >= 0) { if (pier[t] > 0.15 && f > 0.3) R.effet('cailloux', e.x, o.h, e.z, 0.4 * f * pier[t], vx * 0.3, 0, vz * 0.3, t); }                    /* une jante qui talonne : pas d’étincelle */
           else if (sab[t] > 0.2 && f > 0.12 && sqrt(vx * vx + vz * vz) + f * 2 > 1.5) R.effet('etincelles', e.x, e.y, e.z, min(1.6, f + 0.2) * sab[t], vx * 0.6, 0.7, vz * 0.6, t);
-          if (pous[t] > 0.04 && humide(o) < 0.4) R.effet('poussiere', e.x, o.h, e.z, 0.5 * min(1.2, f + 0.2) * pous[t] * 2, vx * 0.3, 0, vz * 0.3, t);
+          j = pous[t] * colle * (1 - 0.95 * moite[s]); if (j > 0.04 && humide(o) < 0.4) R.effet('poussiere', e.x, o.h, e.z, 0.5 * min(1.2, f + 0.2) * j * 2, vx * 0.3, 0, vz * 0.3, t);
         }
       }
     }
@@ -1395,7 +1643,7 @@
       while (frot[s] >= 1) {
         frot[s]--; l = al2() * 0.45; k = al2() * 0.14; x = v.x + av.x * l + dr.x * k; z = v.z + av.z * l + dr.z * k; S.sonde(x, z, o, v.y); t = o.t | 0; if (t < 0 || t >= nN || A.surfaceEau(x, z) > o.h) continue; h = al();
         if (h < sab[t] * 0.75) { k = al2() * 1.3; P.naitre(G.ETINCELLE, x, o.h + 0.03, z, vv.x * (0.35 + 0.5 * al()) + dr.x * k, 0.3 + 1.7 * al() * al(), vv.z * (0.35 + 0.5 * al()) + dr.z * k, 0.14 + 0.34 * al() * al(), 0.008 + 0.006 * al(), 0, 1, 1, 1, 1); }
-        else if (al() < pous[t] * (1 - lisse(0.22, 0.62, humide(o)))) P.naitre(G.POUSSIERE, x, o.h + 0.06, z, vv.x * 0.35 + al2() * 0.6, 0.3 + 0.7 * al(), vv.z * 0.35 + al2() * 0.6, 1.0 + 1.4 * al(), 0.14, 0.5 + 0.5 * al(), coul[t * 3] * 0.70 + 0.27, coul[t * 3 + 1] * 0.70 + 0.245, coul[t * 3 + 2] * 0.70 + 0.205, 0.45);
+        else if (al() < pous[t] * (1 - lisse(0.22, 0.62, humide(o))) * (1 - 0.95 * moite[s])) P.naitre(G.POUSSIERE, x, o.h + 0.06, z, vv.x * 0.35 + al2() * 0.6, 0.3 + 0.7 * al(), vv.z * 0.35 + al2() * 0.6, 1.0 + 1.4 * al(), 0.14, 0.5 + 0.5 * al(), coul[t * 3] * 0.70 + 0.27, coul[t * 3 + 1] * 0.70 + 0.245, coul[t * 3 + 2] * 0.70 + 0.205, 0.45);
       }
     }
     function humide(o) { var m = o.m === undefined ? 0.2 : o.m > 1.001 ? o.m / 255 : o.m; return max(m, A.monde.uniformes.uPluie.value * 0.8); }
@@ -1413,7 +1661,7 @@
       else if (nom === 'boue') for (n = Math.ceil(24 * f * q), k = 0; k < n; k++) { a = al() * 6.283; u = (0.6 + 2.6 * al()) * sqrt(f); if (k & 1) P.naitre(G.ECLATS, x, y + 0.06, z, cos(a) * u + dx, 1 + 2.4 * al() * sqrt(f) + dy, sin(a) * u + dz, 0.6 + 0.4 * al(), 0.07, 0.20 + 0.22 * al(), 0.125, 0.084, 0.052, 1); else P.naitre(G.BOUE, x, y + 0.04, z, cos(a) * u + dx, 1 + 2.8 * al() * sqrt(f) + dy, sin(a) * u + dz, 1.5, 0.008 + 0.03 * al() * al(), 0, 0.115, 0.076, 0.046, 1); }
       else if (nom === 'eau') {
         u = sqrt(f);
-        for (n = Math.ceil(12 * f * q), k = 0; k < n; k++) { a = al() * 6.283; w = (0.8 + 1.7 * al()) * u; h = (0.16 + 0.22 * al()) * u; P.naitre(G.NAPPE, x + cos(a) * h, y, z + sin(a) * h, cos(a) * w + dx, (0.9 + 1.3 * al()) * u + dy, sin(a) * w + dz, 0.34 + 0.26 * al(), 0.10, (0.24 + 0.24 * al()) * sqrt(f + 0.3), 0.93, 0.965, 0.975, 0.7); }
+        B.couronne(x, y, z, 0.20 + 0.10 * f, dx, dz, 1.0 + 1.1 * u, (1.6 + 1.5 * u) + dy, min(1, 0.5 + 0.4 * f), 0.50 + 0.22 * u, 0);
         for (n = Math.ceil(14 * f * q), k = 0; k < n; k++) { a = al() * 6.283; w = (0.4 + 2.2 * al()) * u; h = 0.26 * al() * u; P.naitre(G.GERBE, x + cos(a) * h, y + 0.05, z + sin(a) * h, cos(a) * w + dx, (1.2 + 2.6 * al()) * u + dy, sin(a) * w + dz, 0.6 + 0.4 * al(), 0.10, (0.26 + 0.28 * al()) * sqrt(f + 0.3), 0.93, 0.965, 0.975, 0.9); }
         for (n = Math.ceil(26 * f * q), k = 0; k < n; k++) { a = al() * 6.283; w = (0.5 + 2.8 * al()) * u; h = 0.22 * al() * u; P.naitre(G.GOUTTE, x + cos(a) * h, y, z + sin(a) * h, cos(a) * w + dx, (1.0 + 3.6 * al()) * u + dy, sin(a) * w + dz, 1.5, 0.0035 + 0.009 * al() * al(), 0, 0.95, 0.975, 0.985, 0.80); }
         if (O) for (k = 0; k < 6; k++) O.pousser(x, z, cos(k * 1.047), sin(k * 1.047), 0.03 * f, 0.3, 0.25);
@@ -1442,7 +1690,7 @@
       uAbsorbe: { value: new V3(0.400, 0.070, 0.132) }, uLueur: { value: new V3(0.010, 0.050, 0.041) }, uProfond: { value: new V3(0.013, 0.044, 0.048) }, uCaustique: { value: new V3(0, 0, 0) }, uReseau: { value: null },
       uLit: { value: new V3(0.34, 0.325, 0.275) }, uRive: { value: new V3(0.37, 0.345, 0.285) }, uFeuille: { value: new V3(0.050, 0.072, 0.030) },
       uDerive: { value: new V4(0, 0, 0, 0) }, uCorps: { value: new V4(0, 0, 0, 0) }, uCorpsR: { value: new V4(0.62, 0.42, 1.0, 0) },
-      uRoueP: { value: [new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0)] }, uRoueD: { value: [new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0)] }, uRoueV: { value: new V4(0, 0, 0, 0) }
+      uRoueP: { value: [new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0), new V4(-9, -9, 0, 0)] }, uRoueD: { value: [new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0), new V4(0, 1, 0, 0)] }, uRoueV: { value: new V4(0, 0, 0, 0) }
     };
     ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA', 'mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain', 'uPixel', 'uVagues', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uVent', 'uMer', 'uPluie', 'uNuit'].forEach(function (n) { U[n] = mu[n]; });
     if (W && W.uniformes) ['uFenH', 'uFenO', 'uFenC'].forEach(function (n) { U[n] = W.uniformes[n]; });
@@ -1483,6 +1731,7 @@
     A.grains = Grains(A);
     A.ondes = Ondes(A, eau);
     A.goutte = function (x, z, a) { A.ondes.goutte(x, z, a); };
+    A.lames = Lames(A);
     A.traces = Traces(A);
     var roues = Roues(A), temps = 0, plans = new Float32Array(20), mvp = new THREE.Matrix4(), avant = { x: 0, y: 0, z: -1 }, ms = 0, sujetV = null, geste = null, fini = false, amorce = 3;
 
@@ -1496,7 +1745,7 @@
     /* tous les nuanceurs se préparent ici, contre la vraie scène (ses lumières comptent) : le premier gué et le premier nuage de poussière ne figent plus l’image */
     function compiler(oui) {
       var r = o.renderer, g = new THREE.Group(), t0 = maintenant(), l;
-      g.children = (eau.objets || []).concat(A.grains.objet, A.traces.objet);                                /* sans changer leur vrai parent */
+      g.children = (eau.objets || []).concat(A.grains.objet, A.lames.objet, A.traces.objet);                                /* sans changer leur vrai parent */
       try { l = r.compile(g, new THREE.PerspectiveCamera(), o.scene); } catch (e) { l = null; }
       amorce = 3;
       (function attendre() {
@@ -1524,14 +1773,17 @@
     }
 
     function tour16(v) { return v - 16 * floor(v / 16); }
-    /* les quatre pneus du joueur tranchés au ras de l’eau ; une roue au sec, ou noyée jusqu’en haut, est envoyée au loin */
+    /* les quatre pneus du joueur tranchés au ras de l’eau, et son ventre s’il y trempe ; ce qui est au sec, ou noyé jusqu’en haut, est envoyé au loin */
     function mouiller(s) {
-      var i, w, y, r, a, x, z, n, v = U.uRoueV.value, c = A.cour, d = s.v;
+      var i, w, y, r, a, x, z, n, v = U.uRoueV.value, c = A.cour, d = s.v, F = fiche(s);
       for (i = 0; i < 4; i++) {
-        w = s.roues[i]; r = 0; if (w.contact && w.px !== undefined) { x = w.x - w.px; y = w.y - w.py; z = w.z - w.pz; r = sqrt(x * x + y * y + z * z); } if (!(r > 0.18 && r < 0.55)) r = 0.32;
+        w = s.roues[i]; r = 0; if (w.contact && w.px !== undefined) { x = w.x - w.px; y = w.y - w.py; z = w.z - w.pz; r = sqrt(x * x + y * y + z * z); } if (!(r > 0.18 && r < 0.55)) r = F.rayon[i >> 1] - 0.012;
         y = A.surfaceEau(w.x, w.z) - w.y; if (!(y > 0.012 - r && y < r - 0.012)) { U.uRoueP.value[i].set(-9, -9, 0, 0); U.uRoueD.value[i].z = 0; continue; }
-        a = (s.cap || 0) * PI / 180 + (w.braquage || 0); U.uRoueP.value[i].set(w.x - S.x0, w.z - S.z0, sqrt(r * r - y * y), i < 2 ? 0.10 : 0.125); U.uRoueD.value[i].set(sin(a), -cos(a), r - y, 0);
+        a = (s.cap || 0) * PI / 180 + (w.braquage || 0); U.uRoueP.value[i].set(w.x - S.x0, w.z - S.z0, sqrt(r * r - y * y), F.largeur[i >> 1] * 0.49); U.uRoueD.value[i].set(sin(a), -cos(a), r - y, 0);
       }
+      /* le ventre, à sa garde au sol, entre les roues ; il finit à quarante centimètres au-dessus */
+      w = s.roues; y = s.y + F.garde; r = A.surfaceEau(s.x, s.z) - y; U.uRoueP.value[4].set(-9, -9, 0, 0); U.uRoueD.value[4].z = 0;
+      if (r > 0.01 && r < 0.40) { x = w[0].x - w[1].x; z = w[0].z - w[1].z; n = sqrt(x * x + z * z); a = (s.cap || 0) * PI / 180; U.uRoueP.value[4].set(s.x - S.x0, s.z - S.z0, F.gabarit.l * (0.27 + 0.245 * min(1, r * 5)), max(0.16, n * 0.5 - 0.20)); U.uRoueD.value[4].set(sin(a), -cos(a), 0.40 - r, 0); }
       S.courant(s.x, s.z, c); x = (d ? d.x : 0) - c.x; z = (d ? d.z : 0) - c.z; n = sqrt(x * x + z * z); v.set(n > 0.01 ? x / n : 0, n > 0.01 ? z / n : 0, lisse(0.2, 2.6, n), s.moteur && s.moteur.marche ? 1 : 0);
     }
     E.roue = function (i, etat, vehicule) { if (!mort && etat && vehicule) roues.roue(i, etat, vehicule); };
@@ -1550,27 +1802,28 @@
         A.ondes.maj(dt, s.x, s.z);
         L = mu.uLumDir.value.y; U.uCaustique.value.x = 0.85 * lisse(0.12, 0.6, L) * lisse(0.4, 2.2, mu.uLumCoul.value.y);
         /* le véhicule du joueur se reflète dans l’eau et y porte son ombre */
-        e = U.uCorps.value; if (s.roues && s.y !== undefined) { var h = A.surfaceEau(s.x, s.z), r = s.roues, em = abs(r[0].z - r[2].z) + abs(r[0].x - r[2].x), em2 = sqrt((r[0].x - r[2].x) * (r[0].x - r[2].x) + (r[0].z - r[2].z) * (r[0].z - r[2].z)); em = max(em2, 0.8); e.set(s.x, (r[0].y + r[1].y + r[2].y + r[3].y) / 4 + 0.22, s.z, (s.cap || 0) * PI / 180); U.uCorpsR.value.set(em * 0.46, 0.44, em * 0.80, h > -1e8 && e.y - h < 4 ? 1 : 0); if (U.uCorpsR.value.w) mouiller(s); } else U.uCorpsR.value.w = 0;
+        e = U.uCorps.value; if (s.roues && s.y !== undefined) { var h = A.surfaceEau(s.x, s.z), r = s.roues, g = fiche(s).gabarit; e.set(s.x, (r[0].y + r[1].y + r[2].y + r[3].y) / 4 + 0.22, s.z, (s.cap || 0) * PI / 180); U.uCorpsR.value.set(g.L * 0.5, 0.44, g.l * 0.49, h > -1e8 && e.y - h < 4 ? 1 : 0); if (U.uCorpsR.value.w) mouiller(s); } else U.uCorpsR.value.w = 0;
       }
       A.grains.maj(dt, A.cam, avant, plans, temps, s);
+      A.lames.maj(A.cam);
       A.traces.maj();
-      if (amorce && fini) { amorce--; eau.amorcer(); A.grains.amorcer(); A.traces.amorcer(); }                     /* les premières images dessinent tout une fois, pour rien */
+      if (amorce && fini) { amorce--; eau.amorcer(); A.grains.amorcer(); A.lames.amorcer(); A.traces.amorcer(); }                     /* les premières images dessinent tout une fois, pour rien */
       if (((temps * 2) | 0) !== geste) { geste = (temps * 2) | 0; roues.menage(temps); }
       ms += (maintenant() - t0 - ms) * 0.05;
     };
 
     var bilan = { eau: {} };
     E.stats = function () {
-      bilan.particules = A.grains.n; bilan.vues = A.grains.vus || 0; bilan.reserve = Q.reserve; bilan.surface = A.grains.surface || 0; bilan.refus = A.grains.refus; bilan.naissances = A.grains.naissances; bilan.triangles = eau.triangles + eau.proches + (A.grains.vus || 0) * 2 + A.traces.triangles; bilan.appels = (eau.triangles ? 1 : 0) + (eau.proches ? 1 : 0) + (A.grains.vus ? 1 : 0) + (A.traces.pose ? 1 : 0);
-      bilan.octets = (eau.octetsTex || 0) + A.grains.octets + A.ondes.octets; bilan.ms = ms; bilan.traces = A.traces.pose; bilan.eau.triangles = eau.triangles; bilan.eau.carreaux = eau.carreaux; bilan.eau.prete = fini; bilan.eau.vagues = A.ondes.actif; bilan.eau.sommets = eau.octets;
+      bilan.particules = A.grains.n; bilan.vues = A.grains.vus || 0; bilan.reserve = Q.reserve; bilan.surface = A.grains.surface || 0; bilan.refus = A.grains.refus; bilan.naissances = A.grains.naissances; bilan.triangles = eau.triangles + eau.proches + (A.grains.vus || 0) * 2 + A.lames.triangles + A.traces.triangles; bilan.appels = (eau.triangles ? 1 : 0) + (eau.proches ? 1 : 0) + (A.grains.vus ? 1 : 0) + (A.lames.n ? 1 : 0) + (A.traces.pose ? 1 : 0); bilan.lames = A.lames.n;
+      bilan.octets = (eau.octetsTex || 0) + A.grains.octets + A.lames.octets + A.ondes.octets; bilan.ms = ms; bilan.traces = A.traces.pose; bilan.eau.triangles = eau.triangles; bilan.eau.carreaux = eau.carreaux; bilan.eau.prete = fini; bilan.eau.vagues = A.ondes.actif; bilan.eau.sommets = eau.octets;
       return bilan;
     };
-    if (monde.charge) monde.charge('effets', A.grains.octets + A.ondes.octets + 1100000);
+    if (monde.charge) monde.charge('effets', A.grains.octets + A.lames.octets + A.ondes.octets + 1100000);
     E.surfaceEau = A.surfaceEau;                                               /* altitude dessinée (m), ou −1e9 : pour la caméra, qui ne passe pas dessous */
-    E.vider = function () { A.grains.vider(); roues.oublier(); amorce = 3; };              /* après un replacement ou un changement de lieu */
+    E.vider = function () { A.grains.vider(); A.lames.vider(); roues.oublier(); amorce = 3; };              /* après un replacement ou un changement de lieu */
     E.detruire = function () {
       if (mort) return; mort = true;
-      eau.detruire(); A.ondes.detruire(); A.grains.detruire(); A.traces.detruire(); roues.oublier(); if (monde.charge) monde.charge('effets', 0); if (o.scene.userData && o.scene.userData.quad && o.scene.userData.quad.monde === monde) delete o.scene.userData.quad;
+      eau.detruire(); A.ondes.detruire(); A.grains.detruire(); A.lames.detruire(); A.traces.detruire(); roues.oublier(); if (monde.charge) monde.charge('effets', 0); if (o.scene.userData && o.scene.userData.quad && o.scene.userData.quad.monde === monde) delete o.scene.userData.quad;
     };
     E._A = A; E._eau = eau; E._roues = roues;
     return E;
