@@ -77,6 +77,8 @@ async function terrain(b, carte) {
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'memoire-safari.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'limites-iphone.js')));
   await p.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
+  /* une image haute comme sur un téléphone, et qui le reste : quand la machine d’essai peine, le jeu réduit l’image ; le quad, devenu petit, passerait dans sa version de loin, plus légère de 60 000 triangles */
+  await p.addInitScript(() => { const i = setInterval(() => { const E = window.GG && GG.sim && GG.sim.ecran; if (!E) return; const ouvrir = E.ouvrir; E.ouvrir = o => ouvrir(Object.assign({}, o, { echelleFixe: 1.6 })); clearInterval(i); }, 2); });
   if (FINE) await p.addInitScript(() => { const i = setInterval(() => { const Q = window.GG && GG.sim && GG.sim.quadCharge; if (!Q) return; const jeu = Q.jeu; Q.jeu = c => jeu(Object.assign({}, c, { hd: true })); clearInterval(i); }, 2); });      // tout de suite, sans attendre que le fond l’apporte
   await p.route(/open-meteo\.com/, r => r.abort());
   await p.goto(SITE);
