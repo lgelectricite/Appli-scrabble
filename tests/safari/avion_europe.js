@@ -1,0 +1,54 @@
+/*
+ * « Ciel d’Azur » dans le vrai Safari : node tests/safari/avion_europe.js mac|iphone
+ * De Nice à Marseille par la grande carte, en temps réel aux moments lourds : le bord de la région, l’entrée en Europe, l’arrivée.
+ * La page tient-elle, combien de mémoire (page et puce graphique, comme l’iPhone les compte), quelles erreurs. GG_TOURS : combien de fois (défaut : 2).
+ */
+'use strict';
+const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
+const SUR = process.argv[2] || 'mac', TOURS = +process.env.GG_TOURS || 2, t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+let W, U, tombees = 0; const erreurs = new Set(), plafond = { page: 0, puce: 0 };
+const mem = quoi => { const m = P.memoire(); plafond.page = Math.max(plafond.page, m.page); plafond.puce = Math.max(plafond.puce, m.puce); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
+const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') throw new Error('la page a été rechargée'); };
+async function accueil() {
+  await W.va(U);
+  await W.ev(() => { localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { commande: 'doigt', assistance: 'realiste' }, libre: { avion: 'comete', depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme' }, vus: {} })); localStorage.setItem('essai-oreille', '1'); return 1; });
+  await W.va(U); await P.entre(W, 'avion', '[data-a="onglet"][data-v="libre"]', path.join(C, 'accueil.png'));
+}
+async function decolle() {
+  await W.clique('[data-a="onglet"][data-v="libre"]'); await W.attends(() => !!document.querySelector('[data-a="libre"][data-c="avion"]')); await P.attends(500);
+  await W.clique('[data-a="decoller"]'); await W.attends(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein')), 60000);
+  if (await W.ev(() => !!document.querySelector('[data-a="telecharger"]'))) { await W.clique('[data-a="telecharger"]'); await W.attends(() => !!document.querySelector('[data-a="decoller"]'), 240000); await P.attends(300); await W.clique('[data-a="decoller"]'); }
+  await W.attends(() => !!(window.GG.sim && GG.sim.test && GG.sim.test.etat && GG.sim.test.etat()), 180000);
+}
+const lis = () => W.ev(() => { const j = GG.sim.test.jeu(); if (!j) return null; const P = j.P, a = P.a, o = j.m.origine || { x: 0, z: 0 }; return { europe: !!P.europe, phase: P.phase, cause: P.cause, X: Math.round(a.x + o.x), Z: Math.round(a.z + o.z), y: Math.round(a.y), vi: Math.round(a.vi), auSol: a.auSol, qualite: j.e.qualite, niveau: window.ENTEND ? +ENTEND().toFixed(4) : -1, images: window.__images }; });
+/* en temps réel, dessin et son compris */
+async function vole(s, quoi) { const i = (await lis()).images, a = Date.now(); let haut = 0; while (Date.now() - a < s * 1000) { await P.attends(2500); await debout(); const q = await lis(); haut = Math.max(haut, q.niveau); } const q = await lis(); console.log('    ' + quoi + ' : ' + ((q.images - i) / (Date.now() - a) * 1000).toFixed(0) + ' images/s, son ' + haut.toFixed(3) + ', ' + JSON.stringify(q)); mem(quoi); return q; }
+const droit = h => W.ev(h => { const b = (x, a, c) => Math.max(a, Math.min(c, x)); GG.sim.test.commander((dt, P) => { const a = P.a; return { tangage: b((h - a.y) / 250 - a.vz / 12, -0.4, 0.4), roulis: b(-a.roulis / 25, -0.6, 0.6), lacet: 0, gaz: 0.7, freins: 0, actions: [] }; }); return 1; }, h);
+async function quitte() { await W.clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.av-pause [data-a="quitter"]')); await P.attends(700); await W.clique('.av-pause [data-a="quitter"]'); await W.attends(() => !document.getElementById('sim-plein'), 30000); await P.attends(4000); mem('rentré au menu'); }
+
+async function marseille(tour) {
+  await decolle(); await vole(6, 'Nice, sur la piste'); await droit(2400);
+  await W.ev(() => { const P = GG.sim.test.jeu().P, a = P.a; GG.sim.vol.replacer(a, { x: P.limites.x0 + 4500, y: 2400, z: 6000, cap: 262, vitesse: P.fiche.vitesses.vref * 2, pente: 0, gaz: 0.7, volets: 0, train: false, carburant: a.carburant, assistance: P.assiste ? 'assiste' : 'realiste' }); P.enVol = 1; P.c.train = false; P.c.volets = 0; return 1; });
+  await W.attends(() => !!document.querySelector('.av-choc'), 90000); await P.attends(900); await W.image(path.join(C, 'bord-' + tour + '.png')); mem('au bord, l’Europe prête');
+  await W.clique('.av-choc [data-a="continuer"]'); await W.attends(() => { const j = GG.sim.test.jeu(); return !!(j && j.P.europe); }, 60000); await droit(2400); await vole(25, 'entré en Europe'); await W.image(path.join(C, 'europe-' + tour + '.png'));
+  await W.clique('.sim-cmd [data-id="carte"]'); await W.attends(() => !!document.querySelector('.av-carte')); await P.attends(700); await W.clique('.av-carte [data-a="moins"]'); await P.attends(1000);
+  const v = await W.ev(() => { const c = GG.sim.test.jeu().carte(), a = GG.sim.europe.charge.prete().aeroport('LFML'), v = c.C.vue(), t = document.querySelector('.av-ca-toile'); const x = t.clientWidth / 2 + (a.x - v.x) / v.mpp, y = t.clientHeight / 2 + (a.z - v.z) / v.mpp, r = t.getBoundingClientRect(), couche = r.width > r.height === t.clientWidth > t.clientHeight; return couche ? [r.left + x, r.top + y] : [r.right - y, r.top + x]; });
+  await W.doigt(v[0], v[1]); await W.attends(() => !!document.querySelector('.av-carte.fiche'), 15000); await P.attends(600); await W.image(path.join(C, 'marseille-' + tour + '.png'));
+  await W.clique('.av-carte [data-a="aller"]'); await W.attends(() => !!document.querySelector('.av-carte [data-a="laisser"]')); await W.clique('.av-carte [data-a="laisser"]'); await W.attends(() => GG.sim.test.jeu().P.pilote.etat.engage); await W.clique('.av-carte [data-a="fermer"]'); await W.ev(() => { GG.sim.test.commander(null); return 1; });
+  let q; for (let i = 0; i < 60; i++) { await W.ev(() => { for (let k = 0; k < 6; k++) GG.sim.test.avancer(10, true); return 1; }); q = i % 3 === 2 ? await vole(5, 'vers Marseille') : await lis(); await debout(); if (q.phase !== 'vol' || q.auSol && q.vi < 25) break; }
+  await vole(8, 'à Marseille'); await W.image(path.join(C, 'pose-' + tour + '.png')); if (q.phase !== 'vol' || !q.auSol) erreurs.add('pas posé à Marseille : ' + JSON.stringify(q)); (await W.ev(() => window.__erreurs.splice(0))).forEach(e => erreurs.add(e)); await quitte();
+}
+
+(async () => {
+  U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(860, 480); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
+  await ouvre(); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio]))); mem('menu');
+  for (let tour = 1; tour <= TOURS; tour++) {
+    try { await marseille(tour); console.log('  OK  ' + tour + ' de Nice à Marseille, ' + sec()); } catch (e) {
+      const vie = await W.ev(() => window.__vie).catch(x => 'session perdue (' + x.message.slice(0, 80) + ')'), tombe = vie !== 'debout'; if (tombe) tombees++; else erreurs.add(e.message.slice(0, 300));
+      console.log('  FAIL ' + tour + ' : ' + (tombe ? 'LA PAGE EST TOMBÉE' : 'arrêt') + ', ' + sec() + ' : ' + e.message.slice(0, 300) + ' [' + vie + ']'); await W.image(path.join(C, 'arret-' + tour + '.png')).catch(() => {}); await W.fermer(); await P.attends(4000); if (tour < TOURS) await ouvre();
+    }
+  }
+  await W.fermer(); await P.attends(3000); const inc = P.incidents(t0, path.join(C, 'incidents')).filter(x => /WebKit|Safari/.test(x.processus || x.fichier)); inc.forEach(x => console.log('incident ' + JSON.stringify(x, null, 1)));
+  erreurs.forEach(e => console.log('  erreur : ' + e.slice(0, 400)));
+  console.log('\n' + TOURS + ' vol(s), ' + tombees + ' page(s) tombée(s), ' + erreurs.size + ' erreur(s), ' + inc.length + ' rapport(s) d’incident ; au plus haut : page ' + plafond.page + ' Mo, puce ' + plafond.puce + ' Mo'); process.exit(tombees || erreurs.size ? 1 : 0);
+})().catch(e => { console.log('ÉCHEC', e.stack); process.exit(1); });

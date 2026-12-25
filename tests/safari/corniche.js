@@ -19,9 +19,7 @@ async function accueil() {
     const m = {}; l.forEach(x => { m[x] = { e: [1, 1, 1], s: 100, t: 100, n: 1 }; });
     localStorage.setItem('gg-voiture', JSON.stringify({ m, reglages: { qualite: 'normale', commande: 'doigt', essaiFait: true } })); localStorage.setItem('essai-oreille', '1'); return 1;
   }, MISSIONS);
-  await W.va(U); await W.attends(() => !!document.querySelector('.game-tile[data-g="voiture"]')); await P.attends(1200);
-  await W.ev(() => { window.__vie = 'debout'; const x = [...document.querySelectorAll('.game-tile[data-g="voiture"]')].find(e => e.getBoundingClientRect().width > 0); x.id = 'tuile-essai'; x.scrollIntoView({ block: 'center' }); return 1; });
-  await P.attends(400); await W.clique('#tuile-essai'); await W.attends(() => !!document.querySelector('.co-mission, [data-a="onglet"]'));
+  await W.va(U); await P.entre(W, 'voiture', '.co-mission, [data-a="onglet"]', path.join(C, 'accueil.png'));
 }
 async function choisis(id) {
   for (let i = 0; i < 4 && !await W.ev(() => !!document.querySelector('.co-mission')); i++) { await W.ev(() => { const b = document.querySelector('[data-a="retour"], [data-a="onglet"][data-v="missions"], [data-a="accueil"]'); if (b) b.click(); return 1; }); await P.attends(500); }
@@ -41,7 +39,7 @@ async function demarre() {
   await W.attends(() => !!(document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein') || document.querySelector('.co-erreur')), 60000);
   if (await W.ev(() => !!document.querySelector('[data-a="telecharger"]'))) { await touche('telecharger'); await W.attends(() => !!document.querySelector('[data-a="demarrer"]'), 240000); await touche('demarrer'); }
   await W.attends(() => { const e = GG.sim.test && GG.sim.test.etat && GG.sim.test.etat(); return !!(e && e.mission); }, 180000);
-  await W.attends(() => { const e = GG.sim.test.etat(); return !!e && e.phase === 'route'; }, 60000);
+  await W.attends(() => { const e = GG.sim.test.etat(); return !!e && e.phase === 'route'; }, 240000);          /* la présentation passe au rythme des images */
 }
 const conducteur = async () => W.evp(async () => {
   if (!window.PiloteVoiture) await new Promise((ok, non) => { const s = document.createElement('script'); s.src = 'tests/outils/pilote-voiture.js'; s.onload = ok; s.onerror = non; document.head.appendChild(s); });

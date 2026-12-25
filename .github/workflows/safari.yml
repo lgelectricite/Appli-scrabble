@@ -47,7 +47,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 2
       matrix:
         essai: ${{ fromJSON(needs.liste.outputs.essais) }}
         sur: [mac, iphone]

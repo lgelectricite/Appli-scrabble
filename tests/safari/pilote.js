@@ -78,6 +78,21 @@ exports.ouvrir = async function (o) {
   return W;
 };
 
+/* de l’accueil au menu d’un jeu, par sa tuile. La première visite installe le service worker, et la page peut se recharger d’elle-même : on retape alors la tuile.
+   Le doigt d’abord ; au troisième essai, le clic de la page (et on le dit). Rend le nombre d’essais */
+exports.entre = async function (W, jeu, menu, image) {
+  for (let i = 1; i <= 6; i++) {
+    await W.attends(jeu => [...document.querySelectorAll('.game-tile[data-g="' + jeu + '"]')].some(e => e.getBoundingClientRect().width > 0), 60000, jeu); await attends(i === 1 ? 2500 : 800);
+    const r = await W.ev((jeu, tape) => { window.__vie = 'debout'; const x = [...document.querySelectorAll('.game-tile[data-g="' + jeu + '"]')].find(e => e.getBoundingClientRect().width > 0); document.querySelectorAll('#tuile-essai').forEach(e => e.removeAttribute('id')); x.id = 'tuile-essai'; x.scrollIntoView({ block: 'center' }); if (tape) x.click(); const b = x.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2), innerWidth, innerHeight]; }, jeu, i > 3);
+    await attends(500); if (i <= 3) { if (i % 2) await W.clique('#tuile-essai'); else await W.doigt(r[0], r[1]); }
+    try { await W.attends(m => !!document.querySelector(m) && window.__vie === 'debout', 9000, menu); if (i > 1) console.log('    menu ouvert au ' + i + 'e essai' + (i > 3 ? ', sans le doigt' : '')); return i; } catch (e) {
+      console.log('    la tuile n’a pas ouvert le menu (essai ' + i + ', ' + JSON.stringify(r) + ') : ' + JSON.stringify(await W.ev(() => ({ vie: window.__vie, ecran: (document.querySelector('.screen.active') || {}).id, texte: document.body.innerText.replace(/\s+/g, ' ').slice(0, 160), erreurs: window.__erreurs }))));
+      if (image) await W.image(image.replace(/\.png$/, '-' + i + '.png'));
+    }
+  }
+  throw new Error('le menu de « ' + jeu + ' » ne s’ouvre pas');
+};
+
 /* couche l’iPhone simulé : seul le menu du simulateur sait le faire (⌘←). Rend vrai si la page est en largeur */
 exports.couche = async function (W) {
   for (let i = 0; i < 3 && !await W.ev(() => innerWidth > innerHeight); i++) { W.dit.push('couche : ' + sh('osascript -e \'tell application "Simulator" to activate\' -e \'delay 1\' -e \'tell application "System Events" to key code 123 using command down\'', 30000) + '\n'); await attends(3000); }
