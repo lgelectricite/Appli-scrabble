@@ -811,12 +811,12 @@
     '    if ( so.a > 0.0 ) tein = mix( base, qCourbe( qRvb( so.r, so.gb ) ), so.a );',
     /*
      * De près, la photo fine donne ses écarts au ton du lieu, creusés (de petits écarts doublent, les grands non) et découpés par le relief de la matière ; ses couleurs, plus grossières que sa clarté, n’y viennent que peu à
-     * peu. Là où elle a déjà changé la matière (pierre dans l’herbe), le ton de celle-ci suffit.
+     * peu, et pas du tout dans ses ombres : le gris n’y est qu’une ombre d’arbre, et faisait des traînées mauves dans la litière. Là où elle a déjà changé la matière (pierre dans l’herbe), le ton de celle-ci suffit.
      */
     '#ifdef Q_PHOTO',
     '    vec3 grain = vec3( 1.0 ); {',
     '      float w = 1.0 - smoothstep( 0.05, 0.15, min( length( dx ), length( dy ) ) ), e = ecart + ( ( m.h - 0.5 ) * 0.10 + ( br.z - 0.5 ) * 0.05 ) * w * net; e = mix( e / ( 1.0 + 1.2 * abs( e ) ), e * 2.0 / ( 1.0 + 5.0 * abs( e ) ), w ) * ( 1.0 - 0.7 * posee );',
-    '      grain = vec3( ( 1.0 + e ) / ( 1.0 - e ) ); grain *= mix( vec3( 1.0 ), al * qClarte( base ) / max( base * qClarte( al ), vec3( 1e-3 ) ), net * mix( 0.30, 1.0, smoothstep( 20.0, 110.0, dist ) ) );',
+    '      grain = vec3( ( 1.0 + e ) / ( 1.0 - e ) ); grain *= mix( vec3( 1.0 ), al * qClarte( base ) / max( base * qClarte( al ), vec3( 1e-3 ) ), net * mix( 0.30 * smoothstep( 0.04, 0.14, qClarte( base ) ), 1.0, smoothstep( 20.0, 110.0, dist ) ) );',
     '      m.c = mix( m.c, vec3( 1.0 ), 0.3 * net * smoothstep( 25.0, 90.0, dist ) );',
     '    }',
     '#endif',
