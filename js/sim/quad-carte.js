@@ -50,8 +50,8 @@
   var VIDE = {};
   /* les franchissements remarquables des sorties libres, dans l'ordre où la progression les garde */
   var NOMS = {
-    barnabe: ['Le lapiaz de la Lune', 'Les bancs de Colle Martine', 'La petite carrière', 'Le ressaut du chemin', 'Le dévers de Paoulo', 'La mare de boue', 'La montée d’Areno', 'Le talus de l’Adrech', 'La montée calcaire'],
-    esterel: ['Le Rocher des Monges', 'Le rocher de la Cadière', 'Le pierrier rouge', 'Le raccourci des lacets', 'La butte du col', 'Les ressauts du pont', 'Le bourbier de Saint-Martin', 'La montée du Roc Rouge', 'La crête de la Californie'],
+    barnabe: ['Le lapiaz de la Lune', 'Les bancs de Colle Martine', 'La petite carrière', 'Le ressaut du chemin', 'Le dévers de Paoulo', 'La mare de boue', 'La descente d’Areno', 'Le talus de l’Adrech', 'La montée calcaire'],
+    esterel: ['Le Rocher des Monges', 'Le rocher de la Cadière', 'Le pierrier rouge', 'Le raccourci des lacets', 'La butte du col', 'Les ressauts du pont', 'Le bourbier de Saint-Martin', 'La descente du Roc Rouge', 'La crête de la Californie'],
     esteron: ['Le gué des Gravières', 'Le grand gué', 'Le gué rapide', 'Le gué du pont', 'Le bourbier du lac', 'La butte des Iscles', 'La vieille terrasse', 'La digue de pierres', 'Le ressaut de galets']
   };
 
@@ -615,6 +615,10 @@
     }
     /* les autres joueurs : une pointe à sa couleur, son nom dessous. Tout près l’un de l’autre, leurs noms se rangent en colonne à côté du groupe, au lieu de se couvrir ; hors de la vue, une pastille au bord, son nom et sa distance. moi : notre véhicule, s’il est dit */
     var AX_ = [], AY_ = [], GR = [];
+    function prenom(p, t, x, y) {                                             /* sur un petit fond clair : au départ, tout le monde est devant le nom du hameau */
+      var w = p.measureText(t).width + 10, g = x - (p.textAlign === 'center' ? w / 2 : p.textAlign === 'right' ? w - 5 : 5); if (!t) return;
+      p.fillStyle = C.halo; p.beginPath(); if (p.roundRect) p.roundRect(g, y - 8.5, w, 17, 7); else p.rect(g, y - 8.5, w, 17); p.fill(); liserer(p, t, x, y, C.texte);
+    }
     function lesAutres(p, A, ox, oy, k, l, h, m, moi) {
       var i, j, g, n, u, v, s; BORDS.length = 0;
       for (i = 0; i < A.length; i++) {
@@ -625,9 +629,9 @@
       p.font = '700 14px ' + TEXTE; p.textBaseline = 'middle';
       for (i = 0; i < A.length; i++) {
         if (AX_[i] > 1e8) continue; GR.length = 0; for (j = i, u = AX_[i], v = AY_[i], s = 0; j < A.length; j++) if (abs(AX_[j] - u) < 44 && abs(AY_[j] - v) < 28) { GR.push(j); s += AY_[j]; }
-        n = GR.length; s /= n; for (j = 0; j < n; j++) AX_[GR[j]] = 1e9; if (n === 1) { if (A[i].nom) { p.textAlign = 'center'; liserer(p, String(A[i].nom).slice(0, 14), u, v + 24, C.texte); } continue; }
+        n = GR.length; s /= n; for (j = 0; j < n; j++) AX_[GR[j]] = 1e9; if (n === 1) { p.textAlign = 'center'; prenom(p, String(A[i].nom || '').slice(0, 14), u, v + 24); continue; }
         GR.sort(function (a, b) { return AY_[a] - AY_[b]; }); s = max(26 + nb(m.h, 0), min(h - 20 - nb(m.b, 0) - (n - 1) * 17, s - (n - 1) * 8.5)); g = u > l - nb(m.d, 0) - 120 ? -1 : 1; p.textAlign = g < 0 ? 'right' : 'left';
-        for (j = 0; j < n; j++) { rond(p, u + g * 27, s + j * 17, 5.6, '#fff'); rond(p, u + g * 27, s + j * 17, 4, A[GR[j]].couleur || C.attente); liserer(p, String(A[GR[j]].nom || '').slice(0, 14), u + g * 36, s + j * 17 + 0.5, C.texte); }
+        for (j = 0; j < n; j++) { rond(p, u + g * 27, s + j * 17, 5.6, '#fff'); rond(p, u + g * 27, s + j * 17, 4, A[GR[j]].couleur || C.attente); prenom(p, String(A[GR[j]].nom || '').slice(0, 14), u + g * 36, s + j * 17 + 0.5); }
       }
     }
     function epingle(p, x, y, coul, r) {                                      /* une épingle plantée : la pointe est l'endroit */

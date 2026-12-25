@@ -203,8 +203,8 @@
    * Un dernier nombre : une mare de boue creusée par le jeu, sa longueur le long du cap. La progression les garde par leur rang (« 0100… ») : ne pas changer l’ordre, un nouveau se met à la fin.
    */
   var FRANCHIS = {
-    barnabe: [['Le lapiaz de la Lune', 824, 1538, 7, 0, 0], ['Les bancs de Colle Martine', 1462, 276, 9, 90, 0], ['La petite carrière', 1290, 249, 7, 22.5, 0], ['Le ressaut du chemin', 1364, 467, 7, 157.5, 0], ['Le dévers de Paoulo', 2148, 574, 7, 135, 0], ['La mare de boue', 2183.4, 1448.2, 6, 300, 0, 5], ['La montée d’Areno', 2076, 68, 10, 301, 1], ['Le talus de l’Adrech', 516, 612, 7, 157.5, 0], ['La montée calcaire', 1389, 651, 12, 209, 0]],
-    esterel: [['Le Rocher des Monges', 1813, 1927, 11, 67, 0], ['Le rocher de la Cadière', 1721, 1490, 7, 157.5, 0], ['Le pierrier rouge', 1658.7, 1248, 9, 139, 1], ['Le raccourci des lacets', 1135, 950, 14, 180, 1], ['La butte du col', 1595, 2146, 9, 112, 0], ['Les ressauts du pont', 615, 1041, 9, 135, 0], ['Le bourbier de Saint-Martin', 155.5, 743.4, 6, 194, 0, 5], ['La montée du Roc Rouge', 631, 153, 9, 247, 1], ['La crête de la Californie', 1710, 812, 7, 112, 1]],
+    barnabe: [['Le lapiaz de la Lune', 824, 1538, 7, 0, 0], ['Les bancs de Colle Martine', 1462, 276, 9, 90, 0], ['La petite carrière', 1290, 249, 7, 22.5, 0], ['Le ressaut du chemin', 1364, 467, 7, 157.5, 0], ['Le dévers de Paoulo', 2148, 574, 7, 135, 0], ['La mare de boue', 2182.5, 1447.7, 6, 300, 0, 5], ['La descente d’Areno', 2076, 68, 10, 301, 1], ['Le talus de l’Adrech', 516, 612, 7, 157.5, 0], ['La montée calcaire', 1389, 651, 12, 209, 0]],
+    esterel: [['Le Rocher des Monges', 1813, 1927, 11, 67, 0], ['Le rocher de la Cadière', 1721, 1490, 7, 157.5, 0], ['Le pierrier rouge', 1658.7, 1248, 9, 139, 1], ['Le raccourci des lacets', 1135, 950, 14, 180, 1], ['La butte du col', 1595, 2146, 9, 112, 0], ['Les ressauts du pont', 615, 1041, 9, 135, 0], ['Le bourbier de Saint-Martin', 155.5, 743.4, 6, 194, 0, 5], ['La descente du Roc Rouge', 631, 153, 9, 247, 1], ['La crête de la Californie', 1710, 812, 7, 112, 1]],
     esteron: [['Le gué des Gravières', 2440, 1807, 12, 115, 0], ['Le grand gué', 2469, 2070, 15, 180, 0], ['Le gué rapide', 2006, 1233, 11, 180, 0], ['Le gué du pont', 1473, 357, 11, 180, 1], ['Le bourbier du lac', 2028.3, 1875.3, 6, 37, 0, 5], ['La butte des Iscles', 1761, 996, 11, 45, 0], ['La vieille terrasse', 1752, 843, 7, 22.5, 0], ['La digue de pierres', 2033, 1819, 7, 67.5, 0], ['Le ressaut de galets', 2471, 1865, 9, 45, 0]]
   };
   function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -340,7 +340,7 @@
   }
 
   /* ---------- « Chacun son tour » : 2 à 6 prénoms, un parcours, un passage chacun ----------
-     manche : { ordre:[indices des prénoms], res:[{ q (indice), t (s, 0 : pas arrivé), p (pénalités) }], f (fantôme du meilleur), n (numéro de la manche),
+     manche : { ordre:[indices des prénoms], res:[{ q (indice), t (s, 0 : pas arrivé), p (pénalités), s (1 : a passé son tour) }], f (fantôme du meilleur), n (numéro de la manche),
      c (son parcours), v (sa machine) } : on ne classe ensemble que des temps du même parcours, quoi que l’on choisisse ensuite dans le menu */
   function tourSain(t) {
     t = objet(t);
@@ -349,7 +349,7 @@
     ok = m.ordre.every(function (i) { if (i !== Math.floor(i) || i < 0 || i >= r.noms.length || vus[i]) return false; return (vus[i] = true); }) && m.res.every(function (x, i) { return x && x.q === m.ordre[i]; });
     if (!ok) return r;
     c = leParcours(m.c) || c;
-    r.manche = { ordre: m.ordre.slice(), res: m.res.map(function (x) { return { q: x.q, t: centieme(nombre(x.t, 0, 7200)), p: centieme(nombre(x.p, 0, 7200)) }; }), f: typeof m.f === 'string' && m.f.length <= FANTOME ? m.f : '', n: Math.round(nombre(m.n, 1, 999)),
+    r.manche = { ordre: m.ordre.slice(), res: m.res.map(function (x) { var y = { q: x.q, t: centieme(nombre(x.t, 0, 7200)), p: centieme(nombre(x.p, 0, 7200)) }; if (x.s && !y.t) y.s = 1; return y; }), f: typeof m.f === 'string' && m.f.length <= FANTOME ? m.f : '', n: Math.round(nombre(m.n, 1, 999)),
       c: c.id, v: c.permis.indexOf(m.v) !== -1 ? m.v : c.permis.indexOf(r.vehicule) !== -1 ? r.vehicule : c.vehicule };
     return r;
   }
@@ -367,16 +367,17 @@
   }
   /* le classement de la manche : les arrivés par temps, les autres ensuite ; deux temps égaux partagent leur place */
   function classement(m) {
-    var l = m.res.map(function (x, i) { return { q: x.q, t: x.t, p: x.p, i: i, place: 0 }; });
+    var l = m.res.map(function (x, i) { return { q: x.q, t: x.t, p: x.p, s: x.s, i: i, place: 0 }; });
     l.sort(function (a, b) { return (a.t ? 0 : 1) - (b.t ? 0 : 1) || a.t - b.t || a.i - b.i; });
     l.forEach(function (x, i) { x.place = i && x.t && l[i - 1].t === x.t ? l[i - 1].place : i + 1; });
     return l;
   }
   function suivant(m) { return m.res.length < m.ordre.length ? m.ordre[m.res.length] : -1; }
-  function passage(m, t, p, f) { // un joueur vient de rouler
+  function passage(m, t, p, f, s) { // un joueur vient de rouler, ou (s) de passer son tour
     var q = suivant(m), l;
     if (q < 0) return m;
     m.res.push({ q: q, t: centieme(nombre(t, 0, 7200)), p: centieme(nombre(p, 0, 7200)) });
+    if (s) m.res[m.res.length - 1].s = 1;
     l = classement(m);
     if (t && l[0].i === m.res.length - 1) m.f = typeof f === 'string' && f.length <= FANTOME ? f : '';
     return m;
@@ -402,7 +403,7 @@
       '<li><strong>Se pencher</strong>, toujours vers le haut de la pente. Le pilote le fait seul\u00a0; en réaliste, l’avant-arrière du téléphone peut le commander.</li>' +
       '<li><strong>Treuiller</strong>\u00a0: planté, n’insistez pas, vous creusez. Touchez «\u00a0Treuil\u00a0»\u00a0: le câble va à l’arbre. Tenez pour enrouler, touchez pour décrocher.</li>' +
       '<li><strong>Le plan des quatre roues</strong>, près de la vitesse\u00a0: hachures orange, la roue patine\u00a0; pointillé, elle est en l’air\u00a0; barre bleue, l’essieu est bloqué.</li></ul>' +
-      '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater n’est pas grave\u00a0: on repart de la dernière porte.</p>' +
+      '<h4>Les étoiles</h4><p>Trois objectifs par mission, une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. Rater n’est pas grave\u00a0: on repart de la dernière porte. Le temps d’or est celui d’un bon pilote, deuxième étoile et toutes les portes comprises\u00a0: pour l’honneur, sans étoile de plus.</p>' +
       '<h4>À plusieurs</h4><p><strong>Rouler ensemble</strong>, jusqu’à six, chacun sur son téléphone\u00a0: l’un crée la sortie, les autres entrent avec son code. <strong>Chacun son tour</strong>, sur un seul\u00a0: un passage chacun, un classement, et le fantôme du meilleur roule avec vous.</p>' +
       '<h4>Clavier et manette</h4><p>Flèches ou ZQSD pour rouler, V pour les roues motrices, G pour la gamme, Espace pour le treuil ou pour pousser, R pour se remettre sur ses roues, ' +
       'A et E pour les rapports, C pour la vue, Échap pour la pause. Une manette de jeu convient aussi\u00a0: gâchettes pour les gaz et le frein, croix pour les roues motrices, X pour la gamme, A pour le treuil.</p>' +
@@ -884,12 +885,12 @@
 
   /* la machine au mur du garage, à l’échelle : carreaux de 50 cm, et quelqu’un d’un mètre soixante-quinze debout derrière */
   function fosse(id, couleur) {
-    var m = COTES[id], q = MACHINES[id], s = '', x, x0 = m.l[0], x1 = m.l[1], g = id === 'tarasque' ? 8 : -140, c;
+    var m = COTES[id], q = MACHINES[id], s = '', x, x0 = m.l[0], x1 = m.l[1], g = id === 'tarasque' ? 8 : -136, c;
     for (x = -150; x <= 150; x += 50) s += 'M' + x + ' 0V-212';
     for (x = 50; x <= 200; x += 50) s += 'M-186 ' + (-x) + 'H186';
     c = 'M' + (x0 + 2) + ' 24V31H' + (x1 - 2) + 'V24';
     return '<svg class="qd-fosse-dessin" viewBox="-180 -208 360 246" aria-hidden="true"><path fill="#ece3cf" d="M-200-240h400V0h-400z"/><path d="' + s + '" stroke="#6b4a33" stroke-opacity=".2" fill="none"/>' +
-      '<g fill="#c9b995" transform="translate(' + g + ' 0)"><circle cy="-162" r="12.5"/><path d="M-8-146h16q15 2 16 17l2 42q0 6-5 6t-6-6l-3-32v30l-2 84q0 5-7 5t-8-5l-3-66-3 66q-1 5-8 5t-7-5l-2-84v-30l-3 32q-1 6-6 6t-5-6l2-42q1-15 16-17z"/></g><path d="M' + (g + (id === 'tarasque' ? -138 : 20)) + ' -174.5h' + (id === 'tarasque' ? 118 : 42) + '" stroke="#8a7350" stroke-width="1.6" stroke-dasharray="4 4"/><text x="' + (id === 'tarasque' ? -172 : g + 64) + '" y="' + (id === 'tarasque' ? -182 : -169) + '">1,75\u00a0m</text>' +
+      '<g fill="#c9b995" transform="translate(' + g + ' 0)"><circle cx="-8" cy="-162" r="12.5"/><path d="M-8-146h16q15 2 16 17l2 42q0 6-5 6t-6-6l-3-32v30l-2 84q0 5-7 5t-8-5l-3-66-3 66q-1 5-8 5t-7-5l-2-84v-30l-3 32q-1 6-6 6t-5-6l2-42q1-15 16-17z"/></g><path d="M' + (g + (id === 'tarasque' ? -138 : 20)) + ' -174.5h' + (id === 'tarasque' ? 118 : 42) + '" stroke="#8a7350" stroke-width="1.6" stroke-dasharray="4 4"/><text x="' + (id === 'tarasque' ? -172 : g + 64) + '" y="' + (id === 'tarasque' ? -182 : -169) + '">1,75\u00a0m</text>' +
       '<path fill="#bca986" d="M-200 0h400v60h-400z"/><path fill="#d3c3a0" d="M-200 0h400v3h-400z"/><g style="color:' + couleur + '"><use href="#qd-m-' + id + '"/></g><path d="' + c + '" fill="none" stroke="#3a2413" stroke-width="2"/><text class="cote" x="' + (x0 + x1) / 2 + '" y="23" text-anchor="middle">' + (q.long / 100).toFixed(2).replace('.', ',') + '\u00a0m</text></svg>';
   }
 
@@ -958,7 +959,6 @@
   mod.IMAGES = IMAGES;
 
   var ASTUCES = [
-    'Regardez loin\u00a0: le quad va où vont vos yeux.',
     'Engagez les quatre roues avant l’obstacle, pas dedans.',
     'Une roue tourne dans le vide\u00a0? Bloquez, sa voisine se remet à pousser.',
     'Dans la vase, plus on patine, plus on creuse. Levez le pied.',
@@ -968,7 +968,7 @@
     'Le relief est le vrai, mesuré au laser depuis un avion.',
     'Le câble du treuil travaille mieux avec un filet de gaz.',
     'Votre pilote se penche toujours vers le haut de la pente.',
-    'Sur la piste, deux roues motrices suffisent, et la direction est plus légère.'
+    'De retour sur la piste, un appui long sur 4RM ramène en 2RM.'
   ];
   var AIDES = [['assiste', 'Assistée', 'Le pilote se penche seul, la machine garde son calme, et l’on vous souffle le bon bouton au bon moment.'],
     ['normal', 'Normale', 'Le pilote se penche seul. La machine ne retient que le tête-à-queue et la culbute\u00a0: à vous de doser.'],
@@ -1051,34 +1051,41 @@
   function sansPlace() { return GG.sim.charge.plein() || GG.sim.quadCharge.plein(); } // ce téléphone ne garde rien : on roule, mais il faudra tout reprendre la prochaine fois
   /* un téléphone qui garde les terrains ne les télécharge qu’une fois. Plein, il ne le promet nulle part */
   function uneFois() { return sansPlace() ? '' : ', une seule fois'; }
-  function ensuite() { return sansPlace() ? 'Ce téléphone ne peut pas garder les terrains.' : 'Ensuite, tout marche sans Internet.'; }
+  function ensuite() { return sansPlace() ? 'Ce téléphone ne peut pas garder les terrains.' : 'Ensuite, tout marche sans Internet pour cette sortie.'; }
   /* « Chacun son tour » : une manche où quelqu’un a déjà roulé attend ses joueurs. Sans aucun passage, il n’y a rien à reprendre, ni à perdre */
   function enCours() { var m = V.prog.tour.manche; return m && m.res.length ? m : null; }
+  /* Une mission coupée net (le téléphone a fermé la page) : à chaque porte, le jeu range où l’on en est (js/sim/quad-jeu.js), et l’efface à la fin. Une heure durant, l’affiche propose d’y revenir */
+  function coupee() {
+    try {
+      var x = JSON.parse(root.localStorage.getItem('gg-quad-mission')), g = x.g, m = laMission(x.m), n = +g.passage;
+      return m && Math.abs(Date.now() - x.t) < 36e5 && n > 0 && n < x.n && g.etats.length === x.n && g.reprise ? { m: m, g: g, a: PERMIS.aide.indexOf(x.a) < 0 ? V.prog.reglages.aide : x.a, dit: 'Porte ' + (n + 1) + ' sur ' + x.n } : null;
+    } catch (e) { return null; }
+  }
   function enjeu() { // la carte et les machines du départ que propose la page où l’on est
     var m = V.vue === 'fiche' ? V.mission : null, t = V.prog.tour, h = V.prog.chrono;
     if (!m && (V.vue === 'passe' || V.onglet === 'chronos' && V.qui === 'tour')) return (h = V.vue === 'passe' ? t.manche : enCours()) ? [leParcours(h.c).carte, [h.v]] : [leParcours(t.parcours).carte, [t.vehicule]];
     if (!m && V.onglet === 'chronos') return [leParcours(h.parcours).carte, [h.vehicule]];
     if (!m && V.onglet === 'libre') return [V.prog.libre.carte, [V.prog.libre.vehicule]];
-    m = m || suggestion(V.prog);
+    m = m || (coupee() || {}).m || suggestion(V.prog);
     return [m.carte, [m.vehicule].concat(m.avec || [])];
   }
   function poidsTxt() { // sous la grande touche de l’affiche : ce qu’elle ne dit pas elle-même
     var e = enjeu(), q = reste(e[0], e[1]);
     if (q.n < 0) return D.muet && horsLigne() ? 'Hors ligne\u00a0: les terrains se téléchargent avec Internet' + uneFois() + '.' : '';
     if (q.n) return horsLigne() ? 'Le terrain se télécharge avec Internet' + uneFois() + '.' : q.avant ? 'La version d’avant est toujours là, si vous préférez.' : ensuite();
-    return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone\u00a0: jouable sans Internet.';
+    return sansPlace() ? 'Prêt pour aujourd’hui. Ce téléphone ne peut pas garder le terrain.' : 'Tout est sur ce téléphone' + (D.w.base + D.w.reste ? ' pour cette sortie' : '') + '\u00a0: jouable sans Internet.';
   }
 
   /* ---------- l’accueil : l’affiche, puis le carnet de route ---------- */
   function vueMissions() {
-    var p = V.prog, m = suggestion(p), t = totalEtoiles(p), neuf = !p.sorties && !t, o = chapitresOuverts(p), deja = p.m[m.id], c = MACHINES[m.vehicule];
+    var p = V.prog, g = coupee(), m = g ? g.m : suggestion(p), t = totalEtoiles(p), neuf = !p.sorties && !t, o = chapitresOuverts(p), deja = p.m[m.id], c = MACHINES[m.vehicule];
     if (!V.chapitre) V.chapitre = m.chapitre;
     return '<section class="qd-affiche' + (V.erreur ? ' panne' : '') + '">' + imageOu('affiche', affiche(m)) + '<i class="qd-voile"></i>' +
       '<div class="qd-titre"><h2>Crampons</h2><p>Quads et buggys 4×4, <br>sur le vrai relief</p></div><span class="qd-total" aria-label="' + pluriel(t, 'étoile', 'étoiles') + ' sur ' + MISSIONS.length * 3 + '"><b>' + t + '\u00a0★</b><small>sur\u00a0' + MISSIONS.length * 3 + '</small></span>' +
-      '<div class="qd-affiche-bas"><small>' + (neuf ? 'Pour commencer' : !deja ? 'À suivre' : ['Pour le plaisir', 'Il reste une étoile à prendre', 'Il reste deux étoiles à prendre', 'On y retourne'][3 - deja.e[0] - deja.e[1] - deja.e[2]]) + '</small><b>' + m.nom + '</b>' +
+      '<div class="qd-affiche-bas"><small>' + (g ? 'Mission interrompue' : neuf ? 'Pour commencer' : !deja ? 'À suivre' : ['Pour le plaisir', 'Il reste une étoile à prendre', 'Il reste deux étoiles à prendre', 'On y retourne'][3 - deja.e[0] - deja.e[1] - deja.e[2]]) + '</small><b>' + m.nom + '</b>' +
       // après un ennui, la phrase qui l’explique prend la place de la présentation : la grande touche ne bouge pas
-      (V.erreur ? '<p class="error qd-erreur" role="alert">' + esc(V.erreur) + '</p>' : '<p>' + premierePhrase(m.texte) + '</p>') + go('En route', 'partir', m.id, sousGo()) +
-      '<div class="qd-pied"><span>' + c.court + ' · ' + m.minutes + '\u00a0min</span><button type="button" data-a="fiche" data-v="' + m.id + '">Voir la mission</button></div><p class="qd-poids">' + poidsTxt() + '</p></div></section>' +
+      (V.erreur ? '<p class="error qd-erreur" role="alert">' + esc(V.erreur) + '</p>' : '<p>' + (g ? 'Vous repartez de la dernière porte passée.' : premierePhrase(m.texte)) + '</p>') + (g ? go('Reprendre', 'reprise', '', sousGo(g.dit)) : go('En route', 'partir', m.id, sousGo())) +
+      '<div class="qd-pied"><span>' + c.court + ' · ' + m.minutes + '\u00a0min</span><button type="button" data-a="' + (g ? 'oublier">Oublier' : 'fiche" data-v="' + m.id + '">Voir la mission') + '</button></div><p class="qd-poids">' + poidsTxt() + '</p></div></section>' +
       '<div class="qd-suite">' + refus() + '<div class="qd-garder">' + carteSuite() + '</div>' + (enCours() ? carteManche() : '') + '<button type="button" class="qd-ensemble" data-a="ensemble">' + ICONES.ensemble + '<span><b>À plusieurs</b><small>Chacun sur son téléphone, ou chacun son tour.</small></span>' + ICONES.fleche + '</button>' +
       '<h3>Le carnet de route</h3><div class="qd-route">' + CHAPITRES.map(function (q, i) { return chapitre(q, i, !!o[q.id], m); }).join('') + '</div>' +
       (p.sorties ? '<p class="qd-compteur">' + pluriel(p.sorties, 'sortie', 'sorties') + ' · ' + distance(p.km * 1000) + ' parcourus</p>' : '') + '</div>';
@@ -1106,7 +1113,7 @@
   }
   function etape(m, suite) {
     var e = etoilesListe(m.id);
-    return '<li class="' + (suite ? 'suite ' : '') + (e[0] ? 'faite' : '') + '"><button type="button" class="qd-etape" data-a="fiche" data-v="' + m.id + '">' + vignette(m) + '<span class="qd-etape-tx"><b>' + m.nom + '</b><small>' + MACHINES[m.vehicule].court + ' · ' + CARTES[m.carte].court + ' · ' + m.minutes + '\u00a0min</small>' +
+    return '<li class="' + (suite ? 'suite ' : '') + (e[0] ? 'faite' : '') + '"><button type="button" class="qd-etape" data-a="fiche" data-v="' + m.id + '">' + vignette(m) + '<span class="qd-etape-tx"><b>' + m.nom + '</b><small>' + MACHINES[m.vehicule].court + ' · ' + CARTES[m.carte].court + ' ·\u00a0' + m.minutes + '\u00a0min</small>' +
       etoiles(e) + '</span>' + ICONES.fleche + '</button></li>';
   }
 
@@ -1259,21 +1266,21 @@
   function tableau(m, l, tous) { // le classement qui se construit
     var t = V.prog.tour, mieux = l.length && l[0].t ? l[0].t : 0, der = m.res.length - 1;
     return '<ol class="qd-tableau">' + l.map(function (x) {
-      return '<li class="' + (x.t && x.place === 1 ? 'un ' : '') + (x.i === der && !tous ? 'neuf' : '') + '"><i>' + (x.t ? x.place : '–') + '</i>' + casque(x.q) + '<b>' + esc(t.noms[x.q]) + '</b><span>' + (x.t ? chrono(x.t) + (x.p ? '<small>dont ' + secondes(x.p) + ' de pénalité</small>' : x.t > mieux ? '<small>+\u00a0' + chrono(x.t - mieux) + '</small>' : '') : 'pas au bout') + '</span></li>';
+      return '<li class="' + (x.t && x.place === 1 ? 'un ' : '') + (x.i === der && !tous ? 'neuf' : '') + '"><i>' + (x.t ? x.place : '–') + '</i>' + casque(x.q) + '<b>' + esc(t.noms[x.q]) + '</b><span>' + (x.t ? chrono(x.t) + (x.p ? '<small>dont ' + secondes(x.p) + ' de pénalité</small>' : x.t > mieux ? '<small>+\u00a0' + chrono(x.t - mieux) + '</small>' : '') : x.s ? 'a passé son tour' : 'pas au bout') + '</span></li>';
     }).join('') + (tous ? '' : m.ordre.slice(m.res.length).map(function (q, i) { return '<li class="attend"><i></i>' + casque(q) + '<b>' + esc(t.noms[q]) + '</b><span>' + (i ? 'ensuite' : 'à son tour') + '</span></li>'; }).join('')) + '</ol>';
   }
   function vuePasse() {
     var t = V.prog.tour, m = t.manche, q = suivant(m), l = classement(m), nom = esc(t.noms[q]), der = m.res[m.res.length - 1], mieux = l.length && l[0].t ? l[0] : null, place = 0;
     l.forEach(function (x) { if (x.i === m.res.length - 1) place = x.place; });
     return RETOUR + '<div class="qd-passe">' + tableauVivant(m, q, der ? 'Passez le téléphone à' : 'La manche commence, en piste', nom) +
-      '<div>' + (der ? '<p class="qd-annonce">' + esc(t.noms[der.q]) + (der.t ? '\u00a0: <b>' + chrono(der.t) + '</b>, ' + (place === 1 ? 'en tête' : place + 'e place') : ' n’est pas au bout. Ça arrive aux meilleurs.') + '</p>' : '') + tableau(m, l) + '</div></div>' +
+      '<div>' + (der ? '<p class="qd-annonce">' + esc(t.noms[der.q]) + (der.t ? '\u00a0: <b>' + chrono(der.t) + '</b>, ' + (place === 1 ? 'en tête' : place + 'e place') : der.s ? ' a passé son tour.' : ' n’est pas au bout. Ça arrive aux meilleurs.') + '</p>' : '') + tableau(m, l) + '</div></div>' +
       bas(V.sur === 'arreter' ? question('Arrêter la manche\u00a0? ' + perte(m), 'Arrêter', 'arreter-oui', 'Continuer') : V.sur === 'passer' ? question(nom + ' ne roulera pas dans cette manche.', 'Passer son tour', 'passer-oui', 'Non, ' + nom + ' roule') :
         go('C’est moi, en route', 'rouler', '', sousGo(mieux ? 'À battre\u00a0: ' + chrono(mieux.t) + ', ' + esc(t.noms[mieux.q]) : '')) + liens(lien('Passer son tour', 'passer') + lien('Arrêter la manche', 'arreter')), true);
   }
   function vuePodium() {
     var t = V.prog.tour, m = t.manche, l = classement(m), c = leParcours(m.c), arrives = l.filter(function (x) { return x.t; }), exaequo = arrives.length > 1 && arrives[1].place === 1;
     var marches = [arrives[1], arrives[0], arrives[2]];
-    return '<div class="qd-podium"><p class="qd-surtitre">' + c.nom + (m.n > 1 ? ' · manche ' + m.n : '') + '</p><h2>' + (!arrives.length ? 'Personne au bout\u00a0: le terrain gagne' : exaequo ? 'Égalité parfaite en tête' : esc(t.noms[arrives[0].q]) + ' gagne la manche') + '</h2>' +
+    return '<div class="qd-podium"><p class="qd-surtitre">' + c.nom + (m.n > 1 ? ' · manche ' + m.n : '') + '</p><h2>' + (!arrives.length ? l.every(function (x) { return x.s; }) ? 'Personne n’a roulé' : 'Personne au bout\u00a0: le terrain gagne' : exaequo ? 'Égalité parfaite en tête' : esc(t.noms[arrives[0].q]) + ' gagne la manche') + '</h2>' +
       (arrives.length > 1 ? '<div class="qd-marches" aria-hidden="true">' + marches.map(function (x, i) { return x ? '<div class="m' + [2, 1, 3][i] + '">' + casque(x.q) + '<b>' + esc(t.noms[x.q]) + '</b><small>' + chrono(x.t) + '</small><i>' + x.place + '</i></div>' : '<div class="vide"></div>'; }).join('') + '</div>' : '') +
       tableau(m, l, true) + '</div>' + bas(go('La revanche', 'revanche', '', arrives.length ? esc(t.noms[l[l.length - 1].q]) + ' part en premier' : '') + liens(lien('Changer de parcours', 'changer') + lien('Terminer', 'terminer')), true);
   }
@@ -1516,9 +1523,9 @@
     for (k in plus) c[k] = plus[k];
     return c;
   }
-  function cibleMission(m) {
+  function cibleMission(m, garde) {
     var r = m.chrono && V.prog.chronos[m.id];
-    return cible('mission', m.carte, m.vehicule, m.heure, m.meteo, { nom: m.nom, ici: m.ici, mission: m, vehicules: [m.vehicule].concat(m.avec || []), fantome: r && V.prog.chrono.fantome ? r.f : '' });
+    return cible('mission', m.carte, m.vehicule, m.heure, m.meteo, { nom: m.nom, ici: m.ici, mission: m, garde: garde, vehicules: [m.vehicule].concat(m.avec || []), fantome: r && V.prog.chrono.fantome ? r.f : '' });
   }
   function cibleLibre() {
     var l = V.prog.libre, d = leDepart(l.carte, l.depart);
@@ -1537,6 +1544,7 @@
   function demande(c) {
     var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite, ensemble: c.ensemble || null, sortie: c.sortie || 0, epreuve: c.epreuve || '', prochaine: c.prochaine || null };
     for (k in V.prog.reglages) r.reglages[k] = V.prog.reglages[k];
+    if (c.garde) { r.garde = c.garde.g; r.reprise = r.garde.reprise; r.dejaEssaye = true; r.reglages.aide = c.garde.a; }      // une mission reprise l’est comme on la jouait
     r.reglages.inclinaison = penche();                         // la commande de cette partie, une fois le capteur connu : c’est ce que lisent les pièces communes
     r.reglages.realiste = r.reglages.aide === 'realiste';
     r.reglages.vus = {};
@@ -1904,6 +1912,8 @@
     ouvrir: function (v) { son('open'); vibre('medium'); V.prog.ouverts[v] = 1; enregistre(); montre(true); },
     fiche: function (v) { var m = laMission(v); if (!m || !chapitresOuverts(V.prog)[m.chapitre]) return; son('open'); if (V.vue === 'bilan') { V.bilan = V.ctx.state.dernier.id; V.y = 0; V.vue = 'accueil'; } V.onglet = 'missions'; V.mission = m; V.chapitre = m.chapitre; aller('fiche'); },
     partir: function (v) { partir(cibleMission(laMission(v))); },
+    reprise: function () { var g = coupee(); if (g) partir(cibleMission(g.m, g)); else montre(true); },
+    oublier: function () { son('back'); try { root.localStorage.removeItem('gg-quad-mission'); } catch (e) {} V.chapitre = ''; montre(true); },
     balade: function () { partir(cibleLibre()); },
     chronometrer: function () { partir(cibleChrono()); },
     rouler: function () { partir(cibleTour()); },
@@ -1941,7 +1951,7 @@
     revanche: function () { lancerManche(true); },
     reprendre: function () { son('open'); ouvreManche(); },
     passer: function () { demandeSur('passer'); },
-    'passer-oui': function () { var m = V.prog.tour.manche; son('tap'); passage(m, 0, 0, ''); enregistre(); aller(suivant(m) < 0 ? 'podium' : 'passe'); },
+    'passer-oui': function () { var m = V.prog.tour.manche; son('tap'); passage(m, 0, 0, '', 1); enregistre(); aller(suivant(m) < 0 ? 'podium' : 'passe'); },
     arreter: function () { if (enCours()) demandeSur('arreter'); else finManche(); },
     'arreter-oui': finManche,
     neuve: function () { if (suivant(V.prog.tour.manche) >= 0) demandeSur('neuve'); else finManche(); },
@@ -1965,7 +1975,7 @@
     'effacer-oui': function () { son('tap'); V.efface = ''; arreteTout(); (fin('vide') || Promise.resolve()).then(GG.sim.quadCharge.effacer).then(function () { D.w = null; majPoids(); info('La place est rendue.'); return peser(); }).catch(function () {}); }
   };
   /* gestes qu’un second toucher, arrivé juste après un changement d’écran, ne doit pas déclencher à la place du joueur */
-  var PRUDENTS = ['partir', 'partir-pret', 'partir-avant', 'balade', 'chronometrer', 'rouler', 'telecharger', 'manche', 'revanche', 'reprendre', 'passer', 'passer-oui', 'arreter', 'arreter-oui', 'neuve', 'neuve-oui', 'non', 'terminer', 'changer',
+  var PRUDENTS = ['partir', 'reprise', 'oublier', 'partir-pret', 'partir-avant', 'balade', 'chronometrer', 'rouler', 'telecharger', 'manche', 'revanche', 'reprendre', 'passer', 'passer-oui', 'arreter', 'arreter-oui', 'neuve', 'neuve-oui', 'non', 'terminer', 'changer',
     'annuler', 'essayer', 'fiche', 'rejouer', 'retour', 'garder', 'garder-non', 'tout', 'tout-stop', 'effacer-oui', 'effacer-non'];
   /* le second coup d’un doigt qui rebondit : au même endroit, juste après, et la touche n’est déjà plus la même */
   function rebond(ev, a) {
@@ -1974,7 +1984,7 @@
     return oui;
   }
   /* page pincée : la 3D s’ouvrirait agrandie, les commandes hors de l’écran, et sans plus pouvoir la réduire. La touche le dit elle-même, et reprend son nom dès que la page est revenue */
-  var OUVRENT = /^(partir|partir-pret|partir-avant|balade|chronometrer|rouler|rejouer|s-partir|s-partir-oui|s-pret|s-rejoint)$/;
+  var OUVRENT = /^(partir|reprise|partir-pret|partir-avant|balade|chronometrer|rouler|rejouer|s-partir|s-partir-oui|s-pret|s-rejoint)$/;
   function agrandie(b) {
     var v = root.visualViewport;
     function trop() { return !!v && v.width < document.documentElement.clientWidth * 0.95; }
@@ -2138,7 +2148,7 @@
     return { fiche: vueFiche, libre: vueLibre, chronos: vueChronos, garage: vueGarage, reglages: vueReglages, prep: vuePrep, passe: vuePasse, podium: vuePodium, bilan: vueBilan, missions: vueMissions }[vue]();
   };
   mod._installe = installe; mod._poseFin = poseFin;
-  mod._demande = function (prog, genre, quoi) { V.prog = prog; return demande(genre === 'mission' ? cibleMission(laMission(quoi)) : genre === 'chrono' ? cibleChrono() : genre === 'tour' ? cibleTour() : cibleLibre()); };
+  mod._demande = function (prog, genre, quoi) { V.prog = prog; return demande(genre === 'mission' ? cibleMission(laMission(quoi)) : genre === 'reprise' ? cibleMission(coupee().m, coupee()) : genre === 'chrono' ? cibleChrono() : genre === 'tour' ? cibleTour() : cibleLibre()); };
 
   // sans ses deux chargeurs (une mise à jour coupée en route), rien ne pourrait partir : le jeu ne s’inscrit pas, et la coque propose de recharger l’appli
   if (!root.document || GG.sim && GG.sim.charge && GG.sim.quadCharge) GG.register(mod);

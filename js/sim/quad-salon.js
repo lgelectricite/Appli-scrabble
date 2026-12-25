@@ -265,7 +265,7 @@
   /* un temps s’écrit ici comme en piste (duree et secondes, js/sim/quad-jeu.js) : « 1:09,1 », « 14,5 s », au dixième arrondi */
   function dixieme(t) { return Math.round(Math.round(t * 100) / 10) / 10; }                          // par le centième, comme elle
   function temps(t) { t = dixieme(t); var m = Math.floor(t / 60), s = (t - m * 60).toFixed(1); return m + ':' + (s.length < 4 ? '0' : '') + s.replace('.', ','); }
-  function ecart(t) { t = dixieme(t); return t < 60 ? t.toFixed(1).replace('.', ',') + '\u00a0s' : Math.floor(t / 60) + '\u00a0min\u00a0' + ('0' + Math.floor(t % 60)).slice(-2) + '\u00a0s'; }
+  function ecart(t) { if (t < 59.95) return t.toFixed(1).replace('.', ',') + '\u00a0s'; t = Math.round(t); return Math.floor(t / 60) + '\u00a0min\u00a0' + ('0' + t % 60).slice(-2) + '\u00a0s'; }
   function fautes(p) { p = Math.round(p / 5); return p + '\u00a0' + (p > 1 ? 'pénalités' : 'pénalité'); }      // cinq secondes chacune, dans tous les trials (js/sim/quad-missions.js)
   /* t : son temps. En course, il comprend les pénalités ; au trial on les compte à part, comme en vrai : le moins de pénalités gagne, et à égalité le plus rapide */
   function places() { // le classement de l’hôte, relu : les arrivés dans l’ordre, puis ceux qui roulent encore, puis les autres

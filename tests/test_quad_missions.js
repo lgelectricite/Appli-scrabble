@@ -279,7 +279,7 @@ function regles() {
 /* un tracé en épingle : 60 m au nord, 60 m au sud, l’arrivée à 16 m du départ */
 var EPINGLE = [[1000, 1000], '1000,980 1000,960 1000,945 1003,934 1008,930 1013,934 1016,945 1016,960 1016,980 1016,1000'];
 function juge() {
-  var M, v, d, r, k, h, q = {}, ici = { reussite: 0 }, plus = { ligne: EPINGLE, etapes: [{ t: 'Un aller, un retour', pts: [{ s: 20, l: 4 }, { s: 45, l: 4 }, { s: 95, l: 4 }, { s: -3, l: 4 }] }] };
+  var M, v, d, r, k, h, dites = [], q = {}, ici = { reussite: 0 }, plus = { ligne: EPINGLE, etapes: [{ t: 'Un aller, un retour', pts: [{ s: 20, l: 4 }, { s: 45, l: 4 }, { s: 95, l: 4 }, { s: -3, l: 4 }] }] };
   titre('Rien ne se gagne à côté');
   function avec(p) { var o = {}, c; for (c in plus) o[c] = plus[c]; for (c in p || {}) o[c] = p[c]; return o; }
   function bond(M, v, x, z) { var t = '', m; v.x = x; v.z = z; v.vitesse = v.v.x = v.v.z = 0; M.maj(v, J0, DT); if ((m = M.message())) t = m.texte; return t; }      /* reposée sans prévenir, comme le fait « Repartir » */
@@ -325,6 +325,8 @@ function juge() {
   M = partie({ charge: { genre: 'colis', kg: 6, n: 1, supporte: 0.92, rien: 'Le colis arrive en miettes' } }); v = papier(0, 0); mene(M, v, 0, -14, 4); for (k = 0; k < 40 && !M.charge.vide(); k++) { v.v.y = k & 1 ? 6 : -6; attend(M, v, 0.1); } v.v.y = 0; r = M.charge.vide(); mene(M, v, 0, -34, 4); mene(M, v, 0, -50, 4); attend(M, v, 1.4); mene(M, v, 0, -92, 6);
   verifie(r && M.etat === 'perdu' && M.cause === 'Le colis arrive en miettes', 'arriver les mains vides, ce n’est pas livrer', M.cause);
   M = partie({ charge: { genre: 'eau', kg: 225, n: 200, bac: { max: 330, L: 1.05, l: 0.95 }, rien: 'Vide' } }); v = vraie(M, -14); mene(M, papier(0, 0), 0, -14, 4); M.maj(v, J0, DT); k = M.charge.garder(); k.n = k.sante = 0; M.charge.rendre(k); r = M.charge.vide(); M.reprendre(v); verifie(r && !M.charge.vide() && M.charge.n > 100, '« Dernière porte » rend un chargement neuf', f(M.charge.n, 0) + ' l');
+  h = [0, 45, 0].map(function (g, i) { if (!i) { M = partie({ charge: { genre: 'eau', kg: 225, n: 200, bac: { max: 330, L: 1.05, l: 0.95 }, rien: 'Vide' } }); v = papier(0, 0); mene(M, v, 0, -14, 4); } v.roulis = g; attend(M, v, 12); return M.charge.n; });
+  verifie(h[0] === 200 && h[1] > 66 && h[1] < 80 && h[2] === h[1], 'penchée de quarante-cinq degrés, la benne garde l’eau qui tient dans son angle', h.map(function (n) { return f(n, 0); }).join(', ') + ' l');
 
   /* le temps d'or */
   h = [[0, 0], [1, 0], [0, 1]].map(function (g) {
@@ -332,6 +334,17 @@ function juge() {
     v = papier(0, 0); if (g[0]) { v.evenements = [{ t: 'choc', force: 2, roue: -1 }]; attend(M, v, DT); v.evenements = []; } mene(M, v, g[1] * 6, -24, 6); mene(M, v, g[1] * 6, -36, 6); mene(M, v, 0, -92, 6); return [M.or, M.argent, M.resultat().moniteur, M.objectifs[0].texte, M.resultat().etoiles.join('')].join();
   });
   verifie(h[0] === '40,70,true,Mission accomplie, temps d’or battu,111' && h[1] === '40,70,false,Mission accomplie,101' && h[2] === '40,70,false,Mission accomplie,111', 'le temps d’or : dans les règles, par toutes les portes ; et on l’annonce', h.join(' | '));
+
+  /* l'étoile du temps : on prévient une minute avant, et celle qui tombe se dit une fois ; en course entre amis, sur le même parcours, il n'y a pas d'étoile */
+  h = ['essai', { libre: { jeu: 'course', parcours: 'essai' } }].map(function (qui) {
+    QM.TEMPS.essai = 150; fiche({ buts: [{ t: 'Aucun choc', max: ['chocs', 0] }, { temps: true }] }); M = QM.creer(qui, QS.essai({ nature: 6 }), { ms: 1e9 }); delete DEFS.essai; delete QM.TEMPS.essai;
+    v = papier(0, 0); mene(M, v, 0, -5, 4); r = attend(M, v, M.argent - 62).filter(minute).length + ' ' + attend(M, v, 5).filter(minute).length;
+    for (k = 0, d = []; k < 2; k++) { v.evenements = [{ t: 'choc', force: 2, roue: -1 }]; d = d.concat(attend(M, v, DT)); v.evenements = []; d = d.concat(attend(M, v, 9)); }
+    dites.push(d.concat(attend(M, v, 60)).filter(function (t) { return /Étoile/.test(t); }).join(', ')); return r;
+  });
+  function minute(t) { return /Encore une minute/.test(t); }
+  verifie(h[0] === '0 1' && h[1] === '0 0', '« Encore une minute pour l’étoile du temps » : une fois, à temps ; jamais là où il n’y a pas d’étoile', h.join(' | '));
+  verifie(dites[0] === 'Étoile perdue\u00a0: aucun choc, Étoile du temps perdue' && !dites[1], 'une étoile qui tombe se dit, une seule fois', dites.join(' | '));
 }
 /* sur les vraies cartes : une machine de papier vole droit du départ à l'arrivée, qu'elle passe dans le bon sens */
 function raccourcis() {
@@ -375,7 +388,7 @@ function mains() {
 
 /* ================================================================== 6. les rivaux : de vrais conducteurs */
 
-function rivaux() { titre('Les rivaux'); course(-26, 'de la place après l’arrivée'); course(-4, 'l’arrivée au bout du chemin'); }
+function rivaux() { titre('Les rivaux'); course(-26, 'de la place après l’arrivée'); course(-4, 'l’arrivée au bout du chemin'); devant(); }
 function course(bout, ou) {
   var M = partie({ compte: 1.5, ligne: [[1000, 1000], '1000,980 1002,960 1006,940 1012,920 1012,900 1008,880' + (bout < -4 ? ' 1004,860 1002,840' : '')], etapes: [{ t: 'Jusqu’au bout', pts: [{ s: bout, l: 6 }] }], rivaux: [
     { nom: 'Un', id: 'sanglier', couleur: 1, s: 6, e: -2, niveau: 0.35 }, { nom: 'Deux', id: 'sanglier', couleur: 2, s: 6, e: 2, niveau: 0.6 }, { nom: 'Trois', id: 'sauterelle', couleur: 3, s: 12, e: 0, niveau: 0.85 }] }), v = papier(0, 0), saut = 0, tot = 0, vite = 0, t, x, z, l, avant;
@@ -389,6 +402,13 @@ function course(bout, ou) {
   verifie(tot < 0.12, 'personne ne part avant l’heure', f(tot * 100, 0) + ' cm'); verifie(saut <= 0 && vite < 20 && l.every(function (a) { return !a.secours; }), 'ni bond ni coup de pouce', f(vite * 3.6, 0) + ' km/h au plus, ' + (saut > 0 ? 'un bond de ' + f(saut * 100, 0) + ' cm' : 'personne remis en place'));
   verifie(l.every(function (a) { return a.arrive > 0; }) && l[2].arrive < l[0].arrive - 1, 'tous arrivent, et le meilleur devant', l.map(function (a) { return a.nom + ' ' + f(a.arrive) + ' s'; }).join(', '));
   verifie(M.place === 4, 'la place se lit sur le tracé'); M.detruire();
+}
+/* « Untel est devant » : celui que l'on suit, pas un autre qui entre dans les trente mètres un peu plus loin ; chacun à son tour, quand c'est lui */
+function devant() {
+  var M = partie({ rivaux: [{ nom: 'Loin', id: 'sanglier', couleur: 1, s: 66, e: 0, niveau: 0.5 }, { nom: 'Pres', id: 'sanglier', couleur: 2, s: 36, e: 2, niveau: 0.5 }] }), v = papier(0, 0), d = mene(M, v, 0, -33, 3), r = d.filter(suivi).join(), t;
+  function suivi(t) { return /est devant/.test(t); }
+  d = mene(M, v, 0, -62, 3); t = d.filter(function (x) { return /Vous passez|est devant/.test(x); }).join(' | '); M.detruire();
+  verifie(/^Pres est devant[^,]*$/.test(r) && /^Vous passez Pres.*\| Loin est devant/.test(t), 'on annonce celui que l’on suit, puis le suivant quand il est doublé', r + ' | ' + t);
 }
 
 /* deux machines de papier qui se touchent : qui a touché qui ? la nôtre roule au nord ; lui part de (x, z) ; chacune a sa vitesse (m/s, vers l'est et vers le nord) */

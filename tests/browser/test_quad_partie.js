@@ -1,6 +1,7 @@
 /*
  * « Crampons » : ce qui ne doit jamais se perdre, dans un vrai navigateur, avec le vrai jeu et la vraie conduite. Une victoire que l’on quitte pendant le ralenti ; une image que
- * l’iPhone retire en pleine mission, en pleine sortie ou pendant le chargement ; « Repartir », « Dernière porte », « Chacun son tour » ; un doigt dont le lever ne vient jamais.
+ * l’iPhone retire en pleine mission, en pleine sortie ou pendant le chargement, et qu’il refuse une fois de rendre ; une mission rangée porte après porte, pour le jour où il ferme la page ;
+ * « Repartir », « Dernière porte », « Chacun son tour » ; un doigt dont le lever ne vient jamais.
  * Puis ce que l’on lit : le carton de départ des 27 missions sur quatre iPhone couchés, encoche comprise, et chaque consigne dans la plus petite fiche.
  * « a-plusieurs » (la balade), « zone » (le trial, chacun son tour), « course » (chez un ami dont le réseau tombe, puis qui s’en va) et « salon » (du vrai menu à la vraie partie, chez celui qui
  * reçoit puis chez l’invité) : avec des amis simulés sous Node
@@ -36,6 +37,7 @@ function banc() {
     if (c.premier) { r.inclinaison = true; r.commande = 'incliner'; delete r.vus['prise-en-main']; B.assiette = 2; B.capteur = setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 10, beta: B.assiette + Math.random() / 50, gamma: -42 })), 16); }      /* un premier départ, téléphone en main */
     try {
       await GG.sim.quadJeu.lancer({ mission: c.mission || null, fiche: f, libre: L, tour: c.tour || null, ensemble: c.ensemble ? B.E : null, reglages: r, donnees, paquets, accord: null, fantome: '', franchis: c.franchis || '', connue: !!c.connue, qualite: 'eco', echelleFixe: 0.5,
+        garde: c.garde || null, reprise: c.garde ? c.garde.reprise : null, dejaEssaye: !!c.garde,
         noter: x => { B.notes.push(JSON.parse(JSON.stringify(x))); return { etoiles: 0, gagnees: 0, record: false, suivante: null }; }, regler: (k, v) => { B.regles[k] = v; }, surFin: x => { B.res.push(JSON.parse(JSON.stringify(x))); } });
     } catch (x) { B.erreur = String(x && x.code || x); }
     return B.erreur;
@@ -49,6 +51,8 @@ function banc() {
     if (B.jeu() === P) { GG.sim.test.commander(null); GG.sim.test.geler(false); P.dessiner(0.1); } return k / 60;
   };
   B.releve = P => { const M = P.M, v = P.moi.v; return { phase: P.phase, passage: M ? M.passage : 0, etape: M ? M.etape : 0, temps: M ? +M.temps.toFixed(1) : 0, penalites: M ? M.penalites : 0, manquees: M && M.n ? M.n.manquees : 0, mode: P.C.joueur.mode, gamme: P.C.joueur.gamme, x: +v.x.toFixed(1), z: +v.z.toFixed(1), distance: P.balade ? Math.round(P.balade.distance) : 0, carton: !!P.panneau }; };
+  /* la mission que le téléphone garde pour le menu, ou null */
+  B.gardee = () => { const q = JSON.parse(localStorage.getItem('gg-quad-mission') || 'null'); return q && { m: q.m, a: q.a, n: q.n, passage: q.g.passage, etats: q.g.etats.length, temps: +q.g.temps.toFixed(1), frais: Math.abs(Date.now() - q.t) < 6e5, g: q.g }; };
   B.touche = t => { const b = [...document.querySelectorAll('#sim-plein button')].filter(q => q.offsetParent && t.test(q.textContent)); if (b[0]) b[0].click(); return b.length; };
   /* deux secondes de jeu, image par image : tout ce qu’un endroit de l’écran a affiché, et combien d’images */
   B.lit = s => { const P = B.jeu(), q = document.querySelector('#sim-plein ' + s), t = {}; GG.sim.test.geler(true); for (let k = 0; k < 120; k++) { P.dessiner(1 / 60); t[q.textContent] = (t[q.textContent] || 0) + 1; } GG.sim.test.geler(false); return t; };
@@ -68,13 +72,16 @@ function banc() {
   };
   B.partir = async reglages => { const E = B.E; if (reglages) { E.revenir(); E.terrain(null); E.regler(reglages); } E.pret(true, 1); const ok = await B.attendre(() => E.joueurs.length > 1 && E.joueurs.every(j => j.moi || j.la && j.pret), 60); return ok && E.partir(); };
   B.ami = nom => { const e = B.jeu().ens.etat(), a = e.amis.find(q => q.nom === nom); return a && Object.assign({ liste: e.liste.join(' | ') }, a); };
+  /* ma radio se tait : ce que j’envoie attend, puis part d’un coup (rend de quoi la rétablir) ; ce que l’on m’envoie arrive toujours */
+  B.muette = () => { const S = WebSocket.prototype, f = S.send, q = []; S.send = function (d) { q.push([this, d]); }; return () => { S.send = f; q.forEach(([w, d]) => { if (w.readyState === 1) w.send(d); }); }; };
   B.ecoute = () => { const H = B.jeu().H, t = H.toast; B.mots = []; H.toast = function (m) { const r = t.apply(H, arguments); if (r !== false) B.mots.push(m); return r; }; };
-  /* ce que fait iOS quand la mémoire manque : l’image s’en va. On touche le bouton du panneau, et l’on attend la suite */
-  B.couper = async bouton => {
+  /* ce que fait iOS quand la mémoire manque : l’image s’en va. On touche le bouton du panneau, et l’on attend la suite ; refuse : une fois, l’iPhone ne la rend pas, et l’on touche « Réessayer » */
+  B.couper = async (bouton, refuse) => {
     const P = B.jeu(), e = B.e; e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
     if (!await B.attendre(() => B.textes('button').some(t => bouton.test(t)), 30)) return { rate: 'pas de bouton', vus: B.textes('button') };
-    const dit = B.textes('.sim-panneau').join(' | '); B.touche(bouton);
-    const ok = await B.attendre(() => { const Q = B.jeu(); return Q && Q !== P && /route|expose/.test(Q.phase); }, 400); return { dit, rate: ok ? '' : 'rien ne revient' };
+    const dit = B.textes('.sim-panneau').join(' | '), W = THREE.WebGLRenderer; let refus = ''; if (refuse) THREE.WebGLRenderer = function () { throw new Error('refusé par l’essai'); }; B.touche(bouton);
+    if (refuse) { const vu = await B.attendre(() => B.textes('button').indexOf('Réessayer') >= 0, 60); refus = B.textes('.sim-panneau').join(' | '); THREE.WebGLRenderer = W; if (!vu) return { rate: 'pas de second essai', dit, refus }; B.touche(/^Réessayer$/); }
+    const ok = await B.attendre(() => { const Q = B.jeu(); return Q && Q !== P && /route|expose/.test(Q.phase); }, 400); return { dit, refus, rate: ok ? '' : 'rien ne revient' };
   };
 }
 
@@ -83,7 +90,7 @@ function cartons() {
   const P = B.jeu(), G = { fiche: P.fiche, M: P.M, F: P.F, tour: P.tour, or: P.etoilesTemps }, D = GG.sim.quadMissions.DEFS, V = GG.sim.quadPhysique.VEHICULES, mal = []; let n = 0;
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
   GG.byId.quad.MISSIONS.forEach(m => {
-    const d = D[m.id]; P.fiche = m; P.F = V[m.vehicule]; P.M = { etapes: d.etapes.map(e => ({ texte: typeof e === 'string' ? e : e.t || e.texte })), genre: d.genre || m.chapitre, passages: [] }; P.etoilesTemps = 'À battre\u00a0: 12:34';
+    const d = D[m.id]; P.fiche = m; P.F = V[m.vehicule]; P.M = { etapes: d.etapes.map(e => ({ texte: typeof e === 'string' ? e : e.t || e.texte })), genre: d.genre || m.chapitre, passages: [] }; P.etoilesTemps = 'Temps d’or\u00a0: 12:34';
     if (P.panneau) { P.panneau.fermer(); P.panneau = null; } P.exposer(); n++;
     const c = P.panneau.el.querySelector('.qj-carte'), q = c.querySelector('.corps'), r = c.getBoundingClientRect(), b = c.querySelector('button').getBoundingClientRect();
     if (q.scrollHeight > q.clientHeight + 1) mal.push(m.id + ' : le carton défile, ' + (q.scrollHeight - q.clientHeight) + ' points de trop');
@@ -97,12 +104,15 @@ function cartons() {
 function consignes() {
   const P = B.jeu(), H = P.H, E = H.etat, D = GG.sim.quadMissions.DEFS, mal = [], c = document.querySelector('.qj-cap'), t = c.querySelector('.qj-cap-2'), mot = document.querySelector('.qj-hud .qj-mot'); let n = 0, long = 0;
   H.visible(true); E.cible = true; E.distance = 1230; E.titre = 'Objectif'; E.chrono = -1; E.compte = '';
-  Object.keys(D).forEach(id => D[id].etapes.forEach(e => {
-    const x = typeof e === 'string' ? e : e.t || e.texte; if (!x) return; n++; long = Math.max(long, x.length); E.etape = x; H.image(0.2); H.image(0.2);
-    if (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) mal.push(id + ' : « ' + x + ' » ne tient pas dans la fiche');
+  const l = []; Object.keys(D).forEach(id => D[id].etapes.forEach(e => l.push([id, typeof e === 'string' ? e : e.t || e.texte, true])));
+  /* et ce que la mission dit d’elle-même : le bac vide ; une étoile qui tombe, en message seulement */
+  l.push(['citerne', 'Plus rien à livrer\u00a0: en pause, touchez «\u00a0Dernière porte\u00a0»', true]); Object.keys(D).forEach(id => (D[id].buts || []).forEach(b => l.push([id, b.t ? 'Étoile perdue\u00a0: ' + b.t.charAt(0).toLowerCase() + b.t.slice(1).replace(/(\d) /g, '$1\u00a0') : 'Étoile du temps perdue', false])));
+  l.forEach(([id, x, fiche]) => {
+    if (!x) return; n++; long = Math.max(long, x.length); if (fiche) { E.etape = x; H.image(0.2); H.image(0.2); }
+    if (fiche && (t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1)) mal.push(id + ' : « ' + x + ' » ne tient pas dans la fiche');
     if (c.getBoundingClientRect().bottom > innerHeight * 0.3) mal.push(id + ' : « ' + x + ' » : la fiche descend trop bas');
     H.neuf(); H.toast(x, 'long'); H.image(0.1); if (mot.scrollWidth > mot.clientWidth + 1 || mot.getBoundingClientRect().height > 60) mal.push(id + ' : « ' + x + ' » : message de ' + Math.round(mot.getBoundingClientRect().height) + ' points');
-  }));
+  });
   H.neuf(); return { n, long, mal };
 }
 
@@ -114,7 +124,7 @@ function consignes() {
     p.setDefaultTimeout(600000);
     p.on('crash', () => { console.error('FATAL la page est tombée (mémoire de la machine ?)'); process.exit(1); });
     p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + (e.stack || e.message).slice(0, 500)); });
-    p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|CONTEXT_LOST|context lost/i.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 400)); } });
+    p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|CONTEXT_LOST|context lost|refusé par l’essai|n’a pas pu démarrer/i.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 400)); } });
     await p.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });      /* comme sur l’iPhone */
     await p.route(/open-meteo\.com/, r => r.abort());
     await p.addInitScript(() => {
@@ -141,21 +151,30 @@ function consignes() {
     }
     if (veut('victoire')) {
       console.log('--- Une mission : l’image s’en va, revient ; la victoire ne se perd pas');
-      r = await p.evaluate(async () => {
-        const o = {}; let P = B.jeu(); GG.sim.test.geler(false); P.partir(); o.t = await B.conduire(P => P.M.passage >= 2, 60);
-        P.C.neuf('4rm', 'L'); o.avant = B.releve(P); o.coupe = await B.couper(/dernière porte/i); P = B.jeu(); if (o.coupe.rate) return o; o.apres = B.releve(P); o.tour = P.phase; return o;
+      /* arrêté dans la côte, en deux roues motrices, à fond : la leçon dit quelle touche toucher, et laisse le temps de le faire. L’horloge est à nous : la mesure ne dépend pas de la machine */
+      const lecon = await p.evaluate(async () => {
+        const o = { vide: B.gardee(), dit: 0, bouton: 0 }, P = B.jeu(), M = P.M; GG.sim.test.geler(false); P.partir(); await B.conduire(P => P.M.etape >= 1, 60); B.ecoute(); GG.sim.test.geler(true); P.C.neuf('2rm', 'H'); GG.sim.test.commander((dt, j) => { j.gaz = 1; j.freins = j.direction = 0; j.arriere = false; j.mode = '2rm'; return j; });
+        for (let k = 1; k < 2700 && !o.bouton; k++) { P.avance(1 / 60, 1e9); if (k % 12 === 0) P.dessiner(0.2); if (!o.dit && /touchez/.test(M.etapes[M.etape].texte)) o.dit = k / 60; if (P.secours) o.bouton = k / 60; if (k % 40 === 0) await B.dort(0); }
+        o.etape = M.etape; o.mots = B.mots; GG.sim.test.commander(null); GG.sim.test.geler(false); return o;
       });
+      check('une leçon qui dit quelle touche toucher : ni « Repartir » ni un autre conseil dans les ' + Math.round(lecon.bouton - lecon.dit) + ' secondes qui suivent', lecon.dit > 0 && lecon.bouton - lecon.dit > 6 && !lecon.mots.some(m => /^Planté|Repartir/.test(m)), lecon);
+      r = await p.evaluate(async () => {
+        const o = {}; let P = B.jeu(); o.t = await B.conduire(P => P.M.passage >= 2, 60); o.garde = B.gardee(); o.portes = P.M.passages.length;
+        P.C.neuf('4rm', 'L'); o.avant = B.releve(P); o.coupe = await B.couper(/dernière porte/i, true); P = B.jeu(); if (o.coupe.rate) return o; o.apres = B.releve(P); o.tour = P.phase; return o;
+      });
+      check('chaque porte passée se range dans le téléphone : s’il ferme la page, le menu saura où reprendre', lecon.vide === null && r.garde && r.garde.m === 'quatre-roues' && r.garde.passage === 2 && r.garde.n === r.portes && r.garde.etats === r.portes && r.garde.a === 'assiste' && r.garde.frais, r);
       check('l’image perdue en mission : un bouton pour reprendre à la dernière porte', !r.coupe.rate, r);
+      check('… et si l’iPhone refuse encore : on le dit, la mission est gardée, et « Réessayer » la rend', /L’image n’est pas revenue/.test(r.coupe.refus) && /Votre mission est gardée\./.test(r.coupe.refus) && /Revenir au menu/.test(r.coupe.refus), r.coupe);
       if (!r.coupe.rate) {
         check('… la porte, l’étape, le temps et les pénalités sont ceux d’avant', r.apres.passage === r.avant.passage && r.apres.etape === r.avant.etape && Math.abs(r.apres.temps - r.avant.temps) < 1.5 && r.apres.penalites === r.avant.penalites, r);
         check('… et l’on repart tout de suite, sans carton', r.apres.phase === 'route' && !r.apres.carton, r.apres);
       }
       r = await p.evaluate(async () => {
-        const o = {}, P = B.jeu(); o.t = await B.conduire(P => P.phase === 'fin', 150); o.phase = P.phase; o.etat = P.M.etat; P.quitter(); await B.dort(400); o.res = B.res; o.ferme = !document.getElementById('sim-plein'); return o;
+        const o = {}, P = B.jeu(); o.t = await B.conduire(P => P.phase === 'fin', 150); o.phase = P.phase; o.etat = P.M.etat; P.quitter(); await B.dort(400); o.res = B.res; o.ferme = !document.getElementById('sim-plein'); o.garde = B.gardee(); return o;
       });
       check('la mission se gagne avec le conducteur simulé', r.phase === 'fin' && r.etat === 'gagne', r);
       check('« Quitter » pendant le ralenti : la victoire et ses étoiles partent quand même au menu, une seule fois', r.res.length === 1 && r.res[0].reussi === true && r.res[0].etoiles[0] === 1 && r.res[0].temps > 20 && !r.res[0].quitte, r.res);
-      check('… et l’écran se referme', r.ferme, r);
+      check('… et l’écran se referme ; finie, la mission n’est plus à reprendre', r.ferme && r.garde === null, r);
     }
     await p.context().close();
   }
@@ -251,7 +270,19 @@ function consignes() {
     });
     check('le chronomètre de la spéciale reste affiché, sans clignoter', Object.keys(r.chrono).length > 0 && Object.keys(r.chrono).every(t => /\d/.test(t)), r.chrono);
     check('« Repartir » à 250 m : la porte, les portes manquées et les pénalités ne bougent pas', r.avant.passage > 0 && r.apres.passage === r.avant.passage && r.apres.manquees === r.avant.manquees && r.apres.penalites === r.avant.penalites, r);
-    const d = Math.hypot(r.apres.x - r.avant.x, r.apres.z - r.avant.z); check('… et l’on est reposé quelques mètres en arrière  (' + d.toFixed(1) + ' m)', d > 1.5 && d < 25, r); await p.context().close();
+    const d = Math.hypot(r.apres.x - r.avant.x, r.apres.z - r.avant.z); check('… et l’on est reposé quelques mètres en arrière  (' + d.toFixed(1) + ' m)', d > 1.5 && d < 25, r);
+    /* une étoile tombée se reconnaît à la pause ; « Quitter » : plus rien à reprendre */
+    r = await p.evaluate(async () => {
+      const o = {}, P = B.jeu(), q = P.M.objectifs; GG.sim.test.geler(false); q[1].tenu = false; q[2].tenu = null; P.e.pause(true); await B.attendre(() => document.querySelector('#sim-plein .qj-pause .qj-obj li'), 10);
+      o.lignes = [...document.querySelectorAll('#sim-plein .qj-pause .qj-obj li')].map(l => l.className + ' | ' + l.textContent.replace(/\s+/g, ' ')); o.garde = B.gardee(); o.passage = P.M.passage; P.e.pause(false); P.quitter(); await B.dort(400); o.apres = B.gardee(); return o;
+    });
+    check('à la pause, l’étoile perdue ne se montre plus comme à gagner', r.lignes.length === 3 && /^non \|.*étoile perdue/.test(r.lignes[1]) && !/perdue/.test(r.lignes[0] + r.lignes[2]) && !/^non/.test(r.lignes[2]), r.lignes);
+    const g = r.garde; check('« Quitter » : la mission rangée s’efface', !!g && g.passage === r.passage && r.apres === null, [r.apres, g && g.passage, r.passage]);
+    /* la page fermée par le téléphone : le menu rend ce qui était rangé. Un parcours qui n’a plus le même nombre de portes, après une mise à jour, se reprend du départ */
+    r = await p.evaluate(async g => { localStorage.setItem('gg-quad-mission', JSON.stringify({ t: Date.now(), m: g.m, a: g.a, n: g.n, g: g.g })); const o = { e: await B.lancer({ mission: 'speciale-esteron', connue: true, garde: g.g }) }; o.r = B.releve(B.jeu()); B.jeu().quitter(); await B.dort(400); o.apres = B.gardee(); return o; }, g);
+    check('la mission rangée reprend à la même porte, au même temps, sans carton ; quittée, elle s’efface', r.e === null && r.r.passage === g.passage && Math.abs(r.r.temps - g.temps) < 1.5 && r.r.phase === 'route' && !r.r.carton && r.apres === null, [r, g.passage, g.temps]);
+    r = await p.evaluate(async g => { g.g.etats.push('avenir'); localStorage.setItem('gg-quad-mission', JSON.stringify({ t: Date.now(), m: g.m, a: g.a, n: g.n + 1, g: g.g })); const o = { e: await B.lancer({ mission: 'speciale-esteron', connue: true, garde: g.g }) }; o.r = B.releve(B.jeu()); o.apres = B.gardee(); B.jeu().quitter(); return o; }, g);
+    check('… un parcours qui a changé depuis : on repart du départ, et elle s’efface', r.e === null && r.r.passage === 0 && r.r.temps < 2 && r.apres === null, r); await p.context().close();
   }
 
   if (veut('citerne')) {
@@ -309,7 +340,10 @@ function consignes() {
     check('un mot en glissant le doigt, un klaxon d’un toucher : elle les reçoit ; le sien s’affiche', await voit(() => B.mots.some(m => /^Léa\s: merci\s!$/.test(m)), 15) && x, { mots: await mots(), dits: lea.dits.slice(-4) });
 
     /* le treuil, des deux côtés */
-    lea.fait('patine'); x = await voit(() => B.mots.some(m => /^Léa n’avance plus/.test(m)), 30); check('une amie plantée tout près : on me propose le treuil', x, await mots());
+    /* d’abord tout contre moi, derrière, gaz ouverts et sans avancer : elle me pousse ; puis là où elle était, devant, plantée */
+    r = await moi(); const la = { x: lea.v.x, z: lea.v.z, cap: lea.v.cap }; lea.poser(r.x - 2.6 * Math.sin(r.cap * RAD), r.z + 2.6 * Math.cos(r.cap * RAD), r.cap).fait('patine'); x = await voit(() => { const a = B.ami('Léa'); return a.peine > 2 && a.distance < 3.4; }, 30); await p.waitForTimeout(2500);
+    check('une amie qui me pousse, gaz ouverts sans avancer : on ne la dit pas en panne', x && !(await p.evaluate(() => B.mots.some(m => /n’avance plus/.test(m)))), [x, await ami('Léa'), await mots()]);
+    lea.poser(la.x, la.z, la.cap); x = await voit(() => B.mots.some(m => /^Léa n’avance plus/.test(m)), 30); check('une amie plantée tout près : on me propose le treuil', x, await mots());
     await voit(() => { const b = document.querySelector('#sim-plein .sim-rond[data-id="treuil"]'); return !!b && b.offsetWidth > 40; }, 15); [u, w] = await centre('.sim-rond[data-id="treuil"]'); await doigt('touchStart', u, w); await p.waitForTimeout(120); await doigt('touchEnd'); x = await A.jusque(() => lea.dits.some(q => q[0] === 'cable' && q[1] === 'h' && q[2].a === lea.E.moi), 15);
     const avant = await moi(), l0 = { x: lea.v.x, z: lea.v.z }; await p.waitForTimeout(400); await doigt('touchStart', u, w); r = await A.jusque(() => Math.hypot(lea.v.x - l0.x, lea.v.z - l0.z) > 0.4, 40); await doigt('touchEnd'); const apres = await moi();
     check('… le câble tient à sa machine ; bouton tenu, c’est elle qui vient, mes freins tiennent', x && r && Math.hypot(apres.x - avant.x, apres.z - avant.z) < 0.13, { x, r, elle: Math.hypot(lea.v.x - l0.x, lea.v.z - l0.z), moi: Math.hypot(apres.x - avant.x, apres.z - avant.z), mots: await mots() });
@@ -317,8 +351,11 @@ function consignes() {
     const tom = await A.ami({ code, nom: 'Tom', vehicule: 'tarasque', couleur: '#e0a020' }); await tom.terrain('barnabe'); tom.poser(apres.x - 8 * Math.sin(apres.cap * RAD), apres.z + 8 * Math.cos(apres.cap * RAD), apres.cap).tourne().entre();
     x = await voit(() => { const a = B.ami('Tom'); return !!a && a.visible && a.present > 0.95 && /^tarasque #e0a020/.test(a.modele); }, 60); check('un ami arrive en pleine partie, sur une machine que mon téléphone n’avait pas préparée : je le vois, sur la sienne', x, await ami('Tom'));
     x = await A.jusque(() => tom.E.accrocher(tom.v, 'h'), 20); tom.fait('tire');      /* le temps que son téléphone sache où je suis */
-    r = await voit(() => B.jeu().ens.etat().tire === 'Tom' && B.mots.some(m => /^Tom vous tire/.test(m)), 20); const vient = await voit(m => Math.hypot(B.jeu().moi.v.x - m.x, B.jeu().moi.v.z - m.z) > 0.15, 40, apres);
+    r = await voit(() => B.jeu().ens.etat().tire === 'Tom' && B.mots.some(m => /^Tom vous tire avec son treuil\s: un filet de gaz$/.test(m)), 20); const vient = await voit(m => Math.hypot(B.jeu().moi.v.x - m.x, B.jeu().moi.v.z - m.z) > 0.15, 40, apres);
     check('… il m’accroche : je le sais, et ma machine vient', !!x && r && vient, { x, r, vient, mots: await mots() }); tom.fait('arret');
+    /* mes nouvelles se perdent une seconde ou deux : son câble se détend, puis se retend. On n’en dit rien */
+    r = await p.evaluate(async () => { const X = B.jeu().ens, n = B.mots.length, o = {}, rend = B.muette(); o.perdu = await B.attendre(() => !X.etat().tire, 7); rend(); o.repris = await B.attendre(() => X.etat().tire === 'Tom', 12); await B.dort(4500); o.tire = X.etat().tire; o.mots = B.mots.slice(n); return o; });
+    check('… un trou de réseau pendant qu’il me tire : le câble se retend, sans un mot', r.perdu && r.repris && r.tire === 'Tom' && !r.mots.some(m => /décroché|vous tire|s’accroche/.test(m)), r);
     x = await voit(() => /Lâcher/.test(document.querySelector('#sim-plein .sim-rond[data-id="treuil"]').textContent) && !B.jeu().ancre, 15); [u, w] = await centre('.sim-rond[data-id="treuil"]'); await doigt('touchStart', u, w); await p.waitForTimeout(90); await doigt('touchEnd');
     check('… « Lâcher », à la place du treuil et de son repère : son câble se défait, et il le sait', x && await A.jusque(() => tom.dit('lache', 'h') && !tom.v.treuil, 15) && await voit(() => !B.jeu().ens.etat().tire, 15), { x, dits: tom.dits.slice(-4), mots: await mots() });
 
@@ -382,13 +419,14 @@ function consignes() {
 
   if (veut('course')) {
     console.log('--- À plusieurs : la course chez un ami ; son réseau tombe, puis il s’en va');
-    const { A, relais, p, voit, mots, moi, fin } = await salle(), L = { jeu: 'chrono', carte: 'barnabe', vehicule: 'sanglier', parcours: 'speciale-barnabe', heure: 11 }; let r, x;
-    const papi = await A.ami({ role: 'h', nom: 'Papi', vehicule: 'tarasque', couleur: '#e0a020', reglages: { carte: 'barnabe', heure: 11, meteo: 'beau', jeu: 'course', parcours: 'speciale-barnabe', depart: '' } });
-    await p.evaluate(([u, c]) => B.salon(u, null, c), [relais.url, papi.E.code]); await papi.terrain('barnabe');
-    /* chez lui : il donne le départ, ma partie s’ouvre ; lui sur sa case, dès qu’elle est prête. ensuite() : juste avant qu’il prenne place */
-    const ouvre = async () => { await A.jusque(() => papi.E.joueurs.length === 2 && papi.E.joueurs.every(j => j.pret || j.moi), 30); const n = papi.E.sortie + 1; papi.E.partir(); await voit(n => B.E.sortie === n, 30, n); const e = await p.evaluate(l => B.lancer({ libre: l, ensemble: true, avec: ['tarasque'] }), L); await p.evaluate(() => B.ecoute()); return e === null && await voit(() => B.jeu().phase === 'route' && !B.jeu().fige, 60); };
-    const podium = () => p.evaluate(() => B.textes('.qj-podium').join());
-    x = await ouvre(); r = await p.evaluate(() => { const c = B.jeu().ens.cases[0]; return [c.x, c.z, c.cap, B.jeu().M.passages.length]; }); papi.poser(r[0], r[1], r[2]).fait('arret').tourne(); papi.E.place(r[3], papi.E.sortie); const portes = r[3];
+    const L = { jeu: 'chrono', carte: 'barnabe', vehicule: 'sanglier', parcours: 'speciale-barnabe', heure: 11 }, HOTE = { role: 'h', nom: 'Papi', vehicule: 'tarasque', couleur: '#e0a020', reglages: { carte: 'barnabe', heure: 11, meteo: 'beau', jeu: 'course', parcours: 'speciale-barnabe', depart: '' } };
+    /* chez lui : il donne le départ, ma partie s’ouvre ; lui sur sa case, dès qu’elle est prête */
+    const chez = async s => {
+      const papi = await s.A.ami(HOTE); await s.p.evaluate(([u, c]) => B.salon(u, null, c), [s.relais.url, papi.E.code]); await papi.terrain('barnabe'); await s.A.jusque(() => papi.E.joueurs.length === 2 && papi.E.joueurs.every(j => j.pret || j.moi), 30); papi.E.partir(); await s.voit(() => B.E.sortie === 1, 30);
+      const e = await s.p.evaluate(l => B.lancer({ libre: l, ensemble: true, avec: ['tarasque'] }), L); await s.p.evaluate(() => B.ecoute()); const x = e === null && await s.voit(() => B.jeu().phase === 'route' && !B.jeu().fige, 60), c = await s.p.evaluate(() => { const c = B.jeu().ens.cases[0]; return [c.x, c.z, c.cap, B.jeu().M.passages.length]; });
+      papi.poser(c[0], c[1], c[2]).fait('arret').tourne(); papi.E.place(c[3], papi.E.sortie); return { papi, x, portes: c[3], podium: () => s.p.evaluate(() => B.textes('.qj-podium').join()) };
+    };
+    const s = await salle(), { A, p, voit, mots, moi, fin } = s, c = await chez(s), { papi, portes, podium } = c; let r, x = c.x;
     check('sur la grille avec Papi : le feu passe au vert pour nous deux', x && await voit(() => B.jeu().ens.etat().go, 40) && papi.E.depart === await p.evaluate(() => B.E.depart), [await moi(), await mots()]);
     /* « Pause » en plein élan : la machine freine, et court encore quelques mètres. La porte qu’elle y franchit compte */
     x = await p.evaluate(() => B.pauseSur(1)) && await voit(() => Math.abs(B.jeu().moi.v.vitesse) < 0.3, 20); r = await p.evaluate(() => { const P = B.jeu(), M = P.M; return Object.assign({ halte: P.halte, passage: M.passage, penalites: M.penalites, temps: M.temps }, B.pause); }); await p.waitForTimeout(500);
@@ -406,6 +444,11 @@ function consignes() {
     x = await voit(() => { const e = B.jeu().ens.etat(); return e.seul && e.go && !e.retenu && B.mots.some(m => /la piste est à vous$/.test(m)); }, 30); await p.evaluate(n => B.pauseSur(n), portes); r = [x, await voit(() => B.jeu().phase === 'podium' && !!document.querySelector('#sim-plein .qj-podium'), 40), await podium()];
     check('il ferme la sortie avant le feu : la piste est à moi, le chronomètre part quand même, et mon arrivée est au podium', r[0] && r[1] && /Parcours bouclé/.test(r[2]) && /Revenir/.test(r[2]) && !/Personne|J’en suis|On remet/.test(r[2]), { r, mots: await mots() });
     await fin();
+    /* une autre sortie, qu’il referme en pleine course : de lui, plus rien n’est sûr. Il quitte la liste, sans rang ni porte figés, et le podium ne le dit pas « en piste » */
+    const t = await salle(), d = await chez(t); r = [await t.voit(() => { const e = B.jeu().ens.etat(); return e.go && /Papi/.test(e.liste.join()); }, 40)]; d.papi.part(); r.push(await t.voit(() => B.jeu().ens.etat().seul, 30)); await t.p.waitForTimeout(600); r.push(await t.p.evaluate(() => B.jeu().ens.etat().liste));
+    await t.p.evaluate(n => B.pauseSur(n), d.portes); r.push(await t.voit(() => B.jeu().phase === 'podium' && !!document.querySelector('#sim-plein .qj-podium'), 40), await d.podium());
+    check('il ferme la sortie en pleine course : il quitte la liste, et le podium ne le dit pas en piste', r[0] && r[1] && !r[2].length && r[3] && /Parcours bouclé/.test(r[4]) && !/en piste/.test(r[4]), r);
+    await t.fin();
   }
 
   /* le menu, le salon et la partie s’accordent : c’est ici que l’on verrait qu’ils ne se comprennent plus. Le téléphone est tenu debout, le jeu se couche tout seul */
@@ -414,7 +457,7 @@ function consignes() {
     const { A, relais, p, voit, fin } = await salle(); let x;
     await p.addInitScript(u => { const S = window.WebSocket; window.WebSocket = class extends S { constructor(v, q) { if (String(v).indexOf(u) !== 0) { window.INTERDIT = String(v); throw new Error('relais interdit pendant les essais : ' + v); } super(v, q); } }; }, relais.url);
     await p.evaluate(u => { localStorage.setItem('gg-relais', u); localStorage.setItem('gg-quad', JSON.stringify({ reglages: { commande: 'doigt', qualite: 'eco' } })); localStorage.setItem('gg-profil', JSON.stringify({ nom: 'Papa', av: 0, teinte: 0 })); }, relais.url); await p.setViewportSize({ width: 390, height: 844 });
-    const entre = async (suite, s) => { await p.goto(URL + suite); await p.waitForSelector(s, { state: 'attached' }); await p.evaluate(banc); }, touche = async s => { await p.evaluate(() => { const V = GG.byId.quad._V; if (V) { V.quand = 0; V.touche = null; } }); await p.click(s); };
+    const entre = async (suite, s) => { await p.goto(URL + suite); await p.waitForSelector(s, { state: 'attached' }); await p.evaluate(banc); }, touche = async s => { await p.waitForSelector(s); await p.evaluate(() => { const V = GG.byId.quad._V; if (V) { V.quand = 0; V.touche = null; } }); await p.click(s); };
     const lit = (m, s) => voit(([m, s]) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/\s+/g, ' ')); }, 120, [m, s]), texte = s => p.evaluate(s => { const e = document.querySelector(s); return e && e.innerText.replace(/\s+/g, ' ').slice(0, 300); }, s);
     const ouverte = () => voit(() => { const P = B.jeu(); return !!P && P.phase === 'route' && !P.fige && !!P.ens; }, 400), etat = () => p.evaluate(() => { const P = B.jeu(); return P && [P.phase, P.halte, P.ens && P.ens.etat()]; }), libre = () => p.evaluate(() => window.INTERDIT || '');
     const pres = async a => { const e = await p.evaluate(() => { const v = B.jeu().moi.v; return [v.x, v.z]; }), c = a.S.pistePres(e[0], e[1], 80, {}), q = a.S.surPiste(c.piste, c.s + 11, {}); a.poser(q.x, q.z, q.cap).fait('arret').tourne().entre(); }, vu = n => voit(n => { const a = B.ami(n); return !!a && a.visible && a.present > 0.95 && a.distance < 20; }, 40, n);

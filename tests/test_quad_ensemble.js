@@ -498,6 +498,27 @@ if (require.main === module) {
     });
   });
 
+  /* ---------------------------------------------------------------- 7 bis. la zone, et le réseau qui tombe quarante secondes : personne n’y perd son passage */
+  partie('coupures', 'Au trial, une coupure de réseau', async () => {
+    await sortie([{}, {}, {}], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
+      const [a, b, c] = T, chrono = (t, d) => Math.round((t.E.heure() - d) / 10) / 100, ligne = (t, id) => t.E.classement.filter((x) => x.id === id)[0], etats = () => T.map((t) => (t.E.tour ? t.E.tour.id : 'fini') + ' : ' + ['h', 'j1', 'j2'].map((id) => { const x = ligne(t, id); return x.etat + (x.etat === 'arrive' ? ' ' + f1(x.temps) : ' ' + x.portes); }).join(', ')), pareil = () => new Set(etats()).size === 1;
+      T.slice(1).forEach((t) => t.E.pret(true, 1)); await passer(500); await dehors(T, 3); await attendre(() => a.E.depart !== null, 3000); rouler(T); T.forEach((t) => { t.arrete = true; }); await passer(5000);
+      const part = async (t) => { const d = t.E.heure(); t.arrete = false; await passer(5000); t.E.dire('porte', 1); await passer(3000); t.E.dire('porte', 2); await passer(700); return d; }, finit = async (t, d) => { t.E.dire('porte', 3); await passer(500); const x = chrono(t, d); t.E.dire('arrivee', { temps: x, penalites: 0 }); t.arrete = true; await passer(1200); t.E.suivant(); return x; };
+      /* l’hôte roule, son réseau tombe, il finit seul : il n’entend plus personne, il ne doit pas en conclure qu’il n’y a plus personne à appeler */
+      let d = await part(a), x; a.couper(); await passer(9000); x = await finit(a, d); await passer(25000); a.retablir(); await passer(9000);
+      check('l’hôte finit son passage sans réseau : au retour, son temps compte et les autres ont encore leur tour', pareil() && a.E.tour && a.E.tour.id === 'j1' && ligne(b, 'h').temps === x && ligne(b, 'j1').etat === 'roule' && ligne(b, 'j2').etat === 'roule', etats()[0]);
+      /* un ami roule, et c’est l’hôte qui n’a plus de réseau */
+      d = await part(b); a.couper(); await passer(40000); a.retablir(); await passer(9000);
+      check('l’hôte perd le réseau quarante secondes pendant qu’un ami roule : l’ami garde son tour', pareil() && a.E.tour && a.E.tour.id === 'j1' && ligne(a, 'j1').etat === 'roule' && ligne(a, 'j1').portes === 2, etats()[0]);
+      a.couper(); await passer(3000); x = await finit(b, d); await passer(12000); a.retablir(); const t0 = temps, k = await attendre(() => T.every((t) => t.E.tour && t.E.tour.id === 'j2'), 30000);
+      check('… et s’il finit pendant une autre coupure de l’hôte, son temps compte, puis c’est au suivant', k >= 0 && k < 20000 && pareil() && ligne(a, 'j1').etat === 'arrive' && ligne(a, 'j1').temps === x, f1((temps - t0) / 1000) + ' s après le retour ; ' + etats()[0]);
+      /* celui qui roule n’a plus de réseau, et finit seul */
+      d = await part(c); c.couper(); await passer(8000); x = await finit(c, d); await passer(28000); check('celui qui roule perd le réseau : on ne l’attend pas sans fin', a.E.tour === null && ligne(a, 'j2').etat === 'abandon', etats()[0]);
+      c.retablir(); await passer(9000); check('… mais il a fini son passage : à son retour, son arrivée compte, la même sur tous les téléphones', pareil() && ligne(a, 'j2').etat === 'arrive' && ligne(a, 'j2').temps === x, etats()[0]);
+      check('… et personne n’a l’arrivée d’un autre', ['h', 'j1', 'j2'].every((id) => a.entendu('arrivee', id).length === 1));
+    });
+  });
+
   /* ---------------------------------------------------------------- 8. la balade : on arrive et l’on repart quand on veut */
   partie('balade', 'La balade, coupures comprises', async () => {
     await sortie([{}, { decalage: 4 * 60000 }, { decalage: -9 * 60000 }], { jeu: 'balade' }, async (T, code) => {
