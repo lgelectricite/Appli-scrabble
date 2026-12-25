@@ -21,20 +21,21 @@ Dans la branche et essayé : conduite tout-terrain (4 roues motrices, blocages, 
 menu, quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque), « Rouler ensemble » jusqu’à six (salon, réseau, partie en 3D).
 
 ### Ce qui reste, dans l’ordre conseillé
-L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a pris la main à 19 h (heure de Greenwich, comme partout ici) et tient la branche. Ce qui n’est pas fini est dans `en-cours/`, en retouches à appliquer sur les fichiers du dépôt (`git apply`).
-**Fait depuis** : les matières compressées sont lues par le jeu et les paquets de haute finesse sont dans `data/quad/` (90,7 Mo en tout) ; les machines de la seconde passe (Grillon, Sauterelle, Tarasque) roulent dans le jeu ; **on roule ensemble en 3D, de deux à six** (balade, course, trial à tour de rôle, treuil entre amis), joué par une famille simulée et sur un réseau hostile, jamais encore sur de vrais téléphones.
+L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a pris la main à 19 h (heure de Greenwich, comme partout ici) et tient la branche. Tout ce qu’elle avait laissé en retouches (`en-cours/`) est posé dans le dépôt.
+**Fait depuis** : les matières compressées sont lues par le jeu et les paquets de haute finesse sont dans `data/quad/` (92,2 Mo en tout) ; les machines de la seconde passe (Grillon, Sauterelle, Tarasque) roulent dans le jeu ; **on roule ensemble en 3D, de deux à six** (balade, course, trial à tour de rôle, treuil entre amis), joué par une famille simulée et sur un réseau hostile, jamais encore sur de vrais téléphones.
 **Fait aussi** : de vraies pistes (deux bandes tassées, un dos de pierres ou d’herbe, des bords mordus), la boue qui colle, l’eau et ses flaques, la poussière ; la roue tient dans la vase sans trembler ; toutes les consignes tiennent à 14 px sur le plus petit iPhone.
+**La haute finesse est à l’image** : le sol porte la photo à 20 cm et le relief à 50 cm (`js/sim/quad-photo.js`), les parois montrent une vraie roche photographiée, de près comme de loin. 131 à 133 Mo de textures en normale, 293 000 triangles et 98 appels au pire sur 132 km de pistes. Un paquet arrivé pendant une sortie sert au départ suivant.
+**Relecture « vrai iPhone »** : 37 points vérifiés un à un, tous traités sauf trois retouches de dessin des machines (en chantier). Un essai relie chaque nuanceur avec les limites d’un iPhone (seize images, 1 024 vecteurs), que le navigateur d’essai ne connaît pas.
 **Réglé** : l’Estérel « trop lourd » (384 500 triangles) était une erreur de l’essai, qui additionnait des totaux déjà cumulés d’une passe à l’autre. Vrai compte, forêt entièrement plantée, sur les 50,8 km de pistes : 334 000 au pire, 232 000 en moyenne, 104 appels.
 **Réglé** : les missions, remesurées sur le relief définitif. Sans le geste qu’elle apprend, une leçon ne passe plus ; couper la course ou garder le pouce collé aux gaz ne rapporte plus rien ; les temps d’or sont ceux d’un bon joueur simulé, plus 8 %. La retouche des voies étroites (« moins de tonneaux ») est abandonnée : sur 993 km de conduite, elle ne change rien de mesurable.
-**En chantier dans cette session** (rien à reprendre ailleurs) : 3 et 6.
+**En chantier dans cette session** (rien à reprendre ailleurs) : les images du menu ; le dessin des machines dans le jeu (reflets, vitres, harnais, pose du pilote) ; le pays prolongé au-delà du bord de la carte ; puis une relecture à l’œil neuf.
 
 | Ordre | Sujet | Où ça en est | À prendre |
 |---|---|---|---|
 | 1 | **Vrai iPhone** | jamais essayé : fluidité, chaleur, mémoire, inclinaison, son. Le propriétaire a eu un lien d’essai, sans réponse à ce jour | réglage « Compteur d’images » |
-| 3 | **Haute finesse à l’image** | matières compressées, pistes, boue et eau : fait. Restent la photo aérienne à 20 cm et le relief à 50 cm dans l’image du sol, puis les parois de roche vues de loin | `ateliers/quad-finesse-image.txt`, cahier § 3.4 |
-| 5 | Photo de l’Estérel | celles de Barnabé et de l’Estéron sont en seconde passe ; l’Estérel est resté à la première | `en-cours/photo-hd.diff` |
-| 6 | Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko chacune, prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
+| 2 | Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko chacune, prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
 
+**Photo de l’Estérel** : elle est restée à la première passe, et c’est voulu. Regardée de près, elle est propre ; la seconde n’y effacerait que quelques traces de voitures et de motifs répétés, au prix de plusieurs heures de calcul et de tous les relevés de l’IGN à retélécharger. L’outil (`outils/quad/photo_hd.py`) est celui de la seconde passe.
 **Paquets de haute finesse** : ils sont dans `data/quad/` et dans la table ; le menu propose de les télécharger, carte par carte. Le dossier `docs/quad-suite/` peut être effacé à la fin du chantier.
 
 `RESTES.md` donne le détail par fichier, `revue-iphone/` les 72 points d’une relecture « vrai iPhone » (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données à chaque atelier.
