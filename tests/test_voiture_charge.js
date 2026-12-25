@@ -238,6 +238,22 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   verifie(n === 'voitures/circulation-peau.webp,voitures/circulation.bin,voitures/pitchoun.bin' && x.absents.join() === 'voitures/pitchoun-poste.bin', 'voitures : la sienne et la circulation d’abord ; un poste qui manque est signalé, pas bloquant');
   verifie((await x.lire('pitchoun.bin', 'bin')).byteLength === 4 && (await C.etat()).voitures.nacre === false, 'lire(« pitchoun.bin ») la trouve dans voitures/');
 
+  /* une voiture refaite : son ancien poste sert tant que le nouveau n’est pas arrivé. Sans lui et sans réseau, on roulerait dans une caisse vide */
+  neuf();
+  var v5 = JSON.parse(JSON.stringify(IDX)), PP = 'voitures/pitchoun-poste.bin', PB = 'voitures/bastidon-poste.bin';
+  [PP, PB].forEach(function (c) { net.change['data/corniche/' + c] = Buffer.from('celui d’hier, ' + c); v5.fichiers[c] = net.change['data/corniche/' + c].length; });
+  net.change['data/corniche/corniche.json'] = Buffer.from(JSON.stringify(v5));
+  await C.jeu({ mission: CLES }); await C.jeu({ mission: CLES, voiture: 'bastidon' });
+  function poste(d2, c) { return d2.lire(c, 'bin').then(function (o) { return o.byteLength; }, function (z) { return z && z.code; }); }
+  function hier(c) { return noms().indexOf(c + '?v=' + v5.version + '-' + v5.fichiers[c]) >= 0; }
+  relance(); net.change = {}; d = (await C.jeu({ mission: CLES })).corniche; await jusqua(function () { return !hier(PP); });      // la table d’aujourd’hui, avec du réseau, au volant de la Pitchoun
+  net.enLigne = false;
+  verifie(await poste(d, PP) === IDX.fichiers[PP] && !hier(PP), 'une voiture refaite arrive : l’ancienne s’en va');
+  verifie(await poste(d, PB) === v5.fichiers[PB], 'une autre n’est pas encore arrivée, et plus de réseau : l’ancienne sert toujours', String(await poste(d, PB)));
+  relance(); net.enLigne = false; d = (await C.jeu({ mission: CLES, voiture: 'bastidon' })).corniche; n = await poste(d, PB); net.enLigne = true; net.coupeApres = -1; x = await poste(d, PB);
+  verifie(n === v5.fichiers[PB] && x === n, 'même en rouvrant l’appli, ou si le réseau coupe en chemin', n + ', ' + x);
+  relance(); d = (await C.jeu({ mission: CLES, voiture: 'bastidon' })).corniche; verifie(await poste(d, PB) === IDX.fichiers[PB], 'le réseau revient : on a la nouvelle');
+
   /* l’avion et la voiture se partagent le décor, sur le téléphone comme en mémoire */
   neuf(); await charge.garder('avion'); x = await C.poids({ mission: CLES }); verifie(x.socle.manquants === 0 && x.manquants < 6 * MO, 'qui a déjà volé ne reprend que Corniche', mo(x.manquants));
   x = await charge.jeu('voiture'); verifie(await charge.jeu('voiture') === x, 'une seconde partie ne redéplie rien'); await charge.jeu('avion'); verifie(await charge.jeu('voiture') !== x, 'l’autre jeu a pris la place : un seul décor déplié en mémoire');

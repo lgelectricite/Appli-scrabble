@@ -439,12 +439,43 @@ function matieres(qualite) {
     return { mo: mx.octets() / 1e6, fermees: fermees, images: MX.NOMS.length * 2, envois: envois, toiles: toiles.filter(function (c) { return c.width || c.height; }).length, niveaux: Object.keys(etats).every(function (k) { return etats[k][2] === Math.log(etats[k][0]) / Math.LN2 + 1; }) };
   });
 }
+/* La vraie pièce, arrêtée au plus dense de Monaco, sur une réserve factice qui compte. Pleine, elle rend et réécrit sans fin les mêmes morceaux : le jeu attend la carte graphique presque à chaque image */
+function arret(qualite, x, z, rayon) {
+  function rien() {}
+  var ecrits = 0, unis = new Proxy({}, { get: function (o, k) { if (!o[k]) { o[k] = { value: new THREE.Vector4(0, 0, 0, 1) }; o[k].value.r = o[k].value.g = o[k].value.b = 0; } return o[k]; } });
+  var pinceau = new Proxy(rien, { get: function () { return pinceau; }, apply: function () { return pinceau; }, set: function () { return true; } });
+  var mx = { nuanceur: function () { return new THREE.ShaderMaterial(); }, maj: rien, tunnel: rien, octets: function () { return 0; }, uniformes: unis, eau: {}, tableau: function () { return { tex: { dispose: rien }, octets: 0, envoyer: rien, detruire: rien }; },
+    reserve: function (p) { var R2 = { attributs: {}, indices: new THREE.BufferAttribute(new Uint32Array(3), 1), octets: 0, ecrire: function () { ecrits++; }, indicer: rien }, k; for (k in p.attributs) R2.attributs[k] = new THREE.BufferAttribute(new Float32Array(4), 4); return R2; } };
+  var renderer = { getContext: function () { return new Proxy({}, { get: function (o, k) { return typeof k === 'string' && k !== k.toUpperCase() ? rien : k; } }); }, capabilities: { getMaxAnisotropy: function () { return 4; } }, info: { render: { frame: 0 } }, properties: { get: function () { return {}; } }, state: { bindTexture: rien } };
+  globalThis.document = { createElement: function () { return { width: 0, height: 0, getContext: function () { return pinceau; } }; } };
+  return Promise.resolve(P.creer({ THREE: THREE, route: r, renderer: renderer, scene: new THREE.Scene(), monde: { uniformes: unis, glsl: {}, hauteur: function () { return 0; } }, qualite: qualite, matieres: mx, image: function () { return Promise.reject(new Error('pas de photo ici')); } })).then(function (p) {
+    delete globalThis.document;
+    var cam = new THREE.PerspectiveCamera(60, 844 / 390, 0.2, 6000), lu = r.nouveau(), i;
+    Object.keys(S).forEach(function (c) { p.poser(c, S[c]); });
+    r.proche(x, z, 1e3, lu, { t: -1, i: 0 }); cam.position.set(x, lu.y + 1.4, z);
+    return p.preparer(x, z, lu.y).then(function () {
+      for (i = 0; i < 120; i++) p.maj(1 / 60, cam, lu, 0);
+      ecrits = 0; for (i = 0; i < 240; i++) p.maj(1 / 60, cam, lu, 0);
+      var e = p.stats(), absentes = p.interne.manque(x, z, rayon) % 100;            // les tuiles du sol comptent par cent
+      p.detruire();
+      return { ecrits: ecrits, absentes: absentes, dit: qualite + ' : ' + e.sommets + ' sommets sur ' + e.reserve[0] + ', ' + ecrits + ' écritures en 4 s, ' + absentes + ' routes absentes à moins de ' + rayon + ' m' };
+    });
+  });
+}
 Promise.all([]).then(function () { return matieres('normale'); }).then(function (n) {
   return matieres('eco').then(function (e) { return matieres('haute').then(function (h) {
     verifie(n.mo < 21.5 && e.mo < 9 && h.mo < 34, 'poids des matières tenu', [e.mo, n.mo, h.mo].map(function (x) { return rond(x, 1); }).join(' / ') + ' Mo en eco, normale, haute');
     verifie([n, e, h].every(function (q) { return q.fermees === q.images && !q.toiles && q.niveaux; }), 'chaque image est refermée, chaque toile rendue, jusqu’au dernier niveau de réduction', n.fermees + ' images sur ' + n.images);
   }); });
 }).catch(function (e) { verifie(false, 'matières', e && e.stack); }).then(function () {
+  console.log('--- Place en mémoire, au plus dense de Monaco');
+  return arret('normale', 17258, -9394, 1350);
+}).then(function (n) {
+  return arret('haute', 17157, -9338, 1350).then(function (h) { return arret('eco', 17404, -9550, 700).then(function (e) {
+    verifie(!n.ecrits && !n.absentes && !h.ecrits && !h.absentes, 'à l’arrêt, tout ce qui se voit tient dans la réserve : plus rien à réécrire', n.dit + ' ; ' + h.dit);
+    verifie(!e.ecrits && !e.absentes, 'en « eco », seules les routes du lointain manquent', e.dit);
+  }); });
+}).catch(function (e) { verifie(false, 'réserve de sommets', e && e.stack); }).then(function () {
   console.log('\n' + ok + ' contrôles réussis, ' + rates.length + ' ratés, ' + rond((Date.now() - T0) / 1000, 1) + ' s');
   if (rates.length) { console.log('RATÉS : ' + rates.join(' ; ')); process.exit(1); }
 });

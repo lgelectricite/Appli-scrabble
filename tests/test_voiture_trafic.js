@@ -177,6 +177,12 @@ partie('feux', function () {
   verifie(vus.vert && vus.orange && vus.rouge, 'les trois couleurs passent');
   verifie(deux === 0, 'jamais deux axes ouverts en même temps', G.feux.length + ' carrefours à feux');
   verifie(faux / essais < 0.1, 'le poteau planté au bord de la rue montre la bonne couleur', faux + ' écarts sur ' + essais);
+  /* la traversée de Monaco : à la sortie du tunnel et boulevard du Jardin exotique, une petite rue rejoint la grande. Le vert long reste à la grande, sinon on y attend une demi-minute */
+  var I = r.itineraire('monaco', null, null, 1), miens = [], courts;
+  I.codes.forEach(function (code, j) { if (G.feux.some(function (m) { return m.arrivees.some(function (a) { return a.code === code && a.axe < 2; }); })) miens.push({ code: code, noeud: r.fin(code), q: Math.round(I.bornes[j + 1]), vert: 0 }); });
+  for (t = 0; t < 32; t += 0.25) { c.maj(0.25, null, null); miens.forEach(function (F) { if (c.feu(F.noeud, F.code) === 'vert') F.vert += 0.25; }); }      // un cycle entier
+  courts = miens.filter(function (F) { return F.vert < 12; });
+  verifie(miens.length > 2 && courts.length <= 1, 'en traversant Monaco, on a le vert long à tous les feux sauf un', miens.map(function (F) { return F.q + ' m : ' + F.vert + ' s'; }).join(', '));
   /* personne ne passe la ligne au rouge */
   var L = r.lieu('port-nice'), passe = 0, brule = 0, k, V, M, d, reste = {}, dt = 1 / 20;
   c = Trafic.creer({ route: r, graine: 6, densite: 1, pietons: 0, cyclistes: 0, heure: 18 });

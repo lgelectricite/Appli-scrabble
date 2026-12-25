@@ -285,6 +285,9 @@ function installe(source) {
   net.coupe = true; net.n = 0;
   await VOITURE({ reglages: { vue: 'conducteur' } }); await choisis('cles'); await demarre(); await phase('route'); n = await couleurs(); s = await etat();
   check('la mission repart sans rien demander au réseau (' + n + ' teintes)', s.mission === 'cles' && n > 60 && net.n === 0, [s.mission, n, net.n]);
+  /* un habitacle qui n’est jamais arrivé sur ce téléphone : on regarde du capot, pas depuis une caisse vide */
+  s = await p.evaluate(() => { const t = GG.sim.test, j = t.jeu(), poste = j.a.poste, l = [t.camera()]; j.a.poste = null; l.push(t.camera('conducteur'), j.K.suivante(), j.K.suivante(), j.K.suivante()); j.a.poste = poste; l.push(t.camera('conducteur')); return l; });
+  check('sans habitacle, la vue « Au volant » laisse la place au capot', s.join() === 'conducteur,capot,proche,large,capot,conducteur', s);
   await quitte(); net.coupe = false;
 
   /* ---------- la place gardée ---------- */
@@ -320,7 +323,7 @@ function installe(source) {
   await avance(170); await dessine(true); await p.waitForSelector('.vj-fin .vj-prix'); await attends(1500); await image('prix');
   s = await p.evaluate(() => { const b = document.querySelector('.vj-prix').getBoundingClientRect(), f = document.querySelector('.vj-fin').getBoundingClientRect(); return { texte: document.querySelector('.vj-prix span').textContent, vu: b.top >= Math.max(0, f.top) && b.bottom <= Math.min(innerHeight, f.bottom) }; }); l = l.concat(await lisible());
   check('le chapitre est plein : l’autocollant gagné se dit au bilan', /^Toutes les étoiles du chapitre/.test(s.texte) && s.vu, s);
-  await p.locator('.vj-prix [data-a="garage"]').click(); await ferme(); await p.waitForSelector('.co-garage'); s = await p.evaluate(() => [...document.querySelectorAll('[data-a="collant"]')].filter(b => !b.hasAttribute('aria-disabled')).map(b => b.dataset.v)); check('… et se choisit au garage', s.join() === ',sensations', s); await attends(700); await image('garage');
+  await p.locator('.vj-prix [data-a="garage"]').click(); await ferme(); await p.waitForSelector('.co-garage'); s = await p.evaluate(() => { const c = document.querySelector('.co-collants').getBoundingClientRect(); return { gagnes: [...document.querySelectorAll('[data-a="collant"]')].filter(b => !b.hasAttribute('aria-disabled')).map(b => b.dataset.v), vu: c.top >= 0 && c.bottom <= innerHeight, haut: c.top, bas: c.bottom, ecran: innerHeight }; }); check('… et se choisit au garage, ouvert sur les autocollants', s.gagnes.join() === ',sensations' && s.vu, s); await attends(700); await image('garage');
   /* boîte manuelle, de nuit : quatre boutons en haut, deux palettes contre la pédale, et la bulle du frein */
   await VOITURE({ reglages: { niveau: 'normal', boite: 'manuelle' } }); await choisis('lune'); await demarre(); await phase('route'); await dessine(false);
   l = l.concat(await tenues('voix, bulle, palettes')); await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('message, bulle, palettes'), await tenues('postale, palettes')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
