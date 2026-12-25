@@ -18,10 +18,10 @@
  *   joueur  = les mêmes ordres, tels que la main les donne (abs, asr, esp, boite et calage n'y sont pas lus)
  *   reglages = {niveau 'assiste'|'normal'|'realiste', autoGaz, boite 'auto'|'manuelle', guide 0..1, parcours P|null, limite (respecter la vitesse permise),
  *              eco (autoGaz économe : on laisse filer, un filet de gaz seulement quand la voiture s'essouffle),
- *              devant {distance, vitesse, genre 'pieton'|'cycliste'|'auto' ou personne:true}|null, vitesse (m/s, plafond d'autoGaz), decale (m, à droite de la
- *              voie), aides {abs, asr, esp : false pour débrayer}, embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche
- *              arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle ou de croiser quelqu'un de près),
- *              croise (quelqu'un arrive en face, de près : le guide reprend sa ligne plus vite)}
+ *              devant {distance, vitesse, genre 'pieton'|'cycliste'|'auto' ou personne:true ; 'virage' : personne, mais une vitesse à ne pas dépasser ; bord : de combien il mord
+ *              sur la trajectoire, en mètres}|null, vitesse (m/s, plafond d'autoGaz), decale (m, à droite de la voie), aides {abs, asr, esp : false pour débrayer},
+ *              embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle ou de
+ *              croiser quelqu'un de près), croise (quelqu'un arrive en face, de près : le guide reprend sa ligne plus vite)}
  *   milieu  = {sol(x, z, y, s, k) → s, contacts(x, z, y, rayon, liste) → n, mouille 0..1, vent(x, y, z, t, s), t,
  *              Un segment de contacts() qui porte leger > 0 (kg), objet (nom) et sorte cède au choc : événement {t:'renverse', objet, sorte, x, y, z, vx, vz,
  *              force} ; au jeu de le coucher à l'écran et d'appeler GG.sim.route : r.renverser(objet).
@@ -230,7 +230,7 @@
       alat: 0, along: 0, derive: 0, roues: [],
       route: { t: -1, u: 0, d: 0, noeud: -1, tunnel: 0 }, surRoute: true, distance: 0, carburant: 1, energie: 0, conso: 0, frein: { usure: 0 },
       frotte: 0, enLair: 0, dommages: { av: 0, ar: 0, g: 0, d: 0, total: 0, chocs: 0, direction: 0 },
-      aides: { abs: false, asr: false, esp: false, urgence: false, conseil: 0, ralentit: false, guide: 0, marche: 1 },
+      aides: { abs: false, asr: false, esp: false, urgence: false, conseil: 0, ralentit: false, guide: 0, marche: 1, assiste: false },
       effets: { moteur: 1, freins: 1, freinMain: 1, direction: 1, pneus: [1, 1, 1, 1], charge: 0 },
       evenements: []
     };
@@ -253,7 +253,7 @@
       o: { direction: 0, gaz: 0, freins: 0, freinMain: 0, embrayage: 0, arriere: false, auto: true, abs: false, asr: false, esp: false, calage: false }
     };
     A = {
-      t: 0, d: 0, enSecours: false, marche: 1, tFrein: 0, neuf: false, k: {}, q: -1, P: null, s: solVide(), s2: solVide(), secours: 0, gazI: 0, tenue: false, vPrec: 0,
+      t: 0, d: 0, enSecours: false, tDanger: 0, bute: 0, marche: 1, tFrein: 0, neuf: false, k: {}, q: -1, P: null, s: solVide(), s2: solVide(), secours: 0, gazI: 0, tenue: false, vPrec: 0,
       o: { direction: 0, gaz: 0, freins: 0, freinMain: 0, monter: false, descendre: false, arriere: false, embrayage: 0, boite: 'auto', abs: true, asr: true, esp: true, calage: false }
     };
     for (i = 0; i < 4; i++) {
@@ -846,7 +846,7 @@
         if (!Gt) w = 0;
         else if (passe && S.tBoite < 0.4 * F.boite.duree) w = 1 - lisse(0, 0.25, S.tBoite / F.boite.duree);
         else if (O.calage) w = 1 - lisse(0.25, 0.75, O.embrayage);
-        else if (!marche) w = S.rapport !== 0 && abs(vav) > 2 ? 1 : 0;                                   /* moteur coupé en roulant : il freine */
+        else if (!marche) w = v.carburant > 0 && S.rapport !== 0 && abs(vav) > 2 ? 1 : 0;                /* moteur coupé en roulant : il freine ; réservoir vide, on débraye, et l'on finit en roue libre */
         else {
           w = wc * Gt * TR;
           x = Mo.ralenti * 1.10 + O.gaz * 0.16 * Mo.maxi;
@@ -937,7 +937,7 @@
    */
 
   function murs(v, S, K) {
-    var M = S.M, tours, k, o, i, fait, fx, fz, dx, dz, l, cx, cz, x, z, d, s, nx, nz, j, u, w, e, qx, qz, uni;
+    var M = S.M, tours, k, o, i, fait, fx, fz, dx, dz, l, cx, cz, x, z, d, s, nx, nz, j, u, w, e, qx, qz, uni, x0 = S.gx, z0 = S.gz, n = 0, ax = 0, az = 0, pince = false;
     /* axes horizontaux de la voiture */
     fx = -tourneX(S, 0, 0, 1); fz = -tourneZ(S, 0, 0, 1); l = sqrt(fx * fx + fz * fz);
     if (l < 0.3) return;                                                      /* debout sur le nez : le sol s'en occupe */
@@ -962,6 +962,7 @@
         }
         if (u > 0) {
           if (S.Mleger[k] > 0) { if (couche(v, S, k, w / u, qx / u, nx, nz)) continue; }
+          if (n++) pince = pince || ax * nx + az * nz < 0; else { ax = nx; az = nz; }
           if (heurte(v, S, K, w / u, qx / u, nx, nz, e, M[o + 7], S.Mtype[k], null)) fait = true;
         }
         /* les bouts entrés dans la voiture : coin de maison, bout de muret, poteau */
@@ -979,10 +980,16 @@
           if (!uni || -(dx * nx + dz * nz) > 0.35) if (K.demi - w < e) { e = K.demi - w; if (!uni) { qx = -dx; qz = -dz; } }
           if (e > 0.8) continue;
           if (S.Mleger[k] > 0 && couche(v, S, k, x + cx - S.gx, z + cz - S.gz, qx, qz)) break;
+          if (n++) pince = pince || ax * qx + az * qz < 0; else { ax = qx; az = qz; }
           if (heurte(v, S, K, x + cx - S.gx, z + cz - S.gz, qx, qz, e, M[o + 7], S.Mtype[k], null)) fait = true;
         }
       }
       if (!fait) break;
+    }
+    /* prise en coin entre deux glissières qui se rejoignent, chacune la renvoie vers l'autre : ce que les murs viennent de reculer est de l'élan perdu, elle n'avance plus */
+    if (pince) {
+      x = S.gx - x0; z = S.gz - z0; l = sqrt(x * x + z * z); d = l > 1e-6 ? (S.vx * x + S.vz * z) / l : 0;
+      if (d < 0) { d = max(d, -l / H) / l; S.vx -= d * x; S.vz -= d * z; }
     }
   }
 
@@ -1153,7 +1160,7 @@
     var P = r.parcours || null, auto = r.boite !== 'manuelle' || assiste, dir = borne(nb(j.direction, 0), -1, 1), jg = part(j.gaz), jf = part(j.freins), jm = part(j.freinMain), adh = S.adh, D = r.devant || null, ad = r.aides || VIDE, info = v.aides;
     var gaz, freins, s = null, q = 0, vc = 1e3, a, b, c, d, e;
 
-    info.urgence = false; info.ralentit = false; info.guide = 0; info.conseil = 0;
+    info.urgence = false; info.ralentit = false; info.guide = 0; info.conseil = 0; info.assiste = assiste;
 
     /* ---- marche avant, marche arrière : à l'arrêt, on lâche le frein, on le reprend, et au bout d'une demi-seconde elle recule */
     if (auto) {
@@ -1166,6 +1173,8 @@
         if (jg > 0.08 && V > -0.5 && j.arriere !== true) { A.marche = 1; A.neuf = false; }
         if (j.arriere === true) { gaz = jg; freins = jf; } else { gaz = A.marche < 0 ? jf * 0.6 : jg; freins = A.marche < 0 ? jg : jf; }
         if (V > 0.6 && A.marche < 0) { freins = max(freins, 0.5); gaz = 0; }
+        /* « Je ne fais que tourner » : il n'a pas de pédale pour repartir en avant. Le frein lâché, elle s'arrête et repart d'elle-même */
+        if (r.autoGaz && A.marche < 0 && jf < 0.1 && j.arriere !== true) { freins = max(freins, 0.5); A.tFrein += dt; if (A.tFrein > 0.4 && av < 0.6) { A.marche = 1; A.tFrein = 0; A.neuf = false; } } else if (A.marche < 0) A.tFrein = 0;
         if (V < -7) gaz = 0;                                               /* 25 km/h en marche arrière, c'est déjà beaucoup */
       }
       if (assiste && A.marche < 0 && V < -3.5) gaz *= borne((5 + V) / 1.5, 0, 1);
@@ -1208,13 +1217,16 @@
     }
 
     /* ---- la bonne vitesse avant un virage */
+    var gazAuto = r.autoGaz && A.marche > 0, doux = s && (assiste || gazAuto) ? nb(P.doux, 0) : 0;
+    /* des freins fatigués : on ralentit de plus loin, et « Je ne fais que tourner » s'aide du frein à main */
+    var fr = nb(v.effets.freins, 1), las = fr < 0.6 ? borne(0.7 * (K.decelMax * fr + G * min(0, S.pente)), 0.7, 3.5) : 3.5;
     if (s && P.conseil) {
-      vc = nb(P.conseil(q, adh, assiste ? 0.60 : 0.85, assiste), 1e3); info.conseil = vc;
+      /* chargement fragile : la voiture qui tient ses pédales roule comme avec des œufs ; si le joueur a les siennes, elle ne fait que la moitié du chemin */
+      vc = nb(doux ? P.conseil(q, 1, gazAuto ? doux : 1.45 * doux, min(las, gazAuto ? 2.2 : 2.8), assiste) : P.conseil(q, adh, assiste ? 0.60 : 0.85, las, assiste), 1e3); info.conseil = vc;
       if (assiste && r.limite && P.limite) vc = min(vc, nb(P.limite(q), 1e3) + 0.3);
       if (assiste) vc = min(vc, max(3.5, A.vire));                          /* encore de travers à la sortie d'une épingle : on ne relance pas vers le trottoir d'en face */
       if (P.mur) vc = min(vc, sqrt(2 * 2.2 * max(0, P.long - 7 - q)));     /* rue fermée au bout : elle s'arrête devant la barrière */
     }
-    var gazAuto = r.autoGaz && A.marche > 0;
     if (assiste && A.marche > 0) {
       if (!s) vc = min(vc, abs(dir) > 0.8 ? sqrt(adh * G * 0.85 * K.L / max(0.02, abs(tan(borne(delta, -K.lock, K.lock))))) * 1.25 : 1e3);
       /* sorti de la chaussée : on lève le pied, on revient, on repart */
@@ -1222,12 +1234,15 @@
     }
 
     /* ---- quelqu'un devant */
-    var but = 1e3;
-    if (D && A.marche > 0 && nb(D.distance, 1e9) < 250) {
+    var but = 1e3, danger = A.tDanger; A.tDanger = max(0, danger - 0.5 * dt);
+    if (D && D.genre === 'virage') { if (assiste || gazAuto) but = max(3, nb(D.vitesse, 1e3)); } else if (D && A.marche > 0 && nb(D.distance, 1e9) < 250) {
       a = max(0, nb(D.vitesse, 0)); d = max(0, D.distance);
       var personne = D.personne === true || D.genre === 'pieton' || D.genre === 'cycliste' || D.genre === 'personne';
       c = V > a ? (V - a) * (V - a) / (2 * max(0.3, d - (personne ? 2.5 : 1.2))) : 0;                 /* décélération nécessaire */
       if (d < (personne ? 2.5 : 1.0) && V > 0.2 && V > a) c = 20;
+      /* une tôle que l'on ne ferait que frôler, dans une rue juste : tant qu'un coup de volant suffit, c'est au conducteur. Et la trajectoire qui balaie la voiture d'en face, le temps
+         d'une image ou deux, n'est pas un danger. Ce dixième de seconde de doute ne se paie qu'une fois : le danger reconnu, on s'en souvient une seconde ; et au pas, on s'arrête tout de suite */
+      if (!personne) { e = d / max(V - a, 1); if (nb(D.bord, 9) < min(0.4, 2.5 * e * e)) c = 0; if (c > 0.6 * adh * G) A.tDanger = min(0.6, danger + dt); if (A.tDanger < 0.1 && V > 3) c = 0; }
       if (personne) { if (c > 0.5 * adh * G) A.secours = 0.4; }
       else if (niveau === 'normal') { if (c > 0.78 * adh * G) A.secours = 0.3; }
       if (assiste || gazAuto) { e = d - 2.5 - 0.5 * a - 0.5 * V; but = e > 0 ? sqrt(a * a + 2 * 2.6 * e) : a * borne(d / 4, 0, 1); }
@@ -1241,8 +1256,11 @@
       if (!s) a = min(a, 14 * (1 - 0.45 * abs(dir)));
       if (r.vitesse) a = min(a, r.vitesse);
       if (s && P.long && !P.boucle) a = min(a, sqrt(2 * 1.8 * max(0, P.long - 3 - q)));
-      allure(v, S, K, F, a, 2.4, 5);
+      allure(v, S, K, F, a, doux ? 1.8 : 2.4, 5);
       if (jf > 0.05) { gaz = 0; freins = jf; } else { gaz = max(PED.gaz, 0); freins = PED.freins; if (r.eco && a > 4) gaz = min(gaz, borne((0.85 * a - V) / 3, 0, 0.35)); }
+      /* le nez contre un mur, surtout en descente, un filet de gaz ne dirait rien : comme un pied, elle appuie de plus en plus, et la partie voit qu'elle est coincée */
+      A.bute = gaz > 0 && a > 1 && av < 0.2 ? A.bute + dt : 0; if (A.bute > 1) gaz = max(gaz, min(0.6, gaz + 0.4 * (A.bute - 1)));
+      if (fr < 0.6 && V > a + 0.4) jm = max(jm, borne(0.10 + 0.09 * (V - a), 0, 0.45) * (1 - fr));
       info.ralentit = PED.freins > 0.02;
     } else if (assiste && A.marche > 0) {
       a = min(vc, but);
@@ -1264,6 +1282,9 @@
     /* ---- à l'arrêt, elle se tient toute seule ; en « Réaliste », seulement jusqu'au premier coup de gaz ou de frein : au départ d'une côte, elle attend son conducteur */
     if (jg > 0.05 || jf > 0.05 || jm > 0.1) A.pris = true;
     if ((!reel || !A.pris) && gaz < 0.03 && freins < 0.35 && av < 0.35) freins = 0.35;
+    /* départ en côte : hors « Réaliste », le frein ne lâche que lorsque le moteur pousse plus fort que la pente ne tire */
+    a = V * A.marche; b = S.pente * A.marche;
+    if (!reel && freins < 0.35 && a < 0.15 && a > -1.5 && b > 0.01 && (S.Ti[0] + S.Ti[1] + S.Ti[2] + S.Ti[3]) / K.R * A.marche < S.m * G * (b + 0.01)) freins = 0.35;
     /* ---- frein à main : en assisté, il pivote sans arracher */
     if (assiste) jm *= 0.75;
 

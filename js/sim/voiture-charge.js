@@ -5,9 +5,9 @@
  *                                                  toute: vrai si le joueur accepte que le reste de la côte arrive tout seul (sinon : seulement sur une connexion que le téléphone dit sans compteur) }
  *   C.jeu(o + {progres, signal}) → Promise<{ donnees, corniche }>        tout, avec une seule barre : le socle (GG.sim.charge.jeu('voiture')) puis d
  *        progres(part 0..1, texte, {octets, total})
- *   C.poids(o) → Promise<{ octets, manquants, socle:{octets, manquants}, corniche:{octets, manquants}, chemin, enRoute, suite, estime }>
+ *   C.poids(o) → Promise<{ octets, manquants, socle:{octets, manquants}, corniche:{octets, manquants}, chemin, enRoute, suite, musique, estime }>
  *        octets : de quoi partir (socle compris) ; manquants : ce qu’il reste à télécharger ; chemin : ce qui manque ensuite pour aller au bout ; enRoute : chemin + alentours, qui arrivent en roulant ;
- *        suite : tout ce qui manque de la côte, en plus de manquants ; estime : vrai avant le premier téléchargement
+ *        suite : tout ce qui manque de la côte, en plus de manquants ; musique : celle du menu, que js/sfx.js va chercher de son côté (0 si elle est coupée, ou déjà là) ; estime : vrai avant le premier téléchargement
  *   C.pret(o) → Promise<bool>                 jouable de bout en bout sans réseau ? (sans o : au moins le socle, le réseau et les matières)
  *   C.ouvrir(o + {progres, signal}) → Promise<d>          le nécessaire de Corniche seul ; ce qui est loin sur le trajet arrive pendant que l’on roule
  *        d = { index, reseau, relief32, mat (mat.json), matieres:{nom: image} (« enrobe », « enrobe-r », « facades »…),
@@ -37,7 +37,9 @@
   var MARQUE = 'x-gg-charge';
   var AUTOS = ['pitchoun', 'farandole', 'girelle', 'nacre', 'bastidon'];
   var AVANCE = 5000;                      // m de trajet qu’il faut avoir avant de partir ; la suite arrive en roulant
-  var LARGES = { secteur: 260, tuile: 420, secteurSuite: 900, tuileSuite: 1300 };        // m autour du trajet
+  var LARGES = { secteur: 260, tuile: 420, secteurSuite: 1500, tuileSuite: 1300 };       // m autour du trajet ; la suite : ce que le jeu demande en roulant (AUTOUR dans voiture-jeu.js, choisirTout dans voiture-paysage.js)
+  var DEVANT = 500;                       // m : le jeu cherche ses secteurs autour d’un point pris devant la voiture (T.maj, voiture-jeu.js)
+  var MUSIQUE = { 'airport-lounge': 1385172, 'bossa-antigua': 1392498 };                 // octets : les morceaux du menu (ambiance « azur » de js/sfx.js)
   var INDEX = 'corniche.json';
   var INUTILES = ['mat/arbres-n.webp'];   // livré avec les données, lu par aucune pièce : ni téléchargé, ni compté
 
@@ -258,18 +260,22 @@
    */
   function besoins(idx, points) {
     var Z = idx.zone, S = idx.secteur, T = idx.tuile, l = [], k, i, j, cle;
-    function voir(x0, z0, cote, pres, loin, fichiers) {
-      var a = 1e9, b = 1e9, d, n;                                       // abscisse où l’on en a besoin de près, de loin
+    var avant = points.map(function (p, n) {                            // le point que le jeu regarde ; d’un départ sans trajet, on peut s’en aller de tous côtés
+      var u = points[n - 1] || p, v = points[n + 1] || p, dx = v.x - u.x, dz = v.z - u.z, m = Math.sqrt(dx * dx + dz * dz);
+      return m ? { x: p.x + dx / m * DEVANT, z: p.z + dz / m * DEVANT, r: 0 } : { x: p.x, z: p.z, r: DEVANT };
+    });
+    function voir(x0, z0, cote, pres, loin, fichiers, devant) {
+      var a = 1e9, b = 1e9, d, n, v;                                    // abscisse où l’on en a besoin de près, de loin
       for (n = 0; n < points.length; n++) {
-        d = distCarre(points[n].x, points[n].z, x0, z0, cote);
+        d = distCarre(points[n].x, points[n].z, x0, z0, cote); v = avant[n];
         if (d < pres && points[n].q < a) a = points[n].q;
-        if (d < loin && points[n].q < b) b = points[n].q;
+        if ((d < pres || (devant ? distCarre(v.x, v.z, x0, z0, cote) - v.r : d) < loin) && points[n].q < b) b = points[n].q;
       }
       if (b < 1e9) l.push({ f: fichiers, a: a, b: b });
     }
     for (cle in idx.secteurs) {
       k = cle.split('_');
-      voir(Z.x0 + k[0] * S, Z.z0 + k[1] * S, S, LARGES.secteur, LARGES.secteurSuite, parties(idx, cle));
+      voir(Z.x0 + k[0] * S, Z.z0 + k[1] * S, S, LARGES.secteur, LARGES.secteurSuite, parties(idx, cle), true);
       for (i = 0; i < idx.secteurs[cle].length; i++) {
         j = idx.secteurs[cle][i].split('_');
         if (idx.fichiers['sol/' + idx.secteurs[cle][i] + '.webp']) voir(Z.x0 + j[0] * T, Z.z0 + j[1] * T, T, LARGES.tuile, LARGES.tuileSuite, ['sol/' + idx.secteurs[cle][i] + '.webp']);
@@ -327,16 +333,24 @@
      cela attend « Démarrer » (scripts(), dans charge.js) */
   function moteurSiLa(idx, deja) { return deja[adresse(idx, 'reseau.bin')] && (GG.sim.route || !GG.versionNeuve) ? moteur(idx).catch(function () { return null; }) : Promise.resolve(null); }
 
+  /* les morceaux du menu qui manquent encore à ce téléphone : l’un arrive avec le menu, l’autre au retour de la route */
+  function musique() {
+    var S = GG.musique, R = GG.reglages;
+    if (!S || !R || !R.get('son') || !R.get('musique')) return Promise.resolve(0);
+    return Promise.all(Object.keys(MUSIQUE).map(function (p) {
+      return Promise.resolve().then(function () { return S.etat().piste === p || caches.match('audio/musique/' + p + '.m4a'); }).then(function (la) { return la ? 0 : MUSIQUE[p]; }, function () { return MUSIQUE[p]; });
+    })).then(function (l) { return l.reduce(function (s, n) { return s + n; }, 0); });
+  }
   function poids(o) {
     o = o || {};
-    return Promise.all([index(), ch().poids('voiture')]).catch(function (e) { throw e && e.code === 'hors-ligne' ? manqueReseau(0) : e; }).then(function (x) {
+    return Promise.all([index(), ch().poids('voiture'), musique()]).catch(function (e) { throw e && e.code === 'hors-ligne' ? manqueReseau(0) : e; }).then(function (x) {
       var idx = x[0], socle = x[1];
       return rayon().then(function (deja) {
         return moteurSiLa(idx, deja).then(function (mt) {
           var b = besoins(idx, trace(idx, o, mt && mt.route).points), l = commun(idx, o.voiture || (o.mission && o.mission.voiture) || AUTOS[0]).concat(b.depart);
           var c = { octets: total(idx, l), manquants: total(idx, manque(idx, l, deja)) }, loin = total(idx, manque(idx, b.chemin, deja));
           return { octets: socle.octets + c.octets, manquants: socle.manquants + c.manquants, socle: { octets: socle.octets, manquants: socle.manquants }, corniche: c,
-            chemin: loin, enRoute: loin + total(idx, manque(idx, b.suite, deja)), suite: total(idx, manque(idx, Object.keys(idx.fichiers), deja)) - c.manquants, estime: !(mt && mt.route) };
+            chemin: loin, enRoute: loin + total(idx, manque(idx, b.suite, deja)), suite: total(idx, manque(idx, Object.keys(idx.fichiers), deja)) - c.manquants, musique: x[2], estime: !(mt && mt.route) };
         });
       });
     });
@@ -527,7 +541,7 @@
     jeu: function (o) { return ch().tenir(jeu(o)); }, toutGarder: function (o) { return ch().tenir(toutGarder(o)); },
     plein: function () { return M.plein || !!(ch().plein && ch().plein()); },
     index: index, poids: poids, pret: pret, ouvrir: ouvrir, auCalme: auCalme, etat: etat, liberer: liberer, oublier: oublier, CACHE: CACHE, AUTOS: AUTOS,
-    _besoins: besoins, _commun: commun, _trace: trace, _toute: toute, _total: total, _adresse: adresse
+    _besoins: besoins, _commun: commun, _trace: trace, _toute: toute, _total: total, _adresse: adresse, _morceaux: MUSIQUE, _musique: musique
   };
   oublier();
   GG.sim.chargeVoiture = chargeVoiture;

@@ -86,9 +86,9 @@ node tests/test_voiture.js            # 10 s   menu, progression, chapitres, rep
 node tests/test_voiture_charge.js     # 35 s   téléchargement : poids annoncé, coupure, hors ligne, mise à jour, place à libérer (faux réseau, vrais fichiers)
 node tests/test_voiture_route.js      # 30 s   les 95 km de routes, contrôlés tronçon par tronçon
 node tests/test_voiture_conduite.js   # 80 s   les cinq voitures : fiches techniques, glisse, chocs, aides, mains simulées sur un téléphone incliné
-node tests/test_voiture_trafic.js     # 30 s   circulation, piétons, cyclistes, feux
-node tests/test_voiture_paysage.js    # 10 s   bords de route, sol fin, tunnels
-node tests/test_voiture_rue.js        #  6 s   maisons, arbres, objets, voie ferrée
+node tests/test_voiture_trafic.js     #  2 min circulation, piétons, cyclistes, feux, passages étroits, accidents, embouteillages
+node tests/test_voiture_paysage.js    # 20 s   bords de route, sol fin, tunnels ; avec « tout » : la voiture passe sur tout le réseau (une minute de plus)
+node tests/test_voiture_rue.js        # 20 s   maisons, arbres, objets, voie ferrée, phare
 node tests/test_voiture_missions.js   # 25 s   les 26 missions face aux vraies routes, un échantillon joué pour de bon, 400 défis du jour
 node tests/test_voiture_jeu.js        # 35 s   la partie entière, sans image : missions, circulation, reprises, balade, fantôme
 node tests/test_voiture_modeles.js    #  3 s   carrosseries et circulation : budgets, pièces mobiles
@@ -172,7 +172,8 @@ node tests/browser/test_avion_europe.js       # de Nice à Marseille sans se pos
 
 # Corniche (six minutes)
 node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement coupé puis repris, prise en main en inclinant, mission 1, pause, bilan,
-                                       # hors ligne, fantôme, balade, allers et retours avec l’avion (GG_CAPTURES=dossier garde les images)
+                                       # hors ligne, place gardée en quittant, fantôme, autocollant gagné, voiture à suivre, balade, allers et
+                                       # retours avec l’avion (GG_CAPTURES=dossier garde les images)
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui

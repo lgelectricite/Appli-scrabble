@@ -161,7 +161,7 @@
   var LUMIERE = [
     /*
      * vEclaire : tout ce qui éclaire un point de près.
-     *   alb couleur (linéaire) ; N normale ; rug rugosité 0..1 ; f0 reflet de face ; ao creux 0..1 ; retro 0..1 ;
+     *   alb couleur (linéaire) ; N normale ; rug rugosité 0..1 ; f0 reflet de face ; ao creux 0..1 ; retro 0 (mat) à 1 (peinture à billes), 6 pour le film d’un panneau ;
      *   rel point − caméra ; so soleil reçu 0..1 (ombres comprises) ; jour part de ciel visible 0..1 (0 au fond d’un tunnel) ;
      *   lampe éclairement des lampes de tunnel ; horizon : sinus de hauteur sous lequel le reflet voit « pres » et non le ciel
      */

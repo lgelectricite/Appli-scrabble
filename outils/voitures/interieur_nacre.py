@@ -120,7 +120,7 @@ def cabine():
     def custode(c, g):
         z = np.array((1.02, 1.2, 1.4, 1.7, 2.0)); xa = np.array((0.592, 0.602, 0.600, 0.55, 0.50)); ya = np.array((0.105, 0.062, 0.010, -0.09, -0.17)); xb_ = np.array((0.42, 0.485, 0.495, 0.50, 0.48)); yb_ = np.array((0.185, 0.145, 0.090, -0.015, -0.120)); M = Maille(); A, B_ = np.column_stack([c * xa, ya, z]), np.column_stack([c * xb_, yb_, z]); M.nappe([list(A + (B_ - A) * t) for t in (0, 0.5, 1)], 'plafond', dens=0.3, lum=0.5); H.fixe('custode' + g, M, vers=(0, -0.2, 0.9))
     H.symetrique(custode)
-    H.retroviseur((-0.016, 0.108, -0.425), l=0.176, h=0.049, r=0.024, pied_=(-0.008, 0.160, -0.366))
+    H.retroviseur((-0.016, 0.108, -0.425), l=0.176, h=0.049, r=0.024, pied_=(-0.008, 0.169, -0.269))
     for c in (-1, 1): H.pare_soleil((c * 0.300, 0.160, -0.185), l=0.28, h=0.115, incl=6)
     H.plafonnier((0.0, 0.176, -0.165))
     H.croissants(T(0.360, -0.605, -0.040) @ R(Y, -24) @ R(X, -90 + 6))

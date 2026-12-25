@@ -75,6 +75,7 @@ async function ouvre(browser, o) {
   check('« Faire demi-tour » : trois kilomètres à l’intérieur, le vol continue ici', !s.europe && s.phase === 'vol' && !s.pause && !s.cartes && s.bord && s.dedans > 2500 && Math.abs(s.y - q.y) < 150 && Math.abs(s.kg - q.kg) < 20, s);
 
   await J.pres(200); await p.waitForSelector('.av-choc'); s = await J.lis(); check('au bord suivant, la question se repose', s.pause && s.cartes === 1, s);
+  await attends(600);          /* une carte qui s’ouvre toute seule n’écoute pas le doigt pendant 350 ms (panneau(), avion-jeu.js) : une machine rapide tapait trop tôt */
   await J.tape('.av-choc [data-a="continuer"]'); await p.waitForFunction(() => { const j = GG.sim.test.jeu(); return j && j.P.europe; }); q = await J.lis();
   check('« Continuer le vol » : la grande carte, au même endroit, à la même hauteur, avec le même carburant et le même temps', q.europe && q.phase === 'vol' && !q.cartes && Math.hypot(q.X - s.X, q.Z - s.Z) < 700 && Math.abs(q.y - s.y) < 60 && Math.abs(q.vi - s.vi) < 8 && Math.abs(q.kg - s.kg) < 8 && q.t - s.t < 6 && q.t >= s.t, [s, q]);
   check('… un seul écran, une seule partie', q.toiles === s.toiles && await p.locator('#sim-plein').count() === 1, [s.toiles, q.toiles]);

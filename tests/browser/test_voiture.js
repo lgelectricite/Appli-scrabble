@@ -1,7 +1,7 @@
 /*
  * « Corniche » dans un vrai navigateur : la tuile de l’accueil, un téléchargement coupé puis repris, la mission 1 du départ au bilan, au volant
- * incliné puis conduite par le conducteur automatique, la pause, la relance, le jeu sans réseau, le fantôme, la balade, et le passage de l’avion à
- * la voiture et retour sans rien laisser derrière soi.
+ * incliné puis conduite par le conducteur automatique, la pause, la relance, le jeu sans réseau, la place gardée en quittant, le fantôme, l’autocollant
+ * gagné, la balade, et le passage de l’avion à la voiture et retour sans rien laisser derrière soi.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_voiture.js        (GG_CAPTURES=dossier pour garder des images)
  *
@@ -115,7 +115,7 @@ function installe(source) {
     return R;
   });
   /* incliné ou au doigt, gaucher ou droitier, avec ou sans pédale de gaz, au volant ou de près : panneaux, boutons et pédales ne se recouvrent jamais */
-  /* cas : 'voix', 'message' ou les deux, avec les phrases les plus longues ; sur un écran étroit, l’une s’efface devant l’autre. « bulle » : le mot posé près du frein, « palettes » : la boîte manuelle */
+  /* cas : 'voix', 'message' ou les deux, avec les phrases les plus longues ; sur un écran étroit, l’une s’efface devant l’autre. « bulle » : le mot posé près du frein, « palettes » : la boîte manuelle, « postale » : la carte postale d’un belvédère */
   const tenues = cas => p.evaluate(async cas => {
     const j = GG.sim.test.jeu(), R = [], mot = j.H.toast, geste = j.H.geste; j.H.toast = () => false; j.H.geste = () => {};      /* pendant la mesure, le jeu ne glisse pas un message à lui */
     const met = (i, g, a, v) => { j.R.inclinaison = i; j.R.gaucher = g; j.P.regl.autoGaz = a; j.cmd.regler({ inclinaison: i, gaucher: g }); j.cmd.pedale('gaz', !a); j.K.choisir(v); j.H.place(); j.dessiner(0); };
@@ -124,8 +124,9 @@ function installe(source) {
     for (const i of [true, false]) for (const g of [false, true]) for (const a of [false, true]) for (const v of ['conducteur', 'proche']) {
       met(i, g, a, v); j.H.vider(); if (/voix/.test(cas)) j.H.voix('Marcel', 'De la gare, un sentier grimpe jusqu’au village. Nietzsche y montait à pied, et il dit y avoir composé un morceau de son Zarathoustra. Moi, j’y perdais surtout mon souffle.');
       j.H.maj(0.11); geste(/bulle/.test(cas) ? 'frein' : a ? '' : 'gaz', /bulle/.test(cas) ? 'Appuyez de nouveau\u00a0: elle recule' : a ? '' : 'Appuyez pour avancer'); if (/palettes/.test(cas)) { j.cmd.montrer('monter', !a); j.cmd.montrer('descendre', !a); j.H.classe('palettes', !a); } if (/message/.test(cas)) mot('Les freins chauffent\u00a0: rétrogradez, ou relâchez un peu', 'mal');
-      await new Promise(ok => setTimeout(ok, 420)); document.querySelector('.vj-vite b').textContent = '108';
-      const L = [...document.querySelectorAll('.vj-carte, .vj-voix.on, .vj-toast, .vj-vite, .vj-plan.on, .vj-jauges > div, .vj-geste.on span, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || (x.closest('.vj-geste') ? 'bulle' : 'jauge'), b: x.getBoundingClientRect() })).filter(x => x.b.width);
+      if (/postale/.test(cas)) { geste('', ''); j.H.postale(j.e.canvas, 'le cap Ferrat, de l’autre côté de l’eau'); }
+      await new Promise(ok => setTimeout(ok, /postale/.test(cas) ? 700 : 420)); document.querySelector('.vj-vite b').textContent = '108';
+      const L = [...document.querySelectorAll('.vj-carte, .vj-carte-postale.on, .vj-voix.on, .vj-toast, .vj-vite, .vj-plan.on, .vj-jauges > div, .vj-geste.on span, .sim-cmd .sim-rond, .sim-cmd .sim-pedale')].filter(voit).map(x => ({ n: x.dataset.id || x.className || (x.closest('.vj-geste') ? 'bulle' : 'jauge'), b: x.getBoundingClientRect() })).filter(x => x.b.width);
       L.forEach((c, n) => L.slice(n + 1).forEach(d => {
         const l = Math.min(c.b.right, d.b.right) - Math.max(c.b.left, d.b.left), h = Math.min(c.b.bottom, d.b.bottom) - Math.max(c.b.top, d.b.top);
         if (l > 2 && h > 2) R.push([innerWidth, cas, i ? 'incliné' : 'au doigt', g ? 'gaucher' : 'droitier', a ? 'sans gaz' : 'gaz', v, ':', c.n, '/', d.n, Math.round(l) + '×' + Math.round(h)].join(' '));
@@ -182,7 +183,7 @@ function installe(source) {
   net.apres = 9;
   await p.locator('[data-a="demarrer"]').last().click(); await p.waitForSelector('[data-a="telecharger"]');
   const prep = await p.locator('.co-prep').textContent();
-  check('le poids est dit avant de télécharger, et rien n’est encore pris', /Télécharger \(1[0-4]\u00a0Mo\)/.test(prep) && /jamais en conduisant/.test(prep) && net.n === 0, [prep, net.n]);
+  check('le poids est dit avant de télécharger, et rien n’est encore pris', /Télécharger \(1[0-7]\u00a0Mo\)/.test(prep) && /jamais en conduisant/.test(prep) && net.n === 0, [prep, net.n]);
   await image('avant'); await p.click('[data-a="telecharger"]');
   await p.waitForSelector('.co-erreur');
   const recus = Object.keys(net.vus), msg = await p.locator('.co-erreur').first().textContent();
@@ -239,6 +240,13 @@ function installe(source) {
   const t1 = (await etat()).temps; await attends(500); s = await etat();
   check('la pause arrête le temps', s.pause && s.temps === t1, [t1, s.temps]); await image('pause');
   l = await lisible(); check('le panneau de pause est lisible', l.length === 0, l);
+  /* ce qu’un réglage change s’écrit sous sa ligne, là où l’on vient de toucher, et se voit sans faire défiler */
+  { const e = [];
+    for (const a of ['niveau:normal', 'niveau:assiste', 'auto:oui', 'qualite:eco', 'main:doigt', 'main:incline']) {
+      const avant = await p.locator('.vj-pause .av-note').textContent(); await p.locator('.vj-pause [data-a="' + a + '"]').click(); await p.waitForFunction(t => document.querySelector('.vj-pause .av-note').textContent !== t, avant);
+      e.push(await p.evaluate(a => { const n = document.querySelector('.vj-pause .av-note'), b = n.getBoundingClientRect(), l = document.querySelector('.vj-pause [data-a="' + a + '"]').closest('.av-regle').getBoundingClientRect(), f = document.querySelector('.vj-pause').getBoundingClientRect(); return [a, Math.round(b.top - l.bottom), b.height > 12 && b.top >= Math.max(0, f.top) && b.bottom <= Math.min(innerHeight, f.bottom), n.textContent]; }, a));
+    }
+    check('l’explication d’un réglage se lit sous la ligne touchée', e.every(x => x[1] >= 0 && x[1] < 14 && x[2] && x[3].length > 20), e); await image('pause-note'); }
   await p.locator('.vj-pause [data-a="auto:oui"]').click(); await p.locator('.vj-pause [data-a="vue:proche"]').click();
   check('réglages gardés', await p.evaluate(() => { const r = JSON.parse(localStorage.getItem('gg-voiture')).reglages; return r.autoGaz === true && r.vue === 'proche'; }));
   await p.locator('.vj-pause [data-a="auto:non"]').click();
@@ -249,7 +257,7 @@ function installe(source) {
   const ligne = () => p.evaluate(() => { const l = document.querySelector('.vj-toasts'), b = l.firstElementChild.getBoundingClientRect(); return { dits: DITS.slice(), n: l.children.length, bas: b.bottom / innerHeight, vue: GG.sim.test.etat().camera }; });
   for (let i = 0; i < 4; i++) { await tape('.sim-cmd [data-id="camera"]'); await attends(150); }
   await p.waitForFunction(() => GG.sim.test.etat().camera === 'proche'); let mots = await ligne();
-  check('quatre touches sur « Vue » : une seule ligne, en haut, et c’est la dernière vue (' + mots.dits.join(', ') + ')', mots.n === 1 && mots.bas < 0.5 && mots.dits.length <= 4 && mots.dits[mots.dits.length - 1] === 'De près', mots);
+  check('quatre touches sur « Vue » : une seule ligne, en haut, et c’est la dernière vue (' + mots.dits.join(', ') + ')', mots.n === 1 && mots.bas < 0.5 && mots.dits.length <= 4 && mots.dits[mots.dits.length - 1] === 'Derrière', mots);
   for (let i = 0; i < 6; i++) { await p.evaluate(() => { GG.sim.test.jeu().P.evenements.push({ t: 'trottoir' }); }); await avance(0.1); await attends(600); }
   mots = await ligne(); check('six fois le même conseil : on ne le lit qu’une', mots.dits.filter(t => /trottoir/.test(t)).length === 1, mots.dits);
   await seul('moyen'); await avance(20); const qa = (await etat()).q;
@@ -259,6 +267,11 @@ function installe(source) {
 
   /* ---------- le bilan ---------- */
   console.log('--- Jusqu’au bilan ---');
+  /* la vraie boucle remplit la carte et l’écran de bord ; ici, sans dessiner, et la voiture arrêtée le temps que les deux se mettent à jour */
+  { const e = await p.evaluate(() => { const j = GG.sim.test.jeu(), P = j.P, pas = P.pas, ren = j.e.renderer, rendu = ren.render, l = []; ren.render = () => {};
+      for (let k = 0; k < 10; k++) { GG.sim.test.avancer(4, true); P.pas = () => {}; for (let i = 0; i < 12; i++) j.image(1 / 30); P.pas = pas; const t = document.querySelector('.vj-ou b').textContent, n = parseFloat(t.replace(',', '.')); l.push([t, /km/.test(t) ? Math.round(n * 1000) : n || 0, j.dire.carte.distance]); }
+      ren.render = rendu; return l; });
+    check('l’écran de bord dit la distance de la carte, tout au long de la route (' + e.map(x => x[0]).join(', ') + ')', new Set(e.map(x => x[0])).size > 4 && e.every(x => x[1] === x[2]), e); }
   await avance(260); s = await etat();
   check('le conducteur automatique la mène au belvédère', s.phase === 'fin' && s.issue === 'gagne' && s.chocs === 0, { phase: s.phase, issue: s.issue, chocs: s.chocs, q: s.q });
   await p.waitForSelector('.vj-fin'); await attends(1500); await image('bilan'); l = await lisible();
@@ -274,22 +287,61 @@ function installe(source) {
   check('la mission repart sans rien demander au réseau (' + n + ' teintes)', s.mission === 'cles' && n > 60 && net.n === 0, [s.mission, n, net.n]);
   await quitte(); net.coupe = false;
 
+  /* ---------- la place gardée ---------- */
+  console.log('--- Quitter, puis reprendre ---');
+  { const gardee = () => p.evaluate(() => { const x = JSON.parse(localStorage.getItem('gg-voiture')).reprises.marche; return x ? x.q : -1; });
+    await VOITURE({}); await choisis('marche'); await demarre(); await phase('route'); await seul('moyen'); await avance(70);
+    await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); const q1 = (await etat()).q; await p.locator('.vj-pause [data-a="quitter"]').click(); await ferme();
+    await p.waitForSelector('[data-a="demarrer"]'); check('la mission quittée se propose là où l’on était', /Reprendre là où vous étiez/.test(await p.locator('.corniche').textContent()) && Math.abs(await gardee() - q1) < 3, [q1, await gardee()]);
+    await demarre(); await phase('route'); s = await etat(); check('… et reprend à l’endroit même (' + Math.round(q1) + ' m, puis ' + Math.round(s.q) + ')', q1 > 200 && Math.abs(s.q - q1) < 6 && s.surRoute, [q1, s.q]); await image('reprise');
+    /* repartie du tout début, puis quittée avant le premier passage : l’ancienne place tient toujours, comme le dit la fiche */
+    await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); await p.locator('.vj-pause [data-a="recommencer"]').click(); await p.locator('.vj-pause [data-a="debut"]').click(); await phase('route'); await avance(4); s = await etat(); await quitte();
+    check('repartie du tout début et quittée aussitôt : l’ancienne place est gardée', s.q < 60 && Math.abs(await gardee() - q1) < 3, [s.q, await gardee(), q1]); }
+
   /* ---------- le fantôme ---------- */
   console.log('--- Le fantôme ---');
-  await VOITURE({}); await choisis('cones'); await demarre(); await phase('route'); await seul('bon'); await avance(170); s = await etat();
+  await VOITURE({}); await choisis('cones'); await demarre(); await phase('route');
+  s = await p.evaluate(() => { const g = GG.sim.test.jeu().P.g; return { etape: g.etape, cones: g.objets.filter(o => o.genre === 'cone' && !o.etat).length, portes: (g.portes || []).length }; });
+  check('« Au signal… » : les quarante cônes sont déjà debout', s.cones === 40 && s.portes === 20, s); await attends(700); await image('signal');
+  s = await p.evaluate(() => { const c = document.querySelector('.vj-carte'); return [document.querySelector('.vj-hud').className, Math.round(c.getBoundingClientRect().height), c.innerText.trim()]; });
+  check('sans flèche ni distance, la carte garde sa consigne ou s’efface : jamais un cadre vide', s[1] === 0 || s[2].length > 5, s);
+  await seul('bon'); await avance(170); s = await etat();
   check('le slalom est fini', s.phase === 'fin' && s.issue === 'gagne', { phase: s.phase, issue: s.issue });
   check('le passage est gardé', await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-voiture-fantomes') || '{}').cones; return !!g && g.t > 20 && g.s.length > 500; }));
   await p.waitForSelector('.vj-fin'); await p.locator('.vj-fin [data-a="recommencer"]').click(); await attends(400); await phase('route'); await avance(18);
-  await p.waitForFunction(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent), null, { polling: 50, timeout: 60000 }).catch(() => { /* le tableau s’écrit à l’image suivante ; le contrôle dira s’il ne vient pas */ });
-  check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
+  await p.waitForFunction(() => /Fantôme|Retard|Avance/.test(document.querySelector('.vj-jauges').textContent), null, { polling: 50, timeout: 60000 }).catch(() => { /* le tableau s’écrit à l’image suivante ; le contrôle dira s’il ne vient pas */ });
+  check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme|Retard|Avance/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
   { const e = await p.evaluate(() => { const j = GG.sim.test.jeu(), c = j.P.g.compteurs; return { ecart: j.H.fantome, portes: c.portes + c.ratees }; }); check('… et l’écart avec lui se prend porte par porte (' + e.ecart.toFixed(1) + ' s à la ' + e.portes + 'e porte)', e.portes > 3 && Math.abs(e.ecart) < 5, e); }
   await dessine(false); l = (await tenues('voix')).concat(await tenues('message'));
   const taille = (l, h) => cdp.send('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
   await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('voix et message')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
+  /* la dernière étoile du chapitre : l’autocollant se dit au bilan, et l’on va le voir au garage */
+  await p.evaluate(() => { const r = GG.byId.voiture._vue().prog; ['sprint', 'dixsept', 'gomme', 'cousin'].forEach(x => { r.m[x].e = [1, 1, 1]; }); r.m.cones.e = [1, 0, 1]; localStorage.setItem('gg-voiture', JSON.stringify(r)); });
+  await avance(170); await dessine(true); await p.waitForSelector('.vj-fin .vj-prix'); await attends(1500); await image('prix');
+  s = await p.evaluate(() => { const b = document.querySelector('.vj-prix').getBoundingClientRect(), f = document.querySelector('.vj-fin').getBoundingClientRect(); return { texte: document.querySelector('.vj-prix span').textContent, vu: b.top >= Math.max(0, f.top) && b.bottom <= Math.min(innerHeight, f.bottom) }; }); l = l.concat(await lisible());
+  check('le chapitre est plein : l’autocollant gagné se dit au bilan', /^Toutes les étoiles du chapitre/.test(s.texte) && s.vu, s);
+  await p.locator('.vj-prix [data-a="garage"]').click(); await ferme(); await p.waitForSelector('.co-garage'); s = await p.evaluate(() => [...document.querySelectorAll('[data-a="collant"]')].filter(b => !b.hasAttribute('aria-disabled')).map(b => b.dataset.v)); check('… et se choisit au garage', s.join() === ',sensations', s); await attends(700); await image('garage');
   /* boîte manuelle, de nuit : quatre boutons en haut, deux palettes contre la pédale, et la bulle du frein */
-  await quitte(); await VOITURE({ reglages: { niveau: 'normal', boite: 'manuelle' } }); await choisis('lune'); await demarre(); await phase('route'); await dessine(false);
-  l = l.concat(await tenues('voix, bulle, palettes')); await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('message, bulle, palettes')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
-  await dessine(true); check('dans les seize tenues, petit et grand iPhone : voix, message, vitesse, jauges, plan, boutons et pédales ne se recouvrent pas', l.length === 0, l);
+  await VOITURE({ reglages: { niveau: 'normal', boite: 'manuelle' } }); await choisis('lune'); await demarre(); await phase('route'); await dessine(false);
+  l = l.concat(await tenues('voix, bulle, palettes')); await taille(844, 390); await p.waitForFunction(() => GG.sim.test.jeu().e.l > 840); l = l.concat(await tenues('message, bulle, palettes'), await tenues('postale, palettes')); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
+  l = l.concat(await tenues('postale, palettes'));
+  /* entre les encoches : la barre du bas remonte « À main » vers les jauges, les bords resserrent les textes */
+  const encoches = (g, b) => p.evaluate(([g, b]) => { const s = document.getElementById('sim-plein').style; for (const [n, v] of [['g', g], ['d', g], ['b', b]]) if (v) s.setProperty('--sa-' + n, v + 'px'); else s.removeProperty('--sa-' + n); }, [g, b]);
+  await encoches(59, 21); await taille(852, 393); await p.waitForFunction(() => { const e = GG.sim.test.jeu().e; return e.l > 850 && e.marges.b === 21 && e.marges.g === 59; });
+  l = l.concat(await tenues('voix, bulle, palettes'), await tenues('voix et message')); await encoches(0, 0); await taille(667, 331); await p.waitForFunction(() => GG.sim.test.jeu().e.l < 680);
+  await dessine(true); check('dans les seize tenues, petit et grand iPhone, avec ou sans encoche : voix, message, carte postale, vitesse, jauges, plan, boutons et pédales ne se recouvrent pas', l.length === 0, l);
+  await quitte();
+
+  /* ---------- les véhicules de la mission : ils ne sont pas de la circulation, il faut qu’on les voie quand même ---------- */
+  console.log('--- Le cousin devant ---');
+  await VOITURE({}); await choisis('cousin'); await demarre(); await phase('route'); await seul('moyen'); await avance(8);
+  { const e = await p.evaluate(() => {
+      const j = GG.sim.test.jeu(), a = j.P.g.acteurs[0], l = []; for (let i = 0; i < 8; i++) j.dessiner(1 / 30);
+      j.c2.groupe.children.forEach(m => { const t = m.geometry.attributes.iA; if (t && !/nappe/.test(m.name)) for (let i = 0; i < m.geometry.instanceCount; i++) if (Math.hypot(t.array[4 * i] - a.x, t.array[4 * i + 2] - a.z) < 0.5) l.push([m.name, +(t.array[4 * i + 1] - a.y).toFixed(2)]); });
+      return { role: a.role, devant: Math.round(a.q - j.P.q), vu: l, carte: document.querySelector('.vj-ou b').textContent, dit: document.querySelector('.vj-ou span').textContent, jauge: document.querySelector('.vj-jauges').textContent };
+    });
+    check('la voiture à suivre se voit sur la route, à ' + e.devant + ' m', e.role === 'cousin' && e.devant > 10 && e.devant < 80 && e.vu.length === 1 && Math.abs(e.vu[0][1]) < 0.4, e);
+    check('la carte dit l’écart une fois, au mètre, et s’il est bon', /^\d+\u00a0m$/.test(e.carte) && /^(Bonne distance|Trop près|Trop loin)$/.test(e.dit) && /^Bien placé\d+\u00a0%$/.test(e.jauge), e); await image('cousin'); }
   await quitte();
 
   /* ---------- les pédales et les palettes ---------- */
@@ -311,6 +363,14 @@ function installe(source) {
   await demarre(); await phase('route');
   s = await etat(); check('la route est à vous : aucune consigne, on compte les rues', s.libre && s.surRoute && /rues?/.test(await p.locator('.vj-ou').textContent()), s); await image('balade');
   s = await p.evaluate(() => { const M = GG.sim.test.jeu().P.mission; return M && M.meteo; }); check('« Le vrai » ciel : la partie a reçu le relevé (joué par le test)', s && s.pluie >= 0.4 && s.visibilite < 10000 && dehors.length === 1 && /open-meteo/.test(dehors[0]), [s, dehors]);
+  s = await p.evaluate(() => {
+    const j = GG.sim.test.jeu(), P = j.P, C = j.K.cam, R = j.e.renderer, rendu = R.render, b = P.belvedere(1e6), vus = [], ecart = (x, y) => Math.abs((x - y + 540) % 360 - 180);
+    R.render = (x, c) => { const e = c.matrixWorld.elements; if (c === C) vus.push([Math.atan2(-e[8], e[10]) * 180 / Math.PI, c.position.x - b.x, c.position.y - b.y, c.position.z - b.z]); };
+    P.reposer({ x: b.x, y: b.y, z: b.z, cap: b.cap, q: 0 }); for (let i = 0; i < 150 && !P.cartes.length; i++) j.image(1 / 30);
+    R.render = rendu; const k = vus.findIndex(v => ecart(v[0], b.vue) < 1 && v[2] > 2.5), n = vus.length;
+    return { nom: b.nom, vue: b.vue, route: Math.round(b.cap), carte: vus[k], avant: vus[k - 1], apres: vus[n - 1], revenue: k > 0 && k === n - 2 && ecart(vus[n - 1][0], vus[k - 1][0]) < 5 && Math.hypot(vus[n - 1][1] - vus[k - 1][1], vus[n - 1][3] - vus[k - 1][3]) < 1, images: document.querySelectorAll('.vj-carte-postale canvas').length };
+  });
+  check('garé devant un belvédère : la carte postale regarde la vue, au-dessus des haies, et la caméra revient où elle était (' + s.nom + ')', s.revenue && s.images === 1, s);
   await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.vj-pause'); await p.locator('.vj-pause [data-a="quitter"]').click(); await ferme();
   f = await fuites(); check('retour à la carte, rien ne reste', propre(f, toiles), f);
   await p.locator('[data-a="libre"][data-c="lieu"][data-v="turbie"]').click(); await p.locator('[data-a="demarrer"]').last().click(); await p.waitForSelector('[data-a="telecharger"]');

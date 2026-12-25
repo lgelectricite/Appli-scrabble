@@ -12,6 +12,9 @@
  *   f(dt) → les commandes de cette image { direction, gaz, freins, freinMain, monter, descendre, arriere }   (tests/test_voiture_jeu.js, tests/browser/test_voiture.js)
  *
  * style 'or' : il vise la troisième étoile (le temps, la douceur ou la précision, selon la mission).
+ * Dans une partie du jeu, il s’arrête aux feux rouges de son parcours, et à l’orange s’il en a la place.
+ * L’enfant n’a pas de plan : le pouce à fond, sans regarder les panneaux ni les feux, sans préparer ses virages ; il ne lève que pour s’arrêter, pour des rochers ou pour rester derrière quelqu’un.
+ * Avec « Je ne fais que tourner », il ne touche à aucune pédale tant que le jeu les tient.
  */
 'use strict';
 var path = require('path'), S = path.join(__dirname, '..', '..', 'js', 'sim');
@@ -68,6 +71,7 @@ function joue(o) {
   else if (tests.conso) ST = { lat: 0.34, frein: or ? 0.7 : 1.4, elan: 0.5, vmax: or ? 14 : 19, respect: true };
   else if (M.ferme && tests.chrono) ST = null;
   else ST = { lat: M.mouille ? 0.2 : 0.36, frein: 2.2, elan: 2, vmax: 25, respect: !M.ferme };
+  var naif = profil === 'enfant'; if (naif && !o.allure) ST = null;
   if (o.respect === false && ST) ST.respect = false;
   var P = null, plan = null, op = null, pil = null, etape = -1, W = null, j = null, commandes = { direction: 0, gaz: 0, freins: 0, freinMain: 0, arriere: false, monter: false, descendre: false };
   var loin = 0, colle = 0, S1 = r.nouveau(), K1 = {}, dernier = { q: -1, n: 0 }, t, e, fini = false, GB = C.VOITURES[M.voiture].gabarit, AV = GB.porteAv + C.VOITURES[M.voiture].empattement / 2, attente = 0, pose = { x: 0, z: 0, t: 0 }, avance = { q: -99, t: 0 };
@@ -76,12 +80,27 @@ function joue(o) {
     P = g.parcours; reg.parcours = P; plan = ST && P ? allure(P, r, ST) : null;
     op = { conduite: C, parcours: P, profil: profil, graine: (o.graine || 1) + 17, reglages: reg, inclinaison: o.inclinaison, decale: 0, arret: undefined, vitesse: undefined };
     if (ST) op.allure = Math.max(0.25, ST.lat * 1.6);
-    if (M.mouille && !ST) op.allure = 0.5;
+    if (M.mouille && !ST && !naif) op.allure = 0.5;
     if (o.part) op.allure = o.part;
     pil = PV.creer(op);
   }
-  function pilote(PP, vit, lat) { op = { conduite: C, parcours: PP, profil: profil === 'enfant' ? 'debutant' : profil, graine: (o.graine || 1) + 5, reglages: { niveau: niveau }, inclinaison: o.inclinaison, vitesse: vit, allure: lat }; pil = PV.creer(op); }
+  function pilote(PP, vit, lat) { op = { conduite: C, parcours: PP, profil: profil, graine: (o.graine || 1) + 5, reglages: { niveau: niveau }, inclinaison: o.inclinaison, vitesse: vit, allure: lat }; pil = PV.creer(op); }
 
+  /* le prochain feu rouge de son parcours : où arrêter la voiture ? Un feu à quelques mètres du précédent n’est pas un endroit où attendre */
+  var feux = null, feuxDe = null, tenu = -1;
+  function auFeu() {
+    var i, q, d, k, V = Math.max(0, v.vitesse);
+    if (feuxDe !== P) for (feuxDe = P, feux = [], i = 0; i + 1 < P.codes.length; i++) {
+      if (r.noeud(r.fin(P.codes[i])).genre !== 3) continue;
+      for (q = P.bornes[i + 1]; q > P.bornes[i] && P.lire(q, S1).t !== P.codes[i] >> 1; q -= 0.5);
+      if (!feux.length || q - feux[feux.length - 1].q > 16) feux.push({ code: P.codes[i], q: q });
+    }
+    for (i = 0; i < feux.length; i++) {
+      d = feux[i].q - g.q - AV - 2.6; if (d < 0) continue; if (d > 80) break; k = jeu.c.feu(r.fin(feux[i].code), feux[i].code);
+      if (k === 'rouge' || k === 'orange' && (tenu === i || V * V < 5 * d)) { tenu = i; return g.q + Math.max(0, d - 2); }
+    }
+    tenu = -1; return undefined;
+  }
   /* ---- les étapes sur la route */
   function surRoute(dt2) {
     var c = g.cible, lim = 1e3, dev = jeu ? reg.devant : g.devant(v, 90), a, k2, d, base;
@@ -104,6 +123,7 @@ function joue(o) {
       else if (c.genre === 'porte') op.arret = c.q + (or ? 0.25 : 0.3);
       else if (c.genre === 'vue' && Math.abs(c.q - g.q) < 60) lim = Math.min(lim, c.q - g.q > 38 ? Math.sqrt(36 + 2 * 1.2 * (c.q - g.q - 38)) : (e.vmax - 1.5) / 3.6);
     }
+    if (jeu && jeu.c && !naif && !M.ferme) { d = auFeu(); if (d !== undefined && !(op.arret < d)) op.arret = d; }
     if (e.type === 'suivre') { a = acteur(e.role); if (a) { lim = Math.max(a.v < 0.5 && g.ecart > 9 ? 2.5 : 0, a.v + 0.22 * (g.ecart - 36)); dev = g.ecart < 14 ? dev : null; } }
     if (e.type === 'tenir') { a = acteur('camera'); if (a) lim = Math.max(0, a.v - borne(g.ecart * 0.55, -7, 5)); dev = null; }
     if (e.type === 'convoi') lim = Math.min(lim, g.ecart > 60 ? 7 : 12.5);
@@ -126,10 +146,12 @@ function joue(o) {
     jj.freinMain = 0; jj.descendre = false;
     if (M.id === 'freins') sansFreins(jj); else if (ST && !jj.arriere) pied(jj, lim, dev, dt2);
     if (jj.arriere && v.vitesse < -2) jj.gaz = 0;
+    if (naif && reg.autoGaz) jj.gaz = jj.freins = 0;
     if (jeu && dev && dev.genre === 'auto' && dev.distance < 8) { jj.arriere = false; if (dev.distance < 3) { jj.gaz = 0; jj.freins = Math.max(jj.freins, 0.4); } }       // face à quelqu’un, on attend
     /* les gestes en plus du volant */
     if (g.viseur) { attente += dt2; if (attente > 1.2) { attente = -3; k2 = or ? 2 : profil === 'moyen' ? 4 : 7; g.agir('photo', { cap: g.viseur.cap + (vise.n++ % 2 ? k2 : -k2) * 0.8, tangage: g.viseur.tangage + k2 * 0.6, fov: g.viseur.fov }); } } else attente = 0;
-    if (e.type === 'plots') { if (vise.av !== undefined && g.ecart > vise.av && vise.av < 0.8) { g.agir('plot'); vise.av = undefined; } else vise.av = g.ecart; }
+    /* il pose le plot au plus près du repère ; la voiture qui tient ses pédales, elle, s’arrête à sa hauteur et attend qu’il le pose, même s’il est passé un peu loin */
+    if (e.type === 'plots') { if (vise.av !== undefined && (g.ecart > vise.av && vise.av < 0.8 || g.ecart < 2 && Math.abs(v.vitesse) < 0.05)) { g.agir('plot'); vise.av = undefined; } else vise.av = g.ecart; }
     if (M.nuit) { d = 1e9; for (k2 = 0; k2 < g.acteurs.length; k2++) { a = g.acteurs[k2]; if (a.actif && a.role === 'croise' && a.q > g.q) d = Math.min(d, a.q - g.q); } g.agir('phares', d < 200 ? 1 : 2); }
     return jj;
   }
@@ -227,7 +249,7 @@ function joue(o) {
     var w = W[W.n]; v._sortie = false;
     if (!w) { commandes.gaz = 0; commandes.freins = 0.6; commandes.direction = 0; W.fin = (W.fin || 0) + dt; if (W.fin > 4) W = null; return commandes; }
     if (w.rejoint) { W[W.n] = w = rejoins(w.rejoint, w.cap === undefined ? w.rejoint.cap : w.cap, w.sens); }
-    if (suis(w, profil === 'bon' ? 1.4 : 1.1)) W.n++;
+    if (suis(w, 1.1)) W.n++;
     return commandes;
   }
   function recule() {
@@ -235,9 +257,19 @@ function joue(o) {
     if (!W) { var pts = [], q, s = r.nouveau(); for (q = g.q - C.preparer(M.voiture).L / 2; q > Math.max(1, g.cible.q - 6); q -= 0.25) { P.lire(q, s); var w = P.voie(q, 0).d, ec = (g.q - q) / 12; w = ec < 1 ? g.d + (w - g.d) * ec * ec * (3 - 2 * ec) : w; pts.push({ x: s.x - s.tz * w, z: s.z + s.tx * w, cap: s.cap }); } W = { pts: pts, pas: 0.25, sens: -1, vise: 3 }; }
     suis(W, 2); return commandes;
   }
-  /* slalom : un chemin par le milieu des portes */
+  /* slalom : un chemin par le milieu des portes qui restent, à partir de celle que l’écran montre (après un plongeon, on ne refait pas les premières).
+     L’enfant, lui, vise la porte montrée sans penser à la suivante, et ne lève jamais le pouce */
   function slalom(dt2) {
-    if (!W) { var L = [{ x: v.x, z: v.z }]; if (g.etape > 1) L.push({ x: g.zone.x - g.zone.sx * 54.5 + g.zone.sz * 5.2, z: g.zone.z - g.zone.sz * 54.5 - g.zone.sx * 5.2 }); e.liste.forEach(function (p) { var z = g.zone, m0 = p.cap === 0 ? -4.5 : p.cap === 180 ? 14.5 : p.w, w = m0 + (p.w - m0) * 1.35; L.push({ x: z.x + z.sx * p.u - z.sz * w, z: z.z + z.sz * p.u + z.sx * w }); }); var f = e.liste[e.liste.length - 1], c = (g.zone.cap + f.cap) * RAD, d = L[L.length - 1]; L.push({ x: d.x + Math.sin(c) * 9, z: d.z - Math.cos(c) * 9 }); W = sentier(L, { demi: 1.5 }); pilote(W, or ? 7 : 8, 0.5); }
+    var z = g.zone, l = e.liste, n = 0, m = 1e9, k2, d, L, w, c;
+    function monde(u, w2) { return { x: z.x + z.sx * u - z.sz * w2, z: z.z + z.sz * u + z.sx * w2 }; }
+    for (k2 = 0; k2 < l.length && g.cible; k2++) { L = monde(l[k2].u, l[k2].w); d = Math.hypot(L.x - g.cible.x, L.z - g.cible.z) + Math.abs(angle(z.cap + l[k2].cap - g.cible.cap)); if (d < m) { m = d; n = k2; } }
+    if (!W || naif && W.n !== n) {
+      L = [{ x: v.x, z: v.z }];
+      if (g.etape > 1 && !n && !naif) L.push(monde(-54.5, -5.2));
+      for (k2 = n; k2 < (naif ? n + 1 : l.length); k2++) { w = l[k2].cap === 0 ? -4.5 : l[k2].cap === 180 ? 14.5 : l[k2].w; L.push(monde(l[k2].u, naif ? l[k2].w : w + (l[k2].w - w) * 1.35)); }
+      c = (z.cap + l[k2 - 1].cap) * RAD; d = L[L.length - 1]; L.push({ x: d.x + Math.sin(c) * 9, z: d.z - Math.cos(c) * 9 });
+      W = sentier(L, { demi: 1.5 }); W.n = n; if (naif && pil && pil.slalom) pil.suivre(W); else pilote(W, naif ? undefined : or ? 7 : 8, 0.5); pil.slalom = true;
+    }
     return pil.maj(v, dt2, null);
   }
   /* glisse : un coup de frein à main, puis un cercle entretenu au gaz et au contre-braquage ; un tour, et on repart dans l’autre sens.
@@ -276,8 +308,8 @@ function joue(o) {
   function decide() {
     e = M.etapes[Math.min(g.etape, M.etapes.length - 1)];
     if (g.etape !== etape) { if (etape >= 0 && M.etapes[etape].type === 'garer') { v._sortie = M.etapes[etape].place; g.objets.forEach(function (x) { if (x.genre === 'place' && x.etat) g.cible0 = x; }); } etape = g.etape; W = null; vise.av = undefined; commandes.freinMain = 0; reg.devant = null; if (e.type !== 'garer' && e.type !== 'derapage' && !(e.type === 'portes' && !g.parcours)) neufPilote(); }
-    if (g.question) { if (!vise.q) vise.q = t; if (t - vise.q > 2) { g.agir('reponse', profil === 'debutant' ? 0 : g.question.bonne); vise.q = 0; } }
-    if (e.type === 'garer') j = manoeuvre(); else if (e.type === 'reculer') j = recule(); else if (e.type === 'derapage') j = glisse(); else if (e.type === 'portes' && !g.parcours) j = slalom(dt); else if (e.type === 'questions') { j = commandes; j.gaz = 0; j.freins = 0.5; j.direction = 0; } else if (g.parcours) j = surRoute(dt); else { j = commandes; j.gaz = 0; j.freins = 0.4; j.direction = 0; }
+    if (g.question) { if (!vise.q) vise.q = t; if (t - vise.q > 2) { g.agir('reponse', profil === 'debutant' ? 0 : naif ? ((o.graine || 1) + g.compteurs.reponses) % 3 : g.question.bonne); vise.q = 0; } }
+    if (e.type === 'garer') j = manoeuvre(); else if (e.type === 'reculer') j = recule(); else if (e.type === 'derapage') j = glisse(); else if (e.type === 'portes' && !g.parcours) j = slalom(dt); else if (e.type === 'questions') { j = commandes; j.gaz = 0; j.freins = reg.autoGaz ? 0 : 0.5; j.direction = 0; } else if (g.parcours) j = surRoute(dt); else { j = commandes; j.gaz = 0; j.freins = 0.4; j.direction = 0; }
     return j;
   }
   if (jeu) {
