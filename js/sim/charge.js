@@ -67,7 +67,7 @@
   // La voiture : les photos à plus de 18 km de sa zone. « loin », un vol d'Europe qui ne passe pas par ici : toutes les photos de la Côte d'Azur
   var PLUS_TARD = { voiture: /^(aero\/|sol\/[01]_)/, loin: /^(aero\/|sol\/\d|loin\.webp)/ };
 
-  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false };
+  var memoire = { monde: null, postes: null, donnees: {}, scripts: {}, enCours: {}, plein: false, sourd: false };
 
   /* ---------- erreurs lisibles ---------- */
   function erreur(code, texte) {
@@ -292,7 +292,8 @@
         return lisMonde(r);
       });
       var delai = new Promise(function (oui, non) { setTimeout(function () { non(new Error('délai')); }, garde ? 2500 : 15000); });
-      return Promise.race([reseau, delai]).then(function (m) { memoire.monde = m; return m; }, function () {
+      return Promise.race([reseau, delai]).then(function (m) { memoire.monde = m; memoire.sourd = false; return m; }, function () {
+        memoire.sourd = true;
         if (garde) return garde;
         throw erreurReseau(0);
       });
@@ -655,6 +656,7 @@
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
     garder: garder, tenir: tenir,
+    sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },
     _telecharge: insiste, _bitmap: bitmap, _tampon: tampon, _adresse: adresse, // pour GG.sim.chargeVoiture, qui range ailleurs mais télécharge pareil

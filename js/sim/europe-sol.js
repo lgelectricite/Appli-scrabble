@@ -260,7 +260,8 @@
     /* tout de suite en place, sans glisser : avant la première image, ou après un saut */
     A.caler = function () { A.q = cible; places.forEach(function (N) { N.arr = 1; }); };
     A.attente = function () { return manquantes; };
-    A.stats = function () { return { tuiles: places.length, affichees: A.affichees, attente: manquantes, enRoute: demandes.length, voulues: voulues, q: A.q }; };
+    /* attente : tuiles voulues et pas encore là ; coupures : échecs du réseau d’affilée, 0 dès qu’un fichier arrive */
+    A.stats = function () { return { tuiles: places.length, affichees: A.affichees, attente: manquantes, enRoute: demandes.length, voulues: voulues, coupures: coupures, q: A.q }; };
     A.places = places;
     A.detruire = function () {
       var s;
@@ -463,7 +464,7 @@
     '    }',
     /* au bord d’un lac ou d’un fleuve, la photo mêle à l’eau les galets de la rive et le tablier des ponts : la couleur se prend dans l’eau la plus large des alentours. La mer garde ses hauts-fonds, mais n’est
        jamais plus rousse qu’au large : autour d’un îlot, la photo, trop grosse, étale un halo brun. Et là où, en pleine eau, elle montre un rocher trop petit pour la carte de l’eau, il y a un îlot,
-       sauf si la carte connaît une terre tout près : c’en est la plage */
+       sauf si la carte connaît une terre tout près : c’en est la plage. Un trait clair entre deux eaux sombres, lui, n’est pas une plage mais une digue ou une jetée : elle reste, même près des quais */
     '    float bord = v.r < 0.0 ? smoothstep( - 14.0, - 10.0, v.r / pas ) : 0.0, rive = v.r < 0.0 && abs( h.y ) > 0.05 ? smoothstep( - 8.0, - 4.0, v.r / pas ) : 0.0;',
     '    h = textureLod( uTeinte, vec3( uv, t.w ), max( lod - 1.0, 0.0 ) ).rg; float y = clarte( uv, t.w, max( lod, 0.0 ) );',
     '    if ( bord > 0.0 ) {',
@@ -472,9 +473,13 @@
     '        float f = float( j ), n = f * 2.4; vec3 u = vec3( uv + 7.0 / 512.0 * sqrt( ( f + 0.5 ) / 12.0 ) * vec2( cos( n ), sin( n ) ), t.w );',
     '        n = 16.0 - textureLod( uCouches, u, 0.0 ).r * 255.0 / 8.0; terre = max( terre, - n ); n = max( n, 0.0 ); large = max( large, n ); m += ( n * n * n + 1e-4 ) * vec4( textureLod( uTeinte, u, max( lod - 1.0, 0.0 ) ).rg, textureLod( uClarte, u, max( lod, 0.0 ) ).r, 1.0 );',
     '      }',
-    '      m /= m.w; float roc = bord * ( 1.0 - smoothstep( 0.0, 0.7, terre ) ) * smoothstep( 0.10, 0.22, y - m.z ) * smoothstep( 0.06, 0.14, h.x - m.x ) * smoothstep( 4.0, 6.5, large );',
+    '      m /= m.w; float roc = bord * ( 1.0 - smoothstep( 0.0, 0.7, terre ) ) * smoothstep( 0.10, 0.22, y - m.z ) * smoothstep( 0.06, 0.14, h.x - m.x ) * smoothstep( 4.0, 6.5, large ), trait = 0.0;',
+    '      if ( rive < 1.0 && y - m.z > 0.05 ) {',
+    '        for ( int j = 0; j < 4; j ++ ) { float n = float( j ) * 0.7854; vec2 u = 3.0 / 512.0 * vec2( cos( n ), sin( n ) ); trait = max( trait, y - max( clarte( uv + u, t.w, max( lod, 0.0 ) ), clarte( uv - u, t.w, max( lod, 0.0 ) ) ) ); }',
+    '        roc = max( roc, bord * ( 1.0 - rive ) * smoothstep( 0.05, 0.12, y - m.z ) * smoothstep( 0.03, 0.09, h.x - m.x ) * smoothstep( 0.03, 0.08, trait ) * smoothstep( 0.5, 2.0, large ) );',
+    '      }',
     '      if ( roc > 0.3 ) { v.r = max( v.r, ( roc - 0.5 ) * 4.0 * pas ); rive *= 1.0 - roc; }',
-    '      large = max( rive, bord * smoothstep( 0.02, 0.10, h.x - m.x ) * ( 1.0 - roc ) ); h = mix( h, m.xy, large ); y = mix( y, m.z, max( rive, 0.5 * large ) );',
+    '      large = max( rive, bord * smoothstep( 0.0, 0.05, h.x - m.x ) * ( 1.0 - roc ) ); h = mix( h, m.xy, large ); y = mix( y, m.z, large );',
     '    }',
     '    h -= 128.0 / 255.0; y -= 0.5 * h.y;',
     '    a += w * vec4( max( vec3( y + 0.5 * h.x, y + h.y, y - 0.5 * h.x ), 0.0 ), log2( pas / 8.0 ) / 8.0 ); b += w * v; s += w;',
@@ -705,7 +710,7 @@
     '      c = mix( c, q, urb * loin * mix( 0.25, 0.95, smoothstep( 1.0, 3.5, tau / pas ) ) ); route *= mix( 1.0, 0.35 + 0.65 * flou, loin );',
     '    }',
     '  }',
-    '  route *= ( 1.0 - smoothstep( 0.16, 0.32, raide ) ) * smoothstep( 4.0, 16.0, d ) * aero * ( 1.0 - seul );',
+    '  route *= ( 1.0 - smoothstep( 0.16, 0.32, raide ) ) * smoothstep( 4.0, 16.0, d ) * aero * ( 1.0 - seul ) * ( 1.0 - smoothstep( 0.50, 0.62, min( c0.r, min( c0.g, c0.b ) ) ) );',      // ni sur la neige éternelle, ni sur la glace ; les terres les plus claires, le gypse d’Aragon, restent sous 0,5
     '  if ( route > 0.0 ) {',
     '    float a = bande( r.x, r.z > 2.5 ? 3.4 : r.y - 0.6 ), bord = bande( r.x, r.y + ( r.z > 2.5 ? - 1.0 : 0.8 ) );',
     '    vec3 bitume = mix( vec3( 0.185, 0.175, 0.155 ), vec3( 0.135, 0.130, 0.125 ), urb ) * ( 0.75 + 1.5 * y0 );',

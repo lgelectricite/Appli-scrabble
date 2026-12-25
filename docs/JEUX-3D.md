@@ -161,7 +161,8 @@ Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe 
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
-en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant. Sur `.av-hud` :
+en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant, `panne-dite`
+quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va). Sur `.av-hud` :
 `etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse.
 
@@ -329,7 +330,7 @@ de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 
-Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles, ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
+Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
 aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
 pixel CSS). Premier lancement : 16 Mo obligatoires (10,5 de décor et de bibliothèque 3D, 5,2 de postes de pilotage),
 puis 16 Mo de photos fines au plus, facultatives.

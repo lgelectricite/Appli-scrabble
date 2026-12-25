@@ -255,6 +255,8 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   p = neuf(); cas.vol(); const h = voit('sans réseau', p, 'plan', { europe: { route: 2.3e7, routeManque: 2.1e7 } });
   if (avant) Object.defineProperty(globalThis, 'navigator', avant); else delete globalThis.navigator;
   check('sans réseau : on dit ce qui manquera, sans proposer de télécharger', /Pas de réseau\u00a0: il manque ≈\u00a021\u00a0Mo à cette route/.test(h) && !/eu-tient|à télécharger/.test(h));
+  const sourd = GG.sim.charge.sourd; GG.sim.charge.sourd = () => true; p = neuf(); cas.vol(); const w = voit('Wi-Fi sans Internet', p, 'plan', { europe: { route: 2.3e7, routeManque: 2.1e7 } }); GG.sim.charge.sourd = sourd;
+  check('… et de même quand le téléphone se croit en ligne, mais que rien ne répond', /Pas de réseau\u00a0: il manque/.test(w) && !/eu-tient|à télécharger/.test(w));
 }
 { // le simulateur n’a pas pu partir : la raison se lit, même quand le plan du menu est refusé, vide ou inachevé
   const raison = 'Une piste de ce vol n’est plus dans la carte de l’Europe. Choisissez un autre plan de vol.', muets = [];
@@ -336,6 +338,10 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   const vol = q => JSON.stringify(Object.assign({ v: 1, quand: Date.now() - 36e5, cible: { europe: true, avion: 'zenith', nom: 'Paris → Rome' }, reste: 412300 }, q)), voir = t => { if (t === null) localStorage.removeItem('gg-avion-vol'); else localStorage.setItem('gg-avion-vol', t); p = neuf(); const h = voit('reprise', p, 'libre'); return /data-a="reprend"/.test(h) ? h : ''; };
   const la = voir(vol()), sansReste = voir(vol({ reste: undefined }));
   check('un vol laissé en route se propose pendant deux jours', /Paris → Rome/.test(la) && /il restait 412\u00a0km/.test(la) && /data-a="oublie"/.test(la) && /un vol vous attend/.test(sansReste) && !voir(vol({ quand: Date.now() - 49 * 36e5 })) && !voir(vol({ quand: Date.now() + 9e5 })));
+  /* un vol sans destination (parti de Nice, on se promène) se reprend aussi. Il n’a pas de « il restait » : la carte dit où il s’est arrêté */
+  const promene = (x, z, q) => voir(vol(Object.assign({ cible: { europe: true, avion: 'comete', nom: 'Vol libre' }, reste: null, passages: [{ x: 0, z: 0 }, { x, z }] }, q))), lyon = A('LFLL'), pres = promene(lyon.x, lyon.z);
+  check('un vol sans destination se reprend aussi, et dit où il est', /<b>Vol libre<\/b><p>Comète · près de Lyon<\/p>/.test(pres) && /Reprendre ce vol/.test(pres), pres.match(/az-reprise.{0,160}/));
+  check('… sans position lisible, ou l’Europe pas encore dépliée, il vous attend', [promene('x', null), promene(0, 0, { passages: null }), promene(0, 0, { passages: [] }), (laBase = null, localStorage.setItem('gg-avion-vol', vol({ cible: { europe: true, avion: 'comete', nom: 'Vol libre' }, reste: null })), mod._html(p, 'libre'))].every(t => /Comète · un vol vous attend/.test(t))); laBase = B;
   check('… et jamais s’il est abîmé', [null, '', '{', 'null', '5', '[]', '{"v":1}', vol({ v: 2 }), vol({ cible: null }), vol({ cible: { avion: 'zenith' } }), vol({ cible: { europe: true, avion: 'fusee' } }), vol({ quand: 'hier' })].every(t => !voir(t)));
   p = neuf(); p.libre.ou = 'azur'; localStorage.setItem('gg-avion-vol', vol()); check('… même quand le vol libre est resté sur la Côte d’Azur', /data-a="reprend"/.test(voit('reprise, Côte d’Azur', p, 'libre'))); localStorage.removeItem('gg-avion-vol');
 }

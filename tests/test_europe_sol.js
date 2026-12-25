@@ -188,9 +188,10 @@ async function pannes() {
     return { C, E, A, r };
   }
   let coupe = true, a = await vol((cle) => coupe && { code: 'reseau' }, 30000); const essais = maxi(Object.values(a.C.demandes)), v = vue(-200000, -300000);
-  check('réseau coupé : on réessaie de plus en plus tard, la terre reste sans trou', essais >= 3 && essais <= 6 && a.r.trous === 0, essais + ' essais en 30 s');
+  check('réseau coupé : on réessaie de plus en plus tard, la terre reste sans trou', essais >= 3 && essais <= 6 && a.r.trous === 0, essais + ' essais en 30 s'); const coupures = a.A.stats().coupures;
   coupe = false; for (let t = 0; t < 40000; t += 100) { a.C.avancer(100); a.A.choisir(v); await tour(); while (a.A.envoyer()); a.A.montrer(v, .1); }
-  check('réseau revenu : le paysage se complète', a.A.attente() === 0 && a.A.places.length > 20, a.A.places.length + ' tuiles'); a.A.detruire();
+  check('réseau revenu : le paysage se complète', a.A.attente() === 0 && a.A.places.length > 20, a.A.places.length + ' tuiles');
+  check('les coupures d’affilée se comptent, et s’oublient dès qu’un fichier arrive', coupures >= 3 && a.A.stats().coupures === 0, coupures + ' puis ' + a.A.stats().coupures); a.A.detruire();
   a = await vol((cle) => cle[0] < '4' && { code: 'absent' }, 20000); const fines = Object.keys(a.C.demandes).filter((c) => c[0] < '4').map((c) => a.C.demandes[c]);
   check('fichiers absents : demandés une seule fois, la mère reste', maxi(fines) === 1 && a.r.trous === 0 && a.r.doubles === 0, fines.length + ' fichiers'); a.A.detruire();
   a = await vol((cle) => cle[0] === '5' && 'vide', 20000);

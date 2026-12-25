@@ -2306,13 +2306,14 @@
       for (k = listeR.length - 1; k >= 0; k--) { var r = listeR[k], h = A.met.houle; r.pos.y = -.10 + (.10 + .35 * h) * Math.sin(A.t * 1.1 + r.x) + .08 * Math.sin(A.t * 2.3 + r.z); radeaux.poser(r.rang0, 0, r.pos.x, r.pos.y, r.pos.z, r.cap + .2 * Math.sin(A.t * .3)); radeaux.poser(r.rang0, 1, 1, 1, .5, .1); }
       majFusees(dt); P.maj(dt);
       solBrule.maj(); voiles.maj(); anneaux.maj(); pylones.maj(); balises.maj(); radeaux.maj();
+      api.total = P.nombre();
     };
     var res = { type: 'pylone', haut: 0 };
     api.obstacle = function (x, y, z, r) {
       var k, p, dx, dz, h, q; for (k = 0; k < listeP.length; k++) { p = listeP[k]; dx = x - p.x; dz = z - p.z; h = y - p.y; if (h - r > p.hauteur) continue; q = p.hauteur * melange(.155, .045, borne(h / p.hauteur, 0, 1)) + r; if (dx * dx + dz * dz < q * q) { res.haut = p.y + p.hauteur; return res; } }
       return null;
     };
-    Object.defineProperty(api, 'total', { enumerable: true, get: function () { return P.nombre(); } });
+    api.total = 0;
     api.octets = P.octets; api.particules = P; A.particules = P; d.particules = P;
     api.deplacer = function (dx, dz) {
       function recule(o) { o.x -= dx; o.z -= dz; }

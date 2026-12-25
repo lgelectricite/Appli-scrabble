@@ -525,7 +525,7 @@
      * De l’eau qui penche n’en est pas : l’ombre d’une paroi ou la glace grise d’un glacier passent pour de l’eau sur les images d’où vient la carte. On regarde chaque nappe d’un seul tenant, berges
      * comprises : ce qu’elle penche d’un bout à l’autre (la moyenne de ses pentes : celles des deux rives d’une rivière s’annulent), et ce que penchent ses seules cases d’eau, que le modèle d’altitude
      * aplatit dans un vrai lac. Les fausses, et leurs alentours, redeviennent de la terre. Plus bas que les glaciers, le doute profite aux rivières encaissées et aux petits lacs,
-     * sauf si leurs cases d’eau elles-mêmes sont posées en pleine pente ; et partout à la trace d’une rivière qui passe chez la voisine.
+     * sauf si leurs cases d’eau elles-mêmes sont posées en pleine pente ; et partout à la trace d’une rivière qui passe chez la voisine, sauf en travers d’un versant raide.
      */
     function asseche(eau, H, np, C) {
       var file = new Int16Array(16384), nappe = new Uint8Array(16384), m = (np - 1) / 128, w = Math.max(1, m), l = 2 * w * C / (np - 1), fausse = false, d, f, o, i, j, k, q, u, v, a, gx, gz, sx, sz, ex, ez, n, bas, som, y, penche, eaux, bout;
@@ -542,7 +542,7 @@
           if (eau[o] < 16) { n++; ex += gx; ez += gz; }
         }
         penche = Math.sqrt(sx * sx + sz * sz) / f; eaux = n ? Math.sqrt(ex * ex + ez * ez) / n : 1; som /= f;
-        if (bas < 30 || !n && bout || eaux < (n > 3 ? 0.085 : 0.05) || penche <= (!n ? 0.25 - 0.19 * Math.min(1, Math.max(0, (som - 800) / 600)) : som < 1200 ? (n < 13 && eaux > 0.3 ? 0.2 : 0.5) : n > 7 ? 0.2 : 0.1)) continue;
+        if (bas < 30 || !n && bout && penche < 0.3 || eaux < (n > 3 ? 0.085 : 0.05) || penche <= (!n ? 0.25 - 0.19 * Math.min(1, Math.max(0, (som - 800) / 600)) : som < 1200 ? (n < 13 && eaux > 0.3 ? 0.2 : 0.5) : n > 7 ? 0.2 : 0.1)) continue;
         for (d = 0; d < f; d++) nappe[file[d]] = 2;
         fausse = true;
       }
@@ -644,11 +644,28 @@
       if (penche[4]) vaguer(l[4].filter(function (o) { var i = o % np, j = (o - i) / np; return i >= x0 - 10 && i <= x1 + 10 && j >= z0 - 10 && j <= z1 + 10; }), 1, 1);
     }
     /*
+     * Une eau pour laquelle il faut creuser le versant n’y est pas : l’ombre d’une paroi, un glacier, une rivière que la carte pose à flanc de montagne. Le relief y reste ce qu’il est (`vrai`), et
+     * l’eau s’en va ; de même une eau perchée au-dessus de sa propre rive. Sans cela, des cratères à parois droites. Au bord de la tuile on creuse moins encore, et l’on ne regarde que
+     * le long de ce bord : la voisine, qui n’a peut-être pas vu d’eau là, trouve la même hauteur.
+     */
+    function rends(H, vrai, lac, e, np, pas) {
+      var m = np - 1, i, j, o, p, u, v, bord, y;
+      function terre() { H[o] = vrai[o]; lac[o] = NaN; e[o] = 0.5; }
+      for (o = j = 0; j < np; j++) for (i = 0; i < np; i++, o++) if (vrai[o] > 30 && Math.abs(vrai[o] - H[o]) > (i % m && j % m ? 25 + 0.4 * pas : 10 + 0.04 * pas)) terre();
+      for (o = j = 0; j < np; j++) for (i = 0; i < np; i++, o++) {
+        if (e[o] >= 0 || !(H[o] > 30)) continue;
+        bord = !(i % m && j % m); y = H[o] - (bord ? 10 + 0.04 * pas : 12 + 0.2 * pas);
+        for (v = Math.max(0, j - 1); v <= Math.min(m, j + 1); v++) for (u = Math.max(0, i - 1); u <= Math.min(m, i + 1); u++) {
+          p = v * np + u; if (e[p] >= 0 && H[p] < y && (!bord || u === i && !(i % m) || v === j && !(j % m))) { terre(); u = v = np; }
+        }
+      }
+    }
+    /*
      * De la tuile brute à celle du contrat : h (hauteurs finales), points, pas, mini, maxi (de ce qui se voit : l’eau est à 0) ; lac : niveau de l’eau aux sommets d’un lac ou d’un fleuve et à leurs voisins, NaN
      * ailleurs (absent sans lac). `ancetre` : {n, i, j, relief} de la plus proche ancêtre qui a un relief, pour une tuile qui n’en a pas ; `L` : les pistes, voir bandes().
      */
     function finir(r, ancetre, L) {
-      var q = r.relief, np, H, e, c, i, j, k, o, n, v, y, creux, sec, plafond, bords = [], libre = null, cible = null, lac = null, leve = null, bas = 1e9, haut = -1e9, fin = r.C < 70000;
+      var q = r.relief, np, H, e, c, i, j, k, o, n, v, y, creux, sec, plafond, bords = [], libre = null, cible = null, lac = null, leve = null, vrai = null, bas = 1e9, haut = -1e9, fin = r.C < 70000;
       if (L.length && r.eau && r.n < 2) remblai(r.eau, r.C, r.x0, r.z0, L);
       if (q && (q.points === 129 || !fin || !L.length && !(r.eau && r.C < 40000))) { np = q.points; n = np * np; H = new Float32Array(n); for (i = 0; i < n; i++) H[i] = q.base + q.v[i] * q.pas; }
       else if (q) { np = 129; H = relis(q, 0, 0, (q.points - 1) / 128, 129); }
@@ -657,6 +674,7 @@
       if (r.eau) { asseche(r.eau, H, np, r.C); if (np === 129) { bords = etangs(r.eau, H, np, r.C); if (fin) cible = lits(r.eau, H, np, r.C, bords); } }
       n = np * np; e = r.eau ? rivage(r.eau, np) : null;
       if (L.length) { if (bords.length || cible) for (libre = new Uint8Array(n), i = 0; i < n; i++) libre[i] = 1; leve = aplanit(H, np, r.C, r.x0, r.z0, L, e, libre); }
+      if (e && np === 129) vrai = new Float32Array(H);
       bords.forEach(function (q) { q.coins.forEach(function (o) { if (!libre || libre[o]) { H[o] = Math.min(H[o], q.y); e[o] = Math.min(e[o], -0.25); } }); });          // pas au pied d’une piste
       if (cible) for (i = 0; i < n; i++) if (cible[i] < H[i] && (!libre || libre[i])) H[i] = cible[i];
       if (!e) for (i = 0; i < n; i++) { if (!(H[i] >= 0.8)) H[i] = 0.8; }
@@ -667,7 +685,7 @@
           else if (!(H[i] >= 4)) H[i] = 0;
           else { if (!lac) for (lac = new Float32Array(n), k = 0; k < n; k++) lac[k] = NaN; lac[i] = H[i]; }
         }
-        if (lac) apaiser(lac, H, e, np, r.C / (np - 1));
+        if (lac) { apaiser(lac, H, e, np, r.C / (np - 1)); if (vrai) rends(H, vrai, lac, e, np, r.C / (np - 1)); }
         /* le rivage : un sommet dans l’eau voisin de la terre descend sous le niveau de l’eau, de sorte que la surface coupe ce niveau là où est le vrai rivage
            (sauf un lac ou un fleuve au bord de la tuile : la voisine peut y voir la rive un rien plus loin) */
         plafond = 45 * Math.max(1, r.C / (np - 1) / 32); sec = new Float32Array(H);
@@ -792,7 +810,7 @@
    * son contrôle : un téléchargement coupé reprend où il en était. europe.json n’y entre que quand la base y est tout entière : c’est elle qui sert hors ligne. Si une version plus neuve ne peut pas
    * arriver, on vole avec l’ancienne. usage.json, jamais demandé au réseau : quand chaque fichier a servi, les routes gardées, la place permise.
    *
-   * Codes des refus : 'absent' (rien de plus fin ici, ou rien que ce téléphone sache lire), 'annule', 'hors-ligne', 'reseau' (réessayer plus tard), 'change' (le site vient d’être mis à jour), 'abime', 'place'.
+   * Codes des refus : 'absent' (rien de plus fin ici, ou rien que ce téléphone sache lire), 'annule', 'hors-ligne', 'reseau' (réessayer plus tard), 'change' (le site vient d’être mis à jour), 'abime' (en route : à redemander), 'place'.
    */
   var PLAFOND = 150e6, DE_FRONT = 6, ETAGES = 2.6e6;      // ETAGES : familles 8 à 10 et azur.webp, à peu près (exact dès que base.bin est là)
   /* le sol affine une tuile de niveau n à moins de PORTEE[n] fois son côté (GG.sim.europeSol.portee) */
@@ -975,12 +993,21 @@
         if (d.recu) dire(d, -d.recu);
         if (d.stop.signal && d.stop.signal.aborted) throw annule();
         if (e.code === 'absent') throw e;
-        if (e.code === 'change') { if (repris) throw e; repris = true; return tente(true); }
+        if (e.code === 'change') { if (repris) return tranche(e); repris = true; return tente(true); }
         if (++essai >= 3 || horsLigne()) throw manqueReseau(0);
         return new Promise(function (oui) { setTimeout(oui, 700 * essai * essai); }).then(function () { if (d.stop.signal && d.stop.signal.aborted) throw annule(); return tente(false); });
       });
     }
     return tente(false);
+  }
+  /* deux fois de suite, un fichier qui n’est pas celui de l’index : si europe.json a changé, le site vient d’être mis à jour ; sinon il arrive abîmé, et il se redemandera bientôt (e.passe) */
+  function tranche(e) {
+    var T = M.ouverte || M.table || M.garde;
+    return Promise.race([fetch(adresse('europe.json'), { cache: 'no-cache', headers: { 'x-gg-charge': '1' } }).then(function (r) { return r.ok ? r.json() : null; }), new Promise(function (oui) { setTimeout(oui, 5000); })]).catch(rien).then(function (N) {
+      if (!T || !N || !N.version || meme(N, T)) { e = erreur('abime', 'Un fichier de l’Europe est arrivé abîmé. Réessayez dans un moment.'); e.passe = true; }
+      else if (!M.ouverte) M.table = null;                     // « Réessayer » lira le nouveau
+      throw e;
+    });
   }
   function dire(d, n) { d.recu += n; d.ecoutes.forEach(function (f) { f(n); }); }
   function bon(f, u) { return f.controle === undefined ? u[0] === 82 && u[8] === 87 : u.length === f.octets && tuiles().controle(u) === f.controle; }       // azur.webp n’a pas de contrôle : « RIFF…WEBP »
@@ -1003,6 +1030,7 @@
         var u = new Uint8Array(n), k = 0;
         l.forEach(function (m) { u.set(m, k); k += m.length; });
         if (annonce && n < annonce) throw new Error('coupé');
+        if (!bon(f, u) && u[0] !== (f.cle === 'azur' ? 82 : 71)) throw new Error('autre chose');          // la page d’accueil du wifi d’un hôtel, une panne du site : rien de chez nous n’est arrivé, c’est le réseau
         if (!bon(f, u)) throw erreur('change', 'Les données de l’Europe viennent d’être mises à jour. Relancez l’application pour en profiter.');
         return u;
       }
@@ -1146,18 +1174,18 @@
   }
 
   /* ---------- familles, photos, détails ---------- */
-  /* travail(tampon) → Promise ; un fichier qui ne se déplie pas est repris une fois, puis refusé dix minutes (la base, elle, se redemande autant que le joueur veut) */
+  /* travail(tampon) → Promise ; un fichier qui ne se déplie pas est repris une fois, puis refusé dix minutes (la base, elle, se redemande autant que le joueur veut). Ce qui passe tout seul (coupure, fichier abîmé en route) : 45 secondes */
   function lu(f, o, travail) {
     var r = f.cle !== 'base' && M.refus[f.cle];
     if (r && r.ferme && Date.now() < r.jusque) return Promise.reject(erreur(r.code, r.texte));
     function tente(reprise) {
       return contenu(f, o).then(travail).catch(function (e) {
-        if (reprise || e.code !== 'abime' && e.code !== 'ouvrier') throw e;
+        if (reprise || e.passe || e.code !== 'abime' && e.code !== 'ouvrier') throw e;
         return (e.code === 'abime' ? jette(f.url) : Promise.resolve()).then(function () { return tente(true); });
       });
     }
     return tente(false).catch(function (e) {
-      var passe = e.code === 'reseau' || e.code === 'hors-ligne';
+      var passe = e.passe || e.code === 'reseau' || e.code === 'hors-ligne';
       if (e.code !== 'annule') M.refus[f.cle] = { code: e.code, texte: e.message, ferme: !passe, jusque: Date.now() + (passe ? 45000 : 6e5) };
       throw e;
     });

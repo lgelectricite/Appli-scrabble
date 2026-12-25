@@ -254,6 +254,12 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   e = await erreurDe(charge.jeu('avion')); verifie(e && e.code === 'hors-ligne', 'un vol au-dessus d’ici, lui, le dit poliment', e && e.message);
   neuf(); net.enLigne = false; magasin['gggames-3d-1'] = new Map([[SITE + 'data/cote-azur/monde.json', new Blob([JSON.stringify(monde)])], [SITE + 'data/cockpits/poids.json', new Blob(['{}'])]]);
   e = await erreurDe(charge.jeu('avion', { loin: true })); verifie(e && e.code === 'hors-ligne' && /le simulateur \(/.test(e.message) && !/décor|partout/.test(e.message), 'hors ligne, sans le simulateur : le vol lointain dit ce qui lui manque', e && e.message);
+  /* un Wi-Fi sans Internet : le téléphone se croit en ligne, la demande échoue. Le menu s’en sert pour dire « Pas de réseau » */
+  neuf(); await charge.jeu('avion', { loin: true }); relance(); vus = [charge.sourd()];
+  vraiFetch = globalThis.fetch; globalThis.fetch = function () { return Promise.reject(new TypeError('Load failed')); };
+  await charge.poids('avion'); vus.push(charge.sourd()); globalThis.fetch = vraiFetch;
+  await charge.poids('avion'); vus.push(charge.sourd()); net.enLigne = false; vus.push(charge.sourd());
+  verifie(vus.join() === 'false,true,false,true', 'un Wi-Fi sans Internet se reconnaît, et s’oublie dès que le réseau répond', vus.join());
   neuf(); await charge.jeu('avion', { loin: true }); relance();
   net.enLigne = true; p = await charge.poids('avion'); net.demandes = []; net.recu = 0; x = await charge.jeu('avion');
   verifie(!x.partiel && !p.vide && Math.abs(net.recu - p.manquants) < 1e5 && photosDici().length > 20 && await charge.jeu('avion', { loin: true }) === x, 'avec du réseau, il ne prend que les photos qui manquaient ; ensuite, tout sert à tous les vols', mo(net.recu));

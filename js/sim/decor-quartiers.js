@@ -1568,6 +1568,8 @@
   var PONT_MAX = 480, TONS_PONT = ['cdbf9f', 'c9b083', 'aba79f', 'a08d78', 'b7b4ac', 'a3a5a3', '5f7a70', '6f7f8c'];
   /* à Venise : de petits ponts et pas une voiture */
   function aVenise(X, Z) { return Math.abs(X - 389500) < 4300 && Math.abs(Z + 231450) < 4300; }
+  /* le Vieux-Port de Marseille : ses voiliers en sortent, aucun pont n’en ferme l’entrée */
+  function auVieuxPort(X, Z) { return Math.abs(X + 146350) < 1300 && Math.abs(Z - 46600) < 900; }
   /* là où l’on bâtit surtout des ponts à poutres ; là où la pierre est blonde */
   var A_POUTRES = ' scandinavie islande baltes russie hollande danemark maghreb levant turquie caucase grece cyclades malte roumanie ', PIERRE_BLONDE = ' paris centre lyon provence aquitaine toulouse italie mezzogiorno andalou castille portugal dalmatie malte levant maghreb ';
   function tablier(p, u) { var t = u / p.L + .5; return p.ya + (p.yb - p.ya) * t + 4 * p.f * t * (1 - t); }      // altitude de la chaussée à u mètres du milieu
@@ -1610,6 +1612,7 @@
       if (M.base && M.base.pistesPres && surPiste(M.base.pistesPres(x, z, 6000, 24), x, z, 420) || A.terrains && A.terrains.emprise && (A.terrains.emprise(xa - O.x, za - O.z, 20) || A.terrains.emprise(xb - O.x, zb - O.z, 20))) return;
       da = Math.max(M.densiteVille(xa - dx * 40 - O.x, za - dz * 40 - O.z), M.densiteVille(xa - dx * 120 - O.x, za - dz * 120 - O.z)); db = Math.max(M.densiteVille(xb + dx * 40 - O.x, zb + dz * 40 - O.z), M.densiteVille(xb + dx * 120 - O.x, zb + dz * 120 - O.z));
       da = Math.min(da, db); if (rang < 3 ? da < .12 : da < .08 && niveau(x - O.x, z - O.z) < 2) return;      // là où le sol ne dessine pas de route, pas de pont
+      if (da < .02 && L > 240 || auVieuxPort(x, z)) return;                                   // loin de toute maison, personne n’a bâti un grand ouvrage pour un chemin
       droit = traverse(x - O.x, z - O.z, dx, dz, L); if (droit < .68) return;
       /* son profil : posé sur les deux rives, bombé juste ce qu’il faut au-dessus de l’eau, sans rampe raide */
       ha = Math.max(0, M.hauteur(xa - O.x, za - O.z)); hb = Math.max(0, M.hauteur(xb - O.x, zb - O.z));
@@ -1735,7 +1738,7 @@
     ['stade', 2.36009, 48.92446, 100, 190, 46, 274, 232, '#d9dcdf', 0, 18], ['palais', 2.1204, 48.8048, 113, 260, 30, 410, 70, '#d9c49a', '#5d6770', 0, 1],
     ['eglise', 7.7508, 48.5818, 58, 70, 142, 111, 44, 40, 1, 1, 0, '#a8695a', '#5c7d6e'], ['eglise', 4.034, 49.2538, 58, 80, 81, 139, 35, 45, 2, 0, 0, '#cbbd9e', '#5b646b'], ['eglise', 1.4878, 48.4478, 48, 80, 113, 130, 33, 45, 2, 1, 0, '#c4b797', '#6f8d82'],
     ['eglise', 1.095, 49.4402, 80, 75, 82, 137, 34, 40, 2, 0, 151, '#c8bda3', '#59626a'], ['eglise', 2.3023, 49.8946, 108, 80, 66, 145, 40, 48, 2, 0, 112, '#cbbf9f', '#59626a'],
-    ['dome', 4.8226, 45.7623, 0, 50, 48, 0, '#e4ded0', '#e4ded0', 38, 4], ['mat', 4.8217, 45.7639, 0, 15, 86, 50, 3, 0], ['campanile', 5.3712, 43.284, 0, 45, 60, 12, 41, '#dcd3bf', '#c9a23c', 0], ['stade', 5.3959, 43.2699, 95, 175, 60, 262, 226, '#eceeef', 0], ['stade', 4.9821, 45.7653, 170, 175, 45, 260, 226, '#eceeef', 0],
+    ['dome', 4.8226, 45.7623, 0, 50, 48, 0, '#e4ded0', '#e4ded0', 38, 4], ['mat', 4.8217, 45.7639, 0, 15, 86, 50, 3, 0], ['garde', 5.3712, 43.284, 80, 54, 60, 149], ['stade', 5.3959, 43.2699, 95, 175, 60, 262, 226, '#eceeef', 0], ['stade', 4.9821, 45.7653, 170, 175, 45, 260, 226, '#eceeef', 0],
     ['cite', 2.364, 43.2064, 192, 262, 40], ['mont', -1.5114, 48.636, 90, 190, 157], ['pont', 3.0231, 44.0801, 0, 0, 87, 3.0249, 44.0685, 3.0212, 44.0917, -1, [.083, .222, .361, .5, .639, .778, .917], 11, 32, '#eef0f1', '#dfe3e6'],
     ['pont', .2741, 49.43373, 0, 0, 150, .27545, 49.42413, .27275, 49.44333, 56, [.256, .656], 23, 23, '#d9d8d3', '#d9d8d3'],
     /* Royaume-Uni, Irlande, Islande */
@@ -1749,7 +1752,7 @@
     /* Italie, Grèce, Turquie, Balkans */
     ['colisee', 12.49223, 41.89021, 110, 125, 48], ['saintPierre', 12.4539, 41.90216, 270, 130, 136], ['stade', 12.4547, 41.9341, 0, 185, 30, 310, 250, '#e9eaea', 0], ['pise', 10.3966, 43.72301, 90, 45, 56], ['florence', 11.2559, 43.7731, 100, 100, 114],
     ['campanile', 12.339, 45.43405, 0, 40, 98.6, 12, 62, '#9c5442', '#6f9484', 0], ['eglise', 9.1913, 45.4642, 107, 95, 108, 158, 90, 45, 0, 0, 108, '#e3dcd2', '#d6cfc6'], ['stade', 9.1239, 45.4781, 170, 160, 52, 240, 210, '#a8564a', 0],
-    ['parthenon', 23.7266, 37.9715, 77, 120, 14], ['mosquee', 28.9799, 41.00855, 123, 90, 55, 16.5, 4, 60, '#b9836c'], ['mosquee', 28.9768, 41.0054, 135, 85, 43, 13, 6, 64, '#b9b8b2'], ['mat', 29.0665, 41.019, 0, 45, 369, 180, 18, 2],
+    ['parthenon', 23.7266, 37.9715, 77, 120, 14, 156], ['mosquee', 28.9799, 41.00855, 123, 90, 55, 16.5, 4, 60, '#b9836c'], ['mosquee', 28.9768, 41.0054, 135, 85, 43, 13, 6, 64, '#b9b8b2'], ['mat', 29.0665, 41.019, 0, 45, 369, 180, 18, 2],
     ['pont', 29.03467, 41.04534, 0, 0, 105, 29.02883, 41.05077, 29.04051, 41.03992, 64, [.148, .837], 0, 33, '#8b9197', '#8b9197'], ['pont', 29.06174, 41.09122, 0, 0, 45, 29.05281, 41.09068, 29.07067, 41.09176, 64, [.139, .861], 0, 39, '#8b9197', '#8b9197'],
     ['pont', 21.77439, 38.31906, 0, 0, 112, 21.7808, 38.30722, 21.76799, 38.33091, 52, [.235, .429, .624, .818], 23, 27, '#e6e7e6', '#dcdedd', .136, .917], ['dome', 20.469, 44.798, 0, 75, 79, 17.5, '#7f9c90', '#eceae4', 65, 4], ['dome', 23.3328, 42.6958, 0, 60, 53, 7, '#c9a23c', '#e0d8c6', 60, 2], ['palais', 26.0875, 44.4275, 100, 210, 84, 270, 240, '#ded6c3', '#cfc7b4', 0, 2],
     /* Allemagne, Autriche, Suisse */
@@ -1759,7 +1762,7 @@
     ['mat', 16.4101, 48.2403, 0, 35, 252, 165, 15, 0], ['eglise', 16.3731, 48.2085, 118, 65, 136, 107, 39, 38, 1, 1, 0, '#9a8f7c', '#8a9a72'], ['roue', 16.3959, 48.2166, 60, 40, 65], ['mat', 8.492, 47.3514, 0, 20, 186, 60, 4, 0], ['jet', 6.1558, 46.2074, 0, 0, 140],
     /* Benelux, Scandinavie */
     ['atomium', 4.3416, 50.8949, 0, 85, 102], ['eglise', 4.4015, 51.2203, 100, 70, 123, 119, 67, 40, 1, 1, 0, '#c4b89c', '#5d666c'], ['mat', 4.4666, 51.9054, 0, 25, 185, 98, 12, 0], ['pont', 4.48667, 51.90911, 0, 0, 125, 4.49032, 51.9077, 4.48302, 51.91053, 15, [.387], 16, 33, '#e4e9ec', '#e4e9ec', .12, .87], ['stade', 4.9419, 52.3144, 40, 150, 73, 235, 190, '#cfd3d6', 0],
-    ['boule', 18.0832, 59.2936, 0, 95, 85], ['mat', 18.1269, 59.3351, 0, 20, 155, 128, 9, 1], ['dome', 24.9521, 60.1704, 0, 50, 62, 7.5, '#6f9c86', '#ecebe6', 40, 4],
+    ['pont', 12.8343, 55.578, 0, 0, 147, 12.8965, 55.5655, 12.772, 55.5905, 57, [.4705, .5295], 10, 30, '#c9c8c2', '#d9d8d3'], ['boule', 18.0832, 59.2936, 0, 95, 85], ['mat', 18.1269, 59.3351, 0, 20, 155, 128, 9, 1], ['dome', 24.9521, 60.1704, 0, 50, 62, 7.5, '#6f9c86', '#ecebe6', 40, 4],
     /* Europe centrale et orientale */
     ['palais', 19.0457, 47.5071, 172, 150, 96, 268, 70, '#d9cdb5', '#7a4a3c', 12, 0], ['eglise', 14.4006, 50.0908, 100, 80, 97, 124, 38, 40, 1, 2, 0, '#8d8371', '#5f7f70'], ['mat', 14.4511, 50.0811, 0, 30, 216, 95, 9, 0], ['gradins', 21.006, 52.2318, 8, 130, 237], ['stade', 21.0455, 52.2394, 0, 175, 50, 290, 250, '#d9d9d9', 0],
     ['mat', 25.2147, 54.6871, 0, 35, 326, 165, 14, 0], ['mat', 24.8875, 59.4712, 0, 35, 314, 175, 13, 0], ['mat', 24.1369, 56.9239, 0, 45, 368, 98, 12, 3], ['mat', 30.4536, 50.4711, 0, 60, 385, 80, 12, 3], ['mat', 37.6117, 55.8197, 0, 50, 540, 337, 10, 0],
@@ -1800,6 +1803,19 @@
     var i, a = [], b = [], s, t; for (i = 0; i < 4; i++) { s = i === 1 || i === 2 ? .5 : -.5; t = i < 2 ? .5 : -.5; a.push([x + s * L0, y0, z + t * l0]); b.push([x + s * L1, y1, z + t * l1]); }
     for (i = 0; i < 4; i++) m.face(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i], col, lum); m.face(b[0], b[1], b[2], b[3], col, 0);
     for (s = L0 - L1 > 3 ? 3 : 1, i = 0; i < s; i++) { t = (L0 + (L1 - L0) * (i + .5) / s) / 2; m.corps(1, x - t, z, y0 + (y1 - y0) * i / s, y0 + (y1 - y0) * (i + 1) / s, (l0 + (l1 - l0) * i / s) / 2, (l0 + (l1 - l0) * (i + 1) / s) / 2, x + t, z); }
+  }
+  /* rocher à pans coupés : plateau de demi-axes rx et rz à la hauteur y, paroi, puis talus jusqu’au sol ; chaque pan a sa pente et sa teinte */
+  function rocher(m, x, z, rx, rz, y, n, talus) {
+    var i, j, t, c, d, k = Math.min(rx, rz), a = [], b = [], e = [], r = function (i, f, g) { return .5 + .5 * Math.sin((i % n) * f + g); }, teinte = function (R, V, B, q) { return [R * q, V * q, B * q]; };
+    for (i = 0; i <= n; i++) {
+      t = (i % n + .3 * r(i, 7.1, 0)) / n * 2 * Math.PI; c = Math.cos(t) * rx * (.88 + .14 * r(i, 4.7, 2)); d = Math.sin(t) * rz * (.88 + .14 * r(i, 4.7, 2)); j = 1.05 + (talus - 1.05) * (.55 + .45 * r(i, 3.1, 1));
+      a.push([x + c, y, z + d]); e.push([x + c * j, Math.min(y - 3, m.sol(x + c * j, z + d * j) - 1.5), z + d * j]); t = .42 + .3 * r(i, 5.9, 4); b.push([x + c * 1.04, y + (e[i][1] - y) * t, z + d * 1.04]);
+    }
+    for (i = 0; i < n; i++) {
+      m.face([x, y, z], a[i + 1], a[i], null, teinte(.40, .36, .28, .94 + .12 * r(i, 2.3, 0)), .1);
+      m.face(b[i + 1], b[i], a[i], a[i + 1], teinte(.40, .34, .24, .72 + .4 * r(i, 6.3, 1)), .16); m.face(e[i + 1], e[i], b[i], b[i + 1], teinte(.24, .23, .13, .8 + .35 * r(i, 8.7, 3)), .06);
+    }
+    m.corps(0, x - rx + k, z - rz + k, y - 9, y, k * talus, k, x + rx - k, z + rz - k); m.assis = m.k;      // le rocher vient d’abord dans sa forme, déjà posé sur le sol
   }
   function faitage(m, x, z, y, h, L, l, col, mur, lum) {                                       // toit à deux pans, faîte le long de x
     var a = x - L / 2, b = x + L / 2, c = z - l / 2, d = z + l / 2; m.face([a, y, d], [b, y, d], [b, y + h, z], [a, y + h, z], col); m.face([b, y, c], [a, y, c], [a, y + h, z], [b, y + h, z], col);
@@ -1859,6 +1875,12 @@
     },
     campanile: function (m, p) {                                                           // côté, haut du fût, brique, coiffe, 1 : lanterne étagée plutôt que pyramide
       var H = p[5], w = p[6], h = p[7], f = (H - h) * .42; m.boite(0, -4, 0, w, h + 4, w, p[8], .3); m.boite(0, h, 0, w * .92, f, w * .92, '#e2dccd', .5); if (p[10]) { m.boite(0, h + f, 0, w * .55, f * .6, w * .55, p[8], .4); m.tour(0, h + f * 1.6, 0, [[0, w * .2], [H - h - f * 1.6, .2]], 8, 'y', p[9]); } else tronc(m, 0, 0, h + f, H, w * .95, w * .95, .4, .4, p[9], .25);
+    },
+    garde: function (m, p) {                                                               // Notre-Dame de la Garde : le rocher et son fort, la nef rayée, le dôme, le clocher et sa Vierge dorée ; illuminée toute la nuit
+      var g = '#e6dfcf', v = '#8d9a86', i; rocher(m, 0, 0, 60, 37, -6, 13, 1.4); m.boite(2, -8, 0, 92, 9, 40, '#cfc4ac', .30);
+      m.boite(6, 0, 0, 46, 19, 17, g, .62); m.boite(6, 6, 0, 46.4, 1.6, 17.4, v, .5); m.boite(6, 12, 0, 46.4, 1.6, 17.4, v, .5); faitage(m, 6, 0, 19, 4, 46, 17, '#7d8f8c', g, .5); m.boite(18, 0, 0, 13, 21, 25, g, .62);
+      m.tour(18, 20, 0, [[0, 6.6, 0, .7], [9, 6.4, 0, .7]], 12, 'y', g); coupole(m, 18, 29, 0, 6.4, 7.5, '#7d8f8c', .6, 12); m.boite(-22, 0, 0, 11.5, 41, 11.5, g, .72); for (i = 1; i < 6; i++) m.boite(-22, i * 6.8, 0, 11.9, 1.5, 11.9, v, .5);
+      m.tour(-22, 41, 0, [[0, 4.4, 0, .8], [8, 3.9, 0, .8], [8.4, 2.4, '#c9a23c', .95], [14, 1.9, '#d8b13f', 1], [18.5, .4, '#d8b13f', 1]], 9, 'y', g);
     },
     mat: function (m, p) {                                                                 // tour de télévision : hauteur de la nacelle, son rayon ; 0 galette, 1 boule ou tambour, 2 longue goutte, 3 trépied
       var H = p[5], h = p[6], R = p[7], b = Math.max(3.2, Math.min(H * .035, h * .055)), t = Math.max(2, b * .42), g = '#c9c6bf', v = '#39434c', y = h + 9, i, a;
@@ -1956,8 +1978,8 @@
       var i, d, g = '#e6e1d4'; for (i = 0; i < 8; i++) { d = i * 6.7 * .07; m.tour(d * .3, i * 6.7, d, [[0, i > 6 ? 6 : 7.7, '#8f8a7e', .3], [4.6, i > 6 ? 6 : 7.7, '#a9a496', .4], [4.7, i > 6 ? 6.2 : 8, g, .5], [6.7, i > 6 ? 6.2 : 8, g, .5]], 14, 'y', g); } m.tour(1.1, 53.6, 3.7, [[0, 6], [.3, .1]], 12, 'y', g);
       m.boite(-83, -3, -28, 95, 23, 32, g, .35, '#8d8f8e'); m.boite(-62, -3, -28, 18, 23, 66, g, .35, '#8d8f8e'); faitage(m, -83, -28, 20, 13, 95, 15, '#8d8f8e', g, .3); coupole(m, -62, 24, -28, 9, 21, '#9a9c9a', .3, 12); m.tour(-200, -3, -26, [[0, 17.5, 0, .35], [28, 17.5, 0, .35]], 20, 'y', g); coupole(m, -200, 25, -26, 17.5, 28, '#b0705a', .3, 16);
     },
-    parthenon: function (m, p) {                                                           // un temple et ses colonnes
-      var g = '#d9c7a2', i; m.boite(0, -3, 0, 72.5, 4.6, 34, g, .4); for (i = 0; i < 17; i++) [-1, 1].forEach(function (k) { m.tour(-32.8 + i * 4.1, 1.5, k * 14.4, [[0, .95, 0, .5], [10.4, .74, 0, .6]], 6, 'y', g); if (i < 8) m.tour(k * 33.6, 1.5, -14.4 + i * 4.11, [[0, .95, 0, .5], [10.4, .74, 0, .6]], 6, 'y', g); });
+    parthenon: function (m, p) {                                                           // un temple et ses colonnes, sur le rocher de l’Acropole
+      var g = '#d9c7a2', i; rocher(m, -8, 0, 142, 78, -.4, 19, 1.14); m.boite(0, -3, 0, 72.5, 4.6, 34, g, .4); for (i = 0; i < 17; i++) [-1, 1].forEach(function (k) { m.tour(-32.8 + i * 4.1, 1.5, k * 14.4, [[0, .95, 0, .5], [10.4, .74, 0, .6]], 6, 'y', g); if (i < 8) m.tour(k * 33.6, 1.5, -14.4 + i * 4.11, [[0, .95, 0, .5], [10.4, .74, 0, .6]], 6, 'y', g); });
       m.boite(0, 1.5, 0, 44, 9, 17, '#c4b08b', .3); [-1, 1].forEach(function (k) { m.boite(0, 11.8, k * 14.4, 69.5, 2.6, 2.4, g, .5); m.boite(k * 33.6, 11.8, 0, 2.4, 2.6, 31, g, .5); m.face([k * 33.6, 14.4, 15], [k * 33.6, 14.4, -15], [k * 33.6, 17.6, 0], null, g, .5); });
     },
     mosquee: function (m, p) {                                                             // rayon de la coupole, minarets (nombre, hauteur), couleur des murs
@@ -2048,7 +2070,7 @@
   }
 
   /* la table en absolu, rangée par pavés de 32 km ; et les places sans maison : un disque par monument, une file de disques le long d’un monument tout en longueur ou des rampes d’un pont, jusqu’à ses pylônes */
-  var pavesM = null, places = {}, LONGS = { westminster: [0, 270, -16, 60], pise: [-196, -30, -26, 58], saintPierre: [-235, 20, 0, 150] };      // d’où à où, à quelle distance de l’axe, rayon
+  var pavesM = null, places = {}, LONGS = { westminster: [0, 270, -16, 60], pise: [-196, -30, -26, 58], saintPierre: [-235, 20, 0, 150], parthenon: [-90, 74, 0, 84], garde: [-36, 36, 0, 54] };      // d’où à où, à quelle distance de l’axe, rayon
   function ranger() {
     var E = GG.sim.europe; pavesM = {}; places = {}; if (!E || !E.versMonde) return;
     function dans(l, o) { var k = Math.floor(o.X / 32768) + '/' + Math.floor(o.Z / 32768); if (Math.abs(o.X) > ZONE_X || Math.abs(o.Z) > ZONE_Z) (l[k] = l[k] || []).push(o); }
@@ -2070,20 +2092,22 @@
     for (j = Math.floor((Z - r - 400) / 32768); j <= Math.floor((Z + r + 400) / 32768); j++) for (i = Math.floor((X - r - 400) / 32768); i <= Math.floor((X + r + 400) / 32768); i++) for (q = places[i + '/' + j] || [], k = 0; k < q.length; k++) if (Math.abs(q[k].X - X) < r + q[k].libre && Math.abs(q[k].Z - Z) < r + q[k].libre) l.push(q[k]);
     return l;
   }
-  /* pour le sol : celles qu’il aménage en esplanade ; sous un pont, il reste comme il est */
-  function monumentsPres(X, Z, r) { return placesPres(X, Z, r).filter(function (o) { return !o.rampe; }); }
+  /* pour le sol : celles qu’il aménage en esplanade ; sous un pont, autour d’un rocher, il reste comme il est */
+  function monumentsPres(X, Z, r) { return placesPres(X, Z, r).filter(function (o) { return !o.rampe && !HAUTS[o.p[0]]; }); }
   function surMonument(l, X, Z, marge) { for (var i = 0; i < l.length; i++) if ((X - l[i].X) * (X - l[i].X) + (Z - l[i].Z) * (Z - l[i].Z) < (l[i].libre + marge) * (l[i].libre + marge)) return true; return false; }
 
+  /* perchés sur leur rocher, que la maille du relief arase : p[6] est l’altitude vraie de son sommet */
+  var HAUTS = { parthenon: 1, garde: 1 };
   /* altitude du pied : la médiane du sol au centre et autour (le relief vu du ciel porte parfois déjà le bâtiment) */
   function assise(o, sol) {
     var p = o.p, l = [], i, r = p[4] * .75; if (p[0] === 'mont' || p[0] === 'pont') return 0; if (!r) return sol(o.X, o.Z);
     for (i = 0; i < 9; i++) l.push(sol(o.X + (i ? Math.cos(i * Math.PI / 4) * r : 0), o.Z + (i ? Math.sin(i * Math.PI / 4) * r : 0)));
-    return l.sort(function (a, b) { return a - b; })[4];
+    r = l.sort(function (a, b) { return a - b; })[4]; return HAUTS[p[0]] ? Math.max(r, p[6]) : r;
   }
   /* bâtit le monument o dans le modeleur m, repère posé en (X0, Z0) ; sol(X, Z) : altitude. Range dans o son altitude y, ses corps pleins et leur demi-étendue r. */
   function batir(m, o, sol, X0, Z0) {
     var p = o.p, E, a, b, L, y = assise(o, sol), k0 = m.k, cap = (p[3] - 90) * Math.PI / 180, ca, sa, l = [], ux, uz, boite = m.boite, tour = m.tour; o.y = y;
-    m.muet = false; m.sol = function (x, z) { return sol(o.X + x * ca - z * sa, o.Z + x * sa + z * ca) - y; };
+    m.muet = false; m.assis = k0; m.sol = function (x, z) { return sol(o.X + x * ca - z * sa, o.Z + x * sa + z * ca) - y; };
     m.corps = function (g, x, z, y0, y1, r0, r1, x2, z2) { if (g < 2 && y0 < -1) y0 -= 60; l.push(g, x * ca - z * sa, x * sa + z * ca, y0 + y, y1 + y, r0, r1, x2 * ca - z2 * sa, x2 * sa + z2 * ca); };
     m.boite = function (x, by, z, lx, h, lz) { if (!m.muet) m.corps(1, x - lx / 2, z, by, by + h, lz / 2, lz / 2, x + lx / 2, z); return boite.apply(m, arguments); };
     m.tour = function (x, by, z, an, n, axe, col, ex, ez) {                                    // un tronc de cône par anneau qui monte ; de plan ovale, il court le long du grand axe
@@ -2094,7 +2118,7 @@
       E = GG.sim.europe; a = E.versMonde(p[6], p[7]); b = E.versMonde(p[8], p[9]); ux = b.x - a.x; uz = b.z - a.z; L = Math.sqrt(ux * ux + uz * uz); cap = Math.atan2(uz, ux); o.X = (a.x + b.x) / 2; o.Z = (a.z + b.z) / 2; o.bouts = [a.x, a.z, b.x, b.z]; ca = Math.cos(cap); sa = Math.sin(cap);
       m.poser(o.X - X0, 0, o.Z - Z0, cap * 180 / Math.PI); pont(m, p, L, function (t) { return sol(a.x + ux * t, a.z + uz * t); });
     } else { ca = Math.cos(cap); sa = Math.sin(cap); m.poser(o.X - X0, y, o.Z - Z0, p[3] - 90); FORMES[p[0]](m, p); }
-    for (a = k0 * 3; a < m.p.length; a += 3) if (m.p[a + 1] < y - 1) m.p[a + 1] = Math.min(m.p[a + 1], sol(m.p[a] + X0, m.p[a + 2] + Z0) - 1.5);      // sur une pente, les murs descendent jusqu’au sol
+    for (a = m.assis * 3; a < m.p.length; a += 3) if (m.p[a + 1] < y - 1) m.p[a + 1] = Math.min(m.p[a + 1], sol(m.p[a] + X0, m.p[a + 2] + Z0) - 1.5);      // sur une pente, les murs descendent jusqu’au sol
     m.boite = boite; m.tour = tour; o.corps = new Float32Array(l);
     for (o.r = 0, a = 0; a < l.length; a += 9) o.r = Math.max(o.r, Math.max(Math.abs(l[a + 1]), Math.abs(l[a + 2]), Math.abs(l[a + 7]), Math.abs(l[a + 8])) + Math.max(l[a + 5], l[a + 6]));
   }
@@ -2104,7 +2128,7 @@
     var THREE = A.THREE, M = A.monde, O = A.origine, paves = {}, vu = 0, mat = null, chantier = null, api = { octets: 0 };
     function sol(X, Z) { return Math.max(0, M.hauteur(X - O.x, Z - O.z)); }
     function niveau(X, Z) { var n = M.niveau(X - O.x, Z - O.z); return n < 0 ? 9 : n; }
-    function finesse(o) { return !M.niveau ? 0 : o.bouts ? Math.max(niveau(o.bouts[0], o.bouts[1]), niveau(o.bouts[2], o.bouts[3])) : o.p[0] === 'cite' ? niveau(o.X, o.Z) : 0; }      // la cité suit son terrain mur par mur, un pont se cale sur ses deux rives
+    function finesse(o) { return !M.niveau ? 0 : o.bouts ? Math.max(niveau(o.bouts[0], o.bouts[1]), niveau(o.bouts[2], o.bouts[3])) : o.p[0] === 'cite' || HAUTS[o.p[0]] ? niveau(o.X, o.Z) : 0; }      // la cité suit son terrain mur par mur, un rocher descend jusqu’au sien, un pont se cale sur ses deux rives
     function geometrie(m) {                                                                   // normales et couleurs sur un octet : 20 octets par sommet
       var g = new THREE.BufferGeometry(), n = new Int8Array(m.k * 4), c = new Uint8Array(m.k * 4), i;
       for (i = 0; i < m.k * 4; i++) { if (i % 4 < 3) n[i] = Math.round(m.n[(i >> 2) * 3 + i % 4] * 127); c[i] = Math.round(borne(m.c[i], 0, 1) * 255); }

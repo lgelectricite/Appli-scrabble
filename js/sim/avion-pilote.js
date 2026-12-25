@@ -869,7 +869,7 @@
 
     /* relief devant, puis énergie : on ne demande que ce que l’avion peut tenir */
     function limiter(a, m, dt, finale) {
-      var V = E.V, g, gh, gb, vz, i, x, z, h, chi, om, t, q;
+      var V = E.V, g, gh, gb, vz, i, x, z, h, chi, om, t, q, som;
       /* la consigne ne saute jamais : changer de pente se fait en quelques secondes, à moins d’un dixième de g (un dixième pour un taux choisi) */
       if (B.vzC === null) B.vzC = a.vz;
       if (!finale && !C.libre && C.vz < 0) C.vz = max(C.vz, -max(2.5, sqrt(3 * R.aV * max(0, a.hauteur - 160))));          /* taux de descente fort : on garde de quoi redresser au-dessus du sol */
@@ -877,10 +877,11 @@
       x = !C.libre && !B.relief && etat.vertical === 'VZ' ? 0.1 * G * dt : (C.libre ? 4 : B.relief ? min(urge, max(3, besoin)) : finale ? 1.6 : 1.5) * R.aV * dt; vz = vers(B.vzC, C.vz, x);
       if (abs(vz - C.vz) > 1e-6) C.az = (vz - B.vzC) / dt;
       B.vzC = vz;
-      if (!finale || Rg.on) {
+      if (finale && !Rg.on) p.alerte = null;          /* sur le plan de descente, celle d’avant n’a plus lieu d’être */
+      else {
         B.tRel -= dt;
         if (B.tRel <= 0 && m && m.sol) {
-          B.tRel = 0.4; g = -9; om = G * tan(E.phi) / E.vs; x = a.x; z = a.z; chi = E.chi;
+          B.tRel = 0.4; g = -9; som = -1e4; om = G * tan(E.phi) / E.vs; x = a.x; z = a.z; chi = E.chi;
           t = borne(0.55 * E.pds / max(0.05 * E.pds, E.tDispo - E.D), 4, 6.5);          /* moins l’avion monte bien, plus il regarde loin */
           for (i = 1; i <= 11; i++) {
             h = om * t * lisse(0, 0.05, abs(C.phiR));
@@ -888,19 +889,21 @@
             if (h * (C.chiV - chi) <= 0) h = 0; else if (abs(h) > abs(C.chiV - chi)) h = C.chiV - chi;
             chi += h; x += sin(chi) * E.vs * t; z -= cos(chi) * E.vs * t;
             q = 90 + 7 * i;          /* on regarde aussi à côté : la route prévue n’est jamais exacte */
-            h = max(solEn(m, x, z), solEn(m, x + cos(chi) * q, z + sin(chi) * q), solEn(m, x - cos(chi) * q, z - sin(chi) * q)) + (Rg.on || Ap && Ap.phase !== 'armee' && !(Ap.d > Ap.s.portee) ? 90 : 140);
+            h = max(solEn(m, x, z), solEn(m, x + cos(chi) * q, z + sin(chi) * q), solEn(m, x - cos(chi) * q, z - sin(chi) * q)); som = max(som, h); h += Rg.on || Ap && Ap.phase !== 'armee' && !(Ap.d > Ap.s.portee) ? 90 : 140;
             g = max(g, (h - a.y) / (E.vs * t * i));
           }
           B.gRel = B.relief ? max(g, B.gRel - 0.008) : g;          /* on ne relâche pas la montée à chaque creux */
+          B.leve = som > a.y - a.hauteur + 30;          /* devant, le sol monte pour de bon. Sinon, bas après l’envol, il ne manque que de la hauteur : rien à dire */
         }
         if (B.gRel * E.vs > vz + 0.3 && B.gRel > -0.05) {
           vz = min(B.gRel * E.vs * 1.15 + 0.5, 0.25 * V); C.az = 0; if (B.gRel > 0) etat.vertical = 'RELIEF';
           if (!B.relief && B.gRel > 0) { B.relief = true; dit('relief'); }
           B.tFin = 4;
-          x = B.gRel > (E.tDispo - E.D) / E.pds + 0.02 + (enEurope() ? min(0, E.wy / V) : 0); p.alerte = x && !Tm.on ? 'Relief devant\u00a0: virez' : null;
-          if (!x || Tm.on && Tm.t < 12 || !p.engage || Rg.on || a.volets > 0.05 && !(Ap && Ap.phase !== 'armee') && !(M.route && M.route.nav) || a.hauteur < 70 || Ap && (Ap.phase === 'axe' && !loinDansLAxe() || Ap.phase === 'spirale' || Ap.vertical !== 'attente') || !(M.route && M.route.nav && !Rt.fini || Ap && Ap.phase !== 'armee' && Ap.s.portee !== undefined)) { Tm.guet = min(0, Tm.guet + dt); Tm.n = 0; }
+          x = B.gRel > (E.tDispo - E.D) / E.pds + 0.02 + (enEurope() ? min(0, E.wy / V) : 0); p.alerte = x && B.leve && !Tm.on ? 'Relief devant\u00a0: virez' : null;
+          if (!(x && B.leve) || Tm.on && Tm.t < 12 || !p.engage || Rg.on || a.volets > 0.05 && !(Ap && Ap.phase !== 'armee') && !(M.route && M.route.nav) || a.hauteur < 70 || Ap && (Ap.phase === 'axe' && !loinDansLAxe() || Ap.phase === 'spirale' || Ap.vertical !== 'attente') || !(M.route && M.route.nav && !Rt.fini || Ap && Ap.phase !== 'armee' && Ap.s.portee !== undefined)) { Tm.guet = min(0, Tm.guet + dt); Tm.n = 0; }
           else if ((Tm.guet += dt) > 0.5 && chercherTour(a, m, dt)) { Tm.guet = Tm.n = 0; if (Tm.mieux > 30 || Tm.mieux > cheminVole(a, m)) monterEnTournant(a); else Tm.guet = -1; }
         } else if (B.relief) { if (C.vz < B.gRel * E.vs + 0.3 && !Rg.on && !Ap) { B.tFin = 4; etat.vertical = 'RELIEF'; } else if ((B.tFin -= dt) <= 0) { B.relief = false; p.alerte = null; } }          /* tant que la garde au sol retient l’avion, c’est elle qui commande */
+        else p.alerte = null;
       }
       g = asin(borne(vz / V, -0.6, 0.6));
       if (!C.libre) {
@@ -1334,7 +1337,7 @@
 
     function vider() {
       B.iV = B.iQ = B.iP = B.iR = B.iG = B.rG = B.rP = B.iL = 0; B.nC = 1; B.sens = B.force = 0; B.tSat = B.tInst = B.tMot = B.tLent = B.tHors = B.tArret = B.tSol = B.tEng = 0;
-      B.relief = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = 0; B.vers = false; B.grimpe = false; etat.limite = null; armeCle = -1; Tm.on = false; Tm.guet = 0;
+      p.alerte = null; B.relief = B.leve = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = 0; B.vers = false; B.grimpe = false; etat.limite = null; armeCle = -1; Tm.on = false; Tm.guet = 0;
     }
 
     p.engager = function (oui, a) {
@@ -1401,7 +1404,11 @@
       return p;
     };
 
-    p.remise = function (raison) { p.refus = Rg.on ? 'Remise de gaz déjà en cours' : Ap ? null : 'Choisissez d’abord une approche'; return remettre(raison || 'demandée', null); };          /* débrayé, les barres du directeur montrent la remise de gaz */
+    p.remise = function (raison) {
+      var loin = !!Ap && !Rg.on && Ap.vertical === 'attente' && (E.hw - Ap.s.y > 1500 || hyp(Ap.d, Ap.c) > 25000);          /* en croisière, il quitterait sa route et descendrait plusieurs minutes, jusqu’à la hauteur d’un tour de piste */
+      p.refus = Rg.on ? 'Remise de gaz déjà en cours' : !Ap ? 'Choisissez d’abord une approche' : loin ? 'Remise de gaz\u00a0: trop loin de la piste' : null;
+      return loin ? false : remettre(raison || 'demandée', null);          /* débrayé, les barres du directeur montrent la remise de gaz */
+    };
     p.regler = function (q) { for (var k in q) if (opt[k] !== undefined) opt[k] = q[k]; etat.config = opt.config; return p; };
 
     /*

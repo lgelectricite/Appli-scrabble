@@ -235,6 +235,15 @@ console.log('--- L’ILS de chaque piste, en vol libre ---');
   check('une piste inconnue ne fait rien planter', P.choisirIls('ZZZZ-01-19/01') === false && typeof P.approcher('ZZZZ-01-19/01') === 'string' && typeof P.approcher('') === 'string');
 }
 
+{ /* des pistes côte à côte */
+  const faux = []; let vus = 0;
+  [['LFML', ['31R', '31L', '13L', '13R']], ['LFPG', ['08R', '08L', '27L', '26R']], ['LTAC', ['03L', '21R']]].forEach(([icao, noms]) => {
+    const A = B.aeroport(icao), V = partie(auLarge('comete', bout(icao, noms[0]), 12000), monde({ x: A.x, z: A.z }, { rayon: 12000 })), a = V.P.a, O = V.M.origine;
+    noms.forEach(nom => { let la = 0; { const q = auLarge('comete', bout(icao, nom), 13000).navigation.depart; GG.sim.vol.replacer(a, { x: q.x - O.x, y: q.y, z: q.z - O.z, cap: q.cap, vitesse: 80, pente: -3, gaz: 0.3, volets: 0, train: false, carburant: 900 }); avance(V.P, 1); } for (let d = 12000; d > 400; d -= 200) { const q = auLarge('comete', bout(icao, nom), d).navigation.depart; GG.sim.vol.replacer(a, { x: q.x - O.x, y: q.y, z: q.z - O.z, cap: q.cap, vitesse: 80, pente: -3, gaz: 0.3, volets: 0, train: false, carburant: 900 }); avance(V.P, 0.1); V.P.evenements.length = 0; if (V.P.ils.montre) { vus++; if (V.P.ils.nom !== nom) faux.push(nom + ' : ' + V.P.ils.nom + ' à ' + d + ' m'); else la = la || d; } } if (!(la >= 8000)) faux.push(icao + ' ' + nom + ' vu de ' + la); });
+  });
+  check('deux pistes côte à côte : l’ILS de celle dans l’axe de laquelle on arrive, dès neuf kilomètres, jamais celui de sa voisine', !faux.length && vus > 300, vus + ' relevés ; ' + faux.slice(0, 4).join(', '));
+}
+
 console.log('--- La piste d’arrivée suit le vent de là-bas ---');
 {
   const nord = { vent: { de: 340, force: 9, rafales: 2 }, nuages: 0.4, base: 1500, visibilite: 20000 };
@@ -263,6 +272,69 @@ console.log('--- La piste d’arrivée suit le vent de là-bas ---');
   check('descendre vers la piste sans le train : l’alarme le dit', ventre > 100, ventre + ' pas');
 }
 
+console.log('--- Les conseils viennent au bon moment ---');
+const clair = t => (t || '').replace(/[\u00a0\u202f]/g, ' ');
+/* ce que le bandeau dit pendant s secondes, chaque texte une fois par apparition ; mains(P, k, t) */
+function bandeau(V, s, mains) {
+  const P = V.P, k = { tangage: 0, roulis: 0, lacet: 0, gaz: P.c.gaz, gazTenus: !mains, freins: 0, actions: [] }, l = []; let mot = '';
+  for (let i = 0; i < s * 20 && P.phase === 'vol'; i++) { if (mains) mains(P, k, i / 20); P.pas(0.05, k); k.actions.length = 0; V.M.suivre(P.a.x, P.a.z); P.evenements.length = 0; const c = clair(P.conseil && P.conseil.txt); if (c !== mot) { mot = c; if (c) l.push(c); } }
+  return l;
+}
+const compte = (l, r) => l.filter(t => r.test(t)).length, ailes = a => Math.max(-0.5, Math.min(0.5, -a.roulis / 30));
+
+{ /* l’envol */
+  const dits = {}; let mauvais = 0;
+  ['cigale', 'mistral', 'pelican', 'comete'].forEach(avion => {
+    const m = mission({ de: 'LFMN', deP: '04R', vers: 'LFML', debut: 'piste' }, avion), d = m.navigation.depart, V = partie(m, { x: B.piste(d.piste).a.x, z: B.piste(d.piste).a.z }), F = V.P.fiche.vitesses; let envol = 0;
+    const l = bandeau(V, 75, (P, k, t) => { const a = P.a; k.gaz = 1; k.tangage = a.auSol ? (a.vi > F.vr ? 0.45 : 0) : Math.max(-0.5, Math.min(0.6, (6 - a.tangage) * 0.08)); k.roulis = ailes(a); if (!a.auSol && !envol) envol = t; });
+    const n = compte(l, /se poser|Réduisez|Sortez|poussez/); mauvais += n + !(envol > 5 && V.P.a.hauteur > 80); dits[avion] = l.slice(3).join(' / ');
+  });
+  check('plein gaz après l’envol : aucun conseil d’atterrissage, le copilote ne sort rien', !mauvais, JSON.stringify(dits));
+}
+{ /* la remise des gaz à la main */
+  const V = large('comete', bout('LFML', '31R'), 2500), P = V.P; P.c.train = true; P.a.train = 1; P.poseVolets(1); let t0 = 0;
+  const l = []; let mot = ''; const tout = bandeau(V, 60, (P, k, t) => { const a = P.a, monte = t > 2; k.roulis = ailes(a); k.gaz = monte ? 1 : 0.4; k.tangage = Math.max(-0.5, Math.min(0.6, ((monte ? 8 : 0) - a.tangage) * 0.08)); if (t > 8) { const c = clair(P.conseil && P.conseil.txt); if (c && c !== mot) l.push(t.toFixed(0) + ' ' + c); mot = c; } });
+  check('on remet les gaz à la main : plus un mot de l’atterrissage, le train se rentre', compte(l, /se poser|Réduisez|Sortez|poussez/) === 0 && compte(tout, /Rentrez le train/) === 1 && P.phase === 'vol', l.join(' / ') + ' | ' + tout.join(' / ') + ' h ' + P.a.hauteur.toFixed(0) + ' ' + P.phase + (P.cause || ''));
+}
+{ /* ce que le joueur sort reste sorti */
+  const nb = {};
+  ['cigale', 'comete'].forEach(avion => {
+    const m = auLarge(avion, bout('LFML', '31R'), 14000, null, 3000), d = m.navigation.depart; if (avion === 'comete') d.vitesse = 95; const V = partie(m, { x: d.x, z: d.z }), P = V.P, y0 = P.a.y; let fait = false;
+    const l = bandeau(V, 90, (P, k, t) => { const a = P.a, F = P.fiche.vitesses; k.roulis = ailes(a); k.gaz = a.vi > F.vs1 * 1.6 ? 0.15 : 0.6; k.tangage = Math.max(-0.4, Math.min(0.4, (y0 - a.y) / 250 - a.vz / 12)); if (!fait && !P.tropVite() && t > 1) { fait = true; if (P.fiche.trainRentrant) k.actions.push('train'); k.actions.push('volets+'); } });
+    nb[avion] = [fait, P.cran, P.c.train, compte(l, /Rentrez/), l.slice(0, 5).join(' / ')];
+    const u = bandeau(V, 40, (P, k) => { const a = P.a; k.roulis = ailes(a); k.gaz = 1; k.tangage = Math.max(-0.5, Math.min(0.6, (7 - a.tangage) * 0.08)); }); nb[avion].push(compte(u, /Rentrez/), P.cran);
+  });
+  check('volets et train sortis par le joueur, loin de la piste : ils restent sortis, sans un mot, jusqu’à ce qu’il remette les gaz', Object.keys(nb).every(k => nb[k][0] && nb[k][3] === 0 && nb[k][5] >= 1 && nb[k][6] === 0), JSON.stringify(nb));
+}
+{ /* un départ en approche */
+  const l = {}; [['pelican', 'LFPO', 'LFMN'], ['comete', 'LIPZ', 'LOWI']].forEach(([avion, de, vers]) => { const m = mission({ de, vers, debut: 'approche' }, avion), d = m.navigation.depart; l[avion] = compte(bandeau(partie(m, { x: d.x, z: d.z }), 25), /Rentrez/); });
+  check('un vol commencé en approche, train et volets sortis par le jeu : personne ne demande de les rentrer', !l.pelican && !l.comete, JSON.stringify(l));
+}
+{ /* l’alarme des volets */
+  const al = aide => { const m = auLarge('comete', bout('LFML', '31R'), 30000); const V = partie(m, { x: m.navigation.depart.x, z: m.navigation.depart.z }, { assistance: aide }), P = V.P; avance(P, 1); P.poseVolets(1, true); P.a.volets = 1; let n = 0; GG.sim.vol.replacer(P.a, { x: P.a.x, y: P.a.y, z: P.a.z, cap: P.a.cap, vitesse: P.fiche.vitesses.vfe * 1.35, pente: 0, gaz: 0.7, volets: 1, train: false, carburant: P.a.carburant, assistance: aide }); bandeau(V, 6, (P, k) => { k.gaz = 0.7; k.roulis = ailes(P.a); n += P.alarme === 'volets'; }); return [n, P.c.volets, +P.a.volets.toFixed(2), Math.round(P.a.vi), P.alarme, P.fiche.vitesses.vfe]; }, A = al('assiste'), R = al('realiste');
+  check('trop vite, volets sortis : en assisté le copilote les rentre sans alarme ; en réaliste, l’alarme sonne', A[0] < 6 && A[1] === 0 && R[0] > 40, JSON.stringify([A, R]));
+}
+{ /* moteur mort, relief devant */
+  const A = B.aeroport('LOWI'), m = auLarge('cigale', bout('LOWI', '26L'), 6000); Object.assign(m.navigation.depart, { x: A.x, z: A.z - 1500, y: 1150, cap: 0, vitesse: 50 }); const V = partie(m, { x: A.x, z: A.z }), P = V.P; P.systemes.panne('extinction', { moteur: 1 }); const l = bandeau(V, 25, (P, k) => { k.gaz = 0.8; k.roulis = ailes(P.a); k.tangage = 0.1; });
+  check('moteur arrêté, la montagne devant : on vire, personne ne demande les gaz', compte(l, /^Relief devant/) >= 1 && compte(l, /pleins gaz/) === 0, l.join(' / ') + ' moteurs ' + (P.systemes ? P.systemes.etat.moteurs.map(e => e.marche).join() : '?'));
+}
+{ /* le pilote automatique engagé juste après l’envol, les barres de guidage allumées : la hauteur qui manque encore n’est pas du relief */
+  const l = {}, CALME = Object.assign({}, BEAU, { vent: { de: 0, force: 0, rafales: 0 } }), suit = (P, dits) => { P.guide(); const c = clair(P.conseil && P.conseil.txt); if (P.pilote.etat.engage && dits[dits.length - 1] !== c) dits.push(c); };
+  for (const [avion, h] of [['comete', 60], ['comete', 120], ['comete', 200], ['cigale', 40], ['cigale', 100], ['pelican', 60], ['mistral', 40]]) { const d = l[avion + ' ' + h] = []; vole(mission({ de: 'LFMN', vers: 'LFML' }, avion, { meteo: CALME }), { aero: 'LFMN' }, { duree: 110, mains: (P, k) => { const a = P.a; if (k.rendu) { k.gaz = P.c.gaz; return; } k.gaz = 1; k.tangage = a.vi > 1.02 * P.fiche.vitesses.vr ? (a.auSol ? 0.4 : 0.12) : 0; if (a.hauteur > h) { k.rendu = true; k.tangage = 0; k.gazTenus = true; k.gaz = P.c.gaz; k.actions.push('pilote'); } }, vu: P => suit(P, d) }); }
+  check('engagé bas au départ de Nice, vers la mer, quatre avions : « Pilote automatique engagé », pas un mot de relief, et il ne tourne pas pour monter', Object.keys(l).length === 7 && Object.keys(l).every(k => l[k][l[k].length - 1] === 'Pilote automatique engagé' && compte(l[k], /relief|virez|tournant/i) === 0), JSON.stringify(l));
+  const A = B.aeroport('LOWI'), m = auLarge('cigale', bout('LOWI', '26L'), 6000, { meteo: CALME }); Object.assign(m.navigation.depart, { x: A.x, z: A.z - 1500, y: 1150, cap: 0, vitesse: 50 });
+  const V = partie(m, { x: A.x, z: A.z }), P = V.P, va = (s, cap) => { const d = []; P.pilote.mode({ cap, altitude: 1150, vitesse: 'auto' }); P.pilote.engager(true, P.a); for (let i = 0; i < s * 20 && P.phase === 'vol'; i++) { P.pas(0.05, { tangage: 0, roulis: 0, lacet: 0, gaz: P.c.gaz, gazTenus: true, freins: 0, actions: [] }); suit(P, d); } return d; };
+  const devant = va(6, 0), derriere = va(40, 180), fin = derriere[derriere.length - 1];
+  check('la montagne pour de bon : « Relief devant : virez » se dit, et s’efface une fois qu’on lui tourne le dos', compte(devant, /^Relief devant : virez/) >= 1 && fin === 'Pilote automatique engagé' && P.phase === 'vol', JSON.stringify([devant, derriere, P.phase, P.cause || '', Math.round(P.a.cap)]));
+}
+{ /* le repère dans l’arrondi */
+  const V = large('comete', bout('LFML', '31R'), 6000), P = V.P, a = P.a, O = V.M.origine, ref = bout('LFML', '31L'), s = B.piste(ref.split('/')[0]), seuil = s.noms[1] === '31L' ? s.b : s.a, l = [];
+  const la = (d, y) => { const q = auLarge('comete', ref, d).navigation.depart; GG.sim.vol.replacer(a, { x: q.x - O.x, y: y ? seuil.y + y : q.y, z: q.z - O.z, cap: q.cap, vitesse: 75, pente: -2, gaz: 0.2, volets: 1, train: true, carburant: 900 }); };
+  avance(P, 1); const oui = P.approcher(ref), noms = P.vol.points.map(p => p.nom).join(); la(2500); avance(P, 1); l.push(P.cible.type + ' ' + P.cible.txt);
+  for (const d of [100, -200, -450, -600]) { la(d, d > 0 ? 25 : 8); avance(P, 0.2); l.push(P.cible.type + ' ' + P.cible.txt); }
+  check('piste changée en courte finale : le repère montre la piste jusqu’au toucher, jamais une étape laissée derrière', oui === true && /Étape de base/.test(noms) && l.every(c => c === 'piste Piste 31L'), l.join(' / ') + ' ; ' + noms + ' ; ' + P.piste.s.nom);
+}
+
 console.log('--- Un vol interrompu se reprend ailleurs ---');
 {
   const m = mission({ de: 'LFPG', vers: 'LFLL' }, 'comete'), V = vole(m, { aero: 'LFPG' }, { duree: 1100, glisse: 'jeu', mains: decolle }), P = V.P, a = P.a, texte = JSON.stringify(P.emporter()), s = JSON.parse(texte);
@@ -285,6 +357,17 @@ console.log('--- Un vol interrompu se reprend ailleurs ---');
   check('sorti de la carte de l’Europe, de même', Q.phase === 'fini' && !!loin && Q.reprisePossible() && Q.temps - loin.passages[1].t >= 7, loin && (Q.temps - loin.passages[1].t).toFixed(0) + ' s plus tôt');
   Q.recommencer(); const q = B.piste(m.navigation.depart.piste), t = q.noms[1] === m.navigation.depart.sens ? q.b : q.a;
   check('« Recommencer » ramène au départ de Paris, où que soit l’origine', b.auSol && hyp(b.x + M2.origine.x - t.x, b.z + M2.origine.z - t.z) < 80 && Q.h === 0, hyp(b.x + M2.origine.x - t.x, b.z + M2.origine.z - t.z).toFixed(1) + ' m du seuil');
+}
+
+{ /* l’aide a changé au menu */
+  const l = [['realiste', 'assiste'], ['assiste', 'realiste']].map(([a, b]) => { const m = mission({ de: 'LFMN', vers: 'LFML', versP: '31R', debut: 'vol' }, 'comete'), d = m.navigation.depart, X = partie(m, { x: d.x, z: d.z }, { assistance: a }); avance(X.P, 70); const Y = partie(m, { x: d.x, z: d.z }, { assistance: b }), ok = Y.P.retrouver(JSON.parse(JSON.stringify(X.P.emporter()))); avance(Y.P, 1); return ok && Y.P.a.assistance === b && Y.P.assiste === (b === 'assiste'); });
+  check('l’aide changée au menu avant de reprendre : les commandes la suivent', l.every(x => x), l.join());
+}
+{ /* fermé en courte finale, pilote automatique engagé */
+  const m = mission({ de: 'LFMN', vers: 'LFML', debut: 'approche' }, 'comete'), d = m.navigation.depart, V = partie(m, { x: d.x, z: d.z }, { assistance: 'realiste' }), P = V.P, k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, gazTenus: true, freins: 0, actions: [] }; avance(P, 2); P.laisser(); let s = null, h = 0;
+  for (let i = 0; i < 20 * 900 && !s; i++) { k.gaz = P.c.gaz; P.pas(0.05, k); V.M.suivre(P.a.x, P.a.z); P.evenements.length = 0; if (P.a.hauteur < 80 && P.ils.montre) { h = P.a.hauteur; s = JSON.parse(JSON.stringify(P.emporter())); } }
+  const Y = partie(m, { x: P.a.x + V.M.origine.x, z: P.a.z + V.M.origine.z }, { assistance: 'realiste' }), Q = Y.P, q = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, gazTenus: true, freins: 0, actions: [] }; let remise = 0, t = 0; const ok = Q.retrouver(s), h2 = Q.a.hauteur; for (; t < 400 && !Q.a.auSol && Q.phase === 'vol'; t += 0.05) { q.gaz = Q.c.gaz; Q.pas(0.05, q); Y.M.suivre(Q.a.x, Q.a.z); Q.evenements.length = 0; remise += Q.pilote.etat.vertical === 'REMISE' || Q.pilote.etat.vertical === 'MONTÉE'; }
+  check('l’appli fermée à 80 m du sol, pilote automatique engagé : il reprend assez haut, et se pose sans refaire un tour', ok && Q.a.auSol && Q.phase === 'vol' && !remise && t < 300, 'fermé à ' + h.toFixed(0) + ' m, repris à ' + h2.toFixed(0) + ' m, posé en ' + t.toFixed(0) + ' s, remise ' + remise);
 }
 
 console.log('--- Le temps accéléré, sous pilote automatique ---');
@@ -333,6 +416,14 @@ console.log('--- Une piste que personne ne connaît, et chez nous sans l’Europ
   const s = J.sensPiste(pistes.find(q => q.id === 'nice-04r'), '04R', 300), d = 7000, h = { libre: true, id: 'libre', nom: 'Vol libre', avion: 'comete', heure: 11, meteo: BEAU, etapes: [], etoiles: [], depart: { x: s.x - s.ux * d, z: s.z - s.uz * d, y: s.y + d * Math.tan(s.plan * Math.PI / 180) + 15, cap: s.cap, vitesse: 75, gaz: 0.35, volets: 2, train: true } };
   let P = J.partie({ mission: h, reglages: { assistance: 'assiste' }, monde: chez() }); avance(P, 1);
   check('vol libre à Nice sans l’Europe : l’ILS se montre aussi quand on est aligné', !P.europe && !P.vol && P.ils.montre && P.ils.nom === '04R' && P.ils.actif, P.ils.nom + ' ' + P.ils.freq + ', ' + P.ils.distance.toFixed(0) + ' m');
+  /* le pilote automatique se présente à l’une des deux pistes en traversant l’axe de l’autre : l’ILS affiché est celui où il va */
+  const autres = []; let lus = 0;
+  [['nice-04r', '04R', 1], ['nice-04l', '04L', -1], ['nice-04r', '22L', -1], ['nice-04l', '22R', 1]].forEach(([id, nom, cote]) => {
+    const r = J.sensPiste(pistes.find(q => q.id === id), nom, 300), R = J.partie({ mission: Object.assign({}, h, { depart: { x: r.x - r.ux * 8800 + r.uz * 900 * cote, z: r.z - r.uz * 8800 - r.ux * 900 * cote, y: r.y + 580, cap: r.cap, vitesse: 90, gaz: 0.5, train: false } }), reglages: { assistance: 'assiste' }, monde: chez() });
+    avance(R, 1); R.pilote.mode({ vitesse: 'auto', approche: id + '/' + nom }); R.pilote.engager(true, R.a);
+    for (let i = 0; i < 70; i++) { avance(R, 1); if (R.ils.montre) { lus++; if (R.ils.nom !== nom) autres.push(nom + ' : ' + R.ils.nom + ' à ' + R.ils.distance.toFixed(0) + ' m'); } }
+  });
+  check('le pilote automatique traverse l’axe d’une piste pour se poser sur sa voisine : l’ILS affiché est celui où il va', lus > 60 && !autres.length, lus + ' relevés, ' + autres.length + ' faux ' + autres.slice(0, 3).join(', '));
   /* au-dessus du seuil, gaz coupés, sur un monde dont la liste des pistes est vide : la roue touche une bande sans fiche */
   const bas = Object.assign({}, h, { depart: Object.assign({}, h.depart, { x: s.x + s.ux * 200, z: s.z + s.uz * 200, y: s.y + 9, vitesse: 68, gaz: 0, volets: 4 }) });
   let touche = null, erreur = null;

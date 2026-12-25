@@ -528,6 +528,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-conseil.on { opacity: 1; transform: none; } .av-conseil.on.haut { transform: translateY(var(--ch, -150px)); } .titree .av-conseil.on.haut, .av-conseil.on.tait { opacity: 0; } .av-conseil.fort { background: linear-gradient(180deg, #ffb02e, #ee7a10); }
 .etroit .av-barre > div { width: 78px; } .etroit .av-barre b { font-size: 21px; } .etroit .av-conseil { font-size: 16px; padding: 7px 14px 8px; } .etroit .av-cap { width: 168px; } .etroit .av-cap-r, .etroit .av-cap-c { left: 84px; } .etroit .av-etape { width: 196px; } .etroit .av-radio { left: calc(var(--sa-g) + 218px); }
 .mini .av-etape { width: 184px; } .mini .av-barre { position: relative; left: -20px; } .gaucher.mini .av-barre { left: 20px; } .mini .av-barre > div { width: 66px; } .mini .av-barre b { font-size: 18px; } .mini .av-conseil { font-size: 14.5px; padding-left: 10px; padding-right: 10px; }     /* 568 px de large */
+.mini.realiste.penche .av-barre { left: -6px; } .mini.realiste.penche.gaucher .av-barre { left: 6px; } .mince .avion.realiste.penche .sim-palonnier { left: calc(var(--sa-g) + 8px); } .mince .avion.realiste.penche.gaucher .sim-palonnier { left: auto; right: calc(var(--sa-d) + 8px); }     /* le palonnier et les chiffres côte à côte */
 
 /* la lunette de largage */
 .av-lunette { display: none; position: relative; width: 104px; height: 104px; margin-left: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(6, 18, 44, .45) 0 30%, rgba(6, 18, 44, .72)); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .34); }
@@ -546,7 +547,11 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-fleche svg { width: 42px; height: 42px; margin: -21px 0 0 -21px; fill: var(--a); stroke: #06214a; stroke-width: 2; stroke-linejoin: round; }
 .av-fleche-d { width: 80px; margin-left: -40px; margin-top: -10px; text-align: center; }
 .av-visee svg { width: 80px; height: 80px; margin: -40px 0 0 -40px; fill: none; stroke: #fff; stroke-width: 4; filter: drop-shadow(0 0 2px rgba(0, 14, 44, .9)); } .av-visee.bon svg { stroke: #ffb52e; stroke-width: 6; }
-.av-ils { position: absolute; left: 0; top: 0; right: 0; bottom: 0; visibility: hidden; filter: drop-shadow(0 0 1.5px rgba(0, 14, 44, .95)); } .av-loc, .av-gs { position: absolute; } .av-loc { left: 50%; top: 31%; } .av-gs { left: calc(50% + 124px); top: 53%; }
+.av-ils { position: absolute; left: 0; top: 0; right: 0; bottom: 0; visibility: hidden; filter: drop-shadow(0 0 1.5px rgba(0, 14, 44, .95)); } .av-loc, .av-gs { position: absolute; } .av-loc { left: 50%; top: 31%; } .av-gs { left: calc(50% + 124px); top: min(53%, calc(100% - var(--sa-b) - 175px)); } .etroit .av-gs { transform: scale(.82); } .mini .av-gs { left: calc(50% + 84px); top: 38%; }     /* au-dessus du conseil ; à 568 px, à gauche des volets */
+/* le bandeau de panne du gaucher est à droite, là où se lit l’échelle de pente : elle se range contre lui (--sk-mb : jusqu’où il va, avion-console.js), et de l’autre côté à 568 px */
+#sim-plein .panne-dite:not(.console-ouverte) .gaucher .av-gs { left: min(calc(50% + 124px), calc(100% - var(--sa-d) - var(--sk-mb, 256px) - 16px)); } #sim-plein.mince .panne-dite:not(.console-ouverte) .gaucher .av-gs { left: calc(50% - 48px); }
+/* réaliste au doigt, le palonnier relève les chiffres et le conseil : l’échelle reste au-dessus d’eux */
+#sim-plein .sim-cadre:not(.console-ouverte) .realiste:not(.penche) .av-gs { top: min(38%, calc(100% - var(--sa-b) - 222px)); }
 .av-ils u { position: absolute; width: 7px; height: 7px; margin: -4.5px; box-sizing: content-box; border: 1.5px solid #fff; border-radius: 50%; } .av-ils s { position: absolute; background: #fff; }
 .av-loc u:nth-child(1) { left: -74px; } .av-loc u:nth-child(2) { left: -37px; } .av-loc u:nth-child(4) { left: 37px; } .av-loc u:nth-child(5) { left: 74px; } .av-loc s { left: -1px; top: -11px; width: 2px; height: 22px; }
 .av-gs u:nth-child(1) { top: -56px; } .av-gs u:nth-child(2) { top: -28px; } .av-gs u:nth-child(4) { top: 28px; } .av-gs u:nth-child(5) { top: 56px; } .av-gs s { left: -11px; top: -1px; width: 22px; height: 2px; }
