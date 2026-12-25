@@ -380,6 +380,31 @@ check('les prénoms ne peuvent pas injecter de code', (() => { const f = copie(r
 }
 
 /* ============ branchements ============ */
+console.log('--- Ce que le jeu change dans les nuanceurs des autres ---');
+{
+  /* quad-ciel.js et quad-decor.js remplacent des phrases écrites ailleurs. L’une change là-bas ? La greffe saute sans bruit : un simple mot dans la console. Ici, elle rougit */
+  const lis = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const tableau = (src, nom) => { // le tableau « nom = […] », tel qu’il est écrit dans le fichier
+    let i = src.indexOf('[', src.indexOf(nom + ' = [')), n = 0, q = false; const a = i; if (src.indexOf(nom + ' = [') < 0) return [];
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (q) { if (c === '\\') i++; else if (c === "'") q = false; } else if (c === "'") q = true; else if (c === '/' && src[i + 1] === '*') i = src.indexOf('*/', i) + 1; else if (c === '/' && src[i + 1] === '/') i = src.indexOf('\n', i);
+      else if (c === '[') n++; else if (c === ']' && !--n) return new Function('return ' + src.slice(a, i + 1))();
+    }
+    return [];
+  };
+  const plat = f => lis(f).replace(/'\s*(?:\/\*[^]*?\*\/\s*|\/\/[^\n]*\n\s*)*[,+]\s*(?:\/\*[^]*?\*\/\s*|\/\/[^\n]*\n\s*)*'/g, '\n').replace(/\\n/g, '\n').replace(/\\'/g, "'"); // une ligne du nuanceur par morceau de texte
+  const manque = (l, ou) => { const tout = ou.map(plat).join('\n'); return l.filter((x, i) => i % 2 === 0 && tout.indexOf(x) < 0).map(x => x.slice(0, 70)); };
+  const C = 'js/sim/quad-ciel.js', D = 'js/sim/quad-decor.js', E = 'js/sim/quad-effets.js', DC = 'js/sim/decor.js', M = 'js/sim/monde.js', mal = []; let n = 0;
+  [[C, 'BATI_V', [DC]], [C, 'BATI_F', [DC]], [C, 'ARBRES_F', [DC]], [C, 'SOL_V', [M]], [C, 'SOL_F', [M]], [D, 'MAISONS', [DC, C]]].forEach(x => { const l = tableau(lis(x[0]), x[1]); n += l.length / 2; if (!l.length || l.length % 2) mal.push(x[1] + ' introuvable'); manque(l, x[2]).forEach(y => mal.push(x[1] + ' : ' + y)); });
+  tableau(lis(C), 'TREMPE').forEach(x => { n += x[2].length / 2; manque(x[2], [E, D]).forEach(y => mal.push('pluie sur « ' + x[0] + ' » : ' + y)); });
+  { const x = (lis(C).match(/t = '(gl_FragColor = [^']*)'/) || [])[1]; n++; if (!x || lis(E).indexOf(x) < 0) mal.push('eau de nuit : ' + x); }
+  check('chaque phrase remplacée existe toujours, mot pour mot : ' + n, n >= 38 && !mal.length, mal);
+  /* les corrections de la relecture « vrai iPhone » : chacune laisse une trace dans le code */
+  const r = require('child_process').spawnSync(process.execPath, [path.join(ROOT, 'docs/quad-suite/cles-iphone.js'), ROOT], { encoding: 'utf8' }).stdout, q = /^(\d+) sur (\d+) en place/.exec(r) || [];
+  check('les corrections « vrai iPhone » sont toutes en place : ' + q[1] + ' sur ' + q[2], q[1] === q[2] && +q[2] > 60, r.slice(0, 500));
+}
+
 console.log('--- Branchements dans l’appli ---');
 const sw = lisTexte('sw.js'), index = lisTexte('index.html'), appli = lisTexte('js/app.js'), sur = (f, t) => t.indexOf("'" + f + "'") !== -1;
 const bloc = nom => sw.slice(sw.indexOf('var ' + nom + ' = ['), sw.indexOf('];', sw.indexOf('var ' + nom + ' = ['))).replace(/\/\/.*$/gm, ''), assets = bloc('ASSETS'), legers = bloc('LEGERS');
@@ -436,7 +461,7 @@ if (TABLE) {
   Object.keys(mod.DEPARTS).forEach(k => {
     const f = 'data/quad/cartes/' + k + '-sol.bin'; if (!existe(f)) return;
     const b = fs.readFileSync(path.join(ROOT, f)), meta = JSON.parse(b.subarray(8, 8 + b.readUInt32LE(4)).toString('utf8')).meta;
-    mod.DEPARTS[k].forEach(x => { const v = (meta.departs || []).find(q => q.id === x[0]), e = v ? Math.hypot(v.x - TABLE.cartes[k].x0 - x[2], v.z - TABLE.cartes[k].z0 - x[3]) : -1; if (e < 0 || e > 25 || v.nom !== x[1]) loin.push([k, x[0], v ? v.nom : 'introuvable', Math.round(e)]); });
+    mod.DEPARTS[k].forEach(x => { const v = (meta.departs || []).find(q => q.id === x[0]), e = v ? Math.hypot(v.x - TABLE.cartes[k].x0 - x[2], v.z - TABLE.cartes[k].z0 - x[3]) : -1; if (e < 0 || e > 1.5 || v.nom !== x[1]) loin.push([k, x[0], v ? v.nom : 'introuvable', Math.round(e)]); });
     if ((meta.departs || []).length !== mod.DEPARTS[k].length || meta.departs[0].id !== mod.CARTES[k].depart) loin.push([k, 'le terrain en a ' + (meta.departs || []).length + ', le premier est ' + ((meta.departs || [])[0] || {}).id]);
     // les altitudes, lues dans le relief : celles des départs à 4 m près, celles du terrain à 10 m près
     if (!existe(f.replace('-sol.bin', '-relief.bin')) || !existe('js/sim/quad-relief.js')) return;

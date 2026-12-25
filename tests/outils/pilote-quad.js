@@ -79,15 +79,15 @@
     this.dose = d; if (this.phase === 'rouler') this.j.gaz = min(this.j.gaz, d);
   };
   PiloteQuad.prototype.decider = function (dt) {
-    var P = this, M = P.M, v = P.v, j = P.j, C = P.C, L = P.L, vit = v.vitesse, p = M.passages[M.passage], G = P.geste, o = P.a, c, d, e, i, but;
+    var P = this, M = P.M, v = P.v, j = P.j, C = P.C, L = P.L, vit = v.vitesse, p = M.passages[M.passage], q = M.passages[M.passage - 1], G = P.geste, o = P.a, c, d, e, i, but;
     P.t += dt; j.treuil = 0; j.arriere = false; j.pousser = false; j.debout = 0; j.penche.avant = j.penche.cote = 0;
     if (M.compte > 0) return P.attendre();
     if (G && G(P, dt)) return j;
     if (!C) return P.attendre();
     if (v.retourne > 2 || v.pilote.ejecte && abs(vit) < 0.3) { P.reprendre('renversé'); return j; }
-    /* une porte décalée, un rocher sur la piste : il se déporte à temps ; dans une chicane, il use toute la longueur d’une porte à l’autre, sans coup de guidon ; un rival devant : il choisit son côté, et sa patience */
+    /* une porte décalée, un rocher sur la piste : il se déporte à temps ; dans une chicane, il use toute la longueur d’une porte à l’autre, sans coup de guidon, et en sort de même ; un rival devant : il choisit son côté, et sa patience */
     c = P.consigne(C.s + 1); d = (P.o.ecart || 0) + (p && p.def.e && p.s - C.s < 15 ? p.def.e : c.e);
-    if (M.adversaires.length) P.gene = C.doubler(v, M.adversaires, d, dt); else if (!P.essais && P.decale) { e = p && p.def.chicane && p.s - C.s < 15 ? borne(abs(d - C.ecart) * max(2, vit) / max(1.5, p.s - C.s - 3), 0.5, 2.4) : 2.4; C.ecart += borne(d - C.ecart, -e * dt, e * dt); }
+    if (M.adversaires.length) P.gene = C.doubler(v, M.adversaires, d, dt); else if (!P.essais && P.decale) { e = p && p.def.chicane && p.s - C.s < 15 ? borne(abs(d - C.ecart) * max(2, vit) / max(1.5, p.s - C.s - 3), 0.5, 2.4) : q && q.def.chicane && !(p && p.def.chicane) ? 0.8 : 2.4; C.ecart += borne(d - C.ecart, -e * dt, e * dt); }
 
     /* ce qu’il s’autorise, en plus de ce que permet la ligne : l’allure, le mode, la gamme */
     but = min(c.v, P.vmax || 99, P.gene);
@@ -275,6 +275,12 @@
     for (k = -3; k <= 3; k++) { L.en(p.s + k, o); S.fenetre.suivre(o.x, o.z, 1e9, 0, 0); c = cos(o.cap * RAD) * (e < 0 ? -1 : 1); s = sin(o.cap * RAD) * (e < 0 ? -1 : 1); h = S.hauteur(o.x, o.z); for (u = 0; u < abs(e) + p.largeur / 2 + 0.2; u += 0.25) r = max(r, abs(S.hauteur(o.x + c * u, o.z + s * u) - h)); }
     return r;
   }
+  /* au sortir d’une chicane, la machine revient en travers sur la ligne : le pire ressaut d’une roue à l’autre (1,2 m), sur douze mètres, à deux mètres de part et d’autre */
+  function ressaut(S, L, p) {
+    var o = {}, r = 0, k, u, c, s;
+    for (k = 0; k <= 12; k += 0.5) { L.en(p.s + k, o); S.fenetre.suivre(o.x, o.z, 1e9, 0, 0); c = cos(o.cap * RAD); s = sin(o.cap * RAD); for (u = -2.2; u < 1.1; u += 0.4) r = max(r, abs(S.base(o.x + c * (u + 1.2), o.z + s * (u + 1.2)) - S.base(o.x + c * u, o.z + s * u))); }
+    return r;
+  }
   /* le menu, lu à part : son registre remplacerait notre GG */
   function menu() {
     var vm = require('vm'), rien = function () { return null; }, bac = vm.createContext({ console: console, module: { exports: {} }, localStorage: { getItem: rien, setItem: rien, removeItem: rien } });
@@ -319,6 +325,7 @@
           if (p.largeur < F.gabarit.L + 0.9) faute(q + 'large de ' + p.largeur.toFixed(1) + ' m pour une machine de ' + F.gabarit.L);
           if (p.def.chicane && (t = talus(S, L, p)) > 0.105 * (abs(p.def.e) + p.largeur / 2)) faute(q + 'cette chicane envoie dans le talus : ' + (100 * t).toFixed(0) + ' cm d’écart de la ligne au piquet du dehors');      /* dix pour cent : trente centimètres sur trois mètres */
           if (p.def.chicane && abs(p.def.e) < p.largeur / 2 + 0.18) faute(q + 'cette chicane se prend tout droit, sans tourner le guidon');
+          if (p.def.chicane && !((M.passages[i + 1] || { def: 0 }).def.chicane > p.def.chicane) && (t = ressaut(S, L, p)) > 0.3) faute(q + 'cette chicane finit devant un ressaut de ' + (100 * t).toFixed(0) + ' cm');
           [p.a, p.b].forEach(function (a, k) { t = S.troncs(a.x, a.z, 0.12, l) ? 'dans un arbre' : QM.versMur(S, a.x, a.z, 0.1) < 2 ? 'dans un mur' : S.eau(a.x, a.z) - a.y > 0.8 ? 'dans l’eau profonde' : abs(a.y - p.y) > 0.62 * p.largeur ? 'à ' + (a.y - p.y).toFixed(1) + ' m de hauteur' : ''; if (t) faute(q + 'piquet ' + (k ? 'droit' : 'gauche') + ' ' + t); });
         }
         if ((t = place(S, F, p.reprise.x, p.reprise.z, p.reprise.cap, D.genre === 'franchir' || D.genre === 'trial' ? 38 : 30))) faute(q + 'reprise, ' + t);
@@ -447,7 +454,8 @@
     console.log(resume(B)); B.objectifs.forEach(function (o, i) { if (i) console.log('      ' + (o.tenu ? '+ ' : '- ') + o.texte); }); if (complet || B.etat !== 'gagne') B.journal.slice(complet ? 0 : -6).forEach(function (t) { console.log('      ' + t); });
   }
 
-  var MARGE = 1.08;                                                          /* le temps d’or : celui du conducteur vif, et de quoi rater un virage */
+  /* le temps d’or : celui du conducteur vif, et de quoi rater un virage. Mais une demi-seconde de moins, toujours, que lui-même quand il ménage la machine : au treuil, où c’est surtout le câble qui prend son temps, qui se promenait l’aurait eu */
+  var MARGE = 1.08;
   /* il est arrivé, mais est-ce bien raisonnable ? VERSE : l’angle où chaque machine se couche, sur un plan (tests/test_quad_physique.js) */
   var VERSE = { grillon: 32, sanglier: 35, sauterelle: 37, tarasque: 46 };
   function aRegarder(B) {
@@ -484,7 +492,7 @@
   }).then(function (l) {
     var T = {}, O = {}, k, rates = [], change = [], vus = []; for (k in QM.TEMPS) T[k] = QM.TEMPS[k]; for (k in QM.ORS) O[k] = QM.ORS[k];
     l[0].forEach(function (B) { var t = Math.round(B.temps * 10) / 10, q = aRegarder(B); if (q.length) vus.push(B.id + ' : ' + q.join(', ')); if (B.etat !== 'gagne') { rates.push(B.id); return; } if (!T[B.id] || abs(T[B.id] - t) > 0.05) change.push(B.id + ' ' + (T[B.id] || '–') + ' → ' + t); T[B.id] = t; });
-    l[1].forEach(function (B) { var t = Math.round(B.temps * MARGE * 10) / 10; if (B.etat !== 'gagne' || !B.etoiles[1] || B.n.manquees) { rates.push(B.id); vus.push(B.id + ', vif : ' + (aRegarder(B).join(', ') || 'une porte manquée')); return; } if (!O[B.id] || abs(O[B.id] - t) > 0.05) change.push('or de ' + B.id + ' ' + (O[B.id] || '–') + ' → ' + t); O[B.id] = t; });
+    l[1].forEach(function (B) { var t = Math.round(min(B.temps * MARGE, QM.DEFS[B.id].genre === 'chrono' ? 1e9 : (T[B.id] || 1e9) - 0.5) * 10) / 10; if (B.etat !== 'gagne' || !B.etoiles[1] || B.n.manquees) { rates.push(B.id); vus.push(B.id + ', vif : ' + (aRegarder(B).join(', ') || 'une porte manquée')); return; } if (!O[B.id] || abs(O[B.id] - t) > 0.05) change.push('or de ' + B.id + ' ' + (O[B.id] || '–') + ' → ' + t); O[B.id] = t; });
     ecrireTemps(T, O); for (k in T) QM.TEMPS[k] = T[k]; for (k in O) QM.ORS[k] = O[k];
     return recalerMenu(toutes()).then(function (m) { console.log(change.length ? 'temps changés : ' + change.join(' ; ') : 'temps inchangés'); console.log(m ? 'menu mis à jour' : 'menu inchangé'); vus.forEach(function (t) { console.log('À REGARDER  ' + t); }); return controle(toutes()); }).then(function (n) { process.exitCode = n || rates.length ? 1 : 0; });
   });

@@ -150,6 +150,10 @@ function erreurDe(p) { return p.then(function () { return null; }, function (e) 
   x = await d.lire('reseau.bin', 'bin'); verifie(x instanceof ArrayBuffer && x.byteLength === IDX.fichiers['reseau.bin'], 'lire(…, « bin ») rend un tampon');
   x = await d.image(n.filter(function (c) { return /^sol\//.test(c); })[0]); verifie(x && x.width, 'image(…)');
   e = await erreurDe(d.image('sol/99_99.webp')); verifie(e && e.code === 'absent', 'une photo qui n’existe pas : refus net, sans demande');
+  var photo = n.filter(function (c) { return /^sol\//.test(c); })[0], lit = globalThis.createImageBitmap, la = function () { return noms().some(function (c) { return c.split('?')[0] === photo; }); }, avant = la();
+  pose('createImageBitmap', function () { return Promise.reject(new Error('illisible')); }); pose('Image', function () { var i = this; setTimeout(function () { i.onerror(); }, 0); });
+  e = await erreurDe(d.image(photo)); verifie(avant && e && e.code === 'abime' && !la(), 'une image gardée, mais illisible : on le dit, et on ne la garde pas', e && e.message);
+  pose('createImageBitmap', lit); net.demandes = []; x = await d.image(photo); verifie(x && x.width && net.demandes.length === 1 && la(), '… la demande suivante la reprend au réseau');
   net.enLigne = false;
   e = await erreurDe(d.secteur(Object.keys(IDX.secteurs).filter(function (k) { return k !== loin && noms().every(function (c) { return c.indexOf('s/' + k + '.') !== 0; }); })[0]));
   verifie(e && e.code === 'hors-ligne' && /reconnectez-vous/i.test(e.message), 'hors ligne, un secteur jamais vu : erreur lisible', e && e.message);

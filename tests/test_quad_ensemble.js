@@ -565,6 +565,22 @@ if (require.main === module) {
     });
   });
 
+  /* ---------------------------------------------------------------- 9 bis. l’hôte recharge sa page, et reste au salon */
+  partie('hote', 'L’hôte recharge sa page et reste au salon', async () => {
+    const recharge = async (t) => { const s = JSON.stringify(t.E.souvenir()); t.recharger(); await passer(2500); t.creer({ role: 'h', nom: 'Anna', vehicule: 'sanglier', souvenir: JSON.parse(s) }); return attendre(() => t.E.etat === 'salon' && t.E.joueurs.every((j) => j.la), 9000); };
+    await sortie([{}, { decalage: 4 * 60000 }, { decalage: -9 * 60000 }], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
+      const [a, b, c] = T, etat = (id) => T.map((t) => t.E.classement.filter((x) => x.id === id)[0].etat).filter((x, i, l) => l.indexOf(x) === i).join(); b.E.pret(true, 1); c.E.pret(true, 1); await passer(500); await dehors(T, 2); await attendre(() => a.E.depart !== null, 3000); rouler(T); T.forEach((t) => { t.arrete = true; }); await passer(5000); a.arrete = false; await passer(4000); a.E.dire('porte', 1); await passer(500);
+      const n = await recharge(a); check('au trial, pendant son tour : on l’attend d’abord', n >= 0 && a.E.tour && a.E.tour.id === 'h' && etat('h') === 'roule'); const t0 = temps, k = await attendre(() => T.every((t) => t.E.tour && t.E.tour.id === 'j1'), 40000);
+      check('… puis la zone passe au suivant, sans que personne touche à rien', k >= 0 && temps - t0 < 30000 && etat('h') === 'abandon' && etat('j1') === 'roule', f1((temps - t0) / 1000) + ' s');
+      T.forEach((t) => { t.dits.length = 0; }); await passer(9000); check('… une seule fois : le tour du suivant n’est pas mangé', T.every((t) => t.E.tour && t.E.tour.id === 'j1' && !t.entendu('tour').length));
+    });
+    await sortie([{}, {}], { jeu: 'course', parcours: 'speciale-barnabe' }, async (T) => {
+      const [a, b] = T, lui = () => T.map((t) => t.E.classement.filter((x) => x.id === 'h')[0].etat).join(); b.E.pret(true, 1); await passer(500); await dehors(T, 4); await attendre(() => a.E.depart !== null, 3000); rouler(T); await passer(12000); a.E.dire('porte', 1); await passer(500);
+      await recharge(a); await passer(12000); check('en course, l’hôte resté au salon court encore', lui() === 'roule,roule'); await passer(14000); check('… puis il est noté absent : la course peut finir sans lui', lui() === 'abandon,abandon', lui());
+      a.E.place(4); rouler([a]); await passer(2500); check('… et s’il revient en piste, il reprend sa course et ses portes', lui() === 'roule,roule' && b.E.classement.filter((x) => x.id === 'h')[0].portes === 1 && b.vus.h.present === 1, lui());
+    });
+  });
+
   /* ---------------------------------------------------------------- 10. un réseau qui perd, qui double, qui mélange */
   partie('perte', 'Messages perdus, doublés, en désordre', async () => {
     await sortie([{}, { decalage: 4 * 60000, latence: 60, gigue: 40 }, { decalage: -9 * 60000 }], { jeu: 'course', parcours: 'trial-1' }, async (T) => {

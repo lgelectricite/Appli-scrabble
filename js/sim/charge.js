@@ -454,8 +454,13 @@
   /* ---------- images ---------- */
   function image(monde, chemin) {
     if (!monde.fichiers[chemin]) return Promise.reject(erreur('absent', 'Image absente du décor\u00a0: ' + chemin));
-    return contenu({ chemin: chemin, url: versionne(monde, chemin), octets: monde.fichiers[chemin] }, null, null, estHd(chemin))
-      .then(bitmap, function (e) { throw e && e.code ? e : erreurReseau(0); });
+    var url = versionne(monde, chemin);
+    return contenu({ chemin: chemin, url: url, octets: monde.fichiers[chemin] }, null, null, estHd(chemin)).then(function (b) {
+      return bitmap(b).catch(function (e) { // illisible : on ne la garde pas, la prochaine demande ira la reprendre au réseau
+        function relance() { throw e; }
+        return ouvreCache().then(function (c) { return c ? c.delete(url) : null; }).then(relance, relance);
+      });
+    }, function (e) { throw e && e.code ? e : erreurReseau(0); });
   }
   /* telle quelle (première ligne = nord, pas de retournement, couleurs intactes) */
   function bitmap(b) {

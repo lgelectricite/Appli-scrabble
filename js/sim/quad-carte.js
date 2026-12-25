@@ -748,7 +748,7 @@
     }
     function cadrer(vue, points, canevas) {
       var q = densite(canevas, vue), i, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (i = 0; i < points.length; i++) if (points[i]) { x0 = min(x0, points[i].x); x1 = max(x1, points[i].x); z0 = min(z0, points[i].z); z1 = max(z1, points[i].z); }
-      if (x1 < x0) return vue; vue.x = (x0 + x1) / 2; vue.z = (z0 + z1) / 2; vue.echelle = max(0.8, (x1 - x0) / max(60, canevas.width / q - 120), (z1 - z0) / max(60, canevas.height / q - 110)); return tenir(vue, canevas);
+      if (x1 < x0) return vue; vue.x = (x0 + x1) / 2; vue.z = (z0 + z1) / 2; vue.echelle = max(0.8, (x1 - x0) / max(60, canevas.width / q - 250), (z1 - z0) / max(60, canevas.height / q - 110)); vue.x += 65 * vue.echelle; return tenir(vue, canevas);      /* à droite, 130 px de plus : les boutons y sont, et rien ne doit s’y cacher */
     }
     /* l'ouverture en sortie libre : le véhicule, là où il va, et les franchissements qui restent les plus proches (trois au plus) ; jamais plus large que ce qui se lit. À plusieurs, tout le monde d'abord */
     function montrer(vue, canevas) {

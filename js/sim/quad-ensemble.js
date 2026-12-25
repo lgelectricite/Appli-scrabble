@@ -1211,6 +1211,7 @@
           else if (j.pair && j.p.la && l - j.vu > VEILLE) { j.p.la = false; j.absent = l; change(); dit('joueurs', j.id); }      /* relié, mais muet : son téléphone dort. Sa place l’attend, la zone et la grille ne l’attendent pas sans fin */
         }
         grille();
+        if (E.depart !== null && J[0].p.ou === 'salon' && l - J[0].absent > CEDE) abandonner(J[0]);      /* l’hôte a rechargé sa page et n’est pas revenu en piste : on ne l’attend pas sans fin ; en course, il repart quand il veut */
         if (E.tour && E.depart !== null) { j = joueur(E.tour.id); if (!j || !j.p.la && l - j.absent > CEDE || attendus && l - attendus > 12000) passer(true); }
       } else if (admis) {
         i = !(lien && lien.hoteAbsent || dort); if (i && lue < fiche.m && l - tFiche > 1500 && !minuteurs.fiche) donnerFiche();      /* pas encore lue ? On la redonne */
@@ -1315,7 +1316,7 @@
     fiche.n = texte(o.nom, 14) || 'Pilote'; fiche.v = machine(o.vehicule, fiche.v); fiche.c = teinte(o.couleur, fiche.c);
     if (sv.f && fiche.o === E.sortie) { fiche.g = sv.f.g; fiche.t = sv.f.t; fiche.a = sv.f.a; fiche.f = sv.f.f; }
     if (hote) {
-      J.push(nouveau('h')); J[0].jeton = jeton; roule = sv.roule || null; ordre = sv.ordre || []; E.tour = sv.tour || null; tTour = sv.tTour || 0; dernierDit = sv.dits || 0; if (sv.classement) E.classement = sv.classement;
+      J.push(nouveau('h')); J[0].jeton = jeton; J[0].absent = local(); roule = sv.roule || null; ordre = sv.ordre || []; E.tour = sv.tour || null; tTour = sv.tTour || 0; dernierDit = sv.dits || 0; if (sv.classement) E.classement = sv.classement;
       if (sv.j) sv.j.forEach(function (x) { var j = nouveau(x.id); j.jeton = x.jeton; j.voulu = j.p.nom = x.nom; j.p.vehicule = x.vehicule; j.p.couleur = x.couleur; j.p.casque = x.casque; j.p.ou = x.ou; j.m = x.m; j.p.la = false; j.absent = local(); j.confirme = true; jetons[x.jeton] = x.id; J.push(j); });
       liste(); fiche.m++; appliquer(J[0], fiche, true); clearTimeout(minuteurs.cliche); minuteurs.cliche = 0;
     }

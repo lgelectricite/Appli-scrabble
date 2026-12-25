@@ -82,10 +82,11 @@ function lieux() {
 /*
  * Deux choses que le conducteur simulé, lui, ne verrait pas : il suit le tracé, et ne se fait jamais reposer ailleurs.
  *   droites   à l'école, un débutant vise la porte suivante, tout droit : ce chemin-là n'est pas plus raide que la leçon elle-même, et la toute première est douce ;
- *   repères   « Repartir » repose la machine quelques mètres plus haut : la mission sait encore où elle en est, même là où le tracé se croise ou se longe
+ *   repères   « Repartir » repose la machine quelques mètres plus haut : la mission sait encore où elle en est, même là où le tracé se croise ou se longe ;
+ *   côtés     quand le jeu annonce un virage à gauche, le premier vrai virage, ou le plus fort de ceux qui suivent, tourne à gauche ; et quand il dit le vide à droite, le sol y descend
  */
 function reperes() {
-  var pentes = [], perdus = [], sauts = 0;
+  var pentes = [], perdus = [], sauts = 0, envers = [], annonces = 0;
   titre('Tout droit d’une porte à l’autre, et reposé plus haut');
   return suite(IDS, function (id) {
     return O.mondeDe(id).then(function (S) {
@@ -100,13 +101,21 @@ function reperes() {
         });
         if (pire > (id === IDS[0] ? 15 : propre + 5)) pentes.push(id + ' : ' + f(pire, 0) + '° ' + ou + ' (le tracé : ' + f(propre, 0) + '°)'); else pentes[id] = f(pire, 0) + '°';
       }
-      /* en avant, elle roule, et vite ; en arrière, elle saute, comme avec « Repartir ». (Au treuil, c'est interdit : une autre règle, vue plus haut) */
+      (DEFS[id].notes || []).map(function (n) { return [n.s, n.t]; }).concat(DEFS[id].etapes.map(function (e, i) { var k = 0; while (k < M.passages.length && M.passages[k].etape < i) k++; return [k ? M.passages[k - 1].s : 0, e.t]; })).forEach(function (n) {
+        var t = n[1], c = /à droite/i.test(t) ? 1 : /à gauche/i.test(t) ? -1 : 0, k, a, fort = 0, tot = 0, bas = 0;
+        if (!c || !/virage|épingle|carrefour|vide|^à (gauche|droite) (en|dans)|^à (gauche|droite), maintenant/i.test(t)) return;
+        if (/vide à/.test(t)) { c = /vide à droite/.test(t) ? 1 : -1; for (k = 14; k <= 62; k += 2) { L.en(n[0] + k, o); a = o.cap / 57.3; bas += (S.base(o.x + Math.cos(a) * 4, o.z + Math.sin(a) * 4) - S.base(o.x - Math.cos(a) * 4, o.z - Math.sin(a) * 4)) / 25; } fort = -bas * 20; }
+        else for (k = 0; k <= 96 && n[0] + k + 24 <= L.long; k += 2) { a = ((L.en(n[0] + k + 24, o).cap - L.en(n[0] + k, {}).cap) % 360 + 540) % 360 - 180; if (Math.abs(a) > Math.abs(fort)) fort = a; if (!tot && Math.abs(a) > 25) tot = a; }
+        annonces++; if (c * fort < 20 && c * tot < 20) envers.push(id + ' à ' + f(n[0], 0) + ' m, « ' + t + ' » : ' + f(fort, 0));
+      });
+      /* en avant, elle roule, et vite ; en arrière, elle saute, comme avec « Repartir ». (Au treuil, c'est interdit, et tout près du départ, on y retourne : d'autres règles, vues plus haut) */
       function va(s, recule) { L.en(s, o); v.x = o.x; v.z = o.z; v.v.z = recule ? 0 : 600; if (recule) M.sansSecours = false; M.maj(v, J0, DT); M.message(); sauts++; if (Math.abs(M.avance - s) > 3 && perdus.length < 9) perdus.push(id + ' à ' + s + ' m : on se croit à ' + f(M.avance, 0)); }
-      M.compte = 0; M.maj(v, J0, DT); for (s = Math.max(4, Math.ceil(M.avance)); s < L.long - 2 && M.etat === 'encours'; s += 4) { va(s); if (s > 12 && M.etat === 'encours') { va(s - 8, true); va(s); } }
+      M.compte = 0; M.maj(v, J0, DT); a = M.avance; for (s = Math.max(4, Math.ceil(a)); s < L.long - 2 && M.etat === 'encours'; s += 4) { va(s); if (s > a + 12 && M.etat === 'encours') { va(s - 8, true); va(s); } }
       if (M.n.dors) perdus.push(id + ' : « Hors du parcours », ' + M.n.dors + ' fois'); M.detruire();
     });
   }).then(function () {
     verifie(!pentes.length, 'à l’école, de porte en porte, tout droit : rien de plus raide que la leçon', pentes.length ? pentes.join(' ; ') : Object.keys(pentes).map(function (k) { return k + ' ' + pentes[k]; }).join(', '));
+    verifie(annonces > 12 && !envers.length, 'ce que le jeu annonce à gauche ou à droite l’est vraiment', envers.length ? envers.join(' ; ') : annonces + ' annonces');
     verifie(!perdus.length, 'reposé huit mètres plus haut, n’importe où : la mission ne s’y perd jamais', perdus.length ? perdus.join(' ; ') : sauts + ' fois');
   });
 }
@@ -291,7 +300,8 @@ function juge() {
 
   /* se faire reposer : cela se compte, une fois */
   M = partie(); v = papier(0, 0); mene(M, v, 0, -20, 4); bond(M, v, 2.5, -19); attend(M, v, 1); verifie(M.n.reculs === 1 && !M.penalites && Math.abs(M.avance - 19) < 1.5, '« Repartir » compte comme un recul');
-  M = partie({ genre: 'trial', faute: 5 }); v = papier(0, 0); bond(M, v, 2, -1.5); r = M.penalites; mene(M, v, 0, -20, 4); d = bond(M, v, 2.5, -19); attend(M, v, 1); verifie(r === 0 && M.penalites === 5 && /Reprise/.test(d), 'en trial, il coûte une faute ; avant la première porte, rien', d);
+  M = partie({ genre: 'trial', faute: 5 }); v = papier(0, 0); mene(M, v, 0, -7, 4); bond(M, v, 2, -3); attend(M, v, 0.5); r = M.penalites; mene(M, v, 0, -20, 4); d = bond(M, v, 2.5, -19); attend(M, v, 1); verifie(r === 0 && M.penalites === 5 && /Reprise/.test(d), 'en trial, il coûte une faute ; avant la première porte, rien', d);
+  M = partie({ genre: 'trial', faute: 5 }); v = vraie(M, 0); M.maj(v, J0, DT); v.cap = 73; bond(M, v, 1.2, -2); verifie(!M.penalites && Math.hypot(v.x, v.z) < 0.1 && Math.abs(Math.sin(v.cap / 57.3)) < 0.01, 'touché avant d’avoir roulé, il repose au départ, tourné comme il faut', 'à ' + f(Math.hypot(v.x, v.z), 2) + ' m, cap ' + f(v.cap, 0) + '°');
   M = partie({ genre: 'trial', faute: 5 }); v = papier(0, 0); mene(M, v, 0, -20, 4); tombe(M, v); r = M.penalites; bond(M, v, 2.5, -19); attend(M, v, 1); verifie(r === 5 && M.penalites === 5 && M.n.fautes === 1, 'juste après une chute, la chute a déjà coûté');
   M = partie(); v = vraie(M, -13); mene(M, papier(0, 0), 0, -13, 4); M.maj(v, J0, DT); r = M.reprise; bond(M, v, 0, -45); verifie(Math.abs(v.z - r.z) < 1 && M.avance < 16, 'reposé plus loin que là où l’on était arrivé : retour au dernier passage', f(-v.z) + ' m');
   M = partie({ sansSecours: 1 }); v = vraie(M, 0); M.maj(v, J0, DT); mene(M, k = papier(0, 0), 0, -7, 4); v.x = 0; v.z = -7; M.maj(v, J0, DT); d = bond(M, v, 2.5, -5.5); verifie(M.sansSecours && Math.abs(v.z) < 1 && Math.abs(v.x) < 1 && /seul le câble/.test(d), 'là où la leçon est le treuil, « Repartir » ne sort personne', d);
@@ -504,7 +514,7 @@ function reprises() {
     return O.jouer(id, { chaque: function (M, v, P, S, t) {
       var k = M.passage, p = M.passages[k], q = M.passages[k - 1]; if (la && t - la[1] > 4) { dues += M.penalites - la[0]; la = null; } if (!q || !p || vus[k] || M.avance < q.s + 0.6 * (p.s - q.s)) return;
       vus[k] = 1; n++; la = [M.penalites, t]; P.reprendre('essai');
-    } }).then(function (B) { var juste = DEFS[id].genre === 'trial' ? 5 * n : 0; verifie(B.etat === 'gagne' && dues === juste && !B.n.dors && B.reprises === n && n >= 3, id, n + ' reprises, ' + f(B.temps, 0) + ' s, pénalités dues à la reprise ' + dues + ' pour ' + juste + ', autres ' + (B.penalites - dues) + (B.etat === 'gagne' ? '' : ', pas au bout')); });
+    } }).then(function (B) { var juste = DEFS[id].genre === 'trial' ? 5 * n : 0; if (la) dues += B.penalites - la[0]; verifie(B.etat === 'gagne' && dues === juste && !B.n.dors && B.reprises === n && n >= 3, id, n + ' reprises, ' + f(B.temps, 0) + ' s, pénalités dues à la reprise ' + dues + ' pour ' + juste + ', autres ' + (B.penalites - dues) + (B.etat === 'gagne' ? '' : ', pas au bout')); });
   }).then(remorque);
 }
 /* « Repartir », le buggy au bout du câble : on est reposé quatre mètres en arrière, dans nos traces, donc presque sur lui. Il doit revenir derrière nous, le câble presque tendu */

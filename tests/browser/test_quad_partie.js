@@ -61,7 +61,8 @@ function banc() {
   /* ma machine vingt-deux mètres avant la porte n, sur la piste, les précédentes passées ; le conducteur simulé l’y mène, et à deux mètres et demi, en plein élan, on touche « Pause » */
   B.pauseSur = async n => {
     const P = B.jeu(), M = P.M, q = M.passages[n - 1], a = P.S.pistePres(q.x, q.z, 60, {}), g = M.emporter && M.emporter(), v = P.moi.v; for (let i = 0; i < n - 1; i++) if (g && g.etats) g.etats[i] = 'passee'; M.passage = n - 1; M.etape = q.etape;
-    const d = Math.cos((a.cap - q.cap) * Math.PI / 180) >= 0 ? 0 : 180, e = P.S.surPiste(a.piste, a.s + (d ? 22 : -22), {}), r = B.pause = { vite: 0, avant: M.penalites }; await GG.sim.test.aller(e.x, e.z, (e.cap + d) % 360); const pi = new PiloteQuad(M, P.S, v);
+    const d = Math.cos((a.cap - q.cap) * Math.PI / 180) >= 0 ? 0 : 180, e = P.S.surPiste(a.piste, a.s + (d ? 22 : -22), {}), r = B.pause = { vite: 0, avant: M.penalites }, cap = (e.cap + d) % 360;
+    Object.assign(M.reprise, { x: e.x, z: e.z, cap: cap, s: q.s - 22 }); await GG.sim.test.aller(e.x, e.z, cap); await B.attendre(() => !P.fige && Math.abs(M.avance - q.s + 22) < 8, 20); const pi = new PiloteQuad(M, P.S, v);      /* « arrivée jusque-là » : une mission ne laisse pas reposer une machine plus loin */
     GG.sim.test.commander(dt => { if (!r.vite && Math.hypot(q.x - v.x, q.z - v.z) < 2.6) { r.vite = v.vitesse; setTimeout(() => P.e.pause(true), 0); } return r.vite ? null : pi.agir(dt); });
     return B.attendre(() => r.vite > 0, 30);
   };
@@ -87,8 +88,8 @@ function cartons() {
     const c = P.panneau.el.querySelector('.qj-carte'), q = c.querySelector('.corps'), r = c.getBoundingClientRect(), b = c.querySelector('button').getBoundingClientRect();
     if (q.scrollHeight > q.clientHeight + 1) mal.push(m.id + ' : le carton défile, ' + (q.scrollHeight - q.clientHeight) + ' points de trop');
     if (r.top < 0 || r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) mal.push(m.id + ' : le carton sort de l’écran');
-    if (b.bottom > innerHeight - 4 || b.height < 44) mal.push(m.id + ' : le bouton est trop bas ou trop petit');
-    c.querySelectorAll('h2, p, li span, small').forEach(e => { if (parseFloat(getComputedStyle(e).fontSize) < 13) mal.push(m.id + ' : « ' + e.textContent.slice(0, 20) + ' » écrit trop petit'); });
+    if (b.bottom > innerHeight - 4 || b.height < 47.5) mal.push(m.id + ' : le bouton est trop bas ou trop petit');
+    c.querySelectorAll('h2, p, li span, small').forEach(e => { if (parseFloat(getComputedStyle(e).fontSize) < 14) mal.push(m.id + ' : « ' + e.textContent.slice(0, 20) + ' » écrit trop petit'); });
   });
   P.panneau.fermer(); P.panneau = null; P.fiche = G.fiche; P.M = G.M; P.F = G.F; P.etoilesTemps = G.or; P.exposer(); fige.remove(); return { n, mal };
 }
@@ -236,7 +237,7 @@ function consignes() {
       P.e.pause(true); await B.dort(200); B.touche(/^Quitter$/); await B.dort(100); o.demande = B.textes('.qj-note').join() + ' | ' + B.textes('.qj-pause .bas button').join(', '); B.touche(/^Quitter$/); await B.dort(500); o.res = B.res; o.ferme = !document.getElementById('sim-plein'); return o;
     });
     check('« Chacun son tour » : la pause ne propose pas de recommencer', r.boutons.length > 1 && !r.boutons.some(t => /Recommencer/.test(t)), r.boutons);
-    check('« Dernière porte » : on repart de la dernière porte franchie, dans son mode et sa gamme, sans pénalité de plus', Math.hypot(r.apres.x - r.reprise.x, r.apres.z - r.reprise.z) < 2 && r.apres.passage === r.loin.passage && r.apres.penalites === r.loin.penalites && r.apres.mode === r.reprise.mode && r.apres.gamme === r.reprise.gamme, r);
+    check('« Dernière porte » : on repart de la dernière porte franchie, dans son mode et sa gamme ; en trial, cela coûte une faute', Math.hypot(r.apres.x - r.reprise.x, r.apres.z - r.reprise.z) < 2 && r.apres.passage === r.loin.passage && r.apres.penalites === r.loin.penalites + 5 && r.apres.mode === r.reprise.mode && r.apres.gamme === r.reprise.gamme, r);
     check('« Quitter » demande d’abord, et dit ce qu’il en coûte', /pas arrivé/.test(r.demande), r.demande);
     check('… puis le tour compte comme « pas arrivé »', r.res.length === 1 && !r.res[0].quitte && !r.res[0].reussi && r.res[0].cause === 'Pas arrivé' && r.ferme, r.res); await p.context().close();
   }
