@@ -9,6 +9,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # les tuiles et les aéroports d’Europe (des centaines de Mo) ne servent à aucune suite
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/europe/t/
+            !/data/europe/a/
       - uses: actions/setup-node@v4
         with:
           node-version: 20
