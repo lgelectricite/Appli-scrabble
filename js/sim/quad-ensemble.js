@@ -756,12 +756,12 @@
      * Ce qu’un joueur dit de sa course n’est pris que si l’hôte aurait pu le mesurer lui-même. Les portes montent, jamais ne redescendent, et pas plus vite que l’on ne roule (nos parcours en ont une
      * toutes les six secondes au mieux) ; un compte absurde est ignoré. Une arrivée doit avoir passé toutes les portes ; son temps doit coller au chronomètre commun, à deux secondes près, et son heure
      * d’arrivée ne peut précéder la dernière fois où on l’a vu rouler. Sinon l’hôte garde le joueur, et son propre chronomètre.
-     * Dans la zone, hors de son tour, rien ne compte ; sauf l’arrivée de qui a perdu le réseau en route : on l’a cru parti, il a fini son passage tout seul.
+     * Dans la zone, hors de son tour, rien ne compte ; sauf l’arrivée de qui a perdu le réseau en route : on l’a cru parti, il a fini son passage tout seul. S’il devait repasser en dernier, il ne repasse plus.
      */
     function valider(j, x) {
       var l = ligne(j.id), h = heure(), debut = E.depart, g, t, p, a = x.a, q;
       if (!l || l.etat === 'arrive' || debut === null || h < debut) return;
-      if (jeuDuJour() === 'zone') { if (E.tour && E.tour.id === j.id) debut = tTour; else if (l.etat === 'abandon' && j.tTour && Array.isArray(a)) debut = j.tTour; else return; }
+      if (jeuDuJour() === 'zone') { if (E.tour && E.tour.id === j.id) debut = tTour; else if (j.tTour && Array.isArray(a)) debut = j.tTour; else return; }
       q = (h - debut) / 1000;
       g = x.g; if (typeof g !== 'number' || g !== floor(g) || !(g > 0 && g <= (portesSur || 500) && g <= q / 2 + 1)) g = 0;
       t = nombre(x.t, 0, 36000, 0);
@@ -797,10 +797,11 @@
       for (i = 0; i < J.length; i++) if (J[i].p.ou === 'sortie') inscrire(J[i]);
       sale = true; publier(); feu(); if (E.tour) dit('tour', E.tour.id, E.tour); dit('joueurs', '');
     }
+    function fait(id) { var x = ligne(id); return !!x && x.etat === 'arrive'; }
     /* le passage de ce rang (dès 1) : à qui, sur combien de joueurs, et qui vient ensuite */
     function leTour(rang) {
       var i, j, n = 0, puis = '';
-      for (i = 0; i < ordre.length; i++) { if (ordre.indexOf(ordre[i]) === i) n++; j = i < rang || puis ? null : joueur(ordre[i]); if (j && j.p.la && j.p.ou === 'sortie') puis = j.id; }
+      for (i = 0; i < ordre.length; i++) { if (ordre.indexOf(ordre[i]) === i) n++; j = i < rang || puis ? null : joueur(ordre[i]); if (j && j.p.la && j.p.ou === 'sortie' && !fait(j.id)) puis = j.id; }
       return { id: ordre[rang - 1], rang: rang, sur: n, puis: puis };
     }
     /* au suivant : le premier, dans l’ordre, qui est encore là. Qui passe son tour sans avoir commencé (plusTard), ou n’est pas là quand vient le sien, le retrouve en dernier, une fois, s’il reste quelqu’un pour rouler avant lui */
@@ -808,7 +809,7 @@
       var i, j, x, id;
       if (!E.tour) return;
       for (i = E.tour.rang - 1; i < ordre.length; i++) {
-        id = ordre[i]; j = joueur(id); x = ligne(id); if (i >= E.tour.rang && j && j.p.la && j.p.ou === 'sortie') break;
+        id = ordre[i]; j = joueur(id); x = ligne(id); if (i >= E.tour.rang && j && j.p.la && j.p.ou === 'sortie' && !fait(id)) break;
         if (!x || x.etat !== 'roule' || ordre.lastIndexOf(id) !== i) continue;
         if ((plusTard || i >= E.tour.rang) && j && !x.portes && ordre.indexOf(id) === i && ordre.length < 99 && leTour(i + 1).puis) ordre.push(id); else x.etat = 'abandon';
       }

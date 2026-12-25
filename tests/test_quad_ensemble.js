@@ -519,6 +519,19 @@ if (require.main === module) {
     });
   });
 
+  /* coupé dès le départ, avant que l’hôte ait vu sa première porte : on le fait repasser en dernier ; mais s’il a fini seul, il est arrivé, et l’on ne le rappelle pas */
+  partie('coupure-depart', 'Au trial, coupé dès la première seconde', async () => {
+    await sortie([{}, {}, {}], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
+      const [a, b, c] = T, ligne = (t, id) => t.E.classement.filter((x) => x.id === id)[0], tours = () => T.map((t) => t.E.tour ? t.E.tour.id + t.E.tour.rang + (t.E.tour.puis || '-') : 'fini'), finit = async (t, d) => { for (let i = 1; i < 4; i++) { await passer(4000); t.E.dire('porte', i); } await passer(500); const x = Math.round((t.E.heure() - d) / 10) / 100; t.E.dire('arrivee', { temps: x, penalites: 0 }); t.arrete = true; await passer(400); t.E.suivant(); return x; };
+      T.slice(1).forEach((t) => t.E.pret(true, 1)); await passer(500); await dehors(T, 3); await attendre(() => a.E.depart !== null, 3000); rouler(T); T.forEach((t) => { t.arrete = true; }); await passer(5000);
+      let d = a.E.heure(); a.arrete = false; await finit(a, d); await passer(500); check('c’est à Tom', T.every((t) => t.E.tour && t.E.tour.id === 'j1' && t.E.tour.puis === 'j2'), tours().join(' '));
+      d = b.E.heure(); b.arrete = false; b.couper(); await passer(300); await finit(b, d); await attendre(() => a.E.tour.id === 'j2', 40000);
+      check('coupé avant sa première porte, on le fera repasser en dernier', a.E.tour.id === 'j2' && ligne(a, 'j1').etat === 'roule' && ligne(a, 'j1').portes === 0, tours()[0] + ' ' + ligne(a, 'j1').etat);
+      b.retablir(); await passer(9000); check('… mais il a fini seul : à son retour il est arrivé, sur tous les téléphones, et plus personne ne l’attend', T.every((t) => ligne(t, 'j1').etat === 'arrive' && ligne(t, 'j1').portes === 3 && t.E.tour.id === 'j2' && t.E.tour.puis === ''), tours().join(' ') + ' ' + f1(ligne(a, 'j1').temps));
+      d = c.E.heure(); c.arrete = false; await finit(c, d); await passer(600); check('… et la manche finit sans le rappeler', T.every((t) => t.E.tour === null && t.E.classement.every((x) => x.etat === 'arrive')) && a.entendu('arrivee', 'j1').length === 1, tours().join(' '));
+    });
+  });
+
   /* ---------------------------------------------------------------- 7 ter. la zone : seuls des téléphones endormis sont en place, l’hôte charge encore */
   partie('endormis', 'Au trial, les premiers en place se sont endormis', async () => {
     await sortie([{}, {}, {}], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
