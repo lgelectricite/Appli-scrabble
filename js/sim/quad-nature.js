@@ -1425,14 +1425,15 @@
     /* ================================================================ les ombres : ceux dont la silhouette, vue du soleil, tombe dans la carte */
     var nOmbres = 0, tOmbres = 0, OMBRES = 31000;            // triangles : au-delà, toutes les ombres sont celles des portraits
     function ombres(x, z, demi) {
-      var L = monde.uniformes.uLumDir.value, k, s, ci, cj, j, n, q, id, gx = x - X0, gz = z - Z0, by = S.base(x, z), rx, rz, l, ux, uy, uz, c0, c1, p, i, h, dx, dy, dz, a, b, d, m, r, long, g, c;
-      if (mort || !oG) return; oG.n = oP.n = oI.n = oRG.n = oRP.n = 0; nOmbres = 0; var debout = L.y < 0.82, couche = L.y > 0.50;
+      var L = monde.uniformes.uLumDir.value, k, s, ci, cj, j, n, q, id, gx = x - X0, gz = z - Z0, by = S.base(x, z), rx, rz, l, ux, uy, uz, c0, c1, p, i, h, dx, dy, dz, a, b, d, m, r, long, g, c, vides = 0;
+      if (mort || !oG) return 0; oG.n = oP.n = oI.n = oRG.n = oRP.n = 0; nOmbres = 0; var debout = L.y < 0.82, couche = L.y > 0.50;
       l = Math.sqrt(L.x * L.x + L.z * L.z) || 1; rx = -L.z / l; rz = L.x / l; ux = -L.x * L.y / l; uy = l; uz = -L.z * L.y / l;      // droite et haut de la lampe
       long = Math.min(90, 14 * l / Math.max(0.08, L.y)); ci = Math.floor(gx / CARREAU); cj = Math.floor(gz / CARREAU);
       for (k = 0; k < nOff && offD[k] <= demi * 1.42 + long + 23; k++) {
         c0 = ci + offI[k]; c1 = cj + offJ[k]; if (c0 < 0 || c1 < 0 || c0 >= NC || c1 >= NC) continue;
         s = (c1 & 63) << 6 | (c0 & 63);
         dx = c0 * CARREAU + 16 - gx; dz = c1 * CARREAU + 16 - gz; if (Math.abs(dx * rx + dz * rz) > demi + 27) continue;
+        if (qui[s] !== c1 * 128 + c0) vides++;
         if (qui[s] === c1 * 128 + c0) for (j = 0, m = cA[s] + cB[s], p = 0; j < m; p++) {
           id = cP[s * PC + p] * PAGE; n = Math.min(PAGE, (j < cA[s] ? cA[s] : m) - j); j += n;
           for (q = 0; q < n; q++) {
@@ -1451,6 +1452,7 @@
       }
       for (j = 0; j < nObj; j++) morceaux(tableR, vari[objPage * PAGE + j] * 9 + 3, objPage * PAGE + j, 0, 0, oRG, oRP);
       allumer(oG); allumer(oP); allumer(oI); allumer(oRG); allumer(oRP); tousObjets(); tOmbres = oG.n * GROS + oP.n * PETIT + oI.n * 2 + oRG.n * GROS + oRP.n * PETIT + (ixTout ? ixTout.length / 3 : 0);
+      return vides;
     }
     /* visibles pour la seule passe d’ombre : le moteur éteint chacune aussitôt après l’avoir dessinée */
     function allumer(s) { publier(s); s.mesh.layers.mask = s.n ? 1 : 0; }

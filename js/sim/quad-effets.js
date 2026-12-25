@@ -1421,13 +1421,11 @@
       if (px === undefined || !r.contact) { px = r.x; py = r.y - w.ray; pz = r.z; }                    /* en l’air, le point publié est l’ancien */
       if (t < 0 || t >= nN) t = 0;
       var ray = sqrt((r.x - px) * (r.x - px) + (r.y - py) * (r.y - py) + (r.z - pz) * (r.z - pz)); if (!(ray > 0.18 && ray < 0.55)) ray = w.ray;
-      /* dans la vase, une roue flotte d’un appui à l’autre : la physique ne la dit posée qu’une image sur deux, alors que son bas reste à vingt centimètres sous la surface. C’est la hauteur du moyeu qui dit si elle la fend */
       var touche = r.contact, enf = r.enfonce || 0; if (touche) w.ray = ray;
-      else { n = A.so; S.sonde(r.x, r.z, n, r.y); if (NAT[n.t | 0] && NAT[n.t | 0].id === 'boue' && (a = ray - r.y + n.h) > 0.015) { touche = true; t = n.t | 0; enf = a + (S.profondeur ? max(0, S.profondeur(r.x, r.z)) : 0); } }
       var ban = (r.omega || 0) * ray;                                         /* vitesse de la bande de roulement */
       /* glissement du crampon sur le sol : vitesse de la roue moins celle de la bande */
       var gx = vv.x - ban * fx, gy = vv.y - ban * fy, gz = vv.z - ban * fz, gn = gx * nx + gy * ny + gz * nz; gx -= gn * nx; gy -= gn * ny; gz -= gn * nz;
-      var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = touche && !r.contact ? 1 : borne((r.charge || 0) / 1000, 0, 2.2), larg = fiche(v).largeur[i >> 1], q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
+      var gl = sqrt(gx * gx + gy * gy + gz * gz), ch = borne((r.charge || 0) / 1000, 0, 2.2), larg = fiche(v).largeur[i >> 1], q = Q.debit, sx = dr.x, sz = dr.z, cote = (i & 1) ? 1 : -1;
       var yE = A.surfaceEau(px, pz), prof = yE > -1e8 ? yE - py : -1, u, h, bx; if (prof <= 0 && r.eau > 0) prof = r.eau * 2 * ray;
       w.th -= dt; if (w.th <= 0 && touche) { w.th = 0.12 + 0.05 * al(); S.sonde(px, pz, w.so, py); w.hum = humide(w.so);
         /* au bord d’une mare ou d’un gué, la piste a bu : elle ne poudroie plus trois mètres avant, et guère mieux six mètres après */

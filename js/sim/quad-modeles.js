@@ -1016,8 +1016,6 @@
         CT[0] = CT[1] = CT[2] = CP[0] = CP[1] = CP[2] = 0;
         if (N) for (k = 0; k < 4; k++) {
           w = v.roues[k]; n = w.contact ? N[w.nature] : null; enf = nb(w.enfonce, 0);
-          /* dans la vase, une roue flotte d’un appui à l’autre : la physique ne la dit posée qu’une image sur deux. C’est la hauteur du moyeu qui dit si elle y est */
-          if (!n && sol && sol.sonde) { sol.sonde(w.x, w.z, SONDE, w.y); n = N[SONDE.t]; enf = n && n.id === 'boue' ? W.rayons[k] - w.y + SONDE.h : 0; if (enf > 0.015) enf += sol.profondeur ? max(0, nb(sol.profondeur(w.x, w.z), 0)) : 0; else n = null; }
           if (!n) continue; a = min(abs(nb(w.omega, 0)) * W.rayons[k], 16);
           g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(enf, 0.3)) / 4;
           g += (n.id === 'boue' ? 0.28 * lisse(1.5, 7.5, vit) : 0.20 * n.eclat * hum * lisse(2.0, 8.0, min(a, vit))) * lisse(0.03, 0.18, enf);      /* lancé dans la vase, même sans patiner, tout gicle d’un coup : une mare franchie à 28 km/h crépit la machine */

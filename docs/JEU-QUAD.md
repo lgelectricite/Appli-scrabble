@@ -255,7 +255,7 @@ penche:{avant −1..1, cote −1..1}, debout:bool, monter, descendre, pousser:bo
 v.x v.y v.z           origine du repère du véhicule (§ 2)     v.q {x,y,z,w}   v.v {x,y,z} vitesse du centre de gravité   v.w {x,y,z} rotation, repère caisse
 v.cap v.tangage v.roulis v.vitesse (m/s, vers l’avant) v.auSol (nombre de roues) v.air (s depuis le décollage) v.retourne (s passées couché ou sur le toit)
 v.roues[i] = {x,y,z centre (monde), course (m, + = comprimée, 0 = repos), braquage (rad), angle (rad), omega, charge (N), glisse −1..1+, derive (rad),
-              enfonce (m, vraie profondeur sous le sol d’origine), contact:bool, nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
+              enfonce (m, vraie profondeur sous le sol d’origine), contact:bool (dans la vase, où une roue lancée flotte d’un appui à l’autre : vrai si elle y a touché depuis moins de 0,1 s), nature, moteur (N·m), patine 0..1, nx,ny,nz normale, px,py,pz point de contact, eau 0..1}
 v.moteur = {tours, regime 0..1, charge 0..1, marche, noye 0..1}   v.boite = {rapport:'P'|'R'|'N'|'L'|'H'|1..5, gamme, ratio}
 v.transmission = {mode, avant:bool bloqué, arriere:bool bloqué, engage 0..1}
 v.pilote = {avant, cote, debout, appui (m, < 0 : ses jambes fléchissent), ejecte:bool, apied 0..1 (descendu, il pousse)}
@@ -434,9 +434,12 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - Matières : textures photographiques CC0 en tableau, mélange par la hauteur, projection à deux axes sur les parois, teinte et grandes taches prises à la photo aérienne.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
   La teinte moyenne de chaque nature est propre à chaque carte (`TEINTES`, dans le fichier, relevées sur la photo) : hors des pistes, le pays est deux à quatre fois plus sombre qu’elles.
-- Pistes : l’image les lit sur leur tracé (`carte.P`), jamais dans la grille des natures. Bord net à toute distance ; goudron au bord cassé, un demi-mètre d’accotement, bandes polies, reprises et
-  ligne axiale usée (chaussées de plus de 4,90 m) ; ailleurs, deux bandes de roulement plus claires et plus lisses à 76 cm de l’axe, un dos plus sombre où l’herbe revient par plaques, des bords mordus ; sous la pluie,
-  l’eau reste dans les bandes, à plat seulement ; teinte prise à la photo le long de l’axe.
+- Pistes : l’image les lit sur leur tracé (`carte.P`), jamais dans la grille des natures ; leur humeur (les canaux de `quad-sol.js`, aux deux bouts de chaque tronçon) est dans la
+  seconde moitié de la table `uPis`. Goudron : bord cassé, un demi-mètre d’accotement, bandes polies, reprises et ligne axiale usée (chaussées de plus de 4,90 m). Ailleurs, jusqu’à 95 m : deux
+  bandes tassées, claires par temps sec, sombres et luisantes sous la pluie, là où la physique les creuse (76 cm de l’axe), une troisième trace dans les virages et sur les pistes larges ; un dos de
+  pierres par nappes (pierrier, ou galets sur l’Estéron), d’herbe ou de terre par plaques ; des bords mordus de 30 à 50 cm, jamais les mêmes à gauche et à droite, un bourrelet de gravier en aval et
+  au-dehors des virages, la terre du talus en amont ; l’eau reste dans les bandes, à plat seulement ; teinte prise à la photo le long de l’axe. En éco : bandes, bords et plaques d’herbe ou de terre,
+  sans les pierres.
 - Lumière : la part éclairée d’une ombre est relevée comme le fait un téléphone (`qOeil`, `qCiel`), sur le sol et sur tout ce qui est habillé ; au-delà de 900 m, celle du monde commun.
 - Exposition : `D.maj` règle seule `renderer.toneMappingExposure`, d’après le lieu, l’heure et le temps (1,6 à midi, 2,1 à 2,3 le matin et le soir au soleil, 2,4 la nuit, 2,7 sous la pluie de l’après-midi, 3 au
   crépuscule) : la partie n’y touche pas. L’œil se règle sur le sol au soleil ; la voûte (`uVoute`) retient un quart de la lumière du zénith, sans quoi le ciel l’emporterait et le plateau aurait l’air brun.
@@ -479,7 +482,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   nuanceurs de l’eau et des grains compilés ; faire suivre de trois images sous le rideau, ici comme après `E.vider()`) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir
   35 cm au moins au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`. Traces, gravillons et
   gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Ce qui vole tient en deux appels : les grains, et les lames (§ 6 bis du fichier), rubans d’eau ou de
-  vase que chaque roue ouvre de part et d’autre selon sa vitesse et son enfoncement, sans avoir à patiner. Pneus, ventre et reflet ont les cotes de la fiche du véhicule (`v.id`, § 5.2). Dans la vase, la physique ne dit une roue posée (`contact`, `enfonce`) qu’une image sur deux : effets et saleté jugent à la hauteur de son moyeu au-dessus de `S.sonde`. La poussière s’éteint dès qu’une roue touche l’eau ou la vase ; elle ne revient qu’une dizaine de mètres plus loin, peu à peu. Poussière, vase et saleté prennent la teinte du sol traversé : rouge ou ocre à l’Estérel, beige sur les calcaires, grise dans les marnes de l’Estéron (`limon`, § 8 du fichier, et `LIMON` de quad-modeles.js corrigent la table des sols, brune partout). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
+  vase que chaque roue ouvre de part et d’autre selon sa vitesse et son enfoncement, sans avoir à patiner. Pneus, ventre et reflet ont les cotes de la fiche du véhicule (`v.id`, § 5.2). La poussière s’éteint dès qu’une roue touche l’eau ou la vase ; elle ne revient qu’une dizaine de mètres plus loin, peu à peu. Poussière, vase et saleté prennent la teinte du sol traversé : rouge ou ocre à l’Estérel, beige sur les calcaires, grise dans les marnes de l’Estéron (`limon`, § 8 du fichier, et `LIMON` de quad-modeles.js corrigent la table des sols, brune partout). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
 
 ### 6.4 La nature : `js/sim/quad-fenetre.js` et `js/sim/quad-nature.js`
 

@@ -489,7 +489,9 @@
 
     '#ifndef Q_ECO',
     'uniform highp isampler2D uRel; uniform vec4 uLigne[ 32 ]; uniform float uVoile;',      // la ligne de crête, 128 directions ; part du ciel que les nuages couvrent
-    'float qSolM( const in vec2 g ) { return float( texelFetch( uRel, clamp( ivec2( g + 0.5 ), ivec2( 0 ), ivec2( int( uRelU.z ) ) ), 0 ).r ) * uRelU.x + uRelU.y; }',
+    /* entre ses quatre nœuds : au plus proche, un talus se reflétait dans les flaques par carrés d’un mètre */
+    'float qNd( const in ivec2 n ) { return float( texelFetch( uRel, clamp( n, ivec2( 0 ), ivec2( int( uRelU.z ) ) ), 0 ).r ); }',
+    'float qSolM( const in vec2 g ) { vec2 c = floor( g ), f = g - c; ivec2 n = ivec2( c ); return mix( mix( qNd( n ), qNd( n + ivec2( 1, 0 ) ), f.x ), mix( qNd( n + ivec2( 0, 1 ) ), qNd( n + ivec2( 1, 1 ) ), f.x ), f.y ) * uRelU.x + uRelU.y; }',
     /* au-dessus de la crête, le ciel et ses nuages ; au-dessous, la pente d’en face ; et ce qui se dresse à moins de cinquante mètres, talus et bois */
     'vec3 qMiroir( const in vec3 R, const in vec3 p, const in float lisse, const in bool net ) {',
     '  float a = ( atan( R.x, - R.z ) * 0.15915494 + 1.0 ) * 128.0, f = fract( a ), e = R.y / max( 0.001, length( R.xz ) ), s = 3.0; int i = int( a ) & 127, j = ( i + 1 ) & 127;',
@@ -1759,7 +1761,7 @@
      * Ce qui est d’un seul tenant (murs, obstacles) part avec le premier morceau ; les suites d’exemplaires (InstancedBufferGeometry : plantes et roches) se coupent où l’on veut. Un morceau tient dans ce que l’image laisse du budget.
      * D’un coup la première fois, et quand on a sauté ailleurs ou à une autre heure (sous le rideau).
      */
-    var lampe, rtFixe, rtSuivante, mFixe = new M4(), lFixe = new V3(), lCours = new V3(), fixeSale = true, fx = 1e9, fz = 1e9, fy = 0, dr = new V3(), ha = new V3(), ce = new V3(), trans = new M4(), fixes = [], coupes = [], nFixes = 0;
+    var vides = 0, relance = 0, lampe, rtFixe, rtSuivante, mFixe = new M4(), lFixe = new V3(), lCours = new V3(), fixeSale = true, fx = 1e9, fz = 1e9, fy = 0, dr = new V3(), ha = new V3(), ce = new V3(), trans = new M4(), fixes = [], coupes = [], nFixes = 0;
     var sceneO = new THREE.Scene(), suites = [], nSuites = 0, rangS = 0, debutS = 0, enCours = false, BUDGET = 336000, OMBRE_MACHINE = 26000;
     /* autre : une carte de même taille, dont on reprend la couleur ; elle ne sert à personne, une seule suffit */
     function carteOmbre(l, format, type, autre) {
@@ -1812,6 +1814,7 @@
       if (!Q.ombre) return;
       var k, r = U.uFixeR.value, saut = !r.w || Math.abs(bx - r.x) > 24 || Math.abs(bz - r.y) > 24 || (tout && Math.abs(fait.x - lFixe.x) + Math.abs(fait.y - lFixe.y) + Math.abs(fait.z - lFixe.z) > 0.03);
       if (enCours && saut && Math.abs(bx - fx) + Math.abs(bz - fz) > 1) enCours = false;               // on a sauté pendant qu’elle se refaisait
+      if (vides && !enCours && ++relance > 20) fixeSale = true;                                        // la nature n’avait pas fini de planter : on recommence dans vingt images
       if (!enCours) { if (!fixeSale && Math.abs(bx - fx) < 9 && Math.abs(bz - fz) < 9) return; commencer(); }
       /* déjà dépensé dans cette image : la carte propre de la machine, 21 000 en poursuite, 38 000 en vue du pilote ; il reste l’ombre de la machine au sol, 4 200 */
       k = renderer.info.autoReset ? OMBRE_MACHINE : borne(renderer.info.render.triangles + 4200, OMBRE_MACHINE, 60000);
@@ -1822,7 +1825,7 @@
     function commencer() {
       var L = fait, k, a, b, px;
       fixeSale = false; fx = bx; fz = bz; fy = by; lCours.copy(L);
-      if (D.nature && D.nature.ombres) D.nature.ombres(bx + X0, bz + Z0, Q.demi);
+      vides = D.nature && D.nature.ombres ? D.nature.ombres(bx + X0, bz + Z0, Q.demi) | 0 : 0; relance = 0; for (k = 0; k < suites.length; k++) suites[k].visible = false;
       ce.set(fx + X0, fy, fz + Z0); ha.set(0, 1, 0); dr.crossVectors(ha, L).normalize(); ha.crossVectors(L, dr); px = 2 * Q.demi / Q.ombre;
       a = ce.dot(dr); b = ce.dot(ha); ce.addScaledVector(dr, Math.round(a / px) * px - a).addScaledVector(ha, Math.round(b / px) * px - b);
       lampe.target.position.copy(ce); lampe.position.copy(ce).addScaledVector(L, 100); lampe.target.updateMatrixWorld(); lampe.updateMatrixWorld();

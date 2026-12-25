@@ -329,11 +329,11 @@
     if (NAT && !neuf) return NAT;
     var T = GG.sim.quadSol && GG.sim.quadSol.NATURES, n = T ? T.length : 0, i, a;
     if (!n) throw new Error('quad-physique : GG.sim.quadSol manque');
-    NAT = { n: n, dur: new Uint8Array(n), mu: f64(n), muG: f64(n), mouille: f64(n), c: f64(n), t: f64(n), K: f64(n), kz: f64(n), e: f64(n), fond: f64(n), roule: f64(n), creuse: f64(n), ferme: f64(n) };
+    NAT = { n: n, dur: new Uint8Array(n), mu: f64(n), muG: f64(n), mouille: f64(n), c: f64(n), t: f64(n), K: f64(n), kz: f64(n), e: f64(n), fond: f64(n), roule: f64(n), creuse: f64(n), ferme: f64(n), vase: new Uint8Array(n) };
     for (i = 0; i < n; i++) {
       a = T[i];
       NAT.dur[i] = a.dur ? 1 : 0; NAT.mu[i] = a.mu; NAT.muG[i] = a.dur ? a.muG / a.mu : a.muG; NAT.mouille[i] = a.mouille; NAT.c[i] = a.c * 1000; NAT.t[i] = tan(a.phi * RAD);
-      NAT.K[i] = a.K || 0.01; NAT.kz[i] = a.kz * 1000; NAT.e[i] = a.n || 1; NAT.fond[i] = a.fond || 0; NAT.roule[i] = a.roule; NAT.creuse[i] = a.creuse;
+      NAT.K[i] = a.K || 0.01; NAT.kz[i] = a.kz * 1000; NAT.e[i] = a.n || 1; NAT.fond[i] = a.fond || 0; NAT.roule[i] = a.roule; NAT.creuse[i] = a.creuse; NAT.vase[i] = a.id === 'boue' ? 1 : 0;
       NAT.ferme[i] = a.dur ? 0.07 : borne(0.7 * NAT.fond[i], 0.12, 0.30);      /* ce que la caisse peut y entrer, m, avant de buter pour de bon */
     }
     return NAT;
@@ -554,7 +554,7 @@
       N: f64(4), G: f64(4), fx: f64(4), fy: f64(4), fz: f64(4), mx: f64(4), my: f64(4), mz: f64(4), nx: f64(4), ny: f64(4), nz: f64(4), px: f64(4), py: f64(4), pz: f64(4), cy: f64(4), cw: f64(4),
       GhF: f64(4), GhD: f64(4), Gh: f64(4), GhR: f64(4), Gg: f64(4), GsF: f64(4), GsD: f64(4), Gs: f64(4), GsR: f64(4), Gk: f64(4), Gm: f64(4),
       Rr: f64(4), aire: f64(4), mou: f64(4), hum: f64(4), tasse: f64(4), tasseAv: f64(4), mur: f64(4), rl: f64(4), rf: f64(4), rb: f64(4), rv: f64(4), vl: f64(4), vt: f64(4), vr: f64(4), gli: f64(4), slip: f64(4), pat: f64(4), Td: f64(4), Fl: f64(4), Ft: f64(4), eauR: f64(4), derive: f64(4),
-      touche: new Uint8Array(4), nature: new Int8Array(4), sousRoue: new Uint8Array(4),
+      touche: new Uint8Array(4), nature: new Int8Array(4), sousRoue: new Uint8Array(4), tenue: f64(4), Nt: f64(4),
       /* force de traction dans le repère de la roue, et son écriture linéaire en fonction de la rotation */
       tF: f64(4), tD: f64(4), rho: f64(4), kx: f64(4), ky: f64(4), ar: f64(4), Dl: f64(4), lx: f64(4), ly: f64(4), lz: f64(4), tw: f64(4), tp: f64(4), bf: f64(4), wa: f64(4), niv: f64(4), Rt: f64(4),
       /* moteur, boîte, trains */
@@ -1424,7 +1424,7 @@
     S.Px = S.Py = S.Pz = S.Mx = S.My = S.Mz = 0; n = 0;
     for (i = 0; i < 4; i++) {
       tirer(S, K, i, h); terre(S, K, i, h);
-      if (S.touche[i]) n++;
+      if (S.touche[i]) { n++; if (NAT.vase[S.nature[i]]) { S.tenue[i] = VASE; S.Nt[i] = S.N[i]; } else S.tenue[i] = 0; } else if (S.tenue[i] > 0) S.tenue[i] -= h;
       S.Px += S.fx[i]; S.Py += S.fy[i]; S.Pz += S.fz[i];
       S.Mx += S.mx[i] + S.ry[i] * S.fz[i] - S.rz[i] * S.fy[i]; S.My += S.my[i] + S.rz[i] * S.fx[i] - S.rx[i] * S.fz[i]; S.Mz += S.mz[i] + S.rx[i] * S.fy[i] - S.ry[i] * S.fx[i];
     }
@@ -1727,7 +1727,7 @@
   function vider(S, K) {
     var i;
     S.vx = S.vy = S.vz = S.wx = S.wy = S.wz = 0;
-    for (i = 0; i < 4; i++) { S.s[i] = S.sd[i] = S.om[i] = S.omd[i] = S.zx[i] = S.zy[i] = S.qs[i] = S.e[i] = S.ec[i] = S.dc[i] = S.zc[i] = S.fondu[i] = S.niv[i] = S.gli[i] = S.slip[i] = S.pat[i] = S.derive[i] = S.delta[i] = S.Td[i] = S.bf[i] = S.vl[i] = S.vt[i] = S.mur[i] = S.rl[i] = S.rf[i] = S.rb[i] = S.rv[i] = S.eauR[i] = 0; }
+    for (i = 0; i < 4; i++) { S.s[i] = S.sd[i] = S.om[i] = S.omd[i] = S.zx[i] = S.zy[i] = S.qs[i] = S.e[i] = S.ec[i] = S.dc[i] = S.zc[i] = S.fondu[i] = S.niv[i] = S.gli[i] = S.slip[i] = S.pat[i] = S.derive[i] = S.delta[i] = S.Td[i] = S.bf[i] = S.vl[i] = S.vt[i] = S.mur[i] = S.rl[i] = S.rf[i] = S.rb[i] = S.rv[i] = S.eauR[i] = S.tenue[i] = S.Nt[i] = 0; }
     for (i = 0; i < K.nl; i++) S.ltx[i] = S.ltz[i] = 0;
     for (i = 0; i < K.np; i++) S.pgap[i] = S.ptx[i] = S.pty[i] = S.ptz[i] = 0;
     for (i = 0; i < 16; i++) S.flx[i] = S.fly[i] = S.flz[i] = 0;
@@ -1842,10 +1842,13 @@
 
   function entre(P, Q, i, a) { return P[i] + (Q[i] - P[i]) * a; }
 
+  /* dans la vase, une roue lancée flotte d'un appui à l'autre, quelques millièmes de seconde : elle n'en sort pas. On la publie posée tant qu'elle y a touché depuis moins d'un dixième de seconde,
+     sous son moyeu, à sa dernière charge ; sinon le pneu, le bruit et les projections clignotent. Les forces, elles, n'en savent rien. */
+  var VASE = 0.1;
   /* de combien le bas de la roue est sous le sol d'origine : l'ornière creusée, et ce qui cède encore sous elle */
   function enfonce(S, K, i) {
-    if (!S.touche[i] || S.mou[i] < 0.03) return 0;
-    return max(0, S.e[i], (S.sol.profondeur ? nb(S.sol.profondeur(S.hx[i], S.hz[i]), 0) : 0) + S.sol.sonde(S.hx[i], S.hz[i], SO, S.hy[i]).h - S.hy[i] + K.R[i] - borne(K.R[i] - S.cy[i], 0, 0.03));
+    if (!S.touche[i] && !(S.tenue[i] > 0) || S.touche[i] && S.mou[i] < 0.03) return 0;
+    return max(0, S.e[i], (S.sol.profondeur ? nb(S.sol.profondeur(S.hx[i], S.hz[i]), 0) : 0) + S.sol.sonde(S.hx[i], S.hz[i], SO, S.hy[i]).h - S.hy[i] + K.R[i] - (S.touche[i] ? borne(K.R[i] - S.cy[i], 0, 0.03) : 0));
   }
 
   function publier(v, a) {
@@ -1864,8 +1867,8 @@
       w = v.roues[i]; s = entre(P, Q, 7 + i, a); x = K.px[i]; y = K.py[i] + K.uy[i] * s; z = K.pz[i] + K.uz[i] * s;
       w.x = entre(P, Q, 0, a) + r[0] * x + r[1] * y + r[2] * z; w.y = entre(P, Q, 1, a) + r[3] * x + r[4] * y + r[5] * z; w.z = entre(P, Q, 2, a) + r[6] * x + r[7] * y + r[8] * z;
       w.course = s; w.braquage = i < 2 ? entre(P, Q, 15 + i, a) : 0; w.angle = abs(Q[11 + i] - P[11 + i]) > 100 ? Q[11 + i] : entre(P, Q, 11 + i, a);
-      w.omega = S.om[i]; w.charge = S.N[i]; w.glisse = S.gli[i]; w.derive = S.derive[i]; w.enfonce = enfonce(S, K, i); w.contact = S.touche[i] === 1; if (S.touche[i]) w.nature = S.nature[i];
-      w.moteur = S.Td[i]; w.patine = S.pat[i]; if (S.touche[i]) { w.nx = S.nx[i]; w.ny = S.ny[i]; w.nz = S.nz[i]; w.px = S.px[i]; w.py = S.py[i]; w.pz = S.pz[i]; } w.eau = min(1, S.eauR[i] / 7);
+      w.omega = S.om[i]; w.charge = S.touche[i] ? S.N[i] : S.tenue[i] > 0 ? S.Nt[i] : 0; w.glisse = S.gli[i]; w.derive = S.derive[i]; w.enfonce = enfonce(S, K, i); w.contact = S.touche[i] === 1 || S.tenue[i] > 0; if (S.touche[i]) w.nature = S.nature[i];
+      w.moteur = S.Td[i]; w.patine = S.pat[i]; if (S.touche[i]) { w.nx = S.nx[i]; w.ny = S.ny[i]; w.nz = S.nz[i]; w.px = S.px[i]; w.py = S.py[i]; w.pz = S.pz[i]; } else if (w.contact) { w.px = w.x - w.nx * K.R[i]; w.py = w.y - w.ny * K.R[i]; w.pz = w.z - w.nz * K.R[i]; } w.eau = min(1, S.eauR[i] / 7);
     }
     v.moteur.tours = S.wm * TR; v.moteur.regime = borne(S.wm * TR / F.moteur.maxi, 0, 1.05); v.moteur.charge = S.chargeM; v.moteur.marche = S.vivant; v.moteur.noye = S.noye;
     v.boite.gamme = S.gamme; v.boite.ratio = abs(S.ratio); v.boite.rapport = S.parc ? 'P' : S.marche < 0 ? 'R' : S.marche === 0 ? 'N' : K.cvt ? S.gamme : S.rapport;
