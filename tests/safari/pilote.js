@@ -56,6 +56,11 @@ const GUETTE = () => {
   enveloppe(window, 'createImageBitmap', 'window'); addEventListener('unhandledrejection', e => note('promesse sans suite', e.reason)); addEventListener('error', e => note('erreur', e.error || e)); return 1;
 };
 exports.interne = { TOUCHE, GUETTE };
+/* Les Mac virtuels de GitHub n’ont pas de quoi accélérer une toile ordinaire (rien ne s’y relit, ne s’y colle, ne s’y répète) ; une toile de lecture, elle, vit dans la mémoire du processeur. À poser dans la page avant de lancer un jeu */
+exports.toilesDeLecture = () => {
+  const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 0;
+  HTMLCanvasElement.prototype.getContext = function (n, o) { return n === '2d' ? G.call(this, n, Object.assign({}, o, { willReadFrequently: true })) : G.apply(this, arguments); }; HTMLCanvasElement.prototype.getContext.doux = true; return 1;
+};
 exports.ouvrir = async function (o) {
   const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
   if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); }

@@ -132,11 +132,8 @@
     c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + l, y, x + l, y + h, r); c.arcTo(x + l, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + l, y, r); c.closePath();
   }
   function rvb(r, v, b, a) { return 'rgba(' + round(r) + ',' + round(v) + ',' + round(b) + ',' + (a === undefined ? 1 : a) + ')'; }
-  /* le grain, carreau par carreau, un point de la toile pour un point de l’écran : Safari, sur un Mac, refuse de répéter une toile (createPattern : « The object is in an invalid
-     state. »), et l’avion ne partait pas */
-  function seme(c, t, x, y, l, h) { var u = t.width / c.sk, x0 = Math.floor(x / u), i, j; for (j = Math.floor(y / u); j * u < y + h; j++) for (i = x0; i * u < x + l; i++) c.drawImage(t, i * u, j * u, u, u); }
   /* une plaque de métal peint, vissée ; n = nuit 0..1 */
-  function plaque(c, x, y, l, h, n, vis) {
+  function plaque(c, x, y, l, h, n, motif, vis) {
     var g = c.createLinearGradient(0, y, 0, y + h), k = 1 - 0.71 * n, b = 1 + 0.08 * n;
     g.addColorStop(0, rvb(112 * k, 115 * k, 118 * k * b)); g.addColorStop(0.5, rvb(94 * k, 97 * k, 100 * k * b)); g.addColorStop(1, rvb(80 * k, 82 * k, 85 * k * b));
     c.save();
@@ -144,7 +141,7 @@
     c.fillStyle = g; arrondi(c, x, y, l, h, 5); c.fill();
     c.restore(); c.save();
     arrondi(c, x, y, l, h, 5); c.clip();
-    c.globalAlpha = 0.5 - 0.25 * n; seme(c, poudre(), x, y, l, h); c.globalAlpha = 1;
+    if (motif) { c.globalAlpha = 0.5 - 0.25 * n; c.fillStyle = motif; c.fillRect(x, y, l, h); c.globalAlpha = 1; }
     g = c.createRadialGradient(x + l * 0.28, y - h * 0.2, 0, x + l * 0.28, y - h * 0.2, l * 0.7);      /* la verrière, en haut à gauche */
     g.addColorStop(0, 'rgba(255,250,238,' + (0.17 * (1 - n)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,250,238,0)');
     c.fillStyle = g; c.fillRect(x, y, l, h);
@@ -346,7 +343,7 @@
     /* ================================================================ 4. mise en page */
     var H = 156, G = { u: 1, dpr: 1, l: 0, h: 0, ox: 0, oy: 0, T: 0, go: 0, cel: 46, xo: 0, xc: 0, xg: 0 };
     var ZN = { l: 244, x: 12, y: 136, px: 92, py: 146, h: 59 }, seulV = false;
-    var fond = null, fond2 = null, cx = null, cf = null, cf2 = null, pieces = [], tuyaux = null, propre = false, peints = 0, sousPage = '', derniere = 'moteurs';
+    var fond = null, fond2 = null, cx = null, cf = null, cf2 = null, motif = null, pieces = [], tuyaux = null, propre = false, peints = 0, sousPage = '', derniere = 'moteurs';
     function mesurer() {
       var m = ec.marges || { h: 0, d: 0, b: 0, g: 0 }, L = ec.l, hE = ec.h, bas = max(6, m.b - 9), mg = max(8, m.g - 6), md = max(8, m.d - 6), hTot = hE * 0.45, gr = borne(hE / 400, 0.88, 1.25);
       var u = min((hTot - bas - 7) / H, (L - mg - md) / 645, 1.7); if ((L - mg - md) / u < 724 && (L - mg - md) / 724 > 1.2) u = (L - mg - md) / 724;   /* tablette : des onglets nommés plutôt que des touches géantes */
@@ -1426,7 +1423,9 @@
       var c = cf, i, n = R.nuit;
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
       var g = c.createLinearGradient(0, 0, 0, fond.height); g.addColorStop(0, '#24272b'); g.addColorStop(0.05, '#15171a'); g.addColorStop(1, '#0b0c0e'); c.fillStyle = g; c.fillRect(0, 0, fond.width, fond.height); c.restore();
-      for (i = 0; i < G.pl.length; i++) plaque(c, G.pl[i][0], 0, G.pl[i][1], H, n, i !== 0);
+      if (!motif) motif = c.createPattern(poudre(), 'repeat');
+      if (motif.setTransform && root.DOMMatrix) motif.setTransform(new root.DOMMatrix([1 / c.sk, 0, 0, 1 / c.sk, 0, 0]));
+      for (i = 0; i < G.pl.length; i++) plaque(c, G.pl[i][0], 0, G.pl[i][1], H, n, motif, i !== 0);
       for (i = 0; i < pieces.length; i++) if (pieces[i].grave) pieces[i].grave(c, n);
     }
     function peindreTuyaux(force) {

@@ -820,7 +820,7 @@
   };
   /* grain très léger sur toute la toile : évite l'aspect plastique */
   Atlas.prototype.grain = function (force) {
-    var n = 256, g = toile(n, n), im = g.ctx.createImageData(n, n), r = hasard(7), i, j, v, c = this.c.ctx;
+    var n = 256, g = toile(n, n), im = g.ctx.createImageData(n, n), r = hasard(7), i, v, c = this.c.ctx;
     var gros = []; for (i = 0; i < 17 * 17; i++) gros.push(r());
     for (i = 0; i < n * n; i++) {
       var x = (i % n) / 16, y = Math.floor(i / n) / 16, xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
@@ -830,10 +830,7 @@
       im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v < 0.5 ? 0 : 255; im.data[i * 4 + 3] = abs(v - 0.5) * 2 * 255 * force;
     }
     g.ctx.putImageData(im, 0, 0);
-    /* carreau par carreau : Safari, sur un Mac, refuse de répéter une toile (createPattern : « The object is in an invalid state. »), et l'avion ne partait pas */
-    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop';
-    for (j = 0; j < this.T; j += 2 * n) for (i = 0; i < this.T; i += 2 * n) c.drawImage(g, i, j, 2 * n, 2 * n);
-    c.restore();
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.fillStyle = c.createPattern(g, 'repeat'); c.scale(2, 2); c.fillRect(0, 0, this.T, this.T); c.restore();
   };
 
   /* ============================================================ pièces communes */

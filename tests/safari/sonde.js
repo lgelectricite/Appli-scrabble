@@ -18,10 +18,13 @@ const DESSINS = async () => {
   await essaie('toile en texte (toDataURL)', () => peint(64).toDataURL().length + ' caractères');
   await essaie('image du jeu (createImageBitmap) puis collée', async () => { const r = await fetch('icons/icon-192.png'), b = await createImageBitmap(await r.blob()); return b.width + ' × ' + b.height + ', ' + sur(x => x.drawImage(b, 0, 0, 64, 64)); });
   await essaie('image de la page collée', async () => { const i = new Image(); i.src = 'icons/icon-192.png'; await i.decode(); return sur(x => x.drawImage(i, 0, 0, 64, 64)); });
-  await essaie('toile envoyée à la carte graphique, relue', () => {
-    const w = document.createElement('canvas').getContext('webgl2'), t = w.createTexture(), p = new Uint8Array(4), f = w.createFramebuffer(); w.bindTexture(w.TEXTURE_2D, t); w.texImage2D(w.TEXTURE_2D, 0, w.RGBA, w.RGBA, w.UNSIGNED_BYTE, peint(64));
+  const envoie = q => {
+    const w = document.createElement('canvas').getContext('webgl2'), t = w.createTexture(), p = new Uint8Array(4), f = w.createFramebuffer(); w.bindTexture(w.TEXTURE_2D, t); w.texImage2D(w.TEXTURE_2D, 0, w.RGBA, w.RGBA, w.UNSIGNED_BYTE, q);
     w.bindFramebuffer(w.FRAMEBUFFER, f); w.framebufferTexture2D(w.FRAMEBUFFER, w.COLOR_ATTACHMENT0, w.TEXTURE_2D, t, 0); w.readPixels(32, 32, 1, 1, w.RGBA, w.UNSIGNED_BYTE, p); return Array.from(p).join('.') + ', erreur ' + w.getError();
-  });
+  };
+  await essaie('toile envoyée à la carte graphique, relue', () => envoie(peint(64)));
+  await essaie('image du jeu envoyée à la carte graphique, relue', async () => envoie(await createImageBitmap(await (await fetch('icons/icon-192.png')).blob())));
+  await essaie('bande d’une image du jeu envoyée à la carte graphique, relue', async () => envoie(await createImageBitmap(await createImageBitmap(await (await fetch('icons/icon-192.png')).blob()), 0, 64, 192, 64, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })));
   return l;
 };
 (async () => {
@@ -37,6 +40,7 @@ const DESSINS = async () => {
     await W.clique('#sonde'); await P.attends(2500);
     console.log('son', JSON.stringify(await W.ev(() => { const c = window.__c; if (!c) return 'le bouton n’a pas été touché'; const t = new Float32Array(2048); window.__a.getFloatTimeDomainData(t); return { etat: c.state, frequence: c.sampleRate, heure: c.currentTime, niveau: Math.max.apply(null, t) }; })));
     (await W.evp(DESSINS)).forEach(l => console.log('dessin', l));
+    await W.ev(P.toilesDeLecture); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
     console.log('cache', JSON.stringify(await W.evp(async () => { const r = await navigator.serviceWorker.getRegistration(), e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; return { sw: !!r, actif: !!(r && r.active), place: e, noms: await caches.keys() }; }).catch(e => String(e))));
     console.log('erreurs', JSON.stringify(await W.ev(() => [window.__erreurs, window.__dehors])));
     console.log('mémoire', JSON.stringify(P.memoire()));
