@@ -509,7 +509,8 @@ async function reseau(browser) {
   check('sans réseau, la grande touche répond, tout près, et reste touchable', /Internet ne répond pas/.test(await T.texte('.qd-erreur')) && Math.abs(er.y - eg.y) < 220 && er.y + er.height < TEL[1] && await p.locator('.qd-affiche .qd-go').isEnabled(), [er, eg]);
   await T.onglet('reglages'); await p.waitForSelector('[data-a="peser"]');
   check('… et les réglages proposent de réessayer', await p.locator('.qd-stock [data-a="peser"]').count() === 1, await T.texte('.qd-stock'));
-  panne = null; await T.touche('[data-a="peser"]'); await p.waitForSelector('.qd-stock [data-a="tout"]');
+  /* le jeu repèse aussi de lui-même : si la touche s’en va avant le doigt, c’est qu’il a déjà retrouvé le réseau */
+  panne = null; await T.pose(); await p.click('[data-a="peser"]', { timeout: 4000 }).catch(() => 0); await p.waitForSelector('.qd-stock [data-a="tout"]');
   check('réseau revenu : la place que prendrait tout le jeu', /\d+ Mo/.test(await T.texte('.qd-stock')), await T.texte('.qd-stock'));
 
   /* annuler, puis reprendre */
