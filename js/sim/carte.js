@@ -1094,7 +1094,7 @@
       for (k = 1; k < etapes.length && !gele; k++) {
         a = route.l[etapes[k - 1]]; b = route.l[etapes[k]]; if (ou && ou.d >= b.d || !(b.d - a.d > 100)) continue;
         u = ou ? Math.max(a.d, ou.d) : a.d; l = plaque(km(b.d - u) + (route.temps ? ' · ' + duree(ou && P.vsol > 15 ? (b.d - u) / P.vsol : (b.t - a.t) * (b.d - u) / (b.d - a.d)) : ''), '', OR, true); c = null;
-        for (m = visible(u, b.d), y = cote['btroncon' + k], n = P || elan || anim || geste && geste.glisse ? 1 : 0; n < 2 && !c; n++) for (v = -1; m && m[2] > l.w * .8 && !c && v < (n ? 5 : 17); v++) {
+        for (m = visible(u, b.d), y = cote['btroncon' + k], n = P || elan || anim || geste && (geste.glisse || geste.pince) ? 1 : 0; n < 2 && !c; n++) for (v = -1; m && m[2] > l.w * .8 && !c && v < (n ? 5 : 17); v++) {
           c = placeTroncon(l, m, v < 0 ? y && (n || y.k < 5.5) ? 2 * y.k : 0 : v);
           for (x = 0; x < fixes.length && c; x++) if (chevauche(c, fixes[x])) c = null;
           if (c && !n && couvreAero(c)) c = null;                                     // carte arrêtée : plutôt là où elle ne cache aucun aéroport, que le doigt ne trouverait plus
