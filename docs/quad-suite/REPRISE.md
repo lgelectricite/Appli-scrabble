@@ -18,18 +18,17 @@ Le chemin `/home/user/atelier/…` cité dans les comptes rendus était un dossi
 
 ## 3. Où en est le jeu
 Dans la branche et essayé : conduite tout-terrain (4 roues motrices, blocages, gamme courte, treuil, eau, boue), trois terrains réels au relief laser à 50 cm, 27 missions, sortie libre, neuf franchissements par terrain, ciel et météo, sons,
-menu, quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque), salon « Rouler ensemble » et réseau jusqu’à six.
+menu, quatre machines (quad Sanglier, quad sport Sauterelle, petit quad Grillon, buggy Tarasque), « Rouler ensemble » jusqu’à six (salon, réseau, partie en 3D).
 
 ### Ce qui reste, dans l’ordre conseillé
 L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a pris la main à 19 h (heure de Greenwich, comme partout ici) et tient la branche. Ce qui n’est pas fini est dans `en-cours/`, en retouches à appliquer sur les fichiers du dépôt (`git apply`).
-**Fait depuis** : les matières compressées sont lues par le jeu et les paquets de haute finesse sont dans `data/quad/` (90,7 Mo en tout) ; le Grillon de la seconde passe roule dans le jeu.
+**Fait depuis** : les matières compressées sont lues par le jeu et les paquets de haute finesse sont dans `data/quad/` (90,7 Mo en tout) ; le Grillon de la seconde passe roule dans le jeu ; **on roule ensemble en 3D, de deux à six** (balade, course, trial à tour de rôle, treuil entre amis), joué par une famille simulée et sur un réseau hostile, jamais encore sur de vrais téléphones.
 **Réglé** : l’Estérel « trop lourd » (384 500 triangles) était une erreur de l’essai, qui additionnait des totaux déjà cumulés d’une passe à l’autre. Vrai compte, forêt entièrement plantée, sur les 50,8 km de pistes : 334 000 au pire, 232 000 en moyenne, 104 appels.
-**En chantier dans cette session** (rien à reprendre ailleurs) : 2, 3, 3 ter, 4 et 7.
+**En chantier dans cette session** (rien à reprendre ailleurs) : 3, 3 ter, 4 et 7.
 
 | Ordre | Sujet | Où ça en est | À prendre |
 |---|---|---|---|
 | 1 | **Vrai iPhone** | jamais essayé : fluidité, chaleur, mémoire, inclinaison, son. Le propriétaire a eu un lien d’essai, sans réponse à ce jour | réglage « Compteur d’images » |
-| 2 | **Rouler ensemble en 3D** (les amis à l’écran, course, trial à tour de rôle, treuil entre amis) | salon et réseau finis et essayés ; la partie 3D est écrite (`09-ensemble`, 60 Ko dans la retouche), se lance sur un banc, **jamais essayée en vrai**. Ensuite : la faire jouer par deux à six téléphones, corriger | `en-cours/ensemble-3d.quad-jeu.diff`, `en-cours/ensemble-outils/` (chemins à adapter), consigne `ateliers/quad-ensemble-2.txt` |
 | 3 | **Haute finesse à l’image** | matières compressées : fait. Restent la photo aérienne à 20 cm et le relief à 50 cm dans l’image du sol, puis des pistes moins « rubans » | `ateliers/quad-finesse-image.txt`, cahier § 3.4 |
 | 3 ter | Sol : moins de tonneaux sur les pistes étroites (11 → 3 sur 48 passages) | une ligne, 27 missions bonnes, mais « La mare de boue » de Barnabé ne passe plus au cap 120 (`node tests/test_quad_jeu.js barnabe`) : déplacer ou recreuser cette mare en même temps | `en-cours/sol-moins-de-tonneaux.quad-sol.diff` |
 | 4 | Machines : seconde passe (Sauterelle, Tarasque) | le Grillon est fait. Pour les deux autres, les programmes Blender sont écrits, pas cuits (compter plusieurs heures de calcul) ; critiques dans `rapports/*-critique.md` | `en-cours/machine-*.diff` |

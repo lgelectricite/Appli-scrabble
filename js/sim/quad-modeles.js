@@ -842,12 +842,13 @@
 
   var NET = 17.5, FLOU = 25, SUIVIE = { qui: null, x: 0, z: 0, d: 0 }, SONDE = { h: 0, t: 0, m: 0, tasse: 0, objet: -1 };
 
-  /* les adversaires tout proches : deux au plus à la fois ont de vraies roues ; le premier, en qualité haute, a tout du modèle proche. Par machine : hauteur à l’écran */
+  /* les adversaires tout proches : deux au plus à la fois ont de vraies roues ; le premier, en qualité haute, a tout du modèle proche. Par machine : hauteur à l’écran, et si
+     on la voit ; sinon elle ne garde sa place que tant que personne de visible n’en veut : sur une grille, ceux qui sont sous la caméra ou derrière elle prenaient les roues de celui d’à côté */
   var PROCHES = [null, null], HAUTS = f64(2), VRAI = 130, FAUX = 110;
-  function guichet(m, h) {                                     /* → la place de m, ou −1 */
-    var i; for (i = 0; i < 2; i++) if (PROCHES[i] === m) { HAUTS[i] = h; if (h >= FAUX) return i; PROCHES[i] = null; return -1; }
-    if (h < VRAI) return -1; i = !PROCHES[0] ? 0 : !PROCHES[1] ? 1 : HAUTS[0] < HAUTS[1] ? 0 : 1; if (PROCHES[i] && h < 1.4 * HAUTS[i]) return -1;
-    PROCHES[i] = m; HAUTS[i] = h; return i;
+  function guichet(m, h, vu) {                                 /* → la place de m, ou −1 */
+    var i; for (i = 0; i < 2; i++) if (PROCHES[i] === m) { HAUTS[i] = vu ? h : 0; if (h >= FAUX) return i; PROCHES[i] = null; return -1; }
+    if (h < VRAI) return -1; i = !PROCHES[0] ? 0 : !PROCHES[1] ? 1 : HAUTS[0] < HAUTS[1] ? 0 : 1; if (PROCHES[i] && (!vu || h < 1.4 * HAUTS[i])) return -1;
+    PROCHES[i] = m; HAUTS[i] = vu ? h : 0; return i;
   }
 
   function monter(id, o, R, RP) {
@@ -1032,11 +1033,12 @@
 
     /* ---- modèle proche ou modèle de loin ; passage tramé de l’un à l’autre */
     function choisir(dt, v, camera) {
-      var h, k, q, but = auLoin, pr = v.present === undefined || v.present === null ? 1 : v.present === true ? 1 : borne(+v.present, 0, 1), c, x, y, z;
-      if (camera && camera.isPerspectiveCamera && A[HVUE]) { c = camera.matrixWorld.elements; x = c[12] - A[AX]; y = c[13] - A[AY]; z = c[14] - A[AZ]; A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z)); }
+      var h, k, q, but = auLoin, pr = v.present === undefined || v.present === null ? 1 : v.present === true ? 1 : borne(+v.present, 0, 1), c, x, y, z, vu = true;
+      if (camera && camera.isPerspectiveCamera && A[HVUE]) { c = camera.matrixWorld.elements; x = c[12] - A[AX]; y = c[13] - A[AY]; z = c[14] - A[AZ]; A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z));
+        if (rival) { y -= 0.7; q = x * c[8] + y * c[9] + z * c[10]; k = camera.projectionMatrix.elements[0]; vu = q > 1 && abs(x * c[0] + y * c[1] + z * c[2]) * k < q + k; k = camera.projectionMatrix.elements[5]; vu = vu && abs(x * c[4] + y * c[5] + z * c[6]) * k < q + k; } }      /* q : son milieu, à combien devant l’objectif ; dans l’image, à un mètre près */
       if (!loinSeul && A[PIX] > 0) { h = A[PIX] * (P ? 1.75 : 1.2); but = auLoin ? h < PRES_ : h < LOIN_; }
       else if (rival && A[PIX] > 0) {
-        k = guichet(m, pr > 0.02 ? A[PIX] * (P ? 1.75 : 1.2) : 0); but = k < 0; if (!but && auLoin && A[FOND] >= 1) { k = k === 0 && o.qualite === 'haute'; q = k ? vPlein : L.mi; vPres[0] = q[0]; vPres[1] = q[1]; if (P) P.entier(k); }
+        k = guichet(m, pr > 0.02 ? A[PIX] * (P ? 1.75 : 1.2) : 0, vu); but = k < 0; if (!but && auLoin && A[FOND] >= 1) { k = k === 0 && o.qualite === 'haute'; q = k ? vPlein : L.mi; vPres[0] = q[0]; vPres[1] = q[1]; if (P) P.entier(k); }
         if (but !== auLoin && A[FOND] < 1) but = auLoin;                                                                   /* on finit un passage avant d’en commencer un autre */
       }
       if (but !== auLoin) { auLoin = but; A[FOND] = saute || A[PIX] > 1.5 * A[PIXV] || A[PIXV] > 1.5 * A[PIX] ? 1 : 1 - A[FOND]; }      /* changer de vue ou de place n’est pas s’approcher : là, pas de fondu */
@@ -1485,6 +1487,6 @@
   }
   function rien() { /* déjà signalé */ }
 
-  GG.sim.quadModeles = { creer: creer, interne: { preparerPieces: preparerPieces, etatPieces: etatPieces, poserPieces: poserPieces, preparerOs: preparerOs, creerPose: creerPose, creerVoeu: creerVoeu, poserPilote: poserPilote, posture: posture, ecrireOs: ecrireOs, reserves: RESERVES } };
+  GG.sim.quadModeles = { creer: creer, interne: { preparerPieces: preparerPieces, etatPieces: etatPieces, poserPieces: poserPieces, preparerOs: preparerOs, creerPose: creerPose, creerVoeu: creerVoeu, poserPilote: poserPilote, posture: posture, ecrireOs: ecrireOs, reserves: RESERVES, guichet: guichet } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.quadModeles;
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this);

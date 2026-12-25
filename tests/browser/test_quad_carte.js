@@ -1,6 +1,6 @@
 /*
  * La carte de Crampons (js/sim/quad-carte.js) : muette et sans erreur dans Node ; son relief à 50 cm est celui du sol ; dans un vrai navigateur, une vraie carte se peint à
- * trois échelles, montre les franchissements d’une sortie libre (creux à faire, pleins réussis), et répond à de vrais doigts : nom qui paraît, toucher, retoucher, glisser, pincer.
+ * trois échelles, montre les franchissements d’une sortie libre (creux à faire, pleins réussis) et les autres joueurs, même hors de la vue, et répond à de vrais doigts : nom qui paraît, toucher, retoucher, glisser, pincer.
  *   GG_CARTE=esterel : un autre terrain (barnabe) ; GG_CAPTURES=dossier : garde les images
  * Les durées sont dites, jamais jugées : la machine d’essai peut être très occupée.
  */
@@ -70,6 +70,17 @@ const paquet = n => { const b = fs.readFileSync(path.join(RACINE, 'data/quad/car
     W.portes = G.map(g => Object.assign({ cap: 90, largeur: 4 }, g)); C.dessiner(cv, W); const t = C.stats().franchir; C.dessiner(cv, V); return { nom: a.nom, fait: !!a.franchir && a.franchir.fait, f, t, n, ici: C.stats().franchir };
   });
   check('la même liste donnée en « portes » sans cap : mêmes losanges, sous leurs noms (« ' + liste.nom + ' ») ; de vraies portes restent des portes', !!liste.nom && liste.fait && liste.f === liste.n && liste.t === 0 && liste.ici === 3, liste);
+
+  console.log('--- Les autres joueurs ---');
+  /* Léa à 900 m, Hugo à 940 m : hors de la vue, presque dans la même direction ; Tom à deux pas */
+  const autres = await p.evaluate(() => {
+    const A = [{ x: X + 900, z: Z + 20, cap: 90, nom: 'Léa', couleur: '#2f7fd0' }, { x: X + 940, z: Z - 30, cap: 0, nom: 'Hugo', couleur: '#7f9468' }, { x: X + 60, z: Z - 80, cap: 0, nom: 'Tom', couleur: '#e0a020' }], c = cv.getContext('2d'), f = c.fillText, dits = []; c.fillText = function (t) { dits.push(String(t).replace(/\u00a0/g, ' ')); return f.apply(c, arguments); };
+    V.autres = A; C.dessiner(cv, V); delete c.fillText; const ou = a => [422 + (a.bx - V.x) / V.echelle, 195 + (a.bz - V.z) / V.echelle], p = [ou(A[0]), ou(A[1])], teinte = (q, d) => Array.from(c.getImageData(Math.round(q[0] * 2) - 2 * d, Math.round(q[1] * 2), 1, 1).data).slice(0, 3);
+    const r = { bord: A.map(a => !!a.bord), p, teintes: [teinte(p[0], 10), teinte(p[1], 10)], dits: dits.filter(t => /Léa|Hugo|Tom/.test(t)) }; A[0].x = X + 40; C.dessiner(cv, V); r.revenue = !!A[0].bord; V.autres = null; C.dessiner(cv, V); return r;
+  });
+  const [bl, bh] = autres.p, dedans = q => q[0] > 700 && q[0] <= 844 - 90 && q[1] > 30 && q[1] < 360, pres = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
+  check('un ami hors de la vue : une pastille au bord, à sa couleur, avec son prénom et sa distance (« ' + autres.dits[0] + ' »)', autres.bord.join() === 'true,true,false' && dedans(bl) && dedans(bh) && pres(autres.teintes[0], [47, 127, 208]) && pres(autres.teintes[1], [127, 148, 104]) && /^Léa +900 m$/.test(autres.dits.find(t => /Léa/.test(t))) && /^Hugo +940 m$/.test(autres.dits.find(t => /Hugo/.test(t))) && autres.dits.includes('Tom'), autres);
+  check('… deux dans la même direction se rangent l’une sous l’autre ; revenu dans la vue, plus de pastille', Math.abs(bl[1] - bh[1]) >= 33 && !autres.revenue, autres);
 
   console.log('--- De vrais doigts ---');
   await p.evaluate(() => { window.POSES = []; window.D = C.mener(cv, V, { surPose: q => { POSES.push({ nom: q.nom || null, k: q.franchir ? F.indexOf(q.franchir) : -1, deja: !!q.deja }); V.cible = q.deja ? null : { x: q.x, z: q.z }; D.redessiner(); } }); });

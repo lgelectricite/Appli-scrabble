@@ -138,6 +138,7 @@ function FAUX(o) {
     const rendu = async (o, sec, s) => {
       const b64 = await p.evaluate(async ([o, sec, s]) => {
         ['vitesse', 'tours', 'charge', 'glisse', 'treuil', 'racle', 'mode', 'eau'].forEach(k => { if (typeof o[k] === 'string' && o[k].startsWith('t=>')) o[k] = eval('(' + o[k] + ')'); });
+        if (s.cable) s.cable = eval('(' + s.cable + ')');
         const b = await GG.sim.quadSons.rendre(Object.assign({ vehicule: o.id || 'sanglier', etat: FAUX(o), lance: true, fe: 44100 }, s), sec), L = b.getChannelData(0), R = b.getChannelData(1), d = new Float32Array(L.length * 2); d.set(L); d.set(R, L.length);
         const u = new Uint8Array(d.buffer); let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(t);
       }, [o, sec, s || {}]);
@@ -160,6 +161,8 @@ function FAUX(o) {
     check('chaque sol s’entend, et ils diffèrent : le sable feutré, l’herbe qui siffle, la boue grasse et forte', Object.values(sols).every(x => x.eff > -32 && x.eff < -10) && sols.cailloux.eff > sols.sable.eff + 3 && sols.herbe.clair > 1.4 * sols.sable.clair && sols.gravier.clair > 1.2 * sols.sable.clair && sols.boue.clair < 0.6 * sols.gravier.clair, sols);
     const treuil = "t=>t<1?{sens:0,force:0,longueur:12,tendu:false}:{sens:1,force:6000,longueur:12-t*0.1,tendu:true}", a = await rendu({ treuil, faits: { 90: [{ t: 'choc', force: 3, x: 0, y: 0, z: 0, roue: 0 }] } }, 3), b = await rendu({}, 3); pire = Math.max(pire, a.pic);
     check('le treuil sous charge s’entend par-dessus le ralenti (+' + (dB(petit(a.m.subarray(33075), FE)) - dB(petit(b.m.subarray(33075), FE))).toFixed(1) + ' dB sur un téléphone)', petit(a.m.subarray(33075), FE) > 1.4 * petit(b.m.subarray(33075), FE));
+    const tire = await rendu({}, 3, { cable: treuil }), t3 = [a, tire, b].map(x => dB(petit(x.m.subarray(33075), FE))); pire = Math.max(pire, tire.pic);
+    check('un ami me tire : j’entends son câble (+' + (t3[1] - t3[2]).toFixed(1) + ' dB), moins fort que mon propre treuil', t3[1] > t3[2] + 2 && t3[1] < t3[0] - 0.5, t3);
     // les coups : à moteur mi-chargé, un vrai choc ressort dans la bande d'un téléphone ; la roue qui prend une arête s'entend aussi, sans que la physique ait rien dit
     const coup = await rendu({ tours: 3200, charge: 0.4, vitesse: 5, nature: 0, faits: { 90: [{ t: 'choc', force: 3, x: 0, y: 0, z: 0, roue: 0 }], 135: [{ t: 'choc', force: 3, x: 0, y: 0, z: 0, roue: -1 }] } }, 3);
     const saute = await rendu({ tours: 3200, charge: 0.4, vitesse: 5, nature: 0, course: 't=>t>1.5&&t<1.8?0.14:0.004' }, 3), fort = (d, t) => dB(petit(d.subarray((t - 0.5) * FE | 0, (t - 0.45) * FE | 0), FE)), calme = d => dB(petit(d.subarray(0.3 * FE, 0.9 * FE), FE));

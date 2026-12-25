@@ -245,7 +245,7 @@ if (require.main === module) {
         t.E.envoyer(t.v); t.trace.noter(t.E.heure(), t.v);
         t.E.joueurs.forEach((j) => {
           if (j.id === t.E.moi) return; const w = t.vus[j.id] = t.E.lire(j.id, t.vus[j.id]), u = T.filter((x) => x.E && x.E.moi === j.id)[0];
-          t.regards = (t.regards || 0) + 1; if (w.present > 0.9) t.montre = (t.montre || 0) + 1;
+          t.regards = (t.regards || 0) + 1; if (w.present > 0.9) t.montre = (t.montre || 0) + 1; if (w.present > 0.3) t.ombre = (t.ombre || 0) + 1;      /* bien là ; ou au moins son ombre pâle */
           if (![w.x, w.y, w.z, w.q.x, w.q.w, w.v.x, w.vitesse, w.present, w.roues[0].omega, w.roues[3].angle].every(Number.isFinite)) t.faux = (t.faux || 0) + 1;
           if (u && u.trace && w.present > 0.9 && j.nouvelles > 0.9) { const e = u.trace.ecart(t.E.heure() - j.retard, w); if (e) t.ecarts.push(e.p); }
           const a = av[j.id]; if (a && a.p > 0.9 && w.present > 0.9) { const d = (w.x - a.x) * w.v.x + (w.z - a.z) * w.v.z; if (d < 0) t.recul = Math.max(t.recul, -d / Math.max(0.1, Math.hypot(w.v.x, w.v.z))); } av[j.id] = { x: w.x, z: w.z, p: w.present };
@@ -279,13 +279,13 @@ if (require.main === module) {
     for (k = 0; k < 1200; k++) {
       const x = v[k % 4], heure = 1.78e12 + h() * 1e9, K = x._s.K, q = [h() - 0.5, h() - 0.5, h() - 0.5, h() - 0.5], l = Math.hypot(...q);
       x.x = (h() - 0.5) * 60000; x.y = h() * 1500; x.z = (h() - 0.5) * 60000; x.q.x = q[0] / l; x.q.y = q[1] / l; x.q.z = q[2] / l; x.q.w = q[3] / l; x.v.x = (h() - 0.5) * 60; x.v.y = (h() - 0.5) * 20; x.v.z = (h() - 0.5) * 60; x.w.x = (h() - 0.5) * 12; x.w.y = (h() - 0.5) * 6; x.w.z = (h() - 0.5) * 12;
-      x.feux = h() < 0.5; x.klaxon = h() < 0.5; x.treuil = k % 5 ? null : { x: x.x + 20 * (h() - 0.5), y: x.y + 2, z: x.z - 10, sens: 1, tendu: true, cable: 20 * h(), force: 9000 * h() };
+      x.feux = h() < 0.5; x.klaxon = h() < 0.5; x.plante = h() < 0.5; x.treuil = k % 5 ? null : { x: x.x + 20 * (h() - 0.5), y: x.y + 2, z: x.z - 10, sens: 1, tendu: true, cable: 20 * h(), force: 9000 * h() };
       for (i = 0; i < 4; i++) { x.roues[i].course = K.bas[i] + h() * (K.haut[i] - K.bas[i]); x.roues[i].omega = (h() - 0.2) * 60; x.roues[i].contact = h() < 0.7; }
       e.verite(x, heure, K, A); A[47] = (h() - 0.5) * 24; A[48] = (h() - 0.5) * 24; A[49] = Math.floor(h() * 32); n = e.ecrire(A, B); const t = e.versTexte(B, n); longueurs[n] = 1; textes[t.length] = 1;
       if (e.versOctets(t, C) !== n || !e.lireOctets(C, n, heure + (h() - 0.5) * 8000, D)) { faux++; continue; }
       m.t = Math.max(m.t, Math.abs(D[0] - heure)); m.p = Math.max(m.p, Math.hypot(D[1] - A[1], D[2] - A[2], D[3] - A[3])); m.a = Math.max(m.a, 114.6 * Math.acos(Math.min(1, Math.abs(D[4] * A[4] + D[5] * A[5] + D[6] * A[6] + D[7] * A[7]))));
       for (i = 8; i < 11; i++) m.v = Math.max(m.v, Math.abs(D[i] - A[i])); for (i = 11; i < 14; i++) m.w = Math.max(m.w, Math.abs(D[i] - A[i])); for (i = 15; i < 19; i++) m.roue = Math.max(m.roue, Math.abs(D[i] - A[i]));
-      if (((D[35] ^ A[35]) & 63) || D[36] !== A[36] || D[37] !== A[37] || D[49] !== A[49] || Math.abs(D[47] - A[47]) + Math.abs(D[48] - A[48]) > 0.11) faux++;
+      if (((D[35] ^ A[35]) & 63) || D[36] !== A[36] || D[37] !== A[37] || D[49] !== A[49] || D[50] !== +x.plante || Math.abs(D[47] - A[47]) + Math.abs(D[48] - A[48]) > 0.11) faux++;
     }
     check('53 octets, 63 avec un treuil (71 ou 84 lettres)', !faux && Object.keys(longueurs).join() === '53,63' && Object.keys(textes).join() === '71,84', faux + ' faux sur 1 200');
     check('relu au centimètre, au centième de degré, à la fraction de milliseconde', m.p < 0.006 && m.a < 0.02 && m.v < 0.002 && m.w < 0.001 && m.t < 0.2 && m.roue < 0.0015, f1(m.p * 1000) + ' mm, ' + m.a.toFixed(3) + '°, ' + f1(m.v * 1000) + ' mm/s, ' + m.t.toFixed(2) + ' ms, roue ' + f1(m.roue * 1000) + ' mm');
@@ -384,7 +384,7 @@ if (require.main === module) {
       for (let i = 0; i < 3; i++) { const t = entre(T, code); f.push(t); await passer(4000); if (i) t.E.quitter(); else t.recharger(); await passer(500); }      /* trois essais abandonnés : une page fermée, deux « Annuler » */
       await passer(80000); check('… une minute et demie plus tard, on l’attend toujours', b.E.etat === 'ouvre' && b.entendu('etat').length === 1); a.reveiller(); const t = await attendre(() => b.E.etat === 'salon', 9000); await passer(1500);
       check('il revient : on entre aussitôt, et les essais abandonnés n’ont pas pris de place', t >= 0 && t < 4000 && la(a) === 'Anna, Basile' && b.E.joueurs.length === 2 && b.E.mot === '', f1(t / 1000) + ' s ; ' + la(a));
-      a.dormir(); const c = entre(T, code, {}, { nom: 'Chloé' }); await passer(190000); check('au bout de trois minutes, une phrase, et l’on n’insiste plus', c.E.etat === 'fini' && /pas rouvert/.test(c.E.mot), c.E.mot); check('l’invité déjà là sait que son guide dort', b.E.etat === 'salon' && /Le téléphone de Anna est en veille/.test(b.E.mot) && b.lui('h').la === false, b.E.mot);
+      a.dormir(); const c = entre(T, code, {}, { nom: 'Chloé' }); await passer(190000); check('au bout de trois minutes, une phrase, et l’on n’insiste plus', c.E.etat === 'fini' && /pas rouvert/.test(c.E.mot), c.E.mot); check('l’invité déjà là sait que son guide dort', b.E.etat === 'salon' && /Le téléphone d’Anna est en veille/.test(b.E.mot) && b.lui('h').la === false, b.E.mot);
       a.reveiller(); await passer(4000); check('… et le voit revenir', b.E.mot === '' && b.lui('h').la && la(a) === 'Anna, Basile', la(a));
     });
     await sortie([{}, {}, {}, {}, {}, {}], null, async (T, code) => {
@@ -451,8 +451,22 @@ if (require.main === module) {
       b.E.revenir(); c.E.revenir(); await passer(400); check('rentrés au salon, le classement est toujours là', T.every((t) => t.E.classement.length === 3 && t.E.etat === 'salon' && t.E.joueurs.every((j) => j.ou === 'salon')) && a.E.classement.filter((x) => x.etat === 'arrive').length === 2);
       T.forEach((t) => { t.dits.length = 0; t.images = null; }); a.E.regler({ parcours: 'speciale-esterel', carte: 'esterel' }); b.E.pret(true, 1); await passer(400); a.E.partir(); await passer(300);
       check('« On en refait une » : le même salon, la sortie suivante, l’ardoise effacée', T.every((t) => t.E.sortie === 2 && t.E.classement.length === 0 && t.E.depart === null && t.entendu('partez').length === 1 && t.E.reglages.carte === 'esterel') && a.E.joueurs.filter((j) => j.attendu).map((j) => j.id).join() === 'h,j1');
+      await passer(1500); c.E.pret(true, 1); const aussi = () => T.every((t) => t.E.joueurs.filter((j) => j.attendu).map((j) => j.id).join() === 'h,j1,j2'); check('il dit « j’arrive » après le départ donné, avant le feu : on l’attend aussi, et tous le savent', (await attendre(aussi, 2000)) >= 0);
       check('une 3D chargée pour la sortie d’avant ne se pose pas dans celle-ci', a.E.place(2, 1) === false && a.E.etat === 'salon'); a.E.place(2, 2); const t0 = temps; await passer(30000); check('le premier en place attend…', a.E.depart === null); await attendre(() => a.E.depart !== null, 20000);
       check('… quarante secondes au plus', a.E.depart !== null && temps - t0 > 39000 && temps - t0 < 41500, f1((temps - t0) / 1000) + ' s'); await passer(6000); check('et il part seul', a.entendu('feu').length === 1 && a.E.classement.length === 1);
+    });
+  });
+
+  /* ---------------------------------------------------------------- 6 bis. ce qui cloche, et chez qui */
+  partie('panne', 'Ce qui cloche, et chez qui', async () => {
+    const dit = (t) => QE.mots(t.E.panne(), 'Anna');
+    await sortie([{}, {}, {}], null, async (T) => {
+      const [a, b, c] = T; b.E.pret(true, 1); c.E.pret(true, 1); await passer(400); await dehors(T); rouler(T); await passer(2000);
+      check('tout va bien : rien à dire', T.every((t) => t.E.panne() === '' && dit(t).join('') === ''));
+      b.couper(); await passer(1500); check('mon réseau se coupe : c’est le mien, celui des autres n’y est pour rien', b.E.panne() === 'moi' && /^Votre réseau/.test(dit(b)[1]) && a.E.panne() === '' && c.E.panne() === '', dit(b)[1]); b.retablir(); await attendre(() => !b.E.panne(), 9000);
+      a.dormir(); await attendre(() => b.E.panne() === 'veille' && c.E.panne() === 'veille', 30000); check('l’hôte a verrouillé son téléphone : on le dit, par son prénom', b.E.panne() === 'veille' && dit(c)[0] === 'Anna est en veille…', dit(b)[1]); a.reveiller(); await attendre(() => !b.E.panne() && !c.E.panne(), 9000);
+      a.couper(); await passer(8000); check('l’hôte n’a plus de réseau : les invités l’attendent, lui sait que c’est le sien', [b, c].every((t) => t.E.panne() === 'hote' && dit(t)[0] === 'On attend Anna') && a.E.panne() === 'moi', dit(b)[1]);
+      await attendre(() => b.E.etat === 'fini' && c.E.etat === 'fini', 240000); check('il ne revient pas : la sortie finie, on sait encore pourquoi', b.E.etat === 'fini' && b.E.panne() === 'hote' && c.E.panne() === 'hote', b.E.mot);
     });
   });
 
@@ -461,16 +475,26 @@ if (require.main === module) {
     await sortie([{}, {}, {}, {}], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
       const [a, b, c, d] = T; T.slice(1).forEach((t) => t.E.pret(true, 1)); await passer(500); await dehors(T, 2); await attendre(() => a.E.depart !== null, 3000); await passer(200); rouler(T); T.forEach((t) => { t.arrete = true; });
       check('au premier de rouler, tous le savent', T.every((t) => t.E.tour && t.E.tour.id === 'h' && t.E.tour.rang === 1 && t.E.tour.sur === 4)); await passer(5000);
-      const zone = async (t, temps, pen) => { t.arrete = false; await passer(6000); t.E.dire('porte', 1); await passer(3000); t.E.dire('porte', 2); await passer(500); t.E.dire('arrivee', { temps: temps + pen, penalites: pen }); t.arrete = true; await passer(400); };
+      /* attend : posé sur la ligne (ailleurs que là où il regardait), il met tant de temps à partir ; son chronomètre ne tourne pas encore */
+      const zone = async (t, temps, pen, attend, flane) => { t.v.x += 20; await passer(attend || 0); t.arrete = false; await passer(6000); t.E.dire('porte', 1); await passer(3000 + (flane || 0)); t.E.dire('porte', 2); await passer(500); t.E.dire('arrivee', { temps: temps + pen, penalites: pen }); t.arrete = true; await passer(400); };
+      check('chacun sait qui passe ensuite', T.every((t) => t.E.tour.puis === 'j1'));
       b.E.dire('porte', 2); b.E.dire('arrivee', { temps: 1 }); await passer(300); check('hors de son tour, rien ne compte ; et l’on ne saute pas le tour d’un autre', a.E.classement.filter((x) => x.id === 'j1')[0].etat === 'roule' && a.E.classement.filter((x) => x.id === 'j1')[0].portes === 0 && b.E.suivant() === false);
-      await zone(a, 9.5, 5); T.forEach((t) => { t.dits.length = 0; }); check('il a fini : au suivant', a.E.suivant() === true); await passer(300);
+      await zone(a, 9.5, 5, 4000); T.forEach((t) => { t.dits.length = 0; }); check('il a fini : au suivant', a.E.suivant() === true); await passer(300);
       check('le tour change partout, une seule fois', T.every((t) => t.E.tour.id === 'j1' && t.E.tour.rang === 2 && t.entendu('tour').length === 1 && t.entendu('tour')[0][1] === 'j1'));
       a.E.suivant(); await passer(200); check('l’hôte peut faire avancer la zone', a.E.tour.id === 'j2' && a.E.classement.filter((x) => x.id === 'j1')[0].etat === 'abandon');
-      await zone(c, 9.2, 0); c.E.suivant(); c.E.suivant(); await passer(300); check('« fini » dit deux fois ne passe qu’un tour', T.every((t) => t.E.tour && t.E.tour.id === 'j3'));
+      await zone(c, 15.3, 0, 4000, 6000); c.E.suivant(); c.E.suivant(); await passer(300); check('« fini » dit deux fois ne passe qu’un tour', T.every((t) => t.E.tour && t.E.tour.id === 'j3'));
       d.couper(); await passer(15000); check('le suivant perd le réseau : on l’attend un peu', a.E.tour && a.E.tour.id === 'j3'); await passer(9000);
       check('… puis la zone se termine sans lui', [a, b, c].every((t) => t.E.tour === null) && a.E.classement.map((x) => x.id + x.etat).join() === 'j2arrive,harrive,j1abandon,j3abandon', a.E.classement.map((x) => x.nom + ' ' + x.etat + ' ' + f1(x.temps)).join(', '));
+      check('sans faute en 15,3 s, on bat une faute en 9,5 s ; et l’attente sur la ligne ne compte pour personne', a.E.classement[0].temps === 15.3 && a.E.classement[0].penalites === 0 && a.E.classement[1].temps === 14.5 && a.E.classement[1].penalites === 5);
       d.retablir(); await passer(6000); T.forEach((t) => t.E.revenir()); await passer(300); T.slice(1).forEach((t) => t.E.pret(true, 1)); await passer(300); await dehors(T, 2); await attendre(() => a.E.depart !== null, 3000); await passer(200);
       check('à la manche suivante, un autre ouvre la zone', T.every((t) => t.E.tour && t.E.tour.id === 'j1' && t.E.tour.sur === 4), a.E.tour && a.E.tour.id);
+      /* « Passer mon tour » n’est pas abandonner */
+      const suite = [], note = () => suite.push(a.E.tour ? a.E.tour.id + a.E.tour.rang + a.E.tour.puis : 'fini'), etat = (id) => T.map((t) => t.E.classement.filter((x) => x.id === id)[0].etat).filter((x, i, l) => l.indexOf(x) === i).join();
+      await passer(4000); b.E.suivant(true); await passer(300); note(); check('il passe son tour sans avoir commencé : il n’abandonne pas', etat('j1') === 'roule' && T.every((t) => t.E.tour.id === 'j2' && t.E.tour.sur === 4));
+      d.couper(); await passer(1500); c.E.suivant(); await passer(300); note(); check('le suivant n’a plus de réseau quand vient son tour : il ne le perd pas non plus', etat('j3').indexOf('abandon') < 0 && a.E.tour.id === 'h');
+      d.retablir(); await passer(6000); a.E.suivant(true); await passer(300); note(); check('chacun retrouve son tour à la fin, une seule fois', T.every((t) => t.E.tour.id === 'j1' && t.E.tour.sur === 4)); b.E.suivant(true); await passer(300); note(); check('… la seconde fois, c’est un abandon', etat('j1') === 'abandon');
+      a.E.suivant(true); await passer(300); note(); check('l’hôte peut faire passer le tour d’un autre', etat('j3') === 'abandon' && T.every((t) => t.E.tour.id === 'h')); a.E.suivant(true); await passer(300); note();
+      check('et la manche finit toujours', suite.join(' ') === 'j22j3 h4j1 j15j3 j36h h7 fini' && T.every((t) => t.E.tour === null), suite.join(', '));
     });
   });
 
@@ -492,8 +516,8 @@ if (require.main === module) {
       const x0 = c.v.x, z0 = c.v.z; c.fige = 'ecran'; const n0 = c.envois.length; await passer(4000); check('… même si l’écran de la pause tourne encore, et donne toujours sa vitesse', c.v.v.x * c.v.v.x + c.v.v.z * c.v.v.z > 9 && Math.abs(a.vus.j2.vitesse) < 0.01 && Math.hypot(a.vus.j2.x - x0, a.vus.j2.z - z0) < 0.05 && c.envois.length - n0 < 16, (c.envois.length - n0) + ' messages en quatre secondes'); c.fige = false; await passer(1500);
 
       /* un invité perd le réseau douze secondes ; il roule sans s’en apercevoir */
-      T.forEach((t) => { t.recul = 0; t.dits.length = 0; }); d.couper(); await passer(1000); check('réseau coupé : les autres roulent toujours pour lui, d’après leur dernier état', d.vus.h.present === 1 && d.E.etat === 'sortie' && d.entendu('etat').some((x) => /Reconnexion/.test(x[2])));
-      await passer(2500); check('… puis s’arrêtent, et leur nom pâlit', d.vus.h.vitesse < 0.01 && d.lui('h').nouvelles === 0 && d.vus.h.present === 1 && a.lui('j3').la === false && a.lui('j3').nouvelles === 0);
+      T.forEach((t) => { t.recul = 0; t.dits.length = 0; }); d.couper(); await passer(200); const encore = d.vus.h.present === 1; await passer(800); check('réseau coupé : les autres roulent toujours pour lui, d’après leur dernier état', encore && d.E.etat === 'sortie' && d.entendu('etat').some((x) => /Reconnexion/.test(x[2])));
+      await passer(2500); check('… puis s’arrêtent, et pâlissent, eux et leur nom : on ne bute plus contre eux', d.vus.h.vitesse < 0.01 && d.lui('h').nouvelles === 0 && (d.lui('h').distance < 12 ? d.vus.h.present < 0.36 : Math.abs(d.vus.h.present - 0.35) < 0.001) && a.lui('j3').la === false && a.lui('j3').nouvelles === 0);
       await passer(6500); check('… et s’effacent après huit secondes', d.vus.h.present === 0 && a.vus.j3.present === 0); await passer(2000);
       d.retablir(); const t2 = await attendre(() => a.vus.j3.present === 1 && d.vus.h.present === 1 && d.vus.j1.present === 1, 15000);
       check('le réseau revient : on se retrouve, sans rien faire', t2 >= 0 && t2 < 8000 && a.lui('j3').la && d.E.moi === 'j3' && d.dits.filter((x) => x[0] === 'etat').pop()[2] === '', f1(t2 / 1000) + ' s');
@@ -547,12 +571,12 @@ if (require.main === module) {
       const [a, b, c] = T; T.forEach((t) => { t.perte = 0.12; t.double = 0.12; t.desordre = 150; });
       b.E.pret(true, 1); c.E.pret(true, 1); check('ils se disent prêts : l’hôte finit par le savoir', (await attendre(() => a.lui('j1').pret && a.lui('j2').pret, 8000)) >= 0);
       a.E.partir(); check('le départ est reçu partout', (await attendre(() => T.every((t) => t.E.sortie === 1), 8000)) >= 0); T.forEach((t) => t.E.place(4)); rouler(T);
-      check('tout le monde en place, le feu pour tous', (await attendre(() => T.every((t) => t.entendu('feu').length === 1), 20000)) >= 0); T.forEach((t) => { t.ecarts = []; t.recul = t.montre = t.regards = 0; });
+      check('tout le monde en place, le feu pour tous', (await attendre(() => T.every((t) => t.entendu('feu').length === 1), 20000)) >= 0); T.forEach((t) => { t.ecarts = []; t.recul = t.montre = t.ombre = t.regards = 0; });
       for (let p = 1; p < 5; p++) { await passer(4000); T.forEach((t) => t.E.dire('porte', { portes: p, temps: (t.E.heure() - t.E.depart) / 1000 })); }
       await passer(3000); T.forEach((t, i) => t.E.dire('arrivee', { temps: (t.E.heure() - t.E.depart) / 1000 + i, penalites: i })); await passer(9000);
       check('les arrivées sont toutes comptées, le classement est le même partout', T.every((t) => JSON.stringify(t.E.classement) === JSON.stringify(a.E.classement) && t.E.classement.length === 3 && t.E.classement.every((x) => x.etat === 'arrive' && x.portes === 4)), a.E.classement.map((x) => x.nom + ' ' + f1(x.temps)).join(', '));
       check('rien n’est annoncé deux fois', T.every((t) => t.entendu('partez').length === 1 && ['h', 'j1', 'j2'].every((id) => t.entendu('arrivee', id).length === 1)) && T.every((t) => { const l = t.entendu('porte').map((d) => d[1] + d[2].portes); return new Set(l).size === l.length && l.length > 3; }));      /* deux portes d’un coup, si le message de la première s’est perdu */
-      const l = [].concat(...T.map((t) => t.ecarts)); check('les machines des autres restent à leur place, sans reculer', T.every((t) => !t.faux && t.recul < 0.05 && t.montre / t.regards > 0.85) && part(l, 0.95) < 2, 'écart ' + f2(part(l, 0.5)) + ' m, 95 % sous ' + f2(part(l, 0.95)) + ' m ; recul ' + f1(100 * Math.max(...T.map((t) => t.recul))) + ' cm');
+      const l = [].concat(...T.map((t) => t.ecarts)); check('les machines des autres restent à leur place, sans reculer', T.every((t) => !t.faux && t.recul < 0.05 && t.montre / t.regards > 0.7 && t.ombre / t.regards > 0.9) && part(l, 0.95) < 2, 'écart ' + f2(part(l, 0.5)) + ' m, 95 % sous ' + f2(part(l, 0.95)) + ' m ; recul ' + f1(100 * Math.max(...T.map((t) => t.recul))) + ' cm ; bien là ' + Math.round(100 * Math.min(...T.map((t) => t.montre / t.regards))) + ' % du temps');
     });
   });
 
@@ -566,7 +590,7 @@ if (require.main === module) {
   function sain(t) {
     const E = t.E, num = (x, a, b) => typeof x === 'number' && x >= a && x <= b, txt = (x, n) => typeof x === 'string' && x.length <= n && !/[<>\u0000-\u001f\u202e]/.test(x);
     return E.joueurs.length <= 6 && E.joueurs.every((j) => /^(h|j\d+)$/.test(j.id) && txt(j.nom, 14) && j.nom && j.vehicule in QP.VEHICULES && /^#[0-9a-f]{6}$/.test(j.couleur) && num(j.casque, 0, 5) && num(j.charge, 0, 1) && num(j.nouvelles, 0, 1) && (j.ou === 'salon' || j.ou === 'sortie') && num(j.retard, -1e6, 1e6) && num(j.distance, 0, 1e6)) &&
-      E.classement.length <= 12 && E.classement.every((x) => txt(x.nom, 14) && num(x.temps, 0, 36000) && num(x.penalites, 0, 36000) && num(x.portes, 0, 500) && ['roule', 'arrive', 'abandon'].includes(x.etat)) && num(E.sortie, 0, 1e6) && (E.depart === null || num(E.depart, 0, 1e15)) && (!E.tour || num(E.tour.rang, 1, 6) && num(E.tour.sur, 1, 6)) &&
+      E.classement.length <= 12 && E.classement.every((x) => txt(x.nom, 14) && num(x.temps, 0, 36000) && num(x.penalites, 0, 36000) && num(x.portes, 0, 500) && ['roule', 'arrive', 'abandon'].includes(x.etat)) && num(E.sortie, 0, 1e6) && (E.depart === null || num(E.depart, 0, 1e15)) && (!E.tour || num(E.tour.rang, 1, 99) && num(E.tour.sur, 1, 99) && /^(h|j\d+)?$/.test(E.tour.puis)) &&
       /^[a-z0-9-]*$/.test(E.reglages.carte + E.reglages.meteo + E.reglages.parcours + E.reglages.depart) && num(E.reglages.heure, 0, 24) && ['balade', 'course', 'zone'].includes(E.reglages.jeu) && Number.isFinite(E.heure());
   }
   partie('folie', 'N’importe quoi, venu du réseau', async () => {
@@ -622,9 +646,15 @@ if (require.main === module) {
   /* tout ce que E.envoyer lit d’une machine, à un instant */
   const photo = (v) => Object.assign({}, v, { _s: null, q: Object.assign({}, v.q), v: Object.assign({}, v.v), w: Object.assign({}, v.w), roues: v.roues.map((r) => Object.assign({}, r)), moteur: Object.assign({}, v.moteur), pilote: Object.assign({}, v.pilote), boite: Object.assign({}, v.boite), transmission: Object.assign({}, v.transmission) });
 
+  const bosses = () => QS.essai({ nature: () => NAT.terre, hauteur: (x, z) => 0.10 * Math.sin(x * 0.9) * Math.cos(z * 0.8) + 0.04 * Math.sin(2.1 * x + 1.3 * z) + 0.7 * Math.sin(x / 12) * Math.cos(z / 15), detail: false });
+  const pilote = (vit, k, pied) => (v, s) => { const but = vit * (0.75 + 0.25 * Math.sin(s / 2.7 + k)); return ordres({ gaz: v.vitesse < but ? Math.min(pied, 0.25 + 0.3 * (but - v.vitesse)) : 0, freins: v.vitesse > but + 1.5 ? 0.6 : 0, direction: 0.32 * Math.sin(s * 0.8 + 2 * k), mode: '4rm' }); };
+  /* de combien chaque roue s’enfonce dans notre sol ; k : ses cotes (QP.preparer) ; pose, air : où le noter, selon qu’elle touche ou non */
+  function roues(S, w, k, pose, air) {
+    const c = Math.cos(w.cap * Math.PI / 180), q = Math.sin(w.cap * Math.PI / 180), so = { h: 0 };
+    w.roues.forEach((r, n) => { let haut = -1e9; for (let b = -4; b <= 4; b++) { const d = b * 0.2 * k.R[n]; S.sonde(r.x + q * d, r.z - c * d, so, r.y); haut = Math.max(haut, so.h + Math.sqrt(k.R[n] * k.R[n] - d * d)); } (r.contact ? pose : air).push(haut - r.y); });
+  }
+
   partie('affichage', 'Ce que l’on voit des autres, en vraie conduite', async () => {
-    const bosses = () => QS.essai({ nature: () => NAT.terre, hauteur: (x, z) => 0.10 * Math.sin(x * 0.9) * Math.cos(z * 0.8) + 0.04 * Math.sin(2.1 * x + 1.3 * z) + 0.7 * Math.sin(x / 12) * Math.cos(z / 15), detail: false });
-    const pilote = (vit, k, pied) => (v, s) => { const but = vit * (0.75 + 0.25 * Math.sin(s / 2.7 + k)); return ordres({ gaz: v.vitesse < but ? Math.min(pied, 0.25 + 0.3 * (but - v.vitesse)) : 0, freins: v.vitesse > but + 1.5 ? 0.6 : 0, direction: 0.32 * Math.sin(s * 0.8 + 2 * k), mode: '4rm' }); };
     /* à plus de 18 m l’un de l’autre : tout près, on se montre là où l’on est maintenant, et c’est « Se toucher » qui le juge */
     const o = { a: { id: 'sanglier', x: 0, z: 0, cap: 340 }, b: { id: 'sauterelle', x: 45, z: 0, cap: 20 }, sol: bosses, duree: 8, oa: pilote(9, 0, 1), ob: pilote(12, 1, 0.45) }, m = { p: [], a: [], recul: 0, vit: [], tour: [], roue: [], sous: [], retard: [] }, K = {}, film = [[], []];
     o.chaque = (i, t, u, s, dt) => {
@@ -636,8 +666,7 @@ if (require.main === module) {
         m.vit.push(Math.hypot(...[0, 1, 2].map((i) => P[i] - a.P[i] - (P[3 + i] + a.P[3 + i]) / 2 * pas)));
       }
       t.avant = { t: F.t, P: Array.from(F.P) };
-      const c = Math.cos(w.cap * Math.PI / 180), q = Math.sin(w.cap * Math.PI / 180), so = { h: 0 };
-      w.roues.forEach((r, n) => { let haut = -1e9; for (let b = -4; b <= 4; b++) { const d = b * 0.2 * k.R[n]; t.S.sonde(r.x + q * d, r.z - c * d, so, r.y); haut = Math.max(haut, so.h + Math.sqrt(k.R[n] * k.R[n] - d * d)); } if (r.contact) m.roue.push(haut - r.y); else m.sous.push(haut - r.y); });
+      roues(t.S, w, k, m.roue, m.sous);
     };
     await sortie(equipage(o), null, async (T) => {
       await duo(o, T); const q = (l, p, k) => f1(k * part(l, p)); const tours = (t, h, n) => t.tours.filter((x) => x[0] <= h).pop()[1 + n];
@@ -660,6 +689,21 @@ if (require.main === module) {
     check('réseau deux fois plus lent et moins régulier : il s’attarde un peu plus, sans se tromper davantage', l.length > 500 && part(l, 0.95) < 0.10 && part(d, 1) <= 425 && recul < 0.01, '95 % sous ' + f1(100 * part(l, 0.95)) + ' cm, 99 % sous ' + f1(100 * part(l, 0.99)) + ', avec ' + f1(part(d, 0.5)) + ' ms de retard');
   });
 
+  partie('spectacle', 'Regarder un ami de loin', async () => {
+    const o = { a: { id: 'sauterelle' }, b: { id: 'sanglier' } };
+    await sortie(equipage(o), { jeu: 'course', parcours: 'speciale-barnabe' }, async (T) => {
+      const [a, b] = T, roule = pilote(7, 1, 0.5), k = QP.preparer('sanglier', {}), loin = [], pres = []; let l = null; b.E.pret(true, 1); await passer(400);
+      T.forEach((t, i) => { t.S = bosses(); t.v = QP.creer(i ? 'sanglier' : 'sauterelle', t.S, i ? { x: 900, z: 0, cap: 20 } : { x: 0, z: 0 }); t.E.terrain(t.S); }); await dehors(T, 3); await attendre(() => a.E.depart !== null, 3000); await passer(4200);
+      T.forEach((t, i) => t.tourner((dt) => { t.w = t.E.lire(T[1 - i].E.moi, t.w); QP.pas(t.v, i ? roule(t.v, temps / 1000) : ordres({ freins: 1 }), dt); t.E.envoyer(t.v); if (!i && l && t.w.present === 1) roues(t.S, t.w, k, l, []); }));
+      const cadence = async (s) => { const n = b.E._mesures().etats; await passer(1000 * s); return (b.E._mesures().etats - n) / s; }, creux = (x) => Math.max(Math.abs(part(x, 0.02)), Math.abs(part(x, 0.98)));
+      await passer(3000); const avant = await cadence(5); a.E.dire('porte', 3); a.E.dire('arrivee', { temps: 9, penalites: 0 }); await passer(800); const apres = await cadence(5);
+      check('à 900 m de tous, deux états par seconde suffisent ; un arrivé le regarde : il en envoie autant qu’il en faut', avant < 2.3 && apres > 2.6, f1(avant) + ' puis ' + f1(apres) + ' par seconde');
+      l = loin; await passer(4000); a.E.regarder('j1'); l = null; await passer(300); l = pres; await passer(5000); l = null;
+      check('celui que suit notre caméra pose ses roues sur notre sol, si loin que soit notre machine', pres.length > 400 && creux(pres) < 0.06 && creux(loin) > 1.5 * creux(pres), 'à ' + f1(1000 * creux(pres)) + ' mm près ; ' + f1(1000 * creux(loin)) + ' sans le dire');
+      a.E.regarder(null);
+    });
+  });
+
   /* l’écart entre deux machines vues du ciel, deux bâtons arrondis à leurs cotes ; négatif : l’une est dans l’autre */
   function jeu(v, w) {
     const K = QP.VEHICULES[v.id].gabarit, M = QP.VEHICULES[w.id].gabarit, bout = (q, l) => [2 * (q.x * q.z + q.y * q.w) * l, (1 - 2 * (q.x * q.x + q.y * q.y)) * l], a = bout(v.q, K.l / 2 - K.L / 2), b = bout(w.q, M.l / 2 - M.L / 2); let d = 1e9;
@@ -675,11 +719,13 @@ if (require.main === module) {
       ['se frôler à 30 km/h : on ne se renverse pas', { a: { id: 'sanglier', x: 0, z: 0, cap: 0, vitesse: 8.3 }, b: { id: 'grillon', x: 2.6, z: 0.3, cap: 353, vitesse: 8.3 }, oa: roule(8.3), ob: roule(8.3), duree: 2.4 }, (A, B) => A.max.roulis < 12 && B.max.roulis < 12 && !A.max.couche && !B.max.couche && !A.max.ejecte && !B.max.ejecte, (A, B) => 'roulis ' + f1(A.max.roulis) + ' et ' + f1(B.max.roulis) + '°, vitesse ' + f1(allure(A.v) * 3.6) + ' et ' + f1(allure(B.v) * 3.6) + ' km/h à la fin'],
       ['suivre à 30 km/h et toucher : un simple coup de pare-chocs', { a: { id: 'sanglier', x: 0, z: 5, cap: 0, vitesse: 8.8 }, b: { id: 'sanglier', x: 0.2, z: 0, cap: 0, vitesse: 7.4 }, oa: roule(8.8), ob: roule(7.4), duree: 2.8 }, (A, B) => A.max.roulis < 6 && B.max.roulis < 6 && B.max.v < 10.5 && !A.max.ejecte && !B.max.ejecte, (A, B) => 'roulis ' + f1(Math.max(A.max.roulis, B.max.roulis)) + '°, ' + f1(allure(A.v) * 3.6) + ' et ' + f1(allure(B.v) * 3.6) + ' km/h à la fin'],
       ['de face, 2 × 20 km/h : un choc, pas une explosion', { a: { id: 'sanglier', x: 0, z: 9, cap: 0, vitesse: 5.5 }, b: { id: 'sanglier', x: 0.2, z: -9, cap: 180, vitesse: 5.5 }, oa: rien, ob: rien, duree: 3 }, (A, B) => A.max.v < 6.5 && B.max.v < 6.5 && !A.max.couche && !B.max.couche && Math.abs(A.v.y) < 1 && A.v.z > B.v.z, (A, B) => 'jamais plus de ' + f1(Math.max(A.max.v, B.max.v) * 3.6) + ' km/h, roulis ' + f1(Math.max(A.max.roulis, B.max.roulis)) + '°'],
+      ['percuté à l’arrêt, à 40 km/h : il part devant, on ne passe pas au travers', { a: { id: 'sauterelle', x: 0.15, z: 37.5, cap: 0, vitesse: 11.1 }, b: { id: 'sanglier', x: 0, z: 0, cap: 0 }, oa: (v, s) => ordres({ gaz: s < 3.3 && v.vitesse < 11.1 ? 0.6 : 0 }), ob: rien, duree: 5 }, (A, B) => A.v.z > B.v.z + 1.4 && B.v.z < -2 && !A.max.ejecte && !B.max.ejecte && A.max.roulis < 15 && B.max.roulis < 15, (A, B) => 'poussé de ' + f1(-B.v.z) + ' m, à ' + f1(B.max.v * 3.6) + ' km/h au plus'],
+      ['posés au même point, dans le même sens : ils se séparent aussi', { a: { id: 'sanglier', x: 0, z: 0 }, b: { id: 'sanglier', x: 0, z: 0 }, oa: rien, ob: rien, duree: 4 }, (A, B) => A.max.v < 2.5 && B.max.v < 2.5 && A.max.roulis < 15 && jeu(A.v, B.v) > 0, (A, B) => 'au plus ' + f1(Math.max(A.max.v, B.max.v) * 3.6) + ' km/h, ' + f2(jeu(A.v, B.v)) + ' m entre elles'],
       ['posés l’un dans l’autre : ils se séparent sans bondir', { a: { id: 'grillon', x: 0, z: 0 }, b: { id: 'tarasque', x: 0.3, z: -0.2, cap: 40 }, oa: rien, ob: rien, duree: 3.2 }, (A, B) => A.max.v < 4 && B.max.v < 4 && A.max.roulis < 25 && Math.hypot(A.v.x - B.v.x, A.v.z - B.v.z) > 0.9 && allure(A.v) < 0.8 && allure(B.v) < 0.8, (A, B) => 'au plus ' + f1(Math.max(A.max.v, B.max.v) * 3.6) + ' km/h, à ' + f2(Math.hypot(A.v.x - B.v.x, A.v.z - B.v.z)) + ' m à la fin']
     ];
-    for (const [nom, o, juste, mots] of scenes) await sortie(equipage(Object.assign(o, { sol: plat })), null, async (T) => { let touche = 0; const suivi = nom.indexOf('posés') < 0, ou = nom.indexOf('de face') ? 'dedans' : 'choc'; o.chaque = (i, t, u, s) => { const j = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0]; if (s < 0.4 || t.w.present < 1) return; const e = suivi ? jeu(t.v, t.w) : 0; vu[ou] = Math.min(vu[ou], e); if (j.C && j.C.touche) { touche++; vu.loin = Math.max(vu.loin, e); } }; await duo(o, T); check(nom, juste(T[0], T[1]) && touche > 0, mots(T[0], T[1])); });
+    for (const [nom, o, juste, mots] of scenes) await sortie(equipage(Object.assign(o, { sol: plat })), null, async (T) => { let touche = 0; const suivi = nom.indexOf('posés') < 0, ou = /face|40/.test(nom) ? 'choc' : 'dedans'; o.chaque = (i, t, u, s) => { const j = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0]; if (s < 0.4 || t.w.present < 1) return; const e = suivi ? jeu(t.v, t.w) : 0; vu[ou] = Math.min(vu[ou], e); if (j.C && j.C.touche) { touche++; if (!/40/.test(nom)) vu.loin = Math.max(vu.loin, e); } };      /* à 40 km/h, on avance de dix-huit centimètres par image */ await duo(o, T); check(nom, juste(T[0], T[1]) && touche > 0, mots(T[0], T[1])); });
     /* dans un seul téléphone, la physique elle-même laisse les pare-chocs s’enfoncer de 1 à 5 cm dans ces scènes, de 14 cm de face */
-    check('on se touche là où l’on se voit : ni l’un dans l’autre, ni poussé par le vide', vu.dedans > -0.25 && vu.choc > -0.35 && vu.loin < 0.25, 'au pire ' + f1(-100 * vu.dedans) + ' cm l’un dans l’autre, ' + f1(-100 * vu.choc) + ' de face ; jamais plus de ' + f1(100 * vu.loin) + ' cm entre deux machines qui se poussent');
+    check('on se touche là où l’on se voit : ni l’un dans l’autre, ni poussé par le vide', vu.dedans > -0.25 && vu.choc > -0.35 && vu.loin < 0.25, 'au pire ' + f1(-100 * vu.dedans) + ' cm l’un dans l’autre, ' + f1(-100 * vu.choc) + ' dans un grand choc ; jamais plus de ' + f1(100 * vu.loin) + ' cm entre deux machines qui se poussent');
     /* à l’arrêt, flanc contre flanc, sans frein ni frein de parc, sur un réseau lent : rien ne bouge */
     const o = { a: { id: 'sanglier', x: 0, z: 0 }, b: { id: 'grillon', x: 1.05, z: 0.1 }, oa: rien, ob: frein, duree: 6, sol: plat, reseau: { latence: 80, gigue: 40 } }, p = [[], []]; o.chaque = (i, t, u, s) => { if (s > 3.5) p[i].push([t.v.x, t.v.z, t.w.x, t.w.z, allure(t.v)]); };
     await sortie(equipage(o), null, async (T) => { await duo(o, T); const l = [].concat(...p.map((q) => [0, 1, 2, 3].map((k) => plage(q.map((x) => x[k]))))); check('à l’arrêt, flanc contre flanc, on ne vibre pas, ni chez soi ni chez l’autre (réseau à 240 ms)', pire(l) < 0.005 && pire(p[0].concat(p[1]).map((x) => x[4])) < 0.005, f2(1000 * pire(l)) + ' mm en deux secondes et demie, jamais plus de ' + f2(1000 * pire(p[0].concat(p[1]).map((x) => x[4]))) + ' mm/s'); });
@@ -733,7 +779,8 @@ if (require.main === module) {
       const [a, b] = T, tenu = () => !!(a.v.treuil && b.v._s.tr); await monter(p, T); await passer(1500);
       const pasTropLoin = a.E.accrocher(a.v, 'j9') === false; check('un treuil entre deux machines arrêtées, et pas vers quelqu’un qui n’existe pas', pasTropLoin && a.E.accrocher(a.v, 'j1') === true && (await attendre(tenu, 1000)) >= 0);
       b.couper(true); p.pose = true; await passer(3000); p.pose = false; check('trois secondes sans réseau : le câble pend, des deux côtés', !a.v.treuil && !b.v._s.tr && !a.entendu('cable', 'h').length); b.retablir(); check('… puis se retend tout seul', (await attendre(tenu, 1500)) >= 0);
-      b.E.decrocher(b.v); check('le remorqué peut lâcher : le câble tombe chez l’autre aussi', (await attendre(() => !a.v.treuil && !b.v._s.tr, 600)) >= 0 && a.entendu('cable', 'h').length === 1); await passer(800); check('… et ne se raccroche pas de lui-même', !a.v.treuil && !b.v._s.tr);
+      b.E.decrocher(b.v); check('le remorqué peut lâcher : le câble tombe chez l’autre aussi', (await attendre(() => !a.v.treuil && !b.v._s.tr, 600)) >= 0 && a.entendu('cable', 'h').length === 1); await passer(800); check('… et ne se raccroche pas de lui-même', !a.v.treuil && !b.v._s.tr); check('… et le tireur sait que c’est l’autre qui a lâché', a.entendu('lache', 'j1').length === 1 && !b.entendu('lache').length);
+      a.E.accrocher(a.v, 'j1'); await attendre(tenu, 1000); a.dits.length = 0; b.couper(); await passer(300); b.E.decrocher(b.v); await passer(3500); b.retablir(); await attendre(() => b.w.present === 1 && a.w.present === 1, 6000); check('lâché pendant une coupure : la demande est redite au retour, une fois suffit', (await attendre(() => !a.v.treuil && !b.v._s.tr && a.entendu('lache', 'j1').length === 1, 2500)) >= 0); await passer(1500); check('… et le câble ne revient pas', !a.v.treuil && !b.v._s.tr);
       a.E.accrocher(a.v, 'j1'); await attendre(tenu, 1000); a.dits.length = 0; b.couper(true); p.pose = true; await passer(9800); p.pose = false; check('dix secondes sans réseau : il est lâché pour de bon', !a.v.treuil && !b.v._s.tr && a.entendu('cable', 'h').length === 1); b.retablir(); await attendre(() => a.w.present === 1, 3000);
       check('on peut le remettre', a.E.accrocher(a.v, 'j1') === true && (await attendre(tenu, 1000)) >= 0); b.images = null; b.E.quitter(); await passer(500); check('il s’en va : le câble tombe', !a.v.treuil && a.E.joueurs.length === 1); check('sans une seule secousse', vmax < 0.1, f1(vmax * 100) + ' cm/s au plus');
     });
