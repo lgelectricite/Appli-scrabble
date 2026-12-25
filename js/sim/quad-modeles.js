@@ -342,9 +342,9 @@
     var a = lisse(0.05, -0.45, pos[1]), d = borne(nor[2], 0, 1) * lisse(0.75, 0.1, pos[1]); return borne(0.10 + 0.75 * a + 0.42 * d, 0, 1);
   }
 
-  /* les lampes, d’après la maille : une par côté et par pièce. Milieu, direction, demi-taille */
+  /* les lampes, d’après la maille : une par côté et par pièce ; un feu rouge d’un seul tenant, au milieu, n’en fait qu’une (trois halos superposés rosissaient la croupe en plein jour). Milieu, direction, demi-taille */
   function lampe(L, genre, piece, po, no) {
-    var k = genre + (po[0] < -0.05 ? 'G' : po[0] > 0.05 ? 'D' : 'C') + piece + (po[2] < 0 ? 'v' : 'r'), q = L[k] = L[k] || { genre: genre, piece: piece, n: 0, c: f64(3), d: f64(3), bas: [9, 9, 9], haut: [-9, -9, -9] }, i;
+    var b = genre === 2 ? 0.10 : 0.05, k = genre + (po[0] < -b ? 'G' : po[0] > b ? 'D' : 'C') + piece + (po[2] < 0 ? 'v' : 'r'), q = L[k] = L[k] || { genre: genre, piece: piece, n: 0, c: f64(3), d: f64(3), bas: [9, 9, 9], haut: [-9, -9, -9] }, i;
     q.n++; for (i = 0; i < 3; i++) { q.c[i] += po[i]; q.d[i] += no[i]; q.bas[i] = min(q.bas[i], po[i]); q.haut[i] = max(q.haut[i], po[i]); }
   }
 
@@ -727,8 +727,8 @@
   var G_TRAME = '#ifdef Q_FONDU\n  { float qt = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ); if ( ( qt - uqFondu.x ) * uqFondu.y > 0.0 ) discard;\n    if ( uqFondu.z > 0.0 ) { float qd = ( vViewPosition.z - uqFondu.z ) / ( 0.08 + 0.25 * uqFondu.z ); if ( qt > smoothstep( 0.0, 1.0, qd ) || ( ! gl_FrontFacing && qd < 1.6 ) ) discard; } }\n#endif\n';
 
   /* le soleil n’entre ni dans une couture ni au fond d’un pli, que la carte d’ombre ne voit pas : un creux ne reçoit que ce qui vient de face. Et une tôle qui tourne le dos au soleil ne s’allume pas parce que
-     la carte de relief y penche ses normales */
-  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#endif\n';
+     la carte de relief y penche ses normales. Une vitre, elle, laisse passer le soleil : sans cela l’ombre à gros grains de la carte du monde s’y dessinait en plaques grises */
+  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo; }\n#elif defined( Q_VERRE )\n  reflectedLight.directDiffuse *= 0.06;\n#endif\n';
   /* un métal ne montre que ce qu’il reflète : au fond d’un fût de jante, c’est du caoutchouc et de la terre, pas le bleu du ciel que la carte de reflets y met */
   var G_METAL = '  { vec3 qr = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix( qr, vec3( dot( qr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.55 * metalnessFactor ) * mix( 1.0, 0.25 + 0.75 * qAO * qAO, metalnessFactor ); }\n';
   /*
@@ -737,6 +737,9 @@
    * Et ce qui est plus près que le plan proche se range, dans l’ordre, juste derrière lui : aucune manche n’est tranchée
    */
   var G_OEIL = '#ifdef Q_OEIL\n  if ( uqOeil.x > 0.0 ) {\n    float qd = - mvPosition.z, qe = max( 0.0, mix( max( uqOeil.y, uqOeil.z ), qPos.x < 0.0 ? uqOeil.y : uqOeil.z, smoothstep( 0.10, 0.24, abs( qPos.x ) ) ) - qd ), qb = 1.3 * uqOeil.x; mvPosition.y -= 5.0 * qe * qe + 0.28 * smoothstep( uqOeil.w - 0.17, uqOeil.w, vqR.y ) * ( 1.0 - smoothstep( 0.10, 0.24, abs( vqR.x ) ) ); gl_Position = projectionMatrix * mvPosition;\n    if ( uqOeil.x > 0.06 && qd < qb ) { vec4 qz = projectionMatrix * vec4( 0.0, 0.0, - qb, 1.0 ); gl_Position.z = mix( - 0.999, qz.z / qz.w, clamp( ( qd - 0.05 ) / ( qb - 0.05 ), 0.0, 1.0 ) ) * gl_Position.w; }\n  }\n#endif\n';
+  /* une tôle lisse vue par la tranche : le triangle du pli tourne déjà le dos, sa normale lissée pas encore. Retournée comme celle d’un vrai dos, elle ne prenait que le ciel : un filet clair, en pointillé, le long des arêtes.
+     Et le vrai dos d’une tôle, à l’abri dessous, ne reçoit qu’un peu plus de la moitié du jour : le creux cuit est celui de l’endroit, en plein ciel */
+  var G_TRANCHE = '#include <normal_fragment_begin>\n  if ( ! gl_FrontFacing && dot( normal, vViewPosition ) < 0.0 ) { normal = - normal; nonPerturbedNormal = normal; faceDirection = 1.0; }\n#ifndef Q_PILOTE\n  if ( faceDirection < 0.0 ) qAO *= 0.6;\n#endif';
   /* genre : 'plein' | 'verre' | 'pilote' ; variante : fondu */
   function matiere(THREE, u, genre, fondu, habiller, grain, propre, couches) {
     var verre = genre === 'verre', fant = genre.indexOf('fantome') > 0, m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: verre ? THREE.FrontSide : THREE.DoubleSide, transparent: verre || fant, opacity: verre ? 0.22 : 1, depthWrite: !verre && !fant });
@@ -748,7 +751,7 @@
         .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n  vDirectionalShadowCoord[ 0 ].z += uqTolere;\n#endif');          /* la tolérance de la carte du monde (1,20 m) ramenée à la nôtre */
       f = s.fragmentShader.replace('#include <map_fragment>', G_TRAME + '  diffuseColor.rgb = qMatiere();')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ' + (verre ? '0.05' : 'qRug') + ';').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = qMet;')
-        .replace('#include <normal_fragment_maps>', G_CADRE).replace('#include <emissivemap_fragment>', G_LUEUR)
+        .replace('#include <normal_fragment_begin>', G_TRANCHE).replace('#include <normal_fragment_maps>', G_CADRE).replace('#include <emissivemap_fragment>', G_LUEUR)
         .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + G_CREUX)            /* avant que le décor n’ajoute ses phares */
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= qAO * qRel; reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), qAO, material.roughness );\n' + G_METAL + (fant ? ' reflectedLight.directDiffuse = reflectedLight.indirectDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );' : ''));
       if (verre) f = f.replace('#include <opaque_fragment>', 'diffuseColor.a = clamp( diffuseColor.a + 0.6 * dot( totalSpecular + totalEmissiveRadiance, vec3( 0.33 ) ), 0.0, 1.0 );\n  #include <opaque_fragment>');
@@ -772,8 +775,8 @@
     m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uqOs: u.uqOs, uqLampes: u.uqLampes, uqHalo: u.uqHalo },
       vertexShader: ['attribute vec4 aqC;', 'attribute vec3 aqN;', 'attribute vec4 aqK;', 'uniform vec4 uqOs[ 192 ];', 'uniform vec4 uqLampes;', 'uniform vec4 uqHalo;', 'varying vec2 vC;', 'varying vec3 vT;', 'void main() {',
         '  int i = int( aqC.w + 0.5 ) * 3; vec4 p = vec4( aqC.xyz, 1.0 ), a = uqOs[ i ], b = uqOs[ i + 1 ], c = uqOs[ i + 2 ]; vec3 n = vec3( dot( a.xyz, aqN ), dot( b.xyz, aqN ), dot( c.xyz, aqN ) );',
-        '  vec4 mvPosition = modelViewMatrix * vec4( dot( a, p ), dot( b, p ), dot( c, p ), 1.0 ); float d = length( mvPosition.xyz ); vec3 o = - mvPosition.xyz / d; float f = dot( normalize( normalMatrix * n ), o ), r = max( aqK.w, 3.0 * uqHalo.x * d );',
-        '  bool rouge = aqK.z > 1.5; float e = ( rouge ? uqLampes.y * mix( 0.062, 0.49, uqHalo.y ) : uqLampes.x * mix( 0.022, 0.10, uqHalo.y ) ) * smoothstep( 0.0, mix( 0.75, 0.35, uqHalo.y ), f ) * mix( 0.45, 1.0, pow( max( f, 0.0 ), 6.0 ) ) * aqK.w * aqK.w / ( r * r ) * min( 8.0, 1.0 + 0.035 * d );',
+        '  vec4 mvPosition = modelViewMatrix * vec4( dot( a, p ), dot( b, p ), dot( c, p ), 1.0 ); float d = length( mvPosition.xyz ); vec3 o = - mvPosition.xyz / d; float f = dot( normalize( normalMatrix * n ), o ), w = aqK.w * ( aqK.z > 1.5 ? mix( 0.62, 1.0, uqHalo.y ) : 1.0 ), r = max( w, 3.0 * uqHalo.x * d );',          /* en plein jour, le halo rouge ne déborde pas de son feu : il rosissait la croupe */
+        '  bool rouge = aqK.z > 1.5; float e = ( rouge ? uqLampes.y * mix( 0.030, 0.49, uqHalo.y ) : uqLampes.x * mix( 0.022, 0.10, uqHalo.y ) ) * smoothstep( 0.0, mix( 0.75, 0.35, uqHalo.y ), f ) * mix( 0.45, 1.0, pow( max( f, 0.0 ), 6.0 ) ) * w * w / ( r * r ) * min( 8.0, 1.0 + 0.035 * d );',
         '  vC = sign( aqK.xy ); vT = ( rouge ? vec3( 1.0, 0.045, 0.02 ) : vec3( 1.0, 0.90, 0.74 ) ) * e; mvPosition.xyz += o * min( 0.12, 0.2 * d ); mvPosition.xy += aqK.xy * ( e > 0.0 ? r : 0.0 ); gl_Position = projectionMatrix * mvPosition;', '  #include <fog_vertex>', '}'].join('\n'),
       fragmentShader: 'varying vec2 vC;\nvarying vec3 vT;\nvoid main() {\n  float r = dot( vC, vC ); if ( r > 1.0 ) discard; float b = 1.0 - r; b *= b; gl_FragColor = vec4( vT * ( 0.8 * exp( - 13.0 * r ) + 0.45 * b * b * exp( - 4.5 * r ) ), 1.0 );\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}' });
     m.name = 'machine halo'; m.customProgramCacheKey = function () { return 'machine-halo'; }; q = new THREE.Mesh(g, habiller ? habiller(m, { additif: true }) : m); q.name = m.name; q.matrixAutoUpdate = false; q.renderOrder = 4; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 2.6); q.visible = false; q.userData.octets = C.byteLength + N.byteLength + K.byteLength + I.byteLength + 48 * n;
