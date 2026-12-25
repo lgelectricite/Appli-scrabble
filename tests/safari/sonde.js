@@ -40,7 +40,7 @@ const DESSINS = async () => {
     await W.clique('#sonde'); await P.attends(2500);
     console.log('son', JSON.stringify(await W.ev(() => { const c = window.__c; if (!c) return 'le bouton n’a pas été touché'; const t = new Float32Array(2048); window.__a.getFloatTimeDomainData(t); return { etat: c.state, frequence: c.sampleRate, heure: c.currentTime, niveau: Math.max.apply(null, t) }; })));
     (await W.evp(DESSINS)).forEach(l => console.log('dessin', l));
-    await W.ev(P.toilesDeLecture); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
+    await W.ev(P.toilesDeLecture, true); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
     console.log('cache', JSON.stringify(await W.evp(async () => { const r = await navigator.serviceWorker.getRegistration(), e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; return { sw: !!r, actif: !!(r && r.active), place: e, noms: await caches.keys() }; }).catch(e => String(e))));
     console.log('erreurs', JSON.stringify(await W.ev(() => [window.__erreurs, window.__dehors])));
     console.log('mémoire', JSON.stringify(P.memoire()));

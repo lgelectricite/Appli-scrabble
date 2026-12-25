@@ -55,11 +55,38 @@ const GUETTE = () => {
   ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'readPixels', 'bufferData', 'bufferSubData', 'compileShader', 'linkProgram'].forEach(k => window.WebGL2RenderingContext && enveloppe(WebGL2RenderingContext.prototype, k, 'WebGL2'));
   enveloppe(window, 'createImageBitmap', 'window'); addEventListener('unhandledrejection', e => note('promesse sans suite', e.reason)); addEventListener('error', e => note('erreur', e.error || e)); return 1;
 };
-exports.interne = { TOUCHE, GUETTE };
-/* Les Mac virtuels de GitHub n’ont pas de quoi accélérer une toile ordinaire (rien ne s’y relit, ne s’y colle, ne s’y répète) ; une toile de lecture, elle, vit dans la mémoire du processeur. À poser dans la page avant de lancer un jeu */
-exports.toilesDeLecture = () => {
-  const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 0;
-  HTMLCanvasElement.prototype.getContext = function (n, o) { return n === '2d' ? G.call(this, n, Object.assign({}, o, { willReadFrequently: true })) : G.apply(this, arguments); }; HTMLCanvasElement.prototype.getContext.doux = true; return 1;
+const VUE = () => new Promise(ok => {
+  const c = [...document.querySelectorAll('#sim-plein canvas')].sort((a, b) => b.width * b.height - a.width * a.height).find(c => { try { return !!c.getContext('webgl2'); } catch (e) { return false; } }); if (!c) return ok(null);
+  /* demandée ici, cette image passe après celle du jeu, avant que le navigateur ne l’emporte */
+  requestAnimationFrame(() => {
+    const g = c.getContext('webgl2'), l = g.drawingBufferWidth, h = g.drawingBufferHeight, f = g.getParameter(g.READ_FRAMEBUFFER_BINDING), b = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING), p = new Uint8Array(l * h * 4);
+    g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.readPixels(0, 0, l, h, g.RGBA, g.UNSIGNED_BYTE, p); g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.bindBuffer(g.PIXEL_PACK_BUFFER, b);
+    const t = document.createElement('canvas'), x = (t.width = l, t.height = h, t.getContext('2d', { willReadFrequently: true })), d = x.createImageData(l, h); let s = [0, 0, 0];
+    for (let y = 0; y < h; y++) d.data.set(p.subarray((h - 1 - y) * l * 4, (h - y) * l * 4), y * l * 4);
+    for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = 255; s[0] += d.data[i]; s[1] += d.data[i + 1]; s[2] += d.data[i + 2]; }
+    x.putImageData(d, 0, 0); ok({ l: l, h: h, ton: s.map(v => Math.round(v / l / h)).join('.'), image: t.toDataURL('image/jpeg', 0.85).split(',')[1] });
+  });
+});
+exports.interne = { TOUCHE, GUETTE, VUE };
+/*
+ * Les Mac virtuels de GitHub n’ont pas de quoi accélérer une toile : rien ne s’y relit, ne s’y colle, ne s’y répète, et une image du jeu (ImageBitmap) arrive vide à la
+ * carte graphique. Une toile « de lecture » vit dans la mémoire du processeur, et là tout marche. À poser dans la page avant de lancer un jeu ; rend « ordinaires » si la
+ * machine s’en passe (un vrai Mac, l’iPhone simulé).
+ */
+exports.toilesDeLecture = force => {
+  const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 'de lecture';
+  if (!force) { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.fillRect(0, 0, 8, 8); try { if (x.getImageData(1, 1, 1, 1).data[3] === 255) return 'ordinaires'; } catch (e) { /* une machine virtuelle */ } }
+  HTMLCanvasElement.prototype.getContext = function (n, o) { return n === '2d' ? G.call(this, n, Object.assign({}, o, { willReadFrequently: true })) : G.apply(this, arguments); }; HTMLCanvasElement.prototype.getContext.doux = true;
+  const P = WebGL2RenderingContext.prototype;
+  ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D'].forEach(k => {
+    const f = P[k]; P[k] = function () {
+      const a = [].slice.call(arguments), n = a.length - 1, q = a[n]; if (!(q instanceof ImageBitmap)) return f.apply(this, a);
+      const c = document.createElement('canvas'), haut = this.getParameter(this.UNPACK_FLIP_Y_WEBGL), alpha = this.getParameter(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL); c.width = q.width; c.height = q.height; if (q.width) c.getContext('2d').drawImage(q, 0, 0); a[n] = c;
+      if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, false); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);          /* une ImageBitmap ne connaît pas ces deux réglages, une toile si */
+      try { return f.apply(this, a); } finally { if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, true); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); c.width = c.height = 0; }
+    };
+  });
+  return 'de lecture';
 };
 exports.ouvrir = async function (o) {
   const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
@@ -102,9 +129,10 @@ exports.ouvrir = async function (o) {
   W.image = async f => {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises
-    sh('screencapture -x ' + JSON.stringify(f.replace(/\.png$/, '-ecran.png')), 20000);                  // le vrai écran : sur l’image du pilote, ce que dessine la carte graphique manque
     fs.writeFileSync(f, Buffer.from(await demande('GET', B + '/screenshot'), 'base64'));
   };
+  /* ce que dessine le jeu en 3D, relu dans la carte graphique : sur l’image du pilote, c’est un trou */
+  W.vue = async f => { const d = await W.evp(VUE); if (!d) return null; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(d.image, 'base64')); return d.l + ' × ' + d.h + ', ton moyen ' + d.ton; };
   /* à poser une fois la page chargée ; fautes() les rend et les oublie, avec le message que le joueur lirait */
   W.guette = () => W.ev(GUETTE);
   W.fautes = async () => { try { return await W.ev(() => { const l = (window.__fautes || []).splice(0), e = document.querySelector('.az-erreur, .co-erreur, .error'); if (e && e.textContent) l.push('à l’écran : ' + e.textContent.trim().slice(0, 200)); return l; }); } catch (e) { return ['page muette : ' + e.message.slice(0, 120)]; } };
