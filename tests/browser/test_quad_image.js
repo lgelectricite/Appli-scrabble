@@ -9,7 +9,7 @@
  * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
  * terrain sans carte graphique. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
  * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
- * Le 24 décembre 2026, 50,8 km de l’Estérel : 333 838 triangles et 104 appels au pire, 232 000 en moyenne.
+ * Le 25 décembre 2026, 50,8 km de l’Estérel en « haute » et haute finesse, le pays continuant au-delà du bord : 295 278 triangles et 76 appels au pire, 240 500 en moyenne.
  */
 const path = require('path');
 const { chromium } = require('playwright');
@@ -117,6 +117,16 @@ async function terrain(b, carte) {
     check('  ' + r.appels + ' appels sur 180, ' + r.triangles + ' triangles sur 350 000 (' + r.passes + ' ; ' + r.reste + ' plantes en attente)', r.cumul && r.appels > 10 && r.triangles > 50000 && r.appels <= 180 && r.triangles <= 350000, r);
     check('  sur un iPhone, chaque image réserve peu (' + r.safari.reecrit + ' Mo d’indices, ' + r.safari.copies + ' Mo de copies au pire)', r.safari.images >= 24 && r.safari.reecrit < 20 && r.safari.copies < 8, r.safari);
   }
+  /* au-delà du carré, le pays continue : le sol montré un demi-mètre après le bord, contre celui d’un demi-mètre avant ; puis au bout, où il rejoint le relief commun */
+  const bord = await p.evaluate(() => {
+    const P = GG.sim.test.jeu(), S = P.S, m = P.D.monde, C = S.cote, O = m.quad.ourlet, cm = v => Math.round(v * 100) / 100; let marche = 0, bout = 0;
+    for (let u = 4; u < C; u += 8) for (const [x, z, a, b] of [[u, 0, 0, -1], [u, C, 0, 1], [0, u, -1, 0], [C, u, 1, 0]]) {
+      const X = S.x0 + x, Z = S.z0 + z, h = d => m.hauteur(X + a * d, Z + b * d);
+      marche = Math.max(marche, Math.abs(h(0.5) - S.base(X - a * 0.5, Z - b * 0.5))); bout = Math.max(bout, Math.abs(h(O - 0.5) - h(O)));
+    }
+    return { marche: cm(marche), bout: cm(bout) };
+  });
+  check('au bord de la carte, le pays continue sans marche (' + bord.marche + ' m au pire ; ' + bord.bout + ' m au bout)', bord.marche < 1.5 && bord.bout < 3, bord);
   if (PARTOUT) {
     const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);
     check((PARTOUT[2] ? 'les pistes, part ' + PARTOUT[1] + ' sur ' + PARTOUT[2] + ', ' : 'toutes les pistes, ') + Math.round(o.metres / 100) / 10 + ' km : ' + o.appels + ' appels et ' + o.triangles + ' triangles au pire, ' + o.moyenne + ' en moyenne, ' + o.trop + ' images de trop sur ' + o.images, o.images > 500 && o.trop === 0 && o.appels <= 180, o.hauts.slice(0, 8));
