@@ -301,7 +301,7 @@
       bord = -0.05; return true;
     }
     function doubler(tx, tz) {
-      var v = P.v, Q = regl.parcours, l, i, n, a, x, z, av, dc, w, b = null, m = 60, L = GB.L / 2, dcB = 0, serre = 0, id2; sien = null;
+      var v = P.v, Q = regl.parcours, l, i, k, n, a, x, z, av, dc, w, b = null, m = 60, L = GB.L / 2, dcB = 0, serre = 0, id2; sien = null;
       if (P.regl.niveau === 'realiste' && !regl.autoGaz) { velo = null; return; }
       for (n = 0; n < 2; n++) for (l = n ? (P.g ? P.g.acteurs : VIDE) : (P.c ? P.c.cyclistes : VIDE), i = 0; i < l.length; i++) {
         a = l[i]; if (!a.actif || n && a.role !== 'cycliste' || cos((a.cap - v.cap) * RAD) < 0.6 || abs(a.y - v.y) > 3) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz;
@@ -314,7 +314,7 @@
         if (m > 16 + v.vitesse * 1.6 || m < 1 || P.t - tVelo < 0.5) { velo = null; return; } tVelo = P.t;
         velo = null; w = chezNous(dcB - 1.5 - L, m, tx, tz); n = w ? 1 : passage(b, m, serre, tx, tz); if (!n) return;
         x = Q.annonce(P.q); if (x && x.distance < 55 && x.genre !== 'tout-droit') { velo = null; return; }
-        for (l = P.c && !w ? P.c.autos : VIDE, i = 0; i < l.length; i++) { a = l[i]; if (!a.actif || cos((a.cap - v.cap) * RAD) > -0.2) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av > -6 && av < 60 + max(5, n) * (v.vitesse + a.v) && abs(-x * tz + z * tx) < 26) { velo = null; return; } }
+        for (k = 0; k < 2; k++) for (l = !P.c || w ? VIDE : k ? P.c.cyclistes : P.c.autos, i = 0; i < l.length; i++) { a = l[i]; if (!a.actif || cos((a.cap - v.cap) * RAD) > -0.2) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av > -6 && av < 60 + max(5, n) * (v.vitesse + a.v) && abs(-x * tz + z * tx) < 26) { velo = null; return; } }
         velo = VELO; velo.id = id2; velo.cede = false;
       } else if (P.t - tVelo > 0.25) {                                               /* on y est : la place est-elle toujours là ? Sinon, on se laisse redescendre derrière lui avant de se rabattre */
         tVelo = P.t; velo.cede = !chezNous(dcB - 1.5 - L, m, tx, tz) && !passage(b, m, serre, tx, tz); n = max(0, v.vitesse - b.v); if (velo.cede && m > AVANT + 2 + 0.4 * n * n) { velo = null; tVelo += 1; return; }
@@ -329,16 +329,17 @@
       SUIT.distance = m; SUIT.vitesse = SUIT.v; regl.devant = SUIT;
     }
     function ecarte(dt) {
-      var v = P.v, g = P.g, Q = regl.parcours, l, i, a, x, z, av, d, but = 0, w, place, ec, tx, tz, D2 = 0, obst = false, vif = 0, L = GB.L / 2;
+      var v = P.v, g = P.g, Q = regl.parcours, l, i, n, a, x, z, av, d, but = 0, w, place, ec, tx, tz, D2 = 0, obst = false, serre = false, vif = 0, L = GB.L / 2;
       P.ecarte = false; P.obstacle = 1e9; if (!Q) { regl.decale = 0; return; }
-      Q.lire(P.q, S3); w = Q.voie(P.q, 0).d; tx = S3.tx; tz = S3.tz; d = P.d;
+      Q.lire(P.q, S3); w = Q.voie(P.q, 0).d; tx = S3.tx; tz = S3.tz; d = P.d - w;                         /* d : l’écart à sa voie */
       place = max(0, S3.ld - L - 0.22 - w);                                          /* ce qu’il reste à droite de la voie avant le bord */
-      if (P.c && !M.ferme) for (l = P.c.autos, i = 0; i < l.length; i++) {
+      if (P.c && !M.ferme) for (n = 0; n < 2; n++) for (l = n ? P.c.cyclistes : P.c.autos, i = 0; i < l.length; i++) {
         a = l[i]; if (!a.actif) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av < -5 || av > 14 + v.vitesse * 2.6 || abs(a.y - v.y) > 3) continue;
         if (cos((a.cap - v.cap) * RAD) > -0.5) continue;                             /* seulement ceux d’en face */
         Q.lire(min(Q.long, P.q + max(0, av)), S3); ec = (a.x - S3.x) * -S3.tz + (a.z - S3.z) * S3.tx;
         if (abs(ec) > 7) continue; w = Q.voie(min(Q.long, P.q + max(0, av)), 0).d; place = min(place, max(0, S3.ld - L - 0.2 - w));
-        ec = w - L - (ec + a.large / 2); if (ec < 0.75) but = max(but, min(place, 0.75 - ec));
+        ec = w - L - (ec + a.large / 2); x = n ? 1 : 0.75; if (ec < x) but = max(but, min(place, x - ec));                  /* un mètre pour un cycliste */
+        if (ec + d < x && av < 6 + 3 * (v.vitesse + a.v)) serre = true;                     /* on va se croiser de près : le guide tient toute la courbe, la voiture ne s’écarte plus vers l’autre */
       }
       doubler(tx, tz); if (velo) { but = velo.but; obst = false; } else patiente();
       if (g) for (l = g.objets, i = 0; i < l.length; i++) {
@@ -348,7 +349,7 @@
         if (av > 0) P.obstacle = min(P.obstacle, av);
         if (av < 6 + v.vitesse * 2.4 && !obst) { obst = true; but = ec > w - 0.4 && ec > -0.6 ? ec - D2 - L - 0.75 - w : ec + D2 + L + 0.75 - w; but = borne(but, -S3.lg + L + 0.2 - w, S3.ld - L - 0.2 - w); }
       }
-      vif = obst ? 1.9 : velo ? 1.5 : 1.1; regl.decale = nb(regl.decale, 0) + borne(but - nb(regl.decale, 0), -vif * dt, vif * dt); P.ecarte = abs(but) > 0.02; regl.guideFort = (obst || !!velo && velo.pres) && regl.niveau === 'assiste';      /* une main qui tremble ne doit pas rabattre la voiture sur le cycliste */
+      vif = obst ? 1.9 : velo || serre ? 1.5 : 1.1; regl.decale = nb(regl.decale, 0) + borne(but - nb(regl.decale, 0), -vif * dt, vif * dt); P.ecarte = abs(but) > 0.02; regl.croise = serre; regl.guideFort = (obst || serre || !!velo && velo.pres) && regl.niveau === 'assiste';      /* une main qui tremble ne doit pas rabattre la voiture sur le cycliste */
       desserre(dt);
     }
     /* Une file qui n’avance pas n’amuse personne. On remonte jusqu’à celui qui bouche : un feu rouge, on attend ; mais quarante secondes sans bouger, c’est un vert entier de passé, et le
@@ -409,7 +410,7 @@
       }
       /* coincé : cinq secondes sur les gaz sans faire un mètre et demi. Quelqu’un devant, sur la chaussée : on l’attend ; monté sur un trottoir, c’est à nous d’en partir */
       d2 = (v.x - W.x) * (v.x - W.x) + (v.z - W.z) * (v.z - W.z);
-      if (d2 > 2.25 || !veut && !regl.autoGaz || abs(v.vitesse) > 0.25 || e && MANOEUVRES[e.type] || gens && v.surRoute) { W.x = v.x; W.z = v.z; W.coince = 0; } else if (veut) W.coince += dt;
+      if (d2 > 2.25 || !veut && !regl.autoGaz || e && MANOEUVRES[e.type] || gens && v.surRoute) { W.x = v.x; W.z = v.z; W.coince = 0; } else if (veut) W.coince += dt;
       /* il insiste : il avance, recule, tape encore. On propose ; vingt-cinq secondes de plus, c’est qu’il ne sait pas lire, ou ne sait plus que faire : on le remet */
       d2 = (v.x - W.ix) * (v.x - W.ix) + (v.z - W.iz) * (v.z - W.iz);
       if (d2 > 36 || e && MANOEUVRES[e.type] || gens && v.surRoute || !v.frotte && !W.insiste && !(v.evenements.length)) { W.ix = v.x; W.iz = v.z; W.insiste = 0; if (d2 > 36) P.propose = false; } else if (veut) W.insiste += dt;
@@ -1253,7 +1254,7 @@
       gardeLa();
       var res = P ? P.resultat() : { issue: 'quitte', etoiles: [], score: 0, temps: 0, details: [] };
       if (etat.note) res.note = true;
-      if (etat.bilan) res.affiche = true; else res.issue = 'quitte';
+      if (etat.bilan) res.affiche = true; else if (!P || P.fini !== 'gagne') res.issue = 'quitte';      // gagnée, et quittée avant le bilan : gagnée quand même, le menu montrera le bilan
       finir(res);
     }
     function ecoute(q, t, f, opt) { q.addEventListener(t, f, opt); retire.push(function () { q.removeEventListener(t, f, opt); }); }

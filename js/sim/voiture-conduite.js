@@ -20,7 +20,8 @@
  *              eco (autoGaz économe : on laisse filer, un filet de gaz seulement quand la voiture s'essouffle),
  *              devant {distance, vitesse, genre 'pieton'|'cycliste'|'auto' ou personne:true ; 'virage' : personne, mais une vitesse à ne pas dépasser ; bord : de combien il mord
  *              sur la trajectoire, en mètres}|null, vitesse (m/s, plafond d'autoGaz), decale (m, à droite de la voie), aides {abs, asr, esp : false pour débrayer},
- *              embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle)}
+ *              embrayage (bool : pédale au joueur, elle peut caler), arriereAuto:false (pas de marche arrière au frein), guideFort (le guide a toute autorité, le temps de contourner un obstacle ou de
+ *              croiser quelqu'un de près), croise (quelqu'un arrive en face, de près : le guide reprend sa ligne plus vite)}
  *   milieu  = {sol(x, z, y, s, k) → s, contacts(x, z, y, rayon, liste) → n, mouille 0..1, vent(x, y, z, t, s), t,
  *              Un segment de contacts() qui porte leger > 0 (kg), objet (nom) et sorte cède au choc : événement {t:'renverse', objet, sorte, x, y, z, vx, vz,
  *              force} ; au jeu de le coucher à l'écran et d'appeler GG.sim.route : r.renverser(objet).
@@ -1196,7 +1197,7 @@
     delta = dir * (lim + glis * 9 * RAD) + CHASSE[niveau] * glis * S.betaAv;
 
     /* ---- le guide de voie : il lit la courbe juste devant, d'une main légère */
-    e = r.guide === undefined ? (assiste ? 1 : 0) : part(r.guide);
+    A.vire = 1e3; e = r.guide === undefined ? (assiste ? 1 : 0) : part(r.guide);
     if (e > 0 && s && A.marche > 0 && V > 1.5 && jm < 0.1) {
       a = regard(P, q, v, S, A, K, r, A.d);
       /* Le geste du joueur s'ajoute toujours au travail du guide, il n'est jamais annulé. On sépare ce que la courbe demande (A.courbe) du reste du geste :
@@ -1221,8 +1222,9 @@
     var fr = nb(v.effets.freins, 1), las = fr < 0.6 ? borne(0.7 * (K.decelMax * fr + G * min(0, S.pente)), 0.7, 3.5) : 3.5;
     if (s && P.conseil) {
       /* chargement fragile : la voiture qui tient ses pédales roule comme avec des œufs ; si le joueur a les siennes, elle ne fait que la moitié du chemin */
-      vc = nb(doux ? P.conseil(q, 1, gazAuto ? doux : 1.45 * doux, min(las, gazAuto ? 2.2 : 2.8)) : P.conseil(q, adh, assiste ? 0.60 : 0.85, las), 1e3); info.conseil = vc;
+      vc = nb(doux ? P.conseil(q, 1, gazAuto ? doux : 1.45 * doux, min(las, gazAuto ? 2.2 : 2.8), assiste) : P.conseil(q, adh, assiste ? 0.60 : 0.85, las, assiste), 1e3); info.conseil = vc;
       if (assiste && r.limite && P.limite) vc = min(vc, nb(P.limite(q), 1e3) + 0.3);
+      if (assiste) vc = min(vc, max(3.5, A.vire));                          /* encore de travers à la sortie d'une épingle : on ne relance pas vers le trottoir d'en face */
       if (P.mur) vc = min(vc, sqrt(2 * 2.2 * max(0, P.long - 7 - q)));     /* rue fermée au bout : elle s'arrête devant la barrière */
     }
     if (assiste && A.marche > 0) {
@@ -1232,15 +1234,15 @@
     }
 
     /* ---- quelqu'un devant */
-    var but = 1e3, danger = A.tDanger; A.tDanger = 0;
+    var but = 1e3, danger = A.tDanger; A.tDanger = max(0, danger - 0.5 * dt);
     if (D && D.genre === 'virage') { if (assiste || gazAuto) but = max(3, nb(D.vitesse, 1e3)); } else if (D && A.marche > 0 && nb(D.distance, 1e9) < 250) {
       a = max(0, nb(D.vitesse, 0)); d = max(0, D.distance);
       var personne = D.personne === true || D.genre === 'pieton' || D.genre === 'cycliste' || D.genre === 'personne';
       c = V > a ? (V - a) * (V - a) / (2 * max(0.3, d - (personne ? 2.5 : 1.2))) : 0;                 /* décélération nécessaire */
       if (d < (personne ? 2.5 : 1.0) && V > 0.2 && V > a) c = 20;
       /* une tôle que l'on ne ferait que frôler, dans une rue juste : tant qu'un coup de volant suffit, c'est au conducteur. Et la trajectoire qui balaie la voiture d'en face, le temps
-         d'une image ou deux, n'est pas un danger */
-      if (!personne) { e = d / max(V - a, 1); if (nb(D.bord, 9) < min(0.4, 2.5 * e * e)) c = 0; if (c > 0.6 * adh * G) A.tDanger = danger + dt; if (A.tDanger < 0.1) c = 0; }
+         d'une image ou deux, n'est pas un danger. Ce dixième de seconde de doute ne se paie qu'une fois : le danger reconnu, on s'en souvient une seconde ; et au pas, on s'arrête tout de suite */
+      if (!personne) { e = d / max(V - a, 1); if (nb(D.bord, 9) < min(0.4, 2.5 * e * e)) c = 0; if (c > 0.6 * adh * G) A.tDanger = min(0.6, danger + dt); if (A.tDanger < 0.1 && V > 3) c = 0; }
       if (personne) { if (c > 0.5 * adh * G) A.secours = 0.4; }
       else if (niveau === 'normal') { if (c > 0.78 * adh * G) A.secours = 0.3; }
       if (assiste || gazAuto) { e = d - 2.5 - 0.5 * a - 0.5 * V; but = e > 0 ? sqrt(a * a + 2 * 2.6 * e) : a * borne(d / 4, 0, 1); }
@@ -1302,7 +1304,7 @@
    * (comme un ressort bien amorti, à une fréquence que la main ne remarque pas).
    */
   function regard(P, q, v, S, A, K, r, d) {
-    var V = max(4.5, v.vitesse), u = borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), p = P.lire(u, A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = 1.55, biais = 0, kv, i, r_d = nb(r.decale, 0);
+    var V = max(4.5, v.vitesse), u = borne(q + V * 0.22 + 0.6, 0, P.long || 1e9), p = P.lire(u, A.s2), w, e, x, l, c = v.cap * RAD + v.derive * RAD, om = r.croise ? 2.1 : 1.55, biais = 0, kv, i, r_d = nb(r.decale, 0);
     w = P.voie ? P.voie(borne(q, 0, P.long || 1e9), 0) : null;
     if (w) { w = nb(w.d, 0); x = P.voie(u, 0); biais = nb(x.biais, 0); kv = x.courbure; } else { l = nb(p.lg, 3) + nb(p.ld, 3); w = l < 4.6 ? (nb(p.ld, 3) - nb(p.lg, 3)) / 2 : nb(p.ld, 3) / 2; }
     e = borne(d - w - r_d, -2.5, 2.5);
@@ -1314,7 +1316,9 @@
     /* tout près du bord de la chaussée (muret, voie d'en face), le ressort se raffermit */
     i = max(0.25, nb(p.ld, 3) - w - r_d - K.demi - 0.15); i = e > 0 ? i : -max(0.25, nb(p.lg, 3) + w + r_d - K.demi - 0.15); if (abs(e) > 0.7 * abs(i)) e += 0.8 * (e - 0.7 * i);
     /* la voiture file de travers vers le bord : on ralentit cette approche, d'autant plus qu'il est proche. Elle peut l'atteindre, mais doucement */
-    kv = V * sin(l); c = (kv > 0 ? nb(p.ld, 3) - d : nb(p.lg, 3) + d) - K.demi - 0.1; kv = kv > 0 ? max(0, kv - 0.35 - 1.1 * max(0, c)) : min(0, kv + 0.35 + 1.1 * max(0, c));
+    kv = V * sin(l); c = (kv > 0 ? nb(p.ld, 3) - d : nb(p.lg, 3) + d) - K.demi - 0.1;
+    A.vire = sqrt(0.6 * S.adh * G / (max(0.001, kv > 0 ? -x : x) + sin(l) * sin(l) / (2 * max(0.25, c))));       /* l'allure à laquelle ce travers s'efface avant le bord */
+    kv = kv > 0 ? max(0, kv - 0.35 - 1.1 * max(0, c)) : min(0, kv + 0.35 + 1.1 * max(0, c));
     A.retient = -(K.L + 0.3 * RAD / G * V * V) * 4 * kv / (V * V);
     x -= (om * om * e + 1.8 * om * V * sin(l)) / (V * V);
     x = borne(x, -0.3, 0.3);

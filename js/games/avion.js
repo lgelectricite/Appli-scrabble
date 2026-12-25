@@ -334,8 +334,8 @@
      Le jeu, lui, reçoit un booléen, reglages.inclinaison (voir penche). essaiFait : l'écran « Prenez votre avion en main » a été passé.
      fines : le joueur a demandé les photos fines, elles peuvent finir d'arriver toutes seules. */
   var REGLAGES = { assistance: 'assiste', unites: 'metrique', inverse: false, sensibilite: 1, commande: 'auto', essaiFait: false, gaucher: false, directeur: true, qualite: 'auto', compteur: false, fines: false };
-  /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints */
-  var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise', panne: '', froid: false };
+  /* panne : '' (aucune), 'surprise' ou une clé de PANNES ; froid : départ de piste moteurs éteints ; casse : en réaliste, trop de g ou trop de vitesse casse l’avion en vol */
+  var LIBRE = { avion: 'cigale', depart: 'promenade', heure: 18.75, ciel: 'beau', vent: 'brise', panne: '', froid: false, casse: true };
   var PERMIS = { assistance: ['assiste', 'realiste'], commande: ['auto', 'incliner', 'doigt'], unites: ['metrique', 'aviation'], sensibilite: [0.7, 1, 1.35], qualite: ['auto', 'eco', 'normale', 'haute'] };
 
   function laMission(id) {
@@ -378,6 +378,7 @@
     if (!AVIONS[r.libre.avion]) r.libre.avion = LIBRE.avion;
     if (r.libre.panne !== 'surprise' && !panneDe(r.libre.panne)) r.libre.panne = '';
     r.libre.froid = r.libre.froid === true;
+    r.libre.casse = r.libre.casse !== false;
     if (p.tirage) { r.tirage.niveau = Math.max(1, Math.round(nombre(p.tirage.niveau, 0, 5))) || 2; if (AVIONS[p.tirage.avion]) r.tirage.avion = p.tirage.avion; }
     r.carnet = UR ? UR.carnet.lire(p.carnet) : p.carnet && typeof p.carnet === 'object' ? p.carnet : null;
     r.vols = Math.round(nombre(p.vols, 0, 1e6));
@@ -930,10 +931,12 @@
       .map(function (v) { return '<text x="' + cx(v[1]) + '" y="' + cy(v[2]) + '" font-size="' + 14 * u + '" class="az-nom" style="stroke-width:' + 3 * u + '">' + v[0] + '</text>'; }).join('');
     return '<div class="az-minicarte">' + carteSvg(s + noms).replace('viewBox="0 0 ' + CW + ' ' + CH + '"', 'viewBox="' + [ox, oy, l, h].map(Math.round).join(' ') + '"').replace('az-carte-svg', '').replace(/azMer/g, 'azMer2') + '</div>';
   }
-  function aide() {
-    var r = V.prog.reglages.assistance === 'realiste';
+  /* libre : les pages du vol libre ont en plus, en réaliste, le réglage de la rupture en vol */
+  function aide(libre) {
+    var r = V.prog.reglages.assistance === 'realiste', q = V.prog.libre.casse;
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
-      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>';
+      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
+      (libre && r ? bascule('casse', 'Rupture en\u00a0vol', q ? 'Trop de g ou trop de vitesse, et l’avion casse.' : 'Coupée\u00a0: ni les g ni la vitesse ne cassent l’avion.', q, 'libre') : '');
   }
   function decollage(txt, action) {
     return '<div class="az-bas">' + (V.erreur ? '<p class="error az-erreur" role="alert">' + esc(V.erreur) + '</p>' : '') +
@@ -1004,7 +1007,7 @@
       }).join('') + '</div>' + (ouvert ? '<div class="az-choix pannes">' + PANNES.filter(function (q) { return dispo.indexOf(q[0]) !== -1; }).map(function (q) {
         return '<button type="button" class="' + (q[0] === pan ? 'on' : '') + '" aria-pressed="' + (q[0] === pan) + '" data-a="libre" data-c="panne" data-v="' + q[0] + '"><span>' + q[1] + '</span>' + q[2] + '</button>';
       }).join('') + '</div>' : '') : '') +
-      '<h3>Pilotage</h3>' + aide() + '</div></div>' + (pan ? decollage('Voir cette urgence', 'panne') : decollage('Décoller'));
+      '<h3>Pilotage</h3>' + aide(true) + '</div></div>' + (pan ? decollage('Voir cette urgence', 'panne') : decollage('Décoller'));
   }
   function volLibre() {
     var l = V.prog.libre, d = parId(DEPARTS, l.depart), m = parId(CIELS, l.ciel).m, dep = {}, k, me = {};
@@ -1016,11 +1019,12 @@
     var r = { libre: true, id: 'libre', nom: 'Vol libre', lieu: d.nom, avion: l.avion, depart: dep, heure: heureLibre(l.heure), meteo: me };
     if (l.ciel === 'reelle') { r.vrai = true; if (T.o) r.meteo = T.o; }      // sinon lance() attend la réponse, ou s’en passe
     if (l.froid && dep.piste) r.froid = true;
+    r.incassable = !l.casse;
     return r;
   }
   function demo() {
     var id = V.prog.libre.avion === 'zenith' ? 'zenith' : 'comete';
-    return { libre: true, id: 'libre', nom: 'Il se pose tout seul', lieu: 'Arrivée à Nice', avion: id, heure: 18.2, demo: 'finale', meteo: { nom: 'Grand beau', nuages: 0.25, base: 1800, visibilite: 40000, vent: vent(60, 3, 0), pluie: 0, houle: 0.15 } };
+    return { libre: true, id: 'libre', nom: 'Il se pose tout seul', lieu: 'Arrivée à Nice', avion: id, heure: 18.2, demo: 'finale', incassable: !V.prog.libre.casse, meteo: { nom: 'Grand beau', nuages: 0.25, base: 1800, visibilite: 40000, vent: vent(60, 3, 0), pluie: 0, houle: 0.15 } };
   }
   /* les pannes possibles pour cet avion, tous niveaux confondus */
   function pannesDe(avion) {
@@ -1030,8 +1034,8 @@
   }
   /* une panne choisie en vol libre : le générateur garantit que l’on peut s’en sortir ; parmi cent tirages, le plus proche de l’heure et du temps voulus */
   var PROCHES = { beau: ['beau', 'voile'], nuages: ['voile', 'averses', 'beau'], couvert: ['couvert'], pluie: ['pluie', 'averses', 'levante'], orage: ['orage'], givre: ['givre'], brume: ['brouillard'] };
-  function volEnPanne() {
-    var l = V.prog.libre, s = l.panne === 'surprise' ? null : l.panne, n = 2, h = heureLibre(l.heure), g = Math.floor(Math.random() * 1e9), veut = l.ciel === 'reelle' ? [T.o ? T.o.fond : 'beau'] : PROCHES[l.ciel] || [], mieux = null, note = -1, i, m, k;
+  function volEnPanne(autre) {
+    var l = V.prog.libre, s = autre || l.panne === 'surprise' ? null : l.panne, n = 2, h = heureLibre(l.heure), g = Math.floor(Math.random() * 1e9), veut = l.ciel === 'reelle' ? [T.o ? T.o.fond : 'beau'] : PROCHES[l.ciel] || [], mieux = null, note = -1, i, m, k;
     if (s) [5, 4, 1, 3, 2].forEach(function (x) { if (UR.sensationsDe(x, l.avion).indexOf(s) !== -1) n = x; });
     for (i = 0; i < 100 && note < 9; i++) {
       m = UR.tirage({ niveau: n, avion: l.avion, sensation: s, graine: g + i * 7 });
@@ -1041,6 +1045,7 @@
       if (k > note) { note = k; mieux = m; }
     }
     if (deNuit(mieux.heure) === deNuit(h) && !(mieux.heure >= 20 && !deNuit(mieux.heure))) mieux.heure = Math.round(h * 100) / 100;
+    mieux.incassable = !l.casse;
     return mieux;
   }
 
@@ -1334,7 +1339,7 @@
 
   /* Ouvre l'écran 3D pendant le geste (plein écran, paysage), charge, puis passe la main à
        GG.sim.avionJeu.lancer({ mission, reglages, donnees, surFin, noter, regler })
-     mission  : un objet de MISSIONS, une urgence de GG.sim.urgences.tirage() ou duJour(), ou { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo, froid?, demo? }
+     mission  : un objet de MISSIONS, une urgence de GG.sim.urgences.tirage() ou duJour(), ou { libre:true, id:'libre', nom, lieu, avion, depart, heure, meteo, froid?, incassable?, demo? }
      reglages : { assistance, realiste, unites, inverse, sensibilite, commande, inclinaison (booléen : la commande de ce vol), essaiFait, gaucher, directeur, qualite, compteur }
      accord   : la promesse de GG.sim.inclinaison.demander(), faite dans le geste « Décoller » ('ok' | 'refuse' | 'absent') ; null au doigt
      surFin(res) : une fois, quand on quitte l'écran 3D. res : voir le cahier § 4.9, plus, au choix :
@@ -1455,7 +1460,7 @@
   /* un réglage changé dans le jeu 3D. « inclinaison » (booléen) devient le choix du joueur */
   function retient(cle, v) {
     if (cle === 'inclinaison') { cle = 'commande'; v = v ? 'incliner' : 'doigt'; }
-    V.prog.reglages[cle] = v;
+    if (cle === 'casse') V.prog.libre.casse = v; else V.prog.reglages[cle] = v;      // celui-là ne vaut que pour le vol libre
     enregistre();
   }
   function capteur() { return !!GG.sim.inclinaison && GG.sim.inclinaison.possible(); }
@@ -1522,7 +1527,9 @@
     } else if (a === 'partir') { son('whoosh'); vibre('medium'); decoller(laMission(v)); }
     else if (a === 'demo') { son('whoosh'); vibre('medium'); decoller(demo()); }
     else if (a === 'jour') { son('open'); V.mission = laDuJour(); aller('fiche'); }
-    else if (a === 'tirer') { son('dice'); vibre('medium'); V.mission = tireUrgence(); aller('fiche'); }
+    else if (a === 'tirer') {                  /* depuis une panne choisie en vol libre, on y reste : même avion, même ciel, mêmes réglages */
+      son('dice'); vibre('medium'); V.mission = V.vue === 'fiche' && V.mission && V.mission.incassable !== undefined ? volEnPanne(true) : tireUrgence(); aller('fiche');
+    }
     else if (a === 'panne') { son('open'); V.mission = volEnPanne(); aller('fiche'); }
     else if (a === 'tirage') { son('select'); V.prog.tirage[c] = c === 'niveau' ? +v : v; enregistre(); montre(true); }
     else if (a === 'retour') { son('back'); revient(); }
@@ -1537,7 +1544,7 @@
       var l = V.prog.libre;
       son('select');
       if (c === 'panne') { V.pannes = v === '?'; if (v !== '?') l.panne = v; else if (l.panne === 'surprise') l.panne = ''; }
-      else l[c] = c === 'heure' ? +v : c === 'froid' ? v === 'oui' : v;
+      else l[c] = c === 'heure' ? +v : c === 'froid' || c === 'casse' ? v === 'oui' : v;
       if (parId(DEPARTS, l.depart).avions.indexOf(l.avion) === -1) l.depart = 'nice';
       if (l.ciel === 'reelle') chercheTemps();
       enregistre();

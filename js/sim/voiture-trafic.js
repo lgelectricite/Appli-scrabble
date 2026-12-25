@@ -470,7 +470,7 @@
         /* ce qui suit ne regarde que ce fichier */
         velo: k < 0, fx: 0, fz: -1, pa: [], pm: [], pc: new Float64Array(MAXP + 1), p0: new Float64Array(MAXP), p1: new Float64Array(MAXP), np: 0, ip: 0, S: 0, P: null, emp: 2.5,
         e: 0, ev: 0, eb: 0, a: 0, vc: 9, zele: 1, acc: 1.4, tour: k < 0 ? -k * 0.013 : k * 0.004, gap: 1e9, vl: 0, lead: null, arret: 1e9, urg: 0, M: null, en: [null, null, null, null], ea: [0, 0, 0, 0], tArr: 0, attend: 0, bloque: 0, cede: 0, feu: 0, motif: '', pq: null, mArret: 0, vRep: 0, urgT: 0, reprend: 0, vlac: 0, serre: 0, pe: [null, null, null], pd: [0, 0, 0], pf: [0, 0, 0], pr: 0, garde: 0, touche: null, pose: 0, grimpe: 0, nS: -1, n1x: 0, n1z: -1, n2x: 0, n2z: -1, allonge: 1,
-        face: null, dep: null, depT: 0, colle: 0, honk: 0, gene: 0, recule: 0, nez: 0, loin: 0, choc: 0, va: 0, ve: 0, lacet: 0, clign: 0, vp: 0, mode: '', ecart: 0, decale: 0, range: false, devantJ: false, ecMin: 9, frole: 0, eblouiT: 0, efface: false, sursis: 0, laisse: 0, dou: -1, poli: null, poliT: 0, poliJ: 0, sort: false, base: 6, sauf: 0
+        face: null, dep: null, depT: 0, colle: 0, honk: 0, gene: 0, recule: 0, nez: 0, loin: 0, choc: 0, va: 0, ve: 0, lacet: 0, clign: 0, vp: 0, mode: '', ecart: 0, decale: 0, range: false, devantJ: false, ecMin: 9, frole: 0, eblouiT: 0, efface: false, sursis: 0, laisse: 0, dou: -1, poli: null, poliT: 0, poliJ: 0, sort: false, base: 6, sauf: 0, viseA: -9, viseDe: -9, cedeJ: -9
       };
       for (var j = 0; j < MAXP; j++) { V.pa.push(null); V.pm.push(null); }
       return V;
@@ -637,6 +637,7 @@
         e = Math.max(1, Math.min(nq - 2, fK)); e = Math.abs(QTX[e + 1] * QTZ[e - 1] - QTZ[e + 1] * QTX[e - 1]) / (2 * PAS); e = Math.min(0.5, e * (V.long * V.long + F.long * F.long) / 9);      // dans un virage, les carrosseries prennent plus de place
         e += y + (V.large + F.large) / 2 + (F.velo ? 0.6 : 0.45);     // où il faudrait être pour se croiser à l’aise
         V.ev = Math.max(V.ev, Math.min(x, e)); e = e - x;             // ce qui manque
+        if (F.joueur && e > 0.15) V.cedeJ = T;                        // il l’a vu : on ne passera pas de front, ou au pas
         if (e > (F.joueur || F.velo ? 0.3 : 0.38)) {                 // pas la place : le premier arrêté laisse passer, et si c’est le joueur, il a raison
           y = F.joueur ? 4 : F.velo ? 1.2 : 0.6;                    // au joueur, de quoi braquer pour revenir dans sa voie
           e = fG * (V.v + 0.5) / (V.v + Math.max(0, F.v) + 0.5) - y;
@@ -667,7 +668,7 @@
       if ((W = V.poli)) { if (T > V.poliT || !W.actif || (W.x - V.x) * V.fx + (W.z - V.z) * V.fz < 0) V.poli = null; else if (V.recule <= 0) V.arret = Math.min(V.arret, V.S); }      // il a reculé pour celui-là : il le laisse passer
       if (V.poliJ > T && V.recule <= 0) {                                                       // il a reculé pour le joueur : il ne lui revient pas sous le nez, il attend qu’il soit passé, ou qu’il ait renoncé (il recule, ou ne bouge plus)
         x = (J.x - V.x) * V.fx + (J.z - V.z) * V.fz;
-        if (!J.la || x < 0 || x > 26 || J.v < -0.5) V.poliJ = 0; else { V.arret = Math.min(V.arret, V.S); if (J.v > 0.7) V.poliJ = Math.max(V.poliJ, T + 5); }
+        if (!J.la || x < 0 || x > 36 || J.v < -0.5) V.poliJ = 0; else { V.arret = Math.min(V.arret, V.S); if (J.v > 0.7) V.poliJ = Math.max(V.poliJ, T + 5); }
       }
       if (V.clign > 0 && !V.velo) for (k = NA; k < tous.length; k++) {                          // il tourne à droite : le cycliste qui remonte à côté de lui passe d’abord
         W = tous[k]; if (!W.actif || W.v < 1) continue; dx = W.x - V.x; dz = W.z - V.z; x = dx * V.fx + dz * V.fz; y = dz * V.fx - dx * V.fz;
@@ -1089,11 +1090,12 @@
       if (V.choc > 0 || V.range || V.laisse > 0) v0 = 0.01;
       if (V.pose > 0) { V.pose -= dt; v0 = 0.01; }
       if (V.recule > 0) {
-        V.recule -= dt; V.pose = 4;
+        V.recule -= dt; V.pose = 4; if (V.poliJ > T) V.poliJ = Math.max(V.poliJ, T + 8);      // tant qu’il recule pour le joueur, il n’oublie pas pourquoi
         if (V.face && V.face.joueur && V.recule < 0.6 && distJ(V) < 17) {      // face au joueur, il recule jusqu’à l’endroit où l’on peut se croiser
           sur(V, V.S - V.long / 2 - 1, o1); sur(V, V.S + V.long / 2, o2); if (Math.min(o1.md + o1.mg, o2.md + o2.mg) < V.large + J.large + 0.8) V.recule = 0.6;
         }
-        V.v += borne((V.face && V.face.joueur ? -2.3 : -1.6) - V.v, -1.2 * dt, 1.2 * dt); V.a = 0; if (V.recule <= 0 || !marcheArriereLibre(V)) { V.recule = 0; V.v = 0; } return; }
+        a = V.recule > 0 && marcheArriereLibre(V) ? -Math.min(V.poliJ > T ? 3.2 : V.face && V.face.joueur ? 2.3 : 1.6, 0.6 + 5 * V.recule) : 0;      // il a deux mètres et demi derrière lui : de quoi s’arrêter en freinant
+        V.v += borne(a - V.v, -1.6 * dt, 5 * dt); V.a = 0; if (!a) { V.recule = V.v < -0.15 ? 0.01 : 0; if (!V.recule) V.v = 0; } return; }
       a = V.v > v0 ? -Math.min(3, (V.v - v0) * 1.6 + 0.2) : acc * (1 - Math.pow(V.v / v0, 4));
       if (V.gap < 1e8) { V.gap -= (V.v - V.vl) * dt; a = Math.min(a, suitA(V.v, Math.max(v0, V.v), V.gap, V.vl, (V.velo ? 1.2 : 1.9) + (V.lead && V.lead.joueur ? V.loin : 0), V.velo ? 1.0 : V.serre || 1.6, V.acc, RECUL)); }
       if (V.arret < 1e8) { d = V.arret - V.S; a = Math.min(a, d < 0.25 ? -4 : suitA(V.v, Math.max(v0, V.v), d + 0.4, 0, 0.35, 0.7, V.acc, RECUL)); }
@@ -1203,7 +1205,7 @@
       V.bloque = V.v < 0.3 && !V.range && !(V.laisse > 0) && !(V.choc > 0) ? V.bloque + (V.feu || V.v < -0.5 || V.pose > 0 && V.garde < 3 ? 0 : dt) : 0;
       if (V.lead && V.lead.joueur && V.v < 0.5 && V.gap < 9 && V.bloque > 5 && T - V.honk > 25 && !V.velo && !(J.noeud >= 0 && J.dist < 18)) { V.honk = T; V.klaxon = 0.5; dis('gene', V); }
       /* nez à nez avec le joueur, ou nez contre sa portière au coin d’une rue où il voudrait entrer : c’est l’autre qui recule, même s’il attendait son tour devant un passage étroit */
-      if (contreJoueur(V) && (!V.feu || V.motif === 'etroit') && V.v < 0.2 && (Math.abs(J.v) < 0.7 || J.surPlace > 4) && dj < 14 + V.long / 2) { V.nez += V.face && V.face.joueur ? dt : dt / 2; if (V.nez > 2.5 && V.recule <= 0 && marcheArriereLibre(V)) { V.recule = 5; V.nez = 0; V.dep = null; V.loin = 5; if (V.face && V.face.joueur) V.poliJ = T + 13; } } else V.nez = Math.max(0, V.nez - dt);
+      if (contreJoueur(V) && (!V.feu || V.motif === 'etroit') && V.v < 0.2 && (Math.abs(J.v) < 0.7 || J.surPlace > 4) && dj < 14 + V.long / 2) { V.nez += V.face && V.face.joueur ? dt : dt / 2; if (V.nez > 2.5 && V.recule <= 0 && marcheArriereLibre(V)) { V.recule = V.face && V.face.joueur ? 3.6 : 5; V.nez = 0; V.dep = null; V.loin = 5; if (V.face && V.face.joueur) V.poliJ = T + 13; } } else V.nez = Math.max(0, V.nez - dt);
       if (V.loin && !(J.surPlace > 2)) V.loin = 0;                 // après avoir reculé pour lui, on l’attend de plus loin, tant qu’il n’a pas bougé
       else if (V.lead && V.lead.joueur && J.arret > 1.5 && V.gap > 7 && !(J.noeud >= 0 && J.dist < 14)) V.loin = Math.max(V.loin, 4);       // il est arrêté là : on garde de quoi le contourner
       /* derrière un véhicule arrêté : trop près pour déboîter, ou resté de travers après avoir renoncé ; on recule dans sa voie */
@@ -1562,11 +1564,11 @@
       return n;
     }
     /* qui est devant le joueur ? son couloir : d’abord là où il va vraiment (cap tournant constant), puis la route, au même endroit de la voie */
-    var DEV = { distance: 0, vitesse: 0, genre: 'auto', id: 0, bord: 9 }, mK = 0, eK = 0, KX = new Float64Array(64), KZ = new Float64Array(64), KTX = new Float64Array(64), KTZ = new Float64Array(64), KY = new Float64Array(64), nk = 0, sK = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
+    var DEV = { distance: 0, vitesse: 0, genre: 'auto', id: 0, bord: 9 }, mK = 0, eK = 0, KX = new Float64Array(64), KZ = new Float64Array(64), KTX = new Float64Array(64), KTZ = new Float64Array(64), KY = new Float64Array(64), nk = 0, nT = 0, rE = 0, sK = { x: 0, y: 0, z: 0, tx: 0, tz: 0 };
     function couloirJoueur(portee, suite) {                        // suite : combien de secondes de cap tournant avant de suivre la route
       var V = Math.abs(J.v), k, n1, t, f, j, s, code = J.code, A, e, n = Math.min(63, Math.ceil(portee / 1.5)), dx, dz, h = Math.sin(J.courbe * 1.5), q, tour, L, c = Math.cos(J.courbe * 1.5), x = J.x, z = J.z, f1 = J.fx, f2 = J.fz;
       nk = eK = 0;
-      n1 = Math.min(n, Math.ceil(Math.max(V * suite, 5 * suite) / 1.5));
+      n1 = nT = Math.min(n, Math.ceil(Math.max(V * suite, 5 * suite) / 1.5));
       for (k = 0; k <= n1; k++) { t = V > 0.5 ? k * 1.5 / V : 0; f = Math.min(t / DTJ, NJ - 1.001); j = f | 0; f -= j; if (V > 0.5) { KX[k] = JX[j] + (JX[j + 1] - JX[j]) * f; KZ[k] = JZ[j] + (JZ[j + 1] - JZ[j]) * f; } else { KX[k] = x; KZ[k] = z; x += f1 * 1.5; z += f2 * 1.5; q = f1 * c - f2 * h; f2 = f1 * h + f2 * c; f1 = q; } KY[k] = J.y; nk++; }      // à l’arrêt, là où pointent ses roues : dans une épingle, celui qui monte n’est pas devant lui
       if (code >= 0 && J.droit > 0.86 && !J.off) {
         A = code < G.T.length * 2 ? G.arcDe(code) : null; s = (code & 1) ? A.long - J.s.u : J.s.u; s += nk * 1.5; G.pose(A, s - nk * 1.5, sK); e = eK = (J.z - sK.z) * sK.tx - (J.x - sK.x) * sK.tz;        // son écart au milieu de la voie
@@ -1588,8 +1590,26 @@
       if (m > 25 || Math.abs(y - KY[kk]) > 3) return -1;
       a = (x - KX[kk]) * KTX[kk] + (z - KZ[kk]) * KTZ[kk]; b = Math.abs((z - KZ[kk]) * KTX[kk] - (x - KX[kk]) * KTZ[kk]);
       if (b > demi) return -1;
-      a += kk * 1.5 - J.long / 2 - long; rK = kk; mK = demi - b;
+      a += kk * 1.5 - J.long / 2 - long; rK = kk; rE = b; mK = demi - b;
       return a < -J.long * 0.8 || a < 0 && mK < (flanc || 0) ? -1 : Math.max(0, a);
+    }
+    /* Ceux qui arrivent en face roulent de leur côté : on les croise, on ne s’arrête pas pour eux. Ils ne comptent que si l’on va vraiment se toucher, lui en avançant de son
+       pas et nous du nôtre, dans les 1,25 s qui viennent, et pas seulement le temps d’une image où les roues sont tournées vers eux */
+    function croise(V, a) {
+      var t, q, f = V.long / 2 - V.large / 2, m = 9;
+      if (!V.velo && a <= 14 && V.face && V.face.joueur && (V.v < 1.5 || Math.abs(J.v) < 1.5)) return false;                  // l’un des deux arrêté, l’autre au milieu : un vrai obstacle, l’aide s’arrête et l’autre recule
+      for (t = 0; t < 1.25 && m > 0; t += 0.1) for (q = -1; q <= 1; q++) m = Math.min(m, ecartJinter(V.x + V.fx * (q * f + V.v * t), V.z + V.fz * (q * f + V.v * t), t) - V.large / 2);
+      if (V.velo && rK > nT && rE < (V.large + J.large) / 2 && a < (Math.abs(J.v) + V.v) * 2.4) m = 0;     // plus loin, il est en plein sur notre ligne, le long de la route : on roule de son côté
+      if (m > 0) return true;
+      if (T - V.viseA > 0.3) V.viseDe = T; V.viseA = T;                                             // 0,3 s : même à cinq images par seconde
+      return T - V.viseDe < 0.15 || !V.velo && a > 14;                                              // une auto, encore loin, va se ranger
+    }
+    /* La rue est trop étroite pour deux, et il vient de décider de s’arrêter pour nous : voilà où il sera arrêté. Sans cela, l’aide attendait qu’il ne bouge plus, à quinze mètres :
+       trop tard pour qui tient les gaz. Là où l’on peut se croiser, il ne compte jamais de si loin */
+    function barre(V, a) {
+      if (V.velo || T - V.cedeJ > 1.2 || mK < 0.25) return -1;
+      a = Math.max(0, a - V.v * V.v / 14); if (a > Math.max(14, J.v * J.v / 9)) return -1;
+      sur(V, V.S - V.long / 2, o1); sur(V, V.S + V.long / 2, o2); return Math.min(o1.md + o1.mg, o2.md + o2.mg) < V.large + J.large + 0.8 ? a : -1;
     }
     function devant(v, portee) {
       var k, V, p, m = 1e9, a, q, f, cs, t, court = false, w;
@@ -1602,7 +1622,7 @@
           f = q * (V.long / 2 - V.large / 2); a = vise2(V.x + V.fx * f, V.z + V.fz * f, V.y, (V.large + J.large) / 2 + (V.velo ? 0.45 : 0.08), V.large / 2, V.velo ? 0.35 : 0.12);      // celui qui est contre la portière n’est pas devant : il attend que l’on parte, on ne va pas l’attendre aussi
           if (a >= 0) { w = Math.max(w, mK); if (DEV.id === V.id && m < 1e9) DEV.bord = w; }
           if (a < 0 || a >= m || a > portee) continue;
-          cs = V.fx * KTX[rK] + V.fz * KTZ[rK]; if (cs < -0.3 && !V.velo && (a > 14 || Math.abs(J.v) < 2 && V.v < 2 && mK < Math.min(-eK, 0.15 * a))) continue;       // en face et encore loin : il va se ranger ; ou presque arrêtés tous deux, et le joueur a la place de revenir dans sa voie
+          cs = V.fx * KTX[rK] + V.fz * KTZ[rK]; if (cs < -0.3 && (t = barre(V, a)) >= 0) a = Math.min(a, t); else if (cs < -0.3 && (!V.velo && Math.abs(J.v) < 2 && V.v < 2 && mK < Math.min(-eK, 0.15 * a) || (V.velo || V.v > 0.3 ? croise(V, a) : a > Math.max(14, J.v * J.v / 14)))) continue;      // en face : presque arrêtés tous deux, et le joueur a la place de revenir dans sa voie ; ou bien on se croise. Une auto arrêtée nez à nez, ou qui recule devant nous : un obstacle comme un autre
           m = a; DEV.distance = a; DEV.vitesse = Math.max(0, V.v * cs); DEV.genre = V.velo ? 'cycliste' : 'auto'; DEV.id = V.id; DEV.bord = w;
         }
       }

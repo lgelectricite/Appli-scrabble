@@ -215,7 +215,7 @@ s.pause(bool) ; s.detruire()
 GG.sim.vol.AVIONS[id] = { nom, type, masse, envergure, surface, … , vitesses:{vs0, vs1, vr, vref, vne, croisiere} (m/s) , … }
 var a = GG.sim.vol.creer(id, {x,y,z,cap,vitesse,pente,auSol,moteur:true,gaz,volets,train, assistance:'assiste'|'realiste', graine})
 GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), stable de 5 à 120 images/s
-   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs}
+   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds (voir § 6)}
    milieu = { sol(x,z) → comme monde.sol, vent(x,y,z,t,sortie) }
 ```
 État lisible `a` : `x,y,z`, `q`, `v:{x,y,z}`, `w:{x,y,z}` (rad/s, repère corps), `vi` (vitesse indiquée m/s), `vv` (vraie), `vz`,
@@ -235,7 +235,7 @@ complet avec instruments **qui marchent** (vitesse, horizon, altitude, vario, ca
 
 ### 4.9 `GG.sim.avionJeu` (js/sim/avion-jeu.js)
 ```
-GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo}), reglages, donnees, surFin }) 
+GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depart, heure, meteo, froid?, incassable?}), reglages, donnees, surFin }) 
    surFin({ issue:'gagne'|'perdu'|'quitte', etoiles:[bool,bool,bool], score, temps, realiste, details:[{txt, valeur, ok}] })
 ```
 
@@ -253,6 +253,22 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 - **Assisté** (par défaut) : le manche commande une inclinaison (jusqu’à 55°) et une pente ; à plat quand on lâche ; palonnier
   automatique ; protection de décrochage et de vitesse ; volets/train rappelés. Un enfant de 8 ans doit réussir le premier vol.
 - **Réaliste** : commandes directes, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+  - *Au roulage*, l’avion de ligne va droit tout seul : palonnier lâché, l’équipage tient des pieds la ligne où il roule, quel que soit le vent de travers
+    (`tenirLigne`, avion-vol.js ; demande du joueur du 24/12/2026). Le pied du joueur s’ajoute à celui qui tient le vent, donc un coup de palonnier donne le même
+    virage par tous les vents. Une panne d’un seul côté (moteur, pneu, jambe) tire toujours, et l’hélice des petits avions aussi. Le pilote automatique a ses
+    propres pieds : il envoie `pieds: false`. Posé en crabe, l’avion remet son nez dans l’axe et revient sur la ligne où ses roues ont touché (la piste sert de
+    direction si elle est à moins de 11°, 4° en dessous de 110 km/h) ; en marche arrière, rien n’est tenu. Pendant une mise en route au sol, le régime de chaque réacteur
+    est celui de `GG.sim.systemes` (`effets.moteurs[i].depart`) : dès que tous sont « en marche », des gaz mis aussitôt poussent partout en même temps.
+  - *Rupture en vol* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
+    pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
+    ne se pose pas). Le sol, lui, casse toujours.
+  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul. En réaliste, une alarme
+    prévient et, douze kilomètres plus loin, la carte s’arrête : en mission c’est un échec ; en vol libre la carte propose « Faire demi-tour » (`P.peutRevenir()`,
+    `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse sous la limite, gaz, volets,
+    train, pilote automatique, carburant, pannes, chronomètre) ; seul le fumigène est éteint. Sous cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone
+    coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`). En inclinant, le neutre se prend quand le rideau se lève.
+    Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
+    seconde, faisait tomber la page (version 68).
 Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 
 ## 7. Les missions de Ciel d’Azur

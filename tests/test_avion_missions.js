@@ -90,6 +90,72 @@ if (!ids.length) {
     check(avion + ' : prévenu, puis ramené par le copilote', vus.includes('zone:bord') && vus.includes('demi-tour') && dedans > 0 && dep < 8000 && P.phase === 'vol', 'sorti de ' + Math.round(dep) + ' m, rentré en ' + Math.round(dedans) + ' s');
   });
 
+  /* en réaliste, personne ne ramène l’avion : douze kilomètres plus loin, la carte s’arrête. En vol libre, on peut faire demi-tour et continuer.
+     Le Mistral sort bas, dans une vallée, et la montagne qu’il retrouve monte plus haut que lui : on le rend au-dessus */
+  [['cigale', { x: -40400, y: 900, z: 4000, cap: 262, vitesse: 50, train: true }], ['comete', { x: -40300, y: 2500, z: 6000, cap: 262, vitesse: 150 }], ['zenith', { x: 9000, y: 7000, z: 32200, cap: 180, vitesse: 150 }], ['mistral', { x: -18302, y: 1150, z: -32300, cap: 0, vitesse: 90 }]].forEach(([avion, d]) => {
+    const neutre = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] };
+    const P = partie({ libre: true, id: 'libre', avion, heure: 12, meteo: { vent: { de: 120, force: 3, rafales: 1 } }, depart: { piste: 'nice-04r' }, incassable: false }, 'realiste'), vus = [], passages = P.passages.length;
+    GG.sim.vol.replacer(P.a, Object.assign({ pente: 0, gaz: 0.6, volets: 0, train: false, carburant: P.a.carburant * 0.41, assistance: 'realiste' }, d)); P.enVol = 1; P.c.train = !!d.train;
+    if (avion === 'comete') P.systemes.panne('extinction', { moteur: 2 });
+    let t = 0; for (; t < 90 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, neutre); vus.push(...vide(P)); }
+    const a = P.a, avant = { y: a.y, v: a.vi, q: a.carburant, temps: P.temps, reprises: P.stat.reprises, gaz: P.c.gaz, volets: a.volets, train: a.train > 0.5, marche: P.systemes ? P.systemes.etat.moteurs.map(m => m.marche).join() : '' }, peut = P.peutRevenir();
+    /* la carte reste une minute à l’écran : l’avion s’en va tout seul, et peut même tomber */
+    for (let i = 0; i < 60 * 30; i++) { P.pas(1 / 30, Object.assign({}, neutre, { tangage: -0.6 })); vus.push(...vide(P)); }
+    const fois = vus.filter(e => e === 'perdu').length, ok = P.revenir(), dit = P.evenements.map(e => e.t + (e.retour ? ':retour' : '') + (e.reprise ? ':reprise' : '')).join(' '), dedans = Math.max(Math.abs(a.x) - 28672, Math.abs(a.z) - 20480), sol = monde.hauteur(a.x, a.z), route = Math.abs(((Math.atan2(-a.x, a.z) * 180 / Math.PI - a.cap + 540) % 360) - 180);
+    check(avion + ' en réaliste : sorti de la région, il peut faire demi-tour, et l’avion est tel qu’il était en sortant', vus.includes('zone:dehors') && fois === 1 && peut && ok && P.phase === 'vol' && !P.cause && !a.casse && !P.peutRevenir() && !P.revenir() &&
+      dedans < -2900 && route < 2 && a.y >= avant.y - 1 && a.y > sol + 400 && Math.abs(a.vi - avant.v) < 12 && Math.abs(a.carburant - avant.q) < 5 && P.temps === avant.temps && P.stat.reprises === avant.reprises && P.passages.length === passages && (!P.systemes || P.systemes.etat.moteurs.map(m => m.marche).join() === avant.marche),
+      JSON.stringify({ fois, dedans: Math.round(dedans), y: Math.round(a.y), avant: Math.round(avant.y), sol: Math.round(sol), route: +route.toFixed(1), v: +(a.vi - avant.v).toFixed(1), q: +(a.carburant - avant.q).toFixed(1), moteurs: avant.marche, reprises: P.stat.reprises, passages: P.passages.length }));
+    check('… ses gaz, ses volets et son train aussi, et ce n’est pas une « reprise au dernier passage »', Math.abs(P.c.gaz - avant.gaz) < 0.01 && Math.abs(a.volets - avant.volets) < 0.02 && a.train > 0.5 === avant.train && dit === 'reprise:retour etape:reprise', JSON.stringify({ gaz: [avant.gaz, P.c.gaz], volets: [avant.volets, a.volets], train: [avant.train, a.train > 0.5], dit }));
+    let loin = -1e9, al = []; for (t = 0; t < 45 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, neutre); al.push(...vide(P)); loin = Math.max(loin, Math.abs(a.x) - 28672, Math.abs(a.z) - 20480); }
+    check('… et le vol continue, sans qu’on lui redise qu’il s’en va', P.phase === 'vol' && loin < 0 && !al.includes('zone:dehors') && !al.includes('perdu'), Math.round(loin) + ' m ' + al.join(' '));
+  });
+  {
+    const P = partie(TOUTES[0], 'realiste');
+    GG.sim.vol.replacer(P.a, { x: P.limites.x0 - 11900, y: 1500, z: 0, cap: 270, vitesse: 55, pente: 0, gaz: 0.6, assistance: 'realiste' }); P.enVol = 1;
+    for (let t = 0; t < 60 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 0.7, freins: 0, actions: [] }); vide(P); }
+    check('en mission, sortir de la région reste un échec : pas de demi-tour offert', P.phase === 'fini' && P.cause === 'Vous avez quitté la région' && !P.peutRevenir() && !P.revenir() && P.phase === 'fini', P.phase + ' ' + P.cause);
+  }
+
+  /* ce que la carte promet : « L’avion va très bien […] Faites demi-tour : le vol continue. » */
+  {
+    const neutre = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] }, k = q => Object.assign({}, neutre, q), V = GG.sim.vol;
+    const libre = (avion, assistance) => partie({ libre: true, id: 'libre', avion, heure: 12, meteo: { vent: { de: 120, force: 3, rafales: 1 } }, depart: { piste: 'nice-04r' }, incassable: false }, assistance || 'realiste');
+    /* l’avion, quatre cents mètres avant la carte ; puis jusqu’à elle */
+    const bord = (avion, d, assistance) => { const P = libre(avion, assistance), q = Object.assign({ x: P.limites.x0 - 11600, y: 2500, z: 6000, cap: 262, vitesse: 150, pente: 0, gaz: 0.6, volets: 0, train: false, assistance: P.a.assistance }, d); V.replacer(P.a, q); P.enVol = 1; P.c.train = q.train; P.c.volets = q.volets; P.c.gaz = q.gaz; return P; };
+    const avance = (P, s, c) => { for (let i = 0; i < s * 30; i++) P.pas(1 / 30, c || neutre); return P; }, sors = (P, c) => { for (let i = 0; i < 3600 && P.phase === 'vol'; i++) P.pas(1 / 30, c || neutre); return P; };
+    const dos = [['cigale', 1200, 52], ['mistral', 1800, 80], ['pelican', 1500, 70], ['comete', 2400, 130], ['zenith', 3000, 150]].map(([avion, y, vitesse]) => {
+      const P = bord(avion, { x: -28172, y, vitesse, train: avion === 'cigale' || avion === 'mistral' }, 'assiste'); let t = 0, m = 0;
+      for (; t < 120 && !P.demiTour; t += 1 / 30) P.pas(1 / 30, neutre); avance(P, 1.5); const lui = P.demiTour; P.assister(false);
+      for (t = 0; t < 25 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, neutre); m = Math.max(m, Math.abs(P.a.roulis)); }
+      return { avion, lui, encore: P.demiTour, roulis: Math.round(m), phase: P.phase };
+    });
+    check('« Réaliste » choisi pendant que le copilote fait demi-tour : il lâche le manche, et aucun des cinq avions ne part sur le dos', dos.every(q => q.lui && !q.encore && q.roulis < 70 && q.phase === 'vol'), JSON.stringify(dos));
+    let P = sors(bord('comete')); P.assister(true); P.revenir(); avance(P, 12, k({ roulis: 1 }));
+    check('« Assisté » choisi pendant que la carte arrive : l’avion rendu l’est pour de bon', P.assiste && P.a.assistance === 'assiste' && Math.abs(P.a.roulis) < 60, P.a.assistance + ', roulis ' + Math.round(P.a.roulis) + '°');
+    P = sors(bord('comete')); const garde = P.emporter(), Q = libre('comete'), repart = !!garde && Q.retrouver(garde);
+    check('l’image se coupe pendant que la carte est là : le vol est gardé, et repart de dedans', repart && Q.phase === 'vol' && !Q.a.auSol && Q.a.x > Q.limites.x0 + 2900 && Math.abs(Q.a.y - P.retour.op.y) < 1, garde ? Math.round(Q.a.x) + ' ' + Math.round(Q.a.y) : 'rien d’emporté');
+    P = sors(bord('zenith', { y: 1500, vitesse: 200, gaz: 1 }), k({ gaz: 1 })); const vite = P.a.survitesse, al = P.alarme; avance(P, 20, k({ gaz: 1 }));
+    check('sous la carte, aucune alarme ne reste donnée', P.phase === 'fini' && vite > 0.05 && al === null && P.alarme === null && P.conseil === null, 'survitesse ' + vite.toFixed(2) + ', ' + al + ' puis ' + P.alarme);
+    const sig = V.densite(2500) / 1.225; P = sors(bord('comete', { vitesse: 1.13 * V.vitesseLimite(V.AVIONS.comete, sig) / Math.sqrt(sig), gaz: 1 }), k({ gaz: 1 })); const trop = P.a.vi / P.a.vmax; P.revenir(); const rendu = P.a.vi / P.a.vmax; avance(P, 20, k({ gaz: 1 }));
+    check('sorti au-delà de la vitesse limite : rendu en dessous, il ne casse pas cinq secondes plus tard', trop > 1.08 && rendu < 0.97 && rendu > 0.9 && P.phase === 'vol', trop.toFixed(2) + ' fois la limite, rendu à ' + rendu.toFixed(2) + ' ; ' + (P.cause || P.phase));
+    P = sors(bord('comete', { vitesse: 88, volets: 0.5, train: true })); const sortis = [P.a.volets, P.a.train]; P.revenir();
+    check('volets et train sortis : rendus sortis', P.phase === 'vol' && sortis[0] > 0.3 && Math.abs(P.a.volets - sortis[0]) < 0.03 && P.a.train === 1 && P.c.train === true, JSON.stringify([sortis, P.a.volets, P.a.train]));
+    P.evenements.length = 0; avance(P, 2); const l = P.emporter(); P.evenements.length = 0; P.reprendre(l.length - 1); const dernier = P.evenements.filter(e => e.t === 'reprise')[0];
+    check('… et la reprise suivante, au dernier passage, le dit de nouveau', !!dernier && !dernier.retour, JSON.stringify(dernier));
+    P = bord('mistral', { vitesse: 95, train: true }); P.pas(1 / 30, k({ actions: ['action'] })); const fumait = P.fumee; sors(P).revenir();
+    check('fumigène allumé en sortant : éteint au retour, comme son dessin', fumait === true && P.fumee === false, fumait + ' puis ' + P.fumee);
+    P = bord('comete'); P.pilote.engager(true, P.a); P.pilote.mode({ cap: 262, altitude: 2500, vitesse: 150 }); sors(P); const tenait = P.pilote.etat.engage; P.revenir(); avance(P, 40);
+    const vers = Math.abs(((Math.atan2(-P.a.x, P.a.z) * 180 / Math.PI - P.a.cap + 540) % 360) - 180);
+    check('pilote automatique engagé en sortant : il l’est encore, et ramène l’avion', tenait && P.phase === 'vol' && P.pilote.etat.engage && vers < 5 && Math.abs(P.a.y - 2500) < 60, JSON.stringify({ avant: tenait, engage: P.pilote.etat.engage, vers: +vers.toFixed(1), y: Math.round(P.a.y) }));
+
+    P = libre('comete'); let roule = 0; for (let i = 0; i < 40 * 30; i++) { P.pas(1 / 30, k({ gaz: 1 })); if (P.a.vsol > 1.5 || !P.a.auSol) roule += 1 / 30; }
+    check('vol libre parti de la piste : le chronomètre tourne, et le carnet compte ce vol', roule > 25 && Math.abs(P.temps - roule) < 1 && P.resultat().temps === P.temps, Math.round(P.temps) + ' s comptées sur ' + Math.round(roule));
+    P = bord('cigale', { x: 3000, y: 500, z: 9000, cap: 90, vitesse: 52, train: true }, 'assiste'); let lache = 0; for (let i = 0; i < 120 * 30; i++) { P.pas(1 / 30, k({ actions: i % 90 ? [] : ['action'] })); lache += P.evenements.filter(e => e.t === 'largage').length; P.evenements.length = 0; }
+    check('vol libre : un colis posé quitte la liste, elle ne grandit pas toute la journée', lache > 25 && P.colis.length < lache - 5 && P.colis.every(q => !q.fini), lache + ' lâchés, ' + P.colis.length + ' encore en l’air');
+    const sonne = tangage => { const P = bord('comete', { x: 6000, y: 2400, z: 10000, cap: 90, vitesse: 116, gaz: 0.45 }); let n = 0; for (let i = 0; i < 6 * 30; i++) { P.pas(1 / 30, k({ gaz: 0.45, tangage: i > 30 ? tangage : 0 })); if (P.alarme === 'decrochage') n++; } return n; }, pousse = sonne(-1), tire = sonne(1);
+    check('réaliste, manche à fond : l’alarme de décrochage sonne quand on tire, pas quand on pousse (elle dirait de pousser encore)', tire > 0 && pousse === 0, tire + ' et ' + pousse + ' pas sur 180');
+  }
+
   console.log('--- Accident pendant une panne, et reprise ---');
   {
     const m = mission('feu-moteur'), P = partie(m, 'assiste'), pil = Pilote(P, monde, {});
@@ -179,6 +245,34 @@ if (!ids.length) {
     for (let i = 0; i < 25 * 30; i++) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, actions: [] }); vide(P); }
     check(avion + ' : puis il roule et accélère', P.a.vsol > 20, Math.round(P.a.vsol * 3.6) + ' km/h');
   });
+  /* réaliste, gaz à fond à l’instant même où le dernier réacteur est en marche : les moteurs poussent ensemble, l’avion reste sur l’axe */
+  ['comete', 'zenith'].forEach(avion => {
+    const P = partie(libre(avion, { froid: true, depart: { piste: 'nice-04r', sens: '04R' }, meteo: { vent: { de: 110, force: 4, rafales: 1 } } }), 'realiste'), k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] };
+    const x = P.a.x, z = P.a.z, c = P.a.cap * Math.PI / 180; let t = 0, saut = 0, r = P.a.regime, pire = 0, cap = 0;
+    for (; t < 120 && P.moteursEteints(); t += 1 / 60) {
+      P.pas(1 / 60, k); vide(P); const q = P.systemes.suivante(); if (q && Math.floor(t) % 2 === 0) P.systemes.commande(q.cle, q.valeur);
+      saut = Math.max(saut, Math.abs(P.a.regime - r)); r = P.a.regime;
+    }
+    k.gaz = 1;
+    for (t = 0; t < 60 && P.a.auSol && P.a.vi < P.fiche.vitesses.vr; t += 1 / 60) { P.pas(1 / 60, k); vide(P); pire = Math.max(pire, Math.abs((P.a.x - x) * Math.cos(c) + (P.a.z - z) * Math.sin(c))); cap = Math.max(cap, Math.abs(((P.a.cap - c * 180 / Math.PI) % 360 + 540) % 360 - 180)); }
+    check(avion + ', moteurs éteints puis gaz à fond aussitôt : tout droit jusqu’à la rotation', !P.moteursEteints() && P.a.vi >= P.fiche.vitesses.vr && pire < 2 && cap < 1.5, 'écart ' + pire.toFixed(2) + ' m, cap ' + cap.toFixed(2) + '°');
+    check(avion + ' : le régime monte sans marche pendant la mise en route (le son le suit)', saut < 0.02 && r > 0.2, 'plus grand saut ' + saut.toFixed(3) + ', ralenti ' + r.toFixed(2));
+  });
+  /* réaliste, vent de travers, posé à la main en crabe sans jamais toucher au palonnier : le nez revient dans l’axe, l’avion reste sur la piste */
+  {
+    const p = donnees.monde.pistes.find(q => q.id === 'nice-04r'), L = Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), ux = (p.b.x - p.a.x) / L, uz = (p.b.z - p.a.z) / L, D = 180 / Math.PI, cap = Math.atan2(ux, -uz) * D, tour = d => ((d % 360) + 540) % 360 - 180, borne = (v, a, b) => Math.max(a, Math.min(b, v));
+    [['comete', 120], ['comete', 300], ['zenith', 120], ['zenith', 300]].forEach(([avion, de]) => {
+      const vr = GG.sim.vol.AVIONS[avion].vitesses.vref, P = partie(libre(avion, { depart: { x: p.a.x - ux * 700, y: p.a.y + 52, z: p.a.z - uz * 700, cap, vitesse: vr, pente: -3, gaz: 0.35, volets: 1, train: true }, meteo: { vent: { de, force: 5, rafales: 1.6 } } }), 'realiste');
+      let t = 0, pose = null, pire = 0, nez = 0, e = 0;
+      for (; t < 90 && P.phase === 'vol' && (pose === null || P.a.vsol > 10); t += 1 / 60) {
+        const a = P.a, k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] }, route = tour(Math.atan2(a.v.x, -a.v.z) * D - cap); e = (a.z - p.a.z) * ux - (a.x - p.a.x) * uz;
+        if (!a.auSol && pose === null) { k.tangage = borne(((a.hauteur > 9 ? -3 : -0.6) - a.pente) * 0.12, -0.4, 0.5); k.roulis = borne((borne(-e * 0.5 - route * 3, -12, 12) - a.roulis) * 0.06, -0.6, 0.6); k.gaz = a.hauteur > 8 ? borne(0.35 + (vr - a.vi) * 0.05, 0, 1) : 0; }
+        else { if (pose === null) { pose = e; nez = tour(a.cap - cap); } k.roulis = borne(-a.roulis * 0.1, -0.5, 0.5); k.freins = 0.5; pire = Math.max(pire, Math.abs(e)); }
+        P.pas(1 / 60, k); vide(P);
+      }
+      check(avion + ', vent ' + de + ', posé en crabe sans palonnier : il reste sur la piste et revient sur sa ligne', pose !== null && P.phase === 'vol' && Math.abs(nez) > 6 && pire < 24 && Math.abs(e - pose) < 2, 'nez ' + nez.toFixed(1) + '°, au plus à ' + pire.toFixed(1) + ' m de l’axe, touché à ' + (pose === null ? '—' : pose.toFixed(1)) + ', arrêté à ' + e.toFixed(1) + (P.cause ? ' ; ' + P.cause : ''));
+    });
+  }
 
   console.log('--- Les leviers du tableau ---');
   {

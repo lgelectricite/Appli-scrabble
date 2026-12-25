@@ -205,7 +205,7 @@ async function miseEnPage([main, gaucher]) {
   check('réaliste : palonnier sous le pouce gauche, sous « Centrer », sans toucher les cadrans', q.a[0] >= 0 && q.a[1] < q.v[0] && q.c[2] <= q.a[2] && q.v[1] < q.g, q);
   await o.image('4-vol-realiste');
   await o.main({ parle: false });
-  await p.waitForFunction(() => !GG.sim.test.jeu().R.inclinaison, null, { timeout: 40000 }).catch(() => {});
+  await p.waitForFunction(() => !GG.sim.test.jeu().R.inclinaison && /doigt/.test(document.querySelector('.av-toasts').textContent), null, { timeout: 40000, polling: 50 }).catch(() => {});          /* le message vient une image après, et s’en va tout seul */
   check('capteur muet : le manche tactile revient tout seul, avec un message', await o.vu('.sim-manche-point') && !(await o.vu('[data-id="centrer"]')) && /doigt/.test(await p.evaluate(() => document.querySelector('.av-toasts').textContent)), await p.evaluate(() => document.querySelector('.av-toasts').textContent));
   await o.image('5-capteur-muet');
   check('… sans changer le choix gardé du joueur', (await o.garde()).commande === 'auto', await o.garde());

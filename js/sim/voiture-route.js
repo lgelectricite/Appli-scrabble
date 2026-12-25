@@ -10,7 +10,7 @@
  *   r.troncon(t) ; r.noeud(n) ; r.carrefour(n) ; r.voie(t, sens, rang, u) ; r.sorties(noeud, code)
  *   r.vivant(code) → la route continue toujours par là, sans demi-tour sur place ; r.fermees() → les rues fermées [{ t, u, x, y, z }]
  *   r.itineraire(id, uDebut, uFin, sens) | r.chemin(de, vers, {classes, eviter, par:[lieux à traverser]}) → P
- *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort, frein), annonce(q), doux? (part de l’adhérence, posée par une mission délicate) }
+ *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort, frein, volant), annonce(q), doux? (part de l’adhérence, posée par une mission délicate) }
  *       k = mémoire de l’appelant ; après une remise sur la route, k = { vers: q } : un parcours peut passer deux fois au même endroit
  *   r.lieu(id) ; r.secteurs(x, z, rayon, liste) ; r.stats() ; r.brut (tableaux décodés, pour dessiner)
  *
@@ -1663,12 +1663,23 @@
         }
         return l;
       })();
+      /* deux virages qui s’opposent à moins de quatre mètres l’un de l’autre (un carrefour en baïonnette) : le temps de retourner le volant, la voiture est déjà sur le trottoir d’en face.
+         Vitesse au carré à ne pas dépasser là ; 0 : rien */
+      var VB = new Float32Array(np);
+      (function () {
+        var j, g, m, s2;
+        for (j = 0; j < np - 1; j++) for (g = j + 1; g < np && Q[g] - Q[j] <= 4; g++) {
+          s2 = Math.abs(KV[j]) + Math.abs(KV[g]); if (KV[j] * KV[g] >= 0 || s2 < 0.15) continue;
+          for (m = j; m <= g; m++) if (!VB[m] || VB[m] > 4 / s2) VB[m] = 4 / s2;
+        }
+      })();
       function limite(q) { var j = der = rang(borne(q, 0, long), der); while (j < np - 1 && QT[j] < 0) j++; return (QT[j] < 0 ? 30 : R.vm[QT[j]]) / 3.6; }
-      function conseil(q, adherence, confort, frein) {
+      function conseil(q, adherence, confort, frein, volant) {        // volant : on compte aussi le temps de le retourner d’un virage à l’autre
         var j = rang(borne(q, 0, long), der), fin = q + 200, f2 = 2 * (frein || 3.5), a2 = G * (adherence === undefined ? 1 : adherence) * (confort === undefined ? 0.4 : confort), m = 1e9, v, c2, e;
         der = j;
         for (; j < np && Q[j] <= fin; j++) {
           c2 = KL[j];
+          if (volant && VB[j] && a2 > VB[j] * c2) c2 = a2 / VB[j];
           if (c2 < 0.0008) continue;
           e = Q[j] - q; if (e < 0) e = 0;
           v = a2 / c2 + f2 * e;

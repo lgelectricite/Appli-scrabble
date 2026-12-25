@@ -480,6 +480,7 @@
       e.enPause = true;
       e.chargement(false);
       if (panneauPause) { panneauPause.fermer(); panneauPause = null; }
+      [].forEach.call(el.querySelectorAll('.sim-panneau'), function (q) { q.parentNode.removeChild(q); }); // la pause ou la carte du jeu : ses boutons ne mènent plus nulle part
       poseTemoin(null);
       e.panneau({ titre: titre, texte: texte, boutons: (plus ? [plus] : []).concat([{ texte: 'Revenir au menu', genre: plus ? '' : 'jeu', action: function (p) { p.fermer(); quitter(cause); } }]) });
     }
@@ -586,7 +587,7 @@
     e.gravite = function (x, y) { if (ori && ori.gravite(x, y, horloge())) mesure(); };
     e.boucle = function (f) {
       fn = f;
-      attente = false;
+      attente = false; opts.surAnnuler = null;
       if (document.hidden) { pause(true, 'cache'); return; }
       relance();
     };
@@ -659,6 +660,7 @@
       root.scrollTo(defil.x, defil.y);
       try { if (avantFocus && avantFocus.focus && avantFocus !== document.body) avantFocus.focus({ preventScroll: true }); } catch (x5) {}
       if (courant === e) courant = null;
+      opts = {}; // plus rien à appeler : ces fonctions tiendraient en mémoire toute la partie, et celle d'avant avec elle
       musique(document.body.getAttribute('data-jeu') || 'accueil');
     };
 
