@@ -94,7 +94,7 @@ node tests/test_quad_sol.js         # 40 s   le sol sous les roues : fenêtre fi
 node tests/test_quad_physique.js    # 60 s   conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
 node tests/test_quad_missions.js    # 10 s   textes, lieux et règles des missions ; « tout » les fait jouer par un conducteur simulé (2 min sur quatre cœurs)
 node tests/test_quad_ensemble.js    # 40 s   « Rouler ensemble » : jusqu’à six téléphones sur un réseau imité (retards, coupures, veille), contacts et câbles ; avec « ws », un vrai relais local en plus
-node tests/test_quad_jeu.js         # 90 s   les sorties libres : chaque franchissement se franchit pour de bon, au conducteur simulé
+node tests/test_quad_jeu.js         # 90 s   les sorties libres : chaque franchissement se franchit pour de bon, au conducteur simulé ; à plusieurs, les six places de chaque départ, et « Rejoindre »
 ```
 
 Une partie tourne en CI à chaque push (`.github/workflows/tests.yml`), et les
@@ -168,8 +168,9 @@ node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement 
 node tests/browser/test_quad.js [menu|partie|tour|reseau|versions|finesse|avion|ensemble]      # du menu au bilan, à neuf formats de téléphone ; réseau coupé, mise à jour, haute finesse, mode avion ; « Rouler ensemble » à six, par le relais local (« ws », comme test_v2_reseau.js)
 node tests/browser/test_quad_messages.js   # les mains (pédales, clavier, manette) et les messages courts : chaque bouton martelé dans chaque vue, une seule ligne, en haut, jamais répétée
 node tests/browser/test_quad_sons.js       # le son : rythme des moteurs, niveaux, écrêtage, un seul contexte, tout est rendu en quittant
-node tests/browser/test_quad_carte.js      # la carte : fond, losanges des franchissements, repère sous le doigt, sur les trois terrains
-node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : victoire quittée au ralenti, image retirée par l’iPhone, « Repartir » ; les consignes des 27 missions tiennent dans l’écran
+node tests/browser/test_quad_carte.js      # la carte : fond, losanges des franchissements, repère sous le doigt, amis au bord, sur les trois terrains
+node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : victoire quittée au ralenti, image retirée par l’iPhone, « Repartir » ; les consignes des 27 missions tiennent dans l’écran ;
+                                           # « a-plusieurs » (une balade), « zone », « course » et « salon » (du vrai menu à la partie), avec « ws » : des amis simulés sous Node (outils/amis-quad.js), par le relais local
 node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire comme sur iPhone, tout rendu en quittant (5 à 10 min par terrain)
 ```
 

@@ -5,6 +5,8 @@
  * Une ligne tient s’il existe une façon de la passer qui marche à coup sûr : au pas en courte, au trot ou lancé, sur la ligne, et 60 cm à gauche ou à droite ; dans les deux
  * sens, ou dans le seul qu’annonce la table (FRANCHIS, dans js/games/quad.js). La mare, elle, se passe lancé, arrête celui qui y entre au pas, et a de quoi accrocher le
  * treuil des deux côtés.
+ *
+ * Et les départs à plusieurs (docs/JEU-QUAD.md, § 8.3) : six places par départ, jamais dans un tronc, l’eau ou une pente ; « Rejoindre » pose toujours tout près, tourné vers l’ami.
  */
 'use strict';
 console.warn = function () { };
@@ -38,10 +40,50 @@ function fanions(S, n, x, z, r, cap) {
   if (f.passages.length !== 2 || f.passages.some(p => (p.b.x - p.a.x) * -u + (p.b.z - p.a.z) * s < 4)) return 'fanions à l’envers'; const e = f.passages.map(p => (p.x - x) * s + (p.z - z) * u); return e[0] < 0 && e[1] > 0 ? '' : 'l’entrée est derrière';
 }
 
+/* à plusieurs : les six places de chaque départ, balade, course et zone ; la même table sur tous les téléphones, sans se parler */
+async function ensemble(id, S) {
+  const mal = [], cas = S.departs.map(d => [d.nom, 'balade', S, null, { x: d.x, z: d.z, cap: d.cap }]); let n = 0, pire = 0, serre = 1e9;
+  for (const q in O.QM.DEFS) if (/^(speciale|trial)-/.test(q) && O.QM.DEFS[q].carte === id) { const L = { libre: { carte: id, parcours: q, jeu: 'chrono', vehicule: 'sanglier' } }, W = await O.mondeDe(L), M = O.QM.creer(L, W, { vehicule: 'sanglier' }); cas.push([q, /^trial/.test(q) ? 'zone' : 'course', W, M, M.depart]); }
+  for (const [nom, jeu, W, M, d] of cas) {
+    const l = J._cases(W, M, jeu, d); if (l.length !== 6 || l.some(a => !(a.x === a.x && a.z === a.z && a.cap >= 0 && a.cap < 360))) { mal.push(nom + ' : ' + l.length + ' places'); continue; }
+    l.forEach((a, i) => {
+      const pente = Math.atan(Math.hypot(W.base(a.x + 1.1, a.z) - W.base(a.x - 1.1, a.z), W.base(a.x, a.z + 1.1) - W.base(a.x, a.z - 1.1)) / 2.2) / D, ou = nom + ', place ' + (i + 1) + ' : ';
+      if (!O.QM.libre(W, a.x, a.z, 0.9)) mal.push(ou + 'un obstacle'); if (W.eau(a.x, a.z) > W.hauteur(a.x, a.z) + 0.05) mal.push(ou + 'dans l’eau'); if (pente > 24) mal.push(ou + 'pente de ' + pente.toFixed(0) + '°');
+      l.forEach((b, k) => { if (k > i && Math.hypot(a.x - b.x, a.z - b.z) < (jeu === 'course' ? 1.8 : 4)) mal.push(ou + 'sur la place ' + (k + 1)); });
+      if (M) { let m = 1e9; for (let q = 0; q < M.ligne.n; q++) m = Math.min(m, Math.hypot(M.ligne.x[q] - a.x, M.ligne.z[q] - a.z)); if (jeu === 'zone' ? m < 4.8 : m > 2) mal.push(ou + 'à ' + m.toFixed(1) + ' m du tracé'); }
+    });
+  }
+  check('à plusieurs : six places à chaque départ, dégagées, à l’écart les unes des autres ; en zone, hors du tracé', !mal.length, mal.length ? mal.slice(0, 6).join(' ; ') : cas.length + ' départs'); mal.length = 0;
+  for (let k = 0; k < 3000; k++) {                                                                       /* un ami, n’importe où sur les pistes */
+    const c = S.pistePres(S.x0 + ((k * 0.61803) % 1 - 0.5) * 9000, S.z0 + ((k * 0.41421) % 1 - 0.5) * 9000, 120, {}); if (!c) continue; const w = S.surPiste(c.piste, c.s, {}); if (!S.dedans(w.x, w.z, 40)) continue;
+    const l = [0, 1, 2, 3, 4].map(k => J._presDe(S, { x: w.x, z: w.z, cap: w.cap, v: { x: 0, z: 0 } }, [], k)); n++; if (l.some(r => !r)) { mal.push('rien près de ' + w.x.toFixed(0) + ' ; ' + w.z.toFixed(0)); continue; }
+    l.forEach((r, i) => {
+      const m = Math.hypot(r.x - w.x, r.z - w.z), e = ((Math.atan2(w.x - r.x, r.z - w.z) / D - r.cap) % 360 + 540) % 360 - 180; pire = Math.max(pire, m); if (m < 6 || m > 25 || Math.abs(e) > 1 || !O.QM.libre(S, r.x, r.z, 0.9)) mal.push(m.toFixed(1) + ' m, ' + e.toFixed(0) + '°');
+      l.forEach((q, j) => { if (j > i) serre = Math.min(serre, Math.hypot(q.x - r.x, q.z - r.z)); });
+    });
+  }
+  check('« Rejoindre » : à moins de vingt-cinq mètres, dégagé, tourné vers l’ami', n > 40 && !mal.length, mal.length ? mal.slice(0, 6).join(' ; ') : n + ' amis sur les pistes, au plus loin ' + pire.toFixed(0) + ' m');
+  check('cinq qui rejoignent le même ami au même instant, sans se voir : jamais l’un sur l’autre', serre > 3 && serre < 1e9, 'les plus serrés à ' + serre.toFixed(1) + ' m');
+}
+
+/* un nom de travers ne casse rien : on ne l’entend pas. Chaque son que la partie demande existe donc, dans ceux du quad (bruit) ou dans les sons communs (joue) */
+function sons() {
+  const code = require('fs').readFileSync(path.join(RACINE, 'js/sim/quad-jeu.js'), 'utf8'), noms = f => [...new Set([...code.matchAll(new RegExp('\\b' + f + '\\(([^,)]*)', 'g'))].flatMap(m => [...m[1].matchAll(/'([\w-]+)'/g)].map(q => q[1])))];
+  const l = [['bruit', de('js/sim/quad-sons.js')], ['joue', de('js/sim/sons.js')]].map(([f, S]) => [noms(f), noms(f).filter(n => !S.table(n))]); check('chaque son que la partie demande existe, le klaxon compris', l[0][0].indexOf('klaxon') >= 0 && l[1][0].length > 3 && !l[0][1].length && !l[1][1].length, l.map(q => (q[1].length ? 'inconnus : ' + q[1] : q[0])).join(' ; '));
+}
+
+/* deux amis au plus ont de vraies roues : les plus grands de ceux que l’on voit. Sur une grille, ceux qui sont derrière la caméra, et plus près d’elle, les prenaient à celui qui est à côté de moi */
+function roues() {
+  const q = de('js/sim/quad-modeles.js').interne.guichet, a = {}, b = {}, c = {}, l = [[a, 500, false, 0], [b, 500, false, 1], [c, 200, true, 1], [b, 500, false, -1], [a, 500, false, 0], [b, 400, true, 0], [a, 500, false, -1], [a, 250, true, -1], [a, 300, true, 1], [c, 200, true, -1], [a, 100, true, -1], [b, 0, true, -1]];
+  const mal = l.map(([m, h, vu, veut], i) => [i, q(m, h, vu), veut]).filter(x => x[1] !== x[2]); check('de vraies roues pour les deux amis les plus grands de ceux que l’on voit : personne de derrière ne les leur prend', !mal.length, mal.length ? JSON.stringify(mal) : l.length + ' demandes');
+}
+
 (async () => {
+  sons(); roues();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));
+    await ensemble(id, S);
     for (let n = 0; n < l.length; n++) {
       const q = l[n], x = S.x0 + q[1], z = S.z0 + q[2], r = q[3], dits = []; let bon = true;
       for (const cap of q[5] ? [q[4]] : [q[4], q[4] + 180]) {

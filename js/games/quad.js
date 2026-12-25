@@ -1534,7 +1534,7 @@
   }
   /* ce que reçoit GG.sim.quadJeu.lancer (docs/JEU-QUAD.md, § 8.1), hors données et fonctions de retour */
   function demande(c) {
-    var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite, ensemble: c.ensemble || null };
+    var fiche = null, k, r = { mission: null, fiche: null, libre: null, tour: c.tour, fantome: c.fantome, reglages: {}, qualite: V.prog.reglages.qualite, ensemble: c.ensemble || null, sortie: c.sortie || 0, epreuve: c.epreuve || '', prochaine: c.prochaine || null };
     for (k in V.prog.reglages) r.reglages[k] = V.prog.reglages[k];
     r.reglages.inclinaison = penche();                         // la commande de cette partie, une fois le capteur connu : c’est ce que lisent les pièces communes
     r.reglages.realiste = r.reglages.aide === 'realiste';
@@ -2055,9 +2055,9 @@
       '<div class="qd-patience porte" role="status"><i></i><p>On vous ouvre…<small>Le réseau se fait attendre.</small></p></div>', true);
   }
   function installe() { // ce que le menu prête au salon : mêmes noms, même ordre là-bas
-    return L = L || GG.sim.quadSalon(mod, CASQUES, GESTES, ICONES, LIBRE, LUMIERES, PRUDENTS, QUATRE, RETOUR, TERRES, abandonne, affiche, aller, apporte, arreteTout, astre, bas, cadreSur, casque, centieme, choixCouleur, choixMachine, choixTerrain, cible, ciel, corps, de,
+    return L = L || GG.sim.quadSalon(mod, CASQUES, GESTES, ICONES, LIBRE, LUMIERES, PRUDENTS, QUATRE, RETOUR, TERRES, abandonne, affiche, aller, apporte, arreteTout, astre, bas, cadreSur, casque, choixCouleur, choixMachine, choixTerrain, cible, ciel, corps, de,
       demandeCapteur, demandeSur, distance, enHaut, enregistre, enumere, erreurDe, esc, fige, go, hasard, horsLigne, ic, ici, info, lance, leDepart, leParcours, leTerrain, lien, liens, lointains, lumiereDe, mele, meteoDe, metres, mo, moment, montre,
-      morceau, nombre, objet, option, penche, peser, possede, pris, propre, punaise, question, reste, secondes, segments, son, teinteDe, uneFois, veille, vibre, vignette, visible);
+      morceau, nombre, objet, option, penche, peser, possede, pris, propre, punaise, question, reste, segments, son, teinteDe, uneFois, veille, vibre, vignette, visible);
   }
   function arrive(vue) { // une invitation passe devant tout ; en roulant, elle attend le retour
     vue = V.lien ? 'rejoindre' : vue;

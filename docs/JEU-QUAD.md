@@ -602,6 +602,7 @@ Q = quadSons.creer({sons, vehicule, passager, sol, heure, meteo, volume})      s
 Q.maj(v, dt, camera)      une fois par image ; lit tout dans l’état de la physique (§ 5), v.evenements compris (ne pas les redire par Q.evenement)
                           plus d’appel pendant une demi-seconde (image perdue, avarie, page figée) : silence ; l’appel suivant rend le son
 Q.autre(k, w, camera)     moteur d’un autre joueur, k de 0 à 7, après maj ; w de la forme de v ; null : il est parti
+Q.cable(w)                le treuil d’un autre tient ma machine : on entend le câble ici, son moteur au loin ; w de la forme de v.treuil, avant maj ; null : lâché
 Q.jouer(nom, {volume, hauteur, pan, delai})   quadSons.noms : 'crabot', 'verrou', 'levier', 'relais', 'porte', 'pierre', 'cloche'…
 Q.reglages({heure, meteo, volume, ambiance})   Q.pause(oui)   Q.detruire()   quadSons.rendre(scene, secondes) → Promise<AudioBuffer>, .duree(), .pire() : millisecondes de fabrication, et le plus long bloc (essais)
 ```
@@ -627,6 +628,8 @@ C.reposer()   (la carte se ferme : rend ses images)     C.detruire()
 manquent : modifier l’objet, puis rappeler `dessiner`. Courbes tous les 10 m, une sur cinq grasse et cotée ; les chevrons pointent vers le haut de la côte.
 `franchir` = la liste d’une sortie libre `[{nom, x, z, r, fait}]`, relue à chaque dessin : un losange par franchissement, creux à faire, plein réussi, et leur compte au-dessus de l’échelle. Celui où
 est `cible` est cerclé et nommé. Le nom des autres paraît quand le doigt approche ; le lever choisit, glisser y renonce ; `deja` : la flèche y mène déjà, le toucher de nouveau l’éteint.
+`autres` = `[{x, z, cap, nom, couleur}]`, les amis : une pointe à la teinte de chacun, son nom dessous ; serrés, les noms se rangent en colonne à côté du groupe ; hors de la vue,
+une pastille au bord, avec son nom et sa distance (le dessin pose alors sur l’élément `bord`, `bx`, `bz` : l’endroit du monde qui est sous elle). `montrer` cadre tout le monde d’abord, les franchissements ensuite.
 Donnée dans `portes` et sans `cap`, la même liste se montre de même (noms repris par leur rang, `NOMS` : à tenir dans l’ordre de la table du jeu).
 De tout près (moins de 0,75 m par point), le relief est celui où l’on roule, à 50 cm. Essais : `tests/browser/test_quad_carte.js`.
 
@@ -644,8 +647,10 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
 - La caméra laisse toujours les roues au-dessus du bloc des chiffres (`K.bas`, mesuré par `H.placer`), quelle que soit la pente.
 - Un conseil (§ 5.4) fait battre son bouton. Rien où accrocher le câble, ou dix secondes à pousser pour rien : c’est « Repartir » qui bat.
 - Tout message passe par `H.toast(texte, genre)`, genres `geste, etat, refus, aide, or, long, mal, compte` ; `H.obei(quoi)`, `H.tait(quoi)` retirent un texte qui n’est plus vrai.
+- À plusieurs, tout est dans `creerEnsemble` (§ 13 du fichier), que la partie voit comme `jeu().ens` et n’appelle qu’à travers lui : voir la fin du § 8.3.
 - Essais : `GG.sim.test` (`etat, avancer(s), commander(fn), camera(nom), aller(x, z, cap), geler(oui), jeu(), finir()`), `tests/browser/test_quad_messages.js` (les mots, les mains), `tests/browser/test_quad_partie.js` (rien de gagné ne se perd :
-  image coupée, « Repartir », tour par tour, cartons et consignes à leur place) et `tests/test_quad_jeu.js`, qui roule chaque endroit à franchir des sorties libres.
+  image coupée, « Repartir », tour par tour, cartons et consignes à leur place ; avec des amis simulés, `a-plusieurs`, une balade, `zone`, `course`, et `salon`, du vrai menu à la vraie partie) et
+  `tests/test_quad_jeu.js`, qui roule chaque endroit à franchir des sorties libres, et vérifie les six places de chaque départ et « Rejoindre ».
 
 ## 8. Missions, sorties libres, progression
 
@@ -695,6 +700,7 @@ GG.sim.quadJeu.lancer({
   libre: {carte, vehicule, couleur, depart, heure, meteo, jeu:'balade'|'chrono', parcours} | null,
   tour: {nom, rang, sur, meilleur:{nom, t}} | null,                         « Chacun son tour »
   ensemble: E | null,                                                       « Rouler ensemble » (§ 8.3) : `libre` porte les réglages de la sortie, le reste se lit dans E
+  sortie, epreuve, prochaine,                                               avec elle : le numéro de la sortie que l’on lance, son jeu ('course'…, même si l’hôte règle déjà la suivante), et prochaine() → « trial, La combe (Estérel) » | ''
   reglages, donnees (décor commun, par charge.js), paquets (par quad-charge.js), accord (inclinaison), fantome, qualite, echelleFixe, allegee,
   franchis ('0100…' : les endroits déjà franchis de ce terrain), connue (bool : déjà jouée, on part sans le carton des commandes),
   noter(res), regler(cle, valeur), surFin(res) })
@@ -715,7 +721,7 @@ Réglages : `commande 'incliner'|'doigt'`, `sensibilite` 0,5..1,6, `aide 'assist
 - `reglages` porte aussi `inclinaison` (bool : capteur présent et choisi), `realiste` (bool) et `vus {nom:1}` ; `regler('vu:<nom>', true)` (minuscules, chiffres, tirets) retient un
   conseil déjà lu, `regler('franchis:<carte>', '0100…')` les endroits franchis. `tour.rang` : le numéro du passage, de 1 à `sur`. `donnees.absents` : les scripts qui ne sont pas venus ; sans sons, effets ou carte, le menu lance quand même.
 - En « Chacun son tour », **un seul passage par joueur** : pas de « Recommencer », et `surFin` dès que l’arrivée a été montrée.
-- En « Rouler ensemble », le jeu ne ferme jamais E : `surFin(res)` rend la main au salon, qui reste ouvert (`res.suite:'encore'` : l’hôte veut refaire une sortie). La pause n’arrête que soi.
+- En « Rouler ensemble », le jeu ne ferme jamais E : `surFin(res)` rend la main au salon, qui reste ouvert (`res.suite:'encore'` : une autre sortie part, l’hôte l’a demandée ici, ou ouverte pendant ce temps ; le salon la rejoint, ou propose « Les rejoindre » s’il manque un terrain). La pause n’arrête que soi.
 - `lancer` peut rendre une promesse. Refusée : l’écran 3D se ferme et le menu revient avec le message de l’erreur **seulement si elle porte un `code` à nous** (une chaîne),
   une phrase générale sinon (la console garde le vrai message : ceux des navigateurs sont en anglais) ; `code:'annule'` : sans un mot ; `code:'abime'` : un fichier entier
   mais illisible, à nommer par `chemin` (relatif à `data/quad/`) : il est jeté, et repris au départ suivant ; sans son nom, rien n’est jeté et le message est montré tel quel. L’écran 3D est déjà ouvert (`GG.sim.ecran.actuel()`), sa barre à 55 % ; après `surFin`, le menu le ferme lui-même.
@@ -751,19 +757,22 @@ E.terrain(S | null)       notre sol (quadSol) : les roues des autres s’y posen
 E.place(portes, sortie) → bool      ma 3D est chargée, ma machine est posée ; course et zone : combien le parcours a de portes (celui de l’hôte fait foi). Tous en place, ou 40 s après le premier,
                           l’hôte fixe E.depart, 4 s plus tard : 'feu'. sortie : le E.sortie lu au lancement ; faux : l’hôte en a ouvert une autre pendant que l’on chargeait, rendre la main (suite:'encore')
 E.depart                  heure commune du départ (ms), ou null                         E.heure() → heure commune (ms)
-E.tour {id, rang, sur} | null      (zone) à qui de rouler ; les autres regardent        E.suivant()             celui qui roule a fini : au suivant
+E.tour {id, rang, sur, puis} | null      (zone) à qui de rouler, et puis à qui ('' : c’est le dernier) ; les autres regardent. Qui ouvre change à chaque sortie
+E.suivant(plusTard)       celui qui roule a fini : au suivant ; l’hôte peut aussi passer le tour d’un autre. plusTard : il n’a pas commencé, il repasse en dernier, une seule fois
+E.regarder(id | null)     celui que suit notre caméra : ses roues se posent sur notre sol, si loin que soit notre machine
+E.panne() → '' | 'moi' | 'hote' | 'veille' (il ne répond pas) | 'doute'      à qui la faute ; après 'fin', la cause. quadEnsemble.mots(E.panne(), prénom de l’hôte) → [en trois mots, en une phrase]
 à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)      en pause, E.lire seul : ma machine s’arrête chez les autres
-E.envoyer(v)              n’écrit au réseau que quand il le faut (ci-dessous), sans rien allouer entre deux envois ; v.feux et v.klaxon, s’ils sont là, partent avec (la partie pose v.feux à chaque pas : v.freins > 0,04)
-E.lire(id, w) → w         l’état à afficher maintenant pour ce joueur, de la même forme que v (§ 5) : modèles, effets et sons le lisent comme un véhicule ; w.present 0..1 ; w.treuil.a : à qui tient son câble
+E.envoyer(v)              n’écrit au réseau que quand il le faut (ci-dessous), sans rien allouer entre deux envois ; v.feux, v.klaxon et v.plante, s’ils sont là, partent avec (la partie les pose à chaque pas : v.freins > 0,04 ; plante : deux secondes qu’il ne s’en sort pas)
+E.lire(id, w) → w         l’état à afficher maintenant pour ce joueur, de la même forme que v (§ 5) : modèles, effets et sons le lisent comme un véhicule ; w.present 0..1 (sous 0,5 il n’est plus solide) ; w.plante ; w.treuil.a : à qui tient son câble
 E.toucher(v) → nombre     contacts et câble avec les autres, là où ils sont maintenant ; ne pousse et ne tire que v, par S.jx, S.jz, S.iy. Remplace quadPhysique.toucher : la boucle des contacts de la partie (§ 7.3) saute les 'ami'
 E.accrocher(v, id) → bool mon treuil va chercher la machine de id, à 15 m au plus (et non quadPhysique.accrocher : chaque téléphone calcule le même câble et n’applique que sa moitié)
-E.decrocher(v)            lâche ; celui que l’on tire le peut aussi
+E.decrocher(v)            lâche ; celui que l’on tire le peut aussi (sa demande se répète jusqu’à ce que le câble tombe : 'lache' chez celui qui tirait)
 E.dire(genre, donnees)    'geste' | 'klaxon' | 'porte' ({portes, temps} : combien sont franchies) | 'arrivee' ({temps, penalites} : en secondes, pénalités comprises, après la dernière porte)
 E.classement [{id, nom, temps, penalites, portes, etat:'roule'|'arrive'|'abandon'}]      trié, à jour pendant la course
 E.revenir()               je quitte la 3D pour le salon                                 E.quitter()             je m’en vais (l’hôte : le salon ferme, les balades continuent)
 E.souvenir() → {…}        de quoi reprendre ma place (code, clé, jeton : jamais montrés) ; le salon la garde dix minutes
 E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) · 'entre' · 'sort' · 'joueurs' · 'reglages' · 'partez' · 'feu' · 'tour' · 'classement' · 'etat' (une phrase : coupure,
-                          hôte absent ; vide : tout va bien) · 'fin' (une phrase : c’est fini, et pourquoi) · 'cable' ({a} : l’id de celui qu’il tient, '' un arbre, null il a lâché) · et tout ce qui vient de `dire`
+                          hôte absent ; vide : tout va bien) · 'fin' (une phrase : c’est fini, et pourquoi) · 'cable' ({a} : l’id de celui qu’il tient, '' un arbre, null il a lâché) · 'lache' (id s’est défait de mon câble) · et tout ce qui vient de `dire`
 ```
 
 - **Se retrouver.** Le lien d’invitation est celui de l’appli : `…/?jeu=quad&de=Prénom#c=CODE` ; `js/app.js` ouvre alors le salon de Crampons au lieu du salon commun. Un visiteur du salon commun qui tape
@@ -772,7 +781,7 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
   ou d’un trial, vide en balade ; `libre.jeu` vaut `'chrono'` en course comme en zone, `E.reglages.jeu` les distingue. `casque` : la teinte du joueur, de 0 à 5, la première libre, donnée par l’hôte à son
   arrivée et la même sur tous les téléphones. `partir` remet `E.depart` à null et vide `E.classement` ; `revenir` avant l’arrivée d’une course vaut abandon. Les phrases de 'etat' et de 'fin' sont dans
   `donnees`, et la dernière reste dans `E.mot`. L’`adieu` rendu à un visiteur du salon commun porte aussi `refus:true` : à ces deux signes (`refus`, et « Crampons » dans la phrase), `js/app.js` nous l’envoie. Qui n’est pas prêt à 'partez' reste au salon, et rejoint plus tard
-  par le même `lancer` : une balade tant que quelqu’un roule, une course tant que `E.depart` est null, ou si l’on y était
+  par le même `lancer` (« Les rejoindre » avant le feu : la grille l’attend) : une balade tant que quelqu’un roule, une course tant que `E.depart` est null, ou si l’on y était
   avant que la page se recharge : « Reprendre la course », même départ, le temps court toujours. La 3D pose alors la machine à la dernière porte franchie (sa ligne d’`E.classement`), sans compte à rebours.
 - **Quand le téléphone s’en mêle.** La place est gardée dix minutes sous `gg-quad-salon` : dans sessionStorage (page rechargée : on y revient seul), et dans localStorage (appli tuée : « Reprendre la sortie », à
   l’accueil et dans « À plusieurs » ; taper ou toucher son propre code revient au même, et l’hôte reste l’hôte). Elle s’écrit aussitôt à chaque signe qui compte ('partez', 'feu', 'tour', 'classement'…). L’écran de
@@ -791,13 +800,36 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
   Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,
-  chacun valide ses portes et son temps, classement en direct. **Zone** : trial à tour de rôle, les autres regardent avec la caméra du spectateur. Au départ, chacun se pose à la case de son
+  chacun valide ses portes et son temps, classement en direct. **Zone** : trial à tour de rôle, les autres regardent avec la caméra du spectateur ; le classement va au moins de pénalités, le temps départage. Au départ, chacun se pose à la case de son
   `casque` (0 à 5) : elle n’est qu’à lui, et la même sur tous les téléphones.
 - **Une arrivée se vérifie.** L’hôte n’admet qu’une porte toutes les 2 s, l’arrivée après la dernière seulement, et un temps qui colle à son chronomètre à 2 s près ; sinon, c’est le sien qui compte.
 - **Un téléphone dort.** Muet 12 s, il est dit absent (`la` faux) : personne ne l’attend plus de 20 s, sa place l’attend. Le même prénom sur une page neuve reprend sa place vide, sauf en pleine course ; la même
   place ouverte sur deux écrans reste au dernier. L’hôte parti envoyer le code : l’invité patiente trois minutes. Un `souvenir` ne se rend qu’à une page : jamais à deux onglets à la fois.
 - L’hôte s’en va : les autres continuent leur balade, chacun de son côté. Coupure : on roule sans s’en apercevoir, on se retrouve au retour. Rien de ce qui vient du réseau n’est cru sur parole :
   nombres bornés, textes passés par `GG.esc`, tailles limitées ; un visiteur qui n’est pas une partie de Crampons est éconduit d’une phrase (`{t:'adieu', msg}`, comme le reste de l’appli).
+
+**Ce qu’en fait la partie** (`creerEnsemble` de `js/sim/quad-jeu.js`) :
+
+- **Les amis.** Un modèle « de loin » chacun, préparé derrière le rideau pour tous ceux du salon ; quad-modeles.js donne de vraies roues aux deux plus grands de ceux que l’on voit (moins de cinq mètres). Une machine d’un
+  type jamais préparé arrive en route : on la voit tout de suite, sous l’allure de la mienne, et elle prend la sienne dès que je m’arrête ou sous un fondu, pour ne rien figer. Prénom au-dessus, qui s’efface de
+  près ; ceux que l’on ne voit pas : une flèche et une distance, en liste à gauche. En course, la liste est le classement, avec les écarts ; en zone, les pénalités. Un ami entre la caméra et moi s’efface à demi (`X.voile`).
+- **« Pause » n’arrête que ma machine** (`jeu().halte`) : l’image, les amis et mes nouvelles continuent, sans décompte au retour. Ce qu’elle montre vit aussi : les distances, et « À vous ! » si mon tour ou le feu
+  vient pendant ce temps, même carte ouverte. Seul un téléphone verrouillé arrête l’écran ; au retour, la pause est là, et les amis.
+- **Un tout premier départ** passe par la prise en main de l’inclinaison pendant que les autres attendent (40 s au plus). Rien ne commence derrière cet écran : le feu, le tour, l’ami à regarder se rattrapent en le quittant.
+- **Le câble entre deux amis tire les deux bouts.** Celui qui n’est pas planté tient donc ses freins tout seul (« Assisté », « Normal ») ; un doigt sur les gaz les rend.
+- **Percuté à l’arrêt par un ami**, on freine tout seul quatre dixièmes de seconde après le choc, sauf en « Réaliste » (`X.tient`) : on finit à 5 ou 10 m, au lieu de 15 à 30. Une poussée au pas ne le déclenche pas.
+- **Regarder un ami** (zone, et course une fois arrivé) : `K.film('spectateur', fiche)`, de côté, à six ou huit mètres. Un arbre peut passer devant ; elle ne se met jamais dans un buisson ou derrière un mur, monte
+  si la vue est bouchée, et change de bord d’un coup, comme à la télévision.
+- **Le chronomètre est celui de l’hôte** : en course depuis le feu, en zone depuis le feu ou depuis que mon tour a commencé, que je bouge ou non. Le temps montré à l’arrivée est donc celui du podium.
+- **En zone, à mon tour**, la pause propose « Passer mon tour » (avant ma première porte, une seule fois : je repasse en dernier), sinon « Abandonner », qui se confirme ; chez l’hôte, « Passer son tour » si l’ami ne part
+  pas depuis trente secondes, ou n’a plus de réseau.
+- **Une coupure se dit avec un prénom**, et le bon (`E.panne`) : la mienne, celle de l’hôte, celle d’un ami muet depuis six secondes ; jamais dans les quatre secondes qui suivent un retour. La course continue. L’arrivée
+  franchie sans réseau compte : elle est au podium, « À confirmer quand Papi sera de retour », et l’hôte la lit en revenant (une arrivée se tient, comme les portes).
+- **L’hôte s’en va en course ou en zone**, même avant le feu : on finit son parcours seul, l’arrivée compte et le podium la montre. Pendant que je charge : la piste est à moi, et on me le dit.
+- **Le podium** vit : qui roule encore, qui en est pour la suivante (« J’en suis ! »), et ce que l’hôte a réglé entre-temps (`prochaine`). S’il donne le départ, l’écran se referme et le salon enchaîne.
+- **Les mots.** D’un prénom on ne sait pas s’il est d’un garçon ou d’une fille : aucune phrase ne s’accorde (« fait la culbute », « est hors d’affaire ! ») ; `deNom` écrit « d’Hugo ». Un temps s’arrondit partout par `dix`
+  (`dixieme` au salon) : au centième, comme l’hôte, puis au dixième ; l’arrivée, le podium et le salon disent donc le même.
+- `jeu().ens.etat()` dit tout aux essais ; `quadJeu._cases`, `quadJeu._presDe` : les six places d’un départ, l’endroit où pose « Rejoindre ». Des amis simulés sous Node, par le relais d’ici : `tests/outils/amis-quad.js`.
 
 ## 9. Chargement et hors ligne
 
@@ -857,3 +889,4 @@ la seconde, `menu(outils)`, écrit ce que le menu en montre ; `js/games/quad.js`
 | `js/sim/quad-salon.js`, `css/games/quad-salon.css` (préfixe `qd-`) | les pages de « Rouler ensemble » : l’entrée, le code, le salon, l’arrivée (§ 8.3) |
 | `outils/quad/` | fabrication des données (Python, Blender) |
 | `tests/test_quad.js`, `tests/test_quad_physique.js`, `tests/test_quad_missions.js`, `tests/browser/test_quad.js`, `tests/outils/pilote-quad.js` | essais |
+| `tests/test_quad_ensemble.js`, `tests/browser/test_quad_partie.js` (`a-plusieurs`, `zone`, `course`, `salon`), `tests/outils/amis-quad.js` | essais à plusieurs, toujours par `tests/relais-local.js`, jamais par le relais de l’appli |

@@ -10,6 +10,8 @@
  *       vue.ligne           le tracé de la mission {n, x[], z[]}         vue.avance     mètres déjà faits dessus
  *       vue.trace           le chemin parcouru : {n, x[], z[]}, [x, z, x, z…] (vue.nTrace : combien de nombres) ou [{x, z}]
  *       vue.autres          [{x, z, cap, nom, couleur}]                  vue.repere     {x, z} | null : celui du joueur (rien de plus si c'est aussi la cible)
+ *                           (les autres joueurs : serrés, leurs noms se rangent en colonne à côté du groupe ; hors de la vue, une pastille au bord, avec le nom et la distance :
+ *                           le dessin pose alors sur l'élément bord (vrai), bx et bz, l'endroit du monde qui est sous cette pastille, pour qui veut savoir si on la touche)
  *       vue.franchir        [{nom, x, z, r, fait}] | null : les franchissements d'une sortie libre. Un losange par endroit, creux s'il reste à faire, plein et coché
  *                           si « fait » (lu à chaque dessin) ; r : son rayon en mètres, un cercle quand on est assez près. Celui où est vue.cible est entouré, avec sa bulle :
  *                           son nom, ce qu'il en est, la distance. (Une liste d'endroits sans cap dans vue.portes, aussi longue que celle du terrain, est montrée de même.) Le compte (« 2 franchis sur 9 ») est au-dessus de l'échelle. À moins de 1,35 m par point, tous disent leur nom.
@@ -22,7 +24,7 @@
  *       point(evt) → {x, y} dans le canevas (écran tourné : voir ecran.point)      surPose(viser(…), px, py) : un toucher bref      surVue(vue) : elle vient de changer
  *       un doigt qui se pose près d'un franchissement fait paraître son nom, au-dessus du doigt ; le lever là le choisit, glisser y renonce
  *   C.cadrer(vue, points, canevas)                    règle x, z et echelle pour montrer tous ces points {x, z}
- *   C.montrer(vue, canevas)                           l'ouverture en sortie libre : vue.vehicule, vue.cible et les franchissements à faire les plus proches, sans dépasser 3,2 m par point
+ *   C.montrer(vue, canevas)                           l'ouverture en sortie libre : vue.vehicule, vue.cible et les franchissements à faire les plus proches, sans dépasser 3,2 m par point ; et vue.autres, tous, si loin qu'ils soient
  *   C.reposer()                                       la carte se ferme : rend les feuilles (elles se refont en un clin d'œil) ; se fait seul si le canevas a quitté la page
  *   C.detruire()                                      C.stats() : pour les essais
  *
@@ -595,12 +597,38 @@
     }
     function distance(m) { return m < 995 ? round(m / 5) * 5 + '\u00a0m' : (m / 1000).toFixed(1).replace('.', ',') + '\u00a0km'; }
     /* hors de la vue : une pointe au bord, dans la bonne direction, et la distance */
-    function auBord(p, x, y, l, h, m, coul, dist) {
-      var g = 28 + nb(m.g, 0), dr = l - 28 - nb(m.d, 0), ha = 28 + nb(m.h, 0), ba = h - 28 - nb(m.b, 0), cx = (g + dr) / 2, cy = (ha + ba) / 2, a, s, cote; if (x >= g - 16 && x <= dr + 16 && y >= ha - 4 && y <= ba + 16) return false;
+    var BORDS = [], bordX = 0, bordY = 0;                                     /* les pastilles des autres joueurs, dans ce dessin-ci : deux qui tomberaient au même endroit se rangent côte à côte */
+    function auBord(p, x, y, l, h, m, coul, dist, nom) {
+      var g = 28 + nb(m.g, 0), dr = l - 28 - nb(m.d, 0), ha = 28 + nb(m.h, 0), ba = h - 28 - nb(m.b, 0), cx = (g + dr) / 2, cy = (ha + ba) / 2, a, s, i, j, u, v, cote; if (x >= g - 16 && x <= dr + 16 && y >= ha - 4 && y <= ba + 16) return false;
       a = atan2(y - cy, x - cx); s = min(abs(x - cx) > 1 ? (dr - g) / 2 / abs(x - cx) : 1e9, abs(y - cy) > 1 ? (ba - ha) / 2 / abs(y - cy) : 1e9); x = cx + (x - cx) * s; y = cy + (y - cy) * s; cote = x > dr - 40 ? -1 : x < g + 40 ? 1 : 0;
+      if (nom) {                                                              /* à sa place ; sinon un cran d'un côté, un cran de l'autre, deux crans… le long du bord */
+        for (i = 0; i < 11; i++) {
+          s = (i + 1 >> 1) * (i % 2 ? 1 : -1); u = x + (cote ? 0 : 120 * s); v = y + (cote ? 34 * s : 0); if (u < g - 1 || u > dr + 1 || v < ha - 1 || v > ba + 1) continue;
+          for (j = 0; j < BORDS.length && !(abs(BORDS[j] - u) < (cote ? 34 : 120) && abs(BORDS[j + 1] - v) < 34); j += 2); if (j >= BORDS.length) { x = u; y = v; break; }
+        }
+        BORDS.push(x, y);
+      }
+      bordX = x; bordY = y;
       rond(p, x, y, 16, '#fff'); rond(p, x, y, 13.5, coul); p.translate(x, y); p.rotate(a); p.beginPath(); p.moveTo(9.5, 0); p.lineTo(-6, 6.2); p.lineTo(-2.6, 0); p.lineTo(-6, -6.2); p.closePath(); p.fillStyle = '#fff'; p.fill(); p.rotate(-a); p.translate(-x, -y);
-      p.font = '700 15px ' + TEXTE; p.textAlign = cote < 0 ? 'right' : cote ? 'left' : 'center'; p.textBaseline = 'middle'; liserer(p, distance(dist), x + cote * 22, y + (cote ? 0 : y > cy ? -26 : 26), C.texte);
+      if (dist >= 0) { p.font = '700 15px ' + TEXTE; p.textAlign = cote < 0 ? 'right' : cote ? 'left' : 'center'; p.textBaseline = 'middle'; liserer(p, (nom ? nom + '  ' : '') + distance(dist), x + cote * 22, y + (cote ? 0 : y > cy ? -26 : 26), C.texte); }
       return true;
+    }
+    /* les autres joueurs : une pointe à sa couleur, son nom dessous. Tout près l’un de l’autre, leurs noms se rangent en colonne à côté du groupe, au lieu de se couvrir ; hors de la vue, une pastille au bord, son nom et sa distance. moi : notre véhicule, s’il est dit */
+    var AX_ = [], AY_ = [], GR = [];
+    function lesAutres(p, A, ox, oy, k, l, h, m, moi) {
+      var i, j, g, n, u, v, s; BORDS.length = 0;
+      for (i = 0; i < A.length; i++) {
+        g = A[i]; AX_[i] = 1e9; if (!g) continue; u = ox + (g.x - X0) * k; v = oy + (g.z - Z0) * k; s = moi ? sqrt((g.x - moi.x) * (g.x - moi.x) + (g.z - moi.z) * (g.z - moi.z)) : sqrt((u - l / 2) * (u - l / 2) + (v - h / 2) * (v - h / 2)) / k;
+        if (g.bord = auBord(p, u, v, l, h, m, g.couleur || C.attente, s, String(g.nom || '').slice(0, 14))) { g.bx = (bordX - ox) / k + X0; g.bz = (bordY - oy) / k + Z0; continue; }
+        AX_[i] = u; AY_[i] = v; fleche(p, u, v, nb(g.cap, 0), 10, g.couleur || C.attente);
+      }
+      p.font = '700 14px ' + TEXTE; p.textBaseline = 'middle';
+      for (i = 0; i < A.length; i++) {
+        if (AX_[i] > 1e8) continue; GR.length = 0; for (j = i, u = AX_[i], v = AY_[i], s = 0; j < A.length; j++) if (abs(AX_[j] - u) < 44 && abs(AY_[j] - v) < 28) { GR.push(j); s += AY_[j]; }
+        n = GR.length; s /= n; for (j = 0; j < n; j++) AX_[GR[j]] = 1e9; if (n === 1) { if (A[i].nom) { p.textAlign = 'center'; liserer(p, String(A[i].nom).slice(0, 14), u, v + 24, C.texte); } continue; }
+        GR.sort(function (a, b) { return AY_[a] - AY_[b]; }); s = max(26 + nb(m.h, 0), min(h - 20 - nb(m.b, 0) - (n - 1) * 17, s - (n - 1) * 8.5)); g = u > l - nb(m.d, 0) - 120 ? -1 : 1; p.textAlign = g < 0 ? 'right' : 'left';
+        for (j = 0; j < n; j++) { rond(p, u + g * 27, s + j * 17, 5.6, '#fff'); rond(p, u + g * 27, s + j * 17, 4, A[GR[j]].couleur || C.attente); liserer(p, String(A[GR[j]].nom || '').slice(0, 14), u + g * 36, s + j * 17 + 0.5, C.texte); }
+      }
     }
     function epingle(p, x, y, coul, r) {                                      /* une épingle plantée : la pointe est l'endroit */
       p.beginPath(); p.ellipse(x, y, r * 0.55, r * 0.22, 0, 0, 6.3); p.fillStyle = 'rgba(30, 20, 40, .28)'; p.fill();
@@ -621,10 +649,7 @@
         x = ox + (c.x - X0) * k; y = oy + (c.z - Z0) * k; g = v ? sqrt((c.x - X0 - vx) * (c.x - X0 - vx) + (c.z - Z0 - vz) * (c.z - Z0 - vz)) : 0; b = auBord(p, x, y, l, h, m, C.cible, g);
         if (choisi) { if (x > -14 && y > -14 && x < l + 14 && y < h + 14) franchissement(p, choisi.defi, x, y, k, true); } else if (!b && !(der >= 0 && abs(L[der].x - c.x) + abs(L[der].z - c.z) < 3)) epingle(p, x, y, C.cible, 10);      /* la prochaine porte se voit déjà : pas d'épingle dessus */
       }
-      for (i = 0; A && i < A.length; i++) {
-        g = A[i]; if (!g) continue; x = ox + (g.x - X0) * k; y = oy + (g.z - Z0) * k; if (x < -20 || y < -20 || x > l + 20 || y > h + 20) continue; fleche(p, x, y, nb(g.cap, 0), 10, g.couleur || C.attente);
-        if (g.nom) { p.font = '700 14px ' + TEXTE; p.textAlign = 'center'; liserer(p, String(g.nom).slice(0, 14), x, y + 24, C.texte); }
-      }
+      if (A) lesAutres(p, A, ox, oy, k, l, h, m, v && typeof v.x === 'number' ? v : null);
       if (v) { x = ox + vx * k; y = oy + vz * k; if (!auBord(p, x, y, l, h, m, C.moi, sqrt((x - l / 2) * (x - l / 2) + (y - h / 2) * (y - h / 2)) / k)) { rond(p, x, y, 21, 'rgba(255, 90, 28, .20)'); fleche(p, x, y, nb(v.cap, nb(vue.cap, 0)), 13, C.moi); } }
       /* les noms, par-dessus tout : celui que l'on vise, puis celui que le doigt approche */
       for (i = 0; i < 2; i++) {
@@ -725,12 +750,14 @@
       var q = densite(canevas, vue), i, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (i = 0; i < points.length; i++) if (points[i]) { x0 = min(x0, points[i].x); x1 = max(x1, points[i].x); z0 = min(z0, points[i].z); z1 = max(z1, points[i].z); }
       if (x1 < x0) return vue; vue.x = (x0 + x1) / 2; vue.z = (z0 + z1) / 2; vue.echelle = max(0.8, (x1 - x0) / max(60, canevas.width / q - 120), (z1 - z0) / max(60, canevas.height / q - 110)); return tenir(vue, canevas);
     }
-    /* l'ouverture en sortie libre : le véhicule, là où il va, et les franchissements qui restent les plus proches (trois au plus) ; jamais plus large que ce qui se lit */
+    /* l'ouverture en sortie libre : le véhicule, là où il va, et les franchissements qui restent les plus proches (trois au plus) ; jamais plus large que ce qui se lit. À plusieurs, tout le monde d'abord */
     function montrer(vue, canevas) {
-      var v = vue.vehicule || vue, L, T, i, e; recenser(vue); if (!canevas.width) return vue;
+      var v = vue.vehicule || vue, G = [v].concat(vue.autres || []), large = 3.2, L, T, i, e; recenser(vue); if (!canevas.width) return vue;
+      if (G.length > 1) { cadrer(vue, G, canevas); large = max(large, 1.15 * vue.echelle); }
       L = defis.filter(function (g) { return !g.defi.fait; }).map(function (g) { var a = g.x + X0 - v.x, b = g.z + Z0 - v.z; return { x: g.x + X0, z: g.z + Z0, d: sqrt(a * a + b * b) }; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 3);
       if (vue.cible) L.unshift(vue.cible);
-      for (i = L.length; i > 0; i--) { T = L.slice(0, i); T.push(v); cadrer(vue, T, canevas); if (vue.echelle <= 3.2) break; }
+      for (i = L.length; i > 0; i--) { T = L.slice(0, i).concat(G); cadrer(vue, T, canevas); if (vue.echelle <= large) break; }
+      if (!i && G.length > 1) { cadrer(vue, G, canevas); if (vue.echelle < 1.6) vue.echelle = 1.6; return tenir(vue, canevas); }
       e = vue.echelle; if (!i || e < 1.6) vue.echelle = 1.6; if (!i) { vue.x = v.x; vue.z = v.z; } return tenir(vue, canevas);
     }
     function mener(canevas, vue, r) {

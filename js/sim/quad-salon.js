@@ -14,10 +14,10 @@
   'use strict';
   var GG = root.GG = root.GG || {}, feuille = null;
   GG.sim = GG.sim || {};
-  GG.sim.quadSalon = function (mod, CASQUES, GESTES, ICONES, LIBRE, LUMIERES, PRUDENTS, QUATRE, RETOUR, TERRES, abandonne, affiche, aller, apporte, arreteTout, astre, bas, cadreSur, casque, centieme, choixCouleur, choixMachine, choixTerrain, cible, ciel, corps, de,
+  GG.sim.quadSalon = function (mod, CASQUES, GESTES, ICONES, LIBRE, LUMIERES, PRUDENTS, QUATRE, RETOUR, TERRES, abandonne, affiche, aller, apporte, arreteTout, astre, bas, cadreSur, casque, choixCouleur, choixMachine, choixTerrain, cible, ciel, corps, de,
     demandeCapteur, demandeSur, distance, enHaut, enregistre, enumere, erreurDe, esc, fige, go, hasard, horsLigne, ic, ici, info, lance, leDepart, leParcours, leTerrain, lien, liens, lointains, lumiereDe, mele, meteoDe, metres, mo, moment, montre,
-    morceau, nombre, objet, option, penche, peser, possede, pris, propre, punaise, question, reste, secondes, segments, son, teinteDe, uneFois, veille, vibre, vignette, visible) {
-  var V = mod._V, D = mod._D, CARTES = mod.CARTES, CIELS = mod.CIELS, COTES = mod._COTES, DEPARTS = mod.DEPARTS, HEURES = mod.HEURES, MACHINES = mod.MACHINES, PARCOURS = mod.PARCOURS, chrono = mod._chrono, messageDe = mod._messageDe;
+    morceau, nombre, objet, option, penche, peser, possede, pris, propre, punaise, question, reste, segments, son, teinteDe, uneFois, veille, vibre, vignette, visible) {
+  var V = mod._V, D = mod._D, CARTES = mod.CARTES, CIELS = mod.CIELS, COTES = mod._COTES, DEPARTS = mod.DEPARTS, HEURES = mod.HEURES, MACHINES = mod.MACHINES, PARCOURS = mod.PARCOURS, messageDe = mod._messageDe;
   /* V.nom : son prénom ; V.mot : la phrase qui explique un retour à l’entrée ; V.code, V.de : le code tapé ou reçu, et qui invite.
      S : la sortie ouverte, ou null. E, son lien (quadEnsemble) ; off, qui retire notre écoute ; hote ; ouvert : on y est entré ; reprise : on y revient après un rechargement ; code et de : ce que l’on
      a tapé, et qui invite ; choix : la machine préférée ; dite : ce que les autres savent de nous ; veut : « C’est bon pour moi » ; accord : la réponse du capteur, demandée dans ce geste ; parti : la
@@ -25,11 +25,11 @@
      téléphone ; tenus : ceux qu’il a reçus ici (en mémoire, s’il n’a plus de place) ; mot : l’ennui du moment ; loin : c’est l’hôte que l’on attend ; bonjour : une phrase au retour ; fin : la phrase de la fin, gardée tant que l’on roule ;
      casques, arrives, noms : par joueur, sa teinte, l’heure de son arrivée, son prénom ; doigt, tard : un doigt est posé, la page attendra qu’il se lève ; vu : ce que la page montre ;
      encore : un terrain que le réseau a coupé, à reprendre à son retour ; silence : la minuterie qui guette s’il arrive toujours ; vif, sommeil : l’écran tenu allumé ; ecrit, bat : quand la place a été gardée pour la dernière fois,
-     et la minuterie qui y veille ; jouee : l’épreuve du dernier départ, { k, nom, jeu } ; suivi : le genre et le terrain déjà annoncés ; accepte : un terrain a déjà été pris ici, le suivant viendra sans redemander ; invite : l’invitation est partie ; courait : on roulait quand la page s’est rechargée */
+     et la minuterie qui y veille ; jouee : l’épreuve du dernier départ, { k, nom, jeu } ; partants : ceux qui ont dit « J’en suis ! » au podium ; suivi : le genre et le terrain déjà annoncés ; accepte : un terrain a déjà été pris ici, le suivant viendra sans redemander ; invite : l’invitation est partie ; courait : on roulait quand la page s’est rechargée */
   var S = null;
   var GENRES = [['balade', 'Balade', 'On flâne, on s’attend, on se sort du bourbier. Chacun vient et repart quand il veut.'],
     ['course', 'Course', 'Une spéciale, le même départ pour tous, et le classement en direct.'],
-    ['zone', 'Trial', 'Une zone à portes, chacun son passage\u00a0: les autres regardent.']];
+    ['zone', 'Trial', 'Une zone à portes, chacun son passage\u00a0: les autres regardent. Le moins de pénalités gagne\u00a0; à égalité, le plus rapide.']];
   var PAGES = { plusieurs: vuePlusieurs, rejoindre: vueRejoindre, salon: vueSalon, arrivee: vueArrivee };
   var PLACE = 'gg-quad-salon', ECRAN = 6e5;                    // la place gardée dix minutes (mod._gardee) : sessionStorage si la page se recharge, localStorage si le téléphone ferme l’appli ; l’écran reste allumé dix minutes après le dernier signe de vie
   V.nom = null; V.mot = ''; V.livree = '';
@@ -89,10 +89,14 @@
     }
     return k[j.id];
   }
+  /* la sortie en cours, ou qui vient de finir : l’hôte a pu régler la suivante depuis, c’est celle du dernier départ qui compte */
+  function enCours() { return (S.jouee || sortie()).jeu; }
+  function lignes() { return enCours() !== 'balade' && Array.isArray(S.E.classement) ? S.E.classement : []; }
   function equipe() {
+    var c = lignes();
     return (Array.isArray(S.E.joueurs) ? S.E.joueurs : []).slice(0, 6).map(function (j) {
-      var v = possede(MACHINES, j.vehicule) ? j.vehicule : 'sanglier';
-      return { id: String(j.id), nom: propre(j.nom, 14) || 'Pilote', vehicule: v, couleur: /^#[0-9a-f]{6}$/i.test(j.couleur) ? j.couleur : MACHINES[v].couleur, casque: casqueDe(j), hote: !!j.hote, pret: !!j.pret, charge: Math.round(nombre(j.charge, 0, 1) * 100) / 100, la: j.la !== false && !(j.hote && S.loin), dehors: j.ou === 'sortie', moi: j.id === S.E.moi };
+      var v = possede(MACHINES, j.vehicule) ? j.vehicule : 'sanglier', dehors = j.ou === 'sortie', fini = dehors && c.some(function (x) { return x.id === j.id && x.etat !== 'roule'; });      // fini : la course est derrière lui, il regarde les autres ou le podium ; il ne retient plus personne
+      return { id: String(j.id), nom: propre(j.nom, 14) || 'Pilote', vehicule: v, couleur: /^#[0-9a-f]{6}$/i.test(j.couleur) ? j.couleur : MACHINES[v].couleur, casque: casqueDe(j), hote: !!j.hote, pret: !!j.pret, charge: Math.round(nombre(j.charge, 0, 1) * 100) / 100, la: j.la !== false && !(j.hote && S.loin), dehors: dehors && !fini, podium: fini, partant: fini && !!S.partants[j.id], moi: j.id === S.E.moi };
     });
   }
   function guide(l) { l = l.filter(function (j) { return j.hote; })[0]; return l ? l.nom : S.de || 'Votre guide'; }
@@ -100,7 +104,7 @@
   function lesNoms(l) { return enumere(l.map(function (j) { return esc(j.nom); })); }
   function quiRoule(l) { return lesNoms(l) + (l.length > 1 ? ' roulent' : ' roule'); }
   function manquent(l) { // qui n’est pas prêt : ceux qui se préparent encore ; ceux que le réseau a perdus
-    return [l.filter(function (j) { return !j.moi && j.la && !j.pret && !j.dehors; }), l.filter(function (j) { return !j.moi && !j.la; })];
+    return [l.filter(function (j) { return !j.moi && j.la && !j.pret && !j.dehors && !j.podium; }), l.filter(function (j) { return !j.moi && !j.la; })];
   }
   function ditManque(m) { // « Léa se prépare encore, Papi a perdu le réseau » ; vide : personne ne manque
     function qui(l, un, tous) { return l.length ? (l.length < 3 ? lesNoms(l) : l.length) + (l.length > 1 ? tous : un) : ''; }
@@ -108,6 +112,11 @@
     return a + (a && b ? ', ' : '') + b;
   }
   function epreuve() { var r = objet(S.E.reglages), q = sortie(); return { k: [r.carte, r.heure, r.meteo, r.jeu, r.parcours, r.depart].join(), nom: q.m ? q.m.nom : '', jeu: q.jeu }; }
+  /* « balade de nuit, Estérel », « course, Le tour du plateau (Saint-Barnabé) » : ce que l’hôte a réglé depuis le dernier départ ; vide : la même. Le podium de la 3D le dit aussi (cibleSortie) */
+  function suivante() {
+    var q = S && S.ouvert && S.E && S.jouee && !memeEpreuve() ? sortie() : null; if (!q) return '';
+    return { balade: 'balade', course: 'course', zone: 'trial' }[q.jeu] + { matin: ' du matin', midi: '', soir: ' du soir', nuit: ' de nuit' }[moment(q.heure)] + ', ' + (q.m ? q.m.nom + ' (' + CARTES[q.carte].court + ')' : CARTES[q.carte].court);
+  }
   function memeEpreuve() { return !!S.jouee && S.jouee.k === epreuve().k; }                       // l’hôte n’a rien changé depuis le dernier départ
   /* la page s’est rechargée en pleine course : l’hôte tient toujours notre ligne et notre chronomètre (inscrire, js/sim/quad-ensemble.js), on peut y retourner. Pas dans une zone : le tour est passé */
   function aReprendre() {
@@ -182,9 +191,9 @@
 
   /* ---------- le salon ---------- */
   function enChemin(j) { return j.la && !j.dehors && j.charge > 0 && j.charge < 1; }       // son terrain se télécharge
-  function etiquette(j, jeu) {
-    var part = enChemin(j), bon = j.la && !j.dehors && !part && (j.pret || j.hote);
-    return '<span class="qd-nom' + (bon ? ' bon' : '') + (j.nom.length > 10 ? ' long' : '') + '"><b>' + esc(j.nom) + '</b><small>' + (bon && !j.hote ? ICONES.coche : '') + (!j.la ? 'on l’attend…' : j.dehors ? jeu === 'balade' ? 'en balade' : 'en piste' : part ? 'terrain ' + Math.round(j.charge * 100) + '\u00a0%' : j.hote ? 'guide' : j.pret ? 'c’est bon' : 'se prépare') + '</small>' +
+  function etiquette(j) {
+    var part = enChemin(j), bon = j.la && !j.dehors && !part && (j.podium ? j.partant : j.pret || j.hote);
+    return '<span class="qd-nom' + (bon ? ' bon' : '') + (j.nom.length > 10 ? ' long' : '') + '"><b>' + esc(j.nom) + '</b><small>' + (bon && (j.podium || !j.hote) ? ICONES.coche : '') + (!j.la ? 'on l’attend…' : j.dehors ? enCours() === 'balade' ? 'en balade' : 'en piste' : j.podium ? j.partant ? 'en est\u00a0!' : lignes().some(function (x) { return x.etat === 'roule'; }) ? 'regarde' : 'au podium' : part ? 'terrain ' + Math.round(j.charge * 100) + '\u00a0%' : j.hote ? 'guide' : j.pret ? 'c’est bon' : 'se prépare') + '</small>' +
       (part ? '<i class="qd-part"><i style="transform:scaleX(' + j.charge + ')"></i></i>' : '') + '</span>';
   }
   var RELAIE = 'Gardez l’appli ouverte\u00a0: elle relie les autres.';      // l’hôte rentré le premier
@@ -194,12 +203,12 @@
     S.vu = empreinte();
     un = '<div>' + (S.hote && !f.length ? choixSortie(q) : feuille(q, l, f)) + '</div>';
     deux = '<div><h3>Votre machine</h3>' + choixMachine(v, permisIci(), 's-machine') + (q.jeu === 'zone' ? '<p class="qd-note">Le trial se roule à quatre roues motrices.</p>' : '') + '<h3>Couleur</h3>' + choixCouleur(v) + '</div>';
-    dit = nouvelle(S.mot, true) || nouvelle(S.hote && f.length ? S.bonjour + (S.bonjour ? ' ' : '') + RELAIE : S.bonjour || (!f.length || ouverte(f) ? '' : S.parti === S.E.sortie ? 'Les autres finissent la ' + (q.jeu === 'zone' ? 'zone.' : 'course.') : 'La ' + (q.jeu === 'zone' ? 'zone' : 'course') + ' est commencée. Vous serez de la prochaine.'));
+    dit = nouvelle(S.mot, true) || nouvelle(S.hote && f.length ? S.bonjour + (S.bonjour ? ' ' : '') + RELAIE : S.bonjour || (!f.length || ouverte(f) ? '' : S.parti === S.E.sortie ? 'Les autres finissent ' + (enCours() === 'zone' ? 'le trial.' : 'la course.') : enCours() === 'zone' ? 'Le trial est commencé. Vous serez du prochain.' : 'La course est commencée. Vous serez de la prochaine.'));
     return '<div class="qd-entree"><button type="button" class="qd-retour" data-a="s-quitter">' + ICONES.retour + 'Quitter</button><div class="qd-plaque"><p><small>Le code de la sortie</small><b class="qd-code" style="--l:' + largeurDe(c) + '" role="img" aria-label="' + esc(c.split('').join(' ')) + '">' + esc(c.slice(0, 3)) + '<i></i>' + esc(c.slice(3)) + '</b></p>' +
       (l.length < 6 ? '<button type="button" data-a="s-inviter">' + ICONES.inviter + '<span>Inviter</span></button>' : '<span class="qd-complet">Au complet</span>') + '</div></div>' + dit +
       ligne(q, l.map(function (j) {
         var d = t - (S.arrives[j.id] || 0);
-        return { vehicule: j.vehicule, couleur: j.couleur, casque: j.casque, etiquette: etiquette(j, q.jeu), phare: j.la && !enChemin(j) && (j.pret || j.dehors || j.hote), depuis: d < 1200 ? d : 0, cls: (j.moi ? 'moi' : '') + (d < 1200 ? ' neuf' : '') + (j.la ? '' : ' loin') + (j.dehors ? ' parti' : '') };
+        return { vehicule: j.vehicule, couleur: j.couleur, casque: j.casque, etiquette: etiquette(j), phare: j.la && !enChemin(j) && (j.pret || j.dehors || j.hote), depuis: d < 1200 ? d : 0, cls: (j.moi ? 'moi' : '') + (d < 1200 ? ' neuf' : '') + (j.la ? '' : ' loin') + (j.dehors ? ' parti' : '') };
       }), '<button type="button" class="qd-lieu" data-a="s-voir">' + (q.m ? q.m.nom : CARTES[q.carte].nom) + '<small>' + leGenre(q.jeu)[1] + ', ' + { matin: 'le matin', midi: 'à midi', soir: 'le soir', nuit: 'la nuit' }[moment(q.heure)] + ', ' + CIELS[q.ciel].nom.toLowerCase() + '</small></button>',
       l.length < 3 && !f.length ? '<button type="button" data-a="s-inviter"><span class="qd-nom"><b>' + ICONES.plus + 'Inviter</b></span>' + pilotee('sanglier') + '</button>' : '') +
       '<div class="qd-deux">' + (S.hote ? un + deux : deux + un) + '</div>' + basSalon(l, q, f);
@@ -218,7 +227,7 @@
     var i = q.m ? q.m.ici : [q.depart[2], q.depart[3]], w = cadreSur(i[0], i[1], 420, 182);
     return '<h3>La sortie</h3><div class="qd-carte qd-bout">' + morceau(q.carte, w) + punaise(w, i[0], i[1], 'ici') + '<span class="qd-lieu">' + (q.m ? q.m.nom : q.depart[1]) + '<small>' + CARTES[q.carte].nom + '</small></span></div>' +
       '<ul class="qd-apercu qd-feuille"><li>' + leGenre(q.jeu)[1] + '</li><li>' + ICONES[moment(q.heure)] + HEURES.filter(function (h) { return moment(h[0]) === moment(q.heure); })[0][1] + '</li><li>' + ICONES[q.ciel] + CIELS[q.ciel].nom + '</li></ul>' +
-      '<p class="qd-note">' + (S.hote ? quiRoule(f) + ' encore. Vous pourrez changer de terrain au retour de tout le monde.' : leGenre(q.jeu)[2] + ' ' + esc(guide(l)) + ' choisit le terrain et l’heure.') + '</p>';
+      '<p class="qd-note">' + (S.hote ? quiRoule(f) + ' encore. Vous pourrez changer de terrain ' + { balade: 'au retour de tout le monde.', course: 'à la fin de la course.', zone: 'à la fin du trial.' }[enCours()] : leGenre(q.jeu)[2] + ' ' + esc(guide(l)) + ' choisit le terrain et l’heure.') + '</p>';
   }
   /* ce qu’il manque à ce téléphone pour partir : le terrain et sa machine. Celles des autres pèsent peu : elles viennent avec, ou pendant l’écran de chargement */
   function manqueIci() { var c = sortie().carte, v = machineIci(); return S.tenus[c + v] ? 0 : reste(c, [v]).n; }
@@ -243,7 +252,8 @@
       h = S.loin ? ['On attend ' + esc(guide(l)) + '…', 'Votre place est gardée'] : S.mot ? ['On retrouve le réseau…', 'Votre place est gardée'] : ['C’est bon pour vous', esc(guide(l)) + ' va donner le départ'];
       h = rang('<div class="qd-dit' + (S.mot ? ' coupe' : '') + '" role="status">' + (S.mot ? '' : ICONES.coche) + '<p><b>' + h[0] + '</b><small>' + h[1] + '</small></p></div>', S.mot ? '' : lien('Attendez-moi', 's-attendez'));
     } else h = go('C’est bon pour moi', 's-pret', '', p || esc(guide(l)) + ' donnera le départ');
-    return bas(h + (x.length ? liens(x.join('')) : ''), true);
+    m = plus ? suivante() : '';                                 // sur la page des résultats, on ne dit pas « C’est bon pour moi » à l’aveugle
+    return bas((m ? '<p class="qd-ensuite">Prochaine sortie\u00a0: <b>' + m + '</b></p>' : '') + h + (x.length ? liens(x.join('')) : ''), true);
   }
   function pourQuitter(l, f) { // la question avant de quitter : ce que cela change pour les autres
     l = l.filter(function (j) { return !j.moi; });
@@ -252,22 +262,28 @@
   }
 
   /* ---------- l’arrivée : le podium, le classement, et l’on repart ---------- */
-  function places() { // le classement de l’hôte, relu : les arrivés par temps, puis ceux qui roulent encore, puis les autres
-    var l = (Array.isArray(S.E.classement) ? S.E.classement : []).slice(0, 6).map(function (x, i) {
-      var ok = x.etat === 'arrive', j = S.E.joueurs.filter(function (y) { return y.id === x.id; })[0];
-      return { nom: propre(x.nom, 14) || 'Pilote', casque: j ? casqueDe(j) : possede(S.casques, x.id) ? S.casques[x.id] : i, t: ok ? centieme(nombre(x.temps, 0.01, 7200)) : 0, p: ok ? centieme(nombre(x.penalites, 0, 7200)) : 0, roule: x.etat === 'roule', quitte: x.etat === 'abandon', moi: x.id === S.E.moi, i: i, place: 0 };
+  /* un temps s’écrit ici comme en piste (duree et secondes, js/sim/quad-jeu.js) : « 1:09,1 », « 14,5 s », au dixième arrondi */
+  function dixieme(t) { return Math.round(Math.round(t * 100) / 10) / 10; }                          // par le centième, comme elle
+  function temps(t) { t = dixieme(t); var m = Math.floor(t / 60), s = (t - m * 60).toFixed(1); return m + ':' + (s.length < 4 ? '0' : '') + s.replace('.', ','); }
+  function ecart(t) { t = dixieme(t); return t < 60 ? t.toFixed(1).replace('.', ',') + '\u00a0s' : Math.floor(t / 60) + '\u00a0min\u00a0' + ('0' + Math.floor(t % 60)).slice(-2) + '\u00a0s'; }
+  function fautes(p) { p = Math.round(p / 5); return p + '\u00a0' + (p > 1 ? 'pénalités' : 'pénalité'); }      // cinq secondes chacune, dans tous les trials (js/sim/quad-missions.js)
+  /* t : son temps. En course, il comprend les pénalités ; au trial on les compte à part, comme en vrai : le moins de pénalités gagne, et à égalité le plus rapide */
+  function places() { // le classement de l’hôte, relu : les arrivés dans l’ordre, puis ceux qui roulent encore, puis les autres
+    var zone = enCours() === 'zone', l = (Array.isArray(S.E.classement) ? S.E.classement : []).slice(0, 6).map(function (x, i) {
+      var ok = x.etat === 'arrive', j = S.E.joueurs.filter(function (y) { return y.id === x.id; })[0], p = ok ? nombre(x.penalites, 0, 7200) : 0;
+      return { nom: propre(x.nom, 14) || 'Pilote', casque: j ? casqueDe(j) : possede(S.casques, x.id) ? S.casques[x.id] : i, t: ok ? Math.max(0.1, dixieme(nombre(x.temps, 0.1, 7200) - (zone ? p : 0))) : 0, p: p, roule: x.etat === 'roule', quitte: x.etat === 'abandon', moi: x.id === S.E.moi, i: i, place: 0 };
     });
-    l.sort(function (a, b) { return (a.t ? 0 : a.roule ? 1 : 2) - (b.t ? 0 : b.roule ? 1 : 2) || a.t - b.t || a.i - b.i; });
-    l.forEach(function (x, i) { x.place = i && x.t && l[i - 1].t === x.t ? l[i - 1].place : i + 1; });
+    l.sort(function (a, b) { return (a.t ? 0 : a.roule ? 1 : 2) - (b.t ? 0 : b.roule ? 1 : 2) || (zone ? a.p - b.p : 0) || a.t - b.t || a.i - b.i; });
+    l.forEach(function (x, i) { x.place = i && x.t && l[i - 1].t === x.t && (!zone || l[i - 1].p === x.p) ? l[i - 1].place : i + 1; });
     return l;
   }
   function vueArrivee() {
-    var l = equipe(), q = sortie(), k = S.jouee || epreuve(), f = dehors(l), c = places(), a = c.filter(function (x) { return x.t; }), garde = S.hote && f.length > 0, encore = c.some(function (x) { return x.roule; });      // k : l’épreuve courue, même si l’hôte règle déjà la suivante ; garde : on compte sur son téléphone, et la phrase passe avant les marches
+    var l = equipe(), q = sortie(), k = S.jouee || epreuve(), zone = k.jeu === 'zone', f = dehors(l), c = places(), a = c.filter(function (x) { return x.t; }), garde = S.hote && f.length > 0, encore = c.some(function (x) { return x.roule; });      // k : l’épreuve courue, même si l’hôte règle déjà la suivante ; garde : on compte sur son téléphone, et la phrase passe avant les marches
     S.vu = empreinte();
-    return '<div class="qd-podium"><p class="qd-surtitre">' + (esc(k.nom) || 'La sortie') + (S.E.sortie > 1 ? ' · sortie ' + S.E.sortie : '') + '</p><h2>' + (!a.length ? encore ? 'La course continue' : 'Personne au bout\u00a0: le terrain gagne' : a.length > 1 && a[1].place === 1 ? 'Égalité parfaite en tête' : esc(a[0].nom) + (encore ? ' est en tête' : ' gagne la ' + (k.jeu === 'zone' ? 'zone' : 'course'))) + '</h2>' + (nouvelle(S.mot, true) || nouvelle(garde ? RELAIE : '')) +
-      (a.length > 1 && !garde ? '<div class="qd-marches" aria-hidden="true">' + [a[1], a[0], a[2]].map(function (x) { return x ? '<div class="m' + x.place + '">' + casque(x.casque) + '<b' + (x.nom.length > 10 ? ' class="long"' : '') + '>' + esc(x.nom) + '</b><small>' + chrono(x.t) + '</small><i>' + x.place + '</i></div>' : '<div class="vide"></div>'; }).join('') + '</div>' : '') +
+    return '<div class="qd-podium"><p class="qd-surtitre">' + (esc(k.nom) || 'La sortie') + (S.E.sortie > 1 ? ' · sortie ' + S.E.sortie : '') + '</p><h2>' + (!a.length ? encore ? (zone ? 'Le trial continue' : 'La course continue') : 'Personne au bout\u00a0: le terrain gagne' : a.length > 1 && a[1].place === 1 ? 'Égalité parfaite en tête' : esc(a[0].nom) + (encore ? ' est en tête' : (zone ? ' gagne le trial' : ' gagne la course'))) + '</h2>' + (nouvelle(S.mot, true) || nouvelle(garde ? RELAIE : '')) +
+      (a.length > 1 && !garde ? '<div class="qd-marches" aria-hidden="true">' + [a[1], a[0], a[2]].map(function (x) { return x ? '<div class="m' + x.place + '">' + casque(x.casque) + '<b' + (x.nom.length > 10 ? ' class="long"' : '') + '>' + esc(x.nom) + '</b><small>' + (zone ? fautes(x.p) + '<br>' : '') + temps(x.t) + '</small><i>' + x.place + '</i></div>' : '<div class="vide"></div>'; }).join('') + '</div>' : '') +
       '<ol class="qd-tableau' + (c.length > 3 ? ' serre' : '') + '">' + c.map(function (x) {
-        return '<li class="' + (x.t && x.place === 1 ? 'un' : x.roule ? 'attend' : '') + '"><i>' + (x.t ? x.place : x.roule ? '' : '–') + '</i>' + casque(x.casque) + '<b>' + esc(x.nom) + '</b><span>' + (x.t ? chrono(x.t) + (x.p ? '<small>dont ' + secondes(x.p) + ' de pénalité</small>' : x.t > a[0].t ? '<small>+\u00a0' + chrono(x.t - a[0].t) + '</small>' : '') : x.roule ? 'en piste' : x.quitte ? 'a abandonné' : 'pas au bout') + '</span></li>';
+        return '<li class="' + (x.t && x.place === 1 ? 'un' : x.roule ? 'attend' : '') + '"><i>' + (x.t ? x.place : x.roule ? '' : '–') + '</i>' + casque(x.casque) + '<b>' + esc(x.nom) + '</b><span>' + (x.t ? zone ? fautes(x.p) + '<small>en ' + temps(x.t) + '</small>' : temps(x.t) + (x.p || x.t > a[0].t ? '<small>' + (x.t > a[0].t ? '+\u00a0' + ecart(x.t - a[0].t) : '') + (x.p ? (x.t > a[0].t ? ', dont ' : 'dont ') + Math.round(x.p) + '\u00a0s de pénalité' : '') + '</small>' : '') : x.roule ? 'en piste' : x.quitte ? 'a abandonné' : 'pas au bout') + '</span></li>';
       }).join('') + '</ol></div>' + basSalon(l, q, f, [lien(S.hote ? 'Changer la sortie' : 'Voir la sortie', 's-salon'), lien('Quitter', 's-quitter')]);
   }
 
@@ -282,9 +298,9 @@
       return;
     }
     gardePrenom(n);
-    V.mot = V.livree = '';
+    V.mot = ''; V.livree = /^#[0-9a-f]{6}$/i.test(o.livree) ? o.livree : '';                      // la couleur prêtée avant un rechargement : « c’est lequel, le mien ? »
     s = S = { E: null, off: null, hote: o.role === 'h', ouvert: false, reprise: !!o.garde, code: o.code || '', de: o.de || '', choix: V.prog.libre.vehicule, dite: '', veut: false, accord: null, parti: -1, attend: false, roulent: 0, terrain: '', tenus: {},
-      mot: '', loin: false, bonjour: '', fin: '', casques: {}, arrives: {}, noms: {}, vu: '', doigt: false, tard: false, encore: '', silence: 0, vif: false, sommeil: 0, ecrit: 0, bat: 0, jouee: o.jouee || null, suivi: null, accepte: false, invite: !!o.garde, courait: !!o.courait };
+      mot: '', loin: false, bonjour: '', fin: '', casques: {}, arrives: {}, noms: {}, vu: '', doigt: false, tard: false, encore: '', silence: 0, vif: false, sommeil: 0, ecrit: 0, bat: 0, jouee: o.jouee || null, suivi: null, accepte: false, invite: !!o.garde, courait: !!o.courait, partants: {} };
     montre(true);
     GG.sim.charge.scripts(['quad-ensemble']).then(function (absents) {
       if (S !== s) return;                                     // annulé entre-temps
@@ -320,7 +336,8 @@
     if (!s.ouvert) { if (s.E.etat !== 'salon' && s.E.etat !== 'sortie') return; entre(); }
     if (genre === 'entre' && id !== s.E.moi) { s.arrives[id] = Date.now(); s.bonjour = ''; vif(); if (visible()) { son('notify'); vibre('light'); } }
     else if (genre === 'sort' && s.noms[id]) { vif(); if (visible()) { son('close'); info(s.noms[id] + ' a quitté la sortie.'); } }
-    else if (genre === 'partez') { vif(); s.jouee = epreuve(); part(); }
+    else if (genre === 'partez') { vif(); s.jouee = epreuve(); s.partants = {}; part(); }
+    else if (genre === 'geste' && d && d.encore) s.partants[id] = 1;                             // « J’en suis ! », au podium
     else if (genre === 'klaxon' && id === 'h' && !s.hote && !s.veut && !D.occupe && visible() && !dehors(equipe()).length) { son('bell'); vibre('heavy'); info(guide(equipe()) + ' vous attend pour partir.'); }      // l’hôte a voulu partir, et nous n’étions pas prêts
     if (S !== s) return;
     n = dehors(equipe()).length;
@@ -453,7 +470,7 @@
   function cibleSortie() {
     var q = sortie(), v = machineIci(), m = q.m, d = q.depart, l = equipe();
     return cible('ensemble', q.carte, v, q.heure, q.meteo, { nom: m ? m.nom : 'Balade ensemble', lieu: m ? CARTES[q.carte].nom : d[1], ici: m ? m.ici : [d[2], d[3]], depart: m ? '' : d[0], parcours: m ? m.id : '', ensemble: S.E,
-      hors: !!m && (q.heure !== m.heure || q.ciel !== m.ciel), avec: lesNoms(l.filter(function (j) { return !j.moi; })), vehicules: l.reduce(function (o, j) { if (o.indexOf(j.vehicule) === -1) o.push(j.vehicule); return o; }, [v]) });
+      hors: !!m && (q.heure !== m.heure || q.ciel !== m.ciel), avec: lesNoms(l.filter(function (j) { return !j.moi; })), sortie: S.E.sortie, epreuve: q.jeu, prochaine: suivante, vehicules: l.reduce(function (o, j) { if (o.indexOf(j.vehicule) === -1) o.push(j.vehicule); return o; }, [v]) });
   }
   function neuve() { return !!(GG.versionNeuve && GG.recharger && !GG.sim.quadJeu && GG.recharger('quad')); }      // une version neuve attend : la page se recharge avant la question du capteur, pas après, et l’on retrouve sa place
   function capteurIci() { S.accord = penche() ? demandeCapteur() : null; }
@@ -478,6 +495,10 @@
     s.E.partir();
     if (S === s && s.parti !== s.E.sortie) part();
   }
+  function sansPersonne() { // une course part pour tout le monde à la fois : on ne laisse personne sans le savoir, et son téléphone le lui dit. Vrai : la question est posée
+    if (sortie().jeu === 'balade' || !ditManque(manquent(equipe()))) return false;
+    S.E.dire('klaxon'); demandeSur('sans'); return true;
+  }
   function part() { // le départ est donné : ce téléphone suit s’il est prêt ; sinon la touche « Les rejoindre » l’attend
     var s = S;
     if (D.lance || s.parti === s.E.sortie) return;
@@ -491,6 +512,7 @@
   function rejoint() {
     var s = S;
     s.parti = s.E.sortie; s.attend = false; s.veut = false; s.bonjour = '';
+    s.E.pret(true, 1);                                         // la grille m’attend, même si j’ai répondu après le départ
     D.accord = s.accord;
     V.sur = ''; V.erreur = ''; V.cible = cibleSortie();
     son('whoosh'); vibre('medium');
@@ -519,20 +541,23 @@
       V.vue = c.parcours && s.E.classement && s.E.classement.length ? 'arrivee' : 'salon';
       s.bonjour = !c.parcours && res.distance > 50 ? 'Belle balade\u00a0: ' + distance(nombre(res.distance, 0, 2e5)) + ' parcourus.' : '';
     }
-    else if (c.parcours && res.reussi && res.temps > 0) V.mot = (V.mot + monTemps(res.temps)).trim();
+    else if (c.parcours && res.reussi && res.temps > 0) V.mot = (V.mot + (c.epreuve === 'zone' ? monTemps(res.temps - nombre(res.penalites, 0, 7200), nombre(res.penalites, 0, 7200)) : monTemps(res.temps))).trim();
     V.erreur = la && res.cause ? propre(res.cause, 160) : '';
     V.ctx.act(res.note ? { type: 'vu' } : o);
     root.scrollTo(0, 0);
-    if (la && res.suite === 'encore') { if (s.hote) donneDepart(false); else if (s.attend && ouverte(dehors(equipe()))) rejoint(); }
+    if (!la || res.suite !== 'encore') return;
+    if (s.hote) { if (!sansPersonne()) donneDepart(false); }
+    else if (s.attend && ouverte(dehors(equipe())) && manqueIci() <= 0) rejoint();                // le terrain manque ? La touche « Les rejoindre » le dit, avec son poids : rien ne se télécharge sans un geste
   }
-  function monTemps(t) { return ' Votre temps\u00a0: ' + chrono(centieme(nombre(t, 0.01, 7200))) + '.'; }
+  function monTemps(t, p) { return ' Votre temps\u00a0: ' + temps(nombre(t, 0.1, 7200)) + (typeof p === 'number' ? ', ' + fautes(p) : '') + '.'; }
   var DEJA = null;                                             // j’ai déjà frappé à cette porte, le guide n’a pas répondu : je reviens avec la même clé, il ne me comptera qu’une fois
   function finit(txt) { // la sortie est fermée : le guide est parti, le code est inconnu, le réseau ne revient pas
-    var s = S, moi;
+    var s = S, moi, q = s.E && s.E.panne ? s.E.panne() : '';
     txt = enClair(txt) || 'La sortie est terminée.';
     s.reste = /a fermé la sortie|^Aucune sortie/.test(txt) ? 'rien' : 'tout';                      // fermée pour de bon, ou seulement perdue de vue ?
+    if (!s.hote && s.ouvert && s.reste === 'tout' && (q === 'hote' || q === 'veille')) txt = guide(equipe()) + ' n’a pas retrouvé le réseau. Sa sortie est gardée\u00a0: reprenez-la dès son retour.';      // js/online.js dit la même chose, « a quitté la partie », d’un hôte qui s’en va et d’un hôte que l’on n’entend plus
     if (D.lance) { s.fin = txt; return; }                      // on finit sa balade ; la phrase attend au retour
-    if (V.vue === 'arrivee' && (moi = places().filter(function (x) { return x.moi && x.t; })[0])) txt += monTemps(moi.t);      // le podium s’en va : on garde au moins son temps
+    if (V.vue === 'arrivee' && (moi = places().filter(function (x) { return x.moi && x.t; })[0])) txt += monTemps(moi.t, enCours() === 'zone' ? moi.p : null);      // le podium s’en va : on garde au moins son temps
     fermeSalon(s.reste);
     if (visible()) son(s.ouvert ? 'close' : 'error');
     if (s.ouvert || s.reprise) { V.mot = txt; aller('plusieurs'); } else { V.erreur = txt; montre(true); }
@@ -589,7 +614,7 @@
     var s = S, t = Date.now();
     if (!s || !s.ouvert || vite !== true && t - s.ecrit < 3e4) return;
     s.ecrit = t;
-    t = JSON.stringify({ t: t, r: s.hote ? 'h' : 'g', c: s.E.code, d: s.hote ? '' : s.de || guide(equipe()), s: s.E.souvenir(), q: s.jouee, l: D.lance ? 1 : 0 });
+    t = JSON.stringify({ t: t, r: s.hote ? 'h' : 'g', c: s.E.code, d: s.hote ? '' : s.de || guide(equipe()), s: s.E.souvenir(), q: s.jouee, l: D.lance ? 1 : 0, v: V.livree });
     (ou === 'localStorage' ? [ou] : ['sessionStorage', 'localStorage']).forEach(function (k) { try { root[k].setItem(PLACE, t); } catch (e) { /* mémoire refusée : il restera le code */ } });
   }
   function gardeVite() { garde(true); }
@@ -598,7 +623,7 @@
     if (code && !(g && codePropre(g.c) === code)) g = mod._gardee('localStorage');
     return g && (!code || g.s && codePropre(g.c) === code) ? g : null;
   }
-  function reprend(g) { salon({ role: g.r, code: codePropre(g.c), de: propre(g.d, 14), garde: objet(g.s), jouee: g.q && typeof g.q.k === 'string' ? { k: g.q.k, nom: propre(g.q.nom, 40), jeu: g.q.jeu } : null, courait: g.l }); }
+  function reprend(g) { salon({ role: g.r, code: codePropre(g.c), de: propre(g.d, 14), garde: objet(g.s), jouee: g.q && typeof g.q.k === 'string' ? { k: g.q.k, nom: propre(g.q.nom, 40), jeu: g.q.jeu } : null, courait: g.l, livree: g.v }); }
   function ecoute(oui) {
     var f = oui ? 'addEventListener' : 'removeEventListener';
     document[f]('pointerdown', appuie, true); document[f]('pointerup', leve, true); document[f]('pointercancel', leve, true);
@@ -665,7 +690,7 @@
     if (!s && !horsLigne() && lisGarde()) accueille(V.vue); else montre(true);
   }
   function faux(E, plus) { // essais : un salon sans réseau ; E, un faux quadEnsemble ; null : on le retire
-    S = E ? { E: E, hote: E.role === 'h', ouvert: true, code: E.code, de: '', choix: 'sanglier', dite: '', veut: false, parti: -1, attend: false, tenus: {}, mot: '', bonjour: '', casques: {}, arrives: {}, noms: {}, roulent: 0 } : null;
+    S = E ? { E: E, hote: E.role === 'h', ouvert: true, code: E.code, de: '', choix: 'sanglier', dite: '', veut: false, parti: -1, attend: false, tenus: {}, mot: '', bonjour: '', casques: {}, arrives: {}, noms: {}, roulent: 0, partants: {} } : null;
     if (S && E.sortie) S.jouee = epreuve();
     for (var k in plus) S[k] = plus[k];
     return S;
@@ -706,12 +731,7 @@
     's-pret': dispose,
     's-attendez': function () { son('back'); S.veut = false; S.E.pret(false, 1); montre(true); },
     's-stop': function () { son('back'); abandonne(); S.accepte = false; S.terrain = ''; S.veut = false; S.E.pret(false, 0); montre(true); peser().catch(function () {}); },
-    's-partir': function () { // une course part pour tout le monde à la fois : on ne laisse personne sans le savoir, et son téléphone le lui dit
-      var l = equipe();
-      if (dehors(l).length) demandeSur('repartir');
-      else if (sortie().jeu !== 'balade' && ditManque(manquent(l))) { S.E.dire('klaxon'); demandeSur('sans'); }
-      else donneDepart(true);
-    },
+    's-partir': function () { if (dehors(equipe()).length) demandeSur('repartir'); else if (!sansPersonne()) donneDepart(true); },
     's-partir-oui': function () { donneDepart(true); },
     's-rejoint': function () { if (pris() || neuve()) return; capteurIci(); if (manqueIci() > 0) { S.veut = S.attend = true; son('tap'); apporteIci(); } else rejoint(); },
     's-quitter': function () { if (S.hote && S.invite || equipe().length > 1) demandeSur('quitter'); else quitteSalon(); },

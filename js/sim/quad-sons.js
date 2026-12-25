@@ -9,6 +9,7 @@
  *   Q.maj(v, dt, camera)       une fois par image ; v : l'état de la physique (§ 5) ; camera : celle de THREE, ou {x, y, z, cap} (degrés), ou rien
  *                              plus d'appel pendant une demi-seconde (image perdue, avarie, page figée) : le son se tait de lui-même ; l'appel suivant le rend
  *   Q.autre(k, w, camera)      le véhicule d'un autre joueur, k de 0 à 7, après maj ; w a la forme de v ; Q.autre(k, null) : il est parti
+ *   Q.cable(w)                 le treuil d'un autre tient ma machine : w a la forme de v.treuil ; null : il l'a lâchée. Avant maj
  *   Q.evenement(e)             un fait de la physique, si on veut le dire soi-même (maj lit déjà v.evenements : ne pas faire les deux)
  *   Q.jouer(nom, {volume, hauteur, pan, delai})      un bruit précis : voir GG.sim.quadSons.noms ('crabot', 'relais', 'porte', 'pierre', 'cloche'…)
  *   Q.reglages({heure, meteo, volume, ambiance})     en cours de partie ; volume et ambiance de 0 à 1
@@ -513,6 +514,15 @@
   });
   fait('touche', 0.5, 0.35, function (y, fe, R) { choquer(y, fe, 0.002, [[392, 16, 0.8], [392 * 2.7, 12, 0.25]], 0.8, R); choquer(y, fe, 0.10, [[330, 16, 0.8], [330 * 2.7, 12, 0.2]], 0.8, R); });
 
+  /* l'avertisseur, à plusieurs : une seule note, râpeuse et nasale ; la membrane met un centième de seconde à se lancer et bat contre son noyau. Chacun a la sienne, par la hauteur */
+  fait('klaxon', 0.42, 0.6, function (y, fe) {
+    var n = round(0.38 * fe), A = [0], h = 0, i, k, t, s; for (k = 1; k < 15; k++) { s = (k * 415 - 2450) / 750; A[k] = pow(k, -0.6) * (0.55 + 1.5 * exp(-s * s)); }
+    for (i = 0; i < n; i++) {
+      t = i / fe; h += 8192 * 415 * (1 - 0.06 * exp(-t / 0.014)) / fe; for (k = 1, s = 0; k < 15; k++) s += A[k] * SI[(k * h + k * k * 911) & 8191];
+      y[i] += s * min(1, t / 0.010) * min(1, (0.38 - t) / 0.03) * (1 + 0.10 * SI[(h / 2) & 8191]);
+    }
+  });
+
   /* oiseaux et bêtes, déjà loin de l'oreille */
   function bete(nom, s, notes, coupe, part, plus) { fait(nom, s, 0.5, function (y, fe, R) { siffler(y, fe, notes, 0.01); if (plus) plus(y, fe, R); eloigner(y, fe, coupe, part); }); }
   bete('mesange', 1.7, [[0, 0.13, 4350, 4250, 1], [0.16, 0.16, 3250, 3200, 0.9], [0.40, 0.13, 4350, 4250, 1], [0.56, 0.16, 3250, 3200, 0.9], [0.80, 0.13, 4350, 4250, 0.95], [0.96, 0.16, 3250, 3200, 0.8]], 6200, 0.4);
@@ -726,7 +736,7 @@
   /* bruits ponctuels : le plus court délai entre deux ; un coup plus fort arrivé trop tôt attend son tour */
   var ECART = { jante: 0.28, pneu: 0.085, butee: 0.24, detente: 0.35, pose: 0.4, caisse: 0.22, plastique: 0.30, pierre: 0.12, branche: 0.5, plouf: 1.4, ventouse: 0.42, crabot: 0.4, verrou: 0.4, levier: 0.3, rapport: 0.12, relais: 0.12, grince: 1.3, petard: 0.12 };
   var FRAPPE = { pneu: 0.3, jante: 0.12, butee: 0.12, pose: 0.12, caisse: 0.12, plastique: 0.12 };              /* les chocs : ils montent avec la charge du moteur, qui les noierait ; au-dessus de ce volume, ils le creusent un instant */
-  var PREMIER = { jante: 1, butee: 1, pose: 1, caisse: 1, plastique: 1, plouf: 1, crabot: 1, verrou: 1, rapport: 1, demarreur: 1, cale: 1, porte: 1, touche: 1 };      /* ceux qui prennent la place des autres s'il n'y en a plus */
+  var PREMIER = { jante: 1, butee: 1, pose: 1, caisse: 1, plastique: 1, plouf: 1, crabot: 1, verrou: 1, rapport: 1, demarreur: 1, cale: 1, porte: 1, touche: 1, klaxon: 1 };      /* ceux qui prennent la place des autres s'il n'y en a plus */
 
   function Graphe(ctx, volume, differe, o) {
     var g = this, k, p; o = o || {};
@@ -755,7 +765,7 @@
     g.E = new Float32Array(NC); g.P = new Float32Array(NC); g.L = new Float32Array(NL); g.PL = new Float32Array(NL); g.taux = new Float32Array(NC).fill(1);
     g.course = new Float32Array(4); g.bute = new Uint8Array(4); g.oeil = { x: 0, y: 0, z: 0, dx: 1, dz: 0, d: 5, arriere: 1, droite: 1, proche: 0, connu: false };
     g.t = -1; g.tImage = -1; g.dtCumul = 0; g.allume = -1; g.vit = 0; g.marche = null; g.mode = ''; g.engage = 0; g.avant = false; g.arriere = false; g.levier = ''; g.rapport = 0; g.eau = 0; g.secousse = 0; g.racle = 0; g.brousse = 0; g.tBrousse = -9; g.tLieu = -9; g.tOiseau = 4; g.tDuc = 6;
-    g.sens = 0; g.tl = 0; g.vTreuil = 0; g.force = 0; g.dernier = {}; g.attente = {}; g.attH = {}; g.attP = {}; g.parFaits = false; g.dit = { t: -9, nom: '', force: -1, roue: -9 }; g.volumeLieu = 1; g.eteint = false;
+    g.cableAmi = null; g.sens = 0; g.tl = 0; g.vTreuil = 0; g.force = 0; g.dernier = {}; g.attente = {}; g.attH = {}; g.attP = {}; g.parFaits = false; g.dit = { t: -9, nom: '', force: -1, roue: -9 }; g.volumeLieu = 1; g.eteint = false;
     g.heure = nb(o.heure, 11); g.meteo = o.meteo || null; g.sol = o.sol || null; g.fleuve = null; g.troupeaux = []; g.solVu = null;
     g.familles = null; g.fiche = null;
   }
@@ -905,13 +915,13 @@
     g.rapport = r;
   };
   Graphe.prototype.treuiller = function (v, t, da, E, T) {
-    var g = this, w = v.treuil, s = w ? w.sens || 0 : 0, f, q, a;
-    if (s !== g.sens) { g.coup('relais', t, 0.5, 1, 0); g.sens = s; }
+    var g = this, loin = !v.treuil && !!g.cableAmi, w = v.treuil || g.cableAmi, s = w ? w.sens || 0 : 0, f, q, a;      /* loin : le câble d'un ami est accroché ici, son treuil geint là-bas */
+    if (s !== g.sens) { g.coup('relais', t, loin ? 0.2 : 0.5, 1, 0); g.sens = s; }
     if (!w) { g.vTreuil = 0; g.force = 0; g.tl = 0; return; }
     f = borne(w.force / g.forceTreuil, 0, 1.2); a = g.tl > 0 ? abs(w.longueur - g.tl) / da : 0.08; g.tl = w.longueur; g.vTreuil += (borne(a, 0, 0.14) - g.vTreuil) * (1 - exp(-da / 0.12));
-    if (s) { q = 0.30 + 0.16 * f; E[RANG.treuil] = 4 * q * q; T[RANG.treuil] = borne(0.52 + 0.50 * g.vTreuil / 0.08 - 0.10 * f, 0.42, 1.35); }
+    if (s) { q = 0.30 + 0.16 * f; E[RANG.treuil] = 4 * q * q * (loin ? 0.16 : 1); T[RANG.treuil] = borne(0.52 + 0.50 * g.vTreuil / 0.08 - 0.10 * f, 0.42, 1.35); }
     if (w.tendu) { q = 0.42 * pow(f, 0.8) * (s ? 1 : 0.4); E[RANG.cable] = 4 * q * q; T[RANG.cable] = borne((0.5 + 0.75 * sqrt(f)) * sqrt(sqrt(8 / max(1.5, w.longueur))), 0.5, 1.9); }
-    if (f > 0.18 && s && (f - g.force > 0.05 || g.R() < da * 0.45 * f)) g.coup('grince', t, borne(0.12 + 0.4 * f, 0, 0.45), 0.72 + 0.6 * f + 0.2 * g.R(), 0.2 * (g.R() - 0.5));
+    if (f > 0.18 && s && (f - g.force > 0.05 || g.R() < da * 0.45 * f)) g.coup('grince', t, borne(0.12 + 0.4 * f, 0, 0.45) * (loin ? 0.5 : 1), 0.72 + 0.6 * f + 0.2 * g.R(), 0.2 * (g.R() - 0.5));
     g.force += (f - g.force) * (1 - exp(-da / 0.25));
   };
   /* un fait de la physique ; dit deux fois (par maj et par la partie), il n'est entendu qu'une */
@@ -1086,6 +1096,7 @@
         try { g.maj(v, nb(dt, 1 / 60), camera, g.ctx.currentTime); } catch (e) { if (!avant++ && typeof console !== 'undefined') console.warn('quad-sons', e); }
       },
       autre: function (k, w, camera) { if (!g || mort || enPause || !branche || g.t < 0) return; try { g.autre(k, w, g.ctx.currentTime); } catch (e) { if (!avant++ && typeof console !== 'undefined') console.warn('quad-sons', e); } },
+      cable: function (w) { if (g) g.cableAmi = w || null; },
       evenement: function (e, v) { if (!g || mort || enPause || !e) return; g.parFaits = true; if (typeof e === 'string') { Q.jouer(e, v); return; } g.fait(e, g.ctx.currentTime, null); },
       jouer: function (nom, p) {
         if (!aCle(TABLES, nom) || TABLES[nom].boucle || mort || enPause || (!g && !assurer()) || g.ctx.state !== 'running') return false; p = p || {};
@@ -1115,7 +1126,7 @@
   }
 
   /* ================================================================== 9. hors ligne : essais et contrôle
-   * scene = {vehicule, passager, sol, heure, meteo, volume, fe, etat: function (t) → v, camera: function (t) → camera, autres: function (t) → [w], coups: [{t, nom, volume, hauteur, pan}], seul: 'moteur'|'sol'|'lieu'} */
+   * scene = {vehicule, passager, sol, heure, meteo, volume, fe, etat: function (t) → v, camera: function (t) → camera, autres: function (t) → [w], cable: function (t) → w (le treuil d'un ami), coups: [{t, nom, volume, hauteur, pan}], seul: 'moteur'|'sol'|'lieu'} */
   function rendre(scene, secondes) {
     var C = root.OfflineAudioContext || root.webkitOfflineAudioContext, s = scene || {}, fe = s.fe || 48000, pas = 1 / 60, ctx, g, t, k, L, n = floor(secondes / pas);
     if (!C) return Promise.resolve(null);
@@ -1124,7 +1135,7 @@
       if (s.seul) { if (s.seul !== 'moteur') g.machine.sortie.disconnect(); if (s.seul !== 'sol') g.lpSol.disconnect(); if (s.seul !== 'lieu') g.bLieu.disconnect(); if (s.seul !== 'coups' && s.seul !== 'sol') g.bCoups.disconnect(); }
       L = (s.coups || []).slice().sort(function (a, b) { return a.t - b.t; });
       for (k = 0; k < n; k++) {
-        t = k * pas; if (s.etat) g.maj(s.etat(t), pas, s.camera ? s.camera(t) : null, t);
+        t = k * pas; if (s.cable) g.cableAmi = s.cable(t); if (s.etat) g.maj(s.etat(t), pas, s.camera ? s.camera(t) : null, t);
         if (s.autres) s.autres(t).forEach(function (w, j) { g.autre(j, w, t); });
         while (L.length && L[0].t <= t) { g.lancer(L[0].nom, L[0].t, nb(L[0].volume, 0.6), nb(L[0].hauteur, 1), nb(L[0].pan, 0)); L.shift(); }
       }
