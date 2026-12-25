@@ -3,6 +3,7 @@
  *   - par image, ombres comprises : 180 appels de dessin et 350 000 triangles au plus (docs/JEU-QUAD.md, § 6.1) ;
  *   - ce que Safari réserverait à chaque image reste petit (tests/outils/memoire-safari.js ; le piège est raconté dans docs/JEUX-3D.md, § 4.4) ;
  *   - aucun nuanceur ne lit plus d’images qu’un iPhone n’en permet (tests/outils/limites-iphone.js) : le sol en lit seize sur seize ;
+ *   - les maisons du bord des pistes sont bâties en volume, remplacent celles du décor commun et tiennent leurs propres plafonds (§ 6.3) ;
  *   - quand le téléphone peine, ce que l’image a déjà ôté ne revient pas ; on voit vraiment quelque chose, aucune erreur, et tout est rangé quand on quitte.
  *
  *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3]
@@ -18,9 +19,9 @@ const SITE = process.env.GG_URL || 'http://localhost:8642/index.html', demande =
 const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale', FINE = demande.indexOf('fine') >= 0, MACHINE = demande.find(q => /^(sanglier|grillon|sauterelle|tarasque)$/.test(q)), PARTOUT = /^partout(?:=(\d+)\/(\d+))?$/.exec(demande.find(q => /^partout/.test(q)) || '');
 /* x, z (repère du monde), cap : là où l’image coûte le plus */
 const LIEUX = {
-  barnabe: { heure: 8.5, vehicule: 'sanglier', l: [['le lapiaz', -14572.5, -10721.5, 240], ['le hameau', -13917, -11092, 200]] },
-  esterel: { heure: 13, vehicule: 'sanglier', l: [['la spéciale, au mètre 1191', -21363, 18436, 48], ['la spéciale, au mètre 242', -21643, 19144, 55], ['vers la mer', -21290, 18352, 38]] },
-  esteron: { heure: 17, vehicule: 'sanglier', l: [['au-dessus des gorges', -2162, -18116, 250], ['le gué', -2875, -19089, 20]] }
+  barnabe: { heure: 8.5, vehicule: 'sanglier', l: [['le lapiaz', -14572.5, -10721.5, 240], ['le hameau', -13917, -11092, 200], ['entre les maisons', -13560, -10953, 90]] },
+  esterel: { heure: 13, vehicule: 'sanglier', l: [['la spéciale, au mètre 1191', -21363, 18436, 48], ['la spéciale, au mètre 242', -21643, 19144, 55], ['vers la mer', -21290, 18352, 38], ['l’avenue des villas', -20784, 17400, 45]] },
+  esteron: { heure: 17, vehicule: 'sanglier', l: [['au-dessus des gorges', -2162, -18116, 250], ['le gué', -2875, -19089, 20], ['au pied du village', -2463, -18673, 45]] }
 };
 let failures = 0;
 function check(n, c, e) {
@@ -100,9 +101,10 @@ async function terrain(b, carte) {
 
   if (FINE) check('la haute finesse est là : la photo fine est dans le sol', await p.evaluate(() => { const s = GG.sim.test.jeu().D.stats(); return !!s.photo; }), await p.evaluate(() => GG.sim.test.jeu().D.stats()));
   await p.evaluate(compteur);
+  let maisons = 0, ombre = 0;
   for (const [nom, x, z, cap] of L.l) {
     const r = await p.evaluate(async ([x, z, cap]) => {
-      const T = GG.sim.test, P = T.jeu(), S = window.__safari, R = P.e.renderer, o = { appels: 0, triangles: 0, images: 0, passes: '', cumul: true };
+      const T = GG.sim.test, P = T.jeu(), S = window.__safari, R = P.e.renderer, o = { appels: 0, triangles: 0, images: 0, passes: '', cumul: true, maisons: 0, ombre: 0 };
       T.geler(false); await T.aller(x, z, cap); T.geler(true); T.commander(() => ({ direction: 0, gaz: 0.5, freins: 0 }));
       window.__muet = true; window.__allure(0.1);
       try {
@@ -110,7 +112,7 @@ async function terrain(b, carte) {
         o.reste = P.n.stats().attente; S.vider();
         for (let i = 0; i < 48; i++) {                                                                                                  // et l’on roule, image par image
           P.avance(1 / 30, 40); const q = window.__image(1 / 30);
-          if (q.triangles > o.triangles) { o.triangles = q.triangles; o.passes = q.passes; } o.appels = Math.max(o.appels, q.appels); o.cumul = o.cumul && q.cumul; o.images++;
+          if (q.triangles > o.triangles) { o.triangles = q.triangles; o.passes = q.passes; } o.appels = Math.max(o.appels, q.appels); o.cumul = o.cumul && q.cumul; o.images++; if (P.D.maisons) { const m = P.D.maisons.stats(); o.maisons = Math.max(o.maisons, m.triangles + m.ombre); o.ombre = Math.max(o.ombre, m.ombre); }
           if (i % 8 === 0) await new Promise(f => setTimeout(f, 0));
         }
       } finally { window.__muet = false; window.__allure(1); }
@@ -121,8 +123,13 @@ async function terrain(b, carte) {
     }, [x, z, cap]);
     check(nom + ' : l’image n’est pas vide (' + r.teintes + ' teintes)', r.teintes > 60, r.teintes);
     check('  ' + r.appels + ' appels sur 180, ' + r.triangles + ' triangles sur 350 000 (' + r.passes + ' ; ' + r.reste + ' plantes en attente)', r.cumul && r.appels > 10 && r.triangles > 50000 && r.appels <= 180 && r.triangles <= 350000, r);
+    maisons = Math.max(maisons, r.maisons); ombre = Math.max(ombre, r.ombre);
     check('  sur un iPhone, chaque image réserve peu (' + r.safari.reecrit + ' Mo d’indices, ' + r.safari.copies + ' Mo de copies au pire)', r.safari.images >= 24 && r.safari.reecrit < 20 && r.safari.copies < 8, r.safari);
   }
+  /* les maisons du bord des pistes : bâties, aucune boîte du décor commun dessous, et dans leurs plafonds */
+  const bati = await p.evaluate(() => { const P = GG.sim.test.jeu(), M = window.__maisons = P.D.maisons; return M ? Object.assign({ fixe: !!M.objet().userData.fixe }, M.stats()) : null; });
+  check('les maisons sont bâties : ' + (bati ? bati.maisons + ', dont ' + bati.caches + ' ôtées au décor commun, ' + Math.round(bati.octets / 1e4) / 100 + ' Mo de géométrie, ' + Math.round(bati.textures / 1e4) / 100 + ' Mo d’images' : 'aucune'), bati && bati.maisons > 30 && bati.caches >= bati.maisons && bati.fixe && bati.octets <= 4 * 1048576 && bati.textures <= 2.2 * 1048576 && (!FINE || bati.images), bati);
+  check('  elles coûtent ' + maisons + ' triangles au pire, ombres comprises, et projettent (' + ombre + ')', maisons > 500 && maisons <= 22000 && (ombre > 0 || QUALITE === 'eco'), bati);
   /* au-delà du carré, le pays continue : le sol montré un demi-mètre après le bord, contre celui d’un demi-mètre avant ; puis au bout, où il rejoint le relief commun */
   const bord = await p.evaluate(() => {
     const P = GG.sim.test.jeu(), S = P.S, m = P.D.monde, C = S.cote, O = m.quad.ourlet, cm = v => Math.round(v * 100) / 100; let marche = 0, bout = 0;
@@ -147,8 +154,8 @@ async function terrain(b, carte) {
   }
   await p.evaluate(() => { window.__image.fin(); GG.sim.test.geler(false); GG.sim.test.jeu().quitter(); });
   await p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.ecran.actuel && GG.sim.ecran.actuel()));
-  const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length }));
-  check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0, [toiles, apres]);
+  const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length, maisons: window.__maisons && (window.__maisons.objet() || window.__maisons.liste.length) ? 1 : 0 }));
+  check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0 && !apres.maisons, [toiles, apres]);
   check('aucune erreur', !erreurs.length, erreurs.slice(0, 4));
   await ctx.close();
 }

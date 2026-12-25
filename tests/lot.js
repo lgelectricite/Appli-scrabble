@@ -15,7 +15,7 @@ const LOTS = {
   europe: ['europe', 'europe_sol', 'monde_europe', 'decor', 'quartiers', 'avion_europe'],
   route: ['voiture_route', 'voiture_conduite', 'voiture_charge', 'voiture'],
   corniche: ['voiture_trafic', 'voiture_paysage', 'voiture_rue', 'voiture_missions', 'voiture_jeu', 'voiture_modeles', 'voiture_habitacles'],
-  quad: ['quad', 'quad_relief', 'quad_sol', 'quad_physique', 'quad_missions', 'quad_ensemble', 'quad_jeu'],
+  quad: ['quad', 'quad_relief', 'quad_sol', 'quad_physique', 'quad_maisons', 'quad_missions', 'quad_ensemble', 'quad_jeu'],
 };
 /* jouées par tests/tout.js seulement : longues, ou mesurées au hasard des tirages */
 const AILLEURS = ['casino_v2', 'grilles', 'mots_ia', 'mots_regles', 'soiree_contenu', 'v2_cartes_bac', 'v2_classiques', 'v2_mots', 'v2_solo'];

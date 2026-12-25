@@ -29,6 +29,12 @@ Fichiers fabriqués par `outils/quad/`. Une ligne par source : fichiers, donnée
 | `matieres/*` (pierre maçonnée) | Matière photographiée « Stone Wall » | Dario Barresi, Charlotte Baglioni | CC0 1.0 | https://polyhaven.com/a/stone_wall |
 | `matieres/*` (bois) | Matière photographiée « Rough Wood » | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/rough_wood |
 | `matieres/*` (labour) | Matière photographiée « Farm Soil » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/farm_soil |
+| `matieres/maisons-hd.bin` (enduit, reprises de l’enduit ancien) | Matière photographiée « Painted Plaster 017 » | ambientCG | CC0 1.0 | https://ambientcg.com/a/PaintedPlaster017 |
+| `matieres/maisons-hd.bin` (enduit, reprises de l’enduit ancien) | Matière photographiée « Clay Plaster » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/clay_plaster |
+| `matieres/maisons-hd.bin` (enduit ancien) | Matière photographiée « Medieval Wall 01 » | Rob Tuytel | CC0 1.0 | https://polyhaven.com/a/medieval_wall_01 |
+| `matieres/maisons-hd.bin` (pierre, enduit ancien) | Matière photographiée « Bricks 078 » | ambientCG | CC0 1.0 | https://ambientcg.com/a/Bricks078 |
+| `matieres/maisons-hd.bin` (tuiles) | Matière photographiée « Clay Roof Tiles 02 » | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/clay_roof_tiles_02 |
+| `matieres/maisons-hd.bin` (bois) | Matière photographiée « Planks 028 » | ambientCG | CC0 1.0 | https://ambientcg.com/a/Planks028 |
 | `nature/roches.*` (usee, dalle) | Roche photographiée « Rock Moss Set 02 » | Kless Gyzen | CC0 1.0 | https://polyhaven.com/a/rock_moss_set_02 |
 | `nature/roches.*` (arrondie) | Roche photographiée « Moon Rock 02 » | Rico Cilliers, Greg Zaal, Jenelle van Heerden | CC0 1.0 | https://polyhaven.com/a/moon_rock_02 |
 | `nature/roches.*` (bloc) | Roche photographiée « Namaqualand Boulder 03 » | Jenelle van Heerden, Dario Barresi | CC0 1.0 | https://polyhaven.com/a/namaqualand_boulder_03 |
@@ -69,3 +75,6 @@ sont aussi effacés, et refaits d’après le sol voisin ; deux coins de l’Est
 
 Matières fines (`matieres/matieres-hd.bin`) : les mêmes photographies que la base (lignes `matieres/*`), à deux millimètres. Modifications : objets trop reconnaissables remplacés par un
 morceau ordinaire du même sol, contrastes égalisés, relief du sable et du goudron adouci, bois recomposé dans son fil, teintes ramenées à celles des photos aériennes, mise en blocs compressés.
+
+Matières des maisons (`matieres/maisons-hd.bin`) : six photographies. Modifications : lumière et grandes taches enlevées, contrastes égalisés, teintes adoucies (la couleur vient du jeu) ; enduits
+refaits de morceaux mêlés, l’ancien posé sur le mur de pierre ; pierre prolongée par son reflet ; tuiles et planches redressées une à une, puis reposées ; bois un peu plus usé ; mise en blocs compressés.

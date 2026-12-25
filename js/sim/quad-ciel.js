@@ -396,7 +396,7 @@
     'float part = dFen * (', 'float part = dFen * .55 * (',      // quelques fenêtres allumées, pas toutes ; et chaudes, pas blanches
     'totalEmissiveRadiance += bLum * 1.5;', 'totalEmissiveRadiance += bLum * vec3(.62, .43, .23) + diffuseColor.rgb * dSolC * (max(dSolDir.y, 0.) * .11);',      // une façade à l’ombre reçoit le sol ensoleillé
     'c *= .60 + .40 * smoothstep(-.5, 5.5, p.y);', ['c *= .78 + .22 * smoothstep(-.5, 3.5, p.y);',
-      '  float loi = smoothstep(.09, .28, max(f.x, f.y)); if (loi > 0. && st < 2.6) {',
+      '  float loi = smoothstep(.09, .28, min(f.x, f.y)); if (loi > 0. && st < 2.6) {',
       '    float b2 = dBruit(p * vec2(.75, .9) + gr), hb = (dBruit(vec2(p.x * .19 + gr * 3.1, gr * 1.7)) * 1.75 - .50) * min(H * .62, 4.4) + b2 * 1.5 - .45, ha = loi * (1. - smoothstep(-.45, .45, p.y - hb));',
       '    fen *= 1. - ha; c = mix(c, vec3(.052, .066, .032) * (.55 + 1.1 * b2), ha);',
       '  }'].join('\n'),

@@ -99,6 +99,7 @@ var LEGERS = [
   'js/sim/quad-physique.js',
   'js/sim/quad-fenetre.js',
   'js/sim/quad-ponts.js',
+  'js/sim/quad-maisons.js',
   'js/sim/quad-ciel.js',
   'js/sim/quad-photo.js',
   'js/sim/quad-decor.js',
