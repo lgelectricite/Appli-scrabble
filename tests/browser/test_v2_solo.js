@@ -1172,7 +1172,7 @@ async function testConfiserie(browser) {
   let g = await p.evaluate(() => {
     const j = document.querySelector('.bb-map-bas .btn'), c = document.querySelector('.bb-jk-conf-btn'), rj = j.getBoundingClientRect(), rc = c.getBoundingClientRect();
     return { jouer: j.textContent + '|' + j.dataset.lvl, premier: j === document.querySelector('.bb-map-bas button'), btn: c.classList.contains('btn'), lvl: c.hasAttribute('data-lvl'), cadeau: (c.querySelector('.bb-jk-cadeau') || {}).textContent,
-      palpite: c.classList.contains('palpite'), label: c.getAttribute('aria-label'), aGauche: rc.right <= rj.left, large: rc.width, haut: rc.height, pastille: document.querySelector('.bb-jk-cadeau').getBoundingClientRect().height };
+      palpite: c.classList.contains('palpite'), label: c.getAttribute('aria-label'), aGauche: rc.right <= rj.left, large: c.offsetWidth, haut: c.offsetHeight, pastille: document.querySelector('.bb-jk-cadeau').getBoundingClientRect().height };      // sa vraie taille : il palpite
   });
   check('N5 niveau 3, sac absent : la Confiserie s’ouvre sur la carte, à gauche de « Jouer », avec la pastille « cadeau »',
     g.jouer === '🍬 Jouer le niveau 3|3' && g.premier && !g.btn && !g.lvl && g.aGauche && g.cadeau === 'cadeau' && g.palpite && g.label === 'Confiserie : 0 pépite, un cadeau vous attend' && Math.abs(g.large - 78) < 7 && g.haut >= 56, g);

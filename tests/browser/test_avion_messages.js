@@ -1,6 +1,7 @@
 /*
  * « Ciel d’Azur » : les messages courts, dans un vrai navigateur. Une seule ligne, en haut de l’image : rien ne s’empile, rien ne se répète tant que l’on
  * insiste, le milieu de l’image reste au paysage. On martèle chaque bouton dans chaque vue, on vérifie qui passe avant qui, puis la place exacte à trois tailles.
+ * Ensuite l’ILS reçu, puis un moteur en feu : rien ne couvre l’échelle de pente, et l’étiquette du but ne passe pas derrière le bandeau de panne.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion_messages.js
  *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court)
@@ -93,6 +94,52 @@ async function place([textes, penche, gaucher]) {
     });
   }
   fige.remove(); P.alarme = null; return { mal, bas: Math.max(...cases), n: cases.length };
+}
+
+/* dans la page, boucle arrêtée, ILS reçu : l’échelle de pente (sans taille à elle : celle de ses traits) se lit-elle à côté du bandeau de panne, du conseil et des boutons ? */
+async function pente([penche, gaucher, assiste, panne]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], vus = [];
+  const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  P.assister(assiste); j.R.realiste = !assiste; j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
+  GG.sim.test.camera('poursuite'); P.a.auSol = false; P.alarme = null; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree');
+  for (const conseil of [false, true]) {
+    for (let i = 0; i < 16; i++) { P.conseil = conseil ? { id: 'glisse', txt: 'Un peu bas\u00a0: remettez un peu de gaz' } : null; Object.assign(P.ils, { actif: true, montre: true, glisse: true, loc: 0.6, pente: -0.7, nom: '04L', freq: '110,70', dme: 12300 }); j.bord.maj(0.1); H.image(0.1); H.textes(); }
+    await new Promise(f => setTimeout(f, 0));
+    const e = document.querySelector('.av-gs'), B = [...e.children].map(q => q.getBoundingClientRect()).filter(q => q.width), nom = (assiste ? 'pilotage facile' : 'réaliste') + (penche ? ', en inclinant' : ', au doigt') + (gaucher ? ', gaucher' : '') + (conseil ? ', conseil' : '');
+    const g = { l: Math.min(...B.map(q => q.left)), t: Math.min(...B.map(q => q.top)), r: Math.max(...B.map(q => q.right)), b: Math.max(...B.map(q => q.bottom)) }, mot = document.querySelector('.sk-mot'), dit = mot.classList.contains('on');
+    if (getComputedStyle(e).visibility === 'hidden' || !B.length || dit !== panne) { mal.push(nom + ' : ' + (dit !== panne ? 'le bandeau de panne ' + (panne ? 'manque' : 'est là') : 'pas d’échelle')); continue; }
+    vus.push(nom);
+    document.querySelectorAll('#sim-plein .sk-mot.on, #sim-plein .av-conseil, #sim-plein .sim-rond, #sim-plein .av-etape, #sim-plein .av-cap, #sim-plein .av-barre, #sim-plein .sim-gaz-rail, #sim-plein .sk-tirette').forEach(q => {
+      const r = q.getBoundingClientRect(), w = Math.min(g.r, r.right) - Math.max(g.l, r.left), h = Math.min(g.b, r.bottom) - Math.max(g.t, r.top);
+      if (r.width < 4 || w <= 2 || h <= 2 || getComputedStyle(q).visibility === 'hidden' || +getComputedStyle(q).opacity < 0.35) return;
+      mal.push(nom + ' : ' + (q.dataset.id ? 'bouton ' + q.dataset.id : q.className) + ' la couvre, ' + Math.round(w) + ' × ' + Math.round(h));
+    });
+  }
+  fige.remove(); return { mal, n: vus.length };
+}
+
+/* dans la page, boucle arrêtée, moteur en feu : le but fait le tour de l’avion. Son étiquette, sa flèche et la distance ne passent ni sur le bandeau de panne, ni sur les touches de l’aile */
+function but([gaucher, vue]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, cam = j.K.cam, g0 = P.cible, mal = {}, vus = [0, 0], nom = (vue === 'pilote' ? 'au poste' : 'dehors') + (gaucher ? ', gaucher' : '');
+  const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  j.R.gaucher = gaucher; j.cmd.regler({ gaucher }); tab.regler({ gaucher }); H.place(); GG.sim.test.camera(vue); P.a.auSol = false; P.alarme = P.conseil = null; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree'); j.K.intro = 0; j.cmd.montrer('aerofreins', true);
+  const pose = (x, y, z) => { P.cible = Object.assign({}, g0, { on: true, type: 'piste', txt: 'Piste 22', dist: 12300, x, y, z }); };
+  for (let i = 0; i < 12; i++) { j.K.maj(0.02); j.bord.maj(0.1); pose(P.a.x, P.a.y, P.a.z - 12000); H.image(0.1); H.textes(); }      /* le texte de l’étiquette s’écrit là */
+  cam.updateMatrixWorld(); const c = cam.matrixWorld.elements, R = Math.PI / 180, vu = e => { for (let q = e; q && q.id !== 'sim-plein'; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.35) return false; } return true; };
+  const boite = e => { const o = document.createRange(); o.selectNodeContents(e); return e.nodeName === 'svg' ? e.getBoundingClientRect() : o.getBoundingClientRect(); }, W = document.getElementById('sim-plein'), obst = [...W.querySelectorAll('.sk-mot.on, [data-id="aerofreins"], [data-id="volets+"], [data-id="volets-"]')].filter(vu).map(e => [e.dataset.id || 'bandeau de panne', e.getBoundingClientRect(), /sim-rond/.test(e.className)]);
+  for (let da = -176; da <= 180; da += 4) for (let dy = -20; dy <= 20; dy += 5) {
+    const a = (P.a.cap + da) * R; pose(c[12] + Math.sin(a) * 12000, c[13] + Math.tan(dy * R) * 12000, c[14] - Math.cos(a) * 12000);
+    H.image(0.1); H.image(0);
+    [['étiquette', '.av-cible span'], ['flèche', '.av-fleche svg'], ['distance', '.av-fleche-d']].forEach(([n, s]) => {
+      const e = W.querySelector(s); if (!vu(e) || s !== '.av-fleche svg' && !e.textContent) return; vus[n === 'étiquette' ? 0 : 1]++; const q = boite(e);
+      obst.forEach(([o, r, rond]) => {
+        const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; if (Math.min(q.right, r.right) - Math.max(q.left, r.left) < 6 || Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) < 6) return;
+        if (rond && Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom)) > r.width / 2 - 5) return;
+        const k = nom + ' : ' + n + ' sur ' + o; mal[k] = (mal[k] || 0) + 1;
+      });
+    });
+  }
+  P.cible = g0; fige.remove(); return { mal, vus };
 }
 
 (async () => {
@@ -188,7 +235,7 @@ async function place([textes, penche, gaucher]) {
 
   }
   console.log('--- Qui passe avant qui ---');
-  await p.evaluate(() => { const j = GG.sim.test.jeu(); j.e.boucle(() => {}); j.P.pas = function () {}; }); await attends(200);
+  await p.evaluate(() => { const j = GG.sim.test.jeu(); j.e.boucle(() => {}); window.__vol = j.P.pas; j.P.pas = function () {}; }); await attends(200);
   const r = await p.evaluate(regles);
   check('douze secondes à insister : un message, puis plus rien ; il revient quand on a laissé passer du temps', r.insiste.length === 3 && /^0 Volets/.test(r.insiste[0]) && /—/.test(r.insiste[1]) && parseFloat(r.insiste[1]) < 3.5 && /^19.5 Volets/.test(r.insiste[2]), r.insiste);
   check('deux nouvelles de suite : chacune a le temps d’être lue', /^0 Chrono/.test(r.deux[0]) && /^1\.[1-3] \+100/.test(r.deux[1]) && /—/.test(r.deux[2]), r.deux);
@@ -218,6 +265,23 @@ async function place([textes, penche, gaucher]) {
       q.bas = Math.max(q.bas, r.bas); q.mal.push(...r.mal.map(x => (penche ? 'en inclinant' : 'au doigt') + (gaucher ? ', gaucher : ' : ' : ') + x));
     }
     check(l + ' × ' + h + ' : au doigt et en inclinant, droitier et gaucher, dehors et au poste, au sol et en vol, avec conseil, radio, alarme, tableau : il ne couvre rien, ne sort pas, reste en haut (au plus bas ' + q.bas + ' %)', !q.mal.length, q.mal.slice(0, 8));
+  }
+  console.log('--- L’échelle de pente, à côté du reste ---');
+  for (const panne of [false, true]) {
+    /* un moteur en feu : quatre secondes de vol, et le bandeau rouge le dit */
+    if (panne) await p.evaluate(() => { const j = GG.sim.test.jeu(), rien = j.P.pas; j.P.pas = window.__vol; GG.sim.test.panne('feu', { moteur: 1 }); GG.sim.test.avancer(4, true); j.P.pas = rien; });
+    for (const [l, h, cote, bas] of [[844, 390, 47, 21], [667, 375, 0, 0], [667, 331, 0, 0], [568, 320, 0, 0]]) {      /* 844 : avec les marges de l’encoche */
+      await p.evaluate(([c, b]) => { const s = document.getElementById('sim-plein').style; s.setProperty('--sa-g', c + 'px'); s.setProperty('--sa-d', c + 'px'); s.setProperty('--sa-b', b + 'px'); }, [cote, bas]);
+      await p.setViewportSize({ width: l, height: h }); await p.waitForFunction(x => GG.sim.test.jeu().e.l === x[0] && GG.sim.test.jeu().e.h === x[1], [l, h]); await attends(300);
+      q = { mal: [], n: 0 };
+      for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of [false, true]) { const r = await p.evaluate(pente, [penche, gaucher, assiste, panne]); q.n += r.n; q.mal.push(...r.mal); }
+      check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : rien ne couvre l’échelle de pente, ni le bandeau de panne, ni le conseil, ni un bouton', !q.mal.length && q.n === 16, [q.n, q.mal.slice(0, 8)]);
+      if (panne) await image('pente-' + l + '-' + h);
+      if (!panne || l < 600) continue;
+      q = { mal: {}, vus: [0, 0] };
+      for (const vue of ['poursuite', 'pilote']) for (const gaucher of [false, true]) { const r = await p.evaluate(but, [gaucher, vue]); Object.assign(q.mal, r.mal); q.vus = q.vus.map((n, i) => n + r.vus[i]); }
+      check(l + ' × ' + h + ', moteur en feu : le but peut être n’importe où, son étiquette et sa flèche ne passent ni sur le bandeau de panne, ni sur les touches de l’aile (' + q.vus.join(' et ') + ' fois lues)', !Object.keys(q.mal).length && q.vus[0] > 100 && q.vus[1] > 1000, q);
+    }
   }
   await browser.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nMessages de l’avion OK en ' + Math.round((Date.now() - debut) / 1000) + ' s.');

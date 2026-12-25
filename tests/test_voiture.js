@@ -137,11 +137,14 @@ const nu = h => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, '\
 require(path.join(ROOT, 'js/sim/charge.js'));
 { const etat = (f, m, s) => ({ secteurs: { faits: f, total: 19 }, octets: 16.2e6, manquants: m, socle: { octets: 7.6e6, manquants: s }, complet: !m && !s, texte: m || s ? 'Hors ligne\u00a0: ' + f + ' secteurs sur 19' : 'Toute la côte est sur ce téléphone.' });
   [[0, 16.2e6, 7.6e6], [4, 9e6, 0], [19, 0, 0]].forEach((e, i) => [false, true].forEach(l => { const r = mod._vide(); r.reglages.qualite = 'haute'; r.reglages.cote = l; pages.push(['hors ligne ' + i + l, mod._html({ progres: r, onglet: 'reglages', etat: etat(...e), libere: l })]); }));
-  [[{ manquants: 12.3e6, suite: 13e6, enRoute: 1.6e6 }], [{ manquants: 1.2e6, suite: 0, enRoute: 0 }], [null, 'tour', { tour: 8.4e6 }], [null, 'cles']].forEach((x, i) => pages.push(['avant de partir ' + i, mod._html({ vue: 'prep', mission: M[25], poids: x[0], pret: x[1], loin: x[2] })]));
+  [[{ manquants: 12.3e6, suite: 13e6, enRoute: 1.6e6 }], [{ manquants: 1.2e6, suite: 0, enRoute: 0 }], [null, 'tour', { tour: 8.4e6 }], [null, 'cles'], [{ manquants: 12.3e6, suite: 13e6, enRoute: 1.6e6, musique: 1392498 }]].forEach((x, i) => pages.push(['avant de partir ' + i, mod._html({ vue: 'prep', mission: M[25], poids: x[0], pret: x[1], loin: x[2] })]));
+  pages.push(['avant la balade', mod._html({ vue: 'prep', mission: { libre: true, depart: { lieu: 'monaco' }, voiture: 'pitchoun' }, poids: { manquants: 9e6, suite: 13e6, enRoute: 2.4e6, musique: 2777670 } })]);
   pages.push(['repartir', mod._html({ vue: 'fiche', mission: M[25], progres: { reprises: { tour: { mission: 'tour' } } }, repart: true, prets: { 'tour-pitchoun': 0 }, loin: { 'tour-pitchoun': 8.4e6 } })]);
   const h = n => nu(pages.find(x => x[0] === n)[1]);
   check('« Tout garder » annonce aussi le socle commun', /Tout garder hors ligne \(24\u00a0Mo\)/.test(h('hors ligne 0false')) && !/Libérer/.test(h('hors ligne 0false')) && /Libérer la place \(7,2\u00a0Mo\)/.test(h('hors ligne 1false')) && !/Tout garder/.test(h('hors ligne 2false')), h('hors ligne 0false').slice(-900));
   check('« Avant de partir » : le poids, les alentours, le forfait, et le reste de la côte seulement si on le veut', /12\u00a0Mo/.test(h('avant de partir 0')) && /alentours \(1,6\u00a0Mo\)/.test(h('avant de partir 0')) && /forfait/.test(h('avant de partir 0')) && /11\u00a0Mo de plus/.test(h('avant de partir 0')) && !/de plus/.test(h('avant de partir 1')));
+  check('la musique du menu est annoncée quand elle manque, et le bouton dit le total ; sinon rien n’en est dit', /12\u00a0Mo\s+à télécharger, une seule fois, et 1,4\u00a0Mo de musique\./.test(h('avant de partir 4')) && /Télécharger \(14\u00a0Mo\)/.test(h('avant de partir 4')) && /Télécharger \(12\u00a0Mo\)/.test(h('avant de partir 0')) && !/musique/.test(h('avant de partir 0')) && /et 2,8\u00a0Mo de musique/.test(h('avant la balade')), h('avant de partir 4').slice(0, 500));
+  check('en balade, les alentours sont ceux du départ : la suite dépend de la route choisie', /alentours du départ \(2,4\u00a0Mo\) suivent pendant que vous roulez, puis la route où vous irez\./.test(h('avant la balade')));
   check('un long trajet ne se dit pas prêt sans réseau tant que la fin manque', /gardez du réseau/.test(h('avant de partir 2')) && /même sans Internet/.test(h('avant de partir 3')) && /La suite \(8,4\u00a0Mo\) arrive en roulant/.test(h('repartir')));
 }
 check('toutes les pages du menu se construisent (' + pages.length + ')', pages.every(x => x[1].length > 200), pages.filter(x => x[1].length <= 200).map(x => x[0]));
@@ -155,6 +158,21 @@ check('aucune marque, aucun circuit', !lignes.some(t => mots.test(t)), lignes.fi
 const code = lit('js/games/voiture.js') + lit('js/sim/voiture-missions.js') + lit('css/games/voiture.css');
 check('ES5, pas de nom d’outil', !/=>|`|\blet\s|\bconst\s/.test(code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')) && !/claude|opus|sonnet|gpt|gemini/i.test(code));
 check('prénoms échappés', !/<img/.test(mod._html({ vue: 'tour', mission: M[0], progres: { tour: { m: 'cles', n: ['<img src=x>', 'Zoé'], r: [null, null] } } })));
+
+/* ============ les autocollants ============ */
+console.log('--- Autocollants ---');
+{ const ids = mod.CHAPITRES.map(c => c.id), garage = (r, auto) => mod._html({ progres: r, onglet: 'garage', auto: auto || 'pitchoun' }), bouton = (h, v) => (h.match(/<button[^>]*data-a="collant"[^>]*>/g) || []).find(b => b.includes('data-v="' + v + '"')) || '', fois = (h, c) => h.split('d="' + mod.DESSINS[c][1].split('|')[1] + '"').length - 1;
+  const couche = /^(#[0-9a-f]{3}|#[0-9a-f]{6})?\|M[-\d., a-zA-Z]+(\|(#[0-9a-f]{3}|#[0-9a-f]{6})?\|\d*(\|-?\d+)?)?$/, faux = ids.filter(c => !(mod.DESSINS[c] || []).length || !/^#/.test(mod.DESSINS[c][0]) || mod.DESSINS[c].some(x => !couche.test(x)));
+  check('six dessins, un par chapitre, en couches que le menu et la 3D savent peindre', !faux.length && Object.keys(mod.DESSINS).length === 6 && new Set(ids.map(c => mod.DESSINS[c].join())).size === 6, faux);
+  const un = mod._vide(); M.filter(m => m.chapitre === 'carte').forEach(m => { un.m[m.id] = { e: [1, 1, 1], s: 1, t: 1, r: 0, n: 1, f: 0 }; }); un.garage.pitchoun.collant = 'carte'; un.garage.nacre.collant = 'voyage';
+  const rien = garage(vide), tout = garage(plein), le = garage(un), nacre = garage(un, 'nacre'), presque = JSON.parse(JSON.stringify(un)); presque.m[M.find(m => m.chapitre === 'carte').id].e[2] = 0;
+  check('sans étoile : les six se voient, grisés, « Aucun » est choisi, et la page dit comment les gagner', ids.every(c => /aria-disabled="true"/.test(bouton(rien, c)) && fois(rien, c) === 1) && /class="on"/.test(bouton(rien, '')) && /Un chapitre terminé à trois étoiles partout offre une teinte et son autocollant\./.test(rien));
+  check('un chapitre plein donne le sien, et lui seul ; une étoile en moins, et il n’est plus gagné', ids.every(c => /aria-disabled/.test(bouton(le, c)) === (c !== 'carte') && !/aria-disabled/.test(bouton(tout, c))) && /aria-disabled/.test(bouton(garage(presque), 'carte')) && fois(garage(presque), 'carte') === 1);
+  const der = M.find(m => m.chapitre === 'carte').id, fini = e => mod._fusionne(presque, mod._resultat({ issue: 'gagne', mission: der, etoiles: e })).plein, l = [fini([1, 1, 0]), fini([1, 0, 1]), fini([1, 1, 1])];
+  check('… la dernière étoile du chapitre le fait annoncer au bilan ; une fois, pas à chaque partie d’après', l.join() === 'false,true,false', l);
+  check('choisi, il est sur la portière, en grand et dans la rangée ; un autre, pas gagné, n’y monte pas', /class="on"/.test(bouton(le, 'carte')) && fois(le, 'carte') === 3 && fois(nacre, 'voyage') === 1 && /class="on"/.test(bouton(nacre, '')), [fois(le, 'carte'), fois(nacre, 'voyage')]);
+  check('« Toutes les clés » les donne tous', ids.every(c => !/aria-disabled/.test(bouton(garage(cles), c))));
+  check('la partie reçoit la teinte, l’autocollant et son dessin, et la voiture le porte', /garage: \{ teinte: teinteDe\(V\.prog, id\), collant: collantDe\(V\.prog, id\), dessin: DESSINS\[collantDe\(V\.prog, id\)\] \}/.test(lit('js/games/voiture.js')) && /a\.collant\(o\.garage && o\.garage\.dessin\)/.test(lit('js/sim/voiture-jeu.js'))); }
 
 /* ============ une nouvelle version de l’appli, pendant que l’on est dans le menu (GG.recharger, js/app.js) ============ */
 { const s = {}, v = mod._vue(), tour = { m: 'taxi', n: ['Camille', 'Zoé'], r: [null, null] }; global.sessionStorage = { getItem: k => (k in s ? s[k] : null), setItem: (k, x) => { s[k] = String(x); }, removeItem: k => { delete s[k]; } };
@@ -183,7 +201,24 @@ const r = RT.creer(O.lirePaquet(b0.buffer.slice(b0.byteOffset, b0.byteOffset + b
 M.forEach(m => { const T = MV.trajet(m, r); if (!T) return; const e = r.lire(T.liste ? T.liste[0] : 0, 0, r.nouveau()); const s = T.lire(0, r.nouveau()); if (!(Math.hypot(s.x - m.carte.x, s.z - m.carte.z) < 30000) || !e) depl.push(m.id); });
 check('chaque mission a sa place sur la carte', M.every(m => m.carte && isFinite(m.carte.x) && isFinite(m.carte.z) && m.carte.r > 0) && !depl.length, depl);
 const traces = /TRACÉS : début[\s\S]*TRACÉS : fin/.exec(lit('js/games/voiture.js')); check('les tracés de la carte sont là (' + Math.round((traces || [''])[0].length / 1024) + ' Ko)', !!traces && traces[0].length > 20000);
+/* le poids annoncé : ce que le jeu ira vraiment chercher */
+const CH = require(path.join(ROOT, 'js/sim/voiture-charge.js')), jeu = lit('js/sim/voiture-jeu.js'), sfx = lit('js/sfx.js');
+{ const autour = +(/var AUTOUR = (\d+)/.exec(jeu) || [])[1], devant = +(/r\.secteurs\(x \+ dx \* (\d+), z \+ dz \* \1, AUTOUR, liste\)/.exec(jeu) || [])[1], liste = [], oublies = new Set();
+  M.forEach(m => { const pts = CH._trace(idx, { mission: m }, r).points, b = CH._besoins(idx, pts), la = new Set(b.depart.concat(b.chemin, b.suite));
+    pts.forEach((p0, i) => { const a = pts[i - 1] || p0, c = pts[i + 1] || p0, dx = c.x - a.x, dz = c.z - a.z, l = Math.hypot(dx, dz), n = l ? r.secteurs(p0.x + dx / l * devant, p0.z + dz / l * devant, autour, liste) : 0;
+      for (let k = 0; k < n; k++) ['s/', 'b/'].forEach(d => { const f = d + liste[k] + '.bin'; if (idx.fichiers[f] && !la.has(f)) oublies.add(m.id + ' ' + f); }); }); });
+  check('« Les alentours » : tous les secteurs que le jeu demande en roulant sont comptés, dans les 26 missions', autour > 0 && devant > 0 && !oublies.size, [autour, devant, Array.from(oublies).slice(0, 6)]); }
+{ const azur = ((/azur: \[([^\]]*)\]/.exec(sfx) || [])[1] || '').match(/[a-z-]+/g) || [];
+  check('la musique du menu : tous les morceaux de son ambiance, à l’octet près', /voiture: 'azur'/.test(sfx) && azur.length > 0 && azur.slice().sort().join() === Object.keys(CH._morceaux).sort().join() && azur.every(n => fs.statSync(path.join(ROOT, 'audio/musique', n + '.m4a')).size === CH._morceaux[n]), CH._morceaux); }
 check('module du menu sous 200 Ko', fs.statSync(path.join(ROOT, 'js/games/voiture.js')).size < 200 * 1024);
 
-console.log(failures ? failures + ' échec(s)' : 'Tout est bon.');
-process.exit(failures ? 1 : 0);
+(async () => {
+  const avant = [GG.musique, GG.reglages], [un, deux] = Object.keys(CH._morceaux), poidsDe = CH._morceaux, regle = { son: true, musique: true }, l = []; let piste = '', garde = [];
+  GG.musique = { etat: () => ({ piste }) }; GG.reglages = { get: k => regle[k] }; Object.defineProperty(global, 'caches', { configurable: true, writable: true, value: { match: async u => (garde.some(n => u === 'audio/musique/' + n + '.m4a') ? {} : undefined) } });
+  l.push(await CH._musique()); piste = un; l.push(await CH._musique()); garde = [un]; piste = 'lobby-time'; l.push(await CH._musique()); garde = [un, deux]; l.push(await CH._musique()); garde = []; regle.musique = false; l.push(await CH._musique()); regle.musique = true; regle.son = false; l.push(await CH._musique());
+  regle.son = true; delete global.caches; l.push(await CH._musique()); [GG.musique, GG.reglages] = avant;
+  check('musique : les morceaux qui manquent, un seul quand l’autre joue ou est déjà là, rien si le joueur l’a coupée', l.join() === [poidsDe[un] + poidsDe[deux], poidsDe[deux], poidsDe[deux], 0, 0, 0, poidsDe[un] + poidsDe[deux]].join(), l);
+})().catch(e => check('musique : le calcul ne casse pas', false, String(e))).then(() => {
+  console.log(failures ? failures + ' échec(s)' : 'Tout est bon.');
+  process.exit(failures ? 1 : 0);
+});

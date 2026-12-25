@@ -229,7 +229,7 @@
       m: [], genHS: [], genDur: [], busHS: false, apuHS: false, tEolienne: 0, eolienne: false, tNoir: 0,
       hyd: { A: { fuite: 0, pompe: true }, B: { fuite: 0, pompe: true }, C: { fuite: 0, pompe: true } },
       pompe: { gauche: !froid, droite: !froid, centre: !froid, secours: false }, pompeHS: { gauche: false, droite: false, centre: false }, centreBloque: false, reservoir: 'deux', dispo: [true, true], gravite: false,
-      tSoif: [0, 0], fuite: null, brule: 0, repandu: 0, vidange: 0, debit: [0, 0],
+      tSoif: [0, 0], fuite: null, brule: 0, repandu: 0, vidange: 0, debit: [0, 0], soif60: 0,
       c: { batterie: !froid, delestage: false, 'degivrage.ailes': false, 'degivrage.moteurs': false, 'degivrage.sondes': false, 'sonde.secours': false, pressurisation: 'auto', 'volets.secours': false, rechauffe: false, magnetos: 'deux', cabine: false, detresse: false },
       cabine: { regulateur: false, trou: 0, t: 0 }, tVitre: 0, vitreFinie: false,
       fumee: null, tFumee: 0, tOxygene: 900,
@@ -551,6 +551,7 @@
       c.utilisable = c.total - (I.centreBloque || (F.ligne && !I.pompe.centre) ? c.centre : 0);
       c.desequilibre = F.reservoirs.gauche ? c.droite - c.gauche : 0;
       q = c.debit / 3600 + c.fuite; c.autonomie = q > 1e-6 ? min(359999, c.utilisable / q) : 359999;
+      I.soif60 = I.soif60 > 0 ? I.soif60 + (q - I.soif60) * min(1, h / 60) : q;      // sur une minute : une remise de gaz n’allume pas l’alerte
     }
 
     /* ================================================================ électricité et groupe auxiliaire */
@@ -1086,7 +1087,7 @@
       for (k = 0; k < 3; k++) voir(AH[CIRCUITS[k]], !!F.hydro && F.hydro.indexOf(CIRCUITS[k]) >= 0 && !court && vol && force(CIRCUITS[k]) < 0.5 && !AL.hydroNulle._on);
       voir(AL.noir, !F.piston && !court && x.alternatif === 0 && (vol || I.enVol && L.vsol > 15));
       voir(AL.batterie, !court && x.essentiel < 80 && x.batterie < 0.2);
-      voir(AL.fuelMin, vol && c.autonomie < 420 && c.debit > 0); voir(AL.fuelBas, vol && c.autonomie < 1500 && c.debit > 0 && !AL.fuelMin._on);
+      q = I.soif60 > 1e-6 ? c.utilisable / I.soif60 : 359999; voir(AL.fuelMin, vol && q < 420 && c.debit > 0); voir(AL.fuelBas, vol && q < (AL.fuelBas._on ? 1800 : 1500) && c.debit > 0 && !AL.fuelMin._on);
       voir(AL.fuite, !!I.fuite && c.fuite > 0 && I.fuite.perdu > F.capacite * 0.004);
       q = false; for (k = 0; k < N; k++) if (I.m[k].soif > 0.3 && !court) q = true;
       voir(AL.soif, (q || I.tSoif[0] + I.tSoif[1] > 3) && !AL.fuelMin._on && !court);

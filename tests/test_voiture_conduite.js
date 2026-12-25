@@ -30,7 +30,7 @@ function sol(o) {
       return s;
     },
     contacts: function (x, z, y, r, l) {
-      (o.murs || []).forEach(function (m, i) { l[i] = { ax: m[0], az: m[1], bx: m[2], bz: m[3], bas: -1, haut: 3, type: 'muret', mou: m[4] || 0 }; });
+      (o.murs || []).forEach(function (m, i) { l[i] = { ax: m[0], az: m[1], bx: m[2], bz: m[3], bas: -1, haut: 3, type: 'muret', mou: m[4] || 0 }; if (m[5]) { l[i].nx = m[5]; l[i].nz = 0; } });      /* m[5] : le côté de la route, quand le mur n'en a qu'un */
       return (o.murs || []).length;
     },
     mouille: o.mouille || 0, t: 0
@@ -165,6 +165,9 @@ partie('pentes', function () {
   /* panne sèche */
   var s = C.creer('pitchoun', { carburant: 0.0002, vitesse: 20 }); rouler(s, ordres({ gaz: 1 }), sol(), 60);
   check('réservoir vide : le moteur s’arrête, une seule annonce', !s.moteur && s.carburant === 0 && s.evenements.filter(function (e) { return e.t === 'panne-seche'; }).length === 1 && fini(s));
+  function sec(pente) { var w = C.creer('pitchoun', { carburant: 0.00002, vitesse: 14 }); rouler(w, ordres({ gaz: 0.5 }), sol({ pente: pente }), 150); return w; }
+  a = sec(0); b = sec(-0.025);
+  check('… puis elle finit en roue libre : à plat elle s’arrête, en descente elle roule', !a.moteur && !b.moteur && Math.abs(a.vitesse) < 0.3 && a.distance > 450 && b.vitesse > 10, 'à plat ' + f(a.distance, 0) + ' m, descente de 2,5 % ' + f(b.vitesse * 3.6, 0) + ' km/h');
 });
 
 partie('boite', function () {
@@ -243,6 +246,18 @@ partie('chocs', function () {
   for (i = 0; i < 60; i++) l.push([1.6 + (i % 2) * 0.01, -i * 2, 1.6 + ((i + 1) % 2) * 0.01, -i * 2 - 2]);
   m = sol({ murs: l }); rouler(v, ordres({ gaz: 0.3, direction: 0.02 }), m, 5, DT, function () { vmin = Math.min(vmin, v.vitesse); return v.z > -110; });
   check('longer un muret en frottant ne bloque pas', vmin > 9 && Math.abs(v.cap > 180 ? v.cap - 360 : v.cap) < 8, 'au plus lent ' + f(vmin * 3.6, 0) + ' km/h');
+  /* deux routes qui se rejoignent : la glissière de l’une croise celle de l’autre, dos à dos. Prise là, la voiture n’avance plus, et le compteur le dit : sans quoi personne ne viendrait la chercher */
+  function file(l, cote) { return l.slice(1).map(function (p, i) { return [l[i][0], l[i][1], p[0], p[1], 0.4, cote]; }); }
+  m = sol({ murs: file([[0.58, -2.56], [0.71, -4.52], [0.85, -6.48], [0.96, -8.43], [1.05, -10.4], [1.34, -12.36], [1.48, -14.35], [1.66, -18.34]], 1).concat(file([[0.64, -2.54], [0.85, -4.58], [1.11, -6.63], [1.31, -8.71], [1.49, -10.8], [1.47, -12.9], [1.53, -14.98], [1.58, -19.1]], -1)) });
+  var ment = 0, bouge = 0; vmin = 0;
+  [[4, 0], [6, 0], [9, 0], [4, 4], [6, 4]].forEach(function (c) {
+    var z8 = 0; v = C.creer('farandole', { vitesse: c[0], cap: c[1] });
+    rouler(v, ordres({ gaz: 1, direction: 0.4 }), m, 8, DT, function (t) { if (t < 6) z8 = v.z; else { ment = Math.max(ment, Math.abs(v.vitesse)); bouge = Math.max(bouge, Math.abs(v.z - z8)); } });
+  });
+  check('prise entre deux glissières, gaz à fond : immobile, et le compteur ne prétend pas le contraire', bouge < 0.1 && ment < 0.25, 'elle bouge de ' + f(bouge * 100, 0) + ' cm en deux secondes, le compteur dit ' + f(ment, 2) + ' m/s');
+  v = C.creer('farandole', { vitesse: 6, cap: 1.5 }); i = C.preparer('farandole').demi + 0.04;
+  rouler(v, ordres({ gaz: 0.6, direction: 0.04 }), sol({ murs: [[-i, 5, -i, -90, 0.4, 1], [i, -90, i, 5, 0.4, -1]] }), 6, DT, function () { vmin = Math.max(vmin, -v.z); return v.z > -80; });
+  check('un passage à peine plus large qu’elle ne la retient pas', vmin > 45, f(vmin, 0) + ' m en six secondes');
   /* à fond contre un mur : elle n’y entre pas, elle ne grimpe pas */
   v = C.creer('girelle', { z: -20 }); rouler(v, ordres({ gaz: 1 }), sol({ murs: [[-20, -30, 20, -30]] }), 15);
   check('pousser un mur à fond quinze secondes', v.z > -30 + C.preparer('girelle').avant - 0.12 && Math.abs(v.y) < 0.1 && fini(v), 'nez à ' + f((v.z + 30 - C.preparer('girelle').avant) * 100, 0) + ' cm du mur');
@@ -303,6 +318,41 @@ partie('aides', function () {
   j.freins = 0; j.gaz = 1; jouer(v, j, m, r, 3); check('l’accélérateur l’arrête puis la fait repartir', v.vitesse > 2 && v.rapport >= 1, f(v.vitesse * 3.6) + ' km/h');
   /* arrêt en côte sans pédale : elle attend */
   v = C.creer('bastidon', { charge: 400 }); w = sol({ pente: 0.15 }); jouer(v, {}, w, { niveau: 'assiste' }, 8); check('en côte, sans pédale, elle ne recule pas', Math.abs(v.z) < 0.02, f(Math.abs(v.z) * 1000) + ' mm');
+  /* départ en côte : du premier filet de gaz au pied franc, elle attend ou elle monte ; en « Réaliste », c’est au conducteur de tenir le frein */
+  function cote(id, niv, gaz) {
+    var v = C.creer(id), z0, pire = 0, w = sol({ pente: 0.13 });
+    jouer(v, {}, w, { niveau: niv }, 1); z0 = v.z; jouer(v, { gaz: gaz }, w, { niveau: niv }, 4, function () { pire = Math.max(pire, v.z - z0); });
+    return { recul: pire, monte: z0 - v.z };
+  }
+  d = 0; dv = 1e9; o = '';
+  IDS.forEach(function (id) { ['assiste', 'normal'].forEach(function (niv) { [0.05, 0.1, 0.17, 0.32, 0.6].forEach(function (g) { var c = cote(id, niv, g); if (c.recul > d) { d = c.recul; o = id + ', ' + niv + ', gaz ' + g; } if (g === 0.6) dv = Math.min(dv, c.monte); }); }); });
+  check('départ dans une côte de 13 % : jamais un pas en arrière, et du gaz la fait monter', d < 0.05 && dv > 6, 'au pire ' + f(d * 100, 0) + ' cm (' + (o || 'aucune') + '), ' + f(dv) + ' m gagnés en 4 s');
+  check('en « Réaliste », la côte se prend au frein', cote('pitchoun', 'realiste', 0.05).recul > 0.3, f(cote('pitchoun', 'realiste', 0.05).recul, 2) + ' m');
+  /* « Je ne fais que tourner » : le frein tenu la fait reculer ; lâché, elle s’arrête et repart d’elle-même */
+  w = PV.route([{ l: 400 }], {}); v = C.creer('pitchoun', { x: 0, y: w.axe(120, {}).y, z: -120 }); r = { niveau: 'assiste', autoGaz: true, parcours: w.parcours, vitesse: 0.01 };
+  jouer(v, {}, w.milieu, r, 1); r.vitesse = 0; j = { freins: 1 }; jouer(v, j, w.milieu, r, 3); d = v.vitesse; j.freins = 0; jouer(v, j, w.milieu, r, 5);
+  check('sans pédales : elle recule tant qu’on tient le frein, puis repart toute seule', d < -1 && v.vitesse > 3 && v.aides.marche === 1, f(d * 3.6) + ' puis ' + f(v.vitesse * 3.6) + ' km/h');
+  /* « Je ne fais que tourner », le nez contre un mur en pleine descente : un filet de gaz ne dirait rien ; elle appuie de plus en plus, et la partie comprend qu’elle est coincée. Le mur ôté, elle repart sans bondir */
+  function bute(pente) {
+    var R = PV.route([{ l: 400, p: pente }], {}), v = C.creer('nacre', { x: 0, y: R.axe(60, {}).y, z: -60 }), mur = true, r = { niveau: 'assiste', autoGaz: true, parcours: R.parcours }, g = [], z, bond = 0;
+    R.milieu.contacts = function (x, z, y, rayon, l) { var o = l[0] || (l[0] = {}); if (!mur || Math.abs(z + 68) > rayon) return 0; o.ax = -4; o.bx = 4; o.az = o.bz = -68; o.nx = 0; o.nz = 1; o.bas = y - 3; o.haut = y + 3; o.type = 'mur'; o.leger = 0; return 1; };
+    jouer(v, {}, R.milieu, r, 5, null); z = v.z; g.push(v.gaz); jouer(v, {}, R.milieu, r, 3, null); g.push(v.gaz); z = Math.abs(v.z - z); mur = false;
+    jouer(v, {}, R.milieu, r, 4, function () { bond = Math.max(bond, v.along); }); return { gaz: g, bouge: z, v: v.vitesse, bond: bond };
+  }
+  o = bute(-0.09); check('sans pédales, le nez contre un mur en descente : elle appuie de plus en plus, puis repart sans bondir', o.gaz[1] > 0.55 && o.bouge < 0.3 && o.v > 4 && o.bond < 0.55, 'gaz ' + f(o.gaz[0], 2) + ' puis ' + f(o.gaz[1], 2) + ' ; ensuite ' + f(o.v * 3.6, 0) + ' km/h, ' + f(o.bond, 2) + ' g');
+  /* un chargement fragile : la voiture qui tient ses pédales tourne plus doucement ; aider() dit aussi si l’on est en « Assistée » */
+  function virage(doux) {
+    var R = PV.route([{ l: 90 }, { r: 26, a: 100 }, { l: 60 }], {}), v = C.creer('nacre', { x: 0, y: R.axe(0, {}).y, z: 0 }), g = 0; R.parcours.doux = doux;
+    jouer(v, {}, R.milieu, { niveau: 'assiste', autoGaz: true, parcours: R.parcours }, 22, function () { g = Math.max(g, Math.abs(v.alat)); }); return { g: g, q: v.distance, a: v.aides.assiste };
+  }
+  o = virage(0); w = virage(0.24); check('chargement fragile : elle prend le virage bien plus doucement', w.g < 0.30 && w.g < 0.75 * o.g && w.q > 90, f(w.g, 2) + ' g au lieu de ' + f(o.g, 2));
+  v = C.creer('pitchoun'); C.aider(v, {}, m, { niveau: 'normal' }); check('aider() dit si l’on roule en « Assistée »', o.a === true && v.aides.assiste === false);
+  /* des freins qui lâchent, dans une descente : elle ralentit de plus loin, et s’aide du frein à main */
+  function descente(freins) {
+    var R = PV.route([{ l: 260, p: -0.07 }, { r: 16, a: 110, p: -0.04 }, { l: 60 }], {}), P = R.parcours, v = C.creer('farandole', { x: 0, y: R.axe(0, {}).y, z: 0, vitesse: 11 }), s = {}, k = {}, pire = 0; v.effets.freins = freins;
+    jouer(v, {}, R.milieu, { niveau: 'assiste', autoGaz: true, parcours: P }, 60, function () { P.proche(v.x, v.z, v.y, s, k); if (s.q > 200) pire = Math.max(pire, Math.abs(s.d - P.voie(s.q).d)); return s.q < P.long - 20; }); return { d: pire, q: s.q };      /* passé la ligne droite : elle part un mètre à côté de sa voie */
+  }
+  o = descente(1); w = descente(0.12); check('freins presque morts : sans pédales, elle passe quand même le virage, dans sa voie', w.d < o.d && w.q > 300, 'écart ' + f(w.d, 2) + ' m, contre ' + f(o.d, 2) + ' freins neufs');
   /* un parcours qui repasse au même endroit : après une remise sur la route, l’aide garde le bon passage */
   var bou = PV.route([{ l: 800 }], {}), P1 = bou.parcours, P2 = {}, vus = [], c;
   for (c in P1) P2[c] = P1[c];
@@ -327,6 +377,28 @@ partie('aides', function () {
   v = C.creer('pitchoun', { vitesse: 14 }); r = { niveau: 'assiste', devant: { distance: 60, vitesse: 8 } }; d = 60; dv = 60;
   jouer(v, { gaz: 1 }, m, r, 25, function (t) { d = 60 + 8 * t + v.z; r.devant.distance = d; dv = Math.min(dv, d); });
   check('assisté : elle suit la voiture de devant sans la toucher', dv > 3 && Math.abs(v.vitesse - 8) < 1, 'au plus près ' + f(dv) + ' m, ' + f(v.vitesse * 3.6, 0) + ' km/h');
+  /* une tôle que l’on ne ferait que frôler, dans une rue juste : pas de freinage de secours ; en plein devant, si. Ni pour une image ou deux, quand la trajectoire balaie une voiture */
+  function devant(bord, eclair) {
+    var v = C.creer('pitchoun', { vitesse: 11 }), D = { distance: 0, vitesse: 0, genre: 'auto', bord: bord }, r = { niveau: 'normal', devant: D }, n = 0, i = 0;
+    jouer(v, { gaz: 0.3 }, m, r, 4, function () { var d = 22 + v.z; i++; if (eclair) { r.devant = i % 40 < 3 ? D : null; D.distance = 4; } else { D.distance = Math.max(0, d); if (d < -1) r.devant = null; } if (v.aides.urgence) n++; }); return { v: v.vitesse, n: n, reste: 22 + v.z };
+  }
+  o = devant(0.04); w = devant(0.9); d = devant(0.9, true);
+  check('frôler n’est pas heurter : elle ne pile que si la voiture est vraiment sur sa route', o.v > 8 && w.reste > 0.3 && w.v < 1, 'frôlée : ' + f(o.v * 3.6, 0) + ' km/h ; en plein devant : arrêtée à ' + f(w.reste) + ' m');
+  /* le doute d’un dixième de seconde ne se paie qu’à bonne allure : gaz tenus vers une auto arrêtée, sur le plat, on ne la pousse pas */
+  [5, 11].forEach(function (V0) {
+    var pire = 0, qui = '', touche = 0;
+    IDS.forEach(function (id) {
+      ['assiste', 'normal'].forEach(function (niv) {
+        [0.3, 1].forEach(function (gaz) {
+          var v = C.creer(id, { vitesse: V0 }), d0 = V0 * 0.4 + V0 * V0 / 11 + 6, D = { distance: 0, vitesse: 0, genre: 'auto', bord: 0.9 }, x = 0;
+          jouer(v, { gaz: gaz }, m, { niveau: niv, devant: D }, 20, function () { D.distance = Math.max(0, d0 + v.z); if (d0 + v.z <= 0) { x = v.vitesse * 3.6; touche++; return false; } });
+          if (x > pire) { pire = x; qui = id + ' en ' + niv; }
+        });
+      });
+    });
+    check('gaz tenus à ' + f(V0 * 3.6, 0) + ' km/h vers une auto arrêtée : elle s’arrête, et ne la pousse pas', pire < 1 && touche <= 4, touche + ' contacts sur 20, au pire à ' + f(pire) + ' km/h (' + qui + ')');
+  });
+  check('une voiture balayée une image ou deux par la trajectoire ne fait pas piler', d.n === 0 && d.v > 9, f(d.v * 3.6, 0) + ' km/h, ' + d.n + ' freinages');
   /* en réaliste, rien n’empêche de rentrer dans un mur : c’est le joueur qui conduit */
   v = C.creer('pitchoun', { vitesse: 14 }); r = { niveau: 'realiste', devant: { distance: 60, vitesse: 0, genre: 'auto' } }; jouer(v, { gaz: 1 }, m, r, 3, function () { r.devant.distance = Math.max(0, 60 + v.z); }); check('réaliste : seules les personnes déclenchent le freinage d’urgence', v.vitesse > 14 && !v.aides.urgence);
 });

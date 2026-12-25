@@ -18,63 +18,34 @@ jobs:
   # On ne publie jamais une version dont les tests échouent.
   verifier:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        # la liste des suites de chaque lot : tests/lot.js
+        lot: [appli, relais, avion, pilote, europe, route, corniche, quad]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # les tuiles et les aéroports d’Europe (des centaines de Mo) ne servent à aucune suite
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/europe/t/
+            !/data/europe/a/
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Syntaxe de tous les fichiers JavaScript
-        run: node tests/test_syntaxe.js
-      - name: Moteur du jeu de lettres
-        run: node tests/test_engine.js
-      - name: Règles de tous les jeux
-        run: node tests/test_games.js
-      - name: Jeux de réflexion
-        run: node tests/test_puzzle.js
-      - name: Quiz, Le Plus Proche, 8 américain
-        run: node tests/test_newgames.js
-      - name: Casino et cagnotte
-        run: node tests/test_casino.js
-      - name: Ciel d’Azur (modèle de vol)
-        run: node tests/test_avion_vol.js
-      - name: Ciel d’Azur (missions, progression, décor, chargeur)
-        run: node tests/test_avion.js
-      - name: Ciel d’Azur (les trente-trois missions, jouées jusqu’au bout)
-        run: node tests/test_avion_missions.js
-      - name: Jeux 3D (messages courts, jamais empilés ni répétés)
-        run: node tests/test_sim_messages.js
-      - name: Ciel d’Azur (pilotage en inclinant le téléphone)
-        run: node tests/test_inclinaison.js
-      - name: Ciel d’Azur (systèmes et pannes)
-        run: node tests/test_avion_systemes.js
-      - name: Ciel d’Azur (pilote automatique)
-        run: node tests/test_avion_pilote.js
-      - name: Ciel d’Azur (météo, urgences, ralenti, postes de pilotage)
-        run: node tests/test_avion_meteo.js && node tests/test_avion_urgences.js && node tests/test_avion_ralenti.js && node tests/test_cockpit.js && node tests/test_cockpit_amphibie.js && node tests/test_cockpit_legers.js
-      - name: Corniche (routes et conduite)
-        run: node tests/test_voiture_route.js && node tests/test_voiture_conduite.js
-      - name: Corniche (circulation, paysage, chargeur)
-        run: node tests/test_voiture_trafic.js && node tests/test_voiture_paysage.js && node tests/test_voiture_rue.js && node tests/test_voiture_charge.js
-      - name: Corniche (missions, défi du jour, menu, progression)
-        run: node tests/test_voiture_missions.js && node tests/test_voiture.js
-      - name: Corniche (la partie assemblée, voitures et habitacles)
-        run: node tests/test_voiture_jeu.js && node tests/test_voiture_modeles.js && node tests/test_voiture_habitacles.js
-      - name: Crampons (menu, progression, chargeur)
-        run: node tests/test_quad.js
-      - name: Crampons (terrains, sol et conduite)
-        run: node tests/test_quad_relief.js && node tests/test_quad_sol.js && node tests/test_quad_physique.js && node tests/test_quad_missions.js
-      - name: Crampons (rouler ensemble, réseau imité)
-        run: node tests/test_quad_ensemble.js
-      - name: Crampons (sorties libres et départs)
-        run: node tests/test_quad_jeu.js
-      - name: Adversaires IA
-        run: node tests/test_bots.js
-      - name: Relais des parties en ligne
-        run: for i in 1 2 3; do npm install ws --no-save && break; sleep 15; done; node tests/test_relais.js && node tests/test_relais_v2.js && node tests/test_relais_arbitre.js
+      - name: ws, pour le relais
+        if: matrix.lot == 'relais'
+        run: for i in 1 2 3; do npm install ws --no-save && break; sleep 15; done
+      - name: Les suites du lot
+        run: node tests/lot.js ${{ matrix.lot }}
 
   deploy:
     needs: verifier
     runs-on: ubuntu-latest
+    # de quoi envoyer les centaines de Mo de l’Europe, et deux fois dix minutes de publication
+    timeout-minutes: 45
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url }}

@@ -304,12 +304,12 @@ class Habitacle:
         M = Maille(); w = lambda h, r, dz=0.0: s.mur(c, zp + dz, h, r); a = np.array((c * (float(s.xh(zp)) - 0.045), yh, zp)); sangle(M, [a, a + (-c * 0.01, -0.12, 0.0), w(0.02, 0.040), w(0.22, 0.045), w(0.50, 0.050)], 0.0235, Z, n=8, dens=0.5); M.boite(tuple(a + (-c * 0.004, 0.006, 0)), (0.016, 0.040, 0.058), 'noir', 0.004, rayon=0.006, n=2, dens=0.7); s.P.fixe('baudrier' + g, M)
 
     # ----------------------------------------------------------------- haut : rétroviseur, pare-soleil, plafonnier
-    def retroviseur(s, c, l=0.235, h=0.068, mat='noir', vers=None, pied_=None, r=0.026):
+    def retroviseur(s, c, l=0.235, h=0.068, mat='noir', vers=None, pied_=None, r=0.026, tige=1.0):
         """rétroviseur intérieur ; la glace (meta.miroir) est dessinée par voiture-modeles.js : image vraie en « haute », reflet calculé ailleurs"""
         P = s.P; c = np.asarray(c, float); o = np.array((s.xo, 0.0, 0.0)) if vers is None else np.asarray(vers, float); ar = np.array((0.0, 0.03, s.K.get('lunette_z', 1.45))); n = nn(nn(o - c) + nn(ar - c)); x_ = nn(np.cross(Y, n)); m = repere(c, x_, np.cross(n, x_))
         f = lambda k, z: [(x, y, z) for x, y in contour(l + 2 * k, h + 2 * k, max(r + k, 0.0015), 5)]; M = Maille(); M.anneaux([f(-0.020, -0.030), f(-0.003, -0.022), f(0.004, -0.006), f(0.0042, 0.002), f(0.0022, 0.0034), f(-0.0010, 0.0026), f(-0.0022, 0.0004)], mat, 'pbbppb', fond=True, dens=0.9, use=[0.1, 0.1, 0.3, 0.6, 0.3, 0]); P.fixe('retro', M, m)
         s.miroir = {'m': [round(float(v), 5) for v in m[:3].ravel()], 'l': round(l - 0.003, 4), 'h': round(h - 0.003, 4), 'r': r}
-        p = np.asarray(pied_ if pied_ is not None else c + (0, 0.075, -0.05), float); M = Maille(); M.tube(lisse([app(m, (0, 0.006, -0.026)), (app(m, (0, 0.006, -0.026)) + p) / 2 + (0, 0.006, 0), p], 6), [0.0085, 0.0070, 0.0070, 0.0075, 0.0095, 0.0140], [0.0085, 0.0070, 0.0070, 0.0075, 0.0095, 0.0140], 8, mat, X, dens=0.6); P.fixe('pied_retro', M); return m
+        p = np.asarray(pied_ if pied_ is not None else c + (0, 0.075, -0.05), float); e = tige * np.array((0.0085, 0.0070, 0.0070, 0.0075, 0.0095, 0.0140)); M = Maille(); M.tube(lisse([app(m, (0, 0.006, -0.026)), (app(m, (0, 0.006, -0.026)) + p) / 2 + (0, 0.006, 0), p], 6), e, e, 8, mat, X, dens=0.6); P.fixe('pied_retro', M); return m
 
     def pare_soleil(s, c, l=0.30, h=0.135, mat='plafond', incl=8, tour_=0.0, e=0.013):
         P = s.P; m = T(*c) @ R(Y, tour_) @ repere((0, 0, 0), (-1, 0, 0), (0, math.sin(rad(incl)), -math.cos(rad(incl))))

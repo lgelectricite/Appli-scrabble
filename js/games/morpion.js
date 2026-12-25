@@ -237,8 +237,8 @@
     apply: function (state, player, action) {
       action = action || {};
       if (action.t === 'fin') {
-        if (state.fini) return player === -1 ? { ok: true } : { ok: false, error: 'La partie est finie.' };
-        if (!state.serieGagnee) return player === -1 ? { ok: true } : { ok: false, error: 'La série continue.' };
+        if (state.fini) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'La partie est finie.' };
+        if (!state.serieGagnee) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'La série continue.' };
         state.fini = true;
         return { ok: true };
       }

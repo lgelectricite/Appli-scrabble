@@ -10,10 +10,19 @@
  *   c.groupe               à poser dans le repère de l’avion : position = œil de l’avion − c.oeil
  *   c.oeil                 {x, y, z, fov (vertical, degrés), tangage (degrés)} dans le repère du poste
  *   c.maj(etat, systemes, dt, pilote, guide)   à chaque image (etat §4.7, systemes §11.1 ; facultatifs : GG.sim.pilote et son guide())
+ *     etat.nord : degrés ajoutés à tout cap affiché (absent : 0). etat.ils : { actif, loc, pente, distance } et, une fois c.naviguer appelé,
+ *     { nom: '08L', freq: '109,35', dme: mètres, glisse ou planRecu: faux tant que la pente n’est pas reçue }, lus même si actif est faux
  *   c.lumieres({plafond, tableau, ecrans})   rhéostats 0..1 ; dehors (1) : part du jour qui entre, pour une voiture sous un tunnel
  *   c.toucher(rayon)       {origin, direction} dans le monde → clé de la commande touchée, ou null
  *   c.appuyer(cle)         le bouton s’enfonce un instant ; c.regler(cle, v) / c.valeur(cle) : commandes propres au poste (pare-soleil, essuie-glaces…)
  *   c.unites('metrique'|'aviation'), c.stats(), c.detruire()
+ *   c.naviguer(n)          l’Europe : route, aéroports voisins et ILS choisi, sur l’écran de navigation, la tablette et le plan de vol. n est relu à
+ *     chaque dessin (on peut le modifier en place), null l’éteint, et tout y est facultatif : { origine, points: [{nom, x, z, alt}], k (rang du
+ *     prochain), suivant: {nom, dist (m), ete (s)}, base, terrains, pistes, ils: 'id/nom', depart et destination: {id, nom, piste, sens}, heure
+ *     (décimale), cote: [[x, z, …]] }. origine : celle du monde, l’objet vivant ; points, terrains et cote sont alors absolus. pistes : les copies
+ *     locales du monde. Sans origine, tout est local : rappeler naviguer après un glissement
+ *   c.portee(i)            échelle de cet écran : 0 à 4 (20 à 320 km, ou 10 à 160 NM), null : automatique. Un doigt sur l’écran en change aussi
+ *   c.deplacer(dx, dz)     l’origine du monde a glissé : l’avion et les lignes données par c.carte reculent d’autant
  *   GG.sim.cockpit.habitacle(c, camera)   le même poste, prêt à remplacer creerHabitacle d’avion-modeles.js
  *
  * Lumière. Trois cartes suffisent à toutes les heures : la carte de jour garde, en rouge, vert et bleu, la part venue des vitres de gauche,
@@ -391,6 +400,127 @@
   function losange(c, x, y, r) { poly(c, [x, y - r, x + r * 0.8, y, x, y + r, x - r * 0.8, y], P.rose, 1.5, '#2a0024'); }
 
   /*
+   * L’Europe : ce que montrent les écrans quand le jeu donne la route et les aéroports (c.naviguer). Sur un téléphone, une unité de dessin
+   * fait un cinquième de pixel : on écrit gros, et peu. X.loupe grossit encore dans un poste vu de plus loin.
+   */
+  var ECHELLES = [20000, 40000, 80000, 160000, 320000];      // mètres ; en unités d’aviation, 10 à 160 milles
+  /* un texte qui tient dans sa place : il rapetisse un peu, puis se coupe */
+  function cale(c, s, x, y, t, k, al, g, large) {
+    var l, q = t; s = '' + s; c.font = police(t, g); l = c.measureText(s).width;
+    if (l > large) { q = max(t * 0.74, t * large / l); c.font = police(q, g); if (c.measureText(s).width > large + 1) { while (s.length > 2 && c.measureText(s + '…').width > large) s = s.slice(0, -1); s = s.replace(/[ ’-]+$/, '') + '…'; } }
+    txt(c, s, x, y, q, k, al, g);
+  }
+  /* liseré noir : le texte se lit par-dessus une ligne */
+  function lisere(c, s, x, y, t, k, al, g) { c.font = police(t, g); c.textAlign = al; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = t * 0.26; c.strokeStyle = P.fond; c.strokeText(s, x, y); c.fillStyle = k; c.fillText(s, x, y); }
+  function capitales(s) { return ('' + (s || '')).toUpperCase(); }
+  function horloge(h) { var m = rond(h * 60) % 1440; if (m < 0) m += 1440; return (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + m % 60; }
+  /* distance dans l’unité affichée : une décimale quand elle sert */
+  function loin(v, d) { return v < d ? virgule(v, 1) : '' + rond(v); }
+  function dme(X) { return loin(X.ilsDist, 99.95) + ' ' + X.ud; }
+
+  /* guidage de l’approche sur l’écran de vol : nom et fréquence à gauche, distance à droite, aiguille du localiseur dessous */
+  function bandeauIls(c, X) {
+    var i, g = X.loupe, k = X.ils ? P.rose : P.blanc, cx = 306, cy = 246, y = 400, f = 'rgba(8,8,10,.88)';
+    cadre(c, 132, 310, 134, 74, 9, f); cale(c, 'ILS ' + X.ilsNom, 140, 330, 36 * g, k, 'left', 700, 120); cale(c, X.ilsFreq, 140, 367, 36 * g, k, 'left', 700, 120);
+    cadre(c, 350, 345, 134, 39, 9, f); cale(c, dme(X), 476, 366, 38 * g, P.blanc, 'right', 700, 120);
+    for (i = -2; i <= 2; i++) if (i) { c.fillStyle = X.ils ? '#fff' : P.gris; c.beginPath(); c.arc(cx + i * 48, y, 5.5, 0, 7); c.fill(); c.fillStyle = X.ilsPlan ? '#fff' : P.gris; c.beginPath(); c.arc(498, cy + i * 38, 5.5, 0, 7); c.fill(); }
+    if (X.ils) { trait(c, cx, y - 14, cx, y + 14, 4, P.jaune); losange(c, cx + X.ilsLoc * 96, y, 17); }
+    if (X.ilsPlan) { trait(c, 488, cy, 508, cy, 4, P.jaune); losange(c, 498, cy - X.ilsPente * 76, 15); }
+  }
+
+  /* écran de navigation : la carte tourne d’après le quadrillage (X.cap − X.nord), la rose et les chiffres d’après le nord affiché */
+  function carteNav(c, X) {
+    var N = X.nav, g = X.loupe, cx = 320, cy = 418, R = 300, ech = R / X.portee, h = (X.cap - X.nord) * RAD, ch = cos(h), sh = sin(h), ox = N.ox, oz = N.oz, t = 27 * g, pris = [[cx - 32, cy - 36, 64, 72], [cx - 3, cy - R, 6, R], [0, 384, 150, 128], [458, 302, X.ilsNom ? 182 : 0, 210]], pt = N.points, I = N.axe(), vues = {}, i, n, q, a, s, k, l;
+    function px(x, z) { return cx + ((x - X.x) * ch + (z - X.z) * sh) * ech; }
+    function py(x, z) { return cy + ((z - X.z) * ch - (x - X.x) * sh) * ech; }
+    function dedans(x, y, m) { x -= cx; y -= cy; return x * x + y * y < (R - m) * (R - m); }
+    function libre(u, v, l, h) { for (var j = 0, r; j < pris.length; j++) { r = pris[j]; if (u < r[0] + r[2] && r[0] < u + l && v < r[1] + r[3] && r[1] < v + h) return false; } return true; }
+    /* un nom autour de son signe, là où rien n’est déjà écrit : à droite, à gauche, dessus, dessous, puis en biais ; faux s’il n’y a pas la place */
+    function nomme(s, x, y, t, k, d) {
+      c.font = police(t, 700); var l = c.measureText(s).width + 8, O = [[d, -t / 2], [-d - l, -t / 2], [-l / 2, -d - t], [-l / 2, d], [-l * 0.85, d], [-l * 0.15, d], [-l * 0.85, -d - t], [-l * 0.15, -d - t]], i, u, v;
+      for (i = 0; i < O.length; i++) {
+        u = x + O[i][0]; v = y + O[i][1]; if (v + t > 506 || !dedans(u, v, 4) || !dedans(u + l, v, 4) || !dedans(u, v + t, 4) || !dedans(u + l, v + t, 4) || !libre(u, v, l, t)) continue;
+        pris.push([u, v, l, t], [x - 9, y - 9, 18, 18]); lisere(c, s, u + 4, v + t / 2 + 1, t, k, 'left', 700); return true;
+      }
+      return false;
+    }
+    c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
+    /* rivages, demi-distance, droit devant */
+    if (N.cote) N.cote.forEach(function (l) { c.beginPath(); for (i = 0; i + 1 < l.length; i += 2) { a = px(l[i] - ox, l[i + 1] - oz); s = py(l[i] - ox, l[i + 1] - oz); if (i) c.lineTo(a, s); else c.moveTo(a, s); } c.lineWidth = 2.5; c.strokeStyle = '#2f86a8'; c.stroke(); });
+    c.setLineDash([6, 10]); arc(c, cx, cy, R / 2, -1.5, 1.5, 2, '#5b6977'); c.setLineDash([]); trait(c, cx, cy - 36, cx, cy - R, 2, 'rgba(53,224,122,.75)');
+    /* axe de l’ILS choisi : dix milles dans le prolongement de la piste, évasé comme le faisceau */
+    if (I) {
+      s = -sin(I.cap * RAD); k = cos(I.cap * RAD); l = 18520; a = px(I.x, I.z); n = py(I.x, I.z);
+      q = function (d, e) { return [px(I.x + s * l * d - k * l * e, I.z + k * l * d + s * l * e), py(I.x + s * l * d - k * l * e, I.z + k * l * d + s * l * e)]; };
+      poly(c, [a, n].concat(q(1, 0.05), q(0.93, 0), q(1, -0.05)), X.ils ? 'rgba(255,108,240,.36)' : 'rgba(255,108,240,.20)', 1.8, P.rose); q = q(0.93, 0); c.setLineDash([12, 8]); trait(c, a, n, q[0], q[1], 3, P.rose); c.setLineDash([]);
+    }
+    /* pistes à l’échelle, quand elles y tiennent */
+    if (N.pistes) N.pistes.forEach(function (p) { if (!p || !p.a || !p.b) return; a = px(p.a.x, p.a.z); s = py(p.a.x, p.a.z); q = px(p.b.x, p.b.z); k = py(p.b.x, p.b.z); if (abs(q - a) + abs(k - s) < 13 || !dedans(a, s, -60)) return; vues[p.terrain || p.aero] = 1; trait(c, a, s, q, k, I && p.id === I.id ? 11 : 9, P.fond); trait(c, a, s, q, k, I && p.id === I.id ? 7 : 5, P.blanc); });
+    /* route : l’étape en cours, puis la suite, jusqu’au seuil */
+    if (N.k < pt.length) {
+      q = pt[N.k]; k = N.k ? pt[N.k - 1] : null; c.lineJoin = 'round'; c.beginPath(); for (i = N.k; i < pt.length && i < N.k + 60; i++) { a = px(pt[i].x - ox, pt[i].z - oz); s = py(pt[i].x - ox, pt[i].z - oz); if (i > N.k) c.lineTo(a, s); else c.moveTo(a, s); } if (N.but) c.lineTo(px(I.x, I.z), py(I.x, I.z)); c.lineWidth = 3.4; c.strokeStyle = '#d9c7e4'; c.stroke();
+      a = px(q.x - ox, q.z - oz); s = py(q.x - ox, q.z - oz); if (k) trait(c, px(k.x - ox, k.z - oz), py(k.x - ox, k.z - oz), a, s, 5, P.rose); else { c.setLineDash([14, 9]); trait(c, cx, cy, a, s, 4, P.rose); c.setLineDash([]); }
+    }
+    /* signes et noms : d’abord ce qui compte, puis les aéroports, du plus grand au plus petit */
+    for (i = N.k; i < pt.length && i < N.k + 12; i++) { q = pt[i]; a = px(q.x - ox, q.z - oz); s = py(q.x - ox, q.z - oz); if (!dedans(a, s, 8)) continue; k = i === N.k ? P.rose : P.blanc; poly(c, [a, s - 13, a + 4, s - 4, a + 13, s, a + 4, s + 4, a, s + 13, a - 4, s + 4, a - 13, s, a - 4, s - 4], i === N.k ? P.rose : P.fond, 2.6, k); if (q.nom && (i === N.k || q.nom !== pt[i - 1].nom)) nomme(i === N.k ? N.nom : N.abrege(q), a, s, i === N.k ? t * 1.1 : t, k, 16); }
+    if (I) { a = px(I.x, I.z); s = py(I.x, I.z); if (dedans(a, s, 4)) nomme(I.nom, a, s, t * 1.1, P.rose, 15); }
+    n = 0; N.voisins().forEach(function (A) {
+      a = px(A.x - ox, A.z - oz); s = py(A.x - ox, A.z - oz); i = A.id === N.arrId; k = i ? P.vert : P.cyan; if (n > 9 || s > 494 || !dedans(a, s, 10) || !i && !libre(a - 9, s - 9, 18, 18)) return;
+      if (nomme(A.nomCourt, a, s, i ? t * 1.1 : t, k, 14)) n++; else if (!i) return; if (!i && vues[A.id]) return; c.beginPath(); c.arc(a, s, 8, 0, 7); c.lineWidth = 7; c.strokeStyle = P.fond; c.stroke(); c.lineWidth = 3.4; c.strokeStyle = k; c.stroke();
+    });
+    c.restore();
+    /* rose, cap choisi, avant de l’avion */
+    arc(c, cx, cy, R, -1.45, 1.45, 3, P.blanc);
+    for (i = Math.ceil((X.cap - 80) / 10) * 10; i <= X.cap + 80; i += 10) { a = (i - X.cap) * RAD; s = sin(a); k = -cos(a); n = ((i % 360) + 360) % 360; trait(c, cx + s * R, cy + k * R, cx + s * (R + (n % 30 ? 8 : 14)), cy + k * (R + (n % 30 ? 8 : 14)), 3, P.blanc); if (n % 30 === 0 && abs(i - X.cap) > 9 && abs(i - X.cap) < 64) { c.save(); c.translate(cx, cy); c.rotate(a); txt(c, rose(n), 0, -R - 32, 31, n % 90 ? P.blanc : P.jaune, 'center', 700); c.restore(); } }
+    if (X.pa.cap !== null) { q = X.pa.cap - X.cap; if (q > 180) q -= 360; if (q < -180) q += 360; c.save(); c.translate(cx, cy); c.rotate(borne(q, -75, 75) * RAD); poly(c, [-16, -R - 16, -16, -R, -8, -R, 0, -R - 9, 8, -R, 16, -R, 16, -R - 16], P.rose); c.restore(); }
+    poly(c, [cx, cy - R + 4, cx - 12, cy - R - 17, cx + 12, cy - R - 17], P.jaune);
+    [['#000', 14], [P.jaune, 8]].forEach(function (k) { c.lineCap = 'round'; c.lineWidth = k[1]; c.strokeStyle = k[0]; c.beginPath(); c.moveTo(cx, cy - 28); c.lineTo(cx, cy + 25); c.moveTo(cx - 28, cy - 2); c.lineTo(cx + 28, cy - 2); c.moveTo(cx - 12, cy + 23); c.lineTo(cx + 12, cy + 23); c.stroke(); }); c.lineCap = 'butt';
+    /* en haut : cap au milieu, vitesse et vent à gauche, prochain point à droite */
+    cadre(c, cx - 47, 3, 94, 48, 4, '#000', 2.4, P.blanc); txt(c, trois(X.cap), cx, 29, 40, P.blanc, 'center', 700);
+    txt(c, 'VS', 10, 28, 24, P.gris, 'left', 700); txt(c, '' + rond(X.vsol), 50, 27, 40 * g, P.vert, 'left', 700);
+    c.save(); c.translate(27, 76); c.rotate((X.ventDe + 180 - X.cap) * RAD); trait(c, 0, 19, 0, -10, 4.5, P.vert); poly(c, [0, -22, -10, -6, 10, -6], P.vert); c.restore(); txt(c, trois(X.ventDe) + '/' + rond(X.ventF), 54, 76, 33 * g, P.vert, 'left', 700);
+    if (N.nom) { cale(c, N.nom, 632, 27, 40 * g, P.rose, 'right', 700, 254); txt(c, N.tDist, 632, 69, 37 * g, P.blanc, 'right', 700); txt(c, N.tHeure, 632, 109, 37 * g, P.blanc, 'right', 700); }
+    /* en bas : l’échelle à gauche, l’ILS à droite */
+    cadre(c, 4, 388, 142, 46, 8, 'rgba(4,6,10,.84)', 2, P.trait); cale(c, N.tPortee, 75, 412, 36 * g, P.cyan, 'center', 700, 130);
+    if (X.ilsNom) { k = X.ils ? P.rose : P.blanc; cadre(c, 462, 306, 174, 128, 9, 'rgba(4,6,10,.88)', 2.4, X.ils ? P.rose : P.trait); cale(c, 'ILS ' + X.ilsNom, 626, 329, 37 * g, k, 'right', 700, 156); cale(c, X.ilsFreq, 626, 369, 37 * g, k, 'right', 700, 156); cale(c, dme(X), 626, 410, 38 * g, P.blanc, 'right', 700, 156); }
+  }
+
+  /* carte du terrain sur la tablette : les pistes de l’arrivée, nord en haut, l’axe de l’ILS choisi */
+  function carteTerrain(c, X) {
+    var N = X.nav, T = N.terrain(), q = T.pistes, I = N.axe(), i, x0 = 1e12, x1 = -1e12, z0 = 1e12, z1 = -1e12, ech, X0 = 156, Y0 = 180, ca = cos(X.nord * RAD), sa = sin(X.nord * RAD), choisie = null, pris = [], haut = 150, u, v, s, k, e0, e1;
+    c.fillStyle = '#10161c'; c.fillRect(0, 0, 440, 310); for (i = 1; i < 8; i++) { trait(c, i * 62 - 20, 52, i * 62 - 20, 310, 0.8, '#1d2830'); if (i < 5) trait(c, 0, 52 + i * 62, 440, 52 + i * 62, 0.8, '#1d2830'); }
+    function tx(e) { return e.x * ca - e.z * sa; } function tz(e) { return e.x * sa + e.z * ca; }
+    q.forEach(function (p) { [p.a, p.b].forEach(function (e) { u = tx(e); v = tz(e); x0 = min(x0, u); x1 = max(x1, u); z0 = min(z0, v); z1 = max(z1, v); }); if (I && p.id === I.id) choisie = p; });
+    if (q.length) {
+      ech = min(188 / max(500, x1 - x0), 176 / max(500, z1 - z0));
+      var ex = function (e) { return X0 + (tx(e) - (x0 + x1) / 2) * ech; }, ey = function (e) { return Y0 + (tz(e) - (z0 + z1) / 2) * ech; };
+      if (choisie) { e0 = choisie.noms[1] === I.nom ? choisie.b : choisie.a; e1 = e0 === choisie.a ? choisie.b : choisie.a; u = ex(e1) - ex(e0); v = ey(e1) - ey(e0); k = Math.sqrt(u * u + v * v) || 1; u /= k; v /= k; s = 460; c.save(); c.beginPath(); c.rect(0, 52, 440, 258); c.clip(); poly(c, [ex(e0), ey(e0), ex(e0) - u * s - v * 30, ey(e0) - v * s + u * 30, ex(e0) - u * s + v * 30, ey(e0) - v * s - u * 30], 'rgba(255,108,240,.22)'); c.setLineDash([10, 7]); trait(c, ex(e0), ey(e0), ex(e0) - u * s, ey(e0) - v * s, 3, P.rose); c.setLineDash([]); c.restore(); if (u < -0.3) haut = ey(e0) - v / u * (360 - ex(e0)) * -1 > 181 ? 58 : 178; }
+      q.forEach(function (p) { trait(c, ex(p.a), ey(p.a), ex(p.b), ey(p.b), p === choisie ? 9 : 6, p === choisie ? '#ffffff' : p.surface === 'herbe' || p.surface === 'terre' ? '#7f9a72' : '#a9b4bc'); });
+      /* numéros au bout des pistes, un peu de côté quand deux pistes se longent ; le bout choisi d’abord, et rien plutôt que deux textes l’un sur l’autre */
+      s = []; q.forEach(function (p) { [0, 1].forEach(function (j) { s.push({ p: p, j: j, n: p === choisie ? p.noms[j] === I.nom ? 0 : 1 : 2 + 1 / (1 + p.longueur) }); }); });
+      s.sort(function (a, b) { return a.n - b.n; }).slice(0, 10).forEach(function (o) {
+        var a = o.j ? o.p.b : o.p.a, b = o.j ? o.p.a : o.p.b, t = o.n ? 20 : 27, l = t * 0.66 * ('' + o.p.noms[o.j]).length, m; u = ex(a) - ex(b); v = ey(a) - ey(b); k = Math.sqrt(u * u + v * v) || 1; u /= k; v /= k;
+        for (m = 0; m < 6; m++) {
+          var x = ex(a) + u * (t * 0.8 + l * 0.3 * abs(u)) + [0, 1, -1, 0, 1.6, -1.6][m] * -v * t * 0.9 + (m === 3 ? u * t : 0), y = ey(a) + v * t * 0.8 + [0, 1, -1, 0, 1.6, -1.6][m] * u * t * 0.9 + (m === 3 ? v * t : 0);
+          if (x - l / 2 < 2 || x + l / 2 > 438 || y - t / 2 < 54 || y + t / 2 > 308 || pris.some(function (r) { return abs(r[0] - x) < (r[2] + l) / 2 && abs(r[1] - y) < (r[3] + t) / 2; })) continue;
+          pris.push([x, y, l, t]); lisere(c, o.p.noms[o.j], x, y, t, o.n ? '#dfe7ea' : P.rose, 'center', 700); return;
+        }
+      });
+    }
+    c.fillStyle = '#0a0f14'; c.fillRect(0, 0, 440, 52); trait(c, 0, 52, 440, 52, 1.4, '#33424c'); cale(c, T.nom, 428, 28, 32, P.cyan, 'right', 700, 330);
+    if (X.ilsNom) { cadre(c, 288, haut, 146, 126, 7, 'rgba(8,12,16,.92)', 1.6, '#4b5c68'); cale(c, 'ILS ' + X.ilsNom, 426, haut + 24, 31, P.rose, 'right', 700, 130); txt(c, X.ilsFreq, 426, haut + 62, 31, P.rose, 'right', 700); cale(c, dme(X), 426, haut + 102, 33, P.blanc, 'right', 700, 130); }
+  }
+
+  /* plan de vol du calculateur : départ, les deux prochains points, arrivée ; l : la ligne de la page */
+  function pagePlan(c, X, l) {
+    var N = X.nav, i, q, a = N.depart, b = N.arrivee; txt(c, 'PLAN DE VOL', 164, 16, 20, P.blanc, 'center', 700);
+    function court(s) { return s || '— — —'; }
+    l(0, 'DÉPART', court(N.ville(a)), 'PISTE', a && a.sens || '—');
+    for (i = 0; i < 2; i++) { q = N.points[N.k + i]; l(1 + i, i ? 'ENSUITE' : 'PROCHAIN POINT', court(i ? q && N.abrege(q) : N.nom), i ? 'ALTITUDE' : 'DISTANCE', !i ? N.tDist || '—' : q && typeof q.alt === 'number' ? rond(q.alt * (X.metrique ? 1 : 3.28084) / 10) * 10 + ' ' + X.ua : '—'); }
+    l(3, 'ARRIVÉE', court(N.ville(b)), X.ilsNom ? 'ILS ' + X.ilsNom : 'PISTE', X.ilsNom ? X.ilsFreq || '—' : b && b.sens || '—');
+  }
+
+  /*
    * Un écran : { l, h en unités de dessin, fond(c, X) peint une fois, cle(X) valeur arrondie qui décide du redessin, dessin(c, X) }.
    * X : valeurs du moment dans les unités affichées (voir relever). Même contrat que dans avion-modeles.js : les écrans s’échangent.
    */
@@ -421,7 +551,7 @@
         lucarne(c, 520, cy, 78, 42, '' + rond(X.alt / (m ? 1 : 10)) * (m ? 1 : 10), 27, P.blanc, -1);
         poly(c, [604, 116, 620, 116, 634, 160, 634, 332, 620, 376, 604, 376], 'rgba(38,48,62,.62)'); [-1, -0.5, 0.5, 1].forEach(function (k) { var u = cy - (k < 0 ? -1 : 1) * Math.pow(abs(k), 0.65) * 116; trait(c, 604, u, 612, u, 2.2, P.blanc); }); q = borne(X.vz / X.vzMax, -1, 1); q = cy - (q < 0 ? -1 : 1) * Math.pow(abs(q), 0.65) * 116; trait(c, 638, cy + (q - cy) * 0.3, 606, q, 3.4, P.vert);
         if (abs(X.vz) > X.vzMax * 0.04) txt(c, (X.vz > 0 ? '+' : '−') + (m ? abs(X.vz).toFixed(0) : rond(abs(X.vz)) * 100), 634, X.vz > 0 ? 100 : 394, 19, P.vert, 'right');
-        if (X.haut < (m ? 760 : 2500)) txt(c, '' + (X.haut < 100 ? rond(X.haut) : rond(X.haut / 10) * 10), cx, 392, 31, X.haut < (m ? 60 : 200) ? P.ambre : P.vert, 'center', 700);
+        if (X.haut < (m ? 760 : 2500)) { if (X.ilsNom) cadre(c, cx - 37, 345, 78, 39, 9, 'rgba(8,8,10,.88)'); txt(c, '' + (X.haut < 100 ? rond(X.haut) : rond(X.haut / 10) * 10), cx + (X.ilsNom ? 2 : 0), X.ilsNom ? 366 : 392, X.ilsNom ? 36 : 31, X.haut < (m ? 60 : 200) ? P.ambre : P.vert, 'center', 700); }
         /* cap : arc de rose en bas */
         c.save(); c.beginPath(); c.rect(122, 432, 368, 80); c.clip(); c.translate(cx, 684); c.beginPath(); c.arc(0, 0, 236, 0, 7); c.fillStyle = 'rgba(38,48,62,.62)'; c.fill(); for (i = Math.ceil((X.cap - 50) / 5) * 5; i <= X.cap + 50; i += 5) { var a = (i - X.cap) * RAD, s = sin(a), k = -cos(a), n = ((i % 360) + 360) % 360; trait(c, s * 236, k * 236, s * (i % 10 ? 228 : 222), k * (i % 10 ? 228 : 222), 2.2, P.blanc); if (n % 10 === 0) { c.save(); c.rotate(a); txt(c, rose(n), 0, -206, n % 30 ? 16 : 21, n % 90 ? P.blanc : P.jaune); c.restore(); } }
         if (X.pa.cap !== null) { q = X.pa.cap - X.cap; if (q > 180) q -= 360; if (q < -180) q += 360; c.rotate(borne(q, -50, 50) * RAD); poly(c, [-11, -248, -11, -236, -5, -236, 0, -242, 5, -236, 11, -236, 11, -248], P.rose); } c.restore();
@@ -429,18 +559,20 @@
         txt(c, X.uv, 57, 442, 16, P.cyan); txt(c, X.ua, 549, 442, 16, P.cyan); txt(c, 'QNH 1013', 570, 472, 17, P.vert);
         txt(c, 'MACH', 57, 470, 13, P.gris); txt(c, virgule(X.mach, 2), 57, 490, 19, X.mach > 0.4 ? P.blanc : P.gris);
         /* guidage de l’approche */
-        if (X.ils) { for (i = -2; i <= 2; i++) if (i) { c.fillStyle = '#fff'; c.beginPath(); c.arc(cx + i * 38, 425, 4, 0, 7); c.fill(); c.beginPath(); c.arc(498, cy + i * 38, 4, 0, 7); c.fill(); } trait(c, cx, 417, cx, 433, 2.6, P.jaune); trait(c, 490, cy, 506, cy, 2.6, P.jaune); losange(c, cx + X.ilsLoc * 76, 425, 10); losange(c, 498, cy - X.ilsPente * 76, 10); txt(c, 'ILS ' + virgule(X.ilsDist, 1) + ' ' + X.ud, 134, 400, 18, P.rose, 'left'); }
+        if (X.ilsNom) bandeauIls(c, X);
+        else if (X.ils) { for (i = -2; i <= 2; i++) if (i) { c.fillStyle = '#fff'; c.beginPath(); c.arc(cx + i * 38, 425, 4, 0, 7); c.fill(); c.beginPath(); c.arc(498, cy + i * 38, 4, 0, 7); c.fill(); } trait(c, cx, 417, cx, 433, 2.6, P.jaune); trait(c, 490, cy, 506, cy, 2.6, P.jaune); losange(c, cx + X.ilsLoc * 76, 425, 10); losange(c, 498, cy - X.ilsPente * 76, 10); txt(c, 'ILS ' + virgule(X.ilsDist, 1) + ' ' + X.ud, 134, 400, 18, P.rose, 'left'); }
         if (X.decro) { cadre(c, cx - 104, 100, 208, 40, 4, P.rouge); txt(c, 'DÉCROCHAGE', cx, 121, 27, '#fff', 'center', 700); }
       }
     },
     nd: {
       l: 640, h: 512, fond: fondNoir(640, 512),
-      cle: function (X) { return rond(X.cap * 2) + '/' + rond(X.vsol) + X.cleIls + X.clePa + rond(X.x / 150) + '/' + rond(X.z / 150); },
+      cle: function (X) { var p = X.nav ? X.portee / 300 : 150; return rond(X.cap * 2) + '/' + rond(X.vsol) + X.cleIls + X.clePa + rond(X.x / p) + '/' + rond(X.z / p) + (X.nav ? X.nav.cle + rond(X.ventDe / 5) + '/' + rond(X.ventF) : ''); },
       dessin: function (c, X) {
+        if (X.nav) { carteNav(c, X); return; }
         var cx = 320, cy = 430, R = 340, i, a, s, k, n, q, ech = R / X.portee;
         c.save(); c.beginPath(); c.rect(0, 58, 640, 454); c.clip(); c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
         /* côte et pistes proches, si le jeu les donne : points déjà en mètres (x est, z sud) */
-        c.translate(cx, cy); c.rotate(-X.cap * RAD); if (X.carte) X.carte.forEach(function (l) { c.beginPath(); for (i = 0; i < l.p.length; i += 2) { a = (l.p[i] - X.x) * ech; s = (l.p[i + 1] - X.z) * ech; if (i) c.lineTo(a, s); else c.moveTo(a, s); } c.lineWidth = l.genre === 'piste' ? 6 : 2; c.strokeStyle = l.genre === 'piste' ? P.blanc : l.genre === 'route' ? P.rose : '#2f86a8'; c.stroke(); if (l.nom) { c.save(); c.translate((l.p[0] - X.x) * ech, (l.p[1] - X.z) * ech); c.rotate(X.cap * RAD); poly(c, [0, -9, 9, 0, 0, 9, -9, 0], null, 2, l.genre === 'route' ? P.rose : P.cyan); txt(c, l.nom, 14, -10, 17, l.genre === 'route' ? P.blanc : P.cyan, 'left', 500); c.restore(); } }); c.restore();
+        c.translate(cx, cy); c.rotate((X.nord - X.cap) * RAD); if (X.carte) X.carte.forEach(function (l) { c.beginPath(); for (i = 0; i < l.p.length; i += 2) { a = (l.p[i] - X.x) * ech; s = (l.p[i + 1] - X.z) * ech; if (i) c.lineTo(a, s); else c.moveTo(a, s); } c.lineWidth = l.genre === 'piste' ? 6 : 2; c.strokeStyle = l.genre === 'piste' ? P.blanc : l.genre === 'route' ? P.rose : '#2f86a8'; c.stroke(); if (l.nom) { c.save(); c.translate((l.p[0] - X.x) * ech, (l.p[1] - X.z) * ech); c.rotate((X.cap - X.nord) * RAD); poly(c, [0, -9, 9, 0, 0, 9, -9, 0], null, 2, l.genre === 'route' ? P.rose : P.cyan); txt(c, l.nom, 14, -10, 17, l.genre === 'route' ? P.blanc : P.cyan, 'left', 500); c.restore(); } }); c.restore();
         /* arc de rose, cercles de distance */
         arc(c, cx, cy, R, -1.35, 1.35, 2.4, P.blanc); [0.25, 0.5, 0.75].forEach(function (f) { c.setLineDash([5, 9]); arc(c, cx, cy, R * f, -1.45, 1.45, 1.5, '#5b6977'); c.setLineDash([]); if (f !== 0.75) txt(c, virgule(X.portee * f / X.kd, X.portee * f / X.kd < 9.5 ? 1 : 0), cx + sin(-0.92) * R * f - 6, cy - cos(-0.92) * R * f, 15, P.cyan); });
         for (i = Math.ceil((X.cap - 75) / 5) * 5; i <= X.cap + 75; i += 5) { a = (i - X.cap) * RAD; s = sin(a); k = -cos(a); n = ((i % 360) + 360) % 360; trait(c, cx + s * R, cy + k * R, cx + s * (R + (i % 10 ? 7 : 13)), cy + k * (R + (i % 10 ? 7 : 13)), 2.2, P.blanc); if (n % 30 === 0) { c.save(); c.translate(cx, cy); c.rotate(a); txt(c, rose(n), 0, -R - 26, 23, n % 90 ? P.blanc : P.jaune); c.restore(); } }
@@ -505,9 +637,9 @@
     radioG: radio(0), radioD: radio(1), fmsG: page(0), fmsD: page(1),
     /* tablette : carte d’approche en couleurs de nuit, pour ne pas éblouir */
     tablette: {
-      l: 440, h: 310, cle: function (X) { return (X.but || '') + X.cleIls; },
-      fond: function (c) {
-        var i; c.fillStyle = '#10161c'; c.fillRect(0, 0, 440, 310); c.fillStyle = '#1b2a33'; poly(c, [0, 34, 440, 34, 440, 118, 372, 132, 300, 158, 250, 200, 176, 214, 112, 236, 60, 238, 0, 262], '#222a2c'); c.lineWidth = 1.6; c.strokeStyle = '#3f6f80'; c.beginPath(); [0, 262, 60, 238, 112, 236, 176, 214, 250, 200, 300, 158, 372, 132, 440, 118].forEach(function (v, k, t) { if (k % 2) c.lineTo(t[k - 1], v); }); c.stroke();
+      l: 440, h: 310, cle: function (X) { return (X.nav ? 'E' + X.nav.cleT : X.but || '') + X.cleIls; },
+      fond: function (c, X) {
+        if (X && X.nav) return; var i; c.fillStyle = '#10161c'; c.fillRect(0, 0, 440, 310); c.fillStyle = '#1b2a33'; poly(c, [0, 34, 440, 34, 440, 118, 372, 132, 300, 158, 250, 200, 176, 214, 112, 236, 60, 238, 0, 262], '#222a2c'); c.lineWidth = 1.6; c.strokeStyle = '#3f6f80'; c.beginPath(); [0, 262, 60, 238, 112, 236, 176, 214, 250, 200, 300, 158, 372, 132, 440, 118].forEach(function (v, k, t) { if (k % 2) c.lineTo(t[k - 1], v); }); c.stroke();
         for (i = 1; i < 6; i++) { trait(c, i * 74, 34, i * 74, 274, 0.6, '#26323a'); if (i < 4) trait(c, 0, 34 + i * 62, 440, 34 + i * 62, 0.6, '#26323a'); }
         c.strokeStyle = '#33403f'; c.lineWidth = 1; [[60, 92, 34], [128, 72, 22], [330, 78, 30], [212, 96, 18]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], p[2], 0, 7); c.stroke(); c.beginPath(); c.arc(p[0] + 3, p[1] - 2, p[2] * 0.55, 0, 7); c.stroke(); });
         c.save(); c.translate(206, 196); c.rotate(-0.36); c.fillStyle = '#5a646c'; c.fillRect(-92, -3, 184, 3); [-80, -30, 26, 78].forEach(function (x) { c.fillRect(x, -12, 3, 26); }); c.fillStyle = '#e8edf0'; c.fillRect(-88, 9, 176, 6); c.fillRect(-92, -14, 170, 5); c.setLineDash([7, 5]); trait(c, 88, 12, 262, 12, 1.8, P.rose); c.setLineDash([]); poly(c, [96, 12, 200, 2, 200, 22], 'rgba(255,108,240,.16)'); c.restore();
@@ -516,7 +648,7 @@
         ['PLAN', 'CARTE', 'APPROCHE', 'NOTES'].forEach(function (t, k) { txt(c, t, 56 + k * 110, 293, 13, k === 1 ? P.cyan : '#8794a3', 'center', 600); }); trait(c, 138, 306, 194, 306, 2.5, P.cyan);
         cadre(c, 8, 44, 108, 58, 3, 'rgba(8,12,16,.82)', 1, '#33424c'); ['TOUR 118,705', 'SOL 121,705', 'APPR. 120,850'].forEach(function (t, k) { txt(c, t, 15, 57 + k * 16, 11.5, '#cfd8dc', 'left', 500); });
       },
-      dessin: function (c, X) { c.fillStyle = '#0a0f14'; c.fillRect(220, 2, 218, 30); txt(c, X.but || 'NICE', 428, 18, 16, P.cyan, 'right', 700); cadre(c, 340, 216, 92, 48, 3, '#0a0f14', 1, '#33424c'); txt(c, X.ils ? virgule(X.ilsDist, 1) + ' ' + X.ud : '—', 386, 232, 16, P.rose, 'center', 700); txt(c, 'DU SEUIL', 386, 252, 11, '#8794a3', 'center', 500); }
+      dessin: function (c, X) { if (X.nav) { carteTerrain(c, X); return; } c.fillStyle = '#0a0f14'; c.fillRect(220, 2, 218, 30); txt(c, X.but || 'NICE', 428, 18, 16, P.cyan, 'right', 700); cadre(c, 340, 216, 92, 48, 3, '#0a0f14', 1, '#33424c'); txt(c, X.ils ? virgule(X.ilsDist, 1) + ' ' + X.ud : '—', 386, 232, 16, P.rose, 'center', 700); txt(c, 'DU SEUIL', 386, 252, 11, '#8794a3', 'center', 500); }
     }
   };
   /* petit afficheur à segments : une valeur, un titre facultatif */
@@ -525,10 +657,11 @@
   /* pages du calculateur de vol */
   function page(i) {
     return {
-      l: 328, h: 280, fond: fondNoir(328, 280), cle: function (X) { return i ? rond(X.vsol / 5) + '/' + rond(X.carb / 50) + X.clePa : X.cleIls + rond(X.alt / 50) + (X.but || ''); },
+      l: 328, h: 280, fond: fondNoir(328, 280), cle: function (X) { return i ? rond(X.vsol / 5) + '/' + rond(X.carb / 50) + X.clePa : X.cleIls + rond(X.alt / 50) + (X.nav ? X.nav.cle + X.nav.cleT : X.but || ''); },
       dessin: function (c, X) {
         function l(k, a, b, d, e) { var y = 58 + k * 36; txt(c, a, 8, y - 14, 13, P.gris, 'left', 500); txt(c, b, 8, y + 4, 20, P.vert, 'left'); if (d) { txt(c, d, 320, y - 14, 13, P.gris, 'right', 500); txt(c, e, 320, y + 4, 20, P.cyan, 'right'); } }
-        if (!i) { txt(c, 'PLAN DE VOL', 164, 16, 20, P.blanc, 'center', 700); l(0, 'DÉPART', X.depart || 'NICE', 'PISTE', '04 R'); l(1, 'POINT', 'CAP D’ANTIBES', X.uv + ' / ' + X.ua, rond(X.vit.vref * 1.5) + ' / ' + (X.metrique ? 1200 : 4000)); l(2, 'POINT', 'BAIE DES ANGES', X.uv + ' / ' + X.ua, rond(X.vit.vref * 1.25) + ' / ' + (X.metrique ? 600 : 2000)); l(3, 'ARRIVÉE', X.but || 'NICE', 'ILS', X.ils ? virgule(X.ilsDist, 1) + ' ' + X.ud : '109,95'); txt(c, '‹ EFFACER', 8, 262, 16, P.ambre, 'left'); txt(c, 'INSÉRER ›', 320, 262, 16, P.ambre, 'right'); }
+        if (!i && X.nav) { pagePlan(c, X, l); txt(c, '‹ EFFACER', 8, 262, 16, P.ambre, 'left'); txt(c, 'INSÉRER ›', 320, 262, 16, P.ambre, 'right'); }
+        else if (!i) { txt(c, 'PLAN DE VOL', 164, 16, 20, P.blanc, 'center', 700); l(0, 'DÉPART', X.depart || 'NICE', 'PISTE', '04 R'); l(1, 'POINT', 'CAP D’ANTIBES', X.uv + ' / ' + X.ua, rond(X.vit.vref * 1.5) + ' / ' + (X.metrique ? 1200 : 4000)); l(2, 'POINT', 'BAIE DES ANGES', X.uv + ' / ' + X.ua, rond(X.vit.vref * 1.25) + ' / ' + (X.metrique ? 600 : 2000)); l(3, 'ARRIVÉE', X.but || 'NICE', 'ILS', X.ils ? virgule(X.ilsDist, 1) + ' ' + X.ud : '109,95'); txt(c, '‹ EFFACER', 8, 262, 16, P.ambre, 'left'); txt(c, 'INSÉRER ›', 320, 262, 16, P.ambre, 'right'); }
         else { txt(c, 'PERFORMANCES', 164, 16, 20, P.blanc, 'center', 700); l(0, 'V1 / VR', rond(X.vit.vr * 0.97) + ' / ' + rond(X.vit.vr), 'VOLETS', '1'); l(1, 'VITESSE SOL', rond(X.vsol) + ' ' + X.uv, 'V. APPROCHE', '' + rond(X.vit.vref)); l(2, 'CARBURANT', rond(X.carb / 50) * 50 + ' kg', 'DÉBIT', rond(X.debit / 50) * 50 + ' kg/h'); l(3, 'POUSSÉE', 'DÉCOLLAGE', 'TEMP. EXT.', '+15 °C'); txt(c, '‹ PLAN', 8, 262, 16, P.ambre, 'left'); txt(c, 'APPROCHE ›', 320, 262, 16, P.ambre, 'right'); }
       }
     };
@@ -760,12 +893,12 @@
     var enfants = []; for (i = 0; i < np; i++) { enfants.push([]); if (pieces[i].parent >= 0) enfants[pieces[i].parent].push(i); }
 
     /* ---------- valeurs du moment ---------- */
-    var X = c.X = { vit: {}, m: [], nm: moteurs, alertes: [], pompes: [true, true, true], hyd: [207, 207, 207], hydQ: [0.9, 0.9, 0.9], gen: [], radio: ['118,70', '121,70', '120,85', '129,35'], pa: { engage: false, fdOn: false, fdT: 0, fdR: 0, vitesse: null, cap: null, vz: null, altitude: null, lateral: '', vertical: '', manette: '' }, portee: 18520, kd: 1852, temps: 0, bille: 0, taux: 0, capAvant: null, gMax: 1, gMin: 1, ventDe: 230, ventF: 10, carte: null, but: null, cleAl: '', cleSys: '', cleIls: '', clePa: '' };
+    var X = c.X = { vit: {}, m: [], nm: moteurs, alertes: [], pompes: [true, true, true], hyd: [207, 207, 207], hydQ: [0.9, 0.9, 0.9], gen: [], radio: ['118,70', '121,70', '120,85', '129,35'], pa: { engage: false, fdOn: false, fdT: 0, fdR: 0, vitesse: null, cap: null, vz: null, altitude: null, lateral: '', vertical: '', manette: '' }, portee: 18520, kd: 1852, temps: 0, bille: 0, taux: 0, capAvant: null, gMax: 1, gMin: 1, ventDe: 230, ventF: 10, carte: null, but: null, nord: 0, nav: null, ilsNom: '', ilsFreq: '', ilsPlan: false, sansIls: !meta.ecrans.some(function (e) { return e.nom === 'cadran_ils' || e.nom === 'nd'; }), loupe: meta.nom === 'amphibie' ? 1.1 : 1, cleAl: '', cleSys: '', cleIls: '', clePa: '' };
     for (i = 0; i < moteurs; i++) { X.m.push({ n1: 0, n2: 0, egt: 15, debit: 0, huile: 0, vib: 0, feu: false, marche: true, robinet: true }); X.gen.push(true); }
     var ve = fiche.vitesses || {}, cm = fiche.carburant && fiche.carburant.max || 15000, metrique = null, AUCUNE = [];
     function unites(met) {
       if (metrique === met) return; metrique = X.metrique = met; var kv = met ? 3.6 : 1.943844, v = X.vit; v.vs0 = nb(ve.vs0, 56) * kv; v.vs1 = nb(ve.vs1, 77) * kv; v.vr = nb(ve.vr, 71) * kv; v.vref = nb(ve.vref, 69) * kv; v.vmax = v.vne = nb(ve.vne, 180) * kv; v.vfe = nb(ve.vfe, 100) * kv; v.vno = v.vne * 0.8; v.pas = v.vne * 1.1 > 330 ? 100 : v.vne * 1.1 > 210 ? 50 : 20; v.max = Math.ceil(v.vne * 1.08 / v.pas) * v.pas;
-      X.uv = met ? 'km/h' : 'kt'; X.ua = met ? 'm' : 'ft'; X.ud = met ? 'km' : 'NM'; X.kd = met ? 1000 : 1852; X.portee = met ? 20000 : 18520; X.pxV = met ? 1.7 : 2.6; X.vzMax = (id === 'mistral' ? 30 : id === 'cigale' ? 10 : 20) * (met ? 1 : 2); X.vzPas = met ? (X.vzMax > 25 ? 10 : X.vzMax > 15 ? 5 : 2) : (X.vzMax > 50 ? 20 : X.vzMax > 30 ? 10 : 5); X.uz = met ? 'm/s' : '× 100'; tuiles.forEach(function (t) { t.cle = null; });
+      X.uv = met ? 'km/h' : 'kt'; X.ua = met ? 'm' : 'ft'; X.ud = met ? 'km' : 'NM'; X.kd = met ? 1000 : 1852; echelle(); X.pxV = met ? 1.7 : 2.6; X.vzMax = (id === 'mistral' ? 30 : id === 'cigale' ? 10 : 20) * (met ? 1 : 2); X.vzPas = met ? (X.vzMax > 25 ? 10 : X.vzMax > 15 ? 5 : 2) : (X.vzMax > 50 ? 20 : X.vzMax > 30 ? 10 : 5); X.uz = met ? 'm/s' : '× 100'; tuiles.forEach(function (t) { t.cle = null; });
     }
     /*
      * Vent affiché : ce que calcule une centrale, vitesse sur le sol moins vitesse dans l’air, lissé sur quelques secondes. Il comprend donc
@@ -778,18 +911,76 @@
       else if (monde && monde.vent) w = monde.vent(nb(e.x, 0), nb(e.y, 0) + 10, nb(e.z, 0), nb(e.temps, 0), ventLu) || ventLu;
       if (!w || w.x - w.x !== 0 || w.z - w.z !== 0) return;
       ventX += (w.x - ventX) * t; ventZ += (w.z - ventZ) * t; ventVu = true; X.ventF = Math.sqrt(ventX * ventX + ventZ * ventZ) * kv;
-      if (X.ventF > 0.5) { a = Math.atan2(-ventX, ventZ) / RAD; X.ventDe = a < 0 ? a + 360 : a; }
+      if (X.ventF > 0.5) { a = Math.atan2(-ventX, ventZ) / RAD + X.nord; X.ventDe = a < 0 ? a + 360 : a; }
+    }
+
+    /* ---------- l’Europe : ce que le jeu confie à c.naviguer, mis en forme pour les écrans ---------- */
+    var don = null, choix = null, tour0 = 0, auto = 1, heure0 = null, proches = { r: 0, x: 0, z: 0, l: AUCUNE };
+    var N = { ox: 0, oz: 0, points: AUCUNE, k: 0, but: false, pistes: null, cote: null, depart: null, arrivee: null, arrId: '', nom: '', tDist: '', tHeure: '', tPortee: '', cle: '', cleT: '', axe: axe, voisins: voisins, terrain: terrain, abrege: abrege, ville: ville };
+    function echelle() { X.portee = ECHELLES[!don ? 0 : choix !== null ? choix : auto] * (metrique ? 1 : 0.926); }
+    /* le nom d’un point pour un petit écran : quatorze lettres au plus, coupé entre deux mots */
+    function abrege(q) {
+      var s = capitales(q.nom), i, m = q.genre === 'axe' && /(\d\d?[LRC]?)$/.exec(s); if (m) return 'AXE ' + m[1]; if (q.genre === 'descente') return 'DESCENTE'; if (q.genre === 'base') return 'BASE';
+      if (s.length > 14) { i = max(s.lastIndexOf(' ', 14), s.lastIndexOf('-', 14)); s = s.slice(0, i > 3 ? i : 13); while (/[ -](SUR|SOUS|DE|DU|DES|LE|LA|LES|EN|AU|AUX|ET|SAINT|DI|DEL|AM|AN|DER)$/.test(s)) s = s.replace(/[ -][A-Z]+$/, ''); }
+      return s;
+    }
+    function loinDe(p, x, z) { x -= p.x; z -= p.z; return Math.sqrt(x * x + z * z); }
+    function lieu(A) { return don.base && don.base.lieu ? don.base.lieu(A) : A.ville || A.nom; }
+    /* l’aéroport d’un départ ou d’une arrivée {id ou piste, nom, sens} : son identifiant, puis son nom court */
+    function aero(d) { var b = don.base, p = d && !d.id && d.piste && b && b.piste ? b.piste(d.piste) : null; return d && d.id || p && p.terrain || ''; }
+    function ville(d) { var b = don.base, i = aero(d), A = i && b && b.aeroport ? b.aeroport(i) : null; return d ? abrege({ nom: A ? lieu(A) : d.nom || i }) : ''; }
+    /* la piste réglée : [identifiant, bout où l’on se pose] */
+    function reglee() { var s = don.ils, i = typeof s === 'string' ? s.lastIndexOf('/') : -1; return i > 0 ? [s.slice(0, i), s.slice(i + 1)] : null; }
+    /* son seuil et son cap d’approche, en local */
+    function axe() {
+      var v = reglee(), l = don.pistes || AUCUNE, i, p = null, ox = 0, oz = 0, a, b; if (!v) return null;
+      for (i = 0; i < l.length && !p; i++) if (l[i] && l[i].id === v[0]) p = l[i];
+      if (!p && don.base && don.base.piste) { p = don.base.piste(v[0]); ox = N.ox; oz = N.oz; } if (!p || !p.a || !p.b || !p.noms) return null;
+      i = p.noms[1] === v[1]; a = i ? p.b : p.a; b = i ? p.a : p.b; return { id: p.id, nom: v[1], x: a.x - ox, z: a.z - oz, cap: Math.atan2(b.x - a.x, a.z - b.z) / RAD };
+    }
+    /* aéroports à montrer : l’arrivée, puis les plus importants, puis les plus proches ; pas de petits terrains sur une carte à grande distance */
+    function voisins() {
+      var x = X.x + N.ox, z = X.z + N.oz, r = X.portee, t = don.terrains;
+      if (!t && !(don.base && don.base.pres)) return AUCUNE;
+      if (proches.t !== t || proches.r !== r || proches.a !== N.arrId || abs(x - proches.x) + abs(z - proches.z) > r * 0.06) {
+        t = (t || don.base.pres(x, z, r * 1.1, 0)).map(function (q) { return q && q.a && q.a.id ? q.a : q; }).filter(function (A) { return A && A.id && (r < 60000 || A.genre || A.id === N.arrId) && (r < 200000 || A.genre > 1 || A.ligne || A.id === N.arrId); });
+        t = t.map(function (A) { var u = A.x - x, v = A.z - z; return { A: A, n: (A.id === N.arrId ? 100 : 0) + nb(A.genre, 0) * 3 + (A.ligne ? 1 : 0) - Math.sqrt(u * u + v * v) / r * 2 }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 26);
+        proches = { t: don.terrains, r: r, x: x, z: z, a: N.arrId, l: t.map(function (q) { var A = q.A; return { id: A.id, x: A.x, z: A.z, nomCourt: A.id === N.arrId || !/^[A-Z]{4}$/.test(A.id) ? abrege({ nom: lieu(A) }) : A.id }; }) };
+      }
+      return proches.l;
+    }
+    /* le terrain de la tablette : celui de l’ILS, sinon l’arrivée, sinon le départ, sinon le plus proche */
+    function terrain() {
+      var b = don.base, v = reglee(), p = v && b && b.piste ? b.piste(v[0]) : null, d = N.depart || {}, a = N.arrivee || {}, id = p ? p.terrain : N.arrId || aero(N.depart), A = id && b && b.aeroport ? b.aeroport(id) : null;
+      if (!id && b && b.pres) { A = b.pres(X.x + N.ox, X.z + N.oz, 90000, 1)[0]; A = A ? A.a : null; }
+      return { nom: A ? b.titre ? b.titre(A) : A.nom : (a.id ? a.nom : d.nom) || '', pistes: A && b.pistes ? b.pistes(A) : AUCUNE };
+    }
+    /* relu avant chaque dessin : position de la route, textes du prochain point, échelle automatique */
+    function navigation() {
+      var o = don.origine, s = don.suivant || null, u = metrique ? 1 : 0.926, q, d = -1, e = -1, h, I, p, n;
+      N.ox = o ? nb(o.x, 0) : 0; N.oz = o ? nb(o.z, 0) : 0; N.points = don.points || AUCUNE; N.k = borne(Math.floor(nb(don.k, 0)), 0, N.points.length); N.pistes = don.pistes || null; N.cote = don.cote || null; N.depart = don.depart || null; N.arrivee = don.destination || null; N.arrId = aero(N.arrivee);
+      /* le dernier point est l’entrée de l’axe : quand il est derrière, le prochain est la piste */
+      I = axe(); n = N.points.length; p = N.points[n - 1]; N.but = !!(I && p && loinDe(I, p.x - N.ox, p.z - N.oz) < 60000);
+      if (I && (!n || N.but && N.k >= n - 1 && loinDe(I, X.x, X.z) < loinDe(I, p.x - N.ox, p.z - N.oz) - 200)) { N.k = n; s = { nom: 'Piste ' + I.nom, dist: loinDe(I, X.x, X.z) }; }
+      q = N.points[N.k]; N.nom = abrege({ nom: s && s.nom || q && q.nom, genre: q && q.genre }); if (s && nb(s.dist, -1) >= 0) d = s.dist; else if (q) d = loinDe(X, q.x - N.ox, q.z - N.oz);
+      e = s && nb(s.ete, -1) >= 0 ? s.ete : d >= 0 && X.vsol > 30 ? d * 3.6 / (X.vsol * (metrique ? 1 : 1.852)) : -1;
+      h = nb(don.heure, null); if (h === null && X.heure !== undefined) { if (heure0 === null) heure0 = X.heure - X.temps / 3600; h = heure0 + X.temps / 3600; }
+      N.tDist = d >= 0 ? loin(d / X.kd, 9.95) + ' ' + X.ud : ''; N.tHeure = e < 0 || e > 86400 ? '' : h === null ? max(1, rond(e / 60)) + ' min' : horloge(h + e / 3600);
+      if (X.ilsNom && (d < 0 || X.ilsDist * X.kd < 60000)) d = max(d, X.ilsDist * X.kd); if (d < 0) auto = 1; else { while (auto < 4 && d > ECHELLES[auto] * u * 0.95) auto++; while (auto > 0 && d < ECHELLES[auto - 1] * u * 0.8) auto--; }
+      echelle(); N.tPortee = rond(X.portee / X.kd) + ' ' + X.ud; N.cle = '/' + [X.portee, N.k, N.points.length, N.pistes ? N.pistes.length : 0, N.cote ? N.cote.length : 0, don.ils, N.arrId, N.nom, N.tDist, N.tHeure].join('/'); N.cleT = [don.ils, N.arrId, aero(N.depart), rond(X.nord)].concat(don.ils || N.arrivee || N.depart ? [] : [rond((X.x + N.ox) / 4000), rond((X.z + N.oz) / 4000)]).join('/');
     }
     function choisi(v, k) { return typeof v === 'number' ? v * k : null; }
+    /* cap du quadrillage → cap affiché ; sans écart, rien n’est touché */
+    function affiche(v) { return X.nord ? ((v + X.nord) % 360 + 360) % 360 : v; }
     function mode(m, rien) { return m && m !== rien ? ('' + m).toUpperCase() : ''; }
     var voiture = o.vehicule === 'voiture', vifs = {}; (o.vif || []).forEach(function (n) { vifs[n] = 1; });
     function releverVoiture(v, dt, bord) { X.temps += dt; X.v = v; X.bord = bord || Z0; X.vi = abs(nb(v.vitesse, 0)) * (metrique ? 3.6 : 1.943844); X.tours = nb(v.regime, 0); X.essence = borne(nb(v.carburant, 1), 0, 1); X.cap = nb(v.cap, 0); X.sol = true; X.courant = 1; X.alertes = AUCUNE; if (monde && typeof monde.heureActuelle === 'number') X.heure = monde.heureActuelle; }
     function relever(e, s, dt, pil, gd) {
       if (voiture) { releverVoiture(e, dt, pil); return; }
       var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils, i, se = s && s.etat, m, r, t; if (typeof e.temps === 'number') X.temps = e.temps; else X.temps += dt;
-      X.vi = nb(e.vi, 0) * kv; X.vsol = nb(e.vsol, nb(e.vv, nb(e.vi, 0))) * kv; X.alt = nb(e.altitude, nb(e.y, 0)) * ka; X.haut = max(0, nb(e.hauteur, 9999)) * ka; X.vz = nb(e.vz, 0) * (metrique ? 1 : 1.9685); X.cap = nb(e.cap, 0); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol; X.mach = nb(e.mach, nb(e.vv, nb(e.vi, 0)) / 336); X.vit.vmax = nb(e.vmax, nb(ve.vne, 180)) * kv; X.x = nb(e.x, 0); X.z = nb(e.z, 0);
+      X.vi = nb(e.vi, 0) * kv; X.vsol = nb(e.vsol, nb(e.vv, nb(e.vi, 0))) * kv; X.alt = nb(e.altitude, nb(e.y, 0)) * ka; X.haut = max(0, nb(e.hauteur, 9999)) * ka; X.vz = nb(e.vz, 0) * (metrique ? 1 : 1.9685); X.nord = nb(e.nord, 0); var quad = nb(e.cap, 0); X.cap = affiche(quad); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol; X.mach = nb(e.mach, nb(e.vv, nb(e.vi, 0)) / 336); X.vit.vmax = nb(e.vmax, nb(ve.vne, 180)) * kv; X.x = nb(e.x, 0); X.z = nb(e.z, 0);
       X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.aero = borne(nb(e.aerofreins, e.commandes ? nb(+e.commandes.aerofreins, 0) : 0), 0, 1); X.inv = borne(+(e.inverseurs !== undefined && typeof e.inverseurs !== 'object' ? e.inverseurs : e.commandes ? e.commandes.inverseurs : 0) || 0, 0, 1); X.n1 = nb(e.regime, 0); X.jet = X.nm > 1 && !(fiche.moteur && fiche.moteur.helice); X.tours = nb(e.tours, X.n1 * 2700); X.chaleur = X.tours > 200 ? 0.62 : 0.1; X.moteurOk = X.tours > 200 || X.jet; X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.eau = nb(e.eau, 0); X.eauMax = fiche.eauMax || 0;
-      if (dt > 0) { if (X.capAvant === null) X.capAvant = X.cap; r = X.cap - X.capAvant; if (r > 180) r -= 360; if (r < -180) r += 360; X.taux += (borne(r / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = X.cap; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
+      if (dt > 0) { if (X.capAvant === null) X.capAvant = quad; r = quad - X.capAvant; if (r > 180) r -= 360; if (r < -180) r += 360; X.taux += (borne(r / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = quad; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
       X.carb = nb(e.carburant, cm * 0.5); X.essence = borne(X.carb / cm, 0, 1); X.decro = !!e.avertisseur || nb(e.decrochage, 0) > 0.3; X.vdec = e.vs ? nb(e.vs, 0) * kv : mel(X.vit.vs1, X.vit.vs0, X.volets); X.debit = 0; X.capC = cm * 0.34; X.capG = cm * 0.33;
       for (i = 0; i < moteurs; i++) { m = X.m[i]; t = se && se.moteurs && se.moteurs[i]; r = X.n1; if (t) { m.n1 = nb(t.n1, 0); m.n2 = nb(t.n2, 0); m.egt = nb(t.egt, 15); m.debit = nb(t.debit, 0) * (nb(t.debit, 0) < 5 ? 3600 : 1); m.huile = nb(t.huile, 0); if (!i) X.huileT = nb(t.huileTemp, 15); m.debitH = nb(t.debit, 0); m.vib = nb(t.vibration, 0); m.feu = !!t.feu; m.marche = t.marche !== false; m.robinet = t.robinet !== false; } else { m.n1 = 21 + r * 77; m.n2 = 58 + r * 40; m.egt = 380 + r * 420; m.debit = 380 + r * 2600; m.huile = 2.6 + r * 1.4; m.vib = 0.3 + r * 0.3; m.marche = true; m.robinet = true; m.feu = false; } X.debit += m.debit; X.gen[i] = se && se.elec && se.elec.generatrices ? !!se.elec.generatrices[i] && m.marche : true; }
       t = se && se.carburant; X.rg = t ? nb(t.gauche, 0) : X.carb * 0.42; X.rd = t ? nb(t.droite, 0) : X.carb * 0.42; X.rc = t ? nb(t.centre, 0) : X.carb * 0.16;
@@ -798,22 +989,23 @@
       if (s && s.lire) { X.pompes[0] = s.lire('pompe.gauche') !== false; X.pompes[1] = s.lire('pompe.centre') !== false; X.pompes[2] = s.lire('pompe.droite') !== false; }
       X.alertes = s && s.alertes || AUCUNE;
       X.ils = !!(il && il.actif); if (X.ils) { X.ilsLoc = borne(nb(il.loc, 0), -1.1, 1.1); X.ilsPente = borne(nb(il.pente, 0), -1.1, 1.1); X.ilsDist = nb(il.distance, 0) / X.kd; }
+      X.ilsPlan = X.ils && il.planRecu !== false && il.glisse !== false; X.ilsNom = don && il && il.nom ? '' + il.nom : ''; X.ilsFreq = X.ilsNom && il.freq ? '' + il.freq : ''; if (X.ilsNom) X.ilsDist = max(0, nb(il.dme, nb(il.distance, 0))) / X.kd; X.radio[2] = X.ilsFreq || '120,85';
       if (monde && typeof monde.heureActuelle === 'number') X.heure = monde.heureActuelle; X.capRes = cm * 0.5;
-      if (e.vent) { X.ventDe = nb(e.vent.de, X.ventDe); X.ventF = nb(e.vent.force, 5) * kv; } else mesureVent(e, dt, kv);
+      if (e.vent) { t = nb(e.vent.de, null); if (t !== null) X.ventDe = affiche(t); X.ventF = nb(e.vent.force, 5) * kv; } else mesureVent(e, dt, kv);
       /* pilote automatique : valeurs choisies et modes */
       var pa = X.pa, pe = pil && pil.etat;
       if (pe) {
         pa.engage = !!pe.engage; pa.lateral = mode(pe.lateral, 'ARRÊT'); pa.vertical = mode(pe.vertical, 'ARRÊT'); pa.manette = mode(pe.manette, 'MANUEL');
-        pa.vitesse = pa.manette ? choisi(pe.vitesse, kv) : null; pa.cap = pa.lateral ? choisi(pe.cap, 1) : null; pa.altitude = pa.vertical ? choisi(pe.altitude, ka) : null; pa.vz = pa.vertical ? choisi(pe.vz, metrique ? 1 : 1.9685) : null;
+        pa.vitesse = pa.manette ? choisi(pe.vitesse, kv) : null; pa.cap = pa.lateral ? choisi(pe.cap, 1) : null; if (pa.cap !== null) pa.cap = affiche(pa.cap); pa.altitude = pa.vertical ? choisi(pe.altitude, ka) : null; pa.vz = pa.vertical ? choisi(pe.vz, metrique ? 1 : 1.9685) : null;
       }
       if (propre && propre.relever) propre.relever(X, e, s, dt, fiche, locales);
       if (gd && gd.actif) { pa.fdOn = true; pa.fdT = nb(gd.tangageVise, X.tang); pa.fdR = nb(gd.roulisVise, 0); } else pa.fdOn = false;
     }
     /* ce qui a changé à l’écran, en quelques textes : refaits quand un écran va les lire, pas à chaque image */
     function cles() {
-      var i, t = '', pa = X.pa; for (i = 0; i < min(4, X.alertes.length); i++) t += X.alertes[i].id + X.alertes[i].niveau; X.cleAl = t;
+      var i, t = '', pa = X.pa; if (don) navigation(); for (i = 0; i < min(4, X.alertes.length); i++) t += X.alertes[i].id + X.alertes[i].niveau; X.cleAl = t;
       X.cleSys = rond(X.hyd[0] / 4) + ',' + rond(X.hyd[1] / 4) + ',' + rond(X.hyd[2] / 4) + ',' + rond(X.volts) + ',' + rond(X.bat * 2) + ',' + rond(X.cab / 20) + X.pompes + X.gen;
-      X.cleIls = X.ils ? '/' + rond(X.ilsLoc * 30) + '/' + rond(X.ilsPente * 30) + '/' + rond(X.ilsDist * 10) : '';
+      X.cleIls = X.ils ? '/' + rond(X.ilsLoc * 30) + '/' + rond(X.ilsPente * 30) + '/' + rond(X.ilsDist * 10) : ''; if (X.ilsNom) X.cleIls += '/' + X.ilsNom + X.ilsFreq + rond(X.ilsDist * 10) + (X.ilsPlan ? 'p' : '');
       X.clePa = (pa.engage ? 'E' : '') + pa.lateral + pa.vertical + pa.manette + (pa.vitesse === null ? '' : rond(pa.vitesse)) + ',' + (pa.cap === null ? '' : rond(pa.cap)) + ',' + (pa.altitude === null ? '' : rond(pa.altitude)) + (pa.engage || pa.fdOn ? rond(pa.fdT * 6) + '.' + rond(pa.fdR * 4) : '');
     }
 
@@ -935,12 +1127,24 @@
     c.toucher = function (rayon) {
       inverse.copy(grp.matrixWorld).invert(); ro.copy(rayon.origin).applyMatrix4(inverse); rd.copy(rayon.direction).transformDirection(inverse); var mieux = null, note = 1, i, z, b, x, y, w, t, d, k;
       for (i = 0; i < zones.length; i++) { z = zones[i]; b = z.i * 16; x = dp[b] * z.x + dp[b + 1] * z.y + dp[b + 2] * z.z + dp[b + 3] - ro.x; y = dp[b + 4] * z.x + dp[b + 5] * z.y + dp[b + 6] * z.z + dp[b + 7] - ro.y; w = dp[b + 8] * z.x + dp[b + 9] * z.y + dp[b + 10] * z.z + dp[b + 11] - ro.z; t = x * rd.x + y * rd.y + w * rd.z; if (t < 0.05) continue; d = Math.sqrt(max(0, x * x + y * y + w * w - t * t)); k = d / (z.r + 0.004 + 0.012 * t); if (k < note) { note = k; mieux = pieces[z.i].cle; } }
+      if (!mieux && X.nav) for (i = 0; i < cartes.length; i++) {
+        z = cartes[i].m; d = rd.x * z[2] + rd.y * z[6] + rd.z * z[10]; if (abs(d) < 1e-5) continue; t = ((z[3] - ro.x) * z[2] + (z[7] - ro.y) * z[6] + (z[11] - ro.z) * z[10]) / d; if (t < 0.05) continue; x = ro.x + rd.x * t - z[3]; y = ro.y + rd.y * t - z[7]; w = ro.z + rd.z * t - z[11];
+        if (abs(x * z[0] + y * z[4] + w * z[8]) < cartes[i].l / 2 && abs(x * z[1] + y * z[5] + w * z[9]) < cartes[i].h / 2) return 'nd.portee';
+      }
       return mieux;
     };
-    c.appuyer = function (cle) { (parCle[cle] || []).forEach(function (i) { appui[i] = 1; ouvert[pieces[i].nom] = 1.5; }); };
+    /* un doigt sur l’écran de navigation : l’échelle suivante ; le tour fini, elle redevient automatique */
+    var cartes = meta.ecrans.filter(function (e) { return e.nom === 'nd'; });
+    c.appuyer = function (cle) {
+      (parCle[cle] || []).forEach(function (i) { appui[i] = 1; ouvert[pieces[i].nom] = 1.5; }); if (cle !== 'nd.portee' || !don) return;
+      if (choix === null) tour0 = auto; choix = ((choix === null ? auto : choix) + 1) % 5; if (choix === tour0) choix = null; echelle();
+    };
     c.regler = function (cle, v) { locales[cle] = v; }; c.valeur = function (cle) { return lire(cle); };
     c.cles = function () { return Object.keys(parCle); };
     c.unites = function (n) { unites(n !== 'aviation'); };
+    c.naviguer = function (n) { if (!n !== !don) tuiles.forEach(function (t) { t.cle = null; }); don = n || null; X.nav = don ? N : null; proches.r = 0; if (!don) { heure0 = null; echelle(); } };
+    c.portee = function (i) { choix = typeof i === 'number' && ECHELLES[Math.floor(i)] ? Math.floor(i) : null; echelle(); };
+    c.deplacer = function (dx, dz) { X.x -= dx; X.z -= dz; if (X.carte) X.carte = X.carte.map(function (l) { return { genre: l.genre, nom: l.nom, p: Array.prototype.map.call(l.p, function (v, i) { return v - (i % 2 ? dz : dx); }) }; }); };
     c.carte = function (l) { X.carte = l; }; c.plan = function (dep, arr) { X.depart = dep; X.but = arr; tuiles.forEach(function (t) { t.cle = null; }); };
     /*
      * Pose les images une à une. Avec un moteur de rendu (o.renderer), tout est déjà sur la carte graphique quand le joueur s’assied : relief et carte

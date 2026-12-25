@@ -47,6 +47,20 @@ function montagne() {
     }
   };
 }
+/* piste d’Europe en haut d’une falaise de « haut » mètres, dont la crête est à 100 m du seuil : La Palma, Kozani… */
+function falaise(haut) {
+  const m = plat(), plate = m.sol;
+  m.pistes[0].pentes = [3, 3];
+  m.sol = (x, z) => { const s = plate(x, z), p = z > 100 && z < 220 ? haut / 120 : 0, n = Math.sqrt(1 + p * p); s.y = z > 220 ? -haut : z > 100 ? -(z - 100) * p : 0; s.ny = 1 / n; s.nz = p / n; return s; };
+  return m;
+}
+/* piste d’Europe « haut » mètres plus bas que le terrain d’avant, qui redescend juste devant le seuil : Chlef, Asiago… */
+function cuvette(haut) {
+  const m = plat(), plate = m.sol;
+  m.pistes[0].pentes = [3, 3];
+  m.sol = (x, z) => { const s = plate(x, z), p = z > 60 && z < 160 ? -haut / 100 : 0, n = Math.sqrt(1 + p * p); s.y = z > 160 ? haut : z > 60 ? -(z - 60) * p : 0; s.ny = 1 / n; s.nz = p / n; return s; };
+  return m;
+}
 /* vent de travers venant de la droite, plus faible au ras du sol, avec rafales au besoin (m/s) */
 function vent(kt, rafales, y0) {
   return (x, y, z, t, s) => {
@@ -127,17 +141,17 @@ function pilote(id, mode, o) {
 /* un atterrissage complet : rend de quoi juger */
 function atterrir(id, mode, o) {
   o = o || {};
-  const P = V.AVIONS[id], m = o.montagne ? montagne() : plat(o), y0 = o.montagne ? 1111 : 0;
+  const P = V.AVIONS[id], m = o.montagne ? montagne() : o.falaise ? falaise(o.falaise) : o.cuvette ? cuvette(o.cuvette) : plat(o), y0 = o.montagne ? 1111 : 0;
   m.vent = vent(o.vent || 0, o.rafales, y0);
   const a = V.creer(id, {
     x: o.x === undefined ? (o.vent ? 0 : 40) : o.x, y: y0 + V.preparer(id).hRepos + 1400 * Math.tan(3 / DEG), z: o.montagne ? 1340 : 1400 + (id === 'zenith' ? -380 : id === 'comete' ? -300 : -90),
     cap: 0, vitesse: P.vitesses.vref * (o.montagne ? 1.08 : 1.02), pente: -3, volets: 1, train: true, assistance: mode, graine: 3
   });
   const p = pilote(id, mode, { enfant: o.enfant, pente: o.montagne ? 0.046 : 0, y: y0, vise: o.montagne ? -60 : undefined });
-  let xm = 0, zt = null, tf = 0;
-  const ev = voler(a, m, 110, (b, c, t) => { tf = t; if (b.auSol) { xm = Math.max(xm, Math.abs(b.x)); if (zt === null) zt = b.z; } return b.casse ? false : p(b, c); });
+  let xm = 0, zt = null, tf = 0, bond = -99, plonge = 0;
+  const ev = voler(a, m, 110, (b, c, t) => { tf = t; if (zt === null && b.z < 400) { bond = Math.max(bond, b.vz); plonge = Math.max(plonge, -b.vz); } if (b.auSol) { xm = Math.max(xm, Math.abs(b.x)); if (zt === null) zt = b.z; } return b.casse ? false : p(b, c); });
   const to = ev.filter(e => e.t === 'touche');
-  return { a: a, ok: !a.casse && a.auSol && a.vsol < 0.1, to: to, vz: to.length ? Math.max.apply(null, to.map(e => e.vz)) : 99, xm: xm, arret: -a.z, roulage: zt - a.z, t: tf };
+  return { a: a, ok: !a.casse && a.auSol && a.vsol < 0.1, to: to, vz: to.length ? Math.max.apply(null, to.map(e => e.vz)) : 99, xm: xm, arret: -a.z, roulage: zt - a.z, t: tf, bond: bond, plonge: plonge, seuil: -zt };
 }
 const dire = r => (r.a.casse ? 'CASSÉ : ' + r.a.casse + ' ; ' : '') + 'toucher ' + f(r.vz, 2) + ' m/s à ' + f(r.to.length ? r.to[0].vitesse / KT : 0, 0) + ' kt, ' + r.to.length + ' contact(s), roulage ' + f(r.roulage, 0) +
   ' m, arrêt à ' + f(r.arret, 0) + ' m du seuil, écart maximal ' + f(r.xm) + ' m';
@@ -478,6 +492,16 @@ console.log('--- Atterrissage par un petit pilote d’essai ---');
   [['cigale', 'assiste'], ['cigale', 'assiste', true], ['cigale', 'realiste'], ['mistral', 'assiste']].forEach(k => {
     const r = atterrir(k[0], k[1], { montagne: true, enfant: k[2] });
     check('piste de montagne : ' + V.AVIONS[k[0]].nom + ' ' + k[1] + (k[2] ? ' (enfant)' : ''), r.ok && r.arret < 616 && r.xm < 12, dire(r));
+  });
+  /* une falaise juste avant la piste ne fait pas bondir l’avion assisté : il se pose comme sur du plat */
+  IDS.forEach(id => {
+    const p = atterrir(id, 'assiste'), l = [10, 25, 45].map(h => atterrir(id, 'assiste', { falaise: h }));
+    check(V.AVIONS[id].nom + ' assisté : une piste d’Europe en haut d’une falaise', l.every(q => q.ok && q.bond < 0 && Math.abs(q.seuil - p.seuil) < 20), 'au mieux ' + l.map(q => f(q.bond)).join(', ') + ' m/s avant de toucher ; à ' + f(p.seuil, 0) + ' m du seuil sur le plat, ' + l.map(q => f(q.seuil, 0)).join(', ') + ' m avec 10, 25 et 45 m de vide');
+  });
+  /* une piste plus basse que le terrain d’avant : il ne plonge pas avec le sol qui redescend */
+  IDS.forEach(id => {
+    const p = atterrir(id, 'assiste'), l = [4, 8].map(h => atterrir(id, 'assiste', { cuvette: h }));
+    check(V.AVIONS[id].nom + ' assisté : une piste d’Europe plus basse que le terrain d’avant', l.every(q => q.ok && q.vz < 1.8 && q.plonge < p.plonge + 1.5), 'descente au plus ' + f(p.plonge) + ' m/s sur le plat, ' + l.map(q => f(q.plonge)).join(' et ') + ' avec 4 et 8 m de plus avant le seuil ; toucher ' + l.map(q => f(q.vz, 2)).join(', ') + ' à ' + f(p.seuil, 0) + ', ' + l.map(q => f(q.seuil, 0)).join(', ') + ' m du seuil');
   });
   /* l’enfant coupe les gaz et lâche tout, n’importe où en finale : l’avion garde sa vitesse, puis arrondit seul */
   IDS.forEach(id => {

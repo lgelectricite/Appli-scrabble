@@ -3,13 +3,14 @@
  *
  *   var r = GG.sim.route.creer(reseau, index)      reseau = lirePaquet(reseau.bin), index = corniche.json
  *   r.poser('c_r', paquetS, paquetB) ; r.retirer('c_r') ; r.pose('c_r') ; r.repli = function (x, z) → altitude
+ *   r.place = { x, z, long } ou null, avant r.poser : la place d’une mission, autour de laquelle les murs sont gardés même loin des rues
  *   r.renverser(id) ; r.relever([id]) ; r.renverse(id)      objets légers couchés ; id = « c_r:i », i = rang dans les objets (ox, oz, ot…) du secteur
  *   r.murs = { ox, oz, gx, gz, dx, dz, nx, nz }      pied des murs, bouts évasés et raccordés : par point (gauche g, droite d, relatifs à ox, oz) et par sommet de carrefour (nx, nz)
  *   r.lire(t, u, s) ; r.proche(x, z, y, s, k) ; r.sol(x, z, y, s, k) ; r.contacts(x, z, y, rayon, liste) → n
  *   r.troncon(t) ; r.noeud(n) ; r.carrefour(n) ; r.voie(t, sens, rang, u) ; r.sorties(noeud, code)
  *   r.vivant(code) → la route continue toujours par là, sans demi-tour sur place ; r.fermees() → les rues fermées [{ t, u, x, y, z }]
  *   r.itineraire(id, uDebut, uFin, sens) | r.chemin(de, vers, {classes, eviter, par:[lieux à traverser]}) → P
- *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort), annonce(q) }
+ *   P = { long, codes, lire(q, s), proche(x, z, y, s, k), voie(q, rang) → { d, largeur, biais, courbure }, limite(q), conseil(q, adherence, confort, frein, volant), annonce(q), doux? (part de l’adhérence, posée par une mission délicate) }
  *       k = mémoire de l’appelant ; après une remise sur la route, k = { vers: q } : un parcours peut passer deux fois au même endroit
  *   r.lieu(id) ; r.secteurs(x, z, rayon, liste) ; r.stats() ; r.brut (tableaux décodés, pour dessiner)
  *
@@ -220,12 +221,12 @@
     }
     /* boîte de chaque triangle de carrefour (x bas, x haut, z bas, z haut, en 5 cm, un rien élargie) : presque tous s’écartent en une comparaison */
     var boites = new Int16Array(R.pi ? R.pi.length / 3 * 4 : 0);
-    if (R.pi) for (n = 0; n < NN; n++) for (i = tdeb[n]; i < tdeb[n + 1]; i++) {
-      var b0 = pdeb[n] + R.pi[i * 3], b1 = pdeb[n] + R.pi[i * 3 + 1], b3 = pdeb[n] + R.pi[i * 3 + 2];
-      ax = Math.min(R.px[b0], R.px[b1], R.px[b3]); bx = Math.max(R.px[b0], R.px[b1], R.px[b3]); az = Math.min(R.pz[b0], R.pz[b1], R.pz[b3]); bz = Math.max(R.pz[b0], R.pz[b1], R.pz[b3]);
-      var gras = 2 + Math.ceil((bx - ax + bz - az) * 0.005);
-      boites[i * 4] = ax - gras; boites[i * 4 + 1] = bx + gras; boites[i * 4 + 2] = az - gras; boites[i * 4 + 3] = bz + gras;
+    function boiter(n2, i2) {
+      var b0 = pdeb[n2] + R.pi[i2 * 3], b1 = pdeb[n2] + R.pi[i2 * 3 + 1], b3 = pdeb[n2] + R.pi[i2 * 3 + 2], ax2 = Math.min(R.px[b0], R.px[b1], R.px[b3]), bx2 = Math.max(R.px[b0], R.px[b1], R.px[b3]), az2 = Math.min(R.pz[b0], R.pz[b1], R.pz[b3]), bz2 = Math.max(R.pz[b0], R.pz[b1], R.pz[b3]);
+      var gras = 2 + Math.ceil((bx2 - ax2 + bz2 - az2) * 0.005);
+      boites[i2 * 4] = ax2 - gras; boites[i2 * 4 + 1] = bx2 + gras; boites[i2 * 4 + 2] = az2 - gras; boites[i2 * 4 + 3] = bz2 + gras;
     }
+    if (R.pi) for (n = 0; n < NN; n++) for (i = tdeb[n]; i < tdeb[n + 1]; i++) boiter(n, i);
     function carrefoursEn(x, z) { return carres[Math.floor((z - z0) / MC) * CL + Math.floor((x - x0) / MC)]; }
 
     /* ================================================================== un point de l’axe */
@@ -455,9 +456,9 @@
         F.k[k] = rang(Math.min(ax, bx)); F.k[k + 1] = rang(Math.max(ax, bx)); F.k[k + 2] = rang(Math.min(az, bz)); F.k[k + 3] = rang(Math.max(az, bz));
         nc += (F.k[k + 1] - F.k[k] + 1) * (F.k[k + 3] - F.k[k + 2] + 1);
       }
-      /* inutile de garder un mur que personne ne peut toucher : rien à moins de 24 m */
+      /* inutile de garder un mur que personne ne peut toucher : pas de rue à moins de 24 m, ni la place d’une mission (r.place) */
       function voisin(x2, z2) {
-        var a, c, m;
+        var a, c, m, L = r.place; if (L && Math.abs(x2 - L.x) + Math.abs(z2 - L.z) < L.long) return true;
         for (c = -1; c <= 1; c++) for (a = -1; a <= 1; a++) { m = maille(x2 + a * MA, z2 + c * MA); if (m >= 0 && gdeb[m + 1] > gdeb[m]) return true; }
         return false;
       }
@@ -670,9 +671,12 @@
         CLS = bC;
         return surRoute(bT, bI, bF, bD, s, bE);
       }
-      yy = terrain(x, z);
-      if (gT >= 0 && (yy > y + 1.5 || (gE < 1.2 && gE < nE))) { if (k) { k.t = gT; k.i = gI; } CLS = 2; return surRoute(gT, gI, gF, gD, s, Math.max(0, apres(deb[gT] + gI, gF, gD) - 0.001)); }
-      bordCarrefour(x, z, y);
+      yy = terrain(x, z); bordCarrefour(x, z, y);
+      if (gT >= 0 && (yy > y + 1.5 || (gE < 1.2 && gE < nE))) {
+        if (k) { k.t = gT; k.i = gI; } CLS = 2; surRoute(gT, gI, gF, gD, s, Math.max(0, apres(deb[gT] + gI, gF, gD) - 0.001));
+        if (bE2 < RETRAIT && Math.abs(bH2 - s.y) < 1.5) { s.y = bH2; s.nx = s.nz = 0; s.ny = 1; }      // au bord d’un carrefour souterrain, sa hauteur, à plat jusqu’à la paroi
+        return s;
+      }
       if (bE2 < RETRAIT + 1.2 && bE2 - RETRAIT < nE) {              // même raccord au bord d’un carrefour
         e = Math.max(0, bE2 - RETRAIT) / 1.2; e = e * e * (3 - 2 * e);
         if (yy !== yy) yy = bH2 - 0.35;
@@ -1015,6 +1019,120 @@
     /* coin du bitume, côté c (0 gauche, 1 droite), repère des bords */
     function coinX(i, c) { return X[i] + (c ? -R.ld[i] : R.lg[i]) * 0.05 * TZ[i] - x0; }
     function coinZ(i, c) { return Z[i] - (c ? -R.ld[i] : R.lg[i]) * 0.05 * TX[i] - z0; }
+    /*
+     * Les hauteurs se rejoignent. Le relevé donne à chaque rue sa pente et son dévers, à chaque carrefour son maillage ; là où deux rues se mordent, où un
+     * maillage mord sur une rue, ces surfaces peuvent se croiser, et laisser sous les roues une marche de 10 à 70 cm. Le bout d’une rue prend donc le plan de
+     * celle où il débouche ; un sommet de carrefour, la hauteur de la chaussée qu’il touche ; deux sommets au même endroit, la même ; les autres suivent.
+     * Rien ne bouge à plus de dix mètres d’un carrefour. Les données sont retouchées une fois pour toutes (R.accorde) : le dessin et la physique lisent les
+     * mêmes hauteurs.
+     */
+    function accorder() {
+      var NS = R.px.length, V = new Float32Array(NS), H = new Float32Array(NS), G = new Int32Array(NS), C = new Int32Array(NS), T = new Uint8Array(NS);   // par sommet : hauteur relevée, hauteur voulue, premier au même endroit, contour, tenu
+      var S = new Float64Array(NS), P = new Float64Array(NS), DY = new Float32Array(NP), DD = new Float32Array(NP), TB = new Uint8Array(NP), vif = new Uint8Array(NN), cases = {}, dans = [], ici = [];
+      var a, b2, c, d, e, g, h, i, j, k, l, m, n, p, q, t2, s2, w, x, z, dy, dd;
+      /* hauteur, en ce point, de la chaussée la plus centrée (autre que le tronçon « sauf ») qui passe là à moins de 1,2 m de y ; NaN s’il n’y en a pas */
+      function dessous(x2, z2, y2, sauf, marge) {
+        var j2, p2, y3, h2 = NaN, mieux = 1e9; candidats(x2, z2, 16);
+        for (j2 = 0; j2 < cN; j2++) {
+          if (!caler(cT[j2], cI[j2], x2, z2, 24) || pT === sauf || pO > Math.max(0, marge) || Math.abs(pD) >= mieux) continue;
+          p2 = deb[pT] + pI; if (Math.abs(pD) > demi(p2, pF, pD) + marge) continue;
+          profil(p2, pF, pas[pT]); y3 = vy + pD * ((R.dv[p2] * (1 - pF) + R.dv[p2 + 1] * pF - 128) / 1000);
+          if (Math.abs(y3 - y2) < 1.2) { mieux = Math.abs(pD); h2 = y3; }
+        }
+        return h2;
+      }
+      /* bouts libres : l’axe et les deux bords prennent la hauteur que donne « ailleurs », sur nk points au plus ; puis dix mètres pour revenir */
+      function poserBouts(nk, ailleurs) {
+        DY.fill(0); DD.fill(0); TB.fill(0);
+        for (b2 = 0; b2 < NT * 2; b2++) {
+          if (AUTRE[b2] >= 0 || R.ng[bn[b2]] === 5) continue;
+          t2 = b2 >> 1; s2 = b2 & 1 ? -1 : 1;
+          for (k = 0; k < Math.min(R.nb[t2], nk); k++) {
+            p = pointBout(b2) + s2 * k; d = (R.dv[p] - 128) / 1000; l = []; e = [-R.lg[p] * 0.05, 0, R.ld[p] * 0.05];
+            for (j = 0; j < 3; j++) { h = ailleurs(X[p] - TZ[p] * e[j], Z[p] + TX[p] * e[j], Y[p] + e[j] * d); if (h === h) l.push(e[j], h); }
+            m = l.length; if (!m) break;
+            if (m > 2) { w = (l[m - 1] - l[1]) / (l[m - 2] - l[0]); g = l[1] - w * l[0]; } else { h = l[1] - Y[p] - l[0] * d; g = Y[p] + (l[0] ? h / 2 : h); w = d + (l[0] ? h / 2 / l[0] : 0); }
+            dy = borne(g - Y[p], -0.6, 0.6); dd = borne(w, -0.127, 0.127) - d;
+            DY[p] = TB[p] ? (DY[p] + dy) / 2 : dy; DD[p] = TB[p] ? (DD[p] + dd) / 2 : dd; TB[p] = 1;
+          }
+          for (j = 1; k && j < 6 && k < R.nb[t2]; j++, k++) { p = pointBout(b2) + s2 * k; if (TB[p]) break; w = 1 - j / 6; w = w * w * (3 - 2 * w); DY[p] += dy * w; DD[p] += dd * w; }
+        }
+        for (i = 0; i < NP; i++) if (DY[i] || DD[i]) { Y[i] += DY[i]; R.y[i] = Math.round((Y[i] + 10) * 100); R.dv[i] = borne(Math.round(R.dv[i] + DD[i] * 1000), 0, 255); }
+        pentes();
+      }
+      /* 1. là où une rue en rejoint une autre, tant que leurs chaussées se recouvrent */
+      poserBouts(8, function (x2, z2, y2) { return dessous(x2, z2, y2, t2, k ? -0.1 : 0.12); });
+      /* 2. le maillage du relevé a des éclats, où la hauteur changerait d’un coup : on échange leurs diagonales */
+      var aretes = new Int32Array(65536), passe = 0;
+      for (n = 0; n < NN; n++) for (k = 0, m = 1; m && k < 12; k++) m = echanger(n, aretes, passe += 100000);
+      /* 3. les sommets qui touchent une chaussée sont tenus ; ceux du même endroit n’en font qu’un */
+      for (n = 0, m = 0; n < NN; n++) for (i = pdeb[n]; i < pdeb[n + 1]; i++) {
+        C[i] = m; if (!R.pb || (R.pb[i] & 128) || i === pdeb[n + 1] - 1) m++;
+        x = NX[n] + R.px[i] * 0.05; z = NZ[n] + R.pz[i] * 0.05; H[i] = V[i] = NY[n] + R.py[i] * 0.01; G[i] = i;
+        h = dessous(x, z, H[i], -1, 0.25); if (h === h) { H[i] = h; T[i] = 1; }
+        k = Math.round(x * 4) * 131071 + Math.round(z * 4); l = cases[k] || (cases[k] = []);
+        for (j = 0; j < l.length; j++) if (Math.abs(V[l[j]] - V[i]) < 1.2) { g = G[i] = l[j]; if (T[i] && !T[g]) { H[g] = H[i]; T[g] = 1; } break; }
+        if (G[i] === i) l.push(i);
+      }
+      /* un sommet tombé dans un autre contour reste sur lui : le sommet, les trois du triangle, deux de leurs poids */
+      for (n = 0; n < NN; n++) for (i = pdeb[n]; i < pdeb[n + 1]; i++) {
+        if (T[i] || G[i] !== i) continue;
+        x = NX[n] + R.px[i] * 0.05; z = NZ[n] + R.pz[i] * 0.05; l = carrefoursEn(x, z) || ici;
+        for (j = 0; j < l.length && !T[i]; j++) for (m = l[j], x = R.px[i] + (NX[n] - NX[m]) * 20, z = R.pz[i] + (NZ[n] - NZ[m]) * 20, q = tdeb[m]; q < tdeb[m + 1]; q++) {
+          if (x < boites[q * 4] || x > boites[q * 4 + 1] || z < boites[q * 4 + 2] || z > boites[q * 4 + 3]) continue;
+          a = pdeb[m] + R.pi[q * 3]; b2 = pdeb[m] + R.pi[q * 3 + 1]; c = pdeb[m] + R.pi[q * 3 + 2]; if (C[a] === C[i]) continue;
+          d = R.px[b2] - R.px[a]; e = R.pz[b2] - R.pz[a]; g = R.px[c] - R.px[a]; h = R.pz[c] - R.pz[a]; w = d * h - e * g; if (!w) continue;
+          k = ((x - R.px[a]) * h - (z - R.pz[a]) * g) / w; w = (d * (z - R.pz[a]) - e * (x - R.px[a])) / w;
+          if (k < 0 || w < 0 || k + w > 1 || Math.abs(V[a] * (1 - k - w) + V[b2] * k + V[c] * w - V[i]) > 1.2) continue;
+          dans.push(i, a, b2, c, k, w); T[i] = 2; vif[n] = vif[m] = 1; break;
+        }
+      }
+      /* 4. les autres gardent leur relief par rapport à leurs voisins ; seulement là où quelque chose a bougé */
+      for (k = 0; k < 4; k++) for (n = 0; n < NN; n++) {
+        for (i = pdeb[n]; i < pdeb[n + 1] && !vif[n]; i++) if (P[G[i]] || Math.abs(H[G[i]] - V[i]) > 0.025) vif[n] = 1;
+        if (vif[n]) for (i = pdeb[n]; i < pdeb[n + 1]; i++) if (!T[G[i]]) P[G[i]] = 1;
+      }
+      for (n = 0; n < NN; n++) if (vif[n]) ici.push(n);
+      for (m = 0; m < 40; m++) {
+        S.fill(0); P.fill(0);
+        for (l = 0; l < ici.length; l++) for (n = ici[l], q = tdeb[n] * 3; q < tdeb[n + 1] * 3; q++) {
+          i = pdeb[n] + R.pi[q]; j = pdeb[n] + R.pi[q % 3 === 2 ? q - 2 : q + 1]; d = R.px[i] - R.px[j]; e = R.pz[i] - R.pz[j]; w = 1 / Math.max(4, Math.sqrt(d * d + e * e));
+          a = G[i]; c = G[j]; S[a] += w * (H[c] + V[i] - V[j]); P[a] += w; S[c] += w * (H[a] + V[j] - V[i]); P[c] += w;
+        }
+        for (l = 0; l < ici.length; l++) for (n = ici[l], i = pdeb[n]; i < pdeb[n + 1]; i++) { a = G[i]; if (!T[a] && P[a]) H[a] = S[a] / P[a]; }
+        for (i = 0; i < dans.length; i += 6) H[dans[i]] = H[G[dans[i + 1]]] * (1 - dans[i + 4] - dans[i + 5]) + H[G[dans[i + 2]]] * dans[i + 4] + H[G[dans[i + 3]]] * dans[i + 5];
+      }
+      for (l = 0; l < ici.length; l++) for (n = ici[l], i = pdeb[n]; i < pdeb[n + 1]; i++) { j = Math.round((H[G[i]] - NY[n]) * 100); if (Math.abs(j - R.py[i]) > 1) R.py[i] = j; }
+      /* 5. un bout de rue posé au milieu d’un maillage, sans sommet qui le touche */
+      poserBouts(1, function (x2, z2, y2) { return dansCarrefour(x2 - s2 * TX[p] * 0.06, z2 - s2 * TZ[p] * 0.06, y2) && Math.abs(qY - y2) < 1.2 ? qY : NaN; });
+    }
+    /* une passe sur les triangles du carrefour n : deux triangles qui forment un quadrilatère convexe prennent la meilleure de ses deux diagonales */
+    function echanger(n, E, tour) {
+      var sale = {}, o = pdeb[n], t0 = tdeb[n], q, k, a, b2, c, d, v, q2, ch = 0;
+      function aire(a2, b3, c2) { return (R.px[o + b3] - R.px[o + a2]) * (R.pz[o + c2] - R.pz[o + a2]) - (R.pz[o + b3] - R.pz[o + a2]) * (R.px[o + c2] - R.px[o + a2]); }
+      /* cotangente de l’angle en c2, sous l’arête a2 b3 */
+      function cot(a2, b3, c2) { var ux = R.px[o + a2] - R.px[o + c2], uz = R.pz[o + a2] - R.pz[o + c2], vx = R.px[o + b3] - R.px[o + c2], vz = R.pz[o + b3] - R.pz[o + c2]; return (ux * vx + uz * vz) / Math.max(1e-6, Math.abs(ux * vz - uz * vx)); }
+      for (q = 0; q < tdeb[n + 1] - t0; q++) for (k = 0; k < 3; k++) {
+        c = (t0 + q) * 3; a = R.pi[c + k]; b2 = R.pi[c + (k + 1) % 3]; v = E[b2 * 256 + a] - tour;
+        if (v < 0) { E[a * 256 + b2] = tour + q * 3 + k; continue; }
+        q2 = Math.floor(v / 3); if (sale[q] || sale[q2] || q2 === q) continue;
+        c = R.pi[c + (k + 2) % 3]; d = R.pi[(t0 + q2) * 3 + (v + 2) % 3];
+        if (cot(a, b2, c) + cot(a, b2, d) > -1e-6 || aire(c, d, b2) * aire(a, b2, c) <= 0 || aire(d, c, a) * aire(a, b2, c) <= 0) continue;
+        v = (t0 + q) * 3; R.pi[v] = c; R.pi[v + 1] = d; R.pi[v + 2] = b2; boiter(n, t0 + q);
+        v = (t0 + q2) * 3; R.pi[v] = d; R.pi[v + 1] = c; R.pi[v + 2] = a; boiter(n, t0 + q2);
+        sale[q] = sale[q2] = true; ch++;
+      }
+      return ch;
+    }
+    function pentes() {
+      var t2, a2, z2, h2, i2, y1, y2;
+      for (t2 = 0; t2 < NT; t2++) for (a2 = deb[t2], z2 = deb[t2 + 1] - 1, h2 = pas[t2], i2 = a2; i2 <= z2; i2++) {
+        y1 = i2 > a2 ? Y[i2 - 1] : audela(Y, t2 * 2, h2); y2 = i2 < z2 ? Y[i2 + 1] : audela(Y, t2 * 2 + 1, h2);
+        if (y1 !== y1) y1 = 2 * Y[i2] - y2; if (y2 !== y2) y2 = 2 * Y[i2] - y1;
+        PE[i2] = (y2 - y1) / (2 * h2);
+      }
+    }
+    if (!R.accorde && R.pi) { R.accorde = true; accorder(); }
     if (!R.evase && R.bg) { R.evase = true; r.evases = evaser(); }
     /*
      * Pied des murs de carrefour. Le contour d’un carrefour est celui de son bitume ; les murs, eux, prolongent ceux des routes qui y arrivent, au bout
@@ -1160,24 +1278,24 @@
          on glisse de l’un à l’autre sur une trentaine de mètres, sans jamais mordre le bord. Une suite continue de tronçons se lisse d’un bloc. */
       var VO = [], P1 = nouveau(), SN = {}, LA = {}, LB = {};                      // VO[k] : écarts tous les pas du tronçon, dans le sens de la marche
       (function () {
-        var i2, j, m, n2, p, d0, E, W, G, D2, vo = { d: 0, largeur: 0 }, r2, tour, LO, HI;
+        var i2, j, m, n2, p, d0, E, W, G, D2, DS, vo = { d: 0, largeur: 0 }, r2, tour, LO, HI;
         for (i2 = 0; i2 < codes.length; i2 = j) {
-          E = []; G = []; D2 = []; W = []; m = 0;
+          E = []; G = []; D2 = []; W = []; DS = []; m = 0;
           for (j = i2; j < codes.length && (j === i2 || !racc[j - 1]); j++) {
             rev = codes[j] & 1; t2 = codes[j] >> 1; n2 = R.nb[t2]; W.push(E.length);
             for (p = 0; p < n2; p++) {
               r2 = rev ? deb[t2 + 1] - 1 - p : deb[t2] + p;
               var g2 = (rev ? R.ld[r2] : R.lg[r2]) * 0.05, d2 = (rev ? R.lg[r2] : R.ld[r2]) * 0.05;
               calculVoie(rev ? R.vi[t2] : R.vd[t2], rev ? R.vd[t2] : R.vi[t2], g2, d2, rev ? 0 : R.dr[r2], 1, 0, vo);
-              E.push(m + p * pas[t2]); D2.push(vo.d);
+              E.push(m + p * pas[t2]); D2.push(vo.d); DS.push((rev ? R.vd[t2] : R.vi[t2]) && g2 + d2 >= 4.5);
               /* bitume à gauche, à droite, et ce qu’il en reste utile : ni la file garée, ni les 25 cm le long d’un mur posé au ras de la chaussée */
               G.push(mord(rev ? R.bd[r2] : R.bg[r2], rev ? R.ad[r2] : R.ag[r2], g2), d2, !rev && (R.dr[r2] & PARKING) ? Math.max(1.5, d2 - 2.25) : mord(rev ? R.bg[r2] : R.bd[r2], rev ? R.ag[r2] : R.ad[r2], d2));
             }
             m += lon[t2];
           }
-          /* ce que la voie peut occuper, au bitume près ; un rétrécissement ou une file de voitures garées se prépare de loin, en pente douce */
+          /* ce que la voie peut occuper, au bitume près ; un rétrécissement ou une file de voitures garées se prépare de loin, en pente douce. Là où l’on se croise, elle ne passe pas le milieu : c’est dans le sens unique ou le rétrécissement voisin que l’on glisse, pas devant ceux d’en face */
           LO = []; HI = [];
-          for (p = 0; p < D2.length; p++) { d0 = G[3 * p] + G[3 * p + 2]; LO.push(d0 < 2 * MARGE ? (G[3 * p + 2] - G[3 * p]) / 2 : MARGE - G[3 * p]); HI.push(d0 < 2 * MARGE ? LO[p] : G[3 * p + 2] - MARGE); }
+          for (p = 0; p < D2.length; p++) { d0 = G[3 * p] + G[3 * p + 2]; LO.push(d0 < 2 * MARGE ? (G[3 * p + 2] - G[3 * p]) / 2 : MARGE - G[3 * p]); HI.push(d0 < 2 * MARGE ? LO[p] : G[3 * p + 2] - MARGE); if (DS[p]) LO[p] = Math.max(LO[p], Math.min(HI[p], 1)); }
           for (p = 1; p < D2.length; p++) { d0 = BIAIS * (E[p] - E[p - 1]); LO[p] = Math.max(LO[p], LO[p - 1] - d0); HI[p] = Math.min(HI[p], HI[p - 1] + d0); }
           for (p = D2.length - 1; p--;) { d0 = BIAIS * (E[p + 1] - E[p]); LO[p] = Math.max(LO[p], LO[p + 1] - d0); HI[p] = Math.min(HI[p], HI[p + 1] + d0); }
           for (tour = 0; tour < 3; tour++) {
@@ -1338,7 +1456,7 @@
           k2 = Math.abs(C.dx * C.ez - C.dz * C.ex) / (d1 * d1 * d1);
           m = Math.min(m, 1 / Math.max(k2, 1e-4));
         }
-        no = Math.min(m, but) - (but > 10 ? 0.15 : 0.02) * (ea + eb) - 0.25 * (Math.abs(la2) + Math.abs(lb2));
+        no = Math.min(m, but) - (but > 10 ? 0.15 : 0.02) * (ea + eb) - (but > 10 ? 1.5 : 0.25) * (Math.abs(la2) + Math.abs(lb2));      // un angle doux ne vaut pas d’aller mordre sur la voie d’en face
         k2 = Math.max(10, Math.min(24, Math.round(C.ch / 1.5)));
         if (m > 2.5) for (j = 1; j < k2 && no > seuil; j++) {
           courbeEn(C, j / k2); d1 = norme2(C.dx, C.dz) || 1e-3;
@@ -1535,15 +1653,36 @@
         }
         function ecartEn(g, q) { var l = Q[g + 1] - Q[g]; return l > 0 ? QV[g] + (QV[g + 1] - QV[g]) * borne((q - Q[g]) / l, 0, 1) : QV[g]; }
       })();
+      /* la courbe qui décide de la vitesse : elle compte davantage là où la rue est juste, et quand on tourne court d’un côté aussitôt après l’autre — la main n’a pas le temps de suivre */
+      var KL = (function () {
+        var l = new Float32Array(np), s = nouveau(), j, i2, k, f;
+        for (j = 0; j < np; j++) {
+          k = l[j] = Math.abs(KV[j]); if (k < 0.04) continue;
+          lireQ(Q[j], s); l[j] = k * (1 + 0.9 * borne((4.6 - s.lg - s.ld) / 1.2, 0, 1));
+          for (i2 = j - 1; i2 >= 0 && Q[j] - Q[i2] < 12; i2--) if (KV[i2] * KV[j] < -0.0025) { f = borne((Math.sqrt(-KV[i2] * KV[j]) - 0.05) / 0.06, 0, 1); l[j] = Math.max(l[j], k * (1 + 1.6 * f * f * (3 - 2 * f))); break; }
+        }
+        return l;
+      })();
+      /* deux virages qui s’opposent à moins de quatre mètres l’un de l’autre (un carrefour en baïonnette) : le temps de retourner le volant, la voiture est déjà sur le trottoir d’en face.
+         Vitesse au carré à ne pas dépasser là ; 0 : rien */
+      var VB = new Float32Array(np);
+      (function () {
+        var j, g, m, s2;
+        for (j = 0; j < np - 1; j++) for (g = j + 1; g < np && Q[g] - Q[j] <= 4; g++) {
+          s2 = Math.abs(KV[j]) + Math.abs(KV[g]); if (KV[j] * KV[g] >= 0 || s2 < 0.15) continue;
+          for (m = j; m <= g; m++) if (!VB[m] || VB[m] > 4 / s2) VB[m] = 4 / s2;
+        }
+      })();
       function limite(q) { var j = der = rang(borne(q, 0, long), der); while (j < np - 1 && QT[j] < 0) j++; return (QT[j] < 0 ? 30 : R.vm[QT[j]]) / 3.6; }
-      function conseil(q, adherence, confort) {
-        var j = rang(borne(q, 0, long), der), fin = q + 200, a2 = G * (adherence === undefined ? 1 : adherence) * (confort === undefined ? 0.4 : confort), m = 1e9, v, c2, e;
+      function conseil(q, adherence, confort, frein, volant) {        // volant : on compte aussi le temps de le retourner d’un virage à l’autre
+        var j = rang(borne(q, 0, long), der), fin = q + 200, f2 = 2 * (frein || 3.5), a2 = G * (adherence === undefined ? 1 : adherence) * (confort === undefined ? 0.4 : confort), m = 1e9, v, c2, e;
         der = j;
         for (; j < np && Q[j] <= fin; j++) {
-          c2 = Math.abs(KV[j]);
+          c2 = KL[j];
+          if (volant && VB[j] && a2 > VB[j] * c2) c2 = a2 / VB[j];
           if (c2 < 0.0008) continue;
           e = Q[j] - q; if (e < 0) e = 0;
-          v = a2 / c2 + 7 * e;
+          v = a2 / c2 + f2 * e;
           if (v < m) m = v;
         }
         return Math.min(Math.sqrt(m), 90);

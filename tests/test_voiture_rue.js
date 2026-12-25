@@ -62,7 +62,7 @@ console.log('--- Objets');
   var t, v, mal = [], n = 0, tri = 0, b, k, m, src, genres = {}, inconnus = [];
   for (k in RUE.SORTES) { t = RUE.SORTES[k]; for (v = 0; v < (t === 1 ? 24 : 3); v++) {
     C.vider(E); C.objet(E, t, t === 18 ? 40 : v, {}); if (!E.n) { if (!v) mal.push(k + ' vide'); continue; }
-    n++; tri = Math.max(tri, E.ni / 3); m = sain(E); b = bornes(E); if (m) mal.push(k + ' ' + v + ' ' + m); if (b.y0 < -0.7 || b.y1 > 13 || b.x1 - b.x0 > 13 || b.z1 - b.z0 > 13) mal.push(k + ' ' + v + ' de ' + [b.x0, b.x1, b.y0, b.y1, b.z0, b.z1].map(function (q) { return rond(q, 1); }).join(' '));
+    n++; tri = Math.max(tri, E.ni / 3); m = sain(E); b = bornes(E); if (m) mal.push(k + ' ' + v + ' ' + m); if (b.y0 < (t ? -0.7 : -1.7) || b.y1 > 13 || b.x1 - b.x0 > 13 || b.z1 - b.z0 > 13) mal.push(k + ' ' + v + ' de ' + [b.x0, b.x1, b.y0, b.y1, b.z0, b.z1].map(function (q) { return rond(q, 1); }).join(' '));
   } }
   for (k in RUE.MISSIONS) { C.vider(E); C.objet(E, RUE.MISSIONS[k], 1, { large: 3, long: 5, haut: 1 }); n++; m = sain(E); if (m) mal.push(k + ' ' + m); tri = Math.max(tri, E.ni / 3); }
   verifie(!mal.length, n + ' objets sains, à leur taille', mal.slice(0, 5).join(' ; ') || undefined);
@@ -119,6 +119,33 @@ console.log('--- Éclairage public');
   k = {}; for (c in H) k[c] = H[c].ox ? H[c].ox.length : 0; for (c in H) RUE.completer(c, H[c], r); for (c in H) if ((H[c].ox ? H[c].ox.length : 0) !== k[c]) mal++;
   verifie(!mal, 'compléter deux fois n’ajoute rien');
 })();
+/* le relevé plante panneaux, scooters, tables et bancs au bord du bitume, parfois dessus : « completer » les range hors du passage */
+(function () {
+  var c, q, H2, i, a, g, x, z, y, t, p, m, u, v, k = { t: -1, i: 0 }, n = 0, sur = [], murs = [], potence = 0, caches = 0, P = RUE.SORTES;
+  function chaussee(x2, z2, y2) { k.t = -1; r.sol(x2, z2, y2 + 0.6, s, k); return s.type === 'chaussee' && Math.abs(s.y - y2) < 1.6; }
+  /* de combien ce point entre dans ce qui borde la rue : mur, rocher ou façade (bords 7 à 9) */
+  function dansMur(x2, z2, y2) { if (!r.proche(x2, z2, y2 + 0.5, s) || Math.abs(s.y - y2) > 1.6) return 0; var b = s.d > 0 ? s.bd : s.bg, m = Math.abs(s.d) - (s.d > 0 ? s.ld + s.ad : s.lg + s.ag); return b > 6 && b < 10 && m < 1.9 ? m : 0; }
+  for (c in H) {
+    H2 = H[c]; q = c.split('_');
+    for (i = 0; H2.ot && i < H2.ot.length; i++) {
+      t = H2.ot[i]; p = H2.op[i]; g = C.EMPRISES[t]; if ((t !== P.panneau && !g) || t === P.lampadaire) continue;
+      x = X0 + q[0] * SEC + H2.ox[i] / 32; z = Z0 + q[1] * SEC + H2.oz[i] / 32; y = H2.oy[i] * 0.05 - 20; a = H2.oc[i] * Math.PI / 128; if (y < -15) { caches++; continue; } n++;
+      if (t === P.panneau) {
+        if (p > 31) { potence++; k.t = -1; r.sol(x, z, y - 1.6, s, k); if (y + 1.5 - s.y < 3.4) sur.push(c + ':' + i + ' trop basse'); continue; }      // en potence : le bas de sa plaque au-dessus du gabarit
+        m = p === 8 || p === 9 ? 0.85 : p === 6 ? 0.40 : p > 2 && p < 12 ? 0.47 : 0.36; for (u = -1; u < 2; u++) if (chaussee(x + Math.cos(a) * m * u, z + Math.sin(a) * m * u, y)) { sur.push(c + ':' + i + ' panneau ' + p); break; }
+      } else for (u = 0; u < 4; u++) { v = g[2 + (u >> 1)] * 0.95; m = g[u & 1] * 0.95; if (chaussee(x - Math.cos(a) * m + Math.sin(a) * v, z - Math.sin(a) * m - Math.cos(a) * v, y)) { sur.push(c + ':' + i + ' sorte ' + t); break; } }
+      if (t !== P.panneau) for (u = 0; u < 4; u++) { v = g[2 + (u >> 1)]; m = g[u & 1]; if (dansMur(x - Math.cos(a) * m + Math.sin(a) * v, z - Math.sin(a) * m - Math.cos(a) * v, y) > 0.1) { murs.push(c + ':' + i + ' sorte ' + t); break; } }
+    }
+  }
+  verifie(!murs.length, 'ni scooter, ni table, ni banc encastré dans un mur ou une façade', murs.length + (murs.length ? ' : ' + murs.slice(0, 5).join(', ') : ''));
+  verifie(n > 1500 && !sur.length && caches < 120, 'panneaux, scooters, tables et bancs hors du passage des voitures', n + ' posés, dont ' + potence + ' panneaux en potence, ' + caches + ' sans place' + (sur.length ? ' ; ' + sur.length + ' dessus : ' + sur.slice(0, 5).join(', ') : ''));
+})();
+/* la dalle du quai (missions 16 et 17) : la maison que le relevé pose en travers s’efface, et elle seule */
+(function () {
+  var L = index.lieux.filter(function (l) { return l.id === 'quai-nice'; })[0], a = L.cap * Math.PI / 180, A = { x: L.x + 6 * Math.cos(a), z: L.z + 6 * Math.sin(a), cap: L.cap, long: 124, large: 36 }, l = [];
+  ['0_2', '0_3', '1_3'].forEach(function (c) { var h = bin('b/' + c + '.bin'), g = bin('b/' + c + '.bin'), i; RUE.completer(c, h, r); RUE.completer(c, g, r, A); for (i = 0; i < h.bh.length; i++) if (h.bh[i] !== g.bh[i]) l.push(c + '/' + i + (g.bh[i] ? ' changée' : '')); });
+  verifie(l.join() === '0_3/1942', 'rien n’est bâti sur la dalle du quai, et tout le reste demeure', l.join(' '));
+})();
 for (c0 in S) r.poser(c0, S[c0], H[c0]);
 
 /* ================================================================== les feux tricolores, menés par la circulation */
@@ -135,16 +162,17 @@ for (c0 in S) r.poser(c0, S[c0], H[c0]);
 /* ================================================================== toutes les maisons */
 console.log('--- Bâtiments');
 (function () {
-  var c, q, b, k = 0, i, j, X, Z, pied, haut, B, n = 0, nul = 0, mal = {}, plein = 0, tB = 0, tD = 0, pire = 0, t = process.cpuUsage().user, m, bo, bas = 0, trop = 0, dehors = 0, surChaussee = 0, essayes = 0, ouvertures = 0, x0, x1, z0, z1, ex = [];
+  var c, q, b, k = 0, i, j, X, Z, pied, haut, B, n = 0, nul = 0, mal = {}, plein = 0, tB = 0, tD = 0, pire = 0, t = process.cpuUsage().user, m, bo, bas = 0, trop = 0, dehors = 0, surChaussee = 0, essayes = 0, contrebas = 0, surRue = 0, cachees = 0, debout = 0, s2 = r.nouveau(), ouvertures = 0, x0, x1, z0, z1, ex = [];
   function note(nom) { mal[nom] = (mal[nom] || 0) + 1; }
   function sol(x, z) { return r.terrain(x + ctx0, z + ctx1); }
-  var ctx0 = 0, ctx1 = 0;
+  var ctx0 = 0, ctx1 = 0, libre, grilles = 0;
   for (c in H) {
-    b = H[c]; if (!b.ns) continue; q = c.split('_'); ctx0 = X0 + q[0] * SEC; ctx1 = Z0 + q[1] * SEC; k = 0;
+    b = H[c]; if (!b.ns) continue; q = c.split('_'); ctx0 = X0 + q[0] * SEC; ctx1 = Z0 + q[1] * SEC; libre = C.degagement(r, ctx0, ctx1); k = 0;
     for (i = 0; i < b.ns.length; i++) {
       X = [b.bx[i] / 32]; Z = [b.bz[i] / 32]; for (j = 1; j < b.ns[i]; j++) { X.push(X[j - 1] + b.dx[k + j - 1] / 32); Z.push(Z[j - 1] + b.dz[k + j - 1] / 32); } k += b.ns[i] - 1;
+      if (!b.bh[i]) { cachees++; if (b.bp[i]) debout++; continue; }
       pied = b.bp[i] * 0.05 - 20; haut = b.bh[i] * 0.1; n++;
-      B = C.programme({ X: X, Z: Z, pied: pied, haut: haut, st: b.st[i], tt: b.tt[i], rz: b.rz[i], ct: b.ct[i], cf: b.cf[i], gr: b.gr[i] + i * 256 }, { sol: sol, route: function (x, z, y) { return r.proche(x + ctx0, z + ctx1, y + 1, s) && s.dist < 60 ? { x: s.x - ctx0, z: s.z - ctx1 } : null; }, voisin: function () { return -1e9; } });
+      B = C.programme({ X: X, Z: Z, pied: pied, haut: haut, st: b.st[i], tt: b.tt[i], rz: b.rz[i], ct: b.ct[i], cf: b.cf[i], gr: b.gr[i] + i * 256 }, { sol: sol, libre: libre, route: function (x, z, y) { return r.proche(x + ctx0, z + ctx1, y + 1, s) && s.dist < 60 ? { x: s.x - ctx0, z: s.z - ctx1 } : null; }, voisin: function () { return -1e9; } });
       if (!B) { nul++; continue; }
       C.vider(E); C.batirBase(E, B); C.redresser(E, 0); m = sain(E); if (m === 'plein') plein++; else if (m) note('murs et toit : ' + m);
       tB += E.ni / 3; pire = Math.max(pire, E.ni / 3); bo = bornes(E);
@@ -152,23 +180,43 @@ console.log('--- Bâtiments');
       if (bo.y1 > pied + haut + 9 + Math.min(x1 - x0, z1 - z0) * 0.4) { trop++; }
       if (bo.x0 < x0 - 2.6 || bo.x1 > x1 + 2.6 || bo.z0 < z0 - 2.6 || bo.z1 > z1 + 2.6) dehors++;
       for (j = 0; j < B.murs.length; j++) { m = B.murs[j]; if (m.sa > -50 && B.pied > Math.min(m.sa, m.sb) + 0.2 && b.rz[i]) { bas++; break; } }
+      /* la rue passe à mi-hauteur d’une maison en contrebas : ni son balcon ni son avant-toit ne s’avancent au-dessus du bitume */
+      if (r.proche(B.cx + ctx0, B.cz + ctx1, pied + haut + 1, s) && s.y > pied + 1.5 && s.dist < 20) { contrebas++; for (j = 0; j < E.n; j++) if (E.P[j * 4 + 1] - s.y > -1 && r.proche(E.P[j * 4] + ctx0, E.P[j * 4 + 2] + ctx1, E.P[j * 4 + 1], s2) && s2.dist * s2.dist - s2.d * s2.d < 0.01 && Math.abs(s2.d) < (s2.d > 0 ? s2.ld : s2.lg) - 0.15 && E.P[j * 4 + 1] - s2.y < 3.2 && E.P[j * 4 + 1] - s2.y > 0.3) { surRue++; if (ex.length < 6) ex.push(c + ':' + i); break; } }
       ouvertures += B.murs.reduce(function (a, w) { return a + (w.cases ? w.n : 0); }, 0);
       if (i % 3 === 0) {
-        C.vider(E); C.batirDetails(E, B); C.redresser(E, 0); m = E.n ? sain(E) : ''; if (m === 'plein') plein++; else if (m) note('détails : ' + m); tD += E.ni / 3; essayes++;
+        C.vider(E); C.batirDetails(E, B); C.redresser(E, 0); m = E.n ? sain(E) : ''; if (m === 'plein') plein++; else if (m) note('détails : ' + m); tD += E.ni / 3; essayes++; for (j = 0; j < E.n; j++) if (E.N[j * 4 + 3] === 20) grilles += 0.25;
         /* rien de ce qui dépasse d’une façade ne gêne une voiture : au moins 3,2 m au-dessus de la chaussée */
-        for (j = 0; j < E.n; j += 7) if (r.proche(E.P[j * 4] + ctx0, E.P[j * 4 + 2] + ctx1, E.P[j * 4 + 1], s) && s.dist < 8 && Math.abs(s.d) < (s.d > 0 ? s.ld : s.lg) - 0.3 && E.P[j * 4 + 1] - s.y < 3.2 && E.P[j * 4 + 1] - s.y > 0.3) { surChaussee++; if (ex.length < 6) ex.push(c + ':' + i); break; }
+        for (j = 0; j < E.n; j += 7) if (r.proche(E.P[j * 4] + ctx0, E.P[j * 4 + 2] + ctx1, E.P[j * 4 + 1], s) && s.dist * s.dist - s.d * s.d < 0.01 && Math.abs(s.d) < (s.d > 0 ? s.ld : s.lg) - 0.3 && E.P[j * 4 + 1] - s.y < 3.2 && E.P[j * 4 + 1] - s.y > 0.3) { surChaussee++; if (ex.length < 6) ex.push(c + ':' + i); break; }
       }
     }
   }
   t = (process.cpuUsage().user - t) / 1000;
   verifie(!Object.keys(mal).length, n + ' maisons bâties, aucun nombre faux', JSON.stringify(mal));
+  verifie(cachees > 10 && cachees < 40 && !debout, 'celles qu’une galerie traverse ou qui bouchent son entrée ne laissent pas de mur que l’on heurterait sans le voir', cachees + ' effacées');
   verifie(nul < n * 0.01 && plein < 30, 'presque aucune refusée ou trop grande pour le brouillon', nul + ' et ' + plein);
   verifie(bas < n * 0.004, 'les murs descendent jusqu’au sol', bas + ' en l’air');
   verifie(trop < 25 && dehors === 0, 'toits et corniches restent près des murs', trop + ' toits hauts, ' + dehors + ' débords');
-  verifie(surChaussee < essayes * 0.01, 'stores, balcons et volets ne descendent pas sur la chaussée', surChaussee + ' sur ' + essayes + (ex.length ? ' : ' + ex.join(' ') : ''));
+  verifie(!surChaussee, 'stores, balcons et volets ne descendent pas sur la chaussée', surChaussee + ' sur ' + essayes + (ex.length ? ' : ' + ex.join(' ') : ''));
+  verifie(contrebas > 100 && !surRue, 'ni l’avant-toit ni le balcon d’une maison en contrebas', surRue + ' sur ' + contrebas + (ex.length ? ' : ' + ex.join(' ') : ''));
   verifie(ouvertures > n * 6, 'les façades ont leurs fenêtres', rond(ouvertures / n, 1) + ' travées par maison');
+  verifie(grilles > 500, 'les climatiseurs accrochés aux façades ont leur grille', grilles);
   verifie(tB / n < 160 && tD / essayes < 750, 'poids moyen d’une maison', rond(tB / n, 0) + ' triangles, ' + rond(tD / essayes, 0) + ' de détails, ' + rond(pire, 0) + ' au pire');
   verifie(t / n < 3, 'temps de calcul', rond(t / n, 2) + ' ms par maison, vérifications comprises');
+})();
+
+/* ================================================================== le phare du cap Ferrat, ajouté au relevé, et son belvédère */
+(function () {
+  var c, i, j, k, n = 0, b, q, B, x, z, m, bo, lieu = index.lieux.filter(function (l) { return l.id === 'phare-ferrat'; })[0], cache = 0, d, p, y, oeil, X, Z, maisons = 0, pans = 0, faces = 0;
+  for (c in H) for (b = H[c], q = c.split('_'), i = 0, k = 0; b.ns && i < b.ns.length; i++) {
+    if (b.tt[i] === 3) { n++; X = [b.bx[i] / 32]; Z = [b.bz[i] / 32]; for (j = 1; j < b.ns[i]; j++) { X.push(X[j - 1] + b.dx[k + j - 1] / 32); Z.push(Z[j - 1] + b.dz[k + j - 1] / 32); } x = X0 + q[0] * SEC; z = Z0 + q[1] * SEC; B = C.programme({ X: X, Z: Z, pied: b.bp[i] * 0.05 - 20, haut: b.bh[i] * 0.1, st: b.st[i], tt: 3, rz: b.rz[i], ct: b.ct[i], cf: b.cf[i], gr: b.gr[i] }, { sol: function (u, v) { return r.terrain(u + x, v + z); } }); }
+    k += b.ns[i] - 1;
+  }
+  verifie(n === 1 && B, 'un phare, et un seul', n); if (!B) return;
+  C.vider(E); C.batirBase(E, B); C.redresser(E, 0); m = sain(E); bo = bornes(E); x += B.cx; z += B.cz; n = E.ni / 3; C.vider(E); C.batirDetails(E, B);
+  verifie(!m && !E.n && n < 900 && B.pied < r.terrain(x, z) && Math.abs(bo.y1 - 71.4) < 0.1 && bo.x1 - bo.x0 < 8, 'il est debout sur son rocher, à sa hauteur', m || rond(bo.y1 - r.terrain(x, z), 1) + ' m au-dessus du sol, ' + n + ' triangles');
+  if (!lieu) return;
+  r.lire(lieu.t, lieu.u, s); oeil = s.y + 3.4; d = Math.hypot(x - s.x, z - s.z); for (p = 5; p < d - 5; p += 2) { y = r.terrain(s.x + (x - s.x) * p / d, s.z + (z - s.z) * p / d); if (y > oeil + (71 - 7 - oeil) * p / d) cache++; }
+  verifie(!cache && Math.abs(((Math.atan2(x - s.x, s.z - z) * 180 / Math.PI - lieu.vue + 540) % 360) - 180) < 12, 'du belvédère qui porte son nom, le relief ne cache pas sa lanterne, et la vue est tournée vers lui', rond(d, 0) + ' m');
 })();
 
 /* ================================================================== vues de loin, les maisons du décor ne flottent pas */
@@ -186,6 +234,11 @@ console.log('--- Lointain');
     y = ((R.y[c * L + a] * (1 - f) + R.y[c * L + a + 1] * f) * (1 - g) + (R.y[(c + 1) * L + a] * (1 - f) + R.y[(c + 1) * L + a + 1] * f) * g) * u; tot++; if (fin - y > 15) haut++;
   }
   verifie(tot > 2000 && haut < tot * 0.06, 'le relief lointain porte ses maisons', haut + ' à plus de 15 m au-dessus, sur ' + tot);
+})();
+/* nos maisons, nos arbres et nos lampes descendent sur ce relief là où le sol fin n’est plus dessiné : la carte graphique le relit, il faut donc la même règle des deux côtés */
+(function () {
+  function regle(f) { var m = /uGrille\.w \* float\( s \) \) - ([\d.]+) \) \/ ([\d.]+), 0\.0, 1\.0 \)/.exec(fs.readFileSync(path.join(RACINE, 'js', 'sim', f), 'utf8')); return m ? m[1] + ' ' + m[2] : f; }
+  var a = regle('monde.js'), b = regle('voiture-rue.js'); verifie(a === b, 'au loin, tout se pose sur le relief tel que le décor le dessine', b);
 })();
 
 /* ================================================================== la voie ferrée et le train */

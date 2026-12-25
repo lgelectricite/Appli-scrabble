@@ -13,6 +13,7 @@
  *   .faisable(combi) → { ok, raison, points, marges }   ; .combien({ niveau, avion }) → nombre de combinaisons possibles (lent : tests)
  *   .suivre(P, options) → U         le scénariste d’une partie : pannes, répliques, étapes neuves, mesures (§ 4)
  *   .juge(P) → J                    J.pas() à chaque image, J.note(suivi) → note du dernier atterrissage, ou null (§ 5)
+ *   U.deplacer(dx, dz), J.deplacer(dx, dz)   l’origine du monde a glissé (docs/EUROPE.md, § 1). U s’occupe de son juge ; J.piste reste au jeu.
  *   .note({ touche, arret, piste, a, s, temps }) → { total 0..100, lettre, mention, beurre, phrase, conseil, lignes:[{ id, txt, valeur, points, sur, aide }] }
  *   .GRADES [[étoiles, nom, { txt, notes }]] ; .grade(etoiles, carnet) ; .carnet { vide, lire, ajoute, resume }   carrière (§ 7)
  *   .conseilEchec(mission, cause, P) → phrase
@@ -442,6 +443,7 @@
       U.mesures = { reaction: null, descente: null, plancher: null, gmax: null, ecartSol: null, ecartAlt: null, axeArret: null, reste: null, zoneEau: null, erreurs: 0 };
       U.journal = {}; U.noir = false; U.lampe = null; U.defaut = null; J.recommencer();
     };
+    U.deplacer = function (dx, dz) { J.deplacer(dx, dz); };
     U.photo = function () { return JSON.stringify({ E: E, m: U.mesures, j: U.journal }); };
     U.remettre = function (texte) {
       var q = JSON.parse(texte), i;
@@ -862,6 +864,7 @@
     var T = { vz: 0, vitesse: 0, vs: 1, tangage: 0, roulis: 0, axe: 0, zone: 0, g: 1, rebonds: 0, train: 1, volets: 0, travers: 0, t: 0 }, A = { reste: 0, distance: 0, cote: 0, decel: 0, duree: 0 };
     var vu = null, depuis = 0, v0 = 0, x0 = 0, z0 = 0, J = { touche: null, arret: null, piste: null }, derniere = null;
     J.recommencer = function () { J.touche = J.arret = J.piste = null; vu = P.contact || null; derniere = null; };
+    J.deplacer = function (dx, dz) { x0 -= dx; z0 -= dz; };
     function toucher(k) {
       var a = P.a; depuis = 0;
       T.vz = k.vz; T.vitesse = a.vi; T.vs = max(5, a.vs); T.tangage = a.tangage; T.roulis = a.roulis; T.g = max(1, a.g); T.rebonds = 0; T.train = a.train; T.t = P.temps;

@@ -20,24 +20,32 @@
    - Corniche (data/corniche/) a le sien, CORNICHE, rempli de la même façon par
      js/sim/voiture-charge.js, d'après data/corniche/corniche.json.
    - Crampons (quads et buggys) aussi : ses terrains et ses véhicules (data/quad/,
-     table quad.json) vont dans QUAD, rempli par js/sim/quad-charge.js. */
+     table quad.json) vont dans QUAD, rempli par js/sim/quad-charge.js.
+   - L'Europe du jeu d'avion (data/europe/) a le sien, EUROPE. js/sim/europe.js
+     y range et en retire lui-même (il tient un plafond) : ici, on n'y écrit rien. */
 // un numéro plus grand à chaque publication, même pour revenir en arrière :
 // une version plus ancienne est refusée (voir pasEnArriere)
-var CACHE = 'gggames-v68';
+var CACHE = 'gggames-v72';
 var TROISD = 'gggames-3d-1';
 var TROISD_RE = /\/(data\/(cote-azur|cockpits)\/.+|vendor\/three\.min\.js)$/;
 var CORNICHE = 'gggames-corniche-1';
 var CORNICHE_RE = /\/data\/corniche\/.+/;
 var QUAD = 'gggames-quad-1';
 var QUAD_RE = /\/data\/quad\/.+$/;
+var EUROPE = 'gggames-europe-1';
+var EUROPE_RE = /\/data\/europe\/.+/;
 // fichiers légers des jeux 3D : gardés avec l'appli ; un fichier pas encore
 // publié (404) n'empêche pas l'installation, mais un serveur qui flanche si :
 // mieux vaut garder l'ancienne version entière qu'une nouvelle à trous
 var LEGERS = [
   'js/sim/outils.js',
   'js/sim/inclinaison.js',
+  'js/sim/europe.js',
+  'js/sim/europe-sol.js',
   'js/sim/monde.js',
   'js/sim/decor.js',
+  'js/sim/decor-aeroports.js',
+  'js/sim/decor-quartiers.js',
   'js/sim/ecran.js',
   'js/sim/commandes.js',
   'js/sim/messages.js',
@@ -46,6 +54,8 @@ var LEGERS = [
   'js/sim/avion-systemes.js',
   'js/sim/avion-meteo.js',
   'js/sim/avion-pilote.js',
+  'js/sim/navigation.js',
+  'js/sim/carte.js',
   'js/sim/avion-urgences.js',
   'js/sim/avion-modeles.js',
   'js/sim/cockpit-cadrans.js',
@@ -263,7 +273,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== QUAD) return caches.delete(key);
+        if (key !== CACHE && key !== DICO && key !== AUDIO && key !== TROISD && key !== CORNICHE && key !== QUAD && key !== EUROPE) return caches.delete(key);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -315,16 +325,16 @@ self.addEventListener('fetch', function (event) {
   }
   // jeux 3D : le chargeur (js/sim/charge.js) range lui-même ce qu'il télécharge,
   // on ne touche pas à ses demandes ; pour les autres, son cache d'abord
-  var corniche = CORNICHE_RE.test(url.pathname), quad = QUAD_RE.test(url.pathname);
-  if (url.origin === self.location.origin && (corniche || quad || TROISD_RE.test(url.pathname))) {
+  var corniche = CORNICHE_RE.test(url.pathname), quad = QUAD_RE.test(url.pathname), europe = EUROPE_RE.test(url.pathname);
+  if (url.origin === self.location.origin && (corniche || quad || europe || TROISD_RE.test(url.pathname))) {
     if (event.request.headers.get('x-gg-charge')) return;
-    event.respondWith(caches.open(corniche ? CORNICHE : quad ? QUAD : TROISD).then(function (cache) {
-      var table = /\/(monde|poids|corniche|quad)\.json$/.test(url.pathname);
+    event.respondWith(caches.open(corniche ? CORNICHE : quad ? QUAD : europe ? EUROPE : TROISD).then(function (cache) {
+      var table = /\/(monde|poids|corniche|quad|europe)\.json$/.test(url.pathname);
       return cache.match(event.request, { ignoreSearch: !url.search }).then(function (hit) {
         if (hit && !table) return hit;
         return fetch(event.request).then(function (resp) {
-          // seules les adresses qui portent une version se gardent
-          if (resp.ok && resp.status === 200 && url.searchParams.has('v')) cache.put(event.request, resp.clone());
+          // seules les adresses qui portent une version se gardent ; l'Europe tient ses comptes elle-même
+          if (resp.ok && resp.status === 200 && !europe && url.searchParams.has('v')) cache.put(event.request, resp.clone());
           return resp;
         }, function (e) {
           return hit || cache.match(event.request, { ignoreSearch: true }).then(function (vieux) {
@@ -360,16 +370,17 @@ self.addEventListener('fetch', function (event) {
     }));
     return;
   }
+  // le cache de l'appli seulement : chercher dans tous ferait parcourir à Chrome,
+  // pour chaque fichier, les milliers de tuiles gardées de l'Europe
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      if (cached) return cached;
-      return fetch(event.request).then(function (resp) {
-        // Met en cache les ressources de même origine récupérées en ligne
-        if (resp.ok && url.origin === self.location.origin) {
-          var copy = resp.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
-        }
-        return resp;
+    caches.open(CACHE).then(function (cache) {
+      return cache.match(event.request, { ignoreSearch: true }).then(function (cached) {
+        if (cached) return cached;
+        return fetch(event.request).then(function (resp) {
+          // Met en cache les ressources de même origine récupérées en ligne
+          if (resp.ok && url.origin === self.location.origin) cache.put(event.request, resp.clone());
+          return resp;
+        });
       });
     })
   );

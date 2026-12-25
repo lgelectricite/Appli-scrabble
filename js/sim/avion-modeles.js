@@ -16,11 +16,12 @@
  *     etincelles(x, y, z, force)   point du repère avion qui racle ; à rappeler À CHAQUE IMAGE tant que ça frotte
  *     trainees({hautes, saumons})  0..1, force les traînées ; null = automatique (altitude ; air humide et facteur de charge)
  *     givre(k)               0..1 sur les bords d’attaque et le pare-brise ; null = automatique (etat.givre ou etat.systemes.etat.givre.ailes)
+ *     deplacer(dx, dz)       l’origine du monde a glissé (docs/EUROPE.md, § 1) : l’avion, sa fumée et ses traînées reculent d’autant
  *     effetsAuto(bool) }     vrai par défaut : tout ce qui suit part tout seul de l’état passé à maj()
  *                            pneus qui fument au toucher, gomme sur la piste (décor.traces), eau levée par les roues et les inverseurs
  *                            s’il pleut, étincelles train rentré, moustaches d’écume (etat.flotte), traînées, ailes qui plient (etat.g),
  *                            pluie et givre sur le pare-brise en vue du poste (decor.pluieVitre), feu et fumée des pannes (etat.systemes)
- *   maj lit aussi : etat.regimes[i] (un régime par moteur, quatre au plus ; sinon etat.regime pour tous), etat.effets.moteurs[i].marche,
+ *   maj lit aussi : etat.nord (degrés ajoutés au cap montré par les instruments, 0 par défaut), etat.regimes[i] (un régime par moteur, quatre au plus ; sinon etat.regime pour tous), etat.effets.moteurs[i].marche,
  *   etat.feux[i] (0..1, facultatif), etat.systemes = s de GG.sim.systemes ou son miroir du ralenti ({etat, effets} : moteurs en feu, givre), etat.v {x, y, z} (vitesse, m/s), etat.g, etat.roues[i].contact.
  *   Particules : celles de monde.decor. Sans décor chargé, flammes, fumées, étincelles et embruns ne se voient pas.
  *   GG.sim.modeles.vignette(id, livree, l, h, {THREE, renderer}) → Promise<dataURL>
@@ -2456,11 +2457,11 @@
       B.tuiles.forEach(function (t) { t.fond = null; t.cle = null; t.sale = false; });
     }
     function releve(e, dt, tm) {
-      var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils;
+      var kv = metrique ? 3.6 : 1.943844, ka = metrique ? 1 : 3.28084, il = e.ils, c0;
       X.vi = nb(e.vi, 0) * kv; X.vsol = nb(e.vsol, nb(e.vv, nb(e.vi, 0))) * kv; X.alt = nb(e.altitude, nb(e.y, 0)) * ka; X.haut = max(0, nb(e.hauteur, 9999)) * ka; X.vz = nb(e.vz, 0) * (metrique ? 1 : 1.9685);
       if (!metrique && id !== 'cigale' && id !== 'mistral') { X.vz *= 1; }
-      X.cap = nb(e.cap, 0); X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol;
-      if (dt > 0) { if (X.capAvant === null) X.capAvant = X.cap; var d = X.cap - X.capAvant; if (d > 180) d -= 360; if (d < -180) d += 360; X.taux += (borne(d / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = X.cap; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
+      c0 = nb(e.cap, 0); X.cap = e.nord ? (c0 + e.nord + 360) % 360 : c0; X.tang = nb(e.tangage, 0); X.roul = nb(e.roulis, 0); X.bille = nb(e.bille, borne(nb(e.beta, 0) / 9, -1, 1)); X.g = nb(e.g, 1); X.sol = !!e.auSol;
+      if (dt > 0) { if (X.capAvant === null) X.capAvant = c0; var d = c0 - X.capAvant; if (d > 180) d -= 360; if (d < -180) d += 360; X.taux += (borne(d / dt, -30, 30) - X.taux) * min(1, dt * 4); X.capAvant = c0; X.gMax = max(X.g, X.gMax); X.gMin = min(X.g, X.gMin); }
       X.volets = nb(e.volets, 0); X.voletsMax = nb(fiche.degresVolets, 40); X.train = nb(e.train, 1); X.trainCmd = e.commandes ? e.commandes.train !== false : X.train > 0.5; X.gaz = borne(nb(e.gaz, nb(e.regime, 0)), 0, 1); X.jet = id === 'comete' || id === 'zenith';
       X.n1 = nb(e.regime, 0); X.tours = nb(e.tours, X.n1 * 2700); var cm = fiche.carburant && fiche.carburant.max || 150; X.carb = nb(e.carburant, cm * 0.5); X.essence = borne(X.carb / cm, 0, 1); X.chaleur = X.tours > 200 ? 0.62 : 0.1; X.moteurOk = X.tours > 200 || X.jet;
       X.eauMax = fiche.eauMax || 0; X.eau = nb(e.eau, 0); X.aero = tm.aero; X.inv = tm.inv; X.trappe = tm.trappe; X.decro = !!e.avertisseur || nb(e.decrochage, 0) > 0.3;
@@ -3100,6 +3101,15 @@
       trainees: function (b) { traineesVoulues = b === undefined || b === null ? null : b === false ? { hautes: 0, saumons: 0 } : b === true ? { hautes: 1, saumons: 1 } : b; },
       givre: function (k) { givre = k === undefined || k === null ? null : borne(+k, 0, 1); },
       effetsAuto: function (b) { reglEffets = !!b; },
+      deplacer: function (dx, dz) {
+        function recule(p) { p.x -= dx; p.z -= dz; }
+        recule(groupe.position);
+        if (cock.parent !== groupe) recule(cock.position);
+        if (fumee) recule(fumee.o.position);
+        if (fumee && fumee.px !== undefined) { fumee.px -= dx; fumee.pz -= dz; }
+        if (sillages) recule(sillages.o.position);
+        if (avantX) recule(avantX);
+      },
       moteurs: K.moteurs.length,
       stats: function () { var a = geo.index.count / 3 + K.V.nbTri(); return { triangles: a, pilote: geo.userData.vuPilote / 3, sommets: geo.attributes.position.count, os: S.os.length, habitacle: hab ? hab.triangles : 0, appels: ext.children.length }; },
       detruire: function () {
