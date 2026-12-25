@@ -1508,7 +1508,7 @@
       if (!cible.libre) { V.onglet = 'missions'; if (cible.chapitre) V.chapitre = cible.chapitre; }
       if (res.suite === 'garage') V.onglet = 'garage'; else if (res.suite === 'suivante' && cible.chapitre) { V.mission = suggestion(lisProgres(), cible.id); V.vue = 'fiche'; } else if (quitte && !cible.libre) { V.mission = cible; V.vue = 'fiche'; }
     }
-    if (res.note) { V.ctx.act({ type: 'vu' }); return; }
+    if (res.note) { V.ctx.act({ type: 'vu' }); if (res.suite === 'garage') voir('.co-collants'); return; }
     V.ctx.act(o); // la coque redessine : render() montre le bilan
   }
   function melange(l) {

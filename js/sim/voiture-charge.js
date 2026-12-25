@@ -26,6 +26,7 @@
  * complet, sous une adresse qui porte sa version (data/corniche/reseau.bin?v=<version>-<octets>) : un téléchargement coupé reprend où il en était.
  * corniche.json n’y entre que quand le nécessaire est là : c’est lui qui sert hors ligne. Les fichiers de deux versions ne se mélangent jamais (les tronçons
  * n’y portent pas les mêmes numéros) : si la nouvelle version ne peut pas arriver et que l’ancienne suffit, on joue avec l’ancienne, entière.
+ * Seules les voitures font exception, sans rapport avec les tronçons : l’ancien fichier sert tant que le nouveau n’est pas arrivé.
  */
 (function (root) {
   'use strict';
@@ -91,7 +92,13 @@
     }).catch(function () { M.plein = true; });                     // plus de place : on joue quand même, sans garder
   }
   function manque(idx, l, deja) { return l.filter(function (c) { return !deja[adresse(idx, c)]; }); }
-  /* cette version-là est maintenant celle qui sert hors ligne : les fichiers des précédentes s’en vont */
+  /* une voiture ou son poste, d’avant la mise à jour : sans rapport avec les tronçons, il sert tant que le nouveau n’est pas arrivé */
+  function ancien(chemin) {
+    if (!facultatif(chemin)) return Promise.resolve(null);
+    var u = ch()._adresse(DOSSIER + chemin);
+    return ouvreCache().then(function (c) { return c ? c.keys().then(function (l) { var k = l.filter(function (x) { return x.url.split('?')[0] === u; }).pop(); return k ? c.match(k) : null; }) : null; }).then(function (r) { return r ? r.blob() : null; }).catch(function () { return null; });
+  }
+  /* cette version-là est maintenant celle qui sert hors ligne : les fichiers des précédentes s’en vont, sauf les voitures dont la nouvelle manque encore */
   function adopte(idx) {
     if (M.plein) return Promise.resolve();
     var bons = {}, table = ch()._adresse(DOSSIER + INDEX);
@@ -99,7 +106,11 @@
     bons[table] = true;
     M.garde = idx;
     return ranger(table, new Blob([JSON.stringify(idx)], { type: 'application/json' })).then(ouvreCache).then(function (c) {
-      return c ? c.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return bons[k.url] ? null : c.delete(k); })); }) : null;
+      return c ? c.keys().then(function (ks) {
+        var la = {}; ks.forEach(function (k) { la[k.url] = true; });
+        function attend(u) { u = u.split('?')[0].split(DOSSIER)[1]; return facultatif(u) && idx.fichiers[u] && !la[adresse(idx, u)]; }
+        return Promise.all(ks.map(function (k) { return bons[k.url] || attend(k.url) ? null : c.delete(k); }));
+      }) : null;
     }).catch(rien);
   }
 
@@ -143,12 +154,12 @@
     }
     var p = ouvreCache().then(function (c) { return c ? c.match(url) : null; }).then(function (r) {
       if (r) return r.blob();
-      if (horsLigne()) throw manqueReseau(0);
+      if (horsLigne()) return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); });
       return ch()._telecharge({ url: url, octets: octets }, o.signal, o.surOctets || rien, o.douce).then(function (b) {
         // le site vient d’être mis à jour pendant que l’on jouait : ce fichier n’est plus de la même version que les autres
         if (b.size !== octets) throw erreur('change', 'La route a été mise à jour. Relancez la partie pour en profiter.');
         return ranger(url, b).then(function () { return b; });
-      }, function (e) { throw e && e.code ? e : manqueReseau(0); });
+      }, function (e) { if (e && e.code) throw e; return ancien(chemin).then(function (b) { if (b) return b; throw manqueReseau(0); }); });
     });
     M.enCours[url] = p;
     function fini() { delete M.enCours[url]; }

@@ -32,7 +32,7 @@
  * avec la vitesse que la courbe permet. Entre deux rues, une courbe de liaison qui reste sur le bitume. Un véhicule suit une suite d’arcs ; il regarde
  * devant lui dix fois par seconde (chacun son tour), et freine selon le modèle du conducteur intelligent.
  *   Carrefours : on réserve le mouvement, jusqu’au bout, et la place derrière lui. Au bout de sept à seize secondes d’attente générale, le premier qui se lasse passe au pas.
- *   Feux : le vert long va à la plus grande des routes. Quand un carrefour a deux nœuds, la rue qui les relie ne s’arrête pas si personne ne la coupe, et deux feux trop proches pour que l’on attende entre eux passent au vert ensemble.
+ *   Feux : le vert long va à la plus grande des routes ; là où deux rues se rejoignent, chacune a son tour, et le vert long va à celle qui sort d’un tunnel ou qui continue au-delà. Quand un carrefour a deux nœuds, la rue qui les relie ne s’arrête pas si personne ne la coupe, et deux feux trop proches pour que l’on attende entre eux passent au vert ensemble.
  *   Au vert, celui qui guette depuis quelques secondes un trou pour tourner à gauche finit par l’avoir : un de ceux d’en face, assez loin pour s’arrêter, le laisse passer.
  *   Giratoires : chaque sortie a sa part, selon la rue ; on n’en fait presque jamais le tour pour repartir d’où l’on vient.
  *   Passages de moins de 3,90 m : chacun son tour, on attend là où l’autre peut sortir. Le joueur et son cortège passent d’abord ; tant qu’il est dedans, même arrêté, personne d’autre ne s’y engage en face de lui, le passage fût-il long de plusieurs rues.
@@ -390,12 +390,14 @@
     }
 
     /* ---------- feux : les nœuds voisins forment un seul carrefour, à deux phases ---------- */
-    var feux = [], grappe, reste = [], m, cap0, m0;
+    var feux = [], grappe, reste = [], m, cap0, m0, fusion;
+    /* ce que porte un axe : 2, une rue qui sort d’un tunnel, où personne ne doit faire la queue ; 1, une rue qui continue au-delà ; 0, rien de tel */
+    function porte(m2, axe) { return m2.arrivees.reduce(function (p, A) { return A.axe === axe ? Math.max(p, T[A.code >> 1].tunnel ? 2 : prolonge(A.code) >= 0 ? 1 : 0) : p; }, 0); }
     for (n = 0; n < NG.length; n++) if (NG[n] === 3) reste.push(r.noeud(n));
     while (reste.length) {
       grappe = [reste.pop()];
       for (i = 0; i < grappe.length; i++) for (a = reste.length - 1; a >= 0; a--) if (Math.pow(reste[a].x - grappe[i].x, 2) + Math.pow(reste[a].z - grappe[i].z, 2) < 2025) grappe.push(reste.splice(a, 1)[0]);
-      m = { arrivees: [], decale: (grappe[0].n * 7.3) % 34, seul: true }; grande = 99; cap0 = 0;      // importance : de 1, un grand axe, à 6, une ruelle
+      m = { arrivees: [], decale: (grappe[0].n * 7.3) % 34, seul: true }; grande = 99; cap0 = 0; fusion = false;      // importance : de 1, un grand axe, à 6, une ruelle
       for (i = 0; i < grappe.length; i++) for (a = 0; a < grappe[i].codes.length; a++) {
         q = grappe[i].codes[a] ^ 1; if (!r.permis(q)) continue;
         o = T[q >> 1]; r.lire(q >> 1, (q & 1) ? 0 : o.long, P); b = (q & 1) ? P.cap + 180 : P.cap;
@@ -403,7 +405,8 @@
         m0 = o.importance - (o.classe === 'A' ? 0.5 : 0); if (m0 < grande) { grande = m0; cap0 = b; }
       }
       for (i = 0; i < m.arrivees.length; i++) { b = Math.abs(angle(m.arrivees[i].cap - cap0)); m.arrivees[i].axe = b > 45 && b < 135 ? 1 : 0; if (m.arrivees[i].axe) m.seul = false; }
-      for (i = 0; i < m.arrivees.length; i++) for (a = 0; a < i; a++) if (m.arrivees[i].noeud === m.arrivees[a].noeud && m.arrivees[i].axe === m.arrivees[a].axe && Math.abs(angle(m.arrivees[i].cap - m.arrivees[a].cap)) < 60 && T[m.arrivees[i].code >> 1].classe !== 'C' && T[m.arrivees[a].code >> 1].classe !== 'C') { b = T[m.arrivees[i].code >> 1].importance < T[m.arrivees[a].code >> 1].importance ? a : i; m.arrivees[b].axe = 1 - m.arrivees[b].axe; m.seul = false; }      // deux rues qui se rejoignent : chacune son tour
+      for (i = 0; i < m.arrivees.length; i++) for (a = 0; a < i; a++) if (m.arrivees[i].noeud === m.arrivees[a].noeud && m.arrivees[i].axe === m.arrivees[a].axe && Math.abs(angle(m.arrivees[i].cap - m.arrivees[a].cap)) < 60 && T[m.arrivees[i].code >> 1].classe !== 'C' && T[m.arrivees[a].code >> 1].classe !== 'C') { b = T[m.arrivees[i].code >> 1].importance < T[m.arrivees[a].code >> 1].importance ? a : i; m.arrivees[b].axe = 1 - m.arrivees[b].axe; m.seul = false; fusion = true; }      // deux rues qui se rejoignent : chacune son tour
+      if (fusion && porte(m, 1) > porte(m, 0)) m.arrivees.forEach(function (A) { A.axe = 1 - A.axe; });      // celle qui a cédé son tour était la grande route : le vert long lui revient
       /* les rues intérieures au carrefour, d’un nœud à l’autre : celle qui débouche là où personne ne la coupe ne s’arrête pas (axe 2, toujours vert), sinon elle se remplit et le bouche ;
          et si l’on ne peut entrer que dans une rue trop courte pour y attendre, les deux feux passent au vert ensemble, sinon jamais personne ne passerait */
       for (i = 0; i < m.arrivees.length; i++) { o = m.arrivees[i]; if (!grappe.some(function (N) { return N.n === r.fin(o.code ^ 1); })) continue; o.dedans = true; if (!m.arrivees.some(function (A) { return A.noeud === o.noeud && A.axe === 1 - o.axe; })) o.axe = 2; }

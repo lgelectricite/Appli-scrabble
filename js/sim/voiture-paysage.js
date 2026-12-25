@@ -2631,9 +2631,9 @@
 
   /* ================================================================== 7. la pièce */
   var QUALITES = {
-    eco: { proche: 200, loin: 1100, sommets: 210000, indices: 1000000, couches: 16, fines: 4, demis: 16, portee: 92, touffes: 0, budget: 2 },
-    normale: { proche: 330, loin: 1500, sommets: 390000, indices: 1900000, couches: 24, fines: 6, demis: 24, portee: 96, touffes: 1, budget: 2.5 },
-    haute: { proche: 430, loin: 1500, sommets: 420000, indices: 2100000, couches: 32, fines: 12, demis: 32, portee: 150, touffes: 1.6, budget: 3 }
+    eco: { proche: 200, loin: 1100, sommets: 232000, indices: 1100000, couches: 16, fines: 4, demis: 16, portee: 92, touffes: 0, budget: 2 },
+    normale: { proche: 330, loin: 1500, sommets: 450000, indices: 2200000, couches: 24, fines: 6, demis: 24, portee: 96, touffes: 1, budget: 2.5 },
+    haute: { proche: 430, loin: 1500, sommets: 500000, indices: 2500000, couches: 32, fines: 12, demis: 32, portee: 150, touffes: 1.6, budget: 3 }
   };
 
   function creer(o) {

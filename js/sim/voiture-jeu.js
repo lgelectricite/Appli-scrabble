@@ -735,7 +735,8 @@
     var cap = v.cap, y = v.y, prochain = 0, tang = 0, roul = 0, lace = 0, tx = 0, tz = 0, ty = 0, alat = 0, along = 0, fov = 62, tRegard = 0, S = {}, L = [], secousse = 0, serre = 1, abri = 0, vieux = 0, cote = 0, filme = false;
     function k(dt, tau) { return 1 - exp(-dt / tau); }
     K.cadre = function () { cam.aspect = e.l / e.h || 1.8; cam.updateProjectionMatrix(); };
-    K.choisir = function (nom) { if (VUES.indexOf(nom) < 0) nom = 'conducteur'; K.nom = nom; K.neuf = true; K.regard.x = K.regard.y = 0; K.arriere = false; };
+    /* « Au volant » sans habitacle (son fichier n’est jamais arrivé) montrerait une caisse vide : on passe sur le capot */
+    K.choisir = function (nom) { if (VUES.indexOf(nom) < 0) nom = 'conducteur'; if (nom === 'conducteur' && !a.poste) nom = 'capot'; K.nom = nom; K.neuf = true; K.regard.x = K.regard.y = 0; K.arriere = false; };
     K.suivante = function () { K.choisir(VUES[(VUES.indexOf(K.nom) + 1) % VUES.length]); return K.nom; };
     K.tourner = function (dx, dy) {
       if (K.photo) { K.photo.cap = (K.photo.cap + dx * DEG * 0.5 + 360) % 360; K.photo.tangage = borne(K.photo.tangage + dy * DEG * 0.5, -40, 40); return; }
