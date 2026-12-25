@@ -65,22 +65,26 @@ const paquet = n => { const b = fs.readFileSync(path.join(RACINE, 'data/quad/car
   check('à un doigt près, c’est lui : centre exact, nom, et « deja » si la flèche y mène', vise.a[0] && vise.a[1] === 'La marche' && vise.a[2] && !vise.a[3] && vise.b[0] === null && !vise.b[1] && vise.t && vise.d, vise);
 
   const liste = await p.evaluate(() => {
-    const n = { barnabe: 9, esterel: 9, esteron: 10 }[S.id], G = []; for (let i = 0; i < n; i++) G.push({ x: X + (i - 4) * 90, z: Z + 40, rayon: 10, n: i + 1, etat: i === 1 ? 'passee' : 'avenir' });
-    const W = Object.assign({}, V, { franchir: null, portes: G }); C.dessiner(cv, W); const a = C.viser(422 + (G[1].x - W.x) / W.echelle, 195 + 40 / W.echelle, cv, W), f = C.stats().franchir;
-    W.portes = G.map(g => Object.assign({ cap: 90, largeur: 4 }, g)); C.dessiner(cv, W); const t = C.stats().franchir; C.dessiner(cv, V); return { nom: a.nom, fait: !!a.franchir && a.franchir.fait, f, t, n, ici: C.stats().franchir };
+    const R = GG.byId.quad.FRANCHIS[S.id].map(q => q[0]), n = R.length, G = []; for (let i = 0; i < n; i++) G.push({ x: X + (i - 4) * 90, z: Z + 40, rayon: 10, n: i + 1, etat: i === 1 ? 'passee' : 'avenir' });
+    const W = Object.assign({}, V, { franchir: null, portes: G }); C.dessiner(cv, W); const a = C.viser(422 + (G[1].x - W.x) / W.echelle, 195 + 40 / W.echelle, cv, W), f = C.stats().franchir, autres = G.map(g => C.viser(422 + (g.x - W.x) / W.echelle, 195 + 40 / W.echelle, cv, W).nom).filter((q, i) => q !== R[i]);
+    W.portes = G.map(g => Object.assign({ cap: 90, largeur: 4 }, g)); C.dessiner(cv, W); const t = C.stats().franchir; C.dessiner(cv, V); return { nom: a.nom, fait: !!a.franchir && a.franchir.fait, f, t, n, ici: C.stats().franchir, autres };
   });
   check('la même liste donnée en « portes » sans cap : mêmes losanges, sous leurs noms (« ' + liste.nom + ' ») ; de vraies portes restent des portes', !!liste.nom && liste.fait && liste.f === liste.n && liste.t === 0 && liste.ici === 3, liste);
+  check('… les noms de la carte sont ceux du menu, mot pour mot', liste.n > 5 && !liste.autres.length, liste);
 
   console.log('--- Les autres joueurs ---');
   /* Léa à 900 m, Hugo à 940 m : hors de la vue, presque dans la même direction ; Tom à deux pas */
   const autres = await p.evaluate(() => {
-    const A = [{ x: X + 900, z: Z + 20, cap: 90, nom: 'Léa', couleur: '#2f7fd0' }, { x: X + 940, z: Z - 30, cap: 0, nom: 'Hugo', couleur: '#7f9468' }, { x: X + 60, z: Z - 80, cap: 0, nom: 'Tom', couleur: '#e0a020' }], c = cv.getContext('2d'), f = c.fillText, dits = []; c.fillText = function (t) { dits.push(String(t).replace(/\u00a0/g, ' ')); return f.apply(c, arguments); };
+    const A = [{ x: X + 900, z: Z + 20, cap: 90, nom: 'Léa', couleur: '#2f7fd0' }, { x: X + 940, z: Z - 30, cap: 0, nom: 'Hugo', couleur: '#7f9468' }, { x: X + 60, z: Z - 80, cap: 0, nom: 'Tom', couleur: '#e0a020' }], c = cv.getContext('2d'), f = c.fillText, dits = []; let tom = null;
+    c.fillText = function (t, x, y) { dits.push(String(t).replace(/\u00a0/g, ' ')); if (t === 'Tom') tom = [x - c.measureText(t).width * (c.textAlign === 'center' ? 0.5 : c.textAlign === 'right' ? 1 : 0) - 3, y]; return f.apply(c, arguments); };
     V.autres = A; C.dessiner(cv, V); delete c.fillText; const ou = a => [422 + (a.bx - V.x) / V.echelle, 195 + (a.bz - V.z) / V.echelle], p = [ou(A[0]), ou(A[1])], teinte = (q, d) => Array.from(c.getImageData(Math.round(q[0] * 2) - 2 * d, Math.round(q[1] * 2), 1, 1).data).slice(0, 3);
-    const r = { bord: A.map(a => !!a.bord), p, teintes: [teinte(p[0], 10), teinte(p[1], 10)], dits: dits.filter(t => /Léa|Hugo|Tom/.test(t)) }; A[0].x = X + 40; C.dessiner(cv, V); r.revenue = !!A[0].bord; V.autres = null; C.dessiner(cv, V); return r;
+    const r = { bord: A.map(a => !!a.bord), p, teintes: [teinte(p[0], 10), teinte(p[1], 10)], dits: dits.filter(t => /Léa|Hugo|Tom/.test(t)), fond: tom && teinte(tom, 0) }; A[0].x = X + 40; C.dessiner(cv, V); r.revenue = !!A[0].bord; V.autres = null; C.dessiner(cv, V); return r;
   });
   const [bl, bh] = autres.p, dedans = q => q[0] > 700 && q[0] <= 844 - 90 && q[1] > 30 && q[1] < 360, pres = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
   check('un ami hors de la vue : une pastille au bord, à sa couleur, avec son prénom et sa distance (« ' + autres.dits[0] + ' »)', autres.bord.join() === 'true,true,false' && dedans(bl) && dedans(bh) && pres(autres.teintes[0], [47, 127, 208]) && pres(autres.teintes[1], [127, 148, 104]) && /^Léa +900 m$/.test(autres.dits.find(t => /Léa/.test(t))) && /^Hugo +940 m$/.test(autres.dits.find(t => /Hugo/.test(t))) && autres.dits.includes('Tom'), autres);
   check('… deux dans la même direction se rangent l’une sous l’autre ; revenu dans la vue, plus de pastille', Math.abs(bl[1] - bh[1]) >= 33 && !autres.revenue, autres);
+
+  check('un prénom se lit même par-dessus un nom de lieu : un fond clair le porte', !!autres.fond && autres.fond.every(v => v > 215), autres.fond);
 
   console.log('--- De vrais doigts ---');
   await p.evaluate(() => { window.POSES = []; window.D = C.mener(cv, V, { surPose: q => { POSES.push({ nom: q.nom || null, k: q.franchir ? F.indexOf(q.franchir) : -1, deja: !!q.deja }); V.cible = q.deja ? null : { x: q.x, z: q.z }; D.redessiner(); } }); });

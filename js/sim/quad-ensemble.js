@@ -595,7 +595,7 @@
     var fiche = { m: sv.m || 0, n: '', v: 'sanglier', c: '#d8662c', p: 0, k: 0, d: 0, o: sv.o || 0, g: 0, t: 0, s: 0, a: null, f: 0 }, lue = 0, tFiche = 0, ficheNeuve = false;      /* ma fiche, telle que l’hôte la lira */
     var env = { A: f64(NB), D: f64(NB), O: f64(13), B: new Uint8Array(64), n: 0, h: 0, x: 0, y: 0, z: 0, q: f64(4), saut: floor(Math.random() * 4) << 6, tCalme: 0, loin: false, a: '', par: '', pend: 0, dl: 0, K: null, id: '', images: 0, images0: -1, pause: false, fige: 0, jx: 0, jz: 0, iy: 0, dx: 0, dz: 0, sx: 0, colle: -1e9, ctc: 7 }, REC = f64(NB), OCT = new Uint8Array(64);
     var enAttente = [], tDiffuse = 0, fenetre = f64(256), nFen = 0, ditN = 1, tDits = f64(8), nDits = 0, compteur = { messages: 0, octets: 0, etats: 0 };
-    var minuteurs = { bat: 0, cliche: 0, etats: 0, feu: 0, ping: 0, fiche: 0 }, tHello = 0, nHello = 0, tAppels = 0, tQuoi = 0, entendu = 0, tReveil = -1e9, tait = '', dort = false, tBat = 0;
+    var minuteurs = { bat: 0, cliche: 0, etats: 0, feu: 0, ping: 0, fiche: 0 }, tHello = 0, nHello = 0, tAppels = 0, tQuoi = 0, entendu = 0, tReveil = -1e9, tait = '', dort = false, tBat = 0, tCoupe = -1e9;
 
     var E = {
       role: hote ? 'h' : 'g', code: sv.code || (hote ? '' : String(o.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)), moi: hote ? 'h' : sv.moi || '', etat: 'ouvre', mot: '', sortie: sv.sortie || 0, joueurs: [],
@@ -659,7 +659,7 @@
     function joueur(id) { for (var i = 0; i < J.length; i++) if (J[i].id === id) return J[i]; return null; }
     function moi() { return joueur(E.moi); }
     function nouveau(id) {
-      return { id: id, F: new Flux(), K: null, kid: '', jeton: '', pair: null, m: 0, dit: 0, tDit: f64(8), nDit: 0, seau: 14, tSeau: 0, absent: 0, vu: 0, confirme: false, page: '', avant: '', refus: 0, voulu: '', C: null, lache: 0, essai: 0, bs: 0, venu: 0, bouge: 0, bx: 0, bz: 0, h: 0,
+      return { id: id, F: new Flux(), K: null, kid: '', jeton: '', pair: null, m: 0, dit: 0, tDit: f64(8), nDit: 0, seau: 14, tSeau: 0, absent: 0, vu: 0, confirme: false, page: '', avant: '', refus: 0, voulu: '', C: null, lache: 0, essai: 0, bs: 0, venu: 0, bouge: 0, bx: 0, bz: 0, h: 0, tTour: 0,
         p: { id: id, nom: '', vehicule: 'sanglier', couleur: '#d8662c', casque: 0, hote: id === 'h', moi: id === E.moi, pret: false, charge: 0, la: true, ou: 'salon', attendu: false, nouvelles: 1, retard: 0, distance: 0 } };
     }
     function liste() { E.joueurs.length = 0; for (var i = 0; i < J.length; i++) E.joueurs.push(J[i].p); }
@@ -713,7 +713,7 @@
       appliquer(j, objet(m.f), true);
       glisser(pair, { t: 'bienvenue', v: VERSION, i: j.id, s: cliche() });
       if (j.neuf) { j.neuf = false; dit('entre', j.id, j.p.nom); }
-      change(); dit('joueurs', j.id); grille();
+      change(); dit('joueurs', j.id); grille(); auSuivant(j, objet(m.f));        /* il l’a peut-être fini pendant que l’un de nous n’avait plus de réseau */
     }
     function refuser(pair, phrase) { if ((pair.refus = (pair.refus || 0) + 1) < 4) glisser(pair, { t: 'adieu', msg: phrase, refus: true }, PLAFOND - 30); }      /* il raccroche de lui-même ; sinon, on ne l’écoute plus */
 
@@ -756,11 +756,12 @@
      * Ce qu’un joueur dit de sa course n’est pris que si l’hôte aurait pu le mesurer lui-même. Les portes montent, jamais ne redescendent, et pas plus vite que l’on ne roule (nos parcours en ont une
      * toutes les six secondes au mieux) ; un compte absurde est ignoré. Une arrivée doit avoir passé toutes les portes ; son temps doit coller au chronomètre commun, à deux secondes près, et son heure
      * d’arrivée ne peut précéder la dernière fois où on l’a vu rouler. Sinon l’hôte garde le joueur, et son propre chronomètre.
+     * Dans la zone, hors de son tour, rien ne compte ; sauf l’arrivée de qui a perdu le réseau en route : on l’a cru parti, il a fini son passage tout seul.
      */
     function valider(j, x) {
       var l = ligne(j.id), h = heure(), debut = E.depart, g, t, p, a = x.a, q;
       if (!l || l.etat === 'arrive' || debut === null || h < debut) return;
-      if (jeuDuJour() === 'zone') { if (!E.tour || E.tour.id !== j.id) return; debut = tTour; }
+      if (jeuDuJour() === 'zone') { if (E.tour && E.tour.id === j.id) debut = tTour; else if (l.etat === 'abandon' && j.tTour && Array.isArray(a)) debut = j.tTour; else return; }
       q = (h - debut) / 1000;
       g = x.g; if (typeof g !== 'number' || g !== floor(g) || !(g > 0 && g <= (portesSur || 500) && g <= q / 2 + 1)) g = 0;
       t = nombre(x.t, 0, 36000, 0);
@@ -777,9 +778,11 @@
     }
 
     /* ---------------------------------------------------------------- la grille, puis la zone à tour de rôle */
+    /* (hôte) sans réseau, je n’entends plus personne : ce n’est pas qu’ils sont partis. Ni moi, ni dans les quatre secondes où chacun me retrouve, je ne juge : ni départ, ni tour passé, ni place rendue */
+    function sourd() { return hote && (!!lien && !lien.estOuvert() || local() - tCoupe < 4000); }
     function grille() {                                                         /* course et zone : tous en place, ou quarante secondes après le premier, l’heure du départ est fixée */
       var i, n = 0, k = 0, l;
-      if (!hote || fini || !E.sortie || !roule || !chronometre() || E.depart !== null) return;
+      if (!hote || fini || !E.sortie || !roule || !chronometre() || E.depart !== null || sourd()) return;
       for (i = 0; i < J.length; i++) if (J[i].p.la || J[i].pair) { if (J[i].p.ou === 'sortie') n++; else if (J[i].p.attendu) k++; }
       if (!n) { premier = 0; return; }
       if (!premier) premier = local();
@@ -789,7 +792,7 @@
       if (roule === 'zone') {                                                   /* à chaque sortie, un autre ouvre la zone */
         for (i = 0, l = []; i < J.length; i++) if (J[i].p.la && J[i].p.ou === 'sortie') l.push(J[i].id);
         for (i = 0, ordre = []; i < l.length; i++) ordre.push(l[(i + E.sortie - 1) % l.length]);
-        E.tour = leTour(1); tTour = E.depart; attendus = 0;
+        for (i = 0; i < J.length; i++) J[i].tTour = 0; E.tour = leTour(1); tTour = E.depart; joueur(E.tour.id).tTour = tTour; attendus = 0;
       }
       for (i = 0; i < J.length; i++) if (J[i].p.ou === 'sortie') inscrire(J[i]);
       sale = true; publier(); feu(); if (E.tour) dit('tour', E.tour.id, E.tour); dit('joueurs', '');
@@ -809,9 +812,10 @@
         if (!x || x.etat !== 'roule' || ordre.lastIndexOf(id) !== i) continue;
         if ((plusTard || i >= E.tour.rang) && j && !x.portes && ordre.indexOf(id) === i && ordre.length < 99 && leTour(i + 1).puis) ordre.push(id); else x.etat = 'abandon';
       }
-      E.classement.sort(ordonner); E.tour = i < ordre.length ? leTour(i + 1) : null; tTour = heure(); attendus = 0; if (E.tour) { j = joueur(E.tour.id); j.bouge = j.bx = j.bz = 0; }
+      E.classement.sort(ordonner); E.tour = i < ordre.length ? leTour(i + 1) : null; tTour = heure(); attendus = 0; if (E.tour) { j = joueur(E.tour.id); j.bouge = j.bx = j.bz = 0; j.tTour = tTour; }
       change(); dit('tour', E.tour ? E.tour.id : '', E.tour); dit('classement', '');
     }
+    function auSuivant(j, f) { if (E.tour && E.tour.id === j.id && f.o === E.sortie && entier(f.f, 0, 199, 0) % 100 === E.tour.rang) passer(f.f > 100); }      /* sa fiche dit que ce tour-là est fini */
     function retirer(j) {                                                       /* il s’en va pour de bon */
       var i = J.indexOf(j), x = ligne(j.id);
       if (i < 1) return;
@@ -845,7 +849,7 @@
       j.vu = local(); j.confirme = true; if (!j.p.la) { j.p.la = true; j.absent = 0; change(); dit('joueurs', j.id); }      /* il s’était endormi */
       if (m.t === 'h') { if (nombre(m.a, 0, 1e9, -1) >= 0 && puise(j)) glisser(pair, { t: 'h', a: m.a, b: round(heure() * 10) / 10, n: version }, PLAFOND - 8); }
       else if (m.t === 'e') recuEtat(j, m.e, true);
-      else if (m.t === 'moi') { l = j.m; appliquer(j, objet(m.f), false); if (E.tour && E.tour.id === j.id && m.f && m.f.o === E.sortie && entier(m.f.f, 0, 199, 0) % 100 === E.tour.rang) passer(m.f.f > 100); if (j.m === l) change(true); }
+      else if (m.t === 'moi') { l = j.m; appliquer(j, objet(m.f), false); auSuivant(j, objet(m.f)); if (j.m === l) change(true); }
       else if (m.t === 'dit') { l = entier(m.n, 1, 1e9, 0); if (l > j.dit && cadence(j)) { j.dit = l; geste(j.id, m.g, m.d); } }
       else if (m.t === 'quoi') { if (puise(j)) glisser(pair, cliche()); }
       else if (m.t === 'quitte') { delete jetons[j.jeton]; retirer(j); }
@@ -1105,7 +1109,7 @@
     function donnerFiche() { if (admis) { tFiche = local(); ficheNeuve = false; parler({ t: 'moi', f: fiche }, PLAFOND - 4); } }
     function maFiche(douce) {                                                   /* ma fiche a changé : à l’hôte de la lire */
       var j = moi(); fiche.m++;
-      if (hote) { if (j) { appliquer(j, fiche, false); if (E.tour && E.tour.id === 'h' && fiche.o === E.sortie && fiche.f % 100 === E.tour.rang) passer(fiche.f > 100); } return; }
+      if (hote) { if (j) { appliquer(j, fiche, false); auSuivant(j, fiche); } return; }
       if (j) { j.p.pret = fiche.p === 1; j.p.charge = fiche.k / 100; j.p.vehicule = fiche.v; j.p.couleur = fiche.c; j.p.ou = fiche.d ? 'sortie' : 'salon'; }
       if (!minuteurs.fiche || ficheNeuve && !douce) { ficheNeuve = !!douce; arme('fiche', donnerFiche, douce ? 700 : max(30, tFiche + 100 - local())); }
     }
@@ -1205,7 +1209,9 @@
       var i, j, l = local();
       if (l - tBat > 2000) { entendu = l; for (i = 1; i < J.length; i++) J[i].vu = l; }      /* c’est moi qui dormais : personne ne s’est tu */
       tBat = l; veiller(l);
-      if (hote) {
+      if (hote && lien && !lien.estOuvert()) tCoupe = l;
+      if (sourd()) { for (i = 1; i < J.length; i++) { J[i].vu = l; if (!J[i].p.la) J[i].absent = l; } if (attendus) attendus = l; }      /* les délais des autres ne courent pas pendant que je suis coupé */
+      else if (hote) {
         for (i = J.length - 1; i > 0; i--) {
           j = J[i]; if (!j.pair && l - j.absent > ABSENT[j.p.ou]) retirer(j);
           else if (j.pair && j.p.la && l - j.vu > VEILLE) { j.p.la = false; j.absent = l; change(); dit('joueurs', j.id); }      /* relié, mais muet : son téléphone dort. Sa place l’attend, la zone et la grille ne l’attendent pas sans fin */

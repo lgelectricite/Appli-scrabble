@@ -47,7 +47,7 @@ function regles() {
     R.deux = joue([[0, 'Saut de 6 m', 'or'], [0.3, 'Dévers de 31°', 'or']], 7);
     R.grave = joue([[0, 'Dévers de 31°', 'or'], [0.2, 'Le moteur a calé', 'mal'], [0.5, 'Gamme : arrêtez-vous d’abord', 'refus'], [0.8, 'Saut de 6 m', 'or'], [3.5, 'Gamme : arrêtez-vous d’abord', 'refus']], 8);
     R.attente = joue([[0, 'Le moteur a calé', 'mal'], [0.3, 'Le moteur a bu la tasse', 'mal'], [0.6, 'Saut de 6 m', 'or']], 8);
-    R.vues = joue(['Vue du pilote', 'Vue de poursuite', 'Vue de franchissement', 'Vue du pilote', 'Vue de poursuite', 'Vue de franchissement'].map((t, i) => [i * 0.25, t, 'etat']), 5);
+    R.vues = joue(['Vue du pilote', 'Vue de poursuite', 'Vue près des roues', 'Vue du pilote', 'Vue de poursuite', 'Vue près des roues'].map((t, i) => [i * 0.25, t, 'etat']), 5);
     R.obei = (() => { H.neuf(); H.toast('BLOC : seulement sous 30 km/h', 'refus'); const a = ligne(); H.obei(/BLOC/); const b = ligne(); H.toast('Le moteur a calé', 'mal'); H.obei(); return [a, b, ligne()]; })();
     R.chasse = joue([[0, 'BLOC : seulement sous 30 km/h', 'refus'], [0.3, 'Saut de 6 m', 'or'], [1.8, 'BLOC : seulement sous 30 km/h', 'refus'], [3.6, 'BLOC : seulement sous 30 km/h', 'refus'], [5.2, 'BLOC : seulement sous 30 km/h', 'refus']], 9);
     R.vue = joue([[0, 'BLOC : seulement sous 30 km/h', 'refus'], [0.4, 'Vue du pilote', 'etat'], [2, 'BLOC : seulement sous 30 km/h', 'refus'], [4.2, 'BLOC : seulement sous 30 km/h', 'refus']], 9);
@@ -190,7 +190,7 @@ async function place([textes, penche, gaucher]) {
     }
     await p.evaluate(() => GG.sim.test.camera('poursuite')); await attends(250); await remet(); await tape(bouton('camera'), 7, 45); await attends(120); g = await guet();
     q = await p.evaluate(() => ({ vue: GG.sim.test.camera(), dit: GG.sim.test.jeu().H.dit() }));
-    check('changer de vue sept fois : à la fin, le nom est celui de la vue', { poursuite: 'Vue de poursuite', pilote: 'Vue du pilote', franchir: 'Vue de franchissement' }[q.vue] === q.dit && g.vus.length === 7, Object.assign(q, g));
+    check('changer de vue sept fois : à la fin, le nom est celui de la vue', { poursuite: 'Vue de poursuite', pilote: 'Vue du pilote', franchir: 'Vue près des roues' }[q.vue] === q.dit && g.vus.length === 7, Object.assign(q, g));
 
     console.log('--- Trop vite pour bloquer ---');
     await p.evaluate(() => { const P = GG.sim.test.jeu(); GG.sim.test.camera('poursuite'); P.C.passer('4rm'); const f = GG.sim.quadPhysique.replacer, v = P.moi.v; f(v, { x: v.x, z: v.z, cap: v.cap, vitesse: 10.5 }); GG.sim.test.commander(() => ({ direction: 0, gaz: 0.9, freins: 0 })); });
@@ -225,7 +225,7 @@ async function place([textes, penche, gaucher]) {
   check('deux nouvelles de suite : chacune a le temps d’être lue', /^0 Saut/.test(r.deux[0]) && /^1\.[1-3] Dévers/.test(r.deux[1]) && /—/.test(r.deux[2]), r.deux);
   check('une mauvaise nouvelle passe tout de suite, un refus ne la chasse pas, la suivante attend son tour', /^0\.2 Le moteur/.test(r.grave[1]) && /^2\.[2-4] Saut/.test(r.grave[2]) && r.grave.filter(t => /Gamme/.test(t)).length === 1, r.grave);
   check('dans la file, la mauvaise nouvelle garde sa place', /calé/.test(r.attente[0]) && /tasse/.test(r.attente[1]) && !r.attente.some(t => /Saut/.test(t)), r.attente);
-  check('les vues : le dernier nom, toujours', r.vues.filter(t => !/—/.test(t)).length === 6 && /franchissement/.test(r.vues[5]), r.vues);
+  check('les vues : le dernier nom, toujours', r.vues.filter(t => !/—/.test(t)).length === 6 && /près des roues/.test(r.vues[5]), r.vues);
   check('la commande obéit : son refus s’efface, une mauvaise nouvelle reste', r.obei[0] && !r.obei[1] && /calé/.test(r.obei[2]), r.obei);
   check('une réponse chassée avant d’avoir été lue revient au prochain appui, une fois', r.chasse.filter(t => /BLOC/.test(t)).length === 2 && /^1\.8 BLOC/.test(r.chasse[2]), r.chasse);
   check('… chassée par le nom d’une vue : pareil', r.vue.filter(t => /BLOC/.test(t)).length === 2 && /^2 BLOC/.test(r.vue[2]), r.vue);

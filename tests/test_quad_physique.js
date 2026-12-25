@@ -574,6 +574,15 @@ partie('pente', function () {
     var raide = jouer(id, terrain(N.calcaire, montee(37)), { x: 0, z: 0 }, 'assiste', function (j) { j.mode = 'bloque'; j.blocageAr = true; j.gamme = 'L'; j.gaz = 1; }, 7);
     check(id + ' : gaz à fond dans une roche à 37°, assisté, il reste sur ses roues', raide.v.retourne === 0 && raide.v.tangage < 75 && raide.l.indexOf('ejecte') < 0, 'arrivé à ' + f(-raide.v.z) + ' m');
   });
+  /* guidon à fond, au pas, dans une côte : assisté, il braque encore. La pente ne prend au guidon que ce qu’elle prend aux pneus, sinon les épingles des pistes ne passent plus */
+  ['sanglier', 'grillon'].forEach(function (id) {
+    var l = [0, 20].map(function (p) {
+      var v = QP.creer(id, terrain(N.gravier, montee(p)), { x: 0, z: 0, vitesse: 2.8 }), j = ordres({ mode: quatre(id) ? '4rm' : '2rm' }), o = null, i, a, x0 = 0, z0 = 0;
+      for (i = 0; i < 600 && cap(v) < 90; i++) { if (i < 30) { x0 = v.x; z0 = v.z; } else j.direction = 1; a = Math.sqrt(v.v.x * v.v.x + v.v.z * v.v.z); j.gaz = borne(0.15 + 0.02 * Math.max(0, v.tangage) + (2.8 - a) * 0.6, 0, 1); o = QP.aider(v, j, { niveau: 'assiste' }, DT, o); QP.pas(v, o, DT); }
+      return cap(v) < 90 || v.pilote.ejecte ? 99 : Math.sqrt((v.x - x0) * (v.x - x0) + (v.z - z0) * (v.z - z0));
+    });
+    check(id + ' : assisté, guidon à fond dans une côte de 20°, il tourne presque aussi court qu’à plat', l[0] < 4.5 && l[1] < 7.5, 'un quart de tour en ' + f(l[1]) + ' m ; à plat ' + f(l[0]));
+  });
   /* marche arrière au frein */
   ['assiste', 'normal', 'realiste'].forEach(function (niveau) {
     var tAr = null, tAv = null, r = jouer('sanglier', terrain(N.terre), { x: 0, z: 0 }, niveau, function (j, t) { j.gaz = t < 1.5 ? 0.6 : t > 7 ? 0.6 : 0; j.freins = t > 1.5 && t < 3.5 ? 0.8 : t > 3.8 && t < 7 ? 0.6 : 0; }, 10, function (v, t, o) { if (o.arriere && tAr === null) tAr = t; if (t > 7 && v.vitesse > 0.4 && tAv === null) tAv = t; });
@@ -836,6 +845,26 @@ function conduire(S, id, D, graine, duree, pouce) {
   }
   r.dehors /= i; r.va *= 3600 / i; r.trop /= i; r.t = i / 60; r.ms = us / i / 1000; r.chute = r.l.indexOf('ejecte') >= 0 || r.l.indexOf('retourne') >= 0; return r;
 }
+/*
+ * Un virage d’une vraie piste, de quarante mètres avant à trente-six mètres après, le pouce enfoncé d’un bout à l’autre. s : où il commence, compté dans le sens où l’on roule. On suit le débutant le long de
+ * SA piste (pistePres prendrait le lacet d’à côté). Rend le plus grand écart à l’axe, dès douze mètres avant
+ */
+function epingle(S, nom, s, rebours, id) {
+  var q = 0, L, P = {}, D, v, K, j = ordres({ mode: quatre(id) ? '4rm' : '2rm' }), o = null, file = [], ici = s - 40, i, k, a, b, c, e, g = 7, bruit = 0, r = { ecart: 0, ok: false };
+  while (S.pistes[q].nom !== nom || S.pistes[q].longueur < s + 40) q++; L = S.pistes[q].longueur;
+  function en(d) { var w = S.surPiste(q, rebours ? L - d : d, P); return { x: w.x, z: w.z, cap: rebours ? w.cap + 180 : w.cap }; }
+  D = en(ici); S.fenetre.suivre(D.x, D.z, 1e9); v = QP.creer(id, S, { x: D.x, z: D.z, cap: D.cap }); K = v._s.K;
+  for (i = 0; i < 1800 && ici < s + 36 && !v.pilote.ejecte && v.retourne < 0.8; i++) {
+    S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z);
+    for (k = 0; k < 6; k++) { a = en(ici); e = (v.x - a.x) * Math.sin(a.cap * RAD) - (v.z - a.z) * Math.cos(a.cap * RAD); if (e < 0.15) break; ici += Math.min(e, 1); }
+    if (ici > s - 12) r.ecart = Math.max(r.ecart, Math.abs((v.x - a.x) * Math.cos(a.cap * RAD) + (v.z - a.z) * Math.sin(a.cap * RAD)));
+    k = Math.max(3.5, v.vitesse * 0.9); b = en(ici + k); e = ((Math.atan2(b.x - v.x, v.z - b.z) / RAD - v.cap) % 360 + 540) % 360 - 180; c = Math.min(K.braquage, Math.atan(K.L * 4.2 / (v.vitesse * v.vitesse + 0.8)) + 3 * RAD * Math.min(1, v.vitesse / 6));
+    g = g * 16807 % 2147483647; bruit += (g / 2147483647 - 0.5) * 0.1 - bruit * 0.06; file.push(borne(borne((e < 0 ? -1 : 1) * Math.pow(Math.abs(e) * RAD * 2.4 * K.L / k / c, 0.8), -1, 1) + bruit, -1, 1));
+    if (file.length > 15) { j.direction = file.shift(); j.gaz = 1; }
+    o = QP.aider(v, j, { niveau: 'assiste' }, DT, o); QP.pas(v, o, DT);
+  }
+  r.ok = ici >= s + 36; return r;
+}
 partie('piste', function () {
   /* à flanc de coteau : des virages de 40 à 9 m de rayon, les uns relevés, les autres qui penchent vers l’extérieur ; puis plus rien */
   function flanc(x, z) { return 0.16 * x + 0.05 * Math.sin(1.9 * z) * Math.sin(1.7 * x); }
@@ -958,8 +987,17 @@ function carte() {
     });
     check('le pouce enfoncé, jamais relevé : il ne tombe pas et ne quitte pas la piste', pouce.every(function (r) { return r.ok && !r.chute && r.loin < 1.2; }), pouce.map(function (r) { return r.id + ' ' + f(r.dist, 0) + ' m, au plus ' + f(Math.max(0, r.loin)) + ' m du bord'; }).join(' ; '));
     ms.sort(function (a, b) { return a - b; }); check('sur une vraie carte aussi, une image coûte peu de calcul', ms[0] < 3, f(ms[0], 2) + ' à ' + f(ms[ms.length - 1], 2) + ' ms' + lent(ms[0], 0.6));
+    epingles(sol, 'Chemin de Maure Vieil', 157, false, 3, ['sanglier', 'grillon', 'sauterelle']);
+    return QS.decoder({ relief: tampon('barnabe-relief.bin'), sol: tampon('barnabe-sol.bin'), fin: fs.existsSync(path.join(R, 'barnabe-fin.bin')) ? tampon('barnabe-fin.bin') : undefined, id: 'barnabe' }, {});
+  }).then(function (c) {
+    sol = QS.creer(c, { graine: 1, humidite: 0.2, detail: true }); epingles(sol, 'Montée de l’Adrech', 331, false, 1.5, ['sanglier', 'grillon']); epingles(sol, 'Montée de l’Adrech', 423, true, 3, ['sanglier', 'grillon']);
     console.log('  (' + (calcul() - debut).toFixed(1) + ' s de calcul)');
   });
+  /* de vraies épingles en pente, là où l’aide laissait les quads tout droit. vise : tant de mètres de l’axe au plus, en moyenne, car le débutant tremble */
+  function epingles(sol, nom, s, rebours, vise, ids) {
+    var l = ids.map(function (id) { return epingle(sol, nom, s, rebours, id); }), m = l.reduce(function (a, r) { return a + r.ecart; }, 0) / l.length;
+    check(nom + (rebours ? ', en descendant' : '') + ' : une épingle en pente, le pouce enfoncé, les quads la prennent', m < vise, ids.map(function (id, i) { return id + ' à ' + f(l[i].ecart) + ' m de l’axe' + (l[i].ok ? '' : ', arrêté'); }).join(' ; '));
+  }
 }
 
 function fin() {
