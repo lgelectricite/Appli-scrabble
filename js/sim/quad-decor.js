@@ -1844,6 +1844,7 @@
       rtTeinte = cible2(c, c, THREE.RGBAFormat, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); rtTeinte.texture.anisotropy = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
       ma = matP(CLARTE_F, { uImg: { value: t }, uTaille: { value: new V2(l, l) } }); passe(ma, rtPhoto); ma.dispose();
       ma = matP(TEINTE_F, { uImg: { value: t }, uArb: { value: a }, uTaille: { value: new V2(c, c) }, uCote: { value: COTE }, uRel: U.uRel, uRelU: U.uRelU }); passe(ma, rtTeinte); ma.dispose();
+      if (sim.quadMaisons && sim.quadMaisons.pied && (carte.lesMurs || []).length) { ma = sim.quadMaisons.pied(THREE, COTE, X0, Z0, carte.lesMurs, S.base); passe(ma, rtTeinte, 0, [false, false, true, false], ma.userData.maille); ma.userData.maille.dispose(); ma.dispose(); }      // le ciel que les murs cachent au sol
       t.dispose(); a.dispose(); U.uPhoto.value = rtPhoto.texture; U.uTeinte.value = rtTeinte.texture;
       poste('photo : clarté et soleil', l * l * 2 * 1.3333); poste('photo : teinte, ciel, bois', c * c * 4 * 1.3333);
       solSousLesBois(img); teinterPistes(img); fermer(img);
@@ -1895,7 +1896,7 @@
     /* ================================================================ le soleil : balayage des ombres, puis éclairement du lointain */
     var bal, texBal, vise = new V3(9, 9, 9), fait = new V3(9, 9, 9), bande = -1, jourSale = false;
     function creerSoleil() {
-      bal = Balayage(NB, COTE / NB, hautB, unite, boisB);
+      var Q3 = sim.quadMaisons; bal = Balayage(NB, COTE / NB, hautB, unite, Q3 && Q3.inscrire ? Q3.inscrire(boisB, NB, COTE, X0, Z0, carte.lesMurs || [], S.base, 0.106) : boisB);      // les maisons portent ombre au loin, comme les bois
       texBal = texture(bal.sortie, NB, NB, THREE.RGBAFormat, THREE.UnsignedByteType, null, true); renderer.initTexture(texBal); U.uBal.value = texBal; poste('ombres du relief et des bois', NB * NB * 4);
       matJour = garder(matP(JOUR_F, { uRel: U.uRel, uRelU: U.uRelU, uTaille: { value: new V2(rtPhoto.width, rtPhoto.width) }, uCote: { value: COTE }, uTeinte: U.uTeinte, uBal: U.uBal, uLumDir: { value: fait }, uModele: m.uniformes.uModele, uModeleQ: U.uModeleQ }));
     }
@@ -2483,8 +2484,8 @@
       return R;
     }
     /* pour le décor : la zone entière, les photos d’origine (il y lit la nuance de ses arbres), et les bois de la carte */
-    var boises = null;
-    function donneesDecor() { var d = o.donnees, r = copie(d); r.monde = copie(d.monde); r.monde.aero = {}; r.vegetation = boises; r.batiments = batimentsDe(d); return r; }
+    var boises = null, lesBatis = null;
+    function donneesDecor() { var d = o.donnees, r = copie(d); r.monde = copie(d.monde); r.monde.aero = {}; r.vegetation = boises; r.batiments = lesBatis = batimentsDe(d); return r; }
     /* le monde vu par le décor : au pied d’un arbre à trois cents mètres, le relief laser suffit (vingt fois plus vite lu que le sol détaillé) */
     function mondeDecor() { var r = Object.create(m); r.hauteur = terreA; return r; }
     /*
@@ -2522,7 +2523,7 @@
       'vec3 murs(vec2 p, vec2 f) {', 'vec4 qW;\nvec3 murs(vec2 p, vec2 f) {\n  qW = vec4(0.);',
       'float cy = creneau(y - yb, hl, fy);', 'float cy = creneau(y - yb, hl, fy); qW = vec4(wl * bx, hl * he, (fract(x) - .5) * bx, (fract(y) - yb) * he);',
       'fen *= (1. - aveugle) * (1. - dansToit); vol *= (1. - aveugle) * (1. - dansToit);', ['fen *= (1. - aveugle) * (1. - dansToit); vol *= (1. - aveugle) * (1. - dansToit);',
-        '  float qG = max(f.x, f.y), qP = st < 1.6 ? 1. - smoothstep(.07, .22, qG) : 0.;',
+        '  float qG = max(f.x, f.y), qP = st < 1.6 ? 1. - smoothstep(.07, .22, min(f.x, f.y)) : 0.;',
         '  if (qP > 0.) {',
         '    float sb = .45 + .35 * fract(gr * 4.9), gn = dBruit(p * 11. + gr) * .6 + dBruit(p * 27.) * .4;',
         '    c *= mix(1., .90 + .20 * gn, qP * (1. - smoothstep(.02, .10, qG))); c *= mix(1., .85 + .30 * dBruit(p * vec2(1.7, .45) + gr * 1.3), qP * .8);',
@@ -2547,7 +2548,7 @@
     ];
     function maisons() {
       var i, c = gDecor ? gDecor.children : jetables;
-      for (i = 0; i < c.length; i++) if (c[i].name === 'bati' && c[i].material && !c[i].material.userData.quadMaison) batir(c[i].material);
+      for (i = 0; i < c.length; i++) if (c[i].name === 'bati' && c[i].material) { if (!c[i].material.userData.quadMaison) batir(c[i].material); if (D.maisons) D.maisons.cacher(c[i]); }
     }
     /* une ville entre d’un coup dans le champ : le décor commun mettrait une seconde à trier ses maisons, avec cent mille triangles de trop en attendant. On raccourcit sa portée dans l’image même : elle paraît telle qu’elle restera */
     function villes(camera) {
@@ -2790,7 +2791,7 @@
       r = blocs(2, tout); rayonF = tout || r < rayonF ? r : Math.min(r, rayonF + dt * 24); U.uFenR.value.set(bx, bz, rayonF * 0.70, rayonF);
       if (allege !== visee) { allege = tout ? visee : Math.max(visee, allege - dt * 0.12); U.uReglage.value.x = detail * allege * allege; }
       borner(dt, camera, tout); finesse = U.uCarre.value.w = Q.maille * allege * (photo ? 0.86 : 1) * (1 - (Q.recul || 0.25) * gene);      // la photo fine porte ses propres pentes : un quart de mailles en moins
-      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); villes(camera); if (ciel) ciel.maj(dt, camera, sujet || sj); else retoucherCiel(); planter(); maisons(); masquer(tout); lointain(ax + X0, az + Z0); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
+      m.gabarit(9); so = maintenant(); m.maj(dt, camera, sj); villes(camera); if (ciel) ciel.maj(dt, camera, sujet || sj); else retoucherCiel(); planter(); maisons(); if (D.maisons) D.maisons.maj(camera, sj.x, by, sj.z, tout); masquer(tout); lointain(ax + X0, az + Z0); U.uCouv.value.z = montee; plantDe.x = D.nature ? U.uCouv.value.x : 60; plantDe.y = D.nature ? U.uCouv.value.y : 100; msMonde += (maintenant() - so - msMonde) * 0.05;
       renderer.toneMappingExposure = regard(dt, camera, renderer.toneMappingExposure, tout);
       majSoleil(1.2, tout); ombresProches(camera, tout);
       /* cartes d’ombres vues de la caméra */
@@ -2904,11 +2905,12 @@
       if (mort) return; mort = true; if (DQ) { DQ.batiMax = MAISONS0; DQ.bati = PORTEE0; } if (monOeil && scene.onAfterRender === compter) scene.onAfterRender = apres; if (monOeil && scene.onBeforeRender === noter) scene.onBeforeRender = avantR; monOeil = null; if (dire && root.console.warn === taire) root.console.warn = dire; if (ciel) try { ciel.detruire(); } catch (e) { /* rien */ } tons(false);
       if (E && E.detruire) try { E.detruire(); } catch (e) { /* rien */ }
       if (D.ponts && D.ponts.detruire) try { D.ponts.detruire(); } catch (e) { /* rien */ }
+      if (D.maisons) try { D.maisons.detruire(); } catch (e) { /* rien */ }
       if (maille) scene.remove(maille); if (photo) photo.detruire(); photo = null;
       if (m) try { m.detruire(); } catch (e) { /* rien */ }
       if (W) W.detruire();
       jetables.forEach(function (x) { if (x.depthTexture) x.depthTexture.dispose(); x.dispose(); }); jetables.length = 0; fixes.length = suites.length = nSuites = 0;
-      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gNu = gDecor = null; masques.length = engins.length = 0; D.nature = null;
+      carte = hautB = boisB = bal = horizon = D.horizon = gKm = gNu = gDecor = lesBatis = D.maisons = null; masques.length = engins.length = 0; D.nature = null;
     };
 
     /* ================================================================ fabrication, dans l’ordre */
@@ -2961,6 +2963,9 @@
     }).then(function () {                                                                        // les ponts de la rivière, sur les cartes qui en ont
       var P = sim.quadPonts; if (mort || !P || !P.creer || !((carte.meta || {}).ponts || []).length) return null;
       return Promise.resolve(P.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, carte: carte, habiller: D.habiller, qualite: nomQ })).then(function (p) { D.ponts = p; if (mort && p && p.detruire) p.detruire(); }, function (e) { if (root.console) root.console.warn('quad-decor : ponts indisponibles', e); });
+    }).then(function () {                                                                        // les maisons du bord des pistes, en volume (quad-maisons.js)
+      var P = sim.quadMaisons; if (mort || !P || !P.creer || !(carte.lesMurs || []).length) return null; progres(0.9, 'Les maisons…');
+      return P.creer({ THREE: THREE, renderer: renderer, scene: scene, monde: m, sol: S, carte: carte, habiller: D.habiller, qualite: nomQ, paquets: paquets, demi: Q.demi, aniso: Q.aniso, toits: lesBatis ? P.toitsDe(lesBatis, o.donnees.monde.zone) : null }).then(function (p) { if (mort) { p.detruire(); return; } D.maisons = p; poste('maisons', p.stats().octets + (p.stats().textures || 0)); maisons(); }, function (e) { if (root.console && !mort) root.console.warn('quad-decor : maisons indisponibles', e); });
     }).then(function () { verifie(); progres(0.92, 'Le sol sous les roues…'); return D.preparer((o.depart || {}).x || X0 + COTE / 2, (o.depart || {}).z || Z0 + COTE / 2); }).then(function () { progres(1, 'Prêt'); return D; })['catch'](function (e) { D.detruire(); throw e; });
   }
 

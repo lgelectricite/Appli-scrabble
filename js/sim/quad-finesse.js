@@ -75,7 +75,7 @@
   function prochain(t, deja) {
     var l = QC._liste(t, null, null, true).filter(function (f) { return QC._fine(f.chemin) && !deja[f.url] && !file.absents[f.url]; }), P = F.vue, ordre = file.voulues.map(function (c) { return 'carte:' + c; }), i, x;
     function un(q) { return l.filter(function (f) { return QC._famille(f.chemin) === q; })[0]; }
-    if ((x = un(ordre[0]) || un(''))) return x;
+    if ((x = un(ordre[0]) || l.filter(function (f) { return f.chemin === 'matieres/maisons-hd.bin'; })[0] || un(''))) return x;      /* les murs et les toits d’abord : deux mégaoctets, et tout un hameau y gagne */
     for (i = 0; i < QC.VEHICULES.length; i++) if (P.machines[QC.VEHICULES[i]].base && (x = un('machine:' + QC.VEHICULES[i]))) return x;
     for (i = 1; i < ordre.length; i++) if ((x = un(ordre[i]))) return x;
     return null;
