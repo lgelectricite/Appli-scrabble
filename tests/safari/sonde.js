@@ -18,4 +18,5 @@ const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAP
     console.log('mémoire', JSON.stringify(P.memoire()));
     await W.image(path.join(C, 'accueil-' + W.sur + '.png'));
   } finally { await W.fermer(); console.log(W.dit.join('').slice(0, 2000)); }
+  process.exit(0);          /* le serveur de l’essai tourne à côté : sans cela, il tiendrait la machine une heure */
 })().catch(e => { console.log('ÉCHEC', e.stack); process.exit(1); });

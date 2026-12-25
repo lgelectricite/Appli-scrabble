@@ -52,7 +52,7 @@ jobs:
     needs: liste
     if: needs.liste.outputs.essais != '[]'
     runs-on: ${{ needs.liste.outputs.machine }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 2
