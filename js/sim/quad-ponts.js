@@ -313,13 +313,16 @@
   }
 
   /* ================================================================== 4. les nuanceurs : la matière, dans un matériau du moteur que le décor habille */
-  var SOMMET_T = ['attribute vec2 aU;', 'attribute vec4 aM;', 'varying vec2 vPu;', 'varying vec4 vPm;', 'varying vec3 vPn;', 'uniform vec4 uPontA;', 'uniform vec4 uPontD;', 'uniform vec3 uLumDir;', 'uniform float uPontC2;', '#ifdef MIROIR', 'attribute float aR;', 'varying vec3 vPr;', '#endif'].join('\n');
+  var SOMMET_T = ['attribute vec2 aU;', 'attribute vec4 aM;', 'varying vec2 vPu;', 'varying vec4 vPm;', 'varying vec3 vPn;', 'uniform vec4 uPontA;', 'uniform vec4 uPontD;', 'uniform vec3 uLumDir;', 'uniform float uPontC2;', '#ifdef MIROIR', 'attribute float aR;', 'varying vec3 vPr;', '#endif', '#ifdef Q_FINE', 'uniform mat4 uFineM;', 'varying vec3 vFine;', '#endif'].join('\n');
   /* loin de la carte d’ombres proche, le tablier s’ombre lui-même : le rayon vers le soleil traverse-t-il la dalle ? */
   var SOMMET_F = [
     '{ vJour.y = vPm.y; float lo = dot( position.xz, uPontA.xy ), la = dot( position.xz, uPontA.zw ), dh = uPontD.z + lo * uPontD.w - 0.22 - position.y; vec2 k = vec2( dot( uLumDir.xz, uPontA.xy ), dot( uLumDir.xz, uPontA.zw ) ) / max( uLumDir.y, 0.03 );',
     '  vec3 pg = vBrumeRel + uOeil; float nu = mOmbreNuages( vec3( pg.x + uCarre.x, pg.y, pg.z + uCarre.y ) ); vPm.w *= max( uLumDir.y, 0.0 ) * nu * textureLod( uBal, ( pg.xz + normal.xz * 9.0 ) * uRelU.w, 0.0 ).r;',
     '#ifdef MIROIR',
     '  vPr = vec3( vec2( lo, la ) + k * ( position.y - uPontC2 ), aR * 0.25 * nu );',
+    '#endif',
+    '#ifdef Q_FINE',
+    '  vFine = ( uFineM * vec4( vBrumeRel, 1.0 ) ).xyz;',
     '#endif',
     '  if ( dh > 0.04 ) { vec2 q = vec2( lo, la ) + k * dh; vJour.x *= 1.0 - smoothstep( - 0.35, 0.35, min( min( q.x, uPontD.x - q.x ), uPontD.y - abs( q.y ) ) ); } }'
   ].join('\n');
@@ -331,12 +334,16 @@
     'float pHas( const in vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }',
     'vec4 pBruit( const in vec2 u ) {', '#ifdef Q_COUCHES', '  return texture2D( uBruit, u );', '#else', '  return vec4( 0.5 );', '#endif', '}',
     /* le ciel qui manque sous les machines, comme sur le sol (qMachine, dans quad-decor.js) */
-    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];',
+    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];', 'uniform vec4 uCorpsP[ 6 ];', '#ifdef Q_FINE', 'varying vec3 vFine;', '#endif',
     'float pContact( const in vec3 p ) {',
     '  float o = 1.0; for ( int k = 0; k < 6; k ++ ) { vec4 C = uCorps[ k ], D = uCorpsD[ k ]; vec2 d = p.xz - C.xz; float hc = C.y - p.y; if ( C.w < 0.5 || hc < - 0.6 || dot( d, d ) > 9.0 ) continue;',
-    '    d = abs( vec2( d.x * D.x + d.y * D.y, d.y * D.x - d.x * D.y ) ) - D.zw * 0.72; o *= 1.0 - 0.72 * ( 1.0 - smoothstep( - 0.30, 0.62, length( max( d, 0.0 ) ) + min( max( d.x, d.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); }',
+    '    float hw = max( 0.0, hc + dot( uCorpsP[ k ].xy, d ) ), e; d = abs( vec2( d.x * D.x + d.y * D.y, d.y * D.x - d.x * D.y ) );',
+    '    e = length( max( abs( d - mix( vec2( 0.79, 0.64 ), vec2( 0.83, 0.74 ), step( 0.72, D.z ) ) * D.zw ) - vec2( 0.09, 0.10 ), 0.0 ) ); o *= 1.0 - 0.85 * uCorpsP[ k ].z * exp( - e * 4.0 ) / ( 1.0 + 30.0 * hw * hw );',
+    '    d -= D.zw * 0.72; o *= 1.0 - 0.72 * ( 1.0 - smoothstep( - 0.30, 0.62, length( max( d, 0.0 ) ) + min( max( d.x, d.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); }',
     '  return o;', '}'
   ].join('\n');
+  /* l’ombre fine des machines, lue comme sur le sol : la carte garde une profondeur que la lecture du moteur ne connaît pas (voir creerOmbres, dans quad-decor.js) ; sans cela, rien n’avait d’ombre sur un pont */
+  var FINE_F = '#ifdef Q_FINE\n  if ( all( greaterThan( vFine.xy, uFineR.xy ) ) && all( lessThan( vFine.xy, uFineR.zw ) ) ) reflectedLight.directDiffuse *= qCarte( uFine, vFine, uFineP.xy, true );\n#endif\n';
   /* le soleil que la rivière renvoie sous le pont : un filet de lumière qui ondule ; les rides le serrent et le desserrent, il s’étale avec la distance */
   var MOIRE = [
     '  if ( vPr.z > 0.002 ) {',
@@ -504,7 +511,7 @@
   /* ================================================================== 6. création */
   function maintenant() { return root.performance ? root.performance.now() : 0; }
   function creer(o) {
-    var THREE = o.THREE, scene = o.scene, S = o.sol, carte = o.carte || (S && S.carte) || {}, liste = (carte.meta && carte.meta.ponts) || (S && S.ponts) || [], lien = scene.userData.quad || {}, monde = o.monde || lien.monde, MQ = (monde && monde.quad) || {}, D = MQ.matieres, objets = [], mats = [], plans = [], suites = [], R = o.renderer || lien.renderer, B = { appels: 0, triangles: 0, sommets: 0, octets: 0, ms: 0 }, t0 = maintenant(), mort = false, X0 = S && S.x0 !== undefined ? S.x0 : carte.x0 || 0, Z0 = S && S.z0 !== undefined ? S.z0 : carte.z0 || 0, U = MQ.uniformes || {}, ombres = 0;
+    var THREE = o.THREE, scene = o.scene, S = o.sol, carte = o.carte || (S && S.carte) || {}, liste = (carte.meta && carte.meta.ponts) || (S && S.ponts) || [], lien = scene.userData.quad || {}, monde = o.monde || lien.monde, MQ = (monde && monde.quad) || {}, D = MQ.matieres, objets = [], mats = [], plans = [], suites = [], R = o.renderer || lien.renderer, B = { appels: 0, triangles: 0, sommets: 0, octets: 0, ms: 0 }, t0 = maintenant(), mort = false, X0 = S && S.x0 !== undefined ? S.x0 : carte.x0 || 0, Z0 = S && S.z0 !== undefined ? S.z0 : carte.z0 || 0, U = MQ.uniformes || {}, fine = !!(o.habiller && U.uFine && U.uFine.value), ombres = 0;
     function couche(n) { return D ? D.couche(n) : 0; }
     liste.forEach(function (p) {
       var P = plan(p), M = Maille(P), niveau = -1e9, lit = 1e9, t, e, C, n, k, x, z, pos, nor, aU, aM, g, mat, m, ch, om;
@@ -525,13 +532,15 @@
       mat = new THREE.MeshLambertMaterial({ color: 0xffffff }); mat.name = 'pont'; ch = [couche(11), couche(0), couche(10), couche(3)];
       if (o.habiller) mat.onBeforeCompile = function (s) {
         var k; if (D) for (k in D.uniformes) s.uniforms[k] = D.uniformes[k];
-        s.uniforms.uPontA = { value: new THREE.Vector4(P.ux, P.uz, P.nx, P.nz) }; s.uniforms.uPontD = { value: new THREE.Vector4(P.L, P.w, 0, (P.y2 - P.y1) / P.L) }; s.uniforms.uPontC = { value: new THREE.Vector4(ch[0], ch[1], ch[2], ch[3]) }; s.uniforms.uPontC2 = { value: niveau - P.y1 }; if (MQ.uniformes) { s.uniforms.uCorps = MQ.uniformes.uCorps; s.uniforms.uCorpsD = MQ.uniformes.uCorpsD; }
+        s.uniforms.uPontA = { value: new THREE.Vector4(P.ux, P.uz, P.nx, P.nz) }; s.uniforms.uPontD = { value: new THREE.Vector4(P.L, P.w, 0, (P.y2 - P.y1) / P.L) }; s.uniforms.uPontC = { value: new THREE.Vector4(ch[0], ch[1], ch[2], ch[3]) }; s.uniforms.uPontC2 = { value: niveau - P.y1 }; if (MQ.uniformes) { s.uniforms.uCorps = MQ.uniformes.uCorps; s.uniforms.uCorpsD = MQ.uniformes.uCorpsD; s.uniforms.uCorpsP = MQ.uniformes.uCorpsP; }
         if (lien.reseau) { s.uniforms.uReseau = lien.reseau; s.uniforms.uEauT = lien.temps; } s.uniforms.uPontE = { value: P.w > 6 ? new THREE.Vector4(-3.85, -7.15, -0.38, P.biais) : new THREE.Vector4(0, -P.w + 0.6, P.w - 0.6, P.biais) }; s.uniforms.uLumDir = (monde && monde.uniformes && monde.uniformes.uLumDir) || { value: new THREE.Vector3(0.4, 0.8, 0.4) }; s.uniforms.uLumCoul = (monde && monde.uniformes && monde.uniformes.uLumCoul) || { value: new THREE.Vector3() };
-        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SOMMET_T).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPu = aU; vPm = vec4( aM.x, aM.y / 255.0, aM.z / 20.0, aM.w / 255.0 ); vPn = normal;').replace('#include <fog_vertex>', '#include <fog_vertex>\n' + SOMMET_F);
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPontC2;\n' + POINT_T.replace('GMATIERE', D ? D.glsl : '')).replace('#include <map_fragment>', POINT_C).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * np ); vec3 nonPerturbedNormal = normal;')
-          .replace('#include <lights_fragment_end>', '  irradiance += uLumCoul * vec3( 0.36, 0.335, 0.285 ) * vPm.w; irradiance *= 0.35 + 0.65 * pCreux; if ( np.y > 0.7 ) irradiance *= pContact( vBrumeRel + uOeil );\n#ifdef MIROIR\n' + MOIRE + '\n#endif\n reflectedLight.directDiffuse *= mix( 0.6, 1.0, smoothstep( 0.2, 0.7, pCreux ) );\n#include <lights_fragment_end>');
+        if (fine) { s.uniforms.uFine = U.uFine; s.uniforms.uFineP = U.uFineP; s.uniforms.uFineR = U.uFineR; s.uniforms.uFineM = U.uFineM; }
+        /* celle du moteur ne sert pas ici : l’oublier rend un lecteur d’images, et dix-sept lectures par point */
+        s.vertexShader = '#undef USE_SHADOWMAP\n' + s.vertexShader.replace('#include <common>', '#include <common>\n' + SOMMET_T).replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPu = aU; vPm = vec4( aM.x, aM.y / 255.0, aM.z / 20.0, aM.w / 255.0 ); vPn = normal;').replace('#include <fog_vertex>', '#include <fog_vertex>\n' + SOMMET_F);
+        s.fragmentShader = '#undef USE_SHADOWMAP\n' + s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPontC2;\n' + POINT_T.replace('GMATIERE', D ? D.glsl : '')).replace('#include <map_fragment>', POINT_C).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * np ); vec3 nonPerturbedNormal = normal;')
+          .replace('#include <lights_fragment_end>', '  irradiance += uLumCoul * vec3( 0.36, 0.335, 0.285 ) * vPm.w; irradiance *= 0.35 + 0.65 * pCreux; if ( np.y > 0.7 ) irradiance *= pContact( vBrumeRel + uOeil );\n#ifdef MIROIR\n' + MOIRE + '\n#endif\n reflectedLight.directDiffuse *= mix( 0.6, 1.0, smoothstep( 0.2, 0.7, pCreux ) );\n' + FINE_F + '#include <lights_fragment_end>');
       };
-      if (lien.reseau) mat.defines = { MIROIR: 1 }; if (o.habiller) mat.customProgramCacheKey = function () { return 'pont|' + (D ? D.couches + (D.fines ? 'f' : '') : 0); };
+      mat.defines = {}; if (lien.reseau) mat.defines.MIROIR = 1; if (fine) mat.defines.Q_FINE = 1; if (o.habiller) mat.customProgramCacheKey = function () { return 'pont|' + (D ? D.couches + (D.fines ? 'f' : '') : 0); };
       m = new THREE.Mesh(g, o.habiller ? o.habiller(mat) : mat); m.name = 'pont'; m.position.set(P.x1, P.y1, P.z1); m.updateMatrix(); m.matrixAutoUpdate = false; m.updateMatrixWorld(true); m.userData.fixe = true; m.castShadow = false; m.receiveShadow = true; m.renderOrder = 2;
       om = { P: P, V: volumes(P, lit), base: base, lit: lit, compte: 0, vu: -1e9, quand: 0, ombre: null, touche: null, M: M, moire: g.attributes.aR || null }; om.ombre = Ombre(P, base, om.V, lit); suites.push(om); m.onBeforeRender = function (r) { if (!mort) suivre(r, om); };
       /* l’ombre portée au loin peut se voir quand le pont, lui, est juste hors champ */

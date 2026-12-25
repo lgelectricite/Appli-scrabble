@@ -108,8 +108,9 @@
     '  if ( p.x < 0.0 || p.z < 0.0 || p.x > uCarre.z || p.z > uCarre.z ) return j;',
     '  float y = p.y - qNoeud( ivec2( p.xz + 0.5 ) );',
     '  vec4 b = textureLod( uBal, p.xz * uRelU.w + uBalD.xy, 0.0 ), t = textureLod( uTeinte, p.xz * uRelU.w, 0.0 );',
-    '  float a = mix( b.a, b.b, qPres( p.xz ) ) * 64.0 - 8.0, c = t.a * 31.875;',
-    '  j.x *= smoothstep( a - 1.2, a + 1.6, y );',
+    /* on fond les deux lumières, non les deux hauteurs d’ombre : un arbre s’allumait d’un coup au milieu du passage */
+    '  vec2 a = b.ab * 64.0 - 8.0; float c = t.a * 31.875;',
+    '  j.x *= mix( smoothstep( a.x - 1.2, a.x + 1.6, y ), smoothstep( a.y - 1.2, a.y + 1.6, y ), qPres( p.xz ) );',
     '  j.y = t.b * mix( 1.0, 0.42 + 0.58 * clamp( y / max( c, 0.1 ), 0.0, 1.0 ), smoothstep( 1.5, 5.0, c ) );',
     '  return j;',
     '}'
@@ -191,9 +192,12 @@
     'float qOeil( const in vec3 e, const in float l ) {',
     '  return mix( pow( clamp( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) * uReglage.w, 0.025, 1.0 ), - uReglage.z ), 1.0, smoothstep( 250.0, 900.0, l ) );',
     '}',
-    /* le ciel du monde commun est réglé pour être vu d’avion : cinq fois plus de bleu que de rouge. Près du sol, celui d’un vrai ciel clair (deux fois), et ce que les pentes au soleil renvoient */
-    'vec3 qCiel( const in vec3 e, const in float l ) {',
-    '  return mix( mix( vec3( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) ), e, 0.5 ) * vec3( 1.26, 1.20, 1.14 ), e, smoothstep( 250.0, 900.0, l ) );',
+    /*
+     * le ciel du monde commun est réglé pour être vu d’avion : cinq fois plus de bleu que de rouge. Ici, celui d’un vrai ciel clair (deux fois), et ce que les pentes au soleil renvoient ; à toute distance, le relief du
+     * lointain compris (quad-ciel.js, SOL_F) : quand il redevenait celui du monde commun à neuf cents mètres, le pied des montagnes à l’ombre virait au bleu marine le soir
+     */
+    'vec3 qCiel( const in vec3 e ) {',
+    '  return mix( vec3( dot( e, vec3( 0.2126, 0.7152, 0.0722 ) ) ), e, 0.40 ) * vec3( 1.26, 1.20, 1.14 );',
     '}'
   ].join('\n');
   /*
@@ -267,7 +271,7 @@
     '  vec3 N = normalize( vec3( - lac * s.x, 1.0, - lac * s.y ) ); float cv = max( - dot( N, V ), 0.012 ), F = lac * ( 0.02 + 0.98 * pow( 1.0 - cv, 3.7 ) / 1.83 ), va = 0.012 * ( 1.0 - 0.5 / ( 1.0 + fu ) ), flou = 0.032 + 1.2 * sqrt( va );',
     '  float br = 0.5 + 0.24 * sin( 0.153 * g.x + 0.071 * g.y + 2.1 * sin( 0.043 * g.y - 0.031 * g.x ) ) + 0.20 * sin( 0.113 * g.y - 0.187 * g.x + 1.3 * sin( 0.057 * g.x ) );',
     '  vec3 pa = qRvb( y, vec2( clamp( 0.29 * y - 0.225, - 0.11, 0.02 ), 0.068 - 0.071 * y ) + 0.50196 ); pa *= mix( vec3( 1.0 ), vec3( 0.62, 0.585, 0.52 ), smoothstep( 0.55, 1.45, pa.r + pa.g + pa.b ) );',
-    '  vec3 E = lum * ( jo * max( uLumDir.y, 0.0 ) ) + qCiel( uCielE, l ) * ( 1.0 - 0.45 * min( h * 1.3, 1.0 ) ), R = reflect( V, N ), H = normalize( uLumDir - V ); R = normalize( vec3( R.x, abs( R.y ) + 0.05 * ( 1.0 - cv ), R.z ) ); H.y = max( H.y, 0.05 );',
+    '  vec3 E = lum * ( jo * max( uLumDir.y, 0.0 ) ) + qCiel( uCielE ) * ( 1.0 - 0.45 * min( h * 1.3, 1.0 ) ), R = reflect( V, N ), H = normalize( uLumDir - V ); R = normalize( vec3( R.x, abs( R.y ) + 0.05 * ( 1.0 - cv ), R.z ) ); H.y = max( H.y, 0.05 );',
     '  E *= mix( pow( clamp( qClarte( E ) * uReglage.w, 0.025, 1.0 ), - 0.33 ), 1.0, smoothstep( 250.0, 900.0, l ) );',
     '  vec2 dl = H.xz / H.y + lac * s; float eclat = min( ( 0.02 + 0.98 * pow( 1.0 - max( dot( H, uLumDir ), 0.0 ), 5.0 ) ) * exp( - dot( dl, dl ) / va ) / ( 12.566 * va * H.y * H.y * H.y * H.y * ( max( - V.y, 0.012 ) + 0.04 ) ), 60.0 );',
     '  float face = clamp( 0.5 - 0.5 * dot( V.xz, uLumDir.xz ) / max( length( V.xz ) * length( uLumDir.xz ), 1e-3 ), 0.0, 1.0 );',
@@ -555,7 +559,7 @@
     'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec3 uSolE;', 'uniform float uPluie;', 'uniform float uTemps;', 'uniform float uModele;',
     'uniform vec4 uReglage;',                                  // distance des matières, humidité du jour, compression de l’œil, 1 / lumière du plein jour (voir qOeil)
     /* la machine du joueur, puis les cinq autres les plus proches (on roule à six au plus) : centre depuis le coin ; 0 rien, 1 une vraie ombre, puis jusqu’à 2 la part de l’ombre calculée ; cosinus et sinus du cap, demi-largeur, demi-longueur */
-    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];',
+    'uniform vec4 uCorps[ 6 ];', 'uniform vec4 uCorpsD[ 6 ];', 'uniform vec4 uCorpsP[ 6 ];',
     'varying vec3 vRel;', 'varying vec2 vP;', 'varying vec3 vN;', 'varying vec3 vT;', 'varying vec3 vC;', 'varying vec3 vJ;', 'varying vec3 vFixe;', 'varying vec3 vFine;', 'varying vec4 vTe;', 'varying vec4 vSo;', 'varying vec3 vBal;',
     '#ifdef Q_PAROI', 'varying float vMur;', '#endif',
     'varying vec4 vOu; varying float vAu; uniform vec2 uAutre;',
@@ -661,11 +665,11 @@
     '  om = max( om, 1.0 - smoothstep( 0.66, 1.30, dot( w, w ) ) );',
     '  return large > 0.5 ? max( om, qPlein( qDebout( a - vec2( 0.0, 0.25 ), b, vec2( 0.60, 0.74 ), 0.90, 1.76 ) ) ) : om;',
     '}',
-    /* clair : ce qui reste du soleil */
-    'void qMachine( const in vec4 C, const in vec4 D, const in vec2 p, const in float y, const in vec3 L, inout float ouvert, inout float clair ) {',
-    '  vec2 d = p - C.xz; float dd = dot( d, d ), hc = C.y - y; if ( C.w < 0.5 || dd > 81.0 ) return;',
+    /* A : l’assiette de la machine (voir assiette) ; sous chaque pneu, une ombre courte et sombre, qui s’efface dès que la roue se lève ; clair : ce qui reste du soleil */
+    'void qMachine( const in vec4 C, const in vec4 D, const in vec4 A, const in vec2 p, const in float y, const in vec3 L, inout float ouvert, inout float clair ) {',
+    '  vec2 d = p - C.xz; float dd = dot( d, d ), hc = C.y - y; if ( C.w < 0.5 || dd > 81.0 ) return; float hw = max( 0.0, hc + dot( A.xy, d ) );',
     '  d = qRepere( d, D );',
-    '  if ( dd < 9.0 ) { vec2 l = abs( d ) - D.zw * 0.72; ouvert *= 1.0 - 0.72 * ( 1.0 - smoothstep( -0.30, 0.62, length( max( l, 0.0 ) ) + min( max( l.x, l.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); }',
+    '  if ( dd < 9.0 ) { vec2 l = abs( d ) - D.zw * 0.72; ouvert *= 1.0 - 0.72 * ( 1.0 - smoothstep( -0.30, 0.62, length( max( l, 0.0 ) ) + min( max( l.x, l.y ), 0.0 ) ) ) / ( 1.0 + 1.6 * hc * max( hc, 0.0 ) ); float e = length( max( abs( abs( d ) - mix( vec2( 0.79, 0.64 ), vec2( 0.83, 0.74 ), step( 0.72, D.z ) ) * D.zw ) - vec2( 0.09, 0.10 ), 0.0 ) ); ouvert *= 1.0 - 0.85 * A.z * exp( - e * 4.0 ) / ( 1.0 + 30.0 * hw * hw ); }',
     '  if ( C.w > 1.0 && clair > 0.0 ) { vec2 b = qRepere( L.xz, D ) / max( L.y, 0.20 ); clair *= 1.0 - ( C.w - 1.0 ) * qSilhouette( d + b * max( hc, -0.8 ), b, D.zw ); }',
     '}',
     G_EAU_DEHORS,
@@ -793,13 +797,13 @@
     '    }',
     /* le bord de la piste se lit sur son tracé, le même de près et de loin : dans la fenêtre fine, le tracé ne déplace que des sols meubles, la roche et les pierres restent où la physique les a mises ; ce que la piste ne couvre plus se lit un demi-mètre au-dehors */
     '    if ( P.d < 0.9 && P.c != Q_GOUDRON ) {',
-    '      float ff = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), h = smoothstep( - 0.30 - ff, 0.30 + ff, de - ( br.z - 0.5 ) * 0.40 - ( br.y - 0.5 ) * 0.30 ); bool mien = ! fin;',
+    '      float ff = abs( dot( P.n, dx ) ) + abs( dot( P.n, dy ) ), h = smoothstep( - 0.30 - ff, 0.30 + ff, de - ( br.z - 0.5 ) * 0.40 - ( br.y - 0.5 ) * 0.30 ), fuit = smoothstep( 0.55, 0.90, P.d + 0.4 * br.y ); h = max( h, fuit ); vert *= 1.0 - fuit; bool mien = ! fin;',
     '      if ( fin && max( uMatR[ a ].y, uMatR[ b ].y * step( 0.02, t ) ) < 0.5 && ( P.d - bx > - 0.25 || a == P.c && h > 0.0 ) ) {',
-    '        mien = true; if ( a == P.c && h > 0.0 ) { if ( t > 0.1 ) a = b; else { ivec2 q = ivec2( floor( ( p + P.n * ( bx + 0.55 - P.d ) ) * 8.0 + 0.5 ) ) & 511; vec4 v = texelFetch( uFenL, q, 0 ); int k = int( v.b * 255.0 + 0.5 ); a = v.a > 0.5 ? k >> 4 : k & 15; } if ( uMatR[ a ].y > 0.5 ) { a = P.c; mien = false; } }',
-    '        t = 0.0; b = a;',
+    '        mien = true; if ( a == P.c && h > 0.0 ) { ivec2 q = ivec2( floor( ( p + P.n * max( 0.0, bx + 0.55 - P.d ) ) * 8.0 + ( br.xy - 0.5 ) * 0.9 + 0.5 ) ) & 511; vec4 v = texelFetch( uFenL, q, 0 ); int k = int( v.b * 255.0 + 0.5 ); a = k & 15; b = k >> 4; t = v.a; if ( t > 0.5 ) { a = b; b = k & 15; t = 1.0 - t; } if ( uMatR[ a ].y > 0.5 ) { a = P.c; mien = false; t = 0.0; } }',
+    '        if ( a == b || uMatR[ b ].y > 0.5 ) { t = 0.0; b = a; }',
     '      }',
     '      if ( mien && h < 1.0 ) {',
-    '        if ( h < 0.5 ) { b = a; a = P.c; t = h; if ( ! fin && br.x > 1.0 - nue ) { b = a; a = Q_ROCHE; t = 0.5 - 0.5 * smoothstep( 0.0, 0.04, br.x - 1.0 + nue ); } } else { b = P.c; t = 1.0 - h; } large = 0.22;',
+    '        float s = ( a == P.c ? t : b == P.c ? 1.0 - t : 1.0 ) * h; int o = a == P.c ? b : a; if ( s < 0.5 ) { b = o; a = P.c; t = s; if ( ! fin && br.x > 1.0 - nue ) { b = a; a = Q_ROCHE; t = 0.5 - 0.5 * smoothstep( 0.0, 0.04, br.x - 1.0 + nue ); } } else { a = o; b = P.c; t = 1.0 - s; } large = 0.22;',
     '      }',
     '    }',
     '    if ( kt > 0.0 ) {',
@@ -844,7 +848,7 @@
     /* ---- sol ou paroi : la matière se pose à plat, ou contre le mur ---- */
     /* au sommet et au pied d’un talus, les facettes de la maille sont plus raides que la pente lue au point : posée à plat, la matière s’y étirerait en stries. C’est la plus raide des deux qui choisit la pose */
     '    vec2 u, ux, uy; fa *= sign( fa.y ) / max( length( fa ), 1e-12 );',
-    '    float pl = min( N.y, fa.y ) + ( br.z - 0.5 ) * 0.16 - 0.72, co = abs( N.x + fa.x ) - abs( N.z + fa.z ) + ( br.y - 0.5 ) * 0.12, kb = 0.0; int autre = 0;',
+    '    float nf = N.y, pl = min( nf, fa.y ) + ( br.z - 0.5 ) * 0.16 - 0.72, co = abs( N.x + fa.x ) - abs( N.z + fa.z ) + ( br.y - 0.5 ) * 0.12, kb = 0.0; int autre = 0;',
     '    mur = pl > 0.0 ? 0 : co > 0.0 ? 1 : 2; qPose( mur, p, vRel.y + uOeil.y, dx, dy, dh, u, ux, uy );',
     /* aux environs du seuil, on lit aussi l’autre pose : le dessin passe de l’une à l’autre au lieu de casser net */
     '#ifndef Q_ECO',
@@ -917,6 +921,11 @@
     '    }',
     '#else',
     '    moy.rgb = mix( moy.rgb, Q_TEINTEP, pr );',
+    '#endif',
+    /* un talus de pierres meubles vu de loin : la même matière, six fois plus grande, y met des blocs et des cassures ; sans elle, il ne reste que la photo prise d’en haut, une toile brossée */
+    '#ifndef Q_ECO',
+    '    float rv = mi * ( 1.0 - ro ) * ( 1.0 - kv ) * ( 1.0 - smoothstep( 0.88, 0.96, Ng.y ) ) * mix( 0.45, 1.0, smoothstep( 10.0, 40.0, dist ) );',
+    '    if ( rv > 0.02 ) { qDev = vec2( 0.0 ); QMatiere mg; qMatiere( a, u * 0.16 + 3.7, ux * 0.16, uy * 0.16, br.w, 0.0, mg ); m.c *= mix( vec3( 1.0 ), mg.c, rv ); m.a *= mix( 1.0, mg.a, rv ); pn += qPente( mur, mg.s, N.y ) * ( 1.3 * rv ); }',
     '#endif',
     /* ---- la teinte : la photo, ou ce qu’elle montre des clairières voisines quand un arbre la cache ---- */
     '    float kp = smoothstep( 12.0, 120.0, dist ) * ( 1.0 - 0.85 * pr ); vec3 tein = base; foi *= 1.0 - 0.7 * pr;',
@@ -1000,11 +1009,11 @@
     '    cvt = min( cvt, 1.0 ) * ( 1.0 - 0.55 * bois ); al *= mix( vec3( 1.0 ), vec3( 0.56, 0.58, 0.51 ), cvt ); ouvert *= 1.0 - 0.25 * cvt;',
     '    pn.xz *= pli; N = normalize( N + pn * pres );',
     '    rug = mix( rug, m.r, pres ); creux = mix( 1.0, 1.0 - mix( 0.42, 0.70, mi ) * ( 1.0 - m.a ), pres );',
-    /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé ---- */
+    /* ---- sol gorgé d’eau : il fonce, il brille à peine ; l’eau libre ne tient que dans les creux (ornières, cuvettes), d’autant plus haut que le sol est trempé, et s’arrête avant leurs flancs (nf : la pente fine, avant le grain) : coupée net par les facettes, elle avait des bords de papier découpé dans une ornière fraîche ---- */
     '    float cv = ( fl.y - 0.5 ) * 2.0 * smoothstep( 0.45, 0.80, Ng.y ) + 0.62 * mare, tr = max( eau.x, uReglage.y );',
     '    mouille = clamp( tr * ( 1.0 + ( 0.5 - m.h ) * 0.35 + cv * 0.55 ), 0.0, 1.0 );',
     '    mouille = min( 1.0, mouille + 0.35 * tr * min( poli, 1.0 ) );',        /* tassées, les bandes d’une piste ne boivent plus : un film d’eau y reste */
-    '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.955, 0.985, Ng.y );',
+    '    if ( mur == 0 ) flaque = ( 1.0 - smoothstep( - 0.06, 0.01, vBal.z ) ) * smoothstep( 0.24, 0.36, cv + ( 0.5 - m.h ) * 0.30 + ( tr - 0.56 ) * 0.50 ) * smoothstep( 0.36, 0.56, tr ) * smoothstep( 0.895, 0.955, nf + ( 0.5 - m.h ) * 0.07 ) * mix( smoothstep( 0.955, 0.985, Ng.y ), smoothstep( 0.990, 0.998, Ng.y ), smoothstep( 0.0, 0.4, P.d ) ) * max( smoothstep( 0.62, 0.75, eau.x ), smoothstep( 0.15, 0.35, uReglage.y ) );',
     '    al *= 1.0 - 0.40 * mouille * bu;',
     '    al = mix( al, mix( al * vec3( 0.60, 0.58, 0.54 ), mix( moy.rgb, vec3( 0.215, 0.180, 0.130 ), 0.55 ) * ( 0.62 + 0.10 * br.x ), max( kv * ( 1.0 - smoothstep( 0.86, 0.98, eau.x ) ), 1.0 - uMatR[ a ].w ) ), 0.88 * flaque );',
     '    ouvert *= ( 1.0 - 0.70 * eau.y ) * mix( clamp( 1.0 - cv * 0.62, 0.42, 1.10 ), 1.0, 0.85 * flaque ); micro = fl.x; grains = mix( 0.8, moy.w, pres ) * ( 1.0 - pr );',
@@ -1036,7 +1045,7 @@
     '    float kq = uFixeR.w * uBalD.z * ( 1.0 - smoothstep( 0.78, 0.96, max( dc.x, dc.y ) / uFixeR.z ) );',
     '    float s = mix( vBal.g, vBal.r, kq ) * micro;',
     '#ifdef Q_FIXE',
-    '    if ( kq > 0.0 && s > 0.0 ) s *= mix( 1.0, qCarte( uFixe, vFixe, uFixeP.xy, dist < 9.0 ), kq );',
+    '    if ( kq > 0.0 && s > 0.0 ) s *= mix( 1.0, qCarte( uFixe, vFixe, uFixeP.xy, dist < 9.0 || dm < 0.5 && dist < 40.0 ), kq );',
     '#endif',
     '#ifdef Q_FINE',
     /* hors du rectangle où se projettent les machines, rien à lire */
@@ -1048,27 +1057,29 @@
     '  ouvert *= mix( 1.0, 0.60, bois * max( proche, pieds ) );',
     /* ---- sous les machines ---- */
     '  if ( dist < 150.0 ) {',
-    '    float clair = direct > 0.0 ? 1.0 : 0.0; for ( int k = 0; k < 6; k ++ ) qMachine( uCorps[ k ], uCorpsD[ k ], pv, vRel.y + uOeil.y, L, ouvert, clair );',
+    '    float clair = direct > 0.0 ? 1.0 : 0.0; for ( int k = 0; k < 6; k ++ ) qMachine( uCorps[ k ], uCorpsD[ k ], uCorpsP[ k ], pv, vRel.y + uOeil.y, L, ouvert, clair );',
     '    if ( direct > 0.0 ) { direct *= clair; soleil *= clair; }',
     '  }',
 
     '  al *= mix( 1.0, 0.70, uPluie * ( 1.0 - pres ) );',
-    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ), dist ) * mix( vec3( 1.0 ), vec3( 1.10, 1.04, 0.76 ), bois * max( proche, pieds ) ) * ( ouvert * creux );',
+    '  vec3 lum = uLumCoul * vJ.x, E = lum * ( direct * 1.12 ) + qCiel( mix( uSolE, uCielE, 0.5 + 0.5 * N.y ) ) * mix( vec3( 1.0 ), vec3( 1.10, 1.04, 0.76 ), bois * max( proche, pieds ) ) * ( ouvert * creux );',
     '  E *= qOeil( E, dist );',
     '  vec3 q = vRel + uOeil - uPhares.xyz; float lq = length( q );',
     '  if ( uPhares.w > 0.0 && lq < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * ( qPhares( q, lq ) * max( 0.0, dot( N, - q / lq ) * 0.8 + 0.2 * Ng.y ) );',
+    /* les phares des autres machines (uCorps 1 à 5) : une nappe sur le sol, devant elles, la nuit seulement ; les plantes n’en reçoivent rien */
+    '  if ( uPhares.w > 0.0 ) for ( int k = 1; k < 6; k ++ ) { vec4 C = uCorps[ k ]; vec2 d = pv - C.xz; if ( C.w < 0.5 || dot( d, d ) > 400.0 ) continue; vec2 l = qRepere( d, uCorpsD[ k ] ); float f = - l.y, la = l.x / ( 0.7 + 0.30 * max( f, 0.0 ) ), hy = vRel.y + uOeil.y - C.y; E += vec3( 1.0, 0.95, 0.86 ) * ( 0.10 * uPhares.w * smoothstep( 1.0, 3.5, f ) * ( 1.0 - smoothstep( 8.0, 17.0, f ) ) * exp( - 1.6 * la * la - 0.25 * hy * hy ) * max( Ng.y, 0.0 ) ); }',
     '  vec3 col = al * E * RECIPROCAL_PI;',
     /* ---- ce qui brille ---- */
     '  if ( ( mouille > 0.36 || flaque > 0.01 ) && sousEau < 0.99 && dist < 120.0 ) {',
-    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.58 * rug ) * ( 1.0 - sousEau ), r2 = mix( 0.46, 0.05, flaque );',
-    '    vec2 on = ( br.xy - 0.5 ) * 0.03 * uPluie;',
+    '    float br2 = smoothstep( 0.35, 0.95, mouille ) * ( 1.0 - 0.58 * rug ) * ( 1.0 - sousEau ), r2 = mix( 0.46, 0.028, flaque );',
+    '    vec2 on = ( br.xy - 0.5 ) * 0.03 * uPluie + ( textureGrad( uBruit, p * 1.7, dx * 1.7, dy * 1.7 ).xy - 0.5 ) * 0.06;',
     '#ifndef Q_ECO',
     '    if ( uPluie > 0.02 && flaque > 0.05 && dist < 26.0 ) on += ( qRonds( p * 3.4, uTemps ) + qRonds( p.yx * 4.7 + 7.3, uTemps * 1.13 ) + qRonds( ( p + p.yx * vec2( 1.0, - 1.0 ) ) * 4.1, uTemps * 0.91 + 0.4 ) ) * ( 0.30 * sqrt( uPluie ) * ( 1.0 - smoothstep( 10.0, 26.0, dist ) ) );',
     '#endif',
     '    vec3 Nb = normalize( mix( mix( Ng, N, 0.6 ), vec3( on.x, 1.0, on.y ), flaque ) ), H = normalize( L - V );',
     '    float nh = max( dot( Nb, H ), 0.0 ), a2 = r2 * r2 * r2 * r2, dd = nh * nh * ( a2 - 1.0 ) + 1.0, fr = 0.02 + mix( 0.42, 0.98, flaque ) * pow( 1.0 - max( dot( Nb, - V ), 0.0 ), 5.0 );',
     '    float bri = max( br2, flaque ), br3 = max( 0.0, fr * bri * mix( 0.55, 1.0, flaque ) - 0.006 ); vec3 R = reflect( V, Nb ); R.y = abs( R.y );',
-    '    col += lum * ( soleil * bri * min( a2 / ( 12.566 * dd * dd + 1e-6 ), max( 1.8 - 8.0 * flaque, mix( 0.6, 12.0, smoothstep( 0.90, 1.0, flaque ) ) ) ) * max( dot( Nb, L ), 0.0 ) * ( 0.02 + 0.98 * pow( 1.0 - max( dot( H, - V ), 0.0 ), 5.0 ) ) * 4.0 );',
+    '    col += lum * ( soleil * bri * min( a2 / ( 12.566 * dd * dd + mix( 1e-6, 1e-7, flaque ) ), max( 1.8 - 8.0 * flaque, mix( 0.6, 12.0, smoothstep( 0.90, 1.0, flaque ) ) ) ) * max( dot( Nb, L ), 0.0 ) * ( 0.02 + 0.98 * pow( 1.0 - max( dot( H, - V ), 0.0 ), 5.0 ) ) * 4.0 );',
     '#ifdef Q_ECO',
     '    vec3 re = mCielDe( normalize( R ) );',
     '#else',
@@ -1450,7 +1461,7 @@
       uOurlet: { value: null }, uPays: { value: null }, uAutre: { value: new THREE.Vector2() }, uLoin: { value: [new V4(), new V4()] }, uVers: { value: new V3(0, 1, 1) }, uBalD: { value: new V4() }, uFixeR: { value: new V4(0, 0, 1, 0) }, uCouv: { value: new V4(230, 330, 1, 0) },
       uFenH: { value: null }, uFenN: { value: null }, uFenT: { value: null }, uFenL: { value: null }, uFenR: { value: new V4(0, 0, 0, 0.001) },
       uFixe: { value: null }, uFixeP: { value: new V4(1, 0, 0, 0) }, uFixeM: { value: new M4() }, uFine: { value: null }, uFineP: { value: new V4(1, 0, 0, 0) }, uFineR: { value: new V4(2, 2, -1, -1) }, uFineM: { value: new M4() },
-      uReglage: { value: new V4(Q.detail, 0, 0.3, 0) }, uCorps: { value: six() }, uCorpsD: { value: six() },
+      uReglage: { value: new V4(Q.detail, 0, 0.3, 0) }, uCorps: { value: six() }, uCorpsD: { value: six() }, uCorpsP: { value: six() },
       uLigne: { value: [] }, uVoile: { value: 0 }, uPhares: { value: new V4() }, uPharesD: { value: new V3(0, 0, -1) }, uModeleQ: { value: 1 },
       uMatA: { value: null }, uMatB: { value: null }, uMatP: { value: [] }, uMatM: { value: [] }, uMatG: { value: [] }, uMatR: { value: [] }
     };
@@ -1939,7 +1950,7 @@
       a = 0; if (carte.eau) for (i = 0; i < carte.eau.length && !a; i++) if (carte.eau[i] > -32768) a = Math.round(Math.sqrt(carte.eau.length));
       if (a) { def.Q_EAU = 1; U.uEauN = { value: envoyer(texture(carte.eau, a, a, THREE.RedIntegerFormat, THREE.ShortType, 'R16I')) }; poste('niveau de la rivière', a * a * 2); }
       var u = uniformesDe(U_CIEL.concat(U_OMBRE, U_JOUR, ['uOurlet', 'uPays', 'uVers', 'uAutre', 'uFenH', 'uFenN', 'uFenL', 'uFenR', 'uSujet', 'uCouv', 'uFine', 'uFineP', 'uFineR', 'uFineM', 'uPhoto', 'uSolT', 'uBruit', 'uSemis', 'uNat', 'uPis', 'uPisG', 'uMatA', 'uMatB', 'uMatP', 'uMatM', 'uMatG', 'uMatR',
-        'uReglage', 'uCorps', 'uCorpsD', 'uLigne', 'uVoile', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele'], a ? ['uEauN', 'uLoin', 'uVent'] : [], photo ? Object.keys(photo.uniformes) : []));
+        'uReglage', 'uCorps', 'uCorpsD', 'uCorpsP', 'uLigne', 'uVoile', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uPluie', 'uTemps', 'uModele'], a ? ['uEauN', 'uLoin', 'uVent'] : [], photo ? Object.keys(photo.uniformes) : []));
       u.uModele = U.uModeleQ;
       a = photo && photo.glsl; b = solF(m.glsl, a);
       /* seize lecteurs d’images au plus sur un iPhone : le bruit se lit alors dans la troisième couche du semis */
@@ -2158,6 +2169,8 @@
      * Ce qui est d’un seul tenant (murs, obstacles) part avec le premier morceau ; les suites d’exemplaires (InstancedBufferGeometry : plantes et roches) se coupent où l’on veut. Un morceau tient dans ce que l’image laisse du budget :
      * on ne connaît alors que l’image d’avant, et BUDGET garde de quoi voir le champ s’ouvrir d’un coup sans passer trois cent mille. Cinq images au pire : deux à quatre mètres à pleine vitesse.
      * D’un coup la première fois, et quand on a sauté ailleurs ou à une autre heure (sous le rideau).
+     * La carte se centre devant la machine, de ce que celle-ci parcourt en quatre dixièmes de seconde (quatre mètres au plus), et se refait dès que la machine en a passé le milieu de cinq mètres. La fenêtre où elle fait foi suit la
+     * machine pas à pas (voir suivre) : une carte prend la place de l’autre sans que rien ne change à l’image. Quand la fenêtre sautait avec la carte, un bosquet entier s’allumait tous les neuf mètres.
      */
     var vides = 0, relance = 0, lampe, rtFixe, rtSuivante, mFixe = new M4(), lFixe = new V3(), lCours = new V3(), fixeSale = true, fx = 1e9, fz = 1e9, fy = 0, dr = new V3(), ha = new V3(), ce = new V3(), trans = new M4(), fixes = [], coupes = [], nFixes = 0;
     var sceneO = new THREE.Scene(), suites = [], nSuites = 0, rangS = 0, debutS = 0, enCours = false, BUDGET = 274000, OMBRE_MACHINE = 26000;
@@ -2208,22 +2221,31 @@
       d.matrixWorld.copy(ob.matrixWorld); d.visible = false; d.userData.n = s.instanceCount; d.userData.tri = (s.index || s.attributes.position).count / 3; suites[nSuites++] = d;
       ob.onAfterShadow();                                                                             // la nature n’allume ses suites que pour cette passe : les rendre éteintes, comme le ferait le moteur
     }
+    var cfx = 0, cfz = 0, pfx = 0, pfz = 0, tf = 0;          // milieu de la carte montrée ; où était la machine, et quand, à la dernière carte commencée
     function ombresProches(camera, tout) {
       if (!Q.ombre) return;
-      var k, r = U.uFixeR.value, saut = !r.w || Math.abs(bx - r.x) > 24 || Math.abs(bz - r.y) > 24 || (tout && Math.abs(fait.x - lFixe.x) + Math.abs(fait.y - lFixe.y) + Math.abs(fait.z - lFixe.z) > 0.03);
+      var k, r = U.uFixeR.value, saut = !r.w || Math.abs(bx - cfx) > 24 || Math.abs(bz - cfz) > 24 || (tout && Math.abs(fait.x - lFixe.x) + Math.abs(fait.y - lFixe.y) + Math.abs(fait.z - lFixe.z) > 0.03);
       if (enCours && saut && Math.abs(bx - fx) + Math.abs(bz - fz) > 1) enCours = false;               // on a sauté pendant qu’elle se refaisait
       if (vides && !enCours && ++relance > 20) fixeSale = true;                                        // la nature n’avait pas fini de planter : on recommence dans vingt images
-      if (!enCours) { if (!fixeSale && Math.abs(bx - fx) < 9 && Math.abs(bz - fz) < 9) return; commencer(); }
+      if (!enCours && (fixeSale || (bx - fx) * (bx - fx) + (bz - fz) * (bz - fz) > 25)) commencer(saut);
+      if (!enCours) { suivre(r); return; }
       /* déjà dépensé dans cette image : la carte propre de la machine, 21 000 en poursuite, 38 000 en vue du pilote ; il reste l’ombre de la machine au sol, 4 200 */
       k = renderer.info.autoReset ? OMBRE_MACHINE : borne(renderer.info.render.triangles + 4200, OMBRE_MACHINE, 60000);
       do morceau(camera, saut ? 1e9 : borne(BUDGET - k - picT, 6500, 30000)); while (saut && enCours);
-      if (enCours) return;
-      k = rtFixe; rtFixe = rtSuivante; rtSuivante = lampe.shadow.map = k; U.uFixe.value = rtFixe.depthTexture; mFixe.copy(lampe.shadow.matrix); lFixe.copy(lCours); r.set(fx, fz, Q.demi * Math.min(1, 0.55 + fait.y * 0.6), 1);
+      if (!enCours) { k = rtFixe; rtFixe = rtSuivante; rtSuivante = lampe.shadow.map = k; U.uFixe.value = rtFixe.depthTexture; mFixe.copy(lampe.shadow.matrix); lFixe.copy(lCours); cfx = fx; cfz = fz; }
+      suivre(r);
     }
-    function commencer() {
+    /* la fenêtre où la carte fait foi : sur la machine, et jamais hors de la carte ; k, son demi-côté, plus petit quand le soleil est bas */
+    function suivre(r) {
+      var k = Math.min(Q.demi * (0.55 + lFixe.y * 0.6), (0.93 * Q.demi - 6.5) / 0.87), d = 0.93 * Q.demi - 0.87 * k;
+      r.set(cfx + borne(bx - cfx, -d, d), cfz + borne(bz - cfz, -d, d), k, 1);
+    }
+    function commencer(saut) {
       var L = fait, k, a, b, px;
       fixeSale = false; fx = bx; fz = bz; fy = by; lCours.copy(L);
-      vides = D.nature && D.nature.ombres ? D.nature.ombres(bx + X0, bz + Z0, Q.demi) | 0 : 0; relance = 0; for (k = 0; k < suites.length; k++) suites[k].visible = false;
+      a = bx - pfx; b = bz - pfz; k = Math.sqrt(a * a + b * b); px = temps - tf; pfx = bx; pfz = bz; tf = temps;
+      if (!saut && k > 0.5 && k < 24 && px > 0) { k = Math.min(4, 0.4 * k / px) / k; fx += a * k; fz += b * k; }
+      vides = D.nature && D.nature.ombres ? D.nature.ombres(fx + X0, fz + Z0, Q.demi) | 0 : 0; relance = 0; for (k = 0; k < suites.length; k++) suites[k].visible = false;
       ce.set(fx + X0, fy, fz + Z0); ha.set(0, 1, 0); dr.crossVectors(ha, L).normalize(); ha.crossVectors(L, dr); px = 2 * Q.demi / Q.ombre;
       a = ce.dot(dr); b = ce.dot(ha); ce.addScaledVector(dr, Math.round(a / px) * px - a).addScaledVector(ha, Math.round(b / px) * px - b);
       lampe.target.position.copy(ce); lampe.position.copy(ce).addScaledVector(L, 100); lampe.target.updateMatrixWorld(); lampe.updateMatrixWorld();
@@ -2284,6 +2306,11 @@
         v = (T[g.name.slice(8)] || {}).gabarit; mesures[engins.length * 2] = v ? v.L / 2 : 0.6; mesures[engins.length * 2 + 1] = v ? v.l / 2 : 1.05; engins.push(g);
       }
     }
+    /* l’assiette de la machine n : ce dont s’élève, par mètre vers l’est et vers le sud, le plan où posent ses quatre roues ; puis 1 sur ses roues, 0 couchée ou sur le toit */
+    function assiette(n, q) {
+      var y = q ? 1 - 2 * (q.x * q.x + q.z * q.z) : 1, k = 1 / Math.max(y, 0.3);
+      if (q) U.uCorpsP.value[n].set(2 * (q.w * q.z - q.x * q.y) * k, -2 * (q.y * q.z + q.w * q.x) * k, lisse(0.35, 0.75, y), 0); else U.uCorpsP.value[n].set(0, 0, 1, 0);
+    }
     function autres(dt) {
       var C = U.uCorps.value, T = U.uCorpsD.value, n, k, j, g, q, d, pres, fx, fz, e = fine(), w;
       recenseE -= dt; if (recenseE <= 0) { recenseE = 2; recenserEngins(); }
@@ -2294,6 +2321,8 @@
         if (j < 0) { C[n].w = 0; continue; }
         pris[j] = 1; g = engins[j].position; q = engins[j].quaternion; fx = -2 * (q.x * q.z + q.w * q.y); fz = 2 * (q.x * q.x + q.y * q.y) - 1; d = Math.sqrt(fx * fx + fz * fz) || 1; w = 2;
         if (e) w = 1 + lisse(0.35, 0.42, Math.max(Math.abs(e[0] * g.x + e[4] * g.y + e[8] * g.z + e[12] - 0.5), Math.abs(e[1] * g.x + e[5] * g.y + e[9] * g.z + e[13] - 0.5)));
+        /* une machine trop loin pour projeter son ombre dans la carte (voir quad-modeles) garde celle que le sol calcule : aucun instant sans l’une ou l’autre */
+        assiette(n, q); q = engins[j].userData; q.calcul = engins[j].children[0].castShadow ? Math.max(0, (q.calcul || 0) - 4 * dt) : 1; w = Math.max(w, 1 + q.calcul);
         C[n].set(g.x - X0, g.y, g.z - Z0, w); T[n].set(-fz / d, fx / d, mesures[j * 2], mesures[j * 2 + 1]);
       }
     }
@@ -2332,7 +2361,7 @@
           fs = fs.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',
             'getDirectionalLightInfo( directionalLight, directLight );\n    directLight.color *= vJour.x;\n#ifdef Q_FIXE\n    if ( vJour.z > 0.0 ) directLight.color *= mix( 1.0, qCarte( uFixe, vFixe, uFixeP.xz, true ), vJour.z );\n#endif'));
           /* le ciel diffus vient de la lumière hémisphérique ; l’environnement ne sert qu’aux reflets (sinon il compterait deux fois) */
-          fs = fs.replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\n  irradiance = qCiel( irradiance, length( vBrumeRel ) ) * vJour.y;\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + '\n#if defined( RE_IndirectSpecular )\n  radiance *= vJour.y;\n#endif\n');
+          fs = fs.replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\n  irradiance = qCiel( irradiance ) * vJour.y;\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + '\n#if defined( RE_IndirectSpecular )\n  radiance *= vJour.y;\n#endif\n');
           fs = fs.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  { vec3 le = ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) * PI / max( vec3( 0.004 ), diffuseColor.rgb ); float lo = qOeil( le, length( vBrumeRel ) ); reflectedLight.directDiffuse *= lo; reflectedLight.indirectDiffuse *= lo; }\n  if ( uPhares.w > 0.0 ) { vec3 pq = vBrumeRel + uOeil - uPhares.xyz; float pl = length( pq ); if ( pl < 160.0 ) reflectedLight.directDiffuse += vec3( 1.0, 0.95, 0.86 ) * qPhares( pq, pl ) * max( dot( normal, ( viewMatrix * vec4( - pq / pl, 0.0 ) ).xyz ), 0.0 ) * RECIPROCAL_PI * diffuseColor.rgb; }');
         }
         sh.fragmentShader = f + fs;
@@ -2802,7 +2831,7 @@
       k = Math.max(S.humidite || 0, m.uniformes.uPluie.value * 0.9); humide += (k - humide) * (tout ? 1 : Math.min(1, dt * 0.05)); U.uVoile.value = 0.75 * lisse(0.12, 0.85, m.meteoActuelle.nuages); U.uReglage.value.y = humide;
       U.uReglage.value.z = 0.25 + 0.08 * Math.max(lisse(0.25, 0.45, humide), lisse(0.42, 0.18, m.uniformes.uLumDir.value.y));
       U.uBalD.value.z = D.nature ? 1 : 0;
-      if (sujet && sujet.cap !== undefined) { c = sujet.cap * Math.PI / 180; U.uCorps.value[0].set(bx, by, bz, fine() ? 1 : 2); U.uCorpsD.value[0].set(Math.cos(c), Math.sin(c), gabL, gabl); } else U.uCorps.value[0].w = 0;
+      if (sujet && sujet.cap !== undefined) { c = sujet.cap * Math.PI / 180; U.uCorps.value[0].set(bx, by, bz, fine() ? 1 : 2); U.uCorpsD.value[0].set(Math.cos(c), Math.sin(c), gabL, gabl); assiette(0, sujet.q); } else U.uCorps.value[0].w = 0;
       autres(tout ? 9 : dt);
       choisir(camera);
       if (E && E.maj) E.maj(dt, camera, sujet || sj);

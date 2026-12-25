@@ -78,6 +78,8 @@
   var PENTE_P = 1.2;                                           /* celle des portraits */
   var NET = [1.7, 0.6], NET_P = [0.6, 0.6], NET_A = [0.45, 0.8, 0.5];      /* relief rendu aux réductions, opacité et couleur : rameaux ; portraits ; grappes et aiguilles (et leur grain) */
   var MELANGE = '0.45';                                         /* part des feuilles d’un portrait tournées en tous sens */
+  var BOIS_ARBUSTE = [0.46, 0.51, 0.55];                       /* sous son feuillage, le bois d’un arbuste est sombre et brun : sa part de l’écorce claire qu’il emprunte aux arbres ; ses tiges peintes aussi (brunir) */
+  var ETAGES = 5;                                              /* de près, l’ombre du contact d’un buisson se dessine en autant de couches, l’une au-dessus de l’autre : sur les tiges, elle s’éteint en montant */
   /*
    * Clarté de chaque plante au loin : ce qu’il faut à son niveau moyen, à son niveau lointain, à son portrait de côté, à celui d’en haut, pour qu’elle reste aussi claire que de près, qu’elle ait
    * le soleil dans le dos, de côté ou de face. Mesuré plante par plante, sur fond uni, en lumière linéaire et en plein soleil : de proche à moyen sous la carte d’ombres proche, comme en jeu ; au-delà
@@ -446,20 +448,23 @@
     '  }',
     '  vec2 uv = ( vec2( p ) + 0.5 ) * exp2( float( l ) ) / vec2( textureSize( nBande, 0 ) );',
     '  for ( int k = 1; k < 8; k ++ ) { if ( t.a > 0.06 ) break; t = textureLod( nBande, uv, float( l + k ) ); }',
-    '  vec3 o = t.rgb / max( t.a, 0.004 ), hz = fract( vec3( gl_FragCoord.xyx ) * 0.1031 ); hz += dot( hz, hz.yzx + 33.33 ); vec4 f = textureLod( nBande, uv, float( l + 2 ) ); if ( f.a > 0.05 ) o = clamp( o + 1.6 * ( o - f.rgb / f.a ), o * 0.45, o * 1.8 + 0.02 ); o *= 0.90 + 0.20 * fract( ( hz.x + hz.y ) * hz.z );',     // les touffes se détachent les unes des autres, et chaque point a son grain
+    '  vec3 o = t.rgb / max( t.a, 0.004 ), hz = fract( vec3( gl_FragCoord.xyx ) * 0.1031 ); hz += dot( hz, hz.yzx + 33.33 ); vec4 f = textureLod( nBande, uv, float( l + 2 ) ); if ( f.a > 0.05 ) { const vec3 w = vec3( 0.30, 0.59, 0.11 ); o *= clamp( 1.0 + 1.6 * ( 1.0 - dot( f.rgb, w ) / ( f.a * max( dot( o, w ), 0.01 ) ) ), 0.45, 1.8 ); } o *= 0.90 + 0.20 * fract( ( hz.x + hz.y ) * hz.z );',     // les touffes se détachent les unes des autres, et chaque point a son grain
     '  gl_FragColor = vec4( o, c.a );',
     '}'].join('\n');
 
-  /* ---- au-delà de la carte d’ombres proche : au pied de chaque buisson, une ombre douce, couchée du bon côté ; en éco, où il n’y a pas de carte, celle des arbres proches aussi, tronc compris ---- */
+  /* ---- au pied de chaque buisson, de près comme de loin, l’ombre du contact : le ciel que ses feuilles cachent au sol. Au-delà de la carte d’ombres proche s’y ajoute une ombre douce, couchée du bon côté ; en éco, où il n’y a pas de carte, celle des arbres proches aussi, tronc compris ---- */
   var PIED_V = ['attribute uint aPlante;', 'uniform vec4 nCase[ N_CASES ];', 'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec4 nPortee;', 'uniform highp sampler2D uPhoto;', 'varying vec4 vO;', 'varying vec4 vT;',
     G_LIRE.replace(/uniform highp usampler2D nSo;/, '').replace(/NSommet nLire[\s\S]*?\n}\n/, ''), G_SOL,
     'float soleilSur( const in vec2 g ) { return max( ( uLumDir.y - dot( g, uLumDir.xz ) ) / length( vec3( g, 1.0 ) ), 0.0 ); }',
     'void main() {',
-    '  NPlante q = nPlante( int( aPlante ) ); int i = int( position.x + 0.5 ); vec2 c = vec2( i == 1 || i == 2 || i == 4 ? 1.0 : - 1.0, i == 2 || i == 4 || i == 5 ? 1.0 : - 1.0 ), pe; bool ar = q.genre == 0;',
+    '  NPlante q = nPlante( int( aPlante & 16777215u ) ); int i = int( position.x + 0.5 ); vec2 c = vec2( i == 1 || i == 2 || i == 4 ? 1.0 : - 1.0, i == 2 || i == 4 || i == 5 ? 1.0 : - 1.0 ), pe; bool ar = q.genre == 0;',
     '  float d = length( q.o - uOeil ), r = length( q.w ) * nCase[ q.va * 3 + 1 ].z * ( ar ? 0.80 : 0.95 ), hz = length( uLumDir.xz ), lo, l0, l1;',
     /* co : ce que l’ombre d’un mètre de haut couvre de sol ; l0, l1 : où commence et finit celle du feuillage, depuis le pied */
-    '  vec2 e = hz > 0.02 ? - uLumDir.xz / hz : vec2( 1.0, 0.0 ); nSol( q.o.xz, pe ); float co = 1.0 / max( uLumDir.y / max( hz, 0.02 ) + dot( pe, e ), ar ? 0.30 : 0.22 );',
-    '  if ( ar ) { l0 = 0.42 * q.h * co - r; l1 = 0.86 * q.h * co + 0.55 * r; } else { lo = max( 0.0, q.h * 0.85 * co - 0.45 * r ); l0 = - r; l1 = r + lo; }',
+    '  vec2 e = hz > 0.02 ? - uLumDir.xz / hz : vec2( 1.0, 0.0 ); float hp = nSol( q.o.xz, pe ), pr = 1.0 - qPres( q.o.xz ), ec = 0.0, bo = 0.08, et = float( aPlante >> 24 ) / ' + ETAGES + '.0; bool pl = ! ar && pr < 0.02;',
+    /* sous la carte d’ombres proche, il ne reste que l’ombre du contact : un disque, posé sur le plan moyen du sol autour du pied (ec : ce que le sol s’en écarte ; bo : sa plus haute bosse, en mètres), et resserré au bord d’un talus, où il flotterait devant la pente. Tendu d’un coin à l’autre, il coupait les rameaux d’un trait sur un talus */
+    '  if ( pl ) { vec2 a = vec2( 0.75 * r, 0.0 ), b; float x0 = nSol( q.o.xz - a, b ), x1 = nSol( q.o.xz + a, b ), z0 = nSol( q.o.xz - a.yx, b ), z1 = nSol( q.o.xz + a.yx, b ), mx = 0.5 * ( x0 + x1 ), mz = 0.5 * ( z0 + z1 ), y = max( hp, 0.5 * ( mx + mz ) ); pe = vec2( x1 - x0, z1 - z0 ) / ( 1.5 * r ); ec = max( y - hp, max( abs( mx - y ), abs( mz - y ) ) ) / r; x0 = 1.0 - 0.45 * smoothstep( 0.05, 0.20, ec ); r *= x0; bo += clamp( 1.5 * ( max( mx, mz ) - y ) * x0 * x0, 0.0, 0.12 ); hp = y; }',
+    '  float co = 1.0 / max( uLumDir.y / max( hz, 0.02 ) + dot( pe, e ), ar ? 0.30 : 0.22 );',
+    '  if ( ar ) { l0 = 0.42 * q.h * co - r; l1 = 0.86 * q.h * co + 0.55 * r; } else { lo = max( 0.0, q.h * 0.85 * co - 0.45 * r ); l0 = - r; l1 = pl ? r : r + lo; }',
     '  float a0 = ar ? min( l0, - 0.3 ) : l0, me = 0.5 * ( l0 + l1 ), de = 0.5 * ( l1 - l0 ), s = c.x < 0.0 ? ( ar ? a0 : me - de * 1.2 ) : me + de * 1.2, t = c.y * r * 1.2; vec2 p = q.o.xz + e * s + vec2( e.y, - e.x ) * t;',
     /*
      * Ce que l’ombre retire au sol, œil compris (voir qOeil) : ce que lui donne le soleil. Donc peu de chose sur une pente qui lui tourne le dos, et rien là où la photo, éclairement cuit (JOUR_F), est déjà à
@@ -469,19 +474,21 @@
     '  if ( qDehors( mi ) > 0.0 ) { mi = qReflet( mi ); pm = 0.5 * vec2( qRelief( mi + vec2( 1.0, 0.0 ) ) - qRelief( mi - vec2( 1.0, 0.0 ) ), qRelief( mi + vec2( 0.0, 1.0 ) ) - qRelief( mi - vec2( 0.0, 1.0 ) ) ); }',
     '  float cu = textureLod( uPhoto, mi * uRelU.w, 1.0 ).g, au = min( cu * cu / max( mix( uLumDir.y, soleilSur( pm ), 0.7 ), 0.03 ), 1.0 );',
     '  vec3 lu = vec3( 0.2126, 0.7152, 0.0722 ); float ci = dot( uCielE, lu ), so = dot( uLumCoul, lu ) * soleilSur( pe ) * au, k = 0.95 * ( 1.0 - pow( ci / max( ci + so, 1e-4 ), 0.41 ) ), fin = ar ? 62.0 : nPortee.y * 0.86;',
-    '  k *= ( 1.0 - qPres( q.o.xz ) ) * ( 1.0 - smoothstep( fin * 0.72, fin, d ) ) * ( 1.0 - smoothstep( 0.9, 1.7, length( pe ) ) );',
+    '  float kz = ( 1.0 - smoothstep( fin * 0.72, fin, d ) ) * ( 1.0 - smoothstep( 0.9, 1.7, length( pe ) ) ), ke = ar ? 0.0 : 0.40 * kz * ( 1.0 - smoothstep( 0.6, 1.0, length( pe ) ) ); k *= pr * kz;',
     '  if ( k > 0.02 ) k *= qJour( q.o + vec3( 0.0, ar ? 0.5 * q.h : 0.6, 0.0 ) ).x;',
-    '  vO = vec4( 0.0 ); vT = vec4( 0.0 ); if ( k < 0.02 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }',
+    '  vO = vec4( 0.0 ); vT = vec4( 0.0 ); if ( max( k, ke ) < 0.02 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }',
     /* où le sol quitte la pente du pied, paroi ou talus, elle s’éteint : une plante au pied d’une falaise y dessinait une grotte */
-    '  vec2 g = p - q.o.xz, pf; float h = nSol( p, pf ); k *= 1.0 - smoothstep( 0.4, 1.0, abs( h - q.o.y - dot( pe, g ) ) / max( length( g ), 0.6 ) );',
-    '  vec3 v = vec3( p.x, h + 0.05 + 0.0025 * d, p.y ) - uOeil; k *= dot( mTraverse( v, uOeil.y ), vec3( 0.3334 ) ); vO = vec4( ( s - me ) / de, t / r, k * ( ar ? 0.72 : 1.0 ), ar ? 1.0 : 0.0 ); vT = vec4( s, t, max( 0.05, 0.016 * q.h ), max( 0.0, l0 + r ) );',
+    '  vec2 g = p - q.o.xz, pf; float h = pl ? hp + dot( pe, g ) : nSol( p, pf ); kz = 1.0 - ( pl ? smoothstep( 0.18, 0.40, ec ) : smoothstep( 0.4, 1.0, abs( h - q.o.y - dot( pe, g ) ) / max( length( g ), 0.6 ) ) );',
+    '  vec3 v = vec3( p.x, h + ( pl ? 0.02 : 0.05 ) + 0.0025 * d, p.y ) - uOeil; kz *= dot( mTraverse( v, uOeil.y ), vec3( 0.3334 ) ); k *= kz; ke *= kz; if ( et > 0.0 ) { k = 1.0 - pow( 1.0 - k, 1.0 / ' + ETAGES + '.0 ); ke = 1.0 - pow( 1.0 - ke, 1.0 / ' + ETAGES + '.0 ); } vO = vec4( ( s - me ) / de, t / r, k * ( ar ? 0.72 : 1.0 ), ar ? 1.0 : - ke ); vT = vec4( s, t, ar ? max( 0.05, 0.016 * q.h ) : r, max( 0.0, l0 + r ) );',
+    /* rapproché de l’œil comme s’il était plus haut de cette bosse, sans bouger à l’écran : elle ne le perce pas. En une seule couche, il barrait les tiges d’un trait ; d’étage en étage (et : lequel, de 0 à 1), il s’y fond */
+    '  float H = - dot( v, normalize( vec3( - pe.x, 1.0, - pe.y ) ) ); if ( pl && H > 0.4 ) v *= 1.0 - bo * ( et > 0.0 ? et : 0.5 ) / H;',
     '  gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * v, 1.0 );',
     '}'].join('\n');
   var PIED_F = ['varying vec4 vO;', 'varying vec4 vT;', 'uniform sampler2D uBruit;',
     'void main() {',
     '  float q = length( vO.xy ), a = 1.0 - smoothstep( vO.w > 0.5 ? 0.55 : 0.30, 1.10, vO.w > 0.5 ? q + 0.5 * ( texture2D( uBruit, vT.xy * 0.11 + vT.zz * 3.0 ).x - 0.5 ) : q );',
     '  if ( vO.w > 0.5 ) a = max( a, ( 1.0 - smoothstep( vT.z * 0.7, vT.z * 1.3 + 0.03, abs( vT.y ) ) ) * smoothstep( - 0.10, 0.05, vT.x ) * ( 1.0 - smoothstep( vT.w, vT.w + 0.4, vT.x ) ) );',
-    '  gl_FragColor = vec4( 0.0, 0.0, 0.0, vO.z * a );',
+    '  gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 - ( 1.0 - vO.z * a ) * ( 1.0 - max( - vO.w, 0.0 ) * ( 1.0 - smoothstep( 0.35, 1.05, length( vT.xy ) / vT.z ) ) ) );',
     '}'].join('\n');
 
   /* ---- ombres : la même maille, vue par le soleil ---- */
@@ -583,8 +590,9 @@
   var HERBE_FC = [
     'vec4 nPx = texture2D( nImg, vUv.xy, - 0.5 ); float nA0 = ( nPx.a - 0.25 ) / 0.75, nNet = 1.0 / max( fwidth( nA0 ), 0.0001 );',
     'nAlpha = clamp( ( nA0 - 0.5 ) * clamp( nNet, 1.0, 1.35 ) + 0.5, 0.0, 1.0 ) * smoothstep( 0.30, 0.90, length( vViewPosition ) );',
-    '#ifdef N_LISSE', 'if ( nAlpha < 0.10 ) discard;', '#else', 'if ( nAlpha < 0.5 ) discard; nAlpha = 1.0;', '#endif',
-    'diffuseColor.rgb = min( nPx.rgb * vMo, vec3( 2.6 ) ) * vTe;'
+    '#ifdef N_LISSE', 'if ( nAlpha < 0.10 ) discard;', '#else', 'if ( min( 1.0, nA0 * 2.0 ) * smoothstep( 0.30, 0.90, length( vViewPosition ) ) < 0.5 ) discard; nAlpha = 1.0;', '#endif',
+    'diffuseColor.rgb = min( nPx.rgb * vMo, vec3( 2.6 ) ) * vTe;',
+    '#ifndef N_LISSE', 'diffuseColor.rgb *= mix( 0.25, 1.0, clamp( nA0, 0.0, 1.0 ) );', '#endif'
   ].join('\n');
 
   /* ---- les roches ---- */
@@ -909,6 +917,14 @@
     return M;
   }
 
+  /* les tiges peintes dans un rameau (ce qui y est plus rouge que vert) brunissent comme le bois : orange, celles des bruyères sautaient aux yeux sous les pins. d : RGBA ; r : le carreau */
+  function brunir(d, w, r) {
+    var F = BOIS_ARBUSTE.map(function (v) { return 1 - Math.pow(v, 1 / 2.2); }), x, y, p, b;
+    for (y = r[1]; y < r[1] + r[3]; y++) for (x = 0, p = (y * w + r[0]) * 4; x < r[2]; x++, p += 4) {
+      b = borne(4 * d[p] / (d[p + 1] + 1) - 4.2, 0, 1); if (b > 0) { d[p] *= 1 - b * F[0]; d[p + 1] *= 1 - b * F[1]; d[p + 2] *= 1 - b * F[2]; }
+    }
+  }
+
   /*
    * Les réductions d’une image de feuillage : la couleur ne se mêle pas au vide, et chaque carreau garde à chaque taille la même part de feuilles (sans cela, un rameau dense devient
    * une plaque, un rameau fin s’efface). d : RGBA, alpha = plancher + (1 − plancher) × opacité ; carreaux : [[x, y, l, h]…] ; pentes : celle de l’opacité dans chacun, comme dans le nuanceur.
@@ -1195,12 +1211,13 @@
       for (k = 0; k < cN[s]; k++) envoyerPage(cP[s * PC + k]);
     }
     /* la nature du sol à 2 m près, telle que la carte la donne : 4 bits de couche pour la couleur de la terre au pied, et la fraîcheur de l’endroit pour la mousse (0..3) */
-    var NATS = S.carte && (S.carte.natureSol || S.carte.nature), NN = Math.round(COTE / 2) + 1, FRAIS = [0, 0, 0, 0, 1, 0, 1, 2, 3, 2, 0, 0, 0, 0];
+    var NATS = S.carte && (S.carte.natureSol || S.carte.nature), NN = Math.round(COTE / 2) + 1, FRAIS = [0, 0, 0, 0, 1, 0, 1, 2, 3, 2, 0, 0, 0, 0], pMou = {};
     function natureA(x, z) { return NATS ? NATS[Math.round(borne(z / 2, 0, NN - 1)) * NN + Math.round(borne(x / 2, 0, NN - 1))] & 31 : 6; }
     /* une roche prend la forme que le sol lui a donnée, ou la plus ressemblante de son pays ; fixe : un obstacle de mission, à sa hauteur */
     function ecrireRoche(id, r, fixe) {
       var f = r.forme, q, x = r.x - X0, z = r.z - Z0, i = id * 4, n = natureA(x, z), h, a, b, c, m, w = FRAIS[n] || 0, y = r.y, cap = r.cap;
       if (ailleurs && !fixe) { x = pX * x + qX; z = pZ * z + qZ; y += raccord(x, z, r.x, r.z); if (!libre(x, z, y)) return -1; if (pX * pZ < 0) cap = 360 - cap; }
+      if (w && S.pistePres(r.x, r.z, 4, pMou) && Math.abs(pMou.ecart) < pMou.largeur * 0.5 + 0.3) w = 0;                    /* sur une piste, on roule dessus : la pierre reste nue */
       h = hasard(x, z, 4);
       if (!(f >= 0 && f < rocs.length)) { m = parN[r.nature] || parN[S.carte && S.carte.roche] || parN[0]; f = m[Math.floor(h * 0.999 * m.length)]; }
       q = rocs[f]; if (w && w < 3 && hasard(x, z, 9) < 0.35) w++; P[i] = x; P[i + 1] = y; P[i + 2] = z;
@@ -1347,7 +1364,7 @@
     /*
      * Les nombres qui changent à chaque image tiennent dans des tableaux : réécrits dans des variables, ou passés d’une fonction à l’autre, certains moteurs en feraient à chaque fois un objet neuf.
      * A : ce que « hors » et « changer » lisent : 0..3 une boule, vue de l’œil ; 4 un carré de distance ; 5..7 ceux où finissent les trois premiers niveaux.
-     * F : 0..2 l’œil, depuis le coin du carré ; 3 échelle des niveaux ; 4, 5 début et fin des ombres au pied (m²) ; 6 leur fin (m) ; 7..11 triangles : total, plantes, roches, herbe, obstacles ;
+     * F : 0..2 l’œil, depuis le coin du carré ; 3 échelle des niveaux ; 5, 6 fin des ombres au pied (m², m) ; 7..11 triangles : total, plantes, roches, herbe, obstacles ;
      * 12, 13 heure et chemin du vent ; 14 ms par image ; 15, 16 l’œil de l’image d’avant ; 17 regard : 1 s’il plonge assez pour les portraits d’en haut.
      */
     var F = new Float64Array(20), A = new Float64Array(8), fr = new Float64Array(12), sG, sP, sI, sS, rG, rPe, oG, oP, oI, oRG, oRP, hP, hL, nVues = 0, nPort = 0, nHauts = 0, nOmis = 0, nRoches = 0, sT = new Float64Array(9), sR = new Float64Array(3);
@@ -1393,7 +1410,7 @@
       c *= c; k = g * 3; v = vari[id] * 9; nVues++; A[4] = d; A[5] = sT[k] * c; A[6] = sT[k + 1] * c; A[7] = g === 2 ? 1e12 : sT[k + 2] * c; t = changer(id);
       /* le nouveau niveau monte devant l’ancien, encore entier ; puis l’ancien s’en va : jamais de ciel au travers */
       if (!t) montrer(id, v, nivA[id], 63, g); else { montrer(id, v, nivB[id], t < 128 ? t >> 1 : 63, g); montrer(id, v, nivA[id], t < 128 ? 63 : 255 - t >> 1, g); }
-      if (h > 0.45 && sS.n < sS.cap && (g === 1 ? d > F[4] && d < F[5] : ECO && g === 0 && d < 3844)) sS.T[sS.n++] = id;
+      if (h > 0.45 && sS.n < sS.cap - ETAGES && (g === 1 ? d < F[5] : ECO && g === 0 && d < 3844)) { if (oG && d < 300) for (k = 1; k <= ETAGES; k++) sS.T[sS.n++] = id + k * 16777216; else sS.T[sS.n++] = id; }
     }
     /*
      * L’horizon, refait à chaque image du plus proche au plus lointain : par secteur d’azimut, la pente déjà bouchée par le terrain (hS), et par trois épaisseurs de forêt (h3 : la troisième
@@ -1421,7 +1438,7 @@
     function lister() {
       var k, q, s, ci, cj, dx, dy, dz, r, d, nA, nB, n, j, p, id, f = Q.ech * F[3], loin, a, ex = F[0], ey = F[1], ez = F[2];
       for (k = 0; k < 3; k++) for (j = 0; j < 3; j++) { a = SEUILS[k][j] * f; sT[k * 3 + j] = a * a; }
-      F[4] = oG ? 300 : 0; F[6] = Q.buissons * 0.86; F[5] = F[6] * F[6]; sG.n = sP.n = sI.n = sS.n = 0; nVues = nPort = nCaches = nHauts = nOmis = 0; hS.fill(-1e9); h1.fill(-1e9); h2.fill(-1e9); h3.fill(-1e9);
+      F[6] = Q.buissons * 0.86; F[5] = F[6] * F[6]; sG.n = sP.n = sI.n = sS.n = 0; nVues = nPort = nCaches = nHauts = nOmis = 0; hS.fill(-1e9); h1.fill(-1e9); h2.fill(-1e9); h3.fill(-1e9);
       for (k = 0; k < nOff; k++) {
         ci = cc + offI[k]; cj = cd + offJ[k]; if (!existe(ci, cj)) continue;
         s = (cj & 63) << 6 | (ci & 63); if (qui[s] !== numero(ci, cj)) continue;
@@ -1491,7 +1508,7 @@
         }
         s = (c1 & 15) << 4 | (c0 & 15);
         if (rqui[s] === numero(c0, c1)) for (j = 0; j < rN[s]; j++) {
-          i = rP[s * 8 + (j / PAGE | 0)] * PAGE + j % PAGE; m = cle[i]; if (m < 0.35) continue; id = i; i *= 4; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; a = dx * rx + dz * rz; b = dx * ux + dy * uy + dz * uz;
+          i = rP[s * 8 + (j / PAGE | 0)] * PAGE + j % PAGE; m = cle[i]; if (m < 0.18) continue; id = i; i *= 4; dx = P[i] - gx; dy = P[i + 1] - by; dz = P[i + 2] - gz; if (m < 0.35 && dx * dx + dz * dz > 324) continue; a = dx * rx + dz * rz; b = dx * ux + dy * uy + dz * uz;
           if (Math.abs(a) > demi + m || Math.abs(b) > demi + m || oG.n * GROS + oP.n * PETIT + oI.n * 2 + oRG.n * GROS + oRP.n * PETIT > OMBRES) continue; d = dx * dx + dz * dz; morceaux(tableR, vari[id] * 9 + (d < 150 * m ? 3 : 6), id, 0, 0, oRG, oRP); nOmbres++;
         }
       }
@@ -1781,7 +1798,7 @@
       p.meta.plantes.forEach(function (E) {
         parE[E.essence] = [];
         E.variantes.forEach(function (V) {
-          var q = { rang: varis.length, essence: E.essence, nom: V.nom, h: V.h, r: V.r, teinte: V.teinte, bois: V.bois || [1, 1, 1], boite: V.boite, ref: V.h, clarte: CLARTES[V.nom] || [1, 1, 1, 1] }, N, i, k, x, z, a, m = 0, y0 = 1e9, y1 = -1e9, L;
+          var q = { rang: varis.length, essence: E.essence, nom: V.nom, h: V.h, r: V.r, teinte: V.teinte, bois: (V.bois || [1, 1, 1]).map(function (c, j) { return E.essence > 7 ? c * BOIS_ARBUSTE[j] : c; }), boite: V.boite, ref: V.h, clarte: CLARTES[V.nom] || [1, 1, 1, 1] }, N, i, k, x, z, a, m = 0, y0 = 1e9, y1 = -1e9, L;
           if (pays && pays[E.essence] && !garde[V.nom]) return;
           N = q.niveaux = V.niveaux.map(function (n) { return lireNiveau(p, q, n); });
           for (i = 0; i < N[0].n; i++) { x = N[0].pos[i * 3]; z = N[0].pos[i * 3 + 2]; a = N[0].pos[i * 3 + 1]; if (a < y0) y0 = a; if (a > y1) y1 = a; for (k = 0; k < 4; k++) { a = Math.abs(x * Math.cos(k * Math.PI / 4) - z * Math.sin(k * Math.PI / 4)); if (a > m) m = a; } }
@@ -1877,7 +1894,7 @@
       (function () {
         var g = monde.glsl, uu = joindre(monde.uniformes, { nPl: u.nPl, nBase: u.nBase, nPortee: u.nPortee, nCase: uI.nCase }), k, m; for (k in U) uu[k] = U[k];
         m = garder(new THREE.ShaderMaterial({ uniforms: uu, defines: { N_DEHORS: 1 }, vertexShader: '#include <common>\n' + [g.uniformes, g.brume, g.ombreUniformes, g.ombre, G.jourUniformes, G.bord].join('\n') + '\n' + compter1(PIED_V), fragmentShader: PIED_F, transparent: true, depthWrite: false })); m.name = 'nature-pieds';
-        mats.pieds = m; sS = suite('pieds', num6, 1800, m, 3, 1);
+        mats.pieds = m; sS = suite('pieds', num6, 2600, m, 3, 1);
       })();
       if (MQ.uniformes.uFixeP && MQ.uniformes.uFixe && MQ.uniformes.uFixe.value) {      // le décor a une carte d’ombres proche
         var m1 = ombreuse(compter1(OMBRE_V), OMBRE_F, joindre(uP, { nPl: u.nPl, nBase: u.nBase }, uc)), m2 = ombreuse(OMBRE_R, 'void main() { gl_FragColor = vec4( 1.0 ); }', joindre(uR, { nPl: u.nPl, nBase: u.nBase }, uc));
@@ -1889,7 +1906,7 @@
     return Promise.all([paquets.tampon('nature/plantes.bin'), paquets.tampon('nature/roches.bin')]).then(function (t) {
       verifie(); var meta = lirePlantes(t[0]); progres(0.12, 'La garrigue se prépare…');
       return souffler().then(function () { verifie(); lireRoches(t[1]); return souffler(); }).then(function () {
-        return image('nature/plantes.webp', function (img) { var q = pixels(img, 0, 0, img.width, img.height); return reduire(q, img.width, img.height, Object.keys(meta.carreaux).map(function (k) { return meta.carreaux[k]; }), meta.plancher, Object.keys(meta.carreaux).map(function (k) { return PENTE[k.indexOf('g_') === 0 ? 2 : meta.doux.indexOf(k) < 0 ? 0 : /^(herbe|plumeau)/.test(k) ? 1 : 2]; }), NET); });
+        return image('nature/plantes.webp', function (img) { var q = pixels(img, 0, 0, img.width, img.height); ['bruyere', 'arbousier', 'g_arbousier'].forEach(function (k) { if (meta.carreaux[k]) brunir(q, img.width, meta.carreaux[k]); }); return reduire(q, img.width, img.height, Object.keys(meta.carreaux).map(function (k) { return meta.carreaux[k]; }), meta.plancher, Object.keys(meta.carreaux).map(function (k) { return PENTE[k.indexOf('g_') === 0 ? 2 : meta.doux.indexOf(k) < 0 ? 0 : /^(herbe|plumeau)/.test(k) ? 1 : 2]; }), NET); });
       });
     }).then(function (r) {
       progres(0.2, 'La garrigue se prépare…');
