@@ -2,7 +2,8 @@
 """Crampons : les matières du sol, data/quad/matieres/ (docs/JEU-QUAD.md, § 3.2).
 
     ATELIER=/chemin/de/travail python3 outils/quad/matieres.py <étape>…      étapes, dans l’ordre : telecharger, fabriquer, planches, controle, rendus (ou « tout »)
-    ATELIER=/chemin/de/travail python3 outils/quad/matieres.py hd            haute finesse : matieres-hd.bin (§ 3.4), partie 8 ; puis controle_hd
+    ATELIER=/chemin/de/travail python3 outils/quad/matieres.py hd            haute finesse : matieres-hd.bin (§ 3.4), partie 8 ; puis parois et controle_hd
+    ATELIER=/chemin/de/travail python3 outils/quad/matieres.py parois        les falaises : deux couches de plus dans matieres-hd.bin, partie 9
 
 Entrées : photographies de sols et planches de feuilles scannées, CC0 (Poly Haven, ambientCG), en 2 048², gardées dans ATELIER/matieres/src.
 Sorties : couleur.webp (carreaux de 512², vraie couleur, opaque), relief.webp (planche grise : normale x, normale y, hauteur, rugosité) et matieres.json.
@@ -871,7 +872,8 @@ def planches():
     pc, pd = K + 2 * mc, K + 2 * md
     table, C_, D_ = [], np.zeros((2 * pc, 7 * pc, 3), np.uint8), np.full((7 * pd, 8 * pd), 128, np.uint8)
     f = os.path.join(SORTIE, 'matieres.json')                                  # le champ « hd » appartient à la haute finesse (partie 8) : on le recopie
-    haute = {t['id']: t['hd'] for t in json.load(open(f, encoding='utf8')) if 'hd' in t} if os.path.exists(f) else {}
+    ancienne = json.load(open(f, encoding='utf8')) if os.path.exists(f) else []
+    haute = {t['id']: t['hd'] for t in ancienne if 'hd' in t}
     for i, n in enumerate(NATURES):
         d = np.load(os.path.join(TRAVAIL, n + '.npz'))
         nor, s, fin = NORMALES[n]
@@ -903,7 +905,7 @@ def planches():
     for t in table:
         u, v = t['couleur']
         t['moyenne'] = [round(float(z), 4) for z in livre[v:v + K, u:u + K].mean((0, 1))]
-    j = ecrire_table(table)
+    j = ecrire_table(table + [t for t in ancienne if 'paroi' in t])            # les parois (partie 9) ne sont que dans la haute finesse
     dire('matieres.json  %.1f ko' % (len(j) / 1e3), ' total %.1f ko' % (sum(os.path.getsize(os.path.join(SORTIE, f)) for f in ('couleur.webp', 'relief.webp', 'matieres.json')) / 1e3))
 
 
@@ -914,6 +916,8 @@ def livrees():
     c = np.asarray(Image.open(os.path.join(SORTIE, 'couleur.webp')).convert('RGB')).astype(np.float32) / 255
     d = np.asarray(Image.open(os.path.join(SORTIE, 'relief.webp')).convert('RGB')).astype(np.float32)[..., 1] / 255
     for t in json.load(open(os.path.join(SORTIE, 'matieres.json'), encoding='utf8')):
+        if 'couleur' not in t:                                                 # une paroi (partie 9)
+            continue
         u, v = t['couleur']
         x, y, h, r = (d[b:b + K, a:a + K] for a, b in t['donnees'])
         yield t, lin(c[v:v + K, u:u + K]), (x * 2 - 1) * t['normale'], (y * 2 - 1) * t['normale'], (h - .5) * t['relief'], r
@@ -1811,7 +1815,7 @@ def hd(noms=NATURES, qualite=QUALITE_HD):
     f = os.path.join(SORTIE, 'matieres-hd.bin') if tout and qualite == QUALITE_HD else os.path.join(HD, 'essai.bin')
     dire(f, P.ecrire(f), 'octets')
     if f.startswith(SORTIE):
-        ecrire_table([table[n] for n in NATURES])
+        ecrire_table([table[n] for n in NATURES])          # sans parois, comme le paquet : « parois » les y remet
 
 
 def controle_hd(f=None):
@@ -1831,7 +1835,7 @@ def controle_hd(f=None):
          'raccord  trame     contraste éclairé, rapporté à la base, de 2, 4, 8, 16 et 32 cm' % (f, os.path.getsize(f) / 1e6))
     livre = {t['id']: vigueur_base(t, c, x, y) for t, c, x, y, h, r in livrees()}
     for i, n in enumerate(fiche['matieres']):
-        t, k = cartes_hd(n)
+        t, k = cartes_paroi(n) if n in PAROIS else cartes_hd(n)
         voulu, moyenne, ecarts, derive, bords = niveaux_hd(n, t, k), np.array(fiche['hd'][n]['moyenne']), [], 0, []
         for p in range(len(voulu['couleur'])):
             C, D, c, d = [relire(f, q, i, p).astype(np.float32) / 255 for q in ('couleur', 'relief')] + [voulu[q][p].astype(np.float32) / 255 for q in ('couleur', 'relief')]
@@ -1840,7 +1844,7 @@ def controle_hd(f=None):
                 bords.append(marches(np.dstack([C, D])))
             if not p:
                 x, y = ((D[..., i_] * 2 - 1) * t['normale'] for i_ in (0, 1))
-                eclat = vigueur_base(dict(t, taille=fiche['hd'][n]['taille']), lin(C[..., :3]), x, y) / livre[n]
+                eclat = vigueur_base(dict(t, taille=fiche['hd'][n]['taille']), lin(C[..., :3]), x, y) / livre.get(n, 1)
             if p < 3:
                 u, v = ((q[..., :2] * 2 - 1) * t['normale'] for q in (D, d))
                 u, v = (np.dstack([q, np.sqrt(np.clip(1 - (q ** 2).sum(2), .01, 1))]) for q in (u, v))
@@ -1853,12 +1857,73 @@ def controle_hd(f=None):
              100 * derive, ' '.join('%+.1f' % v for v in 100 * (moyenne / t['moyenne'] - 1)), *np.max(bords, 0), ' '.join('%.2f' % v for v in eclat)))
 
 
+# ======================================================================================================================= 9. les parois : deux couches de plus dans matieres-hd.bin
+# Un carreau de deux mètres ne dit rien d’une falaise : ses bancs, ses cassures et ses coulures font des mètres. De vraies falaises, relevées au drone sur sept à treize mètres de large,
+# les apportent. Aucune nature ne les appelle : le nuanceur du sol les pose sur la roche raide (Q_PAROI, js/sim/quad-decor.js), par-dessus le grain de la roche du pays (champ « paroi » :
+# la nature de cette roche). Les planches de la base sont pleines : sans la haute finesse, une paroi garde le seul carreau de sa roche.
+# « moyenne », dans matieres.json, est la couleur que le jeu donne à la paroi, et se règle à la main ; celle du paquet est celle de l’image, par quoi le jeu divise.
+PAROIS = {'paroi_rouge': dict(source='marble_cliff_06', taille=8.14, paroi=[1], couleur=(.258, .132, .084)),          # rhyolite de l’Estérel : gros blocs, longues cassures
+          'paroi_claire': dict(source='marble_cliff_01', taille=6.9, paroi=[0], couleur=(.262, .254, .212))}           # calcaire de Provence : joints verticaux, cassures en travers (le relevé en fait 4,3 m : agrandi)
+
+
+@functools.lru_cache(None)
+def cartes_paroi(n):
+    e = PAROIS[n]
+    m = ombrer(eteindre(couche(e['source'], e['taille'])), .22, .35)
+    m = rugueux(etalonner(m, e['couleur'], gains=(1, 1, 1, 1, 1, 1, .7), coupe=4, teintes=.6), .86, .04)
+    relief = round(float(np.percentile(np.abs(flou(m.h, 2.4)), 99.8)) * 2.04, 4)
+    v = m.h / relief
+    a = np.abs(v)
+    v = .5 + np.where(a > .36, np.sign(v) * (.36 + .135 * np.tanh((a - .36) / .135)), v)
+    o = np.exp(-1.6 * creuser(flou(v, 1.5), ((3.5, 2.0), (9, 2.2), (26, 1.3))))
+    return {'id': n, 'natures': [], 'paroi': e['paroi'], 'taille': e['taille'], 'moyenne': list(e['couleur']), 'relief': relief, 'normale': 1.0, 'rugosite': round(float(m.r.mean()), 3), 'source': e['source']}, \
+           {'c': m.c, 'v': flou(v, 2), 'sx': np.clip(m.sx, -6, 6), 'sy': np.clip(m.sy, -6, 6), 'r': m.r, 'o': o}
+
+
+def parois(qualite=QUALITE_HD):
+    """ajoute (ou refait) les parois dans matieres-hd.bin et dans matieres.json, sans toucher aux octets des autres couches. Une dizaine de minutes à la qualité 98"""
+    from images import Paquet, decoder, lire as ouvrir_paquet
+    f = os.path.join(SORTIE, 'matieres-hd.bin')
+    fiche, corps = ouvrir_paquet(f)
+    corps, noms, blocs, table = bytes(corps), [n for n in fiche['matieres'] if n not in PAROIS], {'couleur': [], 'relief': []}, []
+    P = Paquet(matieres=noms + list(PAROIS), hd={n: fiche['hd'][n] for n in noms})
+    for n in PAROIS:
+        t0 = time.time()
+        t, k = cartes_paroi(n)
+        for nom, L in niveaux_hd(n, t, k).items():
+            srgb, grandes = nom == 'couleur', [a for a in L if len(a) >= 256]
+            reglages = srgb, qualite, POIDS_HD[nom], srgb
+            B = [serrer(a, *reglages) for a in grandes]
+            lue = [decoder(b, len(a), len(a), BLOC, srgb).astype(np.float32) / 255 for a, b in zip(grandes, B)]
+            if srgb:
+                moyenne = np.mean([lin(a[..., :3]).mean((0, 1)) for a in lue], 0)
+                voulu = lambda a: np.append(moyenne, k['v'].mean())
+            else:
+                creux = float(np.mean([a[..., 3].mean() for a in lue]))
+                voulu = lambda a: a.reshape(-1, 4).mean(0) / 255
+            blocs[nom].append(B + [serrer_juste(a, *reglages, voulu(a)) for a in L[len(grandes):]])
+        P.fiche['hd'][n] = {'taille': t['taille'], 'relief': t['relief'], 'normale': t['normale'], 'moyenne': [round(float(v), 4) for v in moyenne], 'rugosite': t['rugosite'], 'creux': round(creux, 3)}
+        table.append(t)
+        dire('%-12s %.2f m  relief %.2f m  creux %.3f  %.0f s' % (n, t['taille'], t['relief'], creux, time.time() - t0))
+    garde = len(noms)
+    for nom, B in blocs.items():
+        g = fiche['images'][nom]
+        P.fiche['images'][nom] = dict(g, couches=garde + len(B), niveaux=[])
+        for i, (d, l) in enumerate(g['niveaux']):
+            b = corps[d:d + l // g['couches'] * garde] + b''.join(couche_[i] for couche_ in B)
+            P.fiche['images'][nom]['niveaux'].append([P._ajoute(b), len(b)])
+    dire(f, P.ecrire(f), 'octets')
+    ecrire_table([t for t in json.load(open(os.path.join(SORTIE, 'matieres.json'), encoding='utf8')) if 'paroi' not in t] + table)
+
+
 ETAPES = {'telecharger': telecharger, 'fabriquer': lambda: fabriquer(NATURES), 'planches': planches, 'controle': controle, 'rendus': rendus, 'assembler': assembler}
 
 if __name__ == '__main__':
     e = sys.argv[1:] or ['?']
     if e[0] == 'hd':                                        # hd [qualité] [matières…]
         hd(tuple(n for n in e[1:] if n in NATURES) or NATURES, float(next((q for q in e[1:] if q not in NATURES), QUALITE_HD)))
+    elif e[0] == 'parois':                                  # parois [qualité]
+        parois(float((e[1:] or [QUALITE_HD])[0]))
     elif e[0] == 'controle_hd':
         controle_hd(*e[1:2])                                # d’un autre paquet, si on le nomme
     elif e[0] in ('fabriquer', 'rendus') and len(e) > 1 and e[1] in NATURES:
@@ -1866,5 +1931,5 @@ if __name__ == '__main__':
     else:
         for k in (list(ETAPES) if e == ['tout'] else e):
             if k not in ETAPES:
-                sys.exit('étapes : ' + ', '.join(ETAPES) + ' (ou « tout »), hd, controle_hd')
+                sys.exit('étapes : ' + ', '.join(ETAPES) + ' (ou « tout »), hd, parois, controle_hd')
             ETAPES[k]()

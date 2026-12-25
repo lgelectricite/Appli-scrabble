@@ -95,6 +95,7 @@ d’enfoncement), `n`, `roulement`, `creuse` 0..1 (facilité à creuser une orni
   `moyennes {carte:[r, g, b]}`, facultatif : la même, pays par pays, là où l’empierrement change de couleur (gravier rose ocré de l’Estérel, crème ailleurs) ; elle passe avant `moyenne`,
   et sur les pistes avant la teinte de la photo, qui y est surexposée et ne dit plus que les nuances de l’une à l’autre.
   `hd {taille}`, facultatif : la taille du carreau de la haute finesse (§ 3.4), là où elle n’est pas celle de la base ; seul le bois en a une, 1,5 m.
+  Une ligne à `paroi:[n° de la roche qu’elle habille]`, sans `couleur` ni `donnees`, est une falaise : elle n’existe que dans la haute finesse (« Parois », § 6.3), et sa `moyenne` est la couleur que le jeu lui donne.
   Chaque carreau se raccorde à lui-même sur ses quatre bords. Le fil du bois suit x. La boue est déjà mouillée : ne pas la foncer deux fois.
 - `nature/roches.bin`, `nature/plantes.bin` et leurs images. `vehicules/`. `CREDITS.md`. Fichiers `…-fin.bin` et `…-hd.bin` : § 3.4.
 
@@ -132,7 +133,7 @@ Mesuré : 4,7, 4,9 et 3,2 Mo ; 0,45 à 0,6 s de calcul et 33 Mo de tableaux en p
 | Fichier | Contenu | Poids au plus |
 | --- | --- | --- |
 | `cartes/<id>-photo-hd.bin` | mosaïques WebP de carreaux de 256² : `photo20` (20 cm par point, absente sous la forêt fermée, à plus de 60 m hors de la limite et, sauf dans l’Estéron, à plus de 30 m d’une piste ou d’un passage de mission : `photo40`, plus fidèle au même poids, y prend le relais), `photo40`, `photo80`, entières ; ombres relevées, arbres clairsemés, toits, voitures et câbles effacés. `photo20` est le sol nu, `photo80` a la clarté de la photo de base, `photo40` est à mi-chemin : passer de l’une à l’autre en fondu | 13 Mo |
-| `matieres/matieres-hd.bin` | deux tableaux ASTC de 14 couches de 1 024², blocs de 8 × 8, onze tailles : `couleur` (rvb sRVB + hauteur dans l’alpha), `relief` (normale x, normale y, rugosité, creux). Ordre des couches : `fiche.matieres`. `fiche.hd[id]` `{taille, relief, normale, moyenne, rugosite, creux}` : les échelles de `matieres.json`, sauf la taille du bois, et `moyenne`, celle des blocs une fois lus, la même à toutes les tailles : **c’est par elle que l’on divise la couleur** ; `creux` : le creux moyen | 10 Mo |
+| `matieres/matieres-hd.bin` | deux tableaux ASTC de 16 couches de 1 024² (les 14 matières, puis les 2 parois), blocs de 8 × 8, onze tailles : `couleur` (rvb sRVB + hauteur dans l’alpha), `relief` (normale x, normale y, rugosité, creux). Ordre des couches : `fiche.matieres`. `fiche.hd[id]` `{taille, relief, normale, moyenne, rugosite, creux}` : les échelles de `matieres.json`, sauf la taille du bois, et `moyenne`, celle des blocs une fois lus, la même à toutes les tailles : **c’est par elle que l’on divise la couleur** ; `creux` : le creux moyen | 11 Mo |
 | `nature/roches-hd.bin`, `nature/plantes-hd.bin` | les images de la nature, deux fois plus fines, en ASTC | 8 Mo à deux |
 | `vehicules/<id>-hd.bin`, `vehicules/pilote-hd.bin` | cartes 2 048² en ASTC : `couleur`, `relief` (normale x, normale y, occlusion, rugosité) | 4,5 Mo chacun |
 
@@ -445,6 +446,9 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Le même fichier tient le relief à 50 cm (`carte.relief.fin`) : un tore de 512 m de côté (2,7 Mo) dit de combien la pente s’écarte d’un relief adouci, et ce qui dépasse ou se creuse ; dalles, murets et ravines se lisent jusqu’à 200 m.
 - Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface.
   Les matières s’arrêtent à 150 m, et le bruit se lit dans la troisième couche du semis : le nuanceur du sol a ses seize lecteurs d’images, pas un de plus.
+- Parois (`Q_PAROI`, haute finesse seulement) : au-delà de cinquante degrés, la roche porte une vraie falaise relevée au drone, sept à huit mètres d’un seul tenant (une rouge pour la rhyolite, une claire pour le
+  calcaire), par-dessus le grain de son carreau de deux mètres ; plus loin que trente mètres, la même s’y ajoute trois fois plus grande. Rien de meuble ne tient à soixante degrés : terre et herbe y cèdent la place à la roche.
+  Le côté où elle se pose se décide sur la pente à sept mètres près (`vMur`), pas facette par facette, et les deux côtés s’emboîtent par la hauteur ; elle reste visible jusqu’à 750 m, et la photo aérienne n’y compte presque plus.
 - Pistes : l’image les lit sur leur tracé (`carte.P`), jamais dans la grille des natures ; leur humeur (les canaux de `quad-sol.js`, aux deux bouts de chaque tronçon) est dans la
   seconde moitié de la table `uPis`. Goudron : bord cassé, un demi-mètre d’accotement, bandes polies, reprises et ligne axiale usée (chaussées de plus de 4,90 m). Ailleurs, jusqu’à 95 m : deux
   bandes tassées, claires par temps sec, sombres et luisantes sous la pluie, là où la physique les creuse (76 cm de l’axe), une troisième trace dans les virages et sur les pistes larges ; un dos de

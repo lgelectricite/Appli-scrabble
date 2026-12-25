@@ -12,5 +12,7 @@
 {"id":"goudron","natures":[10],"taille":3.0,"moyenne":[0.1833,0.1846,0.1767],"relief":0.0032,"normale":0.5,"rugosite":0.86,"couleur":[1592,536],"donnees":[[4,2604],[524,2604],[1044,2604],[1564,2604]],"source":"asphalt_02"},
 {"id":"pierre","natures":[11],"taille":2.0,"moyenne":[0.314,0.2853,0.2238],"relief":0.1338,"normale":0.98,"rugosite":0.88,"couleur":[2120,536],"donnees":[[2084,2604],[2604,2604],[3124,2604],[3644,2604]],"source":"stone_wall"},
 {"id":"bois","natures":[12],"taille":1.0,"moyenne":[0.2139,0.1801,0.1377],"relief":0.0179,"normale":0.8,"rugosite":0.819,"couleur":[2648,536],"donnees":[[4,3124],[524,3124],[1044,3124],[1564,3124]],"source":"rough_wood","hd":{"taille":1.5}},
-{"id":"labour","natures":[13],"taille":2.0,"moyenne":[0.1585,0.0881,0.0542],"relief":0.031,"normale":1.15,"rugosite":0.95,"couleur":[3176,536],"donnees":[[2084,3124],[2604,3124],[3124,3124],[3644,3124]],"source":"farm_soil"}
+{"id":"labour","natures":[13],"taille":2.0,"moyenne":[0.1585,0.0881,0.0542],"relief":0.031,"normale":1.15,"rugosite":0.95,"couleur":[3176,536],"donnees":[[2084,3124],[2604,3124],[3124,3124],[3644,3124]],"source":"farm_soil"},
+{"id":"paroi_rouge","natures":[],"paroi":[1],"taille":8.14,"moyenne":[0.258,0.132,0.084],"relief":0.3044,"normale":1.0,"rugosite":0.86,"source":"marble_cliff_06"},
+{"id":"paroi_claire","natures":[],"paroi":[0],"taille":6.9,"moyenne":[0.262,0.254,0.212],"relief":0.5377,"normale":1.0,"rugosite":0.86,"source":"marble_cliff_01"}
 ]
