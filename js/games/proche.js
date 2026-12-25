@@ -490,7 +490,7 @@
     apply: function (state, player, action, ctx) {
       action = action || {};
       var t = action.t;
-      if (state.finished) return { ok: false, error: 'Partie terminée.' };
+      if (state.finished) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'Partie terminée.' };
       norme(state);
       if (t === 'expire') {
         if (state.phase !== 'guess' || !state.ech || action.k !== cle(state)) return { ok: true };

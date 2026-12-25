@@ -215,6 +215,13 @@ function installe(source) {
   console.log('--- Les clés ---');
   let n = await couleurs(); check('l’image n’est pas vide (' + n + ' teintes)', n > 60, n);
   n = await parImage(); check('sur un iPhone, chaque image réserve peu (' + enMo(n) + ')', leger(n), n);
+  /* les arbres viennent du décor commun avec l’avion, qui ne connaît pas les routes : la voiture lui dit où ne pas planter (js/sim/voiture-paysage.js, chaussees) */
+  n = await p.evaluate(() => {
+    const j = GG.sim.test.jeu(), R = j.P.route, v = j.P.v, q = R.nouveau(), l = { arbres: 0, sur: [] };
+    j.T.m.decor.atelier.arbres.morceaux(v.x - 2600, v.z - 2600, v.x + 2600, v.z + 2600, (g, X, Z) => { const a = g.attributes.iA.array; for (let i = 0; i < g.instanceCount * 4; i += 4) { const x = X + a[i] / 64, z = Z + a[i + 1] / 64; l.arbres++; if (R.proche(x, z, undefined, q) && q.dist < Math.abs(q.d) + 1 && q.d > -q.lg && q.d < q.ld && !R.troncon(q.t).tunnel) l.sur.push([Math.round(x), Math.round(z)]); } });
+    return l;
+  });
+  check('aucun arbre au milieu d’une route (' + n.arbres + ' regardés)', n.arbres > 2000 && n.sur.length === 0, [n.arbres, n.sur.length, n.sur.slice(0, 5)]);
   check('en place : gaz, frein, pause, vitesse, consigne', await p.locator('.sim-pedale.gaz').count() === 1 && await p.locator('.sim-pedale.frein').count() === 1 && await p.locator('.sim-cmd [data-id="pause"]').count() === 1 && /\d/.test(await p.locator('.vj-vite b').textContent()) && (await p.locator('.vj-consigne').textContent()).length > 8);
   const gaz = await milieu('.sim-pedale.gaz');
   await doigts('touchStart', [{ x: gaz.x, y: gaz.y + 20 }]); await attends(250); await doigts('touchMove', [{ x: gaz.x, y: gaz.y - 50 }]); await attends(250); s = await avance(3);
@@ -273,6 +280,7 @@ function installe(source) {
   check('le slalom est fini', s.phase === 'fin' && s.issue === 'gagne', { phase: s.phase, issue: s.issue });
   check('le passage est gardé', await p.evaluate(() => { const g = JSON.parse(localStorage.getItem('gg-voiture-fantomes') || '{}').cones; return !!g && g.t > 20 && g.s.length > 500; }));
   await p.waitForSelector('.vj-fin'); await p.locator('.vj-fin [data-a="recommencer"]').click(); await attends(400); await phase('route'); await avance(18);
+  await p.waitForFunction(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent), null, { polling: 50, timeout: 60000 }).catch(() => { /* le tableau s’écrit à l’image suivante ; le contrôle dira s’il ne vient pas */ });
   check('au second essai, il roule avec vous', await p.evaluate(() => /Fantôme/.test(document.querySelector('.vj-jauges').textContent))); await attends(700); await image('fantome');
   { const e = await p.evaluate(() => { const j = GG.sim.test.jeu(), c = j.P.g.compteurs; return { ecart: j.H.fantome, portes: c.portes + c.ratees }; }); check('… et l’écart avec lui se prend porte par porte (' + e.ecart.toFixed(1) + ' s à la ' + e.portes + 'e porte)', e.portes > 3 && Math.abs(e.ecart) < 5, e); }
   await dessine(false); l = (await tenues('voix')).concat(await tenues('message'));

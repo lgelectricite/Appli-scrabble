@@ -262,7 +262,9 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
     ne se pose pas). Le sol, lui, casse toujours.
   - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul. En réaliste, une alarme
     prévient et, douze kilomètres plus loin, la carte s’arrête : en mission c’est un échec ; en vol libre la carte propose « Faire demi-tour » (`P.peutRevenir()`,
-    `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse, carburant, pannes, chronomètre).
+    `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse sous la limite, gaz, volets,
+    train, pilote automatique, carburant, pannes, chronomètre) ; seul le fumigène est éteint. Sous cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone
+    coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`). En inclinant, le neutre se prend quand le rideau se lève.
     Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
     seconde, faisait tomber la page (version 68).
 Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).

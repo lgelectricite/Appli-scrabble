@@ -464,7 +464,7 @@
     },
 
     apply: function (state, player, action) {
-      if (state.finished) return { ok: false, error: 'Partie terminée.' };
+      if (state.finished) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'Partie terminée.' };
       var now = Date.now();
       if (action.t === 'level') {
         if (state.phase !== 'setup') return { ok: false, error: 'Niveau déjà choisi.' };

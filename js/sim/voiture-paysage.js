@@ -1377,6 +1377,27 @@
     }
     m.l = L; m.h = H; m.pas = R.meta.pas * 2; return { meta: m, d: T };
   }
+  /* Le décor commun sème ses arbres sans connaître nos rues : on les lui montre. Pour un carré de terrain (coin x0, z0, côté c), boucher(x, z, demi-longueur, demi-largeur, angle)
+     ferme des rectangles de son masque ; les mailles en font quatre mètres, d’où la marge. Au-dessus d’un tunnel, la colline garde ses pins */
+  function chaussees(r) {
+    var R = r.reseau, B = r.brut, n = R.nb.length, C = new Float32Array(n * 4), t, p;
+    for (t = 0; t < n; t++) {
+      C[t * 4] = C[t * 4 + 1] = 1e9; C[t * 4 + 2] = C[t * 4 + 3] = -1e9;
+      for (p = B.debut[t]; p < B.debut[t + 1]; p++) { C[t * 4] = Math.min(C[t * 4], B.x[p] - 12); C[t * 4 + 1] = Math.min(C[t * 4 + 1], B.z[p] - 12); C[t * 4 + 2] = Math.max(C[t * 4 + 2], B.x[p] + 12); C[t * 4 + 3] = Math.max(C[t * 4 + 3], B.z[p] + 12); }
+    }
+    return function (x0, z0, c, boucher) {
+      var t, p, q, i, g, d, fin, dx, dz, l, e;
+      for (t = 0; t < n; t++) {
+        if (C[t * 4] > x0 + c || C[t * 4 + 1] > z0 + c || C[t * 4 + 2] < x0 || C[t * 4 + 3] < z0) continue;
+        for (p = B.debut[t], fin = B.debut[t + 1] - 1; p < fin; p = q) {
+          q = Math.min(p + 4, fin); if (R.dr[p] & R.dr[q] & TUNNEL) continue;
+          for (i = p, g = d = 0; i <= q; i++) { g = Math.max(g, R.lg[i]); d = Math.max(d, R.ld[i]); }
+          dx = B.x[q] - B.x[p]; dz = B.z[q] - B.z[p]; l = Math.sqrt(dx * dx + dz * dz) || 1; e = (d - g) * 0.025 / l;
+          boucher((B.x[p] + B.x[q]) / 2 - dz * e, (B.z[p] + B.z[q]) / 2 + dx * e, l / 2 + 3.5, (g + d) * 0.025 + 3.5, -Math.atan2(dz, dx));
+        }
+      }
+    };
+  }
   function retailler(donnees, o) {
     var d = {}, k, M = donnees.monde || {}, Z = M.zone || { x0: donnees.x0 || 0, z0: donnees.z0 || 0 }, r = o.route, B = r && r.brut, i, j, a, c;
     if (donnees.rivage && donnees.rivage.meta.pas < 32) donnees.rivage = rivageMoitie(donnees.rivage);
@@ -1499,6 +1520,7 @@
       d.vegetation = copie(V); d.vegetation.v = T2;
       donnees.vegetation = d.vegetation;                       // le même résultat à chaque partie : inutile de garder les deux (2 Mo)
     }
+    if (B) d.chaussees = chaussees(r);
     return d;
   }
   function copie(o) { var c = {}, k; for (k in o) c[k] = o[k]; return c; }
@@ -2701,6 +2723,6 @@
     return p;
   }
 
-  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, natures: natures, retailler: retailler, qualitesSocle: qualitesSocle, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
+  GG.sim.paysage = { creer: creer, mailleur: mailleur, relever: relever, routesParTuile: routesParTuile, natures: natures, retailler: retailler, chaussees: chaussees, qualitesSocle: qualitesSocle, passages: passages, bouches: bouches, souterrains: souterrains, ouvrages: ouvrages, Tas: Tas, Brouillon: Brouillon, NIVEAUX: { x: NIVX, y: NIVY, l: NT1, h: HTEX, unite: UNITE, base: BASE } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.paysage;
 })(typeof self !== 'undefined' ? self : globalThis);
