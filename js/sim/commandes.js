@@ -293,7 +293,8 @@
       var libres = LIBRES.slice(), pris2 = {};
       Object.keys(boutons).forEach(function (id) { if (PLACES[id]) pris2[PLACES[id].join()] = 1; });
       libres = libres.filter(function (p) { return !pris2[p.join()]; });
-      var haut = 0;
+      /* avion de ligne, écran bas : la tirette du tableau finit à 73 u + 52 px du haut ; « Aérof. » (ou « Inv. ») et « Train » descendent d’autant dans leur colonne, vide dessous */
+      var haut = 0, glisse = boutons.aerofreins && !R.gaucher ? Math.max(0, 241 * u + 107 - (ecran.h - ecran.marges.h - ecran.marges.b)) : 0;
       Object.keys(boutons).forEach(function (id) {
         var b = boutons[id], s = b.el.style, p;
         s.left = s.right = s.top = s.bottom = '';
@@ -311,7 +312,7 @@
           p = (b.d.place && b.d.place.length === 3 && b.d.place) || type === 'voiture' && (penche() ? PALETTES : PALETTES_DOIGT)[id] || PLACES[id] || libres.shift() || [280, 20, 56];
           s[cote] = 'calc(' + mg + ' + ' + (p[0] * u).toFixed(1) + 'px)';
           s[autre] = '';
-          s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u).toFixed(1) + 'px)';
+          s.bottom = 'calc(var(--sa-b) + ' + (p[1] * u - (p[0] === 88 ? glisse : 0)).toFixed(1) + 'px)';
         }
         s.width = s.height = Math.max(52, p[2] * u).toFixed(1) + 'px';
       });
@@ -350,7 +351,7 @@
       M.rayon = 62 * u;
       if (G.el) {
         G.bas = 18 * u;
-        var hauteur = borne(ecran.h - ecran.marges.h - ecran.marges.b - 100 * u, 150, 250 * u);
+        var hauteur = borne(ecran.h - ecran.marges.h - ecran.marges.b - Math.max(100 * u, 52 * u + Math.max(52, 54 * u) + 2), 150, 250 * u);      /* son mot, au-dessus, s’arrête sous « Pause » */
         if (R.gaucher) hauteur = Math.max(150, Math.min(hauteur, ecran.h - ecran.marges.h - ecran.marges.b - G.bas - 98));      /* le carton d’étape est de ce côté-là, juste au-dessus */
         G.el.style.height = hauteur.toFixed(1) + 'px';
         G.course = hauteur - 28 * u;

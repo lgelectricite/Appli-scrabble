@@ -132,6 +132,20 @@ const etatVol = () => ({ x: 0, y: 600, z: 0, vi: 75, vv: 77, vsol: 76, vz: -2, c
     const pese = poids.poste / 1048576; c.detruire(); check(q + ' : le poste déclare son poids au monde, et le retire en partant', Math.abs(pese - st.texturesMo) < 0.1 && poids.poste === 0 && poids.vu > 300, pese.toFixed(1) + ' Mo, vu ' + poids.vu + ' fois');
   }
 
+  /* dans un monde qui range ses photos en deux morceaux (m.enDeux, monde.js), la couleur du poste passe par lui, elle seule ; ailleurs (la voiture), rien ne change */
+  for (const q of ['haute', 'normale', 'eco']) {
+    const pris = [], rendus = [], nus = { nuit: 0, uniformes: { uPluie: { value: 0 }, uTemps: { value: 0 } } }, lit = 'vec3 photo( const in float y, const in vec2 t ) { return vec3( y + t.x + t.y ); }';
+    const monde = Object.assign({ enDeux: { lire: lit, image: async (im, a) => { const t = new THREE.FramebufferTexture(im.width, im.width); t.teinte = new THREE.FramebufferTexture(im.width / 2, im.width / 2); t.addEventListener('dispose', () => rendus.push(t)); pris.push({ t, l: im.width, a }); im.close(); return t; } } }, nus);
+    Object.assign(decodees, { ouvertes: 0, plus: 0, total: 0, tailles: [] });
+    const a = await C.creer('comete', { THREE, monde: nus, lire, qualite: q, renderer: moteurDeRendu() }), r = moteurDeRendu(), c = await C.creer('comete', { THREE, monde, lire, qualite: q, renderer: r }), l = { haute: 2048, normale: 1536, eco: 1024 }[q];
+    const nuanceurs = (x) => { const n = []; x.groupe.traverse((o) => { if (o.material) n.push(o.material.fragmentShader); }); return n; }, na = nuanceurs(a), nc = nuanceurs(c), neufs = nc.filter((x, i) => x !== na[i]);
+    check(q + ' : la couleur du poste, et elle seule, est rangée par le monde, en pleine taille', pris.length === 1 && pris[0].l === l && pris[0].a === (q === 'eco' ? 2 : 4), pris.map((x) => x.l + ' ×' + x.a).join(' '));
+    check(q + ' : un seul nuanceur change, il lit la clarté et la teinte, plus l’image d’un bloc', na.length === nc.length && neufs.length === 1 && neufs[0].includes(lit) && neufs[0].includes('photo( texture( tCouleur, vUv.xy ).r, texture( tTeinte, vUv.xy ).rg )') && !/texture\( tCouleur, vUv\.xy \)\.rgb/.test(neufs[0]), neufs.length + ' sur ' + nc.length);
+    check(q + ' : il reçoit bien les deux', !!pris[0] && c.reglages.tCouleur.value === pris[0].t && c.reglages.tTeinte.value === pris[0].t.teinte && !a.reglages.tTeinte);
+    const gain = l * l * (4 * 1.333 - 2) / 1048576; check(q + ' : ' + gain.toFixed(1) + ' Mo de textures en moins, et le compte le dit', Math.abs(a.stats().texturesMo - c.stats().texturesMo - gain) < 0.11, a.stats().texturesMo + ' → ' + c.stats().texturesMo + ' Mo');
+    c.detruire(); a.detruire(); check(q + ' : tout est rendu en partant', rendus.length === 1 && decodees.ouvertes === 0, rendus.length + ' rendue(s), ' + decodees.ouvertes + ' image(s) ouverte(s)');
+  }
+
   console.log('— Vent et temps affichés');
   {
     const V3 = V.creer('comete', { y: 900, vitesse: 115, cap: 40 }), milieu = { vent: (x, y, z, t, s) => { s = s || {}; s.x = -9; s.y = 0; s.z = 0; return s; } }, com = { roulis: 0, tangage: 0, lacet: 0, gaz: 0.6, volets: 0, train: false }, c = await C.creer('comete', { THREE, lire, qualite: 'normale', monde: { nuit: 0, vent: milieu.vent, uniformes: { uPluie: { value: 0 }, uTemps: { value: 0 } } } });

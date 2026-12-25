@@ -173,14 +173,14 @@
 
     { id: 'medecin', n: 19, nom: 'Contre la montre', chapitre: 'imprevus', avion: 'comete', lieu: 'De Menton à Nice', duree: 4, niveau: 3,
       heure: 18.5, meteo: { nom: 'Soir clair', type: 'beau', nuages: 0.3, base: 1900, visibilite: 40000, vent: vent(130, 2, 0), pluie: 0, houle: 0.2 },
-      depart: { x: 21500, y: 1150, z: -3400, cap: 262, vitesse: 122, pente: -1, gaz: 0.35, train: false, volets: 0 }, carte: { x: 14600, z: -3300 },
+      depart: { x: 21653, y: 1150, z: -7445, cap: 262, vitesse: 122, pente: -1, gaz: 0.35, train: false, volets: 0 }, carte: { x: 14600, z: -3300 },
       brief: 'Un passager a fait un malaise, un médecin le veille, une ambulance attend à Nice. Droit sur la piste 22 gauche, vite, mais en douceur\u00a0: votre malade dort. Et gardez une idée de rechange, le ciel aime les surprises.',
       etapes: [
         { type: 'atterrir', pistes: ['nice-04r'], sens: '22L', jusqua: { distance: 6600 }, txt: 'Droit sur la piste 22 gauche', voix: 'medecin', radio: 'Je suis médecin, place 12C. Son cœur tient bon, mais il lui faut l’hôpital. Vite, commandant. Et sans secousses, s’il vous plaît.' },
         { type: 'atterrir', pistes: ['nice-04l'], sens: '22R', txt: 'Camion en piste\u00a0: passez sur la 22 droite\u00a0!', radio: 'Comète 512, un camion est en panne au milieu de la 22 gauche\u00a0! Glissez à droite, la 22 droite est libre, elle est à vous\u00a0!' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'medecin', radio: 'L’ambulance est déjà là. Il a ouvert un œil, il demande qui pilotait.' }],
       repliques: [{ quand: { distance: 11000 }, txt: 'Comète 512, tous les autres avions s’écartent. Vous êtes numéro un.' }],
-      objectifs: [FINI, but('Être arrêté en moins de 4\u00a0min 15', 'temps', 255), but('Ne jamais dépasser 1,6\u00a0g', 'gmax', 1.6)],
+      objectifs: [FINI, but('Être arrêté en moins de 4\u00a0min 15', 'temps', 255), but('Ne jamais dépasser 1,3\u00a0g', 'gmax', 1.35)],          /* la fiche arrondit au dixième : 1,3 affiché, c’est moins de 1,35 */
       conseils: { defaut: 'Gagnez du temps loin de la piste, pas en finale\u00a0: arrivez vite jusqu’à dix kilomètres, puis ralentissez franchement, volets sortis.', axe: 'Pour changer de piste, un seul virage doux à droite, puis un à gauche. Trois cents mètres d’écart, pas plus.', court: 'Trop vite au seuil, la piste défile. Réduisez avant d’avoir l’aéroport dans les phares.' } },
 
     { id: 'noir', n: 20, nom: 'Dans le noir', chapitre: 'imprevus', avion: 'cigale', lieu: 'Du cap Ferrat à Nice', duree: 4, niveau: 3,
@@ -707,14 +707,31 @@
         case 'attendre': return a.auSol ? null : 'Gardez les ailes à plat et montez';
         case 'procedure': q = U.suivant(); return q ? 'À faire\u00a0: ' + q.txt.charAt(0).toLowerCase() + q.txt.slice(1) : U.attente;
         case 'tenir': return U.defaut || 'Très bien, tenez encore';
-        case 'descendre': return a.survitesse > 0.02 ? 'Trop vite\u00a0: relevez le nez' : P.c.gaz > 0.1 ? 'Gaz au ralenti' : !(a.aerofreins > 0.3) && a.pente > -9 ? 'Aérofreins sortis, et poussez' : a.pente > -4 ? 'Poussez, le nez vers le bas' : 'Parfait, laissez descendre';
+        case 'descendre': return a.survitesse > 0.02 ? 'Trop vite\u00a0: relevez le nez' : P.c.gaz > 0.1 ? 'Gaz au ralenti, le nez vers le bas' : !(a.aerofreins > 0.3) && a.pente > -9 ? 'Aérofreins sortis, nez vers le bas' : a.pente > -4 ? 'Baissez franchement le nez' : a.vz > -24 ? 'Baissez encore le nez' : 'Parfait, laissez descendre';          /* 24 m/s : ce que demande l’étoile, masques compris */
+        case 'feux':
+          /* on remonte de l’eau pleins gaz, et l’on oublie la manette : à 100 m/s elle vire sur un kilomètre, en plein relief, et passe le feu en une seconde et demie */
+          v = P.fiche.vitesses; q = P.cible;
+          return !a.flotte && !a.panne && P.c.gaz > 0.6 && a.hauteur > 60 && a.pente < 4 && a.vi > 1.1 * v.vfe && !(P.visee.on && P.visee.bon) && !(q.type === 'feu' && q.dist < 1500) ? 'Assez vite\u00a0: gaz à moitié' : null;
+        case 'anneaux':
+          /* en avion de ligne, la vitesse décide du virage : à 160 m/s il lui faut six kilomètres, et l’on tourne autour de l’anneau sans jamais l’atteindre */
+          if (!P.F || !P.F.crans || a.panne || a.auSol) return null;
+          v = P.fiche.vitesses; q = P.etapes[P.i + 1];
+          if (P.c.gaz < 0.2 && a.vi < 1.35 * a.vs / sqrt(max(0.5, cos(a.roulis * RAD)))) return 'Remettez des gaz';          /* en virage, elle s’enfonce plus tôt */
+          if (q && q.type === 'atterrir' && e.d.liste.length - e.i < 9 && a.vi > 1.2 * v.vfe && P.c.gaz > 0.2) return 'Réduisez les gaz pour l’approche';
+          return a.vi > 0.95 * v.croisiere && a.pente < 2.5 && P.c.gaz > 0.3 ? P.c.gaz > 0.6 ? 'Assez vite\u00a0: gaz à moitié' : 'Encore trop vite\u00a0: moins de gaz' : null;
         case 'dos': return a.vz < -3 ? 'Poussez un peu\u00a0: sur le dos, cela fait monter' : a.vz > 4 ? 'Relâchez, vous montez' : 'Restez la tête en bas';
         case 'amerrir':
-          v = P.fiche && P.fiche.vitesses ? P.fiche.vitesses : null;
+          v = P.fiche && P.fiche.vitesses ? P.fiche.vitesses : null; q = e.d.zone;
+          if (a.flotte) return 'Laissez-la ralentir, ailes à plat';
           if (a.train > 0.1) return 'Rentrez le train';
           if (a.hauteur < 60 && abs(a.roulis) > 5) return 'Ailes à plat\u00a0!';
-          if (v && a.vi < (a.panne ? 0.98 : 0.95) * v.vref) return 'Poussez un peu\u00a0: gardez de la vitesse';
+          if (v && a.vi < (a.panne ? 0.98 : 0.95) * v.vref && (a.panne || a.hauteur > 16)) return 'Poussez un peu\u00a0: gardez de la vitesse';
           if (a.volets < 0.3 && a.hauteur < 260 && v && a.vi < 0.92 * v.vfe) return 'Sortez les volets';
+          /* moteurs tournants, elle ne quitte l’air que si on lui retire les gaz : sans le dire, on rase l’eau d’un bout à l’autre du golfe */
+          if (!a.panne && v && P.c.gaz > 0.1) {
+            if (a.hauteur < 16) return 'Gaz au ralenti, laissez-la se poser';
+            if (hyp(a.x - q.x, a.z - q.z) < q.r + 2200 && a.vi > 1.3 * v.vref && P.c.gaz > 0.25) return 'Réduisez les gaz, la zone approche';
+          }
           return a.hauteur < 16 ? 'Laissez-la se poser, le nez à peine levé' : 'Droit vers la zone, ailes à plat';
         case 'automate': return 'Pilote automatique\u00a0: approche, puis engagez';
       }

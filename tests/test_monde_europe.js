@@ -1,6 +1,7 @@
 /*
  * Tests du monde en Europe (js/sim/monde.js), sans écran : vrai THREE, vraies données de la Côte d’Azur, base et échantillon de l’Europe, moteur de rendu factice et horloge fixe.
- * 1. sans Europe, tout est comme avant : la physique, ce que reçoit la carte graphique et les nuanceurs (empreintes gelées) ;
+ * 1. sans Europe, tout est comme avant : la physique, ce que reçoit la carte graphique et les nuanceurs (empreintes gelées, pour un monde ouvert comme l’ouvre la voiture) ;
+ *    l’avion range ses photos en deux morceaux : le reste du monde est le même, chaque photo arrive entière, le tout tient dans sa mémoire et dans les seize textures d’un iPhone ;
  * 2. le vent, le même partout en absolu, sans à-coup quand il change en route ;
  * 3. le relief qui suit l’avion : exactement le sol, coins sur un multiple absolu, relu là où il a changé ;
  * 4. l’origine glisse : rien ne bouge, ni ciel, ni vagues, ni nuages, ni lampe du soleil ;
@@ -35,7 +36,7 @@ function check(n, c, e) {
   if (c) console.log('  OK  ' + n + (e !== undefined ? '  [' + e + ']' : ''));
   else { echecs++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + e : '')); }
 }
-const GELE = { physique: '3b2015a89293c4272ea2e1f2', calculs: 'ade8a5d62242f07a4ed2c2f6', nuanceurs: 'af337cd3a83d6eddbe439f4b' };
+const GELE = { physique: '06df61152be647235ddcb6e2', calculs: '19fe8d328e0aae1c6bd8210d', nuanceurs: 'af337cd3a83d6eddbe439f4b' };
 
 /* ================================================================== le banc */
 const CARTES = ['relief', 'rivage', 'loin', 'vegetation', 'routes', 'batiments'];
@@ -45,10 +46,20 @@ function donnees(refus) {
   d.image = (c) => { d.demandes.push(c); return d.refus ? Promise.reject(new Error('réseau coupé')) : Promise.resolve(image(/loin/.test(c) ? 2048 : 1024)); };
   return d;
 }
-/* moteur de rendu : compte les textures vivantes, garde ce que chacune a reçu (recu), et vérifie que chaque morceau tient dans la sienne, à l’endroit, jamais dans celle qui est à l’écran (affiche) */
+/* moteur de rendu : compte les textures vivantes, garde ce que chacune a reçu (recu), et vérifie que chaque morceau tient dans la sienne, à l’endroit, jamais dans celle qui est à l’écran (affiche).
+   Des photos en deux morceaux il garde, étage par étage, les lignes écrites (lignes) */
 function moteur() {
-  const vives = new Set(), finies = new WeakSet(), recu = new WeakMap(), r = {
-    vives, recu, fautes: [], affiche: () => null, capabilities: { getMaxAnisotropy: () => 8, isWebGL2: true }, shadowMap: {}, info: { render: { calls: 0, triangles: 0 }, memory: { textures: 0, geometries: 0 } },
+  const vives = new Set(), finies = new WeakSet(), recu = new WeakMap(), lignes = new WeakMap(); let cible = null, vue = null, niveau = 0, source = null;
+  const gl = new Proxy({
+    getParameter: () => null, uniform3i: (u, n) => { niveau = n; }, framebufferTexture2D: (a, b, c, t, n) => { cible = t && { t, n }; },
+    drawArrays() {
+      const t = cible.t, c = Math.max(1, t.image.width >> cible.n), [x, y, l, h] = vue; if (finies.has(t)) r.fautes.push('étage écrit dans une photo rendue'); if (t === r.affiche()) r.fautes.push('étage écrit dans la photo affichée');
+      if (x || l !== c || y < 0 || y + h > c) r.fautes.push('étage ' + cible.n + ' écrit de travers : ' + vue + ' dans ' + c); if (!source || !vives.has(source) || Math.max(1, source.image.height >> niveau) < h) r.fautes.push('étage ' + cible.n + ' sans sa source');
+      if (!lignes.has(t)) lignes.set(t, []); const e = lignes.get(t)[cible.n] || (lignes.get(t)[cible.n] = new Set()); for (let j = y; j < y + h; j++) e.add(j);
+    }
+  }, { get: (o, k) => k in o ? o[k] : /^[A-Z][A-Z0-9_]*$/.test(k) ? k : /^create/.test(k) ? () => ({}) : () => null });
+  const etat = new Proxy({ buffers: { depth: { setTest() {} }, color: { setMask() {} } }, viewport: (v) => { vue = v.toArray(); }, bindTexture: (g, t) => { source = t; } }, { get: (o, k) => k in o ? o[k] : () => {} }), r = {
+    vives, recu, lignes, fautes: [], state: etat, getContext: () => gl, properties: { get: (t) => ({ __webglTexture: t }) }, getRenderTarget: () => null, setRenderTarget() {}, affiche: () => null, capabilities: { getMaxAnisotropy: () => 8, isWebGL2: true }, shadowMap: {}, info: { render: { calls: 0, triangles: 0 }, memory: { textures: 0, geometries: 0 } },
     initTexture(t) {
       if (vives.has(t)) return; vives.add(t);
       if (t.image && ArrayBuffer.isView(t.image.data)) recu.set(t, t.image.data.slice());
@@ -57,7 +68,7 @@ function moteur() {
     copyTextureToTexture(p, s, t) {
       if (finies.has(t)) r.fautes.push('morceau envoyé à une texture rendue'); r.initTexture(t);
       const c = t.format === THREE.RGBAFormat ? 4 : 1, i = s.image;
-      if (!i) { r.fautes.push('morceau vide'); return; }
+      if (!i) { r.fautes.push('morceau vide'); return; } if (i.ferme) r.fautes.push('morceau déjà rendu');
       if (p.x + i.width > t.image.width || p.y + i.height > t.image.height) r.fautes.push('morceau hors de sa texture');
       if (t === r.affiche()) r.fautes.push('morceau envoyé à la texture affichée');
       if (t.flipY) r.fautes.push('morceau retourné');
@@ -99,7 +110,7 @@ const origine = (X, Z) => Math.abs(X) < 57344 && Math.abs(Z) < 49152 ? { x: 0, z
 /* un monde ouvert : w.vole(X, Y, Z, n) place la caméra en absolu et fait n images ; l’origine suit la règle du jeu */
 async function ouvre(o) {
   const don = o.donnees || donnees(), r = moteur(), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 844 / 390, 1, 420000), org = o.X === undefined ? { x: 0, z: 0 } : origine(o.X, o.Z);
-  const q = { donnees: don, renderer: r, scene: sc, qualite: o.qualite || 'normale', depart: { x: (o.X || 0) - org.x, y: o.y || 1000, z: (o.Z || 0) - org.z }, heure: o.heure === undefined ? 11 : o.heure, sansDecor: true };
+  const q = { donnees: don, renderer: r, scene: sc, qualite: o.qualite || 'normale', depart: { x: (o.X || 0) - org.x, y: o.y || 1000, z: (o.Z || 0) - org.z }, heure: o.heure === undefined ? 11 : o.heure, sansDecor: true, limites: o.limites };
   if (o.europe) q.europe = o.europe; else if (o.X !== undefined) q.europe = { base: A.base(), origine: org };
   const m = await MO.creer(q), w = { m, r, sc, cam, don, O: m.origine || { x: 0, z: 0 } };
   w.place = (X, y, Z) => {
@@ -125,12 +136,13 @@ function valeur(h, v) {
   else if (typeof v === 'object') Object.keys(v).filter((k) => typeof v[k] === 'number').sort().forEach((k) => valeur(h, v[k]));
   else h.update(String(v));
 }
-/* le texte que reçoit le compilateur sans la macro EUROPE : branches mortes ôtées, une ligne par instruction, dans l’ordre alphabétique (les morceaux sont assemblés autrement) */
+/* le texte que reçoit le compilateur sans les macros EUROPE et DEUX : branches mortes ôtées, une ligne par instruction, dans l’ordre alphabétique (les morceaux sont assemblés autrement) */
 function depouille(t) {
   const pile = [], l = [];
+  t = t.replace(/^#define (LIREN?|PAYS)\(.*\n/gm, '').replace(/\bPAYS\( (.*) \);$/gm, 'texture2D( uLoin, $1 ).rgb;').replace(/\bLIRE\( (\w+), \w+, (\w+) \)/g, 'texture2D( $1, $2 ).rgb').replace(/\bLIREN\( (\w+), \w+, (\w+), (.*) \);$/gm, 'textureLod( $1, $2, $3 ).rgb;');
   t.split('\n').forEach((x) => {
     const s = x.trim(); let k;
-    if (/^#(ifdef|ifndef)\s+(EUROPE|FONDU)\b/.test(s)) { pile.push({ e: true, vif: /^#ifndef/.test(s) }); return; }
+    if (/^#(ifdef|ifndef)\s+(EUROPE|FONDU|DEUXL?)\b/.test(s)) { pile.push({ e: true, vif: /^#ifndef/.test(s) }); return; }
     if (/^#if\b.*defined\(\s*EUROPE\s*\)/.test(s)) { pile.push({ e: true, vif: false }); return; }
     if (/^#if/.test(s)) pile.push({ e: false, vif: true });
     k = pile[pile.length - 1];
@@ -157,15 +169,18 @@ function depouille(t) {
     for (let q = 0; q < 24; q += 0.25) valeur(h, MO.astre(q, 13, 0.1, {}));
   });
   GG.sim.europeSol = null;
-  const w0 = await ouvre({ y: 700, heure: 17 });
-  w0.m.meteo({ nuages: 0.5, base: 900, visibilite: 25000, houle: 0.4, vent: { de: 60, force: 9, rafales: 3 } });
-  for (let k = 0; k < 120; k++) await w0.vole(-4000 + k * 90, 700 + k * 12, 2000 - k * 40, 1);
-  w0.m.heure(22.5); await w0.images(60);
-  const fC = empreinte((h) => {
-    Object.keys(w0.m.uniformes).sort().forEach((k) => { h.update(k); valeur(h, w0.m.uniformes[k].value); });
-    w0.sc.traverse((o) => { h.update(o.type + o.renderOrder + o.visible); valeur(h, o.position); if (o.geometry) Object.keys(o.geometry.attributes).sort().forEach((k) => valeur(h, o.geometry.attributes[k].array)); });
-    [w0.m.exposition, w0.m.nuit, w0.r.toneMappingExposure].forEach((v) => valeur(h, v));
+  const promene = async (o) => {
+    const w = await ouvre(Object.assign({ y: 700, heure: 17 }, o));
+    w.m.meteo({ nuages: 0.5, base: 900, visibilite: 25000, houle: 0.4, vent: { de: 60, force: 9, rafales: 3 } });
+    for (let k = 0; k < 120; k++) await w.vole(-4000 + k * 90, 700 + k * 12, 2000 - k * 40, 1);
+    w.m.heure(22.5); await w.images(60); return w;
+  };
+  const calculs = (w, sauf) => empreinte((h) => {
+    Object.keys(w.m.uniformes).sort().forEach((k) => { if (sauf && sauf.test(k)) return; h.update(k); valeur(h, w.m.uniformes[k].value); });
+    w.sc.traverse((o) => { h.update(o.type + o.renderOrder + o.visible); valeur(h, o.position); if (o.geometry) Object.keys(o.geometry.attributes).sort().forEach((k) => valeur(h, o.geometry.attributes[k].array)); });
+    [w.m.exposition, w.m.nuit, w.r.toneMappingExposure].forEach((v) => valeur(h, v));
   });
+  const w0 = await promene({ limites: {} }), fC = calculs(w0);
   const textes = {}; w0.sc.traverse((o) => { [].concat(o.material || []).forEach((t) => { if (t.vertexShader) textes[depouille(t.vertexShader) + '\n####\n' + depouille(t.fragmentShader) + '\n' + JSON.stringify(t.defines || {})] = 1; }); });
   const fN = empreinte((h) => { Object.keys(textes).sort().forEach((t) => h.update(t)); ['uniformes', 'brume', 'ombreUniformes', 'ombre'].forEach((k) => h.update(depouille(MO.glsl[k]))); });
   if (montre) console.log("const GELE = { physique: '" + fP + "', calculs: '" + fC + "', nuanceurs: '" + fN + "' };");
@@ -177,10 +192,75 @@ function depouille(t) {
   const habille = (opt) => { const mt = w0.m.habiller(new THREE.MeshLambertMaterial(), opt), L = THREE.ShaderLib.lambert, s = { uniforms: {}, vertexShader: L.vertexShader, fragmentShader: L.fragmentShader }; mt.onBeforeCompile(s, null); return { v: s.vertexShader, f: s.fragmentShader, cle: mt.customProgramCacheKey() }; };
   const nu = habille(), pied = habille({ pied: 'aPied' });
   check('habiller : l’ombre du relief se lit au pied si le matériau le demande, et rien d’autre ne change', nu.v.includes('vec3 pm = vBrumeRel + cameraPosition; vOmbreMonde = ') && pied.v !== nu.v && pied.v.replace(' pm.y -= aPied;', '') === nu.v && pied.f === nu.f && pied.cle !== nu.cle, nu.cle + ' ; ' + pied.cle);
+  /* tout autour de la zone, le sol que l’on touche est celui que l’on voit : les triangles de la bande qui coud les deux reliefs, puis ceux du reste du pays, pris au dessin lui-même */
+  const L = MO._relieurLoin(ph), Z = ph.zone, b0 = { x0: Z.x0 - 128, x1: Z.x0 + Z.l + 128, z0: Z.z0 - 320, z1: Z.z0 + Z.h + 320 }, cases = new Map(), CA = 800, PAYS = 102400; L.travaux.forEach((t) => { for (let i = 0; i < t.n; i++) t.f(i); });
+  for (let t = 0; t < L.idx.length; t += 3) {
+    const q = [0, 1, 2].map((k) => L.pos.slice(L.idx[t + k] * 3, L.idx[t + k] * 3 + 3)), xs = q.map((p) => p[0]), zs = q.map((p) => p[2]), d = (xs[1] - xs[0]) * (zs[2] - zs[0]) - (xs[2] - xs[0]) * (zs[1] - zs[0]);
+    if (Math.abs(d) < 1e-3 || xs.concat(zs).some((c) => Math.abs(c) > PAYS)) continue;      // les murs, debout, et le cadre de mer
+    for (let i = Math.floor(Math.min(...xs) / CA); i <= Math.floor(Math.max(...xs) / CA); i++) for (let j = Math.floor(Math.min(...zs) / CA); j <= Math.floor(Math.max(...zs) / CA); j++) { const c = i + ' ' + j; if (!cases.has(c)) cases.set(c, []); cases.get(c).push([q, d]); }
+  }
+  const vu = (x, z) => { let h = null; (cases.get(Math.floor(x / CA) + ' ' + Math.floor(z / CA)) || []).forEach(([q, d]) => { const X = x - q[0][0], Y = z - q[0][2], u = (X * (q[2][2] - q[0][2]) - (q[2][0] - q[0][0]) * Y) / d, v = ((q[1][0] - q[0][0]) * Y - X * (q[1][2] - q[0][2])) / d; if (u > -1e-7 && v > -1e-7 && u + v < 1 + 1e-7) h = q[0][1] + u * (q[1][1] - q[0][1]) + v * (q[2][1] - q[0][1]); }); return h; };
+  let n = 0, trous = 0, pireB = 0, marche = 0, terre = 0, pireP = 0, terreP = 0;
+  while (n < 40000) {
+    const x = b0.x0 + alea() * (b0.x1 - b0.x0), z = b0.z0 + alea() * (b0.z1 - b0.z0); if (ph.dedans(x, z)) continue; n++;
+    const v = vu(x, z), e = Math.abs(ph.hauteur(x, z) - v); if (v === null) trous++; else if (e > pireB) pireB = e; if (v > 5) terre++;
+  }
+  for (let k = 0; k < 40000; k++) { const g = k & 1 ? 1 : 2.4, x = (alea() - 0.5) * 81000 * g, z = (alea() - 0.5) * 65000 * g; if (ph.dedans(x, z)) continue; const v = vu(x, z); if (v === null) trous++; else pireP = Math.max(pireP, Math.abs(ph.hauteur(x, z) - v)); if (v > 5) terreP++; }
+  for (let k = 0; k < 8000; k++) { const c = k & 3, s = alea(), a = c < 2 ? [Z.x0 + s * Z.l, c ? Z.z0 + Z.h : Z.z0, 0, c ? 1 : -1] : [c & 1 ? Z.x0 + Z.l : Z.x0, Z.z0 + s * Z.h, c & 1 ? 1 : -1, 0]; marche = Math.max(marche, Math.abs(ph.hauteur(a[0] + a[2] * 0.01, a[1] + a[3] * 0.01) - ph.hauteur(a[0], a[1]))); }
+  check('au bord de la Côte d’Azur, le sol que l’on touche est celui que l’on voit', !trous && pireB < 0.01 && terre > 10000, pireB.toFixed(4) + ' m au pire sur ' + n + ' points, ' + terre + ' sur terre'); check('et plus loin aussi, dans tout le pays', pireP < 0.01 && terreP > 10000, pireP.toFixed(4) + ' m au pire, ' + terreP + ' points sur terre'); check('et l’on y passe sans marche', marche < 0.6, marche.toFixed(2) + ' m au pire');
+  /* Cannes 17/35 : 123 m de chaussée avant un seuil, 350 m avant l’autre. decor.js la dessine à plat, à l’altitude du seuil : le sol y est, et la roue y trouve une piste, non de l’herbe */
+  const ca = ph.pistes ? ph.pistes.find((q) => q.id === 'cannes-17') : JSON.parse(fs.readFileSync(path.join(ROOT, 'data/cote-azur/monde.json'), 'utf8')).pistes.find((q) => q.id === 'cannes-17'), cx = ca.b.x - ca.a.x, cz = ca.b.z - ca.a.z, cl = Math.hypot(cx, cz); let bout = 0, herbe = 0, nc = 0;
+  for (let q = -122; q < cl + 349; q++) for (let e = -21; e < 22; e += 3) { const x = ca.a.x + (cx * q - cz * e) / cl, z = ca.a.z + (cz * q + cx * e) / cl, t = Math.max(0, Math.min(1, q / cl)); nc++; bout = Math.max(bout, Math.abs(ph.hauteur(x, z) - ca.a.y - (ca.b.y - ca.a.y) * t)); if (ph.sol(x, z).piste !== 'cannes-17') herbe++; }
+  check('Cannes 17/35, seuils décalés compris : le sol est celui de la chaussée dessinée, et c’est une piste', bout < 0.03 && !herbe, bout.toFixed(3) + ' m au pire, ' + herbe + ' points sur ' + nc + ' hors de la piste');
   w0.m.detruire(); check('fermé, toutes les textures sont rendues', w0.r.vives.size === 0 && !w0.r.fautes.length, w0.r.vives.size + ' ' + w0.r.fautes[0]);
   if (montre) process.exit(0);
+  await enDeux(w0, calculs, promene);
   await suite(ph);
 })().catch((e) => { console.log(e); process.exit(1); });
+
+/* ================================================================== les photos en deux morceaux (l’avion) */
+/* ce qu’occupent les photos du sol, en Mo : tout ce que lisent ses carreaux par une photo, clarté et teinte, une fois chacune */
+function photos(w) {
+  const l = new Map(); w.sc.traverse((o) => { const u = o.material && o.material.uniforms; if (u && u.uPhotoA) Object.keys(u).filter((k) => /^(uPhoto[AB]|uAero|uLoin|uTeinte.)$/.test(k)).forEach((k) => { const t = u[k].value; if (t && t.image && t.image.width > 1) l.set(t, 1); }); });
+  const mo = [...l.keys()].reduce((s, t) => s + t.image.width * t.image.height * (t.format === THREE.RedFormat ? 1 : t.format === THREE.RGFormat ? 2 : 4) * 4 / 3 / 1048576, 0); return { l: [...l.keys()], mo };
+}
+/* le texte d’un nuanceur sans ses branches mortes, et les textures qu’il lit alors ; three.js y ajoute les siennes quand il éclaire ou ombre */
+function depouillee(mt) {
+  const pile = [true], etat = [], vus = [], d = Object.assign({ USE_SHADOWMAP: 1 }, mt.defines);
+  const vrai = (x) => !!new Function('return ' + x.replace(/defined\s*\(?\s*(\w+)\s*\)?/g, (a, k) => k in d).replace(/\b[A-Za-z_]\w*/g, (k) => /^(true|false)$/.test(k) ? k : /^NUM_DIR/.test(k) ? 1 : +d[k] || 0))();
+  mt.fragmentShader.replace(/#include <(\w+)>/g, (x, k) => THREE.ShaderChunk[k]).split('\n').forEach((x) => {
+    const s = x.replace(/\/\/.*/, '').trim(), dehors = pile[pile.length - 1]; let k;
+    if ((k = s.match(/^#(ifdef|ifndef|if)\s+(.*)$/))) { const v = k[1] === 'ifdef' ? k[2].trim() in d : k[1] === 'ifndef' ? !(k[2].trim() in d) : vrai(k[2]); etat.push({ dehors, fait: v }); pile.push(dehors && v); }
+    else if ((k = s.match(/^#elif\s+(.*)$/))) { const e = etat[etat.length - 1], v = !e.fait && vrai(k[1]); if (v) e.fait = true; pile[pile.length - 1] = e.dehors && v; }
+    else if (/^#else/.test(s)) { const e = etat[etat.length - 1]; pile[pile.length - 1] = e.dehors && !e.fait; }
+    else if (/^#endif/.test(s)) { etat.pop(); pile.pop(); }
+    else if (dehors) vus.push(s);
+  });
+  return vus.join('\n');
+}
+function lues(mt) {
+  const t = depouillee(mt), noms = [...t.matchAll(/uniform\s+(?:\w+\s+)?sampler\w+\s+(\w+)/g)].map((k) => k[1]);
+  return noms.filter((k) => t.match(new RegExp('\\b' + k + '\\b', 'g')).length > 1);
+}
+async function enDeux(w0, calculs, promene) {
+  console.log('--- Les photos de l’avion, en deux morceaux ---');
+  const PHOTOS = /^(uLoin|uTeinteL)$/, w = await promene({}), v = await promene({ limites: { mo: 166 } }), p = photos(w), q = photos(v), entiere = [];
+  check('le reste du monde est le même', calculs(w, PHOTOS) === calculs(v, PHOTOS), calculs(w, PHOTOS));
+  p.l.forEach((t) => { const e = w.r.lignes.get(t) || [], n = Math.log2(t.image.width) + 1 | 0; for (let k = 0; k < n; k++) if (!e[k] || e[k].size !== t.image.width >> k) { entiere.push(t.image.width + ' : étage ' + k); break; } });
+  check('chaque photo montrée a reçu tous ses étages, toutes leurs lignes', p.l.length > 50 && !entiere.length && !w.r.fautes.length, p.l.length + ' textures ; ' + (entiere[0] || w.r.fautes[0] || 'aucune faute'));
+  check('les mêmes photos, à la même finesse, pour deux fois et demie moins de mémoire', p.mo < 0.38 * q.mo && Math.max(...p.l.map((t) => t.image.width)) === Math.max(...q.l.map((t) => t.image.width)) && w.m.stats().megaoctets < 100, p.mo.toFixed(1) + ' Mo contre ' + q.mo.toFixed(1) + ', ' + w.m.stats().megaoctets + ' Mo comptés en tout');
+  /* un iPhone ne permet que seize textures par nuanceur, un ordinateur le double : un dépassement ne se verrait que sur le téléphone */
+  let max = [], mats = 0; const compte = (x) => x.sc.traverse((o) => { const mt = o.material; if (mt && mt.uniforms && mt.uniforms.uLoin) { const l = lues(mt); mats++; if (l.length > max.length) max = l; } }); compte(w); const seul = max.length; max = [];
+  sol(); const e = await ouvre({ X: -20000, y: 1500, Z: 0 }); compte(e); const pays = e.m.uniformes.uLoin.value.image.width, lue = new Set(); e.sc.traverse((o) => { const mt = o.material; if (mt && mt.uniforms && mt.uniforms.uLoin && !mt.defines.LOIN) (depouillee(mt).replace(/^#define.*$/gm, '').match(/uLoin,.*|PAYS\(.*/g) || []).forEach((x) => lue.add(x)); }); e.m.detruire(); GG.sim.europeSol = null;
+  check('le nuanceur du sol tient dans les seize textures d’un iPhone, sans l’Europe et avec', seul > 9 && seul <= 16 && max.length > 9 && max.length <= 16, seul + ' et ' + max.length + ' au plus, ' + mats + ' carreaux');
+  check('en Europe, la photo du pays a la taille que lit le bord de la zone, pas le double', pays === 512 && lue.size > 0 && [...lue].every((x) => /^uLoin, [^;]*, 0\.0 \)/.test(x)), pays + ' points, ' + [...lue].map((x) => x.slice(0, 60)).join(' | '));
+  /* m.enDeux, le même rangement prêté au poste de pilotage */
+  if (!w.m.enDeux) return check('le rangement se prête, sauf dans la voiture : image entière, source rendue', false, 'm.enDeux manque');
+  const im = image(1536), x = await w.m.enDeux.image(im, 4), pleine = (t) => { const l = t.image.width, k = w.r.lignes.get(t) || []; for (let n = 0; l >> n; n++) if (!k[n] || k[n].size !== l >> n) return false; return true; };
+  check('le rangement se prête, sauf dans la voiture : image entière, source rendue', !v.m.enDeux && !w0.m.enDeux && im.ferme && x.anisotropy === 4 && x.image.width === 1536 && x.teinte.image.width === 768 && pleine(x) && pleine(x.teinte), x.image.width + ' et ' + x.teinte.image.width); x.dispose();
+  const coupe = w.m.enDeux.image(image(2048), 4).then(() => 'livrée', (y) => y.message); w.m.detruire(); v.m.detruire(); const fin = await coupe;
+  check('fermé en plein prêt : l’image est refusée, tout est rendu', fin === 'monde fermé' && w.r.vives.size === 0 && v.r.vives.size === 0 && !w.r.fautes.length, fin + ', ' + w.r.vives.size + ' textures, ' + (w.r.fautes[0] || 'aucune faute'));
+}
 
 async function suite(ph) {
   const D2R = Math.PI / 180, dit3 = (v, n) => (+v).toFixed(n === undefined ? 3 : n), ecart = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z));

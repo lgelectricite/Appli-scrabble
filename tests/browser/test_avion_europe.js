@@ -53,7 +53,7 @@ async function ouvre(browser, o) {
   J.memoire = () => p.evaluate(() => { const j = GG.sim.test.jeu(), S = window.__safari; S.clore(); S.vider(); for (let i = 0; i < 8; i++) { GG.sim.test.avancer(0.4, true); j.dessiner(1 / 30); S.clore(); } return S.lis(); });
   J.mots = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].map(e => { const z = e.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return [e.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left)), z.top >= 0 && z.bottom <= innerHeight]; }), sel);
   /* l’étiquette du point visé et le bandeau de conseil, tous deux visibles, l’un sur l’autre ? */
-  J.chevauche = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s), c = e && getComputedStyle(e), z = e && e.getBoundingClientRect(); return !e || c.visibility === 'hidden' || +c.opacity < 0.1 || !z.width ? null : z; }, a = r('.av-cible span'), b = r('.av-conseil.on'); return !!a && !!b && a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1; });
+  J.chevauche = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s), c = e && getComputedStyle(e), z = e && e.getBoundingClientRect(); return !e || c.visibility === 'hidden' || e.style.opacity === '0' || +c.opacity < 0.1 || !z.width ? null : z; }, a = r('.av-cible span'), b = r('.av-conseil.on'); return !!a && !!b && a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1; });
   /* à la main, un peu à côté de sa route : la distance écrite sous le cadre est-elle barrée par la croix du directeur ou par le rond du vecteur vitesse ? [images où elle se lit, images où elle est barrée] */
   J.barree = n => p.evaluate(async n => {
     const T = GG.sim.test, j = T.jeu(), r = [0, 0], b = x => Math.max(-0.5, Math.min(0.5, x)), touche = (a, b) => !!a && !!b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
@@ -70,10 +70,10 @@ async function ouvre(browser, o) {
   let J, p, s, q, n, m;
 
   console.log('--- Nice, cap sur Marseille ---');
-  J = await ouvre(browser, { avion: 'comete', aide: 'realiste' }); p = J.p; await J.droit(); await J.pres(5500);
+  J = await ouvre(browser, { avion: 'comete', aide: 'realiste' }); p = J.p; await J.droit(); await J.pres(8000);
   await p.waitForFunction(() => GG.sim.test.jeu().P.suite === true); s = await J.lis();
-  check('à six kilomètres du bord, l’Europe se prépare sans rien dire', !s.europe && !s.pause && !s.cartes && s.phase === 'vol', s);
-  await p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P; for (let i = 0; i < 400 && P.a.x - P.limites.x0 > 250; i++) T.avancer(0.25, true); });
+  check('à huit kilomètres du bord, l’Europe se prépare déjà, sans rien dire', !s.europe && !s.pause && !s.cartes && s.phase === 'vol' && s.dedans > 6000, s);
+  await p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P; for (let i = 0; i < 600 && P.a.x - P.limites.x0 > 250; i++) T.avancer(0.25, true); });
   await p.waitForSelector('.av-choc'); await attends(1200); s = await J.lis(); m = await J.mots('.av-choc button'); await J.image('bord');
   check('au bord, une question, une seule, et le vol attend : ni alarme ni échec', s.phase === 'vol' && s.pause && s.cartes === 1 && !s.zone && s.dedans < 0 && s.dedans > -900, s);
   check('« Continuer le vol », « Faire demi-tour », « Quitter » : chaque mot tient dans son bouton', m.map(b => b[0]).join() === 'Continuer le vol,Faire demi-tour,Quitter' && m.every(b => b[1] >= 4 && b[2]), m);
@@ -93,8 +93,16 @@ async function ouvre(browser, o) {
 
   console.log('--- La carte en vol : Marseille, « Y aller » ---');
   await J.tape('.sim-cmd [data-id="carte"]'); await p.waitForSelector('.av-carte'); await attends(600); await J.tape('.av-carte [data-a="moins"]'); await attends(900);
-  const vise = () => p.evaluate(() => { const c = GG.sim.test.jeu().carte(), a = GG.sim.europe.charge.prete().aeroport('LFML'), v = c.C.vue(), t = document.querySelector('.av-ca-toile'); return { x: t.clientWidth / 2 + (a.x - v.x) / v.mpp, y: t.clientHeight / 2 + (a.z - v.z) / v.mpp }; });
-  m = await vise(); await p.touchscreen.tap(m.x, m.y); await p.waitForSelector('.av-carte.fiche'); await attends(500); await J.image('marseille');
+  const vise = id => p.evaluate(id => { const c = GG.sim.test.jeu().carte(), a = GG.sim.europe.charge.prete().aeroport(id), v = c.C.vue(), t = document.querySelector('.av-ca-toile'); return { x: t.clientWidth / 2 + (a.x - v.x) / v.mpp, y: t.clientHeight / 2 + (a.z - v.z) / v.mpp }; }, id);
+  /* un appui de plus de 0,7 s ne choisit rien (carte.js) : sur une machine chargée, une image longue entre le doigt posé et le doigt levé suffit ; on touche de nouveau */
+  const touche = async id => { for (let i = 0; i < 20; i++) { const m = await vise(id); await p.touchscreen.tap(m.x, m.y); if (await p.waitForSelector('.av-carte.fiche', { timeout: 4000 }).then(() => true, () => false)) return i + 1; } await p.waitForSelector('.av-carte.fiche'); };
+  /* Samedan, dans ses montagnes : le pilote automatique y renoncerait. La carte le dit, puis où il se pose, une ligne à la fois */
+  await p.evaluate(() => { const a = GG.sim.europe.charge.prete().aeroport('LSZS'); GG.sim.test.jeu().carte().C.vue({ x: a.x, z: a.z, mpp: 60 }); }); await attends(500); console.log('  (touché en ' + await touche('LSZS') + ' fois)'); await attends(500); await J.tape('.av-carte [data-a="aller"]');
+  const mot = () => p.evaluate(() => { const e = document.querySelector('.av-ca-bas small'); return [e.textContent, e.scrollWidth <= e.clientWidth + 1]; }); s = [];
+  for (let i = 0; i < 400 && !(s.length && /^Pilote/.test(s[s.length - 1][0])); i++) { m = await mot(); if (/^(Carburant|Arrivée|Pilote)/.test(m[0]) && !s.some(q => q[0] === m[0])) s.push(m); await attends(100); }
+  check('Samedan, « Y aller » : à la main, et l’aéroport où le pilote automatique se pose, l’un après l’autre', s.length >= 2 && /^Arrivée entre les montagnes\u00a0: posez-vous à la main$/.test(s[s.length - 2][0]) && /^Pilote automatique\u00a0: choisissez \S/.test(s[s.length - 1][0]) && s.every(q => q[1]), s); await J.image('samedan');
+  await J.tape('.av-carte [data-a="suivre"]'); await attends(600);
+  await touche('LFML'); await attends(500); await J.image('marseille');
   s = await p.evaluate(() => ({ nom: document.querySelector('.av-ca-t h2').textContent, bouts: document.querySelectorAll('.av-ca-l li').length, ils: /ILS \d/.test(document.querySelector('.av-ca-l').textContent), y: (document.querySelector('.av-carte [data-a="aller"]') || {}).textContent }));
   check('Marseille se touche sur la carte : ses pistes, leur ILS, « Y aller »', /^Marseille/.test(s.nom) && s.bouts >= 2 && s.ils && /^Y aller, piste/.test(s.y || ''), s);
   await J.tape('.av-carte [data-a="aller"]'); await p.waitForSelector('.av-carte [data-a="laisser"]'); s = await J.lis(); check('le plan de vol y mène', /^LFML/.test(s.destination || '') || /LFML/.test(JSON.stringify(s.destination)), s.destination);
@@ -115,9 +123,13 @@ async function ouvre(browser, o) {
   J = await ouvre(browser, { avion: 'comete', aide: 'realiste', sansEurope: true }); p = J.p; await J.droit(); await J.pres(1500); await attends(2500);
   await p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P; for (let i = 0; i < 80 && P.a.x > P.limites.x0 - 400; i++) T.avancer(0.5, true); }); s = await J.lis();
   check('sans l’Europe à portée : l’alarme d’hier, et le vol n’est pas arrêté', s.phase === 'vol' && !s.suite && !s.pause && !s.cartes && s.zone === 'dehors', s);
-  await J.pres(-11800); await J.avance(4); await p.waitForSelector('.av-choc'); await attends(1500); s = await J.lis(); m = await J.mots('.av-choc button'); await J.image('sans-reseau');
+  await J.pres(-11800); await p.evaluate(() => { GG.sim.test.commander(() => ({ tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] })); }); await J.avance(4); await p.evaluate(() => GG.sim.test.commander(null)); await p.waitForSelector('.av-choc'); await attends(1500); s = await J.lis(); m = await J.mots('.av-choc button'); await J.image('sans-reseau');
   check('douze kilomètres plus loin : une carte, une seule, qui propose de faire demi-tour', s.phase === 'fini' && s.cartes === 1 && m[0][0] === 'Faire demi-tour', [s, m]);
   await J.tape('.av-choc [data-a="revenir"]'); await p.waitForSelector('.av-choc', { state: 'detached' }); s = await J.lis(); check('… et le vol reprend chez nous', !s.europe && s.phase === 'vol' && s.dedans > 2500, s);
+  /* le mot attend que la carte soit rangée */
+  await p.waitForFunction(() => document.querySelector('.av-toast').textContent, null, { timeout: 20000 }).catch(() => 0);
+  m = await p.evaluate(() => { const t = document.querySelector('.av-toast'), z = t.getBoundingClientRect(); return [t.textContent, +GG.sim.test.etat().gaz.toFixed(2), z.left >= 0 && z.right <= innerWidth]; }); await J.avance(60); q = await J.lis();
+  check('sorti manette au ralenti : elle revient avec de quoi tenir la hauteur, c’est dit, et l’avion la tient', m[0] === 'Gaz remis pour tenir la hauteur' && m[1] > 0.2 && m[2] && q.phase === 'vol' && s.y - q.y < 80, [m, s.y, q.y]);
   await J.ctx.close(); await browser.close();
   console.log('(' + Math.round((Date.now() - debut) / 1000) + ' s)');
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nDe Nice à Marseille (navigateur) OK.');

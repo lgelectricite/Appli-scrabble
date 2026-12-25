@@ -50,13 +50,14 @@ Le simulateur « Ciel d’Azur » (durées sur une machine à quatre cœurs ; co
 ```bash
 node tests/test_avion.js            #  2 s   missions, progression, réglages, décor, chargeur, service worker
 node tests/test_avion_vol.js        # 10 s   modèle de vol des cinq avions : performances, vrille, pannes, amerrissage
-node tests/test_avion_missions.js   # 40 s   les 33 missions jouées par un pilote simulé sur le vrai relief, puis accidents, reprises, sortie de la région (l’avion rendu tel quel), carnet
+node tests/test_avion_missions.js   # 80 s   les 33 missions jouées par un pilote simulé, parmi les immeubles, les bois et les bateaux du jeu, six d’entre elles par un débutant et un joueur moyen, puis accidents, reprises, sortie de la région (l’avion rendu tel quel), carnet
 node tests/test_inclinaison.js      # 11 s   capteur de l’iPhone : filtre, tenues, et des mains simulées qui se posent (17 sur 20 au moins en réaliste)
 node tests/test_avion_systemes.js   # 40 s   moteurs, carburant, électricité, hydraulique, feu, alarmes, effets sur le vol
 node tests/test_avion_pilote.js     # 55 s   pilote automatique : tenues, approches et atterrissages par vent de travers
 node tests/test_avion_meteo.js      #  5 s   orages, vent, givre, visibilité
 node tests/test_avion_urgences.js   #  7 s   missions d’urgence, mission du jour, barème
 node tests/test_avion_ralenti.js    #  2 s   caméra du ralenti
+node tests/test_avion_modeles.js    #  2 s   les cinq avions vus de dehors : ce que leurs peintures prennent sur la carte graphique, et ce qu’elles rendent
 node tests/test_sim_messages.js     #  1 s   messages courts des jeux 3D : une seule ligne, jamais empilée ni répétée
 node tests/test_sim_sons.js         #  6 s   vrais enregistrements des voitures : contrat des paquets, vitesses et phase, repli, mémoire, l’avion inchangé
 node tests/test_cockpit.js          #  2 s   postes de pilotage fabriqués : budgets, pièces mobiles, écrans
@@ -98,9 +99,12 @@ node tests/test_voiture_habitacles.js #  6 s   les cinq postes de conduite : vue
 
 Options utiles : `node tests/test_inclinaison.js --compare` (tableau complet des mains simulées, 70 s),
 `node tests/test_avion_missions.js 24 --detail` (une seule mission, étape par étape),
+`node tests/test_avion_missions.js 5 --joueur=debutant` (la même mission, dix fois, par un débutant simulé téléphone en main : combien de fois il la finit),
 `node tests/outils/joue-partie.js taxi moyen normal` (une mission de Corniche, dans la vraie partie, avec la circulation).
 `tests/outils/memoire-safari.js` n’est pas une suite : les essais de navigateur l’installent dans la page pour compter ce que Safari réserverait à chaque
 image sur un iPhone (le piège est raconté dans `docs/JEUX-3D.md` §4.4). Un nouveau jeu 3D doit passer cette mesure.
+`tests/outils/decor-noeud.js` non plus : il construit le vrai décor de la Côte d’Azur dans Node, pour qu’une partie sans image rencontre les
+immeubles, les bateaux et les bois du jeu. Sans lui, un essai ne connaît que le relief.
 
 GitHub les joue par lots, côte à côte, à chaque push (`.github/workflows/tests.yml`)
 et avant chaque mise en ligne (`.github/workflows/pages.yml`). La liste des lots

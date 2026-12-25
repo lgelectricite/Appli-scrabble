@@ -129,10 +129,14 @@ m.obstacle(x, y, z, rayon) → null | {type:'immeuble'|'arbre'|'pylone', haut}
 m.pistes, m.zone, m.decor (objet de decor.js), m.stats() → {appels, triangles, textures}
 m.charge(nom, octets)      ce que les autres pièces occupent sur la carte graphique ('avion', 'decor', 'poste') : m.stats() compte tout, pas
                            seulement le monde ; à redonner quand cela change, 0 quand on libère
-m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (21 Mo l’une)
+m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (8 Mo l’une)
+m.enDeux                   absent dans la voiture ; { lire, image(img, anisotropie) → Promise<texture> } : une grande image rangée en deux morceaux, comme les
+                           photos du sol (la clarté en pleine taille, la teinte en demi-taille) : 2 octets par point au lieu de 5,3. Le poste y range la sienne
 m.detruire()
 ```
-Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur.
+Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur. Entre les deux, sur 128 à 320 m, l’image montre une bande
+cousue de triangles : `m.hauteur` les suit un par un (`hauteurBande`), sans marche au bord. Plus loin, elle redescend l’arbre des triangles que l’image a
+gardés (`hauteurPays`, d’après `loin.coupes`, que `relieurLoin` note) : on touche partout ce que l’on voit. Sans image (les essais), la grille de 400 m répond.
 
 ### 4.3 `GG.sim.decor` (js/sim/decor.js)
 ```
@@ -162,8 +166,10 @@ Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe 
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
 en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant, `panne-dite`
-quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va). Sur `.av-hud` :
-`etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
+quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va ; il a la hauteur de ses mots, 59 à 86 px), `mot-cote` quand il s’écarte de « Centrer »,
+`bas` quand il reste moins de 326 px entre les marges (dans Safari, les iPhone de 812 à 852 points de large). Sur `.av-hud` :
+`etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), `ils` (les deux échelles de l’ILS sont dessinées : sur un écran
+`bas`, la radio prend alors la place du carton d’étape, pas la leur), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse. Sur `.vj-hud` : `etroit`,
 `mince` et `bas`, d’après la place entre les encoches (`e.marges`), pas d’après l’écran : sur un iPhone couché, la barre du bas prend 21 points et les
 bords 47 à 62. Un essai d’affichage sans ces marges ne dit rien des téléphones récents.
@@ -271,11 +277,14 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
   - *Rupture en vol* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
     pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
     ne se pose pas). Le sol, lui, casse toujours.
-  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul. En réaliste, une alarme
+  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul : il le vole
+    d’avance, des deux côtés, avec le vent (`volerTour`), garde le plus court de ceux qui passent à 100 m du relief, en montant s’il le faut, et prend la main un peu
+    avant le bord quand ce serait trop tard après ; il la rend quand rien ne barre la route pendant 25 secondes. En réaliste, une alarme
     prévient et, douze kilomètres plus loin, la carte s’arrête : en mission c’est un échec ; en vol libre la carte propose « Faire demi-tour » (`P.peutRevenir()`,
     `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse sous la limite, gaz, volets,
-    train, pilote automatique, carburant, pannes, chronomètre) ; seul le fumigène est éteint. Sous cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone
-    coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`). En inclinant, le neutre se prend quand le rideau se lève.
+    train, pilote automatique, carburant, pannes, chronomètre), avec au moins les gaz qui tiennent sa hauteur, sauf un moteur en panne ; seul le fumigène est éteint. Sous
+    cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`) ; sous la
+    carte d’un accident, c’est le dernier passage. En inclinant, le neutre se prend quand le rideau se lève.
     Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
     seconde, faisait tomber la page (version 68).
     En vol libre, quand l’Europe est à portée, ce bord n’en est plus un : la partie propose d’y continuer (`docs/EUROPE.md`, § 5.9).
@@ -286,6 +295,11 @@ Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 Chaque mission : un briefing court (2–3 phrases), des étapes annoncées une par une (bandeau en haut + flèche de guidage + distance), **trois
 étoiles = trois objectifs affichés avant de partir** (le premier est toujours « Mission accomplie » ; les étoiles gagnées s’additionnent d’un
 essai à l’autre). Échec doux : « Recommencer » immédiat, et reprise au dernier point de passage quand la mission est longue.
+Qu’elle se finisse ne suffit pas : un débutant simulé, téléphone en main (`tests/outils/joueur-avion.js`), doit la finir en assisté au moins une fois
+sur deux, et les trois étoiles rester rares pour lui. `tests/test_avion_missions.js` le vérifie pour les 5, 13, 15, 19 et 25 (et la 17, étoiles à part),
+et le mesure pour les autres (`--joueur=debutant`). Ces parties se jouent au milieu du vrai décor, construit sans écran
+(`tests/outils/decor-noeud.js`) : le relief seul ne dit rien du paquebot au mouillage, de l’immeuble ou du pin qu’un départ, un foyer ou un
+anneau déplacé met sur la route. Un avion de ligne trop rapide ne tient pas un virage de 2 km : ses anneaux se posent sur 2,8 km.
 
 1. **Premier envol** (École, Cigale, Cannes) : décoller, monter, suivre des anneaux au-dessus de la baie.
 2. **Retour au bercail** (École, Cigale) : approche guidée et atterrissage à Cannes.
@@ -339,7 +353,7 @@ de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 
-Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
+Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 175 Mo de textures (mipmaps comprises ; 245 au plus quand la Côte d’Azur et l’Europe sont à l’écran ensemble), ≤ 6 ms de JavaScript ;
 aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
 pixel CSS). Premier lancement : 16 Mo obligatoires (10,5 de décor et de bibliothèque 3D, 5,2 de postes de pilotage),
 puis 16 Mo de photos fines au plus, facultatives.
