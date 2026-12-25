@@ -56,13 +56,13 @@
   var NIVEAUX = {
     'quad-eco': { maille: 4.5, photo: 1024, chroma: 512, matiere: 256, semis: 256, vignettes: 9000, ombre: 0, demi: 0, detail: 110, aniso: 2, eco: true },
     'quad-normale': { maille: 4.8, photo: 2048, chroma: 1024, matiere: 384, semis: 384, vignettes: 10500, ombre: 1024, demi: 30, detail: 260, aniso: 4 },
-    'quad-haute': { maille: 6.5, photo: 2048, chroma: 1024, matiere: 384, semis: 512, vignettes: 14000, ombre: 1280, demi: 38, detail: 340, aniso: 8, recul: 0.46 }
+    'quad-haute': { maille: 6.5, photo: 2048, chroma: 1024, matiere: 384, semis: 512, vignettes: 14000, ombre: 1280, demi: 38, detail: 340, aniso: 8, recul: 0.46, cible: 228000, escorte: 0.03 }
   };
   /* les mêmes noms dans les tables du monde et du décor communs : loin du carré, on n’a besoin que d’un horizon */
   var MONDES = {
     'quad-eco': { portee: 1400, hd: 0, pres: 1, dhd: 0, dpres: 5000, aniso: 2, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 74 },
     'quad-normale': { portee: 1700, hd: 0, pres: 2, dhd: 0, dpres: 6000, aniso: 4, ombre: 768, grain: 512, env: 128, loin: 768, mo: 78 },
-    'quad-haute': { portee: 3000, hd: 0, pres: 3, dhd: 0, dpres: 9000, aniso: 8, ombre: 768, grain: 512, env: 192, loin: 1024, mo: 120 }
+    'quad-haute': { portee: 3000, hd: 0, pres: 2, dhd: 0, dpres: 9000, aniso: 8, ombre: 768, grain: 512, env: 192, loin: 1024, mo: 120 }
   };
   var DECORS = {
     'quad-eco': { bati: 200, batiMax: 1300, arbres: 560, densite: 4, atlas: 96, nuage: 128, nuages: 26, bouffees: 8, bateaux: 0, autos: 0, lampes: 0.4, pluie: 1100, ombres: 0, ombresRes: 0 },
@@ -713,12 +713,13 @@
     '    large *= 1.0 - max( uMatR[ a ].y, uMatR[ b ].y );',
     /* la photo fine place les matières, au point près : une tache claire dans l’herbe ou la terre est une pierre qui affleure ; une tache sombre sur la roche, un creux de terre et de brins */
     '#ifdef Q_PHOTO',
-    /* le chemin de la photo est plus large que celui du jeu, ou passe à un mètre de lui : on ne montre pas les deux */
+    /* d’en haut, un talus n’est qu’une ombre ou un éclat : de près, il garde sa matière. Le chemin de la photo est plus large que celui du jeu, ou passe à un mètre de lui : on ne montre pas les deux */
+    '    ecart *= mix( smoothstep( 0.72, 0.92, Ng.y ), 1.0, smoothstep( 40.0, 90.0, dist ) );',
     '    if ( P.d < 3.4 ) ecart *= ecart > 0.0 ? 0.5 - 0.5 * smoothstep( - 0.6, 0.2, P.d ) + smoothstep( 1.4, 3.4, P.d ) : mix( 0.5, 1.0, smoothstep( - 0.6, 0.6, P.d ) );',
     '    float posee = 0.0; if ( dist < 90.0 && P.d > 0.15 && a != Q_GOUDRON && b != Q_GOUDRON ) {',
     '      float e = ecart * ( 1.0 - smoothstep( 50.0, 90.0, dist ) ) + ( br.z - 0.5 ) * 0.05, k = smoothstep( 0.065, 0.16, abs( e ) ) * 0.80; bool pa = uMatR[ a ].w > 0.5, pb = uMatR[ b ].w > 0.5;',
-    /* en deçà d’un quart, la seconde matière ne se verrait pas ; au-delà de 0,7, elle couvre tout, et elle seule se lit : on ne paie les deux que sur leur contour */
-    '      if ( pa != e > 0.0 && k > 0.25 ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
+    /* une tache sombre sur les galets les fonce, sans y creuser un trou de terre. En deçà d’un quart, la seconde matière ne se verrait pas ; au-delà de 0,7, elle couvre tout, et elle seule se lit : on ne paie les deux que sur leur contour */
+    '      if ( pa != e > 0.0 && k > 0.25 && a != Q_GALETS ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
     '    }',
     '#endif',
     /* rien de meuble ne tient à soixante degrés : dessous, c’est la roche qui se voit */
@@ -2444,7 +2445,7 @@
     /*
      * La borne. Le budget du cahier (§ 6.1) se tient tout seul, sans réglage par endroit : après chaque image on compte ses triangles, et quand le compte passe CIBLE une gêne monte de 0 à 1 en quelques secondes. Le sol fin, puis le
      * relief commun, perdent alors des mailles, et les maisons lointaines leurs dernières, par petits pas que leurs glissements effacent ; si cela ne suffit pas, la nature s’allège à son tour (nature.alleger). La vue se dégage, tout revient, plus lentement.
-     * CIBLE vaut pour l’image seule : les ombres en ajoutent jusqu’à cinquante mille, et le tout tient en trois cent mille. Chaque autre machine proche a droit aux siens. Q.recul : ce que le sol et le relief commun peuvent rendre.
+     * CIBLE vaut pour l’image seule : les ombres en ajoutent jusqu’à cinquante mille, et le tout tient en trois cent mille. Chaque autre machine proche (trois au plus) a droit aux siens, un vingtième, moins en haute. Q.recul : ce que le sol et le relief commun peuvent rendre.
      */
     var CIBLE = 240000, gene = 0, vusT = 0, imageT = 0, picT = 0, debutT = 0, chaud = 0, dit = 0, calme = 0, presse = 0, avantR = null, apres = null, monOeil = null;
     /* la partie peut laisser le compteur du moteur courir d’un rendu à l’autre (info.autoReset) : on part de ce qu’il disait avant cette image-ci */
@@ -2455,7 +2456,7 @@
       if (!monOeil) { apres = scene.onAfterRender; scene.onAfterRender = compter; avantR = scene.onBeforeRender; scene.onBeforeRender = noter; } monOeil = camera; if (tout) presse = 2;
       for (k = 1; k < 6; k++) if (U.uCorps.value[k].w > 0) n++;
       /* après un saut (presse), elle doit être juste en trois ou quatre images, sous le rideau, sans toucher à la nature, qui s’y règle toute seule ; en roulant, en une ou deux secondes */
-      if (vusT) { imageT = vusT; picT = Math.max(vusT, picT - 2500); presse = Math.max(0, presse - dt); } x = vusT / (CIBLE + 12000 * Math.min(n, 3)); vusT = 0;
+      if (vusT) { imageT = vusT; picT = Math.max(vusT, picT - 2500); presse = Math.max(0, presse - dt); } x = vusT / ((Q.cible || CIBLE) * (1 + (Q.escorte || 0.05) * Math.min(n, 3))); vusT = 0;
       if (x > 1) gene = Math.min(presse > 0 ? 0.84 : 1, gene + (presse > 0 ? borne((x - 1) * 3, 0.01, 0.4) : Math.min(dt, 0.1) * borne((x - 1) * 10, 0.05, 0.8)));
       else if (x > 0 && x < (presse > 0 ? 0.97 : 0.92)) gene = Math.max(0, gene - (presse > 0 ? borne((0.985 - x) * 2, 0.01, 0.3) : Math.min(dt, 0.1) * borne((0.92 - x) * 1.2, 0.01, 0.12)));
       /* la nature a trois crans, et passe en dernier : on monte tout de suite, on ne redescend qu’après huit secondes au large, sauf sous le rideau. Un cran vaut un quart de gêne : quand elle le reprend, le sol le rend aussitôt */

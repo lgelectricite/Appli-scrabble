@@ -376,7 +376,7 @@ quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`,
 
 On allège dans cet ordre : résolution, herbe, distance des arbres, ombres. **Jamais la physique, jamais les commandes.**
 
-`quad-decor.js` tient le compte tout seul (`borner`) : au-delà de 240 000 triangles dans l’image (300 000 avec les ombres, qui en ajoutent jusqu’à 50 000), le sol, le relief commun, puis la nature s’allègent par petits pas, et reviennent dès que la vue se dégage.
+`quad-decor.js` tient le compte tout seul (`borner`) : au-delà de 240 000 triangles dans l’image, 228 000 en haute (300 000 avec les ombres, qui en ajoutent jusqu’à 50 000 ; les autres machines s’y ajoutent), le sol, le relief commun, puis la nature s’allègent par petits pas, et reviennent dès que la vue se dégage.
 Une ville qui entre d’un coup dans le champ est triée dans l’image même, avant d’être dessinée (`villes`) : le décor commun y mettait une seconde, avec cent mille triangles de trop.
 `renderer.info` court sur toute l’image (`autoReset = false`, quad-jeu.js) : pour un rendu seul, prendre la différence avant et après, ne jamais additionner deux lectures.
 Chaque autre machine proche a droit à 12 000 de plus. `D.stats().gene` (0 à 1) dit où il en est. Pas de réglage par endroit.
@@ -444,7 +444,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   `F.maj(x, z, vx, vz, ms, dt)` ; `F.pret(x, z)` (attendu par `D.preparer`) ; `F.stats()` (`D.stats().photo`) ; `F.detruire()`. Un ouvrier déplie les carreaux, leur donne les retouches de la photo de base et les serre en ETC2,
   réductions comprises ; sans ouvrier, le même travail se fait ici, par tranches. Un carreau par image va à la carte graphique (43 Ko), deux s’il y a du retard. Les fondus se pèsent aux sommets : un point ne lit qu’une couche, deux à la frontière.
   Le même fichier tient le relief à 50 cm (`carte.relief.fin`) : un tore de 512 m de côté (2,7 Mo) dit de combien la pente s’écarte d’un relief adouci, et ce qui dépasse ou se creuse ; dalles, murets et ravines se lisent jusqu’à 200 m.
-- Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface.
+- Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface ; de près, un talus garde sa matière, et les galets ne font que foncer.
   Les matières s’arrêtent à 150 m, et le bruit se lit dans la troisième couche du semis : le nuanceur du sol a ses seize lecteurs d’images, pas un de plus.
 - Parois (`Q_PAROI`) : au-delà de cinquante degrés, la roche porte une vraie falaise relevée au drone, sept à huit mètres d’un seul tenant (une rouge pour la rhyolite, une claire pour le
   calcaire), par-dessus le grain de son carreau de deux mètres ; plus loin que trente mètres, la même s’y ajoute trois fois plus grande. Rien de meuble ne tient à soixante degrés : terre et herbe y cèdent la place à la roche.
@@ -466,9 +466,10 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   calculée de même, relais sans à-coup compris. Rien à appeler : il suffit que leur groupe, nommé `machine <id>` comme le fait `quad-modeles.js`, soit posé directement dans la scène. Un fantôme n’en a pas.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
-  normale, 86 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 243 000 à l’Estérel, 247 000 à l’Estéron, 225 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 65 et 39 à 41 Mo, 10 à 14 lectures de texture par point ;
-  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 31 et 29 Mo, 8 à 10 lectures ; haute, 79 appels et 304 000 triangles au plus (250 000 en moyenne) sur les pistes de l’Estérel, 66 et 51 Mo, 12 à 15 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
-  Relevé sur la carte graphique, la machine du joueur comprise : en normale, 129 à 131 Mo avec la haute finesse, 140 à 142 sans elle ; en haute, 143 (Estérel) et 158 au plus.
+  normale, 86 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 243 000 à l’Estérel, 247 000 à l’Estéron, 225 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 66 et 39 à 42 Mo, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
+  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 32 et 27 Mo, 10 à 11 lectures ; haute, 79 appels et 296 000 triangles au plus (234 000 en moyenne) aux lieux les plus chargés des pistes de l’Estérel, 64 à 67 et 47 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+  Relevé sur la carte graphique, la machine du joueur comprise : en normale, 131 à 133 Mo avec la haute finesse, 140 à 142 sans elle ; en haute, 140 et 151 à l’Estérel.
+  Six machines de trois sortes, groupées devant l’œil : 103 appels au plus, 334 000 triangles et 145 Mo en normale, 345 000 et 153 en haute.
 - Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {plans, objets, stats(), detruire()}`, créé par `quad-decor.js` après les effets (rien sans
   `meta.ponts`) : tabliers, piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, raccordée au sol sur quatre mètres à chaque bout comme dans `S.sonde`. Un appel par
   pont, 5 600 triangles pour les deux (6 000 au plus) ; ombre `fixe` de près, inscrite au loin dans la carte d’ombres du terrain. `quadPonts.plan(pont)` (calcul pur) donne piles, culées, baies, `murs` et
