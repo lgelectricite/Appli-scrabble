@@ -790,6 +790,8 @@ async function finesse(browser) {
   const pret = () => F(() => GG.byId.quad._D.w && window.GG.sim.quadFinesse && GG.sim.quadFinesse.vue && document.querySelector('.qd-vue')), pese = () => p.evaluate(() => GG.sim.quadFinesse.pese().then(P => JSON.parse(JSON.stringify(P))));
   const presse = () => p.evaluate(() => { const D = GG.sim.quadFinesse._DELAIS; D.reessai = 300; D.auPlus = 600; D.retour = 60; GG.sim.quadCharge._DELAIS.suite = 200; GG.sim.quadCharge._DELAIS.repos = 100; });       // ce qui attend quelques secondes attend un instant
   const revient = async prog => { await T.ouvre(prog); await pret(); await presse(); await T.temoin(); }, rangees = () => p.evaluate(async () => (await (await caches.open('gggames-quad-1')).keys()).map(k => k.url.replace(/^.*\/data\/quad\//, '')));
+  /* ce qui est rangé ne se redemande jamais. Le compte des octets partis ne le dirait pas : une ligne coupée emporte ce qui était en route, plus ou moins selon la machine */
+  const redemande = (l, de) => { const m = l.map(k => /^([^?]+)\?.*&o=(\d+)-(\d+)$/.exec(k)).filter(Boolean); return m.length ? H.demandes.slice(de).filter(d => m.some(q => q[1] === d[0] && +q[2] <= d[2] && +q[3] >= d[1])) : ['rien de rangé']; };
   const PROG = { m: { 'premiers-tours': { e: [1, 1, 1], s: 1, t: 151, n: 1 } }, reglages: { commande: 'doigt' }, libre: { carte: 'barnabe', vehicule: 'sanglier' } };
   await revient(PROG); T.bruit = false;                                        // une ligne coupée se dit aussi à la console : c’est voulu
   await T.onglet('reglages'); check('avant tout terrain : une phrase, rien à prendre ; « Essentielle »', /Elle se prend à part, une fois le terrain sur ce téléphone/.test(await mots('.qd-stock')) && await p.locator('[data-a="fin-prendre"]').count() === 0 && await p.locator('.qd-finesse .on').innerText() === 'Essentielle', await mots('.qd-stock'));
@@ -809,19 +811,19 @@ async function finesse(browser) {
   check('le jeu apprend qu’un fichier vient d’arriver, une fois entier, et le lit', x.join() === 'false,true' && y[0] === true && y[1] === y[2], [x, y]);
   H.lent = 30; await T.finit({ quitte: true });
   /* la ligne tombe au milieu, puis revient */
-  await F(() => GG.sim.quadFinesse.vue.partage.manque < GG.sim.quadFinesse.vue.partage.octets); H.panne = true; await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); await T.calme();
+  await F(() => GG.sim.quadFinesse.vue.partage.manque < GG.sim.quadFinesse.vue.partage.octets); H.panne = true; await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); await T.calme(); r = H.demandes.length; y = await rangees();
   check('plus de réseau : elle attend, et le dit sans reproche', /se fait attendre : encore \d+(,\d)? Mo|Hors ligne/.test(await mots('.qd-garder')), await mots('.qd-garder')); H.panne = false; H.lent = 0; await F(() => GG.sim.quadFinesse.vue.cartes.barnabe.la && !GG.sim.quadFinesse.etat().marche);
-  x = H.somme(HD); check('il revient : elle reprend seule, où elle en était, jusqu’au bout', (await pese()).partage.manque === 0 && x >= total && x < total + 1100000, [x, total]);
+  x = H.somme(HD); check('il revient : elle reprend seule, où elle en était, jusqu’au bout', (await pese()).partage.manque === 0 && x >= total && !redemande(y, r).length, [x, total, redemande(y, r)]);
   await T.calme(); check('… et le menu ne demande plus rien d’elle', !/finesse/.test(await mots('.qd-garder').catch(() => '')), await mots('.qd-garder').catch(() => ''));
   await T.onglet('libre'); check('un signe sur sa vignette, et sur elle seule', await p.locator('.qd-hd').count() === 1 && await p.locator('[data-v="barnabe"] .qd-hd[aria-label="en haute finesse"]').count() === 1); await T.partout('la sortie libre, avec son signe', ['.qd-bas .qd-go']);
 
   /* le terrain suivant : dit avant, et refusable */
   await T.touche('[data-a="libre"][data-c="carte"][data-v="esterel"]'); x = await pese(); y = await mots('.qd-poids-go');
   check('un autre terrain, après un oui : sa haute finesse suivra, et la touche le dit', /^\d+(,\d)? Mo à télécharger, puis 13 Mo en fond$/.test(y) && /Puis 13 Mo de haute finesse/.test(await mots('.qd-fin')), y); await T.partout('ce terrain et ce qui suivra', ['.qd-bas .qd-go']);
-  H.raz(); await T.roule('[data-a="balade"]'); y = H.somme(/esterel-photo-hd/); H.coupe = 12e6; await T.finit({ quitte: true }); await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); check('… après le départ, jamais avant', y === 0 && H.somme(/esterel-photo-hd/) >= 11.5e6 && (await T.lis()).fin.esterel === 1, [y, H.octets]);
+  H.raz(); await T.roule('[data-a="balade"]'); y = H.somme(/esterel-photo-hd/); H.coupe = 12e6; await T.finit({ quitte: true }); await F(() => GG.sim.quadFinesse.etat().cause === 'reseau'); check('… après le départ, jamais avant', y === 0 && H.somme(/esterel-photo-hd/) >= 11.5e6 && (await T.lis()).fin.esterel === 1, [y, H.octets]); y = await rangees();
   /* coupée à douze millions d’octets : la page se recharge, elle reprend la suite */
   H.raz(); H.coupe = null; await T.ouvre(); await pret(); await presse(); await F(() => GG.sim.quadFinesse.vue.cartes.esterel.la && !GG.sim.quadFinesse.etat().marche);
-  check('la page rechargée au milieu, et le jeu rouvert : elle reprend seule, et seulement la fin du fichier', H.somme(HD) < 1.6e6 && H.demandes.filter(d => HD.test(d[0])).every(d => d[1] >= 11e6), H.demandes.filter(d => HD.test(d[0])));
+  check('la page rechargée au milieu, et le jeu rouvert : elle reprend seule, et seulement la fin du fichier', !redemande(y, 0).length && H.demandes.filter(d => HD.test(d[0])).every(d => d[1] > 0), [redemande(y, 0), H.demandes.filter(d => HD.test(d[0]))]);
   check('rien ne traîne en double sur ce téléphone', await p.evaluate(async () => { const Q = GG.sim.quadCharge, t = await Q._table(), c = await caches.open('gggames-quad-1'); let n = 0; for (const k of await c.keys()) if (/-hd\.bin/.test(k.url)) n += (await (await c.match(k)).blob()).size; const l = Object.keys(t.fichiers).filter(f => /-hd\.bin$/.test(f) && /matieres|pilote|sanglier|grillon|barnabe|esterel/.test(f)); return Math.abs(n - l.reduce((s, f) => s + t.fichiers[f], 0)) < 3000 || n; }), await rangees());
 
   /* retirer : la place rendue, le terrain reste */
@@ -947,7 +949,7 @@ async function ensemble(browser) {
 
   /* prêts : le terrain se télécharge sans quitter le salon, et les autres le voient venir */
   let laisse, casse = false; const porte = new Promise(ok => { laisse = ok; }); await b.route(/cartes\/barnabe-photo/, async r => { await porte; await (casse ? r.abort() : r.continue()); });
-  await B.touche('[data-a="s-pret"]'); await A.voit('Tom est prêt, son terrain se télécharge : Léa le voit avancer', 'Tom terrain [1-9]\\d? %', '.qd-ligne'); check('… sur son téléphone aussi, et il peut y renoncer', /Mo sur .* Mo Annuler/.test(await B.texte('.qd-bas')), await B.texte('.qd-bas')); await B.partout('le salon pendant ce téléchargement', ['.qd-bas [data-a="s-stop"]', '.qd-arrive']);
+  await B.touche('[data-a="s-pret"]'); await A.voit('Tom est prêt, son terrain se télécharge : Léa le voit avancer', 'Tom terrain [1-9]\\d? %', '.qd-ligne'); await B.voit('… sur son téléphone aussi, et il peut y renoncer', 'Mo sur .* Mo Annuler', '.qd-bas'); await B.partout('le salon pendant ce téléchargement', ['.qd-bas [data-a="s-stop"]', '.qd-arrive']);
   await B.voit('plus rien n’arrive depuis six secondes : on le dit', 'Le réseau se fait attendre : on insiste', '.qd-bas');
   casse = true; laisse(); await B.voit('le réseau lâche : une phrase, et la touche pour reprendre', 'Le téléchargement s’est interrompu.*ce qui est déjà arrivé est gardé', '.qd-bas', 90000); await A.voit('… Léa le voit', 'Tom se prépare', '.qd-ligne');
   casse = false; await b.evaluate(() => dispatchEvent(new Event('online'))); await A.voit('Internet revient : le terrain repart de lui-même ; il est là, et c’est bon pour Tom', 'Tom c’est bon', '.qd-ligne', 60000); check('… il attend le départ, et peut encore demander qu’on l’attende', /C’est bon pour vous Léa va donner le départ Attendez-moi/.test(await B.texte('.qd-bas')), await B.texte('.qd-bas')); await B.partout('« C’est bon pour vous »', ['.qd-dit', '[data-a="s-attendez"]']);
