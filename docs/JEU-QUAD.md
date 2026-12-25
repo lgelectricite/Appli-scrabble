@@ -474,11 +474,12 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   `C.maj` 0,02 ms en moyenne en roulant, sans pointe au-dessus de 0,35 ms.
 - Eau, poussière, boue, gerbes, fumée : `js/sim/quad-effets.js` → `GG.sim.quadEffets.creer({THREE, renderer, scene, monde, sol, habiller, fenetre:W, qualite}) → E`
   (`E.maj(dt, camera, sujet)`, `E.roue(i, etat, vehicule)`, `E.effet(…)`, `E.stats()`, `E.detruire()`), créé et appelé par `quad-decor.js`. Eau : surface à la hauteur donnée
-  par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, gerbes et rides sous les roues ; elle reflète ciel, rives, véhicule du joueur et pont le plus proche, et se
+  par le sol, courant, transparence selon la profondeur, écume aux pierres et aux radiers, contact sombre, rides et sillage autour des pneus et du ventre ; elle reflète ciel, rives, véhicule du joueur et pont le plus proche, et se
   fond au bord de la carte dans la photo ou dans le lac commun. En plus : `E.prete` (Promise, à attendre avant de lever l’écran de chargement : une seconde de préparation, puis tous les
   nuanceurs de l’eau et des grains compilés ; faire suivre de trois images sous le rideau, ici comme après `E.vider()`) ; `E.surfaceEau(x, z)` (altitude de l’eau dessinée, −1e9 à sec) pour la caméra, à tenir
   35 cm au moins au-dessus ; `E.vider()` après un replacement ; `E.effet` accepte aussi 'vapeur'. Lit `v.moteur`, `v.racle` et `v.evenements` (§ 5) en plus de `v.roues[i]`. Traces, gravillons et
-  gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
+  gouttes retombent sur la chaussée des ponts (`S.sonde` et `S.hauteur` appelées avec `y`). Ce qui vole tient en deux appels : les grains, et les lames (§ 6 bis du fichier), rubans d’eau ou de
+  vase que chaque roue ouvre de part et d’autre selon sa vitesse et son enfoncement, sans avoir à patiner. Pneus, ventre et reflet ont les cotes de la fiche du véhicule (`v.id`, § 5.2). Dans la vase, la physique ne dit une roue posée (`contact`, `enfonce`) qu’une image sur deux : effets et saleté jugent à la hauteur de son moyeu au-dessus de `S.sonde`. La poussière s’éteint dès qu’une roue touche l’eau ou la vase ; elle ne revient qu’une dizaine de mètres plus loin, peu à peu. Poussière, vase et saleté prennent la teinte du sol traversé : rouge ou ocre à l’Estérel, beige sur les calcaires, grise dans les marnes de l’Estéron (`limon`, § 8 du fichier, et `LIMON` de quad-modeles.js corrigent la table des sols, brune partout). Laisse dans `scene.userData.quad` `{monde, renderer, reseau, temps}` ce que les ponts viennent y prendre.
 
 ### 6.4 La nature : `js/sim/quad-fenetre.js` et `js/sim/quad-nature.js`
 
@@ -500,7 +501,8 @@ Mesuré (éco ; normale ; haute) : 9 appels au plus ; 9 000 à 43 000, 32 000 à
 relief des roches sont serrés au chargement, sur le téléphone même (ETC2 et EAC, après un essai pour de vrai) : quatre fois moins de mémoire, rien de plus à télécharger. Sinon, les mêmes en clair : 28 Mo.
 
 Placement tiré du sol (`S.plantesDe`, `S.rochesDe`, `S.objets`) : ce que l’on voit est ce que l’on heurte. Trois niveaux de détail, puis des portraits (quatre de côté, huit en miroir, et un d’en haut)
-pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en 0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et entre l’œil et le véhicule, les feuillages s’ouvrent ; les troncs restent.
+pris au chargement sur les mêmes modèles ; on passe de l’un à l’autre en 0,3 s ; à l’arrêt, aucun fondu. Tout près de l’œil, et dans un cône qui va de l’œil au véhicule, les feuillages et
+les branches s’ouvrent, piqués de points ; les troncs restent, et l’herbe autour des roues.
 Les roches portent la matière du sol voisin (mêmes textures en tableau), plus leur propre carte de normales et de creux. L’herbe rase est semée par la carte graphique, d’après la fenêtre fine.
 Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort selon le massif, l’altitude et la taille (`PAYS`, en tête de quad-nature.js : une carte de plus y voudrait sa table).
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.

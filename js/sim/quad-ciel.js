@@ -146,12 +146,21 @@
   var PLEIN_V = 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
   var G_TRAME = 'float qTrame( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }';
   /* feuilles grises (outils/quad/ciel.py) → textures de travail */
-  var PLANCHE_F = ['uniform sampler2D uGris; uniform float uHaut; uniform float uPas;', G_TRAME,
-    'float g( float n ) { return textureLod( uGris, ( gl_FragCoord.xy * uPas + vec2( mod( n, 2.0 ) * 1024.0, floor( n * 0.5 ) * 608.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r; }',
+  /*
+   * La boîte où ces nuages ont été simulés finit en bas à angle vif : les cumulus qui la touchent (la case 0, 384 surtout) y gagnent une base tirée à la règle et un coin d’équerre, que l’on voit
+   * de près. Quand la planche se prépare, une fois pour toutes, chaque base ondule un peu et ses deux bouts se relèvent en rond. Lambeaux, rideau et nuage vu de dessous restent tels quels.
+   */
+  var G_PLI = ['vec2 cPli( vec2 p ) {',
+    '  if ( p.y >= 512.0 && ( p.x < 384.0 || p.x >= 960.0 ) || p.y >= 384.0 && p.y < 512.0 && p.x >= 768.0 ) return p;',
+    '  vec2 t = p.y < 256.0 ? vec2( 512.0, 256.0 ) : p.y < 512.0 ? vec2( 256.0, 128.0 ) : vec2( 192.0, 96.0 ), c = floor( ( p - vec2( 0.0, p.y < 512.0 ? 0.0 : 512.0 ) ) / t ) * t + vec2( 0.0, p.y < 512.0 ? 0.0 : 512.0 ), u = ( p - c ) / t;',
+    '  float e = smoothstep( 0.50, 1.0, abs( u.x * 2.0 - 1.0 ) ), n = c.x * 0.013 + c.y * 0.029;',
+    '  u.y = min( u.y + smoothstep( 0.35, 0.90, u.y ) * ( 0.30 * e * e + 0.018 * sin( u.x * 17.0 + n ) + 0.011 * sin( u.x * 41.0 + n * 2.7 ) ), 0.99 ); return c + u * t; }'].join('\n');
+  var PLANCHE_F = ['uniform sampler2D uGris; uniform float uHaut; uniform float uPas; vec2 ou;', G_TRAME, G_PLI,
+    'float g( float n ) { return textureLod( uGris, ( ou + vec2( mod( n, 2.0 ) * 1024.0, floor( n * 0.5 ) * 608.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r; }',
     'float s( float n ) { float a = g( n ), b = g( n + 4.0 ); return mix( a * a, b * b, uHaut ) * 0.42; }',
-    'void main() { float a = s( 0.0 ), d = s( 1.0 ), r = s( 2.0 ), l = s( 3.0 ), t = ( qTrame( gl_FragCoord.xy ) - 0.5 ) / 255.0;',
+    'void main() { ou = cPli( gl_FragCoord.xy * uPas ); float a = s( 0.0 ), d = s( 1.0 ), r = s( 2.0 ), l = s( 3.0 ), t = ( qTrame( gl_FragCoord.xy ) - 0.5 ) / 255.0;',
     '  gl_FragColor = vec4( ( a + d + r + l ) * 0.55 + t, ( a - r ) * 1.1 + 0.5 + t, ( d - l ) * 1.1 + 0.5 - t, smoothstep( 0.0, 1.0, g( 8.0 ) ) * 0.35 + g( 8.0 ) * 0.65 ); }'].join('\n');
-  var LUEURS_F = ['uniform sampler2D uGris; uniform float uPas;', 'void main() { vec2 p = gl_FragCoord.xy * uPas; float a = textureLod( uGris, ( p + vec2( 1024.0, 2432.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r, b = textureLod( uGris, ( p + vec2( 1024.0, 2736.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r;',
+  var LUEURS_F = ['uniform sampler2D uGris; uniform float uPas;', G_PLI, 'void main() { vec2 p = cPli( gl_FragCoord.xy * uPas * 2.0 ) * 0.5; float a = textureLod( uGris, ( p + vec2( 1024.0, 2432.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r, b = textureLod( uGris, ( p + vec2( 1024.0, 2736.0 ) ) / vec2( 2048.0, 3040.0 ), 0.0 ).r;',
     '  gl_FragColor = vec4( a * a, b * b, 0.0, 1.0 ); }'].join('\n');
   var HAUTS_F = ['uniform sampler2D uGris; uniform float uPas;', 'float g( float x, float y ) { return textureLod( uGris, ( gl_FragCoord.xy * uPas + vec2( x, y ) ) / 1024.0, 0.0 ).r; }',
     'void main() { gl_FragColor = vec4( g( 0.0, 0.0 ), g( 512.0, 0.0 ), g( 0.0, 512.0 ), g( 512.0, 512.0 ) ); }'].join('\n');

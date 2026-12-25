@@ -683,8 +683,8 @@
     /* poussière : sur le dessus et dans les creux */
     '  float po = uqSale.y * max( ( 0.20 + 0.90 * smoothstep( - 0.10, 0.80, vqN.x ) ) * ( 0.62 + 0.75 * creux ) * ( 0.55 + 0.9 * b1.w ) * ( 0.8 + 0.4 * b2.y ), qMet * ( 0.34 + 0.30 * b1.y ) ); po = clamp( po * ( 1.0 - 0.85 * mo ), 0.0, 0.92 );',
     '  c = mix( c, uqPoudre * ( 0.95 + 0.25 * b2.x ), po ); qRug = mix( qRug, 0.95, po ); qMet *= 1.0 - po;',
-    /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul */
-    '  float bo = uqSale.x, cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ex ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
+    /* boue : voile, éclaboussures, paquets. Une machine qui n’en a pas n’en paie pas le calcul ; uqEau.z et w : ce qu’un gué en a lavé, et jusqu’à quelle hauteur ; un pneu, qui tourne, y passe tout entier. Ce qui a giclé retombe : le dessus des ailes, les genoux et les épaules en reçoivent les gouttes */
+    '  float bo = uqSale.x * ( 1.0 - uqEau.z * ( vqN.y > 0.0 ? 0.85 : 1.0 - smoothstep( uqEau.w - 0.05, uqEau.w + 0.09, vqN.w + 0.10 * ( b1.y - 0.5 ) ) ) ), cb = 0.0; if ( bo > 0.004 ) {', '  float cv = 1.0 - exp( - bo * ( 0.26 + 3.0 * ex + 0.60 * smoothstep( 0.30, 0.90, vqN.x ) ) * ( 1.0 + 0.6 * creux ) ), flou = 0.045, bas = 0.23, haut = 0.80;',
     '#ifdef Q_PILOTE',                                                                                                       /* sur le tissu, des gouttes et des traînées qui s’imbibent ; sur la machine, des paquets */
     '  float n1 = 0.24 * b1.x + 0.18 * b1.y + 0.28 * b2.x + 0.30 * b2.y; flou = 0.10;',
     '#else', '  float n1 = 0.40 * b1.x + 0.24 * b1.y + 0.20 * b2.x + 0.16 * b2.y;',
@@ -696,7 +696,7 @@
     '  float sm = clamp( uqSale.w * 1.5 - 0.5, 0.0, 1.0 ) * ( 1.0 - mo ), m = n1 - mix( haut, bas, cv ), gr = clamp( m * 4.0, 0.0, 1.0 );',
     /* des gouttes de trois à dix millimètres ; sèche, la pâte se fendille, et des plaques se décollent en laissant leur voile */
     '#ifdef Q_PILOTE', '  float ng = 0.62 * b2.z + 0.38 * b2.y - ( 0.90 - 0.36 * cv );', '#else',
-    '  vec4 b3 = texture( uqBruit, q * 24.0 + 0.3 * b2.xyz ); float ng = b3.x - mix( 0.86, 0.63, cv ), fente = 0.0, fin = 1.0 - smoothstep( 0.0008, 0.0024, length( fwidth( q ) ) );',
+    '  vec4 b3 = texture( uqBruit, q * 24.0 + 0.3 * b2.xyz ); float ng = b3.x - mix( 0.86, 0.63, cv ) + 0.19 * smoothstep( 0.30, 0.90, vqN.x ) * min( 1.0, bo * 3.0 ), fente = 0.0, fin = 1.0 - smoothstep( 0.0008, 0.0024, length( fwidth( q ) ) );',
     '  if ( sm > 0.0 ) { m -= sm * 0.30 * smoothstep( 0.60, 0.63, 0.50 * b1.w + 0.38 * b2.w + 0.12 * b3.y ); if ( fin > 0.0 ) { vec4 b4 = texture( uqBruit, q * 10.0 + 0.35 * b1.xyz ); fente = ( 1.0 - smoothstep( 0.02, 0.08, abs( b4.y - 0.5 ) ) ) * sm * fin * smoothstep( 0.03, 0.10, m ); } }', '#endif',
     '  float fm = fwidth( m ), fg = fwidth( ng ), ep = smoothstep( - 0.3 * flou - fm, flou + fm, m );',                      /* un bord n’est jamais plus fin qu’un point de l’écran : sinon la boue scintille en roulant */
     '  float gt = smoothstep( - fg, 0.05 + fg, ng ), vo = clamp( cv * ( 0.16 + 0.56 * b1.y ) * ( 1.0 + 0.7 * sm ) + 0.45 * smoothstep( - 0.11, 0.0, m ) * b2.x, 0.0, 0.85 ); cb = max( ep, gt );',
@@ -862,7 +862,7 @@
       uqLampes: { value: lampes }, uqSale: { value: sale }, uqJets: { value: essieux }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } };
     var jeter = [], mailles = [], P = null, P2_ = null, auLoin = loinSeul, saute = true, taille = new THREE.Vector2(), dessine = 0, vueDe = null;
     /* ce qui vit d’une image à l’autre : des nombres rangés dans un tableau, pour que rien ne se crée en roulant */
-    var A = f64(32), AX = 0, AY = 1, AZ = 2, VX = 3, VY = 4, VZ = 5, PHA = 6, PHB = 7, CABLE = 8, PHARE = 9, FORCE = 10, FREIN = 11, PIX = 12, FOND = 13, HVUE = 14, BOUE = 15, POUDRE = 16, SEC = 17, LIGNE = 18, TREMPE = 19, PLUIE = 20, EXPO = 21, BRA = 22, PIXV = 26, DECAL = 27;
+    var A = f64(32), AX = 0, AY = 1, AZ = 2, VX = 3, VY = 4, VZ = 5, PHA = 6, PHB = 7, CABLE = 8, PHARE = 9, FORCE = 10, FREIN = 11, PIX = 12, FOND = 13, HVUE = 14, BOUE = 15, POUDRE = 16, SEC = 17, LIGNE = 18, TREMPE = 19, PLUIE = 20, EXPO = 21, BRA = 22, PIXV = 26, DECAL = 27, LAVE = 28, LAVY = 29;
     A[FOND] = 1; A[CABLE] = -1; A[FORCE] = -1; A[SEC] = 1; A[LIGNE] = -9; A[EXPO] = 1;
     groupe.name = 'machine ' + id; groupe.rotation.order = 'YXZ';
 
@@ -1008,27 +1008,35 @@
     }
 
     /* ---- saleté : la boue vient des roues qui tournent dans la terre mouillée, la poussière des pistes sèches ; l’eau lave jusqu’où elle monte, le soleil sèche */
-    var CT = f64(3), CP = f64(3);
+    var CT = f64(3), CP = f64(3), LIMON = { esteron: [1.06, 1.0, 0.90], esterel: [1.62, 0.87, 0.72] };                  /* la table du sol a la terre brune ; les marnes de l’Estéron sont grises, leur boue et leur poussière aussi ; la boue de l’Estérel est rouge */
+    function grisonner(C, t) { var l = 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2], j; for (j = 0; j < 3; j++) C[j] += (l * t[j] - C[j]) * 0.6; }
     function salete(v, dt) {
-      var N = GG.sim.quadSol && GG.sim.quadSol.NATURES, hum = max(A[PLUIE], sol ? borne(nb(sol.humidite, 0), 0, 1) : 0), b = 0, p = 0, k, w, n, a, g, j, prof, y, vit = abs(nb(v.vitesse, 0));
+      var N = GG.sim.quadSol && GG.sim.quadSol.NATURES, hum = max(A[PLUIE], sol ? borne(nb(sol.humidite, 0), 0, 1) : 0), b = 0, p = 0, k, w, n, a, g, j, prof, y, enf, vit = abs(nb(v.vitesse, 0));
       if (dt > 0 && !fantome) {
         CT[0] = CT[1] = CT[2] = CP[0] = CP[1] = CP[2] = 0;
         if (N) for (k = 0; k < 4; k++) {
-          w = v.roues[k]; n = w.contact ? N[w.nature] : null; if (!n) continue; a = min(abs(nb(w.omega, 0)) * W.rayons[k], 16);
-          g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(nb(w.enfonce, 0), 0.3)) / 4; g += (n.id === 'boue' ? 1 : n.eclat * hum) * 0.20 * lisse(0.03, 0.18, nb(w.enfonce, 0)) * lisse(2.0, 8.0, min(a, vit)); /* lancé dans la vase, tout gicle d’un coup */ b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
-          g = n.poussiere * (1 - hum) * min(a / 11, 1) * 0.020 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
+          w = v.roues[k]; n = w.contact ? N[w.nature] : null; enf = nb(w.enfonce, 0);
+          /* dans la vase, une roue flotte d’un appui à l’autre : la physique ne la dit posée qu’une image sur deux. C’est la hauteur du moyeu qui dit si elle y est */
+          if (!n && sol && sol.sonde) { sol.sonde(w.x, w.z, SONDE, w.y); n = N[SONDE.t]; enf = n && n.id === 'boue' ? W.rayons[k] - w.y + SONDE.h : 0; if (enf > 0.015) enf += sol.profondeur ? max(0, nb(sol.profondeur(w.x, w.z), 0)) : 0; else n = null; }
+          if (!n) continue; a = min(abs(nb(w.omega, 0)) * W.rayons[k], 16);
+          g = (n.id === 'boue' ? 1 : n.eclat * hum) * lisse(0.2, 1.4, a) * (0.010 + 0.024 * min(a, 8) / 8 + 0.045 * borne(nb(w.patine, 0), 0, 1)) * (0.5 + 6 * min(enf, 0.3)) / 4;
+          g += (n.id === 'boue' ? 0.28 * lisse(1.5, 7.5, vit) : 0.20 * n.eclat * hum * lisse(2.0, 8.0, min(a, vit))) * lisse(0.03, 0.18, enf);      /* lancé dans la vase, même sans patiner, tout gicle d’un coup : une mare franchie à 28 km/h crépit la machine */
+          b += g; for (j = 0; j < 3; j++) CT[j] += g * pow22(n.couleur[j] / 255) * (n.id === 'boue' ? 1 : 0.42);             /* la table donne la boue mouillée, et les autres terres sèches */
+          g = n.poussiere * (1 - lisse(0.15, 0.55, hum)) * min(a / 11, 1) * 0.020 / 4; p += g; for (j = 0; j < 3; j++) CP[j] += g * pow22(n.couleur[j] / 255);
         }
-        if (b > 0) { a = min(1, 3 * b * dt / (A[BOUE] + 0.02)); terre.x += (CT[0] / b - terre.x) * a; terre.y += (CT[1] / b - terre.y) * a; terre.z += (CT[2] / b - terre.z) * a; A[SEC] -= A[SEC] * min(1, 5 * b * dt / (A[BOUE] + 0.05)); A[BOUE] = min(1, A[BOUE] + b * dt * (1 - 0.6 * A[BOUE])); }
+        n = sol && LIMON[sol.id]; if (n) { grisonner(CT, n); if (sol.id === 'esteron') grisonner(CP, n); }
+        if (b > 0) { a = min(1, 3 * b * dt / (A[BOUE] + 0.02)); terre.x += (CT[0] / b - terre.x) * a; terre.y += (CT[1] / b - terre.y) * a; terre.z += (CT[2] / b - terre.z) * a; A[SEC] -= A[SEC] * min(1, 5 * b * dt / (A[BOUE] + 0.05)); A[BOUE] = min(1, A[BOUE] + b * dt * (1 - 0.6 * A[BOUE])); A[LAVE] *= exp(-6 * b * dt); }
         if (p > 0) { a = min(1, 3 * p * dt / (A[POUDRE] + 0.02)); poudre.x += (CP[0] / p - poudre.x) * a; poudre.y += (CP[1] / p - poudre.y) * a; poudre.z += (CP[2] / p - poudre.z) * a; A[POUDRE] = min(0.9, A[POUDRE] + p * dt * (1 - A[POUDRE])); }
         prof = v.eau ? nb(v.eau.profondeur, 0) : 0; for (k = 0; k < 4; k++) prof = max(prof, 0.1 * nb(v.roues[k].eau, 0));
         if (prof > 0.03) {
           y = sol && sol.eau ? sol.eau(v.x, v.z) - v.y : NaN; if (!(y > -1.2 && y < 2.5)) { y = 1e9; for (k = 0; k < 4; k++) y = min(y, v.roues[k].y - W.rayons[k] - v.y); y += prof; } y += 0.14 * lisse(0.6, 5, vit);
           if (A[TREMPE] < 0.04) A[LIGNE] = y; else if (y > A[LIGNE]) A[LIGNE] += (y - A[LIGNE]) * part(dt, 0.15); A[TREMPE] += (1 - A[TREMPE]) * part(dt, 0.12); haut.set(RV[3], RV[4], RV[5]);
-          g = lisse(0.05, 0.8, y) * (0.25 + 0.75 * min(vit / 4, 1)); A[BOUE] *= exp(-dt * g / 6); A[POUDRE] *= exp(-dt * g / 2.5);
+          /* l’eau lave ce qu’elle touche, plus vite quand elle court ; plus haut, elle ne fait que mouiller, et les gerbes en rincent un peu */
+          if (A[LAVE] < 0.05 || y > A[LAVY]) A[LAVY] = y; a = 0.25 + 0.75 * min(vit / 3, 1); A[LAVE] += (1 - A[LAVE]) * part(dt, 3 / a); g = max(lisse(0.05, 0.8, y), 0.16) * a; A[BOUE] *= exp(-dt * g / 6); A[POUDRE] *= exp(-dt * g / 2.5);
         } else A[TREMPE] = max(0, A[TREMPE] - dt / 50);
         A[SEC] = min(1, A[SEC] + dt / 90 * (1 - hum) * (1 - A[TREMPE])); if (A[PLUIE] > 0) { A[POUDRE] *= exp(-dt * A[PLUIE] / 30); A[BOUE] *= exp(-dt * A[PLUIE] / 240); }
       }
-      sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]); eau.x = A[LIGNE]; eau.y = A[TREMPE];
+      sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]); eau.x = A[LIGNE]; eau.y = A[TREMPE]; eau.z = A[LAVE]; eau.w = A[LAVY];
     }
 
     /* ---- modèle proche ou modèle de loin ; passage tramé de l’un à l’autre */
@@ -1063,7 +1071,7 @@
     };
 
     m.salir = function (b, p, t) {                             /* pose l’état du moment ; en roulant, il évolue de lui-même à partir de là. t : couleur de la terre [r, v, b] 0..255 ; claire, elle est sèche, et sa boue plus sombre, comme dans la table du sol */
-      A[BOUE] = borne(+b || 0, 0, 1); A[POUDRE] = borne(+p || 0, 0, 1); if (!A[BOUE] && !A[POUDRE]) A[TREMPE] = 0; if (t) { terre.set(pow22(t[0] / 255), pow22(t[1] / 255), pow22(t[2] / 255)); terre.multiplyScalar(1 - 0.58 * lisse(0.08, 0.20, 0.2126 * terre.x + 0.7152 * terre.y + 0.0722 * terre.z)); poudre.copy(terre).multiplyScalar(1 / 0.42); } sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]);
+      A[BOUE] = borne(+b || 0, 0, 1); A[POUDRE] = borne(+p || 0, 0, 1); A[LAVE] = 0; if (!A[BOUE] && !A[POUDRE]) A[TREMPE] = 0; if (t) { terre.set(pow22(t[0] / 255), pow22(t[1] / 255), pow22(t[2] / 255)); terre.multiplyScalar(1 - 0.58 * lisse(0.08, 0.20, 0.2126 * terre.x + 0.7152 * terre.y + 0.0722 * terre.z)); poudre.copy(terre).multiplyScalar(1 / 0.42); } sale.set(A[BOUE], A[POUDRE], A[PLUIE], A[SEC]);
     };
     m.mouiller = function (k) { A[PLUIE] = borne(+k || 0, 0, 1); };
     m.phares = function (k) { A[PHARE] = borne(+k || 0, 0, 2); };
@@ -1072,7 +1080,7 @@
     m.pousser = function (k) { if (P) P.pousser(k === true ? 1 : +k || 0); };
     m.compiler = function (camera, scene) { var r = o.renderer; return r && r.compileAsync ? r.compileAsync(groupe, camera, scene || null).then(function () { return m; }) : Promise.resolve(m); };
     m.octets = R.octets + (RP ? RP.octets : 0) + OCTETS_BRUIT + (R.grain ? R.reserve.grain.value.userData.octets : 0) + (ecran ? ecran.octets : 0) + (propre ? propre.octets : 0) + (halo ? halo.userData.octets : 0); m.triangles = (rival ? L.mi[1] / 3 : R.triangles[loinSeul ? 1 : 0]) + (P ? RP.triangles[loinSeul ? 1 : 0] : 0) + (P2_ ? RP.triangles[loinSeul ? 1 : 0] : 0);
-    m.stats = function () { return { triangles: dessine, loin: auLoin, pixels: A[PIX], fondu: A[FOND], tours: P ? P.tours() : 0, pilote: P ? P.mode() : -1, finesse: !!R.fin, boue: A[BOUE], poussiere: A[POUDRE], sec: A[SEC], trempe: A[TREMPE], frein: A[FREIN] }; };
+    m.stats = function () { return { triangles: dessine, loin: auLoin, pixels: A[PIX], fondu: A[FOND], tours: P ? P.tours() : 0, pilote: P ? P.mode() : -1, finesse: !!R.fin, boue: A[BOUE], poussiere: A[POUDRE], sec: A[SEC], trempe: A[TREMPE], lavee: A[LAVE], frein: A[FREIN] }; };
     m.interne = { X: X, G: G, mec: mec, etat: e, nombres: A, profil: profil, roue: roue, axe: axe, bas: bas, sale: sale, eau: eau, lampes: lampes, pilote: P, passager: P2_, uniformes: uM, mailles: mailles, ecran: ecran };
     m.detruire = function () {
       if (mort) return; mort = true; if (SUIVIE.qui === m) SUIVIE.qui = null; for (k = 0; k < 2; k++) if (PROCHES[k] === m) PROCHES[k] = null; if (groupe.parent) groupe.parent.remove(groupe); jeter.forEach(function (x) { x.dispose(); }); jeter.length = 0; if (ecran) ecran.texture.dispose(); if (propre) { propre.cible.dispose(); propre.cible.depthTexture.dispose(); propre.scene.clear(); uM.uqOmbre.value = null; } groupe.clear(); lacher(R); if (RP) lacher(RP);

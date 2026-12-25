@@ -268,17 +268,20 @@
     'if ( nQ.genre == 2 ) nL *= 1.0 - smoothstep( nPortee.z * ( 0.62 + 0.24 * nQ.rang ), nPortee.z * ( 0.76 + 0.24 * nQ.rang ), nD );',
     'if ( nNiv < 2 ) nL += nSouffle( nL, nQ.h, nS.vie.x, nQ.o.xz );',
     'vec3 objectNormal = nTourner( nS.n, normalize( nQ.w ) );',
-    'if ( nS.g.z > 0.0 ) { vec3 N; nL += nGrappe( nS.g, nS.sort, nClair[ nQ.va ].zw * vec2( sqrt( nQ.h ), 1.0 ), objectNormal, - normalize( nO + nL ), N ); objectNormal = N; }',
+    'vec3 nCe = nL; float nDe = 0.0;',                                                                                                             // le milieu d’une grappe, et sa demi-taille (m) : ses quatre coins s’effacent ensemble
+    'if ( nS.g.z > 0.0 ) { vec3 N; vec2 t = nClair[ nQ.va ].zw * vec2( sqrt( nQ.h ), 1.0 ); nDe = t.x * nS.g.z; nL += nGrappe( nS.g, nS.sort, t, objectNormal, - normalize( nO + nL ), N ); objectNormal = N; }',
     'vA = vec4( nS.uv, nS.vie ); vTe = nS.bois ? nBois[ nQ.va ].rgb * ( 0.80 + 0.40 * nQ.rang ) : nQ.teinte * ( nNiv == 1 ? nClair[ nQ.va ].x : nNiv == 2 ? nClair[ nQ.va ].y : 1.0 ) * N_TON;',
     'if ( nS.g.z > 0.0 ) { vA.w *= 0.78 + 0.22 * nS.g.y; vTe *= 1.0 + 0.10 * nS.g.y; }',                                                          // le dessus d’une grappe voit le ciel, le dessous non
     'vNiv = vec4( nQ.genre == 2 ? 0 : N_JOUR, float( aBloc.x >> 26 ) / 63.0, 1.0, nS.bois ? 1.0 : nS.g.z > 0.0 ? 0.3 : 0.0 );',
     /*
      * Tout contre l’objectif, une feuille ferait un écran noir ; entre l’œil et le véhicule, un buisson le cacherait ; et l’on ne regarde jamais le monde du milieu des feuilles.
      * nPr dit ce qu’il faut laisser ; chaque rameau s’en va à son tour, tiré au sort, bouquet de feuilles après bouquet : à l’arrêt, il reste un feuillage plus clair, jamais un fantôme translucide.
+     * Une branche suit ses feuilles ; le tronc reste.
      */
-    'if ( nQ.genre == 0 && nS.bois ) vNiv.z = 2.0; else if ( nD < 16.0 ) {',
-    '  vec3 q = nO + nL; float nPr = smoothstep( 0.50, 1.45, length( q ) );',
-    '  if ( nSujet.w > 0.0 && nD < 12.0 ) nPr *= smoothstep( 0.45, 1.20, length( q - nSujet.xyz * clamp( dot( q, nSujet.xyz ) / nSujet.w, 0.0, 0.85 ) ) );',
+    'if ( nQ.genre == 0 && nS.bois && nS.sort > 0.995 ) vNiv.z = 2.0; else if ( nD < 16.0 ) {',
+    '  vec3 q = nO + nCe; nDe *= 0.6; float nPr = smoothstep( 0.50, 1.45, length( q ) - nDe );',
+    /* de l’objectif à la machine, l’ouverture s’évase comme le regard, un peu plus haute que large ; l’herbe garde un couloir étroit, sans quoi elle serait rasée autour des roues */
+    '  if ( nSujet.w > 0.0 && nD < 12.0 ) { float nT = clamp( dot( q, nSujet.xyz ) / nSujet.w, 0.0, 0.85 ); vec3 nE = q - nSujet.xyz * nT; if ( nQ.genre == 2 ) nT = 0.0; else nE.y *= 0.8; nPr *= smoothstep( 0.45 + 0.55 * nT, 1.20 + 0.50 * nT, length( nE ) - nDe ); }',
     '  if ( nQ.genre == 1 && nD < 5.0 ) { float r = length( nQ.w ) * nBois[ nQ.va ].a; nPr *= smoothstep( 0.80, 1.45, length( ( nO + vec3( 0.0, nQ.h * 0.45, 0.0 ) ) / vec3( r, nQ.h * 0.60, r ) ) ); }',
     '  float so = 0.20 + 0.60 * nS.sort; vNiv.z = smoothstep( so - 0.08, so + 0.08, nPr );',
     '}'
@@ -796,13 +799,15 @@
     }
     return m;
   }
-  /* à chaque morceau d’un seul tenant d’une maille (un rameau, une branche), un sort de 0 à 127 : tout près de l’œil, un feuillage s’ouvre rameau après rameau */
-  function tirer(M) {
-    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), i, a;
+  /* à chaque morceau d’un seul tenant d’une maille (un rameau, une branche), un sort de 0 à 127 : tout près de l’œil, un feuillage s’ouvre rameau après rameau.
+     Dans un arbre, 127 n’appartient qu’à ce qui sort de terre, le tronc : lui ne s’ouvre jamais */
+  function tirer(M, arbre) {
+    var par = new Uint16Array(M.n), s = new Uint8Array(M.n), pied = new Uint8Array(M.n), i, a;
     function chef(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
     for (i = 0; i < M.n; i++) par[i] = i;
     for (i = 0; i < M.ix.length; i += 3) { a = chef(M.ix[i]); par[chef(M.ix[i + 1])] = a; par[chef(M.ix[i + 2])] = a; }
-    for (i = 0; i < M.n; i++) s[i] = (Math.imul(chef(i) + 1, 2654435761) >>> 25) & 127;
+    if (arbre) for (i = 0; i < M.n; i++) if (M.pos[i * 3 + 1] < 0.03) pied[chef(i)] = 1;
+    for (i = 0; i < M.n; i++) { a = chef(i); s[i] = pied[a] ? 127 : Math.min(arbre ? 126 : 127, (Math.imul(a + 1, 2654435761) >>> 25) & 127); }
     return s;
   }
   /*
@@ -815,7 +820,7 @@
     so = new Uint32Array(512 * Math.ceil(nv / 512) * 4); ix = new Uint32Array(1024 * Math.ceil(t / 1024)); t = 0;
     function court(x) { return Math.round(borne((x + ETENDUE / 2) / ETENDUE, 0, 1) * 65535); }
     for (q = 0; q < liste.length; q++) for (k = 0; k < 3; k++) {
-      M = liste[q].niveaux[k]; sort = tirer(M);
+      M = liste[q].niveaux[k]; sort = tirer(M, liste[q].essence < 8);
       for (i = 0; i < M.n; i++) {
         c = (v + i) * 4; so[c] = (court(M.pos[i * 3]) | court(M.pos[i * 3 + 1]) << 16) >>> 0; so[c + 1] = (court(M.pos[i * 3 + 2]) | M.nor[i * 2] << 16 | M.nor[i * 2 + 1] << 24) >>> 0;
         so[c + 2] = (M.uv[i * 2] | M.uv[i * 2 + 1] << 16) >>> 0; so[c + 3] = M.vie[i * 2] | M.vie[i * 2 + 1] << 8 | (bois && bois(M.uv[i * 2] / 65535, M.uv[i * 2 + 1] / 65535) ? 65536 : 0) | sort[i] << 17 | (M.g ? M.g[i] << 24 : 0);
