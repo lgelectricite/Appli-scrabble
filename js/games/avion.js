@@ -1446,7 +1446,7 @@
     else if (cle === 'essaiFait') r[cle] = false;
     else if (cle === 'qualite') { // un choix fait à la main l’emporte sur ce que l’écran 3D avait retenu de ce téléphone
       r[cle] = v;
-      try { root.localStorage.removeItem('gg-sim-mesure'); } catch (e) {}
+      try { root.localStorage.removeItem('gg-sim-mesure-2'); } catch (e) {}
     }
     else if (cle === 'commande' && v === 'incliner') { choisitIncliner(); return; }
     else r[cle] = v;

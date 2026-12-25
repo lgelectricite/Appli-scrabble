@@ -162,16 +162,34 @@ Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
 en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant. Sur `.av-hud` :
 `etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
-consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse.
+consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse. Sur `.vj-hud` : `etroit`,
+`mince` et `bas`, d’après la place entre les encoches (`e.marges`), pas d’après l’écran : sur un iPhone couché, la barre du bas prend 21 points et les
+bords 47 à 62. Un essai d’affichage sans ces marges ne dit rien des téléphones récents.
 
 **Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
-finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure`) : trop lent, un cran de moins pendant sept
+finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure-2`) : trop lent, un cran de moins pendant sept
 jours ; image coupée faute de mémoire, un cran de moins pendant trente jours, même sur « Max » ; rechoisir sa qualité dans le menu efface tout.
 
 **Quand Safari coupe.** Deux cas. L’image seule est perdue (`webglcontextlost`) : le jeu referme tout, rouvre plus léger et remet le joueur où il en
-était (`P.emporter()` puis `P.retrouver()`, dans avion-jeu.js). La page entière tombe : un témoin (`gg-sim-temoin`), redaté toutes les huit secondes en
+était (`P.emporter()` puis `P.retrouver()`, dans avion-jeu.js). La page entière tombe : un témoin (`gg-sim-temoin-2`), redaté toutes les huit secondes en
 vol, reste derrière elle ; au lancement suivant, une page née moins de 25 s après lui veut dire que Safari l’a rechargée. Plus tard, c’est peut-être le
-joueur qui a balayé l’appli : il en faut alors deux de suite pour alléger.
+joueur qui a balayé l’appli : il en faut alors deux de suite pour alléger. (« -2 » : ce qui avait été retenu avant la version 67 ne compte plus, voir
+juste dessous.)
+
+**Le piège des dessins par morceaux sur iPhone (version 66 de Corniche, la page tombait).** Safari dessine avec Metal, qui prend les valeurs `flat` d’un
+triangle à son premier sommet ; WebGL les veut au dernier. Il réécrit donc les indices de **chaque** dessin dont le programme a une variable `flat`, dans
+un tampon qui va du début des indices jusqu’à la fin du morceau. Avec une grande réserve dessinée en centaines de morceaux (`_multiDrawStarts`,
+`BatchedMesh`), cela faisait jusqu’à 1 357 Mo réservés par image. Quatre règles, pour tous les jeux 3D :
+1. **jamais de `flat varying` dans un programme dessiné par morceaux** : une `varying` ordinaire, arrondie dans le nuanceur de fragments
+   (`#define vF floor( vFl + 0.5 )`) ; `tests/test_syntaxe.js` refuse le reste. Une puce qui interpole en simple précision se trompe de trois millièmes
+   sur un long mur vu au ras de l’œil : pas d’entier au-dessus de 255, un plus grand part en morceaux (`ENVOI`, `RECU` dans voiture-rue.js) ;
+2. ailleurs, une valeur `flat` est **la même aux trois sommets du triangle** : `ecran.js` demande à Safari la convention du premier sommet
+   (`WEBGL_provoking_vertex`), ce qui supprime la réécriture ;
+3. on n’écrit pas dans un grand tampon que la carte graphique lit encore (`bufferSubData` : Safari en copie la totalité) : `matieres.reserve` attend la
+   fin des dessins, une fois par image au plus. Cette attente peut coûter une image : ce qui change à chaque image (le train) a ses petits tampons à lui
+   (`vive: true`), sans attente, et rien ne s’écrit pour ce qui est hors champ ;
+4. chaque jeu 3D passe la mesure de `tests/outils/memoire-safari.js` dans sa suite de navigateur : par image, moins de 20 Mo d’indices réécrits et de
+   8 Mo de copies.
 
 ### 4.5 `GG.sim.commandes` (js/sim/commandes.js)
 ```

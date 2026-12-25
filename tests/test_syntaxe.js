@@ -67,5 +67,17 @@ fichiers.forEach(function (f) {
   jamaisPosees(fs.readFileSync(f, 'utf8')).forEach(function (x) { perdues++; failures++; console.log('  FAIL ' + path.relative(ROOT, f) + ' → ' + x); });
 });
 if (!perdues) console.log('  OK  aucune valeur posée après le return de sa fonction');
+
+/*
+ * Un fichier qui dessine par morceaux (WEBGL_multi_draw) n'a aucune valeur « flat » dans ses nuanceurs : Safari réserve alors, à chaque morceau,
+ * la place de tout ce qui le précède dans la réserve. En version 66, cela faisait plus d'un gigaoctet par image, et l'iPhone fermait la page.
+ */
+let plats = 0;
+fichiers.forEach(function (f) {
+  if (/[\\/](vendor|tests)[\\/]/.test(f)) return;
+  const texte = fs.readFileSync(f, 'utf8'); if (!/_multiDrawStarts|multiDraw(Elements|Arrays)|BatchedMesh\(/.test(texte)) return;
+  texte.split('\n').forEach(function (l, i) { if (/['"`;]\s*flat\s+(varying|in|out)\s/.test(l)) { plats++; failures++; console.log('  FAIL ' + path.relative(ROOT, f) + ' → ligne ' + (i + 1) + ' : « flat » dans un fichier qui dessine par morceaux'); } });
+});
+if (!plats) console.log('  OK  aucune valeur « flat » là où l’on dessine par morceaux');
 console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nSyntaxe OK.');
 process.exit(failures ? 1 : 0);

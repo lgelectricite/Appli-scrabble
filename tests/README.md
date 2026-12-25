@@ -70,9 +70,9 @@ node tests/test_voiture.js            # 10 s   menu, progression, chapitres, rep
 node tests/test_voiture_charge.js     # 35 s   téléchargement : poids annoncé, coupure, hors ligne, mise à jour, place à libérer (faux réseau, vrais fichiers)
 node tests/test_voiture_route.js      # 30 s   les 95 km de routes, contrôlés tronçon par tronçon
 node tests/test_voiture_conduite.js   # 80 s   les cinq voitures : fiches techniques, glisse, chocs, aides, mains simulées sur un téléphone incliné
-node tests/test_voiture_trafic.js     # 30 s   circulation, piétons, cyclistes, feux
-node tests/test_voiture_paysage.js    # 10 s   bords de route, sol fin, tunnels
-node tests/test_voiture_rue.js        #  6 s   maisons, arbres, objets, voie ferrée
+node tests/test_voiture_trafic.js     #  2 min circulation, piétons, cyclistes, feux, passages étroits, accidents, embouteillages
+node tests/test_voiture_paysage.js    # 20 s   bords de route, sol fin, tunnels ; avec « tout » : la voiture passe sur tout le réseau (une minute de plus)
+node tests/test_voiture_rue.js        # 20 s   maisons, arbres, objets, voie ferrée, phare
 node tests/test_voiture_missions.js   # 25 s   les 26 missions face aux vraies routes, un échantillon joué pour de bon, 400 défis du jour
 node tests/test_voiture_jeu.js        # 35 s   la partie entière, sans image : missions, circulation, reprises, balade, fantôme
 node tests/test_voiture_modeles.js    #  3 s   carrosseries et circulation : budgets, pièces mobiles
@@ -82,6 +82,8 @@ node tests/test_voiture_habitacles.js #  6 s   les cinq postes de conduite : vue
 Options utiles : `node tests/test_inclinaison.js --compare` (tableau complet des mains simulées, 70 s),
 `node tests/test_avion_missions.js 24 --detail` (une seule mission, étape par étape),
 `node tests/outils/joue-partie.js taxi moyen normal` (une mission de Corniche, dans la vraie partie, avec la circulation).
+`tests/outils/memoire-safari.js` n’est pas une suite : les essais de navigateur l’installent dans la page pour compter ce que Safari réserverait à chaque
+image sur un iPhone (le piège est raconté dans `docs/JEUX-3D.md` §4.4). Un nouveau jeu 3D doit passer cette mesure.
 
 Une partie tourne en CI à chaque push (`.github/workflows/tests.yml`), et les
 mêmes, `test_ai.js` excepté, doivent passer avant chaque mise en ligne
@@ -149,7 +151,8 @@ node tests/browser/test_sim_sons.js           # les sons des jeux 3D
 
 # Corniche (six minutes)
 node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement coupé puis repris, prise en main en inclinant, mission 1, pause, bilan,
-                                       # hors ligne, fantôme, balade, allers et retours avec l’avion (GG_CAPTURES=dossier garde les images)
+                                       # hors ligne, place gardée en quittant, fantôme, autocollant gagné, voiture à suivre, balade, allers et
+                                       # retours avec l’avion (GG_CAPTURES=dossier garde les images)
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui

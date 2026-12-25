@@ -4,15 +4,19 @@
  *   GG.sim.voitures.creer(id, { THREE, monde, renderer, lire(fichier, 'bin'|'image') → Promise, qualite, teinte, poste:bool, matieres (GG.sim.matieres, facultatif) }) → Promise<a>
  *     a.groupe                       à ajouter à la scène ; origine : milieu des essieux, au sol ; nez vers −z
  *     a.poste                        l’habitacle (objet de GG.sim.cockpit), ou null
- *     a.maj(v, dt, { nuit, pluie, tunnel, camera, route:{ hg, hd, dg, dd }, croises:[{ x, y, z, force }] })      v : état de GG.sim.conduite ; à appeler une fois par image
+ *     a.maj(v, dt, { nuit, pluie, tunnel, camera, route:{ hg, hd, dg, dd, ng, nd, nu }, croises:[{ x, y, z, force }] })      v : état de GG.sim.conduite ; à appeler une fois par image
+ *                                    route : les bords à gauche et à droite de la VOITURE (hauteurs, distances, natures : 2 des maisons, 1 un mur ou une place, 0 la terre, −1 le vide), quel que soit le sens du tronçon ; nu : loin des routes, un sol sans marques
  *     a.poser(x, y, z, cap)          sans physique (garage, choix de la voiture) ; a.maj(null, dt, …) suffit ensuite
  *     a.teinte(n) ; a.teintes [{ nom }] ; a.vue('dedans'|'dehors') ; a.niveau(0|1|2|'auto') ; a.salir(0..1) ; a.detruire()
+ *     a.collant(couches)             l’autocollant gagné (table DESSINS de js/games/voiture.js), peint sur les portières avant et, en petit, à l’arrière ; null : aucun
  *     a.feux({ phares:0|1|2, stop, recul, g, d, detresse })      sans appel : stop et recul se déduisent de v
  *     a.lumieres [{ x, y, z, dx, dy, dz, force, codes }]         les deux phares dans le monde, à donner tels quels à mx.phares(a.lumieres)
  *     ctx.carte (facultatif) { points:[x, z…], n, distance, sens, texte } : la route à suivre, sur l’écran central
+ *     ctx.autos (facultatif) : les véhicules de la circulation ; ceux de derrière paraissent dans les glaces du poste
  *     a.oeil { x, y, z, fov, tangage } ; a.cameras { capot, poursuite, large }       repère de la voiture
  *     a.mesures() → { triangles, appels, octets }
- *   GG.sim.voitures.circulation({ THREE, monde, lire, qualite }) → Promise<c> ; c.maj(trafic, camera, dt, { nuit, pluie, lumieres:a.lumieres }) ; c.detruire()
+ *   GG.sim.voitures.circulation({ THREE, monde, lire, qualite }) → Promise<c> ; c.maj(trafic, camera, dt, { nuit, pluie, lumieres:a.lumieres, retro:bool }) ; c.detruire()
+ *     retro : vrai quand l’image vraie du rétroviseur va être faite, pour garder aussi ceux que l’on a dans le dos
  *     c.groupe à ajouter à la scène ; c.croises : les deux phares d’en face les plus proches, à donner à a.maj ; c.mesures() → { triangles, appels, autos, gens, nappe }
  *   GG.sim.voitures.retro({ renderer, scene, qualite, cacher:[objets dont la glace se passe], portee:260 }) → { texture, actif, rendre(camera, v[, a.groupe à cacher][, tout de suite]) → bool, detruire() }      256 × 96, une image sur trois,
  *     en « haute » seulement ; une glace retourne : lire la colonne 1 − u (déjà fait dans texture.repeat)
@@ -71,6 +75,21 @@
     bastidon: { cadrans: { vitesse: 180, tours: 6000, rapports: 5 }, oeil: { x: -0.42, y: 1.47, z: -0.36, fov: 62, tangage: -5.4 }, capot: { x: 0, y: 1.37, z: -1.30, fov: 66, tangage: -8 }, poursuite: { distance: 6.3, hauteur: 2.45, vise: 1.15, fov: 56 }, large: { distance: 9.6, hauteur: 3.8, vise: 0.95, fov: 50 } }
   };
 
+  /* l’autocollant : centre (z, y) et côté sur la portière avant ; centre (x, y) et côté à l’arrière. En mètres, repère de la voiture, à l’écart des poignées, des baguettes et des joints */
+  var COLLANTS = {
+    pitchoun: [-0.12, 0.62, 0.38, 0.40, 0.80, 0.14], farandole: [0.10, 0.56, 0.36, 0.20, 0.50, 0.13], girelle: [-0.30, 0.53, 0.34, 0.45, 0.50, 0.12],
+    nacre: [-0.32, 0.60, 0.40, 0.48, 0.74, 0.14], bastidon: [-0.50, 0.86, 0.37, -0.36, 0.98, 0.17]
+  };
+  /* un autocollant : des couches « remplissage|tracé|trait|épaisseur » dans une boîte de 200 ; la première est la silhouette, qu’un bord crème déborde de dix, et porte au besoin l’angle du dessin (degrés) */
+  function decalque(l, cote) {
+    if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+    var t = document.createElement('canvas'), c = t.getContext && t.getContext('2d'), i, q = l[0].split('|'), p = new Path2D(q[1]); if (!c) return null;
+    t.width = t.height = cote; c.scale(cote / 200, cote / 200); c.translate(100, 100); c.rotate((+q[4] || 0) * 0.0174533); c.translate(-100, -100); c.lineJoin = c.lineCap = 'round';
+    c.fillStyle = c.strokeStyle = '#fff6e6'; c.lineWidth = 20; c.fill(p); c.stroke(p);
+    for (i = 0; i < l.length; i++) { q = l[i].split('|'); p = new Path2D(q[1]); if (q[0]) { c.fillStyle = q[0]; c.fill(p); } if (q[2]) { c.strokeStyle = q[2]; c.lineWidth = +q[3]; c.stroke(p); } }
+    return t;
+  }
+
   /* ================================================================== morceaux de nuanceur */
   var COMMUN_U = [
     'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec3 uSolE;', 'uniform float uNuit;', 'uniform float uTemps;',
@@ -87,10 +106,10 @@
    */
   var REFLET = [
     'float rBruit( const in vec2 p ) { return textureLod( mGrain, p, 0.0 ).a; }',
-    'vec3 rRives( const in float s, const in float h, const in float cote, const in float flou, const in vec3 E ) {',
+    'vec3 rRives( const in float s, const in float h, const in float cote, const in float flou, const in float bati, const in vec3 E ) {',
     '  float n = textureLod( mGrain, vec2( s * 0.0065 + cote * 0.37, 0.13 + cote * 0.21 ), flou * 5.0 ).a, m = textureLod( mGrain, vec2( s * 0.021 + cote * 0.11, 0.62 + h * 0.021 ), flou * 5.0 ).g;',
     '  vec3 vert = vec3( 0.045, 0.062, 0.026 ) * ( 0.55 + 0.9 * m ), pierre = vec3( 0.34, 0.29, 0.22 ) * ( 0.70 + 0.5 * m );',
-    '  float bat = smoothstep( 0.50, 0.56, n + ( uProche.z - 0.5 ) * 0.5 );',
+    '  float bat = smoothstep( 0.50, 0.56, n + ( bati - 0.5 ) * 0.5 );',
     '  vec3 c = mix( vert, pierre, bat );',
     '  if ( bat > 0.01 && flou < 0.5 ) { vec2 f = vec2( fract( s / 3.1 ), fract( h / 2.9 ) ); float fe = step( 0.32, f.x ) * step( f.x, 0.62 ) * step( 0.30, f.y ) * step( f.y, 0.78 ) * step( 1.2, h ) * bat; c = mix( c, vec3( 0.05, 0.06, 0.07 ), fe * ( 1.0 - 2.0 * flou ) ); c += vec3( 1.0, 0.62, 0.26 ) * fe * uNuit * step( 0.62, m + 0.1 ) * 0.5; }',
     '  return c * E;',
@@ -104,7 +123,7 @@
     '  float n = textureLod( mGrain, vec2( s * 0.0065 + cote * 0.37, 0.13 + cote * 0.21 ), flou * 5.0 ).a, n2 = textureLod( mGrain, vec2( s * 0.016 + cote * 0.53, 0.41 ), 1.0 + flou * 6.0 ).a;',
     '  float ha = H * ( 0.45 + 1.1 * n ) + ( n2 - 0.5 ) * min( 1.3, H * 0.35 ), bord = 0.10 + tm * ( 0.022 + rug * 0.55 );',
     '  float mur = smoothstep( bord, - bord, hm - ha ) * smoothstep( 0.0, 0.10, abs( rd ) );',
-    '  vec3 c = mix( dehors, rRives( s, hm, cote, flou, E ), mur * ( 1.0 - smoothstep( 60.0, 220.0, tm ) * 0.6 ) );',
+    '  vec3 c = mix( dehors, rRives( s, hm, cote, flou, uProche.z, E ), mur * ( 1.0 - smoothstep( 60.0, 220.0, tm ) * 0.6 ) );',
     '  if ( R.y < 0.03 ) {',                                            // chaussée : sombre sous la voiture, bande claire au bord
     '    float ts = P.y / max( - R.y, 0.0005 ), q = pd + rd * ts; vec2 g = abs( vec2( q, pa + ra * ts ) );',
     '    float hors = smoothstep( 0.0, 0.9, length( max( g - vec2( 0.62, 1.6 ), 0.0 ) ) );',
@@ -166,8 +185,9 @@
   ].join('\n');
 
   var OPAQUE_F = [
+    'uniform sampler2D uColleT;', 'uniform vec4 uColle;', 'uniform vec4 uColle2;',      // l’autocollant : portières (z, y, côté, présence), arrière (x, y, côté)
     'void main() {',
-    '  vec3 V = normalize( vRel ), N = normalize( vN ); if ( ! gl_FrontFacing ) N = - N;',
+    '  vec3 V = normalize( vRel ), N = normalize( vN ), Px = dFdx( vP ), Py = dFdy( vP ); if ( ! gl_FrontFacing ) N = - N;',
     '  vec4 peau = texture2D( uPeau, vUv );',
     '  float dist = length( vRel ), ao = vAo, metal = 0.0, rug = 0.6, vernis = 0.0, sale = 0.0, nette = 1.0; vec3 alb = vec3( 0.05 ), emis = vec3( 0.0 ), f0 = vec3( 0.04 ); int m = vMat;',
     '  vec3 Pc = vRel - uCentre;',
@@ -181,6 +201,12 @@
     '      float nv0 = max( dot( N, - V ), 0.0 ); alb = mix( nac, c, smoothstep( 0.05, 0.75, nv0 ) );',
     '      float pail = 0.0; if ( met > 0.0 && dist < 9.0 ) { vec3 g = floor( vP * 900.0 ); pail = ( vHasard( g ) - 0.5 ) * met * ( 1.0 - smoothstep( 1.5, 6.0, dist ) ); }',
     '      metal = met * 0.55; f0 = mix( vec3( 0.04 ), alb, metal ); rug = 0.42 - 0.10 * met; alb *= 1.0 + pail * 0.22; f0 *= 1.0 + pail * 1.3; vernis = 1.0;',
+    /* l’autocollant fait corps avec la laque : joints, poussière, pluie, ombres et reflets passent dessus. Il se lit dans le bon sens des deux côtés */
+    '      if ( uColle.w > 0.0 && vPiece == 0 ) {',
+    '        vec3 Nc = uInverse * N; float cote = vP.x > 0.0 ? 1.0 : - 1.0; bool fl = Nc.x * cote > 0.5; vec4 K = fl ? uColle : uColle2; vec3 ax = fl ? vec3( 0.0, 0.0, - cote ) : vec3( 1.0, 0.0, 0.0 );',
+    '        vec2 q = vec2( dot( vP, ax ) + ( fl ? cote * K.x : - K.x ), K.y - vP.y ) / K.z + 0.5;',
+    '        if ( max( abs( q.x - 0.5 ), abs( q.y - 0.5 ) ) < 0.5 && ( fl || Nc.z > 0.4 ) ) { vec4 k = textureGrad( uColleT, q, vec2( dot( Px, ax ), - Px.y ) / K.z, vec2( dot( Py, ax ), - Py.y ) / K.z ); alb = mix( alb, lin( k.rgb / max( k.a, 0.004 ) ) * 0.82, k.a ); f0 = mix( f0, vec3( 0.04 ), k.a ); metal *= 1.0 - k.a; rug = mix( rug, 0.42, k.a ); vernis = 1.0 - 0.35 * k.a; }',
+    '      }',
     '    } else if ( m == 2 ) { alb = vec3( 0.0085, 0.0090, 0.0105 ); rug = 0.45; vernis = 1.0; alb = mix( alb, vec3( 0.8 ), peau.b ); }',
     '    else if ( m == 19 ) { vec2 g = vP.xy * vec2( 58.0, 100.0 ); g.x += floor( g.y ) * 0.5; vec2 q = abs( fract( g ) - 0.5 ); float f = smoothstep( 0.30, 0.22, max( q.x * 1.15 + q.y * 0.6, q.y * 1.2 ) ); f = mix( f, 0.45, smoothstep( 2.5, 7.0, dist ) ); alb = vec3( 0.020 ) * ( 1.0 - 0.85 * f ); ao *= 1.0 - 0.6 * f; rug = 0.42; }',
     '    else if ( m == 10 ) { alb = vec3( 0.012 ); rug = 0.95; }',
@@ -390,33 +416,93 @@
   var CACHE_V = 'void main() { vec4 mv = modelViewMatrix * vec4( position, 1.0 ); gl_Position = projectionMatrix * vec4( mv.xyz * 0.75, 1.0 ); }';
   var GLACE_V = 'attribute vec3 aGn; attribute vec4 aFlanc; varying vec3 vPl; varying vec3 vRel; varying vec3 vGn; varying vec4 vFl; void main() { vPl = position; vGn = aGn; vFl = aFlanc; vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vRel = mv.xyz * mat3( viewMatrix ); gl_Position = projectionMatrix * mv; }';
   var GLACE_F = [
-    'varying vec3 vGn; varying vec4 vFl; uniform vec3 uTeinte; uniform vec4 uLun; uniform vec4 uLun2; uniform vec4 uCot; uniform vec4 uCot2; uniform vec4 uTetes[ 4 ]; uniform vec4 uTetes2[ 4 ]; uniform vec3 uPlace; uniform sampler2D uRetro; uniform vec3 uRetroOk; uniform mat3 uMonde3; uniform vec3 uCentre; uniform float uCab; varying vec3 vPl; varying vec3 vRel;',
+    'varying vec3 vGn; varying vec4 vFl; uniform vec3 uTeinte; uniform vec4 uLun; uniform vec4 uLun2; uniform vec4 uCot; uniform vec4 uCot2; uniform vec4 uTetes[ 4 ]; uniform vec4 uTetes2[ 4 ]; uniform vec3 uPlace; uniform sampler2D uRetro; uniform vec3 uRetroOk; uniform mat3 uMonde3; uniform vec3 uCentre; uniform float uCab; uniform vec2 uCourbe; uniform vec4 uRives[ 12 ]; uniform float uHausse; varying vec3 vPl; varying vec3 vRel;',
     'float carre( const in vec2 p, const in vec2 d, const in float r ) { vec2 q = abs( p ) - d + r; return length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - r; }',
     /*
-     * La route derrière, sans la redessiner : chaussée et ses lignes, rives, ciel ; sous terre, voûte et lampes. vReflet sert aux laques, où tout est flou et assombri ;
+     * La route derrière, sans la redessiner : chaussée et ses lignes, ce qui la borde, terre, mer et ciel ; sous terre, voûte et lampes. vReflet sert aux laques, où tout est flou et assombri ;
      * une glace, elle, est nette et claire. Rw : direction dans le monde (ciel) ; y : sa pente dans le repère de la voiture (une route en côte reste sous l’horizon).
+     * La route tourne : à b mètres derrière, son axe s’est écarté à droite de uCourbe.x * b + uCourbe.y * b². Le long du rayon, l’écart à cet axe vaut u + w t − k t² : d’où les bords rencontrés. tm : le premier.
+     * S’il est bas, le regard passe par-dessus ; en virage, il retrouve plus loin la route : il en croise encore le même bord (tb), puis celui d’en face (tl). ts : là où il touche le sol.
+     * uRives : ce qui borde la route à gauche et à droite, tous les six mètres derrière : hauteurs, puis natures (−1 le vide, 0 la terre, 1 un mur ou une place, 2 des maisons).
+     * En virage la glace montre ce que l’on vient de longer, pas ce qu’il y a ici. uCot2.y : loin des routes (un quai, un parc de stationnement), un sol nu.
      */
+    'vec4 rives( const in float b ) { float x = clamp( b / 6.0, 0.0, 10.99 ); int i = int( x ); return mix( uRives[ i ], uRives[ i + 1 ], x - float( i ) ); }',
+    'vec3 terre( const in vec4 g, const in float a ) { return mix( vec3( 0.070, 0.088, 0.040 ) * ( 0.25 + 1.4 * g.r ), vec3( 0.32, 0.28, 0.21 ) * ( 0.35 + 1.1 * g.g ), smoothstep( 0.58, 0.46, a ) ); }',      // roche claire et touffes sombres
     'vec3 derriere( const in vec3 P, const in vec3 Rw, const in float y ) {',
     '  float ouvert = 1.0 - vSousTerreT.w; vec3 lampe = vSousTerreT.rgb * vSousTerreT.w * ( 0.12 + 0.45 * vSousTerre.w ) * RECIPROCAL_PI;',
     '  vec3 Eh = ( uCielE + uLumCoul * max( uLumDir.y, 0.05 ) * 0.75 ) * RECIPROCAL_PI * ouvert + lampe, Ev = ( mix( uSolE, uCielE, 0.55 ) + uLumCoul * 0.28 ) * RECIPROCAL_PI * ouvert + lampe;',
-    '  float rd = dot( Rw.xz, uAxe.xy ), ra = dot( Rw.xz, uAxe.zw ), pd = dot( P.xz, uAxe.xy ), pa = dot( P.xz, uAxe.zw ), cote = rd > 0.0 ? 1.0 : 0.0;',
-    '  float tm = ( rd > 0.0 ? uMurs.w - pd : uMurs.z + pd ) / max( abs( rd ), 0.01 ), hm = P.y + y * tm, s = uProche.x + pa + ra * tm, H = rd > 0.0 ? uMurs.y : uMurs.x;',
-    '  float ts = P.y / max( - y, 0.0008 ), q = pd + rd * ts, sg = uProche.x + pa + ra * ts, wq = max( fwidth( q ), 0.002 ), ws = max( fwidth( sg ), 0.01 );',
-    '  vec3 ciel = mCielDe( normalize( vec3( Rw.x, max( Rw.y, 0.004 ), Rw.z ) ) );',
-    '  float n = textureLod( mGrain, vec2( s * 0.0065 + cote * 0.37, 0.13 + cote * 0.21 ), min( tm / 40.0, 4.0 ) ).a, ha = mix( H * ( 0.55 + 0.9 * n ), 9.0, vSousTerreT.w ), brume = exp( - min( ts, tm ) * 0.0016 );',
-    '  vec3 rive = mix( rRives( s, hm, cote, clamp( tm / 160.0, 0.0, 1.0 ), Ev ), vec3( 0.34, 0.33, 0.31 ) * lampe * ( 0.80 + 0.25 * smoothstep( 0.10, 0.16, abs( fract( s / 6.0 ) - 0.5 ) ) ), vSousTerreT.w );',
-    '  vec3 c = mix( ciel, mix( ciel, rive, max( brume, 0.4 ) ), smoothstep( 0.02 + tm * 0.004, - 0.02 - tm * 0.004, hm - ha ) );',
-    '  if ( y < 0.0 && ts < tm ) {',
-    '    float axe = ( uMurs.w - uMurs.z ) * 0.5, tr = clamp( ( 1.5 - abs( fract( sg / 13.0 ) - 0.5 ) * 13.0 ) / ws + 0.5, 0.0, 1.0 );',
-    '    float blanc = clamp( ( 0.07 - abs( q - axe ) ) / wq + 0.5, 0.0, 1.0 ) * min( 1.0, 0.14 / wq ) * mix( tr, 0.23, smoothstep( 1.5, 5.0, ws ) );',
-    '    vec3 sol = vec3( 0.150, 0.146, 0.138 ) * ( 0.80 + 0.45 * textureLod( mGrain, vec2( q, sg ) * 0.045, clamp( log2( ws * 12.0 ), 0.0, 8.0 ) ).a ) * ( 1.0 - 0.35 * uProche.w ); sol = mix( sol, vec3( 0.55 ), blanc * 0.8 ) * Eh;',
-    '    sol = mix( sol, ciel * 0.45, uProche.w * 0.45 * smoothstep( 0.30, 0.0, - y ) * ouvert ); c = mix( c, mix( ciel, sol, max( brume, vSousTerreT.w ) ), smoothstep( 0.0, 0.004, - y ) );',
+    '  float ra = dot( Rw.xz, uAxe.zw ), pa = dot( P.xz, uAxe.zw ), k = uCourbe.y * ra * ra, w = dot( Rw.xz, uAxe.xy ) + ra * ( uCourbe.x - 2.0 * uCourbe.y * pa ), u = dot( P.xz, uAxe.xy ) + pa * ( uCourbe.x - uCourbe.y * pa );',
+    '  float md = uMurs.w - u, mg = uMurs.z + u, dd = w * w - 4.0 * k * md, dg = w * w + 4.0 * k * mg, td = dd < 0.0 ? 1e4 : 2.0 * md / max( w + sqrt( dd ), 0.02 ), tg = dg < 0.0 ? 1e4 : 2.0 * mg / max( sqrt( dg ) - w, 0.02 );',
+    '  bool droite = td < tg; float tm = min( td, tg ), kr = droite ? k : - k, tb = kr > 1e-6 ? ( abs( w ) + sqrt( max( droite ? dd : dg, 0.0 ) ) ) / ( 2.0 * kr ) : 1e4, tl = kr > 1e-6 ? max( td, tg ) : 1e4;',
+    '  float ts = P.y / max( - y, 0.0008 ), q = u + ( w - k * ts ) * ts, sg = uProche.x + pa + ra * ts, wq = max( fwidth( q ), 0.002 ), ws = max( fwidth( sg ), 0.01 );',
+    '  vec3 ciel = mCielDe( normalize( vec3( Rw.x, max( Rw.y, 0.004 ), Rw.z ) ) ), c = ciel;',
+    /* côté vide, sous l’horizon : la mer ou les versants, plus sombres et plus bleus que l’horizon qui les éclaire, et que la brume éclaircit au loin ; plus bas que la route, jamais plus clairs qu’un sol à la même distance, même à contre-jour */
+    '  if ( Rw.y < 0.0 ) { c = mix( ciel, ciel * vec3( 0.30, 0.42, 0.50 ), mTraverse( Rw * min( max( cameraPosition.y, 4.0 ) / max( - Rw.y, 0.0003 ), 3e4 ), cameraPosition.y ) ); if ( y < 0.0 ) c = min( c, mix( ciel, vec3( 0.10, 0.13, 0.15 ) * Eh, exp( - ts * 0.0016 ) ) ); }',
+    /* le sol : la chaussée d’un bord à l’autre ; au-delà la terre, ou le revêtement des villes ; jamais de ciel sous l’horizon */
+    '  if ( y < 0.0 ) {',
+    '    float axe = ( uMurs.w - uMurs.z ) * 0.5, tr = clamp( ( 1.5 - abs( fract( sg / 13.0 ) - 0.5 ) * 13.0 ) / ws + 0.5, 0.0, 1.0 ), fs = clamp( log2( ws * 12.0 ), 0.0, 8.0 ), hors = clamp( max( - uMurs.z - q, q - uMurs.w ) / wq + 0.5, 0.0, 1.0 );',
+    '    float blanc = clamp( ( 0.07 - abs( q - axe ) ) / wq + 0.5, 0.0, 1.0 ) * min( 1.0, 0.14 / wq ) * mix( tr, 0.23, smoothstep( 1.5, 5.0, ws ) ) * ( 1.0 - uCot2.y ); vec4 g = textureLod( mGrain, vec2( q, sg ) * 0.045, fs ), nr = rives( - pa - ra * ts ); float nat = q > 0.0 ? nr.w : nr.z;',
+    '    vec3 sol = vec3( 0.150, 0.146, 0.138 ) * ( 0.80 + 0.45 * g.a ) * ( 1.0 - 0.35 * uProche.w ); sol = mix( sol, vec3( 0.55 ), blanc * 0.8 );',
+    '    sol = mix( sol, nat > 0.5 ? vec3( 0.25, 0.24, 0.22 ) * ( 0.80 + 0.45 * g.a ) : terre( g, textureLod( mGrain, vec2( sg, q ) * 0.011, fs * 0.5 ).a ), hors ) * Eh;',
+    '    sol = mix( sol, ciel * 0.45, uProche.w * 0.45 * smoothstep( 0.30, 0.0, - y ) * ouvert );',
+    '    c = mix( c, mix( ciel, sol, max( exp( - ts * 0.0016 ), vSousTerreT.w ) ), smoothstep( 0.0, 0.004, - y ) * ( 1.0 - hors * clamp( - nat, 0.0, 1.0 ) * smoothstep( 0.0, - 0.01, Rw.y ) ) );',
     '  }',
-    '  if ( vSousTerreT.w > 0.0 && y > 0.01 ) { float tv = ( 5.2 - P.y ) / y, qv = pd + rd * tv, sv = uProche.x + pa + ra * tv; if ( tv < tm ) c = mix( c, vec3( 0.20 ) * lampe + vSousTerreT.rgb * smoothstep( 0.75, 0.45, abs( fract( sv / 9.0 ) - 0.5 ) * 9.0 ) * smoothstep( 0.42, 0.24, abs( abs( qv ) - 1.9 ) ) * 3.0 * smoothstep( 110.0, 30.0, tv ), vSousTerreT.w ); }',
+    /* les bords, du plus lointain au plus proche : un talus, au soleil ou à l’ombre selon le côté où il regarde ; un mur ; des maisons et leurs fenêtres. La distance les fond */
+    '  vec3 T = vec3( tl, tb, tm ), S = uProche.x + pa + ra * T, F = clamp( log2( fwidth( S ) * 14.0 ), 0.0, 7.0 );',
+    '  for ( int i = 0; i < 3; i ++ ) {',
+    '    float t = T[ i ], s = S[ i ], x = pa + ra * t, hm = P.y + y * t, cote = ( i == 0 ) == droite ? 0.0 : 1.0; if ( t > 900.0 || y < 0.0 && t > ts ) continue;',
+    '    vec4 nr = rives( - x ), g = textureLod( mGrain, vec2( s, hm * 1.3 ) * 0.041 + cote * 0.37, F[ i ] ); float H = mix( nr.x, nr.y, cote ), nat = mix( nr.z, nr.w, cote ), n = textureLod( mGrain, vec2( s * 0.0065 + cote * 0.37, 0.13 + cote * 0.21 ), min( t / 40.0, 4.0 ) ).a;',
+    '    float ha = mix( nat > 0.5 ? H : H * ( 0.55 + 0.9 * n ) + ( g.r - 0.4 ) * min( H * 0.25, 0.7 ), 9.0, vSousTerreT.w ); vec2 nt = ( uAxe.xy + ( uCourbe.x - 2.0 * uCourbe.y * x ) * uAxe.zw ) * ( 1.0 - 2.0 * cote );',
+    '    vec3 jour = ( mix( uSolE, uCielE, 0.55 ) + uLumCoul * 0.65 * max( dot( normalize( vec3( nt.x, nat > 0.5 ? 0.0 : 0.8, nt.y ) ), uLumDir ), 0.0 ) ) * RECIPROCAL_PI * ouvert + lampe, v = nat > 1.5 ? rRives( s, hm, cote, clamp( t / 160.0, 0.0, 1.0 ), 2.0, jour ) * mix( vec3( 1.30, 1.05, 0.85 ), vec3( 1.25, 1.30, 1.35 ), step( 0.5, fract( floor( s / 14.0 ) * 0.618 + cote * 0.3 ) ) )',
+    '      : ( nat > 0.5 ? vec3( 0.29, 0.28, 0.26 ) * ( 0.65 + 0.6 * g.g ) * ( 0.75 + 0.25 * smoothstep( 0.01, 0.03, abs( fract( s / 5.0 ) - 0.5 ) ) ) : terre( g, textureLod( mGrain, vec2( s * 0.011 + cote * 0.53, hm * 0.02 ), F[ i ] * 0.5 ).a ) ) * jour;',
+    '    v = mix( v, vec3( 0.34, 0.33, 0.31 ) * lampe * ( 0.80 + 0.25 * smoothstep( 0.10, 0.16, abs( fract( s / 6.0 ) - 0.5 ) ) ), vSousTerreT.w );',
+    '    c = mix( c, mix( ciel, v, max( exp( - t * 0.0016 ), 0.4 ) ), smoothstep( 0.02 + t * 0.004, - 0.02 - t * 0.004, hm - ha ) * ( i < 2 ? smoothstep( 320.0, 160.0, t ) : 1.0 ) );',
+    '  }',
+    '  if ( vSousTerreT.w > 0.0 && y > 0.01 ) { float tv = ( 5.2 - P.y ) / y, qv = u + ( w - k * tv ) * tv, sv = uProche.x + pa + ra * tv; if ( tv < tm ) c = mix( c, vec3( 0.20 ) * lampe + vSousTerreT.rgb * smoothstep( 0.75, 0.45, abs( fract( sv / 9.0 ) - 0.5 ) * 9.0 ) * smoothstep( 0.42, 0.24, abs( abs( qv ) - 1.9 ) ) * 3.0 * smoothstep( 110.0, 30.0, tv ), vSousTerreT.w ); }',
+    '  return c;',
+    '}',
+    'float net( const in float d, const in float w ) { return clamp( 0.5 - d / w, 0.0, 1.0 ); }',
+    /*
+     * Ceux qui suivent, du plus loin au plus près, posés sur cette route. Quatre nombres quatre fois : place (repère de la voiture) et part visible ; cap (cosinus, sinus), demi-largeur, demi-longueur ;
+     * teinte, phares ; ceinture, toit, recul du pare-brise, stop. À la taille d’une glace, trois plans font une voiture : la face, la cabine en retrait, le flanc. px : l’angle d’un pixel.
+     */
+    'uniform vec4 uSuit[ 20 ]; uniform int uSuitN;',
+    'vec3 suiveurs( in vec3 c, const in vec3 O, const in vec3 D, const in vec3 ciel, const in float px ) {',
+    '  float ouvert = 1.0 - vSousTerreT.w, noir = max( uNuit, vSousTerreT.w ); vec3 L = uLumDir * uMonde3, S = uLumCoul * ouvert * 0.8, lampe = vSousTerreT.rgb * vSousTerreT.w * ( 0.12 + 0.45 * vSousTerre.w ), E0 = mix( uSolE, uCielE, 0.55 ) * ouvert + lampe, verre = ciel * 0.20 * ouvert + E0 * 0.004;',
+    '  for ( int i = 0; i < 5; i ++ ) {',
+    '    if ( i >= uSuitN ) break; vec4 A = uSuit[ i * 4 ], B = uSuit[ i * 4 + 1 ], T = uSuit[ i * 4 + 2 ], G = uSuit[ i * 4 + 3 ];',
+    '    vec3 o = O - A.xyz, d = D; o.xz = vec2( B.x * o.x + B.y * o.z, B.x * o.z - B.y * o.x ); d.xz = vec2( B.x * d.x + B.y * d.z, B.x * d.z - B.y * d.x );',
+    '    float av = d.z > 0.0 ? 1.0 : - 1.0, co = d.x > 0.0 ? 1.0 : - 1.0, dz = av * max( abs( d.z ), 0.001 ), dx = co * max( abs( d.x ), 0.001 ), l = B.z, H = G.x, haut = G.y, tole = G.z > 0.7 ? 0.74 : 0.93;',      // av > 0 : on voit l’avant
+    /* pare-brise, lunette et vitres de côté penchent au-dessus de la ceinture : les trois plans se rejoignent aux montants */
+    '    float pp = min( 0.9, G.z * 1.6 ), pl = G.z > 0.7 ? 0.5 : 0.04, rp = max( G.z - 0.10, 0.02 ), pente = av > 0.0 ? pp : pl, za = - B.w - av * o.z + ( av > 0.0 ? rp : 0.10 ), dev = l * ( 1.0 - tole ) / ( haut - H );',
+    '    float t0 = o.y / max( - d.y, 0.0005 ), t1 = ( - av * B.w - o.z ) / dz, t2 = za / abs( dz ), t3 = ( - co * l - o.x ) / dx, bas = step( d.y, 0.0 ) * A.w, k; vec3 m;',
+    '    if ( o.y + d.y * t2 > H ) t2 = ( za + pente * ( o.y - H ) ) / max( abs( dz ) - pente * d.y, 0.001 ); if ( o.y + d.y * t3 > H ) t3 = ( l + co * o.x - dev * ( o.y - H ) ) / min( dev * d.y - abs( dx ), - 0.0005 );',
+    /* au sol : l’ombre, et la nuit la nappe de ses phares */
+    '    vec2 g = o.xz + d.xz * t0; c *= 1.0 - bas * 0.65 * smoothstep( 0.30, - 0.35, carre( g, vec2( l, B.w ), 0.4 ) ); float u = - B.w - g.y; c += vec3( 1.0, 0.94, 0.82 ) * bas * T.w * noir * 0.05 * smoothstep( 0.0, 3.0, u ) * exp( - max( u, 0.0 ) * 0.10 ) * smoothstep( 1.2 + 0.16 * u, 0.2, abs( g.x ) );',
+    /* le flanc : caisse, roues, vitres */
+    '    vec2 f = vec2( o.z + d.z * t3, o.y + d.y * t3 ); float w = px * t3, wz = w / max( abs( d.x ), 0.02 ), mo = f.y - H; k = net( abs( f.x ) - B.w, wz ); m = T.rgb * ( E0 + S * max( - co * dot( B.xy, L.xz ), 0.0 ) );',
+    '    m = mix( m, m * 0.35, smoothstep( 0.42, 0.28, f.y ) ); float vi = net( - B.w + rp + 0.16 + mo * pp - f.x, wz ) * net( f.x - B.w + 0.26 + mo * pl, wz ); m = mix( m, verre * PI, net( 0.04 - mo, w ) * net( f.y - haut + 0.13, w ) * vi );',
+    '    k *= net( 0.24 - f.y, w ) * mix( net( f.y - haut, w ) * net( - B.w + rp + mo * pp - f.x, wz ) * net( f.x - B.w + 0.10 + mo * pl, wz ), 1.0, net( mo, w ) ); float ro = net( min( length( f - vec2( 0.63 * B.w, 0.31 ) ), length( f + vec2( 0.63 * B.w, - 0.31 ) ) ) - 0.31, w ); m = mix( m, E0 * 0.02, ro ); k = max( k, ro );',
+    '    c = mix( c, mix( ciel, m * RECIPROCAL_PI, exp( - max( t3, 0.0 ) * 0.0016 ) ), k * step( 0.0, t3 ) * A.w );',
+    /* la cabine et, dessous, le capot */
+    '    vec2 q = o.xy + d.xy * t2; w = px * t2; q.x /= mix( 0.97, tole, clamp( ( q.y - H ) / ( haut - H ), 0.0, 1.0 ) ); k = net( carre( vec2( q.x, q.y - 0.5 * haut ), vec2( l, 0.5 * haut ), 0.20 ), w ) * step( 0.34, q.y ) * step( 0.0, t2 );',
+    '    m = T.rgb * ( q.y < H ? uCielE * ouvert + S * max( L.y, 0.0 ) + lampe : E0 + S * max( av * dot( vec2( B.y, - B.x ), L.xz ), 0.0 ) ); m = mix( m, verre * PI, net( carre( vec2( q.x, q.y - 0.5 * ( H + haut ) + 0.03 ), vec2( l - 0.10, 0.5 * ( haut - H ) - 0.06 ), 0.10 ), w ) );',
+    '    c = mix( c, mix( ciel, m * RECIPROCAL_PI, exp( - max( t2, 0.0 ) * 0.0016 ) ), k * A.w );',
+    /* la face : bouclier, calandre ou coffre, plaque, optiques, bas des pneus */
+    '    q = o.xy + d.xy * t1; w = px * t1; float x = abs( q.x ), hf = G.z > 0.2 ? H * 0.90 : H + 0.05; k = net( carre( vec2( x, q.y - 0.5 * hf - 0.11 ), vec2( l, 0.5 * hf - 0.11 ), 0.16 ), w ); m = T.rgb * ( E0 + S * max( av * dot( vec2( B.y, - B.x ), L.xz ), 0.0 ) );',
+    '    m = mix( m, E0 * 0.03, av > 0.0 ? max( net( carre( vec2( x, q.y - 0.44 * H ), vec2( l * 0.62, 0.10 ), 0.05 ), w ), 0.8 * net( q.y - 0.29, w ) ) : 0.8 * net( q.y - 0.34, w ) ); m = mix( m, E0 * 0.62, net( carre( vec2( x, q.y - ( av > 0.0 ? 0.40 : 0.62 ) * H ), vec2( 0.26, 0.055 ), 0.01 ), w ) );',
+    '    vec2 op = av > 0.0 ? vec2( l - 0.25, 0.71 * H ) : vec2( l - 0.17, 0.84 * H ); vec3 feu = av > 0.0 ? vec3( 1.0, 0.95, 0.85 ) * T.w * ( 1.6 + 2.0 * noir ) : vec3( 1.0, 0.02, 0.01 ) * ( min( T.w, 1.0 ) * 0.7 + G.w * 2.4 );',
+    '    m = mix( m, ( av > 0.0 ? E0 * 0.42 : E0 * vec3( 0.40, 0.012, 0.01 ) ) + feu * PI, net( carre( vec2( x, q.y ) - op, av > 0.0 ? vec2( 0.15, 0.065 ) : vec2( 0.12, 0.09 ), 0.05 ), w ) );',
+    '    float pn = net( carre( vec2( x - l + 0.14, q.y - 0.16 ), vec2( 0.10, 0.17 ), 0.03 ), w ); m = mix( m, E0 * 0.015, pn * ( 1.0 - k ) ); k = max( k, pn ); c = mix( c, mix( ciel, m * RECIPROCAL_PI, exp( - max( t1, 0.0 ) * 0.0016 ) ), k * step( 0.0, t1 ) * A.w );',
+    /* l’éclat des feux, et son reflet étiré sur la chaussée mouillée : les mêmes forces que dans la circulation */
+    '    float fo = av > 0.0 ? ( 0.10 + 0.95 * pow( abs( d.z ), 7.0 ) ) * T.w * ( 0.12 + 0.32 * noir ) : abs( d.z ) * ( G.w * 0.46 + 0.12 * noir ); vec3 ton = av > 0.0 ? vec3( 1.0, 0.94, 0.82 ) : vec3( 1.0, 0.03, 0.02 );',
+    '    if ( fo > 0.0 ) for ( int j = 0; j < 2; j ++ ) { vec3 b = vec3( j == 0 ? op.x : - op.x, op.y, - av * ( B.w + 0.05 ) ) - o; float t = dot( b, d ), tm = ( av > 0.0 ? 0.18 + 0.24 * noir * T.w : 0.20 + 0.10 * noir ) + t * 0.0035, r = length( b - d * t ) / tm; vec2 e = vec2( b.x - d.x * t, b.y - 2.0 * op.y - d.y * t ) / vec2( tm * 0.8, 1.1 );',
+    '      if ( t > 0.5 ) c += ton * fo * A.w * ( pow( max( 1.0 - r, 0.0 ), 3.0 ) * 0.42 + 0.60 * exp( - r * r * 42.0 ) + uProche.w * 0.22 * exp( - dot( e, e ) * 3.0 ) ); }',
+    '  }',
     '  return c;',
     '}',
     'void main() {',
-    '  vec3 V = normalize( vRel ), n = normalize( uMonde3 * normalize( vGn ) ), Rw = reflect( V, n ), R = Rw * uMonde3;',                    // R : dans la voiture
+    '  vec3 V = normalize( vRel ), n = normalize( uMonde3 * normalize( vGn ) ), Rw = reflect( V, n ), R = Rw * uMonde3; float px = 0.7 * length( fwidth( R ) );',                    // R : dans la voiture
     '  float t = ( uLun2.x - vPl.z ) / max( R.z, 0.01 ); vec2 q = vPl.xy + R.xy * t; float dehors = 1.0 - smoothstep( -0.006, 0.006, carre( q - uLun.xy, uLun.zw, uLun2.y ) );',
     '  float cx = R.x > 0.0 ? 1.0 : - 1.0, tc = ( cx * uCot.x - vPl.x ) / ( abs( R.x ) > 0.001 ? R.x : 0.001 ); vec2 c = vPl.yz + R.yz * tc; if ( tc > 0.0 && tc < t ) dehors = uCot.x > 0.0 ? 1.0 - smoothstep( -0.006, 0.006, carre( c - uCot.yz, vec2( uCot.w, uCot2.x ), 0.05 ) ) : 0.0;',
     '  dehors = max( dehors, uLun2.z * smoothstep( uLun2.w - 0.01, uLun2.w + 0.01, vPl.y + R.y * min( t, max( tc, 0.0 ) ) ) );',
@@ -429,7 +515,7 @@
     '    dehors = 1.0 - flanc;',
     '  }',
     '  vec3 col = dans;',
-    '  float hausse = vFl.w > 0.5 ? 0.0 : 0.050; /* la glace du milieu se règle un rien plus haut : l’horizon au milieu, la route dessous */\n  if ( dehors > 0.0 ) { vec3 e = uRetroOk.x > 0.5 ? texture2D( uRetro, vec2( 0.5 - 0.5 * R.x / max( R.z, 0.01 ) / uRetroOk.y, 0.5 + 0.5 * R.y / max( R.z, 0.01 ) / uRetroOk.z ) ).rgb : derriere( vRel - uCentre, normalize( Rw + uMonde3[ 1 ] * hausse ), R.y + hausse ); col = mix( dans, e * vec3( 0.80, 0.84, 0.83 ), dehors ); }',
+    '  float hausse = vFl.w > 0.5 ? 0.0 : uHausse;\n  if ( dehors > 0.0 ) { vec3 e = uRetroOk.x > 0.5 ? texture2D( uRetro, vec2( 0.5 - 0.5 * R.x / max( R.z, 0.01 ) / uRetroOk.y, 0.5 + 0.5 * ( R.y + hausse ) / max( R.z, 0.01 ) / uRetroOk.z ) ).rgb : suiveurs( derriere( vRel - uCentre, normalize( Rw + uMonde3[ 1 ] * hausse ), R.y + hausse ), ( vRel - uCentre ) * uMonde3, vec3( R.x, R.y + hausse, R.z ), mCielDe( normalize( vec3( Rw.x, 0.02, Rw.z ) ) ), max( px, 0.0002 ) ); col = mix( dans, e * vec3( 0.80, 0.84, 0.83 ), dehors ); }',
     '  gl_FragColor = vec4( col * 0.88 + uCielE * 0.0015 * ouvert, 1.0 );',
     '  #include <tonemapping_fragment>', '  #include <colorspace_fragment>', '}'
   ].join('\n');
@@ -445,7 +531,7 @@
   var GRILLE = { '-1': [1, 0], 0: [0.5, 0.5], 1: [0, 1], 2: [0, 0], 3: [0.5, 1], 4: [0.5, 0], 5: [1, 1], 6: [1, 0] };
   /*
    * Les écrans du tableau de bord, dessinés au jeu (même forme que ceux des avions). X.v : état de la voiture (§ 5.2) ; X.bord : ce que passe a.maj (feux, carte…).
-   * ctx.carte (facultatif) = { points:[x, z, x, z…], n (nombre de points), distance (m), sens −1|0|1, texte, limite (km/h) } : la route à suivre, vers l’avant.
+   * ctx.carte (facultatif) = { points:[x, z, x, z…], n (nombre de points), distance (m), sens −1|0|1, texte, limite (km/h), metres (hauteur de l’écran, 420) } : la route à suivre, vers l’avant.
    * Les clés sont des nombres : rien ne s’alloue tant que l’affichage ne change pas.
    */
   var POLICE = '-apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif';
@@ -470,7 +556,7 @@
       l: l, h: h, fond: function (c, X) { S = sombre(X) ? N : J; c.fillStyle = S.fond; c.fillRect(0, 0, l, h); },
       cle: function (X) { var v = X.v, k = (X.bord || VIDE).carte; return (X.heure ? Math.floor(X.heure * 60) : 0) + sombre(X) * 0.5 + (k && v ? Math.round(v.x / 3) * 7919 + Math.round(v.z / 3) * 104729 + Math.round(v.cap / 3) * 0.004 + (k.distance ? Math.round(k.distance / 20) * 1e8 : 0) : 0); },
       dessin: function (c, X) {
-        var v = X.v, k = (X.bord || VIDE).carte, i, x, y, e = h / 420, bx = l * 0.5, by = h * 0.72;
+        var v = X.v, k = (X.bord || VIDE).carte, i, x, y, e = h / (k && k.metres || 420), bx = l * 0.5, by = h * 0.72;
         if (k && k.points && v) {
           var a = -v.cap * 0.0174533, ca = Math.cos(a) * e, sa = Math.sin(a) * e; c.save(); c.beginPath(); c.rect(0, 0, l, h); c.clip(); c.lineJoin = c.lineCap = 'round';
           for (var p = 0; p < 2; p++) { c.beginPath(); for (i = 0; i < k.n; i++) { x = k.points[i * 2] - v.x; y = k.points[i * 2 + 1] - v.z; c.lineTo(bx + x * ca - y * sa, by + x * sa + y * ca); } c.lineWidth = (p ? 11 : 19) * h / 288; c.strokeStyle = p ? S.route : S.bord; c.stroke(); }
@@ -542,7 +628,8 @@
       uPeinture: { value: new V4(0, 0.4, 0.12, 1) }, uFeux: { value: new V4(0, 0, 0, 0) }, uFeux2: { value: new V4(0, 0, 0, 1) }, uCentre: { value: new V3() }, uInverse: { value: new THREE.Matrix3() }, uMonde3: { value: new THREE.Matrix3() },
       uMurs: { value: new V4(3.2, 3.2, 8.5, 8.5) }, uAxe: { value: new V4(1, 0, 0, -1) }, uProche: { value: new V4(0, 0, 0.5, 0) }, uCroise: { value: [new V4(0, 0, 0, 0), new V4(0, 0, 0, 0)] },
       uCentreRoue: { value: new V4(cr[0][1], cr[0][2], cr[1][1], cr[1][2]) }, uPneu: { value: new V3(meta.jante, meta.pneu, (cr[0][0] + cr[1][0]) / 2) }, uEtrier: { value: new V3().fromArray(meta.etrier || [0.32, 0.02, 0.012]) }, uSellerie: { value: new V3().fromArray(meta.sellerie || [0.10, 0.045, 0.022]) },
-      uPersonne: { value: [new V3().fromArray(personne[0]), new V3().fromArray(personne[1]), new V3().fromArray(personne[2])] }, uFeuEchelle: { value: meta.feuEchelle || 0.25 }, uCouvre: { value: meta.couvre || [1, 0.8, 0.5, 0.42, 0.38, 0.36, 0.4, 1] }
+      uPersonne: { value: [new V3().fromArray(personne[0]), new V3().fromArray(personne[1]), new V3().fromArray(personne[2])] }, uFeuEchelle: { value: meta.feuEchelle || 0.25 }, uCouvre: { value: meta.couvre || [1, 0.8, 0.5, 0.42, 0.38, 0.36, 0.4, 1] },
+      uColleT: { value: null }, uColle: { value: new V4(0, 0, 1, 0) }, uColle2: { value: new V4(0, 0, 1, 0) }
     };
     for (k in U) P[k] = U[k]; for (k in lum) P[k] = lum[k];
     var g = monde.glsl, MONDE = [g.uniformes, g.ombreUniformes, g.brume, g.ombre].join('\n');
@@ -578,7 +665,7 @@
     var eclats = new THREE.Mesh(gE, mE); eclats.renderOrder = 30; eclats.name = id + '.eclats'; groupe.add(eclats);
 
     /* ---------- état */
-    var voulu = null, feux = { stop: 0, recul: 0, g: 0, d: 0, phares: 0 }, temps = 0, clign = 0, essuie = 0, essuiePhase = 0, chemin = 0, pose = null, dedans = false, sale = 0.10, mTmp = new THREE.Matrix4(), mRot = new THREE.Matrix4(), qTmp = new THREE.Quaternion(), vTmp = new V3(), eul = new THREE.Euler(), roulis = [0, 0, 0, 0], AXE_Y = new V3(0, 1, 0);
+    var voulu = null, feux = { stop: 0, recul: 0, g: 0, d: 0, phares: 0 }, temps = 0, clign = 0, essuie = 0, essuiePhase = 0, chemin = 0, bati = 0.5, pose = null, dedans = false, sale = 0.10, qTmp = new THREE.Quaternion(), vTmp = new V3(), eul = new THREE.Euler(), roulis = [0, 0, 0, 0], AXE_Y = new V3(0, 1, 0);
     var volantP = meta.volant ? { c: new V3().fromArray(meta.volant[0]), a: new V3().fromArray(meta.volant[1]) } : null, ess = [null, null]; if (meta.essuies) for (i = 0; i < 2; i++) { var e0 = meta.essuies[i === 0 ? 'essuieG' : 'essuieD']; if (e0) ess[i] = { c: new V3().fromArray(e0[0]), a: new V3().fromArray(BALAIS[id] ? BALAIS[id][i] : e0[1]).normalize(), r: (BALAIS[id] ? BALAIS[id][i][3] : 0) * 0.0174533 }; }
     var lumieres = [{ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1, force: 0, codes: true }, { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1, force: 0, codes: true }], phares = []; for (i = 0; i < F.length; i++) if (F[i][0] === 0) phares.push(F[i]); phares.sort(function (a, b) { return a[1] - b[1]; });
 
@@ -591,6 +678,12 @@
 
     var a = { id: id, groupe: groupe, poste: cockpit, oeil: fiche.oeil, cameras: { capot: fiche.capot, poursuite: fiche.poursuite, large: fiche.large }, lumieres: lumieres, teintes: TEINTES[id], meta: meta };
     a.teinte = function (n) { var t = TEINTES[id][((n | 0) % TEINTES[id].length + TEINTES[id].length) % TEINTES[id].length]; P.uTeinte.value.fromArray(t.c); P.uNacre.value.fromArray(t.n); P.uTon2.value.fromArray(t.s); P.uPeinture.value.x = t.m; if (t.siege) P.uSellerie.value.fromArray(t.siege); a.teinteActuelle = n; };
+    var colle = null, LA = COLLANTS[id], FIN = o.qualite === 'eco' ? 256 : 512;
+    a.collant = function (l) {
+      if (mort) return; if (colle) colle.dispose(); colle = null; var t = l && l.length ? decalque(l, FIN) : null;
+      if (t) { colle = new THREE.CanvasTexture(t); colle.flipY = false; colle.premultiplyAlpha = true; colle.colorSpace = THREE.NoColorSpace; colle.anisotropy = tex.anisotropy * 2; fermerApres(colle, { close: function () { t.width = t.height = 0; } }); }      /* prémultipliée, comme la toile : rien ne se perd au bord */
+      P.uColleT.value = colle; P.uColle.value.set(LA[0], LA[1], LA[2], colle ? 1 : 0); P.uColle2.value.set(LA[3], LA[4], LA[5], 0);
+    };
     a.vue = function (v) { dedans = v === 'dedans'; P.uDedans.value = dedans ? 1 : 0; if (cockpit && cockpit.groupe) cockpit.groupe.visible = dedans; vitres.visible = !dedans; };
     a.niveau = function (n) { nivVoulu = n; if (n !== 'auto') niveau(n | 0); };
     a.salir = function (s) { sale = borne(+s || 0, 0, 1); P.uPeinture.value.z = sale; };
@@ -624,21 +717,80 @@
       P.uCentre.value.set(e[12] - cx, e[13] - cy, e[14] - cz); P.uMonde3.value.setFromMatrix4(groupe.matrixWorld); P.uInverse.value.copy(P.uMonde3.value).transpose();
       var l = Math.sqrt(e[0] * e[0] + e[2] * e[2]) || 1, rx = e[0] / l, rz = e[2] / l; chemin = (chemin + vit * dt) % 40000; P.uAxe.value.set(rx, rz, rz, -rx);
       var r = ctx.route, k2 = Math.min(1, dt * 3), M4 = P.uMurs.value; M4.x = vers(M4.x, r && r.hg !== undefined ? borne(r.hg, 0.3, 40) : 3.2, k2); M4.y = vers(M4.y, r && r.hd !== undefined ? borne(r.hd, 0.3, 40) : 3.2, k2); M4.z = vers(M4.z, r && r.dg ? borne(r.dg, 2, 60) : 8.5, k2); M4.w = vers(M4.w, r && r.dd ? borne(r.dd, 2, 60) : 8.5, k2);
-      P.uProche.value.set(chemin, vit, ctx.bati === undefined ? 0.5 : +ctx.bati, pluie); if (!o.matieres) { U.vSousTerreT.value.w = borne(+ctx.tunnel || 0, 0, 1); }
+      bati = vers(bati, ctx.bati === undefined ? 0.5 : +ctx.bati, k2); natG = r && r.ng || 0; natD = r && r.nd || 0;
+      P.uProche.value.set(chemin, vit, bati, pluie); n = (M4.w - M4.z) * 0.5; trace(e, vit * dt, n); if (glace && dedans) { courber(e, n); glace.material.uniforms.uCot2.value.y = vers(glace.material.uniforms.uCot2.value.y, r && r.nu ? 1 : 0, k2); } if (glace) suivre(e, dedans && glace.material.uniforms.uRetroOk.value.x < 0.5 && ctx.autos || RIEN, n, nuit); if (!o.matieres) { U.vSousTerreT.value.w = borne(+ctx.tunnel || 0, 0, 1); }
       var cro = ctx.croises; for (n = 0; n < 2; n++) if (cro && cro[n] && cro[n].force > 0) P.uCroise.value[n].set(cro[n].x - cx, cro[n].y - cy, cro[n].z - cz, cro[n].force); else P.uCroise.value[n].w = 0;
       for (n = 0; n < 2; n++) if (phares[n]) { var L1 = lumieres[n], q = phares[n]; vTmp.set(q[1], q[2], q[3]).applyMatrix4(groupe.matrixWorld); L1.x = vTmp.x; L1.y = vTmp.y; L1.z = vTmp.z; vTmp.set(0, ph > 1 ? -0.012 : -0.020, -1).transformDirection(groupe.matrixWorld); L1.dx = vTmp.x; L1.dy = vTmp.y; L1.dz = vTmp.z; L1.force = borne(feux.phares, 0, 1) * (ph > 1 ? 14 : 19) * Math.max(0.15, nuit, U.vSousTerreT.value.w); /* de jour, sous la pluie, un phare ne se lit presque pas sur les murs */ L1.codes = ph < 2; }
       if (nivVoulu === 'auto') { var dx = e[12] - cx, dy = e[13] - cy, dz = e[14] - cz, d2 = c4 ? dx * dx + dy * dy + dz * dz : 0; niveau(d2 < 900 ? 0 : d2 < 8100 ? 1 : 2); }
       if (cockpit && dedans && cockpit.maj && ctx.poste !== false) majPoste(v, dt, ctx);
     };
+    /*
+     * Ceux qui suivent, pour les glaces. Notre trace (tous les quatre mètres : place, cap, axe de la route, distance faite, hauteur et nature des rives) dit par où la route passait : chacun s’y range par la distance faite
+     * depuis et par son écart à l’axe, puis se pose sur la route que peint derriere(), courbée comme elle, de près sous l’angle exact où il est. Celui d’un autre étage de la corniche n’y paraît pas, ni celui d’une chaussée voisine ;
+     * celui qui est encore dans l’épingle que nous venons de passer, hors de la route peinte, s’efface, et revient en se rangeant derrière nous.
+     */
+    var NT = 32, NS = 5, trX = new Float64Array(NT), trY = new Float64Array(NT), trZ = new Float64Array(NT), trC = new Float64Array(NT), trA = new Float64Array(NT), trD = new Float64Array(NT), trG = new Float64Array(NT), trH = new Float64Array(NT), trK = new Float64Array(NT), trL = new Float64Array(NT), TR = [trX, trY, trZ, trC, trA, trD, trG, trH, trK, trL], natG = 0, natD = 0, rives = [], nTr = 0, fait = 0, vuA = 0, capIci = 0, rang = [];
+    for (i = 0; i < NS; i++) rang.push({ V: null, x: 0.5, z: 0.5, c: 0.5, note: 0.5 }); for (i = 0; i < 12; i++) rives.push(new V4());
+    function trace(e, pas, axe) {
+      var i, dx = e[12] - trX[0], dz = e[14] - trZ[0], d = Math.sqrt(dx * dx + dz * dz); if (pas < -0.004 || d > 20 || d >= 4 && -dx * e[8] - dz * e[10] < 0.7 * d || e[10] * Math.cos(trC[0]) < e[8] * Math.sin(trC[0])) nTr = 0;      /* marche arrière, remis en route ailleurs ou retourné : la trace ne vaut plus */
+      fait = nTr ? trD[0] + d : 0; if (nTr && d < 4) return;      /* lue sur les places, jamais sur la durée de l’image : une image lente ne rapproche personne */
+      for (i = 0; i < TR.length; i++) TR[i].copyWithin(1, 0); trX[0] = e[12]; trY[0] = e[13]; trZ[0] = e[14]; trC[0] = nTr ? Math.atan2(dx, -dz) : Math.atan2(-e[8], e[10]); trA[0] = axe; trD[0] = fait; trG[0] = P.uMurs.value.x; trH[0] = P.uMurs.value.y; trK[0] = natG; trL[0] = natD; if (nTr < NT) nTr++;
+    }
+    /*
+     * La route derrière, vue d’ici : la peinte passe sous le même angle que la vraie en deux points de la trace, le plus loin avant vingt mètres (ou avant qu’elle ne se soit retournée : une épingle)
+     * et celui du milieu. Lissé sur un mètre et demi de route : le point le plus loin change tous les quatre.
+     */
+    function angle(e, i, axe) {
+      var c = trC[i - 1] - trC[i], dx, dz; c = trC[i] + Math.atan2(Math.sin(c), Math.cos(c)) / 2; dx = trX[i] - e[12] + trA[i] * Math.cos(c); dz = trZ[i] - e[14] + trA[i] * Math.sin(c);      /* entre les deux cordes qui s’y joignent */
+      return (dx * e[0] + dz * e[2] - axe) / Math.max(dz * e[0] - dx * e[2], 1);
+    }
+    function courber(e, axe) {
+      var k = nTr < 2 || fait < vuA ? 1 : (fait - vuA) / 1.5, i = 0, m = 0, plie = false, p = 0, q = 0, d = 0, g = P.uMurs.value.x, h = P.uMurs.value.y, ng = natG, nd = natD; vuA = fait; capIci = Math.atan2(-e[8], e[10]);
+      for (; i < rives.length; i++) {
+        for (; m < nTr && fait - trD[m] < i * 6; m++) { d = fait - trD[m]; g = trG[m]; h = trH[m]; ng = trK[m]; nd = trL[m]; }
+        if (m < nTr) { q = (i * 6 - d) / Math.max(fait - trD[m] - d, 0.01); rives[i].set(vers(g, trG[m], q), vers(h, trH[m], q), vers(ng, trK[m], q), vers(nd, trL[m], q)); } else rives[i].set(g, h, ng, nd);
+      }
+      i = m = q = 0;
+      while (m + 1 < nTr && fait - trD[m + 1] <= 20) { if (Math.cos(trC[m + 1] - capIci) < 0.35) { plie = true; break; } m++; }
+      if (plie && !m) return; d = fait - trD[m];
+      if (m && (plie || d > 10)) {
+        while (i + 1 < m && fait - trD[i + 1] < d * 0.6) i++;
+        q = angle(e, m, axe); if (i) { p = angle(e, i, axe); q = (q - p) / (trD[i] - trD[m]); p -= q * (fait - trD[i]); } else q /= d;
+      }
+      courbe.set(vers(courbe.x, borne(p, -0.4, 0.4), k), vers(courbe.y, borne(q, -0.1, 0.1), k));
+    }
+    function depasse(x) { return Math.max(-P.uMurs.value.z - x, x - P.uMurs.value.w); }      /* de combien ce point est hors de la route peinte */
+    function suivre(e, l, axe, nuit) {
+      var U5 = glace.material.uniforms, S5 = U5.uSuit.value, n = 0, i, j, k, m, b, q, V, o, sc, cc, dx, dz, x, z, note, ph, vu;
+      for (i = 0; i < l.length; i++) {
+        V = l[i]; if (!V.actif || V.fondu === 0 || !GABARITS[V.genre]) continue;
+        for (b = 0, m = 2e4, k = 0; k < nTr; k++) { dx = V.x - trX[k]; dz = V.z - trZ[k]; q = dx * dx + dz * dz; if (q < m) { m = q; b = k; } }
+        if (m >= 2e4 || Math.abs(V.y - trY[b]) > 3 + 0.12 * Math.sqrt(m)) continue;
+        /* sur la corde qui arrive au point le plus proche, ou sur celle qui en part : rien ne saute quand on passe d’un point au suivant */
+        sc = Math.sin(trC[b]); cc = Math.cos(trC[b]); dx = V.x - trX[b]; dz = V.z - trZ[b]; z = dz * cc - dx * sc; k = z < 0 ? b - 1 : b + 1; j = b; if (z < 0 && b) { j = k; sc = Math.sin(trC[j]); cc = Math.cos(trC[j]); z = dz * cc - dx * sc; }
+        x = dx * cc + dz * sc + axe - trA[b]; if (k >= 0 && k < nTr) x -= (trA[k] - trA[b]) * borne(Math.abs(z / (trD[k] - trD[b])), 0, 1); z += fait - trD[b]; if (z < -2 || z > 120 || Math.abs(x) > 14 || depasse(x) > 1.2) continue;
+        q = V.cap * 0.0174533 - trC[j]; note = z + (V.vide ? 45 : 0) + (Math.cos(q) < 0 ? 20 : 0); if (n === NS && note >= rang[NS - 1].note) continue;      /* d’abord ceux qui roulent derrière nous, puis ceux qu’on a croisés, enfin les garés */
+        j = n < NS ? n++ : NS - 1; o = rang[j]; for (; j > 0 && rang[j - 1].note > note; j--) rang[j] = rang[j - 1]; rang[j] = o; o.V = V; o.x = x; o.z = z; o.c = q; o.note = note;
+      }
+      for (i = 1; i < n; i++) { o = rang[i]; for (j = i; j > 0 && rang[j - 1].z < o.z; j--) rang[j] = rang[j - 1]; rang[j] = o; }      /* le plus loin d’abord : les plus proches le couvrent */
+      for (i = 0; i < n; i++) {
+        o = rang[i]; V = o.V; z = Math.max(o.z, 0); k = lisse(50, 30, z); vu = lisse(1.2, 0.3, depasse(o.x)); dx = V.x - e[12]; dz = V.z - e[14]; x = dx * e[0] + dz * e[2]; m = dz * e[0] - dx * e[2]; if (m > 1) x *= z / m;      /* x : l’écart qui le montre sous son vrai angle */
+        o.x += (courbe.x + courbe.y * z) * z; note = Math.abs(x - o.x); o.x += k * (x - o.x); o.c -= Math.atan(courbe.x + 2 * courbe.y * z); q = V.cap * 0.0174533 - capIci - o.c; o.c += k * Math.atan2(Math.sin(q), Math.cos(q)); b = GABARITS[V.genre]; q = teinteAuto(V); ph = V.vide ? 0 : V.appel ? 2 : (V.phares === undefined ? V.codes : V.phares) || (nuit > 0.35 ? 1 : 0);
+        S5[i * 4].set(o.x, 0, o.z, vu * (V.fondu === undefined ? 1 : V.fondu) * lisse(120, 95, o.z) * lisse(4 + 0.06 * z, 1.5 + 0.03 * z, note)); S5[i * 4 + 1].set(Math.cos(o.c), Math.sin(o.c), b[0], b[1]); S5[i * 4 + 2].set(q[0], q[1], q[2], +ph); S5[i * 4 + 3].set(b[2], b[3], b[4], V.stop ? 1 : 0);
+      }
+      U5.uSuitN.value = n;
+    }
     /* hauteur du sol sous chaque roue : le point le plus bas du pneu */
     function appuis(v) { var y0 = 0, n, w; for (n = 0; n < 4; n++) { w = v.roues[n]; y0 = w.y - cr[n >> 1][1]; if (n === 0) UT.uAppuis.value.x = y0; else if (n === 1) UT.uAppuis.value.y = y0; else if (n === 2) UT.uAppuis.value.z = y0; else UT.uAppuis.value.w = y0; } UT.uForce.value = v.enLair > 0.05 ? 0.5 : 1; }
     /* glace du rétroviseur : un petit maillage de plus, dans le poste */
-    var glace = null; if (cockpit && cockpit.meta && cockpit.meta.miroir) {
+    var glace = null, courbe = new THREE.Vector2(); if (cockpit && cockpit.meta && cockpit.meta.miroir) {
       var MI = cockpit.meta.miroir, gG = new THREE.BufferGeometry(), gp = [], gn = [], gf = [], gi = [], mm = MI.m, na = 24; jetables.push(gG);
       for (i = 0; i < na; i++) { var an = (i + 0.5) / na * 6.283185, ux = Math.cos(an), uy = Math.sin(an), dx0 = MI.l / 2 - MI.r, dy0 = MI.h / 2 - MI.r, qx = (ux > 0 ? dx0 : -dx0) + ux * MI.r, qy = (uy > 0 ? dy0 : -dy0) + uy * MI.r; gp.push(mm[0] * qx + mm[1] * qy + mm[3], mm[4] * qx + mm[5] * qy + mm[7], mm[8] * qx + mm[9] * qy + mm[11]); gn.push(mm[2], mm[6], mm[10]); gf.push(0, 0, 0, 0); if (i > 1) gi.push(0, i - 1, i); }
       (MI.portes || []).forEach(function (g) { var d = gp.length / 3, j, q, cote = g.c[0] < 0 ? -1 : 1, fl = Math.abs(g.flanc[0]); if (Math.abs(g.c[0]) > fl) for (j = 0; j < g.p.length; j++) fl = Math.min(fl, cote * (g.c[0] + g.p[j][0]) - 0.01); /* le flanc passe toujours entre la glace et l’habitacle */ for (j = 0; j < g.p.length; j++) { q = g.p[j]; gp.push(g.c[0] + q[0], g.c[1] + q[1], g.c[2] + q[2]); gn.push(g.n[0] + q[0] / g.r, g.n[1] + q[1] / g.r, g.n[2]); gf.push(cote * fl, g.flanc[1], g.flanc[2], 1); if (j > 1) gi.push(d, d + j - 1, d + j); } });
       gG.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gG.setAttribute('aGn', new THREE.Float32BufferAttribute(gn, 3)); gG.setAttribute('aFlanc', new THREE.Float32BufferAttribute(gf, 4)); gG.setIndex(gi); var LU = MI.lunette || [0, 0.02, 0.5, 0.14, 1.45, 0.05], CO = MI.cotes || [0, 0, 0, 0, 0], TE = MI.tetes || [], t4 = [], t5 = []; for (i = 0; i < 4; i++) { var te = TE[i] || [0, 0, 1, 0, 0, 0, 0]; t4.push(new V4(te[0], te[1], te[2], te[6])); t5.push(new V4(te[3], te[4], te[5], 0)); }
-      var uG = { uLun: { value: new V4(LU[0], LU[1], LU[2], LU[3]) }, uLun2: { value: new V4(LU[4], LU[5], MI.ouvert ? 1 : 0, MI.ouvert || 0) }, uCot: { value: new V4(CO[0], CO[1], CO[2], CO[3]) }, uCot2: { value: new V4(CO[4], 0, 0, 0) }, uTetes: { value: t4 }, uTetes2: { value: t5 }, uRetro: { value: null }, uRetroOk: { value: new V3(0, 0.47, 0.1763) }, uCab: { value: 0 } }; for (k in P) uG[k] = P[k];
+      /* la glace du milieu se règle pour l’œil du conducteur : l’horizon au tiers du haut ; dessous, la route, et celui qui suit du toit aux phares. pente(h) : celle du reflet vu à la hauteur h de la glace */
+      var OE = cockpit.oeil || VIDE, pente = function (h) { var x = mm[1] * h + mm[3] - (OE.x || 0), y = mm[5] * h + mm[7] - (OE.y || 0), z = mm[9] * h + mm[11] - (OE.z || 0), k = 2 * (x * mm[2] + y * mm[6] + z * mm[10]); return (y - k * mm[6]) / (z - k * mm[10]); }, haut = pente(MI.h / 2);
+      var uG = { uCourbe: { value: courbe }, uRives: { value: rives }, uHausse: { value: 0.3 * (haut - pente(-MI.h / 2)) - haut }, uLun: { value: new V4(LU[0], LU[1], LU[2], LU[3]) }, uLun2: { value: new V4(LU[4], LU[5], MI.ouvert ? 1 : 0, MI.ouvert || 0) }, uCot: { value: new V4(CO[0], CO[1], CO[2], CO[3]) }, uCot2: { value: new V4(CO[4], 0, 0, 0) }, uTetes: { value: t4 }, uTetes2: { value: t5 }, uRetro: { value: null }, uRetroOk: { value: new V3(0, 0.47, 0.1763) }, uCab: { value: 0 }, uSuit: { value: [] }, uSuitN: { value: 0 } }; for (i = 0; i < NS * 4; i++) uG.uSuit.value.push(new V4()); for (k in P) uG[k] = P[k];
       var mG = new THREE.ShaderMaterial({ uniforms: uG, vertexShader: GLACE_V, fragmentShader: '#include <common>\n' + COMMUN_U + '\n' + MONDE + '\n' + REFLET + '\n' + GLACE_F }); jetables.push(mG); glace = new THREE.Mesh(gG, mG); glace.name = id + '.glace'; glace.frustumCulled = false; glace.renderOrder = 1; cockpit.groupe.add(glace);
       /*
        * le haut du rétroviseur traverse le pare-brise de quelques centimètres : la pluie du verre se dessinait par-dessus la glace. Un cache qui n’écrit que la profondeur, au contour de la coque
@@ -664,18 +816,20 @@
       var S4 = U.vSousTerre.value, q = U.vSousTerreT.value.w * S4.w; lampe.plafond = q > 0.01 ? borne(q * (0.18 + 1.1 / (1 + (S4.x * S4.x + S4.y * S4.y + S4.z * S4.z) * 0.05)), 0, 1) : 0; q = 1 - 0.86 * U.vSousTerreT.value.w; lampe.dehors = q; if (c.lumieres) c.lumieres(lampe);
       c.maj(v || VIDE, null, dt, bord);
     }
-    a.mesures = function () { var p = G3.plages[Math.max(niv, 0)]; return { triangles: (p.opaque[1] + p.vitres[1]) / 3, ombre: G3.plages[nivOmbre].opaque[1] / 3, appels: 4, sommets: G3.sommets, octets: G3.pos.byteLength + G3.nor.byteLength + G3.uv.byteLength + G3.info.byteLength + G3.idx.byteLength + Math.round((image.width || 1024) * (image.height || 1024) * 4 * 1.333) }; };
-    a.detruire = function () { if (mort) return; mort = true; if (groupe.parent) groupe.parent.remove(groupe); jetables.forEach(function (x) { x.dispose(); }); tex.dispose(); if (image.close) image.close(); if (cockpit && cockpit.detruire) cockpit.detruire(); };
+    a.mesures = function () { var p = G3.plages[Math.max(niv, 0)]; return { triangles: (p.opaque[1] + p.vitres[1]) / 3, ombre: G3.plages[nivOmbre].opaque[1] / 3, appels: 4, sommets: G3.sommets, octets: G3.pos.byteLength + G3.nor.byteLength + G3.uv.byteLength + G3.info.byteLength + G3.idx.byteLength + Math.round((image.width || 1024) * (image.height || 1024) * 4 * 1.333) + (colle ? Math.round(FIN * FIN * 5.33) : 0) }; };
+    a.detruire = function () { if (mort) return; mort = true; if (groupe.parent) groupe.parent.remove(groupe); jetables.forEach(function (x) { x.dispose(); }); tex.dispose(); if (colle) colle.dispose(); if (image.close) image.close(); if (cockpit && cockpit.detruire) cockpit.detruire(); };
     niveau(0); a.teinte(o.teinte || 0); a.salir(sale); a.vue('dehors'); if (cockpit && cockpit.groupe) { if (cockpit.oeil) cockpit.groupe.position.set(fiche.oeil.x - cockpit.oeil.x, fiche.oeil.y - cockpit.oeil.y, fiche.oeil.z - cockpit.oeil.z); groupe.add(cockpit.groupe); }
     return a;
   }
-  var VIDE = {};
+  var VIDE = {}, RIEN = [];
+  /* ce qu’une glace retient des formes de circulation.bin : demi-largeur, demi-longueur, ceinture, toit, recul du pare-brise (m) */
+  var GABARITS = { petite: [0.81, 1.80, 0.95, 1.48, 0.85], compacte: [0.88, 2.05, 0.97, 1.46, 1.05], break: [0.90, 2.25, 0.98, 1.48, 1.10], camionnette: [0.975, 2.45, 1.20, 2.20, 0.55], vieille: [0.775, 1.95, 0.86, 1.38, 1.15], bus: [1.25, 5.25, 1.30, 3.05, 0.05] };
 
   /* ================================================================== la circulation : six formes, des vélos, des gens ; neuf appels de dessin au plus */
   var TEINTES_AUTO = [[0.74, 0.74, 0.72], [0.70, 0.70, 0.69], [0.42, 0.43, 0.44], [0.30, 0.31, 0.33], [0.12, 0.125, 0.135], [0.045, 0.047, 0.052], [0.020, 0.021, 0.024], [0.62, 0.62, 0.60], [0.020, 0.055, 0.17], [0.030, 0.10, 0.26], [0.30, 0.016, 0.014], [0.42, 0.020, 0.012],
     [0.035, 0.10, 0.075], [0.24, 0.21, 0.165], [0.46, 0.40, 0.29], [0.16, 0.055, 0.025], [0.74, 0.73, 0.70], [0.055, 0.060, 0.068], [0.17, 0.30, 0.36], [0.60, 0.22, 0.035], [0.22, 0.225, 0.235], [0.055, 0.17, 0.22], [0.62, 0.47, 0.07], [0.09, 0.035, 0.06]];
   var TEINTES_VIEILLE = [[0.55, 0.47, 0.32], [0.16, 0.26, 0.29], [0.38, 0.055, 0.035], [0.60, 0.58, 0.50], [0.10, 0.17, 0.10], [0.42, 0.22, 0.05]], TEINTES_FOURGON = [[0.74, 0.74, 0.72], [0.70, 0.70, 0.69], [0.74, 0.73, 0.70], [0.30, 0.31, 0.33], [0.62, 0.62, 0.60], [0.035, 0.10, 0.20]], TEINTES_BUS = [[0.62, 0.64, 0.64], [0.10, 0.30, 0.36]];
-  var HAUTS = [[0.62, 0.61, 0.57], [0.045, 0.065, 0.13], [0.30, 0.045, 0.040], [0.13, 0.21, 0.31], [0.48, 0.36, 0.20], [0.035, 0.036, 0.040], [0.22, 0.30, 0.22], [0.55, 0.28, 0.20]], BASSES = [[0.050, 0.075, 0.135], [0.30, 0.25, 0.17], [0.045, 0.045, 0.050], [0.115, 0.125, 0.145]];
+  var HAUTS = [[0.62, 0.61, 0.57], [0.045, 0.065, 0.13], [0.30, 0.045, 0.040], [0.13, 0.21, 0.31], [0.62, 0.40, 0.035], [0.035, 0.036, 0.040], [0.22, 0.30, 0.22], [0.030, 0.23, 0.24]], BASSES = [[0.050, 0.075, 0.135], [0.30, 0.25, 0.17], [0.045, 0.045, 0.050], [0.115, 0.125, 0.145]];
   var PEAUX = [[0.50, 0.30, 0.21], [0.43, 0.245, 0.16], [0.30, 0.155, 0.090], [0.115, 0.056, 0.034]], CHEVEUX = [[0.022, 0.014, 0.009], [0.085, 0.043, 0.020], [0.010, 0.009, 0.009], [0.215, 0.120, 0.045], [0.27, 0.262, 0.255]];
   var POSES = { marche: 0, arret: 1, telephone: 2, parle: 3, salue: 4, recule: 5, accoude: 6, assis: 7, velo: 8 };
 
@@ -832,6 +986,8 @@
     '  #include <tonemapping_fragment>', '  #include <colorspace_fragment>', '  gl_FragColor.a = 0.0;', '}'
   ].join('\n');
 
+  function teinteAuto(V) { var T = V.genre === 'vieille' ? TEINTES_VIEILLE : V.genre === 'camionnette' ? TEINTES_FOURGON : V.genre === 'bus' ? TEINTES_BUS : TEINTES_AUTO; return T[(V.teinte | 0) % T.length]; }
+
   function circulation(o) {
     var lire = o.lire || lireDefaut; return Promise.all([lire('circulation.bin', 'bin'), lire('circulation-peau.webp', 'image')]).then(function (r) { return monterCirculation(o, o.THREE || root.THREE, GG.sim.outils.lirePaquet(r[0]), r[1]); });
   }
@@ -855,7 +1011,7 @@
     var S = {}, F = {}, SIX = ['iA', 'iB', 'iC', 'iD', 'iE', 'iF'], SEPT = SIX.concat('iG'), RAYONS = { petite: 5, compacte: 7, break: 5, camionnette: 0, vieille: 0, bus: 0 }, PROJ = { petite: 0.046, compacte: 0.042, break: 0.044, camionnette: 0.062, vieille: 0.080, bus: 0.075 }, formes = []; for (i = 0; i < meta.formes.length; i++) { var f0 = meta.formes[i]; F[f0.nom] = f0; if (f0.nom === 'personne') S.personne = maille(serie(f0, NG, SIX), mGens, 'gens'); else { S[f0.nom] = maille(serie(f0, f0.nom === 'velo' ? 6 : NA, SEPT), mAuto, f0.nom); } formes.push(S[f0.nom]); }
     var gN = new THREE.InstancedBufferGeometry(), N = { t: [], attr: [], g: gN, n: 0 }; gN.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); gN.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]); attributs(gN, N, NN, ['iA', 'iB', 'iC']); maille(N, mNappe, 'nappe'); N.maille.renderOrder = 3; formes.push(N);
 
-    var cone = new THREE.Frustum(), mat4 = new THREE.Matrix4(), sph = new THREE.Sphere(), triangles = 0, temps = 0, croises = [{ x: 0, y: 0, z: 0, force: 0 }, { x: 0, y: 0, z: 0, force: 0 }], cd0 = 0, cd1 = 0, cx = 0, cy = 0, cz = 0, LIM = o.qualite === 'eco' ? 12000 : 19600, PORTEE = o.qualite === 'eco' ? 260 : 420, aise = 1, auPoste = false;              /* auPoste : l’œil est dans la voiture du joueur, aucune autre ne peut l’englober */
+    var cone = new THREE.Frustum(), mat4 = new THREE.Matrix4(), sph = new THREE.Sphere(), triangles = 0, temps = 0, croises = [{ x: 0, y: 0, z: 0, force: 0 }, { x: 0, y: 0, z: 0, force: 0 }], cd0 = 0, cd1 = 0, cx = 0, cy = 0, cz = 0, LIM = o.qualite === 'eco' ? 12000 : 19600, PORTEE = o.qualite === 'eco' ? 260 : 420, aise = 1, auPoste = false, dos = false, dosN = 0, dosR = 120, ax = 0, az = 0;              /* auPoste : l’œil est dans la voiture du joueur, aucune autre ne peut l’englober ; dos : une glace filme derrière, et garde ceux qui y sont à moins de dosR */
     function vu(x, y, z, r) { sph.center.set(x, y, z); sph.radius = r; return cone.intersectsSphere(sph); }
     /* au-delà du budget de triangles, tout le monde se voit d’un peu moins loin ; on s’efface en fondu au bord de la portée */
     function voile(d2, portee) { var d = Math.sqrt(d2) / portee; return d < 0.86 ? 1 : borne((1 - d) / 0.14, 0, 1); }
@@ -865,14 +1021,16 @@
     function auto(V, nuit) {
       var s = S[V.genre] || S.compacte, f = s.f, dx = V.x - cx, dz = V.z - cz, d2 = dx * dx + dz * dz, fon = (V.fondu === undefined ? 1 : V.fondu) * voile(d2, PORTEE * aise); if (fon <= 0.01) return;
       var cap = V.cap * 0.0174533, sc = Math.sin(cap), cc = Math.cos(cap), ph = V.phares === undefined ? (V.codes ? 1 : 0) : V.phares, ta = (V.tangage || 0) * 0.0174533, ro = (V.roulis || 0) * 0.0174533;
-      if (V.appel) ph = 2; if (!ph && nuit > 0.35) ph = 1;
+      if (V.appel) ph = 2; if (!ph && nuit > 0.35 && !V.vide) ph = 1;
       /* la caméra entre dans cette voiture (vue de derrière, voiture qui suit) : elle s’efface */
       if (d2 < 81 && !auPoste) { var bx = Math.abs(dx * cc + dz * sc) - f.large / 2, bz = Math.abs(dx * sc - dz * cc) - f.long / 2, bh = cy - V.y - f.haut; fon *= borne(Math.max(bx * 1.6, bz * 0.7, bh * 0.9) - 0.15, 0, 1); if (fon <= 0.01) return; }
       var fx = sc, fz = -cc, av = dx * fx + dz * fz, d = Math.sqrt(d2) || 1;                    /* avant de la voiture ; av < 0 : elle vient vers nous */
       if (ph && av < 0 && !V.velo) { var fo = (0.4 + 0.6 * (ph - 1)) * nuit; if (fo > 0 && (cd0 === 0 || d < cd0)) { copie(croises[1], croises[0]); cd1 = cd0; cd0 = d; croises[0].x = V.x + fx * f.long / 2; croises[0].y = V.y + 0.7; croises[0].z = V.z + fz * f.long / 2; croises[0].force = fo * 3; } else if (fo > 0 && (cd1 === 0 || d < cd1)) { cd1 = d; croises[1].x = V.x + fx * f.long / 2; croises[1].y = V.y + 0.7; croises[1].z = V.z + fz * f.long / 2; croises[1].force = fo * 3; } }
-      if (!vu(V.x, V.y + 1, V.z, f.long ? f.long * 0.62 : 1.5) || triangles + f.ni / 3 > LIM || s.n >= NA) return;
-      var bat = temps % 0.74 < 0.4, g = (V.g || V.warnings) && bat ? 1 : 0, dr = (V.d || V.warnings) && bat ? 1 : 0, T = V.genre === 'vieille' ? TEINTES_VIEILLE : V.genre === 'camionnette' ? TEINTES_FOURGON : V.genre === 'bus' ? TEINTES_BUS : TEINTES_AUTO, c = T[(V.teinte | 0) % T.length];
-      met(s, 0, V.x, V.y, V.z, cap); met(s, 1, ta, ro, (V.roue || 0) % 6.283185, (V.braquage || 0) * 0.0174533); met(s, 2, c[0], c[1], c[2], fon); met(s, 3, V.stop ? 1 : 0, g + 2 * dr, ph * (0.35 + 0.35 * nuit), ((V.id | 0) * 0.37) % 1); met(s, 4, f.ceinture, f.toit, f.vitre, V.vide ? 99 : f.conduc); met(s, 5, f.rayon, f.zAv, f.zAr, f.voie / 2); met(s, 6, f.phare[0], f.phare[1], RAYONS[f.nom], PROJ[f.nom]); s.n++; triangles += f.ni / 3;
+      if (s.n >= NA) return;
+      if (!vu(V.x, V.y + 1, V.z, f.long ? f.long * 0.62 : 1.5)) { if (!dos || dx * ax + dz * az < 0 || d > dosR) return; dosN++; fon *= borne((dosR - d) / 12, 0, 1); }
+      else if (triangles + f.ni / 3 > LIM) return; else triangles += f.ni / 3;
+      var bat = temps % 0.74 < 0.4, g = (V.g || V.warnings) && bat ? 1 : 0, dr = (V.d || V.warnings) && bat ? 1 : 0, c = teinteAuto(V);
+      met(s, 0, V.x, V.y, V.z, cap); met(s, 1, ta, ro, (V.roue || 0) % 6.283185, (V.braquage || 0) * 0.0174533); met(s, 2, c[0], c[1], c[2], fon); met(s, 3, V.stop ? 1 : 0, g + 2 * dr, ph * (0.35 + 0.35 * nuit), ((V.id | 0) * 0.37) % 1); met(s, 4, f.ceinture, f.toit, f.vitre, V.vide ? 99 : f.conduc); met(s, 5, f.rayon, f.zAv, f.zAr, f.voie / 2); met(s, 6, f.phare[0], f.phare[1], RAYONS[f.nom], PROJ[f.nom]); s.n++;
       ombre(V.x, V.y, V.z, cap, f.large / 2 - 0.05, f.long / 2 - 0.10, Math.tan(ta), Math.tan(-ro), 0.80 * fon);
       if (d > 5) {
         var face = -av / d, x, y, z, e, lx, k2; for (k2 = -1; k2 < 2; k2 += 2) {
@@ -888,7 +1046,7 @@
     }
     var c = { groupe: groupe, croises: croises, formes: F };
     c.maj = function (tr, camera, dt, ctx) {
-      if (mort) return; ctx = ctx || VIDE; auPoste = !!ctx.poste; var n, v, a, s, nuit = ctx.nuit === undefined ? U.uNuit.value : +ctx.nuit, e = camera.matrixWorld.elements; temps += dt || 0; cx = e[12]; cy = e[13]; cz = e[14]; cd0 = cd1 = 0; croises[0].force = croises[1].force = 0;
+      if (mort) return; ctx = ctx || VIDE; auPoste = !!ctx.poste; dos = !!ctx.retro; dosN = 0; var n, v, a, s, nuit = ctx.nuit === undefined ? U.uNuit.value : +ctx.nuit, e = camera.matrixWorld.elements; temps += dt || 0; cx = e[12]; cy = e[13]; cz = e[14]; ax = e[8]; az = e[10]; cd0 = cd1 = 0; croises[0].force = croises[1].force = 0;
       mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); cone.setFromProjectionMatrix(mat4); triangles = 0; for (n = 0; n < formes.length; n++) formes[n].n = 0;
       P.uMouille.value = +ctx.pluie || 0; var L = ctx.lumieres; if (L && L[0] && L[0].force > 0) { var w = L[1] || L[0]; P.uPhare.value.set((L[0].x + w.x) / 2 - cx, (L[0].y + w.y) / 2 - cy, (L[0].z + w.z) / 2 - cz, L[0].force / 14 * (L[0].codes ? 0.45 : 1)); P.uPhareD.value.set(L[0].dx, L[0].dy, L[0].dz, 0); } else P.uPhare.value.w = 0;
       if (tr) {
@@ -905,7 +1063,7 @@
           var t1 = v.taille || 1.7, po = POSES[v.pose]; if (po === undefined) po = v.allure > 0.1 ? 0 : 1; if (po === 0 && v.allure < 0.08) po = 1; habille(s, v.x, v.y, v.z, v.cap * 0.0174533, ((v.pas || 0) * 4.2 / (t1 * 0.95)) % 6.283185, v.allure || 0, po, t1, v.habits & 63, f2, false); triangles += s.f.ni / 3; ombre(v.x, v.y, v.z, v.cap * 0.0174533, 0.20, 0.20, 0, 0, 0.55 * f2);
         }
       }
-      aise = borne(aise * (triangles > LIM * 0.94 ? 0.985 : triangles < LIM * 0.82 ? 1.004 : 1), 0.18, 1);
+      aise = borne(aise * (triangles > LIM * 0.94 ? 0.985 : triangles < LIM * 0.82 ? 1.004 : 1), 0.18, 1); dosR = borne(dosR * (dosN > 6 ? 0.96 : dosN < 6 ? 1.02 : 1), 15, 120);      /* derrière, six suffisent : les plus proches */
       for (n = 0; n < formes.length; n++) { s = formes[n]; s.maille.visible = s.n > 0; s.g.instanceCount = s.n; if (s.n) for (i = 0; i < s.attr.length; i++) { v = s.attr[i]; if (v._updateRange) v._updateRange.count = s.n * 4; v.needsUpdate = true; } }
     };
     c.mesures = function () { var a = 0, n; for (n = 0; n < formes.length; n++) if (formes[n].n) a++; return { triangles: Math.round(triangles + N.n * 2), appels: a, autos: formes.reduce(function (s, q) { return s + (q.f && q.f.long ? q.n : 0); }, 0), gens: S.personne.n, nappe: N.n }; };
@@ -929,6 +1087,6 @@
     return r;
   }
 
-  GG.sim.voitures = { BALAIS: BALAIS, creer: creer, circulation: circulation, retro: retro, ecrans: ecrans, TEINTES: TEINTES, FICHES: FICHES, _: { borne: borne, lisse: lisse, vers: vers, deplier: deplier, tenir: tenir, lireDefaut: lireDefaut, enImage: enImage } };
+  GG.sim.voitures = { BALAIS: BALAIS, creer: creer, circulation: circulation, retro: retro, ecrans: ecrans, TEINTES: TEINTES, FICHES: FICHES, _: { COLLANTS: COLLANTS, GABARITS: GABARITS, borne: borne, lisse: lisse, vers: vers, deplier: deplier, tenir: tenir, lireDefaut: lireDefaut, enImage: enImage } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.voitures;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -863,6 +863,7 @@
         var xa = routes.xa[s], za = routes.za[s], xb = routes.xb[s], zb = routes.zb[s], L = Math.sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za));
         boucher((xa + xb) / 2, (za + zb) / 2, L / 2 + 2, routes.larg[s] / 20 + 3, -Math.atan2(zb - za, xb - xa));
       });
+      if (A.donnees.chaussees) A.donnees.chaussees(ox, oz, TC, boucher);      // les rues que le jeu de voitures dessine lui-même
       for (i = 0; i < A.pistes.length; i++) { p = A.pistes[i]; if (Math.max(ox - Math.max(p.a.x, p.b.x), Math.min(p.a.x, p.b.x) - ox - TC, oz - Math.max(p.a.z, p.b.z), Math.min(p.a.z, p.b.z) - oz - TC) < 450) pres = true; }
       /* palmiers d’alignement : les routes du bord de mer */
       if (routes) routes.parcourir(ox, oz, ox + TC, oz + TC, function (s, a, b) {

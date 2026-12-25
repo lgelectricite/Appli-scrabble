@@ -120,7 +120,7 @@ def cabine():
     M = Maille(); [M.ajoute(boudin(Maille(), 0.60, 0.46, 0.13, 'siege', 0.04, 0.014, 0.010, 2, 0.35, 0.4), repere((c * 0.31, -0.70, 0.88), X, (0, 0.12, -1))) for c in (-1, 1)]; [M.ajoute(boudin(Maille(), 0.60, 0.60, 0.11, 'siege', 0.05, 0.018, 0.008, 2, 0.35, 0.4), repere((c * 0.31, -0.35, 1.20), (-1, 0, 0), (0, 0.96, 0.27))) for c in (-1, 1)]; [M.ajoute(boudin(Maille(), 0.22, 0.12, 0.07, 'siege2', 0.04, 0.010, 0, 2, 0.35, 0.4), repere((c * 0.31, -0.02, 1.27), (-1, 0, 0), (0, 0.98, 0.2))) for c in (-1, 1)]; M.boite((0, -0.86, 0.92), (1.22, 0.24, 0.42), 'noir', 0.01, '-z', dens=0.2, lum=0.3); P.fixe('banquette', M)
     M = Maille(); M.nappe([[(x, y, z) for x in (-0.66, -0.3, 0.3, 0.66)] for y, z in ((-0.10, 1.26), (-0.125, 1.27), (-0.13, 1.42))], 'noir', dens=0.3, lum=0.4); H.fixe('tablette', M, vers=(0, 0.3, 0))
     H.frein_main((0.02, -0.72, 0.02)); M = Maille(); M.boite((0, -0.80, 0.02), (0.15, 0.17, 0.60), 'bas', 0.012, dens=0.35, lum=0.5); P.fixe('tunnel', M)
-    H.retroviseur((-0.012, 0.113, -0.402), l=0.178, h=0.051, r=0.021, pied_=(-0.006, 0.172, -0.372))
+    H.retroviseur((-0.012, 0.094, -0.402), l=0.178, h=0.051, r=0.021, pied_=(-0.006, 0.195, -0.300), tige=0.8)
     for c in (-1, 1): H.pare_soleil((c * 0.335, 0.165, -0.215), incl=2)
     H.plafonnier((0.0, float(H.C.toit(0, -0.10)[0]) - 0.031, -0.10))
 

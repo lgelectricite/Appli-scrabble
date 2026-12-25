@@ -267,12 +267,14 @@
     /* murs, du point de vue de qui les regarde : u croît vers sa droite */
     for (i = 0; i < n; i++) {
       j = (i + 1) % n; var dx = X[j] - X[i], dz = Z[j] - Z[i], L = Math.sqrt(dx * dx + dz * dz); if (L < 0.05) continue; dx /= L; dz /= L;
-      var M = { x: X[j], z: Z[j], tx: -dx, tz: -dz, nx: dz, nz: -dx, L: L, a: i, rue: 0, mit: -1e9, n: 0, nf: 0, nb: 0, m: 0, w: 1, v0: 0, he: 3, hr: 3, cases: null, sa: 0, sb: 0, zone: Z_AVEUGLE };
+      var M = { x: X[j], z: Z[j], tx: -dx, tz: -dz, nx: dz, nz: -dx, L: L, a: i, rue: 0, mit: -1e9, n: 0, nf: 0, nb: 0, m: 0, w: 1, v0: 0, he: 3, hr: 3, cases: null, sa: 0, sb: 0, zone: Z_AVEUGLE, el: 9, hl: -1e9 };
       M.sa = ctx.sol(M.x + M.nx * 0.4 + M.tx * 0.2, M.z + M.nz * 0.4 + M.tz * 0.2); M.sb = ctx.sol(X[i] + M.nx * 0.4 - M.tx * 0.2, Z[i] + M.nz * 0.4 - M.tz * 0.2);
       if (!(M.sa > -100)) M.sa = B.pied + 0.3; if (!(M.sb > -100)) M.sb = B.pied + 0.3;
+      if (ctx.libre) { g = ctx.libre(M.x, M.z, X[i], Z[i], M.nx, M.nz, Math.max(M.sa, M.sb), sommet); M.el = g.e; M.hl = g.y; }      // rien n’en sort de plus de « el » au-dessous de l’altitude « hl » : une chaussée passe là
       if (ctx.voisin && L > 1.2) M.mit = Math.min(ctx.voisin(M.x + M.tx * L * 0.25 + M.nx * 0.5, M.z + M.tz * L * 0.25 + M.nz * 0.5), ctx.voisin(M.x + M.tx * L * 0.75 + M.nx * 0.5, M.z + M.tz * L * 0.75 + M.nz * 0.5));
       B.murs.push(M);
     }
+    B.libre = ctx.libre;
     if (!B.murs.length) return null;
     /* un coin au-dessus du sol fin : le mur descend jusqu’à lui (sauf maison en pont au-dessus d’une rue) */
     if (ctx.plancher === undefined) {
@@ -369,6 +371,7 @@
   function murVers(E, m, u, v, e) { return [m.x + m.tx * u + m.nx * e, v, m.z + m.tz * u + m.nz * e]; }
   /* un pavé contre un mur : u0..u1 le long, y0..y1, e0..e1 en saillie ; faces : 1 devant, 2 gauche, 4 droite, 8 dessus, 16 dessous */
   function saillie(E, m, u0, u1, y0, y1, e0, e1, zone, k, faces, zd, kd, sol) {
+    if (y0 < m.hl && e1 > m.el) { e1 = Math.max(0.01, m.el); e0 = Math.min(e0, e1 - 0.01); }
     var x = m.x + m.tx * u0, z = m.z + m.tz * u0, l = u1 - u0, h = y1 - y0, p = e1 - e0, w = y0 - (sol === undefined ? y0 : sol);
     if (faces & 1) rect(E, x + m.nx * e1, y0, z + m.nz * e1, m.tx * l, 0, m.tz * l, 0, h, 0, m.nx, 0, m.nz, zd === undefined ? zone : zd, 0, 0, l, h, w, w + h, kd === undefined ? k : kd);
     if (faces & 2) rect(E, x + m.nx * e0, y0, z + m.nz * e0, m.nx * p, 0, m.nz * p, 0, h, 0, -m.tx, 0, -m.tz, zone, 0, 0, p, h, w, w + h, k);
@@ -378,18 +381,26 @@
   }
   /* toit de tuiles d’un morceau convexe ; yE : altitude de l’égout au droit du mur */
   function toitTuiles(E, B, Q, yE, pente, o, pignons, pied) {
-    var n = Q.x.length, i, j, k, R = { x: Q.x.slice(), z: Q.z.slice(), o: Q.o.slice() }, A = [], S = [], dx, dz, l, F, t, u, haut = 0;
+    var n = Q.x.length, i, j, k, d, R = { x: Q.x.slice(), z: Q.z.slice(), o: Q.o.slice() }, A = [], S = [], dx, dz, l, F, t, u, haut = 0, P0, P1, pres;
     /* arêtes décalées vers l’extérieur : débord */
     for (i = 0; i < n; i++) {
       j = (i + 1) % n; dx = Q.x[j] - Q.x[i]; dz = Q.z[j] - Q.z[i]; l = Math.sqrt(dx * dx + dz * dz) || 1; dx /= l; dz /= l;
       k = Q.o[i] < 0 && pignons !== 2 ? 0 : pignons === 1 && Q.pignon && Q.pignon[i] ? 0.16 : o;
-      A.push({ a: -dz, b: dx, c: dz * Q.x[i] - dx * Q.z[i] + k, dx: dx, dz: dz, l: l, k: k, s: !(Q.o[i] < 0) && !(Q.pignon && Q.pignon[i]) });
+      pres = false; if (k && B.libre) { d = B.libre(Q.x[i], Q.z[i], Q.x[j], Q.z[j], dz, -dx, pied, yE); if (d.e < 9 && yE - k * pente - 0.47 < d.y) { pres = true; k = Math.min(k, d.e); } }
+      A.push({ a: -dz, b: dx, c: dz * Q.x[i] - dx * Q.z[i] + k, dx: dx, dz: dz, l: l, k: k, s: !(Q.o[i] < 0) && !(Q.pignon && Q.pignon[i]), pres: pres });
+    }
+    /* au coin, deux débords s’avancent ensemble plus loin que chacun d’eux : près d’une chaussée, on les retient l’un et l’autre */
+    for (i = 0; i < n; i++) {
+      P0 = A[(i + n - 1) % n]; P1 = A[i]; d = P0.a * P1.b - P0.b * P1.a; if (!(P0.pres || P1.pres) || Math.abs(d) < 1e-3) continue;
+      dx = (P0.b * P1.k - P1.b * P0.k) / d; dz = (P1.a * P0.k - P0.a * P1.k) / d; l = Math.sqrt(dx * dx + dz * dz); if (l < 0.05 || l > 3) continue;
+      t = B.libre(Q.x[i], Q.z[i], Q.x[i], Q.z[i], dx / l, dz / l, pied, yE); if (!(t.e < l && yE - 0.8 < t.y)) continue;
+      u = t.e / l; P0.c -= P0.k * (1 - u); P0.k *= u; P1.c -= P1.k * (1 - u); P1.k *= u;
     }
     for (i = 0; i < n; i++) if (A[i].s) S.push(A[i]);
     if (!S.length) { S = A; }
     /* le contour décalé : intersection des arêtes voisines */
     for (i = 0; i < n; i++) {
-      var P0 = A[(i + n - 1) % n], P1 = A[i], d = P0.a * P1.b - P0.b * P1.a;
+      P0 = A[(i + n - 1) % n]; P1 = A[i]; d = P0.a * P1.b - P0.b * P1.a;
       if (Math.abs(d) < 1e-3) { R.x[i] = Q.x[i] - P1.a * P1.k; R.z[i] = Q.z[i] - P1.b * P1.k; }
       else { R.x[i] = (-P0.c * P1.b + P1.c * P0.b) / d; R.z[i] = (-P1.c * P0.a + P0.c * P1.a) / d; }
       if (Math.abs(R.x[i] - Q.x[i]) + Math.abs(R.z[i] - Q.z[i]) > 3) { R.x[i] = Q.x[i]; R.z[i] = Q.z[i]; }
@@ -398,12 +409,12 @@
     var faces = [];
     for (i = 0; i < S.length; i++) {
       F = { x: R.x, z: R.z, o: R.o };
-      for (j = 0; j < S.length && F.x.length > 2; j++) if (j !== i) F = couper(F, S[j].a - S[i].a, S[j].b - S[i].b, S[j].c - S[i].c, -2);
+      for (j = 0; j < S.length && F.x.length > 2; j++) if (j !== i) F = couper(F, S[j].a - S[i].a, S[j].b - S[i].b, S[j].c - S[j].k - S[i].c + S[i].k, -2);
       F = net(F); if (F.x.length < 3) continue;
       var nl = Math.sqrt(1 + pente * pente), nx = -S[i].a * pente / nl, nz = -S[i].b * pente / nl, ny = 1 / nl, base = E.n;
       for (k = 0; k < F.x.length; k++) {
-        t = S[i].a * F.x[k] + S[i].b * F.z[k] + S[i].c; u = F.x[k] * S[i].dx + F.z[k] * S[i].dz; F.x[k] = F.x[k]; haut = Math.max(haut, t);
-        som(E, F.x[k], yE + (t - o) * pente, F.z[k], nx, ny, nz, Z_TUILE, u, t * nl, 4 + t, 0);
+        t = S[i].a * F.x[k] + S[i].b * F.z[k] + S[i].c; u = F.x[k] * S[i].dx + F.z[k] * S[i].dz; haut = Math.max(haut, t - S[i].k);
+        som(E, F.x[k], yE + (t - S[i].k) * pente, F.z[k], nx, ny, nz, Z_TUILE, u, t * nl, 4 + t, 0);
       }
       for (k = 2; k < F.x.length; k++) tri(E, base, base + k, base + k - 1);
       faces.push(F, S[i]);
@@ -412,9 +423,9 @@
     for (i = 0; i < n; i++) {
       if (A[i].s || !S.length || S === A) continue;
       var T = [], a = A[i], pt = [], y; var qx = Q.x[i], qz = Q.z[i];
-      var env = function (x, z) { var q, m = 1e9; for (q = 0; q < S.length; q++) m = Math.min(m, S[q].a * x + S[q].b * z + S[q].c); return yE + (m - o) * pente; };
+      var env = function (x, z) { var q, m = 1e9; for (q = 0; q < S.length; q++) m = Math.min(m, S[q].a * x + S[q].b * z + S[q].c - S[q].k); return yE + m * pente; };
       T.push(0, a.l);
-      for (j = 0; j < S.length; j++) for (k = j + 1; k < S.length; k++) { var ga = (S[j].a - S[k].a) * a.dx + (S[j].b - S[k].b) * a.dz, gc = (S[j].a - S[k].a) * qx + (S[j].b - S[k].b) * qz + S[j].c - S[k].c; if (Math.abs(ga) > 1e-6) { t = -gc / ga; if (t > 0.05 && t < a.l - 0.05) T.push(t); } }
+      for (j = 0; j < S.length; j++) for (k = j + 1; k < S.length; k++) { var ga = (S[j].a - S[k].a) * a.dx + (S[j].b - S[k].b) * a.dz, gc = (S[j].a - S[k].a) * qx + (S[j].b - S[k].b) * qz + S[j].c - S[j].k - S[k].c + S[k].k; if (Math.abs(ga) > 1e-6) { t = -gc / ga; if (t > 0.05 && t < a.l - 0.05) T.push(t); } }
       T.sort(function (p, q) { return p - q; });
       for (k = 0; k < T.length; k++) { y = env(qx + a.dx * T[k], qz + a.dz * T[k]) - 0.03; pt.push(y); }
       base = E.n; nx = a.dz; nz = -a.dx;
@@ -429,13 +440,13 @@
     /* égout : tranche des tuiles, gouttière, génoise ou sous-face */
     for (i = 0; i < n; i++) {
       if (!A[i].s) continue;
-      j = (i + 1) % n; a = A[i]; nx = a.dz; nz = -a.dx; var ye = yE - o * pente, lg = Math.sqrt((R.x[j] - R.x[i]) * (R.x[j] - R.x[i]) + (R.z[j] - R.z[i]) * (R.z[j] - R.z[i])), gen = B.st === 1 || B.st === 5 || (B.st !== 2 && B.g2 < 0.6);
+      j = (i + 1) % n; a = A[i]; nx = a.dz; nz = -a.dx; var ye = yE - a.k * pente, lg = Math.sqrt((R.x[j] - R.x[i]) * (R.x[j] - R.x[i]) + (R.z[j] - R.z[i]) * (R.z[j] - R.z[i])), gen = B.st === 1 || B.st === 5 || (B.st !== 2 && B.g2 < 0.6);
       if (lg < 0.1) continue;
       rect(E, R.x[j], ye - 0.13, R.z[j], R.x[i] - R.x[j], 0, R.z[i] - R.z[j], 0, 0.14, 0, nx, 0, nz, Z_GENOISE, 0, 0, lg, 0.14, 5, 5, 1);
       if (gen) rect(E, Q.x[j], ye - 0.47, Q.z[j], Q.x[i] - Q.x[j], 0, Q.z[i] - Q.z[j], R.x[i] - Q.x[i], 0.34, R.z[i] - Q.z[i], nx * 0.65, -0.76, nz * 0.65, Z_GENOISE, 0, 0, lg, 0.40, 5, 5, 0);
-      else rect(E, Q.x[j], ye - 0.13, Q.z[j], Q.x[i] - Q.x[j], 0, Q.z[i] - Q.z[j], R.x[i] - Q.x[i], 0, R.z[i] - Q.z[i], 0, -1, 0, Z_SOUS, 0, 0, lg, o, 5, 5, 0);
+      else rect(E, Q.x[j], ye - 0.13, Q.z[j], Q.x[i] - Q.x[j], 0, Q.z[i] - Q.z[j], R.x[i] - Q.x[i], 0, R.z[i] - Q.z[i], 0, -1, 0, Z_SOUS, 0, 0, lg, a.k, 5, 5, 0);
     }
-    return (haut - o) * pente;
+    return haut * pente;
   }
 
   function decaler(X, Z, d) {                                    // contour rentré de d (positif : vers l’intérieur)
@@ -450,6 +461,7 @@
 
   /* volume de base : murs, toit, balcons. Rend le nombre d’indices sans les balcons (qui s’effacent de loin) */
   function batirBase(E, B) {
+    if (B.tt === TT_PHARE) { phare(E, B); return E.ni; }
     var i, j, k, m, n = B.X.length, sommet = B.pied + B.haut, tuile = B.tt !== 0 && B.st !== 6, yE = sommet, h = tirage(B.gr * 31 + 5), S, Qs, q, o, pente, pl, acro = 0, T, sain, mu = B.mur, to = B.toit, ni1;
     E.s = B.gr & 255; E.f = 0;
     /* le toit d’abord : il décide de la hauteur des murs */
@@ -505,6 +517,30 @@
     return ni1;
   }
 
+  /* Le phare : un socle au contour du bâtiment, une tour blanche à huit pans qui s’affine, sa galerie, sa lanterne et un toit de cuivre vert. Tout se mesure depuis le sommet. */
+  function phare(E, B) {
+    var x = B.cx, z = B.cz, s = B.pied + B.haut, R = Math.sqrt((B.X[0] - x) * (B.X[0] - x) + (B.Z[0] - z) * (B.Z[0] - z)), T = Math.PI / 4, bas = B.ySol, g = s - 7.1, i, y, a, c, d;
+    B.murs.forEach(function (m) { bas = Math.max(bas, m.sa + 0.4, m.sb + 0.4); });
+    E.s = B.gr & 255; E.f = 0;
+    /* huit pans à arêtes vives, du rayon r0 à l’altitude y0 au rayon r1 à l’altitude y1 ; à plat, r0 > r1 regarde le ciel ; sens −1 : vus du dedans */
+    function pans(r0, y0, r1, y1, zone, sens) {
+      var l = Math.sqrt((r1 - r0) * (r1 - r0) + (y1 - y0) * (y1 - y0)), nh = (y1 - y0) / l * (sens || 1), nv = (r0 - r1) / l, verre = zone === Z_LAMPE, p, k, q, e, f;
+      for (p = 0; p < 8; p++) for (k = 0; k < 4; k++) {
+        q = (p + (k === 1 || k === 2 ? 0.5 : -0.5)) * T; e = k < 2 ? r0 : r1; f = k < 2 ? y0 : y1;
+        q = som(E, x + Math.cos(q) * e, f, z + Math.sin(q) * e, Math.cos(p * T) * nh, nv, Math.sin(p * T) * nh, zone, verre ? (k === 1 || k === 2 ? 1 : 0) : (k === 1 || k === 2 ? 0.383 : -0.383) * e, verre ? (k < 2 ? 0 : 1) : k < 2 ? 0 : l, f - bas + 0.6, verre ? 1 : -1);
+        if (k === 3) { tri(E, q - 3, q - 2, q - 1); tri(E, q - 3, q - 1, q); }
+      }
+    }
+    function ouverture(p, y, l, h, k) { a = p * T; c = Math.cos(a); d = Math.sin(a); y -= bas; i = (R * 0.9 + (2.15 - R * 0.9) * y / (g - 1 - bas)) * 0.924 + 0.04; rect(E, x + c * i - d * l / 2, bas + y, z + d * i + c * l / 2, d * l, 0, -c * l, 0, h, 0, c, 0, d, Z_ELEMENT, 0, 0, 1, 1, y + 1, y + 1 + h, k); }
+    teinte(E, 206, 200, 186); pans(R, B.pied, R, bas, Z_PIERRE); pans(R, bas, R * 0.9, bas, Z_PIERRE);
+    teinte(E, B.mur[0], B.mur[1], B.mur[2]); pans(R * 0.9, bas, 2.15, g - 1, Z_AVEUGLE); pans(2.15, g - 1, 2.95, g - 0.1, Z_AVEUGLE);
+    pans(2.95, g - 0.1, 2.95, g + 1, Z_AVEUGLE); pans(2.95, g + 1, 2.75, g + 1, Z_AVEUGLE); pans(2.75, g + 1, 2.75, g, Z_AVEUGLE); pans(2.75, g, 1.5, g, Z_AVEUGLE);
+    pans(1.5, g, 1.5, g + 2.2, Z_AVEUGLE); pans(1.5, g + 2.2, 1.8, g + 2.35, Z_AVEUGLE); pans(1.8, g + 2.35, 1.8, g + 2.5, Z_AVEUGLE); pans(1.8, g + 2.5, 1.25, g + 2.5, Z_AVEUGLE);
+    teinte(E, 255, 255, 255); E.m = 0; pans(1.25, g + 2.5, 1.25, s - 2.1, Z_LAMPE);
+    teinte(E, B.toit[0], B.toit[1], B.toit[2]); pans(1.25, s - 2.1, 1.6, s - 2.1, Z_UNI); tour(E, x, s - 2.1, z, [1.6, 0, 1.55, 0.2, 1.2, 0.95, 0.65, 1.5, 0.25, 1.8, 0.25, 2, 0, 2.1], 12, Z_UNI, 0, 30); tube(E, x, s - 0.1, z, 0.05, x, s + 1.4, z, 0.02, 4, Z_METAL, 0, 0, 32);
+    teinte(E, 255, 255, 255); ouverture(7, bas, 1.36, 2.56, F_VILLA); for (y = bas + 5.5; y < g - 4; y += 5) { ouverture(7, y, 0.8, 0.98, F_PETITE); ouverture(3, y + 2, 0.8, 0.98, F_PETITE); }
+  }
+
   /* cheminées, édicules d’ascenseur, machines, clocher */
   function surToit(E, B, h, tuile, sommet, acro) {
     var i, k, x, z, a, f = B.facade || B.murs[0], tx = f.tx, tz = f.tz, nb, b, H, mu = B.mur;
@@ -537,6 +573,7 @@
 
   /* dalle de balcon, garde-corps, console ; u0..u1 le long du mur, y altitude du plancher */
   function balcon(E, B, m, u0, u1, y, p, sol) {
+    if (y - 0.2 < m.hl && p > m.el) { p = m.el; if (p < 0.5) return; }
     var g = B.garde, mu = B.mur, hg = 1.0, l = u1 - u0, x, z, ep = B.st === 2 ? 0.20 : 0.13;
     teinte(E, B.st === 2 ? Math.min(255, mu[0] + 14) : 206, B.st === 2 ? Math.min(255, mu[1] + 14) : 198, B.st === 2 ? Math.min(255, mu[2] + 14) : 182);
     saillie(E, m, u0, u1, y - ep, y, 0, p, Z_UNI, 0, 31, undefined, undefined, sol);
@@ -582,8 +619,8 @@
           k = el[7][q]; yh = y + el[2] * (1 - k[1]); yb = y + el[2] * (1 - k[3]); u = x0 + el[1] * k[0]; x1 = x0 + el[1] * k[2];
           if (k[5]) { teinte(E, 205, 198, 184); saillie(E, m, u, x1, yb, yh, 0, k[4], Z_UNI, 0, 31, undefined, undefined, s); }
           else {                                               // le devant d’un volet reprend son image, les chants sa couleur
-            teinte(E, v[0], v[1], v[2]);
-            rect(E, m.x + m.tx * u + m.nx * k[4], yb, m.z + m.tz * u + m.nz * k[4], m.tx * (x1 - u), 0, m.tz * (x1 - u), 0, yh - yb, 0, m.nx, 0, m.nz, Z_ELEMENT, k[0], 1 - k[3], k[2], 1 - k[1], yb - s, yh - s, c);
+            teinte(E, v[0], v[1], v[2]); w = yb < m.hl ? Math.min(k[4], Math.max(0.01, m.el)) : k[4];
+            rect(E, m.x + m.tx * u + m.nx * w, yb, m.z + m.tz * u + m.nz * w, m.tx * (x1 - u), 0, m.tz * (x1 - u), 0, yh - yb, 0, m.nx, 0, m.nz, Z_ELEMENT, k[0], 1 - k[3], k[2], 1 - k[1], yb - s, yh - s, c);
             saillie(E, m, u, x1, yb, yh, 0, k[4], Z_UNI, 0, 30, undefined, undefined, s);
           }
         }
@@ -591,7 +628,7 @@
           k = Math.floor(hache(B.gr, i * 64 + a, 77) * ENSEIGNES.length); u = m.m + (a + 0.5) * m.w;
           teinte(E, 255, 255, 255); rect(E, m.x + m.tx * (u - 1.45) + m.nx * 0.05, y + 2.56, m.z + m.tz * (u - 1.45) + m.nz * 0.05, m.tx * 2.9, 0, m.tz * 2.9, 0, 0.46, 0, m.nx, 0, m.nz, Z_ENSEIGNE, 0, 0, 1, 1, 2.6, 3.0, k);
           teinte(E, 90, 88, 84); saillie(E, m, u - 1.47, u + 1.47, y + 2.54, y + 3.04, 0, 0.045, Z_UNI, 0, 30, undefined, undefined, s);
-          if ((B.rz & 16) || hache(B.gr, a, 5) < 0.5) {         // store de toile
+          if (((B.rz & 16) || hache(B.gr, a, 5) < 0.5) && (m.el > 1.1 || y + 1.9 > m.hl)) {         // store de toile
             l = 1.05; k = VOLETS[Math.floor(hache(B.gr, 3, 9) * VOLETS.length)]; if (hache(B.gr, 1, 8) < 0.6) k = [[176, 52, 44], [40, 92, 74], [40, 74, 120], [196, 140, 52], [120, 36, 48]][Math.floor(hache(B.gr, 2, 8) * 5)];
             teinte(E, k[0], k[1], k[2]); w = Math.sqrt(l * l + 0.18);
             var sx = m.x + m.tx * (u - 1.55), sz = m.z + m.tz * (u - 1.55), yh2 = y + 2.52;
@@ -601,10 +638,10 @@
           }
         }
         if (c === F_VILLA || c === F_IMMEUBLE) { teinte(E, 186, 178, 164); u = m.m + (a + 0.5) * m.w; saillie(E, m, u - el[1] / 2, u + el[1] / 2, y - 0.6, y + 0.02, 0, 0.32, Z_UNI, 0, 15, undefined, undefined, s); }
-        if (B.st === 1 || B.st === 2) if (hache(B.gr, j * 97 + a, i) < 0.07 && j > m.nb && c !== F_HAUTE && c !== F_LOGGIA && !(B.balcons === 2)) { teinte(E, 226, 226, 220); u = m.m + (a + 0.5) * m.w; saillie(E, m, u - 0.42, u + 0.42, y - 0.72, y - 0.12, 0.05, 0.36, Z_UNI, 0, 30, Z_CLIM, 1, s); }
+        if (B.st === 1 || B.st === 2) if (hache(B.gr, j * 97 + a, i) < 0.07 && j > m.nb && c !== F_HAUTE && c !== F_LOGGIA && !(B.balcons === 2)) { teinte(E, 226, 226, 220); u = m.m + (a + 0.5) * m.w; saillie(E, m, u - 0.42, u + 0.42, y - 0.72, y - 0.12, 0.05, 0.36, Z_UNI, 0, 31, Z_CLIM, 1, s); }
       }
       /* descente d’eau pluviale au bout du mur */
-      if (B.tt && m.L > 3.5 && m.mit < B.pied + 1 && hache(B.gr, i, 21) < 0.6) { teinte(E, 150, 132, 112); u = hache(B.gr, i, 22) < 0.5 ? 0.18 : m.L - 0.18; y = u < 1 ? m.sa : m.sb; tube(E, m.x + m.tx * u + m.nx * 0.09, Math.max(B.pied, y - 0.1), m.z + m.tz * u + m.nz * 0.09, 0.05, m.x + m.tx * u + m.nx * 0.09, sommet - 0.35, m.z + m.tz * u + m.nz * 0.09, 0.05, 5, Z_METAL, 0, 0, 0); }
+      if (B.tt && m.L > 3.5 && m.el > 0.15 && m.mit < B.pied + 1 && hache(B.gr, i, 21) < 0.6) { teinte(E, 150, 132, 112); u = hache(B.gr, i, 22) < 0.5 ? 0.18 : m.L - 0.18; y = u < 1 ? m.sa : m.sb; tube(E, m.x + m.tx * u + m.nx * 0.09, Math.max(B.pied, y - 0.1), m.z + m.tz * u + m.nz * 0.09, 0.05, m.x + m.tx * u + m.nx * 0.09, sommet - 0.35, m.z + m.tz * u + m.nz * 0.09, 0.05, 5, Z_METAL, 0, 0, 0); }
       /* antenne, lampe de porte : de petites choses qui font vrai */
     }
   }
@@ -745,28 +782,34 @@
   function bloc(E, x, y, z, l, h, p, m, faces) { E.m = m; pave(E, x, y, z, 1, 0, l, h, p, Z_UNI, 0, faces === undefined ? 31 : faces, y); }
   function baton(E, x0, y0, z0, x1, y1, z1, r, m, n, ch) { E.m = m; tube(E, x0, y0, z0, r, x1, y1, z1, r, n || 6, Z_UNI, 0, ch || 0, y0); }
 
+  var SOUS = 1.6;                         // m : de combien le pied d’un mât descend sous son sol, pour ne jamais rester en l’air au bord d’un talus
   function objet(E, t, v, o) {
     var i, a, h, l, c, s, k;
     E.m = 0; o = o || {};
     if (t === O_LAMPE) {
       if (!v) {                                                 // mât galvanisé à crosse, feu à diodes
-        teinte(E, 150, 153, 155); E.m = ACIER; tour(E, 0, 0, 0, [0.13, 0, 0.13, 0.03, 0.095, 0.05, 0.095, 0.9, 0.075, 1.0, 0.046, 7.35], 8, Z_UNI, 0, 0);
+        teinte(E, 150, 153, 155); E.m = ACIER; tour(E, 0, 0, 0, [0.13, -SOUS, 0.13, 0.03, 0.095, 0.05, 0.095, 0.9, 0.075, 1.0, 0.046, 7.35], 8, Z_UNI, 0, 0);
         tube(E, 0, 7.3, 0, 0.045, 0, 7.62, 0.25, 0.04, 6, Z_UNI, 0, 0, 7.3); tube(E, 0, 7.62, 0.25, 0.04, 0, 7.72, 1.25, 0.034, 6, Z_UNI, 0, 0, 7.6);
         teinte(E, 78, 82, 86); bloc(E, 0, 7.66, 1.55, 0.26, 0.09, 0.66, LAQUE, 31); E.m = 0; teinte(E, 255, 255, 255); rect(E, -0.10, 7.655, 1.26, 0.20, 0, 0, 0, 0, 0.56, 0, -1, 0, Z_LAMPE, 0, 0, 1, 1, 7, 7, 0); rect(E, -0.13, 7.66, 1.22, 0.26, 0, 0, 0, 0, 0.66, 0, -1, 0, Z_UNI, 0, 0, 1, 1, 7, 7, 0);
       } else if (v === 2) {                                     // lanterne d’applique, sur la façade
         teinte(E, 34, 44, 40); bloc(E, 0, 3.42, 0.015, 0.09, 0.62, 0.03, FONTE, 31); E.m = FONTE; tube(E, 0, 3.98, 0.02, 0.018, 0, 3.98, 0.5, 0.018, 5, Z_UNI, 0, 0, 3.9); tube(E, 0, 3.50, 0.02, 0.014, 0, 3.80, 0.20, 0.013, 5, Z_UNI, 0, 0, 3.5); tube(E, 0, 3.80, 0.20, 0.013, 0, 3.97, 0.42, 0.012, 5, Z_UNI, 0, 0, 3.8);
         lanterne(E, 0, 3.96, 0.5);
       } else {                                                  // candélabre de fonte, lanterne à quatre vitres
-        teinte(E, 34, 44, 40); E.m = FONTE; tour(E, 0, 0, 0, [0.17, 0, 0.17, 0.14, 0.12, 0.20, 0.10, 0.62, 0.125, 0.68, 0.06, 0.82, 0.05, 2.2, 0.07, 2.25, 0.045, 2.32, 0.036, 3.75, 0.055, 3.8, 0.02, 3.95], 10, Z_UNI, 0, 0);
+        teinte(E, 34, 44, 40); E.m = FONTE; tour(E, 0, 0, 0, [0.17, -SOUS, 0.17, 0.14, 0.12, 0.20, 0.10, 0.62, 0.125, 0.68, 0.06, 0.82, 0.05, 2.2, 0.07, 2.25, 0.045, 2.32, 0.036, 3.75, 0.055, 3.8, 0.02, 3.95], 10, Z_UNI, 0, 0);
         tube(E, 0, 3.55, 0, 0.022, 0, 3.98, 0.26, 0.02, 5, Z_UNI, 0, 0, 3.5); tube(E, 0, 3.98, 0.26, 0.02, 0, 3.98, 0.5, 0.02, 5, Z_UNI, 0, 0, 3.9);
         lanterne(E, 0, 3.96, 0.5);
       }
     } else if (t === O_PANNEAU) {
-      if (v === 15) { teinte(E, 150, 153, 155); baton(E, -0.2, 0, -0.03, -0.2, 1.35, -0.03, 0.03, ACIER, 6, 1); baton(E, 0.2, 0, -0.03, 0.2, 1.35, -0.03, 0.03, ACIER, 6, 1); plaque(E, 0, 0.98, 0.72, 0.72, v); }
-      else if (v === 8 || v === 9) { l = 1.7; teinte(E, 150, 153, 155); baton(E, -0.55, 0, -0.03, -0.55, 2.35, -0.03, 0.035, ACIER, 6, 1); baton(E, 0.55, 0, -0.03, 0.55, 2.35, -0.03, 0.035, ACIER, 6, 1); plaque(E, 0, 1.95, l, 0.85, v); if (o.nom) { E.m = 0; teinte(E, 255, 255, 255); rect(E, -0.72, 1.76, 0.012, 1.44, 0, 0, 0, 0.36, 0, 0, 0, 1, Z_ENSEIGNE, 0, 0, 1, 1, 2, 2, 24 + o.nom - 1); } }
-      else { h = v === 3 || v === 4 || v === 5 || v === 7 || v === 10 || v === 11 ? 0.95 : v === 6 ? 0.80 : 0.72; teinte(E, 150, 153, 155); baton(E, 0, 0, -0.035, 0, 2.62, -0.035, 0.031, ACIER, 7, 1); plaque(E, 0, 2.28, h, h, v); }
+      if (v > 31) {                                             // en potence : le poteau dans le mur, la plaque à quatre mètres au-dessus de la chaussée
+        a = v < 64 ? 1 : -1; v &= 31; h = v === 8 || v === 9 ? 0.85 : v === 6 ? 0.80 : v > 2 && v < 12 ? 0.95 : 0.72; l = v === 8 || v === 9 ? 1.7 : h; s = a * (v === 8 || v === 9 ? 0.98 : v === 6 ? 0.53 : v > 2 && v < 12 ? 0.60 : 0.49);
+        teinte(E, 150, 153, 155); baton(E, s, -2.2, -0.035, s, 1.77 + h / 2, -0.035, 0.035, ACIER, 7, 1); baton(E, 0, 1.60, -0.035, s, 1.60, -0.035, 0.022, ACIER, 5); baton(E, 0, 1.94, -0.035, s, 1.94, -0.035, 0.022, ACIER, 5); plaque(E, 0, 1.77, l, h, v);
+        if (o.nom && v === 8 || o.nom && v === 9) { E.m = 0; teinte(E, 255, 255, 255); rect(E, -0.72, 1.58, 0.012, 1.44, 0, 0, 0, 0.36, 0, 0, 0, 1, Z_ENSEIGNE, 0, 0, 1, 1, 2, 2, 24 + o.nom - 1); }
+      }
+      else if (v === 15) { teinte(E, 150, 153, 155); baton(E, -0.2, -0.6, -0.03, -0.2, 1.35, -0.03, 0.03, ACIER, 6, 1); baton(E, 0.2, -0.6, -0.03, 0.2, 1.35, -0.03, 0.03, ACIER, 6, 1); plaque(E, 0, 0.98, 0.72, 0.72, v); }
+      else if (v === 8 || v === 9) { l = 1.7; teinte(E, 150, 153, 155); baton(E, -0.55, -0.6, -0.03, -0.55, 2.35, -0.03, 0.035, ACIER, 6, 1); baton(E, 0.55, -0.6, -0.03, 0.55, 2.35, -0.03, 0.035, ACIER, 6, 1); plaque(E, 0, 1.95, l, 0.85, v); if (o.nom) { E.m = 0; teinte(E, 255, 255, 255); rect(E, -0.72, 1.76, 0.012, 1.44, 0, 0, 0, 0.36, 0, 0, 0, 1, Z_ENSEIGNE, 0, 0, 1, 1, 2, 2, 24 + o.nom - 1); } }
+      else { h = v === 3 || v === 4 || v === 5 || v === 7 || v === 10 || v === 11 ? 0.95 : v === 6 ? 0.80 : 0.72; teinte(E, 150, 153, 155); baton(E, 0, -0.6, -0.035, 0, 2.62, -0.035, 0.031, ACIER, 7, 1); plaque(E, 0, 2.28, h, h, v); }
     } else if (t === O_FEU) {
-      teinte(E, 40, 43, 44); E.m = LAQUE; tour(E, 0, 0, -0.16, [0.12, 0, 0.12, 0.05, 0.075, 0.1, 0.06, 0.5, 0.055, 3.35, 0.0, 3.4], 8, Z_UNI, 0, 0);
+      teinte(E, 40, 43, 44); E.m = LAQUE; tour(E, 0, 0, -0.16, [0.12, -0.6, 0.12, 0.05, 0.075, 0.1, 0.06, 0.5, 0.055, 3.35, 0.0, 3.4], 8, Z_UNI, 0, 0);
       boitier(E, 0, 2.35, 0.0, 0.30, 0.98, o.etat || 0, 0.105); boitier(E, 0, 1.35, -0.02, 0.17, 0.52, o.etat || 0, 0.052);
     } else if (t === O_BANC) {
       teinte(E, 116, 78, 48); for (i = 0; i < 4; i++) bloc(E, 0, 0.43, 0.20 - i * 0.115, 1.8, 0.035, 0.095, BOIS, 63);
@@ -995,9 +1038,9 @@
         if (j) { q = d + j * 2; tri(E, q - 2, q - 1, q + 1); tri(E, q - 2, q + 1, q); }
       }
     }
-    var pont = P[n >> 1].f === 1; E.m = 0; teinte(E, 150, 138, 124);
+    var pont = P[n >> 1].f === 1; E.m = 0; teinte(E, 150, 138, 124);      // tablier mince entre ses deux poutres : la rue passe dessous avec trois mètres cinquante
     bande(-4.1, -0.18, 4.1, -0.18, 0, 1, Z_BALLAST, 0, -4.1, 4.1);
-    if (pont) { teinte(E, 176, 170, 158); for (k = -1; k < 2; k += 2) { bande(k * 4.4, -1.5, k * 4.4, 0.75, k, 0, Z_UNI, 0, 0, 2.2); bande(k * 4.1, -0.3, k * 4.1, 0.75, -k, 0, Z_UNI, 0, 0, 1); bande(k * 4.1, 0.75, k * 4.4, 0.75, 0, 1, Z_UNI, 0, 0, 0.3); } bande(-4.4, -1.5, 4.4, -1.5, 0, -1, Z_SOUS, 0, -4.4, 4.4); }
+    if (pont) { teinte(E, 176, 170, 158); for (k = -1; k < 2; k += 2) { bande(k * 4.4, -0.88, k * 4.4, 0.75, k, 0, Z_UNI, 0, 0, 2.2); bande(k * 4.1, -0.3, k * 4.1, 0.75, -k, 0, Z_UNI, 0, 0, 1); bande(k * 4.1, 0.75, k * 4.4, 0.75, 0, 1, Z_UNI, 0, 0, 0.3); } bande(-4.4, -0.88, 4.4, -0.88, 0, -1, Z_SOUS, 0, -4.4, 4.4); }
     else { bande(-4.1, -0.18, -6.2, -1.5, -0.55, 0.83, Z_BALLAST, 0, 0, 2.6, false, true); bande(4.1, -0.18, 6.2, -1.5, 0.55, 0.83, Z_BALLAST, 0, 0, 2.6, false, true); }
     for (k = -1; k < 2; k += 2) for (i = -1; i < 2; i += 2) { e = k * 1.95 + i * 0.7175; teinte(E, 168, 166, 162); E.m = ACIER; bande(e - 0.035, 0, e + 0.035, 0, 0, 1, Z_UNI, 0, 0, 0.07); teinte(E, 96, 66, 48); E.m = MAT; bande(e - 0.035, -0.17, e - 0.035, 0, -1, 0, Z_UNI, 0, 0, 0.15); bande(e + 0.035, -0.17, e + 0.035, 0, 1, 0, Z_UNI, 0, 0, 0.15); }
     /* caténaires : un poteau de chaque côté tous les 45 m */
@@ -1046,14 +1089,33 @@
 
   /* ================================================================== 8. nuanceurs */
   var NE = 25;                                                   // éléments de façade et images seules
+  /*
+   * Jamais de « flat » dans les dessins de la réserve (murs, arbres) : voir RESERVE_V dans js/sim/voiture-paysage.js. Les entiers voyagent donc en valeurs
+   * ordinaires, arrondies à l’arrivée. Sur un long mur qui passe au ras de l’œil, l’interpolation peut se tromper de trois millièmes : aucun ne dépasse 255,
+   * et les trois grands (travées et étages ; case ; rez-de-chaussée, volets et style) partent en huit morceaux.
+   */
+  var ENVOI = [
+    'varying vec4 vFl;', 'varying vec4 vGl;', 'varying vec4 vGm;',
+    'void envoie( const in vec4 g ) {',
+    '  vGl = vec4( mod( g.x, 64.0 ), mod( g.y, 128.0 ), mod( g.z, 64.0 ), g.w );',
+    '  vGm = vec4( floor( g.x / 64.0 ), mod( floor( g.y / 128.0 ), 64.0 ), mod( floor( g.z / 64.0 ), 64.0 ), floor( g.y / 8192.0 ) ); vFl.w = floor( g.z / 4096.0 );',
+    '}'
+  ].join('\n');
+  var RECU = [
+    'varying vec4 vFl;', 'varying vec4 vGl;', 'varying vec4 vGm;', 'vec4 vF, vG2;',
+    'void recoit() {',
+    '  vec3 g = floor( vGl.xyz + 0.5 ); vec4 h = floor( vGm + 0.5 ); vF = floor( vFl + 0.5 );',
+    '  vG2 = vec4( g.x + 64.0 * h.x, g.y + 128.0 * h.y + 8192.0 * h.w, g.z + 64.0 * h.z + 4096.0 * vF.w, vGl.w );',
+    '}'
+  ].join('\n');
   var BATI_V = [
     'attribute vec4 aP, aV, aN, aC, aD;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform float uPixel;', 'uniform highp sampler2D uMurs;', 'uniform vec4 uBouge;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', ENVOI,
     'vec4 lampe( const in vec4 l ) { return vec4( l.x - uOrigine.x - uOrigine.z, l.y - uCamY, l.z - uOrigine.y - uOrigine.w, l.w ); }',
     'void main() {',
     '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; vUV = vec4( aP.w, aV.xy / 256.0, aD.x * 2.0 ); vC = aC; vJ = vec2( aD.y, aD.w );',
-    '  float z = floor( aN.w * 127.0 + 0.5 ); vF = vec4( z, aV.z, aV.w, floor( aD.z * 255.0 + 0.5 ) ); vG1 = vG2 = vL1 = vL2 = vec4( 0.0 );',
-    '  if ( z < 2.5 && aV.z >= 0.0 ) { int i = int( aV.z ); ivec2 q = ivec2( ( i & 255 ) * 4, i >> 8 ); vG1 = texelFetch( uMurs, q, 0 ); vG2 = texelFetch( uMurs, q + ivec2( 1, 0 ), 0 ); vL1 = lampe( texelFetch( uMurs, q + ivec2( 2, 0 ), 0 ) ); vL2 = lampe( texelFetch( uMurs, q + ivec2( 3, 0 ), 0 ) ); }',
+    '  float z = floor( aN.w * 127.0 + 0.5 ); vFl = vec4( z, aV.z, aV.w, 0.0 ); vG1 = vGl = vGm = vL1 = vL2 = vec4( 0.0 );',
+    '  if ( z < 2.5 && aV.z >= 0.0 ) { int i = int( aV.z ); ivec2 q = ivec2( ( i & 255 ) * 4, i >> 8 ); vG1 = texelFetch( uMurs, q, 0 ); envoie( texelFetch( uMurs, q + ivec2( 1, 0 ), 0 ) ); vL1 = lampe( texelFetch( uMurs, q + ivec2( 2, 0 ), 0 ) ); vL2 = lampe( texelFetch( uMurs, q + ivec2( 3, 0 ), 0 ) ); }',
     /* un fil : jamais plus mince qu’un pixel ; vUV.w dit alors combien il en couvre */
     '  if ( z == 25.0 ) { float r = aV.z * 0.0001, l = max( r, length( vRel ) * uPixel * 0.6 ); vRel.y += vUV.y * l; vUV.w = r / l; }',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * aN.xyz;',
@@ -1062,27 +1124,45 @@
     '}'
   ].join('\n');
 
+  /*
+   * Altitude du relief lointain tel qu’il est dessiné d’ici : mêmes mailles, mêmes triangles, même passage d’une finesse à la suivante que SOL_V dans js/sim/monde.js.
+   * Il reste sous le sol fin, de dix-sept mètres en moyenne au bord des routes : là où le sol fin n’est plus dessiné, maisons, arbres et lampes y descendent, au lieu de flotter.
+   */
+  var RELIEF = [
+    '#ifdef RELIEF', 'uniform highp sampler2D uHaut;', 'uniform vec4 mZone;', 'uniform vec4 uGrille;',
+    'float noeud( const in ivec2 p ) { return texelFetch( uHaut, clamp( p, ivec2( 0 ), ivec2( uGrille.xy ) ), 0 ).r; }',
+    'float maille( const in vec2 c, const in int s ) {',
+    '  vec2 g = ( c - mZone.xy ) / ( uGrille.z * float( s ) ), f = fract( g ); ivec2 i = ivec2( floor( g ) ) * s; bool so = f.y >= f.x; float h0 = noeud( i ), h1 = noeud( i + ( so ? ivec2( 0, s ) : ivec2( s, 0 ) ) ), h2 = noeud( i + s );',
+    '  return so ? h0 + ( h1 - h0 ) * f.y + ( h2 - h1 ) * f.x : h0 + ( h1 - h0 ) * f.x + ( h2 - h1 ) * f.y;',
+    '}',
+    'float relief( const in vec2 c, const in float d ) {',
+    '  int s = 1; float k = 0.0; for ( int n = 0; n < 3; n ++ ) { k = clamp( ( d / ( uGrille.w * float( s ) ) - 0.72 ) / 0.26, 0.0, 1.0 ); if ( k < 1.0 ) break; s *= 2; k = 0.0; }',
+    '  float h = maille( c, s ); if ( k > 0.0 ) h = mix( h, maille( c, s * 2 ), k ); return max( h, 0.0 );',
+    '}', '#endif'
+  ].join('\n');
   /* bâtiments lointains : une boîte par exemplaire, dont on ne dessine que les deux murs vus et le toit */
   var LOIN_V = [
-    'attribute vec4 aCoin;', 'attribute float aNum;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform highp sampler2D uBoites;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'attribute vec4 aCoin;', 'attribute float aNum;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform highp sampler2D uBoites;', RELIEF,
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', ENVOI,
     'vec3 deballer( const in float c ) { return vec3( floor( c / 65536.0 ), mod( floor( c / 256.0 ), 256.0 ), mod( c, 256.0 ) ) / 255.0; }',
     'void main() {',
-    '  int n = int( aNum + 0.5 ); ivec2 q = ivec2( ( n & 255 ) * 3, n >> 8 ); vec4 A = texelFetch( uBoites, q, 0 ), B = texelFetch( uBoites, q + ivec2( 1, 0 ), 0 ), C = texelFetch( uBoites, q + ivec2( 2, 0 ), 0 );',
+    '  int n = int( aNum + 0.5 ); bool bas = n > 16383; n &= 16383; ivec2 q = ivec2( ( n & 255 ) * 3, n >> 8 ); vec4 A = texelFetch( uBoites, q, 0 ), B = texelFetch( uBoites, q + ivec2( 1, 0 ), 0 ), C = texelFetch( uBoites, q + ivec2( 2, 0 ), 0 );',
     '  vec3 o = vec3( A.x - uOrigine.x - uOrigine.z, A.y - uCamY, A.z - uOrigine.y - uOrigine.w ); float H = A.w, a = B.x, b = B.y, co = B.z, si = B.w, st = floor( C.z / 1024.0 ), tt = floor( mod( C.z, 1024.0 ) / 256.0 ), gr = mod( C.z, 256.0 );',
-    '  vec3 T = vec3( co, 0.0, si ), N = vec3( - si, 0.0, co ); float genre = aCoin.x, L = 0.0; vL1 = vL2 = vec4( 0.0 ); vJ = vec2( 1.0 ); vG1 = vG2 = vec4( 0.0 );',
+    /* le phare garde sa cime : c’est sa tour qui s’allonge */
+    '#ifdef RELIEF', '  if ( bas ) { float e = max( o.y + uCamY + 0.12 * ( a + b ) - relief( o.xz + cameraPosition.xz, length( o ) ), 0.0 ); o.y -= e; if ( tt > 2.5 ) H += e; }', '#endif',
+    '  vec3 T = vec3( co, 0.0, si ), N = vec3( - si, 0.0, co ); float genre = aCoin.x, L = 0.0; vL1 = vL2 = vec4( 0.0 ); vJ = vec2( 1.0 ); vG1 = vGl = vGm = vFl = vec4( 0.0 );',
     '  if ( genre < 1.5 ) {',
     '    vec3 n0 = genre < 0.5 ? N : T; n0 *= dot( n0, o ) < 0.0 ? 1.0 : - 1.0; float d = genre < 0.5 ? b : a, h = genre < 0.5 ? a : b; vec3 t = vec3( n0.z, 0.0, - n0.x ); L = 2.0 * h;',
     '    vRel = o + n0 * d + t * ( h * aCoin.y ) + vec3( 0.0, H * aCoin.z, 0.0 ); vNor = n0; vUV = vec4( ( aCoin.y * 0.5 + 0.5 ) * L, H * aCoin.z, H * aCoin.z - 0.3, 0.0 ); vC = vec4( deballer( C.x ), gr / 255.0 );',
     '    float he = st == 1.0 ? 3.15 : 2.95, hr = 3.3, nf = 1.0 + max( 0.0, floor( ( H - 0.8 - hr ) / he + 0.4 ) ), k = clamp( ( H - 0.8 ) / ( hr + he * ( nf - 1.0 ) ), 0.8, 1.25 ), pas = st == 0.0 ? 4.0 : 3.1, nt = max( 1.0, floor( ( L - 0.6 ) / pas ) );',
-    '    if ( nf < 1.5 ) k = 1.0; vG1 = vec4( 0.3, ( L - 0.6 ) / nt, 0.3, he * k ); vG2 = vec4( nt + 64.0 * nf, float( n * 7 + int( genre ) * 3 ), 64.0 * floor( fract( gr * 0.37 ) * 12.0 ), hr * k );',
-    '    vF = vec4( L < 2.0 || H < 2.4 || st == 6.0 ? 2.0 : 1.0, st, 0.0, 0.0 );',
+    '    if ( nf < 1.5 ) k = 1.0; vG1 = vec4( 0.3, ( L - 0.6 ) / nt, 0.3, he * k ); envoie( vec4( nt + 64.0 * nf, float( n * 7 + int( genre ) * 3 ), 64.0 * floor( fract( gr * 0.37 ) * 12.0 ), hr * k ) );',
+    '    vFl.xy = vec2( L < 2.0 || H < 2.4 || st == 6.0 ? 2.0 : 1.0, st );',
     '  } else {',
     '    float de = tt > 0.5 ? 0.35 : 0.0, pe = tt > 0.5 ? 0.34 : 0.0, rh = ( b + de ) * pe, ry = tt > 1.5 ? max( a - b, 0.0 ) : a + de, y = H - de * pe; float s = aCoin.y; vec3 p;',
     '    if ( genre < 2.5 ) { bool f = aCoin.w > 0.5; p = N * ( f ? 0.0 : s * ( b + de ) ) + T * ( f ? aCoin.z * ry : aCoin.z * ( a + de ) ); p.y = f ? y + rh : y; vNor = normalize( N * s * pe + vec3( 0.0, 1.0, 0.0 ) ); vUV = vec4( aCoin.z * a, f ? b * 1.06 : 0.0, 5.0, 0.0 ); }',
     '    else { bool f = aCoin.w > 0.5; p = T * ( f ? s * ry : s * ( a + de ) ) + N * ( f ? 0.0 : aCoin.z * ( b + de ) ); p.y = f ? y + rh : y; vNor = normalize( T * s * ( tt > 1.5 ? pe : 6.0 * pe ) + vec3( 0.0, 1.0, 0.0 ) ); vUV = vec4( aCoin.z * b, f ? b : 0.0, 5.0, 0.0 ); }',
     '    vRel = o + p; vC = vec4( deballer( tt > 0.5 || st < 1.5 || st == 4.0 ? C.y : 11577248.0 ), gr / 255.0 ); if ( genre > 2.5 && tt > 0.5 && tt < 1.5 ) vC = vec4( deballer( C.x ), gr / 255.0 );',
-    '    vF = vec4( tt > 0.5 ? ( genre > 2.5 && tt < 1.5 ? 2.0 : 3.0 ) : 4.0, gr, 0.0, 0.0 ); if ( tt < 0.5 ) vUV.xy = vec2( dot( p, T ), dot( p, N ) );',
+    '    vFl.xy = vec2( tt > 0.5 ? ( genre > 2.5 && tt < 1.5 ? 2.0 : 3.0 ) : 4.0, gr ); if ( tt < 0.5 ) vUV.xy = vec2( dot( p, T ), dot( p, N ) );',
     '  }',
     '  vec4 worldPosition = vec4( vRel + cameraPosition, 1.0 ); vec3 transformedNormal = mat3( viewMatrix ) * vNor;',
     '  #include <shadowmap_vertex>',
@@ -1091,7 +1171,7 @@
   ].join('\n');
 
   var BATI_F = [
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'flat varying vec4 vF;', 'flat varying vec4 vG1;', 'flat varying vec4 vG2;', 'flat varying vec4 vL1;', 'flat varying vec4 vL2;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec2 vJ;', 'varying vec4 vG1;', 'varying vec4 vL1;', 'varying vec4 vL2;', RECU,
     'uniform sampler2DArray uFacC;', 'uniform sampler2DArray uFacN;', 'uniform vec4 uEl[ ' + NE * 3 + ' ];', 'uniform vec3 uVolets[ 12 ];', 'uniform float uHeure;',
     '#ifndef LOIN', 'uniform highp usampler2D uCases;', 'uniform sampler2D uObjets;', 'uniform sampler2D uTextes;', 'uniform vec4 uPan[ 24 ];', '#endif',
     'vec3 lin( const in vec3 c ) { return c * ( c * ( c * 0.305306011 + 0.682171111 ) + 0.012522878 ); }',
@@ -1101,6 +1181,7 @@
     'float allumee( const in vec2 h ) { float t = uHeure < 12.0 ? uHeure + 24.0 : uHeure, a = 17.3 + 3.4 * h.x, b = 20.6 + 4.8 * h.y * h.y + 1.2 * h.x; float v = step( a, t ) * step( t, b ) * step( fract( h.x * 13.7 + h.y * 5.1 ), 0.60 ); return max( v, step( fract( h.x * 31.0 ), 0.025 ) ) * smoothstep( 0.05, 0.45, uNuit ); }',
     'vec4 image( const in float c, const in vec2 uv, const in vec2 dx, const in vec2 dy ) { return textureGrad( uFacC, vec3( uv, c ), dx, dy ); }',
     'void main() {',
+    '  recoit();',
     '  mxDx = dFdx( vRel ); mxDy = dFdy( vRel ); float dist = length( vRel ), px = dist * uPixel; vec3 P = cameraPosition + vRel, Ng = normalize( vNor ), N = Ng, V = vRel / dist;',
     '  float zone = vF.x, u = vUV.x, v = vUV.y, w = vUV.z, jour = vJ.x, graine = floor( vC.a * 255.0 + 0.5 ); vec2 d1 = dFdx( vUV.xy ), d2 = dFdy( vUV.xy ); float fu = length( vec2( d1.x, d2.x ) ), fv = length( vec2( d1.y, d2.y ) );',
     '  float so = vSoleil( P ) * getShadowMask(); vec3 T = abs( Ng.y ) < 0.95 ? normalize( vec3( Ng.z, 0.0, - Ng.x ) ) : vec3( 1.0, 0.0, 0.0 ), B = cross( Ng, T ), te = lin( vC.rgb );',
@@ -1194,7 +1275,6 @@
     '    float m = vF.z; vec4 g3 = dist < 30.0 ? texture2D( mGrain, ( abs( Ng.y ) > 0.5 ? P.xz : vec2( dot( P.xz, T.xz ), P.y ) ) / 1.1 ) : vec4( 0.5 );',
     '    if ( m < 0.5 ) { alb *= 0.84 + 0.30 * g1.a; rug = 0.85; } else if ( m < 1.5 ) { alb *= 0.90 + 0.18 * g3.a; rug = 0.38; f0 = 0.045; } else if ( m < 2.5 ) { alb = te * ( 0.62 + 0.35 * g3.a ); rug = 0.52; f0 = 0.16; } else if ( m < 3.5 ) { alb *= 0.92 + 0.14 * g3.a; rug = 0.50; } else if ( m < 4.5 ) { float fi = texture2D( mGrain, vec2( u * 0.45, v * 6.0 ) ).a; alb *= 0.62 + 0.75 * fi; rug = 0.62; } else if ( m < 5.5 ) { alb *= 0.94; retro = 0.9; rug = 0.5; } else if ( m < 6.5 ) { alb *= 0.8 + 0.4 * g3.a; rug = 0.75; } else if ( m < 7.5 ) { alb *= 0.75 + 0.5 * g3.a; rug = 0.50; f0 = 0.06; } else if ( m < 8.5 ) { vMatiere1( 9, vec2( u, v ) * 1.3, c, r ); alb *= mix( vec3( 1.0 ), vGrain( 9, c ), 0.8 ) * ( 0.80 + 0.36 * g3.a ); rug = 0.85; }',
     '    else if ( m < 9.5 ) { alb = vec3( 0.03, 0.06, 0.06 ); rug = 0.06; f0 = 0.05; vec2 g = vGouttes( P.xz * 0.35, uTemps ) * 0.05; N = normalize( vec3( g.x, 1.0, g.y ) ); } else { couv = 0.20 + 0.08 * sin( uTemps * 2.2 ); retro = 0.5; }',
-    '    if ( vF.w > 0.5 && m < 0.5 ) alb *= 1.0;',
     '  } else if ( zone < 10.5 ) { alb = te * ( 0.70 + 0.4 * g1.a ); rug = 0.40; f0 = 0.20;',
     '  } else if ( zone < 11.5 ) {',
     /* enseigne ou nom de lieu : trente-deux lignes de deux cases… */
@@ -1207,8 +1287,8 @@
     '    emi = alb * uLumCoul * so * max( - dot( N, uLumDir ), 0.0 ) * 0.10;',
     '  } else if ( zone < 14.5 ) { alb = te * 0.35; rug = 0.06; f0 = 0.09; couv = vF.y > 0.5 && vF.y < 1.5 ? 0.28 : 0.42; hor = 0.05; float bd = min( v, 9.0 ); couv = max( couv, 0.0 ); N = normalize( N + vec3( 0.0, 0.01, 0.0 ) );',
     '  } else if ( zone < 15.5 ) {',
-    /* panneau : l’image devant, la même silhouette en tôle au dos */
-    '    int k = int( mod( vF.y, 32.0 ) ); bool dos = vF.y > 31.5; vec4 R = uPan[ k ]; vec2 q = vec2( mix( R.x, R.z, clamp( u, 0.004, 0.996 ) ), mix( R.w, R.y, clamp( v, 0.004, 0.996 ) ) ), e = vec2( R.z - R.x, R.y - R.w ); vec4 im = textureGrad( uObjets, q, d1 * e, d2 * e ); couv = im.a; alb = dos ? vec3( 0.30, 0.31, 0.32 ) * ( 0.8 + 0.3 * g1.a ) : im.rgb; retro = dos ? 0.0 : k > 19 ? 0.0 : 0.85; rug = 0.45; f0 = dos ? 0.09 : 0.04; if ( k > 19 ) emi = im.rgb * uNuit * 0.9;',
+    /* panneau : l’image devant, la même silhouette en tôle au dos ; la nuit, son film renvoie à la voiture jusqu’au peu de lumière qui passe au-dessus des codes */
+    '    int k = int( mod( vF.y, 32.0 ) ); bool dos = vF.y > 31.5; vec4 R = uPan[ k ]; vec2 q = vec2( mix( R.x, R.z, clamp( u, 0.004, 0.996 ) ), mix( R.w, R.y, clamp( v, 0.004, 0.996 ) ) ), e = vec2( R.z - R.x, R.y - R.w ); vec4 im = textureGrad( uObjets, q, d1 * e, d2 * e ); couv = im.a; alb = dos ? vec3( 0.30, 0.31, 0.32 ) * ( 0.8 + 0.3 * g1.a ) : im.rgb; retro = dos || k > 19 ? 0.0 : 0.85 + 6.0 * uNuit; rug = dos ? 0.45 : 0.8; f0 = dos ? 0.09 : 0.02; if ( k > 19 ) emi = im.rgb * uNuit * 0.9;',
     '  } else if ( zone < 16.5 ) { alb = te; } else if ( zone < 17.5 ) {',
     '    float k = vF.y; alb = vec3( 0.5 ); rug = 0.3; if ( k < 0.5 ) emi = vec3( 1.0, 0.74, 0.42 ) * uNuit * 9.0; else { alb = vec3( 0.32, 0.33, 0.30 ); float b = exp( - dot( vec2( u - 0.5, v - 0.35 ), vec2( u - 0.5, v - 0.35 ) ) * 9.0 ); emi = vec3( 1.0, 0.64, 0.30 ) * uNuit * ( 1.2 + 7.0 * b ); float ca = max( step( abs( u - 0.5 ), 0.03 ), step( 0.44, abs( u - 0.5 ) ) ); alb = mix( alb, vec3( 0.03 ), ca ); emi *= 1.0 - 0.9 * ca; rug = 0.1; f0 = 0.08; }',
     '  } else if ( zone < 18.5 ) {',
@@ -1258,15 +1338,16 @@
     'uniform vec4 uVent;',
     'vec3 feuillage( const in vec3 alb, const in vec3 N, const in float ao, const in float so, const in float jour, const in vec3 lam ) {',
     '  vec3 V = normalize( vRel ); float nl = dot( N, uLumDir ), s2 = so * mix( 0.50, 1.0, ao );',
-    '  vec3 col = vEclaire( alb, N, 1.0, 0.0, 0.30 + 0.80 * ao, 0.0, vRel, 0.0, jour, lam, - 0.2, vec3( 0.06, 0.08, 0.03 ) );',
+    /* une feuille reçoit le ciel par ses deux faces et en laisse passer une part : à l’ombre, un arbre est vert sombre, pas noir */
+    '  vec3 col = vEclaire( alb, N, 1.0, 0.0, 0.75 + 1.05 * ao, 0.0, vRel, 0.0, jour, lam, - 0.2, vec3( 0.06, 0.08, 0.03 ) );',
     '  float contre = max( - nl, 0.0 ) * 0.35 + pow( max( dot( V, uLumDir ), 0.0 ), 5.0 ) * 0.60; return col + alb * uLumCoul * ( s2 * RECIPROCAL_PI ) * ( max( nl * 0.80 + 0.20, 0.0 ) * 1.15 + vec3( 1.30, 1.35, 0.50 ) * contre * ao );',
     '}'
   ].join('\n');
   var ARBRE_V = [
     'attribute vec4 aP, aV, aN, aC, aD;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform vec4 uVent;',
-    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;',
+    'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'varying vec3 vFl;',
     'void main() {',
-    '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; float z = floor( aN.w * 127.0 + 0.5 ); vF = vec3( z, aV.z, floor( aD.z * 255.0 + 0.5 ) ); vUV = vec4( aP.w, aV.x / 256.0, aV.w / 256.0, aD.x * 2.0 );',
+    '  vRel = vec3( aP.x - uOrigine.x - uOrigine.z, aP.y - uCamY, aP.z - uOrigine.y - uOrigine.w ); vNor = aN.xyz; float z = floor( aN.w * 127.0 + 0.5 ); vFl = vec3( z, aV.z, floor( aD.z * 255.0 + 0.5 ) ); vUV = vec4( aP.w, aV.x / 256.0, aV.w / 256.0, aD.x * 2.0 );',
     /* le vent : l’arbre entier ploie, chaque rameau tremble */
     '  float s = max( aV.y / 256.0, 0.0 ), ph = dot( floor( aP.xz / 6.0 ), vec2( 0.7, 1.3 ) ), t = uTemps; vec2 b = uVent.xy * ( 0.55 + 0.45 * sin( t * 0.9 + ph ) ) * s * s * 0.16; b += uVent.z * s * 0.035 * vec2( sin( t * 3.1 + aP.x * 1.7 + aP.y ), cos( t * 2.7 + aP.z * 1.9 ) ); vRel.xz += b; vRel.y += uVent.z * s * 0.02 * sin( t * 3.7 + aP.x * 2.3 + aP.z ) * step( 0.5, z );',
     '  vC = vec4( aC.rgb * 2.0, aC.a ); vJ = vec3( aD.y, aD.w, 1.0 );',
@@ -1287,7 +1368,7 @@
     '}'
   ].join('\n');
   var ARBRE_F = [
-    'uniform vec4 uDegage;', 'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'flat varying vec3 vF;', ARBRE_C, FEUILLAGE,
+    'uniform vec4 uDegage;', 'varying vec3 vRel;', 'varying vec3 vNor;', 'varying vec4 vUV;', 'varying vec4 vC;', 'varying vec3 vJ;', 'varying vec3 vFl;', '#define vF floor( vFl + 0.5 )', ARBRE_C, FEUILLAGE,
     'void main() {',
     '  float rug, dist = length( vRel ); vec3 FN = cross( dFdx( vRel ), dFdy( vRel ) ); vec4 t = matiereArbre( vF.x, vF.y, vUV.xy, vF.z, vC.rgb, rug ); float a = t.a;',
     '  if ( vF.x > 0.5 && vF.x < 2.5 ) { float n = max( fwidth( a ), 1e-3 ); a = clamp( ( a - 0.44 ) / n + 0.5, 0.0, 1.0 ); if ( vF.x < 1.5 ) { a *= smoothstep( 0.10, 0.34, abs( dot( normalize( FN + 1e-9 ), vRel ) ) / dist );','    vec4 g = texture2D( mGrain, ( cameraPosition.xz + vRel.xz ) * 0.21 + ( cameraPosition.y + vRel.y ) * vec2( 0.17, - 0.13 ) ); t.rgb *= 0.62 + 0.76 * smoothstep( 0.22, 0.78, g.a ) + 0.2 * ( g.g - 0.5 ); } }',
@@ -1313,10 +1394,12 @@
   /* silhouettes : une carte par arbre, tournée vers l’œil ; l’image est cuite d’après le modèle proche, couleur puis normales */
   var SILH_V = [
     'attribute vec2 aCoin;', 'attribute float aNum;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform highp sampler2D uArbres;', 'uniform vec4 uEss[ 22 ];', 'uniform vec4 uVent;', 'uniform vec4 uFondu;',
-    'varying vec3 vRel;', 'varying vec3 vUV;', 'varying vec4 vT;', 'varying vec3 vD;', 'varying vec3 vH3;',
+    'varying vec3 vRel;', 'varying vec3 vUV;', 'varying vec4 vT;', 'varying vec3 vD;', 'varying vec3 vH3;', RELIEF,
     'void main() {',
-    '  bool force = aNum < 0.0; int n = force ? int( - aNum - 0.5 ) : int( aNum + 0.5 ); ivec2 q = ivec2( ( n & 511 ) * 2, n >> 9 ); vec4 A = texelFetch( uArbres, q, 0 ), B = texelFetch( uArbres, q + ivec2( 1, 0 ), 0 ); float es = mod( B.y, 16.0 ), va = floor( B.y / 16.0 ); vec4 E = uEss[ int( es ) ], F = uEss[ int( es ) + 11 ];',
-    '  vec3 o = vec3( A.x - uOrigine.x - uOrigine.z, A.y - uCamY, A.z - uOrigine.y - uOrigine.w ); vec2 d = - o.xz / max( length( o.xz ), 0.01 ); float vue = floor( ( atan( d.y, d.x ) - B.x ) / 6.2831853 * F.y + 0.5 ); vue = vue - F.y * floor( vue / F.y );',
+    '  bool force = aNum < 0.0; int n = force ? int( - aNum - 0.5 ) : int( aNum + 0.5 ); bool bas = n > 65535; n &= 65535; ivec2 q = ivec2( ( n & 511 ) * 2, n >> 9 ); vec4 A = texelFetch( uArbres, q, 0 ), B = texelFetch( uArbres, q + ivec2( 1, 0 ), 0 ); float es = mod( B.y, 16.0 ), va = floor( B.y / 16.0 ); vec4 E = uEss[ int( es ) ], F = uEss[ int( es ) + 11 ];',
+    '  vec3 o = vec3( A.x - uOrigine.x - uOrigine.z, A.y - uCamY, A.z - uOrigine.y - uOrigine.w );',
+    '#ifdef RELIEF', '  if ( bas ) o.y = min( o.y, relief( o.xz + cameraPosition.xz, length( o ) ) - uCamY - 0.4 );', '#endif',
+    '  vec2 d = - o.xz / max( length( o.xz ), 0.01 ); float vue = floor( ( atan( d.y, d.x ) - B.x ) / 6.2831853 * F.y + 0.5 ); vue = vue - F.y * floor( vue / F.y );',
     '  vec3 dr = vec3( d.y, 0.0, - d.x ), D = normalize( - o - vec3( 0.0, A.w * 0.5, 0.0 ) ), ha = normalize( vec3( 0.0, 1.0, 0.0 ) - D * D.y * 0.55 ); float y = mix( E.y, E.z, aCoin.y );',
     '  float t = uTemps, ph = dot( floor( A.xz / 6.0 ), vec2( 0.7, 1.3 ) ); vec3 p = o + dr * ( aCoin.x * E.x * A.w ) + ha * ( y * A.w ); p.xz += uVent.xy * ( 0.55 + 0.45 * sin( t * 0.9 + ph ) ) * y * y * 0.05 * A.w * 0.16;',
     '  vRel = p; vUV = vec3( aCoin.x * 0.5 + 0.5, aCoin.y, F.x + va * F.y + vue ); float g = 0.88 + 0.24 * B.z, h = fract( B.z * 17.0 ); vT = vec4( g * ( 1.0 + 0.10 * ( h - 0.5 ) ), g, g * ( 1.0 - 0.16 * ( h - 0.5 ) ), B.w ); float di = length( o.xz ); vD = vec3( d.x, force ? 1.0 : smoothstep( uFondu.x, uFondu.y, di ), d.y ); vH3 = ha;',
@@ -1340,8 +1423,10 @@
 
   /* halos des lampadaires */
   var HALO_V = [
-    'attribute vec2 aCoin;', 'attribute vec4 aLampe;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform float uPixel;', 'varying vec3 vRel;', 'varying vec3 vUV;',
-    'void main() { vec3 o = vec3( aLampe.x - uOrigine.x - uOrigine.z, aLampe.y - uCamY, aLampe.z - uOrigine.y - uOrigine.w ); float d = length( o ), t = max( 0.42 + 0.35 * vEau.x, d * uPixel * 3.2 ); vRel = o * ( 1.0 - min( 0.5, 0.35 / d ) ); vUV = vec3( aCoin, aLampe.w * min( 1.0, 0.55 / ( d * uPixel * 3.2 ) + 0.25 ) );',
+    'attribute vec2 aCoin;', 'attribute vec4 aLampe;', 'uniform vec4 uOrigine;', 'uniform float uCamY;', 'uniform float uPixel;', 'varying vec3 vRel;', 'varying vec3 vUV;', RELIEF,
+    'void main() { vec3 o = vec3( aLampe.x - uOrigine.x - uOrigine.z, aLampe.y - uCamY, aLampe.z - uOrigine.y - uOrigine.w );',
+    '#ifdef RELIEF', '  if ( aLampe.w < 0.0 ) o.y = min( o.y, relief( o.xz + cameraPosition.xz, length( o ) ) - uCamY + 6.0 );', '#endif',
+    '  float d = length( o ), t = max( 0.42 + 0.35 * vEau.x, d * uPixel * 3.2 ); vRel = o * ( 1.0 - min( 0.5, 0.35 / d ) ); vUV = vec3( aCoin, abs( aLampe.w ) * min( 1.0, 0.55 / ( d * uPixel * 3.2 ) + 0.25 ) );',
     '  vec3 v = mat3( viewMatrix ) * vRel; v.xy += aCoin * t; gl_Position = projectionMatrix * vec4( v, 1.0 ); }'
   ].join('\n');
   var HALO_F = [
@@ -1501,7 +1586,7 @@
   }
 
   /* ---------- lampadaires des rues de ville
-     Le relevé n’en connaît que quelques centaines. completer(cle, H, r) ajoute au paquet du secteur ceux qui manquent, un tous les trente mètres le
+     Le relevé n’en connaît que quelques centaines. completer(cle, H, r, aire) ajoute au paquet du secteur ceux qui manquent, un tous les trente mètres le
      long des rues de ville. À appeler une fois, AVANT que la route, le paysage et la rue ne reçoivent ce paquet : ainsi le mât, sa lumière au sol
      et son choc sont les mêmes pour tous. */
   function rangeeLampes(r) {
@@ -1549,10 +1634,171 @@
     }
     return nb;
   }
-  function completer(cle, H, r) {
-    if (!H || !H.ox || H.completee) return H; H.completee = true; if (H.ns && H.bh) raccourcir(H);
+  /* Le phare du cap Ferrat, à la pointe, manque au relevé ; une rue, un belvédère et une mission portent son nom. Une tour de 34 m dont le pied est à 36 m, à sa place : aveugle de loin, avec un toit à elle. */
+  var TT_PHARE = 3, PHARE = { x: 10172, z: -2318, sol: 36, haut: 34, rayon: 3.2 };
+  function ajouterPhare(H, ox, oz, SEC) {
+    var X = [], Z = [], i, a, x = PHARE.x - ox, z = PHARE.z - oz; if (x < 8 || z < 8 || x > SEC - 8 || z > SEC - 8) return;
+    function plus(c, l) { var t = new H[c].constructor(H[c].length + l.length); t.set(H[c]); t.set(l, H[c].length); H[c] = t; }
+    for (i = 0; i < 8; i++) { a = (i + 0.5) * Math.PI / 4; X.push(Math.round((x + Math.cos(a) * PHARE.rayon) * 32)); Z.push(Math.round((z + Math.sin(a) * PHARE.rayon) * 32)); }
+    plus('ns', [8]); plus('bx', [X[0]]); plus('bz', [Z[0]]); for (i = 1; i < 8; i++) { plus('dx', [X[i] - X[i - 1]]); plus('dz', [Z[i] - Z[i - 1]]); }
+    plus('bp', [(PHARE.sol + 20) * 20]); plus('bh', [PHARE.haut * 10]); plus('cf', [61308]); plus('ct', [19340]); plus('st', [6]); plus('tt', [TT_PHARE]); plus('rz', [4]); plus('gr', [9]);
+  }
+  /* rend une fonction : de combien une saillie du mur a → b, de normale n, de pied y et de sommet cime, peut s’avancer sans passer au-dessus d’un bitume (e), et jusqu’à quelle altitude il faut s’y tenir (y) */
+  function degagement(r, X0, Z0) {
+    var L = { e: 9, y: -1e9 }, k = { t: -1, i: 0 }, s = r.nouveau();
+    return function (xa, za, xb, zb, nx, nz, y, cime) {
+      var l = Math.sqrt((xb - xa) * (xb - xa) + (zb - za) * (zb - za)), n = Math.max(1, Math.ceil(l / 1.5)), i, j, e, x, z, h, vu; L.e = 9; L.y = -1e9; if (!(cime > y)) cime = y;
+      for (i = 0; i <= n; i++) {
+        x = xa + (xb - xa) * i / n + X0; z = za + (zb - za) * i / n + Z0;
+        /* la rue passe parfois bien plus haut que le pied de la maison : on la cherche depuis la cime, puis au-dessous, aussi loin du mur que va la plus grande saillie */
+        for (h = cime, j = 0; j < 3 && h > y - 2; j++, h = vu - 3) {
+          for (e = 1.8, vu = 1e9; e > 0; e -= 0.9) { k.t = -1; r.sol(x + nx * e, z + nz * e, h + 0.8, s, k); vu = Math.min(vu, s.y); if (s.type === 'chaussee' && !s.tunnel) break; }
+          if (e < 0.1) continue; vu = s.y;
+          for (e = 0; e < 1.8; e += 0.15) { k.t = -1; r.sol(x + nx * e, z + nz * e, vu + 0.8, s, k); if (s.type === 'chaussee' && !s.tunnel) { L.e = Math.min(L.e, Math.max(0, e - 0.15)); L.y = Math.max(L.y, s.y + 3.75); break; } }
+        }
+      }
+      return L;
+    };
+  }
+  /*
+   * Le relevé plante tout panneau à quarante-cinq centimètres du bitume, quoi qu’il y ait là. Quand sa plaque mord sur une chaussée ou
+   * s’enfonce dans un mur, on le range : au large du bitume s’il suffit, sinon un peu plus loin sur le même bord, là où il tient et se lit.
+   * GLISSE : de combien chaque sorte peut avancer ou reculer (m) ; un chevron sans place disparaît, ses voisins suffisent au virage.
+   * Les autres, au ras d’un mur sans nulle part où aller, passent en potence au-dessus du gabarit : sorte + 32 si le mur est à leur gauche, + 64 à leur droite.
+   */
+  var GLISSE = [40, 40, 40, 30, 30, 30, 12, 12, 70, 70, 20, 30, 20, 40, 20, 3];
+  function rangerPanneaux(H, r, ox, oz) {
+    var s = r.nouveau(), s2 = r.nouveau(), k = { t: -1, i: 0 }, j, i, p, dm, x, z, y, cote, t, u, e, w, a, b, haut, long, u2, d2, dy, cap, l;
+    function libre(x2, z2, y2, c, m) { for (var q = -1; q < 2; q++) { k.t = -1; r.sol(x2 + Math.cos(c) * m * q, z2 + Math.sin(c) * m * q, y2 + 0.6, s2, k); if (s2.type === 'chaussee' && Math.abs(s2.y - y2) < 1.6) return false; } return true; }
+    function bord(d) { var g = d > 0; w = g ? s.ld : s.lg; a = g ? s.ad : s.ag; b = g ? s.bd : s.bg; haut = b === 7 || b === 8 || b === 9 || b === 11; }
+    for (j = 0; j < H.ox.length; j++) {
+      if (H.ot[j] !== O_PANNEAU) continue; p = H.op[j]; dm = p === 8 || p === 9 ? 0.87 : p === 6 ? 0.42 : p > 2 && p < 12 ? 0.49 : 0.38;
+      x = ox + H.ox[j] / 32; z = oz + H.oz[j] / 32; y = H.oy[j] * 0.05 - 20; cap = H.oc[j] * Math.PI / 128; k.t = -1;
+      if (!r.proche(x, z, y + 1, s, k) || Math.abs(s.y - y) > 1.5) continue;
+      bord(s.d); e = Math.abs(s.d) - w; if ((e < 0 || e - dm > -0.03) && libre(x, z, y, cap, dm) && !(haut && e < a + 0.8 && e + dm > a + 0.06)) continue;
+      cote = s.d > 0 ? 1 : -1; t = s.t; u = s.u; dy = y - s.y - s.d * s.devers; cap = H.oc[j] - s.cap * 128 / 180; long = (r.reseau.nb[t] - 1) * r.brut.pas[t]; l = GLISSE[p];
+      for (i = 0, u2 = 0; i <= l; i++) {
+        u2 = u + (i & 1 ? (i + 1) / 2 : -i / 2) * (l > 12 ? 2 : 1); if (u2 < 2 || u2 > long - 2) continue; r.lire(t, u2, s); bord(cote); if ((s.dr & TUNNEL) || a < (haut ? 2 * dm + 0.1 : dm > 0.6 && b > 2 ? 1.55 : 0.25)) continue;
+        d2 = cote * (w + dm + 0.06); e = Math.sqrt(s.tx * s.tx + s.tz * s.tz) || 1; x = s.x - s.tz / e * d2; z = s.z + s.tx / e * d2; y = s.y + d2 * s.devers + dy;
+        if (x < ox || z < oz || x > ox + 2047.9 || z > oz + 2047.9 || !libre(x, z, y, (cap + s.cap * 128 / 180) * Math.PI / 128, dm)) continue;
+        for (b = 0; b < H.ox.length; b++) if (b !== j && Math.pow(H.ox[b] / 32 + ox - x, 2) + Math.pow(H.oz[b] / 32 + oz - z, 2) < 1.4) break; if (b < H.ox.length) continue;
+        break;
+      }
+      if (i <= l) { H.ox[j] = Math.round((x - ox) * 32); H.oz[j] = Math.round((z - oz) * 32); H.oy[j] = Math.round((y + 20) / 0.05); H.oc[j] = Math.round(cap + s.cap * 128 / 180) & 255; }
+      else if (p === 15 || r.lire(t, u, s).dr & TUNNEL) H.oy[j] = 0;
+      else {
+        r.lire(t, u, s); bord(cote); e = Math.sqrt(s.tx * s.tx + s.tz * s.tz) || 1; d2 = cote * (haut ? w + a - dm - 0.03 : w + dm + 0.04); H.ox[j] = Math.round((s.x - s.tz / e * d2 - ox) * 32); H.oz[j] = Math.round((s.z + s.tx / e * d2 - oz) * 32);
+        if (haut) { cap = H.oc[j] * Math.PI / 128; H.op[j] = p + (cote * (s.tz * Math.cos(cap) - s.tx * Math.sin(cap)) > 0 ? 32 : 64); H.oy[j] = Math.round((s.y + d2 * s.devers + 22.25) / 0.05); }
+      }
+    }
+  }
+  /* scooters, tables, bancs et lanternes : ce qui dépasse sur le bitume recule, ce qui entre dans le mur ou la façade avance, au plus près et de deux mètres au plus ; sans la place de se
+     tenir de travers, un scooter ou une table fait un quart de tour ; s’il n’y en a pas davantage, il s’efface. Emprise dans leur repère : [gauche, droite, derrière, devant] */
+  var EMPRISES = { 0: [-0.27, 0.27, 0, 0.78], 3: [-0.9, 0.9, -0.3, 0.3], 12: [-1, 2, -1.8, 0.9], 17: [-0.34, 0.34, -0.9, 0.9] };
+  function ecarterMobilier(H, r, ox, oz) {
+    var s = r.nouveau(), s2 = r.nouveau(), k = { t: -1, i: 0 }, pres = [], j, i, g, x, z, y, c, e, nx, nz, quarts, q, libre;
+    function gene(px, pz) {                                       // ce point : au-dessus du bitume, ou dans ce qui borde la rue (mur, rocher, façade)
+      k.t = -1; r.sol(px, pz, y + 0.6, s2, k); if (s2.type === 'chaussee' && Math.abs(s2.y - y) < 1.6) return true;
+      if (H.ot[j] === O_LAMPE || !r.proche(px, pz, y + 0.5, s2) || Math.abs(s2.y - y) > 1.6) return false;
+      var b = s2.d > 0 ? s2.bd : s2.bg, m = Math.abs(s2.d) - (s2.d > 0 ? s2.ld + s2.ad : s2.lg + s2.ag); return b > 6 && b < 10 && m > 0.02 && m < 1.9;
+    }
+    function heurte(px, pz) {                                     // … ou dans l’emprise d’un voisin
+      for (var a = 0, b, h, co, si, dx, dz, u, v; a < pres.length; a++) {
+        b = pres[a]; h = EMPRISES[H.ot[b]] || EMPRISES[0]; co = Math.cos(H.oc[b] * Math.PI / 128); si = Math.sin(H.oc[b] * Math.PI / 128); dx = px - ox - H.ox[b] / 32; dz = pz - oz - H.oz[b] / 32;
+        u = -dx * co - dz * si; v = dx * si - dz * co; if (u > h[0] && u < h[1] && v > h[2] && v < h[3]) return true;
+      }
+      return false;
+    }
+    function pris(x2, z2) {
+      for (var a = 0, u, v, px, pz; a < 9; a++) {
+        u = g[0] + (g[1] - g[0]) * (a % 3) / 2; v = g[2] + (g[3] - g[2]) * Math.floor(a / 3) / 2; px = x2 - Math.cos(c) * u + Math.sin(c) * v; pz = z2 - Math.sin(c) * u - Math.cos(c) * v;
+        if (gene(px, pz) || heurte(px, pz)) return true;
+      }
+      return false;
+    }
+    for (j = 0; j < H.ox.length; j++) {
+      g = EMPRISES[H.ot[j]]; if (!g || (H.ot[j] === O_LAMPE && H.op[j] !== 1)) continue; pres.length = 0;
+      x = ox + H.ox[j] / 32; z = oz + H.oz[j] / 32; y = H.oy[j] * 0.05 - 20; c = H.oc[j] * Math.PI / 128; k.t = -1; if (!r.proche(x, z, y + 1, s, k) || !pris(x, z)) continue;
+      e = (Math.sqrt(s.tx * s.tx + s.tz * s.tz) || 1) * (s.d > 0 ? 1 : -1); nx = -s.tz / e; nz = s.tx / e; quarts = H.ot[j] === O_LAMPE || H.ot[j] === 3 ? 1 : 3;
+      for (i = 0; i < H.ox.length; i++) if (i !== j && H.oy[i] && Math.abs(H.ox[i] - H.ox[j]) < 192 && Math.abs(H.oz[i] - H.oz[j]) < 192) pres.push(i);
+      for (q = 0, libre = false; q < quarts && !libre; q++) {
+        c = (H.oc[j] + (q === 1 ? 64 : q ? -64 : 0)) * Math.PI / 128;
+        for (i = 0; i < 27 && !libre; i++) { e = (i & 1 ? 1 : -1) * ((i + 1) >> 1) * 0.15; libre = !pris(x + nx * e, z + nz * e); }
+      }
+      if (libre) { H.ox[j] = Math.round((x + nx * e - ox) * 32); H.oz[j] = Math.round((z + nz * e - oz) * 32); H.oc[j] = Math.round(c * 128 / Math.PI) & 255; } else H.oy[j] = 0;
+    }
+  }
+  /* tunnels : rien dedans, rien devant les bouches. Calculé une fois par réseau, dans le repère de la zone */
+  function sousTerre(r) {
+    if (r._sousTerre) return r._sousTerre;
+    var R = r.reseau, B0 = r.brut, X0 = r.index.zone.x0, Z0 = r.index.zone.z0, souter = {}, BO = [], s1 = r.nouveau(), ecart = { x: 0, z: 0 };
+    (function () {
+      var t, a, p, w, q, l = PAY.bouches(r), x, z, tx, tz;
+      for (t = 0; t < R.nb.length; t++) for (p = B0.debut[t]; p < B0.debut[t + 1]; p++) if (R.dr[p] & TUNNEL) { r.lire(t, (p - B0.debut[t]) * B0.pas[t], s1); w = Math.max(s1.lg + s1.ag, s1.ld + s1.ad) + 0.9; x = B0.x[p] - X0; z = B0.z[p] - Z0; q = Math.floor(x / 64) + '_' + Math.floor(z / 64); (souter[q] = souter[q] || []).push(x, z, B0.y[p], w); }
+      for (a = 0; a < l.length; a++) { p = l[a].i; q = p - B0.debut[l[a].t]; r.lire(l[a].t, q * B0.pas[l[a].t], s1); tx = s1.tx * l[a].s; tz = s1.tz * l[a].s; w = Math.sqrt(tx * tx + tz * tz) || 1; BO.push(B0.x[p] - X0, B0.z[p] - Z0, B0.y[p], tx / w, tz / w, Math.max(s1.lg + s1.ag, s1.ld + s1.ad) + 1.5); }
+    })();
+    /* dans l’emprise d’une bouche, et jusqu’à « long » mètres devant (26 d’ordinaire) ? */
+    function devantBouche(x, z, y, ray, long) { var j, dx, dz, a, c; for (j = 0; j < BO.length; j += 6) { dx = x - BO[j]; dz = z - BO[j + 1]; if (dx * dx + dz * dz > 1600) continue; a = dx * BO[j + 3] + dz * BO[j + 4]; c = Math.abs(dx * BO[j + 4] - dz * BO[j + 3]); if (a > -7 - ray && a < (long || 26) && c < BO[j + 5] + ray && y < BO[j + 2] + 9) return true; } return false; }
+    /* une maison ne gêne une bouche que là où se dresse son mur ; plus loin, seulement si elle est sur la route */
+    function murDevant(x, z, y) { return devantBouche(x, z, y, 0, 1.5) || (devantBouche(x, z, y, 0) && !!r.proche(x + X0, z + Z0, y + 1, s1) && !(s1.dr & TUNNEL) && Math.abs(s1.d) < (s1.d > 0 ? s1.ld + s1.ad : s1.lg + s1.ag) - 0.3); }
+    function plancherDe(X, Z, cx, cz, ray, pied) {               // altitude au-dessous de laquelle ce bâtiment entrerait dans un tunnel
+      var a, c, l, j, h = -1e9, d; for (c = Math.floor((cz - ray - 8) / 64); c <= Math.floor((cz + ray + 8) / 64); c++) for (a = Math.floor((cx - ray - 8) / 64); a <= Math.floor((cx + ray + 8) / 64); a++) { l = souter[a + '_' + c]; if (l) for (j = 0; j < l.length; j += 4) { if (pied > l[j + 2] + 6.6) continue; d = pres(X, Z, l[j], l[j + 1]); if (d < l[j + 3] && l[j + 2] + 6.6 > h) h = l[j + 2] + 6.6; } } return h;
+    }
+    /* un mur mord dans un tunnel sans que la maison soit dessus : on la pousse de côté (quatre mètres au plus) */
+    function pousser(c, cx, cz, ray, pied) {
+      var fois, a, e, l, j, q, n = c.X.length, d, t, dx, dz, m, px, pz, pi, vx, vz; ecart.x = ecart.z = 0;
+      for (fois = 0; fois < 4; fois++) {
+        pi = 0.02; vx = vz = 0;
+        for (e = Math.floor((cz - ray - 12) / 64); e <= Math.floor((cz + ray + 12) / 64); e++) for (a = Math.floor((cx - ray - 12) / 64); a <= Math.floor((cx + ray + 12) / 64); a++) {
+          l = souter[a + '_' + e]; if (l) for (j = 0; j < l.length; j += 4) {
+            if (pied > l[j + 2] + 6.6) continue; if (dedans(c.X, c.Z, l[j], l[j + 1])) return false;
+            for (q = 0, t = n - 1, m = 1e9; q < n; t = q++) { dx = c.X[q] - c.X[t]; dz = c.Z[q] - c.Z[t]; d = borne(((l[j] - c.X[t]) * dx + (l[j + 1] - c.Z[t]) * dz) / (dx * dx + dz * dz || 1), 0, 1); dx = c.X[t] + dx * d - l[j]; dz = c.Z[t] + dz * d - l[j + 1]; d = dx * dx + dz * dz; if (d < m) { m = d; px = dx; pz = dz; } }
+            m = Math.sqrt(m) || 0.01; if (l[j + 3] - m > pi) { pi = l[j + 3] - m; vx = px / m; vz = pz / m; }
+          }
+        }
+        if (pi <= 0.02) return fois > 0;
+        pi += 0.05; ecart.x += vx * pi; ecart.z += vz * pi; if (ecart.x * ecart.x + ecart.z * ecart.z > 16) return false;
+        for (q = 0; q < n; q++) { c.X[q] += vx * pi; c.Z[q] += vz * pi; }
+      }
+      return false;
+    }
+    function pres(X, Z, x, z) { if (dedans(X, Z, x, z)) return 0; var j, q, n = X.length, m = 1e9, dx, dz, t; for (j = 0, q = n - 1; j < n; q = j++) { dx = X[j] - X[q]; dz = Z[j] - Z[q]; t = borne(((x - X[q]) * dx + (z - Z[q]) * dz) / (dx * dx + dz * dz || 1), 0, 1); dx = X[q] + dx * t - x; dz = Z[q] + dz * t - z; m = Math.min(m, dx * dx + dz * dz); } return Math.sqrt(m); }
+    /* une galerie passe-t-elle dans la case de ce point, ou dans une case voisine ? */
+    function proche(x, z, ray) { for (var c = Math.floor((z - ray) / 64); c <= Math.floor((z + ray) / 64); c++) for (var a = Math.floor((x - ray) / 64); a <= Math.floor((x + ray) / 64); a++) if (souter[a + '_' + c]) return true; return false; }
+    return r._sousTerre = { ecart: ecart, proche: proche, devantBouche: devantBouche, murDevant: murDevant, plancherDe: plancherDe, pousser: pousser };
+  }
+  /* Une maison qui mord à peine dans une galerie est poussée de côté. Celle qu’une galerie traverse, ou qui boucherait une entrée de tunnel, n’est pas dessinée :
+     sa hauteur devient nulle, tout en bas, pour que l’on ne heurte pas non plus son mur */
+  function rangerMaisons(H, r, ox, oz) {
+    var U = sousTerre(r), n = H.ns.length, i, j, k, o = 0, d0, x, z, x0, x1, z0, z1, c, d, ray, pied, haut, h, cache;
+    ox -= r.index.zone.x0; oz -= r.index.zone.z0;
+    for (i = 0; i < n; i++) {
+      d0 = o; x = x0 = x1 = H.bx[i]; z = z0 = z1 = H.bz[i];
+      for (j = 1; j < H.ns[i]; j++, o++) { x += H.dx[o]; z += H.dz[o]; if (x < x0) x0 = x; else if (x > x1) x1 = x; if (z < z0) z0 = z; else if (z > z1) z1 = z; }
+      ray = Math.sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 64; if (!U.proche(ox + (x0 + x1) / 64, oz + (z0 + z1) / 64, ray + 40)) continue;
+      x = ox + H.bx[i] / 32; z = oz + H.bz[i] / 32; c = { X: [x], Z: [z] }; for (j = d0; j < o; j++) { x += H.dx[j] / 32; z += H.dz[j] / 32; c.X.push(x); c.Z.push(z); }
+      x = ox + (x0 + x1) / 64; z = oz + (z0 + z1) / 64; pied = H.bp[i] * 0.05 - 20; haut = H.bh[i] * 0.1;
+      d = { X: c.X.slice(), Z: c.Z.slice() };
+      if (U.pousser(d, x, z, ray, pied)) { c = d; H.bx[i] = Math.max(0, Math.min(65535, H.bx[i] + Math.round(U.ecart.x * 32))); H.bz[i] = Math.max(0, Math.min(65535, H.bz[i] + Math.round(U.ecart.z * 32))); x += U.ecart.x; z += U.ecart.z; }
+      h = U.plancherDe(c.X, c.Z, x, z, ray, pied); cache = h > pied && pied + haut - h < 2.2; if (h > pied) pied = h;
+      for (j = 0; j < c.X.length && !cache; j++) { k = (j + 1) % c.X.length; cache = U.murDevant(c.X[j], c.Z[j], pied) || U.murDevant((c.X[j] + c.X[k]) / 2, (c.Z[j] + c.Z[k]) / 2, pied); }
+      if (cache) H.bp[i] = H.bh[i] = 0;
+    }
+  }
+  /* la dalle où se joue une mission (aire : x, z, cap, long, large) : la maison qui y mord s’efface de même */
+  function degagerAire(H, ox, oz, L) {
+    var fx = Math.sin(L.cap * Math.PI / 180), fz = -Math.cos(L.cap * Math.PI / 180), i, j, o = 0, x, z, u, w, u0, u1, w0, w1;
+    for (i = 0; i < H.ns.length; i++) {
+      x = ox + H.bx[i] / 32 - L.x; z = oz + H.bz[i] / 32 - L.z; u0 = u1 = x * fx + z * fz; w0 = w1 = z * fx - x * fz;
+      for (j = 1; j < H.ns[i]; j++, o++) { x += H.dx[o] / 32; z += H.dz[o] / 32; u = x * fx + z * fz; w = z * fx - x * fz; if (u < u0) u0 = u; else if (u > u1) u1 = u; if (w < w0) w0 = w; else if (w > w1) w1 = w; }
+      if (u0 < L.long / 2 && u1 > -L.long / 2 && w0 < L.large / 2 && w1 > -L.large / 2) H.bp[i] = H.bh[i] = 0;
+    }
+  }
+  function completer(cle, H, r, aire) {
+    if (!H || !H.ox || H.completee) return H; H.completee = true;
     var l = rangeeLampes(r)[cle], q = cle.split('_'), idx = r.index, SEC = idx.secteur || 2048, ox = idx.zone.x0 + q[0] * SEC, oz = idx.zone.z0 + q[1] * SEC, A = [], i, j, k, n, a, X, Z, x, z, d, w, ok, N, ex, ez, nx, px = 0, pz = 0, cp = 0, M = H.ox.length, PO = [];
-    if (!l) return H;
+    if (H.ns && H.bh) { raccourcir(H); rangerMaisons(H, r, ox, oz); if (aire) degagerAire(H, ox, oz, aire); ajouterPhare(H, ox, oz, SEC); }
+    rangerPanneaux(H, r, ox, oz); ecarterMobilier(H, r, ox, oz); if (!l) return H;
     /* on ne déplie que les maisons (boîte élargie d’un mètre et demi) et les objets (à vingt mètres) qui touchent une lampe à poser : une grille de 32 m les désigne */
     var G = 32, NG = Math.ceil(SEC / G), pres = new Uint8Array(NG * NG), objets = [], x0, x1, z0, z1, c;
     function case_(v) { return Math.max(0, Math.min(NG - 1, Math.floor(v / G))); }
@@ -1614,13 +1860,19 @@
 
     /* ---------------------------------------------------------------- la réserve et les tables */
     var E = Brouillon(26000), CV = Q.sommets, CI = Q.indices, tasV = Tas(CV), tasI = Tas(CI), tasM = Tas(NMUR), tasC = Tas(NCASE), tasB = Tas(NBAT), tasA = Tas(NARB), tasO = Tas(NOBJ);
-    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: { aP: 'f32', aV: 'i16', aN: 'i8', aC: 'u8', aD: 'u8' } }), geo = garder(new THREE.BufferGeometry());
-    geo.setAttribute('position', res0.attributs.aP); ['aP', 'aV', 'aN', 'aC', 'aD'].forEach(function (n) { geo.setAttribute(n, res0.attributs[n]); }); geo.setIndex(res0.indices); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    var FORME = { aP: 'f32', aV: 'i16', aN: 'i8', aC: 'u8', aD: 'u8' };
+    function geometrie(res) {
+      var g = garder(new THREE.BufferGeometry()), n; g.setAttribute('position', res.attributs.aP); for (n in FORME) g.setAttribute(n, res.attributs[n]);
+      g.setIndex(res.indices); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); return g;
+    }
+    var res0 = mx.reserve({ sommets: CV, indices: CI, attributs: FORME }), geo = geometrie(res0);
+    /* le train change à chaque image : il a sa petite réserve à lui, sinon la puce devrait finir chaque image avant qu’on écrive la suivante */
+    var NVT = 2400, NIT = 6000, resT = mx.reserve({ sommets: NVT, indices: NIT, attributs: FORME, vive: true }), geoT = geometrie(resT);
     var pM = plan(renderer, THREE, { l: 1024, h: NMUR / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NMUR * 16) }), pC = plan(renderer, THREE, { l: 1024, h: NCASE / 1024, interne: gl.R8UI, format: gl.RED_INTEGER, type: gl.UNSIGNED_BYTE, comp: 1, octets: 1, tab: new Uint8Array(NCASE) });
     var pB = plan(renderer, THREE, { l: 768, h: NBAT / 256, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NBAT * 12) }), pA = plan(renderer, THREE, { l: 1024, h: NARB / 512, interne: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT, comp: 4, octets: 16, tab: new Float32Array(NARB * 8) });
     var TB = pB.tab, TA = pA.tab;
     /* bâtiments : bE 0 pas encore lu, 1 prêt, 2 écarté ; v0, i0, i1 : place des volumes, puis des détails */
-    var bE = new Uint8Array(NBAT), bS = new Int16Array(NBAT), bL = new Int32Array(NBAT), bT = new Float32Array(NBAT), bPl = new Float32Array(NBAT), bDX = new Float32Array(NBAT), bDZ = new Float32Array(NBAT).fill(-1e9), bV = new Int32Array(NBAT).fill(-1), bNv = new Int32Array(NBAT), bI = new Int32Array(NBAT), bN1 = new Int32Array(NBAT), bNi = new Int32Array(NBAT), bM = new Int32Array(NBAT), bNm = new Int32Array(NBAT), bK = new Int32Array(NBAT), bNk = new Int32Array(NBAT), dV = new Int32Array(NBAT).fill(-1), dNv = new Int32Array(NBAT), dI = new Int32Array(NBAT), dNi = new Int32Array(NBAT), prog = {};
+    var bE = new Uint8Array(NBAT), bS = new Int16Array(NBAT), bL = new Int32Array(NBAT), bT = new Float32Array(NBAT), bPl = new Float32Array(NBAT).fill(-1e9), bV = new Int32Array(NBAT).fill(-1), bNv = new Int32Array(NBAT), bI = new Int32Array(NBAT), bN1 = new Int32Array(NBAT), bNi = new Int32Array(NBAT), bM = new Int32Array(NBAT), bNm = new Int32Array(NBAT), bK = new Int32Array(NBAT), bNk = new Int32Array(NBAT), dV = new Int32Array(NBAT).fill(-1), dNv = new Int32Array(NBAT), dI = new Int32Array(NBAT), dNi = new Int32Array(NBAT), prog = {};
     var batis = new Int32Array(4096), nBatis = 0, bAv = new Uint8Array(NBAT);      // bAv : 0 pas de balcon, 1 bâti sans ses balcons, 2 avec
     /* arbres bâtis en volume : quelques places */
     var AMAX = 80, sId = new Int32Array(AMAX).fill(-1), sV = new Int32Array(AMAX), sNv = new Int32Array(AMAX), sI = new Int32Array(AMAX), sNi = new Int32Array(AMAX), aS = new Int8Array(NARB).fill(-1);
@@ -1628,12 +1880,12 @@
     var oV = new Int32Array(NOBJ).fill(-1), oNv = new Int32Array(NOBJ), oI = new Int32Array(NOBJ), oNi = new Int32Array(NOBJ), oX = new Float32Array(NOBJ), oY = new Float32Array(NOBJ), oZ = new Float32Array(NOBJ), oC = new Float32Array(NOBJ), oT = new Uint8Array(NOBJ), oP = new Uint8Array(NOBJ), oE = new Uint8Array(NOBJ), oNom = new Uint8Array(NOBJ), oFeu = new Uint8Array(NOBJ), oVx = new Float32Array(NOBJ), oVz = new Float32Array(NOBJ), oB = new Float32Array(NOBJ);
     var S = [], secs = {}, pleine = false, serre = 1;
 
-    function ecrireReserve(E2, v, i0) {
-      var n = E2.n; res0.ecrire('aP', v, E2.P, n); res0.ecrire('aV', v, E2.V, n); res0.ecrire('aN', v, E2.N, n); res0.ecrire('aC', v, E2.C, n); res0.ecrire('aD', v, E2.D, n);
-      if (i0 >= 0) res0.indicer(i0, E2.I, E2.ni, v);
+    function ecrireReserve(res, E2, v, i0) {
+      var n = E2.n; res.ecrire('aP', v, E2.P, n); res.ecrire('aV', v, E2.V, n); res.ecrire('aN', v, E2.N, n); res.ecrire('aC', v, E2.C, n); res.ecrire('aD', v, E2.D, n);
+      if (i0 >= 0) res.indicer(i0, E2.I, E2.ni, v);
     }
     var posV = -1, posI = -1;
-    function ranger(E2) { posV = tasV.prendre(E2.n); posI = posV < 0 ? -1 : tasI.prendre(E2.ni); if (posI < 0) { if (posV >= 0) tasV.rendre(posV, E2.n); pleine = true; return false; } ecrireReserve(E2, posV, posI); return true; }
+    function ranger(E2) { posV = tasV.prendre(E2.n); posI = posV < 0 ? -1 : tasI.prendre(E2.ni); if (posI < 0) { if (posV >= 0) tasV.rendre(posV, E2.n); pleine = true; return false; } ecrireReserve(res0, E2, posV, posI); return true; }
 
     /* ---------------------------------------------------------------- lampadaires (repère de la zone) */
     var LA = new Float32Array(NOBJ * 4), nLA = 0;                    // x, y, z, force
@@ -1651,38 +1903,7 @@
       E2.nL = n;
     }
 
-    /* ---------------------------------------------------------------- tunnels : rien dedans, rien devant les bouches */
-    var souter = {}, BO = [], s1 = r.nouveau();
-    (function () {
-      var t, a, p, w, q, l = PAY.bouches(r), x, z, tx, tz;
-      for (t = 0; t < R.nb.length; t++) for (p = B0.debut[t]; p < B0.debut[t + 1]; p++) if (R.dr[p] & TUNNEL) { r.lire(t, (p - B0.debut[t]) * B0.pas[t], s1); w = Math.max(s1.lg + s1.ag, s1.ld + s1.ad) + 0.9; x = B0.x[p] - X0; z = B0.z[p] - Z0; q = Math.floor(x / 64) + '_' + Math.floor(z / 64); (souter[q] = souter[q] || []).push(x, z, B0.y[p], w); }
-      for (a = 0; a < l.length; a++) { p = l[a].i; q = p - B0.debut[l[a].t]; r.lire(l[a].t, q * B0.pas[l[a].t], s1); tx = s1.tx * l[a].s; tz = s1.tz * l[a].s; w = Math.sqrt(tx * tx + tz * tz) || 1; BO.push(B0.x[p] - X0, B0.z[p] - Z0, B0.y[p], tx / w, tz / w, Math.max(s1.lg + s1.ag, s1.ld + s1.ad) + 1.5); }
-    })();
-    /* 0 libre ; 1 dans l’emprise d’une bouche ou d’un tunnel peu profond */
-    function devantBouche(x, z, y, ray) { var j, dx, dz, a, c; for (j = 0; j < BO.length; j += 6) { dx = x - BO[j]; dz = z - BO[j + 1]; if (dx * dx + dz * dz > 1600) continue; a = dx * BO[j + 3] + dz * BO[j + 4]; c = Math.abs(dx * BO[j + 4] - dz * BO[j + 3]); if (a > -7 - ray && a < 26 && c < BO[j + 5] + ray && y < BO[j + 2] + 9) return true; } return false; }
-    function plancherDe(X, Z, cx, cz, ray, pied) {               // altitude au-dessous de laquelle ce bâtiment entrerait dans un tunnel
-      var a, c, l, j, h = -1e9, d; for (c = Math.floor((cz - ray - 8) / 64); c <= Math.floor((cz + ray + 8) / 64); c++) for (a = Math.floor((cx - ray - 8) / 64); a <= Math.floor((cx + ray + 8) / 64); a++) { l = souter[a + '_' + c]; if (l) for (j = 0; j < l.length; j += 4) { if (pied > l[j + 2] + 6.6) continue; d = pres(X, Z, l[j], l[j + 1]); if (d < l[j + 3] && l[j + 2] + 6.6 > h) h = l[j + 2] + 6.6; } } return h;
-    }
-    var ecart = { x: 0, z: 0 };
-    /* un mur mord dans un tunnel sans que la maison soit dessus : on la pousse de côté (quatre mètres au plus) */
-    function pousser(c, cx, cz, ray, pied) {
-      var fois, a, e, l, j, q, n = c.X.length, d, t, dx, dz, m, px, pz, pi, vx, vz; ecart.x = ecart.z = 0;
-      for (fois = 0; fois < 4; fois++) {
-        pi = 0.02; vx = vz = 0;
-        for (e = Math.floor((cz - ray - 12) / 64); e <= Math.floor((cz + ray + 12) / 64); e++) for (a = Math.floor((cx - ray - 12) / 64); a <= Math.floor((cx + ray + 12) / 64); a++) {
-          l = souter[a + '_' + e]; if (l) for (j = 0; j < l.length; j += 4) {
-            if (pied > l[j + 2] + 6.6) continue; if (dedans(c.X, c.Z, l[j], l[j + 1])) return false;
-            for (q = 0, t = n - 1, m = 1e9; q < n; t = q++) { dx = c.X[q] - c.X[t]; dz = c.Z[q] - c.Z[t]; d = borne(((l[j] - c.X[t]) * dx + (l[j + 1] - c.Z[t]) * dz) / (dx * dx + dz * dz || 1), 0, 1); dx = c.X[t] + dx * d - l[j]; dz = c.Z[t] + dz * d - l[j + 1]; d = dx * dx + dz * dz; if (d < m) { m = d; px = dx; pz = dz; } }
-            m = Math.sqrt(m) || 0.01; if (l[j + 3] - m > pi) { pi = l[j + 3] - m; vx = px / m; vz = pz / m; }
-          }
-        }
-        if (pi <= 0.02) return fois > 0;
-        pi += 0.05; ecart.x += vx * pi; ecart.z += vz * pi; if (ecart.x * ecart.x + ecart.z * ecart.z > 16) return false;
-        for (q = 0; q < n; q++) { c.X[q] += vx * pi; c.Z[q] += vz * pi; }
-      }
-      return false;
-    }
-    function pres(X, Z, x, z) { if (dedans(X, Z, x, z)) return 0; var j, q, n = X.length, m = 1e9, dx, dz, t; for (j = 0, q = n - 1; j < n; q = j++) { dx = X[j] - X[q]; dz = Z[j] - Z[q]; t = borne(((x - X[q]) * dx + (z - Z[q]) * dz) / (dx * dx + dz * dz || 1), 0, 1); dx = X[q] + dx * t - x; dz = Z[q] + dz * t - z; m = Math.min(m, dx * dx + dz * dz); } return Math.sqrt(m); }
+    var sous = sousTerre(r), s1 = r.nouveau();
 
     /* ---------------------------------------------------------------- secteurs : classés par carré de 128 m, le plus gros d’abord */
     function classer(n, X, Z, note) {
@@ -1699,11 +1920,11 @@
       s.cb = classer(n, H.bx || [], H.bz || [], function (k2) { return Math.max(H.bh[k2] * 0.1, H.ns[k2] * 0.8) * 100 * (H.st[k2] === 4 ? 0.5 : 1); });
       s.ca = classer(na, H.ax || [], H.az || [], function (k2) { return H.ah[k2] * 0.1 * (0.55 + 0.9 * hache(k2, H.ax[k2], 7)) * 1500; });
       rang = S.indexOf(null); if (rang < 0) { rang = S.length; S.push(s); } else S[rang] = s; secs[cle] = rang; s.rang = rang;
-      for (j = 0; j < n; j++) { id = s.b0 + j; bE[id] = 0; bDX[id] = bDZ[id] = 0; bS[id] = rang; bL[id] = s.cb.l[j]; bV[id] = dV[id] = -1; }
+      for (j = 0; j < n; j++) { id = s.b0 + j; bE[id] = 0; bS[id] = rang; bL[id] = s.cb.l[j]; bV[id] = dV[id] = -1; }
       for (j = 0; j < no; j++) {
         id = s.o0 + j; oX[id] = s.ox + H.ox[j] / 32; oZ[id] = s.oz + H.oz[j] / 32; oY[id] = H.oy[j] * 0.05 - 20; oC[id] = H.oc[j] * Math.PI / 128; oT[id] = H.ot[j]; oP[id] = H.op[j]; oV[id] = -1; oB[id] = 0; oFeu[id] = 0; oNom[id] = 0;
         oE[id] = H.ot[j] === O_ILOT && H.op[j] <= 26 ? 2 : 1;
-        if (H.ot[j] === O_PANNEAU && (H.op[j] === 8 || H.op[j] === 9) && H.meta.villages && H.meta.villages[j]) oNom[id] = 1 + villages.indexOf(H.meta.villages[j]);
+        if (H.ot[j] === O_PANNEAU && ((H.op[j] & 31) === 8 || (H.op[j] & 31) === 9) && H.meta.villages && H.meta.villages[j]) oNom[id] = 1 + villages.indexOf(H.meta.villages[j]);
         if (H.ot[j] === O_BARRIERE || H.ot[j] < 22) { if (r.renverse && r.renverse(cle + ':' + j)) oB[id] = 1.5; }
       }
       lireLampes(); choixT = 1e9; reste = true;
@@ -1717,14 +1938,12 @@
       S[k2] = null; delete secs[cle]; lireLampes(); choixT = 1e9;
     };
     /* contour, dans le repère de la zone */
-    function contour(id) { var s = S[bS[id]], j = bL[id], a = s.deb[j], n = s.H.ns[j], X = new Array(n), Z = new Array(n), q; X[0] = s.ox + s.H.bx[j] / 32 + bDX[id]; Z[0] = s.oz + s.H.bz[j] / 32 + bDZ[id]; for (q = 1; q < n; q++) { X[q] = X[q - 1] + s.H.dx[a + q - 1] / 32; Z[q] = Z[q - 1] + s.H.dz[a + q - 1] / 32; } return { X: X, Z: Z }; }
+    function contour(id) { var s = S[bS[id]], j = bL[id], a = s.deb[j], n = s.H.ns[j], X = new Array(n), Z = new Array(n), q; X[0] = s.ox + s.H.bx[j] / 32 ; Z[0] = s.oz + s.H.bz[j] / 32; for (q = 1; q < n; q++) { X[q] = X[q - 1] + s.H.dx[a + q - 1] / 32; Z[q] = Z[q - 1] + s.H.dz[a + q - 1] / 32; } return { X: X, Z: Z }; }
     function lireBatiment(s, j) {
       var id = s.b0 + j, q = bL[id], H = s.H, c = contour(id), m = simplifier(c.X, c.Z, 0.2), g = boiteOrientee(m.x, m.z), a = Math.abs(aire(m.x, m.z)), k2, pied = H.bp[q] * 0.05 - 20, haut = H.bh[q] * 0.1, o2 = id * 12, ray = 0, f, h, ce;
       for (f = 0; f < c.X.length; f++) ray = Math.max(ray, Math.sqrt((c.X[f] - g.x) * (c.X[f] - g.x) + (c.Z[f] - g.z) * (c.Z[f] - g.z)));
       bE[id] = 1; bPl[id] = -1e9;
-      if (pousser(c, g.x, g.z, ray, pied)) { bDX[id] = ecart.x; bDZ[id] = ecart.z; g.x += ecart.x; g.z += ecart.z; } else if (ecart.x || ecart.z) c = contour(id);
-      h = plancherDe(c.X, c.Z, g.x, g.z, ray, pied); if (h > pied) { if (pied + haut - h < 2.2) { bE[id] = 2; } else { bPl[id] = h; haut -= h - pied; pied = h; } }
-      if (bE[id] === 1) for (f = 0; f < c.X.length; f++) { k2 = (f + 1) % c.X.length; if (devantBouche(c.X[f], c.Z[f], pied, 0) || devantBouche((c.X[f] + c.X[k2]) / 2, (c.Z[f] + c.Z[k2]) / 2, pied, 0)) { bE[id] = 2; break; } }
+      if (!haut) bE[id] = 2; else { h = sous.plancherDe(c.X, c.Z, g.x, g.z, ray, pied); if (h > pied) { bPl[id] = h; haut -= h - pied; pied = h; } }
       k2 = Math.pow(borne(a / Math.max(1, 4 * g.a * g.b), 0.2, 1), 0.4); bT[id] = Math.max(ray, haut);
       if (bE[id] === 2) { TB.fill(0, o2, o2 + 12); pB.sale(o2, o2 + 12); return; }
       f = rvb565(H.cf[q]); h = rvb565(H.ct[q]);
@@ -1743,6 +1962,9 @@
       cx = x + X0 - L.x; cz = z + Z0 - L.z; u = Math.sin(L.cap * Math.PI / 180); w = -Math.cos(L.cap * Math.PI / 180);
       return Math.abs(cx * u + cz * w) < L.long / 2 + m && Math.abs(cz * u - cx * w) < L.large / 2 + m;
     }
+    /* le tronc à moins de soixante centimètres de l’embouchure d’un carrefour */
+    var sB = r.nouveau();
+    function auBord(x, z, y) { for (var a = 0; a < 6; a++) { kL.t = -1; r.sol(x + X0 + Math.cos(a * 1.0472) * 0.6, z + Z0 + Math.sin(a * 1.0472) * 0.6, y, sB, kL); if (sB.type === 'chaussee' && !sB.tunnel) return true; } return false; }
     function lireArbre(s, j) {
       var id = s.a0 + j, q = s.ca.l[j], H = s.H, x = s.ox + H.ax[q] / 32, z = s.oz + H.az[q] / 32, y = sol(x, z), h = H.ah[q] * 0.1, es = H.ae[q], o2 = id * 8, garde = true, d, ce, hz;
       if (es > 10) es = 10; d = PLAFOND[es]; if (h > d) h = d + (h - d) * 0.4;
@@ -1751,10 +1973,11 @@
       if (r.proche(x + X0, z + Z0, y + 0.5, s1)) {
         d = Math.abs(s1.d) - (s1.d > 0 ? s1.ld : s1.lg);
         if (s1.dr & TUNNEL) { if (d < 3.5 && y < s1.y + 6.8) garde = false; }
-        else if (d < 0.35 && Math.abs(y - s1.y) < 5) garde = false; else if (BASSES[es] && d < 1.0 && Math.abs(y - s1.y) < 3) garde = false;
+        else if (d < 0.35 && Math.abs(y - s1.y) < 5) garde = false; else if (d < 9 && Math.abs(y - s1.y) < 3 && auBord(x, z, y + 3)) garde = false; else if (BASSES[es] && d < 1.0 && Math.abs(y - s1.y) < 3) garde = false;
         else { ce = s1.d > 0 ? s1.bd : s1.bg; if ((ce === 7 || ce === 8) && d > 0 && d < 2.6 + (s1.d > 0 ? s1.ad : s1.ag)) garde = false; }
       }
-      if (garde && (devantBouche(x, z, y, BASSES[es] ? 0.6 : 1.6) || surVoie(x, z) || surAire(x, z, BASSES[es] ? 0.8 : 2.5))) garde = false;
+      if (garde) { kL.t = -1; r.sol(x + X0, z + Z0, y + h, s1, kL); if (s1.type === 'chaussee' && !s1.tunnel) { if (s1.y > y + 4.5) h = Math.min(h, s1.y - y - 1.6); else garde = false; } }      // au milieu d’un carrefour, ou sous un pont : pas plus haut que son tablier
+      if (garde && (sous.devantBouche(x, z, y, BASSES[es] ? 0.6 : 1.6) || surVoie(x, z) || surAire(x, z, BASSES[es] ? 0.8 : 2.5))) garde = false;
       if (garde) {                                              // une falaise ne porte que des touffes basses, et quelques pins accrochés
         d = Math.max(Math.abs(sol(x + 1.6, z) - sol(x - 1.6, z)), Math.abs(sol(x, z + 1.6) - sol(x, z - 1.6))) / 3.2;
         if (d > 1.15) { if (es === ALEP || BASSES[es]) { if (hz > (d > 1.8 ? 0.12 : 0.45)) garde = false; else h *= 0.55; } else garde = false; }
@@ -1774,7 +1997,8 @@
       var j; libererD(id); if (bV[id] < 0) return; tasV.rendre(bV[id], bNv[id]); tasI.rendre(bI[id], bNi[id]); if (bNm[id]) tasM.rendre(bM[id], bNm[id]); if (bNk[id]) tasC.rendre(bK[id], bNk[id]); bV[id] = -1; delete prog[id];
       for (j = 0; j < nBatis; j++) if (batis[j] === id) { batis[j] = batis[--nBatis]; break; }
     }
-    var ctx = { sol: sol, route: function (x, z, y) { if (!r.proche(x + X0, z + Z0, y + 1, s1) || s1.dist > 60) return null; return { x: s1.x - X0, z: s1.z - Z0 }; }, voisin: null, plancher: undefined }, vois = [], voisI = [];
+    var kL = { t: -1, i: 0 }, degager = degagement(r, X0, Z0);
+    var ctx = { sol: sol, libre: null, route: function (x, z, y) { if (!r.proche(x + X0, z + Z0, y + 1, s1) || s1.dist > 60) return null; return { x: s1.x - X0, z: s1.z - Z0 }; }, voisin: null, plancher: undefined }, vois = [], voisI = [];
     ctx.voisin = function (x, z) { var j, h = -1e9, t; for (j = 0; j < vois.length; j++) { t = TB[voisI[j] * 12 + 1] + TB[voisI[j] * 12 + 3]; if (t > h && dedans(vois[j].X, vois[j].Z, x, z)) h = t; } return h; };
     function voisinage(id) {
       var x = TB[id * 12], z = TB[id * 12 + 2], ray = TB[id * 12 + 11] + 1, s, c, a, cc, j, k2, d, id2, l = 0, lx, lz; vois.length = voisI.length = 0;
@@ -1789,6 +2013,8 @@
     function batirB(id, avec) {
       var s = S[bS[id]], q = bL[id], H = s.H, c = contour(id), B, m, j, t = 0, ni1, z0, o2;
       voisinage(id); ctx.plancher = bPl[id] > -1e8 ? bPl[id] : undefined;
+      o2 = id * 12; ctx.libre = null;                             // loin de toute route, rien à dégager
+      for (z0 = H.bp[q] * 0.05 - 18; !ctx.libre && z0 < H.bp[q] * 0.05 - 15 + H.bh[q] * 0.1; z0 += 5) { kL.t = -1; if (r.proche(TB[o2] + X0, TB[o2 + 2] + Z0, z0, s1, kL) && s1.dist - Math.max(s1.ld, s1.lg) < TB[o2 + 11] + 12) ctx.libre = degager; }
       B = programme({ X: c.X, Z: c.Z, pied: H.bp[q] * 0.05 - 20, haut: H.bh[q] * 0.1, st: H.st[q], tt: H.tt[q], rz: H.rz[q], ct: H.ct[q], cf: H.cf[q], gr: H.gr[q] + q * 256 }, ctx);
       if (!B) { bE[id] = 2; return true; }
       vider(E); eclairer(E, B.cx, B.cz, TB[id * 12 + 11] + 34); ni1 = batirBase(E, B); redresser(E, 0); if (!avec && ni1 < E.ni) { for (j = 0, t = 0; j < ni1; j++) if (E.I[j] > t) t = E.I[j]; E.n = t + 1; E.ni = ni1; t = 0; bAv[id] = 1; } else bAv[id] = ni1 < E.ni ? 2 : 0;
@@ -1808,9 +2034,28 @@
       if (!ranger(E)) return false; dV[id] = posV; dNv[id] = E.n; dI[id] = posI; dNi[id] = E.ni; return true;
     }
     function libererA(j) { if (sId[j] < 0) return; tasV.rendre(sV[j], sNv[j]); tasI.rendre(sI[j], sNi[j]); aS[sId[j]] = -1; sId[j] = -1; }
+    /* le long des routes, on taille : ni rameau ni branche à moins de quatre mètres trente au-dessus d’un bitume. EL : son altitude, par case de 0,4 m ; EH : la hauteur à dégager (huit mètres dans un tunnel à flanc de talus) */
+    var EL = new Float32Array(32 * 32), EH = new Float32Array(32 * 32), ELV = new Uint8Array(8192);
+    function elaguer(x, pied, z, haut, ray) {
+      var i, n, m, o3, c, a, q, u, w, cime = pied + haut, voute = 1e9; kL.t = -1; if (!r.proche(x + X0, z + Z0, cime, s1, kL) || s1.dist - Math.max(s1.ld, s1.lg) > ray + 7 || E.n > ELV.length) return;
+      if (s1.dr & TUNNEL && pied < s1.y + 7) voute = s1.y;
+      EL.fill(-1e9); ray = 0.4 * Math.max(1, ray / 6.2);
+      for (i = 0, m = 0; i < E.n; i++) {
+        o3 = i * 4; ELV[i] = 0; a = Math.floor((E.P[o3] - x) / ray) + 16; c = Math.floor((E.P[o3 + 2] - z) / ray) + 16; if (a < 0 || c < 0 || a > 31 || c > 31) continue; q = c * 32 + a;
+        if (EL[q] === -1e9) {
+          u = x + X0 + (a - 15.5) * ray; w = z + Z0 + (c - 15.5) * ray; kL.t = -1;
+          if (voute < 1e8 && r.proche(u, w, voute, s1, kL) && s1.dr & TUNNEL && s1.dist < (s1.d > 0 ? s1.ld + s1.ad : s1.lg + s1.ag) + 0.4) { EL[q] = s1.y; EH[q] = 8; }
+          else { kL.t = -1; r.sol(u, w, cime, s1, kL); EH[q] = 4.3; EL[q] = !s1.tunnel && (s1.type === 'chaussee' || (s1.noeud < 0 && s1.t >= 0 && Math.abs(s1.d) < (s1.d > 0 ? s1.ld : s1.lg) + 0.35)) ? s1.y : 1e9; }
+        }
+        if (EL[q] < 1e8 && E.P[o3 + 1] > EL[q] - 0.5 && E.P[o3 + 1] < EL[q] + EH[q]) ELV[i] = m = 1;
+      }
+      if (!m) return;
+      for (i = 0, n = 0; i < E.ni; i += 3) if (!(ELV[E.I[i]] || ELV[E.I[i + 1]] || ELV[E.I[i + 2]])) { E.I[n] = E.I[i]; E.I[n + 1] = E.I[i + 1]; E.I[n + 2] = E.I[i + 2]; n += 3; }
+      E.ni = n;
+    }
     function batirA(id) {
       var j, o2 = id * 8, es, M; if (aS[id] >= 0 || !TA[o2 + 3]) return true; for (j = 0; j < Q.arbres && sId[j] >= 0; j++) ; if (j >= Q.arbres) return true;
-      es = TA[o2 + 5] % 16; M = modeles[es][Math.floor(TA[o2 + 5] / 16)]; vider(E); eclairer(E, TA[o2], TA[o2 + 2], 34); planter(E, M, TA[o2], TA[o2 + 1], TA[o2 + 2], TA[o2 + 3], TA[o2 + 4], Math.floor(TA[o2 + 6] * 255)); if (!ranger(E)) return false;
+      es = TA[o2 + 5] % 16; M = modeles[es][Math.floor(TA[o2 + 5] / 16)]; vider(E); eclairer(E, TA[o2], TA[o2 + 2], 34); planter(E, M, TA[o2], TA[o2 + 1], TA[o2 + 2], TA[o2 + 3], TA[o2 + 4], Math.floor(TA[o2 + 6] * 255)); elaguer(TA[o2], TA[o2 + 1], TA[o2 + 2], TA[o2 + 3], M.rayon * TA[o2 + 3] / M.haut); if (!ranger(E)) return false;
       sId[j] = id; sV[j] = posV; sNv[j] = E.n; sI[j] = posI; sNi[j] = E.ni; aS[id] = j; return true;
     }
     function libererO(id) { if (oV[id] < 0) return; tasV.rendre(oV[id], oNv[id]); tasI.rendre(oI[id], oNi[id]); oV[id] = -1; }
@@ -1821,7 +2066,7 @@
     }
 
     /* ---------------------------------------------------------------- voie ferrée : morceaux de quarante mètres hors tunnel */
-    var VF = voieFerree(0, 0), RA = [], ET = Brouillon(4000), pt = {}, tV = -1, tI = -1;
+    var VF = voieFerree(0, 0), RA = [], ET = Brouillon(4000), pt = {};
     (function () { var j = 1, a, s0, s2, n, q; while (j < VF.n) { a = j; while (j < VF.n - 1 && VF.F[j + 1] === VF.F[a]) j++; if (VF.F[a] >= 0) { s0 = VF.S[a - 1]; s2 = VF.S[j]; n = Math.max(1, Math.round((s2 - s0) / 42)); for (q = 0; q < n; q++) { VF.lire(s0 + (s2 - s0) * (q + 0.5) / n, pt); RA.push({ s0: s0 + (s2 - s0) * q / n, s1: s0 + (s2 - s0) * (q + 1) / n, x: pt.x, y: pt.y, z: pt.z, v: -1, nv: 0, i: 0, ni: 0, r: 26 + (s2 - s0) / n / 2 }); } } j++; } })();
     function libererR(q) { if (q.v >= 0) { tasV.rendre(q.v, q.nv); tasI.rendre(q.i, q.ni); q.v = -1; } }
     function batirR(j) { var q = RA[j]; if (q.v >= 0) return true; vider(E); batirVoie(E, VF, q.s0, q.s1, sol); redresser(E, 0); if (!ranger(E)) return false; q.v = posV; q.nv = E.n; q.i = posI; q.ni = E.ni; return true; }
@@ -1832,10 +2077,9 @@
       var q, i0, d, c; TR.vu = false;
       if (!TR.actif) { TR.attente -= dt; if (TR.attente < 0) { TR.actif = true; TR.sens = TR.sens > 0 ? -1 : 1; TR.s = TR.sens > 0 ? 0 : VF.long; TR.attente = 300 + 240 * hache(Math.floor(MU.uTemps.value), 3, 5); } return; }
       TR.s += TR.vit * TR.sens * dt; if (TR.s < -60 || TR.s > VF.long + 60) { TR.actif = false; return; }
-      VF.lire(TR.s, pt); TR.x = pt.x + X0; TR.y = pt.y; TR.z = pt.z + Z0; d = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz); if (d > 1.7e6) return;
+      VF.lire(TR.s, pt); TR.x = pt.x + X0; TR.y = pt.y; TR.z = pt.z + Z0; d = (pt.x - cx) * (pt.x - cx) + (pt.z - cz) * (pt.z - cz); if (d > 1.7e6 || d > 3600 && !boule(pt.x - cx, pt.y - cy, pt.z - cz, 45)) return;
       vider(ET); for (q = -1; q < 2; q++) { d = TR.s + q * 25.9 * TR.sens; if (d < 14 || d > VF.long - 14) continue; VF.lire(d, pt); if (pt.f < 0) { VF.lire(d + 13, pt); c = pt.f; VF.lire(d - 13, pt); if (c < 0 && pt.f < 0) continue; } i0 = ET.ni; batirTrain(ET, VF, d, TR.sens, TR.sens * 1.95, q, sol); redresser(ET, i0); }
-      if (!ET.n) return; if (tV < 0) { tV = tasV.prendre(2400); tI = tV < 0 ? -1 : tasI.prendre(6000); if (tI < 0) { if (tV >= 0) tasV.rendre(tV, 2400); tV = -1; pleine = true; return; } }
-      if (ET.n > 2400 || ET.ni > 6000) return; ecrireReserve(ET, tV, tI); TR.ni = ET.ni; TR.vu = true;
+      if (!ET.n || ET.n > NVT || ET.ni > NIT) return; ecrireReserve(resT, ET, 0, 0); TR.ni = ET.ni; TR.vu = true;
     }
 
     /* ---------------------------------------------------------------- objets posés par le jeu */
@@ -1883,22 +2127,22 @@
       uVolets: { value: VOLETS.map(function (c) { return new THREE.Vector3(Math.pow(c[0] / 255, 2.2), Math.pow(c[1] / 255, 2.2), Math.pow(c[2] / 255, 2.2)); }) }, uGrappes: { value: grappes.tex }, uEcorce: { value: ecorces }, uVent: { value: new V4() }, uFondu: { value: new V4(Q.pres - 6, Q.pres, 0, 0) }, uSilC: { value: sil.c.tex }, uSilN: { value: sil.n.tex }, uEss: { value: [] }, uTemps: MU.uTemps, uDegage: { value: new V4() } };
     for (i = 0; i < 22; i++) { k = sil.ess[i % 11]; U.uEss.value.push(i < 11 ? new V4(k[0], k[1], k[2], 0) : new V4(k[3], k[4], 0, 0)); }
     function pris() { var u = {}, j; for (j = 0; j < arguments.length; j++) u[arguments[j]] = U[arguments[j]]; return u; }
-    var DEF = nomQ === 'eco' ? { ECO: 1 } : {}, eco = nomQ === 'eco';
+    var DEF = nomQ === 'eco' ? { ECO: 1 } : {}, eco = nomQ === 'eco', drape = MU.uHaut && MU.uGrille && MU.mZone ? { RELIEF: 1 } : {}, GR = { uHaut: MU.uHaut, uGrille: MU.uGrille };
     var mBati = mx.nuanceur({ sommets: BATI_V, fragments: BATI_F, uniformes: pris('uOrigine', 'uCamY', 'uBouge', 'uMurs', 'uCases', 'uFacC', 'uFacN', 'uEl', 'uVolets', 'uHeure', 'uObjets', 'uTextes', 'uPan'), defines: DEF, couverture: !eco });
-    var mLoin = mx.nuanceur({ sommets: LOIN_V, fragments: BATI_F, uniformes: pris('uOrigine', 'uCamY', 'uBoites', 'uFacC', 'uFacN', 'uEl', 'uVolets', 'uHeure'), defines: Object.assign({ LOIN: 1 }, DEF) });
+    var mLoin = mx.nuanceur({ sommets: LOIN_V, fragments: BATI_F, uniformes: Object.assign(pris('uOrigine', 'uCamY', 'uBoites', 'uFacC', 'uFacN', 'uEl', 'uVolets', 'uHeure'), GR), defines: Object.assign({ LOIN: 1 }, drape, DEF) });
     var mArbre = mx.nuanceur({ sommets: ARBRE_V, fragments: ARBRE_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uGrappes', 'uEcorce', 'uDegage'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
-    var mSilh = mx.nuanceur({ sommets: SILH_V, fragments: SILH_F, uniformes: pris('uOrigine', 'uCamY', 'uVent', 'uArbres', 'uEss', 'uFondu', 'uSilC', 'uSilN'), defines: DEF, couverture: !eco, cote: THREE.DoubleSide });
-    var mHalo = mx.nuanceur({ sommets: HALO_V, fragments: HALO_F, uniformes: pris('uOrigine', 'uCamY'), transparent: true, profondeur: false, melange: THREE.AdditiveBlending, lumieres: false });
+    var mSilh = mx.nuanceur({ sommets: SILH_V, fragments: SILH_F, uniformes: Object.assign(pris('uOrigine', 'uCamY', 'uVent', 'uArbres', 'uEss', 'uFondu', 'uSilC', 'uSilN'), GR), defines: Object.assign({}, drape, DEF), couverture: !eco, cote: THREE.DoubleSide });
+    var mHalo = mx.nuanceur({ sommets: HALO_V, fragments: HALO_F, uniformes: Object.assign(pris('uOrigine', 'uCamY'), GR), defines: drape, transparent: true, profondeur: false, melange: THREE.AdditiveBlending, lumieres: false });
     var oBati = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam'), vertexShader: OMBRE_B_V, fragmentShader: OMBRE_B_F })), oArbre = garder(new THREE.ShaderMaterial({ uniforms: pris('uOrigine', 'uCamY', 'uCam', 'uVent', 'uTemps', 'uGrappes'), vertexShader: OMBRE_A_V, fragmentShader: OMBRE_A_F, side: THREE.DoubleSide }));
-    function nappe(mat, ombre, ordre, nom) {
-      var m = new THREE.Mesh(geo, mat), l = { mesh: m, deb: new Int32Array(LMAX), nb: new Int32Array(LMAX), n: 0, od: new Int32Array(LMAX), on: new Int32Array(LMAX), no: 0 };
-      m.isBatchedMesh = true; m._matricesTexture = null; m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.castShadow = !eco; m.customDepthMaterial = ombre; m.renderOrder = ordre; m.name = nom; groupe.add(m);
+    function nappe(g, mat, ombre, ordre, nom) {
+      var m = new THREE.Mesh(g, mat), l = { mesh: m, deb: new Int32Array(LMAX), nb: new Int32Array(LMAX), n: 0, od: new Int32Array(LMAX), on: new Int32Array(LMAX), no: 0 };
+      m.isBatchedMesh = true; m._matricesTexture = null; m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = 0; m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.castShadow = !eco && !!ombre; if (ombre) m.customDepthMaterial = ombre; m.renderOrder = ordre; m.name = nom; groupe.add(m);
       m.onBeforeShadow = function () { m._multiDrawStarts = l.od; m._multiDrawCounts = l.on; m._multiDrawCount = l.no; }; m.onAfterShadow = function () { m._multiDrawStarts = l.deb; m._multiDrawCounts = l.nb; m._multiDrawCount = l.n; };
       l.ajouter = function (d, n) { if (l.n < LMAX && n) { l.deb[l.n] = d * 4; l.nb[l.n++] = n; } }; l.ombrer = function (d, n) { if (l.no < LMAX && n) { l.od[l.no] = d * 4; l.on[l.no++] = n; } };
       l.fermer = function () { m._multiDrawCount = l.n; m.visible = l.n > 0 || l.no > 0; };
       return l;
     }
-    var nB = nappe(mBati, oBati, 0, 'rue.volumes'), nA = nappe(mArbre, oArbre, 2, 'rue.arbres');
+    var nB = nappe(geo, mBati, oBati, 0, 'rue.volumes'), nA = nappe(geo, mArbre, oArbre, 2, 'rue.arbres'), nT = nappe(geoT, mBati, null, 0, 'rue.train');
     function instances(coins, ind, max, mat, ordre, nom, taille, attr) {
       var g = garder(new THREE.InstancedBufferGeometry()), a = new THREE.InstancedBufferAttribute(new Float32Array(max * (attr || 1)), attr || 1), m; a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(coins.length / taille * 3), 3)); g.setAttribute('aCoin', new THREE.BufferAttribute(new Float32Array(coins), taille)); g.setAttribute(attr ? 'aLampe' : 'aNum', a); g.setIndex(ind); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
       m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = !eco; m.renderOrder = ordre; m.visible = false; m.name = nom; groupe.add(m); return { mesh: m, g: g, a: a, t: a.array, n: 0, max: max, tri: ind.length / 3, fermer: function () { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.a._updateRange.count = this.n * (attr || 1); this.a.needsUpdate = true; } } };
@@ -1925,11 +2169,11 @@
     function voirBloc(d, a, n) { if (nV < VM && n > 0) { vD[nV] = d; vA[nV] = a; vN[nV++] = n; } }
     b.voir = function (camera, sujet) {
       if (mort) return;
-      var m = camera.matrixWorld.elements, s, c, j, k2, d, dx, dz, id, o2, a, fin, y0, y1, ray, ax, az, sx, sz, seuil, ln = lampesAllumees(), gr = Q.grand * serre, ba = Q.base * serre * aiseB, det = Q.details * Math.max(0.6, aiseB), bal = Q.balcons * aiseB, dessus;
+      var m = camera.matrixWorld.elements, s, c, j, k2, d, dx, dz, id, o2, a, fin, y0, y1, ray, ax, az, sx, sz, seuil, ln = lampesAllumees(), gr = Q.grand * serre, ba = Q.base * serre * aiseB, det = Q.details * Math.max(0.6, aiseB), bal = Q.balcons * aiseB, dessus, bas;
       cx = m[12] - X0; cy = m[13]; cz = m[14] - Z0; lirePlans(camera); ax = Math.floor(cx / 16) * 16; az = Math.floor(cz / 16) * 16;
       U.uOrigine.value.set(ax, az, cx - ax, cz - az); U.uCamY.value = cy; U.uCam.value.set(m[12], cy, m[14]); sx = sujet ? sujet.x - X0 : cx; sz = sujet ? sujet.z - Z0 : cz;
       dx = sx - cx; dz = sz - cz; d = sujet ? sujet.y + 0.8 - cy : 0; s = Math.sqrt(dx * dx + d * d + dz * dz); if (s > 2.6 && s < 30) U.uDegage.value.set(dx / s, d / s, dz / s, s); else U.uDegage.value.w = 0;
-      nV = 0; iB.n = iA.n = iH.n = 0; nB.no = nA.no = nA.n = 0; triB = triO = triA = triL = 0;
+      nV = 0; iB.n = iA.n = iH.n = 0; nB.no = nA.no = nA.n = nT.n = 0; triB = triO = triA = triL = 0;
       seuil = 0.0032 / Math.max(0.35, aiseB) * (eco ? 1.6 : 1);
       for (s = 0; s < S.length; s++) {
         k2 = S[s]; if (!k2) continue;
@@ -1937,20 +2181,21 @@
         for (c = 0; c < NC2; c++) {
           y0 = k2.y0[c]; y1 = k2.y1[c]; if (y1 < y0) continue; dx = k2.ox + (c % NC + 0.5) * CEL - cx; dz = k2.oz + (Math.floor(c / NC) + 0.5) * CEL - cz; ray = 98 + (y1 - y0) / 2; d = Math.sqrt(dx * dx + dz * dz);
           if (!boule(dx, (y0 + y1) / 2 - cy, dz, ray)) { if (d > 170 || eco) continue; dessus = false; } else dessus = true;
+          bas = d > 200 && r.solFin && !r.solFin(dx + m[12], dz + m[14]) ? 1 : 0;      // hors du sol fin, le nuanceur pose la case sur le relief du lointain
           /* bâtiments */
           j = k2.b0 + k2.cb.deb[c]; fin = k2.b0 + k2.cb.deb[c + 1]; d = Math.max(0, d - 91);
-          if (d > gr + 40) { if (dessus) for (; j < fin; j++) { if (bT[j] < seuil * d) continue; if (iB.n < iB.max && bE[j] === 1) iB.t[iB.n++] = j; } }
+          if (d > gr + 40) { if (dessus) for (; j < fin; j++) { if (bT[j] < seuil * d) continue; if (iB.n < iB.max && bE[j] === 1) iB.t[iB.n++] = j + bas * 16384; } }
           else for (; j < fin; j++) {
             if (bE[j] !== 1) continue; o2 = j * 12; dx = TB[o2] - cx; dz = TB[o2 + 2] - cz; ray = TB[o2 + 11]; d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - ray); a = Math.max(ray, TB[o2 + 3] * 0.6) + 2;
             var vu = boule(dx, TB[o2 + 1] + TB[o2 + 3] / 2 - cy, dz, a + ray * 0.3), pr = bV[j] >= 0 && d < (bT[j] > 24 ? gr : ba);
-            if (vu) { if (pr) { voirBloc(d, bI[j], d < bal ? bNi[j] : bN1[j]); triB += (d < bal ? bNi[j] : bN1[j]) / 3; if (dV[j] >= 0 && d < det) { voirBloc(d + 1, dI[j], dNi[j]); triB += dNi[j] / 3; } } else if (iB.n < iB.max && bT[j] > seuil * d) iB.t[iB.n++] = j; }
+            if (vu) { if (pr) { voirBloc(d, bI[j], d < bal ? bNi[j] : bN1[j]); triB += (d < bal ? bNi[j] : bN1[j]) / 3; if (dV[j] >= 0 && d < det) { voirBloc(d + 1, dI[j], dNi[j]); triB += dNi[j] / 3; } } else if (iB.n < iB.max && bT[j] > seuil * d) iB.t[iB.n++] = j + bas * 16384; }
             if (!eco && bV[j] >= 0) { dx = TB[o2] - sx; dz = TB[o2 + 2] - sz; if (Math.sqrt(dx * dx + dz * dz) - ray < 60) { nB.ombrer(bI[j], bNi[j]); triO += bNi[j] / 3; } }
           }
           /* arbres */
           if (!dessus) continue; j = k2.a0 + k2.ca.deb[c]; fin = k2.a0 + k2.ca.deb[c + 1]; if (j === fin) continue; dx = k2.ox + (c % NC + 0.5) * CEL - cx; dz = k2.oz + (Math.floor(c / NC) + 0.5) * CEL - cz; d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - 91);
           if (d > Q.foret) continue;
           if (d < Q.pres + 2) { for (; j < fin; j++) { o2 = j * 8; if (!TA[o2 + 3]) continue; dx = TA[o2] - cx; dz = TA[o2 + 2] - cz; if (!boule(dx, TA[o2 + 1] + TA[o2 + 3] * 0.5 - cy, dz, TA[o2 + 3] * 0.75)) continue; d = Math.sqrt(dx * dx + dz * dz); if (iA.n < iA.max && (d > Q.pres - 8 || aS[j] < 0)) iA.t[iA.n++] = aS[j] < 0 ? -j - 1 : j; } }
-          else { a = Q.plein * aiseA; if (d > a) fin = j + Math.ceil((fin - j) * Math.max(0.10, a / d) * lisse(Q.foret, Q.foret * 0.75, d)); for (; j < fin && iA.n < iA.max; j++) iA.t[iA.n++] = j; }
+          else { a = Q.plein * aiseA; if (d > a) fin = j + Math.ceil((fin - j) * Math.max(0.10, a / d) * lisse(Q.foret, Q.foret * 0.75, d)); for (; j < fin && iA.n < iA.max; j++) iA.t[iA.n++] = j + bas * 65536; }
         }
       }
       /* arbres en volume */
@@ -1961,13 +2206,13 @@
         for (j = k2.o0; j < k2.o0 + k2.no; j++) { if (oV[j] < 0) continue; dx = oX[j] - cx; dz = oZ[j] - cz; d = Math.sqrt(dx * dx + dz * dz); a = oT[j] === 0 ? 8 : oT[j] === O_ILOT ? oP[j] * 0.1 + 1 : 3; if (d < PORTEE[oT[j]] * Q.objets * (oT[j] ? aiseO : 1) && boule(dx, oY[j] + 1 - cy, dz, a)) { voirBloc(d, oI[j], oNi[j]); triL += oNi[j] / 3; } if (!eco && d < 60) { nB.ombrer(oI[j], oNi[j]); triO += oNi[j] / 3; } }
       }
       for (j = 0; j < RA.length; j++) { k2 = RA[j]; if (k2.v < 0) continue; dx = k2.x - cx; dz = k2.z - cz; if (boule(dx, k2.y - cy + 3, dz, k2.r)) { voirBloc(Math.max(0, Math.sqrt(dx * dx + dz * dz) - 20), k2.i, k2.ni); triL += k2.ni / 3; } }
-      if (TR.vu) { voirBloc(30, tI, TR.ni); triL += TR.ni / 3; }
+      if (TR.vu) { nT.ajouter(0, TR.ni); triL += TR.ni / 3; }
       for (j = 0; j < OM.length; j++) { k2 = OM[j]; if (k2.v < 0) continue; dx = k2.x - X0 - cx; dz = k2.z - Z0 - cz; d = Math.sqrt(dx * dx + dz * dz); if (d < 260 && boule(dx, k2.y + 1 - cy, dz, 4 + Math.max(k2.large, k2.long))) { voirBloc(d, k2.i, k2.ni); triL += k2.ni / 3; if (!eco && d < 60) { nB.ombrer(k2.i, k2.ni); triO += k2.ni / 3; } } }
       /* halos des lampes */
-      if (ln) for (j = 0; j < nLA && iH.n < iH.max; j++) { o2 = j * 4; dx = LA[o2] - cx; dz = LA[o2 + 2] - cz; d = dx * dx + dz * dz; if (d > 4e6 || !boule(dx, LA[o2 + 1] - cy, dz, 2)) continue; a = iH.n++ * 4; iH.t[a] = LA[o2]; iH.t[a + 1] = LA[o2 + 1] - 0.1; iH.t[a + 2] = LA[o2 + 2]; iH.t[a + 3] = LA[o2 + 3]; }
+      if (ln) for (j = 0; j < nLA && iH.n < iH.max; j++) { o2 = j * 4; dx = LA[o2] - cx; dz = LA[o2 + 2] - cz; d = dx * dx + dz * dz; if (d > 4e6 || !boule(dx, LA[o2 + 1] - cy, dz, 2)) continue; a = iH.n++ * 4; iH.t[a] = LA[o2]; iH.t[a + 1] = LA[o2 + 1] - 0.1; iH.t[a + 2] = LA[o2 + 2]; iH.t[a + 3] = d > 4e4 && r.solFin && !r.solFin(dx + m[12], dz + m[14]) ? -LA[o2 + 3] : LA[o2 + 3]; }
       seaux.fill(0); for (j = 0; j < nV; j++) { a = Math.min(63, Math.floor(Math.sqrt(vD[j]) * 2.4)); seaux[a + 1]++; } for (j = 0; j < 64; j++) seaux[j + 1] += seaux[j]; for (j = 0; j < nV; j++) { a = Math.min(63, Math.floor(Math.sqrt(vD[j]) * 2.4)); vO[seaux[a]++] = j; }
       nB.n = 0; for (j = 0; j < nV; j++) nB.ajouter(vA[vO[j]], vN[vO[j]]);
-      nB.fermer(); nA.fermer(); iB.fermer(); iA.fermer(); iH.fermer(); pM.envoyer(); pC.envoyer(); pB.envoyer(); pA.envoyer();
+      nB.fermer(); nA.fermer(); nT.fermer(); iB.fermer(); iA.fermer(); iH.fermer(); pM.envoyer(); pC.envoyer(); pB.envoyer(); pA.envoyer();
       d = triB + iB.n * 10 * 0.5; if (d > Q.tri * 1.02) aiseB = Math.max(0.35, aiseB - 0.02); else if (d < Q.tri * 0.82 && aiseB < 1) aiseB = Math.min(1, aiseB + 0.004);
       if (triL > (eco ? 7000 : 9500)) aiseO = Math.max(0.4, aiseO - 0.02); else if (triL < (eco ? 5500 : 7600) && aiseO < 1) aiseO = Math.min(1, aiseO + 0.004);
       d = triA + iA.n * 2; if (d > Q.triA) aiseA = Math.max(0.25, aiseA - 0.03); else if (d < Q.triA * 0.8 && aiseA < 1) aiseA = Math.min(1, aiseA + 0.006);
@@ -2045,14 +2290,14 @@
       return true;
     };
     b.stats = function () {
-      return { appels: (nB.n ? 1 : 0) + (nA.n ? 1 : 0) + (iB.n ? 1 : 0) + (iA.n ? 1 : 0) + (iH.n ? 1 : 0), triangles: Math.round(triB + iB.n * 10 + triL + triA + iA.n * 2 + iH.n * 2), batiments: Math.round(triB), loin: iB.n * 10, boites: iB.n, mobilier: Math.round(triL), arbres: Math.round(triA), silhouettes: iA.n, ombre: Math.round(triO), morceaux: nB.n, batis: nBatis, aFaire: nF, reste: reste, serre: +serre.toFixed(2), aise: [+aiseB.toFixed(2), +aiseA.toFixed(2)], sommets: tasV.pris(), indices: tasI.pris(), murs: tasM.pris(), cases: tasC.pris(), reserve: [CV, CI],
-        octets: CV * 36 + CI * 4 + fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + pM.octets + pC.octets + pB.octets + pA.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333), octetsGeometrie: CV * 36 + CI * 4, octetsImages: fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333) };
+      return { appels: (nB.n ? 1 : 0) + (nA.n ? 1 : 0) + (nT.n ? 1 : 0) + (iB.n ? 1 : 0) + (iA.n ? 1 : 0) + (iH.n ? 1 : 0), triangles: Math.round(triB + iB.n * 10 + triL + triA + iA.n * 2 + iH.n * 2), batiments: Math.round(triB), loin: iB.n * 10, boites: iB.n, mobilier: Math.round(triL), arbres: Math.round(triA), silhouettes: iA.n, ombre: Math.round(triO), morceaux: nB.n, batis: nBatis, aFaire: nF, reste: reste, serre: +serre.toFixed(2), aise: [+aiseB.toFixed(2), +aiseA.toFixed(2)], sommets: tasV.pris(), indices: tasI.pris(), murs: tasM.pris(), cases: tasC.pris(), reserve: [CV, CI],
+        octets: CV * 36 + CI * 4 + resT.octets + fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + pM.octets + pC.octets + pB.octets + pA.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333), octetsGeometrie: CV * 36 + CI * 4 + resT.octets, octetsImages: fac.c.octets + fac.n.octets + grappes.octets + sil.c.octets + sil.n.octets + Math.round(1024 * 640 * 4 * 1.333 + tailleO[0] * tailleO[1] * 4 * 1.333) };
     };
     b.detruire = function () { if (mort) return; mort = true; scene.remove(groupe); [fac.c, fac.n, grappes, sil.c, sil.n, pM, pC, pB, pA].forEach(function (x) { x.detruire(); }); if (txt) txt.tex.dispose(); jetables.forEach(function (x) { x.dispose(); }); jetables.length = 0; [mBati, mLoin, mArbre, mSilh, mHalo].forEach(function (x) { x.dispose(); }); A.forEach(function (x) { if (x && x.close) x.close(); }); };
-    b.groupe = groupe; b.interne = { nappes: [nB, nA], loin: iB, silh: iA, halos: iH, sil: sil, U: U, S: S, TA: TA, TB: TB, bE: bE, prog: prog, RA: RA, OM: OM, travailler: travailler };
+    b.groupe = groupe; b.interne = { nappes: [nB, nA, nT], loin: iB, silh: iA, halos: iH, sil: sil, U: U, S: S, TA: TA, TB: TB, bE: bE, prog: prog, RA: RA, OM: OM, travailler: travailler };
     return b;
   }
 
-  GG.sim.rue = { creer: creer, completer: completer, SORTES: SORTES, MISSIONS: MISSIONS, calcul: { grappe: grappe, GRAPPES: GRAPPES, Brouillon: Brouillon, vider: vider, programme: programme, batirBase: batirBase, raccourcir: raccourcir, batirDetails: batirDetails, redresser: redresser, decrire: decrire, hauteurEtage: hauteurEtage, modeleArbre: modeleArbre, planter: planter, objet: objet, poserObjet: poserObjet, voieFerree: voieFerree, batirVoie: batirVoie, batirTrain: batirTrain, oreilles: oreilles, convexes: convexes, convexe: convexe, aire: aire, dedans: dedans, simplifier: simplifier, boiteOrientee: boiteOrientee, ELEMENTS: ELEMENTS, ESSENCES: ESSENCES, VARIANTES: VARIANTES, VUES: VUES, HTYPE: HTYPE, IMAGES: IMAGES, ENSEIGNES: ENSEIGNES } };
+  GG.sim.rue = { creer: creer, completer: completer, SORTES: SORTES, MISSIONS: MISSIONS, calcul: { degagement: degagement, EMPRISES: EMPRISES, grappe: grappe, GRAPPES: GRAPPES, Brouillon: Brouillon, vider: vider, programme: programme, batirBase: batirBase, raccourcir: raccourcir, batirDetails: batirDetails, redresser: redresser, decrire: decrire, hauteurEtage: hauteurEtage, modeleArbre: modeleArbre, planter: planter, objet: objet, poserObjet: poserObjet, voieFerree: voieFerree, batirVoie: batirVoie, batirTrain: batirTrain, oreilles: oreilles, convexes: convexes, convexe: convexe, aire: aire, dedans: dedans, simplifier: simplifier, boiteOrientee: boiteOrientee, ELEMENTS: ELEMENTS, ESSENCES: ESSENCES, VARIANTES: VARIANTES, VUES: VUES, HTYPE: HTYPE, IMAGES: IMAGES, ENSEIGNES: ENSEIGNES } };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.rue;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -161,7 +161,7 @@
   var LUMIERE = [
     /*
      * vEclaire : tout ce qui éclaire un point de près.
-     *   alb couleur (linéaire) ; N normale ; rug rugosité 0..1 ; f0 reflet de face ; ao creux 0..1 ; retro 0..1 ;
+     *   alb couleur (linéaire) ; N normale ; rug rugosité 0..1 ; f0 reflet de face ; ao creux 0..1 ; retro 0 (mat) à 1 (peinture à billes), 6 pour le film d’un panneau ;
      *   rel point − caméra ; so soleil reçu 0..1 (ombres comprises) ; jour part de ciel visible 0..1 (0 au fond d’un tunnel) ;
      *   lampe éclairement des lampes de tunnel ; horizon : sinus de hauteur sous lequel le reflet voit « pres » et non le ciel
      */
@@ -268,9 +268,19 @@
    * Une grande réserve de sommets et d’indices qui ne vit que dans la mémoire graphique : gardée aussi en JavaScript, comme Three le fait, elle
    * pèserait deux fois (30 Mo pour le paysage et la rue). On écrit chaque morceau à sa place, une fois ; rien n’est relu.
    * p : { sommets, indices, attributs: { nom: 'f32' | 'i16' | 'i8' | 'u8' } }, quatre composantes chacun ; i8 et u8 sont ramenés à −1..1 et 0..1.
+   * p.vive : une toute petite réserve, récrite à chaque image (le train). On n’y attend pas la puce : en garder une copie ne coûte rien.
    * Rend { attributs: { nom: attribut }, indices, ecrire(nom, sommet, tableau, n), indicer(place, tableau, n, base), octets }. Le « dispose » de la géométrie libère les tampons.
    */
   var TAMPON = null;
+  /*
+   * Avant de retoucher ces tampons, la puce doit avoir fini l’image qui s’en sert. Sinon Safari (Metal) recopie le tampon entier à chaque écriture :
+   * jusqu’à 316 Mo recopiés pour une seule image, quand un quartier arrive. Une attente par image au plus, quatre à huit par seconde en roulant.
+   */
+  function reposer(renderer) {
+    var n = renderer.info.render.frame;
+    if (renderer._reposee === n) return;
+    renderer._reposee = n; renderer.getContext().finish();
+  }
   function reserve(renderer, THREE, p) {
     var gl = renderer.getContext(), T = { f32: [gl.FLOAT, 4, false], i16: [gl.SHORT, 2, false], i8: [gl.BYTE, 1, true], u8: [gl.UNSIGNED_BYTE, 1, true] }, R = { attributs: {}, indices: null, octets: 0 }, k;
     function attribut(nom) {
@@ -287,11 +297,13 @@
     if (!TAMPON) TAMPON = new Uint32Array(16384);
     R.ecrire = function (nom, sommet, tab, n) {
       if (!n) return;
+      if (!p.vive) reposer(renderer);
       var a = R.attributs[nom]; gl.bindBuffer(gl.ARRAY_BUFFER, a.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, sommet * 4 * a.elementSize, tab, 0, n * 4);
     };
     R.indicer = function (place, tab, n, base) {
       var i = 0, j, m;
       if (!n) return;
+      if (!p.vive) reposer(renderer);
       gl.bindBuffer(gl.COPY_WRITE_BUFFER, ib);
       while (i < n) { m = Math.min(16384, n - i); for (j = 0; j < m; j++) TAMPON[j] = tab[i + j] + base; gl.bufferSubData(gl.COPY_WRITE_BUFFER, (place + i) * 4, TAMPON, 0, m); i += m; }
       gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
