@@ -135,12 +135,12 @@ async function retenue() {
 /* ================================================================== 4. les monuments */
 function monuments(Maq) {
   console.log('\n4. Les monuments');
-  const EU = GG.sim.europe, L = AE.base().limites; let faux = [], loin = [], gros = 0, faces = 0, percees = 0, passages = 0, bouches = [], i;
+  const EU = GG.sim.europe, L = AE.base().limites, perche = (p) => p[0] === 'garde' || p[0] === 'parthenon', terre = (p, y) => (perche(p) ? p[6] - 20 : y); let faux = [], loin = [], gros = 0, faces = 0, percees = 0, passages = 0, bouches = [], i;      // ces deux-là sont sur leur rocher
   OU.MONUMENTS.forEach((p) => {
-    const q = EU.versMonde(p[1], p[2]), o = { X: q.x, Z: q.z, libre: p[4], p }, m = new Maq(); OU.batir(m, o, () => 30, q.x, q.z);
+    const q = EU.versMonde(p[1], p[2]), o = { X: q.x, Z: q.z, libre: p[4], p }, m = new Maq(); OU.batir(m, o, () => terre(p, 30), q.x, q.z);
     let haut = -1e9, bas = 1e9, R = 0; for (i = 0; i < m.p.length; i += 3) { haut = Math.max(haut, m.p[i + 1]); bas = Math.min(bas, m.p[i + 1]); R = Math.max(R, Math.hypot(m.p[i] + q.x - o.X, m.p[i + 2] + q.z - o.Z)); }
-    const pied = p[0] === 'mont' ? 0 : 30, h = Math.max(p[5], p[0] === 'eglise' ? p[11] : p[0] === 'stade' ? p[9] : p[0] === 'mosquee' ? p[8] : 0), sain = m.p.concat(m.n, m.c, Array.from(o.corps)).every(Number.isFinite) && m.ix.every((k) => k < m.k), lum = m.c.every((v) => v >= 0 && v <= 1);
-    if (!sain || !lum || o.corps.length % 9 || p[0] !== 'pont' && (haut - pied < h * .8 || haut - pied > h * 1.1 + 12 || bas > pied + .1) || p[4] && R > p[4] * 1.25 + ({ pise: 170, saintPierre: 200 }[p[0]] || 25)) faux.push(p[0] + ' ' + p[1]);
+    const pied = p[0] === 'mont' ? 0 : perche(p) ? p[6] : 30, h = Math.max(p[5], p[0] === 'eglise' ? p[11] : p[0] === 'stade' ? p[9] : p[0] === 'mosquee' ? p[8] : 0), sain = m.p.concat(m.n, m.c, Array.from(o.corps)).every(Number.isFinite) && m.ix.every((k) => k < m.k), lum = m.c.every((v) => v >= 0 && v <= 1);
+    if (!sain || !lum || o.corps.length % 9 || p[0] !== 'pont' && (haut - pied < h * .8 || haut - pied > h * 1.1 + 12 || bas > terre(p, pied) + .1) || p[4] && R > p[4] * 1.25 + ({ pise: 170, saintPierre: 200 }[p[0]] || 25)) faux.push(p[0] + ' ' + p[1]);
     if (q.x < L.x0 || q.x > L.x1 || q.z < L.z0 || q.z > L.z1 || Math.abs(q.x) < 28672 && Math.abs(q.z) < 20480) loin.push(p[0] + ' ' + p[1]); gros = Math.max(gros, m.k);
     /* un point au hasard sur ses faces se heurte (sauf le jet d’eau) ; les grands passages restent libres */
     if (p[0] !== 'jet') for (let n = 0; n < 60; n++) {
@@ -160,10 +160,10 @@ function monuments(Maq) {
   let voisines = 0; const dedans = {};
   OU.MONUMENTS.forEach((p) => {
     if (['pont', 'cantilever', 'jet'].includes(p[0])) return;
-    const q = EU.versMonde(p[1], p[2]), o = { X: q.x, Z: q.z, libre: p[4], p }; OU.batir(new Maq(), o, () => 40, q.x, q.z);
+    const q = EU.versMonde(p[1], p[2]), o = { X: q.x, Z: q.z, libre: p[4], p }; const y0 = terre(p, 40); OU.batir(new Maq(), o, () => y0, q.x, q.z);
     semer(F, S, o.X, o.Z, o.r + 40, (v) => {
       if (Math.max(Math.abs(v.X - o.X), Math.abs(v.Z - o.Z)) > o.r + 40) return; voisines++;
-      for (let k = 0; k < 9; k++) { const u = (k % 3 / 2 - .5) * v.L, w = (Math.floor(k / 3) / 2 - .5) * v.l, a = Math.cos(v.ang), b = Math.sin(v.ang); for (let h = 1; h < v.H; h += 4) if (OU.heurteMonument(o, v.X + u * a + w * b, 40 + h, v.Z - u * b + w * a, .5)) { dedans[p[0] + ' ' + p[1]] = 1; return; } }
+      for (let k = 0; k < 9; k++) { const u = (k % 3 / 2 - .5) * v.L, w = (Math.floor(k / 3) / 2 - .5) * v.l, a = Math.cos(v.ang), b = Math.sin(v.ang); for (let h = 1; h < v.H; h += 4) if (OU.heurteMonument(o, v.X + u * a + w * b, y0 + h, v.Z - u * b + w * a, .5)) { dedans[p[0] + ' ' + p[1]] = 1; return; } }
     });
   });
   check('aucune maison dans les murs d’un monument', Object.keys(dedans).length === 0 && voisines > 1000, voisines + ' maisons voisines' + (Object.keys(dedans).length ? ' ; ' + Object.keys(dedans).join(', ') : ''));
@@ -263,6 +263,14 @@ async function piece() {
   return b.A.outils.Maq;
 }
 
+/* un monument monté le reste : celui que son rocher tient plus haut que la maille du relief ne se rebâtit pas sans fin */
+async function perches() {
+  const lieu = { lon: 5.3712, lat: 43.284 }, L = AE.EU.versMonde(lieu.lon, lieu.lat), b = await banc(lieu, { sol(M) { M.hauteur = () => 122; M.distRivage = () => 5000; M.densiteVille = () => 0; M.niveau = () => 2; } }), O = b.M.origine, vus = new Set(); let i, m;
+  await b.d.attendre(L.x - O.x, 400, L.z - O.z); for (i = 0; i < 120; i++) { b.image(L.x + 900, 300, L.z, L.x, 180, L.z); m = b.A.groupe.children.find((o) => o.name === 'monuments'); if (m) vus.add(m.geometry); }
+  m.geometry.computeBoundingBox(); const haut = m.geometry.boundingBox.max.y, P = m.geometry.attributes.position, centre = (v) => v - (Math.floor(v / 32768) + .5) * 32768; let roche = 0; for (i = 0; i < P.count; i++) if (Math.hypot(P.getX(i) - centre(L.x), P.getZ(i) - centre(L.z)) < 110 && P.getY(i) > 126 && P.getY(i) < 145) roche++;
+  check('un monument perché se bâtit une fois, à sa vraie altitude, sur un rocher qui se voit', vus.size === 1 && haut > 195 && haut < 215 && roche > 50, vus.size + ' fois en 4 s ; sommet à ' + haut.toFixed(0) + ' m, sur un sol à 122 m ; ' + roche + ' sommets dans la roche'); b.q.detruire();
+}
+
 /* ================================================================== 5. un fleuve étroit et ses ponts */
 /* une grande ville à cheval sur un fleuve de 90 m presque perdu par la carte de l’eau : il n’y reste qu’un creux en V, qui ne touche pas zéro (la Seine à Paris) */
 const FL = { X: 0, Z: 0, demi: 45, axe: (X) => FL.Z + 500 * Math.sin((X - FL.X) / 2600), loin: (X, Z) => Math.abs(Z - FL.axe(X)) / Math.hypot(1, Math.cos((X - FL.X) / 2600) / 5.2) };
@@ -296,7 +304,12 @@ async function fleuve() {
   check('pas un arbre dans le fleuve', eaux > 100 && couverts === eaux, couverts + ' points couverts sur ' + eaux);
   const b2 = await banc({ lon: 4.36, lat: 48.62 }, { sol: noyer }), O2 = b2.M.origine; for (i = 0; i < 260; i++) b2.image(L.x + 3000, 900, L.z, L.x + 4000, 800, L.z);
   const m = b2.q.reglages.ponts.liste, ident = P.filter((p) => m.some((o) => Math.abs(o.X - p.X) < .1 && Math.abs(o.Z - p.Z) < .1 && Math.abs(o.L - p.L) < .1 && Math.abs(o.f - p.f) < .05 && o.genre === p.genre && o.n === p.n)).length, communs = P.filter((p) => Math.abs(p.X - L.x - 3000) < 6500).length;
-  check('les mêmes ponts, quelle que soit l’origine du repère', (O2.x !== O.x || O2.z !== O.z) && communs > 4 && ident >= communs, ident + ' retrouvés, ' + communs + ' en commun'); q.detruire(); b2.q.detruire();
+  check('les mêmes ponts, quelle que soit l’origine du repère', (O2.x !== O.x || O2.z !== O.z) && communs > 4 && ident >= communs, ident + ' retrouvés, ' + communs + ' en commun'); q.detruire();
+  /* un fleuve de 280 m, si l’on n’habite pas là : aucun grand pont ; dans une grande ville, plusieurs. Mais l’entrée du Vieux-Port de Marseille reste ouverte */
+  b2.M.distRivage = (x, z) => FL.loin(x + O2.x, z + O2.z) - 140;
+  const larges = (X, Z, d, R) => { FL.X = X; FL.Z = Z; b2.M.densiteVille = () => d; const l = [], I = Math.floor(X / 2048), J = Math.floor(Z / 2048); for (let j = -1; j < 2; j++) for (let k = -R; k <= R; k++) l.push(...b2.q.reglages.ponts.quartier(I + k, J + j)); return l.filter((p) => p.L > 240); };
+  const nature = larges(L.x + 131072, L.z, 0, 24), port = larges(-146350, 46600, .7, 4), ferme = port.filter((p) => Math.abs(p.X + 146350) < 1300 && Math.abs(p.Z - 46600) < 900).length;
+  check('pas de grand pont loin de toute maison, ni en travers du Vieux-Port', nature.length === 0 && port.length > 4 && ferme === 0, 'ponts de plus de 240 m : ' + nature.length + ' dans la nature, ' + port.length + ' dans une grande ville, dont ' + ferme + ' à l’entrée du Vieux-Port'); b2.q.detruire();
 }
 
 /* la forêt s’ouvre pour les routes de campagne que le sol peint, celles du plan des rues ; dans une pente il n’en peint pas */
@@ -314,7 +327,7 @@ async function foret() {
 }
 
 (async function () {
-  const t0 = Date.now(); plan(); semis(); await retenue(); monuments(await piece()); await fleuve(); await foret();
+  const t0 = Date.now(); plan(); semis(); await retenue(); monuments(await piece()); await perches(); await fleuve(); await foret();
   console.log('\n' + (failures ? failures + ' ÉCHEC(S) sur ' + controles : 'Tout est bon (' + controles + ' contrôles)') + ' en ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

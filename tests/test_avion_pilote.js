@@ -433,8 +433,14 @@ SCENARIOS.europe = function (quoi) {
     const v = (piste, o) => enEurope(Object.assign({ id: 'cigale', q, x: -14000, z: 0, y: 600, cap: 90, vitesse: 50, route: { points: [pt('Axe', -9000, 0, 500, 45)], k: 0, piste }, T: 60 }, o));
     const a = v('ESSAI-09-27/09', { q: pisteEurope({ pentes: [0, 3] }) }), b = v('RIEN-01-19/01', { T: 400 }), c = v('ESSAI-09-27/09', { q: pisteEurope({ portees: [2000, 24000] }), T: 700 });
     const pente = pisteEurope({ lg: 1200 }), rend = (r) => !r.p.engage && /à vous/.test(r.p.debraye) && r.a.hauteur > 30 && r.a.hauteur < 80 && Math.abs(r.a.z) < 15; pente.b.y -= 36; const d = v('ESSAI-09-27/09', { q: pente, mode: 'realiste', T: 700 }), e = v('ESSAI-09-27/09', { q: pente, T: 700 });
+    /* en pleine croisière, l’approche armée : une remise de gaz ferait demi-tour, et descendrait vers une piste à cent kilomètres */
+    let loin = null, cap = 0; const g = enEurope({ id: 'comete', q, x: -120000, z: 0, y: 5200, cap: 90, route: { points: [pt('Croisière', -60000, 0, 5200, 150)], k: 0 }, T: 160, chaque: (a, p, t) => {
+      if (t > 30 && !loin) { p.mode({ approche: 'ESSAI-09-27/09' }); loin = { t, dit: '' }; }
+      if (loin && !loin.dit && t > loin.t + 2) loin = { t, oui: p.remise(), dit: p.refus || '-', y: a.y }; if (loin && loin.dit) cap = Math.max(cap, Math.abs(a.cap - 90));
+    } });
     return [['un axe barré par le relief se refuse', a.a_eu('refus', /^Relief dans l’axe/) && a.p.engage, a.dit], ['une piste qui n’existe pas : il attend en tournant, et le dit', b.a_eu('fin') && b.p.engage && b.p.etat.lateral === 'ATTENTE', b.dit], ['guidage dégagé sur 2 km seulement : il rend la main avant le sol', !c.p.engage && /à vous/.test(c.p.debraye) && c.a.hauteur > 30 && c.a.hauteur < 260 && -c.a.x - 1500 < 5000 && Math.abs(c.a.z) < 15, c.p.debraye + ' à ' + f(c.a.hauteur, 0) + ' m ; ' + c.dit],
-      ['en réaliste, une piste qui descend de 3 % : il la laisse au joueur à ' + f(d.a.hauteur, 0) + ' m ; en assisté, il s’y pose', rend(d) && !rend(e) && e.a.auSol, d.p.debraye + ' ; ' + d.dit + ' / ' + e.dit]];
+      ['en réaliste, une piste qui descend de 3 % : il la laisse au joueur à ' + f(d.a.hauteur, 0) + ' m ; en assisté, il s’y pose', rend(d) && !rend(e) && e.a.auSol, d.p.debraye + ' ; ' + d.dit + ' / ' + e.dit],
+      ['remise de gaz en croisière, à cent kilomètres de la piste : refusée, « ' + loin.dit + ' », et il garde son cap', loin.oui === false && /trop loin de la piste/.test(loin.dit) && g.p.engage && g.p.etat.vertical !== 'REMISE' && cap < 10 && loin.y - g.a.y < 900, 'cap à ' + f(cap) + '° près, ' + f(loin.y, 0) + ' → ' + f(g.a.y, 0) + ' m, ' + g.p.etat.vertical + ' ; ' + g.dit]];
   }
   if (quoi === 'attente') {
     let loin = 0, bas = 1e9; const r = enEurope({ id: 'pelican', q, x: -40000, z: 0, y: 1500, cap: 90, route: { points: [pt('Le cap', -20000, 0, 1500, 65)], k: 0 }, T: 900, chaque: (a, p, t) => { if (t > 500) { loin = Math.max(loin, Math.hypot(a.x + 20000, a.z)); bas = Math.min(bas, a.y); } } });

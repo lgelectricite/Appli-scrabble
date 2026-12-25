@@ -355,7 +355,7 @@
       var t = R.gaucher ? borne(hE - m.b - 278, 40, 52) : borne(hE - m.h - m.b - 297 * gr - 3, 52, 88 * gr); el.style.setProperty('--sk-t', t.toFixed(1) + 'px'); ec.el.style.setProperty('--sk-g', gr.toFixed(3));
       /* le bandeau de panne : sous l’étape, du côté libre ; s’il descendait jusqu’à « Centrer », il passe à côté */
       ZN.l = L < 620 ? 200 : 244; ZN.y = R.gaucher ? max(73 * gr + t + 6, L < 620 ? 130 : 0) : L < 620 ? 130 : hE < 380 ? 128 : 136; ZN.x = m.h + ZN.y + 62 > hE - m.b - 160 * gr ? 78 : 12; ZN.px = L < 620 ? 76 : 92; ZN.py = 146;
-      for (var c in ZN) el.style.setProperty('--sk-m' + c, ZN[c].toFixed(1) + 'px'); ec.el.style.setProperty('--sk-h', G.h + 'px');
+      for (var c in ZN) el.style.setProperty('--sk-m' + c, ZN[c].toFixed(1) + 'px'); ec.el.style.setProperty('--sk-h', G.h + 'px'); ec.el.style.setProperty('--sk-mb', (ZN.x + ZN.l).toFixed(1) + 'px');
       toile.width = round(L * G.dpr); toile.height = round(G.h * G.dpr); toile.style.width = L + 'px'; toile.style.height = G.h + 'px';
       fond = fond || document.createElement('canvas'); fond2 = fond2 || document.createElement('canvas');
       fond.width = fond2.width = toile.width; fond.height = fond2.height = toile.height;
@@ -1484,7 +1484,7 @@
       s = t + '|' + t2 + '|' + (R.assiste && n ? 1 : 0) + (prem && prem.niveau);
       k.annonce = t ? ZN : false;
       x = !!(r || j) && !(t && ec.l < 620); if (x !== seulV) { seulV = x; ec.el.classList.toggle('voyant', x); }      /* 568 px : le bandeau dit déjà l’alarme, et s’ouvre comme elle ; le voyant lui laisse la place */
-      if (s !== motVu) { motVu = s; mot.classList.toggle('on', !!t); mot.classList.toggle('grave', !!prem && prem.niveau === 'alarme'); if (t) { motB.textContent = t; motS.textContent = t2; motF.textContent = R.assiste && n ? 'Faire' : 'Voir'; motF.setAttribute('aria-label', R.assiste && n ? 'Faire pour moi' + ESP + ': ' + t2 : 'Voir la procédure'); motF.hidden = false; } }
+      if (s !== motVu) { motVu = s; mot.classList.toggle('on', !!t); ec.el.classList.toggle('panne-dite', !!t); mot.classList.toggle('grave', !!prem && prem.niveau === 'alarme'); if (t) { motB.textContent = t; motS.textContent = t2; motF.textContent = R.assiste && n ? 'Faire' : 'Voir'; motF.setAttribute('aria-label', R.assiste && n ? 'Faire pour moi' + ESP + ': ' + t2 : 'Voir la procédure'); motF.hidden = false; } }
     }
     function voyant(b, n, nom) { b.classList.toggle('on', n > 0); b.classList.toggle('neuf', n === 2); b.setAttribute('aria-label', nom + (n === 2 ? ' en cours, toucher pour ouvrir la procédure' : n ? ' prise en compte' : ' éteinte')); }
     function majHalo() {

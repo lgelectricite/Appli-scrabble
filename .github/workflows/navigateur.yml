@@ -3,7 +3,7 @@ name: Essais au navigateur
 # Les suites de tests/browser, chacune sur sa machine : elles durent trop pour garder la mise en ligne, on les demande avant de publier.
 #   - à la main (« Run workflow »), avec ou sans liste de suites ;
 #   - en poussant sur une branche claude/… un message de commit qui contient [navigateur] (toutes) ou [navigateur: avion voiture] (celles-là).
-# Une suite qui échoue marque son travail d'une croix sans faire échouer l'ensemble : on lit le détail travail par travail.
+# Une suite qui échoue n'arrête pas les autres (fail-fast) ; son travail et l'essai entier portent alors une croix. Une coche verte veut dire : toutes bonnes.
 on:
   workflow_dispatch:
     inputs:
@@ -45,7 +45,6 @@ jobs:
     if: needs.liste.outputs.suites != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    continue-on-error: true
     strategy:
       fail-fast: false
       max-parallel: 14

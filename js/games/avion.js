@@ -1549,6 +1549,7 @@
         if (X.cle !== cle) return;
         X.route = q.route; X.routeManque = q.routeManquants;
         majRoute();
+        if (GG.sim.charge.sourd()) poids().catch(function () {});          // le réseau est peut-être revenu sans que le téléphone le dise
       }, function () { if (X.cle === cle) X.cle = ''; });
     }, 300);
   }
@@ -1571,16 +1572,21 @@
   /* ---------- morceaux ---------- */
   /* le code que l’on lit sur les billets, sinon celui des pilotes ; un petit terrain sans vrai code n’en a pas */
   function codeDe(A) { return !A ? '' : A.iata || (/^[A-Z][A-Z0-9]{3}$/.test(A.id) ? A.id : ''); }
-  /* un vol laissé en route : js/sim/avion-jeu.js le note toutes les trois minutes ; il se reprend pendant deux jours */
+  /* un vol laissé en route : js/sim/avion-jeu.js le note toutes les vingt secondes ; il se reprend pendant deux jours */
   function aReprendre() {
     var s = null, c;
     try { s = JSON.parse(root.localStorage.getItem('gg-avion-vol') || 'null'); } catch (e) {}
     c = s && s.v === 1 && s.cible;
     return c && c.europe && AVIONS[c.avion] && s.quand <= Date.now() + 6e4 && Date.now() - s.quand < 1728e5 ? s : null;
   }
+  /* un vol sans destination n’a pas de « il restait » : on dit où il s’est arrêté */
+  function ouEstIl(s) {
+    var q = (s.passages || []).slice(-1)[0], B = laBase(), n = q && isFinite(q.x) && isFinite(q.z) && B && sim('navigation') ? GG.sim.navigation.survol(B, q.x, q.z) : '';
+    return n ? n.replace(/^Près/, 'près') : 'un vol vous attend';
+  }
   function reprise() {
     var s = aReprendre();
-    return !s ? '' : '<section class="az-conseil az-reprise"><b>' + esc(coupe(String(s.cible.nom || 'Votre vol'), 40)) + '</b><p>' + AVIONS[s.cible.avion].nom + (isFinite(s.reste) && s.reste > 0 ? ' · il restait ' + distance(+s.reste) : ' · un vol vous attend') + '</p>' + (enEurope() && !laBase() ? raison(V.erreur) : '') +
+    return !s ? '' : '<section class="az-conseil az-reprise"><b>' + esc(coupe(String(s.cible.nom || 'Votre vol'), 40)) + '</b><p>' + AVIONS[s.cible.avion].nom + ' · ' + (isFinite(s.reste) && s.reste > 0 ? 'il restait ' + distance(+s.reste) : esc(ouEstIl(s))) + '</p>' + (enEurope() && !laBase() ? raison(V.erreur) : '') +
       '<div><button type="button" class="btn primary" data-a="reprend">Reprendre ce vol</button><button type="button" class="btn link" data-a="oublie">L’oublier</button></div></section>';
   }
 
@@ -1619,7 +1625,7 @@
     var h = X.avis ? '<p class="error">' + esc(X.avis) + '</p>' : '';
     if (X.route < 0) return h;
     if (X.routeManque <= 0) return h + '<p class="az-ok">Le paysage de cette route est sur ce téléphone.</p>';
-    if (root.navigator && root.navigator.onLine === false) return h + '<p>📶 Pas de réseau\u00a0: il manque ≈\u00a0' + mo(X.routeManque) + ' à cette route, le sol y sera moins net.</p>';
+    if (GG.sim.charge.sourd()) return h + '<p>📶 Pas de réseau\u00a0: il manque ≈\u00a0' + mo(X.routeManque) + ' à cette route, le sol y sera moins net.</p>';
     return h + '<p>📶 ≈\u00a0' + mo(X.routeManque) + ' de paysage à télécharger pendant le vol.</p>' + (GG.sim.europe.charge.garderRoute ? '<button type="button" class="btn small" data-a="eu-tient">Garder cette route hors ligne</button>' : '');
   }
   /* ce vol se fait, mais… Un refus, lui, se lit au-dessus de la grande touche (basPlan) */
@@ -2221,7 +2227,7 @@
   function poids() {
     return GG.sim.charge.poids('avion').then(function (p) {
       D.su = true; D.muet = false; D.octets = p.octets; D.manquants = p.manquants; D.postes = p.postes; D.vide = p.vide; D.hd = p.hd; D.hdManquants = p.hdManquants;
-      majDecor();
+      majDecor(); majRoute();
       var b = V.racine && V.racine.querySelector('.az-poids');
       if (b) b.innerHTML = poidsTxt();
       return p;

@@ -54,6 +54,14 @@ async function ouvre(browser, o) {
   J.mots = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].map(e => { const z = e.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return [e.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left)), z.top >= 0 && z.bottom <= innerHeight]; }), sel);
   /* l’étiquette du point visé et le bandeau de conseil, tous deux visibles, l’un sur l’autre ? */
   J.chevauche = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s), c = e && getComputedStyle(e), z = e && e.getBoundingClientRect(); return !e || c.visibility === 'hidden' || +c.opacity < 0.1 || !z.width ? null : z; }, a = r('.av-cible span'), b = r('.av-conseil.on'); return !!a && !!b && a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1; });
+  /* à la main, un peu à côté de sa route : la distance écrite sous le cadre est-elle barrée par la croix du directeur ou par le rond du vecteur vitesse ? [images où elle se lit, images où elle est barrée] */
+  J.barree = n => p.evaluate(async n => {
+    const T = GG.sim.test, j = T.jeu(), r = [0, 0], b = x => Math.max(-0.5, Math.min(0.5, x)), touche = (a, b) => !!a && !!b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+    const q = s => { const e = document.querySelector(s); return !e || getComputedStyle(e).visibility === 'hidden' || e.style.opacity === '0' ? null : e.getBoundingClientRect(); };
+    T.commander((dt, P) => { const a = P.a, g = P.cible, e = ((Math.atan2(g.x - a.x, a.z - g.z) * 180 / Math.PI + 9 * Math.sin(P.temps / 3) - a.cap + 540) % 360) - 180; return { tangage: b((4 * Math.sin(P.temps / 2) - a.vz) * 0.03), roulis: b((Math.max(-25, Math.min(25, e * 2)) - a.roulis) / 25), lacet: 0, gaz: 0.7, freins: 0, actions: [] }; });
+    for (let i = 0; i < n; i++) { T.avancer(0.3, true); j.dessiner(0.3); const t = q('.av-cible span'); if (t) { r[0]++; if (touche(t, q('.av-fd i')) || touche(t, q('.av-fd s')) || touche(t, q('.av-vecteur'))) r[1]++; } if (i % 5 === 4) await new Promise(f => setTimeout(f, 20)); }
+    T.commander(null); return r;
+  }, n);
   return J;
 }
 
@@ -79,7 +87,9 @@ async function ouvre(browser, o) {
   await J.tape('.av-choc [data-a="continuer"]'); await p.waitForFunction(() => { const j = GG.sim.test.jeu(); return j && j.P.europe; }); q = await J.lis();
   check('« Continuer le vol » : la grande carte, au même endroit, à la même hauteur, avec le même carburant et le même temps', q.europe && q.phase === 'vol' && !q.cartes && Math.hypot(q.X - s.X, q.Z - s.Z) < 700 && Math.abs(q.y - s.y) < 60 && Math.abs(q.vi - s.vi) < 8 && Math.abs(q.kg - s.kg) < 8 && q.t - s.t < 6 && q.t >= s.t, [s, q]);
   check('… un seul écran, une seule partie', q.toiles === s.toiles && await p.locator('#sim-plein').count() === 1, [s.toiles, q.toiles]);
-  await J.droit(); await attends(2500); await J.image('europe'); n = await J.memoire(); check('sur un iPhone, chaque image réserve peu (' + enMo(n) + ')', leger(n), n);
+  await J.droit(); await attends(2500); await J.image('europe');
+  m = await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('gg-avion-vol') || 'null'); return v && { v: v.v, europe: v.cible.europe, avion: v.cible.avion, nom: v.cible.nom, lieu: v.cible.lieu, passages: v.passages.length }; });
+  check('… et le vol est déjà gardé, sans destination : l’appli peut se fermer, il se reprendra au menu', !!m && m.v === 1 && m.europe && m.avion === 'comete' && m.nom === 'Vol libre' && m.lieu === 'Cap sur l’Europe' && m.passages === 2, m); n = await J.memoire(); check('sur un iPhone, chaque image réserve peu (' + enMo(n) + ')', leger(n), n);
 
   console.log('--- La carte en vol : Marseille, « Y aller » ---');
   await J.tape('.sim-cmd [data-id="carte"]'); await p.waitForSelector('.av-carte'); await attends(600); await J.tape('.av-carte [data-a="moins"]'); await attends(900);
@@ -90,6 +100,7 @@ async function ouvre(browser, o) {
   await J.tape('.av-carte [data-a="aller"]'); await p.waitForSelector('.av-carte [data-a="laisser"]'); s = await J.lis(); check('le plan de vol y mène', /^LFML/.test(s.destination || '') || /LFML/.test(JSON.stringify(s.destination)), s.destination);
   await J.tape('.av-carte [data-a="laisser"]'); await p.waitForFunction(() => GG.sim.test.jeu().P.pilote.etat.engage); await J.tape('.av-carte [data-a="fermer"]'); await p.waitForSelector('.av-carte', { state: 'detached' });
   await p.evaluate(() => GG.sim.test.commander(null)); s = await J.lis(); check('le pilote automatique a la main, la carte est rangée', s.engage && !s.pause, s);
+  await p.evaluate(() => { const P = GG.sim.test.jeu().P; P.pilote.engager(false, P.a); }); m = await J.barree(40); check('à la main vers Marseille, la distance du but se lit : ni la croix du directeur ni le rond du vecteur vitesse ne la barrent', m[0] > 15 && m[1] < 3, m); await p.evaluate(() => GG.sim.test.jeu().P.laisser());
   m = [0, 0]; for (let i = 0; i < 80; i++) { await J.avance(30); await J.avance(0.1, true); s = await J.lis(); m[0]++; m[1] += await J.chevauche(); if (s.phase !== 'vol' || s.auSol && s.vi < 25) break; if (i === 12) { await J.avance(0.1, true); await attends(2500); await J.image('en-route'); n = await J.memoire(); check('en route aussi (' + enMo(n) + ')', leger(n), n); } }
   check('de la croisière à l’arrêt, l’étiquette du point visé ne passe jamais sur le bandeau du pilote automatique', m[0] > 5 && !m[1], m);
   m = await p.evaluate(() => { const a = GG.sim.europe.charge.prete().aeroport('LFML'); return { x: a.x, z: a.z }; }); await J.avance(20, true); await attends(2500); await J.image('pose'); s = await J.lis();
