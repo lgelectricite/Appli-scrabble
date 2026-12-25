@@ -1,0 +1,79 @@
+name: Essais au navigateur
+
+# Les suites de tests/browser, chacune sur sa machine : elles durent trop pour garder la mise en ligne, on les demande avant de publier.
+#   - à la main (« Run workflow »), avec ou sans liste de suites ;
+#   - en poussant sur une branche claude/… un message de commit qui contient [navigateur] (toutes) ou [navigateur: avion voiture] (celles-là).
+# Une suite qui échoue marque son travail d'une croix sans faire échouer l'ensemble : on lit le détail travail par travail.
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Suites, séparées par une espace (vide : toutes), par exemple : avion voiture'
+        required: false
+        default: ''
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+jobs:
+  liste:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[navigateur')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.liste.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - id: liste
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          DEMANDE: ${{ inputs.suites }}
+        run: |
+          node - <<'JS' >> "$GITHUB_OUTPUT"
+          const la = require('fs').readdirSync('tests/browser').map(f => (/^test_(\w+)\.js$/.exec(f) || [])[1]).filter(n => n && n !== 'helpers');
+          const mots = (process.env.DEMANDE || (/\[navigateur *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
+          console.log('suites=' + JSON.stringify(mots.length ? la.filter(n => mots.includes(n)) : la));
+          JS
+
+  suite:
+    name: ${{ matrix.suite }}
+    needs: liste
+    if: needs.liste.outputs.suites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        suite: ${{ fromJSON(needs.liste.outputs.suites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright et son Chromium
+        run: |
+          for i in 1 2 3; do npm install --no-save playwright@1.66.1 ws && break; sleep 15; done
+          for i in 1 2 3; do npx playwright install --with-deps chromium && break; sleep 15; done
+          echo "CHROMIUM_PATH=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - name: La suite
+        env:
+          GG_URL: http://localhost:8642/index.html
+          GG_CAPTURES: ${{ github.workspace }}/captures
+        run: |
+          mkdir -p captures
+          python3 -m http.server 8642 > serveur.txt 2>&1 &
+          sleep 2
+          set -o pipefail
+          timeout 4200 node tests/browser/test_${{ matrix.suite }}.js 2>&1 | tee captures/sortie.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.suite }}
+          path: captures
+          retention-days: 5

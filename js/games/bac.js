@@ -495,7 +495,7 @@
     },
 
     apply: function (state, player, action, ctx) {
-      if (state.finished) return { ok: false, error: 'Partie terminée.' };
+      if (state.finished) return player === -1 ? { ok: true, rien: true } : { ok: false, error: 'Partie terminée.' };
       var ids = catIds(state);
 
       if (action.t === 'config') {

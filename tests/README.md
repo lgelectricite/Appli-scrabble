@@ -50,7 +50,7 @@ Le simulateur « Ciel d’Azur » (durées sur une machine à quatre cœurs ; co
 ```bash
 node tests/test_avion.js            #  2 s   missions, progression, réglages, décor, chargeur, service worker
 node tests/test_avion_vol.js        # 10 s   modèle de vol des cinq avions : performances, vrille, pannes, amerrissage
-node tests/test_avion_missions.js   # 40 s   les 33 missions jouées par un pilote simulé sur le vrai relief, puis accidents, reprises, sortie de la région
+node tests/test_avion_missions.js   # 40 s   les 33 missions jouées par un pilote simulé sur le vrai relief, puis accidents, reprises, sortie de la région (l’avion rendu tel quel), carnet
 node tests/test_inclinaison.js      # 11 s   capteur de l’iPhone : filtre, tenues, et des mains simulées qui se posent (17 sur 20 au moins en réaliste)
 node tests/test_avion_systemes.js   # 40 s   moteurs, carburant, électricité, hydraulique, feu, alarmes, effets sur le vol
 node tests/test_avion_pilote.js     # 55 s   pilote automatique : tenues, approches et atterrissages par vent de travers
@@ -120,9 +120,12 @@ Ils pilotent l'application dans un vrai Chromium : catalogue, parties complètes
 en solo, à plusieurs sur un téléphone (écrans de passage) et en réseau
 (hôte + invités WebRTC sur la même page), QR d'invitation, et le test
 « mode avion » (chargement, coupure totale du réseau, re-lancement). Ils ne
-tournent pas en CI : lancez-les avant de livrer ce qu'ils couvrent. Le dessin
-3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien d'un
-téléphone.
+gardent pas la mise en ligne : lancez-les avant de livrer ce qu'ils couvrent,
+ici, ou sur les machines de GitHub (`.github/workflows/navigateur.yml`, une
+machine par suite) en poussant sur une branche `claude/…` un message de commit
+qui contient `[navigateur]`, ou `[navigateur: avion voiture]` pour quelques-unes.
+Le dessin 3D y est logiciel, donc très lent : une vitesse mesurée là ne dit rien
+d'un téléphone.
 
 ```bash
 npm i playwright                       # une fois

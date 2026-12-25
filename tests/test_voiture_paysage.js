@@ -241,6 +241,32 @@ console.log('--- Raccord avec le décor');
   verifie(a.loin === 1024 && a.dpres === 0 && b.loin === M.haute.loin && b.dpres === M.haute.dpres && P.qualitesSocle('eco').monde === 'eco', 'hors haute, les photos du lointain restent petites : 10,7 Mo que le socle ne reprend pas');
 })();
 
+/* ================================================================== les arbres du décor commun */
+console.log('--- Arbres du décor');
+/* le semis du décor commun évite les cases bouchées d’une grille de quatre mètres : toutes celles de nos chaussées à l’air libre le sont, et pas plus loin que leurs abords */
+(function () {
+  var TC = 512, N = 128, pas = TC / N, X0 = index.zone.x0, Z0 = index.zone.z0, faire = P.chaussees(r), C = {}, t, p, k, d, n = 0, nus = [], loin = 0, trop = 0, tmp = process.cpuUsage().user, m = 0;
+  function carre(a, b) {
+    var c = new Uint8Array(N * N), ox = X0 + a * TC, oz = Z0 + b * TC; m++;
+    faire(ox, oz, TC, function (x, z, L, l, an) {
+      var ca = Math.cos(an), sa = Math.sin(an), ex = Math.abs(ca) * L + Math.abs(sa) * l, ez = Math.abs(sa) * L + Math.abs(ca) * l, i, j, u, w;
+      for (j = Math.max(0, Math.floor((z - ez - oz) / pas)); j <= Math.min(N - 1, Math.floor((z + ez - oz) / pas)); j++) for (i = Math.max(0, Math.floor((x - ex - ox) / pas)); i <= Math.min(N - 1, Math.floor((x + ex - ox) / pas)); i++) {
+        u = ox + (i + 0.5) * pas - x; w = oz + (j + 0.5) * pas - z; if (Math.abs(u * ca - w * sa) < L && Math.abs(u * sa + w * ca) < l) c[j * N + i] = 1;
+      }
+    });
+    return c;
+  }
+  function bouche(x, z) { var a = Math.floor((x - X0) / TC), b = Math.floor((z - Z0) / TC), c = C[a + '_' + b] || (C[a + '_' + b] = carre(a, b)); return c[Math.floor((z - Z0 - b * TC) / pas) * N + Math.floor((x - X0 - a * TC) / pas)]; }
+  for (t = 0; t < NT; t++) for (p = B.debut[t]; p < B.debut[t + 1]; p += 3) {
+    if (R.dr[p] & TUNNEL) continue;
+    for (k = -2; k < 3; k++) { d = k * (k < 0 ? R.lg[p] : R.ld[p]) * 0.025; n++; if (!bouche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d)) nus.push(t + ':' + (p - B.debut[t]) + ' ' + rond(d, 1)); }
+    for (k = -1; k < 2; k += 2) { d = k * ((k < 0 ? R.lg[p] : R.ld[p]) * 0.05 + 9); c0 = r.terrain(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d); if (c0 !== c0 || r.proche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d, 1e6, s) && Math.abs(s.d) - (s.d > 0 ? s.ld : s.lg) < 8.5) continue; loin++; if (bouche(B.x[p] - B.tz[p] * d, B.z[p] + B.tx[p] * d)) trop++; }
+  }
+  verifie(typeof P.retailler({}, { route: r, index: index }).chaussees === 'function' && /A\.donnees\.chaussees\(ox, oz, TC, boucher\)/.test(fs.readFileSync(path.join(RACINE, 'js', 'sim', 'decor.js'), 'utf8')), 'le décor commun reçoit nos chaussées, et ferme son masque avec');
+  verifie(n > 80000 && !nus.length, 'aucun arbre du décor ne peut pousser sur nos chaussées', n + ' points, ' + nus.length + ' libres' + (nus.length ? ' : ' + nus.slice(0, 5).join(', ') : ''));
+  verifie(loin > 1000 && trop < loin * 0.02, 'à neuf mètres du bord, il garde ses arbres', trop + ' case(s) bouchée(s) sur ' + loin + ', ' + rond((process.cpuUsage().user - tmp) / 1000 / m, 1) + ' ms par carré de 512 m, contrôle compris');
+})();
+
 /* ================================================================== le sol de ville */
 console.log('--- Sol de ville');
 (function () {

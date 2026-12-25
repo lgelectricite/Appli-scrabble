@@ -206,23 +206,24 @@
         if (m > 16 + v.vitesse * 1.6 || m < 1 || P.t - tVelo < 0.5) { velo = null; return; } tVelo = P.t;
         for (i = 0; i <= 5; i++) { Q.lire(min(Q.long, P.q + i * 13), S3); if (abs(S3.courbure) > 0.022 || dcB - 0.35 - 0.95 - 2 * L < -S3.lg + 0.15) { velo = null; return; } }
         x = Q.annonce(P.q); if (x && x.distance < 55 && x.genre !== 'tout-droit') { velo = null; return; }
-        for (l = P.c ? P.c.autos : VIDE, i = 0; i < l.length; i++) { a = l[i]; if (!a.actif || cos((a.cap - v.cap) * RAD) > -0.2) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av > -6 && av < 60 + 5 * (v.vitesse + a.v) && abs(-x * tz + z * tx) < 26) { velo = null; return; } }
+        for (n = 0; n < 2; n++) for (l = !P.c ? VIDE : n ? P.c.cyclistes : P.c.autos, i = 0; i < l.length; i++) { a = l[i]; if (!a.actif || cos((a.cap - v.cap) * RAD) > -0.2) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av > -6 && av < 60 + 5 * (v.vitesse + a.v) && abs(-x * tz + z * tx) < 26) { velo = null; return; } }
         velo = VELO; velo.id = id2;
       }
       velo.but = min(0, dcB - 0.35 - 1.15 - L - w);
       if (regl.devant && regl.devant.genre === 'cycliste' && P.d < dcB - 0.35 - 0.75 - L) regl.devant = null;
     }
     function ecarte(dt) {
-      var v = P.v, g = P.g, Q = regl.parcours, l, i, a, x, z, av, d, but = 0, w, place, ec, tx, tz, D2 = 0, obst = false, vif = 0, L = GB.L / 2;
+      var v = P.v, g = P.g, Q = regl.parcours, l, i, n, a, x, z, av, d, but = 0, w, place, ec, tx, tz, D2 = 0, obst = false, serre = false, vif = 0, L = GB.L / 2;
       P.ecarte = false; P.obstacle = 1e9; if (!Q) { regl.decale = 0; return; }
-      Q.lire(P.q, S3); w = Q.voie(P.q, 0).d; tx = S3.tx; tz = S3.tz; d = P.d;
+      Q.lire(P.q, S3); w = Q.voie(P.q, 0).d; tx = S3.tx; tz = S3.tz; d = P.d - w;                         /* d : l’écart à sa voie */
       place = max(0, S3.ld - L - 0.22 - w);                                          /* ce qu’il reste à droite de la voie avant le bord */
-      if (P.c && !M.ferme) for (l = P.c.autos, i = 0; i < l.length; i++) {
+      if (P.c && !M.ferme) for (n = 0; n < 2; n++) for (l = n ? P.c.cyclistes : P.c.autos, i = 0; i < l.length; i++) {
         a = l[i]; if (!a.actif) continue; x = a.x - v.x; z = a.z - v.z; av = x * tx + z * tz; if (av < -5 || av > 14 + v.vitesse * 2.6 || abs(a.y - v.y) > 3) continue;
         if (cos((a.cap - v.cap) * RAD) > -0.5) continue;                             /* seulement ceux d’en face */
         Q.lire(min(Q.long, P.q + max(0, av)), S3); ec = (a.x - S3.x) * -S3.tz + (a.z - S3.z) * S3.tx;
         if (abs(ec) > 7) continue; w = Q.voie(min(Q.long, P.q + max(0, av)), 0).d; place = min(place, max(0, S3.ld - L - 0.2 - w));
-        ec = w - L - (ec + a.large / 2); if (ec < 0.75) but = max(but, min(place, 0.75 - ec));
+        ec = w - L - (ec + a.large / 2); x = n ? 1 : 0.75; if (ec < x) but = max(but, min(place, x - ec));                  /* un mètre pour un cycliste */
+        if (ec + d < x && av < 6 + 3 * (v.vitesse + a.v)) serre = true;                     /* on va se croiser de près : le guide tient toute la courbe, la voiture ne s’écarte plus vers l’autre */
       }
       doubler(tx, tz); if (velo) { but = velo.but; obst = false; }
       if (g) for (l = g.objets, i = 0; i < l.length; i++) {
@@ -232,7 +233,7 @@
         if (av > 0) P.obstacle = min(P.obstacle, av);
         if (av < 6 + v.vitesse * 2.4 && !obst) { obst = true; but = ec > w - 0.4 && ec > -0.6 ? ec - D2 - L - 0.75 - w : ec + D2 + L + 0.75 - w; but = borne(but, -S3.lg + L + 0.2 - w, S3.ld - L - 0.2 - w); }
       }
-      vif = obst ? 1.9 : velo ? 1.5 : 1.1; regl.decale = nb(regl.decale, 0) + borne(but - nb(regl.decale, 0), -vif * dt, vif * dt); P.ecarte = abs(but) > 0.02; regl.guideFort = obst && regl.niveau === 'assiste';
+      vif = obst ? 1.9 : velo || serre ? 1.5 : 1.1; regl.decale = nb(regl.decale, 0) + borne(but - nb(regl.decale, 0), -vif * dt, vif * dt); P.ecarte = abs(but) > 0.02; regl.croise = serre; regl.guideFort = (obst || serre) && regl.niveau === 'assiste';
       desserre(dt);
     }
     /* Une file qui n’avance pas n’amuse personne. On remonte jusqu’à celui qui bouche : un feu rouge, on attend ; un nez à nez ou un arrêt sans raison, il s’efface au bout
@@ -289,7 +290,7 @@
       }
       /* coincé : cinq secondes sur les gaz sans faire un mètre et demi, sauf si quelqu’un est devant */
       d2 = (v.x - W.x) * (v.x - W.x) + (v.z - W.z) * (v.z - W.z);
-      if (d2 > 2.25 || !veut || abs(v.vitesse) > 0.25 || e && MANOEUVRES[e.type] || regl.devant && regl.devant.distance < 9) { W.x = v.x; W.z = v.z; W.coince = 0; } else W.coince += dt;
+      if (d2 > 2.25 || !veut || e && MANOEUVRES[e.type] || regl.devant && regl.devant.distance < 9) { W.x = v.x; W.z = v.z; W.coince = 0; } else W.coince += dt;
       /* il insiste : il avance, recule, tape encore */
       d2 = (v.x - W.ix) * (v.x - W.ix) + (v.z - W.iz) * (v.z - W.iz);
       if (d2 > 36 || e && MANOEUVRES[e.type] || regl.devant && regl.devant.distance < 9 || !v.frotte && !W.insiste && !(v.evenements.length)) { W.ix = v.x; W.iz = v.z; W.insiste = 0; if (d2 > 36) P.propose = false; } else if (veut) W.insiste += dt;
@@ -1020,7 +1021,7 @@
     function quitter() {
       var res = P ? P.resultat() : { issue: 'quitte', etoiles: [], score: 0, temps: 0, details: [] };
       if (etat.note) res.note = true;
-      if (etat.bilan) res.affiche = true; else res.issue = 'quitte';
+      if (etat.bilan) res.affiche = true; else if (!P || P.fini !== 'gagne') res.issue = 'quitte';      // gagnée, et quittée avant le bilan : gagnée quand même, le menu montrera le bilan
       finir(res);
     }
     function ecoute(q, t, f, opt) { q.addEventListener(t, f, opt); retire.push(function () { q.removeEventListener(t, f, opt); }); }

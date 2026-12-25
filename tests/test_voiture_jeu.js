@@ -219,6 +219,119 @@ console.log('--- Au rendez-vous ---');
   check('cinq portes, quelqu’un devant chacune', pain.x.P.fini === 'gagne' && Object.keys(pain.vus).length === 5 && pain.chaussee === 0, [pain.x.P.fini, pain.vus, pain.chaussee]);
 }
 
+/* ============ croiser quelqu’un, gaz à fond ============ */
+console.log('--- Croiser quelqu’un ---');
+/* La vidéo d’un joueur, le 24 décembre : le doigt au fond du « Gaz », un cycliste arrive en face, de son côté, et la voiture tombe de 44 à 4 km/h. L’aide prenait pour un obstacle celui
+   que l’on ne fait que croiser. Ici, tous les 5 % de la route du marché : la voiture est lancée quatre secondes et demie, puis quelqu’un naît en face, à 95 m */
+function croise(M0, f, genre, niveau, graine) {
+  const M = Object.assign({}, M0, { trafic: 0, pietons: 0, decor: null }), Q0 = VJ.partie({ route: r, mission: M, voiture: M.voiture, reglages: { niveau }, graine }), Q = Q0.g.parcours, S1 = r.nouveau(), S2 = r.nouveau(), q = f * Q.long, plein = { direction: 0, gaz: 1, freins: 0 };
+  const x = { f, jeu: 99, freine: 0, urgence: 0, v0: 0, vmin: 999, efface: false, touche: false, passe: false }; let V = null, i = 0, vu = -9;
+  if (q + 260 > Q.long) return null;
+  Q0.partir(); Q.lire(q, S1); const w = Q.voie(q, 0).d; Q0.reposer({ x: S1.x - S1.tz * w, y: S1.y, z: S1.z + S1.tx * w, cap: S1.cap, q });
+  for (let t = 0; t < 4.5; t += dt) Q0.pas(dt, plein);
+  while (i < Q.codes.length && Q.bornes[i + 1] <= Q0.q + 95) i++;
+  const c0 = Q.codes[i]; if (c0 === undefined || !Q0.c._voies.arcs[c0 ^ 1]) return null;
+  V = Q0.c._naitre(genre, c0 ^ 1, r.troncon(c0 >> 1).long - (Q0.q + 95 - Q.bornes[i])); if (!V) return null; V.fondu = 1; Q0.evenements.length = 0;
+  for (let t = 0; t < 14; t += dt) {
+    Q0.pas(dt, plein); const v = Q0.v; Q.lire(Q0.q, S1); const av = (V.x - v.x) * S1.tx + (V.z - v.z) * S1.tz; Q.lire(Math.min(Q.long, Q0.q + Math.max(0, av)), S2); const ec = (V.x - S2.x) * -S2.tz + (V.z - S2.z) * S2.tx;
+    if (Math.abs(ec) > 9 || !V.actif && av > 12) return null;                          // il a tourné dans une autre rue
+    if (Q0.evenements.some(e => e.t === 'choc' || e.t === 'accrochage')) x.touche = true; Q0.evenements.length = 0; if (av > 1 && (V.efface || !V.actif)) x.efface = true;
+    if (av < 60 && av > -5) { x.v0 = x.v0 || v.vitesse * 3.6; x.vmin = Math.min(x.vmin, v.vitesse * 3.6); const D = Q0.regl.devant; if (D && D.id === V.id && D.genre !== 'pieton') { vu = t; if (v.aides.ralentit || v.aides.urgence) x.freine += dt; } if (v.aides.urgence && t - vu < 0.45) x.urgence += dt; if (Math.abs(av) < 2.2) x.jeu = Math.min(x.jeu, Q0.d - ec - V.large / 2 - Q0.c._joueur.large / 2); }
+    if (av < -6) { x.passe = true; break; }
+  }
+  return x;
+}
+function croisements(genre, niveau) { const l = []; for (let f = 0.03, g = 3; f < 0.97; f += 0.05) { const x = croise(par.marche, f, genre, niveau, g++); if (x) l.push(x); } return l; }
+const dis = l => l.map(x => [x.f.toFixed(2), Math.round(x.v0) + ' > ' + Math.round(x.vmin) + ' km/h', 'freine ' + x.freine.toFixed(1), 'jeu ' + x.jeu.toFixed(2)]);
+{
+  const velos = croisements('velo', 'assiste'), net = velos.filter(x => x.freine < 0.1 && x.urgence < 0.05);
+  check('un cycliste en face : la voiture ne freine pas pour lui (' + net.length + ' fois sur ' + velos.length + ')', velos.length >= 8 && velos.length - net.length <= 1, dis(velos.filter(x => net.indexOf(x) < 0)));
+  check('… elle ne s’arrête jamais, et lui ne disparaît pas', velos.every(x => x.passe && !x.efface && (x.vmin > 25 || x.freine < 0.5)), dis(velos.filter(x => !x.passe || x.efface || x.vmin <= 25 && x.freine >= 0.5)));
+  check('… elle lui laisse sa place : ' + Math.min(...velos.map(x => x.jeu)).toFixed(2) + ' m au plus près', velos.every(x => x.jeu > 0.3 && !x.touche), dis(velos.filter(x => x.jeu <= 0.3 || x.touche)));
+  const autos = croisements('compacte', 'assiste'), sec = autos.filter(x => x.urgence > 0.05);
+  check('une auto en face : presque jamais un coup de frein (' + sec.length + ' sur ' + autos.length + ')', autos.length >= 8 && sec.length <= 2 && autos.filter(x => x.touche).length <= 1, dis(autos.filter(x => x.urgence > 0.05 || x.touche)));
+  const reel = croisements('velo', 'realiste');
+  check('en « Réaliste », l’aide ne freine pas non plus pour celui que l’on croise', reel.length >= 5 && reel.every(x => x.urgence < 0.05 || x.jeu < 0.4), dis(reel.filter(x => x.urgence >= 0.05)));
+}
+
+/* Nez à nez dans une rue étroite, gaz à fond, puis à gauche face à un cycliste : la règle du croisement ne doit rien coûter à ceux qui sont vraiment devant nous.
+   L’aide regardait si les deux corps allaient se toucher ; à l’arrêt ils ne se touchent jamais : elle remettait les gaz, freinait, remettait les gaz… trente fois par seconde */
+function lance(M0, f, genre, niveau, v0, loin, lat) {
+  const M = Object.assign({}, M0, { trafic: 0, decor: null, acteurs: undefined }), Q0 = VJ.partie({ route: r, mission: M, voiture: M.voiture, reglages: { niveau }, graine: 4, densite: 0, pietons: 0, cyclistes: 0 }), Q = Q0.g.parcours, S1 = r.nouveau(), q = f * Q.long; let i = 0;
+  Q0.partir(); Q.lire(q, S1); const w = lat ? -Math.max(1.1, S1.lg / 2) : Q.voie(q, 0).d, ou = { x: S1.x - S1.tz * w, y: S1.y, z: S1.z + S1.tx * w, cap: S1.cap, q, vitesse: v0 / 3.6 };
+  Q0.reposer(ou); GG.sim.conduite.replacer(Q0.v, ou); Q0.pas(dt, { direction: 0, gaz: 1, freins: 0 });
+  while (i < Q.codes.length && Q.bornes[i + 1] <= Q0.q + loin) i++;
+  if (!Q0.c._voies.arcs[Q.codes[i] ^ 1]) return null;                                // une rue à sens unique
+  const V = Q0.c._naitre(genre, Q.codes[i] ^ 1, r.troncon(Q.codes[i] >> 1).long - (Q0.q + loin - Q.bornes[i])); if (!V) return null; V.fondu = 1; Q0.evenements.length = 0; return { P: Q0, Q, V, q };
+}
+{
+  const l = [['goutte', 0.030], ['reserve', 0.030], ['bateau', 0.690]].map(([id, f]) => {
+    const x = lance(par[id], f, 'compacte', 'assiste', 30, 85), P = x.P; let t = 0, n = 0, sens = 0;
+    for (; t < 45 && P.q < x.q + 120; t += dt) { P.pas(dt, { direction: 0, gaz: 1, freins: 0 }); P.evenements.length = 0; const s = P.ordres.freins > 0.3 ? -1 : P.ordres.gaz > 0.15 ? 1 : sens; if (Math.abs(P.v.vitesse) < 1.4 && s !== sens) n++; sens = s; }
+    return { id, t: Math.round(t), n };
+  });
+  check('nez à nez dans une rue étroite, gaz à fond : pas d’hésitation, et l’on finit par passer (' + l.map(x => x.id + ' ' + x.t + ' s').join(', ') + ')', l.every(x => x.t < 42 && x.n < 25), l);
+}
+{
+  const l = [0.03, 0.11, 0.19, 0.27, 0.35, 0.43, 0.51, 0.59, 0.67, 0.75, 0.83].map(f => lance(par.marche, f, 'velo', 'normal', 50, 85, true)).filter(Boolean).map(x => {
+    const P = x.P, v = P.v, S1 = r.nouveau(), S2 = r.nouveau(), S3 = r.nouveau(); let av = 99;
+    for (let t = 0; t < 14; t += dt) {                                              // le joueur roule à gauche, sur la ligne du cycliste
+      x.Q.lire(P.q, S1); av = (x.V.x - v.x) * S1.tx + (x.V.z - v.z) * S1.tz; if (x.V.efface || !x.V.actif) return 'effacé à ' + Math.round(v.vitesse * 3.6) + ' km/h'; if (av < 1) return 'passé';
+      if (v.vitesse < 0.5 && t > 1) return av < 14 ? 'arrêtée' : 'ailleurs'; x.Q.lire(Math.min(x.Q.long, P.q + av), S2);
+      const ec = (x.V.x - S2.x) * -S2.tz + (x.V.z - S2.z) * S2.tx, W = Math.max(4, v.vitesse), c = v.cap * Math.PI / 180; x.Q.lire(P.q + W * 0.25 + 0.6, S3);
+      const k = S3.courbure - (4 * (P.d - Math.max(ec, 1 - S1.lg)) - 3.6 * W * (Math.sin(c) * S1.tz + Math.cos(c) * S1.tx)) / (W * W);
+      P.pas(dt, { direction: Math.max(-1, Math.min(1, Math.atan(P.fiche.empattement * k) * (1 + W * W / 900) / GG.sim.conduite.braquageMax(v, 'normal'))), gaz: 1, freins: 0 }); P.evenements.length = 0;
+    }
+    return 'ailleurs';
+  }).filter(x => x !== 'ailleurs'), bon = l.filter(x => x === 'arrêtée').length;
+  check('à gauche, droit sur un cycliste, gaz à fond : la voiture s’arrête devant lui (' + bon + ' fois sur ' + l.length + ')', l.length >= 6 && bon >= l.length - 2, l);
+}
+
+/* ============ nez à nez dans une rue trop étroite pour deux ============ */
+console.log('--- Nez à nez ---');
+/* Le doigt au fond du « Gaz », une auto en face, la rue fait moins de 4,3 m. L’aide arrête la voiture AVANT de toucher, l’autre recule, et l’on repart : si l’on vient au contact,
+   celui d’en face ne peut plus reculer et la partie se fige. La voiture est lancée quatre secondes, puis l’auto naît à 60 m */
+function nezANez(M0, f, niveau, graine) {
+  const M = Object.assign({}, M0, { trafic: 0, pietons: 0, decor: null }), P = VJ.partie({ route: r, mission: M, voiture: M.voiture, reglages: { niveau }, graine }), Q = P.g.parcours, S1 = r.nouveau(), q = f * Q.long, plein = { direction: 0, gaz: 1, freins: 0 };
+  const x = { f, passe: 0, secours: 0, remis: 0, large: 0 }; let i = 0;
+  if (q + 260 > Q.long) return null;
+  P.partir(); Q.lire(q, S1); const w = Q.voie(q, 0).d; P.reposer({ x: S1.x - S1.tz * w, y: S1.y, z: S1.z + S1.tx * w, cap: S1.cap, q });
+  for (let t = 0; t < 4; t += dt) P.pas(dt, plein);
+  for (let a = 16; a <= 38; a += 4) { Q.lire(Math.min(Q.long, P.q + a), S1); x.large = Math.max(x.large, S1.lg + S1.ld); } if (x.large > 4.3) return null;
+  while (i < Q.codes.length && Q.bornes[i + 1] <= P.q + 60) i++;
+  const c0 = Q.codes[i]; if (c0 === undefined || !P.c._voies.arcs[c0 ^ 1]) return null;
+  const V = P.c._naitre('compacte', c0 ^ 1, r.troncon(c0 >> 1).long - (P.q + 60 - Q.bornes[i])); if (!V) return null; V.fondu = 1; P.evenements.length = 0;
+  for (let t = 0; t < 60; t += dt) {
+    P.pas(dt, plein); P.evenements.forEach(e => { if (e.t === 'secours') x.secours++; if (e.t === 'remis') x.remis++; }); P.evenements.length = 0; Q.lire(P.q, S1);
+    if (!V.actif || (V.x - P.v.x) * S1.tx + (V.z - P.v.z) * S1.tz < -4) { x.passe = t; break; }
+  }
+  return x;
+}
+{
+  const l = []; for (let f = 0.02, g = 3; f < 0.97; f += 0.01) { const x = nezANez(par.marche, f, 'assiste', g++); if (x) l.push(x); }
+  const mal = l.filter(x => !x.passe || x.passe > 40 || x.remis), dit = x => [x.f.toFixed(2), x.large.toFixed(1) + ' m', x.passe ? 'passé en ' + x.passe.toFixed(0) + ' s' : 'jamais passé', 'secours ' + x.secours, 'remis ' + x.remis];
+  check('gaz à fond, une auto en face dans une rue étroite : on finit toujours par passer, sans être remis sur la route (' + (l.length - mal.length) + ' fois sur ' + l.length + ')', l.length >= 6 && !mal.length, mal.map(dit));
+}
+
+/* ============ gaz à fond en « Assisté » : la route seule ============ */
+console.log('--- Gaz à fond, la route seule ---');
+/* Deux virages qui s’opposent à moins de quatre mètres (le carrefour en baïonnette de « Jour de marché », q = 1 674 m) et la sortie d’une épingle (« La montagne rend le courant », 6 800 m) : la voiture
+   arrivait à l’allure du virage seul, n’avait pas le temps de retourner ses roues, et finissait dans la glissière ou sur le trottoir d’en face. Le volant est celui d’un conducteur moyen */
+{
+  const CM = require('./outils/conducteur-missions.js'), I = require('../js/sim/inclinaison.js');
+  const passe = (id, q0, q1, graine) => {
+    const M = Object.assign({}, par[id], { trafic: 0, pietons: 0 }), P = VJ.partie({ route: r, mission: M, voiture: M.voiture, reglages: { niveau: 'assiste' }, graine }), f = CM.conduis({ partie: P, mission: M, route: r, profil: 'moyen', graine, niveau: 'assiste', inclinaison: I }), Q = P.g.parcours, S1 = r.nouveau(), x = { id, graine, chocs: 0, dehors: 0 };
+    P.partir(); Q.lire(q0, S1); const w = Q.voie(q0, 0).d, ou = { x: S1.x - S1.tz * w, y: S1.y, z: S1.z + S1.tx * w, cap: S1.cap, q: q0, vitesse: 8 }; P.reposer(ou); C.replacer(P.v, ou);
+    for (let t = 0; t < 60 && P.q < q1; t += dt) {
+      const k = f(dt); k.gaz = 1; k.freins = 0; k.arriere = false; k.freinMain = 0; P.pas(dt, k);
+      P.evenements.forEach(e => { if (e.t === 'choc') x.chocs++; }); P.evenements.length = 0; if (!P.v.surRoute) x.dehors += dt;
+    }
+    x.dehors = Math.round(x.dehors * 10) / 10; x.q = Math.round(P.q); return x;
+  };
+  const l = [1, 2, 3, 4, 5].map(g => passe('marche', 1600, 1710, g)).concat([1, 2, 3].map(g => passe('goutte', 6740, 6860, g)));
+  check('un carrefour en baïonnette et une épingle, gaz tenu : ni choc ni sortie de route (' + l.length + ' passages)', l.every(x => x.chocs === 0 && x.dehors < 0.5 && x.q >= (x.id === 'marche' ? 1700 : 6850)), l);
+}
+
 /* ============ ce que disent les compteurs ============ */
 console.log('--- Les compteurs disent vrai ---');
 {

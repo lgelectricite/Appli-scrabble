@@ -344,7 +344,14 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       check('bouton « Passer le téléphone à Marc »', /Passer le téléphone à Marc/.test(await p.textContent('[data-a="suite"]')));
       await capture(p, 'bataille_' + w + '_resultat');
       await sansDebord(p, 'Bataille résultat du tir');
-      await p.waitForSelector('#overlay-pass:not(.hidden)', { timeout: 3000 });
+      // l’écran de passage arrive tout seul sous un doigt qui visait « Passer » : ce toucher-là ne montre pas le jeu de Marc
+      await p.evaluate(() => {
+        const e = document.getElementById('overlay-pass');
+        const o = new MutationObserver(() => { if (e.classList.contains('hidden')) return; o.disconnect(); document.getElementById('btn-pass-ready').click(); window.__touche = 1; });
+        o.observe(e, { attributes: true, attributeFilter: ['class'] });
+      });
+      await p.waitForFunction(() => window.__touche, null, { timeout: 3000 });
+      check('un doigt qui visait « Passer » au même instant ne montre pas le jeu de Marc', await p.locator('#overlay-pass:not(.hidden)').count() === 1);
       check('≈ 1,2 s plus tard, passage du téléphone à Marc', /Marc/.test(await p.textContent('#pass-name')));
       await p.click('#btn-pass-ready');
       const msgMarc = await p.textContent('.bn-msg');
@@ -352,6 +359,20 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       check('le tir de Léa est encadré sur la flotte de Marc', await p.locator('.bn-grid.mienne .bn-cell.last.miss').count() === 1);
       await capture(p, 'bataille_' + w + '_marc');
       if (w === 412) {
+        // le minuteur de 1,4 s d’un tir déjà passé à la main ne redessine pas l’écran sous le doigt du suivant (son toucher était perdu)
+        await p.waitForSelector('.bn-grid.aim[data-pret="1"]');
+        check('le minuteur d’un tir déjà passé à la main ne redessine rien', await p.evaluate(() => new Promise(fini => {
+          const quand = (f, s) => { const i = setInterval(() => { const v = f(); if (v) { clearInterval(i); s(v); } }, 5); }, t0 = performance.now();
+          const libre = [...document.querySelectorAll('.bn-grid.aim .bn-cell')].find(c => { const j = +c.dataset.i; return window.__bn.boards[0].cells[j] === undefined && !window.__bn.shots[0][j]; });
+          libre.click();
+          quand(() => document.querySelector('[data-a="suite"]:not(:disabled)'), b => {
+            b.click();
+            quand(() => document.querySelector('#overlay-pass:not(.hidden) #btn-pass-ready:not(:disabled)'), c => {
+              c.click(); const grille = document.querySelector('.bn-grid.aim');
+              setTimeout(() => fini(!!grille && grille.isConnected && performance.now() - t0 > 1500), 1700 - (performance.now() - t0));
+            });
+          });
+        })));
         // on finit la manche : Léa coule tout, Marc tire à l’eau (bouton « passer »)
         const cibles = await etat(p, () => Object.keys(window.__bn.boards[1].cells).map(Number));
         let k = 0, coules = 0, sombreVu = false;
