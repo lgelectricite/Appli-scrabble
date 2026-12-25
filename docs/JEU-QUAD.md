@@ -150,7 +150,8 @@ Q.carreau(P, 'photo20', i, j) → Promise<ImageBitmap | null>          // null :
 Mesuré sur nos matières, blocs de 6 × 6 : couleur 35 dB (mieux que nos WebP de base), normales 2,6 à 7° d’erreur moyenne ; blocs de 5 × 5 : 38 dB et 2 à 5° ; de 8 × 8 : 32 dB et 3 à 9°.
 À poids égal, mieux vaut une grande image en gros blocs. Sur le calcaire, 8 × 8 à 1 024² l’emporte sur 6 × 6 à 768², 5 × 5 à 640² et 4 × 4 à 512², en couleur (29,5 dB contre 27,5, 26,9 et 26) comme en
 relief (10,2° contre 10,5, 11,1 et 11,6). L’encodeur ordinaire y verdit ou rosit des blocs entiers des sols presque gris, d’un à deux points de Lab : `tenir_la_teinte` (`outils/quad/matieres.py`) les refait.
-Une image sans ASTC (certains ordinateurs) garde ses textures de base ; les mosaïques de photo, elles, servent partout.
+Une image sans ASTC (certains ordinateurs) garde ses textures de base ; les mosaïques de photo, elles, servent partout où l’ETC2 se lit (« La photo fine », § 6.3).
+Le verdict de `Q.gere` vaut pour un contexte graphique : un contexte neuf repasse l’essai, un contexte perdu n’en rend aucun.
 
 ## 4. Le sol : `js/sim/quad-sol.js` → `GG.sim.quadSol` (pur calcul, marche dans Node)
 
@@ -374,7 +375,8 @@ quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`,
 
 On allège dans cet ordre : résolution, herbe, distance des arbres, ombres. **Jamais la physique, jamais les commandes.**
 
-`quad-decor.js` tient le compte tout seul (`borner`) : au-delà de 272 000 triangles dans l’image (300 000 avec les ombres de chaque image), le sol, le relief commun, puis la nature s’allègent par petits pas, et reviennent dès que la vue se dégage.
+`quad-decor.js` tient le compte tout seul (`borner`) : au-delà de 240 000 triangles dans l’image (300 000 avec les ombres, qui en ajoutent jusqu’à 50 000), le sol, le relief commun, puis la nature s’allègent par petits pas, et reviennent dès que la vue se dégage.
+Une ville qui entre d’un coup dans le champ est triée dans l’image même, avant d’être dessinée (`villes`) : le décor commun y mettait une seconde, avec cent mille triangles de trop.
 `renderer.info` court sur toute l’image (`autoReset = false`, quad-jeu.js) : pour un rendu seul, prendre la différence avant et après, ne jamais additionner deux lectures.
 Chaque autre machine proche a droit à 12 000 de plus. `D.stats().gene` (0 à 1) dit où il en est. Pas de réglage par endroit.
 
@@ -390,6 +392,7 @@ seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte 
 (relief, maisons, arbres) s’éteint : une vallée ne paie pas le pays qui est derrière ses crêtes.
 Au-delà de 14 à 19 km, le relief commun glisse sur une maille de 512 m et une tuile n’est plus qu’un carreau (`fondre`). Au-delà de 5 km du carré, ses photos sont en 256 et ses hauteurs en demi-réels (`pays`) ;
 sans mer ni lac à moins de 5 km, sa carte du rivage est au quart (`eauLoin`).
+De ses trente-cinq tuiles de 8 km, on ne garde que les six qui se voient du terrain (`ALENTOURS`, vérifié depuis cent points de chaque carte ; une carte absente de la table garde tout) : 26 Mo de moins.
 De près (un point de l’image couvre moins de vingt centimètres), le nuanceur donne aux maisons du décor commun crépi, soubassement, porte, fenêtres en retrait, lames de volets et tuiles (`maisons`).
 Le ciel du monde commun, ses nuages, sa pluie et l’habit de ses maisons sont remplacés de même, en mémoire et pour le quad seulement, par `js/sim/quad-ciel.js` (§ 6.3) ; `decor.js` est alors
 créé sans ses parties `nuages` et `pluie`. Si ce fichier manque, `quad-decor.js` se contente d’adoucir l’ancien ciel.
@@ -432,8 +435,16 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   au centre, du relief à 1 m ensuite : cailloux et ornières ont leur vrai relief jusqu’à treize à dix-huit mètres du véhicule, puis seule la matière les rappelle. Décodée avec `fin` (§ 3.4), la carte
   donne au lointain ses natures au mètre (`carte.natureFine`) et ses hauteurs mesurées : rien ne change plus de matière quand on approche ; sans `fin`, natures à 2 m et relief lissé.
 - Matières : textures photographiques CC0 en tableau, mélange par la hauteur, projection à deux axes sur les parois, teinte et grandes taches prises à la photo aérienne.
+  Paroi ou sol : c’est la plus raide de la pente et de la facette de la maille qui choisit ; à la seule pente, la matière filait en stries au sommet et au pied des talus.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
   La teinte moyenne de chaque nature est propre à chaque carte (`TEINTES`, dans le fichier, relevées sur la photo) : hors des pistes, le pays est deux à quatre fois plus sombre qu’elles.
+- **La photo fine** (§ 3.4) : `js/sim/quad-photo.js` → `GG.sim.quadPhoto.creer({THREE, renderer, paquet, x0, z0, qualite, relief}) → F`, créé par `quad-decor.js` si `<id>-photo-hd.bin` est là quand le terrain se bâtit,
+  à charger avant lui ; `null` sans ETC2 : la photo de base reste. `F.texture` : un seul tableau, trois fenêtres en tore de huit carreaux sur huit (20, 40 et 80 cm par point), 8 Mo ; `F.uniformes` ; `F.glsl {sommet, sol}` ;
+  `F.maj(x, z, vx, vz, ms, dt)` ; `F.pret(x, z)` (attendu par `D.preparer`) ; `F.stats()` (`D.stats().photo`) ; `F.detruire()`. Un ouvrier déplie les carreaux, leur donne les retouches de la photo de base et les serre en ETC2,
+  réductions comprises ; sans ouvrier, le même travail se fait ici, par tranches. Un carreau par image va à la carte graphique (43 Ko), deux s’il y a du retard. Les fondus se pèsent aux sommets : un point ne lit qu’une couche, deux à la frontière.
+  Le même fichier tient le relief à 50 cm (`carte.relief.fin`) : un tore de 512 m de côté (2,7 Mo) dit de combien la pente s’écarte d’un relief adouci, et ce qui dépasse ou se creuse ; dalles, murets et ravines se lisent jusqu’à 200 m.
+- Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface.
+  Les matières s’arrêtent à 150 m, et le bruit se lit dans la troisième couche du semis : le nuanceur du sol a ses seize lecteurs d’images, pas un de plus.
 - Pistes : l’image les lit sur leur tracé (`carte.P`), jamais dans la grille des natures. Bord net à toute distance ; goudron au bord cassé, un demi-mètre d’accotement, bandes polies, reprises et
   ligne axiale usée (chaussées de plus de 4,90 m) ; ailleurs, deux bandes de roulement plus claires et plus lisses à 76 cm de l’axe, un dos plus sombre où l’herbe revient par plaques, des bords mordus ; sous la pluie,
   l’eau reste dans les bandes, à plat seulement ; teinte prise à la photo le long de l’axe.
@@ -447,8 +458,9 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   calculée de même, relais sans à-coup compris. Rien à appeler : il suffit que leur groupe, nommé `machine <id>` comme le fait `quad-modeles.js`, soit posé directement dans la scène. Un fantôme n’en a pas.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
-  normale, 36 à 92 appels, 170 000 à 335 000 triangles (sol : 57 000 à 70 000, 80 000 au plus en roulant), 56 à 58 et 66 à 68 Mo (le § 6.1 en prévoyait 45 et 60), 13 à 15 lectures de texture par point ;
-  économie, 34 à 50 appels, 151 000 à 192 000 triangles, 31 et 56 Mo, 10 lectures ; haute, 86 à 94 appels, 450 000 à 530 000 triangles, 72 et 101 Mo, 13 à 15 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+  normale, 86 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 243 000 à l’Estérel, 247 000 à l’Estéron, 225 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 65 et 39 à 41 Mo, 10 à 14 lectures de texture par point ;
+  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 31 et 29 Mo, 8 à 10 lectures ; haute, 79 appels et 304 000 triangles au plus (250 000 en moyenne) sur les pistes de l’Estérel, 66 et 51 Mo, 12 à 15 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+  Relevé sur la carte graphique, la machine du joueur comprise : en normale, 129 à 131 Mo avec la haute finesse, 140 à 142 sans elle ; en haute, 143 (Estérel) et 158 au plus.
 - Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {plans, objets, stats(), detruire()}`, créé par `quad-decor.js` après les effets (rien sans
   `meta.ponts`) : tabliers, piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, raccordée au sol sur quatre mètres à chaque bout comme dans `S.sonde`. Un appel par
   pont, 5 600 triangles pour les deux (6 000 au plus) ; ombre `fixe` de près, inscrite au loin dans la carte d’ombres du terrain. `quadPonts.plan(pont)` (calcul pur) donne piles, culées, baies, `murs` et
@@ -815,6 +827,7 @@ GG.sim.quadCharge.jeter({carte, vehicules, chemin}), .effacer() → Promise ; .p
 - **Pour l’image.** `paquets.a('cartes/<id>-photo-hd.bin')` dit s’il est là **maintenant**, entier et vérifié. `paquets.blob(chemin)` le rend sans le copier (à lire par `slice`),
   `paquets.tampon(chemin)` en fait une copie en mémoire. Il peut arriver pendant une sortie : `var arrete = paquets.guette(function (chemin) { … })` prévient une fois par fichier ;
   appeler `arrete()` en quittant. Un `-hd.bin` absent ne se télécharge jamais par ces fonctions : erreur `.code === 'absent'`, et l’on garde la base.
+  Le sol ne guette pas : la photo fine et les matières arrivées pendant une sortie servent au départ suivant. Les brancher en route recompilerait son nuanceur et referait la photo de base : une demi-seconde d’arrêt.
 
 - `tampon` rend une copie neuve à chaque appel : on peut la transférer à un ouvrier. `image` : première ligne en haut, ni retournée, ni prémultipliée, couleurs intactes ;
   l’appelant la ferme (`close()`) une fois envoyée à la carte graphique. Un chemin absent de la table échoue avec une erreur `.code === 'absent'`.
@@ -848,6 +861,7 @@ la seconde, `menu(outils)`, écrit ce que le menu en montre ; `js/games/quad.js`
 | `js/games/quad.js`, `css/games/quad.css` (préfixe `qd-`) | tuile, menu, missions, progression |
 | `js/sim/quad-relief.js` | décodeur du relief laser |
 | `js/sim/quad-images.js` | textures compressées et mosaïques de la haute finesse (§ 3.4) |
+| `js/sim/quad-photo.js` | la photo à 20 cm et le relief à 50 cm dans l’image du sol (§ 6.3) |
 | `js/sim/quad-sol.js` | terrain : hauteurs, natures, ornières, objets, eau |
 | `js/sim/quad-physique.js` | conduite |
 | `js/sim/quad-fenetre.js`, `js/sim/quad-decor.js`, `js/sim/quad-ciel.js`, `js/sim/quad-effets.js`, `js/sim/quad-ponts.js`, `js/sim/quad-nature.js`, `js/sim/quad-modeles.js` | image |
