@@ -1223,7 +1223,7 @@
         else if (b.min) r = N0[b.min[0]] >= b.min[1] ? true : fin ? false : null;
         else r = b.test(M, fin);
         if (b.jusqu && M.etape >= b.jusqu && r === null) r = !b.min;           /* ce qui comptait est passé : c’est acquis ; ou perdu, s’il fallait l’avoir fait */
-        k[i + 1].tenu = r; if (r === false && !fin && !li) TOMBEES.push(b.temps ? 'Étoile du temps perdue' : 'Étoile perdue\u00a0: ' + k[i + 1].texte.charAt(0).toLowerCase() + k[i + 1].texte.slice(1).replace(/(\d) /g, '$1\u00a0'));
+        k[i + 1].tenu = r; if (r === false && !fin && !li) TOMBEES.push(b.temps ? 'Étoile du temps perdue' : 'Étoile perdue\u00a0: ' + k[i + 1].texte.charAt(0).toLowerCase() + k[i + 1].texte.slice(1).replace(/\u00a0:/, ',').replace(/(\d) /g, '$1\u00a0'));
         /* l’étoile de temps va se perdre : on le dit une fois, une minute avant, quand la sortie est longue ; hors mission, il n’y a pas d’étoile */
         if (b.temps && !li && r === null && !prevenu && M.argent > 150 && t > M.argent - 60) { prevenu = true; dire(b.minute || 'Encore une minute pour l’étoile du temps', 'info', 3.5); }
       }

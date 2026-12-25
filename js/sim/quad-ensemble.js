@@ -783,7 +783,7 @@
     function grille() {                                                         /* course et zone : tous en place, ou quarante secondes après le premier, l’heure du départ est fixée */
       var i, n = 0, k = 0, l;
       if (!hote || fini || !E.sortie || !roule || !chronometre() || E.depart !== null || sourd()) return;
-      for (i = 0; i < J.length; i++) if (J[i].p.la || J[i].pair) { if (J[i].p.ou === 'sortie') n++; else if (J[i].p.attendu) k++; }
+      for (i = 0; i < J.length; i++) if (J[i].p.la || J[i].pair) { if (J[i].p.ou !== 'sortie') { if (J[i].p.attendu) k++; } else if (J[i].p.la) n++; }      /* un téléphone endormi garde sa place, mais ne donne pas le départ */
       if (!n) { premier = 0; return; }
       if (!premier) premier = local();
       if (k && local() - premier < PATIENCE) return;

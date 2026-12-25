@@ -1975,7 +1975,7 @@
       if (tCouche > 0) couche = true; else if (couche) { couche = selle = false; H.tait(COUCHE); }         /* de nouveau en route : le conseil n’est plus vrai */
       if (tCouche > 1.2 && !(v.retourne > 0) && !selle) { selle = true; H.toast('Remettez-vous en selle', 'mal'); }
       if (v.treuil || a > 0.9) tPlante = max(0, tPlante - 2 * dt); else if (a < 0.3 && (j.gaz > 0.3 || P.ordres && P.ordres.arriere && j.freins > 0.3)) tPlante += dt;
-      k = !!M && M.genre === 'ecole' && DEJA.test(consigne()); if (essaie && !k) tPlante = 0; essaie = k; k = k ? 12 : 3;      /* la touche faite, la consigne change, et l’on recompte */
+      k = !!M && M.genre === 'ecole' && /[Tt]ouchez (?:2RM|4RM|[HL]\b)|[Bb]loquez/.test(consigne()); if (essaie && !k) tPlante = 0; essaie = k; k = k ? 12 : 3;      /* la touche faite, la consigne change, et l’on recompte */
       P.secours = tCouche > 1.2 || tPlante > k && !(M && M.sansSecours); if (tPlante > k + 6) tPlante = k + 6;      /* là où l’on apprend le treuil, « Repartir » ne se propose pas : il ne sortirait personne */
       if (!j.pousser) tPied = 0; else { dx = v.x - xPied; dz = v.z - zPied; if (!tPied || dx * dx + dz * dz > 1) { xPied = v.x; zPied = v.z; tPied = 0; } tPied += dt; }
       if (v.auSol > 3 && !v.retourne && a > 0.6 && abs(v.tangage) < 22 && abs(v.roulis) < 17 && v.eau.profondeur < 0.3) {

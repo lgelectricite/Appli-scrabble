@@ -519,6 +519,16 @@ if (require.main === module) {
     });
   });
 
+  /* ---------------------------------------------------------------- 7 ter. la zone : seuls des téléphones endormis sont en place, l’hôte charge encore */
+  partie('endormis', 'Au trial, les premiers en place se sont endormis', async () => {
+    await sortie([{}, {}, {}], { jeu: 'zone', parcours: 'trial-1' }, async (T) => {
+      const [a, b, c] = T; b.E.pret(true, 1); c.E.pret(true, 1); await passer(500); a.E.partir(); await passer(400); [b, c].forEach((t) => t.E.place(3)); await passer(2000); b.dormir(); c.dormir(); await passer(60000);
+      check('personne d’éveillé sur la ligne : le départ attend', a.E.depart === null && !a.E.tour);
+      b.reveiller(); c.reveiller(); a.E.place(3); await attendre(() => a.E.depart !== null, 45000); await passer(6000);
+      check('… et tous réveillés, la zone part, le premier appelé', T.every((t) => t.E.tour && t.E.tour.id === 'h' && t.E.tour.sur === 3) && T.every((t) => t.entendu('feu').length === 1), a.E.tour && a.E.tour.id + ' sur ' + a.E.tour.sur);
+    });
+  });
+
   /* ---------------------------------------------------------------- 8. la balade : on arrive et l’on repart quand on veut */
   partie('balade', 'La balade, coupures comprises', async () => {
     await sortie([{}, { decalage: 4 * 60000 }, { decalage: -9 * 60000 }], { jeu: 'balade' }, async (T, code) => {

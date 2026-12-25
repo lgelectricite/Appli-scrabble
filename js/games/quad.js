@@ -61,7 +61,7 @@
   };
   var COULEURS = [['#d8662c', 'Orange minéral'], ['#7f9468', 'Vert sauge'], ['#d9cdb0', 'Sable'], ['#a93a2a', 'Rouge Estérel'], ['#2f7f93', 'Bleu rivière'], ['#4a5157', 'Anthracite']];
 
-  var HEURES = [[8.5, 'Matin'], [13, 'Midi'], [18.6, 'Soir'], [22, 'Nuit']];
+  var HEURES = [[8.5, 'Matin'], [13, 'Midi'], [17.75, 'Soir'], [22, 'Nuit']];
   function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales }; }
   /* meteo : l’objet du décor commun, plus humidite 0..1 (sol sec à détrempé). La base des nuages reste au-dessus du plateau. */
   var CIELS = {
@@ -239,7 +239,7 @@
     l = objet(p.libre);
     r.libre = { carte: possede(CARTES, l.carte) ? l.carte : LIBRE.carte, vehicule: possede(MACHINES, l.vehicule) ? l.vehicule : LIBRE.vehicule, depart: '', heure: LIBRE.heure, ciel: possede(CIELS, l.ciel) ? l.ciel : LIBRE.ciel };
     r.libre.depart = leDepart(r.libre.carte, l.depart)[0];
-    HEURES.forEach(function (h) { if (h[0] === l.heure) r.libre.heure = h[0]; });
+    HEURES.forEach(function (h) { if (Math.abs(h[0] - l.heure) < 1) r.libre.heure = h[0]; });
     for (k in MACHINES) r.couleurs[k] = estCouleur(objet(p.couleurs)[k]) ? p.couleurs[k] : MACHINES[k].couleur;
     x = objet(p.chrono);
     k = leParcours(x.parcours) || PARCOURS[0];

@@ -996,7 +996,7 @@ function carte() {
   /* de vraies épingles en pente, là où l’aide laissait les quads tout droit. vise : tant de mètres de l’axe au plus, en moyenne, car le débutant tremble */
   function epingles(sol, nom, s, rebours, vise, ids) {
     var l = ids.map(function (id) { return epingle(sol, nom, s, rebours, id); }), m = l.reduce(function (a, r) { return a + r.ecart; }, 0) / l.length;
-    check(nom + (rebours ? ', en descendant' : '') + ' : une épingle en pente, le pouce enfoncé, les quads la prennent', m < vise, ids.map(function (id, i) { return id + ' à ' + f(l[i].ecart) + ' m de l’axe' + (l[i].ok ? '' : ', arrêté'); }).join(' ; '));
+    check(nom + (rebours ? ', en descendant' : '') + ' : une épingle en pente, le pouce enfoncé, les quads la prennent', m < vise && l.every(function (r) { return r.ok; }), ids.map(function (id, i) { return id + ' à ' + f(l[i].ecart) + ' m de l’axe' + (l[i].ok ? '' : ', arrêté'); }).join(' ; '));
   }
 }
 
