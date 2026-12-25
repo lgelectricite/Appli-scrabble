@@ -2,19 +2,20 @@
  * « Crampons », l’image pour de bon : la vraie partie, dessinée, aux endroits les plus chargés des trois terrains (relevés le 24 décembre 2026).
  *   - par image, ombres comprises : 180 appels de dessin et 350 000 triangles au plus (docs/JEU-QUAD.md, § 6.1) ;
  *   - ce que Safari réserverait à chaque image reste petit (tests/outils/memoire-safari.js ; le piège est raconté dans docs/JEUX-3D.md, § 4.4) ;
- *   - on voit vraiment quelque chose, aucune erreur, et tout est rangé quand on quitte.
+ *   - aucun nuanceur ne lit plus d’images qu’un iPhone n’en permet (tests/outils/limites-iphone.js) : le sol en lit seize sur seize ;
+ *   - quand le téléphone peine, ce que l’image a déjà ôté ne revient pas ; on voit vraiment quelque chose, aucune erreur, et tout est rangé quand on quitte.
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3]
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3]
  *
  * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
- * terrain sans carte graphique. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
+ * terrain sans carte graphique. « fine » : avec la haute finesse (photo à 20 cm, relief à 50 cm, grandes matières), comme sur un téléphone qui l’a prise. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
  * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
  * Le 24 décembre 2026, 50,8 km de l’Estérel : 333 838 triangles et 104 appels au pire, 232 000 en moyenne.
  */
 const path = require('path');
 const { chromium } = require('playwright');
 const SITE = process.env.GG_URL || 'http://localhost:8642/index.html', demande = process.argv.slice(2);
-const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale', MACHINE = demande.find(q => /^(sanglier|grillon|sauterelle|tarasque)$/.test(q)), PARTOUT = /^partout(?:=(\d+)\/(\d+))?$/.exec(demande.find(q => /^partout/.test(q)) || '');
+const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale', FINE = demande.indexOf('fine') >= 0, MACHINE = demande.find(q => /^(sanglier|grillon|sauterelle|tarasque)$/.test(q)), PARTOUT = /^partout(?:=(\d+)\/(\d+))?$/.exec(demande.find(q => /^partout/.test(q)) || '');
 /* x, z (repère du monde), cap : là où l’image coûte le plus */
 const LIEUX = {
   barnabe: { heure: 8.5, vehicule: 'sanglier', l: [['le lapiaz', -14572.5, -10721.5, 240], ['le hameau', -13917, -11092, 200]] },
@@ -67,14 +68,16 @@ async function partout(p, part, parts) {
 
 async function terrain(b, carte) {
   const L = LIEUX[carte];
-  console.log('--- ' + carte + ', qualité ' + QUALITE + ' ---');
+  console.log('--- ' + carte + ', qualité ' + QUALITE + (FINE ? ', haute finesse' : '') + ' ---');
   const ctx = await b.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), erreurs = [];
   p.setDefaultTimeout(900000);
   p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erreurs.push(m.text().slice(0, 300)); });
   await p.addInitScript(horloge);
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'dessin-muet.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'memoire-safari.js')));
+  await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'limites-iphone.js')));
   await p.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
+  if (FINE) await p.addInitScript(() => { const i = setInterval(() => { const Q = window.GG && GG.sim && GG.sim.quadCharge; if (!Q) return; const jeu = Q.jeu; Q.jeu = c => jeu(Object.assign({}, c, { hd: true })); clearInterval(i); }, 2); });      // tout de suite, sans attendre que le fond l’apporte
   await p.route(/open-meteo\.com/, r => r.abort());
   await p.goto(SITE);
   await p.evaluate(([carte, qualite, L]) => localStorage.setItem('gg-quad', JSON.stringify({ m: { 'premiers-tours': { e: [1, 1, 1] }, 'quatre-roues': { e: [1, 1, 1] } }, sorties: 3, reglages: { qualite, commande: 'doigt', son: 0 },
@@ -93,6 +96,7 @@ async function terrain(b, carte) {
   const charge = await p.evaluate(() => { window.__safari.clore(); return window.__safari.lis(); });
   check('pendant le chargement, chaque image réserve peu (' + charge.reecrit + ' Mo d’indices, ' + charge.copies + ' Mo de copies au pire)', charge.reecrit < 20 && charge.copies < 40, charge);
 
+  if (FINE) check('la haute finesse est là : la photo fine est dans le sol', await p.evaluate(() => { const s = GG.sim.test.jeu().D.stats(); return !!s.photo; }), await p.evaluate(() => GG.sim.test.jeu().D.stats()));
   await p.evaluate(compteur);
   for (const [nom, x, z, cap] of L.l) {
     const r = await p.evaluate(async ([x, z, cap]) => {
@@ -121,6 +125,13 @@ async function terrain(b, carte) {
     const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);
     check((PARTOUT[2] ? 'les pistes, part ' + PARTOUT[1] + ' sur ' + PARTOUT[2] + ', ' : 'toutes les pistes, ') + Math.round(o.metres / 100) / 10 + ' km : ' + o.appels + ' appels et ' + o.triangles + ' triangles au pire, ' + o.moyenne + ' en moyenne, ' + o.trop + ' images de trop sur ' + o.images, o.images > 500 && o.trop === 0 && o.appels <= 180, o.hauts.slice(0, 8));
     if (process.env.HAUTS) require('fs').writeFileSync(process.env.HAUTS, JSON.stringify(o, null, 1));
+  }
+  const lu = await p.evaluate(() => window.__limites(GG.sim.test.jeu().e.renderer));
+  check('sur un iPhone, les ' + lu.nuanceurs + ' nuanceurs se relient : seize images et 1 024 vecteurs au plus par étage', lu.nuanceurs > 20 && !lu.images.length && !lu.uniformes.length, lu);
+  if (QUALITE !== 'eco') {
+    /* le téléphone peine : la partie demande un cran, alors que l’image en avait déjà pris deux */
+    const cran = await p.evaluate(() => { const P = GG.sim.test.jeu(), n = P.n, f = n.alleger, l = []; n.alleger = k => { l.push(k); f(k); }; window.__muet = true; try { P.D.alleger(2); window.__image(1 / 30); P.D.alleger(0); window.__image(1 / 30); const avant = l[l.length - 1]; n.alleger(1); P.D.alleger(1); window.__image(1 / 30); return [avant, l[l.length - 1], l]; } finally { window.__muet = false; n.alleger = f; } });
+    check('quand le téléphone peine, les arbres que l’image avait ôtés ne reviennent pas', cran[0] === 2 && cran[1] === 2, cran);
   }
   await p.evaluate(() => { window.__image.fin(); GG.sim.test.geler(false); GG.sim.test.jeu().quitter(); });
   await p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.ecran.actuel && GG.sim.ecran.actuel()));

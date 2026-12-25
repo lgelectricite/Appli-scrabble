@@ -1543,7 +1543,7 @@
     }
     /*
      * La couleur de chaque piste, lue sur la photo au plus près de l’axe, et lissée sur une vingtaine de mètres : ce qui est sombre (l’ombre d’un pin) ou sous un arbre ne compte presque pas.
-     * Faute de mieux, la teinte moyenne de sa matière.
+     * Faute de mieux, la teinte de sa matière dans ce pays. D’un tronçon à l’autre, la teinte glisse : la moindre marche se verrait comme un trait en travers de la piste.
      */
     function teinterPistes(img) {
       var P = carte.P, nb = P ? P.x.length : 0, C = new Float32Array(nb * 4), L = img.width, H = 256, c = document.createElement('canvas'), g, b, k, d, e = L / COTE, x, y, q, m, na = Math.round(COTE / 4) + 1, v = [0, 0, 0], M = U.uMatM.value, r, i, j, w, lm, h, t = [0, 0, 0], A = pisT, z;
@@ -1563,7 +1563,7 @@
         c.width = 1;
       }
       /* la photo, surexposée sur les pistes, dit ce qui change de l’une à l’autre, pas leur couleur : une matière qui a la sienne dans ce pays (moyennes, § 3.2) la garde en moyenne */
-      var moyP = {}, np, mt;
+      var moyP = {}, np, mt, fo, TT = new Float32Array(pisN * 3), U3;
       for (k = 0; k < nb; k++) { np = moyP[P.liste[P.q[k]].nature] = moyP[P.liste[P.q[k]].nature] || [0, 0, 0, 1e-6]; for (h = 0; h < 4; h++) np[h] += C[k * 4 + h]; }
       for (z = 0; z < pisN; z++) {
         k = pisK[z]; i = z * 4; q = P.q[k]; m = M[(A[i + 3] >>> 24) & 15]; r = [0, 0, 0, 0];
@@ -1572,9 +1572,14 @@
         if (P.liste[q].nature === 10) { x = borne(x * 0.72, lm * 0.62, lm * 0.95) / lm; r = [m.x * x, m.y * x, m.z * x, 1]; y = 1; }        // le goudron reste gris : la photo n’en règle que la clarté
         mt = (listeC[(A[i + 3] >>> 24) & 15] || {}).moyennes; mt = mt && mt[S.id];
         if (mt && r[3] > 1e-3) { np = moyP[P.liste[q].nature]; for (h = 0; h < 3; h++) r[h] = 0.80 * mt[h] * borne(r[h] / r[3] * np[3] / np[h], 0.62, 1.45); r[3] = 1; y = 1; }        // 0,80 : un gravier sec, poussière comprise ; à 0,35, la route blanchissait au soleil et tout le reste avait l’air brun
-        t[0] = m.x + (r[0] / r[3] * y - m.x) * w; t[1] = m.y + (r[1] / r[3] * y - m.y) * w; t[2] = m.z + (r[2] / r[3] * y - m.z) * w;
-        A[i + 3] = (A[i + 3] | Math.round(Math.sqrt(borne(t[0], 0, 1)) * 255) | Math.round(Math.sqrt(borne(t[1], 0, 1)) * 255) << 8 | Math.round(Math.sqrt(borne(t[2], 0, 1)) * 255) << 16) >>> 0;
+        fo = mt ? [0.80 * mt[0], 0.80 * mt[1], 0.80 * mt[2]] : [m.x, m.y, m.z]; for (h = 0; h < 3; h++) TT[z * 3 + h] = fo[h] + (r[h] / r[3] * y - fo[h]) * w;
       }
+      for (j = 0; j < 2; j++) for (U3 = new Float32Array(TT), z = 0; z < pisN; z++) {
+        q = P.q[pisK[z]]; t[0] = t[1] = t[2] = w = 0;
+        for (k = Math.max(0, z - 4); k <= Math.min(pisN - 1, z + 4); k++) if (P.q[pisK[k]] === q) { w++; for (h = 0; h < 3; h++) t[h] += U3[k * 3 + h]; }
+        for (h = 0; h < 3; h++) TT[z * 3 + h] = t[h] / w;
+      }
+      for (z = 0; z < pisN; z++) for (h = 0; h < 3; h++) A[z * 4 + 3] = (A[z * 4 + 3] | Math.round(Math.sqrt(borne(TT[z * 3 + h], 0, 1)) * 255) << 8 * h) >>> 0;
       t = texture(A, 512, A.length / 2048, THREE.RGBAIntegerFormat, THREE.UnsignedIntType, 'RGBA32UI'); t.unpackAlignment = 4; U.uPis.value = envoyer(t); pisT = pisK = null;
     }
     /* la même courbe que qCourbe (G_COULEUR), sur trois nombres */
@@ -1794,7 +1799,7 @@
       for (j = 0, k = 0; j < N; j++) for (i = 0; i < N; i++) { a = j * (N + 1) + i; b = a + N + 1; ix[k++] = a; ix[k++] = b; ix[k++] = b + 1; ix[k++] = a; ix[k++] = b + 1; ix[k++] = a + 1; }
       geoS = garder(new THREE.InstancedBufferGeometry()); geoS.setAttribute('position', new THREE.BufferAttribute(p, 3)); geoS.setIndex(new THREE.BufferAttribute(ix, 1));
       vieux = new Float32Array(MAXC * 3); casesA = new THREE.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3); casesA.setUsage(THREE.DynamicDrawUsage); geoS.setAttribute('aCase', casesA); geoS.instanceCount = 0;
-      def.Q_DOS = coucheDe[carte.eau ? 4 : 2];      // les pierres du dos et des bords des pistes : les galets de la grève, ou le pierrier
+      def.Q_DOS = coucheDe[listeC[coucheDe[4]].id === 'galets' ? 4 : 2];      // les pierres du dos et des bords des pistes : les galets de la grève, ou le pierrier
       if (Q.ombre) def.Q_FIXE = 1; if (U.uFine.value) def.Q_FINE = 1;
       a = 0; if (carte.eau) for (i = 0; i < carte.eau.length && !a; i++) if (carte.eau[i] > -32768) a = Math.round(Math.sqrt(carte.eau.length));
       if (a) { def.Q_EAU = 1; U.uEauN = { value: envoyer(texture(carte.eau, a, a, THREE.RedIntegerFormat, THREE.ShortType, 'R16I')) }; poste('niveau de la rivière', a * a * 2); }
@@ -2540,7 +2545,7 @@
     D.gabarit = function (l, L, garde) { gabL = l || 0.6; gabl = L || 1.05; };
     D.ombresFixes = function () { fixeSale = true; };
     /* le téléphone peine (surLent de l’écran commun) : un sol à mailles plus larges, des matières moins loin, en deux ou trois secondes et sans à-coup. n : 0, rien ; 1, un cinquième des triangles en moins ; 2, un tiers */
-    D.alleger = function (n) { visee = n > 1 ? 0.62 : n > 0 ? 0.80 : 1; if (visee > allege) allege = visee + 1e-6; chaud = n > 1 ? 2 : n > 0 ? 1 : 0; };        // la nature suit par la borne : ne pas le lui redemander
+    D.alleger = function (n) { visee = n > 1 ? 0.62 : n > 0 ? 0.80 : 1; if (visee > allege) allege = visee + 1e-6; chaud = n > 1 ? 2 : n > 0 ? 1 : 0; if (dit > chaud && D.nature && D.nature.alleger) D.nature.alleger(dit); };        // la partie vient de régler la nature : si la borne l’avait déjà mise plus bas, elle y reste
     /* les arbres lointains : le décor commun relit ses photos, puis les plante tous d’un coup ; sans cela, ils pousseraient pendant les premières secondes de conduite */
     function bois(x, y, z) {
       var d = m.decor, c;

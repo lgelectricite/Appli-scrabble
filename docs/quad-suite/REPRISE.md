@@ -41,7 +41,7 @@ L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a 
 
 ## 4. Essais
 - Node : `node tests/tout.js`, et `test_quad.js`, `test_quad_physique.js`, `test_quad_sol.js`, `test_quad_relief.js`, `test_quad_missions.js`, `test_quad_jeu.js`, `test_quad_ensemble.js` ; GitHub les passe à chaque envoi.
-- Navigateur : `tests/README.md` ; `tests/browser/test_quad.js` par parties (menu, partie, tour, avion, ensemble, reseau, versions), `test_quad_partie.js`, `test_quad_carte.js`, et `test_quad_image.js` (triangles, appels, mémoire).
+- Navigateur : `tests/README.md` ; `tests/browser/test_quad.js` par parties (menu, partie, tour, reseau, versions, finesse, avion, ensemble), `test_quad_partie.js`, `test_quad_carte.js`, `test_quad_messages.js`, `test_quad_sons.js`, et `test_quad_image.js` (triangles, appels, mémoire, seize images par nuanceur ; « fine » : avec la haute finesse).
 - **Rouler ensemble : jamais d’essai sur le vrai relais de la famille**, seulement `tests/relais-local.js`.
 - Après tout changement dans `data/quad/` : `python3 outils/quad/table.py`. Après un changement de sol, de conduite ou de roches : `node tests/outils/pilote-quad.js recaler -p2`.
 
