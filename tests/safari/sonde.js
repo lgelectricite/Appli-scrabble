@@ -1,7 +1,8 @@
 /* Ce que sait faire le Safari de la machine : node tests/safari/sonde.js mac|iphone. Versions, puce graphique, son, cache, mémoire, une image. */
 'use strict';
-const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures'), U = process.env.GG_URL || 'http://localhost:8642/index.html';
+const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
 (async () => {
+  const U = await P.serveur();
   const W = await P.ouvrir({ sur: process.argv[2] || 'mac', appareil: process.argv[3] });
   try {
     console.log('téléphone', JSON.stringify(W.telephone), 'essais', W.essais); console.log('capacités', JSON.stringify(W.capacites));

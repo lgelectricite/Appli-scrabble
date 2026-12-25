@@ -75,12 +75,9 @@ jobs:
           grep -rhoE "[a-z0-9.-]+\.workers\.dev|api\.open-meteo\.com" js | sort -u | sed 's/^/127.0.0.1 /' | sudo tee -a /etc/hosts
       - name: L’essai
         env:
-          GG_URL: http://localhost:8642/index.html
           GG_CAPTURES: ${{ github.workspace }}/captures
         run: |
           mkdir -p captures
-          node tests/safari/serveur.js 8642 > captures/serveur.txt 2>&1 &
-          sleep 2
           set -o pipefail
           node tests/safari/${{ matrix.essai }}.js ${{ matrix.sur }} 2>&1 | tee captures/sortie.txt
       - uses: actions/upload-artifact@v4

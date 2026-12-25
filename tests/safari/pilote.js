@@ -10,6 +10,26 @@ const attends = ms => new Promise(ok => setTimeout(ok, ms));
 const sh = (c, ms) => { const r = spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8', timeout: ms || 60000, maxBuffer: 1 << 26 }); return ((r.stdout || '') + (r.stderr || '')).trim(); };
 exports.attends = attends; exports.sh = sh;
 
+/* le serveur de l’essai, à part pour que rien ne l’arrête ; sans : motif des adresses qui manquent (serveur.js) */
+exports.serveur = async function (sans) {
+  if (process.env.GG_URL) return process.env.GG_URL;
+  const port = 8642, e = Object.assign({}, process.env); if (sans) e.GG_SANS = sans;
+  const x = spawn(process.execPath, [path.join(__dirname, 'serveur.js'), String(port)], { env: e, stdio: 'ignore' }); process.on('exit', () => x.kill()); await attends(1000);
+  return 'http://localhost:' + port + '/index.html';
+};
+
+/* ce que macOS a écrit d’un processus tombé depuis t0 : le nom, la cause, et la pile du fil en faute ; le rapport entier est copié dans vers */
+exports.incidents = function (t0, vers) {
+  const d = path.join(process.env.HOME, 'Library/Logs/DiagnosticReports'), l = [];
+  [d, '/Library/Logs/DiagnosticReports'].forEach(D => { let f = []; try { f = fs.readdirSync(D); } catch (e) { return; }
+    f.filter(n => /\.(ips|crash)$/.test(n) && fs.statSync(path.join(D, n)).mtimeMs > t0).forEach(n => {
+      const t = fs.readFileSync(path.join(D, n), 'utf8'); fs.mkdirSync(vers, { recursive: true }); fs.writeFileSync(path.join(vers, n), t);
+      let r = { fichier: n }; try { const j = JSON.parse(t.slice(t.indexOf('\n') + 1)), q = j.threads[j.faultingThread], im = j.usedImages; r = { fichier: n, processus: j.procName, exception: j.exception, fin: j.termination, asi: j.asi, fil: q.name || q.queue || '', pile: q.frames.slice(0, 30).map(x => (im[x.imageIndex].name || '?') + ' ' + (x.symbol || '+' + x.imageOffset)) }; } catch (e) { r.illisible = String(e); }
+      l.push(r);
+    }); });
+  return l;
+};
+
 /* l’iPhone simulé : celui que l’on demande, à défaut le plus récent qui soit là ; allumé, prêt à recevoir Safari */
 exports.telephone = function (nom) {
   const l = JSON.parse(sh('xcrun simctl list -j devices available', 120000).replace(/^[^{]*/, '')).devices, tous = [];
@@ -56,6 +76,12 @@ exports.ouvrir = async function (o) {
   W.taille = (l, h) => demande('POST', B + '/window/rect', { x: 0, y: 0, width: l, height: h });
   W.fermer = async () => { try { await demande('DELETE', B, undefined, 20000); } catch (e) { /* déjà tombée */ } D.kill(); };
   return W;
+};
+
+/* couche l’iPhone simulé : seul le menu du simulateur sait le faire (⌘←). Rend vrai si la page est en largeur */
+exports.couche = async function (W) {
+  for (let i = 0; i < 3 && !await W.ev(() => innerWidth > innerHeight); i++) { W.dit.push('couche : ' + sh('osascript -e \'tell application "Simulator" to activate\' -e \'delay 1\' -e \'tell application "System Events" to key code 123 using command down\'', 30000) + '\n'); await attends(3000); }
+  return W.ev(() => innerWidth > innerHeight);
 };
 
 /* la mémoire des processus de WebKit, en Mo : celle que l’iPhone compte avant de fermer une page (« footprint »), page et puce graphique à part */
