@@ -33,7 +33,7 @@ L’ancienne session s’est arrêtée le 24 décembre au soir ; une nouvelle a 
 | Ordre | Sujet | Où ça en est | À prendre |
 |---|---|---|---|
 | 1 | **Vrai iPhone** | jamais essayé : fluidité, chaleur, mémoire, inclinaison, son. Le propriétaire a eu un lien d’essai, sans réponse à ce jour | réglage « Compteur d’images » |
-| 2 | Images du menu | une affiche 800×1200 et sept vignettes 800×450, ≤ 60 Ko chacune, prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
+| 2 | Images du menu | une affiche 800×1200 (≤ 120 Ko) et sept vignettes 800×450 (≤ 60 Ko), prises dans le jeu, à inscrire dans `IMAGES` (quad.js) et `LEGERS` (sw.js) | cahier, § menu |
 
 **Photo de l’Estérel** : elle est restée à la première passe, et c’est voulu. Regardée de près, elle est propre ; la seconde n’y effacerait que quelques traces de voitures et de motifs répétés, au prix de plusieurs heures de calcul et de tous les relevés de l’IGN à retélécharger. L’outil (`outils/quad/photo_hd.py`) est celui de la seconde passe.
 **Paquets de haute finesse** : ils sont dans `data/quad/` et dans la table ; le menu propose de les télécharger, carte par carte. Le dossier `docs/quad-suite/` peut être effacé à la fin du chantier.

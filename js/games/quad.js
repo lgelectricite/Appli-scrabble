@@ -949,7 +949,7 @@
   /* ================================================================
    * 5. Les écrans du menu
    * ================================================================ */
-  /* Photos prises dans le jeu : img/quad-<nom>.webp (800 px de large, 60 Ko au plus chacune, inscrites aussi dans LEGERS de sw.js).
+  /* Photos prises dans le jeu : img/quad-<nom>.webp (800 px de large, 60 Ko au plus chacune, 120 pour l’affiche ; inscrites aussi dans LEGERS de sw.js).
      Noms prévus : affiche, barnabe, esterel, esteron, sanglier, grillon, sauterelle, tarasque. N’inscrire ici que les fichiers qui existent : un nom absent
      est remplacé par son dessin. « affiche » se prend en hauteur, 800 × 1 200 : le titre et du ciel dans le quart du haut, la machine et son pilote aux deux
      tiers de la largeur, entre 30 et 56 % de la hauteur (téléphone couché, on ne voit que cette bande : object-position, quad.css), rien d’important plus bas : le texte et la grande touche y sont. Terrains et
