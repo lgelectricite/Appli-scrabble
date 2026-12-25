@@ -718,8 +718,8 @@
     '    if ( P.d < 3.4 ) ecart *= ecart > 0.0 ? 0.5 - 0.5 * smoothstep( - 0.6, 0.2, P.d ) + smoothstep( 1.4, 3.4, P.d ) : mix( 0.5, 1.0, smoothstep( - 0.6, 0.6, P.d ) );',
     '    float posee = 0.0; if ( dist < 90.0 && P.d > 0.15 && a != Q_GOUDRON && b != Q_GOUDRON ) {',
     '      float e = ecart * ( 1.0 - smoothstep( 50.0, 90.0, dist ) ) + ( br.z - 0.5 ) * 0.05, k = smoothstep( 0.065, 0.16, abs( e ) ) * 0.80; bool pa = uMatR[ a ].w > 0.5, pb = uMatR[ b ].w > 0.5;',
-    /* une tache sombre sur les galets les fonce, sans y creuser un trou de terre. En deçà d’un quart, la seconde matière ne se verrait pas ; au-delà de 0,7, elle couvre tout, et elle seule se lit : on ne paie les deux que sur leur contour */
-    '      if ( pa != e > 0.0 && k > 0.25 && a != Q_GALETS ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
+    /* une tache sombre sur les galets ou le sable d’une grève les fonce, sans y creuser un trou de terre. En deçà d’un quart, la seconde matière ne se verrait pas ; au-delà de 0,7, elle couvre tout, et elle seule se lit : on ne paie les deux que sur leur contour */
+    '      if ( pa != e > 0.0 && k > 0.25 && a != Q_GALETS && a != Q_SABLE ) { if ( pb == pa && k > t ) { b = pa ? ( br.w > 0.5 ? Q_HERBE : Q_TERRE ) : Q_ROCHE; pb = ! pa; t = 0.0; } if ( pb != pa ) { posee = t = max( t, k ); large = - 0.10; if ( t > 0.7 ) { a = b; t = 0.0; } } }',
     '    }',
     '#endif',
     /* rien de meuble ne tient à soixante degrés : dessous, c’est la roche qui se voit */
@@ -1792,7 +1792,7 @@
     /* ================================================================ le maillage : un arbre de carrés, un seul appel de dessin */
     var maille, geoS, matS, casesA, nC = 0, vieux, avantC = -1, MAXC = 1000, plans = new Float32Array(16), mvp = new M4(), ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, racines, ordreR;
     function creerSol() {
-      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_TERRE: coucheDe[6], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
+      var p = new Float32Array((N + 1) * (N + 1) * 3), ix = new Uint16Array(N * N * 6), i, j, k = 0, a, b, def = { Q_COUCHES: NC, Q_GOUDRON: coucheDe[10], Q_GRAVIER: coucheDe[3], Q_HERBE: coucheDe[7], Q_TERRE: coucheDe[6], Q_SABLE: coucheDe[5], Q_GALETS: listeC[coucheDe[4]].id === 'galets' ? coucheDe[4] : 99, Q_ROCHE: coucheDe[carte.roche || 0] };
       if (coucheP >= 0) def.Q_PAROI = coucheP; def.Q_TEINTEP = 'vec3( ' + teinteP.map(function (v) { return v.toFixed(3); }).join(', ') + ' )';
       if (Q.eco) def.Q_ECO = 1; if (fines) def.Q_FINES = 1; if (photo) def.Q_PHOTO = 1; if (carte.natureFine) def.Q_FIN = 1;
       for (j = 0; j <= N; j++) for (i = 0; i <= N; i++) { p[k++] = i; p[k++] = j; p[k++] = 0; }
