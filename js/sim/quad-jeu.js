@@ -97,7 +97,7 @@
     '.qj-cap { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 10px); display: flex; align-items: center; gap: 9px; min-width: 128px; max-width: 262px; padding: calc(var(--u) * 7px) 13px calc(var(--u) * 7px) 8px; transition: opacity .25s; }',
     '.qj-cap.vide { opacity: 0; } .qj-fleche { flex: none; width: 38px; height: 38px; } .qj-fleche svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .7)); } .qj-cap.sanscible .qj-fleche { display: none; } .qj-cap.sanscible { padding-left: 13px; }',
     '.qj-cap-t { min-width: 0; } .qj-cap-1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; font: 600 20px/1.1 var(--f-titre, sans-serif); font-variant-numeric: tabular-nums; } .qj-cap-1 i { font-style: normal; font-size: 17px; color: #ffe2a6; } .qj-cap-1 i:empty { display: none; } .qj-cap-1 i.mieux, .qj-cap-1 i.moins { padding: 1px 7px; border-radius: 8px; color: #06140a; background: #7ee08a; } .qj-cap-1 i.moins { color: #251500; background: var(--ambre); } .qj-hud.court .qj-cap { max-width: 238px; }',
-    '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2.fin { line-height: 1.1; -webkit-line-clamp: 3; } .qj-cap-2:empty { display: none; } .qj-cap-2.clin { animation: qjClin .9s ease-out; } @keyframes qjClin { 0%, 45% { color: #251500; background: var(--ambre); box-shadow: 0 0 0 4px var(--ambre); border-radius: 3px; } }',
+    '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2.fin { -webkit-line-clamp: 3; } .qj-cap-2:empty { display: none; } .qj-cap-2.clin { animation: qjClin .9s ease-out; } @keyframes qjClin { 0%, 45% { color: #251500; background: var(--ambre); box-shadow: 0 0 0 4px var(--ambre); border-radius: 3px; } }',
 
     /* le compteur d’images, pour qui le demande : sous le cartouche, jamais sur les chiffres de la machine */
     '.sim-ips { left: calc(var(--sa-g) + 14px); top: calc(var(--sa-h) + 90px); bottom: auto; transform: none; }',
@@ -242,7 +242,7 @@
       /* où aller */
       classe('vide', E.cap, 'vide', !S.cible && !S.etape && !S.titre && S.chrono < 0); classe('sans', E.cap, 'sanscible', !S.cible);
       texte('dist', E.dist, S.cible ? metres(S.distance) : S.titre); texte('chr', E.chrono, S.ecart ? (S.ecart < 0 ? '−' : '+') + virgule(abs(S.ecart), 1) + ESP + 's' : S.chrono >= 0 ? duree(S.chrono, false) : S.compte); texte('eta', E.etape, S.etape);
-      if (cache.etT !== S.etape || cache.etL !== e.l) { cache.etT = S.etape; cache.etL = e.l; w = E.etape.classList; w.remove('fin'); if (E.etape.scrollHeight > E.etape.clientHeight + 1) w.add('fin'); }      /* une consigne longue sur un petit téléphone : plus fine, sur trois lignes, mais entière */
+      if (cache.etT !== S.etape || cache.etL !== e.l) { cache.etT = S.etape; cache.etL = e.l; w = E.etape.classList; w.remove('fin'); if (E.etape.scrollHeight > E.etape.clientHeight + 1) w.add('fin'); }      /* une consigne longue sur un petit téléphone : sur trois lignes, entière */
       classe('mie', E.chrono, 'mieux', S.ecart < 0); classe('moi', E.chrono, 'moins', S.ecart > 0);
       classe('cab', E.bloc, 'cable', S.cable >= 0); if (S.cable >= 0) tourne('ten', E.tendT, rond(borne(S.cable, 0, 1.14) * 94 - 58), 0, 6);
       if (mots.dit()) placer(false);
