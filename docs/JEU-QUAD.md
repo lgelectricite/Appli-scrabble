@@ -419,7 +419,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 
 - `carte` : celle de `quadSol.decoder` ; à défaut, `sol.carte` ; sans l’une ni l’autre, `quad-decor.js` la décode une seconde fois (environ 5 s de perdues au chargement).
 - `D.monde.hauteur` est celle du sol fin. Loin du véhicule, préférer `S.base` : la hauteur fine y fabrique un bloc de sol à chaque question (trois cents fois plus lent).
-- Ombres des objets : `mesh.userData.fixe = true` (arbres, roches, murs) : carte d’ombres proche, refaite tous les neuf mètres, par morceaux de 12 000 à 60 000 triangles (ce que l’image laisse du budget), dans une
+- Ombres des objets : `mesh.userData.fixe = true` (arbres, roches, murs) : carte d’ombres proche, centrée jusqu’à quatre mètres devant la machine, refaite dès que celle-ci en a passé le
+  milieu de cinq mètres ; la fenêtre où elle fait foi suit la machine à chaque image (sinon un bosquet entier s’allume d’un coup). Par morceaux de 12 000 à 60 000 triangles (ce que l’image laisse du budget), dans une
   seconde carte qui remplace la première une fois finie : seules les suites d’exemplaires (`InstancedBufferGeometry`) se coupent, le reste part d’un bloc ; `castShadow = true` seul : ombre fine du monde
   commun, à chaque image (ce qui bouge). Jamais les deux. Ce qui bouge et arrive en cours de partie projette la sienne sous deux secondes (aussitôt après `D.preparer`) ; sa
   `boundingSphere` doit être juste : hors du rectangle que couvrent ces boules, le sol ne lit pas la carte d’ombres.
@@ -465,7 +466,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   pierres par nappes (pierrier, ou galets sur l’Estéron), d’herbe ou de terre par plaques ; des bords mordus de 30 à 50 cm, jamais les mêmes à gauche et à droite, un bourrelet de gravier en aval et
   au-dehors des virages, la terre du talus en amont ; l’eau reste dans les bandes, à plat seulement ; teinte prise à la photo le long de l’axe. En éco : bandes, bords et plaques d’herbe ou de terre,
   sans les pierres.
-- Lumière : la part éclairée d’une ombre est relevée comme le fait un téléphone (`qOeil`, `qCiel`), sur le sol et sur tout ce qui est habillé ; au-delà de 900 m, celle du monde commun.
+- Lumière : la part éclairée d’une ombre est relevée comme le fait un téléphone (`qOeil`), sur le sol et sur tout ce qui est habillé ; au-delà de 900 m, celle du monde commun. La teinte du ciel à l’ombre
+  (`qCiel`) est la même à toute distance : sinon, le soir, le pied des montagnes vire au bleu marine.
 - Exposition : `D.maj` règle seule `renderer.toneMappingExposure`, d’après le lieu, l’heure et le temps (1,6 à midi, 2,1 à 2,3 le matin et le soir au soleil, 2,4 la nuit, 2,7 sous la pluie de l’après-midi, 3 au
   crépuscule) : la partie n’y touche pas. L’œil se règle sur le sol au soleil ; la voûte (`uVoute`) retient un quart de la lumière du zénith, sans quoi le ciel l’emporterait et le plateau aurait l’air brun.
 - Courbe de couleur : celle du monde commun (ACES), aux ombres relevées (`TON`) : deux fois plus de lumière dans le noir, rien de changé au-dessus d’un quart. Elle tient dans la place libre de
@@ -473,6 +475,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - Économie : ni carte d’ombres proche, ni ombre fine du véhicule ; sa silhouette (caisse, châssis, roues, pilote ou arceaux) est calculée dans la matière du sol, d’après `D.gabarit` et le cap du `sujet`.
 - Autres machines : la carte d’ombres fine ne couvre que douze mètres autour du joueur. Au-delà, et partout en économie, l’ombre des cinq machines les plus proches de la caméra (à moins de 140 m) est
   calculée de même, relais sans à-coup compris. Rien à appeler : il suffit que leur groupe, nommé `machine <id>` comme le fait `quad-modeles.js`, soit posé directement dans la scène. Un fantôme n’en a pas.
+  Sous chaque pneu, une ombre courte qui s’efface dès que la roue se lève (`uCorpsP` : l’assiette de la machine) ; sur un pont, l’ombre fine des machines ; la nuit, une nappe de phares au sol devant chacune.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
   normale, 86 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 243 000 à l’Estérel, 247 000 à l’Estéron, 225 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 66 et 39 à 42 Mo, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
@@ -539,6 +542,8 @@ Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort se
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
 Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur), son ombre sur l’herbe, les plantes et les roches se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor
 (tableaux de six ; `w` : 0 rien, 1 vraie ombre, 2 ombre toute calculée) : ne pas en changer le sens d’un seul côté.
+Pied des buissons : une ombre de contact à toute distance, au soleil comme à l’ombre ; de près, en cinq couches (`ETAGES`) qui s’éteignent en montant sur les tiges. Bois des arbustes assombri (`BOIS_ARBUSTE`, `brunir`).
+Pierres : une ombre dès 18 cm à moins de 18 m, dès 35 cm au-delà ; pas de mousse sur les pistes.
 
 - `nature/roches.bin` : `meta.roches [{id, forme, nature, matiere, dessin, a, b, c (m), boite, niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2 (octaèdre d’axe z), `uv` u16×2,
   `ix` u16 (compté depuis `v`), rangées par plans comme au § 3.2 ; `empreintes` u8 32² par roche (`empreinte` : son rang ; ligne = z, colonne = x ; 0 : hors de la roche ; 255 : sommet).
@@ -555,8 +560,8 @@ Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur)
   roches, pied du tronc en (0, 0, 0), y vers le haut, `uv` sur toute l’image ; `h`, `r` : cime et demi-largeur du feuillage visible. Échelle : h voulue / h ; en largeur, r voulu / r, entre 0,65 et 1,5 fois
   la hauteur. Les niveaux moyen et lointain des arbres et des buissons à rameaux n’ont que leur bois : `tailler`, dans quad-nature.js, y remet au chargement de vrais rameaux du niveau proche, moins
   nombreux et plus grands. `vie` u8×2 par plans : souplesse au vent (0 au pied, 1 au bout des rameaux), ombre propre (part de ciel vue).
-  Couleur `nature/plantes.webp`, 1 024 × 2 048 ; détourage `a = (alpha − p) / (1 − p)`, `p = meta.plancher` (0,25 : l’alpha n’est jamais nul, les couleurs étalées sous les bords survivent
-  à la prémultiplication). `nature/plantes-relief.webp`, grise, quatre quarts de 512 × 1 024 : normale x, normale y (vers le haut de l’image), translucidité (< 0,08 : bois, que
+  Couleur `nature/plantes.webp`, 1 024 × 2 304 ; détourage `a = (alpha − p) / (1 − p)`, `p = meta.plancher` (0,25 : l’alpha n’est jamais nul, les couleurs étalées sous les bords survivent
+  à la prémultiplication). `nature/plantes-relief.webp`, grise, quatre quarts de 512 × 1 152 : normale x, normale y (vers le haut de l’image), translucidité (< 0,08 : bois, que
   `bois` colore ; `teinte` colore le reste), finesse (1 : aiguilles et brins ; 0 : larges feuilles ; aussi la liste `meta.doux`). `meta.carreaux {nom:[x, y, l, h]}` en points, `meta.metres` : largeur vraie des
   écorces, `meta.moyennes` : couleur des herbes. Réduire l’image carreau par carreau, en gardant la part de points où `a` > 0,5 et en ravivant opacité et couleur (`reduire`), sinon les pins fondent au loin et
   les chênes tournent au carton. La normale des feuillages est celle du houppier : ne pas la retourner sur l’envers des plaques ; une plaque vue par la tranche se clairsème feuille après feuille.
@@ -614,6 +619,7 @@ référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quate
 Un os posé est (q, t) : sommet = Σ poids · (q · (x − tete) + t). Tout se dessine sur deux faces ; le lot `casque` (et tour de cou) se cache en vue du pilote, le lot `sac` dans un baquet.
 La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin, au buste et aux `coudes` : 0 ils tombent le long du
 corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
+Boue : gomme et jantes s’en couvrent aux premiers tours, et la perdent en roulant au sec ou au gué ; prise dans la vase, la machine les a déjà chargées. Feux allumés dès le crépuscule ; de face, un phare éblouit.
 `meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 5 cm en
 arrière de `oeil`, 32° vers le bas, champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col.
 Gants : sections `…G`, la main droite seule, dont la gauche est le reflet, en deux finesses (`meta.gants.triangles`) : 3 100 par main dans les yeux du pilote et de tout près, 520 en poursuite. `osG` : place
