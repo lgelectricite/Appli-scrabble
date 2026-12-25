@@ -2220,8 +2220,9 @@
       for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
         d = sqrt((i - gx) * (i - gx) + (j - gz) * (j - gz)) / r;
         if (d > 1.85) continue;
-        fond = NATURES[natureDe(i, j)].fond;
+        q = natureDe(i, j); fond = NATURES[q].fond;
         if (fond <= 0) continue;
+        if (q === N.boue) fond *= large(i, j);
         a = i >> 6; b = j >> 6;
         if (a !== la || b !== lb) { s = casierOrniere(a, b); la = a; lb = b; }
         k = s * BB + ((j & 63) << 6) + (i & 63); c = oC[k]; vieux = neuf = oD[k];
@@ -2245,6 +2246,12 @@
     function deltaEn(gx, gz) {
       var i = floor(gx), j = floor(gz); gx -= i; gz -= j;
       return (deltaBrut(i, j) * (1 - gx) + deltaBrut(i + 1, j) * gx) * (1 - gz) + (deltaBrut(i, j + 1) * (1 - gx) + deltaBrut(i + 1, j + 1) * gx) * gz;
+    }
+    /* la vase finit en mince : toute son épaisseur au large, un gros tiers au bord, comme la terre d’à côté ; d’après ce qu’il y a de vase sur deux ronds de huit points, à cinquante centimètres et à un mètre */
+    var AUTOUR = [4, 0, 3, 3, 0, 4, -3, 3, -4, 0, -3, -3, 0, -4, 3, -3, 8, 0, 6, 6, 0, 8, -6, 6, -8, 0, -6, -6, 0, -8, 6, -6];
+    function large(i, j) {
+      for (var k = 0, n = -7; k < 32; k += 2) if (natureDe(i + AUTOUR[k], j + AUTOUR[k + 1]) === N.boue) n++;
+      return 0.25 + 0.75 * max(0, n) / 9;
     }
     function natureDe(i, j) {
       for (var f = 0, F; f < fenetres.length; f++) { F = fenetres[f]; if (F.tient(i >> 6, j >> 6)) return F.T[((j & F.masque) << F.dec) | (i & F.masque)]; }
