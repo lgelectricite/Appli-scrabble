@@ -1,5 +1,6 @@
 /*
- * Sonde de « Crampons » : ce que la puce graphique d’Apple accepte des images serrées, et du serrage que le jeu lui fait faire au premier départ (js/sim/quad-modeles.js, serrer).
+ * Sonde de « Crampons » : ce que la puce graphique d’Apple lit des images serrées (ASTC et ETC2, des blocs unis et les vrais fichiers du jeu, envoyés de plusieurs façons), et ce qu’elle fait du
+ * serrage que le jeu lui demande au premier départ (js/sim/quad-modeles.js, serrer).
  *   node tests/safari/crampons_puce.js mac|iphone
  * Chaque étape a son contexte à elle, et l’on regarde s’il y survit : un contexte perdu, c’est l’image du jeu qui se coupe. Puis ce que le système a écrit pendant ce temps.
  */
@@ -11,11 +12,25 @@ const TOILES = /const TOILES = (\(\) => \{[\s\S]*?\n\});/.exec(fs.readFileSync(p
 /* ------------------------------------------------------------------ dans la page */
 const PREPARE = async () => {
   const script = s => new Promise((ok, non) => { const e = document.createElement('script'); e.src = s; e.onload = ok; e.onerror = () => non(new Error('introuvable : ' + s)); document.head.appendChild(e); });
-  if (!window.THREE) await script('vendor/three.min.js'); if (!GG.sim.outils) await script('js/sim/outils.js').catch(() => 0);
+  if (!window.THREE) await script('vendor/three.min.js'); if (!GG.sim.outils) await script('js/sim/outils.js').catch(() => 0); if (!GG.sim.quadImages) await script('js/sim/quad-images.js');
   const t = await (await fetch('js/sim/quad-modeles.js')).text(); (0, eval)(t.replace('interne: { detacher: detacher,', 'interne: { serrer: serrer, blocs: blocs, fidele: fidele, couleur: SERRE_COULEUR, relief: SERRE_RELIEF, detacher: detacher,'));
   const im = await createImageBitmap(await (await fetch('data/quad/vehicules/sanglier-couleur.webp')).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = document.createElement('canvas');
   const S = window.__S = { I: GG.sim.quadModeles.interne, octets: {}, l: [] };
   for (const n of [64, 256, 512, 1024]) { c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, n, n); S.octets[n] = new Uint8Array(x.getImageData(0, 0, n, n).data); }
+  const paquet = async f => GG.sim.quadImages.lire(await (await fetch('data/quad/' + f)).arrayBuffer()); S.machine = await paquet('vehicules/sanglier-hd.bin'); S.matieres = await paquet('matieres/matieres-hd.bin');
+  /* une image, lue à une réduction donnée : le ton moyen, le plus sombre et le plus clair ; k : l’étage d’une image en couches */
+  S.moyen = (g, K, niveau, etage) => {
+    const n = 32; S.programme(g, '#version 300 es\nprecision highp float; precision highp sampler2DArray; uniform sampler2D' + (K === g.TEXTURE_2D_ARRAY ? 'Array' : '') + ' t; out vec4 c; void main() { vec2 u = gl_FragCoord.xy / 32.0; c = vec4( textureLod( t, ' + (K === g.TEXTURE_2D_ARRAY ? 'vec3( u, ' + (etage || 0) + '.0 )' : 'u') + ', ' + niveau + '.0 ).rgb, 1.0 ); }'); S.cible(g, n, n, g.RGBA8);
+    g.drawArrays(g.TRIANGLES, 0, 3); const lu = new Uint8Array(n * n * 4); g.readPixels(0, 0, n, n, g.RGBA, g.UNSIGNED_BYTE, lu); const m = [0, 0, 0]; let a = 255, b = 0; for (let i = 0; i < lu.length; i++) if (i % 4 < 3) { m[i % 4] += lu[i]; a = Math.min(a, lu[i]); b = Math.max(b, lu[i]); } return m.map(v => Math.round(v / n / n)).join('.') + ' (' + a + ' à ' + b + ')';
+  };
+  /* une image d’un paquet, envoyée à la main : ses niveaux à partir de n, nb au plus ; facon : 'place' (la place d’abord) ou rien ; o.uni : le même bloc uni partout ; o.ordinaire : sans la courbe sRVB */
+  S.vrai = (g, P, nom, n, nb, facon, o) => {
+    o = o || {}; const f = P.fiche.images[nom], x = g.getExtension('WEBGL_compressed_texture_astc'), F = x['COMPRESSED_' + (f.srgb && !o.ordinaire ? 'SRGB8_ALPHA8' : 'RGBA') + '_ASTC_' + f.bloc + 'x' + f.bloc + '_KHR'], K = f.couches ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D, t = g.createTexture(), N = f.niveaux.slice(n, n + nb), c = f.couches || 1;
+    g.activeTexture(g.TEXTURE0); g.bindTexture(K, t); const L = Math.max(1, f.l >> n), H = Math.max(1, f.h >> n); if (facon === 'place') { if (K === g.TEXTURE_2D) g.texStorage2D(K, N.length, F, L, H); else g.texStorage3D(K, N.length, F, L, H, c); }
+    N.forEach(([d, q], i) => { let z = P.corps(d, q); const l = Math.max(1, L >> i), h = Math.max(1, H >> i); if (o.uni) { z = new Uint8Array(q); for (let j = 0; j < q; j += 16) z.set(GRIS.astc, j); } if (K === g.TEXTURE_2D) { if (facon === 'place') g.compressedTexSubImage2D(K, i, 0, 0, l, h, F, z); else g.compressedTexImage2D(K, i, F, l, h, 0, z); } else if (facon === 'place') g.compressedTexSubImage3D(K, i, 0, 0, 0, l, h, c, F, z); else g.compressedTexImage3D(K, i, F, l, h, c, 0, z); });
+    g.texParameteri(K, g.TEXTURE_MAX_LEVEL, N.length - 1); g.texParameteri(K, g.TEXTURE_MIN_FILTER, N.length > 1 ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR); g.texParameteri(K, g.TEXTURE_MAG_FILTER, g.LINEAR); const e = g.getError(); return [K, N.length, e ? ', ERREUR ' + e : ''];
+  };
+  S.dit = (g, r) => { const l = []; for (let i = 0; i < r[1]; i += Math.max(1, Math.floor(r[1] / 4))) l.push(i + ' : ' + S.moyen(g, r[0], i, 1)); return l.join(' ; ') + r[2]; };
   const TOUT = '#version 300 es\nprecision highp float;\nin vec2 p; void main() { gl_Position = vec4( p, 0.0, 1.0 ); }';
   S.programme = (g, f) => {
     const p = g.createProgram(), s = [[g.VERTEX_SHADER, TOUT], [g.FRAGMENT_SHADER, f]].map(([k, t]) => { const s = g.createShader(k); g.shaderSource(s, t); g.compileShader(s); g.attachShader(p, s); return s; });
@@ -42,7 +57,14 @@ const ETAPE = async nom => {
   const S = window.__S, c = document.createElement('canvas'); c.width = c.height = 16; let g, r, dit = '', perdu = ''; c.addEventListener('webglcontextlost', e => { perdu = 'événement après ' + Math.round(performance.now() - t) + ' ms' + (e.statusMessage ? ' (' + e.statusMessage + ')' : ''); });
   const etc = () => g.getExtension('WEBGL_compressed_texture_etc'), astc = () => g.getExtension('WEBGL_compressed_texture_astc'), entiers = (l, h) => { S.programme(g, '#version 300 es\nprecision highp float; precision highp int; out uvec4 o; void main() { o = uvec4( uint( gl_FragCoord.x ), uint( gl_FragCoord.y ), 7u, 4000000000u ); }'); const q = S.cible(g, l, h, g.RGBA32UI); g.drawArrays(g.TRIANGLES, 0, 3); const lu = new Uint32Array(4 * l * h); g.readPixels(0, 0, l, h, g.RGBA_INTEGER, g.UNSIGNED_INT, lu); return q + ', dernier point ' + lu.slice(-4).join('.'); };
   const vrai = (n, genre) => { r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); g = r.getContext(); r.autoClear = false; const t = new THREE.DataTexture(n > 1024 ? new Uint8Array(n * n * 4).fill(120) : S.octets[n], n, n); if (!genre) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; r.initTexture(t); const a = performance.now(), N = S.I.blocs(THREE, r, {}, t, n, n, genre, true); return 'serrée en ' + Math.round(performance.now() - a) + ' ms, premier bloc ' + (N ? Array.from(N[0].data.subarray(0, 8)).map(v => v.toString(16)).join(' ') + ', pleins ' + Math.round(100 * N[0].data.reduce((a, v) => a + (v ? 1 : 0), 0) / N[0].data.length) + ' %' : 'refusé'); };
+  const R = (P, nom, n, nb, facon, o) => () => S.dit(g, S.vrai(g, S[P], nom, n, nb, facon, o));
+  /* comme le jeu, moteur compris */
+  const jeu = (P, nom, o) => () => { r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); g = r.getContext(); const t = GG.sim.quadImages.texture(THREE, r, S[P], nom, Object.assign({ aniso: 4 }, o)), K = t.isCompressedArrayTexture ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D; r.resetState(); g.activeTexture(g.TEXTURE0); g.bindTexture(K, r.properties.get(t).__webglTexture); return 'essai du jeu ' + (GG.sim.quadImages.gere(THREE, r) ? 'réussi' : 'refusé') + ' ; ' + (g.activeTexture(g.TEXTURE0), g.bindTexture(K, r.properties.get(t).__webglTexture), S.dit(g, [K, t.mipmaps.length, ''])); };
   const E = {
+    'machine, comme le jeu': jeu('machine', 'couleur', { repete: false }), 'relief de machine, comme le jeu': jeu('machine', 'relief', { repete: false }),
+    'machine, à la main, place puis envoi': R('machine', 'couleur', 0, 12, 'place'), 'machine, à la main, envoi simple': R('machine', 'couleur', 0, 12), 'machine, sans la courbe': R('machine', 'couleur', 0, 12, 'place', { ordinaire: 1 }), 'machine, un seul niveau de 2048²': R('machine', 'couleur', 0, 1, 'place'), 'machine, un seul niveau de 256²': R('machine', 'couleur', 3, 1, 'place'), 'machine, un seul niveau de 8²': R('machine', 'couleur', 8, 1, 'place'), 'machine, à partir de 256²': R('machine', 'couleur', 3, 12, 'place'),
+    'machine, bloc uni partout': R('machine', 'couleur', 0, 12, 'place', { uni: 1 }), 'relief de machine, à la main': R('machine', 'relief', 0, 12, 'place'), 'relief de machine, bloc uni partout': R('machine', 'relief', 0, 12, 'place', { uni: 1 }),
+    ...Object.assign({}, ...Object.keys(S.matieres.fiche.images).slice(0, 3).map(n => { const f = S.matieres.fiche.images[n], q = n + ' (' + f.bloc + ' × ' + f.bloc + ', ' + f.l + '², ' + (f.couches || 1) + ' couches' + (f.srgb ? ', sRVB' : '') + ')'; return { ['matières, ' + q + ', comme le jeu']: jeu('matieres', n), ['matières, ' + q + ', à la main']: R('matieres', n, 0, 14, 'place'), ['matières, ' + q + ', à partir de 256²']: R('matieres', n, Math.max(0, Math.log2(f.l) - 8), 14, 'place') }; })),
     'ETC2, 32², envoi simple': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32), 'ETC2, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32, 'place'), 'ETC2 sRVB, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_SRGB8_ETC2, 'etc', 32, 'place'), 'ETC2, 512², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'place'),
     'ETC2, 512², en couches': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'couches'), 'EAC, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_R11_EAC, 'eac', 32, 'place'), 'ASTC, 32², place puis envoi': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 32, 'place'), 'ASTC, 512², en couches': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 512, 'couches'),
     'entiers de 32 bits, 16 × 16': () => entiers(16, 16), 'entiers de 32 bits, 128 × 341': () => entiers(128, 341), 'entiers de 32 bits, 512 × 1023': () => entiers(512, 1023),
@@ -50,7 +72,7 @@ const ETAPE = async nom => {
     'couleur, 64²': () => vrai(64, 0), 'couleur, 256²': () => vrai(256, 0), 'couleur, 512²': () => vrai(512, 0), 'couleur, 1024²': () => vrai(1024, 0), 'relief, 256²': () => vrai(256, 1), 'relief, 1024²': () => vrai(1024, 1), 'relief, 2048²': () => vrai(2048, 1)
   };
   if (!nom) return Object.keys(E);
-  const t = performance.now(); try { if (!/^(couleur|relief)/.test(nom)) g = c.getContext('webgl2', { antialias: false }); dit = E[nom](); } catch (e) { dit = 'ARRÊT : ' + String(e && e.message || e).slice(0, 300); }
+  const t = performance.now(); try { if (!/^(couleur|relief),|comme le jeu$/.test(nom)) g = c.getContext('webgl2', { antialias: false }); dit = E[nom](); } catch (e) { dit = 'ARRÊT : ' + String(e && e.message || e).slice(0, 300); }
   const ms = Math.round(performance.now() - t); await new Promise(ok => setTimeout(ok, 600)); const mort = !!g && g.isContextLost(), faute = g && !mort ? g.getError() : 0; try { if (r) r.dispose(); if (g && !mort) g.getExtension('WEBGL_lose_context').loseContext(); } catch (e) { /* déjà rendu */ }
   return nom + ' : ' + dit + ' [' + ms + ' ms]' + (faute ? ', faute ' + faute : '') + (mort || perdu ? ', CONTEXTE PERDU ' + perdu : '');
 };

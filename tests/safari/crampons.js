@@ -183,13 +183,13 @@ async function roule(p, s, quoi) {
 async function pouce() {
   const l = []; for (const k of [0.5, 0.06]) {
     const r = await W.ev(k => {
-      const r = document.querySelector('.sim-pedale.gaz').getBoundingClientRect(), p = window.__pouce = { gaz: 0, fin: 1, recu: [] }; if (!window.__pose) { window.__pose = 1; addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true); }
-      GG.sim.test.commander((dt, j) => { if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; return { direction: 0, gaz: 0, freins: 0 }; }); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
+      const r = document.querySelector('.sim-pedale.gaz').getBoundingClientRect(), p = window.__pouce = { gaz: 0, fin: 1, recu: [], leve: null, lache: null, pas: 0 }; if (!window.__pose) { window.__pose = 1; addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true); ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, e => { const p = window.__pouce; p.leve = p.leve || [k, e.pointerType]; p.quand = performance.now(); }, true)); }
+      GG.sim.test.commander((dt, j) => { p.pas++; if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; if (p.leve && !j.gaz && p.lache === null) p.lache = Math.round(performance.now() - p.quand); return { direction: 0, gaz: 0, freins: 0 }; }); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
     }, k);
-    await W.doigt(r[0], r[1], 700); await P.attends(500); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
+    await W.doigt(r[0], r[1], 700); await P.attends(500); await W.attends(() => window.__pouce.fin === 0, 8000).catch(() => 0); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
   }
   await W.ev(() => { GG.sim.test.commander(null); return 1; });
-  check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien quand il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l);
+  check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien ' + l.map(q => q.lache).join(' et ') + ' ms après qu’il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l);
 }
 async function joue(p) {
   console.log('--- ' + p.mission + ', qualité ' + p.qualite + (p.fine ? ', haute finesse' : '') + ' ---');

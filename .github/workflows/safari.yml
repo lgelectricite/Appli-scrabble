@@ -91,9 +91,21 @@ jobs:
           mkdir -p captures
           set -o pipefail
           node tests/safari/${{ matrix.essai }}.js ${{ matrix.sur }} 2>&1 | tee captures/sortie.txt
-      - uses: actions/upload-artifact@v4
+      - id: photos
+        uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: safari-${{ matrix.essai }}-${{ matrix.sur }}
           path: captures
           retention-days: 5
+      # GitHub ne répond pas toujours : une minute plus tard, une seconde fois
+      - if: always() && steps.photos.outcome == 'failure'
+        run: sleep 60
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.photos.outcome == 'failure'
+        with:
+          name: safari-${{ matrix.essai }}-${{ matrix.sur }}
+          path: captures
+          retention-days: 5
+          overwrite: true
