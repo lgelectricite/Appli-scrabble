@@ -848,10 +848,10 @@
     if (pire === 'assiette') pire = nb(t.tangage, 0) < 1 ? 'nez' : 'queue';
     if (pire === 'choc' && !nb(t.rebonds, 0)) pire = 'douceur';          /* une secousse sans rebond : c’est l’arrondi qui a manqué */
     if (m.assiste && /^(douceur|nez|queue)$/.test(pire)) pire = 'seul';  /* « assisté » : l’avion arrondit lui-même, relever le nez de loin l’empêcherait de se poser */
-    /* et rien que l’avion ne puisse suivre : ni gaz à remettre quand le moteur s’est tu, ni train à sortir quand il est fixe, ou quand on se pose sur l’eau */
+    /* et rien que l’avion ne puisse suivre : ni gaz à remettre ou à réduire quand le moteur s’est tu, ni train à sortir quand il est fixe, ou quand on se pose sur l’eau, ni volets quand ils sont bloqués */
     if (m.panne && pire === 'court') pire = 'plane';
     if (pire === 'configuration') pire = abs(nb(t.travers, 0)) > 3 && !(t.train <= 0.9) && !(typeof t.volets === 'number' && t.volets < 0.5) ? 'travers' : m.fiche && !m.fiche.trainRentrant ? 'volets' : pire;
-    var dits = pire ? CONSEILS[pire].filter(function (q) { return !(m.panne && /gaz/i.test(q)) && !((m.eau || m.fiche && !m.fiche.trainRentrant) && /train/i.test(q)); }) : [];
+    var dits = pire ? CONSEILS[pire].filter(function (q) { return !(m.panne && /gaz|réduisez/i.test(q)) && !((m.eau || m.fiche && !m.fiche.trainRentrant) && /train/i.test(q)) && !(t.volets === null && pire === 'vite' && /volets/i.test(q)); }) : [];
     /* la phrase dépend des mesures, pas du hasard : le même atterrissage reçoit toujours le même mot */
     k = brasse(Math.round(nb(t.vz, 0) * 100) * 7 + Math.round(nb(t.axe, 0) * 10) * 131 + Math.round(nb(t.zone, 0)) * 31 + Math.round(nb(m.temps, 0)));
     y = beurre && total >= 62 ? PHRASES.beurre : PHRASES[LETTRES[q][3]];
@@ -901,7 +901,7 @@
     function toucher(k) {
       var a = P.a; depuis = 0;
       T.vz = k.vz; T.effleure = NaN; T.vitesse = a.vi; T.vs = max(5, a.vs); T.tangage = a.tangage; T.roulis = a.roulis; T.g = max(1, a.g); T.rebonds = 0; T.train = a.train; T.t = P.temps;
-      T.volets = P.fiche && P.fiche.crans && P.fiche.crans.length < 2 ? null : a.volets;
+      T.volets = P.fiche && P.fiche.crans && P.fiche.crans.length < 2 || a.effets && a.effets.volets && a.effets.volets.fige ? null : a.volets;          /* bloqués, ils ne comptent ni pour ni contre */
     }
     J.pas = function (dt) {
       var a = P.a, k = P.contact, e = P.etape, s, sens, x, eau;
