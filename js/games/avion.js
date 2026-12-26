@@ -176,8 +176,8 @@
       brief: 'Tout va bien. Jusqu’au moment où le moteur se tait. Avec 1 000 mètres sous les ailes, la Cigale plane près de neuf kilomètres\u00a0: choisissez votre piste, gardez de la vitesse, et respirez.',
       etapes: [
         { type: 'cap', cap: 300, tol: 12, txt: 'Tenez le cap 300', radio: 'Cannes tour, tout est calme, poursuivez au cap 300.' },
-        { type: 'panne', txt: 'Panne moteur\u00a0!', radio: 'Vous fumez, Cigale\u00a0! Toutes les pistes sont à vous, vent du nord 6 nœuds.' },
-        { type: 'atterrir', pistes: ['cannes-17', 'cannes-04'], txt: 'Planez jusqu’à une piste de Cannes', radio: 'Visez 130 km/h, gardez de la hauteur, vous la perdrez en finale avec les volets.' },
+        { type: 'panne', txt: 'Panne moteur\u00a0!' },          /* une seconde : ce que dit la radio vient avec l’étape suivante, où l’on a le temps de le lire */
+        { type: 'atterrir', pistes: ['cannes-17', 'cannes-04'], txt: 'Planez jusqu’à une piste de Cannes', radio: 'Vous fumez, Cigale\u00a0! Toutes les pistes sont à vous. Visez 130\u00a0km/h, et gardez de la hauteur\u00a0: les volets vous la feront perdre.' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Quel sang-froid\u00a0! Les pompiers vous applaudissent.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher à moins de 2,2 m/s', test: { type: 'touche', valeur: 2.2 } },
         { txt: 'Se poser à moins de 400 m du seuil', test: { type: 'zone', valeur: 400 } }] },

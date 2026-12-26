@@ -225,7 +225,7 @@
         { type: 'procedure', gestes: [geste('moteur2.robinet', false, 'Robinet du moteur 2 fermé'), geste('moteur2.feu', true, 'Poignée feu du moteur 2 tirée'), geste('moteur2.extincteur1', true, 'Premier extincteur percuté')], attente: 12, txt: 'Feu moteur 2\u00a0: robinet, poignée, extincteur', voix: 'copilote', radio: 'Feu moteur deux\u00a0! Feu moteur deux\u00a0! Je confirme\u00a0: le droit. Volez, je lis la liste.' },
         { type: 'atterrir', pistes: ['nice-04r', 'nice-04l'], sens: ['04R', '04L'], txt: 'Demi-tour par la mer, et revenez vous poser', radio: 'Comète 512, on voit votre fumée. Toutes les pistes sont à vous, virez à droite au-dessus de la mer, les secours vous attendent.' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'pompiers', radio: 'Pompiers à Comète\u00a0: plus de flammes, plus de fumée. Vous pouvez souffler, commandant.' }],
-      repliques: [{ quand: { etape: 3, apres: 14 }, voix: 'cabine', txt: 'Cabine à poste. Les passagers sont calmes. Enfin… presque tous.' }, { quand: { etape: 3, distance: 7000 }, voix: 'copilote', txt: 'Un seul moteur pousse\u00a0: un peu de pied à gauche, et gardez vingt kilomètres à l’heure de mieux.' }],
+      repliques: [{ quand: { etape: 3, apres: 14 }, voix: 'cabine', txt: 'Cabine à poste. Les passagers sont calmes. Enfin… presque tous.' }, { quand: { etape: 3, apres: 24 }, voix: 'copilote', txt: 'Un seul moteur pousse\u00a0: un peu de pied à gauche, et gardez vingt kilomètres à l’heure de mieux.' }],
       objectifs: [FINI, but('Finir la procédure feu en moins de 40\u00a0secondes', 'reaction', 40), but('Se poser à moins de 10\u00a0m de l’axe', 'axe', 10)],
       conseils: { defaut: 'D’abord voler droit, ensuite éteindre. Un avion qui monte sur un moteur pardonne dix secondes de réflexion, pas une inclinaison à soixante degrés.', decrochage: 'Avec un seul moteur, ne levez pas trop le nez\u00a0: montez doucement, à 270\u00a0km/h au moins.', axe: 'Le moteur vivant pousse l’avion de travers. Un peu de palonnier du côté du moteur qui tourne, et tout redevient droit.' } },
 
@@ -323,7 +323,7 @@
         { type: 'amerrir', zone: { x: 6100, z: -300, r: 1100 }, txt: 'Virez vers la mer, et amerrissez ailes à plat', voix: 'copilote', radio: 'Plus rien, ni l’un ni l’autre\u00a0! La piste, on ne l’atteindra pas. La baie. Prenez la baie\u00a0!' }],
       repliques: [{ quand: { etape: 2, sous: 170 }, voix: 'copilote', txt: 'Volets, oui. Train, non\u00a0! Gardez la vitesse, et les ailes bien à plat.' }, { quand: { etape: 2, sous: 60 }, voix: 'cabine', txt: 'Têtes baissées\u00a0! Têtes baissées\u00a0!' }],
       objectifs: [FINI, but('Toucher l’eau à moins de 1,8\u00a0m/s', 'touche', 1.8), but('Tout près des bateaux\u00a0: à moins de 800\u00a0m de la zone', 'zoneEau', 800)],
-      conseils: { defaut: 'Tout de suite le nez vers le bas\u00a0: sans moteur, votre altitude est votre carburant. Virez vers la mer en douceur, puis ne pensez plus qu’aux ailes à plat.', aile: 'La première aile qui touche fait pivoter l’avion. Horizon bien droit avant tout le reste.', train: 'Un train sorti accroche l’eau et retourne l’avion. Rentrez-le.', decrochage: 'En dessous de 230\u00a0km/h, elle tombe au lieu de se poser. Poussez, puis arrondissez une seule fois.' } },
+      conseils: { defaut: 'Tout de suite le nez vers le bas\u00a0: sans moteur, votre altitude est votre carburant. Virez vers la mer en douceur, puis ne pensez plus qu’aux ailes à plat.', aile: 'La première aile qui touche fait pivoter l’avion. Horizon bien droit avant tout le reste.', train: 'Un train sorti accroche l’eau et retourne l’avion. Rentrez-le.', relief: 'La colline est sous votre virage\u00a0: gardez votre hauteur jusqu’à la mer, ailes presque à plat, et ne descendez qu’ensuite.', decrochage: 'En dessous de 230\u00a0km/h, elle tombe au lieu de se poser. Poussez, puis arrondissez une seule fois.' } },
 
     { id: 'essai', n: 30, nom: 'Quatre allumettes', chapitre: 'maitrise', avion: 'zenith', lieu: 'Zone d’essais, au large', duree: 5, niveau: 4,
       heure: 14, meteo: { nom: 'Ciel réservé', type: 'beau', nuages: 0.15, base: 2600, visibilite: 60000, vent: vent(80, 3, 0), pluie: 0, houle: 0.15 },
@@ -729,8 +729,8 @@
           if (a.hauteur < 60 && abs(a.roulis) > 5) return 'Ailes à plat\u00a0!';
           if (v && a.vi < (a.panne ? 0.98 : 0.95) * v.vref && (a.panne || a.hauteur > 16)) return 'Poussez un peu\u00a0: gardez de la vitesse';
           x = ecart(capVers(q.x - a.x, q.z - a.z) - a.route);
-          if (a.hauteur > 60 && hyp(a.x - q.x, a.z - q.z) > q.r && abs(x) > (U.vire ? 12 : 30)) { U.vire = true; return 'Virez à ' + (x > 0 ? 'droite' : 'gauche') + ', vers la zone'; }          /* « droit vers la zone », quand elle est de côté, envoyait tout droit dans la ville */
-          U.vire = false;
+          if (a.hauteur > 60 && hyp(a.x - q.x, a.z - q.z) > q.r && abs(x) > (U.vire ? 12 : 30)) { if (!U.vire || abs(x) < 150) U.vire = x > 0 ? 'droite' : 'gauche'; return 'Virez à ' + U.vire + ', vers la zone'; }          /* « droit vers la zone », quand elle est de côté, envoyait tout droit dans la ville */
+          U.vire = '';
           if (a.volets < 0.3 && a.hauteur < 260 && v && a.vi < 0.92 * v.vfe) return 'Sortez les volets';
           /* moteurs tournants, elle ne quitte l’air que si on lui retire les gaz : sans le dire, on rase l’eau d’un bout à l’autre du golfe */
           if (!a.panne && v && P.c.gaz > 0.1) {
@@ -1484,7 +1484,7 @@
    * cause : P.cause. On cherche d’abord ce que la mission prévoit pour ce genre d’accident, puis son conseil général.
    * ================================================================ */
   var ECHECS = [
-    ['aile', /aile|ballonnet|saumon/i], ['train', /ventre|sans le train|train rentré/i], ['dur', /dur|céd|amortisseur|nez a plongé/i], ['survitesse', /survitesse|trop de g/i],
+    ['aile', /aile|ballonnet|saumon/i], ['train', /ventre|sans le train|train rentré|train sorti/i], ['dur', /dur|céd|amortisseur|nez a plongé/i], ['survitesse', /survitesse|trop de g/i],
     ['eau', /mer|eau/i], ['dehors', /bout de (la )?piste|arbres|relief|piste/i], ['decrochage', /décroch/i], ['terrain', /sol|immeuble|pylône|tour|bateau|obstacle/i]
   ];
   function conseilEchec(m, cause, P) {
@@ -1493,6 +1493,7 @@
     for (i = 0; i < ECHECS.length && !k; i++) if (ECHECS[i][1].test(t)) k = ECHECS[i][0];
     /* tombé avant la piste, ou sorti au bout : le même accident ne se corrige pas pareil */
     if (R && abs(nb(R.cote, 0)) < 500 && k !== 'dur' && k !== 'train' && k !== 'aile') { if (R.d > 60 && R.d < 6000 && C.court) return C.court; if (R.d < 0 && R.d > -(R.s && R.s.longueur || 3000) - 900 && (C.dehors || C.long)) return C.dehors || C.long; }
+    if (C.relief && /relief|colline|arbres|immeuble/i.test(t)) return C.relief;
     if (k && C[k]) return C[k];
     if (a && a.auSol && C.hors) return C.hors;
     return C.defaut || 'Tout le monde est sain et sauf. Reprenez depuis le début, calmement\u00a0: la deuxième fois, on sait ce qui arrive.';

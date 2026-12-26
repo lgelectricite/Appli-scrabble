@@ -208,6 +208,16 @@ SCENARIOS.taux = function ({ id, mode }) {
       if (t > 9) { q.z0 = Math.min(q.z0, a.vz * FM); if (!p.etat.arme.includes('ALT')) q.x += 1 / 60; if (p.etat.limite === 'puissance' && a.gaz < 0.9) q.z1 = Math.max(q.z1, 0) + 1 / 60; } q.m = Math.min(q.m, a.vi / a.vs);
     }, { depart: { x: 0, z: 20000, y: 1500 * FT, cap: 295, vitesse: lent[0] * KT / Math.sqrt(sig(1500 * FT)), assistance: mode, volets: 0.33, pente: 5, gaz: 1 } }); q.z1 = Math.max(0, q.z1);
     L.push([n + 'après le décollage, ' + lent[0] + ' kt pour ' + lent[1] + ' choisis, 2 000 ft/min : au pire ' + f(q.z0, 0) + ' ft/min, ' + f(r.a.vz * FM, 0) + ' et ' + f(r.a.vi / KT, 0) + ' kt au bout d’une minute, jamais sous ' + f(q.m, 2) + ' × décrochage ; altitude visée tout du long, « à fond » jamais dit à tort', !r.fin && q.z0 > 800 && r.a.vz * FM > 1500 && q.m > 1.15 && q.x < 0.1 && q.z1 < 0.5, [q.z0, q.x, q.z1]]);
+    /* réservoirs pleins, volets sortis au premier ou au deuxième cran, le pilote automatique engagé après l’envol : il attendait la vitesse de l’avion lisse, que les volets sortis lui interdisaient, et restait à 200 nœuds
+       pour tout le vol. Ils rentrent cran par cran, et la vitesse choisie vient */
+    if (id === 'comete' || id === 'zenith') {
+      const lourd = P.carburant.max, m = Math.sqrt((P.masse - P.carburant.depart + lourd) / P.masse), pire = { t: 0, v: 0, m: 9 };
+      [[0.25, null], [0.5, null], [0.5, 2000]].forEach(([volets, taux]) => {
+        let tv = 999, ts = 999; vole(1500, lent[0], Object.assign({ cap: 295, altitude: 10000 * FT, vitesse: lent[1] * KT }, taux ? { vz: taux / FM } : {}), 100, (t, a) => { if (tv > 900 && a.volets < 0.02) tv = t; if (ts > 900 && a.vi > 0.97 * lent[1] * KT) ts = t; pire.m = Math.min(pire.m, a.vi / a.vs); },
+          { depart: { x: 0, z: 20000, y: 1500 * FT, cap: 295, vitesse: lent[0] * m * KT / Math.sqrt(sig(1500 * FT)), assistance: mode, volets, pente: 4, gaz: 1, carburant: lourd } }); pire.t = Math.max(pire.t, tv); pire.v = Math.max(pire.v, ts);
+      });
+      L.push([n + 'plein à ras bord, volets sortis après l’envol : rentrés en ' + f(pire.t, 0) + ' s au plus, ' + lent[1] + ' kt en ' + f(pire.v, 0) + ' s, jamais sous ' + f(pire.m, 2) + ' × décrochage', pire.t < 45 && pire.v < 90 && pire.m > 1.15, [pire.t, pire.v, pire.m]]);
+    }
     /* la montée passe avant la vitesse : quand elle la fait vraiment baisser, le joueur le lit, et VITESSE n’est plus annoncée « tenue » */
     q = q0(); r = vole(16000, 306, { cap: 295, vitesse: 306 * KT, vz: r.p.limites.vz[1] }, 150, (t, a, p, s) => { if (p.etat.limite === 'vitesse' && !s.v) { s.v = a.vi / KT; s.msg = p.etat.message; } if (!s.v && a.vi / KT < 280) q.x = 1; });
     L.push([n + 'le plus fort taux du bouton, tenu longtemps : la vitesse cède, dit au joueur dès ' + f(r.v, 0) + ' kt pour 306 choisis', !r.fin && r.v > 280 && !q.x && /la montée passe avant la vitesse/.test(r.msg || ''), r.msg]);
@@ -275,6 +285,11 @@ SCENARIOS.relief = function ({ id, mode }) {
   const S = sensDe('nice-04r/22L', id), x = -16000 - S.x, z = -8000 - S.z; bas = 1e9;
   r = approche({ id, mode, sens: 'nice-04r/22L', d: -(x * S.ux + z * S.uz), c: -x * S.uz + z * S.ux, y: 1136, cap: 168 - S.cap * DEG, T: 1500, fn: (a, p) => { if (p.etat.lateral === 'RALLIEMENT') bas = Math.min(bas, a.hauteur); } });
   L.push([(id + ' ' + mode).padEnd(17) + 'approche demandée au-dessus des collines : jamais à moins de ' + f(bas, 0) + ' m avant l’axe, ' + (r.pose ? 'posé à ' + f(r.vz, 2) + ' m/s' : 'RATÉ ' + (r.a.casse || r.fin)), r.pose && bas > 70]);
+  /* une altitude trop basse au-dessus de la côte : « Trop bas » et « Pilote automatique engagé » s’échangeaient dix fois en cent secondes, et la première se lisait encore à 470 m du sol */
+  if (id === 'comete') [['la côte', -4000, 6000, 230, 400, 1], ['les collines', -2000, -6000, 275, 700, 0]].forEach(([ou, x, z, cap, y, fois]) => {
+    let dit = '', n = 0, haut = 0; r = libre(id, mode, { T: 100, depart: { x, z, y, cap, vitesse: 120 }, consigne: { cap, altitude: 60, vitesse: 120 }, fn: (t, a, p) => { const m = p.etat.message, b = /^Trop bas/.test(m); if (m !== dit) { dit = m; n += b; } if (b) haut = Math.max(haut, a.hauteur); } });
+    L.push([(id + ' ' + mode).padEnd(17) + 'altitude 60 m choisie au-dessus de ' + ou + ' : « Trop bas » dit ' + n + ' fois, à ' + f(haut, 0) + ' m du sol au plus', !r.a.casse && n >= fois && n <= 2 && haut < 400]);
+  });
   return L;
 };
 
@@ -657,13 +672,14 @@ SCENARIOS.europe = function (quoi) {
     }));
   }
   if (quoi === 'juste') {
-    /* la plus courte piste que le plan accepte, avec un avertissement : elle ne se refuse pas en vol, il s’y pose et s’y arrête */
+    /* la plus courte piste que le plan accepte, avec un avertissement : elle ne se refuse pas en vol, il s’y pose et s’y arrête. On part de 7 500 m, l’entrée de l’axe du plus lourd : à 6 500 m, déjà
+       trop vite et trop près, il n’a pas le temps de ralentir */
     const N = require(process.env.NAVIGATION ? path.resolve(process.env.NAVIGATION) : ROOT + '/js/sim/navigation.js');
     return Object.keys(V.AVIONS).map(id => {
       const P = V.AVIONS[id], bon = [], dit = [], tout = [];
       MODES.forEach(mode => {
         const u = (lg) => N.utilisable(id, pisteEurope({ lg }), 0, { realiste: mode === 'realiste', masse: P.masse }); let lg = 200; while (!u(lg).ok && lg < 4000) lg += 5;
-        const x = pisteEurope({ lg }), S = PA.sensPiste(x, 0, P), d = 6500, y = S.y + (d + S.vise) * S.tan, r = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } });
+        const x = pisteEurope({ lg }), S = PA.sensPiste(x, 0, P), d = 7500, y = S.y + (d + S.vise) * S.tan, r = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } });
         bon.push(u(lg).juste && posee(r) && !r.a_eu('remise') && r.a.x < lg / 2); dit.push(mode + ' ' + lg + ' m, ' + f(lg / 2 - r.a.x, 0) + ' de reste'); tout.push(r.dit);
       });
       return ['la plus courte piste acceptée au départ, ' + id + ' : ' + dit.join(' ; '), bon.every(Boolean), tout.join(' / ')];

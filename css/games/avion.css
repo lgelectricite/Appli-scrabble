@@ -339,6 +339,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 @media (orientation: landscape) and (max-width: 700px) { .az-choix.quatre { grid-template-columns: repeat(3, 1fr); } }
 @media (orientation: landscape) and (max-width: 600px) {     /* le plus petit iPhone, couché : deux colonnes, et « Brouillard », « Maintenant » et « Comète » restent dans leur bouton */
   .az-choix, .az-choix.quatre { grid-template-columns: 1fr 1fr; } .az-choix.pannes { grid-template-columns: 1fr; } .az-avions { grid-template-columns: repeat(3, 1fr); } .az-seg button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
+  .az-seg:has(> :nth-child(5)) { flex-wrap: wrap; } .az-seg:has(> :nth-child(5)) button { flex: 1 1 30%; }          /* cinq difficultés : sur deux rangs */
 }
 /* téléphone couché : la barre des onglets à gauche, la photo sur toute la largeur, deux colonnes */
 @media (orientation: landscape) and (max-height: 520px) {

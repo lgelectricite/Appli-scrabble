@@ -132,6 +132,10 @@ console.log('--- L’œil ne saute pas non plus ---');
   };
   const A = oeil(false), saut = C => { let m = 0; A.l.forEach((a, i) => a.forEach((x, j) => { m = Math.max(m, Math.abs(x - C.l[i][j])); })); return m; }, C = oeil(true), sans = saut(oeil(true, true));
   check('dehors, de la tour, sur l’aile et au poste : la même image, glissement ou non', saut(C) < 1e-6 && C.n > 15 && sans > 1, saut(C).toExponential(1) + ' m, ' + C.n + ' glissements ; sans K.deplacer, ' + sans.toFixed(0) + ' m');
+  { /* changer de vue dans les premières secondes : la caméra d’ouverture ne finissait jamais, et le tableau, le pilote automatique et les conseils restaient cachés tout le vol */
+    const M = monde({ aero: 'LFPG' }, { rayon: 3000 }), P = partie(mission({ de: 'LFPG', debut: 'vol' }, 'cigale'), M).P, reste = q => { const K = J._camera(T, P, M, { camera: CAM, vue() {} }, { l: 844, h: 390 }); K.intro = 1; K.maj(1 / 30); const avant = K.intro; K.choisir(q); K.maj(1 / 30); K.choisir('poursuite'); K.maj(1 / 30); return [avant, K.intro]; };
+    M.precision = () => ({ proche: 1, loin: 420000 }); const l = ['pilote', 'aile', 'tour'].map(reste); check('changer de vue pendant l’ouverture la termine : le tableau et les conseils reviennent', l.every(q => q[0] > 0.9 && q[1] === 0), JSON.stringify(l));
+  }
   const nord = monde({ aero: 'UUEE' }, { rayon: 1000 }).nord();
   check('le cap affiché : celui du quadrillage chez nous, corrigé du nord à Moscou', J._capVu(350, { nord: 0 }) === 350 && J._capVu(350, {}) === 350 && Math.abs(nord - 15.7) < 0.2 && Math.abs(J._capVu(350, { nord }) - (nord - 10)) < 1e-9, '+' + nord.toFixed(1) + '°');
 }
@@ -476,6 +480,17 @@ console.log('--- De la Côte d’Azur à l’Europe, sans atterrir ---');
     const passages = P.passages.length, reprises = P.stat.reprises; P.revenir(); const w = P.a, dd = Math.max(Math.abs(w.x) - 28672, Math.abs(w.z) - 20480), fr = P.frontiere; dits(P);
     GG.sim.vol.replacer(w, { x, y, z, cap, vitesse, pente: 0, gaz: 0.7, volets: 0, train: avion === 'cigale', carburant: w.carburant, assistance }); const l2 = []; for (n = 0; n < 60 * 20 && !l2.includes('frontiere'); n++) { P.pas(0.05, k()); l2.push(...dits(P)); }
     check('… ou demi-tour : trois kilomètres à l’intérieur, le vol intact, et au bord suivant la question se repose', dd < -2900 && !fr && P.passages.length === passages && P.stat.reprises === reprises && l2.includes('frontiere'), Math.round(dd) + ' m');
+  });
+  /* le vent, qui n’entre dans la vitesse sol qu’au premier pas, passait pour une accélération : le pilote automatique coupait les gaz, et l’avion perdait douze kilomètres à l’heure */
+  [['comete', 2500, 135], ['zenith', 6000, 125], ['pelican', 1400, 75]].forEach(([avion, y, v]) => {
+    const m = { libre: true, id: 'libre', nom: 'Vol libre', avion, heure: 11, meteo: Object.assign({}, BEAU, { vent: { de: 82, force: 7, rafales: 0 } }), depart: { piste: 'nice-04r', sens: '04R' }, incassable: false }, seul = P => Object.assign(k(), { gaz: P.c.gaz, gazTenus: true });
+    ph.reglerVent(m.meteo.vent); const P = J.partie({ mission: m, reglages: { assistance: 'realiste' }, monde: ici }), a = P.a;
+    GG.sim.vol.replacer(a, { x: -23500, y, z: 6000, cap: 262, vitesse: 1.1 * v / Math.sqrt(GG.sim.vol.densite ? GG.sim.vol.densite(y) / 1.225 : 1), pente: 0, volets: 0, train: false, carburant: a.carburant * 0.5, assistance: 'realiste' }); P.enVol = 1; P.c.train = false; P.c.gaz = a.gaz; dits(P);
+    P.pilote.engager(true, a); P.pilote.mode({ cap: 262, altitude: y, vitesse: a.vi }); P.suite = true; let n = 0; const l = []; for (; n < 60 * 20 && !l.includes('frontiere'); n++) { P.pas(0.05, seul(P)); l.push(...dits(P)); }
+    const g = P.emigrer(), avant = { gaz: a.gaz, vi: a.vi }; if (!g) { check(avion + ' : au bord de la région', false, P.phase + ' ' + Math.round(a.x)); return; }
+    const M = monde({ x: a.x * 1.9, z: a.z * 1.9 }, { rayon: 3000 }), Q = J.partie({ mission: Object.assign({}, m, { europe: true, plan: null, navigation: null }), reglages: { assistance: 'realiste' }, monde: M }); M.reglerVent(m.meteo.vent); Q.retrouver(JSON.parse(JSON.stringify(g)));
+    let bas = 9, vite = 1e9; for (n = 0; n < 12 * 20; n++) { Q.pas(0.05, seul(Q)); bas = Math.min(bas, Q.a.gaz); vite = Math.min(vite, Q.a.vi); }
+    check(avion + ', pilote automatique, vent dans le dos : en continuant vers l’Europe, ni trou de gaz ni perte de vitesse', Q.pilote.etat.engage && bas > avant.gaz - 0.1 && vite > avant.vi - 2.5, 'gaz ' + Math.round(avant.gaz * 100) + ' %, au plus bas ' + Math.round(bas * 100) + ' % ; vitesse ' + Math.round(avant.vi * 3.6) + ', au plus bas ' + Math.round(vite * 3.6) + ' km/h');
   });
   /* sans réseau, l’Europe n’est pas là : tout reste comme avant */
   const P = J.partie({ mission: { libre: true, id: 'libre', nom: 'Vol libre', avion: 'comete', heure: 11, meteo: BEAU, depart: { x: -27000, y: 2500, z: 6000, cap: 262, vitesse: 150, pente: 0, gaz: 0.7, volets: 0 } }, reglages: { assistance: 'assiste' }, monde: ici });

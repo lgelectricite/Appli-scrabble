@@ -871,6 +871,7 @@
       if (P.coque && S.mer) { flotter(a, m, P, K, I, ox, oy, oz, h); if (a.casse) return; }
       if (S.noyade && !I.flotteur && c.amerrir && -a.v.y <= 3.2 && abs(S.phi) < 6 * RAD && S.theta > 1 * RAD && S.theta < 15 * RAD && a.train < 0.1) { I.flotteur = true; I.choc = max(I.choc, -a.v.y); }
       if (S.noyade && I.flotteur) { porter(a, P, I, ma); S.noyade = false; S.flotte = true; } else if (I.flotteur && a.y < I.yEau + 6) S.flotte = true;
+      if (S.noyade && c.amerrir && a.train >= 0.1 && -a.v.y <= 3.2 && abs(S.phi) < 6 * RAD && S.theta > 1 * RAD && S.theta < 15 * RAD) { casser(a, 'Le train sorti a accroché l’eau'); return; }          /* tout le reste était bon */
       if (S.noyade) { casser(a, S.vSol > 45 || a.v.y < -5 ? (I.yEau > 1 ? 'L’avion est tombé dans l’eau' : 'L’avion est tombé à la mer') : 'Cet avion ne flotte pas : il a fini dans l’eau'); return; }
     } else for (i = 0; i < K.nRoues; i++) { a.roues[i].contact = false; a.roues[i].tasse = 0; I.tch[i] = 0; }
     if (P.eauMax) eau(a, P, K, I, h);
@@ -1558,7 +1559,7 @@
     I.plafond = 1; I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
     I.axe.actif = false; I.axe.piste = null; I.ligne.on = false;
     S.nz = 1; S.vSol = V; S.V = V; S.vi = V * sqrt(densite(a.y) / RHO0); S.ySol = pose ? a.y - (a.flotte ? K.hEau : K.hRepos) : 0; S.nx = S.nz2 = 0; S.ny = 1; S.mer = a.flotte; S.h = pose ? 0 : a.y;
-    S.ax = S.az = S.lat = 0; S.nzTot = 1; S.beta = 0; S.X = 1; S.T = 0; S.regime = I.n[0]; S.tours = I.n[0] * P.moteur.tours; S.charge = I.u[0]; S.vs = decrochageA(a);
+    S.ax = S.az = S.lat = 0; S.nzTot = 1; S.beta = 0; S.X = 1; S.T = pose || !I.marche ? 0 : pousseeTotale(P, K, gaz, V, densite(a.y)); S.regime = I.n[0]; S.tours = I.n[0] * P.moteur.tours; S.charge = I.u[0]; S.vs = decrochageA(a);          /* le pilote automatique part de cette poussée-là, et la lit avant le premier pas */
     S.alpha = 0; S.rho = densite(a.y); S.sig = S.rho / RHO0;
     publier(a);
     return a;

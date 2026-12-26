@@ -1100,7 +1100,7 @@
     /* arrêté au mauvais endroit : le conseil le dit tout de suite, et la mission s’arrête là au bout de quelques secondes, au lieu de laisser
        attendre dans un champ. Qui remet les gaz a le temps de repartir ; sans moteur, inutile d’attendre */
     var gratteSol = 0, EN_VOL = { atterrir: 1, anneaux: 1, pylones: 1, larguer: 1, radeaux: 1, ecoper: 1, feux: 1, figure: 1, altitude: 1, cap: 1 };
-    /* un avion de ligne arrêté dans l’herbe n’en repart pas : à pleins gaz, il roulait deux kilomètres sans décoller, jusque dans la mer */
+    /* un avion de ligne arrêté dans l’herbe n’en repart pas : à pleins gaz, la place lui manquait, et il finissait dans la mer */
     function enlise() { return !!F.crans && !P.a.piste; }
     /* arrêté au mauvais endroit sans pouvoir repartir : moteur coupé, avion de ligne dans l’herbe, ou panne qui voulait qu’on se pose là */
     function sansRetour() { return !!(P.a.panne || mission.pannes || enlise()); }
@@ -1215,8 +1215,9 @@
       if (!a.auSol && !a.flotte && (!finale || EU && q.d > q.s.portee) && !a.panne && !P.demiTour && ty !== 'anneaux' && ty !== 'pylones' && ty !== 'figure') { if (direRelief(dt, (ty === 'feux' || ty === 'larguer') && g.on ? g.dist * 0.8 : 1e9)) return; } else RL.n = 0;
       if (!P.tropLong) refait = false;
       if (repart && !a.auSol && ty === 'atterrir') { P.tropLong = refait = true; if (a.pente < (idC === 'remise' ? 0 : 2)) conseil('redecolle', 'Tirez doucement pour monter'); else conseil('remise', 'Pleins gaz, on refait un tour'); return; }
-      /* avion de ligne : on ne vole lentement qu’avec des volets, le copilote les sort cran par cran */
-      if (F.crans && !figes && !a.auSol && a.vi < 1.40 * a.vs && cran < fiche.crans.length - 1 && a.vi < VT.vfe * 0.985 && !(P.h - P.tVolets < 5 && P.h >= P.tVolets) && c.gaz < 0.9 && P.enVol > 10) { P.lentC = (P.lentC || 0) + dt; if (P.lentC > 1.2) { P.lentC = 0; cranVers(fiche.crans[cran + 1]); } } else P.lentC = 0;
+      /* avion de ligne : on ne vole lentement qu’avec des volets, le copilote les sort cran par cran. Moteurs morts, ils freinent : c’est la piste visée qui dit quand les sortir ou les rentrer, et sans
+         piste, on ne les sort que près de l’eau */
+      if (F.crans && !figes && (!a.panne || ty === 'amerrir' || !finale && a.hauteur < 250) && !a.auSol && a.vi < 1.40 * a.vs && cran < fiche.crans.length - 1 && a.vi < VT.vfe * 0.985 && !(P.h - P.tVolets < 5 && P.h >= P.tVolets) && c.gaz < 0.9 && P.enVol > 10) { P.lentC = (P.lentC || 0) + dt; if (P.lentC > 1.2) { P.lentC = 0; cranVers(fiche.crans[cran + 1]); } } else P.lentC = 0;
       /* trop vite en approche, gaz réduits : le copilote sort les aérofreins le temps qu’il faut. Il les rentre dès qu’il n’y a plus de vitesse à perdre, virage compris : l’avion lourd, volets
          rentrés, s’enfonçait alors de six degrés même en tirant, et finissait dans la mer */
       if (fiche.moteur.inverseur && P.piste && !a.auSol && !a.panne) { if (!P.aeroAuto && a.vi > max(vref * 1.42, 1.06 * vMini()) && c.gaz < 0.15 && q.d > 0 && q.d < 14000 && a.hauteur > 60 && q.aligne) { P.aeroAuto = true; dit('copilote', { txt: 'Le copilote sort les aérofreins' }); dit('aerofreins'); } else if (P.aeroAuto && (a.vi < max(vref * 1.28, 1.01 * vMini()) || c.gaz > 0.3 || a.hauteur < 25)) { P.aeroAuto = false; dit('aerofreins'); } } else P.aeroAuto = false;
@@ -1696,7 +1697,7 @@
     return P;
   }
 
-  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _consolation: consolation, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _finCroisiere: finCroisiere, _berceau: berceau, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
+  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _consolation: consolation, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _finCroisiere: finCroisiere, _berceau: berceau, _geste: gesteDe, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
 
   /* ================================================================
    * 3. L’image : ce que la mission ajoute au décor
@@ -1861,6 +1862,7 @@
     K.maj = function (dt) {
       var a = P.a, S = P.fiche.vitesses, t, k, w, R = C.poursuite, tr;
       temps += dt;
+      if (K.nom !== 'poursuite') K.intro = 0;          /* la caméra d’ouverture ne tourne que derrière l’avion : ailleurs, rien ne la finissait, et le tableau, le pilote automatique et les conseils restaient cachés tout le vol */
       qa.set(a.q.x, a.q.y, a.q.z, a.q.w); pa.set(a.x, a.y, a.z);
       f.set(0, 0, -1).applyQuaternion(qa); u.set(0, 1, 0).applyQuaternion(qa); r.set(1, 0, 0).applyQuaternion(qa);
       /* ce qui secoue : rafales, décrochage, vitesse limite, herbe */
@@ -2446,8 +2448,9 @@
     function bouton(n) { var e = cmd.el.querySelector('[data-id="' + n + '"]'); if (!e || !e.offsetWidth) return null; return { id: id, sens: n === 'freins' ? 'tenir' : 'appui', x: e.offsetLeft + e.offsetWidth / 2, y: e.offsetTop + e.offsetHeight / 2 }; }
     switch (id) {
       case 'gaz': case 'gaz-eau': case 'remise': case 'redecolle': case 'reduis': case 'ralentis': case 'vire':
-        /* la manette est déjà en haut : on ne la montre plus ; il reste à tirer, une fois la vitesse prise */
-        if (P.c.gaz > 0.95 && (id === 'remise' || id === 'redecolle')) { s = id === 'redecolle' && (!P.a.auSol || P.a.vi > P.fiche.vitesses.vr * 0.92) ? tire : null; break; }
+        /* le geste dit la même chose que la phrase : « tirez », ou la manette tant qu’elle n’est pas en haut. « Vous n’êtes pas sur la piste », sans suite : on ne repart pas d’ici, rien à montrer */
+        if (id === 'redecolle' && P.conseil && !/gaz/.test(P.conseil.txt)) { s = /^Tirez/.test(P.conseil.txt) ? tire : null; break; }
+        if (P.c.gaz > 0.95 && (id === 'remise' || id === 'redecolle')) break;
         b = cmd.el.querySelector('.sim-gaz'); return b ? { id: id, sens: id === 'reduis' || id === 'ralentis' || id === 'vire' ? 'bas' : 'haut', x: b.offsetLeft + b.offsetWidth / 2, y: b.offsetTop + b.offsetHeight * 0.5, course: b.offsetHeight * 0.36 } : null;
       case 'freine': return P.c.gaz > 0.1 ? gesteDe('reduis', P, cmd, ecran, R) : bouton('freins');
       case 'arrondi': return P.c.gaz > 0.1 ? gesteDe('reduis', P, cmd, ecran, R) : null;

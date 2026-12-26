@@ -476,6 +476,22 @@ if (!ids.length) {
     });
     check('… et dans une mission à panne, où l’on a fini de voler, on ne demande pas de redécoller', !vains.length && finis.every(f => / perdu /.test(f)), finis.join(', ') + (vains.length ? ' ; vains : ' + vains.join(', ') : ''));
 
+    /* moteurs morts, l’avion de ligne plane lentement : le copilote sortait un cran, la consigne de la piste le faisait rentrer, et cela recommençait trente fois par vol */
+    const cran = (mort, haut) => { const Q = partie(mission('nuit'), 'assiste'), a = Q.a; let n = 0; GG.sim.vol.replacer(a, { x: -4000, y: haut || 2400, z: 12000, cap: 60, vitesse: 1.32 * a.vs * 1.12, pente: -3, gaz: 0, volets: 0, train: false, assistance: 'assiste' }); Q.enVol = 20; Q.h = 60; Q.c.train = false; if (mort) GG.sim.vol.panne(a, true); Q.evenements.length = 0;
+      for (t = 0; t < 25 && Q.phase === 'vol'; t += 1 / 60) { Q.pas(1 / 60, rien); Q.evenements.forEach(e => { if (e.t === 'copilote' && /sort les volets/.test(e.txt)) n++; }); Q.evenements.length = 0; } return n; };
+    { const vif = cran(false), mort = cran(true), bas = cran(true, 240); check('avion de ligne lent : le copilote sort les volets ; moteurs morts, seulement près de l’eau', vif > 0 && mort === 0 && bas > 0, vif + ' cran(s) moteurs tournants, ' + mort + ' moteurs morts, ' + bas + ' à 240 m de l’eau'); }
+
+    /* la zone d’eau juste derrière : « Virez à droite », « Virez à gauche », jusqu’à cinquante fois en deux minutes */
+    P = jusque('coque', 'amerrir'); { const q = P.etape.d.zone, cote = []; let sur = 0; GG.sim.vol.replacer(P.a, { x: q.x, y: 420, z: q.z + 3200, cap: 180, vitesse: 62, pente: 0, gaz: 0.55, volets: 0, train: false, assistance: 'assiste' }); P.c.train = false;
+      for (t = 0; t < 50 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: 0.55, roulis: 0.16 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 2.9 + 1) })); vide(P); const c = P.conseil && /^Virez à (droite|gauche), vers la zone/.exec(P.conseil.txt); if (c) { sur += 1 / 60; if (cote[cote.length - 1] !== c[1]) cote.push(c[1]); } }
+      check('la zone d’amerrissage juste derrière : un côté où virer, et le bandeau s’y tient', sur > 20 && cote.length <= 2, sur.toFixed(0) + ' s de consigne : ' + cote.join(', ')); }
+
+
+    /* la petite main montre ce que dit la phrase : rien quand on ne peut pas repartir, « tirez » dès que la phrase le demande */
+    { const cmd = { el: { querySelector: () => ({ offsetLeft: 20, offsetTop: 100, offsetWidth: 60, offsetHeight: 180 }) } }, ecran = { l: 956, h: 440, marges: { g: 62, d: 62, h: 0, b: 21 } }, geste = (txt, gaz) => { const g = J._geste('redecolle', { a: { auSol: true, vi: 20 }, c: { gaz }, fiche: { vitesses: { vr: 70 } }, conseil: { id: 'redecolle', txt } }, cmd, ecran, { inclinaison: true }); return g ? g.id + ' ' + g.sens : 'rien'; };
+      const lu = [geste('Vous n’êtes pas sur la piste', 0), geste('Hors piste\u00a0: pleins gaz, on redécolle', 0), geste('Hors piste\u00a0: pleins gaz, on redécolle', 1), geste('Tirez doucement pour monter', 1), geste('Tirez doucement pour monter', 0.6)];
+      check('… et la petite main fait le geste de la phrase', lu.join(', ') === 'rien, redecolle haut, rien, redecollebas bas, redecollebas bas', lu.join(', ')); }
+
     P = jusque('bercail', 'atterrir'); s = P.piste.s; let dit = '';
     mets(P, s.x + s.ux * 150, s.y + 90, s.z + s.uz * 150, s.cap, 42);
     for (t = 0; t < 6 && !dit; t += 1 / 60) { P.pas(1 / 60, Object.assign(rien, { gaz: 0.3 })); vide(P); if (P.conseil && P.conseil.id === 'remise') dit = P.conseil.txt; }
