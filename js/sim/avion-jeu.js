@@ -84,12 +84,13 @@
   function aVille(n) { return /^Le /.test(n) ? 'au ' + n.slice(3) : /^Les /.test(n) ? 'aux ' + n.slice(4) : 'à ' + n; }
   /* le cap que montrent les instruments : celui du quadrillage, plus l’écart du nord d’ici (a.nord ; docs/EUROPE.md, § 1), nul sur la Côte d’Azur */
   function capVu(c, a) { return a.nord ? cap360(c + a.nord) : c; }
-  /* là où finit la croisière d’un plan : au début de la descente ; quand il n’en a pas (un petit avion arrive presque sans descendre, ou la descente part d’un point de la route), au dernier point encore en haut */
+  /* là où finit la croisière d’un plan : au début de la descente ; quand il n’en a pas (un petit avion, ou la descente part d’un point de la route), au point d’où l’on ne fait plus que descendre jusqu’à la piste. Passé les montagnes, un petit avion baisse de palier en palier : ce n’est pas encore l’arrivée */
   function finCroisiere(l) {
-    var haut = 0, q = null, k;
-    for (k = 0; k < l.length; k++) { if (l[k].genre === 'descente') return l[k]; haut = max(haut, l[k].alt); }
-    for (k = 0; k < l.length; k++) if (l[k].alt >= haut - 300) q = l[k];
-    return q;
+    var k, n = 0;
+    for (k = 0; k < l.length; k++) if (l[k].genre === 'descente') return l[k];
+    while (n < l.length - 1 && !/^(arrivee|base|axe)$/.test(l[n].genre)) n++;
+    while (n > 0 && l[n - 1].alt - l[n].alt > 0.015 * (l[n].dist - l[n - 1].dist)) n--;
+    return l[n];
   }
 
   /* ================================================================
@@ -1186,7 +1187,7 @@
     function laisse(quoi) { var q = pisteA; return !!mission.libre && c.gaz < 0.75 && (aMoi[quoi] || !!P.piste && q.d > 0 && q.aligne && P.ils.montre); }
     function conseil(idn, txt) { if (idC !== idn) { idC = idn; tC = 0; } P.conseil = { id: idn, txt: txt }; return true; }
     /* ce que fait le pilote automatique. En Europe, ce qu’il vient de décider se lit une demi-minute ; ce qui dure reste : il tourne en attendant, il est à sa limite, les gaz sont au joueur */
-    var motP = '', tMot = 0;
+    var motP = '', tMot = 0, motV = '', tVire = 0;
     function motPilote() {
       var e = PA.etat, t = e.message || 'Pilote automatique engagé';
       if (t !== motP) { motP = t; tMot = 0; }
@@ -1203,8 +1204,13 @@
       /* arrêté au mauvais endroit : les gaz remis, la consigne tient jusqu’à quarante mètres de haut, petits rebonds compris, au lieu de demander les freins dès que l’avion roule, puis de se
          reposer dans l’herbe dès qu’il vole */
       repart = a.auSol && gratteSol > 0.3 || repart && c.gaz > 0.3 && !a.flotte && (a.auSol || a.hauteur < 40);
-      /* le pilote automatique tient l’avion : on dit ce qu’il fait, le copilote ne touche à rien */
-      if (PA && PA.etat.engage) { P.aeroAuto = false; conseil('pilote', PA.alerte && !(EU && a.hauteur < 90 && !reliefDevant(1e9)) ? PA.alerte : motPilote()); return; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
+      /* le pilote automatique tient l’avion : on dit ce qu’il fait, le copilote ne touche à rien. Contre une pente qu’un petit avion monte tout juste, « Relief devant : virez » allait et
+         venait toutes les trois secondes : il reste huit secondes de plus */
+      if (PA && PA.etat.engage) {
+        if (PA.alerte) { motV = PA.alerte; tVire = EU && a.hauteur < 90 && !reliefDevant(1e9) ? 0 : 8; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
+        P.aeroAuto = false; conseil('pilote', tVire > 0 ? motV : motPilote()); return;
+      }
+      tVire = 0;
       majTropLong(dt);
       if (!P.assiste) { rappels(ty, figes); return; }
       if (CIS && CIS.alerte && !a.auSol && a.hauteur < 350 && CIS.phase === 'dedans' && c.gaz < 0.95 && conseil('cisaille', 'Pleins gaz, le nez en haut' + ESP + '!')) return;
@@ -1431,7 +1437,7 @@
       var a = P.a, j, C = fiche.crans, id2, auto;
       c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0); c.pieds = true; c.direct = false;      /* le pilote automatique, une fois engagé, a ses propres pieds, et la gouverne en direct */
       /* ce que veut le joueur, avant que le copilote ou le pilote automatique ne s’en mêlent. gazTenus : la manette suit toute seule, il n’y touche pas */
-      if (PA && P.phase === 'vol') { PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, nb(k.reel, dt)); tMot += nb(k.reel, dt); }          /* k.reel : le temps du joueur, quand celui du vol est accéléré */
+      if (PA && P.phase === 'vol') { PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, nb(k.reel, dt)); tMot += nb(k.reel, dt); tVire -= nb(k.reel, dt); }          /* k.reel : le temps du joueur, quand celui du vol est accéléré */
       auto = !!(PA && PA.etat.engage);
       var A = k.actions || [];
       for (j = 0; j < A.length; j++) {
@@ -3464,7 +3470,7 @@
       if (d < 40000) return 'La descente est trop proche';
       r = P.laisser(); if (r !== true) return r;
       rangerCarte(); allure(1);
-      VO.passe = { d: d, h: P.h, mieux: d, t: 9 }; m.croisiere(true); H.geste(null); rideau(d);
+      VO.passe = { d: d, h: P.h, mieux: d, haut: P.a.y, t: 9 }; m.croisiere(true); H.geste(null); rideau(d);
       if (e.enPause) e.pause(false);
       return '';
     }
@@ -3477,13 +3483,13 @@
         for (i = 0; i < l.length; i++) if (DEMANDE.test(l[i].t) || l[i].t === 'pilote' && /^(debraye|refus)$/.test(l[i].quoi)) evenement(l[i]);
         l.length = 0; P.a.ils = P.ils; glisse(); noterTrace();
         d = avantDescente(); if (P.vol !== q.vol) { q.vol = P.vol; q.mieux = d + 1000; }          /* une autre piste : le chemin a pu s’allonger, on recommence à compter */
-        if (d < q.mieux - 500) { q.mieux = d; q.h = P.h; }
+        if (d < q.mieux - 500 || P.a.y > q.haut + 50) { q.mieux = d; q.haut = max(P.a.y, q.haut); q.h = P.h; }          /* monter compte aussi : avant un col, un petit avion prend sa hauteur en tournant, et recule parfois */
         encore = P.phase === 'vol' && d > 20000 && P.h - q.h < 120;
       } while (encore && performance.now() - t0 < 14);
       if ((q.t += dt) > 0.25) { q.t = 0; K.neuf = true; K.maj(0); P.a.nord = m.nord(); m.maj(0.25, K.cam, P.a); rideau(d); }
       if (encore) return;
       VO.passe = null; m.croisiere(false); FI.r.vider(); majHeure(); noterVol();
-      if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(arrivee|base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
+      if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
     }
 
     /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ---------- */

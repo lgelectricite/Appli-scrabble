@@ -304,7 +304,7 @@
   var DEPARTS = [
     { id: 'cannes', nom: 'Cannes, piste 17', sous: 'face à la mer', avions: PETITS, depart: { piste: 'cannes-17', sens: '17' } },
     { id: 'cannes35', nom: 'Cannes, piste 35', sous: 'vers les collines', avions: PETITS, depart: { piste: 'cannes-17', sens: '35' } },
-    { id: 'cannes04', nom: 'Cannes, petite piste', sous: '650 m, pour les petits', avions: ['cigale', 'mistral'], depart: { piste: 'cannes-04', sens: '04' } },
+    { id: 'cannes04', nom: 'Cannes, petite piste', sous: '648 m, pour les petits', avions: ['cigale', 'mistral'], depart: { piste: 'cannes-04', sens: '04' } },
     { id: 'nice', nom: 'Nice, piste 04 droite', sous: 'vers la Promenade', avions: TOUS, depart: { piste: 'nice-04r', sens: '04R' } },
     { id: 'nice22', nom: 'Nice, piste 22 gauche', sous: 'vers Antibes', avions: TOUS, depart: { piste: 'nice-04r', sens: '22L' } },
     { id: 'nice04g', nom: 'Nice, piste 04 gauche', sous: 'côté ville', avions: TOUS, depart: { piste: 'nice-04l', sens: '04L' } },

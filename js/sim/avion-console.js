@@ -1204,7 +1204,7 @@
       if (r !== N1.ref) { N1.ref = r; N1.nom = boutDe(r); N1.vu++; t = r.slice(0, r.lastIndexOf('/')); N1.freq = r && NX && NX.frequence ? NX.frequence(t, N1.nom, lireBase()) : ''; }
       t = r.slice(0, r.lastIndexOf('/')); for (i = 0; i < l.length && !q; i++) if (l[i].id === t) q = l[i];
       if (il && !(il.id ? il.id === r : il.nom === N1.nom)) il = null; if (il && il.freq) N1.freq = il.freq;
-      N1.lg = q ? q.longueur : 0; N1.d = il ? nb(il.dme, nb(il.distance, -1)) : -1;
+      N1.lg = q ? Math.sqrt((q.b.x - q.a.x) * (q.b.x - q.a.x) + (q.b.z - q.a.z) * (q.b.z - q.a.z)) : 0; N1.d = il ? nb(il.dme, nb(il.distance, -1)) : -1;
       if (N1.d < 0 && q && A) { e = q.noms[1] === N1.nom ? q.b : q.a; N1.d = Math.sqrt((e.x - A.x) * (e.x - A.x) + (e.z - A.z) * (e.z - A.z)); }
       N1.etat = !regle ? 0 : il && il.actif ? 1 : N1.d < 0 || N1.d > 46000 ? 2 : 3;
     }
@@ -1243,7 +1243,7 @@
         var d = N1.freq ? 'ILS ' + N1.nom + ' · ' + N1.freq : 'ILS ' + N1.nom, e = N1.etat, m, k2, s = [w < 225 ? 'à régler' : 'touchez pour régler', 'signal reçu', 'trop loin', 'pas en face'][e]; etiquette(be, aero(N1.ref).l[0] + ', ' + d + (N1.d < 0 ? '' : ', ' + km(N1.d, 0)) + ', ' + s); police(c, 16, 800); m = c.measureText(d).width; police(c, 15, 800); k2 = w - 26 - m;
         txt(c, tient(c, aero(N1.ref).l, k2), x + 8, y + 16.5, CYAN, 'left', 15, k2, 800); txt(c, d, x + w - 8, y + 16.5, e === 1 ? VERT : BLANC, 'right', 16, 0, 800);
         txt(c, N1.d < 0 ? '' : km(N1.d, 99.95), x + 8, y + 34, BLANC, 'left', 15, 0, 800); txt(c, s, x + w - 8, y + 34, e === 1 ? VERT : e === 3 ? AMBRE : e ? GRIS : CYAN, 'right', 14);
-        if (N1.lg && w > (e ? 235 : 300)) txt(c, 'piste de ' + milliers(round((av() ? N1.lg / FT : N1.lg) / 10) * 10) + ESP + (av() ? 'ft' : 'm'), x + w / 2 - (!e ? 26 : w > 300 ? 0 : 8), y + 34, GRIS, 'center', 13, w - 160);
+        if (N1.lg && w > (e ? 235 : 300)) txt(c, 'piste de ' + milliers(av() ? round(N1.lg / FT / 10) * 10 : N1.lg) + ESP + (av() ? 'ft' : 'm'), x + w / 2 - (!e ? 26 : w > 300 ? 0 : 8), y + 34, GRIS, 'center', 13, w - 160);
       });
       /* la route : le prochain point, l’arrivée, le carburant qu’il y restera */
       ecran(x0 + 9, 58, l - 18, 40, 7, function (v) {

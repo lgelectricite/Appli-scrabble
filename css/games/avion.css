@@ -85,7 +85,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-onglets button.on { color: #fff; font-weight: 600; background: linear-gradient(180deg, rgba(76, 195, 255, .34), rgba(22, 87, 201, .4)); box-shadow: inset 0 0 0 1.5px rgba(127, 214, 255, .5); }
 .az-onglets button.on i { filter: none; }
 .az-seg { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: rgba(0, 0, 0, .26); border: 1px solid var(--stroke); }
-.az-seg button { flex: 1 1 auto; min-width: 0; min-height: 46px; padding: 4px 5px; border: 0; border-radius: 12px; background: none; font-size: 14.5px; font-weight: 800; line-height: 1.15; color: var(--txt-2); }
+.az-seg button { flex: 1 1 auto; min-width: 44px; min-height: 46px; padding: 4px 5px; border: 0; border-radius: 12px; background: none; font-size: 14.5px; font-weight: 800; line-height: 1.15; color: var(--txt-2); }
 .az-seg button.on { color: #06203f; background: linear-gradient(180deg, #bfeaff, #6fd0ff); }
 .az-titre h2 { font-size: 29px; line-height: 1.1; margin: 8px 2px 0; } .az-titre p { margin: 5px 2px 12px; font-size: 16px; font-weight: 600; line-height: 1.42; color: var(--txt-2); } .az-titre p b { color: #ffd76a; }
 .az-tirage > p { margin: 0 2px 10px; font-size: 15.5px; font-weight: 600; line-height: 1.42; color: var(--txt-2); } .az-tirage .az-go { margin-top: 14px; }
@@ -191,7 +191,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-fiche-t div { padding: 7px 10px; border-radius: 13px; background: var(--glass); border: 1px solid var(--stroke); }
 .az-fiche-t small, .az-notes small { display: block; font-size: 14px; font-weight: 600; color: var(--txt-2); line-height: 1.2; }
 .az-fiche-t b { font-family: var(--f-titre); font-weight: 600; font-size: 16px; white-space: nowrap; }
-.az-notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 4px 0; }
+.az-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 4px 0; }
 .az-notes span { display: flex; gap: 3px; margin-top: 5px; }
 .az-notes i { width: 15px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .16); } .az-notes i.ok { background: linear-gradient(90deg, #ffd76a, #ffa62b); }
 .az-plus { margin-top: 12px; } .az-plus summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 15.5px; font-weight: 800; color: #9fe0ff; cursor: pointer; list-style: none; } .az-plus summary::-webkit-details-marker { display: none; }
@@ -235,7 +235,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-plan-tete { display: flex; align-items: center; gap: 4px; margin-top: -4px; } .az-plan-tete .az-retour { flex: none; margin: 0 0 0 -4px; }
 .az-champ { position: relative; flex: 1 1 auto; min-width: 0; }
 .az-champ::before { content: ''; position: absolute; left: 14px; top: 13px; width: 13px; height: 13px; border: 2.5px solid var(--txt-2); border-radius: 50%; pointer-events: none; } .az-champ::after { content: ''; position: absolute; left: 27px; top: 28px; width: 8px; height: 2.5px; border-radius: 2px; background: var(--txt-2); transform: rotate(45deg); pointer-events: none; }
-.az-champ .az-cherche { display: block; width: 100%; height: 48px; margin: 0; padding: 0 14px 0 43px; border-radius: 16px; font-size: 17px; -webkit-appearance: none; appearance: none; } .az-cherche::-webkit-search-cancel-button { display: none; }
+.az-champ .az-cherche { display: block; width: 100%; height: 48px; margin: 0; padding: 0 14px 0 43px; border-radius: 16px; font-size: 17px; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; } .az-cherche::-webkit-search-cancel-button { display: none; }
 .az-champ button { position: absolute; right: 2px; top: 2px; display: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 13px; background: none; font-size: 18px; color: var(--txt-2); } .cherche .az-champ button { display: block; } .cherche .az-champ .az-cherche { padding-right: 46px; } .cherche .az-retour { display: none; }
 .az-trouve:empty, .az-plan.cherche > .az-plan-carte, .az-plan.cherche > .az-plan-corps, .az-plan.cherche > .az-bas { display: none; }
 .az-trouve .az-conseil { margin-top: 2px; } .az-trouve h3 { margin: 16px 2px 2px; font-size: 17.5px; } .az-res { margin-top: 8px; min-height: 62px; padding: 8px 14px 8px 8px; } .az-res:first-child { margin-top: 0; }
@@ -328,18 +328,24 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-mission { grid-template-columns: 94px 1fr auto; gap: 9px; padding-right: 9px; } .az-m-tx b { font-size: 16.5px; }
   .az-hero-tx h2 { font-size: 32px; } .az-hero-bas > b { font-size: 25px; } .az-onglets button, .az-avions b { letter-spacing: -.3px; } .az-choix button { letter-spacing: -.4px; } .az-seg button { font-size: 14px; letter-spacing: -.2px; }
 }
-@media (orientation: landscape) and (max-width: 760px) {     /* cinq difficultés sur une demi-largeur : chaque mot entier */
+@media (orientation: landscape) and (max-width: 820px) {     /* cinq difficultés sur une demi-largeur : chaque mot entier, l’encoche comprise ; la fiche technique, sur deux colonnes */
   .az-seg button:first-child:nth-last-child(5), .az-seg button:first-child:nth-last-child(5) ~ button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
+  .az-fiche-t { grid-template-columns: 1fr 1fr; }
 }
 @media (orientation: landscape) and (max-width: 900px) {     /* deux colonnes à l’étroit : « piste 08R », « Comète » et « Brouillard » se lisent en entier */
   .az-bout em span { display: none; } .az-planc-im b { font-size: 21px; }
   .az-avions button { padding-left: 0; padding-right: 0; } .az-avions .az-av { margin-left: 4px; margin-right: 4px; } .az-avions b { letter-spacing: -.4px; }
   .az-choix.quatre button { padding-left: 1px; padding-right: 1px; letter-spacing: -.5px; }
 }
-@media (orientation: landscape) and (max-width: 700px) { .az-choix.quatre { grid-template-columns: repeat(3, 1fr); } }
+@media (orientation: landscape) and (max-width: 700px) {
+  .az-choix.quatre { grid-template-columns: repeat(3, 1fr); } .az-eu .az-seg button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; } .az-seg:has(> :nth-child(5)) { column-gap: 1px; }
+}
 @media (orientation: landscape) and (max-width: 600px) {     /* le plus petit iPhone, couché : deux colonnes, et « Brouillard », « Maintenant » et « Comète » restent dans leur bouton */
   .az-choix, .az-choix.quatre { grid-template-columns: 1fr 1fr; } .az-choix.pannes { grid-template-columns: 1fr; } .az-avions { grid-template-columns: repeat(3, 1fr); } .az-seg button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
-  .az-seg:has(> :nth-child(5)) { flex-wrap: wrap; } .az-seg:has(> :nth-child(5)) button { flex: 1 1 30%; }          /* cinq difficultés : sur deux rangs */
+  .az-seg:has(> :nth-child(4)) { flex-wrap: wrap; } .az-seg:has(> :nth-child(4)) button { flex: 1 1 40%; } .az-seg:has(> :nth-child(5)) button { flex: 1 1 30%; }          /* quatre qualités, cinq difficultés : sur deux rangs */
+  .az-vols li { grid-template-columns: 62px minmax(0, 1fr); gap: 3px 11px; } .az-vols .az-av { grid-row: 1 / 3; } .az-vols li > em { grid-column: 2; }          /* la note passe sous la date */
+  .az-consigne { padding: 7px 14px 8px; font-size: 15.5px; } .az-cases div { padding-left: 10px; padding-right: 10px; }
+  .azur .az-go { padding-left: 6px; padding-right: 6px; } .az-bas .az-go { font-size: 21px; }          /* « Prendre les commandes » sur une ligne : à deux, la touche couvrait le nom de la mission */
 }
 /* téléphone couché : la barre des onglets à gauche, la photo sur toute la largeur, deux colonnes */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -367,6 +373,8 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-prep { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: center; } .az-prep > * { grid-column: 2; } .az-prep .az-prep-im { grid-column: 1; grid-row: 1 / 9; height: 250px; } .az-prep h2 { margin-top: 0; }
 }
 @media (orientation: landscape) and (max-height: 419px) { .az-planc-im small { display: none; } }
+@media (orientation: landscape) and (max-width: 700px) { .az-liste { grid-template-columns: 1fr; } }          /* une mission par ligne : à deux, les étoiles et « À suivre » passaient sur le texte */
+@media (orientation: landscape) and (max-height: 340px) { .az-onglets { gap: 0; padding: 3px; } .az-onglets button { gap: 0; min-height: 46px; padding: 0; } .az-onglets i { font-size: 18px; } }          /* les cinq onglets, « Réglages » compris, tiennent sous le bandeau */
 
 /* ================================================================
  * L’écran 3D (commun aux jeux 3D)

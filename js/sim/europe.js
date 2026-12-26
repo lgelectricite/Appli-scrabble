@@ -206,7 +206,7 @@
       if (!a) return [];
       if (faites[a.id]) return faites[a.id];
       var l = [], j, k, m, q, dx, dz;
-      if (ZONE[a.id]) for (j = 0; j < ZONE[a.id].length; j++) { q = {}; for (k in ZONE[a.id][j]) q[k] = ZONE[a.id][j][k]; q.a = { x: q.a.x, y: q.a.y, z: q.a.z }; q.b = { x: q.b.x, y: q.b.y, z: q.b.z }; q.balisee = q.surface === 'dur'; l.push(complete(q, a)); }
+      if (ZONE[a.id]) for (j = 0; j < ZONE[a.id].length; j++) { q = {}; for (k in ZONE[a.id][j]) q[k] = ZONE[a.id][j][k]; q.a = { x: q.a.x, y: q.a.y, z: q.a.z }; q.b = { x: q.b.x, y: q.b.y, z: q.b.z }; dx = q.b.x - q.a.x; dz = q.b.z - q.a.z; q.longueur = Math.sqrt(dx * dx + dz * dz); q.balisee = q.surface === 'dur'; l.push(complete(q, a)); }          /* longueur : de bout en bout, comme les autres ; l’arrondi de la table affichait 649 m ici et 648 m là */
       else for (j = 0; j < a.n; j++) {
         k = a._p + j; m = noms[k].split('/');
         q = { id: a.id + '-' + m[0] + '-' + m[1], aero: a.id, noms: m, a: { x: a.x + p.pax[k] / 4, y: p.pya[k] / 10, z: a.z + p.paz[k] / 4 }, b: { x: a.x + p.pbx[k] / 4, y: p.pyb[k] / 10, z: a.z + p.pbz[k] / 4 },
