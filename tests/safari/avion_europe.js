@@ -9,7 +9,8 @@ const SUR = process.argv[2] || 'mac', TOURS = +process.env.GG_TOURS || 2, t0 = D
 let W, U, tombees = 0; P.garde(33, () => sec()); const erreurs = new Set(), plafond = { page: 0, puce: 0 };
 const mem = quoi => { const m = P.memoire(); plafond.page = Math.max(plafond.page, m.page); plafond.puce = Math.max(plafond.puce, m.puce); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
 /* l’image de la page, et ce que dessine le jeu */
-const photo = async nom => { await W.image(path.join(C, nom + '.png')); console.log('    image ' + nom + ' : ' + await W.vue(path.join(C, nom + '-3d.jpg')).catch(e => e.message.slice(0, 120))); (await W.fautes()).forEach(f => console.log('    faute : ' + f.slice(0, 1100))); };
+/* derrière une carte ouverte, le jeu ne redessine pas : relue là, l’image du jeu est noire, celle de l’écran suffit */
+const photo = async (nom, carte) => { await W.image(path.join(C, nom + '.png')); if (!carte) console.log('    image ' + nom + ' : ' + await W.vue(path.join(C, nom + '-3d.jpg')).catch(e => e.message.slice(0, 120))); (await W.fautes()).forEach(f => console.log('    faute : ' + f.slice(0, 1100))); };
 /* ce que contiennent, dans la carte graphique, les photos du sol en deux morceaux (« photosEnDeux », js/sim/monde.js) : clarté et teinte, à trois étages. Des zéros, et le sol est bleu */
 const SOL = async () => {
   const j = GG.sim.test.jeu(), e = j.e, r = e.renderer, g = r.getContext(), l = [], vues = new Set();
@@ -51,11 +52,11 @@ async function quitte() { await W.clique('.sim-cmd [data-id="pause"]'); await W.
 async function marseille(tour) {
   await decolle(); await vole(6, 'Nice, sur la piste'); await photo('piste-' + tour); (await W.evp(SOL)).forEach(l => console.log('    sol : ' + l)); await droit(2400);
   await W.ev(() => { const P = GG.sim.test.jeu().P, a = P.a; GG.sim.vol.replacer(a, { x: P.limites.x0 + 4500, y: 2400, z: 6000, cap: 262, vitesse: P.fiche.vitesses.vref * 2, pente: 0, gaz: 0.7, volets: 0, train: false, carburant: a.carburant, assistance: P.assiste ? 'assiste' : 'realiste' }); P.enVol = 1; P.c.train = false; P.c.volets = 0; return 1; });
-  await W.attends(() => !!document.querySelector('.av-choc'), 90000); await P.attends(900); await photo('bord-' + tour); mem('au bord, l’Europe prête');
+  await W.attends(() => !!document.querySelector('.av-choc'), 90000); await P.attends(900); await photo('bord-' + tour, true); mem('au bord, l’Europe prête');
   await W.clique('.av-choc [data-a="continuer"]'); await W.attends(() => { const j = GG.sim.test.jeu(); return !!(j && j.P.europe); }, 60000); await droit(2400); await vole(25, 'entré en Europe'); await photo('europe-' + tour); (await W.evp(SOL)).filter(l => /Europe/.test(l)).forEach(l => console.log('    sol : ' + l));
   await W.clique('.sim-cmd [data-id="carte"]'); await W.attends(() => !!document.querySelector('.av-carte')); await P.attends(700); await W.clique('.av-carte [data-a="moins"]'); await P.attends(1000);
   const v = await W.ev(() => { const c = GG.sim.test.jeu().carte(), a = GG.sim.europe.charge.prete().aeroport('LFML'), v = c.C.vue(), t = document.querySelector('.av-ca-toile'); const x = t.clientWidth / 2 + (a.x - v.x) / v.mpp, y = t.clientHeight / 2 + (a.z - v.z) / v.mpp, r = t.getBoundingClientRect(), couche = r.width > r.height === t.clientWidth > t.clientHeight; return couche ? [r.left + x, r.top + y] : [r.right - y, r.top + x]; });
-  await W.doigt(v[0], v[1]); await W.attends(() => !!document.querySelector('.av-carte.fiche'), 15000); await P.attends(600); await photo('marseille-' + tour);
+  await W.doigt(v[0], v[1]); await W.attends(() => !!document.querySelector('.av-carte.fiche'), 15000); await P.attends(600); await photo('marseille-' + tour, true);
   await W.clique('.av-carte [data-a="aller"]'); await W.attends(() => !!document.querySelector('.av-carte [data-a="laisser"]')); await W.clique('.av-carte [data-a="laisser"]'); await W.attends(() => GG.sim.test.jeu().P.pilote.etat.engage); await W.clique('.av-carte [data-a="fermer"]'); await W.ev(() => { GG.sim.test.commander(null); return 1; });
   let q; for (let i = 0; i < 60; i++) { await W.ev(() => { for (let k = 0; k < 6; k++) GG.sim.test.avancer(10, true); return 1; }); q = i % 3 === 2 ? await vole(5, 'vers Marseille') : await lis(); await debout(); if (q.phase !== 'vol' || q.auSol && q.vi < 25) break; }
   await vole(8, 'à Marseille'); await photo('pose-' + tour); if (q.phase !== 'vol' || !q.auSol) erreurs.add('pas posé à Marseille : ' + JSON.stringify(q)); (await W.ev(() => (window.__erreurs || []).splice(0))).forEach(e => erreurs.add(e)); await quitte();

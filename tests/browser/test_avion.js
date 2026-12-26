@@ -351,13 +351,7 @@ async function menu(browser) {
   await p.evaluate(() => { const j = GG.sim.test.jeu(); delete j.P.mission.incassable; j.etat.panneau.fermer(); j.etat.panneau = null; });
   await ouverte('.av-choc'); const petite = await lisCarte(); await p.setViewportSize({ width: 667, height: 331 });
   check('… et à 568 × 320, les quatre boutons d’un accident ordinaire aussi', petite.b.length === 4 && petite.b.every(b => b[1] >= 4), petite.b);
-  /* « Recommencer » relance la caméra d’ouverture, qui ne tourne que derrière l’avion : au poste de pilotage rien ne la finissait, et le tableau restait caché tout le vol */
-  await p.evaluate(() => GG.sim.test.jeu().K.choisir('pilote'));
   await p.locator('.av-choc [data-a="recommencer"]').click(); await p.waitForSelector('.av-choc', { state: 'detached' });
-  const auPoste = () => p.evaluate(() => { const j = GG.sim.test.jeu(), q = GG.sim.test.etat(); return { vue: j.K.nom, ouverture: j.K.intro, tableau: q.console && q.console.visible, fige: j.etat.fige }; });
-  await p.waitForFunction(() => { const q = GG.sim.test.etat(); return !!(q.console && q.console.visible); }, null, { timeout: 45000 }).catch(() => 0); const poste = await auPoste();
-  check('« Recommencer » au poste de pilotage : le bouton du tableau revient', poste.vue === 'pilote' && poste.tableau === true, poste);
-  await p.evaluate(() => GG.sim.test.camera('poursuite'));
 
   /* ---------- fin de mission ---------- */
   console.log('--- Fin de mission ---');
@@ -523,6 +517,12 @@ async function menu(browser) {
   const zp = await couleurs();
   check('quatre moteurs, en vol, au poste (' + zp + ' teintes)', s.avion === 'zenith' && s.systemes.moteurs.length === 4 && s.systemes.moteurs.every(q => q.marche) && s.camera === 'pilote' && zp > 60 && !s.auSol, { avion: s.avion, moteurs: s.systemes.moteurs, zp });
   check('aérofreins, train et volets sous le doigt', await p.locator('.sim-cmd [data-id="aerofreins"]').count() === 1 && await p.locator('.sim-cmd [data-id="train"]').count() === 1);
+  /* « Recommencer » relance la caméra d’ouverture, qui ne tourne que derrière l’avion : au poste de pilotage rien ne la finissait, et le tableau restait caché tout le vol */
+  await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.av-pause'); await touche('.av-pause [data-a="recommencer"]'); await p.waitForSelector('.av-pause', { state: 'detached' });
+  await p.waitForFunction(() => { const q = GG.sim.test.etat().temps; return q > 0.3 && q < 5; });
+  await p.waitForFunction(() => { const q = GG.sim.test.etat().console; return !!(q && q.visible); }, null, { timeout: 45000 }).catch(() => 0);
+  const poste = await p.evaluate(() => { const j = GG.sim.test.jeu(), q = GG.sim.test.etat(); return { vue: j.K.nom, ouverture: j.K.intro, tableau: !!(q.console && q.console.visible) }; });
+  check('« Recommencer » au poste de pilotage : le bouton du tableau revient', poste.vue === 'pilote' && poste.tableau, poste);
   await p.evaluate(() => { GG.sim.test.panne('dommage', { moteur: 3 }); GG.sim.test.camera('poursuite'); });
   s = await avance(8);
   check('une panne sur l’un des quatre : il vole encore, l’alerte est là', s.phase === 'vol' && s.systemes.alertes.length > 0, { phase: s.phase, sys: s.systemes });
