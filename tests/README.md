@@ -202,3 +202,10 @@ node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
 téléchargé par Playwright.
+
+« Crampons » se joue aussi dans le vrai Safari, sur les Mac de GitHub et sur leur
+iPhone simulé : `tests/safari/crampons.js` (`.github/workflows/safari.yml`), en
+poussant sur une branche `claude/…` un message de commit qui contient
+`[safari: crampons]`. Quatre missions y sont conduites en temps réel ; on y voit ce
+que Chromium ne montre pas : les nuanceurs compilés par Apple, la mémoire des
+processus, une page qui tombe. Les photos sont dans les fichiers joints à l'essai.

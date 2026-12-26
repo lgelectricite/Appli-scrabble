@@ -1,0 +1,155 @@
+/*
+ * « Crampons » dans le vrai Safari : node tests/safari/crampons.js mac|iphone
+ * Quatre missions prises dans le menu et conduites en temps réel par le conducteur simulé (tests/outils/pilote-quad.js) : les trois terrains, la nuit, l’eau, les trois qualités,
+ * avec et sans la haute finesse. On regarde ce qu’aucun autre essai ne voit : les programmes de la carte graphique traduits et compilés par Apple, l’image qu’ils donnent
+ * (relue dans la carte graphique), la cadence, la mémoire des processus, une page qui tombe, et ce qui reste une fois revenu au menu.
+ *   GG_PARTIES   des noms de PARTIES, séparés par une espace (défaut : toutes)         GG_SECONDES   conduite par mission (défaut : 30)
+ * La cadence est écrite, jamais jugée : c’est celle d’une machine virtuelle, pas d’un téléphone.
+ */
+'use strict';
+const P = require('./pilote.js'), fs = require('fs'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
+const SUR = process.argv[2] || 'mac', SECONDES = +process.env.GG_SECONDES || 30, t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+const PARTIES = [
+  { nom: 'plateau', mission: 'tour-plateau', qualite: 'auto', fine: false },                      // un premier départ : la qualité que l’appli choisit seule, sans la haute finesse
+  { nom: 'riviere', mission: 'remontee', qualite: 'normale', fine: true },                         // le buggy, les gués
+  { nom: 'nuit', mission: 'nuit-monges', qualite: 'haute', fine: true },                           // les phares
+  { nom: 'mer', mission: 'balcon', qualite: 'eco', fine: false }
+].filter(p => !process.env.GG_PARTIES || process.env.GG_PARTIES.split(/\s+/).includes(p.nom));
+let W, U, ratees = 0;
+function check(n, c, e) { if (c) console.log('  OK  ' + n); else { ratees++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e).slice(0, 3000) : '')); } return !!c; }
+const mem = quoi => { const m = P.memoire(); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
+
+/* ------------------------------------------------------------------ dans la page */
+/* un appui fait par la page, comme le ferait un doigt : sur l’iPhone simulé, la bulle de bienvenue de Safari avale ceux du pilote */
+const TOUCHE = sel => {
+  const e = typeof sel === 'string' ? document.querySelector(sel) : null; if (!e) throw new Error('rien à toucher : ' + sel); e.scrollIntoView({ block: 'center' });
+  const b = e.getBoundingClientRect(), o = { bubbles: true, cancelable: true, composed: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, pointerId: 77, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 };
+  e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o, { buttons: 0 }))); e.dispatchEvent(new MouseEvent('click', o)); return true;
+};
+/* les Mac virtuels de GitHub n’accélèrent pas les toiles : rien ne s’y relit, et une image décodée arrive vide à la carte graphique. Une toile « de lecture » vit dans la mémoire du
+   processeur, et là tout marche ; on y fait passer les images. Une machine qui sait dessiner (un vrai Mac, un téléphone) garde les siennes. */
+const TOILES = () => {
+  const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 'de lecture';
+  const t = document.createElement('canvas'); t.width = t.height = 8; const x = t.getContext('2d'); x.fillRect(0, 0, 8, 8); try { if (x.getImageData(1, 1, 1, 1).data[3] === 255) return 'ordinaires'; } catch (e) { /* une machine virtuelle */ }
+  HTMLCanvasElement.prototype.getContext = function (n, o) { return n === '2d' ? G.call(this, n, Object.assign({}, o, { willReadFrequently: true })) : G.apply(this, arguments); }; HTMLCanvasElement.prototype.getContext.doux = true;
+  const R = WebGL2RenderingContext.prototype;
+  ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D'].forEach(k => {
+    const f = R[k]; R[k] = function () {
+      const a = [].slice.call(arguments), n = a.length - 1, q = a[n]; if (!(q instanceof ImageBitmap)) return f.apply(this, a);
+      const c = document.createElement('canvas'), haut = this.getParameter(this.UNPACK_FLIP_Y_WEBGL), alpha = this.getParameter(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL); c.width = q.width; c.height = q.height; if (q.width) c.getContext('2d').drawImage(q, 0, 0); a[n] = c;
+      if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, false); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      try { return f.apply(this, a); } finally { if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, true); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); c.width = c.height = 0; }
+    };
+  });
+  const B = window.createImageBitmap;                                                              // un fichier passe tel quel ; réduire ou couper se fait sur une toile, qui remplace l’image
+  window.createImageBitmap = async function (q, x, y, l, h, o) {
+    const coupe = typeof x === 'number', op = (coupe ? o : x) || {}; if (!coupe && q instanceof Blob && !op.resizeWidth && !op.resizeHeight) return B.apply(this, arguments);
+    const im = q instanceof Blob ? await B.call(this, q) : q; if (!coupe) { x = y = 0; l = im.width; h = im.height; }
+    const c = document.createElement('canvas'); c.width = op.resizeWidth || Math.round(l * (op.resizeHeight || h) / h); c.height = op.resizeHeight || Math.round(h * c.width / l);
+    c.getContext('2d').drawImage(im, x, y, l, h, 0, 0, c.width, c.height); if (im !== q) im.close(); c.close = () => { c.width = c.height = 0; }; return c;
+  };
+  return 'de lecture';
+};
+/* le long message d’un programme refusé, le pas de chaque image, et, pour une partie en haute finesse, ses fichiers tout de suite, sans attendre que le fond les apporte */
+const PREPARE = fine => {
+  window.__longues = []; const dit = console.error; console.error = function () { if (window.__longues.length < 20) window.__longues.push([].slice.call(arguments).map(String).join(' ').slice(0, 9000)); return dit.apply(console, arguments); };
+  window.__pas = []; let a = 0; requestAnimationFrame(function une(t) { if (a) window.__pas.push(t - a); a = t; requestAnimationFrame(une); });
+  if (fine) { const i = setInterval(() => { const Q = window.GG && GG.sim && GG.sim.quadCharge; if (!Q) return; clearInterval(i); const jeu = Q.jeu; Q.jeu = c => jeu(Object.assign({}, c, { hd: true })); }, 5); }
+  return 1;
+};
+const RELEVE = () => {
+  const j = GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); if (!j) return null; const r = j.e.renderer, g = r.getContext(), e = GG.sim.test.etat(), q = window.__pas.splice(0).sort((a, b) => a - b), c = p => q.length ? +q[Math.min(q.length - 1, Math.floor(q.length * p))].toFixed(1) : 0, d = {};
+  for (const k in j.mesure) d[k] = +j.mesure[k].toFixed(2);
+  return { phase: j.phase, x: e.x, z: e.z, vitesse: Math.round(e.vitesse * 3.6), passage: e.mission && e.mission.passage + ' sur ' + e.mission.passages, dessin: g.drawingBufferWidth + ' × ' + g.drawingBufferHeight, echelle: +j.e.echelle.toFixed(2), qualite: j.e.qualite, images: q.length,
+    pas: { median: c(0.5), lent: c(0.95), pire: c(1) }, appels: e.appels, triangles: e.triangles, programmes: e.programmes, textures: e.textures, mo: Math.round(e.megaoctets), mesure: d, fautes: g.getError(), perdu: g.isContextLost() };
+};
+/* les programmes que la carte graphique n’a pas voulus, ou sur lesquels elle a quelque chose à dire */
+const PROGRAMMES = () => { const r = GG.sim.test.jeu().e.renderer, g = r.getContext(); return r.info.programs.map(p => ({ nom: (p.name || '') + ' ' + (p.type || ''), lie: !!g.getProgramParameter(p.program, g.LINK_STATUS), dit: (g.getProgramInfoLog(p.program) || '').trim().slice(0, 1500) })).filter(p => !p.lie || p.dit); };
+/* l’image du jeu, relue dans la carte graphique sitôt dessinée : sur l’image du pilote, elle peut manquer */
+const VUE = () => {
+  const j = GG.sim.test.jeu(), g = j.e.renderer.getContext(); j.dessiner(0);
+  const l = g.drawingBufferWidth, h = g.drawingBufferHeight, f = g.getParameter(g.READ_FRAMEBUFFER_BINDING), b = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING), p = new Uint8Array(l * h * 4);
+  g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.readPixels(0, 0, l, h, g.RGBA, g.UNSIGNED_BYTE, p); g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.bindBuffer(g.PIXEL_PACK_BUFFER, b);
+  const t = document.createElement('canvas'), x = (t.width = l, t.height = h, t.getContext('2d', { willReadFrequently: true })), d = x.createImageData(l, h), teintes = new Set(), s = [0, 0, 0], tous = Math.max(1, Math.floor(l * h / 20000)) * 4;
+  for (let y = 0; y < h; y++) d.data.set(p.subarray((h - 1 - y) * l * 4, (h - y) * l * 4), y * l * 4);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = 255; s[0] += d.data[i]; s[1] += d.data[i + 1]; s[2] += d.data[i + 2]; if (i % tous === 0) teintes.add((d.data[i] >> 3) << 10 | (d.data[i + 1] >> 3) << 5 | d.data[i + 2] >> 3); }
+  x.putImageData(d, 0, 0); return { l, h, teintes: teintes.size, ton: s.map(v => Math.round(v / l / h)).join('.'), fautes: g.getError(), image: t.toDataURL('image/jpeg', 0.86).split(',')[1] };
+};
+
+/* ------------------------------------------------------------------ le joueur */
+const clique = async (sel, delai) => { await W.attends(s => !!document.querySelector(s), delai || 60000, sel); await P.attends(900); return W.ev(TOUCHE, sel); };        // un écran qui vient d’arriver refuse un appui trop prompt
+const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') throw new Error('LA PAGE A ÉTÉ RECHARGÉE'); };
+async function menu(p) {
+  await W.va(U);
+  await W.attends(() => !!(window.GG && GG.byId && GG.byId.quad), 60000);
+  await W.ev((id, qualite, finesse) => {
+    const g = GG.byId.quad, q = { m: {}, ouverts: {}, sorties: 5, km: 3, vus: { 'suite-non': 1, 'prise-en-main': 1, pedales: 1, reculer: 1, roue: 1 }, reglages: { commande: 'doigt', qualite, finesse, son: 0.8 } };
+    g.MISSIONS.forEach(m => { if (m.id !== id) q.m[m.id] = { e: [1, 1, 1], s: 1, t: 100, n: 1 }; }); g.CHAPITRES.forEach(c => { q.ouverts[c.id] = 1; }); localStorage.setItem('gg-quad', JSON.stringify(q)); return 1;
+  }, p.mission, p.qualite, p.fine ? 'haute' : 'essentielle');
+  await W.va(U);
+  for (let i = 1; ; i++) {                                                                         // la première visite installe le service worker, et la page peut se recharger d’elle-même : on retape alors la tuile
+    await W.attends(() => [...document.querySelectorAll('.game-tile[data-g="quad"]')].some(e => e.getBoundingClientRect().width > 0), 90000); await P.attends(i === 1 ? 3000 : 800);
+    await W.ev(() => { window.__vie = 'debout'; [...document.querySelectorAll('.game-tile[data-g="quad"]')].find(e => e.getBoundingClientRect().width > 0).click(); return 1; });
+    try { await W.attends(() => window.__vie === 'debout' && !!document.querySelector('.qd .qd-go'), 15000); break; } catch (e) { if (i > 5) throw new Error('le menu ne s’ouvre pas'); }
+  }
+  p.toiles = await W.ev(TOILES); await W.ev(PREPARE, p.fine);
+}
+/* du menu à la piste, en acceptant le téléchargement */
+async function part(p) {
+  const libre = s => W.ev(s => !!document.querySelector(s), s), chapitre = await W.ev(id => GG.byId.quad.MISSIONS.find(m => m.id === id).chapitre, p.mission);
+  await clique('[data-a="onglet"][data-v="missions"]'); await P.attends(500);
+  if (!await libre('[data-a="fiche"][data-v="' + p.mission + '"]')) await clique('[data-a="chapitre"][data-v="' + chapitre + '"]');
+  await clique('[data-a="fiche"][data-v="' + p.mission + '"]'); await clique('.o-fiche .qd-go'); const a = Date.now();
+  await W.attends(() => !!document.querySelector('.o-prep [data-a="telecharger"]:enabled, .o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 120000);
+  if (await libre('.o-prep [data-a="telecharger"]:enabled')) { await clique('.o-prep [data-a="telecharger"]'); await W.attends(() => !!document.querySelector('.o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 240000); }
+  p.telecharge = Date.now() - a; if (await libre('.o-prep [data-a="partir-pret"]:enabled')) await clique('.o-prep [data-a="partir-pret"]'); const b = Date.now();
+  await W.attends(() => { if (document.querySelector('.qd-erreur')) throw new Error('le menu dit : ' + document.querySelector('.qd-erreur').textContent); const T = window.GG.sim && GG.sim.test, j = T && T.jeu && T.jeu(); return !!j && (j.phase === 'route' || j.phase === 'expose'); }, 280000);
+  p.ouvre = Date.now() - b; if (await libre('.qj-depart button')) await clique('.qj-depart button'); await W.attends(() => GG.sim.test.jeu().phase === 'route', 30000);
+}
+async function photo(p, nom) {
+  const d = await W.ev(VUE), f = path.join(C, p.nom + '-' + nom + '.jpg'); fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(f, Buffer.from(d.image, 'base64'));
+  check(nom + ' : une vraie image (' + d.l + ' × ' + d.h + ', ' + d.teintes + ' teintes, ton moyen ' + d.ton + '), sans faute de la carte graphique', d.teintes > (p.nom === 'nuit' ? 60 : 300) && !d.fautes, { teintes: d.teintes, fautes: d.fautes });
+}
+/* en temps réel, le conducteur simulé au guidon */
+async function roule(p, s, quoi) {
+  await W.ev(() => { const j = GG.sim.test.jeu(); if (!window.__pilote) { window.__pilote = new PiloteQuad(j.M, j.S, j.moi.v); GG.sim.test.commander(dt => window.__pilote.agir(dt)); } j.mesurer = true; window.__pas.length = 0; return 1; });
+  const a = Date.now(); while (Date.now() - a < s * 1000) { await P.attends(2000); await debout(); }
+  const r = await W.ev(RELEVE), n = (Date.now() - a) / 1000; if (!r) throw new Error('la partie s’est arrêtée'); console.log('    ' + sec() + ', ' + quoi + ' : ' + (r.images / n).toFixed(0) + ' images/s, ' + JSON.stringify(r)); return r;
+}
+async function joue(p) {
+  console.log('--- ' + p.mission + ', qualité ' + p.qualite + (p.fine ? ', haute finesse' : '') + ' ---');
+  await menu(p); if (p === PARTIES[0]) { await W.image(path.join(C, 'menu.png')); mem('menu'); }
+  await part(p); console.log('    ' + sec() + ', toiles ' + p.toiles + ', téléchargement ' + (p.telecharge / 1000).toFixed(1) + ' s, ouverture ' + (p.ouvre / 1000).toFixed(1) + ' s');
+  await W.evp(() => new Promise((ok, non) => { if (window.PiloteQuad) return ok(1); const s = document.createElement('script'); s.src = 'tests/outils/pilote-quad.js'; s.onload = () => ok(1); s.onerror = () => non(new Error('le conducteur simulé ne se charge pas')); document.head.appendChild(s); }));
+  const d = await W.ev(RELEVE); await photo(p, 'depart');
+  const r = await roule(p, SECONDES / 2, 'en poursuite'); await photo(p, 'poursuite'); await W.image(path.join(C, p.nom + '-ecran.png')); const m = mem('en route');
+  await W.ev(() => GG.sim.test.camera('pilote')); const q = await roule(p, SECONDES / 2, 'vue du pilote'); await photo(p, 'pilote');
+  await W.ev(() => GG.sim.test.camera('franchir')); await P.attends(2500); await photo(p, 'franchir'); await W.ev(() => GG.sim.test.camera('poursuite'));
+  const x = await W.ev(PROGRAMMES), l = await W.ev(() => window.__longues.splice(0)), e = await W.ev(() => window.__erreurs.splice(0));
+  check('la machine roule (' + Math.round(Math.hypot(q.x - d.x, q.z - d.z)) + ' m du départ, porte ' + q.passage + ')', Math.hypot(q.x - d.x, q.z - d.z) > 15, [d, q]);
+  check('la carte graphique d’Apple prend les ' + r.programmes + ' programmes sans un mot', !x.length && !l.length && !r.fautes && !q.fautes && !r.perdu && !q.perdu, { programmes: x, messages: l, fautes: [r.fautes, q.fautes, r.perdu, q.perdu] });
+  check('aucune erreur dans la page', !e.some(t => /^(erreur|promesse|console\.error)/.test(t)), e); e.forEach(t => console.log('    dit : ' + t.slice(0, 400)));
+  await clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.qj-pause'), 20000); await P.attends(900);
+  await W.ev(() => { const b = [...document.querySelectorAll('.qj-pause button')].find(b => /Quitter/.test(b.textContent)); b.id = 'essai-quitter'; return 1; }); await clique('#essai-quitter');
+  await W.attends(() => !document.getElementById('sim-plein') && !!document.querySelector('.qd .qd-go'), 40000); await P.attends(4000); await debout();
+  const f = mem('rentré au menu'); check('revenu au menu, le jeu a rendu ses toiles', await W.ev(() => !document.querySelector('canvas'))); p.memoire = [m.page, f.page];
+}
+
+(async () => {
+  U = await P.serveur(process.env.GG_SANS); W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL, essais: 30 });
+  try {
+    if (SUR === 'mac') await W.taille(956, 530); else { await W.va(U); await P.attends(3000); console.log('    couché : ' + await P.couche(W)); }
+    await W.va(U); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio])));
+    for (const p of PARTIES) {
+      const a = Date.now();
+      try { await joue(p); } catch (e) {
+        const vie = await W.ev(() => window.__vie).catch(x => 'page perdue (' + x.message.slice(0, 80) + ')');
+        check(p.mission + ' jouée jusqu’au bout', false, { quoi: e.message.slice(0, 500), page: vie === 'debout' ? 'debout' : 'LA PAGE EST TOMBÉE : ' + vie, messages: await W.ev(() => [window.__longues, window.__erreurs, (document.querySelector('.sim-panneau, .qd-erreur, .o-prep') || {}).textContent]).catch(() => []) });
+        await W.image(path.join(C, p.nom + '-arret.png')).catch(() => 0);
+      }
+      const i = P.incidents(a, C); if (i.length) check('aucun processus tombé', !i.some(q => /WebContent|GPU/.test(q.processus || '')), i.map(q => [q.processus, q.exception, (q.pile || []).slice(0, 12)]));
+    }
+    const l = PARTIES.filter(p => p.memoire); console.log('    mémoire de la page, en route puis au menu : ' + l.map(p => p.nom + ' ' + p.memoire.join(' → ') + ' Mo').join(', '));
+  } finally { await W.fermer(); if (ratees) console.log(W.dit.join('').slice(0, 2000)); }
+  console.log(ratees ? '\nCRAMPONS DANS SAFARI : ' + ratees + ' ÉCHECS' : '\nCRAMPONS DANS SAFARI : TOUT EST BON'); process.exit(ratees ? 1 : 0);
+})().catch(e => { console.log('ÉCHEC', e.stack); process.exit(1); });
