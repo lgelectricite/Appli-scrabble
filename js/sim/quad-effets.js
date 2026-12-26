@@ -88,7 +88,7 @@
     'float phares( const in vec3 q, const in float l ) {',
     '  vec3 d = q / max( l, 0.01 ); float av = dot( d, uPhareDir ); if ( av < 0.2 ) return 0.0;',
     '  vec3 c = normalize( vec3( - uPhareDir.z, 1e-5, uPhareDir.x ) ), h = cross( c, uPhareDir ); float x = dot( d, c ) / av, y = dot( d, h ) / av;',
-    '  return uPhare.w * ( exp( - x * x * 2.6 ) * ( 1.0 - smoothstep( 0.02, 0.20, y ) ) * exp( - y * y * 5.0 ) * 0.55 + exp( - x * x * 22.0 - ( y + 0.03 ) * ( y + 0.03 ) * 90.0 ) * 1.6 ) / ( 0.35 + l * l * 0.012 );',
+    '  return uPhare.w * ( exp( - x * x * 2.6 ) * ( 1.0 - smoothstep( 0.02, 0.20, y ) ) * exp( - y * y * 5.0 ) * 0.55 + exp( - x * x * 22.0 - ( y + 0.03 ) * ( y + 0.03 ) * 90.0 ) * 1.6 ) / ( 0.80 + l * l * 0.012 );',
     '}'
   ].join('\n');
 
@@ -895,9 +895,9 @@
     '  float t = 1.0; if ( iE.y > -0.5 ) { u = ( u * 0.94 + 0.03 + vec2( mod( iE.y, 2.0 ), floor( iE.y / 2.0 ) ) ) * 0.5; } else u = u * 0.97 + 0.015;',
     '  float ro = iS.z * 17.0; vUvD = vec4( ( c + u ) / vec2( 4.0, 2.0 ), ( vec2( 1.0 - mod( iE.x, 2.0 ), 0.0 ) + mat2( cos( ro ), sin( ro ), - sin( ro ), cos( ro ) ) * position.xy * 0.31 + 0.5 ) / vec2( 4.0, 2.0 ) );',
     '  vCol = iC; vCol.a *= iE.z < 0.5 ? smoothstep( 0.35, 2.0, dist - iP.w * 0.3 ) : smoothstep( 0.35, 1.3, dist ) * mix( fin * mix( fin, 1.0, etire ), 1.0, feu );',
-    /* une goutte étirée par le temps de pose s’efface d’autant */
-    '  if ( iE.x > 6.5 && iE.z > 0.5 && iE.z < 1.5 ) vCol.a *= sqrt( ry / lo );',
-    '  vG = vec4( iE.z, iE.w, iS.x, iE.z < 0.5 ? 0.6 + 7.0 * iE.w : 0.0 );',
+    /* une goutte étirée par le temps de pose s’efface d’autant ; une motte de boue s’y brouille aussi : nette, elle ferait un bâtonnet */
+    '  float file = etire * ( 1.0 - ry / lo ); if ( iE.x > 6.5 && iE.z > 0.5 && iE.z < 2.5 ) vCol.a *= sqrt( 1.0 - file );',
+    '  vG = vec4( iE.z, iE.w, iS.x, iE.z < 0.5 ? 0.6 + 7.0 * iE.w : 2.2 * file * step( 1.5, iE.z ) * step( iE.z, 2.5 ) );',
     '  vY = vec2( iP.y + ( X.y * co.x * ry + Y.y * co.y * lo ) - iS.x, max( 0.05, min( 0.20, iP.w * 0.30 ) ) );',
     /* la poussière touche le vrai sol : vM, où lire sa hauteur dans la fenêtre fine (en points de 12,5 cm), le sol sous le grain, et si la fenêtre y est */
     '  vM = vec4( 0.0 ); if ( iE.z < 0.5 && uFenC.z > 0.0 ) { vec2 g = ( p.xz + ( cameraPosition.xz - uFenO.xy ) ) / uFenO.z, w = g - uFenC.xy; float b = min( min( w.x, w.y ), min( uFenO.w - 1.0 - w.x, uFenO.w - 1.0 - w.y ) ); vM = vec4( g, iS.x, min( uFenC.z, 1.0 ) * smoothstep( 2.0, 26.0, b ) ); }',
@@ -951,12 +951,12 @@
     '  } else if ( vG.x < 2.5 ) {',
     /* vG.y négatif : une feuille, que le soleil traverse */
     '    float fe = step( vG.y, - 0.5 ); a = t.a * vCol.a; c = vCol.rgb * ( vG.y > 0.0 ? 0.60 + 0.45 * t.z : mix( t.z, 1.0, 0.5 * fe ) ) * ( vSun * mix( vG.y > 0.0 ? 0.15 + 0.65 * max( df + 0.25, 0.0 ) : max( df * 0.94 + 0.06, 0.0 ), 0.50 + 0.35 * abs( df ), fe ) + ( vAmb * PI ) * ( 0.80 + 0.35 * n.y ) ) * RECIPROCAL_PI;',
-    '    if ( vG.y > 0.0 ) c += vG.y * ( vSun * mix( 0.6, 0.10, smoothstep( 1.0, 6.0, max( length( dFdx( vUvD.xy ) ), length( dFdy( vUvD.xy ) ) ) * uCote ) ) * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 40.0 ) + vAmb * ( 0.05 + 0.55 * pow( 1.0 - n.z, 3.0 ) ) );',
+    '    if ( vG.y > 0.0 ) c += vG.y * ( 1.0 - 0.4 * vG.w ) * ( vSun * mix( 0.6, 0.10, smoothstep( 1.0, 6.0, max( length( dFdx( vUvD.xy ) ), length( dFdy( vUvD.xy ) ) ) * uCote ) ) * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 40.0 ) + vAmb * ( 0.05 + 0.55 * pow( 1.0 - n.z, 3.0 ) ) );',
     '  } else if ( vG.x < 3.5 ) { a = min( 1.0, t.a * 1.3 ) * vCol.a; c = mix( vec3( 1.0, 0.36, 0.07 ), vec3( 1.0, 0.80, 0.46 ), t.a * vCol.a ); }',
     '  else {',                                                                 /* éclats : boue, gravier fin ; opaques, éclairés comme le sol */
     '    a = smoothstep( vG.y, vG.y + 0.14, t.a ) * vCol.a * smoothstep( - 0.03, 0.05, vY.x );',
-    /* si menus que leur relief se perd : même face au soleil, chacun garde un côté clair ; sans cela, une volée d’éclats à contre-jour ressemble à un essaim de mouches */
-    '    c = vCol.rgb * ( 0.80 + 0.46 * t.a ) * ( vSun * ( 0.21 + 0.50 * max( df + 0.30, 0.0 ) ) + ( vAmb * PI ) * ( 0.42 + 0.45 * t.a + 0.42 * n.y ) ) * RECIPROCAL_PI + vAmb * ( 0.015 + 0.16 * pow( 1.0 - n.z, 3.0 ) ) + vSun * ( 0.018 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 26.0 ) );',
+    /* si menus que leur relief se perd : même face au soleil, chacun garde un côté clair ; sans cela, une volée d’éclats à contre-jour ressemble à un essaim de mouches. Ni bord sombre tout autour : une goutte de boue n’a pas de contour */
+    '    c = vCol.rgb * ( 0.99 + 0.18 * t.a ) * ( vSun * ( 0.21 + 0.50 * max( df + 0.30, 0.0 ) ) + ( vAmb * PI ) * ( 0.64 + 0.14 * t.a + 0.42 * n.y ) ) * RECIPROCAL_PI + vAmb * ( 0.015 + 0.16 * pow( 1.0 - n.z, 3.0 ) ) + vSun * ( 0.018 * pow( max( dot( n, normalize( vLs + vec3( 0.0, 0.0, 1.0 ) ) ), 0.0 ), 26.0 ) );',
     '  }',
     '  bool feu = vG.x > 2.5 && vG.x < 3.5; gl_FragColor = vec4( c * vBt + vBc, clamp( a, 0.0, 1.0 ) );',
     '  #include <tonemapping_fragment>',
@@ -1031,7 +1031,7 @@
     P.porter = function (k, ux, uz) { if (k >= 0) { ax[k] = ux; az[k] = uz; } };
     var air = { x: 0, y: 0, z: 0 }, passe = 0, voile = 0, vr = 0.5, vg = 0.45, vb = 0.4;
     P.maj = function (dt, cam, avant, plans, temps, sujet) {
-      var q, k, n = 0, L, f, h, ge, e, i, j, v, o, a, fx = avant.x, fy = avant.y, fz = avant.z, surf = 0, sx = sujet.x - cam.x, sy = (sujet.y || 0) + 0.7 - cam.y, sz = sujet.z - cam.z, sl = sqrt(sx * sx + sy * sy + sz * sz); if (sl > 1 && sl < 16) { sx /= sl; sy /= sl; sz /= sl; } else sl = 0;
+      var q, k, n = 0, L, f, h, ge, e, i, j, v, o, a, fx = avant.x, fy = avant.y, fz = avant.z, surf = 0, sx = sujet.x - cam.x, sy = (sujet.y || 0) + 0.7 - cam.y, sz = sujet.z - cam.z, sl = sqrt(sx * sx + sy * sy + sz * sz), abord = sl < 1.6, wx = 0, wy = 0, wz = 0; if (abord && sujet.v) { wx = sujet.v.x; wy = sujet.v.y; wz = sujet.v.z; } if (sl > 1 && sl < 16) { sx /= sl; sy /= sl; sz /= sl; } else sl = 0;
       passe = (passe + 1) & 7; var essouffle = exp(-dt / 1.15), pres = 0, pr = 0, pg = 0, pb = 0;
       monde.vent(cam.x, cam.y + 1, cam.z, temps, air);
       for (q = 0; q < P.n; q++) {
@@ -1066,7 +1066,7 @@
         if (i < 4) continue;
         ge = g[k]; L = LOIS[ge]; a = age[k] / vie[k]; v = ge < 4 || ge > 9 ? r0[k] + (r1[k] - r0[k]) * (1 - (1 - a) * (1 - a)) : r0[k];
         d[o] = x[k]; d[o + 1] = y[k]; d[o + 2] = z[k]; d[o + 3] = v;
-        e = L[5]; if (e) { d[o + 4] = vx[k] * e; d[o + 5] = vy[k] * e; d[o + 6] = vz[k] * e; } else d[o + 4] = d[o + 5] = d[o + 6] = 0; d[o + 7] = an[k];
+        e = L[5]; if (e) { f = ge === G.BOUE || ge > 9 ? 1 : 0; d[o + 4] = (vx[k] - f * wx) * e; d[o + 5] = (vy[k] - f * wy) * e; d[o + 6] = (vz[k] - f * wz) * e; } else d[o + 4] = d[o + 5] = d[o + 6] = 0; d[o + 7] = an[k];
         /* montée rapide, longue fin */
         e = ge < 3 ? min(1, age[k] / 0.10) * (1 - a) * (1 - a * 0.4) * (ge === G.FUMEE ? 1 : sqrt(r0[k] / v)) : ge === G.GERBE || ge > 9 ? min(1, age[k] / 0.05) * min(1, (1 - a) * 2.2) : ge === G.ETINCELLE ? min(1, (1 - a) * 1.6) : min(1, (vie[k] - age[k]) * 2.5);
         if (ge < 3) {
@@ -1082,8 +1082,8 @@
         d[o + 16] = sol[k]; d[o + 17] = ge < 3 ? 1 + (0.22 + 0.60 * tr[k]) * min(1, a * 3) : ge === G.GERBE || ge > 9 ? 0.80 + 0.4 * tr[k] : ge === G.FEUILLE ? abs(cos(an[k] * 1.7)) * 0.8 + 0.2 : ge > 4 ? 0.62 + 0.38 * tr[k] : 1; d[o + 18] = ge < 5 || ge > 9 ? mir[k] * 0.6 + tr[k] * 0.4 : 0; d[o + 19] = L[5] ? 1 : 0;
         surf += min(0.7, v * v / max(0.5, prof[k] * prof[k])); o += 20;
       }
-      /* le voile bas : monte vite, retombe un peu moins vite */
-      a = min(1, pres * 0.22); e = 1 - exp(-dt / (a > voile ? 0.12 : 0.35)); voile += (a - voile) * e; if (pres > 0.02) { e *= 0.5; vr += (pr / pres - vr) * e; vg += (pg / pres - vg) * e; vb += (pb / pres - vb) * e; }
+      /* le voile bas : monte vite, retombe un peu moins vite ; à bord, rien : collé à l’objectif, il grisait les mains */
+      a = abord ? 0 : min(1, pres * 0.22); e = 1 - exp(-dt / (a > voile ? 0.12 : 0.35)); voile += (a - voile) * e; if (pres > 0.02) { e *= 0.5; vr += (pr / pres - vr) * e; vg += (pg / pres - vg) * e; vb += (pb / pres - vb) * e; }
       if (voile > 0.03 && o < (N - 1) * 20) {
         d[o] = cam.x + fx * 1.6; d[o + 1] = cam.y - 0.8; d[o + 2] = cam.z + fz * 1.6; d[o + 3] = 0.86; d[o + 4] = d[o + 5] = d[o + 6] = d[o + 7] = 0; d[o + 8] = -vr; d[o + 9] = vg; d[o + 10] = vb; d[o + 11] = 0.20 * voile;
         d[o + 12] = 0; d[o + 13] = -1; d[o + 14] = 5; d[o + 15] = 0; d[o + 16] = cam.y - 9; d[o + 17] = 1; d[o + 18] = temps * 0.02 % 1; d[o + 19] = 0; o += 20;

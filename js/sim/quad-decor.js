@@ -218,7 +218,7 @@
     '  vec3 c = normalize( vec3( - uPharesD.z, 0.0, uPharesD.x ) ), h = cross( c, uPharesD );',
     '  float x = dot( d, c ) / av, y = dot( d, h ) / av;',
     '  float large = exp( - x * x * 2.6 ) * ( 1.0 - 0.94 * smoothstep( 0.012, 0.075, y - 0.03 * smoothstep( 0.0, 0.5, x ) ) ) * ( 0.10 + 0.90 * exp( - y * y * 16.0 ) ), fort = exp( - x * x * 22.0 - ( y + 0.03 ) * ( y + 0.03 ) * 90.0 );',
-    '  return uPhares.w * ( large * 0.55 + fort * 1.6 ) / ( 0.70 + l * l * 0.0085 );',
+    '  return uPhares.w * ( large * 0.55 + fort * 1.6 ) / ( 1.60 + l * l * 0.0085 );',
     '}'
   ].join('\n');
 
@@ -1071,7 +1071,7 @@
     '  E *= qOeil( E, dist );',
     '  dist = vrai;',
     '  vec3 q = vRel + uOeil - uPhares.xyz; float lq = length( q );',
-    '  if ( uPhares.w > 0.0 && lq < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * ( qPhares( q, lq ) * max( 0.0, dot( N, - q / lq ) * 0.8 + 0.2 * Ng.y ) );',
+    '  if ( uPhares.w > 0.0 && lq < 160.0 ) E += vec3( 1.0, 0.95, 0.86 ) * ( qPhares( q, lq ) * max( 0.10 * max( Ng.y, 0.0 ), dot( N, - q / lq ) * 0.8 + 0.2 * Ng.y ) );',
     /* les phares des autres machines (uCorps 1 à 5) : une nappe sur le sol, devant elles, la nuit seulement ; les plantes n’en reçoivent rien */
     '  if ( uPhares.w > 0.0 ) for ( int k = 1; k < 6; k ++ ) { vec4 C = uCorps[ k ]; vec2 d = pv - C.xz; if ( C.w < 0.5 || dot( d, d ) > 400.0 ) continue; vec2 l = qRepere( d, uCorpsD[ k ] ); float f = - l.y, la = l.x / ( 0.7 + 0.30 * max( f, 0.0 ) ), hy = vRel.y + uOeil.y - C.y; E += vec3( 1.0, 0.95, 0.86 ) * ( 0.10 * uPhares.w * smoothstep( 1.0, 3.5, f ) * ( 1.0 - smoothstep( 8.0, 17.0, f ) ) * exp( - 1.6 * la * la - 0.25 * hy * hy ) * max( Ng.y, 0.0 ) ); }',
     '  vec3 col = al * E * RECIPROCAL_PI;',
