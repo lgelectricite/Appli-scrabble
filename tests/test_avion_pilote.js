@@ -217,6 +217,10 @@ SCENARIOS.taux = function ({ id, mode }) {
           { depart: { x: 0, z: 20000, y: 1500 * FT, cap: 295, vitesse: lent[0] * m * KT / Math.sqrt(sig(1500 * FT)), assistance: mode, volets, pente: 4, gaz: 1, carburant: lourd } }); pire.t = Math.max(pire.t, tv); pire.v = Math.max(pire.v, ts);
       });
       L.push([n + 'plein à ras bord, volets sortis après l’envol : rentrés en ' + f(pire.t, 0) + ' s au plus, ' + lent[1] + ' kt en ' + f(pire.v, 0) + ' s, jamais sous ' + f(pire.m, 2) + ' × décrochage', pire.t < 45 && pire.v < 90 && pire.m > 1.15, [pire.t, pire.v, pire.m]]);
+      /* une vitesse choisie tout près de ce que les volets supportent : ils restent sortis ou ils rentrent, sans que l’alarme (quatre pour cent de trop) sonne, et la vitesse vient (« Assisté » et lisse, il garde sa réserve de vitesse) */
+      const VF = P.vitesses.vfe, a0 = V.creer(id, { y: 900, vitesse: 100, volets: 0.25, train: 0, carburant: lourd }); let trop = 0, ecartV = 0;
+      [0.99, 1.02, 1.045].forEach(k => { const w = libre(id, mode, { T: 110, depart: { y: 900, vitesse: 1.32 * a0.vs * 1.045, volets: P.crans[1], carburant: lourd }, consigne: { cap: 90, altitude: 900, vitesse: k * VF }, fn: (t, a) => { if (a.volets > 0.05) trop = Math.max(trop, a.vi / VF); } }); ecartV = Math.max(ecartV, Math.abs(w.a.vi / VF - Math.max(k, mode === 'assiste' && w.a.volets < 0.05 ? 1.333 * w.a.vs / VF : 0))); });
+      L.push([n + 'plein, vitesse choisie autour de la limite des volets : au plus ' + f(trop, 3) + ' × cette limite tant qu’ils sont sortis, écart ' + f(100 * ecartV, 1) + ' %', trop > 0.9 && trop < 1.04 && ecartV < 0.025, [trop, ecartV]]);
     }
     /* la montée passe avant la vitesse : quand elle la fait vraiment baisser, le joueur le lit, et VITESSE n’est plus annoncée « tenue » */
     q = q0(); r = vole(16000, 306, { cap: 295, vitesse: 306 * KT, vz: r.p.limites.vz[1] }, 150, (t, a, p, s) => { if (p.etat.limite === 'vitesse' && !s.v) { s.v = a.vi / KT; s.msg = p.etat.message; } if (!s.v && a.vi / KT < 280) q.x = 1; });
@@ -267,7 +271,7 @@ SCENARIOS.remise = function (o) {
       bas = Math.min(bas, a.hauteur); vm = Math.min(vm, a.vi / a.vs); if (a.auSol) touche = true;
     }
   }, o));
-  return [['remise de gaz à ' + o.h + ' m' + (o.panne ? ' avec un moteur' : '') + ', ' + o.id + ' ' + o.mode + ' ' + o.sens + ' : au plus bas ' + f(bas) + ' m, vitesse ≥ ' + f(vm, 2) + ' × décrochage, fin après ' + f(r.finie - fait, 0) + ' s, puis posé à ' + f(r.vz, 2) + ' m/s, axe ' + f(r.c) + ' m' + (r.pose ? '' : ' RATÉ ' + (r.a.casse || r.fin)), !touche && r.finie > 0 && vm > 1.1 && r.pose, null]];
+  return [['remise de gaz à ' + o.h + ' m' + (o.panne ? ' avec un moteur' : '') + (o.carb === 1 ? ', réservoirs pleins' : '') + ', ' + o.id + ' ' + o.mode + ' ' + o.sens + ' : au plus bas ' + f(bas) + ' m, vitesse ≥ ' + f(vm, 2) + ' × décrochage, fin après ' + f(r.finie - fait, 0) + ' s, puis posé à ' + f(r.vz, 2) + ' m/s, axe ' + f(r.c) + ' m' + (r.pose ? '' : ' RATÉ ' + (r.a.casse || r.fin)), !touche && r.finie > 0 && vm > 1.1 && r.pose, null]];
 };
 
 /* approche volontairement gâchée : le pilote doit renoncer tout seul, puis revenir se poser */
@@ -290,6 +294,12 @@ SCENARIOS.relief = function ({ id, mode }) {
     let dit = '', n = 0, haut = 0; r = libre(id, mode, { T: 100, depart: { x, z, y, cap, vitesse: 120 }, consigne: { cap, altitude: 60, vitesse: 120 }, fn: (t, a, p) => { const m = p.etat.message, b = /^Trop bas/.test(m); if (m !== dit) { dit = m; n += b; } if (b) haut = Math.max(haut, a.hauteur); } });
     L.push([(id + ' ' + mode).padEnd(17) + 'altitude 60 m choisie au-dessus de ' + ou + ' : « Trop bas » dit ' + n + ' fois, à ' + f(haut, 0) + ' m du sol au plus', !r.a.casse && n >= fois && n <= 2 && haut < 400]);
   });
+  /* … et dès que le joueur choisit plus haut, elle s’en va */
+  if (id === 'comete') { let t1 = 0, reste = null; r = libre(id, mode, { T: 60, depart: { x: -4000, z: 6000, y: 400, cap: 230, vitesse: 120 }, consigne: { cap: 230, altitude: 60, vitesse: 120 }, fn: (t, a, p) => { const b = /^Trop bas/.test(p.etat.message); if (!t1 && b) { t1 = t; p.mode({ altitude: 1500 }); } else if (t1 && reste === null && !b) reste = t - t1; } });
+    L.push([(id + ' ' + mode).padEnd(17) + '« Trop bas », puis 1 500 m choisis : la phrase s’en va en ' + (reste === null ? '…' : f(reste, 1) + ' s'), t1 > 0 && reste !== null && reste < 0.5]); }
+  /* plus haut, une colline devant arrête la descente choisie : l’avion restait à 470 m sans rien dire. Il le dit dans les cinq secondes, une fois */
+  if (id === 'comete') { let muet = 0, pire = 0, n = 0, dit = ''; r = libre(id, mode, { T: 90, depart: { x: -4000, z: 2000, y: 600, cap: 300, vitesse: 120 }, consigne: { cap: 300, altitude: 100, vitesse: 120 }, fn: (t, a, p) => { const m = p.etat.message, b = /^(Trop bas|Relief devant)/.test(m); if (m !== dit) { dit = m; n += b; } muet = !b && p.etat.vertical === 'RELIEF' && Math.abs(a.vz) < 1 && a.y > 160 ? muet + 1 / 60 : 0; pire = Math.max(pire, muet); } });
+    L.push([(id + ' ' + mode).padEnd(17) + 'altitude 100 m choisie, des collines devant : retenu ' + f(pire, 1) + ' s au plus sans le dire, dit ' + n + ' fois', !r.a.casse && pire < 5 && n > 0 && n <= 2]); }
   return L;
 };
 
@@ -672,14 +682,14 @@ SCENARIOS.europe = function (quoi) {
     }));
   }
   if (quoi === 'juste') {
-    /* la plus courte piste que le plan accepte, avec un avertissement : elle ne se refuse pas en vol, il s’y pose et s’y arrête. On part de 7 500 m, l’entrée de l’axe du plus lourd : à 6 500 m, déjà
-       trop vite et trop près, il n’a pas le temps de ralentir */
+    /* la plus courte piste que le plan accepte, avec un avertissement : elle ne se refuse pas en vol, il s’y pose et s’y arrête. On part de 6 500 m ; le plus lourd,
+       « Assisté », de 500 m plus loin : ses moteurs poussent dès le premier instant, et il lui faut cela pour ralentir */
     const N = require(process.env.NAVIGATION ? path.resolve(process.env.NAVIGATION) : ROOT + '/js/sim/navigation.js');
     return Object.keys(V.AVIONS).map(id => {
       const P = V.AVIONS[id], bon = [], dit = [], tout = [];
       MODES.forEach(mode => {
         const u = (lg) => N.utilisable(id, pisteEurope({ lg }), 0, { realiste: mode === 'realiste', masse: P.masse }); let lg = 200; while (!u(lg).ok && lg < 4000) lg += 5;
-        const x = pisteEurope({ lg }), S = PA.sensPiste(x, 0, P), d = 7500, y = S.y + (d + S.vise) * S.tan, r = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } });
+        const x = pisteEurope({ lg }), S = PA.sensPiste(x, 0, P), d = id === 'zenith' && mode === 'assiste' ? 7000 : 6500, y = S.y + (d + S.vise) * S.tan, r = enEurope({ id, mode, q: x, x: x.a.x - d, z: 0, y, cap: 90, vitesse: 1.25 * P.vitesses.vref / Math.sqrt(V.densite(y) / 1.225), T: 400, route: { points: [pt('Axe', x.a.x - 0.8 * d, 0, y, 1.25 * P.vitesses.vref)], k: 0, piste: x.id + '/09' } });
         bon.push(u(lg).juste && posee(r) && !r.a_eu('remise') && r.a.x < lg / 2); dit.push(mode + ' ' + lg + ' m, ' + f(lg / 2 - r.a.x, 0) + ' de reste'); tout.push(r.dit);
       });
       return ['la plus courte piste acceptée au départ, ' + id + ' : ' + dit.join(' ; '), bon.every(Boolean), tout.join(' / ')];
@@ -721,6 +731,8 @@ ajoute('panne', { id: 'pelican', mode: 'assiste', sens: 'cannes-17/35', kt: 15, 
 ['cigale', 'mistral', 'pelican', 'comete', GROS].forEach(id => MODES.forEach(mode => ajoute('modes', { id, mode })));
 ['cigale', 'mistral', 'pelican', 'comete'].concat(V.AVIONS.zenith ? ['zenith'] : []).forEach(id => MODES.forEach(mode => ajoute('taux', { id, mode })));
 ajoute('remise', { id: 'comete', mode: 'realiste', sens: 'nice-04r/22L', h: 25 }); ajoute('remise', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', h: 60, panne: 1 }); ajoute('remise', { id: GROS, mode: 'assiste', sens: 'nice-04l/22R', h: 25 }); ajoute('remise', { id: 'pelican', mode: 'realiste', sens: 'cannes-17/17', h: 60, panne: 1 }); ajoute('remise', { id: 'cigale', mode: 'assiste', sens: 'cannes-17/35', h: 25 });
+/* plein et « Assisté », l’avion de ligne refusait de ralentir assez pour sortir ses volets : après une remise de gaz, il tournait sans jamais se poser */
+ajoute('remise', { id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', h: 60, carb: 1, kt: 0, raf: 0 }); ajoute('remise', { id: GROS, mode: 'assiste', sens: 'nice-04r/04R', h: 150, carb: 1, kt: 25, raf: 8 });
 ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: 'comete', mode: 'assiste', sens: 'nice-04r/04R', pousse: 60 }); ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: GROS, mode: 'realiste', sens: 'nice-04r/22L', pousse: 60 });
 ajoute('relief', { id: 'mistral', mode: 'assiste' }); ajoute('relief', { id: 'cigale', mode: 'realiste' }); ajoute('relief', { id: 'comete', mode: 'realiste' }); ajoute('relief', { id: 'pelican', mode: 'assiste' });
 ajoute('route', { id: 'comete', mode: 'assiste', demo: 'monaco', kt: 0 }); ajoute('route', { id: 'mistral', mode: 'realiste', demo: 'cannes-nice', kt: 20 }); ajoute('route', { id: GROS, mode: 'realiste', demo: 'sud', kt: 20 }); ajoute('route', { id: 'pelican', mode: 'assiste', demo: { de: 'nice', vers: 'cannes' }, kt: 0 }); ajoute('route', { id: 'cigale', mode: 'realiste', demo: { de: 'sud', vers: 'nice-04r/22L' }, kt: 10 });

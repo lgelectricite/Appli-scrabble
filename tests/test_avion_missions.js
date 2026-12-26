@@ -488,7 +488,7 @@ if (!ids.length) {
 
 
     /* la petite main montre ce que dit la phrase : rien quand on ne peut pas repartir, « tirez » dès que la phrase le demande */
-    { const cmd = { el: { querySelector: () => ({ offsetLeft: 20, offsetTop: 100, offsetWidth: 60, offsetHeight: 180 }) } }, ecran = { l: 956, h: 440, marges: { g: 62, d: 62, h: 0, b: 21 } }, geste = (txt, gaz) => { const g = J._geste('redecolle', { a: { auSol: true, vi: 20 }, c: { gaz }, fiche: { vitesses: { vr: 70 } }, conseil: { id: 'redecolle', txt } }, cmd, ecran, { inclinaison: true }); return g ? g.id + ' ' + g.sens : 'rien'; };
+    { const cmd = { el: { querySelector: () => ({ offsetLeft: 20, offsetTop: 100, offsetWidth: 60, offsetHeight: 180 }) } }, ecran = { l: 956, h: 440, marges: { g: 62, d: 62, h: 0, b: 21 } }, geste = (txt, gaz) => { const g = (J._geste || (() => null))('redecolle', { a: { auSol: true, vi: 20 }, c: { gaz }, fiche: { vitesses: { vr: 70 } }, conseil: { id: 'redecolle', txt } }, cmd, ecran, { inclinaison: true }); return g ? g.id + ' ' + g.sens : 'rien'; };
       const lu = [geste('Vous n’êtes pas sur la piste', 0), geste('Hors piste\u00a0: pleins gaz, on redécolle', 0), geste('Hors piste\u00a0: pleins gaz, on redécolle', 1), geste('Tirez doucement pour monter', 1), geste('Tirez doucement pour monter', 0.6)];
       check('… et la petite main fait le geste de la phrase', lu.join(', ') === 'rien, redecolle haut, rien, redecollebas bas, redecollebas bas', lu.join(', ')); }
 
@@ -646,6 +646,14 @@ if (!ids.length) {
     const v = { pelican: 58, cigale: 50, comete: 130 }[avion], P = partie(libre(avion, { depart: { x: -19000 + (avion === 'comete' ? 3000 : 0), y: 120, z: 17045, cap: 290, vitesse: v, pente: 0, gaz: 0.6, volets: 0, train: false } }), 'assiste'); let t = 0, dit = 0, alarme = 0, txts = [];
     for (; t < 90 && P.phase === 'vol'; t += 1 / 30) { P.pas(1 / 30, { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] }); vide(P); if (P.conseil && P.conseil.id === 'relief') { if (!dit) dit = t; if (txts.indexOf(P.conseil.txt) < 0) txts.push(P.conseil.txt); } if (P.alarme === 'terrain' && !alarme) alarme = t; }
     check(avion + ' : le conseil vient bien avant l’alarme', dit > 0 && (!alarme || alarme - dit > 4) && txts.length <= 3, 'conseil ' + dit.toFixed(0) + ' s, alarme ' + (alarme ? alarme.toFixed(0) + ' s' : 'jamais') + ' : ' + txts.join(' / '));
+  });
+
+  console.log('--- L’avion de ligne sans moteur ---');
+  /* le bandeau le menait sur la pente d’un petit planeur, et le copilote sortait le train et les volets trop tard : il arrivait dix fois trop haut, et le joueur moyen perdait presque toujours */
+  ['comete', 'zenith'].forEach(avion => {
+    let gagne = 0, n = 0; const causes = [];
+    [3, 4].forEach(niveau => { for (let graine = 1; graine <= 4; graine++) { const m = UR.tirage({ niveau, graine, avion, sensation: 'planeur' }), v = joue(m, 'moyen', 1, decor); n++; if (v.r.issue === 'gagne') gagne++; else causes.push('niveau ' + niveau + ' tirage ' + graine + ' : ' + (v.P.cause || v.r.issue)); } });
+    check(avion + ' : ' + n + ' missions en plané, un joueur moyen en gagne au moins sept', n === 8 && gagne >= 7, gagne + ' sur ' + n + (causes.length ? ' ; ' + causes.join(', ') : ''));
   });
 
   console.log('--- Des mains au hasard ---');

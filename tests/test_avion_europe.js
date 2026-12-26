@@ -481,6 +481,11 @@ console.log('--- De la Côte d’Azur à l’Europe, sans atterrir ---');
     GG.sim.vol.replacer(w, { x, y, z, cap, vitesse, pente: 0, gaz: 0.7, volets: 0, train: avion === 'cigale', carburant: w.carburant, assistance }); const l2 = []; for (n = 0; n < 60 * 20 && !l2.includes('frontiere'); n++) { P.pas(0.05, k()); l2.push(...dits(P)); }
     check('… ou demi-tour : trois kilomètres à l’intérieur, le vol intact, et au bord suivant la question se repose', dd < -2900 && !fr && P.passages.length === passages && P.stat.reprises === reprises && l2.includes('frontiere'), Math.round(dd) + ' m');
   });
+  { /* la vallée d’Innsbruck, réservoirs pleins : volets rentrés aussitôt, le pilote automatique prenait de la vitesse avant d’avoir passé la crête, et la frôlait à 115 m */
+    const m = mission({ de: 'LOWI', vers: 'LSZH' }, 'comete'); m.navigation.depart.carburant = GG.sim.vol.AVIONS.comete.carburant.max; let bas = 1e9, t0 = 0, lisse = 0;
+    vole(m, { aero: 'LOWI' }, { duree: 240, assistance: 'realiste', glisse: 'jeu', mains: decolle, vu: (P, M, t) => { if (!P.pilote.etat.engage) return; if (!t0) t0 = t; if (t - t0 > 10) bas = Math.min(bas, P.a.hauteur); if (!lisse && P.a.volets < 0.02) lisse = t - t0; } });
+    check('Innsbruck, réservoirs pleins : le pilote automatique passe la crête d’abord, il accélère ensuite', bas > 250 && lisse > 0 && lisse < 150, 'au plus près du sol ' + Math.round(bas) + ' m, volets rentrés après ' + Math.round(lisse) + ' s');
+  }
   /* le vent, qui n’entre dans la vitesse sol qu’au premier pas, passait pour une accélération : le pilote automatique coupait les gaz, et l’avion perdait douze kilomètres à l’heure */
   [['comete', 2500, 135], ['zenith', 6000, 125], ['pelican', 1400, 75]].forEach(([avion, y, v]) => {
     const m = { libre: true, id: 'libre', nom: 'Vol libre', avion, heure: 11, meteo: Object.assign({}, BEAU, { vent: { de: 82, force: 7, rafales: 0 } }), depart: { piste: 'nice-04r', sens: '04R' }, incassable: false }, seul = P => Object.assign(k(), { gaz: P.c.gaz, gazTenus: true });

@@ -518,7 +518,7 @@ async function menu(browser) {
   check('quatre moteurs, en vol, au poste (' + zp + ' teintes)', s.avion === 'zenith' && s.systemes.moteurs.length === 4 && s.systemes.moteurs.every(q => q.marche) && s.camera === 'pilote' && zp > 60 && !s.auSol, { avion: s.avion, moteurs: s.systemes.moteurs, zp });
   check('aérofreins, train et volets sous le doigt', await p.locator('.sim-cmd [data-id="aerofreins"]').count() === 1 && await p.locator('.sim-cmd [data-id="train"]').count() === 1);
   /* « Recommencer » relance la caméra d’ouverture, qui ne tourne que derrière l’avion : au poste de pilotage rien ne la finissait, et le tableau restait caché tout le vol */
-  await tape('.sim-cmd [data-id="pause"]'); await p.waitForSelector('.av-pause'); await touche('.av-pause [data-a="recommencer"]'); await p.waitForSelector('.av-pause', { state: 'detached' });
+  await tape('.sim-cmd [data-id="pause"]'); await p.locator('.av-pause').waitFor(); await touche('.av-pause [data-a="recommencer"]'); await p.locator('.av-pause').waitFor({ state: 'detached' });      /* pas de waitForSelector : sa poignée garderait le panneau, et la partie avec lui */
   await p.waitForFunction(() => { const q = GG.sim.test.etat().temps; return q > 0.3 && q < 5; });
   await p.waitForFunction(() => { const q = GG.sim.test.etat().console; return !!(q && q.visible); }, null, { timeout: 45000 }).catch(() => 0);
   const poste = await p.evaluate(() => { const j = GG.sim.test.jeu(), q = GG.sim.test.etat(); return { vue: j.K.nom, ouverture: j.K.intro, tableau: !!(q.console && q.console.visible) }; });

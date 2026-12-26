@@ -902,11 +902,11 @@
         return;
       }
       surAxe(s, a.x, a.y - hRep, a.z, pos);
-      pisteA.plan = a.panne ? 7.5 : s.plan;                                 /* moteur coupé : la pente que tient un planeur un peu pressé */
+      pisteA.plan = a.panne ? F.crans ? 5.2 : 7.5 : s.plan;                 /* moteur coupé : la pente que tient un planeur un peu pressé. L’avion de ligne plane bien mieux : 3,2 degrés tout rentré, 7,6 tout sorti */
       var d = -pos.long, dv = d + s.vise, tg = Math.tan(pisteA.plan * RAD);
       pisteA.d = d; pisteA.cote = pos.cote; pisteA.haut = pos.haut;
       pisteA.aligne = d > -s.longueur && abs(ecart(s.cap - a.route)) < 55 && abs(pos.cote) < max(d, 0) * 0.35 + 70;
-      pisteA.finale = pisteA.aligne && d < F.approche * 1.25 && d > -s.longueur;
+      pisteA.finale = pisteA.aligne && d < F.approche * (a.panne && F.crans ? 2 : 1.25) && d > -s.longueur;          /* un avion de ligne sans moteur prépare son arrivée de bien plus loin */
       I.actif = EU ? recu(d, pos.cote, s) : d > -s.longueur && d < 22000 && abs(ecart(s.cap - a.cap)) < 100 && abs(pos.cote) < max(d, 0) * 0.8 + 200;
       I.loc = borne(-pos.cote / ((max(d, 0) + s.longueur * 0.8 + 200) * Math.tan(2.5 * RAD)), -1, 1);
       I.glisse = !EU || dv < 18500;                                         /* le plan de descente porte moins loin que l’alignement */
@@ -1220,7 +1220,11 @@
       if (F.crans && !figes && (!a.panne || ty === 'amerrir' || !finale && a.hauteur < 250) && !a.auSol && a.vi < 1.40 * a.vs && cran < fiche.crans.length - 1 && a.vi < VT.vfe * 0.985 && !(P.h - P.tVolets < 5 && P.h >= P.tVolets) && c.gaz < 0.9 && P.enVol > 10) { P.lentC = (P.lentC || 0) + dt; if (P.lentC > 1.2) { P.lentC = 0; cranVers(fiche.crans[cran + 1]); } } else P.lentC = 0;
       /* trop vite en approche, gaz réduits : le copilote sort les aérofreins le temps qu’il faut. Il les rentre dès qu’il n’y a plus de vitesse à perdre, virage compris : l’avion lourd, volets
          rentrés, s’enfonçait alors de six degrés même en tirant, et finissait dans la mer */
-      if (fiche.moteur.inverseur && P.piste && !a.auSol && !a.panne) { if (!P.aeroAuto && a.vi > max(vref * 1.42, 1.06 * vMini()) && c.gaz < 0.15 && q.d > 0 && q.d < 14000 && a.hauteur > 60 && q.aligne) { P.aeroAuto = true; dit('copilote', { txt: 'Le copilote sort les aérofreins' }); dit('aerofreins'); } else if (P.aeroAuto && (a.vi < max(vref * 1.28, 1.01 * vMini()) || c.gaz > 0.3 || a.hauteur < 25)) { P.aeroAuto = false; dit('aerofreins'); } } else P.aeroAuto = false;
+      if (F.crans && finale && a.panne && !a.auSol) {
+        /* sans moteur, encore trop haut tout sorti, ou trop vite pour sortir les volets : les aérofreins */
+        var pq = plane(q), sorti = c.volets > 0.95, ouvre = a.hauteur > 60 && (P.aeroAuto ? pq > (sorti ? 7.2 : 5) && (sorti || a.vi > VT.vfe * 0.93) : pq > (sorti ? 8 : 5.6) && (sorti || a.vi > VT.vfe * 0.985));
+        if (P.aeroAuto !== ouvre) { P.aeroAuto = ouvre; if (ouvre) dit('copilote', { txt: 'Le copilote sort les aérofreins' }); dit('aerofreins'); }
+      } else if (fiche.moteur.inverseur && P.piste && !a.auSol && !a.panne) { if (!P.aeroAuto && a.vi > max(vref * 1.42, 1.06 * vMini()) && c.gaz < 0.15 && q.d > 0 && q.d < 14000 && a.hauteur > 60 && q.aligne) { P.aeroAuto = true; dit('copilote', { txt: 'Le copilote sort les aérofreins' }); dit('aerofreins'); } else if (P.aeroAuto && (a.vi < max(vref * 1.28, 1.01 * vMini()) || c.gaz > 0.3 || a.hauteur < 25)) { P.aeroAuto = false; dit('aerofreins'); } } else P.aeroAuto = false;
       /* configuration : train et volets */
       if (!a.auSol && !a.flotte && !finale && ty !== 'arreter') {
         if (!figes && c.volets > 0.05 && a.vi > VT.vfe * 1.005) { cranVers(0); P.tVolets = P.h; return; }
@@ -1229,10 +1233,12 @@
       }
       if (P.tropLong && conseil('remise', refait ? 'Pleins gaz, on refait un tour' : 'Trop long' + ESP + ': pleins gaz, on refait un tour')) return;
       if (finale && !a.auSol) {
-        if (fiche.trainRentrant && !c.train && (!a.panne || q.d < 22 * a.vsol || q.haut > 0.13 * (q.d + q.s.vise)) && conseil('sors-train', 'Sortez le train')) { if (copilote(4) || q.d < F.approche * 0.4) trainVers(true); return; }
+        if (fiche.trainRentrant && !c.train && (!a.panne || q.d < 22 * a.vsol || q.haut > (F.crans ? 0.098 : 0.13) * (q.d + q.s.vise)) && conseil('sors-train', 'Sortez le train')) { if (copilote(4) || q.d < F.approche * 0.4) trainVers(true); return; }
         if (a.panne) {
           /* sans moteur, les volets servent de frein : juste assez pour finir au seuil, et on les rentre si l’on devient court */
           var pg = Math.atan2(q.haut, max(60, q.d + q.s.vise * 0.8)) * DEG, vp = q.d > 2600 ? 0 : pg > 8.4 ? n - 1 : pg > 7.1 ? min(1, n - 1) : pg < 6.6 && q.d > 250 ? 0 : cran;
+          /* l’avion de ligne : train sorti, chaque cran a sa pente, de 4,4 degrés à 7,6. On prend celui qui mène au seuil, un cran à la fois ; trop vite pour eux, ce sont les aérofreins qui travaillent */
+          if (F.crans) { pg = plane(q); vp = 4.3 + 3.3 * c.volets; vp = pg > vp + 0.4 && a.vi < VT.vfe * 0.985 ? min(cran + 1, n - 1) : pg < vp - 0.6 && q.d > 250 ? max(cran - 1, 0) : cran; }
           if (!figes && vp > cran && conseil('sors-volets', 'Trop haut' + ESP + ': sortez les volets')) { if (copilote(2.5)) cranVers(fiche.crans[cran + 1]); return; }
           if (!figes && vp < cran && conseil('rentre-volets', 'Trop court' + ESP + ': rentrez les volets')) { if (copilote(1.5)) cranVers(fiche.crans[cran - 1]); return; }
           if (a.hauteur < 14 && q.d < 260) conseil('arrondi', 'Laissez-la se poser toute seule'); else if (a.vi < VT.vplane * 0.9) conseil('plane', 'Poussez un peu' + ESP + ': gardez de la vitesse');
@@ -1313,6 +1319,8 @@
     function eteint() { for (var k = 0, l = SYS.etat.moteurs; k < l.length; k++) if (!l[k].marche) return true; return false; }
     P.moteursEteints = function () { return !!SYS && eteint(); };
 
+    /* moteurs morts : la pente, en degrés, qui mène l’avion au seuil, écart de côté compris */
+    function plane(q) { return Math.atan2(q.haut, max(60, hyp(q.d + q.s.vise * 0.8, q.cote))) * DEG; }
     /* la plus petite vitesse que l’aide laisse prendre, virage compris (loiAssistee, avion-vol.js) */
     function vMini() { var a = P.a, w = a.vs / sqrt(max(0.5, Math.cos(a.roulis * RAD))); return max(1.16 * w, min(1.3 * w, 0.965 * VT.vfe)); }
     /* le filet : gaz coupés trop tôt et trop bas en finale, le copilote remet ce qu’il faut pour atteindre la piste */
