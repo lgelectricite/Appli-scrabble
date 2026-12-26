@@ -218,10 +218,11 @@ function check(n, c, e) {
     const t = document.querySelector('#screen-mini.active > header, #screen-game.active #game-header'), q = t && t.getBoundingClientRect(), l = t ? [...t.querySelectorAll('button, strong, b, small, span')].map(x => x.getBoundingClientRect()).filter(r => r.height > 4 && r.width > 4) : [];
     return { deborde: document.scrollingElement.scrollHeight - innerHeight, entete: q ? Math.round(q.top) : null, texte: l.length ? Math.round(Math.min(...l.map(r => r.top))) : null };
   });
-  for (const jeu of ['p4', 'yams']) {
+  for (const jeu of ['p4', 'yams', 'huit', 'memory']) {
     await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.waitForSelector('#btn-mini-solo:visible'); await e.waitForTimeout(500);
     const a = await place(); check(jeu + ', le choix du jeu : la page ne défile pas pour rien', a.deborde <= 0, a);
     await e.click('#btn-mini-solo'); await e.waitForSelector('#btn-msolo-start:visible'); await e.click('#btn-msolo-start'); await e.waitForSelector('#screen-mini.active'); await e.waitForTimeout(700);
+    if (jeu === 'memory') { await e.click('#mini-area [data-a="go"]'); await e.waitForTimeout(700); }
     const b = await place(); check(jeu + ', la partie : l’en-tête commence en haut de l’écran, son texte juste sous l’heure, et rien ne défile', b.deborde <= 0 && b.entete === 0 && b.texte >= 59 && b.texte < 80, b);
   }
   await ctxE.close();

@@ -687,8 +687,8 @@
     var W = el.clientWidth || 380;
     var vh = root.innerHeight || 780;
     var haut = el.getBoundingClientRect ? el.getBoundingClientRect().top + (root.scrollY || 0) : 120;
-    // place réservée : barre du chrono (36 + 8), scores (32 + 8), bas d'écran (20) et une marge
-    var H = vh - haut - 36 - 8 - 40 - 20 - 10;
+    // place réservée : barre du chrono (36 + 8), scores (32 + 8), bas d'écran (20), une marge, et la barre du bas de l'iPhone
+    var H = vh - haut - 36 - 8 - 40 - 20 - 10 - (root.getComputedStyle && parseFloat(root.getComputedStyle(document.body).paddingBottom) || 0);
     var g = n > 30 ? 5 : 7;
     return calculDisposition(n, W - 4, Math.max(200, H), g);
   }
