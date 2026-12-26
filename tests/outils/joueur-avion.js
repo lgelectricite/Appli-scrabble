@@ -104,6 +104,9 @@
     var vues = [], vu = null, t = 0, tD = 0, tVu = 0, clic = 0, gazV = P.a.gaz, gazAvant = -1, frein = false, r = 0, q = 0, iq = 0, saut = P.saut, etape = -1;
     var bandeau = '', tB = 0, deja = {}, lu = { id: '', txt: '' }, tGeste = 0, tour = 0, routeT = null, large = 0, clef = '', bruitR = 0, bruitT = 0, force = 0, tenu = 0, encore = 0, tTxt = 0, remet = savoir > 0 || H() < 0.5, vCroise = P.a.auSol ? VT.croisiere * 0.78 : P.a.vi;
     j.humeur = { lit: lit, dyn: dyn };
+    /* « Le copilote remet des gaz » : à l’écran, la manette bouge toute seule. Le pouce la retrouve là où elle est */
+    var levier = null, E = P.evenements, pousse = E && E.push;
+    if (E) E.push = function (q) { if (q && q.t === 'manette') levier = q.gaz; return pousse.apply(E, arguments); };
 
     /* la colline devant : de combien de degrés faudrait-il monter pour passer 25 m au-dessus ? */
     function colline() {
@@ -222,6 +225,7 @@
       var x = lu.txt, bas = /nez vers le bas|franchement le nez|[Pp]oussez(?! les gaz)/.test(x) ? -0.6 : /Baissez|Redescendez|Cessez de monter|^Descendez(?! moins)/.test(x) ? -0.32 : 0;
       if (/Remettez les ailes à plat|[Aa]iles à plat/.test(x) && vu.h < 60) r = 0;
       if (/^Virez un peu à droite/.test(x)) r = 0.3; else if (/^Virez un peu à gauche/.test(x)) r = -0.3;
+      if (/pour monter/.test(x)) { q = Math.max(q, 0.42); tenu = 0; return; }
       if (/Relevez|Remontez|relevez le nez|Reprenez de la hauteur|Descendez moins vite/.test(x)) { tenu = Math.min(0.35, Math.max(tenu, vu.type === 'descendre' ? -1 : 0.35) + 0.2 * dt); q = vu.type === 'descendre' ? tenu : 0.35; return; }
       if (bas) { tenu = Math.max(-1, Math.min(tenu, bas) - 0.10 * dt); q = Math.min(q, tenu); return; }
       if (/laissez descendre/.test(x)) { if (tenu > -0.3) tenu = -0.5; tenu += (-0.4 - tenu) * dt / ((o.relache || 8 + 16 * savoir) * dyn); q = tenu; return; }          /* on lui dit que c’est bon : il relâche peu à peu, un téléphone penché vers l’avant fatigue */
@@ -291,6 +295,7 @@
     function j(dt) {
       var s, c;
       t += dt; clic -= dt; k.actions.length = 0;
+      if (levier !== null) { gazV = k.gaz = levier; gazAvant = -1; levier = null; }
       if (P.saut !== saut) { saut = P.saut; vues.length = 0; tVu = 0; vu = null; gazV = k.gaz = P.a.gaz; gazAvant = -1; r = q = iq = 0; tour = 0; routeT = null; large = 0; lu.id = lu.txt = bandeau = ''; frein = false; j.vAvant = P.a.vi; }
       if ((tVu -= dt) <= 0) { tVu = 0.05; vues.push(photo()); }
       while (vues.length > 1 && vues[1].t <= t - F.retard) vues.shift();

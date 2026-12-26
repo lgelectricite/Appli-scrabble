@@ -110,7 +110,7 @@
     { id: 'bercail', n: 2, nom: 'Retour au bercail', chapitre: 'ecole', avion: 'cigale', lieu: 'Baie de La Napoule', duree: 3, niveau: 2,
       heure: 11, meteo: { nom: 'Beau temps', nuages: 0.25, base: 1500, visibilite: 30000, vent: vent(340, 2.5, 0), pluie: 0, houle: 0.15 },
       depart: { x: -14600, y: 330, z: 17900, cap: 275, vitesse: 48, pente: 0, gaz: 0.5, train: true, volets: 0 }, carte: { x: -21300, z: 11300 },
-      brief: 'Se poser, c’est tout un art\u00a0: un cap, une pente, une vitesse. Descendez d’anneau en anneau vers la piste 35, par la mer, et relevez doucement le nez pour toucher.',
+      brief: 'Se poser, c’est tout un art\u00a0: un cap, une pente, une vitesse. Descendez d’anneau en anneau vers la piste 35, par la mer, et touchez le plus doucement possible.',
       etapes: [
         { type: 'anneaux', txt: 'Descendez d’anneau en anneau', radio: 'Cannes tour, piste 35 en service, vent du nord léger. Vous êtes numéro un.',
           liste: A([[-16000, 300, 17800, 280, 55], [-17300, 262, 17450, 291, 50], [-18826, 170, 16624, 332, 45], [-18995, 110, 15689, 350, 42], [-19137, 66, 14902, 350, 38]]) },
@@ -230,7 +230,7 @@
         { type: 'anneaux', txt: 'Contournez la crête par l’ouest', radio: 'Cipières, terrain libre. La manche à air est molle, bonne nouvelle.',
           liste: A([[-23500, 1330, -13600, 268, 60], [-25300, 1325, -13500, 266, 60], [-27100, 1310, -13350, 262, 60], [-28700, 1290, -13050, 247, 60],
             [-29750, 1245, -12400, 180, 60], [-29156, 1195, -11481, 62, 50], [-28495, 1152, -11678, 73, 40]]) },
-        { type: 'atterrir', pistes: ['cipieres-07'], sens: '07', txt: 'Posez-vous vers le haut de la pente', radio: 'L’herbe est sèche. Arrondissez davantage que d’habitude\u00a0: la pente vient à vous.', passage: true },
+        { type: 'atterrir', pistes: ['cipieres-07'], sens: '07', txt: 'Posez-vous vers le haut de la pente', radio: 'L’herbe est sèche. Méfiez-vous de la pente\u00a0: elle vient à vous plus vite qu’une piste plate.', passage: true },
         { type: 'arreter', txt: 'Arrêtez-vous sur la piste', radio: 'Bravo\u00a0! Le café est prêt, et la vue est gratuite.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Se poser dans les 200 premiers mètres', test: { type: 'zone', valeur: 200 } },
         { txt: 'Toucher à moins de 2,2 m/s', test: { type: 'touche', valeur: 2.2 } }] },

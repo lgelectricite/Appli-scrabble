@@ -957,7 +957,7 @@
       if (!x && B.relief && B.gRel < 0.02 && C.vz < -1 && !Rg.on && !Ap) x = 'sol';          /* un taux de descente choisi trop près du sol */
       if (x !== etat.limite) {
         if (x === 'sol') message('Trop bas\u00a0: l’avion garde 130 m au-dessus du sol');
-        else if (x === 'gaz') message('Gaz trop faibles\u00a0: poussez-les, ou touchez VITESSE');
+        else if (x === 'gaz') message('Gaz trop faibles\u00a0: poussez la manette, ou VITESSE');
         else if (x === 'bride') message('Vitesse limite\u00a0: le pilote réduit les gaz');
         else if (x === 'puissance') message('Moteurs à fond\u00a0: il ne peut pas monter plus vite');
         else if (x === 'vitesse') message('Moteurs à fond\u00a0: la montée passe avant la vitesse');

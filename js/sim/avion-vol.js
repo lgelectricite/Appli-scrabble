@@ -1080,7 +1080,7 @@
       marge = 1.04 + (marge - 1.04) * reste * reste;
     }
     /* avion très lourd, volets rentrés : le plancher reste juste sous la vitesse limite des volets, sinon on ne pourrait plus jamais les sortir */
-    if (P.crans.length > 1) marge = min(marge, max(1.16, 0.985 * P.vitesses.vfe / S.vs));
+    if (P.crans.length > 1) marge = min(marge, max(1.16, 0.965 * P.vitesses.vfe / (S.vs * (A.automanette ? sqrt(charge) : 1))));          /* avion de ligne : en virage aussi */
     if (I.montee || solide) marge = min(marge, 1.16);
     var vPlancher = vsV * marge * sqrt(charge), vPlafond = 0.97 * vitesseLimite(P, S.sig) / sig;
     var gHaut = I.gpot + (V - vPlancher) / (G * (prepare && haut < A.arrondi * 2 ? 0.9 : 2.2)), gBas = I.gpot - (vPlafond - V) / (G * 2.5);

@@ -255,8 +255,16 @@ async function menu(browser) {
   check('l’image n’est pas vide (' + n + ' teintes)', n > 60, n);
   check('commandes en place : manche, gaz, pause', await p.locator('.sim-manche').count() === 1 && await p.locator('.sim-gaz').count() === 1 && await p.locator('.sim-cmd [data-id="pause"]').count() === 1);
   /* le pilote automatique ne corrige qu’une fois par pas : une image d’un dixième, prise d’un bloc, lui faisait casser le train du Zénith */
-  const pasDe = await p.evaluate(() => { const j = GG.sim.test.jeu(), v = j.P.pas; return [1 / 60, 1 / 30, 0.1].map(dt => { const l = []; j.P.pas = (d, k) => { l.push(d); return v.call(j.P, d, k); }; j.pas(dt, j.cmd.lire(dt)); j.P.pas = v; return l; }); });
-  check('une image lente se coupe en petits pas, une image normale reste entière', pasDe.map(l => l.length).join() === '1,2,5' && pasDe.every((l, i) => l.every(d => d < 0.0203) && Math.abs(l.reduce((a, b) => a + b, 0) - [1 / 60, 1 / 30, 0.1][i]) < 1e-9), pasDe.map(l => l.length + ' × ' + l[0].toFixed(4)).join(' ; '));
+  const pasDe = await p.evaluate(() => {
+    const j = GG.sim.test.jeu(), v = j.P.pas, f = j.P.phase;
+    const compte = (dt, phase) => { const l = []; j.P.pas = (d, k) => { l.push(d); return phase ? j.P : v.call(j.P, d, k); }; if (phase) j.P.phase = phase; j.pas(dt, j.cmd.lire(dt)); j.P.pas = v; j.P.phase = f; return l; };
+    return [compte(1 / 60), compte(1 / 30), compte(0.1), compte(1 / 30, 'fini'), compte(0.1, 'fini')];
+  });
+  check('une image lente se coupe en petits pas, une image normale reste entière', pasDe.map(l => l.length).join() === '1,2,5,2,5' && pasDe.every(l => l.every(d => d < 0.0203)), pasDe.map(l => l.length + ' × ' + l[0].toFixed(4)).join(' ; '));
+  check('… et tout le temps de l’image passe, même quand le vol est fini', pasDe.every((l, i) => Math.abs(l.reduce((a, b) => a + b, 0) - [1 / 60, 1 / 30, 0.1, 1 / 30, 0.1][i]) < 1e-9), pasDe.map(l => l.reduce((a, b) => a + b, 0).toFixed(4)).join(' ; '));
+  /* derrière la fiche de fin, l’avion roule encore : le film, lui, s’arrête, sinon il oublie peu à peu le début du vol */
+  const film = await p.evaluate(() => { const j = GG.sim.test.jeu(), F = j.film, note = F.noter, v = j.P.pas, avant = j.etat.panneau; let n = 0; F.noter = () => { n++; }; j.P.pas = () => j.P; const r = [null, { fermer() {} }].map(carte => { j.etat.panneau = carte; n = 0; j.pas(0.1, j.cmd.lire(0.1)); return n; }); F.noter = note; j.P.pas = v; j.etat.panneau = avant; return r; });
+  check('… et le film du vol s’arrête dès qu’une carte s’ouvre', film.join() === '5,0', film.join(' puis ') + ' images notées');
 
   const gaz = await milieu('.sim-gaz'), manche = await milieu('.sim-manche'), main = await milieu('.sim-gaz-main');
   await doigts('touchStart', [main]);

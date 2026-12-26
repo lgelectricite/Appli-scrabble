@@ -449,6 +449,16 @@ if (!ids.length) {
     for (; t < 40 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, rien); vide(P); }
     check('arrêté dans l’herbe, à côté de la piste : le vol se termine et le dit, au lieu d’attendre sans fin', P.phase === 'fini' && P.issue === 'perdu' && /à côté de la piste/.test(P.cause), P.phase + ', ' + P.cause + ' à ' + t.toFixed(0) + ' s');
 
+    /* il remet les gaz pour repartir : la consigne tenait une seconde, puis « Maintenez les freins » dès que l’avion roulait */
+    P = jusque('bercail', 'atterrir'); const lus = []; let envol = 0;
+    mets(P, x, ph.hauteur(x, z) + 1.6, z, s.cap, 0);
+    for (t = 0; t < 60 && P.phase === 'vol' && !envol; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 ? 1 : 0, tangage: P.conseil && /Tirez/.test(P.conseil.txt) ? 0.5 : 0 })); vide(P); const c = P.conseil ? P.conseil.txt : ''; if (t > 1 && c && lus[lus.length - 1] !== c && P.a.auSol) lus.push(c); if (!P.a.auSol && P.a.hauteur > 5) envol = t; }
+    check('… et s’il remet les gaz, une seule consigne jusqu’à l’envol : pleins gaz, puis tirer', envol > 0 && lus.length === 2 && /pleins gaz, on redécolle/.test(lus[0]) && /^Tirez doucement/.test(lus[1]), lus.join(' / ') + (envol ? ' ; envolé à ' + envol.toFixed(0) + ' s' : ' ; jamais envolé, ' + P.cause));
+    P = jusque('nuit', 'atterrir'); s = P.piste.s; const xl = s.x + s.ux * 900 - s.uz * 95, zl = s.z + s.uz * 900 + s.ux * 95; let ordre = '';
+    mets(P, xl, ph.hauteur(xl, zl) + 4, zl, s.cap, 0);
+    for (t = 0; t < 40 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 ? 1 : 0 })); vide(P); if (P.conseil && /redécolle/.test(P.conseil.txt)) ordre = P.conseil.txt; }
+    check('… un avion de ligne, lui, ne repart pas de l’herbe : on ne le lui demande pas, et le vol se termine', P.phase === 'fini' && /à côté de la piste/.test(P.cause) && !ordre && t < 15, P.phase + ', ' + P.cause + ' à ' + t.toFixed(0) + ' s' + (ordre ? ', « ' + ordre + ' »' : ''));
+
     P = jusque('bercail', 'atterrir'); s = P.piste.s; let dit = '';
     mets(P, s.x + s.ux * 150, s.y + 90, s.z + s.uz * 150, s.cap, 42);
     for (t = 0; t < 6 && !dit; t += 1 / 60) { P.pas(1 / 60, Object.assign(rien, { gaz: 0.3 })); vide(P); if (P.conseil && P.conseil.id === 'remise') dit = P.conseil.txt; }
@@ -542,6 +552,10 @@ if (!ids.length) {
     /* la montre du bord compte les secondes entières ; la fiche arrondissait, et l’on lisait « moins de 4 min 15 : 4 min 15 » avec son étoile */
     { const P = partie(mission('medecin'), 'assiste'); P.phase = 'fini'; P.issue = 'gagne'; const lu = [254.9, 255.4].map(t => { P.tempsFinal = t; const v = P.objectif({ type: 'temps', valeur: 255 }); return J._montre(t) + ' ' + v.valeur + ' ' + v.ok; }).join(' ; '); check('la fiche de fin et la montre du bord disent le même temps', lu === '4:14 4\u00a0min\u00a014 true ; 4:15 4\u00a0min\u00a015 false', lu); }
     { const P = partie(mission('feu'), 'assiste'); P.cause = 'Posé sur le ventre, train rentré'; const un = J._consolation(P), R = partie(mission('nuit'), 'assiste'); R.cause = P.cause; const deux = J._consolation(R); check('échoué sur la rive en écopant : on parle de hauteur, pas du train ; devant une piste, du train', /ne se pose que sur l’eau/.test(un) && /Sortez le train/.test(deux), un); }
+    /* sans phrase prévue pour cette faute-là, la mission répondait par son conseil général : le train venait de casser, on parlait du vent ou du brouillard */
+    { const ratees = [], C = UR.conseilEchec, ligne = TOUTES.filter(m => m.conseils && m.avion !== 'pelican' && m.etapes.some(e => e.type === 'atterrir'));
+      ligne.forEach(m => ['Atterrissage trop dur : le train a cédé', 'Posé sur le ventre, train rentré'].forEach(cause => { const P = partie(m, 'assiste'); P.cause = cause; const x = J._consolation(P); if (x === m.conseils.defaut && C(m, cause, P) === x) ratees.push(m.id + ' : ' + x); }));
+      check('train cassé ou oublié : jamais le conseil général de la mission, qui parle d’autre chose', ligne.length > 8 && !ratees.length, ligne.length + ' missions' + (ratees.length ? ' ; ' + ratees.slice(0, 3).join(' | ') : '')); }
     check('jamais de « Mission 0 » pour une urgence', J._numero({ n: 0, tirage: true }) === 'Urgence surprise' && J._numero({ n: 0, jour: '2026-12-23', tirage: true }) === 'Urgence du jour' && J._numero({ n: 0 }) === 'Urgence surprise' && J._numero({ n: 12 }) === 'Mission 12');
     /* en inclinant, il n’y a pas de manche : chaque consigne du bord se dit avec le téléphone. Une poignée, une manette, elles, se tirent et se poussent */
     const restent = [], ordre = /\b(tirez|poussez|relâchez|lâchez)\b(?! (d’abord )?(la manette|le réchauffage|la sortie|la poignée|les gaz|rien))|\bmanche (à (droite|gauche|fond)|de ce côté)|sur le manche/i;
@@ -550,13 +564,28 @@ if (!ids.length) {
       let s = fs.readFileSync(path.join(ROOT, f), 'utf8'); const a = s.indexOf('function motsTel'); if (a > 0) s = s.slice(0, a) + s.slice(s.indexOf('function creerHud'));
       for (const q of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) {
         const t = q[1].replace(/\\u00a0/g, '\u00a0').replace(/\\u202f/g, '\u202f'); if (!/ /.test(t) || /[<>{}=]/.test(t) && !/\{[lLiI][el]\}/.test(t)) continue;
-        n++; if (ordre.test(t)) droits++; [false, true].forEach(inv => { const d = J._motsTel(inv)(t); if (ordre.test(d) || /téléphone vers (vous|l’avant) d’abord l/i.test(d)) restent.push(d); });
+        n++; if (ordre.test(t)) droits++; [false, true].forEach(inv => { const d = J._motsTel(inv)(t); if (ordre.test(d) || /téléphone vers (vous|l’avant)( d’abord l|-)/i.test(d)) restent.push(d); });
       }
     });
     check('en inclinant, plus aucun « tirez », « poussez » ou « manche à fond » dans les consignes', n > 900 && droits > 20 && !restent.length, n + ' phrases, ' + droits + ' traduites' + (restent.length ? ' ; restent : ' + restent.slice(0, 4).join(' | ') : ''));
     const faux = []; let poignees = 0;
     for (const q of fs.readFileSync(path.join(ROOT, 'js/sim/avion-systemes.js'), 'utf8').matchAll(/'((?:[^'\\\n]|\\.)*)'/g)) { const p = q[1]; if (!/\b(tirez|poussez)\b.*(poignée|manette|sortie de secours|réchauffage|robinet|levier)/i.test(p)) continue; poignees++; const d = J._motsTel(false)(p); if (/téléphone/i.test(d)) faux.push(d); }
     check('… mais une poignée se tire toujours à la main', poignees > 2 && !faux.length, poignees + ' consignes' + (faux.length ? ' ; ' + faux.join(' | ') : ''));
+  }
+
+  console.log('--- Avion de ligne : gaz réduits pour l’approche, puis oubliés ---');
+  {
+    /* vingt secondes de virage à douze pour cent de gaz, sous le plan de descente : l’aide baissait le nez pour garder sa vitesse, les volets ne pouvaient pas sortir, et l’avion finissait dans la mer */
+    const loin = { id: 'loin', n: 0, avion: 'comete', nom: 'Approche', heure: 12, meteo: { vent: { de: 60, force: 0, rafales: 0 }, nuages: 0, base: 3000, visibilite: 50000 }, etapes: [{ type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Posez-la' }], objectifs: [], conseils: {} };
+    [['comete', 14000, 118], ['zenith', 60000, 120]].forEach(([avion, carburant, vitesse]) => [[0.5, 0], [-0.5, 0.2], [0.5, 0.45], [0, 0]].forEach(([roulis, tangage]) => {
+      const P = partie(Object.assign({}, loin, { avion, depart: { x: 5600, y: 320, z: 9000, cap: 90, vitesse, pente: 0, gaz: 0.12, volets: 0, train: false } }), 'assiste'), a = P.a; a.carburant = carburant; P.enVol = 20; let t = 0, bas = 1e9, sortis = 0;
+      for (; t < 120 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: Math.abs(a.roulis) > 34 ? 0 : roulis, tangage, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); bas = Math.min(bas, a.hauteur); if (!sortis && P.c.volets > 0.05) sortis = t; }
+      check(avion + ', deux minutes gaz oubliés, ' + (roulis ? 'en virage' : 'tout droit') + (tangage ? ', en tirant' : '') + ' : il tient sa hauteur, et le copilote peut sortir les volets', P.phase === 'vol' && bas > 270 && sortis > 0, 'au plus bas ' + bas.toFixed(0) + ' m, volets à ' + sortis.toFixed(0) + ' s' + (P.cause ? ', ' + P.cause : ''));
+    }));
+    /* au-dessus du plan, le copilote ne touche à rien : c’est là qu’il faut ralentir et descendre */
+    const P = partie(Object.assign({}, loin, { depart: { x: -9000, y: 900, z: 9000, cap: 45, vitesse: 110, pente: -3, gaz: 0.12, volets: 0, train: false } }), 'assiste'); let filet = 0, haut = 0; P.enVol = 20;
+    for (let t = 0; t < 15 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: 0, tangage: 0, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); if (P.ils.pente < 0) { haut = 1; filet = Math.max(filet, P.filet); } }
+    check('… et trop haut, il laisse les gaz réduits', !haut || filet < 0.01, 'gaz ajoutés ' + filet.toFixed(2));
   }
 
   console.log('--- Une colline devant ---');
