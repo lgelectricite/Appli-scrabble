@@ -94,7 +94,7 @@ function check(n, c, e) {
   const motValide = () => p.evaluate(() => {
     const first = document.querySelector('.mot-row.mot-cur .mot-cell').textContent;
     const L = document.querySelectorAll('.mot-row.mot-cur .mot-cell').length;
-    return GG.MOTS_MYSTERE[L].filter(w => w[0] === first)[3];
+    const l = GG.MOTS_MYSTERE[L].filter(w => w[0] === first); return l[3] || l[0]; // K, W, Y : moins de quatre mots
   });
   const premier = await motValide();
   for (const L of premier) await p.locator('.mot-key[data-k="' + L + '"]').click();
