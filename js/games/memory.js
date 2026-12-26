@@ -675,8 +675,8 @@
     for (var cols = 3; cols <= 8; cols++) {
       var rows = Math.ceil(n / cols);
       var s = Math.floor(Math.min((W - (cols - 1) * g) / cols, (H - (rows - 1) * g) / rows));
-      // une grille aux rangées complètes est plus belle : on la préfère à taille presque égale
-      var n2 = s * (n % cols === 0 ? 1 : 0.94);
+      // une grille aux rangées complètes est plus belle : on la préfère, quitte à des cartes un peu plus petites (jamais une carte seule en bas)
+      var n2 = s * (n % cols === 0 ? 1 : 0.88);
       if (n2 > note) { note = n2; best = { cols: cols, s: s }; }
     }
     best.s = Math.min(best.s, 110);

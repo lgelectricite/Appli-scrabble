@@ -2351,7 +2351,7 @@
       couvrait = H.couvre; classe('coh', E.conseil, 'haut', haut); classe('coc', racine, 'conseille', !!(dConseil && H.couvre));
       if (!dConseil) { cleC = ''; classe('cot', E.conseil, 'tait', false); return; }
       var L = ecran.l, serre = L < 740, dedans = K.nom === 'pilote', lampe = ecran.el.classList.contains('voyant'), voix = cache.parle && (haut || dedans);
-      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '') + (H.couvre && cache.ils);
+      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '') + (H.couvre && (cache.ils || P.ils.montre));
       if (k === cleC) return;
       cleC = k; classe('ded', racine, 'dedans', dedans);      /* on va mesurer : la page doit déjà être celle de cette vue */
       /*
@@ -2383,7 +2383,7 @@
       if (haut) S.setProperty('--ch', Math.round(Y + 8 - E.bas.offsetTop - E.conseil.offsetTop) + 'px');
       bande = { x: L / 2 + (parseFloat(S.left) || 0), l: E.conseil.offsetWidth / 2, y: haut ? Y + 8 : E.bas.offsetTop + E.conseil.offsetTop, h: E.conseil.offsetHeight };
       /* une longue radio passe d’abord, quand il n’y a de place que pour l’un des deux : au poste, ou dehors au-dessus du bandeau de panne, ou tableau ouvert au-dessus de l’axe de l’ILS (posé 53 px au-dessus du tableau) */
-      classe('cot', E.conseil, 'tait', voix && (H.couvre ? cache.ils && Y + 8 + E.conseil.offsetHeight > ecran.h - H.couvre - 65 : dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
+      classe('cot', E.conseil, 'tait', voix && (H.couvre ? (cache.ils || P.ils.montre) && Y + 8 + E.conseil.offsetHeight > ecran.h - H.couvre - 65 : dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
     }
     H.texteImage = function (dt) {
       tT += dt; if (tT > 0.1) { tT = 0; H.textes(); }

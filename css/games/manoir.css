@@ -145,7 +145,7 @@ body.theme-manoir .waiting { color: var(--mn-txt-3); }
   animation: mn-entre .5s calc(var(--i) * 90ms + .9s) both;
 }
 .mn-cast-one strong { display: block; font-size: 15.5px; color: var(--mn-txt); }
-.mn-cast-one span { display: block; font-size: 13.5px; color: var(--mn-txt-2); line-height: 1.35; }
+.mn-cast-one span:not(.mn-portrait) { display: block; font-size: 13.5px; color: var(--mn-txt-2); line-height: 1.35; }
 @keyframes mn-entre { from { opacity: 0; transform: translateY(10px); } }
 
 /* ---------- difficulté ---------- */
