@@ -2,7 +2,8 @@
  * « Crampons » dans le vrai Safari : node tests/safari/crampons.js mac|iphone
  * Quatre missions prises dans le menu et conduites en temps réel par le conducteur simulé (tests/outils/pilote-quad.js) : les trois terrains, la nuit, l’eau, les trois qualités,
  * avec et sans la haute finesse. On regarde ce qu’aucun autre essai ne voit : les programmes de la carte graphique traduits et compilés par Apple, l’image qu’ils donnent
- * (relue dans la carte graphique), la cadence, la mémoire des processus, une page qui tombe, et ce qui reste une fois revenu au menu.
+ * (relue dans la carte graphique), la peinture des machines face à leurs fichiers, un vrai doigt sur la pédale, la cadence, la mémoire des processus, une page qui tombe,
+ * et ce qui reste une fois revenu au menu ; la première mission se rejoue trois fois de suite sans recharger la page.
  *   GG_PARTIES   des noms de PARTIES, séparés par une espace (défaut : toutes)         GG_SECONDES   conduite par mission (défaut : 30)
  * La cadence est écrite, jamais jugée : c’est celle d’une machine virtuelle, pas d’un téléphone.
  */
@@ -27,18 +28,21 @@ const TOUCHE = sel => {
   e.dispatchEvent(new PointerEvent('pointerdown', o)); e.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, o, { buttons: 0 }))); e.dispatchEvent(new MouseEvent('click', o)); return true;
 };
 /* les Mac virtuels de GitHub n’accélèrent pas les toiles : rien ne s’y relit, et une image décodée arrive vide à la carte graphique. Une toile « de lecture » vit dans la mémoire du
-   processeur, et là tout marche ; on y fait passer les images. Une machine qui sait dessiner (un vrai Mac, un téléphone) garde les siennes. */
+   processeur, et là tout se relit ; les images y passent, et partent en simples octets. Une machine qui sait dessiner (un vrai Mac, un téléphone) garde les siennes. */
 const TOILES = () => {
   const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 'de lecture';
   const t = document.createElement('canvas'); t.width = t.height = 8; const x = t.getContext('2d'); x.fillRect(0, 0, 8, 8); try { if (x.getImageData(1, 1, 1, 1).data[3] === 255) return 'ordinaires'; } catch (e) { /* une machine virtuelle */ }
   HTMLCanvasElement.prototype.getContext = function (n, o) { return n === '2d' ? G.call(this, n, Object.assign({}, o, { willReadFrequently: true })) : G.apply(this, arguments); }; HTMLCanvasElement.prototype.getContext.doux = true;
-  const R = WebGL2RenderingContext.prototype;
-  ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D'].forEach(k => {
-    const f = R[k]; R[k] = function () {
-      const a = [].slice.call(arguments), n = a.length - 1, q = a[n]; if (!(q instanceof ImageBitmap)) return f.apply(this, a);
-      const c = document.createElement('canvas'), haut = this.getParameter(this.UNPACK_FLIP_Y_WEBGL), alpha = this.getParameter(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL); c.width = q.width; c.height = q.height; if (q.width) c.getContext('2d').drawImage(q, 0, 0); a[n] = c;
-      if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, false); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      try { return f.apply(this, a); } finally { if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, true); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); c.width = c.height = 0; }
+  const R = WebGL2RenderingContext.prototype, TAILLE = { texImage2D: [3, 4], texSubImage2D: [4, 5], texImage3D: [3, 4], texSubImage3D: [5, 6] }, CANAUX = { 6403: 1, 33319: 2, 6407: 3, 6408: 4 };
+  Object.keys(TAILLE).forEach(k => {
+    const f = R[k], T = TAILLE[k]; R[k] = function () {
+      const a = [].slice.call(arguments), n = a.length - 1, q = a[n], bitmap = q instanceof ImageBitmap, m = CANAUX[a[n - 2]]; if (!q || !(bitmap || q instanceof HTMLCanvasElement) || a[n - 1] !== this.UNSIGNED_BYTE || !m) return f.apply(this, a);
+      const court = n < 7, l = court ? q.width : a[T[0]], h = court ? q.height : a[T[1]]; let c = q; if (!l || !h) return f.apply(this, a);
+      if (bitmap) { c = document.createElement('canvas'); c.width = l; c.height = h; c.getContext('2d').drawImage(q, 0, 0); }
+      const d = c.getContext('2d').getImageData(0, 0, l, h).data; let o = new Uint8Array(d.buffer); if (m < 4) { o = new Uint8Array(l * h * m); for (let i = 0; i < l * h; i++) for (let j = 0; j < m; j++) o[i * m + j] = d[i * 4 + j]; } if (bitmap) c.width = c.height = 0;
+      a[n] = o; if (court) a.splice(T[0], 0, ...(k === 'texImage2D' ? [l, h, 0] : [l, h]));
+      const S = [this.UNPACK_FLIP_Y_WEBGL, this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, this.UNPACK_ALIGNMENT], avant = S.map(s => this.getParameter(s)); if (bitmap) { this.pixelStorei(S[0], false); this.pixelStorei(S[1], false); } this.pixelStorei(S[2], 1);
+      try { return f.apply(this, a); } finally { S.forEach((s, i) => this.pixelStorei(s, avant[i])); }
     };
   });
   const B = window.createImageBitmap;                                                              // un fichier passe tel quel ; réduire ou couper se fait sur une toile, qui remplace l’image
@@ -76,6 +80,21 @@ const VUE = () => {
   x.putImageData(d, 0, 0); return { l, h, teintes: teintes.size, ton: s.map(v => Math.round(v / l / h)).join('.'), fautes: g.getError(), image: t.toDataURL('image/jpeg', 0.86).split(',')[1] };
 };
 
+/* la peinture de chaque machine et de chaque pilote, relue dans la carte graphique, face au fichier lu par le processeur : l’écart moyen des trois couleurs, sur 255 */
+const PEINTURES = async () => {
+  const r = GG.sim.test.jeu().e.renderer, l = [], cote = 64, cible = new THREE.WebGLRenderTarget(cote, cote, { depthBuffer: false }), geo = new THREE.BufferGeometry(), lu = new Uint8Array(cote * cote * 4), avant = r.getRenderTarget(), efface = r.autoClear;
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position, 1.0 ); }',
+    fragmentShader: 'precision highp float; uniform highp sampler2D t; out vec4 c; void main() { vec3 q = textureLod( t, gl_FragCoord.xy / 64.0, 3.0 ).rgb; c = vec4( mix( q * 12.92, 1.055 * pow( max( q, 1e-5 ), vec3( 0.41666 ) ) - 0.055, step( 0.0031308, q ) ), 1.0 ); }' }), m = new THREE.Mesh(geo, mat); m.frustumCulled = false;
+  for (const V of GG.sim.quadModeles.interne.reserves) for (const k in V.table) {
+    const R = V.table[k]; if (!R.u.coul.value) continue; mat.uniforms.t.value = R.u.coul.value; r.autoClear = true; r.setRenderTarget(cible); r.render(m, new THREE.Camera()); r.readRenderTargetPixels(cible, 0, 0, cote, cote, lu); r.setRenderTarget(avant); r.autoClear = efface;
+    const i = await createImageBitmap(await (await fetch('data/quad/vehicules/' + R.nom + '-couleur.webp')).blob()), c = document.createElement('canvas'); c.width = c.height = cote; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, cote, cote); const d = x.getImageData(0, 0, cote, cote).data;
+    const e = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0]; for (let q = 0; q < d.length; q += 4) for (let j = 0; j < 3; j++) { e[j] += Math.abs(d[q + j] - lu[q + j]); a[j] += d[q + j]; b[j] += lu[q + j]; }
+    const n = v => v.map(q => Math.round(q / cote / cote)); l.push({ nom: k, fine: !!R.fin, serree: !!R.couches, ecart: Math.max(...n(e)), fichier: n(a).join('.'), carte: n(b).join('.') });
+  }
+  cible.dispose(); geo.dispose(); mat.dispose(); return l;
+};
+
 /* ------------------------------------------------------------------ le joueur */
 const clique = async (sel, delai) => { await W.attends(s => !!document.querySelector(s), delai || 60000, sel); await P.attends(900); return W.ev(TOUCHE, sel); };        // un écran qui vient d’arriver refuse un appui trop prompt
 const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') throw new Error('LA PAGE A ÉTÉ RECHARGÉE'); };
@@ -97,9 +116,12 @@ async function menu(p) {
 /* du menu à la piste, en acceptant le téléchargement */
 async function part(p) {
   const libre = s => W.ev(s => !!document.querySelector(s), s), chapitre = await W.ev(id => GG.byId.quad.MISSIONS.find(m => m.id === id).chapitre, p.mission);
-  await clique('[data-a="onglet"][data-v="missions"]'); await P.attends(500);
-  if (!await libre('[data-a="fiche"][data-v="' + p.mission + '"]')) await clique('[data-a="chapitre"][data-v="' + chapitre + '"]');
-  await clique('[data-a="fiche"][data-v="' + p.mission + '"]'); await clique('.o-fiche .qd-go'); const a = Date.now();
+  if (!await libre('.o-fiche .qd-go')) {      // d’une mission que l’on quitte, le menu rouvre la fiche
+    await clique('[data-a="onglet"][data-v="missions"]'); await P.attends(500);
+    if (!await libre('[data-a="fiche"][data-v="' + p.mission + '"]')) await clique('[data-a="chapitre"][data-v="' + chapitre + '"]');
+    await clique('[data-a="fiche"][data-v="' + p.mission + '"]');
+  }
+  await clique('.o-fiche .qd-go'); const a = Date.now();
   await W.attends(() => !!document.querySelector('.o-prep [data-a="telecharger"]:enabled, .o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 120000);
   if (await libre('.o-prep [data-a="telecharger"]:enabled')) { await clique('.o-prep [data-a="telecharger"]'); await W.attends(() => !!document.querySelector('.o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 240000); }
   p.telecharge = Date.now() - a; if (await libre('.o-prep [data-a="partir-pret"]:enabled')) await clique('.o-prep [data-a="partir-pret"]'); const b = Date.now();
@@ -110,18 +132,37 @@ async function photo(p, nom) {
   const d = await W.ev(VUE), f = path.join(C, p.nom + '-' + nom + '.jpg'); fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(f, Buffer.from(d.image, 'base64'));
   check(nom + ' : une vraie image (' + d.l + ' × ' + d.h + ', ' + d.teintes + ' teintes, ton moyen ' + d.ton + '), sans faute de la carte graphique', d.teintes > 100 && !d.fautes, { teintes: d.teintes, fautes: d.fautes });
 }
+async function quitte() {
+  await clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.qj-pause'), 20000); await P.attends(900);
+  await W.ev(() => { const b = [...document.querySelectorAll('.qj-pause button')].find(b => /Quitter/.test(b.textContent)); b.id = 'essai-quitter'; return 1; }); await clique('#essai-quitter');
+  await W.attends(() => !document.getElementById('sim-plein') && !!document.querySelector('.qd .qd-go'), 40000); await P.attends(4000); await debout(); await W.ev(() => { window.__pilote = null; return 1; });
+}
 /* en temps réel, le conducteur simulé au guidon */
 async function roule(p, s, quoi) {
   await W.ev(() => { const j = GG.sim.test.jeu(); if (!window.__pilote) { window.__pilote = new PiloteQuad(j.M, j.S, j.moi.v); GG.sim.test.commander(dt => window.__pilote.agir(dt)); } j.mesurer = true; window.__pas.length = 0; return 1; });
   const a = Date.now(); while (Date.now() - a < s * 1000) { await P.attends(2000); await debout(); }
   const r = await W.ev(RELEVE), n = (Date.now() - a) / 1000; if (!r) throw new Error('la partie s’est arrêtée'); console.log('    ' + sec() + ', ' + quoi + ' : ' + (r.images / n).toFixed(0) + ' images/s, ' + JSON.stringify(r)); return r;
 }
+/* un vrai doigt, posé au milieu de la pédale puis tout en haut : où la page le reçoit, ce que la machine en fait, et la pédale qui remonte quand il se lève */
+async function pouce() {
+  const l = []; for (const k of [0.5, 0.06]) {
+    const r = await W.ev(k => {
+      const r = document.querySelector('.sim-pedale.gaz').getBoundingClientRect(), p = window.__pouce = { gaz: 0, fin: 1, recu: [] }; if (!window.__pose) { window.__pose = 1; addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true); }
+      GG.sim.test.commander((dt, j) => { if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; return { direction: 0, gaz: 0, freins: 0 }; }); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
+    }, k);
+    await W.doigt(r[0], r[1], 700); await P.attends(500); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
+  }
+  await W.ev(() => { GG.sim.test.commander(null); return 1; });
+  check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien quand il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l);
+}
 async function joue(p) {
   console.log('--- ' + p.mission + ', qualité ' + p.qualite + (p.fine ? ', haute finesse' : '') + ' ---');
   await menu(p); if (p === PARTIES[0]) { await W.image(path.join(C, 'menu.png')); mem('menu'); }
   await part(p); console.log('    ' + sec() + ', toiles ' + p.toiles + ', téléchargement ' + (p.telecharge / 1000).toFixed(1) + ' s, ouverture ' + (p.ouvre / 1000).toFixed(1) + ' s');
   await W.evp(() => new Promise((ok, non) => { if (window.PiloteQuad) return ok(1); const s = document.createElement('script'); s.src = 'tests/outils/pilote-quad.js'; s.onload = () => ok(1); s.onerror = () => non(new Error('le conducteur simulé ne se charge pas')); document.head.appendChild(s); }));
-  const d = await W.ev(RELEVE); await photo(p, 'depart');
+  const d = await W.ev(RELEVE); await photo(p, 'depart'); const c = await W.evp(PEINTURES);
+  check('la peinture des machines et des pilotes arrive entière : ' + c.map(q => q.nom + (q.fine ? ' (fine)' : q.serree ? ' (serrée)' : '') + ' à ' + q.ecart + ' près').join(', '), c.length > 1 && c.every(q => q.ecart < 14), c);
+  if (p === PARTIES[0]) await pouce();
   const r = await roule(p, SECONDES / 2, 'en poursuite'); await photo(p, 'poursuite'); await W.image(path.join(C, p.nom + '-ecran.png')); const m = mem('en route');
   await W.ev(() => GG.sim.test.camera('pilote')); const q = await roule(p, SECONDES / 2, 'vue du pilote'); await photo(p, 'pilote');
   await W.ev(() => GG.sim.test.camera('franchir')); await P.attends(2500); await photo(p, 'franchir'); await W.ev(() => GG.sim.test.camera('poursuite'));
@@ -129,16 +170,27 @@ async function joue(p) {
   check('la machine roule (' + Math.round(Math.hypot(q.x - d.x, q.z - d.z)) + ' m du départ, porte ' + q.passage + ')', Math.hypot(q.x - d.x, q.z - d.z) > 15, [d, q]);
   check('la carte graphique d’Apple prend les ' + r.programmes + ' programmes sans un mot', !x.length && !l.length && !r.fautes && !q.fautes && !r.perdu && !q.perdu, { programmes: x, messages: l, fautes: [r.fautes, q.fautes, r.perdu, q.perdu] });
   check('aucune erreur dans la page', !e.some(t => /^(erreur|promesse|console\.error)/.test(t)), e); e.forEach(t => console.log('    dit : ' + t.slice(0, 400)));
-  await clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.qj-pause'), 20000); await P.attends(900);
-  await W.ev(() => { const b = [...document.querySelectorAll('.qj-pause button')].find(b => /Quitter/.test(b.textContent)); b.id = 'essai-quitter'; return 1; }); await clique('#essai-quitter');
-  await W.attends(() => !document.getElementById('sim-plein') && !!document.querySelector('.qd .qd-go'), 40000); await P.attends(4000); await debout();
-  const f = mem('rentré au menu'); check('revenu au menu, le jeu a rendu ses toiles', await W.ev(() => !document.querySelector('canvas'))); p.memoire = [m.page, f.page];
+  await quitte(); const f = mem('rentré au menu'); check('revenu au menu, le jeu a rendu ses toiles', await W.ev(() => !document.querySelector('canvas'))); p.memoire = [m.page, f.page];
+  if (p !== PARTIES[0]) return;
+  const suite = [f.page]; for (let k = 2; k < 4; k++) { await part(p); await P.attends(8000); await debout(); await quitte(); suite.push(mem('rentré au menu, sortie ' + k).page); }
+  check('trois sorties sans recharger la page : la mémoire ne monte pas (' + suite.join(' → ') + ' Mo)', suite[2] < suite[0] + 150, suite);
+}
+
+/* une machine qui allume un iPhone simulé laisse parfois une première demande sans réponse : on recommence, sur un pilote neuf */
+async function ouvre() {
+  const vite = (q, ms) => Promise.race([q, P.attends(ms).then(() => { throw new Error('rien au bout de ' + ms / 1000 + ' s'); })]);
+  for (let k = 0; ; k++) {
+    let w = null;
+    try { w = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL, essais: 30, port: 4455 + k }); await vite(w.va(U), 150000); return w; } catch (e) {
+      console.log('    ' + sec() + ', le pilote ne suit pas (' + e.message.split('\n')[0].slice(0, 160) + ')'); if (w) await vite(w.fermer(), 20000).catch(() => 0); if (k > 2) throw e; await P.attends(5000);
+    }
+  }
 }
 
 (async () => {
-  U = await P.serveur(process.env.GG_SANS); W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL, essais: 30 });
+  U = await P.serveur(process.env.GG_SANS); W = await ouvre();
   try {
-    if (SUR === 'mac') await W.taille(956, 530); else { await W.va(U); await P.attends(3000); console.log('    couché : ' + await P.couche(W)); }
+    if (SUR === 'mac') await W.taille(956, 530); else { await P.attends(3000); console.log('    ' + sec() + ', couché : ' + await P.couche(W)); }
     await W.va(U); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio])));
     for (const p of PARTIES) {
       const a = Date.now();
