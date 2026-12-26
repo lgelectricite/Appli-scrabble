@@ -141,9 +141,14 @@
       }
       d[p + 3] = ta | (dif ? 2 : 0) | f; d[p + 4] = hi >> 8; d[p + 5] = hi & 255; d[p + 6] = lo >> 8; d[p + 7] = lo & 255;
     }
+    /* le carreau tel que le montre un miroir debout (m = 1), couché (2), ou les deux (3) */
+    function plier(px, m) {
+      var a = new Uint32Array(px.buffer, px.byteOffset, T * T), i, j, k, n = 0, t;
+      for (j = 0; j < T; j++) for (i = 0; i < T; i++, n++) { k = (m & 2 ? T - 1 - j : j) * T + (m & 1 ? T - 1 - i : i); if (k > n) { t = a[n]; a[n] = a[k]; a[k] = t; } }
+    }
     /* tout un carreau, par étapes d’une fraction de milliseconde : rend une fonction à rappeler tant qu’elle ne dit pas vrai */
-    function tache(px, sortie, pas) {
-      var e = 0, n = 0, l = T, a = px, k = 0, p = 0;
+    function tache(px, sortie, pas, miroir) {
+      var e = 0, n = 0, l = T, a = px, k = 0, p = 0; if (miroir) plier(px, miroir);
       return function () {
         var i, m;
         if (e === 0) { peser(px, pas); e++; return false; }
@@ -162,7 +167,7 @@
   function ouvrage(A) {
     var self_ = self, toile = null, g = null, file = [], libre = true, O = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
     try { toile = new OffscreenCanvas(256, 256); g = toile.getContext('2d', { willReadFrequently: true }); if (!g || typeof createImageBitmap !== 'function') toile = null; } catch (e) { toile = null; }
-    function rend(m, px) { var o = new Uint8Array(m.t), f = A.tache(px, o, m.pas); while (!f()); self_.postMessage({ n: m.n, t: m.t }, [m.t]); }
+    function rend(m, px) { var o = new Uint8Array(m.t), f = A.tache(px, o, m.pas, m.mi); while (!f()); self_.postMessage({ n: m.n, t: m.t }, [m.t]); }
     function rate(m, e) { self_.postMessage({ n: m.n, t: m.t, e: String(e && e.message || e) }, [m.t]); }
     function suite() {
       var m = file.shift(); if (!m) { libre = true; return; } libre = false;
@@ -323,8 +328,8 @@
     for (k = 0; k < 4; k++) U.uPhC.value.push(new THREE.Vector4(-1e6, -1e6, k < 3 ? par * T * MO[k].pas / 2 : 1, k < 3 ? T * MO[k].pas : 0));
     if (o.relief && o.relief.h) { rel = Relief(gl, renderer, THREE, o.relief, Q.tore); rel.U = U.uPhC.value[3]; rel.U.w = 1; U.uPhR.value = rel.texture; }
 
-    /* voulu : le numéro du carreau attendu dans chaque case, −1 s’il n’y en a pas ; ici : celui qu’elle contient ; etat : 0 rien à y mettre, 1 à demander, 2 demandé, 3 en place ; fondu : 0 à 1 */
-    var voulu = new Int32Array(3 * N2).fill(-1), ici = new Int32Array(3 * N2).fill(-1), etat = new Uint8Array(3 * N2), fondu = new Float32Array(3 * N2), ci = [1e9, 1e9, 1e9], cj = [1e9, 1e9, 1e9], sale = true, aFaire = 0;
+    /* voulu : le numéro du carreau attendu dans chaque case, −1 s’il n’y en a pas (voir carreauDe) ; ici : celui qu’elle contient ; etat : 0 rien à y mettre, 1 à demander, 2 demandé, 3 en place ; fondu : 0 à 1 */
+    var voulu = new Int32Array(3 * N2).fill(-1), ici = new Int32Array(3 * N2).fill(-1), etat = new Uint8Array(3 * N2), fondu = new Float32Array(3 * N2), caseI = new Int32Array(3 * N2), caseJ = new Int32Array(3 * N2), ci = [1e9, 1e9, 1e9], cj = [1e9, 1e9, 1e9], sale = true, aFaire = 0;
     var X = 0, Z = 0, arrivees = [], tampons = [], enVol = {}, nVol = 0, numero = 0, envois = 0, rates = 0, msMax = 0, moyen = -1, silence = 0, W = null, adresse = null, at = null, seule = null, toile = null, encre = null;
 
     /* un bloc d’un seul ton, posé dans la plus petite taille, peint sur un point puis relu : dire « je connais ce format » ne suffit pas */
@@ -369,19 +374,19 @@
     function demander() {
       var l, c, id, m, d, e, best = 1e9, bc = -1, v, b;
       for (c = 0; c < 3 * N2; c++) {
-        if (etat[c] !== 1) continue; l = c / N2 | 0; id = voulu[c]; m = MO[l]; b = T * m.pas;
-        d = Math.abs((id % m.nx + 0.5) * b - X); e = Math.abs(((id / m.nx | 0) + 0.5) * b - Z); if (e > d) d = e; d /= Q.portees[l * 2 + 1]; if (d < best) { best = d; bc = c; }
+        if (etat[c] !== 1) continue; l = c / N2 | 0; b = T * MO[l].pas;
+        d = Math.abs((caseI[c] + 0.5) * b - X); e = Math.abs((caseJ[c] + 0.5) * b - Z); if (e > d) d = e; d /= Q.portees[l * 2 + 1]; if (d < best) { best = d; bc = c; }
       }
       if (bc < 0) { aFaire = 0; return false; }
-      l = bc / N2 | 0; id = voulu[bc]; m = MO[l]; b = P.morceau(m.debuts[id], m.poids[id], m.type); v = { c: bc, id: id, l: l, t: null, n: ++numero, pas: m.pas };
+      l = bc / N2 | 0; id = voulu[bc]; m = MO[l]; c = id % (m.nx * m.ny); b = P.morceau(m.debuts[c], m.poids[c], m.type); v = { c: bc, id: id, l: l, t: null, n: ++numero, pas: m.pas, mi: id / (m.nx * m.ny) | 0 };
       etat[bc] = 2; aFaire--; enVol[v.n] = v; nVol++;
-      if (moyen === 2) { W.postMessage({ n: v.n, b: b, pas: v.pas, t: d = tampons.pop() || new ArrayBuffer(OCTETS) }, [d]); return true; }
+      if (moyen === 2) { W.postMessage({ n: v.n, b: b, pas: v.pas, mi: v.mi, t: d = tampons.pop() || new ArrayBuffer(OCTETS) }, [d]); return true; }
       createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then(null, function () { return createImageBitmap(b); }).then(function (i) {
         if (mort || enVol[v.n] !== v) { if (i.close) i.close(); return; }
         if (!toile) { toile = document.createElement('canvas'); toile.width = toile.height = T; encre = toile.getContext('2d', { willReadFrequently: true }); }
         encre.drawImage(i, 0, 0); if (i.close) i.close(); var px = encre.getImageData(0, 0, T, T).data, t = tampons.pop() || new ArrayBuffer(OCTETS);
-        if (W) { W.postMessage({ n: v.n, px: px.buffer, pas: v.pas, t: t }, [px.buffer, t]); return; }
-        v.t = t; at = at || atelier(); v.f = at.tache(px, new Uint8Array(t), v.pas); seule = v;
+        if (W) { W.postMessage({ n: v.n, px: px.buffer, pas: v.pas, mi: v.mi, t: t }, [px.buffer, t]); return; }
+        v.t = t; at = at || atelier(); v.f = at.tache(px, new Uint8Array(t), v.pas, v.mi); seule = v;
       }).then(null, function () { if (enVol[v.n] === v) { delete enVol[v.n]; nVol--; rates++; perdre(v); } });
       return true;
     }
@@ -405,13 +410,21 @@
       }
       if (lie) { renderer.state.unbindTexture(); d = maintenant() - t0; if (d > msMax) msMax = d; }
     }
+    /*
+     * Le carreau de la case (i, j). Au-delà du bord de la carte, le terrain est plié (quad-decor.js, creerOurlet) : c’est celui d’en face, dans un miroir (tache) ; son numéro porte alors, en plus, de quel miroir. Sans lui la case
+     * restait vide, et la photo fine s’effaçait dans les cinquante à deux cents derniers mètres de la carte.
+     */
+    function carreauDe(m, i, j) {
+      var n = Math.round(2 * MO[0].nx * MO[0].pas / m.pas) - 1, a = i < 0 ? -1 - i : Math.min(i, n - i), b = j < 0 ? -1 - j : Math.min(j, n - j);
+      return a >= 0 && b >= 0 && a < m.nx && b < m.ny && m.poids[b * m.nx + a] ? b * m.nx + a + m.nx * m.ny * ((a !== i ? 1 : 0) + (b !== j ? 2 : 0)) : -1;
+    }
     /* la fenêtre de la couche l, autour de (x, z), depuis le coin */
     function centrer(l, x, z) {
       var m = MO[l], b = T * m.pas, i, j, c, id, r;
       if (Math.abs(x / b - ci[l]) < 0.65 && Math.abs(z / b - cj[l]) < 0.65) return;
       ci[l] = Math.round(x / b); cj[l] = Math.round(z / b); U.uPhC.value[l].x = ci[l] * b; U.uPhC.value[l].y = cj[l] * b;
       for (r = 0; r < N2; r++) {
-        i = ci[l] - par / 2 + r % par; j = cj[l] - par / 2 + (r / par | 0); c = l * N2 + (j & par - 1) * par + (i & par - 1); id = i >= 0 && j >= 0 && i < m.nx && j < m.ny && m.poids[j * m.nx + i] ? j * m.nx + i : -1;
+        i = ci[l] - par / 2 + r % par; j = cj[l] - par / 2 + (r / par | 0); c = l * N2 + (j & par - 1) * par + (i & par - 1); id = carreauDe(m, i, j); caseI[c] = i; caseJ[c] = j;
         if (voulu[c] === id) continue;
         voulu[c] = id; fondu[c] = 0; etat[c] = id < 0 ? 0 : ici[c] === id ? 3 : 1; if (etat[c] === 3) fondu[c] = 0.001;
       }
@@ -443,8 +456,8 @@
     }
     /* combien de carreaux manquent encore à moins de r fois la portée de leur couche */
     function manque(r) {
-      var c, l, m, id, b, n = 0, d, e; for (c = 0; c < 3 * N2; c++) {
-        if (etat[c] !== 1 && etat[c] !== 2) continue; l = c / N2 | 0; m = MO[l]; id = voulu[c]; b = T * m.pas; d = Math.abs((id % m.nx + 0.5) * b - X) - b / 2; e = Math.abs(((id / m.nx | 0) + 0.5) * b - Z) - b / 2; if (Math.max(d, e) < r * Q.portees[l * 2 + 1]) n++;
+      var c, l, b, n = 0, d, e; for (c = 0; c < 3 * N2; c++) {
+        if (etat[c] !== 1 && etat[c] !== 2) continue; l = c / N2 | 0; b = T * MO[l].pas; d = Math.abs((caseI[c] + 0.5) * b - X) - b / 2; e = Math.abs((caseJ[c] + 0.5) * b - Z) - b / 2; if (Math.max(d, e) < r * Q.portees[l * 2 + 1]) n++;
       }
       return n;
     }
