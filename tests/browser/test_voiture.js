@@ -340,7 +340,7 @@ function installe(source) {
     let b = await son(); check('ses bruits n’arrivent pas : on roule quand même, avec le moteur calculé', !b.vrai && b.niveau > 0.002, b);
     lache(); net.tard = null; await p.waitForFunction(() => GG.sim.test.jeu().son.stats().vrai, null, { timeout: 40000 }).catch(() => {}); await attends(1000);
     b = await son(); check('ils arrivent enfin : elle prend son vrai moteur sans que l’on s’arrête', b.vrai && b.niveau > 0.004, b);
-    await p.evaluate(() => { BRUITS.length = 0; const e = GG.sim.test.jeu().etat; e.clign = 'g'; e.tClign = 3; }); await attends(5000); b = await p.evaluate(() => BRUITS.filter(x => /^c(lign|omodo)/.test(x[0])));
+    await p.evaluate(() => { BRUITS.length = 0; const e = GG.sim.test.jeu().etat; e.clign = 'g'; e.tClign = 3; }); await p.waitForFunction(() => BRUITS.some(x => x[0] === 'comodo-fin'), null, { timeout: 60000 }).catch(() => {}); b = await p.evaluate(() => BRUITS.filter(x => /^c(lign|omodo)/.test(x[0])));
     check('le clignotant s’entend de sa place : le levier, tic, tac, et le levier qui revient', b.length > 5 && b[0][0] === 'comodo' && b[1][0] === 'clignotant' && b[2][0] === 'clignotant-fin' && b.some(x => x[0] === 'comodo-fin') && b.every(x => x[1] === true), b);
     await dessine(true); await quitte(); }
 

@@ -505,6 +505,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
       if (await non.count()) await non.first().click();
       await p.locator('.bac-bas [data-a="vote"]').click();
     }
+    // selon la lettre tirée, un mot d'un invité peut manquer au dictionnaire : l’hôte a alors, lui aussi, quelque chose à juger (sinon, son écran avance seul)
+    if (await hote.locator('.bac-non').count()) await hote.locator('.bac-bas [data-a="vote"]').click();
     try {
       for (const p of tel) await p.waitForSelector('.bac-res', { timeout: 15000 });
     } catch (e) {

@@ -58,6 +58,12 @@ const TEXTURES = async () => {
     [0, 1, 3, 6, 9].forEach(n => r.push(lit(t, n, N))); l.push('dessiner dans ' + k + ' (étages 0, 1, 3, 6, 9) : ' + r.join(' | ') + erreur());
     const z = texture(N, formats[k]); g.bindFramebuffer(g.FRAMEBUFFER, cadre); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, z, 0); g.clearColor(0.4, 0.6, 0.8, 1); g.clear(g.COLOR_BUFFER_BIT); l.push('effacer ' + k + ' : ' + lit(z, 0, N) + erreur());
   }
+  for (const k of ['R8', 'RG8']) {                                 // dessiner dans une couche d’une pile de textures : les photos de l’Europe (js/sim/europe-sol.js)
+    const T = g.createTexture(), r = [], q = new Uint8Array(4); g.bindTexture(g.TEXTURE_2D_ARRAY, T); g.texStorage3D(g.TEXTURE_2D_ARRAY, 10, formats[k], N, N, 6); g.useProgram(uni);
+    for (let n = 0; N >> n; n++) { g.bindFramebuffer(g.FRAMEBUFFER, cadre); g.framebufferTextureLayer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, T, n, 4); g.viewport(0, 0, N >> n, N >> n); g.drawArrays(g.TRIANGLES, 0, 3); }
+    [[0, 4], [3, 4], [9, 4], [0, 3]].forEach(([n, c]) => { g.bindFramebuffer(g.FRAMEBUFFER, lecture); g.framebufferTextureLayer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, T, n, c); const m = Math.max(1, N >> n) >> 1; g.readPixels(m, m, 1, 1, g.RGBA, g.UNSIGNED_BYTE, q); r.push(q.join('.')); });
+    l.push('dessiner dans une couche ' + k + ' (étages 0, 3, 9, puis la couche d’à côté) : ' + r.join(' | ') + erreur());
+  }
   const im = document.createElement('canvas'); im.width = im.height = N; const x = im.getContext('2d', { willReadFrequently: true }); x.fillStyle = 'rgb(200,100,50)'; x.fillRect(0, 0, N, N);
   const octets = new Uint8Array(N * N * 4); for (let i = 0; i < octets.length; i += 4) { octets[i] = 200; octets[i + 1] = 100; octets[i + 2] = 50; octets[i + 3] = 255; }
   const sources = { 'des octets': t => g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, N, N, g.RGBA, g.UNSIGNED_BYTE, octets), 'une toile de lecture': t => g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, im) };
