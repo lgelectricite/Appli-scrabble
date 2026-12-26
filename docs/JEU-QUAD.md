@@ -639,11 +639,14 @@ y en haut, avant vers −z. `meta` : `{os:[{nom, parent, tete, bout, repos}], pr
 référence (assis, mains fermées sur des poignées de 32 mm) ; `repos` : quaternion [x, y, z, w] du repère de l’os (x charnière, y le long de l’os) ; `axe` : celui de la poignée, vers l’extérieur.
 Un os posé est (q, t) : sommet = Σ poids · (q · (x − tete) + t). Tout se dessine sur deux faces ; le lot `casque` (et tour de cou) se cache en vue du pilote, le lot `sac` dans un baquet.
 La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin, au buste et aux `coudes` : 0 ils tombent le long du
-corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
+corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule (la vue du pilote, elle, passe derrière la machine : ci-dessous). Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
 Boue : gomme et jantes s’en couvrent aux premiers tours, et la perdent en roulant au sec ou au gué ; prise dans la vase, la machine les a déjà chargées. Feux allumés dès le crépuscule ; de face, un phare éblouit.
 `meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 10 cm en
 arrière de `oeil`, 30° vers le bas (20° dans le buggy), champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col. Le regard suit les deux cinquièmes
-du tangage et le quart de la pente qui vient (un tiers dans le buggy), et debout il ne baisse que de 6° : en roulant, l’horizon reste en haut de l’image, et dans une côte on en voit le bout.
+du tangage et le quart de la pente qui vient (un tiers dans le buggy), et debout il ne baisse que de 6° : en roulant, l’horizon reste en haut de l’image, et dans une côte on en voit le bout. Il va dans le virage : jusqu’à 29° au pas, 9° en vitesse.
+La vue sort d’elle-même quand on n’y verrait plus rien : pilote tombé ou machine sur le toit (elle ne rentre qu’une fois, tout remis d’aplomb), et marche arrière de plus d’une demi-seconde (tourner la tête mettrait la
+direction à l’envers de l’image). `K.tete` : la machine dont le pilote a ôté son casque pour elle ; quoi que l’on regarde ensuite, on le lui rend. Un fantôme est invisible à moins d’un mètre trente de l’œil, entier à trois. Le soleil, sur la peinture à moins d’un mètre cinquante, s’étale
+au lieu d’y faire un aplat blanc (`G_VU`, `G_CREUX`).
 Gants : sections `…G`, la main droite seule, dont la gauche est le reflet, en deux finesses (`meta.gants.triangles`) : 3 100 par main dans les yeux du pilote et de tout près, 520 en poursuite. `osG` : place
 sur la chaîne avant-bras → main → index, en soixante-troisièmes ; `livG` : 255 teinté, 1 l’ourlet de la manche, taillé à part pour le bras gauche (`posO`, `norO`) ; `posP`, `norP` : le pouce droit, derrière
 la palette des gaz. Sept os de plus : trois phalanges par index (20 à 25) et ce pouce (26). Sur un quad, l’index serre le levier de frein et le pouce pousse la palette, que le jeu détache du guidon au
@@ -661,7 +664,8 @@ dos, et reprend plus loin avant de cacher le compteur ou d’entrer dans la cuis
 - Affichage, verre sombre, coins et bords seulement : vitesse, rapport, mode ; **inclinomètre** (roulis, tangage, seuil qui rougit) ; **quatre roues** qui
   s’éclairent quand elles patinent ou décollent, avec les blocages dessinés ; flèche et distance du prochain passage ; un seul message à la fois, en haut. Dans l’œil du pilote, la machine montre
   elle-même vitesse, rapport et modes : seul reste l’inclinomètre (ou la tension du câble), au-dessus du pouce de direction (sous la carte de l’objectif ; à droite, sous « Vue », pour un gaucher),
-  et le bas de l’image est aux mains.
+  et le bas de l’image est aux mains. Sur le Grillon et la Sauterelle, au compteur trop petit (huit ou neuf points), la vitesse et le rapport restent avec lui. À plusieurs, la liste des amis ne descend
+  jamais sur un bouton : elle se serre, puis ne garde que soi et ses voisins.
 - Vues : poursuite (au pas, en courte, elle descend d’elle-même près des roues), franchissement (basse, trois quarts arrière), pilote ; vue de dessus : la carte (§ 7.2), depuis la pause.
 
 ### 7.1 Le son : `js/sim/quad-sons.js` → `GG.sim.quadSons` (tout est calculé, aucun fichier audio)

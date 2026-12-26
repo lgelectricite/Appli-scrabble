@@ -7,11 +7,12 @@
  * treuil des deux côtés.
  *
  * Et les départs à plusieurs (docs/JEU-QUAD.md, § 8.3) : six places par départ, jamais dans un tronc, l’eau ou une pente ; « Rejoindre » pose toujours tout près, tourné vers l’ami.
+ * Et l’œil du pilote (§ 6.5) : de vrais tonneaux sur le sol de l’Estérel, une vraie marche arrière.
  */
 'use strict';
 console.warn = function () { };
 const path = require('path'), RACINE = process.env.DEPOT || path.join(__dirname, '..'), D = Math.PI / 180, de = f => require(path.join(RACINE, f));
-globalThis.vibre = globalThis.vibre || function () { };
+globalThis.vibre = globalThis.vibre || function () { }; globalThis.THREE = de('vendor/three.min.js');      /* pour la caméra : ses vecteurs seuls, rien ne se dessine */
 ['js/games/registry.js', 'js/sim/charge.js', 'js/sim/quad-charge.js'].forEach(de);                       /* le menu d’abord : c’est lui qui ouvre GG */
 const MENU = de('js/games/quad.js'), O = de('tests/outils/pilote-quad.js'), QP = O.QP, J = process.env.QUAD_JEU ? require(process.env.QUAD_JEU) : de('js/sim/quad-jeu.js');
 const COINS = de('data/quad/quad.json').cartes, borne = (x, a, b) => Math.max(a, Math.min(b, x)), veut = process.argv.slice(2), VEH = process.env.MACHINE || 'sanglier';
@@ -99,12 +100,39 @@ function bord(p) {
   check('l’écran de navigation et le rétroviseur sont bien là où le nuanceur les peint', aires.length === 2 && aires[0] > 200 && aires[1] > 100, aires.map(s => s.toFixed(0) + ' cm²').join(', '));
 }
 
+/* la vue du pilote : il tombe, elle sort d’un coup et ne rentre qu’une fois, jamais sous terre ; relevé, on est aussitôt dans son casque. Il recule : on conduit de derrière, au bout d’une demi-seconde. Et chaque machine
+   dont le pilote a ôté son casque pour elle le retrouve, même si l’on en regarde déjà une autre. Le modèle est faux, la caméra, la conduite et le sol sont les vrais ; tombé, son œil est mis au pire : dans la terre */
+function oeil(S) {
+  const L = [['sanglier', -20768.27, 18009.32, -27.14], ['sanglier', -20723.46, 18033.63, 268.47], ['grillon', -20765.95, 18018.01, -56.74], ['sauterelle', -20723.46, 18033.63, 268.47], ['tarasque', -20768.27, 18009.32, -27.14]], mal = [], dits = [];
+  const machine = (id, x, z, cap) => {
+    const v = QP.creer(id, S, { x, z, cap: (cap + 360) % 360, vitesse: 0 }), m = { dit: 'dehors', vue: g => { m.dit = g; }, reperes: { oeil: { x: 0, y: 1.55, z: 0.1 } } }, K = J._cameras({ sol: S, F: QP.VEHICULES[id], direction: () => 0 }), j = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '4rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0 };
+    K.choisir('pilote'); K.saut(); S.fenetre.suivre(x, z, 1e9, 0, 0);
+    const q = { v, m, K, j, dedans: false, bouge: 0, bas: 1e9, tombe: false, t: 0, tour: () => { QP.pas(v, QP.aider(v, j, { niveau: 'assiste', boite: 'auto' }, 1 / 60), 1 / 60); S.fenetre.suivre(v.x, v.z, 1e9, v.v.x, v.v.z); q.voir(); q.t += 1 / 60; }, voir: () => {
+      m.reperes.oeil.y = v.pilote.ejecte ? -1 : 1.55; K.maj(1 / 60, v, m, null); const d = K.vue === 'pilote'; if (d !== q.dedans) q.bouge++; q.dedans = d; q.tombe = q.tombe || v.retourne > 0.6 || v.pilote.ejecte;
+      const c = K.cam.position; q.bas = Math.min(q.bas, c.y - S.hauteur(c.x, c.z, c.y + 3)); } }; q.voir(); q.bouge = 0; return q;
+  };
+  for (const [id, x, z, cap] of L) {
+    const q = machine(id, x, z, cap), non = t => mal.push(id + ' ' + Math.round(x) + ' : ' + t); if (q.m.dit !== 'pilote') non('pas dans son œil au départ');
+    q.j.gaz = 0.2; while (q.t < 10) q.tour(); if (!q.tombe) non('il n’est pas tombé : l’essai ne prouve rien'); if (q.bouge > 2) non(q.bouge + ' changements de vue'); if (q.bas < 0.15) non('objectif à ' + q.bas.toFixed(2) + ' m du sol'); if ((q.v.pilote.ejecte || q.v.retourne > 0) && q.dedans) non('encore dans son œil, par terre');
+    dits.push(id + ' ' + q.bouge + ', ' + q.bas.toFixed(1) + ' m'); QP.redresser(q.v); q.K.saut(); q.voir(); if (!q.dedans || q.m.dit !== 'pilote') non('relevé, il n’est pas dans son casque');
+  }
+  check('un tonneau dans l’œil du pilote : la vue sort, ne clignote pas, ne passe jamais sous terre ; relevé, il est aussitôt dans son casque', !mal.length, (mal.length ? mal : dits).join(' ; '));
+  mal.length = dits.length = 0;
+  for (const id of ['sanglier', 'tarasque']) {
+    const a = S.surPiste(0, 200, {}), q = machine(id, a.x, a.z, a.cap), B = { dit: 'dehors', vue: g => { B.dit = g; }, reperes: q.m.reperes }; let sort = 0, rentre = 0;
+    q.j.freins = 1; while (q.t < 0.5) q.tour(); q.j.freins = 0; q.j.arriere = true; q.j.gaz = 0.4; while (q.t < 4) { q.tour(); if (!sort && !q.dedans) sort = q.t; } const vite = q.v.vitesse; if (q.dedans || q.m.dit !== 'dehors' || q.bouge !== 1 || vite > -1) mal.push(id + ' recule à ' + vite.toFixed(1) + ' m/s, vue : ' + q.K.vue + ', casque : ' + q.m.dit);
+    q.j.arriere = false; q.j.gaz = 0; q.j.freins = 0.6; while (q.t < 7) { q.tour(); if (q.v.vitesse > -0.2) { q.j.freins = 0; q.j.gaz = 0.4; } if (!rentre && q.dedans) rentre = q.t; } if (!q.dedans || q.m.dit !== 'pilote' || q.bouge !== 2) mal.push(id + ' repart, vue : ' + q.K.vue + ', casque : ' + q.m.dit + ', ' + q.bouge + ' changements');
+    q.K.film('spectateur'); q.K.saut(); q.K.maj(1 / 60, q.v, B, null); if (q.m.dit !== 'dehors' || B.dit !== 'dehors') mal.push(id + ' : resté sans tête quand on regarde un ami'); dits.push(id + ' sort à ' + sort.toFixed(1) + ' s, rentre à ' + rentre.toFixed(1) + ' s');
+  }
+  check('en marche arrière, on conduit de derrière, et l’on rentre en repartant ; qui a ôté son casque pour la vue le retrouve', !mal.length, (mal.length ? mal : dits).join(' ; '));
+}
+
 (async () => {
   sons(); roues(); mains();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));
-    await ensemble(id, S);
+    await ensemble(id, S); if (id === 'esterel') oeil(S);
     for (let n = 0; n < l.length; n++) {
       const q = l[n], x = S.x0 + q[1], z = S.z0 + q[2], r = q[3], dits = []; let bon = true;
       for (const cap of q[5] ? [q[4]] : [q[4], q[4] + 180]) {

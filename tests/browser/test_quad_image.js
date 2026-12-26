@@ -8,7 +8,7 @@
  *
  *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3] [vieille]
  *
- * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
+ * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone ; la Tarasque à l’Estérel, le Sanglier ailleurs. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
  * terrain sans carte graphique. « fine » : avec la haute finesse (photo à 20 cm, relief à 50 cm, grandes matières), comme sur un téléphone qui l’a prise. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
  * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
  * Pour finir, un terrain sur une vieille puce (« vieille » : lui seul) : celle de l’iPhone simulé d’Apple, qui ne sait ni comparer deux profondeurs ni garder les réductions des images serrées.
@@ -21,7 +21,7 @@ const QUALITE = demande.find(q => /^(eco|normale|haute)$/.test(q)) || 'normale',
 /* x, z (repère du monde), cap : là où l’image coûte le plus */
 const LIEUX = {
   barnabe: { heure: 8.5, vehicule: 'sanglier', l: [['le lapiaz', -14572.5, -10721.5, 240], ['le hameau', -13917, -11092, 200], ['entre les maisons', -13560, -10953, 90]] },
-  esterel: { heure: 13, vehicule: 'sanglier', l: [['la spéciale, au mètre 1191', -21363, 18436, 48], ['la spéciale, au mètre 242', -21643, 19144, 55], ['vers la mer', -21290, 18352, 38], ['l’avenue des villas', -20784, 17400, 45]] },
+  esterel: { heure: 13, vehicule: 'tarasque', l: [['la spéciale, au mètre 1191', -21363, 18436, 48], ['la spéciale, au mètre 242', -21643, 19144, 55], ['vers la mer', -21290, 18352, 38], ['l’avenue des villas', -20784, 17400, 45]] },
   esteron: { heure: 17, vehicule: 'sanglier', l: [['au-dessus des gorges', -2162, -18116, 250], ['le gué', -2875, -19089, 20], ['au pied du village', -2463, -18673, 45]] }
 };
 let failures = 0, essayees = 0;

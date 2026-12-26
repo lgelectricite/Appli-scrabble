@@ -882,8 +882,11 @@
   /* le soleil n’entre ni dans une couture ni au fond d’un pli, que la carte d’ombre ne voit pas : un creux ne reçoit que ce qui vient de face. Et une tôle qui tourne le dos au soleil ne s’allume pas parce que
      la carte de relief y penche ses normales. Une vitre, elle, laisse passer le soleil : sans cela l’ombre à gros grains de la carte du monde s’y dessinait en plaques grises.
      Sans ombre propre (de loin, en économie), le creux cuit en tient lieu : le dessous d’une machine n’est pas au soleil.
-     Un écran fait face aux yeux : pour s’y mirer, il faut que le soleil soit juste derrière la tête, et en vrai le casque le cache. Son éclat reste donc sous celui des chiffres */
-  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#else\n  if ( vqN.y <= 0.0 ) qo *= smoothstep( 0.2, 1.0, qAO );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo;\n  if ( qLum > 2.5 ) { qo = 0.25 * uqLampes.w; ql = reflectedLight.directSpecular; reflectedLight.directSpecular *= qo / ( qo + max( ql.r, ql.b ) ); } }\n#elif defined( Q_VERRE )\n  reflectedLight.directDiffuse *= 0.06;\n#endif\n';
+     Un écran fait face aux yeux : pour s’y mirer, il faut que le soleil soit juste derrière la tête, et en vrai le casque le cache. Son éclat reste donc sous celui des chiffres.
+     Et la peinture sous les yeux du pilote, à moins d’un mètre cinquante : le soleil y faisait un aplat blanc à bord net, un autocollant. Il s’y étale sur le plastique (rugosité 0,42 au moins, pour lui seul) et garde la couleur.
+     Mouillée, elle luit comme avant ; de plus loin et de dehors aussi. qVu : combien c’est le cas */
+  var G_CREUX = '#if NUM_DIR_LIGHTS > 0 && ! defined( Q_VERRE )\n  { vec3 ql = directionalLights[ 0 ].direction; float qo = min( 1.0, 1.5 * clamp( abs( dot( normal, ql ) ) + 2.6 * qAO * qAO - 0.62, 0.0, 1.0 ) ) * smoothstep( - 0.05, 0.14, dot( nonPerturbedNormal, ql ) );\n#ifdef Q_PROPRE\n  if ( qo > 0.0 ) qo *= qPropre( faceDirection );\n#else\n  if ( vqN.y <= 0.0 ) qo *= smoothstep( 0.2, 1.0, qAO );\n#endif\n  reflectedLight.directDiffuse *= qo; reflectedLight.directSpecular *= qo;\n  qo = ( qLum > 2.5 ? 0.25 : 1.1 / max( qVu, 0.001 ) ) * uqLampes.w; ql = reflectedLight.directSpecular; reflectedLight.directSpecular *= qo / ( qo + max( ql.r, ql.b ) ); }\n#elif defined( Q_VERRE )\n  reflectedLight.directDiffuse *= 0.06;\n#endif\n';
+  var G_VU = '#ifdef Q_PILOTE\n  float qRu = material.roughness, qVu = 0.0;\n#else\n  float qRu = material.roughness, qVu = vqM.x * ( 1.0 - smoothstep( 1.0, 1.5, length( vViewPosition ) ) ) * smoothstep( 0.16, 0.26, qRu ); material.roughness = max( qRu, 0.42 * qVu );\n#endif\n';
   /* un métal ne montre que ce qu’il reflète : au fond d’un fût de jante, c’est du caoutchouc et de la terre, pas le bleu du ciel que la carte de reflets y met.
      Un noir satiné non plus : à l’ombre, tubes, élargisseurs et porte-bagages viraient au bleu marine */
   var G_METAL = '  { vec3 qr = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix( qr, vec3( dot( qr, vec3( 0.2126, 0.7152, 0.0722 ) ) ), mix( 0.6, 0.85, metalnessFactor ) ) * mix( 1.0, 0.25 + 0.75 * qAO * qAO, metalnessFactor ); vec3 qd = reflectedLight.indirectDiffuse; reflectedLight.indirectDiffuse = mix( qd, vec3( dot( qd, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.6 * qNoir( diffuseColor.rgb ) ); }\n';
@@ -909,7 +912,7 @@
       f = s.fragmentShader.replace('#include <map_fragment>', G_TRAME + '  diffuseColor.rgb = qMatiere();')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ' + (verre ? '0.05' : 'qRug') + ';').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = qMet;')
         .replace('#include <normal_fragment_begin>', G_TRANCHE).replace('#include <normal_fragment_maps>', G_CADRE).replace('#include <emissivemap_fragment>', G_LUEUR)
-        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + G_CREUX)            /* avant que le décor n’ajoute ses phares */
+        .replace('#include <lights_fragment_begin>', G_VU + '#include <lights_fragment_begin>\n  material.roughness = qRu;\n' + G_CREUX)            /* avant que le décor n’ajoute ses phares */
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= qAO * qRel; reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), qAO, material.roughness );\n' + G_METAL + (fant ? ' reflectedLight.directDiffuse = reflectedLight.indirectDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );' : ''));
       if (verre) f = f.replace('#include <opaque_fragment>', '{ float qa = diffuseColor.a; diffuseColor.a = clamp( mix( qa, 0.85, pow( 1.0 - saturate( dot( nonPerturbedNormal, geometryViewDir ) ), 5.0 ) ) + 0.6 * dot( totalSpecular + totalEmissiveRadiance, vec3( 0.33 ) ), 0.0, 1.0 ); outgoingLight -= totalDiffuse * ( 1.0 - qa / diffuseColor.a ); }\n  #include <opaque_fragment>');      /* de biais, une vitre montre le ciel plus que ce qu’elle couvre ; selon sa forme, pas selon la planche de relief, qui barrait les feux d’un trait noir */
       s.fragmentShader = f.replace('#include <common>', '#include <common>\nprecision mediump sampler3D;').replace('#include <packing>', '#include <packing>\n' + G_FOND);
@@ -1026,8 +1029,8 @@
       uqLampes: { value: lampes }, uqSale: { value: sale }, uqJets: { value: essieux }, uqEau: { value: eau }, uqHaut: { value: haut }, uqTerre: { value: terre }, uqPoudre: { value: poudre }, uqEcran: { value: ecran ? ecran.texture : null }, uqFant: { value: new THREE.Vector4(0, 0, 0, 1) } }; if (id === 'tarasque' && sol && o.carte && !loinSeul) { uM.uqCaisse = { value: new THREE.Matrix4() }; uM.uPis = o.carte.uPis; uM.uPisG = o.carte.uPisG; }
     var jeter = [], mailles = [], P = null, P2_ = null, auLoin = loinSeul, saute = true, taille = new THREE.Vector2(), dessine = 0, vueDe = null, dansOeil = false;
     /* ce qui vit d’une image à l’autre : des nombres rangés dans un tableau, pour que rien ne se crée en roulant */
-    var A = f64(32), AX = 0, AY = 1, AZ = 2, VX = 3, VY = 4, VZ = 5, PHA = 6, PHB = 7, CABLE = 8, PHARE = 9, FORCE = 10, FREIN = 11, PIX = 12, FOND = 13, HVUE = 14, BOUE = 15, POUDRE = 16, SEC = 17, LIGNE = 18, TREMPE = 19, PLUIE = 20, EXPO = 21, BRA = 22, PIXV = 26, DECAL = 27, LAVE = 28, LAVY = 29, NUEE = 30;
-    A[FOND] = 1; A[CABLE] = -1; A[FORCE] = -1; A[SEC] = 1; A[LIGNE] = -9; A[EXPO] = 1;
+    var A = f64(32), AX = 0, AY = 1, AZ = 2, VX = 3, VY = 4, VZ = 5, PHA = 6, PHB = 7, CABLE = 8, PHARE = 9, FORCE = 10, FREIN = 11, PIX = 12, FOND = 13, HVUE = 14, BOUE = 15, POUDRE = 16, SEC = 17, LIGNE = 18, TREMPE = 19, PLUIE = 20, EXPO = 21, BRA = 22, PIXV = 26, DECAL = 27, LAVE = 28, LAVY = 29, NUEE = 30, LUEUR = 31;
+    A[FOND] = 1; A[CABLE] = -1; A[FORCE] = -1; A[SEC] = 1; A[LIGNE] = -9; A[EXPO] = A[LUEUR] = 1;
     groupe.name = 'machine ' + id; groupe.rotation.order = 'YXZ';
 
     /*
@@ -1072,7 +1075,7 @@
       q.onBeforeRender = function (renderer, scene, camera) {
         var p; if (role === 0 && genre !== 'verre') { mesurer(renderer, camera); if (E.viser) E.viser(camera); } p = (role === 2 ? true : role === 1 && !E.partiel ? false : auLoin) ? loin() : pres(); if (res.attente) res.attente(renderer);
         g.setDrawRange(p[0], role === 0 && !E.entier ? 0 : p[1]); if (role === 0 && genre === 'plein') dessine = p[1] / 3;
-        if (fantome && role === 0) { d = 1 / A[EXPO]; uM.uqFant.value.set(fantome.r * d, fantome.g * d, fantome.b * d, 1); }
+        if (fantome && role === 0) { d = 1 / A[EXPO]; uM.uqFant.value.set(fantome.r * d, fantome.g * d, fantome.b * d, A[LUEUR]); }
       };
       jeter.push(mat); mailles.push(q); groupe.add(q); if (genre !== 'verre') E.liste[role] = q; return q;
     }
@@ -1208,6 +1211,8 @@
     /* ---- modèle proche ou modèle de loin ; passage tramé de l’un à l’autre */
     function choisir(dt, v, camera) {
       var h, k, q, but = auLoin, pr = v.present === undefined || v.present === null ? 1 : v.present === true ? 1 : borne(+v.present, 0, 1), c, x, y, z, vu = true;
+      /* le fantôme part de ma place : dans mon œil, son dos serait sur le guidon. Invisible quand on est dedans, il paraît en s’éloignant, entier à trois mètres : les vues de dehors, elles, le voient toujours */
+      if (fantome && camera) { c = camera.matrixWorld.elements; x = c[12] - A[AX]; y = c[13] - A[AY] - 0.8; z = c[14] - A[AZ]; A[LUEUR] = lisse(1.3, 3.2, sqrt(x * x + y * y + z * z)); pr = A[LUEUR] > 0.02 ? 1 : 0; }
       if (camera && camera.isPerspectiveCamera && A[HVUE]) { c = camera.matrixWorld.elements; x = c[12] - A[AX]; y = c[13] - A[AY]; z = c[14] - A[AZ]; A[PIX] = camera.projectionMatrix.elements[5] * A[HVUE] / 2 / max(0.3, sqrt(x * x + y * y + z * z));
         if (rival) { y -= 0.7; q = x * c[8] + y * c[9] + z * c[10]; k = camera.projectionMatrix.elements[0]; vu = q > 1 && abs(x * c[0] + y * c[1] + z * c[2]) * k < q + k; k = camera.projectionMatrix.elements[5]; vu = vu && abs(x * c[4] + y * c[5] + z * c[6]) * k < q + k; } }      /* q : son milieu, à combien devant l’objectif ; dans l’image, à un mètre près */
       if (!loinSeul && A[PIX] > 0) { h = A[PIX] * (P ? 1.75 : 1.2); but = auLoin ? h < PRES_ : h < LOIN_; }

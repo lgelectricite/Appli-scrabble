@@ -1,7 +1,7 @@
 /*
  * « Crampons » : les mains et les messages courts, dans un vrai navigateur. Les pédales dosent, le clavier et la manette commandent la machine. Puis les messages : une seule
  * ligne, en haut de l’image ; rien ne s’empile, rien ne se répète tant que l’on insiste, le milieu de l’image reste au terrain. On martèle chaque bouton dans chaque vue, on
- * vérifie qui passe avant qui, puis la place exacte à trois tailles.
+ * vérifie qui passe avant qui, puis la place exacte à quatre tailles.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_quad_messages.js
  *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court) ; GG_SEUL=mains : seulement les mains
@@ -73,13 +73,17 @@ async function place([textes, penche, gaucher]) {
   /* sans fondu ni glissement : on mesure ce qui est décidé, pas l’instant où la machine en est */
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
   const CAS = { balade: ['820 m', 'parcourus', false, -1], mission: ['Objectif', 'Descendez jusqu’à la dalle, au milieu des prés, sans rien heurter', true, -1], chrono: ['Objectif', 'Passage 12 sur 19', true, 3725.4], rien: ['', '', false, -1] };
-  for (const vue of ['poursuite', 'pilote', 'franchir']) for (const cas in CAS) for (const secours of [false, true]) for (const t of textes) {
-    GG.sim.test.camera(vue); E.oeil = vue === 'pilote'; H.neuf(); E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.distance = 1230; E.chrono = CAS[cas][3];
+  /* « chiffres » : l’œil du pilote sur le Grillon et la Sauterelle, où la vitesse et le rapport restent à l’écran */
+  const compteur = oui => { H.el.classList.toggle('chiffres', oui); H.placer(); };
+  for (const vue of ['poursuite', 'pilote', 'pilote chiffres', 'franchir']) for (const cas in CAS) for (const secours of [false, true]) for (const t of textes) {
+    GG.sim.test.camera(vue.split(' ')[0]); E.oeil = /pilote/.test(vue); compteur(/chiffres/.test(vue)); H.neuf(); E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.distance = 1230; E.chrono = CAS[cas][3];
     const r = document.querySelector('.sim-cmd [data-id="redresser"]'), w = document.querySelector('.sim-cmd [data-id="treuil"]'); [r, w].forEach(b => b && b.classList.toggle('cache', !secours));
     for (let i = 0; i < 4; i++) H.image(0.1);
     H.toast(t[0], t[1]); for (let i = 0; i < 2; i++) H.image(0.1);
     await new Promise(f => setTimeout(f, 0));
-    const nom = vue + ', ' + cas + (secours ? ', couché' : '') + ' « ' + t[0].slice(0, 22) + '… »', l = H.el.querySelector('.qj-mot'), m = l.getBoundingClientRect();
+    for (const encore of [false, true]) {      /* encore : replacé pendant qu’on le lit, comme quand la vue ou la taille change */
+    if (encore) H.placer();
+    const nom = vue + ', ' + cas + (secours ? ', couché' : '') + (encore ? ', replacé' : '') + ' « ' + t[0].slice(0, 22) + '… »', l = H.el.querySelector('.qj-mot'), m = l.getBoundingClientRect();
     if (voit(l) < 0.6) { mal.push(nom + ' : le message ne se voit pas'); continue; }
     cases.push(Math.round(100 * m.bottom / innerHeight));
     if (m.left < 0 || m.top < 0 || m.right > innerWidth) mal.push(nom + ' : sort de l’écran');
@@ -93,10 +97,11 @@ async function place([textes, penche, gaucher]) {
       if (e.classList.contains('sim-rond') && Math.hypot(Math.max(m.left - x, 0, x - m.right), Math.max(m.top - y, 0, y - m.bottom)) >= r.width / 2 - 1) return;
       mal.push(nom + ' : couvre ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
     });
+    }
   }
   /* les boutons entre eux, la carte de l’objectif (vide, et sous la plus longue consigne), et le bloc de la machine, en bas ou, dans l’œil du pilote, au-dessus du pouce de direction : personne sur personne ; assez grands pour un pouce ganté */
-  for (const oeil of [true, false]) for (const cas of ['mission', 'rien']) {
-    E.oeil = oeil; E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.chrono = CAS[cas][3]; for (let i = 0; i < 4; i++) H.image(0.1);
+  for (const oeil of ['chiffres', true, false]) for (const cas of ['mission', 'rien']) {
+    compteur(oeil === 'chiffres'); E.oeil = !!oeil; E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.chrono = CAS[cas][3]; for (let i = 0; i < 4; i++) H.image(0.1);
     const vus = [...document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .sim-pedale, #sim-plein .qj-bloc, #sim-plein .qj-cap')].filter(e => voit(e) > 0.35 && e.getBoundingClientRect().width > 4);
     vus.forEach((a, i) => {
       const r = a.getBoundingClientRect(); if (a.classList.contains('sim-rond') && r.width < 47.5) mal.push('bouton ' + a.dataset.id + ' trop petit : ' + Math.round(r.width));
@@ -242,8 +247,8 @@ async function place([textes, penche, gaucher]) {
   check('un message parti ne reste pas dans la page : VoiceOver ne le lit plus', await p.evaluate(() => document.querySelector('.qj-mot').textContent) === '', await p.evaluate(() => document.querySelector('.qj-mot').textContent));
   check('un texte vide n’affiche rien', r.vide === '', r.vide);
 
-  console.log('--- Sa place, à trois tailles ---');
-  for (const [l, h] of [[844, 390], [667, 331], [568, 320]]) {
+  console.log('--- Sa place, à quatre tailles ---');
+  for (const [l, h] of [[844, 390], [667, 375], [667, 331], [568, 320]]) {
     await p.setViewportSize({ width: l, height: h }); await p.waitForFunction(x => GG.sim.test.jeu().e.l === x, l); await attends(300);
     q = { mal: [], bas: 0 };
     for (const [penche, gaucher] of [[false, false], [true, false], [false, true], [true, true]]) {

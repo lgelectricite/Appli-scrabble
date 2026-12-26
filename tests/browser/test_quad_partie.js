@@ -75,10 +75,10 @@ function banc() {
   /* ma radio se tait : ce que j’envoie attend, puis part d’un coup (rend de quoi la rétablir) ; ce que l’on m’envoie arrive toujours */
   B.muette = () => { const S = WebSocket.prototype, f = S.send, q = []; S.send = function (d) { q.push([this, d]); }; return () => { S.send = f; q.forEach(([w, d]) => { if (w.readyState === 1) w.send(d); }); }; };
   B.ecoute = () => { const H = B.jeu().H, t = H.toast; B.mots = []; H.toast = function (m) { const r = t.apply(H, arguments); if (r !== false) B.mots.push(m); return r; }; };
-  /* ce que fait iOS quand la mémoire manque : l’image s’en va, et la carte graphique revient presque aussitôt, vide. On touche le bouton du panneau, et l’on attend la suite ; refuse : une fois, l’iPhone ne la rend pas, et l’on touche « Réessayer » ;
+  /* ce que fait iOS quand la mémoire manque : l’image s’en va, et la carte graphique revient presque aussitôt, vide. On touche le bouton du panneau, et l’on attend la suite ; refuse : elle ne revient pas, l’iPhone refuse d’abord la suivante, et l’on touche « Réessayer » ;
      attente : le joueur ne touche rien pendant ce temps, et rien ne doit bouger */
   B.couper = async (bouton, refuse, attente) => {
-    const P = B.jeu(), e = B.e, x = e.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 80);
+    const P = B.jeu(), e = B.e, x = e.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); if (!refuse) setTimeout(() => x.restoreContext(), 80);
     if (!await B.attendre(() => B.textes('button').some(t => bouton.test(t)), 30)) return { rate: 'pas de bouton', vus: B.textes('button') };
     if (attente) { const n = B.barre.length; await B.dort(attente); const tient = B.textes('button').some(t => bouton.test(t)); if (!tient || B.jeu() !== P || B.barre.length > n + 1) return { rate: 'le chargement ne s’est pas arrêté', tient, parti: B.jeu() !== P, barre: B.barre.slice(n - 1).slice(0, 12), erreur: B.erreur, vus: B.textes('button') }; }
     const dit = B.textes('.sim-panneau').join(' | '), W = THREE.WebGLRenderer; let refus = ''; if (refuse) THREE.WebGLRenderer = function () { throw new Error('refusé par l’essai'); }; B.touche(bouton);
