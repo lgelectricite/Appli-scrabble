@@ -41,7 +41,7 @@
   width: min(100%, calc(40vh + 20px)); margin: 0 auto;
 }
 /* placement : la grille prend la place qui reste, boutons toujours visibles */
-.bn-v2.ph-place .bn-plateau.grand { width: min(100%, calc(100vh - 330px)); width: min(100%, calc(100dvh - 330px)); }
+.bn-v2.ph-place .bn-plateau.grand { width: min(100%, calc(var(--haut) - 330px)); }
 .bn-lettres { display: grid; grid-template-columns: repeat(10, 1fr); }
 .bn-chiffres { display: grid; grid-template-rows: repeat(10, 1fr); }
 .bn-lettres span, .bn-chiffres span {

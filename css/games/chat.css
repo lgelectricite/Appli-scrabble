@@ -5,7 +5,7 @@
 
 .ch-wrap {
   position: relative; display: flex; flex-direction: column;
-  height: calc(100dvh - 128px); min-height: 340px;
+  height: calc(var(--haut) - 128px); min-height: 340px;
 }
 .ch-who {
   display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;

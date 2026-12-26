@@ -81,8 +81,7 @@ body[data-jeu="sudoku"]::before, body[data-jeu="sudoku"]::after { animation-play
 /* ---------- l'écran de jeu ---------- */
 .sdk {
   /* la grille prend toute la largeur, sans jamais pousser le pavé hors de l'écran */
-  --sdk-w: min(100%, calc(100vh - 322px), 540px);
-  --sdk-w: min(100%, calc(100dvh - 322px), 540px);
+  --sdk-w: min(100%, calc(var(--haut) - 322px), 540px);
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   padding-top: 2px; user-select: none; -webkit-user-select: none;
 }

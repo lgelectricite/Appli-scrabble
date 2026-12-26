@@ -1331,8 +1331,10 @@
     if (!document.body.contains(V.racine)) return;
     var r = V.vue.getBoundingClientRect(), sy = window.scrollY || window.pageYOffset || 0;
     var basH = V.termine ? 0 : V.bas.offsetHeight;
-    V.espace.style.height = (basH ? basH + 8 : 0) + 'px';
-    var h = Math.floor(window.innerHeight - (r.top + sy) - basH - (V.termine ? V.finH() : 0) - 30);
+    // la barre du bas de l’iPhone : la page la met déjà de côté, le clavier fixe la compte aussi ; une fois suffit
+    var barre = parseFloat(window.getComputedStyle(document.body).paddingBottom) || 0;
+    V.espace.style.height = (basH ? Math.max(0, basH + 8 - barre) : 0) + 'px';
+    var h = Math.floor(window.innerHeight - (r.top + sy) - basH - (V.termine ? V.finH() + barre : 0) - 30);
     h = Math.max(150, Math.min(h, Math.ceil(V.plateau.offsetHeight * 2.6) + 20));
     V.vue.style.height = h + 'px';
     V.vc.mesurer();

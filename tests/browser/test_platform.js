@@ -225,6 +225,14 @@ function check(n, c, e) {
     if (jeu === 'memory') { await e.click('#mini-area [data-a="go"]'); await e.waitForTimeout(700); }
     const b = await place(); check(jeu + ', la partie : l’en-tête commence en haut de l’écran, son texte juste sous l’heure, et rien ne défile', b.deborde <= 0 && b.entete === 0 && b.texte >= 59 && b.texte < 80, b);
   }
+  /* les jeux à clavier : la dernière rangée (« OK », effacer) reste au-dessus de la barre du bas */
+  for (const [jeu, choix, touche] of [['motus', '.mot-jour', '.mot-key'], ['pendu', '.pdu-lvl[data-lvl="facile"]', '.pdu-kb button'], ['croises', '.gx-force[data-lvl="facile"]', '.gx-k']]) {
+    await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.waitForTimeout(500);
+    if (await e.locator('#btn-mini-solo:visible').count()) { await e.click('#btn-mini-solo'); if (await e.locator('#btn-msolo-start:visible').count()) await e.click('#btn-msolo-start'); }
+    await e.waitForSelector('#screen-mini.active'); await e.locator(choix + ':visible').first().click(); await e.locator(touche + ':visible').first().waitFor(); await e.waitForTimeout(700);
+    const c = await place(); c.clavier = await e.evaluate(s => Math.round(Math.max(...[...document.querySelectorAll(s)].map(x => x.getBoundingClientRect().bottom))), touche);
+    check(jeu + ', la partie : tout le clavier se voit, sans faire défiler la page', c.deborde <= 0 && c.clavier > 700 && c.clavier <= 956 - 34, c);
+  }
   await ctxE.close();
   await browser.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTests plateforme OK.');

@@ -102,6 +102,9 @@
   /* ---- mouvements ---- */
   --ressort: cubic-bezier(.34, 1.56, .64, 1);
   --doux: cubic-bezier(.22, 1, .36, 1);
+  /* ---- la hauteur utile : l'écran sans l'encoche ni la barre du bas, que le corps de la page met déjà de côté.
+     Un jeu qui se règle sur la hauteur de l'écran part d'elle, jamais de 100vh : sinon son bas sort de l'iPhone ---- */
+  --haut: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 
   /* ---- héritage (jeux encore dessinés sur l'ancien thème papier) ---- */
   --paper-bg: var(--bg-1);
@@ -131,6 +134,8 @@
   --lt: #35c2e0;
   --paper: #f4f5ff;
 }
+/* avec ses barres dépliées, Safari compte 100vh sans elles : 100dvh dit la vraie hauteur */
+@supports (height: 100dvh) { :root { --haut: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); } }
 
 /* ---- couleurs de chaque jeu (tuiles de l'accueil, en-têtes) ---- */
 [data-jeu="mots"]      { --jeu-a: #ffa53d; --jeu-b: #ff5e62; }
@@ -227,9 +232,7 @@ strong { font-weight: 800; }
 /* ===== écrans et transitions ===== */
 .screen {
   display: none; padding: 14px 14px 28px; max-width: 560px; margin: 0 auto;
-  /* le corps a déjà les marges de l'encoche et de la barre du bas : sans les ôter ici, la page défilerait pour rien */
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: var(--haut); /* et non 100vh : la page défilerait pour rien */
 }
 /* « backwards » et non « both » : une fois entré, l'écran ne garde aucune
    transformation (sinon les éléments position: fixed des jeux se caleraient
