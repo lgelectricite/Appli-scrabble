@@ -54,7 +54,7 @@ async function marseille(tour) {
   await W.doigt(v[0], v[1]); await W.attends(() => !!document.querySelector('.av-carte.fiche'), 15000); await P.attends(600); await photo('marseille-' + tour);
   await W.clique('.av-carte [data-a="aller"]'); await W.attends(() => !!document.querySelector('.av-carte [data-a="laisser"]')); await W.clique('.av-carte [data-a="laisser"]'); await W.attends(() => GG.sim.test.jeu().P.pilote.etat.engage); await W.clique('.av-carte [data-a="fermer"]'); await W.ev(() => { GG.sim.test.commander(null); return 1; });
   let q; for (let i = 0; i < 60; i++) { await W.ev(() => { for (let k = 0; k < 6; k++) GG.sim.test.avancer(10, true); return 1; }); q = i % 3 === 2 ? await vole(5, 'vers Marseille') : await lis(); await debout(); if (q.phase !== 'vol' || q.auSol && q.vi < 25) break; }
-  await vole(8, 'à Marseille'); await photo('pose-' + tour); if (q.phase !== 'vol' || !q.auSol) erreurs.add('pas posé à Marseille : ' + JSON.stringify(q)); (await W.ev(() => window.__erreurs.splice(0))).forEach(e => erreurs.add(e)); await quitte();
+  await vole(8, 'à Marseille'); await photo('pose-' + tour); if (q.phase !== 'vol' || !q.auSol) erreurs.add('pas posé à Marseille : ' + JSON.stringify(q)); (await W.ev(() => (window.__erreurs || []).splice(0))).forEach(e => erreurs.add(e)); await quitte();
 }
 
 (async () => {

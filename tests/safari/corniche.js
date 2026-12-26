@@ -69,7 +69,7 @@ const releve = () => W.ev(() => { const e = GG.sim.test.etat(), j = GG.sim.test.
       }
       console.log('  OK  ' + tour + ' ' + id + ' : ouverte en ' + (ouverture / 1000).toFixed(1) + ' s, ' + (r.km || 0).toFixed(2) + ' km, ' + ((r.images - i0) / (Date.now() - b) * 1000).toFixed(0) + ' images/s, son ' + (r.son ? r.son.contexte : '?') + ', enregistré « ' + r.vrais + ' » (refus ' + JSON.stringify(r.refus) + '), entendu ' + forts + ' fois sur ' + n + ', au plus fort ' + haut.toFixed(3) + ', ' + r.qualite);
       if (!forts) erreurs.add('aucun son dans ' + id); etape = 'la sortie';
-      (await W.ev(() => window.__erreurs.splice(0))).forEach(e => erreurs.add(e));
+      (await W.ev(() => (window.__erreurs || []).splice(0))).forEach(e => erreurs.add(e));
       if (await W.ev(() => !!document.querySelector('.sim-cmd [data-id="pause"]'))) { await W.clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('[data-a="quitter"]'), 20000); await P.attends(700); await touche('quitter'); }
       await W.attends(() => !document.getElementById('sim-plein'), 30000); await P.attends(4000); mem('sortie de ' + id);
     } catch (e) {

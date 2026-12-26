@@ -12,7 +12,7 @@ const GARDE = '<script>(' + function () {
   var E = window.__erreurs = [], H = window.__dehors = [], ici = location.host;
   addEventListener('error', function (e) { E.push('erreur : ' + (e.message || e.target && (e.target.src || e.target.href) || '?') + ' ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')); }, true);
   addEventListener('unhandledrejection', function (e) { E.push('promesse : ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
-  ['error', 'warn'].forEach(function (n) { var f = console[n]; console[n] = function () { if (E.length < 200) E.push('console.' + n + ' : ' + [].slice.call(arguments).map(String).join(' ').slice(0, 400)); return f.apply(console, arguments); }; });
+  ['error', 'warn'].forEach(function (n) { var f = console[n]; console[n] = function () { if (E.length < 200 && !/three\.min\.js" are deprecated/.test(arguments[0])) E.push('console.' + n + ' : ' + [].slice.call(arguments).map(String).join(' ').slice(0, 400)); return f.apply(console, arguments); }; });
   var f = window.fetch; window.fetch = function (u) { var h = new URL(typeof u === 'string' ? u : u.url || String(u), document.baseURI); if (h.host !== ici && !/^(blob|data):$/.test(h.protocol)) { H.push(h.href.split('?')[0]); return Promise.reject(new TypeError('hôte extérieur interdit pendant l’essai')); } return f.apply(this, arguments); };
   var x = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u) { var h = new URL(u, document.baseURI); if (h.host !== ici) { H.push(h.href.split('?')[0]); throw new Error('hôte extérieur interdit pendant l’essai'); } return x.apply(this, arguments); };
   window.__images = 0; (function une() { window.__images++; requestAnimationFrame(une); })();

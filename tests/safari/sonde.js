@@ -29,7 +29,7 @@ const DESSINS = async () => {
 };
 /* Les images : une photo AVIF (celles de l’Europe) lue par la page, par un ouvrier, par une balise ; une image réduite, une image coupée */
 const IMAGES = async avif => {
-  const l = [], essaie = async (nom, f) => { let r; const a = performance.now(); try { r = await f(); } catch (e) { r = (e.name || '') + ' ' + (e.message || e); } l.push(nom + ' : ' + r + ' (' + (performance.now() - a).toFixed(0) + ' ms)'); };
+  const l = [], essaie = async (nom, f) => { let r; const a = performance.now(); try { r = await Promise.race([f(), new Promise(ok => setTimeout(() => ok('toujours rien'), 4000))]); } catch (e) { r = (e.name || '') + ' ' + (e.message || e); } l.push(nom + ' : ' + r + ' (' + (performance.now() - a).toFixed(0) + ' ms)'); };
   const s = atob(avif), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); const b = new Blob([u], { type: 'image/avif' }), op = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
   const dit = im => { const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 8; x.drawImage(im, 0, 0, 8, 8); return (im.width || im.naturalWidth) + ' × ' + (im.height || im.naturalHeight) + ', ' + Array.from(x.getImageData(4, 4, 1, 1).data).join('.'); };
   await essaie('AVIF, dans la page', async () => dit(await createImageBitmap(b, op)));
