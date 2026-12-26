@@ -705,7 +705,7 @@ C.mener(canevas, vue, {point, surPose, surVue}) → {redessiner(), aller(x, z, e
 C.reposer()   (la carte se ferme : rend ses images)     C.detruire()
 ```
 
-`echelle` : mètres par point d’écran, de 0,3 (de tout près) à 7 (le carré entier) ; `densite` : vrais points par point (2) ; `marges` {g, d, h, b} : bords pris par des boutons.
+`echelle` : mètres par point d’écran, de 0,3 (de tout près) à 7 (le carré entier) ; `densite` : vrais points par point (2) ; `marges` {g, d, h, b, coin} : bords pris par des boutons ; `coin` : la hauteur jusqu’où la marge de droite est prise. Le jeu mesure ses boutons (« Fermer », « Où suis-je », « Rejoindre Léa ») : plus bas qu’eux, la carte se voit jusqu’au bord, et qui y roule y est dessiné.
 `portes` = `M.passages`, `ligne` = `M.ligne`, `avance` = mètres faits dessus, `trace` = `[x, z, x, z…]` avec `nTrace` nombres. La dernière vue est redessinée d’elle-même tant que des feuilles
 manquent : modifier l’objet, puis rappeler `dessiner`. Courbes tous les 10 m, une sur cinq grasse et cotée ; les chevrons pointent vers le haut de la côte.
 `franchir` = la liste d’une sortie libre `[{nom, x, z, r, fait}]`, relue à chaque dessin : un losange par franchissement, creux à faire, plein réussi, et leur compte au-dessus de l’échelle. Celui où

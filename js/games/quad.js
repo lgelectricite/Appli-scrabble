@@ -1157,7 +1157,7 @@
   function leProche(carte, d) {
     var q = null, loin = 1e9;
     FRANCHIS[carte].forEach(function (f, i) { var x = f[1] - d[2], z = f[2] - d[3], a = Math.sqrt(x * x + z * z); if (a < loin && !estFranchi(carte, i)) { loin = a; q = f; } });
-    return !q ? '' : '<p class="qd-defis">' + losange(false) + '<span>Le plus proche : <b>' + q[0].charAt(0).toLowerCase() + q[0].slice(1) + '</b>, ' + (loin < 60 ? 'juste à côté' : 'à ' + metres(Math.round(loin / 10) * 10)) + '</span></p>';
+    return !q ? '' : '<p class="qd-defis">' + losange(false) + '<span>Le plus proche : <b>' + q[0].charAt(0).toLowerCase() + q[0].slice(1) + '</b>, ' + (loin < 60 ? 'juste à côté' : 'à\u00a0' + metres(Math.round(loin / 10) * 10)) + '</span></p>';
   }
   /* le départ : on touche la carte, le lieu le plus proche est choisi ; ou les flèches, d’ouest en est */
   function choixDepart(carte, d) {

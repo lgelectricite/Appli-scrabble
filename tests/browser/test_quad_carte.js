@@ -86,6 +86,17 @@ const paquet = n => { const b = fs.readFileSync(path.join(RACINE, 'data/quad/car
 
   check('un prénom se lit même par-dessus un nom de lieu : un fond clair le porte', !!autres.fond && autres.fond.every(v => v > 215), autres.fond);
 
+  /* les boutons, en haut à droite, ne cachent que leur coin. Zoé roule plus bas qu’eux, Max sous eux, Ana et Bob plus loin que l’écran ; puis la carte d’une mission qui longe le bord du pays, comme « La remontée » */
+  const coin = await p.evaluate(() => {
+    const e = V.echelle, avant = V.marges, A = [['Zoé', 774, 250], ['Max', 774, 70], ['Ana', 1500, 250], ['Bob', 1500, -300]].map(q => ({ nom: q[0], x: V.x + (q[1] - 422) * e, z: V.z + (q[2] - 195) * e, cap: 0, couleur: '#2f7fd0' }));
+    V.marges = { g: 30, d: 114, h: 30, b: 30, coin: 114 }; V.autres = A; C.dessiner(cv, V); const r = { places: A.map(a => a.bord ? [422 + (a.bx - V.x) / e, 195 + (a.bz - V.z) / e].map(Math.round) : null) }; V.autres = null;
+    const c = document.createElement('canvas'), moi = { x: S.x0 + 2470, z: S.z0 + 1885, cap: 337 }, porte = { x: S.x0 + 2424, z: S.z0 + 1802 }; c.width = 730; c.height = 374; const W = { x: 0, z: 0, echelle: 1, densite: 1, marges: V.marges, vehicule: moi, autres: [{ x: moi.x, z: moi.z, nom: '' }, { x: porte.x, z: porte.z, nom: '' }] };
+    C.cadrer(W, [porte, { x: S.x0 + 1802, z: S.z0 + 917 }, moi], c); C.dessiner(c, W); r.mission = W.autres.map(a => !!a.bord); V.marges = avant; C.dessiner(cv, V); return r;
+  });
+  const [zoe, max, ana, bob] = coin.places, libre = q => !!q && q[0] + 16 <= 844 - 118;
+  check('sous les boutons, la carte se voit jusqu’au bord : qui y roule est à sa place, sans pastille', zoe === null && coin.mission.join() === 'false,false', coin);
+  check('… à leur hauteur, rien ne se cache derrière eux ; plus bas, les pastilles vont au bord', libre(max) && libre(bob) && !!ana && ana[0] > 770 && ana[0] < 800 && ana[1] > 132, coin);
+
   console.log('--- De vrais doigts ---');
   await p.evaluate(() => { window.POSES = []; window.D = C.mener(cv, V, { surPose: q => { POSES.push({ nom: q.nom || null, k: q.franchir ? F.indexOf(q.franchir) : -1, deja: !!q.deja }); V.cible = q.deja ? null : { x: q.x, z: q.z }; D.redessiner(); } }); });
   const touche = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: i })) }), ecran = k => p.evaluate(k => [422 + (F[k].x - V.x) / V.echelle, 195 + (F[k].z - V.z) / V.echelle], k), lu = () => p.evaluate(() => ({ nom: C.stats().approche, poses: POSES.length, der: POSES[POSES.length - 1], v: [V.x, V.z, V.echelle] }));

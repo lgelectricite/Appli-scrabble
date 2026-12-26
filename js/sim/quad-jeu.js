@@ -2183,7 +2183,8 @@
       try { topo = P.topo = P.topo || sim.quadCarte.creer({ sol: S, table: o.paquets.table }); } catch (x) { console.error(x); noter('La carte ne s’ouvre pas sur ce téléphone.'); return; }
       p = P.volet = panneau(e, 'qj-p-carte', '<div class="qj-carte qj-topo"><canvas></canvas>' + (P.libre ? '<p>' + (X ? 'Touchez un ami pour le rejoindre, ou un endroit\u00a0: la flèche vous y mène' : 'Touchez un losange, ou un endroit\u00a0: la flèche vous y mène') + '</p>' : '') + '<div class="cote">' + bouton('carte-fermer', 'Fermer') + bouton('carte-moi', 'Où suis-je') + '</div></div>', agir); c = p.el.querySelector('canvas');
       function ou(ev) { var q = e.point(ev), t = c, X = q.x, Y = q.y; while (t && t !== e.el) { X -= t.offsetLeft; Y -= t.offsetTop; t = t.offsetParent; } return { x: X, y: Y }; }
-      p.taille = function () { var q = VC.densite = min(2, root.devicePixelRatio || 1); c.width = rond(c.clientWidth * q); c.height = rond(c.clientHeight * q); if (p.doigts) p.doigts.redessiner(); };
+      p.taille = function () { var q = VC.densite = min(2, root.devicePixelRatio || 1); c.width = rond(c.clientWidth * q); c.height = rond(c.clientHeight * q); p.coin(); if (p.doigts) p.doigts.redessiner(); };
+      p.coin = function () { var q = p.el.querySelector('.cote'); VC.marges.d = c.clientWidth - q.offsetLeft - 4; VC.marges.coin = q.offsetTop + q.offsetHeight; return VC.marges; };      /* les boutons ne cachent que leur coin : plus bas, la carte se voit jusqu’au bord */
       p.moi = function () { p.doigts.aller(v.x, v.z, 1.2); };
       VC.x = v.x; VC.z = v.z; VC.vehicule.x = v.x; VC.vehicule.z = v.z; VC.vehicule.cap = VC.cap = v.cap; VC.franchir = P.libre ? P.balade.liste : null; VC.portes = M && !P.libre ? M.passages : null; VC.ligne = M && M.ligne || null; VC.avance = M && M.avance || 0; VC.repere = P.but; VC.cible = P.but || (P.libre ? P.balade.defi : M && M.cible) || null;
       VC.trace = P.trace; VC.nTrace = P.nTrace; VC.autres = M && M.autres && M.autres.length ? M.autres.map(function (a) { var w = a.v || a; return { x: w.x, z: w.z, cap: w.cap, nom: a.nom, couleur: a.couleur }; }) : null; if (X) VC.autres = X.surCarte();
@@ -2217,8 +2218,8 @@
       }
     }
     function viseAmi(q) {
-      var a = X.touche(q.x, q.z, 26 * VC.echelle), c = P.volet.el.querySelector('.cote'), b = c.querySelector('[data-a^="rejoindre"]'); if (b) c.removeChild(b); if (!a) return false;
-      c.insertAdjacentHTML('beforeend', bouton('rejoindre:' + a.qui, 'Rejoindre ' + esc(a.nom), 'jeu')); joue('declic', { volume: 0.4 }); return true;
+      var a = X.touche(q.x, q.z, 26 * VC.echelle), c = P.volet.el.querySelector('.cote'), b = c.querySelector('[data-a^="rejoindre"]'); if (b) c.removeChild(b); if (a) { c.insertAdjacentHTML('beforeend', bouton('rejoindre:' + a.qui, 'Rejoindre ' + esc(a.nom), 'jeu')); joue('declic', { volume: 0.4 }); }
+      P.volet.coin(); return !!a;
     }
     function fermerCarte() { var p = P.volet; if (!p) return; P.volet = null; if (p.doigts) p.doigts.fermer(); if (P.topo && P.topo.reposer) P.topo.reposer(); p.fermer(); }
     rend(fermerCarte);

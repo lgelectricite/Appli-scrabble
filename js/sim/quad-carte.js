@@ -15,7 +15,7 @@
  *       vue.franchir        [{nom, x, z, r, fait}] | null : les franchissements d'une sortie libre. Un losange par endroit, creux s'il reste à faire, plein et coché
  *                           si « fait » (lu à chaque dessin) ; r : son rayon en mètres, un cercle quand on est assez près. Celui où est vue.cible est entouré, avec sa bulle :
  *                           son nom, ce qu'il en est, la distance. (Une liste d'endroits sans cap dans vue.portes, aussi longue que celle du terrain, est montrée de même.) Le compte (« 2 franchis sur 9 ») est au-dessus de l'échelle. À moins de 1,35 m par point, tous disent leur nom.
- *       vue.marges          {g, d, h, b} : bords à laisser libres (points)
+ *       vue.marges          {g, d, h, b} : bords à laisser libres (points) ; coin : jusqu'à quelle hauteur la marge de droite est prise (les boutons, en haut). Plus bas, on voit jusqu'au bord
  *     Les feuilles nettes arrivent en quelques images, du centre vers les bords : la dernière vue (le même objet) est redessinée d'elle-même jusque-là.
  *   C.toucher(px, py, canevas, vue) → {x, z}          l'endroit du monde sous ce point de l'écran (compté depuis le coin du canevas) ; les deux derniers : facultatifs
  *   C.viser(px, py, canevas, vue) → {x, z, nom?, franchir?, deja?}      ce que veut dire un toucher là : à moins de 40 points d'un franchissement, son centre exact, son nom
@@ -596,14 +596,16 @@
       p.strokeStyle = 'rgba(30, 20, 25, .45)'; p.lineWidth = 7; p.stroke(); p.strokeStyle = '#fff'; p.lineWidth = 4.6; p.stroke(); p.fillStyle = coul; p.fill(); p.rotate(-cap * PI / 180); p.translate(-x, -y);
     }
     function distance(m) { return m < 995 ? round(m / 5) * 5 + '\u00a0m' : (m / 1000).toFixed(1).replace('.', ',') + '\u00a0km'; }
+    /* où finit la vue, à droite, pour ce dont le dessus est à cette hauteur : les boutons ne cachent que leur coin */
+    function aDroite(m, l, haut) { var d = nb(m.d, 0); return l - (m.coin > 0 && haut > m.coin ? min(d, nb(m.g, 0)) : d); }
     /* hors de la vue : une pointe au bord, dans la bonne direction, et la distance */
     var BORDS = [], bordX = 0, bordY = 0;                                     /* les pastilles des autres joueurs, dans ce dessin-ci : deux qui tomberaient au même endroit se rangent côte à côte */
     function auBord(p, x, y, l, h, m, coul, dist, nom) {
-      var g = 28 + nb(m.g, 0), dr = l - 28 - nb(m.d, 0), ha = 28 + nb(m.h, 0), ba = h - 28 - nb(m.b, 0), cx = (g + dr) / 2, cy = (ha + ba) / 2, a, s, i, j, u, v, cote; if (x >= g - 16 && x <= dr + 16 && y >= ha - 4 && y <= ba + 16) return false;
-      a = atan2(y - cy, x - cx); s = min(abs(x - cx) > 1 ? (dr - g) / 2 / abs(x - cx) : 1e9, abs(y - cy) > 1 ? (ba - ha) / 2 / abs(y - cy) : 1e9); x = cx + (x - cx) * s; y = cy + (y - cy) * s; cote = x > dr - 40 ? -1 : x < g + 40 ? 1 : 0;
+      var g = 28 + nb(m.g, 0), dr = aDroite(m, l, h) - 28, ha = 28 + nb(m.h, 0), ba = h - 28 - nb(m.b, 0), cx = (g + dr) / 2, cy = (ha + ba) / 2, a, s, i, j, u, v, a_, cote; if (x >= g - 16 && x <= aDroite(m, l, y - 18) - 12 && y >= ha - 4 && y <= ba + 16) return false;
+      a = atan2(y - cy, x - cx); s = min(abs(x - cx) > 1 ? (dr - g) / 2 / abs(x - cx) : 1e9, abs(y - cy) > 1 ? (ba - ha) / 2 / abs(y - cy) : 1e9); x = cx + (x - cx) * s; y = cy + (y - cy) * s; dr = aDroite(m, l, y - 18) - 28; x = min(x, dr); cote = x > dr - 40 ? -1 : x < g + 40 ? 1 : 0;
       if (nom) {                                                              /* à sa place ; sinon un cran d'un côté, un cran de l'autre, deux crans… le long du bord */
         for (i = 0; i < 11; i++) {
-          s = (i + 1 >> 1) * (i % 2 ? 1 : -1); u = x + (cote ? 0 : 120 * s); v = y + (cote ? 34 * s : 0); if (u < g - 1 || u > dr + 1 || v < ha - 1 || v > ba + 1) continue;
+          s = (i + 1 >> 1) * (i % 2 ? 1 : -1); v = y + (cote ? 34 * s : 0); a_ = aDroite(m, l, v - 18) - 28; u = cote < 0 ? x + a_ - dr : x + (cote ? 0 : 120 * s); if (u < g - 1 || u > a_ + 1 || v < ha - 1 || v > ba + 1) continue;
           for (j = 0; j < BORDS.length && !(abs(BORDS[j] - u) < (cote ? 34 : 120) && abs(BORDS[j + 1] - v) < 34); j += 2); if (j >= BORDS.length) { x = u; y = v; break; }
         }
         BORDS.push(x, y);
@@ -691,11 +693,11 @@
     }
     var PORTEE = 40, OU = [0, -1, 0, 1, 1, 0, -1, 0];                         /* à 40 points d'un losange (un bout de doigt), c'est lui que l'on touche : on lit son nom, et lever le doigt le choisit */
     function bulle(p, g, x, y, l, h, m, loin, pose) {                         /* le nom, et ce qu'il en est ; au-dessus, dessous, à droite ou à gauche : là où l'on cache le moins de monde. pose : le doigt qui approche ; au-dessus de lui si possible, jamais dessous */
-      var t = String(g.nom || ''), s = (g.fait ? 'Franchi' : 'À franchir') + (loin >= 0 ? ' · ' + distance(loin) : ''), w, a, b, i, j, u, v, n, mieux = 1e9, A = 0, B = 0, H = 47, e = 19, g0 = 8 + nb(m.g, 0) / 2, d0 = l - 8 - nb(m.d, 0), h0 = max(8 + nb(m.h, 0) / 2, nb(m.h, 0) - 6), b0 = h - 8;
+      var t = String(g.nom || ''), s = (g.fait ? 'Franchi' : 'À franchir') + (loin >= 0 ? ' · ' + distance(loin) : ''), w, a, b, i, j, u, v, n, mieux = 1e9, A = 0, B = 0, H = 47, e = 19, g0 = 8 + nb(m.g, 0) / 2, d0, h0 = max(8 + nb(m.h, 0) / 2, nb(m.h, 0) - 6), b0 = h - 8;
       p.font = STYLES.defi[0]; w = p.measureText(t).width; p.font = '700 14px ' + TEXTE; w = max(w, p.measureText(s).width) + 26;
       for (i = 0; i < 4; i++) {
         if (pose && i === 1) continue; u = OU[2 * i]; v = OU[2 * i + 1]; a = x - w / 2 + u * (w / 2 + e + 6); b = y - H / 2 + v * (H / 2 + e); n = i * 0.1;
-        if (pose) { if (!i) b = min(b, pose.y - 34 - H); else { a = u > 0 ? max(a, pose.x + 30) : min(a, pose.x - 30 - w); n += 1.2; } } if (!u) a = borne(a, g0, max(g0, d0 - w)); else b = borne(b, h0, b0 - H);
+        if (pose) { if (!i) b = min(b, pose.y - 34 - H); else { a = u > 0 ? max(a, pose.x + 30) : min(a, pose.x - 30 - w); n += 1.2; } } if (u) b = borne(b, h0, b0 - H); d0 = aDroite(m, l, b - 4) - 8; if (!u) a = borne(a, g0, max(g0, d0 - w));
         n += 9 * (max(0, g0 - a) + max(0, a + w - d0) + max(0, h0 - b) + max(0, b + H - b0)) / 20; if (moi) n += couvre(a, b, w, H, x + (moi.x - g.x + X0) / ech, y + (moi.z - g.z + Z0) / ech, 16) * 2;
         for (j = 0; j < defis.length; j++) if (defis[j].defi !== g) n += couvre(a, b, w, H, x + (defis[j].defi.x - g.x) / ech, y + (defis[j].defi.z - g.z) / ech, 9);
         if (n < mieux) { mieux = n; A = a; B = b; }
