@@ -31,7 +31,7 @@
  *
  * Chacun prolonge le mouvement des autres avec la même formule (prolonge) ; celui qui roule fait le même calcul que ceux qui le regardent, et n’écrit que quand ils se tromperaient de plus de 8 cm
  * ou 3°. L’affichage est un peu en retard sur l’heure commune, pour connaître presque toujours l’état d’après : la courbe passe par les deux, en position comme en vitesse. Si une nouvelle change
- * ce que l’on croyait, l’écart déjà montré s’efface en douceur ; trop grand, il se cache derrière un fondu. Tout près, nos cailloux sont les siens : ses roues se posent dessus, et sa caisse s’y recale.
+ * ce que l’on croyait, l’écart déjà montré s’efface en douceur (trop loin devant, on l’attend) ; trop grand, il se cache derrière un fondu. Tout près, nos cailloux sont les siens : ses roues se posent dessus, et sa caisse s’y recale.
  *
  * On se touche et l’on se tire à l’heure commune, contre la machine de l’autre prolongée jusqu’à maintenant (present) ; chaque téléphone ne pousse que la sienne (toucher). Et pour que l’on se touche là
  * où l’on se voit, une machine qui s’approche à moins de 14 m rattrape peu à peu son retard d’affichage : à portée de choc, elle est montrée là où elle est maintenant, un peu moins juste, mais au bon endroit.
@@ -125,8 +125,8 @@
   var T = 0, X = 1, Y = 2, Z = 3, QX = 4, QY = 5, QZ = 6, QW = 7, VX = 8, VY = 9, VZ = 10, WX = 11, WY = 12, WZ = 13, BRA = 14, COU = 15, GLI = 19, TOU = 23, GAZ = 24, AVA = 25, COT = 26, DEB = 27, APP = 28, FRE = 29, RAC = 30, ENF = 31,
     F1 = 35, F2 = 36, RAP = 37, PIED = 38, TRS = 39, TRT = 40, TRQ = 41, TRL = 42, TRF = 43, TRX = 44, TRY = 45, TRZ = 46, AX = 47, AZ = 48, CTC = 49, PLA = 50, NB = 51;
   var FEUX = 1, KLAXON = 2, COUCHE = 4, MARCHE = 8, POSE = 16, TREUIL = 32, SAUT = 192;      /* F1 ; POSE : immobile ; SAUT : change quand le véhicule est reposé ailleurs */
-  var EJECTE = 64, VOL = 128;                                                              /* F2, après un bit par roue qui touche et deux pour la transmission */
-  var BLOQUEE = -99;                                                                       /* glissement d’une roue qui ne tourne pas du tout */
+  var EJECTE = 64, VOL = 128;      /* F2, après un bit par roue qui touche et deux pour la transmission */
+  var BLOQUEE = -99;      /* glissement d’une roue qui ne tourne pas du tout */
   var COURT = 53, LONG = 63;
 
   /* la vitesse du moyeu de la roue i, dans le sens où elle regarde ; u : vitesse de l’origine, w : rotation, dans la caisse ; s : sa course, b : son braquage */
@@ -244,7 +244,7 @@
   /* ================================================================== 5. prolonger : la même formule chez celui qui roule et chez ceux qui le regardent */
 
   /*
-   * L’état A, s secondes plus tard. O : origine (0..2), sa vitesse (3..5), attitude (6..9), rotation dans le monde (10..12).
+   * L’état A, s secondes plus tard (s < 0 : plus tôt, sans rien deviner de son roulis ni de son tangage). O : origine (0..2), sa vitesse (3..5), attitude (6..9), rotation dans le monde (10..12).
    * La caisse vire au même lacet et sa vitesse tourne avec elle ; roulis et tangage s’amortissent ; en l’air, elle tombe en gardant sa rotation. Suivre en plus la pente ou l’accélération ne fait
    * gagner aucun message (dix parcours rejoués).
    */
@@ -255,7 +255,7 @@
     a = l * s; S = sin(a); C = cos(a);
     if (vol || abs(a) < 1e-4) { O[0] = A[X] + vx * s; O[2] = A[Z] + vz * s; O[3] = vx; O[5] = vz; }
     else { O[0] = A[X] + (vx * S + vz * (1 - C)) / l; O[2] = A[Z] + (vz * S - vx * (1 - C)) / l; O[3] = vx * C + vz * S; O[5] = vz * C - vx * S; }
-    if (vol) { O[1] = A[Y] + (vy - 4.905 * s) * s; O[4] = vy - 9.81 * s; k = s; d = 1; } else { O[1] = A[Y] + vy * s; O[4] = vy; d = exp(-s / AMORTI); k = AMORTI * (1 - d); }
+    if (vol) { O[1] = A[Y] + (vy - 4.905 * s) * s; O[4] = vy - 9.81 * s; k = s; d = 1; } else { O[1] = A[Y] + vy * s; O[4] = vy; d = s > 0 ? exp(-s / AMORTI) : 1; k = AMORTI * (1 - d); }
     versQuat(x * k, y * k, z * k, QA); fois(A[QX], A[QY], A[QZ], A[QW], QA[0], QA[1], QA[2], QA[3], QB, 0); fois(0, sin(a / 2), 0, cos(a / 2), QB[0], QB[1], QB[2], QB[3], O, 6);
     k = (r[0] * x + r[1] * y + r[2] * z) * d; d *= r[6] * x + r[7] * y + r[8] * z; O[10] = k * C + d * S; O[11] = l; O[12] = d * C - k * S;
   }
@@ -269,12 +269,13 @@
   function Flux() {
     var i;
     this.l = []; for (i = 0; i < PLACES; i++) this.l.push(f64(NB));      /* ses derniers états, du plus ancien au plus récent */
-    this.n = this.recu = 0; this.neuf = false;                            /* combien il y en a ; combien sont arrivés en tout */
+    this.n = this.recu = 0; this.neuf = false;      /* combien il y en a ; combien sont arrivés en tout */
     this.r = f64(32); this.nr = this.lents = 0; this.but = 160; this.D = 160; this.tard = 0;      /* délais d’arrivée (ms) ; retard voulu, retard du moment ; ce que met presque toujours une nouvelle (s) */
     this.sa = this.sb = null; this.ta = this.tb = 0; this.d = this.tp = this.tr = 0; this.dp = f64(3); this.dv = f64(3); this.dr = f64(3); this.dw = f64(3);      /* le raccord entre deux états */
     this.t = this.h = 0; this.vu = false; this.part = false; this.fond = 0; this.ch = 0;      /* instant montré ; déjà vu ; il s’efface pour reparaître ailleurs ; présence 0..1 ; où l’on en est de ses sauts */
     this.P = f64(13); this.C = f64(13); this.G = f64(NB); this.A = null;   /* ce qui est montré ; ce que dit la courbe ; le reste de l’état ; l’état d’avant */
-    this.e = f64(6); this.f = f64(6); this.te = this.Te = 0;               /* ce que l’on absorbe : écart et vitesse de l’écart, depuis quand, en combien de temps (s) */
+    this.e = f64(6); this.f = f64(6); this.te = this.Te = 0;      /* ce que l’on absorbe : écart et vitesse de l’écart, depuis quand, en combien de temps (s) */
+    this.gel = 0;      /* l’heure de la première nouvelle après que son téléphone s’est figé (attendre) */
     this.V = this.P; this.W = f64(13); this.o = f64(10); this.pr = 0; this.at = f64(3); this.av = f64(3);      /* ce qui se dessine : P, ou, tout près de nous, P avancé jusqu’à maintenant (W) ; de combien, et à quelle vitesse ; tout près : 0..1 */
     this.c = f64(7); this.k = f64(4); this.a = f64(4); this.m = f64(4); this.air = this.couche = 0; this.chute = 0; this.cable = -1;      /* la caisse recalée sur notre sol ; roues : appui, angle, chemin depuis le dernier coup de pelle */
   }
@@ -319,11 +320,22 @@
     matrice(B[QX], B[QY], B[QZ], B[QW], r); for (i = 0; i < 3; i++) F.dw[i] = r[3 * i] * B[WX] + r[3 * i + 1] * B[WY] + r[3 * i + 2] * B[WZ] - SP[10 + i];
     F.tp = duree(F.dp, F.dv, F.d); F.tr = duree(F.dr, F.dw, F.d);
   }
+  /*
+   * Son téléphone s’est figé une demi-seconde. Sa machine n’a pas avancé pendant ce temps-là : la nouvelle suivante la dit d’un coup des mètres derrière l’endroit où on la montre. Ce n’est pas un mouvement,
+   * et les relier la ferait reculer : on ne croit plus que cette nouvelle, remontée jusqu’à l’instant montré ; absorber attend la machine, sans la cacher.
+   */
+  function attendre(F, A, B) {
+    var V, a;
+    F.gel = 0; if (!B || (A[F1] ^ B[F1]) & SAUT) return;
+    segment(F, A, B); V = sqrt(B[VX] * B[VX] + B[VZ] * B[VZ]); a = F.dp[0] * B[VX] + F.dp[2] * B[VZ];
+    if (V > 1 && -a / V > max(0.8, 0.12 * V)) F.gel = B[T];
+  }
   /* ce que l’on sait de l’instant t : O, comme prolonge ; G, facultatif : le reste de l’état. Rend l’état d’avant */
   function courbe(F, t, O, G) {
     var l = F.l, i = F.n - 1, A, B, s, u, k = 1, j, d;
     while (i > 0 && l[i][T] > t) i--;
     A = l[i]; B = i + 1 < F.n && !((A[F1] ^ l[i + 1][F1]) & SAUT) ? l[i + 1] : null; s = max(0, (t - A[T]) / 1000);
+    if (B && B[T] === F.gel) { A = B; B = null; s = (t - A[T]) / 1000; }
     if (!B && s > PROLONGE) { u = min(1, (s - PROLONGE) / ARRET); s = PROLONGE + ARRET * (u - u * u / 2); k = 1 - u; }
     prolonge(A, s, O);
     if (k < 1) for (j = 3; j < 6; j++) { O[j] *= k; O[j + 7] *= k; }
@@ -360,19 +372,21 @@
   /* une nouvelle change ce que l’on croyait de l’instant déjà montré : l’écart s’efface en douceur. Faux : il est trop grand, il faut se cacher */
   var NC = f64(13);
   function absorber(F) {
-    var P = F.P, C = F.C, N = NC, e = F.e, f = F.f, j, a = 0, l = 0, m = 0, V, w, D;
+    var P = F.P, C = F.C, N = NC, e = F.e, f = F.f, j, a = 0, l = 0, m = 0, V, w, D, k;
     courbe(F, F.t, N, null);
     for (j = 0; j < 13; j++) a = max(a, abs(N[j] - C[j])); if (a < 1e-6) return true;      /* rien de changé là où nous en sommes */
     a = 0;
     for (j = 0; j < 3; j++) { e[j] = P[j] - N[j]; f[j] = P[3 + j] - N[3 + j]; l += e[j] * e[j]; a += e[j] * N[3 + j]; f[3 + j] = P[10 + j] - N[10 + j]; }
     fois(P[6], P[7], P[8], P[9], -N[6], -N[7], -N[8], N[9], QA, 0); versVecteur(QA, QB); for (j = 0; j < 3; j++) { e[3 + j] = QB[j]; m += QB[j] * QB[j]; }
-    l = sqrt(l); m = sqrt(m); V = sqrt(N[3] * N[3] + N[4] * N[4] + N[5] * N[5]);
-    if (l > max(2.5, 0.35 * V) || m > 1.2) return false;
-    a = V > 0.3 ? a / V : l;                                                   /* montré trop loin devant : on l’attend, plutôt que de le faire reculer */
-    D = max(l / (0.4 + 0.25 * V), m / 1.6); if (a > 0) D = max(D, 1.5 * a / (0.75 * V + 0.12));
-    F.te = F.t; F.Te = borne(D, 0.25, 1.2);
+    l = sqrt(l); m = sqrt(m); V = sqrt(N[3] * N[3] + N[4] * N[4] + N[5] * N[5]); w = max(2.5, 0.35 * V);
+    a = V > 0.3 ? a / V : l; k = a > 0 && V > 1;      /* montré trop loin devant : on l’attend, plutôt que de le faire reculer ; s’il roule, d’aussi loin qu’on l’a prolongé */
+    if (m > 1.2 || l > w && !(k && a < PROLONGE * V && l * l - a * a < w * w)) return false;
+    D = max(min(l, w) / (0.4 + 0.25 * V), m / 1.6); if (a > 0) D = max(D, 1.5 * a / (0.75 * V + 0.12));
+    F.te = F.t; F.Te = borne(D, 0.25, k ? 2.8 : 1.2);
     return true;
   }
+  /* on l’attend, et de loin : son image n’est pas encore là où il est */
+  function attendu(F) { return F.Te > 0 && F.e[0] * F.e[0] + F.e[2] * F.e[2] > 4; }
   function poser(F, t) { F.A = courbe(F, t, F.C, F.G); F.Te = 0; F.t = t; superposer(F, t); }
 
   /* l’heure commune h : fait avancer l’instant montré, et ce que l’on y montre. Rend les secondes passées pour lui depuis l’image d’avant ; −1 : rien à montrer */
@@ -380,16 +394,17 @@
     var dt = h - F.h, t, l = F.l, i, m;
     F.h = h;
     if (!F.n) return -1;
-    if (!F.vu || !(dt >= 0 && dt < 400)) {                                     /* premier regard, ou retour de pause : rien n’était sous nos yeux */
+    if (!F.vu || !(dt >= 0 && dt < 400)) {      /* premier regard, ou retour de pause : rien n’était sous nos yeux */
       F.D = F.but; t = h - F.D; if (t < l[0][T]) return -1;
       for (i = F.n - 1; i > 0 && l[i][T] > t; ) i--;
       F.ch = l[i][F1] & SAUT; F.vu = true; F.part = F.neuf = false; eloigner(F); poser(F, t); return 0;
     }
     m = dt * (F.but > F.D ? 0.08 : 0.04); F.D += borne(F.but - F.D, -m, m); t = max(F.t, h - F.D); dt = (t - F.t) / 1000;
     for (i = F.n - 1; i > 0 && l[i][T] > t; ) i--;
+    if (F.neuf) attendre(F, l[i], i + 1 < F.n ? l[i + 1] : null);
     if (!F.part && ((l[i][F1] & SAUT) !== F.ch || F.neuf && !absorber(F))) F.part = true;
     F.neuf = false;
-    if (F.part) {                                                              /* il s’efface sur sa lancée ; invisible, il change de place */
+    if (F.part) {      /* il s’efface sur sa lancée ; invisible, il change de place */
       if (F.fond > 0) { m = exp(-dt / 0.12); for (i = 0; i < 3; i++) { F.P[i] += F.P[3 + i] * dt; F.P[3 + i] *= m; F.P[10 + i] *= m; } F.t = t; return dt; }
       F.part = false; F.ch = l[i][F1] & SAUT; eloigner(F); poser(F, t); return dt;
     }
@@ -484,7 +499,7 @@
         x = K.px[i] + xc; y = K.py[i] + yc + K.uy[i] * s; z = K.pz[i] + zc + K.uz[i] * s;
         hx = P[0] + r[0] * x + r[1] * y + r[2] * z; hy = P[1] + r[3] * x + r[4] * y + r[5] * z; hz = P[2] + r[6] * x + r[7] * y + r[8] * z;
         fx = r[0] * sb - r[2] * cb; fz = r[6] * sb - r[8] * cb; l = sqrt(fx * fx + fz * fz) || 1; fx /= l; fz /= l; SB[i] = -1e9;
-        for (j = -n; j <= n; j++) {                                            /* le disque de la roue, posé sur le sol : ce qui le porte n’est pas toujours sous son moyeu */
+        for (j = -n; j <= n; j++) {      /* le disque de la roue, posé sur le sol : ce qui le porte n’est pas toujours sous son moyeu */
           a = j * 0.36 * R; sol.sonde(hx + fx * a, hz + fz * a, SO, hy); g = SO.h + sqrt(R * R - a * a);
           if (g > SB[i]) { SB[i] = g; SA[i] = a; SH[i] = SO.h; W.nature = SO.t; }
         }
@@ -534,7 +549,7 @@
     w.auSol = vu; w.air = F.air; w.retourne = F.couche; w.eau.profondeur = prof;
     w.evenements.length = 0;
     if (m2 & VOL) F.chute = max(F.chute, -P[4]);
-    else if (F.chute) {                                                        /* il retombe : la poussière et le bruit de sa réception */
+    else if (F.chute) {      /* il retombe : la poussière et le bruit de sa réception */
       if (F.chute > 0.8 && vu) { d = w._pose; for (i = 0; i < 4 && !w.roues[i].contact; ) i++; W = w.roues[i]; d.force = F.chute; d.x = W.px; d.y = W.py; d.z = W.pz; d.roue = i; d.duree = 0; w.evenements.push(d); }
       F.chute = 0;
     }
@@ -593,7 +608,7 @@
     var J = [], jetons = Object.create(null), cle = sv.cle || R.tirerCle(), jeton = sv.jeton || secret(o.jeton) || R.tirerCle(), page = R.tirerCle(), suivantJ = sv.suivantJ || 1;      /* J : les joueurs, dans l’ordre d’arrivée ; J[i].p est ce que voit le reste de l’appli */
     var version = sv.version || 0, sale = false, vieux = false, dernierDit = 0, tPublie = -1e9, premier = 0, ordre = [], portesSur = sv.sur || 0, attendus = false, tTour = 0, roule = null;      /* le cliché ; la grille ; la zone */
     var fiche = { m: sv.m || 0, n: '', v: 'sanglier', c: '#d8662c', p: 0, k: 0, d: 0, o: sv.o || 0, g: 0, t: 0, s: 0, a: null, f: 0 }, lue = 0, tFiche = 0, ficheNeuve = false;      /* ma fiche, telle que l’hôte la lira */
-    var env = { A: f64(NB), D: f64(NB), O: f64(13), B: new Uint8Array(64), n: 0, h: 0, x: 0, y: 0, z: 0, q: f64(4), saut: floor(Math.random() * 4) << 6, tCalme: 0, loin: false, a: '', par: '', pend: 0, dl: 0, K: null, id: '', images: 0, images0: -1, pause: false, fige: 0, jx: 0, jz: 0, iy: 0, dx: 0, dz: 0, sx: 0, colle: -1e9, ctc: 7 }, REC = f64(NB), OCT = new Uint8Array(64);
+    var env = { A: f64(NB), D: f64(NB), O: f64(13), B: new Uint8Array(64), n: 0, h: 0, x: 0, y: 0, z: 0, q: f64(4), saut: floor(Math.random() * 4) << 6, tCalme: 0, loin: false, a: '', par: '', pend: 0, dl: 0, K: null, id: '', images: 0, images0: -1, vides: 0, pause: false, fige: 0, jx: 0, jz: 0, iy: 0, dx: 0, dz: 0, sx: 0, colle: -1e9, ctc: 7 }, REC = f64(NB), OCT = new Uint8Array(64);
     var enAttente = [], tDiffuse = 0, fenetre = f64(256), nFen = 0, ditN = 1, tDits = f64(8), nDits = 0, compteur = { messages: 0, octets: 0, etats: 0 };
     var minuteurs = { bat: 0, cliche: 0, etats: 0, feu: 0, ping: 0, fiche: 0 }, tHello = 0, nHello = 0, tAppels = 0, tQuoi = 0, entendu = 0, tReveil = -1e9, tait = '', dort = false, tBat = 0, tCoupe = -1e9;
 
@@ -626,7 +641,7 @@
     function echantillon(l0, b) {
       var l = local(), a = l - l0, e = b - l0 - a / 2, i, j, k, n = 0, x, neuf = !H.n;
       if (!(a >= 0 && a < 4000)) return;
-      if (!neuf && abs(e - H.but) > 800 + a / 2) {                              /* l’hôte n’est plus du tout à la même heure ? Dit trois fois de suite, on le croit, et l’on repart à neuf */
+      if (!neuf && abs(e - H.but) > 800 + a / 2) {      /* l’hôte n’est plus du tout à la même heure ? Dit trois fois de suite, on le croit, et l’on repart à neuf */
         H.rafale = max(H.rafale, 4); if (++H.saute < 3) return;
         neuf = true; H.i = 0; for (i = 0; i < J.length; i++) oublier(J[i].F);
       }
@@ -639,7 +654,7 @@
       H.but = x; if (neuf) { H.ec = x; H.l = l; }
       if (!H.n++) feu();
     }
-    function sonner() {                                                         /* (invité) demander l’heure : souvent au début, puis de loin en loin */
+    function sonner() {      /* (invité) demander l’heure : souvent au début, puis de loin en loin */
       var k = ++H.p, i = k % 32;
       if (admis && pairHote && lien && lien.estOuvert()) { H.tp[i] = local(); parler({ t: 'h', a: k }, PLAFOND - 2); if (H.rafale > 0) H.rafale--; }
       arme('ping', sonner, H.rafale > 0 ? lien && lien.estOuvert() ? 130 : 1000 : H.n < 25 ? 3000 : 5000);
@@ -666,7 +681,7 @@
     function dehors(sauf) { for (var i = 0; i < J.length; i++) if (J[i] !== sauf && J[i].p.la && J[i].p.ou === 'sortie') return true; return false; }      /* y a-t-il quelqu’un pour me voir ? */
     function ligne(id) { for (var i = 0; i < E.classement.length; i++) if (E.classement[i].id === id) return E.classement[i]; return null; }
     function chronometre() { return jeuDuJour() !== 'balade'; }
-    function jeuDuJour() { return roule ? roule : E.reglages.jeu; }              /* le genre de la sortie ouverte : l’hôte peut déjà régler la suivante */
+    function jeuDuJour() { return roule ? roule : E.reglages.jeu; }      /* le genre de la sortie ouverte : l’hôte peut déjà régler la suivante */
 
     /* ================================================================ côté hôte : le registre */
 
@@ -692,7 +707,7 @@
       sale = false; version++; clearTimeout(minuteurs.cliche); minuteurs.cliche = 0; tPublie = l; diffuser(cliche());
     }
 
-    function bonjour(pair, m) {                                                 /* un téléphone se présente, ou redit bonjour après une coupure */
+    function bonjour(pair, m) {      /* un téléphone se présente, ou redit bonjour après une coupure */
       var j = pair.joueur, i, k = secret(m.jeton), v, x;
       if (m.jeu !== 'quad' || !k) { if (!j) refuser(pair, PHRASES.ailleurs); return; }
       if (m.v !== VERSION) { if (!j) refuser(pair, PHRASES.version); return; }
@@ -713,7 +728,7 @@
       appliquer(j, objet(m.f), true);
       glisser(pair, { t: 'bienvenue', v: VERSION, i: j.id, s: cliche() });
       if (j.neuf) { j.neuf = false; dit('entre', j.id, j.p.nom); }
-      change(); dit('joueurs', j.id); grille(); auSuivant(j, objet(m.f));        /* il l’a peut-être fini pendant que l’un de nous n’avait plus de réseau */
+      change(); dit('joueurs', j.id); grille(); auSuivant(j, objet(m.f));      /* il l’a peut-être fini pendant que l’un de nous n’avait plus de réseau */
     }
     function refuser(pair, phrase) { if ((pair.refus = (pair.refus || 0) + 1) < 4) glisser(pair, { t: 'adieu', msg: phrase, refus: true }, PLAFOND - 30); }      /* il raccroche de lui-même ; sinon, on ne l’écoute plus */
 
@@ -731,7 +746,7 @@
       if (E.sortie > 0 && x.o === E.sortie && chronometre()) valider(j, x);
       if (ou === 'sortie') j.venu = E.sortie;
       else if (neuf && roule && chronometre() && E.depart === null && j.venu !== E.sortie && J.some(function (k) { return k.p.attendu || k.p.ou === 'sortie'; })) p.attendu = true;      /* la grille se remplit, et il arrive : on l’attend, lui aussi */
-      if (p.attendu && (ou === 'sortie' || !p.pret)) { p.attendu = false; c = true; }                      /* le voilà ; ou bien il y renonce, et l’on ne l’attend plus */
+      if (p.attendu && (ou === 'sortie' || !p.pret)) { p.attendu = false; c = true; }      /* le voilà ; ou bien il y renonce, et l’on ne l’attend plus */
       if (ou !== p.ou) { p.ou = ou; c = true; if (ou === 'salon') abandonner(j); else if (E.depart !== null) inscrire(j); }
       if (c) change(); else if (d) change(true); else sale = sale || !muet;      /* il attend que sa fiche soit dite lue : le prochain cliché le dira */
       if (!muet && (c || d)) { dit('joueurs', j.id); grille(); }
@@ -770,8 +785,8 @@
       if (portesSur && l.portes < portesSur) { if (j.refus !== E.sortie) { j.refus = E.sortie; if (root.console) root.console.warn('quad-ensemble : arrivée de ' + j.id + ' refusée, ' + l.portes + ' portes sur ' + portesSur); } return; }
       t = nombre(a[0], 0, 36000, -1); p = nombre(a[1], 0, 36000, -1); a = nombre(a[2], 0, 1e15, 0);
       if (t < 0 || p < 0 || p > t || q < 1) return;
-      if (!(a > debut && a <= h + 500 && a >= j.h - 1500)) a = h;                /* j.h : l’heure de son dernier état */
-      q = (a - debut) / 1000;                                                    /* au plus : tout ce qui s’est passé depuis le départ. Au moins : depuis qu’on l’a vu bouger */
+      if (!(a > debut && a <= h + 500 && a >= j.h - 1500)) a = h;      /* j.h : l’heure de son dernier état */
+      q = (a - debut) / 1000;      /* au plus : tout ce qui s’est passé depuis le départ. Au moins : depuis qu’on l’a vu bouger */
       if (t - p > q + 2 || j.id !== E.moi && t - p < q - 2 - max(0, (j.bouge > debut ? j.bouge - debut : 0) / 1000)) { p = min(p, 3600); t = q + p; }
       l.temps = round(100 * t) / 100; l.penalites = round(100 * p) / 100; l.etat = 'arrive';
       classer(); dit('arrivee', j.id, { temps: l.temps, penalites: l.penalites }); if (E.tour && E.tour.id === j.id) attendus = local();
@@ -780,7 +795,7 @@
     /* ---------------------------------------------------------------- la grille, puis la zone à tour de rôle */
     /* (hôte) sans réseau, je n’entends plus personne : ce n’est pas qu’ils sont partis. Ni moi, ni dans les quatre secondes où chacun me retrouve, je ne juge : ni départ, ni tour passé, ni place rendue */
     function sourd() { return hote && (!!lien && !lien.estOuvert() || local() - tCoupe < 4000); }
-    function grille() {                                                         /* course et zone : tous en place, ou quarante secondes après le premier, l’heure du départ est fixée */
+    function grille() {      /* course et zone : tous en place, ou quarante secondes après le premier, l’heure du départ est fixée */
       var i, n = 0, k = 0, l;
       if (!hote || fini || !E.sortie || !roule || !chronometre() || E.depart !== null || sourd()) return;
       for (i = 0; i < J.length; i++) if (J[i].p.la || J[i].pair) { if (J[i].p.ou !== 'sortie') { if (J[i].p.attendu) k++; } else if (J[i].p.la) n++; }      /* un téléphone endormi garde sa place, mais ne donne pas le départ */
@@ -789,7 +804,7 @@
       if (k && local() - premier < PATIENCE) return;
       E.depart = round(heure()) + COMPTE;
       for (i = 0; i < J.length; i++) J[i].p.attendu = false;
-      if (roule === 'zone') {                                                   /* à chaque sortie, un autre ouvre la zone */
+      if (roule === 'zone') {      /* à chaque sortie, un autre ouvre la zone */
         for (i = 0, l = []; i < J.length; i++) if (J[i].p.la && J[i].p.ou === 'sortie') l.push(J[i].id);
         for (i = 0, ordre = []; i < l.length; i++) ordre.push(l[(i + E.sortie - 1) % l.length]);
         for (i = 0; i < J.length; i++) J[i].tTour = 0; E.tour = leTour(1); tTour = E.depart; joueur(E.tour.id).tTour = tTour; attendus = 0;
@@ -817,7 +832,7 @@
       change(); dit('tour', E.tour ? E.tour.id : '', E.tour); dit('classement', '');
     }
     function auSuivant(j, f) { if (E.tour && E.tour.id === j.id && f.o === E.sortie && entier(f.f, 0, 199, 0) % 100 === E.tour.rang) passer(f.f > 100); }      /* sa fiche dit que ce tour-là est fini */
-    function retirer(j) {                                                       /* il s’en va pour de bon */
+    function retirer(j) {      /* il s’en va pour de bon */
       var i = J.indexOf(j), x = ligne(j.id);
       if (i < 1) return;
       J.splice(i, 1); liste(); if (j.pair) j.pair.joueur = null; detacher(j);
@@ -842,7 +857,7 @@
       if (m !== tait) { tait = m; etat(m); }
       if (l - tReveil > 8000) { tReveil = l; lien.reveil(); }
     }
-    function recuHote(pair, m) {                                                /* un message d’un invité : son auteur est celui que dit le relais, quoi qu’il raconte */
+    function recuHote(pair, m) {      /* un message d’un invité : son auteur est celui que dit le relais, quoi qu’il raconte */
       var j = pair.joueur, l;
       if (fini || !m || typeof m !== 'object') return;
       oreille(); if (m.t === 'hello') { if (!j || puise(j)) bonjour(pair, m); return; }
@@ -856,7 +871,7 @@
       else if (m.t === 'quitte') { delete jetons[j.jeton]; retirer(j); }
     }
     function cadence(j) { var l = local(), i = j.nDit % 8; if (l - j.tDit[i] < 1600 && j.nDit > 7) return false; j.tDit[i] = l; j.nDit++; return true; }      /* huit gestes en 1,6 s au plus */
-    function geste(id, g, d) {                                                  /* (hôte) un geste, un coup de klaxon : à tous, et ici */
+    function geste(id, g, d) {      /* (hôte) un geste, un coup de klaxon : à tous, et ici */
       if (!possede(GESTES, g)) return;
       d = donneesSures(d); if (diffuser({ t: 'dit', i: id, n: dernierDit + 1, g: g, d: d }, PLAFOND - 40)) dernierDit++; if (id !== E.moi) entendre(id, g, d);
     }
@@ -875,7 +890,7 @@
       if (!ranger(j.F, REC, h)) return;
       if (relais) for (i = 1; i < J.length; i++) if (J[i] !== j && J[i].p.la && J[i].p.ou === 'sortie') { enAttente.push(j.id, s); if (enAttente.length > 48) enAttente.splice(0, 2); presser(); return; }
     }
-    function presser() {                                                        /* (hôte) les états en attente partent ensemble, au plus quinze fois par seconde */
+    function presser() {      /* (hôte) les états en attente partent ensemble, au plus quinze fois par seconde */
       var d = REGROUPE - (local() - tDiffuse);
       if (minuteurs.etats) return;
       if (dansTranche() > 150) d = max(d, 100);
@@ -890,7 +905,7 @@
     function envoyer(v) { if (E.etat !== 'sortie' || !v || !v.q || !v.roues) return; monV = v; env.images++; emettre(v, false); }
     function emettre(v, pause) {
       var h, l, dt, d, e, A = env.A, D = env.D, O = env.O, q = env.q, K, B, n, x, y, z, calme, autre, seul, i, s;
-      if (!H.n && !hote) return;                                                 /* pas encore l’heure de l’hôte : quelques dixièmes de seconde */
+      if (!H.n && !hote) return;      /* pas encore l’heure de l’hôte : quelques dixièmes de seconde */
       h = heure(); dt = (h - env.h) / 1000;
       /* reposé ailleurs, ou remis sur ses roues : ce n’est pas un mouvement, les autres verront un fondu */
       if (env.h) {
@@ -899,7 +914,7 @@
       }
       env.h = h; env.x = v.x; env.y = v.y; env.z = v.z; q[0] = v.q.x; q[1] = v.q.y; q[2] = v.q.z; q[3] = v.q.w;
       if (abs(v.v.x) + abs(v.v.y) + abs(v.v.z) + 0.6 * (abs(v.w.x) + abs(v.w.y) + abs(v.w.z)) > 0.07) env.tCalme = 0; else env.tCalme += dt;
-      if (env.fige > 0.3 && !env.tCalme) pause = true;                           /* rien ne bouge depuis trois dixièmes de seconde, quoi que dise sa vitesse : la partie est en pause, et son écran tourne encore */
+      if (env.fige > 0.3 && !env.tCalme) pause = true;      /* rien ne bouge depuis trois dixièmes de seconde, quoi que dise sa vitesse : la partie est en pause, et son écran tourne encore */
       d = h - D[T]; seul = !dehors(moi()) || !hote && !!J[0] && !J[0].p.la;
       if (env.n && d < (seul ? SEUL : env.loin ? LENT : VITE) || pause && env.pause && d < BAT) return;
       env.pause = pause;
@@ -916,7 +931,7 @@
           if (x * x + y * y + z * z < e * e && abs(O[6] * A[QX] + O[7] * A[QY] + O[8] * A[QZ] + O[9] * A[QW]) > DEMI && !(calme && !(D[F1] & POSE))) return;
         }
       }
-      l = dansTranche(); if (l >= (hote ? PLAFOND - 12 : PLAFOND - 16)) return;                    /* il reste toujours de la place pour l’heure et la fiche */
+      l = dansTranche(); if (l >= (hote ? PLAFOND - 12 : PLAFOND - 16)) return;      /* il reste toujours de la place pour l’heure et la fiche */
       /* à l’arrêt : la même place, au millimètre, tant qu’il n’a pas bougé d’un centimètre. Rien ne rampe, rien ne tremble chez les autres */
       if (calme) {
         x = A[X] - D[X]; y = A[Y] - D[Y]; z = A[Z] - D[Z];
@@ -945,9 +960,10 @@
       la = p.ou === 'sortie' && age < OUBLI && !F.part && !(fini && age > PROLONGE + ARRET); i = env.a === id || env.par === id;
       but = !la ? 0 : (h - F.l[F.n - 1][T]) / 1000 <= PROLONGE + F.tard + 0.3 ? 1 : !i && p.distance < (F.fond < 0.1 ? 12 : 10) ? 0 : PALE;      /* sans nouvelles, on ne sait plus où il est, et l’on ne bute plus contre lui (present) : il pâlit (trois dixièmes plus tard : un hoquet du réseau ne se voit pas) ; tout près de nous, il s’efface */
       F.fond = F.fond < but ? min(but, F.fond + 2.6 * dr) : max(but, F.fond - (F.part ? 6 : 1.7) * dr); w.present = F.fond;
-      if (!la && !F.fond && !F.part) F.vu = false;                              /* parti : à son retour, on le reposera */
-      k = 0; u = null;                                                          /* tout près, ou au bout du même câble : c’est maintenant qu’il faut le voir */
-      if (monV && monV._s && monV._s.K && (i || p.distance < PRES + 4 || !dt)) { u = present(j, h, 0); if (u) { approche(monV, monV._s.K, u, j.K); k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
+      if (!la && !F.fond && !F.part) F.vu = false;      /* parti : à son retour, on le reposera */
+      k = 0; u = null;      /* tout près, ou au bout du même câble : c’est maintenant qu’il faut le voir */
+      if (monV && monV._s && monV._s.K && (i || p.distance < PRES + 4 || !dt)) { u = present(j, h, 0); if (u) { if (attendu(F) && (F.V[0] - monV.x) * (u.x - monV.x) + (F.V[2] - monV.z) * (u.z - monV.z) < 0) F.part = true;      /* il nous passerait au travers : qu’il s’efface */
+        approche(monV, monV._s.K, u, j.K); k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
       rapprocher(F, u, k, sol, dr);
       p.retard = round((h - F.t) * (1 - F.pr)); k = borne(p.retard, 0, 1000) / 1000;      /* la distance, elle, est celle de maintenant : l’image a du retard, et à 50 km/h il vaut six mètres */
       if (monV) { x = F.V[0] + F.P[3] * k - monV.x; y = F.V[1] + F.P[4] * k - monV.y; z = F.V[2] + F.P[5] * k - monV.z; p.distance = sqrt(x * x + y * y + z * z); } else p.distance = 0;
@@ -981,7 +997,7 @@
       if (!C) C = j.C = { F: new Flux(), w: forme({}), la: false, recu: 0, h: 0, he: 0, ht: 0, x: 0, z: 0, ox: 0, oz: 0, rx: 0, rz: 0, vx: 0, vz: 0, sx: 0, sz: 0, su: 0, sv: 0, tend: 0, ici: false, touche: false, nx: 0, nz: 0, choc: 0, lie: 0, qui: 0, roc: false, dans: false, q: f64(512), nq: 0, px: 0, pz: 0, ux: 0, uz: 0 };
       P = C.F.P; w = C.w;
       s -= d; prolonge(A, s, P); C.F.G.set(A);
-      if ((env.a === j.id || env.par === j.id) && F.n > 1) {                    /* au bout d’un câble, une machine enlisée se balance dans son trou : c’est sa vitesse moyenne qui compte, pas celle de l’instant */
+      if ((env.a === j.id || env.par === j.id) && F.n > 1) {      /* au bout d’un câble, une machine enlisée se balance dans son trou : c’est sa vitesse moyenne qui compte, pas celle de l’instant */
         for (k = F.n - 2; k > 0 && A[T] - F.l[k][T] < 700; ) k--;
         B = F.l[k]; a = (A[T] - B[T]) / 1000; u = exp(-s / 0.1); k = (abs(A[X] - B[X]) + abs(A[Z] - B[Z])) / a; k = a < 3 ? borne(2 - 3 * k, 0, 1) : 0;      /* … tant qu’elle n’avance qu’au pas du treuil */
         if (k > 0) { dt = k * (A[VX] - (A[X] - B[X]) / a); P[0] -= dt * (s - 0.1 * (1 - u)); P[3] -= dt * (1 - u); dt = k * (A[VZ] - (A[Z] - B[Z]) / a); P[2] -= dt * (s - 0.1 * (1 - u)); P[5] -= dt * (1 - u); }
@@ -1028,14 +1044,14 @@
       if (!QP || !K || !m) return 0;
       if (env.sx && S.jx === env.sx) { S.jx -= env.jx; S.jz -= env.jz; S.iy -= env.iy; S.dax -= env.dx; S.daz -= env.dz; } env.sx = 0;      /* pas() n’a pas suivi mon dernier appel (ma partie est en pause) : ces poussées remplacent les autres, elles ne s’y ajoutent pas */
       h = heure(); d = age(v, h); elan(v); pas1 = env.h ? borne((h - env.h) / 1000, 0.004, 0.05) : 0.016;
-      if (env.a && !env.pend && !v.treuil) env.a = '';                          /* lâché par la partie, ou cassé */
+      if (env.a && !env.pend && !v.treuil) env.a = '';      /* lâché par la partie, ou cassé */
       for (i = 0; i < J.length; i++) {
         j = J[i]; if (j === m) continue;
         A = j.F.n ? j.F.l[j.F.n - 1] : null; lui = !!A && (A[F1] & TREUIL) > 0 && A[TRQ] === m.p.casque;
         if (j.lache) { if (A && !lui && A[T] > j.lache) j.lache = 0; else if (lui && h - j.lache > 1000) { j.lache = h; gesticuler('lache', j.id); } }      /* ma demande s’est perdue, avec le réseau : je la répète chaque seconde, jusqu’à ce qu’une nouvelle de lui montre son câble rentré */
         if (j.p.distance > 9 && !lui && env.a !== j.id) { if (j.C && j.C.ici) ecarter(j.C); continue; }
         w = present(j, h, d); C = j.C;
-        if (env.a === j.id) {                                                  /* je le tire. Sans nouvelles de lui, le câble pend ; il se retend à son retour */
+        if (env.a === j.id) {      /* je le tire. Sans nouvelles de lui, le câble pend ; il se retend à son retour */
           if (!w) { if (!env.pend) { env.pend = h; QP.decrocher(v); } else if (h - env.pend > 1000 * OUBLI) lacherCable(); }
           else if (env.pend) { env.pend = 0; if (!QP.accrocher(v, { vehicule: w })) lacherCable(); }
         } else if (lui && w && !j.lache && !v.treuil && (!env.par || env.par === j.id)) {      /* il me tire : le même câble, ici, et sa moitié de l’effort */
@@ -1043,16 +1059,16 @@
         }
         if (!w) continue;
         dt = C.ht ? borne((h - C.ht) / 1000, 0, 0.2) : 0; C.ht = h; w.x += C.ox + C.rx; w.z += C.oz + C.rz;
-        if (tiens && env.par === j.id) {                                       /* ce qui me tire, c’est ce que sent celui qui me tire : un centimètre d’écart entre nos deux calculs, et l’un y mettrait 300 N de plus que l’autre */
+        if (tiens && env.par === j.id) {      /* ce qui me tire, c’est ce que sent celui qui me tire : un centimètre d’écart entre nos deux calculs, et l’un y mettrait 300 N de plus que l’autre */
           a = w.x - v.x; k = w.z - v.z; s = sqrt(a * a + k * k) || 1; C.tend = borne(C.tend + (w.treuil.force - v._s.tr.F) / 30000 * dt, -0.08, 0.08); w.x += C.tend * a / s; w.z += C.tend * k / s;
         } else C.tend = 0;
-        if (j.p.distance > 9) { if (C.ici) ecarter(C); continue; }
+        if (j.p.distance > 9 || attendu(j.F) && (a = j.F.V[0] - w.x) * a + (k = j.F.V[2] - w.z) * k > 2) { if (C.ici) ecarter(C); continue; }
         C.ici = true;
         approche(v, K, w, j.K); x = C.nx = AP[1]; z = C.nz = AP[2]; e = -AP[0]; s = (w.v.x + C.vx - v.v.x) * x + (w.v.z + C.vz - v.v.z) * z;      /* de combien on se chevauche ; à quelle vitesse il vient sur moi */
         C.touche = e > -0.08; if (C.touche) n++;
         if (e < -0.3 - max(0, s) * pas1 || abs(v.y - w.y) > 0.9) { C.lie = 0; continue; }
         a = v.x - w.x; k = v.z - w.z; C.dans = s < 1 && (e > (C.dans ? 0.2 : C.lie ? 0.6 : 0.5) || a * a + k * k < 0.81);      /* deux machines posées au même point ne se chevauchent, vues par leurs coins, que de quarante centimètres : la distance des centres le dit mieux */
-        if (C.dans) {                                                          /* l’un dans l’autre (posé là, ou une nouvelle bien tardive) : chacun s’écarte, sans hâte, à l’opposé du milieu de l’autre, un peu plus vite que l’allure commune (arrêtées : un demi-mètre par seconde) */
+        if (C.dans) {      /* l’un dans l’autre (posé là, ou une nouvelle bien tardive) : chacun s’écarte, sans hâte, à l’opposé du milieu de l’autre, un peu plus vite que l’allure commune (arrêtées : un demi-mètre par seconde) */
           C.lie = 0; C.roc = false; x = v.x - w.x; z = v.z - w.z; k = sqrt(x * x + z * z); if (k < 0.05) { x = m.p.casque < j.p.casque ? 1 : -1; z = 0; k = 1; }
           C.nx = x /= k; C.nz = z /= k; a = borne(30 * (0.5 - ((v.v.x - w.v.x - C.vx) * x + (v.v.z - w.v.z - C.vz) * z) / 2), 0, 14); fx += a * x; fz += a * z; continue;
         }
@@ -1062,7 +1078,7 @@
         C.roc = s < (C.roc ? 3 : 1.6) && (v.freins > 0.4 || S.parc) && v.v.x * v.v.x + v.v.z * v.v.z < 0.09 && j.K.M * p < 5 * K.M; if (C.roc) C.lie = C.qui = 0;
         if (-e < pres) { pres = -e; env.colle = h; env.ctc = j.p.casque | (C.roc ? 3 : C.lie ? 1 + C.qui : 0) << 3; }
         if (!C.roc && !f && e < (C.lie ? 0.8 : 0.2) && s < (C.lie ? 2.5 : 0.3) && !(A[F2] & VOL)) {      /* attelés */
-          f = max(0, (K.M * a + j.K.M * p) / M - a);                           /* ce qu’il m’en faut de plus, ou de moins, pour aller avec lui */
+          f = max(0, (K.M * a + j.K.M * p) / M - a);      /* ce qu’il m’en faut de plus, ou de moins, pour aller avec lui */
           k = ((v.v.x + w.v.x) * x + (v.v.z + w.v.z) * z) / 2; mene = tel - 1;      /* qui mène ? Celui qui avance vers l’autre ; et l’on s’y tient */
           if (!C.lie) C.qui = k < -0.2 ? 1 : k > 0.2 ? 0 : mene >= 0 ? 1 - mene : m.p.casque < j.p.casque ? 1 : 0;
           else if (k * (C.qui ? 1 : -1) > 0.5) C.qui = 1 - C.qui; else if (mene === C.qui && m.p.casque > j.p.casque) C.qui = 1 - mene;
@@ -1078,7 +1094,7 @@
         x = a * x - s * e; z = a * z - s * k; fx += x; fz += z; my += 0.5 * ((AP[4] - S.gz) * x - (AP[3] - S.gx) * z);
         if (a > 1) { S.racX = AP[3]; S.racY = S.gy; S.racZ = AP[4]; }
       }
-      if (env.a && !joueur(env.a)) { QP.decrocher(v); lacherCable(); }           /* il est parti pour de bon : le câble tombe */
+      if (env.a && !joueur(env.a)) { QP.decrocher(v); lacherCable(); }      /* il est parti pour de bon : le câble tombe */
       if (env.par && !tiens) { env.par = ''; if (!v.treuil) QP.decrocher(v); }
       if (fx || fz) donner(S, K, fx, fz, my, pas1);
       return n;
@@ -1090,12 +1106,12 @@
       env.dx = fx * 0.07 * (1 - e) / e; env.dz = fz * 0.07 * (1 - e) / e; S.jx += env.jx; S.jz += env.jz; S.iy += env.iy; S.dax += env.dx; S.daz += env.dz; env.sx = S.jx;
     }
     function lacherCable() { env.a = ''; env.pend = 0; dit('cable', E.moi, { a: null }); }
-    function accrocher(v, id) {                                                 /* mon treuil va chercher la machine de id */
+    function accrocher(v, id) {      /* mon treuil va chercher la machine de id */
       var QP = GG.sim.quadPhysique, j = joueur(id), h = heure(), w = j && QP && v && v._s ? present(j, h, age(v, h)) : null;
       if (!w || !QP.accrocher(v, { vehicule: w })) return false;
       env.a = v.treuil ? j.id : ''; env.pend = 0; env.par = ''; return !!env.a;
     }
-    function decrocher(v) {                                                     /* l’un comme l’autre peut lâcher */
+    function decrocher(v) {      /* l’un comme l’autre peut lâcher */
       var QP = GG.sim.quadPhysique, j = env.par ? joueur(env.par) : null;
       if (j) { j.lache = heure(); gesticuler('lache', j.id); }
       env.a = env.par = ''; env.pend = 0; if (QP && v && v._s) QP.decrocher(v);
@@ -1103,12 +1119,12 @@
 
     /* ================================================================ côté invité */
 
-    function saluer() {                                                         /* à chaque connexion, et tant que l’hôte se fait attendre */
+    function saluer() {      /* à chaque connexion, et tant que l’hôte se fait attendre */
       tHello = local(); if (!nHello++) tAppels = tHello;
       parler({ t: 'hello', jeu: 'quad', v: VERSION, name: fiche.n, jeton: jeton, page: page, f: fiche }); tFiche = tHello;
     }
     function donnerFiche() { if (admis) { tFiche = local(); ficheNeuve = false; parler({ t: 'moi', f: fiche }, PLAFOND - 4); } }
-    function maFiche(douce) {                                                   /* ma fiche a changé : à l’hôte de la lire */
+    function maFiche(douce) {      /* ma fiche a changé : à l’hôte de la lire */
       var j = moi(); fiche.m++;
       if (hote) { if (j) { appliquer(j, fiche, false); auSuivant(j, fiche); } return; }
       if (j) { j.p.pret = fiche.p === 1; j.p.charge = fiche.k / 100; j.p.vehicule = fiche.v; j.p.couleur = fiche.c; j.p.ou = fiche.d ? 'sortie' : 'salon'; }
@@ -1163,7 +1179,7 @@
       if (!l.length || l[0].id !== 'h') return;
       for (i = 0; i < avant.length; i++) if (l.indexOf(avant[i]) === -1) { detacher(avant[i]); dits.push('sort', avant[i].id, avant[i].p.nom); }
       if (l.length !== avant.length || dits.length) change = true; J = l; liste();
-      if (!moi()) { if (local() - tHello > 2500) saluer(); }                     /* il nous avait rayés : on se représente */
+      if (!moi()) { if (local() - tHello > 2500) saluer(); }      /* il nous avait rayés : on se représente */
       if (reglagesLus(m.r)) dits.push('reglages', '', 0);
       s = entier(m.o, 0, 1e6, E.sortie); roule = possede(JEUX, m.g) ? m.g : null;
       if (s !== E.sortie) {
@@ -1201,13 +1217,13 @@
 
     /* ================================================================ la vie du salon */
 
-    function feu() {                                                            /* le feu, à l’heure commune : chacun le sien, au même instant */
+    function feu() {      /* le feu, à l’heure commune : chacun le sien, au même instant */
       clearTimeout(minuteurs.feu); minuteurs.feu = 0; if (E.depart === null || !hote && !H.n) return;
       if (heure() - E.depart > 1500 && E.etat !== 'sortie') return;
       (function attend() { var d = E.depart - heure(); if (d > 3) arme('feu', attend, d > 60 ? min(d - 30, 1000) : d); else arme('feu', function () { if (E.depart !== null) dit('feu', '', E.depart); }, 0); })();
     }
-    function battre() {                                                         /* quatre fois par seconde : ce qui traîne */
-      var i, j, l = local();
+    function battre() {      /* quatre fois par seconde : ce qui traîne */
+      var i, j, l = local(), tard = l - tBat > 400;
       if (l - tBat > 2000) { entendu = l; for (i = 1; i < J.length; i++) J[i].vu = l; }      /* c’est moi qui dormais : personne ne s’est tu */
       tBat = l; veiller(l);
       if (hote && lien && !lien.estOuvert()) tCoupe = l;
@@ -1225,13 +1241,13 @@
         if (J[0] && J[0].p.la !== i) { J[0].p.la = i; dit('joueurs', 'h'); }      /* le relais nous dit s’il a perdu l’hôte ; le silence, s’il dort */
       }
       else if (pairHote && lien && lien.estOuvert() && !lien.hoteAbsent && nHello && l - tHello > 3000) { if (l - tAppels > RAPPEL) { finir(PHRASES.muet); return; } if (nHello === 2) etat((texte(o.de, 14) || 'Votre guide') + ' n’a pas Crampons sous les yeux\u00a0: on l’attend…'); saluer(); }
-      /* plus une image depuis deux battements : ma partie est en pause. Ma machine s’arrête chez les autres, elle ne disparaît pas */
-      if (E.etat === 'sortie' && env.n && monV) { if (env.images === env.images0) emettre(monV, true); env.images0 = env.images; }
+      /* plus une image depuis deux battements : ma partie est en pause. Ma machine s’arrête chez les autres, elle ne disparaît pas. Mais un battement en retard sort d’un téléphone figé, qui roule encore : au suivant de le dire */
+      if (E.etat === 'sortie' && env.n && monV) { env.vides = env.images === env.images0 ? env.vides + 1 : 0; if (env.vides > (tard ? 1 : 0)) emettre(monV, true); env.images0 = env.images; }
     }
 
     function finir(txt) {
       if (fini) return;
-      cause = E.panne(); if (!hote && !admis) parler({ t: 'quitte' }, PLAFOND + 20);                /* l’hôte dormait : à son réveil, il lira mes bonjours, et tout de suite après, que je suis parti */
+      cause = E.panne(); if (!hote && !admis) parler({ t: 'quitte' }, PLAFOND + 20);      /* l’hôte dormait : à son réveil, il lira mes bonjours, et tout de suite après, que je suis parti */
       E.etat = 'fini'; E.mot = txt; arreter(); dit('fin', E.moi, txt);
     }
     function arreter() {
@@ -1272,7 +1288,7 @@
       if (fini || !E.sortie || E.etat === 'ouvre' || laquelle !== undefined && laquelle !== E.sortie) return false;      /* ma 3D chargeait encore quand l’hôte a ouvert une autre sortie */
       if (E.etat === 'sortie' && fiche.d) return true;
       E.etat = 'sortie'; env.n = 0; env.h = 0; env.loin = false; env.saut = env.saut + 64 & SAUT; env.a = env.par = ''; env.pend = 0; fiche.o = E.sortie; fiche.d = 1;
-      if (hote) portesSur = entier(portes, 0, 500, 0);                          /* combien de portes compte le parcours : nul n’arrivera sans les avoir passées */
+      if (hote) portesSur = entier(portes, 0, 500, 0);      /* combien de portes compte le parcours : nul n’arrivera sans les avoir passées */
       maFiche(); if (!hote) { clearTimeout(minuteurs.fiche); minuteurs.fiche = 0; donnerFiche(); }      /* avant mon premier état : l’hôte n’écoute que ceux qui sont dehors */
       if (E.depart !== null) feu();
       return true;
@@ -1281,7 +1297,7 @@
     E.suivant = function (plusTard) {
       if (fini || !E.tour) return false;
       if (E.tour.id === E.moi) { fiche.f = E.tour.rang + (plusTard ? 100 : 0); maFiche(); return true; }
-      if (hote) { passer(plusTard); return true; }                               /* l’arbitre peut faire avancer la zone */
+      if (hote) { passer(plusTard); return true; }      /* l’arbitre peut faire avancer la zone */
       return false;
     };
     E.dire = function (genre, d) {
@@ -1296,7 +1312,7 @@
       }
       return (genre === 'geste' || genre === 'klaxon') && gesticuler(genre, d);
     };
-    function gesticuler(genre, d) {                                             /* huit en moins de deux secondes, pas davantage */
+    function gesticuler(genre, d) {      /* huit en moins de deux secondes, pas davantage */
       var l = local(), i = nDits % 8;
       if (nDits > 7 && l - tDits[i] < 1700) return false; tDits[i] = l; nDits++;
       if (hote) { geste('h', genre, d); return true; }

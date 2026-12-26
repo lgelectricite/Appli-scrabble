@@ -899,6 +899,9 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
   jusqu’à six mètres de retard : pour dire qui est devant, `E.classement` et la `distance` de `E.joueurs` (celle de maintenant) font foi, pas l’image. Courbe continue en position et en vitesse, roues posées sur **notre** sol ; sans nouvelle : 1,3 s
   prolongées (la suivante était attendue au bout d’une seconde au plus), puis le véhicule s’arrête et son nom pâlit ; après 8 s, il s’efface ; il revient en fondu, jamais en se téléportant sous nos yeux. À moins
   de 14 m, il rattrape peu à peu ce retard : à portée de choc, on le montre là où il est maintenant, pour se toucher là où l’on se voit.
+- **Un téléphone se fige** quelques dixièmes de seconde (un message, une photo, une appli qui s’ouvre) : le jeu ne rattrape ensuite qu’un dixième de seconde, sa machine est donc d’un coup des mètres derrière
+  l’endroit où les autres la montrent. On l’attend (`attendre`, `absorber`) : elle ralentit sous nos yeux, au quart de son allure au pire, puis repart ; elle ne disparaît pas, ne recule pas, ne bondit pas. Elle ne s’efface que si elle
+  nous serait passée au travers, et l’on ne se touche pas tant que son image n’est pas là (`attendu`). À son réveil, un battement en retard (`battre`) ne vaut pas une pause. Essais : `node tests/test_quad_ensemble.js fige`.
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
   Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,

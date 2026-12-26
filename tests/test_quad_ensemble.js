@@ -87,13 +87,13 @@ class Telephone {
   /* o : { decalage (ms), derive (ppm), latence, gigue (ms, d’un téléphone au relais), physique } */
   constructor(o) {
     this.o = o = Object.assign({ decalage: 0, derive: 0, latence: 40, gigue: 20 }, o);
-    this.hasard = des(graine++ * 7919); this.cadence = 1 + o.derive * 1e-6; this.magasin = {}; this.dormi = 0; this.dort = false; this.phase = this.hasard() * 16;
+    this.hasard = des(graine++ * 7919); this.cadence = 1 + o.derive * 1e-6; this.magasin = {}; this.dormi = this.reprise = 0; this.dort = this.gele = false; this.phase = this.hasard() * 16;
     this.fils = new Set(); this.actifs = new Set(); this.haut = this.bas = 0; this.envois = []; this.octets = 0; this.recus = 0;
     this.perte = this.double = this.desordre = 0; this.coupe = this.muet = false; this.filtre = null;
     this.page();
   }
   date() { return EPOQUE + this.o.decalage + temps * this.cadence; }
-  chrono() { return 5000 + this.phase + (temps - this.dormi - (this.dort ? temps - this.dort : 0)) * this.cadence; }
+  chrono() { return 5000 + this.phase + (temps - this.dormi - (this.dort && !this.gele ? temps - this.dort : 0)) * this.cadence; }
   minuterie(ms, f, r) {
     const e = { mort: false, r: r, t: 0 }; this.actifs.add(e);
     const arme = () => { e.e = poser(temps + Math.max(0, ms || 0) / this.cadence, () => { if (e.mort) return; if (this.dort) { this.reveils.push(e); return; } tourne(); }); }, tourne = e.tourne = () => { if (r) arme(); else { e.mort = true; this.actifs.delete(e); } f(); };
@@ -123,6 +123,9 @@ class Telephone {
   dormir() { this.dort = temps || 0.001; }
   reveiller() { this.dormi += temps - this.dort; this.dort = false; const l = this.reveils; this.reveils = []; l.forEach((e) => { if (!e.mort) e.tourne(); }); this.ecouteurs.forEach((e) => { if (e[0] === 'visibilitychange') e[1](); }); }
 
+  /* il se fige ms millisecondes : ni image, ni message lu, mais le chronomètre court. Le jeu ne rattrape ensuite qu’un dixième de seconde (js/sim/ecran.js) : sa machine n’a pas avancé pendant le reste */
+  figer(ms) { this.dort = temps; this.gele = true; poser(temps + ms, () => { this.dort = this.gele = false; this.reprise = 0.1; const l = this.reveils; this.reveils = []; l.forEach((e) => { if (!e.mort) e.tourne(); }); }); }
+
   delai() { return this.o.latence + this.hasard() * this.o.gigue; }
   sort(txt) { return typeof txt === 'string' && txt.charAt(0) === '{' && txt.indexOf('"sys"') === -1; }        /* un message entre joueurs : lui seul peut se perdre dans nos essais */
   abime(f) { const n = this.hasard() < this.perte ? 0 : this.hasard() < this.double ? 2 : 1; for (let i = 0; i < n; i++) f(); }
@@ -146,7 +149,7 @@ class Telephone {
   creer(o) { this.dits = []; this.E = this.GG.sim.quadEnsemble.creer(o); this.E.sur((g, id, d) => { this.dits.push([g, id, d, temps]); if (this.quand) this.quand(g, id, d); }); return this.E; }
   entendu(g, id) { return this.dits.filter((d) => d[0] === g && (id === undefined || d[1] === id)); }
   /* f à chaque image, soixante fois par seconde, chacun à son rythme */
-  tourner(f, ips) { const dt = 1 / (ips || 60), r = this.images = repeter(1000 * dt, () => { if (!this.dort && this.images === r) f(dt); }); r.mort = false; }
+  tourner(f, ips) { const dt = 1 / (ips || 60), r = this.images = repeter(1000 * dt, () => { if (this.dort || this.images !== r) return; const d = this.reprise || dt; this.reprise = 0; f(d); }); r.mort = false; }
   /* le plus de messages partis en dix secondes, n’importe lesquelles */
   pointe() { let m = 0, i = 0; const l = this.envois; for (let k = 0; k < l.length; k++) { while (l[k] - l[i] > 10000) i++; m = Math.max(m, k - i + 1); } return m; }
 }
@@ -482,7 +485,7 @@ if (require.main === module) {
       await zone(a, 9.5, 5, 4000); T.forEach((t) => { t.dits.length = 0; }); check('il a fini : au suivant', a.E.suivant() === true); await passer(300);
       check('le tour change partout, une seule fois', T.every((t) => t.E.tour.id === 'j1' && t.E.tour.rang === 2 && t.entendu('tour').length === 1 && t.entendu('tour')[0][1] === 'j1'));
       a.E.suivant(); await passer(200); check('l’hôte peut faire avancer la zone', a.E.tour.id === 'j2' && a.E.classement.filter((x) => x.id === 'j1')[0].etat === 'abandon');
-      await zone(c, 15.3, 0, 4000, 6000); c.E.suivant(); c.E.suivant(); await passer(300); check('« fini » dit deux fois ne passe qu’un tour', T.every((t) => t.E.tour && t.E.tour.id === 'j3'));
+      await zone(c, 15.3, 0, 4000, 6000); c.E.suivant(); c.E.suivant(); await passer(500); check('« fini » dit deux fois ne passe qu’un tour', T.every((t) => t.E.tour && t.E.tour.id === 'j3'));
       d.couper(); await passer(15000); check('le suivant perd le réseau : on l’attend un peu', a.E.tour && a.E.tour.id === 'j3'); await passer(9000);
       check('… puis la zone se termine sans lui', [a, b, c].every((t) => t.E.tour === null) && a.E.classement.map((x) => x.id + x.etat).join() === 'j2arrive,harrive,j1abandon,j3abandon', a.E.classement.map((x) => x.nom + ' ' + x.etat + ' ' + f1(x.temps)).join(', '));
       check('sans faute en 15,3 s, on bat une faute en 9,5 s ; et l’attente sur la ligne ne compte pour personne', a.E.classement[0].temps === 15.3 && a.E.classement[0].penalites === 0 && a.E.classement[1].temps === 14.5 && a.E.classement[1].penalites === 5);
@@ -490,9 +493,10 @@ if (require.main === module) {
       check('à la manche suivante, un autre ouvre la zone', T.every((t) => t.E.tour && t.E.tour.id === 'j1' && t.E.tour.sur === 4), a.E.tour && a.E.tour.id);
       /* « Passer mon tour » n’est pas abandonner */
       const suite = [], note = () => suite.push(a.E.tour ? a.E.tour.id + a.E.tour.rang + a.E.tour.puis : 'fini'), etat = (id) => T.map((t) => t.E.classement.filter((x) => x.id === id)[0].etat).filter((x, i, l) => l.indexOf(x) === i).join();
-      await passer(4000); b.E.suivant(true); await passer(300); note(); check('il passe son tour sans avoir commencé : il n’abandonne pas', etat('j1') === 'roule' && T.every((t) => t.E.tour.id === 'j2' && t.E.tour.sur === 4));
-      d.couper(); await passer(1500); c.E.suivant(); await passer(300); note(); check('le suivant n’a plus de réseau quand vient son tour : il ne le perd pas non plus', etat('j3').indexOf('abandon') < 0 && a.E.tour.id === 'h');
-      d.retablir(); await passer(6000); a.E.suivant(true); await passer(300); note(); check('chacun retrouve son tour à la fin, une seule fois', T.every((t) => t.E.tour.id === 'j1' && t.E.tour.sur === 4)); b.E.suivant(true); await passer(300); note(); check('… la seconde fois, c’est un abandon', etat('j1') === 'abandon');
+      await passer(4000); b.E.suivant(true); await passer(500); note();      /* de l’invité à l’hôte, puis de l’hôte aux autres : jusqu’à 340 ms */
+      check('il passe son tour sans avoir commencé : il n’abandonne pas', etat('j1') === 'roule' && T.every((t) => t.E.tour.id === 'j2' && t.E.tour.sur === 4));
+      d.couper(); await passer(1500); c.E.suivant(); await passer(500); note(); check('le suivant n’a plus de réseau quand vient son tour : il ne le perd pas non plus', etat('j3').indexOf('abandon') < 0 && a.E.tour.id === 'h');
+      d.retablir(); await passer(6000); a.E.suivant(true); await passer(300); note(); check('chacun retrouve son tour à la fin, une seule fois', T.every((t) => t.E.tour.id === 'j1' && t.E.tour.sur === 4)); b.E.suivant(true); await passer(500); note(); check('… la seconde fois, c’est un abandon', etat('j1') === 'abandon');
       a.E.suivant(true); await passer(300); note(); check('l’hôte peut faire passer le tour d’un autre', etat('j3') === 'abandon' && T.every((t) => t.E.tour.id === 'h')); a.E.suivant(true); await passer(300); note();
       check('et la manche finit toujours', suite.join(' ') === 'j22j3 h4j1 j15j3 j36h h7 fini' && T.every((t) => t.E.tour === null), suite.join(', '));
     });
@@ -756,7 +760,7 @@ if (require.main === module) {
       T.forEach((t, i) => { t.S = bosses(); t.v = QP.creer(i ? 'sanglier' : 'sauterelle', t.S, i ? { x: 900, z: 0, cap: 20 } : { x: 0, z: 0 }); t.E.terrain(t.S); }); await dehors(T, 3); await attendre(() => a.E.depart !== null, 3000); await passer(4200);
       T.forEach((t, i) => t.tourner((dt) => { t.w = t.E.lire(T[1 - i].E.moi, t.w); QP.pas(t.v, i ? roule(t.v, temps / 1000) : ordres({ freins: 1 }), dt); t.E.envoyer(t.v); if (!i && l && t.w.present === 1) roues(t.S, t.w, k, l, []); }));
       const cadence = async (s) => { const n = b.E._mesures().etats; await passer(1000 * s); return (b.E._mesures().etats - n) / s; }, creux = (x) => Math.max(Math.abs(part(x, 0.02)), Math.abs(part(x, 0.98)));
-      await passer(3000); const avant = await cadence(5); a.E.dire('porte', 3); a.E.dire('arrivee', { temps: 9, penalites: 0 }); await passer(800); const apres = await cadence(5);
+      await passer(3000); const avant = await cadence(5); a.E.dire('porte', 3); a.E.dire('arrivee', { temps: 9, penalites: 0 }); await passer(800); const apres = await cadence(8);      /* huit secondes : un slalom entier (pilote) ; plus court, tout dépendrait de l’endroit où l’on compte */
       check('à 900 m de tous, deux états par seconde suffisent ; un arrivé le regarde : il en envoie autant qu’il en faut', avant < 2.3 && apres > 2.6, f1(avant) + ' puis ' + f1(apres) + ' par seconde');
       l = loin; await passer(4000); a.E.regarder('j1'); l = null; await passer(300); l = pres; await passer(5000); l = null;
       check('celui que suit notre caméra pose ses roues sur notre sol, si loin que soit notre machine', pres.length > 400 && creux(pres) < 0.06 && creux(loin) > 1.5 * creux(pres), 'à ' + f1(1000 * creux(pres)) + ' mm près ; ' + f1(1000 * creux(loin)) + ' sans le dire');
@@ -789,6 +793,37 @@ if (require.main === module) {
     /* à l’arrêt, flanc contre flanc, sans frein ni frein de parc, sur un réseau lent : rien ne bouge */
     const o = { a: { id: 'sanglier', x: 0, z: 0 }, b: { id: 'grillon', x: 1.05, z: 0.1 }, oa: rien, ob: frein, duree: 6, sol: plat, reseau: { latence: 80, gigue: 40 } }, p = [[], []]; o.chaque = (i, t, u, s) => { if (s > 3.5) p[i].push([t.v.x, t.v.z, t.w.x, t.w.z, allure(t.v)]); };
     await sortie(equipage(o), null, async (T) => { await duo(o, T); const l = [].concat(...p.map((q) => [0, 1, 2, 3].map((k) => plage(q.map((x) => x[k]))))); check('à l’arrêt, flanc contre flanc, on ne vibre pas, ni chez soi ni chez l’autre (réseau à 240 ms)', pire(l) < 0.005 && pire(p[0].concat(p[1]).map((x) => x[4])) < 0.005, f2(1000 * pire(l)) + ' mm en deux secondes et demie, jamais plus de ' + f2(1000 * pire(p[0].concat(p[1]).map((x) => x[4]))) + ' mm/s'); });
+  });
+
+  /* un iPhone qui se fige quelques dixièmes de seconde, cela arrive tous les jours : un message, une photo, une appli qui s’ouvre */
+  partie('fige', 'Un téléphone se fige un instant', async () => {
+    const lent = { latence: 120, gigue: 80 }, dit = (m) => 'présent à ' + f2(m.la) + ' au moins, recul ' + f1(1000 * m.recul) + ' mm, allure de ' + f2(m.min) + ' à ' + f2(m.max) + ' fois la sienne, juste à ' + f1(100 * m.fin) + ' cm près ensuite';
+    /* de loin. Sa machine est d’un coup des mètres derrière l’endroit où on la montre : on l’attend. Elle ne disparaît pas, ne recule pas, ne bondit pas */
+    for (const [vit, ms, virage, reseau, fois] of [[3, 700, 0], [6, 700, 0.3], [8, 700, 0, lent], [10, 500, 0, null, 17], [14, 300, 0.2], [14, 600, 0, lent], [20, 700, 0]]) await sortie([Object.assign({}, reseau), Object.assign({ decalage: 200000, derive: 25 }, reseau)], null, async (T) => {
+      const [a, b] = T, m = { la: 1, recul: 0, min: 9, max: 0, fin: 9 }; let juge = false, av = null; await dehors(T);
+      a.v = new Engin(a.lui('h').vehicule, 0, 0, 0.4); b.v = new Engin(b.lui('j1').vehicule, 40, 0, 0.4); a.trace = new Trace();
+      a.tourner((dt) => { a.v.avance(dt, vit, virage); a.E.envoyer(a.v); a.trace.noter(a.E.heure(), a.v); });
+      b.tourner((dt) => {
+        b.v.avance(dt, vit, virage); b.E.envoyer(b.v); const w = b.w = b.E.lire('h', b.w); if (!juge) return; m.la = Math.min(m.la, w.present);
+        if (av) { const V = Math.hypot(w.v.x, w.v.z) || 1, d = V > 0.05 ? ((w.x - av.x) * w.v.x + (w.z - av.z) * w.v.z) / V : 0; m.recul = Math.max(m.recul, -d); m.min = Math.min(m.min, d / dt / vit); m.max = Math.max(m.max, d / dt / vit); } av = { x: w.x, z: w.z };
+        const e = a.trace.ecart(b.E.heure() - b.lui('h').retard, w); if (e) m.fin = e.p;
+      });
+      await passer(5000); juge = true; for (let i = 0; i < (fois || 3); i++) { a.figer(ms); await passer(ms + (fois ? 2515 : 2600 + 130 * i)); }      /* dix-sept fois, à quinze millisecondes d’écart : à tous les instants de son battement (battre), qui ne doit pas y voir une pause */
+      check('à ' + f1(3.6 * vit) + ' km/h, figé ' + f1(ms / 1000) + ' s' + (virage ? ', en virage' : '') + (reseau ? ', réseau lent' : '') + (fois ? ', à n’importe quel instant' : '') + ' : on l’attend, il reste là', m.la > 0.7 && m.recul < 0.001 && m.max < 1.12 && m.fin < 0.12, dit(m));
+    });
+    /* de près, en vraie conduite : b suit ce qu’il voit de a */
+    const tient = (vit) => (v) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0.05 });
+    const suit = (vit, loin) => (v, s, t) => { const but = vit + 0.8 * (v.z - t.w.z - loin), e = but - v.vitesse; return ordres({ gaz: e > 0 ? Math.min(1, 0.3 + 0.5 * e) : 0, freins: e < -0.8 ? Math.min(0.8, -0.25 * e) : 0 }); };
+    const place = (m) => m.la > 0.7 && m.jeu > 1 && !m.coups, serre = (m) => m.la > 0.7 && m.coups > 0 && m.vide < 0.6 && m.centre > 0.7, passe = (m) => m.la < 0.05 && m.centre > 0.5;
+    for (const [loin, vit, ms, titre, juste] of [
+      [7, 7, 700, 'il ralentit devant moi, je ne le touche pas', place], [11, 11, 700, 'de même', place],
+      [4, 11, 400, 'il me tombe dessus, et je ne le sens que là où je le vois', serre], [5, 14, 400, 'de même', serre],
+      [7, 11, 1000, 'le voilà en fait derrière moi : il s’efface, plutôt que de me passer au travers', passe], [4, 7, 1000, 'de même', passe], [9, 14, 1000, 'de même', passe]
+    ]) {
+      const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 0, z: loin, vitesse: vit }, oa: tient(vit), ob: suit(vit, loin), sol: plat, duree: 8 }, m = { la: 1, jeu: 9, vide: 0, coups: 0, centre: 9 };
+      o.chaque = (i, t, u, s) => { if (s < 4) return; if (!i) { if (!t.vuFige) { t.vuFige = true; t.figer(ms); } return; } const w = t.w, e = jeu(t.v, w), C = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0].C; m.la = Math.min(m.la, w.present); if (w.present > 0.5) { m.jeu = Math.min(m.jeu, e); m.centre = Math.min(m.centre, Math.hypot(w.x - t.v.x, w.z - t.v.z)); if (C && C.touche) { m.coups++; m.vide = Math.max(m.vide, e); } } };
+      await sortie(equipage(o), null, async (T) => { await duo(o, T); check('à ' + loin + ' m derrière lui, à ' + f1(3.6 * vit) + ' km/h, figé ' + f1(ms / 1000) + ' s : ' + titre, juste(m), 'présent à ' + f2(m.la) + ' au moins, ' + f1(m.jeu) + ' m entre nous au moins' + (m.coups ? ', touché à ' + f1(Math.max(0, m.vide)) + ' m de son image au plus' : '')); });
+    }
   });
 
   /* entre deux invités, une nouvelle fait deux fois plus de chemin : c’est là que tout se joue. Le troisième téléphone est l’hôte ; il ne roule pas */
