@@ -2042,7 +2042,8 @@
     var H = { mode: 'plein' }, racine = document.createElement('div'), mots = motsTel(R.inverse), dire = H.dire = function (t) { return R.inclinaison ? mots(t) : t; }, mission = P.mission, avia = R.unites === 'aviation', cache = {};
     racine.className = 'av-hud';
     racine.innerHTML =
-      '<div class="av-visee"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/><circle cx="40" cy="40" r="4"/><path d="M40 2v12M40 66v12M2 40h12M66 40h12"/></svg></div>' +          /* le point de chute est posé sur le sol : dessiné avant les panneaux, il passe dessous */
+      '<div class="av-visee"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/><circle cx="40" cy="40" r="4"/><path d="M40 2v12M40 66v12M2 40h12M66 40h12"/></svg></div>' +          /* le point de chute et le cadre du but sont posés sur le paysage : dessinés avant les panneaux, ils passent dessous */
+      '<div class="av-cible"><i></i><i></i><i></i><i></i><span></span></div>' +
       '<div class="av-gauche"><div class="av-etape"><div class="av-et-1"><span class="av-pas"></span><b class="av-chrono"></b></div><div class="av-et-txt"></div><div class="av-et-j"><i></i></div><div class="av-et-3"></div></div><div class="av-puces"></div><div class="av-lunette"><u></u><i></i><s></s><b></b></div></div>' +
       '<div class="av-haut"><div class="av-cap"><div class="av-cap-r"></div><i class="av-cap-c"></i><b class="av-cap-v"></b></div></div><div class="av-radio" aria-live="polite">' + PICS.radio + '<p><small></small><span></span></p></div>' +
       '<div class="av-alarme" role="alert"><b></b><span></span></div>' +
@@ -2051,7 +2052,6 @@
       '<div class="av-barre"><div class="av-capb"><small>Cap</small><b></b></div><div class="av-vit"><small>Vitesse</small><b></b><em></em></div><div class="av-alt"><small></small><b></b><em></em></div><div class="av-vz"><small>Montée</small><b></b><em></em></div></div></div>' +
       '<div class="av-horizon"><i></i><i></i></div>' +
       '<svg class="av-vecteur" viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12h13M33 12h13M24 3V-2" /><circle cx="24" cy="12" r="7"/></svg>' +
-      '<div class="av-cible"><i></i><i></i><i></i><i></i><span></span></div>' +
       '<div class="av-fleche"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 27-15-7-15 7z"/></svg></div><div class="av-fleche-d"></div>' +
       '<div class="av-ils"><div class="av-loc"><u></u><u></u><s></s><u></u><u></u><i></i></div><div class="av-gs"><u></u><u></u><s></s><u></u><u></u><i></i></div></div>' +
       '<div class="av-fd"><i></i><s></s></div>' +

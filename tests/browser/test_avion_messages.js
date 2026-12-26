@@ -200,6 +200,7 @@ async function reperes([penche, gaucher, assiste]) {
   const b = R('.av-barre'), rond = E('.av-visee'); Object.assign(P.visee, { on: true, bon: true }, point((b.left + b.right) / 2, (b.top + b.bottom) / 2, 200)); await passe(30);
   if (!vu('.av-visee') || !touche(R('.av-visee svg'), R('.av-barre'))) mal.rond.push(nom + ' : pas de rond en vol, prêt à larguer');
   if (!(rond.compareDocumentPosition(E('.av-bas')) & 4) || getComputedStyle(rond).zIndex !== 'auto') mal.rond.push(nom + ' : il passe sur les chiffres');
+  if (!(E('.av-cible').compareDocumentPosition(E('.av-bas')) & 4) || getComputedStyle(E('.av-cible')).zIndex !== 'auto') mal.rond.push(nom + ' : le cadre du but passe sur les chiffres');
   if (!E('.av-barre').classList.contains('dense')) mal.rond.push(nom + ' : les chiffres restent sur du verre clair');
   P.piste = { d: 500, cote: 0, aligne: true, finale: true, s }; a.hauteur = 34; a.vz = -2.5; await passe(30); if (vu('.av-visee')) mal.rond.push(nom + ' : encore là en se posant, à 34 m du sol');
   a.vz = 0; await passe(30); if (!vu('.av-visee')) mal.rond.push(nom + ' : absent en survolant la piste à plat');
