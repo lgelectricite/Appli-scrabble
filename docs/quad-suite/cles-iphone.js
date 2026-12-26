@@ -16,6 +16,7 @@ const L = [
   ['puce', 'incertain', 'cout-pixel-sol', D, () => a(D, /qDev \*= smoothstep\( 0\.2, 0\.45, t \)/)],
   ['puce', 'mineur', 'ecran-guidon-relu', M, () => a(M, /willReadFrequently/)],
   ['mémoire', 'gênant', 'bloc P : image-perdue-au-chargement, relance-bilan-perdu', J, () => a(J, /isContextLost\(\)/) && a(J, /coupee\(\)|perdue\(\)/)],
+  ['mémoire', 'gênant', 'attente-trop-longue-au-chargement (Safari coupe l’image après 15 s sans réponse)', J, () => a(J, /bar\.m = setInterval\([^]{0,260}glEcran\.finish\(\); x = glEcran\.getError\(\);[^]{0,120}\}, 500\)/)],
   ['mémoire', 'gênant', 'bloc P : image-rendue-trop-tard', J, () => a(J, /deleteTexture/) && a(J, /canvas\.width = e\.canvas\.height = 1/)],
   ['mémoire', 'gênant', 'relance-econome', J, () => non(J, /x\.qualite = moindre/)],
   ['mémoire', 'gênant', 'nature-orpheline', J, () => a(J, /rend\(function \(\) \{ x\.detruire\(\); \}\); ouvert\(\); D\.nature = n/)],

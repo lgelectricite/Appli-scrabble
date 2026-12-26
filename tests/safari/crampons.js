@@ -181,17 +181,26 @@ async function roule(p, s, quoi) {
   const a = Date.now(); while (Date.now() - a < s * 1000) { await P.attends(2000); await debout(); }
   const r = await W.ev(RELEVE), n = (Date.now() - a) / 1000; if (!r) throw new Error('la partie s’est arrêtée'); console.log('    ' + sec() + ', ' + quoi + ' : ' + (r.images / n).toFixed(0) + ' images/s, ' + JSON.stringify(r)); return r;
 }
-/* un vrai doigt, posé au milieu de la pédale puis tout en haut : où la page le reçoit, ce que la machine en fait, et la pédale qui remonte quand il se lève */
+/* un vrai doigt, posé au milieu de la pédale puis tout en haut : où la page le reçoit, ce que la machine en fait, et la pédale qui remonte quand il se lève. Tout ce que la page entend du doigt est noté, à la milliseconde */
 async function pouce() {
+  await W.ev(() => {
+    if (window.__doigts) return 1; const D = window.__doigts = []; D.dit = (k, v) => { if (D.length < 400) D.push([Math.round(performance.now()), k, v]); };
+    ['pointerdown', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel', 'contextmenu', 'blur'].forEach(k => addEventListener(k, e => D.dit(k, e.touches ? e.touches.length + ' posé(s)' : e.pointerId === undefined ? '' : 'n° ' + e.pointerId), true));
+    addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true);
+    ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, () => { const p = window.__pouce; if (p.recu.length) p.quand = performance.now(); }, true)); return 1;      // le lever d’avant, s’il arrive en retard, n’est pas le nôtre
+  });
   const l = []; for (const k of [0.5, 0.06]) {
     const r = await W.ev(k => {
-      const r = document.querySelector('.sim-pedale.gaz').getBoundingClientRect(), p = window.__pouce = { gaz: 0, fin: 1, recu: [], leve: null, lache: null, pas: 0 }; if (!window.__pose) { window.__pose = 1; addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true); ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, e => { const p = window.__pouce; p.leve = p.leve || [k, e.pointerType]; p.quand = performance.now(); }, true)); }
-      GG.sim.test.commander((dt, j) => { p.pas++; if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; if (p.leve && !j.gaz && p.lache === null) p.lache = Math.round(performance.now() - p.quand); return { direction: 0, gaz: 0, freins: 0 }; }); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
+      const r = document.querySelector('.sim-pedale.gaz').getBoundingClientRect(), p = window.__pouce = { gaz: 0, fin: 1, recu: [], quand: 0, lache: null, pas: 0 }; let vu = 0;
+      GG.sim.test.commander((dt, j) => { p.pas++; if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; if (!j.gaz !== !vu) window.__doigts.dit('gaz', +j.gaz.toFixed(2)); vu = j.gaz; if (p.quand && !j.gaz && p.lache === null) p.lache = Math.round(performance.now() - p.quand); return { direction: 0, gaz: 0, freins: 0 }; });
+      window.__doigts.dit('--- le pilote pose le doigt', ''); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
     }, k);
-    await W.doigt(r[0], r[1], 700); await P.attends(500); await W.attends(() => window.__pouce.fin === 0, 8000).catch(() => 0); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
+    await W.doigt(r[0], r[1], 700); await W.ev(() => { window.__doigts.dit('--- le pilote l’a levé', ''); return 1; }); await P.attends(500); await W.attends(() => window.__pouce.fin === 0, 8000).catch(() => 0); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
   }
   await W.ev(() => { GG.sim.test.commander(null); return 1; });
-  check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien ' + l.map(q => q.lache).join(' et ') + ' ms après qu’il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l);
+  if (!check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien ' + l.map(q => q.lache).join(' et ') + ' ms après qu’il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l) || W.telephone) {
+    const d = await W.ev(() => window.__doigts.splice(0)), z = d.length ? d[0][0] : 0; console.log('    le doigt, vu par la page : ' + d.map(q => (q[0] - z) + ' ' + q[1] + (q[2] === '' ? '' : ' ' + q[2])).join(' ; ').slice(0, 5000));
+  }
 }
 async function joue(p) {
   console.log('--- ' + p.mission + ', qualité ' + p.qualite + (p.fine ? ', haute finesse' : '') + ' ---');
@@ -200,6 +209,10 @@ async function joue(p) {
   await W.evp(() => new Promise((ok, non) => { if (window.PiloteQuad) return ok(1); const s = document.createElement('script'); s.src = 'tests/outils/pilote-quad.js'; s.onload = () => ok(1); s.onerror = () => non(new Error('le conducteur simulé ne se charge pas')); document.head.appendChild(s); }));
   const d = await W.ev(RELEVE); await photo(p, 'depart'); const c = await W.evp(PEINTURES);
   check('la peinture des machines et des pilotes arrive entière : ' + c.map(q => q.nom + (q.fine ? ' (fine)' : q.serree ? ' (serrée)' : '') + ' à ' + q.ecart + ' près').join(', '), c.length > 1 && c.every(q => q.ecart < 14), c);
+  if (p.fine) {      // l’essai du jeu : cette carte graphique rend-elle de vraies images ASTC ?
+    const oui = await W.ev(() => GG.sim.quadImages.gere(THREE, GG.sim.test.jeu().e.renderer));
+    if (oui || !W.telephone) check('la haute finesse est prise : ' + c.filter(q => q.fine).map(q => q.nom).join(', '), oui && c.every(q => q.fine), c); else console.log('    cet iPhone simulé rend mal les vraies images ASTC : le jeu s’en aperçoit, et garde les images de base');
+  }
   if (p === PARTIES[0]) await pouce();
   const r = await roule(p, SECONDES / 2, 'en poursuite'); await photo(p, 'poursuite'); await W.image(path.join(C, p.nom + '-ecran.png')); const m = mem('en route');
   await W.ev(() => GG.sim.test.camera('pilote')); const q = await roule(p, SECONDES / 2, 'vue du pilote'); await photo(p, 'pilote');

@@ -23,7 +23,7 @@ const LIEUX = {
   esterel: { heure: 13, vehicule: 'sanglier', l: [['la spéciale, au mètre 1191', -21363, 18436, 48], ['la spéciale, au mètre 242', -21643, 19144, 55], ['vers la mer', -21290, 18352, 38], ['l’avenue des villas', -20784, 17400, 45]] },
   esteron: { heure: 17, vehicule: 'sanglier', l: [['au-dessus des gorges', -2162, -18116, 250], ['le gué', -2875, -19089, 20], ['au pied du village', -2463, -18673, 45]] }
 };
-let failures = 0;
+let failures = 0, essayees = 0;
 /* et au bord de la carte, là où le pays qui continue au-delà coûte le plus */
 for (const [c, x, z, cap] of [['barnabe', -15205, -9843, 140], ['esterel', -22722.8, 19396.6, 355], ['esteron', -4120.2, -17523.9, 23]]) LIEUX[c].l.push(['au bord de la carte', x, z, cap]);
 function check(n, c, e) {
@@ -194,6 +194,15 @@ async function terrain(b, carte) {
   await p.waitForFunction(() => !document.getElementById('sim-plein') && !(GG.sim.ecran.actuel && GG.sim.ecran.actuel()));
   const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length, maisons: window.__maisons && (window.__maisons.objet() || window.__maisons.liste.length) ? 1 : 0 }));
   check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0 && !apres.maisons, [toiles, apres]);
+  if (!essayees++) {
+    /* l’iPhone simulé d’Apple rend justes les blocs unis, et noires les vraies images : une carte graphique pareille doit garder les images de base */
+    const v = await p.evaluate(() => [false, true].map(noircit => {
+      const R = new THREE.WebGLRenderer({ antialias: false }), gl = R.getContext(), noir = d => { const o = new Uint8Array(d); for (let i = 0; i < o.length; i += 16) if (o[i] !== 0xFC) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], i); return o; };
+      if (noircit) for (const k of ['compressedTexSubImage3D', 'compressedTexImage3D']) { const f = gl[k]; gl[k] = function () { return f.apply(gl, [].map.call(arguments, x => ArrayBuffer.isView(x) ? noir(x) : x)); }; }
+      const r = GG.sim.quadImages.gere(THREE, R), e = gl.getError(); R.dispose(); R.forceContextLoss(); return e || r;
+    }));
+    check('la haute finesse n’est prise que si la carte graphique rend de vraies images, pas seulement un ton uni', v[0] === true && v[1] === false, v);
+  }
   check('aucune erreur', !erreurs.length, erreurs.slice(0, 4));
   await ctx.close();
 }

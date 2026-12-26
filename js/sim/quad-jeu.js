@@ -1483,7 +1483,14 @@
     }
     function reveille() { if (e.enPause || P.halte) e.pause(false); }
 
-    bar.m = setInterval(function () { bar.v += (bar.b - bar.v) * 0.05; if (e.ouvert()) e.chargement(bar.v, bar.t); }, 500);
+    /*
+     * La barre avance seule. Et deux fois par seconde, on attend que la carte graphique ait fini ce qu’on lui a déjà donné : sur un téléphone lent, des secondes de travail s’empilent devant elle, et
+     * Safari tient l’image pour perdue dès qu’une réponse tarde plus de quinze secondes (mesuré : tests/safari/crampons_puce.js).
+     */
+    bar.m = setInterval(function () {
+      var x; bar.v += (bar.b - bar.v) * 0.05; if (!e.ouvert()) return; e.chargement(bar.v, bar.t); if (coupee()) return;
+      glEcran.finish(); x = glEcran.getError(); if (x && !coupee()) console.error('Crampons : la carte graphique refuse (' + x + ')');
+    }, 500);
     scene = P.scene = new THREE.Scene();
     e.renderer.info.autoReset = false; rend(function () { e.renderer.info.autoReset = true; });                /* une image fait plusieurs rendus (ombres, reflets) : on les compte ensemble */
 
