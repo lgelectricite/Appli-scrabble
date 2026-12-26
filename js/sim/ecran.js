@@ -388,7 +388,7 @@
       if (!film) {
         film = document.createElement('video');
         film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
-        film.disableRemotePlayback = true; film.src = VEILLE;
+        film.disableRemotePlayback = true; film.loop = true; film.src = VEILLE;
         film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
         film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
         cadre.insertBefore(film, canvas);

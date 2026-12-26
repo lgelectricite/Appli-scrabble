@@ -1365,7 +1365,7 @@
       cmd.regler({ inclinaison: !!R.inclinaison && !!cmd.inclinaison, realiste: P.realiste, assistance: P.realiste ? 'realiste' : 'assiste', sensibilite: nb(R.sensibilite, 1), gaucher: !!R.gaucher });
       H = creerHud(e, P, K, R, function () { return cmd; }); H.surActe = acte; H.surReponse = function (n) { etat.choix = n; if (P.g) P.g.agir('reponse', n); }; H.surVoix = function (t) { if (son && !son.dire(t)) joue('radio', { volume: 0.35 }); };
       pedales();
-      if (GG.sim.sons) son = GG.sim.sons.creer();
+      if (GG.sim.sons) { son = GG.sim.sons.creer(); if (e.enPause) son.pause(true); }      /* l’image s’est perdue pendant le chargement : la carte est là, le moteur se tait */
       if (e.qualite === 'haute' && GG.sim.voitures.retro) retro = GG.sim.voitures.retro({ THREE: THREE, renderer: e.renderer, scene: scene, qualite: e.qualite, cacher: [], portee: 260 });
       ambiance(true); regards(); if (o.suite) etat.veut = nb(o.suite.veut, -1);
       ecoute(root, 'online', function () { if (T) T.reseau(); }); ecoute(root, 'deviceorientation', capteurRevenu);

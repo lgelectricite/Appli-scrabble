@@ -38,10 +38,10 @@
 /* ---- plateaux et coordonnées ---- */
 .bn-plateau.grand {
   display: grid; grid-template-columns: 18px 1fr; grid-template-rows: 18px auto; gap: 2px;
-  width: min(100%, calc(40vh + 20px)); margin: 0 auto;
+  width: min(100%, calc(var(--haut) * .4 + 20px)); margin: 0 auto;
 }
 /* placement : la grille prend la place qui reste, boutons toujours visibles */
-.bn-v2.ph-place .bn-plateau.grand { width: min(100%, calc(var(--haut) - 330px)); }
+.bn-v2.ph-place .bn-plateau.grand { width: min(100%, max(300px, calc(var(--haut) - 330px))); }
 .bn-lettres { display: grid; grid-template-columns: repeat(10, 1fr); }
 .bn-chiffres { display: grid; grid-template-rows: repeat(10, 1fr); }
 .bn-lettres span, .bn-chiffres span {
@@ -49,7 +49,7 @@
   font-family: var(--f-titre); font-size: 12px; font-weight: 600; color: var(--txt-3);
 }
 .bn-plateau.grand .bn-grid { grid-column: 2; grid-row: 2; }
-.bn-plateau.petit { width: min(62vw, 24vh); margin: 0 auto; }
+.bn-plateau.petit { width: min(62vw, calc(var(--haut) * .24)); margin: 0 auto; }
 
 /* ---- la mer ---- */
 .bn-grid {

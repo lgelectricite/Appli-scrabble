@@ -3058,7 +3058,8 @@
         (function suite() {
           if (mort) { ok(); return; }
           if (!nFile) choisirTout(x, z);
-          if (travailler(24, true)) ceder(suite); else ok();
+          var t0 = heure();
+          if (!travailler(24, true)) ok(); else if (heure() - t0 > 4) ceder(suite); else setTimeout(suite, 0);      // plus rien à calculer, on attend des photos : une vraie pause, pas une course
         })();
       });
     };
