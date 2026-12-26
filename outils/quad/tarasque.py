@@ -1061,7 +1061,7 @@ def planche():
     demi(K); E.pose(K, loin=0.3); o = V(0, 0.8675, -0.3985); n = A._n(V(0, 0.568, 0.823)); mp = repere(o, (1, 0, 0), np.cross(n, (1, 0, 0)))
     M = Maille('commandes', 2.6); M.extrude(trace([(-0.0230, -0.070, 0.006), (0.0230, -0.070, 0.006), (0.0230, 0.070, 0.006), (-0.0230, 0.070, 0.006)], 1), 0.0030, mp @ T(-0.0440, 0.004, 0), 'acier_noir', vif=30); g = mp @ T(-0.0440, 0.004, 0.0030); M.rainure([app(g, (0.0040, q, 0)) for q in (-0.057, 0.057)], 0.0095, 0.0050, 1.0)
     for k, l in enumerate('HLRNP'): y = 0.052 - 0.026 * k; t = A.ecrire(l, 64, 1.2, 0, (214, 214, 210)); M.autocollant(g @ T(-0.0125, y, 0), 0.0088 * t.shape[1] / 64, 0.0088, t, epais=0.004, relief=0.0); M.rainure([app(g, (0.0040, y, 0)), app(g, (0.0125, y, 0))], 0.0080, 0.0050, 1.0)
-    a = app(g, (0.0050, -0.026, -0.004)); b = a + n * 0.080 + V(0.004, 0.046, 0.006); M.tube(lisse([a, a + n * 0.034 + V(0, 0.010, 0), b], 4), 0.0055, 6, 'zingue', bouts=''); w = A._n(b - a - n * 0.034); M.tour([(0.0090, -0.018), (0.0190, 0.002), (0.0165, 0.0170), (0, 0.0225)], 10, 'noir_lisse', viser(b, b + w), vif=75, bande=True); M.tour([(0.0150, 0.000), (0.0105, 0.008), (0.0065, 0.013)], 8, 'caoutchouc', viser(a + n * 0.004, a + n), vif=60, bande=True)
+    a = app(g, (0.0050, -0.026, -0.004)); b = a + n * 0.080 + V(0.004, 0.046, 0.006); M.tube(lisse([a, a + n * 0.034 + V(0, 0.010, 0), b], 4), 0.0055, 6, 'zingue', bouts=''); w = A._n(b - a - n * 0.034); planche.pommeau = viser(b, b + w); M.tour([(0.0090, -0.018), (0.0190, 0.002), (0.0165, 0.0170), (0, 0.0225)], 10, 'noir_lisse', planche.pommeau, vif=75, bande=True); M.tour([(0.0150, 0.000), (0.0105, 0.008), (0.0065, 0.013)], 8, 'caoutchouc', viser(a + n * 0.004, a + n), vif=60, bande=True)
     M.extrude(trace([(0.0005, -0.0830, 0.006), (0.0740, -0.0830, 0.006), (0.0740, -0.0110, 0.006), (0.0005, -0.0110, 0.006)], 1), 0.0030, mp, 'acier_noir', vif=30)
     k = mp @ T(0.0370, -0.0540, 0.0030); M.tour([(0.0215, 0), (0.0180, 0.0050), (0.0158, 0.0210), (0, 0.0232)], 11, 'noir_lisse', k, vif=35, bande=True, mats=['alu_noir', 'noir_lisse', 'noir_lisse']); M.autocollant(k @ T(0, 0.0080, 0.0222), 0.0026, 0.0130, np.full((40, 8, 4), (226, 226, 220, 255), np.uint8), epais=0.004, relief=0.0)
     for t, x, y in (('2RM', 0.0135, -0.0270), ('4RM', 0.0370, -0.0205), ('BLOC', 0.0600, -0.0270)): t = A.ecrire(t, 64, 1.25, 0, (220, 220, 214)); M.autocollant(mp @ T(x, y, 0.0030), 0.0066 * t.shape[1] / 64, 0.0066, t, epais=0.004, relief=0.0)
@@ -1078,7 +1078,7 @@ def planche():
 def volant():
     """volant à trois branches creuses, jante gainée, surpiqûre ; colonne et son habillage"""
     M = Maille('colonne', 1.0); M.extrude(trace([(-0.036, -0.044, 0.014), (0.036, -0.044, 0.014), (0.036, 0.036, 0.016), (-0.036, 0.036, 0.016)], 1), 0.215, viser(VOL - DIR * 0.262, VOL, (0, 1, 0)), 'noir', ch=0.004, effile=(0.86, 0.86), vif=50); M.rainure([VOL - DIR * 0.250 + V(0.0365, -0.004, 0), VOL - DIR * 0.050 + V(0.0318, -0.004, 0)], 0.0022, 0.0012, 0.7); M.vis([VOL - DIR * q + V(0.036 - 0.0045 * k, -0.022, 0) for k, q in ((0, 0.23), (1, 0.08))], (1, 0, 0), 0.0036, 'croix'); E.pose(M, loin=0)
-    E.piece('volant', pivot=VOL, axe=DIR); m = viser(VOL, VOL + DIR, (0, 1, 0)); M = Maille('volant', 1.4); R_ = 0.170; t = np.linspace(-np.pi, np.pi, 37); jante_ = app(m, np.column_stack([R_ * np.sin(t), R_ * np.cos(t), 0 * t])); M.tube(jante_, 0.0155, 6, 'skai', bouts='', haut=DIR, a0=30); boucler(M, 0, 0, jante_[0], 6, len(jante_))
+    E.piece('volant', pivot=VOL, axe=DIR); m = volant.moyeu = viser(VOL, VOL + DIR, (0, 1, 0)); M = Maille('volant', 1.4); R_ = 0.170; t = np.linspace(-np.pi, np.pi, 37); jante_ = app(m, np.column_stack([R_ * np.sin(t), R_ * np.cos(t), 0 * t])); M.tube(jante_, 0.0155, 6, 'skai', bouts='', haut=DIR, a0=30); boucler(M, 0, 0, jante_[0], 6, len(jante_))
     M.couture(app(m, np.column_stack([(R_ - 0.0148) * np.sin(t), (R_ - 0.0148) * np.cos(t), 0 * t - 0.004])), 0.0060, (150, 126, 84), 0.0012); [M.rainure(app(m, np.column_stack([(R_ + 0.0158 * np.cos(q)) * math.sin(rad(a)), (R_ + 0.0158 * np.cos(q)) * math.cos(rad(a)), 0.0158 * np.sin(q)])), 0.0022, 0.0012, 0.7, True) for a in (-118, -48, 48, 118) for q in [np.linspace(0, 2 * np.pi, 19)[:-1]]]
     for a in (102, 180, 258): s_, c_ = math.sin(rad(a)), math.cos(rad(a)); M.tube([app(m, (r * s_, r * c_, z)) for r, z in ((0.032, -0.030), (0.092, -0.022), (R_ - 0.008, -0.002))], [0.0185, 0.0155, 0.0150], 6, 'alu_noir', bouts='', plat=0.24, haut=DIR); [M.vis(app(m, (r * s_, r * c_, z)), DIR, q, 'trou') for r, z, q in ((0.074, -0.0215, 0.0075), (0.098, -0.016, 0.0065), (0.120, -0.007, 0.0055))]
     M.tour([(0.032, -0.044), (0.048, -0.030), (0.048, -0.014), (0.040, -0.008), (0, -0.004)], 12, 'noir_lisse', m, vif=35, mats=['alu_noir', 'alu_noir', 'noir', 'noir']); M.vis([app(m, (0.043 * math.sin(rad(a)), 0.043 * math.cos(rad(a)), -0.0105)) for a in range(0, 360, 60)], DIR, 0.0034, 'btr')
@@ -1164,7 +1164,7 @@ def rampe():
     M.motif(m @ T(0, 0, -0.0118), 0.812, 0.0335, cuve, 0.003); pl(0.4095, 0.0190, -0.0012, 'verre'); [M.nervure([app(m, (x, 0.0270, -0.0385)), app(m, (x, 0.0270, -0.0060))], 0.0050, 0.0030) for x in np.linspace(-0.400, 0.400, 41)]
     for sx in (-1, 1): M.boite((0.024, 0.030, 0.034), T(sx * 0.300, 1.7640, -0.2630), 'acier_noir', sans='zZ'); M.vis([(sx * 0.3125, 1.7640, -0.2700)], (sx, 0, 0), 0.0065, 'six')
     M.tube(lisse([app(m, (-0.360, 0.004, -0.048)), (0.366, 1.7500, -0.2560), (0.390, 1.7560, -0.2420)], 4), 0.0038, 4, 'caoutchouc', bouts=''); K = Maille('rampe_loin'); K.boite((0.840, 0.054, 0.040), m @ T(0, 0, -0.022), 'alu_noir', sans='z'); K.facette([app(m, (sx * 0.405, sy * 0.017, 0.002)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1), 'lentille'); E.pose(M, 'rampe', loin=plaque(K, M))
-    n = A._n(V(-0.12, -0.26, 1)); x = A._n(np.cross((0, 1, 0), n)); m = repere(V(0, 1.7050, -0.2060), x, np.cross(n, x)); M = Maille('retroviseur', 1.0); M.extrude(trace([(-0.128, -0.026, 0.020), (0.128, -0.026, 0.020), (0.118, 0.028, 0.022), (-0.118, 0.028, 0.022)], 2), 0.024, m @ T(0, 0, -0.024), 'noir_lisse', ch=0.0035, effile=(1, 1), fond=True, vif=50, dessus='chrome')
+    n = A._n(V(-0.12, -0.26, 1)); x = A._n(np.cross((0, 1, 0), n)); m = rampe.retro = repere(V(0, 1.7050, -0.2060), x, np.cross(n, x)); M = Maille('retroviseur', 1.0); M.extrude(trace([(-0.128, -0.026, 0.020), (0.128, -0.026, 0.020), (0.118, 0.028, 0.022), (-0.118, 0.028, 0.022)], 2), 0.024, m @ T(0, 0, -0.024), 'noir_lisse', ch=0.0035, effile=(1, 1), fond=True, vif=50, dessus='chrome')
     for sx in (-1, 1): M.boite((0.022, 0.050, 0.016), T(sx * 0.062, 1.7400, -0.2215), 'noir', sans='yY')
     E.pose(M, loin=0)
 
@@ -1256,6 +1256,36 @@ def bord_plancher(p): p[:, 0] = np.where(np.abs(p[:, 0]) > 0.711, np.sign(p[:, 0
 
 
 deplace('passageAr', joue_ar); deplace('plancher', bord_plancher)
+
+
+def arrondir(G, nom, m, prof, mi=()):
+    """une pièce tournée (profil « prof » autour de m) que le pilote a sous les yeux : deux fois plus de côtés et, avec « mi », un point de plus au milieu de chaque pan du profil. Coupée une fois la carte dessinée,
+    qui n’en change pas : les points neufs prennent leur place, leur normale et leur teinte entre leurs deux voisins"""
+    prof = np.array(prof, float); inv = np.linalg.inv(m); j = np.where(G['vu'] & (G['moule'] == [M.nom for M in E.moules()].index(nom)))[0]; q = app(inv, G['p'][j]); d = np.hypot(np.hypot(q[..., 0], q[..., 1])[..., None] - prof[:, 0], q[..., 2:] - prof[:, 1]); ok = (d.min(-1) < 5e-5).all(1); j, q, k = j[ok], q[ok], d[ok].argmin(-1)
+    N = np.einsum('ij,tkj->tki', inv[:3, :3], G['n'][j]); w = np.arctan2(q[..., 1], q[..., 0]); src, P, V, X = [], [], [], []; axe = lambda t, i: prof[k[t, i], 0] < 1e-6
+
+    def milieu(t, i, l):
+        a, b = (w[t, i], w[t, l]) if not axe(t, i) and not axe(t, l) else (w[t, l if axe(t, i) else i],) * 2; e = (b - a + np.pi) % (2 * np.pi) - np.pi; g = min(k[t, i], k[t, l])
+        if abs(e) < 1e-3 and not len(mi): return None
+        r, z = prof[g] if k[t, i] == k[t, l] else mi[g] if len(mi) else (prof[k[t, i]] + prof[k[t, l]]) / 2; f = lambda c: np.array([[math.cos(c), math.sin(c), 0], [-math.sin(c), math.cos(c), 0], [0, 0, 1]]); c = a + e / 2
+        return np.array((r * math.cos(c), r * math.sin(c), z)), A._n((f(a) @ N[t, i] + f(b) @ N[t, l]) @ f(c)), (G['px'][j[t], i] + G['px'][j[t], l]) / 2
+
+    for t in range(len(j)):
+        s = [(q[t, i], N[t, i], G['px'][j[t], i]) for i in range(3)]; c = [milieu(t, i, (i + 1) % 3) for i in range(3)]; nb = sum(x is not None for x in c)
+        while nb < 3 and nb and not (c[0] is None and c[1] is not None if nb == 2 else c[0] is not None): s, c = s[1:] + s[:1], c[1:] + c[:1]
+        for f in {3: ((s[0], c[0], c[2]), (c[0], s[1], c[1]), (c[2], c[1], s[2]), (c[0], c[1], c[2])), 2: ((s[0], s[1], c[1]), (s[0], c[1], c[2]), (c[2], c[1], s[2])), 1: ((s[0], c[0], s[2]), (c[0], s[1], s[2])), 0: ()}[nb]: src.append(j[t]); P.append([x[0] for x in f]); V.append([x[1] for x in f]); X.append([x[2] for x in f])
+    n = len(G['p']); src = np.array(src); H = {c: np.concatenate([v, v[src]]) if isinstance(v, np.ndarray) and len(v) == n else v for c, v in G.items()}; H['vu'][np.unique(src)] = False; H['p'][n:], H['px'][n:], H['n'][n:] = app(m, np.array(P)), X, np.einsum('ij,tkj->tki', m[:3, :3], np.array(V)); print('   %s : %d faces arrondies en %d' % (nom, len(np.unique(src)), len(src))); return H
+
+
+def livrer(E, G, L, r, paquet=A.paquet):
+    """le paquet : le moyeu du volant et le pommeau du levier, à cinquante centimètres des yeux, y montraient leurs pans ; et le rétroviseur s’y tourne vers les yeux du pilote,
+    sans quoi il ne montrait que le ciel (sa place et sa face, RETRO, sont aussi dans quad-modeles.js, qui y peint le pays derrière la machine)"""
+    G = arrondir(G, 'volant', volant.moyeu, ((0.048, -0.030), (0.048, -0.014), (0.040, -0.008), (0, -0.004))); G = arrondir(G, 'commandes', planche.pommeau, ((0.0090, -0.018), (0.0190, 0.002), (0.0165, 0.0170), (0, 0.0225)), ((0.0156, -0.0092), (0.0190, 0.0100), (0.0096, 0.0212)))
+    x = A._n(np.cross((0, 1, 0), RETRO)); m = repere(rampe.retro[:3, 3], x, np.cross(RETRO, x)) @ np.linalg.inv(rampe.retro); j = (G['moule'] == [M.nom for M in E.moules()].index('retroviseur')) & (np.array(G['mat']) != 'noir'); G['p'][j] = app(m, G['p'][j]); G['n'][j] = np.einsum('ij,tkj->tki', m[:3, :3], G['n'][j]); paquet(E, G, L, r)
+
+
+RETRO = A._n(V(-0.376, -0.342, 1))
+A.paquet = livrer
 
 if __name__ == '__main__':
     A.etapes(E)

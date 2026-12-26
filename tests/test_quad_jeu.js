@@ -83,6 +83,20 @@ function mains() {
   const lire = id => { const b = require('fs').readFileSync(path.join(RACINE, 'data/quad/vehicules', id + '.bin')); return GG.sim.outils.lirePaquet(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }; de('js/sim/outils.js');
   const l = ['sanglier', 'grillon', 'sauterelle', 'tarasque'].map(id => { const p = lire(id), n = p.meta.pieces.length; de('js/sim/quad-modeles.js').interne.detacher(p); return id + ' : ' + (p.meta.pieces.slice(n).map(q => q.nom).join(', ') || 'rien'); }), bon = l.filter(q => / : levierG, levierD, palette$/.test(q)).length === 3 && l[3] === 'tarasque : rien';
   check('sur chaque quad, l’index a ses leviers et le pouce sa palette', bon, bon ? '' : l.join(' ; ')); const p = lire('pilote'), ras = ['posG', 'posP', 'posO'].map(k => Array.from(p[k]).filter(x => x === 0 || x === 65535).length); check('les gants tiennent dans la boîte de leur paquet : rien n’en est raboté', !ras[0] && !ras[1] && !ras[2], ras.join(' ') + ' points au bord');
+  bord(lire('tarasque'));
+}
+
+/* l’écran central de la Tarasque et son rétroviseur : le nuanceur y peint la carte du lieu et le pays derrière elle, à l’endroit où il les sait. Un générateur les déplace : y reporter leur place et leur face (Q_CARTE, js/sim/quad-modeles.js) */
+function bord(p) {
+  const code = require('fs').readFileSync(path.join(RACINE, 'js/sim/quad-modeles.js'), 'utf8'), n = p.liv.length, a = p.meta.boite[0], b = p.meta.boite[1], pt = i => [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * p.pos[i + k * n] / 65535);
+  const l = [...code.matchAll(/vec3 c = vqR\.xyz - vec3\(([^)]*)\)[^]*?(?:n0 = |dot\( c, )vec3\(([^)]*)\)(?: \) \) < 0\.004|;)/g)].map(q => [q[1], q[2]].map(t => t.replace(/\s/g, '').split(',').map(Number)));
+  const aires = l.map(([c, f]) => {
+    let s = 0; for (let i = 0; i < p.ix.length; i += 3) {
+      const q = [0, 1, 2].map(k => pt(p.ix[i + k]).map((x, j) => x - c[j])); if (q.some(x => Math.hypot(...x) > 0.135 || Math.abs(x[0] * f[0] + x[1] * f[1] + x[2] * f[2]) > 0.0018)) continue;
+      const u = q[1].map((x, k) => x - q[0][k]), v = q[2].map((x, k) => x - q[0][k]); s += Math.max(0, (u[1] * v[2] - u[2] * v[1]) * f[0] + (u[2] * v[0] - u[0] * v[2]) * f[1] + (u[0] * v[1] - u[1] * v[0]) * f[2]) * 5000;
+    } return s;
+  });
+  check('l’écran de navigation et le rétroviseur sont bien là où le nuanceur les peint', aires.length === 2 && aires[0] > 200 && aires[1] > 100, aires.map(s => s.toFixed(0) + ' cm²').join(', '));
 }
 
 (async () => {

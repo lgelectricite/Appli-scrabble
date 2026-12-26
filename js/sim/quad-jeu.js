@@ -100,7 +100,7 @@
     '.qj-cap-2 { margin-top: 2px; font-size: 14px; line-height: 1.18; color: #dbe6ef; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .qj-cap-2.fin { -webkit-line-clamp: 3; } .qj-cap-2:empty { display: none; } .qj-cap-2.clin { animation: qjClin .9s ease-out; } @keyframes qjClin { 0%, 45% { color: #251500; background: var(--ambre); box-shadow: 0 0 0 4px var(--ambre); border-radius: 3px; } }',
 
     /* le compteur d’images, pour qui le demande : sous le cartouche, jamais sur les chiffres de la machine */
-    '.sim-ips { left: calc(var(--sa-g) + 14px); top: calc(var(--sa-h) + 90px); bottom: auto; transform: none; }',
+    '.sim-ips { left: calc(var(--sa-g) + 14px); top: var(--sous, calc(var(--sa-h) + 90px)); bottom: auto; transform: none; }',
 
     /* la ligne des messages : une seule, en haut */
     '.qj-mot { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 6px 15px 7px; border-radius: 16px; font-size: 16px; line-height: 1.2; text-align: center; background: rgba(9, 13, 18, .82); box-shadow: inset 0 0 0 1px var(--bord); opacity: 0; transform: translateY(-6px); transition: opacity .18s, transform .22s; }',
@@ -118,7 +118,9 @@
     '.qj-incl.pres .mark { fill: var(--ambre); } .qj-incl.pres b { color: #ffd37c; } .qj-incl.risque .danger { stroke-width: 7; opacity: 1; } .qj-incl.risque b { color: #fff; } .qj-incl.risque b::after { content: \'\\a0!\'; } .qj-incl.risque .corps { fill: #ffb3a9; } .qj-incl.risque { animation: qjRisque .3s linear infinite alternate; } @keyframes qjRisque { to { transform: scale(1.05); } }',
     /* le câble d’une machine que l’on tire, ou du treuil : l’aiguille monte, le vert, l’orange, le rouge ; il prend la place de l’assiette */
     '.qj-incl.tend, .qj-bloc.cable .qj-incl.tan { display: none; } .qj-bloc.cable .qj-incl.tend { display: block; } .qj-incl.tend path { fill: none; stroke-width: 6; stroke: #6fd17c; } .qj-incl.tend .o { stroke: var(--ambre); } .qj-incl.tend .d { stroke: var(--rouge); stroke-width: 7.5; } #sim-plein .qj-incl.tend .mark { fill: #fff; stroke: #0a1016; stroke-width: 1; } .qj-incl.tend b { font-size: 14px; }',
-    '.qj-hud.serre .qj-bloc { gap: calc(var(--u) * 5px); padding: 0 calc(var(--u) * 7px); } .qj-hud.serre .qj-incl { width: calc(var(--u) * 47px); } .qj-hud.serre .qj-vit { min-width: calc(var(--u) * 42px); } .qj-hud.serre .qj-vit b { font-size: calc(var(--u) * 28px); } .qj-hud.etroit .qj-incl.tan { display: none; }',
+    /* dans l’œil du pilote, la machine montre elle-même sa vitesse, son rapport et ses roues motrices : ne restent que les deux assiettes (ou le câble), au-dessus du pouce de direction (voir ranger). Le bas de l’image est à ses mains */
+    '.qj-hud.oeil .qj-vit, .qj-hud.oeil .qj-boite, .qj-hud.oeil .qj-plan { display: none; } .qj-hud.oeil .qj-bloc { bottom: auto; transform: none; gap: calc(var(--u) * 6px); padding: 0 calc(var(--u) * 6px); }',
+    '.qj-hud.serre:not(.oeil) .qj-bloc { gap: calc(var(--u) * 5px); padding: 0 calc(var(--u) * 7px); } .qj-hud.serre:not(.oeil) .qj-incl { width: calc(var(--u) * 47px); } .qj-hud.serre .qj-vit { min-width: calc(var(--u) * 42px); } .qj-hud.serre .qj-vit b { font-size: calc(var(--u) * 28px); } .qj-hud.etroit:not(.oeil) .qj-incl.tan { display: none; }',
 
     /* le point d’ancrage proposé au treuil */
     '.qj-ancre { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .2s; } .qj-ancre.on { opacity: 1; } .qj-ancre svg { position: absolute; left: -17px; top: -44px; width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }',
@@ -201,7 +203,7 @@
   }
 
   /*
-   * H = creerAffichage(e, {vehicule, reglages}). H.lire(etat) prend des nombres et des mots (jamais un objet à garder) ; H.image(dt) une fois par image ; H.textes() une douzaine de
+   * H = creerAffichage(e, {vehicule, reglages, ensemble : à plusieurs}). H.lire(etat) prend des nombres et des mots (jamais un objet à garder) ; H.image(dt) une fois par image ; H.textes() une douzaine de
    * fois par seconde, et n’écrit dans la page que ce qui a changé.
    */
   function creerAffichage(e, o) {
@@ -222,7 +224,7 @@
     E.w = [q('.w0 .r'), q('.w1 .r'), q('.w2'), q('.w3')]; E.g0 = q('.w0'); E.g1 = q('.w1'); E.ax = q('.ax'); E.av = q('.av'); E.ar = q('.ar'); E.dav = q('.dav'); E.dar = q('.dar'); E.rou = q('.qj-incl.rou'); E.tan = q('.qj-incl.tan'); E.rouT = q('.rou .t'); E.tanT = q('.tan .t'); E.rouB = q('.rou b'); E.tanB = q('.tan b'); E.tendT = q('.tend .t'); E.tend = q('.qj-incl.tend'); E.ancre = q('.qj-ancre');
     if (!quatre) { E.dav.style.display = 'none'; E.ax.style.display = 'none'; } if (rigide) E.dar.style.display = 'none';
 
-    var S = H.etat = { vitesse: 0, rapport: 'H', mode: '2rm', ordre: '2rm', engage: 0, avant: false, arriere: false, braquage: 0, roulis: 0, tangage: 0, w0: 0, w1: 0, w2: 0, w3: 0, cible: false, distance: 0, chrono: -1, compte: '', ecart: 0, etape: '', titre: '', cable: -1 };      /* compte : « 3 sur 9 » ; ecart : l’avance (< 0) ou le retard sur la référence, quand on vient d’en franchir une (0 : rien) ; cable : sa tension, 1 là où il claque, −1 sans câble */
+    var S = H.etat = { vitesse: 0, rapport: 'H', mode: '2rm', ordre: '2rm', engage: 0, avant: false, arriere: false, braquage: 0, roulis: 0, tangage: 0, w0: 0, w1: 0, w2: 0, w3: 0, cible: false, distance: 0, chrono: -1, compte: '', ecart: 0, etape: '', titre: '', cable: -1, oeil: false };      /* compte : « 3 sur 9 » ; ecart : l’avance (< 0) ou le retard sur la référence, quand on vient d’en franchir une (0 : rien) ; cable : sa tension, 1 là où il claque, −1 sans câble ; oeil : on est dans l’œil du pilote */
     function texte(cle, el, v) { if (cache[cle] !== v) { cache[cle] = v; el.textContent = v; return true; } return false; }
     function classe(cle, el, c, v) { v = !!v; if (cache[cle] !== v) { cache[cle] = v; el.classList.toggle(c, v); return true; } return false; }
     function tourne(cle, el, a, cx, cy) { if (cache[cle] !== a) { cache[cle] = a; el.setAttribute('transform', 'rotate(' + a + ' ' + cx + ' ' + cy + ')'); } }
@@ -230,7 +232,7 @@
     H.fleche = 0;                                                                                       /* radians, vers où pointer par rapport au haut de l’image */
 
     H.textes = function () {
-      var i, w, a;
+      var i, w, a, bouge = classe('oe', r, 'oeil', S.oeil);
       texte('vit', E.vit, String(rond(abs(S.vitesse) * 3.6)));
       texte('rap', E.rap, String(S.rapport)); classe('rar', E.rap, 'ar', S.rapport === 'R');
       texte('mode', E.mode, quatre ? MODES[S.mode] || '2RM' : '2RM'); classe('att', E.boite, 'attend', quatre && S.ordre !== S.mode);
@@ -240,11 +242,12 @@
       a = rond(S.braquage * DEG / 3) * 3; tourne('g0', E.g0, a, 7, 15); tourne('g1', E.g1, a, 43, 15);
       incl('rou', E.rou, E.rouT, E.rouB, S.roulis, B[0], 1); incl('tan', E.tan, E.tanT, E.tanB, S.tangage, B[1], -1);
       /* où aller */
-      classe('vide', E.cap, 'vide', !S.cible && !S.etape && !S.titre && S.chrono < 0); classe('sans', E.cap, 'sanscible', !S.cible);
+      bouge = classe('vide', E.cap, 'vide', !S.cible && !S.etape && !S.titre && S.chrono < 0) || bouge; classe('sans', E.cap, 'sanscible', !S.cible);
       texte('dist', E.dist, S.cible ? metres(S.distance) : S.titre); texte('chr', E.chrono, S.ecart ? (S.ecart < 0 ? '−' : '+') + virgule(abs(S.ecart), 1) + ESP + 's' : S.chrono >= 0 ? duree(S.chrono, false) : S.compte); texte('eta', E.etape, S.etape);
-      if (cache.etT !== S.etape || cache.etL !== e.l) { cache.etT = S.etape; cache.etL = e.l; w = E.etape.classList; w.remove('fin'); if (E.etape.scrollHeight > E.etape.clientHeight + 1) w.add('fin'); }      /* une consigne longue sur un petit téléphone : sur trois lignes, entière */
+      if (cache.etT !== S.etape || cache.etL !== e.l) { cache.etT = S.etape; cache.etL = e.l; bouge = true; w = E.etape.classList; w.remove('fin'); if (E.etape.scrollHeight > E.etape.clientHeight + 1) w.add('fin'); }      /* une consigne longue sur un petit téléphone : sur trois lignes, entière */
       classe('mie', E.chrono, 'mieux', S.ecart < 0); classe('moi', E.chrono, 'moins', S.ecart > 0);
       classe('cab', E.bloc, 'cable', S.cable >= 0); if (S.cable >= 0) tourne('ten', E.tendT, rond(borne(S.cable, 0, 1.14) * 94 - 58), 0, 6);
+      if (bouge) ranger();
       if (mots.dit()) placer(false);
     };
     function incl(cle, el, g, b, v, limite, sens) {
@@ -266,7 +269,7 @@
     /* ---------- la place du message : entre le carton d’étape et les boutons, sur deux lignes s’il le faut, jamais plus bas que le carton : dessous, c’est la porte suivante ---------- */
     var cleP = '';
     function placer(force) {
-      var L = e.l, M = e.marges, u = borne(e.h / 400, 0.88, 1.25), c = E.cap, vu = !cache.vide, g = vu ? c.offsetLeft + c.offsetWidth + 9 : M.g + 12, d = L - M.d - 138 * u, cle = L + '/' + e.h + '/' + g + '/' + vu, w, y, st = E.mot.style;
+      var L = e.l, M = e.marges, u = borne(e.h / 400, 0.88, 1.25), c = E.cap, vu = !cache.vide, q = vu ? c : cache.oe && !R.gaucher ? E.bloc : null, g = q ? q.offsetLeft + q.offsetWidth + 9 : M.g + 12, d = L - M.d - 138 * u, cle = L + '/' + e.h + '/' + g + '/' + vu, w, y, st = E.mot.style;
       if (!force && cle === cleP) return;
       cleP = cle; st.whiteSpace = 'nowrap'; st.width = ''; w = E.mot.offsetWidth; y = M.h + 14 * u; E.mot.classList.remove('deux');
       if (w > d - g) {
@@ -280,11 +283,20 @@
 
     /* le bloc de la machine : au milieu de la place que laissent le pouce de direction et les pédales */
     H.placer = function () {
-      var u = borne(e.h / 400, 0.88, 1.25), M = e.marges, pouce = (R.inclinaison ? 166 : 172) * u, pedales = 206 * u, g = M.g + (R.gaucher ? pedales : pouce), d = e.l - M.d - (R.gaucher ? pouce : pedales), l = d - g;
+      var u = borne(e.h / 400, 0.88, 1.25), M = e.marges, pouce = (R.inclinaison ? 166 : 172) * u, pedales = 206 * u, g = M.g + (R.gaucher ? pedales : pouce), d = e.l - M.d - (R.gaucher ? pouce : pedales), l = d - g, k;
       r.style.setProperty('--u', u.toFixed(3)); classe('ser', r, 'serre', l < 330 * u); classe('etr', r, 'etroit', l < 268 * u); classe('pet', r, 'court', e.l < 720);
-      E.bloc.style.left = rond(borne(e.l / 2, g + E.bloc.offsetWidth / 2 + 4, max(g + E.bloc.offsetWidth / 2 + 4, d - E.bloc.offsetWidth / 2 - 4))) + 'px'; cleP = ''; placer(true);
-      u = E.bloc.offsetTop / max(1, e.h); H.bas = u > 0.6 && u < 1 ? u : 0.82;                          /* où il commence : la caméra garde la machine au-dessus */
+      r.classList.remove('oeil'); E.bloc.style.top = '';                                                /* mesuré en bas, même vu de l’œil du pilote : c’est là que la caméra le retrouvera */
+      k = E.bloc.offsetWidth / 2 + 4; gauche = rond(borne(e.l / 2, g + k, max(g + k, d - k))) + 'px'; E.bloc.style.left = gauche; k = E.bloc.offsetTop / max(1, e.h); H.bas = k > 0.6 && k < 1 ? k : 0.82;                          /* où il commence : la caméra garde la machine au-dessus */
+      r.classList.toggle('oeil', !!cache.oe); ranger(); cleP = ''; placer(true);
     };
+    /* dans l’œil du pilote, il se range au-dessus du pouce de direction : à gauche, sous la carte de l’objectif, là où finit sa consigne ; pour un gaucher, à droite, sous « Vue » et « Pause » (et sous le klaxon, à plusieurs).
+       H.sous : où il finit ; à gauche, la liste des amis et le compteur d’images commencent là (--sous) */
+    var gauche = ''; H.sous = 0;
+    function ranger() {
+      var u = borne(e.h / 400, 0.88, 1.25), M = e.marges, st = E.bloc.style, oe = !!cache.oe, d = !!R.gaucher, y = rond(d ? M.h + 72 * u + (o.ensemble ? max(48, 52 * u) + 7 : 0) : cache.vide ? M.h + 10 * u : E.cap.offsetTop + E.cap.offsetHeight + 7);
+      st.top = oe ? y + 'px' : ''; st.left = !oe ? gauche : d ? 'auto' : rond(M.g + 12) + 'px'; st.right = oe && d ? rond(M.d + 14 * u) + 'px' : '';
+      H.sous = oe ? y + E.bloc.offsetHeight + 6 : 0; e.el.classList.toggle('dans-oeil', oe && !d); if (oe && !d) e.el.style.setProperty('--sous', H.sous + 'px'); else e.el.style.removeProperty('--sous');
+    }
     H.neuf = function () { mots.neuf(); tT = 1; };
     H.clin = function () { E.etape.classList.remove('clin'); void E.etape.offsetWidth; E.etape.classList.add('clin'); };      /* une pénalité : la ligne bat une fois */
     H.visible = function (oui) { classe('cac', r, 'cache', !oui); };
@@ -533,13 +545,13 @@
    * K.film : 'depart' et 'fin' (la machine de trois quarts, à gauche du carton), 'essai' (l’œil du pilote sur le guidon), 'spectateur' (de côté, du côté dégagé : on regarde un ami) ; K.carton : le bilan est ouvert ; K.libre : la part de l’image que le carton laisse
    * K.bas : où commence le bloc des chiffres (part de la hauteur de l’image)
    * K.oeil : hauteur et recul derrière l’œil du pilote (m), regard vers le bas (rad), champ (°), plan proche (m) : assez loin pour ne pas voir l’intérieur de son col ;
-   *          le guidon, les mains et l’écran tiennent juste au-dessus du bloc des chiffres. K.assis : part de la montée du bras rendue au regard
+   *          l’horizon tient en haut de l’image, le guidon, les mains et l’écran en bas. K.suit : part de la pente qui vient ajoutée à ce regard. K.assis : part de la montée du bras rendue au regard
    * K.nom : la vue choisie ('poursuite' : elle descend toute seule au ras des roues, au pas en gamme courte, quand ça patine et dans l’eau ; 'franchir' ; 'pilote')      K.vue : celle que l’on voit
    */
   var VUES = ['poursuite', 'franchir', 'pilote'], NOMS_VUES = { poursuite: 'Vue de poursuite', franchir: 'Vue près des roues', pilote: 'Vue du pilote' };
 
   function creerCameras(o) {
-    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.06, 0.22, 74, 0.10] : [0.02, 0.05, 0.56, 80, 0.10], decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
+    var S = o.sol, F = o.F, cam = new THREE.PerspectiveCamera(58, 2, 0.15, 60000), K = { cam: cam, nom: 'poursuite', vue: 'poursuite', azimut: 0, libre: 0.5, bas: 0.82, assis: 0.74, oeil: F.genre === 'buggy' ? [0.04, 0.10, 0.35, 74, 0.10] : [0.02, 0.10, 0.52, 80, 0.10], suit: F.genre === 'buggy' ? 0.35 : 0.25, decale: 0 }, taille = Math.pow(F.gabarit.l / 2.12, 0.75);
     var Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PT = { x: 0, y: 0, z: 0 }, TR = [], MU = [];
     var neuf = true, az = 0, vaz = 0, cible0 = 0, rCap = 0, el = 0.3, plat = 0.3, bras = 4, fov = 58, pen = 0, reg = 0, px = 0, py = 0, vy = 0, pz = 0, hp = 0.85, av = 0, pente = 0, acc = 0, vPrec = 0, haus = 0, court = 1, ch = 0, vch = 0, kp = 0, oy = 0, ovy = 0, ox = 0, oz = 0;
     var tournA = 0, tournB = 0, tLache = 9, tient = false, cote = 1, tCote = 9, tEnvie = 0, tAuto = 0, basse = false, film = '', tFilm = 0, tBu = 9, bx = 1e9, bz = 1e9, nBu = 0, BU = new Float32Array(6 * 64), tRug = 0, tBasc = 9, tVite = 0, dev = 0, lev = 0, devV = 0, levV = 0, tVoie = 9, nLibre = 0, rx = 0, ry = 0, rz = 0, coteR = 0, pat = 0, assis = 0, rugG = 0, rugD = 0, lat = 0, kBas = 1, bord = 1, tBordure = 9, tAutre = 0, tVise = 9;
@@ -742,15 +754,15 @@
         E1.set(borne(t + ch * 0.25, -1.35, 0.9), -A, -pen); Q1.setFromEuler(E1);
       }
 
-      /* ---- l’œil du pilote : la tête suit le corps, elle n’encaisse que la moitié des secousses et de la pente */
+      /* ---- l’œil du pilote : la tête suit le corps, mais n’encaisse que les deux cinquièmes du tangage ; le regard, lui, se lève aussi avec la pente qui vient : sans cela, dans une côte, on ne verrait que le porte-bagages */
       if (kp > 0) {
         if (!(m && repere(m, 'oeil', v, PT))) { PT.x = 0; PT.y = F.assise.y + 0.72; PT.z = F.assise.z - 0.16; }
         auMonde(v, PT.x, PT.y + K.oeil[0], PT.z + K.oeil[1], PT);
         if (oy > 1e8) { oy = PT.y; ovy = 0; }
         k = exp(-dt / 0.07); oy += ovy * dt; t = PT.y - oy; oy += (1 - k * k) * t; if (dt > 0) ovy += (1 - k) * (1 - k) * t / dt; oy = borne(oy, PT.y - 0.05, PT.y + 0.05);
         V2.set(PT.x, oy, PT.z); lat = glisse(lat, o.direction ? o.direction() : 0, dt, 0.25);
-        assis = glisse(assis, v.pilote && v.pilote.debout ? 0.2 : 0, dt, 0.3);      /* debout, il baisse les yeux vers ses roues */
-        E1.set(0.5 * v.tangage * RAD - (film === 'essai' ? K.oeil[2] + 0.22 : K.oeil[2]) - assis - tournB * 0.9, -(cap + 0.16 * lat + tournA), -0.5 * v.roulis * RAD); Q2.setFromEuler(E1);
+        assis = glisse(assis, 0.10 * lisse(0.25, 0.9, v.pilote ? nb(+v.pilote.debout, 0) : 0), dt, 0.3);      /* debout, il baisse un peu les yeux : assez pour garder ses mains, sans perdre la piste */
+        E1.set((0.4 * v.tangage + K.suit * pente) * RAD - K.oeil[2] - (film === 'essai' ? F.genre === 'buggy' ? 0.09 : 0.26 : 0) - assis - tournB * 0.9, -(cap + 0.16 * lat + tournA), -0.5 * v.roulis * RAD); Q2.setFromEuler(E1);
       }
       if (kp <= 0) { cam.position.copy(V1); cam.quaternion.copy(Q1); t = fov; } else if (kp >= 1) { cam.position.copy(V2); cam.quaternion.copy(Q2); t = K.oeil[3]; } else { k = kp * kp * (3 - 2 * kp); cam.position.lerpVectors(V1, V2, k); cam.quaternion.slerpQuaternions(Q1, Q2, k); t = fov + (K.oeil[3] - fov) * k; }
       if (m && m.vue && K.casque !== (kp > 0.55)) { K.casque = kp > 0.55; m.vue(K.casque ? 'pilote' : 'dehors'); }
@@ -1583,7 +1595,7 @@
     /* le modèle d’une machine ; s’il faut la retirer en cours de route, elle rend tout */
     function habit(w, q) { return monte(w.id, q).then(function (m) { w.m = m; rend(function () { w.m = null; m.detruire(); }); }); }
     function monte(id, q) {
-      ouvert(); q.THREE = THREE; q.renderer = e.renderer; q.paquets = o.paquets; q.habiller = D.habiller; q.qualite = e.qualite; q.sol = S; if (q.pilote === undefined) q.pilote = true;
+      ouvert(); q.THREE = THREE; q.renderer = e.renderer; q.paquets = o.paquets; q.habiller = D.habiller; q.qualite = e.qualite; q.sol = S; q.carte = D.monde.quad.uniformes; if (q.pilote === undefined) q.pilote = true;
       return Promise.resolve(sim.quadModeles.creer(id, q)).then(function (m) { if (!vivant) { m.detruire(); throw quitte(); } scene.add(m.groupe); if (m.mouiller && meteo && meteo.pluie) m.mouiller(min(1, meteo.pluie)); else if (m.salir && !q.fantome) m.salir(0, 0.05, piste()); if (m.groupe.parent === null) scene.add(m.groupe); return m; });
     }
     function piste() { var l = sim.quadSol.NATURES, n = l[S.sonde(moi.v.x, moi.v.z, {}).t]; return (n && n.poussiere > 0.5 ? n : l[3]).couleur; }      /* elle est venue par la piste : un voile de sa poussière au bas de caisse */
@@ -1600,7 +1612,7 @@
       var d = M && o.garde ? M.reprise : P.libre && o.reprise && o.reprise.mode ? o.reprise : depart(), i;
       etape(0.95, 0.955, 'Derniers réglages…');
       rend(poserStyles());
-      H = creerAffichage(e, { vehicule: idVeh, reglages: R }); rend(H.detruire);
+      H = creerAffichage(e, { vehicule: idVeh, reglages: R, ensemble: !!X }); rend(H.detruire);
       C = creerMains(e, { F: F, R: R, H: H, treuil: { appui: function () { return X && X.retenu() ? true : T.appui(); }, peut: function () { return T.peut(); }, pris: function () { return T.pris(); }, lacher: function () { T.lacher(); }, tenu: function () { return !!X && !!X.tire && !moi.v.treuil; }, delivrer: function () { X.lacher(moi.v); } }, redresser: redresser, vue: vueSuivante, actif: function () { return P.phase === 'route' && !P.fige && !P.halte; }, klaxon: X ? X.klaxonner : null }); rend(C.detruire); if (X) C.cmd.el.classList.add('ensemble');
       K = P.K = creerCameras({ sol: S, F: F, eau: function (x, z) { return D.effets && D.effets.surfaceEau ? D.effets.surfaceEau(x, z) : S.eau(x, z); }, direction: function () { return C.joueur.direction; } });
       K.choisir(R.vue);
@@ -1849,7 +1861,7 @@
     /* ---------- l’affichage lit la machine ; les boutons, dix fois par seconde ---------- */
     function montrer(dt) {
       var v = ici(), E = H.etat, t = v.transmission, i, r, k, c, x, y, z;
-      E.vitesse = v.vitesse; E.rapport = v.boite.rapport; E.mode = t.mode; E.ordre = C.joueur.mode; E.engage = t.engage; E.avant = t.avant; E.arriere = t.arriere; E.braquage = (v.roues[0].braquage + v.roues[1].braquage) / 2; E.roulis = v.roulis; E.tangage = v.tangage;
+      E.oeil = K.casque === true; E.vitesse = v.vitesse; E.rapport = v.boite.rapport; E.mode = t.mode; E.ordre = C.joueur.mode; E.engage = t.engage; E.avant = t.avant; E.arriere = t.arriere; E.braquage = (v.roues[0].braquage + v.roues[1].braquage) / 2; E.roulis = v.roulis; E.tangage = v.tangage;
       /* une roue n’est dite en l’air, ou en train de patiner, que si cela dure un peu : sinon tout clignote dans les cailloux */
       for (i = 0; i < 4; i++) { r = v.roues[i]; wAir[i] = r.contact ? 0 : wAir[i] + dt; wPat[i] = r.patine > 0.35 && r.contact ? min(0.3, wPat[i] + dt) : max(0, wPat[i] - dt * 0.8); k = wAir[i] > 0.12 ? 2 : wPat[i] > 0.09 ? 1 : 0; if (i === 0) E.w0 = k; else if (i === 1) E.w1 = k; else if (i === 2) E.w2 = k; else E.w3 = k; }
       /* où aller : la mission, sinon l’endroit choisi sur la carte, sinon le franchissement voisin */
@@ -1936,7 +1948,7 @@
     function enseigner(dt, j) {
       var v = moi.v;
       if (lecon === 1) { tLecon += dt; if (j.gaz > 0.05 && tLecon > 1 || tLecon > 7) { if (!H.dit() || tLecon > 12) { lecon = 0; vu('pedales'); H.toast('Plus le pouce monte sur la pédale, plus elle pousse', 'aide'); } } }
-      else if (!R.vus.roue && !H.dit() && v.auSol > 1 && max(wAir[0], wAir[1], wAir[2], wAir[3]) > 0.35 && v.auSol < 4) { vu('roue'); H.toast('Pointillé\u00a0: cette roue est en l’air', 'aide'); }
+      else if (!R.vus.roue && !K.casque && !H.dit() && v.auSol > 1 && max(wAir[0], wAir[1], wAir[2], wAir[3]) > 0.35 && v.auSol < 4) { vu('roue'); H.toast('Pointillé\u00a0: cette roue est en l’air', 'aide'); }
       else if (!R.vus.reculer && !(P.ordres && P.ordres.arriere)) { tLent = abs(v.vitesse) < 0.15 && j.freins > 0.4 && j.gaz < 0.05 && v.auSol > 2 ? tLent + dt : 0; if (tLent > 2.2) { vu('reculer'); tLent = 0; H.toast('Pour reculer\u00a0: relâchez le frein, puis tenez-le', 'aide'); } }
     }
 
@@ -2268,7 +2280,7 @@
   var STYLES_ENSEMBLE = [
     '.qj-amis { position: absolute; inset: 0; z-index: 6; pointer-events: none; font: 700 14px/1.15 var(--f-texte, sans-serif); color: #fff; } .qj-amis.cache, .en-pause .qj-amis { visibility: hidden; } .qj-noms { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; font: 700 14px/1.15 var(--f-texte, sans-serif); color: #fff; } .qj-noms.cache { visibility: hidden; }',
     '.qj-nom { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; padding: 2px 8px 3px 7px; border-radius: 10px; white-space: nowrap; background: rgba(9, 13, 18, .50); opacity: 0; } .qj-nom i, .qj-liste i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85); } .qj-nom span { font-weight: 600; color: #dbe6ef; } .qj-nom span:empty { display: none; } .qj-nom.sonne { background: rgba(233, 122, 47, .92); }',
-    '.qj-liste { position: absolute; left: calc(var(--sa-g) + 12px); top: calc(var(--sa-h) + var(--u) * 94px); display: grid; justify-items: start; gap: 3px; } .qj-liste > div { display: flex; align-items: center; gap: 6px; height: 21px; padding: 0 10px 0 7px; border-radius: 11px; white-space: nowrap; background: rgba(9, 13, 18, .54); } .qj-liste > div.non { display: none; } .qj-liste svg { width: 15px; height: 15px; overflow: visible; } .qj-liste u { min-width: 10px; text-align: center; text-decoration: none; color: #ffe2a6; font-variant-numeric: tabular-nums; } .qj-liste u:empty { display: none; } .qj-liste span { font-weight: 600; color: #dbe6ef; font-variant-numeric: tabular-nums; } .qj-liste .la { background: rgba(142, 70, 12, .80); } .qj-liste .pale { opacity: .55; } .qj-liste .sans svg { display: none; } .qj-liste .ligne { background: rgba(116, 22, 14, .82); } #sim-plein.petit .qj-liste.dense { gap: 1px; } #sim-plein.petit .qj-liste.dense > div { height: 18px; }',
+    '.qj-liste { position: absolute; left: calc(var(--sa-g) + 12px); top: var(--sous, calc(var(--sa-h) + var(--u) * 94px)); display: grid; justify-items: start; gap: 3px; } .qj-liste > div { display: flex; align-items: center; gap: 6px; height: 21px; padding: 0 10px 0 7px; border-radius: 11px; white-space: nowrap; background: rgba(9, 13, 18, .54); } .qj-liste > div.non { display: none; } .qj-liste svg { width: 15px; height: 15px; overflow: visible; } .qj-liste u { min-width: 10px; text-align: center; text-decoration: none; color: #ffe2a6; font-variant-numeric: tabular-nums; } .qj-liste u:empty { display: none; } .qj-liste span { font-weight: 600; color: #dbe6ef; font-variant-numeric: tabular-nums; } .qj-liste .la { background: rgba(142, 70, 12, .80); } .qj-liste .pale { opacity: .55; } .qj-liste .sans svg { display: none; } .qj-liste .ligne { background: rgba(116, 22, 14, .82); } #sim-plein.petit .qj-liste.dense, .dans-oeil .qj-liste.dense { gap: 1px; } #sim-plein.petit .qj-liste.dense > div, .dans-oeil .qj-liste.dense > div { height: 18px; }',
     '#sim-plein .qj-signe { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); display: grid; place-items: center; width: calc(var(--u) * 52px); height: calc(var(--u) * 52px); min-width: 48px; min-height: 48px; padding: 0; border: 1.5px solid rgba(255, 255, 255, .32); border-radius: 50%; color: #fff; background: rgba(9, 13, 18, .52); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; } #sim-plein .qj-signe svg { width: 25px; height: 25px; pointer-events: none; } #sim-plein .qj-signe.appui { transform: scale(.93); background: rgba(233, 122, 47, .85); } #sim-plein .qj-signe.non { display: none; } #sim-plein .qj-signe.gris { opacity: .42; }',
     '#sim-plein .qj-signe[data-s="klaxon"] { right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="signe"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); } #sim-plein .qj-signe[data-s="pause"], #sim-plein .qj-signe[data-s="autre"] { top: calc(var(--sa-h) + var(--u) * 10px); right: calc(var(--sa-d) + 14px); } #sim-plein .qj-signe[data-s="autre"] { right: calc(var(--sa-d) + 14px + var(--u) * 61px); }',
     '.qj-mots { position: absolute; top: calc(var(--sa-h) + var(--u) * 72px); right: calc(var(--sa-d) + 14px + var(--u) * 122px); display: flex; gap: 7px; opacity: 0; visibility: hidden; transition: opacity .14s; } .qj-mots.on { opacity: 1; visibility: visible; } #sim-plein .qj-mots button { min-height: max(48px, calc(var(--u) * 52px)); padding: 0 15px; border: 1.5px solid rgba(255, 255, 255, .38); border-radius: 26px; font: 700 16px/1.1 var(--f-texte, sans-serif); color: #fff; background: rgba(9, 13, 18, .82); white-space: nowrap; pointer-events: auto; touch-action: none; } #sim-plein .qj-mots button.sur { color: #1b1005; background: linear-gradient(180deg, #ffd79a, #ffb052); }',
@@ -2920,12 +2932,12 @@
     };
     /* les endroits déjà occupés de l’image : le message du moment, « Vue », « Pause », les signes et leurs mots, les pédales et leurs boutons, le cartouche, la liste */
     function pris(x, y, w) {
-      var M = e.marges, u = borne(e.h / 400, 0.88, 1.25), g = x - w / 2 - 3, d = x + w / 2 + 3, h = y - 23, B_ = P.H, r;
+      var M = e.marges, u = borne(e.h / 400, 0.88, 1.25), g = x - w / 2 - 3, d = x + w / 2 + 3, h = y - 23, B_ = P.H, r, s;
       if (h < M.h + 3) return true;
       if (B_ && B_.dit() && h < M.h + 14 * u + 38 && d > B_.mx && g < B_.mx + B_.mw) return true;
-      if (d > e.l - M.d - 14 - 113 * u && h < M.h + 125 * u) return true; if (tOuvert > 0 && d > e.l - M.d - 350 - 122 * u && h < M.h + 125 * u && y > M.h + 70 * u) return true;
-      r = !!P.R.gaucher; if (y > e.h - M.b - 226 * u && (r ? g < M.g + 218 * u : d > e.l - M.d - 218 * u)) return true;
-      return g < M.g + 274 && h < M.h + 66 * u || g < M.g + 190 && h < M.h + 94 * u + 24 * nLignes && y > M.h + 92 * u;
+      r = !!P.R.gaucher; s = B_ && B_.sous; if (d > e.l - M.d - (r && s ? 141 * u : 14 + 113 * u) && h < (r && s || M.h + 125 * u)) return true; if (tOuvert > 0 && d > e.l - M.d - 350 - 122 * u && h < M.h + 125 * u && y > M.h + 70 * u) return true;
+      if (y > e.h - M.b - 226 * u && (r ? g < M.g + 218 * u : d > e.l - M.d - 218 * u)) return true;
+      if (r) s = 0; return g < M.g + 274 && h < M.h + 66 * u || g < M.g + 190 && h < (s || M.h + 94 * u) + 24 * nLignes && y > M.h + (s ? 66 : 92) * u;
     }
     function nommer(a, op) {
       var c = a.c, x, y; op = rond(op * 20) / 20; if (c.o !== op) { c.o = op; a.el.style.opacity = op; } if (!op) return;
@@ -2948,7 +2960,7 @@
         if (a && !s && !z && q.etat === 'roule' && a.perdu < 3 && ecart(a)) double(a);
         rang(n++, a, z || !X.go || X.seul ? '' : String(i + 1), j ? 'Vous' : q.nom, t, E.tour && E.tour.id === q.id || X.vu && X.vu === a ? 'la' : '', false, j ? E.moi : q.id);
       }
-      if (n > 5 !== dense) LISTE.classList.toggle('dense', dense = n > 5);                             /* six lignes sur un petit iPhone : elles se serrent, au lieu de descendre sur le rond de direction */
+      i = n > (P.H && P.H.sous && !P.R.gaucher ? 4 : 5); if (i !== dense) LISTE.classList.toggle('dense', dense = i);                             /* six lignes sur un petit iPhone : elles se serrent, au lieu de descendre sur le rond de direction */
       for (nLignes = n; n < 7; n++) rang(n, null, '', '', '', 'non', false);
     }
     function rang(n, a, u, nom, t, cl, fl, id) {

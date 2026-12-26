@@ -590,13 +590,15 @@ Pierres : une ombre dès 18 cm à moins de 18 m, dès 35 cm au-delà ; pas de mo
 ### 6.5 Modèles : `data/quad/vehicules/<id>.bin` (GGP1) et `js/sim/quad-modeles.js` → `GG.sim.quadModeles`
 
 ```
-quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, couleur, tenue, tenuePassager, pilote:bool, passager:bool, loin:bool, fantome:bool|'#rrggbb', serrer:bool}) → Promise<m>
+quadModeles.creer(id, {THREE, renderer, paquets, habiller, qualite, sol, carte, couleur, tenue, tenuePassager, pilote:bool, passager:bool, loin:bool, fantome:bool|'#rrggbb', serrer:bool}) → Promise<m>
 m.groupe   m.maj(v, dt, camera)   m.phares(k)   m.freins(k|null)   m.salir(boue 0..1, poussiere 0..1, terre [r, v, b])   m.mouiller(pluie 0..1)   m.vue('pilote'|'dehors')
 m.pousser(k)   m.reperes {oeil, casque, treuil, phareG, phareD…}   m.monde(nom, sortie)   m.regard   m.compiler(camera, scene) → Promise   m.octets   m.stats()   m.detruire()
 ```
-`sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `m.vue('pilote')` : ni casque ni sac, et rien de lui n’est tranché par le plan proche. `terre` : le sol tel que la table le
-peint ; claire, elle est prise pour sèche et sa boue est plus sombre. La poussière prend d’abord au bas de caisse et dans les creux ; en roulant, elle tend vers 0,35, en plus de deux minutes de piste sèche. `quad-jeu.js`
-en pose un voile au départ (0,05, couleur de la piste ; rien sous la pluie ni pour un fantôme). Le détail est en tête du fichier.
+`sol` : S du § 4, pour que la gomme épouse la roche et que le pilote tombé se pose. `carte` : les uniformes du décor ; l’écran central du buggy y lit la vraie carte du lieu, l’avant en haut, et son
+rétroviseur le pays derrière lui, sans une image de plus (leur place est écrite dans le nuanceur : `tests/test_quad_jeu.js` vérifie que le modèle s’y tient). `m.vue('pilote')` : ni casque ni sac, et rien
+de lui n’est tranché par le plan proche. `terre` : le sol tel que la table le peint ; claire, elle est prise pour sèche et sa boue est plus sombre. La poussière prend d’abord au bas de caisse et dans les
+creux ; en roulant, elle tend vers 0,35, en plus de deux minutes de piste sèche. `quad-jeu.js` en pose un voile au départ (0,05, couleur de la piste ; rien sous la pluie ni pour un fantôme). Le détail est
+en tête du fichier.
 Une machine absente de la table (`vehicules/<id>.bin`) prend la carrosserie du Sanglier, et sa propre conduite : le chargeur (`carrosseries`) et `creer` font le même choix, le jeu reste jouable en entier.
 
 Un véhicule est **un seul maillage à os rigides** (chaque sommet suit une pièce) et un petit maillage transparent : 2 ou 3 appels de dessin. Compté, pilote et ombre du monde compris : 5 appels et
@@ -637,8 +639,9 @@ Un os posé est (q, t) : sommet = Σ poids · (q · (x − tete) + t). Tout se d
 La règle à recopier : `poser()` (cinématique inverse) et `posture(avant, cote, debout, appui)` (de `v.pilote` au bassin, au buste et aux `coudes` : 0 ils tombent le long du
 corps, assis ; 1 ils sortent, debout) dans `outils/quad/pilote.py` ; debout, le jeu couche le buste et plie les genoux davantage. En marche arrière, le pilote regarde par-dessus son épaule. Le pouce droit est posé derrière la gâchette des gaz ; le bras qui salue est donc le gauche, au poing fermé.
 Boue : gomme et jantes s’en couvrent aux premiers tours, et la perdent en roulant au sec ou au gué ; prise dans la vase, la machine les a déjà chargées. Feux allumés dès le crépuscule ; de face, un phare éblouit.
-`meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 5 cm en
-arrière de `oeil`, 32° vers le bas, champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col.
+`meta.gris` : gris moyen des zones de livrée du pilote, en linéaire, à mettre à la place de 0,61. Vue du pilote sur un quad, buste redressé de 20° : caméra 2 cm au-dessus et 10 cm en
+arrière de `oeil`, 30° vers le bas (20° dans le buggy), champ 80°, plan proche 0,10 m ; on voit gants, avant-bras, guidon et écran, jamais les épaules ni le col. Le regard suit les deux cinquièmes
+du tangage et le quart de la pente qui vient (un tiers dans le buggy), et debout il ne baisse que de 6° : en roulant, l’horizon reste en haut de l’image, et dans une côte on en voit le bout.
 Gants : sections `…G`, la main droite seule, dont la gauche est le reflet, en deux finesses (`meta.gants.triangles`) : 3 100 par main dans les yeux du pilote et de tout près, 520 en poursuite. `osG` : place
 sur la chaîne avant-bras → main → index, en soixante-troisièmes ; `livG` : 255 teinté, 1 l’ourlet de la manche, taillé à part pour le bras gauche (`posO`, `norO`) ; `posP`, `norP` : le pouce droit, derrière
 la palette des gaz. Sept os de plus : trois phalanges par index (20 à 25) et ce pouce (26). Sur un quad, l’index serre le levier de frein et le pouce pousse la palette, que le jeu détache du guidon au
@@ -654,7 +657,9 @@ dos, et reprend plus loin avant de cacher le compteur ou d’entrer dans la cuis
   (le pilote descend ; il remonte tout seul), vue, pause. Le blocage arrière du buggy vient avec `BLOC`.
 - Posture : automatique ; en réaliste, l’avant-arrière du téléphone peut la commander (réglage).
 - Affichage, verre sombre, coins et bords seulement : vitesse, rapport, mode ; **inclinomètre** (roulis, tangage, seuil qui rougit) ; **quatre roues** qui
-  s’éclairent quand elles patinent ou décollent, avec les blocages dessinés ; flèche et distance du prochain passage ; un seul message à la fois, en haut.
+  s’éclairent quand elles patinent ou décollent, avec les blocages dessinés ; flèche et distance du prochain passage ; un seul message à la fois, en haut. Dans l’œil du pilote, la machine montre
+  elle-même vitesse, rapport et modes : seul reste l’inclinomètre (ou la tension du câble), au-dessus du pouce de direction (sous la carte de l’objectif ; à droite, sous « Vue », pour un gaucher),
+  et le bas de l’image est aux mains.
 - Vues : poursuite (au pas, en courte, elle descend d’elle-même près des roues), franchissement (basse, trois quarts arrière), pilote ; vue de dessus : la carte (§ 7.2), depuis la pause.
 
 ### 7.1 Le son : `js/sim/quad-sons.js` → `GG.sim.quadSons` (tout est calculé, aucun fichier audio)

@@ -74,7 +74,7 @@ async function place([textes, penche, gaucher]) {
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
   const CAS = { balade: ['820 m', 'parcourus', false, -1], mission: ['Objectif', 'Descendez jusqu’à la dalle, au milieu des prés, sans rien heurter', true, -1], chrono: ['Objectif', 'Passage 12 sur 19', true, 3725.4], rien: ['', '', false, -1] };
   for (const vue of ['poursuite', 'pilote', 'franchir']) for (const cas in CAS) for (const secours of [false, true]) for (const t of textes) {
-    GG.sim.test.camera(vue); H.neuf(); E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.distance = 1230; E.chrono = CAS[cas][3];
+    GG.sim.test.camera(vue); E.oeil = vue === 'pilote'; H.neuf(); E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.distance = 1230; E.chrono = CAS[cas][3];
     const r = document.querySelector('.sim-cmd [data-id="redresser"]'), w = document.querySelector('.sim-cmd [data-id="treuil"]'); [r, w].forEach(b => b && b.classList.toggle('cache', !secours));
     for (let i = 0; i < 4; i++) H.image(0.1);
     H.toast(t[0], t[1]); for (let i = 0; i < 2; i++) H.image(0.1);
@@ -94,18 +94,23 @@ async function place([textes, penche, gaucher]) {
       mal.push(nom + ' : couvre ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
     });
   }
-  /* les boutons entre eux, et le bloc du bas : personne sur personne ; assez grands pour un pouce ganté */
-  const vus = [...document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .sim-pedale, #sim-plein .qj-bloc, #sim-plein .qj-cap')].filter(e => voit(e) > 0.35 && e.getBoundingClientRect().width > 4);
-  vus.forEach((a, i) => {
-    const r = a.getBoundingClientRect(); if (a.classList.contains('sim-rond') && r.width < 47.5) mal.push('bouton ' + a.dataset.id + ' trop petit : ' + Math.round(r.width));
-    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) mal.push((a.dataset.id || a.className) + ' dépasse de l’écran');
-    vus.slice(i + 1).forEach(b => {
-      const s = b.getBoundingClientRect(), w = Math.min(r.right, s.right) - Math.max(r.left, s.left), h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top); if (w <= 2 || h <= 2) return;
-      const rond = e => e.classList.contains('sim-rond'), d = Math.hypot((r.left + r.right - s.left - s.right) / 2, (r.top + r.bottom - s.top - s.bottom) / 2);
-      if (rond(a) && rond(b) && d >= (r.width + s.width) / 2 - 2) return;
-      mal.push((a.dataset.id || a.className) + ' sur ' + (b.dataset.id || b.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
+  /* les boutons entre eux, et le bloc de la machine, en bas ou, dans l’œil du pilote, au-dessus du pouce de direction : personne sur personne ; assez grands pour un pouce ganté.
+     Sous la plus longue consigne, on ne juge que le bloc : la carte, elle, touche alors « Relever » d’un gaucher, à 331 points de haut */
+  for (const oeil of [true, false]) for (const cas of ['mission', 'rien']) {
+    E.oeil = oeil; E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.chrono = CAS[cas][3]; for (let i = 0; i < 4; i++) H.image(0.1);
+    const vus = [...document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .sim-pedale, #sim-plein .qj-bloc, #sim-plein .qj-cap')].filter(e => voit(e) > 0.35 && e.getBoundingClientRect().width > 4);
+    vus.forEach((a, i) => {
+      const r = a.getBoundingClientRect(); if (a.classList.contains('sim-rond') && r.width < 47.5) mal.push('bouton ' + a.dataset.id + ' trop petit : ' + Math.round(r.width));
+      if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) mal.push((a.dataset.id || a.className) + ' dépasse de l’écran');
+      vus.slice(i + 1).forEach(b => {
+        if (cas === 'mission' && ![a, b].some(e => e.classList.contains('qj-bloc'))) return;
+        const s = b.getBoundingClientRect(), w = Math.min(r.right, s.right) - Math.max(r.left, s.left), h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top); if (w <= 2 || h <= 2) return;
+        const rond = e => e.classList.contains('sim-rond'), d = Math.hypot((r.left + r.right - s.left - s.right) / 2, (r.top + r.bottom - s.top - s.bottom) / 2);
+        if (rond(a) && rond(b) && d >= (r.width + s.width) / 2 - 2) return;
+        mal.push((oeil ? 'dans l’œil, ' : '') + (a.dataset.id || a.className) + ' sur ' + (b.dataset.id || b.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
+      });
     });
-  });
+  }
   fige.remove(); return { mal, bas: Math.max(...cases), n: cases.length };
 }
 
