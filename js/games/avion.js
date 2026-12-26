@@ -110,7 +110,7 @@
     { id: 'bercail', n: 2, nom: 'Retour au bercail', chapitre: 'ecole', avion: 'cigale', lieu: 'Baie de La Napoule', duree: 3, niveau: 2,
       heure: 11, meteo: { nom: 'Beau temps', nuages: 0.25, base: 1500, visibilite: 30000, vent: vent(340, 2.5, 0), pluie: 0, houle: 0.15 },
       depart: { x: -14600, y: 330, z: 17900, cap: 275, vitesse: 48, pente: 0, gaz: 0.5, train: true, volets: 0 }, carte: { x: -21300, z: 11300 },
-      brief: 'Se poser, c’est tout un art\u00a0: un cap, une pente, une vitesse. Descendez d’anneau en anneau vers la piste 35, par la mer, et arrondissez au dernier moment.',
+      brief: 'Se poser, c’est tout un art\u00a0: un cap, une pente, une vitesse. Descendez d’anneau en anneau vers la piste 35, par la mer, et relevez doucement le nez pour toucher.',
       etapes: [
         { type: 'anneaux', txt: 'Descendez d’anneau en anneau', radio: 'Cannes tour, piste 35 en service, vent du nord léger. Vous êtes numéro un.',
           liste: A([[-16000, 300, 17800, 280, 55], [-17300, 262, 17450, 291, 50], [-18826, 170, 16624, 332, 45], [-18995, 110, 15689, 350, 42], [-19137, 66, 14902, 350, 38]]) },
@@ -521,10 +521,10 @@
     regles:
       '<h4>Voler en une minute</h4><p>Le téléphone est votre <strong>manche</strong>\u00a0: penchez-le comme un volant pour virer, ramenez-le vers vous pour monter, ' +
       'repoussez-le pour descendre. Pouce droit\u00a0: la <strong>manette des gaz</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi. ' +
-      'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat.</p>' +
+      'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat. En réaliste, il a du poids\u00a0: penchez, laissez venir le nez, puis revenez au neutre. Il reste où vous l’avez mis.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un manche naît sous votre pouce gauche, tirez vers le bas pour monter.</p>' +
       '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et levez doucement le nez quand on vous l’annonce.</p>' +
-      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Juste avant le sol, relevez le nez d’un rien\u00a0: c’est l’arrondi. ' +
+      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Avant de toucher, relevez doucement le nez, vers vingt mètres en avion de ligne, vers cinq pour les petits\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
       '<h4>Le pilote automatique</h4><p>La touche grise aux trois curseurs, près de la manette des gaz, ouvre le tableau. Onglet «\u00a0Pilote\u00a0», touchez <strong>PILOTE</strong>\u00a0: il tient l’avion. ' +
       'Tournez ensuite les molettes\u00a0: <strong>ALTITUDE</strong> dit où s’arrêter, <strong>MONTÉE</strong> à quelle allure y aller (en négatif, il descend), et les moteurs tiennent la <strong>VITESSE</strong>. ' +
@@ -974,7 +974,7 @@
   function aide(libre) {
     var r = V.prog.reglages.assistance === 'realiste', q = V.prog.libre.casse;
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
-      '<p>' + (r ? 'Commandes directes, palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
+      '<p>' + (r ? 'Le nez reste où vous le laissez. Palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
       (libre && r ? bascule('casse', 'Rupture en\u00a0vol', q ? 'Trop de g ou trop de vitesse, et l’avion casse.' : 'Coupée\u00a0: ni les g ni la vitesse ne cassent l’avion.', q, 'libre') : '');
   }
   function decollage(txt, action) {

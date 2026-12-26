@@ -131,7 +131,8 @@ function approche(mode, conduite, o) {
       else {
         const gC = borne(-Math.atan2(a.y - hR, Math.max(30, a.z + 300)) * DEG, -7, 1);
         if (mode === 'assiste') { const g = gC + (gC - gam) * 0.8, x = Math.min(1, Math.abs(g) / (g > 0 ? P.assiste.monte : P.assiste.descend)), u = (-0.6 + Math.sqrt(0.36 + 1.6 * x)) / 0.8; c.tangage = borne(g > 0 ? u : -u, -1, 1); }
-        else { const qC = borne((vs * Math.tan(gC / DEG) - a.vz) / vs * DEG * 0.75, -4, 4); it = borne(it + (qC - q) * 0.06 * dt, -0.5, 0.6); c.tangage = borne(it + (qC - q) * 0.15, -1, 1); }
+        else { const vzC = Math.max(vs * Math.tan(gC / DEG), a.hauteur < 26 ? -0.7 - 0.12 * a.hauteur : -99), qC = borne((vzC - a.vz) / vs * DEG * 0.75, -4, 4);          /* à vingt-six mètres elle arrondit : personne ne le fait à sa place */
+          it = borne(it + (qC - q) * 0.06 * dt, -0.5, 0.6); c.tangage = borne(it + (qC - q) * 0.15, -1, 1); }
         c.roulis = borne(-a.roulis * 0.06 + a.w.z * 0.35, -1, 1);
       }
     }

@@ -101,13 +101,16 @@
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   /* La réponse du manche : morte au centre, douce au début, franche au bout.
-     d : déplacement −1..1 ; zone : part morte. */
-  function courbe(d, zone) {
+     d : déplacement −1..1 ; zone : part morte ; droite : part droite de la réponse, plus elle est grande, moins le centre est doux. */
+  function courbe(d, zone, droite) {
     var s = d < 0 ? -1 : 1, a = Math.abs(d);
     if (a <= zone) return 0;
     a = Math.min(1, (a - zone) / (1 - zone));
-    return s * (0.42 * a + 0.58 * a * a * a);
+    droite = droite || 0.42;
+    return s * (droite * a + (1 - droite) * a * a * a);
   }
+  /* La part droite du doigt, pour le tangage « réaliste » : la loi de vol est déjà douce au centre (loiRealiste, avion-vol.js), un peu moins pour ces deux avions si vifs. */
+  var DROIT = { cigale: 0.65, mistral: 0.6 };
 
   /* Orientation du téléphone → inclinaison de l'image, en degrés.
      angle : celui de l'écran, plus 90 si l'image est tournée en CSS.
@@ -199,7 +202,7 @@
         poseManche(M.x0, M.y0);
       }
       M.dx = courbe(borne(dx / r, -1, 1), 0.07);
-      M.dy = courbe(borne(dy / r, -1, 1), 0.07);
+      M.dy = courbe(borne(dy / r, -1, 1), 0.07, type === 'avion' && R.realiste ? DROIT[R.avion] || 0.8 : 0);
       var v = d > M.rayon ? M.rayon / d : 1;
       rond.style.transform = 'translate(' + (dx * v).toFixed(1) + 'px,' + (type === 'voiture' ? '0' : (dy * v).toFixed(1)) + 'px)';
     }

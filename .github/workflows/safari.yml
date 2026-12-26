@@ -3,7 +3,8 @@ name: Essais dans Safari
 # Les jeux 3D dans le vrai Safari : celui du Mac, et celui d'un iPhone simulé (machines macOS de GitHub, gratuites pour un dépôt public).
 #   - à la main (« Run workflow »), avec ou sans liste d'essais ;
 #   - en poussant sur une branche claude/… un message de commit qui contient [safari] (tous) ou [safari: sonde corniche] (ceux-là) ;
-#   - [safari@macos-15: corniche] : sur cette machine-là plutôt que macos-26 (une étape qui attend plus d'un quart d'heure est abandonnée par GitHub).
+#   - [safari@macos-15: corniche] : sur cette machine-là plutôt que macos-26 (une étape qui attend plus d'un quart d'heure est abandonnée par GitHub) ;
+#   - [safari: avion_europe mac 1] : sur le Mac seulement (ou « iphone »), un seul tour ; et avec « enligne », la même chose sur le site en ligne, pour comparer.
 # Un essai = tests/safari/<nom>.js, joué une fois sur le Mac et une fois sur l'iPhone. Captures et sortie : dans les fichiers joints à l'essai.
 on:
   workflow_dispatch:
@@ -30,6 +31,9 @@ jobs:
     outputs:
       essais: ${{ steps.liste.outputs.essais }}
       machine: ${{ steps.liste.outputs.machine }}
+      sur: ${{ steps.liste.outputs.sur }}
+      sites: ${{ steps.liste.outputs.sites }}
+      tours: ${{ steps.liste.outputs.tours }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,22 +47,27 @@ jobs:
           node - <<'JS' >> "$GITHUB_OUTPUT"
           const la = require('fs').readdirSync('tests/safari').map(f => (/^(\w+)\.js$/.exec(f) || [])[1]).filter(n => n && !['pilote', 'serveur'].includes(n));
           const mots = (process.env.DEMANDE || (/\[safari(?:@[\w-]+)? *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
-          console.log('essais=' + JSON.stringify(mots.length ? la.filter(n => mots.includes(n)) : la));
+          const choix = (tous, defaut) => { const l = tous.filter(n => mots.includes(n)); return l.length ? l : defaut; };
+          console.log('essais=' + JSON.stringify(choix(la, mots.some(n => !['mac', 'iphone', 'enligne'].includes(n) && !/^\d$/.test(n)) ? [] : la)));
+          console.log('sur=' + JSON.stringify(choix(['mac', 'iphone'], ['mac', 'iphone'])));
+          console.log('tours=' + (mots.find(n => /^\d$/.test(n)) || ''));
+          console.log('sites=' + JSON.stringify(mots.includes('enligne') ? ['ici', 'enligne'] : ['ici']));
           console.log('machine=' + ((/\[safari@(macos-\w+)/.exec(process.env.MESSAGE || '') || [])[1] || process.env.MACHINE || 'macos-26'));
           JS
 
   essai:
-    name: ${{ matrix.essai }} (${{ matrix.sur }})
+    name: ${{ matrix.essai }} (${{ matrix.sur }}${{ matrix.site == 'enligne' && ', en ligne' || '' }})
     needs: liste
     if: needs.liste.outputs.essais != '[]'
     runs-on: ${{ needs.liste.outputs.machine }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         essai: ${{ fromJSON(needs.liste.outputs.essais) }}
-        sur: [mac, iphone]
+        sur: ${{ fromJSON(needs.liste.outputs.sur) }}
+        site: ${{ fromJSON(needs.liste.outputs.sites) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +93,8 @@ jobs:
       - name: L’essai
         env:
           GG_CAPTURES: ${{ github.workspace }}/captures
+          GG_TOURS: ${{ needs.liste.outputs.tours }}
+          GG_URL: ${{ matrix.site == 'enligne' && 'https://lgelectricite.github.io/Appli-scrabble/index.html' || '' }}
         run: |
           mkdir -p captures
           set -o pipefail
@@ -91,6 +102,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: safari-${{ matrix.essai }}-${{ matrix.sur }}
+          name: safari-${{ matrix.essai }}-${{ matrix.sur }}${{ matrix.site == 'enligne' && '-enligne' || '' }}
           path: captures
           retention-days: 5

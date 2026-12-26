@@ -1813,7 +1813,7 @@
       for (l = gar.vue.autos, i = 0; i < l.length; i++) if (l[i].actif && !l[i].vide && l[i].role !== 'fantome') { dx = l[i].x - D.x; dz = l[i].z - D.z; t = dx * dx + dz * dz; if (t < m) { m = t; b = l[i]; } }
       b = voisin.maj(m < 4900 ? b : null, dt);
       if (b) { dx = b.x - D.x; dz = b.z - D.z; AUTRE.part = voisin.part; AUTRE.distance = sqrt(dx * dx + dz * dz); AUTRE.vitesse = abs(b.v); AUTRE.tours = 850 + 95 * AUTRE.vitesse; AUTRE.charge = AUTRE.vitesse > 1 ? 0.55 : 0.2; AUTRE.pan = borne((dx * -CAM.dz + dz * CAM.dx) / (AUTRE.distance + 3), -0.9, 0.9); AUTO.autre = AUTRE; } else AUTO.autre = null;
-      ES.tours = v.regime; ES.charge = borne(nb(v.gaz, 0), 0, 1); ES.vitesse = abs(v.vitesse); ES.vitesseSol = abs(v.vitesse); ES.interieur = K.dedans ? 1 : 0; ES.distance = K.dedans || K.nom === 'capot' ? 0 : 2; ES.sol = v.enLair ? 0 : 1; ES.glisse = etat.crisse; ES.freins = v.freins; ES.pluie = pluieV; ES.rapport = v.rapport; ES.marche = v.moteur === false || etat.depart && K.intro > 0.86 ? 0 : 1; ES.surface = 'piste';
+      ES.tours = v.regime; ES.charge = borne(nb(v.gaz, 0), 0, 1); ES.vitesse = abs(v.vitesse); ES.vitesseSol = abs(v.vitesse); ES.interieur = K.dedans ? 1 : 0; ES.distance = K.dedans || K.nom === 'capot' ? 0 : 2; ES.sol = v.enLair ? 0 : 1; ES.glisse = etat.crisse; ES.freins = v.freins; ES.pluie = pluieV; ES.rapport = v.rapport; ES.surface = 'piste';
       if (AUTO.autre) AUTRE.doppler = MOD.doppler(b, v.v.x, v.v.z, dx, dz, AUTRE.distance);
       /* le contact : coupé quand elle cale, en panne sèche, ou garée devant le bilan ; elle repart d’un court coup de démarreur */
       t = v.moteur === false || etat.bilan && etat.tFin > 2.3 && ES.vitesse < 0.3; ES.marche = t ? 0 : 1;

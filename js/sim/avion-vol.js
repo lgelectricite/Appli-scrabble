@@ -11,7 +11,9 @@
  *                     figure : null | 'dos' | 'vol-tranche' | 'renversement' (assisté : la figure que l’élève prépare, que l’aide finit de tenir),
  *                     figures : false = manche à fond, l’avion s’incline mais ne part jamais en tonneau ni en boucle (assisté),
  *                     presse : vrai = le relief arrive, tirer franchement lève le nez deux fois plus vite (assisté),
- *                     pieds : false = au roulage en « réaliste », personne ne tient l’axe de l’avion de ligne (voir tenirLigne)}
+ *                     pieds : false = au roulage en « réaliste », personne ne tient l’axe de l’avion de ligne (voir tenirLigne),
+ *                     direct : vrai = tangage est le braquage calculé par le pilote automatique ; sinon, c’est la main du joueur, qui demande
+ *                     des g en l’air et une vitesse de rotation au sol (voir loiRealiste)}
  *        milieu    : {sol(x, z), vent(x, y, z, t, sortie), pistes (facultatif : aide d’axe)}
  *                    sol → {y, nx, ny, nz, type, piste, surface} ; type : 'piste' | 'voie' (taxiway, parking) | 'herbe' | 'terre' | 'ville' |
  *                    'foret' | 'mer' = de l’eau, y en est le niveau (0 pour la mer, l’altitude d’un lac) ;
@@ -79,9 +81,17 @@
    *               qu’elle supporte (1 ; roulette de nez 0,85). La roulette de queue, au bout d’une longue lame souple, n’a derrière
    *               elle que I/z² ≈ 60 kg : quand le train principal se pose et que la queue retombe, elle encaisse sans céder.
    *   reel        commandes réelles : centre = finesse au milieu de la course (petit = doux), course = vitesse de la main (courses par
-   *               seconde), effort = facteur de charge que donne environ une traction franche ; au-delà, il faut tirer à fond
+   *               seconde), effort = facteur de charge que donne environ une traction franche ; au-delà, il faut tirer à fond. C’est le
+   *               roulis, et le tangage du pilote automatique
+   *               main : le tangage quand c’est le joueur qui tient le manche (voir loiRealiste).
+   *               haut, bas = g en plus ou en moins à fond de course ; vite = vitesse où il les a (en dessous, la même main demande la même
+   *               vitesse du nez) ; centre = finesse au milieu ; course = vitesse de la main ; lent = retard de l’avion sur elle, en secondes ;
+   *               sol = rotation au décollage à fond de course (°/s). Avions de ligne, à commandes électriques : kQ = vivacité du nez,
+   *               elan = combien il va plus vite au départ, le temps de prendre l’incidence, kAlpha = fermeté de la butée d’incidence
    *   assiste     tauxRoulis (°/s) et elanRoulis (°/s²) : la vitesse à laquelle l’avion s’incline, et la douceur de son départ ;
    *               vif, vifBas : g en plus ou en moins pour cabrer et piquer ; vifSol : le même près du sol, où l’arrondi reste franc
+   *               main (petits avions) : les mêmes quand c’est le joueur qui tient le manche, réduits sous la vitesse « lent »
+   *               figure (voltige) : boucle = g visés, manche au bout ; engage = g de plus par seconde ; facteur, facteurMin = g permis
    *   forme       points durs de la cellule : nez, queue, saumons (demi-envergure), ventre
    */
   var AVIONS = {
@@ -114,10 +124,10 @@
       braquage: 26, freinage: 0.42, trainRentrant: false,
       crans: [0, 1 / 3, 2 / 3, 1], degresVolets: 30, tempsVolets: 6, tempsTrain: 0,
       charge: { max: 3.8, min: -1.5 }, touche: 3.6,
-      reel: { centre: 0.36, course: 3, effort: 2.5 },
+      reel: { centre: 0.36, course: 3, effort: 2.5, main: { haut: 1.8, bas: 1.3, vite: kt(112), centre: 0.30, course: 1.6, lent: 0.10, sol: 11 } },
       assiste: {
         inclinaison: 55, monte: 16, descend: 14, facteur: 2.4, facteurMin: 0.1, touche: 0.65, arrondi: 2.8, reserve: 1.33, plonge: 1.5,
-        kGamma: 1.0, kAlpha: 3.2, kQ: 9, kPhi: 1.9, kP: 6.5, tauxRoulis: 16, elanRoulis: 30, kBeta: 2.0, kR: 5, derape: 9, montee: 5.5, rotation: 9, vif: 0.30, vifBas: 0.26, vifSol: 0.55
+        kGamma: 1.0, kAlpha: 3.2, kQ: 9, kPhi: 1.9, kP: 6.5, tauxRoulis: 16, elanRoulis: 30, kBeta: 2.0, kR: 5, derape: 9, montee: 5.5, rotation: 9, vif: 0.30, vifBas: 0.26, vifSol: 0.55, main: { vif: 0.30, vifBas: 0.26, vifManche: 0, lent: kt(115) }
       }
     },
 
@@ -149,11 +159,11 @@
       braquage: 22, freinage: 0.30, trainRentrant: false,
       crans: [0], degresVolets: 0, tempsVolets: 1, tempsTrain: 0,
       charge: { max: 8, min: -8 }, touche: 3.8,
-      reel: { centre: 0.35, course: 5, effort: 5.5 },
+      reel: { centre: 0.35, course: 5, effort: 5.5, main: { haut: 5.4, bas: 4.2, vite: kt(178), centre: 0.23, course: 2.4, lent: 0.07, sol: 12 } },
       assiste: {
         inclinaison: 65, monte: 38, descend: 38, facteur: 4.5, facteurMin: -1.5, touche: 0.6, arrondi: 1.9, reserve: 1.33, plonge: 1.5,
-        kGamma: 1.7, kAlpha: 5, kQ: 14, kPhi: 3.2, kP: 12, tauxRoulis: 60, elanRoulis: 150, kBeta: 2.6, kR: 7, derape: 9, montee: 8, rotation: 12, vif: 0.60, vifBas: 0.40, vifManche: 1.2, vifSol: 2.0,
-        figure: { roulis: 200, elan: 700, facteur: 6, facteurMin: -4 }
+        kGamma: 1.7, kAlpha: 5, kQ: 14, kPhi: 3.2, kP: 12, tauxRoulis: 60, elanRoulis: 150, kBeta: 2.6, kR: 7, derape: 9, montee: 8, rotation: 12, vif: 0.60, vifBas: 0.40, vifManche: 1.2, vifSol: 2.0, main: { vif: 0.60, vifBas: 0.50, vifManche: 0.7, lent: kt(245) },
+        figure: { roulis: 200, elan: 700, facteur: 6, facteurMin: -4, boucle: 5, engage: 4 }
       }
     },
 
@@ -192,7 +202,7 @@
       braquage: 40, freinage: 0.36, trainRentrant: true,
       crans: [0, 0.4, 0.7, 1], degresVolets: 25, tempsVolets: 8, tempsTrain: 7,
       charge: { max: 3.25, min: -1 }, touche: 3.6,
-      reel: { centre: 0.46, course: 3, effort: 2.2 },
+      reel: { centre: 0.46, course: 3, effort: 2.2, main: { haut: 1.4, bas: 1.0, vite: kt(170), centre: 0.30, course: 1.3, lent: 0.14, sol: 8 } },
       assiste: {
         inclinaison: 45, monte: 12, descend: 12, facteur: 2.0, facteurMin: 0.2, touche: 0.7, arrondi: 3.8, reserve: 1.36, plonge: 1.5,
         kGamma: 0.75, kAlpha: 2.0, kQ: 5, kPhi: 1.1, kP: 3.6, tauxRoulis: 12, elanRoulis: 15, kBeta: 0.9, kR: 2.6, derape: 8, montee: 4.5, rotation: 8, vif: 0.25, vifBas: 0.22, vifSol: 0.40
@@ -227,7 +237,7 @@
       braquage: 60, freinage: 0.38, trainRentrant: true,
       crans: [0, 0.25, 0.5, 0.75, 1], degresVolets: 40, tempsVolets: 14, tempsTrain: 9,
       charge: { max: 2.5, min: -1 }, touche: 4.2, amortiLacet: 1.1, spoilersAuto: true,
-      reel: { centre: 0.55, course: 4, effort: 2.1 },
+      reel: { centre: 0.55, course: 4, effort: 2.1, main: { haut: 1.5, bas: 1.1, vite: kt(335), centre: 0.31, course: 1.05, lent: 0.17, sol: 6.2, elan: 1.2, kAlpha: 2.0, kQ: 3.8 } },
       assiste: {
         inclinaison: 38, monte: 14, descend: 9, facteur: 1.7, facteurMin: 0.3, touche: 0.75, arrondi: 4.2, reserve: 1.20, plonge: 1.0, automanette: 130,
         kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 7.5, elanRoulis: 7.5, kBeta: 0.7, kR: 2.0, derape: 6, montee: 7, rotation: 9, vif: 0.18, vifBas: 0.16, vifSol: 0.26
@@ -264,7 +274,7 @@
       braquage: 60, freinage: 0.36, trainRentrant: true,
       crans: [0, 0.25, 0.5, 0.75, 1], degresVolets: 40, tempsVolets: 20, tempsTrain: 13,
       charge: { max: 2.5, min: -1 }, touche: 4.2, amortiLacet: 1.1, spoilersAuto: true,
-      reel: { centre: 0.6, course: 4, effort: 2.0 },
+      reel: { centre: 0.6, course: 4, effort: 2.0, main: { haut: 1.45, bas: 1.1, vite: kt(385), centre: 0.29, course: 0.85, lent: 0.22, sol: 5.2, elan: 0.95, kAlpha: 1.6, kQ: 3.25 } },
       assiste: {
         inclinaison: 38, monte: 12, descend: 9, facteur: 1.6, facteurMin: 0.4, touche: 0.75, arrondi: 6.5, reserve: 1.20, plonge: 1.0, automanette: 200,
         kGamma: 0.62, kAlpha: 1.45, kQ: 3.6, kPhi: 0.95, kP: 2.9, tauxRoulis: 6, elanRoulis: 5.5, kBeta: 0.6, kR: 1.7, derape: 6, montee: 7, rotation: 8, vif: 0.16, vifBas: 0.15, vifSol: 0.24
@@ -315,7 +325,7 @@
     K.alCr = (clc - po.cl0) / po.pente;
     K.cm0 = -P.tangage.stabilite * sin(K.alCr);
     /* incidence de décrochage, réglée pour tomber sur vs1 (lisse) et vs0 (pleins volets) */
-    K.clMax = []; K.haut = []; K.alMax = []; K.alProt = []; K.alAlarme = []; K.trimMax = [];
+    K.clMax = []; K.haut = []; K.alMax = []; K.alProt = []; K.alAlarme = []; K.alLibre = []; K.trimMax = [];
     var c1 = 2 * poids / (RHO0 * K.S * vi.vs1 * vi.vs1), c0 = 2 * poids / (RHO0 * K.S * vi.vs0 * vi.vs0);
     for (i = 0; i < 5; i++) {
       var vol = i / 4, but = c1 + (c0 - c1) * gainVolets(vol), lo = 4 * RAD, hi = 34 * RAD, best = 0;
@@ -332,6 +342,8 @@
         (k ? K.alAlarme : K.alProt).push(a);
       });
       K.trimMax.push(PO.de * 0.92);                             /* le compensateur ne va pas chercher le décrochage */
+      while (polaire(P, a, vol, 0.5 * (lo + hi)).cz > but / 1.4) a -= 0.05 * RAD;
+      K.alLibre.push(a);                                        /* celle de 1,18 Vs : un avion de ligne à commandes électriques n’y reste pas, manche lâché */
     }
     /* calages d’usine : couple et souffle de l’hélice compensés en croisière */
     K.lTab = K.nTab = 0;
@@ -356,6 +368,7 @@
     var pente = (yAr - yAv) / (zr - za);
     K.tgRepos = Math.atan(pente);
     K.hRepos = -(yAr - zr * pente) * cos(K.tgRepos);
+    K.tgQueue = P.patin ? atan2(P.patin.y - yAr, P.patin.z - zr) : 1;          /* assiette où la queue touche la piste */
     K.vRoue2 = 3.6 * K.empattement / (P.braquage * RAD);         /* la roulette perd du débattement avec la vitesse : jamais plus de 0,37 g en virage */
     K.classique = P.roues[P.roues.length - 1].dirige < 0;       /* roulette de queue */
     K.nRoues = P.roues.length;
@@ -1077,16 +1090,18 @@
     if (gT > gHaut) { gT = max(gHaut, -22 * RAD); I.altC = a.y; if (!plancher) a.protege = V < vPlancher * 1.04; }
     if (gT < gBas) { gT = min(gBas, 25 * RAD); I.altC = a.y; a.protege = true; }
 
-    var kG = A.kGamma * (plancher ? 1.6 : 1), dG;
+    /* A.main : la vivacité quand c’est le joueur qui tient le manche (le pilote automatique garde la sienne ; devant le relief, l’avion rend toute la
+       sienne). Plus il vole lentement, plus les mêmes g demandent de lever le nez : la main en demande moins */
+    var kG = A.kGamma * (plancher ? 1.6 : 1), dG, vive = !c.direct && !c.presse && A.main || A, lent = vive.lent && !neutreT ? min(1, S.V / vive.lent) : 1;
     if (haut < A.arrondi * 5) {
       /* près du sol, au plus court */
-      var pasG = h * (A.vifSol || A.vif) * gV * (plancher ? 2.2 : 1);
+      var pasG = h * (!c.direct && (I.montee || solide && c.gaz > 0.5) ? vive.vif * lent : A.vifSol || A.vif) * gV * (plancher ? 2.2 : 1);          /* « vifSol » est fait pour arrondir : au décollage, il cabrait l’avion d’un coup */
       dG = borne((gT - I.gamC) * min(1, h * A.kGamma * 3.5), -min(pasG, h * 0.45 * gV), pasG);        /* jamais de piqué brusque près du sol */
       I.gamC += dG; I.gamD = I.gamC; I.vG = dG / h; dG *= 0.8;
     } else {
       /* ailleurs, une consigne que l’avion sait suivre : elle part et s’arrête en douceur (I.gamC), et l’on compare la pente réelle
          à cette consigne retardée du temps que met l’avion à prendre son facteur de charge (I.gamD). D’où l’absence de dépassement. */
-      var kv = A.kAlpha * 1.8, plus = 1 + (A.vifManche || 0) * abs(tg) + (F ? 0 : 0.35 * lisse(0.85, 1, abs(tg))) + (c.presse ? 1.6 * lisse(0.4, 0.8, tg) : 0), vh = A.vif * plus, vb = A.vifBas * plus;
+      var kv = A.kAlpha * 1.8, plus = 1 + (vive.vifManche || 0) * abs(tg) + (F ? 0 : 0.35 * lisse(0.85, 1, abs(tg))) + (c.presse ? 1.6 * lisse(0.4, 0.8, tg) : 0), vh = vive.vif * plus * lent, vb = vive.vifBas * plus * lent;
       if (F && S.gamma < -0.45) vh += (4.2 - vh) * lisse(-0.45, -0.8, S.gamma);        /* lâché en plein piqué : ressource franche */
       I.vG += (borne((gT - I.gamC) * kv * 0.25, -vb * gV, vh * gV) - I.vG) * min(1, h * kv);
       dG = I.vG * h; I.gamC += dG; I.gamD += (I.gamC - I.gamD) * min(1, h * A.kAlpha * 0.69);
@@ -1103,7 +1118,11 @@
       else if (abs(S.phi) > max(1.1, A.inclinaison * RAD + 0.12) && !I.figR) nT = S.gamma > 0.5 ? 1.5 : 0.6 * max(0, S.gamma + 0.6);                 /* d’abord remettre les ailes à l’endroit */
       if (cabre) nT = S.r11 >= 0 ? -1.8 : 3.5;
       if (I.figR) nT = 0.45 + 0.9 * cphi - 2.2 * S.gamma * cphi;
-      if (I.figP) nT = tg > 0 ? tg * F.facteur : -tg * F.facteurMin;
+      /* la boucle s’engage en tirant de plus en plus, comme le fait un pilote. D’un coup, un degré de téléphone de plus faisait passer le nez de 6 à 40° par
+         seconde. Devant le relief (« Terrain ! »), l’avion garde toute sa vivacité */
+      if (I.figP) nT = tg > 0 ? tg * (c.presse ? F.facteur : F.boucle) : -tg * F.facteurMin;
+      I.nF = I.figP && !c.presse ? vers(I.nF, nT, h * F.engage) : S.nz;
+      if (I.figP && !c.presse) nT = I.nF;
       if (I.tenue === 1) nT = -cos(S.gamma) - V / G * A.kGamma * (-0.6 * tg * 30 * RAD - S.gamma);
       else if (I.tenue === 2) nT = 0;
       if (I.figP || I.dos || I.tenue || abs(S.phi) > max(1.1, A.inclinaison * RAD + 0.12) || abs(S.gamma) > 0.8) { nMax = F.facteur; nMin = F.facteurMin; }
@@ -1141,7 +1160,10 @@
       /* ailerons dans le vent : l’avion reste à plat sur ses roues */
       if (g) da = borne((Ir * A.kP * 0.6 * (borne(-A.kPhi * S.phi, -0.3, 0.3) - S.p) - S.L0) / max(S.Lda, 1), -0.8, 0.8) * lisse(10, 30, S.V) * pose + da * (1 - pose);
       de = GO.de * pose + de * (1 - pose); dr = GO.dr * pose + dr * (1 - pose);
-      if (solide) { I.phiC = 0; I.vPhi = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.altC = a.y; I.tient = false; I.figR = I.figP = false; }
+      if (solide) {
+        I.phiC = 0; I.vPhi = 0; I.altC = a.y; I.tient = false; I.figR = I.figP = false;
+        if (pose > 0.5 || c.gaz < 0.5 || c.direct) { I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; }          /* au décollage, dès que les roues quittent le sol, le nez continue sur sa lancée */
+      }
     } else I.capRef = null;
     GO.da = da; GO.de = de; GO.dr = dr;
   }
@@ -1204,30 +1226,123 @@
   /* aux ailerons, l’effort se sent surtout en croisière */
   function effortRoulis(v, x) { var e = 1 - 0.4 * lisse(1.4, 2.2, v); return e + (1 - e) * lisse(0.93, 1, abs(x)); }
 
+  /* le compensateur, lent : il reprend le braquage que la main tient, et l’assiette quand on ne touche à rien. qC : la vitesse que la main veut donner au
+     nez ; s’il n’y va pas, ou s’il va dans l’autre sens, le compensateur l’y ramène. Sans cela, à la remise de gaz, le nez montait encore pendant que la
+     main poussait un peu, alors que manche lâché il ne bougeait pas */
+  function compenser(a, P, K, I, tg, dur, h, qC) {
+    var c = I.c, dt = 0.11 * tg * dur, tMax = table5(K.trimMax, a.volets), monte = S.qq * cos(S.phi) - S.r * sin(S.phi);
+    if (qC && (monte - qC) * qC < 0 && abs(S.phi) < 1) dt -= 0.3 * (monte - qC);
+    if (abs(c.tangage) < 0.04 && abs(S.phi) < 1) {
+      /* manche libre : l’assiette tient ; trop lent ou trop cabré l’avion baisse le nez, trop vite il le relève, comme un vrai avion bien compensé.
+         Un avion de ligne ne le relève que s’il ne monte pas déjà : là-haut, où rien n’amortit, il partait en montagnes russes */
+      dt = -0.45 * monte - 0.30 * max(0, 1.24 - S.vi / S.vs) - 0.16 * max(0, S.theta - 0.30)
+        + 0.16 * max(0, -0.22 - S.theta) + (P.vitesses.mmo ? 0.4 * max(0, S.vi / vitesseLimite(P, S.sig) - 0.95) * lisse(0.026, -0.03, S.gamma) : 0.4 * max(0, S.vi / P.vitesses.vne - 0.92));
+    }
+    if (dt > 0 && (S.X < 0.92 || S.alpha > table5(K.alAlarme, a.volets))) dt = 0;
+    I.trim = borne(I.trim + h * dt, -0.5, max(tMax, 0.02));
+    if (S.X < 0.9) I.trim = vers(I.trim, min(I.trim, tMax * 0.5), h * 0.15);
+  }
+
+  /* la gouverne en direct : c’est la loi que le pilote automatique connaît et sait inverser (ordresReels, js/sim/avion-pilote.js) */
+  function tangageDirect(a, P, K, I, dur, vol, h) {
+    var tg = I.mT = vers(I.mT, manche(I.c.tangage, P.reel.centre) * effort(S.vi / S.vs, dur, P, I.c.tangage), h * P.reel.course);
+    if (vol && S.vi > 0.9 * S.vs) compenser(a, P, K, I, tg, dur, h);
+    GO.de = tg * dur * (1 - 0.4 * abs(I.trim)) + I.trim;
+    I.aMain = false;
+  }
+
+  function tangageDemande(a, P, K, I, It, dur, vol, h) {
+    var Q = P.reel.main, neuf = !I.aMain, sol = I.solF, f = manche(I.c.tangage, Q.centre), de = 0, x, rend;
+    if (neuf) {
+      /* le pilote automatique vient de rendre la main : ce qu’il tenait passe au compensateur, la main part du neutre, et le peu de braquage
+         qui les sépare s’efface en une demi-seconde. L’avion ne bronche pas. */
+      I.aMain = true; I.mA = I.mB = 0;
+      if (vol) I.trim = borne(I.de, -0.5, max(table5(K.trimMax, a.volets), 0.02));
+    }
+    /* la main a du poids : elle traverse sa course en presque une seconde, et l’avion met un instant à la suivre. Le retour au neutre va deux fois plus
+       vite, comme un manche que son ressort ramène : le nez s’arrête où on le laisse */
+    rend = f * I.mA < 0 || abs(f) < abs(I.mA) ? 2 : 1;
+    I.mA = vers(I.mA, f, h * Q.course * rend); I.mB += (I.mA - I.mB) * min(1, h * rend / (Q.kQ ? Q.lent : Q.lent * min(1, S.V / Q.vite))); x = mancheInverse(I.mB, Q.centre);
+    if (sol < 0.999) de = Q.kQ ? tangageElectrique(a, P, K, I, It, x, vol, h) : tangageCables(a, P, K, I, vol, h);
+    if (sol > 0.001) de += (tangageAuSol(a, P, K, I, It, x) - de) * sol;
+    if (neuf) I.reste = borne(I.de - de, -0.6, 0.6);
+    I.reste -= I.reste * min(1, h / 0.18);
+    GO.de = borne(de + I.reste, -1, 1);
+    I.mT = borne((GO.de - I.trim) / (dur * (1 - 0.4 * abs(I.trim))), -1, 1);          /* là d’où partirait le pilote automatique */
+  }
+
+  /* g de plus (ou de moins) que demande la main : à demi-course un virage serré, à fond tout ce que l’avion supporte. Quand on vole lentement, les g
+     baissent avec la vitesse : c’est alors une vitesse du nez que l’on demande, la même à toutes les vitesses, et l’avion se sent toujours pareil.
+     Gouverne dure (panne) : la même main n’obtient que la part qui reste ; sinon, l’avion trouvant seul son braquage, la panne ne se sentirait pas */
+  function demande(a, P, f) {
+    var Q = P.reel.main, g = a.effets && a.effets.gouvernes;
+    return f * (f > 0 ? Q.haut : Q.bas) * min(1, S.V / Q.vite) * (g && g.tangage < 1 ? g.tangage : 1);
+  }
+
+  /* avions à câbles : le braquage qui donne ces g se lit dans la fiche (l’incidence à prendre contre la stabilité, la rotation contre l’amortissement).
+     L’avion répond avec sa propre vivacité ; la vitesse, les volets, le décrochage, le compensateur se sentent comme avant. */
+  function tangageCables(a, P, K, I, vol, h) {
+    var tg = P.tangage, Mde = max(S.Mde, 0.05 * S.q0 * K.c + 1);
+    var parG = K.c * (-tg.stabilite * a.masse * G / P.portance.pente + 0.25 * S.rho * K.S * K.c * -(tg.amorti + (tg.amortiAile || 0)) * G) / Mde, dn = demande(a, P, I.mB), de = dn * parG;
+    if (vol && S.vi > 0.9 * S.vs) compenser(a, P, K, I, de, 1, h, dn * G / max(S.V, 15));
+    return de + I.trim;
+  }
+
   /*
-   * « Réaliste » : le manche braque les gouvernes. Il durcit avec la vitesse (au-delà de la vitesse de manœuvre, plein manche ne
-   * donne plus plein braquage). Un compensateur lent reprend l’effort que le pilote tient, et l’assiette quand on ne touche à rien.
+   * avions de ligne : des commandes de vol électriques. Au neutre, le nez reste où on l’a mis, et l’avion garde son altitude en virage jusqu’à 40°
+   * d’inclinaison (33 sur un vrai, mais son manche a un ressort : le tenir en arrière ne fatigue pas). Le nez va d’abord un peu plus vite que sa
+   * vitesse finale, le temps de prendre l’incidence ; quand la main revient, il s’arrête au lieu de revenir en arrière.
+   */
+  function tangageElectrique(a, P, K, I, It, x, vol, h) {
+    var Q = P.reel.main, V = max(S.V, 25), gV = G / V, ph = min(abs(S.phi), 40 * RAD), al = S.alpha, tMax = table5(K.trimMax, a.volets);
+    var tient = gV * cos(S.gamma) * sin(ph) * sin(ph) / cos(ph) * lisse(1.7, 1.0, abs(S.phi)), n1 = S.r11 + tient / gV;          /* n1 : les g de l’avion quand la main ne demande rien */
+    var dn = borne(demande(a, P, I.mB), P.charge.min + (a.volets > 0.1 ? 1 : 0) - n1, P.charge.max - (a.volets > 0.1 ? 0.5 : 0) - n1), manque = dn - (S.nz - n1), sens = borne(8 * x, -1, 1);
+    var part = 0.15 + (manque * sens > 0 ? 0.85 * abs(sens) : 0), libre = 1 - lisse(0.04, 0.2, abs(x));
+    var qC = tient + gV * (dn + part * manque * Q.elan);
+    /* manche libre : trop cabré, trop piqué ou trop lent, le nez revient doucement ; trop vite, il se relève, sauf si l’avion monte déjà */
+    if (libre > 0) qC += libre * (-0.4 * max(0, S.theta - 0.30) + 0.4 * max(0, -0.22 - S.theta) - 0.5 * max(0, al - table5(K.alLibre, a.volets)) + gV * min(0.25, 4 * max(0, S.vi / vitesseLimite(P, S.sig) - 0.95)) * lisse(0.026, -0.03, S.gamma));
+    /* incidence permise : juste sous le décrochage ; à fond seulement, l’avion décroche */
+    var alM = table5(K.alProt, a.volets) + (table5(K.haut, a.volets) + 0.06 - table5(K.alProt, a.volets)) * lisse(0.75, 1, x);
+    qC = borne(qC, gV * (S.nz - S.r11) + Q.kAlpha * (K.bas * 0.8 - al), gV * (S.nz - S.r11) + Q.kAlpha * (alM - al));
+    if (vol) I.trim += (borne(I.de, -0.5, max(tMax, 0.02)) - I.trim) * min(1, h / 2.5);          /* le compensateur suit tout seul */
+    return (It * raideur(a, I, Q.kQ) * (borne(qC, -0.6, 0.6) - S.qq) - S.M0) / max(S.Mde, 0.02 * S.q0 * K.c + 1);
+  }
+  /* une gouverne lente (panne) ne suit pas une correction vive : corriger trop fort ferait battre le nez */
+  function raideur(a, I, k) { var g = a.effets && a.effets.gouvernes; return g && g.lenteur > 0 ? min(k, 1.6 * I.verin * (1 - 0.8 * g.lenteur)) : k; }
+
+  /*
+   * roues au sol : la main demande une vitesse de rotation, la même quel que soit le poids, et la gouverne trouve le braquage. Tant que l’avion est trop
+   * lent pour lever le nez, elle ne fait que suivre le manche. Au neutre et vers l’avant, le nez se repose de lui-même ; sur les avions de ligne, les
+   * commandes électriques retiennent sa chute : il tombait à 7 degrés par seconde sur son train avant.
+   */
+  function tangageAuSol(a, P, K, I, It, x) {
+    var Q = P.reel.main, vr = P.vitesses.vr * sqrt(a.masse / P.masse), pose = lisse(0.5, 0.25, I.c.gaz), simple = I.trim + manche(x, P.reel.centre) * (1 - 0.4 * abs(I.trim)), de, q, k;
+    if (K.classique && S.vi < 0.5 * P.vitesses.vr) simple = max(simple, 0.35);
+    if (Q.kQ && !S.avant) simple = min(1, max(simple, pourTourner(a, K, I, It, Q.kQ, -(2.5 + 3.5 * max(0, -x)) * RAD)));
+    k = lisse(0.03, 0.16, x);
+    if (!k) return simple;
+    q = min((Q.sol * x - 2 * pose) * RAD, 1.5 * (K.tgQueue - 1.5 * RAD + 0.14 * lisse(0.8, 1, x) + I.pl - S.theta));          /* gaz réduits, la même main ne fait que retenir le nez qui descend ; et la queue ne touche que si on le veut vraiment */
+    de = min(pourTourner(a, K, I, It, Q.kQ || 8, q), simple + (1 - simple) * lisse(0.82, 0.98, S.vi / vr));
+    return simple + (max(de, -0.6 + (I.trim + 0.6) * pose) - simple) * k;
+  }
+  /* roues au sol, la gouverne qui donne au nez la vitesse q. Roulette de queue : ce qu’elle pousse disparaît d’un coup quand elle quitte le sol ; le
+     compenser ferait bondir le nez */
+  function pourTourner(a, K, I, It, k, q) { return (It * raideur(a, I, k) * 0.6 * (q - S.qq) - S.M0 - (K.classique ? 0 : I.mSol)) / max(S.Mde, 0.02 * S.q0 * K.c + 1); }
+
+  /*
+   * « Réaliste ». Le roulis et le lacet : le manche et le palonnier braquent les gouvernes ; ils durcissent avec la vitesse (au-delà de la vitesse
+   * de manœuvre, plein manche ne donne plus plein braquage).
+   *
+   * Le tangage, lui, ne se braque pas, il se demande. Un vrai pilote est retenu par l’effort au manche, des dizaines de kilos par g ; dans un
+   * téléphone, rien ne retient la main, et une demi-course prise pour un braquage faisait près de trois g sur un avion de ligne. La main demande
+   * donc des g en l’air (tangageCables, tangageElectrique), une vitesse de rotation roues au sol (tangageAuSol), et la gouverne se braque de ce qu’il faut.
+   * Le pilote automatique, qui calcule lui-même son braquage, garde la gouverne en direct (c.direct).
    */
   function loiRealiste(a, m, P, K, I, It, Il, Ir, h) {
     var c = I.c, va = S.vs * sqrt(P.charge.max), dur = S.vi > va ? pow(va / S.vi, 2) : 1, vol = !(a.auSol || a.flotte);
-    /* la main : doux au centre, franc au bout ; un vrai manche pèse, il ne traverse pas la cabine en un clin d’œil (reel.course :
-       courses par seconde) ; et l’effort monte avec la vitesse : à mi-course on tire un virage serré, pas une ressource de voltige. */
-    var tg = I.mT = vers(I.mT, manche(c.tangage, P.reel.centre) * effort(S.vi / S.vs, dur, P, c.tangage), h * P.reel.course);
+    if (c.direct) tangageDirect(a, P, K, I, dur, vol, h); else tangageDemande(a, P, K, I, It, dur, vol, h);
     var rl = I.mR = vers(I.mR, manche(c.roulis, P.reel.centre) * effortRoulis(S.vi / S.vs, c.roulis), h * P.reel.course);
     I.auto = 0;
-    if (vol && S.vi > 0.9 * S.vs) {
-      var dt = 0.11 * tg * dur, tMax = table5(K.trimMax, a.volets);
-      if (abs(c.tangage) < 0.04 && abs(S.phi) < 1) {
-        /* manche libre : l’assiette tient ; trop lent ou trop cabré l’avion baisse le nez, trop vite il le relève, comme un vrai avion bien compensé.
-           Un avion de ligne ne le relève que s’il ne monte pas déjà : là-haut, où rien n’amortit, il partait en montagnes russes */
-        dt = -0.45 * (S.qq * cos(S.phi) - S.r * sin(S.phi)) - 0.30 * max(0, 1.24 - S.vi / S.vs) - 0.16 * max(0, S.theta - 0.30)
-          + 0.16 * max(0, -0.22 - S.theta) + (P.vitesses.mmo ? 0.4 * max(0, S.vi / vitesseLimite(P, S.sig) - 0.95) * lisse(0.026, -0.03, S.gamma) : 0.4 * max(0, S.vi / P.vitesses.vne - 0.92));
-      }
-      if (dt > 0 && (S.X < 0.92 || S.alpha > table5(K.alAlarme, a.volets))) dt = 0;
-      I.trim = borne(I.trim + h * dt, -0.5, max(tMax, 0.02));
-      if (S.X < 0.9) I.trim = vers(I.trim, min(I.trim, tMax * 0.5), h * 0.15);
-    }
-    GO.de = tg * dur * (1 - 0.4 * abs(I.trim)) + I.trim;
     GO.da = rl * (S.vi > va ? sqrt(dur) : 1);
     GO.dr = c.lacet * dur;
     /* amortisseur de lacet, comme sur les vrais avions de ligne */
@@ -1371,10 +1486,10 @@
     for (i = 0; i < K.nRoues; i++) a.roues.push({ contact: false, tasse: 0, x: 0, y: 0, z: 0 });
     a._ = {
       P: P, t: 0, tick: 0, tour: 0, assiste: true, asym: 0, base: 0, verin: P.masse < 5000 ? (id === 'mistral' ? 9 : 6) : P.masse < 30000 ? 3.2 : 2.6,
-      c: { tangage: 0, roulis: 0, lacet: 0, pieds: true, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true, presse: false },
+      c: { tangage: 0, roulis: 0, lacet: 0, pieds: true, direct: false, gaz: 0, freins: 0, volets: 0, train: true, aerofreins: 0, inverse: false, ecope: null, largage: false, figure: null, figures: true, presse: false },
       marche: true, panne: [false, false, false, false], u: new Float64Array(4), n: new Float64Array(4), t1: new Float64Array(4), flotteur: false, yEau: 0, inv: 0,
       X: new Float64Array(4), bl: new Float64Array(nc), bt: new Float64Array(nc), tch: new Uint8Array(nc), che: new Uint8Array(8),
-      da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, nC: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
+      da: 0, de: 0, dr: 0, roue: 0, trim: 0, solF: 0, gpot: 0, phiC: 0, gamC: 0, gamD: 0, vG: 0, vPhi: 0, vF: 0, mT: 0, mR: 0, mA: 0, mB: 0, reste: 0, aMain: true, nC: 1, nF: 1, altC: 0, g: 1, bille: 0, choc: 0, mSol: 0, nSol: 0, capVol: null,
       tient: false, montee: false, dos: false, cabre: false, figR: false, figP: false, tenue: 0, tTenue: 0, coteR: 1, capRef: null, pres: true, poser: false, neuf: true, surPiste: false, piste: null, typeSol: 'terre', revetement: 'terre',
       penteSol: 0, pl: 0, pt: 0, tAir: 0, tSol: 0, tEau: 0, tEco: 0, auto: 0, plafond: 1, tVne: 0, tG: 0, tCasse: 0, decr: false, ecopait: false, largue: false,
       axe: { actif: false, piste: null, cap: 0, ecart: 0, reste: 0, phi: 0, seuil: null, avant: 0, pente: 0 }, ligne: { on: false, fixe: false, x: 0, z: 0, cap: 0, piste: null }, incassable: false
@@ -1437,8 +1552,8 @@
     for (i = 0; i < 8; i++) I.che[i] = 0;
     var c = I.c;
     c.tangage = c.roulis = c.lacet = 0; c.freins = pose && V < 1 ? 1 : 0; c.volets = a.volets; c.train = a.train > 0.5; c.aerofreins = 0; c.inverse = false; c.ecope = null; c.largage = false; c.figure = null; I.tenue = 0;
-    I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.vPhi = I.vF = I.mT = I.mR = 0; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
-    I.dos = I.cabre = I.figR = I.figP = false; I.capRef = null; I.g = 1; I.bille = 0; I.mSol = I.nSol = 0; I.capVol = null; I.tick = 0; I.t = nb(o.temps, 0);
+    I.solF = pose ? 1 : 0; I.gpot = 0; I.phiC = 0; I.vPhi = I.vF = I.mT = I.mR = I.mA = I.mB = I.reste = 0; I.aMain = true; I.nC = 1; I.altC = a.y; I.tient = !pose && abs(nb(o.pente, 0)) < 0.5; I.montee = false;
+    I.dos = I.cabre = I.figR = I.figP = false; I.nF = 1; I.capRef = null; I.g = 1; I.bille = 0; I.mSol = I.nSol = 0; I.capVol = null; I.tick = 0; I.t = nb(o.temps, 0);
     I.poser = pose; I.neuf = true; I.pres = true; I.piste = null; I.typeSol = I.revetement = 'terre'; I.surPiste = false;
     I.plafond = 1; I.penteSol = I.pl = I.pt = 0; I.tAir = pose ? 0 : 10; I.tSol = pose ? 10 : 0; I.tEau = I.tEco = I.auto = I.tVne = I.tG = I.tCasse = 0; I.decr = I.ecopait = I.largue = false;
     I.axe.actif = false; I.axe.piste = null; I.ligne.on = false;
@@ -1470,7 +1585,7 @@
     d.gaz = borne(nb(c.gaz, d.gaz), 0, 1); d.freins = borne(nb(c.freins, 0), 0, 1); d.volets = borne(nb(c.volets, d.volets), 0, 1);
     if (c.train !== undefined && c.train !== null) d.train = !!c.train;
     d.aerofreins = borne(nb(c.aerofreins, 0), 0, 1); d.inverse = !!c.inverseurs;
-    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.presse = !!c.presse; d.amerrir = !!c.amerrir; d.pieds = c.pieds !== false;
+    d.ecope = c.ecope === undefined || c.ecope === null ? null : !!c.ecope; d.largage = !!c.largage; d.figure = c.figure || null; d.figures = c.figures !== false; d.presse = !!c.presse; d.amerrir = !!c.amerrir; d.pieds = c.pieds !== false; d.direct = c.direct === true;
     a.gaz = d.gaz;
   }
 
@@ -1560,7 +1675,7 @@
     var I = a._, r = mode === 'realiste';
     if (r === !I.assiste) return a;
     I.assiste = !r; a.assistance = r ? 'realiste' : 'assiste';
-    if (r) { I.mT = I.mR = 0; I.ligne.on = false; I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
+    if (r) { I.mT = I.mR = 0; I.aMain = false; I.ligne.on = false; I.trim = borne(I.de, -0.55, 0.6); I.asym = I.asym || 0.35 * RAD; }
     else { I.asym = 0; I.phiC = S.phi; I.vPhi = 0; I.gamC = I.gamD = S.gamma; I.vG = 0; I.nC = 1; I.tient = false; I.altC = a.y; I.capRef = I.capVol = null; }
     return a;
   }

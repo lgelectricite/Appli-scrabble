@@ -14,6 +14,9 @@ const ROOT = path.join(__dirname, '..');
 const O = require(ROOT + '/js/sim/outils.js');
 const V = require(ROOT + '/js/sim/avion-vol.js');
 const I = require(ROOT + '/js/sim/inclinaison.js');
+const C = require(ROOT + '/js/sim/commandes.js');
+const PA = require(ROOT + '/js/sim/avion-pilote.js');
+const { mancheNez } = require('./test_avion_vol.js');
 
 const RAD = Math.PI / 180, DEG = 180 / Math.PI;
 let failures = 0;
@@ -190,8 +193,9 @@ function pilotage(id, mode, j, volets) {
     }
     ir = borne(ir + 0.25 * (phi - vu.roulis) * h, -9, 9); if (Math.abs(phi - vu.roulis) > 12) ir = 0;                    /* ça ne vient pas : il insiste */
     const pv = borne(1.1 * (phi - vu.roulis) + ir - 0.18 * vu.p, -30, 30), qC = gam === null ? 0 : borne((gam - vu.pente) * (ferme ? 1.3 : 0.8 / Math.sqrt(lourd)), -3, ferme ? 4.5 : 3);
-    it = borne(it + (qC - vu.q) * 0.035 * h, -0.5, 0.6);
-    j.ordre(borne(pv / pm, -1, 1), borne(it + (qC - vu.q) * 0.035 * lourd * (id === 'mistral' ? (ferme ? 2 : 0.7) : 1), -1, 1));
+    /* le tangage : il a appris quelle main donne la vitesse de nez qu'il veut (la main demande des g), et retouche ce qui manque */
+    it = borne(it + (qC - vu.q) * 0.5 * h, -2, 2);
+    j.ordre(borne(pv / pm, -1, 1), mancheNez(P, vu, qC + (qC - vu.q) * 0.3 + it));
   };
 }
 
@@ -232,7 +236,8 @@ function virage(id, mode, chaine, graine) {
     const ey = 900 - vu.y, reste = ecart(but - vu.route), tourne = 9.81 * Math.tan(vu.roulis * RAD) / Math.max(20, vu.vsol) * DEG;
     const gam = mode === 'assiste' && Math.abs(ey) < 6 ? 0 : borne(ey * 0.12 - vu.vz * 0.05, -4, 4);
     if (t < 3) { vol(vu, 0, gam, DT); return; }
-    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.1 : 14) + 0.75))) { phase = 1; t1 = t; }
+    /* il connaît son avion : le Pélican, lent à se redresser, sort du virage un peu plus tôt */
+    if (phase === 0 && reste < Math.max(2, tourne * (Math.abs(vu.roulis) / (mode === 'assiste' ? P.assiste.tauxRoulis * 1.1 : id === 'pelican' ? 9 : 14) + 0.75))) { phase = 1; t1 = t; }
     vol(vu, phase === 0 ? phi : Math.abs(reste) < 1.2 ? 0 : borne(reste * 1.3, -10, 10), gam, DT);
   });
   const l = r.trace;
@@ -389,6 +394,54 @@ function courbes() {
   { // une image longue (chargement, ramasse-miettes) pendant qu’on braque, puis une vraie pause
     const d0 = s.direction; for (const u = t; t < u + 1.4; t += 1 / 60) { capteur(T(20, 10), 90, E); v.mesure(E.beta, E.gamma, 90, t); } v.lire(t, s); check('voiture : une image d’une seconde et demie ne prend pas le braquage pour « tout droit »', Math.abs(s.direction - d0) < 0.05, f(s.direction, 2) + ' au lieu de ' + f(d0, 2));
     v.reprendre(); t = pose(v, T, 90, t, 1.2, 20, 10); v.lire(t, s); check('voiture : après une pause, le neutre se reprend là où sont les mains', Math.abs(s.direction) < 0.05, f(s.direction, 2)); }
+}
+
+/* manche tenu à x pendant deux secondes, en « réaliste » : la plus grande vitesse du nez (°/s) ; lent : en approche */
+function depart(id, x, lent) {
+  const P = V.AVIONS[id], vol = lent && P.crans.length > 1 ? 1 : 0, a = V.creer(id, { y: 900, vitesse: lent ? P.vitesses.vref * 1.08 : P.vitesses.croisiere * 0.85, volets: vol, train: lent, assistance: 'realiste', graine: 3 }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: a.gaz, volets: vol, train: lent }; let q = 0;
+  for (let t = 0; t < 3; t += 1 / 60) { c.tangage = t < 1 ? 0 : x; V.pas(a, c, {}, 1 / 60); if (t > 1) q = Math.max(q, a.w.x * DEG); }
+  return q;
+}
+/*
+ * Le téléphone penché de tant de degrés, et tenu : à quelle vitesse le nez part-il ? Un joueur l'a trouvé « trop réactif au tangage, irréaliste » (25/12/2026) : à dix
+ * degrés de téléphone, le nez de la Comète filait à 5 degrés par seconde ; un pilote de ligne n'en demande pas la moitié. Trois à six degrés doivent être une correction
+ * fine, mais qui se sent ; dix à quinze, une manœuvre ordinaire ; le bout de la course demande tout ce que l'avion sait faire.
+ */
+function nezAuTelephone() {
+  console.log('--- De la main au nez de l’avion ---');
+  const V5 = { cigale: [0.5, 1.4, 1.6, 3.6, 3.6, 7.5], mistral: [0.35, 1.1, 1.1, 2.6, 2.7, 6], pelican: [0.3, 0.8, 1, 2.2, 2.3, 4.6], comete: [0.2, 0.6, 0.7, 1.5, 1.6, 3.3], zenith: [0.2, 0.5, 0.6, 1.3, 1.3, 2.8] };
+  for (const id in V5) {
+    const b = V5[id], ordre = d => { const n = I.creer({ reglages: { avion: id, assistance: 'realiste' } }), T = tenue(40, 0, 0.5), s = neuve(); let t = pose(n, T, 90, 0, 0.6); t = pose(n, T, 90, t, 1.2, 0, d); n.lire(t, s); return s.tangage; };
+    const X = [5, 10, 15].map(ordre), l = [false, true].map(lent => X.map(x => depart(id, x, lent))), ok = l.every(q => q.every((v, i) => v >= b[2 * i] && v <= b[2 * i + 1]));
+    check(V.AVIONS[id].nom + ' : 5, 10 et 15° de téléphone, une correction puis une manœuvre', ok && ordre(26) > 0.98, 'le nez part à ' + l.map((q, i) => q.map(v => f(v)).join(' ; ') + (i ? ' en approche' : ' en croisière')).join(', ') + ' (°/s)');
+  }
+  /* le doigt a sa propre courbe, douce au centre ; la loi de vol l'est aussi. Les deux ensemble, la mi-course ne faisait presque plus rien. Une seule courbe pour tous rendait le Mistral plus vif au doigt qu'avant la demande du joueur (6,4 °/s en approche) */
+  const moitie = { cigale: [2.9, 3.7], mistral: [4.2, 5.4], pelican: [1.3, 4.2], comete: [0.9, 2.6], zenith: [0.7, 2.1] }, dit = [], non = [];
+  for (const id in moitie) { const x = auDoigt('realiste', 0, 0.5, id).tangage, l = [false, true].map(lent => depart(id, x, lent)); if (!l.every(q => q > moitie[id][0] && q < moitie[id][1])) non.push(V.AVIONS[id].nom); dit.push(V.AVIONS[id].nom + ' ' + l.map(q => f(q)).join(' et ')); }
+  check('au doigt, la mi-course est une vraie manœuvre', !non.length, (non.length ? 'hors de la fourchette : ' + non.join(', ') + ' ; ' : '') + dit.join(', ') + ' °/s');
+  const a = auDoigt('assiste', 0.5, 0.5), r = auDoigt('realiste', 0.5, 0.5), a2 = auDoigt('assiste', 0.5, 0.5, 'comete', true), r2 = auDoigt('realiste', 0.5, 0.5, 'comete', true);
+  check('… le roulis et l’« assisté » gardent leur courbe', a.tangage === a.roulis && r.roulis === a.roulis && r.tangage > 1.3 * a.tangage && a2.tangage === a2.roulis && r2.roulis === a2.roulis, 'mi-course : ' + f(a.tangage, 2) + ', et ' + f(r.tangage, 2) + ' en tangage « réaliste »');
+  const rend = (mode, y) => {
+    const a = V.creer('comete', { y: 2000, assistance: mode, graine: 3 }), p = PA.creer('comete', { manche: 'doigt', pistes: [] }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: a.gaz }, m = { sol: () => ({ y: 0, nx: 0, ny: 1, nz: 0, type: 'terre' }), hauteur: () => 0 }, x = auDoigt(mode, 0, y).tangage; p.engager(true, a);
+    for (let t = 0; t < 3; t += 1 / 60) { c.tangage = t > 1 ? x : 0; c.roulis = c.lacet = 0; p.joueur(c.tangage, 0, 0, null, 1 / 60); p.pas(a, m, 1 / 60, c); V.pas(a, c, m, 1 / 60); }
+    return !p.etat.engage;
+  };
+  check('au doigt, reprendre la main au pilote automatique demande le même geste dans les deux modes', ['assiste', 'realiste'].every(m => !rend(m, 0.5) && rend(m, 0.8)), 'pas à la mi-course, oui aux quatre cinquièmes');
+}
+/* une page de papier, juste assez pour poser un doigt sur le manche de js/sim/commandes.js, ou y brancher une manette. x, y : part de la course ; rend l'ordre reçu par l'avion */
+function auDoigt(mode, x, y, avion, manette) {
+  const G = globalThis, garde = ['document', 'navigator', 'addEventListener', 'removeEventListener'].map(k => [k, Object.getOwnPropertyDescriptor(G, k)]), met = (k, v) => Object.defineProperty(G, k, { value: v, configurable: true, writable: true }), zones = [], rien = () => {};
+  const noeud = () => {
+    const e = { style: { setProperty: rien }, className: '', ecoutes: {}, classList: { add: rien, remove: rien, toggle: rien }, addEventListener: (t, g) => { e.ecoutes[t] = g; }, appendChild: q => { zones.push(q); return q; }, querySelector: () => noeud() };
+    ['setAttribute', 'removeAttribute', 'removeEventListener', 'removeChild', 'remove', 'setPointerCapture'].forEach(k => { e[k] = rien; });
+    return new Proxy(e, { get: (o, k) => k === 'firstChild' || k === 'lastChild' ? noeud() : o[k] });
+  };
+  met('document', { createElement: noeud, head: noeud(), body: noeud(), getElementById: () => null }); met('addEventListener', rien); met('removeEventListener', rien); met('navigator', { getGamepads: () => manette ? [{ connected: true, axes: [x, y], buttons: [] }] : [] });
+  try {
+    const c = C.creer({ ecran: { el: noeud(), l: 900, h: 420, marges: { g: 0, d: 0, h: 0, b: 0 }, point: e => e, surTaille: () => rien }, type: 'avion', reglages: { assistance: mode, avion } }), doigt = (X, Y) => ({ pointerId: 1, x: X, y: Y, preventDefault: rien, stopPropagation: rien });
+    if (!manette) { const z = zones.find(q => q.className === 'sim-zone').ecoutes; z.pointerdown(doigt(100, 200)); z.pointermove(doigt(100 + 62 * x, 200 + 62 * y)); }
+    let s; for (let i = 0; i < 60; i++) s = c.lire(1 / 60); s = { tangage: s.tangage, roulis: s.roulis }; c.detruire(); return s;
+  } finally { garde.forEach(([k, v]) => { if (v) Object.defineProperty(G, k, v); else delete G[k]; }); }
 }
 
 function robustesse() {
@@ -604,7 +657,7 @@ module.exports = { hasard, tenue, capteur, pose, neuve, chainePiece, chaineEbauc
 
 if (require.main === module) (async () => {
   const t0 = Date.now();
-  geometrie(); filtre(); courbes(); robustesse(); poseEtRetour(); rotation(); await telephone(); source(); ecran(); joueurs();
+  geometrie(); filtre(); courbes(); nezAuTelephone(); robustesse(); poseEtRetour(); rotation(); await telephone(); source(); ecran(); joueurs();
   if (process.argv.includes('--compare')) comparaison();
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nInclinaison OK (' + Math.round((Date.now() - t0) / 1000) + ' s).');
   process.exit(failures ? 1 : 0);

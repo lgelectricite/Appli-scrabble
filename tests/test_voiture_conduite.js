@@ -179,6 +179,26 @@ partie('boite', function () {
     rouler(v, ordres({ freins: 0.4 }), sol(), 25);
     check(id + ' : arrêt en première, moteur au ralenti', v.rapport === 1 && v.moteur && Math.abs(v.regime - C.VOITURES[id].moteur.ralenti) < 60 && Math.abs(v.vitesse) < 0.01, f(v.regime, 0) + ' tr/min');
   });
+  /* un vrai pouce : 0, 60 % ou à fond, lâché et repris une à deux fois par seconde pour tenir une vitesse qui change. Une boîte qui hésite s'entend : elle monte pied levé, et redescend
+     au premier appui (jusqu'à la version 73 : douze retours au rapport d'avant par minute, sept en moins d'une seconde et demie) */
+  function pouce(id, g, vmin, vmax, pente) {
+    var h = g * 9301 + 49297, v = C.creer(id, { vitesse: 8, rapport: 2 }), o = ordres(), but = 0, tBut = 0, tPied = 0, pied = 0, vu = v.rapport, l = [], n = 0, court = 0;
+    function r() { h = (h * 9301 + 49297) % 233280; return h / 233280; }
+    rouler(v, o, sol({ pente: pente }), 60, DT, function (t) {
+      var V = v.vitesse * 3.6;
+      if ((tBut -= DT) <= 0) { but = vmin + (vmax - vmin) * r(); tBut = 4 + 6 * r(); }
+      if ((tPied -= DT) <= 0) { tPied = 0.35 + 0.5 * r(); pied = V < but - 12 ? 1 : V < but - 2.5 ? 0.6 : V > but + 2.5 ? 0 : pied && r() < 0.55 ? 0.6 : 0; o.freins = V > but + 14 ? 0.5 : 0; }
+      o.gaz = pied > o.gaz ? Math.min(pied, o.gaz + DT / 0.12) : Math.max(pied, o.gaz - DT / 0.1);
+      if (v.rapport !== vu) { if (l.length && l[l.length - 1][1] === v.rapport && t - l[l.length - 1][0] < 3) { n++; if (t - l[l.length - 1][0] < 1.5) court++; } l.push([t, vu]); vu = v.rapport; }
+    });
+    return [n, court, l.length];
+  }
+  IDS.forEach(function (id) {
+    if (id === 'nacre') return;
+    var s = [0, 0, 0], k = 0, g;
+    for (g = 1; g <= (vite ? 3 : 8); g++) [[25, 52, 0], [32, 72, 0.04], [32, 72, -0.03], [60, 105, 0]].forEach(function (q) { var x = pouce(id, g, q[0], q[1], q[2]); k++; s = s.map(function (y, i) { return y + x[i]; }); });
+    check(id + ' : le pouce lâche et reprend les gaz, la boîte n’hésite pas', s[0] / k < 5 && s[1] / k < 2.2 && s[2] / k > 3, f(s[0] / k) + ' retours par minute, dont ' + f(s[1] / k) + ' en moins de 1,5 s, pour ' + f(s[2] / k) + ' passages');
+  });
   /* manuelle : passer, rétrograder, caler */
   var v = C.creer('farandole'), j = { gaz: 0.7, monter: false }, r = { niveau: 'realiste', boite: 'manuelle' }, m = sol(), i, vu = {};
   for (i = 0; i < 900; i++) { j.monter = i === 180 || i === 420; j.descendre = i === 700; C.pas(v, C.aider(v, j, m, r), m, DT); vu[v.rapport] = 1; }

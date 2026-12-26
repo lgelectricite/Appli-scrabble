@@ -75,16 +75,18 @@
    *                   (la Comète assistée, dont la loi de vol est déjà douce : sinon 3° de descente demanderaient toute la course)
    * Assisté, l'ordre demande une inclinaison de l'avion : la pente au centre est choisie pour que l'avion penche dans le même
    * sens et un peu plus que le téléphone : l'œil relie tout de suite l'un à l'autre, sans avoir à tordre les poignets.
-   * Réaliste, l'ordre demande une VITESSE de roulis : plus doux au centre, la main dose.
+   * Réaliste, l'ordre demande une VITESSE de roulis : plus doux au centre, la main dose. En tangage, il demande des g, et la loi de vol est
+   * déjà douce au centre (loiRealiste, avion-vol.js) : la courbe n'en rajoute presque pas, sinon les cinq premiers degrés ne feraient rien ;
+   * le Mistral, si vif, garde la sienne.
    * Réglages trouvés par les pilotes simulés de tests/test_inclinaison.js (retard humain, tremblement, demi-course).
    */
   var PROFILS = {
     avion: { assiste: { roulis: 32, tangage: 20, kr: 0.20, kt: 0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.30, kt: 0.20 } },
-    cigale: { assiste: { roulis: 32, tangage: 20, kr: 0.20, kt: 0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.30, kt: 0.20 } },
+    cigale: { assiste: { roulis: 32, tangage: 20, kr: 0.20, kt: 0.10 }, realiste: { roulis: 38, tangage: 26, kr: 0.30, kt: 0.10 } },
     mistral: { assiste: { roulis: 32, tangage: 20, kr: 0.30, kt: 0.10 }, realiste: { roulis: 40, tangage: 26, kr: 0.55, kt: 0.60 } },
-    pelican: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: 0.05 }, realiste: { roulis: 38, tangage: 22, kr: 0.10, kt: 0.30 } },
-    comete: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.05, kt: 0.40 } },
-    zenith: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 22, kr: 0.05, kt: 0.40 } },
+    pelican: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: 0.05 }, realiste: { roulis: 38, tangage: 24, kr: 0.10, kt: 0.10 } },
+    comete: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 24, kr: 0.05, kt: 0.10 } },
+    zenith: { assiste: { roulis: 30, tangage: 20, kr: 0.10, kt: -0.10 }, realiste: { roulis: 38, tangage: 24, kr: 0.05, kt: 0 } },
     voiture: { assiste: { roulis: 38, tangage: 18, kr: 0.45, kt: 0.40 }, realiste: { roulis: 45, tangage: 18, kr: 0.40, kt: 0.40 } }
   };
   var ZONE_R = 1.5, ZONE_T = 1.2;                /* zone morte, en degrés de téléphone (indépendante de la sensibilité) */

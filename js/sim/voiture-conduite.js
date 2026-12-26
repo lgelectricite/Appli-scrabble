@@ -246,7 +246,7 @@
       sol: [], mem: [{}, {}, {}, {}], solC: solVide(), memC: {}, memP: {},
       aUp: 0, vFwd: 0, vAvant: 0, dMoy: 0, glisseM: 0, puiss: 0, coupeInj: false, absOn: false, patine: 0, gazEsp: 1, dist: 0, evChoc: null, solP: solVide(),
       Cx: 0, Cy: 0, Cz: 0, Kx: 0, Ky: 0, Kz: 0,
-      wm: f64(2), gazM: 0, gazEff: 0, embr: 0, rapport: 1, cible: 1, tBoite: -1, tPasse: 0, asr: 1, coupure: false, regen: 0,
+      wm: f64(2), gazM: 0, gazEff: 0, embr: 0, rapport: 1, cible: 1, tBoite: -1, tPasse: 0, tDesc: 9, pied: 0, tAppui: 0, asr: 1, coupure: false, regen: 0,
       volant: 0, beta: 0, betaAv: 0, alphaAr: 0, along: 0, alat: 0, adh: F.pneu.mu, adhSol: 1, pente: 0,
       air: 0, vent: { x: 0, y: 0, z: 0 }, tAbs: 0, tAsr: 0, tEsp: 0, choc: 0, tChoc: 0, frotte: 0,
       mur: [], nMur: 0, M: f64(12 * 48), Mtype: [], Mleger: f64(48), Mobjet: [], Msorte: [], couches: ['', '', '', '', '', '', '', ''], nCouche: 0, pousse: 0, liste: [], mob: [], nMob: 0, graine: 0, mPrec: false, dPrec: false, cale: 0, fini: false,
@@ -295,7 +295,7 @@
     S.qx = 0; S.qy = sin(-c / 2); S.qz = 0; S.qw = cos(c / 2);
     S.wx = S.wy = S.wz = 0; S.ax = S.ay = S.az = 0; S.dwx = S.dwy = S.dwz = 0;
     S.vx = sin(c) * S.v0; S.vy = 0; S.vz = -cos(c) * S.v0;
-    S.volant = 0; S.beta = S.betaAv = S.alphaAr = 0; S.along = S.alat = 0; S.air = 0; S.frotte = 0; S.choc = 0; S.gazM = 0; S.asr = 1; S.gazEsp = 1; S.aUp = 0; S.vFwd = S.vAvant = S.v0; S.glisseM = 0; S.dMoy = 0; S.coupure = false; S.tBoite = -1; S.tPasse = 9; S.cale = 0; S.regen = 0;
+    S.volant = 0; S.beta = S.betaAv = S.alphaAr = 0; S.along = S.alat = 0; S.air = 0; S.frotte = 0; S.choc = 0; S.gazM = 0; S.asr = 1; S.gazEsp = 1; S.aUp = 0; S.vFwd = S.vAvant = S.v0; S.glisseM = 0; S.dMoy = 0; S.coupure = false; S.tBoite = -1; S.tPasse = S.tDesc = 9; S.pied = S.tAppui = 0; S.cale = 0; S.regen = 0;
     S.adh = S.F.pneu.mu; S.upY = 1; S.nMur = S.nMob = 0; S.memC = {}; S.memP = {};
     g = o.rapport;
     if (typeof g !== 'number') {
@@ -441,28 +441,33 @@
     return true;
   }
 
-  /* la boîte automatique : regarde soixante fois par seconde, comme un bon chauffeur */
+  /*
+   * La boîte automatique : regarde soixante fois par seconde, comme un bon chauffeur. Un pouce lâche et reprend les gaz sans cesse : elle se souvient donc de son dernier appui (S.pied,
+   * oublié en quatre à six secondes), ne monte que si cet appui, repris, ne la ferait pas redescendre, et pas dans les deux secondes qui suivent une rétrogradation, sauf moteur
+   * près de la zone rouge. Sans cela elle hésitait : douze allers et retours par minute, que l'on entendait dans le moteur. À fond, ou au frein, elle répond tout de suite.
+   */
   function boiteAuto(v) {
     var S = v._s, F = S.F, O = S.o, K = S.K, g = S.cible, max_ = F.moteur.maxi, r = F.boite.rapports, tr, gaz = O.gaz, haut, bas, apres, frein = O.freins > 0.2, descente = S.pente < -0.025 && gaz < 0.1;
+    S.pied = max(gaz, S.pied - 0.16 * 4 * H); S.tDesc += 4 * H; S.tAppui = gaz > 0.3 ? S.tAppui + 4 * H : 0;
     if (O.arriere) { if (g !== -1 && abs(v.vitesse) < 1.5) demande(v, -1); return; }
     if (g < 0) { if (abs(v.vitesse) < 1.5) demande(v, 1); return; }
     if (g === 0) { demande(v, 1); return; }
     if (S.tBoite >= 0 || K.rapports < 2) return;
     tr = abs(S.vAvant) / K.R * r[g - 1] * F.boite.pont * TR;
-    haut = max_ * (0.42 + 0.545 * Math.pow(gaz, 1.2));
+    haut = max_ * (0.42 + 0.545 * Math.pow(S.pied, 1.2));
     if (descente) haut = max(haut, 0.78 * max_);                                      /* en descente, pied levé : on garde le frein moteur */
     if (g < K.rapports) {
       apres = tr * r[g] / r[g - 1];
-      if ((tr > haut || gaz > 0.8 && tr > 0.72 * max_ && coupleMax(F, apres) * r[g] > coupleMax(F, tr) * r[g - 1] * 1.01) && S.tPasse > 0.6 && !frein && apres > F.moteur.ralenti * 1.4 && !(abs(S.alat) > 0.35 && tr < 0.93 * max_) && S.glisseM < 0.6) { demande(v, g + 1); return; }
+      if ((tr > haut || gaz > 0.8 && tr > 0.72 * max_ && coupleMax(F, apres) * r[g] > coupleMax(F, tr) * r[g - 1] * 1.01) && S.tPasse > 0.6 && !frein && apres > F.moteur.ralenti * 1.4 && (tr > 0.93 * max_ || S.tDesc > 2.2 && apres > 1.1 * max_ * (0.215 + 0.30 * S.pied)) && !(abs(S.alat) > 0.35 && tr < 0.93 * max_) && S.glisseM < 0.6) { demande(v, g + 1); return; }
     }
     if (g > 1) {
       apres = tr * r[g - 2] / r[g - 1];
       bas = max_ * (0.215 + 0.30 * gaz);
-      if (tr < F.moteur.ralenti * 1.25 && apres < 0.8 * max_ || S.tPasse > 0.5 && (
-        tr < bas && apres < 0.88 * haut ||
+      if ((tr < F.moteur.ralenti * 1.25 && apres < 0.8 * max_ || S.tPasse > 0.5 && (
+        tr < bas && apres < 0.88 * haut && (gaz < 0.3 || S.tAppui > 0.4) ||
         gaz > 0.93 && apres < 0.84 * max_ ||
         frein && apres < 0.60 * max_ ||
-        descente && apres < 0.62 * max_ && S.along > 0.012)) demande(v, g - 1);
+        descente && apres < 0.62 * max_ && S.along > 0.012)) && demande(v, g - 1)) S.tDesc = 0;
     }
   }
 

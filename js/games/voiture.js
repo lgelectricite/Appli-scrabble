@@ -537,7 +537,7 @@
     return '<g stroke-linejoin="round" stroke-linecap="round" transform="' + place + 'rotate(' + (s[4] || 0) + ' 100 100)">' + ['#fff6e6|' + s[1] + '|#fff6e6|20'].concat(l).map(function (c) { c = c.split('|'); return '<path d="' + c[1] + '" fill="' + (c[0] || 'none') + '"' + (c[2] ? ' stroke="' + c[2] + '" stroke-width="' + c[3] + '"' : '') + '/>'; }).join('') + '</g>';
   }
 
-  /* les cinq voitures, de profil, nez à droite : 48 unités par mètre, sol à y = 92 ; k : l’autocollant sur la portière (centre, côté) */
+  /* les voitures, de profil, nez à droite : 48 unités par mètre, sol à y = 92 ; k : l’autocollant sur la portière (centre, côté) */
   var ROUES = { pitchoun: [63, 179, 14.5], bastidon: [58, 190, 15.5], farandole: [58, 165, 14.5], nacre: [50, 188, 17], girelle: [53, 179, 17] };
   function roue(x, r, genre) {
     var s = '<circle cx="' + x + '" cy="' + (92 - r) + '" r="' + r + '" fill="#14161c"/><circle cx="' + x + '" cy="' + (92 - r) + '" r="' + (r * 0.72).toFixed(1) + '" fill="#2b2f38"/>', i, a, c = 92 - r, k = r * 0.66;
@@ -708,7 +708,7 @@
   function etoilesDe(p, id) { var x = p.m[id]; return x ? x.e[0] + x.e[1] + x.e[2] : 0; }
   function totalEtoiles(p) { return MISSIONS.reduce(function (s, m) { return s + etoilesDe(p, m.id); }, 0); }
   function chapitrePlein(p, id) { return MISSIONS.every(function (m) { return m.chapitre !== id || etoilesDe(p, m.id) === 3; }); }
-  /* un chapitre s’ouvre au nombre d’étoiles, ou quand toutes les missions ouvertes avant lui sont réussies : personne ne reste bloqué */
+  /* un chapitre s’ouvre au nombre d’étoiles, ou quand toutes les missions d’avant sont réussies : personne ne reste bloqué */
   function chapitresOuverts(p) {
     var o = {}, t = totalEtoiles(p), fini = true;
     CHAPITRES.forEach(function (c) {
@@ -1104,7 +1104,7 @@
   }
 
   /* ---------- les réglages ---------- */
-  /* connexion sans compteur, dite par le téléphone ? Safari ne le dit jamais : il faut l’accord du joueur */
+  /* sans compteur ? Safari ne le dit jamais : il faut l’accord du joueur */
   function libreAcces() { return !!(GG.sim.charge && GG.sim.charge.connexionLibre && GG.sim.charge.connexionLibre()); }
   function seul() { return libreAcces() || V.prog.reglages.cote; }
   function blocDecor() {
@@ -1114,7 +1114,7 @@
     else if (e.absent) h = '<p>Le décor se télécharge au premier départ, une seule fois. Ensuite, tout marche sans Internet.</p>';
     else {
       la = e.octets - e.manquants;
-      h = '<p class="' + (e.complet ? 'co-ok' : '') + '">' + (la ? e.texte.replace(/([^.!])$/, '$1.') + (e.complet ? ' Vous pouvez rouler partout, même sans réseau.' : ' Le reste s’ajoute quand vous roulez' + (seul() ? ', petit à petit.' : ', là où vous passez.')) : 'Aucune route sur ce téléphone pour l’instant\u00a0: elle se télécharge au premier départ, une seule fois.') + '</p>' +
+      h = '<p class="' + (e.complet ? 'co-ok' : '') + '">' + (la ? e.texte.replace(/([^.!])$/, '$1.') + (e.complet ? ' Vous pouvez rouler partout, même sans réseau.' : ' Le reste s’ajoute quand vous ' + (seul() ? 'roulez, petit à petit.' : /voitures$/.test(e.texte) ? 'prenez la voiture.' : 'roulez, là où vous passez.')) : 'Aucune route sur ce téléphone pour l’instant\u00a0: elle se télécharge au premier départ, une seule fois.') + '</p>' +
         (e.complet ? '' : '<button type="button" class="btn big" data-a="tout">Tout garder hors ligne (' + mo(e.manquants + e.socle.manquants) + ')</button>' + (libreAcces() ? '' : '<p class="co-forfait">Hors Wi-Fi, cela compte dans votre forfait.</p>' + bascule('cote', 'Compléter la côte en roulant', 'Le reste arrive tout seul pendant vos trajets, et compte dans votre forfait hors Wi-Fi.', V.prog.reglages.cote)));
       if (la) h += V.libere ? '<div class="co-conseil"><p>Retirer les routes de ce téléphone\u00a0? Vos étoiles restent, Ciel d’Azur aussi. Il faudra Internet pour repartir.</p><button type="button" class="btn" data-a="liberer-oui">Oui, libérer la place</button><button type="button" class="btn link" data-a="liberer-non">Non, je les garde</button></div>' :
         '<button type="button" class="btn" data-a="liberer">Libérer la place (' + mo(la) + ')</button>';

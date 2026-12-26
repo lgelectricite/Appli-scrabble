@@ -195,7 +195,7 @@
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'monitrice', radio: 'Posée au clair de lune. Ça, mes autres élèves ne me croiront jamais.' }],
       repliques: [{ quand: { etape: 2, distance: 2500 }, voix: 'monitrice', txt: 'Sans volets, elle flotte longtemps. Réduisez tôt, et visez le tout début des lumières.' }],
       objectifs: [FINI, but('Se poser à moins de 8\u00a0m de l’axe', 'axe', 8), but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2)],
-      conseils: { defaut: 'Sans instruments, écoutez\u00a0: l’air qui siffle plus fort, c’est la vitesse qui monte. Gardez les lumières de la piste immobiles dans la vitre.', dur: 'La nuit, on croit toujours être plus haut. Attendez que les feux de bord vous arrivent aux épaules pour arrondir.' } },
+      conseils: { defaut: 'Sans instruments, écoutez\u00a0: l’air qui siffle plus fort, c’est la vitesse qui monte. Gardez les lumières de la piste immobiles dans la vitre.', dur: 'La nuit, on croit toujours être plus haut. Relevez doucement le nez dès que les feux de bord filent de chaque côté.' } },
 
     { id: 'lourd', n: 21, nom: 'Trop lourd pour se poser', chapitre: 'imprevus', avion: 'zenith', lieu: 'Large du cap Ferrat', duree: 5, niveau: 3,
       heure: 16.5, meteo: { nom: 'Après-midi doré', type: 'voile', nuages: 0.35, base: 2600, visibilite: 38000, vent: vent(60, 3, 1), pluie: 0, houle: 0.2 },
@@ -841,7 +841,7 @@
     faible: ['Tout le monde marche tout seul jusqu’à la porte\u00a0: c’est l’essentiel.', 'Bon. On va dire que la piste était surprise, elle aussi.', 'J’ai vu bien pire. C’était moi, d’ailleurs, à vos débuts.', 'Vous l’avez ramené par terre, et ce n’était pas gagné. Respirez, et on y retourne.', 'Les amortisseurs demandent une pause. Vous, non\u00a0: encore un tour\u00a0?', 'Rien de cassé, tout à apprendre. J’adore ce moment-là.']
   };
   var CONSEILS = {
-    douceur: ['À deux ou trois mètres du sol, regardez le bout de la piste et relevez le nez tout doucement.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
+    douceur: ['Vers vingt mètres en avion de ligne, vers cinq pour les petits, regardez le bout de la piste et relevez doucement le nez.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
     axe: ['Alignez-vous loin de la piste\u00a0: à deux kilomètres, une correction se voit à peine\u00a0; à cent mètres, elle fait peur.', 'Regardez l’extrémité de la piste, pas son début\u00a0: l’avion va où l’on regarde.', 'De petites inclinaisons, courtes, et tout de suite ramenées à plat.'],
     court: ['Trop court\u00a0: gardez un filet de gaz jusqu’au seuil, et visez les gros traits blancs.', 'Un peu bas dans les derniers mètres. Si le point visé monte dans la vitre, remettez des gaz.'],
     long: ['La piste derrière vous ne sert plus à rien\u00a0: réduisez un peu plus tôt, et posez dans les premières bandes.', 'L’avion a flotté parce qu’il allait trop vite. La vitesse se règle avant le seuil, pas après.'],
