@@ -239,7 +239,9 @@ tombe. Les photos sont dans les fichiers joints à l'essai. `[safari: crampons/i
 ou `[safari: crampons/mac]` ne prend qu'un des deux appareils. Un Mac peut manquer chez
 GitHub (« not acquired by Runner ») : on relance, rien n'est cassé.
 
-Deux essais plus courts l'accompagnent. `crampons_lent` rejoue la remontée de rivière
+Trois essais plus courts l'accompagnent. `crampons_amis` ne joue que la sortie à
+plusieurs ; il écrit, comme `crampons`, ce que met le courrier d'un joueur à l'autre, et
+qui de l'ordinateur d'essai ou de la page était en retard. `crampons_lent` rejoue la remontée de rivière
 sur un téléphone débordé (processeur freiné neuf fois) : Safari retire l'image à qui
 fait attendre une réponse plus de quinze secondes. `crampons_puce` est une sonde, sans
 verdict : ce que la carte graphique d'Apple lit de chacune de nos images, réductions

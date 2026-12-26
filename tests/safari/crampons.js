@@ -8,7 +8,7 @@
  * La cadence est écrite, jamais jugée : c’est celle d’une machine virtuelle, pas d’un téléphone.
  */
 'use strict';
-const P = require('./pilote.js'), fs = require('fs'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
+const P = require('./pilote.js'), fs = require('fs'), path = require('path'), { monitorEventLoopDelay } = require('perf_hooks'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
 const SUR = process.argv[2] || 'mac', SECONDES = +process.env.GG_SECONDES || 30, t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 const PARTIES = [
   { nom: 'plateau', mission: 'tour-plateau', qualite: 'auto', fine: false },                      // un premier départ : la qualité que l’appli choisit seule, sans la haute finesse
@@ -237,7 +237,18 @@ async function joue(p) {
 async function ensemble(p) {
   console.log('--- rouler ensemble, qualité ' + p.qualite + ' ---');
   const A = require('../outils/amis-quad.js'), relais = await A.relais(), lit = (m, s, d) => W.attends((m, s) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/\s+/g, ' ')); }, d || 120000, m, s), texte = s => W.ev(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; }, s);
-  const garde = () => W.ev(u => { const S = window.WebSocket; window.__autres = []; window.WebSocket = class extends S { constructor(v, q) { if (String(v).indexOf(u) !== 0) { window.__autres.push(String(v)); throw new Error('relais interdit pendant les essais : ' + v); } super(v, q); } }; return 1; }, relais.url);
+  /* le courrier : chaque état de machine qui part ou qui arrive, et quand ; la page et l’ami vivent sur le même ordinateur, à la même heure */
+  const facteur = (l, sens, d) => { if (l.length < 6000 && String(d).indexOf('"t":"e"') > 0) { const e = JSON.parse(d).d.e; l.push([sens, Date.now(), Array.isArray(e) ? e[e.length - 1] : e]); } };
+  const garde = () => W.ev((u, facteur) => {
+    const S = window.WebSocket, note = (0, eval)('(' + facteur + ')'); window.__autres = []; window.__courrier = [];
+    window.WebSocket = class extends S { constructor(v, q) { if (String(v).indexOf(u) !== 0) { window.__autres.push(String(v)); throw new Error('relais interdit pendant les essais : ' + v); } super(v, q); this.addEventListener('message', e => note(window.__courrier, 'recu', e.data)); } send(d) { note(window.__courrier, 'envoye', d); super.send(d); } };
+    let a = performance.now(); window.__lente = 0; setInterval(() => { const b = performance.now(); window.__lente = Math.max(window.__lente, b - a - 50); a = b; }, 50); return 1;
+  }, relais.url, String(facteur));
+  /* de l’un à l’autre : ce que met une nouvelle (ms ; d’ordinaire, neuf fois sur dix, au pire), et le plus long silence, chez qui écrit puis chez qui lit */
+  const trajet = (l, m, a, b) => {
+    const part = l.filter(q => q[0] === 'envoye' && q[1] >= a && q[1] <= b), vient = m.filter(q => q[0] === 'recu' && q[1] >= a && q[1] <= b), quand = new Map(part.map(q => [q[2], q[1]])), d = vient.filter(q => quand.has(q[2])).map(q => q[1] - quand.get(q[2])).sort((x, y) => x - y);
+    const trou = k => { let s = 0; for (let i = 1; i < k.length; i++) s = Math.max(s, k[i][1] - k[i - 1][1]); return s; }, c = k => d.length ? d[Math.min(d.length - 1, Math.floor(d.length * k))] : -1; return { partis: part.length, arrives: d.length, met: [c(0.5), c(0.9), c(1)], silence: [trou(part), trou(vient)] };
+  };
   const AMI = n => { const P = GG.sim.test.jeu(), a = P && P.ens && P.ens.etat().amis.find(q => q.nom === n), v = P && P.moi.v; return a ? { visible: a.visible, present: +a.present.toFixed(2), distance: +a.distance.toFixed(1), x: a.x, z: a.z, nom: +a.nom_vu.toFixed(2), modele: a.modele, moi: [v.x, v.z] } : null; };
   const ouverte = () => W.attends(() => { const P = window.GG.sim && GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!P && P.phase === 'route' && !P.fige && !!P.ens; }, 280000), pret = async () => { if (await W.ev(() => !!document.querySelector('[data-a="s-pret"]'))) await clique('[data-a="s-pret"]'); };
   /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles.
@@ -246,8 +257,11 @@ async function ensemble(p) {
   const roulent = async (ami, nom) => {
     const e = await W.ev(() => { const v = GG.sim.test.jeu().moi.v; return [v.x, v.z, v.cap]; }), c = ami.S.pistePres(e[0], e[1], 80, {}), k = Math.cos((c.cap - e[2]) * Math.PI / 180) < 0 ? -1 : 1, q = ami.S.surPiste(c.piste, c.s + k * 12, {}); ami.poser(q.x, q.z, (q.cap + (k > 0 ? 0 : 180)) % 360).fait('piste', 6).tourne().entre();
     await W.attends(n => { const P = GG.sim.test.jeu(), a = P.ens.etat().amis.find(q => q.nom === n); return !!a && a.visible && a.present > 0.95; }, 60000, nom);
-    await W.ev(() => { GG.sim.test.commander((dt, j, m) => { const S = GG.sim.test.jeu().S, r = S.pistePres(m.x, m.z, 60, {}); if (!r) return { direction: 0, gaz: 0, freins: 0.5 }; const k = Math.cos((r.cap - m.cap) * Math.PI / 180) < 0 ? -1 : 1, q = S.surPiste(r.piste, r.s + k * (4 + Math.abs(m.vitesse) * 0.7), {}), a = ((Math.atan2(q.x - m.x, m.z - q.z) * 180 / Math.PI - m.cap) % 360 + 540) % 360 - 180; return { direction: Math.max(-1, Math.min(1, a / 25)), gaz: m.vitesse < 5 ? 0.7 : 0.1, freins: m.vitesse > 6.5 ? 0.4 : 0 }; }); window.__pas.length = 0; return 1; });
+    await W.ev(() => { GG.sim.test.commander((dt, j, m) => { const S = GG.sim.test.jeu().S, r = S.pistePres(m.x, m.z, 60, {}); if (!r) return { direction: 0, gaz: 0, freins: 0.5 }; const k = Math.cos((r.cap - m.cap) * Math.PI / 180) < 0 ? -1 : 1, q = S.surPiste(r.piste, r.s + k * (4 + Math.abs(m.vitesse) * 0.7), {}), a = ((Math.atan2(q.x - m.x, m.z - q.z) * 180 / Math.PI - m.cap) % 360 + 540) % 360 - 180; return { direction: Math.max(-1, Math.min(1, a / 25)), gaz: m.vitesse < 5 ? 0.7 : 0.1, freins: m.vitesse > 6.5 ? 0.4 : 0 }; }); window.__pas.length = 0; window.__courrier.length = window.__lente = 0; return 1; });
+    const lettres = [], debut = Date.now(), lui = monitorEventLoopDelay({ resolution: 10 }); ami.courrier = (sens, d) => facteur(lettres, sens, d); lui.enable();
     const loin = [], elle = [], la = [], ou = () => { const h = ami.vus[Object.keys(ami.vus)[0]]; return [[ami.v.x, ami.v.z], h ? [h.x, h.z] : null]; }; for (let i = 0; i < SECONDES; i++) { await P.attends(700); await debout(); const b = ou(), a = await W.ev(AMI, nom), d = ou(); if (!a) throw new Error(nom + ' n’est plus là'); la.push(a.present); loin.push(ecart(a.x, a.z, b[0], d[0])); if (b[1] && d[1]) elle.push(ecart(a.moi[0], a.moi[1], b[1], d[1])); }
+    const fin = Date.now(), [page, lente] = await W.ev(() => [window.__courrier.splice(0), Math.round(window.__lente)]); lui.disable(); ami.courrier = null; const vers = trajet(lettres, page, debut, fin), retour = trajet(page, lettres, debut, fin), dit = q => q.arrives + ' nouvelles sur ' + q.partis + ', ' + q.met.join(', ') + ' ms, silence ' + q.silence.join(' et ') + ' ms';
+    console.log('    le courrier, ' + nom + ' → la page : ' + dit(vers) + ' ; la page → ' + nom + ' : ' + dit(retour) + ' ; au pire, ' + nom + ' en retard de ' + Math.round(lui.max / 1e6) + ' ms, la page de ' + lente + ' ms');
     const x = await W.ev(AMI, nom), r = await W.ev(RELEVE), m = l => +l.sort((a, b) => a - b)[Math.floor(l.length * 0.9)].toFixed(1), v = [m(loin), elle.length ? m(elle) : -1], permis = 3 + 6 * (0.2 + r.pas.lent / 1000), sur = la.filter(k => k > 0.95).length; console.log('    ' + sec() + ', avec ' + nom + ' : ' + JSON.stringify(r)); await photo(p, nom === 'Léa' ? 'lea' : 'papi');
     /* bien là tout du long, et pas seulement au dernier regard : quand ses nouvelles tardent trop, il s’efface et reparaît à sa place, ce qu’un iPhone simulé essoufflé fait voir une fois ou deux */
     check(nom + ' roule avec moi : bien là ' + sur + ' fois sur ' + la.length + ', vu à ' + v[0] + ' m de sa vraie place, il me voit à ' + v[1] + ' m de la mienne', sur >= 0.8 * la.length && v[0] < permis && v[1] >= 0 && v[1] < permis, [x, la, permis, loin, elle]); return r;

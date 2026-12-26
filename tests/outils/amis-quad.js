@@ -10,6 +10,7 @@
  *                                                                                                       fait('vers', 7, {x, z}) : droit sur ce point
  *   const papi = await A.ami({ role: 'h', nom: 'Papi', vehicule: 'tarasque', couleur: '#e0a020', reglages: {…} });      c’est lui qui reçoit : papi.E.code, papi.E.partir()
  *   lea.dort(true) : son téléphone dort, toujours relié mais muet ; lea.coupe(true) : plus de réseau du tout, elle roule toujours, et se reconnecte à coupe(false)
+ *   lea.courrier = (sens, texte) => … : tout ce qu’elle envoie ('envoye') et tout ce qui lui arrive ('recu')
  *   lea.part() : elle s’en va ; await A.fin() : tout le monde s’en va, le relais s’arrête
  */
 'use strict';
@@ -30,7 +31,10 @@ class Ami {
   constructor(o) {
     const m = {}, ec = this.ecouteurs = [], root = { crypto: globalThis.crypto, performance: globalThis.performance, console: console, localStorage: { getItem: (k) => k in m ? m[k] : null, setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } },
       addEventListener: (n, f) => ec.push([n, f]), removeEventListener: (n, f) => { const i = ec.findIndex((e) => e[0] === n && e[1] === f); if (i >= 0) ec.splice(i, 1); } };
-    root.document = { visibilityState: 'visible', hidden: false, addEventListener: root.addEventListener, removeEventListener: root.removeEventListener }; const ami = this, Sienne = root.WebSocket = class extends Prise { constructor(url) { super(url, ami.coupee); ami.prise = this; } send(d) { if (!ami.muet || d === 'ping') super.send(d); } };
+    root.document = { visibilityState: 'visible', hidden: false, addEventListener: root.addEventListener, removeEventListener: root.removeEventListener }; const ami = this, Sienne = root.WebSocket = class extends Prise {
+      constructor(url) { super(url, ami.coupee); ami.prise = this; this.addEventListener('message', (e) => ami.courrier && ami.courrier('recu', e.data)); }
+      send(d) { if (ami.muet && d !== 'ping') return; if (ami.courrier) ami.courrier('envoye', d); super.send(d); }
+    };
     charger(root, root, root, root.document, root.localStorage, Sienne, undefined, { log() {}, warn() {}, error: console.error });
     root.GG.sim.quadPhysique = QP; root.GG.Online.setServeur(R.url); this.GG = root.GG; this.o = o; this.dits = []; this.vus = {}; this.v = this.S = this.h = null; this.quoi = 'arret'; this.vit = 5; this.muet = this.coupee = false; tous.add(this);
   }
