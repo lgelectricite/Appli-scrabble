@@ -143,6 +143,8 @@ async function menu(p) {
   }
   p.toiles = await W.ev(TOILES); await W.ev(PREPARE, p.fine);
 }
+/* GG_FREIN : autant de tâches sans fin pendant que la partie s’ouvre, pour jouer un téléphone lent (crampons_lent.js) */
+let freins = []; const freine = oui => { freins.forEach(x => x.kill('SIGKILL')); freins = []; for (let i = 0; oui && i < +(process.env.GG_FREIN || 0); i++) freins.push(require('child_process').spawn('yes', [], { stdio: 'ignore' })); }; process.on('exit', () => freine(false));
 /* du menu à la piste, en acceptant le téléchargement */
 async function part(p) {
   const libre = s => W.ev(s => !!document.querySelector(s), s), chapitre = await W.ev(id => GG.byId.quad.MISSIONS.find(m => m.id === id).chapitre, p.mission);
@@ -154,13 +156,13 @@ async function part(p) {
   await clique('.o-fiche .qd-go'); const a = Date.now();
   await W.attends(() => !!document.querySelector('.o-prep [data-a="telecharger"]:enabled, .o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 120000);
   if (await libre('.o-prep [data-a="telecharger"]:enabled')) { await clique('.o-prep [data-a="telecharger"]'); await W.attends(() => !!document.querySelector('.o-prep [data-a="partir-pret"]:enabled, #sim-plein, .qd-erreur'), 240000); }
-  p.telecharge = Date.now() - a; if (await libre('.o-prep [data-a="partir-pret"]:enabled')) await clique('.o-prep [data-a="partir-pret"]'); const b = Date.now();
+  p.telecharge = Date.now() - a; if (await libre('.o-prep [data-a="partir-pret"]:enabled')) await clique('.o-prep [data-a="partir-pret"]'); const b = Date.now(); freine(true);
   for (let k = 0; ; k++) {
-    const r = await W.attends(() => { if (document.querySelector('.qd-erreur')) throw new Error('le menu dit : ' + document.querySelector('.qd-erreur').textContent); if (window.__coupures.length > window.__vues) return 'coupee'; const T = window.GG.sim && GG.sim.test, j = T && T.jeu && T.jeu(); return !!j && (j.phase === 'route' || j.phase === 'expose') && 'prete'; }, 280000); if (r === 'prete') break;
+    const r = await W.attends(() => { if (document.querySelector('.qd-erreur')) throw new Error('le menu dit : ' + document.querySelector('.qd-erreur').textContent); if (window.__coupures.length > window.__vues) return 'coupee'; const T = window.GG.sim && GG.sim.test, j = T && T.jeu && T.jeu(); return !!j && (j.phase === 'route' || j.phase === 'expose') && 'prete'; }, process.env.GG_FREIN ? 900000 : 280000); if (r === 'prete') break;
     await P.attends(3000); const x = await W.ev(() => { window.__vues = window.__coupures.length; const b = [...document.querySelectorAll('.sim-panneau button')].find(b => b.textContent === 'Réessayer'), d = (document.querySelector('.sim-panneau') || {}).textContent; if (b) b.click(); return [window.__coupures[window.__vues - 1], d, !!b]; });
     check('l’image tient pendant le chargement', false, x); journal(x[0].quand); if (!x[2] || k > 2) throw new Error('l’image coupée ne revient pas');
   }
-  p.ouvre = Date.now() - b; const l = await W.ev(() => window.__lents.splice(0)); if (l.length) console.log('    longues attentes : ' + l.map(q => q[0] + ' ' + q[1] + ', ' + q[2] + ' ms, « ' + q[3] + ' »').join(' ; ').slice(0, 4000));
+  freine(false); p.ouvre = Date.now() - b; const l = await W.ev(() => window.__lents.splice(0)); if (l.length) console.log('    longues attentes : ' + l.map(q => q[0] + ' ' + q[1] + ', ' + q[2] + ' ms, « ' + q[3] + ' »').join(' ; ').slice(0, 4000));
   if (await libre('.qj-depart button')) await clique('.qj-depart button'); await W.attends(() => GG.sim.test.jeu().phase === 'route', 30000);
 }
 async function photo(p, nom) {
