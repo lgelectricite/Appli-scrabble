@@ -60,9 +60,9 @@
   };
   /* les mêmes noms dans les tables du monde et du décor communs : loin du carré, on n’a besoin que d’un horizon */
   var MONDES = {
-    'quad-eco': { portee: 1400, hd: 0, pres: 1, dhd: 0, dpres: 5000, aniso: 2, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 74 },
-    'quad-normale': { portee: 1700, hd: 0, pres: 2, dhd: 0, dpres: 6000, aniso: 4, ombre: 768, grain: 512, env: 128, loin: 768, mo: 78 },
-    'quad-haute': { portee: 3000, hd: 0, pres: 2, dhd: 0, dpres: 9000, aniso: 8, ombre: 768, grain: 512, env: 192, loin: 1024, mo: 120 }
+    'quad-eco': { portee: 1400, hd: 0, pres: 1, dhd: 0, dpres: 5000, aniso: 2, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 74, bloc: 74 },
+    'quad-normale': { portee: 1700, hd: 0, pres: 2, dhd: 0, dpres: 6000, aniso: 4, ombre: 768, grain: 512, env: 128, loin: 768, mo: 78, bloc: 78 },
+    'quad-haute': { portee: 3000, hd: 0, pres: 2, dhd: 0, dpres: 9000, aniso: 8, ombre: 768, grain: 512, env: 192, loin: 1024, mo: 120, bloc: 120 }
   };
   var DECORS = {
     'quad-eco': { bati: 200, batiMax: 1300, arbres: 900, densite: 9, atlas: 96, nuage: 128, nuages: 26, bouffees: 8, bateaux: 0, autos: 0, lampes: 0.4, pluie: 1100, ombres: 0, ombresRes: 0 },
@@ -2094,6 +2094,14 @@
         }
       });
       for (j = 0; j < n; j++) for (i = 0; i < n; i++) if (D[j * n + i] < W[j * n + i] && auLarge(i, j)) oP[j * n + i] = 1;
+      combler(W);
+    }
+    /* entre deux bois ainsi posés, une bande de moins de cent trente mètres ferait, de loin, un carré clair aux bords droits sur la crête : le bois la prend aussi, sauf près d’une route que l’on montre, et près du bord */
+    function combler(W) {
+      var n = NO, b = OURLET / 32 - 3, P = new Uint8Array(oP), i, j, k, q, d, l;
+      for (k = 0; k < 2; k++) for (j = 1; j < n - 1; j++) for (d = -1, i = 1; i < n - 1; i++) {
+        q = k ? i * n + j : j * n + i; if (!P[q]) continue; if (d > 0 && i - d > 1 && i - d < 6) for (l = d + 1; l < i; l++) { q = k ? l * n + j : j * n + l; if (W[q] > 1e8 && (l <= b || j <= b || l >= n - 1 - b || j >= n - 1 - b)) oP[q] = 1; } d = i;
+      }
     }
     /*
      * Une rivière ne grimpe pas. Où le reflet de son lit, eau et galets, monterait sur un versant, l’ourlet montre un autre coin du pays, boisé, pris quelques carreaux de 32 m plus loin : un décalage par secteur (quatre de
@@ -2771,13 +2779,13 @@
     var FONTE = 19000, uFonte = { value: FONTE }, fondue = false;
     function fondre() {
       var g = scene.getObjectByName('monde'), Z = donM.monde.zone, vus = [], P = null, rang = {}, V, i, k, c, a, v, I, n, x, z;
-      var A = ['uniform vec4 uGrille;', 'uniform vec4 uGrille;\nuniform float qFonte;', 'for ( int n = 0; n < 3; n ++ )', 'for ( int n = 0; n < 4; n ++ )', 'if ( s >= 8 ) break;', 'if ( s >= 16 ) break;', '/ ( uGrille.w * float( s ) )', '/ ( s == 8 ? qFonte : uGrille.w * float( s ) )'];
+      var MAILLE = ['uniform vec4 uGrille;', 'uniform vec4 uGrille;\nuniform float qFonte;', 'for ( int n = 0; n < 3; n ++ )', 'for ( int n = 0; n < 4; n ++ )', 'if ( s >= 8 ) break;', 'if ( s >= 16 ) break;', '/ ( uGrille.w * float( s ) )', '/ ( s == 8 ? qFonte : uGrille.w * float( s ) )'];
       if (!g) return;
       /* monde.js écrit en dur la taille de sa carte des pentes : elle vaut maintenant celle de la zone rognée */
       if (abords) for (i = 0; i < g.children.length; i++) { a = g.children[i].material; if (a && a.fragmentShader) { a.fragmentShader = a.fragmentShader.split('vec2( 1793.0, 1281.0 )').join('vec2( ' + abords.meta.l + '.0, ' + abords.meta.h + '.0 )'); a.needsUpdate = true; } }
       for (i = 0; i < g.children.length; i++) {
         c = g.children[i]; a = c.material; if (!c.geometry || !c.geometry.attributes.aCase || vus.indexOf(a) >= 0) continue;
-        for (k = 0, v = a.vertexShader; k < A.length && v; k += 2) v = v.split(A[k]).length === 2 ? v.replace(A[k], A[k + 1]) : '';
+        for (k = 0, v = a.vertexShader; k < MAILLE.length && v; k += 2) v = v.split(MAILLE[k]).length === 2 ? v.replace(MAILLE[k], MAILLE[k + 1]) : '';
         if (!v) { if (root.console) root.console.warn('quad-decor : relief commun, repère absent'); return; }
         a.uniforms.qFonte = uFonte; vus.push(a); a.userData.quad = v;
       }

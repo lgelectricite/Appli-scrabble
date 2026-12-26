@@ -425,9 +425,11 @@ console.log('--- Ce que le jeu change dans les nuanceurs des autres ---');
   const plat = f => lis(f).replace(/'\s*(?:\/\*[^]*?\*\/\s*|\/\/[^\n]*\n\s*)*[,+]\s*(?:\/\*[^]*?\*\/\s*|\/\/[^\n]*\n\s*)*'/g, '\n').replace(/\\n/g, '\n').replace(/\\'/g, "'"); // une ligne du nuanceur par morceau de texte
   const manque = (l, ou) => { const tout = ou.map(plat).join('\n'); return l.filter((x, i) => i % 2 === 0 && tout.indexOf(x) < 0).map(x => x.slice(0, 70)); };
   const C = 'js/sim/quad-ciel.js', D = 'js/sim/quad-decor.js', E = 'js/sim/quad-effets.js', DC = 'js/sim/decor.js', M = 'js/sim/monde.js', mal = []; let n = 0;
-  [[C, 'BATI_V', [DC]], [C, 'BATI_F', [DC]], [C, 'ARBRES_F', [DC]], [C, 'SOL_V', [M]], [C, 'SOL_F', [M]], [D, 'MAISONS', [DC, C]]].forEach(x => { const l = tableau(lis(x[0]), x[1]); n += l.length / 2; if (!l.length || l.length % 2) mal.push(x[1] + ' introuvable'); manque(l, x[2]).forEach(y => mal.push(x[1] + ' : ' + y)); });
+  [[C, 'BATI_V', [DC]], [C, 'BATI_F', [DC]], [C, 'ARBRES_F', [DC]], [C, 'SOL_V', [M]], [C, 'SOL_F', [M]], [D, 'MAISONS', [DC, C]], [C, 'NORD', [M]], [D, 'MAILLE', [M]]].forEach(x => { const l = tableau(lis(x[0]), x[1]); n += l.length / 2; if (!l.length || l.length % 2) mal.push(x[1] + ' introuvable'); manque(l, x[2]).forEach(y => mal.push(x[1] + ' : ' + y)); });
   tableau(lis(C), 'TREMPE').forEach(x => { n += x[2].length / 2; manque(x[2], [E, D]).forEach(y => mal.push('pluie sur « ' + x[0] + ' » : ' + y)); });
   { const x = (lis(C).match(/t = '(gl_FragColor = [^']*)'/) || [])[1]; n++; if (!x || lis(E).indexOf(x) < 0) mal.push('eau de nuit : ' + x); }
+  /* celles qui tiennent en une ligne : la taille de la carte des pentes, les arbres lointains, le dôme du ciel */
+  [[M, 'vec2( 1793.0, 1281.0 )'], [DC, 'float d = distance(c, b), lim ='], [DC, 'k = g * (1. - smoothstep(.78, 1., d / lim))'], [DC, 'sp = floor(iB.w / 16.)'], [M, '  gl_FragColor = vec4( col, 1.0 );'], [M, 'vec3 d = normalize( vDir )'], [C, '  gl_FragColor = vec4( col, 1.0 );'], [C, 'vec3 d = normalize( vDir )']].forEach(x => { n++; if (lis(x[0]).indexOf(x[1]) < 0 || lis(D).indexOf(x[1]) < 0) mal.push(x[0] + ' : ' + x[1]); });
   check('chaque phrase remplacée existe toujours, mot pour mot : ' + n, n >= 38 && !mal.length, mal);
   /* les corrections de la relecture « vrai iPhone » : chacune laisse une trace dans le code */
   const r = require('child_process').spawnSync(process.execPath, [path.join(ROOT, 'docs/quad-suite/cles-iphone.js'), ROOT], { encoding: 'utf8' }).stdout, q = /^(\d+) sur (\d+) en place/.exec(r) || [];

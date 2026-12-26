@@ -399,6 +399,9 @@ seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte 
 (`elaguer`), et ils reculent les premiers quand l’image coûte trop. Ce que leur nuanceur efface, `portees` le calcule d’avance : qui change l’un change l’autre, l’essai de l’image compare.
 Au-delà de 14 à 19 km, le relief commun glisse sur une maille de 512 m et une tuile n’est plus qu’un carreau (`fondre`). Au-delà de 5 km du carré, ses photos sont en 256 et ses hauteurs en demi-réels (`pays`) ;
 sans mer ni lac à moins de 5 km, sa carte du rivage est au quart (`eauLoin`).
+Ses photos proches tiennent en deux images, la clarté en entier et la teinte deux fois plus petite (`photosEnDeux` de `monde.js`, lues par `LIRE` et `PAYS`) : 12 à 15 Mo de moins, sans rien de visible. Une carte graphique qui refuse
+ce format les garde d’un bloc ; `bloc` (table `MONDES`) dit alors la place qu’elles ont. La lisière nord de l’Estéron (`quad-ciel.js`) lit les deux formes. Quand `monde.js` ou `decor.js` change, `tests/test_quad.js` dit quelle phrase empruntée
+a disparu ou changé, et `test_quad_image.js` refuse tout « repère absent » dans la console : sans eux, la greffe saute sans bruit.
 De ses trente-cinq tuiles de 8 km, on ne garde que les six qui se voient du terrain (`ALENTOURS`, vérifié depuis cent points de chaque carte ; une carte absente de la table garde tout) : 26 Mo de moins.
 De près (un point de l’image couvre moins de vingt centimètres), le nuanceur donne aux maisons du décor commun crépi, soubassement, porte, fenêtres en retrait, lames de volets et tuiles (`maisons`).
 Le ciel du monde commun, ses nuages, sa pluie et l’habit de ses maisons sont remplacés de même, en mémoire et pour le quad seulement, par `js/sim/quad-ciel.js` (§ 6.3) ; `decor.js` est alors
@@ -453,7 +456,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   voit est celle du monde commun. La physique n’en sait rien : on fait demi-tour à 40 m du bord. Une carte de plus n’a rien à régler.
 - Ce que l’ourlet ne reflète pas tel quel : une route qui sort ne monte pas en toboggan, une rivière ne grimpe pas. Autour des routes d’au moins 3,5 m, le pays se plie jusqu’à 90 m du bord, et plus
   loin tant qu’il suffit de quatre mètres (`adoucir`) ; passé cela, une route à plus d’un mètre sur quatre, ou un lit reflété sur un versant (`lits`), laisse voir un autre coin du pays, boisé : un
-  décalage par secteur de 896 m, choisi au chargement (`choisirAutre`, `uAutre`, `D.monde.quad.autre`), suivi par la photo, les bois, les plantes et les arbres lointains.
+  décalage par secteur de 896 m, choisi au chargement (`choisirAutre`, `uAutre`, `D.monde.quad.autre`), suivi par la photo, les bois, les plantes et les arbres lointains. Entre deux de ces coins, une bande
+  de moins de 130 m est boisée aussi (`combler`) : restée seule, elle faisait de loin un carré clair sur la crête.
 - Prix de l’ourlet, sur 8 350 images le long du bord, en normale : 77 appels et 290 000 triangles au pire ; 3 % de triangles de plus en moyenne que sans lui, un mégaoctet, un tiers de seconde au
   chargement. Le nuanceur du sol lit ses seize images, pas une de plus ; ce qu’il coûte à la puce d’un vrai téléphone reste à mesurer. Nuanceurs : `glsl.bord` contient `glsl.jour`, plus
   `qDehors(g)`, `qReflet(g)` et `qTerre(g)`.
@@ -492,10 +496,10 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Sous chaque pneu, une ombre courte qui s’efface dès que la roue se lève (`uCorpsP` : l’assiette de la machine) ; sur un pont, l’ombre fine des machines ; la nuit, une nappe de phares au sol devant chacune.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
-  normale, 84 appels et 296 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 248 000 à l’Estérel, 252 000 à l’Estéron, 229 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 66 et 39 à 42 Mo, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
-  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 32 et 27 Mo, 10 à 11 lectures ; haute, 79 appels et 296 000 triangles au plus (234 000 en moyenne) aux lieux les plus chargés des pistes de l’Estérel, 64 à 67 et 47 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
-  Relevé sur la carte graphique, la machine du joueur comprise : en normale, 131 à 133 Mo avec la haute finesse, 140 à 142 sans elle ; en haute, 140 et 151 à l’Estérel.
-  Six machines de trois sortes, groupées devant l’œil : 103 appels au plus, 334 000 triangles et 145 Mo en normale, 345 000 et 153 en haute.
+  normale, 84 appels et 296 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 248 000 à l’Estérel, 252 000 à l’Estéron, 229 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 70 à 72 et 30 Mo avec la haute finesse, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
+  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 36 et 18 Mo, 10 à 11 lectures ; haute, 79 appels et 296 000 triangles au plus (234 000 en moyenne) aux lieux les plus chargés des pistes de l’Estérel, 73 et 32 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+  Relevé sur la carte graphique, la machine du joueur comprise, version 75 : en normale, 123 à 125 Mo avec la haute finesse, 131 sans elle ; en haute, 132 ; en économie, 80.
+  Six machines de trois sortes, groupées devant l’œil : 103 appels au plus, 334 000 triangles et 136 Mo en normale, 345 000 et 145 en haute.
 - Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {plans, objets, stats(), detruire()}`, créé par `quad-decor.js` après les effets (rien sans
   `meta.ponts`) : tabliers, piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, raccordée au sol sur quatre mètres à chaque bout comme dans `S.sonde`. Un appel par
   pont, 5 600 triangles pour les deux (6 000 au plus) ; ombre `fixe` de près, inscrite au loin dans la carte d’ombres du terrain. `quadPonts.plan(pont)` (calcul pur) donne piles, culées, baies, `murs` et

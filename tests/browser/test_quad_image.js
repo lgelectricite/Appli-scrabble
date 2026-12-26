@@ -85,7 +85,7 @@ async function terrain(b, carte, vieille) {
   console.log('--- ' + carte + ', qualité ' + QUALITE + (FINE ? ', haute finesse' : '') + (vieille ? ', sur une vieille puce' : '') + ' ---');
   const ctx = await b.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), erreurs = [];
   p.setDefaultTimeout(900000);
-  p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erreurs.push(m.text().slice(0, 300)); });
+  p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text()) || /repère absent/.test(m.text())) erreurs.push(m.text().slice(0, 300)); });      /* « repère absent » : le monde commun a changé, et une retouche du quad ne s’y pose plus */
   await p.addInitScript(horloge); await p.addInitScript(vieillePuce); if (vieille) await p.addInitScript(() => window.__vieillePuce(WebGL2RenderingContext.prototype));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'dessin-muet.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'memoire-safari.js')));
@@ -169,10 +169,11 @@ async function terrain(b, carte, vieille) {
       }
       for (let i = 6; i < y.length; i++) if (y[i] && y[i - 6] && y[i][1] > y[i - 6][1]) o.montee = Math.max(o.montee, cm((y[i][0] - y[i - 6][0]) / 24));
     }
+    o.bande = [2850, 2896, 2930].map(x => m.quad.grimpe(x, 2560));                       // à l’Estérel : la crête que l’on voit du balcon, face à la mer
     return o;
   });
   check('au bord de la carte, le pays continue sans marche (' + bord.marche + ' m au pire ; ' + bord.bout + ' m au bout)', bord.marche < 1.5 && bord.bout < 3, bord);
-  check('  ses plantes tiennent au sol (' + bord.plantes + ', à ' + bord.ecart + ' m près) ; ses routes montent de ' + Math.round(bord.montee * 100) + ' % au plus' + (carte === 'esterel' ? ' ; la mer reste la mer (' + bord.mer + ' endroits)' : ''), bord.plantes > (QUALITE === 'eco' ? 100 : 500) && bord.ecart < 1 && bord.montee <= 0.3 && (carte !== 'esterel' || bord.mer > 100 && bord.terre === 0), bord);
+  check('  ses plantes tiennent au sol (' + bord.plantes + ', à ' + bord.ecart + ' m près) ; ses routes montent de ' + Math.round(bord.montee * 100) + ' % au plus' + (carte === 'esterel' ? ' ; la mer reste la mer (' + bord.mer + ' endroits) ; pas de carré clair entre deux bois sur la crête' : ''), bord.plantes > (QUALITE === 'eco' ? 100 : 500) && bord.ecart < 1 && bord.montee <= 0.3 && (carte !== 'esterel' || bord.mer > 100 && bord.terre === 0 && bord.bande.every(Boolean)), bord);
   /*
    * Les arbres lointains que quad-decor.js laisse de côté (elaguer) sont bien ceux que le nuanceur efface : tout autour, et sans les plantes proches qui les cachent, la même image avec eux ; une autre s’il en manquait la moitié.
    * Un carré vide compte s’il a été rangé d’ici ; sinon c’est que l’horizon le cache, depuis un autre endroit, et ses arbres n’ont pas à paraître.

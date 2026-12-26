@@ -16,7 +16,7 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 
 ## 2. Limites connues, acceptées
 - Tout a été mesuré sur un navigateur d’essai et une carte graphique logicielle, avec des conducteurs simulés, puis rejoué dans le Safari d’un Mac virtuel (54 à 60 images par seconde) : aucun chiffre ne vient d’un téléphone.
-- Mémoire d’image (limite 160 Mo) : 159,5 Mo au pire, avec six machines ensemble en qualité haute et haute finesse. Il n’y a plus de place.
+- Mémoire d’image (limite 160 Mo), haute finesse comprise : 125 Mo au plus en « Normale », 132 en « Haute » ; à six machines ensemble, 136 et 145. Un téléphone qui refuserait les photos du lointain en deux morceaux (version 75) reviendrait à 159,5 Mo au pire : garder cette marge.
 - Triangles (limite 350 000) : au pire 297 400 triangles et 84 appels de dessin, 229 000 à 252 000 triangles en moyenne, sur les 132 km de pistes des trois terrains, en « Normale » comme en « Haute » (`[navigateur: quad_pistes quad_pistes_haute]`, à refaire après tout changement du décor) ; à six machines groupées, 334 000 à 345 000.
 - La photo du sol est un peu douce vue de très haut ; à l’Estérel, en qualité haute, les buissons lointains sont flous ; les cailloux de moins de 18 cm n’ont pas d’ombre portée.
 - Au-delà de 100 m, les talus raides perdent un peu de leur grain. Tenir la matière du sol plus loin a été essayé, et regardé en onze endroits des trois terrains : à la finesse d’un téléphone, on ne voit presque pas la différence. Laissé.
@@ -37,16 +37,16 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 Vus en relisant pour un vrai iPhone, revus sur la version 75 ; rien n’y a été touché (règle du chantier).
 - **Gênant** · `js/sim/ecran.js:650-654` : en quittant l’avion ou la voiture, 58 à 71 Mo d’image restent pris. Réduire la toile à un pixel **avant** `dispose()` et `forceContextLoss()`. Crampons le contourne déjà (`quad-jeu.js`).
 - **Gênant** · `js/sim/ecran.js:372-383` et `600-607` : l’écran reste allumé pendant une pause oubliée. Rendre le verrou de veille dans `pause(true)`, comme le petit film l’est déjà ; la reprise le redemande.
-- **Gênant** · `css/games/avion.css:608` et `css/games/voiture.css:480` : verrou de rotation mis, ces panneaux ne défilent pas au doigt (`touch-action: pan-y`). Mettre `pan-x pan-y`.
+- **Gênant** · `css/games/avion.css:622, 633` et `css/games/voiture.css:480` : verrou de rotation mis, ces panneaux ne défilent pas au doigt (`touch-action: pan-y`). Mettre `pan-x pan-y`.
 - `js/sim/ecran.js:477-487` : `panne()` ne prévient pas le jeu ; dans l’avion et la voiture, le moteur sonne sous « Petite avarie ».
 - `css/style.css:182, 228-231, 724-726` : marge du haut comptée deux fois, la page défile pour rien.
-- `css/games/avion.css:392` : « Annuler » à 44 px ; `css/style.css:301` : boutons ronds à 42 px ; `css/style.css:575` : pastille « 1–6 » à 10,5 px sur toutes les tuiles.
-- `js/sim/monde.js:1416, 1732, 2135` et `js/sim/decor.js:751, 2938` : `setTimeout(…, 0)` ralentis par Safari pendant le chargement ; `ceder()` de `quad-decor.js` y remédie.
+- `css/games/avion.css:401` : « Annuler » à 44 px ; `css/style.css:301` : boutons ronds à 42 px ; `css/style.css:575` : pastille « 1–6 » à 10,5 px sur toutes les tuiles.
+- `js/sim/monde.js:1494, 1932, 2342` et `js/sim/decor.js:752, 2940` : `setTimeout(…, 0)` ralentis par Safari pendant le chargement ; `ceder()` de `quad-decor.js` y remédie.
 - `js/sim/inclinaison.js:242-252` : téléphone très penché, la position de départ n’est jamais prise et rien ne le dit partout.
 - `js/sfx.js:1166-1192` et `1476` : la musique d’une autre appli s’arrête au premier toucher. Ne préparer nos lecteurs que si notre musique est voulue.
-- `js/sim/charge.js:134-152` : dans l’avion et la voiture, un cache refusé n’est pas signalé (`memoire.plein` à mettre à vrai quand `ouvreCache()` rend `null`).
-- `js/sim/avion-jeu.js:3070` et `js/sim/voiture-jeu.js:1291` (écrite par `js/sim/ecran.js:517`) : « Image allégée pour ce téléphone » redite à chaque relance, même quand rien n’a baissé.
-- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2033-2039`, relancés ligne 2350) ; petits objets créés à chaque image (`js/sim/commandes.js:405`, `js/sim/decor.js:763, 1061`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
+- `js/sim/charge.js:135-153` : dans l’avion et la voiture, un cache refusé n’est pas signalé (`memoire.plein` à mettre à vrai quand `ouvreCache()` rend `null`).
+- `js/sim/avion-jeu.js:3166` et `js/sim/voiture-jeu.js:1291` (écrite par `js/sim/ecran.js:517`) : « Image allégée pour ce téléphone » redite à chaque relance, même quand rien n’a baissé.
+- Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2240-2246`, relancés ligne 2557) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764, 1062`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
 
 - Deux essais mesurent la mémoire au ramasse-miettes près et ont échoué une fois chacun sur GitHub, puis passé, sans que rien ait changé : `tests/test_voiture_modeles.js` (« aucun objet créé pour eux » : 1953 octets par image pour 1700)
   et `tests/test_avion_systemes.js` (« mémoire : moins de 600 octets » : 1092 pour la Cigale). Relancer suffit ; mais ils peuvent retenir une publication : à prendre un jour sur plusieurs séries, en gardant la plus basse.

@@ -42,7 +42,8 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 
 ## 5. Pièges déjà payés
 - Jamais `flat varying` dans un programme dessiné par morceaux ; par image, moins de 20 Mo d’indices réécrits et 8 Mo de copies (`docs/JEUX-3D.md`, § 4.4).
-- Mémoire d’image : à six machines en qualité haute, tout est pris ou presque (`RESTES.md`, § 2). Une image de plus ou plus grande se paie ailleurs, par une image de moins.
+- Mémoire d’image : à six machines en qualité haute, 145 Mo sur 160, mais 159,5 sur une carte graphique qui garde les photos du lointain d’un bloc (`RESTES.md`, § 2). Une image de plus ou plus grande se paie donc ailleurs, par une image de moins.
+- Le quad retouche en mémoire des nuanceurs de `monde.js` et de `decor.js`, phrase par phrase : si `main` les change, une retouche peut sauter sans bruit. `tests/test_quad.js` et `test_quad_image.js` le disent ; regarder ensuite l’image, au loin surtout.
 - `js/games/quad.js` doit rester sous 220 000 octets (un essai le vérifie) : il n’en reste presque rien.
 - Safari coupe l’image dès qu’une réponse de la carte graphique tarde plus de quinze secondes (mesuré, Mac et iPhone simulé). Le chargement vide donc sa file deux fois par seconde (`quad-jeu.js`, `bar.m`). Une image coupée pendant le chargement arrête tout,
   même si le téléphone la rend aussitôt : elle revient vide.

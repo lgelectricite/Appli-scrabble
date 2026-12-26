@@ -1003,18 +1003,23 @@
     }
     /*
      * Le nord de la zone détaillée finit à quelques kilomètres de l’Estéron ; au-delà, le monde commun n’a qu’une photo à trente mètres le point, et la montagne d’en face était un tapis vert. La photo de la lisière s’y replie donc,
-     * comme dans l’ourlet : pleine sur trois kilomètres, éteinte à cinq. Celle des deux tuiles les plus proches, déjà là : deux lecteurs de plus dans cette matière seule.
+     * comme dans l’ourlet : pleine sur trois kilomètres, éteinte à cinq. Celle des deux tuiles les plus proches, déjà là, en deux morceaux ou d’un bloc, comme le monde les range (LIRE) : quatre lecteurs de plus au pire, dans cette matière seule.
      */
     (function () {
       var g = scene.getObjectByName('monde'), T = [], L = null, i, a, u, c = S ? S.x0 + S.cote / 2 : 0, f; if (!g) return;
       for (i = 0; i < g.children.length; i++) { a = g.children[i].material; u = a && a.uniforms; if (!u || !a.defines) continue; if (a.defines.LOIN) L = a; else if (u.uTuile && u.uPhotoA && Math.abs(u.uTuile.value.y - U.mZone.value.y) < 1) T.push(u); }
       T.sort(function (p, q) { return Math.abs(p.uTuile.value.x + 4096 - c) - Math.abs(q.uTuile.value.x + 4096 - c); }); if (!L || T.length < 2) return;
-      f = L.userData.lisiere = L.userData.lisiere || L.fragmentShader; for (i = 0; i < 2; i++) { L.uniforms['uBord' + i] = T[i].uPhotoA; L.uniforms['uBordR' + i] = T[i].uTuile; }
-      f = phrases(f, ['uniform sampler2D uLoinN;', ['uniform sampler2D uLoinN; uniform sampler2D uBord0; uniform sampler2D uBord1; uniform vec4 uBordR0; uniform vec4 uBordR1;',
-          'vec4 bordDe( const in sampler2D t, const in vec4 r, const in vec2 q ) { vec2 u = ( q - r.xy ) / 8192.0, m = min( u, 1.0 - u ); return vec4( texture2D( t, r.z + u * ( 1.0 - 2.0 * r.z ) ).rgb, step( 0.0, min( m.x, m.y ) ) ); }'].join('\n'),
-        '  alb = texture2D( uLoin, uvL ).rgb;', ['  alb = texture2D( uLoin, uvL ).rgb; float nord = mZone.y - xz.y;',
-          '  if ( nord > 0.0 && nord < 5000.0 ) { vec2 q = vec2( xz.x, mZone.y + nord ); vec4 b = bordDe( uBord0, uBordR0, q ), c = bordDe( uBord1, uBordR1, q ); if ( b.a < 0.5 ) b = c; alb = mix( alb, b.rgb, b.a * ( 1.0 - smoothstep( 3000.0, 5000.0, nord ) ) ); }'].join('\n'),
-        '  alb = taches( alb, dist, gl.g, g2, g3 );', '  if ( nord < 0.0 || nord > 4000.0 ) alb = taches( alb, dist, gl.g, g2, g3 );'], 'lisière nord');
+      f = L.userData.lisiere = L.userData.lisiere || L.fragmentShader; for (i = 0; i < 2; i++) { L.uniforms['uBord' + i] = T[i].uPhotoA; L.uniforms['uBordR' + i] = T[i].uTuile; if (T[i].uTeinteA) L.uniforms['uBordT' + i] = T[i].uTeinteA; }
+      var NORD = ['uniform sampler2D uLoinN;', ['uniform sampler2D uLoinN; uniform sampler2D uBord0; uniform sampler2D uBord1; uniform vec3 uBordR0; uniform vec3 uBordR1;',
+          '#ifdef DEUX', 'uniform sampler2D uBordT0; uniform sampler2D uBordT1;', '#endif',
+          'vec3 bordEn( const in vec3 r, const in vec2 q ) { vec2 u = ( q - r.xy ) / 8192.0, m = min( u, 1.0 - u ); return vec3( r.z + u * ( 1.0 - 2.0 * r.z ), step( 0.0, min( m.x, m.y ) ) ); }'].join('\n'),
+        '  alb = PAYS( uvL );', ['  alb = PAYS( uvL ); float nord = mZone.y - xz.y;',
+          '  if ( nord > 0.0 && nord < 5000.0 ) {',
+          '    vec2 q = vec2( xz.x, mZone.y + nord ); vec3 b = bordEn( uBordR0, q ), c = bordEn( uBordR1, q ), p = LIRE( uBord0, uBordT0, b.xy ), s = LIRE( uBord1, uBordT1, c.xy ); if ( b.z < 0.5 ) { b = c; p = s; }',
+          '    alb = mix( alb, p, b.z * ( 1.0 - smoothstep( 3000.0, 5000.0, nord ) ) );',
+          '  }'].join('\n'),
+        '  alb = taches( alb, dist, gl.g, g2, g3 );', '  if ( nord < 0.0 || nord > 4000.0 ) alb = taches( alb, dist, gl.g, g2, g3 );'];
+      f = phrases(f, NORD, 'lisière nord');
       if (f) { L.fragmentShader = f; L.needsUpdate = true; }
     })();
     /* les versants : la matière du sol commun, une par tuile, toutes nées avec le monde et pas encore compilées */
