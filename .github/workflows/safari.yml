@@ -1,0 +1,96 @@
+name: Essais dans Safari
+
+# Les jeux 3D dans le vrai Safari : celui du Mac, et celui d'un iPhone simulé (machines macOS de GitHub, gratuites pour un dépôt public).
+#   - à la main (« Run workflow »), avec ou sans liste d'essais ;
+#   - en poussant sur une branche claude/… un message de commit qui contient [safari] (tous) ou [safari: sonde corniche] (ceux-là) ;
+#   - [safari@macos-15: corniche] : sur cette machine-là plutôt que macos-26 (une étape qui attend plus d'un quart d'heure est abandonnée par GitHub).
+# Un essai = tests/safari/<nom>.js, joué une fois sur le Mac et une fois sur l'iPhone. Captures et sortie : dans les fichiers joints à l'essai.
+on:
+  workflow_dispatch:
+    inputs:
+      essais:
+        description: 'Essais, séparés par une espace (vide : tous), par exemple : sonde'
+        required: false
+        default: ''
+      machine:
+        description: 'Machine : macos-26, macos-15…'
+        required: false
+        default: 'macos-26'
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+jobs:
+  liste:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[safari')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      essais: ${{ steps.liste.outputs.essais }}
+      machine: ${{ steps.liste.outputs.machine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - id: liste
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          DEMANDE: ${{ inputs.essais }}
+          MACHINE: ${{ inputs.machine }}
+        run: |
+          node - <<'JS' >> "$GITHUB_OUTPUT"
+          const la = require('fs').readdirSync('tests/safari').map(f => (/^(\w+)\.js$/.exec(f) || [])[1]).filter(n => n && !['pilote', 'serveur'].includes(n));
+          const mots = (process.env.DEMANDE || (/\[safari(?:@[\w-]+)? *:([^\]]*)\]/.exec(process.env.MESSAGE || '') || [])[1] || '').split(/\s+/).filter(Boolean);
+          console.log('essais=' + JSON.stringify(mots.length ? la.filter(n => mots.includes(n)) : la));
+          console.log('machine=' + ((/\[safari@(macos-\w+)/.exec(process.env.MESSAGE || '') || [])[1] || process.env.MACHINE || 'macos-26'));
+          JS
+
+  essai:
+    name: ${{ matrix.essai }} (${{ matrix.sur }})
+    needs: liste
+    if: needs.liste.outputs.essais != '[]'
+    runs-on: ${{ needs.liste.outputs.machine }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        essai: ${{ fromJSON(needs.liste.outputs.essais) }}
+        sur: [mac, iphone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            ${{ startsWith(matrix.essai, 'avion') && '/data/europe/t/' || '!/data/europe/t/' }}
+            ${{ startsWith(matrix.essai, 'avion') && '/data/europe/a/' || '!/data/europe/a/' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: La machine
+        run: |
+          sw_vers; uname -m; sysctl -n hw.ncpu hw.memsize; xcodebuild -version
+          /usr/bin/safaridriver --version
+          system_profiler SPDisplaysDataType SPAudioDataType 2>/dev/null | head -60
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | head -40
+      - name: Safari se laisse piloter, et rien ne sort de la machine
+        run: |
+          sudo safaridriver --enable
+          grep -rhoE "[a-z0-9.-]+\.workers\.dev|api\.open-meteo\.com" js | sort -u | sed 's/^/127.0.0.1 /' | sudo tee -a /etc/hosts
+      - name: L’essai
+        env:
+          GG_CAPTURES: ${{ github.workspace }}/captures
+        run: |
+          mkdir -p captures
+          set -o pipefail
+          node tests/safari/${{ matrix.essai }}.js ${{ matrix.sur }} 2>&1 | tee captures/sortie.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.essai }}-${{ matrix.sur }}
+          path: captures
+          retention-days: 5

@@ -1,0 +1,112 @@
+/*
+ * Un petit pilote WebDriver, sans dépendance, pour jouer l’appli dans le vrai Safari (.github/workflows/safari.yml, machines macOS de GitHub) :
+ *   ouvrir({ sur: 'mac' })       Safari du Mac
+ *   ouvrir({ sur: 'iphone' })    Mobile Safari, dans le simulateur d’iPhone (le même WebKit que le téléphone, la puce graphique du Mac)
+ * Rien n’est simulé dans la page ; serveur.js interdit seulement les hôtes extérieurs (relais, météo).
+ */
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process');
+const attends = ms => new Promise(ok => setTimeout(ok, ms));
+const sh = (c, ms) => { const r = spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8', timeout: ms || 60000, maxBuffer: 1 << 26 }); return ((r.stdout || '') + (r.stderr || '')).trim(); };
+exports.attends = attends; exports.sh = sh;
+
+/* le serveur de l’essai, à part pour que rien ne l’arrête ; sans : motif des adresses qui manquent (serveur.js) */
+exports.serveur = async function (sans) {
+  if (process.env.GG_URL) return process.env.GG_URL;
+  const port = 8642, e = Object.assign({}, process.env); if (sans) e.GG_SANS = sans;
+  const x = spawn(process.execPath, [path.join(__dirname, 'serveur.js'), String(port)], { env: e, stdio: 'ignore' }); process.on('exit', () => x.kill()); await attends(1000);
+  return 'http://localhost:' + port + '/index.html';
+};
+
+/* ce que macOS a écrit d’un processus tombé depuis t0 : le nom, la cause, et la pile du fil en faute ; le rapport entier est copié dans vers */
+exports.incidents = function (t0, vers) {
+  const d = path.join(process.env.HOME, 'Library/Logs/DiagnosticReports'), l = [];
+  [d, '/Library/Logs/DiagnosticReports'].forEach(D => { let f = []; try { f = fs.readdirSync(D); } catch (e) { return; }
+    f.filter(n => /\.(ips|crash)$/.test(n) && fs.statSync(path.join(D, n)).mtimeMs > t0).forEach(n => {
+      const t = fs.readFileSync(path.join(D, n), 'utf8'); fs.mkdirSync(vers, { recursive: true }); fs.writeFileSync(path.join(vers, n), t);
+      let r = { fichier: n }; try { const j = JSON.parse(t.slice(t.indexOf('\n') + 1)), q = j.threads[j.faultingThread], im = j.usedImages; r = { fichier: n, processus: j.procName, exception: j.exception, fin: j.termination, asi: j.asi, fil: q.name || q.queue || '', pile: q.frames.slice(0, 30).map(x => (im[x.imageIndex].name || '?') + ' ' + (x.symbol || '+' + x.imageOffset)) }; } catch (e) { r.illisible = String(e); }
+      l.push(r);
+    }); });
+  return l;
+};
+
+/* l’iPhone simulé : celui que l’on demande, à défaut un Pro Max (440 × 956 points, l’écran de notre joueur), le plus récent qui soit là ; allumé, prêt à recevoir Safari */
+exports.telephone = function (nom) {
+  const l = JSON.parse(sh('xcrun simctl list -j devices available', 120000).replace(/^[^{]*/, '')).devices, tous = [];
+  Object.keys(l).filter(k => /iOS/.test(k)).sort().reverse().forEach(k => l[k].forEach(a => { if (/^iPhone/.test(a.name)) tous.push({ id: a.udid, nom: a.name, ios: k.replace(/^.*iOS-/, '').replace(/-/g, '.') }); }));
+  const a = tous.find(q => q.nom === nom) || tous.find(q => /^iPhone \d+ Pro Max$/.test(q.nom)) || tous.find(q => /^iPhone \d+$/.test(q.nom)) || tous[0]; if (!a) throw new Error('aucun iPhone simulé sur cette machine');
+  a.demarre = sh('xcrun simctl boot ' + a.id + '; xcrun simctl bootstatus ' + a.id + ' -b | tail -1', 600000);
+  return a;
+};
+
+exports.ouvrir = async function (o) {
+  const iphone = o.sur === 'iphone', port = o.port || 4455, tel = iphone ? exports.telephone(o.appareil) : null, dit = [];
+  if (iphone) { sh('open -a Simulator --args -CurrentDeviceUDID ' + tel.id); await attends(5000); }
+  const D = spawn('/usr/bin/safaridriver', ['-p', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] }); D.stdout.on('data', x => dit.push(String(x))); D.stderr.on('data', x => dit.push(String(x))); await attends(1500);
+  function demande(m, u, corps, delai) {
+    return new Promise((ok, non) => {
+      const d = corps === undefined ? '' : JSON.stringify(corps), q = http.request({ host: 'localhost', port, method: m, path: u, headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(d) } }, r => {
+        let b = ''; r.setEncoding('utf8'); r.on('data', x => { b += x; }); r.on('end', () => {
+          let v; try { v = JSON.parse(b).value; } catch (e) { return non(new Error('réponse illisible (' + r.statusCode + ') : ' + b.slice(0, 300))); }
+          if (v && v.error) return non(Object.assign(new Error(v.error + ' : ' + String(v.message).slice(0, 300)), { code: v.error })); ok(v);
+        });
+      });
+      q.on('error', non); q.setTimeout(delai || 300000, () => q.destroy(new Error('le pilote ne répond plus'))); q.end(d);
+    });
+  }
+  const veut = iphone ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': tel.id } : { browserName: 'Safari' };
+  let s, essai = 0; for (;;) { try { s = await demande('POST', '/session', { capabilities: { alwaysMatch: veut } }, 300000); break; } catch (e) { dit.push('session ' + ++essai + ' : ' + e.message + '\n'); if (essai >= (o.essais || 5)) { D.kill(); throw new Error(e.message + '\n' + dit.join('')); } await attends(8000); } }
+  const B = '/session/' + s.sessionId, W = { sur: o.sur, telephone: tel, capacites: s.capabilities, dit, essais: essai + 1 };
+  await demande('POST', B + '/timeouts', { script: 280000, pageLoad: 180000, implicit: 0 });
+  W.demande = (m, u, c, t) => demande(m, B + u, c, t);
+  W.va = u => demande('POST', B + '/url', { url: u });
+  W.ev = (f, ...a) => demande('POST', B + '/execute/sync', { script: 'return (' + f + ').apply(null, arguments);', args: a });
+  /* f rend une promesse */
+  W.evp = async (f, ...a) => { const r = await demande('POST', B + '/execute/async', { script: 'var A = [].slice.call(arguments), fin = A.pop(); Promise.resolve().then(function () { return (' + f + ').apply(null, A); }).then(function (v) { fin({ v: v === undefined ? null : v }); }, function (e) { fin({ e: String(e && e.stack || e) }); });', args: a }); if (r && r.e) throw new Error(r.e); return r && r.v; };
+  W.attends = async (f, delai, ...a) => { const t = Date.now(); for (;;) { const v = await W.ev(f, ...a); if (v) return v; if (Date.now() - t > (delai || 60000)) throw new Error('attente trop longue : ' + String(f).replace(/\s+/g, ' ').slice(0, 200)); await attends(200); } };
+  W.trouve = async sel => { const e = await demande('POST', B + '/element', { using: 'css selector', value: sel }); return e[Object.keys(e)[0]]; };
+  W.clique = async sel => demande('POST', B + '/element/' + await W.trouve(sel) + '/click', {});
+  /* un vrai doigt (ou la souris), posé en (x, y) de la fenêtre pendant ms */
+  W.doigt = (x, y, ms) => demande('POST', B + '/actions', { actions: [{ type: 'pointer', id: 'doigt', parameters: { pointerType: iphone ? 'touch' : 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: ms || 80 }, { type: 'pointerUp', button: 0 }] }] });
+  W.image = async f => {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (iphone) { sh('xcrun simctl io ' + tel.id + ' screenshot ' + JSON.stringify(f)); if (fs.existsSync(f)) return; }      // tout l’écran, barres de Safari comprises
+    fs.writeFileSync(f, Buffer.from(await demande('GET', B + '/screenshot'), 'base64'));
+  };
+  W.taille = (l, h) => demande('POST', B + '/window/rect', { x: 0, y: 0, width: l, height: h });
+  W.fermer = async () => { try { await demande('DELETE', B, undefined, 20000); } catch (e) { /* déjà tombée */ } D.kill(); };
+  return W;
+};
+
+/* de l’accueil au menu d’un jeu, par sa tuile. La première visite installe le service worker, et la page peut se recharger d’elle-même : on retape alors la tuile.
+   Le doigt d’abord ; au troisième essai, le clic de la page (et on le dit). Rend le nombre d’essais */
+exports.entre = async function (W, jeu, menu, image) {
+  for (let i = 1; i <= 6; i++) {
+    await W.attends(jeu => [...document.querySelectorAll('.game-tile[data-g="' + jeu + '"]')].some(e => e.getBoundingClientRect().width > 0), 60000, jeu); await attends(i === 1 ? 2500 : 800);
+    const r = await W.ev((jeu, tape) => { window.__vie = 'debout'; const x = [...document.querySelectorAll('.game-tile[data-g="' + jeu + '"]')].find(e => e.getBoundingClientRect().width > 0); document.querySelectorAll('#tuile-essai').forEach(e => e.removeAttribute('id')); x.id = 'tuile-essai'; x.scrollIntoView({ block: 'center' }); if (tape) x.click(); const b = x.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2), innerWidth, innerHeight]; }, jeu, i > 3);
+    await attends(500); if (i <= 3) { if (i % 2) await W.clique('#tuile-essai'); else await W.doigt(r[0], r[1]); }
+    try { await W.attends(m => !!document.querySelector(m) && window.__vie === 'debout', 9000, menu); if (i > 1) console.log('    menu ouvert au ' + i + 'e essai' + (i > 3 ? ', sans le doigt' : '')); return i; } catch (e) {
+      console.log('    la tuile n’a pas ouvert le menu (essai ' + i + ', ' + JSON.stringify(r) + ') : ' + JSON.stringify(await W.ev(() => ({ vie: window.__vie, ecran: (document.querySelector('.screen.active') || {}).id, texte: document.body.innerText.replace(/\s+/g, ' ').slice(0, 160), erreurs: window.__erreurs }))));
+      if (image) await W.image(image.replace(/\.png$/, '-' + i + '.png'));
+    }
+  }
+  throw new Error('le menu de « ' + jeu + ' » ne s’ouvre pas');
+};
+
+/* couche l’iPhone simulé : seul le menu du simulateur sait le faire (⌘←). Rend vrai si la page est en largeur */
+exports.couche = async function (W) {
+  for (let i = 0; i < 3 && !await W.ev(() => innerWidth > innerHeight); i++) { W.dit.push('couche : ' + sh('osascript -e \'tell application "Simulator" to activate\' -e \'delay 1\' -e \'tell application "System Events" to key code 123 using command down\'', 30000) + '\n'); await attends(3000); }
+  return W.ev(() => innerWidth > innerHeight);
+};
+
+/* la mémoire des processus de WebKit, en Mo : celle que l’iPhone compte avant de fermer une page (« footprint »), page et puce graphique à part */
+exports.memoire = function () {
+  const r = { page: 0, puce: 0, detail: [] };
+  sh('ps -axo pid=,comm=').split('\n').forEach(q => {
+    const m = /^\s*(\d+)\s+(.*com\.apple\.WebKit\.(WebContent|GPU).*)$/.exec(q); if (!m) return;
+    const t = sh('sudo -n footprint ' + m[1] + ' 2>/dev/null | head -4', 40000), v = /(?:Footprint|phys_footprint)\s*:?\s*([\d.]+)\s*(KB|MB|GB|B)/i.exec(t); if (!v) return;
+    const mo = +v[1] * { B: 1 / 1048576, KB: 1 / 1024, MB: 1, GB: 1024 }[v[2].toUpperCase()], c = m[3] === 'GPU' ? 'puce' : 'page';
+    r.detail.push(c + ' ' + m[1] + ' ' + Math.round(mo)); r[c] = Math.max(r[c], Math.round(mo));
+  });
+  return r;
+};

@@ -238,14 +238,17 @@ Sont retenus : bâtiments à moins de 150 m d’une route en vue directe, 60 m s
 | `b/` habillage | 0,75 **[livré]** | à la demande |
 | `voitures/` : 5 voitures, extérieur et poste (0,62 à 0,67 chacune) | 3,2 **[livré]** | la voiture choisie d’abord |
 | `voitures/circulation.bin` + atlas, `grain.webp` | 0,24 **[livré]** | au premier lancement |
-| **Total** | **17,0** **[livré]** | plafond **25,0**, test bloquant |
+| `voitures/<id>-sons.bin`, un par voiture, et `circulation-sons.bin` : les vrais bruits (§8.6) | 4,0 **[livré]** (4,5 au plus) | avec la voiture choisie ; ne retiennent jamais un départ |
+| **Total** | **21,0** **[livré]** | plafond **25,0**, test bloquant |
 
 Millions d’octets, comme le téléphone et le forfait les comptent. `mat/arbres-n.webp` (0,07) est livré mais aucune pièce ne le lit : le chargeur ne le demande pas (`INUTILES`).
 
-**Première partie** **[mesuré, téléphone vide]** : de 11,2 à 13,7 Mo selon la mission (12,3 pour la première), voiture et circulation comprises, dont 7,6 de décor commun (déjà là si l’on a volé ; ses photos à plus de 18 km attendent).
+**Première partie** **[mesuré, téléphone vide]** : de 12,4 à 14,9 Mo selon la mission (13,5 pour la première), voiture, circulation et leurs bruits (0,7 à 1,2) compris, dont 7,6 de décor commun (déjà là si l’on a volé ; ses photos à plus de 18 km attendent).
 Les longs trajets partent avec cinq kilomètres d’avance, la suite arrive en roulant, et le menu le dit ; la mission d’après ne demande que ce qui lui manque.
 **Le poids est annoncé avant de télécharger, et juste** : tant que `reseau.bin` n’est pas là, le menu donne au chargeur le trait de la carte (`trace`) ; écart ≤ 0,5 Mo sur les 26 missions et tous les terrains du défi du jour, test bloquant (en ligne droite : jusqu’à 2,3 Mo).
-**Hors ligne** : une partie lancée, les alentours du trajet arrivent seuls, au calme, un fichier à la fois. **Le reste de la côte (11 Mo) seulement si le joueur l’accepte**, ou si le téléphone dit lui-même qu’il est sur une connexion sans compteur : Safari ne le dit jamais.
+**Les bruits enregistrés ne retiennent personne** : hors ligne, on ne les réclame pas ; réseau qui traîne, ils ont dix secondes une fois le reste arrivé, trois si plus un octet ne vient, puis on part ; ils se rangent en arrivant et prennent leur place en roulant.
+Toutes les routes gardées mais pas tous les bruits (après une mise à jour, par exemple) : le menu l’écrit, « toutes les routes, mais pas encore les vrais bruits de toutes les voitures », et « Tout garder hors ligne » va les chercher.
+**Hors ligne** : une partie lancée, les alentours du trajet arrivent seuls, au calme, un fichier à la fois. **Le reste de la côte (14 Mo) seulement si le joueur l’accepte**, ou si le téléphone dit lui-même qu’il est sur une connexion sans compteur : Safari ne le dit jamais.
 « Tout garder hors ligne » prend aussi le décor commun ; « Libérer la place » retire Corniche et laisse le décor commun, les étoiles et l’avion. Tant qu’il en manque, le menu l’écrit : « Hors ligne : 14 secteurs sur 19 », et
 chaque mission dit si elle est prête sans réseau. Un secteur absent en roulant : on garde le relief à 32 m et la route (toujours en mémoire), jamais d’écran noir ni de chute.
 **Une voiture refaite** (nouveau modèle ou nouvel habitacle) : l’ancien fichier reste sur le téléphone, et sert, tant que le nouveau n’est pas arrivé ; et si un habitacle manque tout à fait, « Au volant » montre la vue du capot, jamais une caisse vide.
@@ -792,7 +795,7 @@ GG.sim.test { etat(), avancer(s, muet), preparer(), commander(fn), camera(nom), 
 ### 8.2 Ce qui est réutilisé tel quel du socle
 
 `outils.js` (paquets, hasard), `ecran.js` (plein écran, boucle, qualité, pause, panneaux), `inclinaison.js` (type `voiture`, contre-rotation, repère), `monde.js` (ciel, mer, lumière, brume, `habiller`, `glsl`, ombres), `decor.js` (lointain, nuages, bateaux, pluie, fumées, `balise`), `sons.js`
-(moteurs `auto4`, `auto6`, `electrique`, crissement, choc, voix), `cockpit.js`, `avion-meteo.js` (orage, météo réelle), `charge.js` (`jeu('voiture')` charge le décor commun ; les scripts absents de sa liste sont signalés, pas bloquants).
+(moteurs enregistrés, §8.6, et leurs secours calculés `auto4`, `auto6`, `electrique` ; crissement, choc, voix), `cockpit.js`, `avion-meteo.js` (orage, météo réelle), `charge.js` (`jeu('voiture')` charge le décor commun ; les scripts absents de sa liste sont signalés, pas bloquants).
 
 ### 8.3 Ce qu’il faudra ajouter au socle (petit, par leur auteur, chacun avec son repli)
 
@@ -803,7 +806,7 @@ GG.sim.test { etat(), avancer(s, muet), preparer(), commander(fn), camera(nom), 
 | **S3** (fait) | `charge.js` | `SCRIPTS.voiture` : remplacer `voiture-physique, voiture-modeles, voiture-jeu` par la liste du §8.1 ; `GLOBAL` assorti | `voiture.js` charge lui-même par `GG.sim.charge.script` |
 | **S4** (fait) | `commandes.js` | pédales **progressives** (`S.gaz`, `S.freins` selon la hauteur du pouce), palettes, touches A/E, bouton `klaxon` | pédales tout ou rien, à rampe (existe) |
 | **S5** (inutile) | `inclinaison.js` | textes et cibles de `essai()` pour `type:'voiture'` (« Prenez le volant ») | essai propre dans `voiture-jeu.js` |
-| **S6** (fait) | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie | sons existants |
+| **S6** (fait) | `sons.js` | roulement asphalte, pavés, gravier, trottoir ; pluie sur le toit ; clignotant, klaxon, balais, palette ; réverbération de tunnel ; second moteur pour la voiture suivie ; puis de **vrais enregistrements** (§8.6) | sons existants |
 | **S7** (fait) | `monde.js` | `creer({ limites:{hd, pres, dpres, mo} })` pour borner les photos lointaines | qualité `eco` pour les photos : ombres perdues ; **à demander tôt** |
 | **S8** (fait) | `cockpit.js` | option `vif:[clés]` : ces pièces suivent sans amorti ; option `vehicule:'voiture'` : pas de calcul d’avion, `c.maj(v, null, dt, bord)` remplit `X` pour les écrans (`v`, `bord`, `vi`, `tours`, `essence`, `cap`, `alertes`, `heure`), l’essuie-glace et les feux suivent `c.regler` | retard léger du volant 3D |
 | **S9** (fait) | `js/games/voiture.js`, `charge.js` | une nouvelle version de l’appli arrivée pendant qu’on est dans le menu (JEUX-3D §4.1) : `mod.avantRecharge()` note où l’on en est (`gg-voiture-ou`), le premier affichage y revient ; « Démarrer » la prend d’abord, avant la question de l’iPhone et le plein écran ; les morceaux du jeu sont demandés au nom du menu, `scripts(noms, 'voiture')`, pour ne jamais recharger la page d’un joueur parti ailleurs ; `charge.tenir(promesse)` : tant que Corniche se télécharge, `charge.occupe()` est vrai et l’accueil ne se recharge pas ; peser une mission ne charge aucun morceau neuf | « Démarrer » échouerait après chaque publication, ou deux versions se mêleraient |
@@ -831,6 +834,43 @@ GG.sim.test { etat(), avancer(s, muet), preparer(), commander(fn), camera(nom), 
 
 **Navigateur** (`tests/browser/test_voiture.js`, WebGL logiciel, petite image, six minutes) : menu, « Retour » pendant le calcul, poids annoncé, premier téléchargement interrompu puis repris, prise en main en inclinant, mission 1 menée au belvédère par le pilote, aucun arbre sur la chaussée, pause, réglages, replacement, bilan, **hors ligne** après la première partie, mission quittée puis reprise au même endroit, slalom et son fantôme, autocollant gagné puis choisi au garage, voiture à suivre, balade sous le temps relevé (joué par le test : rien ne sort de la machine), changement de jeu avion ↔ voiture sans fuite ni question inutile en quittant.
 Captures à regarder à chaque lot : 12 vues fixes (Èze jour et crépuscule, tunnel, nuit, pluie, port, cap Ferrat, épingle `d53`, Monaco, habitacle ×3).
+
+### 8.6 Les bruits : de vrais enregistrements
+
+Moteurs, démarreurs, arrêts, levier et relais des clignotants, voiture que l’on croise : des prises libres de droits, choisies, coupées et mises en boucle par `outils/sons/` (prises, licences et marche à suivre dans ce dossier ;
+crédits dans l’appli et dans `data/corniche/CREDITS.md`). Une commande refait les six paquets, à l’octet près ; ce que plusieurs voitures se partagent est dans `recettes/communs/` : un vrai relais pour les clignotants de la Farandole, le petit haut-parleur du tableau de bord pour les autres. Le reste (pneus, vent, pluie, chocs, klaxon, boîte) est toujours calculé par `js/sim/sons.js`.
+
+**Le paquet** : `data/corniche/voitures/<id>-sons.bin` (1,0 Mo au plus) et `circulation-sons.bin` (0,3 au plus), format GGP1, sections `i16` à une voie. Ce que dit `meta` :
+
+```
+{ v:1, fe:24000,
+  moteur: { genre:'explosion'|'electrique', ralenti, maxi,                          tr/min, ceux de voiture-conduite.js
+     charge:  [{ s, tr, cycles, gain, dedans, accord }, …]   4 à 7 boucles          pied au plancher, du ralenti à la zone rouge
+     leve:    [{ s, tr, cycles, gain, dedans, accord }, …]   jusqu’à 4 ou 7         pied levé ; peut reprendre une section de « charge ». Huit sections en tout, pas plus
+     souffle: [{ s, gain, v }],                              facultatif             l’électrique : ce qui suit la vitesse (v, en m/s, celle de la prise) et non le régime
+     repos:   [{ s, gain }] },                               facultatif             l’électrique : ce qui tourne contact mis, même à l’arrêt (pompes, ventilateurs)
+  bruits: { demarrage:[{ s, gain, dedans, lance, prise, fondu }], arret:[…], clignotant:[…], 'clignotant-fin':[…], comodo:[…], 'comodo-fin':[…] }        plusieurs lignes = des variantes
+  autre:  { moteur:[{ s, tr, cycles, gain }, … 1 à 3], roulement:[{ s, gain, v }] } }        dans circulation-sons.bin seulement : la voiture d’à côté
+```
+
+- `s` : la section ; `fe` peut se redire ligne par ligne (48 000 pour un clic). `cycles` : le nombre **entier** de cycles du moteur (deux tours) que la boucle contient. Le jeu en tire le régime, `cycles × 120 × fe / longueur`, et refuse le paquet si `tr` s’en écarte de 0,2 %.
+- **Toutes les boucles d’une voiture commencent à la même phase de l’allumage.** Le jeu les lance au même instant et change leurs vitesses au même instant : elles restent en phase des heures durant, et l’on passe de l’une à l’autre sans battement ni creux.
+- Une même section peut être citée plusieurs fois : pied levé, une boucle de « charge » à un autre niveau ; pour une électrique, la même boucle à d’autres régimes, autant de points sur sa courbe de niveau. Elle ne joue qu’une fois, à la vitesse que donne sa **première** citation.
+- Un bruit que la voiture n’a pas se cherche dans `circulation-sons.bin` : ce qui est commun à toutes (les clignotants) peut n’y être rangé qu’une fois.
+- `gain` : « échantillon × gain » est le niveau que l’on entend au bout du compte, vu de dehors, volume à fond (`outils/sons/reference-v69.json` : les niveaux d’avant, en dB A). Le jeu n’a que deux constantes, communes à toutes les voitures, `RENDU` et `RENDU_BRUIT`.
+- `dedans` (1 par défaut) : ce qu’il faut rendre à la boucle, dans la cabine, du niveau que le filtre lui ôte. `accord` (0 par défaut, de −0,5 à 1) : à quel point elle ressemble, en phase, à la suivante ; deux boucles pareilles s’ajoutent et feraient une bosse.
+- Sans effet dans le jeu : `propre`, le vrai régime d’une boucle citée à un autre ; `cale`, du remplissage dont la longueur sort du contenu (un téléphone reconnaît un fichier déjà gardé à sa taille : elle change ainsi dès qu’un seul réglage change).
+- `demarrage` : `lance`, la seconde où les cylindres prennent ; `prise`, celle où la boucle du ralenti entre ; `fondu`, en combien de temps. Une ligne abîmée laisse sa place au bruit calculé ; un moteur abîmé fait refuser le paquet, et `GG.sim.sons.vrais.refus` dit pourquoi.
+
+**Dans le jeu.** `voiture-jeu.js` lit les deux paquets pendant que le paysage se prépare (`lire(f, 'paquet')`, dépliés par l’ouvrier), quatre secondes au plus ; en retard, ils remplacent les sons calculés en pleine route. Le régime choisit deux boucles voisines, en fondu
+à puissance constante ; la pédale passe de « levé » à « charge » en moins d’un dixième de seconde ; un rapport qui passe coupe les gaz un instant ; au rupteur, l’allumage saute une quinzaine de fois par seconde. La cabine adoucit l’aigu sans éteindre : un téléphone ne rend presque rien sous 400 Hz.
+Clignotants : le levier, puis « tic » quand le voyant s’allume, « tac » quand il s’éteint (34 ms après l’instant juste, pour battre régulier à toute cadence d’image), et le levier qui revient ; on ne les entend que de sa place. Elle cale : bruit d’arrêt, puis un demi-coup de démarreur, celui qui précède `lance`. Une électrique n’a pas de démarreur : un contacteur claque, et ses pompes tournent tout bas ; pied levé, sa seule boucle s’adoucit.
+La voiture d’à côté est la plus proche : quand ce n’est plus la même, l’une s’efface et l’autre vient, en moins d’une demi-seconde (`MOD.voisine`).
+
+**Le secours** : paquet absent, abîmé, perdu en route ou refusé par le téléphone, le moteur calculé joue, sans erreur ni silence. **Rien d’inutile** : ce que les enregistrements remplacent n’est pas calculé ; un son ne devient un tampon audio que quand on s’en sert ;
+seules la voiture que l’on conduit et la circulation restent en mémoire, et tout s’en va une minute et demie après la dernière partie.
+
+**Essais** : `tests/test_sim_sons.js` (paquets livrés compris : contrat, poids, régime, raccords, variantes, mémoire), `tests/browser/test_sim_sons.js` (joués par un vrai navigateur), `tests/test_voiture_jeu.js` (levier et voyant), `tests/test_voiture_charge.js` (réseau absent ou lent), `tests/browser/test_voiture.js` (la vraie partie : son moteur sans réseau, et plus un bruit quand le téléphone reprend l’image).
 
 ---
 

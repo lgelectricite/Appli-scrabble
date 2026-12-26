@@ -31,7 +31,7 @@ uniquement : aucun nom, logo ou modèle d’avion/voiture réel ; les lieux, eux
 | `js/sim/ecran.js` | plein écran paysage, rendu, boucle, qualité adaptative | à la demande |
 | `js/sim/commandes.js` | manche tactile, gaz, boutons, inclinaison, clavier, manette | à la demande |
 | `js/sim/messages.js` | messages courts : une seule ligne, jamais empilée ni répétée (§ 8) | à la demande |
-| `js/sim/sons.js` | moteurs, vent, roulement, alarmes (synthèse Web Audio) | à la demande |
+| `js/sim/sons.js` | moteurs, vent, roulement, alarmes (Web Audio) : tout est calculé, sauf les moteurs et les clignotants des voitures, enregistrés | à la demande |
 | `js/sim/avion-vol.js` | modèle de vol (pur calcul, testé dans Node) | à la demande |
 | `js/sim/avion-modeles.js` | avions et cockpits en 3D, instruments | à la demande |
 | `js/sim/avion-jeu.js` | partie en cours : caméras, HUD, missions, notation | à la demande |
@@ -207,10 +207,17 @@ G train, C caméra, B freins, Espace action, Échap pause. Manette de jeu : API 
 ### 4.6 `GG.sim.sons` (js/sim/sons.js)
 ```
 var s = GG.sim.sons.creer() → s     (branché sur les réglages Sons / volume de l’appli, muet si coupé)
-s.moteur(type:'piston'|'turboprop'|'jet'|'auto4'|'auto6'|'electrique') ; s.maj({regime, charge, vitesse, interieur, volets, train, sol, pluie, decrochage…})
+s.moteur(type:'piston'|'turboprop'|'jet'|'auto4'|'auto6'|'electrique'[, { vrais: id }]) ; s.maj({regime, charge, vitesse, interieur, volets, train, sol, pluie, decrochage…})
 s.jouer('train'|'volets'|'touche'|'crissement'|'alarme'|'decrochage'|'largage'|'eau'|'anneau'|'radio'|'choc'|'reussite'…)
-s.pause(bool) ; s.detruire()
+s.demarrer({ volume, delai, interieur, court }) → secondes avant que le moteur prenne (0 : une électrique, qui n’a qu’un contacteur)
+s.vrais() → l’identifiant de la voiture dont on entend les enregistrements, ou '' ; s.pause(bool) ; s.detruire()
+GG.sim.sons.vrais(id, paquet) → bool     range les enregistrements d’une voiture, ou 'circulation' ; vrais(id) : sont-ils là ? ; vrais(id, null) : les oublier
+GG.sim.sons.preparer(type, sec, { vrais, attendu }) → Promise     calcule d’avance ce que les enregistrements ne remplacent pas ; attendu : on ne sait pas encore s’ils seront là
+GG.sim.sons.rendre(scenario, secondes) → Promise<AudioBuffer>     hors ligne, pour mesurer
 ```
+Les avions sont entièrement calculés. Les voitures de « Corniche » jouent de vrais enregistrements (`docs/JEU-VOITURE.md`, § 8.6) ; paquet absent,
+abîmé ou refusé par le téléphone : le moteur calculé prend sa place, sans erreur ni silence. `maj()` ne crée ni nœud ni objet en régime établi.
+Tests : `tests/test_sim_sons.js` (Node, un Web Audio de papier : `tests/outils/faux-audio.js`) et `tests/browser/test_sim_sons.js` (le vrai).
 
 ### 4.7 `GG.sim.vol` (js/sim/avion-vol.js) — pur calcul
 ```

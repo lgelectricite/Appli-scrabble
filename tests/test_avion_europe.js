@@ -389,6 +389,14 @@ console.log('--- Le temps accéléré, sous pilote automatique ---');
   check('un vrai geste rend la main en moins d’une demi-seconde, à toutes les allures', l.every(x => x > 0.05 && x < 0.5), l.map(x => x.toFixed(2) + ' s').join(', '));
 }
 
+console.log('--- La croisière que l’on passe ---');
+/* au début de la descente quand le plan en a une ; sinon, petit avion ou descente partie d’un point de la route, au dernier point encore en haut : aucun vol ne reste sans le bouton */
+[['cigale', 'LFPG', 'LFLL', 0], ['cigale', 'LOIR', 'LOAG', 0], ['mistral', 'LFML', 'LFMN', 0], ['pelican', 'LFML', 'LIRF', 1], ['comete', 'LFPG', 'LIRF', 1], ['zenith', 'LFPG', 'LGAV', 1], ['zenith', 'LFOP', 'ESOE', 0]].forEach(([avion, de, vers, descente]) => {
+  const v = mission({ de, vers }, avion).navigation.vol, l = v.points, haut = Math.max(...l.map(q => q.alt)), d = l.find(q => q.genre === 'descente'), q = J._finCroisiere(l);
+  check(avion + ' ' + de + ' → ' + vers + (descente ? ' : au début de la descente' : ', sans début de descente : au dernier point encore en haut'), !!d === !!descente && !!q && (d ? q === d : q.alt >= haut - 300 && l.slice(l.indexOf(q) + 1).every(s => s.alt < haut - 300)) && q.dist > 60000 && q.dist < v.longueur,
+    q && q.genre + ' à ' + Math.round(q.dist / 1000) + ' km sur ' + Math.round(v.longueur / 1000) + ', ' + Math.round(q.alt) + ' m');
+});
+
 console.log('--- Les bords de la carte ---');
 {
   const libre = (X, Z, cap) => { const m = auLarge('comete', bout('LFPG', '27R'), 9000); Object.assign(m.navigation.depart, { x: X, z: Z, y: 3000, cap }); return partie(m, { x: X, z: Z }).P; };

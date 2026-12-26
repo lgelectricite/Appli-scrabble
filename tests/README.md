@@ -58,6 +58,7 @@ node tests/test_avion_meteo.js      #  5 s   orages, vent, givre, visibilité
 node tests/test_avion_urgences.js   #  7 s   missions d’urgence, mission du jour, barème
 node tests/test_avion_ralenti.js    #  2 s   caméra du ralenti
 node tests/test_sim_messages.js     #  1 s   messages courts des jeux 3D : une seule ligne, jamais empilée ni répétée
+node tests/test_sim_sons.js         #  6 s   vrais enregistrements des voitures : contrat des paquets, vitesses et phase, repli, mémoire, l’avion inchangé
 node tests/test_cockpit.js          #  2 s   postes de pilotage fabriqués : budgets, pièces mobiles, écrans
 node tests/test_cockpit_amphibie.js #  1 s   poste du Pélican : écope, largage, écrans
 node tests/test_cockpit_legers.js   #  1 s   postes de la Cigale et du Mistral : cadrans, sélecteurs, visée du doigt
@@ -183,7 +184,7 @@ node tests/browser/test_avion_messages.js     # les messages courts : chaque bou
 node tests/browser/test_sim_sons.js           # les sons des jeux 3D
 node tests/browser/test_avion_europe.js       # de Nice à Marseille sans se poser : le bord de la Côte d’Azur, la carte en vol, « Y aller », l’ILS, et le même bord sans réseau
 
-# Corniche (six minutes)
+# Corniche (six minutes), avec ses vrais bruits : hors ligne compris, et le silence quand le téléphone reprend l’image
 node tests/browser/test_voiture.js     # menu, poids annoncé, téléchargement coupé puis repris, prise en main en inclinant, mission 1, pause, bilan,
                                        # hors ligne, place gardée en quittant, fantôme, autocollant gagné, voiture à suivre, balade, allers et
                                        # retours avec l’avion (GG_CAPTURES=dossier garde les images)
