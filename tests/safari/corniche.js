@@ -1,16 +1,16 @@
 /*
  * « Corniche » dans le vrai Safari : node tests/safari/corniche.js mac|iphone
- *   GG_JEUX  : missions menées par le conducteur automatique des tests (défaut : sprint cles cousin) ; GG_TOURS : combien de fois la suite (défaut : 2)
+ *   GG_JEUX  : missions menées par le conducteur automatique des tests (défaut : sprint cles cousin ; sur l’iPhone simulé, bien plus lent, cles) ; GG_TOURS : combien de fois la suite (défaut : 2)
  *   GG_ROUTE : secondes de route par partie (défaut : 70) ; GG_SANS=sons.bin : sans les moteurs enregistrés, pour comparer (corniche_calcule.js)
  * À chaque partie : la page tient-elle, entend-on le moteur, combien de mémoire (page et puce graphique, comme l’iPhone les compte), quelles erreurs.
  * Une page tombée se reconnaît à son signe effacé (window.__vie) ou à la session perdue ; le rapport d’incident de macOS va dans les captures.
  */
 'use strict';
 const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
-const SUR = process.argv[2] || 'mac', JEUX = (process.env.GG_JEUX || 'sprint cles cousin').split(/[ ,]+/), TOURS = +process.env.GG_TOURS || 2, ROUTE = +process.env.GG_ROUTE || 70;
+const SUR = process.argv[2] || 'mac', JEUX = (process.env.GG_JEUX || (SUR === 'mac' ? 'sprint cles cousin' : 'cles')).split(/[ ,]+/), TOURS = +process.env.GG_TOURS || 2, ROUTE = +process.env.GG_ROUTE || 70;
 const MISSIONS = 'cles marche creneau oeufs boulanger taxi glaces noces album cap goutte cinema guide sprint dixsept gomme cones cousin orage freins lune reserve rochers bateau regularite tour'.split(' ');
 const CHAPITRES = ['', 'volant', 'services', 'carte', 'sensations', 'sangfroid', 'voyage'], t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
-let W, U, tombees = 0, parties = 0; const erreurs = new Set(), plafond = { page: 0, puce: 0 };
+let W, U, tombees = 0, parties = 0, ou = 'l’accueil'; P.garde(33, () => ou); const erreurs = new Set(), plafond = { page: 0, puce: 0 };
 
 const mem = quoi => { const m = P.memoire(); plafond.page = Math.max(plafond.page, m.page); plafond.puce = Math.max(plafond.puce, m.puce); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
 async function accueil() {
@@ -58,7 +58,7 @@ const releve = () => W.ev(() => { const e = GG.sim.test.etat(), j = GG.sim.test.
   U = await P.serveur(process.env.GG_SANS); const ouvre = async () => { W = await P.ouvrir({ sur: SUR, appareil: process.env.GG_APPAREIL }); if (SUR === 'mac') await W.taille(956, 530); await accueil(); if (SUR !== 'mac') console.log('    couché : ' + await P.couche(W)); };
   await ouvre(); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio]))); mem('menu');
   for (let tour = 1; tour <= TOURS; tour++) for (const id of JEUX) {
-    let etape = 'la fiche'; parties++;
+    let etape = 'la fiche'; parties++; ou = id + ', tour ' + tour;
     try {
       await choisis(id); etape = 'l’ouverture'; const a = Date.now(); await demarre(); const ouverture = Date.now() - a; etape = 'la route'; await conducteur();
       const b = Date.now(); let r = await releve(), i0 = r.images, forts = 0, n = 0, haut = 0, dernier = 0;

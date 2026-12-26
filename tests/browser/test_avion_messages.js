@@ -96,10 +96,11 @@ async function place([textes, penche, gaucher]) {
   fige.remove(); P.alarme = null; return { mal, bas: Math.max(...cases), n: cases.length };
 }
 
-/* dans la page, boucle arrêtée, ILS reçu : l’échelle de pente (sans taille à elle : celle de ses traits) se lit-elle à côté du bandeau de panne, du conseil et des boutons ? */
+/* dans la page, boucle arrêtée, ILS reçu : l’échelle de pente (sans taille à elle : celle de ses traits) se lit-elle à côté du bandeau de panne, du conseil et des boutons ? Et quand la tour dit la plus longue phrase des missions (« Contre la montre »), passe-t-elle sur l’une des deux échelles ? */
 async function pente([penche, gaucher, assiste, panne]) {
-  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], vus = [];
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, mal = [], vus = [], radio = [];
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  const cadre = e => { const B = [...e.children].map(q => q.getBoundingClientRect()).filter(q => q.width); return { l: Math.min(...B.map(q => q.left)), t: Math.min(...B.map(q => q.top)), r: Math.max(...B.map(q => q.right)), b: Math.max(...B.map(q => q.bottom)) }; };
   P.assister(assiste); j.R.realiste = !assiste; j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
   GG.sim.test.camera('poursuite'); P.a.auSol = false; P.alarme = null; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree');
   for (const conseil of [false, true]) {
@@ -114,11 +115,40 @@ async function pente([penche, gaucher, assiste, panne]) {
       if (r.width < 4 || w <= 2 || h <= 2 || getComputedStyle(q).visibility === 'hidden' || +getComputedStyle(q).opacity < 0.35) return;
       mal.push(nom + ' : ' + (q.dataset.id ? 'bouton ' + q.dataset.id : q.className) + ' la couvre, ' + Math.round(w) + ' × ' + Math.round(h));
     });
+    if (!conseil) continue;
+    H.radio('Comète 512, un camion est en panne au milieu de la 22 gauche\u00a0! Glissez à droite, la 22 droite est libre, elle est à vous\u00a0!', true, 'Tour de contrôle'); P.conseil = null; for (let i = 0; i < 4; i++) { j.bord.maj(0.1); H.image(0.1); H.textes(); }
+    await new Promise(f => setTimeout(f, 0)); const m = document.querySelector('.av-radio'), r = m.getBoundingClientRect(); if (!m.classList.contains('on') || r.width < 99) radio.push(nom + ' : la tour se tait');
+    ['.av-gs', '.av-loc'].forEach(s => { const g = cadre(document.querySelector(s)), w = Math.min(g.r, r.right) - Math.max(g.l, r.left), h = Math.min(g.b, r.bottom) - Math.max(g.t, r.top); if (w > 1 && h > 1) radio.push(nom + ' : ' + s + ', ' + Math.round(w) + ' × ' + Math.round(h)); });
   }
-  fige.remove(); return { mal, n: vus.length };
+  fige.remove(); return { mal, n: vus.length, radio };
 }
 
-/* dans la page, boucle arrêtée, moteur en feu : le but fait le tour de l’avion. Son étiquette, sa flèche et la distance ne passent ni sur le bandeau de panne, ni sur les touches de l’aile */
+/* dans la page, boucle arrêtée : le titre qui ouvre chaque mission se lit entre les boutons, dehors et au poste, que la tour parle ou non. « Qui a besoin de roues ? » passait sous « Volets + » */
+async function titres([vue, tour, gaucher]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, z = document.createRange(), nom = (vue === 'pilote' ? 'au poste' : 'dehors') + (tour ? ', la tour parle' : '') + (gaucher ? ', gaucher' : ''), mal = [];
+  const noms = [...new Set(GG.byId.avion.MISSIONS.concat(GG.sim.urgences.MISSIONS).map(m => m.nom).concat('Nice, piste 04 droite', 'Kramfors-Sollefteå Höga → Stockholm'))];
+  const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  j.R.gaucher = gaucher; j.cmd.regler({ gaucher }); tab.regler({ gaucher }); H.place(); GG.sim.test.camera(vue); P.a.auSol = false; P.alarme = P.conseil = null; tab.ouvrir(null); H.neuf();
+  if (tour) H.radio('Nice tour à Comète 512\u00a0: vent du 315, 24 nœuds, rafales 34. Rappelez si vous remettez les gaz.', true);
+  for (let i = 0; i < 6; i++) { j.K.maj(0.02); j.bord.maj(0.1); H.image(0.1); H.textes(); } P.alarme = P.conseil = null; H.place(); await new Promise(f => setTimeout(f, 0));      /* les boutons changent de place avec la vue */
+  if (tour !== document.querySelector('.av-radio').classList.contains('on')) mal.push(nom + ' : la tour ' + (tour ? 'se tait' : 'parle'));
+  noms.forEach(n => {
+    H.titre('Mission', n, 30);
+    ['small', 'b'].forEach(q => {
+      const e = document.querySelector('.av-titre ' + q); z.selectNodeContents(e); const g = z.getBoundingClientRect(); if (q === 'b' && g.width < 60) mal.push(nom + ' : ' + n + ', pas de titre');
+      document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .av-etape, #sim-plein .av-cap, #sim-plein .av-barre, #sim-plein .sk-tirette, #sim-plein .av-radio.on').forEach(e => {
+        const r = e.getBoundingClientRect(), w = Math.min(g.right, r.right) - Math.max(g.left, r.left), h = Math.min(g.bottom, r.bottom) - Math.max(g.top, r.top), s = getComputedStyle(e);
+        if (g.width && r.width > 4 && w > 1 && h > 1 && s.visibility !== 'hidden' && +s.opacity > 0.35) mal.push(nom + ' : ' + n + ', ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ', ' + Math.round(w) + ' × ' + Math.round(h));
+      });
+    });
+  });
+  H.neuf(); H.el.classList.remove('titree'); document.querySelector('.av-titre').classList.remove('on'); fige.remove(); return [noms.length, mal];
+}
+
+/*
+ * dans la page, boucle arrêtée, moteur en feu : le but fait le tour de l’avion. Son étiquette, sa flèche et la distance ne passent ni sur le bandeau de panne, ni sur les touches de l’aile.
+ * Ce tour saute de quatre degrés en quatre degrés et dépend de l’attitude de l’avion : le but repasse donc autour des touches, posé point par point sur l’écran.
+ */
 function but([gaucher, vue]) {
   const j = GG.sim.test.jeu(), P = j.P, H = j.H, tab = j.bord.tableau, cam = j.K.cam, g0 = P.cible, mal = {}, vus = [0, 0], nom = (vue === 'pilote' ? 'au poste' : 'dehors') + (gaucher ? ', gaucher' : '');
   const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
@@ -127,8 +157,7 @@ function but([gaucher, vue]) {
   for (let i = 0; i < 12; i++) { j.K.maj(0.02); j.bord.maj(0.1); pose(P.a.x, P.a.y, P.a.z - 12000); H.image(0.1); H.textes(); }      /* le texte de l’étiquette s’écrit là */
   cam.updateMatrixWorld(); const c = cam.matrixWorld.elements, R = Math.PI / 180, vu = e => { for (let q = e; q && q.id !== 'sim-plein'; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.35) return false; } return true; };
   const boite = e => { const o = document.createRange(); o.selectNodeContents(e); return e.nodeName === 'svg' ? e.getBoundingClientRect() : o.getBoundingClientRect(); }, W = document.getElementById('sim-plein'), obst = [...W.querySelectorAll('.sk-mot.on, [data-id="aerofreins"], [data-id="volets+"], [data-id="volets-"]')].filter(vu).map(e => [e.dataset.id || 'bandeau de panne', e.getBoundingClientRect(), /sim-rond/.test(e.className)]);
-  for (let da = -176; da <= 180; da += 4) for (let dy = -20; dy <= 20; dy += 5) {
-    const a = (P.a.cap + da) * R; pose(c[12] + Math.sin(a) * 12000, c[13] + Math.tan(dy * R) * 12000, c[14] - Math.cos(a) * 12000);
+  const lis = () => {
     H.image(0.1); H.image(0);
     [['étiquette', '.av-cible span'], ['flèche', '.av-fleche svg'], ['distance', '.av-fleche-d']].forEach(([n, s]) => {
       const e = W.querySelector(s); if (!vu(e) || s !== '.av-fleche svg' && !e.textContent) return; vus[n === 'étiquette' ? 0 : 1]++; const q = boite(e);
@@ -138,6 +167,12 @@ function but([gaucher, vue]) {
         const k = nom + ' : ' + n + ' sur ' + o; mal[k] = (mal[k] || 0) + 1;
       });
     });
+  };
+  for (let da = -176; da <= 180; da += 4) for (let dy = -20; dy <= 20; dy += 5) { const a = (P.a.cap + da) * R; pose(c[12] + Math.sin(a) * 12000, c[13] + Math.tan(dy * R) * 12000, c[14] - Math.cos(a) * 12000); lis(); }
+  const B = obst.filter(o => o[2]).map(o => o[1]), tv = Math.tan(cam.fov * R / 2), th = tv * cam.aspect, bas = Math.max(...B.map(r => r.bottom)) + 30, X = Math.max(...B.map(r => r.right)) + 60;
+  for (let y = Math.min(...B.map(r => r.top)) - 60; y < bas; y += 4) for (let x = Math.min(...B.map(r => r.left)) - 60; x < X; x += 12) {
+    const u = (2 * x / j.e.l - 1) * th, v = (1 - 2 * y / j.e.h) * tv, d = k => c[12 + k] + (c[k] * u + c[4 + k] * v - c[8 + k]) * 12000;
+    pose(d(0), d(1), d(2)); lis();
   }
   P.cible = g0; fige.remove(); return { mal, vus };
 }
@@ -270,12 +305,18 @@ function but([gaucher, vue]) {
   for (const panne of [false, true]) {
     /* un moteur en feu : quatre secondes de vol, et le bandeau rouge le dit */
     if (panne) await p.evaluate(() => { const j = GG.sim.test.jeu(), rien = j.P.pas; j.P.pas = window.__vol; GG.sim.test.panne('feu', { moteur: 1 }); GG.sim.test.avancer(4, true); j.P.pas = rien; });
-    for (const [l, h, cote, bas] of [[844, 390, 47, 21], [667, 375, 0, 0], [667, 331, 0, 0], [568, 320, 0, 0]]) {      /* 844 : avec les marges de l’encoche */
+    for (const [l, h, cote, bas] of [[956, 440, 62, 21], [844, 390, 47, 21], [812, 327, 44, 21], [667, 375, 0, 0], [667, 331, 0, 0], [568, 320, 0, 0]]) {      /* 956, 844, 812 : avec les marges de l’encoche ; 812 × 327, l’iPhone X et les mini dans Safari */
       await p.evaluate(([c, b]) => { const s = document.getElementById('sim-plein').style; s.setProperty('--sa-g', c + 'px'); s.setProperty('--sa-d', c + 'px'); s.setProperty('--sa-b', b + 'px'); }, [cote, bas]);
       await p.setViewportSize({ width: l, height: h }); await p.waitForFunction(x => GG.sim.test.jeu().e.l === x[0] && GG.sim.test.jeu().e.h === x[1], [l, h]); await attends(300);
-      q = { mal: [], n: 0 };
-      for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of [false, true]) { const r = await p.evaluate(pente, [penche, gaucher, assiste, panne]); q.n += r.n; q.mal.push(...r.mal); }
+      q = { mal: [], n: 0, radio: [] };
+      for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of [false, true]) { const r = await p.evaluate(pente, [penche, gaucher, assiste, panne]); q.n += r.n; q.mal.push(...r.mal); q.radio.push(...r.radio); }
       check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : rien ne couvre l’échelle de pente, ni le bandeau de panne, ni le conseil, ni un bouton', !q.mal.length && q.n === 16, [q.n, q.mal.slice(0, 8)]);
+      if (l >= 812) check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : la plus longue phrase de la tour ne passe sur aucune des deux échelles', !q.radio.length, q.radio.slice(0, 8));
+      else if (process.env.GG_BAVARD) console.log('      ' + l + ' × ' + h + (panne ? ', moteur en feu' : '') + ', la tour : ' + (q.radio.join(' ; ') || 'rien'));      /* 667 et 568 px : trop étroits */
+      if (!panne && l >= 812) {
+        q = []; for (const vue of ['poursuite', 'pilote']) for (const tour of [false, true]) for (const gaucher of [false, true]) { const r = await p.evaluate(titres, [vue, tour, gaucher]); if (r[0] !== 35) q.push(r[0] + ' titres'); q.push(...r[1]); }
+        check(l + ' × ' + h + ' : le titre de chacune des 33 missions, et celui d’un long voyage, se lit entre les boutons, dehors et au poste, que la tour parle ou non', !q.length, [q.length, q.slice(0, 8)]);
+      }
       if (panne) await image('pente-' + l + '-' + h);
       if (!panne || l < 600) continue;
       q = { mal: {}, vus: [0, 0] };

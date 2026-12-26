@@ -245,6 +245,22 @@ async function entier() {
     pire = Math.max(pire, p.R.c.images - im); cases = Math.max(cases, p.R.c.passes.length - n); if (S.stats().q < .8) manque++;
   }
   ms.sort((a, b) => a - b); check('en vol : une photo et deux cases au plus par image', pire === 1 && cases <= 2, ms[ms.length >> 1].toFixed(2) + ' ms par image, ' + ms[Math.floor(ms.length * .99)].toFixed(2) + ' au 99e centile');
+  /* un demi-tour, à 30 images par seconde : combien de temps avant que plus rien n’arrive ni ne se redessine ? À une étape de tuile par image, il fallait près de cinq secondes.
+     L’horloge du téléphone est la nôtre : rapide, elle ne bouge pas pendant une image ; lente, chaque étape lui prend 10 ms, et l’on s’en tient à une */
+  const devantMoi = cam.rotation.y, demiTours = async (lente) => {
+    const l = [], plus = [0, 0]; let h = 0; performance.now = () => lente ? h += 10 : h;
+    try {
+      for (let r = 0; r < 4; r++) {
+        cam.rotation.y += Math.PI * (r & 1 ? .8 : 1); let dernier = 0;
+        for (let i = 1; i < 260; i++) { p.C.avancer(1000 / 30); await tour(); const im = p.R.c.images, n = p.R.c.passes.length; S.maj(1 / 30, cam); const a = p.R.c.images - im, b = p.R.c.passes.length - n; if (a || b) dernier = i; plus[0] = Math.max(plus[0], a); plus[1] = Math.max(plus[1], b); }
+        l.push(dernier / 30);
+      }
+    } finally { delete performance.now; }
+    return { l, plus, dit: l.map((x) => x.toFixed(1)).join(' ') + ' s, au plus ' + plus.join(' photo et ') + ' cases' };
+  };
+  const vite = await demiTours(false), lent = await demiTours(true); cam.rotation.y = devantMoi; for (let i = 0; i < 200; i++) { p.C.avancer(1000 / 30); await tour(); S.maj(1 / 30, cam); }
+  check('demi-tour : tout est en place en trois secondes, une photo et cinq cases au plus par image', maxi(vite.l) < 3 && vite.plus[0] === 1 && vite.plus[1] <= 5, vite.dit);
+  check('sur un téléphone à la peine, une étape par image, comme en ligne droite', maxi(lent.l) > 3 && lent.plus[0] === 1 && lent.plus[1] <= 5, lent.dit);
   /* glissement de l’origine : vu de la caméra, rien ne bouge */
   const lot = () => S.groupe.children.map((g) => [g.geometry.instanceCount].concat(Array.from(g.geometry.getAttribute('aLieu').array.slice(0, g.geometry.instanceCount * 4)))), av = lot(); p.O.x += 8192; p.O.z -= 4096; cam.position.x -= 8192; cam.position.z += 4096; S.deplacer(8192, -4096); const refaites = p.R.c.passes.length; S.maj(1e-6, cam); const ap = lot();
   check('l’origine glisse : les mêmes carreaux à la même place, le sol de près reste', av.length === ap.length && av.every((a, k) => a.length === ap[k].length && a.every((x, i) => Math.abs(x - ap[k][i]) < .02)) && p.R.c.passes.length - refaites <= 2 && RUES.uniformes.uRues.value.x === p.O.x / 512);

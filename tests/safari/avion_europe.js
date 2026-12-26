@@ -6,7 +6,7 @@
 'use strict';
 const P = require('./pilote.js'), path = require('path'), C = process.env.GG_CAPTURES || path.join(__dirname, 'captures');
 const SUR = process.argv[2] || 'mac', TOURS = +process.env.GG_TOURS || 2, t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
-let W, U, tombees = 0; const erreurs = new Set(), plafond = { page: 0, puce: 0 };
+let W, U, tombees = 0; P.garde(33, () => sec()); const erreurs = new Set(), plafond = { page: 0, puce: 0 };
 const mem = quoi => { const m = P.memoire(); plafond.page = Math.max(plafond.page, m.page); plafond.puce = Math.max(plafond.puce, m.puce); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
 /* l’image de la page, et ce que dessine le jeu */
 const photo = async nom => { await W.image(path.join(C, nom + '.png')); console.log('    image ' + nom + ' : ' + await W.vue(path.join(C, nom + '-3d.jpg')).catch(e => e.message.slice(0, 120))); (await W.fautes()).forEach(f => console.log('    faute : ' + f.slice(0, 1100))); };

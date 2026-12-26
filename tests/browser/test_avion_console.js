@@ -3,7 +3,8 @@
  * météo, mais une image unie à la place de la 3D. On vérifie, avec de vrais appuis et de vrais glissements : les cibles assez grandes et
  * dans l'écran à toutes les tailles, chaque commande de chaque avion à portée de doigt, les manettes et leurs crans, la poignée coupe-feu
  * sous son cache, les alarmes qui ouvrent la bonne procédure, les refus expliqués, l'image tournée d'un quart de tour, le mode gaucher,
- * le temps pris par image, et le nettoyage.
+ * le temps pris par image, et le nettoyage. Et, tableau replié, tout ce qui borde l'image de l'avion de ligne aux tailles des iPhone dans Safari :
+ * rien ne se touche, droitier ou gaucher, au doigt ou en inclinant, avec ou sans panne.        GG_SEUL=bords : seulement cela
  */
 const path = require('path');
 const { chromium } = require('playwright');
@@ -18,7 +19,7 @@ function check(n, c, e) {
 /* la page d'essai : servie à la même adresse que l'appli, elle n'existe que pour ce test */
 const HTML = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Essai</title>
 <link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/games/avion.css"><link rel="stylesheet" href="css/games/avion-console.css"></head><body data-jeu="avion">
-${['outils', 'commandes', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote', 'avion-console'].map(n => `<script src="js/sim/${n}.js"></script>`).join('')}</body></html>`;
+${['outils', 'inclinaison', 'commandes', 'avion-vol', 'avion-systemes', 'avion-meteo', 'avion-pilote', 'avion-console'].map(n => `<script src="js/sim/${n}.js"></script>`).join('')}</body></html>`;
 
 /* dans la page : un vol en croisière (ou au sol), et le tableau par-dessus */
 function monter(o) {
@@ -33,13 +34,14 @@ function monter(o) {
     surTaille(f) { tailles.push(f); f(e.l, e.h); return () => { tailles.splice(tailles.indexOf(f), 1); }; } };
   cadre.style.cssText = `width:${e.l}px;height:${e.h}px;background:#5b86ad;` + (e.tourne ? `transform:translate(${W}px,0) rotate(90deg)` : '');
   const fiche = S.vol.AVIONS[o.avion], vol = fiche ? o.avion : 'comete', F = S.vol.AVIONS[vol], v = vol === 'comete' ? 125 : vol === 'pelican' ? 80 : 52;
-  const R = { assistance: o.realiste ? 'realiste' : 'assiste', unites: o.unites || 'metrique', gaucher: !!o.gaucher };
+  const R = { assistance: o.realiste ? 'realiste' : 'assiste', realiste: !!o.realiste, unites: o.unites || 'metrique', gaucher: !!o.gaucher, inclinaison: !!o.penche };
+  if (o.boutons) st.className = 'sim-plein' + (e.h < 380 ? ' petit' : '') + (e.h < 520 ? ' trapu' : '') + (e.l < 620 ? ' mince' : '');      /* comme js/sim/ecran.js */
   const sol = o.depart === 'sol', a = S.vol.creer(vol, { x: 6000, y: sol ? 3 : vol === 'comete' ? 3000 : 1200, z: 9000, cap: 90, vitesse: sol ? 0 : v, assistance: 'assiste', volets: 0, train: sol || !F.trainRentrant, gaz: sol ? 0 : 0.55 });
   const s = S.systemes.creer(o.avion, { depart: sol ? 'pret' : 'vol', graine: 5, demarrage: 3 }), p = S.pilote.creer(vol, {}), t = S.meteo.creer({ graine: 7, type: 'orage', options: { piste: { x: 0, z: 0, cap: 45 } } });
   const c = { tangage: 0, roulis: 0, lacet: 0, gaz: sol ? 0 : 0.55, freins: sol ? 1 : 0, volets: 0, train: sol || !F.trainRentrant, aerofreins: 0, inverseurs: false, ecope: null, largage: false, figure: null, figures: false };
   const mi = { vent(x, y, z, tt, so) { so.x = so.y = so.z = 0; return so; } }, sons = [];
   let cmd = null;
-  if (o.commandes) cmd = S.commandes.creer({ ecran: e, mode: 'avion', reglages: R, boutons: [{ id: 'camera', icone: 'camera', texte: 'Vue' }, { id: 'pause', icone: 'pause', texte: '' }] });
+  if (o.boutons) cmd = S.commandes.creer({ ecran: e, type: 'avion', reglages: R, boutons: o.boutons, crans: { haut: 'Plein gaz', bas: 'Ralenti' } });
   const N = window.J = { st, a, s, p, t, c, e, cmd, sons, recus: [] };
   N.k = S.console.creer({ ecran: e, avion: o.avion, systemes: s, pilote: p, meteo: t, unites: R.unites, reglages: R, nuit: o.nuit || 0, consignes: c, sons: { jouer(n) { sons.push(n); } },
     surCommande(q, x, ok) { N.recus.push([q, x, ok]); if (['gaz', 'volets', 'aerofreins', 'inverseurs'].includes(q)) c[q] = x; } });
@@ -66,6 +68,36 @@ function cibles() {
   return { n: l.length, pb };
 }
 
+/* les boutons de l’avion de ligne en vol libre, ceux de boutonsDe (js/sim/avion-jeu.js) */
+const LIGNE = [['freins', 'Freins'], ['train', 'Train'], ['volets+', 'Volets'], ['volets-', 'Volets'], ['aerofreins', 'Aérof.'], ['inverseurs', 'Inv.', [88, 168, 56]], ['camera', 'Vue'], ['pause', ''], ['carte', 'Carte', 'haut', true], ['allure', '×4', 'sous', true]].map(b => ({ id: b[0], icone: b[0], texte: b[1], place: b[2], fixe: b[3] }));
+/* dans la page, tableau replié, vu de dehors : ce qui borde l’image, au sol et en vol, puis avec un mot court et le plus long des bandeaux de panne ; rend ce qui se touche ou déborde */
+function bords() {
+  if (!document.getElementById('fige')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'fige', textContent: '* { transition: none !important; animation: none !important; }' }));
+  const st = document.getElementById('sim-plein'), c = st.getBoundingClientRect(), M = J.e.marges, mal = {}, u = parseFloat(getComputedStyle(J.cmd.el).getPropertyValue('--u')); let n = 0;
+  const voit = e => { let o = 1; for (let q = e; q && q !== document.body; q = q.parentElement) { const s = getComputedStyle(q); if (s.display === 'none' || s.visibility === 'hidden') return false; o *= +s.opacity; } return o > 0.3; };
+  const dis = q => { const e = q && { txt: q[1], cle: 'batterie', valeur: true, faite: false, prete: true }; J.s.alertes.length = 0; if (q) J.s.alertes.push({ id: 'essai1', niveau: 'alarme', texte: q[0], vu: false }, { id: 'essai2', niveau: 'alerte', texte: 'Alternateur 1 en panne', vu: false }); J.s.suivante = () => e || null; J.fige(0.2); return !q || document.querySelector('.sk-mot b').textContent === q[0]; };
+  for (const mots of [null, ['Feu moteur 1', 'Ramenez la manette du moteur 1'], ['Le niveau d’huile du moteur 2 baisse', 'Fermez le robinet de carburant du moteur 2']]) for (const sol of [false, true]) {
+    J.cmd.montrer('freins', sol); J.cmd.montrer('inverseurs', sol); J.cmd.montrer('aerofreins', !sol); J.cmd.montrer('allure', !mots);      /* une alerte rend au temps son allure */
+    if (!dis(mots)) mal['le bandeau dit autre chose'] = 1; document.querySelector('.sim-gaz-dit').textContent = 'Plein gaz'; n++;
+    const l = [...st.querySelectorAll('.sim-rond, .sim-gaz-rail, .sim-gaz-dit, .sim-palonnier, .sim-manche, .sk-tirette, .sk-voyant, .sk-mot')].filter(voit).map(e => {
+      let r = e.getBoundingClientRect(); if (e.classList.contains('sim-gaz-dit')) { const o = document.createRange(); o.selectNodeContents(e); r = o.getBoundingClientRect(); }
+      const m = e.classList.contains('sim-manche') ? 62 * u : 0;                          /* le manche au repos : un point, et son rond autour */
+      return { e, nom: e.dataset.id || e.className.replace(/ (on|neuf|long|grave)/g, ''), x: r.left - m, y: r.top - m, X: r.right + m, Y: r.bottom + m, rond: m || e.classList.contains('sim-rond') };
+    }).filter(a => a.X - a.x > 3);
+    const dit = (k, w, h) => { const t = k + ' ' + Math.round(w) + ' × ' + Math.round(h); mal[t] = (mal[t] || '') + (mal[t] ? '' : (sol ? 'au sol' : 'en vol') + (mots ? ', ' + mots[0] : '')); };
+    l.forEach((a, i) => {
+      if (a.x < c.left + M.g - 1 || a.X > c.right - M.d + 1 || a.y < c.top - 1 || a.Y > c.bottom + 1) dit(a.nom + ' sous l’encoche ou hors de l’écran', a.x, a.y);
+      l.slice(i + 1).forEach(b => {
+        const w = Math.min(a.X, b.X) - Math.max(a.x, b.x), h = Math.min(a.Y, b.Y) - Math.max(a.y, b.y); if (w <= 1 || h <= 1 || a.e.contains(b.e) || /^sim-gaz/.test(a.nom) && /^sim-gaz/.test(b.nom)) return;
+        const o = a.rond ? a : b, r = a.rond ? b : a, x = (o.x + o.X) / 2, y = (o.y + o.Y) / 2, R1 = (o.X - o.x) / 2;      /* un rond n’a pas de coins */
+        if (a.rond && b.rond ? Math.hypot(x - (r.x + r.X) / 2, y - (r.y + r.Y) / 2) >= R1 + (r.X - r.x) / 2 - 1 : o.rond && Math.hypot(Math.max(r.x - x, 0, x - r.X), Math.max(r.y - y, 0, y - r.Y)) >= R1 - 1) return;
+        dit([a.nom, b.nom].sort().join(' et '), w, h);
+      });
+    });
+  }
+  return { n, mal: Object.keys(mal).map(k => k + ' (' + mal[k] + ')') };
+}
+
 (async () => {
   console.log('--- Dans Node : se charge sans navigateur ---');
   {
@@ -88,6 +120,18 @@ function cibles() {
   const parNom = (p, nom) => p.evaluate(async n => { await J.pret(); const b = [...document.querySelectorAll('.sk-corps button, .sk-corps [role=slider], .sk-onglets button')].find(x => (x.getAttribute('aria-label') || x.textContent).replace(/\u00a0/g, ' ').toLowerCase().startsWith(n.toLowerCase())); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.width, h: r.height }; }, nom);
   async function glisse(p, de, dx, dy, pas) { await p.mouse.move(de.x, de.y); await p.mouse.down(); for (let i = 1; i <= (pas || 10); i++) await p.mouse.move(de.x + dx * i / (pas || 10), de.y + dy * i / (pas || 10)); await p.evaluate(() => J.voir(0.1)); await p.mouse.up(); await p.evaluate(() => J.voir(0.5)); }
   const touche = async (p, m) => { await p.touchscreen.tap(m.x, m.y); await p.evaluate(() => J.voir(0.4)); };
+
+  console.log('--- Tableau replié : rien ne se touche, aux tailles des iPhone dans Safari ---');
+  for (const [l, h, encoche] of [[812, 327, 44], [812, 327, 50], [844, 342, 47], [852, 345, 59], [844, 390, 47], [956, 392, 62], [956, 440, 62]]) {
+    const p = await page(l, h, true), mal = []; let n = 0;
+    for (const realiste of [false, true]) for (const penche of [false, true]) for (const gaucher of [false, true]) {
+      await p.evaluate(monter, { avion: 'comete', encoche, realiste, penche, gaucher, boutons: LIGNE }); const r = await p.evaluate(bords); n += r.n;
+      r.mal.forEach(x => mal.push((realiste ? 'réaliste' : 'assisté') + (penche ? ', en inclinant' : ', au doigt') + (gaucher ? ', gaucher : ' : ' : ') + x));
+    }
+    check(l + '×' + h + ' (encoche de ' + encoche + ' px) : boutons, gaz, manche, tirette, voyants et bandeau de panne, ' + n + ' cas, rien ne se touche', n === 48 && !mal.length, mal.slice(0, 12));
+    await p.context().close();
+  }
+  if (process.env.GG_SEUL === 'bords') { await nav.close(); check('aucune erreur dans la page', !erreurs.length, erreurs.slice(0, 5)); process.exit(failures ? 1 : 0); }
 
   console.log('--- Toutes les tailles, tous les avions, tous les panneaux ---');
   for (const [l, h, encoche] of [[667, 375, 0], [844, 390, 47], [932, 430, 59], [1024, 768, 0]]) {

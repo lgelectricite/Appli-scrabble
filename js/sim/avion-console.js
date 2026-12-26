@@ -9,7 +9,7 @@
  *   k.basculer(nom)      ouvre, ou replie si c’est déjà ce panneau ; sans nom : le dernier ouvert
  *   k.visible(bool)      tout cacher (accident, bilan, film)
  *   k.hauteur            pixels couverts en bas de l’image, 0 replié (et en CSS : var(--sk-h) et .console-ouverte sur ecran.el)
- *   k.annonce            le bandeau de panne a quelque chose à dire : { l, x, y, px, py } largeur, puis écart au bord et haut, dehors et au poste ; sinon false
+ *   k.annonce            le bandeau de panne a quelque chose à dire : { l, h, x, y, px, py } largeur, hauteur, puis écart au bord et haut, dehors et au poste ; sinon false
  *   k.manettes           [0..1 ou négatif = inversion] position des manettes, une par moteur
  *   k.montrer(cle)       ouvre le panneau où se trouve cette commande et l’éclaire
  *   k.brancher({ systemes, pilote, meteo })     la partie recommence : le même tableau, sur des systèmes, un pilote et un ciel neufs
@@ -342,7 +342,7 @@
 
     /* ================================================================ 4. mise en page */
     var H = 156, G = { u: 1, dpr: 1, l: 0, h: 0, ox: 0, oy: 0, T: 0, go: 0, cel: 46, xo: 0, xc: 0, xg: 0 };
-    var ZN = { l: 244, x: 12, y: 136, px: 92, py: 146 }, seulV = false;
+    var ZN = { l: 244, x: 12, y: 136, px: 92, py: 146, h: 59 }, seulV = false;
     var fond = null, fond2 = null, cx = null, cf = null, cf2 = null, motif = null, pieces = [], tuyaux = null, propre = false, peints = 0, sousPage = '', derniere = 'moteurs';
     function mesurer() {
       var m = ec.marges || { h: 0, d: 0, b: 0, g: 0 }, L = ec.l, hE = ec.h, bas = max(6, m.b - 9), mg = max(8, m.g - 6), md = max(8, m.d - 6), hTot = hE * 0.45, gr = borne(hE / 400, 0.88, 1.25);
@@ -353,9 +353,11 @@
       pan.style.height = G.h + 'px'; el.style.setProperty('--sk-u', u.toFixed(3)); el.style.setProperty('--sk-g', gr.toFixed(3));
       /* la tirette s’arrête au-dessus du bouton rond du dessous (commandes.js : place 88, 168, diamètre 56) ; chez le gaucher, au-dessus de « Freins » et du bandeau */
       var t = R.gaucher ? borne(hE - m.b - 278, 40, 52) : borne(hE - m.h - m.b - 297 * gr - 3, 52, 88 * gr); el.style.setProperty('--sk-t', t.toFixed(1) + 'px'); ec.el.style.setProperty('--sk-g', gr.toFixed(3));
-      /* le bandeau de panne : sous l’étape, du côté libre ; s’il descendait jusqu’à « Centrer », il passe à côté */
-      ZN.l = L < 620 ? 200 : 244; ZN.y = R.gaucher ? max(73 * gr + t + 6, L < 620 ? 130 : 0) : L < 620 ? 130 : hE < 380 ? 128 : 136; ZN.x = m.h + ZN.y + 62 > hE - m.b - 160 * gr ? 78 : 12; ZN.px = L < 620 ? 76 : 92; ZN.py = 146;
-      for (var c in ZN) el.style.setProperty('--sk-m' + c, ZN[c].toFixed(1) + 'px'); ec.el.style.setProperty('--sk-h', G.h + 'px'); ec.el.style.setProperty('--sk-mb', (ZN.x + ZN.l).toFixed(1) + 'px');
+      /* bas : moins de 326 px entre les marges (dans Safari, les iPhone de 812 à 852 points de large), les commandes du bord se serrent */
+      G.gr = gr; ec.el.classList.toggle('bas', G.bas = hE - m.h - m.b < 326);
+      /* le bandeau de panne : sous l’étape, du côté libre, et sous l’alarme de vol */
+      ZN.l = L < 620 ? 200 : 244; ZN.y = R.gaucher ? max(73 * gr + t + 6, L < 620 ? 130 : hE < 350 ? 128 : 0) : L < 620 ? 130 : hE < 380 ? 128 : 136; ZN.px = L < 620 ? 76 : 92; ZN.py = 146;
+      for (var c in ZN) if (c !== 'x' && c !== 'h') el.style.setProperty('--sk-m' + c, ZN[c].toFixed(1) + 'px'); ec.el.style.setProperty('--sk-h', G.h + 'px'); placerMot();
       toile.width = round(L * G.dpr); toile.height = round(G.h * G.dpr); toile.style.width = L + 'px'; toile.style.height = G.h + 'px';
       fond = fond || document.createElement('canvas'); fond2 = fond2 || document.createElement('canvas');
       fond.width = fond2.width = toile.width; fond.height = fond2.height = toile.height;
@@ -364,6 +366,15 @@
       el.classList.toggle('gaucher', !!R.gaucher); ec.el.classList.toggle('console-gaucher', !!R.gaucher); el.classList.toggle('large', G.large);
       placerOnglets();
       if (k.ouvert) monter(k.ouvert);
+    }
+    /* il a la hauteur de ses mots (59 à 86 px). En inclinant, s’il descendait jusqu’à « Centrer », il passe à côté ; au doigt, il pousse un peu plus bas le rond où attend le manche */
+    var cmdE = null;
+    function incline() { cmdE = cmdE || ec.el.querySelector('.sim-cmd'); return !!cmdE && cmdE.classList.contains('penche'); }
+    function placerMot() {
+      var m = ec.marges || { h: 0, b: 0 }, gr = G.gr, b;
+      mot.classList.remove('long'); if (mot.offsetHeight > (G.bas ? 62 : 90)) mot.classList.add('long');
+      ZN.h = mot.offsetHeight || 59; b = m.h + ZN.y + ZN.h; ZN.x = incline() && b - 1 > ec.h - m.b - 164 * gr ? max(78, 82 * gr + 4) : 12; ec.el.classList.toggle('mot-cote', ZN.x > 12);
+      el.style.setProperty('--sk-mx', ZN.x.toFixed(1) + 'px'); ec.el.style.setProperty('--sk-mb', (ZN.x + ZN.l).toFixed(1) + 'px'); ec.el.style.setProperty('--sk-mm', max(0, b + 3 - (ec.h - m.b - 166 * gr)).toFixed(1) + 'px');
     }
     /* place d’un bouton : coordonnées du tableau → pixels, jamais moins de 44 px */
     function poser(b, x, y, l, h) {
@@ -1481,10 +1492,10 @@
       var n = R.assiste && S && S.suivante ? S.suivante() : null, q = S && S.procedures && S.procedures[0], e = n || etapeDe(q); if (n && nb(q && q.urgence, 1) < 1 && !prem) n = e = null;
       var t = prem ? prem.texte : '', t2 = prem && e ? e.txt : '';
       guide = R.assiste && e && e.cle ? e.cle : null; if (eclaire) { if (temps < finEclaire) guide = eclaire; else eclaire = ''; } guidePanneau = guide ? panneauDe(guide) : '';
-      s = t + '|' + t2 + '|' + (R.assiste && n ? 1 : 0) + (prem && prem.niveau);
+      s = t + '|' + t2 + '|' + (R.assiste && n ? 1 : 0) + (prem && prem.niveau) + incline();
       k.annonce = t ? ZN : false;
       x = !!(r || j) && !(t && ec.l < 620); if (x !== seulV) { seulV = x; ec.el.classList.toggle('voyant', x); }      /* 568 px : le bandeau dit déjà l’alarme, et s’ouvre comme elle ; le voyant lui laisse la place */
-      if (s !== motVu) { motVu = s; mot.classList.toggle('on', !!t); ec.el.classList.toggle('panne-dite', !!t); mot.classList.toggle('grave', !!prem && prem.niveau === 'alarme'); if (t) { motB.textContent = t; motS.textContent = t2; motF.textContent = R.assiste && n ? 'Faire' : 'Voir'; motF.setAttribute('aria-label', R.assiste && n ? 'Faire pour moi' + ESP + ': ' + t2 : 'Voir la procédure'); motF.hidden = false; } }
+      if (s !== motVu) { motVu = s; mot.classList.toggle('on', !!t); ec.el.classList.toggle('panne-dite', !!t); mot.classList.toggle('grave', !!prem && prem.niveau === 'alarme'); if (t) { motB.textContent = t; motS.textContent = t2; motF.textContent = R.assiste && n ? 'Faire' : 'Voir'; motF.setAttribute('aria-label', R.assiste && n ? 'Faire pour moi' + ESP + ': ' + t2 : 'Voir la procédure'); motF.hidden = false; if (cx) placerMot(); } }
     }
     function voyant(b, n, nom) { b.classList.toggle('on', n > 0); b.classList.toggle('neuf', n === 2); b.setAttribute('aria-label', nom + (n === 2 ? ' en cours, toucher pour ouvrir la procédure' : n ? ' prise en compte' : ' éteinte')); }
     function majHalo() {
@@ -1541,7 +1552,7 @@
     k.el = el;
     k.detruire = function () {
       if (!vivant) return; vivant = false; k.ouvert = null;
-      ec.el.classList.remove('console-ouverte', 'avec-console', 'console-gaucher', 'voyant'); ec.el.style.removeProperty('--sk-h');
+      ec.el.classList.remove('console-ouverte', 'avec-console', 'console-gaucher', 'voyant', 'bas', 'mot-cote'); ec.el.style.removeProperty('--sk-h');
       retire.forEach(function (f) { f(); }); retire = []; pieces = []; prises = []; corps.innerHTML = '';
       [toile, fond, fond2, imR].forEach(function (c) { if (c) c.width = c.height = 1; }); fond = fond2 = cx = cf = cf2 = null;
       if (el.parentNode) el.parentNode.removeChild(el);

@@ -84,38 +84,48 @@ const CAS = {
   collines: async () => { const b = await banc({ qualite: 'eco' }); await b.image(40, -26900, 1700, -11800, -27900, 1100, -11900); return b; },
   voiture: async () => { const don = donnees(), m = mondeZone(don, 0); m.hauteur = (x, z) => ph.hauteur(x, z) + .5; const b = await banc({ donnees: don, monde: m, sans: 'aeroports,circulation' }); await b.image(40, 9500, 80, -6200, 10500, 40, -6500); return b; }
 };
+/* version 74 : « bati » (trois fois) et « nuages » (collines) refaits exprès. Le sol calculé suit désormais l’image au bord de la zone (monde.js, hauteurBande) : 21 maisons sur 230 000,
+   dont un coin déborde de ce bord, y retrouvent leur vrai pied (l’une avait des murs de 56 m) ; la plus proche des routes de la voiture en est à 10 km. Puis « points » (trois fois), « arbres », « bati » et « lampes » (nuit) : les bouts revêtus de Cannes 17/35 sont aplanis
+   comme le reste de la piste, et quinze maisons voisines y ont bougé de 6 cm au plus */
 const GELEES = {
   nice: {
-    arbres: 'dc44cf1a4c5f 1198 4cc022b1b3', autos: '64ac34279667 2220 2fab48f200', bateaux: 'ad8d59d94eb2 2744 e26c75e12a', bati: 'fb79a477eef6 437094 a71e7fea16',
+    arbres: 'dc44cf1a4c5f 1198 4cc022b1b3', autos: '64ac34279667 2220 2fab48f200', bateaux: 'ad8d59d94eb2 2744 e26c75e12a', bati: '882df57ea4a6 437094 a71e7fea16',
     eclair: '4a9038144d79 520 8394ae82c6', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '788d69b3e803 1268 cf4fbbbb6b',
     objets: 'ebd5578146b4 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', phares: 'f1c993afc900 1300 de237149aa',
-    pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: '067d43dad330 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
+    pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: 'ab1ef989da11 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
     sillages: '70f6ef229ecb 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
   },
   nuit: {
-    arbres: '8b5a9bfb3a66 7302 4cc022b1b3', autos: 'e487eb9b805a 3840 2fab48f200', bateaux: '40c849491f9b 14360 e26c75e12a', bati: '959e41adb6f2 226688 a71e7fea16',
-    eclair: '4a9038144d79 520 8394ae82c6', lampes: 'fd7147f09b02 87659 44f6db2135', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '37e13bcb8227 1218 cf4fbbbb6b',
+    arbres: '95e625d28168 7302 4cc022b1b3', autos: 'e487eb9b805a 3840 2fab48f200', bateaux: '40c849491f9b 14360 e26c75e12a', bati: 'b4b14551b6dc 226688 a71e7fea16',
+    eclair: '4a9038144d79 520 8394ae82c6', lampes: '671f7eb9e6a7 87659 44f6db2135', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '37e13bcb8227 1218 cf4fbbbb6b',
     objets: '797546be342d 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', phares: '2332f8206cd3 1300 de237149aa',
-    pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: '01694943045a 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
+    pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: '50f78c672f45 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
     reflets: '276d5d5c5856 1490 94d779baad', sillages: 'd5a65856eee9 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
   },
   collines: {
     arbres: '54e20460e337 10122 4cc022b1b3', autos: 'cd6b43381785 0 2fab48f200', bateaux: '929547851c5f 888 e26c75e12a', bati: '3d9c536db9e8 4228 a71e7fea16',
-    eclair: '4a9038144d79 520 8394ae82c6', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: 'b08a70f9d600 558 cf4fbbbb6b',
+    eclair: '4a9038144d79 520 8394ae82c6', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '762f7ba9a52c 558 cf4fbbbb6b',
     objets: '3097f35119c8 27117 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
     'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '258802142fdc 0 5ccba65735', phares: '82e5749d6354 700 de237149aa', pistes: 'b5686e4f870c 264 bf4fb024fb',
-    pluie: '2914211738ff 1000 8fe663878d', points: '3ad80e859450 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c', sillages: 'd5a65856eee9 80 2fab39af1b',
+    pluie: '2914211738ff 1000 8fe663878d', points: '943a613d64a8 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c', sillages: 'd5a65856eee9 80 2fab39af1b',
     traces: '291823e51cb2 1000 c8a7216b6d'
   },
   voiture: {
-    arbres: 'c63c51468a7f 14060 4cc022b1b3', bateaux: '082e35036b88 20498 e26c75e12a', bati: 'fecd0a9c0aa0 499310 a71e7fea16', eclair: '4a9038144d79 520 8394ae82c6',
+    arbres: 'c63c51468a7f 14060 4cc022b1b3', bateaux: '082e35036b88 20498 e26c75e12a', bati: '762519b60e51 499310 a71e7fea16', eclair: '4a9038144d79 520 8394ae82c6',
     nuages: '420ede385277 1220 cf4fbbbb6b', objets: 'ba6d58e7e948 7795 1ede393fb0+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', pluie: '50fa97a76b33 2000 8fe663878d',
     points: 'dded34babdc5 302 1a132ac77e+4ca4b81040+572559f800', sillages: 'd5a65856eee9 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
   }
 };
+
+/* un arbre ne pousse pas sur la chaussée, même sur celle qui précède un seuil décalé : la 35 de Cannes en a 350 m, un cyprès y tenait au coin du bout, à 351 m du seuil et 29 m de l’axe */
+async function pistesDegagees() {
+  const b = await banc({ sans: 'batiments,aeroports,ombres,lumieres,circulation,bateaux,pluie,effets,spectacle,quartiers,arbres,nuages' }), A = b.A, p = b.m.pistes.find((q) => q.id === 'cannes-17'), L = Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), ux = (p.b.x - p.a.x) / L, uz = (p.b.z - p.a.z) / L;
+  const la = (s, t, bout) => A.piste(p.a.x + ux * s - uz * t, p.a.z + uz * s + ux * t, 45, bout) === p;
+  check('Cannes 35 : aucun arbre sur les 350 m de chaussée avant le seuil, ni au coin de son bout', la(L + 340, 0, 330) && la(L + 351, 29, 330) && la(L + 351, -29, 330) && la(-125, 20, 60)); check('… et rien n’est interdit plus loin', !la(L + 365, 0, 330) && !la(-335, 0, 330) && !la(L + 20, 80, 330)); b.d.detruire();
+}
 
 /* ================================================================== l’Europe en miniature : la vraie zone au milieu d’une campagne ondulée, origine glissante, pistes en copies locales */
 const dedans = (X, Z) => Math.abs(X) <= 28672 && Math.abs(Z) <= 20480;
@@ -381,6 +391,27 @@ async function aeroports() {
   check('valeurs « flat » : les mêmes aux trois sommets de chaque triangle', S.plats > 1e4 && !Object.keys(S.inegaux).length, Object.keys(S.inegaux).join(', ') || S.plats + ' relevées');
   check('la bande suit GG.sim.outils.altPiste (' + S.sommets + ' sommets)', S.bande < .005, S.bande.toFixed(4) + ' m'); check('chaussée, accotements et pelouse à leur place', S.dehors < 54 && S.dehors > 45, S.dehors.toFixed(1) + ' m du bord au plus');
   check('PAPI : quatre feux par bout guidé, deux blancs et deux rouges sur la pente de l’ILS', !S.papi && S.feux > 60, S.papi || S.feux + ' feux'); check('voies et aires posées sur le sol', S.sol < .02, S.sol.toFixed(3) + ' m'); check('aucun obstacle sur une piste', !S.touche, S.touche || undefined);
+  /* deux pistes en pente qui se croisent n’ont la même altitude qu’au milieu : la chaussée que l’on voit passe de l’une à l’autre comme la roue, et la pelouse de l’une
+     ne passe pas sur l’autre. En herbe, l’une en dur, les deux en dur */
+  let pireC = 0, nbC = 0, ouC = '', pireP = 0, nbP = 0, ouP = '';
+  for (const id of ['EGSG', 'LFTP', 'LGIR']) {
+    const b = await bancEurope({ aero: id }), O2 = b.m.origine; b.aller(id); await b.T.attendre(); const T = b.T.terrains[id], F = T.F;
+    const surUne = (x, z) => F.pistes.some((q) => { const s = (x - q.ax) * q.ux + (z - q.az) * q.uz; return s > -q.av[0] && s < q.L + q.av[1] && Math.abs((z - q.az) * q.ux - (x - q.ax) * q.uz) < q.W / 2; });
+    T.groupe.children.filter((o) => o.name === 'pistes' || o.name === 'pistes naturelles').forEach((o) => {
+      const t = o.geometry.attributes, p = t.position.array, st = t.aST.array, di = t.aDim.array, ix = o.geometry.index.array;
+      for (let i = 0; i < ix.length; i += 3) {
+        const v = [ix[i], ix[i + 1], ix[i + 2]], cote = (k, l) => Math.hypot(p[v[k] * 3] - p[v[l] * 3], p[v[k] * 3 + 2] - p[v[l] * 3 + 2]), n = Math.ceil(Math.max(cote(0, 1), cote(1, 2), cote(2, 0)) / 4), [L, W, av0, av1] = di.slice(v[0] * 4, v[0] * 4 + 4);
+        for (let k = 0; k <= n; k++) for (let l = 0; k + l <= n; l++) {
+          const lu = (a, pas, c) => (k * a[v[0] * pas + c] + l * a[v[1] * pas + c] + (n - k - l) * a[v[2] * pas + c]) / n, s = lu(st, 2, 0), x = lu(p, 3, 0), z = lu(p, 3, 2), dessus = () => lu(p, 3, 1) - .05 - b.m.hauteur(x + F.X - O2.x, z + F.Z - O2.z);
+          if (Math.abs(lu(st, 2, 1)) > W / 2 || s < -av0 || s > L + av1) { if (surUne(x, z)) { nbP++; if (dessus() > pireP) { pireP = dessus(); ouP = id; } } continue; }
+          const e = Math.abs(dessus()); nbC++; if (e > pireC) { pireC = e; ouC = id + ' à ' + s.toFixed(0) + ' m du seuil'; }
+        }
+      }
+    });
+    b.d.detruire();
+  }
+  check('au croisement de deux pistes, la chaussée que l’on voit est celle où passe la roue', nbC > 50000 && pireC < .12, (100 * pireC).toFixed(1) + ' cm au pire, ' + ouC + ', ' + nbC + ' points');
+  check('… et la pelouse de l’une ne recouvre pas les roues sur l’autre', nbP > 2000 && pireP < .2, (100 * pireP).toFixed(1) + ' cm au pire, ' + ouP + ', ' + nbP + ' points');
 
   console.log('— Arbres : les essences du climat, jamais sur une piste, une voie ou l’eau');
   for (const [id, regle, dit, creux] of [['LOWI', (n) => n[7] + n[1] > .35 * n.t && !n[4] && !n[6], 'sapins et pins, ni olivier ni palmier'], ['LGSR', (n) => n[4] + n[5] + n[0] + n[1] + n[2] > .9 * n.t && !n[7], 'oliviers, cyprès, pins et chênes, pas un sapin'], ['LFLJ', (n) => n[7] + n[1] > .3 * n.t && !n[4], 'des sapins en montagne', true]]) {
@@ -478,6 +509,7 @@ async function aeroports() {
     b.d.detruire();
   }
   if (!seul) {
+    await pistesDegagees();
     console.log('— L’origine glisse : rien ne bouge à l’écran');
     const depart = { x: 409600, z: -307200 }, fixe = await volEurope(depart, []), mobile = await volEurope(depart, [[13, -4096, 8192], [165, 20480, -4096], [200, 12288, -8192], [262, 4096, 4096], [320, -65536, 53248], [400, 53248, -49152]]);
     const pires = {}; fixe.sorties.forEach((r, i) => { const e = ecart(r, mobile.sorties[i]); Object.keys(e).forEach((k) => { pires[k] = Math.max(pires[k] || 0, e[k]); }); });

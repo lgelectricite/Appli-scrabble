@@ -718,6 +718,8 @@
     var fiche = GG.sim.vol && GG.sim.vol.AVIONS && GG.sim.vol.AVIONS[id] || { vitesses: {} };
     function jette(x) { jeter.push(x); return x; }
     var propre = GG.sim.postes && GG.sim.postes[meta.nom] || null;      // ce qu’un poste a de particulier (écrans, valeurs, pièces, voyants) : voir cockpit-amphibie.js
+    /* sa couleur, la plus grande de ses images, se range comme les photos du sol quand le monde sait le faire (m.enDeux, monde.js) : 4,5 Mo au lieu de 12, et la même clarté en chaque point */
+    var deux = monde && monde.enDeux || null, posteF = !deux ? POSTE_F : POSTE_F.replace('uniform sampler2D tCouleur,', deux.lire + '\nuniform sampler2D tTeinte, tCouleur,').replace('texture( tCouleur, vUv.xy ).rgb', 'photo( texture( tCouleur, vUv.xy ).r, texture( tTeinte, vUv.xy ).rg )');
 
     /* ---------- textures ---------- */
     var octets = 0, jete = false, cotes = COTES[q] || COTES.normale;
@@ -746,6 +748,7 @@
       tTexte: { value: tTexte }, tGrain: { value: tGrain }, uRetro: { value: new THREE.Vector3() }, tVif: { value: null }, tLent: { value: null }, uDalle: { value: 1 }, uMonde: { value: new THREE.Matrix3() }, uBalai: { value: new THREE.Vector4(0, 0, 0, 0) }, uBalai2: { value: new THREE.Vector4(0, 0, 0, 0) }, uSel: { value: nb(meta.sel, 0) }, uEmbrun: { value: 0 }, uVent: { value: 0 }, uVif: { value: 0.8 }, uVoile: { value: 1 }, uDehors: { value: 1 }, uBulle: { value: 0 },
       mCielLut: UM.mCielLut || { value: lutSecours }, mAzSoleil: UM.mAzSoleil || { value: new THREE.Vector2(0, 1) }, uPluie: UM.uPluie || { value: 0 }, uTemps: UM.uTemps || { value: 0 }
     };
+    if (deux) U.tTeinte = { get value() { return U.tCouleur.value.teinte || null; } };
     var defs = {}; if (!eco) { defs.OMBRE = 1; defs.RELIEF = 1; }
     /* boîte des reflets : [demi-largeur, haut, bas, avant, arrière] du poste, celle du poste de ligne si rien n’est dit */
     function matiere(v, f, plus) { var bo = meta.boite, m; if (bo) f = f.replace('vec3( 1.10, 0.62, 1.15 )', 'vec3( ' + bo[0].toFixed(3) + ', ' + bo[1].toFixed(3) + ', ' + bo[4].toFixed(3) + ' )').replace('vec3( -1.10, -1.15, -1.15 )', 'vec3( ' + (-bo[0]).toFixed(3) + ', ' + bo[2].toFixed(3) + ', ' + (-bo[3]).toFixed(3) + ' )'); m = { uniforms: U, vertexShader: v, fragmentShader: f, defines: defs }; for (var n in plus) m[n] = plus[n]; m = jette(new THREE.ShaderMaterial(m)); return m; }
@@ -756,7 +759,7 @@
     /* ---------- maillages ---------- */
     var g1 = jette(new THREE.BufferGeometry()); attribut(g1, 'position', D.pos, 3); attribut(g1, 'aNor', D.nor, 4, true); attribut(g1, 'aUv', D.uv, 4, true); attribut(g1, 'aJour', D.jour, 4, true); attribut(g1, 'aNuit', D.nuit, 4, true); attribut(g1, 'aPiece', D.piece, 2, false, true); g1.setIndex(new THREE.BufferAttribute(D.index, 1));
     var dp2 = {}; for (k in defs) dp2[k] = defs[k]; if (o.vehicule === 'voiture' && !eco && UM.mCielLut) { dp2.CIEL_VRAI = 1; U.uSolV = UM.uSolE || { value: new THREE.Vector3(0.2, 0.2, 0.2) }; }
-    var poste = objet(g1, matiere(POSTE_V, POSTE_F, { side: THREE.FrontSide, defines: dp2 }), 0);
+    var poste = objet(g1, matiere(POSTE_V, posteF, { side: THREE.FrontSide, defines: dp2 }), 0);
     var E = D.etiquettes, g2 = jette(new THREE.BufferGeometry()); attribut(g2, 'position', E.pos, 3); attribut(g2, 'aNor', E.nor, 4, true); attribut(g2, 'aUv', E.uv, 2, true); attribut(g2, 'aCoul', E.coul, 4, true); attribut(g2, 'aJour', E.jour, 4, true); attribut(g2, 'aNuit', E.nuit, 4, true); attribut(g2, 'aPiece', E.piece, 2, false, true); g2.setIndex(new THREE.BufferAttribute(E.index, 1));
     objet(g2, matiere(TEXTE_V, TEXTE_F, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 2);
     [E, D].forEach(function (x) { x.pos = x.nor = x.uv = x.jour = x.nuit = x.index = null; });
@@ -862,7 +865,7 @@
       occupe = true; var rt = r.getRenderTarget(), auto = r.autoClear, omb = r.shadowMap.autoUpdate, xr = r.xr.enabled; r.xr.enabled = false; r.shadowMap.autoUpdate = false; r.autoClear = true;
       f(r); r.setRenderTarget(rt); r.autoClear = auto; r.shadowMap.autoUpdate = omb; r.xr.enabled = xr; occupe = false;
     }
-    if (eco) { /* sans relief : la matière brute sert telle quelle, on remet ses canaux dans l’ordre attendu */ poste.material.fragmentShader = POSTE_F.replace('vec4 ma = texture( tMatiere, vUv.xy );', 'vec4 mb = texture( tMatiere, vUv.xy ), ma = vec4( 0.5, 0.5, mb.r, mb.b );'); }
+    if (eco) { /* sans relief : la matière brute sert telle quelle, on remet ses canaux dans l’ordre attendu */ poste.material.fragmentShader = posteF.replace('vec4 ma = texture( tMatiere, vUv.xy );', 'vec4 mb = texture( tMatiere, vUv.xy ), ma = vec4( 0.5, 0.5, mb.r, mb.b );'); }
     var occupe = false, ombrePrete = eco, inverse = new THREE.Matrix4(), v1 = new THREE.Vector3(), sOmbre = new THREE.Vector3(9, 9, 9), mBiais = new THREE.Matrix4();
     function avant(r, scene, camera) {
       if (occupe) return;
@@ -1157,6 +1160,7 @@
         var n = i++, t = images[n]; if (!t || !fic[n + 1]) return suivante();
         return decoder(fic[n + 1], cotes[n]).then(function (im) {
           fic[n + 1] = null; if (jete) { if (im.close) im.close(); return null; }
+          if (t === tCoul && deux) return deux.image(im, t.anisotropy).then(function (x) { if (jete) { x.dispose(); return null; } U.tCouleur.value = jette(x); octets += x.image.width * x.image.height * 2; return souffle(); });
           if (t === tMat) coteMat = im.width; remplir(t, im); if (r) r.initTexture(t); return souffle();
         }).then(suivante);
       }

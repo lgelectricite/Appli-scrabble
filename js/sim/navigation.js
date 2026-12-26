@@ -25,6 +25,8 @@
  *   N.utilisable(avion, piste, s, {vent, realiste, decollage, masse}) → {ok, besoin, raison, juste}       raison : refus, ou mise en garde si ok ; besoin (m) :
  *                                                 15 % de marge comprise ; sans masse : le plein ordinaire au départ, ce qu’il en reste à l’arrivée
  *   N.meilleurePiste(avion, A, vent, base, {decollage, vers: {x, z}, realiste, masse}) → 'id/nom' | null
+ *   N.barre(avion, piste, s, base) → même sans vent, le pilote automatique renoncerait à s’y poser, trop haut au sortir des montagnes
+ *   N.ailleurs(avion, A, vent, base, {realiste}) → le nom de l’aéroport de ligne le plus proche de A où un avion de ligne se pose tout seul, ou ''
  *   N.ils(piste, s, {x, y, z, avion?}, sortie) → {actif, loc, pente, planRecu, distance, dme, nom, aero, freq, cap, plan}
  *                                                 loc > 0 : l’axe est à droite ; pente > 0 : le plan est au-dessus ; distance le long de l’axe, dme
  *                                                 en ligne droite (m) ; plan : degrés. « avion » : son identifiant, pour viser son point de toucher
@@ -179,7 +181,7 @@
     /* à partir de 6 m/s dans le dos, le pilote automatique remet les gaz : c’est dit avant tout le reste, et rien ne sert d’essayer l’autre bout s’il est barré */
     w = dos(o.vent, S.cap); if (w >= 6) r.raison = ''; if (w > 5) garde('Vent arrière\u00a0: ' + milliers(w * 3.6) + '\u00a0km/h' + (o.decollage || w < 6 || S.autre ? '' : ', posez-vous à la main'));
     if (!o.decollage) {
-      if (S.monte < (o.realiste ? max(F.bas, -0.022) : F.bas) || S.monte > (o.realiste ? F.reel : F.haute) + 0.01) garde('Piste en forte pente\u00a0: posez-vous à la main');
+      if (S.monte < (o.realiste ? max(F.bas, -0.022) : F.bas) || S.monte > (o.realiste ? F.reel : F.haute) + 0.01) { if (w < 6) r.raison = ''; garde('Piste en forte pente\u00a0: posez-vous à la main'); }          /* ce que le joueur aura à faire passe avant « piste courte » */
       if (portee(q, s) < 3000) garde('Guidage court\u00a0: finissez à la main');
       v = T.P.vitesses.vref / sqrt(Vol().densite(S.y) / RHO0);          /* vent dans le dos, la descente est plus raide dans l’air que sur le sol */
       if (S.plan > 4.45) garde('Descente ' + (S.tan * (v + w) / v > 1.02 * tan(T.R.raide * RAD) ? 'très raide' : 'raide') + '\u00a0: ' + String(S.plan).replace('.', ',') + '°');
@@ -204,7 +206,7 @@
       c += molle(q) ? T.P.masse > 9000 ? 80 : 4 : 0;
       lg = S.fin === undefined ? S.lg : S.fin; c -= min(24, 14 * (lg / max(1, u.besoin) - 1)) + min(10, 0.2 * q.largeur);
       if (u.juste) c += lg < u.besoin ? 160 : w > 5 ? 200 : 40;          /* une piste courte, seulement faute de mieux */
-      if (o.decollage) c += 150 * max(0, S.monte - 0.02) - 60 * max(0, min(0.1, -S.monte)); else c += 200 * max(0, -S.monte - 0.01) + min(150, exces(T, B, S, p, 30000) / 4);
+      if (o.decollage) c += 150 * max(0, S.monte - 0.02) - 60 * max(0, min(0.1, -S.monte)); else c += 200 * max(0, -S.monte - 0.01) + min(150, max(0, exces(T, B, S, p, 30000)) / 4);
       if (o.vers) c += 5 * abs(angle(S.cap - (o.decollage ? versCap(S, o.vers) : versCap(o.vers, S))));
       r.push({ cle: q.id + '/' + S.nom, q: q, s: s, S: S, p: p, c: 300 * c });
     }
@@ -212,7 +214,7 @@
   }
   /* de combien le relief de l’axe, passé la portée, laisse l’avion trop haut pour retrouver le plan de descente (m) : au-delà de 0, le pilote ferait un tour de plus */
   function exces(T, B, S, port, loin) {
-    var d, e = 0, x, z;
+    var d, e = -1e4, x, z;
     for (d = port + 500; d <= loin; d += 2000) { x = S.x - S.ux * d; z = S.z - S.uz * d; e = max(e, B.sommet(x, z, x, z, 800) + 150 - S.y - (d + S.vise) * S.tan - permis(T, S, d)); }
     return e;
   }
@@ -224,16 +226,42 @@
 
   /*
    * Un avion de ligne qui débouche des montagnes trop haut (trop : m au-dessus de ce que le pilote rattrape) n’a pas la place de tourner dans la vallée : passé
-   * cette hauteur, d’autant plus petite que le plan est raide et l’air rare, le pilote automatique renonce ; au-delà de 5,6°, il ne rattrape plus rien
-   * (95 voyages mesurés vers des bouts raides ou barrés au loin, un seul mal prédit).
+   * cette hauteur, d’autant plus petite que le plan est raide et l’air rare, le pilote automatique renonce ; au-delà de 5,6°, il ne rattrape plus rien. Avec sept
+   * kilomètres d’axe dégagé (p), la vallée a la place de ses cercles, penchés dans le vent : il y descend de bien plus haut (Sion 07, Tivat 32), sauf aux terrains
+   * les plus hauts (Samedan). Mesuré sur 400 voyages ; dans toute l’Europe, elle sonne à quinze bouts de piste.
    */
-  function renoncera(T, S, trop) { return T.jet && trop > max(10, S.plan > 5.6 ? 0 : 1650 - 500 * (S.plan - 3) - 0.33 * S.y); }
+  function renoncera(T, S, trop, p) { return T.jet && trop > (S.plan > 5.6 ? 10 : max(10, 1650 - 500 * (S.plan - 3) - 0.33 * S.y, p < 6900 ? 0 : 2200 - S.y)); }
+  /* renoncerait-il à ce bout-là, d’après ce que l’axe survole ? Vingt-cinq mètres de plus : le vol entier arrive un peu plus haut. À 6 m/s dans le dos, il remet les gaz. e : {S, p : la partie dégagée de l’axe} */
+  function refuse(T, B, e, vent) { return dos(vent, e.S.cap) >= 6 || e.p >= 3000 && renoncera(T, e.S, exces(T, B, e.S, e.p, 30000) + 25, e.p); }
+  /* s’y poserait-il tout seul ? Moins de trois kilomètres d’axe dégagé, il finit à la main */
+  function seposera(T, B, e, vent) { return e.p >= 3000 && !refuse(T, B, e, vent); }
 
+  /* le terrain de ligne le plus proche de A où cet avion de ligne se pose tout seul, D excepté : celui d’où l’on part. Son nom, '' : aucun à moins de 300 km */
+  function ailleurs(T, B, A, D, vent, realiste) {
+    var l = T.jet ? B.pres(A.x, A.z, 300000) : [], i, v, e;
+    for (i = 0; i < l.length; i++) {
+      v = l[i].a; if (v === A || v === D || !v.ligne) continue;
+      e = classer(T.id, v, vent, B, { realiste: realiste })[0];
+      if (e && seposera(T, B, e, vent) && !utilisable(T.id, e.q, e.s, { vent: vent, realiste: realiste }).raison) return B.lieu(v) === B.lieu(A) ? B.titre(v) : B.lieu(v);
+    }
+    return '';
+  }
+  /* il renoncerait au bout b de l’aéroport A : un autre bout où il se pose ({vol} : ce vol-ci, vers ce bout-là), sinon un autre aéroport. ou : son nom. o : ce qu’a reçu fabriquer */
+  function mieux(o, T, B, D, A, b) {
+    var w = laBas(o), l = classer(T.id, A, w, B, { realiste: o.realiste }), q = { seul: true }, i, k, v;
+    for (k in o) q[k] = o[k];
+    for (i = 0; i < l.length; i++) if (l[i].cle !== b.cle && seposera(T, B, l[i], w)) { q.approche = l[i].cle; v = fabriquer(q); if (!v.refus && !/à la main/.test(v.alertes.join())) return { vol: v, ou: 'la piste\u00a0' + l[i].S.nom }; }
+    return { ou: ailleurs(T, B, A, D, w, o.realiste) };
+  }
+
+  /* un avion de ligne arrive de préférence par un bout où son pilote automatique ne renoncerait pas */
   function meilleurePiste(id, A, vent, B, o) {
-    B = B || base();
+    var T = avionDe(id), l, i;
+    B = B || base(); o = o || {};
     if (typeof A === 'string') A = B && B.aeroport(A);
-    if (!avionDe(id) || !A || !B) return null;
-    var l = classer(id, A, vent, B, o || {});
+    if (!T || !A || !B) return null;
+    l = classer(id, A, vent, B, o);
+    if (T.jet && !o.decollage && l[1] && refuse(T, B, l[0], vent)) for (i = 1; i < l.length; i++) if (seposera(T, B, l[i], vent)) return l[i].cle;
     return l.length ? l[0].cle : null;
   }
 
@@ -466,7 +494,7 @@
         relever(C1, de, l, 0);
         if (l[l.length - 1] !== q) { l.pop(); for (V = l.length - 1; V > 0; V--) l[V - 1].alt = max(l[V - 1].alt, round(l[V].alt - 0.02 * hyp(l[V].x - l[V - 1].x, l[V].z - l[V - 1].z))); }
         voler(T, dep, l, null, kg); trop = q.y - S.y - (d + S.vise) * S.tan - permis(T, S, d); if (d > b.p) trop = max(trop, exces(T, C.B, S, b.p, d));
-        c = longueur(de, l) + d + b.c + 100 * max(0, trop) + (renoncera(T, S, max(0, trop)) ? 80000 : 0) + 40 * max(0, l[0].alt - H) + virages(T, de, nb(de.route, null), l, de.sol) + prendre(T, S, [de].concat(l));
+        c = longueur(de, l) + d + b.c + 100 * max(0, trop) + (renoncera(T, S, max(0, trop), b.p) ? 80000 : 0) + 40 * max(0, l[0].alt - H) + virages(T, de, nb(de.route, null), l, de.sol) + prendre(T, S, [de].concat(l));
         for (V = 0, u = 0, q = de, p = dep.y; V < l.length; V++) { c += 1000 * max(0, l[V].alt - haut); u += max(0, p - l[V].alt - 150 - T.raide * hyp(l[V].x - q.x, l[V].z - q.z)); q = l[V]; p = q.alt; }
         c += 150 * u;                                               /* trop raide entre deux points : un détour vaut mieux */
         if (c < bc) { bc = c; best = { pts: l, b: b, dE: d, trop: max(0, trop) }; n = trop <= 0 && u <= 0 && LAID < 2 * r && longueur(de, l) + d < 1.1 * hyp(de.x - S.x, de.z - S.z) + 12000; }          /* n : ça passe, sans plonger, ni virer serré, ni grand détour ; inutile d’essayer de plus loin */
@@ -581,7 +609,7 @@
   }
 
   function fabriquer(o) {
-    var B = o.base || base(), T = avionDe(o.avion), al = [], A0 = null, A1 = null, b0 = null, b1 = null, L0 = [null], L1 = null, et = [], i, k, l, p, q, u, kg, kg0, best, pts, dep, ar, fin, brule, besoin, der, H, trop = 0;
+    var B = o.base || base(), T = avionDe(o.avion), al = [], A0 = null, A1 = null, b0 = null, b1 = null, L0 = [null], L1 = null, et = [], i, k, l, p, q, u, kg, kg0, best, pts, dep, ar, fin, brule, besoin, der, H, trop = 0, bute, ou = '';
     if (!T) return non('Avion inconnu');
     if (!B) return non('La carte de l’Europe n’est pas chargée');
     function alerte(t) { if (t && al.indexOf(t) < 0) al.push(t); }
@@ -633,8 +661,13 @@
 
     /* --- ce qu’il faut savoir du relief, d’après le vol tel qu’il sera --- */
     p = voler(T, dep, pts, null, kg);
-    if (best.manque > 40 && manque({ T: T, B: B, bouts: best.bouts, part: 1e-6 }, p, pts) > 250) alerte('Montagnes au départ\u00a0: montée en tournant');
-    if (ar && b1.p >= 3000 && renoncera(T, b1.S, trop)) alerte('Arrivée entre les montagnes\u00a0: posez-vous à la main');
+    if (best.manque > 40 && manque({ T: T, B: B, bouts: best.bouts, part: 1e-6 }, p, pts) > 250) alerte('Montagnes au départ\u00a0: montez en tournant');
+    bute = !!ar && b1.p >= 3000 && renoncera(T, b1.S, trop, b1.p);
+    if (b1 && !o.seul && (bute || dos(laBas(o), b1.S.cap) >= 6)) {
+      u = mieux(o, T, B, A0, A1, b1); if (u.vol && !o.approche && A0 !== A1) return u.vol;          /* le joueur n’a pas choisi la piste : celle où le pilote automatique se pose */
+      if (u.ou) ou = 'Pilote automatique\u00a0: choisissez ' + u.ou;
+    }
+    if (bute) { alerte('Arrivée entre les montagnes\u00a0: posez-vous à la main'); alerte(ou); }
     else if (trop > 60) alerte('Arrivée entre les montagnes\u00a0: descente ' + (b1.p < 3000 ? 'à la main' : 'en tournant'));
     else if (ar) {
       u = der.y - b1.S.y - (ar.dE + b1.S.vise) * b1.S.tan > 60 + 0.047 * ar.dE;
@@ -653,6 +686,7 @@
       u = utilisable(o.avion, b1.q, b1.s, { vent: laBas(o), realiste: o.realiste, masse: T.vide + max(T.F.reserve, kg - brule) });
       if (!u.ok && !o.libre) return non(phrase(B, A1, u.raison));
       alerte(u.raison && phrase(B, A1, b1.p < 3000 ? 'Guidage court\u00a0: finissez à la main' : u.raison));          /* c’est ce que le joueur aura à faire qui compte le plus */
+      alerte(ou);
     }
 
     voler(T, dep, pts, o.vent, kg); dep.carburant = kg; H = 0;
@@ -915,7 +949,9 @@
   }
 
   GG.sim.navigation = {
-    preparer: preparer, fabriquer: fabriquer, depuisIci: depuisIci, locale: locale, suivi: suivi, rang: rang, utilisable: utilisable, meilleurePiste: meilleurePiste, portee: portee, ils: ils, survol: survol, frequence: frequence, rayonAction: rayonAction,
+    preparer: preparer, fabriquer: fabriquer, depuisIci: depuisIci, locale: locale, suivi: suivi, rang: rang, utilisable: utilisable, meilleurePiste: meilleurePiste,
+    barre: function (id, q, s, B) { var T = avionDe(id); return refuse(T, B || base(), { S: sensDe(T, q, s), p: portee(q, s) }, null); }, ailleurs: function (id, A, vent, B, o) { return ailleurs(avionDe(id), B || base(), A, null, vent, (o || {}).realiste); },
+    portee: portee, ils: ils, survol: survol, frequence: frequence, rayonAction: rayonAction,
     _: { avionDe: avionDe, etat: etat, voler: voler, bout: bout, besoinPose: besoinPose, besoinDeco: besoinDeco, FICHES: FICHES, montee: montee, plancher: plancher, manque: manque, contexte: function (v, B) { var T = avionDe(v.avion), l = [], b; if (v.depart.piste) { b = bout(B, v.depart.piste + '/' + v.depart.sens); l.push(terrain(T, b)); } if (v.approche) l.push(terrain(T, bout(B, v.approche))); return { T: T, B: B, bouts: l }; } }          /* pour les bancs d’essai */
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.navigation;

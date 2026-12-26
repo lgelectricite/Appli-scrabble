@@ -169,6 +169,15 @@ function defauts() {
   check('aucun avion ne va d’Annecy à Antalya : la grande touche propose le plus petit changement', await dit('.az-bas', /Trop loin.*Partir de Genève en Comète/), await texte('.az-bas'));
   await mesure('le plus petit changement'); await p.click('.az-bas .az-go');
   check('… et le vol est prêt', await dit('.az-planc', /Genève → Antalya/) && await dit('.az-bas', /Décoller/) && (await lis()).libre.avion === 'comete', await texte('.azur'));
+  /* téléphone couché, la page en haut : le plan se lit et se change sans rien faire défiler. La grande touche, qui reste en bas, couvrait les chiffres, les deux boutons et d’abord les avertissements */
+  const dessous = quoi => p.evaluate(quoi => { const g = document.querySelector('.az-bas .az-go').getBoundingClientRect(); return [...document.querySelectorAll(quoi)].filter(e => { const r = e.getBoundingClientRect(); return !r.width || r.top < 0 || r.bottom > g.top + 1 && r.left < g.right; }).map(e => e.innerText.trim()); }, quoi), couche = [], prevenu = [];
+  const ecrans = async f => { for (const [l, h] of [[956, 440], [844, 390]]) { await p.setViewportSize({ width: l, height: h }); await p.evaluate(() => scrollTo(0, 0)); await attends(400); await f(); } await p.setViewportSize({ width: 390, height: 844 }); await attends(300); };
+  await ecrans(async () => couche.push(...await dessous('.az-planc-im b, .az-planc .az-chiffres span, .az-planc-b button')));
+  check('téléphone couché : la route, la distance, la durée, « Changer le plan » et « Au hasard » au-dessus de la grande touche', !couche.length && await p.locator('.az-planc .az-chiffres span').count() >= 2, couche);
+  await p.evaluate(() => { const M = GG.byId.avion; M._plan.prend('de', 'LFMN'); M._plan.prend('vers', 'LIPB'); M._vue().prog.libre.plan.versP = '19'; M._plan.action('plan-ferme'); }); const averti = await dit('.az-planc .az-alertes', /posez-vous à la main.*Pilote automatique : choisissez la piste 01/);
+  await ecrans(async () => prevenu.push(...await dessous('.az-planc-im b, .az-planc .az-alertes p:nth-child(-n+2)')));
+  check('… et pour Bolzano, « posez-vous à la main » et la piste à choisir se lisent avant de décoller', averti && !prevenu.length, [await texte('.az-planc'), prevenu]);
+  await p.evaluate(() => { const M = GG.byId.avion; M._plan.prend('de', 'LSGG'); M._plan.prend('vers', 'LTAI'); M._plan.action('plan-ferme'); }); await dit('.az-planc', /Genève → Antalya/);
 
   /* ---------- la recherche, la fiche, l’approche ---------- */
   console.log('--- Chercher une ville, se poser à l’ILS ---');

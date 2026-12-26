@@ -72,6 +72,9 @@
     B3[0] = a; B3[1] = b; B3[2] = c;
   }
 
+  /* seuils décalés des pistes de la zone, que monde.json ne dit pas : mètres de chaussée avant chaque seuil. decor.js les dessine, physique les aplanit et les donne aux roues */
+  var AVANT = { 'cannes-17': [123, 350] };
+
   /*
    * physique(donnees) : tout est calculé avant de rendre la main.
    * physique(donnees, true) : les gros calculs sont rendus dans .travaux [{n, f(i)}], à dérouler dans l'ordre.
@@ -87,7 +90,7 @@
     var rl = D.meta.l, rh = D.meta.h, rp = D.meta.pas, rd = D.d, cran = D.meta.cran, zero = D.meta.zero;
     function distRivage(x, z) {
       var gx = (x - Z.x0) / rp - 0.5, gz = (z - Z.z0) / rp - 0.5;
-      if (gx < -0.5 || gz < -0.5 || gx > rl - 0.5 || gz > rh - 0.5) return hauteurLoin(x, z) > 0.5 ? 254 : -254;
+      if (gx < -0.5 || gz < -0.5 || gx > rl - 0.5 || gz > rh - 0.5) return hauteurBande(x, z) > 0.5 ? 254 : -254;
       gx = borne(gx, 0, rl - 1.001); gz = borne(gz, 0, rh - 1.001);
       var a = gx | 0, b = gz | 0, fx = gx - a, fz = gz - b, q = b * rl + a;
       return ((rd[q] * (1 - fx) + rd[q + 1] * fx) * (1 - fz) + (rd[q + rl] * (1 - fx) + rd[q + rl + 1] * fx) * fz - zero) * cran;
@@ -95,11 +98,11 @@
 
     /* --- pistes : le relief est arrondi au quart de mètre, on remet un plan exact sous chacune --- */
     var pistes = M.pistes.map(function (q) {
-      var dx = q.b.x - q.a.x, dz = q.b.z - q.a.z, lg = Math.sqrt(dx * dx + dz * dz), av = q.avant || [0, 0];
+      var dx = q.b.x - q.a.x, dz = q.b.z - q.a.z, lg = Math.sqrt(dx * dx + dz * dz), av = q.avant || AVANT[q.id] || [0, 0];
       return { id: q.id, aero: q.aero, ax: q.a.x, az: q.a.z, ay: q.a.y, by: q.b.y, ux: dx / lg, uz: dz / lg, lg: lg, demi: q.largeur / 2, av0: av[0] || 0, av1: av[1] || 0, surface: q.surface };
     });
     travaux.push({ n: pistes.length, f: function (p) {
-      var i, j, k, q = pistes[p], e0 = Math.max(60, q.av0 + 34), e1 = Math.max(60, q.av1 + 34), marge = q.demi + 40 + 90;
+      var i, j, k, q = pistes[p], e0 = Math.max(60, q.av0 + 34), e1 = Math.max(60, q.av1 + 34), marge = q.demi + 40 + 90, suit = q.av0 || q.av1 ? 0 : 40 / q.lg;      // suit : la pente se prolonge, sauf sous les seuils décalés, dessinés à plat
       var bx0 = Math.min(q.ax - q.ux * e0, q.ax + q.ux * (q.lg + e1)) - marge, bx1 = Math.max(q.ax - q.ux * e0, q.ax + q.ux * (q.lg + e1)) + marge;
       var bz0 = Math.min(q.az - q.uz * e0, q.az + q.uz * (q.lg + e1)) - marge, bz1 = Math.max(q.az - q.uz * e0, q.az + q.uz * (q.lg + e1)) + marge;
       var i0 = Math.max(0, Math.floor((bx0 - Z.x0) / pas)), i1 = Math.min(nx - 1, Math.ceil((bx1 - Z.x0) / pas));
@@ -110,7 +113,7 @@
         var X = Z.x0 + i * pas - q.ax, Y = Z.z0 + j * pas - q.az, t = X * q.ux + Y * q.uz, s = Math.abs(-X * q.uz + Y * q.ux);
         var hors = Math.sqrt(Math.pow(Math.max(s - (q.demi + 40), 0), 2) + Math.pow(Math.max(-t - e0, t - q.lg - e1, 0), 2));
         var w = borne(1 - hors / 90, 0, 1); w = w * w * (3 - 2 * w);
-        if (w > 0) H[k] = H[k] * (1 - w) + (q.ay + (q.by - q.ay) * borne(t / q.lg, -40 / q.lg, 1 + 40 / q.lg)) * w;
+        if (w > 0) H[k] = H[k] * (1 - w) + (q.ay + (q.by - q.ay) * borne(t / q.lg, -suit, 1 + suit)) * w;
       }
     } });
 
@@ -139,9 +142,30 @@
     var ll = L.meta.l, lp = L.meta.pas, lx0 = M.loin.x0, lz0 = M.loin.z0, HL = new Float32Array(ll * ll);
     for (i = 0; i < HL.length; i++) HL[i] = L.y[i] * L.meta.unite;
     function hauteurLoin(x, z) {
-      var gx = borne((x - lx0) / lp, 0, ll - 1.001), gz = borne((z - lz0) / lp, 0, ll - 1.001);
+      var gx = (x - lx0) / lp, gz = (z - lz0) / lp;
+      if (gx < 0 || gz < 0 || gx > ll - 1 || gz > ll - 1) return 0;      // plus loin, l'image ne montre que la mer
+      gx = Math.min(gx, ll - 1.001); gz = Math.min(gz, ll - 1.001);
       var a = gx | 0, b = gz | 0, fx = gx - a, fz = gz - b, q = b * ll + a;
       return (HL[q] * (1 - fx) + HL[q + 1] * fx) * (1 - fz) + (HL[q + ll] * (1 - fx) + HL[q + ll + 1] * fx) * fz;
+    }
+    /*
+     * L'image ne garde de cette grille que les triangles utiles à l'œil. relieurLoin note dans « coupes » ceux qu'il a partagés : le sol que l'on touche redescend le même arbre,
+     * jusqu'au triangle que l'on voit. Sans cette image (les essais, ou l'Europe, qui a ses tuiles), la grille répond telle quelle.
+     */
+    var pays = { H: HL, n: ll, pas: lp, x0: lx0, z0: lz0, coupes: null };
+    function hauteurPays(x, z) {
+      var F = pays.coupes, m = ll - 1, gx = (x - lx0) / lp, gz = (z - lz0) / lp, ax = 0, ay = 0, bx = m, by = m, cx = m, cy = 0, mx, my, k, u, v;
+      if (!F || gx < 0 || gz < 0 || gx > m || gz > m) return hauteurLoin(x, z);
+      if (gz > gx) { ax = ay = cy = m; bx = by = cx = 0; }
+      while (Math.abs(ax - cx) + Math.abs(ay - cy) > 1) {      // a et b : les bouts du grand côté ; c : l'angle droit
+        mx = (ax + bx) >> 1; my = (ay + by) >> 1; k = my * ll + mx;
+        if (!(F[k >> 3] >> (k & 7) & 1)) break;
+        u = (gx - mx) * (ax - bx) + (gz - my) * (ay - by);     // du côté de a, ou de celui de b
+        if (u >= 0) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; }
+        cx = mx; cy = my;
+      }
+      k = (ax - cx) * (ax - cx) + (ay - cy) * (ay - cy); u = ((gx - cx) * (ax - cx) + (gz - cy) * (ay - cy)) / k; v = ((gx - cx) * (bx - cx) + (gz - cy) * (by - cy)) / k;
+      return HL[cy * ll + cx] * (1 - u - v) + HL[ay * ll + ax] * u + HL[by * ll + bx] * v;
     }
     var x1 = Z.x0 + Z.l, z1 = Z.z0 + Z.h;
     (function () {
@@ -174,10 +198,40 @@
       h = H[q + 1]; return h0 + (h - h0) * fx + (h2 - h) * fz;
     }
     function dedans(x, z) { return x >= Z.x0 && x <= x1 && z >= Z.z0 && z <= z1; }
+    /*
+     * Entre le bord de la zone (un sommet tous les 32 m) et le premier rang de la grille lointaine (tous les 400 m), l'image montre une bande cousue :
+     * voir « bande », dans relieurLoin. Le sol que l'on touche y est celui que l'on voit, triangle par triangle ; lue telle quelle, la grille lointaine
+     * faisait au bord une marche de 11 à 21 m en médiane selon le côté, de 114 m au pire.
+     */
+    var ti0 = Math.floor((Z.x0 - lx0) / lp), ti1 = Math.ceil((x1 - lx0) / lp), tj0 = Math.floor((Z.z0 - lz0) / lp), tj1 = Math.ceil((z1 - lz0) / lp);
+    var X0 = lx0 + ti0 * lp, X1 = lx0 + ti1 * lp, Z0 = lz0 + tj0 * lp, Z1 = lz0 + tj1 * lp;
+    function hauteurBande(x, z) {
+      var nord = (Z.z0 - z) / (Z.z0 - Z0), est = (x - x1) / (X1 - x1), sud = (z - z1) / (Z1 - z1), ouest = (Z.x0 - x) / (Z.x0 - X0);
+      var u = Math.max(nord, est, sud, ouest), v = 1 - u, ns, ne, nf, w, k, dk, l, dl, a, i, f;                     // u : 0 au bord de la zone, 1 au premier rang lointain
+      if (u >= 1) return hauteurPays(x, z);
+      /* w : le chemin fait le long de ce côté depuis son coin de départ ; k, l : ses sommets dans les deux grilles, dans l'ordre où l'image les coud */
+      if (u === nord) { w = x - v * Z.x0 - u * X0; k = 0; dk = 1; l = tj0 * ll + ti0; dl = 1; }
+      else if (u === est) { w = z - v * Z.z0 - u * Z0; k = nx - 1; dk = nx; l = tj0 * ll + ti1; dl = ll; }
+      else if (u === sud) { w = v * x1 + u * X1 - x; k = n - 1; dk = -1; l = tj1 * ll + ti1; dl = -1; }
+      else { w = v * z1 + u * Z1 - z; k = n - nx; dk = -nx; l = tj1 * ll + ti0; dl = -ll; }
+      ns = dk === 1 || dk === -1; ne = ns ? ti1 - ti0 : tj1 - tj0; nf = ns ? nx - 1 : nz - 1;                       // carreaux lointains et mailles fines de ce côté
+      a = borne(Math.floor(w * ne / (v * nf * pas + u * ne * lp)), 0, ne - 1);
+      i = Math.ceil((a + 1) * nf / ne) - 1;                                                                          // la pointe du triangle posé sur ce carreau ; en mer l'image ne garde qu'un sommet sur quatre
+      while (i & 3 && !(H[k + (i - 1) * dk] > 0 || H[k + i * dk] > 0 || H[k + (i + 1) * dk] > 0)) i--;
+      if (w - u * a * lp > v * i * pas) {
+        f = (w - v * i * pas) / (u * lp) - a;
+        if (f < 1) return v * Math.max(0, H[k + i * dk]) + u * (HL[l + a * dl] * (1 - f) + HL[l + (a + 1) * dl] * f);
+        a++;
+      }
+      f = borne((w - u * a * lp) / (v * pas), 0, nf - 0.0001); i = f | 0; f -= i;
+      return v * (Math.max(0, H[k + i * dk]) * (1 - f) + Math.max(0, H[k + (i + 1) * dk]) * f) + u * HL[l + a * dl];
+    }
     function hauteur(x, z) {
-      var h = dedans(x, z) ? hauteurZone(x, z) : hauteurLoin(x, z);
+      var h = dedans(x, z) ? hauteurZone(x, z) : hauteurBande(x, z);
       return h > 0 ? h : 0;
     }
+    /* sans la bande : les ondes de la météo (avion-meteo.js) lisent tout le pays par points espacés d'un kilomètre ; l'air des missions doit rester le même */
+    hauteur.large = function (x, z) { var h = dedans(x, z) ? hauteurZone(x, z) : hauteurLoin(x, z); return h > 0 ? h : 0; };
     function normale(x, z, s) {
       s = s || { x: 0, y: 1, z: 0 };
       var gx, gz, a, b, q, dx, dz, e = lp;
@@ -188,6 +242,8 @@
         if (gz - b >= gx - a) { h = H[q + nx]; dx = h2 - h; dz = h - h0; } else { h = H[q + 1]; dx = h - h0; dz = h2 - h; }
         if (h0 + dx * (gx - a) + dz * (gz - b) <= 0) dx = dz = 0;       // le plan d'eau
         dx /= pas; dz /= pas;
+      } else if (pays.coupes || x > X0 && x < X1 && z > Z0 && z < Z1) {
+        dx = (hauteur(x + 1, z) - hauteur(x - 1, z)) / 2; dz = (hauteur(x, z + 1) - hauteur(x, z - 1)) / 2;
       } else {
         dx = (hauteurLoin(x + e, z) - hauteurLoin(x - e, z)) / (2 * e); dz = (hauteurLoin(x, z + e) - hauteurLoin(x, z - e)) / (2 * e);
       }
@@ -327,7 +383,7 @@
       travaux: travaux,
       hauteur: hauteur, normale: normale, sol: sol, distRivage: distRivage, vent: vent, ventSur: ventSur, reglerVent: reglerVent, meteoVent: W,
       vegetation: vegetation, densiteVille: densiteVille, piste: piste, dedans: dedans, pistes: M.pistes, zone: Z,
-      grille: { H: H, nx: nx, nz: nz, pas: pas }, loin: { H: HL, n: ll, pas: lp, x0: lx0, z0: lz0 }, ville: { d: ville, l: ul, h: uh, pas: 64 }
+      grille: { H: H, nx: nx, nz: nz, pas: pas }, loin: pays, ville: { d: ville, l: ul, h: uh, pas: 64 }
     };
   }
 
@@ -938,6 +994,8 @@
     '}'
   ].join('\n');
   /* terre et mer. Variantes : PHOTO (tuile avec photo), AERO, LOIN, ECO ; sans PHOTO ni LOIN : pleine mer ; EUROPE : la zone détaillée au milieu de l'Europe */
+  /* une photo en deux morceaux (« photosEnDeux ») : sa clarté y et sa teinte t rendent la couleur ; vive : la teinte y est rangée deux fois moins fin, pour tenir les couleurs franches */
+  function litDeux(vive) { return 'vec3 photo( const in float y, const in vec2 t ) { vec2 d = ' + (vive ? 't - 0.50196' : '0.5 * t - 0.25098') + '; vec3 r = max( vec3( y + d.x - d.y, y + d.y, y - d.x - d.y ), 0.0 ); return r * r; }'; }
   var SOL_F = [
     '#include <common>',
     '#include <packing>',
@@ -954,13 +1012,33 @@
     '#ifndef LOIN',
     'uniform sampler2D uCarte;',                    // pente du relief (x, z), végétation, densité bâtie
     '#endif',
+    /* DEUX : une photo est en deux morceaux, clarté et teinte (« photosEnDeux ») ; DEUXL : celle du pays aussi, sauf en Europe, où le nuanceur lit déjà quinze textures (seize au plus sur un iPhone) */
+    '#ifdef DEUX', litDeux(),
+    '#define LIRE( p, t, uv ) photo( texture2D( p, uv ).r, texture2D( t, uv ).rg )',
+    '#define LIREN( p, t, uv, n ) photo( textureLod( p, uv, n ).r, textureLod( t, uv, max( n - 1.0, 0.0 ) ).rg )',
+    '#else',
+    '#define LIRE( p, t, uv ) texture2D( p, uv ).rgb',
+    '#define LIREN( p, t, uv, n ) textureLod( p, uv, n ).rgb',
+    '#endif',
     '#ifdef PHOTO',
     'uniform sampler2D uPhotoA;', 'uniform sampler2D uPhotoB;', 'uniform float uPhotoK;', 'uniform vec3 uTuile;',
+    '#ifdef DEUX',
+    'uniform sampler2D uTeinteA;', 'uniform sampler2D uTeinteB;',
+    '#endif',
     '#endif',
     '#ifdef AERO',
     'uniform sampler2D uAero;', 'uniform vec4 uAeroR;',
+    '#ifdef DEUX',
+    'uniform sampler2D uTeinteR;',
+    '#endif',
     '#endif',
     'uniform sampler2D uLoin;', 'uniform vec4 uLoinR;',
+    '#ifdef DEUXL',
+    'uniform sampler2D uTeinteL;',
+    '#define PAYS( uv ) LIRE( uLoin, uTeinteL, uv )',
+    '#else',
+    '#define PAYS( uv ) texture2D( uLoin, uv ).rgb',
+    '#endif',
     '#ifdef LOIN',
     'uniform sampler2D uLoinN;',
     '#endif',
@@ -1054,7 +1132,7 @@
     /* ---- relief lointain ---- */
     '  vec4 g3 = texture2D( mGrain, mat2( 0.545, -0.838, 0.838, 0.545 ) * xz / 1730.0 ), gl = texture2D( mGrain, xz / 5100.0 );',
     '  vec2 uvL = ( xz + ( vec2( g3.g + g3.a, gl.a + g3.r ) - 1.0 ) * 130.0 - uLoinR.xy ) * uLoinR.z;',
-    '  alb = texture2D( uLoin, uvL ).rgb;',
+    '  alb = PAYS( uvL );',
     '  vec2 hors = step( abs( uvL - 0.5 ), vec2( 0.5 ) );',
     '  float dm = distance( alb, uSolMer ) + ( g3.r - 0.4 ) * 0.008;',
     '  eau = max( 1.0 - hors.x * hors.y, ( 1.0 - smoothstep( 0.014, 0.022, dm ) ) * ( 1.0 - smoothstep( 20.0, 70.0, haut ) ) );',
@@ -1087,13 +1165,13 @@
     /* bords de la photo un peu dentelés : évite le flou d'agrandissement quand on vole bas */
     '    uv += ( vec2( g1.g, g1.a ) - 0.5 ) * pres * ( 3.4 / 8192.0 );',
     '  }',
-    '  alb = texture2D( uPhotoA, uv ).rgb;',
-    '  if ( uPhotoK > 0.0 ) alb = mix( alb, texture2D( uPhotoB, uv ).rgb, uPhotoK );',
+    '  alb = LIRE( uPhotoA, uTeinteA, uv );',
+    '  if ( uPhotoK > 0.0 ) alb = mix( alb, LIRE( uPhotoB, uTeinteB, uv ), uPhotoK );',
     '#ifdef AERO',
     '  vec2 ua = ( xz - uAeroR.xy ) * uAeroR.z;',
     '  vec2 ub = min( ua, 1.0 - ua );',
     '  float ka = uAeroR.w * smoothstep( 0.0, 0.03, min( ub.x, ub.y ) );',
-    '  if ( ka > 0.0 ) alb = mix( alb, texture2D( uAero, ua ).rgb, ka );',
+    '  if ( ka > 0.0 ) alb = mix( alb, LIRE( uAero, uTeinteR, ua ), ka );',
     '#endif',
     '  vec4 ct = texture2D( uCarte, ( ( xz - mZone.xy ) / 32.0 + 0.5 ) / vec2( 1793.0, 1281.0 ) );',
     '  vec2 pn = ct.xy * 2.0 - 1.0; pn *= abs( pn );',
@@ -1104,8 +1182,8 @@
     /* bord de la zone, 2,5 km : la photo garde ses détails et prend peu à peu les couleurs du sol voisin (azur.webp) */
     '  float kb = bordure( xz ) * uLoinR.w;',
     '  if ( kb > 0.0 ) {',
-    '    vec3 lo = textureLod( uLoin, ( xz - uLoinR.xy ) * uLoinR.z, 1.0 ).rgb;',
-    '    vec3 mo = textureLod( uPhotoA, uv, max( log2( float( textureSize( uPhotoA, 0 ).x ) / 41.0 ), 0.0 ) ).rgb;',      // moyenne de la photo sur 200 m
+    '    vec3 lo = textureLod( uLoin, ( xz - uLoinR.xy ) * uLoinR.z, 0.0 ).rgb;',
+    '    vec3 mo = LIREN( uPhotoA, uTeinteA, uv, max( log2( float( textureSize( uPhotoA, 0 ).x ) / 41.0 ), 0.0 ) );',      // moyenne de la photo sur 200 m
     '    alb = mix( alb, mix( alb * clamp( ( lo + 0.01 ) / ( mo + 0.01 ), 0.25, 4.0 ), lo, eau ), kb ); gBord = kb;',
     '  }',
     '#else',
@@ -1115,7 +1193,7 @@
     '  kb = kb > 0.0 ? smoothstep( 0.40, 0.72, kb + ( g3.a - 0.5 ) * 0.9 * ( 1.0 - kb ) + 0.05 ) * ( 1.0 - eau ) : 0.0;',
     '  if ( kb > 0.0 ) {',
     '    vec4 gl = texture2D( mGrain, xz / 5100.0 ), h2 = texture2D( mGrain, mat2( 0.829, 0.559, -0.559, 0.829 ) * xz / 397.0 );',
-    '    vec3 lo = texture2D( uLoin, ( xz + ( vec2( g3.g + g3.a, gl.a + g3.r ) - 1.0 ) * 130.0 - uLoinR.xy ) * uLoinR.z ).rgb;',
+    '    vec3 lo = PAYS( ( xz + ( vec2( g3.g + g3.a, gl.a + g3.r ) - 1.0 ) * 130.0 - uLoinR.xy ) * uLoinR.z );',
     '    alb = mix( alb, taches( lo, dist, gl.g, h2, g3 ), kb ); bati *= 1.0 - kb; ct.b *= 1.0 - kb;',
     '  }',
     '#endif',
@@ -1123,7 +1201,7 @@
     '  alb = mix( alb, alb * vec3( 0.74, 0.72, 0.70 ), ( 1.0 - smoothstep( 1.0, 7.0, d ) ) * ( 1.0 - eau ) );',   // sable et rochers mouillés
     '#elif defined( EUROPE )',
     '  float kb = bordure( xz ) * uLoinR.w;',
-    '  if ( kb > 0.0 ) alb = mix( alb, textureLod( uLoin, ( xz - uLoinR.xy ) * uLoinR.z, 1.0 ).rgb, kb );',
+    '  if ( kb > 0.0 ) alb = mix( alb, textureLod( uLoin, ( xz - uLoinR.xy ) * uLoinR.z, 0.0 ).rgb, kb );',
     '#endif',
     '#ifdef EUROPE',
     '  lum *= mOmbreRelief( vec3( xz.x, P.y + 2.0, xz.y ) );',
@@ -1260,7 +1338,7 @@
   function relieurLoin(ph) {
     var L = ph.loin, n = L.n, m = n - 1, H = L.H, Z = ph.zone, err = new Float32Array(n * n), x1 = Z.x0 + Z.l, z1 = Z.z0 + Z.h;
     var ti0 = Math.floor((Z.x0 - L.x0) / L.pas), ti1 = Math.ceil((x1 - L.x0) / L.pas), tj0 = Math.floor((Z.z0 - L.z0) / L.pas), tj1 = Math.ceil((z1 - L.z0) / L.pas);
-    var nbT = m * m * 2 - 2, nbP = nbT - m * m, pos = [], idx = [], rang = new Int32Array(n * n);
+    var nbT = m * m * 2 - 2, nbP = nbT - m * m, pos = [], idx = [], rang = new Int32Array(n * n), coupes = new Uint8Array((n * n >> 3) + 1);      // un bit par sommet où un triangle s'est partagé
     function coins(i, c) {                             // sommets du i-ième triangle de l'arbre
       var id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
       if (id & 1) bx = by = cx = m; else ax = ay = cy = m;
@@ -1277,8 +1355,8 @@
       return rang[k] - 1;
     }
     function decoupe(ax, ay, bx, by, cx, cy) {
-      var mx = (ax + bx) >> 1, my = (ay + by) >> 1;
-      if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && err[my * n + mx] > 1) { decoupe(cx, cy, ax, ay, mx, my); decoupe(bx, by, cx, cy, mx, my); return; }
+      var mx = (ax + bx) >> 1, my = (ay + by) >> 1, k = my * n + mx;
+      if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && err[k] > 1) { coupes[k >> 3] |= 1 << (k & 7); decoupe(cx, cy, ax, ay, mx, my); decoupe(bx, by, cx, cy, mx, my); return; }
       var gx = (ax + bx + cx) / 3, gy = (ay + by + cy) / 3;
       if (gx > ti0 && gx < ti1 && gy > tj0 && gy < tj1) return;                                   // le creux
       idx.push(sommet(ay * n + ax), sommet(by * n + bx), sommet(cy * n + cx));
@@ -1328,7 +1406,7 @@
             }
           }
         } },
-        { n: 1, f: function () { decoupe(0, 0, m, m, m, 0); decoupe(m, m, 0, 0, 0, m); bande(); } }
+        { n: 1, f: function () { decoupe(0, 0, m, m, m, 0); decoupe(m, m, 0, 0, 0, m); bande(); L.coupes = coupes; } }
       ],
       pos: pos, idx: idx
     };
@@ -1421,19 +1499,102 @@
   /* avance une file de travaux [{n, f, i}] pendant ms millisecondes, un pas au moins */
   function avancer(l, ms) { var d = maintenant(), t; while (l.length) { t = l[0]; t.f(t.i++); if (t.i >= t.n) l.shift(); if (maintenant() - d >= ms) return; } }
 
+  /*
+   * Les photos du sol, sur la carte graphique, en deux morceaux, comme celles de l’Europe (« magasin », europe-sol.js) : la clarté en pleine taille (un octet par point), la teinte en
+   * demi-taille (deux octets). Un fichier WebP ne garde lui-même qu’une teinte pour quatre points : dépliée en rouge, vert, bleu et un octet vide, la photo pèse deux fois et demie plus sans
+   * rien montrer de plus. Seule une photo réduite en arrivant (celle d’attente, 512 points) y perd un peu de finesse, dans sa teinte, jamais dans sa clarté. L’image passe, d’un coup
+   * (512 points de côté au plus) ou 256 lignes à la fois, par une texture de travail qui la réduit en lumière vraie (la moyenne des racines assombrirait les villes de loin) ; chaque
+   * étage s’écrit ensuite à sa place.
+   * Rend { creer(côté, vive) → texture (clarté ; sa teinte est dans .teinte, et part avec elle), bande(texture, image, y), repos() à chaque image sans envoi, octets(), detruire(),
+   * essai() → vrai si la carte graphique sait faire : une petite image unie fait tout le trajet, et l’on relit ce qui en reste }.
+   * vive : l’anisotropie d’une image qui n’est pas une photo du sol ; ses couleurs peuvent être franches (litDeux(true)).
+   */
+  var DEUX_V = '#version 300 es\nin vec2 p; void main() { gl_Position = vec4( p, 0.0, 1.0 ); }';
+  var DEUX_F = '#version 300 es\nprecision highp float; uniform sampler2D s; uniform ivec3 n; out vec4 c;\n' +
+    'void main() { vec3 r = sqrt( texelFetch( s, ivec2( gl_FragCoord.xy ) - ivec2( 0, n.y ), n.x ).rgb ); vec2 t = vec2( r.r - r.b, r.g - 0.5 * ( r.r + r.b ) ); ' +
+    'c = n.z < 1 ? vec4( dot( r, vec3( 0.25, 0.5, 0.25 ) ), 0.0, 0.0, 1.0 ) : vec4( 0.50196 + ( n.z < 2 ? t : 0.5 * t ), 0.0, 1.0 ); }';
+  function photosEnDeux(THREE, renderer, aniso) {
+    var gl = renderer.getContext(), etat = renderer.state, zero = new THREE.Vector2(), vue = new THREE.Vector4(), source = new THREE.Texture(), travail = null, calme = 0, prog = null, uS, uN, vao, tampon, cadre;
+    function nuanceur(genre, texte) { var s = gl.createShader(genre); gl.shaderSource(s, texte); gl.compileShader(s); gl.attachShader(prog, s); gl.deleteShader(s); }
+    function ouvrir() {                                // à la première photo ; la suite s’en ressert
+      var avant = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+      prog = gl.createProgram(); nuanceur(gl.VERTEX_SHADER, DEUX_V); nuanceur(gl.FRAGMENT_SHADER, DEUX_F); gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog);
+      uS = gl.getUniformLocation(prog, 's'); uN = gl.getUniformLocation(prog, 'n');
+      vao = gl.createVertexArray(); tampon = gl.createBuffer(); cadre = gl.createFramebuffer();
+      gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, tampon); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(avant); gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    }
+    function ranger() { if (travail) travail.dispose(); travail = null; }
+    function plan(l, format, a) {
+      var t = new THREE.FramebufferTexture(l, l);
+      t.format = format; t.flipY = false; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = a; t.generateMipmaps = false; renderer.initTexture(t);
+      return t;
+    }
+    function creer(l, vive) {
+      var a = vive || aniso, t = plan(l, THREE.RedFormat, a); t.teinte = plan(l >> 1, THREE.RGFormat, a); t.userData = { l: l, teinte: vive ? 2 : 1 };
+      t.addEventListener('dispose', function () { t.teinte.dispose(); });
+      return t;
+    }
+    function bande(t, image, y) {
+      var l = t.userData.l, h = image.height, L = l > 1024 ? 2048 : l > 512 ? 1024 : 512, garde, q, n, j, id;
+      if (gl.isContextLost()) return;                  // la carte graphique a tout perdu : ecran.js referme, et l’on recommencera
+      if (!prog) ouvrir();
+      if (!travail || travail.image.width !== L) {
+        ranger(); travail = new THREE.FramebufferTexture(L, L > 512 ? 256 : 512);
+        travail.colorSpace = THREE.SRGBColorSpace; travail.flipY = false; travail.minFilter = THREE.LinearMipmapLinearFilter; travail.generateMipmaps = true;
+      }
+      calme = 0; source.image = image; renderer.copyTextureToTexture(zero, source, travail); source.image = null;
+      garde = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+      etat.setBlending(THREE.NoBlending); etat.disable(gl.CULL_FACE); etat.disable(gl.SCISSOR_TEST); etat.disable(gl.STENCIL_TEST); etat.buffers.depth.setTest(false); etat.buffers.color.setMask(true);
+      etat.bindFramebuffer(gl.FRAMEBUFFER, cadre); etat.useProgram(prog); gl.bindVertexArray(vao);
+      etat.activeTexture(gl.TEXTURE0); etat.bindTexture(gl.TEXTURE_2D, renderer.properties.get(travail).__webglTexture); gl.uniform1i(uS, 0);
+      for (q = 0; q < 2; q++) {
+        id = renderer.properties.get(q ? t.teinte : t).__webglTexture;
+        for (n = q; l >> n; n++) {                     // sous une ligne par bande (huit points de côté et moins), la dernière bande l’emporte : rien n’est jamais vu d’aussi loin
+          j = Math.min(y >> n, (l >> n) - 1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, n - q);
+          etat.viewport(vue.set(0, j, l >> n, Math.max(1, h >> n))); gl.uniform3i(uN, n, j, q && t.userData.teinte); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+      }
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+      gl.bindVertexArray(garde); etat.unbindTexture(); renderer.setRenderTarget(renderer.getRenderTarget());
+    }
+    function essai() {
+      var juste = true, c, x, t;
+      function relit(q, n, a, b) {
+        var v = new Uint8Array(4);
+        etat.bindFramebuffer(gl.FRAMEBUFFER, cadre); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, renderer.properties.get(q).__webglTexture, n);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, v); if (Math.abs(v[0] - a) > 9 || Math.abs(v[1] - b) > 9) juste = false;
+      }
+      try {
+        c = document.createElement('canvas'); c.width = c.height = 16; x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = 'rgb(160,120,80)'; x.fillRect(0, 0, 16, 16);
+        t = creer(16); bande(t, c, 0); relit(t, 0, 111, 0); relit(t, 2, 111, 0); relit(t.teinte, 0, 207, 127); relit(t.teinte, 2, 207, 127);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+      } catch (e) { juste = false; }
+      renderer.setRenderTarget(renderer.getRenderTarget()); if (t) t.dispose();
+      return juste;
+    }
+    return {
+      creer: creer, bande: bande, essai: essai, repos: function () { if (travail && ++calme > 30) ranger(); },
+      octets: function () { return travail ? travail.image.width * travail.image.height * 5.34 : 0; },
+      detruire: function () { ranger(); if (!prog) return; gl.deleteProgram(prog); gl.deleteVertexArray(vao); gl.deleteBuffer(tampon); gl.deleteFramebuffer(cadre); prog = null; }
+    };
+  }
+
   var QUALITES = {
     /* portee : distance (m) du premier niveau de détail du relief ; hd : tuiles 2048² au plus ; pres : tuiles 1024² ;
        dhd, dpres : distances d'emploi ; ombre : côté de la carte d'ombre ; env : largeur de l'environnement ;
-       mo : mémoire de textures à ne pas dépasser, même pendant les fondus (Mo) */
-    eco: { portee: 1500, hd: 0, pres: 4, dhd: 0, dpres: 6500, aniso: 4, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 110 },
-    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 166 },
-    haute: { portee: 3800, hd: 3, pres: 6, dhd: 4600, dpres: 13000, aniso: 16, ombre: 2048, grain: 512, env: 256, loin: 2048, mo: 245 }
+       mo : mémoire de textures à ne pas dépasser, même pendant les fondus (Mo) : de quoi tenir tout ce que « hd » et « pres » permettent, et un fondu ;
+       bloc : la même, quand les photos restent d'un bloc */
+    eco: { portee: 1500, hd: 0, pres: 4, dhd: 0, dpres: 6500, aniso: 4, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 65, bloc: 110 },
+    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 92, bloc: 166 },
+    haute: { portee: 3800, hd: 3, pres: 6, dhd: 4600, dpres: 13000, aniso: 16, ombre: 2048, grain: 512, env: 256, loin: 2048, mo: 137, bloc: 245 }
   };
 
   function creer(o) {
     var THREE = root.THREE, donnees = o.donnees, renderer = o.renderer, scene = o.scene, M = donnees.monde, Z = M.zone;
     var nomQ = QUALITES[o.qualite] ? o.qualite : 'normale', Q = QUALITES[nomQ], progres = o.progres || function () {};
-    if (o.limites) { var QL = {}, kq; for (kq in Q) QL[kq] = Q[kq]; for (kq in o.limites) QL[kq] = o.limites[kq]; Q = QL; }      /* un jeu au ras du sol borne les photos lointaines : { hd, pres, dpres, mo } */
+    function avec(l) { var q = {}, k; for (k in Q) q[k] = Q[k]; for (k in l) q[k] = l[k]; Q = q; }
+    if (o.limites) avec(o.limites);      /* un jeu au ras du sol borne les photos lointaines : { hd, pres, dpres, mo } */
     var ph = physique(donnees, true), G = ph.grille, mort = false;
     /* l'Europe autour de la zone (docs/EUROPE.md, § 5.3) : E son sol, S son paysage, O l'origine des coordonnées locales. Sans elle, O reste (0, 0). */
     var E = o.europe && o.europe.base && GG.sim.europe && GG.sim.europe.creer ? GG.sim.europe.creer({ base: o.europe.base, physique: ph, origine: { x: (o.europe.origine || {}).x || 0, z: (o.europe.origine || {}).z || 0 } }) : null, S = null;
@@ -1455,6 +1616,12 @@
     function repete(t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; return t; }
     var unGris = new Uint8Array([70, 78, 58, 255]);
     var texVide = texDonnees(unGris, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType, true); texVide.colorSpace = THREE.SRGBColorSpace;
+    /* deux : les photos en deux morceaux. La voiture, qui en borne le nombre (o.limites), les garde d’un bloc : son image ne change pas au point près */
+    var deux = !o.limites && typeof createImageBitmap === 'function' && THREE.FramebufferTexture ? photosEnDeux(THREE, renderer, aniso) : null, photoVide = texVide;
+    if (deux && !deux.essai()) { deux.detruire(); deux = null; }                  // une carte graphique qui n’écrit pas là rendrait un sol tout bleu : les photos y restent d’un bloc
+    if (!deux && !o.limites) avec({ mo: Q.bloc });
+    if (deux) { photoVide = texDonnees(new Uint8Array([64]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType, true); photoVide.teinte = texDonnees(new Uint8Array([139, 141]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType, true); }
+    function teinteDe(u) { return { get value() { return u.value.teinte; } }; }      // suit la photo de l’uniforme u, où qu’on la change
     var lutDemi = new Uint16Array(NL * NL * 4), texLut = texDonnees(lutDemi, NL, NL, THREE.RGBAFormat, THREE.HalfFloatType, true);
     var OL = Math.round(Z.l / 64) + 1, OH = Math.round(Z.h / 64) + 1, ombreDemi = new Uint16Array(OL * OH).fill(demi(-500));
     var texOmbre = texDonnees(ombreDemi, OL, OH, THREE.RedFormat, THREE.HalfFloatType, true);
@@ -1499,6 +1666,7 @@
     var U_CIEL = ['mCielLut', 'mAzSoleil', 'mBrumeR', 'mBrumeA'], U_OMBRE = ['mOmbreTex', 'mZone', 'mNuages', 'mNuagesB', 'mGrain'];
     var U_SOL = U_CIEL.concat(U_OMBRE, ['uTemps', 'uPixel', 'uLumDir', 'uLumCoul', 'uCielE', 'uSolE', 'uNuit', 'uPluie', 'uModele', 'uSolMer', 'uVagues', 'uVagD1', 'uVagD2', 'uMer', 'uVent',
       'uRivage', 'uPhare', 'uPhareDir', 'uCarte', 'uHaut', 'uGrille', 'uLoin', 'uLoinR', 'uLoinN']);
+    if (deux && !E) { U.uLoin.value = photoVide; U.uTeinteL = teinteDe(U.uLoin); U_SOL.push('uTeinteL'); }
     if (E) { U_OMBRE = U_OMBRE.concat(['mOmbreLoin', 'mOmbreLoinR', 'mNuagesP']); U_SOL = U_SOL.concat(['mOmbreLoin', 'mOmbreLoinR', 'mNuagesP', 'mOrigine', 'mCourbe', 'mCreux', 'mCreuxK', 'uMerP', 'uVilles', 'uVillesR']); }
     /*
      * m.phase(periode, [a, b, c, d]) → uniforme (vec2) : un motif répété tous les « periode » mètres, accroché au sol absolu mais lu depuis la caméra,
@@ -1582,12 +1750,13 @@
     M.tuiles.forEach(function (t) { existe[t] = 1; });
     var AEROS = Object.keys(M.aero || {}).map(function (k) {
       var a = M.aero[k];
-      return { nom: k, x0: a.x0, z0: a.z0, cote: a.cote, cx: a.x0 + a.cote / 2, cz: a.z0 + a.cote / 2, u: { value: texVide }, r: { value: new V4(a.x0, a.z0, 1 / a.cote, 0) }, tex: null, attente: false, rate: 0, k: 0 };
+      return { nom: k, x0: a.x0, z0: a.z0, cote: a.cote, cx: a.x0 + a.cote / 2, cz: a.z0 + a.cote / 2, u: { value: photoVide }, r: { value: new V4(a.x0, a.z0, 1 / a.cote, 0) }, tex: null, attente: false, rate: 0, k: 0 };
     });
     function materiauSol(def, plus) {
       var d = {}, k; for (k in def) d[k] = def[k];
       if (nomQ === 'eco') d.ECO = 1;
       if (E) d.EUROPE = 1;
+      if (deux && (!E || def.PHOTO)) { d.DEUX = 1; if (!E) d.DEUXL = 1; }
       var u = uniformesDe(U_SOL, UZ);
       for (k in plus) u[k] = plus[k];
       if (!def.LOIN) for (k in lumU) u[k] = lumU[k];
@@ -1603,9 +1772,10 @@
         t.attr = new THREE.InstancedBufferAttribute(t.cases, 3); t.attr.setUsage(THREE.DynamicDrawUsage);
         g.setAttribute('aCase', t.attr); g.instanceCount = 0;
         if (t.photo) {
-          var def = { PHOTO: 1 }, plus = { uPhotoA: { value: texVide }, uPhotoB: { value: texVide }, uPhotoK: { value: 0 }, uTuile: { value: new V3(t.x0, t.z0, M.margeTuile) } };
+          var def = { PHOTO: 1 }, plus = { uPhotoA: { value: photoVide }, uPhotoB: { value: photoVide }, uPhotoK: { value: 0 }, uTuile: { value: new V3(t.x0, t.z0, M.margeTuile) } };
+          if (deux) { plus.uTeinteA = teinteDe(plus.uPhotoA); plus.uTeinteB = teinteDe(plus.uPhotoB); }
           AEROS.forEach(function (a) {
-            if (a.x0 < t.x0 + M.tuile && a.x0 + a.cote > t.x0 && a.z0 < t.z0 + M.tuile && a.z0 + a.cote > t.z0) { def.AERO = 1; plus.uAero = a.u; plus.uAeroR = a.r; }
+            if (a.x0 < t.x0 + M.tuile && a.x0 + a.cote > t.x0 && a.z0 < t.z0 + M.tuile && a.z0 + a.cote > t.z0) { def.AERO = 1; plus.uAero = a.u; plus.uAeroR = a.r; if (deux) plus.uTeinteR = teinteDe(a.u); }
           });
           t.mat = materiauSol(def, plus); t.u = plus;
           if (E) { def.FONDU = 1; t.matF = materiauSol(def, plus); }
@@ -1706,41 +1876,74 @@
       return t;
     }
     var envois = [], posBande = new V2(), octetsPhotos = 0;
-    function poids(t) { return Math.round(t * t * 5.34); }
+    function poids(t, entiere) { return Math.round(t * t * (deux && !entiere ? 2.01 : 5.34)); }
     var octetsFixes = NL * NL * 8 + OL * OH * 2 + 513 * 513 * 4 + G.nx * G.nz * 9.4 + donnees.rivage.meta.l * donnees.rivage.meta.h + Q.grain * Q.grain * 5.4 + 256 * 256 * 10.7 + poids(Q.loin) + Q.ombre * Q.ombre * 8;
-    function octets() { return octetsFixes + octetsPhotos + (relief ? relief.octets() : 0); }
+    function octets() { return octetsFixes + octetsPhotos + (deux ? deux.octets() : 0) + (relief ? relief.octets() : 0); }
     /* ce que les autres occupent sur la carte graphique, à déclarer par eux : m.charge('avion' | 'decor' | 'poste', octets) ; m.stats() compte tout */
     var charges = {}, auPoste = 0;
     m.charge = function (nom, o) { charges[nom] = +o || 0; };
     function octetsAutres() { var k, o = 0; for (k in charges) o += charges[k]; return o; }
-    /* à redonner à chaque image vue du siège (cockpit.js) : une seule tuile de sol 2048², 21 Mo l'une ; la planche de bord cache presque toujours la seconde */
+    /* à redonner à chaque image vue du siège (cockpit.js) : une seule tuile de sol 2048², 8 Mo l’une ; la planche de bord cache presque toujours la seconde */
     m.vuDuPoste = function () { auPoste = 40; };
-    /* image → texture prête à l'emploi (Promise) */
-    function versTexture(img) {
+    /* image → texture prête à l'emploi (Promise) ; entiere : d'un seul tenant */
+    function versTexture(img, entiere) {
       var l = img.width, h = img.height, t;
+      if (deux && !entiere) {
+        t = deux.creer(l); octetsPhotos += poids(l);
+        return couper(img).then(function (bs) { return new Promise(function (ok) { enfiler(t, bs, true, ok); }); });
+      }
       if (l <= 1024 || typeof createImageBitmap !== 'function' || !THREE.FramebufferTexture) {
         t = reglerPhoto(new THREE.Texture(img)); t.generateMipmaps = true; t.needsUpdate = true;
-        renderer.initTexture(t); fermer(img); t.userData = { l: l }; octetsPhotos += poids(l);
+        renderer.initTexture(t); fermer(img); t.userData = { l: l }; octetsPhotos += poids(l, true);
         return Promise.resolve(t);
       }
-      t = reglerPhoto(new THREE.FramebufferTexture(l, h)); t.generateMipmaps = false; t.needsUpdate = true; t.userData = { l: l }; octetsPhotos += poids(l);
+      t = reglerPhoto(new THREE.FramebufferTexture(l, h)); t.generateMipmaps = false; t.needsUpdate = true; t.userData = { l: l }; octetsPhotos += poids(l, true);
       return new Promise(function (ok) {
-        var bandes = [], y; for (y = 0; y < h; y += 256) bandes.push(y);
-        Promise.all(bandes.map(function (y) { return createImageBitmap(img, 0, y, l, Math.min(256, h - y), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); })).then(function (bs) {
-          fermer(img);
-          bs.forEach(function (b, i) { envois.push({ t: t, b: b, y: i * 256, fin: i === bs.length - 1 ? ok : null }); });
-          if (!m.pret) (function vider() { if (envois.length) { envoyerBande(); setTimeout(vider, 0); } })();
-        }, function () { var u = reglerPhoto(new THREE.Texture(img)); u.generateMipmaps = true; u.needsUpdate = true; u.userData = t.userData; ok(u); });
+        enBandes(img).then(function (bs) { fermer(img); enfiler(t, bs, false, ok); }, function () { var u = reglerPhoto(new THREE.Texture(img)); u.generateMipmaps = true; u.needsUpdate = true; u.userData = t.userData; ok(u); });
       });
+    }
+    /*
+     * m.enDeux, pour qui a sa propre image à ranger ainsi (le poste) : { lire (nuanceur : photo(clarté, teinte)), image(img, anisotropie) → Promise de la texture, une bande puis un
+     * souffle }. Absent quand le monde garde ses photos d’un bloc (la voiture).
+     */
+    if (deux) m.enDeux = { lire: litDeux(true), image: function (img, a) {
+      var t = deux.creer(img.width, a);
+      return couper(img).then(function (bs) { return new Promise(function (ok, non) {
+        var i = 0;
+        (function suite() {
+          try { if (mort) throw new Error('monde fermé'); deux.bande(t, bs[i], i * 256); } catch (x) { bs.forEach(fermer); t.dispose(); non(x); return; }
+          fermer(bs[i]); if (++i < bs.length) setTimeout(suite, 12); else ok(t);
+        })();
+      }); });
+    } };
+    function couper(img) { return img.width > 512 ? enBandes(img).then(function (bs) { fermer(img); return bs; }, function () { return enToiles(img); }) : Promise.resolve([img]); }
+    function enBandes(img) {
+      var bandes = [], y; for (y = 0; y < img.height; y += 256) bandes.push(y);
+      return Promise.all(bandes.map(function (y) { return createImageBitmap(img, 0, y, img.width, Math.min(256, img.height - y), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }));
+    }
+    function enToiles(img) {                           // un navigateur qui ne sait pas couper une image
+      var l = [], y, c;
+      for (y = 0; y < img.height; y += 256) { c = document.createElement('canvas'); c.width = img.width; c.height = Math.min(256, img.height - y); c.getContext('2d').drawImage(img, 0, -y); l.push(c); }
+      fermer(img); return l;
+    }
+    function enfiler(t, bs, enDeux, ok) {
+      if (mort) { bs.forEach(fermer); t.dispose(); return; }
+      bs.forEach(function (b, i) { envois.push({ t: t, b: b, y: i * 256, deux: enDeux, fin: i === bs.length - 1 ? ok : null }); });
+      if (!m.pret) (function vider() { if (envois.length) { envoyerBande(); setTimeout(vider, 0); } })();
     }
     /* morceau d'un tableau → texture déjà en place, à partir de la ligne y */
     function copierLignes(d, l, h, y, t) {
       var src = copierLignes.src || (copierLignes.src = new THREE.DataTexture(null, 1, 1));
       src.image = { data: d, width: l, height: h }; posBande.set(0, y); renderer.copyTextureToTexture(posBande, src, t); src.image = { data: null, width: 1, height: 1 };
     }
-    function envoyerBande() {                          // une bande de 256 lignes par image affichée
-      var e = envois.shift(); if (!e) return;
+    function envoyerBande(seconde) {                   // une bande de 256 lignes par image affichée ; deux petites en valent une grande
+      var e = envois.shift(), s = envois[0]; if (!e) { if (deux) deux.repos(); return; }
       if (mort) { fermer(e.b); return; }
+      if (e.deux) {
+        deux.bande(e.t, e.b, e.y); fermer(e.b); if (e.fin) e.fin(e.t);
+        if (!seconde && s && s.deux && e.t.userData.l + s.t.userData.l <= 2048) envoyerBande(true);
+        return;
+      }
       if (e.d) { e.t.generateMipmaps = !!e.fin && e.t.mips; copierLignes(e.d, e.l, e.d.length / e.l / e.c, e.y, e.t); if (e.fin) e.fin(e.t); return; }
       var src = envoyerBande.src || (envoyerBande.src = new THREE.Texture()); src.image = e.b;
       posBande.set(0, e.y);
@@ -1748,7 +1951,7 @@
       renderer.copyTextureToTexture(posBande, src, e.t); src.image = null; fermer(e.b);
       if (e.fin) e.fin(e.t);
     }
-    function rendre(t) { if (t && t !== texVide) { octetsPhotos -= poids(t.userData ? t.userData.l : 0); t.dispose(); } }
+    function rendre(t) { if (t && t !== photoVide) { octetsPhotos -= poids(t.userData ? t.userData.l : 0); t.dispose(); } }
     var imgLoin = null;
     function secours(t) {                              // tuile manquante : le morceau de la photo lointaine
       var c = document.createElement('canvas'); c.width = c.height = 128;
@@ -1769,7 +1972,11 @@
       }, function (e) {
         if (mort || gen !== zone.gen) return;
         t.attente = false; t.rate = maintenant() + 20000;
-        if (taille <= 512) { t.base = reglerPhoto(new THREE.CanvasTexture(secours(t))); t.base.generateMipmaps = true; t.u.uPhotoA.value = t.base; t.niveau = 512; }
+        if (taille <= 512) {
+          var x = secours(t); t.niveau = 512;
+          if (deux) { t.base = deux.creer(x.width); octetsPhotos += poids(x.width); deux.bande(t.base, x, 0); } else { t.base = reglerPhoto(new THREE.CanvasTexture(x)); t.base.generateMipmaps = true; }
+          t.u.uPhotoA.value = t.base;
+        }
         if (root.console) root.console.warn('monde : image absente', chemin, e && e.message);
       });
     }
@@ -1786,7 +1993,7 @@
         if (k < 1) { t.u.uPhotoK.value = k; continue; }
         if (t.fine) rendre(t.fine);                    // la nouvelle prend la place de l'ancienne
         t.fine = t.fine2 === t.base ? null : t.fine2; t.fine2 = null; t.sens = 0; t.niveau = t.versNiveau;
-        t.u.uPhotoA.value = t.fine || t.base; t.u.uPhotoB.value = texVide; t.u.uPhotoK.value = 0;
+        t.u.uPhotoA.value = t.fine || t.base; t.u.uPhotoB.value = photoVide; t.u.uPhotoK.value = 0;
       }
       for (i = 0; i < AEROS.length; i++) {             // images d'aéroport
         var a = AEROS[i], dx = a.cx - O.x - cam.x, dz = a.cz - O.z - cam.z, d = Math.sqrt(dx * dx + dz * dz + cam.y * cam.y);
@@ -1794,7 +2001,7 @@
         if (!a.tex && !a.attente && a.pres && maintenant() > a.rate && octets() + poids(nomQ === 'eco' ? 1024 : 2048) < Q.mo * 1048576) chargerAero(a);
         if (a.tex) {
           a.k = borne(a.k + (d < 12500 ? dt * 1.2 : -dt * 1.2), 0, 1); a.r.value.w = a.k;
-          if (a.k === 0 && d > 13500) { rendre(a.tex); a.tex = null; a.u.value = texVide; }
+          if (a.k === 0 && d > 13500) { rendre(a.tex); a.tex = null; a.u.value = photoVide; }
         }
       }
       if (auPoste) auPoste--;
@@ -2192,14 +2399,14 @@
     function coucher() {                               // rend à la carte graphique tout ce qui ne sert qu'à elle
       zone.gen++; zone.etat = 0; zone.t = maintenant() + (sansPhotos() ? 30000 : 0); eveil.length = 0; U.mCreuxK.value = 0; m.zonePleine = false;
       relief.quitter();
-      function rend(x) { if (!x || x === texVide) return; if (x.userData && x.userData.l) rendre(x); else x.dispose(); }
+      function rend(x) { if (!x || x === photoVide) return; if (x.userData && x.userData.l) rendre(x); else x.dispose(); }
       envois = envois.filter(function (e) { return !e.d; });      // bandes de ses cartes, encore en route
       tuiles.forEach(function (t) {
         if (!t.photo) return;
         rend(t.fine); if (t.fine2 !== t.base) rend(t.fine2); rend(t.base);
-        t.base = t.fine = t.fine2 = null; t.niveau = t.sens = t.vise = t.rate = 0; t.attente = false; t.u.uPhotoA.value = t.u.uPhotoB.value = texVide; t.u.uPhotoK.value = 0;
+        t.base = t.fine = t.fine2 = null; t.niveau = t.sens = t.vise = t.rate = 0; t.attente = false; t.u.uPhotoA.value = t.u.uPhotoB.value = photoVide; t.u.uPhotoK.value = 0;
       });
-      AEROS.forEach(function (a) { rend(a.tex); a.tex = null; a.attente = false; a.k = a.rate = 0; a.u.value = texVide; a.r.value.w = 0; });
+      AEROS.forEach(function (a) { rend(a.tex); a.tex = null; a.attente = false; a.k = a.rate = 0; a.u.value = photoVide; a.r.value.w = 0; });
       [UZ.uHaut, U.uCarte, U.uRivage, U.uLoin].forEach(function (u) { var t = u.value; if (!t || t === texVide) return; t.dispose(); jetables.splice(jetables.indexOf(t), 1); u.value = u === U.uLoin ? texVide : null; });
       U.uLoinR.value.w = 0; imgLoin = null;
     }
@@ -2401,9 +2608,10 @@
       mort = true;
       if (m.decor && m.decor.detruire) { try { m.decor.detruire(); } catch (e) { /* rien */ } }
       if (S) { try { S.detruire(); } catch (e) { /* rien */ } }
-      tuiles.forEach(function (t) { if (!t.photo) return; [t.base, t.fine, t.fine2].forEach(function (x) { if (x && x !== texVide) x.dispose(); }); });
+      tuiles.forEach(function (t) { if (!t.photo) return; [t.base, t.fine, t.fine2].forEach(function (x) { if (x && x !== photoVide) x.dispose(); }); });
       AEROS.forEach(function (a) { if (a.tex) a.tex.dispose(); });
-      envois.forEach(function (e) { fermer(e.b); }); envois.length = 0; file.length = 0;
+      if (deux) deux.detruire();
+      envois.forEach(function (e) { fermer(e.b); if (e.t) e.t.dispose(); }); envois.length = 0; file.length = 0;
       scene.remove(groupe, soleil, soleil.target, hemi); scene.environment = null;
       if (soleil.shadow && soleil.shadow.map) soleil.shadow.map.dispose();
       if (cibleEnv) cibleEnv.dispose(); if (pmrem) pmrem.dispose();
@@ -2484,12 +2692,12 @@
     }
     /* photo de tout le pays autour (elle sert de secours aux tuiles), puis les photos de la zone au plus grossier, les plus proches en tête */
     function photoLointaine() {
-      var lg = S ? 1024 : Q.loin, gen = zone.gen;
+      var lg = S ? 512 : Q.loin, gen = zone.gen;       // en Europe, elle ne donne que son ton au bord de la zone (et au mur caché dessous) : 400 m par point suffisent
       return Promise.resolve().then(function () { return E && GG.sim.europe.charge.azur ? GG.sim.europe.charge.azur().then(null, function () { return donnees.image('loin.webp'); }) : donnees.image('loin.webp'); }).then(function (i) { return reduire(i, lg); }).then(function (i) {
         var c = document.createElement('canvas'); c.width = c.height = 512; c.getContext('2d').drawImage(i, 0, 0, 512, 512); imgLoin = c;
-        return versTexture(i).then(function (t) {
-          if (mort || gen !== zone.gen) { rendre(t); return; }
-          jetables.push(t); octetsPhotos -= poids(i.width || lg); U.uLoin.value = t; U.uLoinR.value.w = E ? 1 : 0;
+        return versTexture(i, !!E).then(function (t) {
+          if (mort || gen !== zone.gen) { octetsPhotos += poids(t.userData.l) - poids(t.userData.l, !!E); rendre(t); return; }
+          jetables.push(t); octetsPhotos -= poids(t.userData.l, !!E); U.uLoin.value = t; U.uLoinR.value.w = E ? 1 : 0;
         });
       }, function () { /* sans image lointaine : teinte unie */ });
     }
@@ -2502,7 +2710,7 @@
       for (i = 0; i < ouvriers; i++) u.push(ouvrier());
       return Promise.all(u);
     }
-    var debut = o.depart || {}, lointain = null, octetsZone = G.nx * G.nz * 9.4 + donnees.rivage.meta.l * donnees.rivage.meta.h + poids(1024);
+    var debut = o.depart || {}, lointain = null, octetsZone = G.nx * G.nz * 9.4 + donnees.rivage.meta.l * donnees.rivage.meta.h + poids(512, true);
     cam.x = debut.x || 0; cam.y = debut.y || 300; cam.z = debut.z || 0;
     var travaux = ph.travaux.concat([{ n: 1, f: function () {
       function aussi(t) { suite1.push(t); }
@@ -2560,7 +2768,7 @@
   }
 
   GG.sim.monde = {
-    creer: creer, physique: physique, atmosphere: atmosphere, astre: astre, qualites: QUALITES, _carreFlottant: carreFlottant,
+    creer: creer, physique: physique, avant: AVANT, atmosphere: atmosphere, astre: astre, qualites: QUALITES, _carreFlottant: carreFlottant, _relieurLoin: relieurLoin,
     glsl: { uniformes: GLSL_UNIFORMES, brume: GLSL_BRUME, ombreUniformes: GLSL_OMBRE_U, ombre: GLSL_OMBRE }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.monde;

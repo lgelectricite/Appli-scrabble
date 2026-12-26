@@ -10,7 +10,7 @@ const path = require('path'), { spawnSync } = require('child_process');
 const LOTS = {
   appli: ['syntaxe', 'engine', 'ai', 'games', 'puzzle', 'newgames', 'casino', 'bots', 'sim_messages'],
   relais: ['relais', 'relais_v2', 'relais_arbitre'],
-  avion: ['avion', 'avion_vol', 'avion_missions', 'avion_systemes', 'avion_meteo', 'avion_urgences', 'avion_ralenti', 'inclinaison', 'deplacer'],
+  avion: ['avion', 'avion_vol', 'avion_missions', 'avion_systemes', 'avion_meteo', 'avion_urgences', 'avion_ralenti', 'inclinaison', 'deplacer', 'avion_modeles'],
   pilote: ['avion_pilote', 'navigation', 'avion_plan', 'carte', 'cockpit', 'cockpit_amphibie', 'cockpit_legers', 'cockpit_nav'],
   europe: ['europe', 'europe_sol', 'monde_europe', 'decor', 'quartiers', 'avion_europe'],
   route: ['voiture_route', 'voiture_conduite', 'voiture_charge', 'voiture'],

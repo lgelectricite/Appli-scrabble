@@ -18,7 +18,8 @@
  *
  * Repères : X, Z absolus ; chaque aéroport est un groupe posé en (X − origine.x, 0, Z − origine.z), ses sommets sont relatifs à son centre : quand
  * l’origine glisse, seuls les groupes reculent. Voies et aires sont découpées aux mailles du relief et prennent leur hauteur dans le nuanceur,
- * sur la même carte que le sol affiché : elles l’épousent sans trembler ni s’enfoncer. Les pistes suivent GG.sim.outils.altPiste.
+ * sur la même carte que le sol affiché : elles l’épousent sans trembler ni s’enfoncer. Les pistes suivent GG.sim.outils.altPiste
+ * et, là où deux se croisent, la roue (`m.hauteur`), qui passe de l’une à l’autre ; leur pelouse aussi, pour ne pas recouvrir la voisine.
  */
 (function (root) {
   'use strict';
@@ -333,7 +334,7 @@
       a = B && B.aeroport(id); l = B && a ? B.pistes(id) : M.pistes.filter(function (p) { return (p.terrain || p.aero) === id; }).map(function (p) { var o = {}, k; for (k in p) o[k] = p[k]; o.a = { x: p.a.x + O.x, y: p.a.y, z: p.a.z + O.z }; o.b = { x: p.b.x + O.x, y: p.b.y, z: p.b.z + O.z }; return o; });
       F = fiches[id] = { id: id, a: a || { id: id, genre: 0, ligne: false, zone: Math.abs(q.a.x + O.x) < 28672 && Math.abs(q.a.z + O.z) < 20480, detail: false }, X: a ? a.x : Math.round(l[0].a.x), Z: a ? a.z : Math.round(l[0].a.z), taille: 0, rayon: 0, haut: 0 };
       F.pistes = l.map(function (p) {
-        var dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, L = Math.sqrt(dx * dx + dz * dz), r = { q: p, id: p.id, X: p.a.x, Z: p.a.z, ax: p.a.x - F.X, az: p.a.z - F.Z, ux: dx / L, uz: dz / L, L: L, W: p.largeur, av: S.AVANT[p.id] || p.avant || [0, 0], dur: !p.surface || p.surface === 'dur', lit: !!p.balisee, libre: p.largeur / 2 + (L > 1800 ? 180 : L > 900 ? 90 : 34) };      // libre : ni maison ni arbre de part et d’autre, comme les vraies surfaces de dégagement
+        var dx = p.b.x - p.a.x, dz = p.b.z - p.a.z, L = Math.sqrt(dx * dx + dz * dz), r = { q: p, id: p.id, X: p.a.x, Z: p.a.z, ax: p.a.x - F.X, az: p.a.z - F.Z, ux: dx / L, uz: dz / L, L: L, W: p.largeur, av: S.AVANT[p.id] || p.avant || [0, 0], dur: !p.surface || p.surface === 'dur', lit: !!p.balisee, raccords: [], libre: p.largeur / 2 + (L > 1800 ? 180 : L > 900 ? 90 : 34) };      // libre : ni maison ni arbre de part et d’autre, comme les vraies surfaces de dégagement
         F.haut = Math.max(F.haut, p.a.y, p.b.y); F.taille = Math.max(F.taille, L * (r.dur ? 1 : .55) * Math.pow(r.W / 30, .3)); F.lit = F.lit || r.lit;
         [[r.ax, r.az], [r.ax + dx, r.az + dz]].forEach(function (e) { F.rayon = Math.max(F.rayon, Math.sqrt(e[0] * e[0] + e[1] * e[1])); });
         return r;
@@ -594,26 +595,59 @@
       T.chaussees = new THREE.Mesh(g, MAT.dur); T.chaussees.receiveShadow = true; montrer(T, T.chaussees, -5, 'chaussees');
     }
     var SURFACES = { herbe: 1, terre: 2, neige: 3 };
+    /* deux pistes qui se croisent n’ont la même altitude qu’au milieu : la roue passe d’un plan à l’autre en quelques mètres (surPiste, europe.js), et la chaussée dessinée fait de même,
+       sinon l’avion y roule au-dessous ou au-dessus de ce que l’on voit. L’écart à s mètres du seuil et t à droite ; hors de la chaussée, celui de son bord */
+    function ecartRoue(F, r, s, t) { s = borne(s, -r.av[0], r.L + r.av[1]); t = borne(t, -r.W / 2, r.W / 2); return haut(F, r.ax + r.ux * s - r.uz * t, r.az + r.uz * s + r.ux * t) - alt(r.q, s); }
+    /* les tronçons [s0, s1] de r, entre deux de ses rangs, où cet écart se voit : sur elle, ou là où une autre traverse sa pelouse */
+    function raccords(F, r, l) {
+      var q = F.pistes.filter(function (q) { return q !== r; });
+      function autre(s, t, m) { var x = r.ax + r.ux * s - r.uz * t, z = r.az + r.uz * s + r.ux * t; return q.some(function (o) { var a = (x - o.ax) * o.ux + (z - o.az) * o.uz; return Math.abs((z - o.az) * o.ux - (x - o.ax) * o.uz) < o.W / 2 + m && a > -o.av[0] - m && a < o.L + o.av[1] + m; }); }
+      return l.slice(1).map(function (b, i) { return [l[i], b]; }).filter(function (c) {
+        for (var s = c[0], t; s < c[1]; s += 6) {
+          if (autre(s, 0, r.W / 2 + 24)) for (t = -1; t < 2; t++) if (Math.abs(ecartRoue(F, r, s, t * r.W / 2)) > .03) return true;
+          if (autre(s, 0, r.demi)) for (t = 3 - r.demi; t < r.demi; t += 6) if (pelouse(r, s, t) && autre(s, t, 0) && Math.abs(haut(F, r.ax + r.ux * s - r.uz * t, r.az + r.uz * s + r.ux * t) - alt(r.q, s)) > .05) return true;
+        }
+        return false;
+      });
+    }
+    function pelouse(r, s, t) { return Math.abs(t) > r.W / 2 + .4 || s < -r.av[0] - 5 || s > r.L + r.av[1] + 5; }
+    function raccorde(r, s) { return r.raccords.some(function (c) { return s >= c[0] && s <= c[1]; }); }
+    function dessus(F, r, s, t) { return alt(r.q, s) + (raccorde(r, s) ? ecartRoue(F, r, s, t) : 0); }
     function tracer(T, dur) {
       /* la plus grande en dernier : au croisement, ce sont ses marques que l’on voit */
-      var F = T.F, l = F.pistes.filter(function (r) { return r.dur === dur; }).sort(function (a, b) { return a.L * a.W - b.L * b.W; }), C = dur ? 4 : 2, nv = 0, v = 0, ix = [], milieu = [], g;
+      var F = T.F, l = F.pistes.filter(function (r) { return r.dur === dur; }).sort(function (a, b) { return a.L * a.W - b.L * b.W; }), nv = 0, v = 0, ix = [], milieu = [], g;
       if (!l.length) return null;
-      l.forEach(function (r) { var n = Math.max(2, Math.ceil((r.L + r.av[0] + r.av[1]) / 60)), i, l = r.rangs = []; r.acc = r.W > 30 ? 7.5 : r.W > 14 ? 1.8 : .7; r.pel = dur ? r.W > 30 ? 46 : r.W > 14 ? 27 : 14 : 25;
-        l.push(-r.av[0] - 5 - r.pel); for (i = 0; i <= n; i++) l.push(-r.av[0] - 5 + (r.L + r.av[0] + r.av[1] + 10) * i / n); l.push(r.L + r.av[1] + 5 + r.pel); nv += l.length * C; });
+      l.forEach(function (r) { var n = Math.max(2, Math.ceil((r.L + r.av[0] + r.av[1]) / 60)), i, l = r.base = []; r.acc = r.W > 30 ? 7.5 : r.W > 14 ? 1.8 : .7; r.pel = dur ? r.W > 30 ? 46 : r.W > 14 ? 27 : 14 : 25;
+        l.push(-r.av[0] - 5 - r.pel); for (i = 0; i <= n; i++) l.push(-r.av[0] - 5 + (r.L + r.av[0] + r.av[1] + 10) * i / n); l.push(r.L + r.av[1] + 5 + r.pel);
+        /* un rang tous les 60 m : [s, le précédent de r.base, la part du chemin vers le suivant] ; aux raccords, des rangs et des files tous les six mètres */
+        r.demi = r.W / 2 + (dur ? r.acc + r.pel : 9); r.plat = dur ? r.W / 2 + .4 : r.demi; r.raccords = raccords(F, r, l); r.rangs = []; r.files = dur ? [-r.demi, -r.plat] : [-r.demi];
+        l.forEach(function (s, i) { r.rangs.push([s, i, 0]); if (r.raccords.some(function (c) { return c[0] === s; })) for (var k = 1, n = Math.ceil((l[i + 1] - s) / 6); k < n; k++) r.rangs.push([melange(s, l[i + 1], k / n), i, k / n]); });
+        if (r.raccords.length) for (n = Math.ceil(r.W / 6), i = dur ? 1 : 0; i < (dur ? n : n + 1); i++) r.files.push(r.W * (i / n - .5));
+        r.files.push(r.plat); if (dur) r.files.push(r.demi);
+        r.herbe = 1; if (dur && r.raccords.length) { [6, 14, 26, 39].forEach(function (d) { if (d < r.demi - r.plat - 5) { r.files.push(-r.plat - d, r.plat + d); r.herbe++; } }); r.files.sort(function (a, b) { return a - b; }); }
+        nv += r.rangs.length * r.files.length; });
+      /* la hauteur d’un sommet. La pelouse va tout droit du bord de la piste à la sienne, posée sur le terrain ; à un raccord, elle suit le sol */
+      function sol(r, s, t) {
+        function ras(t) { return haut(F, r.ax + r.ux * s - r.uz * t, r.az + r.uz * s + r.ux * t); }
+        var c = t < 0 ? -1 : 1, k = dur ? (Math.abs(t) - r.plat) / (r.demi - r.plat) : 0;
+        if (k === 1 || raccorde(r, s) && pelouse(r, s, t)) return ras(t);
+        return k > 0 ? melange(dessus(F, r, s, c * r.plat), ras(c * r.demi), k) : dessus(F, r, s, t);
+      }
       var p = new Float32Array(nv * 3), st = new Float32Array(nv * 2), di = new Float32Array(nv * 4), nu = new Float32Array(nv * 4), dr = new Float32Array(nv * 2), pa = new Float32Array(nv * 4), so = new Float32Array(nv * 4), on = new Float32Array(nv);
       l.forEach(function (r) {
-        var W = r.W, demi = W / 2 + (dur ? r.acc + r.pel : 9), cols = dur ? [-demi, -W / 2 - .4, W / 2 + .4, demi] : [-demi, demi], a = numero(r.q.noms[0]), b = numero(r.q.noms[1]), k = marques(r.L, W), i, j, s, t, x, z, y, y0, c = [], cote, o, v0 = v;
+        var W = r.W, C = r.files.length, a = numero(r.q.noms[0]), b = numero(r.q.noms[1]), k = marques(r.L, W), i, j, s, t, x, z, y, c = [], cotes, u, o, v0 = v;
         var h = hache(Math.round(r.ax + F.X), Math.round(r.az + F.Z)), par = dur ? [h > .86 ? 1.75 : melange(.84, 1.28, h / .86), k.chiffre, k.nb, r.lit ? F.a.genre > 1 || F.a.ligne ? 1 : .55 : .16] : [SURFACES[r.q.surface] || 1, k.chiffre, 0, 0];
         var dim = [r.L, W, r.av[0], r.av[1]], num = [a[0], a[1], b[0], b[1]], eclaire = allume(r);
+        cotes = r.base.map(function (s) { return c = [voisin(F, r, s, -1, r.demi, c[0]), voisin(F, r, s, 1, r.demi, c[1])]; });
         for (i = 0; i < r.rangs.length; i++) {
-          s = r.rangs[i]; y0 = alt(r.q, s) + .05; for (j = 0; j < 2; j++) c[j] = voisin(F, r, s, j ? 1 : -1, demi, c[j]);
+          s = r.rangs[i][0]; a = cotes[r.rangs[i][1]]; b = cotes[r.rangs[i][1] + 1] || a; u = r.rangs[i][2];
           for (j = 0; j < C; j++, v++) {
-            t = cols[j]; x = r.ax + r.ux * s - r.uz * t; z = r.az + r.uz * s + r.ux * t; cote = c[j < C / 2 ? 0 : 1]; y = dur && (j === 0 || j === 3) ? haut(F, x, z) + .05 : y0;
+            t = r.files[j]; x = r.ax + r.ux * s - r.uz * t; z = r.az + r.uz * s + r.ux * t; o = borne((t / r.plat + 1) / 2, 0, 1); y = sol(r, s, t) + .05;
             p[v * 3] = x; p[v * 3 + 1] = y; p[v * 3 + 2] = z; st[v * 2] = s; st[v * 2 + 1] = t; dr[v * 2] = r.ux; dr[v * 2 + 1] = r.uz; on[v] = eclaire;
-            for (k = 0; k < 4; k++) { di[v * 4 + k] = dim[k]; nu[v * 4 + k] = num[k]; pa[v * 4 + k] = par[k]; so[v * 4 + k] = cote[k]; }
+            for (k = 0; k < 4; k++) { di[v * 4 + k] = dim[k]; nu[v * 4 + k] = num[k]; pa[v * 4 + k] = par[k]; so[v * 4 + k] = melange(melange(a[0][k], b[0][k], u), melange(a[1][k], b[1][k], u), o); }
           }
         }
-        for (i = 0; i < r.rangs.length - 1; i++) for (j = 0; j < C - 1; j++) { o = v0 + i * C + j; (dur && j === 1 ? milieu : ix).push(o, o + 1, o + C, o + 1, o + C + 1, o + C); }
+        for (i = 0; i < r.rangs.length - 1; i++) for (j = 0; j < C - 1; j++) { o = v0 + i * C + j; (dur && j >= r.herbe && j < C - 1 - r.herbe ? milieu : ix).push(o, o + 1, o + C, o + 1, o + C + 1, o + C); }
       });
       g = new THREE.BufferGeometry(); A.attributs(g, [['position', p, 3], ['aST', st, 2], ['aDim', di, 4], ['aNum', nu, 4], ['aDir', dr, 2], ['aPar', pa, 4], ['aSol', so, 4], ['aOn', on, 1]]);
       g.accotements = ix.length; g.setIndex(ix.concat(milieu)); g.computeBoundingSphere(); return g;
@@ -647,7 +681,7 @@
     }
     function feuxPiste(G, T, r) {
       var F = T.F, L = r.L, W = r.W, on = allume(r), propre = !T.zone || !r.dur && on > 0, i, j, n, s, k, e, E, t, y, lo, sol, mer, o, ec;
-      function P(s, t) { return [r.ax + r.ux * s - r.uz * t, alt(r.q, s), r.az + r.uz * s + r.ux * t]; }
+      function P(s, t) { return [r.ax + r.ux * s - r.uz * t, dessus(F, r, s, t), r.az + r.uz * s + r.ux * t]; }
       if (on && propre) {
         for (s = 30 - Math.floor(r.av[0] / 60) * 60; s < L + r.av[1]; s += 60) for (j = -1; j <= 1; j += 2) { k = P(s, j * (W / 2 + 1.2)); G.feu(k[0], k[1] + .45, k[2], BLANC, .42, on); }
         if (r.dur && L > 1000) for (s = 45; s < L - 20; s += 30) for (e = -1; e < 2; e += 2) { k = P(s, 0); t = e < 0 ? L - s : s; G.feu(k[0], k[1] + .1, k[2], t < 900 && t < L * .4 && (s / 30 & 1) ? ROUGE : [1, .95, .85], .22, on, 1, r.ux * e, r.uz * e); }

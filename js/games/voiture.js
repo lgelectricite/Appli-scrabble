@@ -1475,10 +1475,7 @@
       enregistre();
     }
   }
-  function messageDe(x) {
-    if (x && x.message && (x.code || /[éèàê ]\S+ .*[.!]$/.test(x.message))) return x.message;
-    return 'Le simulateur n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
-  }
+  function messageDe(x) { return GG.sim.charge.messageDe(x); }
   function copieRes(cible, res) {
     var o = {}, k;
     for (k in res) o[k] = res[k];
