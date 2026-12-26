@@ -1178,7 +1178,7 @@
       if (RL.n === 0 || RL.t <= 1.5) return false;
       P.colline = 6; return conseil('relief', RL.txt);          /* pendant six secondes encore, on ne dit pas de réduire les gaz que l’on vient de demander */
     }
-    var idC = '', tC = 0, enFinale = false, remet = 0, repart = false;
+    var idC = '', tC = 0, enFinale = false, remet = 0, repart = false, refait = false;
     /* en vol libre, le train et les volets que le joueur vient de sortir lui-même restent sortis, comme tout ce qui l’est devant une piste : on ne dit de les rentrer que s’il remet les gaz */
     var aMoi = { train: false, volets: false };
     function laisse(quoi) { var q = pisteA; return !!mission.libre && c.gaz < 0.75 && (aMoi[quoi] || !!P.piste && q.d > 0 && q.aligne && P.ils.montre); }
@@ -1198,7 +1198,9 @@
       var a = P.a, e = P.etape, ty = e ? e.type : '', g = P.cible, q = pisteA, figes = !!(a.effets && a.effets.volets && a.effets.volets.fige), vref = figes ? max(VT.vref, 1.27 * a.vs) : VT.vref;
       tC += dt; P.conseil = null; P.colline = max(0, P.colline - dt);
       if (P.phase !== 'vol') return;
-      repart = a.auSol && (gratteSol > 0.3 || repart && c.gaz > 0.3);          /* arrêté au mauvais endroit : les gaz remis, la consigne tient jusqu’à l’envol, au lieu de demander les freins dès que l’avion roule */
+      /* arrêté au mauvais endroit : les gaz remis, la consigne tient jusqu’à quarante mètres de haut, petits rebonds compris, au lieu de demander les freins dès que l’avion roule, puis de se
+         reposer dans l’herbe dès qu’il vole */
+      repart = a.auSol && gratteSol > 0.3 || repart && c.gaz > 0.3 && !a.flotte && (a.auSol || a.hauteur < 40);
       /* le pilote automatique tient l’avion : on dit ce qu’il fait, le copilote ne touche à rien */
       if (PA && PA.etat.engage) { P.aeroAuto = false; conseil('pilote', PA.alerte && !(EU && a.hauteur < 90 && !reliefDevant(1e9)) ? PA.alerte : motPilote()); return; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
       majTropLong(dt);
@@ -1209,6 +1211,8 @@
       remet = mission.libre && finale && !a.auSol && (remet > 1 ? a.vz > -1 : c.gaz > 0.9 && a.vz > 1) ? remet + dt : 0; if (remet > 1) finale = false;
       enFinale = !!finale;
       if (!a.auSol && !a.flotte && (!finale || EU && q.d > q.s.portee) && !a.panne && !P.demiTour && ty !== 'anneaux' && ty !== 'pylones' && ty !== 'figure') { if (direRelief(dt, (ty === 'feux' || ty === 'larguer') && g.on ? g.dist * 0.8 : 1e9)) return; } else RL.n = 0;
+      if (!P.tropLong) refait = false;
+      if (repart && !a.auSol && ty === 'atterrir') { P.tropLong = refait = true; if (a.pente < (idC === 'remise' ? 0 : 2)) conseil('redecolle', 'Tirez doucement pour monter'); else conseil('remise', 'Pleins gaz, on refait un tour'); return; }
       /* avion de ligne : on ne vole lentement qu’avec des volets, le copilote les sort cran par cran */
       if (F.crans && !figes && !a.auSol && a.vi < 1.40 * a.vs && cran < fiche.crans.length - 1 && a.vi < VT.vfe * 0.985 && !(P.h - P.tVolets < 5 && P.h >= P.tVolets) && c.gaz < 0.9 && P.enVol > 10) { P.lentC = (P.lentC || 0) + dt; if (P.lentC > 1.2) { P.lentC = 0; cranVers(fiche.crans[cran + 1]); } } else P.lentC = 0;
       /* trop vite en approche, gaz réduits : le copilote sort les aérofreins le temps qu’il faut. Il les rentre dès qu’il n’y a plus de vitesse à perdre, virage compris : l’avion lourd, volets
@@ -1220,7 +1224,7 @@
         if (fiche.trainRentrant && c.train && a.hauteur > 60 && a.vz > 0.5 && P.enVol > 6 && !laisse('train') && ty !== 'procedure' && ty !== 'tenir' && conseil('rentre-train', 'Rentrez le train')) { if (copilote(5)) trainVers(false); return; }
         if (ty !== 'amerrir' && !figes && c.volets > 0.05 && a.hauteur > 110 && a.vi > VT.vs1 * 1.42 && P.enVol > 12 && !(P.piste && q.d < F.approche * 2 && q.d > 0) && !laisse('volets') && conseil('rentre-volets', 'Rentrez les volets')) { if (copilote(4)) cranVers(0); return; }
       }
-      if (P.tropLong && conseil('remise', 'Trop long' + ESP + ': pleins gaz, on refait un tour')) return;
+      if (P.tropLong && conseil('remise', refait ? 'Pleins gaz, on refait un tour' : 'Trop long' + ESP + ': pleins gaz, on refait un tour')) return;
       if (finale && !a.auSol) {
         if (fiche.trainRentrant && !c.train && (!a.panne || q.d < 22 * a.vsol || q.haut > 0.13 * (q.d + q.s.vise)) && conseil('sors-train', 'Sortez le train')) { if (copilote(4) || q.d < F.approche * 0.4) trainVers(true); return; }
         if (a.panne) {

@@ -454,6 +454,14 @@ if (!ids.length) {
     mets(P, x, ph.hauteur(x, z) + 1.6, z, s.cap, 0);
     for (t = 0; t < 60 && P.phase === 'vol' && !envol; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 ? 1 : 0, tangage: P.conseil && /Tirez/.test(P.conseil.txt) ? 0.5 : 0 })); vide(P); const c = P.conseil ? P.conseil.txt : ''; if (t > 1 && c && lus[lus.length - 1] !== c && P.a.auSol) lus.push(c); if (!P.a.auSol && P.a.hauteur > 5) envol = t; }
     check('… et s’il remet les gaz, une seule consigne jusqu’à l’envol : pleins gaz, puis tirer', envol > 0 && lus.length === 2 && /pleins gaz, on redécolle/.test(lus[0]) && /^Tirez doucement/.test(lus[1]), lus.join(' / ') + (envol ? ' ; envolé à ' + envol.toFixed(0) + ' s' : ' ; jamais envolé, ' + P.cause));
+    /* les roues à peine levées, « Gaz au ralenti, laissez-la se poser » : qui obéissait retombait dans l’herbe, et finissait dans les arbres au deuxième essai */
+    P = jusque('bercail', 'atterrir'); const suite = []; let vole = 0, haut = 0;
+    mets(P, x, ph.hauteur(x, z) + 1.6, z, s.cap, 0);
+    for (t = 0; t < 90 && P.phase === 'vol' && (!vole || t < vole + 20); t += 1 / 60) {
+      const c = P.conseil ? P.conseil.txt : ''; P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 && !/ralenti|[Rr]éduisez|freins/.test(c) ? 1 : 0, tangage: /Tirez/.test(c) ? 0.4 : /refait un tour/.test(c) ? 0.15 : 0 })); vide(P);
+      if (!vole && t > 5 && !P.a.auSol && P.a.hauteur > 0.5) vole = t; if (vole) { haut = Math.max(haut, P.a.hauteur); if (c && suite[suite.length - 1] !== c) suite.push(c); }
+    }
+    check('… et une fois en l’air, on monte et l’on refait un tour : plus un mot pour se reposer dans l’herbe', vole > 0 && P.phase === 'vol' && haut > 60 && suite.some(c => /refait un tour/.test(c)) && !suite.some(c => /ralenti|laissez-la|freins|[Rr]éduisez|Trop long/.test(c)) && P.cible.type !== 'piste', suite.join(' / ') + ' ; ' + Math.round(haut) + ' m');
     P = jusque('nuit', 'atterrir'); s = P.piste.s; const xl = s.x + s.ux * 900 - s.uz * 95, zl = s.z + s.uz * 900 + s.ux * 95; let ordre = '';
     mets(P, xl, ph.hauteur(xl, zl) + 4, zl, s.cap, 0);
     for (t = 0; t < 40 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 ? 1 : 0 })); vide(P); if (P.conseil && /redécolle/.test(P.conseil.txt)) ordre = P.conseil.txt; }
