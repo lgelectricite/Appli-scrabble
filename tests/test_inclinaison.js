@@ -517,6 +517,17 @@ function robustesse() {
   { /* neutre : jamais pris téléphone debout */
     const m = I.creer({}); const deb = { beta: 60, gamma: 0 }; let u = 0; for (; u < 1.2; u += 1 / 60) { m.mesure(deb.beta, deb.gamma, 90, u); m.lire(u, s); } const debout = s.centre; u = pose(m, T, 90, u, 1); m.lire(u, s);
     check('téléphone encore debout : le neutre attend le paysage', !debout && s.centre && Math.abs(s.brut.roulis) < 0.2 && s.roulis === 0); }
+  { /* tenu debout comme on le tient d'ordinaire, puis tourné, tôt ou tard, vite ou lentement : rien ne penche */
+    let pire = 0, muet = 0, tot = 0, n = 0, lent = 0;
+    for (const type of ['avion', 'voiture']) for (const A of [25, 40, 55, 80]) for (const tard of [0.4, 2, 8]) for (const geste of [0.3, 0.8, 1.5, 2.5]) for (const sens of [90, 270]) {
+      const m = I.creer({ type }), a = [sens === 90 ? -Math.sin(A * RAD) : Math.sin(A * RAD), 0, Math.cos(A * RAD)], b = [0, Math.cos(0.8), Math.sin(0.8)]; let u = 0, t = -1; n++;
+      for (; u < tard + geste + 2.5; u += 1 / 60) { const q = jerk((u - tard) / geste), v = a.map((x, i) => x * (1 - q) + b[i] * q), l = Math.hypot(v[0], v[1], v[2]); capteur(v.map(x => x / l), sens, E); m.mesure(E.beta, E.gamma, sens, u); m.lire(u, s); if (s.centre && t < 0) t = u; }
+      if (t < 0) muet++; else if (t < tard + 0.1) tot++; lent = Math.max(lent, t - tard - geste); pire = Math.max(pire, Math.abs(s.roulis), Math.abs(s.tangage));
+    }
+    check('téléphone tenu debout, tourné tôt ou tard, vite ou lentement : ' + n + ' départs, et rien ne penche', !muet && !tot && pire < 0.05 && lent < 1.6, 'plus grand ordre ' + f(pire, 3) + ', neutre ' + f(lent, 2) + ' s après le geste au plus tard'); }
+  { /* couché sur le côté : on laisse le temps de se redresser, puis cette tenue devient la bonne ; un peu de travers, c'est tout de suite */
+    const quand = tr => { const m = I.creer({}), P = tenue(50, tr, 0.5); let u = 0; for (; u < 8; u += 1 / 60) { capteur(P(0, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); if (s.centre) break; } u = pose(m, P, 90, u, 1, 12, 0); m.lire(u, s); return [u - 1, s.roulis]; }, d = quand(40), g = quand(-40), p = quand(20);
+    check('joué de travers de 40° : neutre au bout de cinq secondes, et le volant répond ; de travers de 20° : tout de suite', d[0] > 4.5 && d[0] < 5.6 && Math.abs(g[0] - d[0]) < 0.1 && p[0] < 0.35 && Math.min(d[1], g[1], p[1]) > 0.15, [d, g, p].map(q => f(q[0], 2) + ' s, ordre ' + f(q[1], 2)).join(' ; ')); }
   { /* la main bouge pendant « Centrer » */
     const m = I.creer({}); let u = pose(m, T, 90, 0, 0.6); u = pose(m, T, 90, u, 0.6, 9, 6); m.lire(u, s); const v = s.roulis; m.centrer(); r = film(m, u, 0.6, () => [9, 6], 90); check('« Centrer » : la tenue du moment devient le neutre, en glissant', v > 0.1 && s.roulis === 0 && s.tangage === 0 && r.saut < 0.06, 'de ' + f(v, 2) + ' à 0, plus grand pas ' + f(r.saut, 3)); }
   { /* n'importe quoi, longtemps */
