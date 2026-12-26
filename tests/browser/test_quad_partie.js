@@ -211,12 +211,12 @@ function consignes() {
     r = await p.evaluate(() => B.lit('.qj-cap-1 i')); check('« 1 sur 9 » reste affiché, sans clignoter', Object.keys(r).join() === '1 sur 9', r);
     /* un doigt dont le lever ne vient jamais : une alerte, un appel, le bord de l’écran */
     const pedale = await p.evaluate(() => { const r = document.querySelector('.sim-pedale.gaz, .sim-pedale[data-id="gaz"], .sim-pedale:last-of-type').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.3 }; });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pedale.x, y: pedale.y, id: 0 }] }); await p.waitForTimeout(400);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pedale.x, y: pedale.y, id: 0 }] }); const presse = () => p.waitForFunction(() => B.jeu().C.joueur.gaz + B.jeu().C.joueur.freins > 0.2, null, { timeout: 10000, polling: 60 }).catch(() => 0); await presse();
     const appui = await p.evaluate(() => B.jeu().C.joueur.gaz + B.jeu().C.joueur.freins);
-    r = await p.evaluate(async () => { const P = B.jeu(); P.e.pause(true); await B.dort(300); P.e.pause(false); P.reprend = 0; await B.dort(700); return { gaz: P.C.joueur.gaz, freins: P.C.joueur.freins, pause: P.e.enPause, phase: P.phase }; });
+    r = await p.evaluate(async () => { const P = B.jeu(); P.e.pause(true); await B.dort(300); P.e.pause(false); P.reprend = 0; await B.dort(700); await B.attendre(() => P.C.joueur.gaz < 0.02 && P.C.joueur.freins < 0.02 && !P.e.enPause, 5); return { gaz: P.C.joueur.gaz, freins: P.C.joueur.freins, pause: P.e.enPause, phase: P.phase }; });
     check('un doigt posé sur une pédale, dont le lever se perd : après la pause, la pédale est relâchée', appui > 0.2 && r.gaz < 0.02 && r.freins < 0.02 && !r.pause, { appui, r });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pedale.x, y: pedale.y, id: 0 }] }); await p.waitForTimeout(500);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pedale.x, y: pedale.y, id: 0 }] }); await presse();
     check('… et elle répond au doigt suivant', await p.evaluate(() => B.jeu().C.joueur.gaz + B.jeu().C.joueur.freins) > 0.2); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     r = await p.evaluate(async () => {
       const o = {}; let P = B.jeu(); const t = GG.sim.test, S = P.S; t.geler(true);
@@ -429,8 +429,8 @@ function consignes() {
     const s = await salle(), { A, p, voit, mots, moi, fin } = s, c = await chez(s), { papi, portes, podium } = c; let r, x = c.x;
     check('sur la grille avec Papi : le feu passe au vert pour nous deux', x && await voit(() => B.jeu().ens.etat().go, 40) && papi.E.depart === await p.evaluate(() => B.E.depart), [await moi(), await mots()]);
     /* « Pause » en plein élan : la machine freine, et court encore quelques mètres. La porte qu’elle y franchit compte */
-    x = await p.evaluate(() => B.pauseSur(1)) && await voit(() => Math.abs(B.jeu().moi.v.vitesse) < 0.3, 20); r = await p.evaluate(() => { const P = B.jeu(), M = P.M; return Object.assign({ halte: P.halte, passage: M.passage, penalites: M.penalites, temps: M.temps }, B.pause); }); await p.waitForTimeout(500);
-    check('« Pause » à ' + Math.round(3.6 * r.vite) + ' km/h, juste avant une porte : franchie en freinant, elle compte ; et le chronomètre court toujours', x && r.halte && r.passage === 1 && r.penalites === r.avant && await p.evaluate(t => B.jeu().M.temps > t + 0.2, r.temps), r); await p.evaluate(() => { GG.sim.test.commander(null); B.jeu().e.pause(false); });
+    x = await p.evaluate(() => B.pauseSur(1)) && await voit(() => Math.abs(B.jeu().moi.v.vitesse) < 0.3, 20); r = await p.evaluate(() => { const P = B.jeu(), M = P.M; return Object.assign({ halte: P.halte, passage: M.passage, penalites: M.penalites, temps: M.temps }, B.pause); }); x = x && await voit(t => B.jeu().M.temps > t + 0.2, 10, r.temps);
+    check('« Pause » à ' + Math.round(3.6 * r.vite) + ' km/h, juste avant une porte : franchie en freinant, elle compte ; et le chronomètre court toujours', x && r.halte && r.passage === 1 && r.penalites === r.avant, r); await p.evaluate(() => { GG.sim.test.commander(null); B.jeu().e.pause(false); });
     papi.coupe(true); x = await voit(() => B.mots.some(m => /^Papi n’a plus de réseau\s?: on l’attend$/.test(m)) && /Papi sans réseau/.test(B.jeu().ens.etat().liste.join()), 40); r = await p.evaluate(() => { const P = B.jeu(); return { phase: P.phase, halte: P.halte, liste: P.ens.etat().liste, panne: B.E.panne() }; });
     check('son réseau tombe : on me le dit, avec son prénom, et ma course continue', x && r.phase === 'route' && !r.halte && /^(hote|veille)$/.test(r.panne), { r, mots: await mots() });
     /* l’arbitre, à son retour, ne croira pas une porte toutes les secondes : on lui laisse le temps que l’on aurait mis */
