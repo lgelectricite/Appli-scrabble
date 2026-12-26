@@ -27,8 +27,8 @@ body[data-jeu="quad"] #toast { width: max-content; bottom: calc(92px + env(safe-
 body[data-jeu="quad"]:has(.qd-bas .qd-liens, .qd-bas .qd-second, .qd-bas .qd-sur, .qd-bas .qd-arrive) #toast { bottom: calc(156px + env(safe-area-inset-bottom)); }   /* et au-dessus d’un bas de page plus haut */
 @media (orientation: landscape) and (max-height: 520px) { body[data-jeu="quad"] #toast, body[data-jeu="quad"]:has(.qd-bas) #toast { bottom: 18px; } }
 
-/* la tuile de l’accueil de l’appli : dessinée ici, en un seul petit SVG (--qd-tuile), reprise dans l’en-tête du jeu */
-.game-tile[data-jeu="quad"] .gt-carre { background: #c4633a var(--qd-tuile) center / cover no-repeat; }
+/* la tuile de l’accueil de l’appli : une photo prise dans le jeu ; dessous, tant qu’elle n’est pas là, le petit dessin (--qd-tuile) que l’en-tête du jeu garde */
+.game-tile[data-jeu="quad"] .gt-carre { background: url(../../img/quad-tuile.webp) center / cover no-repeat, #c4633a var(--qd-tuile) center / cover no-repeat; }
 .game-tile[data-jeu="quad"] .gt-ic { opacity: 0; }
 .game-tile[data-jeu="quad"] .gt-bd { font-size: 0; } .game-tile[data-jeu="quad"] .gt-bd::after { content: '1–6'; font-size: 10.5px; }
 

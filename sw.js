@@ -90,9 +90,16 @@ var LEGERS = [
   'img/avion-ch-imprevus.webp',
   'img/avion-ch-urgences.webp',
   'img/avion-ch-maitrise.webp',
-  // Crampons : n'inscrire ici que des fichiers présents (tests/test_quad.js le vérifie dans les deux sens).
-  // Attendus, à ajouter dès qu'ils existent : img/quad-affiche, quad-barnabe, quad-esterel, quad-esteron, quad-sanglier, quad-grillon, quad-sauterelle,
-  // quad-tarasque (.webp, aussi dans IMAGES de js/games/quad.js)
+  // Crampons : les mêmes noms que dans IMAGES de js/games/quad.js, et des fichiers présents (tests/test_quad.js le vérifie dans les deux sens)
+  'img/quad-tuile.webp',
+  'img/quad-affiche.webp',
+  'img/quad-barnabe.webp',
+  'img/quad-esterel.webp',
+  'img/quad-esteron.webp',
+  'img/quad-sanglier.webp',
+  'img/quad-grillon.webp',
+  'img/quad-sauterelle.webp',
+  'img/quad-tarasque.webp',
   'js/sim/quad-relief.js',
   'js/sim/quad-images.js',
   'js/sim/quad-sol.js',
