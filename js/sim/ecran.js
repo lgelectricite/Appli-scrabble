@@ -369,18 +369,20 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null;
+    var film = null, demande = false;
     function veille() {
       if (!ouvert || document.hidden || e.enPause) return;                /* une pause oubliée laisse le téléphone s'éteindre */
       if (iOS() && sansVerrou()) { veilleFilm(); return; }
-      if (sommeil || !navigator.wakeLock) return;
+      if (sommeil || demande || !navigator.wakeLock) return;
+      demande = true;                                                     /* une seule demande en route : le clic de « Reprendre » arrive ici deux fois */
       try {
         navigator.wakeLock.request('screen').then(function (w) {
+          demande = false;
           if (!ouvert || e.enPause) { w.release(); return; }
           sommeil = w;
-          w.addEventListener('release', function () { sommeil = null; });
-        }).catch(function () {});
-      } catch (x) {}
+          w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
+        }).catch(function () { demande = false; });
+      } catch (x) { demande = false; }
     }
     function veilleFilm() {
       if (!film) {

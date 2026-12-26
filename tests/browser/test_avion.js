@@ -191,8 +191,8 @@ async function menu(browser) {
   });
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
-  /* un verrou de veille à nous : combien de fois l’écran est tenu allumé */
-  await p.addInitScript(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => { let tenu = true; window.__allume++; return Promise.resolve({ addEventListener() {}, release() { if (tenu) { tenu = false; window.__allume--; } return Promise.resolve(); } }); } } }); });
+  /* un verrou de veille à nous, qui répond avec un peu de retard, comme un vrai : combien de fois l’écran est tenu allumé */
+  await p.addInitScript(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => new Promise(f => setTimeout(() => { let tenu = true; window.__allume++; f({ addEventListener() {}, release() { if (tenu) { tenu = false; window.__allume--; } return Promise.resolve(); } }); }, 60)) } }); });
   p.setDefaultTimeout(60000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
@@ -313,7 +313,7 @@ async function menu(browser) {
   await p.waitForSelector('.av-pause', { state: 'detached' });
   await p.waitForFunction(t => GG.sim.test.etat().temps > t, t1);
   check('« Reprendre » relance le vol', !(await etat()).pause);
-  veille.push(await p.evaluate(() => window.__allume)); check('l’écran reste allumé en vol ; une pause oubliée laisse le téléphone s’éteindre', veille.join() === '1,0,1', veille);
+  await attends(200); veille.push(await p.evaluate(() => window.__allume)); check('l’écran reste allumé en vol ; une pause oubliée laisse le téléphone s’éteindre', veille.join() === '1,0,1', veille);
   await p.evaluate(() => history.back());
   await p.waitForSelector('.av-pause');
   check('le bouton retour met en pause, sans quitter', (await etat()).pause && await p.locator('#sim-plein').count() === 1);
@@ -634,6 +634,7 @@ async function menu(browser) {
     await p.locator('.av-pause [data-a="quitter"]').click();
     await ferme();
     const rendue = await p.evaluate(() => window.__rendue); check('en partant, l’image est réduite à un point avant d’être rendue (sinon l’iPhone la garde en mémoire)', rendue === 1, rendue);
+    await attends(200); check('… et le téléphone peut s’éteindre : plus aucun verrou de veille', await p.evaluate(() => window.__allume === 0), await p.evaluate(() => window.__allume));
     await p.waitForSelector('[data-a="onglet"][data-v="libre"]');
     if (!await p.locator('[data-a="libre"]').count()) await p.click('[data-a="onglet"][data-v="libre"]');
   }
