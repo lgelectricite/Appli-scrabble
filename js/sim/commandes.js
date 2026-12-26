@@ -110,7 +110,7 @@
     return s * (droite * a + (1 - droite) * a * a * a);
   }
   /* La part droite du doigt, pour le tangage « réaliste » : la loi de vol est déjà douce au centre (loiRealiste, avion-vol.js), un peu moins pour ces deux avions si vifs. */
-  var DROIT = { cigale: 0.65, mistral: 0.6 };
+  var DROIT = { cigale: 0.65, mistral: 0.42 };
 
   /* Orientation du téléphone → inclinaison de l'image, en degrés.
      angle : celui de l'écran, plus 90 si l'image est tournée en CSS.
@@ -408,7 +408,7 @@
       for (i = 0; i < gs.length; i++) if (gs[i] && gs[i].connected && gs[i].axes.length >= 2) { g = gs[i]; break; }
       if (!g) return;
       axes.la = true;
-      axes.x = courbe(g.axes[0] || 0, 0.12); axes.y = courbe(g.axes[1] || 0, 0.12);
+      axes.x = courbe(g.axes[0] || 0, 0.12); axes.y = courbe(g.axes[1] || 0, 0.12, type === 'avion' && R.realiste ? DROIT[R.avion] || 0.8 : 0);          /* comme au doigt : la loi de vol est déjà douce au centre */
       var b = g.buttons;
       function v(n) { return b[n] ? b[n].value : 0; }
       axes.l = borne(courbe(g.axes[2] || 0, 0.15) + (v(5) - v(4)), -1, 1);

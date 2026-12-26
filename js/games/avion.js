@@ -114,7 +114,7 @@
       etapes: [
         { type: 'anneaux', txt: 'Descendez d’anneau en anneau', radio: 'Cannes tour, piste 35 en service, vent du nord léger. Vous êtes numéro un.',
           liste: A([[-16000, 300, 17800, 280, 55], [-17300, 262, 17450, 291, 50], [-18826, 170, 16624, 332, 45], [-18995, 110, 15689, 350, 42], [-19137, 66, 14902, 350, 38]]) },
-        { type: 'atterrir', pistes: ['cannes-17'], sens: '35', txt: 'Posez-vous sur la piste 35', radio: 'Autorisée à l’atterrissage. Réduisez les gaz au-dessus du seuil, et laissez-la se poser toute seule.' },
+        { type: 'atterrir', pistes: ['cannes-17'], sens: '35', txt: 'Posez-vous sur la piste 35', radio: 'Autorisée à l’atterrissage. Réduisez les gaz au-dessus du seuil, et accompagnez-la jusqu’à la piste.' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Joli\u00a0! Maintenant, freinez en gardant l’axe.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Toucher en douceur (moins de 2 m/s)', test: { type: 'touche', valeur: 2 } },
         { txt: 'Se poser à moins de 8 m de l’axe', test: { type: 'axe', valeur: 8 } }] },
@@ -527,10 +527,10 @@
     regles:
       '<h4>Voler en une minute</h4><p>Le téléphone est votre <strong>manche</strong>\u00a0: penchez-le comme un volant pour virer, ramenez-le vers vous pour monter, ' +
       'repoussez-le pour descendre. Pouce droit\u00a0: la <strong>manette des gaz</strong>. Un doigt qui glisse sur l’image fait regarder autour de soi. ' +
-      'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat. En réaliste, il a du poids\u00a0: penchez, laissez venir le nez, puis revenez au neutre. Il reste où vous l’avez mis.</p>' +
+      'En pilotage assisté, revenez au neutre\u00a0: l’avion se remet à plat. En réaliste, il a du poids\u00a0: donnez l’ordre, laissez venir le nez, puis revenez au neutre. L’avion de ligne le garde où vous l’avez mis, le petit avion le rend peu à peu.</p>' +
       '<p>Vous préférez l’écran\u00a0? Réglages, «\u00a0Au doigt\u00a0»\u00a0: un manche naît sous votre pouce gauche, tirez vers le bas pour monter.</p>' +
       '<h4>Décoller</h4><p>Gaz à fond, gardez la piste au centre, et levez doucement le nez quand on vous l’annonce.</p>' +
-      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Avant de toucher, relevez doucement le nez, vers vingt mètres en avion de ligne, vers cinq pour les petits\u00a0: c’est l’arrondi. ' +
+      '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. En pilotage assisté, gaz au ralenti, l’avion se pose tout seul. En réaliste, relevez doucement le nez avant de toucher, vers vingt mètres en avion de ligne, vers cinq pour les petits\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
       '<h4>Le pilote automatique</h4><p>La touche grise aux trois curseurs, près de la manette des gaz, ouvre le tableau. Onglet «\u00a0Pilote\u00a0», touchez <strong>PILOTE</strong>\u00a0: il tient l’avion. ' +
       'Un geste franc sur le manche, et les commandes sont de nouveau à vous.</p>' +

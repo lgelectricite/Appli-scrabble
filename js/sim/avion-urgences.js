@@ -5,6 +5,7 @@
  *        pannes     [{ quand, id, options, reste, reagir }]        pannes programmées, voir § 4
  *        repliques  [{ quand, txt, voix }]                         une phrase à la radio, une fois, quand la condition est remplie
  *        etape.voix 'tour' (défaut) | 'copilote' | 'cabine' | …    qui parle (VOIX donne le nom à afficher)
+ *        etape.reel 'texte'                                        ce que dit l’étape à la place de etape.txt en pilotage « réaliste »
  *        conseils   { defaut, dur, court, dehors, axe, aile, eau, … }   à lire par conseilEchec
  *        pilote     { autoland:false }                             options de GG.sim.pilote.creer
  *   .CHAPITRES                      les trois chapitres neufs, à ajouter à ceux du jeu
@@ -14,7 +15,7 @@
  *   .suivre(P, options) → U         le scénariste d’une partie : pannes, répliques, étapes neuves, mesures (§ 4)
  *   .juge(P) → J                    J.pas() à chaque image, J.note(suivi) → note du dernier atterrissage, ou null (§ 5)
  *   U.deplacer(dx, dz), J.deplacer(dx, dz)   l’origine du monde a glissé (docs/EUROPE.md, § 1). U s’occupe de son juge ; J.piste reste au jeu.
- *   .note({ touche, arret, piste, a, s, temps }) → { total 0..100, lettre, mention, beurre, phrase, conseil, lignes:[{ id, txt, valeur, points, sur, aide }] }
+ *   .note({ touche, arret, piste, a, s, temps, assiste }) → { total 0..100, lettre, mention, beurre, phrase, conseil, lignes:[{ id, txt, valeur, points, sur, aide }] }
  *   .GRADES [[étoiles, nom, { txt, notes }]] ; .grade(etoiles, carnet) ; .carnet { vide, lire, ajoute, resume }   carrière (§ 7)
  *   .conseilEchec(mission, cause, P) → phrase
  *
@@ -209,7 +210,7 @@
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Posez-vous sur la 04 droite', radio: 'Zénith 70, la piste est inspectée, les pompiers vous suivront jusqu’au parking. Autorisé à l’atterrissage 04 droite.' },
         { type: 'arreter', txt: 'Freinez long, freinez doux', voix: 'copilote', radio: 'Deux cent cinquante tonnes, et pas un café renversé. Bravo.' }],
       objectifs: [FINI, but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2), but('S’arrêter avec 500\u00a0m de piste devant soi', 'reste', 500)],
-      conseils: { defaut: 'Un gros-porteur se pilote dix secondes à l’avance. Stabilisez tout à dix kilomètres, et ne bougez plus que du bout des doigts.', dur: 'L’inertie est énorme\u00a0: commencez l’arrondi plus haut, à vingt mètres, et très progressivement.', court: 'Une vitesse juste au seuil vaut mieux qu’un grand coup de frein\u00a0: chaque dizaine de kilomètres à l’heure en trop mange deux cents mètres.' } },
+      conseils: { defaut: 'Un gros-porteur se pilote dix secondes à l’avance. Stabilisez tout à dix kilomètres, et ne bougez plus que du bout des doigts.', dur: 'L’inertie est énorme. En réaliste, commencez l’arrondi à vingt mètres, très progressivement\u00a0; en assisté, gaz au ralenti, il se pose tout seul.', court: 'Une vitesse juste au seuil vaut mieux qu’un grand coup de frein\u00a0: chaque dizaine de kilomètres à l’heure en trop mange deux cents mètres.' } },
 
     /* ------------------------------------------------------------ Urgences */
 
@@ -305,11 +306,11 @@
       etapes: [
         { type: 'automate', piste: 'nice-04r', sens: '04R', attente: 12, txt: 'Engagez le pilote automatique, mode approche', radio: 'Zénith 70, autorisé approche de précision 04 droite. Visibilité 600\u00a0mètres. On vous entend, c’est déjà ça.' },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, auto: true, jusqua: { hauteur: 55 }, txt: 'Surveillez\u00a0: axe, pente, vitesse', voix: 'automate', radio: 'Axe capturé. Pente capturée. Je m’en occupe.' },
-        { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Il vous rend la main\u00a0: arrondissez\u00a0!', voix: 'copilote', radio: 'Débrayé\u00a0! Il a débrayé\u00a0! À vous les commandes, la piste est là, juste là\u00a0!' },
+        { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'À vous\u00a0: gardez l’axe, laissez-le se poser', reel: 'À vous\u00a0: gardez l’axe, arrondissez à vingt mètres', voix: 'copilote', radio: 'Débrayé\u00a0! Il a débrayé\u00a0! À vous les commandes, la piste est là, juste là\u00a0!' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Zénith 70, bienvenue à Nice. Ne bougez plus\u00a0: la voiture jaune vous cherche aussi.' }],
       repliques: [{ quand: { etape: 1, distance: 5000 }, voix: 'copilote', txt: 'Trois cents mètres. Rien. Blanc partout. J’adore ce métier.' }],
       objectifs: [FINI, but('Se poser à moins de 6\u00a0m de l’axe', 'axe', 6), but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2)],
-      conseils: { defaut: 'Quand il débraye, l’avion est déjà bien placé. Ne corrigez presque rien\u00a0: gardez l’axe, laissez descendre, arrondissez à vingt mètres.', dur: 'La surprise fait pousser ou figer. Respirez, regardez le bout de la piste, et levez à peine le nez.' } },
+      conseils: { defaut: 'Quand il débraye, l’avion est déjà bien placé. Ne corrigez presque rien\u00a0: gardez l’axe, laissez descendre. En réaliste, arrondissez à vingt mètres.', dur: 'La surprise fait pousser ou figer. Respirez, regardez le bout de la piste, et levez à peine le nez.' } },
 
     { id: 'mouettes', n: 29, nom: 'Un nuage de mouettes', chapitre: 'maitrise', avion: 'comete', lieu: 'Baie des Anges', duree: 3, niveau: 5,
       heure: 17.25, meteo: { nom: 'Fin d’après-midi', type: 'beau', nuages: 0.25, base: 2000, visibilite: 35000, vent: vent(60, 3, 0), pluie: 0, houle: 0.1 },
@@ -841,6 +842,8 @@
     if (pire === 'point') pire = nb(t.zone, 0) < 0.4 * vise ? 'court' : 'long';
     if (pire === 'vitesse') pire = t.vitesse / t.vs < 1.05 ? 'lent' : 'vite';
     if (pire === 'assiette') pire = nb(t.tangage, 0) < 1 ? 'nez' : 'queue';
+    if (pire === 'choc' && !nb(t.rebonds, 0)) pire = 'douceur';          /* une secousse sans rebond : c’est l’arrondi qui a manqué */
+    if (pire === 'douceur' && m.assiste) pire = 'seul';                  /* « assisté » : l’avion arrondit lui-même, relever le nez de loin l’empêcherait de se poser */
     /* la phrase dépend des mesures, pas du hasard : le même atterrissage reçoit toujours le même mot */
     k = brasse(Math.round(nb(t.vz, 0) * 100) * 7 + Math.round(nb(t.axe, 0) * 10) * 131 + Math.round(nb(t.zone, 0)) * 31 + Math.round(nb(m.temps, 0)));
     y = beurre && total >= 62 ? PHRASES.beurre : PHRASES[LETTRES[q][3]];
@@ -859,7 +862,8 @@
     faible: ['Tout le monde marche tout seul jusqu’à la porte\u00a0: c’est l’essentiel.', 'Bon. On va dire que la piste était surprise, elle aussi.', 'J’ai vu bien pire. C’était moi, d’ailleurs, à vos débuts.', 'Vous l’avez ramené par terre, et ce n’était pas gagné. Respirez, et on y retourne.', 'Les amortisseurs demandent une pause. Vous, non\u00a0: encore un tour\u00a0?', 'Rien de cassé, tout à apprendre. J’adore ce moment-là.']
   };
   var CONSEILS = {
-    douceur: ['Vers vingt mètres en avion de ligne, vers cinq pour les petits, regardez le bout de la piste et relevez doucement le nez.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
+    douceur: ['En pilotage réaliste, relevez doucement le nez vers vingt mètres en avion de ligne, vers cinq pour les petits, les yeux sur le bout de la piste.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
+    seul: ['À la toute fin, gaz au ralenti, et laissez l’avion se poser tout seul.', 'Près du sol, de tout petits gestes\u00a0: en pilotage assisté, l’avion arrondit pour vous.'],
     axe: ['Alignez-vous loin de la piste\u00a0: à deux kilomètres, une correction se voit à peine\u00a0; à cent mètres, elle fait peur.', 'Regardez l’extrémité de la piste, pas son début\u00a0: l’avion va où l’on regarde.', 'De petites inclinaisons, courtes, et tout de suite ramenées à plat.'],
     court: ['Trop court\u00a0: gardez un filet de gaz jusqu’au seuil, et visez les gros traits blancs.', 'Un peu bas dans les derniers mètres. Si le point visé monte dans la vitre, remettez des gaz.'],
     long: ['La piste derrière vous ne sert plus à rien\u00a0: réduisez un peu plus tôt, et posez dans les premières bandes.', 'L’avion a flotté parce qu’il allait trop vite. La vitesse se règle avant le seuil, pas après.'],
@@ -919,7 +923,7 @@
     J.note = function (suivi) {
       if (!J.touche) return null;
       if (derniere && derniere.fait === !!J.arret) return derniere;
-      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps });
+      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps, assiste: P.assiste });
       derniere.fait = !!J.arret; return derniere;
     };
     return J;

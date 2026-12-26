@@ -254,6 +254,9 @@ async function menu(browser) {
   let n = await couleurs();
   check('l’image n’est pas vide (' + n + ' teintes)', n > 60, n);
   check('commandes en place : manche, gaz, pause', await p.locator('.sim-manche').count() === 1 && await p.locator('.sim-gaz').count() === 1 && await p.locator('.sim-cmd [data-id="pause"]').count() === 1);
+  /* le pilote automatique ne corrige qu’une fois par pas : une image d’un dixième, prise d’un bloc, lui faisait casser le train du Zénith */
+  const pasDe = await p.evaluate(() => { const j = GG.sim.test.jeu(), v = j.P.pas; return [1 / 60, 1 / 30, 0.1].map(dt => { const l = []; j.P.pas = (d, k) => { l.push(d); return v.call(j.P, d, k); }; j.pas(dt, j.cmd.lire(dt)); j.P.pas = v; return l; }); });
+  check('une image lente se coupe en petits pas, une image normale reste entière', pasDe.map(l => l.length).join() === '1,2,5' && pasDe.every((l, i) => l.every(d => d < 0.0203) && Math.abs(l.reduce((a, b) => a + b, 0) - [1 / 60, 1 / 30, 0.1][i]) < 1e-9), pasDe.map(l => l.length + ' × ' + l[0].toFixed(4)).join(' ; '));
 
   const gaz = await milieu('.sim-gaz'), manche = await milieu('.sim-manche'), main = await milieu('.sim-gaz-main');
   await doigts('touchStart', [main]);
@@ -395,7 +398,7 @@ async function menu(browser) {
     await avance(0.5);
     if ((await p.evaluate(() => { const s = GG.sim.test.etat(); return s.type === 'procedure' && s.systemes.suivante ? s.systemes.suivante.cle : null; })) === q) { await doigts('touchStart', [{ x: z.x + z.width / 2, y: z.y + z.height / 2 }]); await attends(90); await doigts('touchEnd', []); await attends(200); await avance(0.5); }
   }
-  s = await etat();
+  s = await avance(1);          /* l’étape se referme une demi-seconde de vol après le dernier geste (avion-urgences.js) : une machine lente la lisait trop tôt */
   check('robinet, poignée, extincteur : trois gestes au doigt, la procédure est finie', s.etape >= 3 && !s.systemes.moteurs[1].marche && gestes.length >= 1 && gestes.length <= 6, { etape: s.etape, type: s.type, gestes, moteurs: s.systemes.moteurs });
   await p.evaluate(() => GG.sim.test.console(null));
   await auto();

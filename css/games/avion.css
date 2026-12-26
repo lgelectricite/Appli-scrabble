@@ -336,6 +336,10 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-avions button { padding-left: 0; padding-right: 0; } .az-avions .az-av { margin-left: 4px; margin-right: 4px; } .az-avions b { letter-spacing: -.4px; }
   .az-choix.quatre button { padding-left: 1px; padding-right: 1px; letter-spacing: -.5px; }
 }
+@media (orientation: landscape) and (max-width: 700px) { .az-choix.quatre { grid-template-columns: repeat(3, 1fr); } }
+@media (orientation: landscape) and (max-width: 600px) {     /* le plus petit iPhone, couché : deux colonnes, et « Brouillard », « Maintenant » et « Comète » restent dans leur bouton */
+  .az-choix, .az-choix.quatre { grid-template-columns: 1fr 1fr; } .az-choix.pannes { grid-template-columns: 1fr; } .az-avions { grid-template-columns: repeat(3, 1fr); } .az-seg button { padding: 4px 1px; font-size: 14px; letter-spacing: -.5px; }
+}
 /* téléphone couché : la barre des onglets à gauche, la photo sur toute la largeur, deux colonnes */
 @media (orientation: landscape) and (max-height: 520px) {
   body[data-jeu="avion"] #screen-mini { max-width: 960px; padding-left: 8px; padding-right: 8px; } /* l’encoche est déjà comptée par body */

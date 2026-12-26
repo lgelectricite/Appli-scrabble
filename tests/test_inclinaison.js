@@ -415,10 +415,18 @@ function nezAuTelephone() {
     const X = [5, 10, 15].map(ordre), l = [false, true].map(lent => X.map(x => depart(id, x, lent))), ok = l.every(q => q.every((v, i) => v >= b[2 * i] && v <= b[2 * i + 1]));
     check(V.AVIONS[id].nom + ' : 5, 10 et 15° de téléphone, une correction puis une manœuvre', ok && ordre(26) > 0.98, 'le nez part à ' + l.map((q, i) => q.map(v => f(v)).join(' ; ') + (i ? ' en approche' : ' en croisière')).join(', ') + ' (°/s)');
   }
+  /* la course du téléphone, telle que la doc la dit : dix degrés demandent un tiers de la course (un sixième au Mistral), et « Terrain ! » sonne juste assez tôt pour ce geste-là.
+     Les fourchettes ci-dessus vont du simple au double : l'ancienne course et l'ancienne courbe y passaient sans un mot */
+  const dix = { cigale: 0.31, mistral: 0.16, pelican: 0.337, comete: 0.337, zenith: 0.369 }, faux = [], dits = [];
+  for (const id in dix) { const n = I.creer({ reglages: { avion: id, assistance: 'realiste' } }), T = tenue(40, 0, 0.5), s = neuve(); let t = pose(n, T, 90, 0, 0.6); t = pose(n, T, 90, t, 1.2, 0, 10); n.lire(t, s); if (!(Math.abs(s.tangage / dix[id] - 1) < 0.06)) faux.push(V.AVIONS[id].nom); dits.push(V.AVIONS[id].nom + ' ' + f(s.tangage, 3)); }
+  check('… et dix degrés demandent la même part de la course que le jour où l’alarme a été réglée', !faux.length, (faux.length ? 'changé : ' + faux.join(', ') + ' ; ' : '') + dits.join(', '));
   /* le doigt a sa propre courbe, douce au centre ; la loi de vol l'est aussi. Les deux ensemble, la mi-course ne faisait presque plus rien. Une seule courbe pour tous rendait le Mistral plus vif au doigt qu'avant la demande du joueur (6,4 °/s en approche) */
-  const moitie = { cigale: [2.9, 3.7], mistral: [4.2, 5.4], pelican: [1.3, 4.2], comete: [0.9, 2.6], zenith: [0.7, 2.1] }, dit = [], non = [];
+  const moitie = { cigale: [2.9, 3.7], mistral: [2.7, 3.8], pelican: [1.3, 4.2], comete: [0.9, 2.6], zenith: [0.7, 2.1] }, dit = [], non = [];
   for (const id in moitie) { const x = auDoigt('realiste', 0, 0.5, id).tangage, l = [false, true].map(lent => depart(id, x, lent)); if (!l.every(q => q > moitie[id][0] && q < moitie[id][1])) non.push(V.AVIONS[id].nom); dit.push(V.AVIONS[id].nom + ' ' + l.map(q => f(q)).join(' et ')); }
   check('au doigt, la mi-course est une vraie manœuvre', !non.length, (non.length ? 'hors de la fourchette : ' + non.join(', ') + ' ; ' : '') + dit.join(', ') + ' °/s');
+  /* la manette de jeu gardait l'ancienne courbe par-dessus la loi déjà douce : à la mi-course, elle était deux fois plus molle que le doigt */
+  const parts = Object.keys(moitie).map(id => [id, auDoigt('realiste', 0, 0.5, id, true).tangage / auDoigt('realiste', 0, 0.5, id).tangage]);
+  check('à la manette de jeu, la mi-course vaut celle du doigt', parts.every(q => Math.abs(q[1] - 1) < 0.15) && auDoigt('realiste', 0, 1, 'comete', true).tangage > 0.98, parts.map(q => V.AVIONS[q[0]].nom + ' ' + Math.round(q[1] * 100) + ' %').join(', '));
   const a = auDoigt('assiste', 0.5, 0.5), r = auDoigt('realiste', 0.5, 0.5), a2 = auDoigt('assiste', 0.5, 0.5, 'comete', true), r2 = auDoigt('realiste', 0.5, 0.5, 'comete', true);
   check('… le roulis et l’« assisté » gardent leur courbe', a.tangage === a.roulis && r.roulis === a.roulis && r.tangage > 1.3 * a.tangage && a2.tangage === a2.roulis && r2.roulis === a2.roulis, 'mi-course : ' + f(a.tangage, 2) + ', et ' + f(r.tangage, 2) + ' en tangage « réaliste »');
   const rend = (mode, y) => {
@@ -427,6 +435,13 @@ function nezAuTelephone() {
     return !p.etat.engage;
   };
   check('au doigt, reprendre la main au pilote automatique demande le même geste dans les deux modes', ['assiste', 'realiste'].every(m => !rend(m, 0.5) && rend(m, 0.8)), 'pas à la mi-course, oui aux quatre cinquièmes');
+  /* au téléphone, « réaliste » : quinze degrés sont une manœuvre ordinaire, d’un geste d’une demi-seconde ils ne coupent pas le pilote ; vingt-deux, oui */
+  const coupe = (id, n) => {
+    const pr = I.PROFILS[id].realiste, a = V.creer(id, { y: 2000, assistance: 'realiste', graine: 3 }), p = PA.creer(id, { pistes: [] }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: a.gaz }, m = { sol: () => ({ y: 0, nx: 0, ny: 1, nz: 0, type: 'terre' }), hauteur: () => 0 }; p.engager(true, a);
+    for (let t = 0; t < 3; t += 1 / 60) { const u = Math.max(0, Math.min(1, (t - 1) / 0.5)); c.tangage = I._reponse(n * u * u * (3 - 2 * u) / pr.tangage, 1.2 / pr.tangage, pr.kt); c.roulis = c.lacet = 0; p.joueur(c.tangage, 0, 0, null, 1 / 60); p.pas(a, m, 1 / 60, c); V.pas(a, c, m, 1 / 60); }
+    return !p.etat.engage;
+  }, tous = Object.keys(V.AVIONS), fin = tous.filter(id => coupe(id, 15.5) || !coupe(id, 22));
+  check('au téléphone, quinze degrés francs ne coupent pas le pilote automatique, vingt-deux si (« réaliste »)', !fin.length, fin.join(', ') || undefined);
 }
 /* une page de papier, juste assez pour poser un doigt sur le manche de js/sim/commandes.js, ou y brancher une manette. x, y : part de la course ; rend l'ordre reçu par l'avion */
 function auDoigt(mode, x, y, avion, manette) {

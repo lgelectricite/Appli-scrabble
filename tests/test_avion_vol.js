@@ -437,6 +437,24 @@ console.log('--- La main en tangage : des g en l’air, une rotation au sol, et 
     check(nom + ' : du poids au départ, et le nez s’arrête où on le laisse', !mou.length, mou.join(', ') || undefined);
   });
 
+  /*
+   * La main d’aujourd’hui, à un dixième près. Les fourchettes ci-dessus sont celles des vrais avions, du simple au double : un réglage de la fiche (reel.main) changé d’un tiers y passe
+   * sans un mot, et le joueur, lui, le sent. En croisière, manche à la moitié, à fond, à la moitié vers l’avant ; puis en approche, à la moitié : nez (°/s), accélération (°/s²).
+   * Si l’on change la main exprès, on relève ces nombres (et l’on refait l’alarme « Terrain ! », réglée pour elle : tests/test_avion_missions.js).
+   *   vitesse et altitude de croisière ; vitesse, volets et altitude d’approche
+   */
+  [
+    ['cigale', 110, 600, 65, 1, 300, [[6.16, 24.6], [22.7, 41.7], [4.45, 17.7], [6.24, 21.2]]],
+    ['mistral', 170, 600, 95, 0, 600, [[10.2, 58.4], [43.9, 116], [7.94, 45.4], [10.9, 50.2]]],
+    ['pelican', 170, 600, 90, 1, 300, [[2.78, 7.08], [10.9, 15.2], [1.98, 5.06], [2.96, 5.91]]],
+    ['comete', 280, 3000, 140, 0.75, 400, [[1.98, 4.49], [7.41, 8.7], [1.45, 3.29], [2.24, 5.01]]],
+    ['zenith', 300, 3000, 150, 0.75, 400, [[1.45, 2.68], [5.7, 5.28], [1.1, 2.03], [1.61, 3]]]
+  ].forEach(k => {
+    const r = [0.5, 1, -0.5].map(x => echelon(k[0], k[1], 0, k[2], x)).concat(echelon(k[0], k[3], k[4], k[5], 0.5)), non = [];
+    r.forEach((e, i) => [['nez', e.nez], ['accélération', e.acc]].forEach((m, j) => { const v = (m[1] / k[6][i][j] - 1) * 100; if (!(Math.abs(v) < 10)) non.push(m[0] + (i < 3 ? ' en croisière à ' + [0.5, 1, -0.5][i] : ' en approche') + ' ' + (v > 0 ? '+' : '−') + f(Math.abs(v), 0) + ' %'); }));
+    check(V.AVIONS[k[0]].nom + ' : la main est celle que l’on a réglée, à un dixième près', !non.length, non.join(', ') || undefined);
+  });
+
   /* gaz à fond, manche tenu dès la vitesse de rotation. Volets ; nez ; accélération ; à demi-manche : quitte le sol après (s), à quelle assiette ; délai au quart */
   const tourne = (id, volets, x, dt, mode) => {
     const a = V.creer(id, { auSol: true, volets: volets, assistance: mode || 'realiste', graine: 3 }), r = { nez: 0, acc: 0, bouge: 99, quitte: 99, a: a }, c = { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, volets: volets, train: true, figures: false }; let q0 = 0, tr = null, th = 0;
@@ -459,6 +477,8 @@ console.log('--- La main en tangage : des g en l’air, une rotation au sol, et 
     if (petit.queue || r[0].queue || r[1].queue) non.push('queue par terre');
     check(V.AVIONS[id].nom + ' : la rotation d’un vrai décollage, dès un petit manche, sans départ d’un coup ni queue qui touche', !non.length,
       non.concat(r.map(e => f(e.nez) + '°/s ' + f(e.acc) + '°/s²')).join(', ') + ' ; à demi-manche, quitte le sol en ' + f(r[1].quitte) + ' s à ' + f(r[1].assiette) + '°');
+    const v = (r[1].nez / { cigale: 6.5, mistral: 9.3, pelican: 4.5, comete: 3.3, zenith: 2.6 }[id] - 1) * 100;          /* reel.main.sol ; sans effet sur le Mistral, dont le nez est déjà haut */
+    check(V.AVIONS[id].nom + ' : la rotation est celle que l’on a réglée, à un dixième près', Math.abs(v) < 10, f(r[1].nez, 2) + '°/s à demi-manche, ' + (v < 0 ? '−' : '+') + f(Math.abs(v), 0) + ' %');
   });
 
   /* « Assisté » : la main demande une pente. Les deux petits avions sautaient ; ils doivent encore répondre. Nez au plus (°/s), accélération au plus (°/s²), nez au moins à demi-manche */
@@ -516,6 +536,24 @@ console.log('--- La main en tangage : des g en l’air, une rotation au sol, et 
     const n = V.creer(id, { y: V.preparer(id).hRepos + 2.2, vitesse: P.vitesses.vref * 0.92, pente: -1, volets: 1, train: true, gaz: 0, assistance: 'realiste' }); let pose = false, q = 0;
     voler(n, piste, 9, (d, c) => { pose = pose || d.auSol; c.gaz = 0; c.volets = 1; c.tangage = pose ? 0 : borne((7 - d.tangage) * 0.12 - d.w.x * DEG * 0.05 + 0.15, -0.4, 1); if (pose && !d.roues[0].contact) q = Math.max(q, -d.w.x * DEG); });
     check(nom + 'posé, main au neutre, le nez descend sans tomber sur son train', !n.casse && n.roues[0].contact && q > 1 && q < 3.5, f(q) + '°/s au plus');
+    /* gaz réduits, la main qui a arrondi reste tirée : elle retient le nez qui descend, elle ne le relève pas */
+    const garde = [0.15, 0.3].map(x => {
+      const m = V.creer(id, { y: V.preparer(id).hRepos + 2.2, vitesse: P.vitesses.vref * 0.95, pente: -1, volets: 1, train: true, gaz: 0, assistance: 'realiste', graine: 3 }); let th = null, monte = 0;
+      voler(m, piste, 14, (d, c) => { if (th === null && d.auSol) th = d.tangage; c.gaz = 0; c.tangage = th === null ? borne((6.5 - d.tangage) * 0.12 - d.w.x * DEG * 0.05 + 0.15, -0.4, 1) : x; c.roulis = borne(-d.roulis * 0.04 + d.w.z * 0.2, -1, 1); if (th !== null) monte = Math.max(monte, d.tangage - th); return !d.casse; });
+      return { monte: monte, bas: !m.casse && m.roues[0].contact };
+    });
+    check(nom + 'posé, gaz réduits, la main de l’arrondi retient le nez, elle ne le relève pas', garde.every(e => e.bas && e.monte < 0.8), garde.map(e => '+ ' + f(e.monte) + '°').join(', '));
+    /* l’incidence est gardée : gaz réduits et main tirée, il ralentit, s’enfonce et vole encore ; au bout de la course seulement, il décroche */
+    const tire = (x, volets) => {
+      const e = V.creer(id, { y: 3000, vitesse: 1.4 * (volets ? P.vitesses.vs0 : P.vitesses.vs1), volets: volets, train: !!volets, assistance: 'realiste', graine: 3 }); let k = 0;
+      voler(e, {}, 40, (d, c, t) => { c.gaz = 0; c.tangage = Math.min(x, t * 0.5); c.roulis = borne(-d.roulis * 0.03 + d.w.z * 0.6, -1, 1); k = Math.max(k, d.decrochage); }); return k;
+    }, vole = Math.max.apply(null, [0.35, 0.5, 0.75].map(x => Math.max(tire(x, 0), tire(x, 1)))), fond = Math.min(tire(1, 0), tire(1, 1));
+    check(nom + 'gaz réduits, main tirée aux trois quarts, il ne décroche pas ; à fond, oui', vole < 0.12 && fond > 0.42, 'décrochage ' + f(vole, 2) + ' et ' + f(fond, 2));
+    /* main au neutre : trop cabré, le nez revient ; trop vite en descente, il se relève avant que la structure ne lâche */
+    const h = V.creer(id, { y: 3000, vitesse: vraie(300, 3000), assistance: 'realiste', graine: 3 }); let haut = 0;
+    voler(h, air, 22, (d, c, t) => { c.gaz = 1; if (!haut && d.tangage > 26) haut = t; c.tangage = haut ? 0 : 0.6; return !haut || t < haut + 12; });
+    const v = V.creer(id, { y: 3000, vitesse: vraie(P.vitesses.vne / KT * 0.97, 3000), pente: -4, assistance: 'realiste', graine: 3 }); voler(v, air, 25, (d, c) => { c.gaz = 0.8; });
+    check(nom + 'main au neutre, trop cabré ou trop vite, le nez revient de lui-même', haut > 0 && h.tangage < 21 && !v.casse && v.tangage > -1, 'de 26° à ' + f(h.tangage) + '° ; en descente trop rapide, ' + f(v.tangage) + '°' + (v.casse ? ', ' + v.casse : ''));
   });
 
   /* remise de gaz : la vitesse monte vite, le nez veut monter. Pousser un peu doit toujours tenir au moins aussi bien que lâcher */

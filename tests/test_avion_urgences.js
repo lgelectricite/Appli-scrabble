@@ -58,7 +58,7 @@ function defauts(m) {
   dit(m.etapes.length >= 1, 'aucune étape');
   m.etapes.forEach((e, i) => {
     const q = 'étape ' + (i + 1) + ' (' + e.type + ')';
-    dit(ETAPES.indexOf(e.type) >= 0 || NEUVES.indexOf(e.type) >= 0, q + ' inconnue'); dit(e.txt && e.txt.length <= 60, q + ' : texte de ' + (e.txt || '').length);
+    dit(ETAPES.indexOf(e.type) >= 0 || NEUVES.indexOf(e.type) >= 0, q + ' inconnue'); dit(e.txt && e.txt.length <= 60, q + ' : texte de ' + (e.txt || '').length); dit(!e.reel || e.reel.length <= 60 && e.reel !== e.txt, q + ' : texte « réaliste »');
     dit(!e.voix || UR.VOIX[e.voix] || e.voix === 'lampe', q + ' : voix ' + e.voix); dit(!e.radio || e.radio.length <= 170, q + ' : radio de ' + (e.radio || '').length);
     if (e.type === 'atterrir' || e.type === 'automate') {
       const ss = [].concat(e.sens || []), pp = e.pistes || [e.piste];
@@ -223,6 +223,11 @@ check('« Beurre » se mérite : 0,3 m/s oui ; 0,9 m/s, un rebond, ou avant la p
 check('l’instructeur varie ses phrases', phrases.size >= 25, phrases.size);
 const dur = UR.note(base('zenith', { 'touche.vz': 3.8, 'touche.axe': 25, 'touche.zone': 1900, 'touche.vitesse': 125, 'touche.g': 2.6, 'touche.rebonds': 2, 'arret.reste': 20 }));
 check('un vilain atterrissage reste une note, avec un conseil et sans reproche', dur.total < 45 && dur.conseil && dur.lettre === 'E', dur.total + ', « ' + dur.phrase + ' »');
+/* une secousse sans rebond recevait « Après un rebond… » dix-sept fois sur vingt-trois ; et en « assisté », où l’avion arrondit lui-même, relever le nez de loin l’empêche de se poser */
+const mots = (x, assiste) => { const l = new Set(); AVIONS.forEach(id => { for (let v = 0.3; v < 4.5; v += 0.07) l.add(UR.note(Object.assign(base(id, Object.assign({ 'touche.vz': v }, x)), { assiste: !!assiste })).conseil); }); return [...l].filter(Boolean); };
+const secs = [mots({ 'touche.g': 2.6 }), mots({ 'touche.g': 2.6 }, true)], bonds = [mots({ 'touche.rebonds': 2 }), mots({ 'touche.rebonds': 2 }, true)];
+check('un conseil sur le rebond seulement s’il y a eu un rebond', secs.every(l => l.length && !l.some(t => /rebond/.test(t))) && bonds.every(l => l.some(t => /rebond/.test(t))), secs[0].concat(bonds[0]));
+check('en « assisté », jamais « relevez le nez » ni « arrondissez plus tôt » : l’avion se pose tout seul', !secs[1].concat(bonds[1]).some(t => /arrondi un peu|elevez doucement|remplit la vitre/.test(t)) && secs[1].some(t => /tout seul/.test(t)) && secs[0].some(t => /arrondi un peu|elevez doucement/.test(t)), secs[1]);
 check('petite piste : la même précision vaut autant, à l’échelle de la piste', Math.abs(UR.note(base('cigale', { piste: { longueur: 640, largeur: 18, vise: 60 }, 'touche.zone': 70, 'touche.axe': 0.5, 'arret.reste': 200, 'arret.decel': 1.8 })).total - UR.note(base('cigale')).total) <= 3);
 check('données absentes ou absurdes : jamais d’erreur', [undefined, null, {}, { touche: {} }, { touche: { vz: NaN }, a: null }, { touche: { vz: 1 }, piste: null, arret: null }, { a: { id: 'zenith' }, touche: { vz: 0.5 } }].every(q => { try { const n = UR.note(q); return n.total >= 0 && n.total <= 100 && Array.isArray(n.lignes); } catch (e) { return false; } }));
 

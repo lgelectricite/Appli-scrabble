@@ -1125,8 +1125,9 @@
 
     /* ---------- alarmes, conseils, copilote (six fois par seconde) ---------- */
     function terrainDevant() {
-      /* secondes d’avance : en « réaliste », un avion lourd en met deux à cabrer. Prévenu six secondes plus tôt comme les autres, il finissait dans la montagne */
-      var a = P.a, t, y, s = pisteA.s, loin = P.assiste ? 6 : F.crans ? 12 : id === 'pelican' ? 9 : 6;
+      /* secondes d’avance : en « réaliste », un avion lourd en met deux à cabrer, et la main de la Cigale s’est adoucie elle aussi. Prévenus six secondes plus tôt, ils finissaient dans la
+         montagne. Le Mistral y reste : il vole exprès entre les pylônes et au fond des vallées, et neuf secondes y sonneraient pour rien */
+      var a = P.a, t, y, s = pisteA.s, loin = P.assiste ? 6 : F.crans ? 12 : id === 'mistral' ? 6 : 9;
       if (a.auSol || a.flotte || a.hauteur < 1.5) return false;
       if (P.piste && pisteA.finale && c.train && !(EU && pisteA.d > pisteA.s.portee)) return false;
       for (t = 1.5; t <= loin; t += 1.5) {
@@ -2224,7 +2225,7 @@
       voir('et', E.etape, !!e || mission.libre);
       if (e) {
         var n = P.etapes.length; txt('pas', E.pas, 'Étape ' + (P.i + 1) + ' sur ' + n);
-        txt('txt', E.txt, dire(e.d.txt));
+        txt('txt', E.txt, dire(!P.assiste && e.d.reel || e.d.txt));
         t = e.type === 'anneaux' || e.type === 'pylones' ? (e.type === 'anneaux' ? 'Anneau ' : 'Pylône ') + min(e.i + 1, e.d.liste.length) + ' sur ' + e.d.liste.length : e.type === 'feux' ? e.n + ' éteint' + (e.n > 1 ? 's' : '') + ' sur ' + P.feux.length : e.type === 'radeaux' ? (e.n || 0) + ' secouru' + (e.n > 1 ? 's' : '') + ' sur ' + P.radeaux.length : e.type === 'ecoper' ? milliers(a.eau) + ESP + 'L' : e.type === 'altitude' ? altitude(max(0, a.hauteur)) + ' / ' + altitude(e.d.min) + (avia ? ESP + 'ft' : ESP + 'm') : '';
         txt('l3', E.l3, t);
         var j = P.progres.toFixed(2); if (cache.j !== j) { cache.j = j; E.jauge.style.transform = 'scaleX(' + j + ')'; }
@@ -2505,7 +2506,10 @@
     if (P.etape && P.etape.type === 'ecoper' && /mer|eau|retourn/i.test(t)) return 'Tout le monde est sain et sauf. Effleurez l’eau presque à plat, et gardez des gaz\u00a0: il faut plus de 120\u00a0km/h pour remplir les soutes.';
     if (/à côté de la piste|autre piste/.test(t)) return 'L’avion est entier, c’est l’essentiel. Alignez-vous plus tôt, et regardez le bout de la piste.';
     if (/l’Europe|région/.test(t)) return 'L’avion va très bien, mais la carte s’arrête là. ' + (P.peutRevenir() ? 'Faites demi-tour\u00a0: le vol continue.' : 'Gardez la côte en vue, et repartez.');
-    if (/a cédé/.test(t)) return 'Tout le monde est sain et sauf. Vers ' + (P.F.crans ? 'vingt' : 'cinq') + ' mètres du sol, gaz au ralenti, et relevez doucement le nez.';
+    if (/a cédé/.test(t)) return 'Tout le monde est sain et sauf. ' + (P.assiste ? 'Au-dessus de la piste, gaz au ralenti\u00a0: l’avion se pose tout seul.' : 'Vers ' + (P.F.crans ? 'vingt' : 'cinq') + ' mètres du sol, gaz au ralenti, et relevez doucement le nez.');
+    if (/^(Le feu|La fumée|L’équipage)/.test(t)) return 'Tout le monde est sain et sauf. Déroulez la liste d’urgence dès la première alarme, puis posez-vous au plus vite.';
+    if (/(touché|heurté) le sol/.test(t)) return 'Tout le monde est sain et sauf. Près du sol, gardez les ailes à plat, et le nez ni trop haut ni trop bas.';
+    if (/percuté le sol/.test(t)) return 'Tout le monde est sain et sauf. Près du sol, descendez moins vite\u00a0: un peu de gaz, et le nez tout près de l’horizon.';
     if (/mer|eau/i.test(t)) return 'Tout le monde est sain et sauf. Au ras de l’eau, regardez loin devant et gardez un peu de gaz.';
     if (/train|ventre/i.test(t) && P.etape && /^(ecoper|feux|amerrir)$/.test(P.etape.type)) return 'Tout le monde est sain et sauf. La coque ne se pose que sur l’eau\u00a0: au-dessus de la terre, gardez de la hauteur.';
     if (/train|ventre/i.test(t)) return 'Tout le monde est sain et sauf. Sortez le train avant la piste\u00a0: le bouton «\u00a0Train\u00a0», dès que vous la voyez devant vous.';
@@ -3563,10 +3567,12 @@
       ES.doppler = dt > 0 && K.nom === 'tour' ? borne(343 / (343 + (d - dAvant) / dt), 0.6, 1.7) : 1; dAvant = d;
       son.maj(ES);
     }
-    /* temps accéléré : le vol avance par petits pas d’un vingtième de seconde, l’image et le joueur gardent leur temps à eux. geste : le joueur a touché une commande */
+    /* temps accéléré : le vol avance par petits pas d’un vingtième de seconde, l’image et le joueur gardent leur temps à eux. geste : le joueur a touché une commande.
+       Une image lente se coupe aussi, en cinquantièmes : le pilote automatique ne corrige qu’une fois par pas, et avec des images d’un dixième il posait le Zénith deux fois plus dur,
+       jusqu’à casser son train. À soixante images par seconde, un seul pas */
     function pas(dt, k, geste) {
       var n = 1, d = dt, i;
-      if (VO.allure > 1) { d = min(dt * VO.allure, 0.8); n = Math.ceil(d / 0.05); d /= n; }
+      if (VO.allure > 1) { d = min(dt * VO.allure, 0.8); n = Math.ceil(d / 0.05); d /= n; } else if (dt > 0.0202) { n = Math.ceil(dt / 0.02 - 0.01); d /= n; }
       if (EU) { P.a.nord = m.nord(); k.reel = dt / n; }
       BO.avant(k);
       for (i = 1; i < n && P.phase === 'vol'; i++) { P.pas(d, k); k.actions.length = 0; if (FI) FI.noter(); }
