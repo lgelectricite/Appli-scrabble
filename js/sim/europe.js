@@ -791,7 +791,7 @@
             var t = f.filles[k], c;
             if (!im) { if (t && t.octetsPhoto) t.octetsPhoto = d.sorte === 'reliefs' ? null : t.octetsPhoto.slice(); return; }
             if (!ok) { if (im.close) im.close(); return; }
-            t.photo = im; t.octetsPhoto = null;
+            t.photo = im; t.octetsPhoto = t.octetsPhoto.slice();          // Safari perd parfois l’image en chemin : la page a de quoi la relire (complete)
             if (d.couleurs && (c = m.crayon())) { c.drawImage(im, 0, 0, 128, 128); couleurs(t, c.getImageData(0, 0, 128, 128).data); }
           });
           return r;
@@ -1158,10 +1158,12 @@
     if (toile === undefined) { try { toile = document.createElement('canvas'); toile.width = toile.height = 128; toile = toile.getContext('2d', { willReadFrequently: true }); toile.imageSmoothingQuality = 'medium'; } catch (e) { toile = null; } }
     return toile;
   }
-  /* les photos et les couleurs que l’ouvrier n’a pas su faire (vieux iPhone, ou pas d’ouvrier) */
+  /* les photos et les couleurs que l’ouvrier n’a pas su faire (vieux iPhone, ou pas d’ouvrier), et les photos qui ne sont pas arrivées jusqu’ici */
   function complete(d, r) {
     return Promise.all(r.filles.map(function (t) {
-      if (!t || t === 'mer' || d.sorte === 'reliefs' || t.photo && (!d.couleurs || t.teinte)) return null;
+      if (!t || t === 'mer' || d.sorte === 'reliefs') return null;
+      if (t.photo && !t.photo.width) t.photo = null;
+      if (t.photo && (!d.couleurs || t.teinte)) { t.octetsPhoto = null; return null; }
       return Promise.resolve(t.photo || (M.avif === false && t.typePhoto === 'image/avif' ? agrandie(t) : ch()._bitmap(new Blob([t.octetsPhoto], { type: t.typePhoto })))).then(function (im) {
         t.photo = im; t.octetsPhoto = null;
         return d.couleurs && crayonIci() ? parTranches([function () { toile.drawImage(im, 0, 0, 128, 128); tuiles().couleurs(t, toile.getImageData(0, 0, 128, 128).data); }]) : null;

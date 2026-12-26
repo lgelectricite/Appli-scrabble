@@ -1505,7 +1505,8 @@
    * rien montrer de plus. Seule une photo réduite en arrivant (celle d’attente, 512 points) y perd un peu de finesse, dans sa teinte, jamais dans sa clarté. L’image passe, d’un coup
    * (512 points de côté au plus) ou 256 lignes à la fois, par une texture de travail qui la réduit en lumière vraie (la moyenne des racines assombrirait les villes de loin) ; chaque
    * étage s’écrit ensuite à sa place.
-   * Rend { creer(côté, vive) → texture (clarté ; sa teinte est dans .teinte, et part avec elle), bande(texture, image, y), repos() à chaque image sans envoi, octets(), detruire() }.
+   * Rend { creer(côté, vive) → texture (clarté ; sa teinte est dans .teinte, et part avec elle), bande(texture, image, y), repos() à chaque image sans envoi, octets(), detruire(),
+   * essai() → vrai si la carte graphique sait faire : une petite image unie fait tout le trajet, et l’on relit ce qui en reste }.
    * vive : l’anisotropie d’une image qui n’est pas une photo du sol ; ses couleurs peuvent être franches (litDeux(true)).
    */
   var DEUX_V = '#version 300 es\nin vec2 p; void main() { gl_Position = vec4( p, 0.0, 1.0 ); }';
@@ -1557,8 +1558,23 @@
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
       gl.bindVertexArray(garde); etat.unbindTexture(); renderer.setRenderTarget(renderer.getRenderTarget());
     }
+    function essai() {
+      var juste = true, c, x, t;
+      function relit(q, n, a, b) {
+        var v = new Uint8Array(4);
+        etat.bindFramebuffer(gl.FRAMEBUFFER, cadre); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, renderer.properties.get(q).__webglTexture, n);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, v); if (Math.abs(v[0] - a) > 9 || Math.abs(v[1] - b) > 9) juste = false;
+      }
+      try {
+        c = document.createElement('canvas'); c.width = c.height = 16; x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = 'rgb(160,120,80)'; x.fillRect(0, 0, 16, 16);
+        t = creer(16); bande(t, c, 0); relit(t, 0, 111, 0); relit(t, 2, 111, 0); relit(t.teinte, 0, 207, 127); relit(t.teinte, 2, 207, 127);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+      } catch (e) { juste = false; }
+      renderer.setRenderTarget(renderer.getRenderTarget()); if (t) t.dispose();
+      return juste;
+    }
     return {
-      creer: creer, bande: bande, repos: function () { if (travail && ++calme > 30) ranger(); },
+      creer: creer, bande: bande, essai: essai, repos: function () { if (travail && ++calme > 30) ranger(); },
       octets: function () { return travail ? travail.image.width * travail.image.height * 5.34 : 0; },
       detruire: function () { ranger(); if (!prog) return; gl.deleteProgram(prog); gl.deleteVertexArray(vao); gl.deleteBuffer(tampon); gl.deleteFramebuffer(cadre); prog = null; }
     };
@@ -1567,16 +1583,18 @@
   var QUALITES = {
     /* portee : distance (m) du premier niveau de détail du relief ; hd : tuiles 2048² au plus ; pres : tuiles 1024² ;
        dhd, dpres : distances d'emploi ; ombre : côté de la carte d'ombre ; env : largeur de l'environnement ;
-       mo : mémoire de textures à ne pas dépasser, même pendant les fondus (Mo) : de quoi tenir tout ce que « hd » et « pres » permettent, et un fondu */
-    eco: { portee: 1500, hd: 0, pres: 4, dhd: 0, dpres: 6500, aniso: 4, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 65 },
-    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 92 },
-    haute: { portee: 3800, hd: 3, pres: 6, dhd: 4600, dpres: 13000, aniso: 16, ombre: 2048, grain: 512, env: 256, loin: 2048, mo: 137 }
+       mo : mémoire de textures à ne pas dépasser, même pendant les fondus (Mo) : de quoi tenir tout ce que « hd » et « pres » permettent, et un fondu ;
+       bloc : la même, quand les photos restent d'un bloc */
+    eco: { portee: 1500, hd: 0, pres: 4, dhd: 0, dpres: 6500, aniso: 4, ombre: 0, grain: 256, env: 64, loin: 1024, mo: 65, bloc: 110 },
+    normale: { portee: 2600, hd: 2, pres: 4, dhd: 3200, dpres: 9000, aniso: 8, ombre: 1024, grain: 512, env: 192, loin: 1536, mo: 92, bloc: 166 },
+    haute: { portee: 3800, hd: 3, pres: 6, dhd: 4600, dpres: 13000, aniso: 16, ombre: 2048, grain: 512, env: 256, loin: 2048, mo: 137, bloc: 245 }
   };
 
   function creer(o) {
     var THREE = root.THREE, donnees = o.donnees, renderer = o.renderer, scene = o.scene, M = donnees.monde, Z = M.zone;
     var nomQ = QUALITES[o.qualite] ? o.qualite : 'normale', Q = QUALITES[nomQ], progres = o.progres || function () {};
-    if (o.limites) { var QL = {}, kq; for (kq in Q) QL[kq] = Q[kq]; for (kq in o.limites) QL[kq] = o.limites[kq]; Q = QL; }      /* un jeu au ras du sol borne les photos lointaines : { hd, pres, dpres, mo } */
+    function avec(l) { var q = {}, k; for (k in Q) q[k] = Q[k]; for (k in l) q[k] = l[k]; Q = q; }
+    if (o.limites) avec(o.limites);      /* un jeu au ras du sol borne les photos lointaines : { hd, pres, dpres, mo } */
     var ph = physique(donnees, true), G = ph.grille, mort = false;
     /* l'Europe autour de la zone (docs/EUROPE.md, § 5.3) : E son sol, S son paysage, O l'origine des coordonnées locales. Sans elle, O reste (0, 0). */
     var E = o.europe && o.europe.base && GG.sim.europe && GG.sim.europe.creer ? GG.sim.europe.creer({ base: o.europe.base, physique: ph, origine: { x: (o.europe.origine || {}).x || 0, z: (o.europe.origine || {}).z || 0 } }) : null, S = null;
@@ -1600,6 +1618,8 @@
     var texVide = texDonnees(unGris, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType, true); texVide.colorSpace = THREE.SRGBColorSpace;
     /* deux : les photos en deux morceaux. La voiture, qui en borne le nombre (o.limites), les garde d’un bloc : son image ne change pas au point près */
     var deux = !o.limites && typeof createImageBitmap === 'function' && THREE.FramebufferTexture ? photosEnDeux(THREE, renderer, aniso) : null, photoVide = texVide;
+    if (deux && !deux.essai()) { deux.detruire(); deux = null; }                  // une carte graphique qui n’écrit pas là rendrait un sol tout bleu : les photos y restent d’un bloc
+    if (!deux && !o.limites) avec({ mo: Q.bloc });
     if (deux) { photoVide = texDonnees(new Uint8Array([64]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType, true); photoVide.teinte = texDonnees(new Uint8Array([139, 141]), 1, 1, THREE.RGFormat, THREE.UnsignedByteType, true); }
     function teinteDe(u) { return { get value() { return u.value.teinte; } }; }      // suit la photo de l’uniforme u, où qu’on la change
     var lutDemi = new Uint16Array(NL * NL * 4), texLut = texDonnees(lutDemi, NL, NL, THREE.RGBAFormat, THREE.HalfFloatType, true);

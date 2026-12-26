@@ -1393,7 +1393,7 @@
         /* à vitesse de virage, gaz réglés : plus un avion va vite, plus il s’éloigne en tournant */
         err = ecart(err + DT.vers); if (err * DT.k < 0 && abs(err) > 25) err += 360 * DT.k;
         c.roulis = DT.att > 0 ? 0 : borne(err / 35, -DT.incl, DT.incl); c.tangage = DT.monte; c.gaz = DT.monte > 0.5 ? 1 : borne(0.6 + 0.04 * (max(1.5 * VT.vs1, 0.62 * VT.vne) - a.vi), 0.1, 1);
-        c.presse = DT.monte > 0.9; c.figures = false;          /* un avion de voltige à qui l’on demande toute la montée ferait une boucle */
+        c.presse = DT.monte > 0.9; c.direct = true; c.figures = false;          /* le braquage est celui que volerTour a prévu, pas la main d’un joueur ; un avion de voltige à qui l’on demande toute la montée ferait une boucle */
       } else if (!P.assiste && de > BORD.perdu) { P.retour = mission.libre ? photoRetour() : null; perdre(EU ? 'Vous avez quitté l’Europe' : 'Vous avez quitté la région'); }
     }
 
@@ -1981,7 +1981,6 @@
     m['Manche à fond à droite, jusque sur le dos'] = 'Penchez à fond à droite, jusque sur le dos'; m['Manche à droite, et tenez trois secondes'] = 'Penchez à droite, et tenez trois secondes';
     m['Tirez à fond jusqu’à la verticale'] = 'Téléphone ' + v + ', à fond, jusqu’à la verticale'; m['Poussez le manche, pleins gaz'] = 'Téléphone ' + a + ', pleins gaz';
     m['Pleins gaz, le nez en haut'] = 'Pleins gaz, téléphone ' + v; m['Pleins gaz, le nez en haut' + ESP + '!'] = 'Pleins gaz, téléphone ' + v + ESP + '!';
-    m['Aérofreins sortis, et poussez'] = 'Aérofreins sortis, téléphone ' + a; m['Poussez, le nez vers le bas'] = 'Téléphone ' + a + D + 'le nez vers le bas';
     m['Un peu plus vite' + D + 'poussez, ou remettez des gaz'] = 'Un peu plus vite' + D + 'téléphone ' + a + ', ou des gaz'; m['Poussez un peu' + D + 'sur le dos, cela fait monter'] = 'Téléphone ' + a + D + 'sur le dos, cela fait monter';
     m['Relâchez, vous montez'] = 'Revenez au neutre, vous montez'; m['Tirez, tirez'] = 'Téléphone ' + v + ESP + '!'; m['Relief devant' + D + 'pleins gaz, et tirez'] = 'Relief devant' + D + 'pleins gaz, téléphone ' + v;
     m['Une boucle' + D + 'pleins gaz et tirez jusqu’au bout'] = 'Une boucle' + D + 'pleins gaz, téléphone ' + v + ' jusqu’au bout';
@@ -2237,7 +2236,7 @@
       co = dire(co);
       /* « amenez le viseur… » : cinq secondes suffisent, ensuite la lunette et le rond disent tout, et ils ont besoin de la place */
       if (!P.conseil || P.conseil.id !== 'vise') tVise = 0; else if ((tVise += 0.1) > 5 && cache.lu || cache.gene) co = '';
-      if (P.demiTour) co = P.vient ? 'L’Europe se charge\u00a0: le copilote fait demi-tour' : 'Le copilote fait demi-tour';
+      if (P.demiTour) co = 'Le copilote fait demi-tour';
       if (P.europe && K.nom === 'pilote' && P.conseil && P.conseil.id === 'pilote' && P.conseil.txt === 'Pilote automatique engagé' && P.piste && P.piste.finale && P.piste.d < 4000) co = '';          /* au poste, la piste d’abord : le pilote qui n’a rien à dire se tait, un geste suffit pour le reprendre */
       if (co !== dConseil) { tConseil += 0.1; if (tConseil > 0.25 || !dConseil) { dConseil = co; tConseil = 0; if (co) txt('co', E.conseilT, co); classe('con', E.conseil, 'on', !!co); } } else tConseil = 0;
       t = co && H.boutonConseil ? H.boutonConseil() : ''; txt('cob', E.conseilB, t); classe('cobv', E.conseil, 'avec', !!t);
@@ -2245,7 +2244,7 @@
       classe('cof', E.conseil, 'fort', P.conseil && (P.conseil.id === 'largue' || P.conseil.id === 'arrondi'));
       /* alarme */
       var al = vol && P.alarme && ALARMES[P.europe && P.alarme === 'zone' ? 'europe' : P.alarme];
-      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, dire(al[1])); }
+      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, P.vient && P.alarme === 'zone' ? 'L’Europe se charge' : dire(al[1])); }          /* réseau lent : la suite arrive, il suffit de l’attendre près du bord */
       classe('ala', E.alarme, 'on', !!al); classe('ala2', racine, 'alarmee', !!al);      /* ni aiguille ni pastille par-dessus la consigne */
       /* voyants */
       var dedans = K.nom === 'pilote';
@@ -3104,7 +3103,7 @@
   MOD.lancer = function (o) {
     THREE = root.THREE;
     var mission = o.mission, R = o.reglages || {}, vivant = true, e, m = null, v = null, P = null, K = null, H = null, OB = null, cmd = null, son = null, scene = null;
-    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0, muet: 0, perdu: false, mot: '', tMot: 0, fige: 0, voile: null, poste: null, garde: null, essais: o.essais || 0, guet: false, tGuet: 0 };
+    var etat = { ralenti: 1, tAccident: 0, tFin: 0, bilan: null, note: false, panneau: null, guide: -1, forcer: null, tGeste: 0, idGeste: '', vues: 0, doux: false, attente: 0, muet: 0, perdu: false, mot: '', tMot: 0, fige: 0, voile: null, poste: null, garde: null, essais: o.essais || 0, guet: false, tGuet: 0, vient: 0 };
     var BO = null, FI = null;                          /* le bord (tableau, ciel, secours) et le film */
     /* en Europe : la carte ouverte, l’origine que l’on vise, les commandes de personne (la carte ouverte, la croisière passée), et ce que le voyage laisse derrière lui */
     var EU = !!mission.europe, CA = null, ORI = { x: 0, z: 0 }, PERSONNE = { tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [], maintenus: {}, gazTenus: true };
@@ -3689,16 +3688,16 @@
       }).then(null, function (z) { console.error(z); if (o.surFin) o.surFin(vide); });
     }
     /* vol libre de la Côte d’Azur : à six kilomètres du bord, ou une minute et demie avant d’y être (3,6 Mo : 72 s à 0,4 Mbit/s), la base de l’Europe se charge, une fois pour
-       toutes sur ce téléphone. Dès qu’elle est là, le bord n’en est plus un. Sans réseau, rien ne change : l’alarme, puis le demi-tour. P.vient : elle se charge encore, et cela se dit */
+       toutes sur ce téléphone. Dès qu’elle est là, le bord n’en est plus un. Sans réseau, rien ne change : l’alarme, puis le demi-tour. P.vient : il en est arrivé un morceau depuis moins de huit secondes, et cela se dit */
     function guetter(dt) {
       var a = P.a, l = P.limites;
       function auBord(s) { var x = a.x + s * a.v.x, z = a.z + s * a.v.z; return min(x - l.x0, l.x1 - x, z - l.z0, l.z1 - z); }          /* ce qu’il restera avant le bord dans s secondes (m) */
-      P.vient = etat.guet && !P.suite;
+      P.vient = !P.suite && Date.now() - etat.vient < 8000;
       if (EU || !mission.libre || mission.demo || P.suite || etat.guet || (etat.tGuet -= dt) > 0 || !(GG.sim.europe && GG.sim.navigation)) return;
       etat.tGuet = 1;
       if (auBord(0) > 6000 && auBord(90) > 0) return;
       etat.guet = true;
-      GG.sim.europe.charge.base({}).then(function () { etat.guet = false; P.suite = true; }, function () { etat.guet = false; etat.tGuet = 20; });
+      GG.sim.europe.charge.base({ progres: function (p, t, q) { if (!q || q.octets) etat.vient = Date.now(); } }).then(function () { etat.guet = false; P.suite = true; }, function () { etat.guet = false; etat.tGuet = 20; });
     }
     function finMission() {
       var res = P.resultat();

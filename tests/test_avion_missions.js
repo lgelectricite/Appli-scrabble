@@ -381,6 +381,14 @@ if (!ids.length) {
     if (id === 'feu') check('… et le repère est au nord des trois foyers : on rentre par la plaine, pas par la montagne', P.feux.every(f => f.z > b.z + 700), 'repère z ' + Math.round(b.z) + ', foyers z ' + P.feux.map(f => Math.round(f.z)).join(', '));
   });
 
+  /* la 19 dit « droit sur la piste 22 gauche » : le cap du départ doit couper l’axe loin avant elle. Il le coupait au-dessus de la piste, et un débutant
+     s’y mettait trop tard. Le tirage du bloc suivant ne suffit pas à le voir : ce départ-là réussissait encore une fois sur trois */
+  {
+    const d = mission('medecin').depart, l = monde.pistes.find(p => p.id === 'nice-04r'), R = Math.PI / 180, ux = Math.sin((l.cap + 180) * R), uz = -Math.cos((l.cap + 180) * R);
+    const vx = Math.sin(d.cap * R), vz = -Math.cos(d.cap * R), x = d.x - l.b.x, z = d.z - l.b.z, k = -(ux * z - uz * x) / (ux * vz - uz * vx), avant = -(ux * (x + k * vx) + uz * (z + k * vz));
+    check(nomDe('medecin') + ' : droit devant, on coupe l’axe de la piste bien avant elle', k > 0 && avant > 5000, (avant / 1000).toFixed(1).replace('.', ',') + ' km avant le seuil');
+  }
+
   console.log('--- Le téléphone en main ---');
   {
     /* En assisté, à l’inclinaison, sans une seule reprise au dernier passage (le vrai joueur, lui, y a droit). Les tirages se suivent, aucun n’est choisi, et l’on s’arrête

@@ -51,6 +51,10 @@ async function ouvre(browser, o) {
     P.enVol = 1; P.c.train = false; P.c.volets = 0;
   }, d);
   J.memoire = () => p.evaluate(() => { const j = GG.sim.test.jeu(), S = window.__safari; S.clore(); S.vider(); for (let i = 0; i < 8; i++) { GG.sim.test.avancer(0.4, true); j.dessiner(1 / 30); S.clore(); } return S.lis(); });
+  J.alarme = () => p.evaluate(() => { const e = document.querySelector('.av-alarme'), z = e.getBoundingClientRect(); return [e.classList.contains('on') ? e.textContent : '', z.left >= 0 && z.right <= innerWidth]; });
+  /* bride le réseau (octets par seconde ; -1 : libre), et attend les premiers octets d’un fichier */
+  J.reseau = async debit => { J.fil = J.fil || await ctx.newCDPSession(p); await J.fil.send('Network.enable'); await J.fil.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: debit, uploadThroughput: debit }); };
+  J.arrive = motif => new Promise(ok => { const l = {}; J.fil.on('Network.requestWillBeSent', e => { if (motif.test(e.request.url)) l[e.requestId] = 1; }); J.fil.on('Network.dataReceived', e => { if (l[e.requestId]) ok(); }); });
   J.mots = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].map(e => { const z = e.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return [e.textContent, Math.round(Math.min(z.right - t.right, t.left - z.left)), z.top >= 0 && z.bottom <= innerHeight]; }), sel);
   /* l’étiquette du point visé et le bandeau de conseil, tous deux visibles, l’un sur l’autre ? */
   J.chevauche = () => p.evaluate(() => { const r = s => { const e = document.querySelector(s), c = e && getComputedStyle(e), z = e && e.getBoundingClientRect(); return !e || c.visibility === 'hidden' || e.style.opacity === '0' || +c.opacity < 0.1 || !z.width ? null : z; }, a = r('.av-cible span'), b = r('.av-conseil.on'); return !!a && !!b && a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1; });
@@ -119,10 +123,18 @@ async function ouvre(browser, o) {
   check('on quitte : tout est rangé, et le carnet compte un vol de plus, pas deux', !s.sim && s.toiles === J.toiles && s.vols === 4, [J.toiles, s]);          /* trois vols avant celui-ci */
   await J.ctx.close();
 
+  console.log('--- Le même bord, réseau très lent ---');
+  const dehors = () => p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P; for (let i = 0; i < 80 && P.a.x > P.limites.x0 - 400; i++) T.avancer(0.5, true); });
+  J = await ouvre(browser, { avion: 'comete', aide: 'realiste' }); p = J.p; await J.reseau(25000); m = J.arrive(/europe\/base\.bin/); await J.droit(); await J.pres(1500); await m; await attends(300); await dehors(); await J.avance(0.5, true); s = await J.lis(); m = await J.alarme(); await J.image('se-charge');
+  check('dehors, l’Europe encore en chemin : l’alarme dit qu’elle se charge, le vol continue', s.phase === 'vol' && !s.suite && !s.cartes && s.zone === 'dehors' && /quittez la régionL’Europe se charge$/i.test(m[0]) && m[1], [s, m]);
+  await J.reseau(-1); await p.waitForSelector('.av-choc'); await attends(1200); s = await J.lis(); m = await J.mots('.av-choc button');
+  check('… dès qu’elle est là, la question, sans attendre un autre bord', s.phase === 'vol' && s.suite && s.pause && s.cartes === 1 && !s.zone && s.dedans < 0 && m[0][0] === 'Continuer le vol', [s, m]);
+  await J.ctx.close();
+
   console.log('--- Le même bord, sans réseau ---');
   J = await ouvre(browser, { avion: 'comete', aide: 'realiste', sansEurope: true }); p = J.p; await J.droit(); await J.pres(1500); await attends(2500);
-  await p.evaluate(() => { const T = GG.sim.test, P = T.jeu().P; for (let i = 0; i < 80 && P.a.x > P.limites.x0 - 400; i++) T.avancer(0.5, true); }); s = await J.lis();
-  check('sans l’Europe à portée : l’alarme d’hier, et le vol n’est pas arrêté', s.phase === 'vol' && !s.suite && !s.pause && !s.cartes && s.zone === 'dehors', s);
+  await dehors(); await J.avance(0.5, true); s = await J.lis(); m = await J.alarme();
+  check('sans l’Europe à portée : l’alarme d’hier, et le vol n’est pas arrêté', s.phase === 'vol' && !s.suite && !s.pause && !s.cartes && s.zone === 'dehors' && /Faites demi-tour$/.test(m[0]), [s, m]);
   await J.pres(-11800); await p.evaluate(() => { GG.sim.test.commander(() => ({ tangage: 0, roulis: 0, lacet: 0, gaz: 0, freins: 0, actions: [] })); }); await J.avance(4); await p.evaluate(() => GG.sim.test.commander(null)); await p.waitForSelector('.av-choc'); await attends(1500); s = await J.lis(); m = await J.mots('.av-choc button'); await J.image('sans-reseau');
   check('douze kilomètres plus loin : une carte, une seule, qui propose de faire demi-tour', s.phase === 'fini' && s.cartes === 1 && m[0][0] === 'Faire demi-tour', [s, m]);
   await J.tape('.av-choc [data-a="revenir"]'); await p.waitForSelector('.av-choc', { state: 'detached' }); s = await J.lis(); check('… et le vol reprend chez nous', !s.europe && s.phase === 'vol' && s.dedans > 2500, s);

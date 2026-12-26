@@ -226,13 +226,13 @@
 
   /*
    * Un avion de ligne qui débouche des montagnes trop haut (trop : m au-dessus de ce que le pilote rattrape) n’a pas la place de tourner dans la vallée : passé
-   * cette hauteur, d’autant plus petite que le plan est raide et l’air rare, le pilote automatique renonce ; au-delà de 5,6°, il ne rattrape plus rien
-   * (95 voyages mesurés vers des bouts raides ou barrés au loin). Depuis qu’il penche ses cercles dans le vent, il se pose aussi, le plus souvent, à des bouts qu’elle
-   * annonce encore, Sion 07 ou Tivat 32 : elle se trompe du bon côté, le plan propose l’autre bout.
+   * cette hauteur, d’autant plus petite que le plan est raide et l’air rare, le pilote automatique renonce ; au-delà de 5,6°, il ne rattrape plus rien. Avec sept
+   * kilomètres d’axe dégagé (p), la vallée a la place de ses cercles, penchés dans le vent : il y descend de bien plus haut (Sion 07, Tivat 32), sauf aux terrains
+   * les plus hauts (Samedan). Mesuré sur 400 voyages ; dans toute l’Europe, elle sonne à quinze bouts de piste.
    */
-  function renoncera(T, S, trop) { return T.jet && trop > max(10, S.plan > 5.6 ? 0 : 1650 - 500 * (S.plan - 3) - 0.33 * S.y); }
+  function renoncera(T, S, trop, p) { return T.jet && trop > (S.plan > 5.6 ? 10 : max(10, 1650 - 500 * (S.plan - 3) - 0.33 * S.y, p < 6900 ? 0 : 2200 - S.y)); }
   /* renoncerait-il à ce bout-là, d’après ce que l’axe survole ? Vingt-cinq mètres de plus : le vol entier arrive un peu plus haut. À 6 m/s dans le dos, il remet les gaz. e : {S, p : la partie dégagée de l’axe} */
-  function refuse(T, B, e, vent) { return dos(vent, e.S.cap) >= 6 || e.p >= 3000 && renoncera(T, e.S, exces(T, B, e.S, e.p, 30000) + 25); }
+  function refuse(T, B, e, vent) { return dos(vent, e.S.cap) >= 6 || e.p >= 3000 && renoncera(T, e.S, exces(T, B, e.S, e.p, 30000) + 25, e.p); }
   /* s’y poserait-il tout seul ? Moins de trois kilomètres d’axe dégagé, il finit à la main */
   function seposera(T, B, e, vent) { return e.p >= 3000 && !refuse(T, B, e, vent); }
 
@@ -494,7 +494,7 @@
         relever(C1, de, l, 0);
         if (l[l.length - 1] !== q) { l.pop(); for (V = l.length - 1; V > 0; V--) l[V - 1].alt = max(l[V - 1].alt, round(l[V].alt - 0.02 * hyp(l[V].x - l[V - 1].x, l[V].z - l[V - 1].z))); }
         voler(T, dep, l, null, kg); trop = q.y - S.y - (d + S.vise) * S.tan - permis(T, S, d); if (d > b.p) trop = max(trop, exces(T, C.B, S, b.p, d));
-        c = longueur(de, l) + d + b.c + 100 * max(0, trop) + (renoncera(T, S, max(0, trop)) ? 80000 : 0) + 40 * max(0, l[0].alt - H) + virages(T, de, nb(de.route, null), l, de.sol) + prendre(T, S, [de].concat(l));
+        c = longueur(de, l) + d + b.c + 100 * max(0, trop) + (renoncera(T, S, max(0, trop), b.p) ? 80000 : 0) + 40 * max(0, l[0].alt - H) + virages(T, de, nb(de.route, null), l, de.sol) + prendre(T, S, [de].concat(l));
         for (V = 0, u = 0, q = de, p = dep.y; V < l.length; V++) { c += 1000 * max(0, l[V].alt - haut); u += max(0, p - l[V].alt - 150 - T.raide * hyp(l[V].x - q.x, l[V].z - q.z)); q = l[V]; p = q.alt; }
         c += 150 * u;                                               /* trop raide entre deux points : un détour vaut mieux */
         if (c < bc) { bc = c; best = { pts: l, b: b, dE: d, trop: max(0, trop) }; n = trop <= 0 && u <= 0 && LAID < 2 * r && longueur(de, l) + d < 1.1 * hyp(de.x - S.x, de.z - S.z) + 12000; }          /* n : ça passe, sans plonger, ni virer serré, ni grand détour ; inutile d’essayer de plus loin */
@@ -662,7 +662,7 @@
     /* --- ce qu’il faut savoir du relief, d’après le vol tel qu’il sera --- */
     p = voler(T, dep, pts, null, kg);
     if (best.manque > 40 && manque({ T: T, B: B, bouts: best.bouts, part: 1e-6 }, p, pts) > 250) alerte('Montagnes au départ\u00a0: montée en tournant');
-    bute = !!ar && b1.p >= 3000 && renoncera(T, b1.S, trop);
+    bute = !!ar && b1.p >= 3000 && renoncera(T, b1.S, trop, b1.p);
     if (b1 && !o.seul && (bute || dos(laBas(o), b1.S.cap) >= 6)) {
       u = mieux(o, T, B, A0, A1, b1); if (u.vol && !o.approche && A0 !== A1) return u.vol;          /* le joueur n’a pas choisi la piste : celle où le pilote automatique se pose */
       if (u.ou) ou = 'Pilote automatique\u00a0: choisissez ' + u.ou;

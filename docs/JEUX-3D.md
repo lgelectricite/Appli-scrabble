@@ -130,7 +130,8 @@ m.pistes, m.zone, m.decor (objet de decor.js), m.stats() → {appels, triangles,
 m.charge(nom, octets)      ce que les autres pièces occupent sur la carte graphique ('avion', 'decor', 'poste') : m.stats() compte tout, pas
                            seulement le monde ; à redonner quand cela change, 0 quand on libère
 m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (8 Mo l’une)
-m.enDeux                   absent dans la voiture ; { lire, image(img, anisotropie) → Promise<texture> } : une grande image rangée en deux morceaux, comme les
+m.enDeux                   absent dans la voiture, et là où la carte graphique ne sait pas écrire ces morceaux (le monde l’essaie à sa création :
+                           les photos restent alors d’un bloc, avec la mémoire qu’il leur faut, QUALITES[…].bloc) ; { lire, image(img, anisotropie) → Promise<texture> } : une grande image rangée en deux morceaux, comme les
                            photos du sol (la clarté en pleine taille, la teinte en demi-taille) : 2 octets par point au lieu de 5,3. Le poste y range la sienne
 m.detruire()
 ```

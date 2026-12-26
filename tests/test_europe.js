@@ -504,7 +504,7 @@ let avance = 0;
       });
     }).finally(() => { if (!/outils/.test(nom)) net.actifs--; });
   });
-  pose('createImageBitmap', (b) => { if (b.type === 'image/avif' && !tel.avif) return Promise.reject(new Error('type')); tel.ouvertes++; return Promise.resolve({ width: b.type === 'image/avif' && b.size > 200 && b.size < 400 ? 8 : 512, height: 512, close: () => { tel.fermees++; } }); });
+  pose('createImageBitmap', (b) => { if (b.size < 12 || b.type === 'image/avif' && !tel.avif) return Promise.reject(new Error('type')); tel.ouvertes++; return Promise.resolve({ width: b.type === 'image/avif' && b.size > 200 && b.size < 400 ? 8 : 512, height: 512, close: () => { tel.fermees++; } }); });
   /* une toile où toute image est un dégradé vert plus sombre à gauche */
   const crayon = () => ({ drawImage: () => {}, getImageData: () => { const d = new Uint8ClampedArray(65536); for (let k = 0; k < 16384; k++) { d[4 * k] = 40 + (k & 127) / 2; d[4 * k + 1] = 80 + (k & 127) / 2; d[4 * k + 2] = 40; d[4 * k + 3] = 255; } d.set([50, 60, 64, 255], 65532); return { data: d }; } });      // le dernier point : une forêt à l’ombre
   pose('OffscreenCanvas', function () { this.getContext = crayon; });
@@ -670,14 +670,17 @@ async function chargeur() {
 
   titre('Le chargeur : l’ouvrier');
   /* un ouvrier à part, qui n’a rien de la page : son propre monde, ses messages copiés */
-  const { resolveObjectURL } = require('buffer'); let crees = 0, tombe = false;
+  const { resolveObjectURL } = require('buffer'); let crees = 0, tombe = false, perd = null;
   globalThis.Worker = function (u) {
     crees++; const w = this, monde = vm.createContext({ TextDecoder, Blob, setTimeout, console }), copie = (m, cede) => structuredClone(m, { transfer: (cede || []).filter((x) => x && x.byteLength !== undefined) }); let fini = false;
-    monde.self = monde; monde.OffscreenCanvas = globalThis.OffscreenCanvas; monde.createImageBitmap = (b) => (b.type === 'image/avif' && !tel.avif ? Promise.reject(new Error('type')) : Promise.resolve({ width: 512, height: 512 })); monde.postMessage = (m, cede) => { const d = copie(m, cede); setImmediate(() => { if (!fini) w.onmessage({ data: d }); }); };
+    monde.self = monde; monde.OffscreenCanvas = globalThis.OffscreenCanvas; monde.createImageBitmap = (b) => (b.type === 'image/avif' && !tel.avif ? Promise.reject(new Error('type')) : Promise.resolve({ width: 512, height: 512 })); monde.postMessage = (m, cede) => { const d = copie(m, cede); if (perd && d.r) d.r.filles.forEach((t) => { if (t && t.photo) perd(t); }); setImmediate(() => { if (!fini) w.onmessage({ data: d }); }); };
     const pret = resolveObjectURL(u).text().then((src) => { vm.runInContext(src, monde); }); w.postMessage = (m, cede) => { const d = copie(m, cede); pret.then(() => { if (tombe) w.onerror({ preventDefault: () => {} }); else if (!fini) monde.onmessage({ data: d }); }); }; w.terminate = () => { fini = true; };
   };
   neuf(); await C.base(); r = []; for (const x of [L1, L2, L3, L5, cle(par(7)[0])]) r.push(pareil(await fam(x), x)); const mot = await fam(L3); q = await C.detail('LFPG'); verifie(crees === 1 && r.every((x) => x) && mot.some((t) => t && t.teinte && t.sombre) && q.voies[0].p.join() === '-300,-300,300,-300,300,-100' && q.batiments.length === 1, 'dans l’ouvrier, exactement les mêmes tuiles et les mêmes détails, sans rien emprunter à la page', r.join());
   tel.avif = false; r = await fam(cle(par(6)[1])); tel.avif = true; verifie(pareil(r, cle(par(6)[1])), 'une photo que l’ouvrier ne sait pas lire se lit sur la page'); { const casse = Object.assign({}, F1); casse[L5] = Buffer.concat([F1[L5].subarray(0, 700), Buffer.alloc(F1[L5].length - 700, 3)]); neuf(); sert(miniature(casse, D1)); await C.base(); verifie(await code(fam(L5)) === 'abime' && pareil(await fam(L3), L3), 'un fichier illisible ne l’arrête pas'); sert(E1); }
+  /* Safari sur une machine sans carte graphique : l’image déjà dépliée n’arrive pas, ou arrive vide. La tuile n’en est pas abîmée : son fichier reste, et la page relit la photo */
+  { const lit = async (f) => { neuf(); await C.base(); perd = f; const n = net.demandes.length, l = await Promise.all([L1, L2, L3, L5].map((x) => fam(x).then((y) => pareil(y, x)))); perd = null; return l.join() + ', ' + (net.demandes.length - n) + ' demandes, ' + C.refusee(...numeros(L5)); }, sain = await lit(null);
+    for (const [mot2, f] of [['absente', (t) => { t.photo = null; }], ['vide', (t) => { t.photo = { width: 0, height: 0 }; }]]) { r = await lit(f); verifie(/^true,true,true,true, /.test(r) && r === sain, 'l’image de l’ouvrier arrive ' + mot2 + ' : la page la relit, sans rien redemander', r + ' ; sain : ' + sain); } }
   neuf(); await C.base(); tombe = true; r = await Promise.all([L1, L2, L3].map((x) => fam(x).then((l) => pareil(l, x)))); verifie(r.join() === 'true,true,true' && pareil(await fam(L5), L5), 'l’ouvrier tombe : la page prend le relais'); delete globalThis.Worker;
 
   let sol = null; try { sol = require(path.join(RACINE, 'js/sim/europe-sol.js')) || GG.sim.europeSol; } catch (e) { sol = GG.sim.europeSol; }

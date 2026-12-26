@@ -2,6 +2,7 @@
  * Tests du monde en Europe (js/sim/monde.js), sans écran : vrai THREE, vraies données de la Côte d’Azur, base et échantillon de l’Europe, moteur de rendu factice et horloge fixe.
  * 1. sans Europe, tout est comme avant : la physique, ce que reçoit la carte graphique et les nuanceurs (empreintes gelées, pour un monde ouvert comme l’ouvre la voiture) ;
  *    l’avion range ses photos en deux morceaux : le reste du monde est le même, chaque photo arrive entière, le tout tient dans sa mémoire et dans les seize textures d’un iPhone ;
+ *    une carte graphique qui ne sait pas les ranger ainsi les garde d’un bloc ;
  * 2. le vent, le même partout en absolu, sans à-coup quand il change en route ;
  * 3. le relief qui suit l’avion : exactement le sol, coins sur un multiple absolu, relu là où il a changé ;
  * 4. l’origine glisse : rien ne bouge, ni ciel, ni vagues, ni nuages, ni lampe du soleil ;
@@ -47,11 +48,12 @@ function donnees(refus) {
   return d;
 }
 /* moteur de rendu : compte les textures vivantes, garde ce que chacune a reçu (recu), et vérifie que chaque morceau tient dans la sienne, à l’endroit, jamais dans celle qui est à l’écran (affiche).
-   Des photos en deux morceaux il garde, étage par étage, les lignes écrites (lignes) */
-function moteur() {
+   Des photos en deux morceaux il garde, étage par étage, les lignes écrites (lignes) ; bleue : il n’y écrit rien, comme une carte graphique qui ne saurait pas */
+function moteur(bleue) {
   const vives = new Set(), finies = new WeakSet(), recu = new WeakMap(), lignes = new WeakMap(); let cible = null, vue = null, niveau = 0, source = null;
   const gl = new Proxy({
     getParameter: () => null, uniform3i: (u, n) => { niveau = n; }, framebufferTexture2D: (a, b, c, t, n) => { cible = t && { t, n }; },
+    readPixels(x, y, l, h, f, g, v) { const e = !bleue && (lignes.get(cible.t) || [])[cible.n]; v.set(!e || !e.has(y) ? [0, 0, 0, 255] : cible.t.format === THREE.RedFormat ? [111, 0, 0, 255] : [207, 127, 0, 255]); },
     drawArrays() {
       const t = cible.t, c = Math.max(1, t.image.width >> cible.n), [x, y, l, h] = vue; if (finies.has(t)) r.fautes.push('étage écrit dans une photo rendue'); if (t === r.affiche()) r.fautes.push('étage écrit dans la photo affichée');
       if (x || l !== c || y < 0 || y + h > c) r.fautes.push('étage ' + cible.n + ' écrit de travers : ' + vue + ' dans ' + c); if (!source || !vives.has(source) || Math.max(1, source.image.height >> niveau) < h) r.fautes.push('étage ' + cible.n + ' sans sa source');
@@ -109,7 +111,7 @@ function sol(o) {
 const origine = (X, Z) => Math.abs(X) < 57344 && Math.abs(Z) < 49152 ? { x: 0, z: 0 } : { x: Math.round(X / 4096) * 4096, z: Math.round(Z / 4096) * 4096 };
 /* un monde ouvert : w.vole(X, Y, Z, n) place la caméra en absolu et fait n images ; l’origine suit la règle du jeu */
 async function ouvre(o) {
-  const don = o.donnees || donnees(), r = moteur(), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 844 / 390, 1, 420000), org = o.X === undefined ? { x: 0, z: 0 } : origine(o.X, o.Z);
+  const don = o.donnees || donnees(), r = moteur(o.bleue), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 844 / 390, 1, 420000), org = o.X === undefined ? { x: 0, z: 0 } : origine(o.X, o.Z);
   const q = { donnees: don, renderer: r, scene: sc, qualite: o.qualite || 'normale', depart: { x: (o.X || 0) - org.x, y: o.y || 1000, z: (o.Z || 0) - org.z }, heure: o.heure === undefined ? 11 : o.heure, sansDecor: true, limites: o.limites };
   if (o.europe) q.europe = o.europe; else if (o.X !== undefined) q.europe = { base: A.base(), origine: org };
   const m = await MO.creer(q), w = { m, r, sc, cam, don, O: m.origine || { x: 0, z: 0 } };
@@ -254,6 +256,9 @@ async function enDeux(w0, calculs, promene) {
   sol(); const e = await ouvre({ X: -20000, y: 1500, Z: 0 }); compte(e); const pays = e.m.uniformes.uLoin.value.image.width, lue = new Set(); e.sc.traverse((o) => { const mt = o.material; if (mt && mt.uniforms && mt.uniforms.uLoin && !mt.defines.LOIN) (depouillee(mt).replace(/^#define.*$/gm, '').match(/uLoin,.*|PAYS\(.*/g) || []).forEach((x) => lue.add(x)); }); e.m.detruire(); GG.sim.europeSol = null;
   check('le nuanceur du sol tient dans les seize textures d’un iPhone, sans l’Europe et avec', seul > 9 && seul <= 16 && max.length > 9 && max.length <= 16, seul + ' et ' + max.length + ' au plus, ' + mats + ' carreaux');
   check('en Europe, la photo du pays a la taille que lit le bord de la zone, pas le double', pays === 512 && lue.size > 0 && [...lue].every((x) => /^uLoin, [^;]*, 0\.0 \)/.test(x)), pays + ' points, ' + [...lue].map((x) => x.slice(0, 60)).join(' | '));
+  /* une carte graphique qui n’écrit rien là : le sol serait tout bleu */
+  const b = await promene({ bleue: true }), s = photos(b), c = calculs(b); b.m.detruire();
+  check('une carte graphique qui ne sait pas les ranger ainsi les garde d’un bloc, aussi fines et dans la même mémoire qu’avant, et le monde est celui d’avant', !b.m.enDeux && c === GELE.calculs && s.l.length === q.l.length && s.mo === q.mo && s.l.map((t) => t.image.width).sort().join() === q.l.map((t) => t.image.width).sort().join() && s.l.every((t) => t.format === THREE.RGBAFormat && !t.teinte) && b.r.vives.size === 0 && !b.r.fautes.length, s.l.length + ' photos, ' + s.mo.toFixed(1) + ' Mo, ' + b.r.vives.size + ' textures non rendues, ' + (b.r.fautes[0] || 'aucune faute'));
   /* m.enDeux, le même rangement prêté au poste de pilotage */
   if (!w.m.enDeux) return check('le rangement se prête, sauf dans la voiture : image entière, source rendue', false, 'm.enDeux manque');
   const im = image(1536), x = await w.m.enDeux.image(im, 4), pleine = (t) => { const l = t.image.width, k = w.r.lignes.get(t) || []; for (let n = 0; l >> n; n++) if (!k[n] || k[n].size !== l >> n) return false; return true; };

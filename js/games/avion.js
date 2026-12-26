@@ -2463,7 +2463,7 @@
     }
   }
   function messageDe(x) {
-    if (x && x.message && (x.code || /[éèàê ]\S+ .*[.!]$/.test(x.message))) return x.message;
+    if (x && x.message && (typeof x.code === 'string' || /[éèàê ]\S+ .*[.!]$/.test(x.message))) return x.message;
     return 'Le simulateur n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }
   function copieRes(cible, res) {
