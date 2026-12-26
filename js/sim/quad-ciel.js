@@ -410,11 +410,11 @@
 
   /*
    * Les arbres lointains du monde commun : à l’ombre et la nuit, ils ne recevaient presque rien du ciel (des points noirs sur un versant plus clair qu’eux) ; au soleil, d’un vert de jouet. À contre-jour, d’un
-   * bleu nuit : la lumière du ciel s’y adoucit comme sur le sol, et le soleil traverse un peu le feuillage du côté de l’ombre.
+   * bleu nuit : la lumière du ciel s’y adoucit comme sur le sol, et le soleil, là où il donne (vJour.x), traverse un peu le feuillage du côté de l’ombre.
    */
   var ARBRES_F = [
     'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; }', 'diffuseColor.rgb = dLin(c.rgb / c.a) * vT; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .58) * vec3(1.02, .94, .80); }',
-    '(dCiel * .42 + dTerre * .25 + dSolC * (.10', '((vec3(dot(dCiel, vec3(.3, .6, .1))) + dCiel) * vec3(.66, .63, .60) + dTerre * .60 + dSolC * (.25 - .15 * dot(vA, mat3(viewMatrix) * dSolDir)', '* (1. - .6 * dNuit); }', '* (1. + 1.5 * dNuit); }'
+    '(dCiel * .42 + dTerre * .25 + dSolC * (.10', '((vec3(dot(dCiel, vec3(.3, .6, .1))) + dCiel) * vec3(.66, .63, .60) + dTerre * .60 + dSolC * vJour.x * (.25 - .15 * dot(vA, mat3(viewMatrix) * dSolDir)', '* (1. - .6 * dNuit); }', '* (1. + 1.5 * dNuit); }'
   ];
   /*
    * Les versants au-delà d’un kilomètre et demi. Le sol commun, fait pour l’avion, y perd son grain : vu de la piste, un tapis vert. Ici les cimes gardent leur relief et leur côté au soleil jusque
@@ -995,6 +995,22 @@
       };
       a.customProgramCacheKey = function () { return cle.call(a) + nom; }; a.needsUpdate = true;
     }
+    /*
+     * Le nord de la zone détaillée finit à quelques kilomètres de l’Estéron ; au-delà, le monde commun n’a qu’une photo à trente mètres le point, et la montagne d’en face était un tapis vert. La photo de la lisière s’y replie donc,
+     * comme dans l’ourlet : pleine sur trois kilomètres, éteinte à cinq. Celle des deux tuiles les plus proches, déjà là : deux lecteurs de plus dans cette matière seule.
+     */
+    (function () {
+      var g = scene.getObjectByName('monde'), T = [], L = null, i, a, u, c = S ? S.x0 + S.cote / 2 : 0, f; if (!g) return;
+      for (i = 0; i < g.children.length; i++) { a = g.children[i].material; u = a && a.uniforms; if (!u || !a.defines) continue; if (a.defines.LOIN) L = a; else if (u.uTuile && u.uPhotoA && Math.abs(u.uTuile.value.y - U.mZone.value.y) < 1) T.push(u); }
+      T.sort(function (p, q) { return Math.abs(p.uTuile.value.x + 4096 - c) - Math.abs(q.uTuile.value.x + 4096 - c); }); if (!L || T.length < 2) return;
+      f = L.userData.lisiere = L.userData.lisiere || L.fragmentShader; for (i = 0; i < 2; i++) { L.uniforms['uBord' + i] = T[i].uPhotoA; L.uniforms['uBordR' + i] = T[i].uTuile; }
+      f = phrases(f, ['uniform sampler2D uLoinN;', ['uniform sampler2D uLoinN; uniform sampler2D uBord0; uniform sampler2D uBord1; uniform vec4 uBordR0; uniform vec4 uBordR1;',
+          'vec4 bordDe( const in sampler2D t, const in vec4 r, const in vec2 q ) { vec2 u = ( q - r.xy ) / 8192.0, m = min( u, 1.0 - u ); return vec4( texture2D( t, r.z + u * ( 1.0 - 2.0 * r.z ) ).rgb, step( 0.0, min( m.x, m.y ) ) ); }'].join('\n'),
+        '  alb = texture2D( uLoin, uvL ).rgb;', ['  alb = texture2D( uLoin, uvL ).rgb; float nord = mZone.y - xz.y;',
+          '  if ( nord > 0.0 && nord < 5000.0 ) { vec2 q = vec2( xz.x, mZone.y + nord ); vec4 b = bordDe( uBord0, uBordR0, q ), c = bordDe( uBord1, uBordR1, q ); if ( b.a < 0.5 ) b = c; alb = mix( alb, b.rgb, b.a * ( 1.0 - smoothstep( 3000.0, 5000.0, nord ) ) ); }'].join('\n'),
+        '  alb = taches( alb, dist, gl.g, g2, g3 );', '  if ( nord < 0.0 || nord > 4000.0 ) alb = taches( alb, dist, gl.g, g2, g3 );'], 'lisière nord');
+      if (f) { L.fragmentShader = f; L.needsUpdate = true; }
+    })();
     /* les versants : la matière du sol commun, une par tuile, toutes nées avec le monde et pas encore compilées */
     (function () {
       var g = scene.getObjectByName('monde'), q = m.quad || {}, d = S ? S.cote / 2 : 0, v = {}, f = {}, i, a, x;

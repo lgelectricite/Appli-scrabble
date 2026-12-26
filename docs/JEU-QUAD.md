@@ -387,11 +387,12 @@ Chaque autre machine proche a droit à 12 000 de plus. `D.stats().gene` (0 à 1)
 `monde.js` et `decor.js` ne changent pas d’une ligne. `quad-decor.js` prépare une copie superficielle de `donnees` : nœuds du relief à 32 m abaissés de 30 m
 à l’intérieur du carré, végétation refaite d’après nos propres bois, dans le carré et, reflétés, autour (l’ourlet, § 6.3), photos lointaines réduites (`donnees.image` enveloppé).
 Les maisons restent : une pour une, ce sont les murs de `S.murs`, annexes comprises (celles d’après `meta.nMaisons` s’ajoutent aux bâtiments du décor, `meta.caches` s’en
-retirent) : aucun mur invisible.
+retirent) : aucun mur invisible. Dans l’ourlet, celles qui barreraient une route ou tomberaient à l’eau s’en retirent aussi (`genants`).
 Il ajoute ses propres niveaux dans `GG.sim.monde.qualites` et `GG.sim.decor.QUALITES` (`quad-eco`, `quad-normale`, `quad-haute`), crée le monde avec `sansDecor`,
 remplace `m.hauteur`, `m.normale`, `m.sol` et `m.vent` par le terrain fin à l’intérieur du carré (les hauteurs de l’ourlet, autour), puis crée le décor avec les parties utiles
 seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte des bois en a, à leur vraie hauteur. Après `monde.maj` et `decor.maj`, ce que l’horizon cache
-(relief, maisons, arbres) s’éteint : une vallée ne paie pas le pays qui est derrière ses crêtes.
+(relief, maisons, arbres) s’éteint : une vallée ne paie pas le pays qui est derrière ses crêtes. Des arbres lointains, seuls se dessinent ceux que l’on peut voir d’où l’on est, un sur quatre
+(`elaguer`), et ils reculent les premiers quand l’image coûte trop. Ce que leur nuanceur efface, `portees` le calcule d’avance : qui change l’un change l’autre, l’essai de l’image compare.
 Au-delà de 14 à 19 km, le relief commun glisse sur une maille de 512 m et une tuile n’est plus qu’un carreau (`fondre`). Au-delà de 5 km du carré, ses photos sont en 256 et ses hauteurs en demi-réels (`pays`) ;
 sans mer ni lac à moins de 5 km, sa carte du rivage est au quart (`eauLoin`).
 De ses trente-cinq tuiles de 8 km, on ne garde que les six qui se voient du terrain (`ALENTOURS`, vérifié depuis cent points de chaque carte ; une carte absente de la table garde tout) : 26 Mo de moins.
@@ -431,20 +432,25 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Compté : 1 250 questions du moteur à la carte graphique sous le rideau, aucune ensuite, ni à la première image, ni à la première poussière, ni en roulant. Aucun programme ne reste à finir.
 - Contexte perdu : rien ne se rattrape sur place. Quand l’écran commun rend la main, `D.detruire()`, puis `quadDecor.creer(…)` un cran plus léger, nature et modèles recréés, `D.preparer`, sous le
   rideau, comme le fait `avion-jeu.js`.
-- `D.monde.quad {uniformes, couvert, matieres, glsl, ourlet, bas, autreI, grimpe}`, pour les nuanceurs maison (les quatre derniers : au-delà du carré, voir plus bas). `couvert.x` et `couvert.y` (230
+- `D.monde.quad {uniformes, couvert, matieres, glsl, ourlet, bas, autre, grimpe}`, pour les nuanceurs maison (les quatre derniers : au-delà du carré, voir plus bas). `couvert.x` et `couvert.y` (230
   et 330 m) : entre ces distances, les bois passent des modèles de la nature au relief du sol et aux arbres lointains du décor commun ; `quad-nature.js` les règle (ces deux nombres seulement) sur la
   portée de ses arbres. Tant que `D.nature` n’est pas posé, les arbres lointains commencent dès soixante mètres.
 - Sol : un seul appel, des carreaux de 16 × 16 mailles choisis par un arbre de carrés ; pas de 12,5 cm autour du véhicule, 32 m au bord du carré ; hauteurs de la fenêtre fine
   au centre, du relief à 1 m ensuite : cailloux et ornières ont leur vrai relief jusqu’à treize à dix-huit mètres du véhicule, puis seule la matière les rappelle. Décodée avec `fin` (§ 3.4), la carte
   donne au lointain ses natures au mètre (`carte.natureFine`) et ses hauteurs mesurées : rien ne change plus de matière quand on approche ; sans `fin`, natures à 2 m et relief lissé.
 - **Au-delà du carré** (l’ourlet), le terrain fin continue sur 512 m, plié sur le bord : chaque point y prend la photo, les bois, les matières, les roches et les plantes du point du carré qui lui
-  fait face. Les grandes formes restent vraies : hauteur = relief commun + a × (laser − relief commun, au reflet), a allant de 1 au bord à 0 au bout, et au ras de la mer ; ni marche au bord, ni
-  couture au bout, où sa couleur rejoint aussi celle de la photo commune (`teindre`). Mêmes carreaux, même matière, même appel de dessin. La lumière cuite dans la photo y est corrigée pour la pente
-  d’ici (`penteDehors`), et l’ombre des versants s’y cherche vers le soleil (`qVersant`) : elle rejoint au bord celle du dedans. Dessous, le relief commun descend aussi de 30 m, dans sa texture
-  seulement ; `D.monde.hauteur` dit ce que l’on voit. L’eau y est une couleur du sol, celle que la rivière et le lac ont au bord même (`eauDehors`), avec leurs rides, et le reflet des rives, puis des
-  montagnes (`uLoin`, huit directions). Une rivière ne grimpe pas : où son lit reflété monterait sur un versant, l’ourlet montre un autre coin du pays, boisé (`lits`, `uAutre`). La physique n’en sait
-  rien : on fait demi-tour à 40 m du bord. Une carte de plus n’a rien à régler. Prix, sur 8 350 images le long du bord, en normale : deux appels et 0,3 Mo de plus au pire, 3 % de triangles en plus en
-  moyenne, 288 000 au pire ; un dixième de seconde au chargement. Nuanceurs : `glsl.bord` contient `glsl.jour`, plus `qDehors(g)`, `qReflet(g)` et `qTerre(g)`.
+  fait face. Les grandes formes restent vraies : hauteur = relief commun + a × (laser − relief commun, au reflet), a allant de 1 au bord à 0 au bout, et au ras de la mer ; ni marche au bord, ni au
+  bout, où sa couleur rejoint celle de la photo commune (`teindre`), et sa lumière celle du lointain ; vu de très haut seulement, un cran de clarté y reste. Mêmes
+  carreaux, même matière, même appel de dessin. La lumière cuite dans la photo y est corrigée pour la pente d’ici (`penteDehors`), et l’ombre des versants s’y cherche vers le soleil (`qVersant`) :
+  elle rejoint au bord celle du dedans. Dessous, le relief commun descend aussi de 30 m, dans sa texture seulement ; `D.monde.hauteur` dit ce que l’on voit. L’eau y est une couleur du sol, celle que
+  la rivière et le lac ont au bord même (`eauDehors`), avec leurs rides, et le reflet des rives, puis des montagnes (`uLoin`, huit directions). En mer, le terrain fin suit le fond : la mer que l’on
+  voit est celle du monde commun. La physique n’en sait rien : on fait demi-tour à 40 m du bord. Une carte de plus n’a rien à régler.
+- Ce que l’ourlet ne reflète pas tel quel : une route qui sort ne monte pas en toboggan, une rivière ne grimpe pas. Autour des routes d’au moins 3,5 m, le pays se plie jusqu’à 90 m du bord, et plus
+  loin tant qu’il suffit de quatre mètres (`adoucir`) ; passé cela, une route à plus d’un mètre sur quatre, ou un lit reflété sur un versant (`lits`), laisse voir un autre coin du pays, boisé : un
+  décalage par secteur de 896 m, choisi au chargement (`choisirAutre`, `uAutre`, `D.monde.quad.autre`), suivi par la photo, les bois, les plantes et les arbres lointains.
+- Prix de l’ourlet, sur 8 350 images le long du bord, en normale : 77 appels et 290 000 triangles au pire ; 3 % de triangles de plus en moyenne que sans lui, un mégaoctet, un tiers de seconde au
+  chargement. Le nuanceur du sol lit ses seize images, pas une de plus ; ce qu’il coûte à la puce d’un vrai téléphone reste à mesurer. Nuanceurs : `glsl.bord` contient `glsl.jour`, plus
+  `qDehors(g)`, `qReflet(g)` et `qTerre(g)`.
 - Matières : textures photographiques CC0 en tableau, mélange par la hauteur, projection à deux axes sur les parois, teinte et grandes taches prises à la photo aérienne.
   Paroi ou sol : c’est la plus raide de la pente et de la facette de la maille qui choisit ; à la seule pente, la matière filait en stries au sommet et au pied des talus.
   Champs facultatifs de `matieres.json` : `photo` (confiance dans la teinte de la photo, 0..1), `semis` (pierres et touffes à mi-distance, 0..1), `dure` (bord net, vrai ou faux).
@@ -452,7 +458,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
 - **La photo fine** (§ 3.4) : `js/sim/quad-photo.js` → `GG.sim.quadPhoto.creer({THREE, renderer, paquet, x0, z0, qualite, relief}) → F`, créé par `quad-decor.js` si `<id>-photo-hd.bin` est là quand le terrain se bâtit,
   à charger avant lui ; `null` sans ETC2 : la photo de base reste. `F.texture` : un seul tableau, trois fenêtres en tore de huit carreaux sur huit (20, 40 et 80 cm par point), 8 Mo ; `F.uniformes` ; `F.glsl {sommet, sol}` ;
   `F.maj(x, z, vx, vz, ms, dt)` ; `F.pret(x, z)` (attendu par `D.preparer`) ; `F.stats()` (`D.stats().photo`) ; `F.detruire()`. Un ouvrier déplie les carreaux, leur donne les retouches de la photo de base et les serre en ETC2,
-  réductions comprises ; sans ouvrier, le même travail se fait ici, par tranches. Un carreau par image va à la carte graphique (43 Ko), deux s’il y a du retard. Les fondus se pèsent aux sommets : un point ne lit qu’une couche, deux à la frontière.
+  réductions comprises ; sans ouvrier, le même travail se fait ici, par tranches. Au-delà du bord, il donne à chaque case le carreau d’en face, retourné. Un carreau par image va à la carte graphique (43 Ko), deux s’il y a du retard. Les fondus se pèsent aux sommets : un point ne lit qu’une couche, deux à la frontière.
   Le même fichier tient le relief à 50 cm (`carte.relief.fin`) : un tore de 512 m de côté (2,7 Mo) dit de combien la pente s’écarte d’un relief adouci, et ce qui dépasse ou se creuse ; dalles, murets et ravines se lisent jusqu’à 200 m.
 - Ce que la photo fine fait au sol (`Q_PHOTO`) : hors des pistes, elle place pierre, terre et herbe au point près jusqu’à 90 m, et sa clarté creuse un peu les normales jusqu’à 60 m ; au ras du sol et sur les parois, elle s’efface ; de près, un talus garde sa matière, et les galets ne font que foncer.
   Les matières s’arrêtent à 150 m, et le bruit se lit dans la troisième couche du semis : le nuanceur du sol a ses seize lecteurs d’images, pas un de plus (l’iPhone n’en permet pas davantage, le navigateur d’essai si : `tests/outils/limites-iphone.js` le vérifie pour tous les nuanceurs).
@@ -478,7 +484,7 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Sous chaque pneu, une ombre courte qui s’efface dès que la roue se lève (`uCorpsP` : l’assiette de la machine) ; sur un pont, l’ombre fine des machines ; la nuit, une nappe de phares au sol devant chacune.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
-  normale, 86 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 243 000 à l’Estérel, 247 000 à l’Estéron, 225 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 66 et 39 à 42 Mo, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
+  normale, 84 appels et 296 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 248 000 à l’Estérel, 252 000 à l’Estéron, 229 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 60 à 66 et 39 à 42 Mo, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
   économie, 34 à 56 appels, 131 000 à 233 000 triangles, 32 et 27 Mo, 10 à 11 lectures ; haute, 79 appels et 296 000 triangles au plus (234 000 en moyenne) aux lieux les plus chargés des pistes de l’Estérel, 64 à 67 et 47 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
   Relevé sur la carte graphique, la machine du joueur comprise : en normale, 131 à 133 Mo avec la haute finesse, 140 à 142 sans elle ; en haute, 140 et 151 à l’Estérel.
   Six machines de trois sortes, groupées devant l’œil : 103 appels au plus, 334 000 triangles et 145 Mo en normale, 345 000 et 153 en haute.

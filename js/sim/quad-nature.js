@@ -1075,8 +1075,8 @@
       s.r.start = 0; s.r.count = s.n * s.taille; if (!s.attr.updateRanges.length) s.attr.updateRanges.push(s.r); s.attr.needsUpdate = true;
     }
 
-    /* l’altitude la plus basse du carré, à peu près : celles des plantes se comptent de là */
-    var BASE = (function () { var i, j, h, m = 1e9; for (j = 0; j <= 40; j++) for (i = 0; i <= 40; i++) { h = S.hauteur(X0 + i * COTE / 40, Z0 + j * COTE / 40); if (h < m) m = h; } return Math.floor(m) - 60; })();
+    /* l’altitude la plus basse, à peu près, du carré et de l’ourlet : celles des plantes se comptent de là */
+    var BASE = (function () { var i, j, m = 1e9; for (j = -8; j <= 48; j++) for (i = -8; i <= 48; i++) m = Math.min(m, monde.hauteur(X0 + i * COTE / 40, Z0 + j * COTE / 40)); return Math.floor(m) - 60; })();
     u.nBase.value = BASE;
     var groupe = new THREE.Group(); groupe.name = 'nature'; groupe.matrixAutoUpdate = false;
 
@@ -1133,19 +1133,19 @@
     /*
      * Au-delà du carré, un carreau (ci, cj) prend les plantes et les roches de celui qui lui fait face (fI, fJ), en miroir : la place x devient pX · x + qX. Elles reposent sur le sol que l’on y voit, et ce que le hasard décide se
      * tire à la place d’ici : une autre variante, un autre cap. Rien ne pousse dans la mer, ni dans les murs des maisons du pays. Où le lit d’une rivière grimperait (quad-decor.js, lits), le carreau se sème en deux fois : ce qui
-     * lui fait face là où on le voit, puis, ailleurs, ce que porte l’autre coin du pays, MQ.autreI carreaux plus loin (viser).
+     * lui fait face là où on le voit, puis, ailleurs, ce que porte l’autre coin du pays, quelques carreaux plus loin (viser ; autre : de combien, vers l’est et vers le sud).
      */
-    var AU = Math.floor((MQ.ourlet || 0) / CARREAU), pX = 1, pZ = 1, qX = 0, qZ = 0, fI = 0, fJ = 0, ailleurs = false, murs = new Float32Array(64 * 6), nMurs = 0, muX = 0, muZ = 0, semis = 1, vise = 0;
+    var AU = Math.floor((MQ.ourlet || 0) / CARREAU), pX = 1, pZ = 1, qX = 0, qZ = 0, fI = 0, fJ = 0, ailleurs = false, murs = new Float32Array(64 * 6), nMurs = 0, muX = 0, muZ = 0, semis = 1, vise = 0, autre = null;
     function numero(ci, cj) { return (cj + 16) * 128 + ci + 16; }
     function existe(ci, cj) { return ci >= -AU && cj >= -AU && ci < NC + AU && cj < NC + AU; }
     function enFace(c) { return c < 0 ? -1 - c : c < NC ? c : 2 * NC - 1 - c; }
     function mele(ci, cj) { for (var k = 0; k < 9; k++) if (MQ.grimpe(ci * CARREAU + 0.5 + 15.5 * (k % 3), cj * CARREAU + 0.5 + 15.5 * ((k / 3) | 0))) return true; return false; }
-    function viser(t) { if (t === vise) return; var d = t ? MQ.autreI : -MQ.autreI; vise = t; fI += d; qX -= pX * d * CARREAU; }
+    function viser(t) { if (t === vise) return; var s = t ? 1 : -1; vise = t; fI += s * autre[0]; fJ += s * autre[1]; qX -= pX * s * autre[0] * CARREAU; qZ -= pZ * s * autre[1] * CARREAU; }
     function regarder(ci, cj) {
       var B = monde.decor && monde.decor.atelier && monde.decor.atelier.bati, x = X0 + ci * CARREAU, z = Z0 + cj * CARREAU; fI = enFace(ci); fJ = enFace(cj); ailleurs = fI !== ci || fJ !== cj; nMurs = 0;
       pX = fI === ci ? 1 : -1; qX = ci < NC ? 0 : 2 * COTE; pZ = fJ === cj ? 1 : -1; qZ = cj < NC ? 0 : 2 * COTE; muX = x + 16; muZ = z + 16;
       if (ailleurs && B && B.parcourir) B.parcourir(x, z, x + CARREAU, z + CARREAU, mur);
-      vise = 0; semis = ailleurs && MQ.autreI && mele(ci, cj) ? 2 : 1;
+      vise = 0; autre = ailleurs && MQ.autre(ci, cj) || null; semis = autre && mele(ci, cj) ? 2 : 1;
     }
     function mur(x, z, a, b, cap) {
       var q = nMurs * 6; if (nMurs >= 64 || Math.abs(x - muX) > 19 + a + b || Math.abs(z - muZ) > 19 + a + b) return;
@@ -1183,10 +1183,10 @@
     function remplir(ci, cj, s, besoin) {
       var L, i, k, id, x, z, h, e, x0, z0, t, ma = 0, mb = 0, y, r, passe, m, R0, sol = 1e9, cime = 0, y0 = 1e9, y1 = -1e9;
       if (qui[s] >= 0) oublier(s);
-      regarder(ci, cj); z0 = fJ * CARREAU;
+      regarder(ci, cj);
       qui[s] = numero(ci, cj); etat[s] = besoin; cA[s] = cB[s] = cM[s] = 0; rang = 0; bas = 1e9; haut = -1e9; ray = 0;
       assise = -0.03; if (besoin === 1) {
-        for (passe = 0; passe < 2; passe++) for (t = 0; t < semis; t++) { viser(t); x0 = fI * CARREAU; if (!passe || semis > 1) m = S.troncs(x0 + 16 + X0, z0 + 16 + Z0, 22.7, liste); for (i = 0; i < m; i++) {
+        for (passe = 0; passe < 2; passe++) for (t = 0; t < semis; t++) { viser(t); x0 = fI * CARREAU; z0 = fJ * CARREAU; if (!passe || semis > 1) m = S.troncs(x0 + 16 + X0, z0 + 16 + Z0, 22.7, liste); for (i = 0; i < m; i++) {
           L = liste[i]; x = L.x - X0; z = L.z - Z0; e = L.essence; h = L.h; if (x < x0 || z < z0 || x >= x0 + CARREAU || z >= z0 + CARREAU || e < 1 || e > 7 || h < REJET) continue;
           x = pX * x + qX; z = pZ * z + qZ; if ((rangDe(x, z) > RM) !== (passe === 1)) continue;
           y = S.base(L.x, L.z) - 0.05; if (ailleurs) { y += raccord(x, z, L.x, L.z); if (!libre(x, z, y)) continue; } id = place(s); if (id < 0) break;
@@ -1261,7 +1261,7 @@
             if (n && maintenant() >= fin) return n;
             if (b === 2 && S.preparer) {
               if (!S.preparer(enFace(ci), enFace(cj), Math.max(0.1, fin - maintenant()))) return n + 1;
-              if (MQ.autreI && (ci !== enFace(ci) || cj !== enFace(cj)) && mele(ci, cj) && !S.preparer(enFace(ci) + MQ.autreI, enFace(cj), Math.max(0.1, fin - maintenant()))) return n + 1;
+              regarder(ci, cj); if (semis > 1 && !S.preparer(fI + autre[0], fJ + autre[1], Math.max(0.1, fin - maintenant()))) return n + 1;
             }
             remplir(ci, cj, s, b); n++;
           }
@@ -1772,6 +1772,10 @@
       var a = 0, k; for (k = 0; k < groupe.children.length; k++) if (groupe.children[k].visible && groupe.children[k].layers.mask) a++;
       return { appels: a, triangles: Math.round(F[7]), detail: { plantes: F[8], roches: F[9], herbe: F[10], obstacles: Math.round(F[11]) }, plantes: nVues, imposteurs: nPort, hauts: nHauts, omis: nOmis, caches: nCaches, roches: nRoches, herbe: hP ? hP.n + hL.n : 0, ombres: nOmbres, trianglesOmbres: Math.round(tOmbres), attente: nOff - curseur, pagesLibres: nLibres, perdues: perdues, echelle: Math.round(F[3] * 100) / 100, ms: Math.round(F[14] * 100) / 100, mo: Math.round(mo * 10) / 10, detailMo: poids, portrait: Math.round(placer.cote || 0) };
     }
+    /* pour les essais : f(x, y, z, hauteur) pour chaque plante semée, à l’altitude que lit la carte graphique */
+    function semees(f) {
+      var s, i, k, j; for (s = 0; s < NG; s++) for (i = 0; qui[s] >= 0 && i < cA[s] + cB[s]; i++) { k = i < cA[s] ? i : Math.ceil(cA[s] / PAGE) * PAGE + i - cA[s]; j = 4 * (cP[s * PC + Math.floor(k / PAGE)] * PAGE + k % PAGE); f(P[j] + X0, (PU[j + 2] & 65535) / 50 + BASE, P[j + 2] + Z0, P[j + 3]); }
+    }
     function detruire() {
       if (mort) return; mort = true; prep = null; scene.remove(groupe); if (meO) { meO.geometry.dispose(); meO = null; }
       jetables.forEach(function (x) { x.dispose(); }); jetables.length = 0; MQ.couvert.x = couvX; MQ.couvert.y = couvY; P = PU = mq = tr8 = nivA = nivB = nivT = vuI = null; plagesO.length = 0; ixTout = ixO = null; liste.length = 0;
@@ -1931,7 +1935,7 @@
       var tFin = maintenant() + 6000;
       return Promise.race([renderer.compileAsync(groupe, noire, scene), new Promise(function (ok) { (function voir() { if (gl.isContextLost() || maintenant() > tFin) ok(); else setTimeout(voir, 100); })(); })]).then(function () {}, function () {});
     }).then(function () {
-      verifie(); progres(1, ''); return { maj: maj, pousser: pousser, ombres: ombres, preparer: preparer, stats: stats, detruire: detruire, groupe: groupe,
+      verifie(); progres(1, ''); return { maj: maj, pousser: pousser, ombres: ombres, preparer: preparer, stats: stats, detruire: detruire, groupe: groupe, semees: semees,
         /* 0 : comme au départ ; 1, 2 : le téléphone peine, l’herbe d’abord */
         alleger: function (n) { HERV = n > 1 ? 0.55 : n > 0 ? 0.75 : 1; BUD = Q.budget * (n > 1 ? 0.6 : n > 0 ? 0.8 : 1); AISE = BUD * 0.82; } };
     }).catch(function (e) { detruire(); throw e; });

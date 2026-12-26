@@ -11,7 +11,7 @@
  * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
  * terrain sans carte graphique. « fine » : avec la haute finesse (photo à 20 cm, relief à 50 cm, grandes matières), comme sur un téléphone qui l’a prise. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
  * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
- * Le 25 décembre 2026, 50,8 km de l’Estérel en « haute » et haute finesse, le pays continuant au-delà du bord : 295 278 triangles et 76 appels au pire, 240 500 en moyenne.
+ * Le 26 décembre 2026, 50,8 km de l’Estérel en « haute » et haute finesse, maisons et pays au-delà du bord compris : 293 682 triangles et 77 appels au pire, 240 836 en moyenne.
  */
 const path = require('path');
 const { chromium } = require('playwright');
@@ -24,6 +24,8 @@ const LIEUX = {
   esteron: { heure: 17, vehicule: 'sanglier', l: [['au-dessus des gorges', -2162, -18116, 250], ['le gué', -2875, -19089, 20], ['au pied du village', -2463, -18673, 45]] }
 };
 let failures = 0;
+/* et au bord de la carte, là où le pays qui continue au-delà coûte le plus */
+for (const [c, x, z, cap] of [['barnabe', -15205, -9843, 140], ['esterel', -22722.8, 19396.6, 355], ['esteron', -4120.2, -17523.9, 23]]) LIEUX[c].l.push(['au bord de la carte', x, z, cap]);
 function check(n, c, e) {
   if (c) console.log('  OK  ' + n);
   else { failures++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e).slice(0, 600) : '')); }
@@ -137,9 +139,45 @@ async function terrain(b, carte) {
       const X = S.x0 + x, Z = S.z0 + z, h = d => m.hauteur(X + a * d, Z + b * d);
       marche = Math.max(marche, Math.abs(h(0.5) - S.base(X - a * 0.5, Z - b * 0.5))); bout = Math.max(bout, Math.abs(h(O - 0.5) - h(O)));
     }
-    return { marche: cm(marche), bout: cm(bout) };
+    /* chaque plante semée là-bas tient au sol que l’on y voit ; en mer, rien ne sort de l’eau (à l’Estéron, cette eau-là est un lac, à 94 m) */
+    const o = { marche: cm(marche), bout: cm(bout), plantes: 0, ecart: 0, mer: 0, terre: 0, montee: 0 }, dehors = (x, z) => Math.max(S.x0 - x, x - S.x0 - C, S.z0 - z, z - S.z0 - C);
+    P.n.semees((x, y, z) => { if (dehors(x, z) > 0) { o.plantes++; o.ecart = Math.max(o.ecart, cm(Math.abs(y - m.hauteur(x, z)))); } });
+    for (let x = S.x0 - O + 16; x < S.x0 + C + O; x += 32) for (let z = S.z0 - O + 16; z < S.z0 + C + O; z += 32) if (dehors(x, z) > 64 && m.distRivage(x, z) < -48) o[m.hauteur(x, z) < 0 ? 'mer' : 'terre']++;
+    /* une route qui sort ne grimpe pas comme un toboggan : son reflet, suivi depuis le bord, tant qu’on le montre ; la montée sur vingt-quatre mètres */
+    for (const q of S.pistes) if (q.largeur >= 3.5) for (const s of [1, -1]) {
+      const l = [], y = []; for (let i = 0; i < q.pts.length; i += 2) l.push([q.pts[i], q.pts[i + 1]]); if (s < 0) l.reverse();
+      const [a, b] = l[0], d = -dehors(a, b), kx = d === a - S.x0 ? 2 * S.x0 : d === S.x0 + C - a ? 2 * (S.x0 + C) : 0, kz = d === b - S.z0 ? 2 * S.z0 : 2 * (S.z0 + C); if (d > 12) continue;
+      for (let i = 1, r = 0; i < l.length; i++) {
+        const u = l[i][0] - l[i - 1][0], v = l[i][1] - l[i - 1][1], n = Math.hypot(u, v);
+        for (; r < n; r += 4) { let x = l[i - 1][0] + u * r / n, z = l[i - 1][1] + v * r / n; if (kx) x = kx - x; else z = kz - z; const e = dehors(x, z); y.push(e < 0 || e > O - 12 || m.quad.grimpe(x - S.x0, z - S.z0) ? null : [m.hauteur(x, z), e]); } r -= n;
+      }
+      for (let i = 6; i < y.length; i++) if (y[i] && y[i - 6] && y[i][1] > y[i - 6][1]) o.montee = Math.max(o.montee, cm((y[i][0] - y[i - 6][0]) / 24));
+    }
+    return o;
   });
   check('au bord de la carte, le pays continue sans marche (' + bord.marche + ' m au pire ; ' + bord.bout + ' m au bout)', bord.marche < 1.5 && bord.bout < 3, bord);
+  check('  ses plantes tiennent au sol (' + bord.plantes + ', à ' + bord.ecart + ' m près) ; ses routes montent de ' + Math.round(bord.montee * 100) + ' % au plus' + (carte === 'esterel' ? ' ; la mer reste la mer (' + bord.mer + ' endroits)' : ''), bord.plantes > 500 && bord.ecart < 1 && bord.montee <= 0.3 && (carte !== 'esterel' || bord.mer > 100 && bord.terre === 0), bord);
+  /*
+   * Les arbres lointains que quad-decor.js laisse de côté (elaguer) sont bien ceux que le nuanceur efface : tout autour, et sans les plantes proches qui les cachent, la même image avec eux ; une autre s’il en manquait la moitié.
+   * Un carré vide compte s’il a été rangé d’ici ; sinon c’est que l’horizon le cache, depuis un autre endroit, et ses arbres n’ont pas à paraître.
+   */
+  const loin = await p.evaluate(() => {
+    const P = GG.sim.test.jeu(), R = P.e.renderer, gl = R.getContext(), L = gl.drawingBufferWidth, H = gl.drawingBufferHeight, cam = P.K.cam, Y = new THREE.Vector3(0, 1, 0); let s = P.moi.m.groupe; while (s.parent) s = s.parent;
+    const pres = s.getObjectByName('nature'), ici = f => Math.abs(f.x + P.S.x0 - cam.position.x) + Math.abs(f.y - cam.position.y) + Math.abs(f.z + P.S.z0 - cam.position.z) < 25, somme = t => t.reduce((x, y) => x + y, 0);
+    const l = s.getObjectByName('decor').children.filter(q => q.name === 'arbres' && q.userData.rang && (q.visible || !q.geometry.instanceCount && ici(q.userData.rang)));
+    const n = l.map(q => q.geometry.instanceCount), tous = l.map(q => q.userData.rang.n), o = { dessines: somme(n), semes: somme(tous), ecart: 0, moitie: 0 };
+    const voir = t => {
+      l.forEach((q, i) => { const g = q.geometry; g.instanceCount = t[i]; q.visible = t[i] > 0; for (const x of [g.attributes.iA, g.attributes.iB]) { x.updateRanges[0].count = Math.max(4, t[i] * 4); x.needsUpdate = true; } });
+      R.render(s, cam); const px = new Uint8Array(L * H * 4); gl.readPixels(0, 0, L, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return new Uint32Array(px.buffer);
+    };
+    pres.visible = false;
+    for (let k = 0; k < 4; k++) {
+      cam.rotateOnWorldAxis(Y, Math.PI / 2); const a = voir(n), ecart = t => a.reduce((x, y, i) => x + (y !== t[i]), 0);
+      if (!o.moitie) o.moitie = ecart(voir(n.map(x => x >> 1))); o.ecart += ecart(voir(tous));
+    }
+    pres.visible = true; return o;
+  });
+  check('  ses arbres lointains : ' + loin.dessines + ' dessinés sur ' + loin.semes + ' semés, la même image (' + loin.ecart + ' points d’écart ; ' + loin.moitie + ' s’il en manquait la moitié)', loin.ecart === 0 && loin.moitie > 0 && loin.dessines < loin.semes, loin);
   if (PARTOUT) {
     const o = await partout(p, +PARTOUT[1] || 1, +PARTOUT[2] || 1);
     check((PARTOUT[2] ? 'les pistes, part ' + PARTOUT[1] + ' sur ' + PARTOUT[2] + ', ' : 'toutes les pistes, ') + Math.round(o.metres / 100) / 10 + ' km : ' + o.appels + ' appels et ' + o.triangles + ' triangles au pire, ' + o.moyenne + ' en moyenne, ' + o.trop + ' images de trop sur ' + o.images, o.images > 500 && o.trop === 0 && o.appels <= 180, o.hauts.slice(0, 8));
