@@ -548,7 +548,7 @@ Le sol donne l’essence, la place et la taille ; l’espèce se tire au sort se
 `CLARTES`, au même endroit : par plante, ce qui rend la maille lointaine et les portraits aussi clairs que le niveau moyen ; à mesurer de nouveau dès qu’une plante change de forme ou de teinte.
 Là où aucune carte d’ombres ne couvre une machine (en éco ; loin du joueur), son ombre sur l’herbe, les plantes et les roches se calcule par sommet, d’après `uCorps` et `uCorpsD` du décor
 (tableaux de six ; `w` : 0 rien, 1 vraie ombre, 2 ombre toute calculée) : ne pas en changer le sens d’un seul côté.
-Pied des buissons : une ombre de contact à toute distance, au soleil comme à l’ombre ; de près, en cinq couches (`ETAGES`) qui s’éteignent en montant sur les tiges. Bois des arbustes assombri (`BOIS_ARBUSTE`, `brunir`).
+Pied des buissons : une ombre de contact à toute distance, au soleil comme à l’ombre ; de près, en cinq couches (`ETAGES`) qui s’éteignent en montant sur les tiges ; dessinée après le sol et avant les plantes lointaines, qu’elle barrerait d’un trait noir sur les talus. La nuit, l’herbe et le feuillage prennent les phares même vus par la tranche. Bois des arbustes assombri (`BOIS_ARBUSTE`, `brunir`).
 Pierres : une ombre dès 18 cm à moins de 18 m, dès 35 cm au-delà ; pas de mousse sur les pistes.
 
 - `nature/roches.bin` : `meta.roches [{id, forme, nature, matiere, dessin, a, b, c (m), boite, niveaux:[{v, nv, i, ni}], empreinte}]` ; sections `pos` u16×3, `nor` u8×2 (octaèdre d’axe z), `uv` u16×2,

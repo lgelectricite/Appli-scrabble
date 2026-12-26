@@ -139,7 +139,7 @@ async function terrain(b, carte) {
       const X = S.x0 + x, Z = S.z0 + z, h = d => m.hauteur(X + a * d, Z + b * d);
       marche = Math.max(marche, Math.abs(h(0.5) - S.base(X - a * 0.5, Z - b * 0.5))); bout = Math.max(bout, Math.abs(h(O - 0.5) - h(O)));
     }
-    /* chaque plante semée là-bas tient au sol que l’on y voit ; en mer, rien ne sort de l’eau (à l’Estéron, cette eau-là est un lac, à 94 m) */
+    /* chaque plante semée là-bas tient au sol que l’on y voit (en éco, le jeu en sème moins, et moins loin) ; en mer, rien ne sort de l’eau (à l’Estéron, cette eau-là est un lac, à 94 m) */
     const o = { marche: cm(marche), bout: cm(bout), plantes: 0, ecart: 0, mer: 0, terre: 0, montee: 0 }, dehors = (x, z) => Math.max(S.x0 - x, x - S.x0 - C, S.z0 - z, z - S.z0 - C);
     P.n.semees((x, y, z) => { if (dehors(x, z) > 0) { o.plantes++; o.ecart = Math.max(o.ecart, cm(Math.abs(y - m.hauteur(x, z)))); } });
     for (let x = S.x0 - O + 16; x < S.x0 + C + O; x += 32) for (let z = S.z0 - O + 16; z < S.z0 + C + O; z += 32) if (dehors(x, z) > 64 && m.distRivage(x, z) < -48) o[m.hauteur(x, z) < 0 ? 'mer' : 'terre']++;
@@ -156,7 +156,7 @@ async function terrain(b, carte) {
     return o;
   });
   check('au bord de la carte, le pays continue sans marche (' + bord.marche + ' m au pire ; ' + bord.bout + ' m au bout)', bord.marche < 1.5 && bord.bout < 3, bord);
-  check('  ses plantes tiennent au sol (' + bord.plantes + ', à ' + bord.ecart + ' m près) ; ses routes montent de ' + Math.round(bord.montee * 100) + ' % au plus' + (carte === 'esterel' ? ' ; la mer reste la mer (' + bord.mer + ' endroits)' : ''), bord.plantes > 500 && bord.ecart < 1 && bord.montee <= 0.3 && (carte !== 'esterel' || bord.mer > 100 && bord.terre === 0), bord);
+  check('  ses plantes tiennent au sol (' + bord.plantes + ', à ' + bord.ecart + ' m près) ; ses routes montent de ' + Math.round(bord.montee * 100) + ' % au plus' + (carte === 'esterel' ? ' ; la mer reste la mer (' + bord.mer + ' endroits)' : ''), bord.plantes > (QUALITE === 'eco' ? 100 : 500) && bord.ecart < 1 && bord.montee <= 0.3 && (carte !== 'esterel' || bord.mer > 100 && bord.terre === 0), bord);
   /*
    * Les arbres lointains que quad-decor.js laisse de côté (elaguer) sont bien ceux que le nuanceur efface : tout autour, et sans les plantes proches qui les cachent, la même image avec eux ; une autre s’il en manquait la moitié.
    * Un carré vide compte s’il a été rangé d’ici ; sinon c’est que l’horizon le cache, depuis un autre endroit, et ses arbres n’ont pas à paraître.

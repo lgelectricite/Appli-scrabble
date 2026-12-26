@@ -1894,11 +1894,11 @@
       sG = suite('plantes', numG, 1500, mats.plantes, 4, 2); sP = suite('plantes-bouts', numP, 6000, mats.plantes, 4, 2);
       hP = suite('herbe-pres', numeros(256 * 12), cH, mats.pres, 6, 2); hL = suite('herbe-loin', numeros(64 * 6), cH, mats.loin, 7, 2);
       sI = suite('portraits', num6, Q.lointains, mats.portraits, 8, 1);
-      /* les ombres au pied des buissons : du noir, à peine, par-dessus le sol */
+      /* les ombres au pied des buissons : du noir, à peine, par-dessus le sol et l’herbe, mais avant les portraits : décollée du relief d’un quart de mètre à quatre-vingts mètres, une ombre passait devant le bas des buissons lointains, sur un talus, et les coupait d’un trait noir. D’où leur rang, et leur place parmi l’opaque (« transparent » les ferait passer après tout le monde) */
       (function () {
         var g = monde.glsl, uu = joindre(monde.uniformes, { nPl: u.nPl, nBase: u.nBase, nPortee: u.nPortee, nCase: uI.nCase }), k, m; for (k in U) uu[k] = U[k];
-        m = garder(new THREE.ShaderMaterial({ uniforms: uu, defines: { N_DEHORS: 1 }, vertexShader: '#include <common>\n' + [g.uniformes, g.brume, g.ombreUniformes, g.ombre, G.jourUniformes, G.bord].join('\n') + '\n' + compter1(PIED_V), fragmentShader: PIED_F, transparent: true, depthWrite: false })); m.name = 'nature-pieds';
-        mats.pieds = m; sS = suite('pieds', num6, 2600, m, 3, 1);
+        m = garder(new THREE.ShaderMaterial({ uniforms: uu, defines: { N_DEHORS: 1 }, vertexShader: '#include <common>\n' + [g.uniformes, g.brume, g.ombreUniformes, g.ombre, G.jourUniformes, G.bord].join('\n') + '\n' + compter1(PIED_V), fragmentShader: PIED_F, blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false })); m.name = 'nature-pieds';
+        mats.pieds = m; sS = suite('pieds', num6, 2600, m, 7.5, 1);
       })();
       if (MQ.uniformes.uFixeP && MQ.uniformes.uFixe && MQ.uniformes.uFixe.value) {      // le décor a une carte d’ombres proche
         var m1 = ombreuse(compter1(OMBRE_V), OMBRE_F, joindre(uP, { nPl: u.nPl, nBase: u.nBase }, uc)), m2 = ombreuse(OMBRE_R, 'void main() { gl_FragColor = vec4( 1.0 ); }', joindre(uR, { nPl: u.nPl, nBase: u.nBase }, uc));

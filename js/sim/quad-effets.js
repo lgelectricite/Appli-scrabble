@@ -1383,9 +1383,9 @@
     /* la table du sol, relue ici une fois : couleurs linéaires et débits */
     var coul = new Float32Array(nN * 3), semelle = new Float32Array(nN * 3), pous = new Float32Array(nN), ecl = new Float32Array(nN), pier = new Float32Array(nN), mot = new Float32Array(nN), feu = new Float32Array(nN), sab = new Float32Array(nN), dur = new Uint8Array(nN);
     /* la table a la terre brune. Les marnes de l’Estéron sont grises, et tout ce qui en vole ; la vase de l’Estérel est rouge, comme ses rochers (la saleté fait de même, quad-modeles.js) */
-    var gris = S.id === 'esteron', limon = gris ? [1.06, 1.0, 0.90] : S.id === 'esterel' ? [1.62, 0.87, 0.72] : null, e, iB = 0, voie = {};
+    var gris = S.id === 'esteron', limon = gris ? [1.06, 1.0, 0.90] : S.id === 'esterel' ? [1.62, 0.87, 0.72] : null, e, voie = {};
     for (k = 0; k < nN; k++) {
-      var n = NAT[k], c = n.couleur || [150, 130, 100]; if (n.id === 'boue') iB = k; for (i = 0; i < 3; i++) coul[k * 3 + i] = lin(c[i]);
+      var n = NAT[k], c = n.couleur || [150, 130, 100]; for (i = 0; i < 3; i++) coul[k * 3 + i] = lin(c[i]);
       i = 0.2126 * coul[k * 3] + 0.7152 * coul[k * 3 + 1] + 0.0722 * coul[k * 3 + 2]; if (limon && (gris || n.id === 'boue')) for (e = 0; e < 3; e++) coul[k * 3 + e] += (i * limon[e] - coul[k * 3 + e]) * (gris ? 0.6 : 1);
       semelle[k * 3] = 0.5 * (coul[k * 3] + i * 1.10); semelle[k * 3 + 1] = 0.5 * (coul[k * 3 + 1] + i); semelle[k * 3 + 2] = 0.5 * (coul[k * 3 + 2] + i * 0.80);   /* ce que le pneu en garde : plus terne */
       pous[k] = n.poussiere || 0; ecl[k] = n.eclat || 0; dur[k] = n.dur ? 1 : 0; pier[k] = PIERRES[n.id] === undefined ? (n.dur ? 0.2 : 0.1) : PIERRES[n.id]; mot[k] = MOTTES[n.id] === undefined ? (n.dur ? 0 : 0.3) : MOTTES[n.id]; feu[k] = FEUILLES[n.id] || 0; sab[k] = SABOT[n.id] === undefined ? (n.dur ? 0.4 : 0) : SABOT[n.id];
@@ -1528,7 +1528,7 @@
       w.vol = 0; w.hy = r.y;
       e = prof < 0.10 ? max(vase ? lisse(0.03, 0.14, enf) : 0, touche ? 0.5 * w.mare : 0) * lisse(1.8, 7.0, V) * (i < 2 ? 1 : 0.6) : 0;
       if (e > 0.02) {
-        k = vase ? t : iB; var vh = 0.8 + 0.36 * V, br = coul[k * 3] * 1.2, bv = coul[k * 3 + 1] * 1.2, bb = coul[k * 3 + 2] * 1.2;
+        var vh = 0.8 + 0.36 * V, br = vase ? coul[t * 3] * 1.2 : 0.45 * coul[t * 3] + 0.118, bv = vase ? coul[t * 3 + 1] * 1.2 : 0.45 * coul[t * 3 + 1] + 0.099, bb = vase ? coul[t * 3 + 2] * 1.2 : 0.45 * coul[t * 3 + 2] + 0.0715;      // une flaque ordinaire gicle de la couleur que lui donne quad-decor.js, pas de celle de la vase
         fendre(s, i, cote, px + vv.x / V * ray * 0.5, py + 0.7 * enf, pz + vv.z / V * ray * 0.5, sx, sz, larg * 0.5 + 0.03, vv, 0.26, 0.30 + 0.40 * V, 0.50 + 0.50 * V, e, 0.50 + 0.085 * V, 1); B.vase.value.set(br, bv, bb);
         w.pv += dt * q * 34 * e; w.pg += dt * q * 80 * e;
         while (w.pv >= 1) {
