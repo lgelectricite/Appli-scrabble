@@ -344,6 +344,18 @@ function consignes() {
     r.d = Math.hypot(lea.v.x - r.x, lea.v.z - r.z); r.ecart = ((Math.atan2(lea.v.x - r.x, r.z - lea.v.z) / RAD - r.cap) % 360 + 540) % 360 - 180; r.piste = !!lea.S.pistePres(r.x, r.z, 4, {});
     check('« Rejoindre » : posé sur la piste, tout près d’elle, tourné vers elle, et l’on repart sans décompte', x && r.d > 5 && r.d < 25 && Math.abs(r.ecart) < 6 && r.piste && !(r.reprend > 0) && r.mots.some(m => /près de Léa/.test(m)), r);
 
+    /* mon téléphone se verrouille en roulant : l’annonce part avant qu’il ne s’endorme, et rien ne part ensuite. Au réveil, le panneau « Pause », puis on repart */
+    const ou = await moi(), elle = { x: lea.v.x, z: lea.v.z, cap: lea.v.cap }; place(lea, 130); await p.evaluate(() => GG.sim.test.commander((dt, j) => { j.gaz = 1; j.freins = 0; return j; })); x = await voit(() => B.jeu().moi.v.vitesse > 5, 30);
+    const dodo = await p.evaluate(() => {
+      B.cache = oui => { for (const [k, v] of [['hidden', oui], ['visibilityState', oui ? 'hidden' : 'visible']]) if (oui) Object.defineProperty(document, k, { configurable: true, get: () => v }); else delete document[k]; document.dispatchEvent(new Event('visibilitychange')); };
+      B.cache(true); B.rend = B.muette(); const v = B.jeu().moi.v; return { x: v.x, z: v.z, vitesse: v.vitesse, dort: B.jeu().e.enPause };
+    }), dela = () => Math.hypot(lea.vus.h.x - dodo.x, lea.vus.h.z - dodo.z);
+    const vite = await A.jusque(() => Math.hypot(lea.vus.h.v.x, lea.vus.h.v.z) < 0.1 && dela() < 0.4, 1.4), pres = lea.vus.h.present; await A.attends(2500); r = { dodo, vite, pres, ensuite: dela() };
+    check('mon téléphone se verrouille à ' + Math.round(3.6 * dodo.vitesse) + ' km/h : l’amie me voit m’arrêter là, aussitôt, et rien ne roule tout seul ensuite', x && dodo.dort && vite && pres > 0.95 && r.ensuite < 0.4, r);
+    await p.evaluate(() => { B.rend(); B.cache(false); }); x = await voit(() => B.jeu().halte && !B.jeu().e.enPause && !!document.querySelector('#sim-plein .qj-pause'), 10); await p.evaluate(() => { GG.sim.test.commander(null); B.jeu().e.pause(false); }); await voit(() => !B.jeu().halte, 10);
+    check('… au réveil : le panneau « Pause », et elle me revoit, à la même place', x && await A.jusque(() => lea.vus.h.present > 0.95 && dela() < 3, 15), { x, present: lea.vus.h.present, la: dela() });
+    await p.evaluate(m => GG.sim.test.aller(m.x, m.z, m.cap), ou); lea.poser(elle.x, elle.z, elle.cap); await voit(() => B.ami('Léa').distance < 26 && B.ami('Léa').present > 0.95, 20);      /* chacun où il était */
+
     /* les signes, d’un doigt : la bulle, glisser, lever ; le klaxon */
     let [u, w] = await centre('.qj-signe[data-s="signe"]'); await doigt('touchStart', u, w); await voit(() => document.querySelector('#sim-plein .qj-mots').classList.contains('on'), 10); [u, w] = await centre('.qj-mots [data-m="attends"]'); await doigt('touchMove', u + 30, w); await p.waitForTimeout(60); await doigt('touchMove', u, w); await p.waitForTimeout(60); await doigt('touchEnd');
     [u, w] = await centre('.qj-signe[data-s="klaxon"]'); await doigt('touchStart', u, w); await doigt('touchEnd'); x = await A.jusque(() => lea.dits.some(q => q[0] === 'geste' && q[2] === 'attends') && lea.dit('klaxon', 'h'), 15); lea.E.dire('geste', 'merci');

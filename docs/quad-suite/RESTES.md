@@ -12,6 +12,7 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Dans l’œil du pilote, dix minutes : le cœur tient-il ? Au pas, le regard va dans l’épingle (29° au plus) ; en vitesse, 9°.
 - Au doigt et à l’inclinaison : la douceur du guidon sur la traversée du plateau, à 30 puis 50 km/h ; les portes serrées de « trial-5 » (Barnabé −13317 ; −11606) ; un sentier étroit gaz à fond.
 - Deux ou trois téléphones, en wifi puis en 4G : dix minutes de balade, se pousser, suivre un ami à cinq mètres, l’invitation touchée depuis Messages.
+  En roulant : recevoir un message, verrouiller un téléphone puis le rouvrir. Chez les autres, sa machine doit ralentir ou s’arrêter là où elle est, jamais disparaître d’un coup ni rouler seule (`docs/JEU-QUAD.md`, « Un téléphone se fige »).
 - Le son : haut-parleur, écouteurs branchés en route, sonnerie coupée, appel reçu. Les gestes d’iOS : barre du bas, centre de contrôle ouvert en roulant, secouer pour annuler. Une vraie manette.
 
 ## 2. Limites connues, acceptées

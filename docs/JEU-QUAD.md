@@ -863,7 +863,8 @@ E.tour {id, rang, sur, puis} | null      (zone) à qui de rouler, et puis à qui
 E.suivant(plusTard)       celui qui roule a fini : au suivant ; l’hôte peut aussi passer le tour d’un autre. plusTard : il n’a pas commencé, il repasse en dernier, une seule fois
 E.regarder(id | null)     celui que suit notre caméra : ses roues se posent sur notre sol, si loin que soit notre machine
 E.panne() → '' | 'moi' | 'hote' | 'veille' (il ne répond pas) | 'doute'      à qui la faute ; après 'fin', la cause. quadEnsemble.mots(E.panne(), prénom de l’hôte) → [en trois mots, en une phrase]
-à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)      en pause, E.lire seul : ma machine s’arrête chez les autres
+à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)      en pause, les mêmes sans pas() : ma machine s’arrête chez les autres (E.lire seul : au bout de deux secondes)
+E.pause()                 ma page se cache : ma machine s’arrête chez les autres sur-le-champ, avant que le téléphone ne s’endorme
 E.envoyer(v)              n’écrit au réseau que quand il le faut (ci-dessous), sans rien allouer entre deux envois ; v.feux, v.klaxon et v.plante, s’ils sont là, partent avec (la partie les pose à chaque pas : v.freins > 0,04 ; plante : deux secondes qu’il ne s’en sort pas)
 E.lire(id, w) → w         l’état à afficher maintenant pour ce joueur, de la même forme que v (§ 5) : modèles, effets et sons le lisent comme un véhicule ; w.present 0..1 (sous 0,5 il n’est plus solide) ; w.plante ; w.treuil.a : à qui tient son câble
 E.toucher(v) → nombre     contacts et câble avec les autres, là où ils sont maintenant ; ne pousse et ne tire que v, par S.jx, S.jz, S.iy. Remplace quadPhysique.toucher : la boucle des contacts de la partie (§ 7.3) saute les 'ami'
@@ -900,8 +901,10 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
   prolongées (la suivante était attendue au bout d’une seconde au plus), puis le véhicule s’arrête et son nom pâlit ; après 8 s, il s’efface ; il revient en fondu, jamais en se téléportant sous nos yeux. À moins
   de 14 m, il rattrape peu à peu ce retard : à portée de choc, on le montre là où il est maintenant, pour se toucher là où l’on se voit.
 - **Un téléphone se fige** quelques dixièmes de seconde (un message, une photo, une appli qui s’ouvre) : le jeu ne rattrape ensuite qu’un dixième de seconde, sa machine est donc d’un coup des mètres derrière
-  l’endroit où les autres la montrent. On l’attend (`attendre`, `absorber`) : elle ralentit sous nos yeux, au quart de son allure au pire, puis repart ; elle ne disparaît pas, ne recule pas, ne bondit pas. Elle ne s’efface que si elle
-  nous serait passée au travers, et l’on ne se touche pas tant que son image n’est pas là (`attendu`). À son réveil, un battement en retard (`battre`) ne vaut pas une pause. Essais : `node tests/test_quad_ensemble.js fige`.
+  l’endroit où les autres la montrent. On s’en aperçoit dès que sa nouvelle arrive (`gele`), et on l’attend (`absorber`) : elle ralentit sous nos yeux, au quart de son allure au pire, puis repart ; elle ne disparaît pas, ne recule pas, ne
+  bondit pas. Elle ne s’efface que si elle nous serait passée au travers, et reparaît alors d’emblée à sa vraie place (`poser`, `rapprocher`) ; on ne se touche pas tant que son image n’est pas là (`attendu`). L’image d’un téléphone peut aussi
+  se figer seule, son réseau restant éveillé : il ne se dit « en pause » qu’après deux secondes sans une image (`battre`). Page cachée, en revanche, il le dit sur-le-champ (`E.pause`), car il va s’endormir : sinon sa machine roulerait encore
+  deux secondes, seule, chez les autres. Essais : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
   Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,

@@ -2110,7 +2110,7 @@
       if (cause === 'halte') { if (P.bruits) P.bruits.pause(false); if (P.sons && P.sons.pause) P.sons.pause(false); P.arret = true; X.visible(false); return; }      /* l’écran repart, le panneau reste */
       /* le geste de retour, au bord de l’écran, ne passe pas par e.pause : ici, il ouvre la pause, la referme, ou, du podium, rentre au salon */
       if (X && oui && cause === 'retour' && !P.essai && P.phase !== 'charge' && P.phase !== 'pret') { setTimeout(function () { var h = P.halte; if (!vivant) return; pauseEcran.call(e, false, 'halte'); if (h) halte(false); else { X.visible(P.phase !== 'podium'); halte(true, 'retour'); } }, 0); return; }
-      if (X && oui && !document.hidden) setTimeout(versHalte, 0);
+      if (X && oui) { if (cause === 'cache') X.cache(); if (!document.hidden) setTimeout(versHalte, 0); }
       if (P.bruits) P.bruits.pause(oui); if (P.sons && P.sons.pause) P.sons.pause(oui);
       lacheRegard(); C.cmd.visible(!oui && P.phase === 'route');                                           /* un doigt dont le lever se perd (une alerte, le bord de l’écran) ne garde ni les gaz ni le regard */
       if (P.essai) { P.arret = oui; P.essai.pause(oui); return; }
@@ -2497,6 +2497,7 @@
     };
     X.toucher = function (v) { E.toucher(v); };
     X.envoyer = function (v) { E.envoyer(v); };
+    X.cache = function () { E.pause(); };      /* ma page se cache : ma machine s’arrête chez les autres avant que le téléphone ne s’endorme */
     X.retenu = function () { return chrono && (!X.go || !!X.vu || X.dejaArrive); };
     /* le chronomètre est celui de tout le monde, celui de l’hôte : depuis le feu, ou depuis que mon tour a commencé, que je bouge ou non. On le pose juste avant que la mission n’ajoute son pas */
     X.heure = function (M, dt) {

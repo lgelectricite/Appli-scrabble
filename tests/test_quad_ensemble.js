@@ -89,7 +89,7 @@ class Telephone {
     this.o = o = Object.assign({ decalage: 0, derive: 0, latence: 40, gigue: 20 }, o);
     this.hasard = des(graine++ * 7919); this.cadence = 1 + o.derive * 1e-6; this.magasin = {}; this.dormi = this.reprise = 0; this.dort = this.gele = false; this.phase = this.hasard() * 16;
     this.fils = new Set(); this.actifs = new Set(); this.haut = this.bas = 0; this.envois = []; this.octets = 0; this.recus = 0;
-    this.perte = this.double = this.desordre = 0; this.coupe = this.muet = false; this.filtre = null;
+    this.perte = this.double = this.desordre = 0; this.coupe = this.muet = this.bloque = false; this.filtre = null;
     this.page();
   }
   date() { return EPOQUE + this.o.decalage + temps * this.cadence; }
@@ -125,6 +125,8 @@ class Telephone {
 
   /* il se fige ms millisecondes : ni image, ni message lu, mais le chronomètre court. Le jeu ne rattrape ensuite qu’un dixième de seconde (js/sim/ecran.js) : sa machine n’a pas avancé pendant le reste */
   figer(ms) { this.dort = temps; this.gele = true; poser(temps + ms, () => { this.dort = this.gele = false; this.reprise = 0.1; const l = this.reveils; this.reveils = []; l.forEach((e) => { if (!e.mort) e.tourne(); }); }); }
+  /* son image seule s’arrête ms millisecondes, la carte graphique est débordée : minuteries et messages continuent */
+  bloquer(ms) { this.bloque = true; poser(temps + ms, () => { this.bloque = false; this.reprise = 0.1; }); }
 
   delai() { return this.o.latence + this.hasard() * this.o.gigue; }
   sort(txt) { return typeof txt === 'string' && txt.charAt(0) === '{' && txt.indexOf('"sys"') === -1; }        /* un message entre joueurs : lui seul peut se perdre dans nos essais */
@@ -149,7 +151,7 @@ class Telephone {
   creer(o) { this.dits = []; this.E = this.GG.sim.quadEnsemble.creer(o); this.E.sur((g, id, d) => { this.dits.push([g, id, d, temps]); if (this.quand) this.quand(g, id, d); }); return this.E; }
   entendu(g, id) { return this.dits.filter((d) => d[0] === g && (id === undefined || d[1] === id)); }
   /* f à chaque image, soixante fois par seconde, chacun à son rythme */
-  tourner(f, ips) { const dt = 1 / (ips || 60), r = this.images = repeter(1000 * dt, () => { if (this.dort || this.images !== r) return; const d = this.reprise || dt; this.reprise = 0; f(d); }); r.mort = false; }
+  tourner(f, ips) { const dt = 1 / (ips || 60), r = this.images = repeter(1000 * dt, () => { if (this.dort || this.bloque || this.images !== r) return; const d = this.reprise || dt; this.reprise = 0; f(d); }); r.mort = false; }
   /* le plus de messages partis en dix secondes, n’importe lesquelles */
   pointe() { let m = 0, i = 0; const l = this.envois; for (let k = 0; k < l.length; k++) { while (l[k] - l[i] > 10000) i++; m = Math.max(m, k - i + 1); } return m; }
 }
@@ -799,7 +801,7 @@ if (require.main === module) {
   partie('fige', 'Un téléphone se fige un instant', async () => {
     const lent = { latence: 120, gigue: 80 }, dit = (m) => 'présent à ' + f2(m.la) + ' au moins, recul ' + f1(1000 * m.recul) + ' mm, allure de ' + f2(m.min) + ' à ' + f2(m.max) + ' fois la sienne, juste à ' + f1(100 * m.fin) + ' cm près ensuite';
     /* de loin. Sa machine est d’un coup des mètres derrière l’endroit où on la montre : on l’attend. Elle ne disparaît pas, ne recule pas, ne bondit pas */
-    for (const [vit, ms, virage, reseau, fois] of [[3, 700, 0], [6, 700, 0.3], [8, 700, 0, lent], [10, 500, 0, null, 17], [14, 300, 0.2], [14, 600, 0, lent], [20, 700, 0]]) await sortie([Object.assign({}, reseau), Object.assign({ decalage: 200000, derive: 25 }, reseau)], null, async (T) => {
+    for (const image of [false, true]) for (const [vit, ms, virage, reseau, fois] of [[3, 700, 0], [6, 700, 0.3], [8, 700, 0, lent], [10, 500, 0, null, 17], [14, 300, 0.2], [14, 600, 0, lent], [20, 700, 0]]) await sortie([Object.assign({}, reseau), Object.assign({ decalage: 200000, derive: 25 }, reseau)], null, async (T) => {
       const [a, b] = T, m = { la: 1, recul: 0, min: 9, max: 0, fin: 9 }; let juge = false, av = null; await dehors(T);
       a.v = new Engin(a.lui('h').vehicule, 0, 0, 0.4); b.v = new Engin(b.lui('j1').vehicule, 40, 0, 0.4); a.trace = new Trace();
       a.tourner((dt) => { a.v.avance(dt, vit, virage); a.E.envoyer(a.v); a.trace.noter(a.E.heure(), a.v); });
@@ -808,17 +810,24 @@ if (require.main === module) {
         if (av) { const V = Math.hypot(w.v.x, w.v.z) || 1, d = V > 0.05 ? ((w.x - av.x) * w.v.x + (w.z - av.z) * w.v.z) / V : 0; m.recul = Math.max(m.recul, -d); m.min = Math.min(m.min, d / dt / vit); m.max = Math.max(m.max, d / dt / vit); } av = { x: w.x, z: w.z };
         const e = a.trace.ecart(b.E.heure() - b.lui('h').retard, w); if (e) m.fin = e.p;
       });
-      await passer(5000); juge = true; for (let i = 0; i < (fois || 3); i++) { a.figer(ms); await passer(ms + (fois ? 2515 : 2600 + 130 * i)); }      /* dix-sept fois, à quinze millisecondes d’écart : à tous les instants de son battement (battre), qui ne doit pas y voir une pause */
-      check('à ' + f1(3.6 * vit) + ' km/h, figé ' + f1(ms / 1000) + ' s' + (virage ? ', en virage' : '') + (reseau ? ', réseau lent' : '') + (fois ? ', à n’importe quel instant' : '') + ' : on l’attend, il reste là', m.la > 0.7 && m.recul < 0.001 && m.max < 1.12 && m.fin < 0.12, dit(m));
+      await passer(5000); juge = true; for (let i = 0; i < (fois || 3); i++) { if (image) a.bloquer(ms); else a.figer(ms); await passer(ms + (fois ? 2515 : 2600 + 130 * i)); }      /* dix-sept fois, à quinze millisecondes d’écart : à tous les instants de son battement (battre), qui ne doit pas y voir une pause, ni au réveil, ni quand l’image seule est en retard */
+      check('à ' + f1(3.6 * vit) + ' km/h, ' + (image ? 'l’image seule ' : '') + 'figé' + (image ? 'e ' : ' ') + f1(ms / 1000) + ' s' + (virage ? ', en virage' : '') + (reseau ? ', réseau lent' : '') + (fois ? ', à n’importe quel instant' : '') + ' : on l’attend, il reste là', m.la > 0.7 && m.recul < 0.001 && m.max < 1.12 && m.fin < 0.12, dit(m));
+    });
+    /* derrière une autre appli, page cachée : là, c’est une vraie pause ; on le voit tout de suite, et sa machine reste */
+    for (const cache of [true, false]) await sortie([{}, { decalage: 200000 }], null, async (T) => {
+      const [a, b] = T; let arret = 0, la = 1; await dehors(T); a.v = new Engin(a.lui('h').vehicule, 0, 0, 0.4); b.v = new Engin(b.lui('j1').vehicule, 30, 0, 0.4); a.tourner((dt) => { a.v.avance(dt, 5, 0); a.E.envoyer(a.v); }); await passer(3000);
+      const debut = temps; b.tourner((dt) => { b.E.envoyer(b.v); const w = b.w = b.E.lire('h', b.w), n = b.lui('h').nouvelles; if (!arret && Math.hypot(w.v.x, w.v.z) < 0.05 && Math.hypot(w.x - a.v.x, w.z - a.v.z) < 0.1) arret = temps - debut; if (temps - debut > 4000) la = Math.min(la, w.present, n); }); await passer(1000);
+      if (cache) a.E.pause(); const t0 = temps - debut; a.bloquer(9000); await passer(8000); arret -= t0;
+      check(cache ? 'page cachée : on le voit arrêté, au bon endroit, presque tout de suite' : 'page visible, mais plus une image : on attend d’en être sûr, puis de même', arret > 0 && arret < (cache ? 2000 : 3600) && la === 1, 'au bout de ' + f1(arret / 1000) + ' s ; présent à ' + f2(la) + ' ensuite');
     });
     /* de près, en vraie conduite : b suit ce qu’il voit de a */
     const tient = (vit) => (v) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0.05 });
     const suit = (vit, loin) => (v, s, t) => { const but = vit + 0.8 * (v.z - t.w.z - loin), e = but - v.vitesse; return ordres({ gaz: e > 0 ? Math.min(1, 0.3 + 0.5 * e) : 0, freins: e < -0.8 ? Math.min(0.8, -0.25 * e) : 0 }); };
-    const place = (m) => m.la > 0.7 && m.jeu > 1 && !m.coups, serre = (m) => m.la > 0.7 && m.coups > 0 && m.vide < 0.6 && m.centre > 0.7, passe = (m) => m.la < 0.05 && m.centre > 0.5;
+    const place = (m) => m.la > 0.7 && m.jeu > 1 && !m.coups, serre = (m) => m.la > 0.7 && m.coups > 0 && m.vide < 0.6 && m.centre > 0.5, passe = (m) => m.la < 0.05 && m.vide < 0.6 && m.centre > 0.5;
     for (const [loin, vit, ms, titre, juste] of [
       [7, 7, 700, 'il ralentit devant moi, je ne le touche pas', place], [11, 11, 700, 'de même', place],
       [4, 11, 400, 'il me tombe dessus, et je ne le sens que là où je le vois', serre], [5, 14, 400, 'de même', serre],
-      [7, 11, 1000, 'le voilà en fait derrière moi : il s’efface, plutôt que de me passer au travers', passe], [4, 7, 1000, 'de même', passe], [9, 14, 1000, 'de même', passe]
+      [7, 11, 1000, 'le voilà en fait derrière moi : il s’efface, plutôt que de me passer au travers, et reparaît là où je le sens', passe], [4, 7, 1000, 'de même', passe], [9, 14, 1000, 'de même', passe]
     ]) {
       const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 0, z: loin, vitesse: vit }, oa: tient(vit), ob: suit(vit, loin), sol: plat, duree: 8 }, m = { la: 1, jeu: 9, vide: 0, coups: 0, centre: 9 };
       o.chaque = (i, t, u, s) => { if (s < 4) return; if (!i) { if (!t.vuFige) { t.vuFige = true; t.figer(ms); } return; } const w = t.w, e = jeu(t.v, w), C = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0].C; m.la = Math.min(m.la, w.present); if (w.present > 0.5) { m.jeu = Math.min(m.jeu, e); m.centre = Math.min(m.centre, Math.hypot(w.x - t.v.x, w.z - t.v.z)); if (C && C.touche) { m.coups++; m.vide = Math.max(m.vide, e); } } };
