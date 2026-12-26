@@ -753,7 +753,8 @@
         E1.set(0.5 * v.tangage * RAD - (film === 'essai' ? K.oeil[2] + 0.22 : K.oeil[2]) - assis - tournB * 0.9, -(cap + 0.16 * lat + tournA), -0.5 * v.roulis * RAD); Q2.setFromEuler(E1);
       }
       if (kp <= 0) { cam.position.copy(V1); cam.quaternion.copy(Q1); t = fov; } else if (kp >= 1) { cam.position.copy(V2); cam.quaternion.copy(Q2); t = K.oeil[3]; } else { k = kp * kp * (3 - 2 * kp); cam.position.lerpVectors(V1, V2, k); cam.quaternion.slerpQuaternions(Q1, Q2, k); t = fov + (K.oeil[3] - fov) * k; }
-      if (m && m.vue && K.casque !== (kp > 0.55)) { K.casque = kp > 0.55; m.vue(K.casque ? 'pilote' : 'dehors'); }
+      /* ni casque ni dos tant que l’objectif est dans sa tête ; dès qu’il en sort (35 cm), le pilote est entier : de derrière, on verrait sa veste vide */
+      if (m && m.vue && K.casque !== (kp > 0 && cam.position.distanceToSquared(V2) < 0.12)) { K.casque = kp > 0 && cam.position.distanceToSquared(V2) < 0.12; m.vue(K.casque ? 'pilote' : 'dehors'); }
       E1.setFromQuaternion(cam.quaternion); K.azimut = -E1.y;
 
       /* ---- l’objectif */
