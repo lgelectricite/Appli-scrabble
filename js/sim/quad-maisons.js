@@ -18,7 +18,8 @@
  *
  * LE PLAN (§ 2). Sa graine vient de sa place : la même boîte donne toujours la même maison. D’abord son genre (maison de village, mas, villa, cabanon, ferme, hangar), d’après sa surface, sa hauteur, ses voisines et la couleur de
  * son toit sur la photo ; puis la façade du côté où l’on arrive, une porte au niveau du sol, des étages comptés depuis ce seuil, des ouvertures rangées par travées. Une ouverture ne naît que si elle donne sur l’air libre : ni
- * enterrée, ni contre une voisine. Un mur devant lequel passe une piste a presque toujours une fenêtre. Deux maisons proches n’ont jamais le même crépi.
+ * enterrée, ni contre une voisine. Un mur devant lequel passe une piste a presque toujours une fenêtre. Deux maisons proches n’ont jamais le même crépi. Contre une voisine aussi haute, le mur est mitoyen : ni avant-toit, ni
+ * gouttière. Une boîte tout entière dans une autre n’est pas bâtie.
  *
  * LE MAILLAGE (§ 3). Des faces de quatre sommets, toutes dans les mêmes tampons, une seule matière, un seul appel de dessin. De loin, une quarantaine de faces : murs, toit, et une ou deux faces peintes par ouverture. De près, les
  * murs sont percés pour de bon : tableau, appui, seuil, volets épais, auvent de l’entrée, génoise, rives, faîtage. De tout près, chaque file de tuiles a son bout arrondi. Les maisons de loin sont écrites une fois pour toutes ; les autres s’écrivent dans une
@@ -26,7 +27,8 @@
  * Les mêmes couleurs, les mêmes fenêtres (mFenetre) et les mêmes ombres calculées servent de loin et de près : on ne voit pas le passage.
  *
  * LA LUMIÈRE (§ 4). D.habiller, comme tout ce qui est posé là. Les maisons projettent dans la carte d’ombres proche (leurs volumes simples : l’autre bout de la liste, par leurs faces éclairées, donc sans fuite de jour au pied des
- * murs) et, plus loin, dans celle du terrain (inscrire). L’ombre de l’avant-toit, des volets, des appuis et des tableaux est calculée dans le nuanceur : nette, stable, sans un triangle.
+ * murs) et, plus loin, dans celle du terrain (inscrire). L’ombre de l’avant-toit, des volets, des appuis et des tableaux est calculée dans le nuanceur : nette, stable, sans un triangle. Celle des voisines aussi, d’après une petite
+ * table (Voisines) : la même de près et de loin.
  *
  * LES IMAGES. data/quad/matieres/maisons-hd.bin (crépi, vieux crépi, pierre, tuiles, bois ; outils/quad/maisons.py) vient avec la haute finesse. Sans lui, les matières du sol (D.matieres) et un peu de calcul en tiennent lieu.
  */
@@ -86,7 +88,7 @@
     var N = [[b.c, b.s], [b.s, -b.c], [-b.c, -b.s], [-b.s, b.c]], l = [], k, n, W, D, u = 0;
     for (k = 0; k < 4; k++) {
       n = N[k]; W = k & 1 ? b.l : b.L; D = (k & 1 ? b.L : b.l) / 2;
-      l.push({ k: k, W: W, nx: n[0], nz: n[1], rx: n[1], rz: -n[0], ox: b.x + n[0] * D - n[1] * W / 2, oz: b.z + n[1] * D + n[0] * W / 2, u0: u, ouv: [], g: null, pas: 0, bas: 0, debord: 0 });
+      l.push({ k: k, W: W, nx: n[0], nz: n[1], rx: n[1], rz: -n[0], ox: b.x + n[0] * D - n[1] * W / 2, oz: b.z + n[1] * D + n[0] * W / 2, u0: u, ouv: [], g: null, pas: 0, bas: 0, debord: 0, mitoyen: false, tuyau: -1 });
       u = (ceil((u + W) * 8 + 4) / 8) % 48;
     }
     return l;
@@ -106,8 +108,26 @@
   /* l’arase du mur k à l’abscisse a : sous les tuiles, au centimètre */
   function arase(P, k, a) {
     var T = P.toit; if (T.forme === 'plat') return P.y1;
-    if (T.forme === 'quatre' || (T.forme === 'deux' && !(k & 1)) || (T.forme === 'un' && !(k & 1) && k !== T.haut)) return P.y1 + (T.genoise ? 0 : T.matiere === 'tuiles' ? 0.10 : 0.14);      // sans génoise, le mur monte jusque sous les chevrons
+    if (T.forme === 'quatre' || (T.forme === 'deux' && !(k & 1)) || (T.forme === 'un' && !(k & 1) && k !== T.haut)) return P.y1 + (T.genoise && !P.murs[k].mitoyen ? 0 : T.matiere === 'tuiles' ? 0.10 : 0.14);      // sans génoise, le mur monte jusque sous les chevrons
     return (k === 0 ? yToit(P, a, 0) : k === 2 ? yToit(P, P.L - a, -P.l) : k === 1 ? yToit(P, P.L, -a) : yToit(P, 0, a - P.l)) - 0.08;
+  }
+  /* une voisine aussi haute couvre-t-elle plus de la moitié du mur, à son pied ou là où viendrait le bord du toit ? On le regarde en neuf points */
+  function mitoyen(P, m, V) {
+    var i, j, k, n = 0, a, d, vu, e = max(0.30, m.k & 1 ? P.toit.rive : P.toit.debord); if (P.toit.forme === 'plat' || P.toit.forme === 'quatre') return false;
+    for (i = 0; i < 9; i++) { a = m.W * (i + 0.5) / 9; for (k = 0, vu = false; k < 3 && !vu; k++) for (d = k ? k > 1 ? e : 0.15 : 0.02, j = 0; j < V.length && !vu; j++) vu = dessus(V[j], m.ox + m.rx * a + m.nx * d, m.oz + m.rz * a + m.nz * d, 0) > P.y1 - 0.15; if (vu) n++; }
+    return n > 4;
+  }
+  /* où descend l’eau d’une gouttière : au coin gauche du mur, sinon au droit. Il faut un mètre vingt de chute, et la place libre : ni voisine, ni volet, ni auvent. −1 : nulle part */
+  function descendre(P, m, V) {
+    var q, i, j, a, h, x, z, libre; if (m.mitoyen) return -1;
+    for (q = 0; q < 2; q++) {
+      a = q ? m.W - 0.12 : 0.12; h = solDe(m, a); libre = h < P.y1 - 1.2;
+      for (j = 0; j < 4 && libre; j++) { x = m.ox + m.rx * (a + (j & 1 ? 0.14 : -0.14)) + m.nx * (j & 2 ? 0.30 : 0.08); z = m.oz + m.rz * (a + (j & 1 ? 0.14 : -0.14)) + m.nz * (j & 2 ? 0.30 : 0.08); for (i = 0; i < V.length; i++) if (dessus(V[i], x, z, 0.03) > h + 0.4) libre = false; }
+      for (i = 0; i < m.travees.length; i++) if (m.travees[i].a < a + 0.07 && m.travees[i].b > a - 0.07) libre = false;
+      for (i = 0; i < m.ouv.length; i++) if (m.ouv[i].auvent && abs(m.ouv[i].a - a) < demiAuvent(m.ouv[i]) + 0.06) libre = false;
+      if (libre) return a;
+    }
+    return -1;
   }
 
   function choix(al, l) { return l[floor(al() * l.length) % l.length]; }
@@ -143,6 +163,8 @@
     /* un appentis descend depuis la maison à laquelle il s’appuie */
     if (T.forme === 'un') { r = [0, 0, 0, 0]; for (k = 0; k < 4; k += 2) for (i = 1; i < 4; i++) V.forEach(function (v) { m = P.murs[k]; a = m.W * i / 4; if (dessus(v, m.ox + m.rx * a + m.nx * 0.5, m.oz + m.rz * a + m.nz * 0.5, 0) > b.y1 + 0.3) r[k]++; }); T.haut = r[2] > r[0] ? 2 : r[0] > r[2] ? 0 : al() < 0.5 ? 0 : 2; T.pente = min(T.pente, 0.9 / b.l + 0.1); }
     r = b.l * T.pente / 2; if (T.forme !== 'un' && r > 3.4) T.pente = 6.8 / b.l;
+    /* ce qui dépasse de chaque mur : l’avant-toit, ou la rive. Presque rien sur un mur mitoyen : il entrerait chez la voisine et ressortirait devant ses fenêtres */
+    P.murs.forEach(function (m) { m.mitoyen = mitoyen(P, m, V); m.debord = T.forme === 'plat' ? 0 : m.mitoyen ? (m.k & 1 ? 0.012 : 0.03) : T.forme === 'quatre' || !(m.k & 1) ? T.debord : T.rive; });
 
     /* ---- les couleurs ---- */
     r = PIERRES[floor(al() * PIERRES.length)]; P.couleurs = { pierre: teinte(r[0], r[1], r[2]), mur: null, volet: teinte.apply(null, choix(al, VOLETS)), cadre: null, toit: null, porte: null };
@@ -159,8 +181,9 @@
 
     P.rue = o.rue || null; ouvrir(P, V, A, al, sol); P.rue = null; P.murs.forEach(travees);
     cheminees(P, al);
-    P.murs.forEach(function (m) { m.debord = T.forme === 'plat' ? 0 : T.forme === 'quatre' || !(m.k & 1) ? T.debord : T.rive; m.bas = min(P.yb, solMin(m, 0, m.W) - 0.6); });
-    P.gouttiere = T.matiere !== 'tuiles' || T.forme === 'plat' ? 0 : al() < (G === 'villa' ? 0.7 : 0.3) ? 1 : 0;
+    P.murs.forEach(function (m) { m.bas = min(P.yb, solMin(m, 0, m.W) - 0.6); });
+    P.gouttiere = T.matiere !== 'tuiles' || T.forme === 'plat' ? 0 : al() < (G === 'villa' ? 0.7 : 0.3) ? 1 : 0; P.peint = alea(P.graine ^ 0x71e3)() < 0.5;      // une descente sur deux est peinte comme le mur
+    if (P.gouttiere) P.murs.forEach(function (m) { if (!(m.k & 1) && (T.forme !== 'un' || m.k !== T.haut)) m.tuyau = descendre(P, m, V); });
     cieux(P, V);
     return P;
   }
@@ -171,10 +194,18 @@
    */
   function ouvrir(P, V, A, al, sol) {
     var G = P.genre, T = P.toit, f = -1, mieux = 0, k, m, i, j, a, d, s, q, n, nb, H, e, yP, porte = null, bo = [], c, h, l, y, x, z, essais, vieux = G !== 'villa' && G !== 'hangar', larg = G === 'villa' ? choix(al, [1.0, 1.2, 1.4]) : choix(al, [0.8, 0.9, 1.0]), pasDe = G === 'villa' ? 3.3 : 2.75 + 0.5 * al();
-    /* ce qui monte devant le mur, à d mètres : le plus haut du sol et des voisines */
-    function devant(m, a, d) { var x = m.ox + m.rx * a + m.nx * d, z = m.oz + m.rz * a + m.nz * d, h = sol(x, z), i, q; for (i = 0; i < V.length; i++) { q = dessus(V[i], x, z, 0.03); if (q > h) h = q; } return h; }
-    /* rien devant l’ouverture, de y à y + h, sur un mètre */
-    function aLAir(m, a, l, y) { var i, j; if (a - l / 2 < 0.28 || a + l / 2 > m.W - 0.28) return false; for (i = -1; i < 2; i++) for (j = 0; j < 3; j++) if (devant(m, a + i * (l / 2 + 0.05), j === 0 ? 0.12 : j === 1 ? 0.55 : 1.15) > y) return false; return true; }
+    /* ce qui monte devant le mur, à d mètres : le plus haut des voisines, puis du sol et des voisines */
+    function voisine(m, a, d, h) { var x = m.ox + m.rx * a + m.nx * d, z = m.oz + m.rz * a + m.nz * d, i, q; for (i = 0; i < V.length; i++) { q = dessus(V[i], x, z, 0.03); if (q > h) h = q; } return h; }
+    function devant(m, a, d) { return voisine(m, a, d, sol(m.ox + m.rx * a + m.nx * d, m.oz + m.rz * a + m.nz * d)); }
+    /* rien devant l’ouverture au-dessus de y, sur un mètre ; ni voisine à moins de cinquante-cinq centimètres de ses bords : l’avant-toit barrerait la fenêtre, le mur arrêterait les volets */
+    function aLAir(m, a, l, y) {
+      var i, j; if (a - l / 2 < 0.28 || a + l / 2 > m.W - 0.28) return false; for (i = -1; i < 2; i++) for (j = 0; j < 3; j++) if (devant(m, a + i * (l / 2 + 0.05), j === 0 ? 0.12 : j === 1 ? 0.55 : 1.15) > y || (i && j < 2 && voisine(m, a + i * (l / 2 + 0.55), j ? 0.55 : 0.25, -1e9) > y)) return false; return true;
+    }
+    /* l’avant-toit d’une voisine plus basse, au ras de notre mur, passe-t-il devant l’ouverture ? */
+    function barree(m, o) {
+      var i, j, v, x, z, e; for (i = 0; i < V.length; i++) for (v = V[i], j = -1; j < 2; j++) { x = m.ox + m.rx * (o.a + j * o.l / 2) + m.nx * 0.02 - v.x; z = m.oz + m.rz * (o.a + j * o.l / 2) + m.nz * 0.02 - v.z; e = abs(x * v.c + z * v.s) - v.l / 2; if (e > -0.1 && e < 0.45 && abs(x * v.s - z * v.c) < v.L / 2 && v.y1 + 0.3 > o.y && v.y1 - 0.45 < o.y + o.h) return true; }
+      return false;
+    }
     function cale(m, a) { return round((m.u0 + a) * 8) / 8 - m.u0; }
     /* le seuil d’une porte : cinq centimètres au-dessus du plus haut du sol, lu au pied même du mur ; 1e9 si le sol y monte de plus de p mètres */
     function pas(m, a, l, p) { var i, h, b = 1e9, t = -1e9; for (i = -3; i < 4; i++) { h = sol(m.ox + m.rx * (a + l * i / 6) + m.nx * 0.04, m.oz + m.rz * (a + l * i / 6) + m.nz * 0.04); if (h < b) b = h; if (h > t) t = h; } return t - b > p ? 1e9 : t + 0.05; }
@@ -243,7 +274,7 @@
     }
     /* que rien ne se touche */
     P.murs.forEach(function (m) {
-      for (i = m.ouv.length - 1; i > 0; i--) { q = m.ouv[i]; for (j = i - 1; j >= 0; j--) { a = m.ouv[j]; if (abs(q.a - a.a) < (q.l + a.l) / 2 + 0.2 && q.y < a.y + a.h + 0.3 && a.y < q.y + q.h + 0.3) { m.ouv.splice(q.genre === 'fenetre' ? i : j, 1); break; } } }
+      m.ouv = m.ouv.filter(function (o) { return o === porte || !barree(m, o); }); for (i = m.ouv.length - 1; i > 0; i--) { q = m.ouv[i]; for (j = i - 1; j >= 0; j--) { a = m.ouv[j]; if (abs(q.a - a.a) < (q.l + a.l) / 2 + 0.2 && q.y < a.y + a.h + 0.3 && a.y < q.y + q.h + 0.3) { m.ouv.splice(q.genre === 'fenetre' ? i : j, 1); break; } } }
     });
     /* un petit auvent de tuiles au-dessus de l’entrée : beaucoup de villas, quelques vieilles maisons ; là où rien ne le gêne, et au-dessus des têtes */
     if (!porte || T.matiere !== 'tuiles' || T.forme === 'plat' || G === 'cabanon' || alea(P.graine ^ 0x2c7)() > (G === 'villa' ? 0.72 : 0.22)) return;
@@ -288,7 +319,7 @@
           });
           po += c; so += c * (1 - (2 * e + Math.sin(2 * e)) / Math.PI);
         });
-        m.ciel.push(max(0.06, so / po));
+        m.ciel.push(0.20 + 0.80 * so / po);                                                // au fond d’une ruelle, les murs d’en face se renvoient encore le jour
       }
     });
   }
@@ -312,15 +343,21 @@
   function touche(a, b, e) {
     var k, u, v, q; for (q = 0; q < 2; q++) { for (k = 0; k < 9; k++) { u = (k % 3 - 1) * b.L / 2; v = (floor(k / 3) - 1) * b.l / 2; if (versBoite(a, b.x + b.s * u + b.c * v, b.z - b.c * u + b.s * v) < e) return true; } k = a; a = b; b = k; } return false;
   }
+  /* une boîte tout entière dans une autre, et sous son toit : on n’en verrait rien */
+  function avalee(a, b) {
+    var i, u, v; if (a.l * a.L >= b.l * b.L || a.y1 > dessus(b, a.x, a.z, 0) - 0.1) return false;
+    for (i = 0; i < 4; i++) { u = (i & 1 ? 0.5 : -0.5) * a.L; v = (i & 2 ? 0.5 : -0.5) * a.l; if (versBoite(b, a.x + a.s * u + a.c * v, a.z - a.c * u + a.s * v) > 0.05) return false; }
+    return true;
+  }
   function Plans(S, carte, o) {
-    var C = Choix(S, carte), L = carte.lesMurs || [], liste = (o && o.liste) || [], r = {}, me = { liste: liste, n: C.n + L.length, pris: C.pris }; o = o || {};
+    var C = Choix(S, carte), L = carte.lesMurs || [], liste = (o && o.liste) || [], r = {}, me = { liste: liste, n: C.n + L.length, pris: C.pris, avalees: [] }; o = o || {};
     /* mètres d’un mur à la piste qui passe devant lui */
     function rue(m) { var x = m.ox + m.rx * m.W / 2, z = m.oz + m.rz * m.W / 2, t = S.pistePres(x + m.nx * 12, z + m.nz * 12, 45, r); if (!t) return 1e9; x = t.x - x; z = t.z - z; return x * m.nx + z * m.nz > 1 ? sqrt(x * x + z * z) : 1e9; }
     /* d’abord le choix, puis les plans, une boîte par pas */
     me.un = function (i) {
       if (i < C.n) { C.un(i); return; } i -= C.n;
       var w = L[i], b = C.boites[i], V = [], n = 0, j, q, d, t, P; if (!C.pris[i]) return;
-      for (j = 0; j < L.length; j++) if (j !== i) { q = C.boites[j]; d = abs(q.x - b.x) + abs(q.z - b.z); if (d < 34 && q.l * q.L > 20) n++; if (d < 60 && sqrt((q.x - b.x) * (q.x - b.x) + (q.z - b.z) * (q.z - b.z)) < 16 + (q.L + b.L) / 2) V.push(q); }
+      for (j = 0; j < L.length; j++) if (j !== i) { q = C.boites[j]; d = abs(q.x - b.x) + abs(q.z - b.z); if (C.pris[j] && d < 40 && avalee(b, q)) { b.numero = i; me.avalees.push(b); return; } if (d < 34 && q.l * q.L > 20) n++; if (d < 60 && sqrt((q.x - b.x) * (q.x - b.x) + (q.z - b.z) * (q.z - b.z)) < 16 + (q.L + b.L) / 2) V.push(q); }
       t = S.pistePres ? S.pistePres(b.x, b.z, PLUS + 25, r) : null;
       P = plan(w, { rue: S.pistePres ? rue : null, sol: o.sol || S.base, voisins: V, arrivee: t ? { x: t.x, z: t.z } : null, toit: o.toits ? o.toits(w, i) : null, hameau: n, villas: carte.id === 'esterel' }); P.numero = i; peindre(P, liste); liste.push(P);
     };
@@ -345,17 +382,17 @@
    *   position  x et z depuis le coin de la carte, y vrai             aN  normale, matière
    *   aU  (4 mm) mur : le long, la hauteur, au-dessus du sol, sous l’arase ; ouverture : …, sous l’arase, retrait ; toit : le long, dans la pente depuis le bord, depuis le faîte, pente
    *   aO  (2 mm) depuis le milieu de l’ouverture, demi-largeur, demi-hauteur             aC  couleur (racine), ciel
-   *   aG  graine de la maison, orientation du mur, ce que le mur sait de l’ouverture, débord du toit (1,27 m)             aE  graine et style de l’élément, soubassement (1,27 m), libre
+   *   aG  graine de la maison, orientation du mur, ce que le mur sait de l’ouverture, débord du toit (1,27 m)             aE  graine et style de l’élément ; soubassement d’un mur (1,27 m), ou hauteur au-dessus du sol de ce qu’il porte (10 cm) ; rang de la maison
    */
   function Plume(n) {
     var p = new Float32Array(n * 12), N = new Int8Array(n * 16), U = new Int16Array(n * 16), O = new Int16Array(n * 16), C = new Uint8Array(n * 16), G = new Uint8Array(n * 16), F = new Uint8Array(n * 16), me = { faces: n, position: p, aN: N, aU: U, aO: O, aC: C, aG: G, aE: F, k: 0, fin: n * 4, plein: false, x0: 0, z0: 0 };
     var nx = 0, ny = 0, nz = 0, mat = 0, cr = 0, cv = 0, cb = 0, ci = 255, g0 = 0, g1 = 0, g2 = 0, g3 = 0, e0 = 0, e1 = 0, e2 = 0, oa = 0, oy = 0, ol = 0, oh = 0;
-    me.octets = n * 4 * 44;
+    me.octets = n * 4 * 44; me.rang = 0;
     me.face = function (x, y, z, m) { nx = round(x * 127); ny = round(y * 127); nz = round(z * 127); mat = m; };
     me.couleur = function (c) { cr = round(255 * sqrt(borne(c[0], 0, 1))); cv = round(255 * sqrt(borne(c[1], 0, 1))); cb = round(255 * sqrt(borne(c[2], 0, 1))); };
     me.ciel = function (c) { ci = round(255 * borne(c, 0, 1)); };
     me.maison = function (g, angle, debord, sou) { g0 = g & 255; g1 = angle; g3 = round(borne(debord / 1.27, 0, 1) * 255); e2 = round(borne(sou / 1.27, 0, 1) * 255); };
-    me.etat = function (e) { g2 = e; }; me.element = function (g, s) { e0 = g & 255; e1 = s; };
+    me.etat = function (e) { g2 = e; }; me.element = function (g, s) { e0 = g & 255; e1 = s; }; me.haut = function (h) { e2 = round(borne(h * 10, 0, 255)); };
     me.ouverture = function (a, y, l, h) { oa = a; oy = y; ol = round(l * 250); oh = round(h * 250); };          // milieu (a, y), largeur et hauteur ; demi-mesures en pas de 2 mm
     /* a, b : la place dans le plan du mur, pour l’ouverture ; u, v, w, t : aU */
     me.s = function (x, y, z, u, v, w, t, a, b) {
@@ -363,15 +400,15 @@
       p[k * 3] = x - me.x0; p[k * 3 + 1] = y; p[k * 3 + 2] = z - me.z0; N[i] = nx; N[i + 1] = ny; N[i + 2] = nz; N[i + 3] = mat;
       U[i] = round(u * 250); U[i + 1] = round(v * 250); U[i + 2] = round(borne(w, -120, 120) * 250); U[i + 3] = round(borne(t, -120, 120) * 250);
       O[i] = ol ? round((a - oa) * 500) : 0; O[i + 1] = ol ? round((b - oy) * 500) : 0; O[i + 2] = ol; O[i + 3] = oh;
-      C[i] = cr; C[i + 1] = cv; C[i + 2] = cb; C[i + 3] = ci; G[i] = g0; G[i + 1] = g1; G[i + 2] = g2; G[i + 3] = g3; F[i] = e0; F[i + 1] = e1; F[i + 2] = e2; F[i + 3] = 0;
+      C[i] = cr; C[i + 1] = cv; C[i + 2] = cb; C[i + 3] = ci; G[i] = g0; G[i + 1] = g1; G[i + 2] = g2; G[i + 3] = g3; F[i] = e0; F[i + 1] = e1; F[i + 2] = e2; F[i + 3] = me.rang;
     };
     return me;
   }
 
   var MURS = { crepi: M_CREPI, vieux: M_VIEUX, pierre: M_PIERRE, planches: M_PLANCHES, tole: M_TOLE, bac: M_TOLE };
-  var C_BANDEAU = [0.61, 0.565, 0.475], C_TAILLE = [0.555, 0.483, 0.376], C_LINTEAU = [0.150, 0.108, 0.072], C_SOUS = [0.22, 0.15, 0.10], C_FER = [0.05, 0.05, 0.05], C_ZINC = [0.36, 0.37, 0.37], C_FOND = [0.20, 0.18, 0.15];
-  /* profils, le long puis vers le dehors : gouttière, descente, tuile faîtière ; coins d’une cheminée et leurs normales */
-  var GX = [0.005, 0.02, 0.075, 0.12, 0.125], GY = [0, -0.065, -0.085, -0.05, 0.02], DX = [-0.04, -0.04, -0.02, 0.02, 0.04, 0.04], DY = [0, 0.05, 0.075, 0.075, 0.05, 0], FX = [-0.13, -0.07, 0.07, 0.13], FY = [-0.045, 0.055, 0.055, -0.045], QU = [1, 1, -1, -1], QV = [1, -1, -1, 1], QX = [0, 1, 0, -1], QZ = [1, 0, -1, 0];
+  var C_BANDEAU = [0.61, 0.565, 0.475], C_TAILLE = [0.555, 0.483, 0.376], C_LINTEAU = [0.150, 0.108, 0.072], C_SOUS = [0.22, 0.15, 0.10], C_FER = [0.05, 0.05, 0.05], C_ZINC = [0.27, 0.262, 0.245], C_FOND = [0.20, 0.18, 0.15];
+  /* profils, le long puis vers le dehors : gouttière (GB : les deux faces de son bout de gauche, GO : l’ordre qui les retourne pour l’autre), descente, tuile faîtière ; coins d’une cheminée et leurs normales */
+  var GX = [0.005, 0.02, 0.075, 0.12, 0.125], GY = [0, -0.065, -0.085, -0.05, 0.02], GB = [1, 2, 3, 4, 4, 0, 1, 1], GO = [3, 2, 1, 0, 6, 5, 4, 4], DX = [-0.04, -0.04, -0.02, 0.02, 0.04, 0.04], DY = [0, 0.05, 0.075, 0.075, 0.05, 0], FX = [-0.13, -0.07, 0.07, 0.13], FY = [-0.045, 0.055, 0.055, -0.045], QU = [1, 1, -1, -1], QV = [1, -1, -1, 1], QX = [0, 1, 0, -1], QZ = [1, 0, -1, 0];
   /* ce que rend le maçon : cinq groupes de six nombres (première face, nombre, normale x et z, un point du plan x et z ; les murs, puis le toit), et les faces qui portent ombre */
   function Sortie() { return { debut: 0, faces: 0, groupes: new Float64Array(30), volume: new Int32Array(10), nv: 0 }; }
 
@@ -379,19 +416,20 @@
    * Le maçon : une maison dans la plume E. pres : 0, de loin ; 1, de près ; 2, le seul bord des tuiles. Il travaille aussi en pleine sortie : rien n’y est créé, ses notes sont ici.
    */
   var mailler = (function () {
-    var P, E, X, pres, T, C, m, W, q0, ng, mur0, cosT, sinT, bec, matT, styleV, vitre;
+    var P, E, X, pres, T, C, m, W, q0, ng, mur0, cosT, sinT, bec, matT, styleV, vitre, HORS = 100;      // HORS : au-dessus du sol et sous l’arase, pour ce qui n’est pas un mur (cheminées, bois) : ni terre au pied, ni coulures, et la lumière de sa place
     function angle() { return round(Math.atan2(m.nz, m.nx) / Math.PI * 128) & 255; }
     function sur(k) { m = P.murs[k]; W = m.W; }
     function ferme(plan) { var g = X.groupes, i = ng++ * 6; g[i] = q0; g[i + 1] = E.k / 4 - q0; g[i + 2] = plan ? m.nx : 0; g[i + 3] = plan ? m.nz : 0; g[i + 4] = plan ? m.ox : P.x; g[i + 5] = plan ? m.oz : P.z; }
     function porte(a, n) { X.volume[X.nv++] = a; X.volume[X.nv++] = n; }
+    /* le ciel qu’on voit d’un point du mur : droit du pied à l’arase, pour que deux morceaux voisins, découpés autrement, disent la même chose */
     function ciel(a, y) {
-      var c = m.ciel, u = borne(a / W, 0, 1) * 2, i = min(1, floor(u)), v = borne((y - solDe(m, borne(a, 0, W)) - 0.8) / max(1, P.y1 - P.bas - 1.1), 0, 1); u -= i;
+      var c = m.ciel, u = borne(a / W, 0, 1) * 2, i = min(1, floor(u)), b = solDe(m, borne(a, 0, W)), v = (y - b - 0.8) / max(1, P.y1 - b - 1.1); u -= i;
       return (c[i] * (1 - u) + c[i + 1] * u) * (1 - v) + (c[i + 3] * (1 - u) + c[i + 4] * u) * v;
     }
     /* un sommet du mur ; d : vers le dehors */
     function s(a, y, d) { E.ciel(ciel(a, y)); E.s(m.ox + m.rx * a + m.nx * d, y, m.oz + m.rz * a + m.nz * d, m.u0 + a, y - P.yb, y - solDe(m, borne(a, 0, W)), arase(P, m.k, borne(a, 0, W)) - y, a, y); }
-    /* le même, pour ce qui est posé sur le mur ou dans une ouverture : sous l’arase et le retrait, à la place du sol et de l’arase */
-    function t(a, y, d) { E.ciel(ciel(a, y)); E.s(m.ox + m.rx * a + m.nx * d, y, m.oz + m.rz * a + m.nz * d, m.u0 + a, y - P.yb, arase(P, m.k, borne(a, 0, W)) - y, -d, a, y); }
+    /* le même, pour ce qui est posé sur le mur ou dans une ouverture : sous l’arase et le retrait, à la place du sol et de l’arase ; sa hauteur au-dessus du sol passe par aE */
+    function t(a, y, d) { E.ciel(ciel(a, y)); E.haut(y - solDe(m, borne(a, 0, W))); E.s(m.ox + m.rx * a + m.nx * d, y, m.oz + m.rz * a + m.nz * d, m.u0 + a, y - P.yb, arase(P, m.k, borne(a, 0, W)) - y, -d, a, y); }
     /* un morceau de mur, du sol (y0 nul) à l’arase (y1 nul) ; coupé sous le faîte, et tous les quatre mètres s’il touche le sol */
     function bande(a0, a1, y0, y1) {
       var c = W / 2, n, i, x, y; if (a1 - a0 < 0.004) return; if (a0 === 0) a0 = -0.002; if (a1 === W) a1 = W + 0.002;
@@ -450,7 +488,9 @@
       rectangle(a0, a1, w ? o.y : o.y - 0.06, y1, 0.02);
     }
     /* la peau du mur : ses couleurs et ce qu’il sait de lui */
-    function peau(o) { E.maison(P.graine, angle(), m.debord, P.soubassement); E.element(o ? o.graine : 0, P.mur === 'bac' ? 1 : 0); E.etat(o ? etat(o) : 0); E.couleur(C.mur); if (o) E.ouverture(o.a, o.y + o.h / 2, o.l, o.h); else E.ouverture(0, 0, 0, 0); E.face(m.nx, 0, m.nz, mur0); }
+    function peau(o) { E.maison(P.graine, angle(), m.debord, P.soubassement); E.element(o ? o.graine : 0, (P.mur === 'bac' ? 1 : 0) + (goulotte(m.k) ? 2 : 0)); E.etat(o ? etat(o) : 0); E.couleur(C.mur); if (o) E.ouverture(o.a, o.y + o.h / 2, o.l, o.h); else E.ouverture(0, 0, 0, 0); E.face(m.nx, 0, m.nz, mur0); }
+    /* où couper le mur entre deux ouvertures, b dessous, h dessus : à ras de la première, pour que les coulures de l’appui de la seconde aient la place de s’éteindre */
+    function coupe(b, h) { var y = b.y + b.h; return min((y + h.y) / 2, y + (b.auvent || b.lampe ? 0.80 : 0.36)); }
     function unMur(k) {
       var o, i, j, c, n, b0, b1, y0, y1, h0, h1, h, g, d; sur(k); q0 = E.k / 4; peau(null);
       if (!pres) {
@@ -462,7 +502,7 @@
       for (i = 0; i < n; i++) {
         c = m.travees[i]; b0 = i ? borne((m.travees[i - 1].b + c.a) / 2, m.travees[i - 1].h1 + 0.01, c.h0 - 0.01) : 0; b1 = i + 1 < n ? borne((c.b + m.travees[i + 1].a) / 2, c.h1 + 0.01, m.travees[i + 1].h0 - 0.01) : W;
         for (j = 0; j < c.l.length; j++) {
-          o = c.l[j]; h0 = o.a - o.l / 2; h1 = o.a + o.l / 2; y0 = j ? (c.l[j - 1].y + c.l[j - 1].h + o.y) / 2 : null; y1 = j + 1 < c.l.length ? (o.y + o.h + c.l[j + 1].y) / 2 : null; peau(o);
+          o = c.l[j]; h0 = o.a - o.l / 2; h1 = o.a + o.l / 2; y0 = j ? coupe(c.l[j - 1], o) : null; y1 = j + 1 < c.l.length ? coupe(o, c.l[j + 1]) : null; peau(o);
           /* les morceaux se chevauchent de trois centimètres, dans le même plan et de la même couleur : bord à bord, ou presque, des points clairs perçaient dans un mur vu d’enfilade */
           if (y1 !== null) y1 += 0.03; h = i + 1 < n ? min(b1 + 0.03, m.travees[i + 1].h0) : b1; g = h0 - min(0.03, h0 - b0); d = h1 + min(0.03, b1 - h1);
           bande(b0, h0, y0, y1); bande(h1, h, y0, y1); bande(g, d, y0, o.genre === 'fenetre' || o.genre === 'jour' ? o.y : o.y - 0.03); bande(g, d, o.y + o.h, y1);
@@ -475,31 +515,35 @@
     /* ---- le toit, dans le repère du mur m : a, y, d ; u et v : le long du bord, et depuis le bord dans la pente ---- */
     function r(a, y, d, u, v, w, z) { E.s(m.ox + m.rx * a + m.nx * d, y, m.oz + m.rz * a + m.nz * d, u, v, w, z, 0, 0); }
     function yPan(d) { return P.y1 + EP - T.pente * d; }
+    /* de combien le toit dépasse du mur k ; k − 1 : son voisin de gauche, k + 1 : celui de droite */
+    function bord(k) { return P.murs[k & 3].debord; }
+    /* ce mur porte-t-il une gouttière ? */
+    function goulotte(k) { return P.gouttiere && !P.murs[k].mitoyen && (T.forme === 'quatre' || (!(k & 1) && (T.forme !== 'un' || k !== T.haut))); }
     function nu(k, g, st, c) { sur(k); E.maison(P.graine, angle(), 0, 0); E.ouverture(0, 0, 0, 0); E.etat(0); E.element(g, st); E.ciel(c); }
     /* une bande droite, de bout en bout du mur : a0 à a1, y0 à y1, au plan d */
     function ruban(a0, a1, y0, y1, d) { r(a0, y0, d, 20 + a0, 0, 0, 0); r(a1, y0, d, 20 + a1, 0, 0, 0); r(a1, y1, d, 20 + a1, y1 - y0, 0, 0); r(a0, y1, d, 20 + a0, y1 - y0, 0, 0); }
-    /* une bande couchée vue de dessous, entre d0 (contre le mur) et d1 ; e0, e1 : de combien elle s’allonge aux deux bouts, à d0 puis à d1 */
-    function dessous(y, d0, d1, e0, e1) { r(-e0, y, d0, -e0, 0, 0, 0); r(W + e0, y, d0, W + e0, 0, 0, 0); r(W + e1, y, d1, W + e1, d1 - d0, 0, 0); r(-e1, y, d1, -e1, d1 - d0, 0, 0); }
+    /* une bande couchée vue de dessous, entre d0 (contre le mur) et d1 ; de combien elle s’allonge aux deux bouts : e0 à d0 ; à d1, eg à gauche et ed à droite */
+    function dessous(y, d0, d1, e0, eg, ed) { r(-e0, y, d0, -e0, 0, 0, 0); r(W + e0, y, d0, W + e0, 0, 0, 0); r(W + ed, y, d1, W + ed, d1 - d0, 0, 0); r(-eg, y, d1, -eg, d1 - d0, 0, 0); }
     /* un pan : son bord sur le mur k, entre a0 et a1 ; il monte de D mètres, où il va de f0 à f1 */
     function pan(k, a0, a1, D, f0, f1) {
-      var d = T.debord, h = (D + d) / cosT; nu(k, k, 0, 1); E.face(m.nx * sinT, cosT, m.nz * sinT, matT); E.couleur(C.toit);
+      var d = bord(k), h = (D + d) / cosT; nu(k, k, 0, 1); E.face(m.nx * sinT, cosT, m.nz * sinT, matT); E.couleur(C.toit);
       r(a0, yPan(d), d, a0 + 20, 0, h, T.pente); r(a1, yPan(d), d, a1 + 20, 0, h, T.pente); r(f1, yPan(-D), -D, f1 + 20, h, 0, T.pente); r(f0, yPan(-D), -D, f0 + 20, h, 0, T.pente);
     }
-    /* sous l’avant-toit du mur k ; e : de combien il dépasse aux bouts ; coin : il tourne (quatre pentes) */
-    function sousface(k, e, coin) {
-      var d = T.debord, y = yPan(d), n = T.genoise, i, z, a, b, dn, h = 0.10, x; nu(k, k, 3, 0.8);
-      E.face(m.nx, 0, m.nz, T.matiere === 'tuiles' ? M_GENOISE : M_ZINC); E.couleur(C.toit); ruban(-e, W + e, y - bec, y, d);
+    /* sous l’avant-toit du mur k ; coin : il tourne (quatre pentes) */
+    function sousface(k, coin) {
+      var d = bord(k), y = yPan(d), n = P.murs[k].mitoyen ? 0 : T.genoise, eg = bord(k - 1), ed = bord(k + 1), i, z, a, b, dn, h = 0.10, x; nu(k, k, 3, 0.8);
+      E.face(m.nx, 0, m.nz, T.matiere === 'tuiles' ? M_GENOISE : M_ZINC); E.couleur(C.toit); ruban(-eg, W + ed, y - bec, y, d);
       if (!pres || !n) {
-        E.face(-m.nx * sinT, -cosT, -m.nz * sinT, n ? M_ENDUIT : M_PLANCHES); E.couleur(n ? C.crepi : C_SOUS); E.ciel(0.35); E.element(k, 9); a = yPan(0) - bec - (n && !pres ? 0.12 : 0); b = coin ? 0 : e;
-        r(-b, a, 0, -b, 0, 0, 0); r(W + b, a, 0, W + b, 0, 0, 0); r(W + e, y - bec, d, W + e, d, 0, 0); r(-e, y - bec, d, -e, d, 0, 0); return;
+        E.face(-m.nx * sinT, -cosT, -m.nz * sinT, T.genoise ? M_ENDUIT : M_PLANCHES); E.couleur(T.genoise ? C.crepi : C_SOUS); E.ciel(0.35); E.element(k, 9); a = yPan(0) - bec - (n && !pres ? 0.12 : 0); b = coin ? 0 : 1;
+        r(-b * eg, a, 0, -b * eg, 0, 0, 0); r(W + b * ed, a, 0, W + b * ed, 0, 0, 0); r(W + ed, y - bec, d, W + ed, d, 0, 0); r(-eg, y - bec, d, -eg, d, 0, 0); return;
       }
       /* la génoise : un ou deux rangs de tuiles pris dans le mortier, chacun plus avancé que celui qui le porte */
       dn = (d - 0.09) / n; z = y - bec; x = coin ? 1 : 0;
       for (i = n; i > 0; i--) {
         b = i * dn; a = (i - 1) * dn; E.ciel(0.25); E.element(k, 9);
-        if (i === n) { E.face(0, -1, 0, M_ENDUIT); E.couleur(C.toit); dessous(z, b, d, x * b, x ? d : e); }
+        if (i === n) { E.face(0, -1, 0, M_ENDUIT); E.couleur(C.toit); dessous(z, b, d, x * b, eg, ed); }
         E.face(m.nx, 0, m.nz, M_GENOISE); E.couleur(C.toit); E.ciel(0.45); E.element(k, i); ruban(-x * b, W + x * b, z - h, z, b);
-        E.face(0, -1, 0, M_ENDUIT); E.couleur(C.crepi); E.ciel(0.25); E.element(k, 9); dessous(z - h, a, b, x * a, x * b);
+        E.face(0, -1, 0, M_ENDUIT); E.couleur(C.crepi); E.ciel(0.25); E.element(k, 9); dessous(z - h, a, b, x * a, x * b, x * b);
         if (!coin) {                                                                     // ses bouts, au ras du pignon ; le rang du haut est bouché jusque sous les tuiles
           a = i === n ? yPan(b) - 0.012 : z; y = i === n ? yPan(0) - 0.012 : z;
           E.ciel(0.6); E.face(-m.rx, 0, -m.rz, M_ENDUIT); r(0, z - h, 0, 0, 0, 0, 0); r(0, z - h, b, b, 0, 0, 0); r(0, a, b, b, a - z + h, 0, 0); r(0, y, 0, 0, y - z + h, 0, 0);
@@ -510,9 +554,9 @@
     }
     /* la rive : le bout des tuiles le long du pignon k ; en montant puis en descendant */
     function rive(k) {
-      var e = T.rive, i, a0, a1, y0, y1, z, h = 0.13, d0 = T.debord, un = T.forme === 'un', sens = (T.haut === 2) === (k === 1); nu(k, k, 5, 1);
+      var e = bord(k), eg = bord(k - 1), ed = bord(k + 1), i, a0, a1, y0, y1, z, h = 0.13, un = T.forme === 'un', sens = (T.haut === 2) === (k === 1); nu(k, k, 5, 1);
       for (i = 0; i < (un ? 1 : 2); i++) {
-        a0 = i ? W / 2 : -d0; a1 = i || un ? W + d0 : W / 2; y0 = P.y1 + EP + T.pente * (un ? (sens ? a0 : W - a0) : i ? W / 2 : -d0); y1 = P.y1 + EP + T.pente * (un ? (sens ? a1 : W - a1) : i ? -d0 : W / 2);
+        a0 = i ? W / 2 : -eg; a1 = i || un ? W + ed : W / 2; y0 = P.y1 + EP + T.pente * (un ? (sens ? a0 : W - a0) : i ? W / 2 : -eg); y1 = P.y1 + EP + T.pente * (un ? (sens ? a1 : W - a1) : i ? -ed : W / 2);
         E.face(m.nx, 0, m.nz, T.matiere === 'tuiles' ? M_GENOISE : M_ZINC); E.element(k, 5); E.couleur(C.toit); E.ciel(1); r(a0, y0 - h, e, a0 + 20, 0, 0, 0); r(a1, y1 - h, e, a1 + 20, 0, 0, 0); r(a1, y1, e, a1 + 20, h, 0, 0); r(a0, y0, e, a0 + 20, h, 0, 0);
         /* son bout, sous l’égout : sans lui, un carré de ciel au coin du toit */
         z = h - bec + 0.002;
@@ -539,19 +583,19 @@
     function pilier(a, d, u, v, y0, y1, mat, dessus) {
       var i, p; for (i = 0; i < 4; i++) {
         p = (i + 3) % 4; E.face(m.rx * QX[i] + m.nx * QZ[i], 0, m.rz * QX[i] + m.nz * QZ[i], mat);
-        r(a + QU[p] * u, y0, d + QV[p] * v, i * 1.7 + (i & 1 ? QV[p] * v : QU[p] * u), y0 - P.yb, 9, 9); r(a + QU[i] * u, y0, d + QV[i] * v, i * 1.7 + (i & 1 ? QV[i] * v : QU[i] * u), y0 - P.yb, 9, 9);
-        r(a + QU[i] * u, y1, d + QV[i] * v, i * 1.7 + (i & 1 ? QV[i] * v : QU[i] * u), y1 - P.yb, 9, 9); r(a + QU[p] * u, y1, d + QV[p] * v, i * 1.7 + (i & 1 ? QV[p] * v : QU[p] * u), y1 - P.yb, 9, 9);
+        r(a + QU[p] * u, y0, d + QV[p] * v, i * 1.7 + (i & 1 ? QV[p] * v : QU[p] * u), y0 - P.yb, HORS, HORS); r(a + QU[i] * u, y0, d + QV[i] * v, i * 1.7 + (i & 1 ? QV[i] * v : QU[i] * u), y0 - P.yb, HORS, HORS);
+        r(a + QU[i] * u, y1, d + QV[i] * v, i * 1.7 + (i & 1 ? QV[i] * v : QU[i] * u), y1 - P.yb, HORS, HORS); r(a + QU[p] * u, y1, d + QV[p] * v, i * 1.7 + (i & 1 ? QV[p] * v : QU[p] * u), y1 - P.yb, HORS, HORS);
       }
       if (dessus) { E.face(0, 1, 0, M_ENDUIT); r(a - u, y1, d + v, 0, 0, 0, 0); r(a + u, y1, d + v, 2 * u, 0, 0, 0); r(a + u, y1, d - v, 2 * u, 2 * v, 0, 0); r(a - u, y1, d - v, 0, 2 * v, 0, 0); }
     }
-    /* une pièce de bois sous l’auvent : huit centimètres de large, e de haut ; son arête du haut va de (d0, y0) à (d1, y1). Ses côtés et son dessous ; puis son bout, ou son dessus */
-    function barre(a, d0, y0, d1, y1, e, bout) {
+    /* une pièce de bois sous l’auvent, ou le coude d’une descente : huit centimètres de large, e de haut ; son arête du haut va de (d0, y0) à (d1, y1). Ses côtés et son dessous ; puis son bout, ou son dessus */
+    function barre(a, d0, y0, d1, y1, e, mat, bout) {
       var l = sqrt((d1 - d0) * (d1 - d0) + (y1 - y0) * (y1 - y0)), nd = (y1 - y0) / l, ny = (d1 - d0) / l, b = a - 0.04, c = a + 0.04;
-      E.face(-m.rx, 0, -m.rz, M_PLANCHES); r(b, y0 - e, d0, 0, 0, 9, 9); r(b, y1 - e, d1, 0, l, 9, 9); r(b, y1, d1, e, l, 9, 9); r(b, y0, d0, e, 0, 9, 9);
-      E.face(m.rx, 0, m.rz, M_PLANCHES); r(c, y1 - e, d1, 0, l, 9, 9); r(c, y0 - e, d0, 0, 0, 9, 9); r(c, y0, d0, e, 0, 9, 9); r(c, y1, d1, e, l, 9, 9);
-      E.face(m.nx * nd, -ny, m.nz * nd, M_PLANCHES); r(b, y0 - e, d0, 0, 0, 9, 9); r(c, y0 - e, d0, 0.08, 0, 9, 9); r(c, y1 - e, d1, 0.08, l, 9, 9); r(b, y1 - e, d1, 0, l, 9, 9);
-      if (bout) { E.face(m.nx, 0, m.nz, M_PLANCHES); r(b, y1 - e, d1, 0, 0, 9, 9); r(c, y1 - e, d1, 0.08, 0, 9, 9); r(c, y1, d1, 0.08, e, 9, 9); r(b, y1, d1, 0, e, 9, 9); }
-      else { E.face(-m.nx * nd, ny, -m.nz * nd, M_PLANCHES); r(b, y1, d1, 0, l, 9, 9); r(c, y1, d1, 0.08, l, 9, 9); r(c, y0, d0, 0.08, 0, 9, 9); r(b, y0, d0, 0, 0, 9, 9); }
+      E.face(-m.rx, 0, -m.rz, mat); r(b, y0 - e, d0, 0, 0, HORS, HORS); r(b, y1 - e, d1, 0, l, HORS, HORS); r(b, y1, d1, e, l, HORS, HORS); r(b, y0, d0, e, 0, HORS, HORS);
+      E.face(m.rx, 0, m.rz, mat); r(c, y1 - e, d1, 0, l, HORS, HORS); r(c, y0 - e, d0, 0, 0, HORS, HORS); r(c, y0, d0, e, 0, HORS, HORS); r(c, y1, d1, e, l, HORS, HORS);
+      E.face(m.nx * nd, -ny, m.nz * nd, mat); r(b, y0 - e, d0, 0, 0, HORS, HORS); r(c, y0 - e, d0, 0.08, 0, HORS, HORS); r(c, y1 - e, d1, 0.08, l, HORS, HORS); r(b, y1 - e, d1, 0, l, HORS, HORS);
+      if (bout) { E.face(m.nx, 0, m.nz, mat); r(b, y1 - e, d1, 0, 0, HORS, HORS); r(c, y1 - e, d1, 0.08, 0, HORS, HORS); r(c, y1, d1, 0.08, e, HORS, HORS); r(b, y1, d1, 0, e, HORS, HORS); }
+      else { E.face(-m.nx * nd, ny, -m.nz * nd, mat); r(b, y1, d1, 0, l, HORS, HORS); r(c, y1, d1, 0.08, l, HORS, HORS); r(c, y0, d0, 0.08, 0, HORS, HORS); r(b, y0, d0, 0, 0, HORS, HORS); }
     }
     /* l’auvent d’une porte : son pan de tuiles, leur bord, ses joues ; de près, son plancher, et deux équerres de bois, chevron et jambe de force. Quatre-vingts centimètres de saillie, trente pour cent de pente */
     function auvent(k, o) {
@@ -559,13 +603,13 @@
       E.face(m.nx * 0.287, 0.958, m.nz * 0.287, matT); E.couleur(C.toit); r(a0, b, 0.8, u, 0, 0.835, 0.3); r(a1, b, 0.8, v, 0, 0.835, 0.3); r(a1, h, 0, v, 0.835, 0, 0.3); r(a0, h, 0, u, 0.835, 0, 0.3);
       i = pres ? 0.07 : 0.13; E.face(m.nx, 0, m.nz, M_GENOISE); E.element(40, 3); r(a0, b - i, 0.8, u, 0, 0, 0); r(a1, b - i, 0.8, v, 0, 0, 0); r(a1, b, 0.8, v, i, 0, 0); r(a0, b, 0.8, u, i, 0, 0);
       E.couleur(C_SOUS); E.element(40, 9);
-      E.face(-m.rx, 0, -m.rz, x); r(a0, h - 0.13, 0, 0, 0, 9, 9); r(a0, b - 0.13, 0.8, 0, 0.8, 9, 9); r(a0, b, 0.8, 0.13, 0.8, 9, 9); r(a0, h, 0, 0.13, 0, 9, 9);
-      E.face(m.rx, 0, m.rz, x); r(a1, b - 0.13, 0.8, 0, 0.8, 9, 9); r(a1, h - 0.13, 0, 0, 0, 9, 9); r(a1, h, 0, 0.13, 0, 9, 9); r(a1, b, 0.8, 0.13, 0.8, 9, 9);
+      E.face(-m.rx, 0, -m.rz, x); r(a0, h - 0.13, 0, 0, 0, HORS, HORS); r(a0, b - 0.13, 0.8, 0, 0.8, HORS, HORS); r(a0, b, 0.8, 0.13, 0.8, HORS, HORS); r(a0, h, 0, 0.13, 0, HORS, HORS);
+      E.face(m.rx, 0, m.rz, x); r(a1, b - 0.13, 0.8, 0, 0.8, HORS, HORS); r(a1, h - 0.13, 0, 0, 0, HORS, HORS); r(a1, h, 0, 0.13, 0, HORS, HORS); r(a1, b, 0.8, 0.13, 0.8, HORS, HORS);
       if (!pres) return;
-      E.face(m.nx, 0, m.nz, M_PLANCHES); r(a0, b - 0.13, 0.785, 0, a0, 9, 9); r(a1, b - 0.13, 0.785, 0, a1, 9, 9); r(a1, b, 0.785, 0.13, a1, 9, 9); r(a0, b, 0.785, 0.13, a0, 9, 9);
-      E.ciel(0.40); E.face(-m.nx * 0.287, -0.958, -m.nz * 0.287, M_PLANCHES); r(a0, h - 0.13, 0, a0, 0, 9, 9); r(a1, h - 0.13, 0, a1, 0, 9, 9); r(a1, b - 0.13, 0.8, a1, 0.8, 9, 9); r(a0, b - 0.13, 0.8, a0, 0.8, 9, 9);
+      E.face(m.nx, 0, m.nz, M_PLANCHES); r(a0, b - 0.13, 0.785, 0, a0, HORS, HORS); r(a1, b - 0.13, 0.785, 0, a1, HORS, HORS); r(a1, b, 0.785, 0.13, a1, HORS, HORS); r(a0, b, 0.785, 0.13, a0, HORS, HORS);
+      E.ciel(0.40); E.face(-m.nx * 0.287, -0.958, -m.nz * 0.287, M_PLANCHES); r(a0, h - 0.13, 0, a0, 0, HORS, HORS); r(a1, h - 0.13, 0, a1, 0, HORS, HORS); r(a1, b - 0.13, 0.8, a1, 0.8, HORS, HORS); r(a0, b - 0.13, 0.8, a0, 0.8, HORS, HORS);
       E.ciel(0.6);
-      for (i = -1; i < 2; i += 2) { a = o.a + i * (w - 0.14); barre(a, 0, y + 0.433, 0.70, y + 0.223, 0.09, true); barre(a, 0, y + 0.015, 0.56, y + 0.179, 0.075, false); }
+      for (i = -1; i < 2; i += 2) { a = o.a + i * (w - 0.14); barre(a, 0, y + 0.433, 0.70, y + 0.223, 0.09, M_PLANCHES, true); barre(a, 0, y + 0.015, 0.56, y + 0.179, 0.075, M_PLANCHES, false); }
     }
     /* le corps, sa ceinture, quatre pieds et une dalle : le vent passe, la pluie non */
     function cheminee(c) {
@@ -576,47 +620,51 @@
       E.couleur(C.pierre); pilier(c.a, c.d, u + e, v + e, c.y + 0.16, c.y + 0.22, M_ENDUIT, true);
       E.face(0, -1, 0, M_ENDUIT); E.ciel(0.3); u += e; v += e; k = c.y + 0.16; r(c.a - u, k, c.d - v, 0, 0, 0, 0); r(c.a + u, k, c.d - v, 2 * u, 0, 0, 0); r(c.a + u, k, c.d + v, 2 * u, 2 * v, 0, 0); r(c.a - u, k, c.d + v, 0, 2 * v, 0, 0); E.ciel(1);
     }
-    /* gouttière demi-ronde au bord du mur k, et sa descente au coin */
+    /* gouttière demi-ronde au bord du mur k : fermée à ses deux bouts ; sur un toit à quatre pentes, coupée d’onglet pour rejoindre la suivante */
     function gouttiere(k) {
-      var d = T.debord, y = yPan(d) - bec + 0.02, i, e = T.forme === 'quatre' ? T.debord : T.rive, q, n0, n1; nu(k, k, 0, 0.35); E.couleur(C_FOND);
-      E.face(-m.nx * 0.63, 0.777, -m.nz * 0.63, M_ENDUIT); r(-e, y + GY[4], d + GX[4], -e, 0, 0, 0); r(W + e, y + GY[4], d + GX[4], W + e, 0, 0, 0); r(W + e, y + GY[1], d + GX[1], W + e, 0.13, 0, 0); r(-e, y + GY[1], d + GX[1], -e, 0.13, 0, 0); E.ciel(0.8); E.couleur(C_ZINC);      // vue d’en haut, elle a un fond ; penché vers le mur, il tourne le dos à qui la voit d’en bas et ne perce pas en pointillé
-      for (i = 0; i < 4; i++) { n0 = GY[i] - GY[i + 1]; n1 = GX[i + 1] - GX[i]; q = -sqrt(n0 * n0 + n1 * n1); E.face(m.nx * n0 / q, n1 / q, m.nz * n0 / q, M_ZINC); r(-e, y + GY[i], d + GX[i], -e, i * 0.04, 0, 0); r(W + e, y + GY[i], d + GX[i], W + e, i * 0.04, 0, 0); r(W + e, y + GY[i + 1], d + GX[i + 1], W + e, i * 0.04 + 0.04, 0, 0); r(-e, y + GY[i + 1], d + GX[i + 1], -e, i * 0.04 + 0.04, 0, 0); }
+      var d = bord(k), y = yPan(d) - bec + 0.02, x = T.forme === 'quatre' ? 1 : 0, eg = bord(k - 1), ed = bord(k + 1), i, q, n0, n1; nu(k, k, 0, 0.35); E.couleur(C_FOND);
+      function g(i, v) { r(-eg - x * GX[i], y + GY[i], d + GX[i], -eg, v, 0, 0); } function h(i, v) { r(W + ed + x * GX[i], y + GY[i], d + GX[i], W + ed, v, 0, 0); }
+      E.face(-m.nx * 0.63, 0.777, -m.nz * 0.63, M_ENDUIT); g(4, 0); h(4, 0); h(1, 0.13); g(1, 0.13); E.ciel(0.8); E.couleur(C_ZINC);      // vue d’en haut, elle a un fond ; penché vers le mur, il tourne le dos à qui la voit d’en bas et ne perce pas en pointillé
+      for (i = 0; i < 4; i++) { n0 = GY[i] - GY[i + 1]; n1 = GX[i + 1] - GX[i]; q = -sqrt(n0 * n0 + n1 * n1); E.face(m.nx * n0 / q, n1 / q, m.nz * n0 / q, M_ZINC); g(i, i * 0.04); h(i, i * 0.04); h(i + 1, i * 0.04 + 0.04); g(i + 1, i * 0.04 + 0.04); }
+      if (!x) { E.face(-m.rx, 0, -m.rz, M_ZINC); for (i = 0; i < 8; i++) g(GB[i], 0); E.face(m.rx, 0, m.rz, M_ZINC); for (i = 0; i < 8; i++) h(GB[GO[i]], 0); }
     }
-    function descente(k, a) {
-      var y0, y1, i, n0, n1, q; nu(k, k, 0, 0.7); E.couleur(C_ZINC); y0 = solDe(m, a) - 0.1; y1 = P.y1 - 0.12 - 0.1 * T.genoise;
+    /* sa descente, là où le plan l’a mise, et le coude qui l’y amène sous la génoise */
+    function descente(k) {
+      var a = P.murs[k].tuyau, z = yPan(bord(k)) - bec, y0, y1, i, n0, n1, q; if (a < 0) return; nu(k, k, 0, 0.7); E.couleur(P.peint ? C.mur : C_ZINC); y0 = solDe(m, a) - 0.1; y1 = z - 0.16 - 0.1 * T.genoise;
+      barre(a, 0, y1 + 0.06, bord(k) + 0.08, z - 0.03, 0.07, M_ZINC, false);
       for (i = 0; i < 5; i++) { n0 = DY[i + 1] - DY[i]; n1 = DX[i + 1] - DX[i]; q = sqrt(n0 * n0 + n1 * n1); E.face(-m.rx * n0 / q + m.nx * n1 / q, 0, -m.rz * n0 / q + m.nz * n1 / q, M_ZINC); r(a + DX[i], y0, DY[i], i * 0.04, 0, 0, 0); r(a + DX[i + 1], y0, DY[i + 1], i * 0.04 + 0.04, 0, 0, 0); r(a + DX[i + 1], y1, DY[i + 1], i * 0.04 + 0.04, y1 - y0, 0, 0); r(a + DX[i], y1, DY[i], i * 0.04, y1 - y0, 0, 0); }
     }
     function dalle() {
       var i, d = T.debord, y = P.y1 + 0.03; nu(0, 0, 9, 1); E.face(0, 1, 0, M_ENDUIT); E.couleur(C.toit); r(-d, y, d, 0, 0, 0, 0); r(P.L + d, y, d, P.L, 0, 0, 0); r(P.L + d, y, -P.l - d, P.L, P.l, 0, 0); r(-d, y, -P.l - d, 0, P.l, 0, 0);
-      for (i = 0; i < 4; i++) { sur(i); E.ciel(0.8); E.face(m.nx, 0, m.nz, M_ENDUIT); ruban(-d, W + d, y - 0.09, y, d); E.face(0, -1, 0, M_ENDUIT); E.ciel(0.4); dessous(y - 0.09, 0, d, 0, d); }
+      for (i = 0; i < 4; i++) { sur(i); E.ciel(0.8); E.face(m.nx, 0, m.nz, M_ENDUIT); ruban(-d, W + d, y - 0.09, y, d); E.face(0, -1, 0, M_ENDUIT); E.ciel(0.4); dessous(y - 0.09, 0, d, 0, d, d); }
     }
     function appentis() {
-      var y, e = T.rive, d = T.debord, k = T.haut === 2 ? 0 : 2; pan(k, -e, P.L + e, P.l + d, -e, P.L + e); sousface(k, e, false); rive(1); rive(3);
-      nu(T.haut, 0, 9, 1); y = P.y1 + EP + T.pente * (P.l + d); E.face(m.nx, 0, m.nz, M_ENDUIT); E.couleur(C.toit); ruban(-e, W + e, y - 0.1, y, d);
-      E.face(0, -1, 0, M_ENDUIT); E.ciel(0.4); r(-e, y - 0.1 - T.pente * d, 0, 0, 0, 0, 0); r(W + e, y - 0.1 - T.pente * d, 0, W, 0, 0, 0); r(W + e, y - 0.1, d, W, d, 0, 0); r(-e, y - 0.1, d, 0, d, 0, 0);
+      var d = bord(T.haut), y = P.y1 + EP + T.pente * (P.l + d), k = 2 - T.haut, eg = bord(k - 1), ed = bord(k + 1); pan(k, -eg, P.L + ed, P.l + d, -eg, P.L + ed); sousface(k, false); rive(1); rive(3);
+      nu(T.haut, 0, 9, 1); E.face(m.nx, 0, m.nz, M_ENDUIT); E.couleur(C.toit); ruban(-ed, W + eg, y - 0.1, y, d);
+      E.face(0, -1, 0, M_ENDUIT); E.ciel(0.4); r(-ed, y - 0.1 - T.pente * d, 0, 0, 0, 0, 0); r(W + eg, y - 0.1 - T.pente * d, 0, W, 0, 0, 0); r(W + eg, y - 0.1, d, W, d, 0, 0); r(-ed, y - 0.1, d, 0, d, 0, 0);
     }
     function leToit() {
-      var l = P.l, L = P.L, e = T.rive, d = T.debord, i, y; q0 = E.k / 4;
+      var l = P.l, L = P.L, d = T.debord, i, y; q0 = E.k / 4;
       if (T.forme === 'plat') { dalle(); if (!pres) porte(q0, E.k / 4 - q0); ferme(false); return; }
-      if (T.forme === 'deux') { pan(0, -e, L + e, l / 2, -e, L + e); pan(2, -e, L + e, l / 2, -e, L + e); sousface(0, e, false); sousface(2, e, false); rive(1); rive(3); }
-      else if (T.forme === 'quatre') { pan(0, -d, L + d, l / 2, l / 2, L - l / 2); pan(2, -d, L + d, l / 2, l / 2, L - l / 2); pan(1, -d, l + d, l / 2, l / 2, l / 2); pan(3, -d, l + d, l / 2, l / 2, l / 2); for (i = 0; i < 4; i++) sousface(i, d, true); }
+      if (T.forme === 'deux') { for (i = 0; i < 4; i += 2) { pan(i, -bord(i - 1), L + bord(i + 1), l / 2, -bord(i - 1), L + bord(i + 1)); sousface(i, false); } rive(1); rive(3); }
+      else if (T.forme === 'quatre') { pan(0, -d, L + d, l / 2, l / 2, L - l / 2); pan(2, -d, L + d, l / 2, l / 2, L - l / 2); pan(1, -d, l + d, l / 2, l / 2, l / 2); pan(3, -d, l + d, l / 2, l / 2, l / 2); for (i = 0; i < 4; i++) sousface(i, true); }
       else appentis();
       for (i = 0; i < 4; i++) for (y = 0; y < P.murs[i].ouv.length; y++) if (P.murs[i].ouv[y].auvent) auvent(i, P.murs[i].ouv[y]);
       for (i = 0; i < P.cheminees.length; i++) cheminee(P.cheminees[i]);
       if (!pres) { porte(q0, E.k / 4 - q0); ferme(false); return; }
       if (T.matiere === 'tuiles') {
         y = P.y1 + EP + T.pente * l / 2;
-        if (T.forme === 'deux') faitage(-e, -l / 2, y, L + e, -l / 2, y, 2);
+        if (T.forme === 'deux') faitage(-bord(3), -l / 2, y, L + bord(1), -l / 2, y, 2);
         if (T.forme === 'quatre') { faitage(l / 2, -l / 2, y, L - l / 2, -l / 2, y, 0); i = P.y1 + EP - T.pente * d; faitage(-d, d, i, l / 2, -l / 2, y, 1); faitage(-d, -l - d, i, l / 2, -l / 2, y, 1); faitage(L + d, d, i, L - l / 2, -l / 2, y, 1); faitage(L + d, -l - d, i, L - l / 2, -l / 2, y, 1); }
-        if (P.gouttiere) { if (T.forme !== 'un') { gouttiere(0); gouttiere(2); descente(0, 0.12); descente(2, 0.12); } else { gouttiere(T.haut === 2 ? 0 : 2); descente(T.haut === 2 ? 0 : 2, 0.12); } if (T.forme === 'quatre') { gouttiere(1); gouttiere(3); } }
+        for (i = 0; i < 4; i++) if (goulotte(i)) { gouttiere(i); descente(i); }
       }
       ferme(false);
     }
     /* le bord des tuiles, en vrai relief : au bout de chaque file, une demi-lune et son dos, qui se fond dans le pan à quarante centimètres. aU.w : ce que le nuanceur ôte aux sommets du haut pour les coucher sous le pan */
-    function ourlet(k, e) {
-      var d = T.debord, n, i, x, y0 = yPan(d), y1 = yPan(d - 0.4), a, h = 0.055, H = 0.068, B = 0.016; q0 = E.k / 4; nu(k, k, 6, 1); E.couleur(C.toit); n = floor((W + 2 * e) / TUILE); a = ceil((20 - e) / TUILE - 0.2) * TUILE - 20;
+    function ourlet(k) {
+      var d = bord(k), eg = bord(k - 1), ed = bord(k + 1), n, i, x, y0 = yPan(d), y1 = yPan(d - 0.4), a, h = 0.055, H = 0.068, B = 0.016; nu(k, k, 6, 1); E.couleur(C.toit); n = floor((W + eg + ed) / TUILE); a = ceil((20 - eg) / TUILE - 0.2) * TUILE - 20;
       for (i = 0; i < n; i++) {
-        x = a + (i + 0.5) * TUILE; if (x + 0.09 > W + e) break;
+        x = a + (i + 0.5) * TUILE; if (x + 0.09 > W + ed) break;
         E.element(k, 6); E.face(m.nx, 0, m.nz, M_GENOISE); r(x - 0.088, y0 - 0.012, d + 0.012, -0.088, -0.012, 0, 0); r(x + 0.088, y0 - 0.012, d + 0.012, 0.088, -0.012, 0, 0); r(x + 0.048, y0 + h, d + 0.012, 0.048, h, 0, H); r(x - 0.048, y0 + h, d + 0.012, -0.048, h, 0, H);
         E.element(k, 2);
         E.face(m.rx * -0.82 + m.nx * 0.18, 0.55, m.rz * -0.82 + m.nz * 0.18, matT); r(x - 0.088, y0 - 0.012, d + 0.012, x + 20 - 0.088, 0, 1, 0); r(x - 0.048, y0 + h, d + 0.012, x + 20 - 0.048, 0, 1, H); r(x - 0.048, y1 + 0.002, d - 0.4, x + 20 - 0.048, 0.42, 1, B); r(x - 0.088, y1 - 0.012, d - 0.4, x + 20 - 0.088, 0.42, 1, 0);
@@ -625,16 +673,22 @@
       }
     }
     return function (p, plume, niveau, sortie) {
-      var i; P = p; E = plume; pres = niveau; X = sortie || Sortie(); T = P.toit; C = P.couleurs; ng = 0; X.nv = 0; X.debut = E.k / 4; mur0 = MURS[P.mur];
+      var i; P = p; E = plume; E.rang = P.rang || 0; pres = niveau; X = sortie || Sortie(); T = P.toit; C = P.couleurs; ng = 0; X.nv = 0; X.debut = E.k / 4; mur0 = MURS[P.mur];
       cosT = 1 / sqrt(1 + T.pente * T.pente); sinT = T.pente * cosT; bec = T.matiere === 'tuiles' ? 0.07 : 0.03; matT = T.matiere === 'tuiles' ? M_TUILES : T.matiere === 'tole' ? M_BAC : M_ENDUIT; styleV = P.volets === 'barres' ? 1 : 0; vitre = P.genre === 'villa' ? 1 : 0;
-      if (niveau === 2) for (i = 0; i < 4; i++) { q0 = E.k / 4; sur(i); if (T.matiere === 'tuiles' && T.forme !== 'plat' && (T.forme === 'quatre' || (T.forme === 'deux' ? !(i & 1) : i === (T.haut === 2 ? 0 : 2)))) ourlet(i, T.forme === 'quatre' ? T.debord : T.rive); ferme(true); }
+      if (niveau === 2) for (i = 0; i < 4; i++) { q0 = E.k / 4; sur(i); if (T.matiere === 'tuiles' && T.forme !== 'plat' && !m.mitoyen && (T.forme === 'quatre' || (T.forme === 'deux' ? !(i & 1) : i !== T.haut && !(i & 1)))) ourlet(i); ferme(true); }
       else { for (i = 0; i < 4; i++) unMur(i); leToit(); }
       X.faces = E.k / 4 - X.debut; i = X; P = E = X = T = C = m = null; return i;
     };
   })();
 
   /* ================================================================== 4. les nuanceurs : une seule matière, que le décor habille */
-  var SOMMET_T = ['attribute vec4 aN;', 'attribute vec4 aU;', 'attribute vec4 aO;', 'attribute vec4 aC;', 'attribute vec4 aG;', 'attribute vec4 aE;', 'varying vec4 vMn;', 'varying vec4 vMu;', 'varying vec4 vMo;', 'varying vec4 vMc;', 'varying vec4 vMg;', 'varying vec4 vMe;', 'varying vec4 vMl;', 'uniform vec3 uLumDir;', 'uniform float uMaiR;'].join('\n');
+  var SOMMET_T = ['attribute vec4 aN;', 'attribute vec4 aU;', 'attribute vec4 aO;', 'attribute vec4 aC;', 'attribute vec4 aG;', 'attribute vec4 aE;', 'varying vec4 vMn;', 'varying vec4 vMu;', 'varying vec4 vMo;', 'varying vec4 vMc;', 'varying vec4 vMg;', 'varying vec4 vMe;', 'varying vec4 vMl;', 'uniform vec3 uLumDir;', 'uniform float uMaiR;',
+    /* part de soleil et ciel le long d’un mur, entre son pied p et son arase, H mètres plus haut ; r : où l’on est entre les deux ; w : part des ombres proches. Le calcul de qJour (quad-decor.js), droit du pied à l’arase : deux morceaux voisins, découpés autrement, disent la même chose */
+    'vec2 mMur( const in vec3 p, const in float H, const in float r, const in float w ) {',
+    '  vec2 g = clamp( p.xz, 0.0, uCarre.z ); vec3 q = vec3( p.x + uCarre.x, p.y + 2.0, p.z + uCarre.y ); vec4 b = textureLod( uBal, g * uRelU.w + uBalD.xy, 0.0 ), t = textureLod( uTeinte, g * uRelU.w, 0.0 );',
+    '  float y = p.y - qNoeud( ivec2( g + 0.5 ) ), c = t.a * 31.875; vec2 h = vec2( y, y + H ), a = b.ab * 64.0 - 8.0, s = mix( smoothstep( a.x - 1.2, a.x + 1.6, h ), smoothstep( a.y - 1.2, a.y + 1.6, h ), w ), o = mix( vec2( 1.0 ), 0.42 + 0.58 * clamp( h / max( c, 0.1 ), 0.0, 1.0 ), smoothstep( 1.5, 5.0, c ) );',
+    '  return vec2( mOmbreNuages( q ) * mOmbreRelief( q ) * mix( s.x, s.y, r ), t.b * mix( o.x, o.y, r ) );',
+    '}'].join('\n');
   /* le bord des tuiles en relief se couche sous le pan, normales comprises, à mesure que ses files se resserrent dans l’image : de loin, ou vues d’enfilade, elles feraient une dentelle qui grouille. e : la largeur d’une file, en part de la hauteur de l’image */
   var SOMMET_B = ['#include <begin_vertex>', '  vMn = vec4( aN.xyz, aN.w * 127.0 ); vMu = aU * 0.004; vMo = aO * 0.002; vMc = vec4( aC.rgb * aC.rgb, aC.a ); vMg = aG; vMe = aE;',
     '  if ( abs( vMn.w - 8.5 ) < 0.6 && abs( aE.y - ( vMn.w < 8.5 ? 2.0 : 6.0 ) ) < 0.5 ) {',
@@ -649,19 +703,37 @@
   var SOMMET_F = [
     '{ vec3 pm = vBrumeRel + uOeil; float an = aG.y * 0.02454369, lh = max( length( uLumDir.xz ), 0.05 ); vec2 wn = vec2( cos( an ), sin( an ) );',
     '  vMl.xyz = vec3( dot( uLumDir.xz, vec2( wn.y, - wn.x ) ), uLumDir.y, dot( uLumDir.xz, wn ) );',
-    '  vec3 so = pm + uLumDir * min( 6.0 / lh, 14.0 ); so.xz += aN.xz * 1.5; vJour.x = qJour( so ).x;',
-    '  vec2 dv = qJour( vec3( pm.x + wn.x * 6.0, pm.y, pm.z + wn.y * 6.0 ) ); vJour.y = max( vJour.y, dv.y ); vMl.w = dv.x;',
+    '  float ma = vMn.w, hb = 0.0, ht = 0.0; bool mu = ma < 4.5 ? aU.z < 24750.0 : ma < 7.5 || ( ma > 9.5 && ma < 10.5 && aE.y < 8.5 ) || ( ma > 11.5 && ma < 13.5 ); if ( mu ) { hb = ma < 4.5 ? vMu.z : aE.z * 0.1; ht = ma < 4.5 ? vMu.w : vMu.z; }',
+    '  vec3 so = pm + uLumDir * min( 6.0 / lh, 14.0 ), dp = pm; so.xz += ( mu ? wn : aN.xz ) * 1.5; dp.xz += wn * 6.0; so.y -= hb; dp.y -= hb; float H = hb + ht, r = hb / max( H, 0.1 ); vec2 dv = mMur( dp, H, r, vJour.z );',
+    '  vJour.x = mMur( so, H, r, vJour.z ).x; vJour.y = mu ? dv.y : max( vJour.y, dv.y ); vMl.w = dv.x;',
     /* les maisons projettent leurs faces éclairées, sans épaisseur perdue au pied des murs : on lit donc leur ombre dix centimètres devant le mur, même au fond d’une fenêtre */
     '#ifdef Q_FIXE',
-    '  float mr = vMn.w; vec3 dh = ( mr > 4.5 && mr < 7.5 ) || mr > 14.5 || ( mr > 9.5 && mr < 10.5 && aE.y < 8.5 ) || ( mr > 11.5 && mr < 13.5 ) ? vec3( wn.x, 0.0, wn.y ) * ( 0.10 + vMu.w ) : aN.xyz * 0.10; vFixe = ( uFixeM * vec4( vBrumeRel + dh, 1.0 ) ).xyz;',
+    '  vec3 dh = ( mu && ma > 4.5 ) || ma > 14.5 ? vec3( wn.x, 0.0, wn.y ) * ( 0.10 + vMu.w ) : aN.xyz * 0.10; vFixe = ( uFixeM * vec4( vBrumeRel + dh, 1.0 ) ).xyz;',
     '#endif',
     /* de loin, les ouvertures peintes passent devant leur mur, quelle que soit la distance */
     '  if ( vMn.w > 12.5 && vMn.w < 13.5 ) { vec4 pc = projectionMatrix * vec4( mvPosition.xyz * ( aE.y > 127.5 ? 0.9982 : 0.9965 ), 1.0 ); gl_Position.z = pc.z / pc.w * gl_Position.w; } }'
   ].join('\n');
   var POINT_T = [
-    'varying vec4 vMn;', 'varying vec4 vMu;', 'varying vec4 vMo;', 'varying vec4 vMc;', 'varying vec4 vMg;', 'varying vec4 vMe;', 'varying vec4 vMl;', 'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec4 uNuitM;', 'uniform vec4 uMaiC;', 'GMATIERE', 'uniform sampler2D uBruit;',
+    'varying vec4 vMn;', 'varying vec4 vMu;', 'varying vec4 vMo;', 'varying vec4 vMc;', 'varying vec4 vMg;', 'varying vec4 vMe;', 'varying vec4 vMl;', 'uniform vec3 uLumDir;', 'uniform vec3 uLumCoul;', 'uniform vec3 uCielE;', 'uniform vec4 uNuitM;', 'uniform vec4 uMaiC;', 'GMATIERE', 'uniform sampler2D uBruit;',
     '#ifdef M_FIN', 'uniform mediump sampler2DArray uMaiA;', '#ifndef M_ECO', 'uniform mediump sampler2DArray uMaiB;', '#endif', 'uniform vec4 uMaiT[ 5 ];', 'uniform vec4 uMaiM[ 5 ];', '#endif',
-    'float mOmb; float mCie; vec3 mLum;',
+    'float mOmb; float mCie; vec3 mLum;', 'uniform highp sampler2D uMaiV;',
+    /*
+     * L’ombre des voisines : le rayon qui part vers le soleil traverse-t-il l’une des trois boîtes que la table donne à cette maison (voir Voisines) ? Le toit moins le rayon : c’est aux deux bords de la traversée, sous le faîte ou sous
+     * l’arêtier qu’il en reste le plus. p : le point, depuis le coin de la carte ; px : la largeur d’un point de l’image, à quoi s’ajoute la pénombre
+     */
+    'float mVoisines( const in vec3 p, const in vec3 s, const in int rang, const in float px ) {',
+    '  float r = 1.0;',
+    '  for ( int i = 0; i < 9; i += 3 ) {',
+    '    vec4 b = texelFetch( uMaiV, ivec2( i + 1, rang ), 0 ); if ( b.x <= 0.0 ) break; vec4 a = texelFetch( uMaiV, ivec2( i, rang ), 0 ), h = texelFetch( uMaiV, ivec2( i + 2, rang ), 0 );',
+    '    vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ), k = vec2( s.x * a.z - s.z * a.w, s.x * a.w + s.z * a.z ); k += vec2( abs( k.x ) < 1e-4 ? 2e-4 : 0.0, abs( k.y ) < 1e-4 ? 2e-4 : 0.0 );',
+    '    vec2 m = - q / k, e = b.xy / abs( k ); float t0 = max( max( m.x - e.x, m.y - e.y ), 0.0 ), t1 = min( m.x + e.x, m.y + e.y ); if ( t1 <= t0 ) continue;',
+    '    float f = e.y + h.w / abs( k.y ), n = max( max( m.x - e.x, m.y - f ), 0.0 ), x = min( m.x + e.x, m.y + f ); vec4 t = vec4( n, x, clamp( m.y, n, x ), clamp( m.x, n, x ) ), v = q.y + k.y * t, u = abs( q.x + k.x * t ), g = min( b.z + min( h.x * v, h.y * v ), b.w - h.z * u ) - p.y - s.y * t;',
+    '    float w = px + 0.0047 * t0; r *= 1.0 - smoothstep( - w, w, max( max( g.x, g.y ), max( g.z, g.w ) ) ) * smoothstep( 0.0, 3.0 * w, t1 - t0 );',
+    '  }',
+    '  return r;',
+    '}',
+    /* la pente d’un bac acier, une nervure tous les vingt-cinq centimètres, en moyenne sur les f mètres d’un point de l’image */
+    'float mNervure( const in float x, const in float f ) { float g = max( f / 0.25, 0.02 ); vec2 q = fract( x / 0.25 + vec2( 0.5, - 0.5 ) * g ), h = smoothstep( vec2( 0.32 ), vec2( 0.48 ), q ) - smoothstep( vec2( 0.02 ), vec2( 0.18 ), q ); return 0.085 * ( h.x - h.y ) / g; }',
     /* part d’un point de l’image, large de f, que couvre l’intervalle a..b ; puis un créneau de période 1, plein sur w */
     'float mBande( const in float x, const in float a, const in float b, const in float f ) { return clamp( ( x - a ) / f + 0.5, 0.0, 1.0 ) - clamp( ( x - b ) / f + 0.5, 0.0, 1.0 ); }',
     'float mCre( const in float x, const in float w, const in float f ) { float g = max( f, 1e-3 ); vec2 q = vec2( x + g * 0.5, x - g * 0.5 ), i = floor( q ), r = i * w + min( q - i, vec2( w ) ); return ( r.x - r.y ) / g; }',
@@ -683,12 +755,12 @@
     '#endif',
     '}',
     '#endif',
-    /* ce qu’une vitre renvoie : le ciel, la crête des arbres (plus haute là où le ciel est plus caché), le pays au soleil */
+    /* ce qu’une vitre renvoie : le ciel, la crête des arbres (plus haute là où le ciel est plus caché), le pays au soleil ; e : la lumière du ciel au sol, celle de qCiel (quad-decor.js), aux six dixièmes */
     'vec3 mReflet( const in vec3 R, const in vec2 g ) {',
     /* le sol tout proche est à l’ombre de la maison ou au soleil (vMl.w) ; au loin, au soleil ; de l’herbe sèche, et des buissons qui se dressent (b, lu dans la direction du regard) : sans ce désordre, une vitre vue d’en haut serait un carton brun */
-    '  vec2 h = R.xz / max( length( R.xz ), 1e-3 ), q = R.xz / max( - R.y, 0.06 ) * 0.17 + g; float c = 0.02 + ( 0.17 + 0.9 * clamp( 1.0 - vJour.y, 0.0, 0.7 ) ) * textureLod( uBruit, h * 0.23 + g, 1.0 ).x + 0.05 * textureLod( uBruit, h * 0.9 + g, 1.0 ).z, t = textureLod( uBruit, q, 2.0 ).x, w = textureLod( uBruit, q * 3.1, 1.5 ).y, b = smoothstep( 0.50, 0.64, textureLod( uBruit, h * ( 0.42 + 0.42 * R.y ) + g.yx, 0.5 ).z + 0.13 * smoothstep( - 0.55, - 0.05, R.y ) ); vec3 s = uLumCoul * max( uLumDir.y, 0.1 );',
-    '  vec3 so = mix( mix( vec3( 0.046, 0.045, 0.029 ), vec3( 0.100, 0.090, 0.068 ), mix( 0.6, smoothstep( 0.30, 0.62, t * 0.75 + w * 0.25 ), smoothstep( 0.08, 0.45, - R.y ) ) ) * ( 0.75 + 0.50 * w ), vec3( 0.021, 0.028, 0.014 ) * ( 0.6 + 0.8 * w ), 0.85 * b ) * mix( 0.20, 1.0, max( vMl.w, smoothstep( - 0.40, - 0.10, R.y ) ) );',
-    '  return mix( mix( s * so, s * vec3( 0.021, 0.025, 0.017 ), smoothstep( - 0.14, - 0.02, R.y ) ), mCielDe( normalize( vec3( R.x, max( R.y, 0.02 ), R.z ) ) ), smoothstep( c - 0.02, c + 0.03, R.y ) );',
+    '  vec2 h = R.xz / max( length( R.xz ), 1e-3 ), q = R.xz / max( - R.y, 0.24 ) * 0.17 + g; float c = 0.02 + ( 0.17 + 0.9 * clamp( 1.0 - vJour.y, 0.0, 0.7 ) ) * textureLod( uBruit, h * 0.23 + g, 1.0 ).x + 0.05 * textureLod( uBruit, h * 0.9 + g, 1.0 ).z, t = textureLod( uBruit, q, 4.5 ).x, w = textureLod( uBruit, q * 3.1, 5.0 ).y, b = smoothstep( 0.50, 0.64, textureLod( uBruit, h * ( 0.42 + 0.42 * R.y ) + g.yx, 3.5 ).z + 0.13 * smoothstep( - 0.55, - 0.05, R.y ) ); vec3 s = uLumCoul * max( uLumDir.y, 0.1 ), e = mix( vec3( dot( uCielE, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uCielE, 0.4 ) * vec3( 0.76, 0.72, 0.68 );',
+    '  vec3 so = mix( mix( vec3( 0.046, 0.045, 0.029 ), vec3( 0.100, 0.090, 0.068 ), mix( 0.6, smoothstep( 0.30, 0.62, t * 0.75 + w * 0.25 ), smoothstep( 0.08, 0.45, - R.y ) ) ) * ( 0.75 + 0.50 * w ), vec3( 0.021, 0.028, 0.014 ) * ( 0.6 + 0.8 * w ), 0.85 * b ) * ( e + s * max( vMl.w, smoothstep( - 0.40, - 0.10, R.y ) ) );',
+    '  return mix( mix( so, ( s + e ) * vec3( 0.021, 0.025, 0.017 ), smoothstep( - 0.14, - 0.02, R.y ) ), mCielDe( normalize( vec3( R.x, max( R.y, 0.02 ), R.z ) ) ), smoothstep( c - 0.02, c + 0.03, R.y ) );',
     '}',
     /* cette fenêtre-ci est-elle allumée, et de quelle couleur ? */
     'float mAllume( const in float e, const in float m, const in float p ) { return step( 1.0 - uNuitM.y * p, fract( e * 5.13 + m * 1.7 ) ); }',
@@ -728,7 +800,7 @@
     'vec2 gr = vec2( gm * 7.31, gm * 3.17 ); vec4 br = texture2D( uBruit, u * 0.093 + gr ), bg = texture2D( uBruit, u * 0.41 + gr.yx ), bf = texture2D( uBruit, vec2( u.x * 0.55, u.y * 0.021 ) + gr );',
     'vec3 alb = vMc.rgb, a = vec3( 1.0 ); vec2 pe = vec2( 0.0 ), p = vec2( 0.0 ); float cre = 1.0, c = 1.0, loin = smoothstep( 5.0, 30.0, dist ) + smoothstep( 45.0, 140.0, dist ) - ( 1.0 - smoothstep( 1.4, 4.5, dist ) ); mLum = vec3( 0.0 ); mCie = vMc.a; mOmb = 1.0;',
     /* le grain de l’enduit et de la pierre, au millimètre ; et ce qui est pris dans un mur à contre-jour n’a pas de soleil */
-    '#ifdef M_ECO', 'vec4 bz = vec4( 0.5 );', '#else', 'vec4 bz = texture2D( uBruit, u * 2.9 + gr );', '#endif',
+    '#ifdef M_ECO', 'vec4 bz = vec4( 0.5 );', '#else', 'vec4 bz = texture2D( uBruit, mat2( 0.8, 0.6, - 0.6, 0.8 ) * u * 2.9 + gr );', '#endif',      // de biais : droit, son quadrillage se lisait comme une toile
     'float gz = 1.0 - smoothstep( 0.002, 0.011, fm ); if ( ma < 8 || ma == 12 || ma == 13 || ma == 15 || ( ma == 10 && st < 9 ) ) mOmb = smoothstep( 0.0, 0.05, l.z );',
 
     /* ---- l’ombre de l’avant-toit, puis celle du tableau : calculées, donc nettes et stables ---- */
@@ -743,7 +815,9 @@
     '  float ec = 1.0;',
     '  if ( ma < 4 ) {',
     '#ifdef M_FIN',
-    '    mLire( ma == 3 ? 4 : ma, u + gr * 3.0, ux, uy, a, p, c ); pe = p; if ( ma == 1 ) { a = mix( vec3( 1.0 ), a, 0.86 ); pe *= 0.82; } else if ( ma == 3 ) a = mix( vec3( 1.0 ), vec3( dot( a, vec3( 0.333 ) ) ), 0.65 );',
+    '    mLire( ma == 3 ? 4 : ma, u + gr * 3.0, ux, uy, a, p, c ); pe = p; if ( ma == 1 ) { a = mix( vec3( 1.0 ), mix( vec3( dot( a, vec3( 0.30, 0.59, 0.11 ) ) ), a, 0.45 ), 0.72 ); pe *= 0.82; } else if ( ma == 3 ) a = mix( vec3( 1.0 ), vec3( dot( a, vec3( 0.333 ) ) ), 0.65 );',
+    /* des moellons : plus de contraste d’une pierre à l’autre, et leur dessus voit plus de ciel que leur dessous */
+    '    else if ( ma == 2 ) { a = pow( max( a, vec3( 0.02 ) ), vec3( 1.5 ) ) * ( 1.0 + 0.34 * gz * ( bz.y - 0.5 ) ); c *= mix( c, 1.0, 0.35 ); mCie *= clamp( 1.0 + 0.8 * p.y, 0.55, 1.4 ); }',
     '#elif defined( Q_COUCHES )',
     '    if ( ma == 2 ) { mSol( uMaiC.x, u, ux, uy, br.x, loin, a, p, c ); pe = p * 0.95; c = 0.25 + 0.75 * c; }',
     '    else if ( ma == 3 ) { mSol( uMaiC.y, u, ux, uy, br.x, loin, a, p, c ); pe = p * 0.8; float j = mCre( u.x / 0.14, 0.05, f.x / 0.14 ); a *= ( 0.85 + 0.3 * mHas( vec2( floor( u.x / 0.14 ), gm ) ) ) * ( 1.0 - 0.6 * j ); }',
@@ -751,29 +825,30 @@
     '#endif',
     '    alb *= a; cre = c;',
     '  } else {',
-    /* tôle ondulée : une onde de 76 millimètres, la rouille qui descend des recouvrements */
-    '    float x = u.x / 0.076, on = 1.0 - smoothstep( 0.15, 0.6, f.x / 0.076 ); pe.x = - 0.75 * sin( 6.2832 * x ) * on; cre = 1.0 - 0.35 * on * ( 0.5 - 0.5 * cos( 6.2832 * x ) ); float ro = smoothstep( 0.55, 0.85, bf.z * 0.6 + bf.x * 0.35 + 0.25 * bg.x ) * ( 0.35 + 0.65 * ( 1.0 - smoothstep( 0.0, 1.2, abs( fract( u.y / 1.9 + gm ) - 0.5 ) * 3.8 ) ) );',
-    '    alb = mix( alb, vec3( 0.215, 0.105, 0.055 ), ( st == 1 ? 0.10 : 0.55 ) * ro ); alb *= 0.88 + 0.24 * br.y;',
+    /* tôle ondulée : une onde de 76 millimètres, la rouille qui descend des recouvrements ; bardage : des nervures, et un ton par plaque d’un mètre */
+    '    bool bac = ( st & 1 ) != 0; float x = u.x / 0.076, on = bac ? 0.0 : 1.0 - smoothstep( 0.15, 0.6, f.x / 0.076 ); pe.x = bac ? mNervure( u.x, f.x ) : - 0.75 * sin( 6.2832 * x ) * on; cre = 1.0 - 0.35 * on * ( 0.5 - 0.5 * cos( 6.2832 * x ) ); float ro = smoothstep( 0.55, 0.85, bf.z * 0.6 + bf.x * 0.35 + 0.25 * bg.x ) * ( 0.35 + 0.65 * ( 1.0 - smoothstep( 0.0, 1.2, abs( fract( u.y / 1.9 + gm ) - 0.5 ) * 3.8 ) ) );',
+    '    alb = mix( alb, vec3( 0.215, 0.105, 0.055 ), ( bac ? 0.10 : 0.55 ) * ro ); if ( bac ) { cre = 1.0 - 0.45 * min( abs( pe.x ), 1.0 ); mCie *= 1.0 + 0.25 * pe.x; } alb *= bac ? ( 0.97 + 0.06 * br.y ) * ( 0.95 + 0.10 * mHas( vec2( floor( u.x ), gm ) ) ) : 0.88 + 0.24 * br.y;',
     '  }',
-    /* le temps : larges nuances, plus clair sous l’abri du toit, coulures, éclaboussures au pied */
-    '  float cou = smoothstep( 0.55, 0.88, bf.z * 0.62 + bf.x * 0.48 ) * smoothstep( 0.40, 0.62, br.x * 0.6 + br.w * 0.4 ), tr = ma == 2 ? 0.6 : 1.0;',
+    /* le temps : larges nuances (une tôle n’en a guère), plus clair sous l’abri du toit, coulures là où aucune gouttière ne retient l’eau, éclaboussures au pied */
+    '  float cou = smoothstep( 0.55, 0.88, bf.z * 0.62 + bf.x * 0.48 ) * smoothstep( 0.40, 0.62, br.x * 0.6 + br.w * 0.4 ), tr = ( st & 2 ) != 0 ? 0.0 : ma == 2 ? 0.6 : 1.0;',
     '  if ( ma < 3 ) { alb *= 1.0 + gz * 0.26 * ( bz.z - 0.5 ) + gz * 0.10 * ( bz.x - 0.5 ); pe += gz * ( ma == 0 ? 0.11 : 0.20 ) * ( bz.xy - 0.5 ); }',
-    '  alb *= mix( vec3( 0.86, 0.87, 0.89 ), vec3( 1.12, 1.10, 1.06 ), br.w * 0.65 + br.y * 0.35 ); if ( sous < 8.0 ) { alb *= mix( 1.05, 1.0, smoothstep( 0.2, 1.0, sous ) ); alb *= 1.0 - tr * 0.22 * cou * exp( - max( sous - 0.25, 0.0 ) / ( 0.3 + 1.6 * bf.y ) ); }',
+    '  alb *= mix( vec3( 0.86, 0.87, 0.89 ), vec3( 1.12, 1.10, 1.06 ), mix( 0.5, br.w * 0.65 + br.y * 0.35, ma == 4 ? 0.22 : 1.0 ) ); if ( sous < 8.0 ) { alb *= mix( 1.05, 1.0, smoothstep( 0.2, 1.0, sous ) ); alb *= 1.0 - tr * 0.22 * cou * exp( - max( sous - 0.25, 0.0 ) / ( 0.3 + 1.6 * bf.y ) ); }',
     '  if ( hs < 3.0 ) {',
     '    float sb = vMe.z * 0.00498; if ( sb > 0.02 && ma < 2 ) { float q = clamp( ( sb - hs + 0.05 * ( bg.x - 0.5 ) ) / f.y + 0.5, 0.0, 1.0 ); alb = mix( alb, mix( alb, vec3( dot( alb, vec3( 0.34 ) ) ), 0.6 ) * vec3( 0.70, 0.68, 0.65 ), 0.85 * q ); }',
     '    float e = hs + 0.55 * ( br.y - 0.5 ) + 0.25 * ( bg.x - 0.5 ), sa = 1.0 - smoothstep( 0.02, 0.62, e ), mo = ( 1.0 - smoothstep( 0.1, 1.5, e ) ) * smoothstep( 0.45, 0.8, br.x * 0.6 + bf.y * 0.5 );',
-    '    alb = mix( alb, alb * vec3( 0.62, 0.57, 0.47 ), 0.85 * sa ); alb = mix( alb, alb * vec3( 0.70, 0.71, 0.62 ), 0.55 * mo ); mCie *= 1.0 - 0.38 * exp( - max( hs, 0.0 ) / 0.28 );',
+    '    if ( ma == 4 ) { sa *= 0.5; mo *= 0.3; } alb = mix( alb, alb * vec3( 0.62, 0.57, 0.47 ), 0.85 * sa ); alb = mix( alb, alb * vec3( 0.70, 0.71, 0.62 ), 0.55 * mo ); mCie *= 1.0 - 0.38 * exp( - max( hs, 0.0 ) / 0.28 );',
     '  }',
     '  if ( d.x > 0.0 ) {',
     '    float x = abs( o.x ) - d.x, y = o.y - d.y, b = - d.y - o.y, m = 0.0;',
-    /* coulures sous l’appui, plus fortes à ses deux bouts ; certains appuis n’en ont presque pas */
-    '    if ( ( et & 32 ) != 0 && b > 0.0 ) { float w = clamp( ( 0.09 - x ) / 0.05, 0.0, 1.0 ) * ( 1.0 - 0.7 * smoothstep( 30.0, 75.0, dist ) ) * ( 0.20 + 0.85 * fract( ge * 9.7 + gm ) ), q = exp( - max( b - 0.06, 0.0 ) / ( 0.28 + 0.9 * bf.y ) ); alb *= 1.0 - w * q * ( 0.10 + 0.30 * smoothstep( 0.35, 0.8, bf.z ) + 0.16 * ( 1.0 - smoothstep( 0.0, 0.10, abs( x - 0.03 ) ) ) ); }',
-    /* l’encadrement : bandeau clair, pierres de taille en harpe, ou linteau de bois */
+    /* coulures sous l’appui, plus fortes à ses deux bouts, éteintes à quatre-vingts centimètres ; certains appuis n’en ont presque pas */
+    '    if ( ( et & 32 ) != 0 && b > 0.0 ) { float w = clamp( ( 0.09 - x ) / 0.05, 0.0, 1.0 ) * ( 1.0 - 0.7 * smoothstep( 30.0, 75.0, dist ) ) * ( 0.20 + 0.85 * fract( ge * 9.7 + gm ) ), q = exp( - max( b - 0.06, 0.0 ) / ( 0.28 + 0.9 * bf.y ) ) * ( 1.0 - smoothstep( 0.30, 0.82, b + 0.30 * ( bf.x - 0.5 ) ) ); alb *= 1.0 - w * q * ( 0.10 + 0.30 * smoothstep( 0.35, 0.8, bf.z ) + 0.16 * ( 1.0 - smoothstep( 0.0, 0.10, abs( x - 0.03 ) ) ) ); }',
+    /* l’encadrement : bandeau clair, pierres de taille en harpe (jamais deux de la même longueur, et le mortier mange leur bord), ou linteau de bois */
     '    if ( ( et & 4 ) != 0 ) { m = mBande( max( x, y ), -9.0, 0.13, max( fo.x, fo.y ) ) * step( b, 0.0 ); alb = mix( alb, vec3( 0.66, 0.62, 0.53 ) * ( 0.88 + 0.2 * br.y ) * ( 0.95 + 0.1 * bg.x ), 0.82 * m ); pe *= 1.0 - 0.5 * m; }',
     '    else if ( ( et & 8 ) != 0 ) {',
-    '      float as = floor( ( o.y + d.y ) / 0.29 ), la = 0.15 + 0.12 * mod( as, 2.0 ), li = step( 0.0, y ); m = mix( mBande( x, -9.0, la, fo.x ) * step( b, 0.0 ), mBande( x, -9.0, 0.20, fo.x ) * mBande( y, -9.0, 0.22, fo.y ), li );',
-    '      float j = max( mBande( abs( fract( ( o.y + d.y ) / 0.29 + 0.5 ) - 0.5 ) * 0.29, -1.0, 0.006, fo.y ) * ( 1.0 - li ), max( mBande( abs( x - mix( la, 0.20, li ) ), -1.0, 0.006, fo.x ), li * mBande( abs( y - 0.22 ), -1.0, 0.006, fo.y ) ) ); float hp = mHas( mix( vec2( as, sign( o.x ) + ge ), vec2( 7.0, ge ), li ) ); vec3 pt = mix( vec3( 0.550, 0.466, 0.348 ), vec3( 0.560, 0.500, 0.405 ), fract( hp * 7.0 ) ) * ( 0.84 + 0.30 * hp ) * ( 0.80 + 0.40 * bg.x ) * ( 1.0 + gz * 0.30 * ( bz.z - 0.5 ) ) * mix( 1.0, dot( a, vec3( 0.333 ) ), 0.40 ); vec2 pq = gz * 0.26 * ( bz.xy - 0.5 ) + 0.10 * ( bg.zx - 0.5 ) + 0.40 * p;',
-    '      alb = mix( alb, pt * ( 1.0 - 0.45 * j ), 0.92 * m ); pe = mix( pe, pq, m ); cre = mix( cre, 1.0 - 0.4 * j, m );',
+    /* dans un mur de moellons, la pierre taillée se voit à ce qu’elle est lisse, et un peu plus claire */
+    '      float nu = ma == 2 ? 0.30 : 1.0, as = floor( ( o.y + d.y ) / 0.29 ), la = 0.13 + 0.12 * mod( as, 2.0 ) + 0.07 * mHas( vec2( as, sign( o.x ) + ge + 0.37 ) ) + 0.05 * ( bg.x - 0.5 ) + 0.03 * ( bz.x - 0.5 ), li = step( 0.0, y ); m = mix( mBande( x, -9.0, la, fo.x + 0.014 ) * step( b, 0.0 ), mBande( x, -9.0, 0.20 + 0.05 * ( bg.y - 0.5 ), fo.x + 0.014 ) * mBande( y, -9.0, 0.22 + 0.04 * ( bg.x - 0.5 ), fo.y + 0.014 ), li );',
+    '      float j = max( mBande( abs( fract( ( o.y + d.y ) / 0.29 + 0.5 ) - 0.5 ) * 0.29, -1.0, 0.006, fo.y ) * ( 1.0 - li ), li * mBande( abs( y ), -1.0, 0.005, fo.y ) ); float hp = mHas( mix( vec2( as, sign( o.x ) + ge ), vec2( 7.0, ge ), li ) ); vec3 pt = mix( vec3( 0.550, 0.466, 0.348 ), vec3( 0.560, 0.500, 0.405 ), fract( hp * 7.0 ) ) * ( 0.84 + 0.30 * hp ) * ( 0.80 + 0.40 * bg.x ) * ( 1.0 + gz * 0.30 * ( bz.z - 0.5 ) ) * mix( ma == 2 ? 1.12 : 1.0, dot( a, vec3( 0.333 ) ), 0.40 * nu ); vec2 pq = gz * 0.26 * ( bz.xy - 0.5 ) + 0.10 * ( bg.zx - 0.5 ) + 0.40 * nu * p; if ( ma == 2 ) mCie /= mix( 1.0, clamp( 1.0 + 0.8 * p.y, 0.55, 1.4 ), 0.75 * m );',
+    '      alb = mix( alb, mix( pt, alb, 0.22 * nu ) * ( 1.0 - 0.30 * j ), 0.92 * m ); pe = mix( pe, pq, m ); cre = mix( cre, 1.0 - 0.4 * j, m );',
     '    } else if ( ( et & 16 ) != 0 ) { m = mBande( x, -9.0, 0.19, fo.x ) * mBande( y, 0.0, 0.15, fo.y ); vec3 a2 = vec3( 1.0 ); vec2 p2 = vec2( 0.0 ); float c2 = 1.0;',
     '#ifdef M_FIN',
     '      vec2 w = vec2( y / 1.5 + floor( ge * 16.0 ) * 0.1, u.x ); mLire( 4, w, vec2( o0.y / 1.5, ux.x ), vec2( o1.y / 1.5, uy.x ), a2, p2, c2 ); p2 = p2.yx;',
@@ -787,8 +862,8 @@
     '      if ( ( et & 64 ) != 0 ) s = max( s, mBoite( o - vec2( 0.0, d.y + 0.25 ), vec2( 0.062, 0.095 ), vec2( 0.030, 0.140 ), k, w ) ); mOmb *= 1.0 - s; }',
     '    if ( ( et & 32 ) != 0 && b > 0.0 ) mCie *= 1.0 - 0.40 * exp( - max( b - 0.06, 0.0 ) / 0.05 ) * clamp( ( 0.07 - x ) / 0.03, 0.0, 1.0 );',
     '    if ( ( et & 3 ) != 0 && b < 0.0 && y < 0.0 ) { float q = abs( abs( x - d.x * 0.5 - 0.015 ) - d.x * 0.5 ), w = ( et & ( o.x < 0.0 ? 1 : 2 ) ) != 0 ? 1.0 : 0.0; mCie *= 1.0 - 0.45 * w * exp( - q / 0.03 ); }',
-    /* la lampe au-dessus de la porte */
-    '    if ( ( et & 64 ) != 0 && uNuitM.x > 0.01 ) { vec2 q = vec2( o.x, o.y - d.y - 0.25 ); float r = dot( q, q ); mLum += alb * vec3( 1.0, 0.60, 0.29 ) * uNuitM.x * uNuitM.z * 0.10 / ( 0.03 + r ) * ( 1.0 - smoothstep( 0.4, 2.0, sqrt( r ) ) ); }',
+    /* la lampe au-dessus de la porte ; sa lumière tombe : son chapeau, ou l’auvent, l’arrête en haut */
+    '    if ( ( et & 64 ) != 0 && uNuitM.x > 0.01 ) { vec2 q = vec2( o.x, o.y - d.y - 0.25 ); float r = dot( q, q ); mLum += alb * vec3( 1.0, 0.60, 0.29 ) * uNuitM.x * uNuitM.z * 0.10 / ( 0.03 + r ) * ( 1.0 - smoothstep( 0.4, 2.0, sqrt( r ) ) ) * ( 1.0 - ( et > 127 ? smoothstep( 0.10, 0.18, q.y ) : smoothstep( 0.12, 0.42, q.y ) ) ); }',
     '  }',
     '}',
 
@@ -844,7 +919,7 @@
     /* ---- les tuiles canal : des files de vingt et un centimètres ---- */
     'else if ( ma == 8 ) {',
     '#ifdef M_FIN',
-    '  if ( st == 1 ) { float j = mCre( u.x / 0.36, 0.05, f.x / 0.36 ); alb *= ( 0.82 + 0.36 * mHas( vec2( floor( u.x / 0.36 ), gm ) ) ) * ( 1.0 - 0.45 * j ); } else { mLire( 3, u, ux, uy, a, p, c ); alb *= a; pe = p; cre = c; }',
+    '  if ( st == 1 ) { float j = mCre( u.x / 0.36, 0.05, f.x / 0.36 ); alb *= ( 0.82 + 0.36 * mHas( vec2( floor( u.x / 0.36 ), gm ) ) ) * ( 1.0 - 0.45 * j ); } else { mLire( 3, u + vec2( 0.21, 0.345 ) * floor( gm * vec2( 40.0, 97.0 ) ), ux, uy, a, p, c ); alb *= a; pe = p; cre = c; }',      // chaque toit prend l’image ailleurs, à une file et un rang près
     '#else',
     '  float x = u.x / 0.21, i = floor( x ), t = x - i, y = u.y / 0.345 + 0.25 * mHas( vec2( i, gm ) ), j = floor( y ), net = 1.0 - smoothstep( 0.25, 0.9, f.x / 0.21 ), ny = 1.0 - smoothstep( 0.25, 0.9, f.y / 0.345 ), e = ( t - 0.5 ) / 0.36, co = 1.0 - smoothstep( 0.94, 1.06, abs( e ) );',
     '  if ( st == 1 ) { co = 1.0; e = 0.0; } pe.x = net * mix( - sign( e ) * 0.5, clamp( e / sqrt( max( 1.0 - e * e, 0.10 ) ), - 1.3, 1.3 ), co ); pe.y = - 0.05; cre = mix( 1.0, mix( 0.30, 1.0, co ), net ) * mix( 1.0, 0.72 + 0.28 * smoothstep( 0.0, 0.10, fract( y ) ), ny );',
@@ -865,7 +940,7 @@
 
     /* ---- mortier, pierre d’appui, dalle, chant des volets ---- */
     'else if ( ma == 10 ) { alb *= ( 0.72 + 0.36 * bg.x ) * ( 0.88 + 0.20 * br.y ) * ( 1.0 + gz * 0.30 * ( bz.z - 0.5 ) ); pe = gz * 0.22 * ( bz.xy - 0.5 ); if ( np.y > 0.7 ) alb *= mix( vec3( 1.0 ), vec3( 0.80, 0.78, 0.72 ), smoothstep( 0.45, 0.8, bg.y * 0.5 + br.x * 0.5 ) ); }',
-    'else if ( ma == 11 ) { alb *= ( 0.86 + 0.28 * bf.x ) * ( 0.95 + 0.1 * bg.x ); vec3 R = reflect( V, np ); mLum += mCielDe( normalize( vec3( R.x, max( R.y, 0.05 ), R.z ) ) ) * 0.10 * vMc.a; }',
+    'else if ( ma == 11 ) { alb *= ( 0.86 + 0.28 * bf.x ) * ( 0.95 + 0.1 * bg.x ); vec3 R = reflect( V, np ), rc = mCielDe( normalize( vec3( R.x, max( R.y, 0.05 ), R.z ) ) ); mLum += mix( rc, vec3( dot( rc, vec3( 0.3, 0.6, 0.1 ) ) ), 0.6 ) * 0.035 * vMc.a; mCie *= 0.72; }',      // du zinc qui a vécu : mat, et gris
     'else if ( ma == 12 ) { ',
     '#ifdef M_FIN',
     '  mLire( ( st & 1 ) != 0 ? 2 : 0, u, ux, uy, a, p, c ); alb *= a; pe = p * 0.8;',
@@ -889,12 +964,13 @@
     '  } else { if ( l.z > 0.0 ) { vec2 x = o + 0.17 * k; mOmb *= clamp( ( d.x - abs( x.x ) ) / fo.x + 0.5, 0.0, 1.0 ) * clamp( ( d.y - x.y ) / fo.y + 0.5, 0.0, 1.0 ); } mCie *= 0.75; }',
     '  alb *= 0.90 + 0.20 * br.y;',
     '}',
-    /* ---- bac acier et tôle du toit (la pente des nervures, en moyenne sur le point de l’image) ; lanterne ---- */
-    'else if ( ma == 14 ) { float g = max( f.x / 0.25, 0.02 ); vec2 q = fract( u.x / 0.25 + vec2( 0.5, - 0.5 ) * g ), h = smoothstep( vec2( 0.32 ), vec2( 0.48 ), q ) - smoothstep( vec2( 0.02 ), vec2( 0.18 ), q ); pe.x = 0.085 * ( h.x - h.y ) / g; alb *= ( 0.84 + 0.3 * br.y ) * ( 0.94 + 0.12 * bg.x ); alb = mix( alb, vec3( 0.20, 0.11, 0.065 ), 0.34 * smoothstep( 0.62, 0.90, br.x * 0.5 + bg.y * 0.3 + br.w * 0.3 ) ); }',
+    /* ---- bac acier et tôle du toit ; lanterne ---- */
+    'else if ( ma == 14 ) { pe.x = mNervure( u.x, f.x ); alb *= ( 0.84 + 0.3 * br.y ) * ( 0.94 + 0.12 * bg.x ); alb = mix( alb, vec3( 0.20, 0.11, 0.065 ), 0.34 * smoothstep( 0.62, 0.90, br.x * 0.5 + bg.y * 0.3 + br.w * 0.3 ) ); }',
     'else { float q = fo.x < 3e-4 ? 0.040 - abs( vMu.w + 0.085 ) : d.x - 0.010 - abs( o.x ), v = abs( np.y ) > 0.7 ? 0.0 : clamp( min( q, d.y - 0.016 - abs( o.y ) ) / 0.003 + 0.5, 0.0, 1.0 ); mLum += vec3( 1.0, 0.68, 0.36 ) * uNuitM.x * uNuitM.z * 1.6 * v; alb = mix( alb, vec3( 0.42, 0.41, 0.37 ), 0.8 * v ); }',
 
     'alb *= 1.0 - 0.34 * uReglage.y * smoothstep( 0.2, 0.8, vMc.a ) * smoothstep( 0.1, 0.9, sous );',
-    'np = normalize( np + ( T * pe.x + B * pe.y ) * ( 1.0 - 0.5 * smoothstep( 40.0, 160.0, dist ) ) ); mCie *= 0.30 + 0.70 * cre; mOmb *= mix( 0.62, 1.0, smoothstep( 0.2, 0.75, cre ) ); diffuseColor.rgb = max( alb, vec3( 0.004 ) );'
+    'np = normalize( np + ( T * pe.x + B * pe.y ) * ( 1.0 - 0.5 * smoothstep( 40.0, 160.0, dist ) ) ); mCie *= 0.45 + 0.55 * cre; mOmb *= mix( 0.62, 1.0, smoothstep( 0.2, 0.75, cre ) ); diffuseColor.rgb = max( alb, vec3( 0.004 ) );',
+    'if ( uLumDir.y > 0.0 && mOmb * vJour.x > 0.01 ) mOmb *= mVoisines( vBrumeRel + uOeil + np * 0.02, uLumDir, int( vMe.w + 0.5 ), 0.01 + 0.0009 * dist );'
   ].join('\n');
   var POINT_L = ['  irradiance *= mCie; reflectedLight.directDiffuse *= mOmb;', '#include <lights_fragment_end>', '  totalEmissiveRadiance += mLum;'].join('\n');
 
@@ -943,22 +1019,61 @@
     };
   }
 
+  /*
+   * L’ombre des voisines. La carte des ombres proches s’arrête à trente mètres de la machine, et celle du pays est floue : la vraie ombre de la maison d’en face surgissait donc sur une façade à l’approche. Pour chaque maison, cette table
+   * donne au nuanceur (mVoisines) les trois boîtes qui lui cachent le plus de soleil, trois points de quatre nombres chacune : centre x et z depuis le coin de la carte, orientation (s, c) | demi-longueur, demi-largeur, hauteur du faîte, puis des
+   * arêtiers | pente vers chaque long côté, pente en long, avant-toit. un(i, s) : la maison i, le soleil vers s, sans rien créer. Le dernier rang reste vide.
+   */
+  function Voisines(L, lesMurs, x0, z0, avalees) {
+    var n = lesMurs.length, B = new Float32Array(n * 12), moi = new Int16Array(n).fill(-1), T = new Float32Array(rangs(L.length) * 36), qui = new Int32Array(3), pts = new Float32Array(3), i, j, b, P, t, p, q;
+    for (i = 0; i < L.length; i++) moi[L[i].numero] = i;
+    for (i = 0; i < avalees.length; i++) moi[avalees[i].numero] = -2;
+    for (i = 0, q = 0; i < n; i++, q += 12) {
+      b = repere(lesMurs[i]); P = moi[i] < 0 ? null : L[moi[i]]; t = P ? P.toit : null; p = !t ? 0.34 : t.forme === 'plat' ? 0 : t.pente; B[q] = b.x - x0; B[q + 1] = b.z - z0; B[q + 2] = b.s; B[q + 3] = b.c; B[q + 4] = b.L / 2; B[q + 5] = b.l / 2;
+      B[q + 6] = b.y1 + (p ? EP + p * b.l / 2 : 0.03); B[q + 7] = t && t.forme === 'quatre' ? b.y1 + EP + p * b.L / 2 : 1e6; B[q + 8] = t && t.forme === 'un' && t.haut === 2 ? -p : p; B[q + 9] = t && t.forme === 'un' && t.haut === 0 ? p : -p; B[q + 10] = t && t.forme === 'quatre' ? p : 0;
+      B[q + 11] = P ? max(P.murs[0].debord, P.murs[2].debord) : 0.3;
+    }
+    /* la boîte q cache-t-elle le soleil au point (x, y, z) ? Le calcul du nuanceur, sans pénombre */
+    function cache(q, x, y, z, s) {
+      var dx = x - B[q], dz = z - B[q + 1], u = dx * B[q + 2] - dz * B[q + 3], v = dx * B[q + 3] + dz * B[q + 2], k = s.x * B[q + 2] - s.z * B[q + 3], l = s.x * B[q + 3] + s.z * B[q + 2], a, b, c, d, t0, t1, i, t, w; if (abs(k) < 1e-4) k = 2e-4; if (abs(l) < 1e-4) l = 2e-4;
+      a = -u / k; b = B[q + 4] / abs(k); c = -v / l; d = B[q + 5] / abs(l); t0 = max(a - b, 0); t1 = a + b; if (min(t1, c + d) <= max(t0, c - d)) return false; d += B[q + 11] / abs(l); t0 = max(t0, c - d); t1 = min(t1, c + d);
+      for (i = 0; i < 4; i++) { t = i === 0 ? t0 : i === 1 ? t1 : borne(i === 2 ? c : a, t0, t1); w = v + l * t; if (min(B[q + 6] + min(B[q + 8] * w, B[q + 9] * w), B[q + 7] - B[q + 10] * abs(u + k * t)) > y + s.y * t) return true; }
+      return false;
+    }
+    /* ce que la boîte q cache de la maison P : tant de points de ses murs au soleil et de son toit */
+    function poids(q, P, s) {
+      var k, a, y, m, r = 0, x, z; for (k = 0; k < 4; k++) { m = P.murs[k]; if (m.nx * s.x + m.nz * s.z > 0) for (a = 0; a < 6; a++) { x = m.ox + m.rx * m.W * (a + 0.5) / 6 + m.nx * 0.05 - x0; z = m.oz + m.rz * m.W * (a + 0.5) / 6 + m.nz * 0.05 - z0; for (y = 0; y < 4; y++) if (cache(q, x, P.bas + (P.y1 - P.bas) * (y + 0.5) / 4, z, s)) r += m.W; } }
+      for (a = -2; a < 3; a++) for (y = -1; y < 2; y++) { x = P.L * a / 5; z = P.l * y / 3; if (cache(q, P.x - x0 + P.s * x + P.c * z, P.y1 + EP + 0.1 + (y ? 0 : P.toit.pente * P.l / 2), P.z - z0 - P.c * x + P.s * z, s)) r += P.L; }
+      return r;
+    }
+    return { table: T, rangs: rangs(L.length), boites: B, moi: moi, cache: cache, un: function (i, s) {
+      var P = L[i], h = sqrt(s.x * s.x + s.z * s.z) || 1e-6, ri = sqrt(P.L * P.L + P.l * P.l) / 2, dx, dz, r, e, w, k; if (i > 254) return; pts[0] = pts[1] = pts[2] = 0;
+      if (s.y > 0.02) for (j = 0, q = 0; j < n; j++, q += 12) {
+        if (moi[j] === i || moi[j] === -2) continue; dx = B[q] + x0 - P.x; dz = B[q + 1] + z0 - P.z; if (abs(dx) > 120 || abs(dz) > 120) continue;
+        r = ri + sqrt(B[q + 4] * B[q + 4] + B[q + 5] * B[q + 5]); e = (dx * s.x + dz * s.z) / h; if (e < -r || abs(dx * s.z - dz * s.x) / h > r || B[q + 6] < P.bas + (e - r) * s.y / h) continue;      // derrière, à côté, ou trop bas
+        w = poids(q, P, s); if (w <= pts[2]) continue; for (k = 2; k > 0 && w > pts[k - 1]; k--) { pts[k] = pts[k - 1]; qui[k] = qui[k - 1]; } pts[k] = w; qui[k] = q;
+      }
+      for (k = 0; k < 3; k++) for (e = 0; e < 12; e++) T[i * 36 + k * 12 + e] = pts[k] ? B[qui[k] + e] : 0;
+    } };
+  }
+  function rangs(n) { return min(n, 255) + 1; }
+
   /* ================================================================== 6. création */
   /* jusqu’où une maison a ses détails, puis le bord de ses tuiles (mètres, de l’œil au mur) : éco, normale, haute ; et la place, en faces, que se partagent celles qui les ont */
   var PORTEES = [40, 0, 72, 24, 90, 32], RESERVE = 12400, RESERVE_ECO = 5400, GEOMETRIE = 4180000;
-  /* la réserve, quand « loin » faces de loin et « ombre » faces d’ombre sont déjà prises : le tout tient dans quatre mégaoctets (deux cents octets par face, vingt-quatre pour une ombre) */
-  function reserve(loin, ombre, eco) { return eco ? RESERVE_ECO : min(RESERVE, floor((GEOMETRIE - ombre * 24) / 200) - loin); }
+  /* la réserve, quand « loin » faces de loin et « ombre » faces d’ombre sont déjà prises, et la table des voisines de n maisons : le tout tient dans quatre mégaoctets (deux cents octets par face, vingt-quatre pour une ombre, cent quarante-quatre par maison) */
+  function reserve(loin, ombre, eco, n) { return (eco ? RESERVE_ECO : min(RESERVE, floor((GEOMETRIE - ombre * 24) / 200) - loin)) - ceil(rangs(n) * 0.72); }
   function creer(o) {
     var THREE = o.THREE, R = o.renderer, scene = o.scene, S = o.sol, carte = o.carte || S.carte || {}, monde = o.monde, MQ = (monde && monde.quad) || {}, D = MQ.matieres, nq = String(o.qualite || 'normale').replace('quad-', ''), eco = nq === 'eco', haute = nq === 'haute', mort = false, M = {}, I = GG.sim.quadImages;
     var G = M.portees = { pres: PORTEES[eco ? 0 : haute ? 4 : 2], bord: PORTEES[eco ? 1 : haute ? 5 : 3] }, RES = 0, X0 = S.x0, Z0 = S.z0, C = null, L = [], U = (monde && monde.uniformes) || {}, B = { maisons: 0, loin: 0, pres: 0, fins: 0, faces: 0, triangles: 0, ombre: 0, ecrites: 0, refus: 0, octets: 0, ms: 0, pire: 0, quoi: '', images: false, textures: 0, caches: 0 };
-    var E, geo = null, mat, mes = null, ix, nLoin = 0, nVol = 0, dO = 0, nI = 0, nO = 0, attr = [], plages = [], pI = { start: 0, count: 0 }, pO = { start: 0, count: 0 }, texA = null, texB = null, fiche = null, uNuit = { value: new THREE.Vector4(0, 0.3, 0.42, 0) }, uMaiC = { value: new THREE.Vector4() }, uMaiT = { value: [] }, uMaiM = { value: [] };
+    var E, geo = null, mat, mes = null, ix, nLoin = 0, nVol = 0, dO = 0, nI = 0, nO = 0, attr = [], plages = [], pI = { start: 0, count: 0 }, pO = { start: 0, count: 0 }, texA = null, texB = null, texV = null, V = null, iV = 0, vS = { x: 9, y: 9, z: 9 }, tous = L, fiche = null, uNuit = { value: new THREE.Vector4(0, 0.3, 0.42, 0) }, uMaiC = { value: new THREE.Vector4() }, uMaiT = { value: [] }, uMaiM = { value: [] };
     /* la réserve des maisons proches : des blocs qui se suivent, début, longueur, à qui (numéro × 2, + 1 pour le bord des tuiles) */
     var bD = new Int32Array(256), bN = new Int32Array(256), bQ = new Int32Array(256), nB = 0;
-    /* n petits pas f(i), en rendant la main toutes les cinq millisecondes ; B.pire : la plus longue tranche, B.quoi : son travail */
+    /* n petits pas f(i), en rendant la main toutes les trois millisecondes (un plan en prend parfois cinq) ; B.pire : la plus longue tranche, B.quoi : son travail */
     function etaler(quoi, n, f, part) {
       return new Promise(function (ok, non) {
         var i = 0; (function suite() {
-          var d = maintenant(), t = 0; try { verifie(); while (i < n && t < 5) { f(i++); t = maintenant() - d; } B.ms += t; if (t > B.pire) { B.pire = t; B.quoi = quoi; } if (part && n) part(i / n); } catch (e) { non(e); return; }
+          var d = maintenant(), t = 0; try { verifie(); while (i < n && t < 3) { f(i++); t = maintenant() - d; } B.ms += t; if (t > B.pire) { B.pire = t; B.quoi = quoi; } if (part && n) part(i / n); } catch (e) { non(e); return; }
           if (i < n) souffler(suite); else souffler(ok);
         })();
       });
@@ -974,21 +1089,26 @@
       })['catch'](function (e) { if (mort) throw e; if (texA) texA.dispose(); if (texB) texB.dispose(); texA = texB = fiche = null; uMaiT.value.length = uMaiM.value.length = 0; if (root.console) root.console.warn('quad-maisons : images indisponibles', e); });
     }
     function mesurer(i) {
-      var P = L[i], h = P.y1 + EP + P.toit.pente * P.l / 2 + 1, q = E.k; P.loin = mailler(P, E, 0, Sortie()); nLoin += (E.k - q) / 4; for (q = 1; q < P.loin.nv; q += 2) nVol += P.loin.volume[q];
+      var P = L[i], h = P.y1 + EP + P.toit.pente * P.l / 2 + 1, q = E.k; P.rang = min(i, 255); P.loin = mailler(P, E, 0, Sortie()); nLoin += (E.k - q) / 4; for (q = 1; q < P.loin.nv; q += 2) nVol += P.loin.volume[q];
       P.pres = Sortie(); P.fin = Sortie(); P.vu = -1; P.projette = false; P.iP = P.iB = -1; P.cy = (P.bas + h) / 2; P.r = sqrt((P.L / 2 + 0.6) * (P.L / 2 + 0.6) + (P.l / 2 + 0.6) * (P.l / 2 + 0.6) + (h - P.bas) * (h - P.bas) / 4); P.nP = P.nB = 0;
     }
     function tampons() {
-      RES = reserve(nLoin, nVol, eco); var n = nLoin + RES, T = [['position', E = Plume(n), 3, false], ['aN', 0, 4, true], ['aU', 0, 4, false], ['aO', 0, 4, false], ['aC', 0, 4, true], ['aG', 0, 4, false], ['aE', 0, 4, false]]; E.x0 = X0; E.z0 = Z0;
+      RES = reserve(nLoin, nVol, eco, L.length); var n = nLoin + RES, T = [['position', E = Plume(n), 3, false], ['aN', 0, 4, true], ['aU', 0, 4, false], ['aO', 0, 4, false], ['aC', 0, 4, true], ['aG', 0, 4, false], ['aE', 0, 4, false]]; E.x0 = X0; E.z0 = Z0;
       geo = new THREE.BufferGeometry(); T.forEach(function (t) { var a = new THREE.BufferAttribute(E[t[0]], t[2], t[3]); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(t[0], a); attr.push(a); plages.push({ start: 0, count: 0 }); }); B.octets = E.octets;
     }
     function index() {
       dO = (nLoin + RES) * 6; ix = new THREE.BufferAttribute(new Uint32Array(dO + nVol * 6), 1); ix.setUsage(THREE.DynamicDrawUsage); geo.setIndex(ix); B.octets += ix.array.length * 4;
     }
     function ecrireLoin(i) { mailler(L[i], E, 0, L[i].loin); }
+    /* d’abord les boîtes, puis une maison à la fois */
+    function ombrer(i) {
+      var s = U.uLumDir && U.uLumDir.value; if (i) { iV = i; V.un(i - 1, vS); return; } if (s) { vS.x = s.x; vS.y = s.y; vS.z = s.z; } V = Voisines(L, carte.lesMurs || [], X0, Z0, C.avalees);
+      texV = new THREE.DataTexture(V.table, 9, V.rangs, THREE.RGBAFormat, THREE.FloatType); texV.needsUpdate = true; B.octets += V.table.byteLength;
+    }
     function matiere() {
       mat = new THREE.MeshLambertMaterial({ color: 0xffffff }); mat.name = 'maisons'; mat.defines = {}; if (texA) mat.defines.M_FIN = 1; if (eco) mat.defines.M_ECO = 1; if (D) uMaiC.value.set(D.couche(11), D.couche(12), D.couche(5), 0);
       mat.onBeforeCompile = function (s) {
-        var k; if (D) for (k in D.uniformes) s.uniforms[k] = D.uniformes[k]; s.uniforms.uLumDir = U.uLumDir; s.uniforms.uLumCoul = U.uLumCoul; s.uniforms.uNuitM = uNuit; s.uniforms.uMaiC = uMaiC; s.uniforms.uMaiR = { value: max(G.bord, 1) }; if (texA) { s.uniforms.uMaiA = { value: texA }; if (texB) s.uniforms.uMaiB = { value: texB }; s.uniforms.uMaiT = uMaiT; s.uniforms.uMaiM = uMaiM; }
+        var k; if (D) for (k in D.uniformes) s.uniforms[k] = D.uniformes[k]; s.uniforms.uLumDir = U.uLumDir; s.uniforms.uLumCoul = U.uLumCoul; s.uniforms.uCielE = U.uCielE; s.uniforms.uNuitM = uNuit; s.uniforms.uMaiC = uMaiC; s.uniforms.uMaiV = { value: texV }; s.uniforms.uMaiR = { value: max(G.bord, 1) }; if (texA) { s.uniforms.uMaiA = { value: texA }; if (texB) s.uniforms.uMaiB = { value: texB }; s.uniforms.uMaiT = uMaiT; s.uniforms.uMaiM = uMaiM; }
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SOMMET_T).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = aN.xyz;').replace('#include <begin_vertex>', SOMMET_B).replace('#include <fog_vertex>', '#include <fog_vertex>\n' + SOMMET_F);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + POINT_T.replace('GMATIERE', D ? D.glsl : '')).replace('#include <map_fragment>', POINT_C).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * np ); vec3 nonPerturbedNormal = normal;').replace('#include <lights_fragment_end>', POINT_L);
       };
@@ -1027,6 +1147,9 @@
       if (mort || !mes) return;
       var e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, cx = e[12], cy = e[13], cz = e[14], tx = 1 / p[0], ty = 1 / p[5], co = 1 / sqrt(1 + tx * tx + ty * ty), si = sqrt(1 - co * co), i, j, k, P, g, dx, dy, dz, al, d, change = false, om = false, mieux, quoi, pire, pis, m, l, RP = G.pres, RB = G.bord, A = monde && monde.decor && monde.decor.atelier && monde.decor.atelier.u, s = U.uLumDir && U.uLumDir.value, hx, hz, h, q;
       if (A && A.dNuit) { uNuit.value.x = A.dNuit.value; uNuit.value.y = A.dFen ? A.dFen.value : 0.3; }
+      /* si le soleil a tourné, la table des voisines se refait, une maison par image */
+      if (s && abs(s.x - vS.x) + abs(s.y - vS.y) + abs(s.z - vS.z) > 0.02) { vS.x = s.x; vS.y = s.y; vS.z = s.z; iV = 0; }
+      while (iV < L.length) { V.un(iV++, vS); if (iV === L.length) texV.needsUpdate = true; if (!tout) break; }
       /* la plus pressée d’abord ; s’il n’y a plus de place, la moins utile de celles qui sont là rend la sienne */
       do {
         mieux = 1e9; quoi = pire = -1; pis = 0;
@@ -1065,22 +1188,23 @@
       var g = m.geometry, a = g && g.attributes.iA, b = g && g.attributes.iB, c = g && g.attributes.iC, i, j, x, z, P, dx, dz, n = 0; if (m.userData.maisons || !a || !b || !c) return 0; m.userData.maisons = true;
       for (i = 0; i < a.count; i++) {
         x = m.position.x + a.getX(i) / 8; z = m.position.z + a.getY(i) / 8;
-        for (j = 0; j < L.length; j++) { P = L[j]; dx = x - P.x; dz = z - P.z; if (abs(dx) + abs(dz) > 60) continue; if ((abs(dx) < 0.4 && abs(dz) < 0.4) || (c.getX(i) === 80 && versBoite(P, x, z) === 0)) { c.setW(i, 0); n++; break; } }
+        for (j = 0; j < tous.length; j++) { P = tous[j]; dx = x - P.x; dz = z - P.z; if (abs(dx) + abs(dz) > 60) continue; if ((abs(dx) < 0.4 && abs(dz) < 0.4) || (c.getX(i) === 80 && versBoite(P, x, z) === 0)) { c.setW(i, 0); n++; break; } }
       }
       if (n) c.needsUpdate = true; B.caches += n; return n;
     };
-    M.liste = L; M.objet = function () { return mes; };
+    M.liste = L; M.objet = function () { return mes; }; M.voisines = function () { return V; };
     M.stats = function () { return B; };
-    M.detruire = function () { if (mort) return; mort = true; if (mes) { scene.remove(mes); mes.onBeforeShadow = mes.onAfterShadow = function () {}; } if (geo) geo.dispose(); if (mat) mat.dispose(); if (texA) texA.dispose(); if (texB) texB.dispose(); mes = geo = mat = texA = texB = E = ix = null; attr.length = plages.length = 0; L.length = 0; };
+    M.detruire = function () { if (mort) return; mort = true; if (mes) { scene.remove(mes); mes.onBeforeShadow = mes.onAfterShadow = function () {}; } if (geo) geo.dispose(); if (mat) mat.dispose(); if (texA) texA.dispose(); if (texB) texB.dispose(); if (texV) texV.dispose(); mes = geo = mat = texA = texB = texV = V = E = ix = null; attr.length = plages.length = 0; tous = []; L.length = 0; };
     return Promise.resolve(images()).then(function () { E = Plume(0); C = Plans(S, carte, { toits: o.toits, liste: L }); })
       .then(function () { return etaler('plans', C.n, C.un, o.part); })
-      .then(function () { B.maisons = L.length; return etaler('mesures', L.length, mesurer); })
+      .then(function () { B.maisons = L.length; tous = L.concat(C.avalees); return etaler('mesures', L.length, mesurer); })
       .then(function () { B.loin = nLoin; return etaler('tampons', L.length ? 2 : 0, function (i) { if (i) index(); else tampons(); }); })
       .then(function () { return etaler('de loin', L.length, ecrireLoin); })
+      .then(function () { return etaler('voisines', L.length ? L.length + 1 : 0, ombrer); })
       .then(function () { return etaler('matière', L.length ? 1 : 0, matiere); })
       .then(function () { verifie(); B.faces = L.length ? nLoin + RES : 0; return M; })['catch'](function (e) { M.detruire(); throw e; });
   }
 
-  GG.sim.quadMaisons = { creer: creer, plan: plan, plans: plans, Plans: Plans, Choix: Choix, mailler: mailler, Plume: Plume, Sortie: Sortie, inscrire: inscrire, pied: pied, toitsDe: toitsDe, repere: repere, versBoite: versBoite, dessus: dessus, solDe: solDe, arase: arase, yToit: yToit, LOIN: LOIN, PORTEES: PORTEES, reserve: reserve };
+  GG.sim.quadMaisons = { creer: creer, plan: plan, plans: plans, Plans: Plans, Choix: Choix, mailler: mailler, Plume: Plume, Sortie: Sortie, inscrire: inscrire, pied: pied, toitsDe: toitsDe, repere: repere, versBoite: versBoite, dessus: dessus, solDe: solDe, arase: arase, yToit: yToit, LOIN: LOIN, PORTEES: PORTEES, reserve: reserve, Voisines: Voisines };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.quadMaisons;
 })(typeof self !== 'undefined' ? self : globalThis);

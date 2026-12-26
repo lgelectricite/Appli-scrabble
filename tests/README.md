@@ -107,6 +107,7 @@ Les quads et buggys « Crampons » :
 node tests/test_quad.js             #  5 s   missions, progression, chacun son tour, réglages, chargeur, service worker
 node tests/test_quad_relief.js      #  6 s   les trois terrains : lecture du relief laser, écarts, pistes, fichiers abîmés refusés
 node tests/test_quad_sol.js         # 40 s   le sol sous les roues : fenêtre fine, ornières, roches et plantes, pistes, départs, temps
+node tests/test_quad_maisons.js     #  8 s   les maisons du bord des pistes : murs, toits, ouvertures, voisines, descentes, réserve de faces, temps de construction
 node tests/test_quad_physique.js    # 60 s   conduite : 4 roues motrices, blocages, pentes, boue, treuil, chocs, quatre machines
 node tests/test_quad_missions.js    # 10 s   textes, lieux et règles des missions ; « tout » les fait jouer par un conducteur simulé (2 min sur quatre cœurs)
 node tests/test_quad_ensemble.js    # 40 s   « Rouler ensemble » : jusqu’à six téléphones sur un réseau imité (retards, coupures, veille), contacts et câbles ; avec « ws », un vrai relais local en plus
