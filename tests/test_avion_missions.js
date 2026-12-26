@@ -582,6 +582,12 @@ if (!ids.length) {
       for (; t < 120 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: Math.abs(a.roulis) > 34 ? 0 : roulis, tangage, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); bas = Math.min(bas, a.hauteur); if (!sortis && P.c.volets > 0.05) sortis = t; }
       check(avion + ', deux minutes gaz oubliés, ' + (roulis ? 'en virage' : 'tout droit') + (tangage ? ', en tirant' : '') + ' : il tient sa hauteur, et le copilote peut sortir les volets', P.phase === 'vol' && bas > 270 && sortis > 0, 'au plus bas ' + bas.toFixed(0) + ' m, volets à ' + sortis.toFixed(0) + ' s' + (P.cause ? ', ' + P.cause : ''));
     }));
+    /* les autres avions n’en ont pas besoin : lents, volets déjà sortis, ils se passent de ce copilote-là */
+    ['cigale', 'mistral', 'pelican'].forEach(avion => {
+      const P = partie(Object.assign({}, loin, { avion, depart: { x: 5600, y: 320, z: 9000, cap: 90, vitesse: 50, pente: 0, gaz: 0.12, volets: 0, train: false } }), 'assiste'); let filet = 0; P.enVol = 20;
+      for (let t = 0; t < 30 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: 0, tangage: 0.2, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); if (P.a.hauteur > 60) filet = Math.max(filet, P.filet); }
+      check(avion + ' : loin de la piste, la manette reste au joueur', filet < 0.01, 'gaz ajoutés ' + filet.toFixed(2));
+    });
     /* au-dessus du plan, le copilote ne touche à rien : c’est là qu’il faut ralentir et descendre */
     const P = partie(Object.assign({}, loin, { depart: { x: -9000, y: 900, z: 9000, cap: 45, vitesse: 110, pente: -3, gaz: 0.12, volets: 0, train: false } }), 'assiste'); let filet = 0, haut = 0; P.enVol = 20;
     for (let t = 0; t < 15 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: 0, tangage: 0, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); if (P.ils.pente < 0) { haut = 1; filet = Math.max(filet, P.filet); } }

@@ -1317,9 +1317,9 @@
         v = 0.75 * borne((plan * 0.72 - q.haut) / (plan * 0.3), 0, 1) * lisse(1.45, 1.2, a.vi / vr);
         v = max(v, 0.6 * borne((vr * 0.97 - a.vi) / (vr * 0.08), 0, 1) * lisse(0.95, 0.7, q.haut / plan));
       }
-      /* gaz réduits pour un virage ou pour l’approche, puis oubliés : la vitesse tombe au plus bas, l’aide baisse le nez pour la garder, et l’avion s’enfonce même si l’on tire. Tant qu’il
+      /* avion de ligne, gaz réduits pour un virage ou pour l’approche, puis oubliés : la vitesse tombe au plus bas, l’aide baisse le nez pour la garder, et l’avion s’enfonce même si l’on tire. Tant qu’il
          n’est pas au-dessus de son chemin, le copilote tient juste assez de gaz pour garder la hauteur */
-      if (P.assiste && P.phase === 'vol' && !a.auSol && !a.flotte && !a.panne && P.enVol > 10 && P.etape && /^(atterrir|anneaux)$/.test(P.etape.type) && c.gaz < 0.4 && a.hauteur > 15
+      if (F.crans && P.assiste && P.phase === 'vol' && !a.auSol && !a.flotte && !a.panne && P.enVol > 10 && P.etape && /^(atterrir|anneaux)$/.test(P.etape.type) && c.gaz < 0.4 && a.hauteur > 15
         && (P.piste && q.aligne && q.d > 0 ? P.ils.pente > 0.1 : g.on && a.y < g.y + 20)) v = max(v, 0.6 * borne((vMini() * 1.03 - a.vi) / (vMini() * 0.06), 0, 1));
       P.filet += (v - P.filet) * min(1, dt * 1.6);
     }
