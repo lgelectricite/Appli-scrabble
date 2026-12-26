@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), { fork } =
 const ROOT = path.join(__dirname, '..');
 const O = require(ROOT + '/js/sim/outils.js'), V = require(ROOT + '/js/sim/avion-vol.js');
 const FICHIER = process.env.PILOTE ? path.resolve(process.env.PILOTE) : ROOT + '/js/sim/avion-pilote.js', PA = require(FICHIER);          /* PILOTE=… : essayer une variante */
+const { mancheNez } = require('./test_avion_vol.js');
 const KT = V.KT, DEG = 180 / Math.PI, MODES = ['assiste', 'realiste'];
 const f = (x, d) => x === null || x === undefined || x !== x ? '—' : (+x).toFixed(d === undefined ? 1 : d);
 const ecart = d => ((d % 360) + 540) % 360 - 180;                       /* angle ramené entre −180 et 180 */
@@ -132,7 +133,7 @@ function aLaMain(id, mode, o) {
     lu.push([g.roulisVise - a.roulis, g.tangageVise - a.tangage, (a.p || 0) * DEG, q]); const b = lu.length > 14 ? lu.shift() : [0, 0, 0, 0];
     if (mode === 'realiste') {
       ir = Math.max(-0.5, Math.min(0.5, ir + b[0] * 0.004 * dt)); sr += (B(b[0] * 0.05 - b[2] * 0.05 + ir) - sr) * dt / 0.12;
-      it = Math.max(-0.8, Math.min(0.8, it + b[1] * 0.03 * dt)); st += (B(b[1] * 0.085 - b[3] * 0.085 + it) - st) * dt / 0.12;
+      const qC = Math.max(-3, Math.min(3, b[1] * 0.8)); it = Math.max(-2, Math.min(2, it + (qC - b[3]) * 0.5 * dt)); st += (mancheNez(P, a, qC + (qC - b[3]) * 0.3 + it) - st) * dt / 0.12;          /* la main demande des g */
     } else {
       sr += (B(g.roulisVise / P.assiste.inclinaison) - sr) * dt / 0.2;
       it = Math.max(-0.8, Math.min(0.8, it + b[1] * 0.05 * dt)); st += (B(b[1] * 0.10 + it) - st) * dt / 0.2;
@@ -315,6 +316,40 @@ SCENARIOS.reprise = function ({ id, mode }) {
   return L;
 };
 
+/*
+ * le témoin passe en tangage : le pilote rend la main, manche au neutre ou déjà tenu, puis le joueur la lui rend. En « réaliste » l’un braque la gouverne, l’autre demande
+ * des g (« direct », avion-vol.js) : ni marche ni à-coup. Le même vol (montée, virage, palier, descente) est rejoué à chaque fois. En « assisté » le neutre veut le palier :
+ * l’avion quitte sa montée aussitôt, on ne regarde donc qu’un dixième de seconde.
+ */
+SCENARIOS.temoin = function ({ id, mode }) {
+  const n = (id + ' ' + mode).padEnd(17), P = V.AVIONS[id], N = mode === 'realiste' ? 12 : 6, leger = P.masse < 20000, alt = leger ? 900 : 2500, vz = { cigale: 2.5, mistral: 6, pelican: 4 }[id] || 10, m = { sol: () => ({ y: 0, nx: 0, ny: 1, nz: 0, type: 'terre', piste: null }), hauteur: () => 0, vent: null }; let faux = 0;
+  /* le pilote vole ; rend : l’instant où il rend la main, manche à x ; prend : le joueur vole d’abord, manche à x, et engage le pilote à cet instant-là */
+  const vol = (T, x, rend, prend) => {
+    const a = V.creer(id, { y: alt, cap: 90, vitesse: P.vitesses.croisiere * 0.9, pente: 0, assistance: mode, train: false, volets: 0, graine: 3 }), p = PA.creer(id, { pistes: [] }), c = ordres(a), l = [], i0 = Math.round((prend || rend) * 60); let k = 0;
+    if (!prend) p.engager(true, a);
+    for (let i = 0; i < T * 60; i++) {
+      const t = i / 60, moi = prend ? i < i0 : i >= i0;
+      if (!prend && !moi) { if (k === 0 && t >= 3) { k = 1; p.mode({ altitude: alt + 2000, vz: vz }); } if (k === 1 && t >= 9) { k = 2; p.mode({ cap: 160 }); } if (k === 2 && t >= 17) { k = 3; p.mode({ altitude: a.y + 40 }); } if (k === 3 && t >= 24) { k = 4; p.mode({ altitude: a.y - 1500, vz: -vz }); } }
+      if (i === i0) p.engager(!!prend, a);
+      c.tangage = moi && (!prend || t > 0.5) ? x : 0; c.roulis = c.lacet = 0; p.pas(a, m, 1 / 60, c); if (c.direct !== !moi) faux++; V.pas(a, c, m, 1 / 60); l.push([a.g, a.gouvernes.profondeur]); a.evenements.length = p.evenements.length = 0;
+    }
+    return l;
+  };
+  const suivi = vol(31, 0, 99), R = { g0: 0, b0: 0, g1: 0, b1: 0, g2: 0, b2: 0 };
+  for (let t = 3.6; t < 30; t += 1.3) {
+    const i = Math.round(t * 60), neutre = vol(t + 0.2, 0, t), tenu = [-0.55, 0.55].map(x => vol(t + 0.2, x, t));
+    for (let j = i; j < i + N; j++) R.g0 = Math.max(R.g0, Math.abs(neutre[j][0] - suivi[j][0])); R.b0 = Math.max(R.b0, Math.abs(neutre[i][1] - neutre[i - 1][1]));
+    tenu.forEach(l => { for (let j = i; j < i + 6; j++) R.g1 = Math.max(R.g1, Math.abs(l[j][0] - neutre[j][0])); R.b1 = Math.max(R.b1, Math.abs(l[i][1] - l[i - 1][1]), Math.abs(l[i + 1][1] - l[i][1])); });
+  }
+  for (let t = 1.5; t < 3; t += 0.37) [-0.3, 0, 0.3].forEach(x => { const i = Math.round(t * 60), l = vol(t + 0.3, x, 0, t); for (let j = i; j < i + 12; j++) R.g2 = Math.max(R.g2, Math.abs(l[j][0] - l[j - 1][0])); R.b2 = Math.max(R.b2, Math.abs(l[i][1] - l[i - 1][1])); });
+  return [
+    [n + 'il rend la main, manche au neutre : ' + f(R.g0, 3) + ' g d’écart en 0,' + N / 6 + ' s, braquage à ' + f(R.b0, 3) + ' près', R.g0 < 0.03 && R.b0 < 0.02],
+    [n + 'il rend la main, manche déjà tenu : ' + f(R.g1, 3) + ' g en 0,1 s, braquage à ' + f(R.b1, 3) + ' près', R.g1 < 0.03 && R.b1 < 0.02],
+    [n + 'il reprend la main, manche tenu ou non : ' + f(R.g2, 3) + ' g par image, braquage à ' + f(R.b2, 3) + ' près', R.g2 < 0.03 && R.b2 < 0.03],
+    [n + 'la gouverne est à lui quand il est engagé, au joueur sinon', !faux]
+  ];
+};
+
 /* des effets complets, comme ceux que tient avion-systemes.js : tout va bien, sauf la moitié de l’efficacité des gouvernes */
 function affaibli(P) {
   const n = P.moteur.x.length;
@@ -399,11 +434,6 @@ const pt = (nom, x, z, alt, vitesse) => ({ nom, x, z, alt, vitesse });
 function enVallee(id, mode, q, chaque) {
   const mur = (d) => 1100 * Math.pow(Math.min(1, Math.max(0, d) / 2600), 1.3), relief = (X, Z) => 100 + Math.max(mur(Z < 0 ? -Z - 700 : Z - 450), mur(X + 26000)), monte = (X, Z, y) => Math.max(-1, Math.min(1, Z / 300)) * 3.4 * Math.exp(-Math.max(0, y - relief(X, Z)) / 600);
   return enEurope({ id, mode, q, x: -30500, z: 0, y: 240, cap: 90, vitesse: 1.15 * V.AVIONS[id].vitesses.vy, vent: { x: 0, z: 8 }, relief, monte, route: { points: [pt('La crête', -22000, 0, 1700, 50), pt('Après', -8000, 0, 1700, 50)], k: 0 }, T: 1100, chaque });
-}
-/* une vallée droite de deux fois « demi » mètres, fermée aux deux bouts : l’avion de ligne y arrive par-dessus la crête, trop haut pour la piste */
-function enCuvette(o) {
-  const Q = pisteEurope({ portees: [9000, 9000], pentes: [4, 4] }), S = PA.sensPiste(Q, 0, V.AVIONS[o.id]), v = 1.4 * V.AVIONS[o.id].vitesses.vref;
-  return enEurope(Object.assign({ q: Q, x: S.x - 30000, z: 0, y: 2600, cap: 90, vitesse: 1.2 * v, relief: (X, Z) => 100 + Math.min(1900, Math.max(0.9 * Math.max(0, Math.abs(Z) - o.demi), 0.22 * Math.max(0, S.x - 9000 - X), 0.22 * Math.max(0, X - Q.b.x - 9000))), route: { points: [pt('Axe', S.x - 9000, 0, 2600, v)], k: 0, piste: Q.id + '/09' } }, o));
 }
 SCENARIOS.europe = function (quoi) {
   const q = pisteEurope({}), K = V.AVIONS.comete.vitesses, base = [pt('Un', -90000, -20000, 3000, 250 * KT), pt('Axe', -13500, 0, 750, 190 * KT)], posee = (r) => r.a.auSol && r.a.vsol < 0.6 && /arrêté/.test(r.p.debraye || '') && Math.abs(r.a.z + r.O.z) < 8;
@@ -580,29 +610,12 @@ SCENARIOS.europe = function (quoi) {
   }
   if (quoi === 'conseil') {
     /* une cuvette où l’avion de ligne ne peut pas descendre : le conseil qu’il donne en renonçant mène quelque part */
-    const vole = (convient, retour, lieu) => {
-      let mis = !retour;
-      return enCuvette({ id: 'zenith', demi: 1300, T: retour ? 1600 : 500,
-        chaque: (a, p, t, r) => { p.convient = () => convient; if (lieu) p.ailleurs = () => lieu; if (!mis && r.ev.some(e => e.t === 'refus')) { mis = true; p.mode({ route: null, approche: 'ESSAI-09-27/27', altitude: null, vz: null, vitesse: 'auto' }); } } }).ev.filter(e => e.t === 'refus').map(e => e.txt).join(' ; ');
-    }, a = vole(true), b = vole(false), c = vole(true, true), d = vole(false, false, 'Bergame'), e = vole(false, false, 'Saint-Étienne-de-Cuines'), autre = 'Piste 09\u00a0: trop haut, essayez l’autre sens', change = 'Piste 09\u00a0: trop haut, changez d’aéroport';
-    return [['trop haut entre des montagnes : « ' + a + ' »', a === autre, a], ['l’autre bout ne convient pas à cet avion : « ' + b + ' »', b === change, b], ['l’autre bout essayé aussi : « ' + c.split(' ; ').pop() + ' »', c === autre + ' ; Piste 27\u00a0: trop haut, changez d’aéroport', c],
-      ['la partie sait où il se poserait : « ' + d + ' »', d === 'Piste 09\u00a0: trop haut, choisissez Bergame', d], ['un nom trop long pour une ligne ne se dit pas', e === change, e]];
-  }
-  if (quoi === 'cercles') {
-    /*
-     * Une cuvette un peu plus large, sept mètres par seconde de vent : ses cercles y tiennent encore ; il se pose, sans frôler les versants ni perdre de sa réserve de vitesse. Dans la
-     * dernière, plus étroite, il vole plus vite (réaliste) et choisit son cercle alors qu’il est dedans : il en sort d’abord, à 1,9 rayon, et passait à 62 m du versant
-     */
-    const l = [['comete', 'assiste', 'travers', 0, 2700], ['comete', 'realiste', 'de face', 90, 2700], ['zenith', 'assiste', 'travers', 180, 2700], ['zenith', 'realiste', 'de face', 90, 2400]].map(([id, mode, nom, de, demi]) => {
-      let bas = 1e9, vs = 9, roulis = 0; const r = enCuvette({ id, mode, demi, vent: { x: -Math.sin(de / DEG) * 7, z: Math.cos(de / DEG) * 7 }, T: 1500, chaque: (a, p, t, R) => { if (a.x + R.O.x < -4500) { bas = Math.min(bas, a.hauteur); vs = Math.min(vs, a.vi / a.vs); roulis = Math.max(roulis, Math.abs(a.roulis)); } } });
-      return ['vallée de ' + 2 * demi + ' m et 7 m/s de vent (' + nom + '), ' + id + ' ' + mode + ' : il descend en tournant à ' + f(roulis, 0) + ' degrés, ' + f(bas, 0) + ' m du sol et ' + f(vs, 2) + ' fois le décrochage au pire, et se pose', posee(r) && r.a_eu('tour', /descente/) && !r.a_eu('refus') && bas > 130 && vs > 1.2 && roulis < 34, r.dit + ' ' + (r.a.casse || '')];
-    });
-    /* un verrou à 6 700 m de la piste, la vallée se resserre vers lui : un cercle tient tout près de la piste, mais on n’en sortirait que trop haut. Il y tournait vingt-cinq minutes, puis renonçait */
-    const Q = pisteEurope({ portees: [7000, 7000], pentes: [4.7, 4.7] }), S = PA.sensPiste(Q, 0, V.AVIONS.zenith), v = 1.4 * V.AVIONS.zenith.vitesses.vref; let tour = 0;
-    const r = enEurope({ id: 'zenith', q: Q, x: S.x - 24000, z: 0, y: 1900, cap: 90, vitesse: 1.2 * v, route: { points: [pt('Axe', S.x - 7000, 0, 1900, v)], k: 0, piste: Q.id + '/09' }, T: 900, chaque: (a, p, t, R) => { if (!tour && R.ev.some(e => e.t === 'tour')) tour = t; },
-      relief: (X, Z) => 100 + Math.min(1500, Math.max(0.9 * Math.max(0, Math.abs(Z) - Math.max(600, 3700 + 0.4 * (X - S.x + 4700))), 0.4 * Math.max(0, S.x - 6700 - X), 0.22 * Math.max(0, X - Q.b.x - 9000))) });
-    l.push(['un cercle dont il ne pourrait plus sortir ne se choisit pas : posé ' + f(r.t - tour, 0) + ' s après le début du tour', tour > 0 && posee(r) && !r.a_eu('refus'), r.dit + ' ' + (r.a.casse || '')]);
-    return l;
+    const vole = (convient, retour) => {
+      const id = 'zenith', Q = pisteEurope({ portees: [9000, 9000], pentes: [4, 4] }), S = PA.sensPiste(Q, 0, V.AVIONS[id]), v = 1.4 * V.AVIONS[id].vitesses.vref; let mis = !retour;
+      return enEurope({ id, q: Q, x: S.x - 30000, z: 0, y: 2600, cap: 90, vitesse: 1.2 * v, relief: (X, Z) => 100 + Math.min(1900, Math.max(0.9 * Math.max(0, Math.abs(Z) - 1300), 0.22 * Math.max(0, S.x - 9000 - X), 0.22 * Math.max(0, X - Q.b.x - 9000))), route: { points: [pt('Axe', S.x - 9000, 0, 2600, v)], k: 0, piste: Q.id + '/09' }, T: retour ? 1600 : 500,
+        chaque: (a, p, t, r) => { p.convient = () => convient; if (!mis && r.ev.some(e => e.t === 'refus')) { mis = true; p.mode({ route: null, approche: Q.id + '/27', altitude: null, vz: null, vitesse: 'auto' }); } } }).ev.filter(e => e.t === 'refus').map(e => e.txt).join(' ; ');
+    }, a = vole(true), b = vole(false), c = vole(true, true), autre = 'Piste 09\u00a0: trop haut, essayez l’autre sens';
+    return [['trop haut entre des montagnes : « ' + a + ' »', a === autre, a], ['l’autre bout ne convient pas à cet avion : « ' + b + ' »', b === 'Piste 09\u00a0: trop haut, changez d’aéroport', b], ['l’autre bout essayé aussi : « ' + c.split(' ; ').pop() + ' »', c === autre + ' ; Piste 27\u00a0: trop haut, changez d’aéroport', c]];
   }
   if (quoi === 'ailleurs') {
     /* « Y aller » vers un aéroport encore hors du paysage, touché pendant une remise de gaz : c’est là qu’il va ensuite, sans rien demander */
@@ -674,8 +687,9 @@ ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: '
 ajoute('relief', { id: 'mistral', mode: 'assiste' }); ajoute('relief', { id: 'cigale', mode: 'realiste' }); ajoute('relief', { id: 'comete', mode: 'realiste' }); ajoute('relief', { id: 'pelican', mode: 'assiste' });
 ajoute('route', { id: 'comete', mode: 'assiste', demo: 'monaco', kt: 0 }); ajoute('route', { id: 'mistral', mode: 'realiste', demo: 'cannes-nice', kt: 20 }); ajoute('route', { id: GROS, mode: 'realiste', demo: 'sud', kt: 20 }); ajoute('route', { id: 'pelican', mode: 'assiste', demo: { de: 'nice', vers: 'cannes' }, kt: 0 }); ajoute('route', { id: 'cigale', mode: 'realiste', demo: { de: 'sud', vers: 'nice-04r/22L' }, kt: 10 });
 MODES.forEach(mode => { ajoute('reprise', { id: 'comete', mode }); ajoute('reprise', { id: 'cigale', mode }); });
+['cigale', 'mistral', 'pelican', 'comete', GROS].forEach(id => MODES.forEach(mode => ajoute('temoin', { id, mode })));
 ['refus', 'gouvernes', 'courte', 'nez', 'images'].forEach(q => ajoute('divers', q));
-['glissements', 'glissements en tournant', 'armement', 'altitudes', 'refus', 'attente', 'talus', 'versant', 'relief tardif', 'remise en vallée', 'paroi', 'axe lointain', 'tour court', 'longueur', 'juste', 'volets', 'cadence', 'vallées', 'crête', 'dépassée', 'conseil', 'cercles', 'ailleurs', 'au vent', 'vallée', 'trop haut', 'vent arrière'].forEach(q => ajoute('europe', q));
+['glissements', 'glissements en tournant', 'armement', 'altitudes', 'refus', 'attente', 'talus', 'versant', 'relief tardif', 'remise en vallée', 'paroi', 'axe lointain', 'tour court', 'longueur', 'juste', 'volets', 'cadence', 'vallées', 'crête', 'dépassée', 'conseil', 'ailleurs', 'au vent', 'vallée', 'trop haut', 'vent arrière'].forEach(q => ajoute('europe', q));
 MODES.forEach(mode => { ajoute('guide', { id: 'comete', mode, sens: 'nice-04r/04R', kt: 12, raf: 4 }); ajoute('guide', { id: 'cigale', mode, sens: 'cannes-17/35', kt: 0 }); ajoute('guide', { id: GROS, mode, sens: 'nice-04r/04R', kt: 0 }); ajoute('guide', { id: 'pelican', mode, sens: 'cannes-17/35', kt: 12, raf: 4 }); });
 
 if (process.argv[2] === '--ouvrier') {
@@ -732,7 +746,7 @@ async function principal() {
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */
-  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
+  const poids = { route: 9, remise: 8, reprise: 8, temoin: 2, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
   const file = TACHES.map((t, i) => i).filter(i => !filtre || TACHES[i].nom.includes(filtre)).sort((x, y) => poids[TACHES[y].nom] - poids[TACHES[x].nom] || x - y), res = [];
   const N = Math.max(2, Math.min(8, require('os').cpus().length, file.length));
   await Promise.all(Array.from({ length: N }, () => new Promise((fin) => {
@@ -742,7 +756,7 @@ async function principal() {
     o.on('exit', () => { if (tache >= 0) { res[tache] = { l: [[TACHES[tache].nom + ' : le processus s’est arrêté', false]], ms: 0 }; } fin(); });
   })));
 
-  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
+  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', temoin: 'le témoin passe en tangage', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
   Object.keys(TITRES).forEach(nom => {
     const l = TACHES.map((t, i) => t.nom === nom && res[i] ? res[i] : null).filter(Boolean); if (!l.length) return;
     console.log('\n— ' + TITRES[nom] + ' —');

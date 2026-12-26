@@ -1239,7 +1239,7 @@
     o.scene.add(groupe);
 
     /* ---- à chaque image ---- */
-    var v = { X: 0, Y: 0, Z: 0, vx: 0, vz: 0, ax: 0, az: 0, bas: 0, point: 0.0015, plans: new Float32Array(16), large: new Float32Array(16), creux: null, plancher: 0 }, cadre = [0, 0, 0, 0], vu = false, M4 = new THREE.Matrix4(), PRES = 24000, presse = 0;
+    var v = { X: 0, Y: 0, Z: 0, vx: 0, vz: 0, ax: 0, az: 0, bas: 0, point: 0.0015, plans: new Float32Array(16), large: new Float32Array(16), creux: null, plancher: 0 }, cadre = [0, 0, 0, 0], vu = false, M4 = new THREE.Matrix4(), PRES = 24000;
     /* les quatre plans de côté de la vue, comptés depuis la caméra ; marge : tangente élargie */
     function plans(camera, P, marge) {
       var e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements, a = Math.tan(Math.min(1.45, Math.atan(1 / p[0]) + marge)), b = Math.tan(Math.min(1.45, Math.atan(1 / p[5]) + marge)), k, s, d, t;
@@ -1255,10 +1255,7 @@
     function regarder(dt, camera) {
       var e = camera.matrixWorld.elements, X = e[12] + O.x, Z = e[14] + O.z, dx = X - v.X, dz = Z - v.Z, k, c = U.mCreux && U.mCreux.value;
       if (vu && dt > 0 && dx * dx + dz * dz < 4e6) { k = Math.min(1, dt * 1.5); v.vx += (dx / dt - v.vx) * k; v.vz += (dz / dt - v.vz) * k; } else v.vx = v.vz = 0;
-      /* où l’on regarde, à plat (nul à la verticale). En douceur : un nez qui tremble ne fait rien redessiner. Mais plus de 45° d’un coup, c’est que l’on s’est retourné : la suite se presse,
-         sans quoi le sol de près se dessinerait d’abord là où l’on ne regarde plus */
-      k = vu && dt > 0 ? Math.max(0, 0.7 * (e[8] * e[8] + e[10] * e[10]) + v.ax * e[8] + v.az * e[10]) : 0; if (k > 0) presse = 3;
-      k = vu && dt > 0 ? Math.min(1, dt * (2 + 20 * k)) : 1; v.ax += (-e[8] - v.ax) * k; v.az += (-e[10] - v.az) * k; v.bas += (plongee(camera) - v.bas) * k;
+      k = vu && dt > 0 ? Math.min(1, dt * 2) : 1; v.ax += (-e[8] - v.ax) * k; v.az += (-e[10] - v.az) * k; v.bas += (plongee(camera) - v.bas) * k;                      // où l’on regarde, à plat ; nul à la verticale
       if (U.uPixel) v.point = U.uPixel.value;
       v.X = X; v.Y = e[13]; v.Z = Z; vu = true;
       plans(camera, v.plans, 0); plans(camera, v.large, 0.2);
@@ -1304,17 +1301,13 @@
     var S = {
       groupe: groupe, arbre: A,
       maj: function (dt, camera) {
-        var k, t;
         if (mort) return;
         dt = Math.min(dt || 0, 0.25); camera.updateMatrixWorld();
         regarder(dt, camera);
         depuis += dt;
         if (depuis > 0.15) { depuis = 0; v.plancher = croise ? 4 : 0; A.choisir(v); }
-        /* une étape par image suffit en ligne droite. Quand il manque beaucoup de tuiles, une entière par image : une photo au plus, et pas plus de 3 ms. Le sol de près, lui, attend son tour ;
-           pendant les trois secondes (« presse ») qui suivent un demi-tour, il se dessine cinq cases à la fois */
-        for (k = 1, t = maintenant(); A.envoyer() && k < 5 && A.attente() > 4 && maintenant() - t < 3; k++) { /* l’étape suivante */ }
-        lumiere(); presse -= dt;
-        T.maj(v, proche(camera.position.x, v.Y, camera.position.z), dt, presse > 0 && k < 2 ? 5 : 2);
+        A.envoyer(); lumiere();
+        T.maj(v, proche(camera.position.x, v.Y, camera.position.z), dt, 2);
         dessiner(dt);
       },
       deplacer: function () { R.caler(O); },

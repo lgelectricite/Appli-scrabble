@@ -190,7 +190,7 @@
     ajoute(RM, function (j) {
       for (i = 0; i < RN; i++) {
         x = x0 + i * RP; z = z0 + j * RP; s = 0;
-        for (k = 0; k < 4; k++) s += (monde.hauteur.large || monde.hauteur)(x + (k & 1 ? 250 : -250), z + (k & 2 ? 250 : -250));
+        for (k = 0; k < 4; k++) s += monde.hauteur(x + (k & 1 ? 250 : -250), z + (k & 2 ? 250 : -250));
         h[j * RN + i] = s / 4;
       }
     });

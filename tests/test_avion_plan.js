@@ -178,47 +178,17 @@ p = neuf({ avion: 'cigale' }); p.libre.plan = mod._planValide({ de: 'ZZZZ', vers
   for (let k = 0; k < 3000; k++) { const a = pige(L), b = pige(L), t = a === b ? '' : P.nom({ de: a.id, vers: b.id, noms: { de: P.court(a), vers: P.court(b) }, par: [], debut: 'piste' }), l = t.split(' → '), memes = P.court(a) === P.court(b), u = memes ? B.titre(a) : P.court(a), v = memes ? B.titre(b) : P.court(b); if (t && (l[0] === l[1] || !suite(l[0], u) || !suite(l[1], v) || t.length > 40 && !l.some(x => x.length > 18 && !/[ -]/.test(x)))) mal.push(t); }
   check('le nom d’un vol : jamais un mot coupé, quarante lettres au plus, jamais « Londres → Londres »', !coupes.length && !mal.length && /^Londres Heathrow → Londres Gatwick$/.test(P.nom({ de: 'EGLL', vers: 'EGKK', noms: { de: 'Londres', vers: 'Londres' }, par: [], debut: 'piste' })), [coupes.slice(0, 5).map(P.court), mal.slice(0, 5)]);
 }
-{ // aucun refus sans sortie : la grande touche mène en un appui à un vol qui part, et dit tout ce qu’elle change
-  const petits = B.aeroports.filter(a => !a.ligne), grands = B.aeroports.filter(a => a.ligne), PERDU = 'X9999E9999', N = GG.sim.navigation, vrai = N.preparer, mal = [], sortes = {}, loin = []; let refus = 0, appels = 0, pire = 0, total = 0;
-  const article = (n, le, les, sinon) => /^Le /.test(n) ? le + n.slice(3) : /^Les /.test(n) ? les + n.slice(4) : sinon + n, a_ = n => article(n, 'au ', 'aux ', 'à '), de_ = n => article(n, 'du ', 'des ', /^[aeiouàâéèêëîïôöùûüœæ]/i.test(n) ? 'd’' : 'de ');
-  const essaie = (avion, q, quoi) => {
-    p = neuf({ avion, vent: pige(['calme', 'brise', 'soutenu', 'mistral']) }); if (hasard() < 0.4) p.reglages.assistance = 'realiste'; p.libre.plan = plan(q.de, q.vers, q); if (!p.libre.plan) return '';
-    ['de', 'vers'].forEach(k => { if (A(p.libre.plan[k])) p.libre.plan.noms[k] = P.court(A(p.libre.plan[k])); });
-    appels = 0; const h = mod._html(p, 'plan'), r = P.calcule(), bas = h.slice(h.lastIndexOf('<div class="az-bas"')), t = /az-go(?: long)?" data-a="(libre|plan-issue|plan-hasard)"(?: data-c="avion" data-v="(\w+)")?>([^<]+)</.exec(bas); if (!r || !r.refus) { if (t) mal.push(['sans raison', t[3]]); return ''; }
-    refus++; total += appels; pire = Math.max(pire, appels); const v = p.libre.plan, dit = t ? t[3].replace(/&amp;/g, '&') : ''; if (!t || (bas.match(/az-go/g) || []).length !== 1) { mal.push(['pas une touche', quoi, avion, JSON.stringify(q), r.refus]); return ''; }
-    if (t[1] === 'libre') { p.libre.avion = t[2]; } else P.action(t[1]);
-    const w = p.libre.plan, s = P.calcule(), apres = mod._html(p, 'plan'), sans = dit.replace(new RegExp(' en ' + mod.AVIONS[p.libre.avion].nom + '$'), '');
-    if (!s || s.refus || !/data-a="decoller"/.test(apres) || !mod._libre(p)) mal.push(['refusé encore', dit, s && s.refus]);
-    /* ce qui a changé, et rien d’autre, est sur la touche */
-    const noms = id => [P.court(A(id)), B.titre(A(id))], deux = (f, id) => noms(id).map(f), c = ['de', 'vers', 'deP', 'versP', 'debut'].filter(k => w[k] !== v[k]), change = k => c.indexOf(k) >= 0, bouts = change('de') || change('vers'); let bon;
-    if (t[1] === 'plan-hasard') bon = dit === 'Un vol au hasard' && !A(v.de) && !A(v.vers) && w.de && w.vers;
-    else if (t[1] === 'libre') bon = t[2] !== avion && !c.length && w.par.length === v.par.length && /^Prendre l[ae] /.test(dit) && dit.slice(11) === mod.AVIONS[t[2]].nom;
-    else if ((p.libre.avion !== avion) !== (sans !== dit)) bon = false;
-    else if (!w.vers && v.vers) bon = !w.par.length && !w.deP && (deux(n => 'Autour ' + de_(n), w.de).concat(w.debut === 'vol' ? deux(n => 'Voler au-dessus ' + de_(n), w.de) : [])).indexOf(sans) >= 0;
-    else if (w.debut === 'approche' && bouts) bon = deux(n => 'Se poser ' + a_(n), w.vers).indexOf(sans) >= 0 && (!change('de') || !A(v.de));
-    else if (w.de && w.de === w.vers) bon = deux(n => (w.par.length ? 'Boucle depuis ' + n : 'Tour de piste ' + a_(n)), w.de).indexOf(sans) >= 0;
-    else if (change('de') && change('vers')) bon = noms(w.de).some(x => noms(w.vers).some(y => sans === x + ' → ' + y || sans.indexOf(' → ') > 0 && (x + ' → ' + y).indexOf(sans.split(' → ')[0]) === 0 && y.indexOf(sans.split(' → ')[1]) === 0));
-    else if (bouts) bon = deux(n => (change('de') ? 'Partir ' + de_(n) : 'Arriver ' + a_(n)), change('de') ? w.de : w.vers).some(x => x === sans || x.indexOf(sans) === 0);
-    else if (change('deP') || change('versP')) bon = w.par.length === v.par.length && sans === (change('deP') && change('versP') ? 'Prendre les pistes ' + s.depart.sens + ' et ' + s.destination.sens : change('deP') ? 'Partir piste\u00a0' + s.depart.sens : 'Se poser piste\u00a0' + s.destination.sens);
-    else bon = v.par.length > 0 && !w.par.length && sans === 'Y aller sans étape';
-    if (!bon || !bouts && w.par.length !== v.par.length && sans !== 'Y aller sans étape' && !/^Tour/.test(sans)) mal.push(['la touche ne dit pas ce qu’elle fait', dit, avion + ' → ' + p.libre.avion, JSON.stringify(v), JSON.stringify(w)]);
-    /* le grand aéroport voisin, pas un autre : à plus de 200 km, seulement si cet avion n’a rien à sa taille plus près */
-    ['de', 'vers'].forEach(k => { const x = A(v[k]), y = A(w[k]); if (x && y && x !== y && !(k === 'de' && t[1] !== 'plan-issue') && Math.hypot(x.x - y.x, x.z - y.z) > 2e5) loin.push([dit, Math.round(Math.hypot(x.x - y.x, x.z - y.z) / 1000), B.pres(x.x, x.z, 1e5).filter(e => e.a.ligne && N.meilleurePiste(p.libre.avion, e.a, { de: 0, force: 0 }, B) && N.meilleurePiste(p.libre.avion, e.a, { de: 0, force: 0 }, B, { decollage: true })).length]); });
-    const sorte = t[1] === 'libre' ? 'autre avion' : t[1] === 'plan-hasard' ? 'au hasard' : /^Autour|^Voler/.test(sans) ? 'autour' : /étape/.test(sans) ? 'sans étape' : /piste\u00a0|pistes /.test(sans) ? 'autre piste' : /^Se poser/.test(sans) ? 'autre arrivée' : 'autre aéroport'; sortes[sorte] = (sortes[sorte] || 0) + 1; return dit;
-  };
-  N.preparer = o => { appels++; return vrai(o); }; const vraiHasard = Math.random; Math.random = hasard;
-  for (let n = 0; n < 420; n++) { // comme au doigt : n’importe où, une piste choisie à la main, des étapes, pas d’arrivée, une approche, un aéroport qui a disparu
-    const x = pige(n % 3 ? petits : grands), y = pige(n % 2 ? petits : grands), q = { de: x.id, vers: y.id, debut: pige(['piste', 'piste', 'vol', 'approche']) }, u = hasard(), sens = e => { const l = B.pistes(e); return l.length ? pige(pige(l).noms) : ''; }; if (x === y) continue;
-    if (hasard() < 0.25) q.deP = sens(x); if (hasard() < 0.25) q.versP = sens(y); if (hasard() < 0.25) q.par = [0, 1].slice(hasard() < 0.5 ? 1 : 0).map(() => { const e = pige(grands); return { aero: e.id, nom: P.court(e) }; });
-    if (u < 0.12) { q.vers = ''; q.debut = 'piste'; } else if (u < 0.2) { q.de = ''; q.debut = 'approche'; } else if (u < 0.24) q.vers = x.id; else if (u < 0.27) q.de = PERDU; else if (u < 0.3) q.vers = PERDU; else if (u < 0.31) q.de = q.vers = PERDU;
-    essaie(pige(Object.keys(mod.AVIONS)), q, 'hasard ' + n);
+{ // aucun avion ne fait ce trajet : une touche mène au vol le plus proche qui se fait
+  const petits = B.aeroports.filter(a => !a.ligne && B.pistes(a).every(q => q.longueur < 700)), grands = B.aeroports.filter(a => a.ligne), mal = [], dits = []; let refus = 0, seuls = 0, n = 0;
+  while (n < 60) {
+    const a = pige(n % 3 ? petits : grands), b = pige(n % 3 === 1 ? grands : petits), d = Math.hypot(a.x - b.x, a.z - b.z); if (a === b || d < 9e5 || d > 2.4e6) continue; n++;
+    p = neuf({ avion: pige(Object.keys(mod.AVIONS)) }); p.libre.plan = plan(a.id, b.id, { debut: 'vol' }); p.libre.plan.debut = 'piste'; const h = mod._html(p, 'plan'), r = P.calcule(), t = (h.match(/data-a="plan-issue"[^>]*>([^<]+)</) || [])[1]; if (!r.refus) { if (t) mal.push('sans raison ' + t); continue; }
+    refus++; if (!t) { if (!/Prendre l/.test(h.slice(h.indexOf('az-bas')))) seuls++; continue; }
+    if (/data-c="avion" data-v="\w+">Prendre l/.test(h.slice(h.indexOf('az-bas')))) mal.push('deux touches : ' + t);
+    P.action('plan-issue'); const q = p.libre.plan, r2 = P.calcule(), change = (q.de !== a.id) + (q.vers !== b.id); dits.push(t);
+    if (r2.refus || !change || Math.hypot(A(q.de).x - a.x, A(q.de).z - a.z) > 2e5 || Math.hypot(A(q.vers).x - b.x, A(q.vers).z - b.z) > 2e5 || change === 2 && t.indexOf(q.noms.de + ' → ' + q.noms.vers) !== 0 || change === 1 && !(q.de !== a.id ? /^Partir (de |d’|du |des )/ : /^Arriver (à |au |aux )/).test(t) || t.indexOf(mod.AVIONS[p.libre.avion].nom) < 0 && / en /.test(t)) mal.push([t, r2.refus, q.de, q.vers]);
   }
-  check('aucun refus sans sortie : ' + refus + ' refus, une touche à chacun, essayée ; elle dit ce qu’elle change, et le vol part (' + Object.keys(sortes).map(k => sortes[k] + ' ' + k).join(', ') + ')', !mal.length && refus > 200 && ['autre avion', 'autre piste', 'sans étape', 'autre aéroport', 'autre arrivée', 'autour', 'au hasard'].every(k => sortes[k] > 0), mal.slice(0, 5));
-  check('… l’aéroport proposé est voisin : à plus de 200 km (' + loin.length + ' fois) seulement quand il n’y en a pas à moins de 100', loin.every(l => !l[2]), loin.filter(l => l[2]).slice(0, 4));
-  check('… sans faire attendre : ' + (total / refus).toFixed(1) + ' vols calculés par refus, ' + pire + ' au pire', total < 9 * refus && pire <= 45, [total, refus, pire]);
-  const dits = [['comete', { de: 'LFPG', vers: 'LFMD', versP: '22' }, 'Se poser piste\u00a017'], ['mistral', { de: 'LFLP', vers: 'LTAI' }, 'Partir de Genève en Comète'], ['comete', { de: 'LFMN', vers: PERDU }, 'Autour de Nice'], ['comete', { de: PERDU, vers: 'LFMN' }, 'Se poser à Nice'], ['zenith', { de: PERDU, vers: 'LFMN', debut: 'approche' }, 'Se poser à Nice'], ['cigale', { de: PERDU, vers: PERDU }, 'Un vol au hasard'], ['zenith', { de: 'ENEV', vers: 'ENLK' }, 'Prendre le Pélican']].map(c => [c[2], essaie(c[0], c[1], c[2])]);
-  check('… le plus petit changement : la piste d’à côté avant un autre avion, l’avion avant l’aéroport ; et ce qui reste d’un plan dont un aéroport a disparu', dits.every(d => d[0] === d[1]) && !mal.length, [dits.filter(d => d[0] !== d[1]), mal.slice(0, 2)]);
-  N.preparer = vrai; Math.random = vraiHasard;
+  check('un trajet qu’aucun avion ne fait : partir ou arriver au grand aéroport voisin, d’une touche (' + dits.length + ' sur ' + refus + ' refus, ' + seuls + ' sans issue)', !mal.length && dits.length > 25 && seuls < 0.15 * refus, [mal.slice(0, 4), dits.slice(0, 3)]);
 }
 { // la Côte d’Azur en détail ne se télécharge que pour les vols qui y passent
   const vol = (de, vers, q) => { p = neuf({ avion: 'comete' }); p.libre.plan = plan(de, vers, q); return mod._libre(p); }, loin = (...q) => P.loin(vol(...q)), prep = (l, poids) => mod._html(p, 'prep', null, { su: true, occupe: false, pret: false, cible: { europe: true, avion: 'comete' }, loin: l, poids });
@@ -318,22 +288,6 @@ Object.keys(cas).forEach(c => Object.keys(mod.AVIONS).forEach(k => ['metrique', 
   const phrase = /Ce téléphone ne lit pas les photos les plus fines/g, ou = flou => { p = neuf(); laBase = null; const h = voit('invitation', p, 'libre', { europe: { etat: 'manque', manque: 3.6e6, flou } }); laBase = B; return [h, voit('place', p, 'reglages', { europe: { flou, place: { octets: 3.5e6, plafond: 1.5e8 } } })].map(t => (t.match(phrase) || []).length).join(); };
   check('un téléphone trop ancien pour les photos fines le dit, les autres non', ou(true) === '1,1' && ou(false) === '0,0', [ou(true), ou(false)]);
   p = neuf({ avion: 'comete' }); check('la croisière annoncée est celle des grands vols', /830\u00a0km\/h en croisière/.test(mod._html(p, 'libre')) && (p.libre.avion = 'zenith', /880\u00a0km\/h en croisière/.test(mod._html(p, 'libre'))) && (p.libre.avion = 'cigale', !/8[38]0\u00a0km\/h/.test(mod._html(p, 'libre'))));
-}
-{ // ce que dit la fiche, l’avion le fait : chaque chiffre est repris du modèle de vol sur lequel le joueur vole
-  const V = GG.sim.vol, faux = [], fiches = Object.keys(mod.AVIONS).map(k => {
-    const M = V.AVIONS[k], v = M.vitesses, n = M.moteur.x.length;
-    const monte = y => { let m = 0; for (let w = 1.1 * v.vs1; w < 0.8 * v.vne; w += 2) m = Math.max(m, w * Math.sin(V.trimer(k, { altitude: y, vitesse: w, pente: 40 }).pente * Math.PI / 180)); return m; };
-    const vrai = {
-      'Croisière': () => 3.6 * (v.mmo ? 0.93 * v.mmo * V.son(V.densite(11000) / V.densite(0)) : v.croisiere), 'Approche': () => 3.6 * v.vref, 'Décrochage': () => 3.6 * v.vs0, 'Écopage': q => 3.6 * Math.max(v.ecope[0], Math.min(v.ecope[1], q / 3.6)),
-      'Montée': () => (monte(300) + monte(1300)) / 2, 'Masse': () => (M.masseMax || M.masse) / 1000, 'Moteur': () => M.moteur.puissance / 735.5, 'Moteurs': () => n, 'Eau': () => M.eauMax, 'Envergure': () => M.envergure, 'Limites': () => M.charge.max,
-      'Plané': () => { let m = 0; for (let w = 1.1 * v.vs1; w < 0.8 * v.vne; w++) m = Math.max(m, -1 / Math.tan(V.trimer(k, { altitude: 1500, vitesse: w, moteur: false }).pente * Math.PI / 180)); return m; }
-    };
-    mod.AVIONS[k].fiche.forEach(f => { const dit = typeof f[1] === 'number' ? f[1] : +f[1].replace(/[\u00a0\u202f](?=\d)/g, '').match(/\d+(,\d+)?/)[0].replace(',', '.'), d = vrai[f[0]] ? vrai[f[0]](dit) : NaN; if (!(Math.abs(dit - d) <= (f[0] === 'Montée' ? 0.08 : 0.025) * d)) faux.push(M.nom + ', ' + f[0] + ' : ' + f[1] + ', l’avion fait ' + d.toFixed(1)); });
-    return mod.AVIONS[k].fiche.length;
-  });
-  check('les fiches disent la vérité du simulateur (' + fiches.reduce((a, b) => a + b, 0) + ' chiffres)', fiches.length === 5 && !faux.length, faux);
-  const T = unites => { p = neuf({ ou: 'azur', avion: 'comete' }); p.reglages.unites = unites; const h = mod._html(p, 'libre'); return (h.match(/Montée<\/small><b>([^<]*)/) || [])[1]; };
-  check('la montée se lit dans les unités du joueur', T('metrique') === '25\u00a0m/s' && T('aviation') === '4\u202f900\u00a0ft/min', [T('metrique'), T('aviation')]);
 }
 { // les réglages
   p = neuf(); const R = x => voit('réglages', p, 'reglages', { europe: Object.assign({ place: null, tout: null, vide: false, avis: '' }, x) });
@@ -438,9 +392,6 @@ console.log('--- Le vrai temps, les sources ---');
   const absents = SOURCES.filter(t => licences.indexOf(t) < 0).map(t => 'accueil : ' + t).concat(SOURCES.filter(t => t !== 'l’Union européenne et l’ESA' && credits.indexOf(t) < 0).map(t => 'jeu : ' + t));
   check('les sources de l’Europe sont citées à l’accueil et dans le jeu', !absents.length && /Union européenne et ESA/.test(credits), absents);
   check('et l’on dit que ces guidages ILS sont ceux du jeu', [licences, credits, mod.regles].every(t => /ILS/.test(t) && /pas (ceux|celles) de la réalité/.test(t)));
-  /* l’aide suit le tableau : une touche ajoutée au pilote automatique sans un mot dans l’aide se voit ici */
-  const tableau = fs.readFileSync(path.join(ROOT, 'js/sim/avion-console.js'), 'utf8'), noms = (tableau.match(/titre: '[A-ZÉ]+', nom: '[^']*'|\['[A-Z]+', '[^']*', function \(\) \{ (?:Q\.t|var [rm]) =/g) || []).map(t => t.match(/[A-ZÉ]{3,}/)[0]);
-  check('l’aide explique les quatre molettes et les quatre touches du pilote automatique, le plan de vol et l’ILS', noms.sort().join() === 'ALTITUDE,APPROCHE,CAP,MONTÉE,PILOTE,REMISE,ROUTE,VITESSE' && noms.concat('plan de vol', 'ILS').every(t => mod.regles.indexOf('<strong>' + t + '</strong>') >= 0), noms.concat('plan de vol', 'ILS').filter(t => mod.regles.indexOf('<strong>' + t + '</strong>') < 0).concat(noms));
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nTout est bon. (' + ((Date.now() - T0) / 1000).toFixed(0) + ' s)');
   process.exit(failures ? 1 : 0);
 })();

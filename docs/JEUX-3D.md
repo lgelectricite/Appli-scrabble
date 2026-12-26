@@ -129,15 +129,10 @@ m.obstacle(x, y, z, rayon) → null | {type:'immeuble'|'arbre'|'pylone', haut}
 m.pistes, m.zone, m.decor (objet de decor.js), m.stats() → {appels, triangles, textures}
 m.charge(nom, octets)      ce que les autres pièces occupent sur la carte graphique ('avion', 'decor', 'poste') : m.stats() compte tout, pas
                            seulement le monde ; à redonner quand cela change, 0 quand on libère
-m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (8 Mo l’une)
-m.enDeux                   absent dans la voiture, et là où la carte graphique ne sait pas écrire ces morceaux (le monde l’essaie à sa création :
-                           les photos restent alors d’un bloc, avec la mémoire qu’il leur faut, QUALITES[…].bloc) ; { lire, image(img, anisotropie) → Promise<texture> } : une grande image rangée en deux morceaux, comme les
-                           photos du sol (la clarté en pleine taille, la teinte en demi-taille) : 2 octets par point au lieu de 5,3. Le poste y range la sienne
+m.vuDuPoste()              à redonner à chaque image vue du siège (cockpit.js le fait) : une seule grande tuile de sol au lieu de deux (21 Mo l’une)
 m.detruire()
 ```
-Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur. Entre les deux, sur 128 à 320 m, l’image montre une bande
-cousue de triangles : `m.hauteur` les suit un par un (`hauteurBande`), sans marche au bord. Plus loin, elle redescend l’arbre des triangles que l’image a
-gardés (`hauteurPays`, d’après `loin.coupes`, que `relieurLoin` note) : on touche partout ce que l’on voit. Sans image (les essais), la grille de 400 m répond.
+Limites du monde : au-delà de la zone détaillée le relief lointain continue ; le jeu ramène le joueur.
 
 ### 4.3 `GG.sim.decor` (js/sim/decor.js)
 ```
@@ -167,10 +162,8 @@ Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe 
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
 en largeur) et `mince` (largeur < 620) ; `console-ouverte` et `voyant` quand le tableau de commandes est ouvert ou montre son voyant, `panne-dite`
-quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va ; il a la hauteur de ses mots, 59 à 86 px), `mot-cote` quand il s’écarte de « Centrer »,
-`bas` quand il reste moins de 326 px entre les marges (dans Safari, les iPhone de 812 à 852 points de large). Sur `.av-hud` :
-`etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), `ils` (les deux échelles de l’ILS sont dessinées : sur un écran
-`bas`, la radio prend alors la place du carton d’étape, pas la leur), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
+quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va). Sur `.av-hud` :
+`etroit`, `mini` (selon la largeur), `realiste`, `gaucher`, `penche` (à l’inclinaison), et `court`, `fin`, `sanspuces`, posées par `range()` quand la
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse. Sur `.vj-hud` : `etroit`,
 `mince` et `bas`, d’après la place entre les encoches (`e.marges`), pas d’après l’écran : sur un iPhone couché, la barre du bas prend 21 points et les
 bords 47 à 62. Un essai d’affichage sans ces marges ne dit rien des téléphones récents.
@@ -231,7 +224,7 @@ Tests : `tests/test_sim_sons.js` (Node, un Web Audio de papier : `tests/outils/f
 GG.sim.vol.AVIONS[id] = { nom, type, masse, envergure, surface, … , vitesses:{vs0, vs1, vr, vref, vne, croisiere} (m/s) , … }
 var a = GG.sim.vol.creer(id, {x,y,z,cap,vitesse,pente,auSol,moteur:true,gaz,volets,train, assistance:'assiste'|'realiste', graine})
 GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), stable de 5 à 120 images/s
-   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds (voir § 6)}
+   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds, direct (voir § 6)}
    milieu = { sol(x,z) → comme monde.sol, vent(x,y,z,t,sortie) }
 ```
 État lisible `a` : `x,y,z`, `q`, `v:{x,y,z}`, `w:{x,y,z}` (rad/s, repère corps), `vi` (vitesse indiquée m/s), `vv` (vraie), `vz`,
@@ -268,7 +261,23 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 
 - **Assisté** (par défaut) : le manche commande une inclinaison (jusqu’à 55°) et une pente ; à plat quand on lâche ; palonnier
   automatique ; protection de décrochage et de vitesse ; volets/train rappelés. Un enfant de 8 ans doit réussir le premier vol.
-- **Réaliste** : commandes directes, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+- **Réaliste** : commandes directes au roulis et au palonnier, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+  - *Le tangage* : la main ne braque pas la gouverne, elle **demande des g en l’air, une vitesse de rotation roues au sol**, et l’avion trouve le braquage
+    (`loiRealiste`, avion-vol.js ; demande du joueur du 25/12/2026 : « trop réactifs au tangage »). Un vrai manche pèse des dizaines de kilos par g et retient le
+    pilote ; un téléphone ne pèse rien : la demi-course, prise pour un braquage, mettait un avion de ligne à près de 3 g et 10°/s. Elle demande maintenant un tiers
+    de g et 2°/s ; au bout de la course, la limite de l’avion (2,5 g). Au décollage, elle fait lever le nez comme sur un vrai : 3°/s pour la Comète, 6 pour la Cigale.
+    La main a du poids (près d’une seconde pour traverser sa course) et le nez s’arrête où on le laisse. En dessous d’une vitesse propre à chaque avion (`vite`), elle
+    demande toujours la même vitesse du nez, donc moins de g : l’avion se sent pareil de l’approche à la croisière.
+    Comète et Zénith ont des commandes électriques : main au neutre, l’assiette tient, et l’altitude aussi jusqu’à 40° d’inclinaison ; l’incidence est gardée sous le
+    décrochage, sauf au bout de la course ; après le toucher, le nez descend sans tomber. Cigale, Mistral et Pélican ont des câbles : le braquage par g se calcule
+    dans leur fiche et l’avion répond avec sa propre vivacité ; décrochage, vrille et voltige sont ceux d’avant. Une gouverne dure (panne) ne rend que sa part des g.
+    Les réglages : `reel.main` dans la fiche de l’avion (mode d’emploi au-dessus des fiches), la course du téléphone dans `PROFILS` (§ 11.8), la courbe du doigt
+    dans commandes.js (`courbe`, presque droite en « réaliste »). En « assisté », `assiste.main` adoucit la main du Mistral et de la Cigale ; devant le relief
+    (« Terrain ! »), ils gardent toute leur vivacité. La boucle du Mistral (voltige permise, main au-delà de 0,88) s’engage en tirant de plus en plus : 5 g au bout
+    de la course, 4 de plus par seconde au départ (`assiste.figure`). Les fourchettes, prises sur de vrais avions de même taille, sont gardées par
+    `tests/test_avion_vol.js` (« La main en tangage ») et, du téléphone ou du doigt jusqu’au nez, par `tests/test_inclinaison.js`.
+  - *Le pilote automatique* calcule lui-même son braquage : il envoie `direct: true` et garde la gouverne en direct, sa loi n’a pas bougé. Quand il rend la main, ce
+    qu’il tenait passe au compensateur et la main part du neutre ; quand il la reprend, il part du braquage du moment : ni marche, ni à-coup.
   - *Au roulage*, l’avion de ligne va droit tout seul : palonnier lâché, l’équipage tient des pieds la ligne où il roule, quel que soit le vent de travers
     (`tenirLigne`, avion-vol.js ; demande du joueur du 24/12/2026). Le pied du joueur s’ajoute à celui qui tient le vent, donc un coup de palonnier donne le même
     virage par tous les vents. Une panne d’un seul côté (moteur, pneu, jambe) tire toujours, et l’hélice des petits avions aussi. Le pilote automatique a ses
@@ -278,14 +287,11 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
   - *Rupture en vol* : plus d’une fois et demie la charge permise, ou cinq secondes de survitesse, et l’avion casse. En vol libre, cela se coupe : menu « Vol libre »,
     pause, ou carte d’accident (`progression.libre.casse`, transmis au jeu par `mission.incassable`, vrai ou faux ; absent des missions et des urgences, où la question
     ne se pose pas). Le sol, lui, casse toujours.
-  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul : il le vole
-    d’avance, des deux côtés, avec le vent (`volerTour`), garde le plus court de ceux qui passent à 100 m du relief, en montant s’il le faut, et prend la main un peu
-    avant le bord quand ce serait trop tard après ; il la rend quand rien ne barre la route pendant 25 secondes. En réaliste, une alarme
+  - *Le bord de la région* : la zone détaillée, élargie autour des points de la mission. En assisté, le copilote fait demi-tour tout seul. En réaliste, une alarme
     prévient et, douze kilomètres plus loin, la carte s’arrête : en mission c’est un échec ; en vol libre la carte propose « Faire demi-tour » (`P.peutRevenir()`,
     `P.revenir()`), et l’avion est rendu trois kilomètres à l’intérieur, le nez vers la côte, tel qu’il était en sortant (altitude, vitesse sous la limite, gaz, volets,
-    train, pilote automatique, carburant, pannes, chronomètre), avec au moins les gaz qui tiennent sa hauteur, sauf un moteur en panne ; seul le fumigène est éteint. Sous
-    cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`) ; sous la
-    carte d’un accident, c’est le dernier passage. En inclinant, le neutre se prend quand le rideau se lève.
+    train, pilote automatique, carburant, pannes, chronomètre) ; seul le fumigène est éteint. Sous cette carte l’avion attend et aucune alarme ne sonne ; si le téléphone
+    coupe l’image à ce moment-là, c’est ce demi-tour que l’on reprend (`P.emporter()`). En inclinant, le neutre se prend quand le rideau se lève.
     Une carte de fin s’ouvre une seule fois : `image()` ne la redemande pas tant qu’elle est là, et `affiche()` ferme la précédente. Une carte par image, soixante par
     seconde, faisait tomber la page (version 68).
     En vol libre, quand l’Europe est à portée, ce bord n’en est plus un : la partie propose d’y continuer (`docs/EUROPE.md`, § 5.9).
@@ -296,11 +302,6 @@ Unités : km/h et mètres par défaut ; option « unités aviation » (kt, ft).
 Chaque mission : un briefing court (2–3 phrases), des étapes annoncées une par une (bandeau en haut + flèche de guidage + distance), **trois
 étoiles = trois objectifs affichés avant de partir** (le premier est toujours « Mission accomplie » ; les étoiles gagnées s’additionnent d’un
 essai à l’autre). Échec doux : « Recommencer » immédiat, et reprise au dernier point de passage quand la mission est longue.
-Qu’elle se finisse ne suffit pas : un débutant simulé, téléphone en main (`tests/outils/joueur-avion.js`), doit la finir en assisté au moins une fois
-sur deux, et les trois étoiles rester rares pour lui. `tests/test_avion_missions.js` le vérifie pour les 5, 13, 15, 19 et 25 (et la 17, étoiles à part),
-et le mesure pour les autres (`--joueur=debutant`). Ces parties se jouent au milieu du vrai décor, construit sans écran
-(`tests/outils/decor-noeud.js`) : le relief seul ne dit rien du paquebot au mouillage, de l’immeuble ou du pin qu’un départ, un foyer ou un
-anneau déplacé met sur la route. Un avion de ligne trop rapide ne tient pas un virage de 2 km : ses anneaux se posent sur 2,8 km.
 
 1. **Premier envol** (École, Cigale, Cannes) : décoller, monter, suivre des anneaux au-dessus de la baie.
 2. **Retour au bercail** (École, Cigale) : approche guidée et atterrissage à Cannes.
@@ -354,7 +355,7 @@ de la ligne à trois tailles d’écran.
 
 ## 9. Budget (téléphone Android milieu de gamme, 2022)
 
-Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 175 Mo de textures (mipmaps comprises ; 245 au plus quand la Côte d’Azur et l’Europe sont à l’écran ensemble), ≤ 6 ms de JavaScript ;
+Par image en qualité « normale » : ≤ 180 appels de dessin, ≤ 350 000 triangles (jusqu’à 450 000 au-dessus des plus grandes villes d’Europe), ≤ 160 Mo de textures (mipmaps comprises), ≤ 6 ms de JavaScript ;
 aucune allocation régulière dans la boucle (pas de `new` par image). Cible 60 images/s, plancher 30, résolution dynamique (0,6 à 2 pixels par
 pixel CSS). Premier lancement : 16 Mo obligatoires (10,5 de décor et de bibliothèque 3D, 5,2 de postes de pilotage),
 puis 16 Mo de photos fines au plus, facultatives.
@@ -418,7 +419,7 @@ Les petits avions ont une version réduite (moteur, essence, batterie, volets, t
 ```
 var p = GG.sim.pilote.creer(id)
 p.engager(bool) ; p.mode({vitesse: m/s|null, cap: deg|null, route: plan|null, altitude: m|null, vz: m/s|null, approche: idPiste|null})
-p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
+p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette, direct vrai s’il pilote) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
 p.debraye                     raison, s’il a rendu la main (panne, manche tenu, hors domaine) — jamais en silence
 p.guide(a, milieu) → {ecartLateral, ecartVertical, distance, tangageVise, roulisVise}   directeur de vol, même débrayé
 GG.sim.pilote.plan({de, vers, par}) → {points:[{nom, x, z, alt, vitesse}]}
@@ -479,7 +480,8 @@ GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « P
 - **Toutes les tenues marchent** : assis, debout, allongé, téléphone presque à plat ou dressé. Le neutre est la tenue au moment de « Centrer »
   (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
 - **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course ±30 à 32° et ±20° en assisté,
-  ±38 à 40° et ±22 à 26° en réaliste, selon l’avion (`PROFILS`).
+  ±38 à 40° et ±24 à 26° en réaliste, selon l’avion (`PROFILS`). En réaliste, 3 à 6° de tangage sont une correction fine, 10 à 15° une manœuvre ordinaire, et le bout
+  de la course demande tout : la douceur au centre est dans la loi de vol (§ 6), la courbe du téléphone n’en rajoute presque pas, sauf pour le Mistral.
 - **Même sur un téléphone qui rame** : le neutre se prend et l’ordre passe dès 2 images par seconde ; une image en retard ne déplace pas le neutre.
 - **Vif et calme à la fois** : moins de 50 ms entre la main et l’avion, aucun tremblement au repos (filtre à vitesse variable), petite zone morte sans
   marche, réponse douce au centre et franche au bout, valeur lissée entre deux mesures (capteur à 60 Hz, écran à 60 ou 120 Hz).

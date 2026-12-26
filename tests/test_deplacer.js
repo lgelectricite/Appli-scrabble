@@ -187,22 +187,23 @@ function empreintes() {
     l.push(Buffer.from(T.radar(0, 0, 40, 40000, 64)).toString('hex'), JSON.stringify(T.monde));
   }));
   r.temps = sha(l); l = [];
-  Object.keys(V.AVIONS).forEach((id) => {
-    const P = V.AVIONS[id], q = { id: 'p', a: { x: 0, y: 4, z: 0 }, b: { x: 3000, y: 4, z: 0 }, largeur: 45, longueur: 3000 }, sol = { y: 4, nx: 0, ny: 1, nz: 0, type: 'piste', piste: 'p' }, a = V.creer(id, { auSol: true, x: 60, y: 4, z: 0, cap: 90, volets: 0.4 }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, volets: 0.4, train: true };
+  const vole = (direct) => Object.keys(V.AVIONS).forEach((id) => {
+    const P = V.AVIONS[id], q = { id: 'p', a: { x: 0, y: 4, z: 0 }, b: { x: 3000, y: 4, z: 0 }, largeur: 45, longueur: 3000 }, sol = { y: 4, nx: 0, ny: 1, nz: 0, type: 'piste', piste: 'p' }, a = V.creer(id, { auSol: true, x: 60, y: 4, z: 0, cap: 90, volets: 0.4 }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: 1, freins: 0, volets: 0.4, train: true, direct };
     const M = { pistes: [q], sol(x, z) { const p = Math.abs(z) < 23 && x < 3060, h = !p && x < 2200; sol.type = p ? 'piste' : h ? 'herbe' : 'mer'; sol.piste = p ? 'p' : null; sol.y = p || h ? 4 : 0; return sol; }, vent(x, y, z, t, w) { w.x = 1.5 * Math.sin(t / 7); w.y = 0; w.z = 2; return w; } };
     for (let k = 0; k < 4200; k++) { c.tangage = a.vi > P.vitesses.vr && k < 3000 ? 0.4 : k > 3000 ? -0.15 : 0; c.lacet = a.auSol ? -0.02 * a.z : 0; c.gaz = k < 2400 ? 1 : 0.2; V.pas(a, c, M, 1 / 60); if (k % 100 === 0) l.push(a.x, a.y, a.z, a.vi, a.cap, a.tangage, a.roulis); }
   });
-  r.vol = sha(l);
+  vole(true); r.vol = sha(l); l = []; vole(false); r.main = sha(l);
   return r;
 }
-/* temps, version 74 : deux des 270 lieux tirés tombent dans la bande qui coud la zone détaillée au pays (monde.js, hauteurBande) ; le sol y est désormais celui que l’on voit, et le vent près du sol suit.
-   Puis les ondes des crêtes, qui regardent aussi le sol de Cannes, où les bouts revêtus de la piste sont aplanis : 0,0001 m/s au plus */
-const AVANT = { temps: 'e4f5c195a60d1ea7', vol: '4717febe31fe24c4' };
+const AVANT = { temps: '2519cdfac0d37dae', vol: '4717febe31fe24c4' };
 function chezNous() {
   console.log('Sans l’Europe');
   const r = empreintes();
   check('le temps de la Côte d’Azur n’a pas changé d’un chiffre : treize temps, trois graines', r.temps === AVANT.temps, r.temps);
+  /* la gouverne en direct (« direct », ce que fait le pilote automatique) : la physique, au chiffre près. Puis la même, le joueur au manche : relevée le 25/12/2026, quand
+     le tangage de la main a été refait exprès (docs/JEUX-3D.md, § 6) */
   check('le vol non plus : cinq avions, piste en dur, herbe et mer', r.vol === AVANT.vol, r.vol);
+  check('… ni la main du joueur, depuis que son tangage est refait', r.main === '29a4d246ce13a189', r.main);
 }
 
 /* ================================================================== 3. terre, neige, lacs, grandes listes de pistes, haut plateau */

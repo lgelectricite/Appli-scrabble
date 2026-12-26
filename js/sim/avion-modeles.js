@@ -673,20 +673,19 @@
   };
   function mat(r, m, l) { return 'rgb(' + Math.round((l || 0) * 255) + ',' + Math.round(r * 255) + ',' + Math.round((m || 0) * 255) + ')'; }
 
-  /* normales calculées sur la toile des hauteurs ; serrees : deux octets par point au lieu de quatre (x et y, la ligne du bas d’abord), le nuanceur retrouve z */
-  Atlas.prototype.normales = function (force, serrees) {
-    var n = this.h.width, src = this.h.ctx.getImageData(0, 0, n, n).data, l, out = serrees ? null : toile(n, n), im = serrees ? null : out.ctx.createImageData(n, n), d = serrees ? new Uint8Array(n * n * 2).fill(128) : im.data, x, y, i, f = force / 255;
+  /* normales calculées sur la toile des hauteurs */
+  Atlas.prototype.normales = function (force) {
+    var n = this.h.width, src = this.h.ctx.getImageData(0, 0, n, n).data, out = toile(n, n), im = out.ctx.createImageData(n, n), d = im.data, x, y, i, f = force / 255;
     for (y = 0; y < n; y++) {
       var y0 = (y ? y - 1 : y) * n, y1 = (y < n - 1 ? y + 1 : y) * n, yy = y * n;
       for (x = 0; x < n; x++) {
         var gx = (src[(yy + (x < n - 1 ? x + 1 : x)) * 4] - src[(yy + (x ? x - 1 : x)) * 4]) * f, gy = (src[(y1 + x) * 4] - src[(y0 + x) * 4]) * f;
-        i = (yy + x) * 4; l = 1 / sqrt(gx * gx + gy * gy + 1);
-        if (serrees) { if (gx !== 0 || gy !== 0) { i = ((n - 1 - y) * n + x) * 2; d[i] = Math.round(128 - gx * l * 127); d[i + 1] = Math.round(128 + gy * l * 127); } continue; }
+        i = (yy + x) * 4;
         if (gx === 0 && gy === 0) { d[i] = 128; d[i + 1] = 128; d[i + 2] = 255; d[i + 3] = 255; continue; }
+        var l = 1 / sqrt(gx * gx + gy * gy + 1);
         d[i] = 128 - gx * l * 127; d[i + 1] = 128 + gy * l * 127; d[i + 2] = 128 + l * 127; d[i + 3] = 255;
       }
     }
-    if (serrees) return d;
     out.ctx.putImageData(im, 0, 0);
     return out;
   };
@@ -2530,7 +2529,6 @@
     return completer(m, monde, function (s) {
       var C = THREE.ShaderChunk, k;
       for (k in uni.corps) s.uniforms[k] = uni.corps[k];
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = vec3( texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0, 0.0 ); mapN.z = sqrt( max( 1.0 - dot( mapN.xy, mapN.xy ), 0.0 ) );'));
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PLIE + 'varying vec3 vCorps; varying vec3 vNob;')
         .replace('#include <skinnormal_vertex>', '#include <skinnormal_vertex>\n { vec2 pn = plie(position); objectNormal = normalize(vec3(objectNormal.x - pn.y * objectNormal.y, objectNormal.y + pn.y * objectNormal.x, objectNormal.z)); } vNob = objectNormal;')
         .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed.y += plie(transformed).x; vCorps = transformed;')
@@ -2862,15 +2860,15 @@
     K.moteurs.forEach(function (h, i) { K.uni.corps.uFoyer.value[i].set(h.x, h.y, h.z + h.R * (K.jet ? 4 : 1.2), 0); });
     K.S.finir();
     K.tex = {
-      c: new THREE.CanvasTexture(K.A.c), m: new THREE.CanvasTexture(K.A.m), n: new THREE.DataTexture(null, K.A.T / 2, K.A.T / 2, THREE.RGFormat)
+      c: new THREE.CanvasTexture(K.A.c), m: new THREE.CanvasTexture(K.A.m), n: null
     };
     K.tex.c.colorSpace = THREE.SRGBColorSpace; K.tex.c.anisotropy = q === 'eco' ? 2 : 8;
-    K.tex.n.minFilter = THREE.LinearMipmapLinearFilter; K.tex.n.magFilter = THREE.LinearFilter; K.tex.n.generateMipmaps = true;
     K.livrer = function (n) {
       var L = f.livrees[((n | 0) % f.livrees.length + f.livrees.length) % f.livrees.length];
       K.A.vider(); K.A.peindrePastilles(); K.peindre(L); K.A.grain(0.035);
-      K.tex.n.image = { data: K.A.normales(q === 'eco' ? 1.6 : 1.3, true), width: K.A.T / 2, height: K.A.T / 2 }; K.A.rendre('h');
-      apresEnvoi(K.tex.c, function () { K.A.rendre('c'); }); apresEnvoi(K.tex.m, function () { K.A.rendre('m'); }); apresEnvoi(K.tex.n, function () { K.tex.n.image = { data: null, width: K.A.T / 2, height: K.A.T / 2 }; });
+      var nm = K.A.normales(q === 'eco' ? 1.6 : 1.3); K.A.rendre('h');
+      if (K.tex.n) { K.tex.n.image = nm; } else K.tex.n = new THREE.CanvasTexture(nm);
+      apresEnvoi(K.tex.c, function () { K.A.rendre('c'); }); apresEnvoi(K.tex.m, function () { K.A.rendre('m'); }); apresEnvoi(K.tex.n, function () { nm.width = nm.height = 1; });
     };
     K.livrer(livree || 0);
     return K;
@@ -3117,10 +3115,10 @@
       detruire: function () {
         if (groupe.parent) groupe.parent.remove(groupe); if (cock.parent) cock.parent.remove(cock); if (fumee && fumee.o.parent) fumee.o.parent.remove(fumee.o); if (sillages && sillages.o.parent) sillages.o.parent.remove(sillages.o); if (monde && monde.gabarit) monde.gabarit(0);
         jeter.forEach(function (j) { if (j && j.dispose) j.dispose(); }); S.sk.dispose(); gp.dispose();
-        ['c', 'h', 'm'].forEach(function (k) { K.A.rendre(k); });
+        ['c', 'h', 'm'].forEach(function (k) { K.A.rendre(k); }); K.tex.n.image.width = K.tex.n.image.height = 1;
       }
     };
-    if (monde && monde.charge) monde.charge('avion', K.A.T * K.A.T * 7.34);      // couleur, puis relief (deux octets par point) et matière deux fois plus petits, avec leurs réductions
+    if (monde && monde.charge) monde.charge('avion', K.A.T * K.A.T * (q === 'eco' ? 6 : 8));      // couleur, puis relief et matière deux fois plus petits, avec leurs réductions
     v.habitacle = hab; v.K = K; K.garde = garde; if (monde && monde.gabarit) monde.gabarit(max(abs(f.ombre[1]), abs(f.ombre[2]), sail.length ? abs(sail[0].x) : 0) * 1.12);
     maj({ regime: 0, train: 1, hauteur: 0 }, 0);
     return v;

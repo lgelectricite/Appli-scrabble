@@ -2,7 +2,7 @@
  * GGgames — Ciel d’Azur : le pilote automatique et le directeur de vol (pur calcul, sans DOM ni WebGL, testé dans Node).
  *
  *   var p = GG.sim.pilote.creer(id, options)      options : {pistes, autoland, config:'auto'|'manuel', manche:'inclinaison'|'doigt'}
- *   p.engager(bool, a, raison) → bool             false si refusé (raison dans p.refus) ; sans mode choisi, il tient ce que fait l’avion ; raison : ce qu’il dit en se coupant
+ *   p.engager(bool, a) → bool                     false si refusé (raison dans p.refus) ; sans mode choisi, il tient ce que fait l’avion
  *   p.mode({vitesse: m/s | 'auto' | null, cap: deg | null, route: plan | null, altitude: m | null, vz: m/s | null, approche: idPiste | null})
  *                                                 vitesse 'auto' : celles du plan et de l’approche ; null : gaz rendus au joueur
  *                                                 approche : 'nice-04r' (sens choisi tout seul) ou 'nice-04r/22L'
@@ -350,55 +350,42 @@
     function vCercle(serre) { return serre ? 1.06 * seuilCran(voletsFin()) : 1.08 * plancherLisse(decrochage(R.jet ? C0[1] : 0)); }
     /* ce qu’il sait encore rattraper sur l’axe, à la distance d (m au-dessus du plan) : presque rien quand le plan est aussi raide que sa descente au ralenti */
     function permis(d) { return Ap.s.portee === undefined ? 40 + 0.047 * max(0, d - 0.2 * Ap.dInt) : 28 * Ap.souple + max(0.047 * Ap.souple, 0.95 * Ap.chute) * max(0, d - etabli()); }
-    /* … et au sortir d’un cercle, près de la piste, il en garde moins ; trouve : au-dessus du plan, de combien peut descendre un cercle de rayon r qui touche l’axe à d, pour en sortir un peu avant */
-    function sortant(d) { return permis(d) * lisse(0.2 * R.dInt, 0.9 * R.dInt, d); }
-    function trouve(d, r, k) { r *= 0.28; return r * Ap.s.tan + k * sortant(d + r); }
     /* où l’approche doit être stable : à 130 m de haut, on ne rattrape plus rien */
     function etabli() { return max(0.2 * Ap.dInt, 130 / Ap.s.tan); }
     /*
      * Au milieu des montagnes, un tour de piste passerait au-dessus des crêtes : il resterait trop haut. Un cercle qui touche l’axe, là où la vallée est assez large
      * et assez basse, le ramène sur le plan de descente. Du plus commode au moins commode, le premier que l’on peut rejoindre sans rien heurter. Rend faux s’il n’y en a pas.
-     * Le vent n’élargit guère les cercles : il s’incline davantage là où il l’a dans le dos (penche : plus encore, 30° et un peu plus, quand rien d’autre ne tient dans la vallée ; bord : jusqu’où il
-     * regarde le sol autour du cercle, en rayons : un peu moins loin en dernier recours).
      */
-    function descendreEnTournant(a, m) { return Ap.s.portee !== undefined && Rt.tours < 4 && (cercler(a, m, 1.2) || cercler(a, m, 1.02) || R.jet && (cercler(a, m, 1.05, true) || cercler(a, m, 1.05, true, true) || cercler(a, m, 1, true, true, 1.25))); }
-    function cercler(a, m, large, serre, penche, bord) {
-      var S = Ap.s, phi = penche ? 30 * RAD : R.phi, v = vCercle(serre) / pow(1 - 2.25577e-5 * (S.y + 500), 2.128), w = hyp(E.wx, E.wz), r = large * max(v * v / tan(0.88 * phi), (v + w) * (v + w) / tan(min(1.06 * phi, 29 * RAD))) / G, d, k, h, y, c, x, z, l = [], q, i, garde = R.jet ? 160 : 110;
+    function descendreEnTournant(a, m) { return Ap.s.portee !== undefined && Rt.tours < 4 && (cercler(a, m, 1.2) || cercler(a, m, 1.02) || R.jet && cercler(a, m, 1.05, true)); }
+    function cercler(a, m, large, serre) {
+      var S = Ap.s, r = large * rayon(vCercle(serre) / pow(1 - 2.25577e-5 * (S.y + 500), 2.128) + hyp(E.wx, E.wz)), d, k, h, y, c, x, z, l = [], q, i, garde = R.jet ? 160 : 110;
       for (d = 0.66 * Ap.dInt; d <= min(S.portee, 2.6 * Ap.dInt); d += 400) for (k = -1; k <= 1; k += 2) {
-        x = S.x - S.ux * d - S.uz * k * r; z = S.z - S.uz * d + S.ux * k * r; h = couronne(m, x, z, r, bord) + garde; y = S.y + (d + S.vise) * S.tan;
-        if (h > y + trouve(d, r, 0.7)) continue;
+        x = S.x - S.ux * d - S.uz * k * r; z = S.z - S.uz * d + S.ux * k * r; h = couronne(m, x, z, r) + garde; y = S.y + (d + S.vise) * S.tan;
+        if (h > y + 0.7 * permis(d)) continue;
         c = hyp(a.x - x, a.z - z) + 2 * max(0, h - y) + 0.6 * abs(d - 1.15 * Ap.dInt) + 0.4 * r * abs(angle(atan2(x - a.x, -(z - a.z)) - E.chi)); for (i = 1; i < 10; i++) c += 40 * max(0, solEn(m, a.x + (x - a.x) * i / 10, a.z + (z - a.z) * i / 10) + 120 - a.y);
-        l.push({ x: x, z: z, r: r, k: k, d: d, y: y, bas: max(h, y - 8 - 330 * S.tan), t: 0, c: c, entree: 0, pris: false, sur: 0, lu: 2, garde: garde, serre: serre, phi: min(phi + min(5 * RAD, 0.012 * w), 32 * RAD) });
+        l.push({ x: x, z: z, r: r, k: k, d: d, y: y, bas: max(h, y - 8 - 330 * S.tan), t: 0, c: c, entree: 0, pris: false, serre: serre });
       }
       l.sort(function (p, q) { return p.c - q.c; });
       for (i = 0; i < l.length && i < 8; i++) {
         q = l[i]; for (k = 0; k < 144; k++) q.bas = max(q.bas, solEn(m, q.x + sin(k * PI / 24) * q.r * (0.92 + 0.08 * (k % 3)), q.z - cos(k * PI / 24) * q.r * (0.92 + 0.08 * (k % 3))) + garde);
-        if (q.bas < q.y + trouve(q.d, q.r, 0.8) && entrer(a, m, q)) break;
+        if (q.bas < q.y + 0.8 * permis(q.d) && entrer(a, m, q, garde)) break;
       }
       if (i >= l.length || i >= 8) return false;
       Rt.tours++; Ap.cercle = q; Ap.phase = 'spirale'; Ap.vertical = 'attente'; Ap.gx = q.x; Ap.gz = q.z; Ap.tSur = 0; Ap.sorti = Ap.tot = false; B.sens = B.force = 0;
       message('Trop haut\u00a0: il descend en tournant'); dit('tour', { quoi: 'descente' });
       return true;
     }
-    /*
-     * Le chemin jusqu’au cercle q, volé d’avance avec le vent, l’allure et le temps de s’incliner, jusqu’à ce que l’avion y tourne pour de bon : parti du milieu du cercle, il en
-     * sort d’abord. q.entree : l’altitude à garder d’ici là, le sol à côté compris (la route prévue n’est jamais exacte). Faux si l’avion devrait trop monter. Revu toutes
-     * les deux secondes en chemin : il descend dès que ce qui reste à survoler le permet.
-     */
-    function entrer(a, m, q) {
-      var x = a.x, z = a.z, chi = E.chi, f = E.phi, va = E.V, vc = vCercle(q.serre) * sqrt(max(0.5, cos(f)) * RHO0 / E.rho), t, h, l, v, w, sx = sin(chi), sz = -cos(chi), n = 0;
+    /* le chemin jusqu’au cercle q, volé d’avance : q.entree, l’altitude à garder d’ici là ; faux si l’avion devrait trop monter */
+    function entrer(a, m, q, garde) {
+      var x = a.x, z = a.z, chi = E.chi, v = E.vs, t, h, n = 0;
       q.entree = q.bas;
-      for (t = 0; t < 150 && n < 6; t += 2) {
-        l = min(0.2 * q.r, 60 + 0.08 * va * t); h = max(solEn(m, x, z), solEn(m, x - sz * l, z + sx * l), solEn(m, x + sz * l, z - sx * l)) + q.garde; q.entree = max(q.entree, h); if (h > a.y + 0.03 * va * t) return false;
-        n = surCercle(q, x, z, chi) ? n + 1 : 0;
-        w = E.wz * sx - E.wx * sz; v = max(10, E.wx * sx + E.wz * sz + sqrt(max(100, va * va - w * w)));
-        f = vers(f, borne(versCercle(x - q.x, z - q.z, chi, q.r, q.k, v, true), -q.phi, q.phi), 1.6 * R.p); va = max(vc / sqrt(cos(f)), va - 0.3);
-        chi += 2 * G / v * tan(f); sx = sin(chi); sz = -cos(chi); x += 2 * v * sx; z += 2 * v * sz;
+      for (t = 0; t < 150; t += 2) {
+        h = solEn(m, x, z) + garde; q.entree = max(q.entree, h); if (h > a.y + 0.03 * v * t) return false;
+        n = hyp(x - q.x, z - q.z) < 1.12 * q.r && ++n || 0; if (n > 5) break;
+        chi += 2 * G / v * tan(borne(versCercle(x - q.x, z - q.z, chi, q.r, q.k, v), -0.85 * R.phi, 0.85 * R.phi)); x += 2 * v * sin(chi); z -= 2 * v * cos(chi);
       }
       return true;
     }
-    /* il tourne sur ce cercle : à la bonne distance, dans le bon sens, et sans s’en écarter (3° vers le dehors au plus : au-delà il ne fait que passer) */
-    function surCercle(q, x, z, chi) { return hyp(x - q.x, z - q.z) < 1.15 * q.r && abs(q.k * angle(atan2(x - q.x, -(z - q.z)) + q.k * PI / 2 - chi) + 0.15) < 0.2; }
     /* le plus haut du sol sous le dernier virage d’un tour de piste, qui déborde du point visé */
     function debord(m, k, dt) {
       for (var S = Ap.s, i = 1, h = -1e4, d, c; i < 4; i++) { d = dt + Ap.R * sin(i * PI / 6); c = k * Ap.R * (1.3 + cos(i * PI / 6)); h = max(h, solEn(m, S.x - S.ux * d - S.uz * c, S.z - S.uz * d + S.ux * c)); }
@@ -606,16 +593,16 @@
       if (hyp(a.x - q.x, a.z - q.z) < 0.2 * r) return tourner(angle(E.psi - E.chi));          /* au-dessus du point : tout droit d’abord */
       return cercle(a, q, r, q.k || 1);
     }
-    /* tourner autour de q {x, z}, à r mètres, par la droite (k = 1) ou par la gauche (−1). juste : de loin il vise la tangente du cercle, pas son centre ; il y entre sans le couper ni le déborder */
-    function versCercle(dx, dz, chi, r, k, v, juste) {
+    /* tourner autour de q {x, z}, à r mètres, par la droite (k = 1) ou par la gauche (−1) */
+    function versCercle(dx, dz, chi, r, k, v) {
       var d = hyp(dx, dz);
-      return borne(k * v * v / (G * r) * lisse(1.8 * r, 1.1 * r, d) + v / G * R.kChi * angle(atan2(dx, -dz) + k * (PI / 2 + max(-1.3, min((d - r) / (0.6 * r), juste ? acos(min(1, r / d)) : 1.45))) - chi), -0.9, 0.9);
+      return borne(k * v * v / (G * r) * lisse(1.8 * r, 1.1 * r, d) + v / G * R.kChi * angle(atan2(dx, -dz) + k * (PI / 2 + borne((d - r) / (0.6 * r), -1.3, 1.45)) - chi), -0.9, 0.9);
     }
-    function cercle(a, q, r, k, juste) { C.chiV = E.chi + k * 7; return versCercle(a.x - q.x, a.z - q.z, E.chi, r, k, E.vs, juste); }
-    /* le plus haut du sol sur une couronne, de r à « bord » fois r (1,35) (m) */
-    function couronne(m, cx, cz, r, bord) {
+    function cercle(a, q, r, k) { C.chiV = E.chi + k * 7; return versCercle(a.x - q.x, a.z - q.z, E.chi, r, k, E.vs); }
+    /* le plus haut du sol sur une couronne, de r à 1,35 r (m) */
+    function couronne(m, cx, cz, r) {
       var i, t, w, h = -1e4;
-      for (i = 0; i < 36; i++) { t = (i >> 1) * PI / 9; w = r * (i & 1 ? bord || 1.35 : 1); h = max(h, solEn(m, cx + sin(t) * w, cz - cos(t) * w)); }
+      for (i = 0; i < 36; i++) { t = (i >> 1) * PI / 9; w = r * (i & 1 ? 1.35 : 1); h = max(h, solEn(m, cx + sin(t) * w, cz - cos(t) * w)); }
       return h;
     }
     /* de combien tourner avant le point q pour prendre la route du suivant, s */
@@ -664,11 +651,10 @@
           }
           if (Ap.phase === 'spirale') {
             /* il quitte le cercle là où il touche l’axe, dès qu’il est assez bas pour retrouver le plan */
-            c = Ap.cercle; c.t += dt; c.sur = surCercle(c, a.x, a.z, E.chi) ? c.sur + dt : 0; if (c.sur > 10) c.pris = true;
-            if (!c.pris && (c.lu -= dt) <= 0) { c.lu = 2; entrer(a, m, c); }
-            if (abs(angle(Ap.s.cap - E.chi) - 0.12 * c.k) < 0.2 && abs(Ap.c) < 0.4 * c.r && Ap.d > 0.5 * Ap.dInt && Ap.ev < 0.85 * sortant(Ap.d)) Ap.phase = 'interception';
+            c = Ap.cercle; c.t += dt; if (!c.pris && hyp(a.x - c.x, a.z - c.z) < 1.15 * c.r && abs(angle(atan2(a.x - c.x, -(a.z - c.z)) + c.k * PI / 2 - E.chi)) < 0.35) c.pris = true;
+            if (abs(angle(Ap.s.cap - E.chi) - 0.12 * c.k) < 0.2 && abs(Ap.c) < 0.4 * c.r && Ap.d > 0.5 * Ap.dInt && Ap.ev < 0.85 * permis(Ap.d) * lisse(0.2 * R.dInt, 0.9 * R.dInt, Ap.d)) Ap.phase = 'interception';
             else if (c.t > 1500) Ap.trop = true;
-            else f = cercle(a, c, c.r, c.k, true);
+            else f = cercle(a, c, c.r, c.k);
           }
           if (Ap.phase === 'interception' || Ap.phase === 'axe') {
             /* étape de base plus ou moins ouverte, pour couper l’axe là où il faut */
@@ -702,7 +688,7 @@
         else f = 0;
       }
       /* on ne serre pas le virage plus que la vitesse ne le permet, et moins près du sol */
-      var lim = min(Ap && Ap.phase === 'spirale' ? Ap.cercle.phi : R.phi, max(0.09, acos(min(1, 1 / max(1.02, pow(a.vi / (1.19 * a.vs), 2))))));
+      var lim = min(R.phi, max(0.09, acos(min(1, 1 / max(1.02, pow(a.vi / (1.19 * a.vs), 2))))));
       if (E.vivants < nM) lim = min(lim, 18 * RAD);
       if (B.bride) lim = min(lim, 15 * RAD);
       lim = min(lim, phiSol + max(0, E.haut - 1.5) * 0.35 * RAD);
@@ -727,9 +713,7 @@
       var S = Ap.s, rate = Ap.rallies > 5;
       M.approche = null; M.route = null; M.cap = M.vz = null; attendre(a, m); Ap = null; Rt.k = -1; Rt.piste = null; etat.piste = null;
       var w = E.wx * S.ux + E.wz * S.uz, f = Rt.fermes || (Rt.fermes = {}); f[S.id + '/' + S.nom] = true;          /* l’autre sens ne se conseille que s’il n’a pas déjà été refusé, et si le vent l’y laisse (à cette hauteur il souffle moitié plus fort qu’au sol) */
-      var t = 'Piste ' + S.nom + '\u00a0: ' + (w > 4 ? 'vent arrière, ' : rate ? 'approche manquée, ' : 'trop haut, '), n = autreBout(S) && !f[S.id + '/' + S.autre] && w > -7.5 ? 'essayez l’autre sens' : S.portee < 3000 ? 'posez-vous à la main' : '';
-      if (!n) { n = p.ailleurs && p.ailleurs(S.id); n = n && (t + n).length < 40 ? 'choisissez ' + n : 'changez d’aéroport'; }          /* la partie sait où il se poserait (p.ailleurs) ; cinquante signes au plus */
-      p.refus = t + n; message(p.refus); dit('refus', { txt: p.refus });
+      p.refus = 'Piste ' + S.nom + '\u00a0: ' + (w > 4 ? 'vent arrière, ' : rate ? 'approche manquée, ' : 'trop haut, ') + (autreBout(S) && !f[S.id + '/' + S.autre] && w > -7.5 ? 'essayez l’autre sens' : S.portee < 3000 ? 'posez-vous à la main' : 'changez d’aéroport'); message(p.refus); dit('refus', { txt: p.refus });
     }
 
     /* après une remise de gaz : l’axe d’abord, puis le côté dégagé */
@@ -1356,9 +1340,9 @@
       p.alerte = null; B.relief = B.leve = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = 0; B.vers = false; B.grimpe = false; etat.limite = null; armeCle = -1; Tm.on = false; Tm.guet = 0;
     }
 
-    p.engager = function (oui, a, raison) {
+    p.engager = function (oui, a) {
       p.refus = null;
-      if (!oui) { if (p.engage) { finir(raison || 'Pilote automatique coupé'); } return true; }
+      if (!oui) { if (p.engage) { finir('Pilote automatique coupé'); } return true; }
       if (p.engage) return true;
       if (a) {
         if (a.casse) p.refus = 'L’avion est perdu';
@@ -1429,13 +1413,14 @@
 
     /*
      * Reprise en main. Téléphone incliné : la tenue bouge toute seule de quelques degrés, on la suit doucement (bt, br). Un geste
-     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien.
+     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien. En tangage : 13 à
+     * 15° de téléphone en « réaliste » (0,52 ; 19° pour le Mistral), 10 à 11° en « assisté » (0,46) ; au doigt, trois cinquièmes de sa course (0,50 et 0,30).
      */
     p.joueur = function (t, r, l, gaz, dt) {
       t = nb(t, 0); r = nb(r, 0); l = nb(l, 0); dt = nb(dt, 0);
       if (!J.connu) { J.connu = true; J.bt = t; J.br = r; }
       J.t = t; J.r = r; J.l = l;
-      var doigt = opt.manche === 'doigt', st = doigt ? 0.30 : 0.46, sr = doigt ? 0.30 : 0.42, k = min(1, dt / (doigt ? 6 : 1.3));
+      var doigt = opt.manche === 'doigt', st = doigt ? E.reel ? 0.50 : 0.30 : E.reel ? 0.52 : 0.46, sr = doigt ? 0.30 : 0.42, k = min(1, dt / (doigt ? 6 : 1.3));
       var et = abs(t) > st * 0.85 ? abs(t - J.bt) / st : 0, er = abs(r) > sr * 0.85 ? abs(r - J.br) / sr : 0, e = max(et, er, abs(l) > 0.6 ? 1.2 : 0);
       if (e > 1) J.tenu += dt * (e > 1.5 ? 6 : 3.2); else J.tenu = max(0, J.tenu - 3 * dt);
       if (J.tenu < 0.05) { J.bt += (t - J.bt) * k; J.br += (r - J.br) * k; } else { J.bt += (t - J.bt) * k * 0.4; J.br += (r - J.br) * k * 0.4; }
@@ -1488,14 +1473,16 @@
       dt = borne(nb(dt, 0), 0, 0.25);
       if (dt <= 0) return s;
       if (!p.engage) {
+        s.direct = false;
         /* passage de témoin sans à-coup : une seconde s’il rend la main de lui-même, un quart de seconde quand le joueur la prend */
         if (J.fondu > 0) {
           J.fondu -= dt / (/^Vous/.test(p.debraye || '') ? 0.28 : 1.0);
-          if (J.fondu > 0 && !a.auSol) { s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
+          if (J.fondu > 0 && !a.auSol) { if (!E.reel) s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
         }
         return s;
       }
       s.pieds = false;                                        /* au roulage, il tient l’axe lui-même (voir tenirLigne, avion-vol.js) */
+      s.direct = true;                                        /* en « réaliste », ses ordres sont des braquages ; ceux du joueur, des g (voir loiRealiste, avion-vol.js) */
       mesurer(a, dt); guetter(a, m, dt);
       if (M.approche && !Ap) ouvrirApproche(a, m);
       if (B.neuf) tenirCeQuOnFait(a);
