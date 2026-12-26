@@ -259,6 +259,8 @@ console.log('--- Après un échec ---');
 const causes = ['Atterrissage trop dur : le train a cédé', 'L’avion est tombé à la mer', 'Une aile a touché le sol', 'Posé sur le ventre, train rentré', 'L’avion a percuté le relief', 'Une cause inconnue', '', null], conseils = [];
 M.concat(UR.tirage({ niveau: 3, graine: 5 })).forEach(m => causes.forEach(c => { const t = UR.conseilEchec(m, c, null); if (typeof t !== 'string' || t.length < 20 || moche(t)) conseils.push(m.id + ' ' + c + ' ' + t); }));
 check('toujours un conseil utile, quelle que soit la cause', !conseils.length, conseils);
+const baie = ['L’avion a percuté le relief', 'Le train sorti a accroché l’eau', 'L’avion est tombé à la mer'].map(c => UR.conseilEchec(M.find(m => m.id === 'mouettes'), c, null));
+check('dans la baie des Anges : la colline, le train sorti et la chute ont chacun leur phrase', /colline/.test(baie[0]) && /train sorti/.test(baie[1]) && !/colline|train/.test(baie[2]), baie);
 const tristes = textesM.concat(...Object.values(vues).map(v => [...v.textes])).filter(x => /(^|[\s’])(morts?|mortels?|mourir|tués?|bless[ée]s?|cadavres?|sang|victimes?|crash)(?![\wéèà])/i.test(x));
 check('un ton pour la famille : ni mort, ni blessé, ni victime', !tristes.length, tristes);
 
