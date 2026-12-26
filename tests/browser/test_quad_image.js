@@ -195,13 +195,15 @@ async function terrain(b, carte) {
   const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length, maisons: window.__maisons && (window.__maisons.objet() || window.__maisons.liste.length) ? 1 : 0 }));
   check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0 && !apres.maisons, [toiles, apres]);
   if (!essayees++) {
-    /* l’iPhone simulé d’Apple rend justes les blocs unis, et noires les vraies images : une carte graphique pareille doit garder les images de base */
-    const v = await p.evaluate(() => [false, true].map(noircit => {
-      const R = new THREE.WebGLRenderer({ antialias: false }), gl = R.getContext(), noir = d => { const o = new Uint8Array(d); for (let i = 0; i < o.length; i += 16) if (o[i] !== 0xFC) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], i); return o; };
-      if (noircit) for (const k of ['compressedTexSubImage3D', 'compressedTexImage3D']) { const f = gl[k]; gl[k] = function () { return f.apply(gl, [].map.call(arguments, x => ArrayBuffer.isView(x) ? noir(x) : x)); }; }
+    /* une carte graphique qui ne rend que les tons unis, ou qui rend noires les réductions en sRVB (l’iPhone simulé d’Apple), doit garder les images de base */
+    const v = await p.evaluate(() => ['juste', 'unis seulement', 'réductions noires'].map(carte => {
+      const R = new THREE.WebGLRenderer({ antialias: false }), gl = R.getContext(), noir = (d, tout) => { const o = new Uint8Array(d); for (let i = 0; i < o.length; i += 16) if (tout || o[i] !== 0xFC) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], i); return o; };
+      if (carte !== 'juste') for (const k of ['compressedTexSubImage3D', 'compressedTexImage3D']) { const f = gl[k]; gl[k] = function () {
+        const a = arguments, m = a[k === 'compressedTexImage3D' ? 2 : 8], q = a[1] > 0 && m >= 0x93D0 && m <= 0x93DD; return f.apply(gl, [].map.call(a, x => !ArrayBuffer.isView(x) ? x : carte === 'unis seulement' ? noir(x) : q ? noir(x, true) : x));
+      }; }
       const r = GG.sim.quadImages.gere(THREE, R), e = gl.getError(); R.dispose(); R.forceContextLoss(); return e || r;
     }));
-    check('la haute finesse n’est prise que si la carte graphique rend de vraies images, pas seulement un ton uni', v[0] === true && v[1] === false, v);
+    check('la haute finesse n’est prise que si la carte graphique rend de vraies images, réductions comprises, et pas seulement un ton uni', v[0] === true && v[1] === false && v[2] === false, v);
   }
   check('aucune erreur', !erreurs.length, erreurs.slice(0, 4));
   await ctx.close();

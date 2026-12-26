@@ -116,34 +116,37 @@
   }
 
   /* ---------- l’essai réel ----------
-   * Dire « je connais ce format » ne suffit pas : on peint six points et on relit leur couleur. Deux images à trois couches, dans les deux formats du jeu (6 × 6 tel quel, 8 × 8 en sRVB) :
-   * une couche unie qu’on ne doit pas voir, une autre unie, puis un vrai bloc, orangé à gauche et bleu à droite. L’iPhone simulé d’Apple rend justes les blocs unis, et noires les vraies images. */
+   * Dire « je connais ce format » ne suffit pas : on peint douze points et on relit leur couleur. Deux images à trois couches, dans les deux formats du jeu (6 × 6 tel quel, 8 × 8 en sRVB) :
+   * une couche unie qu’on ne doit pas voir, une autre unie, puis un vrai bloc, orangé à gauche et bleu à droite ; et de même dans leur réduction, à un autre uni près.
+   * L’iPhone simulé d’Apple rend juste l’image pleine, et noires les réductions en sRVB : de près tout est beau, et à deux pas tout est noir. */
   function uni(r, v, b) {                                                  /* bloc ASTC d’une seule couleur, valable à toutes les tailles de bloc */
     return [0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, r, r, v, v, b, b, 255, 255];
   }
   /* (200, 60, 30) à gauche, (20, 140, 220) à droite : faits par outils/quad/images.py, sans écart */
   var VRAIS = { 6: [2, 1, 145, 41, 120, 24, 61, 184, 1, 0, 0, 0, 0, 63, 240, 3], 8: [6, 0, 145, 41, 120, 24, 61, 184, 1, 0, 0, 0, 255, 0, 255, 0] };
-  /* l’uni (51, 204, 102), puis les deux moitiés ; les mêmes, une fois la courbe sRVB défaite */
-  var ATTENDUS = [51, 204, 102, 200, 60, 30, 20, 140, 220, 8, 154, 34, 147, 11, 3, 2, 67, 182];
+  /* l’image pleine : l’uni (51, 204, 102), puis les deux moitiés ; la réduction : l’uni (20, 140, 220), puis les deux moitiés ; et les mêmes, une fois la courbe sRVB défaite */
+  var ATTENDUS = [51, 204, 102, 200, 60, 30, 20, 140, 220, 20, 140, 220, 200, 60, 30, 20, 140, 220, 8, 154, 34, 147, 11, 3, 2, 67, 182, 2, 67, 182, 147, 11, 3, 2, 67, 182];
   function essaie(THREE, renderer) {
-    var gl = renderer.getContext(), avant = renderer.getRenderTarget(), images = [], cible = null, geo = null, mat = null, oui = false, lu = new Uint8Array(24), m, efface;
+    var gl = renderer.getContext(), avant = renderer.getRenderTarget(), images = [], cible = null, geo = null, mat = null, oui = false, lu = new Uint8Array(48), m, efface;
     if (!renderer.capabilities.isWebGL2 || !gl.getExtension('WEBGL_compressed_texture_astc')) return false;
     efface = renderer.autoClear;
     function image(bloc, srgb) {
-      var t = fabrique(THREE, { bloc: bloc, srgb: srgb, l: bloc, h: bloc, couches: 3, niveaux: [[0, 48]] }, function () { return new Uint8Array(uni(255, 0, 0).concat(uni(51, 204, 102), VRAIS[bloc])); });
-      images.push(t); t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t };
+      var t = fabrique(THREE, { bloc: bloc, srgb: srgb, l: 2 * bloc, h: 2 * bloc, couches: 3, niveaux: [0, 1] }, function (i) {
+        var d = [], n = i ? 1 : 4, k; [uni(255, 0, 0), i ? uni(20, 140, 220) : uni(51, 204, 102), VRAIS[bloc]].forEach(function (b) { for (k = 0; k < n; k++) d = d.concat(b); }); return new Uint8Array(d);
+      });
+      images.push(t); t.minFilter = THREE.NearestMipmapNearestFilter; t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t };
     }
     try {
-      cible = new THREE.WebGLRenderTarget(6, 1, { depthBuffer: false });
+      cible = new THREE.WebGLRenderTarget(12, 1, { depthBuffer: false });
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
       mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { a: image(6, false), b: image(8, true) }, depthTest: false, depthWrite: false,
         vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position, 1.0); }',
         fragmentShader: 'precision highp float; precision highp sampler2DArray; uniform sampler2DArray a, b; out vec4 c;\n' +
-          'void main() { float i = floor(mod(gl_FragCoord.x, 3.0)); vec3 p = vec3(i > 1.5 ? 0.75 : 0.25, 0.5, i < 0.5 ? 1.0 : 2.0); c = gl_FragCoord.x < 3.0 ? textureLod(a, p, 0.0) : textureLod(b, p, 0.0); }' });
+          'void main() { float i = floor(mod(gl_FragCoord.x, 3.0)), n = floor(mod(gl_FragCoord.x, 6.0) / 3.0); vec3 p = vec3(i > 1.5 ? 0.875 : 0.125, 0.5, i < 0.5 ? 1.0 : 2.0); c = gl_FragCoord.x < 6.0 ? textureLod(a, p, n) : textureLod(b, p, n); }' });
       m = new THREE.Mesh(geo, mat); m.frustumCulled = false;
       renderer.autoClear = true; renderer.setRenderTarget(cible); renderer.render(m, new THREE.Camera());
-      renderer.readRenderTargetPixels(cible, 0, 0, 6, 1, lu);
+      renderer.readRenderTargetPixels(cible, 0, 0, 12, 1, lu);
       oui = ATTENDUS.every(function (v, i) { return Math.abs(lu[4 * Math.floor(i / 3) + i % 3] - v) <= 4; });
     } catch (e) { oui = false; }
     renderer.autoClear = efface; renderer.setRenderTarget(avant);

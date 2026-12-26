@@ -210,5 +210,14 @@ poussant sur une branche `claude/…` un message de commit qui contient
 roule avec deux amis simulés, par le relais local (« ws ») ; on y voit ce que
 Chromium ne montre pas : les nuanceurs compilés par Apple, un vrai doigt sur la
 pédale, la mémoire des processus (trois sorties de suite comprises), une page qui
-tombe. Les photos sont dans les fichiers joints à l'essai. Un Mac peut manquer chez
+tombe. Les photos sont dans les fichiers joints à l'essai. `[safari: crampons/iphone]`
+ou `[safari: crampons/mac]` ne prend qu'un des deux appareils. Un Mac peut manquer chez
 GitHub (« not acquired by Runner ») : on relance, rien n'est cassé.
+
+Deux essais plus courts l'accompagnent. `crampons_lent` rejoue la remontée de rivière
+sur un téléphone débordé (processeur freiné neuf fois) : Safari retire l'image à qui
+fait attendre une réponse plus de quinze secondes. `crampons_puce` est une sonde, sans
+verdict : ce que la carte graphique d'Apple lit de chacune de nos images, réductions
+comprises, et combien de temps elle fait patienter Safari. L'iPhone simulé rend noires
+les réductions des images ASTC en sRVB (son moteur les recopie par un autre chemin
+qu'un vrai iPhone) : le jeu s'en aperçoit, et garde les images de base.

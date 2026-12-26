@@ -186,7 +186,7 @@ async function pouce() {
   await W.ev(() => {
     if (window.__doigts) return 1; const D = window.__doigts = []; D.dit = (k, v) => { if (D.length < 400) D.push([Math.round(performance.now()), k, v]); };
     ['pointerdown', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'touchstart', 'touchend', 'touchcancel', 'contextmenu', 'blur'].forEach(k => addEventListener(k, e => D.dit(k, e.touches ? e.touches.length + ' posé(s)' : e.pointerId === undefined ? '' : 'n° ' + e.pointerId), true));
-    addEventListener('pointerdown', e => window.__pouce.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]), true);
+    addEventListener('pointerdown', e => { const p = window.__pouce; if (!p.clos) p.recu.push([Math.round(e.clientX), Math.round(e.clientY), e.pointerType]); }, true);
     ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, () => { const p = window.__pouce; if (p.recu.length) p.quand = performance.now(); }, true)); return 1;      // le lever d’avant, s’il arrive en retard, n’est pas le nôtre
   });
   const l = []; for (const k of [0.5, 0.06]) {
@@ -195,7 +195,12 @@ async function pouce() {
       GG.sim.test.commander((dt, j) => { p.pas++; if (j.gaz > p.gaz) p.gaz = j.gaz; p.fin = j.gaz; if (!j.gaz !== !vu) window.__doigts.dit('gaz', +j.gaz.toFixed(2)); vu = j.gaz; if (p.quand && !j.gaz && p.lache === null) p.lache = Math.round(performance.now() - p.quand); return { direction: 0, gaz: 0, freins: 0 }; });
       window.__doigts.dit('--- le pilote pose le doigt', ''); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
     }, k);
-    await W.doigt(r[0], r[1], 700); await W.ev(() => { window.__doigts.dit('--- le pilote l’a levé', ''); return 1; }); await P.attends(500); await W.attends(() => window.__pouce.fin === 0, 8000).catch(() => 0); l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
+    const lache = () => W.attends(() => window.__pouce.fin === 0, 4000).then(() => true, () => false);
+    await W.doigt(r[0], r[1], 700); await W.ev(() => { window.__doigts.dit('--- le pilote l’a levé', ''); return 1; }); await P.attends(500);
+    if (!await lache() && W.telephone && !await W.ev(() => window.__pouce.quand)) {      // le pilote de l’iPhone simulé garde parfois le lever pour lui, et ne le livre qu’au geste suivant : on touche le ciel, loin des boutons
+      await W.ev(() => { window.__pouce.clos = true; window.__doigts.dit('--- pas de lever : le pilote touche ailleurs', ''); return 1; }); await W.doigt(...await W.ev(() => [Math.round(innerWidth * 0.5), Math.round(innerHeight * 0.3)]), 60); await lache();
+    }
+    l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
   }
   await W.ev(() => { GG.sim.test.commander(null); return 1; });
   if (!check('un vrai doigt sur la pédale : ' + l.map(q => q.gaz.toFixed(2)).join(' au milieu, ') + ' en haut, plus rien ' + l.map(q => q.lache).join(' et ') + ' ms après qu’il se lève', l.every(q => q.recu.length === 1 && Math.hypot(q.recu[0][0] - q.pose[0], q.recu[0][1] - q.pose[1]) < 3 && q.fin === 0) && l[0].gaz > 0.4 && l[0].gaz < 0.7 && l[1].gaz > 0.95, l) || W.telephone) {
@@ -235,12 +240,14 @@ async function ensemble(p) {
   const garde = () => W.ev(u => { const S = window.WebSocket; window.__autres = []; window.WebSocket = class extends S { constructor(v, q) { if (String(v).indexOf(u) !== 0) { window.__autres.push(String(v)); throw new Error('relais interdit pendant les essais : ' + v); } super(v, q); } }; return 1; }, relais.url);
   const AMI = n => { const P = GG.sim.test.jeu(), a = P && P.ens && P.ens.etat().amis.find(q => q.nom === n), v = P && P.moi.v; return a ? { visible: a.visible, present: +a.present.toFixed(2), distance: +a.distance.toFixed(1), x: a.x, z: a.z, nom: +a.nom_vu.toFixed(2), modele: a.modele, moi: [v.x, v.z] } : null; };
   const ouverte = () => W.attends(() => { const P = window.GG.sim && GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!P && P.phase === 'route' && !P.fige && !!P.ens; }, 280000), pret = async () => { if (await W.ev(() => !!document.querySelector('[data-a="s-pret"]'))) await clique('[data-a="s-pret"]'); };
-  /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles */
+  /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles.
+     La page répond à un moment que l’on ignore, entre la demande et la réponse (un iPhone simulé met jusqu’à une demi-seconde) : on compare donc au chemin fait entre les deux */
+  const ecart = (x, z, a, b) => { const u = b[0] - a[0], v = b[1] - a[1], l = u * u + v * v, k = l ? Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / l)) : 0; return Math.hypot(x - a[0] - k * u, z - a[1] - k * v); };
   const roulent = async (ami, nom) => {
     const e = await W.ev(() => { const v = GG.sim.test.jeu().moi.v; return [v.x, v.z, v.cap]; }), c = ami.S.pistePres(e[0], e[1], 80, {}), k = Math.cos((c.cap - e[2]) * Math.PI / 180) < 0 ? -1 : 1, q = ami.S.surPiste(c.piste, c.s + k * 12, {}); ami.poser(q.x, q.z, (q.cap + (k > 0 ? 0 : 180)) % 360).fait('piste', 6).tourne().entre();
     await W.attends(n => { const P = GG.sim.test.jeu(), a = P.ens.etat().amis.find(q => q.nom === n); return !!a && a.visible && a.present > 0.95; }, 60000, nom);
     await W.ev(() => { GG.sim.test.commander((dt, j, m) => { const S = GG.sim.test.jeu().S, r = S.pistePres(m.x, m.z, 60, {}); if (!r) return { direction: 0, gaz: 0, freins: 0.5 }; const k = Math.cos((r.cap - m.cap) * Math.PI / 180) < 0 ? -1 : 1, q = S.surPiste(r.piste, r.s + k * (4 + Math.abs(m.vitesse) * 0.7), {}), a = ((Math.atan2(q.x - m.x, m.z - q.z) * 180 / Math.PI - m.cap) % 360 + 540) % 360 - 180; return { direction: Math.max(-1, Math.min(1, a / 25)), gaz: m.vitesse < 5 ? 0.7 : 0.1, freins: m.vitesse > 6.5 ? 0.4 : 0 }; }); window.__pas.length = 0; return 1; });
-    const loin = [], elle = []; for (let i = 0; i < SECONDES; i++) { await P.attends(700); await debout(); const b = [ami.v.x, ami.v.z], a = await W.ev(AMI, nom), d = [ami.v.x, ami.v.z]; if (!a) throw new Error(nom + ' n’est plus là'); loin.push(Math.min(Math.hypot(a.x - b[0], a.z - b[1]), Math.hypot(a.x - d[0], a.z - d[1]))); const h = ami.vus[Object.keys(ami.vus)[0]]; if (h) elle.push(Math.hypot(h.x - a.moi[0], h.z - a.moi[1])); }
+    const loin = [], elle = [], ou = () => { const h = ami.vus[Object.keys(ami.vus)[0]]; return [[ami.v.x, ami.v.z], h ? [h.x, h.z] : null]; }; for (let i = 0; i < SECONDES; i++) { await P.attends(700); await debout(); const b = ou(), a = await W.ev(AMI, nom), d = ou(); if (!a) throw new Error(nom + ' n’est plus là'); loin.push(ecart(a.x, a.z, b[0], d[0])); if (b[1] && d[1]) elle.push(ecart(a.moi[0], a.moi[1], b[1], d[1])); }
     const x = await W.ev(AMI, nom), r = await W.ev(RELEVE), m = l => +l.sort((a, b) => a - b)[Math.floor(l.length * 0.9)].toFixed(1), v = [m(loin), elle.length ? m(elle) : -1], permis = 3 + 6 * (0.2 + r.pas.lent / 1000); console.log('    ' + sec() + ', avec ' + nom + ' : ' + JSON.stringify(r)); await photo(p, nom === 'Léa' ? 'lea' : 'papi');
     check(nom + ' roule avec moi : vu à ' + v[0] + ' m de sa vraie place, il me voit à ' + v[1] + ' m de la mienne', x.visible && x.present > 0.95 && v[0] < permis && v[1] >= 0 && v[1] < permis, [x, permis, loin, elle]); return r;
   };

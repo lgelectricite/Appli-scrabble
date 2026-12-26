@@ -327,8 +327,8 @@
     }, ''),
     '#sim-plein .qj.penche .sim-rond[data-id="centrer"] { width: calc(var(--u) * 66px) !important; height: calc(var(--u) * 66px) !important; }',
     '#sim-plein .qj.penche .sim-rond[data-id="redresser"] { bottom: calc(var(--sa-b) + var(--u) * 160px) !important; }',      /* du côté des pédales : la place des boutons qui viennent de partir */
-    /* écran très bas (affichage agrandi) : « Relever » se range à côté du treuil, pas sous « Pause » */
-    '#sim-plein .qj.bas:not(.penche) .sim-rond[data-id="redresser"] { right: calc(var(--sa-d) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; } #sim-plein .qj.bas.gaucher:not(.penche) .sim-rond[data-id="redresser"] { right: auto !important; left: calc(var(--sa-g) + var(--u) * 232px) !important; }'
+    /* écran très bas (affichage agrandi) : « Relever » se range à côté du treuil, pas sous « Pause » ; pour un gaucher, toujours : de son côté, c’est la carte de l’objectif qui est en haut */
+    '#sim-plein .qj.bas:not(.penche) .sim-rond[data-id="redresser"] { right: calc(var(--sa-d) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; } #sim-plein .qj.gaucher:not(.penche) .sim-rond[data-id="redresser"] { right: auto !important; left: calc(var(--sa-g) + var(--u) * 232px) !important; bottom: calc(var(--sa-b) + var(--u) * 160px) !important; }'
   ].join('\n');
 
   /* Un conseil de la physique (§ 5.4) : le bouton qui bat, et sa raison (voir raison() pour ce qui dépend du moment). Le texte s’en va dès qu’il n’est plus vrai. */

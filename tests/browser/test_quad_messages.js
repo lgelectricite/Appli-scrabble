@@ -94,8 +94,7 @@ async function place([textes, penche, gaucher]) {
       mal.push(nom + ' : couvre ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ' ' + Math.round(w) + ' × ' + Math.round(h));
     });
   }
-  /* les boutons entre eux, et le bloc de la machine, en bas ou, dans l’œil du pilote, au-dessus du pouce de direction : personne sur personne ; assez grands pour un pouce ganté.
-     Sous la plus longue consigne, on ne juge que le bloc : la carte, elle, touche alors « Relever » d’un gaucher, à 331 points de haut */
+  /* les boutons entre eux, la carte de l’objectif (vide, et sous la plus longue consigne), et le bloc de la machine, en bas ou, dans l’œil du pilote, au-dessus du pouce de direction : personne sur personne ; assez grands pour un pouce ganté */
   for (const oeil of [true, false]) for (const cas of ['mission', 'rien']) {
     E.oeil = oeil; E.titre = CAS[cas][0]; E.etape = CAS[cas][1]; E.cible = CAS[cas][2]; E.chrono = CAS[cas][3]; for (let i = 0; i < 4; i++) H.image(0.1);
     const vus = [...document.querySelectorAll('#sim-plein .sim-rond, #sim-plein .sim-pedale, #sim-plein .qj-bloc, #sim-plein .qj-cap')].filter(e => voit(e) > 0.35 && e.getBoundingClientRect().width > 4);
@@ -103,7 +102,6 @@ async function place([textes, penche, gaucher]) {
       const r = a.getBoundingClientRect(); if (a.classList.contains('sim-rond') && r.width < 47.5) mal.push('bouton ' + a.dataset.id + ' trop petit : ' + Math.round(r.width));
       if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) mal.push((a.dataset.id || a.className) + ' dépasse de l’écran');
       vus.slice(i + 1).forEach(b => {
-        if (cas === 'mission' && ![a, b].some(e => e.classList.contains('qj-bloc'))) return;
         const s = b.getBoundingClientRect(), w = Math.min(r.right, s.right) - Math.max(r.left, s.left), h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top); if (w <= 2 || h <= 2) return;
         const rond = e => e.classList.contains('sim-rond'), d = Math.hypot((r.left + r.right - s.left - s.right) / 2, (r.top + r.bottom - s.top - s.bottom) / 2);
         if (rond(a) && rond(b) && d >= (r.width + s.width) / 2 - 2) return;
