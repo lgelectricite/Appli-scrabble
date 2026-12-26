@@ -2,7 +2,7 @@
  * Crampons — les maisons du bord des pistes (js/sim/quad-maisons.js ; docs/JEU-QUAD.md, § 6.3), sans image : le plan d’une maison et son maillage.
  *   - une boîte fabriquée d’abord, où l’on sait ce qu’il faut trouver : la porte du côté où l’on arrive, rien dans un mur mitoyen, rien sous terre sur une pente ;
  *   - puis les trois vraies cartes : les murs sont ceux de la boîte où l’on se cogne, rien ne dépasse à hauteur de machine, chaque ouverture donne à l’air libre, la même boîte donne la même maison, deux
- *     voisines n’ont pas le même crépi, et tout tient dans les plafonds de triangles et de mémoire, le long de toutes les pistes.
+ *     voisines n’ont pas le même crépi, aucune n’entre chez l’autre (gouttières, avant-toits), l’ombre que l’une fait à l’autre est la bonne, et tout tient dans les plafonds de triangles et de mémoire, le long de toutes les pistes.
  * Le temps de calcul se dit et s’alerte ; il ne fait jamais échouer (les machines d’essai ne se valent pas).
  *
  *   node tests/test_quad_maisons.js [barnabe] [esterel] [esteron]
@@ -63,6 +63,9 @@ console.log('\nUne maison sur mesure');
   verifie(!plates.length, 'à plat, rien d’enterré, de bouché ni de chevauché', plates.slice(0, 3).join(' | '));
   verifie(!sousTerre.length, 'sur une pente de vingt-deux pour cent non plus', sousTerre.slice(0, 3).join(' | '));
   const un = JSON.stringify(QM.plan(A, { sol: plat, voisins: V })), deux = JSON.stringify(QM.plan(A, { sol: plat, voisins: V }));
+  let chez = 0, libres = 0, tuyaux = 0;
+  for (let g = 1; g <= 60; g++) QM.plan(A, { sol: plat, voisins: [QM.repere(boite(8.05, 0, 0, 8, 13, 99.5, 109))], arrivee: { x: -14, z: 0 }, graine: g * 7919, hameau: 8 }).murs.forEach(m => { const b = m.nx > 0.9; if (b && (!m.mitoyen || m.debord > 0.03)) chez++; if (!b && m.mitoyen) libres++; if (b && m.tuyau >= 0) tuyaux++; });
+  verifie(!chez && !libres && !tuyaux, 'contre une voisine plus haute, ni avant-toit ni gouttière ; ailleurs, rien ne change', [chez, libres, tuyaux].join(', '));
   verifie(un === deux, 'même place, même maison'); verifie(un !== JSON.stringify(QM.plan(boite(3, 0, 0, 8, 12, 99.5, 106.2), { sol: plat, voisins: V })), 'autre place, autre maison');
   const bois = new Uint8Array(64 * 64), r = QM.inscrire(bois, 64, 128, -64, -64, [A], plat, 0.106), c = r[32 * 64 + 32] * 0.106;
   verifie(bois.every(v => v === 0) && c > 6 && c < 8.5 && r[2] === 0, 'au loin, elle fait de l’ombre de toute sa hauteur, et la carte des bois reste intacte', f(c) + ' m');
@@ -73,11 +76,14 @@ const PLAFOND = { loin: 260, pres: 1800, bord: 2600, geometrie: 4 * 1048576, tri
 async function carte(id) {
   console.log('\n' + id);
   const S = await PQ.monde(id), murs = S.carte.lesMurs, boites = murs.map(QM.repere), sol = S.base; let t = process.cpuUsage().user;
-  const L = QM.plans(S, S.carte, {}), parNumero = {}; L.forEach(P => { parNumero[P.numero] = P; });
+  const C = QM.Plans(S, S.carte, {}), L = C.liste, parNumero = {}; for (let i = 0; i < C.n; i++) C.un(i); L.forEach(P => { parNumero[P.numero] = P; });
   const E = QM.Plume(9000); E.x0 = S.x0; E.z0 = S.z0; L.forEach(P => { P.nv = [0, 1, 2].map(n => { E.k = 0; return QM.mailler(P, E, n, QM.Sortie()); }); }); t = (process.cpuUsage().user - t) / 1000;
   console.log('  ' + L.length + ' maisons sur ' + murs.length + ' boîtes, plans et maillages en ' + f(t, 0) + ' ms' + lent(t, 500));
 
-  const r = {}, oubliees = boites.filter((b, i) => { if (parNumero[i]) return false; const q = S.pistePres(b.x, b.z, 45, r); return q && QM.versBoite(b, q.x, q.z) < 25; });
+  /* une boîte tout entière dans une autre, sous son toit : on ne la bâtit pas, mais on ne l’oublie pas non plus */
+  const cachees = {}; let visibles = 0; C.avalees.forEach(b => { cachees[b.numero] = 1; if (!L.some(P => b.y1 < QM.dessus(P, b.x, b.z, 0) && [-0.5, 0.5].every(u => [-0.5, 0.5].every(v => QM.versBoite(P, b.x + b.s * u * b.L + b.c * v * b.l, b.z - b.c * u * b.L + b.s * v * b.l) < 0.06)))) visibles++; });
+  verifie(!visibles && C.avalees.every(b => !parNumero[b.numero]), 'on ne laisse de côté que les boîtes tout entières dans une autre', C.avalees.length + ' boîte(s)');
+  const r = {}, oubliees = boites.filter((b, i) => { if (parNumero[i] || cachees[i]) return false; const q = S.pistePres(b.x, b.z, 45, r); return q && QM.versBoite(b, q.x, q.z) < 25; });
   verifie(L.length > 30 && !oubliees.length, 'toute boîte à moins de vingt-cinq mètres d’une piste est bâtie', oubliees.length + ' oubliée(s)');
   let ecart = 0; L.forEach(P => { const w = murs[P.numero], b = boites[P.numero]; ecart = Math.max(ecart, Math.abs(P.y1 - w.y1), Math.abs(P.l - w.l), Math.abs(P.L - w.L)); P.murs.forEach(m => { for (const a of [0, m.W]) { const [x, z] = point(m, a, -0.001), dx = x - b.x, dz = z - b.z; ecart = Math.max(ecart, Math.abs(Math.abs(dx * b.s - dz * b.c) - b.L / 2), Math.abs(Math.abs(dx * b.c + dz * b.s) - b.l / 2)); } }); });
   verifie(ecart < 0.01, 'les murs sont ceux de la boîte où l’on se cogne, au centimètre', f(ecart * 100, 2) + ' cm');
@@ -99,6 +105,32 @@ async function carte(id) {
   verifie(!retournees && !pleine, 'toutes les faces regardent dehors', retournees + ' retournée(s)');
   verifie(!dehors, 'rien ne dépasse du mur de plus de huit centimètres à hauteur de machine', f(pire * 100) + ' cm au plus');
 
+  /* entre voisines : aucune descente dans la maison d’à côté, aucun avant-toit qui barre une de ses fenêtres */
+  let descentes = 0; const chezElle = [], barrees = [];
+  L.forEach(P => {
+    const V = boites.filter((b, i) => i !== P.numero && !cachees[i] && Math.hypot(b.x - P.x, b.z - P.z) < 45), T = L.filter(Q => Q !== P && Q.toit.forme !== 'plat' && Math.hypot(Q.x - P.x, Q.z - P.z) < 45);
+    P.murs.forEach(m => {
+      if (m.tuyau >= 0) { descentes++; const [x, z] = point(m, m.tuyau, 0.05); if (V.some(b => QM.dessus(b, x, z, 0) > QM.solDe(m, m.tuyau) + 0.5)) chezElle.push(P.numero + '/' + m.k); }
+      m.ouv.forEach(o => T.forEach(Q => { for (const a of [o.a - o.l / 2, o.a, o.a + o.l / 2]) {
+        const [x, z] = point(m, a, 0.05); if (QM.versBoite(Q, x, z) <= 0) continue;
+        for (const w of Q.murs) { const dx = x - w.ox, dz = z - w.oz, d = dx * w.nx + dz * w.nz, l = dx * w.rx + dz * w.rz; if (d < 0 || d > w.debord || l < 0 || l > w.W) continue; const y = w.k & 1 && Q.toit.forme !== 'quatre' ? QM.arase(Q, w.k, l) : Q.y1; if (y + 0.2 > o.y + 0.05 && y - 0.15 < o.y + o.h - 0.05) { barrees.push(P.numero + '/' + m.k + ' par ' + Q.numero); return; } }
+      } }));
+    });
+  });
+  verifie(!chezElle.length && descentes > 20, 'aucune descente de gouttière dans une voisine', chezElle.length + ' sur ' + descentes + ' ' + chezElle.slice(0, 4).join(', '));
+  verifie(!barrees.length, 'aucun avant-toit de voisine en travers d’une fenêtre', barrees.slice(0, 4).join(', '));
+
+  /* l’ombre des voisines : les trois boîtes de la table disent-elles la même chose que toutes les boîtes ? Soleil du matin, de midi, du soir */
+  const N = QM.Voisines(L, murs, S.x0, S.z0, C.avalees), manque = [[95, 12], [180, 42], [262, 12]].map(([az, el]) => {
+    const a = az * Math.PI / 180, e = el * Math.PI / 180, s = { x: Math.sin(a) * Math.cos(e), y: Math.sin(e), z: -Math.cos(a) * Math.cos(e) }; let pts = 0, faux = 0;
+    L.forEach((P, i) => {
+      N.un(i, s); if (i > 253) return; const t = N.table.subarray(i * 36, i * 36 + 36), pres = []; for (let j = 0; j < murs.length; j++) if (j !== P.numero && !cachees[j] && Math.abs(boites[j].x - P.x) < 120 && Math.abs(boites[j].z - P.z) < 120) pres.push(j * 12);
+      const pris = pres.filter(q => [0, 12, 24].some(k => t[k + 4] > 0 && t[k] === N.boites[q] && t[k + 1] === N.boites[q + 1]));
+      P.murs.forEach(m => { if (m.nx * s.x + m.nz * s.z > 0) for (let u = 0; u < 5; u++) for (let v = 0; v < 3; v++) { const b = m.W * (u + 0.5) / 5, [x, z] = point(m, b, 0.03), y = QM.solDe(m, b) + (P.y1 - QM.solDe(m, b)) * (v + 0.5) / 3, vu = q => N.cache(q, x - S.x0, y, z - S.z0, s); if (y < sol(x, z)) continue; pts += m.W; if (pres.some(vu) !== pris.some(vu)) faux += m.W; } });
+    }); return faux / pts;
+  });
+  verifie(Math.max(...manque) < 0.04 && N.table.length === N.rangs * 36 && N.table.subarray(-36).every(v => v === 0), 'l’ombre des voisines : trois boîtes suffisent, au soleil bas comme à midi', manque.map(v => f(100 * v, 2)).join(' ; ') + ' % des murs au soleil s’y trompent');
+
   /* la même boîte donne la même maison, deux voisines n’ont pas le même crépi, pas de façade aveugle le long d’une piste */
   verifie(JSON.stringify(QM.plans(S, S.carte, {}).map(P => [P.genre, P.mur, P.toit, P.crepi, P.couleurs, P.murs.map(m => m.ouv)])) === JSON.stringify(L.map(P => [P.genre, P.mur, P.toit, P.crepi, P.couleurs, P.murs.map(m => m.ouv)])), 'même carte, mêmes maisons');
   let pareilles = 0, paires = 0; L.forEach((P, i) => { for (let j = 0; j < i; j++) { const Q = L[j]; if (!/crepi|vieux/.test(P.mur) || !/crepi|vieux/.test(Q.mur) || Math.hypot(P.x - Q.x, P.z - Q.z) - (P.L + Q.L) / 2 > 20) continue; paires++; if (P.crepi === Q.crepi) pareilles++; } });
@@ -107,7 +139,7 @@ async function carte(id) {
   verifie(aveugles.length <= vus * 0.03, 'aucune façade aveugle le long d’une piste', aveugles.length + ' sur ' + vus);
 
   /* les plafonds : par maison, dans la réserve, dans la mémoire, et devant l’œil, tous les six mètres de piste et dans huit directions */
-  const max = n => L.reduce((m, P) => Math.max(m, P.nv[n].faces), 0), loin = L.reduce((n, P) => n + P.nv[0].faces, 0), volume = L.reduce((n, P) => { for (let q = 1; q < P.nv[0].nv; q += 2) n += P.nv[0].volume[q]; return n; }, 0), place = QM.reserve(loin, volume), octets = (loin + place) * 200 + volume * 24;
+  const max = n => L.reduce((m, P) => Math.max(m, P.nv[n].faces), 0), loin = L.reduce((n, P) => n + P.nv[0].faces, 0), volume = L.reduce((n, P) => { for (let q = 1; q < P.nv[0].nv; q += 2) n += P.nv[0].volume[q]; return n; }, 0), place = QM.reserve(loin, volume, false, L.length), octets = (loin + place) * 200 + volume * 24 + N.table.byteLength;
   verifie(max(0) <= PLAFOND.loin && max(1) <= PLAFOND.pres && max(2) <= PLAFOND.bord, 'faces d’une maison : de loin, de près, bord des tuiles', max(0) + ', ' + max(1) + ', ' + max(2));
   verifie(octets <= PLAFOND.geometrie, 'quatre mégaoctets de géométrie au plus', f(octets / 1048576, 2) + ' Mo, dont ' + loin + ' faces de loin');
   let reserve = 0, economie = 0, triangles = 0, ou = ''; const T = Math.tan(38 * Math.PI / 180);
@@ -118,7 +150,7 @@ async function carte(id) {
     for (let c = 0; c < 8; c++) { const s = Math.sin(c * Math.PI / 4), o = Math.cos(c * Math.PI / 4); let n = 0; D.forEach(q => { const dx = q.P.x - x, dz = q.P.z - z, av = dx * s - dz * o, co = Math.abs(dx * o + dz * s), R = (q.P.L + q.P.l) / 2; if (q.d === 0 || co < av * T + R * 1.3) if (av > -R) n += q.n; }); if (n > triangles) { triangles = n; ou = x.toFixed(0) + ' ' + z.toFixed(0) + ', cap ' + c * 45; } }
   } });
   verifie(reserve <= place, 'la réserve suffit partout le long des pistes', reserve + ' faces sur ' + place);
-  verifie(economie <= QM.reserve(loin, volume, true), 'en économie aussi', economie + ' faces sur ' + QM.reserve(loin, volume, true));
+  verifie(economie <= QM.reserve(loin, volume, true, L.length), 'en économie aussi', economie + ' faces sur ' + QM.reserve(loin, volume, true, L.length));
   verifie(triangles <= PLAFOND.triangles, 'triangles de maisons devant l’œil, au pire', triangles + ' à ' + ou);
 }
 

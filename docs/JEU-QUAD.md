@@ -134,6 +134,7 @@ Mesuré : 4,7, 4,9 et 3,2 Mo ; 0,45 à 0,6 s de calcul et 33 Mo de tableaux en p
 | --- | --- | --- |
 | `cartes/<id>-photo-hd.bin` | mosaïques WebP de carreaux de 256² : `photo20` (20 cm par point, absente sous la forêt fermée, à plus de 60 m hors de la limite et, sauf dans l’Estéron, à plus de 30 m d’une piste ou d’un passage de mission : `photo40`, plus fidèle au même poids, y prend le relais), `photo40`, `photo80`, entières ; ombres relevées, arbres clairsemés, toits, voitures et câbles effacés. `photo20` est le sol nu, `photo80` a la clarté de la photo de base, `photo40` est à mi-chemin : passer de l’une à l’autre en fondu | 13 Mo |
 | `matieres/matieres-hd.bin` | deux tableaux ASTC de 16 couches de 1 024² (les 14 matières, puis les 2 parois), blocs de 8 × 8, onze tailles : `couleur` (rvb sRVB + hauteur dans l’alpha), `relief` (normale x, normale y, rugosité, creux). Ordre des couches : `fiche.matieres`. `fiche.hd[id]` `{taille, relief, normale, moyenne, rugosite, creux}` : les échelles de `matieres.json`, sauf la taille du bois, et `moyenne`, celle des blocs une fois lus, la même à toutes les tailles : **c’est par elle que l’on divise la couleur** ; `creux` : le creux moyen | 11 Mo |
+| `matieres/maisons-hd.bin` | deux tableaux ASTC de 5 couches (crépi, vieux crépi, pierre, tuiles, bois) : `couleur` 512² (rvb sRVB + hauteur dans l’alpha), `relief` 1 024² (normale x, normale y, rugosité, creux). `fiche.couches[c]` `{id, taille, moyenne, relief, rugosite, creux}`, plus `files` et `rangs` (tuiles), `planches` (bois). Outil : `outils/quad/maisons.py` | 2,2 Mo |
 | `nature/roches-hd.bin`, `nature/plantes-hd.bin` | les images de la nature, deux fois plus fines, en ASTC | 8 Mo à deux |
 | `vehicules/<id>-hd.bin`, `vehicules/pilote-hd.bin` | cartes 2 048² en ASTC : `couleur`, `relief` (normale x, normale y, occlusion, rugosité) | 4,5 Mo chacun |
 
@@ -369,6 +370,7 @@ quelle que soit sa cadence. `v.evenements` est vidée au début de chaque `pas`,
 | Monde commun (relief lointain, mer, ciel) | 45 | 45 000 | 60 Mo |
 | Décor commun (maisons, forêts au loin, nuages) | 15 | 25 000 | 8 Mo |
 | Sol proche (`quad-decor`) | 12 | 60 000 | 45 Mo |
+| Maisons du bord des pistes (`quad-maisons`) | 3 | 22 000 | 2,2 Mo, et 4 Mo de géométrie |
 | Eau, poussière, boue, traces | 8 | 8 000 | 4 Mo |
 | Roches et plantes (`quad-nature`) | 28 | 95 000 | 14 Mo |
 | Véhicule et pilote | 10 | 42 000 | 12 Mo |
@@ -388,6 +390,8 @@ Chaque autre machine proche a droit à 12 000 de plus. `D.stats().gene` (0 à 1)
 à l’intérieur du carré, végétation refaite d’après nos propres bois, dans le carré et, reflétés, autour (l’ourlet, § 6.3), photos lointaines réduites (`donnees.image` enveloppé).
 Les maisons restent : une pour une, ce sont les murs de `S.murs`, annexes comprises (celles d’après `meta.nMaisons` s’ajoutent aux bâtiments du décor, `meta.caches` s’en
 retirent) : aucun mur invisible.
+Celles qui sont à moins de 58 m d’une piste ou de 110 m d’un départ (150 m d’une piste si la carte en a moins de 120), et de proche en proche celles qui les touchent, sont bâties en volume
+(`quad-maisons.js`, § 6.3) ; leur exemplaire du décor commun garde sa place dans les tampons, à la taille zéro (`M.cacher`). Celles qui sont tout entières dans une autre s’effacent sans être bâties.
 Il ajoute ses propres niveaux dans `GG.sim.monde.qualites` et `GG.sim.decor.QUALITES` (`quad-eco`, `quad-normale`, `quad-haute`), crée le monde avec `sansDecor`,
 remplace `m.hauteur`, `m.normale`, `m.sol` et `m.vent` par le terrain fin à l’intérieur du carré (les hauteurs de l’ourlet, autour), puis crée le décor avec les parties utiles
 seulement. Ses arbres lointains poussent aussi dans le carré, là où la carte des bois en a, à leur vraie hauteur. Après `monde.maj` et `decor.maj`, ce que l’horizon cache
@@ -483,6 +487,13 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   `meta.ponts`) : tabliers, piles, culées et parapets des deux vrais ponts de l’Estéron, chaussée au ras de `y1 → y2`, raccordée au sol sur quatre mètres à chaque bout comme dans `S.sonde`. Un appel par
   pont, 5 600 triangles pour les deux (6 000 au plus) ; ombre `fixe` de près, inscrite au loin dans la carte d’ombres du terrain. `quadPonts.plan(pont)` (calcul pur) donne piles, culées, baies, `murs` et
   `marches` `[[d0, d1, hauteur]…]` : les trottoirs, 12 cm au-dessus de la chaussée, d mètres à droite de l’axe. Le fichier se charge avant `quad-decor.js` : listes de `charge.js` et de `sw.js`.
+- Maisons : `js/sim/quad-maisons.js` → `GG.sim.quadMaisons.creer({THREE, renderer, scene, monde, sol, carte, habiller, qualite, paquets, demi, aniso, toits}) → Promise<M>`, créé par `quad-decor.js`, à charger avant lui.
+  `M.maj(camera, x, y, z, tout)` à chaque image, `M.cacher(maillage)`, `M.stats()`, `M.detruire()` ; `plans` et `mailler` marchent sans three.js. Une maison est une boîte de `S.murs`, au centimètre ; même place, même
+  maison. Une matière, un maillage, un appel (deux avec l’ombre). De loin, tout est écrit une fois pour toutes ; de près (72 m en normale, 90 en haute, 40 en économie), les murs sont percés pour de bon, et les tuiles ont
+  leur bout rond sous 24 m (32 en haute) : réserve de 12 400 faces au plus (5 400 en économie), une maison écrite par image. Contre une voisine aussi haute, le mur est mitoyen : ni avant-toit, ni gouttière ; une descente
+  change de coin ou s’efface plutôt que d’entrer chez la voisine. Ombres : volumes simples de près, `inscrire` au loin, `pied` pour le ciel que les murs cachent au sol ; avant-toits, volets et tableaux se calculent dans le
+  nuanceur, comme l’ombre des voisines : une table (`Voisines`) donne à chaque maison les trois boîtes qui lui cachent le plus de soleil, et rien ne change quand on approche.
+  Pièges : une face cachée juste derrière une autre perce en pointillé, vue d’enfilade : l’orienter dos à l’œil ; deux morceaux d’un même mur se chevauchent de trois centimètres et portent la même lumière.
 - Ciel, nuages, pluie, lointain : `js/sim/quad-ciel.js` → `GG.sim.quadCiel.creer({THREE, renderer, scene, monde, sol, paquets, qualite, graine}) → C`, créé et appelé par `quad-decor.js` (`D.ciel`), à charger
   avant lui. `C.prete` (Promise, jamais rejetée) ; `C.maj(dt, camera, sujet)` après `monde.maj` ; `C.stats()` → `{cumulus, nuages, pluie, triangles, megaoctets, ms, seuil, nuit, crete}` ;
   `C.meteo({cirrus, moutons, laiteux, plafond, seuil})` force une part de l’aspect (0..1), `C.meteo(null)` la rend ; `C.detruire()` rend au monde commun son dôme, sa table, ses lumières et sa courbe,
@@ -925,7 +936,7 @@ la seconde, `menu(outils)`, écrit ce que le menu en montre ; `js/games/quad.js`
 
 - **Jamais d’office.** La question est posée une fois, après la première sortie, le poids dit. « Oui » vaut pour ce terrain et les suivants, chacun annoncé sous la grande touche (« puis 13 Mo en
   fond ») et refusable (« Sans »). « Non merci » : plus rien n’est proposé hors des réglages. Une carte prise d’elle-même, d’un toucher, n’engage qu’elle.
-- **Ordre** : la photo de la première carte, puis ce qui sert à toutes (matières, pilote, machines déjà là), compté une seule fois, puis les autres photos.
+- **Ordre** : la photo de la première carte, les murs et les toits (`maisons-hd`, 2 Mo), puis ce qui sert à toutes (matières, pilote, machines déjà là), compté une seule fois, puis les autres photos.
 - **Elle s’efface** devant un départ, attend 20 s après lui, et pendant la sortie prend un morceau puis se repose au moins quatre fois plus longtemps (2 s au moins). Pause : pleine vitesse.
 - **Coupures** : elle attend le réseau et repart seule, page rechargée comprise (sessionStorage `gg-quad-fin`). Appli fermée, ou plus d’une demi-heure d’absence : elle propose « Reprendre ».
 - **Progression** : `reglages.finesse`, `fin:{carte: 1 voulue | 2 arrêtée | 0 non}`, `vus['fin-oui' | 'fin-non' | 'fin-su']`.
@@ -941,11 +952,11 @@ la seconde, `menu(outils)`, écrit ce que le menu en montre ; `js/games/quad.js`
 | `js/sim/quad-photo.js` | la photo à 20 cm et le relief à 50 cm dans l’image du sol (§ 6.3) |
 | `js/sim/quad-sol.js` | terrain : hauteurs, natures, ornières, objets, eau |
 | `js/sim/quad-physique.js` | conduite |
-| `js/sim/quad-fenetre.js`, `js/sim/quad-decor.js`, `js/sim/quad-ciel.js`, `js/sim/quad-effets.js`, `js/sim/quad-ponts.js`, `js/sim/quad-nature.js`, `js/sim/quad-modeles.js` | image |
+| `js/sim/quad-fenetre.js`, `js/sim/quad-decor.js`, `js/sim/quad-ciel.js`, `js/sim/quad-effets.js`, `js/sim/quad-ponts.js`, `js/sim/quad-maisons.js`, `js/sim/quad-nature.js`, `js/sim/quad-modeles.js` | image |
 | `js/sim/quad-missions.js`, `js/sim/quad-jeu.js` (préfixe `qj-`), `js/sim/quad-carte.js`, `js/sim/quad-sons.js`, `js/sim/quad-charge.js` | partie, affichage, carte, sons, chargement |
 | `js/sim/quad-finesse.js` | la haute finesse : la file, et ce que le menu en montre (§ 9.1) |
 | `js/sim/quad-ensemble.js` | rouler à plusieurs, chacun sur son téléphone (§ 8.3) |
 | `js/sim/quad-salon.js`, `css/games/quad-salon.css` (préfixe `qd-`) | les pages de « Rouler ensemble » : l’entrée, le code, le salon, l’arrivée (§ 8.3) |
 | `outils/quad/` | fabrication des données (Python, Blender) |
-| `tests/test_quad.js`, `tests/test_quad_physique.js`, `tests/test_quad_missions.js`, `tests/browser/test_quad.js`, `tests/outils/pilote-quad.js` | essais |
+| `tests/test_quad.js`, `tests/test_quad_physique.js`, `tests/test_quad_missions.js`, `tests/test_quad_maisons.js`, `tests/browser/test_quad.js`, `tests/outils/pilote-quad.js` | essais |
 | `tests/test_quad_ensemble.js`, `tests/browser/test_quad_partie.js` (`a-plusieurs`, `zone`, `course`, `salon`), `tests/outils/amis-quad.js` | essais à plusieurs, toujours par `tests/relais-local.js`, jamais par le relais de l’appli |
