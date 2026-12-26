@@ -60,7 +60,7 @@
 #board-wrap {
   position: relative; width: 100%; aspect-ratio: 1; padding: 6px; border-radius: 20px; margin: 0 auto;
   /* écran couché ou très bas : le plateau se limite à la hauteur disponible */
-  max-width: max(300px, calc(100vh - 290px)); max-width: max(300px, calc(100dvh - 290px));
+  max-width: max(300px, calc(var(--haut) - 290px));
   background: linear-gradient(150deg, #ffc86a 0%, #ff9a4d 40%, #ff5e62 100%);
   box-shadow: 0 5px 0 #a3344b, 0 18px 38px rgba(0, 0, 0, .55),
     inset 0 2px 0 rgba(255, 255, 255, .55), inset 0 -2px 0 rgba(120, 20, 40, .35);

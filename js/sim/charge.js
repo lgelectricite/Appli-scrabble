@@ -16,6 +16,7 @@
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
  *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
  *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
+ *   GG.sim.charge.ceder(f)       rend la main à la page, puis f : entre deux tranches d'un long calcul de chargement
  *   GG.sim.charge.messageDe(erreur) → ce que l'on en dit au joueur (menus des jeux 3D)
  *   GG.sim.charge.script(url), .oublier(), .base (préfixe des adresses, pour les bancs d'essai)
  *   GG.sim.retour(), GG.sim.surRetour(fn) → fonction qui retire l'écouteur (bouton retour d'Android)
@@ -673,13 +674,30 @@
     return 'Le simulateur n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
   }
 
+  /* RENDRE LA MAIN. setTimeout(f, 0) fait attendre 4 ms à chaque fois, et 30 quand l'iPhone économise sa batterie : un chargement s'y arrête cent fois. Un message
+     à soi-même repart tout de suite. Toutes les soixante millisecondes, une vraie pause quand même : l'écran de chargement se dessine, et un appui est entendu. */
+  var canal, suites = [], repos = 0;
+  function ceder(f) {
+    var t = Date.now();
+    if (canal === undefined) {
+      canal = null;
+      try {
+        canal = typeof MessageChannel === 'function' ? new MessageChannel() : null;
+        if (canal && canal.port1.unref) { canal.port1.close(); canal = null; }      // Node : ouvert, il empêcherait un essai de finir
+        if (canal) canal.port1.onmessage = function () { var g = suites.shift(); if (g) g(); };
+      } catch (e) { canal = null; }
+    }
+    if (!canal || t < repos || t - repos > 60) { repos = t; setTimeout(f, 0); return; }
+    suites.push(f); canal.port2.postMessage(0);
+  }
+
   var charge = {
     coherent: true, // ce chargeur ne marie pas deux versions de l'appli (avion-jeu.js le demande)
     base: '',
     jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
-    garder: garder, tenir: tenir, messageDe: messageDe,
+    garder: garder, tenir: tenir, messageDe: messageDe, ceder: ceder,
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },

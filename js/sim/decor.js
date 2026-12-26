@@ -37,6 +37,8 @@
   var RAD = Math.PI / 180;
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
+  /* entre deux tranches de calcul : js/sim/charge.js, à défaut (essais) une minuterie */
+  function ceder(f) { var c = GG.sim.charge; if (c && c.ceder) c.ceder(f); else setTimeout(f, 0); }
   function lisse(a, b, v) { var t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function melange(a, b, t) { return a + (b - a) * t; }
   /* hasard stable : un nombre dans [0, 1[ pour deux entiers */
@@ -1926,10 +1928,12 @@
     }
     var dessous = couche(0, 38), dessus = couche(1, 39), EPAIS = 320;
 
-    /* voile blanc quand la caméra est dans la vapeur ; placé juste derrière l’avion qu’elle suit (34 m au moins) : il reste net */
-    var uW = { uK: { value: 0 }, uLoin: { value: 34 }, uTeinte: { value: new THREE.Color() } }, gv = new THREE.BufferGeometry(); A.attributs(gv, [['position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3]]);
-    var voile = new THREE.Mesh(gv, A.nuanceur({ u: uW, vs: 'varying vec2 vU; uniform float uLoin; void main() { vU = position.xy; vec4 p = projectionMatrix * vec4(0., 0., -uLoin, 1.); gl_Position = vec4(position.xy, p.z / p.w, 1.); }',
-      fs: ['varying vec2 vU; uniform float uK; uniform vec3 uTeinte;', 'void main() { float n = dBruit(vU * 1.6 + vec2(dTemps * .7, dTemps * .23)) * .6 + dBruit(vU * 3.7 - vec2(dTemps * 1.3, 0.)) * .4; float a = clamp(uK * (1. + .35 * (n - .5)), 0., 1.);',
+    /* voile blanc quand la caméra est dans la vapeur ; placé juste derrière l’avion qu’elle suit (34 m au moins) : il reste net. C’est un écran dressé : au ras de la piste,
+       il coupait le sol d’un trait. Il part donc de rien là où il le touche (vH = -1) et s’épaissit vers l’horizon (vH = 0), d’autant plus vite que l’on est dedans */
+    var uW = { uK: { value: 0 }, uLoin: { value: 34 }, uSol: { value: 1e4 }, uTeinte: { value: new THREE.Color() } }, gv = new THREE.BufferGeometry(); A.attributs(gv, [['position', new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3]]);
+    var voile = new THREE.Mesh(gv, A.nuanceur({ u: uW, vs: 'varying vec2 vU; varying float vH; uniform float uLoin; uniform float uSol; void main() { vU = position.xy; vec4 p = projectionMatrix * vec4(0., 0., -uLoin, 1.); gl_Position = vec4(position.xy, p.z / p.w, 1.); ' +
+      'vH = dot(viewMatrix[1].xyz, vec3(position.xy / vec2(projectionMatrix[0][0], projectionMatrix[1][1]), -1.)) * uLoin / uSol; }',
+      fs: ['varying vec2 vU; varying float vH; uniform float uK; uniform vec3 uTeinte;', 'void main() { float n = dBruit(vU * 1.6 + vec2(dTemps * .7, dTemps * .23)) * .6 + dBruit(vU * 3.7 - vec2(dTemps * 1.3, 0.)) * .4; float a = clamp(uK * (1. + .35 * (n - .5)), 0., 1.) * smoothstep(-1., -.3 - .4 * uK, vH);',
         '  gl_FragColor = vec4(uTeinte * (1. + .10 * (n - .5) + .10 * vU.y), a);', FIN_OPACITE, '}'].join('\n') }));
     voile.frustumCulled = false; voile.renderOrder = 900; voile.visible = false; A.ajouter(voile);
 
@@ -1990,7 +1994,7 @@
       } else dessous.visible = dessus.visible = false;
       dn = borne(dn * 1.5, 0, 1); densite += (dn - densite) * (tout ? 1 : Math.min(1, dt * 5)); d.dansNuage = densite < .003 ? 0 : densite;
       voile.visible = densite > .01; uW.uK.value = densite * .97;
-      if (voile.visible) { v = A.sujet; o = Math.sqrt((v.x - c.x) * (v.x - c.x) + (v.y - c.y) * (v.y - c.y) + (v.z - c.z) * (v.z - c.z)); uW.uLoin.value = o < 200 ? Math.max(34, o * 1.35 + 8) : 34; }
+      if (voile.visible) { v = A.sujet; o = Math.sqrt((v.x - c.x) * (v.x - c.x) + (v.y - c.y) * (v.y - c.y) + (v.z - c.z) * (v.z - c.z)); uW.uLoin.value = o < 200 ? Math.max(34, o * 1.35 + 8) : 34; uW.uSol.value = Math.max(1, c.y - Math.max(0, M.hauteur(c.x, c.z))); }
       uW.uTeinte.value.copy(uN.uCime.value).multiplyScalar(.42 + .25 * Math.max(0, A.u.dSolDir.value.y)).add(A.tmpD.copy(A.u.dCiel.value).multiplyScalar(.85));
     };
     A.tmpD = new THREE.Color();
@@ -2937,7 +2941,7 @@
         /* en Europe, une pièce ou une donnée absente n’emporte pas le reste */
         try { ETAPES[i++](); } catch (e) { if (!A.europe) { non(e); return; } if (root.console) root.console.warn('décor : étape ' + i + ' sautée', e); }
         if (o.progres) o.progres(i / ETAPES.length);
-        if (i < ETAPES.length) { setTimeout(etape, 0); return; }
+        if (i < ETAPES.length) { ceder(etape); return; }
         [A.aero, A.terrains, A.effets, A.spectacle, bati, A.quartiers, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
         if (A.monde.charge) A.monde.charge('decor', octetsTextures(A.poubelle));
         ok(d);

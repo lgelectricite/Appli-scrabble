@@ -517,6 +517,17 @@ function robustesse() {
   { /* neutre : jamais pris téléphone debout */
     const m = I.creer({}); const deb = { beta: 60, gamma: 0 }; let u = 0; for (; u < 1.2; u += 1 / 60) { m.mesure(deb.beta, deb.gamma, 90, u); m.lire(u, s); } const debout = s.centre; u = pose(m, T, 90, u, 1); m.lire(u, s);
     check('téléphone encore debout : le neutre attend le paysage', !debout && s.centre && Math.abs(s.brut.roulis) < 0.2 && s.roulis === 0); }
+  { /* tenu debout comme on le tient d'ordinaire, puis tourné, tôt ou tard, vite ou lentement : rien ne penche */
+    let pire = 0, muet = 0, tot = 0, n = 0, lent = 0;
+    for (const type of ['avion', 'voiture']) for (const A of [25, 40, 55, 80]) for (const tard of [0.4, 2, 8]) for (const geste of [0.3, 0.8, 1.5, 2.5]) for (const sens of [90, 270]) {
+      const m = I.creer({ type }), a = [sens === 90 ? -Math.sin(A * RAD) : Math.sin(A * RAD), 0, Math.cos(A * RAD)], b = [0, Math.cos(0.8), Math.sin(0.8)]; let u = 0, t = -1; n++;
+      for (; u < tard + geste + 2.5; u += 1 / 60) { const q = jerk((u - tard) / geste), v = a.map((x, i) => x * (1 - q) + b[i] * q), l = Math.hypot(v[0], v[1], v[2]); capteur(v.map(x => x / l), sens, E); m.mesure(E.beta, E.gamma, sens, u); m.lire(u, s); if (s.centre && t < 0) t = u; }
+      if (t < 0) muet++; else if (t < tard + 0.1) tot++; lent = Math.max(lent, t - tard - geste); pire = Math.max(pire, Math.abs(s.roulis), Math.abs(s.tangage));
+    }
+    check('téléphone tenu debout, tourné tôt ou tard, vite ou lentement : ' + n + ' départs, et rien ne penche', !muet && !tot && pire < 0.05 && lent < 1.6, 'plus grand ordre ' + f(pire, 3) + ', neutre ' + f(lent, 2) + ' s après le geste au plus tard'); }
+  { /* couché sur le côté : on laisse le temps de se redresser, puis cette tenue devient la bonne ; un peu de travers, c'est tout de suite */
+    const quand = tr => { const m = I.creer({}), P = tenue(50, tr, 0.5); let u = 0; for (; u < 8; u += 1 / 60) { capteur(P(0, 0), 90, E); m.mesure(E.beta, E.gamma, 90, u); m.lire(u, s); if (s.centre) break; } u = pose(m, P, 90, u, 1, 12, 0); m.lire(u, s); return [u - 1, s.roulis]; }, d = quand(40), g = quand(-40), p = quand(20);
+    check('joué de travers de 40° : neutre au bout de cinq secondes, et le volant répond ; de travers de 20° : tout de suite', d[0] > 4.5 && d[0] < 5.6 && Math.abs(g[0] - d[0]) < 0.1 && p[0] < 0.35 && Math.min(d[1], g[1], p[1]) > 0.15, [d, g, p].map(q => f(q[0], 2) + ' s, ordre ' + f(q[1], 2)).join(' ; ')); }
   { /* la main bouge pendant « Centrer » */
     const m = I.creer({}); let u = pose(m, T, 90, 0, 0.6); u = pose(m, T, 90, u, 0.6, 9, 6); m.lire(u, s); const v = s.roulis; m.centrer(); r = film(m, u, 0.6, () => [9, 6], 90); check('« Centrer » : la tenue du moment devient le neutre, en glissant', v > 0.1 && s.roulis === 0 && s.tangage === 0 && r.saut < 0.06, 'de ' + f(v, 2) + ' à 0, plus grand pas ' + f(r.saut, 3)); }
   { /* n'importe quoi, longtemps */
@@ -602,6 +613,8 @@ async function telephone() {
   h += 1; n.lire(0, s); check('muet() : rien avant 1,2 s, vrai ensuite', !n.muet() && (h += 0.5, n.muet()));
   const T = tenue(50, 0, 0.5); envoie(T, 90, 0, 0, 0.6); envoie(T, 90, 15, 0, 0.6); check('image tournée en CSS (ecran.tourne) : pris en compte', s.vivant && !n.muet() && s.roulis > 0.3 && Math.abs(s.tangage) < 0.02, 'roulis ' + f(s.roulis, 2));
   ecran.angleImage = 90; ecran.tourne = false; envoie(T, 90, 15, 0, 0.6); check('ecran.angleImage prime dès qu’il existe', Math.abs(s.brut.roulis - 15) < 0.2);
+  n.reprendre(); n.lire(12345, s); for (const fin = h + 3; h < fin; h += 1 / 60) { ecoutes.deviceorientation.forEach(g => g({ beta: 60, gamma: 0, timeStamp: 0 })); n.lire(12345, s); }
+  const long = n.attend(); envoie(T, 90, 0, 0, 0.6); check('téléphone tenu debout trois secondes : attend() le dit, et se tait dès que le neutre est pris', long > 2.7 && long < 3.2 && s.centre && n.attend() === 0, f(long, 2) + ' s, puis ' + f(n.attend(), 2));
   met('screen', undefined); met('orientation', -90); check('vieil iOS : window.orientation suffit', I.angleEcran() === 270 && I.angleImage({}) === 270 && I.angleImage({ tourne: true }) === 360);
   n.debrancher(); check('debrancher() : plus rien n’écoute', ecoutes.deviceorientation.length === 0 && !n.branche());
   Object.keys(garde).forEach(k => { if (garde[k]) Object.defineProperty(G, k, garde[k]); else delete G[k]; });
@@ -663,6 +676,8 @@ function ecran() {
   check('appli balayée d’un doigt en plein vol, puis rouverte : l’image reste belle ; deux fois de suite, on allège', !balaye && !autre && intact && encore);
   const tombe = temoin({}, 4e3), deux = E._temoinTrouve(pomme), parti = temoin({ fond: true }, 4e3);
   check('la page est tombée en plein vol : on le sait au lancement suivant, une seule fois ; une appli quittée ne compte pas', tombe && !deux && !parti && E.choisirImage('haute', pomme, nav, true).qualite === 'normale');
+  { /* « Image allégée » ne se dit que si elle l'a été : tombée en « Économe », rien n'a baissé */
+    const s = fs.readFileSync(ROOT + '/js/sim/ecran.js', 'utf8'); check('« Image allégée » : seulement quand la qualité a baissé', /plusLeger = rang\(t\.qualite\) > 0;/.test(s) && /\(tombe \|\| opts\.allegee\) && plusLeger/.test(s)); }
   const ua = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X)', verrou = {};
   check('garder l’écran allumé : la vidéo muette ne sert qu’aux iPhone dont le verrou manque ou ment', E._sansVerrou({ userAgent: ua('15_4') }) && E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('18_4'), wakeLock: verrou, standalone: true }) && !E._sansVerrou({ userAgent: ua('17_2'), wakeLock: verrou }));
   if (garde) global.localStorage = garde; else delete global.localStorage;

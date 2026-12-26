@@ -10,8 +10,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 
 /* ---------------- l'écran de jeu ---------------- */
 .bb-jeu {
-  --bb-w: min(100%, calc(100vh - 200px), 560px);
-  --bb-w: min(100%, calc(100dvh - 200px), 560px);
+  --bb-w: min(100%, calc(var(--haut) - 200px), 560px);
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
   user-select: none; -webkit-user-select: none; padding-top: 2px;
 }
@@ -20,8 +19,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
    Jamais moins de 300 px : sur un écran très bas (téléphone couché), la page défile un peu plutôt
    que de rapetisser les bonbons sous le doigt */
 .bb-jeu.bb-jk-ecran {
-  --bb-w: min(100%, max(300px, calc(100vh - 280px)), 560px);
-  --bb-w: min(100%, max(300px, calc(100dvh - 280px)), 560px);
+  --bb-w: min(100%, max(300px, calc(var(--haut) - 280px)), 560px);
 }
 /* le bandeau : coups · objectif · score et étoiles */
 .bb-hud {
@@ -356,8 +354,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 @media (max-height: 615px) {
   .bb-jeu.bb-jk-ecran {
     gap: 6px; padding-top: 0; margin-bottom: -12px;
-    --bb-w: min(100%, max(300px, calc(100vh - 228px)), 560px);
-    --bb-w: min(100%, max(300px, calc(100dvh - 228px)), 560px);
+    --bb-w: min(100%, max(300px, calc(var(--haut) - 228px)), 560px);
   }
   .bb-jk-ecran .bb-hud { padding: 4px 10px; }
   .bb-jk-ecran .bb-hud-coups { width: 50px; height: 50px; }
@@ -588,7 +585,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 .bb-jk-poch:disabled .bb-jk-coche { visibility: hidden; width: 0; margin-left: -9px; border: none; }
 .bb-jk-poch:disabled .bb-jk-poch-mot { color: #ffd9a8; }
 /* la fenêtre de début reste entière sur les petits téléphones : elle se tasse, puis laisse le conseil */
-.bb-intro { max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); overflow-y: auto; overscroll-behavior: contain; }
+.bb-intro { max-height: calc(var(--haut) - 36px); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-height: 660px) {
   .bb-intro { padding-top: 16px; padding-bottom: 8px; }
   .bb-intro .bb-carte-lvl { margin-bottom: 6px; }
@@ -989,7 +986,7 @@ body[data-jeu="bonbons"]::before, body[data-jeu="bonbons"]::after { animation-pl
 }
 
 /* ---------------- les fenêtres de résultat : la tirelire et le Rab ---------------- */
-.bb-res { max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); overflow-y: auto; overscroll-behavior: contain; }
+.bb-res { max-height: calc(var(--haut) - 36px); overflow-y: auto; overscroll-behavior: contain; }
 .bb-jk-gain, .bb-jk-plein {
   display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; margin: 8px auto 3px; padding: 3px 15px 3px 7px; border-radius: 999px;
   font-family: var(--f-titre); font-size: 16px; font-weight: 500; line-height: 1.2; color: #ffe9c9; background: rgba(6, 4, 26, .5); box-shadow: inset 0 0 0 1.5px rgba(255, 209, 99, .6), 0 0 18px rgba(255, 190, 60, .18);

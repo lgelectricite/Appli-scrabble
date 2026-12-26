@@ -140,7 +140,7 @@
     var angle = 0, candidat = 0, tCandidat = 0;
     /* le neutre, en repère image : axe droit, axe « haut » du volant, axe du volant */
     var N = { r: new Float64Array([1, 0, 0]), b: new Float64Array([0, 1, 0]), a: new Float64Array([0, 0, 1]), lat: 0 };
-    var gardeA = 0, centre = false, attente = true, tAttente = -1, m = new Float64Array(4);
+    var gardeA = 0, centre = false, attente = true, tAttente = -1, tTravers = -9, tDebout = -9, m = new Float64Array(4);
     /* posé sur une table : depuis quand il n'a plus bougé, et dans quelle position */
     var tPose = -1, qx = 0, qy = 0, qz = 0, hx = 0, hy = 1, hz = 0;
     /* la sortie */
@@ -240,14 +240,18 @@
       hx = d; hy = h; hz = z; tPose = -1;
       return true;
     }
-    function prendreNeutre() { attente = true; tAttente = -1; }           /* dès que la main est posée */
+    function prendreNeutre() { attente = true; tAttente = -1; tTravers = tDebout = -9; }           /* dès que la main est posée */
     function essaieNeutre(t) {
       if (tAttente < 0) { tAttente = t; if (!centre) nA = min(nA, 1); }
-      var long = moyenne(0.2), attendu = t - tAttente;
+      var long = moyenne(0.2), d = abs(m[0]), attendu;
+      /* téléphone encore debout, l'image couchée (à plus de 65°) : pas de neutre, on attend qu'il soit tourné. De travers de plus de 27° : on est en
+         train de le redresser, et on attend de nouveau la main calme ; cinq secondes ainsi, c'est que l'on joue penché, et cette tenue-là est la bonne */
+      if (d > 0.8 || d > 0.35 && m[1] < 0.47 * d) tDebout = t;
+      if (tDebout === t || d > 0.45) { tTravers = t; attendu = t - max(tAttente, tDebout) - 3.5; } else attendu = t - max(tAttente, tTravers);
       /* téléphone en paysage, main calme un cinquième de seconde, avant que le joueur n'ait eu le temps de réagir à l'image (0,3 s) : plus
          tard, il aurait déjà commencé à braquer, et le neutre serait faux. Au bout d'une seconde et demie, on fait avec ce qu'on a : une seule
          mesure récente suffit, sinon un téléphone qui rame (moins de dix images par seconde) n'aurait jamais de neutre. */
-      if (long < (attendu > 1.5 ? 0 : 0.15) || abs(m[0]) > (attendu > 1.5 ? 0.8 : 0.6) || (m[3] > 4 && attendu < 1.5)) return;
+      if (long < (attendu > 1.5 ? 0 : 0.15) || tDebout === t || d > 0.45 && attendu < 1.5 || m[3] > (tTravers < 0 ? 4 : 1.5) && attendu < 1.5) return;
       if (m[1] < -0.35 && attendu < 1.5) return;                          /* image à l'envers : l'écran va la retourner, on l'attend */
       if (pose()) { attente = false; centre = true; sens = 0; raccorde(0.3); }
     }
@@ -364,6 +368,8 @@
     };
     n.muet = function (delai) { var t = horloge(); return !!branche && t - tBranche > (delai || 1.2) && (!vu || t - s > (delai || 1.2)); };
     n.branche = function () { return !!branche; };
+    /* depuis combien de secondes le téléphone est tenu trop couché sur le côté pour donner un neutre (debout, ou joueur allongé) : jusque-là l'ordre reste nul, au jeu de le dire */
+    n.attend = function () { return branche && vu && attente && tAttente >= 0 ? max(0, s - tAttente) : 0; };
     /* vrai quand le téléphone a été posé à plat en plein vol (le joueur ne le tient plus) */
     n.pose = function () { return tPose >= 0 && tLu - tPose >= POSE; };
     /* le haut du monde vu du téléphone, filtré (pour l'orienteur) */

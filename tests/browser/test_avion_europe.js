@@ -1,8 +1,8 @@
 /*
  * De Nice à Marseille sans se poser : l’Europe de « Ciel d’Azur » dans un vrai navigateur (docs/EUROPE.md, § 5.9). Un vol libre part de la Côte d’Azur et
  * arrive au bord de la région ; l’appli propose de le continuer sur la grande carte : même avion, même endroit, même carburant. On ouvre alors la carte, on
- * touche Marseille, « Y aller », et le pilote automatique s’y pose à l’ILS. Le même bord sur un réseau très lent, puis « Passer la croisière » vers Montpellier ;
- * sans réseau : une alarme, une carte de fin, un demi-tour.
+ * touche Marseille, « Y aller », et le pilote automatique s’y pose à l’ILS. Le même bord sur un réseau très lent, puis « Passer la croisière » vers Montpellier,
+ * et en petit avion, de Courchevel à Lyon ; sans réseau : une alarme, une carte de fin, un demi-tour.
  * En chemin, ce qu’un iPhone réserverait à chaque image (tests/outils/memoire-safari.js).
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion_europe.js
@@ -19,7 +19,7 @@ function check(n, c, e) {
 }
 const attends = ms => new Promise(ok => setTimeout(ok, ms)), enMo = n => n.reecrit + ' Mo d’indices réécrits, ' + n.copies + ' Mo de copies', leger = n => n.images >= 6 && n.reecrit < 20 && n.copies < 8;
 
-/* un téléphone neuf, l’avion choisi, sur la piste de Nice */
+/* un téléphone neuf, l’avion choisi, sur la piste de Nice ; ou au départ d’un plan de vol (o.plan) */
 async function ouvre(browser, o) {
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), J = { ctx, p };
   p.setDefaultTimeout(120000);
@@ -29,8 +29,10 @@ async function ouvre(browser, o) {
   await p.route(/open-meteo\.com/, r => r.abort());
   if (o.sansEurope) await p.route(/\/data\/europe\//, r => r.abort());
   await p.goto(URL); await p.waitForSelector('.game-tile[data-g="avion"]');
-  await p.evaluate(q => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { qualite: 'eco', commande: 'doigt', assistance: q.aide }, libre: { avion: q.avion, depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme' }, vus: {} })), o);
-  await p.click('.game-tile[data-g="avion"]'); await p.click('[data-a="onglet"][data-v="libre"]'); await p.waitForSelector('[data-a="libre"][data-c="avion"]');
+  await p.evaluate(q => localStorage.setItem('gg-avion', JSON.stringify({ m: {}, vols: 3, reglages: { qualite: 'eco', commande: 'doigt', assistance: q.aide }, libre: { avion: q.avion, depart: 'nice', heure: 11, ciel: 'beau', vent: 'calme', ou: q.plan ? 'europe' : 'azur', plan: q.plan || null }, vus: {} })), o);
+  await p.click('.game-tile[data-g="avion"]'); await p.click('[data-a="onglet"][data-v="libre"]');
+  if (o.plan) { await p.waitForSelector('[data-a="eu-prend"], [data-a="decoller"]'); if (await p.locator('[data-a="eu-prend"]').count()) await p.click('[data-a="eu-prend"]'); await p.waitForSelector('[data-a="decoller"]:not([disabled])'); }
+  await p.waitForSelector('[data-a="libre"][data-c="avion"]');
   J.toiles = await p.evaluate(() => document.querySelectorAll('canvas').length);
   await p.click('[data-a="decoller"]');
   await p.waitForFunction(() => document.querySelector('[data-a="telecharger"]') || document.getElementById('sim-plein'));
@@ -141,6 +143,23 @@ async function ouvre(browser, o) {
   await p.waitForFunction(() => !GG.sim.test.jeu().voyage.passe); q = await J.lis(); const apres = await reste(), annonce = await p.evaluate(() => document.querySelector('.av-ellipse').textContent), saute = q.t - s.t;
   check('le rideau dit où l’on va et ce qui reste ; il se lève au début de la descente, le pilote automatique aux commandes', /^En route vers Montpellier · \d+\s?km$/.test(m) && annonce === 'Début de la descente' && q.phase === 'vol' && q.engage && !q.pause && !q.cartes && !q.alarme && q.destination === s.destination, [m, annonce, q]);
   check('… le chemin est fait pour de bon : des minutes au chronomètre, des kilomètres derrière soi, du carburant en moins', saute > 240 && n - apres > 50 && s.X - q.X > 50000 && s.kg - q.kg > 200, [Math.round(saute) + ' s', Math.round(n) + ' puis ' + Math.round(apres) + ' km', Math.round(s.kg - q.kg) + ' kg']);
+  await J.ctx.close();
+
+  console.log('--- « Passer la croisière » en petit avion ---');
+  /* passé les montagnes, un petit avion baisse de palier en palier, et son plan ne dit pas où commence la descente : la croisière va pourtant jusqu’à l’arrivée */
+  J = await ouvre(browser, { avion: 'cigale', aide: 'assiste', plan: { de: 'LFLJ', vers: 'LFLY' } }); p = J.p;
+  await p.evaluate(() => { let mis = false; GG.sim.test.commander((dt, P) => { const a = P.a, haut = !mis && a.hauteur > 250; if (haut) mis = true; return { tangage: mis ? 0 : a.vi > 1.02 * P.fiche.vitesses.vr ? a.auSol ? 0.4 : 0.12 : 0, roulis: 0, lacet: 0, gaz: mis ? P.c.gaz : 1, freins: 0, actions: haut ? ['pilote'] : [] }; }); });
+  for (let i = 0; i < 40 && !(await J.lis()).engage; i++) await J.avance(5);
+  await p.evaluate(() => GG.sim.test.commander(null)); await J.avance(20, true); s = await J.lis(); m = await p.evaluate(() => GG.sim.test.jeu().P.vol.points.map(q => q.genre));
+  check('décollé de Courchevel, le pilote automatique aux commandes, sur un plan sans début de descente', s.europe && s.engage && s.phase === 'vol' && !s.auSol && m.length > 5 && m.indexOf('descente') < 0, [s, m]);
+  await J.tape('.sim-cmd [data-id="carte"]'); await p.waitForSelector('.av-carte'); await attends(600); m = await p.waitForSelector('.av-carte [data-a="passer"]', { timeout: 15000 }).then(() => true, () => false); await J.image('petit-carte'); check('la carte propose « Passer la croisière »', m);
+  if (m) {
+    s = await J.lis(); n = await reste(); await J.tape('.av-carte [data-a="passer"]'); await p.waitForFunction(() => GG.sim.test.jeu().voyage.passe); m = await p.evaluate(() => document.querySelector('.av-ellipse').textContent);
+    await p.waitForFunction(() => !GG.sim.test.jeu().voyage.passe); q = await J.lis(); const apres = await reste(), annonce = await p.evaluate(() => document.querySelector('.av-ellipse').textContent);
+    check('le rideau dit où l’on va, et se lève au début de la descente, toujours en vol, le pilote automatique aux commandes', /^En route vers .*Lyon.* · \d+(,\d)?\s?km$/.test(m) && annonce === 'Début de la descente' && q.phase === 'vol' && q.engage && !q.auSol && !q.pause && !q.cartes && !q.alarme && q.destination === s.destination, [m, annonce, q]);
+    check('… bien plus près du but, à trente minutes au plus de la piste', n - apres > 50 && apres > 50 && apres < 100 && q.t - s.t > 600 && s.kg > q.kg, [Math.round(n) + ' puis ' + Math.round(apres) + ' km', Math.round(q.t - s.t) + ' s', q.y]);
+    await p.waitForFunction(() => !document.querySelector('.av-ellipse.on')); await J.avance(30, true); await attends(1500); await J.image('petit-apres'); q = await J.lis(); check('… et le vol continue tout seul', q.phase === 'vol' && q.engage && !q.alarme && await reste() < apres, q);
+  }
   await J.ctx.close();
 
   console.log('--- Le même bord, sans réseau ---');

@@ -1476,6 +1476,8 @@
   /* ================================================================== 7. le monde */
 
   function maintenant() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  /* entre deux tranches de calcul : js/sim/charge.js, à défaut (essais) une minuterie */
+  function ceder(f) { var c = GG.sim.charge; if (c && c.ceder) c.ceder(f); else setTimeout(f, 0); }
   /* déroule une liste de travaux [{n, f}] par tranches de quelques millisecondes : l'écran reste vivant */
   function derouler(liste, tranche, surPart) {
     return new Promise(function (ok, non) {
@@ -1491,7 +1493,7 @@
           }
           if (surPart) surPart(fait / total);
         } catch (e) { non(e); return; }
-        if (t >= liste.length) ok(); else setTimeout(suite, 0);
+        if (t >= liste.length) ok(); else ceder(suite);
       })();
     });
   }
@@ -2339,7 +2341,7 @@
           (function suite() {
             if (mort) { ok(); return; }
             if (!aFaire.length) { planifier(); if (!aFaire.length || ++tours > 3) { ok(); return; } }
-            avancer(aFaire, 14); setTimeout(suite, 0);
+            avancer(aFaire, 14); ceder(suite);
           })();
         });
       };

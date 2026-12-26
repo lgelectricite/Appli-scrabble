@@ -84,12 +84,13 @@
   function aVille(n) { return /^Le /.test(n) ? 'au ' + n.slice(3) : /^Les /.test(n) ? 'aux ' + n.slice(4) : 'à ' + n; }
   /* le cap que montrent les instruments : celui du quadrillage, plus l’écart du nord d’ici (a.nord ; docs/EUROPE.md, § 1), nul sur la Côte d’Azur */
   function capVu(c, a) { return a.nord ? cap360(c + a.nord) : c; }
-  /* là où finit la croisière d’un plan : au début de la descente ; quand il n’en a pas (un petit avion arrive presque sans descendre, ou la descente part d’un point de la route), au dernier point encore en haut */
+  /* là où finit la croisière d’un plan : au début de la descente ; quand il n’en a pas (un petit avion, ou la descente part d’un point de la route), au point d’où l’on ne fait plus que descendre jusqu’à la piste. Passé les montagnes, un petit avion baisse de palier en palier : ce n’est pas encore l’arrivée */
   function finCroisiere(l) {
-    var haut = 0, q = null, k;
-    for (k = 0; k < l.length; k++) { if (l[k].genre === 'descente') return l[k]; haut = max(haut, l[k].alt); }
-    for (k = 0; k < l.length; k++) if (l[k].alt >= haut - 300) q = l[k];
-    return q;
+    var k, n = 0;
+    for (k = 0; k < l.length; k++) if (l[k].genre === 'descente') return l[k];
+    while (n < l.length - 1 && !/^(arrivee|base|axe)$/.test(l[n].genre)) n++;
+    while (n > 0 && l[n - 1].alt - l[n].alt > 0.015 * (l[n].dist - l[n - 1].dist)) n--;
+    return l[n];
   }
 
   /* ================================================================
@@ -1186,7 +1187,7 @@
     function laisse(quoi) { var q = pisteA; return !!mission.libre && c.gaz < 0.75 && (aMoi[quoi] || !!P.piste && q.d > 0 && q.aligne && P.ils.montre); }
     function conseil(idn, txt) { if (idC !== idn) { idC = idn; tC = 0; } P.conseil = { id: idn, txt: txt }; return true; }
     /* ce que fait le pilote automatique. En Europe, ce qu’il vient de décider se lit une demi-minute ; ce qui dure reste : il tourne en attendant, il est à sa limite, les gaz sont au joueur */
-    var motP = '', tMot = 0;
+    var motP = '', tMot = 0, motV = '', tVire = 0;
     function motPilote() {
       var e = PA.etat, t = e.message || 'Pilote automatique engagé';
       if (t !== motP) { motP = t; tMot = 0; }
@@ -1203,8 +1204,14 @@
       /* arrêté au mauvais endroit : les gaz remis, la consigne tient jusqu’à quarante mètres de haut, petits rebonds compris, au lieu de demander les freins dès que l’avion roule, puis de se
          reposer dans l’herbe dès qu’il vole */
       repart = a.auSol && gratteSol > 0.3 || repart && c.gaz > 0.3 && !a.flotte && (a.auSol || a.hauteur < 40);
-      /* le pilote automatique tient l’avion : on dit ce qu’il fait, le copilote ne touche à rien */
-      if (PA && PA.etat.engage) { P.aeroAuto = false; conseil('pilote', PA.alerte && !(EU && a.hauteur < 90 && !reliefDevant(1e9)) ? PA.alerte : motPilote()); return; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
+      /* le pilote automatique tient l’avion : on dit ce qu’il fait, le copilote ne touche à rien. Contre une pente qu’un petit avion monte tout juste, « Relief devant : virez » allait et
+         venait toutes les trois secondes : il reste huit secondes de plus */
+      if (PA && PA.etat.engage) {
+        if (PA.alerte) { motV = PA.alerte; tVire = EU && a.hauteur < 90 && !reliefDevant(1e9) ? 0 : 8; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
+        else if (/il monte en tournant$/.test(PA.etat.message)) tVire = 0;          /* il a trouvé seul : plus rien à demander au joueur */
+        P.aeroAuto = false; conseil('pilote', tVire > 0 ? motV : motPilote()); return;
+      }
+      tVire = 0;
       majTropLong(dt);
       if (!P.assiste) { rappels(ty, figes); return; }
       if (CIS && CIS.alerte && !a.auSol && a.hauteur < 350 && CIS.phase === 'dedans' && c.gaz < 0.95 && conseil('cisaille', 'Pleins gaz, le nez en haut' + ESP + '!')) return;
@@ -1431,7 +1438,7 @@
       var a = P.a, j, C = fiche.crans, id2, auto;
       c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0); c.pieds = true; c.direct = false;      /* le pilote automatique, une fois engagé, a ses propres pieds, et la gouverne en direct */
       /* ce que veut le joueur, avant que le copilote ou le pilote automatique ne s’en mêlent. gazTenus : la manette suit toute seule, il n’y touche pas */
-      if (PA && P.phase === 'vol') { PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, nb(k.reel, dt)); tMot += nb(k.reel, dt); }          /* k.reel : le temps du joueur, quand celui du vol est accéléré */
+      if (PA && P.phase === 'vol') { PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, nb(k.reel, dt)); tMot += nb(k.reel, dt); tVire -= nb(k.reel, dt); }          /* k.reel : le temps du joueur, quand celui du vol est accéléré */
       auto = !!(PA && PA.etat.engage);
       var A = k.actions || [];
       for (j = 0; j < A.length; j++) {
@@ -2036,6 +2043,8 @@
     var H = { mode: 'plein' }, racine = document.createElement('div'), mots = motsTel(R.inverse), dire = H.dire = function (t) { return R.inclinaison ? mots(t) : t; }, mission = P.mission, avia = R.unites === 'aviation', cache = {};
     racine.className = 'av-hud';
     racine.innerHTML =
+      '<div class="av-visee"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/><circle cx="40" cy="40" r="4"/><path d="M40 2v12M40 66v12M2 40h12M66 40h12"/></svg></div>' +          /* le point de chute et le cadre du but sont posés sur le paysage : dessinés avant les panneaux, ils passent dessous */
+      '<div class="av-cible"><i></i><i></i><i></i><i></i><span></span></div>' +
       '<div class="av-gauche"><div class="av-etape"><div class="av-et-1"><span class="av-pas"></span><b class="av-chrono"></b></div><div class="av-et-txt"></div><div class="av-et-j"><i></i></div><div class="av-et-3"></div></div><div class="av-puces"></div><div class="av-lunette"><u></u><i></i><s></s><b></b></div></div>' +
       '<div class="av-haut"><div class="av-cap"><div class="av-cap-r"></div><i class="av-cap-c"></i><b class="av-cap-v"></b></div></div><div class="av-radio" aria-live="polite">' + PICS.radio + '<p><small></small><span></span></p></div>' +
       '<div class="av-alarme" role="alert"><b></b><span></span></div>' +
@@ -2044,9 +2053,7 @@
       '<div class="av-barre"><div class="av-capb"><small>Cap</small><b></b></div><div class="av-vit"><small>Vitesse</small><b></b><em></em></div><div class="av-alt"><small></small><b></b><em></em></div><div class="av-vz"><small>Montée</small><b></b><em></em></div></div></div>' +
       '<div class="av-horizon"><i></i><i></i></div>' +
       '<svg class="av-vecteur" viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12h13M33 12h13M24 3V-2" /><circle cx="24" cy="12" r="7"/></svg>' +
-      '<div class="av-cible"><i></i><i></i><i></i><i></i><span></span></div>' +
       '<div class="av-fleche"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 27-15-7-15 7z"/></svg></div><div class="av-fleche-d"></div>' +
-      '<div class="av-visee"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33"/><circle cx="40" cy="40" r="4"/><path d="M40 2v12M40 66v12M2 40h12M66 40h12"/></svg></div>' +
       '<div class="av-ils"><div class="av-loc"><u></u><u></u><s></s><u></u><u></u><i></i></div><div class="av-gs"><u></u><u></u><s></s><u></u><u></u><i></i></div></div>' +
       '<div class="av-fd"><i></i><s></s></div>' +
       '<div class="av-geste"><span class="av-geste-piste"></span><span class="av-geste-main">' + PICS.main + '</span></div>' +
@@ -2068,7 +2075,7 @@
     function classe(id, el, c, oui) { oui = !!oui; if (cache[id] !== oui) { cache[id] = oui; el.classList.toggle(c, oui); } }
     function vitesse(v) { return Math.round(avia ? v * 1.94384 : v * 3.6); }
     function altitude(h) { return Math.round(avia ? h * 3.28084 : h); }
-    function distance(d) { if (avia) { d /= 1852; return (d < 1000 ? virgule(d, d < 10 ? 1 : 0) : milliers(d)) + ESP + 'nq'; } return d < 1000 ? Math.round(d / 10) * 10 + ESP + 'm' : (d < 1e5 ? virgule(d / 1000, 1) : milliers(d / 1000)) + ESP + 'km'; }
+    function distance(d) { if (avia) { d /= 1852; return (d < 1000 ? virgule(d, d < 10 ? 1 : 0) : milliers(d)) + ESP + 'NM'; } return d < 1000 ? Math.round(d / 10) * 10 + ESP + 'm' : (d < 1e5 ? virgule(d / 1000, 1) : milliers(d / 1000)) + ESP + 'km'; }
     H.unites = function (n) { avia = n === 'aviation'; cache.uv = null; H.textes(); };
     H.distance = distance;
     /* le bouton du bandeau de conseil : « Montrer », « Faire », « Reprendre » ; H.surConseil et H.boutonConseil viennent du bord */
@@ -2090,7 +2097,7 @@
     }
 
     /* ---------- les repères, à chaque image ---------- */
-    var taille = 60, sous = 65, FX = 0, FY = 0, IL = 0, IP = 0, COINS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], bande = null;
+    var taille = 60, sous = 65, FX = 0, FY = 0, IL = 0, IP = 0, COINS = [[-1, -1], [1, -1], [1, 1], [-1, 1]], bande = null, descente = 0, sePose = false;
     /* le texte du cadre : 0 dessous, 1 dessus, 2 à droite, 4 à gauche. Là, passerait-il sur le bandeau de conseil (bande : sa place, mesurée par placeConseil), sur « Volets », derrière le
        bandeau de panne, ou derrière le tableau ouvert et les chiffres posés dessus ? */
     function masque(k) {
@@ -2148,7 +2155,7 @@
       voir('fd', E.fd, q);
       var vx = V.px, vy = V.py, croix = q;
       /* la cible : un cadre sur l’image, ou une flèche au bord si elle est hors champ */
-      var cad = false, fle = false;
+      var cad = false, fle = false, courte = !!P.piste && P.piste.finale && a.hauteur < 60;
       if (vol && g.on && K.nom !== 'tour') {
         versCam(g.x, g.y, g.z, 1);
         var bx = L2 * 0.90, by = H2 * 0.80;
@@ -2164,26 +2171,29 @@
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {
-          fle = g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien */
+          fle = g.type === 'piste' ? !courte || g.dist > 160 && abs(V.x) > abs(V.z) * 0.7 : g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien ; en courte finale non plus. Piste dépassée ou quittée, elle revient */
           x = V.x; y = -V.y; if (V.z < 0 && abs(x) < abs(V.z) * 0.15) x = x < 0 ? -abs(V.z) : abs(V.z);
           s = Math.atan2(y, x); if (V.z < 0) s = Math.atan2(y * 0.35, x);
           q = 1 / sqrt(pow2(cos(s) / (L2 * 0.5)) + pow2(sin(s) / (H2 * 0.54)));
           x = L2 + cos(s) * q; y = H2 + sin(s) * q;
           if (H.couvre > 0) y = (ecran.h - H.couvre) / 2 + sin(s) * (ecran.h - H.couvre) * 0.3;
+          else if (!dedans) y = min(y, ecran.h - ecran.marges.b - (P.assiste || R.inclinaison ? 87 : 133));      /* en bas de l’image, elle reste au-dessus des chiffres… */
           if (H.annonce) x = contourne(x, y, dedans);
           k = !H.couvre && colonne(); if (k && y > k.h - 24 && y < k.b + 24) { x = R.gaucher ? max(x, k.x + 24) : min(x, k.x - 24); if (H.annonce && contourne(x, y, dedans) !== x) y = ecran.marges.h + (dedans ? H.annonce.py : H.annonce.y) - 30; }      /* 667 px, au poste : pas de place entre le bandeau de panne et les touches, elle passe au-dessus */
+          k = bande; if (k && !H.couvre && !dedans && !haut && cache.con && !cache.cot) { y = min(y, k.y - 24 + 3 * max(0, abs(x - k.x) - k.l - 64)); if (H.annonce) x = contourne(x, y, dedans); }      /* … et du conseil, quand il y en a un */
           place(E.fleche, x, y, ' rotate(' + (s * DEG + 90).toFixed(1) + 'deg)'); place(E.flecheD, x - cos(s) * 34, y - sin(s) * 28);
         }
       }
       voir('cib', E.cible, cad); voir('fle', E.fleche, fle); voir('fleD', E.flecheD, fle);
-      /* le point de chute prévu */
-      var vi = vol && P.visee.on && K.nom !== 'tour';
+      /* le point de chute prévu. En vol libre, en courte finale, l’avion qui descend se pose : pas de rond ; celui qui la survole à plat peut larguer */
+      descente += (a.vz - descente) * min(1, dt); sePose = mission.libre && courte && descente < (sePose ? -0.3 : -0.8);
+      var vi = vol && P.visee.on && !sePose && K.nom !== 'tour';
       if (vi) {
-        versCam(P.visee.x, P.visee.y, P.visee.z, 1); vi = V.z > 5 && abs(V.px - L2) < L2 && abs(V.py - H2) < H2;
+        versCam(P.visee.x, P.visee.y, P.visee.z, 1); vi = V.z > 5 && abs(V.px - L2) < L2 && abs(V.py - H2) < H2 + (cache.vis ? 24 : 0);      /* au bord de l’image, il finit de sortir : il ne clignote pas */
         if (vi) { s = borne(24 / V.z / tv * H2, 13, 60) / 33; place(E.visee, V.px, V.py, ' scale(' + s.toFixed(3) + ',' + (s * borne((K.cam.position.y - P.visee.y) / V.z * 1.15, 0.3, 1)).toFixed(3) + ')'); }
       }
-      cache.gene = vi && V.py > H2 * 1.24 && abs(V.px - L2) < 200;      /* le rond passe sur le bandeau de conseil */
-      voir('vis', E.visee, vi); classe('visB', E.visee, 'bon', P.visee.bon);
+      cache.gene = vi && V.py > H2 * 1.24 && abs(V.px - L2) < 200;      /* le rond passe sous le bandeau de conseil ou sous les chiffres */
+      voir('vis', E.visee, vi); classe('visB', E.visee, 'bon', P.visee.bon); classe('visS', E.barre, 'dense', cache.gene);
       /* la lunette de largage : vue du dessus, au centre le point de chute prévu, l’anneau est la cible */
       var lu = vol && P.visee.on && g.on && (g.type === 'cible' || g.type === 'feu' || g.type === 'radeau') && g.dist < 2600;
       if (lu) {
@@ -2200,7 +2210,7 @@
     function pow2(v) { return v * v; }
 
     /* ---------- les textes ---------- */
-    var tT = 0, tR = 0, tA = 0, fileR = [], PU = {}, tConseil = 0, dConseil = '', tVise = 0, nPuces = 0, cleR = '';
+    var tT = 0, tR = 0, tA = 0, fileR = [], PU = {}, tConseil = 0, dConseil = '', tVise = 0, tAlarme = 0, sousAlarme = false, nPuces = 0, cleR = '';
     function puce(id, texte, genre) {
       var p = PU[id];
       if (!texte) { if (p && p.on) { p.on = false; p.el.style.display = 'none'; nPuces++; } return; }
@@ -2236,7 +2246,7 @@
     }
     H.textes = function () {
       var a = P.a, e = P.etape, S = P.fiche.vitesses, C = P.fiche.crans, vol = P.phase === 'vol', t, g = P.cible;
-      if (cache.uv !== avia) { cache.uv = avia; E.vitE.textContent = avia ? 'kt' : 'km/h'; E.altE.textContent = avia ? 'ft' : 'm'; E.vzE.textContent = avia ? 'ft/min' : 'm/s'; }
+      if (cache.uv !== avia) { cache.uv = avia; E.barre.classList.toggle('avia', avia); E.vitE.textContent = avia ? 'kt' : 'km/h'; E.altE.textContent = avia ? 'ft' : 'm'; E.vzE.textContent = avia ? 'ft/min' : 'm/s'; }
       /* sondes bouchées par le givre : l’écran montre ce que montrent les instruments, faux et vrai mêlés */
       var an = a.systemes && a.systemes.etat.anemo, faux = !!(an && an.fiable === false);
       classe('faux', E.barre, 'faux', faux);
@@ -2275,7 +2285,7 @@
       /* alarme */
       var al = vol && P.alarme && ALARMES[P.europe && P.alarme === 'zone' ? 'europe' : P.alarme];
       if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, P.vient && P.alarme === 'zone' ? 'L’Europe se charge' : dire(P.alarme === 'decrochage' && P.moteurCoupe() ? 'Poussez le manche' : al[1])); }          /* réseau lent : la suite arrive, il suffit de l’attendre près du bord */
-      classe('ala', E.alarme, 'on', !!al); classe('ala2', racine, 'alarmee', !!al);      /* ni aiguille ni pastille par-dessus la consigne */
+      classe('ala', E.alarme, 'on', !!al); classe('ala2', racine, 'alarmee', !!al); tAlarme = al ? 15 : max(0, tAlarme - 1);      /* ni aiguille ni pastille par-dessus la consigne */
       /* voyants */
       var dedans = K.nom === 'pilote';
       if (C.length > 1) puce('volets', P.cran ? 'Volets ' + P.cran + '/' + P.nCrans : '', '');
@@ -2287,16 +2297,18 @@
       n = a.systemes && a.systemes.etat.givre; puce('givre', n && n.ailes > 0.12 ? 'Givre sur les ailes' : '', 'mal');
       classe('ded', racine, 'dedans', dedans); range(dedans);
     };
-    /* juste sous l’étape commence le bandeau de panne, ou « Centrer » au-dessus du tableau ouvert, ou, chez le gaucher, la manette des gaz. Si l’étape y descend, on garde
-       la consigne et les pastilles (train, volets) et l’on tait la jauge et le compte, puis on serre la lettre ; si c’est encore trop, les pastilles */
+    /* juste sous l’étape commence le bandeau de panne, ou celui d’une alarme, ou « Centrer » au-dessus du tableau ouvert, ou, chez le gaucher, la manette des gaz. Si l’étape y descend, on garde
+       la consigne et les pastilles (train, volets) et l’on tait la jauge et le compte, puis on serre la lettre ; si c’est encore trop, les pastilles. L’alarme éteinte, rien ne bouge avant une
+       seconde et demie : celle qui hésite ne fait pas danser le carton */
     function range(dedans) {
-      var k = cache.txt + !!cache.l3 + nPuces + dedans + H.couvre + !!H.annonce + R.gaucher + R.inclinaison + (dedans && P.a.auSol) + ecran.l + '/' + ecran.h, M = ecran.marges, u = borne(ecran.h / 400, 0.88, 1.25), g = E.etape.parentNode, c = racine.classList, lE = 9999, lP = 9999;
-      if (k === cleR) return;
-      cleR = k; c.remove('court', 'fin', 'sanspuces');
+      var k = cache.txt + !!cache.l3 + nPuces + (tAlarme ? cache.ab + cache.as2 : '') + dedans + H.couvre + !!H.annonce + R.gaucher + R.inclinaison + (dedans && P.a.auSol) + ecran.l + '/' + ecran.h, M = ecran.marges, u = borne(ecran.h / 400, 0.88, 1.25), g = E.etape.parentNode, c = racine.classList, lE = 9999, lP = 9999;
+      if (k === cleR && (sousAlarme || !cache.ala)) return;
+      cleR = k; sousAlarme = cache.ala; c.remove('court', 'fin', 'sanspuces'); c.toggle('sous-alarme', sousAlarme);
       if (H.couvre) { lP = ecran.h - H.couvre - 47; if (R.inclinaison && !R.gaucher) lE = lP = ecran.h - H.couvre - 9 - 66 * u; }
       else if (dedans && !R.gaucher) { if (R.inclinaison && P.a.auSol) lE = ecran.h - M.b - 243 * u; }      /* « Freins », au-dessus de « Centrer » */
       else if (R.gaucher) { k = ecran.el.querySelector('.sim-gaz'); if (k) lE = k.offsetTop - 1; if (!dedans) lP = ecran.h - M.b - 226 * u; }
       else if (H.annonce && !dedans) lE = lP = M.h + H.annonce.y - 1;
+      if (cache.ala && E.alarme.offsetLeft < g.offsetLeft + E.etape.offsetWidth + 4) lE = min(lE, E.alarme.offsetTop - 3);
       function trop() { return g.offsetTop + E.etape.offsetHeight > lE || E.puces.offsetHeight && g.offsetTop + E.puces.offsetTop + E.puces.offsetHeight > lP; }
       if (trop()) c.add('court'); else return;
       if (trop()) c.add('fin'); else return;
@@ -2339,7 +2351,7 @@
       couvrait = H.couvre; classe('coh', E.conseil, 'haut', haut); classe('coc', racine, 'conseille', !!(dConseil && H.couvre));
       if (!dConseil) { cleC = ''; classe('cot', E.conseil, 'tait', false); return; }
       var L = ecran.l, serre = L < 740, dedans = K.nom === 'pilote', lampe = ecran.el.classList.contains('voyant'), voix = cache.parle && (haut || dedans);
-      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '');
+      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '') + (H.couvre && (cache.ils || P.ils.montre));
       if (k === cleC) return;
       cleC = k; classe('ded', racine, 'dedans', dedans);      /* on va mesurer : la page doit déjà être celle de cette vue */
       /*
@@ -2370,8 +2382,8 @@
       }
       if (haut) S.setProperty('--ch', Math.round(Y + 8 - E.bas.offsetTop - E.conseil.offsetTop) + 'px');
       bande = { x: L / 2 + (parseFloat(S.left) || 0), l: E.conseil.offsetWidth / 2, y: haut ? Y + 8 : E.bas.offsetTop + E.conseil.offsetTop, h: E.conseil.offsetHeight };
-      /* une longue radio passe d’abord, quand il n’y a de place que pour l’un des deux : au poste, ou dehors au-dessus du bandeau de panne */
-      classe('cot', E.conseil, 'tait', voix && !H.couvre && (dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
+      /* une longue radio passe d’abord, quand il n’y a de place que pour l’un des deux : au poste, ou dehors au-dessus du bandeau de panne, ou tableau ouvert au-dessus de l’axe de l’ILS (posé 53 px au-dessus du tableau) */
+      classe('cot', E.conseil, 'tait', voix && (H.couvre ? (cache.ils || P.ils.montre) && Y + 8 + E.conseil.offsetHeight > ecran.h - H.couvre - 65 : dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
     }
     H.texteImage = function (dt) {
       tT += dt; if (tT > 0.1) { tT = 0; H.textes(); }
@@ -2960,8 +2972,8 @@
     '.av-ca-fiche { position: absolute; top: calc(var(--sa-h) + 10px); left: calc(var(--sa-g) + 12px); bottom: calc(var(--sa-b) + 10px); width: 306px; box-sizing: border-box; display: none; flex-direction: column; padding: 12px; border-radius: 22px; background: rgba(9, 24, 56, .94); border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 16px 40px rgba(0, 8, 30, .45); }',
     '.av-carte.fiche .av-ca-fiche { display: flex; } .av-carte.fiche .av-ca-bas { display: none; }',
     '.av-ca-t { position: relative; padding: 0 52px 9px 4px; } .av-ca-t h2 { margin: 0; font: 600 20px/1.12 var(--f-titre); text-wrap: balance; } .av-ca-t p { margin: 3px 0 0; font-size: 14.5px; font-weight: 700; line-height: 1.25; color: #c3d8f1; } .av-ca-t .av-ca-r { position: absolute; right: -4px; top: -4px; width: 48px; height: 48px; border: 0; background: rgba(255, 255, 255, .1); }',
-    '.av-ca-l { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; } .av-ca-l::-webkit-scrollbar { display: none; } .av-ca-l li { margin-bottom: 6px; }',
-    '#sim-plein .av-ca-l button { display: grid; grid-template-columns: 62px 1fr; align-items: center; width: 100%; min-height: 54px; padding: 5px 10px 5px 0; text-align: left; border-radius: 14px; border: 2px solid transparent; background: rgba(255, 255, 255, .1); touch-action: pan-y; } #sim-plein .av-ca-l button[aria-pressed="true"] { background: rgba(76, 195, 255, .26); border-color: #7fd6ff; }',
+    '.av-ca-l { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; } .av-ca-l::-webkit-scrollbar { display: none; } .av-ca-l li { margin-bottom: 6px; }',
+    '#sim-plein .av-ca-l button { display: grid; grid-template-columns: 62px 1fr; align-items: center; width: 100%; min-height: 54px; padding: 5px 10px 5px 0; text-align: left; border-radius: 14px; border: 2px solid transparent; background: rgba(255, 255, 255, .1); touch-action: pan-x pan-y; } #sim-plein .av-ca-l button[aria-pressed="true"] { background: rgba(76, 195, 255, .26); border-color: #7fd6ff; }',
     '.av-ca-l b { font: 600 22px/1 var(--f-titre); text-align: center; } .av-ca-l span { font-size: 15.5px; font-weight: 800; line-height: 1.2; } .av-ca-l small { display: block; font-size: 14px; font-weight: 700; color: #c3d8f1; } .av-ca-l .non, .av-ca-l .non small { color: #ffb4a4; } .av-ca-l .juste small { color: #ffd59a; }',
     '.av-ca-non { margin: 0; padding: 2px 4px 8px; font-size: 14.5px; font-weight: 700; line-height: 1.25; color: #ffd59a; } .av-ca-non:empty { display: none; } #sim-plein .av-ca-fiche > .sim-btn { min-height: 52px; padding: 6px 12px; margin-top: 4px; } #sim-plein .av-ca-fiche > .sim-btn.non { animation: avNon .4s; } @keyframes avNon { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }',
     '.mince .av-ca-bas { flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 8px 6px 14px; } .mince .av-ca-cote { top: calc(var(--sa-h) + 7px); gap: 4px; } .mince .av-ca-bas { bottom: calc(var(--sa-b) + 6px); } .mince .av-ca-bas p { display: flex; align-items: baseline; gap: 10px; flex: none; } .mince .av-ca-b { justify-content: space-between; }',
@@ -3193,6 +3205,7 @@
 
     try {
       e = GG.sim.ecran.ouvrir({ titre: mission.nom, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(); }, surPause: surPause,
+        surPanne: function () { if (son) son.pause(true); try { GG.sim.sons.taire(); } catch (x) { /* rien */ } },
         allegee: o.allegee, surReprendre: relancer, peutReprendre: function () { etat.garde = P && jeu && !mission.demo ? P.emporter() : null; if (EU && etat.garde) etat.garde.trace = VO.trace; return etat.garde ? 'vol' : etat.bilan ? '' : 'debut'; } });
     } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true;
@@ -3301,6 +3314,10 @@
     function veilleCapteur(dt) {                      /* le temps ne compte qu’en vol : au retour de pause, le capteur a le droit de se réveiller */
       etat.muet = R.inclinaison && cmd.inclinaison.muet() ? etat.muet + dt : 0;
       if (etat.muet > 1.4) { etat.muet = 0; etat.perdu = true; vibre('medium'); auDoigt('Capteur muet' + ESP + ': vous pilotez au doigt'); }
+      /* téléphone debout, ou joueur couché sur le côté : pas de neutre à prendre, pencher ne fait rien. On dit pourquoi, et on le redit de loin en loin */
+      var sans = R.inclinaison && P.phase === 'vol' && !etat.panneau && !(P.pilote && P.pilote.etat.engage) && cmd.inclinaison.attend() > 2;
+      if (sans && !(etat.tDroit > 0)) { etat.tDroit = 9; H.toast('Redressez l’image pour piloter', 'long'); }
+      etat.tDroit = sans ? etat.tDroit - dt : 0;
       /* posé sur la table en plein vol : il n’y a plus de pilote. Le pilote automatique, lui, peut continuer sans personne */
       if (R.inclinaison && cmd.inclinaison.pose && cmd.inclinaison.pose() && P.phase === 'vol' && !etat.panneau && !etat.forcer && (!P.a.auSol || P.a.vsol > 5) && !(P.pilote && P.pilote.etat.engage)) e.pause(true, 'pose');
     }
@@ -3459,7 +3476,7 @@
       if (d < 40000) return 'La descente est trop proche';
       r = P.laisser(); if (r !== true) return r;
       rangerCarte(); allure(1);
-      VO.passe = { d: d, h: P.h, mieux: d, t: 9 }; m.croisiere(true); H.geste(null); rideau(d);
+      VO.passe = { d: d, h: P.h, mieux: d, haut: P.a.y, t: 9 }; m.croisiere(true); H.geste(null); rideau(d);
       if (e.enPause) e.pause(false);
       return '';
     }
@@ -3472,13 +3489,13 @@
         for (i = 0; i < l.length; i++) if (DEMANDE.test(l[i].t) || l[i].t === 'pilote' && /^(debraye|refus)$/.test(l[i].quoi)) evenement(l[i]);
         l.length = 0; P.a.ils = P.ils; glisse(); noterTrace();
         d = avantDescente(); if (P.vol !== q.vol) { q.vol = P.vol; q.mieux = d + 1000; }          /* une autre piste : le chemin a pu s’allonger, on recommence à compter */
-        if (d < q.mieux - 500) { q.mieux = d; q.h = P.h; }
+        if (d < q.mieux - 500 || P.a.y > q.haut + 50) { q.mieux = d; q.haut = max(P.a.y, q.haut); q.h = P.h; }          /* monter compte aussi : avant un col, un petit avion prend sa hauteur en tournant, et recule parfois */
         encore = P.phase === 'vol' && d > 20000 && P.h - q.h < 120;
       } while (encore && performance.now() - t0 < 14);
       if ((q.t += dt) > 0.25) { q.t = 0; K.neuf = true; K.maj(0); P.a.nord = m.nord(); m.maj(0.25, K.cam, P.a); rideau(d); }
       if (encore) return;
       VO.passe = null; m.croisiere(false); FI.r.vider(); majHeure(); noterVol();
-      if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(arrivee|base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
+      if (P.phase === 'vol') ellipse(presse() === PRES || d && d <= 20000 && /^(base|axe)$/.test(finCroisiere(P.vol.points).genre) ? 'Bientôt l’arrivée' : d && d <= 20000 ? 'Début de la descente' : 'À vous de jouer'); else voile('');
     }
 
     /* ---------- regarder autour de soi : glisser sur l’image, hors des commandes ---------- */
@@ -3697,7 +3714,7 @@
     }
 
     /* ---------- fins ---------- */
-    function affiche(classe, html) { ferme(); etat.panneau = panneau(e, classe, html, agir, 350); }      /* jamais deux cartes l’une sur l’autre */
+    function affiche(classe, html) { ferme(); etat.panneau = panneau(e, classe, html, agir, 350); if (e.repos) e.repos(); }      /* jamais deux cartes l’une sur l’autre */
     function finAccident() {
       H.visible(false); K.relever = true;
       affiche('av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire));

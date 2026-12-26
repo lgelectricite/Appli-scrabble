@@ -17,6 +17,7 @@
  *   e.surTaille(fn(l, h))   e.marges {h, d, b, g}  encoches en pixels, dans le repère paysage
  *        (et en CSS : var(--sa-h), var(--sa-d), var(--sa-b), var(--sa-g))
  *   e.ips  images par seconde mesurées
+ *   ouvrir({ surPanne(cause) })   l'image est perdue, ou le jeu a planté : la carte est là, au jeu de se taire (sons, voix)
  *   e.sansMesure(oui)   ces images-là ne disent rien du téléphone (une carte par-dessus la 3D, le temps accéléré) : la netteté ne bouge pas
  *
  * Toute la 3D vit dans #sim-plein, par-dessus l'appli. Toujours en paysage : plein
@@ -126,7 +127,7 @@
      l'appli n'étant pas passée à l'arrière-plan : la page est tombée en plein vol, ou bien le joueur a balayé l'appli (l'iPhone n'a pas toujours
      le temps de nous le dire). Une page tombée est rechargée aussitôt : née moins de 25 s après le dernier signe de vie, c'est elle.
      Plus tard, c'est un doute : il en faut deux de suite, sans vol bien fini entre les deux, pour alléger l'image. */
-  var doute = false;
+  var doute = false, plusLeger = false;                             /* plusLeger : la dernière image perdue, ou la page tombée, a fait baisser la qualité */
   function temoinTrouve(gpu, naissance) {
     var t = lis(TEMOIN), p = root.performance, d;
     poseTemoin(null); doute = false;
@@ -134,6 +135,7 @@
     d = (naissance || p && (p.timeOrigin || p.timing && p.timing.navigationStart) || t.quand) - t.quand;
     if (d < -1000) return false;                                      /* cette page était déjà là : le témoin vient d'un autre onglet */
     if (d > 25000 && !t.doute) { doute = true; return false; }
+    plusLeger = rang(t.qualite) > 0;
     apprend(gpu, 'memoire', dessous(t.qualite));
     return true;
   }
@@ -368,36 +370,40 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null;
+    var film = null, demande = false, repos = false;
     function veille() {
-      if (!ouvert || document.hidden) return;
+      if (!ouvert || document.hidden || e.enPause || repos) return;       /* une pause oubliée laisse le téléphone s'éteindre */
       if (iOS() && sansVerrou()) { veilleFilm(); return; }
-      if (sommeil || !navigator.wakeLock) return;
+      if (sommeil || demande || !navigator.wakeLock) return;
+      demande = true;                                                     /* une seule demande en route : le clic de « Reprendre » arrive ici deux fois */
       try {
         navigator.wakeLock.request('screen').then(function (w) {
-          if (!ouvert) { w.release(); return; }
+          demande = false;
+          if (!ouvert || e.enPause || repos) { w.release(); return; }
           sommeil = w;
-          w.addEventListener('release', function () { sommeil = null; });
-        }).catch(function () {});
-      } catch (x) {}
+          w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
+        }).catch(function () { demande = false; });
+      } catch (x) { demande = false; }
     }
     function veilleFilm() {
-      if (e.enPause) return;
       if (!film) {
         film = document.createElement('video');
         film.setAttribute('playsinline', ''); film.setAttribute('title', 'Écran allumé'); film.setAttribute('aria-hidden', 'true');
-        film.disableRemotePlayback = true; film.src = VEILLE;
+        film.disableRemotePlayback = true; film.loop = true; film.src = VEILLE;
         film.style.cssText = 'position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
         film.addEventListener('timeupdate', function () { if (film && film.currentTime > 6) film.currentTime = 0.1; });
         cadre.insertBefore(film, canvas);
       }
       if (film.paused) { try { var p = film.play(); if (p && p.catch) p.catch(function () {}); } catch (x) {} }
     }
+    function finVerrou() { if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; } }
     function finVeille() {
-      if (sommeil) { try { sommeil.release(); } catch (x) {} sommeil = null; }
+      finVerrou();
       if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
     }
-    ecoute(el, 'click', veille);
+    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton */
+    e.repos = function () { repos = true; if (film) film.pause(); finVerrou(); };
+    ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;
     function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }
@@ -479,6 +485,8 @@
       mort = true;
       arrete();
       e.enPause = true;
+      if (film) film.pause(); finVerrou();
+      if (opts.surPanne) { try { opts.surPanne(cause); } catch (x) { console.error(x); } }      /* le moteur ne doit pas continuer de sonner derrière la carte */
       e.chargement(false);
       if (panneauPause) { panneauPause.fermer(); panneauPause = null; }
       [].forEach.call(el.querySelectorAll('.sim-panneau'), function (q) { q.parentNode.removeChild(q); }); // la pause ou la carte du jeu : ses boutons ne mènent plus nulle part
@@ -489,10 +497,11 @@
     function perdue() {
       var quoi = '', dort = document.hidden || Date.now() - revenu < 4000;
       if (mort || !ouvert) return;
+      plusLeger = !dort && rang(e.qualite) > 0;
       if (!dort) apprend(e.gpu, 'memoire', dessous(e.qualite));
       if (opts.surReprendre) { try { quoi = opts.peutReprendre ? opts.peutReprendre() : 'debut'; } catch (x) { quoi = ''; } }
       panne('contexte', 'L’image s’est coupée', 'Le téléphone a repris la mémoire graphique (cela arrive quand beaucoup d’applis sont ouvertes). ' +
-        (quoi === 'vol' ? (opts.motGarde || 'Votre vol est gardé') + (dort || !rang(e.qualite) ? '.' : '\u00a0: l’image sera un peu plus légère.') : 'Votre progression est gardée.'),
+        (quoi === 'vol' ? (opts.motGarde || 'Votre vol est gardé') + (plusLeger ? '\u00a0: l’image sera un peu plus légère.' : '.') : 'Votre progression est gardée.'),
         quoi ? { texte: quoi === 'vol' ? opts.motReprise || 'Reprendre le vol' : 'Réessayer', genre: 'jeu', action: function (p) { p.fermer(); try { opts.surReprendre(); } catch (x) { console.error(x); quitter('contexte'); } } } : null);
     }
 
@@ -514,7 +523,8 @@
       if (!d.ok) throw new Error(d.texte);
       var reg = opts.reglages || GG.sim.reglages || {}, tombe = temoinTrouve(d.gpu), q = choisirImage(opts.qualite || reg.qualite, d.gpu, null, iOS());
       e.auto = q.auto; e.qualite = q.qualite; e.finesse = q.finesse; e.gpu = d.gpu; e.allegee = tombe;
-      if (tombe || opts.allegee) { astuces.unshift('Image allégée pour ce téléphone'); iAstuce = 0; clearTimeout(minuteurAstuce); astuce(); }
+      if ((tombe || opts.allegee) && plusLeger) { astuces.unshift('Image allégée pour ce téléphone'); iAstuce = 0; clearTimeout(minuteurAstuce); astuce(); }
+      plusLeger = false;
       var p = { canvas: canvas, antialias: e.qualite !== 'eco', alpha: false, stencil: false, powerPreference: 'high-performance' };
       for (var k in (opts.rendu || {})) p[k] = opts.rendu[k];
       try { e.renderer = new THREE.WebGLRenderer(p); } catch (x) {
@@ -603,7 +613,7 @@
       e.enPause = oui;
       if (oui) e.tenir(false); // en pause, l'image suit de nouveau la page
       el.classList.toggle('en-pause', oui);
-      if (oui) { arrete(); if (film) film.pause(); if (cause !== 'cache') redessine(); }
+      if (oui) { arrete(); if (film) film.pause(); finVerrou(); if (cause !== 'cache') redessine(); }
       else { if (voulu && !enPlein()) e.plein(); veille(); }
       if (opts.surPause) { try { opts.surPause(oui, cause || ''); } catch (x) { console.error(x); } }
       else if (oui) {
@@ -647,11 +657,11 @@
       retire = []; tailles = []; panneaux = []; fn = null;
       if (visibleRetour) visibleRetour();
       finVeille();
+      canvas.width = canvas.height = 1;                                    /* d'abord : une image perdue avant d'être réduite reste dans la mémoire de l'iPhone */
       if (e.renderer) {
         try { e.renderer.setAnimationLoop(null); e.renderer.dispose(); e.renderer.forceContextLoss(); } catch (x2) {}
         e.renderer = null;
       }
-      canvas.width = canvas.height = 1;
       if (el.parentNode) el.parentNode.removeChild(el);
       document.body.classList.remove('sim-ouvert');
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (x3) {}

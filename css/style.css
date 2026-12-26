@@ -102,6 +102,9 @@
   /* ---- mouvements ---- */
   --ressort: cubic-bezier(.34, 1.56, .64, 1);
   --doux: cubic-bezier(.22, 1, .36, 1);
+  /* ---- la hauteur utile : l'écran sans l'encoche ni la barre du bas, que le corps de la page met déjà de côté.
+     Un jeu qui se règle sur la hauteur de l'écran part d'elle, jamais de 100vh : sinon son bas sort de l'iPhone ---- */
+  --haut: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 
   /* ---- héritage (jeux encore dessinés sur l'ancien thème papier) ---- */
   --paper-bg: var(--bg-1);
@@ -131,6 +134,8 @@
   --lt: #35c2e0;
   --paper: #f4f5ff;
 }
+/* avec ses barres dépliées, Safari compte 100vh sans elles : 100dvh dit la vraie hauteur */
+@supports (height: 100dvh) { :root { --haut: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); } }
 
 /* ---- couleurs de chaque jeu (tuiles de l'accueil, en-têtes) ---- */
 [data-jeu="mots"]      { --jeu-a: #ffa53d; --jeu-b: #ff5e62; }
@@ -227,7 +232,7 @@ strong { font-weight: 800; }
 /* ===== écrans et transitions ===== */
 .screen {
   display: none; padding: 14px 14px 28px; max-width: 560px; margin: 0 auto;
-  min-height: 100vh; min-height: 100dvh;
+  min-height: var(--haut); /* et non 100vh : la page défilerait pour rien */
 }
 /* « backwards » et non « both » : une fois entré, l'écran ne garde aucune
    transformation (sinon les éléments position: fixed des jeux se caleraient
@@ -305,6 +310,8 @@ strong { font-weight: 800; }
   transition: transform .14s var(--doux), background .2s;
 }
 .icon-btn:active { transform: scale(.92); background: var(--glass-3); }
+/* le pouce a droit à 45 points au moins, même là où le bouton est dessiné plus petit ; deux voisins, à 7 points l'un de l'autre, ne se recouvrent pas */
+.icon-btn::after { content: ''; position: absolute; inset: -4.5px; }     /* depuis l'intérieur du trait d'un point */
 
 /* ===== champs ===== */
 label {
@@ -572,8 +579,8 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 }
 .gt-bd {
   position: absolute; z-index: 2; top: 6px; right: 6px;
-  font-family: var(--f-texte); font-size: 10.5px; font-weight: 900; color: #fff;
-  background: rgba(10, 8, 30, .45); border: 1px solid rgba(255, 255, 255, .25);
+  font-family: var(--f-texte); font-size: 11.5px; font-weight: 900; color: #fff;
+  background: rgba(10, 8, 30, .5); border: 1px solid rgba(255, 255, 255, .25);
   padding: 2px 6px; border-radius: 999px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .gt-fav {
@@ -723,11 +730,19 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 #screen-game, #screen-mini { padding: 0 8px 20px; max-width: 680px; }
 #game-header, #screen-mini > header {
   position: sticky; top: 0; z-index: 20;
-  margin: 0 -8px 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
+  /* il monte derrière l'heure et la batterie, dans la marge du corps : son texte commence juste dessous, page défilée ou non */
+  margin: calc(-1 * env(safe-area-inset-top)) -8px 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
   /* presque opaque, sans flou d'arrière-plan : le flou recalculé à chaque
      image sous un plateau animé coûte trop cher aux petits téléphones */
   background: linear-gradient(180deg, rgba(10, 11, 28, .97) 0%, rgba(12, 13, 34, .93) 100%);
   border-bottom: 1px solid var(--stroke);
+}
+/* téléphone couché, l'encoche est sur le côté : la bande de l'en-tête va jusqu'aux deux bords de l'écran */
+@media (orientation: landscape) and (max-height: 520px) {
+  #game-header::before, #screen-mini > header::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -1px;
+    background: inherit; border-bottom: inherit;
+  }
 }
 .info-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 #mini-icon {

@@ -98,6 +98,7 @@
    Ni vecteur ni barres roses ne passent sur les chiffres : l’avion se voit entier au-dessus */
 .console-ouverte .av-hud .av-barre { display: flex; border-radius: 11px; } .console-ouverte .av-hud.dedans .av-cap, .console-ouverte .av-hud .av-capb { display: block; } .console-ouverte .av-hud.conseille .av-cap { opacity: 0; }
 .console-ouverte .av-hud .av-barre > div { width: auto; min-width: 0; padding: 3px 13px 4px; } .console-ouverte .av-hud .av-barre > div + div::before { top: 7px; bottom: 7px; }
+.console-ouverte .av-hud .av-barre.avia .av-vz { width: auto; } .console-ouverte .av-hud .av-barre.avia .av-vz em { display: inline; }
 .console-ouverte .av-hud .av-barre small { display: none; } .console-ouverte .av-hud .av-barre b { font-size: 20px; }
 .console-ouverte .av-hud .av-vecteur, .console-ouverte .av-hud .av-fd { opacity: 0; }
 /* l’alarme de vol (décrochage, terrain…) entre l’étape et les voyants : jamais dessous */
@@ -106,7 +107,10 @@
 .bas.avec-console .av-hud .av-alarme { padding-top: 4px; padding-bottom: 5px; } .bas.avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 134px); }     /* écran bas : au-dessus de « Volets », à côté d’« Aérof. » */
 .avec-console.console-ouverte .av-hud .av-alarme { left: 0; right: 0; }
 .console-ouverte .av-hud .av-alarme.on ~ .av-bas .av-conseil { opacity: 0; }
-.console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 28%; }
+.console-ouverte .av-hud .av-titre { top: 22%; }
+/* les deux échelles de l’ILS se rangent là où rien ne parle, ni la radio, ni un conseil, ni un message : l’axe contre les chiffres, la pente dans la colonne libre sous « Vue » (en Europe, à côté des chiffres : avion-jeu.js) */
+.console-ouverte .av-hud .av-loc { top: auto; bottom: calc(var(--sk-h) + 53px); }
+.console-ouverte .av-hud:not(.cartee) .av-gs { left: auto; right: calc(var(--sa-d) + var(--sk-g, 1) * 103px); top: calc((100% - var(--sk-h) + var(--sa-h) + var(--sk-g, 1) * 64px) / 2); } .bas.console-ouverte .av-hud .av-gs { transform: scale(.82); }
 
 @media (prefers-reduced-motion: reduce) {
   .sk-panneau, .sk.ouverte .sk-panneau, .sk-dock, .sk-mot, .sk-bulle { transition-duration: .01s; }

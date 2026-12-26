@@ -36,6 +36,8 @@
   var ROUTE = 0, MURS = 1, SOL = 2;                             // trois matières, donc trois appels de dessin
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
+  /* entre deux tranches de calcul : js/sim/charge.js, à défaut (essais) une minuterie */
+  function ceder(f) { var c = GG.sim.charge; if (c && c.ceder) c.ceder(f); else setTimeout(f, 0); }
   function lisse(a, b, v) { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); }
   function hache(a, b, c) {                                     // 0..1, toujours le même pour les mêmes entiers
     var h = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 1274126177)) >>> 0;
@@ -3056,7 +3058,8 @@
         (function suite() {
           if (mort) { ok(); return; }
           if (!nFile) choisirTout(x, z);
-          if (travailler(24, true)) setTimeout(suite, 0); else ok();
+          var t0 = heure();
+          if (!travailler(24, true)) ok(); else if (heure() - t0 > 4) ceder(suite); else setTimeout(suite, 0);      // plus rien à calculer, on attend des photos : une vraie pause, pas une course
         })();
       });
     };

@@ -5,7 +5,7 @@
    Styles propres à ce jeu (chargés après css/style.css). */
 
 .pdu-jeu, .pdu-accueil, .pdu-choix { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.pdu-jeu { display: flex; flex-direction: column; min-height: calc(100vh - 158px); }
+.pdu-jeu { display: flex; flex-direction: column; min-height: calc(var(--haut) - 158px); }
 .pdu-bas { display: flex; flex-direction: column; flex: 1; }
 .pdu-bas > .pdu-kb, .pdu-bas > .pdu-fin { margin-top: auto; width: 100%; }
 

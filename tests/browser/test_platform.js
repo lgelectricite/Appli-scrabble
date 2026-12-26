@@ -209,6 +209,37 @@ function check(n, c, e) {
 
   await ctxH.close();
   await ctxG.close();
+
+  /* ============ l’iPhone à encoche, tenu droit ============ */
+  console.log('--- L’encoche de l’iPhone ---');
+  const ctxE = await browser.newContext({ viewport: { width: 440, height: 956 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block' }), e = await ctxE.newPage(), cdp = await ctxE.newCDPSession(e);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, topMax: 59, bottom: 34, bottomMax: 34, left: 0, leftMax: 0, right: 0, rightMax: 0 } });
+  const place = () => e.evaluate(() => {
+    const t = document.querySelector('#screen-mini.active > header, #screen-game.active #game-header'), q = t && t.getBoundingClientRect(), l = t ? [...t.querySelectorAll('button, strong, b, small, span')].map(x => x.getBoundingClientRect()).filter(r => r.height > 4 && r.width > 4) : [];
+    return { deborde: document.scrollingElement.scrollHeight - innerHeight, entete: q ? Math.round(q.top) : null, texte: l.length ? Math.round(Math.min(...l.map(r => r.top))) : null };
+  });
+  for (const jeu of ['p4', 'yams', 'huit', 'memory']) {
+    await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.waitForSelector('#btn-mini-solo:visible'); await e.waitForTimeout(500);
+    const a = await place(); check(jeu + ', le choix du jeu : la page ne défile pas pour rien', a.deborde <= 0, a);
+    await e.click('#btn-mini-solo'); await e.waitForSelector('#btn-msolo-start:visible'); await e.click('#btn-msolo-start'); await e.waitForSelector('#screen-mini.active'); await e.waitForTimeout(700);
+    if (jeu === 'memory') { await e.click('#mini-area [data-a="go"]'); await e.waitForTimeout(700); }
+    const b = await place(); check(jeu + ', la partie : l’en-tête commence en haut de l’écran, son texte juste sous l’heure, et rien ne défile', b.deborde <= 0 && b.entete === 0 && b.texte >= 59 && b.texte < 80, b);
+  }
+  /* les jeux à clavier : la dernière rangée (« OK », effacer) reste au-dessus de la barre du bas */
+  for (const [jeu, choix, touche] of [['motus', '.mot-jour', '.mot-key'], ['pendu', '.pdu-lvl[data-lvl="facile"]', '.pdu-kb button'], ['croises', '.gx-force[data-lvl="facile"]', '.gx-k']]) {
+    await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.waitForTimeout(500);
+    if (await e.locator('#btn-mini-solo:visible').count()) { await e.click('#btn-mini-solo'); if (await e.locator('#btn-msolo-start:visible').count()) await e.click('#btn-msolo-start'); }
+    await e.waitForSelector('#screen-mini.active'); await e.locator(choix + ':visible').first().click(); await e.locator(touche + ':visible').first().waitFor(); await e.waitForTimeout(700);
+    const c = await place(); c.clavier = await e.evaluate(s => Math.round(Math.max(...[...document.querySelectorAll(s)].map(x => x.getBoundingClientRect().bottom))), touche);
+    check(jeu + ', la partie : tout le clavier se voit, sans faire défiler la page', c.deborde <= 0 && c.clavier > 700 && c.clavier <= 956 - 34, c);
+  }
+  /* les menus des jeux 3D : la barre du bas reste au ras de l’écran jusqu’en fin de page (elle remontait de trente-quatre points, sur une bande vide), et le carnet, qui tient en entier, ne glisse pas */
+  for (const [jeu, onglet, barre] of [['avion', 'carnet', '.az-onglets'], ['avion', 'libre', '.az-onglets'], ['voiture', 'libre', '.co-bas']]) {
+    await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.locator('[data-a="onglet"][data-v="' + onglet + '"]:visible').first().click(); await e.waitForTimeout(700);
+    const m = await e.evaluate(async s => { const h = document.scrollingElement, bas = () => { const x = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().height > 0), r = x && x.getBoundingClientRect(), q = x && [...x.querySelectorAll('button')].pop().getBoundingClientRect(); return x ? [Math.round(innerHeight - r.bottom), Math.round(innerHeight - q.bottom)] : null; }; scrollTo(0, 0); const o = { deborde: h.scrollHeight - innerHeight, enHaut: bas() }; scrollTo(0, 1e6); await new Promise(f => setTimeout(f, 200)); o.enBas = bas(); return o; }, barre);
+    check(jeu + ', ' + onglet + ' : la barre du bas ne bouge pas, du haut à la fin de la page, et ses touches restent au-dessus de la barre de l’iPhone', m.enHaut && m.enBas && Math.abs(m.enHaut[0]) <= 1 && Math.abs(m.enBas[0]) <= 1 && m.enBas[1] >= 34 && (onglet !== 'carnet' || m.deborde <= 0), m);
+  }
+  await ctxE.close();
   await browser.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTests plateforme OK.');
   process.exit(failures ? 1 : 0);

@@ -191,6 +191,8 @@ async function menu(browser) {
   });
   const ctx = await browser.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
+  /* un verrou de veille à nous, qui répond avec un peu de retard, comme un vrai : combien de fois l’écran est tenu allumé */
+  await p.addInitScript(() => { window.__allume = 0; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => new Promise(f => setTimeout(() => { let tenu = true; window.__allume++; f({ addEventListener() {}, release() { if (tenu) { tenu = false; window.__allume--; } return Promise.resolve(); } }); }, 60)) } }); });
   p.setDefaultTimeout(60000);
   p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) { failures++; console.log('  FAIL console: ' + m.text().slice(0, 300)); } });
@@ -297,11 +299,12 @@ async function menu(browser) {
 
   /* ---------- pause, bouton retour ---------- */
   console.log('--- Pause et retour d’Android ---');
-  await tape('.sim-cmd [data-id="pause"]');
+  const allume = await p.evaluate(() => window.__allume); await tape('.sim-cmd [data-id="pause"]');
   await p.waitForSelector('.av-pause');
   const t1 = (await etat()).temps; await attends(500);
   s = await etat();
   check('la pause ouvre son panneau et arrête le temps', s.pause && s.temps === t1, { t1, t: s.temps });
+  const veille = [allume, await p.evaluate(() => window.__allume)];
   check('le doigt levé après « Pause » ne touche aucun réglage', await p.evaluate(() => GG.sim.test.jeu().P.assiste && GG.sim.test.jeu().K.nom === 'poursuite'));
   await p.locator('.av-pause [data-a="unites:aviation"]').click();
   check('un réglage rapide est gardé (unités)', await p.evaluate(() => JSON.parse(localStorage.getItem('gg-avion')).reglages.unites) === 'aviation');
@@ -310,6 +313,7 @@ async function menu(browser) {
   await p.waitForSelector('.av-pause', { state: 'detached' });
   await p.waitForFunction(t => GG.sim.test.etat().temps > t, t1);
   check('« Reprendre » relance le vol', !(await etat()).pause);
+  await attends(200); veille.push(await p.evaluate(() => window.__allume)); check('l’écran reste allumé en vol ; une pause oubliée laisse le téléphone s’éteindre', veille.join() === '1,0,1', veille);
   await p.evaluate(() => history.back());
   await p.waitForSelector('.av-pause');
   check('le bouton retour met en pause, sans quitter', (await etat()).pause && await p.locator('#sim-plein').count() === 1);
@@ -529,8 +533,10 @@ async function menu(browser) {
   const zd = await couleurs(); check('dehors (' + zd + ' teintes)', zd > 60, zd);
   /* Safari reprend la mémoire graphique au milieu d’une image : le vol est gardé, et repart d’où il était */
   s = await etat(); await p.evaluate(() => { window.__avant = [new WeakRef(GG.sim.test.jeu().P)]; });
+  await p.evaluate(() => { window.__tu = 0; (s => { const f = s.pause; s.pause = function (oui) { if (oui) window.__tu++; return f.apply(this, arguments); }; })(GG.sim.test.jeu().son); });
   await p.evaluate(() => GG.sim.test.jeu().e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
   await p.waitForSelector('.sim-panneau');
+  check('image perdue : les moteurs se taisent derrière la carte, et l’écran n’est plus tenu allumé', await p.evaluate(() => window.__tu > 0 && window.__allume === 0), await p.evaluate(() => [window.__tu, window.__allume]));
   check('image perdue en plein vol : « Reprendre le vol » est proposé', /Reprendre le vol/.test(await p.locator('.sim-panneau').innerText()), await p.locator('.sim-panneau').innerText());
   await touche('.sim-panneau button');
   await p.waitForFunction(() => !!(GG.sim.test && GG.sim.test.etat() && GG.sim.test.jeu().P));
@@ -623,9 +629,12 @@ async function menu(browser) {
       check('« Recommencer » repart du début, sans laisser de carte derrière lui', s.phase === 'vol' && !s.cartes && s.dedans > 5000, s);
       await sansEurope(false); await p.evaluate(() => { GG.sim.test.commander(null); GG.sim.test.jeu().P.assister(true); });
     }
+    await p.evaluate(() => { window.__rendue = 0; (r => { const f = r.forceContextLoss; r.forceContextLoss = function () { window.__rendue = r.domElement.width; return f.apply(this, arguments); }; })(GG.sim.test.jeu().e.renderer); });
     await tape('.sim-cmd [data-id="pause"]');
     await p.locator('.av-pause [data-a="quitter"]').click();
     await ferme();
+    const rendue = await p.evaluate(() => window.__rendue); check('en partant, l’image est réduite à un point avant d’être rendue (sinon l’iPhone la garde en mémoire)', rendue === 1, rendue);
+    await attends(200); check('… et le téléphone peut s’éteindre : plus aucun verrou de veille', await p.evaluate(() => window.__allume === 0), await p.evaluate(() => window.__allume));
     await p.waitForSelector('[data-a="onglet"][data-v="libre"]');
     if (!await p.locator('[data-a="libre"]').count()) await p.click('[data-a="onglet"][data-v="libre"]');
   }

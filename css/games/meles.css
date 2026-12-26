@@ -8,7 +8,7 @@
 .mel-jeu, .mel-accueil { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .mel-jeu {
   /* une case : la largeur de l'écran, et la hauteur pour garder la liste visible */
-  --c: max(32px, min(52px, calc((100vw - 34px) / var(--cols)), calc((100vh - 398px) / var(--rows))));
+  --c: max(32px, min(52px, calc((100vw - 34px) / var(--cols)), calc((var(--haut) - 398px) / var(--rows))));
 }
 
 /* ---- bandeau ---- */
