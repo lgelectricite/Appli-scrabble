@@ -2170,7 +2170,7 @@
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {
-          fle = g.type === 'piste' ? !courte : g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien ; en courte finale non plus. Piste dépassée ou quittée, elle revient */
+          fle = g.type === 'piste' ? !courte || g.dist > 160 && abs(V.x) > abs(V.z) * 0.8 : g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien ; en courte finale non plus. Piste dépassée ou quittée, elle revient */
           x = V.x; y = -V.y; if (V.z < 0 && abs(x) < abs(V.z) * 0.15) x = x < 0 ? -abs(V.z) : abs(V.z);
           s = Math.atan2(y, x); if (V.z < 0) s = Math.atan2(y * 0.35, x);
           q = 1 / sqrt(pow2(cos(s) / (L2 * 0.5)) + pow2(sin(s) / (H2 * 0.54)));
@@ -2350,7 +2350,7 @@
       couvrait = H.couvre; classe('coh', E.conseil, 'haut', haut); classe('coc', racine, 'conseille', !!(dConseil && H.couvre));
       if (!dConseil) { cleC = ''; classe('cot', E.conseil, 'tait', false); return; }
       var L = ecran.l, serre = L < 740, dedans = K.nom === 'pilote', lampe = ecran.el.classList.contains('voyant'), voix = cache.parle && (haut || dedans);
-      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '') + (H.couvre && P.ils.montre);
+      var k = dConseil + cache.cob + '/' + haut + K.nom + L + H.couvre + lampe + R.inclinaison + (H.annonce ? H.annonce.h + '/' + H.annonce.x : '') + H.sous + (dedans || haut ? cleR : '') + (voix ? E.radioT.textContent : '') + (H.couvre && cache.ils);
       if (k === cleC) return;
       cleC = k; classe('ded', racine, 'dedans', dedans);      /* on va mesurer : la page doit déjà être celle de cette vue */
       /*
@@ -2382,7 +2382,7 @@
       if (haut) S.setProperty('--ch', Math.round(Y + 8 - E.bas.offsetTop - E.conseil.offsetTop) + 'px');
       bande = { x: L / 2 + (parseFloat(S.left) || 0), l: E.conseil.offsetWidth / 2, y: haut ? Y + 8 : E.bas.offsetTop + E.conseil.offsetTop, h: E.conseil.offsetHeight };
       /* une longue radio passe d’abord, quand il n’y a de place que pour l’un des deux : au poste, ou dehors au-dessus du bandeau de panne, ou tableau ouvert au-dessus de l’axe de l’ILS (posé 53 px au-dessus du tableau) */
-      classe('cot', E.conseil, 'tait', voix && (H.couvre ? P.ils.montre && Y + 8 + E.conseil.offsetHeight > ecran.h - H.couvre - 65 : dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
+      classe('cot', E.conseil, 'tait', voix && (H.couvre ? cache.ils && Y + 8 + E.conseil.offsetHeight > ecran.h - H.couvre - 65 : dedans ? r : !!H.annonce && Y + 10 + E.conseil.offsetHeight > M.h + H.annonce.y));
     }
     H.texteImage = function (dt) {
       tT += dt; if (tT > 0.1) { tT = 0; H.textes(); }
@@ -2971,8 +2971,8 @@
     '.av-ca-fiche { position: absolute; top: calc(var(--sa-h) + 10px); left: calc(var(--sa-g) + 12px); bottom: calc(var(--sa-b) + 10px); width: 306px; box-sizing: border-box; display: none; flex-direction: column; padding: 12px; border-radius: 22px; background: rgba(9, 24, 56, .94); border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 16px 40px rgba(0, 8, 30, .45); }',
     '.av-carte.fiche .av-ca-fiche { display: flex; } .av-carte.fiche .av-ca-bas { display: none; }',
     '.av-ca-t { position: relative; padding: 0 52px 9px 4px; } .av-ca-t h2 { margin: 0; font: 600 20px/1.12 var(--f-titre); text-wrap: balance; } .av-ca-t p { margin: 3px 0 0; font-size: 14.5px; font-weight: 700; line-height: 1.25; color: #c3d8f1; } .av-ca-t .av-ca-r { position: absolute; right: -4px; top: -4px; width: 48px; height: 48px; border: 0; background: rgba(255, 255, 255, .1); }',
-    '.av-ca-l { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; } .av-ca-l::-webkit-scrollbar { display: none; } .av-ca-l li { margin-bottom: 6px; }',
-    '#sim-plein .av-ca-l button { display: grid; grid-template-columns: 62px 1fr; align-items: center; width: 100%; min-height: 54px; padding: 5px 10px 5px 0; text-align: left; border-radius: 14px; border: 2px solid transparent; background: rgba(255, 255, 255, .1); touch-action: pan-y; } #sim-plein .av-ca-l button[aria-pressed="true"] { background: rgba(76, 195, 255, .26); border-color: #7fd6ff; }',
+    '.av-ca-l { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; touch-action: pan-x pan-y; scrollbar-width: none; } .av-ca-l::-webkit-scrollbar { display: none; } .av-ca-l li { margin-bottom: 6px; }',
+    '#sim-plein .av-ca-l button { display: grid; grid-template-columns: 62px 1fr; align-items: center; width: 100%; min-height: 54px; padding: 5px 10px 5px 0; text-align: left; border-radius: 14px; border: 2px solid transparent; background: rgba(255, 255, 255, .1); touch-action: pan-x pan-y; } #sim-plein .av-ca-l button[aria-pressed="true"] { background: rgba(76, 195, 255, .26); border-color: #7fd6ff; }',
     '.av-ca-l b { font: 600 22px/1 var(--f-titre); text-align: center; } .av-ca-l span { font-size: 15.5px; font-weight: 800; line-height: 1.2; } .av-ca-l small { display: block; font-size: 14px; font-weight: 700; color: #c3d8f1; } .av-ca-l .non, .av-ca-l .non small { color: #ffb4a4; } .av-ca-l .juste small { color: #ffd59a; }',
     '.av-ca-non { margin: 0; padding: 2px 4px 8px; font-size: 14.5px; font-weight: 700; line-height: 1.25; color: #ffd59a; } .av-ca-non:empty { display: none; } #sim-plein .av-ca-fiche > .sim-btn { min-height: 52px; padding: 6px 12px; margin-top: 4px; } #sim-plein .av-ca-fiche > .sim-btn.non { animation: avNon .4s; } @keyframes avNon { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }',
     '.mince .av-ca-bas { flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 8px 6px 14px; } .mince .av-ca-cote { top: calc(var(--sa-h) + 7px); gap: 4px; } .mince .av-ca-bas { bottom: calc(var(--sa-b) + 6px); } .mince .av-ca-bas p { display: flex; align-items: baseline; gap: 10px; flex: none; } .mince .av-ca-b { justify-content: space-between; }',
