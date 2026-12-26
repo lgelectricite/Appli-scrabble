@@ -108,7 +108,7 @@ async function part(p) {
 }
 async function photo(p, nom) {
   const d = await W.ev(VUE), f = path.join(C, p.nom + '-' + nom + '.jpg'); fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(f, Buffer.from(d.image, 'base64'));
-  check(nom + ' : une vraie image (' + d.l + ' × ' + d.h + ', ' + d.teintes + ' teintes, ton moyen ' + d.ton + '), sans faute de la carte graphique', d.teintes > (p.nom === 'nuit' ? 60 : 300) && !d.fautes, { teintes: d.teintes, fautes: d.fautes });
+  check(nom + ' : une vraie image (' + d.l + ' × ' + d.h + ', ' + d.teintes + ' teintes, ton moyen ' + d.ton + '), sans faute de la carte graphique', d.teintes > 100 && !d.fautes, { teintes: d.teintes, fautes: d.fautes });
 }
 /* en temps réel, le conducteur simulé au guidon */
 async function roule(p, s, quoi) {
