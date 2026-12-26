@@ -333,6 +333,12 @@ const compte = (l, r) => l.filter(t => r.test(t)).length, ailes = a => Math.max(
   const devant = va(6, 0), derriere = va(40, 180), fin = derriere[derriere.length - 1];
   check('la montagne pour de bon : « Relief devant : virez » se dit, et s’efface une fois qu’on lui tourne le dos', compte(devant, /^Relief devant : virez/) >= 1 && fin === 'Pilote automatique engagé' && P.phase === 'vol', JSON.stringify([devant, derriere, P.phase, P.cause || '', Math.round(P.a.cap)]));
 }
+{ /* contre une pente que l’avion monte tout juste, l’alerte du pilote automatique va et vient ; la phrase, elle, se lit d’une traite */
+  const m = auLarge('cigale', bout('LFMN', '04R'), 9000, { meteo: Object.assign({}, BEAU, { vent: { de: 0, force: 0, rafales: 0 } }) }), l = []; Object.assign(m.navigation.depart, { x: 0, y: 2070, z: -39000, cap: 0, vitesse: 55, gaz: 0.6 }); let alertes = 0, avant = null;
+  const P = vole(m, { x: 0, z: -39000 }, { duree: 150, mains: (P, k, t) => { k.gazTenus = true; k.gaz = P.c.gaz; if (t === 0) { P.pilote.mode({ cap: 0, altitude: 1800, vitesse: 'auto' }); P.pilote.engager(true, P.a); } }, vu: P => {
+    if (P.pilote.alerte && !avant) alertes++; avant = P.pilote.alerte; const c = clair(P.conseil && P.conseil.txt); if (!l.length || l[l.length - 1][0] !== c) l.push([c, 0]); l[l.length - 1][1] += 0.05; } }).P;
+  check('au nord de Nice, altitude choisie trop basse, une pente qu’il monte tout juste : l’alerte s’allume plusieurs fois, « Relief devant : virez » ne se dit qu’une, et chaque phrase a le temps d’être lue', P.phase === 'vol' && alertes >= 4 && compte(l.map(q => q[0]), /virez/) === 1 && l.slice(1).every(q => q[1] > 3), alertes + ' alertes ; ' + l.map(q => q[0] + ' ' + q[1].toFixed(1) + ' s').join(' / '));
+}
 { /* ce que le pilote automatique a dit en descendant ne revient pas une fois les roues par terre */
   const l = []; let dit = false; vole(mission({ de: 'LFPG', vers: 'LFPG', versP: '27R', debut: 'approche' }, 'comete'), { aero: 'LFPG' }, { duree: 420, mains: automate, fin: P => {
     const e = P.pilote.etat, c = clair(P.conseil && P.conseil.txt); if (!dit && e.engage && P.piste && P.piste.d < 4000) { dit = true; e.message = 'Trop haut\u00a0: il descend en tournant'; } if (dit && P.a.auSol && e.engage && l[l.length - 1] !== c) l.push(c); return dit && P.a.auSol && !e.engage; } });
@@ -401,10 +407,13 @@ console.log('--- Le temps accéléré, sous pilote automatique ---');
 }
 
 console.log('--- La croisière que l’on passe ---');
-/* au début de la descente quand le plan en a une ; sinon, petit avion ou descente partie d’un point de la route, au dernier point encore en haut : aucun vol ne reste sans le bouton */
-[['cigale', 'LFPG', 'LFLL', 0], ['cigale', 'LOIR', 'LOAG', 0], ['mistral', 'LFML', 'LFMN', 0], ['pelican', 'LFML', 'LIRF', 1], ['comete', 'LFPG', 'LIRF', 1], ['zenith', 'LFPG', 'LGAV', 1], ['zenith', 'LFOP', 'ESOE', 0]].forEach(([avion, de, vers, descente]) => {
-  const v = mission({ de, vers }, avion).navigation.vol, l = v.points, haut = Math.max(...l.map(q => q.alt)), d = l.find(q => q.genre === 'descente'), q = J._finCroisiere(l);
-  check(avion + ' ' + de + ' → ' + vers + (descente ? ' : au début de la descente' : ', sans début de descente : au dernier point encore en haut'), !!d === !!descente && !!q && (d ? q === d : q.alt >= haut - 300 && l.slice(l.indexOf(q) + 1).every(s => s.alt < haut - 300)) && q.dist > 60000 && q.dist < v.longueur,
+/* au début de la descente quand le plan en a une ; sinon, petit avion ou descente partie d’un point de la route, au point d’où l’on ne fait plus que descendre : aucun vol ne reste sans le bouton.
+   Au départ des montagnes, un petit avion baisse de palier en palier dès les premiers kilomètres : sa croisière n’est pas finie pour autant */
+[['cigale', 'LFPG', 'LFLL', 0], ['cigale', 'LOIR', 'LOAG', 0], ['mistral', 'LFML', 'LFMN', 0], ['pelican', 'LFML', 'LIRF', 1], ['comete', 'LFPG', 'LIRF', 1], ['zenith', 'LFPG', 'LGAV', 1], ['zenith', 'LFOP', 'ESOE', 0],
+  ['cigale', 'LFLJ', 'LFLL', 0], ['cigale', 'LFLJ', 'LFPG', 0], ['cigale', 'LFLB', 'EDDM', 0], ['mistral', 'LFLJ', 'LFBO', 0]].forEach(([avion, de, vers, descente]) => {
+  const v = mission({ de, vers }, avion).navigation.vol, l = v.points, d = l.find(q => q.genre === 'descente'), q = J._finCroisiere(l), i = l.indexOf(q), pente = k => (l[k].alt - l[k + 1].alt) / (l[k + 1].dist - l[k].dist);
+  const arrive = l.findIndex(s => /^(arrivee|base|axe)$/.test(s.genre)), avant = i > 0 ? pente(i - 1) : 0;
+  check(avion + ' ' + de + ' → ' + vers + (descente ? ' : au début de la descente' : ', sans début de descente : au point d’où l’on ne fait plus que descendre'), !!d === !!descente && !!q && (d ? q === d : i <= arrive && avant < 0.015 && l.slice(i, -1).every((s, k) => pente(i + k) >= (i + k < arrive ? 0.015 : 0))) && q.dist > 60000 && q.dist < v.longueur,
     q && q.genre + ' à ' + Math.round(q.dist / 1000) + ' km sur ' + Math.round(v.longueur / 1000) + ', ' + Math.round(q.alt) + ' m');
 });
 

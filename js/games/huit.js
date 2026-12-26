@@ -866,10 +866,13 @@
       var jeuEl = el.querySelector('.hu-jeu');
       if (jeuEl && el.getBoundingClientRect) {
         if (v.hautPour !== vh + 'x' + vw) {
-          v.haut = el.getBoundingClientRect().top + (root.scrollY || 0);
+          // offsetTop : l'écran qui entre est encore décalé par son animation
+          v.haut = 0;
+          for (var q = el; q; q = q.offsetParent) v.haut += q.offsetTop;
           v.hautPour = vh + 'x' + vw;
         }
-        var dispo = Math.round(vh - v.haut - 10);
+        // 24 : la marge basse de l'écran ; puis celle de la barre du bas de l'iPhone
+        var dispo = Math.round(vh - v.haut - 24 - (parseFloat(root.getComputedStyle(document.body).paddingBottom) || 0));
         if (dispo > 300) jeuEl.style.minHeight = dispo + 'px';
       }
 

@@ -31,8 +31,7 @@
   padding: 8px 10px 16px;
   color: var(--txt); text-align: center;
   /* une hauteur FIXE (selon l'écran) : la table ne saute pas d'une phase à l'autre */
-  height: clamp(300px, calc(100vh - 310px), 440px);
-  height: clamp(300px, calc(100dvh - 310px), 440px);
+  height: clamp(300px, calc(var(--haut) - 310px), 440px);
   display: flex; flex-direction: column;
 }
 

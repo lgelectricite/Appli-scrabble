@@ -357,7 +357,8 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
         const g = GG.byId.bac._botSheet(L, c, 'difficile');
         f = f.map((m, i) => m || g[i]);
       }
-      return f;
+      // « Le Havre » ou « Le Conquet » pour la lettre L : la table en décide, à dessein ; ici, rien ne doit rester à juger
+      return f.map(m => m && L === 'L' && /^(le|la|les) |^l[’']/i.test(m) ? '' : m);
     }, [L, cats]);
     const champs = p.locator('input[data-cat]');
     const n = await champs.count();

@@ -16,12 +16,12 @@
   user-select: none; -webkit-user-select: none;
 }
 .mot-jeu.multi { --t: min(54px, calc((100vw - 58px - (var(--L, 5) - 1) * var(--gap)) / var(--L, 5))); }
-.mot-jeu.limite { --t2: calc((100vh - 392px) / 6); }
+.mot-jeu.limite { --t2: calc((var(--haut) - 392px) / 6); }
 .mot-jeu.limite .mot-board { --t: max(34px, min(56px, calc((100vw - 28px - (var(--L, 5) - 1) * var(--gap)) / var(--L, 5)), var(--t2))); }
 .mot-jeu.limite.multi .mot-board { --t: max(32px, min(54px, calc((100vw - 58px - (var(--L, 5) - 1) * var(--gap)) / var(--L, 5)), var(--t2))); }
 
 /* la partie occupe l'écran : le clavier reste en bas, sous le pouce */
-.mot-jeu { display: flex; flex-direction: column; min-height: calc(100vh - 158px); }
+.mot-jeu { display: flex; flex-direction: column; min-height: calc(var(--haut) - 158px); }
 .mot-jeu > .mot-kb, .mot-jeu > .mot-reveal { margin-top: auto; width: 100%; }
 .mot-jeu > .mot-msg { margin-top: 8px; }
 
@@ -51,7 +51,7 @@
   margin: 4px auto; padding: 2px;
 }
 .mot-board.mot-scroll {
-  max-height: max(170px, calc(100vh - 430px)); overflow-y: auto; overscroll-behavior: contain;
+  max-height: max(170px, calc(var(--haut) - 430px)); overflow-y: auto; overscroll-behavior: contain;
   justify-content: flex-start; padding: 6px 4px;
   border-radius: 18px; background: rgba(0, 0, 0, .16); border: 1px solid var(--stroke);
   scrollbar-width: thin;
@@ -334,5 +334,5 @@
   .mot-reveal .hint { margin: 4px 0; }
   .mot-key { height: 46px; font-size: 18px; }
   .mot-kb { gap: 6px; }
-  .mot-jeu.limite { --t2: calc((100vh - 372px) / 6); }
+  .mot-jeu.limite { --t2: calc((var(--haut) - 372px) / 6); }
 }

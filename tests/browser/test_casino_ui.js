@@ -47,14 +47,15 @@ function check(n, c, e) {
   await p.click('#bj-valider');
   await p.waitForSelector('.bj-cartes-moi .bj-card', { timeout: 8000 });
   check('2 cartes distribuées', await p.locator('.bj-cartes-moi .bj-card').count() === 2);
-  check('mise débitée de la cagnotte',
-    (await p.evaluate(() => JSON.parse(localStorage.getItem('gg-jetons')).n)) === 9900);
+  const misee = await p.evaluate(() => JSON.parse(localStorage.getItem('gg-jetons')).n);
   check('jetons posés dans le rond de mise', await p.locator('.bj-spot.filled .bj-chip').count() >= 1);
   check('inscription du tapis (3 contre 2)', /3 CONTRE 2/.test(await p.textContent('.bj-arc')));
   // la carte du croupier est cachée tant que la main se joue (un blackjack
   // d'entrée résout la manche immédiatement : carte déjà révélée, c'est normal)
   // V2 : les boutons d'action arrivent après la distribution animée
   await p.waitForSelector('#bj-stand, .bj-result, #bj-assur-non', { timeout: 8000 }).catch(() => {});
+  // un blackjack d'entrée (1 main sur 20) se règle aussitôt : la mise est déjà revenue, avec son gain ou sans
+  check('mise débitée de la cagnotte', misee === 9900 || (await p.locator('.bj-result').count() === 1 && [10150, 10000].indexOf(misee) !== -1), misee);
   // un as chez le croupier (1 fois sur 13) : l'assurance est proposée d'abord
   if (await p.locator('#bj-assur-non').count()) {
     check('as du croupier : l’assurance est proposée', /Assurance/.test(await p.textContent('.bj-question')));

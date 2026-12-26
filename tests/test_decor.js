@@ -86,12 +86,13 @@ const CAS = {
 };
 /* version 74 : « bati » (trois fois) et « nuages » (collines) refaits exprès. Le sol calculé suit désormais l’image au bord de la zone (monde.js, hauteurBande) : 21 maisons sur 230 000,
    dont un coin déborde de ce bord, y retrouvent leur vrai pied (l’une avait des murs de 56 m) ; la plus proche des routes de la voiture en est à 10 km. Puis « points » (trois fois), « arbres », « bati » et « lampes » (nuit) : les bouts revêtus de Cannes 17/35 sont aplanis
-   comme le reste de la piste, et quinze maisons voisines y ont bougé de 6 cm au plus */
+   comme le reste de la piste, et quinze maisons voisines y ont bougé de 6 cm au plus.
+   Version 77 : « objets » (quatre fois), un seul nuanceur, refait exprès : le voile blanc de la vapeur s’efface là où il touche le sol. Les tampons n’ont pas bougé */
 const GELEES = {
   nice: {
     arbres: 'dc44cf1a4c5f 1198 4cc022b1b3', autos: '64ac34279667 2220 2fab48f200', bateaux: 'ad8d59d94eb2 2744 e26c75e12a', bati: '882df57ea4a6 437094 a71e7fea16',
     eclair: '4a9038144d79 520 8394ae82c6', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '788d69b3e803 1268 cf4fbbbb6b',
-    objets: 'ebd5578146b4 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
+    objets: 'ebd5578146b4 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+3df695a001+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+c9baa07edc+cc73981734',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', phares: 'f1c993afc900 1300 de237149aa',
     pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: 'ab1ef989da11 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
     sillages: '70f6ef229ecb 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
@@ -99,7 +100,7 @@ const GELEES = {
   nuit: {
     arbres: '95e625d28168 7302 4cc022b1b3', autos: 'e487eb9b805a 3840 2fab48f200', bateaux: '40c849491f9b 14360 e26c75e12a', bati: 'b4b14551b6dc 226688 a71e7fea16',
     eclair: '4a9038144d79 520 8394ae82c6', lampes: '671f7eb9e6a7 87659 44f6db2135', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '37e13bcb8227 1218 cf4fbbbb6b',
-    objets: '797546be342d 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
+    objets: '797546be342d 28767 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+3df695a001+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+c9baa07edc+cc73981734',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', phares: '2332f8206cd3 1300 de237149aa',
     pistes: 'b5686e4f870c 264 bf4fb024fb', pluie: '50fa97a76b33 2000 8fe663878d', points: '50f78c672f45 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c',
     reflets: '276d5d5c5856 1490 94d779baad', sillages: 'd5a65856eee9 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
@@ -107,14 +108,14 @@ const GELEES = {
   collines: {
     arbres: '54e20460e337 10122 4cc022b1b3', autos: 'cd6b43381785 0 2fab48f200', bateaux: '929547851c5f 888 e26c75e12a', bati: '3d9c536db9e8 4228 a71e7fea16',
     eclair: '4a9038144d79 520 8394ae82c6', nappes: '978f4de1c4c4 6384 e9db043bfd', nuages: '762f7ba9a52c 558 cf4fbbbb6b',
-    objets: '3097f35119c8 27117 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc+cc73981734',
+    objets: '3097f35119c8 27117 1ede393fb0+2c00cc96a6+2fab48f200+3b5fb7a2cf+3df695a001+42b9eeea63+4ded1f285d+a112e32e35+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+c9baa07edc+cc73981734',
     'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '258802142fdc 0 5ccba65735', phares: '82e5749d6354 700 de237149aa', pistes: 'b5686e4f870c 264 bf4fb024fb',
     pluie: '2914211738ff 1000 8fe663878d', points: '943a613d64a8 1942 1a132ac77e+4ca4b81040+572559f800+ea0912ea7c', sillages: 'd5a65856eee9 80 2fab39af1b',
     traces: '291823e51cb2 1000 c8a7216b6d'
   },
   voiture: {
     arbres: 'c63c51468a7f 14060 4cc022b1b3', bateaux: '082e35036b88 20498 e26c75e12a', bati: '762519b60e51 499310 a71e7fea16', eclair: '4a9038144d79 520 8394ae82c6',
-    nuages: '420ede385277 1220 cf4fbbbb6b', objets: 'ba6d58e7e948 7795 1ede393fb0+2fab48f200+3b5fb7a2cf+42b9eeea63+4ded1f285d+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+bb672fbbda+c9baa07edc',
+    nuages: '420ede385277 1220 cf4fbbbb6b', objets: 'ba6d58e7e948 7795 1ede393fb0+2fab48f200+3b5fb7a2cf+3df695a001+42b9eeea63+4ded1f285d+a2bb5a5c24+ab7de9e8d8+b7cc386ad4+c9baa07edc',
     ombres: '5cf68e66323a 3872 02836a1a8d', 'pare-brise': '1f112b9822a0 1 5baef9d144', particules: '5557ed1cc7e7 0 5ccba65735', pluie: '50fa97a76b33 2000 8fe663878d',
     points: 'dded34babdc5 302 1a132ac77e+4ca4b81040+572559f800', sillages: 'd5a65856eee9 80 2fab39af1b', traces: '6424d23b2583 2200 c8a7216b6d'
   }

@@ -22,6 +22,8 @@
     Z_LAMPE = 17, Z_BALLAST = 18, Z_HERBE = 19, Z_CLIM = 20, Z_ACROTERE = 21, Z_FEU = 22, Z_PAILLE = 23, Z_ECRAN = 24, Z_FIL = 25;
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
+  /* entre deux tranches de calcul : js/sim/charge.js, à défaut (essais) une minuterie */
+  function ceder(f) { var c = GG.sim.charge; if (c && c.ceder) c.ceder(f); else setTimeout(f, 0); }
   function lisse(a, b, v) { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); }
   function hache(a, b, c) {
     var h = (Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 1274126177)) >>> 0;
@@ -2273,7 +2275,7 @@
       b.voir(camera, sujet);
     };
     b.preparer = function (x, z) {
-      return new Promise(function (ok) { choisir(x - X0, z - Z0); (function suite() { if (mort) { ok(); return; } if (!nF && choixT > 1e8) choisir(x - X0, z - Z0); if (travailler(24, x - X0, z - Z0)) { if (!nF && !reste) choisir(x - X0, z - Z0); setTimeout(suite, 0); } else { choisir(x - X0, z - Z0); if (nF && (b._tour | 0) < 6) { b._tour = (b._tour | 0) + 1; setTimeout(suite, 0); } else { b._tour = 0; ok(); } } })(); });
+      return new Promise(function (ok) { choisir(x - X0, z - Z0); (function suite() { if (mort) { ok(); return; } if (!nF && choixT > 1e8) choisir(x - X0, z - Z0); if (travailler(24, x - X0, z - Z0)) { if (!nF && !reste) choisir(x - X0, z - Z0); ceder(suite); } else { choisir(x - X0, z - Z0); if (nF && (b._tour | 0) < 6) { b._tour = (b._tour | 0) + 1; ceder(suite); } else { b._tour = 0; ok(); } } })(); });
     };
     b.heure = b.meteo = function () {};                          // tout est lu dans le socle à chaque image
     b.feuEn = null; b.autosAilleurs = !!o.autosAilleurs; b.libre = null;

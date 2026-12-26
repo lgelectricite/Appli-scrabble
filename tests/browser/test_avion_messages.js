@@ -2,6 +2,7 @@
  * « Ciel d’Azur » : les messages courts, dans un vrai navigateur. Une seule ligne, en haut de l’image : rien ne s’empile, rien ne se répète tant que l’on
  * insiste, le milieu de l’image reste au paysage. On martèle chaque bouton dans chaque vue, on vérifie qui passe avant qui, puis la place exacte à trois tailles.
  * Ensuite l’ILS reçu, puis un moteur en feu : rien ne couvre l’échelle de pente, et l’étiquette du but ne passe pas derrière le bandeau de panne.
+ * Et les repères près du sol : le rond du point de chute, la flèche du but, l’alarme contre l’étape, les chiffres les plus longs.
  *
  *   GG_URL=http://localhost:8707/index.html node tests/browser/test_avion_messages.js
  *   GG_CAPTURES=/tmp/images …    garde quelques images à regarder ; GG_SEUL=place : seulement les priorités et la place (deux fois plus court)
@@ -177,6 +178,78 @@ function but([gaucher, vue]) {
   P.cible = g0; fige.remove(); return { mal, vus };
 }
 
+/*
+ * dans la page, boucle arrêtée, en vol libre et en unités aviation. Le rond du point de chute posé au milieu des chiffres : il passe dessous, et s’efface quand l’avion se pose. La flèche du but : rien à
+ * douze mètres du sol, mais elle revient piste dépassée, plus haut, ou en virage bas quand la piste est hors de l’image. L’alarme contre une étape de trois lignes ; l’ILS au-dessus du tableau ouvert, la tour
+ * bavarde, en vol libre puis en mission ; les chiffres les plus longs, tableau fermé puis ouvert.
+ */
+async function reperes([penche, gaucher, assiste]) {
+  const j = GG.sim.test.jeu(), P = j.P, H = j.H, a = P.a, tab = j.bord.tableau, cam = j.K.cam, W = document.getElementById('sim-plein'), mal = { rond: [], fleche: [], etape: [], ils: [], chiffres: [] };
+  const nom = (assiste ? 'pilotage facile' : 'réaliste') + (penche ? ', en inclinant' : ', au doigt') + (gaucher ? ', gaucher' : ''), E = s => W.querySelector(s), R = s => E(s).getBoundingClientRect();
+  const garde = { cible: P.cible, piste: P.piste, etape: P.etape, etapes: P.etapes, i: P.i }, avant = { hauteur: a.hauteur, y: a.y, vi: a.vi, vz: a.vz }, chute = Object.assign({}, P.visee);
+  const fige = document.head.appendChild(document.createElement('style')); fige.textContent = '#sim-plein *, #sim-plein *::before, #sim-plein *::after { transition: none !important; animation: none !important; }';
+  const vu = s => { for (let q = E(s); q && q !== W; q = q.parentElement) { const c = getComputedStyle(q); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.35) return false; } return true; };
+  const touche = (p, q) => { const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); return w > 1 && h > 1 ? Math.round(w) + ' × ' + Math.round(h) : ''; };
+  const passe = async (n, o) => { for (let i = 0; i < n; i++) { P.conseil = o && o.conseil || null; P.alarme = o && o.alarme || null; Object.assign(P.ils, { actif: !!(o && o.ils), montre: !!(o && o.ils) && !P.etape, glisse: true, loc: 0.6, pente: -0.7, nom: '04L', freq: '110,70', dme: 12300 }); j.bord.maj(0.1); H.image(0.1); H.textes(); } await new Promise(f => setTimeout(f, 0)); };
+  P.assister(assiste); j.R.realiste = !assiste; j.R.inclinaison = penche; j.R.gaucher = gaucher; j.cmd.regler({ inclinaison: penche, gaucher }); tab.regler({ gaucher }); H.place();
+  GG.sim.test.camera('poursuite'); a.auSol = false; tab.ouvrir(null); H.neuf(); H.el.classList.remove('titree'); for (let i = 0; i < 12; i++) j.K.maj(0.02); cam.updateMatrixWorld();
+  const c = cam.matrixWorld.elements, tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect, s = GG.sim.avionJeu.sensPiste(j.m.pistes.find(q => q.id === 'nice-04r'), '04R', 300);
+  const point = (x, y, d) => { const u = (2 * x / j.e.l - 1) * th, v = (1 - 2 * y / j.e.h) * tv, q = k => c[12 + k] + (c[k] * u + c[4 + k] * v - c[8 + k]) * d; return { x: q(0), y: q(1), z: q(2) }; };      /* ce qui se voit là, à d mètres */
+
+  /* le rond */
+  P.cible = Object.assign({}, garde.cible, { on: false }); P.piste = null; a.hauteur = 300; a.vz = 0; await passe(3);
+  const b = R('.av-barre'), rond = E('.av-visee'); Object.assign(P.visee, { on: true, bon: true }, point((b.left + b.right) / 2, (b.top + b.bottom) / 2, 200)); await passe(30);
+  if (!vu('.av-visee') || !touche(R('.av-visee svg'), R('.av-barre'))) mal.rond.push(nom + ' : pas de rond en vol, prêt à larguer');
+  if (!(rond.compareDocumentPosition(E('.av-bas')) & 4) || getComputedStyle(rond).zIndex !== 'auto') mal.rond.push(nom + ' : il passe sur les chiffres');
+  if (!(E('.av-cible').compareDocumentPosition(E('.av-bas')) & 4) || getComputedStyle(E('.av-cible')).zIndex !== 'auto') mal.rond.push(nom + ' : le cadre du but passe sur les chiffres');
+  if (!E('.av-barre').classList.contains('dense')) mal.rond.push(nom + ' : les chiffres restent sur du verre clair');
+  P.piste = { d: 500, cote: 0, aligne: true, finale: true, s }; a.hauteur = 34; a.vz = -2.5; await passe(30); if (vu('.av-visee')) mal.rond.push(nom + ' : encore là en se posant, à 34 m du sol');
+  a.vz = 0; await passe(30); if (!vu('.av-visee')) mal.rond.push(nom + ' : absent en survolant la piste à plat');
+  P.visee.on = false;
+
+  /* la flèche du but : tout près et sous le bas de l’image, puis derrière */
+  const f = Math.sin(a.cap * Math.PI / 180), g = -Math.cos(a.cap * Math.PI / 180), derriere = (d, h) => ({ x: a.x - f * d, y: a.y - h, z: a.z - g * d }), cote = (d, h) => { const k = Math.atan(th) + 0.2, u = Math.cos(k), v = Math.sin(k); return { x: a.x + (f * u - g * v) * d, y: a.y - h, z: a.z + (g * u + f * v) * d }; }, conseil = { id: 'glisse', txt: 'Un peu bas\u00a0: remettez un peu de gaz' };
+  a.vz = -2.5;
+  for (const [quoi, ou, d, h, finale, veut] of [['à douze mètres du sol, le toucher juste dessous', point(j.e.l / 2, j.e.h * 1.08, 40), 12, 12, true, false], ['piste dépassée', derriere(900, 15), -900, 15, false, true], ['remise des gaz, à 90 m', derriere(300, 90), -300, 90, true, true], ['virage bas, la piste sur le côté, hors de l’image', cote(650, 40), 650, 40, true, true]]) {
+    P.cible = Object.assign({}, garde.cible, { on: true, type: 'piste', txt: 'Piste 04R', dist: Math.abs(d) }, ou); a.hauteur = h; P.piste = { d, cote: 0, aligne: true, finale, s }; await passe(8, { conseil }); const la = vu('.av-fleche') && vu('.av-fleche-d');
+    if (veut ? !la : vu('.av-fleche') || vu('.av-fleche-d')) mal.fleche.push(nom + ' : ' + quoi + ', ' + (veut ? 'pas de flèche' : 'une flèche'));
+    if (la && veut) ['.av-conseil', '.av-barre'].forEach(o => { ['.av-fleche svg', '.av-fleche-d'].forEach(q => { const z = document.createRange(); z.selectNodeContents(E(q)); const t = touche(q === '.av-fleche-d' ? z.getBoundingClientRect() : R(q), R(o)); if (t && vu(o)) mal.fleche.push(nom + ' : ' + quoi + ', ' + q + ' sur ' + o + ', ' + t); }); });
+  }
+  P.cible = Object.assign({}, garde.cible, { on: false }); P.piste = null; a.hauteur = 300; a.vz = 0;
+
+  /* l’étape de trois lignes et l’alarme */
+  P.etapes = [0, 1, 2, 3, 4]; P.i = 2; P.etape = { type: 'altitude', t: 0, d: { txt: 'Cap sur Monaco, puis retour par le large', min: 900 } }; await passe(20);
+  if (!E('.av-et-3').textContent) mal.etape.push(nom + ' : l’étape n’a pas trois lignes');
+  await passe(3, { alarme: 'train' }); let t = touche(R('.av-etape'), R('.av-alarme')); if (t || !vu('.av-alarme') || !vu('.av-etape')) mal.etape.push(nom + ' : ' + (t || 'pas d’alarme'));
+  P.etape = garde.etape; P.etapes = garde.etapes; P.i = garde.i;
+
+  /* le tableau ouvert, la tour qui parle longtemps, un conseil, l’ILS reçu */
+  for (const libre of [true, false]) {
+  P.etape = libre ? garde.etape : { type: 'atterrir', t: 0, d: { txt: 'Posez-vous', ils: true } }; if (!libre) { P.etapes = [P.etape]; P.i = 0; }
+  tab.ouvrir('pilote'); H.neuf(); H.radio('Comète 512, un camion est en panne au milieu de la 22 gauche\u00a0! Glissez à droite, la 22 droite est libre, elle est à vous\u00a0!', true, 'Tour de contrôle'); await passe(16, { ils: true, conseil });
+  if (!vu('.av-gs') || !vu('.av-loc') || !vu('.av-radio')) mal.ils.push(nom + (libre ? '' : ', en mission') + ' : il manque l’échelle ou la tour');
+  ['.av-gs', '.av-loc'].forEach(q => {
+    const B = [...E(q).children].map(e => e.getBoundingClientRect()).filter(e => e.width), k = { left: Math.min(...B.map(e => e.left)), top: Math.min(...B.map(e => e.top)), right: Math.max(...B.map(e => e.right)), bottom: Math.max(...B.map(e => e.bottom)) };
+    W.querySelectorAll('.av-radio.on, .av-conseil.on, .av-etape, .av-barre, .sk-panneau, .sim-rond').forEach(e => { const c = getComputedStyle(e), t = touche(k, e.getBoundingClientRect()); if (t && c.visibility !== 'hidden' && +c.opacity > 0.35) mal.ils.push(nom + (libre ? '' : ', en mission') + ' : ' + q + ' sur ' + (e.dataset.id ? 'bouton ' + e.dataset.id : e.className) + ', ' + t); });
+  });
+  }
+  P.etape = garde.etape; P.etapes = garde.etapes; P.i = garde.i; tab.ouvrir(null); H.neuf();
+
+  /* les chiffres les plus longs : 322 kt, 35 000 ft, −4 850 ft/min */
+  for (const ouvert of [false, true]) {
+  tab.ouvrir(ouvert ? 'pilote' : null); H.neuf(); a.vi = 322 / 1.94384; a.y = 35000 / 3.28084; a.hauteur = 9000; a.vz = -4850 / 196.85; await passe(ouvert ? 12 : 3);
+  const lu = E('.av-barre').textContent.replace(/\s/g, ' '); if (!/322/.test(lu) || !/35 000/.test(lu) || !/−4 850/.test(lu)) mal.chiffres.push(nom + (ouvert ? ', tableau ouvert' : '') + ' : on lit « ' + lu + ' »');
+  [...E('.av-barre').children].filter(e => e.offsetWidth).forEach(e => { const z = document.createRange(); z.selectNodeContents(e); const q = z.getBoundingClientRect(), r = e.getBoundingClientRect(); if (q.left < r.left - 0.5 || q.right > r.right + 0.5) mal.chiffres.push(nom + (ouvert ? ', tableau ouvert' : '') + ' : « ' + e.textContent + ' » dépasse de sa case, ' + Math.round(q.width) + ' px pour ' + Math.round(r.width)); });
+  const n = R('.av-barre'); W.querySelectorAll('[data-id^="volets"], .sim-palonnier').forEach(e => {
+    const r = e.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, t = touche(n, r); if (!t || getComputedStyle(e).visibility === 'hidden') return;
+    if (e.dataset.id && Math.hypot(Math.max(n.left - x, 0, x - n.right), Math.max(n.top - y, 0, y - n.bottom)) >= r.width / 2 - 1) return;      /* un bouton rond n’a pas de coins */
+    mal.chiffres.push(nom + ' : la barre touche ' + (e.dataset.id || 'le palonnier') + ', ' + t);
+  });
+  }
+  tab.ouvrir(null); H.neuf();
+  Object.assign(P, garde); Object.assign(P.visee, chute); Object.assign(a, avant); P.conseil = P.alarme = null; await passe(16); fige.remove(); return mal;
+}
+
 (async () => {
   const debut = Date.now();
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -313,6 +386,13 @@ function but([gaucher, vue]) {
       check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : rien ne couvre l’échelle de pente, ni le bandeau de panne, ni le conseil, ni un bouton', !q.mal.length && q.n === 16, [q.n, q.mal.slice(0, 8)]);
       if (l >= 812) check(l + ' × ' + h + (panne ? ', moteur en feu' : '') + ' : la plus longue phrase de la tour ne passe sur aucune des deux échelles', !q.radio.length, q.radio.slice(0, 8));
       else if (process.env.GG_BAVARD) console.log('      ' + l + ' × ' + h + (panne ? ', moteur en feu' : '') + ', la tour : ' + (q.radio.join(' ; ') || 'rien'));      /* 667 et 568 px : trop étroits */
+      if (!panne) {
+        q = {}; for (const assiste of [true, false]) for (const penche of [true, false]) for (const gaucher of [false, true]) { const r = await p.evaluate(reperes, [penche, gaucher, assiste]); Object.keys(r).forEach(k => { (q[k] = q[k] || []).push(...r[k]); }); }
+        [['rond', 'le rond du point de chute passe sous les chiffres, et s’efface quand l’avion se pose'], ['fleche', 'près du sol, plus de flèche vers la piste ; piste dépassée, elle est là, à côté du conseil et des chiffres'], ['etape', 'le bandeau d’alarme ne passe pas sur une étape de trois lignes'],
+          ['ils', 'tableau ouvert, la tour bavarde : rien ne couvre les deux échelles de l’ILS'], ['chiffres', '« 322 kt », « 35 000 ft », « −4 850 ft/min » tiennent dans leur case, et la barre ne touche ni les volets ni le palonnier']].forEach(([k, t]) => {
+          check(l + ' × ' + h + ' : ' + t, !q[k].length, [q[k].length, q[k].slice(0, 6)]);
+        });
+      }
       if (!panne && l >= 812) {
         q = []; for (const vue of ['poursuite', 'pilote']) for (const tour of [false, true]) for (const gaucher of [false, true]) { const r = await p.evaluate(titres, [vue, tour, gaucher]); if (r[0] !== 35) q.push(r[0] + ' titres'); q.push(...r[1]); }
         check(l + ' × ' + h + ' : le titre de chacune des 33 missions, et celui d’un long voyage, se lit entre les boutons, dehors et au poste, que la tour parle ou non', !q.length, [q.length, q.slice(0, 8)]);
