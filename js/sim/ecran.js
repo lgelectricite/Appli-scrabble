@@ -127,7 +127,7 @@
      l'appli n'étant pas passée à l'arrière-plan : la page est tombée en plein vol, ou bien le joueur a balayé l'appli (l'iPhone n'a pas toujours
      le temps de nous le dire). Une page tombée est rechargée aussitôt : née moins de 25 s après le dernier signe de vie, c'est elle.
      Plus tard, c'est un doute : il en faut deux de suite, sans vol bien fini entre les deux, pour alléger l'image. */
-  var doute = false, plusLeger = false;                             /* plusLeger : la dernière image perdue a fait baisser la qualité */
+  var doute = false, plusLeger = false;                             /* plusLeger : la dernière image perdue, ou la page tombée, a fait baisser la qualité */
   function temoinTrouve(gpu, naissance) {
     var t = lis(TEMOIN), p = root.performance, d;
     poseTemoin(null); doute = false;
@@ -135,6 +135,7 @@
     d = (naissance || p && (p.timeOrigin || p.timing && p.timing.navigationStart) || t.quand) - t.quand;
     if (d < -1000) return false;                                      /* cette page était déjà là : le témoin vient d'un autre onglet */
     if (d > 25000 && !t.doute) { doute = true; return false; }
+    plusLeger = rang(t.qualite) > 0;
     apprend(gpu, 'memoire', dessous(t.qualite));
     return true;
   }
@@ -369,16 +370,16 @@
     ecoute(document, 'webkitfullscreenchange', surPlein);
 
     /* ---- écran allumé : demandé dans le geste « Décoller », et redemandé au premier toucher si le téléphone a dit non ---- */
-    var film = null, demande = false;
+    var film = null, demande = false, repos = false;
     function veille() {
-      if (!ouvert || document.hidden || e.enPause) return;                /* une pause oubliée laisse le téléphone s'éteindre */
+      if (!ouvert || document.hidden || e.enPause || repos) return;       /* une pause oubliée laisse le téléphone s'éteindre */
       if (iOS() && sansVerrou()) { veilleFilm(); return; }
       if (sommeil || demande || !navigator.wakeLock) return;
       demande = true;                                                     /* une seule demande en route : le clic de « Reprendre » arrive ici deux fois */
       try {
         navigator.wakeLock.request('screen').then(function (w) {
           demande = false;
-          if (!ouvert || e.enPause) { w.release(); return; }
+          if (!ouvert || e.enPause || repos) { w.release(); return; }
           sommeil = w;
           w.addEventListener('release', function () { if (sommeil === w) sommeil = null; });
         }).catch(function () { demande = false; });
@@ -400,7 +401,9 @@
       finVerrou();
       if (film) { try { film.pause(); film.removeAttribute('src'); film.load(); } catch (x2) {} film = null; }
     }
-    ecoute(el, 'click', veille);
+    /* la partie est finie, sa carte est là : le téléphone a le droit de s'éteindre, jusqu'à ce que l'on touche un bouton */
+    e.repos = function () { repos = true; if (film) film.pause(); finVerrou(); };
+    ecoute(el, 'click', function (ev) { if (repos && !(ev.target.closest && ev.target.closest('button'))) return; repos = false; veille(); });
     var revenu = -1e9;                                                /* quand l'appli est revenue devant */
     var dVie = 0;
     function signeDeVie() { var n = Date.now(); if (n - dVie > 8000) { dVie = n; temoin(document.hidden); } }
@@ -520,7 +523,7 @@
       if (!d.ok) throw new Error(d.texte);
       var reg = opts.reglages || GG.sim.reglages || {}, tombe = temoinTrouve(d.gpu), q = choisirImage(opts.qualite || reg.qualite, d.gpu, null, iOS());
       e.auto = q.auto; e.qualite = q.qualite; e.finesse = q.finesse; e.gpu = d.gpu; e.allegee = tombe;
-      if (tombe || opts.allegee && plusLeger) { astuces.unshift('Image allégée pour ce téléphone'); iAstuce = 0; clearTimeout(minuteurAstuce); astuce(); }
+      if ((tombe || opts.allegee) && plusLeger) { astuces.unshift('Image allégée pour ce téléphone'); iAstuce = 0; clearTimeout(minuteurAstuce); astuce(); }
       plusLeger = false;
       var p = { canvas: canvas, antialias: e.qualite !== 'eco', alpha: false, stencil: false, powerPreference: 'high-performance' };
       for (var k in (opts.rendu || {})) p[k] = opts.rendu[k];

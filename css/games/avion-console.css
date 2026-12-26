@@ -98,6 +98,7 @@
    Ni vecteur ni barres roses ne passent sur les chiffres : l’avion se voit entier au-dessus */
 .console-ouverte .av-hud .av-barre { display: flex; border-radius: 11px; } .console-ouverte .av-hud.dedans .av-cap, .console-ouverte .av-hud .av-capb { display: block; } .console-ouverte .av-hud.conseille .av-cap { opacity: 0; }
 .console-ouverte .av-hud .av-barre > div { width: auto; min-width: 0; padding: 3px 13px 4px; } .console-ouverte .av-hud .av-barre > div + div::before { top: 7px; bottom: 7px; }
+.console-ouverte .av-hud .av-barre.avia .av-vz { width: auto; } .console-ouverte .av-hud .av-barre.avia .av-vz em { display: inline; }
 .console-ouverte .av-hud .av-barre small { display: none; } .console-ouverte .av-hud .av-barre b { font-size: 20px; }
 .console-ouverte .av-hud .av-vecteur, .console-ouverte .av-hud .av-fd { opacity: 0; }
 /* l’alarme de vol (décrochage, terrain…) entre l’étape et les voyants : jamais dessous */

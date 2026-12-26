@@ -1868,7 +1868,7 @@
       H.visible(false); cmd.visible(false);
       if (P.libre) { quitter(); return; }
       etat.bilan = o.noter && o.noter(res) || {}; etat.note = !!o.noter; if (etat.note) P.kmNotes = P.km; if (etat.tour) etat.bilan = {};
-      etat.panneau = panneau(e, 'av-large vj-large', htmlFin(P, res, etat.bilan, etat.tour), agir); encore(etat.panneau.el); compte(etat.panneau.el);
+      etat.panneau = panneau(e, 'av-large vj-large', htmlFin(P, res, etat.bilan, etat.tour), agir); if (e.repos) e.repos(); encore(etat.panneau.el); compte(etat.panneau.el);
       for (i = 0; i < 3; i++) if (res.etoiles[i]) joue('bip', { delai: 0.55 + 0.35 * n, hauteur: 1 + 0.16 * n++, volume: 0.7 });
     }
     function compte(el) {

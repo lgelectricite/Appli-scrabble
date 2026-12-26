@@ -1208,6 +1208,7 @@
          venait toutes les trois secondes : il reste huit secondes de plus */
       if (PA && PA.etat.engage) {
         if (PA.alerte) { motV = PA.alerte; tVire = EU && a.hauteur < 90 && !reliefDevant(1e9) ? 0 : 8; }          /* au ras de la piste, le pilote qui remet les gaz prend pour du relief la hauteur qui lui manque */
+        else if (/il monte en tournant$/.test(PA.etat.message)) tVire = 0;          /* il a trouvé seul : plus rien à demander au joueur */
         P.aeroAuto = false; conseil('pilote', tVire > 0 ? motV : motPilote()); return;
       }
       tVire = 0;
@@ -3713,7 +3714,7 @@
     }
 
     /* ---------- fins ---------- */
-    function affiche(classe, html) { ferme(); etat.panneau = panneau(e, classe, html, agir, 350); }      /* jamais deux cartes l’une sur l’autre */
+    function affiche(classe, html) { ferme(); etat.panneau = panneau(e, classe, html, agir, 350); if (e.repos) e.repos(); }      /* jamais deux cartes l’une sur l’autre */
     function finAccident() {
       H.visible(false); K.relever = true;
       affiche('av-bas-p', htmlAccident(P, !!FI && FI.dispo(), H.dire));
