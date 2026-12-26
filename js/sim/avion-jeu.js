@@ -2074,7 +2074,7 @@
     function classe(id, el, c, oui) { oui = !!oui; if (cache[id] !== oui) { cache[id] = oui; el.classList.toggle(c, oui); } }
     function vitesse(v) { return Math.round(avia ? v * 1.94384 : v * 3.6); }
     function altitude(h) { return Math.round(avia ? h * 3.28084 : h); }
-    function distance(d) { if (avia) { d /= 1852; return (d < 1000 ? virgule(d, d < 10 ? 1 : 0) : milliers(d)) + ESP + 'nq'; } return d < 1000 ? Math.round(d / 10) * 10 + ESP + 'm' : (d < 1e5 ? virgule(d / 1000, 1) : milliers(d / 1000)) + ESP + 'km'; }
+    function distance(d) { if (avia) { d /= 1852; return (d < 1000 ? virgule(d, d < 10 ? 1 : 0) : milliers(d)) + ESP + 'NM'; } return d < 1000 ? Math.round(d / 10) * 10 + ESP + 'm' : (d < 1e5 ? virgule(d / 1000, 1) : milliers(d / 1000)) + ESP + 'km'; }
     H.unites = function (n) { avia = n === 'aviation'; cache.uv = null; H.textes(); };
     H.distance = distance;
     /* le bouton du bandeau de conseil : « Montrer », « Faire », « Reprendre » ; H.surConseil et H.boutonConseil viennent du bord */
