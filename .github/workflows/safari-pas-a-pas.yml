@@ -1,0 +1,55 @@
+name: Essai Safari pas à pas
+
+# Quand un essai de tests/safari fige la machine entière, GitHub n'en garde rien : ni journal, ni photo. Ici, il tourne en arrière-plan, et ce qu'il a
+# écrit est mis à l'abri toutes les quelques minutes, avec la mémoire de la machine. En poussant sur une branche claude/… un message de commit qui
+# contient [pas-a-pas: corniche iphone] : l'essai, puis « iphone » ou « mac ».
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    if: contains(github.event.head_commit.message, '[pas-a-pas:')
+    runs-on: macos-26
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/europe/t/
+            !/data/europe/a/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Le départ
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+          GG_CAPTURES: ${{ github.workspace }}/captures
+          GG_TOURS: 1
+        run: |
+          sudo safaridriver --enable
+          grep -rhoE "[a-z0-9.-]+\.workers\.dev|api\.open-meteo\.com" js | sort -u | sed 's/^/127.0.0.1 /' | sudo tee -a /etc/hosts
+          set -- $(printf '%s' "$MESSAGE" | sed -n 's/.*\[pas-a-pas: *\([a-z_]*\) *\([a-z]*\).*/\1 \2/p' | head -1)
+          ls "tests/safari/$1.js"; mkdir -p captures; export ESSAI="$1" SUR="${2:-mac}"
+          nohup bash -c 'node "tests/safari/$ESSAI.js" "$SUR" > captures/sortie.txt 2>&1; echo $? > captures/fin.txt' > /dev/null 2>&1 &
+          nohup bash -c 'while true; do { date; uptime; sysctl vm.swapusage; memory_pressure | tail -1; ps -Ao rss,pcpu,comm -m | head -9; echo; } >> captures/machine.txt 2>&1; sleep 10; done' > /dev/null 2>&1 &
+      - name: 3 minutes
+        run: for i in $(seq 36); do [ -f captures/fin.txt ] && break; sleep 5; done; cat captures/sortie.txt
+      - { uses: actions/upload-artifact@v4, with: { name: pas-03, path: captures, retention-days: 3 } }
+      - name: 6 minutes
+        run: for i in $(seq 36); do [ -f captures/fin.txt ] && break; sleep 5; done; cat captures/sortie.txt
+      - { uses: actions/upload-artifact@v4, with: { name: pas-06, path: captures, retention-days: 3 } }
+      - name: 10 minutes
+        run: for i in $(seq 48); do [ -f captures/fin.txt ] && break; sleep 5; done; cat captures/sortie.txt
+      - { uses: actions/upload-artifact@v4, with: { name: pas-10, path: captures, retention-days: 3 } }
+      - name: 15 minutes
+        run: for i in $(seq 60); do [ -f captures/fin.txt ] && break; sleep 5; done; cat captures/sortie.txt
+      - { uses: actions/upload-artifact@v4, with: { name: pas-15, path: captures, retention-days: 3 } }
+      - name: 25 minutes
+        run: for i in $(seq 120); do [ -f captures/fin.txt ] && break; sleep 5; done; cat captures/sortie.txt
+      - { uses: actions/upload-artifact@v4, with: { name: pas-25, path: captures, retention-days: 3 } }
