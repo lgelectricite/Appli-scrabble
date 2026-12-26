@@ -34,7 +34,8 @@ const IMAGES = async avif => {
   const dit = im => { const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 8; x.drawImage(im, 0, 0, 8, 8); return (im.width || im.naturalWidth) + ' × ' + (im.height || im.naturalHeight) + ', ' + Array.from(x.getImageData(4, 4, 1, 1).data).join('.'); };
   await essaie('AVIF, dans la page', async () => dit(await createImageBitmap(b, op)));
   await essaie('AVIF, dans la page, sans réglage', async () => dit(await createImageBitmap(b)));
-  await essaie('AVIF, dans un ouvrier', () => new Promise((ok, non) => { const w = new Worker(URL.createObjectURL(new Blob(['onmessage = e => createImageBitmap(e.data).then(b => postMessage(b, [b]), x => postMessage(String(x)));']))); w.onerror = non; w.onmessage = e => { w.terminate(); ok(typeof e.data === 'string' ? e.data : dit(e.data)); }; w.postMessage(b); }));
+  /* comme le jeu : l’ouvrier déplie, regarde, et rend l’image au fond d’un objet ; ce qu’il en voit, lui, et ce qui arrive ici */
+  await essaie('AVIF, dans un ouvrier', () => new Promise((ok, non) => { const w = new Worker(URL.createObjectURL(new Blob(['onmessage = e => createImageBitmap(e.data, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).then(b => { let v; try { const x = new OffscreenCanvas(8, 8).getContext("2d", { willReadFrequently: true }); x.drawImage(b, 0, 0, 8, 8); v = Array.from(x.getImageData(4, 4, 1, 1).data).join("."); } catch (q) { v = String(q); } const l = b.width; postMessage({ v, l, r: [{ photo: b }] }, [b]); }).catch(x => postMessage({ v: String(x) }));']))); w.onerror = e => non(new Error(e.message)); w.onmessage = e => { w.terminate(); const d = e.data, f = d.r && d.r[0].photo; let ici; try { ici = f ? dit(f) : 'rien (' + typeof f + ')'; } catch (q) { ici = f.width + ' × ' + f.height + ', ' + q; } ok('là-bas ' + d.l + ', ' + d.v + ' ; ici ' + ici); }; w.postMessage(b); }));
   await essaie('AVIF, par une balise', () => new Promise((ok, non) => { const i = new Image(); i.onload = () => ok(dit(i)); i.onerror = () => non(new Error('refusée')); i.src = URL.createObjectURL(b); }));
   const png = await (await fetch('icons/icon-192.png')).blob(), im = await createImageBitmap(png);
   await essaie('une image du jeu', async () => dit(im)); await essaie('… réduite', async () => dit(await createImageBitmap(im, { resizeWidth: 96, resizeHeight: 96, resizeQuality: 'medium' }))); await essaie('… coupée', async () => dit(await createImageBitmap(im, 0, 64, 192, 64, op)));
@@ -95,6 +96,7 @@ const TEXTURES = async () => {
     (await W.evp(TEXTURES)).forEach(l => console.log('texture', l));
     await W.ev(P.toilesDeLecture, true); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
     (await W.evp(IMAGES, AVIF)).forEach(l => console.log('image, toiles de lecture partout', l));
+    (await W.evp(TEXTURES)).filter(l => /trajet/.test(l)).forEach(l => console.log('texture, toiles de lecture partout', l));
     console.log('cache', JSON.stringify(await W.evp(async () => { const r = await navigator.serviceWorker.getRegistration(), e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; return { sw: !!r, actif: !!(r && r.active), place: e, noms: await caches.keys() }; }).catch(e => String(e))));
     console.log('erreurs', JSON.stringify(await W.ev(() => [window.__erreurs, window.__dehors])));
     console.log('mémoire', JSON.stringify(P.memoire()));
