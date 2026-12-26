@@ -109,6 +109,8 @@
     droite = droite || 0.42;
     return s * (droite * a + (1 - droite) * a * a * a);
   }
+  /* La part droite du doigt, pour le tangage « réaliste » : la loi de vol est déjà douce au centre (loiRealiste, avion-vol.js), un peu moins pour ces deux avions si vifs. */
+  var DROIT = { cigale: 0.65, mistral: 0.6 };
 
   /* Orientation du téléphone → inclinaison de l'image, en degrés.
      angle : celui de l'écran, plus 90 si l'image est tournée en CSS.
@@ -200,7 +202,7 @@
         poseManche(M.x0, M.y0);
       }
       M.dx = courbe(borne(dx / r, -1, 1), 0.07);
-      M.dy = courbe(borne(dy / r, -1, 1), 0.07, type === 'avion' && R.realiste ? 0.8 : 0);          /* en « réaliste », la loi de vol est déjà douce au centre (loiRealiste, avion-vol.js) */
+      M.dy = courbe(borne(dy / r, -1, 1), 0.07, type === 'avion' && R.realiste ? DROIT[R.avion] || 0.8 : 0);
       var v = d > M.rayon ? M.rayon / d : 1;
       rond.style.transform = 'translate(' + (dx * v).toFixed(1) + 'px,' + (type === 'voiture' ? '0' : (dy * v).toFixed(1)) + 'px)';
     }

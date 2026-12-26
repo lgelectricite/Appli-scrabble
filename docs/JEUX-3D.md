@@ -272,12 +272,15 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
     décrochage, sauf au bout de la course ; après le toucher, le nez descend sans tomber. Cigale, Mistral et Pélican ont des câbles : le braquage par g se calcule
     dans leur fiche et l’avion répond avec sa propre vivacité ; décrochage, vrille et voltige sont ceux d’avant. Une gouverne dure (panne) ne rend que sa part des g.
     Les réglages : `reel.main` dans la fiche de l’avion (mode d’emploi au-dessus des fiches), la course du téléphone dans `PROFILS` (§ 11.8), la courbe du doigt
-    dans commandes.js (`courbe`, presque droite en « réaliste »). En « assisté », `assiste.main` adoucit la main du Mistral et de la Cigale ; devant le relief
+    dans commandes.js (`courbe` et `DROIT`, presque droite en « réaliste », moins pour la Cigale et le Mistral). En « assisté », `assiste.main` adoucit la main du Mistral et de la Cigale ; devant le relief
     (« Terrain ! »), ils gardent toute leur vivacité. La boucle du Mistral (voltige permise, main au-delà de 0,88) s’engage en tirant de plus en plus : 5 g au bout
     de la course, 4 de plus par seconde au départ (`assiste.figure`). Les fourchettes, prises sur de vrais avions de même taille, sont gardées par
     `tests/test_avion_vol.js` (« La main en tangage ») et, du téléphone ou du doigt jusqu’au nez, par `tests/test_inclinaison.js`.
   - *Le pilote automatique* calcule lui-même son braquage : il envoie `direct: true` et garde la gouverne en direct, sa loi n’a pas bougé. Quand il rend la main, ce
     qu’il tenait passe au compensateur et la main part du neutre ; quand il la reprend, il part du braquage du moment : ni marche, ni à-coup.
+  - *« Terrain ! »* regarde où l’avion sera dans quelques secondes s’il garde sa pente (`terrainDevant`, avion-jeu.js) : six secondes en « assisté » et pour les
+    avions légers, neuf pour le Pélican, douze pour la Comète et le Zénith, qui en mettent deux à cabrer. Mesuré : dix degrés de téléphone une seconde après
+    l’alarme passent la montagne ; avec six secondes pour tous, un avion de ligne sur dix.
   - *Au roulage*, l’avion de ligne va droit tout seul : palonnier lâché, l’équipage tient des pieds la ligne où il roule, quel que soit le vent de travers
     (`tenirLigne`, avion-vol.js ; demande du joueur du 24/12/2026). Le pied du joueur s’ajoute à celui qui tient le vent, donc un coup de palonnier donne le même
     virage par tous les vents. Une panne d’un seul côté (moteur, pneu, jambe) tire toujours, et l’hélice des petits avions aussi. Le pilote automatique a ses

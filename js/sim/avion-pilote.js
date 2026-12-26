@@ -1413,8 +1413,8 @@
 
     /*
      * Reprise en main. Téléphone incliné : la tenue bouge toute seule de quelques degrés, on la suit doucement (bt, br). Un geste
-     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien. En tangage : 13 à
-     * 15° de téléphone en « réaliste » (0,52 ; 19° pour le Mistral), 10 à 11° en « assisté » (0,46) ; au doigt, trois cinquièmes de sa course (0,50 et 0,30).
+     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien. En tangage, d’un geste
+     * d’une demi-seconde : 17 à 18° de téléphone en « réaliste » (0,52 ; 21° pour le Mistral), 11 à 13° en « assisté » (0,46) ; au doigt, trois cinquièmes de sa course (0,50 et 0,30).
      */
     p.joueur = function (t, r, l, gaz, dt) {
       t = nb(t, 0); r = nb(r, 0); l = nb(l, 0); dt = nb(dt, 0);

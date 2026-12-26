@@ -415,11 +415,11 @@ function nezAuTelephone() {
     const X = [5, 10, 15].map(ordre), l = [false, true].map(lent => X.map(x => depart(id, x, lent))), ok = l.every(q => q.every((v, i) => v >= b[2 * i] && v <= b[2 * i + 1]));
     check(V.AVIONS[id].nom + ' : 5, 10 et 15° de téléphone, une correction puis une manœuvre', ok && ordre(26) > 0.98, 'le nez part à ' + l.map((q, i) => q.map(v => f(v)).join(' ; ') + (i ? ' en approche' : ' en croisière')).join(', ') + ' (°/s)');
   }
-  /* le doigt a sa propre courbe, douce au centre ; la loi de vol l'est aussi. Les deux ensemble, la mi-course ne faisait presque plus rien */
-  const moitie = { cigale: [2.9, 6.5], mistral: [4.4, 12], pelican: [1.3, 4.2], comete: [0.9, 2.6], zenith: [0.7, 2.1] }, dit = [], non = [];
-  for (const id in moitie) { const x = auDoigt('realiste', 0, 0.5).tangage, l = [false, true].map(lent => depart(id, x, lent)); if (!l.every(q => q > moitie[id][0] && q < moitie[id][1])) non.push(V.AVIONS[id].nom); dit.push(V.AVIONS[id].nom + ' ' + l.map(q => f(q)).join(' et ')); }
+  /* le doigt a sa propre courbe, douce au centre ; la loi de vol l'est aussi. Les deux ensemble, la mi-course ne faisait presque plus rien. Une seule courbe pour tous rendait le Mistral plus vif au doigt qu'avant la demande du joueur (6,4 °/s en approche) */
+  const moitie = { cigale: [2.9, 3.7], mistral: [4.2, 5.4], pelican: [1.3, 4.2], comete: [0.9, 2.6], zenith: [0.7, 2.1] }, dit = [], non = [];
+  for (const id in moitie) { const x = auDoigt('realiste', 0, 0.5, id).tangage, l = [false, true].map(lent => depart(id, x, lent)); if (!l.every(q => q > moitie[id][0] && q < moitie[id][1])) non.push(V.AVIONS[id].nom); dit.push(V.AVIONS[id].nom + ' ' + l.map(q => f(q)).join(' et ')); }
   check('au doigt, la mi-course est une vraie manœuvre', !non.length, (non.length ? 'hors de la fourchette : ' + non.join(', ') + ' ; ' : '') + dit.join(', ') + ' °/s');
-  const a = auDoigt('assiste', 0.5, 0.5), r = auDoigt('realiste', 0.5, 0.5), a2 = auDoigt('assiste', 0.5, 0.5, true), r2 = auDoigt('realiste', 0.5, 0.5, true);
+  const a = auDoigt('assiste', 0.5, 0.5), r = auDoigt('realiste', 0.5, 0.5), a2 = auDoigt('assiste', 0.5, 0.5, 'comete', true), r2 = auDoigt('realiste', 0.5, 0.5, 'comete', true);
   check('… le roulis et l’« assisté » gardent leur courbe', a.tangage === a.roulis && r.roulis === a.roulis && r.tangage > 1.3 * a.tangage && a2.tangage === a2.roulis && r2.roulis === a2.roulis, 'mi-course : ' + f(a.tangage, 2) + ', et ' + f(r.tangage, 2) + ' en tangage « réaliste »');
   const rend = (mode, y) => {
     const a = V.creer('comete', { y: 2000, assistance: mode, graine: 3 }), p = PA.creer('comete', { manche: 'doigt', pistes: [] }), c = { tangage: 0, roulis: 0, lacet: 0, gaz: a.gaz }, m = { sol: () => ({ y: 0, nx: 0, ny: 1, nz: 0, type: 'terre' }), hauteur: () => 0 }, x = auDoigt(mode, 0, y).tangage; p.engager(true, a);
@@ -429,7 +429,7 @@ function nezAuTelephone() {
   check('au doigt, reprendre la main au pilote automatique demande le même geste dans les deux modes', ['assiste', 'realiste'].every(m => !rend(m, 0.5) && rend(m, 0.8)), 'pas à la mi-course, oui aux quatre cinquièmes');
 }
 /* une page de papier, juste assez pour poser un doigt sur le manche de js/sim/commandes.js, ou y brancher une manette. x, y : part de la course ; rend l'ordre reçu par l'avion */
-function auDoigt(mode, x, y, manette) {
+function auDoigt(mode, x, y, avion, manette) {
   const G = globalThis, garde = ['document', 'navigator', 'addEventListener', 'removeEventListener'].map(k => [k, Object.getOwnPropertyDescriptor(G, k)]), met = (k, v) => Object.defineProperty(G, k, { value: v, configurable: true, writable: true }), zones = [], rien = () => {};
   const noeud = () => {
     const e = { style: { setProperty: rien }, className: '', ecoutes: {}, classList: { add: rien, remove: rien, toggle: rien }, addEventListener: (t, g) => { e.ecoutes[t] = g; }, appendChild: q => { zones.push(q); return q; }, querySelector: () => noeud() };
@@ -438,7 +438,7 @@ function auDoigt(mode, x, y, manette) {
   };
   met('document', { createElement: noeud, head: noeud(), body: noeud(), getElementById: () => null }); met('addEventListener', rien); met('removeEventListener', rien); met('navigator', { getGamepads: () => manette ? [{ connected: true, axes: [x, y], buttons: [] }] : [] });
   try {
-    const c = C.creer({ ecran: { el: noeud(), l: 900, h: 420, marges: { g: 0, d: 0, h: 0, b: 0 }, point: e => e, surTaille: () => rien }, type: 'avion', reglages: { assistance: mode } }), doigt = (X, Y) => ({ pointerId: 1, x: X, y: Y, preventDefault: rien, stopPropagation: rien });
+    const c = C.creer({ ecran: { el: noeud(), l: 900, h: 420, marges: { g: 0, d: 0, h: 0, b: 0 }, point: e => e, surTaille: () => rien }, type: 'avion', reglages: { assistance: mode, avion } }), doigt = (X, Y) => ({ pointerId: 1, x: X, y: Y, preventDefault: rien, stopPropagation: rien });
     if (!manette) { const z = zones.find(q => q.className === 'sim-zone').ecoutes; z.pointerdown(doigt(100, 200)); z.pointermove(doigt(100 + 62 * x, 200 + 62 * y)); }
     let s; for (let i = 0; i < 60; i++) s = c.lire(1 / 60); s = { tangage: s.tangage, roulis: s.roulis }; c.detruire(); return s;
   } finally { garde.forEach(([k, v]) => { if (v) Object.defineProperty(G, k, v); else delete G[k]; }); }

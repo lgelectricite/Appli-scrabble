@@ -238,6 +238,39 @@ if (!ids.length) {
     for (t = 0; t < 6; t += 1 / 60) { k.roulis = Math.min(0.8, k.roulis + 1.6 / 60); k.gaz = P.c.gaz; P.pas(1 / 60, k); vide(P); if (coupe < 0 && !P.pilote.etat.engage) coupe = t; if (coupe < 0 || t < coupe + 0.5) { if (avant !== null) pire = Math.max(pire, Math.abs(P.c.roulis - avant)); avant = P.c.roulis; } }
     check('pencher franchement débraye le pilote automatique', engage && coupe > 0 && coupe < 1.5 && !P.pilote.etat.engage, 'en ' + coupe.toFixed(1) + ' s');
     check('sans à-coup : l’ordre passe d’une main à l’autre en continu', pire < 0.12 && P.a.roulis > r0 + 8, 'plus grand saut ' + pire.toFixed(3));
+    /* le pilote automatique braque lui-même la gouverne (« direct ») ; la main, elle, demande des g. Rendue, elle retrouve sa loi : sinon le même geste lèverait le nez cinq fois plus vite */
+    const leve = pilote => {
+      const P = partie(libre('comete', { depart: { x: 0, y: 2400, z: 9000, cap: 200, vitesse: 140, pente: 0, gaz: 0.5, volets: 0, train: false } }), 'realiste'), k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.5, freins: 0, actions: [] }; let q = 0, direct = false;
+      for (let i = 0; i < 9 * 60; i++) { if (pilote && i === 60) P.pilote.engager(true, P.a); if (pilote && i === 240) { direct = P.pilote.etat.engage && P.c.direct === true; P.pilote.engager(false, P.a); } k.tangage = i > 300 ? 0.34 : 0; k.gaz = P.c.gaz; P.pas(1 / 60, k); vide(P); if (i > 300) q = Math.max(q, P.a.w.x * 180 / Math.PI); }
+      return { q, direct, apres: P.c.direct };
+    }, avec = leve(true), sans = leve(false);
+    check('… et la main retrouve son poids : dix degrés de téléphone lèvent le nez aussi doucement qu’avant le pilote', avec.direct && !avec.apres && avec.q < 2.5 && Math.abs(avec.q - sans.q) < 0.3, avec.q.toFixed(1) + ' °/s, ' + sans.q.toFixed(1) + ' sans l’avoir engagé');
+  }
+
+  /* en « réaliste », « Terrain ! » est le seul avertissement. Le joueur met une seconde à réagir, remet les ailes à plat et relève le nez d’un geste ordinaire : dix degrés de
+     téléphone. Un avion lourd met deux secondes à cabrer ; prévenu six secondes d’avance comme les autres, un sur dix passait la montagne */
+  console.log('--- « Terrain ! » sonne à temps ---');
+  {
+    const I = require(ROOT + '/js/sim/inclinaison.js'), V = GG.sim.vol, vers = []; let n = 12345; const H = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648;
+    while (vers.length < 16) {
+      const x = -26000 + H() * 52000, z = -26000 + H() * 30000, y = 350 + H() * 1500, cap = H() * 360, k = cap * Math.PI / 180; if (monde.hauteur(x, z) > y - 250) continue;
+      for (let d = 1500; d < 9000; d += 250) { const X = x + Math.sin(k) * d, Z = z - Math.cos(k) * d; if (Math.abs(X) > 28000 || Math.abs(Z) > 20000) break; if (monde.hauteur(X, Z) > y) { vers.push({ x, y, z, cap }); break; } }
+    }
+    [['comete', 220], ['zenith', 230], ['pelican', 130]].forEach(([avion, kt]) => {
+      const pr = I.PROFILS[avion].realiste, ordre = I._reponse(10 / pr.tangage, 1.2 / pr.tangage, pr.kt); let sonne = 0, passe = 0;
+      vers.forEach(d => {
+        const P = partie(libre(avion, { meteo: { vent: { de: 120, force: 0, rafales: 0 } }, depart: { piste: 'nice-04r', sens: '04R' } }), 'realiste'), a = P.a, k = { tangage: 0, roulis: 0, lacet: 0, gaz: 0.6, freins: 0, actions: [] }; let s = -1;
+        V.replacer(a, { x: d.x, y: d.y, z: d.z, cap: d.cap, vitesse: kt * V.KT / Math.sqrt(V.densite(d.y) / 1.225), pente: 0, gaz: 0.6, volets: 0, train: false, carburant: a.carburant, assistance: 'realiste' }); P.enVol = 20; P.c.train = false; P.c.volets = 0;
+        for (let t = 0; t < 130 && P.phase === 'vol' && !(s >= 0 && t > s + 10); t += 1 / 60) {
+          if (s < 0 && P.alarme === 'terrain') { s = t; sonne++; }
+          const u = s < 0 ? 0 : Math.max(0, Math.min(1, (t - s - 1) / 0.4)); k.tangage = ordre * u * u * (3 - 2 * u); k.roulis = u ? Math.max(-0.5, Math.min(0.5, -a.roulis / 30)) : 0; k.actions = []; P.pas(1 / 60, k); vide(P);
+        }
+        if (s >= 0 && P.phase === 'vol') passe++;
+      });
+      check(avion + ' en palier vers la montagne : l’alarme, une seconde, dix degrés de téléphone, et il passe', sonne >= 7 && passe >= sonne - 1, passe + ' fois sur ' + sonne);
+    });
+    const nice = { depart: { piste: 'nice-04r', sens: '04R' } }, P = partie(libre('comete', nice), 'realiste'), Q = partie(libre('cigale', nice), 'realiste'), dit = (p, cause) => { p.cause = cause; return J._consolation(p); };
+    check('train cassé en touchant : on parle de relever le nez, pas de sortir le train', ['Le train avant a cédé : posé sur le nez', 'Atterrissage trop dur : le train a cédé'].every(c => /vingt mètres/.test(dit(P, c)) && /cinq mètres/.test(dit(Q, c))) && /Sortez le train/.test(dit(P, 'Posé sur le ventre, train rentré')), dit(P, 'Atterrissage trop dur : le train a cédé'));
   }
 
   console.log('--- Moteurs éteints : la mise en route ---');
