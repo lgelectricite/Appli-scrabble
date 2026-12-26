@@ -127,8 +127,20 @@ function oeil(S) {
   check('en marche arrière, on conduit de derrière, et l’on rentre en repartant ; qui a ôté son casque pour la vue le retrouve', !mal.length, (mal.length ? mal : dits).join(' ; '));
 }
 
+/* « Pause » au milieu des autres, sur une forte pente : la machine freine, puis se tient là, le temps qu’il faut. Le frein de parc, lui, ne retient que l’essieu arrière : nez en bas, au-delà de 30 %, elle filait de vingt-sept mètres par minute */
+function pente() {
+  const mal = [], dits = [];
+  for (const id of Object.keys(QP.VEHICULES)) for (const p of [15, 25, 35, 45]) for (const sens of [1, -1]) {
+    const S = O.QS.essai({ nature: () => O.QS.N.terre, hauteur: (x, z) => p / 100 * sens * z, detail: false }), v = QP.creer(id, S, { x: 0, z: 0, cap: 0 }), A = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, parking: true, glisse: 0 };
+    QP.replacer(v, { x: 0, z: 0, cap: 0, vitesse: 6 }); let x = 0, z = 0;
+    for (let i = 0; i < 30 * 60; i++) { if (i === 10 * 60) { x = v.x; z = v.z; } if (v.vitesse > 0.8) { A.parking = false; A.freins = 0.7; } else J._retenir(A, v, true, 1 / 60); QP.pas(v, A, 1 / 60); }
+    const g = Math.hypot(v.x - x, v.z - z); if (g > 0.1 || v.retourne) mal.push(id + ', ' + p + ' % nez en ' + (sens > 0 ? 'bas' : 'haut') + ' : ' + g.toFixed(1) + ' m en vingt secondes'); dits.push(g);
+  }
+  check('en pause au milieu des autres, elle tient dans la pente, jusqu’à 45 %, nez en bas comme en l’air', !mal.length, mal.length ? mal.slice(0, 5).join(' ; ') : 'au pire ' + (100 * Math.max(...dits)).toFixed(0) + ' cm en vingt secondes');
+}
+
 (async () => {
-  sons(); roues(); mains();
+  sons(); roues(); mains(); pente();
   for (const id of Object.keys(MENU.CARTES)) {
     if (veut.length && veut.indexOf(id) < 0) continue; const l = J._defis(id), c = COINS[id], mares = J._mares(id, c.x0, c.z0), S = await O.monde(id, { humidite: 0.1, bourbiers: mares }), T = [];
     console.log('\n' + id); check('la carte du menu et le jeu montrent les mêmes', l.length > 0 && l === MENU.FRANCHIS[id] && J.defis(id) === l.length, l.length + ' endroits'); check('des noms différents, à plus de cinquante mètres l’un de l’autre', new Set(l.map(q => q[0])).size === l.length && l.every((a, i) => l.every((b, k) => k <= i || Math.hypot(a[1] - b[1], a[2] - b[2]) > 50)));

@@ -1374,7 +1374,7 @@
     /* P : tout ce qui vit pendant la partie ; les panneaux y lisent ce qu’ils montrent */
     var P = {
       phase: 'charge', libre: !!L && L.jeu !== 'chrono', fiche: L && L.jeu !== 'chrono' ? null : f, titre: L && L.jeu !== 'chrono' ? (ENS ? 'Balade' : 'Sortie libre') : f ? f.nom : 'Chrono', lieu: f ? f.lieu : '', etoilesTemps: '', M: null, F: F, R: R, K: null, machines: [], charge: null,
-      balade: null, fantome: null, rec: null, carte: !!sim.quadCarte, topo: null, but: null, regl: { niveau: R.aide, boite: R.boite }, ordres: undefined, forcer: null, ralenti: 1, tFin: 0, fige: null, panneau: null, pause: null, ens: null, halte: false, arret: false,
+      balade: null, fantome: null, rec: null, carte: !!sim.quadCarte, topo: null, but: null, regl: { niveau: R.aide, boite: R.boite }, ordres: undefined, forcer: null, ralenti: 1, tFin: 0, fige: null, panneau: null, pause: null, ens: null, halte: false, cache: false, arret: false,
       tour: !!o.tour, secours: false, note: null, noteFaite: false, res: null, sons: null, bruits: null, phare: false, allege: 0, mesure: { commandes: 0, physique: 0, sol: 0, mission: 0, camera: 0, machines: 0, nature: 0, decor: 0, sons: 0, affichage: 0, rendu: 0 }, mesurer: false
     };
     function quitte() { return erreur('annule', 'Partie quittée.'); }
@@ -1470,7 +1470,7 @@
       e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(true); }, surPause: surPause, surLent: alleger,
         surReprendre: relancer, peutReprendre: aReprendre, motReprise: P.libre ? 'Reprendre la sortie' : 'Reprendre à la dernière porte', motGarde: P.libre ? 'Votre sortie est gardée' : 'Votre mission est gardée' });
     } catch (x) { return Promise.reject(x); }
-    e._annuleJeu = true; P.e = e; ecoute(e.canvas, 'webglcontextlost', function () { coupure = true; });
+    e._annuleJeu = true; P.e = e; ecoute(e.canvas, 'webglcontextlost', function () { coupure = true; if (X) X.cache(); });
     var fermeEcran = e.fermer, glEcran = e.renderer.getContext(), creeTexture = glEcran.createTexture, texturesFaites = [];
     glEcran.createTexture = function () { var t = creeTexture.call(glEcran); texturesFaites.push(t); return t; };
     e.fermer = function (x) {
@@ -1480,7 +1480,7 @@
     };
     /*
      * À plusieurs, « Pause » n’arrête que ma machine (P.halte) : l’image, les amis et mes nouvelles continuent. Seul un téléphone verrouillé, ou une autre appli par-dessus, arrête
-     * l’écran pour de bon ; au retour, on retrouve le panneau, et les autres.
+     * l’écran pour de bon : chez les autres, ma machine s’arrête là, net. Au retour, on la retrouve de même, à l’arrêt, avec le panneau, et les autres.
      */
     var pauseEcran = e.pause;
     if (ENS) {
@@ -1492,7 +1492,7 @@
       };
       ecoute(document, 'visibilitychange', function () { if (!document.hidden) setTimeout(versHalte, 0); });
     }
-    function versHalte() { if (!vivant || !X || !e.enPause || document.hidden || coupee() || P.essai || P.phase === 'charge' || P.phase === 'pret') return; P.halte = !P.panneau; pauseEcran.call(e, false, 'halte'); C.cmd.visible(false); }
+    function versHalte() { if (!vivant || !X || !e.enPause || document.hidden || coupee() || P.essai || P.phase === 'charge' || P.phase === 'pret') return; if (P.cache) QP.immobiliser(moi.v); P.cache = false; P.halte = !P.panneau; pauseEcran.call(e, false, 'halte'); C.cmd.visible(false); }
     function halte(oui, cause) {
       if (P.halte === oui || !C) return;
       if (oui && (P.panneau || P.phase === 'podium')) { if (cause === 'retour') setTimeout(quitter, 0); return; }
@@ -1569,7 +1569,7 @@
     }).then(function (accord) {
       ouvert(); clearInterval(bar.m); e.chargement(1, 'En route');
       priseEnMain(accord || 'refuse', function () { if (X || P.libre || o.dejaEssaye || o.connue && !o.tour) partir(); else exposer(); });
-      e.boucle(function (dt) { try { image(dt); } catch (x) { aReprendre(); throw x; } });      /* une avarie : le moteur se tait avant que l’écran ne le dise */
+      e.boucle(function (dt) { try { image(dt); } catch (x) { aReprendre(); if (X) X.cache(); throw x; } });      /* une avarie : le moteur se tait avant que l’écran ne le dise, et ma machine s’arrête chez les autres */
     }).then(null, function (x) { if (!vivant) return; if (coupee()) { clearInterval(bar.m); return; } finir(null); throw x; });
     }
 
@@ -1764,7 +1764,7 @@
 
     /* ================================================================ une image */
     var PT = { x: 0, y: 0, z: 0 }, PU = { x: 0, y: 0, z: 0 }, V3 = new THREE.Vector3(), NO = { x: 0, y: 1, z: 0 }, tB = 0, tLent = 0, tVib = 0, tPlante = 0, tCouche = 0, couche = false, selle = false, COUCHE = /Couché|en selle/, tBord = 0, bAvant = 1e9, pres = false, tRoute = 0, lance = false, lecon = 0, tLecon = 0, choix = { secours: false, plante: false, texte: 'Relever', recule: false, decroche: false }, wAir = [0, 0, 0, 0], wPat = [0, 0, 0, 0];
-    var ARRET = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: true, neutre: false, boite: 'auto' };
+    var ARRET = { direction: 0, gaz: 0, freins: 0, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: 0, monter: false, descendre: false, parking: true, neutre: false, boite: 'auto', glisse: 0 };
     var MI = new Float64Array(24 * 4), nMi = 0, iMi = 0;                                                  /* les miettes : les derniers endroits où elle roulait bien, tous les deux mètres */
     var top = 0;
     function chrono(poste) { var t = heure() * 1000; if (poste) P.mesure[poste] += (t - top - P.mesure[poste]) * 0.05; top = t; }      /* moyennes glissantes, seulement à l’atelier */
@@ -1795,14 +1795,14 @@
       j = C.lire(dt, v); if (perdu && abs(j.direction) > 0.08) pouce = true;
       if (P.forcer) { q = P.forcer(dt, j, v); if (q && q !== j) for (i in q) j[i] = q[i]; }                /* le conducteur du banc d’essai peut ne dire que ce qu’il change */
       if (P.mesurer) chrono('commandes');
-      if (X) { X.lire(dt); X.regles(dt); if (!vivant) return; if (P.fige) X.envoyer(v); }                  /* les amis d’abord, et ce qui vient de changer ; eux n’attendent pas la fin de mon fondu */
+      if (X) { X.lire(dt); X.regles(dt); if (!vivant) return; if (P.fige) X.envoyer(v, true); }            /* les amis d’abord, et ce qui vient de changer ; eux n’attendent pas la fin de mon fondu : ma machine s’y arrête */
       if (P.fige) return;                                                                                  /* pendant un fondu, le monde attend */
       tenu = !!X && (P.halte || P.phase !== 'route' || X.retenu()); if (tenu) roule = false;
       court = tenu && P.halte && P.phase === 'route' && !X.retenu() && abs(v.vitesse) > 0.3;                /* « Pause » en plein élan : elle freine, et court encore cinq à quinze mètres. Une porte, l’arrivée franchies là comptent */
       if (P.phase === 'fin' || P.phase === 'bilan' || X && P.halte || rangee) { j.gaz = 0; j.treuil = 0; j.direction = 0; j.freins = 0.7; roule = v.vitesse > 0.8; }
       if (roule) { P.ordres = QP.aider(v, j, P.regl, d, P.ordres); q = X ? X.tient(j, d) : ''; if (q) { P.ordres.freins = 1; P.ordres.gaz = 0; P.ordres.parking = q === 'cable'; } contacts(); if (X) X.toucher(v); QP.pas(v, P.ordres, d); }
       else if (rangee && (tCale = v.vitesse < 0.05 && v.vitesse > -0.05 ? tCale + d : 0) > 1.5) v.evenements.length = 0;      /* elle ne bouge plus : on ne la calcule plus */
-      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; ARRET.parking = !X || abs(v.vitesse) < 0.5; ARRET.freins = ARRET.parking ? 0 : 0.8; if (X) X.toucher(v); ARRET.neutre = P.phase === 'route' && !P.halte; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort ; bousculée par un ami, elle freine */
+      else { ARRET.direction = P.phase === 'bilan' ? 0 : j.direction; ARRET.mode = j.mode; ARRET.gamme = j.gamme; if (X) { retenir(ARRET, v, tenu, d); X.toucher(v); } ARRET.neutre = P.phase === 'route' && !P.halte; ARRET.gaz = ARRET.neutre ? j.gaz : 0; QP.pas(v, ARRET, d); }      /* le guidon répond toujours ; pendant « trois, deux, un », le moteur aussi, au point mort */
       v.feux = v.freins > 0.04; v.plante = tPlante > 2;                                                            /* le feu stop, et « il ne s’en sort pas », tels que les autres téléphones les verront (§ 8.3) ; à l’écran, quad-modeles.js allume le feu au même seuil */
       if (X) X.envoyer(v);
       if (P.essai) P.essai.maj(dt);
@@ -2110,7 +2110,7 @@
       if (cause === 'halte') { if (P.bruits) P.bruits.pause(false); if (P.sons && P.sons.pause) P.sons.pause(false); P.arret = true; X.visible(false); return; }      /* l’écran repart, le panneau reste */
       /* le geste de retour, au bord de l’écran, ne passe pas par e.pause : ici, il ouvre la pause, la referme, ou, du podium, rentre au salon */
       if (X && oui && cause === 'retour' && !P.essai && P.phase !== 'charge' && P.phase !== 'pret') { setTimeout(function () { var h = P.halte; if (!vivant) return; pauseEcran.call(e, false, 'halte'); if (h) halte(false); else { X.visible(P.phase !== 'podium'); halte(true, 'retour'); } }, 0); return; }
-      if (X && oui) { if (cause === 'cache') X.cache(); if (!document.hidden) setTimeout(versHalte, 0); }
+      if (X && oui) { if (cause === 'cache') { P.cache = true; X.cache(); } if (!document.hidden) setTimeout(versHalte, 0); }
       if (P.bruits) P.bruits.pause(oui); if (P.sons && P.sons.pause) P.sons.pause(oui);
       lacheRegard(); C.cmd.visible(!oui && P.phase === 'route');                                           /* un doigt dont le lever se perd (une alerte, le bord de l’écran) ne garde ni les gaz ni le regard */
       if (P.essai) { P.arret = oui; P.essai.pause(oui); return; }
@@ -2382,7 +2382,9 @@
     for (n = 0; n < 6; n++) for (a = 0; a < 360; a += 30) if (va(w.x - sin((w.cap + a) * RAD) * D_[n], w.z + cos((w.cap + a) * RAD) * D_[n], 0.28)) return l[rang];
     return l.length ? l[rang % l.length] : null;
   }
-  MOD._presDe = presDe;
+  /* à l’arrêt au milieu des autres (A : ses ordres) : le frein de parc ; bousculée, elle freine ; et s’il ne la tient pas (nez en bas, au-delà de 30 %), le pied reste sur la pédale jusqu’à ce qu’elle reparte */
+  function retenir(A, v, tenu, d) { A.parking = Math.abs(v.vitesse) < 0.5; if (!tenu) A.glisse = 0; else if (A.parking && Math.abs(v.vitesse) > 0.1) A.glisse += d; A.freins = !A.parking || A.glisse > 0.4 ? 0.8 : 0; }
+  MOD._presDe = presDe; MOD._retenir = retenir;
 
   function etCie(l) { return l.length < 2 ? l[0] || '' : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1]; }      /* « Léa, Tom et Zoé » */
   function gens(l) { var t = etCie(l); return l.length > 2 && t.length > 22 ? l.length + ' joueurs' : t; }              /* là où il faut tenir sur une ligne : « 5 joueurs » */
@@ -2496,8 +2498,8 @@
       }
     };
     X.toucher = function (v) { E.toucher(v); };
-    X.envoyer = function (v) { E.envoyer(v); };
-    X.cache = function () { E.pause(); };      /* ma page se cache : ma machine s’arrête chez les autres avant que le téléphone ne s’endorme */
+    X.envoyer = function (v, arret) { E.envoyer(v, arret); };
+    X.cache = function () { E.pause(); };      /* ma page se cache, mon image est perdue : ma machine s’arrête chez les autres, tout de suite */
     X.retenu = function () { return chrono && (!X.go || !!X.vu || X.dejaArrive); };
     /* le chronomètre est celui de tout le monde, celui de l’hôte : depuis le feu, ou depuis que mon tour a commencé, que je bouge ou non. On le pose juste avant que la mission n’ajoute son pas */
     X.heure = function (M, dt) {

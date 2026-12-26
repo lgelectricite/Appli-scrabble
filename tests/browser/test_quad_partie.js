@@ -352,7 +352,9 @@ function consignes() {
     }), dela = () => Math.hypot(lea.vus.h.x - dodo.x, lea.vus.h.z - dodo.z);
     const vite = await A.jusque(() => Math.hypot(lea.vus.h.v.x, lea.vus.h.v.z) < 0.1 && dela() < 0.4, 1.4), pres = lea.vus.h.present; await A.attends(2500); r = { dodo, vite, pres, ensuite: dela() };
     check('mon téléphone se verrouille à ' + Math.round(3.6 * dodo.vitesse) + ' km/h : l’amie me voit m’arrêter là, aussitôt, et rien ne roule tout seul ensuite', x && dodo.dort && vite && pres > 0.95 && r.ensuite < 0.4, r);
-    await p.evaluate(() => { B.rend(); B.cache(false); }); x = await voit(() => B.jeu().halte && !B.jeu().e.enPause && !!document.querySelector('#sim-plein .qj-pause'), 10); await p.evaluate(() => { GG.sim.test.commander(null); B.jeu().e.pause(false); }); await voit(() => !B.jeu().halte, 10);
+    await p.evaluate(() => { B.rend(); B.cache(false); }); x = await voit(() => B.jeu().halte && !B.jeu().e.enPause && !!document.querySelector('#sim-plein .qj-pause'), 10); await p.waitForTimeout(700);
+    const pose = await p.evaluate(() => { const v = B.jeu().moi.v; return { x: v.x, z: v.z, vitesse: v.vitesse }; }), glisse = Math.hypot(pose.x - dodo.x, pose.z - dodo.z); check('… au réveil, ma machine est à l’arrêt là où elle me voyait, sans finir son élan derrière le panneau', Math.abs(pose.vitesse) < 0.5 && glisse < 0.8, { dodo, pose, glisse });
+    await p.evaluate(() => { GG.sim.test.commander(null); B.jeu().e.pause(false); }); await voit(() => !B.jeu().halte, 10);
     check('… au réveil : le panneau « Pause », et elle me revoit, à la même place', x && await A.jusque(() => lea.vus.h.present > 0.95 && dela() < 3, 15), { x, present: lea.vus.h.present, la: dela() });
     await p.evaluate(m => GG.sim.test.aller(m.x, m.z, m.cap), ou); lea.poser(elle.x, elle.z, elle.cap); await voit(() => B.ami('Léa').distance < 26 && B.ami('Léa').present > 0.95, 20);      /* chacun où il était */
 

@@ -69,7 +69,7 @@ partie('fichier', function () {
   check('moins de 200 Ko', s.length < 200e3, f(s.length / 1024, 0) + ' Ko');
   vm.runInContext(fs.readFileSync(path.join(racine, 'js/sim/quad-sol.js'), 'utf8'), bac); vm.runInContext(s, bac);
   check('se charge comme une simple balise, sans module', vm.runInContext('var v = GG.sim.quadPhysique.creer("sanglier", GG.sim.quadSol.essai({}), {x: 0, z: 0}); GG.sim.quadPhysique.pas(v, {gaz: 0.5}, 0.1); v.moteur.tours > 1000', bac) === true);
-  ['VEHICULES', 'preparer', 'creer', 'aider', 'pas', 'replacer', 'redresser', 'accrocher', 'decrocher', 'energie'].forEach(function (k) { if (!QP[k]) check('interface : ' + k, false); });
+  ['VEHICULES', 'preparer', 'creer', 'aider', 'pas', 'replacer', 'redresser', 'immobiliser', 'accrocher', 'decrocher', 'energie'].forEach(function (k) { if (!QP[k]) check('interface : ' + k, false); });
 });
 
 /* ================================================================== les fiches : la table du cahier, et ce que le véhicule posé en fait */
@@ -934,6 +934,24 @@ partie('ensemble', function () {
   check('replacé sur le pont, ou dessous ; et sans dire la hauteur, du côté où il est', Math.abs(a) < 0.1 && Math.abs(b + 2.5) < 0.1 && Math.abs(haut + 2.5) < 0.1 && Math.abs(d.y) < 0.1, [a, b, haut, d.y].map(function (x) { return f(x, 2); }).join(', ') + ' m');
   QP.replacer(d, { x: 0.1, z: -16.4, y: 0 }); QP.redresser(d);
   check('redressé sur le pont, au droit d’une pile et entre les parapets : il y reste', Math.abs(d.y) < 0.1 && Math.abs(d.x - 0.1) < 0.1 && Math.abs(d.z + 16.4) < 0.1, 'à ' + f(d.x) + ', ' + f(d.z) + ', ' + f(d.y, 2) + ' m de la chaussée');
+});
+
+/* ================================================================== le téléphone verrouillé en roulant : au retour, la machine est là où les autres l’ont vue s’arrêter, sans élan */
+partie('immobile', function () {
+  var tremplin = function (x, z) { return z < -40 && z > -50 ? (-40 - z) * 0.18 : 0; }, mal = [], dit = [], haut = 0;
+  [['à plat, en virage', undefined, 9, 0.4], ['dans un dévers', devers(14), 8, 0], ['en montée', montee(15), 6, 0], ['en marche arrière', undefined, -4, 0], ['en plein saut', tremplin, 14, 0]].forEach(function (c) {
+    IDS.forEach(function (id) {
+      var v = QP.creer(id, terrain(N.terre, c[1]), { x: 0, z: 0 }), ou = id + ' ' + c[0] + ' : ', l = [], a, b, x, z, y, saut = c[1] === tremplin, o = null; QP.replacer(v, { x: 0, z: 0, cap: 0, vitesse: c[2] });
+      rouler(v, function () { return o = QP.aider(v, ordres({ gaz: Math.abs(v.vitesse) < Math.abs(c[2]) ? 0.6 : 0.1, arriere: c[2] < 0, direction: c[3] }), { niveau: 'assiste' }, DT, o); }, saut ? 20 : 1.5, function () { return !(saut && v.air > 0.12 && v.z < -48); });
+      if (Math.abs(v.vitesse) < 0.5 * Math.abs(c[2])) mal.push(ou + 'roulait trop doucement pour prouver quoi que ce soit'); if (saut) { if (v.air < 0.12) mal.push(ou + 'ne volait pas'); haut = Math.max(haut, v.y); }
+      x = v.x; y = v.y; z = v.z; a = v.vitesse; QP.immobiliser(v);
+      if (allure(v) > 1e-9 || v.roues.some(function (r) { return r.omega !== 0; }) || Math.abs(v.x - x) + Math.abs(v.y - y) + Math.abs(v.z - z) > 0.1 || !fini(v)) mal.push(ou + 'encore de l’élan');      /* la conduite a toujours une fraction de pas d’avance sur l’image : quelques centimètres */
+      rouler(v, function () { return Math.abs(v.vitesse) > 0.5 ? ordres({ freins: 0.8 }) : ordres({ parking: true }); }, 3, note(l)); b = Math.sqrt((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z));
+      if (b > 0.6) mal.push(ou + 'a glissé de ' + f(b, 2) + ' m'); if (v.retourne || v.pilote.ejecte || !v.moteur.marche || l.indexOf('chute') >= 0) mal.push(ou + 'couchée, ou moteur calé');
+      x = v.x; z = v.z; rouler(v, ordres({ gaz: 0.6, mode: '4rm' }), 3); b = Math.sqrt((v.x - x) * (v.x - x) + (v.z - z) * (v.z - z)); if (b < 1.5) mal.push(ou + 'ne repart pas (' + f(b) + ' m)'); dit.push(f(a, 0));
+    });
+  });
+  check('arrêtée net : plus une vitesse, sur place, sur ses roues, moteur en marche ; et elle repart', !mal.length, mal.length ? mal.slice(0, 5).join(' ; ') : dit.length + ' fois ; en plein saut, jusqu’à ' + f(haut) + ' m de haut');
 });
 
 /* ================================================================== coût, et rien de créé en roulant */

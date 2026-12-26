@@ -242,6 +242,7 @@ quadPhysique.aider(v, joueur, reglages, dt, ordres) → ordres        une fois p
 quadPhysique.pas(v, ordres, dt)                                     sous-pas fixes (1/240 s ou mieux), dt 0..0,1
 quadPhysique.replacer(v, {x, z, cap, vitesse, y}) ; .redresser(v)   sur ses roues, sans à-coup ; y, facultatif : sur un pont, ou dessous (sans y : du même côté du tablier) ; redresser
                                                                     se pose à côté si l’on n’y tient pas
+quadPhysique.immobiliser(v)      net, là où elle est : plus une vitesse, roues et moteur compris (au ralenti) ; en l’air, elle retombe d’aplomb. Au retour d’un téléphone verrouillé en roulant (§ 8.3)
 quadPhysique.accrocher(v, {x, y, z} | {vehicule:w}) → bool ; .decrocher(v)      treuil (le câble tire aussi l’autre véhicule)
 quadPhysique.toucher(v, w, retard) → bool                           avant pas, pour chaque véhicule proche : contact doux (§ 8.3)
 ```
@@ -863,9 +864,9 @@ E.tour {id, rang, sur, puis} | null      (zone) à qui de rouler, et puis à qui
 E.suivant(plusTard)       celui qui roule a fini : au suivant ; l’hôte peut aussi passer le tour d’un autre. plusTard : il n’a pas commencé, il repasse en dernier, une seule fois
 E.regarder(id | null)     celui que suit notre caméra : ses roues se posent sur notre sol, si loin que soit notre machine
 E.panne() → '' | 'moi' | 'hote' | 'veille' (il ne répond pas) | 'doute'      à qui la faute ; après 'fin', la cause. quadEnsemble.mots(E.panne(), prénom de l’hôte) → [en trois mots, en une phrase]
-à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)      en pause, les mêmes sans pas() : ma machine s’arrête chez les autres (E.lire seul : au bout de deux secondes)
-E.pause()                 ma page se cache : ma machine s’arrête chez les autres sur-le-champ, avant que le téléphone ne s’endorme
-E.envoyer(v)              n’écrit au réseau que quand il le faut (ci-dessous), sans rien allouer entre deux envois ; v.feux, v.klaxon et v.plante, s’ils sont là, partent avec (la partie les pose à chaque pas : v.freins > 0,04 ; plante : deux secondes qu’il ne s’en sort pas)
+à chaque image, dans cet ordre : w = E.lire(id, w) pour chacun des autres · E.toucher(v) · quadPhysique.pas(v, …) · E.envoyer(v)      sous un fondu, les mêmes sans pas(), et E.envoyer(v, true) : ma machine s’arrête chez les autres (E.lire seul : au bout de deux secondes)
+E.pause()                 ma page se cache, mon image est perdue : ma machine s’arrête chez les autres sur-le-champ, avant que le téléphone ne s’endorme ; ils n’en voient plus qu’une ombre. À mon retour : quadPhysique.immobiliser(v)
+E.envoyer(v, arret)       n’écrit au réseau que quand il le faut (ci-dessous), sans rien allouer entre deux envois ; arret, vrai : ma machine est arrêtée net, sous un fondu ; v.feux, v.klaxon et v.plante, s’ils sont là, partent avec (la partie les pose à chaque pas : v.freins > 0,04 ; plante : deux secondes qu’il ne s’en sort pas)
 E.lire(id, w) → w         l’état à afficher maintenant pour ce joueur, de la même forme que v (§ 5) : modèles, effets et sons le lisent comme un véhicule ; w.present 0..1 (sous 0,5 il n’est plus solide) ; w.plante ; w.treuil.a : à qui tient son câble
 E.toucher(v) → nombre     contacts et câble avec les autres, là où ils sont maintenant ; ne pousse et ne tire que v, par S.jx, S.jz, S.iy. Remplace quadPhysique.toucher : la boucle des contacts de la partie (§ 7.3) saute les 'ami'
 E.accrocher(v, id) → bool mon treuil va chercher la machine de id, à 15 m au plus (et non quadPhysique.accrocher : chaque téléphone calcule le même câble et n’applique que sa moitié)
@@ -899,12 +900,17 @@ E.sur(f) → retirer        f(genre, id, donnees) : 'pret' (code à partager) ·
 - **Lissage.** Affichage en retard sur le vrai : 100 à 250 ms avec l’hôte, 280 à 450 entre deux invités (tout passe par l’hôte), jusqu’à 1,4 s sur un très mauvais réseau. À 50 km/h, l’image d’un autre a donc
   jusqu’à six mètres de retard : pour dire qui est devant, `E.classement` et la `distance` de `E.joueurs` (celle de maintenant) font foi, pas l’image. Courbe continue en position et en vitesse, roues posées sur **notre** sol ; sans nouvelle : 1,3 s
   prolongées (la suivante était attendue au bout d’une seconde au plus), puis le véhicule s’arrête et son nom pâlit ; après 8 s, il s’efface ; il revient en fondu, jamais en se téléportant sous nos yeux. À moins
-  de 14 m, il rattrape peu à peu ce retard : à portée de choc, on le montre là où il est maintenant, pour se toucher là où l’on se voit.
+  de 14 m, il rattrape peu à peu ce retard : à portée de choc, on le montre là où il est maintenant, pour se toucher là où l’on se voit. Ce qu’une nouvelle change à ce que l’on montrait déjà, quelques centimètres
+  d’ordinaire, s’efface en un huitième de seconde : dans les bosses, l’image reste juste à 4 cm et 1,5° près (à 95 %).
 - **Un téléphone se fige** quelques dixièmes de seconde (un message, une photo, une appli qui s’ouvre) : le jeu ne rattrape ensuite qu’un dixième de seconde, sa machine est donc d’un coup des mètres derrière
-  l’endroit où les autres la montrent. On s’en aperçoit dès que sa nouvelle arrive (`gele`), et on l’attend (`absorber`) : elle ralentit sous nos yeux, au quart de son allure au pire, puis repart ; elle ne disparaît pas, ne recule pas, ne
-  bondit pas. Elle ne s’efface que si elle nous serait passée au travers, et reparaît alors d’emblée à sa vraie place (`poser`, `rapprocher`) ; on ne se touche pas tant que son image n’est pas là (`attendu`). L’image d’un téléphone peut aussi
-  se figer seule, son réseau restant éveillé : il ne se dit « en pause » qu’après deux secondes sans une image (`battre`). Page cachée, en revanche, il le dit sur-le-champ (`E.pause`), car il va s’endormir : sinon sa machine roulerait encore
-  deux secondes, seule, chez les autres. Essais : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
+  l’endroit où les autres la montrent. Sa première nouvelle d’après le dit (`PLA` : 3 ; `gele`), et son image l’attend comme le ferait une machine, avec son élan (`absorber`, `rattraper`) : elle ralentit, jusqu’à un dixième de
+  son allure, sur la route qu’il suit, sans que le nez tourne à l’envers, puis repart sans le dépasser. S’il s’arrête juste après, elle revient au pas. Elle ne s’efface que si elle est bien trop loin de lui, ou nous serait
+  passée au travers, et reparaît alors d’emblée à sa vraie place (`poser`, `rapprocher`) ; on ne se touche pas tant que son image n’est pas là (`attendu`). L’image d’un téléphone peut aussi se figer seule, son réseau
+  restant éveillé : au bout de deux secondes sans une image, sa machine s’arrête chez les autres (`battre`).
+- **Il cache sa page**, ou son jeu passe sous un fondu : il le dit aussitôt (`E.pause`, `E.envoyer(v, true)` ; `PLA` : 2), sinon sa machine roulerait encore deux secondes, seule, chez les autres. Elle s’arrête là ; tant qu’il
+  n’est pas revenu, ce n’est qu’une ombre : on la traverse sans choc, et elle ne retient pas un câble. À son retour, sa machine est à l’arrêt là où on l’a vue (`quadPhysique.immobiliser`), derrière le panneau de pause ; elle
+  redevient solide une fois sortis l’un de l’autre. « Pause », au milieu des autres, laisse tourner le jeu : la machine freine, puis se tient, même nez en bas sur une forte pente (`retenir`, dans `js/sim/quad-jeu.js`).
+  Essais : `node tests/test_quad_ensemble.js fige` ; dans le jeu, `node tests/browser/test_quad_partie.js a-plusieurs`.
 - **Même monde.** Même carte, même graine, mêmes objets ; les roues des autres creusent aussi notre sol quand elles sont à moins de 30 m. Un joueur qui n’a pas la carte la télécharge dans le salon.
   Une machine de plus, une carte ou un parcours qui change : augmenter `VERSION` (et compléter `MACHINES`) dans `quad-ensemble.js` ; deux versions qui ne se comprendraient pas se le disent.
 - **Balade** : on arrive et on repart quand on veut ; « Rejoindre » pose près d’un ami, sur une piste ; on se treuille entre amis. **Course** : une spéciale, départ commun sur l’heure de l’hôte,

@@ -737,8 +737,8 @@ if (require.main === module) {
     await sortie(equipage(o), null, async (T) => {
       await duo(o, T); const q = (l, p, k) => f1(k * part(l, p)); const tours = (t, h, n) => t.tours.filter((x) => x[0] <= h).pop()[1 + n];
       [0, 1].forEach((i) => { for (let n = 0; n < 4; n++) { const x = T[i].vu0, y = T[i].vu1, vrai = tours(T[1 - i], y[0], n) - tours(T[1 - i], x[0], n); m.tour.push((y[1][n] - x[1][n] - vrai) / Math.max(30, Math.abs(vrai))); } });
-      check('l’écart au vrai, à l’instant montré : moins de 10 cm à 95 %', part(m.p, 0.95) < 0.10 && m.pres > 14, 'moitié sous ' + q(m.p, 0.5, 100) + ' cm, 95 % sous ' + q(m.p, 0.95, 100) + ', 99 % sous ' + q(m.p, 0.99, 100) + ' ; ' + f1(T[0].max.v * 3.6) + ' et ' + f1(T[1].max.v * 3.6) + ' km/h dans les bosses');
-      check('l’attitude : moins de 5° à 95 %', part(m.a, 0.95) < 5, '95 % sous ' + q(m.a, 0.95, 1) + '°'); check('un retard de 100 à 250 ms, trouvé tout seul', part(m.retard, 0) >= 95 && part(m.retard, 1) <= 255, q(m.retard, 0.5, 1) + ' ms');
+      check('l’écart au vrai, à l’instant montré : moins de 6 cm à 95 %', part(m.p, 0.95) < 0.06 && m.pres > 14, 'moitié sous ' + q(m.p, 0.5, 100) + ' cm, 95 % sous ' + q(m.p, 0.95, 100) + ', 99 % sous ' + q(m.p, 0.99, 100) + ' ; ' + f1(T[0].max.v * 3.6) + ' et ' + f1(T[1].max.v * 3.6) + ' km/h dans les bosses');
+      check('l’attitude : moins de 3° à 95 %', part(m.a, 0.95) < 3, '95 % sous ' + q(m.a, 0.95, 1) + '°'); check('un retard de 100 à 250 ms, trouvé tout seul', part(m.retard, 0) >= 95 && part(m.retard, 1) <= 255, q(m.retard, 0.5, 1) + ' ms');
       check('aucun retour en arrière visible', m.recul < 0.01, f1(m.recul * 1000) + ' mm au pire'); check('la position suit sa vitesse à chaque image, sans saut', part(m.vit, 0.99) < 0.002 && part(m.vit, 1) < 0.008, f2(1000 * part(m.vit, 0.99)) + ' mm à 99 %, ' + f2(1000 * part(m.vit, 1)) + ' au pire, en retombant');
       check('les roues touchent notre sol, sans s’y enfoncer', part(m.roue, 0.02) > -0.06 && part(m.roue, 0.98) < 0.05 && part(m.sous, 0.98) < 0.03, 'enfoncées de ' + q(m.roue, 0.02, 1000) + ' à ' + q(m.roue, 0.98, 1000) + ' mm ; en l’air, au plus bas ' + q(m.sous, 1, 1000));
       check('elles font autant de tours que les vraies', part(m.tour.map(Math.abs), 0.5) < 0.06 && pire(m.tour.map(Math.abs)) < 0.2, 'à ' + f1(100 * part(m.tour.map(Math.abs), 0.5)) + ' % près ; ' + f1(100 * pire(m.tour.map(Math.abs))) + ' pour celle qui patine le plus');
@@ -752,7 +752,7 @@ if (require.main === module) {
       }); });
       await passer(o.duree * 1000);
     });
-    check('réseau deux fois plus lent et moins régulier : il s’attarde un peu plus, sans se tromper davantage', l.length > 500 && part(l, 0.95) < 0.10 && part(d, 1) <= 425 && recul < 0.01, '95 % sous ' + f1(100 * part(l, 0.95)) + ' cm, 99 % sous ' + f1(100 * part(l, 0.99)) + ', avec ' + f1(part(d, 0.5)) + ' ms de retard');
+    check('réseau deux fois plus lent et moins régulier : il s’attarde un peu plus, sans se tromper davantage', l.length > 500 && part(l, 0.95) < 0.07 && part(d, 1) <= 425 && recul < 0.01, '95 % sous ' + f1(100 * part(l, 0.95)) + ' cm, 99 % sous ' + f1(100 * part(l, 0.99)) + ', avec ' + f1(part(d, 0.5)) + ' ms de retard');
   });
 
   partie('spectacle', 'Regarder un ami de loin', async () => {
@@ -820,6 +820,48 @@ if (require.main === module) {
       if (cache) a.E.pause(); const t0 = temps - debut; a.bloquer(9000); await passer(8000); arret -= t0;
       check(cache ? 'page cachée : on le voit arrêté, au bon endroit, presque tout de suite' : 'page visible, mais plus une image : on attend d’en être sûr, puis de même', arret > 0 && arret < (cache ? 2000 : 3600) && la === 1, 'au bout de ' + f1(arret / 1000) + ' s ; présent à ' + f2(la) + ' ensuite');
     });
+    /*
+     * Ce que fait son image sous mes yeux, image par image, dans ses propres axes : à quelle vitesse elle recule, avance, glisse de côté (m/s), pivote (°/s, vers la droite) ; combien de fois elle s’efface ; de
+     * combien elle passe sous le sol. fait(a, b, m) : ce qui lui arrive, au bout de cinq secondes ; je le regarde de l’endroit ou, sans rien d’autre à faire
+     */
+    async function regarde(o, fait) {
+      const m = { la: 1, fondus: 0, recul: 0, vite: 0, cote: 0, droite: 0, gauche: 0, sous: 0, loin: 9, juge: false };
+      await sortie([Object.assign({}, o.reseau), Object.assign({ decalage: 200000, derive: 25 }, o.reseau)], null, async (T) => {
+        const [a, b] = T, R = Math.PI / 180; let p = null; await dehors(T); a.vit = o.vit; a.v = new Engin(a.lui('h').vehicule, 0, 0, 0.4); b.v = new Engin(b.lui('j1').vehicule, o.ou[0], o.ou[1], 0); a.v.y = b.v.y = 0; b.E.terrain(plat());
+        a.tourner((dt) => { if (a.pas) a.pas(dt); else a.v.avance(dt, a.vit, o.virage || 0); a.E.envoyer(a.v, !!a.fondu); });
+        b.tourner(() => {
+          b.E.envoyer(b.v); const w = b.w = b.E.lire('h', b.w), c = w.cap * R; if (m.juge && p) {
+            m.la = Math.min(m.la, w.present); if (p.la > 0.5 && w.present <= 0.5) m.fondus++;
+            if (w.present > 0.2 && p.la > 0.2) { const x = 60 * (w.x - p.x), z = 60 * (w.z - p.z), u = x * Math.sin(c) - z * Math.cos(c), t = 60 * ((w.cap - p.cap + 540) % 360 - 180); m.recul = Math.max(m.recul, -u); m.vite = Math.max(m.vite, u); m.cote = Math.max(m.cote, Math.abs(x * Math.cos(c) + z * Math.sin(c))); m.droite = Math.max(m.droite, t); m.gauche = Math.max(m.gauche, -t); m.sous = Math.max(m.sous, -w.y); }
+          }
+          p = { x: w.x, z: w.z, cap: w.cap, la: w.present }; m.present = w.present; m.loin = Math.hypot(w.x - a.v.x, w.z - a.v.z);
+        });
+        await passer(5000); m.juge = true; await fait(a, b, m);
+      });
+      return m;
+    }
+    const vu = (m) => 'recul à ' + f1(m.recul) + ' m/s au plus, avance à ' + f1(m.vite) + ', de côté ' + f1(m.cote) + ' ; présent à ' + f2(m.la) + ' au moins, effacé ' + m.fondus + ' fois ; à ' + f1(100 * m.loin) + ' cm de lui à la fin';
+    {
+      /* il s’arrête juste au dégel : son image, partie trop loin devant, revient au pas, ou s’efface ; elle ne file pas en arrière */
+      for (const [nom, frein] of [['il freine à fond', 8], ['il bute contre un arbre', 1e9]]) for (const [vit, ms] of [[8, 500], [14, 700]]) {
+        const m = await regarde({ vit, ou: [30, 0] }, async (a) => { for (let i = 0; i < 4; i++) { a.vit = vit; await passer(2500 + 40 * i); a.figer(ms); await passer(ms + 60); a.pas = (dt) => { a.vit = Math.max(0, a.vit - frein * dt); a.v.avance(dt, a.vit, 0); }; await passer(5000); a.pas = null; } });
+        check('figé ' + f1(ms / 1000) + ' s à ' + f1(3.6 * vit) + ' km/h, puis ' + nom + ' : son image ne file pas en arrière', m.recul < 1.6 && m.loin < 0.12, vu(m));
+      }
+      /* un téléphone qui rame : une image tous les deux dixièmes de seconde, deux secondes durant. Sa machine n’avance qu’à demi ; on la voit ralentir, sans la perdre ni la voir sauter */
+      let m = await regarde({ vit: 10, ou: [30, 0] }, async (a) => { for (let k = 0; k < 3; k++) { for (let i = 0; i < 10; i++) { a.bloquer(200); await passer(220); } await passer(2500); } });
+      check('son écran rame deux secondes : on le voit ralentir, sans l’effacer ni reculer', m.fondus === 0 && m.recul < 0.05 && m.vite < 12.5 && m.loin < 3, vu(m));
+      /* figé en l’air : sa machine n’est pas retombée, mais nous la croyons en route vers le sol. Elle ne passe pas dessous */
+      m = await regarde({ vit: 12, ou: [30, 0] }, async (a) => { for (let i = 0; i < 4; i++) { let t = 0; a.pas = (dt) => { t += dt; a.v.avance(dt, 12, 0); a.v.v.y = 5 - 9.81 * t; a.v.y = 5 * t - 4.905 * t * t; a.v.air = 1; if (a.v.y <= 0) { a.v.y = a.v.v.y = a.v.air = 0; a.pas = null; } a.v.roues.forEach((r) => { r.contact = !a.v.air; }); }; await passer(250 + 130 * i); a.figer(700); await passer(3500); } });
+      check('figé en plein saut : on ne le voit pas s’enfoncer sous terre', m.sous < 0.4, 'au plus bas, ' + f2(m.sous) + ' m sous le sol ; ' + vu(m));
+      /* « Au départ », « Demi-tour » : son jeu se fige sous un fondu, puis repose sa machine ailleurs. Elle s’efface une fois, sans reculer */
+      m = await regarde({ vit: 15, ou: [30, 0] }, async (a) => { for (let i = 0; i < 4; i++) { a.fondu = true; a.pas = () => {}; await passer(170 + 300 * i); a.v.x += 40; a.v.z += 25; a.fondu = false; a.pas = null; await passer(4000); } });
+      check('un fondu de son jeu, puis sa machine reposée ailleurs : elle s’efface une fois, sans filer en arrière', m.fondus === 4 && m.recul < 1.6 && m.loin < 4, vu(m));
+      /* page cachée, et sa dernière image datait déjà : son image revient au pas là où il est, et n’est plus qu’une ombre */
+      for (const ms of [0, 150, 250]) {
+        m = await regarde({ vit: 8, ou: [30, 0] }, async (a, b, m) => { if (ms) { a.bloquer(20000); await passer(ms); } a.E.pause(); a.dormir(); await passer(5000); a.vit = 0; a.bloque = false; a.reveiller(); await passer(4000); });      /* au réveil, js/online.js vérifie la connexion quatre secondes durant */
+        check('page cachée' + (ms ? ', ' + ms + ' ms après sa dernière image' : '') + ' : son ombre s’arrête là où il est, sans filer en arrière ; il revient, elle redevient sa machine', m.recul < 1.6 && m.loin < 0.05 && m.la > 0.3 && m.la < 0.5 && m.present === 1, vu(m));
+      }
+    }
     /* de près, en vraie conduite : b suit ce qu’il voit de a */
     const tient = (vit) => (v) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0.05 });
     const suit = (vit, loin) => (v, s, t) => { const but = vit + 0.8 * (v.z - t.w.z - loin), e = but - v.vitesse; return ordres({ gaz: e > 0 ? Math.min(1, 0.3 + 0.5 * e) : 0, freins: e < -0.8 ? Math.min(0.8, -0.25 * e) : 0 }); };
@@ -832,6 +874,45 @@ if (require.main === module) {
       const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 0, z: loin, vitesse: vit }, oa: tient(vit), ob: suit(vit, loin), sol: plat, duree: 8 }, m = { la: 1, jeu: 9, vide: 0, coups: 0, centre: 9 };
       o.chaque = (i, t, u, s) => { if (s < 4) return; if (!i) { if (!t.vuFige) { t.vuFige = true; t.figer(ms); } return; } const w = t.w, e = jeu(t.v, w), C = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0].C; m.la = Math.min(m.la, w.present); if (w.present > 0.5) { m.jeu = Math.min(m.jeu, e); m.centre = Math.min(m.centre, Math.hypot(w.x - t.v.x, w.z - t.v.z)); if (C && C.touche) { m.coups++; m.vide = Math.max(m.vide, e); } } };
       await sortie(equipage(o), null, async (T) => { await duo(o, T); check('à ' + loin + ' m derrière lui, à ' + f1(3.6 * vit) + ' km/h, figé ' + f1(ms / 1000) + ' s : ' + titre, juste(m), 'présent à ' + f2(m.la) + ' au moins, ' + f1(m.jeu) + ' m entre nous au moins' + (m.coups ? ', touché à ' + f1(Math.max(0, m.vide)) + ' m de son image au plus' : '')); });
+    }
+    /* il cache sa page, comme dans la partie : E.pause(), plus une image, et le téléphone s’endort (vif : au bout de combien de temps). Il revient : sa machine est à l’arrêt, freinée (js/sim/quad-jeu.js, versHalte) */
+    const cacher = (t, ms, vif) => { t.E.pause(); t.bloque = true; poser(temps + vif, () => t.dormir()); poser(temps + ms, () => { t.reveiller(); t.bloque = false; t.cache = true; QP.immobiliser(t.v); }); };
+    {
+      /* figé dans un virage, puis en plein demi-tour : son image l’attend sur son arc, sans pivoter à l’envers */
+      for (const [vit, guidon, ms, titre] of [[8, 0.25, 900, 'dans un virage'], [3.5, 1, 900, 'en plein demi-tour']]) {
+        const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: vit }, b: { id: 'sauterelle', x: 25, z: -16 }, oa: (v, s) => ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0, direction: s > 2 ? guidon : 0, mode: '4rm' }), ob: () => ordres({ freins: 1 }), sol: plat, duree: 17 }, m = { envers: 0, la: 1, tour: 0 };
+        o.chaque = (i, t, u, s, dt) => { if (s < 4.5) return; if (!i) { const n = Math.floor((s - 4.5) / 3.1); if (n !== t.gels && n < 4) { t.gels = n; m.tour = Math.max(m.tour, Math.abs(t.v.w.y) * 57.3); t.figer(ms); } return; } const w = t.w; m.la = Math.min(m.la, w.present); if (t.cap0 !== undefined && ((w.cap - t.cap0 + 540) % 360 - 180) / dt < -10) m.envers += dt; t.cap0 = w.cap; };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); check('figé quatre fois ' + titre + ', où il tourne de ' + Math.round(m.tour) + '° par seconde : son image l’attend sur son arc, sans pivoter à l’envers', m.envers < 0.6 && m.la > 0.7, 'à l’envers pendant ' + f2(m.envers) + ' s en tout ; présent à ' + f2(m.la) + ' au moins'); });
+      }
+      /* face à face, il se fige juste avant le choc : je le sens, et son image ne bondit pas quand il se réveille */
+      for (const [va, vb, ms, avant] of [[9, 9.6, 910, 0.45], [9.1, 5.6, 690, 0.5]]) {
+        const dure = ms / 1000 - 0.1, fonce = (vit) => (v, s) => (s < 4.5 ? ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0.05 }) : ordres({})), m = { choc: 0, bond: 0 };
+        const o = { a: { id: 'sanglier', x: 0.2, z: -va * (4.2 - dure), cap: 180, vitesse: va }, b: { id: 'sauterelle', x: 0, z: vb * 4.2, vitesse: vb }, oa: fonce(va), ob: fonce(vb), sol: plat, duree: 8 };
+        o.chaque = (i, t, u, s, dt) => {
+          if (!i) { if (s >= 4.2 - dure - avant && !t.parti2) { t.parti2 = true; t.figer(ms); } return; } if (s < 1) return;
+          const w = t.w, p = t.P; if (p) { m.choc = Math.max(m.choc, Math.hypot(t.v.v.x - p.vx, t.v.v.z - p.vz)); if (p.la > 0.5 && w.present > 0.5) m.bond = Math.max(m.bond, Math.hypot(w.x - p.x - w.v.x * dt, w.z - p.z - w.v.z * dt)); } t.P = { x: w.x, z: w.z, la: w.present, vx: t.v.v.x, vz: t.v.v.z };
+        };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); check('face à face, il se fige ' + f1(ms / 1000) + ' s juste avant le choc : je le sens, et son image ne bondit pas', m.choc > 1 && m.bond < 0.3, 'choc ' + f1(m.choc) + ' m/s en une image ; bond au plus ' + f2(m.bond) + ' m'); });
+      }
+      /* page cachée juste devant moi : je traverse son ombre ; il revient pendant que je suis dedans : rien ne me heurte, et sa machine ne redevient solide qu’une fois séparés */
+      for (const vif of [0, 9000]) {
+        const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: 9 }, b: { id: 'sauterelle', x: 0.2, z: 6, vitesse: 9 }, oa: (v, s, t) => (t.cache ? ordres({ freins: 0.7 }) : tient(9)(v)), ob: (v, s) => (s < 4 ? suit(9, 6)(v, s, { w: { z: v.z - 6 } }) : s < 6.8 ? tient(9)(v) : ordres({ freins: 1 })), sol: plat, duree: 12 }, m = { choc: 0, touche: 0, la: 1, dedans: 0, solide: 0, fin: 0 };
+        o.chaque = (i, t, u, s) => {
+          if (!i) { if (s >= 4 && !t.parti2) { t.parti2 = true; cacher(t, 4500, vif); } return; } if (s < 4) return;
+          if (s >= 7 && !t.pose2) { t.pose2 = true; QP.replacer(t.v, { x: u.v.x + 0.4, z: u.v.z + 0.3, cap: 0 }); t.V = null; }      /* me voilà garé dans son ombre */
+          if (s >= 10 && !t.pose3) { t.pose3 = true; QP.replacer(t.v, { x: u.v.x + 6, z: u.v.z, cap: 0 }); t.V = null; }
+          const j = t.E._mesures().joueurs.filter((x) => x.id === u.E.moi)[0], V = t.V; if (V) m.choc = Math.max(m.choc, Math.hypot(t.v.v.x - V[0], t.v.v.z - V[1])); t.V = [t.v.v.x, t.v.v.z]; if (j.C && j.C.touche) m.touche++;
+          if (s > 5) m.la = Math.min(m.la, t.w.present); m.fin = t.w.present; if (s < 8 || s > 9.9) return; const e = -jeu(t.v, u.v); m.dedans = Math.max(m.dedans, e); if (e > 0.2) m.solide = Math.max(m.solide, t.w.present);
+        };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); check('il cache sa page à six mètres devant moi, à 32 km/h' + (vif ? ', une minuterie vit encore' : ', le téléphone s’endort') + ' : je traverse son ombre ; il revient, et ne redevient solide qu’une fois séparés', m.touche === 0 && m.choc < 0.6 && m.dedans > 0.5 && m.solide < 0.4 && m.la > 0.3 && m.fin === 1, 'choc ' + f1(m.choc) + ' m/s, touché ' + m.touche + ' fois ; l’un dans l’autre de ' + f1(m.dedans) + ' m, présent alors à ' + f2(m.solide) + ' ; à la fin ' + f2(m.fin)); });
+      }
+      /* en panne, il a accroché son treuil à ma machine, et je le tire. Il cache sa page : je ne traîne pas une ancre */
+      {
+        const droit = (v) => Math.max(-1, Math.min(1, -0.05 * ((v.cap + 540) % 360 - 180) - 0.12 * v.x)), m = { choc: 0, pris: false, tire: 0 }, V = [];
+        const o = { a: { id: 'sanglier', x: 0, z: 7 }, b: { id: 'sanglier', x: 0, z: 0 }, oa: (v, s, t) => ordres({ neutre: true, direction: droit(v), freins: s < 1.2 || t.cache ? 1 : 0 }), ob: (v, s) => ordres({ gaz: s > 1.2 && v.vitesse < 3.7 ? Math.min(1, 0.5 + 0.5 * (3.7 - v.vitesse)) : 0, freins: s < 1.2 ? 1 : 0, direction: droit(v), mode: '4rm' }), sol: plat, duree: 14 };
+        o.chaque = (i, t, u, s) => { if (!i) { if (s > 0.4 && !m.pris) m.pris = t.E.accrocher(t.v, u.E.moi); if (s >= 10 && !t.parti2) { t.parti2 = true; m.tire = t.v.vitesse; cacher(t, 9000, 0); } return; } if (s < 10) return; V.push(t.v.vitesse); if (V.length > 6) m.choc = Math.max(m.choc, V[V.length - 7] - t.v.vitesse); };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); T[0].reveiller(); await passer(4200); check('en panne, au bout de son treuil, je le tire ; il cache sa page : je ne traîne pas une ancre', m.pris && m.tire > 2 && m.choc < 0.8, 'tiré à ' + f1(3.6 * m.tire) + ' km/h ; au plus ' + f2(m.choc) + ' m/s perdus en un dixième de seconde'); });
+      }
     }
   });
 
