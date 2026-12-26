@@ -502,7 +502,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-et-j { height: 4px; margin-top: 7px; border-radius: 4px; background: rgba(255, 255, 255, .2); overflow: hidden; }
 .av-et-j i { display: block; height: 100%; border-radius: inherit; background: var(--a); transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s linear; }
 .av-etape.sansj .av-et-j { display: none; }
-.av-et-3 { margin-top: 4px; font-size: 14px; color: #dcebfb; font-variant-numeric: tabular-nums; } .av-et-3:empty { display: none; } .court .av-et-3, .court .av-et-j, .sanspuces .av-puces { display: none; } .fin .av-et-txt { font-size: 15px; line-height: 1.12; }
+.av-et-3 { margin-top: 4px; font-size: 14px; color: #dcebfb; font-variant-numeric: tabular-nums; } .av-et-3:empty { display: none; } .court .av-et-3, .court .av-et-j, .sanspuces .av-puces { display: none; } .fin .av-et-txt { font-size: 15px; line-height: 1.12; } .sous-alarme.fin .av-et-1 { display: none; }
 
 /* le cap et la radio, en haut au centre */
 .av-haut { position: absolute; left: 50%; top: calc(var(--sa-h) + 8px); width: min(41%, 430px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 7px; }
@@ -538,10 +538,11 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 /* vitesse, altitude, montée : en bas au centre */
 .av-bas { position: absolute; left: 50%; bottom: calc(var(--sa-b) + 12px); width: max-content; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .realiste .av-bas { bottom: calc(var(--sa-b) + 58px); } .realiste.penche .av-bas { bottom: calc(var(--sa-b) + 12px); } .avion.realiste .sim-palonnier { bottom: calc(var(--sa-b) + 7px); height: 44px; } .avion.realiste .sim-palonnier i { top: 5px; height: 34px; box-sizing: border-box; }
-.av-barre { display: flex; border-radius: 15px; background: var(--verre); box-shadow: inset 0 0 0 1px var(--bord); }
+.av-barre { display: flex; border-radius: 15px; background: var(--verre); box-shadow: inset 0 0 0 1px var(--bord); transition: background .25s; } .av-barre.dense { background: rgba(6, 18, 44, .84); }     /* le rond du point de chute passe dessous : le verre s’assombrit, les chiffres se lisent */
 .av-barre > div { position: relative; width: 92px; padding: 6px 4px 7px; text-align: center; white-space: nowrap; } .av-barre > div + div::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: var(--bord); }
 .av-barre .av-capb { display: none; } .av-barre small { display: block; line-height: 1.1; } .av-barre b { font: 600 25px/1.05 var(--f-titre); font-variant-numeric: tabular-nums; } .av-barre em { margin-left: 3px; font-size: 14px; }
 .av-barre.avia .av-vz { width: 124px; } .etroit .av-barre.avia .av-vz { width: 111px; } .mini .av-barre.avia .av-vz { width: 66px; } .mini .av-barre.avia .av-vz em { display: none; }     /* « +2 350 ft/min » est bien plus long que « +11,9 m/s » ; à 568 px de large, plus de place pour l’unité */
+.av-barre.avia .av-alt { padding-left: 0; padding-right: 0; } .etroit .av-barre.avia .av-alt em { margin-left: 1px; } .mini .av-barre.avia .av-alt em { font-size: 12px; }     /* « 35 000 ft » prend toute la case */
 .av-vit.bas b { color: #ff98a2; } .av-vit.haut b { color: #ffc35c; }
 .av-puces { display: flex; flex-wrap: wrap; gap: 5px; max-width: 224px; } .av-puces span { padding: 3px 10px 4px; border-radius: 99px; background: var(--verre); font-size: 14px; white-space: nowrap; }
 .av-puces .ok { color: #8ff0b0; } .av-puces .bouge { color: #ffd27a; } .av-puces .eau { color: #9fe0ff; } .av-puces .mal { color: #fff; background: rgba(196, 26, 46, .85); }
