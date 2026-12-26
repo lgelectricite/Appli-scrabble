@@ -3193,6 +3193,7 @@
 
     try {
       e = GG.sim.ecran.ouvrir({ titre: mission.nom, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(); }, surPause: surPause,
+        surPanne: function () { if (son) son.pause(true); try { GG.sim.sons.taire(); } catch (x) { /* rien */ } },
         allegee: o.allegee, surReprendre: relancer, peutReprendre: function () { etat.garde = P && jeu && !mission.demo ? P.emporter() : null; if (EU && etat.garde) etat.garde.trace = VO.trace; return etat.garde ? 'vol' : etat.bilan ? '' : 'debut'; } });
     } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true;
@@ -3301,6 +3302,10 @@
     function veilleCapteur(dt) {                      /* le temps ne compte qu’en vol : au retour de pause, le capteur a le droit de se réveiller */
       etat.muet = R.inclinaison && cmd.inclinaison.muet() ? etat.muet + dt : 0;
       if (etat.muet > 1.4) { etat.muet = 0; etat.perdu = true; vibre('medium'); auDoigt('Capteur muet' + ESP + ': vous pilotez au doigt'); }
+      /* téléphone debout, ou joueur couché sur le côté : pas de neutre à prendre, pencher ne fait rien. On dit pourquoi, et on le redit de loin en loin */
+      var sans = R.inclinaison && P.phase === 'vol' && !etat.panneau && !(P.pilote && P.pilote.etat.engage) && cmd.inclinaison.attend() > 2;
+      if (sans && !(etat.tDroit > 0)) { etat.tDroit = 9; H.toast('Redressez l’image pour piloter', 'long'); }
+      etat.tDroit = sans ? etat.tDroit - dt : 0;
       /* posé sur la table en plein vol : il n’y a plus de pilote. Le pilote automatique, lui, peut continuer sans personne */
       if (R.inclinaison && cmd.inclinaison.pose && cmd.inclinaison.pose() && P.phase === 'vol' && !etat.panneau && !etat.forcer && (!P.a.auSol || P.a.vsol > 5) && !(P.pilote && P.pilote.etat.engage)) e.pause(true, 'pose');
     }

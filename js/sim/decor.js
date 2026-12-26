@@ -37,6 +37,8 @@
   var RAD = Math.PI / 180;
 
   function borne(v, a, b) { return v < a ? a : v > b ? b : v; }
+  /* entre deux tranches de calcul : js/sim/charge.js, à défaut (essais) une minuterie */
+  function ceder(f) { var c = GG.sim.charge; if (c && c.ceder) c.ceder(f); else setTimeout(f, 0); }
   function lisse(a, b, v) { var t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function melange(a, b, t) { return a + (b - a) * t; }
   /* hasard stable : un nombre dans [0, 1[ pour deux entiers */
@@ -2937,7 +2939,7 @@
         /* en Europe, une pièce ou une donnée absente n’emporte pas le reste */
         try { ETAPES[i++](); } catch (e) { if (!A.europe) { non(e); return; } if (root.console) root.console.warn('décor : étape ' + i + ' sautée', e); }
         if (o.progres) o.progres(i / ETAPES.length);
-        if (i < ETAPES.length) { setTimeout(etape, 0); return; }
+        if (i < ETAPES.length) { ceder(etape); return; }
         [A.aero, A.terrains, A.effets, A.spectacle, bati, A.quartiers, A.arbres, A.bateaux].forEach(function (p) { if (p && p.obstacle) collisions.push(p); });
         if (A.monde.charge) A.monde.charge('decor', octetsTextures(A.poubelle));
         ok(d);

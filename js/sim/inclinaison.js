@@ -364,6 +364,8 @@
     };
     n.muet = function (delai) { var t = horloge(); return !!branche && t - tBranche > (delai || 1.2) && (!vu || t - s > (delai || 1.2)); };
     n.branche = function () { return !!branche; };
+    /* depuis combien de secondes le téléphone est tenu trop couché sur le côté pour donner un neutre (debout, ou joueur allongé) : jusque-là l'ordre reste nul, au jeu de le dire */
+    n.attend = function () { return branche && vu && attente && tAttente >= 0 ? max(0, s - tAttente) : 0; };
     /* vrai quand le téléphone a été posé à plat en plein vol (le joueur ne le tient plus) */
     n.pose = function () { return tPose >= 0 && tLu - tPose >= POSE; };
     /* le haut du monde vu du téléphone, filtré (pour l'orienteur) */

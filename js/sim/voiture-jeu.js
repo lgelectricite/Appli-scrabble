@@ -1312,6 +1312,7 @@
     function garder(cle, val) { R[cle] = val; if (o.regler) o.regler(cle, val); }
 
     try { e = GG.sim.ecran.ouvrir({ titre: M.nom, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(); }, surPause: surPause, surLent: function () { degrade(); },
+      surPanne: function () { if (son) son.pause(true); try { GG.sim.sons.taire(); } catch (x) { /* rien */ } },
       allegee: o.allegee, motReprise: 'Reprendre la route', motGarde: 'Votre route est gardée', surReprendre: relancer, peutReprendre: gardeIci }); } catch (x) { return Promise.reject(x); }
     e._annuleJeu = true; var partie0 = null;
     if (GG.sim.test !== MOD.test) { etat.testAvant = GG.sim.test; GG.sim.test = MOD.test; }      /* l’avion a la sienne, du même nom : on la lui rend en partant */
@@ -1838,7 +1839,12 @@
 
     /* ---------- le doigt, l’inclinaison, le capteur perdu */
     function auDoigt(t) { R.inclinaison = false; cmd.regler({ inclinaison: false }); H.place(); if (t) H.toast(t, 'long'); }
-    function veilleCapteur(dt) { if (etat.essai || !R.inclinaison || !cmd.inclinaison || !P.pret) { etat.muet = 0; return; } etat.muet = cmd.inclinaison.muet() ? etat.muet + dt : 0; if (etat.muet > 1.4) { etat.muet = 0; etat.perdu = true; etat.doigt = false; etat.capDe = etat.capVu = -9; vibre('medium'); auDoigt('Capteur muet\u00a0: vous conduisez au doigt'); } }
+    function veilleCapteur(dt) { if (etat.essai || !R.inclinaison || !cmd.inclinaison || !P.pret) { etat.muet = 0; return; } etat.muet = cmd.inclinaison.muet() ? etat.muet + dt : 0; if (etat.muet > 1.4) { etat.muet = 0; etat.perdu = true; etat.doigt = false; etat.capDe = etat.capVu = -9; vibre('medium'); auDoigt('Capteur muet\u00a0: vous conduisez au doigt'); }
+      /* téléphone debout, ou joueur couché sur le côté : pas de « tout droit » à prendre, pencher ne fait rien. On dit pourquoi, et on le redit de loin en loin */
+      var sans = R.inclinaison && !P.fini && cmd.inclinaison.attend() > 2;
+      if (sans && !(etat.tDroit > 0)) { etat.tDroit = 9; H.toast('Redressez l’image pour conduire', 'long'); }
+      etat.tDroit = sans ? etat.tDroit - dt : 0;
+    }
     /* il reparle depuis une seconde : on y revient, tout droit repris au calme. Si le joueur a pris le volant au doigt, on ne le lui retire pas des mains */
     function capteurRevenu(ev) {
       var t = performance.now() / 1000;

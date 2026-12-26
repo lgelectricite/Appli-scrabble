@@ -227,7 +227,9 @@ strong { font-weight: 800; }
 /* ===== écrans et transitions ===== */
 .screen {
   display: none; padding: 14px 14px 28px; max-width: 560px; margin: 0 auto;
-  min-height: 100vh; min-height: 100dvh;
+  /* le corps a déjà les marges de l'encoche et de la barre du bas : sans les ôter ici, la page défilerait pour rien */
+  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 /* « backwards » et non « both » : une fois entré, l'écran ne garde aucune
    transformation (sinon les éléments position: fixed des jeux se caleraient
@@ -305,6 +307,8 @@ strong { font-weight: 800; }
   transition: transform .14s var(--doux), background .2s;
 }
 .icon-btn:active { transform: scale(.92); background: var(--glass-3); }
+/* le pouce a droit à 45 points au moins, même là où le bouton est dessiné plus petit ; deux voisins, à 7 points l'un de l'autre, ne se recouvrent pas */
+.icon-btn::after { content: ''; position: absolute; inset: -4.5px; }     /* depuis l'intérieur du trait d'un point */
 
 /* ===== champs ===== */
 label {
@@ -572,8 +576,8 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 }
 .gt-bd {
   position: absolute; z-index: 2; top: 6px; right: 6px;
-  font-family: var(--f-texte); font-size: 10.5px; font-weight: 900; color: #fff;
-  background: rgba(10, 8, 30, .45); border: 1px solid rgba(255, 255, 255, .25);
+  font-family: var(--f-texte); font-size: 11.5px; font-weight: 900; color: #fff;
+  background: rgba(10, 8, 30, .5); border: 1px solid rgba(255, 255, 255, .25);
   padding: 2px 6px; border-radius: 999px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .gt-fav {
@@ -723,7 +727,8 @@ textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-we
 #screen-game, #screen-mini { padding: 0 8px 20px; max-width: 680px; }
 #game-header, #screen-mini > header {
   position: sticky; top: 0; z-index: 20;
-  margin: 0 -8px 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
+  /* il monte derrière l'heure et la batterie, dans la marge du corps : son texte commence juste dessous, page défilée ou non */
+  margin: calc(-1 * env(safe-area-inset-top)) -8px 8px; padding: calc(6px + env(safe-area-inset-top)) 10px 8px;
   /* presque opaque, sans flou d'arrière-plan : le flou recalculé à chaque
      image sous un plateau animé coûte trop cher aux petits téléphones */
   background: linear-gradient(180deg, rgba(10, 11, 28, .97) 0%, rgba(12, 13, 34, .93) 100%);

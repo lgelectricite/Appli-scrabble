@@ -602,6 +602,8 @@ async function telephone() {
   h += 1; n.lire(0, s); check('muet() : rien avant 1,2 s, vrai ensuite', !n.muet() && (h += 0.5, n.muet()));
   const T = tenue(50, 0, 0.5); envoie(T, 90, 0, 0, 0.6); envoie(T, 90, 15, 0, 0.6); check('image tournée en CSS (ecran.tourne) : pris en compte', s.vivant && !n.muet() && s.roulis > 0.3 && Math.abs(s.tangage) < 0.02, 'roulis ' + f(s.roulis, 2));
   ecran.angleImage = 90; ecran.tourne = false; envoie(T, 90, 15, 0, 0.6); check('ecran.angleImage prime dès qu’il existe', Math.abs(s.brut.roulis - 15) < 0.2);
+  n.reprendre(); n.lire(12345, s); for (const fin = h + 3; h < fin; h += 1 / 60) { ecoutes.deviceorientation.forEach(g => g({ beta: 60, gamma: 0, timeStamp: 0 })); n.lire(12345, s); }
+  const long = n.attend(); envoie(T, 90, 0, 0, 0.6); check('téléphone tenu debout trois secondes : attend() le dit, et se tait dès que le neutre est pris', long > 2.7 && long < 3.2 && s.centre && n.attend() === 0, f(long, 2) + ' s, puis ' + f(n.attend(), 2));
   met('screen', undefined); met('orientation', -90); check('vieil iOS : window.orientation suffit', I.angleEcran() === 270 && I.angleImage({}) === 270 && I.angleImage({ tourne: true }) === 360);
   n.debrancher(); check('debrancher() : plus rien n’écoute', ecoutes.deviceorientation.length === 0 && !n.branche());
   Object.keys(garde).forEach(k => { if (garde[k]) Object.defineProperty(G, k, garde[k]); else delete G[k]; });
