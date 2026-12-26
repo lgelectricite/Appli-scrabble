@@ -2236,7 +2236,7 @@
     }
     H.textes = function () {
       var a = P.a, e = P.etape, S = P.fiche.vitesses, C = P.fiche.crans, vol = P.phase === 'vol', t, g = P.cible;
-      if (cache.uv !== avia) { cache.uv = avia; E.vitE.textContent = avia ? 'kt' : 'km/h'; E.altE.textContent = avia ? 'ft' : 'm'; E.vzE.textContent = avia ? 'ft/min' : 'm/s'; }
+      if (cache.uv !== avia) { cache.uv = avia; E.barre.classList.toggle('avia', avia); E.vitE.textContent = avia ? 'kt' : 'km/h'; E.altE.textContent = avia ? 'ft' : 'm'; E.vzE.textContent = avia ? 'ft/min' : 'm/s'; }
       /* sondes bouchées par le givre : l’écran montre ce que montrent les instruments, faux et vrai mêlés */
       var an = a.systemes && a.systemes.etat.anemo, faux = !!(an && an.fiable === false);
       classe('faux', E.barre, 'faux', faux);

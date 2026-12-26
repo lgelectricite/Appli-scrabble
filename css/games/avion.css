@@ -533,6 +533,7 @@ body.sim-ouvert { overflow: hidden; overscroll-behavior: none; }
 .av-barre { display: flex; border-radius: 15px; background: var(--verre); box-shadow: inset 0 0 0 1px var(--bord); }
 .av-barre > div { position: relative; width: 92px; padding: 6px 4px 7px; text-align: center; white-space: nowrap; } .av-barre > div + div::before { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 1px; background: var(--bord); }
 .av-barre .av-capb { display: none; } .av-barre small { display: block; line-height: 1.1; } .av-barre b { font: 600 25px/1.05 var(--f-titre); font-variant-numeric: tabular-nums; } .av-barre em { margin-left: 3px; font-size: 14px; }
+.av-barre.avia .av-vz { width: 124px; } .etroit .av-barre.avia .av-vz { width: 111px; } .mini .av-barre.avia .av-vz { width: 66px; } .mini .av-barre.avia .av-vz em { display: none; }     /* « +2 350 ft/min » est bien plus long que « +11,9 m/s » ; à 568 px de large, plus de place pour l’unité */
 .av-vit.bas b { color: #ff98a2; } .av-vit.haut b { color: #ffc35c; }
 .av-puces { display: flex; flex-wrap: wrap; gap: 5px; max-width: 224px; } .av-puces span { padding: 3px 10px 4px; border-radius: 99px; background: var(--verre); font-size: 14px; white-space: nowrap; }
 .av-puces .ok { color: #8ff0b0; } .av-puces .bouge { color: #ffd27a; } .av-puces .eau { color: #9fe0ff; } .av-puces .mal { color: #fff; background: rgba(196, 26, 46, .85); }
