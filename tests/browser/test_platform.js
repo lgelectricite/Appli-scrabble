@@ -233,6 +233,12 @@ function check(n, c, e) {
     const c = await place(); c.clavier = await e.evaluate(s => Math.round(Math.max(...[...document.querySelectorAll(s)].map(x => x.getBoundingClientRect().bottom))), touche);
     check(jeu + ', la partie : tout le clavier se voit, sans faire défiler la page', c.deborde <= 0 && c.clavier > 700 && c.clavier <= 956 - 34, c);
   }
+  /* les menus des jeux 3D : la barre du bas reste au ras de l’écran jusqu’en fin de page (elle remontait de trente-quatre points, sur une bande vide), et le carnet, qui tient en entier, ne glisse pas */
+  for (const [jeu, onglet, barre] of [['avion', 'carnet', '.az-onglets'], ['avion', 'libre', '.az-onglets'], ['voiture', 'libre', '.co-bas']]) {
+    await e.goto(URL); await e.waitForSelector('.game-tile[data-g="' + jeu + '"]'); await e.locator('.game-tile[data-g="' + jeu + '"]').first().click(); await e.locator('[data-a="onglet"][data-v="' + onglet + '"]:visible').first().click(); await e.waitForTimeout(700);
+    const m = await e.evaluate(async s => { const h = document.scrollingElement, bas = () => { const x = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().height > 0), r = x && x.getBoundingClientRect(), q = x && [...x.querySelectorAll('button')].pop().getBoundingClientRect(); return x ? [Math.round(innerHeight - r.bottom), Math.round(innerHeight - q.bottom)] : null; }; scrollTo(0, 0); const o = { deborde: h.scrollHeight - innerHeight, enHaut: bas() }; scrollTo(0, 1e6); await new Promise(f => setTimeout(f, 200)); o.enBas = bas(); return o; }, barre);
+    check(jeu + ', ' + onglet + ' : la barre du bas ne bouge pas, du haut à la fin de la page, et ses touches restent au-dessus de la barre de l’iPhone', m.enHaut && m.enBas && Math.abs(m.enHaut[0]) <= 1 && Math.abs(m.enBas[0]) <= 1 && m.enBas[1] >= 34 && (onglet !== 'carnet' || m.deborde <= 0), m);
+  }
   await ctxE.close();
   await browser.close();
   console.log(failures ? failures + ' ÉCHEC(S)' : '\nTests plateforme OK.');

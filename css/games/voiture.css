@@ -172,9 +172,9 @@ body[data-jeu="voiture"]::before, body[data-jeu="voiture"]::after { animation-pl
 .co-conseil .btn + .btn { margin-top: 4px; }
 .co-refus { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
 .co-reprise { width: 100%; margin-top: 16px; }
-.co-bas { position: sticky; bottom: 0; z-index: 4; margin: 10px -4px 0; padding: 24px 4px max(10px, env(safe-area-inset-bottom)); }
-/* son fond va d’un bord à l’autre de l’écran, et jusqu’en bas de la page */
-.co-bas::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - min(50vw, 340px)) -20px; background: linear-gradient(0deg, rgb(13, 12, 28) 78%, rgba(13, 12, 28, 0)); }
+.co-bas { position: sticky; bottom: 0; z-index: 4; margin: 10px -4px calc(-20px - env(safe-area-inset-bottom)); padding: 24px 4px max(10px, env(safe-area-inset-bottom)); }
+/* son fond va d’un bord à l’autre de l’écran ; sa marge du bas mange l’air de l’écran et la marge de l’iPhone : en fin de page, elle ne remonte pas */
+.co-bas::before { content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - min(50vw, 340px)) 0; background: linear-gradient(0deg, rgb(13, 12, 28) 78%, rgba(13, 12, 28, 0)); }
 .co-bas-b { display: flex; gap: 10px; }
 .co-bas .co-go { flex: 1; width: auto; min-width: 0; margin: 0; }
 .co-bas .co-tour-b { flex: none; width: 62px; margin: 0; padding: 0; font-size: 24px; }

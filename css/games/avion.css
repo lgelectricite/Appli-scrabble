@@ -11,7 +11,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 
 /* ---------------- le menu ---------------- */
 .azur { --az-verre: rgba(6, 18, 46, .66); --az-nav: 66px; --az-tete: calc(66px + env(safe-area-inset-top)); display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
-.azur.a-nav { min-height: calc(100vh - var(--az-tete) - 24px); min-height: calc(100dvh - var(--az-tete) - 24px); }
+.azur.a-nav { min-height: calc(var(--haut) - 95px); }          /* l’en-tête et son air (75), ce que l’écran laisse dessous (20) */
 .az-vue { flex: 1 1 auto; min-width: 0; }
 .az-vue.entre { animation: azEntre .32s var(--doux); }
 @keyframes azEntre { from { opacity: 0; transform: translateY(12px); } }
@@ -78,8 +78,8 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-salut { margin: 12px 0 0; padding: 13px 15px 14px; background: linear-gradient(135deg, rgba(255, 215, 106, .2), rgba(255, 166, 43, .08)); border-color: rgba(255, 215, 106, .45); } .az-salut b { font-family: var(--f-titre); font-weight: 600; font-size: 18.5px; line-height: 1.2; } .az-salut p { margin: 4px 0 11px; font-size: 15.5px; }
 .az-hero .az-erreur { margin: 9px 0 0; padding: 9px 13px; border-radius: 13px; text-align: left; font-size: 15px; line-height: 1.35; color: #fff; background: rgba(122, 16, 28, .9); border: 1px solid rgba(255, 170, 160, .5); }
 
-/* la barre des onglets */
-.az-onglets { position: sticky; bottom: 0; z-index: 8; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 18px -8px -20px; padding: 5px 5px calc(5px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(14, 20, 48, .97), rgba(9, 12, 32, .99)); border-top: 1px solid var(--stroke-2); box-shadow: 0 -8px 22px rgba(0, 0, 0, .35); }
+/* la barre des onglets : sa marge du bas mange l’air de l’écran et la marge de l’iPhone, déjà dans son rembourrage ; en fin de page, elle ne remonte donc pas */
+.az-onglets { position: sticky; bottom: 0; z-index: 8; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 18px -8px calc(-20px - env(safe-area-inset-bottom)); padding: 5px 5px calc(5px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(14, 20, 48, .97), rgba(9, 12, 32, .99)); border-top: 1px solid var(--stroke-2); box-shadow: 0 -8px 22px rgba(0, 0, 0, .35); }
 .az-onglets button { display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 0; min-height: 56px; padding: 3px 0; border: 0; border-radius: 15px; background: none; font-family: var(--f-titre); font-size: 14px; font-weight: 500; line-height: 1.1; color: var(--txt-2); transition: background .2s, color .2s; }
 .az-onglets i { font-style: normal; font-size: 23px; line-height: 1.15; filter: saturate(.55) opacity(.8); }
 .az-onglets button.on { color: #fff; font-weight: 600; background: linear-gradient(180deg, rgba(76, 195, 255, .34), rgba(22, 87, 201, .4)); box-shadow: inset 0 0 0 1.5px rgba(127, 214, 255, .5); }
@@ -176,7 +176,7 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
 .az-aide p, .az-regle p { margin: 7px 4px 0; font-size: 14.5px; line-height: 1.4; color: var(--txt-2); }
 .az-autre { width: 100%; margin-top: 14px; }
 .az-erreur { margin: 0 0 10px; font-size: 15px; line-height: 1.4; }
-.az-bas { position: sticky; bottom: 0; z-index: 5; margin: 16px -4px 0; padding: 16px 4px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, var(--bg-1) 62%, transparent); }
+.az-bas { position: sticky; bottom: 0; z-index: 5; margin: 16px -4px calc(-20px - env(safe-area-inset-bottom)); padding: 16px 4px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(0deg, var(--bg-1) 62%, transparent); }
 .a-nav .az-bas { bottom: calc(var(--az-nav) + env(safe-area-inset-bottom)); margin-bottom: -18px; padding-bottom: 14px; }
 
 /* le vol libre, le tirage */
@@ -352,13 +352,13 @@ body[data-jeu="avion"]::before, body[data-jeu="avion"]::after { animation-play-s
   .az-hero::after { background: linear-gradient(90deg, rgba(5, 13, 40, .9) 0%, rgba(5, 13, 40, .68) 34%, rgba(5, 13, 40, 0) 62%); }
   .az-hero-tx { padding-top: 13px; } .az-hero-tx h2 { font-size: 30px; } .az-hero-tx p { margin-top: 3px; } .az-hero-bas { width: min(400px, 56%); padding-bottom: 8px; } .az-hero-bas > b { font-size: 23px; } .az-hero-bas > p { margin: 3px 0 9px; font-size: 15px; line-height: 1.3; } .azur .az-hero .az-go { min-height: 54px; font-size: 21px; } .az-hero-pied { margin-top: 5px; }
   .az-deux { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; } .az-deux > div > h3:first-child { margin-top: 4px; }
-  .az-liste { grid-template-columns: 1fr 1fr; } .az-bas { width: calc(50% - 8px); margin: 0 auto 0 0; padding: 14px 0 calc(8px + env(safe-area-inset-bottom)); } .a-nav .az-bas { bottom: 0; margin-bottom: 0; padding-bottom: 8px; } .az-bas .az-go { min-height: 56px; }
+  .az-liste { grid-template-columns: 1fr 1fr; } .az-bas, .a-nav .az-bas { bottom: 0; width: calc(50% - 8px); margin: 0 auto calc(-20px - env(safe-area-inset-bottom)) 0; padding: 14px 0 calc(8px + env(safe-area-inset-bottom)); } .az-bas .az-go { min-height: 56px; }
   .az-jour:not(.court) { min-height: 222px; }
   .az-tete { height: 132px; border-radius: 20px; } .az-tete-tx { bottom: 9px; } .az-retour { margin-top: -8px; }
-  .az-invite { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: center; } .az-invite > * { grid-column: 2; } .az-invite .az-invite-im { align-self: start; grid-column: 1; grid-row: 1 / 9; height: 232px; height: clamp(150px, calc(100dvh - var(--az-tete) - 92px), 300px); } .az-invite h2 { margin-top: 0; font-size: 23px; } .az-invite p { margin-bottom: 10px; font-size: 15.5px; } .az-invite .az-bas { width: auto; margin: 0; padding-top: 6px; } .azur .az-invite > .btn { justify-self: center; }
+  .az-invite { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: center; } .az-invite > * { grid-column: 2; } .az-invite .az-invite-im { align-self: start; grid-column: 1; grid-row: 1 / 9; height: 232px; height: clamp(150px, calc(100dvh - var(--az-tete) - 92px), 300px); } .az-invite h2 { margin-top: 0; font-size: 23px; } .az-invite p { margin-bottom: 10px; font-size: 15.5px; } .az-invite .az-bas { width: auto; margin: 0 0 calc(-20px - env(safe-area-inset-bottom)); padding-top: 6px; } .azur .az-invite > .btn { justify-self: center; }
   .az-plan { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 8px 14px; align-items: start; } .az-plan > * { grid-column: 2; }
   .az-plan > .az-plan-carte { position: sticky; top: calc(var(--az-tete) + 4px); grid-column: 1; grid-row: 1 / 5; height: calc(100vh - var(--az-tete) - 14px); height: calc(100dvh - var(--az-tete) - 14px); }
-  .az-plan .az-bas { display: flex; align-items: center; gap: 12px; width: auto; margin: 0; padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); } .az-plan .az-bas > * { flex: 1 1 0; min-width: 0; } .az-plan .az-bas-tx { display: block; margin: 0 0 0 4px; } .azur .az-plan .az-bas .az-go { padding: 6px 10px; font-size: 20.5px; } .azur .az-plan .az-bas .az-go.long { flex-grow: 1.3; font-size: 17.5px; line-height: 1.2; } .az-bas-tx span { display: block; } .az-plan .az-bas-tx.non { margin: 0; }
+  .az-plan .az-bas { display: flex; align-items: center; gap: 12px; width: auto; margin: 0 0 calc(-20px - env(safe-area-inset-bottom)); padding: 12px 0 calc(8px + env(safe-area-inset-bottom)); } .az-plan .az-bas > * { flex: 1 1 0; min-width: 0; } .az-plan .az-bas-tx { display: block; margin: 0 0 0 4px; } .azur .az-plan .az-bas .az-go { padding: 6px 10px; font-size: 20.5px; } .azur .az-plan .az-bas .az-go.long { flex-grow: 1.3; font-size: 17.5px; line-height: 1.2; } .az-bas-tx span { display: block; } .az-plan .az-bas-tx.non { margin: 0; }
   /* le plan se lit au-dessus de la grande touche, sans rien faire défiler : la carte se tasse, ce qui peut gâcher le vol passe devant la distance */
   div.az-ou { margin-bottom: 10px; } .az-ou .az-seg button { min-height: 46px; } .az-planc { display: flex; flex-direction: column; } .az-planc-im { flex: none; height: 114px; height: clamp(88px, calc(100dvh - 328px), 150px); }
   .az-planc > * { order: 3; } .az-planc > .az-planc-im { order: 0; } .az-planc > .az-alertes { order: 1; } .az-planc > .az-chiffres { order: 2; }
