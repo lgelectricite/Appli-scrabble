@@ -10,6 +10,21 @@ let W, U, tombees = 0; const erreurs = new Set(), plafond = { page: 0, puce: 0 }
 const mem = quoi => { const m = P.memoire(); plafond.page = Math.max(plafond.page, m.page); plafond.puce = Math.max(plafond.puce, m.puce); console.log('    ' + sec() + ', ' + quoi + ' : page ' + m.page + ' Mo, puce ' + m.puce + ' Mo'); return m; };
 /* l’image de la page, et ce que dessine le jeu */
 const photo = async nom => { await W.image(path.join(C, nom + '.png')); console.log('    image ' + nom + ' : ' + await W.vue(path.join(C, nom + '-3d.jpg')).catch(e => e.message.slice(0, 120))); (await W.fautes()).forEach(f => console.log('    faute : ' + f.slice(0, 1100))); };
+/* ce que contiennent, dans la carte graphique, les photos du sol en deux morceaux (« photosEnDeux », js/sim/monde.js) : clarté et teinte, à trois étages. Des zéros, et le sol est bleu */
+const SOL = async () => {
+  const j = GG.sim.test.jeu(), e = j.e, r = e.renderer, g = r.getContext(), l = [], vues = new Set();
+  /* la scène ne se donne pas : on la prend au passage, à l’image suivante */
+  const scenes = new Set(), dessine = r.render; r.render = function (s) { scenes.add(s); return dessine.apply(this, arguments); };
+  await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 0)))); r.render = dessine; if (!scenes.size) return ['aucune scène dessinée'];
+  const f = g.createFramebuffer(), nom = c => ({ [g.FRAMEBUFFER_COMPLETE]: 'complet' })[c] || '0x' + c.toString(16);
+  const lit = (t, etage, cote) => {
+    const id = r.properties.get(t).__webglTexture; if (!id) return 'pas envoyée'; const p = new Uint8Array(4), avant = g.getParameter(g.READ_FRAMEBUFFER_BINDING); while (g.getError());
+    g.bindFramebuffer(g.READ_FRAMEBUFFER, f); g.framebufferTexture2D(g.READ_FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, id, etage); const etat = nom(g.checkFramebufferStatus(g.READ_FRAMEBUFFER));
+    const c = Math.max(1, cote >> etage) >> 1; g.readPixels(c, c, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); const x = g.getError(); g.framebufferTexture2D(g.READ_FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, null, 0); g.bindFramebuffer(g.READ_FRAMEBUFFER, avant); return p.join('.') + ' ' + etat + (x ? ' erreur ' + x : '');
+  };
+  scenes.forEach(s => s.traverse(o => { const m = o.material, u = m && m.uniforms; if (!u || !u.uPhotoA || l.length > 14) return; const t = u.uPhotoA.value; if (!t || vues.has(t)) return; vues.add(t); const w = t.image && t.image.width; l.push('photo ' + w + (t.teinte ? ', clarté ' + [0, 2, 5].map(n => lit(t, n, w)).join(' | ') + ', teinte ' + [0, 2, 5].map(n => lit(t.teinte, n, w >> 1)).join(' | ') : ', d’un bloc ' + lit(t, 0, w))); }));
+  g.deleteFramebuffer(f); return l.length ? l : ['aucune photo du sol'];
+};
 const debout = async () => { if (await W.ev(() => window.__vie) !== 'debout') throw new Error('la page a été rechargée'); };
 async function accueil() {
   await W.va(U);
@@ -30,7 +45,7 @@ const droit = h => W.ev(h => { const b = (x, a, c) => Math.max(a, Math.min(c, x)
 async function quitte() { await W.clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.av-pause [data-a="quitter"]')); await P.attends(700); await W.clique('.av-pause [data-a="quitter"]'); await W.attends(() => !document.getElementById('sim-plein'), 30000); await P.attends(4000); mem('rentré au menu'); }
 
 async function marseille(tour) {
-  await decolle(); await vole(6, 'Nice, sur la piste'); await photo('piste-' + tour); await droit(2400);
+  await decolle(); await vole(6, 'Nice, sur la piste'); await photo('piste-' + tour); (await W.evp(SOL)).forEach(l => console.log('    sol : ' + l)); await droit(2400);
   await W.ev(() => { const P = GG.sim.test.jeu().P, a = P.a; GG.sim.vol.replacer(a, { x: P.limites.x0 + 4500, y: 2400, z: 6000, cap: 262, vitesse: P.fiche.vitesses.vref * 2, pente: 0, gaz: 0.7, volets: 0, train: false, carburant: a.carburant, assistance: P.assiste ? 'assiste' : 'realiste' }); P.enVol = 1; P.c.train = false; P.c.volets = 0; return 1; });
   await W.attends(() => !!document.querySelector('.av-choc'), 90000); await P.attends(900); await photo('bord-' + tour); mem('au bord, l’Europe prête');
   await W.clique('.av-choc [data-a="continuer"]'); await W.attends(() => { const j = GG.sim.test.jeu(); return !!(j && j.P.europe); }, 60000); await droit(2400); await vole(25, 'entré en Europe'); await photo('europe-' + tour);
