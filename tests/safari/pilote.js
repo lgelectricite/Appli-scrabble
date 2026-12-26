@@ -49,7 +49,7 @@ const TOUCHE = quoi => {
 /* qui a levé une erreur dans la page, et par où l’on y était venu : Safari ne dit souvent que « The object is in an invalid state. » */
 const GUETTE = () => {
   if (window.__fautes) return 0; const l = window.__fautes = [], note = (ou, e) => { if (l.length < 40) l.push(ou + ' : ' + (e && (e.name + ' ' + e.message)) + ' | ' + String(e && e.stack || '').split('\n').slice(0, 9).map(x => x.replace(/https?:\/\/[^/]*\//, '')).join(' < ')); };
-  const dis = a => { if (!a || typeof a !== 'object') return String(a).slice(0, 60); return (a.constructor && a.constructor.name || 'objet') + (a.width !== undefined ? ' ' + a.width + '×' + a.height : ''); };
+  const dis = a => { if (!a || typeof a !== 'object') return String(a).slice(0, 60); return (a.constructor && a.constructor.name || 'objet') + (a.width !== undefined ? ' ' + a.width + '×' + a.height : '') + (a instanceof Blob ? ' ' + a.type + ' ' + a.size : ''); };
   const enveloppe = (o, k, nom) => { const f = o[k]; if (typeof f !== 'function' || f.guette) return; const g = function () { let r; try { r = f.apply(this, arguments); } catch (e) { note(nom + '.' + k + '(' + [].map.call(arguments, dis).join(', ') + ')', e); throw e; } if (r && typeof r.then === 'function') r.then(null, e => note(nom + '.' + k + '(' + [].map.call(arguments, dis).join(', ') + '), promesse', e)); return r; }; g.guette = true; try { o[k] = g; } catch (e) { /* tant pis */ } };
   ['CanvasRenderingContext2D', 'AudioContext', 'BaseAudioContext', 'AudioScheduledSourceNode', 'AudioBufferSourceNode', 'AudioParam', 'AudioNode', 'Animation', 'Element', 'HTMLElement', 'HTMLCanvasElement', 'Document', 'WakeLock', 'ScreenOrientation', 'Cache', 'CacheStorage', 'Response', 'Blob', 'ServiceWorkerRegistration', 'IDBObjectStore'].forEach(n => { const P = window[n] && window[n].prototype; if (P) Object.getOwnPropertyNames(P).forEach(k => { const d = Object.getOwnPropertyDescriptor(P, k); if (k !== 'constructor' && d && typeof d.value === 'function' && d.writable) enveloppe(P, k, n); }); });
   ['texImage2D', 'texSubImage2D', 'texStorage2D', 'texImage3D', 'texSubImage3D', 'readPixels', 'bufferData', 'bufferSubData', 'compileShader', 'linkProgram'].forEach(k => window.WebGL2RenderingContext && enveloppe(WebGL2RenderingContext.prototype, k, 'WebGL2'));
@@ -69,9 +69,9 @@ const VUE = () => new Promise(ok => {
 });
 exports.interne = { TOUCHE, GUETTE, VUE };
 /*
- * Les Mac virtuels de GitHub n’ont pas de quoi accélérer une toile : rien ne s’y relit, ne s’y colle, ne s’y répète, et une image du jeu (ImageBitmap) arrive vide à la
- * carte graphique. Une toile « de lecture » vit dans la mémoire du processeur, et là tout marche. À poser dans la page avant de lancer un jeu ; rend « ordinaires » si la
- * machine s’en passe (un vrai Mac, l’iPhone simulé).
+ * Les Mac virtuels de GitHub n’ont pas de quoi accélérer une toile : rien ne s’y relit, ne s’y colle, ne s’y répète, une image du jeu (ImageBitmap) arrive vide à la
+ * carte graphique, et réduite ou coupée elle ne contient plus rien (le sol du jeu d’avion est alors noir ou bleu, version en ligne comprise). Une toile « de lecture » vit
+ * dans la mémoire du processeur, et là tout marche. À poser dans la page avant de lancer un jeu ; rend « ordinaires » si la machine s’en passe (un vrai Mac).
  */
 exports.toilesDeLecture = force => {
   const G = HTMLCanvasElement.prototype.getContext; if (G.doux) return 'de lecture';
@@ -86,6 +86,13 @@ exports.toilesDeLecture = force => {
       try { return f.apply(this, a); } finally { if (haut) this.pixelStorei(this.UNPACK_FLIP_Y_WEBGL, true); if (alpha) this.pixelStorei(this.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); c.width = c.height = 0; }
     };
   });
+  const B = window.createImageBitmap;                      /* un fichier passe tel quel ; réduire ou couper une image se fait sur une toile, qui la remplace */
+  window.createImageBitmap = async function (q, x, y, l, h, o) {
+    const coupe = typeof x === 'number', op = (coupe ? o : x) || {}; if (!coupe && q instanceof Blob && !op.resizeWidth && !op.resizeHeight) return B.apply(this, arguments);
+    const im = q instanceof Blob ? await B.call(this, q) : q; if (!coupe) { x = y = 0; l = im.width; h = im.height; }
+    const c = document.createElement('canvas'); c.width = op.resizeWidth || Math.round(l * (op.resizeHeight || h) / h); c.height = op.resizeHeight || Math.round(h * c.width / l); const d = c.getContext('2d');
+    if (op.resizeQuality) d.imageSmoothingQuality = op.resizeQuality; d.drawImage(im, x, y, l, h, 0, 0, c.width, c.height); if (im !== q) im.close(); c.close = () => { c.width = c.height = 0; }; return c;
+  };
   return 'de lecture';
 };
 exports.ouvrir = async function (o) {

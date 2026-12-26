@@ -27,6 +27,20 @@ const DESSINS = async () => {
   await essaie('bande d’une image du jeu envoyée à la carte graphique, relue', async () => envoie(await createImageBitmap(await createImageBitmap(await (await fetch('icons/icon-192.png')).blob()), 0, 64, 192, 64, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })));
   return l;
 };
+/* Les images : une photo AVIF (celles de l’Europe) lue par la page, par un ouvrier, par une balise ; une image réduite, une image coupée */
+const IMAGES = async avif => {
+  const l = [], essaie = async (nom, f) => { let r; const a = performance.now(); try { r = await f(); } catch (e) { r = (e.name || '') + ' ' + (e.message || e); } l.push(nom + ' : ' + r + ' (' + (performance.now() - a).toFixed(0) + ' ms)'); };
+  const s = atob(avif), u = new Uint8Array(s.length); for (let i = 0; i < u.length; i++) u[i] = s.charCodeAt(i); const b = new Blob([u], { type: 'image/avif' }), op = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  const dit = im => { const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 8; x.drawImage(im, 0, 0, 8, 8); return (im.width || im.naturalWidth) + ' × ' + (im.height || im.naturalHeight) + ', ' + Array.from(x.getImageData(4, 4, 1, 1).data).join('.'); };
+  await essaie('AVIF, dans la page', async () => dit(await createImageBitmap(b, op)));
+  await essaie('AVIF, dans la page, sans réglage', async () => dit(await createImageBitmap(b)));
+  await essaie('AVIF, dans un ouvrier', () => new Promise((ok, non) => { const w = new Worker(URL.createObjectURL(new Blob(['onmessage = e => createImageBitmap(e.data).then(b => postMessage(b, [b]), x => postMessage(String(x)));']))); w.onerror = non; w.onmessage = e => { w.terminate(); ok(typeof e.data === 'string' ? e.data : dit(e.data)); }; w.postMessage(b); }));
+  await essaie('AVIF, par une balise', () => new Promise((ok, non) => { const i = new Image(); i.onload = () => ok(dit(i)); i.onerror = () => non(new Error('refusée')); i.src = URL.createObjectURL(b); }));
+  const png = await (await fetch('icons/icon-192.png')).blob(), im = await createImageBitmap(png);
+  await essaie('une image du jeu', async () => dit(im)); await essaie('… réduite', async () => dit(await createImageBitmap(im, { resizeWidth: 96, resizeHeight: 96, resizeQuality: 'medium' }))); await essaie('… coupée', async () => dit(await createImageBitmap(im, 0, 64, 192, 64, op)));
+  await essaie('un fichier, réduit en le lisant', async () => dit(await createImageBitmap(png, { resizeWidth: 96, resizeHeight: 96 })));
+  return l;
+};
 /* Ce que cette machine sait faire de ses textures : dessiner dans chaque étage de chaque sorte, puis le trajet des photos du sol (« photosEnDeux », js/sim/monde.js), de l’image à sa clarté et à sa teinte */
 const TEXTURES = async () => {
   const l = [], c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('webgl2', { antialias: false }); if (!g) return ['pas de WebGL2'];
@@ -71,8 +85,10 @@ const TEXTURES = async () => {
     await W.clique('#sonde'); await P.attends(2500);
     console.log('son', JSON.stringify(await W.ev(() => { const c = window.__c; if (!c) return 'le bouton n’a pas été touché'; const t = new Float32Array(2048); window.__a.getFloatTimeDomainData(t); return { etat: c.state, frequence: c.sampleRate, heure: c.currentTime, niveau: Math.max.apply(null, t) }; })));
     (await W.evp(DESSINS)).forEach(l => console.log('dessin', l));
-    await W.ev(P.toilesDeLecture, true); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
+    const AVIF = /AVIF *= *'([^']+)'/.exec(require('fs').readFileSync(path.join(__dirname, '../../js/sim/europe.js'), 'utf8'))[1]; (await W.evp(IMAGES, AVIF)).forEach(l => console.log('image', l));
     (await W.evp(TEXTURES)).forEach(l => console.log('texture', l));
+    await W.ev(P.toilesDeLecture, true); (await W.evp(DESSINS)).forEach(l => console.log('dessin, toiles de lecture partout', l));
+    (await W.evp(IMAGES, AVIF)).forEach(l => console.log('image, toiles de lecture partout', l));
     console.log('cache', JSON.stringify(await W.evp(async () => { const r = await navigator.serviceWorker.getRegistration(), e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; return { sw: !!r, actif: !!(r && r.active), place: e, noms: await caches.keys() }; }).catch(e => String(e))));
     console.log('erreurs', JSON.stringify(await W.ev(() => [window.__erreurs, window.__dehors])));
     console.log('mémoire', JSON.stringify(P.memoire()));
