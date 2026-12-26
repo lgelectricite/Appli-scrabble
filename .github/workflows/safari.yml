@@ -81,6 +81,9 @@ jobs:
         run: |
           sudo safaridriver --enable
           grep -rhoE "[a-z0-9.-]+\.workers\.dev|api\.open-meteo\.com" js | sort -u | sed 's/^/127.0.0.1 /' | sudo tee -a /etc/hosts
+      - name: Le relais d’ici, pour « Rouler ensemble »
+        if: matrix.essai == 'crampons'
+        run: for i in 1 2 3; do npm install --no-save ws && break; sleep 15; done
       - name: L’essai
         env:
           GG_CAPTURES: ${{ github.workspace }}/captures

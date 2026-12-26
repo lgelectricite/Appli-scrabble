@@ -1,7 +1,7 @@
 /*
  * « Crampons » dans le vrai Safari : node tests/safari/crampons.js mac|iphone
  * Quatre missions prises dans le menu et conduites en temps réel par le conducteur simulé (tests/outils/pilote-quad.js) : les trois terrains, la nuit, l’eau, les trois qualités,
- * avec et sans la haute finesse. On regarde ce qu’aucun autre essai ne voit : les programmes de la carte graphique traduits et compilés par Apple, l’image qu’ils donnent
+ * avec et sans la haute finesse. Puis « Rouler ensemble », avec deux amis simulés et le relais du dépôt, qui tourne ici (il faut « ws »). On regarde ce qu’aucun autre essai ne voit : les programmes de la carte graphique traduits et compilés par Apple, l’image qu’ils donnent
  * (relue dans la carte graphique), la peinture des machines face à leurs fichiers, un vrai doigt sur la pédale, la cadence, la mémoire des processus, une page qui tombe,
  * et ce qui reste une fois revenu au menu ; la première mission se rejoue trois fois de suite sans recharger la page.
  *   GG_PARTIES   des noms de PARTIES, séparés par une espace (défaut : toutes)         GG_SECONDES   conduite par mission (défaut : 30)
@@ -14,7 +14,8 @@ const PARTIES = [
   { nom: 'plateau', mission: 'tour-plateau', qualite: 'auto', fine: false },                      // un premier départ : la qualité que l’appli choisit seule, sans la haute finesse
   { nom: 'riviere', mission: 'remontee', qualite: 'normale', fine: true },                         // le buggy, les gués
   { nom: 'nuit', mission: 'nuit-monges', qualite: 'haute', fine: true },                           // les phares
-  { nom: 'mer', mission: 'balcon', qualite: 'eco', fine: false }
+  { nom: 'mer', mission: 'balcon', qualite: 'eco', fine: false },
+  { nom: 'amis', mission: '', qualite: 'normale', fine: false }                                    // « Rouler ensemble »
 ].filter(p => !process.env.GG_PARTIES || process.env.GG_PARTIES.split(/\s+/).includes(p.nom));
 let W, U, ratees = 0;
 function check(n, c, e) { if (c) console.log('  OK  ' + n); else { ratees++; console.log('  FAIL ' + n + (e !== undefined ? ' -> ' + JSON.stringify(e).slice(0, 3000) : '')); } return !!c; }
@@ -105,6 +106,7 @@ async function menu(p) {
     const g = GG.byId.quad, q = { m: {}, ouverts: {}, sorties: 5, km: 3, vus: { 'suite-non': 1, 'prise-en-main': 1, pedales: 1, reculer: 1, roue: 1 }, reglages: { commande: 'doigt', qualite, finesse, son: 0.8 } };
     g.MISSIONS.forEach(m => { if (m.id !== id) q.m[m.id] = { e: [1, 1, 1], s: 1, t: 100, n: 1 }; }); g.CHAPITRES.forEach(c => { q.ouverts[c.id] = 1; }); localStorage.setItem('gg-quad', JSON.stringify(q)); return 1;
   }, p.mission, p.qualite, p.fine ? 'haute' : 'essentielle');
+  if (p.relais) await W.ev(u => { localStorage.setItem('gg-relais', u); localStorage.setItem('gg-profil', JSON.stringify({ nom: 'Papa', av: 0, teinte: 0 })); return 1; }, p.relais);
   await W.va(U);
   for (let i = 1; ; i++) {                                                                         // la première visite installe le service worker, et la page peut se recharger d’elle-même : on retape alors la tuile
     await W.attends(() => [...document.querySelectorAll('.game-tile[data-g="quad"]')].some(e => e.getBoundingClientRect().width > 0), 90000); await P.attends(i === 1 ? 3000 : 800);
@@ -132,10 +134,10 @@ async function photo(p, nom) {
   const d = await W.ev(VUE), f = path.join(C, p.nom + '-' + nom + '.jpg'); fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(f, Buffer.from(d.image, 'base64'));
   check(nom + ' : une vraie image (' + d.l + ' × ' + d.h + ', ' + d.teintes + ' teintes, ton moyen ' + d.ton + '), sans faute de la carte graphique', d.teintes > 100 && !d.fautes, { teintes: d.teintes, fautes: d.fautes });
 }
-async function quitte() {
+async function quitte(menu, mot) {
   await clique('.sim-cmd [data-id="pause"]'); await W.attends(() => !!document.querySelector('.qj-pause'), 20000); await P.attends(900);
-  await W.ev(() => { const b = [...document.querySelectorAll('.qj-pause button')].find(b => /Quitter/.test(b.textContent)); b.id = 'essai-quitter'; return 1; }); await clique('#essai-quitter');
-  await W.attends(() => !document.getElementById('sim-plein') && !!document.querySelector('.qd .qd-go'), 40000); await P.attends(4000); await debout(); await W.ev(() => { window.__pilote = null; return 1; });
+  await W.ev(mot => { const l = [...document.querySelectorAll('.qj-pause button')], b = l.find(b => b.textContent.indexOf(mot) >= 0); if (!b) throw new Error('pas de « ' + mot + ' » : ' + l.map(b => b.textContent)); b.id = 'essai-quitter'; return 1; }, mot || 'Quitter'); await clique('#essai-quitter');
+  menu = menu || '.qd .qd-go'; await W.attends(menu => !document.getElementById('sim-plein') && !!document.querySelector(menu), 40000, menu); await P.attends(4000); await debout(); await W.ev(() => { window.__pilote = null; return 1; });
 }
 /* en temps réel, le conducteur simulé au guidon */
 async function roule(p, s, quoi) {
@@ -176,6 +178,36 @@ async function joue(p) {
   check('trois sorties sans recharger la page : la mémoire ne monte pas (' + suite.join(' → ') + ' Mo)', suite[2] < suite[0] + 150, suite);
 }
 
+/* « Rouler ensemble » : la page reçoit Léa au salon et l’on part ; puis Papi l’invite chez lui par un lien. Les amis sont simulés sous Node (tests/outils/amis-quad.js), et le relais est celui
+   du dépôt, qui tourne ici, avec « ws » ; jamais celui de l’appli, qui sert à toute une famille : une page qui en chercherait un autre serait arrêtée net */
+async function ensemble(p) {
+  console.log('--- rouler ensemble, qualité ' + p.qualite + ' ---');
+  const A = require('../outils/amis-quad.js'), relais = await A.relais(), lit = (m, s, d) => W.attends((m, s) => { const e = document.querySelector(s); return !!e && new RegExp(m).test(e.innerText.replace(/\s+/g, ' ')); }, d || 120000, m, s), texte = s => W.ev(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, ' ').slice(0, 300) : ''; }, s);
+  const garde = () => W.ev(u => { const S = window.WebSocket; window.__autres = []; window.WebSocket = class extends S { constructor(v, q) { if (String(v).indexOf(u) !== 0) { window.__autres.push(String(v)); throw new Error('relais interdit pendant les essais : ' + v); } super(v, q); } }; return 1; }, relais.url);
+  const AMI = n => { const P = GG.sim.test.jeu(), a = P && P.ens && P.ens.etat().amis.find(q => q.nom === n), v = P && P.moi.v; return a ? { visible: a.visible, present: +a.present.toFixed(2), distance: +a.distance.toFixed(1), x: a.x, z: a.z, nom: +a.nom_vu.toFixed(2), modele: a.modele, moi: [v.x, v.z] } : null; };
+  const ouverte = () => W.attends(() => { const P = window.GG.sim && GG.sim.test && GG.sim.test.jeu && GG.sim.test.jeu(); return !!P && P.phase === 'route' && !P.fige && !!P.ens; }, 280000), pret = async () => { if (await W.ev(() => !!document.querySelector('[data-a="s-pret"]'))) await clique('[data-a="s-pret"]'); };
+  /* l’ami part douze mètres devant moi et suit la piste ; je le suis ; de chaque côté, où l’on voit l’autre et où il est : à 6 m/s, une image de retard et le trajet des nouvelles */
+  const roulent = async (ami, nom) => {
+    const e = await W.ev(() => { const v = GG.sim.test.jeu().moi.v; return [v.x, v.z, v.cap]; }), c = ami.S.pistePres(e[0], e[1], 80, {}), k = Math.cos((c.cap - e[2]) * Math.PI / 180) < 0 ? -1 : 1, q = ami.S.surPiste(c.piste, c.s + k * 12, {}); ami.poser(q.x, q.z, (q.cap + (k > 0 ? 0 : 180)) % 360).fait('piste', 6).tourne().entre();
+    await W.attends(n => { const P = GG.sim.test.jeu(), a = P.ens.etat().amis.find(q => q.nom === n); return !!a && a.visible && a.present > 0.95; }, 60000, nom);
+    await W.ev(() => { GG.sim.test.commander((dt, j, m) => { const S = GG.sim.test.jeu().S, r = S.pistePres(m.x, m.z, 60, {}); if (!r) return { direction: 0, gaz: 0, freins: 0.5 }; const k = Math.cos((r.cap - m.cap) * Math.PI / 180) < 0 ? -1 : 1, q = S.surPiste(r.piste, r.s + k * (4 + Math.abs(m.vitesse) * 0.7), {}), a = ((Math.atan2(q.x - m.x, m.z - q.z) * 180 / Math.PI - m.cap) % 360 + 540) % 360 - 180; return { direction: Math.max(-1, Math.min(1, a / 25)), gaz: m.vitesse < 5 ? 0.7 : 0.1, freins: m.vitesse > 6.5 ? 0.4 : 0 }; }); window.__pas.length = 0; return 1; });
+    const loin = [], elle = []; for (let i = 0; i < SECONDES; i++) { await P.attends(700); await debout(); const b = [ami.v.x, ami.v.z], a = await W.ev(AMI, nom), d = [ami.v.x, ami.v.z]; if (!a) throw new Error(nom + ' n’est plus là'); loin.push(Math.min(Math.hypot(a.x - b[0], a.z - b[1]), Math.hypot(a.x - d[0], a.z - d[1]))); const h = ami.vus[Object.keys(ami.vus)[0]]; if (h) elle.push(Math.hypot(h.x - a.moi[0], h.z - a.moi[1])); }
+    const x = await W.ev(AMI, nom), r = await W.ev(RELEVE), m = l => +l.sort((a, b) => a - b)[Math.floor(l.length * 0.9)].toFixed(1), v = [m(loin), elle.length ? m(elle) : -1], permis = 3 + 6 * (0.2 + r.pas.lent / 1000); console.log('    ' + sec() + ', avec ' + nom + ' : ' + JSON.stringify(r)); await photo(p, nom === 'Léa' ? 'lea' : 'papi');
+    check(nom + ' roule avec moi : vu à ' + v[0] + ' m de sa vraie place, il me voit à ' + v[1] + ' m de la mienne', x.visible && x.present > 0.95 && v[0] < permis && v[1] >= 0 && v[1] < permis, [x, permis, loin, elle]); return r;
+  };
+  try {
+    p.relais = relais.url; await menu(p); await garde(); await clique('[data-a="ensemble"]'); await clique('[data-a="s-creer"]'); await lit('[A-Z]', '.qd-code'); await W.image(path.join(C, 'salon.png'));
+    const lea = await A.ami({ code: (await texte('.qd-code')).replace(/\s/g, ''), nom: 'Léa', vehicule: 'sauterelle', couleur: '#2f7fd0' }); await clique('[data-a="s-regle"][data-c="carte"][data-v="barnabe"]'); await clique('[data-a="s-regle"][data-c="jeu"][data-v="balade"]'); await lit('Léa', '.o-salon');
+    if (/Télécharger/.test(await texte('.qd-bas'))) await pret(); await lit('En route', '.qd-bas', 240000); await clique('[data-a="s-partir"]'); const parti = await A.jusque(() => lea.E.sortie === 1, 60); await lea.terrain('barnabe'); await ouverte();
+    check('je reçois : « En route » ouvre la partie, et Léa reçoit le départ', parti); await W.evp(() => 1); await roulent(lea, 'Léa'); const m = mem('à deux'); await quitte('.o-salon', 'Au salon'); await lit('Léa', '.o-salon'); lea.part(); p.memoire = [m.page, mem('rentré au menu').page];
+
+    const papi = await A.ami({ role: 'h', nom: 'Papi', vehicule: 'tarasque', couleur: '#e0a020', reglages: { carte: 'barnabe', heure: 10, meteo: 'beau', jeu: 'balade', parcours: '', depart: 'lune' } });
+    await W.va(U + '?jeu=quad&de=Papi#c=' + papi.E.code); await W.attends(() => !!document.querySelector('.o-rejoindre .qd-main'), 90000); await W.ev(() => { window.__vie = 'debout'; return 1; }); await garde(); await W.ev(TOILES); await W.ev(PREPARE, false); await W.image(path.join(C, 'invite.png'));
+    await clique('[data-a="s-rejoindre"]'); await lit('Papi', '.o-salon'); await P.attends(1500); await pret(); check('un lien m’invite chez Papi : il me voit prêt', await A.jusque(() => papi.E.joueurs.some(j => !j.moi && j.pret), 120), papi.E.joueurs);
+    await papi.terrain('barnabe'); papi.E.partir(); await ouverte(); await roulent(papi, 'Papi'); await quitte('.o-salon', 'Au salon');
+    const e = await W.ev(() => window.__erreurs.splice(0)), x = await W.ev(() => window.__autres); check('aucune erreur dans la page, et rien n’a cherché un autre relais que celui d’ici', !x.length && !A.interdites.length && !e.some(t => /^(erreur|promesse|console\.error)/.test(t)), [x, A.interdites, e]);
+  } finally { await A.fin(); }
+}
 /* une machine qui allume un iPhone simulé laisse parfois une première demande sans réponse : on recommence, sur un pilote neuf */
 async function ouvre() {
   const vite = (q, ms) => Promise.race([q, P.attends(ms).then(() => { throw new Error('rien au bout de ' + ms / 1000 + ' s'); })]);
@@ -194,9 +226,9 @@ async function ouvre() {
     await W.va(U); console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : ', macOS ' + W.capacites['safari:platformVersion']) + ', page ' + JSON.stringify(await W.ev(() => [innerWidth, innerHeight, devicePixelRatio])));
     for (const p of PARTIES) {
       const a = Date.now();
-      try { await joue(p); } catch (e) {
+      try { await (p.nom === 'amis' ? ensemble : joue)(p); } catch (e) {
         const vie = await W.ev(() => window.__vie).catch(x => 'page perdue (' + x.message.slice(0, 80) + ')');
-        check(p.mission + ' jouée jusqu’au bout', false, { quoi: e.message.slice(0, 500), page: vie === 'debout' ? 'debout' : 'LA PAGE EST TOMBÉE : ' + vie, messages: await W.ev(() => [window.__longues, window.__erreurs, (document.querySelector('.sim-panneau, .qd-erreur, .o-prep') || {}).textContent]).catch(() => []) });
+        check((p.mission || p.nom) + ' : joué jusqu’au bout', false, { quoi: e.message.slice(0, 500), page: vie === 'debout' ? 'debout' : 'LA PAGE EST TOMBÉE : ' + vie, messages: await W.ev(() => [window.__longues, window.__erreurs, (document.querySelector('.sim-panneau, .qd-erreur, .o-prep') || {}).textContent]).catch(() => []) });
         await W.image(path.join(C, p.nom + '-arret.png')).catch(() => 0);
       }
       const i = P.incidents(a, C); if (i.length) check('aucun processus tombé', !i.some(q => /WebContent|GPU/.test(q.processus || '')), i.map(q => [q.processus, q.exception, (q.pile || []).slice(0, 12)]));
