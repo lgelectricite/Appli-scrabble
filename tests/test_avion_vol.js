@@ -984,13 +984,14 @@ console.log('--- Pannes venues des systèmes, amerrissage, cas limites ---');
     check(V.AVIONS[id].nom + ' : feu au réacteur 1, procédure suivie, il vole sur les autres', ok && !a.casse && a.regimes[0] < 0.2 && a.regimes[a.regimes.length - 1] > 0.4 && Math.abs(a.roulis) < 8, 'régimes ' + a.regimes.map(r => f(r, 2)).join(' '));
   });
   /* amerrissage d’un avion sans coque : seulement si la mission le demande, à plat et lentement */
-  const mer = plat({ mer: true }), eau = (id, ok) => {
-    const P = V.AVIONS[id], a = V.creer(id, { y: 30, vitesse: P.vitesses.vref, pente: -3, volets: 1, train: false, assistance: 'assiste' });
-    const ev = voler(a, mer, 60, (b, c) => { c.volets = 1; c.train = false; c.amerrir = ok; c.gaz = 0; return !(b.casse || b.flotte && b.vsol < 5); }); return { a: a, ev: ev.filter(e => e.t === 'touche') };
+  const mer = plat({ mer: true }), eau = (id, ok, sorti) => {
+    const P = V.AVIONS[id], a = V.creer(id, { y: 30, vitesse: P.vitesses.vref, pente: -3, volets: 1, train: !!sorti, assistance: 'assiste' });
+    const ev = voler(a, mer, 60, (b, c) => { c.volets = 1; c.train = !!sorti; c.amerrir = ok; c.gaz = 0; return !(b.casse || b.flotte && b.vsol < 5); }); return { a: a, ev: ev.filter(e => e.t === 'touche') };
   };
   ['comete', 'zenith'].forEach(id => {
     const r = eau(id, true), n = eau(id, false);
     check(V.AVIONS[id].nom + ' : amerrissage d’urgence, il flotte ; sans la mission, il se brise', !r.a.casse && r.a.flotte && r.ev.length > 0 && r.ev[0].eau && !!n.a.casse, r.a.casse || 'toucher ' + (r.ev.length ? f(r.ev[0].vz, 2) : '—') + ' m/s ; sinon « ' + n.a.casse + ' »');
+    const t = eau(id, true, true).a.casse; check('… tout pareil, le train sorti : il se brise, et c’est le train que l’on nomme', t === 'Le train sorti a accroché l’eau', t);
   });
   /* au sol, les volets rentrent quand on le demande, même arrêté */
   const g = V.creer('comete', { auSol: true, volets: 1, assistance: 'assiste' }); voler(g, calme, 20, (b, c) => { c.volets = 0; c.freins = 1; });

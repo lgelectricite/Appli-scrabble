@@ -16,6 +16,7 @@
  *                                                 limite : null | 'puissance' (moteurs à fond : le taux de montée choisi ne tient pas) |
  *                                                 'gaz' (automanette coupée, manette trop basse pour ce taux) |
  *                                                 'bride' (manette du joueur trop haute : près de la vitesse limite, il réduit) |
+ *                                                 'sol' (descente choisie trop près du sol) | 'relief' (le relief devant la retient) |
  *                                                 'mach' (vitesse choisie trop grande pour cette altitude) ; mach : celui qu’il vise alors
  *                                                 arret : où l’avion s’arrêtera, en mètres après le seuil ; au-delà du bout de piste, il remet les gaz
  *   p.evenements                                  file vidée par le jeu : {t:'engage'|'debraye'|'capture'|'arme'|'remise'|'pose'|'arret'|'point'|'relief', …}
@@ -198,7 +199,7 @@
     /* boucles : intégrales, restes, chronos */
     var B = {
       iV: 0, iQ: 0, iP: 0, iR: 0, iG: 0, nC: 1, rG: 0, rP: 0, axf: 0, sens: 0, force: 0, tSat: 0, tInst: 0, tMot: 0, tLent: 0, tHors: 0, tArret: 0, tFin: 0, relief: -1, tRel: 0, yRel: 0, gazMax: 0, gRel: 0,
-      descend: false, alt: false, tEng: 0, lie: false, vzC: null, gC: null, bride: false, filet: 0, aeroOui: false, tLim: 0, tVit: 0, tBride: 0, vers: false, iF: 0, ns: 0, tSol: 0, iL: 0
+      descend: false, alt: false, tEng: 0, lie: false, vzC: null, gC: null, bride: false, filet: 0, aeroOui: false, tLim: 0, tVit: 0, tBride: 0, tBas: 0, tDev: 0, vers: false, iF: 0, ns: 0, tSol: 0, iL: 0
     };
     /* approche en cours, route en cours, remise de gaz */
     var Ap = null, Rt = { k: -1, ox: 0, oz: 0, fini: false, guet: 0, attente: null, piste: null, essais: 0, tours: 0, tourne: false }, Rg = { on: false, y0: 0, alt: 0, cap: null, t: 0 };
@@ -269,7 +270,7 @@
       E.D = E.q0 * (tr.cx0 + tr.volets * vo * sqrt(vo) + tr.train * (P.trainRentrant ? a.train : 1) + tr.aerofreins * a.aerofreins + tr.induite * cl * cl + Vol.trainOnde(P, vv / Vol.son(E.rho / RHO0)));
       E.vLim = Vol.vitesseLimite(P, E.rho / RHO0);
       E.tDispo = pousseeUn(P, 1, vv, E.rho) * nM * E.part; E.tMini = pousseeUn(P, 0, vv, E.rho) * nM * E.part;
-      E.neuf = false;
+      E.neuf = !!(a._ && a._.neuf);          /* avion qu’on vient de poser en vol : le vent n’entre dans sa vitesse sol qu’au premier pas du modèle. Pris pour une accélération, il faisait couper les gaz plusieurs secondes */
     }
 
     /* ---------------------------------------------------------------- choix de la piste */
@@ -933,7 +934,7 @@
         /* en Europe, un relief qui demande presque tout ce que l’avion sait monter : la pente la plus forte, sans prendre de vitesse */
         q = B.relief && enEurope() && B.gRel > 0.6 * gh ? 0 : 0.95 * VT.vy * sqrt(E.pds / (P.masse * G));
         if (taux || B.relief && B.gRel > 0 && !Rg.on && !Ap && !Tm.on) gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - min(vc, max(plancherV(a) * 1.02, q))) / (G * 5), 0.4 * max(gh, 0)));
-        else gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - vc + (Rg.on || Tm.on ? 1 : R.jet ? 6 : 4)) / (G * 5), 0.4 * max(gh, 0)));          /* en tournant près du relief, la vitesse permet de virer court */
+        else gh = min(gh + (E.Vf - plancherV(a) * 0.98) / (G * 5), max(gh + (E.Vf - vc + (Rg.on || Tm.on ? 1 : !R.jet ? 4 : a.volets > 0.04 && !Ap && !montsDevant() ? 3 : 6)) / (G * 5), 0.4 * max(gh, 0)));          /* en tournant près du relief, la vitesse permet de virer court ; volets encore sortis, elle permet de les rentrer */
         if (enEurope()) gh = min(gh, (a.vi - 1.13 * a.vs) / (G * 2) + (a.vi > 1.13 * a.vs ? 1 : 0));          /* une rafale lui ôte sa vitesse : il rend la main sans attendre la moyenne */
         gb = (E.tMini - E.D) / E.pds + (E.Vf - (taux ? a.volets > 0.04 ? 0.97 * VT.vfe : 0.95 * E.vLim : min(vc + (R.jet ? 9 : 6), 0.95 * E.vLim))) / (G * 5);
         if (taux) gh = min(gh, max(0.05, (23 - a.alpha) * RAD));          /* nez à 23 degrés au plus : au-delà de 27 le pilote rend la main */
@@ -954,9 +955,14 @@
       x = B.tLim > 2 || B.tLim > 0 && (etat.limite === 'puissance' || etat.limite === 'gaz') ? C.gaz > q ? 'puissance' : M.gazManuel ? 'gaz' : null : B.tVit > 2 || B.tVit > 0 && etat.limite === 'vitesse' ? 'vitesse' : typeof M.vitesse === 'number' && !Ap && E.vLim < 0.995 * VT.vne && M.vitesse > 0.93 * E.vLim + 1 ? 'mach' : null;
       etat.mach = 0.93 * E.vLim / sqrt(E.rho / RHO0) / Vol.son(E.rho / RHO0);
       if (!x && (B.tBride > 1 || B.tBride > 0 && etat.limite === 'bride')) x = 'bride';
-      if (!x && B.relief && B.gRel < 0.02 && C.vz < -1 && !Rg.on && !Ap) x = 'sol';          /* un taux de descente choisi trop près du sol */
+      B.tBas = Rg.on || Ap || C.vz > 0 ? 0 : B.relief && B.gRel < 0.02 && C.vz < -1 && a.hauteur < (B.tBas > 0 ? 320 : 240) ? 4 : max(0, B.tBas - dt);
+      if (!x && B.tBas > 0) x = 'sol';          /* un taux de descente choisi trop près du sol. La phrase tient quatre secondes, au lieu de clignoter au gré des collines, et s’en va dès qu’on lui demande de monter ; à cinq cents mètres, en redescendant derrière une montagne, l’avion n’est pas « trop bas » */
+      /* plus haut, c’est le relief devant qui retient la descente choisie : on le dit aussi, au bout de deux secondes, et jusqu’à quatre secondes après */
+      B.tDev = Rg.on || Ap || C.vz > 0 || M.altitude === null && M.vz === null ? 0 : B.relief && C.vz < -1 && etat.vz > 0.4 * C.vz ? B.tDev > 2 ? 6 : B.tDev + dt : max(0, B.tDev - dt);
+      if (!x && B.tDev > 2) x = 'relief';
       if (x !== etat.limite) {
         if (x === 'sol') message('Trop bas\u00a0: l’avion garde 130 m au-dessus du sol');
+        else if (x === 'relief') message('Relief devant\u00a0: il descendra après');
         else if (x === 'gaz') message('Gaz trop faibles\u00a0: poussez la manette, ou VITESSE');
         else if (x === 'bride') message('Vitesse limite\u00a0: le pilote réduit les gaz');
         else if (x === 'puissance') message('Moteurs à fond\u00a0: il ne peut pas monter plus vite');
@@ -974,8 +980,19 @@
     /* les volets pour monter en tournant : un réacteur déjà ralenti garde le premier cran, lisse il piquerait pour reprendre de la vitesse */
     function volMontee(a) { return R.jet && a.volets > 0.05 && C0.length > 1 ? C0[1] : 0; }
     function seuilCran(vol) { return (E.reel ? 1.25 : 1.34 - 0.14 * vol) * decrochage(vol) / sqrt(max(0.5, cos(E.phi))); }          /* assez vite pour voler avec ce cran-là */
+    /* le premier cran d’un avion de ligne supporte un peu plus, et un peu plus encore le temps de rentrer, sans aller jusqu’à l’alarme (quatre pour cent) ; bloqué par une panne, on ne le force pas */
+    function limiteVolets(vol, a) { var ef = a.effets; return (C0.length > 2 && vol <= C0[1] && R.jet && !(ef && ef.volets && ef.volets.fige) ? vol < 0.01 ? 1.035 : 1.02 : 0.97) * VT.vfe; }
+    /* assez vite pour passer du cran vol au cran i. Un avion de ligne lourd n’y arriverait jamais : ce que les volets supportent le retient plus bas, et en montée il s’établit encore six mètres par
+       seconde dessous. On rentre donc juste avant, avec toujours 15 % de marge sur le décrochage */
+    function seuilRentre(i, vol, a) {
+      var vs = decrochage(C0[i]) / sqrt(max(0.5, cos(E.phi))), v = i ? seuilCran(C0[i]) : 1.015 * plancherLisse(decrochage(0));
+      return R.jet ? min(v, max(1.15 * vs, limiteVolets(vol, a) - 7)) : v;
+    }
+    /* devant, le sol monte et l’avion le passe de peu : monter d’abord, à petite vitesse, et rentrer les volets ensuite */
+    function montsDevant() { return B.leve && B.gRel > -0.03; }
     function plancherV(a) {
       var k = E.reel ? 1.20 : 1.32 - 0.14 * a.volets;
+      if (!E.reel && C0.length > 1 && Ap && Ap.phase !== 'armee') k = min(k, max(1.16, 0.965 * VT.vfe / a.vs));          /* en approche, l’avion assisté ralentit assez pour sortir ses volets, même lourd : sans cela, l’avion de ligne plein ne se posait jamais */
       /* assisté, train sorti et gaz réduits : l’avion garde de lui-même une réserve de vitesse pour l’arrondi */
       if (!E.reel && a.train > 0.5 && nb(P.assiste.reserve, 0) > k) k += (P.assiste.reserve - k) * lisse(0.30, 0.15, C.gaz);
       return k * a.vs / sqrt(max(0.5, cos(E.phi)));
@@ -1027,6 +1044,11 @@
         }
       }
       if (!Rg.on) C.V = v;
+      /* vitesse demandée au-delà de ce que les volets supportent : ils rentrent cran par cran. Il attendait la vitesse de l’avion lisse, que les volets sortis lui interdisaient : chargé, l’avion de ligne restait à 200 nœuds pour tout le vol */
+      if (!fait && vol > 0.01 && a.hauteur > 90 && !montsDevant() && v > limiteVolets(vol, a) && a.volets < vol + 0.03) {
+        d = n - 1; while (d > 0 && C0[d] > vol - 0.02) d--;
+        if (a.vi > seuilRentre(d, vol, a)) vol = C0[d];
+      }
       /* trop vite pour sortir un cran ? le premier supporte un peu plus. En assisté, l’avion refuse de voler moins vite tant qu’il est lisse. */
       B.bride = false;
       if (E.reel && Ap && (Ap.contact || Ap.vertical === 'arrondi' && a.roues[0].contact) && !P.trainee.aerofreins) vol = 0;          /* sans aérofreins, les volets rentrent dès qu’une roue touche : sur une piste qui descend, l’avion flotterait encore et ne freinerait pas */
@@ -1036,8 +1058,9 @@
       /* protections : jamais trop près du décrochage, ni au-delà des limites des volets et de la cellule */
       if (abs(a.volets - vol) < 0.03 || a.volets !== B.volP) B.volT = a.temps;
       B.volP = a.volets; d = a.temps - B.volT > 6;          /* demandés et immobiles : volets bloqués, on viendra plus vite */
+      if (B.bride) C.V = min(C.V, 1.01 * VT.vfe);          /* il attend d’avoir assez ralenti pour le premier cran */
       if (opt.config !== 'auto' || a.volets < vol - 0.02 || !fait || !E.reel) C.V = max(C.V, plancherV(a) * (d ? 1.045 : 1.01));
-      C.V = min(C.V, a.volets > 0.04 || C.volets > 0.04 ? (C0.length > 2 && C.volets <= C0[1] && R.jet ? 1.05 : 0.97) * VT.vfe : 0.93 * E.vLim);
+      C.V = min(C.V, a.volets > 0.04 || C.volets > 0.04 ? limiteVolets(C.volets, a) : 0.93 * E.vLim);
       ecarts.vitesse = C.V - E.Vf; etat.vitesse = C.V; etat.volets = vol; etat.train = C.train;
     }
 
@@ -1353,7 +1376,7 @@
 
     function vider() {
       B.iV = B.iQ = B.iP = B.iR = B.iG = B.rG = B.rP = B.iL = 0; B.nC = 1; B.sens = B.force = 0; B.tSat = B.tInst = B.tMot = B.tLent = B.tHors = B.tArret = B.tSol = B.tEng = 0;
-      p.alerte = null; B.relief = B.leve = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = 0; B.vers = false; B.grimpe = false; etat.limite = null; armeCle = -1; Tm.on = false; Tm.guet = 0;
+      p.alerte = null; B.relief = B.leve = false; B.tRel = 0; B.gRel = -9; B.satT = B.satR = B.satL = 0; B.palier = undefined; B.volT = 1e9; B.volP = -1; B.gazFin = C.gaz; B.vzC = null; B.gC = null; B.aeroOui = false; B.filet = 0; B.tLim = B.tVit = B.tBride = B.tBas = B.tDev = 0; B.vers = false; B.grimpe = false; etat.limite = null; armeCle = -1; Tm.on = false; Tm.guet = 0;
     }
 
     p.engager = function (oui, a, raison) {
