@@ -1228,6 +1228,23 @@
   function lisse(a, b, v) { var t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function maintenant() { return root.performance && root.performance.now ? root.performance.now() : Date.now(); }
   function copie(o) { var r = {}, k; for (k in o) r[k] = o[k]; return r; }
+  /*
+   * Cette carte graphique sait-elle comparer deux profondeurs, comme le demandent les cartes d’ombres ? Celles des iPhone, oui, depuis le 6s ; pas la puce A8 (iPad mini 4, iPad Air 2), que
+   * l’iPhone simulé d’Apple imite : Safari y répond « à l’ombre » partout, et la machine roulait dans une nuit de soixante mètres. Un quart puis trois quarts, comparés à un demi : 1, puis 0.
+   */
+  function compare(THREE, renderer) {
+    var av = renderer.getRenderTarget(), z = renderer.state.buffers.depth, lu = new Uint8Array(8), p, a, b, g, m, q, oui = false;
+    try {
+      p = new THREE.DepthTexture(4, 4, THREE.UnsignedShortType); p.compareFunction = THREE.LessEqualCompare; p.minFilter = p.magFilter = THREE.LinearFilter;
+      a = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthTexture: p, depthBuffer: true, stencilBuffer: false });
+      renderer.setRenderTarget(a); z.setClear(0.5); renderer.clear(); z.setClear(1); b = new THREE.WebGLRenderTarget(2, 1, { depthBuffer: false });
+      g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+      m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { t: { value: p } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position, 1.0 ); }',
+        fragmentShader: 'precision highp float; uniform highp sampler2DShadow t; out vec4 c; void main() { c = vec4( texture( t, vec3( 0.5, 0.5, gl_FragCoord.x < 1.0 ? 0.25 : 0.75 ) ) ); }' });
+      q = new THREE.Mesh(g, m); q.frustumCulled = false; renderer.setRenderTarget(b); renderer.render(q, new THREE.Camera()); renderer.readRenderTargetPixels(b, 0, 0, 2, 1, lu); oui = lu[0] > 250 && lu[4] < 5;
+    } catch (e) { oui = false; }
+    z.setClear(1); renderer.setRenderTarget(av); [a, b, g, m].forEach(function (x) { if (x) x.dispose(); }); return oui;
+  }
   function fermer(i) { if (i && i.close) { try { i.close(); } catch (e) { /* image partagée */ } } }
   /* rendre la main sans attendre : un message à soi-même (setTimeout imposerait 4 ms, 30 en économie d’énergie) */
   function ceder(f) {
@@ -1458,6 +1475,7 @@
     var dire = root.console && root.console.warn, taire = function (a) { if (typeof a !== 'string' || a.indexOf('texture units while') < 0) dire.apply(root.console, arguments); }; if (dire) root.console.warn = taire;
     inscrire(sim.monde.qualites, MONDES); inscrire(sim.decor && sim.decor.QUALITES, DECORS);
     var MQ0 = MONDES[nomQ], MQ = sim.monde.qualites[nomQ] = copie(MQ0);                   // la table que lira le monde commun est à cette partie : la borne y change la portée
+    if (Q.ombre && !compare(THREE, renderer)) { Q = copie(Q); Q.ombre = Q.demi = MQ.ombre = 0; }      // les ombres de l’économie : au loin comme de près, calculées
 
     /* ---------------------------------------------------------------- uniformes partagés par le sol et par tout ce que l’on habille */
     function six() { var l = [], i; for (i = 0; i < 6; i++) l.push(new V4()); return l; }
@@ -3151,6 +3169,6 @@
     }).then(function () { verifie(); progres(0.92, 'Le sol sous les roues…'); return D.preparer((o.depart || {}).x || X0 + COTE / 2, (o.depart || {}).z || Z0 + COTE / 2); }).then(function () { progres(1, 'Prêt'); return D; })['catch'](function (e) { D.detruire(); throw e; });
   }
 
-  GG.sim.quadDecor = { creer: creer, NIVEAUX: NIVEAUX, MONDES: MONDES, DECORS: DECORS, Horizon: Horizon, sommets: sommets };
+  GG.sim.quadDecor = { creer: creer, NIVEAUX: NIVEAUX, MONDES: MONDES, DECORS: DECORS, Horizon: Horizon, sommets: sommets, compare: compare };
   if (typeof module !== 'undefined' && module.exports) module.exports = GG.sim.quadDecor;
 })(typeof self !== 'undefined' ? self : globalThis);

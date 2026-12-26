@@ -9,7 +9,7 @@
  *   n.maj(dt, camera, sujet)       à chaque image, avant D.maj ; sujet {x, y, z} : le véhicule
  *   n.pousser(x, z, r, force)      une roue passe : l’herbe et les buissons s’y couchent (force 0..1)
  *   n.ombres(x, z, demi)           appelé par le décor avant qu’il ne refasse la carte d’ombres proche : qui projette, et à quel niveau
- *   n.stats() → {appels, triangles, detail, plantes, imposteurs, hauts, omis, roches, herbe, ombres, attente, echelle, ms, mo, detailMo…}      n.detruire()
+ *   n.stats() → {appels, triangles, serre, detail, plantes, imposteurs, hauts, omis, roches, herbe, ombres, attente, echelle, ms, mo, detailMo…}      n.detruire()
  *        omis : portraits lointains laissés de côté, faute de place dans la liste ; attente : carreaux du sol encore à lire ; mo : mémoire de la carte graphique, en Mo
  *   GG.sim.quadNature.NIVEAUX      portées et budgets par qualité
  *   GG.sim.quadNature.formes(tampon de nature/roches.bin)      les empreintes que quadSol.creer attend dans ses options
@@ -805,6 +805,28 @@
       return n < L.length;
     }
     return { etape: etape, niveaux: S, octets: function () { return tot; } };
+  }
+
+  /*
+   * Cette carte graphique lit-elle vraiment ces images, réductions comprises ? Quatre points peints, et relus : l’image et sa réduction, avec la courbe sRVB puis sans. L’iPhone simulé d’Apple perd
+   * les réductions sRVB : au loin, les arbres n’avaient plus de feuilles. Rend les noms de ces formats, ou null : les images restent alors ordinaires.
+   */
+  function essayerSerre(THREE, renderer) {
+    var x = renderer.getContext().getExtension('WEBGL_compressed_texture_etc'), av = renderer.getRenderTarget(), T = [], r, g, m, q, i, lu = new Uint8Array(16), oui = false, JUSTE = [8, 154, 34, 153, 147, 11, 3, 90, 51, 204, 102, 153, 200, 60, 30, 90];
+    if (!x || THREE.RGBA_ETC2_EAC_Format === undefined) return null;
+    function uni(n, c) { var d = new Uint8Array(4 * n * n), i; for (i = 0; i < d.length; i++) d[i] = c[i & 3]; return { data: d, width: n, height: n }; }
+    try {
+      [THREE.SRGBColorSpace, THREE.NoColorSpace].forEach(function (c) {
+        var s = serrer([uni(8, [51, 204, 102, 153]), uni(4, [200, 60, 30, 90])], false), t; while (s.etape()) { /* cinq blocs en tout */ }
+        t = new THREE.CompressedTexture(s.niveaux, 8, 8, THREE.RGBA_ETC2_EAC_Format, THREE.UnsignedByteType); t.colorSpace = c; t.minFilter = THREE.NearestMipmapNearestFilter; t.magFilter = THREE.NearestFilter; t.needsUpdate = true; T.push(t);
+      });
+      r = new THREE.WebGLRenderTarget(4, 1, { depthBuffer: false }); g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+      m = new THREE.ShaderMaterial({ uniforms: { a: { value: T[0] }, b: { value: T[1] } }, vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+        fragmentShader: 'uniform sampler2D a, b; void main() { float k = floor( gl_FragCoord.x ), n = mod( k, 2.0 ); vec4 p = textureLod( a, vec2( 0.5 ), n ), q = textureLod( b, vec2( 0.5 ), n ); gl_FragColor = k < 2.0 ? p : q; }' });
+      q = new THREE.Mesh(g, m); q.frustumCulled = false; renderer.setRenderTarget(r); renderer.render(q, new THREE.Camera()); renderer.readRenderTargetPixels(r, 0, 0, 4, 1, lu);
+      for (oui = true, i = 0; i < 16; i += 4) if (!(Math.abs(lu[i] - JUSTE[i]) + Math.abs(lu[i + 1] - JUSTE[i + 1]) + Math.abs(lu[i + 2] - JUSTE[i + 2]) + Math.abs(lu[i + 3] - JUSTE[i + 3]) < 30)) oui = false;
+    } catch (e) { oui = false; }
+    renderer.setRenderTarget(av); T.concat([r, g, m]).forEach(function (o) { if (o) o.dispose(); }); return oui ? x : null;
   }
 
   /* ================================================================== 3. petits outils */
@@ -1770,7 +1792,7 @@
     }
     function stats() {
       var a = 0, k; for (k = 0; k < groupe.children.length; k++) if (groupe.children[k].visible && groupe.children[k].layers.mask) a++;
-      return { appels: a, triangles: Math.round(F[7]), detail: { plantes: F[8], roches: F[9], herbe: F[10], obstacles: Math.round(F[11]) }, plantes: nVues, imposteurs: nPort, hauts: nHauts, omis: nOmis, caches: nCaches, roches: nRoches, herbe: hP ? hP.n + hL.n : 0, ombres: nOmbres, trianglesOmbres: Math.round(tOmbres), attente: nOff - curseur, pagesLibres: nLibres, perdues: perdues, echelle: Math.round(F[3] * 100) / 100, ms: Math.round(F[14] * 100) / 100, mo: Math.round(mo * 10) / 10, detailMo: poids, portrait: Math.round(placer.cote || 0) };
+      return { appels: a, triangles: Math.round(F[7]), serre: !!SERRE, detail: { plantes: F[8], roches: F[9], herbe: F[10], obstacles: Math.round(F[11]) }, plantes: nVues, imposteurs: nPort, hauts: nHauts, omis: nOmis, caches: nCaches, roches: nRoches, herbe: hP ? hP.n + hL.n : 0, ombres: nOmbres, trianglesOmbres: Math.round(tOmbres), attente: nOff - curseur, pagesLibres: nLibres, perdues: perdues, echelle: Math.round(F[3] * 100) / 100, ms: Math.round(F[14] * 100) / 100, mo: Math.round(mo * 10) / 10, detailMo: poids, portrait: Math.round(placer.cote || 0) };
     }
     /* pour les essais : f(x, y, z, hauteur) pour chaque plante semée, à l’altitude que lit la carte graphique */
     function semees(f) {
@@ -1865,20 +1887,7 @@
       if (!SERRE) { t = finir(texture(L[0].data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType, null, 5.333, poste)); t.mipmaps = L; return Promise.resolve(envoyer(t)); }
       s = serrer(L, false); return tranches(s.etape).then(function () { t = finir(garder(new THREE.CompressedTexture(s.niveaux, w, h, THREE.RGBA_ETC2_EAC_Format, THREE.UnsignedByteType))); t.needsUpdate = true; peserMo(poste, s.octets()); return envoyer(t); });
     }
-    /* ce téléphone lit-il vraiment ces images serrées ? Un point peint, et relu */
-    function essayerSerre() {
-      var x = gl.getExtension('WEBGL_compressed_texture_etc'), av = renderer.getRenderTarget(), s, t, r, g, m, q, lu = new Uint8Array(4), oui = false; if (!x || THREE.RGBA_ETC2_EAC_Format === undefined) return null;
-      s = serrer([{ data: new Uint8Array([51, 204, 102, 153].concat([51, 204, 102, 153], [51, 204, 102, 153], [51, 204, 102, 153])), width: 2, height: 2 }], false); s.etape();
-      try {
-        t = new THREE.CompressedTexture(s.niveaux, 2, 2, THREE.RGBA_ETC2_EAC_Format, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; r = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
-        g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-        m = new THREE.ShaderMaterial({ uniforms: { t: { value: t } }, vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = texture2D( t, vec2( 0.5 ) ); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-        q = new THREE.Mesh(g, m); q.frustumCulled = false; renderer.setRenderTarget(r); renderer.render(q, new THREE.Camera()); renderer.readRenderTargetPixels(r, 0, 0, 1, 1, lu);
-        oui = Math.abs(lu[0] - 51) + Math.abs(lu[1] - 204) + Math.abs(lu[2] - 102) + Math.abs(lu[3] - 153) < 30;
-      } catch (e) { oui = false; }
-      renderer.setRenderTarget(av); [t, r, g, m].forEach(function (o) { if (o) o.dispose(); }); return oui ? x : null;
-    }
-    var SERRE = essayerSerre();
+    var SERRE = essayerSerre(THREE, renderer);
 
     function fabriquer() {
       var com = joindre(u, communs(['uPhoto', 'uSolT', 'uFenH', 'uFenR', 'uFenT', 'uNat', 'uBruit'])), M = MQ.matieres ? MQ.matieres.uniformes : {}, uc = { uCarre: U.uCarre }, uh = joindre(com, { nImg: uP.nImg }), cH = nGz + 8;
@@ -1941,7 +1950,7 @@
     }).catch(function (e) { detruire(); throw e; });
   }
 
-  var api = { creer: creer, formes: formes, NIVEAUX: NIVEAUX };
+  var api = { creer: creer, formes: formes, NIVEAUX: NIVEAUX, essayerSerre: essayerSerre };
   GG.sim.quadNature = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

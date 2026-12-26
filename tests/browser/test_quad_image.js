@@ -6,11 +6,12 @@
  *   - les maisons du bord des pistes sont bâties en volume, remplacent celles du décor commun et tiennent leurs propres plafonds (§ 6.3) ;
  *   - quand le téléphone peine, ce que l’image a déjà ôté ne revient pas ; on voit vraiment quelque chose, aucune erreur, et tout est rangé quand on quitte.
  *
- *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3]
+ *   GG_URL=http://localhost:8642/index.html node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|grillon|sauterelle|tarasque] [partout|partout=1/3] [vieille]
  *
  * Sans rien : les trois terrains, en « normale », la qualité que prend un iPhone. On compte sans peindre (tests/outils/dessin-muet.js), sauf une image par lieu, regardée : une à deux minutes par
  * terrain sans carte graphique. « fine » : avec la haute finesse (photo à 20 cm, relief à 50 cm, grandes matières), comme sur un téléphone qui l’a prise. « partout » : en plus, on suit toutes les pistes du terrain à 72 km/h, et chaque image doit tenir (dix minutes ; « partout=1/3 » : le premier tiers des pistes, à lancer
  * côte à côte avec les deux autres). La forêt a toujours le temps de se planter (l’horloge de la page est ralentie pendant que l’on compte) : les chiffres ne dépendent pas de la vitesse de la machine.
+ * Pour finir, un terrain sur une vieille puce (« vieille » : lui seul) : celle de l’iPhone simulé d’Apple, qui ne sait ni comparer deux profondeurs ni garder les réductions des images serrées.
  * Le 26 décembre 2026, 50,8 km de l’Estérel en « haute » et haute finesse, maisons et pays au-delà du bord compris : 293 682 triangles et 77 appels au pire, 240 836 en moyenne.
  */
 const path = require('path');
@@ -37,6 +38,16 @@ function horloge() {
   const vrai = performance.now.bind(performance); let t = vrai(), b = t, k = 1;
   performance.now = () => b + (vrai() - t) * k;
   window.__allure = q => { const n = performance.now(); t = vrai(); b = n; k = q; };
+}
+/* dans la page : une carte graphique comme celle que Safari trouve dans l’iPhone simulé d’Apple. Toute comparaison de profondeurs répond « à l’ombre », et les réductions des images serrées en sRVB se perdent */
+function vieillePuce() {
+  window.__vieillePuce = g => {
+    const regle = g.texParameteri; g.texParameteri = function (cible, nom, v) { return regle.call(this, cible, nom, nom === 0x884D ? 0x0200 : v); };
+    for (const [k, i] of [['compressedTexImage2D', 2], ['compressedTexSubImage2D', 6], ['compressedTexImage3D', 2], ['compressedTexSubImage3D', 8]]) { const f = g[k]; g[k] = function (...a) {
+      const rien = a[1] > 0 && (a[i] >= 0x93D0 && a[i] <= 0x93DD || [0x9275, 0x9277, 0x9279].includes(a[i])), astc = a[i] >= 0x93D0;
+      return f.apply(this, a.map(x => { if (!rien || !ArrayBuffer.isView(x)) return x; const o = new Uint8Array(x.byteLength); if (astc) for (let j = 0; j < o.length; j += 16) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], j); return o; }));
+    }; }
+  };
 }
 /* dans la page : une image comptée, toutes passes et toutes ombres ensemble. Le jeu remet le compteur du moteur à zéro au début de chaque image, jamais entre deux passes (info.autoReset = false) :
  * après chaque passe, le moteur dit donc le total depuis le début de l’image. Les additionner compterait plusieurs fois les premières */
@@ -69,13 +80,13 @@ async function partout(p, part, parts) {
   }, [part, parts]);
 }
 
-async function terrain(b, carte) {
+async function terrain(b, carte, vieille) {
   const L = LIEUX[carte];
-  console.log('--- ' + carte + ', qualité ' + QUALITE + (FINE ? ', haute finesse' : '') + ' ---');
+  console.log('--- ' + carte + ', qualité ' + QUALITE + (FINE ? ', haute finesse' : '') + (vieille ? ', sur une vieille puce' : '') + ' ---');
   const ctx = await b.newContext({ viewport: { width: 667, height: 331 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' }), p = await ctx.newPage(), erreurs = [];
   p.setDefaultTimeout(900000);
   p.on('pageerror', e => erreurs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erreurs.push(m.text().slice(0, 300)); });
-  await p.addInitScript(horloge);
+  await p.addInitScript(horloge); await p.addInitScript(vieillePuce); if (vieille) await p.addInitScript(() => window.__vieillePuce(WebGL2RenderingContext.prototype));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'dessin-muet.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'memoire-safari.js')));
   await p.addInitScript(require(path.join(__dirname, '..', 'outils', 'limites-iphone.js')));
@@ -104,7 +115,7 @@ async function terrain(b, carte) {
   if (FINE) check('la haute finesse est là : la photo fine est dans le sol', await p.evaluate(() => { const s = GG.sim.test.jeu().D.stats(); return !!s.photo; }), await p.evaluate(() => GG.sim.test.jeu().D.stats()));
   await p.evaluate(compteur);
   let maisons = 0, ombre = 0;
-  for (const [nom, x, z, cap] of L.l) {
+  for (const [nom, x, z, cap] of vieille ? L.l.slice(0, 1) : L.l) {
     const r = await p.evaluate(async ([x, z, cap]) => {
       const T = GG.sim.test, P = T.jeu(), S = window.__safari, R = P.e.renderer, o = { appels: 0, triangles: 0, images: 0, passes: '', cumul: true, maisons: 0, ombre: 0 };
       T.geler(false); await T.aller(x, z, cap); T.geler(true); T.commander(() => ({ direction: 0, gaz: 0.5, freins: 0 }));
@@ -127,6 +138,11 @@ async function terrain(b, carte) {
     check('  ' + r.appels + ' appels sur 180, ' + r.triangles + ' triangles sur 350 000 (' + r.passes + ' ; ' + r.reste + ' plantes en attente)', r.cumul && r.appels > 10 && r.triangles > 50000 && r.appels <= 180 && r.triangles <= 350000, r);
     maisons = Math.max(maisons, r.maisons); ombre = Math.max(ombre, r.ombre);
     check('  sur un iPhone, chaque image réserve peu (' + r.safari.reecrit + ' Mo d’indices, ' + r.safari.copies + ' Mo de copies au pire)', r.safari.images >= 24 && r.safari.reecrit < 20 && r.safari.copies < 8, r.safari);
+  }
+  if (vieille) {
+    const v = await p.evaluate(() => { const D = GG.sim.test.jeu().D, U = D.uniformes; return [D.monde.lumiereSoleil.castShadow, U.uFixeR.value.w, !!U.uFixe.value, !!U.uFine.value]; });
+    check('sur une puce qui ne sait pas comparer les profondeurs, le jeu calcule ses ombres : rien n’est à l’ombre à tort', !v.some(Boolean), v);
+    await p.evaluate(() => { window.__image.fin(); GG.sim.test.geler(false); GG.sim.test.jeu().quitter(); }); check('aucune erreur', !erreurs.length, erreurs.slice(0, 4)); await ctx.close(); return;
   }
   /* les maisons du bord des pistes : bâties, aucune boîte du décor commun dessous, et dans leurs plafonds */
   const bati = await p.evaluate(() => { const P = GG.sim.test.jeu(), M = window.__maisons = P.D.maisons; return M ? Object.assign({ fixe: !!M.objet().userData.fixe }, M.stats()) : null; });
@@ -195,15 +211,14 @@ async function terrain(b, carte) {
   const apres = await p.evaluate(() => ({ toiles: document.querySelectorAll('canvas').length, sim: document.querySelectorAll('.sim-voile, .sim-panneau, .qj-hud').length, maisons: window.__maisons && (window.__maisons.objet() || window.__maisons.liste.length) ? 1 : 0 }));
   check('en quittant, tout est rangé', apres.toiles === toiles && apres.sim === 0 && !apres.maisons, [toiles, apres]);
   if (!essayees++) {
-    /* une carte graphique qui ne rend que les tons unis, ou qui rend noires les réductions en sRVB (l’iPhone simulé d’Apple), doit garder les images de base */
-    const v = await p.evaluate(() => ['juste', 'unis seulement', 'réductions noires'].map(carte => {
-      const R = new THREE.WebGLRenderer({ antialias: false }), gl = R.getContext(), noir = (d, tout) => { const o = new Uint8Array(d); for (let i = 0; i < o.length; i += 16) if (tout || o[i] !== 0xFC) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], i); return o; };
-      if (carte !== 'juste') for (const k of ['compressedTexSubImage3D', 'compressedTexImage3D']) { const f = gl[k]; gl[k] = function () {
-        const a = arguments, m = a[k === 'compressedTexImage3D' ? 2 : 8], q = a[1] > 0 && m >= 0x93D0 && m <= 0x93DD; return f.apply(gl, [].map.call(a, x => !ArrayBuffer.isView(x) ? x : carte === 'unis seulement' ? noir(x) : q ? noir(x, true) : x));
-      }; }
-      const r = GG.sim.quadImages.gere(THREE, R), e = gl.getError(); R.dispose(); R.forceContextLoss(); return e || r;
+    /* une carte graphique qui ne rend que les tons unis, ou qui ressemble à celle de l’iPhone simulé d’Apple, doit garder les images de base ; et la seconde, les ombres calculées */
+    const v = await p.evaluate(() => ['juste', 'unis seulement', 'vieille puce'].map(carte => {
+      const R = new THREE.WebGLRenderer({ antialias: false }), gl = R.getContext(), S = GG.sim, noir = d => { const o = new Uint8Array(d); for (let i = 0; i < o.length; i += 16) if (o[i] !== 0xFC) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], i); return o; };
+      if (carte === 'vieille puce') window.__vieillePuce(gl); if (carte === 'unis seulement') for (const k of ['compressedTexSubImage3D', 'compressedTexImage3D']) { const f = gl[k]; gl[k] = (...a) => f.apply(gl, a.map(x => ArrayBuffer.isView(x) ? noir(x) : x)); }
+      const r = [S.quadImages.gere(THREE, R), !!S.quadNature.essayerSerre(THREE, R), S.quadDecor.compare(THREE, R)], e = gl.getError(); R.dispose(); R.forceContextLoss(); return e || r.join();
     }));
-    check('la haute finesse n’est prise que si la carte graphique rend de vraies images, réductions comprises, et pas seulement un ton uni', v[0] === true && v[1] === false && v[2] === false, v);
+    check('la haute finesse n’est prise que si la carte graphique rend de vraies images, réductions comprises, et pas seulement un ton uni', /^true/.test(v[0]) && /^false/.test(v[1]) && /^false/.test(v[2]), v);
+    check('les feuilles ne sont serrées, et les ombres tirées d’une carte, que si la carte graphique en est capable', v[0] === 'true,true,true' && v[2] === 'false,false,false', v);
   }
   check('aucune erreur', !erreurs.length, erreurs.slice(0, 4));
   await ctx.close();
@@ -212,7 +227,7 @@ async function terrain(b, carte) {
 (async () => {
   const cartes = Object.keys(LIEUX).filter(c => !demande.some(d => LIEUX[d]) || demande.indexOf(c) >= 0);
   const b = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  try { for (const c of cartes) await terrain(b, c); } finally { await b.close(); }
+  try { for (const c of demande.join() === 'vieille' ? [] : cartes) await terrain(b, c); if (!demande.length || demande.indexOf('vieille') >= 0) await terrain(b, 'barnabe', true); } finally { await b.close(); }
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nL’image tient ses budgets.');
   process.exit(failures ? 1 : 0);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });

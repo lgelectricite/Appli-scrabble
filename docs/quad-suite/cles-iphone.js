@@ -75,7 +75,9 @@ const L = [
   ['durée', 'incertain', '20 animations-menu-sous-3d', K, () => a(K, /body\.sim-ouvert \.qd-go::after/)],
   ['durée', 'mineur', '23 ecran-de-bord', M, () => a(M, /\? 0\.2 : 2\)/)],
   ['durée', 'gênant', '25 terrain gardé par le salon', O, () => a(O, /if \(!sol\) monV = null/)],
-  ['durée', 'mineur', '26 toucher-prepare', Y, () => a(Y, /PAR_ID/)]
+  ['durée', 'mineur', '26 toucher-prepare', Y, () => a(Y, /PAR_ID/)],
+  ['safari', 'gênant', 'feuilles serrées : réductions prouvées', N, () => a(N, /var SERRE = essayerSerre\(THREE, renderer\)/) && a(N, /textureLod\( a, vec2\( 0\.5 \), n \)/)],
+  ['safari', 'gênant', 'ombres : la carte graphique sait comparer', D, () => a(D, /Q\.ombre && !compare\(THREE, renderer\)/)]
 ];
 let oui = 0; const reste = {};
 L.forEach(([q, g, k, f, t]) => { let ok = false; try { ok = t(); } catch (e) { /* fichier absent */ } if (ok) oui++; else (reste[f] = reste[f] || []).push(g + ' · ' + q + ' · ' + k); });

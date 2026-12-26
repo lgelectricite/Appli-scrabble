@@ -12,7 +12,7 @@ const TOILES = /const TOILES = (\(\) => \{[\s\S]*?\n\});/.exec(fs.readFileSync(p
 /* ------------------------------------------------------------------ dans la page */
 const PREPARE = async () => {
   const script = s => new Promise((ok, non) => { const e = document.createElement('script'); e.src = s; e.onload = ok; e.onerror = () => non(new Error('introuvable : ' + s)); document.head.appendChild(e); });
-  if (!window.THREE) await script('vendor/three.min.js'); if (!GG.sim.outils) await script('js/sim/outils.js').catch(() => 0); if (!GG.sim.quadImages) await script('js/sim/quad-images.js');
+  if (!window.THREE) await script('vendor/three.min.js'); if (!GG.sim.outils) await script('js/sim/outils.js').catch(() => 0); if (!GG.sim.quadImages) await script('js/sim/quad-images.js'); if (!GG.sim.quadNature) await script('js/sim/quad-nature.js'); if (!GG.sim.quadDecor) await script('js/sim/quad-decor.js');
   const t = await (await fetch('js/sim/quad-modeles.js')).text(); (0, eval)(t.replace('interne: { detacher: detacher,', 'interne: { serrer: serrer, blocs: blocs, fidele: fidele, couleur: SERRE_COULEUR, relief: SERRE_RELIEF, detacher: detacher,'));
   const im = await createImageBitmap(await (await fetch('data/quad/vehicules/sanglier-couleur.webp')).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = document.createElement('canvas');
   const S = window.__S = { I: GG.sim.quadModeles.interne, octets: {}, l: [] };
@@ -44,6 +44,9 @@ const PREPARE = async () => {
     g.drawArrays(g.TRIANGLES, 0, 3); const lu = new Uint8Array(1024); g.readPixels(0, 0, 16, 16, g.RGBA, g.UNSIGNED_BYTE, lu); let a = 255, b = 0; for (let i = 0; i < 1024; i++) if (i % 4 < 3) { a = Math.min(a, lu[i]); b = Math.max(b, lu[i]); } return 'premier point ' + lu.slice(0, 3).join('.') + ', de ' + a + ' à ' + b;
   };
   const GRIS = { etc: [0x80, 0x80, 0x80, 2, 0, 0, 0, 0], astc: [0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0xFF, 0xFF], eac: [0x86, 0x1D, 0, 0, 0, 0, 0, 0] };
+  /* une image unie de 64 × 64 et ses six réductions, dans le format f (blocs de 8 ou 16 octets), la place d’abord : ce que rend chacune */
+  S.pile = (g, f, B) => { const K = g.TEXTURE_2D, t = g.createTexture(); g.activeTexture(g.TEXTURE0); g.bindTexture(K, t); g.texStorage2D(K, 7, f, 64, 64); for (let i = 0; i < 7; i++) { const n = 64 >> i, m = Math.ceil(n / 4) ** 2, d = new Uint8Array(m * B.length); for (let j = 0; j < m; j++) d.set(B, j * B.length); g.compressedTexSubImage2D(K, i, 0, 0, n, n, f, d); } g.texParameteri(K, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); const e = g.getError(); return S.dit(g, [K, 7, e ? ', ERREUR ' + e : '']); };
+  S.GRIS = GRIS;
   /* une image unie de n × n, dans le format f, envoyée de trois façons */
   S.uni = (g, f, bloc, n, facon, mode) => {
     const B = GRIS[bloc], N = n * n / 16, d = new Uint8Array(N * B.length); for (let i = 0; i < N; i++) d.set(B, i * B.length); const t = g.createTexture(), K = facon === 'couches' ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D; g.activeTexture(g.TEXTURE0); g.bindTexture(K, t);
@@ -72,6 +75,9 @@ const ETAPE = async nom => {
     'machine, à la main, place puis envoi': R('machine', 'couleur', 0, 12, 'place'), 'machine, à la main, envoi simple': R('machine', 'couleur', 0, 12), 'machine, sans la courbe': R('machine', 'couleur', 0, 12, 'place', { ordinaire: 1 }), 'machine, un seul niveau de 2048²': R('machine', 'couleur', 0, 1, 'place'), 'machine, un seul niveau de 256²': R('machine', 'couleur', 3, 1, 'place'), 'machine, un seul niveau de 8²': R('machine', 'couleur', 8, 1, 'place'), 'machine, à partir de 256²': R('machine', 'couleur', 3, 12, 'place'),
     'machine, bloc uni partout': R('machine', 'couleur', 0, 12, 'place', { uni: 1 }), 'relief de machine, à la main': R('machine', 'relief', 0, 12, 'place'), 'relief de machine, bloc uni partout': R('machine', 'relief', 0, 12, 'place', { uni: 1 }),
     ...Object.assign({}, ...Object.keys(S.matieres.fiche.images).slice(0, 3).map(n => { const f = S.matieres.fiche.images[n], q = n + ' (' + f.bloc + ' × ' + f.bloc + ', ' + f.l + '², ' + (f.couches || 1) + ' couches' + (f.srgb ? ', sRVB' : '') + ')'; return { ['matières, ' + q + ', comme le jeu']: jeu('matieres', n), ['matières, ' + q + ', à la main']: R('matieres', n, 0, 14, 'place'), ['matières, ' + q + ', à partir de 256²']: R('matieres', n, Math.max(0, Math.log2(f.l) - 8), 14, 'place') }; })),
+    'feuilles, comme le jeu': () => { r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); g = r.getContext(); return GG.sim.quadNature.essayerSerre(THREE, r) ? 'serrées, réductions justes' : 'images ordinaires'; },
+    'ombres, comme le jeu': () => { r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); return GG.sim.quadDecor.compare(THREE, r) ? 'la carte compare les profondeurs' : 'elle ne sait pas : ombres calculées'; },
+    'ETC2 sRVB et ses réductions': () => S.pile(g, etc().COMPRESSED_SRGB8_ETC2, S.GRIS.etc), 'ETC2 sRVB avec opacité et ses réductions': () => S.pile(g, etc().COMPRESSED_SRGB8_ALPHA8_ETC2_EAC, S.GRIS.eac.concat(S.GRIS.etc)), 'ETC2 avec opacité et ses réductions': () => S.pile(g, etc().COMPRESSED_RGBA8_ETC2_EAC, S.GRIS.eac.concat(S.GRIS.etc)),
     'ETC2, 32², envoi simple': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32), 'ETC2, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32, 'place'), 'ETC2 sRVB, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_SRGB8_ETC2, 'etc', 32, 'place'), 'ETC2, 512², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'place'),
     'ETC2, 512², en couches': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'couches'), 'EAC, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_R11_EAC, 'eac', 32, 'place'), 'ASTC, 32², place puis envoi': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 32, 'place'), 'ASTC, 512², en couches': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 512, 'couches'),
     'entiers de 32 bits, 16 × 16': () => entiers(16, 16), 'entiers de 32 bits, 128 × 341': () => entiers(128, 341), 'entiers de 32 bits, 512 × 1023': () => entiers(512, 1023),
@@ -95,7 +101,10 @@ function journal(W, minutes) {
 }
 
 (async () => {
-  const U = await P.serveur(process.env.GG_SANS); let W = null; for (let k = 0; !W; k++) { try { W = await P.ouvrir({ sur: SUR, essais: 30, port: 4455 + k }); await Promise.race([W.va(U), P.attends(150000).then(() => { throw new Error('rien au bout de 150 s'); })]); } catch (e) { console.log('  le pilote ne suit pas (' + e.message.slice(0, 160) + ')'); if (k > 2) throw e; W = null; } }
+  const U = await P.serveur(process.env.GG_SANS); let W = null;
+  for (let k = 0; !W; k++) {      // comme crampons.js : une première demande reste parfois sans réponse, et sa session doit se fermer avant la suivante
+    let w = null; try { w = await P.ouvrir({ sur: SUR, essais: 30, port: 4455 + k }); await Promise.race([w.va(U), P.attends(150000).then(() => { throw new Error('rien au bout de 150 s'); })]); W = w; } catch (e) { console.log('  le pilote ne suit pas (' + e.message.slice(0, 160) + ')'); if (w) await Promise.race([w.fermer(), P.attends(20000)]).catch(() => 0); if (k > 2) throw e; await P.attends(5000); }
+  }
   try {
     console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : '')); await W.attends(() => !!(window.GG && GG.byId && GG.byId.quad), 90000); await P.attends(4000);
     const t = await W.ev('(' + TOILES + ')'); await W.evp(PREPARE); console.log('  toiles ' + t);
