@@ -231,13 +231,20 @@
       return r;
     };
 
-    /* les mêmes en chiffres à la file, neuf par piste (voir fabriqueTuiles, bandes) : ce qui façonne le relief. Brutes : telles que relevées, sans rien fabriquer (des milliers sous une tuile large) */
-    B.bandesPres = function (X, Z, rayon, brutes) {
-      var L = [];
+    /*
+     * Les mêmes en chiffres à la file, dix par piste (voir fabriqueTuiles, bandes) : ce qui façonne le relief d’une tuile de niveau n. Le dernier dit si c’est elle que l’on verra de près : à l’un des
+     * bouts de la piste, ou en son milieu, rien n’existe de plus fin (toujours 1 aux deux premiers niveaux ; aucune n’attend le septième). Sous une tuile large, des milliers : les autres y sont telles que
+     * relevées, sans rien fabriquer.
+     */
+    B.bandesPres = function (X, Z, rayon, n) {
+      var L = [], c = 2048 * Math.pow(2, n);
+      function seule(x, z) { return B.tuile(n - 1, Math.floor(x / c), Math.floor(z / c)) !== 2; }
+      function vue(x, z, u, v) { return n < 2 || n < 7 && (seule(x, z) || seule(u, v) || seule((x + u) / 2, (z + v) / 2)); }
       autour(X, Z, rayon, function (a) {
-        var k;
-        if (!brutes || ZONE[a.id]) pistes(a).forEach(function (q) { L.push(q.a.x, q.a.z, q.a.y, q.b.x, q.b.z, q.b.y, q.largeur, q.avant[0], q.avant[1]); });
-        else for (k = a._p; k < a._p + a.n; k++) L.push(a.x + p.pax[k] / 4, a.z + p.paz[k] / 4, p.pya[k] / 10, a.x + p.pbx[k] / 4, a.z + p.pbz[k] / 4, p.pyb[k] / 10, p.pl[k], p.pva[k], p.pvb[k]);
+        var k, l = n < 5 || ZONE[a.id];
+        for (k = a._p; !l && k < a._p + a.n; k++) l = vue(a.x + p.pax[k] / 4, a.z + p.paz[k] / 4, a.x + p.pbx[k] / 4, a.z + p.pbz[k] / 4);
+        if (l) pistes(a).forEach(function (q) { L.push(q.a.x, q.a.z, q.a.y, q.b.x, q.b.z, q.b.y, q.largeur, q.avant[0], q.avant[1], vue(q.a.x, q.a.z, q.b.x, q.b.z) ? 1 : 0); });
+        else for (k = a._p; k < a._p + a.n; k++) L.push(a.x + p.pax[k] / 4, a.z + p.paz[k] / 4, p.pya[k] / 10, a.x + p.pbx[k] / 4, a.z + p.pbz[k] / 4, p.pyb[k] / 10, p.pl[k], p.pva[k], p.pvb[k], 0);
       });
       return L;
     };
@@ -459,12 +466,12 @@
       }
       return e;
     }
-    /* L : [ax, az, ay, bx, bz, by, largeur, avant a, avant b] par piste, à la file (absolu) → les mêmes, prêtes au calcul, avec leur rectangle élargi de `marge` */
+    /* L : [ax, az, ay, bx, bz, by, largeur, avant a, avant b, vue de près] par piste, à la file (absolu) → les mêmes, prêtes au calcul, avec leur rectangle élargi de `marge` */
     function bandes(L, marge) {
       var R = [], k, dx, dz, lg, ux, uz, d0, d1, m, r;
-      for (k = 0; k < L.length; k += 9) {
+      for (k = 0; k < L.length; k += 10) {
         dx = L[k + 3] - L[k]; dz = L[k + 4] - L[k + 1]; lg = Math.sqrt(dx * dx + dz * dz); ux = dx / lg; uz = dz / lg; d0 = -L[k + 7] - marge; d1 = lg + L[k + 8] + marge; m = L[k + 6] / 2 + marge;
-        r = { ax: L[k], az: L[k + 1], ay: L[k + 2], p: (L[k + 5] - L[k + 2]) / lg, ux: ux, uz: uz, demi: L[k + 6] / 2, s0: -L[k + 7], s1: lg + L[k + 8] };
+        r = { ax: L[k], az: L[k + 1], ay: L[k + 2], p: (L[k + 5] - L[k + 2]) / lg, ux: ux, uz: uz, demi: L[k + 6] / 2, s0: -L[k + 7], s1: lg + L[k + 8], vue: L[k + 9] };
         r.x0 = L[k] + Math.min(ux * d0, ux * d1) - Math.abs(uz) * m; r.x1 = L[k] + Math.max(ux * d0, ux * d1) + Math.abs(uz) * m;
         r.z0 = L[k + 1] + Math.min(uz * d0, uz * d1) - Math.abs(ux) * m; r.z1 = L[k + 1] + Math.max(uz * d0, uz * d1) + Math.abs(ux) * m;
         R.push(r);
@@ -475,49 +482,62 @@
      * Le sol sous les pistes (docs/EUROPE.md, § 4) : plat en travers jusqu’à 90 m du bord, 60 m au-delà des bouts, puis raccordé au terrain sur 160 m. `coeur` : si près d’une
      * piste, un sommet est exactement sur son plan, si bien que tout triangle qui la touche y est aussi. Là où deux pistes se disputent un sommet, la plus basse l’emporte :
      * le sol ne passe jamais au-dessus d’une piste ; plus loin elles se partagent le terrain. À partir de 131 km de côté (mailles d’un kilomètre et plus), on se contente
-     * d’abaisser les sommets les plus proches. Un sommet dans l’eau reste dans l’eau, sauf sous la piste elle-même : ceux-là, elle les rend marqués. `libre` : passe à 0 où elle a la main.
+     * d’abaisser les sommets les plus proches, sauf pour une piste que rien de plus fin ne montre (vue). Un sommet dans l’eau y reste, sauf sous la piste elle-même et, sur une maille large,
+     * s’il porte une piste vue. Rend les sommets qu’une piste tient à son altitude (1 ; 2 : il était dans l’eau). `libre` : passe à 0 où elle a la main.
      */
     function aplanit(H, np, C, x0, z0, L, e, libre) {
-      var pas = C / (np - 1), gros = C > 70000, coeur = Math.max(20, 1.42 * pas), cote = Math.max(90, coeur), bout = Math.max(60, coeur), fondu = Math.max(160, 2.5 * pas), R, i, j, q, r, o, i0, i1, j0, j1, X, Z, t, s, dl, db, ds, w, y, bas, som, pds, fort, leve = null;
+      var pas = C / (np - 1), gros = C > 70000, coeur = Math.max(20, 1.42 * pas), cote = Math.max(90, coeur), bout = Math.max(60, coeur), fondu = Math.max(160, 2.5 * pas), R, i, j, q, r, o, i0, i1, j0, j1, X, Z, t, s, dl, db, ds, w, y, bas, som, pds, fort, vue, tient, tenu = null;
       R = bandes(L, gros ? coeur : bout + fondu + 90).filter(function (r) { return r.x1 >= x0 && r.x0 <= x0 + C && r.z1 >= z0 && r.z0 <= z0 + C; });
       if (!R.length) return null;
+      /* un des six triangles d’un sommet (X, Z, depuis le bout a) touche-t-il la chaussée, à 20 m près ? L’hexagone qu’ils forment et elle : aucune droite ne les sépare */
+      function touche(r, X, Z) {
+        var h = (r.s1 - r.s0) / 2 + 20, l = r.demi + 20, m = (r.s0 + r.s1) / 2, x = X - r.ux * m, z = Z - r.uz * m, a = r.ux, b = r.uz, A = Math.abs(a), B = Math.abs(b), D = Math.abs(a - b), S = Math.abs(a + b);
+        return Math.abs(x) < pas + h * A + l * B && Math.abs(z) < pas + h * B + l * A && Math.abs(x - z) < pas + h * D + l * S && Math.abs(x * a + z * b) < h + pas * Math.max(A, B, S) && Math.abs(z * a - x * b) < l + pas * Math.max(A, B, D);
+      }
       i0 = j0 = np; i1 = j1 = 0;
       R.forEach(function (r) {
         r.i0 = Math.max(0, Math.ceil((r.x0 - x0) / pas)); r.i1 = Math.min(np - 1, Math.floor((r.x1 - x0) / pas)); r.j0 = Math.max(0, Math.ceil((r.z0 - z0) / pas)); r.j1 = Math.min(np - 1, Math.floor((r.z1 - z0) / pas));
         i0 = Math.min(i0, r.i0); i1 = Math.max(i1, r.i1); j0 = Math.min(j0, r.j0); j1 = Math.max(j1, r.j1);
       });
       for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) {
-        o = j * np + i; bas = 1e9; som = pds = fort = 0;
+        o = j * np + i; bas = 1e9; som = pds = fort = vue = 0;
         for (q = 0; q < R.length; q++) {
           r = R[q]; if (i < r.i0 || i > r.i1 || j < r.j0 || j > r.j1) continue;
           X = x0 + i * pas - r.ax; Z = z0 + j * pas - r.az; t = X * r.ux + Z * r.uz; s = Math.abs(Z * r.ux - X * r.uz);
           dl = Math.max(s - r.demi, 0); db = Math.max(r.s0 - t, t - r.s1, 0); ds = Math.sqrt(dl * dl + db * db);       // distance au bord de la chaussée
-          if (e && e[o] < 0 && ds > 15) continue;
+          tient = ds <= coeur && touche(r, X, Z);
+          if (e && e[o] < 0 && ds > 15 && !(tient && r.vue && pas > 100)) continue;
           y = r.ay + r.p * Math.max(r.s0 - 60 - coeur, Math.min(r.s1 + 60 + coeur, t));
-          if (ds <= coeur) { if (y < bas) bas = y; continue; }
+          if (tient) { if (y < bas) bas = y; if (r.vue) vue = 1; continue; }
           if (gros) continue;
           dl = Math.max(s - r.demi - cote, 0); db = Math.max(db - bout, 0); w = Math.sqrt(dl * dl + db * db) / fondu;
           if (w >= 1) continue;
           w = 1 - w * w * (3 - 2 * w); if (w > fort) fort = w;
-          ds -= coeur - 1; w /= ds * ds; som += w * y; pds += w;
+          ds = Math.max(1, ds - coeur + 1); w /= ds * ds; som += w * y; pds += w;
         }
         if (libre && (bas < 1e9 || pds)) libre[o] = 0;
         if (bas < 1e9) {
-          H[o] = gros ? Math.min(H[o], bas) : bas;
-          if (e && e[o] < 0 && !gros) { if (!leve) leve = new Uint8Array(np * np); leve[o] = 1; }
+          if (gros && !vue) { H[o] = Math.min(H[o], bas); continue; }
+          H[o] = bas;
+          if (!tenu) tenu = new Uint8Array(np * np);
+          tenu[o] = e && e[o] < 0 ? 2 : 1;
         } else if (pds) H[o] += (som / pds - H[o]) * fort;
       }
-      return leve;
+      return tenu;
     }
-    /* une piste au bord de l’eau est sur un remblai : à moins de deux mailles du bord de la chaussée, les cases d’eau deviennent de la terre */
+    /*
+     * Une piste au bord de l’eau est sur un remblai : à moins de deux mailles du bord de la chaussée, les cases d’eau deviennent de la terre. Une tuile large (cases de 128 m et plus) n’en porte que
+     * pour les pistes que rien de plus fin ne montre : sans lui, elles y pendraient au-dessus de l’eau. Le rivage y passe au plus près, à moins d’une case de la chaussée, et en arrondi : un îlot reste un îlot.
+     */
     function remblai(eau, C, x0, z0, L) {
-      var c = C / 128, large = 1.42 * c + 0.71 * c, R = bandes(L, large), i, j, X, Z, dl, db, t, v;
+      var c = C / 128, fin = C < 10000, large = fin ? 1.42 * c + 0.71 * c : 0.71 * c + 15, R = bandes(L, fin ? large : large + 4 * c), i, j, X, Z, dl, db, t, v;
       R.forEach(function (r) {
+        if (!r.vue) return;
         for (j = Math.max(0, Math.floor((r.z0 - z0) / c)); j <= Math.min(127, (r.z1 - z0) / c); j++) for (i = Math.max(0, Math.floor((r.x0 - x0) / c)); i <= Math.min(127, (r.x1 - x0) / c); i++) {
           if (eau[j * 128 + i] > 30) continue;
           X = x0 + (i + 0.5) * c - r.ax; Z = z0 + (j + 0.5) * c - r.az; t = X * r.ux + Z * r.uz;
           dl = Math.max(Math.abs(Z * r.ux - X * r.uz) - r.demi, 0); db = Math.max(r.s0 - t, t - r.s1, 0); v = large - Math.sqrt(dl * dl + db * db);
-          if (v >= 0) eau[j * 128 + i] = Math.max(eau[j * 128 + i], Math.min(30, 16 + Math.ceil(v * 512 / C)));
+          if (v >= 0 || !fin) eau[j * 128 + i] = Math.max(eau[j * 128 + i], Math.min(30, 16 + Math.ceil(v * 512 / C)));
         }
       });
     }
@@ -662,26 +682,27 @@
     }
     /*
      * De la tuile brute à celle du contrat : h (hauteurs finales), points, pas, mini, maxi (de ce qui se voit : l’eau est à 0) ; lac : niveau de l’eau aux sommets d’un lac ou d’un fleuve et à leurs voisins, NaN
-     * ailleurs (absent sans lac). `ancetre` : {n, i, j, relief} de la plus proche ancêtre qui a un relief, pour une tuile qui n’en a pas ; `L` : les pistes, voir bandes().
+     * ailleurs (absent sans lac) ; tenu : les sommets qu’une piste tient à son altitude (absent sans piste). `ancetre` : {n, i, j, relief} de la plus proche ancêtre qui a un relief, pour une tuile qui n’en a pas ; `L` : les pistes, voir bandes().
      */
     function finir(r, ancetre, L) {
-      var q = r.relief, np, H, e, c, i, j, k, o, n, v, y, creux, sec, plafond, bords = [], libre = null, cible = null, lac = null, leve = null, vrai = null, bas = 1e9, haut = -1e9, fin = r.C < 70000;
-      if (L.length && r.eau && r.n < 2) remblai(r.eau, r.C, r.x0, r.z0, L);
+      var q = r.relief, np, H, e, c, i, j, k, o, n, v, y, creux, sec, plafond, bords = [], libre = null, cible = null, lac = null, tenu = null, vrai = null, bas = 1e9, haut = -1e9, fin = r.C < 70000;
+      if (L.length && r.eau) remblai(r.eau, r.C, r.x0, r.z0, L);
       if (q && (q.points === 129 || !fin || !L.length && !(r.eau && r.C < 40000))) { np = q.points; n = np * np; H = new Float32Array(n); for (i = 0; i < n; i++) H[i] = q.base + q.v[i] * q.pas; }
       else if (q) { np = 129; H = relis(q, 0, 0, (q.points - 1) / 128, 129); }
       else if (ancetre) { np = 129; q = ancetre.relief; c = Math.pow(2, ancetre.n - r.n); k = (q.points - 1) / c; H = relis(q, (r.i - ancetre.i * c) * k, (r.j - ancetre.j * c) * k, k / 128, 129); }
       else { np = 65; H = new Float32Array(np * np); }
       if (r.eau) { asseche(r.eau, H, np, r.C); if (np === 129) { bords = etangs(r.eau, H, np, r.C); if (fin) cible = lits(r.eau, H, np, r.C, bords); } }
       n = np * np; e = r.eau ? rivage(r.eau, np) : null;
-      if (L.length) { if (bords.length || cible) for (libre = new Uint8Array(n), i = 0; i < n; i++) libre[i] = 1; leve = aplanit(H, np, r.C, r.x0, r.z0, L, e, libre); }
+      if (L.length) { if (bords.length || cible) for (libre = new Uint8Array(n), i = 0; i < n; i++) libre[i] = 1; tenu = aplanit(H, np, r.C, r.x0, r.z0, L, e, libre); }
       if (e && np === 129) vrai = new Float32Array(H);
       bords.forEach(function (q) { q.coins.forEach(function (o) { if (!libre || libre[o]) { H[o] = Math.min(H[o], q.y); e[o] = Math.min(e[o], -0.25); } }); });          // pas au pied d’une piste
       if (cible) for (i = 0; i < n; i++) if (cible[i] < H[i] && (!libre || libre[i])) H[i] = cible[i];
-      if (!e) for (i = 0; i < n; i++) { if (!(H[i] >= 0.8)) H[i] = 0.8; }
+      /* la terre ne descend pas sous 0,8 m, sauf où une piste la tient : son plan, prolongé au-delà d’un bout qui baisse, passe sous zéro, et l’y arrêter relèverait le sol au-dessus d’elle */
+      if (!e) for (i = 0; i < n; i++) { if (!(H[i] >= 0.8) && !(tenu && tenu[i])) H[i] = 0.8; }
       else {
-        if (leve) for (i = 0; i < n; i++) if (leve[i]) e[i] = 1;
+        if (tenu) for (i = 0; i < n; i++) if (tenu[i] > 1) e[i] = 1;
         for (i = 0; i < n; i++) {
-          if (e[i] >= 0) { if (!(H[i] >= 0.8)) H[i] = 0.8; }
+          if (e[i] >= 0) { if (!(H[i] >= 0.8) && !(tenu && tenu[i])) H[i] = 0.8; }
           else if (!(H[i] >= 4)) H[i] = 0;
           else { if (!lac) for (lac = new Float32Array(n), k = 0; k < n; k++) lac[k] = NaN; lac[i] = H[i]; }
         }
@@ -693,14 +714,14 @@
           o = j * np + i; if (e[o] >= 0) continue;
           for (y = sec[o], creux = 0, c = Math.max(0, j - 1); c <= Math.min(np - 1, j + 1); c++) for (k = Math.max(0, i - 1); k <= Math.min(np - 1, i + 1); k++) {
             v = c * np + k; if (e[v] < 0) continue;
-            if (y > 0 && !(lac[v] < y)) lac[v] = y;
+            if (y > 0 && !(lac[v] < y) && !(tenu && tenu[v] && sec[v] < y)) lac[v] = y;          // un lac plus haut que la piste qui le borde ne la couvre pas
             if (sec[v] > y + 0.2) creux = Math.max(creux, (sec[v] - y) * -e[o] / Math.max(e[v], 0.25));
           }
           if (creux > 0 && (!y || i && j && i < np - 1 && j < np - 1)) H[o] = y - Math.min(plafond, Math.max(creux, 0.3));
         }
       }
       for (i = 0; i < n; i++) { if (H[i] < bas) bas = H[i]; if (H[i] > haut) haut = H[i]; }
-      r.h = H; r.points = np; r.pas = r.C / (np - 1); r.mini = Math.max(0, bas); r.maxi = Math.max(0, haut); r.lac = lac; r.relief = null;
+      r.h = H; r.points = np; r.pas = r.C / (np - 1); r.mini = Math.max(0, bas); r.maxi = Math.max(0, haut); r.lac = lac; r.tenu = tenu; r.relief = null;
       return r;
     }
     /*
@@ -770,7 +791,7 @@
             var t = f.filles[k], c;
             if (!im) { if (t && t.octetsPhoto) t.octetsPhoto = d.sorte === 'reliefs' ? null : t.octetsPhoto.slice(); return; }
             if (!ok) { if (im.close) im.close(); return; }
-            t.photo = im; t.octetsPhoto = null;
+            t.photo = im; t.octetsPhoto = t.octetsPhoto.slice();          // Safari perd parfois l’image en chemin : la page a de quoi la relire (complete)
             if (d.couleurs && (c = m.crayon())) { c.drawImage(im, 0, 0, 128, 128); couleurs(t, c.getImageData(0, 0, 128, 128).data); }
           });
           return r;
@@ -787,7 +808,7 @@
   /* les pistes qui façonnent le relief d’une tuile : prises dans la base, jamais dans la liste vivante, pour que deux voisines aient le même bord */
   function pistesDeTuile(B, n, i, j) {
     var C = 4096 * Math.pow(2, n);
-    return n < 8 ? B.bandesPres((i + 0.5) * C, (j + 0.5) * C, C * 0.7072 + 6000, n > 4) : [];
+    return n < 8 ? B.bandesPres((i + 0.5) * C, (j + 0.5) * C, C * 0.7072 + 6000, n) : [];
   }
   /* la pleine mer. L’index appelle aussi « pleine mer » le milieu d’un grand lac, ou le bout d’une île : `mere`, la tuile d’au-dessus (facultative), en sait plus et garde sa place (null) */
   function tuileMer(n, i, j, mere) {
@@ -1137,10 +1158,12 @@
     if (toile === undefined) { try { toile = document.createElement('canvas'); toile.width = toile.height = 128; toile = toile.getContext('2d', { willReadFrequently: true }); toile.imageSmoothingQuality = 'medium'; } catch (e) { toile = null; } }
     return toile;
   }
-  /* les photos et les couleurs que l’ouvrier n’a pas su faire (vieux iPhone, ou pas d’ouvrier) */
+  /* les photos et les couleurs que l’ouvrier n’a pas su faire (vieux iPhone, ou pas d’ouvrier), et les photos qui ne sont pas arrivées jusqu’ici */
   function complete(d, r) {
     return Promise.all(r.filles.map(function (t) {
-      if (!t || t === 'mer' || d.sorte === 'reliefs' || t.photo && (!d.couleurs || t.teinte)) return null;
+      if (!t || t === 'mer' || d.sorte === 'reliefs') return null;
+      if (t.photo && !t.photo.width) t.photo = null;
+      if (t.photo && (!d.couleurs || t.teinte)) { t.octetsPhoto = null; return null; }
       return Promise.resolve(t.photo || (M.avif === false && t.typePhoto === 'image/avif' ? agrandie(t) : ch()._bitmap(new Blob([t.octetsPhoto], { type: t.typePhoto })))).then(function (im) {
         t.photo = im; t.octetsPhoto = null;
         return d.couleurs && crayonIci() ? parTranches([function () { toile.drawImage(im, 0, 0, 128, 128); tuiles().couleurs(t, toile.getImageData(0, 0, 128, 128).data); }]) : null;
@@ -1417,7 +1440,7 @@
    * Le monde est découpé en cases de 4 096 m (les tuiles les plus fines) ; chaque case retient la tuile la plus fine posée chez elle et les pistes qui la touchent.
    * Tout se calcule en absolu : un glissement de l’origine ne change pas un bit des hauteurs. Dans la zone détaillée, sa physique répond.
    */
-  var CASE = 4096, LARGE_ZONE = 28672, HAUT_ZONE = 20480, RACCORD = 3000, COUTURE = 128, LISIERE = 24;
+  var CASE = 4096, LARGE_ZONE = 28672, HAUT_ZONE = 20480, RACCORD = 3000, COUTURE = 24, LISIERE = 24;
   /* part construite (tuile `bati`, 0 à 15) → densité de ville au sens de la zone (routes et bâtiments, 0 à 1) : calé sur les tuiles qui couvrent la zone */
   var VILLE = [0, 0.17, 0.23, 0.28, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.56, 0.6, 0.64, 0.69, 0.75, 0.85];
   /* rivage de la Méditerranée et de ses voisines, à grands traits (longitude, latitude), et ce que la mer y adoucit : 1 en plein sud, moins au fond de l’Adriatique ou en mer Noire */
@@ -1503,16 +1526,25 @@
     function sans(X, Z) { return Math.abs(X) < 102400 && Math.abs(Z) < 102400 ? ph.hauteur(X, Z) : 0; }
 
     /* ---------- hauteur ---------- */
+    /*
+     * L’eau d’un lac, au-dessus de la maille. À côté de lui, un sommet sans niveau connu porte celui du lac, ou le sien s’il est plus bas : c’est ce que reçoit le nuanceur (europe-sol.js,
+     * serrer). Au pied d’un lac plus haut que la vallée, on marche donc sur le talus que l’on voit, pas au fond.
+     */
+    function rive(L, H, q, n, fx, fz, r) {
+      var k = fz >= fx ? q + n : q + 1, m = q + n + 1, a = L[q], b = L[k], d = L[m], l = a === a ? a : b === b ? b : d;
+      if (l !== l) return r;
+      if (a !== a) a = H[q] > 0 ? Math.min(l, H[q]) : 0;
+      if (b !== b) b = H[k] > 0 ? Math.min(l, H[k]) : 0;
+      if (d !== d) d = H[m] > 0 ? Math.min(l, H[m]) : 0;
+      l = fz >= fx ? a + (b - a) * fz + (d - b) * fx : a + (b - a) * fx + (d - b) * fz;
+      return l > r ? l : r;
+    }
     function grille(c, X, Z) {
-      var H = c.h, gx = (X - c.tx) * c.p, gz = (Z - c.tz) * c.p, m = c.np - 2, a = gx | 0, b = gz | 0, q, fx, fz, h0, h, h2, r, L;
+      var H = c.h, gx = (X - c.tx) * c.p, gz = (Z - c.tz) * c.p, m = c.np - 2, a = gx | 0, b = gz | 0, q, fx, fz, h0, h, h2, r;
       if (a > m) a = m; if (b > m) b = m;
       fx = gx - a; fz = gz - b; q = b * c.np + a; h0 = H[q]; h2 = H[q + c.np + 1];
       if (fz >= fx) { h = H[q + c.np]; r = h0 + (h - h0) * fz + (h2 - h) * fx; } else { h = H[q + 1]; r = h0 + (h - h0) * fx + (h2 - h) * fz; }
-      if (c.lac) {
-        L = c.lac; h0 = L[q]; h2 = L[q + c.np + 1]; h = fz >= fx ? L[q + c.np] : L[q + 1];
-        h = fz >= fx ? h0 + (h - h0) * fz + (h2 - h) * fx : h0 + (h - h0) * fx + (h2 - h) * fz;
-        if (h > r) r = h;
-      }
+      if (c.lac) r = rive(c.lac, H, q, c.np, fx, fz, r);
       return r > 0 ? r : 0;
     }
     /*
@@ -1541,11 +1573,11 @@
     }
     /* sur une chaussée, son altitude ; là où deux se croisent, de l’une à l’autre en quelques mètres, sans marche ; autour, le terrain reprend ses droits */
     function surPiste(c, X, Z, h) {
-      var l = c.pistes, plein = c.exact === 2 ? 90 : 0, fondu = c.exact === 2 ? 160 : 15, som = 0, pds = 0, fort = 0, k, d, w;
+      var l = c.pistes, plein = c.exact === 2 ? 90 : 0, fondu = c.exact === 2 ? 160 : 15, bout = Math.exp(-(plein + fondu) / 6), som = 0, pds = 0, fort = 0, k, d, w;
       for (k = 0; k < l.length; k++) {
         d = ecart(l[k], X, Z); if (d >= plein + fondu) continue;
         w = 1 - lisse(plein, plein + fondu, d); if (w > fort) fort = w;
-        w = Math.exp(-d / 6); som += w * altitude(l[k], AXE); pds += w;
+        w = Math.exp(-d / 6) - bout; som += w * altitude(l[k], AXE); pds += w;                   // « bout » : là où l’on cesse de la compter, une piste ne pèse déjà plus rien ; sinon, une marche
       }
       return fort ? h + (som / pds - h) * fort : h;
     }
@@ -1738,9 +1770,9 @@
      */
     var som = new Float32Array(16641), pds = new Float32Array(16641), fort = new Float32Array(16641), marches = new Float32Array(129);
     function rejoint(t) {
-      var H = t.h, np = t.points, p = t.pas, n = t.n, nk = (np - 1) / 4, di, dj, a, b, m, A, i, j, i0, i1, j0, j1, d, w, h, v, k, l, fait = false;
+      var H = t.h, np = t.points, p = t.pas, n = t.n, tenu = t.tenu, nk = (np - 1) / 4, di, dj, a, b, m, A, i, j, i0, i1, j0, j1, d, w, h, v, k, l, fait = false;
       if (t.rejoint) return;
-      t.rejoint = true;
+      t.rejoint = true; t.tenu = null;
       function manque(di, dj) {                        // l’ancêtre à rejoindre au-delà de ce bord ou de ce coin, s’il y a lieu
         a = t.i + di; b = t.j + dj; m = B.tuile(n, a, b); A = m === 1 && tuile(n + 1, a >> 1, b >> 1);          // une fausse pleine mer n’est pas une voisine : sa mère la garde
         if (m === 2 || m === 1 && (!A || tuileMer(n, a, b, A)) || couvre(a * t.C + 1, b * t.C + 1) && couvre((a + 1) * t.C - 1, (b + 1) * t.C - 1)) return null;
@@ -1766,13 +1798,13 @@
       if (!fait) return;
       a = t.x0 + t.C / 2; b = t.z0 + t.C / 2;
       l = n > 4 ? [] : B.pistesPres(a, b, t.C * 0.7072 + 6000, 1e9);
-      for (m = 0; m < l.length; m++) {                 // rien ne bouge à moins de 110 m d’une piste
+      for (m = 0; m < l.length; m++) {                 // rien ne bouge à moins de 110 m d’une piste, ni aucun des sommets qu’elle tient (une maille large en a plus loin)
         A = fiche(l[m]); a = A.av0 + 420; b = A.lg + A.av1 + 420; d = A.demi + 420;
         i0 = Math.max(0, Math.ceil((A.X + Math.min(-A.ux * a, A.ux * b) - d - t.x0) / p)); i1 = Math.min(np - 1, Math.floor((A.X + Math.max(-A.ux * a, A.ux * b) + d - t.x0) / p));
         j0 = Math.max(0, Math.ceil((A.Z + Math.min(-A.uz * a, A.uz * b) - d - t.z0) / p)); j1 = Math.min(np - 1, Math.floor((A.Z + Math.max(-A.uz * a, A.uz * b) + d - t.z0) / p));
         for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) { k = j * np + i; if (pds[k]) fort[k] *= lisse(110, 420, ecart(A, t.x0 + i * p, t.z0 + j * p)); }
       }
-      for (k = np * np; k--;) if (pds[k] && H[k] > 0) { d = Math.max(0.8, H[k] + som[k] / pds[k] * fort[k]) - H[k]; H[k] += d; if (t.lac) t.lac[k] += d; }
+      for (k = np * np; k--;) if (pds[k] && H[k] > 0 && !(tenu && tenu[k])) { d = Math.max(0.8, H[k] + som[k] / pds[k] * fort[k]) - H[k]; H[k] += d; if (t.lac) t.lac[k] += d; }
     }
     function bornes(t) {
       for (var H = t.h, k = 0, bas = 1e9, haut = 0; k < H.length; k++) { if (H[k] < bas) bas = H[k]; if (H[k] > haut) haut = H[k]; }

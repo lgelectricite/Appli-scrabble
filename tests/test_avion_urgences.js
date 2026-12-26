@@ -58,7 +58,7 @@ function defauts(m) {
   dit(m.etapes.length >= 1, 'aucune étape');
   m.etapes.forEach((e, i) => {
     const q = 'étape ' + (i + 1) + ' (' + e.type + ')';
-    dit(ETAPES.indexOf(e.type) >= 0 || NEUVES.indexOf(e.type) >= 0, q + ' inconnue'); dit(e.txt && e.txt.length <= 60, q + ' : texte de ' + (e.txt || '').length);
+    dit(ETAPES.indexOf(e.type) >= 0 || NEUVES.indexOf(e.type) >= 0, q + ' inconnue'); dit(e.txt && e.txt.length <= 60, q + ' : texte de ' + (e.txt || '').length); dit(!e.reel || e.reel.length <= 60 && e.reel !== e.txt, q + ' : texte « réaliste »');
     dit(!e.voix || UR.VOIX[e.voix] || e.voix === 'lampe', q + ' : voix ' + e.voix); dit(!e.radio || e.radio.length <= 170, q + ' : radio de ' + (e.radio || '').length);
     if (e.type === 'atterrir' || e.type === 'automate') {
       const ss = [].concat(e.sens || []), pp = e.pistes || [e.piste];
@@ -223,21 +223,37 @@ check('« Beurre » se mérite : 0,3 m/s oui ; 0,9 m/s, un rebond, ou avant la p
 check('l’instructeur varie ses phrases', phrases.size >= 25, phrases.size);
 const dur = UR.note(base('zenith', { 'touche.vz': 3.8, 'touche.axe': 25, 'touche.zone': 1900, 'touche.vitesse': 125, 'touche.g': 2.6, 'touche.rebonds': 2, 'arret.reste': 20 }));
 check('un vilain atterrissage reste une note, avec un conseil et sans reproche', dur.total < 45 && dur.conseil && dur.lettre === 'E', dur.total + ', « ' + dur.phrase + ' »');
+/* une secousse sans rebond recevait « Après un rebond… » dix-sept fois sur vingt-trois ; et en « assisté », où l’avion arrondit lui-même, relever le nez de loin l’empêche de se poser */
+const mots = (x, assiste) => { const l = new Set(); AVIONS.forEach(id => { for (let v = 0.3; v < 4.5; v += 0.07) l.add(UR.note(Object.assign(base(id, Object.assign({ 'touche.vz': v }, x)), { assiste: !!assiste })).conseil); }); return [...l].filter(Boolean); };
+const secs = [mots({ 'touche.g': 2.6 }), mots({ 'touche.g': 2.6 }, true)], bonds = [mots({ 'touche.rebonds': 2 }), mots({ 'touche.rebonds': 2 }, true)];
+check('un conseil sur le rebond seulement s’il y a eu un rebond', secs.every(l => l.length && !l.some(t => /rebond/.test(t))) && bonds.every(l => l.some(t => /rebond/.test(t))), secs[0].concat(bonds[0]));
+check('en « assisté », jamais « relevez le nez » ni « arrondissez plus tôt » : l’avion se pose tout seul', !secs[1].concat(bonds[1]).some(t => /arrondi un peu|elevez doucement|remplit la vitre/.test(t)) && secs[1].some(t => /tout seul/.test(t)) && secs[0].some(t => /arrondi un peu|elevez doucement/.test(t)), secs[1]);
+/* et rien que l’avion ne puisse suivre : « remettez des gaz » moteur coupé, « sortez le train » en Cigale, dont les roues sont fixes, ou en se posant sur l’eau */
+const FAUTES = [{ 'touche.zone': -150 }, { 'touche.vz': 3.2 }, { 'touche.vitesse': 0.7 }, { 'touche.vitesse': 1.5 }, { 'touche.tangage': -4 }, { 'touche.tangage': 14 }, { 'touche.volets': 0 }, { 'touche.train': 0 }, { 'touche.travers': 9 }, { 'touche.rebonds': 2 }, { 'touche.zone': 2200 }, { 'touche.axe': 30 }, { 'touche.roulis': 12 }];
+const conseilsDe = (ids, plus) => { const l = []; ids.forEach(id => FAUTES.forEach(f => [true, false].forEach(assiste => { for (let i = 0; i < 12; i++) { const x = Object.assign({}, f); if (x['touche.vitesse']) x['touche.vitesse'] *= UR.PERF[id].vref; const n = UR.note(Object.assign(base(id, Object.assign(x, { temps: i })), { assiste, fiche: V.AVIONS[id] }, plus)); if (n.conseil && l.indexOf(n.conseil) < 0) l.push(n.conseil); } }))); return l; };
+const fixes = AVIONS.filter(id => !V.AVIONS[id].trainRentrant), sansMoteur = conseilsDe(AVIONS, { panne: true }), roues = conseilsDe(fixes, {}), eau = conseilsDe(['pelican'], { eau: true, piste: null });
+check('moteur coupé, aucun conseil ne parle de gaz ; train fixe ou posé sur l’eau, aucun ne parle de train', fixes.length > 0 && sansMoteur.length > 8 && roues.length > 8 && eau.length > 4 && !sansMoteur.some(t => /gaz|réduisez/i.test(t)) && sansMoteur.some(t => /Sans moteur/.test(t)) && !roues.concat(eau).some(t => /train/i.test(t)) && conseilsDe(['comete'], {}).some(t => /gaz/i.test(t)), sansMoteur.concat(roues, eau).filter(t => /gaz|réduisez/i.test(t) && sansMoteur.indexOf(t) >= 0 || /train/i.test(t) && roues.concat(eau).indexOf(t) >= 0).slice(0, 3));
+const vitesses = n => { const l = []; AVIONS.forEach(id => { for (let i = 0; i < 24; i++) l.push(UR.note(Object.assign(base(id, { 'touche.vitesse': 1.5 * UR.PERF[id].vref, 'touche.volets': n, temps: i }), { fiche: V.AVIONS[id] })).conseil); }); return l; };
+check('volets bloqués, aucun conseil ne demande de les sortir', vitesses(1).some(t => /volets/i.test(t)) && !vitesses(null).some(t => /volets/i.test(t)) && vitesses(null).every(Boolean), [...new Set(vitesses(null))]);
 check('petite piste : la même précision vaut autant, à l’échelle de la piste', Math.abs(UR.note(base('cigale', { piste: { longueur: 640, largeur: 18, vise: 60 }, 'touche.zone': 70, 'touche.axe': 0.5, 'arret.reste': 200, 'arret.decel': 1.8 })).total - UR.note(base('cigale')).total) <= 3);
 check('données absentes ou absurdes : jamais d’erreur', [undefined, null, {}, { touche: {} }, { touche: { vz: NaN }, a: null }, { touche: { vz: 1 }, piste: null, arret: null }, { a: { id: 'zenith' }, touche: { vz: 0.5 } }].every(q => { try { const n = UR.note(q); return n.total >= 0 && n.total <= 100 && Array.isArray(n.lignes); } catch (e) { return false; } }));
 
 /* le carnet de l’instructeur suit une partie : toucher, rebond, arrêt ; herbe ; eau */
 const seuil = UR.PISTES['04R'], ux = Math.sin(seuil.cap * RAD), uz = -Math.cos(seuil.cap * RAD), sp = pistes.find(p => p.id === seuil.id);
 function pose(o) {
-  const P = { a: { id: 'comete', x: 0, y: 3, z: 0, vi: 70, vsol: 70, vs: 56, tangage: 4, roulis: 0, route: seuil.cap, cap: seuil.cap, g: 1.1, train: 1, volets: 1, auSol: false, hauteur: 20 }, contact: null, temps: 0, fiche: { crans: [0, 1] }, etape: { type: o.eau ? 'amerrir' : 'atterrir' }, piste: { s: J.sensPiste(sp, '04R', 300) }, surPasse: () => sp.noms.map(n => J.sensPiste(sp, n, 300)) }, j = UR.juge(P), va = (d, c) => { P.a.x = seuil.x + ux * d - uz * c; P.a.z = seuil.z + uz * d + ux * c; };
-  j.recommencer(); va(o.zone, o.cote || 0); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: o.vz, x: P.a.x, z: P.a.z, piste: o.piste === undefined ? sp.id : o.piste }; j.pas(1 / 60);
+  const P = { a: { id: 'comete', x: 0, y: 3, z: 0, vi: 70, vsol: 70, vs: 56, tangage: 4, roulis: 0, route: seuil.cap, cap: seuil.cap, g: 1.1, train: 1, volets: 1, auSol: false, hauteur: 20 }, contact: null, temps: 0, fiche: { crans: [0, 1] }, etape: { type: o.eau ? 'amerrir' : 'atterrir' }, moteurCoupe: () => !!P.a.panne, piste: { s: J.sensPiste(sp, '04R', 300) }, surPasse: () => sp.noms.map(n => J.sensPiste(sp, n, 300)) }, j = UR.juge(P), va = (d, c) => { P.a.x = seuil.x + ux * d - uz * c; P.a.z = seuil.z + uz * d + ux * c; };
+  j.recommencer(); P.a.panne = !!o.panne; va(o.zone, o.cote || 0); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: o.vz, x: P.a.x, z: P.a.z, piste: o.piste === undefined ? sp.id : o.piste }; j.pas(1 / 60);
   if (o.rebond) { P.a.auSol = false; P.a.hauteur = 1; j.pas(0.5); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: 1.1, x: P.a.x, z: P.a.z, piste: sp.id }; j.pas(1 / 60); }
   if (o.remise) { P.a.auSol = false; P.a.hauteur = 60; j.pas(1); return j.note(); }
   for (let i = 0; i < 120; i++) { va(o.zone + 9 * i, 0); P.a.vsol = Math.max(0, 70 - 0.6 * i); j.pas(0.15); }
+  if (o.coupe) P.a.panne = true;
   return j.note();
 }
 const n1 = pose({ zone: 280, vz: 0.4 }), n2 = pose({ zone: 280, vz: 0.4, rebond: true }), n3 = pose({ zone: 300, vz: 1, cote: 120, piste: null }), n4 = pose({ zone: 0, vz: 0.6, eau: true, piste: null });
 check('le juge voit le toucher, le rebond, l’herbe, l’eau, et oublie une remise des gaz', n1 && n1.total >= 90 && n1.beurre && n2 && n2.total < n1.total && !n2.beurre && n3 && n3.lignes.find(l => l.id === 'axe').points === 0 && n4 && !n4.lignes.some(l => l.id === 'axe' || l.id === 'freinage') && pose({ zone: 280, vz: 0.4, remise: true }) === null, [n1, n2, n3, n4].map(n => n && n.total).join(' '));
+
+const n5 = pose({ zone: 5, vz: 0.6, panne: true }), n6 = pose({ zone: 5, vz: 0.6, coupe: true });
+check('moteurs coupés après l’arrêt, comme il faut : l’instructeur ne parle pas d’un atterrissage sans moteur', /Sans moteur/.test(n5.conseil) && n6.conseil && !/Sans moteur/.test(n6.conseil), [n5.conseil, n6.conseil]);
 
 console.log('--- Après un échec ---');
 const causes = ['Atterrissage trop dur : le train a cédé', 'L’avion est tombé à la mer', 'Une aile a touché le sol', 'Posé sur le ventre, train rentré', 'L’avion a percuté le relief', 'Une cause inconnue', '', null], conseils = [];

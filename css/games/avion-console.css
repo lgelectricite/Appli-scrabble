@@ -40,8 +40,8 @@
 .sk.ouverte .sk-dock { opacity: 0; transform: translateY(16px); } .sk.ouverte .sk-dock * { pointer-events: none !important; }
 .sk-dock .sk-voyants { display: grid; gap: 3px; }
 .sk-dock .sk-voyant { width: 62px; height: 44px; pointer-events: auto; transition: opacity .2s; }
-/* petit écran : une seule place, au-dessus de la rangée de boutons ; l’alarme passe devant l’alerte, qui se lit aussi dans le tableau */
-.petit .sk-dock .sk-voyant { grid-area: 1 / 1; } .petit .sk-dock .sk-voyant.rouge.on { z-index: 1; } #sim-plein.petit .sk-dock .sk-voyant.rouge.on + .sk-voyant { opacity: 0; pointer-events: none; transition: none; }
+/* petit écran, ou gaucher (le bandeau de panne est juste dessous) : une seule place, au-dessus de la rangée de boutons ; l’alarme passe devant l’alerte, qui se lit aussi dans le tableau */
+.petit .sk-dock .sk-voyant, .gaucher.sk .sk-dock .sk-voyant { grid-area: 1 / 1; } .petit .sk-dock .sk-voyant.rouge.on, .gaucher.sk .sk-dock .sk-voyant.rouge.on { z-index: 1; } #sim-plein.petit .sk-dock .sk-voyant.rouge.on + .sk-voyant, #sim-plein .gaucher.sk .sk-dock .sk-voyant.rouge.on + .sk-voyant { opacity: 0; pointer-events: none; transition: none; }
 /* rien ne brille, rien ne se montre : les deux lentilles n’apparaissent qu’allumées */
 #sim-plein .sk-dock .sk-voyant:not(.on) { opacity: 0; pointer-events: none; }
 #sim-plein .sk-tirette { width: 52px; height: var(--sk-t, 76px); padding: 0; border: 0; border-radius: 9px; pointer-events: auto; display: grid; place-items: center; color: #f0f3f4; background: linear-gradient(180deg, #54575b, #34363a); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 3px 8px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -2px 4px rgba(0, 0, 0, .35); }
@@ -55,6 +55,9 @@
 .sk.au-poste > .sk-mot { left: calc(var(--sa-g) + var(--sk-mpx, 92px)); top: calc(var(--sa-h) + var(--sk-mpy, 146px)); } .gaucher.sk.au-poste > .sk-mot { left: auto; right: calc(var(--sa-d) + var(--sk-mpx, 92px)); }
 .petit .sk > .sk-mot { min-height: 0; } #sim-plein.petit .sk-mot-tx { padding: 4px 8px 5px 12px; } .petit .sk-mot-tx b { font-size: 15px; } .petit .sk-mot-tx span { margin-top: 1px; line-height: 1.15; }
 #sim-plein.mince .sk-mot-tx { padding-right: 5px; padding-left: 9px; } .mince .sk-mot-tx span { font-size: 13px; -webkit-line-clamp: 3; } #sim-plein.mince .sk-mot-b { min-width: 54px; padding: 0 7px; } .mince .avec-console:not(.voyant) .sk-dock .sk-voyants { visibility: hidden; }
+/* longs mots : la lettre se serre ; sur un écran bas, trois lignes en tout (« Faire » et « Voir » savent le reste) */
+.sk-mot.long .sk-mot-tx b { font-size: 14.5px; } .bas .sk-mot.long .sk-mot-tx span { -webkit-line-clamp: 1; }
+.panne-dite:not(.console-ouverte) .avion:not(.au-poste) .sim-manche:not(.actif) { margin-top: var(--sk-mm, 0px); }
 .sk-mot.on { opacity: 1; visibility: visible; transform: none; transition: opacity .2s, transform .3s var(--doux), visibility 0s; pointer-events: auto; }
 .sk-mot.grave { background: rgba(84, 8, 12, .88); box-shadow: inset 0 0 0 1.5px #ff5a4a, 0 6px 18px rgba(30, 0, 4, .45); }
 .sk.ouverte > .sk-mot, .sk.guide > .sk-mot { opacity: 0; visibility: hidden; }
@@ -100,6 +103,7 @@
 /* l’alarme de vol (décrochage, terrain…) entre l’étape et les voyants : jamais dessous */
 .avec-console .av-hud .av-alarme { left: calc(var(--sa-g) + 12px); right: calc(var(--sa-d) + 215px); top: calc(var(--sa-h) + 90px); width: fit-content; margin: 0 auto; transform: none; }
 .avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 96px); right: calc(var(--sa-d) + 143px); }
+.bas.avec-console .av-hud .av-alarme { padding-top: 4px; padding-bottom: 5px; } .bas.avec-console.console-gaucher .av-hud .av-alarme { left: calc(var(--sa-g) + 134px); }     /* écran bas : au-dessus de « Volets », à côté d’« Aérof. » */
 .avec-console.console-ouverte .av-hud .av-alarme { left: 0; right: 0; }
 .console-ouverte .av-hud .av-alarme.on ~ .av-bas .av-conseil { opacity: 0; }
 .console-ouverte .av-hud .av-titre { top: 22%; } .console-ouverte .av-hud .av-gs { top: 28%; }

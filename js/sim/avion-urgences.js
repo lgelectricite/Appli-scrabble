@@ -5,6 +5,7 @@
  *        pannes     [{ quand, id, options, reste, reagir }]        pannes programmées, voir § 4
  *        repliques  [{ quand, txt, voix }]                         une phrase à la radio, une fois, quand la condition est remplie
  *        etape.voix 'tour' (défaut) | 'copilote' | 'cabine' | …    qui parle (VOIX donne le nom à afficher)
+ *        etape.reel 'texte'                                        ce que dit l’étape à la place de etape.txt en pilotage « réaliste »
  *        conseils   { defaut, dur, court, dehors, axe, aile, eau, … }   à lire par conseilEchec
  *        pilote     { autoland:false }                             options de GG.sim.pilote.creer
  *   .CHAPITRES                      les trois chapitres neufs, à ajouter à ceux du jeu
@@ -14,7 +15,7 @@
  *   .suivre(P, options) → U         le scénariste d’une partie : pannes, répliques, étapes neuves, mesures (§ 4)
  *   .juge(P) → J                    J.pas() à chaque image, J.note(suivi) → note du dernier atterrissage, ou null (§ 5)
  *   U.deplacer(dx, dz), J.deplacer(dx, dz)   l’origine du monde a glissé (docs/EUROPE.md, § 1). U s’occupe de son juge ; J.piste reste au jeu.
- *   .note({ touche, arret, piste, a, s, temps }) → { total 0..100, lettre, mention, beurre, phrase, conseil, lignes:[{ id, txt, valeur, points, sur, aide }] }
+ *   .note({ touche, arret, piste, a, s, temps, assiste, fiche, panne, eau }) → { total 0..100, lettre, mention, beurre, phrase, conseil, lignes:[{ id, txt, valeur, points, sur, aide }] }
  *   .GRADES [[étoiles, nom, { txt, notes }]] ; .grade(etoiles, carnet) ; .carnet { vide, lire, ajoute, resume }   carrière (§ 7)
  *   .conseilEchec(mission, cause, P) → phrase
  *
@@ -173,14 +174,14 @@
 
     { id: 'medecin', n: 19, nom: 'Contre la montre', chapitre: 'imprevus', avion: 'comete', lieu: 'De Menton à Nice', duree: 4, niveau: 3,
       heure: 18.5, meteo: { nom: 'Soir clair', type: 'beau', nuages: 0.3, base: 1900, visibilite: 40000, vent: vent(130, 2, 0), pluie: 0, houle: 0.2 },
-      depart: { x: 21500, y: 1150, z: -3400, cap: 262, vitesse: 122, pente: -1, gaz: 0.35, train: false, volets: 0 }, carte: { x: 14600, z: -3300 },
+      depart: { x: 21653, y: 1150, z: -7445, cap: 262, vitesse: 122, pente: -1, gaz: 0.35, train: false, volets: 0 }, carte: { x: 14600, z: -3300 },
       brief: 'Un passager a fait un malaise, un médecin le veille, une ambulance attend à Nice. Droit sur la piste 22 gauche, vite, mais en douceur\u00a0: votre malade dort. Et gardez une idée de rechange, le ciel aime les surprises.',
       etapes: [
         { type: 'atterrir', pistes: ['nice-04r'], sens: '22L', jusqua: { distance: 6600 }, txt: 'Droit sur la piste 22 gauche', voix: 'medecin', radio: 'Je suis médecin, place 12C. Son cœur tient bon, mais il lui faut l’hôpital. Vite, commandant. Et sans secousses, s’il vous plaît.' },
         { type: 'atterrir', pistes: ['nice-04l'], sens: '22R', txt: 'Camion en piste\u00a0: passez sur la 22 droite\u00a0!', radio: 'Comète 512, un camion est en panne au milieu de la 22 gauche\u00a0! Glissez à droite, la 22 droite est libre, elle est à vous\u00a0!' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'medecin', radio: 'L’ambulance est déjà là. Il a ouvert un œil, il demande qui pilotait.' }],
       repliques: [{ quand: { distance: 11000 }, txt: 'Comète 512, tous les autres avions s’écartent. Vous êtes numéro un.' }],
-      objectifs: [FINI, but('Être arrêté en moins de 4\u00a0min 15', 'temps', 255), but('Ne jamais dépasser 1,6\u00a0g', 'gmax', 1.6)],
+      objectifs: [FINI, but('Être arrêté en moins de 4\u00a0min 15', 'temps', 255), but('Ne jamais dépasser 1,3\u00a0g en vol', 'gmax', 1.35)],          /* la fiche arrondit au dixième : 1,3 affiché, c’est moins de 1,35 */
       conseils: { defaut: 'Gagnez du temps loin de la piste, pas en finale\u00a0: arrivez vite jusqu’à dix kilomètres, puis ralentissez franchement, volets sortis.', axe: 'Pour changer de piste, un seul virage doux à droite, puis un à gauche. Trois cents mètres d’écart, pas plus.', court: 'Trop vite au seuil, la piste défile. Réduisez avant d’avoir l’aéroport dans les phares.' } },
 
     { id: 'noir', n: 20, nom: 'Dans le noir', chapitre: 'imprevus', avion: 'cigale', lieu: 'Du cap Ferrat à Nice', duree: 4, niveau: 3,
@@ -195,7 +196,7 @@
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'monitrice', radio: 'Posée au clair de lune. Ça, mes autres élèves ne me croiront jamais.' }],
       repliques: [{ quand: { etape: 2, distance: 2500 }, voix: 'monitrice', txt: 'Sans volets, elle flotte longtemps. Réduisez tôt, et visez le tout début des lumières.' }],
       objectifs: [FINI, but('Se poser à moins de 8\u00a0m de l’axe', 'axe', 8), but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2)],
-      conseils: { defaut: 'Sans instruments, écoutez\u00a0: l’air qui siffle plus fort, c’est la vitesse qui monte. Gardez les lumières de la piste immobiles dans la vitre.', dur: 'La nuit, on croit toujours être plus haut. Relevez doucement le nez dès que les feux de bord filent de chaque côté.' } },
+      conseils: { defaut: 'Sans instruments, écoutez\u00a0: l’air qui siffle plus fort, c’est la vitesse qui monte. Gardez les lumières de la piste immobiles dans la vitre.', dur: 'La nuit, on croit toujours être plus haut. Quand les feux de bord filent de chaque côté, la piste est là\u00a0: gaz au ralenti, et tout en douceur.' } },
 
     { id: 'lourd', n: 21, nom: 'Trop lourd pour se poser', chapitre: 'imprevus', avion: 'zenith', lieu: 'Large du cap Ferrat', duree: 5, niveau: 3,
       heure: 16.5, meteo: { nom: 'Après-midi doré', type: 'voile', nuages: 0.35, base: 2600, visibilite: 38000, vent: vent(60, 3, 1), pluie: 0, houle: 0.2 },
@@ -209,7 +210,7 @@
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Posez-vous sur la 04 droite', radio: 'Zénith 70, la piste est inspectée, les pompiers vous suivront jusqu’au parking. Autorisé à l’atterrissage 04 droite.' },
         { type: 'arreter', txt: 'Freinez long, freinez doux', voix: 'copilote', radio: 'Deux cent cinquante tonnes, et pas un café renversé. Bravo.' }],
       objectifs: [FINI, but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2), but('S’arrêter avec 500\u00a0m de piste devant soi', 'reste', 500)],
-      conseils: { defaut: 'Un gros-porteur se pilote dix secondes à l’avance. Stabilisez tout à dix kilomètres, et ne bougez plus que du bout des doigts.', dur: 'L’inertie est énorme\u00a0: commencez l’arrondi plus haut, à vingt mètres, et très progressivement.', court: 'Une vitesse juste au seuil vaut mieux qu’un grand coup de frein\u00a0: chaque dizaine de kilomètres à l’heure en trop mange deux cents mètres.' } },
+      conseils: { defaut: 'Un gros-porteur se pilote dix secondes à l’avance. Stabilisez tout à dix kilomètres, et ne bougez plus que du bout des doigts.', dur: 'L’inertie est énorme. En réaliste, commencez l’arrondi à vingt mètres, très progressivement\u00a0; en assisté, gaz au ralenti, il se pose tout seul.', court: 'Une vitesse juste au seuil vaut mieux qu’un grand coup de frein\u00a0: chaque dizaine de kilomètres à l’heure en trop mange deux cents mètres.' } },
 
     /* ------------------------------------------------------------ Urgences */
 
@@ -220,7 +221,7 @@
       pannes: [{ quand: { hauteur: 130 }, id: 'feu', options: { moteur: 2, gravite: 3 } }],
       etapes: [
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement à 260\u00a0km/h', radio: 'Comète 512, autorisée au décollage 04 droite, vent du 050, 8\u00a0nœuds.' },
-        { type: 'attendre', panne: 0, txt: 'Rentrez le train et montez', voix: 'copilote', radio: 'Vario positif. Je rentre le train.' },
+        { type: 'attendre', panne: 0, txt: 'Rentrez le train et montez', voix: 'copilote', radio: 'Vario positif. Rentrez le train.' },
         { type: 'procedure', gestes: [geste('moteur2.robinet', false, 'Robinet du moteur 2 fermé'), geste('moteur2.feu', true, 'Poignée feu du moteur 2 tirée'), geste('moteur2.extincteur1', true, 'Premier extincteur percuté')], attente: 12, txt: 'Feu moteur 2\u00a0: robinet, poignée, extincteur', voix: 'copilote', radio: 'Feu moteur deux\u00a0! Feu moteur deux\u00a0! Je confirme\u00a0: le droit. Volez, je lis la liste.' },
         { type: 'atterrir', pistes: ['nice-04r', 'nice-04l'], sens: ['04R', '04L'], txt: 'Demi-tour par la mer, et revenez vous poser', radio: 'Comète 512, on voit votre fumée. Toutes les pistes sont à vous, virez à droite au-dessus de la mer, les secours vous attendent.' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', voix: 'pompiers', radio: 'Pompiers à Comète\u00a0: plus de flammes, plus de fumée. Vous pouvez souffler, commandant.' }],
@@ -305,11 +306,11 @@
       etapes: [
         { type: 'automate', piste: 'nice-04r', sens: '04R', attente: 12, txt: 'Engagez le pilote automatique, mode approche', radio: 'Zénith 70, autorisé approche de précision 04 droite. Visibilité 600\u00a0mètres. On vous entend, c’est déjà ça.' },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, auto: true, jusqua: { hauteur: 55 }, txt: 'Surveillez\u00a0: axe, pente, vitesse', voix: 'automate', radio: 'Axe capturé. Pente capturée. Je m’en occupe.' },
-        { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Il vous rend la main\u00a0: arrondissez\u00a0!', voix: 'copilote', radio: 'Débrayé\u00a0! Il a débrayé\u00a0! À vous les commandes, la piste est là, juste là\u00a0!' },
+        { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'À vous\u00a0: gardez l’axe, laissez-le se poser', reel: 'À vous\u00a0: gardez l’axe, arrondissez à vingt mètres', voix: 'copilote', radio: 'Débrayé\u00a0! Il a débrayé\u00a0! À vous les commandes, la piste est là, juste là\u00a0!' },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Zénith 70, bienvenue à Nice. Ne bougez plus\u00a0: la voiture jaune vous cherche aussi.' }],
       repliques: [{ quand: { etape: 1, distance: 5000 }, voix: 'copilote', txt: 'Trois cents mètres. Rien. Blanc partout. J’adore ce métier.' }],
       objectifs: [FINI, but('Se poser à moins de 6\u00a0m de l’axe', 'axe', 6), but('Toucher à moins de 1,2\u00a0m/s', 'touche', 1.2)],
-      conseils: { defaut: 'Quand il débraye, l’avion est déjà bien placé. Ne corrigez presque rien\u00a0: gardez l’axe, laissez descendre, arrondissez à vingt mètres.', dur: 'La surprise fait pousser ou figer. Respirez, regardez le bout de la piste, et levez à peine le nez.' } },
+      conseils: { defaut: 'Quand il débraye, l’avion est déjà bien placé. Ne corrigez presque rien\u00a0: gardez l’axe, laissez descendre. En réaliste, arrondissez à vingt mètres.', dur: 'La surprise fait pousser ou figer. Respirez, regardez le bout de la piste, et ne bougez que du bout des doigts.' } },
 
     { id: 'mouettes', n: 29, nom: 'Un nuage de mouettes', chapitre: 'maitrise', avion: 'comete', lieu: 'Baie des Anges', duree: 3, niveau: 5,
       heure: 17.25, meteo: { nom: 'Fin d’après-midi', type: 'beau', nuages: 0.25, base: 2000, visibilite: 35000, vent: vent(60, 3, 0), pluie: 0, houle: 0.1 },
@@ -318,9 +319,9 @@
       pannes: [{ quand: { hauteur: 300 }, id: 'oiseaux', options: { moteur: 1, gravite: 4 } }, { quand: { hauteur: 300 }, id: 'oiseaux', options: { moteur: 2, gravite: 4 } }],
       etapes: [
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement à 260\u00a0km/h', radio: 'Comète 512, autorisée au décollage. Quelques mouettes signalées au-dessus de la digue, rien de méchant.' },
-        { type: 'attendre', panne: 0, txt: 'Rentrez le train et montez', voix: 'copilote', radio: 'Vario positif, train rentré. Tiens, qu’est-ce que… Attention, des oiseaux\u00a0!' },
+        { type: 'attendre', panne: 0, txt: 'Rentrez le train et montez', voix: 'copilote', radio: 'Vario positif, rentrez le train. Tiens, qu’est-ce que… Attention, des oiseaux\u00a0!' },
         { type: 'amerrir', zone: { x: 6100, z: -300, r: 1100 }, txt: 'Virez vers la mer, et amerrissez ailes à plat', voix: 'copilote', radio: 'Plus rien, ni l’un ni l’autre\u00a0! La piste, on ne l’atteindra pas. La baie. Prenez la baie\u00a0!' }],
-      repliques: [{ quand: { etape: 2, sous: 170 }, voix: 'copilote', txt: 'Volets, oui. Train, non\u00a0! Gardez la vitesse, on arrondira à vingt mètres.' }, { quand: { etape: 2, sous: 60 }, voix: 'cabine', txt: 'Têtes baissées\u00a0! Têtes baissées\u00a0!' }],
+      repliques: [{ quand: { etape: 2, sous: 170 }, voix: 'copilote', txt: 'Volets, oui. Train, non\u00a0! Gardez la vitesse, et les ailes bien à plat.' }, { quand: { etape: 2, sous: 60 }, voix: 'cabine', txt: 'Têtes baissées\u00a0! Têtes baissées\u00a0!' }],
       objectifs: [FINI, but('Toucher l’eau à moins de 1,8\u00a0m/s', 'touche', 1.8), but('Tout près des bateaux\u00a0: à moins de 800\u00a0m de la zone', 'zoneEau', 800)],
       conseils: { defaut: 'Tout de suite le nez vers le bas\u00a0: sans moteur, votre altitude est votre carburant. Virez vers la mer en douceur, puis ne pensez plus qu’aux ailes à plat.', aile: 'La première aile qui touche fait pivoter l’avion. Horizon bien droit avant tout le reste.', train: 'Un train sorti accroche l’eau et retourne l’avion. Rentrez-le.', decrochage: 'En dessous de 230\u00a0km/h, elle tombe au lieu de se poser. Poussez, puis arrondissez une seule fois.' } },
 
@@ -347,7 +348,7 @@
       brief: 'Sous un orage, l’air tombe du ciel et s’écrase sur la piste\u00a0: l’avion est poussé, puis tiré, puis plaqué. Si l’alarme crie, une seule réponse\u00a0: pleins gaz et le nez vers le haut. La piste sera encore là dans dix minutes.',
       etapes: [
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, jusqua: { hauteur: 140 }, txt: 'Approche 04 droite, prêt à tout', radio: 'Comète 512, autorisée 04 droite. Orage sur l’Estérel, il avance vite. Le précédent a remis les gaz.' },
-        { type: 'altitude', min: 450, plancher: true, txt: 'Cisaillement\u00a0: remettez les gaz, tout\u00a0!', voix: 'copilote', radio: 'Cisaillement\u00a0! Cisaillement\u00a0! Pleins gaz, le nez en haut, ne touchez ni au train ni aux volets\u00a0!' },
+        { type: 'altitude', min: 450, plancher: true, txt: 'Cisaillement\u00a0: remettez les gaz, tout\u00a0!', voix: 'copilote', radio: 'Cisaillement\u00a0! Cisaillement\u00a0! Pleins gaz, le nez en haut\u00a0! Le train et les volets, seulement quand ça montera.' },
         { type: 'ellipse', txt: 'Douze minutes plus tard', depart: vol('04R', 8200, 400, { y: 455, tourne: -3, vitesse: 86, pente: -1, gaz: 0.42, train: false, volets: 0.5 }), ciel: { nom: 'Éclaircie', type: 'averses', nuages: 0.6, base: 1100, visibilite: 18000, vent: vent(60, 5, 2), pluie: 0.15, houle: 0.45, cellules: 0, rafales: [] } },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'L’orage est passé\u00a0: reposez-la, calmement', radio: 'Comète 512, l’orage est parti vers l’Italie, il nous a laissé l’arc-en-ciel. Piste mouillée, autorisée 04 droite.' },
         { type: 'arreter', txt: 'Piste mouillée\u00a0: freinez long', voix: 'cabine', radio: 'Deux tours de manège pour le prix d’un. Les enfants demandent quand on recommence.' }],
@@ -702,20 +703,41 @@
       return null;
     }
     U.conseil = function (e) {
-      var a = P.a, q, v;
+      var a = P.a, q, v, x;
       switch (e.type) {
-        case 'attendre': return a.auSol ? null : 'Gardez les ailes à plat et montez';
+        case 'attendre': return a.auSol ? null : a.pente < 2 ? 'Tirez doucement pour monter' : 'Gardez les ailes à plat et montez';
         case 'procedure': q = U.suivant(); return q ? 'À faire\u00a0: ' + q.txt.charAt(0).toLowerCase() + q.txt.slice(1) : U.attente;
         case 'tenir': return U.defaut || 'Très bien, tenez encore';
-        case 'descendre': return a.survitesse > 0.02 ? 'Trop vite\u00a0: relevez le nez' : P.c.gaz > 0.1 ? 'Gaz au ralenti' : !(a.aerofreins > 0.3) && a.pente > -9 ? 'Aérofreins sortis, et poussez' : a.pente > -4 ? 'Poussez, le nez vers le bas' : 'Parfait, laissez descendre';
+        case 'descendre': return a.survitesse > 0.02 ? 'Trop vite\u00a0: relevez le nez' : P.c.gaz > 0.1 ? 'Gaz au ralenti, le nez vers le bas' : !(a.aerofreins > 0.3) && a.pente > -9 ? 'Sortez les aérofreins, nez vers le bas' : a.pente > -4 ? 'Baissez franchement le nez' : (U.pousse = a.vz > (U.pousse ? -27 : -25)) ? 'Baissez encore le nez' : 'Parfait, laissez descendre';          /* 24 m/s : ce que demande l’étoile, masques compris */
+        case 'feux':
+          /* on remonte de l’eau pleins gaz, et l’on oublie la manette : à 100 m/s elle vire sur un kilomètre, en plein relief, et passe le feu en une seconde et demie */
+          v = P.fiche.vitesses; q = P.cible;
+          return !a.flotte && !a.panne && !P.colline && P.c.gaz > 0.6 && a.hauteur > 60 && a.pente < 4 && a.vi > 1.1 * v.vfe && !(P.visee.on && P.visee.bon) && !(q.type === 'feu' && q.dist < 1500) ? 'Assez vite\u00a0: gaz à moitié' : null;
+        case 'anneaux':
+          /* en avion de ligne, la vitesse décide du virage : à 160 m/s il lui faut six kilomètres, et l’on tourne autour de l’anneau sans jamais l’atteindre */
+          if (!P.F || !P.F.crans || a.panne || a.auSol) return null;
+          v = P.fiche.vitesses; q = P.etapes[P.i + 1];
+          if (P.c.gaz < 0.2 && a.vi < 1.35 * a.vs / sqrt(max(0.5, cos(a.roulis * RAD)))) return 'Remettez des gaz';          /* en virage, elle s’enfonce plus tôt */
+          if (q && q.type === 'atterrir' && e.d.liste.length - e.i < 9 && a.vi > 1.2 * v.vfe && P.c.gaz > 0.2) return 'Réduisez les gaz pour l’approche';
+          return a.vi > 0.95 * v.croisiere && a.pente < 2.5 && P.c.gaz > 0.3 ? P.c.gaz > 0.6 ? 'Assez vite\u00a0: gaz à moitié' : 'Encore trop vite\u00a0: moins de gaz' : null;
         case 'dos': return a.vz < -3 ? 'Poussez un peu\u00a0: sur le dos, cela fait monter' : a.vz > 4 ? 'Relâchez, vous montez' : 'Restez la tête en bas';
         case 'amerrir':
-          v = P.fiche && P.fiche.vitesses ? P.fiche.vitesses : null;
+          v = P.fiche && P.fiche.vitesses ? P.fiche.vitesses : null; q = e.d.zone;
+          if (a.flotte || a.hauteur > 5) U.mouille = !!a.flotte;          /* elle a touché : un rebond d’un mètre ne change pas la consigne */
+          if (U.mouille) return 'Laissez-la ralentir, ailes à plat';
           if (a.train > 0.1) return 'Rentrez le train';
           if (a.hauteur < 60 && abs(a.roulis) > 5) return 'Ailes à plat\u00a0!';
-          if (v && a.vi < (a.panne ? 0.98 : 0.95) * v.vref) return 'Poussez un peu\u00a0: gardez de la vitesse';
+          if (v && a.vi < (a.panne ? 0.98 : 0.95) * v.vref && (a.panne || a.hauteur > 16)) return 'Poussez un peu\u00a0: gardez de la vitesse';
+          x = ecart(capVers(q.x - a.x, q.z - a.z) - a.route);
+          if (a.hauteur > 60 && hyp(a.x - q.x, a.z - q.z) > q.r && abs(x) > (U.vire ? 12 : 30)) { U.vire = true; return 'Virez à ' + (x > 0 ? 'droite' : 'gauche') + ', vers la zone'; }          /* « droit vers la zone », quand elle est de côté, envoyait tout droit dans la ville */
+          U.vire = false;
           if (a.volets < 0.3 && a.hauteur < 260 && v && a.vi < 0.92 * v.vfe) return 'Sortez les volets';
-          return a.hauteur < 16 ? 'Laissez-la se poser, le nez à peine levé' : 'Droit vers la zone, ailes à plat';
+          /* moteurs tournants, elle ne quitte l’air que si on lui retire les gaz : sans le dire, on rase l’eau d’un bout à l’autre du golfe */
+          if (!a.panne && v && P.c.gaz > 0.1) {
+            if (a.hauteur < 16) return 'Gaz au ralenti, laissez-la se poser';
+            if (hyp(a.x - q.x, a.z - q.z) < q.r + 2200 && a.vi > 1.3 * v.vref && P.c.gaz > 0.25) return 'Réduisez les gaz, la zone approche';
+          }
+          return a.hauteur < 16 ? 'Laissez-la se poser, ailes à plat' : 'Droit vers la zone, ailes à plat';
         case 'automate': return 'Pilote automatique\u00a0: approche, puis engagez';
       }
       return null;
@@ -787,7 +809,8 @@
       lignes.push({ id: cle, txt: txt, valeur: valeur, points: q, sur: points, aide: aide }); total += q; sur += points;
     }
     v = nb(t.vz, NaN); v = abs(v); y = v / tol;
-    ligne('douceur', 'Douceur', virgule(nb(v, 0), 1) + ESP + 'm/s', v === v ? (y <= 0.7 ? 1 : y <= 1.6 ? 1 - 0.32 * (y - 0.7) / 0.9 : 0.68 * chute(y, 1.6, 3.4)) : NaN, 25, 'Moins de 0,7\u00a0m/s\u00a0: tous les points. Au-delà de 3,4, plus aucun.');
+    x = nb(t.effleure, v);          /* sur l’eau, l’étoile regarde le premier contact et la note le plus dur : la fiche dit les deux */
+    ligne('douceur', 'Douceur', virgule(nb(x, 0), 1) + ESP + 'm/s' + (v - x > 0.05 ? ', puis ' + virgule(v, 1) : ''), v === v ? (y <= 0.7 ? 1 : y <= 1.6 ? 1 - 0.32 * (y - 0.7) / 0.9 : 0.68 * chute(y, 1.6, 3.4)) : NaN, 25, 'Moins de 0,7\u00a0m/s\u00a0: tous les points. Au-delà de 3,4, plus aucun.');
     x = abs(nb(t.axe, NaN));
     ligne('axe', 'Axe de piste', x < 1 ? 'pile dessus' : Math.round(nb(x, 0)) + ESP + 'm', chute(x, 0.035 * larg, 0.42 * larg), 15, 'Les roues de part et d’autre de la ligne blanche.');
     x = nb(t.zone, NaN); y = min(vise + 260, 0.36 * L); k = 0.4 * vise;
@@ -823,12 +846,18 @@
     if (pire === 'point') pire = nb(t.zone, 0) < 0.4 * vise ? 'court' : 'long';
     if (pire === 'vitesse') pire = t.vitesse / t.vs < 1.05 ? 'lent' : 'vite';
     if (pire === 'assiette') pire = nb(t.tangage, 0) < 1 ? 'nez' : 'queue';
+    if (pire === 'choc' && !nb(t.rebonds, 0)) pire = 'douceur';          /* une secousse sans rebond : c’est l’arrondi qui a manqué */
+    if (m.assiste && /^(douceur|nez|queue)$/.test(pire)) pire = 'seul';  /* « assisté » : l’avion arrondit lui-même, relever le nez de loin l’empêcherait de se poser */
+    /* et rien que l’avion ne puisse suivre : ni gaz à remettre ou à réduire quand le moteur s’est tu, ni train à sortir quand il est fixe, ou quand on se pose sur l’eau, ni volets quand ils sont bloqués */
+    if (m.panne && pire === 'court') pire = 'plane';
+    if (pire === 'configuration') pire = abs(nb(t.travers, 0)) > 3 && !(t.train <= 0.9) && !(typeof t.volets === 'number' && t.volets < 0.5) ? 'travers' : m.fiche && !m.fiche.trainRentrant ? 'volets' : pire;
+    var dits = pire ? CONSEILS[pire].filter(function (q) { return !(m.panne && /gaz|réduisez/i.test(q)) && !((m.eau || m.fiche && !m.fiche.trainRentrant) && /train/i.test(q)) && !(t.volets === null && pire === 'vite' && /volets/i.test(q)); }) : [];
     /* la phrase dépend des mesures, pas du hasard : le même atterrissage reçoit toujours le même mot */
     k = brasse(Math.round(nb(t.vz, 0) * 100) * 7 + Math.round(nb(t.axe, 0) * 10) * 131 + Math.round(nb(t.zone, 0)) * 31 + Math.round(nb(m.temps, 0)));
     y = beurre && total >= 62 ? PHRASES.beurre : PHRASES[LETTRES[q][3]];
     return {
       total: total, lettre: LETTRES[q][1], mention: beurre ? 'Beurre' : LETTRES[q][2], beurre: beurre, phrase: y[k % y.length],
-      conseil: pire ? CONSEILS[pire][(k >>> 8) % CONSEILS[pire].length] : '', lignes: lignes
+      conseil: dits.length ? dits[(k >>> 8) % dits.length] : '', lignes: lignes
     };
   }
 
@@ -841,9 +870,11 @@
     faible: ['Tout le monde marche tout seul jusqu’à la porte\u00a0: c’est l’essentiel.', 'Bon. On va dire que la piste était surprise, elle aussi.', 'J’ai vu bien pire. C’était moi, d’ailleurs, à vos débuts.', 'Vous l’avez ramené par terre, et ce n’était pas gagné. Respirez, et on y retourne.', 'Les amortisseurs demandent une pause. Vous, non\u00a0: encore un tour\u00a0?', 'Rien de cassé, tout à apprendre. J’adore ce moment-là.']
   };
   var CONSEILS = {
-    douceur: ['Vers vingt mètres en avion de ligne, vers cinq pour les petits, regardez le bout de la piste et relevez doucement le nez.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
+    douceur: ['En pilotage réaliste, relevez doucement le nez vers vingt mètres en avion de ligne, vers cinq pour les petits, les yeux sur le bout de la piste.', 'Commencez l’arrondi un peu plus tôt, et laissez l’avion finir de descendre tout seul.', 'Gaz au ralenti seulement quand la piste remplit la vitre\u00a0: trop tôt, l’avion tombe.'],
+    seul: ['À la toute fin, gaz au ralenti, et laissez l’avion se poser tout seul.', 'Près du sol, de tout petits gestes\u00a0: en pilotage assisté, l’avion arrondit pour vous.'],
     axe: ['Alignez-vous loin de la piste\u00a0: à deux kilomètres, une correction se voit à peine\u00a0; à cent mètres, elle fait peur.', 'Regardez l’extrémité de la piste, pas son début\u00a0: l’avion va où l’on regarde.', 'De petites inclinaisons, courtes, et tout de suite ramenées à plat.'],
     court: ['Trop court\u00a0: gardez un filet de gaz jusqu’au seuil, et visez les gros traits blancs.', 'Un peu bas dans les derniers mètres. Si le point visé monte dans la vitre, remettez des gaz.'],
+    plane: ['Sans moteur, la hauteur est votre seule réserve\u00a0: gardez-en jusqu’à la piste. On peut toujours la perdre, jamais la reprendre.'],
     long: ['La piste derrière vous ne sert plus à rien\u00a0: réduisez un peu plus tôt, et posez dans les premières bandes.', 'L’avion a flotté parce qu’il allait trop vite. La vitesse se règle avant le seuil, pas après.'],
     vite: ['Dix kilomètres à l’heure de trop au seuil, c’est un terrain de football de plus. Ralentissez plus tôt.', 'Sortez train et volets de bonne heure\u00a0: ils freinent pour vous.'],
     lent: ['Vous étiez à la limite de ne plus voler. Gardez un peu plus de vitesse jusqu’à l’arrondi.', 'Quand l’avion devient mou, remettez des gaz avant de lever le nez.'],
@@ -853,7 +884,9 @@
     choc: ['Après un rebond, ne piquez pas\u00a0: gardez l’assiette, et laissez-le revenir.', 'Un rebond, c’est de la vitesse en trop qui repart vers le ciel. Réduisez à fond avant de toucher.'],
     freinage: ['Freinez franchement au début, puis de moins en moins\u00a0: c’est l’inverse qui secoue.', 'Posez plus près du seuil\u00a0: vous aurez toute la piste pour freiner doucement.'],
     procedures: ['Relisez la liste avant d’agir\u00a0: deux secondes de lecture valent mieux qu’un mauvais bouton.', 'Une panne, une liste, un geste à la fois. Le reste attend.'],
-    configuration: ['Train, volets, axe\u00a0: récitez-le à mille mètres de hauteur, et encore à trois cents.', 'Juste avant de toucher, un peu de palonnier pour remettre le nez dans l’axe.']
+    configuration: ['Train, volets, axe\u00a0: récitez-le à mille mètres de hauteur, et encore à trois cents.'],
+    volets: ['Les volets font voler plus lentement\u00a0: sortez-les bien avant la piste, et vérifiez-les encore à trois cents mètres.'],
+    travers: ['Juste avant de toucher, un peu de palonnier pour remettre le nez dans l’axe.']
   };
 
   /*
@@ -861,14 +894,15 @@
    * P.contact, l’arrêt à la vitesse. J.touche et J.arret sont remplis sur place, sans rien fabriquer pendant le roulage.
    */
   function juge(P) {
-    var T = { vz: 0, vitesse: 0, vs: 1, tangage: 0, roulis: 0, axe: 0, zone: 0, g: 1, rebonds: 0, train: 1, volets: 0, travers: 0, t: 0 }, A = { reste: 0, distance: 0, cote: 0, decel: 0, duree: 0 };
+    var T = { vz: 0, effleure: NaN, vitesse: 0, vs: 1, tangage: 0, roulis: 0, axe: 0, zone: 0, g: 1, rebonds: 0, train: 1, volets: 0, travers: 0, t: 0 }, A = { reste: 0, distance: 0, cote: 0, decel: 0, duree: 0 };
     var vu = null, depuis = 0, v0 = 0, x0 = 0, z0 = 0, J = { touche: null, arret: null, piste: null }, derniere = null;
     J.recommencer = function () { J.touche = J.arret = J.piste = null; vu = P.contact || null; derniere = null; };
     J.deplacer = function (dx, dz) { x0 -= dx; z0 -= dz; };
     function toucher(k) {
       var a = P.a; depuis = 0;
-      T.vz = k.vz; T.vitesse = a.vi; T.vs = max(5, a.vs); T.tangage = a.tangage; T.roulis = a.roulis; T.g = max(1, a.g); T.rebonds = 0; T.train = a.train; T.t = P.temps;
-      T.volets = P.fiche && P.fiche.crans && P.fiche.crans.length < 2 ? null : a.volets;
+      T.vz = k.vz; T.effleure = NaN; T.vitesse = a.vi; T.vs = max(5, a.vs); T.tangage = a.tangage; T.roulis = a.roulis; T.g = max(1, a.g); T.rebonds = 0; T.train = a.train; T.t = P.temps;
+      T.panne = !!(P.moteurCoupe ? P.moteurCoupe() : a.panne);          /* au toucher : couper les moteurs une fois arrêté est la bonne procédure */
+      T.volets = P.fiche && P.fiche.crans && P.fiche.crans.length < 2 || a.effets && a.effets.volets && a.effets.volets.fige ? null : a.volets;          /* bloqués, ils ne comptent ni pour ni contre */
     }
     J.pas = function (dt) {
       var a = P.a, k = P.contact, e = P.etape, s, sens, x, eau;
@@ -877,7 +911,7 @@
         /* posé à côté, dans l’herbe, avant de rejoindre la piste en roulant : cela compte, et cela se voit dans la note */
         if (!k.piste && !eau && !J.touche && P.piste && P.piste.s) { x = P.piste.s; if (abs(-(k.x - x.x) * x.uz + (k.z - x.z) * x.ux) < 300 && (k.x - x.x) * x.ux + (k.z - x.z) * x.uz > -500) s = x; }
         if (eau) {
-          if (!J.touche) { toucher(k); T.axe = T.zone = T.travers = NaN; T.train = undefined; T.volets = undefined; T.travers = undefined; J.piste = null; J.touche = T; derniere = null; } else { T.rebonds++; if (k.vz > T.vz) T.vz = k.vz; }
+          if (!J.touche) { toucher(k); T.effleure = k.vz; T.axe = T.zone = T.travers = NaN; T.train = undefined; T.volets = undefined; T.travers = undefined; J.piste = null; J.touche = T; derniere = null; } else { T.rebonds++; if (k.vz > T.vz) T.vz = k.vz; }
         } else if ((k.piste && P.surPasse) || s) {
           if (J.touche && !J.arret && depuis < 9 && J.piste && J.piste.id === k.piste) { T.rebonds++; if (k.vz > T.vz) T.vz = k.vz; }
           else {
@@ -901,7 +935,7 @@
     J.note = function (suivi) {
       if (!J.touche) return null;
       if (derniere && derniere.fait === !!J.arret) return derniere;
-      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps });
+      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps, assiste: P.assiste, fiche: P.fiche, panne: J.touche.panne, eau: !J.piste });
       derniere.fait = !!J.arret; return derniere;
     };
     return J;
@@ -1049,7 +1083,7 @@
     malade: { sens: 'course', avions: ['cigale', 'pelican', 'comete', 'zenith'], poids: 0.7, travers: 1, arret: 1, seconde: true, exclut: ['jauge', 'mer'],
       pannes: function () { return []; }, noms: ['Un malade à bord', 'L’ambulance attend', 'Vite, et en douceur'],
       brief: ['{Le} va très bien, un de vos passagers beaucoup moins. L’ambulance attend au bout de la piste.', 'Un malaise en cabine. Il faut se poser vite, et sans secousse\u00a0: drôle de mélange.'],
-      but: ['gmax', 1.6, 'Ne jamais dépasser 1,6\u00a0g'], conseil: 'La vitesse se gagne loin de la piste, pas en finale. Et un virage doux ne fait pas perdre une seconde.' },
+      but: ['gmax', 1.6, 'Ne jamais dépasser 1,6\u00a0g en vol'], conseil: 'La vitesse se gagne loin de la piste, pas en finale. Et un virage doux ne fait pas perdre une seconde.' },
     hydraulique: { sens: 'lourdeur', avions: ['pelican', 'comete', 'zenith'], poids: 1.3, travers: 0.75, arret: 1.25, exclut: ['mains', 'gouverne'], attente: 9, rentre: true,
       pannes: function () { return [{ quand: { depart: true }, id: 'hydraulique', options: { circuit: 'A', gravite: 4 } }]; }, gestes: function () { return [G('train.secours', true, 'Sortie de secours du train')]; },
       etape: 'Circuit A vide\u00a0: train en secours', radio: ['copilote', 'Le circuit A se vide. Le train ne descendra pas tout seul\u00a0: sortie de secours.'],

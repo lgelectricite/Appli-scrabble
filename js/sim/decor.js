@@ -231,11 +231,12 @@
         '  gl_FragColor = vec4(mix(c, vec3(m), .62 * n * g + .18) * n + c * h, 1.); }'].join('\n') });
   };
   Atelier.prototype.piste = function (x, z, marge, bout, liste) {      // le point est-il sur une piste (avec marges) ?
-    var l = liste || this.pistes, i, p, dx, dz, L, s, t;
+    var l = liste || this.pistes, i, p, dx, dz, L, s, t, av;
     for (i = 0; i < l.length; i++) {
-      p = l[i]; dx = p.b.x - p.a.x; dz = p.b.z - p.a.z; L = Math.sqrt(dx * dx + dz * dz); dx /= L; dz /= L;
+      p = l[i]; dx = p.b.x - p.a.x; dz = p.b.z - p.a.z; L = Math.sqrt(dx * dx + dz * dz); dx /= L; dz /= L; av = p.avant || AVANT[p.id];
       s = (x - p.a.x) * dx + (z - p.a.z) * dz;
-      if (s < -bout || s > L + bout) continue;
+      /* bout se compte du seuil, mais jamais moins loin que la chaussée qui le précède, et dix mètres : un cyprès poussait au coin de celle de Cannes 35, longue de 350 m */
+      if (s < -Math.max(bout, av && av[0] ? av[0] + 10 : 0) || s > L + Math.max(bout, av && av[1] ? av[1] + 10 : 0)) continue;
       t = (z - p.a.z) * dx - (x - p.a.x) * dz;
       if (Math.abs(t) < p.largeur / 2 + marge) return p;
     }
@@ -1438,11 +1439,12 @@
       t(12, function () { x.moveTo(d, 80); x.quadraticCurveTo(d, h, 64, h); x.quadraticCurveTo(g, h, g, 82); x.lineTo(g, 174); x.quadraticCurveTo(g, b, 64, b); x.quadraticCurveTo(d, b, d, 176); });
       x.lineWidth = 21; t(13, function () { x.moveTo(24, 15); x.lineTo(42, 226); x.lineTo(64, 90); x.lineTo(86, 226); x.lineTo(104, 15); }); x.lineWidth = E;
     }
-    var T = new A.THREE.CanvasTexture(c); T.generateMipmaps = true; T.minFilter = A.THREE.LinearMipmapLinearFilter; T.anisotropy = 8; T.colorSpace = A.THREE.NoColorSpace; return A.garder(T);
+    /* du blanc sur du noir, dont le nuanceur ne lit que le rouge : un octet par point ; et la toile se rend dès que la carte graphique a sa copie */
+    var T = new A.THREE.CanvasTexture(c); T.format = A.THREE.RedFormat; T.generateMipmaps = true; T.minFilter = A.THREE.LinearMipmapLinearFilter; T.anisotropy = 8; T.colorSpace = A.THREE.NoColorSpace;
+    T.onUpdate = function () { T.onUpdate = null; c.width = c.height = 1; }; return A.garder(T);
   }
 
-  /* seuils décalés des pistes de la zone : mètres de chaussée avant chaque seuil */
-  var AVANT = { 'cannes-17': [123, 350] };
+  var AVANT = (GG.sim.monde || {}).avant || {};                 // seuils décalés des pistes de la zone : mètres de chaussée avant chaque seuil
   /* tour de contrôle : fût évasé, vigie vitrée, toit plat, antennes ; dessinée dans la maquette m */
   function tourDeControle(m, x, y, z, H, cap) {
     m.poser(x, y, z, cap);

@@ -315,6 +315,12 @@ const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const assets = sw.slice(sw.indexOf('var ASSETS'), sw.indexOf('];', sw.indexOf('var ASSETS')));
 check('le décor et Three.js ne sont pas installés d’office', !/cote-azur|three\.min/.test(assets) && /js\/sim\/charge\.js/.test(assets) && /js\/games\/avion\.js/.test(assets) && /css\/games\/avion\.css/.test(assets));
 check('leur cache est le même des deux côtés, et conservé', sw.indexOf("var TROISD = '" + charge.CACHE + "'") !== -1 && /key !== TROISD/.test(sw));
+{
+  const dit = charge.messageDe, aide = /^Le simulateur n’a pas pu démarrer sur ce téléphone\. Fermez/;
+  check('une erreur du navigateur, en anglais, ne se lit jamais ; les nôtres, toujours', [Object.assign(new Error('The operation was aborted.'), { code: 20 }), new Error('The network connection was lost.'), new TypeError('Load failed'), new Error('HTTP 503'), {}, null, undefined, 'x'].every(x => aide.test(dit(x))) &&
+    dit(Object.assign(new Error('Plus de place.'), { code: 'place' })) === 'Plus de place.' && ['L’affichage 3D n’a pas pu démarrer. Fermez les autres applications, puis réessayez.', 'Une piste de ce vol n’est plus dans la carte de l’Europe. Choisissez un autre plan de vol.'].every(x => dit(new Error(x)) === x));
+  check('les menus de l’avion et des voitures disent la même chose', ['avion', 'voiture'].every(n => /function messageDe\(x\) \{ return GG\.sim\.charge\.messageDe\(x\); \}/.test(fs.readFileSync(path.join(ROOT, 'js/games/' + n + '.js'), 'utf8'))));
+}
 const src = fs.readFileSync(path.join(ROOT, 'js/sim/charge.js'), 'utf8');
 const besoin = charge._SCRIPTS.avion.map(n => 'js/sim/' + n + '.js');
 check('tous les scripts du simulateur sont gardés avec l’appli', besoin.every(f => sw.indexOf("'" + f + "'") !== -1), besoin.filter(f => sw.indexOf("'" + f + "'") === -1));

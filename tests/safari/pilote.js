@@ -9,6 +9,8 @@ const http = require('http'), fs = require('fs'), path = require('path'), { spaw
 const attends = ms => new Promise(ok => setTimeout(ok, ms));
 const sh = (c, ms) => { const r = spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8', timeout: ms || 60000, maxBuffer: 1 << 26 }); return ((r.stdout || '') + (r.stderr || '')).trim(); };
 exports.attends = attends; exports.sh = sh;
+/* au bout de tant de minutes, l’essai s’arrête de lui-même en disant où il en était : coupé par GitHub, il ne laisse ni journal ni photo */
+exports.garde = (minutes, ou) => setTimeout(() => { console.log('ÉCHEC : plus de ' + minutes + ' minutes, ' + ou()); process.exit(1); }, minutes * 60000).unref();
 
 /* le serveur de l’essai, à part pour que rien ne l’arrête ; sans : motif des adresses qui manquent (serveur.js) */
 exports.serveur = async function (sans) {
@@ -115,7 +117,9 @@ exports.ouvrir = async function (o) {
   /* une machine qui allume un iPhone simulé peut mettre une minute à lancer le pilote : on attend qu’il réponde, et on le relance s’il est tombé */
   for (const t0 = Date.now(); ;) { if (!D) lance(); await attends(1500); try { await demande('GET', '/status', undefined, 20000); break; } catch (e) { if (Date.now() - t0 > 240000) { if (D) D.kill(); throw new Error('safaridriver ne répond pas : ' + e.message + '\n' + dit.join('') + sh('uptime; ps -axo pcpu,pid,comm -r | head -8')); } } }
   const veut = iphone ? { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': tel.id } : { browserName: 'Safari' };
-  let s, essai = 0; for (;;) { try { s = await demande('POST', '/session', { capabilities: { alwaysMatch: veut } }, 300000); break; } catch (e) { dit.push('session ' + ++essai + ' : ' + e.message + '\n'); if (essai >= (o.essais || 5)) { if (D) D.kill(); throw new Error(e.message + '\n' + dit.join('')); } await attends(8000); } }
+  let s, essai = 0; for (;;) { try { s = await demande('POST', '/session', { capabilities: { alwaysMatch: veut } }, 300000); break; } catch (e) { dit.push('session ' + ++essai + ' : ' + e.message + '\n'); if (essai >= (o.essais || 5)) { if (D) D.kill(); throw new Error(e.message + '\n' + dit.join('')); }
+    /* un iPhone à peine allumé fait attendre la première session, et la suivante trouve Safari « déjà pris » : on ferme les deux, et l’on recommence à neuf */
+    if (iphone) { if (D) { D.kill('SIGKILL'); await attends(1500); } sh('pkill -9 safaridriver; xcrun simctl terminate ' + tel.id + ' com.apple.mobilesafari', 60000); await attends(12000); if (!D) lance(); } await attends(8000); } }
   const B = '/session/' + s.sessionId, W = { sur: o.sur, telephone: tel, capacites: s.capabilities, dit, essais: essai + 1 };
   await demande('POST', B + '/timeouts', { script: 280000, pageLoad: 180000, implicit: 0 });
   W.demande = (m, u, c, t) => demande(m, B + u, c, t);
