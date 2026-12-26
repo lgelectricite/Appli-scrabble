@@ -1165,7 +1165,7 @@
       if (pire < 0.02 || pire < a.vz / v + 0.015) return 0;
       return pire < Math.tan(fiche.assiste.montee * 1.4 * RAD) && !sansMoteur() && !(RL.n === 1 && c.gaz > 0.9 && c.tangage > 0.3 && tC > 2) ? 1 : 2;
     }
-    function sansMoteur() { return P.a.panne || !!SYS && SYS.etat.moteurs.every(function (m) { return !m.marche; }); }
+    function sansMoteur() { return P.a.panne || P.a.carburant <= 0 || !!SYS && SYS.etat.moteurs.every(function (m) { return !m.marche; }); }
     /* le conseil tient une seconde et demie, et le côté où virer ne change pas en route */
     function direRelief(dt, lim) {
       var n = reliefDevant(lim), a, r, d;
@@ -1685,7 +1685,7 @@
     /* vol libre : ni les g ni la vitesse ne cassent l’avion en l’air. mission.incassable absent (missions, urgences) : la question ne se pose pas */
     P.solide = function (oui) { mission.incassable = !!oui; V.incassable(P.a, oui); };
     P.assister = function (oui) { if (!oui) P.demiTour = false; P.assiste = !!oui; R.assistance = oui ? 'assiste' : 'realiste'; V.assistance(P.a, R.assistance); (P.passages || []).concat(P.retour || []).forEach(function (q) { if (q.op) q.op.assistance = R.assistance; }); };
-    P.moteurCoupe = function () { return P.a.panne; };
+    P.moteurCoupe = sansMoteur;
     P.recommencer();
     return P;
   }
@@ -2258,7 +2258,7 @@
       classe('cof', E.conseil, 'fort', P.conseil && (P.conseil.id === 'largue' || P.conseil.id === 'arrondi'));
       /* alarme */
       var al = vol && P.alarme && ALARMES[P.europe && P.alarme === 'zone' ? 'europe' : P.alarme];
-      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, P.vient && P.alarme === 'zone' ? 'L’Europe se charge' : dire(al[1])); }          /* réseau lent : la suite arrive, il suffit de l’attendre près du bord */
+      if (al) { txt('ab', E.alB, al[0]); txt('as2', E.alS, P.vient && P.alarme === 'zone' ? 'L’Europe se charge' : dire(P.alarme === 'decrochage' && P.moteurCoupe() ? 'Poussez le manche' : al[1])); }          /* réseau lent : la suite arrive, il suffit de l’attendre près du bord */
       classe('ala', E.alarme, 'on', !!al); classe('ala2', racine, 'alarmee', !!al);      /* ni aiguille ni pastille par-dessus la consigne */
       /* voyants */
       var dedans = K.nom === 'pilote';
@@ -3792,7 +3792,7 @@
         case 'casse': P.solide(val === 'non'); garder('casse', val === 'oui'); choisi(b, val); note(val === 'non' ? 'Ni les g ni la vitesse ne cassent plus l’avion. Le sol, si.' : 'Trop de g ou trop de vitesse, et l’avion casse.'); break;
         case 'quitter': quitter(); break;
         case 'suivante': var r = P.resultat(); r.note = etat.note; r.affiche = true; r.suite = 'suivante'; finir(r); break;
-        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); montreCasse(val === 'realiste'); note(val === 'realiste' ? 'Le nez reste où vous le laissez\u00a0; décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
+        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); montreCasse(val === 'realiste'); note(val === 'realiste' ? 'Rien ne se remet à plat tout seul\u00a0; décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
         case 'vue': K.choisir(val); choisi(b, val); dessiner(0); break;
         case 'unites': garder('unites', val); H.unites(val); v.unites(val); BO.regler({ unites: val }); choisi(b, val); break;
         case 'qualite': GG.sim.ecran.oublie(); garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain décollage.'); break;

@@ -1159,7 +1159,8 @@
     function eDrapeau(k) { return et('Mettez l’hélice ' + (k + 1) + ' en drapeau', mot(k) + 'drapeau', true, 'Les pales se mettent dans le vent' + ESP + ': arrêtée à plat, l’hélice freinerait autant qu’un grand disque.', function () { return e.moteurs[k].drapeau > 0.9; }, function () { return arret(k); }); }
     function eVitesse(v, aide, sens, vif) {
       v = Math.round(max(v, 1.22 * F.vitesses.vs1) * 2) / 2;                    /* jamais trop près du décrochage, volets rentrés */
-      return et('Prenez ' + kmh(v), 'vol.vitesse', v, aide, function () { return sens > 0 ? L.vi > v - 4 : sens < 0 ? L.vi < v + 4 : abs(L.vi - v) < 7; }, null, vif);
+      /* sans aucun moteur, la vitesse se paie en hauteur : près du sol, on ne la demande plus */
+      return et('Prenez ' + kmh(v), 'vol.vitesse', v, aide, function () { return !(sens < 0) && L.haut < 500 && tousArretes() || (sens > 0 ? L.vi > v - 4 : sens < 0 ? L.vi < v + 4 : abs(L.vi - v) < 7); }, null, vif);
     }
     function eDetresse() { return et('Lancez l’appel de détresse', 'detresse', true, 'La tour écarte les autres avions, vous donne la priorité et envoie les secours au bord de la piste.'); }
     function eCabine() { return et('Prévenez la cabine', 'cabine', true, 'Ceintures serrées et objets rangés, tout le monde est prêt avant de toucher.'); }

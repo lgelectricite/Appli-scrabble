@@ -986,7 +986,7 @@
   function aide(libre) {
     var r = V.prog.reglages.assistance === 'realiste', q = V.prog.libre.casse;
     return '<div class="az-aide">' + segments('assistance', [['assiste', 'Assisté'], ['realiste', 'Réaliste']], V.prog.reglages.assistance) +
-      '<p>' + (r ? 'Le nez reste où vous le laissez. Palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
+      '<p>' + (r ? 'L’avion ne se remet plus à plat dès que vous lâchez. Palonnier, décrochage possible, et les conseils s’effacent. Réussir ainsi donne l’insigne du pilote.' : 'L’avion se remet à plat dès que vous revenez au neutre. Idéal pour commencer.') + '</p></div>' +
       (libre && r ? bascule('casse', 'Rupture en\u00a0vol', q ? 'Trop de g ou trop de vitesse, et l’avion casse.' : 'Coupée\u00a0: ni les g ni la vitesse ne cassent l’avion.', q, 'libre') : '');
   }
   function decollage(txt, action) {

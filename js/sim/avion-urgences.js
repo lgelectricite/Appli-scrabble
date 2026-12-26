@@ -348,7 +348,7 @@
       brief: 'Sous un orage, l’air tombe du ciel et s’écrase sur la piste\u00a0: l’avion est poussé, puis tiré, puis plaqué. Si l’alarme crie, une seule réponse\u00a0: pleins gaz et le nez vers le haut. La piste sera encore là dans dix minutes.',
       etapes: [
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, jusqua: { hauteur: 140 }, txt: 'Approche 04 droite, prêt à tout', radio: 'Comète 512, autorisée 04 droite. Orage sur l’Estérel, il avance vite. Le précédent a remis les gaz.' },
-        { type: 'altitude', min: 450, plancher: true, txt: 'Cisaillement\u00a0: remettez les gaz, tout\u00a0!', voix: 'copilote', radio: 'Cisaillement\u00a0! Cisaillement\u00a0! Pleins gaz, le nez en haut, ne touchez ni au train ni aux volets\u00a0!' },
+        { type: 'altitude', min: 450, plancher: true, txt: 'Cisaillement\u00a0: remettez les gaz, tout\u00a0!', voix: 'copilote', radio: 'Cisaillement\u00a0! Cisaillement\u00a0! Pleins gaz, le nez en haut\u00a0! Le train et les volets, seulement quand ça montera.' },
         { type: 'ellipse', txt: 'Douze minutes plus tard', depart: vol('04R', 8200, 400, { y: 455, tourne: -3, vitesse: 86, pente: -1, gaz: 0.42, train: false, volets: 0.5 }), ciel: { nom: 'Éclaircie', type: 'averses', nuages: 0.6, base: 1100, visibilite: 18000, vent: vent(60, 5, 2), pluie: 0.15, houle: 0.45, cellules: 0, rafales: [] } },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'L’orage est passé\u00a0: reposez-la, calmement', radio: 'Comète 512, l’orage est parti vers l’Italie, il nous a laissé l’arc-en-ciel. Piste mouillée, autorisée 04 droite.' },
         { type: 'arreter', txt: 'Piste mouillée\u00a0: freinez long', voix: 'cabine', radio: 'Deux tours de manège pour le prix d’un. Les enfants demandent quand on recommence.' }],
@@ -901,6 +901,7 @@
     function toucher(k) {
       var a = P.a; depuis = 0;
       T.vz = k.vz; T.effleure = NaN; T.vitesse = a.vi; T.vs = max(5, a.vs); T.tangage = a.tangage; T.roulis = a.roulis; T.g = max(1, a.g); T.rebonds = 0; T.train = a.train; T.t = P.temps;
+      T.panne = !!(P.moteurCoupe ? P.moteurCoupe() : a.panne);          /* au toucher : couper les moteurs une fois arrêté est la bonne procédure */
       T.volets = P.fiche && P.fiche.crans && P.fiche.crans.length < 2 || a.effets && a.effets.volets && a.effets.volets.fige ? null : a.volets;          /* bloqués, ils ne comptent ni pour ni contre */
     }
     J.pas = function (dt) {
@@ -934,7 +935,7 @@
     J.note = function (suivi) {
       if (!J.touche) return null;
       if (derniere && derniere.fait === !!J.arret) return derniere;
-      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps, assiste: P.assiste, fiche: P.fiche, panne: P.a.panne, eau: !J.piste });
+      derniere = note({ touche: J.touche, arret: J.arret, piste: J.piste, a: P.a, s: suivi && suivi.procedures ? suivi.procedures() : null, temps: P.temps, assiste: P.assiste, fiche: P.fiche, panne: J.touche.panne, eau: !J.piste });
       derniere.fait = !!J.arret; return derniere;
     };
     return J;

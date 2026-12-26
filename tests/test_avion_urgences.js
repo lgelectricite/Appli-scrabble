@@ -241,15 +241,19 @@ check('données absentes ou absurdes : jamais d’erreur', [undefined, null, {},
 /* le carnet de l’instructeur suit une partie : toucher, rebond, arrêt ; herbe ; eau */
 const seuil = UR.PISTES['04R'], ux = Math.sin(seuil.cap * RAD), uz = -Math.cos(seuil.cap * RAD), sp = pistes.find(p => p.id === seuil.id);
 function pose(o) {
-  const P = { a: { id: 'comete', x: 0, y: 3, z: 0, vi: 70, vsol: 70, vs: 56, tangage: 4, roulis: 0, route: seuil.cap, cap: seuil.cap, g: 1.1, train: 1, volets: 1, auSol: false, hauteur: 20 }, contact: null, temps: 0, fiche: { crans: [0, 1] }, etape: { type: o.eau ? 'amerrir' : 'atterrir' }, piste: { s: J.sensPiste(sp, '04R', 300) }, surPasse: () => sp.noms.map(n => J.sensPiste(sp, n, 300)) }, j = UR.juge(P), va = (d, c) => { P.a.x = seuil.x + ux * d - uz * c; P.a.z = seuil.z + uz * d + ux * c; };
-  j.recommencer(); va(o.zone, o.cote || 0); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: o.vz, x: P.a.x, z: P.a.z, piste: o.piste === undefined ? sp.id : o.piste }; j.pas(1 / 60);
+  const P = { a: { id: 'comete', x: 0, y: 3, z: 0, vi: 70, vsol: 70, vs: 56, tangage: 4, roulis: 0, route: seuil.cap, cap: seuil.cap, g: 1.1, train: 1, volets: 1, auSol: false, hauteur: 20 }, contact: null, temps: 0, fiche: { crans: [0, 1] }, etape: { type: o.eau ? 'amerrir' : 'atterrir' }, moteurCoupe: () => !!P.a.panne, piste: { s: J.sensPiste(sp, '04R', 300) }, surPasse: () => sp.noms.map(n => J.sensPiste(sp, n, 300)) }, j = UR.juge(P), va = (d, c) => { P.a.x = seuil.x + ux * d - uz * c; P.a.z = seuil.z + uz * d + ux * c; };
+  j.recommencer(); P.a.panne = !!o.panne; va(o.zone, o.cote || 0); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: o.vz, x: P.a.x, z: P.a.z, piste: o.piste === undefined ? sp.id : o.piste }; j.pas(1 / 60);
   if (o.rebond) { P.a.auSol = false; P.a.hauteur = 1; j.pas(0.5); P.a.auSol = true; P.a.hauteur = 0; P.contact = { vz: 1.1, x: P.a.x, z: P.a.z, piste: sp.id }; j.pas(1 / 60); }
   if (o.remise) { P.a.auSol = false; P.a.hauteur = 60; j.pas(1); return j.note(); }
   for (let i = 0; i < 120; i++) { va(o.zone + 9 * i, 0); P.a.vsol = Math.max(0, 70 - 0.6 * i); j.pas(0.15); }
+  if (o.coupe) P.a.panne = true;
   return j.note();
 }
 const n1 = pose({ zone: 280, vz: 0.4 }), n2 = pose({ zone: 280, vz: 0.4, rebond: true }), n3 = pose({ zone: 300, vz: 1, cote: 120, piste: null }), n4 = pose({ zone: 0, vz: 0.6, eau: true, piste: null });
 check('le juge voit le toucher, le rebond, l’herbe, l’eau, et oublie une remise des gaz', n1 && n1.total >= 90 && n1.beurre && n2 && n2.total < n1.total && !n2.beurre && n3 && n3.lignes.find(l => l.id === 'axe').points === 0 && n4 && !n4.lignes.some(l => l.id === 'axe' || l.id === 'freinage') && pose({ zone: 280, vz: 0.4, remise: true }) === null, [n1, n2, n3, n4].map(n => n && n.total).join(' '));
+
+const n5 = pose({ zone: 5, vz: 0.6, panne: true }), n6 = pose({ zone: 5, vz: 0.6, coupe: true });
+check('moteurs coupés après l’arrêt, comme il faut : l’instructeur ne parle pas d’un atterrissage sans moteur', /Sans moteur/.test(n5.conseil) && n6.conseil && !/Sans moteur/.test(n6.conseil), [n5.conseil, n6.conseil]);
 
 console.log('--- Après un échec ---');
 const causes = ['Atterrissage trop dur : le train a cédé', 'L’avion est tombé à la mer', 'Une aile a touché le sol', 'Posé sur le ventre, train rentré', 'L’avion a percuté le relief', 'Une cause inconnue', '', null], conseils = [];
