@@ -320,7 +320,7 @@
       poseCrans(op.volets || 0);
       c.tangage = c.roulis = c.lacet = 0; c.gaz = P.a.gaz; c.freins = 0; c.train = P.a.train > 0.5; c.aerofreins = 0; P.aeroMain = P.aeroAuto = false; c.inverseurs = P.inverseMain = P.inverseChoix = false; c.largage = false; c.ecope = P.ecopeMain = null; P.parc = false; c.figure = null;
       largueT = 0; gratte = 0; sortie = 0; P.demiTour = false; P.alarme = null; P.conseil = null; P.visee.on = false; tLent = 1; precAuSol = P.a.auSol; P.contact = null;
-      FG.vide(); aMoi.train = aMoi.volets = false; P.enVol = op.auSol ? 0 : 1; tArret = 0; escale = false; tReprise = 120; pisteA.vers = null;
+      FG.vide(); aMoi.train = aMoi.volets = false; P.tropLong = repart = refait = false; P.colline = 0; P.enVol = op.auSol ? 0 : 1; tArret = 0; escale = false; tReprise = 120; pisteA.vers = null;
     }
     function etapesNeuves() {
       return (mission.etapes || []).map(function (d) { return { d: d, type: d.type, n: 0, i: 0, t: 0, faits: [], fini: false }; });
@@ -1102,11 +1102,13 @@
     var gratteSol = 0, EN_VOL = { atterrir: 1, anneaux: 1, pylones: 1, larguer: 1, radeaux: 1, ecoper: 1, feux: 1, figure: 1, altitude: 1, cap: 1 };
     /* un avion de ligne arrêté dans l’herbe n’en repart pas : à pleins gaz, il roulait deux kilomètres sans décoller, jusque dans la mer */
     function enlise() { return !!F.crans && !P.a.piste; }
+    /* arrêté au mauvais endroit sans pouvoir repartir : moteur coupé, avion de ligne dans l’herbe, ou panne qui voulait qu’on se pose là */
+    function sansRetour() { return !!(P.a.panne || mission.pannes || enlise()); }
     function immobile(dt) {
       var a = P.a, e = P.etape;
       if (P.phase !== 'vol' || !e || e.fini || !EN_VOL[e.type] || !a.auSol || a.vsol > 1 || P.enVol === 0 || mission.demo) { gratteSol = 0; return; }
       gratteSol += dt;
-      if (gratteSol > (a.panne || mission.pannes || enlise() ? 3 : c.gaz > 0.5 ? 14 : 5.5)) perdre(a.piste ? 'Posé en douceur, mais sur une autre piste' : 'Posé en douceur, mais à côté de la piste');
+      if (gratteSol > (sansRetour() ? 3 : c.gaz > 0.5 ? 14 : 5.5)) perdre(a.piste ? 'Posé en douceur, mais sur une autre piste' : 'Posé en douceur, mais à côté de la piste');
     }
 
     /* ---------- figures : dans une mission, celle qu’on demande ; en vol libre, toutes ---------- */
@@ -1248,7 +1250,7 @@
       if (a.auSol) {
         /* moteurs éteints : la mise en route d’abord, une touche à la fois */
         if (P.froid && P.enVol === 0 && SYS && eteint()) { var su = SYS.suivante(); conseil('froid', su ? su.txt : 'Patientez' + ESP + ': le moteur prend ses tours'); return; }
-        if (repart && EN_VOL[ty]) { conseil('redecolle', a.vi > VT.vr * 0.92 ? 'Tirez doucement le manche' : (a.piste ? 'Ce n’est pas la bonne piste' : 'Vous n’êtes pas sur la piste') + (a.panne || enlise() ? '' : ESP + ': pleins gaz, on redécolle')); return; }
+        if (repart && EN_VOL[ty]) { conseil('redecolle', a.vi > VT.vr * 0.92 ? 'Tirez doucement le manche' : (a.piste ? 'Ce n’est pas la bonne piste' : 'Vous n’êtes pas sur la piste') + (sansRetour() ? '' : ESP + ': pleins gaz, on redécolle')); return; }
         if (ty === 'arreter' || (P.enVol > 0 && ty !== 'decoller')) { if (a.vsol > 1) conseil('freine', c.gaz > 0.1 ? 'Gaz au ralenti' : 'Maintenez les freins'); return; }
         if (escale && c.gaz < 0.1) return;                                   /* posé, arrêté : on souffle ; les conseils du départ reviennent avec les gaz */
         if (c.gaz < 0.8) { conseil('gaz', 'Poussez la manette des gaz à fond'); return; }
@@ -1322,8 +1324,8 @@
         v = max(v, 0.6 * borne((vr * 0.97 - a.vi) / (vr * 0.08), 0, 1) * lisse(0.95, 0.7, q.haut / plan));
       }
       /* avion de ligne, gaz réduits pour un virage ou pour l’approche, puis oubliés : la vitesse tombe au plus bas, l’aide baisse le nez pour la garder, et l’avion s’enfonce même si l’on tire. Tant qu’il
-         n’est pas au-dessus de son chemin, le copilote tient juste assez de gaz pour garder la hauteur */
-      if (F.crans && P.assiste && P.phase === 'vol' && !a.auSol && !a.flotte && !a.panne && P.enVol > 10 && P.etape && /^(atterrir|anneaux)$/.test(P.etape.type) && c.gaz < 0.4 && a.hauteur > 15
+         n’est pas au-dessus de son chemin, le copilote tient juste assez de gaz pour garder la hauteur. En finale, le filet du dessus suffit : deux fois des gaz, et un nez tenu trop haut faisait des dents de scie */
+      if (F.crans && P.assiste && P.phase === 'vol' && !(P.piste && q.finale && q.d > 0) && !a.auSol && !a.flotte && !a.panne && P.enVol > 10 && P.etape && /^(atterrir|anneaux)$/.test(P.etape.type) && c.gaz < 0.4 && a.hauteur > (P.tropLong ? 6 : 15)
         && (P.piste && q.aligne && q.d > 0 ? P.ils.pente > 0.1 : g.on && a.y < g.y + 20)) v = max(v, 0.6 * borne((vMini() * 1.03 - a.vi) / (vMini() * 0.06), 0, 1));
       P.filet += (v - P.filet) * min(1, dt * 1.6);
     }
@@ -2443,7 +2445,10 @@
     var u = borne(ecran.h / 400, 0.88, 1.25), M = ecran.marges, mx = R.gaucher ? ecran.l - M.d - 104 * u : M.g + 104 * u, my = ecran.h - M.b - 104 * u, tire = R.inverse ? 'haut' : 'bas', pousse = R.inverse ? 'bas' : 'haut', s = null, b;
     function bouton(n) { var e = cmd.el.querySelector('[data-id="' + n + '"]'); if (!e || !e.offsetWidth) return null; return { id: id, sens: n === 'freins' ? 'tenir' : 'appui', x: e.offsetLeft + e.offsetWidth / 2, y: e.offsetTop + e.offsetHeight / 2 }; }
     switch (id) {
-      case 'gaz': case 'gaz-eau': case 'remise': case 'redecolle': case 'reduis': case 'ralentis': case 'vire': b = cmd.el.querySelector('.sim-gaz'); return b ? { id: id, sens: id === 'reduis' || id === 'ralentis' || id === 'vire' ? 'bas' : 'haut', x: b.offsetLeft + b.offsetWidth / 2, y: b.offsetTop + b.offsetHeight * 0.5, course: b.offsetHeight * 0.36 } : null;
+      case 'gaz': case 'gaz-eau': case 'remise': case 'redecolle': case 'reduis': case 'ralentis': case 'vire':
+        /* la manette est déjà en haut : on ne la montre plus ; il reste à tirer, une fois la vitesse prise */
+        if (P.c.gaz > 0.95 && (id === 'remise' || id === 'redecolle')) { s = id === 'redecolle' && (!P.a.auSol || P.a.vi > P.fiche.vitesses.vr * 0.92) ? tire : null; break; }
+        b = cmd.el.querySelector('.sim-gaz'); return b ? { id: id, sens: id === 'reduis' || id === 'ralentis' || id === 'vire' ? 'bas' : 'haut', x: b.offsetLeft + b.offsetWidth / 2, y: b.offsetTop + b.offsetHeight * 0.5, course: b.offsetHeight * 0.36 } : null;
       case 'freine': return P.c.gaz > 0.1 ? gesteDe('reduis', P, cmd, ecran, R) : bouton('freins');
       case 'arrondi': return P.c.gaz > 0.1 ? gesteDe('reduis', P, cmd, ecran, R) : null;
       case 'rentre-train': case 'sors-train': return bouton('train');

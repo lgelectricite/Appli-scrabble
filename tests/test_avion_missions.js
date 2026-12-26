@@ -467,6 +467,15 @@ if (!ids.length) {
     for (t = 0; t < 40 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: t > 1.5 ? 1 : 0 })); vide(P); if (P.conseil && /redécolle/.test(P.conseil.txt)) ordre = P.conseil.txt; }
     check('… un avion de ligne, lui, ne repart pas de l’herbe : on ne le lui demande pas, et le vol se termine', P.phase === 'fini' && /à côté de la piste/.test(P.cause) && !ordre && t < 15, P.phase + ', ' + P.cause + ' à ' + t.toFixed(0) + ' s' + (ordre ? ', « ' + ordre + ' »' : ''));
 
+    /* une panne qui voulait qu’on se pose sur la piste : le vol se termine en trois secondes ; « pleins gaz, on redécolle » n’avait pas le temps d’être suivi */
+    const vains = [], finis = [];
+    ['noir', 'toux'].forEach(id => {
+      P = jusque(id, 'atterrir'); for (t = 0; t < 2 && !P.piste; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: 0.6 })); vide(P); } if (!P.piste) { vains.push(id + ' : pas de piste'); return; } s = P.piste.s; const xp = s.x + s.ux * 300 - s.uz * 95, zp = s.z + s.uz * 300 + s.ux * 95; mets(P, xp, ph.hauteur(xp, zp) + 1.6, zp, s.cap, 0);
+      for (t = 0; t < 30 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, Object.assign({}, rien, { gaz: 0 })); vide(P); const c = P.conseil ? P.conseil.txt : ''; if (/redécolle/.test(c) && !vains.includes(id)) vains.push(id); }
+      finis.push(id + ' ' + P.issue + ' à ' + t.toFixed(0) + ' s');
+    });
+    check('… et dans une mission à panne, où l’on a fini de voler, on ne demande pas de redécoller', !vains.length && finis.every(f => / perdu /.test(f)), finis.join(', ') + (vains.length ? ' ; vains : ' + vains.join(', ') : ''));
+
     P = jusque('bercail', 'atterrir'); s = P.piste.s; let dit = '';
     mets(P, s.x + s.ux * 150, s.y + 90, s.z + s.uz * 150, s.cap, 42);
     for (t = 0; t < 6 && !dit; t += 1 / 60) { P.pas(1 / 60, Object.assign(rien, { gaz: 0.3 })); vide(P); if (P.conseil && P.conseil.id === 'remise') dit = P.conseil.txt; }
@@ -590,6 +599,20 @@ if (!ids.length) {
       for (; t < 120 && P.phase === 'vol'; t += 1 / 60) { P.pas(1 / 60, { roulis: Math.abs(a.roulis) > 34 ? 0 : roulis, tangage, lacet: 0, gaz: 0.12, freins: 0, actions: [] }); vide(P); bas = Math.min(bas, a.hauteur); if (!sortis && P.c.volets > 0.05) sortis = t; }
       check(avion + ', deux minutes gaz oubliés, ' + (roulis ? 'en virage' : 'tout droit') + (tangage ? ', en tirant' : '') + ' : il tient sa hauteur, et le copilote peut sortir les volets', P.phase === 'vol' && bas > 270 && sortis > 0, 'au plus bas ' + bas.toFixed(0) + ' m, volets à ' + sortis.toFixed(0) + ' s' + (P.cause ? ', ' + P.cause : ''));
     }));
+    /* le téléphone tenu un peu trop cabré jusqu’au bout, gaz oubliés : elle montait et retombait en dents de scie, et finissait dans l’eau à un kilomètre du seuil. Elle se pose, ou passe trop haut */
+    {
+      const vent = { de: 320, force: 9, rafales: 5 }, c = 41.89 * Math.PI / 180, fins = [];
+      [[0.75, 0.5], [1.25, 0.4], [1.25, 0.5], [1, 0.3]].forEach(([haut, tire]) => {
+        const P = partie(Object.assign({}, loin, { meteo: { vent, nuages: 0, base: 3000, visibilite: 50000 }, depart: { x: 326 - Math.sin(c) * 9000, y: 9300 * Math.tan(3 * Math.PI / 180) * haut + 3, z: 1379 + Math.cos(c) * 9000, cap: 42, vitesse: GG.sim.vol.AVIONS.comete.vitesses.vref * 1.45, pente: 0, gaz: 0, volets: 0, train: false } }), 'assiste'), a = P.a; a.carburant = 16000; P.enVol = 20;
+        let t = 0, d = 9000;
+        for (; t < 180 && P.phase === 'vol' && P.stat.touche === null && d > -400; t += 1 / 60) {
+          const q = P.piste; let roulis = 0; if (q) { d = q.d; roulis = Math.max(-0.7, Math.min(0.7, ((q.s.cap - a.route + 540) % 360 - 180 + Math.max(-30, Math.min(30, -q.cote / 25))) / 20)); }
+          P.pas(1 / 60, { roulis, tangage: a.hauteur < 12 && d < 400 ? 0 : tire, lacet: 0, gaz: 0, freins: 0, actions: [] }); vide(P);
+        }
+        fins.push(P.phase === 'accident' ? P.cause + ' à ' + d.toFixed(0) + ' m' : P.stat.touche !== null ? 'posée' : d < 0 ? 'trop haut' : 'à ' + d.toFixed(0) + ' m');
+      });
+      check('comete lourde, vent de travers, gaz oubliés et nez tenu trop haut jusqu’au bout : jamais dans la mer', fins.every(f => /^(posée|trop haut)$/.test(f)), fins.join(' ; '));
+    }
     /* les autres avions n’en ont pas besoin : lents, volets déjà sortis, ils se passent de ce copilote-là */
     ['cigale', 'mistral', 'pelican'].forEach(avion => {
       const P = partie(Object.assign({}, loin, { avion, depart: { x: 5600, y: 320, z: 9000, cap: 90, vitesse: 50, pente: 0, gaz: 0.12, volets: 0, train: false } }), 'assiste'); let filet = 0; P.enVol = 20;
