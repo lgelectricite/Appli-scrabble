@@ -195,7 +195,8 @@ node tests/browser/test_quad_carte.js      # la carte : fond, losanges des franc
 node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : victoire quittée au ralenti, image retirée par l’iPhone, « Repartir » ; les consignes des 27 missions tiennent dans l’écran ;
                                            # « a-plusieurs » (une balade), « zone », « course » et « salon » (du vrai menu à la partie), avec « ws » : des amis simulés sous Node (outils/amis-quad.js), par le relais local
 node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|…] [partout=1/3]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire et seize images par nuanceur comme sur iPhone, tout rendu en quittant (1 à 3 min par terrain) ; « fine » : avec la haute finesse ; « partout » : tout le long des pistes (dix minutes, ou en parts)
-node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron] [normale] [haute]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes])
+node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes quad_pistes_haute])
+node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      # la même chose en « haute »
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
