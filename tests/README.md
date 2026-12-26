@@ -205,6 +205,7 @@ node tests/browser/test_quad_partie.js     # ce qui ne doit jamais se perdre : v
 node tests/browser/test_quad_image.js [barnabe] [esterel] [esteron] [eco|normale|haute] [fine] [sanglier|…] [partout=1/3] [vieille]      # chaque image aux endroits les plus chargés : 180 appels, 350 000 triangles, mémoire et seize images par nuanceur comme sur iPhone, tout rendu en quittant (1 à 3 min par terrain) ; « fine » : avec la haute finesse ; « partout » : tout le long des pistes (dix minutes, ou en parts) ; « vieille » : un terrain sur une puce qui ne sait ni comparer deux profondeurs ni garder les réductions des images serrées, comme l’iPhone simulé d’Apple
 node tests/browser/test_quad_pistes.js [barnabe] [esterel] [esteron]      # le même compte, haute finesse comprise, le long des 132 km de pistes ; long : à demander aux machines de GitHub ([navigateur: quad_pistes quad_pistes_haute])
 node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      # la même chose en « haute »
+node tests/outils/tour-quad.js <dossier> [mission …]      # pas un essai, l’œil : les missions jouées à l’image par le conducteur simulé, quatre photos de chacune, à regarder ; deux à dix minutes par mission
 ```
 
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui

@@ -496,8 +496,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   Sous chaque pneu, une ombre courte qui s’efface dès que la roue se lève (`uCorpsP` : l’assiette de la machine) ; sur un pont, l’ombre fine des machines ; la nuit, une nappe de phares au sol devant chacune.
 - Ornières et terre fraîche : elles viennent de la fenêtre fine (géométrie, normale, humidité), pas d’un autocollant.
 - Mesuré avec la vraie machine, la nature et le relief à 50 cm (appels et triangles de toute l’image, ombres comprises ; textures : sol et décor, puis monde commun) :
-  normale, 84 appels et 296 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 248 000 à l’Estérel, 252 000 à l’Estéron, 229 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 70 à 72 et 30 Mo avec la haute finesse, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
-  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 36 et 18 Mo, 10 à 11 lectures ; haute, 79 appels et 296 000 triangles au plus (234 000 en moyenne) aux lieux les plus chargés des pistes de l’Estérel, 73 et 32 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
+  normale, 84 appels et 293 000 triangles au plus sur les 132 km de pistes des trois terrains, sans allègement (en moyenne 253 000 à l’Estérel, 252 000 à l’Estéron, 229 000 à Saint-Barnabé ; sol : 14 000 à 78 000), 70 à 72 et 30 Mo avec la haute finesse, 12 à 18 lectures de texture par point (16 en moyenne ; 15,6 avant la photo fine) ;
+  économie, 34 à 56 appels, 131 000 à 233 000 triangles, 36 et 18 Mo, 10 à 11 lectures ; haute, 79 appels et 297 000 triangles au plus sur les mêmes pistes (242 000 à 245 000 en moyenne), 73 et 32 Mo, 15 à 16 lectures. `D.maj` : 0,3 à 0,6 ms en moyenne.
   Relevé sur la carte graphique, la machine du joueur comprise, version 75 : en normale, 123 à 125 Mo avec la haute finesse, 131 sans elle ; en haute, 132 ; en économie, 80.
   Six machines de trois sortes, groupées devant l’œil : 103 appels au plus, 334 000 triangles et 136 Mo en normale, 345 000 et 145 en haute.
 - Ponts : `js/sim/quad-ponts.js` → `GG.sim.quadPonts.creer({THREE, scene, sol, carte, habiller, qualite}) → {plans, objets, stats(), detruire()}`, créé par `quad-decor.js` après les effets (rien sans
@@ -747,7 +747,7 @@ De tout près (moins de 0,75 m par point), le relief est celui où l’on roule,
   les temps (`TEMPS`, `ORS`) et ce qui en découle au menu (départ, minutes, objectifs 2 et 3), et dit ce qui reste à regarder. `jouer`, `verifier`, `voie` : voir son en-tête.
 - Dans la partie : `quadMissions.sol(id)` se joint aux options de `quadSol.creer` (vase à creuser ; hors des pistes, passage débarrassé des pierres semées et des arbres) ;
   `M = creer(id | {libre}, S, {vehicule, aide})`, `M.placer()` (les autres machines), puis à chaque image `aider → pas → M.conduire(dt, v) → M.maj(v, joueur, dt)`. L’en-tête du fichier dit tout.
-  `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire).
+  `aide` : celle du joueur, que ses rivaux prennent aussi ('assiste' sans rien dire). `couleur` : la sienne ; un rival qui l’aurait, ou presque, court en vert vif.
 - Une pierre posée se demande par son allure (`dalle`, `arrondie`, `usee`, `bloc`, `chaos`, `plaque`, `lames-a`, `lames-b`) : on prend la plus ressemblante de `roches.bin`, jamais un rang.
 - Une leçon fait sentir l’échec avant la solution : `attend(M, v, joueur)` clôt une étape sans porte ; `conseils:[{t, d, si}]` se disent à qui reste planté `d` secondes, sans jamais remplacer
   la consigne ; `sinon:{t, si}` donne l’autre phrase quand la machine a passé en force ; `notes:[{s, t}]` parlent en route (jamais plus d’une minute de silence). Tout ce qui est écrit doit se dire :
@@ -996,4 +996,5 @@ la seconde, `menu(outils)`, écrit ce que le menu en montre ; `js/games/quad.js`
 | `outils/quad/` | fabrication des données (Python, Blender) |
 | `tests/test_quad.js`, `tests/test_quad_relief.js`, `tests/test_quad_sol.js`, `tests/test_quad_physique.js`, `tests/test_quad_maisons.js`, `tests/test_quad_missions.js`, `tests/test_quad_jeu.js`, `tests/test_quad_ensemble.js`, `tests/outils/pilote-quad.js` | essais sans écran |
 | `tests/browser/test_quad.js` (le menu, le téléchargement, une partie), `test_quad_partie.js`, `test_quad_messages.js`, `test_quad_carte.js`, `test_quad_sons.js`, `test_quad_image.js` (budgets, iPhone compris : `tests/outils/limites-iphone.js`), `test_quad_pistes.js` et `test_quad_pistes_haute.js` (les mêmes, sur les 132 km de pistes) | essais dans le navigateur (`tests/README.md`) |
+| `tests/outils/tour-quad.js` | les 27 missions jouées à l’image par le conducteur simulé, quatre photos de chacune : à regarder après tout changement d’image |
 | `tests/test_quad_ensemble.js`, `tests/browser/test_quad_partie.js` (`a-plusieurs`, `zone`, `course`, `salon`), `tests/outils/amis-quad.js` | essais à plusieurs, toujours par `tests/relais-local.js`, jamais par le relais de l’appli |

@@ -181,7 +181,7 @@ function fiche(plus) {
   for (k in plus || {}) D[k] = plus[k];
   DEFS.essai = D; return D;
 }
-function partie(plus, sol) { var S = QS.essai(sol || { nature: 6 }), M; fiche(plus); M = QM.creer('essai', S, { ms: 1e9 }); delete DEFS.essai; M.S = S; return M; }
+function partie(plus, sol, couleur) { var S = QS.essai(sol || { nature: 6 }), M; fiche(plus); M = QM.creer('essai', S, { ms: 1e9, couleur: couleur }); delete DEFS.essai; M.S = S; return M; }
 
 function regles() {
   var M, v, d, r, k, S, h, m, menu = O.menu();
@@ -388,7 +388,7 @@ function mains() {
 
 /* ================================================================== 6. les rivaux : de vrais conducteurs */
 
-function rivaux() { titre('Les rivaux'); course(-26, 'de la place après l’arrivée'); course(-4, 'l’arrivée au bout du chemin'); devant(); }
+function rivaux() { titre('Les rivaux'); livrees(); course(-26, 'de la place après l’arrivée'); course(-4, 'l’arrivée au bout du chemin'); devant(); }
 function course(bout, ou) {
   var M = partie({ compte: 1.5, ligne: [[1000, 1000], '1000,980 1002,960 1006,940 1012,920 1012,900 1008,880' + (bout < -4 ? ' 1004,860 1002,840' : '')], etapes: [{ t: 'Jusqu’au bout', pts: [{ s: bout, l: 6 }] }], rivaux: [
     { nom: 'Un', id: 'sanglier', couleur: 1, s: 6, e: -2, niveau: 0.35 }, { nom: 'Deux', id: 'sanglier', couleur: 2, s: 6, e: 2, niveau: 0.6 }, { nom: 'Trois', id: 'sauterelle', couleur: 3, s: 12, e: 0, niveau: 0.85 }] }), v = papier(0, 0), saut = 0, tot = 0, vite = 0, t, x, z, l, avant;
@@ -402,6 +402,17 @@ function course(bout, ou) {
   verifie(tot < 0.12, 'personne ne part avant l’heure', f(tot * 100, 0) + ' cm'); verifie(saut <= 0 && vite < 20 && l.every(function (a) { return !a.secours; }), 'ni bond ni coup de pouce', f(vite * 3.6, 0) + ' km/h au plus, ' + (saut > 0 ? 'un bond de ' + f(saut * 100, 0) + ' cm' : 'personne remis en place'));
   verifie(l.every(function (a) { return a.arrive > 0; }) && l[2].arrive < l[0].arrive - 1, 'tous arrivent, et le meilleur devant', l.map(function (a) { return a.nom + ' ' + f(a.arrive) + ' s'; }).join(', '));
   verifie(M.place === 4, 'la place se lit sur le tracé'); M.detruire();
+}
+/* on se repère à la couleur : quelle que soit celle du joueur, les quatre machines de la course se distinguent */
+function livrees() {
+  require('../js/games/registry.js'); var C = require('../js/games/quad.js').COULEURS, pire = 1e9, ou = '';
+  function part(h, k) { return parseInt(h.substr(1 + 2 * k, 2), 16); }
+  function ecart(a, b) { var e = 0, k; for (k = 0; k < 3; k++) e += Math.pow(part(a, k) - part(b, k), 2); return Math.sqrt(e); }
+  C.forEach(function (c) {
+    var M = partie({ rivaux: DEFS.rivaux.rivaux }, null, c[0]), l = [c[0]].concat(M.adversaires.map(function (a) { return a.couleur; })), i, j, e; M.detruire();
+    for (i = 0; i < l.length; i++) for (j = 0; j < i; j++) if ((e = ecart(l[i], l[j])) < pire) { pire = e; ou = c[1] + '\u00a0: ' + l[j] + ' et ' + l[i]; }
+  });
+  verifie(C.length === 6 && pire >= 60, 'chacun sa couleur, celle du joueur n’est à aucun d’eux', 'les plus proches, en ' + ou + ' (' + f(pire, 0) + ')');
 }
 /* « Untel est devant » : celui que l'on suit, pas un autre qui entre dans les trente mètres un peu plus loin ; chacun à son tour, quand c'est lui */
 function devant() {

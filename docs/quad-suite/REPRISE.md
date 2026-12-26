@@ -27,7 +27,7 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 | Ordre | Sujet | À prendre |
 |---|---|---|
 | 1 | **Un vrai iPhone** : fluidité, chaleur, mémoire, inclinaison, son, à plusieurs | `RESTES.md`, § 1 : les lieux et les gestes, dans l’ordre ; réglage « Compteur d’images » |
-| 2 | **Publier**, quand le propriétaire le demande : c’est l’affaire de la session qui publie | la branche contient `main` jusqu’à la version 75 ; changer `CACHE` ; `RESTES.md`, § 3 : défauts des pièces communes |
+| 2 | **Publier**, quand le propriétaire le demande : c’est l’affaire de la session qui publie | la branche contient `main` jusqu’à la version 76 ; changer `CACHE` ; `RESTES.md`, § 3 : défauts des pièces communes |
 
 `RESTES.md` dit aussi les limites connues. `revue-iphone/` garde les 75 points des relectures (contrôle : `node docs/quad-suite/cles-iphone.js .`), `rapports/` les comptes rendus utiles, `CONSIGNES.md` les règles données aux ateliers. Tout le dossier `docs/quad-suite/` pourra être effacé une fois le jeu publié.
 
@@ -38,6 +38,8 @@ Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un
 - Vrai Safari, sur les Mac de GitHub : `[safari: crampons]` dans le message du dernier commit (`[safari: crampons/iphone]` : l’iPhone simulé seulement). `tests/safari/crampons.js` joue cinq sorties : l’image et la peinture relues dans la carte graphique,
   un vrai doigt sur la pédale, la cadence, la mémoire, et « Rouler ensemble » avec deux amis simulés ; `crampons_lent.js` refait la rivière sur un téléphone débordé ; `crampons_puce.js` dit ce que la carte graphique d’Apple lit de nos images. Un Mac se fait parfois attendre un quart d’heure, ou ne vient pas : relancer.
 - **Rouler ensemble : jamais d’essai sur le vrai relais de la famille**, seulement `tests/relais-local.js`.
+- À l’œil, après tout changement d’image : `node tests/outils/tour-quad.js <dossier> [mission …]` joue les missions à l’image et range quatre photos de chacune, comme le joueur les voit. Les 27 ont été regardées ainsi le 26 décembre 2026 ;
+  deux défauts qu’aucun chiffre ne disait en sont sortis, la nuit voilée par la poussière et un rival de la couleur du joueur.
 - Après tout changement dans `data/quad/` : `python3 outils/quad/table.py`. Après un changement de sol, de conduite ou de roches : `node tests/outils/pilote-quad.js recaler -p2`.
 
 ## 5. Pièges déjà payés

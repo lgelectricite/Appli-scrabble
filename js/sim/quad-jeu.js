@@ -1600,7 +1600,7 @@
       return RES.pret;
     }
     function nouvelleMission() {
-      M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, ms: 0.6, aide: P.regl.niveau }) : null;      /* ses rivaux roulent avec la même aide que lui */
+      M = P.M = sim.quadMissions ? sim.quadMissions.creer(qui, S, { vehicule: idVeh, couleur: couleur, ms: 0.6, aide: P.regl.niveau }) : null;      /* ses rivaux roulent avec la même aide que lui */
       P.etoilesTemps = o.tour && o.tour.meilleur ? 'À battre\u00a0: ' + duree(o.tour.meilleur.t, true) + ', par ' + o.tour.meilleur.nom : M && M.or ? 'Temps d’or\u00a0: ' + duree(M.or, false) : '';
     }
     function depart() {

@@ -3,8 +3,8 @@
  *
  *   GG.sim.quadMissions.DEFS[id]           la fiche d'une mission : tracé, passages, règles (§ 1) ; mêmes identifiants que js/games/quad.js
  *   GG.sim.quadMissions.sol(id | {libre}) → {degage, bourbiers} | null      à joindre aux options de quadSol.creer : la vase à creuser, le passage à débarrasser de ses pierres
- *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, ms, aide})      null si la mission n'est pas de cette carte ;
- *                                          aide : 'assiste' (sans rien dire), 'normal' ou 'realiste', celle du joueur ; ses rivaux roulent avec la même
+ *   M = GG.sim.quadMissions.creer(id | {libre:{jeu, parcours, depart, vehicule…}}, S, {vehicule, couleur, ms, aide})      null si la mission n'est pas de cette carte ;
+ *                                          aide : 'assiste' (sans rien dire), 'normal' ou 'realiste', celle du joueur ; ses rivaux roulent avec la même. couleur : la sienne, qu'aucun d'eux ne porte
  *                                          sortie libre sans parcours : une balade, sans étape ni but ; ms : temps par image pour le sol des autres véhicules
  *
  *   Dans l'ordre, à chaque image :  quadPhysique.aider → quadPhysique.pas → M.conduire(dt, v) → M.maj(v, joueur, dt).  Rien pendant l'exposé ni en pause.
@@ -435,7 +435,7 @@
     carte: 'esterel', vehicule: 'sauterelle', genre: 'course', compte: 3, saute: true, niveau: 0.85,
     ligne: [[505, 770], [600, 870], [651, 1291], [690, 1420], [770, 1275], [750, 807], [560, 846]],
     rivaux: [
-      { nom: 'Malo', id: 'sauterelle', couleur: '#c8462b', s: 140, e: 0.7, niveau: 0.25, allant: 0.66, fond: 0.88 },
+      { nom: 'Malo', id: 'sauterelle', couleur: '#e6e4dc', s: 140, e: 0.7, niveau: 0.25, allant: 0.66, fond: 0.88 },
       { nom: 'Inès', id: 'sauterelle', couleur: '#2f6f9e', s: 85, e: -0.7, niveau: 0.45, allant: 0.7, fond: 0.93 },
       { nom: 'Bastien', id: 'sauterelle', couleur: '#d8a021', s: 35, e: -0.7, niveau: 0.65, allant: 0.7, fond: 0.97 }
     ],
@@ -910,6 +910,12 @@
     return C;
   }
 
+  /* un rival ne porte jamais la couleur du joueur : trop proche de la sienne, il court en vert vif */
+  function livree(c, j) {
+    var e = 0, k, d; for (k = 1; k < 6; k += 2) { d = parseInt(String(c).substr(k, 2), 16) - parseInt(String(j).substr(k, 2), 16); e += d * d; }
+    return e < 3600 ? '#3f8f3c' : c;
+  }
+
   /* ================================================================== 5. un conducteur : pour les rivaux, et pour les essais */
 
   /*
@@ -1142,7 +1148,7 @@
     }
     if (D.rivaux) for (i = 0; i < D.rivaux.length; i++) {
       q = D.rivaux[i]; L.en(q.s, PI); k = PI.cap * RAD;
-      p = { role: 'rival', nom: q.nom, id: q.id || id, couleur: q.couleur, devant: true, vu: false, x: PI.x + cos(k) * q.e, z: PI.z + sin(k) * q.e, cap: PI.cap, detail: 'leger', charge: 0, v: null, fenetre: null, niveau: q.niveau, C: null, arrive: 0, rang: 0, coince: 0, secours: 0, ordres: {}, joueur: { direction: 0, gaz: 0, freins: 1, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: false } };
+      p = { role: 'rival', nom: q.nom, id: q.id || id, couleur: livree(q.couleur, o.couleur), devant: true, vu: false, x: PI.x + cos(k) * q.e, z: PI.z + sin(k) * q.e, cap: PI.cap, detail: 'leger', charge: 0, v: null, fenetre: null, niveau: q.niveau, C: null, arrive: 0, rang: 0, coince: 0, secours: 0, ordres: {}, joueur: { direction: 0, gaz: 0, freins: 1, arriere: false, mode: '2rm', blocageAr: false, gamme: 'H', treuil: 0, penche: { avant: 0, cote: 0 }, debout: false } };
       p.C = conducteur(S, L, p.id, { niveau: q.niveau, allant: q.fond || q.allant, s: q.s, ecart: q.e, courtois: true }); p.e0 = q.e; p.s = q.s; p.tenue = p.C.part = q.fond ? q.allant / q.fond : 1; M.autres.push(p); M.adversaires.push(p);
     }
 
