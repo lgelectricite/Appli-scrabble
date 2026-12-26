@@ -323,7 +323,7 @@ function consignes() {
     place(lea, 30).tourne().entre(); r = await charge; await p.evaluate(() => B.ecoute());
     x = await voit(() => { const a = B.ami('Léa'); return !!a && a.visible && a.present > 0.95 && a.nom_vu > 0.5; }, 40); r = { charge: r, a: await ami('Léa') };
     check('elle est là quand mon écran s’ouvre : sur sa machine, à sa couleur, son prénom au-dessus d’elle', r.charge === null && x && /^sauterelle #2f7fd0/.test(r.a.modele), r);
-    place(lea, 6); x = await voit(() => { const a = B.ami('Léa'); return a.visible && a.distance < 9 && a.nom_vu === 0 && !/Léa/.test(a.liste); }, 20); check('… de tout près, plus de prénom', x, await ami('Léa'));
+    place(lea, 4); x = await voit(() => { const a = B.ami('Léa'); return a.visible && a.present > 0.95 && a.distance < 4.5 && a.nom_vu === 0 && !/Léa/.test(a.liste); }, 20); check('… de tout près, plus de prénom', x, await ami('Léa'));      /* bien là : pendant qu’elle change de place, son prénom s’éteint de toute façon */
     place(lea, -45); x = await voit(() => { const a = B.ami('Léa'); return a.nom_vu === 0 && /Léa 4\d\sm/.test(a.liste); }, 20); check('… derrière moi : une flèche et une distance', x, await ami('Léa'));
 
     /* la pause n’arrête que moi, et ce qu’elle montre vit : Léa roule pendant ce temps ; « Rejoindre » */
