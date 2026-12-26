@@ -7,8 +7,8 @@
  *
  *   var s = GG.sim.systemes.creer(id, {depart:'vol'|'pret'|'froid', carburant (kg), graine, demarrage (1 = durées réelles, 4 = quatre fois plus vite)})
  *   s.pas(a, milieu, dt)       avant GG.sim.vol.pas(a, …) à chaque image. a : état de vol, seulement lu ; s.pas y pose a.effets = s.effets.
- *                              milieu : {exterieur (°C), givrage 0..1, pluie 0..1, relief (m, le plus haut sommet des environs)}, tout est
- *                              facultatif. Les altitudes conseillées restent 600 m au-dessus du relief (à défaut, du sol sous l’avion).
+ *                              milieu : {exterieur (°C), givrage 0..1, pluie 0..1, relief (m, le plus haut sommet des environs), amerrir
+ *                              (vrai : on va se poser sur l’eau, le train n’y servirait à rien)}, tout est facultatif. Les altitudes conseillées restent 600 m au-dessus du relief (à défaut, du sol sous l’avion).
  *   s.commande(cle, valeur)    → true si acceptée ; sinon false et s.refus dit pourquoi en une phrase. Sans valeur : bascule.
  *   s.lire(cle)                → valeur d’une commande, ou d’un cadran : 'moteur1.n1', 'carburant.gauche', 'hydro.A.pression', 'cabine.altitude'…
  *   s.cles()                   → [{cle, type:'bascule'|'poussoir'|'garde'|'rotatif', nom, etats, groupe}] de CET avion. etats = [{valeur, nom}] ;
@@ -283,7 +283,7 @@
       L.masse = max(100, nb(a.masse, F.masse)); L.casse = !!a.casse;
       m = m || RIEN;
       L.relief = max(0, L.alt - L.haut, nb(m.relief, 0));
-      L.ext = borne(nb(m.exterieur, 15 - 0.0065 * L.alt), -90, 60); L.givrage = borne(nb(m.givrage, 0), 0, 1); L.pluie = borne(nb(m.pluie, 0), 0, 1);
+      L.ext = borne(nb(m.exterieur, 15 - 0.0065 * L.alt), -90, 60); L.givrage = borne(nb(m.givrage, 0), 0, 1); L.pluie = borne(nb(m.pluie, 0), 0, 1); L.amerrir = !!m.amerrir;
       L.delta = pression(L.alt) / 1.01325; L.sig = densite(L.alt) / RHO0; L.theta = max(0.6, 1 - 2.25577e-5 * L.alt);
       for (k = 0; k < N; k++) L.r[k] = borne(nb(a.regimes ? a.regimes[k] : undefined, nb(a.regime, 0)), 0, 1.3);
       /* part du poids portée par chaque côté du train principal (1 = à l’arrêt) */
@@ -1099,7 +1099,7 @@
       voir(AL.degivrage, I.ailesHS && (L.givrage > 0.05 || e.givre.ailes > 0.05)); voir(AL.conditions, vol && L.givrage > 0.12);
       voir(AL.chauffage, I.sonde.hs && e.anemo.fiable); voir(AL.sondes, !e.anemo.fiable && (abs(e.anemo.vitesse - L.vi) > 6 || I.sonde.t > 8));      /* figée : les deux sondes ne s’accordent plus */
       sorti = T.jambes[0] > 0.97 && T.jambes[1] > 0.97 && T.jambes[2] > 0.97;
-      voir(AL.train, F.rentrant && vol && !L.eau && !sorti && (I.tTrain > F.tempsTrain + 4 || T.bloque && L.levier && I.tTrain > 5) && L.haut < 260 && L.vz < 0);
+      voir(AL.train, F.rentrant && vol && !L.eau && !L.amerrir && !sorti && (I.tTrain > F.tempsTrain + 4 || T.bloque && L.levier && I.tTrain > 5) && L.haut < 260 && L.vz < 0);
       voir(AL.trainPanne, F.rentrant && vol && !sorti && T.bloque && I.tTrain > 5);
       voir(AL.jambe, F.rentrant && !sorti && L.train > 0.97 && L.levier);
       voir(AL.pneu, I.creve[0] + I.creve[1] + I.creve[2] > 0);

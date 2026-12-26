@@ -113,7 +113,8 @@ const B = base();
   const P = B.aeroport('LFPG'), l = B.pres(P.x, P.z, 60000), m = B.aeroports.filter((a) => Math.hypot(a.x - P.x, a.z - P.z) <= 60000);
   verifie(l.length === m.length && l[0].a === P && l.every((e, k) => !k || e.d >= l[k - 1].d) && B.pres(P.x, P.z, 60000, 5).length === 5, 'pres : tous, du plus proche au plus loin', l.length + ' à moins de 60 km de Roissy');
   verifie(B.pistesPres(P.x, P.z, 60000, 12).length >= 12 && B.pistesPres(P.x, P.z, 60000, 12).length < 25 && B.pistesPres(P.x, P.z, 60000).length > 25 && B.pistesPres(P.x, P.z, 1, 9)[0].terrain === 'LFPG' && B.pres(3.5e6, -3.3e6, 1000).length === 0, 'pistesPres, et rien au bout du monde');
-  const fil = B.bandesPres(P.x, P.z, 40000, false); verifie(fil.length === 9 * B.pistesPres(P.x, P.z, 40000, 1e9).length && B.bandesPres(P.x, P.z, 40000, true).length === fil.length, 'bandesPres : les mêmes, en chiffres');
+  verifie([1, 5].every((n) => B.bandesPres(P.x, P.z, 40000, n).length === 10 * B.pistesPres(P.x, P.z, 40000, 1e9).length), 'bandesPres : les mêmes, en chiffres');
+  const vues = [['LFPG', 1], ['LFPG', 2], ['BINF', 3], ['BINF', 4], ['EG-0017', 5], ['EG-0017', 7]].map(([id, n]) => B.bandesPres(B.aeroport(id).x, B.aeroport(id).z, 1, n).filter((_, k) => k % 10 === 9).join('')); verifie(vues.join() === '1111,0000,1,0,1,0', 'et si la tuile est la plus fine à montrer cette piste', vues.join(' '));
 
   /* sommets, carte */
   const mt = EU.versMonde(6.865, 45.8326), a1 = EU.versMonde(5.9, 45.6), a2 = EU.versMonde(7.4, 45.9);
@@ -180,6 +181,16 @@ const CLES = [];
 /* ================================================================== 5. le sol d’une partie */
 titre('Le sol');
 const UN = 4096, EPS = 1e-3, mondes = LIEUX.map((l) => monde(l)), nomDe = (l) => l.aero || l.x + ',' + l.z;
+/* une tuile telle qu’on la voit : sa maille, et le niveau de ses eaux, comme europe-sol.js les range pour le nuanceur */
+require(path.join(RACINE, 'js/sim/europe-sol.js'));
+function dessin(t) {
+  const S = GG.sim.europeSol, plein = (h) => S.etendre(h, t.points, new Float32Array(16641)), s = S.serrer(plein(t.h), t.lac ? plein(t.lac) : null, new Uint32Array(16641));
+  const lire = (o) => { const y = (s[o] >>> 14) * 0.025 - 500, l = s[o] & 16383; return [y, l ? y + l * 0.25 - 3600.25 : 0]; };
+  return (X, Z) => {
+    const u = (X - t.x0) / t.C * 128, v = (Z - t.z0) / t.C * 128, i = Math.min(127, Math.floor(u)), j = Math.min(127, Math.floor(v)), f = u - i, g = v - j, o = j * 129 + i, p = [1 - Math.max(f, g), Math.abs(f - g), Math.min(f, g)], c = [o, f > g ? o + 1 : o + 129, o + 130].map(lire);
+    return [0, 1].map((k) => c[0][k] * p[0] + c[1][k] * p[1] + c[2][k] * p[2]);
+  };
+}
 {
   let trous = 0, pasPret = 0, nb = 0, grossier = 0, folles = 0, faux = 0; const fautes = [];
   mondes.forEach((M, k) => {
@@ -246,6 +257,22 @@ const UN = 4096, EPS = 1e-3, mondes = LIEUX.map((l) => monde(l)), nomDe = (l) =>
   noyee.eau = new Uint8Array(16384); noyee.relief = null; quai.poser(EU.finir(B, noyee, null)); const ux = (p.b.x - p.a.x) / p.longueur, uz = (p.b.z - p.a.z) / p.longueur;
   for (let q = -40; q <= 40; q++) [0, p.largeur / 2 + 20, p.largeur / 2 + 200].forEach((s, k) => { const x = X0 + ux * q * 10 - uz * s, z = Z0 + uz * q * 10 + ux * s; if (Math.floor(x / UN) !== ti || Math.floor(z / UN) !== tj) return; const autre = B.bandesPres(x, z, 9000).length && quai.piste(x, z, 100); secs[k] += k < 2 ? (quai.distRivage(x, z) > 0 && quai.sol(x, z).type !== 'mer' ? 0 : 1) : (autre || quai.distRivage(x, z) < 0 && quai.sol(x, z).type === 'mer' ? 0 : 1); });
   verifie(secs.join() === '0,0,0', 'une piste gagnée sur l’eau : au sec avec ses abords, l’eau plus loin', secs.join(' '));
+  /* et celles que rien de plus fin ne montre : au fond d’un fjord, sur un îlot, au bord d’une lagune, des mailles de 256 à 1 024 m. La même tuile toute en eau, à zéro, puis en lac douze mètres au-dessus d’elles */
+  const larges = { n: 0, eau: 0, vide: 0, dessus: 0, niveaux: [] };
+  ['BINF', 'DK-0039', 'EG-0017'].forEach((id) => [0, 12].forEach((haut) => {
+    const p = B.pistes(id)[0], lg = p.longueur, ux = (p.b.x - p.a.x) / lg, uz = (p.b.z - p.a.z) / lg, n = B.plusFine((p.a.x + p.b.x) / 2, (p.a.z + p.b.z) / 2), C = UN << n, i = Math.floor((p.a.x + p.b.x) / 2 / C), j = Math.floor((p.a.z + p.b.z) / 2 / C), E = EU.creer({ base: B, physique: physique(), detail: null, origine: { x: i * C, z: j * C } });
+    const t = EU.finir(B, { cle: n + '/' + i + '/' + j, n, i, j, C, x0: i * C, z0: j * C, mer: false, mere: n + 1 + '/' + (i >> 1) + '/' + (j >> 1), eau: new Uint8Array(16384), relief: { points: 129, base: haut && Math.ceil(p.a.y) + haut, pas: 1, v: new Uint16Array(16641) } }, null); E.poser(t); if (!haut) larges.niveaux.push(n);
+    const plan = Float32Array.from(t.h, (y, k) => (t.lac && t.lac[k] === t.lac[k] ? t.lac[k] : y > 0 && ![-130, -129, -1, 1, 129, 130].some((d) => t.h[k + d] <= 0) ? y : 0));          // le niveau de l’eau aux sommets, comme le nuanceur le reçoit
+    const lit = (T, x, z) => { const u = x / t.pas, v = z / t.pas, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b, o = b * 129 + a; return f > g ? T[o] + (T[o + 1] - T[o]) * f + (T[o + 130] - T[o + 1]) * g : T[o] + (T[o + 129] - T[o]) * g + (T[o + 130] - T[o + 129]) * f; };
+    for (let s = 1; s < lg; s += 5) [-0.49, 0, 0.49].forEach((e) => {
+      const x = p.a.x + ux * s - uz * e * p.largeur - i * C, z = p.a.z + uz * s + ux * e * p.largeur - j * C, d = lit(t.h, x, z) - O.altPiste(p, s); if (x < 0 || z < 0 || x >= C || z >= C) return;
+      larges.n++; if (!(E.distRivage(x, z) > 0)) larges.eau++; larges.vide = Math.max(larges.vide, -d); larges.dessus = Math.max(larges.dessus, d, lit(plan, x, z) - O.altPiste(p, s));
+    });
+  }));
+  verifie(larges.niveaux.join() === '3,4,5' && larges.n > 3000 && !larges.eau, 'une piste que seule une tuile large montre a son remblai aussi : pas d’eau sous elle', larges.n + ' points, dont ' + larges.eau + ' dans l’eau');
+  verifie(larges.vide < 0.02 && larges.dessus < 0.02, 'elle n’y est ni en l’air, ni sous le sol, ni sous un lac plus haut qu’elle', 'au pire ' + larges.vide.toFixed(2) + ' m de vide, ' + larges.dessus.toFixed(2) + ' m par-dessus');
+  { const [eau, sol] = [3, 5].map((n) => { const C = UN << n, i = Math.floor(X0 / C), j = Math.floor(Z0 / C), u = Math.round((X0 / C - i) * 128), v = Math.round((Z0 / C - j) * 128), t = EU.finir(B, { cle: n + '/' + i + '/' + j, n, i, j, C, x0: i * C, z0: j * C, mer: false, mere: n + 1 + '/' + (i >> 1) + '/' + (j >> 1), eau: n < 5 ? new Uint8Array(16384) : null, relief: { points: 129, base: 1, pas: 1, v: new Uint16Array(16641) } }, null); return n < 5 ? t.eau[Math.min(127, v) * 128 + Math.min(127, u)] : t.h[v * 129 + u]; });
+    verifie(eau === 0 && sol === 1, 'où plus fin existe, la carte et le relief vus de loin ne changent pas : Roissy, toute en eau, puis au ras du sol', eau + ' ' + sol); }
 }
 {
   /* l’eau, les villes, les bois, le climat */
@@ -278,6 +305,16 @@ const UN = 4096, EPS = 1e-3, mondes = LIEUX.map((l) => monde(l)), nomDe = (l) =>
     const L = LIEUX[LIEUX.length - 2 + k]; for (let t = -L.r; t < L.r; t += 5) [[L.x, L.z + t, 1, 0], [L.x + t, L.z, 0, 1]].forEach((q) => { if (Math.abs(q[0]) > 28672 || Math.abs(q[1]) > 20480 || q[2] && Math.abs(q[0]) !== 28672 || q[3] && Math.abs(q[1]) !== 20480) return; nb++; marche = Math.max(marche, Math.abs(m.hauteur(q[0] - q[2] * EPS, q[1] - q[3] * EPS) - m.hauteur(q[0] + q[2] * EPS, q[1] + q[3] * EPS))); });
   });
   verifie(nb > 2000 && marche < 0.02, 'le bord de la zone se passe sans marche', nb + ' points, au pire ' + marche.toFixed(4) + ' m');
+  { /* la tuile n’a qu’un sommet tous les 128 m : elle ne dessine pas les plis de la zone. Passé 24 m, on marche donc sur elle, telle qu’on la voit */
+    let pire = 0, n = 0, plis = 0; mondes.slice(-2).forEach((m, k) => {
+      const L = LIEUX[LIEUX.length - 2 + k], vus = new Map(), o = m.origine;
+      for (let t = -L.r; t < L.r; t += 2) { const d = 24 + 104 * hasard(); [[L.x + Math.sign(L.x) * d, L.z + t, L.x, L.z + t], [L.x + t, L.z - d, L.x + t, L.z]].forEach(([X, Z, bx, bz], cote) => {
+        if (cote ? L.z !== -20480 || Math.abs(X) > 28672 : Math.abs(Z) > 20480) return;
+        const q = m.E.niveau(X - o.x, Z - o.z), C = UN * 2 ** q, t = q < 0 ? null : m.E.tuile(q, Math.floor(X / C), Math.floor(Z / C)); if (!t || t.mer) return;
+        if (!vus.has(t.cle)) vus.set(t.cle, dessin(t)); const vu = vus.get(t.cle); n++;
+        if (Math.abs(m.ph.hauteur(bx, bz) - Math.max(...vu(bx, bz))) > 3) plis++; pire = Math.max(pire, Math.abs(m.hauteur(X - o.x, Z - o.z) - Math.max(...vu(X, Z)))); }); }
+    });
+    verifie(n > 3000 && plis > 300 && pire < 0.3, 'passé 24 m du bord de la zone, on marche sur la tuile telle qu’on la voit', n + ' points, au pire ' + pire.toFixed(2) + ' m ; au bord même, ' + plis + ' plis de plus de 3 m'); }
   { /* un lac inventé, à 600 m d’altitude, touche la zone : sa surface aussi la rejoint, et s’en sépare sur 3 km */
     const E = EU.creer({ base: B, physique: ph, detail: null }), lac = { cle: '0/7/0', n: 0, i: 7, j: 0, C: UN, x0: 28672, z0: 0, mer: false, mere: '1/3/0', eau: new Uint8Array(16384), relief: { points: 129, base: 600, pas: 1, v: new Uint16Array(16641) } }; E.poser(EU.finir(B, lac, null)); let pire = 0, loin = 0;
     for (let z = 100; z < 4000; z += 50) { pire = Math.max(pire, Math.abs(E.hauteur(28672 + 200, z) - ph.hauteur(28672, z) - (600 - ph.hauteur(28672, z)) * O.lisse(0, 3000, 200))); loin = Math.max(loin, Math.abs(E.hauteur(28672 + 3100, z) - 600)); }
@@ -293,6 +330,14 @@ const UN = 4096, EPS = 1e-3, mondes = LIEUX.map((l) => monde(l)), nomDe = (l) =>
           nb++; if (!(y > Math.min(...l) - 0.03 && y < Math.max(...l) + 0.03)) { faux++; pire = pire || p.id + ' ' + n + ' ' + s; } if (y0 !== null) marche = Math.max(marche, Math.abs(y - y0) - 3 * Math.abs(p.a.y - p.b.y) / L); y0 = y; } });
     }
     verifie(terrains.length > 30 && nb > 20000 && !faux && marche < 0.4, 'pistes en pente, seules ou qui se croisent, sur des mailles fines ou très larges : chaque chaussée garde son altitude, sans marche de l’une à l’autre', terrains.length + ' terrains, ' + nb + ' points, ' + faux + ' faux ' + pire + ', au plus ' + marche.toFixed(2) + ' m de plus que la pente en trois mètres'); }
+  { /* la roue qui passe d’une piste en pente à celle qui la croise n’y trouve pas de marche, si petite soit-elle : on roule tous les quarts de mètre, dans l’axe et de part et d’autre */
+    let pire = 0, ou = '', nb = 0;
+    for (const id of ['LFTP', 'FR-0830', 'GB-0783', 'LGRD', 'GB-0018', 'FR-1010']) {
+      const a = B.aeroport(id), C = UN << 1, P = B.pistes(a), E = EU.creer({ base: B, physique: ph, detail: null, origine: { x: Math.round(a.x / UN) * UN, z: Math.round(a.z / UN) * UN } }), bas = Math.floor(Math.min(...P.map((p) => Math.min(p.a.y, p.b.y)))) - 3;
+      for (let i = Math.floor((a.x - 3000) / C); i <= (a.x + 3000) / C; i++) for (let j = Math.floor((a.z - 3000) / C); j <= (a.z + 3000) / C; j++) E.poser(EU.finir(B, { cle: '1/' + i + '/' + j, n: 1, i, j, C, x0: i * C, z0: j * C, mer: false, mere: '2/' + (i >> 1) + '/' + (j >> 1), eau: null, relief: { points: 129, base: Math.max(1, bas), pas: 1, v: new Uint16Array(16641).map((_, q) => q * 7 % 11) } }, null));
+      P.forEach((p) => { const L = Math.hypot(p.b.x - p.a.x, p.b.z - p.a.z), ux = (p.b.x - p.a.x) / L, uz = (p.b.z - p.a.z) / L, pente = Math.abs(p.b.y - p.a.y) / L; for (const e of [-0.25, 0, 0.25]) for (let s = 0, y0 = null; s <= L; s += 0.25) { const y = E.hauteur(p.a.x + ux * s - uz * e * p.largeur - E.origine.x, p.a.z + uz * s + ux * e * p.largeur - E.origine.z); nb++; if (y0 !== null && Math.abs(y - y0) - pente / 4 > pire) { pire = Math.abs(y - y0) - pente / 4; ou = p.id + ' à ' + s + ' m'; } y0 = y; } });
+    }
+    verifie(nb > 40000 && pire < 0.025, 'une roue passe d’une piste à celle qui la croise sans marche', nb + ' points, au pire ' + (100 * pire).toFixed(1) + ' cm en un quart de mètre, ' + ou); }
   { /* l’eau telle qu’on la voit : un fleuve étroit, qui ne laisse qu’un creux dans la carte de l’eau ; un lac dont la carte déborde sur la falaise */
     const E = EU.creer({ base: B, physique: ph, detail: null }), creux = new Uint8Array(16384), trou = new Uint8Array(16384), lac = new Uint8Array(16384), falaise = new Uint16Array(16641), axe = (x, z) => 0.8 * x + 0.6 * z - 2800;
     for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) { creux[j * 128 + i] = Math.min(31, 17 + Math.round(Math.abs(axe(i * 32 + 16, j * 32 + 16)) / 8)); trou[j * 128 + i] = Math.min(31, 17 + Math.round(Math.hypot(i * 32 - 2032, j * 32 - 2032) / 8)); lac[j * 128 + i] = Math.max(0, Math.min(31, 16 + Math.round((i * 32 + 16 - 2070) / 8))); }
@@ -334,6 +379,14 @@ const UN = 4096, EPS = 1e-3, mondes = LIEUX.map((l) => monde(l)), nomDe = (l) =>
     const t = EU.finir(B, { cle: '0/108/-60', n: 0, i: 108, j: -60, C: UN, x0: 108 * UN, z0: -60 * UN, mer: false, mere: '1/54/-30', eau, relief: { points: 129, base: 500, pas: 0.02, v } }, null), bas = 500 + brut(49) / 50, plat = coins(49).filter(([i, j]) => Math.abs(t.lac[j * 129 + i] - bas) > 0.01 || H(t, i, j) > bas + 0.01).length, raide = H(t, 102, 50) - H(t, 99, 50);
     let loin = 0; for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) if (Math.hypot(i - 50.5, j - 50.5) > 4 && Math.hypot(i - 100.5, j - 50.5) > 4 && Math.abs(H(t, i, j) - 500 - brut(i) / 50) > 0.01) loin++;
     verifie(!plat && !loin && raide > 40 && t.eau[50 * 128 + 50] < 16 && t.eau[50 * 128 + 100] > 30, 'un étang que la maille n’a pas creusé est à plat, pas peint sur la pente ; sur un versant raide, ce n’en est pas un', plat + ' et ' + loin + ' fautes ; sur le versant raide, ' + raide.toFixed(0) + ' m d’un bout à l’autre'); }
+  { /* un lac derrière son barrage : au sommet suivant, la vallée est plus basse que l’eau. Le sol calculé y suit le talus que l’on voit, pas le fond */
+    const C = 4 * UN, eau = new Uint8Array(16384), v = new Uint16Array(16641);
+    for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) eau[j * 128 + i] = Math.max(0, Math.min(31, 14 + 4 * Math.max(40 - i, i - 59, 40 - j, j - 90)));
+    for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) v[j * 129 + i] = i > 58 ? 40 : 100 + Math.max(0, 2 * Math.max(38 - i, 38 - j, j - 93));
+    const t = EU.finir(B, { cle: '2/108/-60', n: 2, i: 108, j: -60, C, x0: 108 * C, z0: -60 * C, mer: false, mere: '3/54/-30', eau, relief: { points: 129, base: 300, pas: 1, v } }, null), E = EU.creer({ base: B, physique: physique(), detail: null, origine: { x: t.x0, z: t.z0 } }); E.poser(t);
+    const vu = dessin(t); let talus = 0, pire = 0;
+    for (let q = 0; q < 40000; q++) { const x = (30 + q * 0.6180339 % 70) * 128, z = (30 + q * 0.7548776 % 70) * 128, [sol, niveau] = vu(t.x0 + x, t.z0 + z); if (niveau > sol + 1) talus++; pire = Math.max(pire, Math.abs(E.hauteur(x, z) - Math.max(sol, niveau))); }
+    verifie(talus > 500 && pire < 0.3, 'au pied d’un lac plus haut que la vallée, on marche sur le talus que l’on voit', talus + ' points sur le talus, au pire ' + pire.toFixed(2) + ' m d’écart'); }
   { /* l’ombre d’une paroi, prise pour de l’eau au bord commun de deux tuiles, en travers d’un versant raide : on ne creuse pas la montagne pour elle */
     const C = 4 * UN, brut = (j) => 700 + 57.6 * Math.max(0, Math.min(16, j + 8)), [n, s] = [0, 1].map((k) => {
       const eau = new Uint8Array(16384).fill(31), v = new Uint16Array(16641);
@@ -451,7 +504,7 @@ let avance = 0;
       });
     }).finally(() => { if (!/outils/.test(nom)) net.actifs--; });
   });
-  pose('createImageBitmap', (b) => { if (b.type === 'image/avif' && !tel.avif) return Promise.reject(new Error('type')); tel.ouvertes++; return Promise.resolve({ width: b.type === 'image/avif' && b.size > 200 && b.size < 400 ? 8 : 512, height: 512, close: () => { tel.fermees++; } }); });
+  pose('createImageBitmap', (b) => { if (b.size < 12 || b.type === 'image/avif' && !tel.avif) return Promise.reject(new Error('type')); tel.ouvertes++; return Promise.resolve({ width: b.type === 'image/avif' && b.size > 200 && b.size < 400 ? 8 : 512, height: 512, close: () => { tel.fermees++; } }); });
   /* une toile où toute image est un dégradé vert plus sombre à gauche */
   const crayon = () => ({ drawImage: () => {}, getImageData: () => { const d = new Uint8ClampedArray(65536); for (let k = 0; k < 16384; k++) { d[4 * k] = 40 + (k & 127) / 2; d[4 * k + 1] = 80 + (k & 127) / 2; d[4 * k + 2] = 40; d[4 * k + 3] = 255; } d.set([50, 60, 64, 255], 65532); return { data: d }; } });      // le dernier point : une forêt à l’ombre
   pose('OffscreenCanvas', function () { this.getContext = crayon; });
@@ -617,14 +670,17 @@ async function chargeur() {
 
   titre('Le chargeur : l’ouvrier');
   /* un ouvrier à part, qui n’a rien de la page : son propre monde, ses messages copiés */
-  const { resolveObjectURL } = require('buffer'); let crees = 0, tombe = false;
+  const { resolveObjectURL } = require('buffer'); let crees = 0, tombe = false, perd = null;
   globalThis.Worker = function (u) {
     crees++; const w = this, monde = vm.createContext({ TextDecoder, Blob, setTimeout, console }), copie = (m, cede) => structuredClone(m, { transfer: (cede || []).filter((x) => x && x.byteLength !== undefined) }); let fini = false;
-    monde.self = monde; monde.OffscreenCanvas = globalThis.OffscreenCanvas; monde.createImageBitmap = (b) => (b.type === 'image/avif' && !tel.avif ? Promise.reject(new Error('type')) : Promise.resolve({ width: 512, height: 512 })); monde.postMessage = (m, cede) => { const d = copie(m, cede); setImmediate(() => { if (!fini) w.onmessage({ data: d }); }); };
+    monde.self = monde; monde.OffscreenCanvas = globalThis.OffscreenCanvas; monde.createImageBitmap = (b) => (b.type === 'image/avif' && !tel.avif ? Promise.reject(new Error('type')) : Promise.resolve({ width: 512, height: 512 })); monde.postMessage = (m, cede) => { const d = copie(m, cede); if (perd && d.r) d.r.filles.forEach((t) => { if (t && t.photo) perd(t); }); setImmediate(() => { if (!fini) w.onmessage({ data: d }); }); };
     const pret = resolveObjectURL(u).text().then((src) => { vm.runInContext(src, monde); }); w.postMessage = (m, cede) => { const d = copie(m, cede); pret.then(() => { if (tombe) w.onerror({ preventDefault: () => {} }); else if (!fini) monde.onmessage({ data: d }); }); }; w.terminate = () => { fini = true; };
   };
   neuf(); await C.base(); r = []; for (const x of [L1, L2, L3, L5, cle(par(7)[0])]) r.push(pareil(await fam(x), x)); const mot = await fam(L3); q = await C.detail('LFPG'); verifie(crees === 1 && r.every((x) => x) && mot.some((t) => t && t.teinte && t.sombre) && q.voies[0].p.join() === '-300,-300,300,-300,300,-100' && q.batiments.length === 1, 'dans l’ouvrier, exactement les mêmes tuiles et les mêmes détails, sans rien emprunter à la page', r.join());
   tel.avif = false; r = await fam(cle(par(6)[1])); tel.avif = true; verifie(pareil(r, cle(par(6)[1])), 'une photo que l’ouvrier ne sait pas lire se lit sur la page'); { const casse = Object.assign({}, F1); casse[L5] = Buffer.concat([F1[L5].subarray(0, 700), Buffer.alloc(F1[L5].length - 700, 3)]); neuf(); sert(miniature(casse, D1)); await C.base(); verifie(await code(fam(L5)) === 'abime' && pareil(await fam(L3), L3), 'un fichier illisible ne l’arrête pas'); sert(E1); }
+  /* Safari sur une machine sans carte graphique : l’image déjà dépliée n’arrive pas, ou arrive vide. La tuile n’en est pas abîmée : son fichier reste, et la page relit la photo */
+  { const lit = async (f) => { neuf(); await C.base(); perd = f; const n = net.demandes.length, l = await Promise.all([L1, L2, L3, L5].map((x) => fam(x).then((y) => pareil(y, x)))); perd = null; return l.join() + ', ' + (net.demandes.length - n) + ' demandes, ' + C.refusee(...numeros(L5)); }, sain = await lit(null);
+    for (const [mot2, f] of [['absente', (t) => { t.photo = null; }], ['vide', (t) => { t.photo = { width: 0, height: 0 }; }]]) { r = await lit(f); verifie(/^true,true,true,true, /.test(r) && r === sain, 'l’image de l’ouvrier arrive ' + mot2 + ' : la page la relit, sans rien redemander', r + ' ; sain : ' + sain); } }
   neuf(); await C.base(); tombe = true; r = await Promise.all([L1, L2, L3].map((x) => fam(x).then((l) => pareil(l, x)))); verifie(r.join() === 'true,true,true' && pareil(await fam(L5), L5), 'l’ouvrier tombe : la page prend le relais'); delete globalThis.Worker;
 
   let sol = null; try { sol = require(path.join(RACINE, 'js/sim/europe-sol.js')) || GG.sim.europeSol; } catch (e) { sol = GG.sim.europeSol; }

@@ -15,6 +15,7 @@
  *   GG.sim.charge.hd({progres, signal, force}) → Promise<{octets, total, complet}>
  *   GG.sim.charge.hdAuto(ms, accord)   garde les tuiles fines, au calme ; sans l'accord du joueur, seulement si le téléphone
  *                                dit lui-même qu'il est sur une bonne connexion sans compteur (Safari ne le dit jamais)
+ *   GG.sim.charge.messageDe(erreur) → ce que l'on en dit au joueur (menus des jeux 3D)
  *   GG.sim.charge.script(url), .oublier(), .base (préfixe des adresses, pour les bancs d'essai)
  *   GG.sim.retour(), GG.sim.surRetour(fn) → fonction qui retire l'écouteur (bouton retour d'Android)
  *
@@ -649,13 +650,20 @@
     return false;
   };
 
+  /* Nos erreurs portent une phrase pour le joueur : un code en toutes lettres, ou du français (un accent, une apostrophe courbe). Celles du navigateur sont
+     en anglais, et leur code, quand elles en ont un, est un numéro (DOMException) : on dit alors ce qu'il peut faire. */
+  function messageDe(x) {
+    if (x && x.message && (typeof x.code === 'string' || /[éèêàç’].*[.!]$/.test(x.message))) return x.message;
+    return 'Le simulateur n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
+  }
+
   var charge = {
     coherent: true, // ce chargeur ne marie pas deux versions de l'appli (avion-jeu.js le demande)
     base: '',
     jeu: jeu, occupe: function () { return enCharge > 0; }, poids: poids, pret: pret, hd: hd, hdAuto: hdAuto,
     script: script, scripts: scripts, mo: mo, connexionLente: connexionLente, connexionLibre: connexionLibre,
     cockpit: cockpit,
-    garder: garder, tenir: tenir,
+    garder: garder, tenir: tenir, messageDe: messageDe,
     sourd: function () { return horsLigne() || memoire.sourd; }, // un Wi-Fi sans Internet : le téléphone se croit en ligne, mais la dernière demande est restée sans réponse
     plein: function () { return memoire.plein; }, // ce qui arrive n'a pas pu se ranger : jouable maintenant, à reprendre la prochaine fois
     oublier: function () { memoire.monde = memoire.postes = null; memoire.donnees = {}; memoire.plein = false; },

@@ -55,7 +55,7 @@
   /* ================================================================
    * 1. Les avions, les ciels, les missions
    * ================================================================ */
-  /* haut : la croisière d’un avion de ligne à onze mille mètres, en km/h, celle des grands vols ; la fiche donne celle d’en bas */
+  /* la croisière d’un avion de ligne est celle des grands vols, à onze mille mètres (km/h) ; sa montée, manette à fond, de 300 à 1 300 m (m/s) */
   var AVIONS = {
     cigale: { nom: 'Cigale', genre: 'Avion école, 4 places', a: '#ffd23f', b: '#f08a24',
       txt: 'Aile haute, moteur de 180 ch, caractère en or. Elle pardonne tout, se pose court et montre bien le paysage.',
@@ -71,11 +71,11 @@
       notes: { 'Facilité': 3, 'Vitesse': 3, 'Agilité': 2 } },
     comete: { nom: 'Comète', genre: 'Biréacteur de ligne, 150 places', a: '#5ec8ff', b: '#2447c9',
       txt: 'Soixante tonnes qui se pilotent loin devant\u00a0: anticipez, soyez doux, et la Riviera défile en silence.',
-      haut: 830, fiche: [['Croisière', 519, 'v'], ['Approche', 250, 'v'], ['Décrochage', 202, 'v'], ['Masse', '62 t'], ['Moteurs', '2 réacteurs'], ['Montée', '900 m/min']],
+      fiche: [['Croisière', 830, 'v'], ['Approche', 250, 'v'], ['Décrochage', 202, 'v'], ['Masse', '62 t'], ['Moteurs', '2 réacteurs'], ['Montée', 25, 'm']],
       notes: { 'Facilité': 2, 'Vitesse': 5, 'Agilité': 1 } },
     zenith: { nom: 'Zénith', genre: 'Quadriréacteur, 380 places', a: '#e2574c', b: '#1b1f4e',
       txt: 'Quatre réacteurs et 64 mètres d’envergure. Il ne fait rien vite, sauf avancer\u00a0: décidez tôt, touchez à peine, et laissez-le venir.',
-      haut: 880, fiche: [['Croisière', 555, 'v'], ['Approche', 269, 'v'], ['Décrochage', 219, 'v'], ['Masse', '270 t'], ['Moteurs', '4 réacteurs'], ['Envergure', '64 m']],
+      fiche: [['Croisière', 880, 'v'], ['Approche', 269, 'v'], ['Décrochage', 219, 'v'], ['Masse', '270 t'], ['Moteurs', '4 réacteurs'], ['Envergure', '64 m']],
       notes: { 'Facilité': 1, 'Vitesse': 5, 'Agilité': 1 } }
   };
 
@@ -89,9 +89,9 @@
 
   function vent(de, force, rafales) { return { de: de, force: force, rafales: rafales || 0 }; }
   function A(l) { return l.map(function (p) { return { x: p[0], y: p[1], z: p[2], cap: p[3], r: p[4] }; }); }
-  /* la fin de tous les circuits de la Comète à Nice : vent arrière, demi-tour au large d’Antibes, finale 04 droite */
-  var CIRCUIT_NICE = [[958, 600, 6649, 222, 130], [-1379, 520, 9255, 222, 130], [-4204, 460, 9399, 312, 130],
-    [-4348, 386, 6590, 42, 110], [-2879, 270, 4952, 42, 100], [-1410, 155, 3315, 42, 80]];
+  /* la fin de tous les circuits de la Comète à Nice : la sortie du demi-tour devant Antibes, puis la finale 04 droite. Le demi-tour est un seul arc de 2,8 km
+     de rayon, avec une porte tous les 50 à 60° : un avion de ligne qu’on n’a pas assez ralenti y tient encore, et chaque mission y entre par la tangente */
+  var CIRCUIT_NICE = [[-5256, 490, 9694, 342, 130], [-4674, 405, 6955, 42, 110], [-2879, 270, 4952, 42, 100], [-1410, 155, 3315, 42, 80]];
 
   var MISSIONS = [
     { id: 'envol', n: 1, nom: 'Premier envol', chapitre: 'ecole', avion: 'cigale', lieu: 'Cannes et sa baie', duree: 3, niveau: 1,
@@ -147,14 +147,18 @@
 
     { id: 'feu', n: 5, nom: 'Feu dans l’Estérel', chapitre: 'utile', avion: 'pelican', lieu: 'Massif de l’Estérel', duree: 10, niveau: 3,
       heure: 16, meteo: { nom: 'Chaud et sec', nuages: 0.1, base: 2500, visibilite: 25000, vent: vent(300, 5, 2), pluie: 0, houle: 0.2 },
-      depart: { x: -14000, y: 220, z: 18480, cap: 285, vitesse: 65, pente: 0, gaz: 0.55, train: false, volets: 0 }, carte: { x: -23200, z: 17500 },
+      /* bas, déjà à la vitesse d’écopage, avec sept kilomètres d’eau devant soi ; la route passe à 600 m au sud du paquebot au mouillage (decor.js) */
+      depart: { x: -12800, y: 70, z: 17900, cap: 294, vitesse: 56, pente: 0, gaz: 0.28, train: false, volets: 0 }, carte: { x: -23200, z: 17500 },
       brief: 'Trois départs de feu au-dessus de Théoule. Effleurez la mer pour remplir les soutes, montez dans la fumée, larguez juste avant les flammes, et recommencez jusqu’à la dernière braise.',
       etapes: [
         { type: 'ecoper', txt: 'Écopez dans la baie, au ras de l’eau', radio: 'Pélican 21, plan d’eau dégagé. Touchez la mer à plat, l’écope fait le reste.' },
-        { type: 'feux', txt: 'Éteignez les trois foyers', radio: 'Pélican 21, trois foyers en vue, le vent pousse vers le sud-est. Attention au relief à la ressource.', passage: true,
-          liste: [{ x: -21800, z: 17200, r: 70, force: 1 }, { x: -22450, z: 16600, r: 80, force: 1 }, { x: -22950, z: 17500, r: 85, force: 1 }] }],
-      objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Tout éteindre en 4 largages au plus', test: { type: 'largages', valeur: 4 } },
-        { txt: 'Terminer en moins de 12 minutes', test: { type: 'temps', valeur: 720 } }] },
+        { type: 'feux', txt: 'Éteignez les trois foyers', radio: 'Pélican 21, trois foyers en vue, le vent pousse vers le sud-est. Attention au relief en remontant.', passage: true,
+          /* en pleine forêt, au bord de la vallée : on y arrive et on en repart bas. Le premier foyer décide du repère d’écopage (planEau) : ici, au
+             nord des flammes, donc on rentre par la plaine et la plage. Quatre-vingt-dix mètres plus à l’est ou à l’ouest, il le mettrait plein est, et
+             le demi-tour partirait dans la montagne */
+          liste: [{ x: -21450, z: 16470, r: 70, force: 1 }, { x: -20940, z: 16610, r: 80, force: 1 }, { x: -22150, z: 16790, r: 85, force: 1 }] }],
+      objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Un seul largage par foyer', test: { type: 'largages', valeur: 3 } },
+        { txt: 'Terminer en moins de 9 min 40', test: { type: 'temps', valeur: 580 } }] },
 
     { id: 'naufrages', n: 6, nom: 'Naufragés', chapitre: 'utile', avion: 'pelican', lieu: 'Au large du cap d’Antibes', duree: 5, niveau: 3,
       heure: 18.1, meteo: { nom: 'Coup de vent', nuages: 0.75, base: 600, visibilite: 9000, vent: vent(110, 9, 4), pluie: 0.15, houle: 0.65 },
@@ -245,11 +249,12 @@
 
     { id: 'nuit', n: 13, nom: 'Nuit sur la baie', chapitre: 'ligne', avion: 'comete', lieu: 'De Monaco à Nice', duree: 6, niveau: 3,
       heure: 22, meteo: { nom: 'Nuit claire', nuages: 0.1, base: 2500, visibilite: 40000, vent: vent(20, 3, 0), pluie: 0, houle: 0.15 },
-      depart: { x: 15600, y: 950, z: -5600, cap: 236, vitesse: 118, pente: -1, gaz: 0.45, train: false, volets: 0 }, carte: { x: 9900, z: -200 },
-      brief: 'Dernier vol de la journée. Monaco scintille à droite, puis le cap Ferrat, puis Nice. Descendez le long de cette guirlande, faites demi-tour devant Antibes et posez-vous dans les lumières.',
+      depart: { x: 15600, y: 950, z: -5600, cap: 226, vitesse: 118, pente: -1, gaz: 0.45, train: false, volets: 0 }, carte: { x: 9900, z: -200 },
+      brief: 'Dernier vol de la journée. Monaco scintille derrière vous\u00a0; devant, le cap Ferrat, puis Nice. Descendez le long de cette guirlande, faites demi-tour devant Antibes et posez-vous dans les lumières.',
       etapes: [
         { type: 'anneaux', txt: 'Descendez le long de la côte', radio: 'Bonsoir Comète 512, Nice approche. Le ciel est à vous\u00a0: vent arrière main droite pour la 04 droite.',
-          liste: A([[12600, 880, -2700, 228, 130], [9400, 800, 0, 232, 130], [6300, 720, 2200, 238, 130], [3300, 650, 3900, 230, 130]].concat(CIRCUIT_NICE)) },
+          liste: A([[12600, 880, -2700, 228, 130], [8923, 815, 224, 222, 130], [5778, 750, 3716, 222, 130], [2633, 685, 7209, 222, 130],
+            [-512, 620, 10702, 222, 130], [-3175, 560, 11567, 282, 130]].concat(CIRCUIT_NICE)) },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Posez-vous sur la 04 droite', radio: 'Comète 512, autorisée à l’atterrissage. Les quatre feux près du seuil\u00a0: deux blancs, deux rouges, vous êtes bien.', passage: true },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Bienvenue à Nice, et bonne nuit à tous.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Franchir les 10 anneaux', test: { type: 'anneaux', valeur: 10 } },
@@ -274,9 +279,10 @@
         { type: 'decoller', txt: 'Pleins gaz, puis tirez doucement à 260 km/h', radio: 'Comète 512, Nice tour, autorisée au décollage 04 droite. Bon vol\u00a0!' },
         { type: 'altitude', min: 120, txt: 'Rentrez le train et montez', radio: 'Virage à droite dès que possible, laissez dormir le vieux Nice.' },
         { type: 'anneaux', txt: 'Cap sur Monaco, puis retour par le large', radio: 'Nice approche, montez vers 1 000 mètres. Monaco dans vos dix heures.', passage: true,
-          liste: A([[4000, 230, -2000, 67, 130], [6900, 470, -2350, 92, 130], [10300, 680, -1700, 85, 140], [13700, 850, -3000, 62, 140],
-            [16900, 950, -5200, 71, 140], [19900, 1000, -5400, 123, 150], [21000, 1000, -2500, 198, 150], [17900, 950, -300, 245, 150],
-            [12900, 880, 1100, 255, 150], [8300, 790, 2200, 253, 150], [4400, 690, 3700, 239, 140]].concat(CIRCUIT_NICE)) },
+          /* le retour descend d’abord, puis file presque à plat : c’est là que l’avion perd la vitesse qu’il a prise, avant le demi-tour */
+          liste: A([[4000, 230, -2000, 67, 130], [8200, 520, -1900, 90, 130], [12500, 780, -2500, 68, 140], [16800, 940, -5100, 68, 140],
+            [20413, 1000, -4624, 127, 150], [21866, 1000, -1282, 186, 150], [19750, 960, 1684, 245, 150], [15509, 830, 3625, 245, 150], [11268, 720, 5565, 245, 150],
+            [7028, 660, 7506, 245, 150], [2787, 640, 9446, 245, 140], [-1454, 620, 11387, 246, 130], [-3732, 560, 11387, 294, 130]].concat(CIRCUIT_NICE)) },
         { type: 'atterrir', pistes: ['nice-04r'], sens: '04R', ils: true, txt: 'Posez-vous sur la 04 droite', radio: 'Comète 512, autorisée à l’atterrissage 04 droite, vent 040, 8 nœuds.', passage: true },
         { type: 'arreter', txt: 'Freinez jusqu’à l’arrêt', radio: 'Quel vol\u00a0! La compagnie vous offre le champagne.' }],
       objectifs: [{ txt: 'Mission accomplie', test: { type: 'fini' } }, { txt: 'Franchir les 17 anneaux', test: { type: 'anneaux', valeur: 17 } },
@@ -527,12 +533,17 @@
       '<h4>Se poser</h4><p>Volets sortis, gaz réduits, visez le début de la piste. Avant de toucher, relevez doucement le nez, vers vingt mètres en avion de ligne, vers cinq pour les petits\u00a0: c’est l’arrondi. ' +
       'Près de la piste, deux feux blancs et deux rouges\u00a0: vous êtes sur la bonne pente.</p>' +
       '<h4>Le pilote automatique</h4><p>La touche grise aux trois curseurs, près de la manette des gaz, ouvre le tableau. Onglet «\u00a0Pilote\u00a0», touchez <strong>PILOTE</strong>\u00a0: il tient l’avion. ' +
-      'Tournez ensuite les molettes\u00a0: <strong>ALTITUDE</strong> dit où s’arrêter, <strong>MONTÉE</strong> à quelle allure y aller (en négatif, il descend), et les moteurs tiennent la <strong>VITESSE</strong>. ' +
+      'Un geste franc sur le manche, et les commandes sont de nouveau à vous.</p>' +
+      '<p>Quatre molettes lui disent quoi faire\u00a0: <strong>CAP</strong>, la direction, comme sur une boussole (0 le nord, 90 l’est, 180 le sud, 270 l’ouest)\u00a0; <strong>ALTITUDE</strong>, la hauteur où s’arrêter\u00a0; ' +
+      '<strong>MONTÉE</strong>, à quelle allure y aller (en négatif, il descend)\u00a0; <strong>VITESSE</strong>, que les moteurs tiennent tout seuls. ' +
       'Barre verte\u00a0: c’est tenu\u00a0; barre bleue\u00a0: c’est visé, pas encore atteint. Un texte orange prévient quand l’avion ne peut pas faire mieux.</p>' +
-      '<h4>Toute l’Europe</h4><p>Vol libre, «\u00a0Toute l’Europe\u00a0»\u00a0: touchez un aéroport de départ, un aéroport d’arrivée, et décollez. Chaque piste a son guidage <strong>ILS</strong>, ' +
-      'qui mène l’avion jusqu’au sol même dans les nuages. Ces guidages et leurs fréquences sont ceux du jeu, pas ceux de la réalité.</p>' +
+      '<p>Trois touches font le voyage\u00a0: <strong>ROUTE</strong> suit votre plan de vol, <strong>APPROCHE</strong> descend vers la piste et pose l’avion, presque partout, <strong>REMISE</strong> renonce à se poser et remonte.</p>' +
+      '<h4>Toute l’Europe</h4><p>Vol libre, «\u00a0Toute l’Europe\u00a0»\u00a0: sur la carte, touchez un aéroport de départ, un aéroport d’arrivée, et décollez. Le trait qui les relie est votre <strong>plan de vol</strong>\u00a0: ' +
+      'par où passer, quand monter, quand descendre. Avec ROUTE, l’avion le suit tout seul.</p>' +
       '<p>Un troisième aéroport touché peut devenir une étape\u00a0: «\u00a0Passer par ici\u00a0». Un rond gris n’a pas de piste assez longue pour l’avion choisi. ' +
       'En vol, la touche <strong>Carte</strong> montre l’avion sur sa route\u00a0; touchez un autre aéroport, puis «\u00a0Y aller\u00a0», et il change de destination.</p>' +
+      '<p>Chaque piste a son <strong>ILS</strong>, deux rayons invisibles qui mènent l’avion jusqu’au sol, même dans les nuages\u00a0: l’un montre le milieu de la piste, l’autre la bonne pente. ' +
+      'À l’écran, ce sont deux repères roses\u00a0: allez vers eux, gardez-les au centre, et la piste arrive droit devant. Ces guidages et leurs fréquences sont ceux du jeu, pas ceux de la réalité.</p>' +
       '<h4>Quand ça se gâte</h4><p>D’abord voler droit, ensuite chercher. Une liste s’affiche, et la touche «\u00a0Montrer\u00a0» désigne le bon bouton du tableau. ' +
       'Chaque jour, une nouvelle <strong>urgence du jour</strong> attend dans l’onglet Urgences.</p>' +
       '<h4>Les étoiles</h4><p>Chaque mission a trois objectifs, et une étoile pour chacun. Elles s’additionnent d’un essai à l’autre et ouvrent les chapitres suivants. ' +
@@ -783,6 +794,7 @@
   function duree(s) { s = Math.round(s); var m = Math.floor(s / 60); return m > 59 ? environ(s) : m ? m + '\u00a0min\u00a0' + (s % 60 < 10 ? '0' : '') + s % 60 : s + '\u00a0s'; }
   function points(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); }
   function vitesse(kmh) { return V.prog.reglages.unites === 'aviation' ? Math.round(kmh / 1.852) + '\u00a0kt' : kmh + '\u00a0km/h'; }
+  function montee(ms) { return V.prog.reglages.unites === 'aviation' ? points(Math.round(ms * 1.9685) * 100) + '\u00a0ft/min' : ms + '\u00a0m/s'; }
   function pluriel(n, un, des) { return n + '\u00a0' + (n > 1 ? des : un); }
   var ROSE = ['du nord', 'du nord-est', 'de l’est', 'du sud-est', 'du sud', 'du sud-ouest', 'de l’ouest', 'du nord-ouest'];
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -1037,7 +1049,7 @@
         var s = ''; for (var i = 0; i < 5; i++) s += '<i class="' + (i < a.notes[k] ? 'ok' : '') + '"></i>';
         return '<div><small>' + k + '</small><span role="img" aria-label="' + a.notes[k] + ' sur 5">' + s + '</span></div>';
       }).join('') + '</div><details class="az-plus"><summary>Sa fiche technique</summary><div class="az-fiche-t">' + a.fiche.map(function (f) {
-        return '<div><small>' + f[0] + '</small><b>' + (f[2] ? vitesse(f[1]) : f[1]) + '</b></div>';
+        return '<div><small>' + f[0] + '</small><b>' + (f[2] === 'm' ? montee(f[1]) : f[2] ? vitesse(f[1]) : f[1]) + '</b></div>';
       }).join('') + '</div></details>' +
       '<button type="button" class="az-ligne az-demo" data-a="demo"><i aria-hidden="true">🍿</i><span><b>Regardez, il se pose tout seul</b><small>' + (l.avion === 'zenith' ? 'Le Zénith' : 'La Comète') + ' arrive à Nice sans vous. Deux minutes, les mains sur les genoux.</small></span></button></div><div>' +
       '<h3>Départ</h3>' + (pan ? '<p class="az-conseil">Avec une panne, c’est elle qui choisit l’endroit\u00a0: vous serez toujours à portée d’une piste.</p>' : '<div class="az-departs" role="group" aria-label="Départ">' + DEPARTS.filter(function (d) { return d.avions.indexOf(l.avion) !== -1; }).map(function (d) {
@@ -1353,7 +1365,7 @@
 
   /* Du plan au vol (GG.sim.navigation.preparer) : pistes choisies, distances, heures, carburant, alertes. Gardé tant que rien n’a bougé.
      Rend { vol (null : on se promène), depart, destination, piste, alertes }, { refus }, ou null quand il manque la base, la navigation ou un bout du plan. */
-  var CALCUL = { cle: '', r: null, autres: null, issue: undefined };      // autres : ce que feraient les autres avions, et issue : partir ou arriver ailleurs ; calculés seulement s’il faut les proposer
+  var CALCUL = { cle: '', r: null, autres: null, issue: undefined };      // autres : ce que feraient les autres avions, et issue : ce que propose un refus ; calculés seulement s’il faut les proposer
   /* le vent de l’arrivée, quand on vole par le vrai temps et qu’on le connaît déjà ; sinon, celui du départ souffle partout */
   function ventLaBas(p) { var T = V.prog.libre.ciel === 'reelle' && p.debut !== 'approche' && TEMPS[p.vers], o = p.vers && T && T.o; return o && o.etat !== 'defaut' ? { de: o.vent.de, force: o.vent.force } : undefined; }
   function preparer(avion, p) {
@@ -1371,21 +1383,24 @@
     if (CALCUL.cle !== cle) CALCUL = { cle: cle, r: perdu ? { refus: 'Cet aéroport n’est plus sur la carte. Choisissez-en un autre.' } : preparer(l.avion, p), autres: null, issue: undefined };
     return CALCUL.r;
   }
-  function seposeSur(avion, A) { return sim('navigation').meilleurePiste(avion, A, meteoLibre().vent, laBase()); }
-  /* les autres avions qui feraient ce plan, du plus petit au plus grand : { k, loin (tailles d’écart avec celui du joueur), net (sans alerte), duree } */
-  function autresAvions(p) {
+  /* cet avion a-t-il ici une piste à sa taille, pour s’y poser, ou pour en partir ? Des milliers de petits terrains laissent partir un avion qu’ils n’arrêteraient pas */
+  function seposeSur(avion, A, part) { return sim('navigation').meilleurePiste(avion, A, meteoLibre().vent, laBase(), { decollage: part, realiste: V.prog.reglages.assistance === 'realiste' }); }
+  function partDe(avion, A) { return seposeSur(avion, A, true); }
+  /* les autres avions qui feraient ce plan, du plus petit au plus grand : { k, loin (tailles d’écart avec celui du joueur), net (sans alerte), duree, r (leur vol) } */
+  function faitPar(p) {
     var B = laBase(), moi = TOUS.indexOf(V.prog.libre.avion);
-    if (!CALCUL.autres) CALCUL.autres = TOUS.map(function (k, i) {
-      var r = i === moi || [p.debut === 'approche' ? '' : p.de, p.vers].some(function (id) { return id && !seposeSur(k, B.aeroport(id)); }) ? null : preparer(k, p);
-      return r && !r.refus ? { k: k, loin: Math.abs(i - moi), net: !r.alertes.length, duree: r.vol ? r.vol.duree : 0 } : null;
+    return TOUS.map(function (k, i) {
+      var r = i === moi || p.debut === 'piste' && !partDe(k, B.aeroport(p.de)) || p.vers && !seposeSur(k, B.aeroport(p.vers)) ? null : preparer(k, p);
+      return r && !r.refus ? { k: k, loin: Math.abs(i - moi), net: !r.alertes.length, duree: r.vol ? r.vol.duree : 0, r: r } : null;
     }).filter(Boolean);
-    return CALCUL.autres;
   }
+  function autresAvions(p) { return CALCUL.autres || (CALCUL.autres = faitPar(p)); }
   /* celui qui convient quand celui du joueur ne va pas, ou null : sans alerte d’abord, puis le plus proche en taille du sien, une heure de vol comptant autant qu’une taille */
-  function bonAvion(p) {
+  function leMieux(L) {
     function cout(q) { return (q.net ? 0 : 1000) + q.loin + q.duree / 3600; }
-    return autresAvions(p).reduce(function (a, q) { return a && cout(a) <= cout(q) ? a : q; }, null);
+    return L.reduce(function (a, q) { return a && cout(a) <= cout(q) ? a : q; }, null);
   }
+  function bonAvion(p) { return leMieux(autresAvions(p)); }
   /* sous une alerte, seulement un avion qui n’en a pas, et qui ne met pas deux fois et demie plus longtemps : un avion de ligne ne se remplace pas par un avion école */
   function conseil(p, r) {
     var b = r && r.alertes && r.alertes.length ? bonAvion(p) : null;
@@ -1397,36 +1412,71 @@
     return L.filter(function (q) { return q.net; })[0] || L[0] || null;
   }
 
-  /* aucun avion ne fait ce trajet (petit terrain et longue route, le plus souvent) : le grand aéroport voisin, à un bout ou aux deux, d’où un avion de ligne le ferait.
-     Le moins de changement d’abord. { de, vers (identifiants), k (avion), part, arrive (vrai : ce bout-là change) }, ou null */
+  /* Ce que propose un refus : le plus petit changement avec lequel on part, car cette touche est tout ce que le joueur a sous le doigt. Dans l’ordre : une autre piste que celle choisie
+     à la main ; un autre avion ; sans étape ; un autre terrain à un bout ou aux deux, le plus proche qui convienne, même loin ; une promenade autour, au pire déjà en l’air.
+     Rend { k (avion), q (ce qui change au plan ; rien : l’avion seul), dit (la touche) }, ou null quand la carte ne connaît plus ces aéroports : il reste un vol au hasard */
   function issue(p) {
-    var B = laBase(), ligne = V.prog.libre.avion === 'zenith' ? ['zenith', 'comete'] : ['comete', 'zenith'], L = [], rep = null, n = 0, i, q;
-    function bouts(id) {
-      var A = B.aeroport(id);
-      return A ? [{ a: A, d: 0 }].concat(B.pres(A.x, A.z, 200000, 300).filter(function (v) { return v.a.ligne && v.a.id !== id; }).slice(0, 5)) : [];
-    }
     if (CALCUL.issue !== undefined) return CALCUL.issue;
-    if (p.debut !== 'approche' && p.de && p.vers) bouts(p.de).forEach(function (a) {
-      bouts(p.vers).forEach(function (b) {
-        if (a.d + b.d > 0 && a.a.id !== b.a.id) ligne.forEach(function (k, j) { L.push({ de: a.a.id, vers: b.a.id, k: k, part: a.d > 0, arrive: b.d > 0, note: a.d + b.d + j }); });
-      });
-    });
-    L.sort(function (a, b) { return a.note - b.note; });
-    for (i = 0; i < L.length && n < 24 && !rep; i++) {
-      q = L[i];
-      if (!seposeSur(q.k, B.aeroport(q.de)) || !seposeSur(q.k, B.aeroport(q.vers))) continue;
-      n++;
-      if (!preparer(q.k, planAvec(p, prendIssue(q, p))).refus) rep = q;
+    var B = laBase(), moi = V.prog.libre.avion, A = B.aeroport(p.de), Z = B.aeroport(p.vers), rond = p.de === p.vers, piste = p.debut === 'piste', b;
+    var finale = !!Z && (p.debut === 'approche' || !!p.de && !A);          // d’un départ que la carte ne connaît plus, il reste l’arrivée
+    function rend(k, q, dit) { return { k: k, q: q, dit: dit + (k === moi ? '' : ' en ' + AVIONS[k].nom) }; }
+    /* le plan ainsi changé, par l’avion du joueur, sinon (autres) par celui qui s’en approche le plus */
+    function tente(q, dit, autres) {
+      var n = planAvec(p, q), r = preparer(moi, n), b = r.refus && autres ? leMieux(faitPar(n)) : null;
+      return r.refus && !b ? null : rend(b ? b.k : moi, q, typeof dit === 'string' ? dit : dit(b ? b.r : r));
     }
-    return (CALCUL.issue = rep);
+    function autrePiste(autres) {
+      function de(r) { return 'Partir piste\u00a0' + r.depart.sens; }
+      function vers(r) { return 'Se poser piste\u00a0' + r.destination.sens; }
+      return piste && p.deP && tente({ deP: '' }, de, autres) || p.versP && tente({ versP: '' }, vers, autres) ||
+        piste && p.deP && p.versP && tente({ deP: '', versP: '' }, function (r) { return 'Prendre les pistes ' + r.depart.sens + ' et ' + r.destination.sens; }, autres) || null;
+    }
+    /* deux terrains de la même ville se nomment en entier */
+    function nom(a, b, c) { return coupe([b, c].some(function (q) { return q && q !== a && court(q) === court(a); }) ? B.titre(a) : court(a), 28); }
+    /* là où va cet avion, du plus proche au plus loin, à commencer par ce terrain-ci s’il lui convient ; un avion de ligne va là où vont les lignes */
+    function places(k, T, va) {
+      var gros = k === 'comete' || k === 'zenith', L = [], R, n;
+      function bon(v) { return n < 4 && (v.a === T || v.a.ligne || !gros) && va(k, v.a) && ++n; }
+      for (R = gros ? 2e5 : 5e4; L.length < 2 && R < 6e6; R *= 4) { n = 0; L = B.pres(T.x, T.z, R).filter(bon); }
+      return L;
+    }
+    /* une taille d’avion, une heure de vol, une alerte, un terrain changé ou cent kilomètres de détour se valent ; un avion qui échoue six fois (trop loin, d’ordinaire) laisse la place aux autres */
+    function ailleurs() {
+      var L = [], rate = {}, rep = null, i, e;
+      if (p.vers && !Z || !finale && !A) return null;
+      TOUS.forEach(function (k, j) {
+        var D = finale || !piste ? [{ a: A, d: 0 }] : places(k, A, rond ? function (k, a) { return partDe(k, a) && seposeSur(k, a); } : partDe), F = !Z || rond && !finale ? null : places(k, Z, seposeSur);
+        D.forEach(function (u) {
+          (F || [{ a: Z && u.a, d: 0 }]).forEach(function (v) {
+            if (u.a !== A || v.a !== Z || p.de && !A) L.push({ k: k, u: u.a, v: v.a, note: (u.a !== A) + (v.a !== Z && !rond) + (u.d + v.d) / 1e5 + Math.abs(j - TOUS.indexOf(moi)) + (finale || !Z ? 0 : ecart(u.a, v.a) / 1000 / AVIONS[k].fiche[0][1]) });
+          });
+        });
+      });
+      L.sort(function (a, b) { return a.note - b.note; });
+      for (i = 0; i < L.length && !(rep && rep.note <= L[i].note); i++) if (!(rate[L[i].k] > 5)) {
+        e = essaie(L[i]);
+        if (!e) rate[L[i].k] = (rate[L[i].k] || 0) + 1; else if (!rep || e.note < rep.note) rep = e;
+      }
+      return rep;
+    }
+    function essaie(o) {
+      var q = finale ? { de: A ? p.de : '', debut: 'approche', par: [] } : {}, u = o.u !== A, v = o.v !== Z, a = !finale && nom(o.u, A, o.v), b = o.v && nom(o.v, Z, o.u), r;
+      if (u && !finale) { q.de = o.u.id; q.deP = ''; }
+      if (v) { q.vers = o.v.id; q.versP = ''; }
+      r = preparer(o.k, planAvec(p, q));
+      if (r.refus) return null;
+      o.note += r.alertes.length ? 1 : 0;
+      r = rend(o.k, q, finale ? 'Se poser ' + aVille(b) : rond ? (p.par.length ? 'Boucle depuis ' + a : 'Tour de piste ' + aVille(a)) : u && v ? a + ' → ' + b : u ? 'Partir ' + deVille(a) : 'Arriver ' + aVille(b));
+      r.note = o.note;
+      return r;
+    }
+    function autour() {
+      var T = A || Z, q = { de: T && T.id, deP: '', vers: '', versP: '', par: [], debut: p.debut === 'vol' ? 'vol' : 'piste' };
+      return T && (tente(q, 'Autour ' + deVille(court(T)), true) || tente(planAvec(q, { debut: 'vol' }), 'Voler au-dessus ' + deVille(court(T)))) || null;
+    }
+    return (CALCUL.issue = autrePiste() || (b = bonAvion(p)) && { k: b.k } || autrePiste(true) || p.par.length && Z && !finale && tente({ par: [] }, rond ? 'Tour de piste ' + aVille(court(A)) : 'Y aller sans étape', true) || ailleurs() || autour());
   }
-  function prendIssue(q, p) { var o = { de: q.de, vers: q.vers }; if (q.de !== p.de) o.deP = ''; if (q.vers !== p.vers) o.versP = ''; return o; }
   function planAvec(p, q) { var n = {}, k; for (k in p) n[k] = p[k]; for (k in q) n[k] = q[k]; return n; }
-  function texteIssue(q) {
-    var a = nomDe(q.de), b = nomDe(q.vers);
-    return (q.part && q.arrive ? a + ' → ' + b : q.part ? 'Partir ' + deVille(a) : 'Arriver ' + aVille(b)) + (q.k === V.prog.libre.avion ? '' : ' en ' + AVIONS[q.k].nom);
-  }
-
   /* ce que l’on remet au simulateur ; null : ce plan ne se vole pas (la page dit pourquoi) */
   function volEurope() {
     var l = V.prog.libre, p = l.plan, r = calcule(), d, o;
@@ -1473,7 +1523,7 @@
   }
   /* un vol au hasard pour l’avion choisi : un quart d’heure à trois quarts d’heure, deux terrains à sa taille */
   function auHasard() {
-    var l = V.prog.libre, B = laBase(), k = l.avion, R = AVIONS[k].fiche[0][1] / 3.6 * 2600, gros = k === 'comete' || k === 'zenith', L, a, c, r, p, i, garde = null;
+    var l = V.prog.libre, B = laBase(), k = l.avion, gros = k === 'comete' || k === 'zenith', R = AVIONS[k].fiche[0][1] / 3.6 * (gros ? 1600 : 2600), L, a, c, r, p, i, garde = null;
     if (!B || !sim('navigation')) return false;
     function va(A) { return CALMES.indexOf(' ' + A.pays + ' ') !== -1 && (A.ligne || !gros && A.genre > 0) && !!seposeSur(k, A); }      // un avion de ligne va là où vont les lignes
     L = B.aeroports.slice(0, gros ? 900 : 2600);
@@ -1657,7 +1707,7 @@
   function vueLibreEurope() {
     if (!laBase()) return invitation();
     var l = V.prog.libre, a = AVIONS[l.avion], r = calcule();
-    return '<div class="az-deux"><div>' + cartePlan() + voyages() + '</div><div><h3>Votre avion</h3>' + rangAvions() + '<p class="az-genre">' + a.genre + ', ' + vitesse(a.haut || a.fiche[0][1]) + ' en croisière.</p>' +
+    return '<div class="az-deux"><div>' + cartePlan() + voyages() + '</div><div><h3>Votre avion</h3>' + rangAvions() + '<p class="az-genre">' + a.genre + ', ' + vitesse(a.fiche[0][1]) + ' en croisière.</p>' +
       (r && r.depart && r.depart.piste ? bascule('froid', 'Moteurs éteints', 'Vous mettez tout en route vous-même, touche après touche.', l.froid, 'libre') : '') +
       '<h3 class="az-heure">Heure</h3>' + choix('heure', HEURES, l.heure) + '<h3>Temps</h3>' + choix('ciel', CIELS, l.ciel, 'quatre') +
       (l.ciel === 'reelle' ? '<div class="az-vrai" aria-live="polite">' + vraiTemps() + '</div>' : '<h3>Vent</h3>' + choix('vent', VENTS_EUROPE, l.vent, 'quatre')) +
@@ -1748,10 +1798,10 @@
   function raison(t) { return t ? '<p class="az-bas-tx non" role="alert">' + esc(t) + '</p>' : ''; }
   /* la grande touche : décoller ; sinon la carte, ou l’avion qu’il faut. Un vol qui n’a pas pu partir dit sa raison avant celle du plan */
   function basPlan() {
-    var p = planDuJour(), r = calcule(), ici = V.vue === 'plan', non = r && r.refus || '', b = non ? bonAvion(p) : null, q = non && !b ? issue(p) : null, dit = raison(V.erreur || non);
-    function touche(action, txt, avion) { return '<button type="button" class="btn big jeu az-go" data-a="' + action + '"' + (avion ? ' data-c="avion" data-v="' + avion + '"' : '') + '>' + txt + '</button>'; }
+    var p = planDuJour(), r = calcule(), ici = V.vue === 'plan', non = r && r.refus || '', q = non ? issue(p) : null, dit = raison(V.erreur || non);
+    function touche(action, txt, avion) { return '<button type="button" class="btn big jeu az-go' + (txt.length > 24 ? ' long' : '') + '" data-a="' + action + '"' + (avion ? ' data-c="avion" data-v="' + avion + '"' : '') + '>' + txt + '</button>'; }
     if (!complet(p)) return dit + (ici ? '' : touche('plan', 'Choisir sur la carte'));      // sur la page du plan, la carte dit déjà quoi toucher
-    if (non) return dit + (b ? touche('libre', 'Prendre ' + article(b.k), b.k) : q ? touche('plan-issue', esc(texteIssue(q))) : ici ? '' : touche('plan', 'Changer le plan'));
+    if (non) return dit + (!q ? touche('plan-hasard', 'Un vol au hasard') : q.q ? touche('plan-issue', esc(q.dit)) : touche('libre', 'Prendre ' + article(q.k), q.k));
     if (ici && !dit) dit = '<p class="az-bas-tx"><b>' + esc(nomVol(p)) + '</b>' + (r && r.vol && p.debut !== 'approche' ? '<span>' + distance(r.vol.longueur) + ' · ≈\u00a0' + environ(r.vol.duree) + '</span>' : '') + '</p>';
     return dit + touche('decoller', p.debut === 'approche' ? 'Commencer l’approche' : p.debut === 'vol' ? 'Prendre les commandes' : 'Décoller');
   }
@@ -2017,7 +2067,7 @@
       son('select'); passePar(v ? { aero: v, nom: court(A) } : { x: A.x, z: A.z, nom: A.nom }, A);
       E.fiche = ''; E.lieu = null; majPlan();
     } else if (a === 'plan-ote') { son('back'); q = p.par.slice(); q.splice(+v, 1); E.lieu = null; modifie({ par: q }); majPlan(); }
-    else if (a === 'plan-issue') { q = issue(p); if (!q) return; son('select'); l.avion = q.k; modifie(prendIssue(q, p)); E.actif = E.fiche = E.bout = ''; E.lieu = null; suitePlan(); }
+    else if (a === 'plan-issue') { q = issue(p); if (!q || !q.q) return; son('select'); l.avion = q.k; modifie(q.q); E.actif = E.fiche = E.bout = ''; E.lieu = null; suitePlan(); }
     else if (a === 'plan-inverse') { son('select'); inverse(); E.bout = ''; majPlan(); }
     else if (a === 'plan-hasard') { son('dice'); vibre('medium'); if (auHasard()) suitePlan(); else info('Aucun vol ne sort du chapeau. Réessayez.'); }
     else if (a === 'voyage') { son('select'); vibre('light'); choisitVoyage(voyage(v)); suitePlan(); }
@@ -2412,10 +2462,7 @@
       return { etoiles: rr.mission ? f.p.m[rr.mission].e.map(Boolean) : [], gagnees: f.gagnees, record: f.record, suivante: rr.mission ? suggestion(f.p, rr.mission) : null };
     }
   }
-  function messageDe(x) {
-    if (x && x.message && (x.code || /[éèàê ]\S+ .*[.!]$/.test(x.message))) return x.message;
-    return 'Le simulateur n’a pas pu démarrer sur ce téléphone. Fermez les autres applications et réessayez, ou choisissez la qualité «\u00a0Économe\u00a0» dans les réglages.';
-  }
+  function messageDe(x) { return GG.sim.charge.messageDe(x); }
   function copieRes(cible, res) {
     var o = {};
     for (var k in res) o[k] = res[k];

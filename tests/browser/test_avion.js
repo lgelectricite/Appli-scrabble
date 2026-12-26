@@ -318,10 +318,12 @@ async function menu(browser) {
   await ouverte('.av-choc');
   check('le message dit la cause', (await p.locator('.av-choc h2').textContent()).trim() === s.cause);
   await p.evaluate(() => { GG.sim.test.commander(null); GG.sim.test.jeu().P.assister(true); });
-  await p.locator('.av-choc [data-a="passage"], .av-choc [data-a="recommencer"]').first().click();
+  /* du passage noté au décollage s’il est à plus de 450 m de l’accident, sinon du départ : cela dépend de l’avion, plus ou moins vif du nez. Dans les deux cas, sept secondes avant le choc au moins */
+  const choc = s.temps, reprend = p.locator('.av-choc [data-a="passage"], .av-choc [data-a="recommencer"]').first(), geste = await reprend.getAttribute('data-a');
+  await reprend.click();
   await p.waitForSelector('.av-choc', { state: 'detached' });
   s = await etat();
-  check('on repart aussitôt, cause effacée', s.phase === 'vol' && !s.cause && s.temps < 3, { phase: s.phase, cause: s.cause, etape: s.etape, temps: s.temps });
+  check('on repart aussitôt, cause effacée', s.phase === 'vol' && !s.cause && (geste === 'passage' ? s.etape > 0 && s.temps < choc - 4 : s.etape === 0 && s.temps < 3), { phase: s.phase, cause: s.cause, etape: s.etape, temps: s.temps, geste, choc });
 
   /* rupture en vol libre, un passage derrière soi : la carte a cinq boutons, sur deux rangs, et chaque mot tient dans le sien */
   const cinq = await p.evaluate(() => {

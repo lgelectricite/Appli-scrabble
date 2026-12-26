@@ -195,7 +195,9 @@ function empreintes() {
   vole(true); r.vol = sha(l); l = []; vole(false); r.main = sha(l);
   return r;
 }
-const AVANT = { temps: '2519cdfac0d37dae', vol: '4717febe31fe24c4' };
+/* temps, version 74 : deux des 270 lieux tirés tombent dans la bande qui coud la zone détaillée au pays (monde.js, hauteurBande) ; le sol y est désormais celui que l’on voit, et le vent près du sol suit.
+   Puis les ondes des crêtes, qui regardent aussi le sol de Cannes, où les bouts revêtus de la piste sont aplanis : 0,0001 m/s au plus */
+const AVANT = { temps: 'e4f5c195a60d1ea7', vol: '4717febe31fe24c4' };
 function chezNous() {
   console.log('Sans l’Europe');
   const r = empreintes();
