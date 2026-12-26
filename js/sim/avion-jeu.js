@@ -1116,12 +1116,13 @@
 
     /* ---------- alarmes, conseils, copilote (six fois par seconde) ---------- */
     function terrainDevant() {
-      var a = P.a, t, y, s = pisteA.s;
+      /* secondes d’avance : en « réaliste », un avion lourd en met deux à cabrer. Prévenu six secondes plus tôt comme les autres, il finissait dans la montagne */
+      var a = P.a, t, y, s = pisteA.s, loin = P.assiste ? 6 : F.crans ? 12 : id === 'pelican' ? 9 : 6;
       if (a.auSol || a.flotte || a.hauteur < 1.5) return false;
       if (P.piste && pisteA.finale && c.train && !(EU && pisteA.d > pisteA.s.portee)) return false;
-      for (t = 1.5; t <= 6; t += 1.5) {
+      for (t = 1.5; t <= loin; t += 1.5) {
         y = a.y + a.vz * t; var h = M.hauteur(a.x + a.v.x * t, a.z + a.v.z * t);
-        if (y < h + (h > 5 ? 8 : 0) && (h > a.y - a.hauteur + 12 || (a.vz < -7 && t < 4))) return true;
+        if (y < h + (h > 5 ? 8 : 0) && (h > a.y - a.hauteur + 12 || (a.vz < -7 && t < loin * 0.67))) return true;
       }
       return false;
     }
@@ -1334,7 +1335,7 @@
     /* ---------- les commandes du joueur ---------- */
     function commander(k, dt) {
       var a = P.a, j, C = fiche.crans, id2, auto;
-      c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0); c.pieds = true;      /* le pilote automatique, une fois engagé, a les siens */
+      c.tangage = nb(k.tangage, 0); c.roulis = nb(k.roulis, 0); c.lacet = nb(k.lacet, 0); c.gaz = nb(k.gaz, c.gaz); c.freins = nb(k.freins, 0); c.pieds = true; c.direct = false;      /* le pilote automatique, une fois engagé, a ses propres pieds, et la gouverne en direct */
       /* ce que veut le joueur, avant que le copilote ou le pilote automatique ne s’en mêlent. gazTenus : la manette suit toute seule, il n’y touche pas */
       if (PA && P.phase === 'vol') { PA.joueur(c.tangage, c.roulis, c.lacet, k.gazTenus ? null : c.gaz, nb(k.reel, dt)); tMot += nb(k.reel, dt); }          /* k.reel : le temps du joueur, quand celui du vol est accéléré */
       auto = !!(PA && PA.etat.engage);
@@ -1610,7 +1611,7 @@
     return P;
   }
 
-  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _finCroisiere: finCroisiere, _berceau: berceau, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
+  var MOD = { partie: creerPartie, sensPiste: sensPiste, FICHES: FICHES, _montre: montre, _duree: duree, _numero: numero, _consolation: consolation, _motsTel: motsTel, _origineDe: origineDe, _capVu: capVu, _finCroisiere: finCroisiere, _berceau: berceau, _camera: function (T, P, m, v, ecran) { THREE = T; return creerCamera(P, m, v, ecran); } };
 
   /* ================================================================
    * 3. L’image : ce que la mission ajoute au décor
@@ -1788,9 +1789,9 @@
 
       if (K.nom === 'pilote' && !K.orbite) {
         var g0 = POSTE;
-        /* la tête : tassée par les g, portée vers l’avant au freinage, tournée vers l’intérieur du virage */
+        /* la tête : tassée par les g, d’un centimètre par g, ce que cède un corps assis ; davantage, le tableau de bord monte devant l’horizon et le nez paraît plus vif qu’il n’est. Portée vers l’avant au freinage, tournée vers l’intérieur du virage */
         k = min(1, dt * 7);
-        tete.y += (borne(-(a.g - 1) * 0.022, -0.06, 0.05) + ondes(1, temps) * 0.006 * K.tremble - tete.y) * k;
+        tete.y += (borne(-(a.g - 1) * 0.010, -0.06, 0.05) + ondes(1, temps) * 0.006 * K.tremble - tete.y) * k;
         tete.x += (borne(-a.bille * 0.02, -0.04, 0.04) + ondes(2, temps) * 0.004 * K.tremble - tete.x) * k;
         vire += (borne(a.roulis, -60, 60) / 60 * (a.auSol ? 0 : 0.17) - vire) * min(1, dt * 1.8);
         p.set(g0.x + tete.x, g0.y + tete.y, g0.z).applyQuaternion(qa).add(pa);
@@ -2437,9 +2438,9 @@
     if (P.etape && P.etape.type === 'ecoper' && /mer|eau|retourn/i.test(t)) return 'Tout le monde est sain et sauf. Effleurez l’eau presque à plat, et gardez des gaz\u00a0: il faut plus de 120\u00a0km/h pour remplir les soutes.';
     if (/à côté de la piste|autre piste/.test(t)) return 'L’avion est entier, c’est l’essentiel. Alignez-vous plus tôt, et regardez le bout de la piste.';
     if (/l’Europe|région/.test(t)) return 'L’avion va très bien, mais la carte s’arrête là. ' + (P.peutRevenir() ? 'Faites demi-tour\u00a0: le vol continue.' : 'Gardez la côte en vue, et repartez.');
+    if (/a cédé/.test(t)) return 'Tout le monde est sain et sauf. Vers ' + (P.F.crans ? 'vingt' : 'cinq') + ' mètres du sol, gaz au ralenti, et relevez doucement le nez.';
     if (/mer|eau/i.test(t)) return 'Tout le monde est sain et sauf. Au ras de l’eau, regardez loin devant et gardez un peu de gaz.';
     if (/train|ventre/i.test(t)) return 'Tout le monde est sain et sauf. Sortez le train avant la piste\u00a0: le bouton «\u00a0Train\u00a0», dès que vous la voyez devant vous.';
-    if (/dur|atterri/i.test(t)) return 'Tout le monde est sain et sauf. Près du sol, gaz au ralenti et tirez un tout petit peu, au dernier moment.';
     if (/vitesse|aile/i.test(t)) return 'Tout le monde est sain et sauf. Trop de vitesse abîme l’avion\u00a0: réduisez les gaz en descente.';
     return 'Tout le monde est sain et sauf. Prenez un peu plus de hauteur, et réessayez.';
   }
@@ -3701,7 +3702,7 @@
         case 'casse': P.solide(val === 'non'); garder('casse', val === 'oui'); choisi(b, val); note(val === 'non' ? 'Ni les g ni la vitesse ne cassent plus l’avion. Le sol, si.' : 'Trop de g ou trop de vitesse, et l’avion casse.'); break;
         case 'quitter': quitter(); break;
         case 'suivante': var r = P.resultat(); r.note = etat.note; r.affiche = true; r.suite = 'suivante'; finir(r); break;
-        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); montreCasse(val === 'realiste'); note(val === 'realiste' ? 'Commandes directes\u00a0: décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
+        case 'aide': P.assister(val === 'assiste'); garder('assistance', val); R.realiste = val === 'realiste'; cmd.regler({ assistance: val }); BO.regler({ assistance: val }); H.place(); choisi(b, val); montreCasse(val === 'realiste'); note(val === 'realiste' ? 'Le nez reste où vous le laissez\u00a0; décrochage et vrille possibles. Le palonnier apparaît en bas.' : 'L’avion se remet à plat quand vous lâchez le manche.'); break;
         case 'vue': K.choisir(val); choisi(b, val); dessiner(0); break;
         case 'unites': garder('unites', val); H.unites(val); v.unites(val); BO.regler({ unites: val }); choisi(b, val); break;
         case 'qualite': GG.sim.ecran.oublie(); garder('qualite', val); choisi(b, val); note('La qualité d’image change au prochain décollage.'); break;

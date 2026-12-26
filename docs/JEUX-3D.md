@@ -224,7 +224,7 @@ Tests : `tests/test_sim_sons.js` (Node, un Web Audio de papier : `tests/outils/f
 GG.sim.vol.AVIONS[id] = { nom, type, masse, envergure, surface, … , vitesses:{vs0, vs1, vr, vref, vne, croisiere} (m/s) , … }
 var a = GG.sim.vol.creer(id, {x,y,z,cap,vitesse,pente,auSol,moteur:true,gaz,volets,train, assistance:'assiste'|'realiste', graine})
 GG.sim.vol.pas(a, commandes, milieu, dt)      sous-pas internes fixes (120 Hz), stable de 5 à 120 images/s
-   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds (voir § 6)}
+   commandes = {tangage, roulis, lacet, gaz, freins, volets (0..1), train (bool), aerofreins (0..1), inverseurs, pieds, direct (voir § 6)}
    milieu = { sol(x,z) → comme monde.sol, vent(x,y,z,t,sortie) }
 ```
 État lisible `a` : `x,y,z`, `q`, `v:{x,y,z}`, `w:{x,y,z}` (rad/s, repère corps), `vi` (vitesse indiquée m/s), `vv` (vraie), `vz`,
@@ -261,7 +261,26 @@ GG.sim.avionJeu.lancer({ mission (objet de MISSIONS ou {libre:true, avion, depar
 
 - **Assisté** (par défaut) : le manche commande une inclinaison (jusqu’à 55°) et une pente ; à plat quand on lâche ; palonnier
   automatique ; protection de décrochage et de vitesse ; volets/train rappelés. Un enfant de 8 ans doit réussir le premier vol.
-- **Réaliste** : commandes directes, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+- **Réaliste** : commandes directes au roulis et au palonnier, compensation simple, effets de couple, décrochage et vrille possibles. Badge « pilote réaliste » sur la mission.
+  - *Le tangage* : la main ne braque pas la gouverne, elle **demande des g en l’air, une vitesse de rotation roues au sol**, et l’avion trouve le braquage
+    (`loiRealiste`, avion-vol.js ; demande du joueur du 25/12/2026 : « trop réactifs au tangage »). Un vrai manche pèse des dizaines de kilos par g et retient le
+    pilote ; un téléphone ne pèse rien : la demi-course, prise pour un braquage, mettait un avion de ligne à près de 3 g et 10°/s. Elle demande maintenant un tiers
+    de g et 2°/s ; au bout de la course, la limite de l’avion (2,5 g). Au décollage, elle fait lever le nez comme sur un vrai : 3°/s pour la Comète, 6 pour la Cigale.
+    La main a du poids (près d’une seconde pour traverser sa course) et le nez s’arrête où on le laisse. En dessous d’une vitesse propre à chaque avion (`vite`), elle
+    demande toujours la même vitesse du nez, donc moins de g : l’avion se sent pareil de l’approche à la croisière.
+    Comète et Zénith ont des commandes électriques : main au neutre, l’assiette tient, et l’altitude aussi jusqu’à 40° d’inclinaison ; l’incidence est gardée sous le
+    décrochage, sauf au bout de la course ; après le toucher, le nez descend sans tomber. Cigale, Mistral et Pélican ont des câbles : le braquage par g se calcule
+    dans leur fiche et l’avion répond avec sa propre vivacité ; décrochage, vrille et voltige sont ceux d’avant. Une gouverne dure (panne) ne rend que sa part des g.
+    Les réglages : `reel.main` dans la fiche de l’avion (mode d’emploi au-dessus des fiches), la course du téléphone dans `PROFILS` (§ 11.8), la courbe du doigt
+    dans commandes.js (`courbe` et `DROIT`, presque droite en « réaliste », moins pour la Cigale et le Mistral). En « assisté », `assiste.main` adoucit la main du Mistral et de la Cigale ; devant le relief
+    (« Terrain ! »), ils gardent toute leur vivacité. La boucle du Mistral (voltige permise, main au-delà de 0,88) s’engage en tirant de plus en plus : 5 g au bout
+    de la course, 4 de plus par seconde au départ (`assiste.figure`). Les fourchettes, prises sur de vrais avions de même taille, sont gardées par
+    `tests/test_avion_vol.js` (« La main en tangage ») et, du téléphone ou du doigt jusqu’au nez, par `tests/test_inclinaison.js`.
+  - *Le pilote automatique* calcule lui-même son braquage : il envoie `direct: true` et garde la gouverne en direct, sa loi n’a pas bougé. Quand il rend la main, ce
+    qu’il tenait passe au compensateur et la main part du neutre ; quand il la reprend, il part du braquage du moment : ni marche, ni à-coup.
+  - *« Terrain ! »* regarde où l’avion sera dans quelques secondes s’il garde sa pente (`terrainDevant`, avion-jeu.js) : six secondes en « assisté » et pour les
+    avions légers, neuf pour le Pélican, douze pour la Comète et le Zénith, qui en mettent deux à cabrer. Mesuré : dix degrés de téléphone une seconde après
+    l’alarme passent la montagne ; avec six secondes pour tous, un avion de ligne sur dix.
   - *Au roulage*, l’avion de ligne va droit tout seul : palonnier lâché, l’équipage tient des pieds la ligne où il roule, quel que soit le vent de travers
     (`tenirLigne`, avion-vol.js ; demande du joueur du 24/12/2026). Le pied du joueur s’ajoute à celui qui tient le vent, donc un coup de palonnier donne le même
     virage par tous les vents. Une panne d’un seul côté (moteur, pneu, jambe) tire toujours, et l’hélice des petits avions aussi. Le pilote automatique a ses
@@ -403,7 +422,7 @@ Les petits avions ont une version réduite (moteur, essence, batterie, volets, t
 ```
 var p = GG.sim.pilote.creer(id)
 p.engager(bool) ; p.mode({vitesse: m/s|null, cap: deg|null, route: plan|null, altitude: m|null, vz: m/s|null, approche: idPiste|null})
-p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
+p.pas(a, milieu, dt, sortie) → commandes du §4.7 (gaz compris si automanette, direct vrai s’il pilote) ; p.etat → {engage, lateral, vertical, manette, arme:[], ecarts}
 p.debraye                     raison, s’il a rendu la main (panne, manche tenu, hors domaine) — jamais en silence
 p.guide(a, milieu) → {ecartLateral, ecartVertical, distance, tangageVise, roulisVise}   directeur de vol, même débrayé
 GG.sim.pilote.plan({de, vers, par}) → {points:[{nom, x, z, alt, vitesse}]}
@@ -464,7 +483,8 @@ GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « P
 - **Toutes les tenues marchent** : assis, debout, allongé, téléphone presque à plat ou dressé. Le neutre est la tenue au moment de « Centrer »
   (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
 - **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course ±30 à 32° et ±20° en assisté,
-  ±38 à 40° et ±22 à 26° en réaliste, selon l’avion (`PROFILS`).
+  ±38 à 40° et ±24 à 26° en réaliste, selon l’avion (`PROFILS`). En réaliste, 3 à 6° de tangage sont une correction fine, 10 à 15° une manœuvre ordinaire, et le bout
+  de la course demande tout : la douceur au centre est dans la loi de vol (§ 6), la courbe du téléphone n’en rajoute presque pas, sauf pour le Mistral.
 - **Même sur un téléphone qui rame** : le neutre se prend et l’ordre passe dès 2 images par seconde ; une image en retard ne déplace pas le neutre.
 - **Vif et calme à la fois** : moins de 50 ms entre la main et l’avion, aucun tremblement au repos (filtre à vitesse variable), petite zone morte sans
   marche, réponse douce au centre et franche au bout, valeur lissée entre deux mesures (capteur à 60 Hz, écran à 60 ou 120 Hz).

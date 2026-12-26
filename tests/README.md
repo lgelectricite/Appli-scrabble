@@ -203,9 +203,26 @@ node tests/browser/test_quad_pistes_haute.js [barnabe] [esterel] [esteron]      
 `CHROMIUM_PATH` permet d'utiliser un Chromium déjà installé au lieu de celui
 téléchargé par Playwright.
 
-« Crampons » se joue aussi dans le vrai Safari, sur les Mac de GitHub et sur leur
-iPhone simulé : `tests/safari/crampons.js` (`.github/workflows/safari.yml`), en
-poussant sur une branche `claude/…` un message de commit qui contient
+## Essais dans le vrai Safari (Mac et iPhone simulé)
+
+Chromium ne dit rien de la mémoire que Safari réserve, ni de ce qu’il refuse. Les jeux 3D se jouent donc aussi dans le vrai Safari, sur les
+machines macOS de GitHub (`.github/workflows/safari.yml`, à la main ou en poussant sur une branche `claude/…` un message de commit qui contient
+`[safari]`, `[safari: sonde corniche]`, `[safari: avion_europe mac 1]`…). Les captures et la sortie sont jointes à l’essai.
+
+```bash
+node tests/safari/sonde.js mac         # ce que sait faire le Safari de la machine : 3D, son, cache, toiles, images AVIF, textures. À lire en premier
+node tests/safari/corniche.js mac      # trois missions de Corniche : la page tient-elle, entend-on le moteur, combien de mémoire
+node tests/safari/avion_europe.js mac  # Ciel d’Azur, de Nice à Marseille par la grande carte, et des images du sol
+```
+
+`iphone` au lieu de `mac` : Mobile Safari, dans le simulateur (l’écran d’un Pro Max). `GG_URL` : le même essai sur une autre adresse, le site en
+ligne par exemple. Deux choses à savoir avant d’accuser le jeu :
+- les Mac virtuels de GitHub ne savent ni relire ni coller une toile 2D ordinaire, et une image réduite ou coupée par `createImageBitmap` y est
+  vide. `pilote.js` leur donne des toiles tenues par le processeur (`toilesDeLecture`) ; sans elles, le sol y est noir, version en ligne comprise.
+  Ni un vrai Mac ni un iPhone n’ont ce défaut : comparer toujours avec le site en ligne (`enligne`) sur la même machine ;
+- une image dépliée par un ouvrier peut ne jamais arriver jusqu’à la page : garder ses octets, pour l’y relire.
+
+« Crampons » s'y joue en entier : `tests/safari/crampons.js`, avec
 `[safari: crampons]`. Quatre missions y sont conduites en temps réel, puis l'on
 roule avec deux amis simulés, par le relais local (« ws ») ; on y voit ce que
 Chromium ne montre pas : les nuanceurs compilés par Apple, un vrai doigt sur la

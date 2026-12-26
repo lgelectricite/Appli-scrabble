@@ -1413,13 +1413,14 @@
 
     /*
      * Reprise en main. Téléphone incliné : la tenue bouge toute seule de quelques degrés, on la suit doucement (bt, br). Un geste
-     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien.
+     * franc s’en écarte vite ET s’éloigne du neutre : les deux à la fois. Reposer lentement le téléphone ne débraye rien. En tangage, d’un geste
+     * d’une demi-seconde : 17 à 18° de téléphone en « réaliste » (0,52 ; 21° pour le Mistral), 11 à 13° en « assisté » (0,46) ; au doigt, trois cinquièmes de sa course (0,50 et 0,30).
      */
     p.joueur = function (t, r, l, gaz, dt) {
       t = nb(t, 0); r = nb(r, 0); l = nb(l, 0); dt = nb(dt, 0);
       if (!J.connu) { J.connu = true; J.bt = t; J.br = r; }
       J.t = t; J.r = r; J.l = l;
-      var doigt = opt.manche === 'doigt', st = doigt ? 0.30 : 0.46, sr = doigt ? 0.30 : 0.42, k = min(1, dt / (doigt ? 6 : 1.3));
+      var doigt = opt.manche === 'doigt', st = doigt ? E.reel ? 0.50 : 0.30 : E.reel ? 0.52 : 0.46, sr = doigt ? 0.30 : 0.42, k = min(1, dt / (doigt ? 6 : 1.3));
       var et = abs(t) > st * 0.85 ? abs(t - J.bt) / st : 0, er = abs(r) > sr * 0.85 ? abs(r - J.br) / sr : 0, e = max(et, er, abs(l) > 0.6 ? 1.2 : 0);
       if (e > 1) J.tenu += dt * (e > 1.5 ? 6 : 3.2); else J.tenu = max(0, J.tenu - 3 * dt);
       if (J.tenu < 0.05) { J.bt += (t - J.bt) * k; J.br += (r - J.br) * k; } else { J.bt += (t - J.bt) * k * 0.4; J.br += (r - J.br) * k * 0.4; }
@@ -1472,14 +1473,16 @@
       dt = borne(nb(dt, 0), 0, 0.25);
       if (dt <= 0) return s;
       if (!p.engage) {
+        s.direct = false;
         /* passage de témoin sans à-coup : une seconde s’il rend la main de lui-même, un quart de seconde quand le joueur la prend */
         if (J.fondu > 0) {
           J.fondu -= dt / (/^Vous/.test(p.debraye || '') ? 0.28 : 1.0);
-          if (J.fondu > 0 && !a.auSol) { s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
+          if (J.fondu > 0 && !a.auSol) { if (!E.reel) s.tangage = nb(s.tangage, 0) * (1 - J.fondu) + J.ft * J.fondu; s.roulis = nb(s.roulis, 0) * (1 - J.fondu) + J.fr * J.fondu; s.lacet = nb(s.lacet, 0) * (1 - J.fondu) + J.fl * J.fondu; }
         }
         return s;
       }
       s.pieds = false;                                        /* au roulage, il tient l’axe lui-même (voir tenirLigne, avion-vol.js) */
+      s.direct = true;                                        /* en « réaliste », ses ordres sont des braquages ; ceux du joueur, des g (voir loiRealiste, avion-vol.js) */
       mesurer(a, dt); guetter(a, m, dt);
       if (M.approche && !Ap) ouvrirApproche(a, m);
       if (B.neuf) tenirCeQuOnFait(a);

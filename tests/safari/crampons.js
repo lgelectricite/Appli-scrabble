@@ -122,7 +122,7 @@ const clique = async (sel, delai) => { await W.attends(s => !!document.querySele
 async function bulle() {
   for (let k = 0; k < 3; k++) {
     const l = await W.ev(() => { let v = document.getElementById('essai-voile'); if (!v) { v = document.body.appendChild(document.createElement('div')); v.id = 'essai-voile'; v.style.cssText = 'position:fixed;inset:0;z-index:2147483647'; v.addEventListener('pointerdown', () => { v.touche = 1; }); } v.touche = 0; return innerWidth; });
-    await W.doigt(l - 97, 174, 120); await P.attends(1500); if (await W.ev(() => document.getElementById('essai-voile').touche === 1)) break;
+    await W.vraiDoigt(l - 97, 174, 120); await P.attends(1500); if (await W.ev(() => document.getElementById('essai-voile').touche === 1)) break;
   }
   await W.ev(() => { document.getElementById('essai-voile').remove(); return 1; });
 }
@@ -196,9 +196,9 @@ async function pouce() {
       window.__doigts.dit('--- le pilote pose le doigt', ''); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height * k)];
     }, k);
     const lache = () => W.attends(() => window.__pouce.fin === 0, 4000).then(() => true, () => false);
-    await W.doigt(r[0], r[1], 700); await W.ev(() => { window.__doigts.dit('--- le pilote l’a levé', ''); return 1; }); await P.attends(500);
+    await W.vraiDoigt(r[0], r[1], 700); await W.ev(() => { window.__doigts.dit('--- le pilote l’a levé', ''); return 1; }); await P.attends(500);
     if (!await lache() && W.telephone && !await W.ev(() => window.__pouce.quand)) {      // le pilote de l’iPhone simulé garde parfois le lever pour lui, et ne le livre qu’au geste suivant : on touche le ciel, loin des boutons
-      await W.ev(() => { window.__pouce.clos = true; window.__doigts.dit('--- pas de lever : le pilote touche ailleurs', ''); return 1; }); await W.doigt(...await W.ev(() => [Math.round(innerWidth * 0.5), Math.round(innerHeight * 0.3)]), 60); await lache();
+      await W.ev(() => { window.__pouce.clos = true; window.__doigts.dit('--- pas de lever : le pilote touche ailleurs', ''); return 1; }); await W.vraiDoigt(...await W.ev(() => [Math.round(innerWidth * 0.5), Math.round(innerHeight * 0.3)]), 60); await lache();
     }
     l.push(Object.assign({ pose: r }, await W.ev(() => window.__pouce)));
   }

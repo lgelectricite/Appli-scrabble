@@ -468,12 +468,16 @@ function singe(id, g, minutes, coupe) {
   /* coût */
   require('v8').setFlagsFromString('--expose-gc'); const gc = require('vm').runInNewContext('gc');
   /* Fenêtres courtes : au-delà d’un méga-octet, un ramassage tombe au milieu et cache ce qui a été créé. L’étalon (vingt petits objets par image, créés exprès) prouve que la mesure voit.
-     On garde la fenêtre la plus basse : ce que le code crée à chaque image est dans toutes, une recompilation du moteur JavaScript dans quelques-unes. */
-  let puits = null; const cout = [];
+     On garde la fenêtre la plus basse : ce que le code crée à chaque image est dans toutes, une recompilation du moteur JavaScript dans quelques-unes.
+     Le code optimisé, le seul qui ne range pas ses nombres dans des objets, est préparé à part : sur une machine chargée il arrive tard. Tant que la mesure est haute, on lui laisse du temps et d’autres fenêtres. */
+  let puits = null; const cout = [], IMAGES = 250, attente = new Int32Array(new SharedArrayBuffer(4));
   for (const id of IDS) for (const etalon of [0, 20]) {
     const s = S.creer(id, { graine: 1 }), a = maquette(id, 'vol'), w = [], d = [], pas = (n) => { for (let i = 0; i < n; i++) { s.pas(a, froidHumide, 1 / 60); for (let k = 0; k < etalon; k++) puits = { a: k, b: puits === null, c: 1, d: 2 }; } };
     pas(4000); s.panne('feu', { moteur: 1 }); s.panne('gouverne'); pas(8000); s.evenements.length = 0;
-    for (let j = 0; j < 15; j++) { gc(); const h = process.memoryUsage().heapUsed, t0 = process.hrtime.bigint(); pas(1000); d.push(Number(process.hrtime.bigint() - t0) / 1e6); w.push((process.memoryUsage().heapUsed - h) / 1000); s.evenements.length = 0; }
+    for (let j = 0, bas = Infinity; j < 60 || j < 400 && !etalon && bas >= 600; j++) {
+      if (j >= 60) Atomics.wait(attente, 0, 0, 20);
+      gc(); const h = process.memoryUsage().heapUsed, t0 = process.hrtime.bigint(); pas(IMAGES); d.push(Number(process.hrtime.bigint() - t0) / 1e3 / IMAGES); w.push((process.memoryUsage().heapUsed - h) / IMAGES); s.evenements.length = 0; bas = Math.min(bas, w[j]);
+    }
     w.sort((x, y) => x - y); d.sort((x, y) => x - y); if (etalon) { cout[cout.length - 1].etalon = w[0]; continue; }
     /* trois fois dix minutes : une vraie fuite grossit à chaque fois, une recompilation du moteur JavaScript ne laisse un reste qu’une fois */
     let reste = Infinity; for (let j = 0; j < 3; j++) { gc(); const h1 = process.memoryUsage().heapUsed; for (let i = 0; i < 36; i++) { pas(1000); s.evenements.length = 0; } gc(); reste = Math.min(reste, process.memoryUsage().heapUsed - h1); }

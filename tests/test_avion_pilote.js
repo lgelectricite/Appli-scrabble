@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm'), { fork } =
 const ROOT = path.join(__dirname, '..');
 const O = require(ROOT + '/js/sim/outils.js'), V = require(ROOT + '/js/sim/avion-vol.js');
 const FICHIER = process.env.PILOTE ? path.resolve(process.env.PILOTE) : ROOT + '/js/sim/avion-pilote.js', PA = require(FICHIER);          /* PILOTE=… : essayer une variante */
+const { mancheNez } = require('./test_avion_vol.js');
 const KT = V.KT, DEG = 180 / Math.PI, MODES = ['assiste', 'realiste'];
 const f = (x, d) => x === null || x === undefined || x !== x ? '—' : (+x).toFixed(d === undefined ? 1 : d);
 const ecart = d => ((d % 360) + 540) % 360 - 180;                       /* angle ramené entre −180 et 180 */
@@ -132,7 +133,7 @@ function aLaMain(id, mode, o) {
     lu.push([g.roulisVise - a.roulis, g.tangageVise - a.tangage, (a.p || 0) * DEG, q]); const b = lu.length > 14 ? lu.shift() : [0, 0, 0, 0];
     if (mode === 'realiste') {
       ir = Math.max(-0.5, Math.min(0.5, ir + b[0] * 0.004 * dt)); sr += (B(b[0] * 0.05 - b[2] * 0.05 + ir) - sr) * dt / 0.12;
-      it = Math.max(-0.8, Math.min(0.8, it + b[1] * 0.03 * dt)); st += (B(b[1] * 0.085 - b[3] * 0.085 + it) - st) * dt / 0.12;
+      const qC = Math.max(-3, Math.min(3, b[1] * 0.8)); it = Math.max(-2, Math.min(2, it + (qC - b[3]) * 0.5 * dt)); st += (mancheNez(P, a, qC + (qC - b[3]) * 0.3 + it) - st) * dt / 0.12;          /* la main demande des g */
     } else {
       sr += (B(g.roulisVise / P.assiste.inclinaison) - sr) * dt / 0.2;
       it = Math.max(-0.8, Math.min(0.8, it + b[1] * 0.05 * dt)); st += (B(b[1] * 0.10 + it) - st) * dt / 0.2;
@@ -313,6 +314,40 @@ SCENARIOS.reprise = function ({ id, mode }) {
   if (P.moteur.x.length > 1) dit('un moteur coupé en croisière : altitude à ' + f(r.a.y - 700) + ' m près, cap à ' + f(ecart(r.a.cap - 90)) + '°', !r.fin && Math.abs(r.a.y - 700) < 15 && Math.abs(ecart(r.a.route - 90)) < 3);
   else dit('le seul moteur coupé : « ' + r.fin + ' »', /aucun moteur/.test(r.fin || '') && !!r.p.debraye);
   return L;
+};
+
+/*
+ * le témoin passe en tangage : le pilote rend la main, manche au neutre ou déjà tenu, puis le joueur la lui rend. En « réaliste » l’un braque la gouverne, l’autre demande
+ * des g (« direct », avion-vol.js) : ni marche ni à-coup. Le même vol (montée, virage, palier, descente) est rejoué à chaque fois. En « assisté » le neutre veut le palier :
+ * l’avion quitte sa montée aussitôt, on ne regarde donc qu’un dixième de seconde.
+ */
+SCENARIOS.temoin = function ({ id, mode }) {
+  const n = (id + ' ' + mode).padEnd(17), P = V.AVIONS[id], N = mode === 'realiste' ? 12 : 6, leger = P.masse < 20000, alt = leger ? 900 : 2500, vz = { cigale: 2.5, mistral: 6, pelican: 4 }[id] || 10, m = { sol: () => ({ y: 0, nx: 0, ny: 1, nz: 0, type: 'terre', piste: null }), hauteur: () => 0, vent: null }; let faux = 0;
+  /* le pilote vole ; rend : l’instant où il rend la main, manche à x ; prend : le joueur vole d’abord, manche à x, et engage le pilote à cet instant-là */
+  const vol = (T, x, rend, prend) => {
+    const a = V.creer(id, { y: alt, cap: 90, vitesse: P.vitesses.croisiere * 0.9, pente: 0, assistance: mode, train: false, volets: 0, graine: 3 }), p = PA.creer(id, { pistes: [] }), c = ordres(a), l = [], i0 = Math.round((prend || rend) * 60); let k = 0;
+    if (!prend) p.engager(true, a);
+    for (let i = 0; i < T * 60; i++) {
+      const t = i / 60, moi = prend ? i < i0 : i >= i0;
+      if (!prend && !moi) { if (k === 0 && t >= 3) { k = 1; p.mode({ altitude: alt + 2000, vz: vz }); } if (k === 1 && t >= 9) { k = 2; p.mode({ cap: 160 }); } if (k === 2 && t >= 17) { k = 3; p.mode({ altitude: a.y + 40 }); } if (k === 3 && t >= 24) { k = 4; p.mode({ altitude: a.y - 1500, vz: -vz }); } }
+      if (i === i0) p.engager(!!prend, a);
+      c.tangage = moi && (!prend || t > 0.5) ? x : 0; c.roulis = c.lacet = 0; p.pas(a, m, 1 / 60, c); if (c.direct !== !moi) faux++; V.pas(a, c, m, 1 / 60); l.push([a.g, a.gouvernes.profondeur]); a.evenements.length = p.evenements.length = 0;
+    }
+    return l;
+  };
+  const suivi = vol(31, 0, 99), R = { g0: 0, b0: 0, g1: 0, b1: 0, g2: 0, b2: 0 };
+  for (let t = 3.6; t < 30; t += 1.3) {
+    const i = Math.round(t * 60), neutre = vol(t + 0.2, 0, t), tenu = [-0.55, 0.55].map(x => vol(t + 0.2, x, t));
+    for (let j = i; j < i + N; j++) R.g0 = Math.max(R.g0, Math.abs(neutre[j][0] - suivi[j][0])); R.b0 = Math.max(R.b0, Math.abs(neutre[i][1] - neutre[i - 1][1]));
+    tenu.forEach(l => { for (let j = i; j < i + 6; j++) R.g1 = Math.max(R.g1, Math.abs(l[j][0] - neutre[j][0])); R.b1 = Math.max(R.b1, Math.abs(l[i][1] - l[i - 1][1]), Math.abs(l[i + 1][1] - l[i][1])); });
+  }
+  for (let t = 1.5; t < 3; t += 0.37) [-0.3, 0, 0.3].forEach(x => { const i = Math.round(t * 60), l = vol(t + 0.3, x, 0, t); for (let j = i; j < i + 12; j++) R.g2 = Math.max(R.g2, Math.abs(l[j][0] - l[j - 1][0])); R.b2 = Math.max(R.b2, Math.abs(l[i][1] - l[i - 1][1])); });
+  return [
+    [n + 'il rend la main, manche au neutre : ' + f(R.g0, 3) + ' g d’écart en 0,' + N / 6 + ' s, braquage à ' + f(R.b0, 3) + ' près', R.g0 < 0.03 && R.b0 < 0.02],
+    [n + 'il rend la main, manche déjà tenu : ' + f(R.g1, 3) + ' g en 0,1 s, braquage à ' + f(R.b1, 3) + ' près', R.g1 < 0.03 && R.b1 < 0.02],
+    [n + 'il reprend la main, manche tenu ou non : ' + f(R.g2, 3) + ' g par image, braquage à ' + f(R.b2, 3) + ' près', R.g2 < 0.03 && R.b2 < 0.03],
+    [n + 'la gouverne est à lui quand il est engagé, au joueur sinon', !faux]
+  ];
 };
 
 /* des effets complets, comme ceux que tient avion-systemes.js : tout va bien, sauf la moitié de l’efficacité des gouvernes */
@@ -652,6 +687,7 @@ ajoute('instable', { nom: 'poussé de 60 m à côté de l’axe à 110 m', id: '
 ajoute('relief', { id: 'mistral', mode: 'assiste' }); ajoute('relief', { id: 'cigale', mode: 'realiste' }); ajoute('relief', { id: 'comete', mode: 'realiste' }); ajoute('relief', { id: 'pelican', mode: 'assiste' });
 ajoute('route', { id: 'comete', mode: 'assiste', demo: 'monaco', kt: 0 }); ajoute('route', { id: 'mistral', mode: 'realiste', demo: 'cannes-nice', kt: 20 }); ajoute('route', { id: GROS, mode: 'realiste', demo: 'sud', kt: 20 }); ajoute('route', { id: 'pelican', mode: 'assiste', demo: { de: 'nice', vers: 'cannes' }, kt: 0 }); ajoute('route', { id: 'cigale', mode: 'realiste', demo: { de: 'sud', vers: 'nice-04r/22L' }, kt: 10 });
 MODES.forEach(mode => { ajoute('reprise', { id: 'comete', mode }); ajoute('reprise', { id: 'cigale', mode }); });
+['cigale', 'mistral', 'pelican', 'comete', GROS].forEach(id => MODES.forEach(mode => ajoute('temoin', { id, mode })));
 ['refus', 'gouvernes', 'courte', 'nez', 'images'].forEach(q => ajoute('divers', q));
 ['glissements', 'glissements en tournant', 'armement', 'altitudes', 'refus', 'attente', 'talus', 'versant', 'relief tardif', 'remise en vallée', 'paroi', 'axe lointain', 'tour court', 'longueur', 'juste', 'volets', 'cadence', 'vallées', 'crête', 'dépassée', 'conseil', 'ailleurs', 'au vent', 'vallée', 'trop haut', 'vent arrière'].forEach(q => ajoute('europe', q));
 MODES.forEach(mode => { ajoute('guide', { id: 'comete', mode, sens: 'nice-04r/04R', kt: 12, raf: 4 }); ajoute('guide', { id: 'cigale', mode, sens: 'cannes-17/35', kt: 0 }); ajoute('guide', { id: GROS, mode, sens: 'nice-04r/04R', kt: 0 }); ajoute('guide', { id: 'pelican', mode, sens: 'cannes-17/35', kt: 12, raf: 4 }); });
@@ -710,7 +746,7 @@ async function principal() {
   }
 
   /* les plus longs d’abord, pour que tout finisse ensemble */
-  const poids = { route: 9, remise: 8, reprise: 8, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
+  const poids = { route: 9, remise: 8, reprise: 8, temoin: 2, divers: 7, instable: 6, relief: 6, panne: 3, guide: 2, modes: 4, taux: 5, atterrissages: 2, europe: 5 };
   const file = TACHES.map((t, i) => i).filter(i => !filtre || TACHES[i].nom.includes(filtre)).sort((x, y) => poids[TACHES[y].nom] - poids[TACHES[x].nom] || x - y), res = [];
   const N = Math.max(2, Math.min(8, require('os').cpus().length, file.length));
   await Promise.all(Array.from({ length: N }, () => new Promise((fin) => {
@@ -720,7 +756,7 @@ async function principal() {
     o.on('exit', () => { if (tache >= 0) { res[tache] = { l: [[TACHES[tache].nom + ' : le processus s’est arrêté', false]], ms: 0 }; } fin(); });
   })));
 
-  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
+  const TITRES = { atterrissages: 'atterrissages automatiques', panne: 'un moteur en moins', modes: 'cap, altitude, vitesse', taux: 'taux de montée choisi', remise: 'remises de gaz', instable: 'approches instables', relief: 'garde au relief', route: 'itinéraires volés', reprise: 'reprise en main et garde-fous', temoin: 'le témoin passe en tangage', divers: 'refus, effets, cadence', guide: 'directeur de vol', europe: 'en Europe : route, piste et approche' };
   Object.keys(TITRES).forEach(nom => {
     const l = TACHES.map((t, i) => t.nom === nom && res[i] ? res[i] : null).filter(Boolean); if (!l.length) return;
     console.log('\n— ' + TITRES[nom] + ' —');
