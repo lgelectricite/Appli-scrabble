@@ -2171,7 +2171,7 @@
           classe('nu', E.cible, 'nu', g.type === 'piste' && P.assiste && !a.panne && g.dist < P.F.approche);
           E.cible.style.opacity = (g.type === 'anneau' ? lisse(1.0, 0.7, taille / (H2 * 0.62)) : 1).toFixed(2);
         } else {
-          fle = g.type === 'piste' ? !courte || g.dist > 160 && abs(V.x) > abs(V.z) * 0.8 : g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien ; en courte finale non plus. Piste dépassée ou quittée, elle revient */
+          fle = g.type === 'piste' ? !courte || g.dist > 160 && abs(V.x) > abs(V.z) * 0.7 : g.dist > 160 || g.type !== 'feu' && g.type !== 'cible' && g.type !== 'radeau';      /* juste au-dessus du but, une flèche vers le bas ne dit plus rien ; en courte finale non plus. Piste dépassée ou quittée, elle revient */
           x = V.x; y = -V.y; if (V.z < 0 && abs(x) < abs(V.z) * 0.15) x = x < 0 ? -abs(V.z) : abs(V.z);
           s = Math.atan2(y, x); if (V.z < 0) s = Math.atan2(y * 0.35, x);
           q = 1 / sqrt(pow2(cos(s) / (L2 * 0.5)) + pow2(sin(s) / (H2 * 0.54)));

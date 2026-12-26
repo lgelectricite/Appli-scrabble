@@ -96,6 +96,8 @@ GG.sim.charge.hdAuto(ms, accord)                                 (les mêmes, un
 GG.sim.charge.mo(octets) → '16 Mo'                               (en millions d’octets, comme le téléphone et le forfait les comptent)
 GG.sim.charge.pret() → Promise<bool>                             (tout l’obligatoire est déjà en cache ?)
 GG.sim.charge.occupe() → bool                                    (un décor se télécharge : l’appli attend qu’il finisse avant de se recharger)
+GG.sim.charge.ceder(suite)                                       (entre deux tranches de calcul : rend la main au navigateur sans les 4 ms de setTimeout ;
+                                                                  jamais dans une boucle qui ne fait qu’attendre des photos, elle tournerait à vide)
 ```
 Les scripts sont ajoutés une seule fois ; une erreur réseau donne une Promise rejetée avec un message en français.
 Les fichiers 3D (`data/cote-azur/`, `vendor/three.min.js`) vivent dans leur propre cache (`gggames-3d-N`), qui
@@ -159,10 +161,13 @@ e.boucle(function (dt, t) {})   dt borné ; e.pause(bool) ; e.enPause ; e.point(
 e.qualite  'eco' | 'normale' | 'haute' (+ résolution dynamique, ne descend jamais sous une image lisible)
 e.capture() → dataURL ; e.fermer(enchaine)      enchaine : on rouvre dans la foulée, on ne quitte pas le plein écran
    aussi dans ouvrir({…}) : peutReprendre() → '' | 'vol' | 'debut', surReprendre()      image perdue en route : le bouton « Reprendre le vol »
+                            surPanne(cause)      image perdue ou jeu planté, la carte est là : au jeu de faire taire ses sons
+e.repos()      la partie est finie, sa carte est à l’écran : le téléphone a le droit de s’éteindre jusqu’au prochain bouton touché
 GG.sim.retour() → true si le bouton retour d’Android a été traité (pause au lieu de quitter)
 ```
 Toujours en paysage : plein écran + `screen.orientation.lock` si possible, sinon le conteneur est tourné de 90° en CSS.
-Verrou d’écran allumé (`wakeLock`), pause automatique quand l’appli passe en arrière-plan, encoches
+Verrou d’écran allumé (`wakeLock`) pendant la partie seulement : rendu en pause, derrière une carte de panne, sur la carte de fin (`e.repos()`) et
+en quittant, jamais demandé deux fois à la fois. Pause automatique quand l’appli passe en arrière-plan, encoches
 (`env(safe-area-inset-*)`) respectées, geste de zoom et défilement bloqués dans l’écran de jeu seulement.
 
 **Tailles.** `#sim-plein` porte `petit` (hauteur < 380 : les boutons se serrent), `trapu` (< 520, tous les téléphones couchés : pause et bilan passent
@@ -174,6 +179,12 @@ quand le bandeau de panne est là (`--sk-mb` : jusqu’où il va ; il a la haute
 consigne et les pastilles n’ont plus la place : on raccourcit, on serre, puis on retire les pastilles, jamais l’inverse. Sur `.vj-hud` : `etroit`,
 `mince` et `bas`, d’après la place entre les encoches (`e.marges`), pas d’après l’écran : sur un iPhone couché, la barre du bas prend 21 points et les
 bords 47 à 62. Un essai d’affichage sans ces marges ne dit rien des téléphones récents.
+
+**Pages de menu (et tous les autres jeux).** La hauteur qui sert est `--haut` (css/style.css) : l’écran moins l’encoche et la barre du bas. On cale une
+page ou un plateau sur elle, jamais sur `100vh`, sinon la page défile pour rien ou le bas reste caché. L’en-tête commun monte déjà dans la marge de
+l’encoche. Une barre collée en bas (`position: sticky; bottom: 0`, dernière de la page) prend `margin-bottom: calc(-20px - env(safe-area-inset-bottom))`
+et garde la marge de l’iPhone dans son propre rembourrage : elle reste au bord en fin de page. Ce qui doit défiler dans `#sim-plein` porte
+`touch-action: pan-x pan-y` : téléphone verrouillé, l’image est tournée et le doigt part de côté.
 
 **Budget et finesse.** `e.qualite` est le budget (textures, ombres), `e.finesse` la netteté. Un iPhone en « Auto » prend le budget `normale` et la
 finesse `haute` : sa puce suit, sa mémoire non. Ce que le téléphone nous apprend se garde (`gg-sim-mesure-2`) : trop lent, un cran de moins pendant sept
@@ -499,11 +510,15 @@ GG.sim.inclinaison.possible() → bool ; .demander() → Promise<'ok'|'refuse'|'
 var n = GG.sim.inclinaison.creer({type:'avion'|'voiture', reglages, horloge})
 n.mesure(beta, gamma, angleImage, t)   une mesure du capteur (branchée par n.brancher(ecran))
 n.lire(t, sortie) → {roulis −1..1, tangage −1..1, vivant:bool, brut:{roulis°, assiette°}}   prêt pour le modèle de vol
+n.attend() → secondes passées à attendre un neutre (téléphone encore debout) ; au-delà de 2, le jeu dit « Redressez l’image pour piloter »
 n.centrer()   la tenue actuelle devient le neutre ; n.regler({sensibilite, roulisMax, tangageMax, inverse, douceur}) ; n.debrancher()
 GG.sim.inclinaison.essai(ecran, n) → Promise<'incliner'|'doigt'>   écran « Prenez votre avion en main » du premier vol
 ```
 - **Toutes les tenues marchent** : assis, debout, allongé, téléphone presque à plat ou dressé. Le neutre est la tenue au moment de « Centrer »
   (automatique au départ et à la reprise ; bouton toujours visible en vol). Paysage gauche ou droit, image tournée en CSS comprise.
+- **Téléphone encore debout au départ ou à la reprise** : le neutre attend. Au-delà de 65° de travers, jamais de neutre ; entre 27° et 65°, seulement après
+  cinq secondes (quelqu’un qui joue vraiment penché) ; ensuite la main doit être redevenue calme. Sans cela, le neutre se prenait au milieu du geste et
+  l’avion partait en virage serré.
 - **Volant** : tourner le téléphone comme un volant = roulis ; ramener le haut vers soi = nez qui monte (inversable). Course ±30 à 32° et ±20° en assisté,
   ±38 à 40° et ±24 à 26° en réaliste, selon l’avion (`PROFILS`). En réaliste, 3 à 6° de tangage sont une correction fine, 10 à 15° une manœuvre ordinaire, et le bout
   de la course demande tout : la douceur au centre est dans la loi de vol (§ 6), la courbe du téléphone n’en rajoute presque pas, sauf pour le Mistral.
