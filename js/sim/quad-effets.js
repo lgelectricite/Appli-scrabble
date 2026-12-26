@@ -925,10 +925,11 @@
     /* la poussière renvoie surtout vers l’avant (contre-jour), mais un nuage épais renvoie aussi vers le soleil : dans le dos, il est plus clair que le sol */
     '  float cs = dot( vue, uLumDir ); vPh = vec2( 0.55 * hg( cs, 0.70 ) + 0.45 * hg( cs, 0.15 ) + 0.30 * hg( cs, - 0.40 ), hg( cs, 0.82 ) );',
     '  vAmb = eCiel( mix( uCielE * 0.62 + uSolE * 0.38, uCielE * 0.36 + uSolE * 0.84, step( 1.5, iE.z ) * ( 1.0 - feu ) ), dist ) * ouvert; { float oe = eOeil( vSun * max( uLumDir.y, 0.22 ) + vAmb, dist ); vSun *= oe; vAmb *= oe * RECIPROCAL_PI; } if ( iE.z > 0.5 && iE.z < 1.5 ) { float nu = 1.0 - 0.62 * uNuit; vSun *= nu; vAmb *= nu; }',
-    '  if ( uPhare.w > 0.0 ) { vec3 q = rel - uPhare.xyz; float d = length( q ); vAmb += vec3( 1.0, 0.95, 0.86 ) * phares( q, d ) * ( 0.05 + hg( - dot( q / max( d, 0.01 ), vue ), 0.35 ) ); }',
+    /* la nuit, la poussière que les phares n’éclairent pas est un voile noir : derrière la machine, elle cacherait la piste éclairée ; on la laisse deviner */
+    '  float noir = 0.70 * uNuit; if ( uPhare.w > 0.0 ) { vec3 q = rel - uPhare.xyz; float d = length( q ), ph = phares( q, d ); vAmb += vec3( 1.0, 0.95, 0.86 ) * ph * ( 0.05 + hg( - dot( q / max( d, 0.01 ), vue ), 0.35 ) ); noir *= 1.0 - smoothstep( 0.0, 0.8, ph ); } if ( iE.z < 0.5 ) vCol.a *= 1.0 - noir;',
     '  vBt = mTraverse( rel, cameraPosition.y ); vBc = mCielDe( vue ) * ( 1.0 - vBt );',
     /* le voile bas : la poussière où baigne l’œil lui-même, collée au bas de l’image ; iP.w : sa hauteur (part de la demi-image) */
-    '  if ( iE.z > 4.5 ) { gl_Position = vec4( position.x, position.y * 0.5 * iP.w - 1.0 + 0.5 * iP.w, - 0.98, 1.0 ); vCol.a = iC.a; vY = vec2( position.y * 0.5 + 0.5, 1.0 ); vBt = vec3( 1.0 ); vBc = vec3( 0.0 ); }',
+    '  if ( iE.z > 4.5 ) { gl_Position = vec4( position.x, position.y * 0.5 * iP.w - 1.0 + 0.5 * iP.w, - 0.98, 1.0 ); vCol.a = iC.a; vY = vec2( position.y * 0.5 + 0.5, 1.0 ); vCol.a *= 1.0 - 0.70 * uNuit; vBt = vec3( 1.0 ); vBc = vec3( 0.0 ); }',
     '}'
   ].join('\n');
   var GRAIN_F = [
