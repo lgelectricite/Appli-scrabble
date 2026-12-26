@@ -1,0 +1,76 @@
+/*
+ * Sonde de « Crampons » : ce que la puce graphique d’Apple accepte des images serrées, et du serrage que le jeu lui fait faire au premier départ (js/sim/quad-modeles.js, serrer).
+ *   node tests/safari/crampons_puce.js mac|iphone
+ * Chaque étape a son contexte à elle, et l’on regarde s’il y survit : un contexte perdu, c’est l’image du jeu qui se coupe. Puis ce que le système a écrit pendant ce temps.
+ */
+'use strict';
+const P = require('./pilote.js'), fs = require('fs'), path = require('path'), SUR = process.argv[2] || 'mac', C = process.env.GG_CAPTURES || path.join(__dirname, 'captures'), t0 = Date.now();
+/* la même parade que crampons.js sur les Mac virtuels */
+const TOILES = /const TOILES = (\(\) => \{[\s\S]*?\n\});/.exec(fs.readFileSync(path.join(__dirname, 'crampons.js'), 'utf8'))[1];
+
+/* ------------------------------------------------------------------ dans la page */
+const PREPARE = async () => {
+  const script = s => new Promise((ok, non) => { const e = document.createElement('script'); e.src = s; e.onload = ok; e.onerror = () => non(new Error('introuvable : ' + s)); document.head.appendChild(e); });
+  if (!window.THREE) await script('vendor/three.min.js'); if (!GG.sim.outils) await script('js/sim/outils.js').catch(() => 0);
+  const t = await (await fetch('js/sim/quad-modeles.js')).text(); (0, eval)(t.replace('interne: { detacher: detacher,', 'interne: { serrer: serrer, blocs: blocs, fidele: fidele, couleur: SERRE_COULEUR, relief: SERRE_RELIEF, detacher: detacher,'));
+  const im = await createImageBitmap(await (await fetch('data/quad/vehicules/sanglier-couleur.webp')).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), c = document.createElement('canvas');
+  const S = window.__S = { I: GG.sim.quadModeles.interne, octets: {}, l: [] };
+  for (const n of [64, 256, 512, 1024]) { c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, n, n); S.octets[n] = new Uint8Array(x.getImageData(0, 0, n, n).data); }
+  const TOUT = '#version 300 es\nprecision highp float;\nin vec2 p; void main() { gl_Position = vec4( p, 0.0, 1.0 ); }';
+  S.programme = (g, f) => {
+    const p = g.createProgram(), s = [[g.VERTEX_SHADER, TOUT], [g.FRAGMENT_SHADER, f]].map(([k, t]) => { const s = g.createShader(k); g.shaderSource(s, t); g.compileShader(s); g.attachShader(p, s); return s; });
+    g.bindAttribLocation(p, 0, 'p'); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error('refusé : ' + s.map(s => g.getShaderInfoLog(s)).join(' ') + (g.getProgramInfoLog(p) || '')); g.useProgram(p);
+    const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0); return p;
+  };
+  S.cible = (g, l, h, f, k, y) => { const t = g.createTexture(), b = g.createFramebuffer(); g.activeTexture(g.TEXTURE3); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, f, l, h); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.NEAREST); g.bindFramebuffer(g.FRAMEBUFFER, b); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, t, 0); g.viewport(0, 0, l, h); return g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE ? 'cible complète' : 'cible refusée'; };
+  /* un ton uni : ce qu’une image rend, du plus sombre au plus clair ; couches : une image à deux étages */
+  S.lit = (g, couches) => {
+    S.programme(g, '#version 300 es\nprecision highp float; precision highp sampler2DArray; uniform sampler2D' + (couches ? 'Array' : '') + ' t; out vec4 c; void main() { vec2 u = gl_FragCoord.xy / 16.0; c = vec4( textureLod( t, ' + (couches ? 'vec3( u, 1.0 )' : 'u') + ', 0.0 ).rgb, 1.0 ); }'); S.cible(g, 16, 16, g.RGBA8);
+    g.drawArrays(g.TRIANGLES, 0, 3); const lu = new Uint8Array(1024); g.readPixels(0, 0, 16, 16, g.RGBA, g.UNSIGNED_BYTE, lu); let a = 255, b = 0; for (let i = 0; i < 1024; i++) if (i % 4 < 3) { a = Math.min(a, lu[i]); b = Math.max(b, lu[i]); } return 'premier point ' + lu.slice(0, 3).join('.') + ', de ' + a + ' à ' + b;
+  };
+  const GRIS = { etc: [0x80, 0x80, 0x80, 2, 0, 0, 0, 0], astc: [0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x86, 0x86, 0x86, 0x86, 0x86, 0x86, 0xFF, 0xFF], eac: [0x86, 0x1D, 0, 0, 0, 0, 0, 0] };
+  /* une image unie de n × n, dans le format f, envoyée de trois façons */
+  S.uni = (g, f, bloc, n, facon, mode) => {
+    const B = GRIS[bloc], N = n * n / 16, d = new Uint8Array(N * B.length); for (let i = 0; i < N; i++) d.set(B, i * B.length); const t = g.createTexture(), K = facon === 'couches' ? g.TEXTURE_2D_ARRAY : g.TEXTURE_2D; g.activeTexture(g.TEXTURE0); g.bindTexture(K, t);
+    if (facon === 'couches') { g.texStorage3D(K, 1, f, n, n, 2); g.compressedTexSubImage3D(K, 0, 0, 0, 1, n, n, 1, f, d); } else if (facon === 'place') { g.texStorage2D(K, 1, f, n, n); g.compressedTexSubImage2D(K, 0, 0, 0, n, n, f, d); } else g.compressedTexImage2D(K, 0, f, n, n, 0, d);
+    g.texParameteri(K, g.TEXTURE_MIN_FILTER, mode || g.NEAREST); g.texParameteri(K, g.TEXTURE_MAG_FILTER, mode || g.NEAREST); return S.lit(g, facon === 'couches') + (g.getError() ? ', ERREUR' : '');
+  };
+  return 1;
+};
+/* une étape, dans un contexte neuf ; ce qu’elle dit, sa durée, et si le contexte a survécu */
+const ETAPE = async nom => {
+  const S = window.__S, c = document.createElement('canvas'); c.width = c.height = 16; let g, r, dit = '', perdu = ''; c.addEventListener('webglcontextlost', e => { perdu = 'événement après ' + Math.round(performance.now() - t) + ' ms' + (e.statusMessage ? ' (' + e.statusMessage + ')' : ''); });
+  const etc = () => g.getExtension('WEBGL_compressed_texture_etc'), astc = () => g.getExtension('WEBGL_compressed_texture_astc'), entiers = (l, h) => { S.programme(g, '#version 300 es\nprecision highp float; precision highp int; out uvec4 o; void main() { o = uvec4( uint( gl_FragCoord.x ), uint( gl_FragCoord.y ), 7u, 4000000000u ); }'); const q = S.cible(g, l, h, g.RGBA32UI); g.drawArrays(g.TRIANGLES, 0, 3); const lu = new Uint32Array(4 * l * h); g.readPixels(0, 0, l, h, g.RGBA_INTEGER, g.UNSIGNED_INT, lu); return q + ', dernier point ' + lu.slice(-4).join('.'); };
+  const vrai = (n, genre) => { r = new THREE.WebGLRenderer({ canvas: c, antialias: false }); g = r.getContext(); r.autoClear = false; const t = new THREE.DataTexture(n > 1024 ? new Uint8Array(n * n * 4).fill(120) : S.octets[n], n, n); if (!genre) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; r.initTexture(t); const a = performance.now(), N = S.I.blocs(THREE, r, {}, t, n, n, genre, true); return 'serrée en ' + Math.round(performance.now() - a) + ' ms, premier bloc ' + (N ? Array.from(N[0].data.subarray(0, 8)).map(v => v.toString(16)).join(' ') + ', pleins ' + Math.round(100 * N[0].data.reduce((a, v) => a + (v ? 1 : 0), 0) / N[0].data.length) + ' %' : 'refusé'); };
+  const E = {
+    'ETC2, 32², envoi simple': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32), 'ETC2, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 32, 'place'), 'ETC2 sRVB, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_SRGB8_ETC2, 'etc', 32, 'place'), 'ETC2, 512², place puis envoi': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'place'),
+    'ETC2, 512², en couches': () => S.uni(g, etc().COMPRESSED_RGB8_ETC2, 'etc', 512, 'couches'), 'EAC, 32², place puis envoi': () => S.uni(g, etc().COMPRESSED_R11_EAC, 'eac', 32, 'place'), 'ASTC, 32², place puis envoi': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 32, 'place'), 'ASTC, 512², en couches': () => S.uni(g, astc().COMPRESSED_RGBA_ASTC_4x4_KHR, 'astc', 512, 'couches'),
+    'entiers de 32 bits, 16 × 16': () => entiers(16, 16), 'entiers de 32 bits, 128 × 341': () => entiers(128, 341), 'entiers de 32 bits, 512 × 1023': () => entiers(512, 1023),
+    'le nuanceur de la couleur, seul': () => { S.programme(g, '#version 300 es\n' + S.I.couleur); return 'compilé'; }, 'le nuanceur du relief, seul': () => { S.programme(g, '#version 300 es\n' + S.I.relief); return 'compilé'; },
+    'couleur, 64²': () => vrai(64, 0), 'couleur, 256²': () => vrai(256, 0), 'couleur, 512²': () => vrai(512, 0), 'couleur, 1024²': () => vrai(1024, 0), 'relief, 256²': () => vrai(256, 1), 'relief, 1024²': () => vrai(1024, 1), 'relief, 2048²': () => vrai(2048, 1)
+  };
+  if (!nom) return Object.keys(E);
+  const t = performance.now(); try { if (!/^(couleur|relief)/.test(nom)) g = c.getContext('webgl2', { antialias: false }); dit = E[nom](); } catch (e) { dit = 'ARRÊT : ' + String(e && e.message || e).slice(0, 300); }
+  const ms = Math.round(performance.now() - t); await new Promise(ok => setTimeout(ok, 600)); const mort = !!g && g.isContextLost(), faute = g && !mort ? g.getError() : 0; try { if (r) r.dispose(); if (g && !mort) g.getExtension('WEBGL_lose_context').loseContext(); } catch (e) { /* déjà rendu */ }
+  return nom + ' : ' + dit + ' [' + ms + ' ms]' + (faute ? ', faute ' + faute : '') + (mort || perdu ? ', CONTEXTE PERDU ' + perdu : '');
+};
+
+/* ------------------------------------------------------------------ ce que le système a écrit */
+function journal(W, minutes) {
+  const qui = 'process CONTAINS "WebKit" OR process CONTAINS "Safari" OR process CONTAINS "MTL" OR process CONTAINS "Metal"', ou = W.telephone ? 'xcrun simctl spawn ' + W.telephone.id + ' ' : '';
+  const t = P.sh(ou + 'log show --last ' + minutes + "m --info --style compact --predicate '" + qui + "' 2>&1 | tail -c 40000000", 280000); fs.mkdirSync(C, { recursive: true }); fs.writeFileSync(path.join(C, 'journal-' + SUR + '.txt'), t);
+  const l = t.split('\n').filter(x => /webgl|contextgl|context.{0,20}lost|lost.{0,20}context|command buffer|metal|mtl|gpu ?process.{0,40}(exit|crash|terminat|unrespons|invalid|clos)|unrespons|timed? ?out|jetsam|assert|abort|kIOGPU|page ?fault|hang/i.test(x) && !/timeoutInterval|NSURL|CFNetwork/.test(x));
+  console.log('--- le journal : ' + t.split('\n').length + ' lignes, dont ' + l.length + ' à lire'); const vus = {}; l.forEach(x => { const k = x.replace(/^\S+ \S+ /, '').replace(/0x[0-9a-f]+|\d+/g, '#').slice(0, 200); vus[k] = (vus[k] || 0) + 1; if (vus[k] < 3) console.log('  ' + x.slice(0, 420)); });
+}
+
+(async () => {
+  const U = await P.serveur(process.env.GG_SANS); let W = null; for (let k = 0; !W; k++) { try { W = await P.ouvrir({ sur: SUR, essais: 30, port: 4455 + k }); await Promise.race([W.va(U), P.attends(150000).then(() => { throw new Error('rien au bout de 150 s'); })]); } catch (e) { console.log('  le pilote ne suit pas (' + e.message.slice(0, 160) + ')'); if (k > 2) throw e; W = null; } }
+  try {
+    console.log('Safari ' + W.capacites.browserVersion + (W.telephone ? ', ' + W.telephone.nom + ', iOS ' + W.telephone.ios : '')); await W.attends(() => !!(window.GG && GG.byId && GG.byId.quad), 90000); await P.attends(4000);
+    const t = await W.ev('(' + TOILES + ')'); await W.evp(PREPARE); console.log('  toiles ' + t);
+    for (const n of await W.evp(ETAPE, '')) { const h = new Date().toISOString().slice(11, 23); let x; try { x = await W.evp(ETAPE, n); } catch (e) { x = n + ' : LE PILOTE : ' + e.message.slice(0, 200); } console.log('  ' + h + '  ' + x); }
+    P.incidents(t0, C).forEach(i => console.log('  TOMBÉ : ' + JSON.stringify([i.processus, i.exception, i.fin, i.asi, i.fil, (i.pile || []).slice(0, 14)]).slice(0, 3000)));
+    journal(W, Math.min(15, Math.ceil((Date.now() - t0) / 60000)));
+  } finally { await W.fermer(); }
+  process.exit(0);
+})().catch(e => { console.log('ÉCHEC', e.stack); process.exit(1); });

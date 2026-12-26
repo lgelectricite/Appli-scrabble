@@ -75,10 +75,12 @@ function banc() {
   /* ma radio se tait : ce que j’envoie attend, puis part d’un coup (rend de quoi la rétablir) ; ce que l’on m’envoie arrive toujours */
   B.muette = () => { const S = WebSocket.prototype, f = S.send, q = []; S.send = function (d) { q.push([this, d]); }; return () => { S.send = f; q.forEach(([w, d]) => { if (w.readyState === 1) w.send(d); }); }; };
   B.ecoute = () => { const H = B.jeu().H, t = H.toast; B.mots = []; H.toast = function (m) { const r = t.apply(H, arguments); if (r !== false) B.mots.push(m); return r; }; };
-  /* ce que fait iOS quand la mémoire manque : l’image s’en va. On touche le bouton du panneau, et l’on attend la suite ; refuse : une fois, l’iPhone ne la rend pas, et l’on touche « Réessayer » */
-  B.couper = async (bouton, refuse) => {
-    const P = B.jeu(), e = B.e; e.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+  /* ce que fait iOS quand la mémoire manque : l’image s’en va, et la carte graphique revient presque aussitôt, vide. On touche le bouton du panneau, et l’on attend la suite ; refuse : une fois, l’iPhone ne la rend pas, et l’on touche « Réessayer » ;
+     attente : le joueur ne touche rien pendant ce temps, et rien ne doit bouger */
+  B.couper = async (bouton, refuse, attente) => {
+    const P = B.jeu(), e = B.e, x = e.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 80);
     if (!await B.attendre(() => B.textes('button').some(t => bouton.test(t)), 30)) return { rate: 'pas de bouton', vus: B.textes('button') };
+    if (attente) { const n = B.barre.length; await B.dort(attente); const tient = B.textes('button').some(t => bouton.test(t)); if (!tient || B.jeu() !== P || B.barre.length > n + 1) return { rate: 'le chargement ne s’est pas arrêté', tient, parti: B.jeu() !== P, barre: B.barre.slice(n - 1).slice(0, 12), erreur: B.erreur, vus: B.textes('button') }; }
     const dit = B.textes('.sim-panneau').join(' | '), W = THREE.WebGLRenderer; let refus = ''; if (refuse) THREE.WebGLRenderer = function () { throw new Error('refusé par l’essai'); }; B.touche(bouton);
     if (refuse) { const vu = await B.attendre(() => B.textes('button').indexOf('Réessayer') >= 0, 60); refus = B.textes('.sim-panneau').join(' | '); THREE.WebGLRenderer = W; if (!vu) return { rate: 'pas de second essai', dit, refus }; B.touche(/^Réessayer$/); }
     const ok = await B.attendre(() => { const Q = B.jeu(); return Q && Q !== P && /route|expose/.test(Q.phase); }, 400); return { dit, refus, rate: ok ? '' : 'rien ne revient' };
@@ -233,9 +235,9 @@ function consignes() {
     console.log('--- Le chargement : coupé, annulé, repris');
     const p = await page();
     let r = await p.evaluate(async l => {
-      const o = {}; B.lancer({ libre: l }); o.vu = await B.attendre(() => /garrigue/.test(B.barre[B.barre.length - 1] || ''), 300); o.coupe = await B.couper(/essayer|reprendre|rouvrir/i); const P = B.jeu(); o.phase = P && P.phase; o.carton = !!(P && P.panneau); return o;
+      const o = {}; B.lancer({ libre: l }); o.vu = await B.attendre(() => /garrigue/.test(B.barre[B.barre.length - 1] || ''), 300); o.coupe = await B.couper(/essayer|reprendre|rouvrir/i, false, 5000); const P = B.jeu(); o.phase = P && P.phase; o.carton = !!(P && P.panneau); return o;
     }, LIBRE);
-    check('l’image perdue pendant « La garrigue se prépare… » : un bouton, et la partie arrive quand même', r.vu && !r.coupe.rate && r.phase === 'route', r);
+    check('l’image perdue pendant « La garrigue se prépare… » : tout s’arrête là, même si la carte graphique revient ; un bouton, et la partie arrive quand même', r.vu && !r.coupe.rate && r.phase === 'route', r);
     r = await p.evaluate(async () => { B.jeu().quitter(); await B.dort(400); return { n: B.res.length, ferme: !document.getElementById('sim-plein'), toiles: document.querySelectorAll('canvas').length }; });
     check('… elle rend un seul résultat, et se referme', r.n === 1 && r.ferme && r.toiles === 0, r);
     r = await p.evaluate(async l => {

@@ -1358,7 +1358,10 @@
       tour: !!o.tour, secours: false, note: null, noteFaite: false, res: null, sons: null, bruits: null, phare: false, allege: 0, mesure: { commandes: 0, physique: 0, sol: 0, mission: 0, camera: 0, machines: 0, nature: 0, decor: 0, sons: 0, affichage: 0, rendu: 0 }, mesurer: false
     };
     function quitte() { return erreur('annule', 'Partie quittée.'); }
-    function coupee() { var g = vivant && e.renderer && e.renderer.getContext(); return !!g && g.isContextLost(); }
+    /* l’image coupée le reste, pour toute la partie : l’iPhone rend souvent la carte graphique aussitôt, mais vide, et nos images, rendues sitôt envoyées, n’y retourneraient pas */
+    var coupure = false;
+    function coupee() { var g = vivant && e.renderer && e.renderer.getContext(); return !!g && (coupure || g.isContextLost()); }
+    function vit() { return vivant && !coupure; }
     function ouvert() { if (!vivant || !e.ouvert() || coupee()) throw quitte(); }
     function rend(fn) { if (vivant) { retire.push(fn); return; } try { fn(); } catch (x) { console.error(x); } }      /* arrivé après la sortie : rendu aussitôt */
     function ecoute(c, t, g, opt) { c.addEventListener(t, g, opt); rend(function () { c.removeEventListener(t, g, opt); }); }
@@ -1447,7 +1450,7 @@
       e = sim.ecran.ouvrir({ titre: P.titre, reglages: R, qualite: o.qualite, echelleFixe: o.echelleFixe, surQuitter: function () { quitter(true); }, surPause: surPause, surLent: alleger,
         surReprendre: relancer, peutReprendre: aReprendre, motReprise: P.libre ? 'Reprendre la sortie' : 'Reprendre à la dernière porte', motGarde: P.libre ? 'Votre sortie est gardée' : 'Votre mission est gardée' });
     } catch (x) { return Promise.reject(x); }
-    e._annuleJeu = true; P.e = e;
+    e._annuleJeu = true; P.e = e; ecoute(e.canvas, 'webglcontextlost', function () { coupure = true; });
     var fermeEcran = e.fermer, glEcran = e.renderer.getContext(), creeTexture = glEcran.createTexture, texturesFaites = [];
     glEcran.createTexture = function () { var t = creeTexture.call(glEcran); texturesFaites.push(t); return t; };
     e.fermer = function (x) {
@@ -1518,12 +1521,12 @@
       else if (X && prepSon) prepSon = Promise.resolve(sim.quadSons.preparer([idVeh].concat(X.machines()))).then(null, function () { });
       if (P.libre) P.lieu = lieuDe(d);
       etape(0.64, 0.83, 'Le paysage s’installe…');
-      return sim.quadDecor.creer({ THREE: THREE, renderer: e.renderer, scene: scene, donnees: o.donnees, paquets: o.paquets, sol: S, carte: RES.carte, qualite: e.qualite, heure: heureJ, meteo: meteo, depart: { x: moi.v.x, z: moi.v.z }, vivant: function () { return vivant; }, progres: avancement });
+      return sim.quadDecor.creer({ THREE: THREE, renderer: e.renderer, scene: scene, donnees: o.donnees, paquets: o.paquets, sol: S, carte: RES.carte, qualite: e.qualite, heure: heureJ, meteo: meteo, depart: { x: moi.v.x, z: moi.v.z }, vivant: vit, progres: avancement });
     }).then(function (d) {
       D = P.D = d; rend(function () { d.detruire(); }); ouvert();
       if (D.gabarit) D.gabarit(F.gabarit.L / 2, F.gabarit.l / 2, F.garde);
       etape(0.83, 0.92, 'La garrigue se prépare…');
-      return sim.quadNature.creer({ THREE: THREE, renderer: e.renderer, scene: scene, monde: D.monde, sol: S, paquets: o.paquets, habiller: D.habiller, qualite: e.qualite, fenetre: D.fenetre, x: moi.v.x, z: moi.v.z, vivant: function () { return vivant; }, progres: avancement });
+      return sim.quadNature.creer({ THREE: THREE, renderer: e.renderer, scene: scene, monde: D.monde, sol: S, paquets: o.paquets, habiller: D.habiller, qualite: e.qualite, fenetre: D.fenetre, x: moi.v.x, z: moi.v.z, vivant: vit, progres: avancement });
     }).then(function (x) {
       var l, p = Promise.resolve();
       n = P.n = x; rend(function () { x.detruire(); }); ouvert(); D.nature = n;

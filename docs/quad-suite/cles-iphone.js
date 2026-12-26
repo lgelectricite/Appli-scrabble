@@ -19,7 +19,7 @@ const L = [
   ['mémoire', 'gênant', 'bloc P : image-rendue-trop-tard', J, () => a(J, /deleteTexture/) && a(J, /canvas\.width = e\.canvas\.height = 1/)],
   ['mémoire', 'gênant', 'relance-econome', J, () => non(J, /x\.qualite = moindre/)],
   ['mémoire', 'gênant', 'nature-orpheline', J, () => a(J, /rend\(function \(\) \{ x\.detruire\(\); \}\); ouvert\(\); D\.nature = n/)],
-  ['mémoire', 'gênant', 'annuler-non-transmis (partie)', J, () => nb(J, /vivant: function \(\) \{ return vivant; \}/g) >= 2],
+  ['mémoire', 'gênant', 'annuler-non-transmis (partie)', J, () => nb(J, /vivant: vit\b/g) >= 2 && a(J, /function vit\(\) \{ return vivant && !coupure; \}/)],
   ['mémoire', 'gênant', 'annuler-non-transmis (décor)', D, () => a(D, /o\.vivant && !o\.vivant\(\)/)],
   ['mémoire', 'gênant', 'annuler-non-transmis (nature)', N, () => a(N, /o\.vivant && !o\.vivant\(\)/)],
   ['mémoire', 'gênant', 'compile-nature-sans-limite', N, () => a(N, /Promise\.race\(\[\s*renderer\.compileAsync/)],

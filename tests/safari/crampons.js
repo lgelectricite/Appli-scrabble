@@ -46,10 +46,9 @@ const TOILES = () => {
       try { return f.apply(this, a); } finally { S.forEach((s, i) => this.pixelStorei(s, avant[i])); }
     };
   });
-  const B = window.createImageBitmap;                                                              // un fichier passe tel quel ; réduire ou couper se fait sur une toile, qui remplace l’image
+  const B = window.createImageBitmap;                                                              // sitôt décodée, une image passe sur une toile, qui la remplace : gardée telle quelle, elle se vide au bout d’un moment
   window.createImageBitmap = async function (q, x, y, l, h, o) {
-    const coupe = typeof x === 'number', op = (coupe ? o : x) || {}; if (!coupe && q instanceof Blob && !op.resizeWidth && !op.resizeHeight) return B.apply(this, arguments);
-    const im = q instanceof Blob ? await B.call(this, q) : q; if (!coupe) { x = y = 0; l = im.width; h = im.height; }
+    const coupe = typeof x === 'number', op = (coupe ? o : x) || {}, im = q instanceof Blob ? await B.call(this, q, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : q; if (!coupe) { x = y = 0; l = im.width; h = im.height; }
     const c = document.createElement('canvas'); c.width = op.resizeWidth || Math.round(l * (op.resizeHeight || h) / h); c.height = op.resizeHeight || Math.round(h * c.width / l);
     c.getContext('2d').drawImage(im, x, y, l, h, 0, 0, c.width, c.height); if (im !== q) im.close(); c.close = () => { c.width = c.height = 0; }; return c;
   };
@@ -87,11 +86,16 @@ const PEINTURES = async () => {
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position, 1.0 ); }',
     fragmentShader: 'precision highp float; uniform highp sampler2D t; out vec4 c; void main() { vec3 q = textureLod( t, gl_FragCoord.xy / 64.0, 3.0 ).rgb; c = vec4( mix( q * 12.92, 1.055 * pow( max( q, 1e-5 ), vec3( 0.41666 ) ) - 0.055, step( 0.0031308, q ) ), 1.0 ); }' }), m = new THREE.Mesh(geo, mat); m.frustumCulled = false;
+  const relit = t => { mat.uniforms.t.value = t; r.autoClear = true; r.setRenderTarget(cible); r.render(m, new THREE.Camera()); r.readRenderTargetPixels(cible, 0, 0, cote, cote, lu); r.setRenderTarget(avant); r.autoClear = efface; };
   for (const V of GG.sim.quadModeles.interne.reserves) for (const k in V.table) {
-    const R = V.table[k]; if (!R.u.coul.value) continue; mat.uniforms.t.value = R.u.coul.value; r.autoClear = true; r.setRenderTarget(cible); r.render(m, new THREE.Camera()); r.readRenderTargetPixels(cible, 0, 0, cote, cote, lu); r.setRenderTarget(avant); r.autoClear = efface;
+    const R = V.table[k]; if (!R.u.coul.value) continue; relit(R.u.coul.value);
     const i = await createImageBitmap(await (await fetch('data/quad/vehicules/' + R.nom + '-couleur.webp')).blob()), c = document.createElement('canvas'); c.width = c.height = cote; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, cote, cote); const d = x.getImageData(0, 0, cote, cote).data;
     const e = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0]; for (let q = 0; q < d.length; q += 4) for (let j = 0; j < 3; j++) { e[j] += Math.abs(d[q + j] - lu[q + j]); a[j] += d[q + j]; b[j] += lu[q + j]; }
-    const n = v => v.map(q => Math.round(q / cote / cote)); l.push({ nom: k, fine: !!R.fin, serree: !!R.couches, ecart: Math.max(...n(e)), fichier: n(a).join('.'), carte: n(b).join('.') });
+    const n = v => v.map(q => Math.round(q / cote / cote)), p = { nom: k, fine: !!R.fin, serree: !!R.couches, ecart: Math.max(...n(e)), fichier: n(a).join('.'), carte: n(b).join('.') }; l.push(p);
+    if (p.ecart >= 14) {      // perdue : la même image, envoyée maintenant par le même moteur, arrive-t-elle ?
+      const t = new THREE.Texture(await createImageBitmap(await (await fetch('data/quad/vehicules/' + R.nom + '-couleur.webp')).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; r.initTexture(t); relit(t); t.dispose();
+      const s = [0, 0, 0]; for (let q = 0; q < lu.length; q += 4) for (let j = 0; j < 3; j++) s[j] += lu[q + j]; p.renvoyee = n(s).join('.');
+    }
   }
   cible.dispose(); geo.dispose(); mat.dispose(); return l;
 };
