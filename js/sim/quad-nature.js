@@ -809,7 +809,7 @@
 
   /*
    * Cette carte graphique lit-elle vraiment ces images, réductions comprises ? Quatre points peints, et relus : l’image et sa réduction, avec la courbe sRVB puis sans. L’iPhone simulé d’Apple perd
-   * les réductions sRVB : au loin, les arbres n’avaient plus de feuilles. Rend les noms de ces formats, ou null : les images restent alors ordinaires.
+   * toutes les réductions : au loin, les arbres n’avaient plus de feuilles. Rend les noms de ces formats, ou null : les images restent alors ordinaires.
    */
   function essayerSerre(THREE, renderer) {
     var x = renderer.getContext().getExtension('WEBGL_compressed_texture_etc'), av = renderer.getRenderTarget(), T = [], r, g, m, q, i, lu = new Uint8Array(16), oui = false, JUSTE = [8, 154, 34, 153, 147, 11, 3, 90, 51, 204, 102, 153, 200, 60, 30, 90];

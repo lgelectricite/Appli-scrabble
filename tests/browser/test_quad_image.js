@@ -39,12 +39,12 @@ function horloge() {
   performance.now = () => b + (vrai() - t) * k;
   window.__allure = q => { const n = performance.now(); t = vrai(); b = n; k = q; };
 }
-/* dans la page : une carte graphique comme celle que Safari trouve dans l’iPhone simulé d’Apple. Toute comparaison de profondeurs répond « à l’ombre », et les réductions des images serrées en sRVB se perdent */
+/* dans la page : une carte graphique comme celle que Safari trouve dans l’iPhone simulé d’Apple. Toute comparaison de profondeurs répond « à l’ombre » ; des images serrées, les réductions se perdent (ASTC : celles en sRVB ; ETC2 : toutes) */
 function vieillePuce() {
   window.__vieillePuce = g => {
     const regle = g.texParameteri; g.texParameteri = function (cible, nom, v) { return regle.call(this, cible, nom, nom === 0x884D ? 0x0200 : v); };
     for (const [k, i] of [['compressedTexImage2D', 2], ['compressedTexSubImage2D', 6], ['compressedTexImage3D', 2], ['compressedTexSubImage3D', 8]]) { const f = g[k]; g[k] = function (...a) {
-      const rien = a[1] > 0 && (a[i] >= 0x93D0 && a[i] <= 0x93DD || [0x9275, 0x9277, 0x9279].includes(a[i])), astc = a[i] >= 0x93D0;
+      const rien = a[1] > 0 && (a[i] >= 0x93D0 && a[i] <= 0x93DD || a[i] >= 0x9270 && a[i] <= 0x9279), astc = a[i] >= 0x93D0;
       return f.apply(this, a.map(x => { if (!rien || !ArrayBuffer.isView(x)) return x; const o = new Uint8Array(x.byteLength); if (astc) for (let j = 0; j < o.length; j += 16) o.set([0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 255, 255], j); return o; }));
     }; }
   };
@@ -227,7 +227,7 @@ async function terrain(b, carte, vieille) {
 (async () => {
   const cartes = Object.keys(LIEUX).filter(c => !demande.some(d => LIEUX[d]) || demande.indexOf(c) >= 0);
   const b = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  try { for (const c of demande.join() === 'vieille' ? [] : cartes) await terrain(b, c); if (!demande.length || demande.indexOf('vieille') >= 0) await terrain(b, 'barnabe', true); } finally { await b.close(); }
+  try { for (const c of demande.indexOf('vieille') < 0 ? cartes : []) await terrain(b, c); if (!demande.length || demande.indexOf('vieille') >= 0) await terrain(b, cartes[0], true); } finally { await b.close(); }
   console.log(failures ? '\n' + failures + ' ÉCHEC(S)' : '\nL’image tient ses budgets.');
   process.exit(failures ? 1 : 0);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
