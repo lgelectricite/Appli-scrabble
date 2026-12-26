@@ -174,12 +174,16 @@
     '  ci *= ci; return vec3( ci / ( ci + 0.30 ) * cHV.x, mo, ( a.b - 0.5 ) * 1.3 + ( b.b - 0.5 ) * 0.7 ); }'].join('\n');
 
   /*
-   * Soleil bas : la courbe de l’écran traite chaque couleur à part, et tout ce qui brille finit blanc. Ici, au couchant seulement (cOr), l’éclat est arrondi avant elle, les trois couleurs ensemble :
-   * l’or reste de l’or, et ne pâlit que tout près du soleil.
+   * Soleil bas : la courbe de l’écran traite chaque couleur à part, et l’orange y vire au citron. Au couchant seulement, l’éclat est arrondi avant elle, les trois couleurs ensemble : l’or reste de l’or,
+   * et ne pâlit, vers un blanc chaud, que tout près du soleil. Le ciel et les nuages le font eux-mêmes (cOr, QOR) ; pour la terre, c’est écrit dans la courbe (eteindre) : une crête dans la brume est
+   * ainsi toujours de la couleur du ciel qu’elle cache, un peu moins claire.
    */
-  var G_OR = ['vec3 qOr( const in vec3 c, const in float sat ) {', '#ifdef TONE_MAPPING', '  if ( cOr > 0.0 ) {',
-    '    float m = max( c.r, max( c.g, c.b ) ) * toneMappingExposure, k = m > OR_A ? ( OR_A + ( OR_B - OR_A ) * ( 1.0 - exp( - ( m - OR_A ) / ( OR_B - OR_A ) ) ) ) / m : 1.0; vec3 o = c * k; float l = dot( o, vec3( 0.2126, 0.7152, 0.0722 ) );',
-    '    float f = smoothstep( OR_A * 0.5, OR_A * 1.5, m ), b = smoothstep( 0.8, 3.2, m ); o = max( vec3( 0.0 ), l + ( o - l ) * ( 1.0 + sat * f * ( 1.0 - b ) - 0.50 * b ) ); o.g *= 1.0 - 0.10 * f * smoothstep( 0.0, 0.35, 1.0 - o.b / max( o.r, 1e-4 ) ); return mix( c, o, cOr );', '  }', '#endif', '  return c;', '}'].join('\n').replace(/OR_A/g, '0.42').replace(/OR_B/g, '0.94');
+  function rond(nom) {
+    return 'vec3 ' + nom + '( const in vec3 c, const in float sat ) { float m = max( c.r, max( c.g, c.b ) ) * toneMappingExposure; if ( m < 0.21 ) return c;' +
+      ' float n = m > 0.42 ? 0.42 + 0.26 * log( 1.0 + ( m - 0.42 ) / 0.26 ) : m, f = smoothstep( 0.21, 0.63, m ), b = 0.62 * smoothstep( 2.2, 13.0, m ); vec3 o = c * ( n / m ); float l = dot( o, vec3( 0.2126, 0.7152, 0.0722 ) );' +
+      ' o = mix( max( vec3( 0.0 ), l + ( o - l ) * ( 1.0 + sat * f * ( 1.0 - b ) ) ), vec3( 1.0, 0.90, 0.68 ) * ( n / toneMappingExposure ), b ); o.g *= 1.0 - 0.15 * f * smoothstep( 0.35, 0.90, 1.0 - o.b / max( o.r, 1e-4 ) ); return o; }';
+  }
+  var G_OR = ['#ifdef TONE_MAPPING', rond('qRond'), '#endif', 'vec3 qOr( const in vec3 c, const in float sat ) {', '#ifdef TONE_MAPPING', '  if ( cOr > 0.0 ) return mix( c, qRond( c, sat ), cOr );', '#endif', '  return c;', '}'].join('\n');
 
   /* un seul triangle au fond de l’image : autant de points à calculer qu’il en reste entre les crêtes */
   var DOME_V = ['varying vec3 vDir;',
@@ -226,7 +230,7 @@
       '      col += cNuit.z * vu * ( mix( vec3( 1.0, 0.72, 0.45 ), vec3( 1.0, 0.97, 0.90 ), smoothstep( 0.03, 0.30, haut ) ) * mers * ( 1.0 - smoothstep( 0.86, 1.0, r ) ) + vec3( 0.80, 0.90, 1.0 ) * ( 0.030 * exp( - am * 60.0 ) + 0.010 * exp( - am * 13.0 ) ) * ( 1.0 + 3.0 * cHV.w ) );',
       '    }',
       '  }',
-      '  col *= mix( vec3( 1.0 ), vec3( 1.08, 0.94, 0.80 ), cOr * smoothstep( - 0.10, 0.0, uSoleil.y ) * exp( - an * 1.9 ) ); col.g = mix( col.g, max( col.g, 0.485 * ( col.r + col.b ) ), cOr * 0.9 * smoothstep( 0.60, 0.95, col.r / max( col.b, 1e-5 ) ) ); col = qOr( col, 0.26 );',      // entre l’or et le bleu : un ciel pâle, pas mauve
+      '  col *= mix( vec3( 1.0 ), vec3( 1.08, 0.94, 0.80 ), cOr * smoothstep( - 0.10, 0.0, uSoleil.y ) * exp( - an * 1.9 ) ); col.g = mix( col.g, max( col.g, 0.485 * ( col.r + col.b ) ), cOr * 0.9 * smoothstep( 0.60, 0.95, col.r / max( col.b, 1e-5 ) ) ); col = qOr( col, 0.10 );',      // entre l’or et le bleu : un ciel pâle, pas mauve
       '  gl_FragColor = vec4( col, 1.0 );',
       '  #include <tonemapping_fragment>',
       '  #include <colorspace_fragment>',
@@ -676,11 +680,13 @@
      * avant la compilation des nuanceurs ; de jour, pas un caractère ne change. À rendre avant que le décor ne reprenne la sienne.
      */
     var TON = 'vec3 CustomToneMapping( vec3 color ) {', TON_DECOR = 'vec3 cTonDecor( vec3 color ) {', tonMis = '', tonNuit = 0;
-    function eteindre(k) {
-      var T = THREE.ShaderChunk, n = 'tonemapping_pars_fragment', t = T && T[n]; if (!t) return; k = Math.round(borne(k, 0, 1) * 20) / 20;
+    function eteindre(k, or) {
+      var T = THREE.ShaderChunk, n = 'tonemapping_pars_fragment', t = T && T[n]; if (!t) return; k = Math.round(borne(k, 0, 1) * 20) / 20; or = Math.round(borne(or, 0, 1) * 20) / 20;
       if (tonMis && t.indexOf(tonMis) >= 0) t = t.replace(tonMis, '').replace(TON_DECOR, TON); tonMis = ''; tonNuit = 0;
-      if (k > 0 && t.indexOf(TON) >= 0 && t.indexOf(TON_DECOR) < 0) {
-        tonNuit = k; tonMis = '\n' + TON + ' float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), w = 0.060 / ( max( l, 0.5 * max( color.r, max( color.g, color.b ) ) ) + 0.060 ); return cTonDecor( mix( color, l * vec3( 0.88, 0.99, 1.24 ), ' + (0.70 * k).toFixed(3) + ' * w ) * ( 1.0 - ' + (0.35 * k).toFixed(3) + ' * w * w ) ); }'; t = t.replace(TON, TON_DECOR) + tonMis;
+      if ((k > 0 || or > 0) && t.indexOf(TON) >= 0 && t.indexOf(TON_DECOR) < 0) {
+        tonNuit = k; tonMis = '\n' + (or > 0 ? '#ifndef QOR\n' + rond('cRond') + '\n#endif\n' : '') + TON + (or > 0 ? '\n#ifndef QOR\n color = mix( color, cRond( color, 0.0 ), ' + or.toFixed(2) + ' );\n#endif\n' : '') +
+          (k > 0 ? ' float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), w = 0.060 / ( max( l, 0.5 * max( color.r, max( color.g, color.b ) ) ) + 0.060 ); color = mix( color, l * vec3( 0.88, 0.99, 1.24 ), ' + (0.70 * k).toFixed(3) + ' * w ) * ( 1.0 - ' + (0.35 * k).toFixed(3) + ' * w * w );' : '') + ' return cTonDecor( color ); }';
+        t = t.replace(TON, TON_DECOR) + tonMis;
       }
       T[n] = t;
     }
@@ -693,7 +699,7 @@
     /* un nouveau temps, une nouvelle heure */
     function changer(complet) {
       lireMeteo(); air0(); E.sel = U.uSoleil.value.y; E.y0 = Math.max(4, oeil.y || (S && S.base ? 400 : 100)); E.signe = signature(); reglerNappes();
-      eteindre(lisse(-0.03, -0.14, E.sel)); if (complet) refaire(); poserBrume(); U.mNuagesB.value.x = W.seuil; semis.sale = true;
+      eteindre(lisse(-0.03, -0.14, E.sel), lisse(0.14, 0.06, E.sel) * lisse(-0.14, -0.05, E.sel) * (1 - 0.8 * W.voile)); if (complet) refaire(); poserBrume(); U.mNuagesB.value.x = W.seuil; semis.sale = true;
     }
 
     /* ---------------------------------------------------------------- dôme et étoiles : ceux du monde commun, revêtus autrement */
@@ -710,7 +716,7 @@
       for (i = 0; i < n; i++) { d[i * 4] = Math.round(255 * F[i] / max); d[i * 4 + 1] = Math.round(255 * K[i] / Math.max(F[i], 1e-9)); d[i * 4 + 3] = 255; }
       azimut = garder(new THREE.DataTexture(d, n, 1, THREE.RGBAFormat, THREE.UnsignedByteType)); azimut.wrapS = THREE.RepeatWrapping; azimut.minFilter = azimut.magFilter = THREE.LinearFilter; azimut.needsUpdate = true;
       var u = { cHauts: uHauts, cHV: { value: cHV }, cHS: { value: cHS }, cHE: { value: cHE }, cHD: { value: cHD }, cHR: { value: cHR }, cHautE: { value: cHautE }, cExt: { value: cExt }, cNuit: { value: cNuit }, cLueur: { value: cLueur }, cVoie: { value: cVoie }, cAzimut: { value: azimut }, cOr: uOr, cEcl: uEcl };
-      matDome = garder(new THREE.ShaderMaterial({ uniforms: uniformes(U_AIR.concat(['uSoleil', 'uLune', 'uDisque', 'uHaloS', 'uCielE', 'mGrain']), u, tableDome), vertexShader: DOME_V, fragmentShader: domeF(GL), depthWrite: false, side: THREE.DoubleSide, defines: Q.moitie ? { ECO: 1 } : {} }));
+      matDome = garder(new THREE.ShaderMaterial({ uniforms: uniformes(U_AIR.concat(['uSoleil', 'uLune', 'uDisque', 'uHaloS', 'uCielE', 'mGrain']), u, tableDome), vertexShader: DOME_V, fragmentShader: domeF(GL), depthWrite: false, side: THREE.DoubleSide, defines: Q.moitie ? { ECO: 1, QOR: 1 } : { QOR: 1 } }));
       matEtoiles = garder(new THREE.ShaderMaterial({ uniforms: uniformes(['uTailleP', 'uTourne', 'uTemps'], u), vertexShader: ETOILES_V, fragmentShader: ETOILES_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       if (dome) { avant.g = dome.geometry; avant.m = dome.material; dome.geometry = geoP; dome.material = matDome; } else if (root.console) root.console.warn('quad-ciel : dôme commun introuvable');
       if (etoiles) { avant.e = etoiles.material; etoiles.material = matEtoiles; }
@@ -883,7 +889,7 @@
       var p = [], ix = [], j; for (j = 0; j < 3; j++) p.push(-0.5, j / 2, 0, 0.5, j / 2, 0); for (j = 0; j < 2; j++) ix.push(j * 2, j * 2 + 1, j * 2 + 3, j * 2, j * 2 + 3, j * 2 + 2);
       gN.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); gN.setIndex(ix); [['iP', aP], ['iT', aT], ['iR', aR]].forEach(function (a) { var b = new THREE.InstancedBufferAttribute(a[1], 4); b.setUsage(THREE.DynamicDrawUsage); gN.setAttribute(a[0], b); }); gN.instanceCount = 0;
       matN = garder(new THREE.ShaderMaterial({ uniforms: uniformes(U_AIR.concat(['mGrain', 'uHaut', 'uGrille', 'mZone']), { cPlanche: uPlanche, cLueurs: uLueurs, cOrig: { value: cOrig }, cOeil: { value: oeil }, cBoucle: { value: cBoucle }, cPortee: { value: cPortee }, cAz: { value: cAz }, cAstre: U.uLumDir, cSoleilE: { value: cSoleilE }, cCielE: { value: cCielE }, cSolE: { value: cSolE }, cTemps: uTempsN, cCreux: uCreux, cGris: uGris, cOr: uOr, cSoir: uSoir }, tableDome),
-        vertexShader: nuageV(GL), fragmentShader: nuageF(GL), transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, defines: Q.moitie ? { ECO: 1 } : {} }));
+        vertexShader: nuageV(GL), fragmentShader: nuageF(GL), transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, defines: Q.moitie ? { ECO: 1, QOR: 1 } : { QOR: 1 } }));
       mN = new THREE.Mesh(gN, matN); mN.name = 'nuages du quad'; mN.frustumCulled = false; mN.matrixAutoUpdate = false; mN.renderOrder = 40; mN.visible = false; mN.userData.bientot = true; scene.add(mN);
     })();
     function suivreNuages(dt, tout) {
@@ -1060,7 +1066,7 @@
     C.stats = function () { return { cumulus: semis.n, nuages: gN.instanceCount, pluie: mP.visible ? gP.instanceCount : 0, triangles: (mN.visible ? gN.instanceCount * 4 : 0) + (mP.visible ? gP.instanceCount * 2 : 0) + 1, megaoctets: Math.round(poids / 10485.76) / 100, ms: Math.round(msMaj * 100) / 100, seuil: W.seuil, nuit: tonNuit, crete: Math.round(crCache * 100) / 100 }; };
     C.uniformes = { cHV: cHV, cHS: cHS, cHE: cHE, cHD: cHD, cNuit: cNuit, cLueur: cLueur, cHautE: cHautE, cSoleilE: cSoleilE, cCielE: cCielE, cSolE: cSolE }; C.temps = W;
     C.detruire = function () {
-      if (mort) return; mort = true; U.mNuages.value.x -= ALEA[5]; U.mNuages.value.y -= ALEA[7]; U.mCielLut.value = commun; eteindre(0); rendreLampes(); U.mBrumeR.value.copy(brume0); U.mBrumeA.value.x = E.b; U.mBrumeA.value.y = 1 / E.h;
+      if (mort) return; mort = true; U.mNuages.value.x -= ALEA[5]; U.mNuages.value.y -= ALEA[7]; U.mCielLut.value = commun; eteindre(0, 0); rendreLampes(); U.mBrumeR.value.copy(brume0); U.mBrumeA.value.x = E.b; U.mBrumeA.value.y = 1 / E.h;
       if (dome && avant.m) { dome.geometry = avant.g; dome.material = avant.m; } if (etoiles && avant.e) etoiles.material = avant.e;
       scene.remove(mN); scene.remove(mP); jetables.forEach(function (x) { x.dispose(); }); jetables.length = 0; planche = lueurs = hauts = null; uPlanche.value = uLueurs.value = uHauts.value = null; dome = etoiles = null;
     };

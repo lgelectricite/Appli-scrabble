@@ -512,6 +512,8 @@ D.matieres {uniformes, couches, couche(n), glsl}      les matières du sol, pour
   qui porte aussi cirrus, moutons, plafond de pluie, lueur des villes, Voie lactée et lune.
   Nuit : `uCielE`, `uSolE` et `uLumCoul` sont à demi décolorés, à éclat égal (les relire, ne pas les garder) ; la courbe de couleur reçoit une ligne de plus, posée à la création, avant toute
   compilation : ce qu’aucune lampe n’éclaire tourne au gris et s’assombrit d’un tiers. Une matière qui teinte l’image déjà codée (`toneMapped: false`) y échappe : celle de l’eau est retouchée à part. De jour, rien ne change.
+  Couchant (soleil sous huit degrés) : la même place reçoit l’arrondi du soir (`rond`) : l’éclat baissé les trois couleurs ensemble, avant la courbe, qui ferait virer l’or au citron. Le dôme et les nuages le font
+  eux-mêmes, à mesure (`cOr`), et portent `QOR` pour ne pas le recevoir deux fois ; ainsi une crête dans la brume a la couleur du ciel qu’elle cache, un peu moins claire. Tout près du soleil, il pâlit vers un blanc chaud.
   Cumulus : un au-dessus de chaque tache d’ombre du sol, fait d’un à cinq panneaux (douze formes, jamais la même à moins de 6 km), et une couronne de petits à l’horizon (20 à 41 km), éclairés
   d’après des nuages simulés hors ligne : `data/quad/ciel/nuages.webp` et `hauts.webp` (186 Ko), par `outils/quad/ciel.py` et `ciel.c`. Leur place, le lit des cirrus et leur quantité viennent de
   `graine` (entier, facultatif) ; sans elle, de la carte, de l’heure à la création et du jour universel : deux téléphones qui partent ensemble voient le même ciel.
