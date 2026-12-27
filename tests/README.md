@@ -239,7 +239,9 @@ tombe. Les photos sont dans les fichiers joints à l'essai. `[safari: crampons/i
 ou `[safari: crampons/mac]` ne prend qu'un des deux appareils. Un Mac peut manquer chez
 GitHub (« not acquired by Runner ») : on relance, rien n'est cassé. Un iPhone simulé
 qui vient de s'allumer surcharge sa machine, et Safari y perd l'image en plein
-chargement : l'essai attend donc qu'elle se calme, huit minutes au plus.
+chargement : l'essai attend donc qu'elle se calme, huit minutes au plus. Si elle est
+encore débordée, il joue quand même et le dit : « L'image s'est coupée » ne prouve
+alors rien, on relance.
 
 Trois essais plus courts l'accompagnent. `crampons_amis` ne joue que la sortie à
 plusieurs ; il écrit, comme `crampons`, ce que met le courrier d'un joueur à l'autre, et

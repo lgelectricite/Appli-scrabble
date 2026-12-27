@@ -900,6 +900,27 @@ if (require.main === module) {
         };
         await sortie(equipage(o), null, async (T) => { await duo(o, T); check('face à face, il se fige ' + f1(ms / 1000) + ' s juste avant le choc : je le sens, et son image ne bondit pas', m.choc > 1 && m.bond < 0.3, 'choc ' + f1(m.choc) + ' m/s en une image ; bond au plus ' + f2(m.bond) + ' m'); });
       }
+      /* … et lui, à son réveil ? Il sent le choc aussi, et mon image, chez lui, ne se colle pas à sa machine pour bondir ensuite */
+      for (const [va, vb, ms, avant, dx] of [[14.1, 14.4, 900, 1.16, -0.32], [14.8, 14.7, 1100, 0.29, 0.03]]) {
+        const dure = ms / 1000 - 0.1, fonce = (vit) => (v, s) => (s < 5 ? ordres({ gaz: v.vitesse < vit ? Math.min(1, 0.3 + 0.5 * (vit - v.vitesse)) : 0.05 }) : ordres({})), m = { choc: 0, bond: 0 };
+        const o = { a: { id: 'sanglier', x: dx, z: -va * (4.2 - dure), cap: 180, vitesse: va }, b: { id: 'grillon', x: 0, z: vb * 4.2, vitesse: vb }, oa: fonce(va), ob: fonce(vb), sol: plat, duree: 8, reseau: { latence: 90, gigue: 50 } };
+        o.chaque = (i, t, u, s, dt) => {
+          if (i) return; if (s >= 4.2 - dure - avant && !t.parti2) { t.parti2 = true; t.figer(ms); } if (s < 1) return; const w = t.w, p = t.P;
+          if (p) { m.choc = Math.max(m.choc, Math.hypot(t.v.v.x - p.vx, t.v.v.z - p.vz)); if (p.la > 0.5 && w.present > 0.5 && s - p.s < 0.05) m.bond = Math.max(m.bond, Math.hypot(w.x - p.x - w.v.x * dt, w.z - p.z - w.v.z * dt)); } t.P = { s, x: w.x, z: w.z, la: w.present, vx: t.v.v.x, vz: t.v.v.z };
+        };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); check('de même, à deux fois ' + Math.round(3.6 * va) + ' km/h : lui aussi, à son réveil, le sent, et mon image ne bondit pas chez lui', m.choc > 1 && m.bond < 0.7, 'choc ' + f1(m.choc) + ' m/s en une image ; bond au plus ' + f2(m.bond) + ' m'); });
+      }
+      /* un choc l’a mis en toupie : il glisse tout droit en tournant sur lui-même, et passe à côté de moi, garé. Son chemin ne tourne pas avec lui : je ne sens rien */
+      for (const [ecart, vit, tours] of [[2.8, 9, -2], [2.2, 12, 1.6]]) {
+        const m = { jeu: 9, secousse: 0 }, lent = { latence: 90, gigue: 50 };
+        await sortie([Object.assign({}, RESEAU, lent), Object.assign({ vehicule: 'sauterelle', decalage: 200000, derive: 25 }, RESEAU, lent)], null, async (T) => {
+          const [a, b] = T, S = plat(); let s = 0, tour = 0; b.E.terrain(S); b.v = QP.creer('sauterelle', S, { x: 0, z: 0 }); a.v = new Engin('sanglier', ecart, 5 * vit, 0); await dehors(T);
+          a.tourner((dt) => { s += dt; a.v.avance(dt, vit, 0); if (s > 4) { tour += 6.2832 * tours * dt; a.v.q.y = Math.sin(tour / 2); a.v.q.w = Math.cos(tour / 2); a.v.w.y = 6.2832 * tours; } a.E.envoyer(a.v); });
+          b.tourner((dt) => { b.w = b.E.lire('h', b.w); b.E.toucher(b.v); QP.pas(b.v, ordres({ freins: 1 }), dt); b.E.envoyer(b.v); if (s < 2) return; m.jeu = Math.min(m.jeu, jeu(b.v, Object.assign({}, a.v, { cap: -tour * 57.2958 }))); m.secousse = Math.max(m.secousse, allure(b.v)); });
+          await passer(7500);
+        });
+        check('un choc l’a mis en toupie, ' + f1(Math.abs(tours)) + ' tours par seconde : il passe à côté de moi à ' + Math.round(3.6 * vit) + ' km/h, et je ne sens rien', m.jeu > 0.1 && m.secousse < 0.05, 'à ' + f1(m.jeu) + ' m de moi au plus près ; ma machine secouée à ' + f2(m.secousse) + ' m/s au plus');
+      }
       /* page cachée juste devant moi : je traverse son ombre ; il revient pendant que je suis dedans : rien ne me heurte, et sa machine ne redevient solide qu’une fois séparés */
       for (const vif of [0, 9000]) {
         const o = { a: { id: 'sanglier', x: 0, z: 0, vitesse: 9 }, b: { id: 'sauterelle', x: 0.2, z: 6, vitesse: 9 }, oa: (v, s, t) => (t.cache ? ordres({ freins: 0.7 }) : tient(9)(v)), ob: (v, s) => (s < 4 ? suit(9, 6)(v, s, { w: { z: v.z - 6 } }) : s < 6.8 ? tient(9)(v) : ordres({ freins: 1 })), sol: plat, duree: 12 }, m = { choc: 0, touche: 0, la: 1, dedans: 0, solide: 0, fin: 0, bouge: 0 };
@@ -923,6 +944,18 @@ if (require.main === module) {
           const V = t.V; if (V && s < 13) m.secousse = Math.max(m.secousse, Math.hypot(t.v.v.x - V[0], t.v.v.z - V[1])); t.V = [t.v.v.x, t.v.v.z]; if (s > 7 && s < 7.8) m.ombre = t.w.present; if (s > 12 && s < 13) { m.la = t.w.present; t.z0 = t.v.z; } if (s > 13) m.avance = Math.max(m.avance, t.z0 - t.v.z);
         };
         await sortie(equipage(o), null, async (T) => { await duo(o, T); check('garé contre son ombre, dedans de ' + f1(100 * dedans) + ' cm ; il revient, personne ne bouge : le revoilà solide, sans secousse' + (dedans < 0.5 ? ' ; j’avance, je bute' : ''), m.ombre < 0.5 && m.la === 1 && m.secousse < 0.3 && (dedans > 0.5 || m.avance < 0.3), 'son ombre à ' + f2(m.ombre) + ', puis présent à ' + f2(m.la) + ' ; secousse de ' + f2(m.secousse) + ' m/s au plus ; j’avance de ' + f1(100 * m.avance) + ' cm, gaz ouverts deux secondes et demie'); });
+      }
+      /* je le suis, il cache sa page ; j’entre au pas dans son ombre et m’y arrête, frein tenu. Il revient, puis reprend le guidon : ma machine ne bouge pas, la sienne sort de la mienne sans se coucher */
+      for (const [va, vb, cap, cote, pas, lache, ou] of [['tarasque', 'grillon', 0, 0, 3, 1.2, 'par l’arrière'], ['sanglier', 'sauterelle', 0, 0, 2, 1.2, 'dans le même axe'], ['sanglier', 'grillon', 40, 0.4, 3, 0.6, 'de biais'], ['grillon', 'grillon', 262, 0.07, 2.1, 0, 'par le côté']]) {
+        const r = cap * Math.PI / 180, fx = Math.sin(r), fz = -Math.cos(r), m = { bond: 0, dedans: 0, reste: 0, la: 0 };
+        const o = { a: { id: va, x: 0, z: 0, vitesse: 6 }, b: { id: vb, x: 30, z: 30 }, oa: (v, s, t) => (t.cache ? ordres(s < 13 ? { freins: 1, parking: true } : { neutre: true }) : tient(6)(v)), sol: plat, duree: 16,
+          ob: (v, s, t) => { const B = t.but; if (!B || t.fini) return ordres({ freins: 1 }); if ((B[0] - v.x) * fx + (B[1] - v.z) * fz < lache) t.frein = true; if (t.frein) { t.fini = Math.abs(v.vitesse) < 0.08; return ordres({ freins: 0.6 }); } return ordres({ gaz: v.vitesse < pas ? 0.3 + 0.5 * (pas - v.vitesse) : 0.02, direction: -0.05 * ((v.cap - cap + 540) % 360 - 180) - 0.12 * ((v.x - B[0]) * -fz + (v.z - B[1]) * fx) }); } };
+        o.chaque = (i, t, u, s) => {
+          if (!i) { if (s >= 1 && !t.parti2) { t.parti2 = true; cacher(t, 8000, 0); } return; }
+          if (s >= 2.5 && !t.but) { t.but = [u.v.x - fz * cote, u.v.z + fx * cote]; QP.replacer(t.v, { x: t.but[0] - 7 * fx, z: t.but[1] - 7 * fz, cap, vitesse: pas }); }
+          if (s > 8.8 && !m.dedans) m.dedans = -jeu(t.v, u.v); if (s > 8.9) m.bond = Math.max(m.bond, allure(t.v)); m.reste = -jeu(t.v, u.v); m.la = t.w.present;
+        };
+        await sortie(equipage(o), null, async (T) => { await duo(o, T); check('entré dans son ombre ' + ou + ', je m’y arrête ; il revient, puis reprend le guidon : ma machine ne bouge pas, la sienne sort de la mienne', m.dedans > 0.4 && m.bond < 0.1 && m.reste < 0.3 && m.la === 1 && T[0].max.roulis < 60, 'l’un dans l’autre de ' + f1(m.dedans) + ' m, puis de ' + f1(Math.max(0, m.reste)) + ' ; ma machine secouée à ' + f2(m.bond) + ' m/s au plus, la sienne penchée de ' + Math.round(T[0].max.roulis) + '° ; à la fin, présent à ' + f2(m.la)); });
       }
       /* en panne, il a accroché son treuil à ma machine, et je le tire. Il cache sa page : je ne traîne pas une ancre */
       {

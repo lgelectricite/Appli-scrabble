@@ -3,7 +3,7 @@
  * Se charge seul, avec js/online.js : le salon s’en sert avant que la 3D soit là. En 3D, il lit GG.sim.quadPhysique (les cotes des machines).
  *
  *   E = GG.sim.quadEnsemble.creer({role: 'h' | 'g', code, nom, vehicule, couleur, souvenir, de, jeton, reseau})   ouvre le salon (h), ou le rejoint (g, code)
- *       de : le prénom de l’hôte, s’il est connu (« Papi n’a pas Crampons sous les yeux »)   jeton : 8 à 64 lettres propres à ce téléphone (souvenir().jeton) : une page neuve y retrouve sa place
+ *       de : le prénom de l’hôte, s’il est connu   jeton : 8 à 64 lettres propres à ce téléphone (souvenir().jeton) : une page neuve y retrouve sa place
  *
  *   Lire   E.role  E.code  E.moi (identifiant : 'h' pour l’hôte, 'j1', 'j2'… ; le même après une coupure)  E.etat 'ouvre' | 'salon' | 'sortie' (ma 3D est posée) | 'fini'
  *             E.mot (la dernière phrase de 'etat' ou de 'fin')  E.panne() → '' | 'moi' | 'hote' | 'veille' | 'doute' : laquelle des connexions cloche ; quadEnsemble.mots(E.panne(), nom de l’hôte) → [en trois mots, en une phrase]
@@ -57,13 +57,13 @@
   var PORTEE = 300, PRES = 14;  /* m : au-delà de l’un, « loin », deux états par seconde suffisent ; en deçà de l’autre, on se montre peu à peu là où l’on est maintenant */
   var TRANCHE = 10000, PLAFOND = 200;  /* jamais plus de tant de messages par tranche de dix secondes et par téléphone */
   var REGROUPE = 66;  /* ms : l’hôte rassemble les états, et diffuse au plus quinze fois par seconde */
-  var DMIN = 100, DMAX = 1400, MARGE = 80;  /* ms : retard de l’affichage : 180 à 250 avec l’hôte, 280 à 450 entre deux invités, bien plus si le réseau est très lent ; la marge vaut presque un envoi : on relie deux états sûrs, on ne devine plus */
+  var DMIN = 100, DMAX = 1400, MARGE = 80;  /* ms : retard de l’affichage : 180 à 250 avec l’hôte, 280 à 450 entre deux invités ; la marge vaut presque un envoi : on relie deux états sûrs, on ne devine plus */
   var PROLONGE = 1.3, ARRET = 0.6, OUBLI = 8;  /* s sans nouvelle : on prolonge (la suivante était attendue au bout d’une seconde), on s’arrête, on s’efface */
   var PALE = 0.35;  /* … et entre les deux, on n’est plus que l’ombre de soi-même : moins de la moitié, donc plus solide */
   var AMORTI = 0.15;  /* s : au sol, un roulis ou un tangage ne dure pas ; mesuré sur dix parcours, c’est ce qui demande le moins de messages */
   var COMPTE = 4000, PATIENCE = 40000;  /* ms : du départ fixé au feu ; ce que le premier en place attend les autres, au plus */
   var ABSENT = { salon: 45000, sortie: 240000 }, CEDE = 20000;  /* ms : une place gardée à qui n’a plus de réseau ; à céder plus tôt si le salon est plein */
-  var SILENCE = 7000, VEILLE = 12000, RAPPEL = 180000;  /* ms : sans rien entendre, on vérifie la connexion ; un invité relié mais muet dort. Un hôte qui ne répond pas, on l’appelle toutes les trois secondes, trois minutes durant : il est dans sa messagerie, à envoyer le code */
+  var SILENCE = 7000, VEILLE = 12000, RAPPEL = 180000;  /* ms : sans rien entendre, on vérifie la connexion ; un invité relié mais muet dort. Un hôte muet, on l’appelle toutes les trois secondes, trois minutes durant : il envoie le code par messagerie */
 
   var MACHINES = { sanglier: 1, grillon: 1, sauterelle: 1, tarasque: 1 };  /* la 3D ne sait pas dessiner autre chose. Une de plus ? Ici aussi, et VERSION avec (tests/test_quad_ensemble.js le réclame) */
   var JEUX = { balade: 1, course: 1, zone: 1 }, GESTES = { geste: 1, klaxon: 1, lache: 1 }, ETATS = ['roule', 'arrive', 'abandon'];
@@ -136,15 +136,15 @@
   }
 
   /*
-   * Ce qui pousse la machine en dehors de tout contact : moteur, freins, pente, sol (m/s², à plat, dans le monde). La physique tient déjà ces deux comptes sur sept centièmes de seconde, pour
-   * savoir quand un pilote tombe : la vitesse prise (dvx, dvz), et la part qui vient d’un autre véhicule (dax, daz ; donner() y inscrit la nôtre).
-   * À l’arrêt et sans gaz, seule la pente pousse : le reste, ce sont mes pneus qui tiennent bon contre l’autre. Le lui renvoyer, ce serait le pousser. → EL
+   * Ce qui pousse la machine en dehors de tout contact : moteur, freins, pente, sol (m/s², à plat, dans le monde). La physique tient déjà ces deux comptes sur sept centièmes de
+   * seconde : la vitesse prise (dvx, dvz), et la part qui vient d’un autre véhicule (dax, daz ; donner() y inscrit la nôtre).
+   * À l’arrêt, ou presque, et sans gaz, seule la pente pousse : le reste, ce sont mes pneus qui tiennent bon contre l’autre. Le lui renvoyer, ce serait le pousser. → EL
    */
   var EL = f64(2);
   function elan(v) {
     var S = v._s, x = S ? (S.dvx - S.dax) / 0.07 : 0, z = S ? (S.dvz - S.daz) / 0.07 : 0, q = v.q, k, n;
     if (!(x - x + z - z === 0)) x = z = 0; x = borne(x, -12, 12); z = borne(z, -12, 12);
-    if (S && S.o && !(S.o.gaz > 0.05) && v.v.x * v.v.x + v.v.z * v.v.z < 0.0025 && (n = x * x + z * z) > 0) {
+    if (S && S.o && !(S.o.gaz > 0.05) && v.v.x * v.v.x + v.v.z * v.v.z < 0.25 && (n = x * x + z * z) > 0) {
       k = 9.81 * (1 - 2 * (q.x * q.x + q.z * q.z)); k = borne(2 * k * (x * (q.x * q.y - q.z * q.w) + z * (q.y * q.z + q.x * q.w)) / n, 0, 1); x *= k; z *= k;
     }
     EL[0] = x; EL[1] = z;
@@ -245,15 +245,14 @@
 
   /*
    * L’état A, s secondes plus tard (s < 0 : plus tôt, sans rien deviner de son roulis ni de son tangage). O : origine (0..2), sa vitesse (3..5), attitude (6..9), rotation dans le monde (10..12).
-   * La caisse vire au même lacet et sa vitesse tourne avec elle ; roulis et tangage s’amortissent ; en l’air, elle tombe en gardant sa rotation. Suivre en plus la pente ou l’accélération ne fait
-   * gagner aucun message (dix parcours rejoués).
+   * La caisse vire au même lacet et sa vitesse tourne avec elle (en toupie, plus de 3 rad/s, elle glisse tout droit) ; roulis et tangage s’amortissent ; en l’air, elle tombe en gardant sa rotation.
    */
   function prolonge(A, s, O) {
     var r = RB, vol = A[F2] & VOL, vx = A[VX], vy = A[VY], vz = A[VZ], l, a, S, C, k, d, x, y, z;
     matrice(A[QX], A[QY], A[QZ], A[QW], r);
     l = r[3] * A[WX] + r[4] * A[WY] + r[5] * A[WZ]; x = A[WX] - r[3] * l; y = A[WY] - r[4] * l; z = A[WZ] - r[5] * l;  /* le lacet, autour de la verticale ; le reste, dans la caisse */
     a = l * s; S = sin(a); C = cos(a);
-    if (vol || abs(a) < 1e-4) { O[0] = A[X] + vx * s; O[2] = A[Z] + vz * s; O[3] = vx; O[5] = vz; }
+    if (vol || abs(a) < 1e-4 || abs(l) > 3) { O[0] = A[X] + vx * s; O[2] = A[Z] + vz * s; O[3] = vx; O[5] = vz; }
     else { O[0] = A[X] + (vx * S + vz * (1 - C)) / l; O[2] = A[Z] + (vz * S - vx * (1 - C)) / l; O[3] = vx * C + vz * S; O[5] = vz * C - vx * S; }
     if (vol) { O[1] = A[Y] + (vy - 4.905 * s) * s; O[4] = vy - 9.81 * s; k = s; d = 1; } else { O[1] = A[Y] + vy * s; O[4] = vy; d = s > 0 ? exp(-s / AMORTI) : 1; k = AMORTI * (1 - d); }
     versQuat(x * k, y * k, z * k, QA); fois(A[QX], A[QY], A[QZ], A[QW], QA[0], QA[1], QA[2], QA[3], QB, 0); fois(0, sin(a / 2), 0, cos(a / 2), QB[0], QB[1], QB[2], QB[3], O, 6);
@@ -573,22 +572,24 @@
 
   /*
    * Deux machines vues du ciel, deux rectangles aux coins arrondis. AP : l’écart entre elles (négatif : elles se touchent), la direction de w à v, et le point où elles se touchent. Le plus court va
-   * toujours d’un coin de l’une à un bord de l’autre ; quand plusieurs coins se valent (nez contre nez), on en prend la moyenne : ni la direction ni le point ne sautent d’un coin à l’autre.
+   * toujours d’un coin de l’une à un bord de l’autre ; quand plusieurs coins se valent (nez contre nez), on en prend la moyenne : rien ne saute d’un coin à l’autre. AP[5] : de combien elles
+   * sont l’une dans l’autre, moins quarante centimètres d’arrondis.
    */
-  var AP = f64(5), COINS = f64(40), ROND = 0.2;
+  var AP = f64(6), COINS = f64(40), ROND = 0.2;
   function coins(a, K, b, L, sens, k) {
-    var q = a.q, ux = 2 * (q.x * q.z + q.y * q.w), uz = 1 - 2 * (q.x * q.x + q.y * q.y), l = sqrt(ux * ux + uz * uz) || 1, la = K.F.gabarit.L / 2 - ROND, lo = K.F.gabarit.l / 2 - ROND, tx, tz, i, x, z, X, Z, c, d, nx, nz, La = L.F.gabarit.L / 2 - ROND, Lo = L.F.gabarit.l / 2 - ROND;
+    var q = a.q, ux = 2 * (q.x * q.z + q.y * q.w), uz = 1 - 2 * (q.x * q.x + q.y * q.y), l = sqrt(ux * ux + uz * uz) || 1, la = K.F.gabarit.L / 2 - ROND, lo = K.F.gabarit.l / 2 - ROND, tx, tz, i, x, z, X, Z, c, d, nx, nz, La = L.F.gabarit.L / 2 - ROND, Lo = L.F.gabarit.l / 2 - ROND, e = -9, f = -9, g = -9, h = -9;
     ux /= l; uz /= l; q = b.q; tx = 2 * (q.x * q.z + q.y * q.w); tz = 1 - 2 * (q.x * q.x + q.y * q.y); l = sqrt(tx * tx + tz * tz) || 1; tx /= l; tz /= l;
     for (i = 0; i < 4; i++, k += 5) {
       c = i & 1 ? la : -la; d = i & 2 ? lo : -lo; x = a.x + uz * c + ux * d; z = a.z - ux * c + uz * d; X = x - b.x; Z = z - b.z; c = X * tz - Z * tx; d = X * tx + Z * tz;  /* le coin, vu de l’autre : c en travers, d en long */
-      X = abs(c) - La; Z = abs(d) - Lo;
+      e = max(e, c); f = max(f, -c); g = max(g, d); h = max(h, -d); X = abs(c) - La; Z = abs(d) - Lo;
       if (X > 0 || Z > 0) { nx = max(0, X); nz = max(0, Z); l = sqrt(nx * nx + nz * nz); nx /= l; nz /= l; } else if (X > Z) { l = X; nx = 1; nz = 0; } else { l = Z; nx = 0; nz = 1; }
       if (c < 0) nx = -nx; if (d < 0) nz = -nz; c = (nx * tz + nz * tx) * sens; d = (nz * tz - nx * tx) * sens;
       COINS[k] = l - 2 * ROND; COINS[k + 1] = c; COINS[k + 2] = d; COINS[k + 3] = x - sens * c * ROND; COINS[k + 4] = z - sens * d * ROND;
     }
+    AP[5] = min(AP[5], La + min(e, f), Lo + min(g, h));
   }
   function approche(v, K, w, L) {
-    var i, m = 1e9, p, s = 0; coins(v, K, w, L, 1, 0); coins(w, L, v, K, -1, 20);
+    var i, m = 1e9, p, s = 0; AP[5] = 9; coins(v, K, w, L, 1, 0); coins(w, L, v, K, -1, 20);
     for (i = 0; i < 40; i += 5) m = min(m, COINS[i]);
     AP[0] = m; AP[1] = AP[2] = AP[3] = AP[4] = 0;
     for (i = 0; i < 40; i += 5) { p = 1 - (COINS[i] - m) / 0.05; if (p <= 0) continue; p *= p; s += p; AP[1] += p * COINS[i + 1]; AP[2] += p * COINS[i + 2]; AP[3] += p * COINS[i + 3]; AP[4] += p * COINS[i + 4]; }
@@ -803,7 +804,7 @@
     }
 
     /* ---- la grille, puis la zone à tour de rôle */
-    /* (hôte) sans réseau, je n’entends plus personne : ils ne sont pas partis. Ni alors, ni dans les quatre secondes d’après, je ne juge : ni départ, ni tour passé, ni place rendue */
+    /* (hôte) sans réseau, je n’entends plus personne : ils ne sont pas partis. Alors, et quatre secondes après, je ne juge ni départ, ni tour passé, ni place rendue */
     function sourd() { return hote && (!!lien && !lien.estOuvert() || local() - tCoupe < 4000); }
     function grille() {  /* course et zone : tous en place, ou quarante secondes après le premier, l’heure du départ est fixée */
       var i, n = 0, k = 0, l;
@@ -829,7 +830,7 @@
       for (i = 0; i < ordre.length; i++) { if (ordre.indexOf(ordre[i]) === i) n++; j = i < rang || puis ? null : joueur(ordre[i]); if (j && j.p.la && j.p.ou === 'sortie' && !fait(j.id)) puis = j.id; }
       return { id: ordre[rang - 1], rang: rang, sur: n, puis: puis };
     }
-    /* au suivant : le premier, dans l’ordre, qui est encore là. Qui passe son tour sans avoir commencé (plusTard), ou n’est pas là, le retrouve en dernier, une fois, s’il reste quelqu’un pour rouler avant lui */
+    /* au suivant : le premier, dans l’ordre, qui est encore là. Qui le passe sans avoir commencé (plusTard), ou n’est pas là, le retrouve en dernier, une fois, s’il reste quelqu’un avant lui */
     function passer(plusTard) {
       var i, j, x, id;
       if (!E.tour) return;
@@ -973,12 +974,12 @@
       la = p.ou === 'sortie' && age < OUBLI && !F.part && !(fini && age > PROLONGE + ARRET); i = env.a === id || env.par === id;
       A = F.l[F.n - 1]; if (A[PLA] === 2) F.net = true; else if (p.distance > 8) F.net = false;
       but = !la ? 0 : F.net && p.distance < 12 ? PALE : (h - A[T]) / 1000 <= PROLONGE + F.tard + 0.3 ? 1 : !i && p.distance < (F.fond < 0.1 ? 12 : 10) ? 0 : PALE;
-      /* sans nouvelles, on ne sait plus où il est, on ne bute plus contre lui (present) : il pâlit (trois dixièmes plus tard : un hoquet ne se voit pas) ; tout près, il s’efface. Arrêté net, on le sait : une ombre, que l’on traverse ; une machine à son retour, une fois sortis l’un de l’autre, ou garés l’un contre l’autre */
+      /* sans nouvelles, on ne bute plus contre lui (present) : il pâlit (trois dixièmes plus tard : un hoquet ne se voit pas) ; tout près, il s’efface. Arrêté net : une ombre, que l’on traverse ; à son retour, une machine, une fois sortis l’un de l’autre, ou garés l’un contre l’autre, freins serrés */
       F.fond = F.fond < but ? min(but, F.fond + 6 * dr) : max(but, F.fond - (F.part ? 6 : 1.7) * dr); w.present = F.fond;
       if (!la && !F.fond && !F.part) F.vu = false;  /* parti : à son retour, on le reposera */
       k = 0; u = null;  /* tout près, ou au bout du même câble : c’est maintenant qu’il faut le voir */
-      if (monV && monV._s && monV._s.K && (i || p.distance < PRES + 4 || !dt)) { u = present(j, h, 0, true); if (u) { u.x += j.C.ox + j.C.rx; u.z += j.C.oz + j.C.rz; if (attendu(F, u) && (F.V[0] - monV.x) * (u.x - monV.x) + (F.V[2] - monV.z) * (u.z - monV.z) < 0) F.part = true;  /* il nous passerait au travers */
-        approche(monV, monV._s.K, u, j.K); x = monV.x - u.x; z = monV.z - u.z; if (A[PLA] !== 2 && ecartee(F, u) < 0.5 && (AP[0] > 0.1 || AP[0] > -0.5 && x * x + z * z > 0.81 && abs(A[VX]) + abs(A[VZ]) + abs(monV.v.x) + abs(monV.v.z) < 0.3)) F.net = false; k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
+      if (monV && monV._s && monV._s.K && (i || p.distance < PRES + 4 || !dt)) { u = present(j, h, 0, true); if (u) { u.x += x = j.C.ox + j.C.rx; u.z += z = j.C.oz + j.C.rz; if (attendu(F, u) && (F.V[0] - monV.x) * (u.x - monV.x) + (F.V[2] - monV.z) * (u.z - monV.z) < 0) F.part = true;  /* il nous passerait au travers */ u.x -= x; u.z -= z;
+        approche(monV, monV._s.K, u, j.K); x = monV.x - u.x; z = monV.z - u.z; if (A[PLA] !== 2 && ecartee(F, u) < 0.5 && (AP[0] > 0.1 || AP[5] < 0.1 && x * x + z * z > 0.81 && abs(A[VX]) + abs(A[VZ]) + abs(monV.v.x) + abs(monV.v.z) < 0.3 * monV.freins)) F.net = false; k = i ? 1 : borne((PRES - AP[0]) / (PRES - 1), 0, 1); u = j.C; } }
       rapprocher(F, u, k, sol, dr);
       p.retard = round((h - F.t) * (1 - F.pr)); k = borne(p.retard, 0, 1000) / 1000;  /* la distance, elle, est celle de maintenant : l’image a du retard, et à 50 km/h il vaut six mètres */
       if (monV) { x = F.V[0] + F.P[3] * k - monV.x; y = F.V[1] + F.P[4] * k - monV.y; z = F.V[2] + F.P[5] * k - monV.z; p.distance = sqrt(x * x + y * y + z * z); } else p.distance = 0;
@@ -1017,7 +1018,7 @@
         B = F.l[k]; a = (A[T] - B[T]) / 1000; u = exp(-s / 0.1); k = (abs(A[X] - B[X]) + abs(A[Z] - B[Z])) / a; k = a < 3 ? borne(2 - 3 * k, 0, 1) : 0;  /* … tant qu’elle n’avance qu’au pas du treuil */
         if (k > 0) { dt = k * (A[VX] - (A[X] - B[X]) / a); P[0] -= dt * (s - 0.1 * (1 - u)); P[3] -= dt * (1 - u); dt = k * (A[VZ] - (A[Z] - B[Z]) / a); P[2] -= dt * (s - 0.1 * (1 - u)); P[5] -= dt * (1 - u); }
       }
-      if (env.a !== j.id && env.par !== j.id && !(A[F2] & VOL) && !(A[F1] & POSE) && P[3] * P[3] + P[5] * P[5] > 0.01) { u = min(s, 0.5); a = (A[AX] - P[11] * A[VZ]) * u; x = P[3]; if (x * (x + a) < 0) a = -x; P[0] += a * (s - u / 2); P[3] += a; a = (A[AZ] + P[11] * A[VX]) * u; x = P[5]; if (x * (x + a) < 0) a = -x; P[2] += a * (s - u / 2); P[5] += a; }  /* il freine, il accélère : il continue, sans repartir en arrière. Au bout d’un câble, non : c’est lui qui le tient, et un ressort ne se devine pas */
+      if (env.a !== j.id && env.par !== j.id && !(A[F2] & VOL) && !(A[F1] & POSE) && P[3] * P[3] + P[5] * P[5] > 0.01) { u = min(s, 0.5); k = abs(P[11]) < 3 ? P[11] : 0; a = (A[AX] - k * A[VZ]) * u; x = P[3]; if (x * (x + a) < 0) a = -x; P[0] += a * (s - u / 2); P[3] += a; a = (A[AZ] + k * A[VX]) * u; x = P[5]; if (x * (x + a) < 0) a = -x; P[2] += a * (s - u / 2); P[5] += a; }  /* il freine, il accélère : il continue, sans repartir en arrière. Au bout d’un câble, non : c’est lui qui le tient, et un ressort ne se devine pas */
       dt = (h - C.h) / 1000; C.h = h;
       if (!C.la || !(dt >= 0 && dt < 0.2)) { C.la = true; C.ht = C.tend = C.ox = C.oz = dt = 0; ecarter(C); }
       a = (h - C.he) / 1000 - d; x = C.x + C.rx + (w.v.x + C.vx) * a; z = C.z + C.rz + (w.v.z + C.vz) * a; B = C.rx + C.vx * a; k = C.rz + C.vz * a; a = C.vx; u = C.vz; reculer(C, A, h - 1000 * d, A[FRE] > 0.4);
@@ -1043,7 +1044,7 @@
       if (!u) C.nq = 0;
       if (frein && u && (k = sqrt(C.vx * C.vx + C.vz * C.vz)) > 0) { s = 6 * o; n = s < k ? 1 - s / k : 0; C.vx *= n; C.vz *= n; n = s < k ? 1 - s / k / 2 : k / s / 2; C.rx *= n; C.rz *= n; }
     }
-    /* un contact raide, sans rebond, d’autant plus raide que le coup est fort, et qui se défait plus vite si l’on est entré profond : ce qui sépare deux machines qui se chevauchent de e, et se rapprochent à s ; k : leur e à l’image d’après */
+    /* un contact raide, sans rebond, plus raide si le coup est fort, plus vite défait si l’on est entré profond : ce qui sépare deux machines qui se chevauchent de e, et se rapprochent à s ; k : leur e à l’image d’après */
     function raide(e, s, k, dt) { var c = s > 0 ? 40 + 2.5 * s : 40 - 100 * borne(e - 0.05, 0, 0.15), a = max(0, (min(400 * k, 12 + 40 * max(0, k - 0.1)) + c * s) / (1 + c * dt)); return e < 0 ? a * k / (s * dt) : a; }
     /*
      * Avant pas(), une fois par image. Chaque téléphone ne pousse, ou ne tire, que sa machine ; l’autre fait sa moitié. Trois façons de se toucher, car une nouvelle a deux à quatre dixièmes de seconde,
@@ -1057,7 +1058,7 @@
     function toucher(v) {
       var QP = GG.sim.quadPhysique, S = v && v._s, h, K = S && S.K, n = 0, i, k, j, C, w, s, x, z, dt, a, d, m = moi(), lui, tiens = false, A, e, f, tel, mene, pres = 0.3, pas1, fx = 0, fz = 0, my = 0, M, t, p, u;
       if (!QP || !K || !m) return 0;
-      if (env.sx && S.jx === env.sx) { S.jx -= env.jx; S.jz -= env.jz; S.iy -= env.iy; S.dax -= env.dx; S.daz -= env.dz; } env.sx = 0;  /* pas() n’a pas suivi mon dernier appel (ma partie est en pause) : ces poussées remplacent les autres, elles ne s’y ajoutent pas */
+      if (env.sx && S.jx === env.sx) { S.jx -= env.jx; S.jz -= env.jz; S.iy -= env.iy; S.dax -= env.dx; S.daz -= env.dz; } env.sx = 0;  /* pas() n’a pas suivi mon dernier appel (partie en pause) : ces poussées remplacent les autres, sans s’y ajouter */
       h = heure(); d = age(v, h); elan(v); pas1 = env.h ? borne((h - env.h) / 1000, 0.004, 0.05) : 0.016;
       if (env.a && !env.pend && !v.treuil) env.a = '';  /* lâché par la partie, ou cassé */
       for (i = 0; i < J.length; i++) {
@@ -1082,10 +1083,10 @@
         approche(v, K, w, j.K); x = C.nx = AP[1]; z = C.nz = AP[2]; e = -AP[0]; s = (w.v.x + C.vx - v.v.x) * x + (w.v.z + C.vz - v.v.z) * z;  /* de combien on se chevauche ; à quelle vitesse il vient sur moi */
         C.touche = e > -0.08; if (C.touche) n++;
         if (e < -0.3 - max(0, s) * pas1 || abs(v.y - w.y) > 0.9) { C.lie = 0; continue; }
-        a = v.x - w.x; k = v.z - w.z; C.dans = s < 1 && (e > (C.dans ? 0.2 : C.lie ? 0.6 : 0.5) || a * a + k * k < 0.81);  /* deux machines posées au même point ne se chevauchent, vues par leurs coins, que de quarante centimètres : la distance des centres le dit mieux */
-        if (C.dans) {  /* l’un dans l’autre (posé là, ou une nouvelle bien tardive) : chacun s’écarte, sans hâte, à l’opposé de l’autre, un peu plus vite que l’allure commune (arrêtées : un demi-mètre par seconde) */
+        a = v.x - w.x; k = v.z - w.z; C.dans = s < 1 && (e > (C.dans ? 0.2 : C.lie ? 0.6 : 0.5) || a * a + k * k < 0.81 || C.roc && AP[5] > 0.1);  /* dans le même axe, les coins ne disent jamais plus de quarante centimètres */
+        if (C.dans) {  /* l’un dans l’autre (posé là, ou une nouvelle bien tardive) : chacun s’écarte, sans hâte, à l’opposé de l’autre (arrêtées : un demi-mètre par seconde). Deux roues lèvent : on attend, elle se coucherait */
           C.lie = 0; C.roc = false; x = v.x - w.x; z = v.z - w.z; k = sqrt(x * x + z * z); if (k < 0.05) { x = m.p.casque < j.p.casque ? 1 : -1; z = 0; k = 1; }
-          C.nx = x /= k; C.nz = z /= k; a = borne(30 * (0.5 - ((v.v.x - w.v.x - C.vx) * x + (v.v.z - w.v.z - C.vz) * z) / 2), 0, 14); fx += a * x; fz += a * z; continue;
+          C.nx = x /= k; C.nz = z /= k; a = S.auSol < 3 ? 0 : borne(30 * (0.5 - ((v.v.x - w.v.x - C.vx) * x + (v.v.z - w.v.z - C.vz) * z) / 2), 0, 14); fx += a * x; fz += a * z; continue;
         }
         M = K.M + j.K.M; t = h - 1000 * d + 500 * pas1; if (s > 1.6 && e > -0.3) C.choc = h + 100;
         tel = (A[CTC] & 7) === m.p.casque ? A[CTC] >> 3 : 0; a = EL[0] * x + EL[1] * z; p = A[AX] * x + A[AZ] * z;  /* de quoi j’accélère sans lui ; ce qui le pousse, lui, vers moi */

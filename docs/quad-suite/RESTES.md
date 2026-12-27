@@ -32,6 +32,9 @@ Réglage « Compteur d’images » mis, haute finesse prise. À chaque fois : le
 - Petites choses d’image connues : bord en escalier d’une ombre au loin (Estéron, −2320 ; −18290) ; vu d’en bas et de trente mètres, le goudron d’une route monte en pointe au pied d’une paroi (Estéron, −3400 ; −19800, cap 130), mais jamais vu de la route ; les traces de pneus ne reçoivent pas l’ombre fine des machines.
 - Un paquet de haute finesse arrivé pendant une sortie sert au départ suivant.
 - « Rouler ensemble » : sur un réseau très lent, deux machines peuvent se recouvrir de 14 à 62 cm avant de s’écarter ; si l’hôte a disparu plus de trois minutes, le podium n’offre pas « Reprendre la sortie ».
+  Quand un téléphone s’est figé un instant : un câble tendu entre les deux donne une petite secousse à la reprise ; son image, si elle devait nous traverser, s’efface trois dixièmes de seconde ; en plein tête-à-queue, elle s’efface aussi.
+  Si tous les téléphones ne font que 5 à 10 images par seconde, les chocs secouent un peu plus.
+  Poussé par le flanc, freins serrés, par une machine plus lourde gaz à fond, un petit quad se couche deux fois sur cent ; sorti de l’ombre d’un ami garé, il peut rester penché contre lui, jamais couché.
 - Missions : dans « Ponts croisés » en réaliste, 5 essais sur 15 passent encore sans le blocage ; en course, 5 arrivées sur 9 valent trois étoiles en normal et en réaliste (conducteur simulé).
 - L’encodeur d’images au chargement (ETC2) n’a pas d’essai dans Node, seulement dans le navigateur.
 

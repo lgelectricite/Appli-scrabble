@@ -46,7 +46,8 @@ exports.telephone = function (nom) {
 exports.calme = async function () {
   const t = Date.now(); let c;
   do { await attends(10000); c = parseFloat(sh('sysctl -n vm.loadavg').replace(/^[{\s]+/, '').replace(',', '.')) || 0; } while (c >= 8 && Date.now() - t < 480000);
-  console.log('    la machine s’est calmée en ' + Math.round((Date.now() - t) / 1000) + ' s, charge ' + c);
+  const d = Math.round((Date.now() - t) / 1000) + ' s, charge ' + c;
+  console.log(c < 8 ? '    la machine s’est calmée en ' + d : '    la machine est encore débordée après ' + d + ' ; on joue quand même. Les plus gourmands :\n' + sh('ps -axo pcpu,pid,comm -r | head -8'));
 };
 
 /* un appui fait par la page : un sélecteur, ou un point de la fenêtre */
