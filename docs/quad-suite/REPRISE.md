@@ -4,6 +4,11 @@
 
 ## 1. La règle d’or : une seule session à la fois sur cette branche
 **Le jeu est en ligne depuis la version 78 de l’appli** : `main` le contient en entier. Pour le reprendre : `git fetch origin main claude/jeu-quad`, réunir d’abord `main` dans `claude/jeu-quad`, y travailler, et vérifier auprès du propriétaire que l’autre session a passé la main.
+
+**Revenir à la version d’avant** (répété sur une copie avant la mise en ligne) : `git fetch origin main`, `git checkout -b retour origin/main`, `git revert -m 1 --no-edit <la réunion « Version 78 »>`, puis `CACHE` dans `sw.js` à un numéro
+plus grand que tous ceux déjà publiés (jamais 77 : les téléphones gardent la version au plus grand numéro), un commit « Version N : retour à la version 77 », `git push origin HEAD:main`. Les joueurs gardent tout, sauf le terrain de Crampons,
+à retélécharger s’il revient. Retirer Crampons seul est plus long : `tests/test_quad.js` le refuse. Et toujours avec l’accord du propriétaire.
+
 Le chemin `/home/user/atelier/…` cité dans les vieux comptes rendus était un dossier de travail : il n’existe plus. Tout ce qui sert est dans le dépôt ; les fichiers de `js/` sont la seule vraie source.
 
 ## 2. Ce que le propriétaire a demandé (toujours valable)

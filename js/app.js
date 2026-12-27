@@ -2599,7 +2599,11 @@
     function tuiles(ids) {
       var h = '';
       ids.forEach(function (id) {
-        if (id !== 'mots' && !window.GG.byId[id]) { if (manquants.indexOf(id) === -1) manquants.push(id); return; }
+        if (id !== 'mots' && !window.GG.byId[id]) {
+          // la page d'avant Crampons, servie encore quelques minutes après la publication, ne l'a pas demandé : rien n'est cassé, il viendra avec la neuve
+          if (manquants.indexOf(id) === -1 && (id !== 'quad' || document.querySelector('script[src="js/games/quad.js"]'))) manquants.push(id);
+          return;
+        }
         try { h += tuileHtml(catInfo(id), idx++); poses++; } catch (e) { manquants.push(id); }
       });
       return h;
@@ -5170,8 +5174,9 @@
     if (reprise && window.GG.byId[reprise] && !gameStarted()) {
       ouvreJeu(reprise);
       toast('Nouvelle version installée\u00a0: vous pouvez reprendre');
-    } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee && window.GG.byId.quad.sortieGardee()) {
-      ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place
+    } else if (!gameStarted() && $('screen-home').classList.contains('active') && window.GG.byId.quad && window.GG.byId.quad.sortieGardee &&
+        window.GG.byId.quad.sortieGardee() > (lisSauvegarde() || siegeRecent() || { ts: 0 }).ts) {
+      ouvreJeu('quad'); // la page s'est rechargée au milieu d'une sortie de Crampons : son salon y reprend sa place, sauf si l'on a joué à autre chose depuis
     }
 
     // Service worker (fonctionnement hors ligne + mise à jour automatique)

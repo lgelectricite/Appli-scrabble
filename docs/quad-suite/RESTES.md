@@ -48,6 +48,13 @@ les panneaux qui ne défilaient pas, verrou de rotation mis) et la plupart des p
 - Sans effet visible : reflets recalculés d’un bloc (`js/sim/monde.js:2242-2248`, relancés ligne 2559) ; petits objets créés à chaque image (`js/sim/commandes.js:406`, `js/sim/decor.js:764`) ; des `smoothstep` à bornes inversées dans les deux autres jeux, qui marchent : ne pas y toucher.
 - `tests/test_avion_systemes.js` mesure la mémoire au ramasse-miettes près (« moins de 600 octets » : 1092 pour la Cigale, une fois sur GitHub, sans que rien ait changé). Relancer suffit ; mais il peut retenir une publication.
 
+Vus en répétant la mise en ligne, le 27 décembre 2026 ; tous étaient déjà dans la version 77, et aucun ne touche un seul jeu :
+- `js/app.js`, `quitToHome` : la partie gardée est effacée, sans question, par « Mon profil » puis « Retour », par une invitation à laquelle on renonce, et en ouvrant la tuile d’un simulateur (`ouvreJeu`).
+- `js/app.js`, `rechargerPropre` (« Recharger l’application ») : sans réseau, l’appli s’efface et ne se rouvre plus ; avec du réseau, les décors sont à reprendre. Refuser sans réseau, et garder les réserves de décors.
+- `js/app.js`, `openReglages` : la version affichée est la dernière par ordre alphabétique (« v99 » après « v100 »), même quand son installation a échoué.
+- `sw.js`, `install` : interrompue (téléphone plein, réseau lent), elle repart de zéro ; et un fichier que le serveur rendrait encore dans sa version d’avant est gardé jusqu’à la version suivante. Vérifier le vrai site dix minutes après chaque publication.
+- Une page qui met plus de 2,5 s à venir est servie dans la version gardée : juste après une publication, une invitation à un jeu tout neuf s’y montre à l’ancienne, et il faut retoucher le lien.
+
 ## 4. Idées, sans urgence
 Relevées par quatre relecteurs neufs ; rien n’est commencé.
 - **Un souvenir à montrer** : revoir son passage au ralenti, en garder une photo (demandé par deux relecteurs sur quatre).

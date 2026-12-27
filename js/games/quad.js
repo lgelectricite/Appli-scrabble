@@ -2078,7 +2078,7 @@
   }
   /* la place dans une sortie, gardée dix minutes. sessionStorage : la page s’est rechargée, on y revient tout seul. localStorage : le téléphone a fermé l’appli, on le propose */
   mod._gardee = function (ou) { try { var g = JSON.parse(root[ou].getItem('gg-quad-salon')); return Date.now() - g.t < 6e5 && /^[hg]$/.test(g.r) && String(g.c).length > 3 ? g : null; } catch (e) { return null; } };
-  mod.sortieGardee = function () { return !!mod._gardee('sessionStorage'); };
+  mod.sortieGardee = function () { var g = mod._gardee('sessionStorage'); return g ? g.t : 0; };     // sa date
   /* js/app.js, à l’accueil : [titre, code, date] d’une invitation reçue pendant un autre jeu (elle passe devant tout), ou d’une sortie perdue de vue ; oui : on y va, sinon on l’oublie */
   mod.rappel = function () { var g = mod._gardee('localStorage'); return V.lien ? [(V.de || 'On') + ' vous attend', V.code, Infinity] : g ? ['Reprendre la sortie', g.c, g.t] : null; };
   mod.rappelle = function (oui) { try { if (!oui) localStorage.removeItem('gg-quad-salon'); else if (!V.lien) sessionStorage.setItem('gg-quad-salon', localStorage.getItem('gg-quad-salon')); } catch (e) {} if (!oui) V.lien = false; else if (!ici()) V.el = null; };
