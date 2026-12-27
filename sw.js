@@ -75,6 +75,7 @@ var LEGERS = [
   'js/sim/voiture-missions.js',
   'js/sim/voiture-jeu.js',
   'img/avion-tuile.webp',
+  'img/voiture-tuile.webp',
   'img/avion-haut.webp',
   'img/avion-titre.webp',
   'img/avion-cigale.webp',

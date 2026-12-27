@@ -159,6 +159,10 @@ const code = lit('js/games/voiture.js') + lit('js/sim/voiture-missions.js') + li
 check('ES5, pas de nom d’outil', !/=>|`|\blet\s|\bconst\s/.test(code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')) && !/claude|opus|sonnet|gpt|gemini/i.test(code));
 check('prénoms échappés', !/<img/.test(mod._html({ vue: 'tour', mission: M[0], progres: { tour: { m: 'cles', n: ['<img src=x>', 'Zoé'], r: [null, null] } } })));
 
+/* la tuile de l’accueil : une photo du jeu, légère, gardée hors ligne avec l’appli */
+const tuile = 'img/voiture-tuile.webp', pese = fs.existsSync(path.join(ROOT, tuile)) ? fs.statSync(path.join(ROOT, tuile)).size : 0;
+check('la photo de la tuile (' + Math.round(pese / 1024) + ' Ko) : là, 60 Ko au plus, citée par la feuille de style et gardée hors ligne', pese > 2000 && pese <= 60 * 1024 && lit('css/games/voiture.css').indexOf('url(../../' + tuile + ')') !== -1 && lit('sw.js').indexOf("'" + tuile + "'") !== -1, pese);
+
 /* ============ les autocollants ============ */
 console.log('--- Autocollants ---');
 { const ids = mod.CHAPITRES.map(c => c.id), garage = (r, auto) => mod._html({ progres: r, onglet: 'garage', auto: auto || 'pitchoun' }), bouton = (h, v) => (h.match(/<button[^>]*data-a="collant"[^>]*>/g) || []).find(b => b.includes('data-v="' + v + '"')) || '', fois = (h, c) => h.split('d="' + mod.DESSINS[c][1].split('|')[1] + '"').length - 1;

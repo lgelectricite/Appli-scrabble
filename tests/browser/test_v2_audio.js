@@ -69,12 +69,6 @@ function familles(src, nomVar) {
     if (opts && opts.sansAudio) {
       await ctx.addInitScript(() => { delete window.AudioContext; delete window.webkitAudioContext; });
     }
-    if (opts && opts.musiqueCoupee) { // les lecteurs <audio> que l'appli crée, un par un
-      await ctx.addInitScript(() => {
-        if (!localStorage.getItem('gg-reglages')) localStorage.setItem('gg-reglages', JSON.stringify({ musique: false }));
-        const A = window.Audio; window.__lecteurs = 0; window.Audio = function (u) { window.__lecteurs++; return u ? new A(u) : new A(); };
-      });
-    }
     const p = await ctx.newPage();
     p.on('pageerror', e => { failures++; console.log('  FAIL JS: ' + e.message); });
     await p.goto(URL_APP);
@@ -261,35 +255,11 @@ function familles(src, nomVar) {
     check('boutons faciles à toucher (≥ 44 px)', bb && bb.height >= 44, bb);
     await p.click('#btn-menu-quit');
     await p.click('#btn-confirm-yes');
-    await p.context().close();
-  }
 
-  /* sur iPhone, un lecteur <audio> qui joue, même du silence, arrête la musique d'une autre appli : qui a coupé la nôtre écoute peut-être la sienne */
-  console.log('--- Musique coupée : celle d’une autre appli continue ---');
-  {
-    const p = await telephone({ musiqueCoupee: true }), lecteurs = () => p.evaluate(() => window.__lecteurs);
-    await p.click('.game-tile[data-g="p4"]'); await p.click('#btn-mini-solo'); await p.click('#btn-msolo-start'); await p.waitForSelector('.p4-cell');
-    await p.waitForFunction(() => GG.sfx.etat() === 'running', null, { timeout: 8000 }).catch(() => {});
-    check('les bruitages marchent, sans un seul lecteur de musique', await p.evaluate(() => GG.sfx.etat() === 'running' && GG.sfx.play('drop')) && await lecteurs() === 0 && !(await etat(p)).prete, [await lecteurs(), await etat(p)]);
-    await p.click('#btn-mini-menu'); await p.click('#btn-menu-musique');
-    await p.waitForFunction(() => GG.musique.etat().lecture, null, { timeout: 8000 }).catch(() => {});
-    check('rallumée en pleine partie : la musique part aussitôt', (await etat(p)).lecture && await lecteurs() === 2, [await lecteurs(), await etat(p)]);
-    await p.click('#btn-menu-musique'); await p.click('#btn-menu-quit'); await p.click('#btn-confirm-yes'); await p.waitForSelector('#screen-home.active'); await pause(700);
-    check('recoupée : plus rien ne joue', !(await etat(p)).lecture, await etat(p));
-    /* les sons coupés aussi, puis rendus : la musique, elle, reste coupée */
-    await p.reload(); await p.waitForSelector('#catalog .game-tile'); await p.click('#btn-reglages'); await p.click('#rg-son'); await p.click('#rg-son'); await pause(300);
-    check('les sons coupés puis rendus : toujours aucun lecteur', await lecteurs() === 0 && await p.evaluate(() => GG.reglages.get('son') === true && GG.reglages.get('musique') === false), await lecteurs());
-    await p.context().close();
-  }
-  {
-    /* l'appli s'ouvre sur un jeu 3D (lui se passe de musique) : elle revient au premier geste une fois à l'accueil */
-    const p = await telephone({ musiqueCoupee: true });
-    await p.evaluate(() => { localStorage.setItem('gg-reglages', JSON.stringify({ musique: true })); }); await p.reload(); await p.waitForSelector('#catalog .game-tile');
-    await p.evaluate(() => GG.musique.ambiance('silence')); await p.click('#btn-reglages'); await p.click('#screen-reglages [data-back]'); await pause(300);
-    const avant = await p.evaluate(() => [window.__lecteurs, GG.musique.etat().ambiance]);
-    await p.evaluate(() => GG.musique.ambiance('accueil')); await p.click('#btn-reglages');
-    await p.waitForFunction(() => GG.musique.etat().lecture, null, { timeout: 8000 }).catch(() => {});
-    check('un écran sans musique n’en prépare pas ; quitté, elle vient au geste suivant', (avant[0] === 0 || avant[1] !== 'silence') && (await etat(p)).lecture && await p.evaluate(() => window.__lecteurs) === 2, [avant, await etat(p)]);
+    /* sur un iPhone en silencieux, les bruitages ne s'entendent que si un lecteur <audio> a joué : le premier geste les prépare aussi quand la musique est coupée */
+    await p.evaluate(() => GG.reglages.set('musique', false)); await p.reload(); await p.waitForSelector('#catalog .game-tile');
+    await p.click('#btn-reglages'); await p.waitForFunction(() => GG.sfx.etat() === 'running', null, { timeout: 8000 }).catch(() => {}); await pause(300);
+    check('musique coupée : le premier geste prépare quand même les lecteurs (iPhone en silencieux), sans musique', (await etat(p)).prete && !(await etat(p)).lecture && await p.evaluate(() => GG.sfx.play('drop')), await etat(p));
     await p.context().close();
   }
 
